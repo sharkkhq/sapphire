@@ -92,26 +92,26 @@ m4_run_tests:
         // 1. Initialize Metal device + command queue on Apple M4
         add x0, sp, frame.ctx
         mov x1, x19
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .err_init
 
         // 2. Allocate shared unified-memory buffers: fb (256*256*4 = 256 KiB), uniform (64B), atomic (64B)
         add x0, sp, frame.ctx
         add x1, sp, frame.buf_fb
         mov x2, 0x40000
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .err_buf
 
         add x0, sp, frame.ctx
         add x1, sp, frame.buf_u
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .err_buf
 
         add x0, sp, frame.ctx
         add x1, sp, frame.buf_at
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .err_buf
 
         // Write uniform width = 256 into buf_u, zero atomic counter in buf_at
@@ -141,7 +141,7 @@ m4_run_tests:
         add x2, sp, frame.ir
         add x3, sp, frame.msl_buf
         mov x4, 3072
-        bl mtl.metal_lower_and_compile
+        bl mtl.lower_and_compile
         cbnz x0, .err_comp1
 
         // 4. Dispatch xor_rgba: grid=(32,32,1) * local=(8,8,1) = 256x256 threads on M4 GPU!
@@ -166,7 +166,7 @@ m4_run_tests:
         add x0, sp, frame.ctx
         add x1, sp, frame.k_xor
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .err_disp1
 
         // Verify xor_rgba GPU readback:
@@ -219,7 +219,7 @@ m4_run_tests:
         add x2, sp, frame.ir
         add x3, sp, frame.msl_buf
         mov x4, 3072
-        bl mtl.metal_lower_and_compile
+        bl mtl.lower_and_compile
         cbnz x0, .err_comp2
 
         // Dispatch m4_lds_atomic: grid=(4,1,1) * local=(64,1,1) = 256 threads -> expected sum 16384!
@@ -243,7 +243,7 @@ m4_run_tests:
         add x0, sp, frame.ctx
         add x1, sp, frame.k_at
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .err_disp2
 
         ldr x21, [sp, frame.buf_at + mtl.MetalBuf.cpu_ptr]

@@ -214,7 +214,7 @@ dev_open:
         test rdi, rdi
         jz .bad
         mov rbx, rdi
-        call amdgpu.amdgpu_open_auto
+        call amdgpu.open_auto
         test rax, rax
         jnz .done
 
@@ -248,7 +248,7 @@ dev_close:
         test rdi, rdi
         jz .bad
         mov rbx, rdi
-        call amdgpu.amdgpu_close
+        call amdgpu.close
         mov dword [rbx + GpuDevice.open_flags], 0
         xor eax, eax
         jmp .done
@@ -259,10 +259,10 @@ dev_close:
     ret
 
 // slab_alloc(rdi=GpuDevice*, rsi=bytes, edx=flags, rcx=GpuSlab* out) -> rax=GPU_OK/-err
-alias slab_alloc = amdgpu.amdgpu_bo_alloc
+alias slab_alloc = amdgpu.bo_alloc
 
 // slab_free(rdi=GpuDevice*, rsi=GpuSlab*) -> rax=GPU_OK/-err
-alias slab_free = amdgpu.amdgpu_bo_free
+alias slab_free = amdgpu.bo_free
 
 // slab_sync_host(rdi=GpuDevice*, rsi=GpuSlab*, rdx=offset, rcx=len) -> rax=GPU_OK/-err
 // Host-coherent GTT mapping: mfence ensures CPU/WC visibility ordering.
@@ -281,14 +281,14 @@ slab_sync_host:
 end
 
 // Layer 1 command/pipeline zero-byte canonical aliases (0 bytes emitted, 0 jump veneers)
-alias pipeline_create = acmd.amd_pipeline_create
-alias cmd_begin       = acmd.amd_cmd_begin
-alias cmd_dispatch    = acmd.amd_cmd_dispatch
-alias cmd_barrier     = acmd.amd_cmd_barrier
-alias cmd_write32     = acmd.amd_cmd_write32
-alias cmd_write64     = acmd.amd_cmd_write64
-alias cmd_timestamp   = acmd.amd_cmd_timestamp
-alias cmd_end         = acmd.amd_cmd_end
+alias pipeline_create = acmd.pipeline_create
+alias cmd_begin       = acmd.begin
+alias cmd_dispatch    = acmd.dispatch
+alias cmd_barrier     = acmd.barrier
+alias cmd_write32     = acmd.write32
+alias cmd_write64     = acmd.write64
+alias cmd_timestamp   = acmd.timestamp
+alias cmd_end         = acmd.finish
 
 region compute, align=16
 
@@ -315,7 +315,7 @@ submit:
         mov esi, drm.AMDGPU_HW_IP_COMPUTE
         xor edx, edx                // ring 0
         lea r9, [rsp + frame.seq]
-        call amdgpu.amdgpu_submit_ib
+        call amdgpu.submit_ib
         test rax, rax
         jnz .done
 
@@ -351,7 +351,7 @@ wait:
 .go:
     mov esi, drm.AMDGPU_HW_IP_COMPUTE
     xor edx, edx
-    jmp amdgpu.amdgpu_wait_cs
+    jmp amdgpu.wait_cs
 .bad:
     mov rax, gt.GPU_ERR_INVALID
     ret
@@ -366,7 +366,7 @@ poll:
     mov esi, drm.AMDGPU_HW_IP_COMPUTE
     xor edx, edx
     xor r8d, r8d                // timeout = 0 (non-blocking)
-    jmp amdgpu.amdgpu_wait_cs
+    jmp amdgpu.wait_cs
 .bad:
     mov rax, gt.GPU_ERR_INVALID
     ret
@@ -416,16 +416,16 @@ fill_ops:
 end
 
 // Zero-byte canonical aliases for unified 3D & DMA-BUF graphics API (0 bytes emitted, 0 jump veneers)
-alias slab_export_dmabuf   = amdgpu.amdgpu_bo_export_dmabuf
-alias tex_write_desc       = agcmd.amd_tex_write_desc
-alias cmd_begin_pass       = agcmd.amd_cmd_begin_pass
-alias cmd_set_viewport     = agcmd.amd_cmd_set_viewport
-alias cmd_bind_index_buf   = agcmd.amd_cmd_bind_index_buf
-alias cmd_draw_fast        = agcmd.amd_cmd_draw_fast
-alias cmd_draw_indirect    = agcmd.amd_cmd_draw_indirect
-alias cmd_end_pass         = agcmd.amd_cmd_end_pass
-alias cmd_gfx_timestamp    = agcmd.amd_cmd_gfx_timestamp
-alias cmd_barrier_indirect = agcmd.amd_cmd_barrier_indirect
+alias slab_export_dmabuf   = amdgpu.bo_export_dmabuf
+alias tex_write_desc       = agcmd.tex_write_desc
+alias cmd_begin_pass       = agcmd.begin_pass
+alias cmd_set_viewport     = agcmd.set_viewport
+alias cmd_bind_index_buf   = agcmd.bind_index_buf
+alias cmd_draw_fast        = agcmd.draw_fast
+alias cmd_draw_indirect    = agcmd.draw_indirect
+alias cmd_end_pass         = agcmd.end_pass
+alias cmd_gfx_timestamp    = agcmd.gfx_timestamp
+alias cmd_barrier_indirect = agcmd.barrier_indirect
 
 // Optional `gfx` region: multi-queue submission (GFX + COMPUTE), path-selected device open,
 // and queue-aware fence wait/poll. Compute-only callers emitting only `gpu.text` pay 0 bytes!
@@ -439,10 +439,10 @@ dev_open_path:
         mov rbx, rdi
         test rsi, rsi
         jz .auto
-        call amdgpu.amdgpu_open_path
+        call amdgpu.open_path
         jmp .chk
     .auto:
-        call amdgpu.amdgpu_open_auto
+        call amdgpu.open_auto
     .chk:
         test rax, rax
         jnz .done
@@ -501,7 +501,7 @@ submit_queue:
         mov rcx, [r12 + gt.GpuCmdBuf.ib_gpu_va]
         mov r8, [r12 + gt.GpuCmdBuf.cursor_bytes]
         lea r9, [rsp + frame.seq]
-        call amdgpu.amdgpu_submit_ib
+        call amdgpu.submit_ib
         jmp .after_sub
     .with_bo:
         mov esi, r13d
@@ -509,7 +509,7 @@ submit_queue:
         mov rcx, [r12 + gt.GpuCmdBuf.cursor_bytes]
         mov r8d, r14d
         lea r9, [rsp + frame.seq]
-        call amdgpu.amdgpu_submit_ib_bo
+        call amdgpu.submit_ib_bo
     .after_sub:
         test rax, rax
         jnz .done
@@ -543,7 +543,7 @@ wait_fence:
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
 .go:
     xor edx, edx
-    jmp amdgpu.amdgpu_wait_cs
+    jmp amdgpu.wait_cs
 .bad:
     mov rax, gt.GPU_ERR_INVALID
     ret
@@ -557,7 +557,7 @@ poll_fence:
     mov rcx, [rsi + gt.GpuFence.value]
     mov esi, [rsi + gt.GpuFence.sync_obj]
     xor edx, edx
-    jmp amdgpu.amdgpu_poll_cs
+    jmp amdgpu.poll_cs
 .bad:
     mov rax, gt.GPU_ERR_INVALID
     ret

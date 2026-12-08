@@ -506,15 +506,15 @@ gpuperf_live_close:
     lea rdi, [rsp + 80]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_cpu]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
     lea rdi, [rsp + 80]
     mov esi, 1                      // is_compute = 1
     call gppm4.gpuperf_pm4_emergency_teardown
     lea rdi, [rsp + 80]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     lea rdi, [rsp + 80]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov rdi, rbx
     mov esi, eax
     mov edx, 1
@@ -756,7 +756,7 @@ gpuperf_live_profile_shader:
     lea rdi, [rsp + 0]
     lea rsi, [r15 + GP_OFF_IB]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
 
     // 1. Begin discrete perf counters
     lea rdi, [rsp + 0]
@@ -819,7 +819,7 @@ gpuperf_live_profile_shader:
 
     lea rdi, [rsp + 0]
     lea rsi, [rsp + 32]
-    call acs.amd_cs_emit_dispatch
+    call acs.emit_dispatch
     test rax, rax
     jz .ps_einval
 
@@ -851,7 +851,7 @@ gpuperf_live_profile_shader:
     // Pad IB to 8 dwords (32 bytes)
     lea rdi, [rsp + 0]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
 
     // Install async-signal-safe teardown handlers and arm active_prof_flags BEFORE submission
     mov eax, r13d
@@ -865,7 +865,7 @@ gpuperf_live_profile_shader:
 .ps_submit:
     // Submit and wait on COMPUTE IP=1
     lea rdi, [rsp + 0]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov rdi, rbx
     mov esi, eax
     mov edx, 1
@@ -978,7 +978,7 @@ gpuperf_live_trace_prog:
     lea rdi, [rsp + 224]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_cpu]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
     lea rdi, [rsp + 224]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
     add rsi, GP_OFF_CNTRS
@@ -986,9 +986,9 @@ gpuperf_live_trace_prog:
     call gppm4.gpuperf_pm4_counters_begin
     lea rdi, [rsp + 224]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     lea rdi, [rsp + 224]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov rdi, rbx
     mov esi, eax
     mov edx, 1
@@ -1103,7 +1103,7 @@ gpuperf_live_trace_prog:
     lea rdi, [rsp + 224]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_cpu]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
     lea rdi, [rsp + 224]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
     add rsi, GP_OFF_CNTRS
@@ -1111,9 +1111,9 @@ gpuperf_live_trace_prog:
     call gppm4.gpuperf_pm4_counters_begin
     lea rdi, [rsp + 224]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     lea rdi, [rsp + 224]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov rdi, rbx
     mov esi, eax
     mov edx, 1
@@ -1128,7 +1128,7 @@ gpuperf_live_trace_prog:
     lea rdi, [rsp + 224]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_cpu]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
     lea rdi, [rsp + 224]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
     add rsi, GP_OFF_CNTRS
@@ -1136,9 +1136,9 @@ gpuperf_live_trace_prog:
     call gppm4.gpuperf_pm4_counters_end
     lea rdi, [rsp + 224]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     lea rdi, [rsp + 224]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov rdi, rbx
     mov esi, eax
     mov edx, 1
@@ -1152,7 +1152,7 @@ gpuperf_live_trace_prog:
     lea rdi, [rsp + 224]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_cpu]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
     lea rdi, [rsp + 224]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
     add rsi, GP_OFF_CNTRS
@@ -1160,9 +1160,9 @@ gpuperf_live_trace_prog:
     call gppm4.gpuperf_pm4_counters_end
     lea rdi, [rsp + 224]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     lea rdi, [rsp + 224]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov rdi, rbx
     mov esi, eax
     mov edx, 1

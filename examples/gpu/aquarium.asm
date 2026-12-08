@@ -604,7 +604,7 @@ bind_glsl_exhibit:
         // Wait for any in-flight GPU frame before overwriting active shader code slot
         lea rdi, [rel g_swap]
         lea rsi, [rel g_dev]
-        call swap.swap_drain
+        call swap.drain
 
         imul eax, ebx, gt.GpuShaderDesc.SIZE
         lea r12, [rel cat.aquarium_descs]
@@ -615,7 +615,7 @@ bind_glsl_exhibit:
         lea rdi, [rel g_active_code_buf]
         xor esi, esi
         mov rdx, [r12 + gt.GpuShaderDesc.code_ptr]
-        call gmem.gpu_buf_upload
+        call gmem.buf_upload
         test rax, rax
         jnz .done
 
@@ -1103,7 +1103,7 @@ _start:
 
     lea rdi, [rel g_arena]
     lea rsi, [rel g_slab]
-    call gmem.gpu_arena_init
+    call gmem.arena_init
     test rax, rax
     jnz .fail_init
 
@@ -1119,7 +1119,7 @@ _start:
     imul eax, ebx, gt.GpuBuffer.SIZE
     lea r8, [rel g_ib_buf]
     add r8, rax
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail_init
 
@@ -1130,7 +1130,7 @@ _start:
     imul eax, ebx, gt.GpuBuffer.SIZE
     lea r8, [rel g_ubo_buf]
     add r8, rax
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail_init
 
@@ -1144,7 +1144,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_active_code_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail_init
     lea rdi, [rel g_active_pipe]
@@ -1169,7 +1169,7 @@ _start:
     mov ecx, NUM_SLOTS
     mov r8d, MAX_FB_BYTES
     mov r9d, CHROME_H
-    call swap.swap_init
+    call swap.init
     test rax, rax
     jnz .fail_init
 
@@ -1202,7 +1202,7 @@ _start:
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
     lea r9, [rel g_hud_buf]
-    call swap.swap_rebind
+    call swap.rebind
     test rax, rax
     jnz .fail_init
 
@@ -1262,7 +1262,7 @@ _start:
     mov ecx, [rel g_win + lwin.LinuxWindow.width]
     mov r8d, [rel g_win + lwin.LinuxWindow.height]
     lea r9, [rel g_hud_buf]
-    call swap.swap_rebind
+    call swap.rebind
     test rax, rax
     jz .rsz_done
     mov edi, 3
@@ -1373,7 +1373,7 @@ _start:
     call reset_view
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
-    call swap.swap_drain
+    call swap.drain
     call now_mono_ns
     mov [rel g_stat_t0_ns], rax
     mov dword [rel g_stat_frames], 0
@@ -1604,7 +1604,7 @@ _start:
     // ---- Acquire Compositor-Free & GPU-Ready Mailbox Slot ----
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
-    call swap.swap_acquire
+    call swap.acquire
     test rax, rax
     jns .acq_ok
     mov edi, 4
@@ -1681,7 +1681,7 @@ _start:
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
     mov r8d, ebx
-    call swap.swap_submit_present_q
+    call swap.submit_present_on_queue
     test rax, rax
     jz .sub_ok
     mov edi, 6
@@ -1761,7 +1761,7 @@ _start:
     jz .cleanup
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
-    call swap.swap_drain
+    call swap.drain
     mov rdi, [rel g_shot_path]
     mov esi, [rel g_last_slot]
     call write_ppm_slot
@@ -1770,7 +1770,7 @@ _start:
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
-    call swap.swap_destroy
+    call swap.destroy
     lea rdi, [rel g_vfx]
     lea rsi, [rel g_dev]
     call vfx.vfx_destroy
@@ -1814,7 +1814,7 @@ _start:
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
-    call swap.swap_destroy
+    call swap.destroy
     lea rdi, [rel g_vfx]
     lea rsi, [rel g_dev]
     call vfx.vfx_destroy
@@ -1832,7 +1832,7 @@ _start:
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
-    call swap.swap_destroy
+    call swap.destroy
     lea rdi, [rel g_vfx]
     lea rsi, [rel g_dev]
     call vfx.vfx_destroy

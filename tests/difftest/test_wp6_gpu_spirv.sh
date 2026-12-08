@@ -54,15 +54,15 @@ export k_spirv_lower_ext
 region text, alloc, exec, align=16
 k_spirv_lower:
     do
-        tail_invoke gspv.spirv_lower_shader_ir
+        tail_invoke gspv.lower
     end
 k_spirv_lower_prov:
     do
-        tail_invoke gspv.spirv_lower_shader_ir_prov
+        tail_invoke gspv.lower_with_prov
     end
 k_spirv_lower_ext:
     do
-        tail_invoke gspv.spirv_lower_shader_ir_ext
+        tail_invoke gspv.lower_ext
     end
 emit gspv.text
 end
@@ -495,7 +495,7 @@ if [ "$A64_CAN_RUN" = "1" ]; then
         cp tests/difftest/ref/std/gpu/shader_ir.asm "$TMP/ref/std/gpu/shader_ir.asm"
         cp tests/difftest/ref/std/gpu/spirv.asm "$TMP/ref/std/gpu/spirv.asm"
         cat > "$TMP/wp6_wrap_ref.asm" << 'EOF'
-import "std/gpu/spirv.asm" as gspv
+import "ref/std/gpu/spirv.asm" as gspv
 export k_spirv_lower
 export k_spirv_lower_prov
 
@@ -505,7 +505,7 @@ k_spirv_lower_prov: b gspv.spirv_lower_shader_ir_prov
 emit gspv.text
 end
 EOF
-        "$KY" build --target aarch64 -I "$TMP/ref" --emit obj "$TMP/wp6_wrap_ref.asm" -o "$TMP/wp6_ref.o"
+        "$KY" build --target aapcs64 -I "$TMP/ref" --emit obj "$TMP/wp6_wrap_ref.asm" -o "$TMP/wp6_ref.o"
         $A64_CC -O2 "$TMP/wp6_driver.c" "$TMP/wp6_ref.o" -o "$TMP/wp6_drv_ref"
         run_a64 "$TMP/wp6_drv_ref" "$TMP/out_ref.bin"
         sz_ref="$(wc -c < "$TMP/out_ref.bin")"

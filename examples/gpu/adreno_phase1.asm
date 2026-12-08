@@ -160,7 +160,7 @@ _start:
 
     // 1. Open /dev/dxg
     adr x0, s_dev_dxg
-    bl dxgrt.dxg_open
+    bl dxgrt.open
     cmp x0, 0
     b.ge .open_ok
     mov x1, x0
@@ -175,7 +175,7 @@ _start:
     mov x1, dxg.ENUMADAPTERS_INCLUDE_COMPUTE_ONLY | dxg.ENUMADAPTERS_INCLUDE_DISPLAY_ONLY
     addr x2, g_adapters
     mov w3, 16
-    bl dxgrt.dxg_enum_adapters3
+    bl dxgrt.enum_adapters3
     cmp x1, 0
     b.ge .enum_ok
     adr x0, s_err_enum
@@ -195,7 +195,7 @@ _start:
     ldr w23, [x9, dxg.D3dkmtAdapterInfo.adapter_handle]
     mov x0, x19
     mov w1, w23
-    bl dxgrt.dxg_query_adapter_type
+    bl dxgrt.query_adapter_type
     cbnz w22, .close_adp
     tst w0, dxg.ADAPTERTYPE_RENDER_SUPPORTED
     b.eq .close_adp
@@ -208,7 +208,7 @@ _start:
 .close_adp:
     mov x0, x19
     mov w1, w23
-    bl dxgrt.dxg_close_adapter
+    bl dxgrt.close_adapter
 .next_adp:
     add x21, x21, 1
     b .enum_lp
@@ -223,7 +223,7 @@ _start:
     // 3. Create Device (TDR active), Paging Queue, Virtual Context (node 0), Monitored Fence
     mov x0, x19
     mov w1, w22
-    bl dxgrt.dxg_create_device
+    bl dxgrt.create_device
     cmp x1, 0
     b.ge .dev_ok
     adr x0, s_err_dev
@@ -235,7 +235,7 @@ _start:
     mov x0, x19
     mov w1, w23
     addr x2, g_pq
-    bl dxgrt.dxg_create_paging_queue
+    bl dxgrt.create_paging_queue
     cmp x0, 0
     b.ge .pq_ok
     mov x1, x0
@@ -250,7 +250,7 @@ _start:
     mov w3, 0                       // flags (disable_gpu_timeout=0)
     mov x4, 0                       // priv_drv_data = NULL
     mov w5, 0
-    bl dxgrt.dxg_create_context
+    bl dxgrt.create_context
     cmp x1, 0
     b.ge .ctx_ok
     adr x0, s_err_ctx
@@ -263,7 +263,7 @@ _start:
     mov w1, w23
     mov x2, 0
     addr x3, g_sync
-    bl dxgrt.dxg_create_monitored_fence
+    bl dxgrt.create_monitored_fence
     cmp x0, 0
     b.ge .sync_ok
     mov x1, x0
@@ -311,7 +311,7 @@ _start:
 
     mov x0, x19
     mov x1, x9
-    bl dxgrt.dxg_create_alloc
+    bl dxgrt.create_alloc
     cmp x0, 0
     b.ge .alloc_ok
     mov x1, x0
@@ -327,7 +327,7 @@ _start:
     mov w1, w23
     mov w2, w25
     addr x3, g_cpu_va
-    bl dxgrt.dxg_lock2
+    bl dxgrt.lock2
     cmp x0, 0
     b.ge .lock_ok
     mov x1, x0
@@ -347,7 +347,7 @@ _start:
     mov x2, x9
     mov w3, 1
     addr x4, g_pfence
-    bl dxgrt.dxg_make_resident
+    bl dxgrt.make_resident
     cmp x0, 0
     b.ge .res_ok
     mov x1, x0
@@ -371,7 +371,7 @@ _start:
 
     mov x0, x19
     mov x1, x9
-    bl dxgrt.dxg_map_gpu_va
+    bl dxgrt.map_gpu_va
     cmp x0, 0
     b.ge .map_ok
     mov x1, x0
@@ -391,7 +391,7 @@ _start:
     mov w1, w23
     addr x10, g_pq
     ldr w2, [x10, dxg.D3dkmtCreatePagingQueue.sync_object]
-    bl dxgrt.dxg_wait_fence_cpu
+    bl dxgrt.wait_fence_cpu
     cmp x0, 0
     b.ge .paging_done
     mov x1, x0
@@ -426,26 +426,26 @@ _start:
     addr x0, g_pm4
     mov x1, x26
     mov x2, 64                      // 256-byte command buffer capacity (before +256 targets)
-    bl pm4.pm4_init
+    bl pm4.init
 
     // CP_NOP(2)
     addr x0, g_pm4
     mov w1, 2
-    bl pm4.pm4_emit_nop
+    bl pm4.emit_nop
     mov x28, x0
 
     // CP_MEM_WRITE32(gpu_va + 256, 0xCAFEBABE)
     addr x0, g_pm4
     add x1, x27, OFF_OUT32
     movi w2, EXPECT_32
-    bl pm4.pm4_emit_mem_write32
+    bl pm4.emit_mem_write32
     and x28, x28, x0
 
     // CP_MEM_WRITE64(gpu_va + 264, 0x4B594F4752453031)
     addr x0, g_pm4
     add x1, x27, OFF_OUT64
     movi x2, (EXPECT_64_HI << 32) | EXPECT_64_LO
-    bl pm4.pm4_emit_mem_write64
+    bl pm4.emit_mem_write64
     and x28, x28, x0
 
     // CP_EVENT_WRITE7(CACHE_FLUSH_TS | WRITE_ENABLED, gpu_va + 272, 0x1337C0DE)
@@ -453,15 +453,15 @@ _start:
     mov w1, pm4r.CACHE_FLUSH_TS
     add x2, x27, OFF_OUT_EV7
     movi w3, EXPECT_EV7
-    bl pm4.pm4_emit_event_write7_ts32
+    bl pm4.emit_event_write7_ts32
     and x28, x28, x0
 
     // CP_WAIT_MEM_WRITES + CP_WAIT_FOR_IDLE
     addr x0, g_pm4
-    bl pm4.pm4_emit_wait_mem_writes
+    bl pm4.emit_wait_mem_writes
     and x28, x28, x0
     addr x0, g_pm4
-    bl pm4.pm4_emit_wait_for_idle
+    bl pm4.emit_wait_for_idle
     and x28, x28, x0
 
     cbnz x28, .pm4_ok
@@ -472,7 +472,7 @@ _start:
 .pm4_ok:
 
     addr x0, g_pm4
-    bl pm4.pm4_len_bytes
+    bl pm4.len_bytes
     mov w28, w0                     // w28 = PM4 command stream byte length
 
     dsb sy                          // ensure CPU writes to command buffer are visible before submit
@@ -497,7 +497,7 @@ _start:
 
     mov x0, x19
     mov x1, x9
-    bl dxgrt.dxg_submit_command
+    bl dxgrt.submit_command
     cmp x0, 0
     b.ge .sub_ok
     mov x1, x0
@@ -512,7 +512,7 @@ _start:
     addr x10, g_sync
     ldr w2, [x10, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
     mov x3, 1
-    bl dxgrt.dxg_signal_fence_gpu2
+    bl dxgrt.signal_fence_gpu2
     cmp x0, 0
     b.ge .sig_ok
     mov x1, x0
@@ -526,7 +526,7 @@ _start:
     addr x10, g_sync
     ldr w2, [x10, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
     mov x3, 1
-    bl dxgrt.dxg_wait_fence_cpu
+    bl dxgrt.wait_fence_cpu
     cmp x0, 0
     b.ge .wait_ok
     mov x1, x0
@@ -541,7 +541,7 @@ _start:
     mov w2, w25
     mov x3, 0
     mov x4, 4096
-    bl dxgrt.dxg_invalidate_cache
+    bl dxgrt.invalidate_cache
     cmp x0, 0
     b.ge .inv_ok
     mov x1, x0
@@ -555,7 +555,7 @@ _start:
     mov w1, w23
     mov w2, dxg.D3DKMT_DEVICESTATE_EXECUTION
     addr x3, g_dstate
-    bl dxgrt.dxg_get_device_state
+    bl dxgrt.get_device_state
     cmp x0, 0
     b.ge .dstate_ok
     mov x1, x0
@@ -629,7 +629,7 @@ _start:
     mov x0, x19
     mov w1, w23
     mov w2, w25
-    bl dxgrt.dxg_unlock2
+    bl dxgrt.unlock2
 
     addr x9, g_alloc_arr
     str w25, [x9]
@@ -638,29 +638,29 @@ _start:
     mov w2, 0
     mov x3, x9
     mov w4, 1
-    bl dxgrt.dxg_destroy_alloc
+    bl dxgrt.destroy_alloc
 
     mov x0, x19
     mov w1, w24
-    bl dxgrt.dxg_destroy_context
+    bl dxgrt.destroy_context
 
     mov x0, x19
     addr x10, g_sync
     ldr w1, [x10, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
-    bl dxgrt.dxg_destroy_syncobj
+    bl dxgrt.destroy_syncobj
 
     mov x0, x19
     addr x10, g_pq
     ldr w1, [x10, dxg.D3dkmtCreatePagingQueue.paging_queue]
-    bl dxgrt.dxg_destroy_paging_queue
+    bl dxgrt.destroy_paging_queue
 
     mov x0, x19
     mov w1, w23
-    bl dxgrt.dxg_destroy_device
+    bl dxgrt.destroy_device
 
     mov x0, x19
     mov w1, w22
-    bl dxgrt.dxg_close_adapter
+    bl dxgrt.close_adapter
 
     mov x0, x19
     bl linux.close

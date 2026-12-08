@@ -37,12 +37,12 @@ for abi in aapcs64 sysv_x64; do
     ./bootstrap/kyogre advise --target "$abi" --contracts "$TMP/wp4_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
-    if [ "$cnt" -ne 52 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
+    if [ "$cnt" -ne 56 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
         echo "FAIL: WP4 strict contracts on $abi (proven=$cnt)"
         cat "$TMP/adv_strict_${abi}.txt"
         exit 1
     fi
-    echo "  PASS: advise --abi $abi --contracts --strict -> 52/52 PROVEN, 0 findings (selfhost == seed)"
+    echo "  PASS: advise --abi $abi --contracts --strict -> 56/56 PROVEN, 0 findings (selfhost == seed)"
 done
 
 # 2. Portable wrapper exporting all shader_ir builders + ir3_lower_shader_ir(_prov)
@@ -79,107 +79,107 @@ export k_ir3_lower_prov
 region text, alloc, exec, align=16
 k_shir_init:
     do
-        tail_invoke shir.shir_init
+        tail_invoke shir.init
     end
 k_shir_emit:
     do
-        tail_invoke shir.shir_emit
+        tail_invoke shir.emit_op
     end
 k_shir_mov_imm:
     do
-        tail_invoke shir.shir_mov_imm
+        tail_invoke shir.mov_imm
     end
 k_shir_mov_reg:
     do
-        tail_invoke shir.shir_mov_reg
+        tail_invoke shir.mov_reg
     end
 k_shir_mov_uniform:
     do
-        tail_invoke shir.shir_mov_uniform
+        tail_invoke shir.mov_uniform
     end
 k_shir_mov_sys:
     do
-        tail_invoke shir.shir_mov_sys
+        tail_invoke shir.mov_sys
     end
 k_shir_binop:
     do
-        tail_invoke shir.shir_binop
+        tail_invoke shir.binop
     end
 k_shir_immop:
     do
-        tail_invoke shir.shir_immop
+        tail_invoke shir.immop
     end
 k_shir_store_u32:
     do
-        tail_invoke shir.shir_store_u32
+        tail_invoke shir.store_u32
     end
 k_shir_load_u32:
     do
-        tail_invoke shir.shir_load_u32
+        tail_invoke shir.load_u32
     end
 k_shir_end:
     do
-        tail_invoke shir.shir_end
+        tail_invoke shir.end_shader
     end
 k_shir_unop:
     do
-        tail_invoke shir.shir_unop
+        tail_invoke shir.unop
     end
 k_shir_fma:
     do
-        tail_invoke shir.shir_fma
+        tail_invoke shir.fma
     end
 k_shir_if:
     do
-        tail_invoke shir.shir_if
+        tail_invoke shir.emit_if
     end
 k_shir_else:
     do
-        tail_invoke shir.shir_else
+        tail_invoke shir.emit_else
     end
 k_shir_endif:
     do
-        tail_invoke shir.shir_endif
+        tail_invoke shir.emit_endif
     end
 k_shir_while_begin:
     do
-        tail_invoke shir.shir_while_begin
+        tail_invoke shir.while_begin
     end
 k_shir_while_cond:
     do
-        tail_invoke shir.shir_while_cond
+        tail_invoke shir.while_cond
     end
 k_shir_while_end:
     do
-        tail_invoke shir.shir_while_end
+        tail_invoke shir.while_end
     end
 k_shir_bary_f:
     do
-        tail_invoke shir.shir_bary_f
+        tail_invoke shir.bary_f
     end
 k_shir_set_stage:
     do
-        tail_invoke shir.shir_set_stage
+        tail_invoke shir.set_stage
     end
 k_shir_sample_tex2d:
     do
-        tail_invoke shir.shir_sample_tex2d
+        tail_invoke shir.sample_tex2d
     end
 k_shir_prov_push:
     do
-        tail_invoke shir.shir_prov_push
+        tail_invoke shir.prov_push
     end
 k_shir_reg_push:
     do
-        tail_invoke shir.shir_reg_push
+        tail_invoke shir.reg_push
     end
 k_ir3_lower:
     do
-        tail_invoke ir3.ir3_lower_shader_ir
+        tail_invoke ir3.lower
     end
 k_ir3_lower_prov:
     do
-        tail_invoke ir3.ir3_lower_shader_ir_prov
+        tail_invoke ir3.lower_with_prov
     end
 emit shir.text
 emit ir3.text
@@ -296,7 +296,7 @@ int main(int argc, char **argv) {
     write_u64(out, k_shir_mov_imm(&ir, 128, 1));
     write_u64(out, k_shir_mov_reg(&ir, 0, 128));
     write_u64(out, k_shir_mov_uniform(&ir, 0, 64));
-    write_u64(out, k_shir_mov_sys(&ir, 0, 22));
+    write_u64(out, k_shir_mov_sys(&ir, 0, 23));
     write_u64(out, k_shir_store_u32(&ir, 2, 0, 0));
     write_u64(out, k_shir_load_u32(&ir, 0, 2, 0));
     write_u64(out, k_shir_unop(&ir, 1, 0, 0));
@@ -491,8 +491,8 @@ if [ "$A64_CAN_RUN" = "1" ]; then
         cp tests/difftest/ref/std/gpu/shader_ir.asm "$TMP/ref/std/gpu/shader_ir.asm"
         cp tests/difftest/ref/std/gpu/adreno/ir3.asm "$TMP/ref/std/gpu/adreno/ir3.asm"
         cat > "$TMP/wp4_wrap_ref.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/ir3.asm" as ir3
+import "ref/std/gpu/shader_ir.asm" as shir
+import "ref/std/gpu/adreno/ir3.asm" as ir3
 export k_shir_init
 export k_shir_emit
 export k_shir_mov_imm
@@ -551,7 +551,7 @@ emit shir.text
 emit ir3.text
 end
 EOF
-        "$KY" build --target aarch64 -I "$TMP/ref" --emit obj "$TMP/wp4_wrap_ref.asm" -o "$TMP/wp4_ref.o"
+        "$KY" build --target aapcs64 -I "$TMP/ref" --emit obj "$TMP/wp4_wrap_ref.asm" -o "$TMP/wp4_ref.o"
         $A64_CC -O2 "$TMP/wp4_driver.c" "$TMP/wp4_ref.o" -o "$TMP/wp4_drv_ref"
         run_a64 "$TMP/wp4_drv_ref" "$TMP/out_ref.bin"
         sz_ref="$(wc -c < "$TMP/out_ref.bin")"

@@ -196,14 +196,14 @@ fuzz_gpu_pm4_one:
         mov x2, 2048
         str x2,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, pm4.pm4_init
+        adr x1, pm4.init
         bl fc.fuzz_call
         cbnz x0, .fail
 
         str x26, [x21, fc.AbiFrame.in_x0]
         str x22, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, gfx.gfx_emit_draw
+        adr x1, gfx.emit_draw
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -235,7 +235,7 @@ fuzz_gpu_pm4_one:
         str x0,  [x21, fc.AbiFrame.in_x1]
         str x24, [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, pm4.pm4_init
+        adr x1, pm4.init
         bl fc.fuzz_call
         cbnz x0, .fail
         mov x1, 2
@@ -243,7 +243,7 @@ fuzz_gpu_pm4_one:
         str x26, [x21, fc.AbiFrame.in_x0]
         str x22, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, gfx.gfx_emit_draw
+        adr x1, gfx.emit_draw
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -281,13 +281,13 @@ fuzz_gpu_pm4_one:
         mov x2, 2048
         str x2,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, pm4.pm4_init
+        adr x1, pm4.init
         bl fc.fuzz_call
         cbnz x0, .fail
         str x26, [x21, fc.AbiFrame.in_x0]
         str x22, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, gfx.gfx_emit_draw
+        adr x1, gfx.emit_draw
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]

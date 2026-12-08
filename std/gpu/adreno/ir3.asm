@@ -85,7 +85,7 @@ assert Ir3Out.SIZE == 40
 if_abi none
 else
 
-contract ir3_push
+contract push_word
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.arg4, flags
@@ -93,7 +93,7 @@ contract ir3_push
     stack_net 0
 end
 
-contract ir3_reg_push
+contract reg_push
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg5, abi.t0, abi.t1, flags
@@ -101,7 +101,7 @@ contract ir3_reg_push
     stack_net 0
 end
 
-contract ir3_enc_nop
+contract enc_nop
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, flags
@@ -109,7 +109,7 @@ contract ir3_enc_nop
     stack_net 0
 end
 
-contract ir3_enc_end
+contract enc_end
     inputs    none
     outputs   abi.ret0
     clobbers  none
@@ -117,7 +117,7 @@ contract ir3_enc_end
     stack_net 0
 end
 
-contract ir3_enc_jp_nop
+contract enc_jp_nop
     inputs    none
     outputs   abi.ret0
     clobbers  none
@@ -125,7 +125,7 @@ contract ir3_enc_jp_nop
     stack_net 0
 end
 
-contract ir3_enc_br
+contract enc_br
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, flags
@@ -133,7 +133,7 @@ contract ir3_enc_br
     stack_net 0
 end
 
-contract ir3_enc_jump
+contract enc_jump
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, flags
@@ -141,7 +141,7 @@ contract ir3_enc_jump
     stack_net 0
 end
 
-contract ir3_enc_cov
+contract enc_cov
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
@@ -149,7 +149,7 @@ contract ir3_enc_cov
     stack_net 0
 end
 
-contract ir3_enc_mad_f32
+contract enc_mad_f32
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
@@ -157,7 +157,7 @@ contract ir3_enc_mad_f32
     stack_net 0
 end
 
-contract ir3_enc_cat4
+contract enc_cat4
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
@@ -165,7 +165,7 @@ contract ir3_enc_cat4
     stack_net 0
 end
 
-contract ir3_enc_mov_imm
+contract enc_mov_imm
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, flags
@@ -173,7 +173,7 @@ contract ir3_enc_mov_imm
     stack_net 0
 end
 
-contract ir3_enc_mov_const
+contract enc_mov_const
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, flags
@@ -181,7 +181,7 @@ contract ir3_enc_mov_const
     stack_net 0
 end
 
-contract ir3_enc_mov_gpr
+contract enc_mov_gpr
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, flags
@@ -189,7 +189,7 @@ contract ir3_enc_mov_gpr
     stack_net 0
 end
 
-contract ir3_enc_cat2
+contract enc_cat2
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
@@ -197,7 +197,7 @@ contract ir3_enc_cat2
     stack_net 0
 end
 
-contract ir3_enc_sel_b32
+contract enc_sel_b32
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
@@ -205,7 +205,7 @@ contract ir3_enc_sel_b32
     stack_net 0
 end
 
-contract ir3_enc_stg_u32
+contract enc_stg_u32
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, flags
@@ -213,7 +213,7 @@ contract ir3_enc_stg_u32
     stack_net 0
 end
 
-contract ir3_enc_ldg_u32
+contract enc_ldg_u32
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, flags
@@ -221,7 +221,7 @@ contract ir3_enc_ldg_u32
     stack_net 0
 end
 
-contract ir3_enc_ldl_u32
+contract enc_ldl_u32
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, flags
@@ -229,7 +229,7 @@ contract ir3_enc_ldl_u32
     stack_net 0
 end
 
-contract ir3_enc_stl_u32
+contract enc_stl_u32
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, flags
@@ -237,7 +237,7 @@ contract ir3_enc_stl_u32
     stack_net 0
 end
 
-contract ir3_enc_fence_glrw
+contract enc_fence_glrw
     inputs    none
     outputs   abi.ret0
     clobbers  none
@@ -245,7 +245,7 @@ contract ir3_enc_fence_glrw
     stack_net 0
 end
 
-contract ir3_enc_bar_glrw
+contract enc_bar_glrw
     inputs    none
     outputs   abi.ret0
     clobbers  none
@@ -253,7 +253,7 @@ contract ir3_enc_bar_glrw
     stack_net 0
 end
 
-contract ir3_enc_atomic_g_add_u32
+contract enc_atomic_g_add_u32
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
@@ -261,7 +261,7 @@ contract ir3_enc_atomic_g_add_u32
     stack_net 0
 end
 
-contract ir3_enc_bary_f
+contract enc_bary_f
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
@@ -269,7 +269,7 @@ contract ir3_enc_bary_f
     stack_net 0
 end
 
-contract ir3_enc_sam_f32
+contract enc_sam_f32
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
@@ -277,7 +277,7 @@ contract ir3_enc_sam_f32
     stack_net 0
 end
 
-contract ir3_emit_addr64
+contract emit_addr64
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -285,7 +285,7 @@ contract ir3_emit_addr64
     stack_net 0
 end
 
-contract ir3_lower_ext_op
+contract lower_ext_op
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -293,7 +293,7 @@ contract ir3_lower_ext_op
     stack_net 0
 end
 
-contract ir3_lower_shader_ir_prov
+contract lower_with_prov
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -301,7 +301,7 @@ contract ir3_lower_shader_ir_prov
     stack_net 0
 end
 
-contract ir3_lower_shader_ir
+contract lower
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -315,8 +315,8 @@ end
 
 region text, align=4
 
-// ir3_push(arg0=Ir3Out*, arg1=insn64) -> ret0=1 ok / 0 overflow
-ir3_push:
+// push_word(arg0=Ir3Out*, arg1=insn64) -> ret0=1 ok / 0 overflow
+push_word:
     do
         let out_p @ abi.arg0, insn @ abi.arg1
         let cnt @ abi.arg2, tmp @ abi.arg3, ptr @ abi.arg4, res @ abi.ret0
@@ -357,8 +357,8 @@ ir3_push:
         ret
     end
 
-// ir3_reg_push(arg0=ShaderProvSink*, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
-ir3_reg_push:
+// reg_push(arg0=ShaderProvSink*, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
+reg_push:
     do
         let sink @ abi.arg0, start_off @ abi.arg1, end_off @ abi.arg2, packed_v @ abi.arg3, hw_reg @ abi.arg4
         let reg_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1
@@ -386,8 +386,8 @@ ir3_reg_push:
         ret
     end
 
-// ir3_enc_nop(arg0=rpt(0..7), arg1=sy(0/1), arg2=ss(0/1)) -> ret0=insn64
-ir3_enc_nop:
+// enc_nop(arg0=rpt(0..7), arg1=sy(0/1), arg2=ss(0/1)) -> ret0=insn64
+enc_nop:
     do
         let rpt @ abi.arg0, sy_bit @ abi.arg1, ss_bit @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         acc = rpt
@@ -403,24 +403,24 @@ ir3_enc_nop:
         ret
     end
 
-// ir3_enc_end() -> ret0=insn64 (cat0, opc=6)
-ir3_enc_end:
+// enc_end() -> ret0=insn64 (cat0, opc=6)
+enc_end:
     do
         let res @ abi.ret0
         movi @res, 6 << 55
         ret
     end
 
-// ir3_enc_jp_nop() -> ret0=insn64 ((jp)nop: bit 59 = join/reconvergence point)
-ir3_enc_jp_nop:
+// enc_jp_nop() -> ret0=insn64 ((jp)nop: bit 59 = join/reconvergence point)
+enc_jp_nop:
     do
         let res @ abi.ret0
         movi @res, 1 << 59
         ret
     end
 
-// ir3_enc_br(arg0=inv1(0/1), arg1=signed_off32) -> ret0=insn64 (cat0 br [!]p0.x, #off)
-ir3_enc_br:
+// enc_br(arg0=inv1(0/1), arg1=signed_off32) -> ret0=insn64 (cat0 br [!]p0.x, #off)
+enc_br:
     do
         let inv1 @ abi.arg0, off_v @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         off_v:32 = off_v:32             // zero-extend 32-bit signed delta
@@ -433,8 +433,8 @@ ir3_enc_br:
         ret
     end
 
-// ir3_enc_jump(arg0=signed_off32) -> ret0=insn64 (cat0 jump #off)
-ir3_enc_jump:
+// enc_jump(arg0=signed_off32) -> ret0=insn64 (cat0 jump #off)
+enc_jump:
     do
         let off_v @ abi.arg0, acc @ abi.arg1, res @ abi.ret0
         off_v:32 = off_v:32             // zero-extend 32-bit signed delta
@@ -444,9 +444,9 @@ ir3_enc_jump:
         ret
     end
 
-// ir3_enc_cov(arg0=dst_gpr, arg1=src_gpr, arg2=src_type, arg3=dst_type) -> ret0=insn64 (cat1 cov)
+// enc_cov(arg0=dst_gpr, arg1=src_gpr, arg2=src_type, arg3=dst_type) -> ret0=insn64 (cat1 cov)
 // Uses IEEE-754 ROUND_EVEN (bit 55 = 1) when converting int->f32, ROUND_ZERO (0) for f32->int.
-ir3_enc_cov:
+enc_cov:
     do
         let dst_g @ abi.arg0, src_g @ abi.arg1, src_t @ abi.arg2, dst_t @ abi.arg3
         let acc @ abi.arg4, res @ abi.ret0
@@ -470,8 +470,8 @@ ir3_enc_cov:
         ret
     end
 
-// ir3_enc_mad_f32(arg0=dst_gpr, arg1=src1_gpr, arg2=src2_gpr, arg3=src3_gpr) -> ret0=insn64 (cat3 mad.f32)
-ir3_enc_mad_f32:
+// enc_mad_f32(arg0=dst_gpr, arg1=src1_gpr, arg2=src2_gpr, arg3=src3_gpr) -> ret0=insn64 (cat3 mad.f32)
+enc_mad_f32:
     do
         let dst_g @ abi.arg0, s1_g @ abi.arg1, s2_g @ abi.arg2, s3_g @ abi.arg3
         let acc @ abi.arg4, res @ abi.ret0
@@ -491,8 +491,8 @@ ir3_enc_mad_f32:
         ret
     end
 
-// ir3_enc_sel_b32(arg0=dst_gpr, arg1=src1_true, arg2=src2_cond, arg3=src3_false) -> ret0=insn64 (cat3 sel.b32: cond!=0 ? src1 : src3)
-ir3_enc_sel_b32:
+// enc_sel_b32(arg0=dst_gpr, arg1=src1_true, arg2=src2_cond, arg3=src3_false) -> ret0=insn64 (cat3 sel.b32: cond!=0 ? src1 : src3)
+enc_sel_b32:
     do
         let dst_g @ abi.arg0, s1_g @ abi.arg1, s2_g @ abi.arg2, s3_g @ abi.arg3
         let acc @ abi.arg4, res @ abi.ret0
@@ -512,8 +512,8 @@ ir3_enc_sel_b32:
         ret
     end
 
-// ir3_enc_cat4(arg0=opc, arg1=dst_gpr, arg2=src_multisrc) -> ret0=insn64 (cat4 SFU, FULL=1)
-ir3_enc_cat4:
+// enc_cat4(arg0=opc, arg1=dst_gpr, arg2=src_multisrc) -> ret0=insn64 (cat4 SFU, FULL=1)
+enc_cat4:
     do
         let opc @ abi.arg0, dst_g @ abi.arg1, src_m @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         opc &= 0x3f
@@ -529,8 +529,8 @@ ir3_enc_cat4:
         ret
     end
 
-// ir3_enc_mov_imm(arg0=dst_regid, arg1=imm32) -> ret0=insn64 (cat1 mov.u32u32 imm)
-ir3_enc_mov_imm:
+// enc_mov_imm(arg0=dst_regid, arg1=imm32) -> ret0=insn64 (cat1 mov.u32u32 imm)
+enc_mov_imm:
     do
         let dst_g @ abi.arg0, imm_v @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         imm_v:32 = imm_v:32             // zero-extend imm32
@@ -543,8 +543,8 @@ ir3_enc_mov_imm:
         ret
     end
 
-// ir3_enc_mov_const(arg0=dst_regid, arg1=const_regid) -> ret0=insn64 (cat1 mov.u32u32 const)
-ir3_enc_mov_const:
+// enc_mov_const(arg0=dst_regid, arg1=const_regid) -> ret0=insn64 (cat1 mov.u32u32 const)
+enc_mov_const:
     do
         let dst_g @ abi.arg0, cslot @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         dst_g &= 0xff
@@ -557,8 +557,8 @@ ir3_enc_mov_const:
         ret
     end
 
-// ir3_enc_mov_gpr(arg0=dst_regid, arg1=src_regid) -> ret0=insn64 (cat1 mov.u32u32 gpr)
-ir3_enc_mov_gpr:
+// enc_mov_gpr(arg0=dst_regid, arg1=src_regid) -> ret0=insn64 (cat1 mov.u32u32 gpr)
+enc_mov_gpr:
     do
         let dst_g @ abi.arg0, src_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         dst_g &= 0xff
@@ -571,9 +571,9 @@ ir3_enc_mov_gpr:
         ret
     end
 
-// ir3_enc_cat2(arg0=op, arg1=cond, arg2=dst_regid, arg3=multisrc1, arg4=multisrc2) -> ret0=insn64
+// enc_cat2(arg0=op, arg1=cond, arg2=dst_regid, arg3=multisrc1, arg4=multisrc2) -> ret0=insn64
 // Full 32-bit cat2 ALU instruction (FULL=1 at bit 52).
-ir3_enc_cat2:
+enc_cat2:
     do
         let opc @ abi.arg0, cond_v @ abi.arg1, dst_g @ abi.arg2, ms1 @ abi.arg3, ms2 @ abi.arg4
         let acc @ abi.arg5, res @ abi.ret0
@@ -596,9 +596,9 @@ ir3_enc_cat2:
         ret
     end
 
-// ir3_enc_stg_u32(arg0=base_gpr_pair, arg1=val_gpr) -> ret0=insn64
+// enc_stg_u32(arg0=base_gpr_pair, arg1=val_gpr) -> ret0=insn64
 // Plain stg.u32 g[r{base}+0], r{val}, 1 (verified on Adreno X1-85).
-ir3_enc_stg_u32:
+enc_stg_u32:
     do
         let base_g @ abi.arg0, val_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         base_g &= 0xff
@@ -612,9 +612,9 @@ ir3_enc_stg_u32:
         ret
     end
 
-// ir3_enc_ldg_u32(arg0=dst_gpr, arg1=base_gpr_pair) -> ret0=insn64
+// enc_ldg_u32(arg0=dst_gpr, arg1=base_gpr_pair) -> ret0=insn64
 // Plain ldg.u32 r{dst}, g[r{base}+0], 1 (cat6, opc=0, imm offset=0, size=1).
-ir3_enc_ldg_u32:
+enc_ldg_u32:
     do
         let dst_g @ abi.arg0, base_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         dst_g &= 0xff
@@ -628,9 +628,9 @@ ir3_enc_ldg_u32:
         ret
     end
 
-// ir3_enc_ldl_u32(arg0=dst_gpr, arg1=addr_gpr) -> ret0=insn64
+// enc_ldl_u32(arg0=dst_gpr, arg1=addr_gpr) -> ret0=insn64
 // Load 32-bit word from workgroup shared local memory: ldl.u32 r{dst}, l[r{addr}+0], 1 (cat6, opc=1).
-ir3_enc_ldl_u32:
+enc_ldl_u32:
     do
         let dst_g @ abi.arg0, addr_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         dst_g &= 0xff
@@ -644,9 +644,9 @@ ir3_enc_ldl_u32:
         ret
     end
 
-// ir3_enc_stl_u32(arg0=addr_gpr, arg1=val_gpr) -> ret0=insn64
+// enc_stl_u32(arg0=addr_gpr, arg1=val_gpr) -> ret0=insn64
 // Store 32-bit word to workgroup shared local memory: stl.u32 l[r{addr}+0], r{val}, 1 (cat6, opc=4).
-ir3_enc_stl_u32:
+enc_stl_u32:
     do
         let addr_g @ abi.arg0, val_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         addr_g &= 0xff
@@ -660,27 +660,27 @@ ir3_enc_stl_u32:
         ret
     end
 
-// ir3_enc_fence_glrw() -> ret0=insn64
+// enc_fence_glrw() -> ret0=insn64
 // (sy)fence.g.l.r.w (cat7, opc=1, SY=1, G|L|R|W=0xf, bit49=1).
-ir3_enc_fence_glrw:
+enc_fence_glrw:
     do
         let res @ abi.ret0
         movi @res, (7 << 61) | (1 << 60) | (1 << 55) | (0xf << 51) | (1 << 49)
         ret
     end
 
-// ir3_enc_bar_glrw() -> ret0=insn64
+// enc_bar_glrw() -> ret0=insn64
 // (sy)bar.g.l.r.w (cat7, opc=0, SY=1, G|L|R|W=0xf, bit49=1).
-ir3_enc_bar_glrw:
+enc_bar_glrw:
     do
         let res @ abi.ret0
         movi @res, (7 << 61) | (1 << 60) | (0xf << 51) | (1 << 49)
         ret
     end
 
-// ir3_enc_atomic_g_add_u32(arg0=dst_gpr, arg1=addr64_pair, arg2=val_gpr) -> ret0=insn64
+// enc_atomic_g_add_u32(arg0=dst_gpr, arg1=addr64_pair, arg2=val_gpr) -> ret0=insn64
 // atomic.g.add.untyped.1d.u32.1.g r{dst}, r{addr64}, r{val} (cat6, opc=16, G=1, type=u32).
-ir3_enc_atomic_g_add_u32:
+enc_atomic_g_add_u32:
     do
         let dst_g @ abi.arg0, addr_g @ abi.arg1, val_g @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         dst_g &= 0xff
@@ -697,9 +697,9 @@ ir3_enc_atomic_g_add_u32:
         ret
     end
 
-// ir3_enc_bary_f(arg0=dst_gpr, arg1=vpc_slot, arg2=ei) -> ret0=insn64
+// enc_bary_f(arg0=dst_gpr, arg1=vpc_slot, arg2=ei) -> ret0=insn64
 // bary.f [(ei)] r{dst}, vpc_slot, r0.x (cat2, opc=57, FULL=1, src1=0x2000|slot, src2=r0.x).
-ir3_enc_bary_f:
+enc_bary_f:
     do
         let dst_g @ abi.arg0, slot_v @ abi.arg1, ei_v @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         dst_g &= 0xff
@@ -715,10 +715,10 @@ ir3_enc_bary_f:
         ret
     end
 
-// ir3_enc_sam_f32(arg0=dst_gpr, arg1=src1_uv_gpr, arg2=tex_samp_idx) -> ret0=insn64
+// enc_sam_f32(arg0=dst_gpr, arg1=src1_uv_gpr, arg2=tex_samp_idx) -> ret0=insn64
 // Cat5 sam.f32 (xyzw)r{dst}, r{src1}, s#{idx}, t#{idx} (Mesa ir3-cat5.xml: cat=5, opc=3, TYPE_F32=1,
 // WRMASK=0xf, S2EN_BINDLESS=0, FULL=1).
-ir3_enc_sam_f32:
+enc_sam_f32:
     do
         let dst_g @ abi.arg0, uv_g @ abi.arg1, idx_v @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         dst_g &= 0xff
@@ -737,9 +737,9 @@ ir3_enc_sam_f32:
         ret
     end
 
-// ir3_emit_addr64(arg0=Ir3Out*, arg1=base_cslot, arg2=off_gpr, arg3=scr0_gpr) -> ret0=1 ok / 0 overflow
+// emit_addr64(arg0=Ir3Out*, arg1=base_cslot, arg2=off_gpr, arg3=scr0_gpr) -> ret0=1 ok / 0 overflow
 // Computes exact 64-bit GPU VA with unsigned 32-bit carry into scr0:scr1:
-ir3_emit_addr64:
+emit_addr64:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -757,10 +757,10 @@ ir3_emit_addr64:
             a3:32 = off_g:32
             a4:32 = base_cs:32
             a4:32 |= 0x1000
-            invoke ir3_enc_cat2
+            invoke enc_cat2
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .done
             end
@@ -769,10 +769,10 @@ ir3_emit_addr64:
             a0:32 = 3
             a1:32 = 0
             a2:32 = 0
-            invoke ir3_enc_nop
+            invoke enc_nop
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .done
             end
@@ -784,10 +784,10 @@ ir3_emit_addr64:
             a2:32 += 1
             a3:32 = scr0_g:32
             a4:32 = off_g:32
-            invoke ir3_enc_cat2
+            invoke enc_cat2
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .done
             end
@@ -796,10 +796,10 @@ ir3_emit_addr64:
             a0:32 = 3
             a1:32 = 0
             a2:32 = 0
-            invoke ir3_enc_nop
+            invoke enc_nop
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .done
             end
@@ -813,10 +813,10 @@ ir3_emit_addr64:
             a4:32 = base_cs:32
             a4:32 += 1
             a4:32 |= 0x1000
-            invoke ir3_enc_cat2
+            invoke enc_cat2
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .done
             end
@@ -825,10 +825,10 @@ ir3_emit_addr64:
             a0:32 = 5
             a1:32 = 0
             a2:32 = 0
-            invoke ir3_enc_nop
+            invoke enc_nop
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
         .done:
         end
         ret
@@ -838,16 +838,16 @@ ir3_emit_addr64:
 // Portable ShaderIr -> Native Adreno A7xx `ir3` Compiler
 // ============================================================================
 
-// ir3_lower_shader_ir(arg0=ShaderIr*, arg1=out_u64_buf, arg2=cap_qwords, arg3=ShaderArtifact*) -> ret0=1 ok / 0 fail
-ir3_lower_shader_ir:
+// lower(arg0=ShaderIr*, arg1=out_u64_buf, arg2=cap_qwords, arg3=ShaderArtifact*) -> ret0=1 ok / 0 fail
+lower:
     do
         let prov_arg @ abi.arg4
         prov_arg = 0
-        tail_invoke ir3_lower_shader_ir_prov
+        tail_invoke lower_with_prov
     end
 
-// ir3_lower_shader_ir_prov(arg0=ShaderIr*, arg1=out_u64_buf, arg2=cap_qwords, arg3=ShaderArtifact*, arg4=ShaderProvSink*_or_0) -> ret0=1/0
-ir3_lower_shader_ir_prov:
+// lower_with_prov(arg0=ShaderIr*, arg1=out_u64_buf, arg2=cap_qwords, arg3=ShaderArtifact*, arg4=ShaderProvSink*_or_0) -> ret0=1/0
+lower_with_prov:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: Ir3Out, cf_stack: u8[512], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32, max_cslot: u32, saw_bary_ei: u32, max_vreg: u32, art_ptr: u64, ops_ptr: u64, op_cnt: u64, op_idx: u64, saw_end: u32, tmp_a: u32, tmp_b: u32, tmp_u64: u64, mrt_cfg: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -1156,17 +1156,17 @@ ir3_lower_shader_ir_prov:
                 a0:32 = 0
                 a1:32 = 1               // (sy) wait for all cat6 stores/loads
                 a2:32 = 1               // (ss) wait for short sync
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
-                invoke ir3_enc_end
+                invoke enc_end
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1183,10 +1183,10 @@ ir3_lower_shader_ir_prov:
                 a0:32 = dst_v:32
                 a0:32 += IR3_REG_V0_BASE
                 a1:32 = mem32[op_p + shir.ShaderIrOp.imm32]
-                invoke ir3_enc_mov_imm
+                invoke enc_mov_imm
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1211,10 +1211,10 @@ ir3_lower_shader_ir_prov:
                 end
                 a0:32 = dst_v:32
                 a0:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_mov_const
+                invoke enc_mov_const
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1239,10 +1239,10 @@ ir3_lower_shader_ir_prov:
                     a0:32 = dst_v:32
                     a0:32 += IR3_REG_V0_BASE
                     a1:32 = 2
-                    invoke ir3_enc_mov_gpr
+                    invoke enc_mov_gpr
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -1255,10 +1255,10 @@ ir3_lower_shader_ir_prov:
                     a0:32 += IR3_REG_V0_BASE
                     a1:32 = src0_v:32
                     a1:32 -= shir.SH_SYS_IN_POS_X
-                    invoke ir3_enc_mov_gpr
+                    invoke enc_mov_gpr
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -1269,10 +1269,10 @@ ir3_lower_shader_ir_prov:
                     a0:32 = dst_v:32
                     a0:32 += IR3_REG_V0_BASE
                     a1:32 = src0_v:32
-                    invoke ir3_enc_mov_gpr
+                    invoke enc_mov_gpr
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -1285,10 +1285,10 @@ ir3_lower_shader_ir_prov:
                     a1:32 = src0_v:32
                     a1:32 -= shir.SH_SYS_WG_ID_X
                     a1:32 += IR3_REG_WGID_X
-                    invoke ir3_enc_mov_gpr
+                    invoke enc_mov_gpr
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -1305,20 +1305,20 @@ ir3_lower_shader_ir_prov:
                     a1:32 = mem32[ir_p + shir.ShaderIr.local_z]
                 end
                 a0:32 = mem32[stack + frame.scr0]
-                invoke ir3_enc_mov_imm              // scr0 = local_dim
+                invoke enc_mov_imm              // scr0 = local_dim
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1330,20 +1330,20 @@ ir3_lower_shader_ir_prov:
                 a2:32 += 1
                 a3:32 = mem32[stack + frame.tmp_a]
                 a3:32 += IR3_REG_WGID_X
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1355,10 +1355,10 @@ ir3_lower_shader_ir_prov:
                 a3:32 = mem32[stack + frame.scr0]
                 a3:32 += 1
                 a4:32 = mem32[stack + frame.tmp_a]
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1402,17 +1402,17 @@ ir3_lower_shader_ir_prov:
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = t1:32
                 a4:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 goto .emit_alu_sync
             end
 
-            // ---- SH_OP_MUL_U32 is delegated to ir3_lower_ext_op ----
+            // ---- SH_OP_MUL_U32 is delegated to lower_ext_op ----
 
             // ---- Shift-by-immediate ops: SHL_U32_IMM, SHR_U32_IMM ----
             if t0:32 == shir.SH_OP_SHL_U32_IMM then
@@ -1436,10 +1436,10 @@ ir3_lower_shader_ir_prov:
                 a4:32 = mem32[op_p + shir.ShaderIrOp.imm32]
                 a4:32 &= 31
                 a4:32 |= 0x2000
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1472,20 +1472,20 @@ ir3_lower_shader_ir_prov:
                     mem32[stack + frame.tmp_a] = a0:32
                     a0:32 = mem32[stack + frame.scr0]
                     a1:32 = a4:32
-                    invoke ir3_enc_mov_imm
+                    invoke enc_mov_imm
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
                     a0:32 = 3
                     a1:32 = 0
                     a2:32 = 0
-                    invoke ir3_enc_nop
+                    invoke enc_nop
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -1496,10 +1496,10 @@ ir3_lower_shader_ir_prov:
                     a3:32 = src0_v:32
                     a3:32 += IR3_REG_V0_BASE
                     a4:32 = mem32[stack + frame.scr0]
-                    invoke ir3_enc_cat2
+                    invoke enc_cat2
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -1512,10 +1512,10 @@ ir3_lower_shader_ir_prov:
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 &= 0x7ff
                 a4:32 |= 0x2000
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1541,17 +1541,17 @@ ir3_lower_shader_ir_prov:
                 a2:32 = src0_v:32
                 a2:32 += IR3_REG_V0_BASE    // byte_off GPR
                 a3:32 = mem32[stack + frame.scr0]
-                invoke ir3_emit_addr64
+                invoke emit_addr64
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = mem32[stack + frame.scr0]
                 a1:32 = mem8[op_p + shir.ShaderIrOp.src1]
                 a1:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_stg_u32
+                invoke enc_stg_u32
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1559,10 +1559,10 @@ ir3_lower_shader_ir_prov:
                 a0:32 = 0
                 a1:32 = 0
                 a2:32 = 1
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1581,10 +1581,10 @@ ir3_lower_shader_ir_prov:
                 a0:32 += IR3_REG_V0_BASE
                 a1:32 = src0_v:32
                 a1:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_mov_gpr
+                invoke enc_mov_gpr
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1610,17 +1610,17 @@ ir3_lower_shader_ir_prov:
                 a2:32 = t1:32
                 a2:32 += IR3_REG_V0_BASE    // byte_off GPR
                 a3:32 = mem32[stack + frame.scr0]
-                invoke ir3_emit_addr64
+                invoke emit_addr64
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = dst_v:32
                 a0:32 += IR3_REG_V0_BASE
                 a1:32 = mem32[stack + frame.scr0]
-                invoke ir3_enc_ldg_u32
+                invoke enc_ldg_u32
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1628,10 +1628,10 @@ ir3_lower_shader_ir_prov:
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1674,17 +1674,17 @@ ir3_lower_shader_ir_prov:
                 a4:32 = t1:32
                 a4:32 += IR3_REG_V0_BASE
                 a4:32 |= 0x4000             // (neg) on src2 -> add.f dst, src0, (neg)src1
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 goto .emit_alu_sync
             end
 
-            // ---- SH_OP_FMA, SH_OP_SELECT, Cat4 SFU, SH_OP_FFRACT, LOAD/STORE_SHARED, BARRIER, SAMPLE_TEX2D are delegated to ir3_lower_ext_op ----
+            // ---- SH_OP_FMA, SH_OP_SELECT, Cat4 SFU, SH_OP_FFRACT, LOAD/STORE_SHARED, BARRIER, SAMPLE_TEX2D are delegated to lower_ext_op ----
 
             // ---- Unary Float ALU: FNEG, FABS, FFLOOR ----
             if t0:32 == shir.SH_OP_FNEG then
@@ -1702,10 +1702,10 @@ ir3_lower_shader_ir_prov:
                 a3:32 += IR3_REG_V0_BASE
                 a3:32 |= 0x4000             // (neg)
                 a4:32 = 0
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1726,10 +1726,10 @@ ir3_lower_shader_ir_prov:
                 a3:32 += IR3_REG_V0_BASE
                 a3:32 |= 0x8000             // (abs)
                 a4:32 = 0
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1749,17 +1749,17 @@ ir3_lower_shader_ir_prov:
                 a3:32 = src0_v:32
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = 0
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 goto .emit_alu_sync
             end
 
-            // ---- Cat4 SFU & SH_OP_FFRACT are delegated to ir3_lower_ext_op ----
+            // ---- Cat4 SFU & SH_OP_FFRACT are delegated to lower_ext_op ----
 
             // ---- Cat1 Type Conversions: U32_TO_F32, F32_TO_U32, S32_TO_F32, F32_TO_S32 ----
             if t0:32 == shir.SH_OP_U32_TO_F32 then
@@ -1791,10 +1791,10 @@ ir3_lower_shader_ir_prov:
                 a0:32 += IR3_REG_V0_BASE
                 a1:32 = src0_v:32
                 a1:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_cov
+                invoke enc_cov
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1834,10 +1834,10 @@ ir3_lower_shader_ir_prov:
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = t1:32
                 a4:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1845,10 +1845,10 @@ ir3_lower_shader_ir_prov:
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1857,10 +1857,10 @@ ir3_lower_shader_ir_prov:
                 mem32[stack + frame.tmp_a] = t0:32
                 a0:32 = 1                   // inv1 = 1 (!p0.x)
                 a1:32 = 0
-                invoke ir3_enc_br
+                invoke enc_br
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1903,20 +1903,20 @@ ir3_lower_shader_ir_prov:
                 t0 = mem64[out_p + Ir3Out.count]
                 mem32[stack + frame.tmp_a] = t0:32      // jmp_idx
                 a0:32 = 0
-                invoke ir3_enc_jump
+                invoke enc_jump
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 // Emit (jp)nop at else_idx
                 t0 = mem64[out_p + Ir3Out.count]
                 mem32[stack + frame.tmp_b] = t0:32      // else_idx
-                invoke ir3_enc_jp_nop
+                invoke enc_jp_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1960,10 +1960,10 @@ ir3_lower_shader_ir_prov:
                 // Emit (jp)nop at merge_idx
                 t0 = mem64[out_p + Ir3Out.count]
                 mem32[stack + frame.tmp_a] = t0:32      // merge_idx
-                invoke ir3_enc_jp_nop
+                invoke enc_jp_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -1992,10 +1992,10 @@ ir3_lower_shader_ir_prov:
                 end
                 t0 = mem64[out_p + Ir3Out.count]
                 mem32[stack + frame.tmp_a] = t0:32      // hdr_idx
-                invoke ir3_enc_jp_nop
+                invoke enc_jp_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2060,20 +2060,20 @@ ir3_lower_shader_ir_prov:
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = t1:32
                 a4:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2081,10 +2081,10 @@ ir3_lower_shader_ir_prov:
                 mem32[stack + frame.tmp_a] = t0:32      // br_idx
                 a0:32 = 1                               // inv1 = 1 (!p0.x)
                 a1:32 = 0
-                invoke ir3_enc_br
+                invoke enc_br
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2119,20 +2119,20 @@ ir3_lower_shader_ir_prov:
                 a2 = mem64[out_p + Ir3Out.count]        // back_idx
                 a0:32 = a1:32
                 a0:32 -= a2:32                          // signed negative delta (hdr_idx - back_idx)
-                invoke ir3_enc_jump
+                invoke enc_jump
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 // Emit (jp)nop at exit_idx
                 t0 = mem64[out_p + Ir3Out.count]
                 mem32[stack + frame.tmp_a] = t0:32      // exit_idx
-                invoke ir3_enc_jp_nop
+                invoke enc_jp_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2154,7 +2154,7 @@ ir3_lower_shader_ir_prov:
                 goto .next_op
             end
 
-            // ---- Track 3: SH_OP_LOAD_SHARED_U32, SH_OP_STORE_SHARED_U32, SH_OP_BARRIER are delegated to ir3_lower_ext_op ----
+            // ---- Track 3: SH_OP_LOAD_SHARED_U32, SH_OP_STORE_SHARED_U32, SH_OP_BARRIER are delegated to lower_ext_op ----
 
             // ---- Track 3: SH_OP_ATOMIC_ADD_U32 (dst = atomic_add(buf[imm32][src0], src1)) ----
             if t0:32 == shir.SH_OP_ATOMIC_ADD_U32 then
@@ -2178,7 +2178,7 @@ ir3_lower_shader_ir_prov:
                 a2:32 = src0_v:32
                 a2:32 += IR3_REG_V0_BASE    // byte_off GPR
                 a3:32 = mem32[stack + frame.scr0]
-                invoke ir3_emit_addr64
+                invoke emit_addr64
                 if res == 0 then
                     goto .fail
                 end
@@ -2187,20 +2187,20 @@ ir3_lower_shader_ir_prov:
                 a1:32 = mem32[stack + frame.scr0]
                 a2:32 = mem8[op_p + shir.ShaderIrOp.src1]
                 a2:32 += IR3_REG_V0_BASE    // val GPR
-                invoke ir3_enc_atomic_g_add_u32
+                invoke enc_atomic_g_add_u32
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 1
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2247,7 +2247,7 @@ ir3_lower_shader_ir_prov:
                 a2:32 = src0_v:32
                 a2:32 += IR3_REG_V0_BASE
                 a3:32 = mem32[stack + frame.scr0]
-                invoke ir3_emit_addr64
+                invoke emit_addr64
                 if res == 0 then
                     goto .fail
                 end
@@ -2256,10 +2256,10 @@ ir3_lower_shader_ir_prov:
                 a0:32 += 2
                 a1:32 = mem32[stack + frame.tmp_a]
                 a1:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_mov_gpr
+                invoke enc_mov_gpr
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2267,20 +2267,20 @@ ir3_lower_shader_ir_prov:
                 a0:32 += 3
                 a1:32 = mem32[stack + frame.tmp_b]
                 a1:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_mov_gpr
+                invoke enc_mov_gpr
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2301,17 +2301,17 @@ ir3_lower_shader_ir_prov:
                 a2 <<= 24
                 a1 |= a2
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 1
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2349,7 +2349,7 @@ ir3_lower_shader_ir_prov:
                 a2:32 = src0_v:32
                 a2:32 += IR3_REG_V0_BASE
                 a3:32 = mem32[stack + frame.scr0]
-                invoke ir3_emit_addr64
+                invoke emit_addr64
                 if res == 0 then
                     goto .fail
                 end
@@ -2357,30 +2357,30 @@ ir3_lower_shader_ir_prov:
                 a0:32 = mem32[stack + frame.scr0]
                 a1:32 = a0:32
                 a0:32 += 2
-                invoke ir3_enc_ldg_u32
+                invoke enc_ldg_u32
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 // 2. loop_hdr: (jp)nop
                 t0 = mem64[out_p + Ir3Out.count]
                 mem32[stack + frame.tmp_a] = t0:32
-                invoke ir3_enc_jp_nop
+                invoke enc_jp_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2393,20 +2393,20 @@ ir3_lower_shader_ir_prov:
                 a2:32 += 3
                 a4:32 = mem32[stack + frame.tmp_b]
                 a4:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2427,17 +2427,17 @@ ir3_lower_shader_ir_prov:
                 a2 <<= 32
                 a1 |= a2
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 1
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2449,10 +2449,10 @@ ir3_lower_shader_ir_prov:
                 a4:32 = a3:32
                 a3:32 += 3
                 a4:32 += 2
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2460,20 +2460,20 @@ ir3_lower_shader_ir_prov:
                 a1:32 = a0:32
                 a0:32 += 2
                 a1:32 += 3
-                invoke ir3_enc_mov_gpr
+                invoke enc_mov_gpr
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2482,17 +2482,17 @@ ir3_lower_shader_ir_prov:
                 a1:32 = mem32[stack + frame.tmp_a]
                 a1:32 -= a2:32
                 a0:32 = 0                           // inv1 = 0 (branch if p0.x true)
-                invoke ir3_enc_br
+                invoke enc_br
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
-                invoke ir3_enc_jp_nop
+                invoke enc_jp_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2500,10 +2500,10 @@ ir3_lower_shader_ir_prov:
                 a0:32 += IR3_REG_V0_BASE
                 a1:32 = mem32[stack + frame.scr0]
                 a1:32 += 2
-                invoke ir3_enc_mov_gpr
+                invoke enc_mov_gpr
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2554,17 +2554,17 @@ ir3_lower_shader_ir_prov:
                 if a2:32 ~= 0 then
                     mem32[stack + frame.saw_bary_ei] = a2:32
                 end
-                invoke ir3_enc_bary_f
+                invoke enc_bary_f
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 goto .emit_alu_sync
             end
 
-            // ---- Track 5: SH_OP_SAMPLE_TEX2D & extended ops delegated to ir3_lower_ext_op ----
+            // ---- Track 5: SH_OP_SAMPLE_TEX2D & extended ops delegated to lower_ext_op ----
             a0 = out_p
             a1 = op_p
             a2:32 = mem32[stack + frame.scr0]
@@ -2572,7 +2572,7 @@ ir3_lower_shader_ir_prov:
             t1:32 >>= 8
             t1:32 <<= 16
             a2:32 |= t1:32                  // pass stage in upper 16 bits of arg2
-            invoke ir3_lower_ext_op
+            invoke lower_ext_op
             if res == 0 then
                 goto .fail
             end
@@ -2582,10 +2582,10 @@ ir3_lower_shader_ir_prov:
             a0:32 = 3                       // (rpt3)nop: covers A7xx ALU-to-ALU latency
             a1:32 = 0
             a2:32 = 0
-            invoke ir3_enc_nop
+            invoke enc_nop
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .fail
             end
@@ -2612,17 +2612,17 @@ ir3_lower_shader_ir_prov:
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 1
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
-                invoke ir3_enc_end
+                invoke enc_end
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2647,10 +2647,10 @@ ir3_lower_shader_ir_prov:
             a0:32 = 0
             a1:32 = 0
             a2:32 = 0
-            invoke ir3_enc_nop
+            invoke enc_nop
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .fail
             end
@@ -2722,7 +2722,7 @@ ir3_lower_shader_ir_prov:
                 a3:32 |= shir.SHREG_CLS_IR3_FULL << 16
                 a4:32 = src0_v:32
                 a4:32 += IR3_REG_V0_BASE
-                invoke ir3_reg_push
+                invoke reg_push
                 src0_v:32 += 1
                 goto .ir3_rv_lp
             .ir3_rs:
@@ -2738,7 +2738,7 @@ ir3_lower_shader_ir_prov:
                 movi @a3:32, shir.SHREG_VREG_NONE | (shir.SHREG_CLS_IR3_FULL << 16) | (shir.SHREG_FLG_SCRATCH << 24)
                 a4:32 = dst_v:32
                 a4:32 += src0_v:32
-                invoke ir3_reg_push
+                invoke reg_push
                 src0_v:32 += 1
                 goto .ir3_rs_lp
             end
@@ -2754,10 +2754,10 @@ ir3_lower_shader_ir_prov:
         ret
     end
 
-// ir3_lower_ext_op(arg0=Ir3Out*, arg1=ShaderIrOp*, arg2=scr0) -> ret0=1 ok / 0 fail
+// lower_ext_op(arg0=Ir3Out*, arg1=ShaderIrOp*, arg2=scr0) -> ret0=1 ok / 0 fail
 // Lowers extended ops: SH_OP_F16_LO/HI/PACK (53..55), SH_OP_DDX/DDY (56..57), SH_OP_CMP (58),
 // SH_OP_FADD..FRSUB_IMM (59..64), SH_OP_FMAMK/FMAAK/FNMA/FSIN_TURN/FCOS_TURN (65..69).
-ir3_lower_ext_op:
+lower_ext_op:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stage_v: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -2795,10 +2795,10 @@ ir3_lower_ext_op:
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = t1:32
                 a4:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2810,10 +2810,10 @@ ir3_lower_ext_op:
                 a3:32 = src0_v:32
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = 0x2000 | 16
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2825,20 +2825,20 @@ ir3_lower_ext_op:
                 a3:32 = mem8[op_p + shir.ShaderIrOp.src1]
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = 0x2000 | 16
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2850,10 +2850,10 @@ ir3_lower_ext_op:
                 a3:32 = a2:32
                 a4:32 = mem8[op_p + shir.ShaderIrOp.src1]
                 a4:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2866,20 +2866,20 @@ ir3_lower_ext_op:
                 a2:32 += 2
                 a3:32 = src0_v:32
                 a3:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2891,20 +2891,20 @@ ir3_lower_ext_op:
                 a3:32 += 1
                 a2:32 += 2
                 a4:32 = a2:32
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2915,20 +2915,20 @@ ir3_lower_ext_op:
                 a2:32 += 2
                 a3:32 = a2:32
                 a4:32 = 0x2000 | 16
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2940,10 +2940,10 @@ ir3_lower_ext_op:
                 a3:32 = scr0_g:32
                 a4:32 = scr0_g:32
                 a4:32 += 2
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -2985,10 +2985,10 @@ ir3_lower_ext_op:
                 a2:32 = src0_v:32
                 a2:32 += IR3_REG_V0_BASE    // src2 = cond
                 a3:32 += IR3_REG_V0_BASE    // src3 = false val
-                invoke ir3_enc_sel_b32
+                invoke enc_sel_b32
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3007,10 +3007,10 @@ ir3_lower_ext_op:
                     a0:32 = 5
                     a1:32 = 0
                     a2:32 = 0
-                    invoke ir3_enc_nop
+                    invoke enc_nop
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -3033,20 +3033,20 @@ ir3_lower_ext_op:
                     a1:32 += IR3_REG_V0_BASE
                     a2:32 = src0_v:32
                     a2:32 += IR3_REG_V0_BASE
-                    invoke ir3_enc_cat4
+                    invoke enc_cat4
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
                     a0:32 = 0
                     a1:32 = 0
                     a2:32 = 1
-                    invoke ir3_enc_nop
+                    invoke enc_nop
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     goto .done
                 end
             end
@@ -3059,20 +3059,20 @@ ir3_lower_ext_op:
                 a3:32 = src0_v:32
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = 0
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3083,10 +3083,10 @@ ir3_lower_ext_op:
                 a3:32 = src0_v:32
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = scr0_g:32
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3098,10 +3098,10 @@ ir3_lower_ext_op:
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3109,20 +3109,20 @@ ir3_lower_ext_op:
                 a0:32 += IR3_REG_V0_BASE
                 a1:32 = src0_v:32
                 a1:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_ldl_u32
+                invoke enc_ldl_u32
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 1
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 goto .done
             end
 
@@ -3135,10 +3135,10 @@ ir3_lower_ext_op:
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3146,46 +3146,46 @@ ir3_lower_ext_op:
                 a0:32 += IR3_REG_V0_BASE
                 a1:32 = mem8[op_p + shir.ShaderIrOp.src1]
                 a1:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_stl_u32
+                invoke enc_stl_u32
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 0
                 a1:32 = 0
                 a2:32 = 1
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 goto .done
             end
 
             // SH_OP_BARRIER (42)
             if t0:32 == shir.SH_OP_BARRIER then
-                invoke ir3_enc_fence_glrw
+                invoke enc_fence_glrw
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
-                invoke ir3_enc_bar_glrw
+                invoke enc_bar_glrw
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 1
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 goto .done
             end
 
@@ -3205,10 +3205,10 @@ ir3_lower_ext_op:
                 a0:32 = scr0_g:32
                 a1:32 = src0_v:32
                 a1:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_mov_gpr
+                invoke enc_mov_gpr
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3216,10 +3216,10 @@ ir3_lower_ext_op:
                 a0:32 += 1
                 a1:32 = mem8[op_p + shir.ShaderIrOp.src1]
                 a1:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_mov_gpr
+                invoke enc_mov_gpr
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3229,10 +3229,10 @@ ir3_lower_ext_op:
                     a0:32 = scr0_g:32
                     a0:32 += 2
                     a1:32 = 0
-                    invoke ir3_enc_mov_imm
+                    invoke enc_mov_imm
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -3240,10 +3240,10 @@ ir3_lower_ext_op:
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3273,7 +3273,7 @@ ir3_lower_ext_op:
                     a2 <<= 1                // SRC1 = UV pair (bits 8:1)
                     a1 |= a2
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -3282,10 +3282,10 @@ ir3_lower_ext_op:
                     a0:32 += IR3_REG_V0_BASE
                     a1:32 = scr0_g:32
                     a2:32 = mem32[op_p + shir.ShaderIrOp.imm32]
-                    invoke ir3_enc_sam_f32
+                    invoke enc_sam_f32
                     a1 = res
                     a0 = out_p
-                    invoke ir3_push
+                    invoke push_word
                     if res == 0 then
                         goto .fail
                     end
@@ -3293,10 +3293,10 @@ ir3_lower_ext_op:
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 goto .done
             end
 
@@ -3307,20 +3307,20 @@ ir3_lower_ext_op:
                 a1:32 += IR3_REG_V0_BASE
                 a2:32 = IR3_TYPE_U32
                 a3:32 = IR3_TYPE_U16
-                invoke ir3_enc_cov
+                invoke enc_cov
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3329,10 +3329,10 @@ ir3_lower_ext_op:
                 a1:32 = scr0_g:32
                 a2:32 = IR3_TYPE_F16
                 a3:32 = IR3_TYPE_F32
-                invoke ir3_enc_cov
+                invoke enc_cov
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3346,20 +3346,20 @@ ir3_lower_ext_op:
                 a3:32 = src0_v:32
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = 0x2010
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3367,20 +3367,20 @@ ir3_lower_ext_op:
                 a1:32 = scr0_g:32
                 a2:32 = IR3_TYPE_U32
                 a3:32 = IR3_TYPE_U16
-                invoke ir3_enc_cov
+                invoke enc_cov
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3389,10 +3389,10 @@ ir3_lower_ext_op:
                 a1:32 = scr0_g:32
                 a2:32 = IR3_TYPE_F16
                 a3:32 = IR3_TYPE_F32
-                invoke ir3_enc_cov
+                invoke enc_cov
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3409,10 +3409,10 @@ ir3_lower_ext_op:
                 a1:32 += IR3_REG_V0_BASE
                 a2:32 = IR3_TYPE_F32
                 a3:32 = IR3_TYPE_F16
-                invoke ir3_enc_cov
+                invoke enc_cov
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3422,20 +3422,20 @@ ir3_lower_ext_op:
                 a1:32 += IR3_REG_V0_BASE
                 a2:32 = IR3_TYPE_F32
                 a3:32 = IR3_TYPE_F16
-                invoke ir3_enc_cov
+                invoke enc_cov
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3443,10 +3443,10 @@ ir3_lower_ext_op:
                 a1:32 = scr0_g:32
                 a2:32 = IR3_TYPE_U16
                 a3:32 = IR3_TYPE_U32
-                invoke ir3_enc_cov
+                invoke enc_cov
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3455,20 +3455,20 @@ ir3_lower_ext_op:
                 a1:32 = a0:32
                 a2:32 = IR3_TYPE_U16
                 a3:32 = IR3_TYPE_U32
-                invoke ir3_enc_cov
+                invoke enc_cov
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3478,20 +3478,20 @@ ir3_lower_ext_op:
                 a2:32 += 1
                 a3:32 = a2:32
                 a4:32 = 0x2010
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3502,10 +3502,10 @@ ir3_lower_ext_op:
                 a3:32 = scr0_g:32
                 a4:32 = scr0_g:32
                 a4:32 += 1
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3536,17 +3536,17 @@ ir3_lower_ext_op:
                 a3 |= a1
                 a1 = a3
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 0
                 a1:32 = 1
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 goto .done
             end
 
@@ -3577,10 +3577,10 @@ ir3_lower_ext_op:
                 a3:32 = src0_v:32
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 += IR3_REG_V0_BASE
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3599,20 +3599,20 @@ ir3_lower_ext_op:
                 end
                 a0:32 = scr0_g:32
                 movi @a1:32, 0x80000000
-                invoke ir3_enc_mov_imm
+                invoke enc_mov_imm
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3622,20 +3622,20 @@ ir3_lower_ext_op:
                 a3:32 = src0_v:32
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = scr0_g:32
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3657,20 +3657,20 @@ ir3_lower_ext_op:
             .do_trig_turn:
                 a0:32 = scr0_g:32
                 movi @a1:32, 0x40c90fdb
-                invoke ir3_enc_mov_imm
+                invoke enc_mov_imm
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 3
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3680,20 +3680,20 @@ ir3_lower_ext_op:
                 a3:32 = src0_v:32
                 a3:32 += IR3_REG_V0_BASE
                 a4:32 = scr0_g:32
-                invoke ir3_enc_cat2
+                invoke enc_cat2
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
                 a0:32 = 5
                 a1:32 = 0
                 a2:32 = 0
-                invoke ir3_enc_nop
+                invoke enc_nop
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3705,10 +3705,10 @@ ir3_lower_ext_op:
                 a1:32 = dst_v:32
                 a1:32 += IR3_REG_V0_BASE
                 a2:32 = scr0_g:32
-                invoke ir3_enc_cat4
+                invoke enc_cat4
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3727,20 +3727,20 @@ ir3_lower_ext_op:
                 a1:32 ~= 0x80000000
             end
             a0:32 = scr0_g:32
-            invoke ir3_enc_mov_imm
+            invoke enc_mov_imm
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .fail
             end
             a0:32 = 3
             a1:32 = 0
             a2:32 = 0
-            invoke ir3_enc_nop
+            invoke enc_nop
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .fail
             end
@@ -3764,10 +3764,10 @@ ir3_lower_ext_op:
                     a3:32 = scr0_g:32
                 end
             .do_mad:
-                invoke ir3_enc_mad_f32
+                invoke enc_mad_f32
                 a1 = res
                 a0 = out_p
-                invoke ir3_push
+                invoke push_word
                 if res == 0 then
                     goto .fail
                 end
@@ -3800,10 +3800,10 @@ ir3_lower_ext_op:
             a3:32 += IR3_REG_V0_BASE
             a4:32 = scr0_g:32
         .c2_emit:
-            invoke ir3_enc_cat2
+            invoke enc_cat2
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             if res == 0 then
                 goto .fail
             end
@@ -3812,10 +3812,10 @@ ir3_lower_ext_op:
             a0:32 = 3
             a1:32 = 0
             a2:32 = 0
-            invoke ir3_enc_nop
+            invoke enc_nop
             a1 = res
             a0 = out_p
-            invoke ir3_push
+            invoke push_word
             goto .done
 
         .fail:

@@ -642,14 +642,14 @@ _start:
     // 3. Initialize Layer 1 GpuArena (code+IB1) and coalescing GpuPool (SSBO/HDR/bloom/FB/TS)
     addr x0, g_arena
     addr x1, g_code_slab
-    bl gmem.gpu_arena_init
+    bl gmem.arena_init
     cbnz x0, fail_step
 
     addr x0, g_pool
     addr x1, g_data_slab
     addr x2, g_pool_blks
     mov w3, 32
-    bl gmem.gpu_pool_init
+    bl gmem.pool_init
     cbnz x0, fail_step
 
     // 4. Create all 3 compute pipelines directly from compile-time shader descriptors!
@@ -677,7 +677,7 @@ _start:
     mov x2, 64
     mov w3, gt.GPU_MEM_CMD_BUFFER
     addr x4, g_ib_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     cbnz x0, fail_step
 
     // 5. Sub-allocate GPU storage buffers from coalescing GpuPool
@@ -687,7 +687,7 @@ _start:
     mov x2, 256
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_tmp_buf
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -695,12 +695,12 @@ _start:
     mov x2, 256
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_scene_buf
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
     addr x1, g_tmp_buf
-    bl gmem.gpu_pool_free           // free transient buffer before big HDR/bloom allocs
+    bl gmem.pool_free           // free transient buffer before big HDR/bloom allocs
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -708,7 +708,7 @@ _start:
     movi x2, 65536                  // 64 KiB aligned!
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_hdr_buf
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -716,7 +716,7 @@ _start:
     movi x2, 65536
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_bloom_buf
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -724,7 +724,7 @@ _start:
     movi x2, 65536
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_fb_buf
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -732,7 +732,7 @@ _start:
     mov x2, 64
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_ts_buf
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     // 6. Upload dynamic 3-sphere scene SSBO & zero timestamps/framebuffer via std/gpu/mem
@@ -740,20 +740,20 @@ _start:
     mov x1, 0
     addr x2, scene_spheres_data
     mov x3, SCENE_BYTES
-    bl gmem.gpu_buf_upload
+    bl gmem.buf_upload
     cbnz x0, fail_step
 
     addr x0, g_ts_buf
     mov x1, 0
     mov x2, 64
-    bl gmem.gpu_buf_zero
+    bl gmem.buf_zero
     cbnz x0, fail_step
 
     addr x0, g_fb_buf
     mov x1, 0
     movi w2, 0xdeadbeef
     movi x3, IMG_PIXELS
-    bl gmem.gpu_buf_fill_u32
+    bl gmem.buf_fill_u32
     cbnz x0, fail_step
 
     // 7. Record ALL 3 passes + 2 hardware barriers + 4 ALWAYSON timestamps + marker into ONE IB1!
@@ -938,7 +938,7 @@ _start:
     mov x1, 0
     addr x2, g_ts_cpu
     mov x3, 40
-    bl gmem.gpu_buf_download
+    bl gmem.buf_download
     cbnz x0, fail_step
 
     addr x20, g_ts_cpu
@@ -965,7 +965,7 @@ _start:
     mov x1, 0
     addr x2, g_fb_cpu
     movi x3, RGBA_BYTES
-    bl gmem.gpu_buf_download
+    bl gmem.buf_download
     cbnz x0, fail_step
 
     // Verify all 65,536 pixels have alpha == 0xff (zero untouched 0xdeadbeef pixels!)
@@ -1083,33 +1083,33 @@ _start:
     // 11. Free all GpuPool buffers in out-of-order sequence & prove 100% coalescing to 1 block!
     addr x0, g_pool
     addr x1, g_bloom_buf
-    bl gmem.gpu_pool_free
+    bl gmem.pool_free
     cbnz x0, fail_step
 
     addr x0, g_pool
     addr x1, g_scene_buf
-    bl gmem.gpu_pool_free
+    bl gmem.pool_free
     cbnz x0, fail_step
 
     addr x0, g_pool
     addr x1, g_ts_buf
-    bl gmem.gpu_pool_free
+    bl gmem.pool_free
     cbnz x0, fail_step
 
     addr x0, g_pool
     addr x1, g_hdr_buf
-    bl gmem.gpu_pool_free
+    bl gmem.pool_free
     cbnz x0, fail_step
 
     addr x0, g_pool
     addr x1, g_fb_buf
-    bl gmem.gpu_pool_free
+    bl gmem.pool_free
     cbnz x0, fail_step
 
     addr x0, g_pool
     addr x1, g_stat_used
     addr x2, g_stat_fblks
-    bl gmem.gpu_pool_stats
+    bl gmem.pool_stats
     movi x9, DATA_SLAB_BYTES
     cmp x0, x9
     b.ne fail_verify

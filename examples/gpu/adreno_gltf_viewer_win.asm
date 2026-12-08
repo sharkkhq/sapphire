@@ -451,13 +451,13 @@ render_gpu_frame:
         mov x1, 0
         movi w2, BG_BGRA
         movi x3, RT_PIXELS
-        bl gmem.gpu_buf_fill_u32
+        bl gmem.buf_fill_u32
 
         addr x0, g_b_depth
         mov x1, 0
         movi w2, Z_CLEAR
         movi x3, RT_PIXELS
-        bl gmem.gpu_buf_fill_u32
+        bl gmem.buf_fill_u32
 
         // 3. Build single PM4 IB1 with TWO hardware-textured PBR draws sharing Z32 depth!
         addr x19, g_pm4
@@ -465,7 +465,7 @@ render_gpu_frame:
         addr x9, g_b_ib1
         ldr x1, [x9, gt.GpuBuffer.cpu_va]
         mov x2, 3072
-        bl pm4.pm4_init
+        bl pm4.init
 
         addr x9, g_b_ib1
         ldr x20, [x9, gt.GpuBuffer.gpu_va]
@@ -474,7 +474,7 @@ render_gpu_frame:
         mov x0, x19
         mov w1, pm4r.RB_DONE_TS
         mov x2, x20
-        bl pm4.pm4_emit_event_write7_alwayson
+        bl pm4.emit_event_write7_alwayson
         cbz x0, .rgf_err
 
         // Populate common GfxDrawDesc + GfxDrawExt (color_swap=1 BGRA8, 8 varyings, 1 TPL1 texture!)
@@ -582,7 +582,7 @@ render_gpu_frame:
         mov x0, x19
         mov x1, x21
         mov x2, x23
-        bl gfx.gfx_emit_draw_ex
+        bl gfx.emit_draw_ex
         cbz x0, .rgf_err
 
         // Draw 2: glTF GemNode (faceted metallic BrushedGold octahedron floating above pedestal)
@@ -604,24 +604,24 @@ render_gpu_frame:
         mov x0, x19
         mov x1, x21
         mov x2, x23
-        bl gfx.gfx_emit_draw_ex
+        bl gfx.emit_draw_ex
         cbz x0, .rgf_err
 
         mov x0, x19
         mov w1, pm4r.RB_DONE_TS
         add x2, x20, 8
-        bl pm4.pm4_emit_event_write7_alwayson
+        bl pm4.emit_event_write7_alwayson
         cbz x0, .rgf_err
 
         mov x0, x19
-        bl pm4.pm4_emit_wait_mem_writes
+        bl pm4.emit_wait_mem_writes
         mov x0, x19
-        bl pm4.pm4_emit_wait_for_idle
+        bl pm4.emit_wait_for_idle
         dsb sy
 
         // 4. Submit IB1 to Adreno X1-85 via Windows 11 D3DKMT & sync host cache
         mov x0, x19
-        bl pm4.pm4_len_bytes
+        bl pm4.len_bytes
         mov x24, x0
 
         addr x1, g_cmd
@@ -892,7 +892,7 @@ main_entry:
 .slab_ok:
         addr x0, g_arena
         addr x1, g_slab
-        bl gmem.gpu_arena_init
+        bl gmem.arena_init
 
         // Suballocate color RT, Z32 depth RT, 64x64 texture, VS, FS, 2x VB/IB, and IB1+desc scratch
         addr x0, g_arena
@@ -900,7 +900,7 @@ main_entry:
         movi x2, 4096
         mov w3, 0
         addr x4, g_b_color
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .arena_fail
 
         addr x0, g_arena
@@ -908,7 +908,7 @@ main_entry:
         movi x2, 4096
         mov w3, 0
         addr x4, g_b_depth
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .arena_fail
 
         addr x0, g_arena
@@ -916,7 +916,7 @@ main_entry:
         movi x2, 4096
         mov w3, 0
         addr x4, g_b_tex
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .arena_fail
 
         addr x0, g_arena
@@ -924,7 +924,7 @@ main_entry:
         mov x2, 128
         mov w3, 0
         addr x4, g_b_vs
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .arena_fail
 
         addr x0, g_arena
@@ -932,7 +932,7 @@ main_entry:
         mov x2, 128
         mov w3, 0
         addr x4, g_b_fs
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .arena_fail
 
         addr x0, g_arena
@@ -940,7 +940,7 @@ main_entry:
         mov x2, 64
         mov w3, 0
         addr x4, g_b_vb_ped
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .arena_fail
 
         addr x0, g_arena
@@ -948,7 +948,7 @@ main_entry:
         mov x2, 64
         mov w3, 0
         addr x4, g_b_ib_ped
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .arena_fail
 
         addr x0, g_arena
@@ -956,7 +956,7 @@ main_entry:
         mov x2, 64
         mov w3, 0
         addr x4, g_b_vb_gem
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .arena_fail
 
         addr x0, g_arena
@@ -964,7 +964,7 @@ main_entry:
         mov x2, 64
         mov w3, 0
         addr x4, g_b_ib_gem
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .arena_fail
 
         addr x0, g_arena
@@ -972,7 +972,7 @@ main_entry:
         mov x2, 256
         mov w3, 0
         addr x4, g_b_ib1
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbz x0, .arena_ok
 .arena_fail:
         mov x3, x0

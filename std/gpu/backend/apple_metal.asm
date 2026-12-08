@@ -232,7 +232,7 @@ dev_open:
         // Initialize Metal device & command queue
         mov x0, x19                     // &dev.mctx
         mov x1, x20                     // procs
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .do_nodev
 
         // Populate GpuDeviceInfo (Apple Silicon M1..M4 / Metal)
@@ -304,7 +304,7 @@ slab_alloc:
         mov x0, x19                     // &dev.mctx
         add x1, sp, frame.mbuf
         mov x2, x20
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .sa_oom
 
         ldr x24, [sp, frame.mbuf + mtl.MetalBuf.mtl_buf]
@@ -625,7 +625,7 @@ submit:
         // Begin batched Metal command buffer + compute encoder
         mov x0, x19
         add x1, sp, frame.mcmd
-        bl mtl.metal_cmd_begin
+        bl mtl.cmd_begin
         cbnz x0, .sub_io
 
         // Resolve Metal compute encoder selectors once for the entire batch
@@ -675,7 +675,7 @@ submit:
         add x1, sp, frame.mkern
         ldr x2, [x27, gt.GpuPipeline.code_buf + gt.GpuBuffer.cpu_va]
         adr x3, _am_fn_main
-        bl mtl.metal_compile_msl
+        bl mtl.compile_msl
         cbnz x0, .sub_io_end
         ldr x2, [sp, frame.mkern + mtl.MetalKernel.pso]
         str x2, [x27, gt.GpuPipeline.code_buf + gt.GpuBuffer.gpu_va]
@@ -773,7 +773,7 @@ submit:
     .sub_commit:
         mov x0, x19
         add x1, sp, frame.mcmd
-        bl mtl.metal_cmd_submit_wait
+        bl mtl.cmd_submit_wait
 
         // Replay post-completion CPU/GPU coherent marker writes (PKT_WRITE32 / PKT_WRITE64 / PKT_TIMESTAMP)
         ldr x22, [x20, gt.GpuCmdBuf.ib_cpu_va]
@@ -827,7 +827,7 @@ submit:
     .sub_io_end:
         mov x0, x19
         add x1, sp, frame.mcmd
-        bl mtl.metal_cmd_submit_wait
+        bl mtl.cmd_submit_wait
     .sub_io:
         mov x0, gt.GPU_ERR_IO
         b .sub_done

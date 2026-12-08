@@ -410,7 +410,7 @@ fuzz_gpu_ir_one:
         str x2,  [x21, fc.AbiFrame.in_x2]
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, ir3.ir3_lower_shader_ir
+        adr x1, ir3.lower
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -441,7 +441,7 @@ fuzz_gpu_ir_one:
         str x2,  [x21, fc.AbiFrame.in_x2]
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, gspv.spirv_lower_shader_ir
+        adr x1, gspv.lower
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -471,7 +471,7 @@ fuzz_gpu_ir_one:
         str x2,  [x21, fc.AbiFrame.in_x2]
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, rdna.rdna_lower_shader_ir
+        adr x1, rdna.lower
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -502,7 +502,7 @@ fuzz_gpu_ir_one:
         str x2,  [x21, fc.AbiFrame.in_x2]
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, ir3.ir3_lower_shader_ir
+        adr x1, ir3.lower
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -520,7 +520,7 @@ fuzz_gpu_ir_one:
         str x2,  [x21, fc.AbiFrame.in_x2]
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, gspv.spirv_lower_shader_ir
+        adr x1, gspv.lower
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -536,7 +536,7 @@ fuzz_gpu_ir_one:
         str x2,  [x21, fc.AbiFrame.in_x2]
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, rdna.rdna_lower_shader_ir
+        adr x1, rdna.lower
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -586,7 +586,7 @@ fuzz_gpu_ir_one:
         str x2,  [x21, fc.AbiFrame.in_x2]
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, ir3.ir3_lower_shader_ir
+        adr x1, ir3.lower
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -606,7 +606,7 @@ fuzz_gpu_ir_one:
         str x2,  [x21, fc.AbiFrame.in_x2]
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, gspv.spirv_lower_shader_ir
+        adr x1, gspv.lower
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -634,7 +634,7 @@ fuzz_gpu_ir_one:
         str x2,  [x21, fc.AbiFrame.in_x2]
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, rdna.rdna_lower_shader_ir
+        adr x1, rdna.lower
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]

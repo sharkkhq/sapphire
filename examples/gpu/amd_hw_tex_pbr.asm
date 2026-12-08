@@ -405,11 +405,11 @@ _start:
     test rsi, rsi
     jz .open_auto
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_open_path
+    call amdgpu.open_path
     jmp .open_chk
 .open_auto:
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_open_auto
+    call amdgpu.open_auto
 .open_chk:
     test rax, rax
     jnz .fail1
@@ -419,14 +419,14 @@ _start:
     mov esi, 1048576
     mov edx, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF | gt.GPU_MEM_SHADER_CODE
     lea rcx, [rel g_slab]
-    call amdgpu.amdgpu_bo_alloc
+    call amdgpu.bo_alloc
     test rax, rax
     jnz .fail2
 
     // 3. Sub-allocate GPU buffers (IB, VS, FS, VS_UNIF, FS_UNIF, TEX_TABLE, TEX, VB, FB, ZB)
     lea rdi, [rel g_arena]
     lea rsi, [rel g_slab]
-    call gmem.gpu_arena_init
+    call gmem.arena_init
     test rax, rax
     jnz .fail3
 
@@ -435,7 +435,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_CMD_BUFFER
     lea r8, [rel g_ib_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -444,7 +444,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_vs_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -453,7 +453,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_fs_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -462,7 +462,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_vs_unif_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -471,7 +471,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_fs_unif_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -480,7 +480,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_tex_tbl_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -489,7 +489,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_tex_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -498,7 +498,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_vb_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -507,7 +507,7 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_fb_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -516,7 +516,7 @@ _start:
     mov edx, 65536
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_zb_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -525,7 +525,7 @@ _start:
     xor esi, esi
     lea rdx, [rel vs_bin]
     mov ecx, vs_bin.SIZE
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     test rax, rax
     jnz .fail3
 
@@ -533,7 +533,7 @@ _start:
     xor esi, esi
     lea rdx, [rel fs_bin]
     mov ecx, fs_bin.SIZE
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     test rax, rax
     jnz .fail3
 
@@ -541,7 +541,7 @@ _start:
     xor esi, esi
     lea rdx, [rel cube_mvp_cm]
     mov ecx, 64
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     test rax, rax
     jnz .fail3
 
@@ -549,7 +549,7 @@ _start:
     xor esi, esi
     lea rdx, [rel pbr_unifs]
     mov ecx, 32
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     test rax, rax
     jnz .fail3
 
@@ -557,7 +557,7 @@ _start:
     xor esi, esi
     lea rdx, [rel cube_vbo]
     mov ecx, 36 * 32
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     test rax, rax
     jnz .fail3
 
@@ -572,7 +572,7 @@ _start:
     mov ecx, TEX_H
     mov r8d, agfx.AMD_TEX_FILTER_BILINEAR
     xor r9d, r9d                // agfx.AMD_TEX_CLAMP_REPEAT = 0
-    call agfx.amd_gfx_write_tex_desc
+    call agfx.write_tex_desc
     test rax, rax
     jz .fail4
     sfence
@@ -582,7 +582,7 @@ _start:
     xor esi, esi
     mov edx, BG_RGBA
     mov ecx, IMG_PIXELS
-    call gmem.gpu_buf_fill_u32
+    call gmem.buf_fill_u32
     test rax, rax
     jnz .fail3
 
@@ -590,7 +590,7 @@ _start:
     xor esi, esi
     mov edx, Z_CLEAR
     mov ecx, IMG_PIXELS
-    call gmem.gpu_buf_fill_u32
+    call gmem.buf_fill_u32
     test rax, rax
     jnz .fail3
 
@@ -598,7 +598,7 @@ _start:
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_ib_buf + gt.GpuBuffer.cpu_va]
     mov edx, 2048
-    call apm4.amd_pm4_init
+    call apm4.init
     test rax, rax
     jz .fail4
 
@@ -631,26 +631,26 @@ _start:
 
     lea rdi, [rel g_pm4]
     lea rsi, [rel g_desc]
-    call agfx.amd_gfx_emit_draw
+    call agfx.emit_draw
     test rax, rax
     jz .fail4
 
     lea rdi, [rel g_pm4]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     test rax, rax
     jz .fail4
 
     // 6. Submit IB to AMDGPU_HW_IP_GFX (0) ring 0 and wait
     lea rdi, [rel g_pm4]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov r8d, eax
     lea rdi, [rel g_dev]
     xor esi, esi                // drm.AMDGPU_HW_IP_GFX = 0
     xor edx, edx
     mov rcx, [rel g_ib_buf + gt.GpuBuffer.gpu_va]
     lea r9, [rel g_seq]
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     test rax, rax
     jnz .fail5
 
@@ -659,7 +659,7 @@ _start:
     xor edx, edx
     mov rcx, [rel g_seq]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
     test rax, rax
     jnz .fail6
 
@@ -777,9 +777,9 @@ _start:
 .cleanup:
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_close
+    call amdgpu.close
     xor edi, edi
     call linux.exit
 
@@ -800,14 +800,14 @@ _start:
     mov r12d, edi
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_close
+    call amdgpu.close
     mov edi, r12d
     call linux.exit
 .fail2:
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_close
+    call amdgpu.close
     mov edi, 2
     call linux.exit
 .fail1:

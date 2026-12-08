@@ -53,7 +53,7 @@ assert GpuSwapchain.in_flight == 384
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract swap_init
+contract init
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -61,7 +61,7 @@ contract swap_init
     stack_net 0
 end
 
-contract swap_drain
+contract drain
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -69,7 +69,7 @@ contract swap_drain
     stack_net 0
 end
 
-contract swap_rebind
+contract rebind
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -77,7 +77,7 @@ contract swap_rebind
     stack_net 0
 end
 
-contract swap_acquire
+contract acquire
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -85,7 +85,7 @@ contract swap_acquire
     stack_net 0
 end
 
-contract swap_submit_present
+contract submit_present
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -93,7 +93,7 @@ contract swap_submit_present
     stack_net 0
 end
 
-contract swap_submit_present_q
+contract submit_present_on_queue
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -101,7 +101,7 @@ contract swap_submit_present_q
     stack_net 0
 end
 
-contract swap_destroy
+contract destroy
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -115,8 +115,8 @@ end
 
 region text, align=16
 
-// swap_init(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, ecx=num_slots(1..3), r8=max_fb_bytes, r9d=chrome_h) -> rax=GPU_OK/-err
-swap_init:
+// init(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, ecx=num_slots(1..3), r8=max_fb_bytes, r9d=chrome_h) -> rax=GPU_OK/-err
+init:
     frame save rbx, r12, r13, r14, r15, align 16
         test rdi, rdi
         jz .bad
@@ -215,8 +215,8 @@ swap_init:
     end
     ret
 
-// swap_drain(rdi=GpuSwapchain*, rsi=GpuDevice*) -> rax=GPU_OK/-err
-swap_drain:
+// drain(rdi=GpuSwapchain*, rsi=GpuDevice*) -> rax=GPU_OK/-err
+drain:
     frame save rbx, r12, r13, align 16
         test rdi, rdi
         jz .bad
@@ -249,10 +249,10 @@ swap_drain:
     end
     ret
 
-// swap_rebind(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, ecx=win_w, r8d=win_h, r9=title_cstr_or_null) -> rax=GPU_OK/-err
+// rebind(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, ecx=win_w, r8d=win_h, r9=title_cstr_or_null) -> rax=GPU_OK/-err
 // Drains in-flight slots, updates 64px-aligned gpu_w (256B linear pitch), paints 32px chrome if chrome_h==32,
 // and recreates zero-copy Wayland DMA-BUF wl_buffers.
-swap_rebind:
+rebind:
     frame save rbx, r12, r13, r14, r15, locals(title: ptr), align 16
         test rdi, rdi
         jz .bad
@@ -292,7 +292,7 @@ swap_rebind:
         // Drain GPU before touching chrome or wl_buffers
         mov rdi, rbx
         mov rsi, r12
-        call swap_drain
+        call drain
 
         xor r15d, r15d              // slot = 0..num_slots-1
     .slot_lp:
@@ -351,13 +351,13 @@ swap_rebind:
     end
     ret
 
-// swap_acquire(rdi=GpuSwapchain*, rsi=GpuDevice*) -> rax=slot_idx (0..num_slots-1) or -err
+// acquire(rdi=GpuSwapchain*, rsi=GpuDevice*) -> rax=slot_idx (0..num_slots-1) or -err
 // True Zero-Wait Mailbox Acquire:
 //   1. Non-blocking drain of Wayland wl_buffer.release events.
 //   2. Pass 1 (0 ns wait): pick first compositor-free slot whose GPU fence is ALREADY signaled (or idle).
 //   3. Pass 2 (minimal wait): pick first compositor-free slot and wait only on its GPU fence.
 //   4. Pass 3 (compositor holds all slots): wake immediately on wl_buffer.release (<=16 ms safety cap).
-swap_acquire:
+acquire:
     frame save rbx, r12, r13, r14, r15, align 16
         test rdi, rdi
         jz .bad
@@ -485,12 +485,12 @@ swap_acquire:
     end
     ret
 
-// swap_submit_present(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, rcx=GpuCmdBuf*, r8d=slot) -> rax=GPU_OK/-err
+// submit_present(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, rcx=GpuCmdBuf*, r8d=slot) -> rax=GPU_OK/-err
 // Submits cb on GPU_QUEUE_GFX with shared DMA-BUF BO handle, presents zero-copy (or X11/SHM fallback).
-swap_submit_present:
+submit_present:
     xor r9d, r9d                // GPU_QUEUE_GFX == 0
-// swap_submit_present_q(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, rcx=GpuCmdBuf*, r8d=slot, r9d=queue_type) -> rax=GPU_OK/-err
-swap_submit_present_q:
+// submit_present_on_queue(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, rcx=GpuCmdBuf*, r8d=slot, r9d=queue_type) -> rax=GPU_OK/-err
+submit_present_on_queue:
     frame save rbx, r12, r13, r14, r15, align 16
         test rdi, rdi
         jz .bad
@@ -591,8 +591,8 @@ swap_submit_present_q:
     end
     ret
 
-// swap_destroy(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*)
-swap_destroy:
+// destroy(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*)
+destroy:
     frame save rbx, r12, r13, r14, align 16
         test rdi, rdi
         jz .done
@@ -604,7 +604,7 @@ swap_destroy:
         jz .free_x11
         mov rdi, rbx
         mov rsi, r12
-        call swap_drain
+        call drain
 
         xor r14d, r14d
     .lp:

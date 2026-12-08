@@ -245,7 +245,7 @@ assert ShaderProvSink.SIZE == 48
 if_abi none
 else
 
-contract shir_prov_push
+contract prov_push
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg5, abi.t0, abi.t1, flags
@@ -253,7 +253,7 @@ contract shir_prov_push
     stack_net 0
 end
 
-contract shir_reg_push
+contract reg_push
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg5, abi.t0, abi.t1, flags
@@ -262,7 +262,7 @@ contract shir_reg_push
 end
 
 if_arch aarch64
-contract shir_init
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -270,7 +270,7 @@ contract shir_init
     stack_net 0
 end
 elseif_arch x86
-contract shir_init
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -279,7 +279,7 @@ contract shir_init
 end
 end
 
-contract shir_emit
+contract emit_op
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -287,7 +287,7 @@ contract shir_emit
     stack_net 0
 end
 
-contract shir_mov_imm
+contract mov_imm
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -295,7 +295,7 @@ contract shir_mov_imm
     stack_net 0
 end
 
-contract shir_mov_reg
+contract mov_reg
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -303,7 +303,7 @@ contract shir_mov_reg
     stack_net 0
 end
 
-contract shir_mov_uniform
+contract mov_uniform
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -311,7 +311,7 @@ contract shir_mov_uniform
     stack_net 0
 end
 
-contract shir_mov_sys
+contract mov_sys
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -319,7 +319,7 @@ contract shir_mov_sys
     stack_net 0
 end
 
-contract shir_binop
+contract binop
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -327,7 +327,7 @@ contract shir_binop
     stack_net 0
 end
 
-contract shir_immop
+contract immop
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -335,7 +335,7 @@ contract shir_immop
     stack_net 0
 end
 
-contract shir_store_u32
+contract store_u32
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -343,7 +343,7 @@ contract shir_store_u32
     stack_net 0
 end
 
-contract shir_load_u32
+contract load_u32
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -351,7 +351,7 @@ contract shir_load_u32
     stack_net 0
 end
 
-contract shir_end
+contract end_shader
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -359,7 +359,7 @@ contract shir_end
     stack_net 0
 end
 
-contract shir_unop
+contract unop
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -367,7 +367,7 @@ contract shir_unop
     stack_net 0
 end
 
-contract shir_fma
+contract fma
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -375,7 +375,7 @@ contract shir_fma
     stack_net 0
 end
 
-contract shir_if
+contract emit_if
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -383,7 +383,7 @@ contract shir_if
     stack_net 0
 end
 
-contract shir_else
+contract emit_else
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -391,7 +391,7 @@ contract shir_else
     stack_net 0
 end
 
-contract shir_endif
+contract emit_endif
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -399,7 +399,7 @@ contract shir_endif
     stack_net 0
 end
 
-contract shir_while_begin
+contract while_begin
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -407,7 +407,7 @@ contract shir_while_begin
     stack_net 0
 end
 
-contract shir_while_cond
+contract while_cond
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -415,7 +415,7 @@ contract shir_while_cond
     stack_net 0
 end
 
-contract shir_while_end
+contract while_end
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -423,7 +423,7 @@ contract shir_while_end
     stack_net 0
 end
 
-contract shir_bary_f
+contract bary_f
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -431,7 +431,7 @@ contract shir_bary_f
     stack_net 0
 end
 
-contract shir_set_stage
+contract set_stage
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, flags
@@ -439,7 +439,7 @@ contract shir_set_stage
     stack_net 0
 end
 
-contract shir_sample_tex2d
+contract sample_tex2d
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -447,7 +447,7 @@ contract shir_sample_tex2d
     stack_net 0
 end
 
-contract shir_fs_out
+contract fs_out
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -455,7 +455,7 @@ contract shir_fs_out
     stack_net 0
 end
 
-contract shir_atomic_add_f32
+contract atomic_add_f32
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -463,7 +463,7 @@ contract shir_atomic_add_f32
     stack_net 0
 end
 
-contract shir_atomic_cas_u32
+contract atomic_cas_u32
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -471,7 +471,7 @@ contract shir_atomic_cas_u32
     stack_net 0
 end
 
-contract shir_vs_export_prim_id
+contract vs_export_prim_id
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -485,8 +485,8 @@ end
 
 region text, align=4
 
-// shir_init(arg0=ir, arg1=ops_buf, arg2=cap, arg3=local_x, arg4=local_y, arg5=local_z, 7th=num_bufs) -> ret0=1 ok / 0 invalid
-shir_init:
+// init(arg0=ir, arg1=ops_buf, arg2=cap, arg3=local_x, arg4=local_y, arg5=local_z, 7th=num_bufs) -> ret0=1 ok / 0 invalid
+init:
     do
         let ir @ abi.arg0, ops_buf @ abi.arg1, cap @ abi.arg2
         let lx @ abi.arg3, ly @ abi.arg4, lz @ abi.arg5
@@ -525,8 +525,8 @@ shir_init:
         ret
     end
 
-// shir_emit(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=src1, arg5=imm32) -> ret0=1 ok / 0 overflow
-shir_emit:
+// emit_op(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=src1, arg5=imm32) -> ret0=1 ok / 0 overflow
+emit_op:
     do
         let ir @ abi.arg0, op_v @ abi.arg1, dst_v @ abi.arg2
         let src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
@@ -552,8 +552,8 @@ shir_emit:
         ret
     end
 
-// shir_mov_imm(arg0=ir, arg1=dst_vreg, arg2=imm32) -> ret0=1 ok / 0 fail
-shir_mov_imm:
+// mov_imm(arg0=ir, arg1=dst_vreg, arg2=imm32) -> ret0=1 ok / 0 fail
+mov_imm:
     do
         let dst_v @ abi.arg1, imm_in @ abi.arg2
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -567,11 +567,11 @@ shir_mov_imm:
         op_arg:32 = SH_OP_MOV_IMM
         src0_arg:32 = 0
         src1_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_mov_reg(arg0=ir, arg1=dst_vreg, arg2=src_vreg) -> ret0=1 ok / 0 fail
-shir_mov_reg:
+// mov_reg(arg0=ir, arg1=dst_vreg, arg2=src_vreg) -> ret0=1 ok / 0 fail
+mov_reg:
     do
         let dst_v @ abi.arg1, src_v @ abi.arg2
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -589,11 +589,11 @@ shir_mov_reg:
         op_arg:32 = SH_OP_MOV_REG
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_mov_uniform(arg0=ir, arg1=dst_vreg, arg2=uniform_slot) -> ret0=1 ok / 0 fail
-shir_mov_uniform:
+// mov_uniform(arg0=ir, arg1=dst_vreg, arg2=uniform_slot) -> ret0=1 ok / 0 fail
+mov_uniform:
     do
         let dst_v @ abi.arg1, slot_v @ abi.arg2
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -611,11 +611,11 @@ shir_mov_uniform:
         op_arg:32 = SH_OP_MOV_UNIFORM
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_mov_sys(arg0=ir, arg1=dst_vreg, arg2=sys_id) -> ret0=1 ok / 0 fail
-shir_mov_sys:
+// mov_sys(arg0=ir, arg1=dst_vreg, arg2=sys_id) -> ret0=1 ok / 0 fail
+mov_sys:
     do
         let dst_v @ abi.arg1, sys_v @ abi.arg2
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -633,11 +633,11 @@ shir_mov_sys:
         op_arg:32 = SH_OP_MOV_SYS
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_binop(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
-shir_binop:
+// binop(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
+binop:
     do
         let dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_arg @ abi.arg5
         let res @ abi.ret0
@@ -654,11 +654,11 @@ shir_binop:
             ret
         end
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_immop(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=imm32) -> ret0=1 ok / 0 fail
-shir_immop:
+// immop(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=imm32) -> ret0=1 ok / 0 fail
+immop:
     do
         let dst_v @ abi.arg2, src0_v @ abi.arg3, imm_in @ abi.arg4
         let src1_arg @ abi.arg4, imm_arg @ abi.arg5, res @ abi.ret0
@@ -672,11 +672,11 @@ shir_immop:
         end
         imm_arg:32 = imm_in:32
         src1_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_store_u32(arg0=ir, arg1=buf_id, arg2=byte_off_vreg, arg3=val_vreg) -> ret0=1 ok / 0 fail
-shir_store_u32:
+// store_u32(arg0=ir, arg1=buf_id, arg2=byte_off_vreg, arg3=val_vreg) -> ret0=1 ok / 0 fail
+store_u32:
     do
         let ir @ abi.arg0, buf_v @ abi.arg1, off_v @ abi.arg2, val_v @ abi.arg3
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -700,11 +700,11 @@ shir_store_u32:
         dst_arg:32 = buf_v:32
         op_arg:32 = SH_OP_STORE_U32
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_load_u32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=byte_off_vreg) -> ret0=1 ok / 0 fail
-shir_load_u32:
+// load_u32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=byte_off_vreg) -> ret0=1 ok / 0 fail
+load_u32:
     do
         let ir @ abi.arg0, dst_v @ abi.arg1, buf_v @ abi.arg2, off_v @ abi.arg3
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -728,11 +728,11 @@ shir_load_u32:
         dst_arg:32 = dst_v:32
         op_arg:32 = SH_OP_LOAD_U32
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_end(arg0=ir) -> ret0=1 ok / 0 overflow
-shir_end:
+// end_shader(arg0=ir) -> ret0=1 ok / 0 overflow
+end_shader:
     do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_END
@@ -740,11 +740,11 @@ shir_end:
         src0_arg:32 = 0
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_unop(arg0=ir, arg1=op(FNEG..F32_TO_S32 or FSIN..FFRACT), arg2=dst, arg3=src0) -> ret0=1 ok / 0 fail
-shir_unop:
+// unop(arg0=ir, arg1=op(FNEG..F32_TO_S32 or FSIN..FFRACT), arg2=dst, arg3=src0) -> ret0=1 ok / 0 fail
+unop:
     do
         let op_v @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3
         let src1_arg @ abi.arg4, imm_arg @ abi.arg5, res @ abi.ret0
@@ -772,11 +772,11 @@ shir_unop:
         end
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_fma(arg0=ir, arg1=dst, arg2=src0, arg3=src1, arg4=src2) -> ret0=1 ok / 0 fail
-shir_fma:
+// fma(arg0=ir, arg1=dst, arg2=src0, arg3=src1, arg4=src2) -> ret0=1 ok / 0 fail
+fma:
     do
         let dst_v @ abi.arg1, src0_v @ abi.arg2, src1_v @ abi.arg3, src2_v @ abi.arg4
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -802,11 +802,11 @@ shir_fma:
         src0_arg:32 = src0_v:32
         dst_arg:32 = dst_v:32
         op_arg:32 = SH_OP_FMA
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_if(arg0=ir, arg1=cmptype, arg2=cmp, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
-shir_if:
+// emit_if(arg0=ir, arg1=cmptype, arg2=cmp, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
+emit_if:
     do
         let cmptype_v @ abi.arg1, cmp_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, imm_arg @ abi.arg5, res @ abi.ret0
@@ -831,11 +831,11 @@ shir_if:
         imm_arg:32 |= cmp_v:32
         dst_arg:32 = 0
         op_arg:32 = SH_OP_IF
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_else(arg0=ir) -> ret0=1 ok / 0 fail
-shir_else:
+// emit_else(arg0=ir) -> ret0=1 ok / 0 fail
+emit_else:
     do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_ELSE
@@ -843,11 +843,11 @@ shir_else:
         src0_arg:32 = 0
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_endif(arg0=ir) -> ret0=1 ok / 0 fail
-shir_endif:
+// emit_endif(arg0=ir) -> ret0=1 ok / 0 fail
+emit_endif:
     do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_ENDIF
@@ -855,11 +855,11 @@ shir_endif:
         src0_arg:32 = 0
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_while_begin(arg0=ir) -> ret0=1 ok / 0 fail
-shir_while_begin:
+// while_begin(arg0=ir) -> ret0=1 ok / 0 fail
+while_begin:
     do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_WHILE_BEGIN
@@ -867,11 +867,11 @@ shir_while_begin:
         src0_arg:32 = 0
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_while_cond(arg0=ir, arg1=cmptype, arg2=cmp, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
-shir_while_cond:
+// while_cond(arg0=ir, arg1=cmptype, arg2=cmp, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
+while_cond:
     do
         let cmptype_v @ abi.arg1, cmp_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, imm_arg @ abi.arg5, res @ abi.ret0
@@ -896,11 +896,11 @@ shir_while_cond:
         imm_arg:32 |= cmp_v:32
         dst_arg:32 = 0
         op_arg:32 = SH_OP_WHILE_COND
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_while_end(arg0=ir) -> ret0=1 ok / 0 fail
-shir_while_end:
+// while_end(arg0=ir) -> ret0=1 ok / 0 fail
+while_end:
     do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_WHILE_END
@@ -908,11 +908,11 @@ shir_while_end:
         src0_arg:32 = 0
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_bary_f(arg0=ir, arg1=dst_vreg, arg2=vpc_slot, arg3=is_last) -> ret0=1 ok / 0 fail
-shir_bary_f:
+// bary_f(arg0=ir, arg1=dst_vreg, arg2=vpc_slot, arg3=is_last) -> ret0=1 ok / 0 fail
+bary_f:
     do
         let dst_v @ abi.arg1, slot_v @ abi.arg2, is_last @ abi.arg3
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -931,11 +931,11 @@ shir_bary_f:
         dst_arg:32 = dst_v:32
         op_arg:32 = SH_OP_BARY_F
         src1_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_set_stage(arg0=ir, arg1=stage(0..2)) -> ret0=1 ok / 0 fail
-shir_set_stage:
+// set_stage(arg0=ir, arg1=stage(0..2)) -> ret0=1 ok / 0 fail
+set_stage:
     do
         let ir @ abi.arg0, stage_v @ abi.arg1, nb @ abi.arg2, tmp @ abi.t0, res @ abi.ret0
         if ir == 0 then
@@ -956,8 +956,8 @@ shir_set_stage:
         ret
     end
 
-// shir_sample_tex2d(arg0=ir, arg1=dst_base(0..124), arg2=u_vreg, arg3=v_vreg, arg4=tex_idx(0..3)) -> ret0=1 ok / 0 fail
-shir_sample_tex2d:
+// sample_tex2d(arg0=ir, arg1=dst_base(0..124), arg2=u_vreg, arg3=v_vreg, arg4=tex_idx(0..3)) -> ret0=1 ok / 0 fail
+sample_tex2d:
     do
         let dst_v @ abi.arg1, u_v @ abi.arg2, v_v @ abi.arg3, tex_v @ abi.arg4
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -983,11 +983,11 @@ shir_sample_tex2d:
         src0_arg:32 = u_v:32
         dst_arg:32 = dst_v:32
         op_arg:32 = SH_OP_SAMPLE_TEX2D
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_fs_out(arg0=ir, arg1=mrt_idx(0..3), arg2=fmt(0..2)) -> ret0=1 ok / 0 fail
-shir_fs_out:
+// fs_out(arg0=ir, arg1=mrt_idx(0..3), arg2=fmt(0..2)) -> ret0=1 ok / 0 fail
+fs_out:
     do
         let mrt_v @ abi.arg1, fmt_v @ abi.arg2
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -1005,11 +1005,11 @@ shir_fs_out:
         op_arg:32 = SH_OP_FS_OUT
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_atomic_add_f32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=off_vreg, arg4=val_vreg) -> ret0=1 ok / 0 fail
-shir_atomic_add_f32:
+// atomic_add_f32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=off_vreg, arg4=val_vreg) -> ret0=1 ok / 0 fail
+atomic_add_f32:
     do
         let ir @ abi.arg0, dst_v @ abi.arg1, bid @ abi.arg2, off_v @ abi.arg3, val_v @ abi.arg4
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -1041,11 +1041,11 @@ shir_atomic_add_f32:
         src0_arg:32 = off_v:32
         dst_arg:32 = dst_v:32
         op_arg:32 = SH_OP_ATOMIC_ADD_F32
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_atomic_cas_u32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=off_vreg, arg4=expected_vreg, arg5=desired_vreg) -> ret0=1 ok / 0 fail
-shir_atomic_cas_u32:
+// atomic_cas_u32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=off_vreg, arg4=expected_vreg, arg5=desired_vreg) -> ret0=1 ok / 0 fail
+atomic_cas_u32:
     do
         let ir @ abi.arg0, dst_v @ abi.arg1, bid @ abi.arg2, off_v @ abi.arg3, exp_v @ abi.arg4, des_v @ abi.arg5
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
@@ -1081,11 +1081,11 @@ shir_atomic_cas_u32:
         imm_arg:32 |= tmp:32
         dst_arg:32 = dst_v:32
         op_arg:32 = SH_OP_ATOMIC_CAS_U32
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_vs_export_prim_id(arg0=ir) -> ret0=1 ok / 0 fail
-shir_vs_export_prim_id:
+// vs_export_prim_id(arg0=ir) -> ret0=1 ok / 0 fail
+vs_export_prim_id:
     do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_VS_EXPORT_PRIM_ID
@@ -1093,11 +1093,11 @@ shir_vs_export_prim_id:
         src0_arg:32 = 0
         src1_arg:32 = 0
         imm_arg:32 = 0
-        tail_invoke shir_emit
+        tail_invoke emit_op
     end
 
-// shir_prov_push(arg0=ShaderProvSink*_or_0, arg1=byte_off, arg2=byte_len, arg3=ir_op_idx, arg4=flags)
-shir_prov_push:
+// prov_push(arg0=ShaderProvSink*_or_0, arg1=byte_off, arg2=byte_len, arg3=ir_op_idx, arg4=flags)
+prov_push:
     do
         let sink @ abi.arg0, byte_off @ abi.arg1, byte_len @ abi.arg2, ir_op_idx @ abi.arg3, flg_v @ abi.arg4
         let rec_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1
@@ -1125,8 +1125,8 @@ shir_prov_push:
         ret
     end
 
-// shir_reg_push(arg0=ShaderProvSink*_or_0, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
-shir_reg_push:
+// reg_push(arg0=ShaderProvSink*_or_0, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
+reg_push:
     do
         let sink @ abi.arg0, start_off @ abi.arg1, end_off @ abi.arg2, packed_v @ abi.arg3, hw_reg @ abi.arg4
         let reg_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1

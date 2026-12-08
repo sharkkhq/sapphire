@@ -99,7 +99,7 @@ contract cb_gfx_clear_depth
 end
 
 // ---- Public 3D Runtime Contracts ----
-contract metal_tex_alloc
+contract tex_alloc
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -107,7 +107,7 @@ contract metal_tex_alloc
     stack_net 0
 end
 
-contract metal_tex_upload
+contract tex_upload
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -115,7 +115,7 @@ contract metal_tex_upload
     stack_net 0
 end
 
-contract metal_tex_readback
+contract tex_readback
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -123,7 +123,7 @@ contract metal_tex_readback
     stack_net 0
 end
 
-contract metal_gfx_pipe_create
+contract pipe_create
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -131,7 +131,7 @@ contract metal_gfx_pipe_create
     stack_net 0
 end
 
-contract metal_gfx_draw_sync
+contract draw_sync
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -139,7 +139,7 @@ contract metal_gfx_draw_sync
     stack_net 0
 end
 
-contract metal_gfx_draw_instanced_sync
+contract draw_instanced_sync
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -147,7 +147,7 @@ contract metal_gfx_draw_instanced_sync
     stack_net 0
 end
 
-contract metal_gfx_draw_mrt2_sync
+contract draw_mrt2_sync
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -157,8 +157,8 @@ end
 
 region text, align=16
 
-// metal_tex_alloc(x0=MetalCtx*, x1=MetalTex*, x2=w, x3=h, x4=pixel_fmt, x5=usage) -> x0=0 / -1
-metal_tex_alloc:
+// tex_alloc(x0=MetalCtx*, x1=MetalTex*, x2=w, x3=h, x4=pixel_fmt, x5=usage) -> x0=0 / -1
+tex_alloc:
     frame save x19..x26, x29, x30, locals(pool: u64), align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // MetalTex*
@@ -269,8 +269,8 @@ metal_tex_alloc:
     end
     ret
 
-// metal_tex_upload(x0=MetalCtx*, x1=MetalTex*, x2=const void* src, x3=bytes_per_row) -> x0=0 / -1
-metal_tex_upload:
+// tex_upload(x0=MetalCtx*, x1=MetalTex*, x2=const void* src, x3=bytes_per_row) -> x0=0 / -1
+tex_upload:
     frame save x19..x23, x29, x30, locals(reg: u64[6]), align 16
         mov x19, x0
         mov x20, x1
@@ -305,8 +305,8 @@ metal_tex_upload:
     end
     ret
 
-// metal_tex_readback(x0=MetalCtx*, x1=MetalTex*, x2=void* dst, x3=bytes_per_row) -> x0=0 / -1
-metal_tex_readback:
+// tex_readback(x0=MetalCtx*, x1=MetalTex*, x2=void* dst, x3=bytes_per_row) -> x0=0 / -1
+tex_readback:
     frame save x19..x23, x29, x30, locals(reg: u64[6]), align 16
         mov x19, x0
         mov x20, x1
@@ -340,8 +340,8 @@ metal_tex_readback:
     end
     ret
 
-// metal_gfx_pipe_create(x0=MetalCtx*, x1=MetalGfxPipe*, x2=vs_msl, x3=fs_msl, x4=color_fmt, x5=depth_fmt) -> x0=0 / -1
-metal_gfx_pipe_create:
+// pipe_create(x0=MetalCtx*, x1=MetalGfxPipe*, x2=vs_msl, x3=fs_msl, x4=color_fmt, x5=depth_fmt) -> x0=0 / -1
+pipe_create:
     frame save x19..x27, x29, x30, locals(pool: u64, err_ptr: u64, vs_fn: u64, fs_fn: u64, cfmt: u64, dfmt: u64), align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // MetalGfxPipe*
@@ -636,21 +636,21 @@ metal_gfx_pipe_create:
     end
     ret
 
-// metal_gfx_draw_mrt2_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*, x3=MetalTex* color_tex1) -> x0=0 / -1
-metal_gfx_draw_mrt2_sync:
+// draw_mrt2_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*, x3=MetalTex* color_tex1) -> x0=0 / -1
+draw_mrt2_sync:
     mov x5, x3                          // color_tex1 in x5
     mov x3, 0
     mov x4, 1
     b _mgd_entry
 
-// metal_gfx_draw_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*) -> x0=0 / -1
-metal_gfx_draw_sync:
+// draw_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*) -> x0=0 / -1
+draw_sync:
     mov x3, 0
     mov x4, 1
-    // fall through into metal_gfx_draw_instanced_sync
+    // fall through into draw_instanced_sync
 
-// metal_gfx_draw_instanced_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*, x3=MetalBuf* vs_buf0, x4=instance_count) -> x0=0 / -1
-metal_gfx_draw_instanced_sync:
+// draw_instanced_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*, x3=MetalBuf* vs_buf0, x4=instance_count) -> x0=0 / -1
+draw_instanced_sync:
     mov x5, 0
 _mgd_entry:
     frame save x19..x27, x29, x30, locals(pool: u64, stride_tmp: u32, vs_buf0: u64, inst_cnt: u64, col_tex1: u64), align 16

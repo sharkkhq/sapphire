@@ -27,7 +27,7 @@ if_arch x86_64
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract amd_pm4_init
+contract init
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  flags
@@ -35,7 +35,7 @@ contract amd_pm4_init
     stack_net 0
 end
 
-contract amd_pm4_len_bytes
+contract len_bytes
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -43,7 +43,7 @@ contract amd_pm4_len_bytes
     stack_net 0
 end
 
-contract amd_pm4_pkt3_hdr
+contract pkt3_hdr
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, flags
@@ -51,7 +51,7 @@ contract amd_pm4_pkt3_hdr
     stack_net 0
 end
 
-contract amd_pm4_emit_nop
+contract emit_nop
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8, r9, flags
@@ -59,7 +59,7 @@ contract amd_pm4_emit_nop
     stack_net 0
 end
 
-contract amd_pm4_emit_pad_align
+contract emit_pad_align
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, r8, r9, flags
@@ -67,7 +67,7 @@ contract amd_pm4_emit_pad_align
     stack_net 0
 end
 
-contract amd_pm4_emit_set_sh_reg1
+contract emit_set_sh_reg1
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, r8, r9, r10, flags
@@ -75,7 +75,7 @@ contract amd_pm4_emit_set_sh_reg1
     stack_net 0
 end
 
-contract amd_pm4_emit_set_sh_regs
+contract emit_set_sh_regs
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, r8, r9, r10, r11, flags
@@ -83,7 +83,7 @@ contract amd_pm4_emit_set_sh_regs
     stack_net 0
 end
 
-contract amd_pm4_emit_set_context_reg1
+contract emit_set_context_reg1
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -91,7 +91,7 @@ contract amd_pm4_emit_set_context_reg1
     stack_net 0
 end
 
-contract amd_pm4_emit_set_uconfig_reg1
+contract emit_set_uconfig_reg1
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -99,7 +99,7 @@ contract amd_pm4_emit_set_uconfig_reg1
     stack_net 0
 end
 
-contract amd_pm4_emit_set_uconfig_reg_idx1
+contract emit_set_uconfig_reg_idx1
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, r8, r9, r10, flags
@@ -107,7 +107,7 @@ contract amd_pm4_emit_set_uconfig_reg_idx1
     stack_net 0
 end
 
-contract amd_pm4_emit_write_data32
+contract emit_write_data32
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, r8, r9, r10, flags
@@ -115,7 +115,7 @@ contract amd_pm4_emit_write_data32
     stack_net 0
 end
 
-contract amd_pm4_emit_write_data64
+contract emit_write_data64
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, r8, r9, r10, flags
@@ -123,7 +123,7 @@ contract amd_pm4_emit_write_data64
     stack_net 0
 end
 
-contract amd_pm4_emit_release_mem
+contract emit_release_mem
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  r10, r11, flags
@@ -131,7 +131,7 @@ contract amd_pm4_emit_release_mem
     stack_net 0
 end
 
-contract amd_pm4_emit_acquire_mem
+contract emit_acquire_mem
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -139,7 +139,7 @@ contract amd_pm4_emit_acquire_mem
     stack_net 0
 end
 
-contract amd_pm4_emit_event_write
+contract emit_event_write
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, r8, r9, r10, flags
@@ -147,7 +147,7 @@ contract amd_pm4_emit_event_write
     stack_net 0
 end
 
-contract amd_pm4_emit_dispatch_direct
+contract emit_dispatch_direct
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  r9, r10, r11, flags
@@ -155,7 +155,7 @@ contract amd_pm4_emit_dispatch_direct
     stack_net 0
 end
 
-contract amd_pm4_emit_context_control
+contract emit_context_control
     inputs    rdi
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -163,7 +163,7 @@ contract amd_pm4_emit_context_control
     stack_net 0
 end
 
-contract amd_pm4_emit_clear_state
+contract emit_clear_state
     inputs    rdi
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -171,7 +171,7 @@ contract amd_pm4_emit_clear_state
     stack_net 0
 end
 
-contract amd_pm4_emit_draw_auto
+contract emit_draw_auto
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -179,7 +179,7 @@ contract amd_pm4_emit_draw_auto
     stack_net 0
 end
 
-contract amd_pm4_emit_draw_index2
+contract emit_draw_index2
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  r9, r10, r11, flags
@@ -187,7 +187,7 @@ contract amd_pm4_emit_draw_index2
     stack_net 0
 end
 
-contract amd_pm4_emit_dma_fill32
+contract emit_dma_fill32
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r11, flags
@@ -195,7 +195,7 @@ contract amd_pm4_emit_dma_fill32
     stack_net 0
 end
 
-contract amd_pm4_emit_draw_index2_only
+contract emit_draw_index2_only
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -203,7 +203,7 @@ contract amd_pm4_emit_draw_index2_only
     stack_net 0
 end
 
-contract amd_pm4_emit_pfp_sync_me
+contract emit_pfp_sync_me
     inputs    rdi
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -211,7 +211,7 @@ contract amd_pm4_emit_pfp_sync_me
     stack_net 0
 end
 
-contract amd_pm4_emit_index_base
+contract emit_index_base
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -219,7 +219,7 @@ contract amd_pm4_emit_index_base
     stack_net 0
 end
 
-contract amd_pm4_emit_set_base
+contract emit_set_base
     inputs    rdi, rsi
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -227,7 +227,7 @@ contract amd_pm4_emit_set_base
     stack_net 0
 end
 
-contract amd_pm4_emit_draw_index_indirect
+contract emit_draw_index_indirect
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -241,8 +241,8 @@ end
 
 region text, align=16
 
-// amd_pm4_init(rdi=AmdPm4Stream*, rsi=u32* buf, rdx=cap_dwords) -> rax=stream (or 0 if null)
-amd_pm4_init:
+// init(rdi=AmdPm4Stream*, rsi=u32* buf, rdx=cap_dwords) -> rax=stream (or 0 if null)
+init:
     test rdi, rdi
     jz .null
     test rsi, rsi
@@ -257,8 +257,8 @@ amd_pm4_init:
     xor eax, eax
     ret
 
-// amd_pm4_len_bytes(rdi=AmdPm4Stream*) -> rax=dwords*4 (0 if null)
-amd_pm4_len_bytes:
+// len_bytes(rdi=AmdPm4Stream*) -> rax=dwords*4 (0 if null)
+len_bytes:
     test rdi, rdi
     jz .zero
     mov rax, [rdi + AmdPm4Stream.dwords]
@@ -268,9 +268,9 @@ amd_pm4_len_bytes:
     xor eax, eax
     ret
 
-// amd_pm4_pkt3_hdr(edi=op, esi=payload_cnt, edx=shader_type) -> eax=Type-3 header
+// pkt3_hdr(edi=op, esi=payload_cnt, edx=shader_type) -> eax=Type-3 header
 // payload_cnt == 0 encodes count=0x3fff (header-only PKT3_NOP); otherwise count=(payload_cnt-1)&0x3fff.
-amd_pm4_pkt3_hdr:
+pkt3_hdr:
     mov eax, 0x3fff
     test esi, esi
     jz .have_cnt
@@ -289,11 +289,11 @@ amd_pm4_pkt3_hdr:
     or eax, ecx
     ret
 
-// amd_pm4_emit_nop(rdi=stream, esi=total_dwords) -> rax=1 ok / 0 fail
+// emit_nop(rdi=stream, esi=total_dwords) -> rax=1 ok / 0 fail
 // total_dwords == 0 is a no-op (returns 1).
 // total_dwords == 1 emits header-only PM4_PKT3_NOP_PAD (0xffff1000).
 // total_dwords >= 2 emits PKT3_NOP with (total_dwords - 1) zero payload dwords (max 16384 total).
-amd_pm4_emit_nop:
+emit_nop:
     test rdi, rdi
     jz .fail
     mov r8d, esi
@@ -339,9 +339,9 @@ amd_pm4_emit_nop:
     xor eax, eax
     ret
 
-// amd_pm4_emit_pad_align(rdi=stream, esi=align_dwords) -> rax=1 ok / 0 fail
+// emit_pad_align(rdi=stream, esi=align_dwords) -> rax=1 ok / 0 fail
 // Pads stream length up to a power-of-two multiple of align_dwords (1..16384).
-amd_pm4_emit_pad_align:
+emit_pad_align:
     frame save align 16
         test rdi, rdi
         jz .fail
@@ -358,7 +358,7 @@ amd_pm4_emit_pad_align:
         jz .ok
         sub r8d, eax
         mov esi, r8d
-        call amd_pm4_emit_nop
+        call emit_nop
         jmp .done
     .ok:
         mov eax, 1
@@ -369,8 +369,8 @@ amd_pm4_emit_pad_align:
     end
     ret
 
-// amd_pm4_emit_set_sh_reg1(rdi=stream, esi=reg_byte_off, edx=val, ecx=shader_type) -> rax=1 ok / 0 fail
-amd_pm4_emit_set_sh_reg1:
+// emit_set_sh_reg1(rdi=stream, esi=reg_byte_off, edx=val, ecx=shader_type) -> rax=1 ok / 0 fail
+emit_set_sh_reg1:
     test rdi, rdi
     jz .fail
     cmp esi, apm4r.SI_SH_REG_OFFSET
@@ -402,8 +402,8 @@ amd_pm4_emit_set_sh_reg1:
     xor eax, eax
     ret
 
-// amd_pm4_emit_set_sh_regs(rdi=stream, esi=reg_byte_off, rdx=u32* vals, ecx=count, r8d=shader_type) -> rax=1 ok / 0 fail
-amd_pm4_emit_set_sh_regs:
+// emit_set_sh_regs(rdi=stream, esi=reg_byte_off, rdx=u32* vals, ecx=count, r8d=shader_type) -> rax=1 ok / 0 fail
+emit_set_sh_regs:
     test rdi, rdi
     jz .fail
     test rdx, rdx
@@ -452,8 +452,8 @@ amd_pm4_emit_set_sh_regs:
     xor eax, eax
     ret
 
-// amd_pm4_emit_set_context_reg1(rdi=stream, esi=reg_byte_off, edx=val) -> rax=1 ok / 0 fail
-amd_pm4_emit_set_context_reg1:
+// emit_set_context_reg1(rdi=stream, esi=reg_byte_off, edx=val) -> rax=1 ok / 0 fail
+emit_set_context_reg1:
     test rdi, rdi
     jz .fail
     cmp esi, apm4r.SI_CONTEXT_REG_OFFSET
@@ -482,8 +482,8 @@ amd_pm4_emit_set_context_reg1:
     xor eax, eax
     ret
 
-// amd_pm4_emit_set_uconfig_reg1(rdi=stream, esi=reg_byte_off, edx=val) -> rax=1 ok / 0 fail
-amd_pm4_emit_set_uconfig_reg1:
+// emit_set_uconfig_reg1(rdi=stream, esi=reg_byte_off, edx=val) -> rax=1 ok / 0 fail
+emit_set_uconfig_reg1:
     test rdi, rdi
     jz .fail
     cmp esi, apm4r.CIK_UCONFIG_REG_OFFSET
@@ -512,8 +512,8 @@ amd_pm4_emit_set_uconfig_reg1:
     xor eax, eax
     ret
 
-// amd_pm4_emit_set_uconfig_reg_idx1(rdi=stream, esi=reg_byte_off, edx=val, ecx=index) -> rax=1 ok / 0 fail
-amd_pm4_emit_set_uconfig_reg_idx1:
+// emit_set_uconfig_reg_idx1(rdi=stream, esi=reg_byte_off, edx=val, ecx=index) -> rax=1 ok / 0 fail
+emit_set_uconfig_reg_idx1:
     test rdi, rdi
     jz .fail
     cmp esi, apm4r.CIK_UCONFIG_REG_OFFSET
@@ -545,9 +545,9 @@ amd_pm4_emit_set_uconfig_reg_idx1:
     xor eax, eax
     ret
 
-// amd_pm4_emit_write_data32(rdi=stream, rsi=gpu_va, edx=val32, ecx=shader_type) -> rax=1 ok / 0 fail
+// emit_write_data32(rdi=stream, rsi=gpu_va, edx=val32, ecx=shader_type) -> rax=1 ok / 0 fail
 // Emits 5-dword PKT3_WRITE_DATA (DST_SEL=MEMORY(5) | WR_CONFIRM, ME engine).
-amd_pm4_emit_write_data32:
+emit_write_data32:
     test rdi, rdi
     jz .fail
     test rsi, 3
@@ -578,9 +578,9 @@ amd_pm4_emit_write_data32:
     xor eax, eax
     ret
 
-// amd_pm4_emit_write_data64(rdi=stream, rsi=gpu_va, rdx=val64, ecx=shader_type) -> rax=1 ok / 0 fail
+// emit_write_data64(rdi=stream, rsi=gpu_va, rdx=val64, ecx=shader_type) -> rax=1 ok / 0 fail
 // Emits 6-dword PKT3_WRITE_DATA (DST_SEL=MEMORY(5) | WR_CONFIRM, ME engine).
-amd_pm4_emit_write_data64:
+emit_write_data64:
     test rdi, rdi
     jz .fail
     test rsi, 3
@@ -614,11 +614,11 @@ amd_pm4_emit_write_data64:
     xor eax, eax
     ret
 
-// amd_pm4_emit_release_mem(rdi=stream, esi=event_type, edx=data_sel_word, rcx=gpu_va, r8=data64, r9d=gcr_flags) -> rax=1 ok / 0 fail
+// emit_release_mem(rdi=stream, esi=event_type, edx=data_sel_word, rcx=gpu_va, r8=data64, r9d=gcr_flags) -> rax=1 ok / 0 fail
 // Emits GFX10+ 8-dword PKT3_RELEASE_MEM (count=6).
 // event_index is automatically 5 (EOP TS) for *_TS events and 6 for CS_DONE/PS_DONE.
 // data_sel_word: e.g. EOP_DATA_SEL_VALUE_32 | EOP_DST_SEL_MEM, or EOP_DATA_SEL_TIMESTAMP | EOP_DST_SEL_MEM.
-amd_pm4_emit_release_mem:
+emit_release_mem:
     frame save rbx, align 16
         test rdi, rdi
         jz .fail
@@ -678,9 +678,9 @@ amd_pm4_emit_release_mem:
     end
     ret
 
-// amd_pm4_emit_acquire_mem(rdi=stream, esi=gcr_cntl, edx=shader_type) -> rax=1 ok / 0 fail
+// emit_acquire_mem(rdi=stream, esi=gcr_cntl, edx=shader_type) -> rax=1 ok / 0 fail
 // Emits GFX10+ 8-dword PKT3_ACQUIRE_MEM (count=6) covering full address space in ME.
-amd_pm4_emit_acquire_mem:
+emit_acquire_mem:
     test rdi, rdi
     jz .fail
     mov r8, [rdi + AmdPm4Stream.dwords]
@@ -711,8 +711,8 @@ amd_pm4_emit_acquire_mem:
     xor eax, eax
     ret
 
-// amd_pm4_emit_event_write(rdi=stream, esi=event_type, edx=event_index, ecx=shader_type) -> rax=1 ok / 0 fail
-amd_pm4_emit_event_write:
+// emit_event_write(rdi=stream, esi=event_type, edx=event_index, ecx=shader_type) -> rax=1 ok / 0 fail
+emit_event_write:
     test rdi, rdi
     jz .fail
     mov r8, [rdi + AmdPm4Stream.dwords]
@@ -741,9 +741,9 @@ amd_pm4_emit_event_write:
     xor eax, eax
     ret
 
-// amd_pm4_emit_dispatch_direct(rdi=stream, esi=gx, edx=gy, ecx=gz, r8d=initiator) -> rax=1 ok / 0 fail
+// emit_dispatch_direct(rdi=stream, esi=gx, edx=gy, ecx=gz, r8d=initiator) -> rax=1 ok / 0 fail
 // Emits 5-dword PKT3_DISPATCH_DIRECT on compute shader path.
-amd_pm4_emit_dispatch_direct:
+emit_dispatch_direct:
     test rdi, rdi
     jz .fail
     test esi, esi
@@ -773,8 +773,8 @@ amd_pm4_emit_dispatch_direct:
     xor eax, eax
     ret
 
-// amd_pm4_emit_context_control(rdi=stream) -> rax=1 ok / 0 fail
-amd_pm4_emit_context_control:
+// emit_context_control(rdi=stream) -> rax=1 ok / 0 fail
+emit_context_control:
     test rdi, rdi
     jz .fail
     mov r8, [rdi + AmdPm4Stream.dwords]
@@ -795,8 +795,8 @@ amd_pm4_emit_context_control:
     xor eax, eax
     ret
 
-// amd_pm4_emit_clear_state(rdi=stream) -> rax=1 ok / 0 fail
-amd_pm4_emit_clear_state:
+// emit_clear_state(rdi=stream) -> rax=1 ok / 0 fail
+emit_clear_state:
     test rdi, rdi
     jz .fail
     mov r8, [rdi + AmdPm4Stream.dwords]
@@ -816,9 +816,9 @@ amd_pm4_emit_clear_state:
     xor eax, eax
     ret
 
-// amd_pm4_emit_draw_auto(rdi=stream, esi=vertex_count, edx=num_instances) -> rax=1 ok / 0 fail
+// emit_draw_auto(rdi=stream, esi=vertex_count, edx=num_instances) -> rax=1 ok / 0 fail
 // Emits PKT3_NUM_INSTANCES (2 dw) + PKT3_DRAW_INDEX_AUTO (3 dw) = 5 dwords.
-amd_pm4_emit_draw_auto:
+emit_draw_auto:
     test rdi, rdi
     jz .fail
     test esi, esi
@@ -845,9 +845,9 @@ amd_pm4_emit_draw_auto:
     xor eax, eax
     ret
 
-// amd_pm4_emit_draw_index2(rdi=stream, rsi=idx_gpu_va, edx=index_count, ecx=vgt_index_type(0=u16,1=u32), r8d=num_instances) -> rax=1/0
+// emit_draw_index2(rdi=stream, rsi=idx_gpu_va, edx=index_count, ecx=vgt_index_type(0=u16,1=u32), r8d=num_instances) -> rax=1/0
 // Emits PKT3_NUM_INSTANCES (2 dw) + PKT3_INDEX_TYPE (2 dw) + PKT3_DRAW_INDEX_2 (6 dw) = 10 dwords.
-amd_pm4_emit_draw_index2:
+emit_draw_index2:
     test rdi, rdi
     jz .fail
     test rsi, rsi
@@ -895,10 +895,10 @@ amd_pm4_emit_draw_index2:
     xor eax, eax
     ret
 
-// amd_pm4_emit_dma_fill32(rdi=stream, rsi=dst_gpu_va, rdx=size_bytes, ecx=fill_u32, r8d=shader_type) -> rax=1/0
+// emit_dma_fill32(rdi=stream, rsi=dst_gpu_va, rdx=size_bytes, ecx=fill_u32, r8d=shader_type) -> rax=1/0
 // Emits one or more 7-dword GFX10+ PKT3_DMA_DATA constant-fill packets (CP_SYNC | SRC_DATA | DST_TC_L2).
 // Atomically rolls back stream->dwords on invalid inputs or buffer overflow.
-amd_pm4_emit_dma_fill32:
+emit_dma_fill32:
     frame save rbx, r12, align 16
         test rdi, rdi
         jz .fail_no_rb
@@ -957,9 +957,9 @@ amd_pm4_emit_dma_fill32:
     end
     ret
 
-// amd_pm4_emit_draw_index2_only(rdi=stream, rsi=idx_gpu_va, edx=index_count) -> rax=1/0
+// emit_draw_index2_only(rdi=stream, rsi=idx_gpu_va, edx=index_count) -> rax=1/0
 // Fast-path 6-dword PKT3_DRAW_INDEX_2 assuming NUM_INSTANCES and INDEX_TYPE are already bound.
-amd_pm4_emit_draw_index2_only:
+emit_draw_index2_only:
     test rdi, rdi
     jz .fail
     test rsi, rsi
@@ -989,9 +989,9 @@ amd_pm4_emit_draw_index2_only:
     xor eax, eax
     ret
 
-// amd_pm4_emit_pfp_sync_me(rdi=stream) -> rax=1/0
+// emit_pfp_sync_me(rdi=stream) -> rax=1/0
 // Stalls PFP until ME completes prior ACQUIRE_MEM / DMA / Compute writes (required before indirect draws!).
-amd_pm4_emit_pfp_sync_me:
+emit_pfp_sync_me:
     test rdi, rdi
     jz .fail
     mov r8, [rdi + AmdPm4Stream.dwords]
@@ -1011,9 +1011,9 @@ amd_pm4_emit_pfp_sync_me:
     xor eax, eax
     ret
 
-// amd_pm4_emit_index_base(rdi=stream, rsi=idx_gpu_va, edx=max_index_count) -> rax=1/0
+// emit_index_base(rdi=stream, rsi=idx_gpu_va, edx=max_index_count) -> rax=1/0
 // Emits PKT3_INDEX_BASE (3 dw) + PKT3_INDEX_BUFFER_SIZE (2 dw) = 5 dwords for indirect indexed draws.
-amd_pm4_emit_index_base:
+emit_index_base:
     test rdi, rdi
     jz .fail
     test rsi, rsi
@@ -1044,9 +1044,9 @@ amd_pm4_emit_index_base:
     xor eax, eax
     ret
 
-// amd_pm4_emit_set_base(rdi=stream, rsi=indirect_gpu_va) -> rax=1/0
+// emit_set_base(rdi=stream, rsi=indirect_gpu_va) -> rax=1/0
 // Emits 4-dword PKT3_SET_BASE (BASE_INDEX=1: DRAW_INDIRECT base address in GPU memory).
-amd_pm4_emit_set_base:
+emit_set_base:
     test rdi, rdi
     jz .fail
     test rsi, rsi
@@ -1074,9 +1074,9 @@ amd_pm4_emit_set_base:
     xor eax, eax
     ret
 
-// amd_pm4_emit_draw_index_indirect(rdi=stream, esi=byte_off, edx=base_vtx_sh_off, ecx=start_inst_sh_off) -> rax=1/0
+// emit_draw_index_indirect(rdi=stream, esi=byte_off, edx=base_vtx_sh_off, ecx=start_inst_sh_off) -> rax=1/0
 // Emits 5-dword PKT3_DRAW_INDEX_INDIRECT reading AmdDrawIndexedIndirectCmd at (SET_BASE + byte_off).
-amd_pm4_emit_draw_index_indirect:
+emit_draw_index_indirect:
     test rdi, rdi
     jz .fail
     test esi, 3

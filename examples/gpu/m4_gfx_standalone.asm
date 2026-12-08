@@ -116,7 +116,7 @@ _start:
         // 1. Init Metal device + queue via dyld-bound GOT
         add x0, sp, frame.ctx
         adrp x1, got_metal_procs
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .fail
 
         // 2. Allocate 16x16 RGBA8 color target, 16x16 Depth32Float target, and 2x2 RGBA8 albedo texture
@@ -126,7 +126,7 @@ _start:
         mov x3, 16
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, gfx.MTL_USAGE_READ_RT
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
@@ -135,7 +135,7 @@ _start:
         mov x3, 16
         mov x4, gfx.MTL_PF_DEPTH32_FLOAT
         mov x5, gfx.MTL_USAGE_RENDER_TGT
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
@@ -144,7 +144,7 @@ _start:
         mov x3, 2
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, gfx.MTL_USAGE_SHADER_READ
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         // Upload 2x2 RGBA8 checkerboard texture (texel(0,0)=yellow 0xff00ffff -> R=255,G=255,B=0,A=255)
@@ -152,13 +152,13 @@ _start:
         add x1, sp, frame.alb_tex
         adr x2, tex2x2_rgba
         mov x3, 8
-        bl gfx.metal_tex_upload
+        bl gfx.tex_upload
 
         // 3. Allocate shared vertex buffer and copy 6 vertices (2 overlapping 3D triangles * 48B = 288B)
         add x0, sp, frame.ctx
         add x1, sp, frame.vb
         mov x2, 288
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         ldr x9, [sp, frame.vb + mtl.MetalBuf.cpu_ptr]
@@ -178,7 +178,7 @@ _start:
         adr x3, sh_fs_msl
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, gfx.MTL_PF_DEPTH32_FLOAT
-        bl gfx.metal_gfx_pipe_create
+        bl gfx.pipe_create
         cbnz x0, .fail
 
         // 5. Issue 3D render pass (clear dark navy, draw front z=0.2 red*yellow -> red, then back z=0.8 blue -> occluded!)
@@ -208,7 +208,7 @@ _start:
         add x0, sp, frame.ctx
         add x1, sp, frame.pipe
         add x2, sp, frame.draw
-        bl gfx.metal_gfx_draw_sync
+        bl gfx.draw_sync
         cbnz x0, .fail
 
         // 6. Readback 16x16 RGBA8 texture (1024 bytes) and verify clear + raster + texture + depth!
@@ -216,7 +216,7 @@ _start:
         add x1, sp, frame.col_tex
         add x2, sp, frame.rb
         mov x3, 64                      // 16 * 4 bytes per row
-        bl gfx.metal_tex_readback
+        bl gfx.tex_readback
 
         // Pixel (0, 0) outside triangles must equal clear color (R=0, G=0, B=128, A=255 -> 0xff800000)
         ldr w19, [sp, frame.rb + 0]

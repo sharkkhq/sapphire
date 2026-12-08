@@ -235,14 +235,14 @@ _start:
 
     addr x0, g_arena
     addr x1, g_code_slab
-    bl gmem.gpu_arena_init
+    bl gmem.arena_init
     cbnz x0, fail_step
 
     addr x0, g_pool
     addr x1, g_data_slab
     addr x2, g_pool_blks
     mov w3, 32
-    bl gmem.gpu_pool_init
+    bl gmem.pool_init
     cbnz x0, fail_step
 
     // 2. Create both compute pipelines & IB1 buffer
@@ -263,7 +263,7 @@ _start:
     mov x2, 64
     mov w3, gt.GPU_MEM_CMD_BUFFER
     addr x4, g_ib_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     cbnz x0, fail_step
 
     // 3. Allocate GPU buffers from GpuPool: matA, matB, matC, inU32, outU32, ts
@@ -272,7 +272,7 @@ _start:
     mov x2, 256
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_buf_a
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -280,7 +280,7 @@ _start:
     mov x2, 256
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_buf_b
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -288,7 +288,7 @@ _start:
     mov x2, 256
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_buf_c
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -296,7 +296,7 @@ _start:
     mov x2, 256
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_buf_in
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -304,7 +304,7 @@ _start:
     mov x2, 64
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_buf_out
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     addr x0, g_pool
@@ -312,7 +312,7 @@ _start:
     mov x2, 64
     mov w3, gt.GPU_MEM_STORAGE_BUF
     addr x4, g_ts_buf
-    bl gmem.gpu_pool_alloc
+    bl gmem.pool_alloc
     cbnz x0, fail_step
 
     // 4. Populate exact integer-representable FP32 matrices on CPU:
@@ -368,39 +368,39 @@ _start:
     mov x1, 0
     addr x2, g_cpu_a
     movi x3, MAT_BYTES
-    bl gmem.gpu_buf_upload
+    bl gmem.buf_upload
     cbnz x0, fail_step
 
     addr x0, g_buf_b
     mov x1, 0
     addr x2, g_cpu_b
     movi x3, MAT_BYTES
-    bl gmem.gpu_buf_upload
+    bl gmem.buf_upload
     cbnz x0, fail_step
 
     addr x0, g_buf_in
     mov x1, 0
     addr x2, g_cpu_in
     movi x3, MAT_BYTES
-    bl gmem.gpu_buf_upload
+    bl gmem.buf_upload
     cbnz x0, fail_step
 
     addr x0, g_buf_c
     mov x1, 0
     movi x2, MAT_BYTES
-    bl gmem.gpu_buf_zero
+    bl gmem.buf_zero
     cbnz x0, fail_step
 
     addr x0, g_buf_out
     mov x1, 0
     mov x2, 64
-    bl gmem.gpu_buf_zero
+    bl gmem.buf_zero
     cbnz x0, fail_step
 
     addr x0, g_ts_buf
     mov x1, 0
     mov x2, 64
-    bl gmem.gpu_buf_zero
+    bl gmem.buf_zero
     cbnz x0, fail_step
 
     // 5. Record BOTH kernels (SGEMM + atomic_reduce) + timestamps into ONE IB1!
@@ -520,21 +520,21 @@ _start:
     mov x1, 0
     addr x2, g_cpu_c
     movi x3, MAT_BYTES
-    bl gmem.gpu_buf_download
+    bl gmem.buf_download
     cbnz x0, fail_step
 
     addr x0, g_buf_out
     mov x1, 0
     addr x2, g_cpu_out
     mov x3, 16
-    bl gmem.gpu_buf_download
+    bl gmem.buf_download
     cbnz x0, fail_step
 
     addr x0, g_ts_buf
     mov x1, 0
     addr x2, g_ts_cpu
     mov x3, 24
-    bl gmem.gpu_buf_download
+    bl gmem.buf_download
     cbnz x0, fail_step
 
     // Verify all 4,096 SGEMM outputs BIT-EXACT against CPU reference C[r,c] = sum_k A[r,k]*B[k,c]

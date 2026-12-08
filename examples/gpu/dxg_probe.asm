@@ -121,7 +121,7 @@ _start:
 
     // 1. Open /dev/dxg
     adr x0, s_dev_dxg
-    bl dxgrt.dxg_open
+    bl dxgrt.open
     cmp x0, 0
     b.ge .open_ok
     mov x19, x0
@@ -142,7 +142,7 @@ _start:
     mov x1, dxg.ENUMADAPTERS_INCLUDE_COMPUTE_ONLY | dxg.ENUMADAPTERS_INCLUDE_DISPLAY_ONLY
     addr x2, g_adapters
     mov w3, 16
-    bl dxgrt.dxg_enum_adapters3
+    bl dxgrt.enum_adapters3
     cmp x1, 0
     b.ge .enum_ok
     mov x20, x1
@@ -180,7 +180,7 @@ _start:
     ldr w26, [x25, dxg.D3dkmtAdapterInfo.adapter_handle]
     mov x0, x19
     mov w1, w26
-    bl dxgrt.dxg_query_adapter_type
+    bl dxgrt.query_adapter_type
     mov w27, w0                     // w27 = adapter_type bits
 
     adr x0, s_adp_pre
@@ -223,7 +223,7 @@ _start:
     // Close non-selected adapter handle
     mov x0, x19
     mov w1, w26
-    bl dxgrt.dxg_close_adapter
+    bl dxgrt.close_adapter
 .keep_adp:
     add x21, x21, 1
     b .enum_lp
@@ -248,7 +248,7 @@ _start:
     mov w1, w22
     mov w2, dxg.D3DKMT_MEMORY_SEGMENT_GROUP_LOCAL
     addr x3, g_vmem
-    bl dxgrt.dxg_query_video_mem
+    bl dxgrt.query_video_mem
     cmp x0, 0
     b.lt .skip_vmem
     adr x0, s_vmem_bud
@@ -272,14 +272,14 @@ _start:
     mov w1, w22
     mov w2, 0
     addr x3, g_clk0
-    bl dxgrt.dxg_query_clock
+    bl dxgrt.query_clock
     cmp x0, 0
     b.lt .skip_clk
     mov x0, x19
     mov w1, w22
     mov w2, 0
     addr x3, g_clk1
-    bl dxgrt.dxg_query_clock
+    bl dxgrt.query_clock
     adr x0, s_clk_freq
     bl print_cstr
     addr x9, g_clk0
@@ -304,7 +304,7 @@ _start:
     mov w1, w22
     mov w2, dxg.DXGK_FEATURE_HWSCH
     addr x3, g_feat
-    bl dxgrt.dxg_is_feature_enabled
+    bl dxgrt.is_feature_enabled
     adr x0, s_feat_hwsch
     bl print_cstr
     addr x9, g_feat
@@ -314,7 +314,7 @@ _start:
     mov w1, w22
     mov w2, dxg.DXGK_FEATURE_NATIVE_FENCE
     addr x3, g_feat
-    bl dxgrt.dxg_is_feature_enabled
+    bl dxgrt.is_feature_enabled
     adr x0, s_feat_nf
     bl print_cstr
     addr x9, g_feat
@@ -355,7 +355,7 @@ _start:
     // 7. Create Device -> Paging Queue -> Monitored Fence -> Context -> GetDeviceState
     mov x0, x19
     mov w1, w22
-    bl dxgrt.dxg_create_device
+    bl dxgrt.create_device
     cmp x1, 0
     b.lt .err_dev
     mov w25, w0                     // w25 = device
@@ -368,7 +368,7 @@ _start:
     mov x0, x19
     mov w1, w25
     addr x2, g_pq
-    bl dxgrt.dxg_create_paging_queue
+    bl dxgrt.create_paging_queue
     cmp x0, 0
     b.lt .err_pq
     adr x0, s_pq_h
@@ -381,7 +381,7 @@ _start:
     mov w1, w25
     mov x2, 0
     addr x3, g_sync
-    bl dxgrt.dxg_create_monitored_fence
+    bl dxgrt.create_monitored_fence
     cmp x0, 0
     b.lt .err_sync
     adr x0, s_sync_gpuva
@@ -404,7 +404,7 @@ _start:
     mov w3, 0
     mov x4, 0
     mov w5, 0
-    bl dxgrt.dxg_create_context
+    bl dxgrt.create_context
     mov w26, w0                     // w26 = context
     mov x27, x1                     // x27 = ioctl return value
     adr x0, s_ctx_h
@@ -421,7 +421,7 @@ _start:
     mov w1, w25
     mov w2, dxg.D3DKMT_DEVICESTATE_EXECUTION
     addr x3, g_dstate
-    bl dxgrt.dxg_get_device_state
+    bl dxgrt.get_device_state
     mov x28, x0                     // x28 = get_device_state ret
     adr x0, s_dstate
     bl print_cstr
@@ -435,22 +435,22 @@ _start:
     cbz w26, .no_ctx
     mov x0, x19
     mov w1, w26
-    bl dxgrt.dxg_destroy_context
+    bl dxgrt.destroy_context
 .no_ctx:
     mov x0, x19
     addr x9, g_sync
     ldr w1, [x9, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
-    bl dxgrt.dxg_destroy_syncobj
+    bl dxgrt.destroy_syncobj
     mov x0, x19
     addr x9, g_pq
     ldr w1, [x9, dxg.D3dkmtCreatePagingQueue.paging_queue]
-    bl dxgrt.dxg_destroy_paging_queue
+    bl dxgrt.destroy_paging_queue
     mov x0, x19
     mov w1, w25
-    bl dxgrt.dxg_destroy_device
+    bl dxgrt.destroy_device
     mov x0, x19
     mov w1, w22
-    bl dxgrt.dxg_close_adapter
+    bl dxgrt.close_adapter
     mov x0, x19
     bl linux.close
 

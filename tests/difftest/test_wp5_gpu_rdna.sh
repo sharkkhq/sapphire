@@ -83,82 +83,82 @@ export k_rdna_lower_prov
 
 region text, alloc, exec, align=16
 k_shir_init:         do
-                         tail_invoke shir.shir_init
+                         tail_invoke shir.init
                      end
 k_shir_emit:         do
-                         tail_invoke shir.shir_emit
+                         tail_invoke shir.emit_op
                      end
 k_shir_mov_imm:      do
-                         tail_invoke shir.shir_mov_imm
+                         tail_invoke shir.mov_imm
                      end
 k_shir_mov_reg:      do
-                         tail_invoke shir.shir_mov_reg
+                         tail_invoke shir.mov_reg
                      end
 k_shir_mov_uniform:  do
-                         tail_invoke shir.shir_mov_uniform
+                         tail_invoke shir.mov_uniform
                      end
 k_shir_mov_sys:      do
-                         tail_invoke shir.shir_mov_sys
+                         tail_invoke shir.mov_sys
                      end
 k_shir_binop:        do
-                         tail_invoke shir.shir_binop
+                         tail_invoke shir.binop
                      end
 k_shir_immop:        do
-                         tail_invoke shir.shir_immop
+                         tail_invoke shir.immop
                      end
 k_shir_store_u32:    do
-                         tail_invoke shir.shir_store_u32
+                         tail_invoke shir.store_u32
                      end
 k_shir_load_u32:     do
-                         tail_invoke shir.shir_load_u32
+                         tail_invoke shir.load_u32
                      end
 k_shir_end:          do
-                         tail_invoke shir.shir_end
+                         tail_invoke shir.end_shader
                      end
 k_shir_unop:         do
-                         tail_invoke shir.shir_unop
+                         tail_invoke shir.unop
                      end
 k_shir_fma:          do
-                         tail_invoke shir.shir_fma
+                         tail_invoke shir.fma
                      end
 k_shir_if:           do
-                         tail_invoke shir.shir_if
+                         tail_invoke shir.emit_if
                      end
 k_shir_else:         do
-                         tail_invoke shir.shir_else
+                         tail_invoke shir.emit_else
                      end
 k_shir_endif:        do
-                         tail_invoke shir.shir_endif
+                         tail_invoke shir.emit_endif
                      end
 k_shir_while_begin:  do
-                         tail_invoke shir.shir_while_begin
+                         tail_invoke shir.while_begin
                      end
 k_shir_while_cond:   do
-                         tail_invoke shir.shir_while_cond
+                         tail_invoke shir.while_cond
                      end
 k_shir_while_end:    do
-                         tail_invoke shir.shir_while_end
+                         tail_invoke shir.while_end
                      end
 k_shir_bary_f:       do
-                         tail_invoke shir.shir_bary_f
+                         tail_invoke shir.bary_f
                      end
 k_shir_set_stage:    do
-                         tail_invoke shir.shir_set_stage
+                         tail_invoke shir.set_stage
                      end
 k_shir_sample_tex2d: do
-                         tail_invoke shir.shir_sample_tex2d
+                         tail_invoke shir.sample_tex2d
                      end
 k_rdna_enc_vop1:     do
-                         tail_invoke rdna.rdna_enc_vop1
+                         tail_invoke rdna.enc_vop1
                      end
 k_rdna_enc_vop2:     do
-                         tail_invoke rdna.rdna_enc_vop2
+                         tail_invoke rdna.enc_vop2
                      end
 k_rdna_enc_vop3_pack:
     do
         frame save abi.lr, align 16
             let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
-            invoke rdna.rdna_enc_vop3
+            invoke rdna.enc_vop3
             t0 = r1
             t0 <<= 32
             r0 |= t0
@@ -166,28 +166,28 @@ k_rdna_enc_vop3_pack:
         ret
     end
 k_rdna_enc_vcmp:     do
-                         tail_invoke rdna.rdna_enc_vcmp
+                         tail_invoke rdna.enc_vcmp
                      end
 k_rdna_inline_imm:   do
-                         tail_invoke rdna.rdna_inline_imm
+                         tail_invoke rdna.inline_imm
                      end
 k_rdna_patch_branch: do
-                         tail_invoke rdna.rdna_patch_branch
+                         tail_invoke rdna.patch_branch
                      end
 k_rdna_reg_push:     do
-                         tail_invoke rdna.rdna_reg_push
+                         tail_invoke rdna.reg_push
                      end
 k_rdna_lower:        do
-                         tail_invoke rdna.rdna_lower_shader_ir
+                         tail_invoke rdna.lower
                      end
 k_rdna3_lower:       do
-                         tail_invoke rdna.rdna3_lower_shader_ir
+                         tail_invoke rdna.lower_rdna3
                      end
 k_rdna_lower_gen:    do
-                         tail_invoke rdna.rdna_lower_shader_ir_gen
+                         tail_invoke rdna.lower_gen
                      end
 k_rdna_lower_prov:   do
-                         tail_invoke rdna.rdna_lower_shader_ir_prov
+                         tail_invoke rdna.lower_with_prov
                      end
 emit shir.text
 emit rdna.text
@@ -566,8 +566,8 @@ if [ "$A64_CAN_RUN" = "1" ]; then
         cp tests/difftest/ref/std/gpu/shader_ir.asm "$TMP/ref/std/gpu/shader_ir.asm"
         cp tests/difftest/ref/std/gpu/amd/rdna.asm "$TMP/ref/std/gpu/amd/rdna.asm"
         cat > "$TMP/wp5_wrap_ref.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/amd/rdna.asm" as rdna
+import "ref/std/gpu/shader_ir.asm" as shir
+import "ref/std/gpu/amd/rdna.asm" as rdna
 export k_shir_init
 export k_shir_emit
 export k_shir_mov_imm
@@ -645,7 +645,7 @@ emit shir.text
 emit rdna.text
 end
 EOF
-        "$KY" build --target aarch64 -I "$TMP/ref" --emit obj "$TMP/wp5_wrap_ref.asm" -o "$TMP/wp5_ref.o"
+        "$KY" build --target aapcs64 -I "$TMP/ref" --emit obj "$TMP/wp5_wrap_ref.asm" -o "$TMP/wp5_ref.o"
         $A64_CC -O2 "$TMP/wp5_driver.c" "$TMP/wp5_ref.o" -o "$TMP/wp5_drv_ref"
         run_a64 "$TMP/wp5_drv_ref" "$TMP/out_ref.bin"
         sz_ref="$(wc -c < "$TMP/out_ref.bin")"

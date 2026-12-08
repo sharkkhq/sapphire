@@ -608,7 +608,7 @@ _start:
     lea rdi, [g_pm4]
     mov rsi, qword [g_ring_va]
     mov edx, RING_SIZE >> 2
-    call apm4.amd_pm4_init
+    call apm4.init
 
     lea rdi, [g_desc]
     mov esi, acs.AmdCsDispatchDesc.SIZE
@@ -630,7 +630,7 @@ _start:
 
     lea rdi, [g_pm4]
     lea rsi, [g_desc]
-    call acs.amd_cs_emit_dispatch
+    call acs.emit_dispatch
     test rax, rax
     jz .fail_exit
 
@@ -641,7 +641,7 @@ _start:
     add rcx, 0x2010
     mov r8d, FENCE_VAL
     mov r9d, apm4r.GCR_GL2_WB
-    call apm4.amd_pm4_emit_release_mem
+    call apm4.emit_release_mem
     test rax, rax
     jz .fail_exit
 

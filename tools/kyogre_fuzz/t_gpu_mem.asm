@@ -70,7 +70,7 @@ fuzz_gpu_mem_one:
         str x25, [x21, fc.AbiFrame.in_x2]
         str x24, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, gmem.gpu_pool_init
+        adr x1, gmem.pool_init
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -110,7 +110,7 @@ fuzz_gpu_mem_one:
         str xzr, [x21, fc.AbiFrame.in_x3] // flags=0
         str x28, [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, gmem.gpu_pool_alloc
+        adr x1, gmem.pool_alloc
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -124,7 +124,7 @@ fuzz_gpu_mem_one:
         str xzr, [x21, fc.AbiFrame.in_x3]
         str x28, [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, gmem.gpu_pool_alloc
+        adr x1, gmem.pool_alloc
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -138,7 +138,7 @@ fuzz_gpu_mem_one:
         str xzr, [x21, fc.AbiFrame.in_x3]
         str x28, [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, gmem.gpu_pool_alloc
+        adr x1, gmem.pool_alloc
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -183,7 +183,7 @@ fuzz_gpu_mem_one:
         str xzr, [x21, fc.AbiFrame.in_x3] // flags = 0
         str x4,  [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, gmem.gpu_pool_alloc
+        adr x1, gmem.pool_alloc
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -245,7 +245,7 @@ fuzz_gpu_mem_one:
         str x3,  [x21, fc.AbiFrame.in_x2] // size = 1 -> OOB!
         str x2,  [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, gmem.gpu_buf_slice
+        adr x1, gmem.buf_slice
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -278,7 +278,7 @@ fuzz_gpu_mem_one:
         str x26, [x21, fc.AbiFrame.in_x0]
         str x25, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, gmem.gpu_pool_free
+        adr x1, gmem.pool_free
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -288,7 +288,7 @@ fuzz_gpu_mem_one:
         str x26, [x21, fc.AbiFrame.in_x0]
         str x25, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, gmem.gpu_pool_free
+        adr x1, gmem.pool_free
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -311,7 +311,7 @@ fuzz_gpu_mem_one:
         str x26, [x21, fc.AbiFrame.in_x0]
         str x25, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, gmem.gpu_pool_free
+        adr x1, gmem.pool_free
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -339,7 +339,7 @@ fuzz_gpu_mem_one:
         str x27, [x21, fc.AbiFrame.in_x0]
         str x23, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, gmem.gpu_arena_init
+        adr x1, gmem.arena_init
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -353,14 +353,14 @@ fuzz_gpu_mem_one:
         str xzr, [x21, fc.AbiFrame.in_x3] // flags = 0
         str x28, [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, gmem.gpu_arena_alloc
+        adr x1, gmem.arena_alloc
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
         cbnz x0, .bad_arena
         str x27, [x21, fc.AbiFrame.in_x0]
         mov x0, x19
-        adr x1, gmem.gpu_arena_reset
+        adr x1, gmem.arena_reset
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x1, [x27, gt.GpuArena.cursor]

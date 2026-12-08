@@ -129,7 +129,7 @@ contract cb_mtl_5
 end
 
 // ---- Public Metal Runtime Contracts ----
-contract metal_init
+contract init
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -137,7 +137,7 @@ contract metal_init
     stack_net 0
 end
 
-contract metal_buf_alloc
+contract buf_alloc
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -145,7 +145,7 @@ contract metal_buf_alloc
     stack_net 0
 end
 
-contract metal_compile_msl
+contract compile_msl
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -153,7 +153,7 @@ contract metal_compile_msl
     stack_net 0
 end
 
-contract metal_dispatch_sync
+contract dispatch_sync
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -161,7 +161,7 @@ contract metal_dispatch_sync
     stack_net 0
 end
 
-contract metal_cmd_begin
+contract cmd_begin
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -169,7 +169,7 @@ contract metal_cmd_begin
     stack_net 0
 end
 
-contract metal_cmd_dispatch
+contract cmd_dispatch
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -177,7 +177,7 @@ contract metal_cmd_dispatch
     stack_net 0
 end
 
-contract metal_cmd_submit_wait
+contract cmd_submit_wait
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -185,7 +185,7 @@ contract metal_cmd_submit_wait
     stack_net 0
 end
 
-contract metal_lower_and_compile
+contract lower_and_compile
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -195,8 +195,8 @@ end
 
 region text, align=16
 
-// metal_init(x0=MetalCtx*, x1=const MetalProcs*) -> x0=0 on success, negative on error
-metal_init:
+// init(x0=MetalCtx*, x1=const MetalProcs*) -> x0=0 on success, negative on error
+init:
     frame save x19..x22, x29, x30, align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // procs
@@ -240,8 +240,8 @@ metal_init:
     end
     ret
 
-// metal_buf_alloc(x0=MetalCtx*, x1=MetalBuf*, x2=size) -> x0=0 on success, -1 on error
-metal_buf_alloc:
+// buf_alloc(x0=MetalCtx*, x1=MetalBuf*, x2=size) -> x0=0 on success, -1 on error
+buf_alloc:
     frame save x19..x23, x29, x30, align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // out MetalBuf*
@@ -287,8 +287,8 @@ metal_buf_alloc:
     end
     ret
 
-// metal_compile_msl(x0=MetalCtx*, x1=MetalKernel*, x2=const char* msl_src, x3=const char* fn_name) -> x0=0 / neg err
-metal_compile_msl:
+// compile_msl(x0=MetalCtx*, x1=MetalKernel*, x2=const char* msl_src, x3=const char* fn_name) -> x0=0 / neg err
+compile_msl:
     frame save x19..x26, x29, x30, locals(err_ptr: u64, pool: u64), align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // out MetalKernel*
@@ -386,8 +386,8 @@ metal_compile_msl:
     end
     ret
 
-// metal_dispatch_sync(x0=MetalCtx*, x1=MetalKernel*, x2=const MetalDispatch*) -> x0=0 / -1
-metal_dispatch_sync:
+// dispatch_sync(x0=MetalCtx*, x1=MetalKernel*, x2=const MetalDispatch*) -> x0=0 / -1
+dispatch_sync:
     frame save x19..x26, x29, x30, locals(pool: u64, grid: u64[3], tg: u64[3]), align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // kernel
@@ -524,8 +524,8 @@ metal_dispatch_sync:
     end
     ret
 
-// metal_cmd_begin(x0=MetalCtx*, x1=MetalCmdBuf*) -> x0=0 / -1
-metal_cmd_begin:
+// cmd_begin(x0=MetalCtx*, x1=MetalCmdBuf*) -> x0=0 / -1
+cmd_begin:
     frame save x19..x23, x29, x30, align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // MetalCmdBuf*
@@ -565,8 +565,8 @@ metal_cmd_begin:
     end
     ret
 
-// metal_cmd_dispatch(x0=MetalCtx*, x1=MetalCmdBuf*, x2=MetalKernel*, x3=const MetalDispatch*) -> x0=0 / -1
-metal_cmd_dispatch:
+// cmd_dispatch(x0=MetalCtx*, x1=MetalCmdBuf*, x2=MetalKernel*, x3=const MetalDispatch*) -> x0=0 / -1
+cmd_dispatch:
     frame save x19..x26, x29, x30, locals(grid: u64[3], tg: u64[3]), align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // cmdbuf
@@ -631,8 +631,8 @@ metal_cmd_dispatch:
     end
     ret
 
-// metal_cmd_submit_wait(x0=MetalCtx*, x1=MetalCmdBuf*) -> x0=0
-metal_cmd_submit_wait:
+// cmd_submit_wait(x0=MetalCtx*, x1=MetalCmdBuf*) -> x0=0
+cmd_submit_wait:
     frame save x19..x22, x29, x30, align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // cmdbuf
@@ -688,8 +688,8 @@ _s_wait:          byte "waitUntilCompleted", 0
 end
 
 region lower_text, align=16
-// metal_lower_and_compile(x0=MetalCtx*, x1=MetalKernel*, x2=ShaderIr*, x3=scratch_buf, x4=scratch_cap) -> x0=0 / neg err
-metal_lower_and_compile:
+// lower_and_compile(x0=MetalCtx*, x1=MetalKernel*, x2=ShaderIr*, x3=scratch_buf, x4=scratch_cap) -> x0=0 / neg err
+lower_and_compile:
     frame save x19..x22, x29, x30, locals(art: u8[32]), align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // kernel
@@ -699,7 +699,7 @@ metal_lower_and_compile:
         mov x1, x3                      // out_buf
         mov x2, x4                      // out_cap
         add x3, sp, frame.art           // ShaderArtifact*
-        bl msl.msl_lower_shader_ir
+        bl msl.lower
         cmp x0, 0
         b.lt .mlc_done
 
@@ -707,7 +707,7 @@ metal_lower_and_compile:
         mov x1, x20
         mov x2, x21
         adr x3, _s_kyogre_main
-        bl metal_compile_msl
+        bl compile_msl
     .mlc_done:
     end
     ret

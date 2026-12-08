@@ -58,7 +58,7 @@ dev_open:
         mov x0, dxg.ENUMADAPTERS_INCLUDE_COMPUTE_ONLY
         add x1, sp, frame.adapters
         mov w2, 8
-        bl dxgw.d3dkmt_enum_adapters3
+        bl dxgw.enum_adapters3
         cmp x1, 0
         b.lt .no_dev
         cbz w0, .no_dev
@@ -76,7 +76,7 @@ dev_open:
         madd x10, x22, x9, x24
         ldr w0, [x10, dxg.D3dkmtAdapterInfo.adapter_handle]
         cbz w0, .enum_nx
-        bl dxgw.d3dkmt_query_adapter_type
+        bl dxgw.query_adapter_type
         cmp x1, 0
         b.lt .enum_close
         tst w0, dxg.ADAPTERTYPE_RENDER_SUPPORTED
@@ -94,7 +94,7 @@ dev_open:
         mov x9, dxg.D3dkmtAdapterInfo.SIZE
         madd x10, x22, x9, x24
         ldr w0, [x10, dxg.D3dkmtAdapterInfo.adapter_handle]
-        bl dxgw.d3dkmt_close_adapter
+        bl dxgw.close_adapter
     .enum_nx:
         add w22, w22, 1
         b .enum_lp
@@ -114,7 +114,7 @@ dev_open:
 
         // 2. Create WDDM device
         mov w0, w23
-        bl dxgw.d3dkmt_create_device
+        bl dxgw.create_device
         cmp x1, 0
         b.lt .fail_io
         cbz w0, .fail_io
@@ -124,7 +124,7 @@ dev_open:
         // 3. Create paging queue
         mov w0, w21
         add x1, sp, frame.pq
-        bl dxgw.d3dkmt_create_paging_queue
+        bl dxgw.create_paging_queue
         cmp x0, 0
         b.lt .fail_io
         ldr w9, [sp, frame.pq + dxg.D3dkmtCreatePagingQueue.paging_queue]
@@ -138,7 +138,7 @@ dev_open:
         mov w0, w21
         mov w1, 0
         mov w2, 0
-        bl dxgw.d3dkmt_create_context
+        bl dxgw.create_context
         cmp x1, 0
         b.lt .fail_io
         cbz w0, .fail_io
@@ -148,7 +148,7 @@ dev_open:
         mov w0, w21
         mov x1, 0
         add x2, sp, frame.sync
-        bl dxgw.d3dkmt_create_monitored_fence
+        bl dxgw.create_monitored_fence
         cmp x0, 0
         b.lt .fail_io
         ldr w9, [sp, frame.sync + dxg.D3dkmtCreateSynchronizationObject2.sync_object]
@@ -186,23 +186,23 @@ dev_close:
         b.ne .zero_out
         ldr w0, [x19, GpuDevice.fence_sync]
         cbz w0, .no_f
-        bl dxgw.d3dkmt_destroy_syncobj
+        bl dxgw.destroy_syncobj
     .no_f:
         ldr w0, [x19, GpuDevice.context]
         cbz w0, .no_c
-        bl dxgw.d3dkmt_destroy_context
+        bl dxgw.destroy_context
     .no_c:
         ldr w0, [x19, GpuDevice.paging_queue]
         cbz w0, .no_pq
-        bl dxgw.d3dkmt_destroy_paging_queue
+        bl dxgw.destroy_paging_queue
     .no_pq:
         ldr w0, [x19, GpuDevice.device]
         cbz w0, .no_d
-        bl dxgw.d3dkmt_destroy_device
+        bl dxgw.destroy_device
     .no_d:
         ldr w0, [x19, GpuDevice.adapter]
         cbz w0, .no_a
-        bl dxgw.d3dkmt_close_adapter
+        bl dxgw.close_adapter
     .no_a:
     .zero_out:
         mov x0, x19
@@ -272,7 +272,7 @@ slab_alloc:
         str x9,  [sp, frame.calloc + dxg.D3dkmtCreateAllocation.allocation_info]
 
         add x0, sp, frame.calloc
-        bl dxgw.d3dkmt_create_alloc2
+        bl dxgw.create_alloc2
         cmp x0, 0
         b.lt .fail_io
         ldr w25, [sp, frame.ainfo + dxg.D3dddiAllocationInfo2.allocation]
@@ -284,7 +284,7 @@ slab_alloc:
         add x1, sp, frame.h_alloc
         mov w2, 1
         add x3, sp, frame.mr_fence
-        bl dxgw.d3dkmt_make_resident
+        bl dxgw.make_resident
         cmp x0, 0
         b.lt .rb_destroy
 
@@ -299,7 +299,7 @@ slab_alloc:
         mov x9, dxg.D3DDDI_GPUVA_PROT_WRITE | dxg.D3DDDI_GPUVA_PROT_EXECUTE
         str x9,  [sp, frame.mapva + dxg.D3dddiMapGpuVirtualAddress.protection]
         add x0, sp, frame.mapva
-        bl dxgw.d3dkmt_map_gpu_va
+        bl dxgw.map_gpu_va
         cmp x0, 0
         b.lt .rb_evict
         ldr x26, [sp, frame.mapva + dxg.D3dddiMapGpuVirtualAddress.virtual_address]
@@ -313,7 +313,7 @@ slab_alloc:
         str x2, [x19, GpuDevice.pfence_val]
         mov w0, w24
         ldr w1, [x19, GpuDevice.pfence_sync]
-        bl dxgw.d3dkmt_wait_fence_cpu
+        bl dxgw.wait_fence_cpu
         cmp x0, 0
         b.lt .rb_freeva
     .skip_pw:
@@ -322,7 +322,7 @@ slab_alloc:
         mov w0, w24
         mov w1, w25
         add x2, sp, frame.cpu_va
-        bl dxgw.d3dkmt_lock2
+        bl dxgw.lock2
         cmp x0, 0
         b.lt .rb_freeva
         ldr x9, [sp, frame.cpu_va]
@@ -345,22 +345,22 @@ slab_alloc:
     .rb_unlock:
         mov w0, w24
         mov w1, w25
-        bl dxgw.d3dkmt_unlock2
+        bl dxgw.unlock2
     .rb_freeva:
         ldr w0, [x19, GpuDevice.adapter]
         mov x1, x26
         mov x2, x22
-        bl dxgw.d3dkmt_free_gpu_va
+        bl dxgw.free_gpu_va
     .rb_evict:
         mov w0, w24
         add x1, sp, frame.h_alloc
         mov w2, 1
-        bl dxgw.d3dkmt_evict
+        bl dxgw.evict
     .rb_destroy:
         mov w0, w24
         add x1, sp, frame.h_alloc
         mov w2, 1
-        bl dxgw.d3dkmt_destroy_alloc2
+        bl dxgw.destroy_alloc2
     .fail_io:
         mov x0, gt.GPU_ERR_IO
         b .done
@@ -392,23 +392,23 @@ slab_free:
 
         ldr w0, [x19, GpuDevice.device]
         mov w1, w21
-        bl dxgw.d3dkmt_unlock2
+        bl dxgw.unlock2
 
         ldr x1, [x20, gt.GpuSlab.gpu_va]
         ldr x2, [x20, gt.GpuSlab.size]
         cbz x1, .no_va
         ldr w0, [x19, GpuDevice.adapter]
-        bl dxgw.d3dkmt_free_gpu_va
+        bl dxgw.free_gpu_va
     .no_va:
         ldr w0, [x19, GpuDevice.device]
         add x1, sp, frame.h_alloc
         mov w2, 1
-        bl dxgw.d3dkmt_evict
+        bl dxgw.evict
 
         ldr w0, [x19, GpuDevice.device]
         add x1, sp, frame.h_alloc
         mov w2, 1
-        bl dxgw.d3dkmt_destroy_alloc2
+        bl dxgw.destroy_alloc2
 
         mov x0, x20
         mov x1, gt.GpuSlab.SIZE
@@ -446,7 +446,7 @@ slab_sync_host:
         ldr w0, [x0, GpuDevice.device]
         cbz w0, .bad
         mov w1, w6
-        bl dxgw.d3dkmt_invalidate_cache
+        bl dxgw.invalidate_cache
         dsb sy
         cmp x0, 0
         b.lt .fail_io
@@ -462,15 +462,15 @@ slab_sync_host:
     ret
 
 // Zero-byte canonical aliases of OS-independent Adreno A7xx pipeline & command encoder + GDI blit
-alias pipeline_create = acmd.adreno_pipeline_create
-alias cmd_begin       = acmd.adreno_cmd_begin
-alias cmd_dispatch    = acmd.adreno_cmd_dispatch
-alias cmd_barrier     = acmd.adreno_cmd_barrier
-alias cmd_write32     = acmd.adreno_cmd_write32
-alias cmd_write64     = acmd.adreno_cmd_write64
-alias cmd_timestamp   = acmd.adreno_cmd_timestamp
-alias cmd_marker32    = acmd.adreno_cmd_marker32
-alias cmd_end         = acmd.adreno_cmd_end
+alias pipeline_create = acmd.pipeline_create
+alias cmd_begin       = acmd.begin
+alias cmd_dispatch    = acmd.dispatch
+alias cmd_barrier     = acmd.barrier
+alias cmd_write32     = acmd.write32
+alias cmd_write64     = acmd.write64
+alias cmd_timestamp   = acmd.timestamp
+alias cmd_marker32    = acmd.marker32
+alias cmd_end         = acmd.finish
 alias gdi_blit_bgra   = dxgw.gdi_blit_bgra
 
 // submit(x0=GpuDevice*, x1=GpuCmdBuf*, x2=GpuFence* out_fence) -> x0=GPU_OK / -err
@@ -509,7 +509,7 @@ submit:
         str w6, [sp, frame.sub + dxg.D3dkmtSubmitCommand.broadcast_context]
 
         add x0, sp, frame.sub
-        bl dxgw.d3dkmt_submit_command
+        bl dxgw.submit_command
         cmp x0, 0
         b.lt .fail_io
 
@@ -517,7 +517,7 @@ submit:
         add x2, x2, 1
         ldr w0, [x19, GpuDevice.context]
         ldr w1, [x19, GpuDevice.fence_sync]
-        bl dxgw.d3dkmt_signal_fence_gpu2
+        bl dxgw.signal_fence_gpu2
         cmp x0, 0
         b.lt .fail_io
 
@@ -569,14 +569,14 @@ wait:
         ldr w4, [x20, gt.GpuFence.backend_tag]
         cmp w4, gt.GPU_BACKEND_ADRENO_WIN32
         b.ne .bad
-        bl dxgw.d3dkmt_wait_fence_cpu
+        bl dxgw.wait_fence_cpu
         cmp x0, 0
         b.lt .fail_io
 
         ldr w0, [x19, GpuDevice.device]
         mov w1, dxg.D3DKMT_DEVICESTATE_EXECUTION
         add x2, sp, frame.st
-        bl dxgw.d3dkmt_get_device_state
+        bl dxgw.get_device_state
         cmp x0, 0
         b.lt .fail_io
         ldr w4, [sp, frame.st + dxg.D3dkmtGetDeviceState.state_data]
@@ -628,7 +628,7 @@ exec_state:
         cbz w0, .bad
         mov w1, dxg.D3DKMT_DEVICESTATE_EXECUTION
         add x2, sp, frame.st
-        bl dxgw.d3dkmt_get_device_state
+        bl dxgw.get_device_state
         cmp x0, 0
         b.lt .fail_io
         ldr w0, [sp, frame.st + dxg.D3dkmtGetDeviceState.state_data]

@@ -34,9 +34,9 @@ assert BitmapInfoHeader.SIZE == 40
 
 region text, align=16
 
-// d3dkmt_enum_adapters3(x0=filter_flags, x1=D3dkmtAdapterInfo* buf, w2=cap) -> x0=count, x1=ntstatus
+// enum_adapters3(x0=filter_flags, x1=D3dkmtAdapterInfo* buf, w2=cap) -> x0=count, x1=ntstatus
 align 4
-d3dkmt_enum_adapters3:
+enum_adapters3:
     frame save x29, x30, locals(req: dxg.D3dkmtEnumAdapters3) align 16
         str x0, [sp, frame.req + dxg.D3dkmtEnumAdapters3.filter]
         str w2, [sp, frame.req + dxg.D3dkmtEnumAdapters3.adapter_count]
@@ -49,9 +49,9 @@ d3dkmt_enum_adapters3:
     end
     ret
 
-// d3dkmt_query_adapter_type(w0=adapter) -> w0=type_flags, x1=ntstatus
+// query_adapter_type(w0=adapter) -> w0=type_flags, x1=ntstatus
 align 4
-d3dkmt_query_adapter_type:
+query_adapter_type:
     frame save x29, x30, locals(qa: dxg.D3dkmtQueryAdapterInfo, val: u32) align 16
         str w0,  [sp, frame.qa + dxg.D3dkmtQueryAdapterInfo.adapter]
         mov w1, dxg.KMTQAITYPE_ADAPTERTYPE
@@ -69,9 +69,9 @@ d3dkmt_query_adapter_type:
     end
     ret
 
-// d3dkmt_close_adapter(w0=adapter) -> x0=ntstatus
+// close_adapter(w0=adapter) -> x0=ntstatus
 align 4
-d3dkmt_close_adapter:
+close_adapter:
     frame save x29, x30, locals(req: dxg.D3dkmtCloseAdapter) align 16
         str w0, [sp, frame.req + dxg.D3dkmtCloseAdapter.adapter_handle]
         add x0, sp, frame.req
@@ -80,9 +80,9 @@ d3dkmt_close_adapter:
     end
     ret
 
-// d3dkmt_create_device(w0=adapter) -> w0=device_handle, x1=ntstatus
+// create_device(w0=adapter) -> w0=device_handle, x1=ntstatus
 align 4
-d3dkmt_create_device:
+create_device:
     frame save x29, x30, x19, locals(req: dxg.D3dkmtCreateDevice) align 16
         mov w19, w0
         add x0, sp, frame.req
@@ -96,9 +96,9 @@ d3dkmt_create_device:
     end
     ret
 
-// d3dkmt_destroy_device(w0=device) -> x0=ntstatus
+// destroy_device(w0=device) -> x0=ntstatus
 align 4
-d3dkmt_destroy_device:
+destroy_device:
     frame save x29, x30, locals(req: dxg.D3dkmtDestroyDevice) align 16
         str w0, [sp, frame.req + dxg.D3dkmtDestroyDevice.device]
         add x0, sp, frame.req
@@ -107,9 +107,9 @@ d3dkmt_destroy_device:
     end
     ret
 
-// d3dkmt_create_paging_queue(w0=device, x1=D3dkmtCreatePagingQueue* out) -> x0=ntstatus
+// create_paging_queue(w0=device, x1=D3dkmtCreatePagingQueue* out) -> x0=ntstatus
 align 4
-d3dkmt_create_paging_queue:
+create_paging_queue:
     frame save x29, x30, x19, x20 align 16
         mov w19, w0
         mov x20, x1
@@ -123,9 +123,9 @@ d3dkmt_create_paging_queue:
     end
     ret
 
-// d3dkmt_destroy_paging_queue(w0=pq) -> x0=ntstatus
+// destroy_paging_queue(w0=pq) -> x0=ntstatus
 align 4
-d3dkmt_destroy_paging_queue:
+destroy_paging_queue:
     frame save x29, x30, locals(req: dxg.D3dddiDestroyPagingQueue) align 16
         str w0, [sp, frame.req + dxg.D3dddiDestroyPagingQueue.paging_queue]
         add x0, sp, frame.req
@@ -134,9 +134,9 @@ d3dkmt_destroy_paging_queue:
     end
     ret
 
-// d3dkmt_create_context(w0=device, w1=node, w2=flags) -> w0=context, x1=ntstatus
+// create_context(w0=device, w1=node, w2=flags) -> w0=context, x1=ntstatus
 align 4
-d3dkmt_create_context:
+create_context:
     frame save x29, x30, locals(req: dxg.D3dkmtCreateContextVirtual) align 16
         str w0,  [sp, frame.req + dxg.D3dkmtCreateContextVirtual.device]
         str w1,  [sp, frame.req + dxg.D3dkmtCreateContextVirtual.node_ordinal]
@@ -154,9 +154,9 @@ d3dkmt_create_context:
     end
     ret
 
-// d3dkmt_destroy_context(w0=context) -> x0=ntstatus
+// destroy_context(w0=context) -> x0=ntstatus
 align 4
-d3dkmt_destroy_context:
+destroy_context:
     frame save x29, x30, locals(req: dxg.D3dkmtDestroyContext) align 16
         str w0, [sp, frame.req + dxg.D3dkmtDestroyContext.context]
         add x0, sp, frame.req
@@ -165,9 +165,9 @@ d3dkmt_destroy_context:
     end
     ret
 
-// d3dkmt_create_monitored_fence(w0=device, x1=initial_val, x2=D3dkmtCreateSynchronizationObject2* out) -> x0=ntstatus
+// create_monitored_fence(w0=device, x1=initial_val, x2=D3dkmtCreateSynchronizationObject2* out) -> x0=ntstatus
 align 4
-d3dkmt_create_monitored_fence:
+create_monitored_fence:
     frame save x29, x30, x19..x21 align 16
         mov w19, w0
         mov x20, x1
@@ -185,9 +185,9 @@ d3dkmt_create_monitored_fence:
     end
     ret
 
-// d3dkmt_destroy_syncobj(w0=sync) -> x0=ntstatus
+// destroy_syncobj(w0=sync) -> x0=ntstatus
 align 4
-d3dkmt_destroy_syncobj:
+destroy_syncobj:
     frame save x29, x30, locals(req: dxg.D3dkmtDestroySynchronizationObject) align 16
         str w0, [sp, frame.req + dxg.D3dkmtDestroySynchronizationObject.sync_object]
         add x0, sp, frame.req
@@ -196,18 +196,18 @@ d3dkmt_destroy_syncobj:
     end
     ret
 
-// d3dkmt_create_alloc2(x0=D3dkmtCreateAllocation* req) -> x0=ntstatus
+// create_alloc2(x0=D3dkmtCreateAllocation* req) -> x0=ntstatus
 align 4
-d3dkmt_create_alloc2:
+create_alloc2:
     frame save x29, x30 align 16
         call [iat_D3DKMTCreateAllocation2] using x8
         sxtw x0, w0
     end
     ret
 
-// d3dkmt_destroy_alloc2(w0=device, x1=u32* alloc_arr, w2=count) -> x0=ntstatus
+// destroy_alloc2(w0=device, x1=u32* alloc_arr, w2=count) -> x0=ntstatus
 align 4
-d3dkmt_destroy_alloc2:
+destroy_alloc2:
     frame save x29, x30, locals(req: dxg.D3dkmtDestroyAllocation2) align 16
         str w0,  [sp, frame.req + dxg.D3dkmtDestroyAllocation2.device]
         str wzr, [sp, frame.req + dxg.D3dkmtDestroyAllocation2.resource]
@@ -220,9 +220,9 @@ d3dkmt_destroy_alloc2:
     end
     ret
 
-// d3dkmt_lock2(w0=device, w1=alloc, x2=u64* out_cpu_va) -> x0=ntstatus
+// lock2(w0=device, w1=alloc, x2=u64* out_cpu_va) -> x0=ntstatus
 align 4
-d3dkmt_lock2:
+lock2:
     frame save x29, x30, x19, locals(req: dxg.D3dkmtLock2) align 16
         mov x19, x2
         str w0,  [sp, frame.req + dxg.D3dkmtLock2.device]
@@ -242,9 +242,9 @@ d3dkmt_lock2:
     end
     ret
 
-// d3dkmt_unlock2(w0=device, w1=alloc) -> x0=ntstatus
+// unlock2(w0=device, w1=alloc) -> x0=ntstatus
 align 4
-d3dkmt_unlock2:
+unlock2:
     frame save x29, x30, locals(req: dxg.D3dkmtUnlock2) align 16
         str w0, [sp, frame.req + dxg.D3dkmtUnlock2.device]
         str w1, [sp, frame.req + dxg.D3dkmtUnlock2.allocation]
@@ -254,9 +254,9 @@ d3dkmt_unlock2:
     end
     ret
 
-// d3dkmt_make_resident(w0=pq, x1=u32* allocs, w2=count, x3=u64* out_fence) -> x0=ntstatus
+// make_resident(w0=pq, x1=u32* allocs, w2=count, x3=u64* out_fence) -> x0=ntstatus
 align 4
-d3dkmt_make_resident:
+make_resident:
     frame save x29, x30, x19, locals(req: dxg.D3dddiMakeResident) align 16
         mov x19, x3
         str w0,  [sp, frame.req + dxg.D3dddiMakeResident.paging_queue]
@@ -279,9 +279,9 @@ d3dkmt_make_resident:
     end
     ret
 
-// d3dkmt_evict(w0=device, x1=u32* allocs, w2=count) -> x0=ntstatus
+// evict(w0=device, x1=u32* allocs, w2=count) -> x0=ntstatus
 align 4
-d3dkmt_evict:
+evict:
     frame save x29, x30, locals(req: dxg.D3dkmtEvict) align 16
         str w0,  [sp, frame.req + dxg.D3dkmtEvict.device]
         str w2,  [sp, frame.req + dxg.D3dkmtEvict.alloc_count]
@@ -295,9 +295,9 @@ d3dkmt_evict:
     end
     ret
 
-// d3dkmt_free_gpu_va(w0=adapter, x1=base_address, x2=size_bytes) -> x0=ntstatus
+// free_gpu_va(w0=adapter, x1=base_address, x2=size_bytes) -> x0=ntstatus
 align 4
-d3dkmt_free_gpu_va:
+free_gpu_va:
     frame save x29, x30, locals(req: dxg.D3dkmtFreeGpuVirtualAddress) align 16
         str w0,  [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.adapter]
         str wzr, [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.reserved]
@@ -309,27 +309,27 @@ d3dkmt_free_gpu_va:
     end
     ret
 
-// d3dkmt_map_gpu_va(x0=D3dddiMapGpuVirtualAddress* req) -> x0=ntstatus
+// map_gpu_va(x0=D3dddiMapGpuVirtualAddress* req) -> x0=ntstatus
 align 4
-d3dkmt_map_gpu_va:
+map_gpu_va:
     frame save x29, x30 align 16
         call [iat_D3DKMTMapGpuVirtualAddress] using x8
         sxtw x0, w0
     end
     ret
 
-// d3dkmt_submit_command(x0=D3dkmtSubmitCommand* req) -> x0=ntstatus
+// submit_command(x0=D3dkmtSubmitCommand* req) -> x0=ntstatus
 align 4
-d3dkmt_submit_command:
+submit_command:
     frame save x29, x30 align 16
         call [iat_D3DKMTSubmitCommand] using x8
         sxtw x0, w0
     end
     ret
 
-// d3dkmt_signal_fence_gpu2(w0=context, w1=syncobj, x2=fence_val) -> x0=ntstatus
+// signal_fence_gpu2(w0=context, w1=syncobj, x2=fence_val) -> x0=ntstatus
 align 4
-d3dkmt_signal_fence_gpu2:
+signal_fence_gpu2:
     frame save x29, x30, x19..x21, locals(req: dxg.D3dkmtSignalSynchronizationObjectFromGpu2, ctx_a: u32, syn_a: u32, val_a: u64) align 16
         mov w19, w0
         mov w20, w1
@@ -355,9 +355,9 @@ d3dkmt_signal_fence_gpu2:
     end
     ret
 
-// d3dkmt_wait_fence_cpu(w0=device, w1=syncobj, x2=fence_val) -> x0=ntstatus
+// wait_fence_cpu(w0=device, w1=syncobj, x2=fence_val) -> x0=ntstatus
 align 4
-d3dkmt_wait_fence_cpu:
+wait_fence_cpu:
     frame save x29, x30, locals(req: dxg.D3dkmtWaitForSynchronizationObjectFromCpu, syn_a: u32, _p0: u32, val_a: u64) align 16
         str w1, [sp, frame.syn_a]
         str x2, [sp, frame.val_a]
@@ -377,9 +377,9 @@ d3dkmt_wait_fence_cpu:
     end
     ret
 
-// d3dkmt_invalidate_cache(w0=device, w1=alloc, x2=offset, x3=length) -> x0=ntstatus
+// invalidate_cache(w0=device, w1=alloc, x2=offset, x3=length) -> x0=ntstatus
 align 4
-d3dkmt_invalidate_cache:
+invalidate_cache:
     frame save x29, x30, locals(req: dxg.D3dkmtInvalidateCache) align 16
         str w0, [sp, frame.req + dxg.D3dkmtInvalidateCache.device]
         str w1, [sp, frame.req + dxg.D3dkmtInvalidateCache.allocation]
@@ -391,9 +391,9 @@ d3dkmt_invalidate_cache:
     end
     ret
 
-// d3dkmt_get_device_state(w0=device, w1=state_type, x2=D3dkmtGetDeviceState* out) -> x0=ntstatus
+// get_device_state(w0=device, w1=state_type, x2=D3dkmtGetDeviceState* out) -> x0=ntstatus
 align 4
-d3dkmt_get_device_state:
+get_device_state:
     frame save x29, x30, x19..x21 align 16
         mov w19, w0
         mov w20, w1

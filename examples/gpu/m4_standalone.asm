@@ -53,20 +53,20 @@ _start:
         // 1. Initialize Metal device + queue using dyld-bound GOT (exact MetalProcs layout!)
         add x0, sp, frame.ctx
         adrp x1, got_metal_procs
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .fail
 
         // 2. Allocate 256x256x4 BGRA8 framebuffer + 64B uniform buffer in unified memory
         add x0, sp, frame.ctx
         add x1, sp, frame.buf_fb
         mov x2, 0x40000
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
         add x1, sp, frame.buf_u
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         // Write uniform width = 256
@@ -79,7 +79,7 @@ _start:
         add x1, sp, frame.kern
         adr x2, sh_xor_msl
         adr x3, s_fn_main
-        bl mtl.metal_compile_msl
+        bl mtl.compile_msl
         cbnz x0, .fail
 
         // 4. Dispatch 32x32 threadgroups * 8x8 threads = 65,536 threads on M4 GPU
@@ -104,7 +104,7 @@ _start:
         add x0, sp, frame.ctx
         add x1, sp, frame.kern
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .fail
 
         // 5. Verify exact M4 GPU unified-memory readback!

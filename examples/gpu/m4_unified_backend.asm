@@ -54,7 +54,7 @@ _start:
 
         add x0, sp, frame.arena
         add x1, sp, frame.slab
-        bl gmem.gpu_arena_init
+        bl gmem.arena_init
         cbnz x0, .fail
 
         // Sub-allocate IB (4096B), buf_a (4096B), buf_b (4096B), marker/ts buf (256B)
@@ -63,7 +63,7 @@ _start:
         mov x2, 64
         mov w3, gt.GPU_MEM_CMD_BUFFER
         add x4, sp, frame.b_ib
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.arena
@@ -71,7 +71,7 @@ _start:
         mov x2, 64
         mov w3, gt.GPU_MEM_STORAGE_BUF
         add x4, sp, frame.b_a
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.arena
@@ -79,7 +79,7 @@ _start:
         mov x2, 64
         mov w3, gt.GPU_MEM_STORAGE_BUF
         add x4, sp, frame.b_b
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.arena
@@ -87,7 +87,7 @@ _start:
         mov x2, 64
         mov w3, gt.GPU_MEM_STORAGE_BUF
         add x4, sp, frame.b_m
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .fail
 
         // Seed buf_a[i] = i (for i = 0..255)

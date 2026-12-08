@@ -136,7 +136,7 @@ _start:
         // 2. Init Metal device + queue on Apple M4
         add x0, sp, frame.ctx
         adrp x1, got_metal_procs
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .fail
 
         // 3. Allocate 256x256 RGBA8Unorm color target & Depth32Float depth buffer
@@ -146,7 +146,7 @@ _start:
         mov x3, IMG_H
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, gfx.MTL_USAGE_READ_RT
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
@@ -155,20 +155,20 @@ _start:
         mov x3, IMG_H
         mov x4, gfx.MTL_PF_DEPTH32_FLOAT
         mov x5, gfx.MTL_USAGE_RENDER_TGT
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         // 4. Allocate & populate 36-vertex (12 triangles * 3 * 32B = 1152B) VB and 64B MVP uniform buffer
         add x0, sp, frame.ctx
         add x1, sp, frame.vb
         mov x2, 1152
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
         add x1, sp, frame.unif
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         // Expand indexed cube vertices into vb (36 * 32B)
@@ -205,7 +205,7 @@ _start:
         adr x3, fs_msl
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, gfx.MTL_PF_DEPTH32_FLOAT
-        bl gfx.metal_gfx_pipe_create
+        bl gfx.pipe_create
         cbnz x0, .fail
 
         // 6. Issue 3D draw (clear dark slate 16/255, 20/255, 30/255, 1.0; draw 36 vertices with Depth32F!)
@@ -235,7 +235,7 @@ _start:
         add x0, sp, frame.ctx
         add x1, sp, frame.pipe
         add x2, sp, frame.draw
-        bl gfx.metal_gfx_draw_sync
+        bl gfx.draw_sync
         cbnz x0, .fail
 
         // 7. Readback 256x256 RGBA8 framebuffer & verify non-background cube pixels + bright front face!
@@ -243,7 +243,7 @@ _start:
         add x1, sp, frame.col_tex
         mov x2, x19
         mov x3, IMG_W * 4
-        bl gfx.metal_tex_readback
+        bl gfx.tex_readback
 
         // Count rendered cube pixels (!= BG_RGBA)
         movz w20, 0x1410

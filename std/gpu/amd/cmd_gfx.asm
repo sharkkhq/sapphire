@@ -17,7 +17,7 @@ import "gfx.asm" as agfx
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract amd_tex_write_desc
+contract tex_write_desc
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r11, flags
@@ -25,7 +25,7 @@ contract amd_tex_write_desc
     stack_net 0
 end
 
-contract amd_cmd_begin_pass
+contract begin_pass
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
@@ -33,7 +33,7 @@ contract amd_cmd_begin_pass
     stack_net 0
 end
 
-contract amd_cmd_set_viewport
+contract set_viewport
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, xmm1, flags
@@ -41,7 +41,7 @@ contract amd_cmd_set_viewport
     stack_net 0
 end
 
-contract amd_cmd_bind_index_buf
+contract bind_index_buf
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -49,7 +49,7 @@ contract amd_cmd_bind_index_buf
     stack_net 0
 end
 
-contract amd_cmd_draw_fast
+contract draw_fast
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -57,7 +57,7 @@ contract amd_cmd_draw_fast
     stack_net 0
 end
 
-contract amd_cmd_draw_indirect
+contract draw_indirect
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -65,7 +65,7 @@ contract amd_cmd_draw_indirect
     stack_net 0
 end
 
-contract amd_cmd_end_pass
+contract end_pass
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -73,7 +73,7 @@ contract amd_cmd_end_pass
     stack_net 0
 end
 
-contract amd_cmd_gfx_timestamp
+contract gfx_timestamp
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -81,7 +81,7 @@ contract amd_cmd_gfx_timestamp
     stack_net 0
 end
 
-contract amd_cmd_barrier_indirect
+contract barrier_indirect
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -95,8 +95,8 @@ end
 
 region text, align=16
 
-// amd_tex_write_desc(rdi=AmdGfxTexSlot* out_slot, rsi=GpuTexDesc* tex) -> rax=GPU_OK/-err
-amd_tex_write_desc:
+// tex_write_desc(rdi=AmdGfxTexSlot* out_slot, rsi=GpuTexDesc* tex) -> rax=GPU_OK/-err
+tex_write_desc:
     test rdi, rdi
     jz .bad
     test rsi, rsi
@@ -107,7 +107,7 @@ amd_tex_write_desc:
     mov r9d, [rsi + gt.GpuTexDesc.wrap]
     mov rsi, [rsi + gt.GpuTexDesc.gpu_va]
     mov edx, eax
-    call agfx.amd_gfx_write_tex_desc
+    call agfx.write_tex_desc
     test rax, rax
     jz .bad
     xor eax, eax
@@ -116,9 +116,9 @@ amd_tex_write_desc:
     mov rax, gt.GPU_ERR_INVALID
     ret
 
-// amd_cmd_begin_pass(rdi=GpuCmdBuf* cb, rsi=GpuRenderPass* pass) -> rax=GPU_OK/-err
+// begin_pass(rdi=GpuCmdBuf* cb, rsi=GpuRenderPass* pass) -> rax=GPU_OK/-err
 // Zero struct translation: GpuRenderPass has exact byte parity with AmdGfxDrawDesc!
-amd_cmd_begin_pass:
+begin_pass:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -139,7 +139,7 @@ amd_cmd_begin_pass:
         mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
 
         lea rdi, [rsp + frame.s]
-        call agfx.amd_gfx_emit_draw
+        call agfx.emit_draw
         test rax, rax
         jz .ovf
 
@@ -161,8 +161,8 @@ amd_cmd_begin_pass:
     end
     ret
 
-// amd_cmd_set_viewport(rdi=GpuCmdBuf* cb, rsi=GpuViewport* vp) -> rax=GPU_OK/-err
-amd_cmd_set_viewport:
+// set_viewport(rdi=GpuCmdBuf* cb, rsi=GpuViewport* vp) -> rax=GPU_OK/-err
+set_viewport:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -183,7 +183,7 @@ amd_cmd_set_viewport:
         mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
 
         lea rdi, [rsp + frame.s]
-        call agfx.amd_gfx_emit_viewport
+        call agfx.emit_viewport
         test rax, rax
         jz .ovf
 
@@ -205,8 +205,8 @@ amd_cmd_set_viewport:
     end
     ret
 
-// amd_cmd_bind_index_buf(rdi=GpuCmdBuf* cb, rsi=idx_gpu_va, edx=idx_count) -> rax=GPU_OK/-err
-amd_cmd_bind_index_buf:
+// bind_index_buf(rdi=GpuCmdBuf* cb, rsi=idx_gpu_va, edx=idx_count) -> rax=GPU_OK/-err
+bind_index_buf:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -225,7 +225,7 @@ amd_cmd_bind_index_buf:
         mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
 
         lea rdi, [rsp + frame.s]
-        call apm4.amd_pm4_emit_index_base
+        call apm4.emit_index_base
         test rax, rax
         jz .ovf
 
@@ -247,8 +247,8 @@ amd_cmd_bind_index_buf:
     end
     ret
 
-// amd_cmd_draw_fast(rdi=GpuCmdBuf* cb, rsi=vs_unif_va, rdx=fs_unif_va, ecx=count, r8=idx_va) -> rax=GPU_OK/-err
-amd_cmd_draw_fast:
+// draw_fast(rdi=GpuCmdBuf* cb, rsi=vs_unif_va, rdx=fs_unif_va, ecx=count, r8=idx_va) -> rax=GPU_OK/-err
+draw_fast:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -267,7 +267,7 @@ amd_cmd_draw_fast:
         mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
 
         lea rdi, [rsp + frame.s]
-        call agfx.amd_gfx_emit_draw_fast
+        call agfx.emit_draw_fast
         test rax, rax
         jz .ovf
 
@@ -289,8 +289,8 @@ amd_cmd_draw_fast:
     end
     ret
 
-// amd_cmd_draw_indirect(rdi=GpuCmdBuf* cb, rsi=ind_va, rdx=vs_unif_va, rcx=fs_unif_va) -> rax=GPU_OK/-err
-amd_cmd_draw_indirect:
+// draw_indirect(rdi=GpuCmdBuf* cb, rsi=ind_va, rdx=vs_unif_va, rcx=fs_unif_va) -> rax=GPU_OK/-err
+draw_indirect:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -309,7 +309,7 @@ amd_cmd_draw_indirect:
         mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
 
         lea rdi, [rsp + frame.s]
-        call agfx.amd_gfx_emit_draw_indirect
+        call agfx.emit_draw_indirect
         test rax, rax
         jz .ovf
 
@@ -331,8 +331,8 @@ amd_cmd_draw_indirect:
     end
     ret
 
-// amd_cmd_end_pass(rdi=GpuCmdBuf* cb, rsi=optional_ts_gpu_va) -> rax=GPU_OK/-err
-amd_cmd_end_pass:
+// end_pass(rdi=GpuCmdBuf* cb, rsi=optional_ts_gpu_va) -> rax=GPU_OK/-err
+end_pass:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -351,7 +351,7 @@ amd_cmd_end_pass:
         mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
 
         lea rdi, [rsp + frame.s]
-        call agfx.amd_gfx_emit_end_pass
+        call agfx.emit_end_pass
         test rax, rax
         jz .ovf
 
@@ -373,8 +373,8 @@ amd_cmd_end_pass:
     end
     ret
 
-// amd_cmd_gfx_timestamp(rdi=GpuCmdBuf* cb, rsi=ts_gpu_va) -> rax=GPU_OK/-err
-amd_cmd_gfx_timestamp:
+// gfx_timestamp(rdi=GpuCmdBuf* cb, rsi=ts_gpu_va) -> rax=GPU_OK/-err
+gfx_timestamp:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -393,7 +393,7 @@ amd_cmd_gfx_timestamp:
         mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
 
         lea rdi, [rsp + frame.s]
-        call agfx.amd_gfx_emit_timestamp
+        call agfx.emit_timestamp
         test rax, rax
         jz .ovf
 
@@ -415,9 +415,9 @@ amd_cmd_gfx_timestamp:
     end
     ret
 
-// amd_cmd_barrier_indirect(rdi=GpuCmdBuf* cb) -> rax=GPU_OK/-err
+// barrier_indirect(rdi=GpuCmdBuf* cb) -> rax=GPU_OK/-err
 // Emits full Compute -> L1/L2 -> GFX + PFP_SYNC_ME synchronization for GPU-driven indirect draws.
-amd_cmd_barrier_indirect:
+barrier_indirect:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -439,17 +439,17 @@ amd_cmd_barrier_indirect:
         mov esi, ag10r.CS_PARTIAL_FLUSH
         mov edx, apm4r.EVENT_INDEX_PARTIAL_FLUSH
         mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_event_write
+        call apm4.emit_event_write
         test rax, rax
         jz .ovf
         lea rdi, [rsp + frame.s]
         mov esi, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
         xor edx, edx
-        call apm4.amd_pm4_emit_acquire_mem
+        call apm4.emit_acquire_mem
         test rax, rax
         jz .ovf
         lea rdi, [rsp + frame.s]
-        call apm4.amd_pm4_emit_pfp_sync_me
+        call apm4.emit_pfp_sync_me
         test rax, rax
         jz .ovf
 

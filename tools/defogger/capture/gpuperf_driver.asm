@@ -356,7 +356,7 @@ _run_selftest:
     lea rdi, [rsp + 0]              // AmdPm4Stream (24B)
     lea rsi, [g_scratch]
     mov edx, 1024
-    call apm4.amd_pm4_init
+    call apm4.init
     // Unaligned SPM ring VA must be rejected
     lea rdi, [rsp + 0]
     mov esi, 0x20020004
@@ -505,7 +505,7 @@ _start:
     lea rdi, [g_pm4_stream]
     lea rsi, [g_ktr_encbuf]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
 
     mov rdi, qword [r13 + 16]
     lea rsi, [rel s_pm4_mode_spm]
@@ -566,7 +566,7 @@ _start:
 
 .dp_decode:
     lea rdi, [g_pm4_stream]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov rbx, rax                    // pm4_bytes
 
     lea rdi, [g_pm4_opts]

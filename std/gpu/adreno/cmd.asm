@@ -25,7 +25,7 @@ assert gt.GpuPipeline.branchstack - gt.GpuPipeline.code_bytes == shir.ShaderArti
 // Machine-Checkable Contracts
 // ============================================================================
 
-contract adreno_pipeline_init
+contract pipeline_init
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x12, flags
@@ -33,7 +33,7 @@ contract adreno_pipeline_init
     stack_net 0
 end
 
-contract adreno_pipeline_create
+contract pipeline_create
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x12, flags
@@ -41,7 +41,7 @@ contract adreno_pipeline_create
     stack_net 0
 end
 
-contract adreno_cmd_begin
+contract begin
     inputs    x0, x1
     outputs   x0
     clobbers  x2..x5, flags
@@ -49,7 +49,7 @@ contract adreno_cmd_begin
     stack_net 0
 end
 
-contract adreno_cmd_dispatch
+contract dispatch
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x15, flags
@@ -57,7 +57,7 @@ contract adreno_cmd_dispatch
     stack_net 0
 end
 
-contract adreno_cmd_barrier
+contract barrier
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x12, flags
@@ -65,7 +65,7 @@ contract adreno_cmd_barrier
     stack_net 0
 end
 
-contract adreno_cmd_write32
+contract write32
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x12, flags
@@ -73,7 +73,7 @@ contract adreno_cmd_write32
     stack_net 0
 end
 
-contract adreno_cmd_write64
+contract write64
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x12, flags
@@ -81,7 +81,7 @@ contract adreno_cmd_write64
     stack_net 0
 end
 
-contract adreno_cmd_timestamp
+contract timestamp
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x12, flags
@@ -89,7 +89,7 @@ contract adreno_cmd_timestamp
     stack_net 0
 end
 
-contract adreno_cmd_marker32
+contract marker32
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x12, flags
@@ -97,7 +97,7 @@ contract adreno_cmd_marker32
     stack_net 0
 end
 
-contract adreno_cmd_end
+contract finish
     inputs    x0
     outputs   x0
     clobbers  x1, flags
@@ -111,8 +111,8 @@ end
 
 region text, align=4
 
-// adreno_pipeline_init(x0=GpuPipeline* out, x1=GpuShaderDesc* desc, x2=GpuBuffer* code_buf) -> x0=GPU_OK / -err
-adreno_pipeline_init:
+// pipeline_init(x0=GpuPipeline* out, x1=GpuShaderDesc* desc, x2=GpuBuffer* code_buf) -> x0=GPU_OK / -err
+pipeline_init:
     frame save x30, x19..x21 align 16
         cbz x0, .bad
         cbz x1, .bad
@@ -195,7 +195,7 @@ adreno_pipeline_init:
         mov x1, 0
         mov x2, x3
         mov x3, x4
-        bl gmem.gpu_buf_upload
+        bl gmem.buf_upload
         cbnz x0, .done
 
         // Copy code_buf (40 B) into GpuPipeline.code_buf
@@ -232,8 +232,8 @@ adreno_pipeline_init:
     end
     ret
 
-// adreno_pipeline_create(x0=GpuArena* code_arena, x1=GpuShaderDesc* desc, x2=GpuPipeline* out) -> x0=GPU_OK / -err
-adreno_pipeline_create:
+// pipeline_create(x0=GpuArena* code_arena, x1=GpuShaderDesc* desc, x2=GpuPipeline* out) -> x0=GPU_OK / -err
+pipeline_create:
     frame save x30, x19..x23, locals(cbuf: gt.GpuBuffer) align 16
         cbz x0, .bad
         cbz x1, .bad
@@ -250,13 +250,13 @@ adreno_pipeline_create:
         mov x2, 128                 // A7xx 128-byte instruction cache alignment
         mov w3, gt.GPU_MEM_SHADER_CODE
         add x4, sp, frame.cbuf
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .done
 
         mov x0, x21
         mov x1, x20
         add x2, sp, frame.cbuf
-        bl adreno_pipeline_init
+        bl pipeline_init
         cbz x0, .done
         str x22, [x19, gt.GpuArena.cursor]      // rollback arena on failed init
         str x23, [x19, gt.GpuArena.high_water]
@@ -267,8 +267,8 @@ adreno_pipeline_create:
     end
     ret
 
-// adreno_cmd_begin(x0=GpuCmdBuf* cmd, x1=GpuBuffer* ib_buf) -> x0=GPU_OK / GPU_ERR_INVALID
-adreno_cmd_begin:
+// begin(x0=GpuCmdBuf* cmd, x1=GpuBuffer* ib_buf) -> x0=GPU_OK / GPU_ERR_INVALID
+begin:
     cbz x0, .bad
     cbz x1, .bad
     ldr x2, [x1, gt.GpuBuffer.gpu_va]
@@ -296,8 +296,8 @@ adreno_cmd_begin:
     mov x0, gt.GPU_ERR_INVALID
     ret
 
-// adreno_cmd_dispatch(x0=GpuCmdBuf* cmd, x1=GpuDispatch* disp) -> x0=GPU_OK / -err
-adreno_cmd_dispatch:
+// dispatch(x0=GpuCmdBuf* cmd, x1=GpuDispatch* disp) -> x0=GPU_OK / -err
+dispatch:
     frame save x30, x19..x23, locals(stream: pm4.Pm4Stream, desc: adcs.CsDispatchDesc, consts: u32[16]) align 16
         cbz x0, .bad_nocmd
         mov x19, x0                 // cmd
@@ -426,7 +426,7 @@ adreno_cmd_dispatch:
 
         add x0, sp, frame.stream
         add x1, sp, frame.desc
-        bl adcs.cs_emit_dispatch
+        bl adcs.emit_dispatch
         cbz x0, .fail_ovf
 
         // Commit updated cursor_bytes and dispatch_count
@@ -458,9 +458,9 @@ adreno_cmd_dispatch:
     end
     ret
 
-// adreno_cmd_barrier(x0=GpuCmdBuf* cmd, w1=barrier_flags) -> x0=GPU_OK / -err
+// barrier(x0=GpuCmdBuf* cmd, w1=barrier_flags) -> x0=GPU_OK / -err
 // Flush -> Drain -> Invalidate -> Drain -> Sync ME ordering for multi-pass A7xx compute coherency.
-adreno_cmd_barrier:
+barrier:
     frame save x30, x19..x21, locals(stream: pm4.Pm4Stream) align 16
         cbz x0, .bad_nocmd
         mov x19, x0
@@ -488,21 +488,21 @@ adreno_cmd_barrier:
         mov x2, 8
         csel x1, x2, x1, ne
         add x0, sp, frame.stream
-        bl pm4.pm4_reserve
+        bl pm4.reserve_words
         cbz x0, .fail_ovf
 
         // 1. Flush dirty UCHE/L2 writes & drain before invalidating read caches
         add x0, sp, frame.stream
         mov w1, pm4r.CACHE_FLUSH7
-        bl pm4.pm4_emit_event_write7_bare
+        bl pm4.emit_event_write7_bare
         mov x21, x0
 
         add x0, sp, frame.stream
-        bl pm4.pm4_emit_wait_mem_writes
+        bl pm4.emit_wait_mem_writes
         and x21, x21, x0
 
         add x0, sp, frame.stream
-        bl pm4.pm4_emit_wait_for_idle
+        bl pm4.emit_wait_for_idle
         and x21, x21, x0
 
         // 2. If another GPU pass will read written buffers, invalidate read caches & sync ME
@@ -512,15 +512,15 @@ adreno_cmd_barrier:
 
         add x0, sp, frame.stream
         mov w1, pm4r.CACHE_INVALIDATE7
-        bl pm4.pm4_emit_event_write7_bare
+        bl pm4.emit_event_write7_bare
         and x21, x21, x0
 
         add x0, sp, frame.stream
-        bl pm4.pm4_emit_wait_for_idle
+        bl pm4.emit_wait_for_idle
         and x21, x21, x0
 
         add x0, sp, frame.stream
-        bl pm4.pm4_emit_wait_for_me
+        bl pm4.emit_wait_for_me
         and x21, x21, x0
 
     .chk_res:
@@ -550,8 +550,8 @@ adreno_cmd_barrier:
     end
     ret
 
-// adreno_cmd_write32(x0=GpuCmdBuf* cmd, x1=gpu_va, w2=val32) -> x0=GPU_OK / -err
-adreno_cmd_write32:
+// write32(x0=GpuCmdBuf* cmd, x1=gpu_va, w2=val32) -> x0=GPU_OK / -err
+write32:
     frame save x30, x19, locals(stream: pm4.Pm4Stream) align 16
         cbz x0, .bad_nocmd
         mov x19, x0
@@ -572,7 +572,7 @@ adreno_cmd_write32:
         str x7, [sp, frame.stream + pm4.Pm4Stream.cap]
 
         add x0, sp, frame.stream
-        bl pm4.pm4_emit_mem_write32
+        bl pm4.emit_mem_write32
         cbz x0, .fail_ovf
         ldr x5, [sp, frame.stream + pm4.Pm4Stream.dwords]
         lsl x5, x5, 2
@@ -598,8 +598,8 @@ adreno_cmd_write32:
     end
     ret
 
-// adreno_cmd_write64(x0=GpuCmdBuf* cmd, x1=gpu_va, x2=val64) -> x0=GPU_OK / -err
-adreno_cmd_write64:
+// write64(x0=GpuCmdBuf* cmd, x1=gpu_va, x2=val64) -> x0=GPU_OK / -err
+write64:
     frame save x30, x19, locals(stream: pm4.Pm4Stream) align 16
         cbz x0, .bad_nocmd
         mov x19, x0
@@ -620,7 +620,7 @@ adreno_cmd_write64:
         str x7, [sp, frame.stream + pm4.Pm4Stream.cap]
 
         add x0, sp, frame.stream
-        bl pm4.pm4_emit_mem_write64
+        bl pm4.emit_mem_write64
         cbz x0, .fail_ovf
         ldr x5, [sp, frame.stream + pm4.Pm4Stream.dwords]
         lsl x5, x5, 2
@@ -646,9 +646,9 @@ adreno_cmd_write64:
     end
     ret
 
-// adreno_cmd_timestamp(x0=GpuCmdBuf* cmd, x1=gpu_va_8b_aligned) -> x0=GPU_OK / -err
+// timestamp(x0=GpuCmdBuf* cmd, x1=gpu_va_8b_aligned) -> x0=GPU_OK / -err
 // Writes the 64-bit hardware Always-On GPU counter (19.2 MHz on Adreno X1-85) to RAM.
-adreno_cmd_timestamp:
+timestamp:
     frame save x30, x19..x20, locals(stream: pm4.Pm4Stream) align 16
         cbz x0, .bad_nocmd
         mov x19, x0
@@ -672,17 +672,17 @@ adreno_cmd_timestamp:
         // Atomic pre-reserve: 4 dwords (ALWAYSON) + 1 dword (WAIT_MEM_WRITES) = 5 dwords
         add x0, sp, frame.stream
         mov x1, 5
-        bl pm4.pm4_reserve
+        bl pm4.reserve_words
         cbz x0, .fail_ovf
 
         add x0, sp, frame.stream
         mov w1, pm4r.RB_DONE_TS
         mov x2, x20
-        bl pm4.pm4_emit_event_write7_alwayson
+        bl pm4.emit_event_write7_alwayson
         cbz x0, .fail_ovf
 
         add x0, sp, frame.stream
-        bl pm4.pm4_emit_wait_mem_writes
+        bl pm4.emit_wait_mem_writes
         cbz x0, .fail_ovf
 
         ldr x5, [sp, frame.stream + pm4.Pm4Stream.dwords]
@@ -709,9 +709,9 @@ adreno_cmd_timestamp:
     end
     ret
 
-// adreno_cmd_marker32(x0=GpuCmdBuf* cmd, x1=gpu_va, w2=val32) -> x0=GPU_OK / -err
+// marker32(x0=GpuCmdBuf* cmd, x1=gpu_va, w2=val32) -> x0=GPU_OK / -err
 // Emits CP_EVENT_WRITE7[CACHE_FLUSH_TS] writing a deterministic 32-bit user marker to RAM.
-adreno_cmd_marker32:
+marker32:
     frame save x30, x19..x21, locals(stream: pm4.Pm4Stream) align 16
         cbz x0, .bad_nocmd
         mov x19, x0
@@ -736,18 +736,18 @@ adreno_cmd_marker32:
         // Atomic pre-reserve: 5 dwords (CACHE_FLUSH_TS) + 1 dword (WAIT_MEM_WRITES) = 6 dwords
         add x0, sp, frame.stream
         mov x1, 6
-        bl pm4.pm4_reserve
+        bl pm4.reserve_words
         cbz x0, .fail_ovf
 
         add x0, sp, frame.stream
         mov w1, pm4r.CACHE_FLUSH_TS
         mov x2, x20
         mov w3, w21
-        bl pm4.pm4_emit_event_write7_ts32
+        bl pm4.emit_event_write7_ts32
         cbz x0, .fail_ovf
 
         add x0, sp, frame.stream
-        bl pm4.pm4_emit_wait_mem_writes
+        bl pm4.emit_wait_mem_writes
         cbz x0, .fail_ovf
 
         ldr x5, [sp, frame.stream + pm4.Pm4Stream.dwords]
@@ -774,8 +774,8 @@ adreno_cmd_marker32:
     end
     ret
 
-// adreno_cmd_end(x0=GpuCmdBuf* cmd) -> x0=GPU_OK / -err
-adreno_cmd_end:
+// finish(x0=GpuCmdBuf* cmd) -> x0=GPU_OK / -err
+finish:
     cbz x0, .bad
     ldrsw x1, [x0, gt.GpuCmdBuf.err]
     cbnz x1, .sticky

@@ -15,7 +15,7 @@
 
 import "../shader_ir.asm" as shir
 
-// Internal MSL emitter state (caller-independent, lives on stack in msl_lower_shader_ir)
+// Internal MSL emitter state (caller-independent, lives on stack in lower)
 struct MslBuf
     out:     u64        // +0  u8* output buffer
     pos:     u64        // +8  current write offset
@@ -31,63 +31,63 @@ else
 
 // ---- Machine-Checkable Contracts ----
 
-contract msl_put_ch
+contract put_ch
     inputs    abi.arg0, abi.arg1
     clobbers  abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 
-contract msl_put_cstr
+contract put_cstr
     inputs    abi.arg0, abi.arg1
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
     stack_max 0
     stack_net 0
 end
 
-contract msl_put_u32
+contract put_u32
     inputs    abi.arg0, abi.arg1
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
     stack_max 64
     stack_net 0
 end
 
-contract msl_put_hex32
+contract put_hex32
     inputs    abi.arg0, abi.arg1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
     stack_max 48
     stack_net 0
 end
 
-contract msl_put_reg
+contract put_reg
     inputs    abi.arg0, abi.arg1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
     stack_max 96
     stack_net 0
 end
 
-contract msl_put_freg
+contract put_freg
     inputs    abi.arg0, abi.arg1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
     stack_max 128
     stack_net 0
 end
 
-contract msl_put_fimm
+contract put_fimm
     inputs    abi.arg0, abi.arg1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
     stack_max 80
     stack_net 0
 end
 
-contract msl_put_cmp_expr
+contract put_cmp_expr
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
     stack_max 192
     stack_net 0
 end
 
-contract msl_lower_op
+contract lower_op
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -95,7 +95,7 @@ contract msl_lower_op
     stack_net 0
 end
 
-contract msl_lower_shader_ir
+contract lower
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -105,8 +105,8 @@ end
 
 region text, align=16
 
-// msl_put_ch(arg0=MslBuf*, arg1=u8 chr)
-msl_put_ch:
+// put_ch(arg0=MslBuf*, arg1=u8 chr)
+put_ch:
     do
         let mb @ abi.arg0, chr @ abi.arg1, pos @ abi.arg2, cap @ abi.arg3
         pos = mem64[mb + MslBuf.pos]
@@ -123,8 +123,8 @@ msl_put_ch:
         ret
     end
 
-// msl_put_cstr(arg0=MslBuf*, arg1=const char* s)
-msl_put_cstr:
+// put_cstr(arg0=MslBuf*, arg1=const char* s)
+put_cstr:
     do
         let mb @ abi.arg0, s @ abi.arg1, pos @ abi.arg2, cap @ abi.arg3, out @ abi.arg4, b @ abi.arg5
         pos = mem64[mb + MslBuf.pos]
@@ -146,8 +146,8 @@ msl_put_cstr:
         ret
     end
 
-// msl_put_u32(arg0=MslBuf*, arg1=u32 val)
-msl_put_u32:
+// put_u32(arg0=MslBuf*, arg1=u32 val)
+put_u32:
     do
         let mb @ abi.arg0, val @ abi.arg1, rem @ abi.arg2
         let ptr @ abi.arg3, end_p @ abi.arg4, dst @ abi.arg5
@@ -203,8 +203,8 @@ msl_put_u32:
         ret
     end
 
-// msl_put_hex32(arg0=MslBuf*, arg1=u32 val) — emits "0xXXXXXXXXu"
-msl_put_hex32:
+// put_hex32(arg0=MslBuf*, arg1=u32 val) — emits "0xXXXXXXXXu"
+put_hex32:
     do
         let mb @ abi.arg0, val @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let mb_s @ abi.s0, val_s @ abi.s1, shift_s @ abi.s2
@@ -213,7 +213,7 @@ msl_put_hex32:
             val_s:32 = val:32
             mb = mb_s
             addr.near @val, .s_0x
-            invoke msl_put_cstr
+            invoke put_cstr
             shift_s = 28
             repeat
                 a2 = val_s
@@ -227,7 +227,7 @@ msl_put_hex32:
                 addr.near @a4, .hex_digits
                 val = mem8[a4 + a2]
                 mb = mb_s
-                invoke msl_put_ch
+                invoke put_ch
                 if shift_s == 0 then
                     break
                 end
@@ -235,7 +235,7 @@ msl_put_hex32:
             until shift_s <s 0
             mb = mb_s
             val = 'u'
-            invoke msl_put_ch
+            invoke put_ch
         end
         ret
     end
@@ -243,8 +243,8 @@ msl_put_hex32:
 .hex_digits: byte "0123456789abcdef"
 
 align 4
-// msl_put_reg(arg0=MslBuf*, arg1=u32 vreg) — emits "r[N]"
-msl_put_reg:
+// put_reg(arg0=MslBuf*, arg1=u32 vreg) — emits "r[N]"
+put_reg:
     do
         let mb @ abi.arg0, v @ abi.arg1
         let mb_s @ abi.s0, v_s @ abi.s1
@@ -253,21 +253,21 @@ msl_put_reg:
             v_s = v
             mb = mb_s
             addr.near @v, .s_r_open
-            invoke msl_put_cstr
+            invoke put_cstr
             mb = mb_s
             v = v_s
-            invoke msl_put_u32
+            invoke put_u32
             mb = mb_s
             v = ']'
-            invoke msl_put_ch
+            invoke put_ch
         end
         ret
     end
 .s_r_open: byte "r[", 0
 
 align 4
-// msl_put_freg(arg0=MslBuf*, arg1=u32 vreg) — emits "as_type<float>(r[N])"
-msl_put_freg:
+// put_freg(arg0=MslBuf*, arg1=u32 vreg) — emits "as_type<float>(r[N])"
+put_freg:
     do
         let mb @ abi.arg0, v @ abi.arg1
         let mb_s @ abi.s0, v_s @ abi.s1
@@ -276,21 +276,21 @@ msl_put_freg:
             v_s = v
             mb = mb_s
             addr.near @v, .s_as_f
-            invoke msl_put_cstr
+            invoke put_cstr
             mb = mb_s
             v = v_s
-            invoke msl_put_reg
+            invoke put_reg
             mb = mb_s
             v = ')'
-            invoke msl_put_ch
+            invoke put_ch
         end
         ret
     end
 .s_as_f: byte "as_type<float>(", 0
 
 align 4
-// msl_put_fimm(arg0=MslBuf*, arg1=u32 imm_bits) — emits "as_type<float>(0xXXXXXXXXu)"
-msl_put_fimm:
+// put_fimm(arg0=MslBuf*, arg1=u32 imm_bits) — emits "as_type<float>(0xXXXXXXXXu)"
+put_fimm:
     do
         let mb @ abi.arg0, fval @ abi.arg1
         let mb_s @ abi.s0, b_s @ abi.s1
@@ -299,21 +299,21 @@ msl_put_fimm:
             b_s = fval
             mb = mb_s
             addr.near @fval, .s_as_fi
-            invoke msl_put_cstr
+            invoke put_cstr
             mb = mb_s
             fval = b_s
-            invoke msl_put_hex32
+            invoke put_hex32
             mb = mb_s
             fval = ')'
-            invoke msl_put_ch
+            invoke put_ch
         end
         ret
     end
 .s_as_fi: byte "as_type<float>(", 0
 
 align 4
-// msl_put_cmp_expr(arg0=MslBuf*, arg1=s0, arg2=s1, arg3=imm32(cmp | (cmptype<<8)))
-msl_put_cmp_expr:
+// put_cmp_expr(arg0=MslBuf*, arg1=s0, arg2=s1, arg3=imm32(cmp | (cmptype<<8)))
+put_cmp_expr:
     do
         let mb @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let mb_s @ abi.s0, s0_s @ abi.s1, s1_s @ abi.s2, cmp_s @ abi.s3, ct_s @ abi.s4
@@ -331,21 +331,21 @@ msl_put_cmp_expr:
             if ct_s == shir.SH_CMPTYPE_F32 then
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
             elseif ct_s == shir.SH_CMPTYPE_S32 then
                 mb = mb_s
                 addr.near @a1, .s_as_i
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 a1 = ')'
-                invoke msl_put_ch
+                invoke put_ch
             else
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
             end
 
             // Emit operator
@@ -363,27 +363,27 @@ msl_put_cmp_expr:
             else
                 addr.near @a1, .op_ne
             end
-            invoke msl_put_cstr
+            invoke put_cstr
 
             // Emit RHS
             if ct_s == shir.SH_CMPTYPE_F32 then
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_freg
+                invoke put_freg
             elseif ct_s == shir.SH_CMPTYPE_S32 then
                 mb = mb_s
                 addr.near @a1, .s_as_i
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 a1 = ')'
-                invoke msl_put_ch
+                invoke put_ch
             else
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_reg
+                invoke put_reg
             end
         end
         ret
@@ -397,8 +397,8 @@ msl_put_cmp_expr:
 .op_ne:  byte "!=", 0
 
 align 4
-// msl_lower_op(arg0=MslBuf*, arg1=const ShaderIrOp*) -> ret0=0 on success, -1 on unsupported op
-msl_lower_op:
+// lower_op(arg0=MslBuf*, arg1=const ShaderIrOp*) -> ret0=0 on success, -1 on unsupported op
+lower_op:
     do
         let mb @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0
@@ -432,11 +432,11 @@ msl_lower_op:
                 if t0 == shir.SH_STAGE_VERTEX then
                     mb = mb_s
                     addr.near @a1, .s_vs_ret
-                    invoke msl_put_cstr
+                    invoke put_cstr
                 elseif t0 == shir.SH_STAGE_FRAGMENT then
                     mb = mb_s
                     addr.near @a1, .s_fs_ret0
-                    invoke msl_put_cstr
+                    invoke put_cstr
                     // Emit active MRTs 0..3 from mb.mrt_cfg
                     dst_s = 0
                     while dst_s <u 4 do
@@ -464,67 +464,67 @@ msl_lower_op:
                             s1_s &= 3
                             mb = mb_s
                             addr.near @a1, .s_fs_oc
-                            invoke msl_put_cstr
+                            invoke put_cstr
                             mb = mb_s
                             a1 = dst_s
-                            invoke msl_put_u32
+                            invoke put_u32
                             if s1_s == shir.SH_MRT_FMT_R32U then
                                 mb = mb_s
                                 a1 = '='
-                                invoke msl_put_ch
+                                invoke put_ch
                                 mb = mb_s
                                 a1 = dst_s
                                 a1 <<= 2
-                                invoke msl_put_reg
+                                invoke put_reg
                                 mb = mb_s
                                 addr.near @a1, .s_semi_nl
-                                invoke msl_put_cstr
+                                invoke put_cstr
                             else
                                 mb = mb_s
                                 addr.near @a1, .s_fs_f4
-                                invoke msl_put_cstr
+                                invoke put_cstr
                                 mb = mb_s
                                 a1 = dst_s
                                 a1 <<= 2
-                                invoke msl_put_freg
+                                invoke put_freg
                                 mb = mb_s
                                 a1 = ','
-                                invoke msl_put_ch
+                                invoke put_ch
                                 mb = mb_s
                                 a1 = dst_s
                                 a1 <<= 2
                                 a1 += 1
-                                invoke msl_put_freg
+                                invoke put_freg
                                 mb = mb_s
                                 a1 = ','
-                                invoke msl_put_ch
+                                invoke put_ch
                                 mb = mb_s
                                 a1 = dst_s
                                 a1 <<= 2
                                 a1 += 2
-                                invoke msl_put_freg
+                                invoke put_freg
                                 mb = mb_s
                                 a1 = ','
-                                invoke msl_put_ch
+                                invoke put_ch
                                 mb = mb_s
                                 a1 = dst_s
                                 a1 <<= 2
                                 a1 += 3
-                                invoke msl_put_freg
+                                invoke put_freg
                                 mb = mb_s
                                 addr.near @a1, .s_rp_semi
-                                invoke msl_put_cstr
+                                invoke put_cstr
                             end
                         end
                         dst_s += 1
                     end
                     mb = mb_s
                     addr.near @a1, .s_fs_ret1
-                    invoke msl_put_cstr
+                    invoke put_cstr
                 else
                     mb = mb_s
                     addr.near @a1, .s_ret
-                    invoke msl_put_cstr
+                    invoke put_cstr
                 end
                 r0 = 0
                 goto .op_done
@@ -534,16 +534,16 @@ msl_lower_op:
             if op_s == shir.SH_OP_MOV_IMM then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 a1 = '='
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_hex32
+                invoke put_hex32
                 mb = mb_s
                 addr.near @a1, .s_semi_nl
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -552,16 +552,16 @@ msl_lower_op:
             if op_s == shir.SH_OP_MOV_UNIFORM then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_eq_u
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_u32
+                invoke put_u32
                 mb = mb_s
                 addr.near @a1, .s_rb_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -570,10 +570,10 @@ msl_lower_op:
             if op_s == shir.SH_OP_MOV_SYS then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 a1 = '='
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 if s0_s == shir.SH_SYS_LOCAL_ID_X then
                     addr.near @a1, .s_lid_x
@@ -600,14 +600,14 @@ msl_lower_op:
                 elseif s0_s >=u shir.SH_SYS_IN_POS_X then
                     if s0_s <=u shir.SH_SYS_IN_UV_W then
                         addr.near @a1, .s_vb_pre
-                        invoke msl_put_cstr
+                        invoke put_cstr
                         mb = mb_s
                         a1 = s0_s
                         a1 -= shir.SH_SYS_IN_POS_X
-                        invoke msl_put_u32
+                        invoke put_u32
                         mb = mb_s
                         addr.near @a1, .s_rb_semi
-                        invoke msl_put_cstr
+                        invoke put_cstr
                         r0 = 0
                         goto .op_done
                     end
@@ -617,7 +617,7 @@ msl_lower_op:
                     r0 = -1
                     goto .op_done
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -626,16 +626,16 @@ msl_lower_op:
             if op_s == shir.SH_OP_MOV_REG then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 a1 = '='
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_semi_nl
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -645,13 +645,13 @@ msl_lower_op:
                 if op_s <=u shir.SH_OP_XOR_U32 then
                     mb = mb_s
                     a1 = dst_s
-                    invoke msl_put_reg
+                    invoke put_reg
                     mb = mb_s
                     a1 = '='
-                    invoke msl_put_ch
+                    invoke put_ch
                     mb = mb_s
                     a1 = s0_s
-                    invoke msl_put_reg
+                    invoke put_reg
                     mb = mb_s
                     if op_s == shir.SH_OP_ADD_U32 then
                         a1 = '+'
@@ -666,13 +666,13 @@ msl_lower_op:
                     else
                         a1 = '^'
                     end
-                    invoke msl_put_ch
+                    invoke put_ch
                     mb = mb_s
                     a1 = s1_s
-                    invoke msl_put_reg
+                    invoke put_reg
                     mb = mb_s
                     addr.near @a1, .s_semi_nl
-                    invoke msl_put_cstr
+                    invoke put_cstr
                     r0 = 0
                     goto .op_done
                 end
@@ -683,28 +683,28 @@ msl_lower_op:
                 if op_s <=u shir.SH_OP_OR_U32_IMM then
                     mb = mb_s
                     a1 = dst_s
-                    invoke msl_put_reg
+                    invoke put_reg
                     mb = mb_s
                     a1 = '='
-                    invoke msl_put_ch
+                    invoke put_ch
                     mb = mb_s
                     a1 = s0_s
-                    invoke msl_put_reg
+                    invoke put_reg
                     mb = mb_s
                     if op_s == shir.SH_OP_SHL_U32_IMM then
                         addr.near @a1, .s_shl
-                        invoke msl_put_cstr
+                        invoke put_cstr
                         mb = mb_s
                         a1 = mem64[stack + frame.imm]
                         a1 &= 31
-                        invoke msl_put_u32
+                        invoke put_u32
                     elseif op_s == shir.SH_OP_SHR_U32_IMM then
                         addr.near @a1, .s_shr
-                        invoke msl_put_cstr
+                        invoke put_cstr
                         mb = mb_s
                         a1 = mem64[stack + frame.imm]
                         a1 &= 31
-                        invoke msl_put_u32
+                        invoke put_u32
                     else
                         if op_s == shir.SH_OP_ADD_U32_IMM then
                             a1 = '+'
@@ -713,14 +713,14 @@ msl_lower_op:
                         else
                             a1 = '|'
                         end
-                        invoke msl_put_ch
+                        invoke put_ch
                         mb = mb_s
                         a1 = mem64[stack + frame.imm]
-                        invoke msl_put_hex32
+                        invoke put_hex32
                     end
                     mb = mb_s
                     addr.near @a1, .s_semi_nl
-                    invoke msl_put_cstr
+                    invoke put_cstr
                     r0 = 0
                     goto .op_done
                 end
@@ -730,25 +730,25 @@ msl_lower_op:
             if op_s == shir.SH_OP_STORE_U32 then
                 mb = mb_s
                 addr.near @a1, .s_buf
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_u32
+                invoke put_u32
                 mb = mb_s
                 a1 = '['
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_shr2_eq
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_semi_nl
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -757,22 +757,22 @@ msl_lower_op:
             if op_s == shir.SH_OP_LOAD_U32 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_eq_buf
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_u32
+                invoke put_u32
                 mb = mb_s
                 a1 = '['
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_shr2_rb
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -782,13 +782,13 @@ msl_lower_op:
                 if op_s <=u shir.SH_OP_FMUL then
                     mb = mb_s
                     a1 = dst_s
-                    invoke msl_put_reg
+                    invoke put_reg
                     mb = mb_s
                     addr.near @a1, .s_eq_asu
-                    invoke msl_put_cstr
+                    invoke put_cstr
                     mb = mb_s
                     a1 = s0_s
-                    invoke msl_put_freg
+                    invoke put_freg
                     mb = mb_s
                     if op_s == shir.SH_OP_FADD then
                         a1 = '+'
@@ -797,13 +797,13 @@ msl_lower_op:
                     else
                         a1 = '*'
                     end
-                    invoke msl_put_ch
+                    invoke put_ch
                     mb = mb_s
                     a1 = s1_s
-                    invoke msl_put_freg
+                    invoke put_freg
                     mb = mb_s
                     addr.near @a1, .s_rp_semi
-                    invoke msl_put_cstr
+                    invoke put_cstr
                     r0 = 0
                     goto .op_done
                 end
@@ -817,26 +817,26 @@ msl_lower_op:
             .op_fminmax:
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 if op_s == shir.SH_OP_FMIN then
                     addr.near @a1, .s_eq_fmin
                 else
                     addr.near @a1, .s_eq_fmax
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 addr.near @a1, .s_rp2_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -849,32 +849,32 @@ msl_lower_op:
             .op_fma:
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 if op_s == shir.SH_OP_FMA then
                     addr.near @a1, .s_eq_fma
                 else
                     addr.near @a1, .s_eq_fnma
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 addr.near @a1, .s_rp2_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -897,7 +897,7 @@ msl_lower_op:
             .op_funary:
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 if op_s == shir.SH_OP_FNEG then
                     addr.near @a1, .s_eq_fneg
@@ -926,10 +926,10 @@ msl_lower_op:
                 else
                     addr.near @a1, .s_eq_fcost
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 if op_s == shir.SH_OP_FNEG then
                     addr.near @a1, .s_rp_semi
@@ -938,7 +938,7 @@ msl_lower_op:
                 else
                     addr.near @a1, .s_rp2_semi
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -947,64 +947,64 @@ msl_lower_op:
             if op_s == shir.SH_OP_U32_TO_F32 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_u2f
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_rp2_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_F32_TO_U32 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_f2u
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 addr.near @a1, .s_rp_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_S32_TO_F32 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_s2f
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_rp3_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_F32_TO_S32 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_f2s
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 addr.near @a1, .s_rp2_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1013,58 +1013,58 @@ msl_lower_op:
             if op_s == shir.SH_OP_IF then
                 mb = mb_s
                 addr.near @a1, .s_if_open
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
                 a2 = s1_s
                 a3 = mem64[stack + frame.imm]
-                invoke msl_put_cmp_expr
+                invoke put_cmp_expr
                 mb = mb_s
                 addr.near @a1, .s_rp_lb
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_ELSE then
                 mb = mb_s
                 addr.near @a1, .s_else
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_ENDIF then
                 mb = mb_s
                 addr.near @a1, .s_rb_nl
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_WHILE_BEGIN then
                 mb = mb_s
                 addr.near @a1, .s_while_bg
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_WHILE_COND then
                 mb = mb_s
                 addr.near @a1, .s_if_not
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
                 a2 = s1_s
                 a3 = mem64[stack + frame.imm]
-                invoke msl_put_cmp_expr
+                invoke put_cmp_expr
                 mb = mb_s
                 addr.near @a1, .s_brk
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_WHILE_END then
                 mb = mb_s
                 addr.near @a1, .s_rb_nl
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1073,70 +1073,70 @@ msl_lower_op:
             if op_s == shir.SH_OP_LOAD_SHARED_U32 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_eq_lds
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_shr2_rb
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_STORE_SHARED_U32 then
                 mb = mb_s
                 addr.near @a1, .s_lds
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_shr2_eq
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_semi_nl
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_BARRIER then
                 mb = mb_s
                 addr.near @a1, .s_bar
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_ATOMIC_ADD_U32 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_atadd
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_u32
+                invoke put_u32
                 mb = mb_s
                 a1 = '['
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_atmid
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_atend
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1145,28 +1145,28 @@ msl_lower_op:
             if op_s == shir.SH_OP_SELECT then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_eq_lp
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_ne0_q
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 a1 = ':'
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_semi_nl
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1175,54 +1175,54 @@ msl_lower_op:
             if op_s == shir.SH_OP_F16_LO_TO_F32 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_f16_pre
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_f16_lo
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_F16_HI_TO_F32 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_f16_pre
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_f16_hi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_PACK_F16 then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_pack16
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 addr.near @a1, .s_rp2_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1231,18 +1231,18 @@ msl_lower_op:
             if op_s == shir.SH_OP_CMP then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_eq_lp
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
                 a2 = s1_s
                 a3 = mem64[stack + frame.imm]
-                invoke msl_put_cmp_expr
+                invoke put_cmp_expr
                 mb = mb_s
                 addr.near @a1, .s_cmp_end
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1252,13 +1252,13 @@ msl_lower_op:
                 if op_s <=u shir.SH_OP_FMUL_IMM then
                     mb = mb_s
                     a1 = dst_s
-                    invoke msl_put_reg
+                    invoke put_reg
                     mb = mb_s
                     addr.near @a1, .s_eq_asu
-                    invoke msl_put_cstr
+                    invoke put_cstr
                     mb = mb_s
                     a1 = s0_s
-                    invoke msl_put_freg
+                    invoke put_freg
                     mb = mb_s
                     if op_s == shir.SH_OP_FADD_IMM then
                         a1 = '+'
@@ -1267,13 +1267,13 @@ msl_lower_op:
                     else
                         a1 = '*'
                     end
-                    invoke msl_put_ch
+                    invoke put_ch
                     mb = mb_s
                     a1 = mem64[stack + frame.imm]
-                    invoke msl_put_fimm
+                    invoke put_fimm
                     mb = mb_s
                     addr.near @a1, .s_rp_semi
-                    invoke msl_put_cstr
+                    invoke put_cstr
                     r0 = 0
                     goto .op_done
                 end
@@ -1285,104 +1285,104 @@ msl_lower_op:
             .op_fmm_imm:
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 if op_s == shir.SH_OP_FMIN_IMM then
                     addr.near @a1, .s_eq_fmin
                 else
                     addr.near @a1, .s_eq_fmax
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_fimm
+                invoke put_fimm
                 mb = mb_s
                 addr.near @a1, .s_rp2_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_FRSUB_IMM then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_eq_asu
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_fimm
+                invoke put_fimm
                 mb = mb_s
                 a1 = '-'
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 addr.near @a1, .s_rp_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_FMAMK then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_eq_fma
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_fimm
+                invoke put_fimm
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 addr.near @a1, .s_rp2_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
             if op_s == shir.SH_OP_FMAAK then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_eq_fma
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_fimm
+                invoke put_fimm
                 mb = mb_s
                 addr.near @a1, .s_rp2_semi
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1397,46 +1397,46 @@ msl_lower_op:
                 if t0 == shir.SH_STAGE_FRAGMENT then
                     mb = mb_s
                     a1 = dst_s
-                    invoke msl_put_reg
+                    invoke put_reg
                     mb = mb_s
                     if op_s == shir.SH_OP_DDX then
                         addr.near @a1, .s_eq_dfdx
                     else
                         addr.near @a1, .s_eq_dfdy
                     end
-                    invoke msl_put_cstr
+                    invoke put_cstr
                     mb = mb_s
                     a1 = s0_s
-                    invoke msl_put_freg
+                    invoke put_freg
                     mb = mb_s
                     addr.near @a1, .s_rp2_semi
-                    invoke msl_put_cstr
+                    invoke put_cstr
                     r0 = 0
                     goto .op_done
                 end
                 mb = mb_s
                 addr.near @a1, .s_dd_pre
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 if op_s == shir.SH_OP_DDX then
                     addr.near @a1, .s_ddx_mid
                 else
                     addr.near @a1, .s_ddy_mid
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 if op_s == shir.SH_OP_DDX then
                     addr.near @a1, .s_ddx_end
                 else
                     addr.near @a1, .s_ddy_end
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1445,14 +1445,14 @@ msl_lower_op:
             if op_s == shir.SH_OP_BARY_F then
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_bary_pre
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
                 a1 >>= 2
-                invoke msl_put_u32
+                invoke put_u32
                 mb = mb_s
                 a1 = s0_s
                 a1 &= 3
@@ -1465,7 +1465,7 @@ msl_lower_op:
                 else
                     addr.near @a1, .s_comp_w
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1474,28 +1474,28 @@ msl_lower_op:
             if op_s == shir.SH_OP_SAMPLE_TEX2D then
                 mb = mb_s
                 addr.near @a1, .s_tex_pre
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_u32
+                invoke put_u32
                 mb = mb_s
                 addr.near @a1, .s_tex_m1
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_u32
+                invoke put_u32
                 mb = mb_s
                 addr.near @a1, .s_tex_m2
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 a1 = ','
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 t0 = mem64[mb_s + MslBuf.stage]
                 if t0 == shir.SH_STAGE_FRAGMENT then
@@ -1503,35 +1503,35 @@ msl_lower_op:
                 else
                     addr.near @a1, .s_tex_lod0
                 end
-                invoke msl_put_cstr
+                invoke put_cstr
                 // Store _t.x/y/z/w into r[dst..dst+3]
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_tex_rx
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = dst_s
                 a1 += 1
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_tex_ry
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = dst_s
                 a1 += 2
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_tex_rz
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = dst_s
                 a1 += 3
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_tex_rw
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1540,31 +1540,31 @@ msl_lower_op:
             if op_s == shir.SH_OP_ATOMIC_ADD_F32 then
                 mb = mb_s
                 addr.near @a1, .s_atf_pre
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
-                invoke msl_put_u32
+                invoke put_u32
                 mb = mb_s
                 a1 = '['
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_atf_mid
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_freg
+                invoke put_freg
                 mb = mb_s
                 addr.near @a1, .s_atf_end
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_atf_fin
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1573,40 +1573,40 @@ msl_lower_op:
             if op_s == shir.SH_OP_ATOMIC_CAS_U32 then
                 mb = mb_s
                 addr.near @a1, .s_cas_pre
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = s1_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_cas_m1
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
                 a1 >>= 8
                 a1 &= 0xff
-                invoke msl_put_u32
+                invoke put_u32
                 mb = mb_s
                 a1 = '['
-                invoke msl_put_ch
+                invoke put_ch
                 mb = mb_s
                 a1 = s0_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_cas_m2
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = mem64[stack + frame.imm]
                 a1 &= 0xff
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_cas_m3
-                invoke msl_put_cstr
+                invoke put_cstr
                 mb = mb_s
                 a1 = dst_s
-                invoke msl_put_reg
+                invoke put_reg
                 mb = mb_s
                 addr.near @a1, .s_cas_fin
-                invoke msl_put_cstr
+                invoke put_cstr
                 r0 = 0
                 goto .op_done
             end
@@ -1727,8 +1727,8 @@ msl_lower_op:
 .s_fs_ret1:  byte "return _o;\n", 0
 
 align 4
-// msl_lower_shader_ir(arg0=ShaderIr*, arg1=out_buf*, arg2=out_cap, arg3=ShaderArtifact*) -> ret0=0 / neg err
-msl_lower_shader_ir:
+// lower(arg0=ShaderIr*, arg1=out_buf*, arg2=out_cap, arg3=ShaderArtifact*) -> ret0=0 / neg err
+lower:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1875,11 +1875,11 @@ msl_lower_shader_ir:
             if t0 == shir.SH_STAGE_VERTEX then
                 addr_stack @a0, frame.mb
                 addr.near @a1, .s_hdr_vs
-                invoke msl_put_cstr
+                invoke put_cstr
             elseif t0 == shir.SH_STAGE_FRAGMENT then
                 addr_stack @a0, frame.mb
                 addr.near @a1, .s_hdr_fs0
-                invoke msl_put_cstr
+                invoke put_cstr
                 // Emit KyogreFOut fields for active MRTs 0..3
                 idx = 0
                 while idx <u 4 do
@@ -1910,57 +1910,57 @@ msl_lower_shader_ir:
                         else
                             addr.near @a1, .s_mrt_f4
                         end
-                        invoke msl_put_cstr
+                        invoke put_cstr
                         addr_stack @a0, frame.mb
                         a1 = idx
-                        invoke msl_put_u32
+                        invoke put_u32
                         addr_stack @a0, frame.mb
                         addr.near @a1, .s_mrt_col
-                        invoke msl_put_cstr
+                        invoke put_cstr
                         addr_stack @a0, frame.mb
                         a1 = idx
-                        invoke msl_put_u32
+                        invoke put_u32
                         addr_stack @a0, frame.mb
                         addr.near @a1, .s_mrt_end
-                        invoke msl_put_cstr
+                        invoke put_cstr
                     end
                     idx += 1
                 end
                 addr_stack @a0, frame.mb
                 addr.near @a1, .s_hdr_fs1
-                invoke msl_put_cstr
+                invoke put_cstr
             else
                 addr_stack @a0, frame.mb
                 addr.near @a1, .s_hdr
-                invoke msl_put_cstr
+                invoke put_cstr
             end
 
             // Declare zero-initialized virtual register array: uint r[max_v+1]={};
             addr_stack @a0, frame.mb
             addr.near @a1, .s_rdecl
-            invoke msl_put_cstr
+            invoke put_cstr
             addr_stack @a0, frame.mb
             a1 = max_v
             a1 += 1
-            invoke msl_put_u32
+            invoke put_u32
             addr_stack @a0, frame.mb
             addr.near @a1, .s_rdecl_z
-            invoke msl_put_cstr
+            invoke put_cstr
 
             t0 = mem64[stack + frame.stage]
             if t0 == shir.SH_STAGE_COMPUTE then
                 addr_stack @a0, frame.mb
                 addr.near @a1, .s_lx_decl
-                invoke msl_put_cstr
+                invoke put_cstr
                 addr_stack @a0, frame.mb
                 a1:32 = mem32[ir + shir.ShaderIr.local_x]
                 if a1:32 == 0 then
                     a1 = 8
                 end
-                invoke msl_put_u32
+                invoke put_u32
                 addr_stack @a0, frame.mb
                 addr.near @a1, .s_lx_end
-                invoke msl_put_cstr
+                invoke put_cstr
             end
 
             // Optional threadgroup shared memory
@@ -1968,15 +1968,15 @@ msl_lower_shader_ir:
             if t0 ~= 0 then
                 addr_stack @a0, frame.mb
                 addr.near @a1, .s_lds_decl
-                invoke msl_put_cstr
+                invoke put_cstr
                 addr_stack @a0, frame.mb
                 a1 = mem64[stack + frame.shared_b]
                 a1 += 3
                 a1 >>= 2
-                invoke msl_put_u32
+                invoke put_u32
                 addr_stack @a0, frame.mb
                 addr.near @a1, .s_rdecl_end
-                invoke msl_put_cstr
+                invoke put_cstr
             end
 
             // Pass 1: lower each ShaderIrOp
@@ -1988,7 +1988,7 @@ msl_lower_shader_ir:
                 t0 += t1
                 addr_stack @a0, frame.mb
                 a1 = t0
-                invoke msl_lower_op
+                invoke lower_op
                 if r0 <s 0 then
                     goto .low_ret
                 end
@@ -1998,7 +1998,7 @@ msl_lower_shader_ir:
             // Close kernel function
             addr_stack @a0, frame.mb
             addr.near @a1, .s_footer
-            invoke msl_put_cstr
+            invoke put_cstr
 
             // Check overflow & NUL-terminate
             addr_stack @t0, frame.mb

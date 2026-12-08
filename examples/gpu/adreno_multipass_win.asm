@@ -618,7 +618,7 @@ render_multipass_frame:
         mov x1, 0
         add x2, sp, frame.spheres
         mov x3, SCENE_BYTES
-        bl gmem.gpu_buf_upload
+        bl gmem.buf_upload
         cbnz x0, .ret
 
         // Submit pre-recorded 3-pass + 2-barrier IB1 and wait!
@@ -686,14 +686,14 @@ main_entry:
 
         addr x0, g_arena
         addr x1, g_code_slab
-        bl gmem.gpu_arena_init
+        bl gmem.arena_init
         cbnz x0, .slab_fail
 
         addr x0, g_pool
         addr x1, g_data_slab
         addr x2, g_pool_blks
         mov w3, 32
-        bl gmem.gpu_pool_init
+        bl gmem.pool_init
         cbnz x0, .slab_fail
 
         // 4. Create all 3 compute pipelines + 4 KiB IB1 buffer from GpuArena (ASLR-safe PC-relative code_ptr!)
@@ -738,7 +738,7 @@ main_entry:
         mov x2, 64
         mov w3, gt.GPU_MEM_CMD_BUFFER
         addr x4, g_ib_buf
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .slab_fail
 
         // 5. Sub-allocate scene SSBO, 1 MiB HDR, 1 MiB bloom, 256 KiB BGRA8 FB, 64 B timestamps
@@ -747,7 +747,7 @@ main_entry:
         mov x2, 256
         mov w3, gt.GPU_MEM_STORAGE_BUF
         addr x4, g_scene_buf
-        bl gmem.gpu_pool_alloc
+        bl gmem.pool_alloc
         cbnz x0, .slab_fail
 
         addr x0, g_pool
@@ -755,7 +755,7 @@ main_entry:
         movi x2, 65536
         mov w3, gt.GPU_MEM_STORAGE_BUF
         addr x4, g_hdr_buf
-        bl gmem.gpu_pool_alloc
+        bl gmem.pool_alloc
         cbnz x0, .slab_fail
 
         addr x0, g_pool
@@ -763,7 +763,7 @@ main_entry:
         movi x2, 65536
         mov w3, gt.GPU_MEM_STORAGE_BUF
         addr x4, g_bloom_buf
-        bl gmem.gpu_pool_alloc
+        bl gmem.pool_alloc
         cbnz x0, .slab_fail
 
         addr x0, g_pool
@@ -771,7 +771,7 @@ main_entry:
         movi x2, 65536
         mov w3, gt.GPU_MEM_STORAGE_BUF
         addr x4, g_fb_buf
-        bl gmem.gpu_pool_alloc
+        bl gmem.pool_alloc
         cbnz x0, .slab_fail
 
         addr x0, g_pool
@@ -779,13 +779,13 @@ main_entry:
         mov x2, 64
         mov w3, gt.GPU_MEM_STORAGE_BUF
         addr x4, g_ts_buf
-        bl gmem.gpu_pool_alloc
+        bl gmem.pool_alloc
         cbnz x0, .slab_fail
 
         addr x0, g_ts_buf
         mov x1, 0
         mov x2, 64
-        bl gmem.gpu_buf_zero
+        bl gmem.buf_zero
         cbnz x0, .slab_fail
 
         // 6. Record reusable 3-pass + 2-barrier + 4-timestamp IB1 ONCE!
@@ -948,7 +948,7 @@ main_entry:
         mov x1, 0
         addr x2, g_ts_cpu
         mov x3, 40
-        bl gmem.gpu_buf_download
+        bl gmem.buf_download
         cbnz x0, .teardown_err
 
         addr x9, g_ts_cpu
@@ -1104,19 +1104,19 @@ main_entry:
         // Free pool buffers + verify coalescing + full WDDM slab_free & dev_close
         addr x0, g_pool
         addr x1, g_bloom_buf
-        bl gmem.gpu_pool_free
+        bl gmem.pool_free
         addr x0, g_pool
         addr x1, g_scene_buf
-        bl gmem.gpu_pool_free
+        bl gmem.pool_free
         addr x0, g_pool
         addr x1, g_ts_buf
-        bl gmem.gpu_pool_free
+        bl gmem.pool_free
         addr x0, g_pool
         addr x1, g_hdr_buf
-        bl gmem.gpu_pool_free
+        bl gmem.pool_free
         addr x0, g_pool
         addr x1, g_fb_buf
-        bl gmem.gpu_pool_free
+        bl gmem.pool_free
 
         addr x0, g_dev
         addr x1, g_data_slab

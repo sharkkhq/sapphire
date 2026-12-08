@@ -481,7 +481,7 @@ _start:
     lea rdi, [g_pm4]
     mov rsi, qword [g_ring_va]
     mov edx, RING_SIZE >> 2
-    call apm4.amd_pm4_init
+    call apm4.init
 
     // Diagnostic marker: WRITE_DATA 0x11112222 to g_work_va + 0x1010 before dispatch
     lea rdi, [g_pm4]
@@ -489,7 +489,7 @@ _start:
     add rsi, 0x1010
     mov edx, 0x11112222
     mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
-    call apm4.amd_pm4_emit_write_data32
+    call apm4.emit_write_data32
 
     // Pad to 32 dwords? No, dispatch + release_mem is > 32 dwords.
     // Wait: let's also add NO_SUBSTITUTE | PUBLIC on alloc flags below? No, check first!
@@ -515,7 +515,7 @@ _start:
 
     lea rdi, [g_pm4]
     lea rsi, [g_desc]
-    call acs.amd_cs_emit_dispatch
+    call acs.emit_dispatch
     test rax, rax
     jz .fail_pm4
 
@@ -527,7 +527,7 @@ _start:
     add rcx, 0x2010
     mov r8d, FENCE_VAL
     mov r9d, apm4r.GCR_GL2_WB
-    call apm4.amd_pm4_emit_release_mem
+    call apm4.emit_release_mem
     test rax, rax
     jz .fail_pm4
 

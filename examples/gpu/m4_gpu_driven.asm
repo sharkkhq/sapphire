@@ -122,20 +122,20 @@ _start:
         // 1. Init Metal on Apple M4
         add x0, sp, frame.ctx
         adrp x1, got_metal_procs
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .fail
 
         // 2. Allocate vis_buf (2048B), cnt_buf (64B), base triangle VB (3*32B=96B), and 128x128 RGBA8 target
         add x0, sp, frame.ctx
         add x1, sp, frame.vis_buf
         mov x2, 2048
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
         add x1, sp, frame.cnt_buf
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
         ldr x9, [sp, frame.cnt_buf + mtl.MetalBuf.cpu_ptr]
         str wzr, [x9]
@@ -143,7 +143,7 @@ _start:
         add x0, sp, frame.ctx
         add x1, sp, frame.vb
         mov x2, 96
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
         ldr x20, [sp, frame.vb + mtl.MetalBuf.cpu_ptr]
         adr x21, base_tri_vb
@@ -160,7 +160,7 @@ _start:
         mov x3, 128
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, gfx.MTL_USAGE_READ_RT
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         // 3. Stage 1: Compile & dispatch GPU culling compute shader (4 * 16 = 64 threads -> 16 visible!)
@@ -168,7 +168,7 @@ _start:
         add x1, sp, frame.cs_kern
         adr x2, cs_msl
         adr x3, s_fn_main
-        bl mtl.metal_compile_msl
+        bl mtl.compile_msl
         cbnz x0, .fail
 
         add x9, sp, frame.vis_buf
@@ -192,7 +192,7 @@ _start:
         add x0, sp, frame.ctx
         add x1, sp, frame.cs_kern
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .fail
 
         // Verify exact GPU atomic cull count == 16 (48 out of 64 culled!)
@@ -208,7 +208,7 @@ _start:
         adr x3, fs_msl
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, 0
-        bl gfx.metal_gfx_pipe_create
+        bl gfx.pipe_create
         cbnz x0, .fail
 
         add x9, sp, frame.col_tex
@@ -234,7 +234,7 @@ _start:
         add x2, sp, frame.draw
         add x3, sp, frame.vis_buf
         mov x4, x23                     // instance_count = 16 from GPU atomic counter!
-        bl gfx.metal_gfx_draw_instanced_sync
+        bl gfx.draw_instanced_sync
         cbnz x0, .fail
 
         // 5. Readback 128x128 RGBA8 and verify distinct non-black instances across all 4 quadrants!
@@ -242,7 +242,7 @@ _start:
         add x1, sp, frame.col_tex
         mov x2, x19
         mov x3, 128 * 4
-        bl gfx.metal_tex_readback
+        bl gfx.tex_readback
 
         // Sample cell centers: (col=0,row=3)->(16,16), (col=3,row=3)->(112,16), (col=0,row=0)->(16,112), (col=3,row=0)->(112,112)
         mov w24, 0xff000000             // clear color = black

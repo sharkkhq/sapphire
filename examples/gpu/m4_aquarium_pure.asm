@@ -68,7 +68,7 @@ _start:
         adrp x19, got_base              // x19 = MetalProcs*, x19 + 48 = DarwinProcs*
         add x0, sp, frame.mctx
         mov x1, x19
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .fail
 
         // 2. Allocate unified-memory buffers: fb (640*360*4), ubo (256B), dims (64B)
@@ -76,19 +76,19 @@ _start:
         add x1, sp, frame.buf_fb
         movz x2, AQ_FB_BYTES & 0xffff
         movk x2, (AQ_FB_BYTES >> 16) & 0xffff, lsl 16
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.mctx
         add x1, sp, frame.buf_ubo
         mov x2, 256
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.mctx
         add x1, sp, frame.buf_u
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
         ldr x9, [sp, frame.buf_u + mtl.MetalBuf.cpu_ptr]
         mov w10, AQ_W
@@ -106,7 +106,7 @@ _start:
         add x1, x1, x21, lsl 4
         add x0, sp, frame.mctx
         adr x3, s_fn_main
-        bl mtl.metal_compile_msl
+        bl mtl.compile_msl
         cbnz x0, .fail
         add x21, x21, 1
         cmp x21, AQ_COUNT
@@ -196,7 +196,7 @@ _start:
         add x1, sp, frame.kerns
         add x1, x1, x23, lsl 4
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .fail
 
         // Count color transitions to verify rich non-blank output
@@ -262,7 +262,7 @@ _start:
         add x1, sp, frame.kerns
         add x1, x1, x23, lsl 4
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .live_exit
 
         // Present to macOS window

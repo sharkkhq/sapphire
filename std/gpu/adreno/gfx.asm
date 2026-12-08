@@ -81,7 +81,7 @@ assert GfxDrawExt.SIZE == 40
 // Machine-Checkable Contracts
 // ============================================================================
 
-contract gfx_emit_tex_state
+contract emit_tex_state
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
@@ -89,7 +89,7 @@ contract gfx_emit_tex_state
     stack_net 0
 end
 
-contract gfx_emit_draw
+contract emit_draw
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x7, x9..x15, v0, v1, flags
@@ -97,7 +97,7 @@ contract gfx_emit_draw
     stack_net 0
 end
 
-contract gfx_emit_draw_ex
+contract emit_draw_ex
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x15, v0, v1, flags
@@ -111,10 +111,10 @@ end
 
 region text, align=4
 
-// gfx_emit_tex_state(x0=Pm4Stream*, x1=GfxDrawExt*) -> x0=1 ok / 0 invalid or overflow
+// emit_tex_state(x0=Pm4Stream*, x1=GfxDrawExt*) -> x0=1 ok / 0 invalid or overflow
 // Builds & loads A6XX_TEX_MEMOBJ (16 dwords/tex, ST6_SHADER=0) and A6XX_TEX_SAMP (4 dwords/tex,
 // ST6_CONSTANTS=1) via CP_LOAD_STATE6_FRAG(SB6_FS_TEX=4), plus TPL1_MODE_CNTL=0.
-gfx_emit_tex_state:
+emit_tex_state:
     frame save x30, x19..x25, locals(memobj: u32[64], samp: u32[16]) align 16
         cbz x0, .fail_no_rb
         cbz x1, .fail_no_rb
@@ -225,12 +225,12 @@ gfx_emit_tex_state:
         mov x0, x19
         movi w1, r3d.TPL1_MODE_CNTL_OFFSET
         mov w2, 2                   // ISAMMODE = GL (2), matching SP_MODE_CONTROL
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         cbz x0, .fail
         mov x0, x19
         movi w1, r3d.SP_PS_TSIZE_OFFSET
         mov w2, w21
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         cbz x0, .fail
 
         // If caller supplied a 64B-aligned GPU descriptor scratch buffer (validated upfront),
@@ -263,12 +263,12 @@ gfx_emit_tex_state:
         mov w3, r3d.ST6_SHADER
         ldr x4, [x20, GfxDrawExt.desc_gpu_va]
         mov w5, w21
-        bl pm4.pm4_emit_load_state6_indirect
+        bl pm4.emit_load_state6_indirect
         cbz x0, .fail
         mov x0, x19
         movi w1, r3d.SP_PS_SAMPLER_BASE_OFFSET
         ldr x2, [x20, GfxDrawExt.desc_gpu_va]
-        bl pm4.pm4_emit_pkt4_reg2
+        bl pm4.emit_pkt4_reg2
         cbz x0, .fail
 
         mov x0, x19
@@ -278,13 +278,13 @@ gfx_emit_tex_state:
         ldr x4, [x20, GfxDrawExt.desc_gpu_va]
         add x4, x4, 64
         mov w5, w21
-        bl pm4.pm4_emit_load_state6_indirect
+        bl pm4.emit_load_state6_indirect
         cbz x0, .fail
         mov x0, x19
         movi w1, r3d.SP_PS_TEXMEMOBJ_BASE_OFFSET
         ldr x2, [x20, GfxDrawExt.desc_gpu_va]
         add x2, x2, 64
-        bl pm4.pm4_emit_pkt4_reg2
+        bl pm4.emit_pkt4_reg2
         cbz x0, .fail
         b .ok
 
@@ -297,7 +297,7 @@ gfx_emit_tex_state:
         mov x4, x24                 // samp (4 dwords/unit)
         mov w5, w21
         lsl w6, w21, 2              // num_unit * 4 dwords
-        bl pm4.pm4_emit_load_state6_raw
+        bl pm4.emit_load_state6_raw
         cbz x0, .fail
         mov x0, x19
         mov w1, r3d.CP_LOAD_STATE6_FRAG
@@ -306,7 +306,7 @@ gfx_emit_tex_state:
         mov x4, x23                 // memobj (16 dwords/unit)
         mov w5, w21
         lsl w6, w21, 4              // num_unit * 16 dwords
-        bl pm4.pm4_emit_load_state6_raw
+        bl pm4.emit_load_state6_raw
         cbz x0, .fail
     .ok:
         mov x0, 1
@@ -319,15 +319,15 @@ gfx_emit_tex_state:
     end
     ret
 
-// gfx_emit_draw(x0=Pm4Stream*, x1=GfxDrawDesc*) -> x0=1 ok / 0 invalid or overflow (atomic)
-gfx_emit_draw:
+// emit_draw(x0=Pm4Stream*, x1=GfxDrawDesc*) -> x0=1 ok / 0 invalid or overflow (atomic)
+emit_draw:
     mov x2, 0
-    // fallthrough into gfx_emit_draw_ex
+    // fallthrough into emit_draw_ex
 
-// gfx_emit_draw_ex(x0=Pm4Stream*, x1=GfxDrawDesc*, x2=GfxDrawExt*_or_null) -> x0=1 ok / 0 fail (atomic)
+// emit_draw_ex(x0=Pm4Stream*, x1=GfxDrawDesc*, x2=GfxDrawExt*_or_null) -> x0=1 ok / 0 fail (atomic)
 // Emits complete Adreno A7xx direct-sysmem 3D rasterization state, optional TPL1 textures,
 // multi-varying VPC (4/8/12 varyings), 2 or 3 vertex attributes, RGBA8/BGRA8 swap, and draw!
-gfx_emit_draw_ex:
+emit_draw_ex:
     frame save x30, x19..x28, locals(ext_ptr: u64, nvars: u32, nattrs: u32, cswap: u32, tcnt: u32) align 16
         mov x19, x0                 // Pm4Stream*
         mov x20, x1                 // GfxDrawDesc*
@@ -521,311 +521,311 @@ gfx_emit_draw_ex:
         // 1. Direct sysmem render pass preamble: thread control, invalidate caches, disable draw states
         mov x0, x19
         movi w1, pm4r.CP_SET_THREAD_BR | pm4r.CP_THREAD_CONTROL_0_CONCURRENT_BIN_DISABLE_MASK
-        bl pm4.pm4_emit_thread_control
+        bl pm4.emit_thread_control
         mov x25, x0
 
         mov x0, x19
         mov w1, pm4r.CCU_INVALIDATE_COLOR
-        bl pm4.pm4_emit_event_write7_bare
+        bl pm4.emit_event_write7_bare
         and x25, x25, x0
 
         mov x0, x19
         mov w1, pm4r.CCU_INVALIDATE_DEPTH
-        bl pm4.pm4_emit_event_write7_bare
+        bl pm4.emit_event_write7_bare
         and x25, x25, x0
 
         mov x0, x19
         mov w1, pm4r.CACHE_INVALIDATE7
-        bl pm4.pm4_emit_event_write7_bare
+        bl pm4.emit_event_write7_bare
         and x25, x25, x0
 
         mov x0, x19
-        bl pm4.pm4_emit_wait_for_idle
+        bl pm4.emit_wait_for_idle
         and x25, x25, x0
 
         mov x0, x19
-        bl pm4.pm4_emit_disable_draw_states
+        bl pm4.emit_disable_draw_states
         and x25, x25, x0
 
         // Invalidate HLSQ shader state + WFI
         mov x0, x19
         movi w1, r3d.HLSQ_INVALIDATE_CMD_OFFSET
         movi w2, 0x0007ffff
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
-        bl pm4.pm4_emit_wait_for_idle
+        bl pm4.emit_wait_for_idle
         and x25, x25, x0
 
         // Switch CP into direct 3D sysmem mode + bypass visibility stream
         mov x0, x19
         mov w1, pm4r.RM6_DIRECT_RENDER
-        bl pm4.pm4_emit_set_marker
+        bl pm4.emit_set_marker
         and x25, x25, x0
 
         mov x0, x19
         mov w1, pm4r.CP_SET_VISIBILITY_OVERRIDE
         mov w2, 1
-        bl pm4.pm4_emit_pkt7_1
+        bl pm4.emit_pkt7_1
         and x25, x25, x0
 
         mov x0, x19
         mov w1, pm4r.CP_SET_MODE
         mov w2, 0
-        bl pm4.pm4_emit_pkt7_1
+        bl pm4.emit_pkt7_1
         and x25, x25, x0
 
         // 2. Direct sysmem binning & render control (A7xx)
         mov x0, x19
         movi w1, r3d.GRAS_BIN_CONTROL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_BIN_CONTROL_OFFSET
         mov w2, 0                               // A7xx direct sysmem: RM6_DIRECT_RENDER selects sysmem
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_UNKNOWN_8811_OFFSET
         mov w2, 0x10
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_UNKNOWN_8812_OFFSET
         mov w2, 0x3ff                           // A7xx: all buffers in sysmem
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_UNKNOWN_88F0_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_UNKNOWN_8E06_OFFSET
         movi w2, 0x02080000                     // A740/X1-85 magic reg
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_CCU_CNTL_OFFSET
         mov w2, (2 << 2) | (3 << 5)             // CONCURRENT_RESOLVE_2 | CONCURRENT_UNRESOLVE_FULL
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_BLIT_CLEAR_MODE_OFFSET
         mov w2, 0                               // CLEAR_MODE_SYSMEM
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_CCU_CNTL2_OFFSET
         movi w2, 0x180 << 23                    // CCU bypass: depth_off=0 (1.5MiB), color_off=1.5MiB (384KiB), FULL
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.SP_MODE_CONTROL_OFFSET
         mov w2, 5                               // CONSTANT_DEMOTION_ENABLE | ISAMMODE_GL(2)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_WINDOW_OFFSET_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_WINDOW_OFFSET2_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.SP_WINDOW_OFFSET_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.SP_TP_WINDOW_OFFSET_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.SP_PS_2D_WINDOW_OFFSET_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.SP_TP_RAS_MSAA_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.SP_TP_DEST_MSAA_CNTL_OFFSET
         mov w2, 4                               // MSAA_DISABLE
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.VFD_ADD_OFFSET_OFFSET
         mov w2, 1                               // VFD_ADD_OFFSET_VERTEX
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.PC_MODE_CNTL_OFFSET
         mov w2, 0x3f                            // A740/X1-85 PC_MODE_CNTL
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_UNKNOWN_8E09_OFFSET
         mov w2, 4
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.GRAS_UNKNOWN_8007_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_ALPHA_CONTROL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.VFD_MODE_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.RB_RENDER_CNTL_OFFSET
         mov w2, 0                               // TYPE_TILED=0, LR_TB=0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.GRAS_SU_RENDER_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.GRAS_SC_CNTL_OFFSET
         mov w2, 2                               // CCUSINGLECACHELINESIZE = 2 (bits [2:0])
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // Disable LRZ, FSR, MSAA (1x), dither, sRGB, sample counting
         mov x0, x19
         movi w1, r3d.GRAS_RAS_MSAA_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_DEST_MSAA_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_RAS_MSAA_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DEST_MSAA_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_LRZ_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_LRZ_CNTL2_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_LRZ_DEPTH_BUFFER_INFO_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_LRZ_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_FSR_CONFIG_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FSR_CONFIG_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_FSR_CONFIG_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_SAMPLE_COUNT_CONTROL_OFFSET
         mov w2, 1                               // disable sample counting
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DITHER_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_DITHER_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_SRGB_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_SRGB_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // 3. Hardware 3D Viewport (X=[0..W], Y=[H..0] top-down NDC->screen, Z=[0..1]) & Scissors
         mov x0, x19
         movi w1, r3d.GRAS_CL_CNTL_OFFSET
         mov w2, 1 << 6                          // ZERO_GB_SCALE_Z = 1 ([0, 1] Z clip space)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.GRAS_CL_GUARDBAND_CLIP_ADJ_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // Compute f32 half_w = width * 0.5, half_h = height * 0.5, -half_h
@@ -841,42 +841,42 @@ gfx_emit_draw_ex:
         mov x0, x19
         movi w1, r3d.GRAS_CL_VPORT_XOFFSET_0
         mov w2, w24
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_CL_VPORT_XSCALE_0
         mov w2, w24
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_CL_VPORT_YOFFSET_0
         mov w2, w26
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_CL_VPORT_YSCALE_0
         eor w2, w26, 0x80000000                 // -half_h (top-down screen Y)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_CL_VPORT_ZOFFSET_0
         mov w2, 0                               // 0.0f
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_CL_VPORT_ZSCALE_0
         movi w2, 0x3f800000                     // 1.0f
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_CL_Z_CLAMP_MIN_0
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_CL_Z_CLAMP_MAX_0
         movi w2, 0x3f800000
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // Scissors: TL=(0,0), BR=(width-1, height-1)
@@ -886,32 +886,32 @@ gfx_emit_draw_ex:
         mov x0, x19
         movi w1, r3d.GRAS_SC_WINDOW_SCISSOR_TL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SC_WINDOW_SCISSOR_BR_OFFSET
         mov w2, w24
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SC_VIEWPORT_SCISSOR_TL_0
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SC_VIEWPORT_SCISSOR_BR_0
         mov w2, w24
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SC_SCREEN_SCISSOR_TL_0
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SC_SCREEN_SCISSOR_BR_0
         mov w2, w24
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // Triangle setup / cull mode
@@ -925,80 +925,80 @@ gfx_emit_draw_ex:
         csel w2, w10, w2, eq
         mov x0, x19
         movi w1, r3d.GRAS_SU_CNTL_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.GRAS_SU_CONSERVATIVE_RAS_CNTL_OFF
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.PC_DGEN_SU_CONSERVATIVE_RAS_CNTL
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.PC_RASTER_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.PC_RASTER_CNTL_V2_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.PC_POLYGON_MODE_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_POLYGON_MODE2_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_UNKNOWN_8110_OFFSET
         mov w2, 2
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_FS_UNKNOWN_A9AA_OFFSET
         mov w2, 0                               // fs_disable = false
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // 4. Disable unused shader stages (HS, DS, GS)
         mov x0, x19
         movi w1, r3d.SP_HS_CONFIG_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_HS_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_DS_CONFIG_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_DS_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_GS_CONFIG_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_GS_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // 5. Vertex Fetch & Decode (VFD): 1 interleaved VB, 2 or 3 vec4 float attrs -> r0, r1 [, r2]
@@ -1007,99 +1007,99 @@ gfx_emit_draw_ex:
         orr w2, w2, w9, lsl 8                   // fetch_cnt = 1, decode_cnt = nattrs (2 or 3)
         mov x0, x19
         movi w1, r3d.VFD_CONTROL_0_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_CONTROL_1_OFFSET
         movi w2, 0xfcfcfcfc                     // all sysvals INVALID_REG
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_CONTROL_2_OFFSET
         movi w2, 0x0000fcfc
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_CONTROL_3_OFFSET
         movi w2, 0xfcfcfcfc
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_CONTROL_4_OFFSET
         mov w2, 0xfc
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_CONTROL_5_OFFSET
         mov w2, 0xfcfc
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_CONTROL_6_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_INDEX_OFFSET_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_INSTANCE_START_OFFSET_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // VFD_FETCH[0]: vertex buffer base, size, stride
         mov x0, x19
         movi w1, r3d.VFD_FETCH_0_BASE
         ldr x2, [x20, GfxDrawDesc.vb_gpu_va]
-        bl pm4.pm4_emit_pkt4_reg2
+        bl pm4.emit_pkt4_reg2
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_FETCH_0_SIZE
         ldr w2, [x20, GfxDrawDesc.vb_size]
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_FETCH_0_STRIDE
         ldr w2, [x20, GfxDrawDesc.vb_stride]
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // VFD_DECODE[0]: idx=0, off=0, FMT6_32_32_32_32_FLOAT (0x82), FLOAT=1 -> r0.xyzw
         mov x0, x19
         movi w1, r3d.VFD_DECODE_0_INSTR
         movi w2, (r3d.FMT6_32_32_32_32_FLOAT << 20) | (1 << 30) | (1 << 31)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_DECODE_0_STEP_RATE
         mov w2, 1
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // VFD_DECODE[1]: idx=0, off=16, FMT6_32_32_32_32_FLOAT (0x82), FLOAT=1 -> r1.xyzw
         mov x0, x19
         movi w1, r3d.VFD_DECODE_1_INSTR
         movi w2, (16 << 5) | (r3d.FMT6_32_32_32_32_FLOAT << 20) | (1 << 30) | (1 << 31)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_DECODE_1_STEP_RATE
         mov w2, 1
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.VFD_DEST_CNTL_0
         mov w2, 0xf | (0 << 4)                  // r0.xyzw
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_DEST_CNTL_1
         mov w2, 0xf | (4 << 4)                  // r1.xyzw
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         ldr w9, [sp, frame.nattrs]
@@ -1109,17 +1109,17 @@ gfx_emit_draw_ex:
         mov x0, x19
         movi w1, r3d.VFD_DECODE_2_INSTR
         movi w2, (32 << 5) | (r3d.FMT6_32_32_32_32_FLOAT << 20) | (1 << 30) | (1 << 31)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_DECODE_2_STEP_RATE
         mov w2, 1
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VFD_DEST_CNTL_2
         mov w2, 0xf | (8 << 4)                  // r2.xyzw
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
     .vfd_done:
 
@@ -1134,53 +1134,53 @@ gfx_emit_draw_ex:
         orr w2, w2, w3
         mov x0, x19
         movi w1, r3d.SP_VS_CTRL_REG0_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.SP_VS_OBJ_FIRST_EXEC_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_OBJ_START_OFFSET
         ldr x2, [x20, GfxDrawDesc.vs_gpu_va]
-        bl pm4.pm4_emit_pkt4_reg2
+        bl pm4.emit_pkt4_reg2
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_PVT_MEM_PARAM_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_PVT_MEM_ADDR_OFFSET
         mov x2, 0
-        bl pm4.pm4_emit_pkt4_reg2
+        bl pm4.emit_pkt4_reg2
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_PVT_MEM_SIZE_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_PVT_MEM_HW_STACK_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_VGPR_CONFIG_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_CONFIG_OFFSET
         mov w2, 0x100                           // ENABLED
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_INSTRLEN_OFFSET
         ldr w2, [x20, GfxDrawDesc.vs_instrlen]
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         ldr w2, [x20, GfxDrawDesc.vs_const_vec4s]
         add w2, w2, 3
@@ -1189,7 +1189,7 @@ gfx_emit_draw_ex:
         orr w2, w2, 0x100                       // HLSQ_VS_CNTL: constlen | ENABLED
         mov x0, x19
         movi w1, r3d.HLSQ_VS_CNTL_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // VS -> VPC outputs (parameterized for nvars = 4, 8, or 12!)
@@ -1202,12 +1202,12 @@ gfx_emit_draw_ex:
         mov x0, x19
         movi w1, r3d.SP_VS_OUT_0
         movi w2, (12 | (0xf << 8)) | ((8 | (0xf << 8)) << 16)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_VPC_DST_0
         mov w2, 0 | (4 << 8)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov w2, 2
         b .vs_prim_cntl
@@ -1215,19 +1215,19 @@ gfx_emit_draw_ex:
         mov x0, x19
         movi w1, r3d.SP_VS_OUT_0
         movi w2, (12 | (0xf << 8)) | ((16 | (0xf << 8)) << 16)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         cmp w28, 8
         b.ne .vs_out_12
         mov x0, x19
         movi w1, r3d.SP_VS_OUT_1
         movi w2, 8 | (0xf << 8)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_VPC_DST_0
         movi w2, 0 | (4 << 8) | (8 << 16)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov w2, 3
         b .vs_prim_cntl
@@ -1235,119 +1235,119 @@ gfx_emit_draw_ex:
         mov x0, x19
         movi w1, r3d.SP_VS_OUT_1
         movi w2, (20 | (0xf << 8)) | ((8 | (0xf << 8)) << 16)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_VS_VPC_DST_0
         movi w2, 0 | (4 << 8) | (8 << 16) | (12 << 24)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov w2, 4
     .vs_prim_cntl:
         mov x0, x19
         movi w1, r3d.SP_VS_PRIMITIVE_CNTL_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // VPC / PC linkage (STRIDE = nvars + 4, POSLOC = nvars)
         mov x0, x19
         movi w1, r3d.PC_PRIMITIVE_CNTL_0_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_PRIMITIVE_CNTL_0_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         add w2, w28, 4
         orr w2, w2, w28, lsl 8
         orr w2, w2, 0xff << 16                  // STRIDE_IN_VPC=nvars+4, POSITIONLOC=nvars, PSIZELOC=0xff
         mov x0, x19
         movi w1, r3d.VPC_VS_PACK_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         add w2, w28, 4                          // STRIDE_IN_VPC=nvars+4
         mov x0, x19
         movi w1, r3d.PC_VS_OUT_CNTL_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VS_CLIP_CNTL_OFFSET
         movi w2, 0x00ffff00                     // CLIP_MASK=0, DIST03=0xff, DIST47=0xff
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VS_CLIP_CNTL_V2_OFFSET
         movi w2, 0x00ffff00
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_VS_CL_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VS_LAYER_CNTL_OFFSET
         movi w2, 0x00ffffff                     // LAYERLOC=0xff, VIEWLOC=0xff, SHADINGRATELOC=0xff
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VS_LAYER_CNTL_V2_OFFSET
         movi w2, 0x00ffffff
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_VS_LAYER_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_CNTL_0_OFFSET
         movi w2, (0xff << 8) | (1 << 16) | (0xff << 24)
         orr w2, w2, w28                         // NUMNONPOSVAR=nvars, VARYING=1
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.PC_PS_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VARYING_INTERP_0
         mov w2, 0                               // smooth perspective interpolation for loc 0..15
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VARYING_PS_REPL_0
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov w2, -1
         lsl w2, w2, w28                         // enable varying locs 0..nvars-1 (0xfffffff0 / 0xffffff00 / 0xfffff000)
         mov x0, x19
         movi w1, r3d.VPC_VAR_DISABLE_0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VAR_DISABLE_0 + 1
         movi w2, 0xffffffff
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VAR_DISABLE_0 + 2
         movi w2, 0xffffffff
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VAR_DISABLE_0 + 3
         movi w2, 0xffffffff
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_SO_DISABLE_OFFSET
         mov w2, 1
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // 7. Fragment Shader (SP_FS_*, HLSQ_CONTROL_*, GRAS_CNTL, RB_RENDER_CONTROL0)
@@ -1361,68 +1361,68 @@ gfx_emit_draw_ex:
         orr w2, w2, w3
         mov x0, x19
         movi w1, r3d.SP_FS_CTRL_REG0_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         mov x0, x19
         movi w1, r3d.SP_FS_OBJ_FIRST_EXEC_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_OBJ_START_OFFSET
         ldr x2, [x20, GfxDrawDesc.fs_gpu_va]
-        bl pm4.pm4_emit_pkt4_reg2
+        bl pm4.emit_pkt4_reg2
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_PVT_MEM_PARAM_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_PVT_MEM_ADDR_OFFSET
         mov x2, 0
-        bl pm4.pm4_emit_pkt4_reg2
+        bl pm4.emit_pkt4_reg2
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_PVT_MEM_SIZE_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_PVT_MEM_HW_STACK_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_VGPR_CONFIG_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_PS_ALIASED_COMPONENTS_CTRL
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_PS_ALIASED_COMPONENTS
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_FS_UNKNOWN_A9AA_OFFSET
         mov w2, 0                               // fs_disable = false
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_PREFETCH_CNTL_OFFSET
         movi w2, (0x1ff << 6) | (0x1ff << 16)   // A7xx CONSTSLOTID=0x1ff, CONSTSLOTID4COORD=0x1ff
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_UNKNOWN_A9AE_OFFSET
         movi w2, 2 | (1 << 8) | (1 << 9)        // sysval_regs_count=2 (r0.xy ij) | UNK8 | UNK9
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         ldr w9, [sp, frame.tcnt]
         mov w2, 0x100                           // ENABLED
@@ -1430,7 +1430,7 @@ gfx_emit_draw_ex:
         orr w2, w2, w9, lsl 17                  // NSAMP = tex_count
         mov x0, x19
         movi w1, r3d.SP_FS_CONFIG_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // Optional TPL1 FS texture & sampler descriptors (when ext != 0 && tex_count > 0)
@@ -1438,13 +1438,13 @@ gfx_emit_draw_ex:
         cbz w9, .fs_tex_done
         mov x0, x19
         ldr x1, [sp, frame.ext_ptr]
-        bl gfx_emit_tex_state
+        bl emit_tex_state
         and x25, x25, x0
     .fs_tex_done:
         mov x0, x19
         movi w1, r3d.SP_FS_INSTRLEN_OFFSET
         ldr w2, [x20, GfxDrawDesc.fs_instrlen]
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         ldr w2, [x20, GfxDrawDesc.fs_const_vec4s]
         add w2, w2, 3
@@ -1453,161 +1453,161 @@ gfx_emit_draw_ex:
         orr w2, w2, 0x100                       // HLSQ_FS_CNTL: constlen | ENABLED
         mov x0, x19
         movi w1, r3d.HLSQ_FS_CNTL_OFFSET
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // FS barycentric interpolation inputs: IJ_PERSP_PIXEL in r0.x:r0.y!
         mov x0, x19
         movi w1, r3d.HLSQ_FS_CNTL_0_OFFSET
         mov w2, 1 | (1 << 1)                    // THREAD128 | VARYINGS
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_CONTROL_1_REG_OFFSET
         mov w2, 7                               // A7xx prim_alloc_threshold = 7
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_CONTROL_2_REG_OFFSET
         movi w2, 0xfcfcfcfc
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_CONTROL_3_REG_OFFSET
         movi w2, 0xfcfcfc00                     // IJ_PERSP_PIXEL = r0.x (0), others INVALID
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_CONTROL_4_REG_OFFSET
         movi w2, 0xfcfcfcfc
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_CONTROL_5_REG_OFFSET
         mov w2, 0xfcfc
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_CNTL_OFFSET
         mov w2, 1                               // IJ_PERSP_PIXEL = 1
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_RENDER_CONTROL0_OFFSET
         mov w2, 1 | (1 << 10)                   // IJ_PERSP_PIXEL | UNK10 (enable_varyings)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_RENDER_CONTROL1_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // 8. Color Output (MRT0 = linear RGBA8 from FS r1.xyzw)
         mov x0, x19
         movi w1, r3d.SP_FS_OUTPUT_CNTL0_OFFSET
         movi w2, 0xfcfcfc00                     // DEPTH/SAMPMASK/STENCILREF = INVALID
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_FS_OUTPUT_CNTL0_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_OUTPUT_CNTL1_OFFSET
         mov w2, 1                               // 1 MRT
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_FS_OUTPUT_CNTL1_OFFSET
         mov w2, 1                               // 1 MRT
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_RENDER_COMPONENTS_OFFSET
         mov w2, 0xf                             // RT0 RGBA
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_RENDER_COMPONENTS_OFFSET
         mov w2, 0xf
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_OUTPUT_0
         mov w2, 4                               // r1.x (full-precision vec4 RGBA output)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_FS_MRT_0
         mov w2, r3d.FMT6_8_8_8_8_UNORM
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.SP_BLEND_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_BLEND_CNTL_OFFSET
         movi w2, 0xffff << 16                   // sample_mask = 0xffff, blend off
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_MRT_CONTROL_0
         mov w2, 0xf << 7                        // COMPONENT_ENABLE = 0xf (RGBA)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_MRT_BUF_INFO_0
         ldr w9, [sp, frame.cswap]
         mov w2, r3d.FMT6_8_8_8_8_UNORM          // LINEAR, COLOR_SWAP[14:13] (0=RGBA8, 1=BGRA8)
         orr w2, w2, w9, lsl 13
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_MRT_PITCH_0
         ldr w2, [x20, GfxDrawDesc.color_pitch]
         lsr w2, w2, 6                           // pitch in 64-byte units
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_MRT_ARRAY_PITCH_0
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_MRT_BASE_0
         ldr x2, [x20, GfxDrawDesc.color_gpu_va]
-        bl pm4.pm4_emit_pkt4_reg2
+        bl pm4.emit_pkt4_reg2
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_MRT_BASE_GMEM_0
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         // 9. Optional Hardware Z32_FLOAT Depth Buffer (FUNC_LESS + Z write)
         mov x0, x19
         movi w1, r3d.RB_STENCIL_CONTROL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SU_STENCIL_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DEPTH_PLANE_CNTL_OFFSET
         mov w2, 0                               // EARLY_Z
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SU_DEPTH_PLANE_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
 
         ldr x9, [x20, GfxDrawDesc.depth_gpu_va]
@@ -1617,65 +1617,65 @@ gfx_emit_draw_ex:
         mov x0, x19
         movi w1, r3d.RB_DEPTH_CNTL_OFFSET
         mov w2, 1 | (1 << 1) | (r3d.FUNC_LESS << 2) | (1 << 6)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SU_DEPTH_CNTL_OFFSET
         mov w2, 1
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DEPTH_BUFFER_INFO_OFFSET
         mov w2, r3d.DEPTH6_32 | (3 << 5)        // A7xx Z32_FLOAT + TILE6_3 (macrotiled; HW depth requires TILE6_3)
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SU_DEPTH_BUFFER_INFO_OFFSET
         mov w2, r3d.DEPTH6_32
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DEPTH_BUFFER_PITCH_OFFSET
         ldr w2, [x20, GfxDrawDesc.depth_pitch]
         lsr w2, w2, 6
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DEPTH_BUFFER_ARRAY_PITCH_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DEPTH_BUFFER_BASE_OFFSET
         ldr x2, [x20, GfxDrawDesc.depth_gpu_va]
-        bl pm4.pm4_emit_pkt4_reg2
+        bl pm4.emit_pkt4_reg2
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DEPTH_BUFFER_BASE_GMEM_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         b .depth_done
     .no_depth:
         mov x0, x19
         movi w1, r3d.RB_DEPTH_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SU_DEPTH_CNTL_OFFSET
         mov w2, 0
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DEPTH_BUFFER_INFO_OFFSET
         mov w2, r3d.DEPTH6_NONE
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.GRAS_SU_DEPTH_BUFFER_INFO_OFFSET
         mov w2, r3d.DEPTH6_NONE
-        bl pm4.pm4_emit_pkt4_reg1
+        bl pm4.emit_pkt4_reg1
         and x25, x25, x0
     .depth_done:
 
@@ -1687,7 +1687,7 @@ gfx_emit_draw_ex:
         mov w2, r3d.SB6_VS_SHADER
         mov w3, 0
         ldr x4, [x20, GfxDrawDesc.vs_consts_ptr]
-        bl pm4.pm4_emit_load_state6_stage
+        bl pm4.emit_load_state6_stage
         and x25, x25, x0
     .no_vs_c:
         ldr w5, [x20, GfxDrawDesc.fs_const_upload_vec4s]
@@ -1697,7 +1697,7 @@ gfx_emit_draw_ex:
         mov w2, r3d.SB6_FS_SHADER
         mov w3, 0
         ldr x4, [x20, GfxDrawDesc.fs_consts_ptr]
-        bl pm4.pm4_emit_load_state6_stage
+        bl pm4.emit_load_state6_stage
         and x25, x25, x0
     .no_fs_c:
 
@@ -1708,7 +1708,7 @@ gfx_emit_draw_ex:
         movi w1, r3d.DI_PT_TRILIST | (r3d.DI_SRC_SEL_AUTO_INDEX << 6) | (r3d.DI_VIS_IGNORE << 8)
         mov w2, 1                               // 1 instance
         ldr w3, [x20, GfxDrawDesc.vertex_count]
-        bl pm4.pm4_emit_draw_indx_offset
+        bl pm4.emit_draw_indx_offset
         and x25, x25, x0
         b .post_draw
     .draw_indexed:
@@ -1717,32 +1717,32 @@ gfx_emit_draw_ex:
         mov w2, 1
         ldr w3, [x20, GfxDrawDesc.vertex_count]
         mov w5, w3                              // max_indices = index_count
-        bl pm4.pm4_emit_draw_indx_offset_dma
+        bl pm4.emit_draw_indx_offset_dma
         and x25, x25, x0
 
     .post_draw:
         // 12. Flush RB CCU color & depth caches to sysmem + WMW + WFI
         mov x0, x19
         mov w1, pm4r.CCU_FLUSH_COLOR
-        bl pm4.pm4_emit_event_write7_bare
+        bl pm4.emit_event_write7_bare
         and x25, x25, x0
 
         mov x0, x19
         mov w1, pm4r.CCU_FLUSH_DEPTH
-        bl pm4.pm4_emit_event_write7_bare
+        bl pm4.emit_event_write7_bare
         and x25, x25, x0
 
         mov x0, x19
         mov w1, pm4r.CACHE_FLUSH7
-        bl pm4.pm4_emit_event_write7_bare
+        bl pm4.emit_event_write7_bare
         and x25, x25, x0
 
         mov x0, x19
-        bl pm4.pm4_emit_wait_mem_writes
+        bl pm4.emit_wait_mem_writes
         and x25, x25, x0
 
         mov x0, x19
-        bl pm4.pm4_emit_wait_for_idle
+        bl pm4.emit_wait_for_idle
         and x25, x25, x0
 
         cbz x25, .fail

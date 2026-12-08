@@ -111,13 +111,13 @@ print_hex:
 
 _start:
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_open_auto
+    call amdgpu.open_auto
     test rax, rax
     jnz .fail_open
 
     lea rdi, [rel g_dev]
     lea rsi, [rel g_ts]
-    call amdgpu.amdgpu_query_timestamp
+    call amdgpu.query_timestamp
     test rax, rax
     jnz .fail_ts
 
@@ -181,13 +181,13 @@ _start:
     call print_cstr
 
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_close
+    call amdgpu.close
     xor edi, edi
     call linux.exit
 
 .fail_ts:
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_close
+    call amdgpu.close
     mov edi, 2
     call linux.exit
 

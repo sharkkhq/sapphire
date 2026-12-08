@@ -650,7 +650,7 @@ record_multi_obj_ib:
         mov rsi, [rcx + rax + gt.GpuBuffer.cpu_va]
         lea rdi, [rel g_pm4]
         mov edx, IB_BYTES >> 2
-        call apm4.amd_pm4_init
+        call apm4.init
         test rax, rax
         jz .fail
 
@@ -660,7 +660,7 @@ record_multi_obj_ib:
         shl eax, 6
         add rsi, rax
         lea rdi, [rel g_pm4]
-        call agfx.amd_gfx_emit_timestamp
+        call agfx.emit_timestamp
         test rax, rax
         jz .fail
 
@@ -705,7 +705,7 @@ record_multi_obj_ib:
 
         lea rdi, [rel g_pm4]
         lea rsi, [rel g_desc]
-        call agfx.amd_gfx_emit_draw
+        call agfx.emit_draw
         test rax, rax
         jz .fail
 
@@ -720,7 +720,7 @@ record_multi_obj_ib:
         xor edx, edx                // keep PS uniform bound
         mov ecx, 36
         mov r8, r14                 // idx_gpu_va
-        call agfx.amd_gfx_emit_draw_fast
+        call agfx.emit_draw_fast
         test rax, rax
         jz .fail
         add r13, 64
@@ -735,18 +735,18 @@ record_multi_obj_ib:
         add eax, 8
         add rsi, rax
         lea rdi, [rel g_pm4]
-        call agfx.amd_gfx_emit_end_pass
+        call agfx.emit_end_pass
         test rax, rax
         jz .fail
 
         lea rdi, [rel g_pm4]
         mov esi, 8
-        call apm4.amd_pm4_emit_pad_align
+        call apm4.emit_pad_align
         test rax, rax
         jz .fail
 
         lea rdi, [rel g_pm4]
-        call apm4.amd_pm4_len_bytes
+        call apm4.len_bytes
         jmp .done
     .fail:
         xor eax, eax
@@ -832,11 +832,11 @@ _start:
     test rsi, rsi
     jz .open_auto
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_open_path
+    call amdgpu.open_path
     jmp .open_chk
 .open_auto:
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_open_auto
+    call amdgpu.open_auto
 .open_chk:
     test rax, rax
     jnz .fail1
@@ -866,13 +866,13 @@ _start:
     mov esi, 20971520               // 20 MiB host-visible GTT slab
     mov edx, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF | gt.GPU_MEM_SHADER_CODE
     lea rcx, [rel g_slab]
-    call amdgpu.amdgpu_bo_alloc
+    call amdgpu.bo_alloc
     test rax, rax
     jnz .fail2
 
     lea rdi, [rel g_arena]
     lea rsi, [rel g_slab]
-    call gmem.gpu_arena_init
+    call gmem.arena_init
     test rax, rax
     jnz .fail3
 
@@ -882,43 +882,43 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_CMD_BUFFER
     lea r8, [rel g_gfx_ib + 0]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, IB_BYTES
     mov edx, 256
     mov ecx, gt.GPU_MEM_CMD_BUFFER
     lea r8, [rel g_gfx_ib + gt.GpuBuffer.SIZE]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 16384
     mov edx, 256
     mov ecx, gt.GPU_MEM_CMD_BUFFER
     lea r8, [rel g_cs_ib]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, MAX_OBJECTS * 64
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_mvp_buf + 0]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, MAX_OBJECTS * 64
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_mvp_buf + gt.GpuBuffer.SIZE]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 256
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_fs_unif_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 256
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_ts_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     mov rdi, [rel g_ts_buf + gt.GpuBuffer.cpu_va]
     mov esi, 256
     call mem.zero
@@ -928,73 +928,73 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_tex_tbl_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, TEX_BYTES
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_tex_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, vs_bin.SIZE
     mov edx, 256
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_vs_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, fs_bin.SIZE
     mov edx, 256
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_fs_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, alu_cs_bin.SIZE
     mov edx, 256
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_alu_cs_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, bw_cs_bin.SIZE
     mov edx, 256
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_bw_cs_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 24 * 32
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_vb_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 36 * 4
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_idx_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 1048576                // 1 MiB ALU compute output (262,144 u32 lanes)
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_alu_out_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, RT_BYTES
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_rt_fb + 0]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, RT_BYTES
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_rt_fb + gt.GpuBuffer.SIZE]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, RT_BYTES
     mov edx, 65536
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_rt_zb]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail3
 
@@ -1003,37 +1003,37 @@ _start:
     xor esi, esi
     lea rdx, [rel vs_bin]
     mov ecx, vs_bin.SIZE
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     lea rdi, [rel g_fs_buf]
     xor esi, esi
     lea rdx, [rel fs_bin]
     mov ecx, fs_bin.SIZE
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     lea rdi, [rel g_alu_cs_buf]
     xor esi, esi
     lea rdx, [rel alu_cs_bin]
     mov ecx, alu_cs_bin.SIZE
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     lea rdi, [rel g_bw_cs_buf]
     xor esi, esi
     lea rdx, [rel bw_cs_bin]
     mov ecx, bw_cs_bin.SIZE
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     lea rdi, [rel g_vb_buf]
     xor esi, esi
     lea rdx, [rel cube_verts_24]
     mov ecx, 24 * 32
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     lea rdi, [rel g_idx_buf]
     xor esi, esi
     lea rdx, [rel cube_idx_36]
     mov ecx, 36 * 4
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     lea rdi, [rel g_fs_unif_buf]
     xor esi, esi
     lea rdx, [rel pbr_unifs]
     mov ecx, 32
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
 
     mov rdi, [rel g_tex_buf + gt.GpuBuffer.cpu_va]
     call gen_tile_texture
@@ -1043,7 +1043,7 @@ _start:
     mov ecx, TEX_H
     mov r8d, agfx.AMD_TEX_FILTER_BILINEAR
     xor r9d, r9d
-    call agfx.amd_gfx_write_tex_desc
+    call agfx.write_tex_desc
     test rax, rax
     jz .fail3
 
@@ -1086,13 +1086,13 @@ _start:
     mov rcx, [rel g_gfx_ib + 0 + gt.GpuBuffer.gpu_va]
     mov r8d, [rel g_gfx_ib_bytes + 0]
     lea r9, [rel g_seq + 0]
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     lea rdi, [rel g_dev]
     xor esi, esi
     xor edx, edx
     mov rcx, [rel g_seq + 0]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
 
     // Timed uncapped async 2-slot run: g_num_frames frames!
     mov qword [rel g_gpu_ticks_sum], 0
@@ -1117,7 +1117,7 @@ _start:
     xor edx, edx
     mov rcx, [rel g_seq + rbx * 8]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
     test rax, rax
     jnz .fail5
     mov r8, [rel g_ts_buf + gt.GpuBuffer.cpu_va]
@@ -1160,7 +1160,7 @@ _start:
     lea rdi, [rel g_dev]
     xor esi, esi
     xor edx, edx
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     test rax, rax
     jnz .fail5
     mov dword [rel g_in_flight + rbx * 4], 1
@@ -1179,7 +1179,7 @@ _start:
     xor edx, edx
     mov rcx, [rel g_seq + rbx * 8]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
     mov r8, [rel g_ts_buf + gt.GpuBuffer.cpu_va]
     mov eax, ebx
     shl eax, 6
@@ -1308,7 +1308,7 @@ _start:
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_cs_ib + gt.GpuBuffer.cpu_va]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
     lea rdi, [rel g_cs_desc]
     mov esi, acs.AmdCsDispatchDesc.SIZE
     call mem.zero
@@ -1330,16 +1330,16 @@ _start:
 .alu_ib_lp:
     lea rdi, [rel g_pm4]
     lea rsi, [rel g_cs_desc]
-    call acs.amd_cs_emit_dispatch
+    call acs.emit_dispatch
     lea rdi, [rel g_pm4]
-    call acs.amd_cs_emit_barrier
+    call acs.emit_barrier
     sub r12d, 1
     jnz .alu_ib_lp
     lea rdi, [rel g_pm4]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     lea rdi, [rel g_pm4]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov [rel g_cs_ib_bytes], eax
 
     // 2a. Solo GFX time (g_conc_iters submissions on GFX ring 0)
@@ -1353,7 +1353,7 @@ _start:
     mov rcx, [rel g_gfx_ib + 0 + gt.GpuBuffer.gpu_va]
     mov r8d, [rel g_gfx_ib_bytes + 0]
     lea r9, [rel g_seq + 0]
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     sub r12d, 1
     jnz .s2_gfx
     lea rdi, [rel g_dev]
@@ -1361,7 +1361,7 @@ _start:
     xor edx, edx
     mov rcx, [rel g_seq + 0]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
     call now_mono_ns
     sub rax, [rel g_t0_ns]
     mov [rel g_s2_gfx_ns], rax
@@ -1377,7 +1377,7 @@ _start:
     mov rcx, [rel g_cs_ib + gt.GpuBuffer.gpu_va]
     mov r8d, [rel g_cs_ib_bytes]
     lea r9, [rel g_seq + 8]
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     sub r12d, 1
     jnz .s2_cs
     lea rdi, [rel g_dev]
@@ -1385,7 +1385,7 @@ _start:
     xor edx, edx
     mov rcx, [rel g_seq + 8]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
     call now_mono_ns
     sub rax, [rel g_t0_ns]
     mov [rel g_s2_cs_ns], rax
@@ -1401,14 +1401,14 @@ _start:
     mov rcx, [rel g_gfx_ib + 0 + gt.GpuBuffer.gpu_va]
     mov r8d, [rel g_gfx_ib_bytes + 0]
     lea r9, [rel g_seq + 0]
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     lea rdi, [rel g_dev]
     mov esi, drm.AMDGPU_HW_IP_COMPUTE // Async Compute ring 0!
     xor edx, edx
     mov rcx, [rel g_cs_ib + gt.GpuBuffer.gpu_va]
     mov r8d, [rel g_cs_ib_bytes]
     lea r9, [rel g_seq + 8]
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     sub r12d, 1
     jnz .s2_both
     lea rdi, [rel g_dev]
@@ -1416,13 +1416,13 @@ _start:
     xor edx, edx
     mov rcx, [rel g_seq + 0]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
     lea rdi, [rel g_dev]
     mov esi, drm.AMDGPU_HW_IP_COMPUTE
     xor edx, edx
     mov rcx, [rel g_seq + 8]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
     call now_mono_ns
     sub rax, [rel g_t0_ns]
     mov [rel g_s2_both_ns], rax
@@ -1478,14 +1478,14 @@ _start:
     mov esi, VRAM_BUF_B
     mov edx, gt.GPU_MEM_DEVICE_LOCAL | gt.GPU_MEM_STORAGE_BUF
     lea rcx, [rel g_vram_a]
-    call amdgpu.amdgpu_bo_alloc
+    call amdgpu.bo_alloc
     test rax, rax
     jnz .fail6
     lea rdi, [rel g_dev]
     mov esi, VRAM_BUF_B
     mov edx, gt.GPU_MEM_DEVICE_LOCAL | gt.GPU_MEM_STORAGE_BUF
     lea rcx, [rel g_vram_b]
-    call amdgpu.amdgpu_bo_alloc
+    call amdgpu.bo_alloc
     test rax, rax
     jnz .fail6
 
@@ -1493,20 +1493,20 @@ _start:
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_cs_ib + gt.GpuBuffer.cpu_va]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_vram_a + gt.GpuSlab.gpu_va]
     mov edx, VRAM_BUF_B
     mov ecx, 0x12345678
     mov r8d, apm4r.PM4_SHADER_TYPE_COMPUTE
-    call apm4.amd_pm4_emit_dma_fill32
+    call apm4.emit_dma_fill32
     lea rdi, [rel g_pm4]
-    call acs.amd_cs_emit_barrier
+    call acs.emit_barrier
 
     // Hardware GPU start timestamp -> ts_buf + 0
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_ts_buf + gt.GpuBuffer.gpu_va]
-    call agfx.amd_gfx_emit_timestamp
+    call agfx.emit_timestamp
 
     lea rdi, [rel g_cs_desc]
     mov esi, acs.AmdCsDispatchDesc.SIZE
@@ -1530,9 +1530,9 @@ _start:
 .vbw_lp:
     lea rdi, [rel g_pm4]
     lea rsi, [rel g_cs_desc]
-    call acs.amd_cs_emit_dispatch
+    call acs.emit_dispatch
     lea rdi, [rel g_pm4]
-    call acs.amd_cs_emit_barrier
+    call acs.emit_barrier
     sub r12d, 1
     jnz .vbw_lp
 
@@ -1540,12 +1540,12 @@ _start:
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_ts_buf + gt.GpuBuffer.gpu_va]
     add rsi, 8
-    call agfx.amd_gfx_emit_timestamp
+    call agfx.emit_timestamp
     lea rdi, [rel g_pm4]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     lea rdi, [rel g_pm4]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov r8d, eax
 
     lea rdi, [rel g_dev]
@@ -1553,13 +1553,13 @@ _start:
     xor edx, edx
     mov rcx, [rel g_cs_ib + gt.GpuBuffer.gpu_va]
     lea r9, [rel g_seq + 8]
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     lea rdi, [rel g_dev]
     mov esi, drm.AMDGPU_HW_IP_COMPUTE
     xor edx, edx
     mov rcx, [rel g_seq + 8]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
 
     // VRAM Compute GB/s * 10 = (total_bytes * gpu_freq_khz / 100_000) / ticks
     // 2 GiB = 2,147,483,648 bytes: bytes * freq_khz / 100_000 / ticks
@@ -1583,10 +1583,10 @@ _start:
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_cs_ib + gt.GpuBuffer.cpu_va]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_ts_buf + gt.GpuBuffer.gpu_va]
-    call agfx.amd_gfx_emit_timestamp
+    call agfx.emit_timestamp
     mov r12d, VRAM_PASSES
 .vdma_lp:
     lea rdi, [rel g_pm4]
@@ -1594,20 +1594,20 @@ _start:
     mov edx, VRAM_BUF_B
     mov ecx, 0xcafebabe
     mov r8d, apm4r.PM4_SHADER_TYPE_COMPUTE
-    call apm4.amd_pm4_emit_dma_fill32
+    call apm4.emit_dma_fill32
     sub r12d, 1
     jnz .vdma_lp
     lea rdi, [rel g_pm4]
-    call acs.amd_cs_emit_barrier
+    call acs.emit_barrier
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_ts_buf + gt.GpuBuffer.gpu_va]
     add rsi, 8
-    call agfx.amd_gfx_emit_timestamp
+    call agfx.emit_timestamp
     lea rdi, [rel g_pm4]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     lea rdi, [rel g_pm4]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov r8d, eax
 
     lea rdi, [rel g_dev]
@@ -1615,13 +1615,13 @@ _start:
     xor edx, edx
     mov rcx, [rel g_cs_ib + gt.GpuBuffer.gpu_va]
     lea r9, [rel g_seq + 8]
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     lea rdi, [rel g_dev]
     mov esi, drm.AMDGPU_HW_IP_COMPUTE
     xor edx, edx
     mov rcx, [rel g_seq + 8]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
 
     mov r8, [rel g_ts_buf + gt.GpuBuffer.cpu_va]
     mov rcx, [r8 + 8]
@@ -1644,14 +1644,14 @@ _start:
     mov esi, GTT_BUF_B
     mov edx, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF
     lea rcx, [rel g_gtt_a]
-    call amdgpu.amdgpu_bo_alloc
+    call amdgpu.bo_alloc
     test rax, rax
     jnz .fail6
     lea rdi, [rel g_dev]
     mov esi, GTT_BUF_B
     mov edx, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF
     lea rcx, [rel g_gtt_b]
-    call amdgpu.amdgpu_bo_alloc
+    call amdgpu.bo_alloc
     test rax, rax
     jnz .fail6
 
@@ -1659,18 +1659,18 @@ _start:
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_cs_ib + gt.GpuBuffer.cpu_va]
     mov edx, 4096
-    call apm4.amd_pm4_init
+    call apm4.init
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_gtt_a + gt.GpuSlab.gpu_va]
     mov edx, GTT_BUF_B
     mov ecx, 0x11223344
     mov r8d, apm4r.PM4_SHADER_TYPE_COMPUTE
-    call apm4.amd_pm4_emit_dma_fill32
+    call apm4.emit_dma_fill32
     lea rdi, [rel g_pm4]
-    call acs.amd_cs_emit_barrier
+    call acs.emit_barrier
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_ts_buf + gt.GpuBuffer.gpu_va]
-    call agfx.amd_gfx_emit_timestamp
+    call agfx.emit_timestamp
 
     mov dword [rel g_cs_desc + acs.AmdCsDispatchDesc.grid_x], GTT_BUF_B >> 10
     mov rax, [rel g_gtt_a + gt.GpuSlab.gpu_va]
@@ -1683,20 +1683,20 @@ _start:
 .gbw_lp:
     lea rdi, [rel g_pm4]
     lea rsi, [rel g_cs_desc]
-    call acs.amd_cs_emit_dispatch
+    call acs.emit_dispatch
     lea rdi, [rel g_pm4]
-    call acs.amd_cs_emit_barrier
+    call acs.emit_barrier
     sub r12d, 1
     jnz .gbw_lp
     lea rdi, [rel g_pm4]
     mov rsi, [rel g_ts_buf + gt.GpuBuffer.gpu_va]
     add rsi, 8
-    call agfx.amd_gfx_emit_timestamp
+    call agfx.emit_timestamp
     lea rdi, [rel g_pm4]
     mov esi, 8
-    call apm4.amd_pm4_emit_pad_align
+    call apm4.emit_pad_align
     lea rdi, [rel g_pm4]
-    call apm4.amd_pm4_len_bytes
+    call apm4.len_bytes
     mov r8d, eax
 
     lea rdi, [rel g_dev]
@@ -1704,13 +1704,13 @@ _start:
     xor edx, edx
     mov rcx, [rel g_cs_ib + gt.GpuBuffer.gpu_va]
     lea r9, [rel g_seq + 8]
-    call amdgpu.amdgpu_submit_ib
+    call amdgpu.submit_ib
     lea rdi, [rel g_dev]
     mov esi, drm.AMDGPU_HW_IP_COMPUTE
     xor edx, edx
     mov rcx, [rel g_seq + 8]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
-    call amdgpu.amdgpu_wait_cs
+    call amdgpu.wait_cs
 
     // Verify exact XOR output on CPU at start, middle, and end of 32 MiB GTT buffer!
     mov r8, [rel g_gtt_b + gt.GpuSlab.cpu_va]
@@ -1760,21 +1760,21 @@ _start:
     // Cleanup all slabs cleanly
     lea rdi, [rel g_dev]
     lea rsi, [rel g_gtt_b]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_gtt_a]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_vram_b]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_vram_a]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_close
+    call amdgpu.close
     xor edi, edi
     call linux.exit
 
@@ -1791,26 +1791,26 @@ _start:
     mov r12d, edi
     lea rdi, [rel g_dev]
     lea rsi, [rel g_gtt_b]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_gtt_a]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_vram_b]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_vram_a]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
-    call amdgpu.amdgpu_bo_free
+    call amdgpu.bo_free
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_close
+    call amdgpu.close
     mov edi, r12d
     call linux.exit
 .fail2:
     lea rdi, [rel g_dev]
-    call amdgpu.amdgpu_close
+    call amdgpu.close
     mov edi, 2
     call linux.exit
 .fail1:

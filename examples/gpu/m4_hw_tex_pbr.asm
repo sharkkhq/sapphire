@@ -213,7 +213,7 @@ _start:
         // 2. Init Metal device + queue on Apple M4
         add x0, sp, frame.ctx
         adrp x1, got_metal_procs
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .fail
 
         // 3. Allocate 256x256 color/depth targets and 64x64 albedo texture
@@ -223,7 +223,7 @@ _start:
         mov x3, IMG_H
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, gfx.MTL_USAGE_READ_RT
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
@@ -232,7 +232,7 @@ _start:
         mov x3, IMG_H
         mov x4, gfx.MTL_PF_DEPTH32_FLOAT
         mov x5, gfx.MTL_USAGE_RENDER_TGT
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
@@ -241,32 +241,32 @@ _start:
         mov x3, TEX_H
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, gfx.MTL_USAGE_SHADER_READ
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
         add x1, sp, frame.alb_tex
         add x2, x19, 0x70000
         mov x3, TEX_W * 4
-        bl gfx.metal_tex_upload
+        bl gfx.tex_upload
 
         // 4. Allocate & populate VB (36*32=1152B), VS uniforms (64B), FS uniforms (64B)
         add x0, sp, frame.ctx
         add x1, sp, frame.vb
         mov x2, 1152
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
         add x1, sp, frame.vs_u
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
         add x1, sp, frame.fs_u
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         ldr x20, [sp, frame.vb + mtl.MetalBuf.cpu_ptr]
@@ -301,7 +301,7 @@ _start:
         adr x3, fs_msl
         mov x4, gfx.MTL_PF_RGBA8_UNORM
         mov x5, gfx.MTL_PF_DEPTH32_FLOAT
-        bl gfx.metal_gfx_pipe_create
+        bl gfx.pipe_create
         cbnz x0, .fail
 
         add x9, sp, frame.col_tex
@@ -332,7 +332,7 @@ _start:
         add x0, sp, frame.ctx
         add x1, sp, frame.pipe
         add x2, sp, frame.draw
-        bl gfx.metal_gfx_draw_sync
+        bl gfx.draw_sync
         cbnz x0, .fail
 
         // 6. Readback 256x256 RGBA8 and verify BOTH warm (R > B+20) AND cool (B > R+20) PBR lit tiles!
@@ -340,7 +340,7 @@ _start:
         add x1, sp, frame.col_tex
         mov x2, x19
         mov x3, IMG_W * 4
-        bl gfx.metal_tex_readback
+        bl gfx.tex_readback
 
         movz w20, 0x1410
         movk w20, 0xff1e, lsl 16

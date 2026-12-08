@@ -76,7 +76,7 @@ _start:
 
         add x0, sp, frame.arena
         add x1, sp, frame.slab
-        bl gmem.gpu_arena_init
+        bl gmem.arena_init
         cbnz x0, .fail
 
         add x0, sp, frame.arena
@@ -84,7 +84,7 @@ _start:
         mov x2, 64
         mov w3, gt.GPU_MEM_CMD_BUFFER
         add x4, sp, frame.b_ib
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.arena
@@ -92,7 +92,7 @@ _start:
         mov x2, 64
         mov w3, gt.GPU_MEM_STORAGE_BUF
         add x4, sp, frame.b_fb
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .fail
 
         adr x9, sh_msl

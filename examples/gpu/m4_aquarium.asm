@@ -64,7 +64,7 @@ aq_init:
         // 1. Initialize Metal device + queue on Apple M4
         mov x0, x19                     // &state->ctx (offset 0)
         mov x1, x20
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .ai_err
 
         // 2. Allocate unified-memory buffers: fb (w*h*4), ubo (256B), dims (64B)
@@ -72,19 +72,19 @@ aq_init:
         lsl x2, x2, 2
         mov x0, x19
         add x1, x19, AqState.buf_fb
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .ai_err
 
         mov x0, x19
         add x1, x19, AqState.buf_ubo
         mov x2, 256
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .ai_err
 
         mov x0, x19
         add x1, x19, AqState.buf_u
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .ai_err
 
         // Populate uniform dims {width, height} into buf_u
@@ -103,7 +103,7 @@ aq_init:
         add x1, x1, x10
         mov x0, x19
         adr x3, s_fn_main
-        bl mtl.metal_compile_msl
+        bl mtl.compile_msl
         cbnz x0, .ai_err
         add x24, x24, 1
         cmp x24, AQ_NUM_EXHIBITS
@@ -170,7 +170,7 @@ aq_render:
         add x1, x19, AqState.kernels
         add x1, x1, x10
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .ar_err
 
         ldr x0, [x19, AqState.buf_fb + mtl.MetalBuf.cpu_ptr]

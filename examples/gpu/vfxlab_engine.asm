@@ -528,7 +528,7 @@ vfx_init:
 
         lea rdi, [rbx + VfxEngine.arena]
         lea rsi, [rbx + VfxEngine.slab]
-        call gmem.gpu_arena_init
+        call gmem.arena_init
         test rax, rax
         jnz .done
 
@@ -538,7 +538,7 @@ vfx_init:
         mov edx, 65536
         mov ecx, gt.GPU_MEM_STORAGE_BUF
         lea r8, [rbx + VfxEngine.depth_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
 
@@ -548,7 +548,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_STORAGE_BUF
         lea r8, [rbx + VfxEngine.hdr_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
 
@@ -558,7 +558,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_STORAGE_BUF
         lea r8, [rbx + VfxEngine.rt_ldr_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
 
@@ -580,7 +580,7 @@ vfx_init:
         lea r8, [rbx + VfxEngine.bloom_mip]
         add r8, rax
         mov ecx, gt.GPU_MEM_STORAGE_BUF
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .mip_fail
         shr r14, 2
@@ -599,7 +599,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_STORAGE_BUF
         lea r8, [rbx + VfxEngine.vb_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.vb_buf + gt.GpuBuffer.cpu_va]
@@ -612,7 +612,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_STORAGE_BUF
         lea r8, [rbx + VfxEngine.ib_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.ib_buf + gt.GpuBuffer.cpu_va]
@@ -625,7 +625,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_STORAGE_BUF
         lea r8, [rbx + VfxEngine.ramps_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.ramps_buf + gt.GpuBuffer.cpu_va]
@@ -639,7 +639,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_STORAGE_BUF
         lea r8, [rbx + VfxEngine.text_atlas_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.text_atlas_buf + gt.GpuBuffer.cpu_va]
@@ -653,7 +653,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_STORAGE_BUF
         lea r8, [rbx + VfxEngine.tex_tbl_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
 
@@ -714,7 +714,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.grid_vs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.grid_vs_buf + gt.GpuBuffer.cpu_va]
@@ -727,7 +727,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.grid_fs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.grid_fs_buf + gt.GpuBuffer.cpu_va]
@@ -740,7 +740,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.occ_vs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.occ_vs_buf + gt.GpuBuffer.cpu_va]
@@ -753,7 +753,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.occ_fs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.occ_fs_buf + gt.GpuBuffer.cpu_va]
@@ -766,7 +766,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.dummy_vs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.dummy_vs_buf + gt.GpuBuffer.cpu_va]
@@ -779,7 +779,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.dummy_fs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.dummy_fs_buf + gt.GpuBuffer.cpu_va]
@@ -792,7 +792,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.text_vs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.text_vs_buf + gt.GpuBuffer.cpu_va]
@@ -805,7 +805,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.text_fs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.text_fs_buf + gt.GpuBuffer.cpu_va]
@@ -818,7 +818,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.surf_vs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.surf_vs_buf + gt.GpuBuffer.cpu_va]
@@ -831,7 +831,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.rib_vs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.rib_vs_buf + gt.GpuBuffer.cpu_va]
@@ -844,7 +844,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.surf_fs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.surf_fs_buf + gt.GpuBuffer.cpu_va]
@@ -857,7 +857,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.part_vs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.part_vs_buf + gt.GpuBuffer.cpu_va]
@@ -870,7 +870,7 @@ vfx_init:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rbx + VfxEngine.part_fs_buf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
         mov rdi, [rbx + VfxEngine.part_fs_buf + gt.GpuBuffer.cpu_va]
@@ -977,7 +977,7 @@ vfx_init:
         imul eax, r14d, gt.GpuBuffer.SIZE
         lea r8, [rbx + VfxEngine.vs_ubo_buf]
         add r8, rax
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
 
@@ -988,7 +988,7 @@ vfx_init:
         imul eax, r14d, gt.GpuBuffer.SIZE
         lea r8, [rbx + VfxEngine.fs_ubo_buf]
         add r8, rax
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
 
@@ -999,7 +999,7 @@ vfx_init:
         imul eax, r14d, gt.GpuBuffer.SIZE
         lea r8, [rbx + VfxEngine.post_ubo_buf]
         add r8, rax
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
 

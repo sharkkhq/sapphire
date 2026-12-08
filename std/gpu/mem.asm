@@ -16,7 +16,7 @@ if_arch aarch64
 // Machine-Checkable Contracts
 // ============================================================================
 
-contract gpu_arena_init
+contract arena_init
     inputs    x0, x1
     outputs   x0
     clobbers  x2, x3, x4, flags
@@ -24,7 +24,7 @@ contract gpu_arena_init
     stack_net 0
 end
 
-contract gpu_arena_alloc
+contract arena_alloc
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x2, x5..x12, flags
@@ -32,7 +32,7 @@ contract gpu_arena_alloc
     stack_net 0
 end
 
-contract gpu_arena_reset
+contract arena_reset
     inputs    x0
     outputs   x0
     clobbers  flags
@@ -40,7 +40,7 @@ contract gpu_arena_reset
     stack_net 0
 end
 
-contract gpu_arena_avail
+contract arena_avail
     inputs    x0
     outputs   x0
     clobbers  x1, x2, flags
@@ -48,7 +48,7 @@ contract gpu_arena_avail
     stack_net 0
 end
 
-contract gpu_pool_init
+contract pool_init
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x4..x7, flags
@@ -56,7 +56,7 @@ contract gpu_pool_init
     stack_net 0
 end
 
-contract gpu_pool_alloc
+contract pool_alloc
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x2, x5..x17, flags
@@ -64,7 +64,7 @@ contract gpu_pool_alloc
     stack_net 0
 end
 
-contract gpu_pool_free
+contract pool_free
     inputs    x0, x1
     outputs   x0
     clobbers  x2..x15, flags
@@ -72,7 +72,7 @@ contract gpu_pool_free
     stack_net 0
 end
 
-contract gpu_pool_stats
+contract pool_stats
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x3..x11, flags
@@ -80,7 +80,7 @@ contract gpu_pool_stats
     stack_net 0
 end
 
-contract gpu_buf_slice
+contract buf_slice
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x4..x9, flags
@@ -88,7 +88,7 @@ contract gpu_buf_slice
     stack_net 0
 end
 
-contract gpu_buf_upload
+contract buf_upload
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x6, flags
@@ -96,7 +96,7 @@ contract gpu_buf_upload
     stack_net 0
 end
 
-contract gpu_buf_download
+contract buf_download
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x6, flags
@@ -104,7 +104,7 @@ contract gpu_buf_download
     stack_net 0
 end
 
-contract gpu_buf_zero
+contract buf_zero
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x6, flags
@@ -112,7 +112,7 @@ contract gpu_buf_zero
     stack_net 0
 end
 
-contract gpu_buf_fill_u32
+contract buf_fill_u32
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x3..x8, flags
@@ -126,8 +126,8 @@ end
 
 region text, align=4
 
-// gpu_arena_init(x0=GpuArena*, x1=GpuSlab*) -> x0=GPU_OK / GPU_ERR_INVALID
-gpu_arena_init:
+// arena_init(x0=GpuArena*, x1=GpuSlab*) -> x0=GPU_OK / GPU_ERR_INVALID
+arena_init:
     cbz x0, .bad
     cbz x1, .bad
     ldr x2, [x1, gt.GpuSlab.gpu_va]
@@ -149,9 +149,9 @@ gpu_arena_init:
     mov x0, gt.GPU_ERR_INVALID
     ret
 
-// gpu_arena_alloc(x0=GpuArena*, x1=size, x2=align, w3=flags, x4=GpuBuffer* out) -> x0=GPU_OK / -err
+// arena_alloc(x0=GpuArena*, x1=size, x2=align, w3=flags, x4=GpuBuffer* out) -> x0=GPU_OK / -err
 // Aligns (slab_gpu_va + cursor) upward to power-of-two `align` (0 treated as 1).
-gpu_arena_alloc:
+arena_alloc:
     cbz x0, .bad
     cbz x4, .bad
     cbz x1, .bad
@@ -208,8 +208,8 @@ gpu_arena_alloc:
     mov x0, gt.GPU_ERR_INVALID
     ret
 
-// gpu_arena_reset(x0=GpuArena*) -> x0=GPU_OK / GPU_ERR_INVALID
-gpu_arena_reset:
+// arena_reset(x0=GpuArena*) -> x0=GPU_OK / GPU_ERR_INVALID
+arena_reset:
     cbz x0, .bad
     str xzr, [x0, gt.GpuArena.cursor]
     mov x0, gt.GPU_OK
@@ -218,8 +218,8 @@ gpu_arena_reset:
     mov x0, gt.GPU_ERR_INVALID
     ret
 
-// gpu_arena_avail(x0=GpuArena*) -> x0=remaining_bytes (0 if null)
-gpu_arena_avail:
+// arena_avail(x0=GpuArena*) -> x0=remaining_bytes (0 if null)
+arena_avail:
     cbz x0, .zero
     ldr x1, [x0, gt.GpuArena.size]
     ldr x2, [x0, gt.GpuArena.cursor]
@@ -231,8 +231,8 @@ gpu_arena_avail:
     mov x0, 0
     ret
 
-// gpu_pool_init(x0=GpuPool*, x1=GpuSlab*, x2=GpuPoolBlock* blocks, w3=cap) -> x0=GPU_OK / GPU_ERR_INVALID
-gpu_pool_init:
+// pool_init(x0=GpuPool*, x1=GpuSlab*, x2=GpuPoolBlock* blocks, w3=cap) -> x0=GPU_OK / GPU_ERR_INVALID
+pool_init:
     cbz x0, .bad
     cbz x1, .bad
     cbz x2, .bad
@@ -265,10 +265,10 @@ gpu_pool_init:
     mov x0, gt.GPU_ERR_INVALID
     ret
 
-// gpu_pool_alloc(x0=GpuPool*, x1=size, x2=align, w3=flags, x4=GpuBuffer* out) -> x0=GPU_OK / -err
+// pool_alloc(x0=GpuPool*, x1=size, x2=align, w3=flags, x4=GpuBuffer* out) -> x0=GPU_OK / -err
 // First-fit over address-sorted intervals; aligns (slab_gpu_va + blk.offset) to `align`.
 // Pre-validates extra slot count (0, 1, or 2 for 3-way split) before mutating any block.
-gpu_pool_alloc:
+pool_alloc:
     frame save x19..x24 align 16
         cbz x0, .bad
         cbz x4, .bad
@@ -396,10 +396,10 @@ gpu_pool_alloc:
     end
     ret
 
-// gpu_pool_free(x0=GpuPool*, x1=GpuBuffer*) -> x0=GPU_OK / GPU_ERR_INVALID
+// pool_free(x0=GpuPool*, x1=GpuBuffer*) -> x0=GPU_OK / GPU_ERR_INVALID
 // Verifies exact match on a GPU_BLK_USED (offset, size) & gpu_va, rejects double/partial/foreign frees,
 // and coalesces adjacent right and left GPU_BLK_FREE neighbors.
-gpu_pool_free:
+pool_free:
     cbz x0, .bad
     cbz x1, .bad
     ldr x2, [x0, gt.GpuPool.blocks]
@@ -501,8 +501,8 @@ gpu_pool_free:
     mov x0, gt.GPU_ERR_INVALID
     ret
 
-// gpu_pool_stats(x0=GpuPool*, x1=u64* out_used_bytes, x2=u32* out_free_blocks) -> x0=free_bytes
-gpu_pool_stats:
+// pool_stats(x0=GpuPool*, x1=u64* out_used_bytes, x2=u32* out_free_blocks) -> x0=free_bytes
+pool_stats:
     cbz x0, .zero
     ldr x3, [x0, gt.GpuPool.blocks]
     cbz x3, .zero
@@ -546,8 +546,8 @@ gpu_pool_stats:
     mov x0, 0
     ret
 
-// gpu_buf_slice(x0=GpuBuffer* src, x1=offset, x2=size, x3=GpuBuffer* out) -> x0=GPU_OK / GPU_ERR_INVALID
-gpu_buf_slice:
+// buf_slice(x0=GpuBuffer* src, x1=offset, x2=size, x3=GpuBuffer* out) -> x0=GPU_OK / GPU_ERR_INVALID
+buf_slice:
     cbz x0, .bad
     cbz x3, .bad
     cbz x2, .bad
@@ -577,8 +577,8 @@ gpu_buf_slice:
     mov x0, gt.GPU_ERR_INVALID
     ret
 
-// gpu_buf_upload(x0=GpuBuffer* dst, x1=dst_off, x2=src_cpu_ptr, x3=len) -> x0=GPU_OK / GPU_ERR_INVALID
-gpu_buf_upload:
+// buf_upload(x0=GpuBuffer* dst, x1=dst_off, x2=src_cpu_ptr, x3=len) -> x0=GPU_OK / GPU_ERR_INVALID
+buf_upload:
     frame save x30 align 16
         cbz x0, .bad
         ldr x4, [x0, gt.GpuBuffer.cpu_va]
@@ -604,9 +604,9 @@ gpu_buf_upload:
     end
     ret
 
-// gpu_buf_download(x0=GpuBuffer* src, x1=src_off, x2=dst_cpu_ptr, x3=len) -> x0=GPU_OK / GPU_ERR_INVALID
-// Note: on non-coherent mappings, call backend.slab_sync_host() before gpu_buf_download.
-gpu_buf_download:
+// buf_download(x0=GpuBuffer* src, x1=src_off, x2=dst_cpu_ptr, x3=len) -> x0=GPU_OK / GPU_ERR_INVALID
+// Note: on non-coherent mappings, call backend.slab_sync_host() before buf_download.
+buf_download:
     frame save x30 align 16
         cbz x0, .bad
         ldr x4, [x0, gt.GpuBuffer.cpu_va]
@@ -632,8 +632,8 @@ gpu_buf_download:
     end
     ret
 
-// gpu_buf_zero(x0=GpuBuffer* dst, x1=dst_off, x2=len) -> x0=GPU_OK / GPU_ERR_INVALID
-gpu_buf_zero:
+// buf_zero(x0=GpuBuffer* dst, x1=dst_off, x2=len) -> x0=GPU_OK / GPU_ERR_INVALID
+buf_zero:
     frame save x30 align 16
         cbz x0, .bad
         ldr x4, [x0, gt.GpuBuffer.cpu_va]
@@ -657,8 +657,8 @@ gpu_buf_zero:
     end
     ret
 
-// gpu_buf_fill_u32(x0=GpuBuffer* dst, x1=dst_off, w2=val32, x3=count_dwords) -> x0=GPU_OK / GPU_ERR_INVALID
-gpu_buf_fill_u32:
+// buf_fill_u32(x0=GpuBuffer* dst, x1=dst_off, w2=val32, x3=count_dwords) -> x0=GPU_OK / GPU_ERR_INVALID
+buf_fill_u32:
     cbz x0, .bad
     tst x1, 3
     b.ne .bad
@@ -694,7 +694,7 @@ elseif_arch x86_64
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract gpu_arena_init
+contract arena_init
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8, flags
@@ -702,7 +702,7 @@ contract gpu_arena_init
     stack_net 0
 end
 
-contract gpu_arena_alloc
+contract arena_alloc
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rdx, r9, r10, r11, flags
@@ -710,7 +710,7 @@ contract gpu_arena_alloc
     stack_net 0
 end
 
-contract gpu_arena_reset
+contract arena_reset
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -718,7 +718,7 @@ contract gpu_arena_reset
     stack_net 0
 end
 
-contract gpu_arena_avail
+contract arena_avail
     inputs    rdi
     outputs   rax
     clobbers  rcx, flags
@@ -726,7 +726,7 @@ contract gpu_arena_avail
     stack_net 0
 end
 
-contract gpu_pool_init
+contract pool_init
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  r8, r9, r10, r11, flags
@@ -734,7 +734,7 @@ contract gpu_pool_init
     stack_net 0
 end
 
-contract gpu_pool_alloc
+contract pool_alloc
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rdx, r9, r10, r11, flags
@@ -742,7 +742,7 @@ contract gpu_pool_alloc
     stack_net 0
 end
 
-contract gpu_pool_free
+contract pool_free
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8, r9, r10, r11, flags
@@ -750,7 +750,7 @@ contract gpu_pool_free
     stack_net 0
 end
 
-contract gpu_pool_stats
+contract pool_stats
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, r8, r9, r10, r11, flags
@@ -758,7 +758,7 @@ contract gpu_pool_stats
     stack_net 0
 end
 
-contract gpu_buf_slice
+contract buf_slice
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  r8, r9, r10, flags
@@ -766,7 +766,7 @@ contract gpu_buf_slice
     stack_net 0
 end
 
-contract gpu_buf_upload
+contract buf_upload
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
@@ -774,7 +774,7 @@ contract gpu_buf_upload
     stack_net 0
 end
 
-contract gpu_buf_download
+contract buf_download
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
@@ -782,7 +782,7 @@ contract gpu_buf_download
     stack_net 0
 end
 
-contract gpu_buf_zero
+contract buf_zero
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rsi, rdi, r8, r9, flags
@@ -790,7 +790,7 @@ contract gpu_buf_zero
     stack_net 0
 end
 
-contract gpu_buf_fill_u32
+contract buf_fill_u32
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, r8, r9, r10, flags
@@ -804,8 +804,8 @@ end
 
 region text, align=16
 
-// gpu_arena_init(rdi=GpuArena*, rsi=GpuSlab*) -> rax=GPU_OK / GPU_ERR_INVALID
-gpu_arena_init:
+// arena_init(rdi=GpuArena*, rsi=GpuSlab*) -> rax=GPU_OK / GPU_ERR_INVALID
+arena_init:
     test rdi, rdi
     jz .bad
     test rsi, rsi
@@ -831,8 +831,8 @@ gpu_arena_init:
     mov rax, gt.GPU_ERR_INVALID
     ret
 
-// gpu_arena_alloc(rdi=GpuArena*, rsi=size, rdx=align, ecx=flags, r8=GpuBuffer* out) -> rax=GPU_OK / -err
-gpu_arena_alloc:
+// arena_alloc(rdi=GpuArena*, rsi=size, rdx=align, ecx=flags, r8=GpuBuffer* out) -> rax=GPU_OK / -err
+arena_alloc:
     frame save rbx, r12, r13, align 16
         test rdi, rdi
         jz .bad
@@ -905,8 +905,8 @@ gpu_arena_alloc:
     end
     ret
 
-// gpu_arena_reset(rdi=GpuArena*) -> rax=GPU_OK / GPU_ERR_INVALID
-gpu_arena_reset:
+// arena_reset(rdi=GpuArena*) -> rax=GPU_OK / GPU_ERR_INVALID
+arena_reset:
     test rdi, rdi
     jz .bad
     xor eax, eax
@@ -916,8 +916,8 @@ gpu_arena_reset:
     mov rax, gt.GPU_ERR_INVALID
     ret
 
-// gpu_arena_avail(rdi=GpuArena*) -> rax=remaining_bytes (0 if null)
-gpu_arena_avail:
+// arena_avail(rdi=GpuArena*) -> rax=remaining_bytes (0 if null)
+arena_avail:
     test rdi, rdi
     jz .zero
     mov rax, [rdi + gt.GpuArena.size]
@@ -930,8 +930,8 @@ gpu_arena_avail:
     xor eax, eax
     ret
 
-// gpu_pool_init(rdi=GpuPool*, rsi=GpuSlab*, rdx=GpuPoolBlock* blocks, ecx=cap) -> rax=GPU_OK / GPU_ERR_INVALID
-gpu_pool_init:
+// pool_init(rdi=GpuPool*, rsi=GpuSlab*, rdx=GpuPoolBlock* blocks, ecx=cap) -> rax=GPU_OK / GPU_ERR_INVALID
+pool_init:
     test rdi, rdi
     jz .bad
     test rsi, rsi
@@ -970,8 +970,8 @@ gpu_pool_init:
     mov rax, gt.GPU_ERR_INVALID
     ret
 
-// gpu_pool_alloc(rdi=GpuPool*, rsi=size, rdx=align, ecx=flags, r8=GpuBuffer* out) -> rax=GPU_OK / -err
-gpu_pool_alloc:
+// pool_alloc(rdi=GpuPool*, rsi=size, rdx=align, ecx=flags, r8=GpuBuffer* out) -> rax=GPU_OK / -err
+pool_alloc:
     frame save rbx, rbp, r12, r13, r14, r15, locals(mask: u64, lead_pad: u64, trail_sz: u64, aligned_va: u64), align 16
         test rdi, rdi
         jz .bad
@@ -1128,8 +1128,8 @@ gpu_pool_alloc:
     end
     ret
 
-// gpu_pool_free(rdi=GpuPool*, rsi=GpuBuffer*) -> rax=GPU_OK / GPU_ERR_INVALID
-gpu_pool_free:
+// pool_free(rdi=GpuPool*, rsi=GpuBuffer*) -> rax=GPU_OK / GPU_ERR_INVALID
+pool_free:
     frame save rbx, r12, r13, r14, align 16
         test rdi, rdi
         jz .bad
@@ -1235,8 +1235,8 @@ gpu_pool_free:
     end
     ret
 
-// gpu_pool_stats(rdi=GpuPool*, rsi=u64* out_used_bytes, rdx=u32* out_free_blocks) -> rax=free_bytes
-gpu_pool_stats:
+// pool_stats(rdi=GpuPool*, rsi=u64* out_used_bytes, rdx=u32* out_free_blocks) -> rax=free_bytes
+pool_stats:
     test rdi, rdi
     jz .zero
     mov r8, [rdi + gt.GpuPool.blocks]
@@ -1283,8 +1283,8 @@ gpu_pool_stats:
 .z2:
     ret
 
-// gpu_buf_slice(rdi=GpuBuffer* src, rsi=offset, rdx=size, rcx=GpuBuffer* out) -> rax=GPU_OK / GPU_ERR_INVALID
-gpu_buf_slice:
+// buf_slice(rdi=GpuBuffer* src, rsi=offset, rdx=size, rcx=GpuBuffer* out) -> rax=GPU_OK / GPU_ERR_INVALID
+buf_slice:
     test rdi, rdi
     jz .bad
     test rcx, rcx
@@ -1319,8 +1319,8 @@ gpu_buf_slice:
     mov rax, gt.GPU_ERR_INVALID
     ret
 
-// gpu_buf_upload(rdi=GpuBuffer* dst, rsi=dst_off, rdx=src_cpu_ptr, rcx=len) -> rax=GPU_OK / GPU_ERR_INVALID
-gpu_buf_upload:
+// buf_upload(rdi=GpuBuffer* dst, rsi=dst_off, rdx=src_cpu_ptr, rcx=len) -> rax=GPU_OK / GPU_ERR_INVALID
+buf_upload:
     frame save align 16
         test rdi, rdi
         jz .bad
@@ -1351,8 +1351,8 @@ gpu_buf_upload:
     end
     ret
 
-// gpu_buf_download(rdi=GpuBuffer* src, rsi=src_off, rdx=dst_cpu_ptr, rcx=len) -> rax=GPU_OK / GPU_ERR_INVALID
-gpu_buf_download:
+// buf_download(rdi=GpuBuffer* src, rsi=src_off, rdx=dst_cpu_ptr, rcx=len) -> rax=GPU_OK / GPU_ERR_INVALID
+buf_download:
     frame save align 16
         test rdi, rdi
         jz .bad
@@ -1383,8 +1383,8 @@ gpu_buf_download:
     end
     ret
 
-// gpu_buf_zero(rdi=GpuBuffer* dst, rsi=dst_off, rdx=len) -> rax=GPU_OK / GPU_ERR_INVALID
-gpu_buf_zero:
+// buf_zero(rdi=GpuBuffer* dst, rsi=dst_off, rdx=len) -> rax=GPU_OK / GPU_ERR_INVALID
+buf_zero:
     frame save align 16
         test rdi, rdi
         jz .bad
@@ -1412,8 +1412,8 @@ gpu_buf_zero:
     end
     ret
 
-// gpu_buf_fill_u32(rdi=GpuBuffer* dst, rsi=dst_off, edx=val32, rcx=count_dwords) -> rax=GPU_OK / GPU_ERR_INVALID
-gpu_buf_fill_u32:
+// buf_fill_u32(rdi=GpuBuffer* dst, rsi=dst_off, edx=val32, rcx=count_dwords) -> rax=GPU_OK / GPU_ERR_INVALID
+buf_fill_u32:
     test rdi, rdi
     jz .bad
     test rsi, 3

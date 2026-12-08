@@ -48,7 +48,7 @@ if_arch x86_64
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract amdgpu_open_path
+contract open_path
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -56,7 +56,7 @@ contract amdgpu_open_path
     stack_net 0
 end
 
-contract amdgpu_open_auto
+contract open_auto
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -64,7 +64,7 @@ contract amdgpu_open_auto
     stack_net 0
 end
 
-contract amdgpu_close
+contract close
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r11, flags
@@ -72,7 +72,7 @@ contract amdgpu_close
     stack_net 0
 end
 
-contract amdgpu_bo_alloc
+contract bo_alloc
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -80,7 +80,7 @@ contract amdgpu_bo_alloc
     stack_net 0
 end
 
-contract amdgpu_bo_free
+contract bo_free
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -88,7 +88,7 @@ contract amdgpu_bo_free
     stack_net 0
 end
 
-contract amdgpu_submit_ib
+contract submit_ib
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -96,7 +96,7 @@ contract amdgpu_submit_ib
     stack_net 0
 end
 
-contract amdgpu_wait_cs
+contract wait_cs
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -104,7 +104,7 @@ contract amdgpu_wait_cs
     stack_net 0
 end
 
-contract amdgpu_query_timestamp
+contract query_timestamp
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r11, flags
@@ -112,7 +112,7 @@ contract amdgpu_query_timestamp
     stack_net 0
 end
 
-contract amdgpu_bo_export_dmabuf
+contract bo_export_dmabuf
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r11, flags
@@ -120,7 +120,7 @@ contract amdgpu_bo_export_dmabuf
     stack_net 0
 end
 
-contract amdgpu_submit_ib_bo
+contract submit_ib_bo
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -128,7 +128,7 @@ contract amdgpu_submit_ib_bo
     stack_net 0
 end
 
-contract amdgpu_poll_cs
+contract poll_cs
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -142,8 +142,8 @@ end
 
 region text, align=16
 
-// amdgpu_open_path(rdi=AmdgpuDevice* dev, rsi=const char* path) -> rax=GPU_OK / -err
-amdgpu_open_path:
+// open_path(rdi=AmdgpuDevice* dev, rsi=const char* path) -> rax=GPU_OK / -err
+open_path:
     frame save rbx, r12, r13, locals(ver: drm.DrmVersion, drv_name: u8[16], info_req: drm.DrmAmdgpuInfo, dev_info: drm.DrmAmdgpuInfoDevice, mem_info: drm.DrmAmdgpuMemoryInfo, ip_info: drm.DrmAmdgpuInfoHwIp, ctx_req: drm.DrmAmdgpuCtxIn), align 16
         test rdi, rdi
         jz .err_inv
@@ -377,10 +377,10 @@ amdgpu_open_path:
     end
     ret
 
-// amdgpu_open_auto(rdi=AmdgpuDevice* dev) -> rax=GPU_OK / -err
+// open_auto(rdi=AmdgpuDevice* dev) -> rax=GPU_OK / -err
 // Scans /dev/dri/renderD128 .. /dev/dri/renderD135 and selects the AMDGPU with
 // the highest active CU count (automatically preferring discrete RDNA over iGPU).
-amdgpu_open_auto:
+open_auto:
     frame save rbx, r12, r13, r14, r15, locals(probe: AmdgpuDevice, path_buf: u8[32]), align 16
         test rdi, rdi
         jz .err_inv
@@ -417,7 +417,7 @@ amdgpu_open_auto:
     .do_probe:
         lea rdi, [rsp + frame.probe]
         mov rsi, r15
-        call amdgpu_open_path
+        call open_path
         test rax, rax
         jnz .next
         mov eax, [rsp + frame.probe + AmdgpuDevice.cu_count]
@@ -430,7 +430,7 @@ amdgpu_open_auto:
         mov r13d, eax
     .close_probe:
         lea rdi, [rsp + frame.probe]
-        call amdgpu_close
+        call close
     .next:
         add r14d, 1
         jmp .scan
@@ -455,7 +455,7 @@ amdgpu_open_auto:
     .reopen:
         mov rdi, rbx
         mov rsi, r15
-        call amdgpu_open_path
+        call open_path
         jmp .done
 
     .err_nodev:
@@ -467,8 +467,8 @@ amdgpu_open_auto:
     end
     ret
 
-// amdgpu_close(rdi=AmdgpuDevice* dev) -> rax=GPU_OK / GPU_ERR_INVALID
-amdgpu_close:
+// close(rdi=AmdgpuDevice* dev) -> rax=GPU_OK / GPU_ERR_INVALID
+close:
     frame save rbx, locals(ctx_req: drm.DrmAmdgpuCtxIn), align 16
         test rdi, rdi
         jz .bad
@@ -503,10 +503,10 @@ amdgpu_close:
     end
     ret
 
-// amdgpu_bo_alloc(rdi=AmdgpuDevice* dev, rsi=size, edx=flags, rcx=GpuSlab* out) -> rax=GPU_OK / -err
+// bo_alloc(rdi=AmdgpuDevice* dev, rsi=size, edx=flags, rcx=GpuSlab* out) -> rax=GPU_OK / -err
 // Allocates a VM_ALWAYS_VALID GPU BO (GTT host-visible by default, or VRAM if GPU_MEM_DEVICE_LOCAL only),
 // maps it into CPU space (when HOST_VISIBLE) and into the device 48-bit GPU VA space.
-amdgpu_bo_alloc:
+bo_alloc:
     frame save rbx, r12, r13, r14, r15, locals(gem_cr: drm.DrmAmdgpuGemCreateIn, gem_mm: drm.DrmAmdgpuGemMmapIn, gem_va: drm.DrmAmdgpuGemVa, gem_cl: drm.DrmGemClose), align 16
         test rdi, rdi
         jz .err_inv
@@ -664,8 +664,8 @@ amdgpu_bo_alloc:
     end
     ret
 
-// amdgpu_bo_free(rdi=AmdgpuDevice* dev, rsi=GpuSlab* slab) -> rax=GPU_OK / GPU_ERR_INVALID
-amdgpu_bo_free:
+// bo_free(rdi=AmdgpuDevice* dev, rsi=GpuSlab* slab) -> rax=GPU_OK / GPU_ERR_INVALID
+bo_free:
     frame save rbx, r12, locals(gem_va: drm.DrmAmdgpuGemVa, gem_cl: drm.DrmGemClose), align 16
         test rdi, rdi
         jz .bad
@@ -727,8 +727,8 @@ amdgpu_bo_free:
     end
     ret
 
-// amdgpu_submit_ib(rdi=dev, esi=ip_type, edx=ring, rcx=ib_gpu_va, r8d=ib_bytes, r9=u64* out_seq) -> rax=GPU_OK / -err
-amdgpu_submit_ib:
+// submit_ib(rdi=dev, esi=ip_type, edx=ring, rcx=ib_gpu_va, r8d=ib_bytes, r9=u64* out_seq) -> rax=GPU_OK / -err
+submit_ib:
     frame save rbx, r12, locals(ib_chunk: drm.DrmAmdgpuCsChunkIb, chunk: drm.DrmAmdgpuCsChunk, chunk_ptr: u64, cs_req: drm.DrmAmdgpuCsIn), align 16
         test rdi, rdi
         jz .err_inv
@@ -804,8 +804,8 @@ amdgpu_submit_ib:
     end
     ret
 
-// amdgpu_wait_cs(rdi=dev, esi=ip_type, edx=ring, rcx=seq, r8=timeout_ns) -> rax=GPU_OK / GPU_ERR_TIMEOUT / -err
-amdgpu_wait_cs:
+// wait_cs(rdi=dev, esi=ip_type, edx=ring, rcx=seq, r8=timeout_ns) -> rax=GPU_OK / GPU_ERR_TIMEOUT / -err
+wait_cs:
     frame save locals(wait_req: drm.DrmAmdgpuWaitCsIn), align 16
         test rdi, rdi
         jz .err_inv
@@ -849,8 +849,8 @@ amdgpu_wait_cs:
     end
     ret
 
-// amdgpu_query_timestamp(rdi=dev, rsi=u64* out_ts) -> rax=GPU_OK / -err
-amdgpu_query_timestamp:
+// query_timestamp(rdi=dev, rsi=u64* out_ts) -> rax=GPU_OK / -err
+query_timestamp:
     frame save locals(info_req: drm.DrmAmdgpuInfo), align 16
         test rdi, rdi
         jz .err_inv
@@ -883,9 +883,9 @@ amdgpu_query_timestamp:
     end
     ret
 
-// amdgpu_bo_export_dmabuf(rdi=AmdgpuDevice*, rsi=GpuSlab*) -> rax=dmabuf_fd (>=0) or -err
+// bo_export_dmabuf(rdi=AmdgpuDevice*, rsi=GpuSlab*) -> rax=dmabuf_fd (>=0) or -err
 // Exports an exportable (GPU_MEM_EXPORTABLE) GEM handle as a Linux PRIME DMA-BUF fd.
-amdgpu_bo_export_dmabuf:
+bo_export_dmabuf:
     frame locals(pr: drm.DrmPrimeHandle), align 16
         test rdi, rdi
         jz .err_inv
@@ -916,10 +916,10 @@ amdgpu_bo_export_dmabuf:
     end
     ret
 
-// amdgpu_submit_ib_bo(rdi=dev, esi=ip_type, rdx=ib_gpu_va, ecx=ib_bytes, r8d=shared_bo_handle, r9=u64* out_seq) -> rax=GPU_OK/-err
+// submit_ib_bo(rdi=dev, esi=ip_type, rdx=ib_gpu_va, ecx=ib_bytes, r8d=shared_bo_handle, r9=u64* out_seq) -> rax=GPU_OK/-err
 // Submits IB on ring 0 and attaches shared_bo_handle via AMDGPU_CHUNK_ID_BO_HANDLES (when r8d != 0),
 // validating the shared DMA-BUF BO and attaching the kernel implicit sync fence for zero-copy Wayland scanout!
-amdgpu_submit_ib_bo:
+submit_ib_bo:
     frame save rbx, r12, locals(ib_chunk: drm.DrmAmdgpuCsChunkIb, bo_ent: drm.DrmAmdgpuBoListEntry, bo_list: drm.DrmAmdgpuBoListIn, chunks: drm.DrmAmdgpuCsChunk[2], cptrs: u64[2], cs_req: drm.DrmAmdgpuCsIn), align 16
         test rdi, rdi
         jz .err_inv
@@ -1013,10 +1013,10 @@ amdgpu_submit_ib_bo:
     end
     ret
 
-// amdgpu_poll_cs(rdi=dev, esi=ip_type, edx=ring, rcx=seq) -> rax=GPU_OK (done) / GPU_ERR_TIMEOUT (busy) / -err
-amdgpu_poll_cs:
+// poll_cs(rdi=dev, esi=ip_type, edx=ring, rcx=seq) -> rax=GPU_OK (done) / GPU_ERR_TIMEOUT (busy) / -err
+poll_cs:
     xor r8d, r8d                    // timeout = 0 (non-blocking)
-    jmp amdgpu_wait_cs
+    jmp wait_cs
 
 end
 end

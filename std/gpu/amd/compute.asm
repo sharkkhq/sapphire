@@ -35,7 +35,7 @@ if_arch x86_64
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract amd_cs_emit_barrier
+contract emit_barrier
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r10, flags
@@ -43,7 +43,7 @@ contract amd_cs_emit_barrier
     stack_net 0
 end
 
-contract amd_cs_emit_barrier_l1
+contract emit_barrier_l1
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r10, flags
@@ -51,7 +51,7 @@ contract amd_cs_emit_barrier_l1
     stack_net 0
 end
 
-contract amd_cs_emit_dispatch
+contract emit_dispatch
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -59,7 +59,7 @@ contract amd_cs_emit_dispatch
     stack_net 0
 end
 
-contract amd_cs_emit_dispatch_flags
+contract emit_dispatch_flags
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -73,9 +73,9 @@ end
 
 region text, align=16
 
-// amd_cs_emit_barrier(rdi=AmdPm4Stream*) -> rax=1 ok / 0 fail
+// emit_barrier(rdi=AmdPm4Stream*) -> rax=1 ok / 0 fail
 // Emits CS_PARTIAL_FLUSH + full GLV/GL1/GL2 writeback & invalidate on compute ring.
-amd_cs_emit_barrier:
+emit_barrier:
     frame save rbx, align 16
         test rdi, rdi
         jz .fail
@@ -83,13 +83,13 @@ amd_cs_emit_barrier:
         mov esi, ag10r.CS_PARTIAL_FLUSH
         mov edx, apm4r.EVENT_INDEX_PARTIAL_FLUSH
         mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_event_write
+        call apm4.emit_event_write
         test rax, rax
         jz .fail
         mov rdi, rbx
         mov esi, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
         mov edx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_acquire_mem
+        call apm4.emit_acquire_mem
         jmp .done
     .fail:
         xor eax, eax
@@ -97,9 +97,9 @@ amd_cs_emit_barrier:
     end
     ret
 
-// amd_cs_emit_barrier_l1(rdi=AmdPm4Stream*) -> rax=1 ok / 0 fail
+// emit_barrier_l1(rdi=AmdPm4Stream*) -> rax=1 ok / 0 fail
 // Emits CS_PARTIAL_FLUSH + GLV/GL1 invalidate only (keeps intermediate GPU buffers hot in GL2!).
-amd_cs_emit_barrier_l1:
+emit_barrier_l1:
     frame save rbx, align 16
         test rdi, rdi
         jz .fail
@@ -107,13 +107,13 @@ amd_cs_emit_barrier_l1:
         mov esi, ag10r.CS_PARTIAL_FLUSH
         mov edx, apm4r.EVENT_INDEX_PARTIAL_FLUSH
         mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_event_write
+        call apm4.emit_event_write
         test rax, rax
         jz .fail
         mov rdi, rbx
         mov esi, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV
         mov edx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_acquire_mem
+        call apm4.emit_acquire_mem
         jmp .done
     .fail:
         xor eax, eax
@@ -121,13 +121,13 @@ amd_cs_emit_barrier_l1:
     end
     ret
 
-// amd_cs_emit_dispatch(rdi=AmdPm4Stream*, rsi=AmdCsDispatchDesc*) -> rax=1 ok / 0 fail
+// emit_dispatch(rdi=AmdPm4Stream*, rsi=AmdCsDispatchDesc*) -> rax=1 ok / 0 fail
 // Atomically rolls back stream->dwords if any packet overflows capacity.
-amd_cs_emit_dispatch:
+emit_dispatch:
     xor edx, edx                    // default: full GL2 writeback/invalidate barrier
-// amd_cs_emit_dispatch_flags(rdi=AmdPm4Stream*, rsi=AmdCsDispatchDesc*, edx=flags) -> rax=1 ok / 0 fail
+// emit_dispatch_flags(rdi=AmdPm4Stream*, rsi=AmdCsDispatchDesc*, edx=flags) -> rax=1 ok / 0 fail
 // flags: bit0=NO_FLUSH (skip barrier), bit1=L1_ONLY (GLV+GL1 inv, keep L2 hot), 0=full GL2 WB+INV.
-amd_cs_emit_dispatch_flags:
+emit_dispatch_flags:
     frame save rbx, r12, r13, r14, locals(regs: u32[16]), align 16
         test rdi, rdi
         jz .fail_no_rb
@@ -177,7 +177,7 @@ amd_cs_emit_dispatch_flags:
         mov rdi, rbx
         mov esi, apm4r.GCR_GLI_INV_ALL | apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_INV
         mov edx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_acquire_mem
+        call apm4.emit_acquire_mem
         test rax, rax
         jz .fail_rb
 
@@ -193,7 +193,7 @@ amd_cs_emit_dispatch_flags:
         lea rdx, [rsp + frame.regs]
         mov ecx, 2
         mov r8d, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_set_sh_regs
+        call apm4.emit_set_sh_regs
         test rax, rax
         jz .fail_rb
 
@@ -218,7 +218,7 @@ amd_cs_emit_dispatch_flags:
         lea rdx, [rsp + frame.regs]
         mov ecx, 2
         mov r8d, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_set_sh_regs
+        call apm4.emit_set_sh_regs
         test rax, rax
         jz .fail_rb
 
@@ -227,7 +227,7 @@ amd_cs_emit_dispatch_flags:
         mov esi, ag10r.COMPUTE_PGM_RSRC3
         xor edx, edx
         mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_set_sh_reg1
+        call apm4.emit_set_sh_reg1
         test rax, rax
         jz .fail_rb
 
@@ -235,7 +235,7 @@ amd_cs_emit_dispatch_flags:
         mov esi, ag10r.COMPUTE_RESOURCE_LIMITS
         xor edx, edx
         mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_set_sh_reg1
+        call apm4.emit_set_sh_reg1
         test rax, rax
         jz .fail_rb
 
@@ -243,7 +243,7 @@ amd_cs_emit_dispatch_flags:
         mov esi, ag10r.COMPUTE_TMPRING_SIZE
         xor edx, edx
         mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_set_sh_reg1
+        call apm4.emit_set_sh_reg1
         test rax, rax
         jz .fail_rb
 
@@ -263,7 +263,7 @@ amd_cs_emit_dispatch_flags:
         lea rdx, [rsp + frame.regs]
         mov ecx, 6
         mov r8d, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_set_sh_regs
+        call apm4.emit_set_sh_regs
         test rax, rax
         jz .fail_rb
 
@@ -273,7 +273,7 @@ amd_cs_emit_dispatch_flags:
         lea rdx, [r12 + AmdCsDispatchDesc.buf_va]
         mov ecx, 16
         mov r8d, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_set_sh_regs
+        call apm4.emit_set_sh_regs
         test rax, rax
         jz .fail_rb
 
@@ -283,7 +283,7 @@ amd_cs_emit_dispatch_flags:
         mov edx, [r12 + AmdCsDispatchDesc.grid_y]
         mov ecx, [r12 + AmdCsDispatchDesc.grid_z]
         mov r8d, ag10r.COMPUTE_DISPATCH_INITIATOR_COMPUTE_SHADER_EN_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_FORCE_START_AT_000_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_CS_W32_EN_MASK
-        call apm4.amd_pm4_emit_dispatch_direct
+        call apm4.emit_dispatch_direct
         test rax, rax
         jz .fail_rb
 
@@ -293,10 +293,10 @@ amd_cs_emit_dispatch_flags:
         mov rdi, rbx
         test r14d, 2
         jnz .l1_bar
-        call amd_cs_emit_barrier
+        call emit_barrier
         jmp .chk_bar
     .l1_bar:
-        call amd_cs_emit_barrier_l1
+        call emit_barrier_l1
     .chk_bar:
         test rax, rax
         jz .fail_rb

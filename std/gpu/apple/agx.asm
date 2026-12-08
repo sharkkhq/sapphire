@@ -92,7 +92,7 @@ AGX_G16_INSN_WAIT_LD    = 0x0046        // 2-byte load completion wait
 if_abi none
 else
 
-contract agx_g16_emit_nop16
+contract emit_nop16
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, flags
@@ -100,7 +100,7 @@ contract agx_g16_emit_nop16
     stack_net 0
 end
 
-contract agx_g16_emit_stop32
+contract emit_stop32
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, flags
@@ -108,7 +108,7 @@ contract agx_g16_emit_stop32
     stack_net 0
 end
 
-contract agx_g16_pad_icache64
+contract pad_icache64
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, flags
@@ -118,8 +118,8 @@ end
 
 region text, align=16
 
-// agx_g16_emit_nop16(arg0=u8* dst) -> ret0=2 (bytes written)
-agx_g16_emit_nop16:
+// emit_nop16(arg0=u8* dst) -> ret0=2 (bytes written)
+emit_nop16:
     do
         let dst @ abi.arg0, tmp @ abi.arg1, r0 @ abi.ret0
         tmp = AGX_G16_INSN_NOP16
@@ -128,8 +128,8 @@ agx_g16_emit_nop16:
         ret
     end
 
-// agx_g16_emit_stop32(arg0=u8* dst) -> ret0=4 (bytes written)
-agx_g16_emit_stop32:
+// emit_stop32(arg0=u8* dst) -> ret0=4 (bytes written)
+emit_stop32:
     do
         let dst @ abi.arg0, tmp @ abi.arg1, r0 @ abi.ret0
         tmp = AGX_G16_INSN_STOP32
@@ -138,8 +138,8 @@ agx_g16_emit_stop32:
         ret
     end
 
-// agx_g16_pad_icache64(arg0=u8* base, arg1=cur_off) -> ret0=new_off (aligned to 64B with G16G NOP16)
-agx_g16_pad_icache64:
+// pad_icache64(arg0=u8* base, arg1=cur_off) -> ret0=new_off (aligned to 64B with G16G NOP16)
+pad_icache64:
     do
         let base @ abi.arg0, off @ abi.arg1, rem @ abi.arg2, nopv @ abi.arg3
         let r0 @ abi.ret0

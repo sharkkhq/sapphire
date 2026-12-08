@@ -182,25 +182,25 @@ build_xor_rgba_shader:
         mov w4, LOCAL_Y
         mov w5, LOCAL_Z
         mov w6, 1                   // 1 abstract storage buffer (buf0 = RGBA framebuffer)
-        bl shir.shir_init
+        bl shir.init
         mov x20, x0
 
         mov x0, x19
         mov w1, 0
         mov w2, shir.SH_SYS_GLOBAL_ID_X
-        bl shir.shir_mov_sys
+        bl shir.mov_sys
         and x20, x20, x0
 
         mov x0, x19
         mov w1, 1
         mov w2, shir.SH_SYS_GLOBAL_ID_Y
-        bl shir.shir_mov_sys
+        bl shir.mov_sys
         and x20, x20, x0
 
         mov x0, x19
         mov w1, 2
         mov w2, 0                   // uniform[0] = IMG_W
-        bl shir.shir_mov_uniform
+        bl shir.mov_uniform
         and x20, x20, x0
 
         mov x0, x19
@@ -208,7 +208,7 @@ build_xor_rgba_shader:
         mov w2, 3
         mov w3, 1
         mov w4, 2
-        bl shir.shir_binop
+        bl shir.binop
         and x20, x20, x0
 
         mov x0, x19
@@ -216,7 +216,7 @@ build_xor_rgba_shader:
         mov w2, 4
         mov w3, 3
         mov w4, 0
-        bl shir.shir_binop
+        bl shir.binop
         and x20, x20, x0
 
         mov x0, x19
@@ -224,7 +224,7 @@ build_xor_rgba_shader:
         mov w2, 5
         mov w3, 4
         mov w4, 2
-        bl shir.shir_immop
+        bl shir.immop
         and x20, x20, x0
 
         mov x0, x19
@@ -232,7 +232,7 @@ build_xor_rgba_shader:
         mov w2, 6
         mov w3, 0
         mov w4, 1
-        bl shir.shir_binop
+        bl shir.binop
         and x20, x20, x0
 
         mov x0, x19
@@ -240,7 +240,7 @@ build_xor_rgba_shader:
         mov w2, 7
         mov w3, 1
         mov w4, 8
-        bl shir.shir_immop
+        bl shir.immop
         and x20, x20, x0
 
         mov x0, x19
@@ -248,7 +248,7 @@ build_xor_rgba_shader:
         mov w2, 8
         mov w3, 0
         mov w4, 7
-        bl shir.shir_binop
+        bl shir.binop
         and x20, x20, x0
 
         mov x0, x19
@@ -256,7 +256,7 @@ build_xor_rgba_shader:
         mov w2, 9
         mov w3, 6
         mov w4, 16
-        bl shir.shir_immop
+        bl shir.immop
         and x20, x20, x0
 
         mov x0, x19
@@ -264,7 +264,7 @@ build_xor_rgba_shader:
         mov w2, 10
         mov w3, 8
         mov w4, 9
-        bl shir.shir_binop
+        bl shir.binop
         and x20, x20, x0
 
         mov x0, x19
@@ -272,18 +272,18 @@ build_xor_rgba_shader:
         mov w2, 11
         mov w3, 10
         movi w4, 0xff000000
-        bl shir.shir_immop
+        bl shir.immop
         and x20, x20, x0
 
         mov x0, x19
         mov w1, 0                   // buf0
         mov w2, 5                   // byte_off = v5
         mov w3, 11                  // val = v11
-        bl shir.shir_store_u32
+        bl shir.store_u32
         and x20, x20, x0
 
         mov x0, x19
-        bl shir.shir_end
+        bl shir.end_shader
         and x0, x20, x0
     end
     ret
@@ -323,7 +323,7 @@ _start:
 
     // 1. Open /dev/dxg & select Adreno X1-85 render GPU
     adr x0, s_dev_dxg
-    bl dxgrt.dxg_open
+    bl dxgrt.open
     cmp x0, 0
     b.ge .open_ok
     mov x1, x0
@@ -337,7 +337,7 @@ _start:
     mov x1, dxg.ENUMADAPTERS_INCLUDE_COMPUTE_ONLY | dxg.ENUMADAPTERS_INCLUDE_DISPLAY_ONLY
     addr x2, g_adapters
     mov w3, 16
-    bl dxgrt.dxg_enum_adapters3
+    bl dxgrt.enum_adapters3
     cmp x1, 0
     b.ge .enum_ok
     adr x0, s_err_enum
@@ -357,7 +357,7 @@ _start:
     ldr w23, [x9, dxg.D3dkmtAdapterInfo.adapter_handle]
     mov x0, x19
     mov w1, w23
-    bl dxgrt.dxg_query_adapter_type
+    bl dxgrt.query_adapter_type
     cbnz w22, .close_adp
     tst w0, dxg.ADAPTERTYPE_RENDER_SUPPORTED
     b.eq .close_adp
@@ -370,7 +370,7 @@ _start:
 .close_adp:
     mov x0, x19
     mov w1, w23
-    bl dxgrt.dxg_close_adapter
+    bl dxgrt.close_adapter
 .next_adp:
     add x21, x21, 1
     b .enum_lp
@@ -385,7 +385,7 @@ _start:
     // 2. Create Device, Paging Queue, Virtual Context (node 0), Monitored Fence
     mov x0, x19
     mov w1, w22
-    bl dxgrt.dxg_create_device
+    bl dxgrt.create_device
     cmp x1, 0
     b.ge .dev_ok
     adr x0, s_err_dev
@@ -397,7 +397,7 @@ _start:
     mov x0, x19
     mov w1, w23
     addr x2, g_pq
-    bl dxgrt.dxg_create_paging_queue
+    bl dxgrt.create_paging_queue
     cmp x0, 0
     b.ge .pq_ok
     mov x1, x0
@@ -412,7 +412,7 @@ _start:
     mov w3, 0
     mov x4, 0
     mov w5, 0
-    bl dxgrt.dxg_create_context
+    bl dxgrt.create_context
     cmp x1, 0
     b.ge .ctx_ok
     adr x0, s_err_ctx
@@ -425,7 +425,7 @@ _start:
     mov w1, w23
     mov x2, 0
     addr x3, g_sync
-    bl dxgrt.dxg_create_monitored_fence
+    bl dxgrt.create_monitored_fence
     cmp x0, 0
     b.ge .sync_ok
     mov x1, x0
@@ -473,7 +473,7 @@ _start:
 
     mov x0, x19
     mov x1, x9
-    bl dxgrt.dxg_create_alloc
+    bl dxgrt.create_alloc
     cmp x0, 0
     b.ge .alloc_ok
     mov x1, x0
@@ -489,7 +489,7 @@ _start:
     mov w1, w23
     mov w2, w25
     addr x3, g_cpu_va
-    bl dxgrt.dxg_lock2
+    bl dxgrt.lock2
     cmp x0, 0
     b.ge .lock_ok
     mov x1, x0
@@ -508,7 +508,7 @@ _start:
     mov x2, x9
     mov w3, 1
     addr x4, g_pfence
-    bl dxgrt.dxg_make_resident
+    bl dxgrt.make_resident
     cmp x0, 0
     b.ge .res_ok
     mov x1, x0
@@ -532,7 +532,7 @@ _start:
 
     mov x0, x19
     mov x1, x9
-    bl dxgrt.dxg_map_gpu_va
+    bl dxgrt.map_gpu_va
     cmp x0, 0
     b.ge .map_ok
     mov x1, x0
@@ -552,7 +552,7 @@ _start:
     mov w1, w23
     addr x10, g_pq
     ldr w2, [x10, dxg.D3dkmtCreatePagingQueue.sync_object]
-    bl dxgrt.dxg_wait_fence_cpu
+    bl dxgrt.wait_fence_cpu
     cmp x0, 0
     b.ge .paging_done
     mov x1, x0
@@ -586,7 +586,7 @@ _start:
     add x1, x26, OFF_SHADER         // write native ir3 machine code directly into GPU memory!
     mov x2, 512                     // 4 KiB capacity (512 x 64-bit ir3 instructions)
     addr x3, g_artifact
-    bl ir3.ir3_lower_shader_ir
+    bl ir3.lower
     cbnz x0, .lower_ok
     adr x0, s_err_lower
     mov x1, 0
@@ -608,7 +608,7 @@ _start:
     addr x0, g_pm4
     mov x1, x26
     mov x2, 1024                    // 4 KiB command buffer
-    bl pm4.pm4_init
+    bl pm4.init
 
     addr x9, g_desc
     add x10, x27, OFF_SHADER
@@ -635,7 +635,7 @@ _start:
 
     addr x0, g_pm4
     mov x1, x9
-    bl cs.cs_emit_dispatch
+    bl cs.emit_dispatch
     cbnz x0, .cs_ok
     adr x0, s_err_cs
     mov x1, 0
@@ -644,7 +644,7 @@ _start:
 .cs_ok:
 
     addr x0, g_pm4
-    bl pm4.pm4_len_bytes
+    bl pm4.len_bytes
     mov w28, w0                     // w28 = IB1 byte length
     dsb sy
 
@@ -679,7 +679,7 @@ _start:
 
     mov x0, x19
     mov x1, x9
-    bl dxgrt.dxg_submit_command
+    bl dxgrt.submit_command
     cmp x0, 0
     b.ge .sub_ok
     mov x1, x0
@@ -693,7 +693,7 @@ _start:
     addr x10, g_sync
     ldr w2, [x10, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
     mov x3, 1
-    bl dxgrt.dxg_signal_fence_gpu2
+    bl dxgrt.signal_fence_gpu2
     cmp x0, 0
     b.ge .sig_ok
     mov x1, x0
@@ -707,7 +707,7 @@ _start:
     addr x10, g_sync
     ldr w2, [x10, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
     mov x3, 1
-    bl dxgrt.dxg_wait_fence_cpu
+    bl dxgrt.wait_fence_cpu
     cmp x0, 0
     b.ge .wait_ok
     mov x1, x0
@@ -722,7 +722,7 @@ _start:
     mov w2, w25
     mov x3, 0
     movi x4, GPU_ALLOC_BYTES
-    bl dxgrt.dxg_invalidate_cache
+    bl dxgrt.invalidate_cache
     cmp x0, 0
     b.ge .inv_ok
     mov x1, x0
@@ -736,7 +736,7 @@ _start:
     mov w1, w23
     mov w2, dxg.D3DKMT_DEVICESTATE_EXECUTION
     addr x3, g_dstate
-    bl dxgrt.dxg_get_device_state
+    bl dxgrt.get_device_state
     cmp x0, 0
     b.ge .state_ok
     mov x1, x0
@@ -866,7 +866,7 @@ _start:
     mov x0, x19
     mov w1, w23
     mov w2, w25
-    bl dxgrt.dxg_unlock2
+    bl dxgrt.unlock2
 
     addr x9, g_alloc_arr
     str w25, [x9]
@@ -875,29 +875,29 @@ _start:
     mov w2, 0
     mov x3, x9
     mov w4, 1
-    bl dxgrt.dxg_destroy_alloc
+    bl dxgrt.destroy_alloc
 
     mov x0, x19
     mov w1, w24
-    bl dxgrt.dxg_destroy_context
+    bl dxgrt.destroy_context
 
     mov x0, x19
     addr x10, g_sync
     ldr w1, [x10, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
-    bl dxgrt.dxg_destroy_syncobj
+    bl dxgrt.destroy_syncobj
 
     mov x0, x19
     addr x10, g_pq
     ldr w1, [x10, dxg.D3dkmtCreatePagingQueue.paging_queue]
-    bl dxgrt.dxg_destroy_paging_queue
+    bl dxgrt.destroy_paging_queue
 
     mov x0, x19
     mov w1, w23
-    bl dxgrt.dxg_destroy_device
+    bl dxgrt.destroy_device
 
     mov x0, x19
     mov w1, w22
-    bl dxgrt.dxg_close_adapter
+    bl dxgrt.close_adapter
 
     mov x0, x19
     bl linux.close

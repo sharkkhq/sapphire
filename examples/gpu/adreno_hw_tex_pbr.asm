@@ -342,7 +342,7 @@ _start:
 
     add x0, x19, WS_ARENA
     add x1, x19, WS_SLAB
-    bl gmem.gpu_arena_init
+    bl gmem.arena_init
     cbnz x0, .err_gpu
 
     add x0, x19, WS_ARENA
@@ -350,7 +350,7 @@ _start:
     mov x2, 4096
     mov x3, 0
     add x4, x19, WS_B_COLOR
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     cbnz x0, .err_gpu
 
     add x0, x19, WS_ARENA
@@ -358,7 +358,7 @@ _start:
     mov x2, 4096
     mov x3, 0
     add x4, x19, WS_B_DEPTH
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     cbnz x0, .err_gpu
 
     add x0, x19, WS_ARENA
@@ -366,7 +366,7 @@ _start:
     mov x2, 4096
     mov x3, 0
     add x4, x19, WS_B_TEX
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     cbnz x0, .err_gpu
 
     add x0, x19, WS_ARENA
@@ -374,7 +374,7 @@ _start:
     mov x2, 128
     mov x3, 0
     add x4, x19, WS_B_VS
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     cbnz x0, .err_gpu
 
     add x0, x19, WS_ARENA
@@ -382,7 +382,7 @@ _start:
     mov x2, 128
     mov x3, 0
     add x4, x19, WS_B_FS
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     cbnz x0, .err_gpu
 
     add x0, x19, WS_ARENA
@@ -390,7 +390,7 @@ _start:
     mov x2, 64
     mov x3, 0
     add x4, x19, WS_B_VBIB
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     cbnz x0, .err_gpu
 
     add x0, x19, WS_ARENA
@@ -398,7 +398,7 @@ _start:
     mov x2, 256
     mov x3, 0
     add x4, x19, WS_B_IB1
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     cbnz x0, .err_gpu
 
     // 3. Clear color RT & depth buffer
@@ -406,12 +406,12 @@ _start:
     mov x1, 0
     movi w2, 0xff1e1610
     movi x3, RT_W * RT_H
-    bl gmem.gpu_buf_fill_u32
+    bl gmem.buf_fill_u32
     add x0, x19, WS_B_DEPTH
     mov x1, 0
     movi w2, 0x3f800000
     movi x3, RT_W * RT_H
-    bl gmem.gpu_buf_fill_u32
+    bl gmem.buf_fill_u32
 
     // 4. Decode QOI directly into Adreno GPU texture VRAM (`tex_buf.cpu_va`)!
     add x0, x19, WS_QOI_BUF
@@ -577,7 +577,7 @@ _start:
     mov x0, x23
     ldr x1, [x19, WS_B_IB1 + gt.GpuBuffer.cpu_va]
     mov x2, 3072
-    bl pm4.pm4_init
+    bl pm4.init
 
     ldr x24, [x19, WS_B_IB1 + gt.GpuBuffer.gpu_va]
     add x24, x24, 12288
@@ -585,25 +585,25 @@ _start:
     mov x0, x23
     mov w1, pm4r.RB_DONE_TS
     mov x2, x24
-    bl pm4.pm4_emit_event_write7_alwayson
+    bl pm4.emit_event_write7_alwayson
     cbz x0, .err_pm4
 
     mov x0, x23
     mov x1, x20
     mov x2, x22
-    bl gfx.gfx_emit_draw_ex
+    bl gfx.emit_draw_ex
     cbz x0, .err_pm4
 
     mov x0, x23
     mov w1, pm4r.RB_DONE_TS
     add x2, x24, 8
-    bl pm4.pm4_emit_event_write7_alwayson
+    bl pm4.emit_event_write7_alwayson
     cbz x0, .err_pm4
 
     mov x0, x23
-    bl pm4.pm4_emit_wait_mem_writes
+    bl pm4.emit_wait_mem_writes
     mov x0, x23
-    bl pm4.pm4_emit_wait_for_idle
+    bl pm4.emit_wait_for_idle
     dsb sy
 
     ldr x25, [x23, pm4.Pm4Stream.dwords]

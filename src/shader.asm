@@ -4493,7 +4493,7 @@ lower_target:
                 a2 = mem64[stack + frame.cap_u]
                 addr_stack @a3, frame.art
                 a4 = mem64[stack + frame.prov_sink]
-                invoke gpu_ir3.ir3_lower_shader_ir_prov
+                invoke gpu_ir3.lower_with_prov
                 if r0 == 0 then
                     goto .lt_bad
                 end
@@ -4549,7 +4549,7 @@ lower_target:
                 a2 = mem64[stack + frame.cap_u]
                 addr_stack @a3, frame.art
                 a4 = mem64[stack + frame.prov_sink]
-                invoke gpu_spv.spirv_lower_shader_ir_prov
+                invoke gpu_spv.lower_with_prov
                 if r0 == 0 then
                     goto .lt_bad
                 end
@@ -4597,7 +4597,7 @@ lower_target:
                 a1 = out_buf
                 a2 = mem64[stack + frame.cap_u]
                 addr_stack @a3, frame.art
-                invoke gpu_msl.msl_lower_shader_ir
+                invoke gpu_msl.lower
                 if r0 <s 0 then
                     goto .lt_bad
                 end
@@ -4668,7 +4668,7 @@ lower_target:
                 a4 = gpu_rdna.RDNA_GEN_2
             end
             a5 = mem64[stack + frame.prov_sink]
-            invoke gpu_rdna.rdna_lower_shader_ir_prov
+            invoke gpu_rdna.lower_with_prov
             if r0 == 0 then
                 goto .lt_bad
             end

@@ -181,7 +181,7 @@ _start:
 
     addr x0, g_arena
     addr x1, g_slab
-    bl gmem.gpu_arena_init
+    bl gmem.arena_init
 
     // 2. Suballocate GPU buffers (VS, FS, VB, IB, PM4 IB1, Timestamps, Color FB, Depth Z32)
     addr x0, g_arena
@@ -189,7 +189,7 @@ _start:
     mov x2, 128
     mov w3, 0
     addr x4, g_vs_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     mov x19, 12
     cbnz x0, .fail
 
@@ -198,7 +198,7 @@ _start:
     mov x2, 128
     mov w3, 0
     addr x4, g_fs_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     mov x19, 13
     cbnz x0, .fail
 
@@ -207,7 +207,7 @@ _start:
     mov x2, 64
     mov w3, 0
     addr x4, g_vb_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     mov x19, 14
     cbnz x0, .fail
 
@@ -216,7 +216,7 @@ _start:
     mov x2, 64
     mov w3, 0
     addr x4, g_idx_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     mov x19, 15
     cbnz x0, .fail
 
@@ -225,7 +225,7 @@ _start:
     mov x2, 64
     mov w3, 0
     addr x4, g_ts_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     mov x19, 16
     cbnz x0, .fail
 
@@ -234,7 +234,7 @@ _start:
     mov x2, 64
     mov w3, 0
     addr x4, g_ib_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     mov x19, 17
     cbnz x0, .fail
 
@@ -243,7 +243,7 @@ _start:
     movi x2, 65536
     mov w3, 0
     addr x4, g_fb_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     mov x19, 18
     cbnz x0, .fail
 
@@ -252,7 +252,7 @@ _start:
     movi x2, 65536
     mov w3, 0
     addr x4, g_zb_buf
-    bl gmem.gpu_arena_alloc
+    bl gmem.arena_alloc
     mov x19, 19
     cbnz x0, .fail
 
@@ -261,55 +261,55 @@ _start:
     mov x1, 0
     addr x2, vs_bin
     movi x3, vs_bin.SIZE
-    bl gmem.gpu_buf_upload
+    bl gmem.buf_upload
 
     addr x0, g_fs_buf
     mov x1, 0
     addr x2, fs_bin
     movi x3, fs_bin.SIZE
-    bl gmem.gpu_buf_upload
+    bl gmem.buf_upload
 
     addr x0, g_vb_buf
     mov x1, 0
     addr x2, cube_verts
     movi x3, cube_verts_end - cube_verts
-    bl gmem.gpu_buf_upload
+    bl gmem.buf_upload
 
     addr x0, g_idx_buf
     mov x1, 0
     addr x2, cube_indices
     movi x3, cube_indices_end - cube_indices
-    bl gmem.gpu_buf_upload
+    bl gmem.buf_upload
 
     addr x0, g_ts_buf
     mov x1, 0
     mov x2, 64
-    bl gmem.gpu_buf_zero
+    bl gmem.buf_zero
 
     addr x0, g_fb_buf
     mov x1, 0
     movi w2, BG_RGBA
     movi x3, IMG_PIXELS
-    bl gmem.gpu_buf_fill_u32
+    bl gmem.buf_fill_u32
 
     addr x0, g_zb_buf
     mov x1, 0
     movi w2, Z_CLEAR
     movi x3, IMG_PIXELS
-    bl gmem.gpu_buf_fill_u32
+    bl gmem.buf_fill_u32
 
     // 4. Record PM4 command buffer: timestamp(t0) -> gfx_emit_draw -> timestamp(t1)
     addr x0, g_pm4
     addr x9, g_ib_buf
     ldr x1, [x9, gt.GpuBuffer.cpu_va]
     mov x2, 2048
-    bl pm4.pm4_init
+    bl pm4.init
 
     addr x0, g_pm4
     mov w1, pm4r.RB_DONE_TS
     addr x9, g_ts_buf
     ldr x2, [x9, gt.GpuBuffer.gpu_va]
-    bl pm4.pm4_emit_event_write7_alwayson
+    bl pm4.emit_event_write7_alwayson
     mov x19, 20
     cbz x0, .fail
 
@@ -377,7 +377,7 @@ _start:
 
     addr x0, g_pm4
     mov x1, x9
-    bl gfx.gfx_emit_draw
+    bl gfx.emit_draw
     mov x19, 21
     cbz x0, .fail
 
@@ -386,7 +386,7 @@ _start:
     addr x9, g_ts_buf
     ldr x2, [x9, gt.GpuBuffer.gpu_va]
     add x2, x2, 8
-    bl pm4.pm4_emit_event_write7_alwayson
+    bl pm4.emit_event_write7_alwayson
     mov x19, 22
     cbz x0, .fail
 
@@ -400,7 +400,7 @@ _start:
     ldr x11, [x10, gt.GpuBuffer.size]
     str x11, [x9, gt.GpuCmdBuf.ib_cap_bytes]
     addr x0, g_pm4
-    bl pm4.pm4_len_bytes
+    bl pm4.len_bytes
     str x0, [x9, gt.GpuCmdBuf.cursor_bytes]
     str wzr, [x9, gt.GpuCmdBuf.err]
     dsb sy

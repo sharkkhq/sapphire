@@ -389,7 +389,7 @@ render_gpu_frame:
         addr x0, g_pm4
         ldr x1, [x19, GpuApp.cpu_va]
         mov x2, 1024
-        bl pm4.pm4_init
+        bl pm4.init
 
         addr x9, g_desc
         ldr x10, [x19, GpuApp.gpu_va]
@@ -417,13 +417,13 @@ render_gpu_frame:
 
         addr x0, g_pm4
         mov x1, x9
-        bl cs.cs_emit_dispatch
+        bl cs.emit_dispatch
         cbnz x0, .rgf_cs_ok
         mov x0, -1
         b .rgf_ret
 .rgf_cs_ok:
         addr x0, g_pm4
-        bl pm4.pm4_len_bytes
+        bl pm4.len_bytes
         mov w20, w0                 // ib1_len
         dsb sy
 
@@ -441,7 +441,7 @@ render_gpu_frame:
         str w10, [x9, dxg.D3dkmtSubmitCommand.broadcast_context]
 
         mov x0, x9
-        bl dxgw.d3dkmt_submit_command
+        bl dxgw.submit_command
         cmp x0, 0
         b.lt .rgf_ret
 
@@ -454,7 +454,7 @@ render_gpu_frame:
         addr x10, g_sync
         ldr w1, [x10, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
         mov x2, x21
-        bl dxgw.d3dkmt_signal_fence_gpu2
+        bl dxgw.signal_fence_gpu2
         cmp x0, 0
         b.lt .rgf_ret
 
@@ -462,7 +462,7 @@ render_gpu_frame:
         addr x10, g_sync
         ldr w1, [x10, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
         mov x2, x21
-        bl dxgw.d3dkmt_wait_fence_cpu
+        bl dxgw.wait_fence_cpu
         cmp x0, 0
         b.lt .rgf_ret
 
@@ -471,7 +471,7 @@ render_gpu_frame:
         ldr w1, [x19, GpuApp.alloc]
         mov x2, OFF_FB
         movi x3, RGBA_BYTES
-        bl dxgw.d3dkmt_invalidate_cache
+        bl dxgw.invalidate_cache
         dsb sy
         mov x0, 0
 .rgf_ret:
@@ -501,7 +501,7 @@ main_entry:
         mov x0, dxg.ENUMADAPTERS_INCLUDE_COMPUTE_ONLY | dxg.ENUMADAPTERS_INCLUDE_DISPLAY_ONLY
         addr x1, g_adapters
         mov w2, 16
-        bl dxgw.d3dkmt_enum_adapters3
+        bl dxgw.enum_adapters3
         cmp x1, 0
         b.ge .enum_ok
         mov x3, x1
@@ -520,7 +520,7 @@ main_entry:
         add x9, x9, x2
         ldr w24, [x9, dxg.D3dkmtAdapterInfo.adapter_handle]
         mov w0, w24
-        bl dxgw.d3dkmt_query_adapter_type
+        bl dxgw.query_adapter_type
         cbnz w23, .cls_adp
         tst w0, dxg.ADAPTERTYPE_RENDER_SUPPORTED
         b.eq .cls_adp
@@ -532,7 +532,7 @@ main_entry:
         b .nx_adp
 .cls_adp:
         mov w0, w24
-        bl dxgw.d3dkmt_close_adapter
+        bl dxgw.close_adapter
 .nx_adp:
         add x22, x22, 1
         b .enum_lp
@@ -546,7 +546,7 @@ main_entry:
 
         // 3. Create Device, Paging Queue, Virtual Context (node 0), Monitored Fence
         mov w0, w23
-        bl dxgw.d3dkmt_create_device
+        bl dxgw.create_device
         cmp x1, 0
         b.ge .dev_ok
         mov x3, x1
@@ -557,7 +557,7 @@ main_entry:
 
         ldr w0, [x19, GpuApp.device]
         addr x1, g_pq
-        bl dxgw.d3dkmt_create_paging_queue
+        bl dxgw.create_paging_queue
         cmp x0, 0
         b.ge .pq_ok
         mov x3, x0
@@ -567,7 +567,7 @@ main_entry:
         ldr w0, [x19, GpuApp.device]
         mov w1, 0
         mov w2, 0
-        bl dxgw.d3dkmt_create_context
+        bl dxgw.create_context
         cmp x1, 0
         b.ge .ctx_ok
         mov x3, x1
@@ -579,7 +579,7 @@ main_entry:
         ldr w0, [x19, GpuApp.device]
         mov x1, 0
         addr x2, g_sync
-        bl dxgw.d3dkmt_create_monitored_fence
+        bl dxgw.create_monitored_fence
         cmp x0, 0
         b.ge .sync_ok
         mov x3, x0
@@ -626,7 +626,7 @@ main_entry:
         str x1, [x9, dxg.D3dkmtCreateAllocation.allocation_info]
 
         mov x0, x9
-        bl dxgw.d3dkmt_create_alloc2
+        bl dxgw.create_alloc2
         cmp x0, 0
         b.ge .alloc_ok
         mov x3, x0
@@ -641,7 +641,7 @@ main_entry:
         ldr w0, [x19, GpuApp.device]
         mov w1, w25
         add x2, x19, GpuApp.cpu_va
-        bl dxgw.d3dkmt_lock2
+        bl dxgw.lock2
         cmp x0, 0
         b.ge .lock_ok
         mov x3, x0
@@ -655,7 +655,7 @@ main_entry:
         mov x1, x9
         mov w2, 1
         addr x3, g_pfence
-        bl dxgw.d3dkmt_make_resident
+        bl dxgw.make_resident
         cmp x0, 0
         b.ge .res_ok
         mov x3, x0
@@ -676,7 +676,7 @@ main_entry:
         str x1, [x9, dxg.D3dddiMapGpuVirtualAddress.protection]
 
         mov x0, x9
-        bl dxgw.d3dkmt_map_gpu_va
+        bl dxgw.map_gpu_va
         cmp x0, 0
         b.ge .map_ok
         mov x3, x0
@@ -695,7 +695,7 @@ main_entry:
         ldr w0, [x19, GpuApp.device]
         addr x10, g_pq
         ldr w1, [x10, dxg.D3dkmtCreatePagingQueue.sync_object]
-        bl dxgw.d3dkmt_wait_fence_cpu
+        bl dxgw.wait_fence_cpu
         cmp x0, 0
         b.ge .pg_done
         mov x3, x0
@@ -752,7 +752,7 @@ main_entry:
         ldr w0, [x19, GpuApp.device]
         mov w1, dxg.D3DKMT_DEVICESTATE_EXECUTION
         addr x2, g_dstate
-        bl dxgw.d3dkmt_get_device_state
+        bl dxgw.get_device_state
 
         // Verify ALL 65,536 BGRA8 pixels (alpha == 0xff) + 6 geometric landmarks!
         ldr x9, [x19, GpuApp.cpu_va]
@@ -964,7 +964,7 @@ main_entry:
 .do_teardown:
         ldr w0, [x19, GpuApp.device]
         ldr w1, [x19, GpuApp.alloc]
-        bl dxgw.d3dkmt_unlock2
+        bl dxgw.unlock2
 
         addr x9, g_alloc_arr
         ldr w1, [x19, GpuApp.alloc]
@@ -972,24 +972,24 @@ main_entry:
         ldr w0, [x19, GpuApp.device]
         mov x1, x9
         mov w2, 1
-        bl dxgw.d3dkmt_destroy_alloc2
+        bl dxgw.destroy_alloc2
 
         ldr w0, [x19, GpuApp.context]
-        bl dxgw.d3dkmt_destroy_context
+        bl dxgw.destroy_context
 
         addr x10, g_sync
         ldr w0, [x10, dxg.D3dkmtCreateSynchronizationObject2.sync_object]
-        bl dxgw.d3dkmt_destroy_syncobj
+        bl dxgw.destroy_syncobj
 
         addr x10, g_pq
         ldr w0, [x10, dxg.D3dkmtCreatePagingQueue.paging_queue]
-        bl dxgw.d3dkmt_destroy_paging_queue
+        bl dxgw.destroy_paging_queue
 
         ldr w0, [x19, GpuApp.device]
-        bl dxgw.d3dkmt_destroy_device
+        bl dxgw.destroy_device
 
         ldr w0, [x19, GpuApp.adapter]
-        bl dxgw.d3dkmt_close_adapter
+        bl dxgw.close_adapter
 
         cbz x26, .exit_zero
         mov x3, x26

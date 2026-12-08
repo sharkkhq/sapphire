@@ -129,7 +129,7 @@ assert RdnaOut.SIZE == 48
 if_abi none
 else
 
-contract rdna_push
+contract push_word
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.arg4, flags
@@ -137,7 +137,7 @@ contract rdna_push
     stack_net 0
 end
 
-contract rdna_push2
+contract push2
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg3, abi.arg4, abi.arg5, flags
@@ -145,7 +145,7 @@ contract rdna_push2
     stack_net 0
 end
 
-contract rdna_push_pair
+contract push_pair
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg3, abi.arg4, abi.arg5, flags
@@ -153,7 +153,7 @@ contract rdna_push_pair
     stack_net 0
 end
 
-contract rdna_reg_push
+contract reg_push
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg5, abi.t0, abi.t1, flags
@@ -161,7 +161,7 @@ contract rdna_reg_push
     stack_net 0
 end
 
-contract rdna_enc_vop1
+contract enc_vop1
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, flags
@@ -169,7 +169,7 @@ contract rdna_enc_vop1
     stack_net 0
 end
 
-contract rdna_enc_vop2
+contract enc_vop2
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, flags
@@ -177,7 +177,7 @@ contract rdna_enc_vop2
     stack_net 0
 end
 
-contract rdna_enc_vop3
+contract enc_vop3
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg1, abi.arg2, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -185,7 +185,7 @@ contract rdna_enc_vop3
     stack_net 0
 end
 
-contract rdna_enc_vcmp
+contract enc_vcmp
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -193,7 +193,7 @@ contract rdna_enc_vcmp
     stack_net 0
 end
 
-contract rdna_inline_imm
+contract inline_imm
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, flags
@@ -201,7 +201,7 @@ contract rdna_inline_imm
     stack_net 0
 end
 
-contract rdna_emit_mov_imm
+contract emit_mov_imm
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -209,7 +209,7 @@ contract rdna_emit_mov_imm
     stack_net 0
 end
 
-contract rdna_emit_buf_addr
+contract emit_buf_addr
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -217,7 +217,7 @@ contract rdna_emit_buf_addr
     stack_net 0
 end
 
-contract rdna_patch_branch
+contract patch_branch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg3, abi.arg4, abi.arg5, flags
@@ -225,7 +225,7 @@ contract rdna_patch_branch
     stack_net 0
 end
 
-contract rdna_lower_shader_ir_prov
+contract lower_with_prov
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -233,7 +233,7 @@ contract rdna_lower_shader_ir_prov
     stack_net 0
 end
 
-contract rdna_lower_shader_ir_gen
+contract lower_gen
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -241,7 +241,7 @@ contract rdna_lower_shader_ir_gen
     stack_net 0
 end
 
-contract rdna_lower_shader_ir
+contract lower
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -249,7 +249,7 @@ contract rdna_lower_shader_ir
     stack_net 0
 end
 
-contract rdna3_lower_shader_ir
+contract lower_rdna3
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -263,8 +263,8 @@ end
 
 region text, align=4
 
-// rdna_push(arg0=RdnaOut*, arg1=dword) -> ret0=1 ok / 0 overflow
-rdna_push:
+// push_word(arg0=RdnaOut*, arg1=dword) -> ret0=1 ok / 0 overflow
+push_word:
     do
         let out_p @ abi.arg0, dw @ abi.arg1
         let cnt @ abi.arg2, tmp @ abi.arg3, ptr @ abi.arg4, res @ abi.ret0
@@ -305,9 +305,9 @@ rdna_push:
         ret
     end
 
-// rdna_push2(arg0=RdnaOut*, arg1=lo, arg2=hi) -> ret0=1 ok / 0 overflow
+// push2(arg0=RdnaOut*, arg1=lo, arg2=hi) -> ret0=1 ok / 0 overflow
 // Emits one 8-byte (2-dword) instruction.
-rdna_push2:
+push2:
     do
         let out_p @ abi.arg0, lo @ abi.arg1, hi @ abi.arg2
         let cnt @ abi.arg3, next_cnt @ abi.arg4, ptr @ abi.arg5, res @ abi.ret0
@@ -351,9 +351,9 @@ rdna_push2:
         ret
     end
 
-// rdna_push_pair(arg0=RdnaOut*, arg1=insn0, arg2=insn1) -> ret0=1 ok / 0 overflow
+// push_pair(arg0=RdnaOut*, arg1=insn0, arg2=insn1) -> ret0=1 ok / 0 overflow
 // Emits two consecutive 4-byte instructions with distinct provenance entries.
-rdna_push_pair:
+push_pair:
     do
         let out_p @ abi.arg0, insn0 @ abi.arg1, insn1 @ abi.arg2
         let cnt @ abi.arg3, next_cnt @ abi.arg4, ptr @ abi.arg5, res @ abi.ret0
@@ -402,8 +402,8 @@ rdna_push_pair:
         ret
     end
 
-// rdna_reg_push(arg0=ShaderProvSink*, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
-rdna_reg_push:
+// reg_push(arg0=ShaderProvSink*, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
+reg_push:
     do
         let sink @ abi.arg0, start_off @ abi.arg1, end_off @ abi.arg2, packed_v @ abi.arg3, hw_reg @ abi.arg4
         let reg_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1
@@ -431,9 +431,9 @@ rdna_reg_push:
         ret
     end
 
-// rdna_enc_vop1(arg0=op, arg1=vdst, arg2=src0_9bit) -> ret0=dword
+// enc_vop1(arg0=op, arg1=vdst, arg2=src0_9bit) -> ret0=dword
 // 0x7e000000 | ((vdst & 0xff) << 17) | ((op & 0xff) << 9) | (src0 & 0x1ff)
-rdna_enc_vop1:
+enc_vop1:
     do
         let op @ abi.arg0, vdst @ abi.arg1, src0 @ abi.arg2, res @ abi.ret0
         res:32 = op:32
@@ -448,9 +448,9 @@ rdna_enc_vop1:
         ret
     end
 
-// rdna_enc_vop2(arg0=op, arg1=vdst, arg2=src0_9bit, arg3=vsrc1) -> ret0=dword
+// enc_vop2(arg0=op, arg1=vdst, arg2=src0_9bit, arg3=vsrc1) -> ret0=dword
 // ((op & 0x3f) << 25) | ((vdst & 0xff) << 17) | ((vsrc1 & 0xff) << 9) | (src0 & 0x1ff)
-rdna_enc_vop2:
+enc_vop2:
     do
         let op @ abi.arg0, vdst @ abi.arg1, src0 @ abi.arg2, vsrc1 @ abi.arg3, res @ abi.ret0
         res:32 = op:32
@@ -467,10 +467,10 @@ rdna_enc_vop2:
         ret
     end
 
-// rdna_enc_vop3(arg0=op10, arg1=vdst, arg2=sdst, arg3=src0_9, arg4=src1_9, arg5=src2_9) -> (ret0=lo, ret1=hi)
+// enc_vop3(arg0=op10, arg1=vdst, arg2=sdst, arg3=src0_9, arg4=src1_9, arg5=src2_9) -> (ret0=lo, ret1=hi)
 // lo = 0xd4000000 | ((op10 & 0x3ff) << 16) | ((sdst & 0x7f) << 8) | (vdst & 0xff)
 // hi = ((src2 & 0x1ff) << 18) | ((src1 & 0x1ff) << 9) | (src0 & 0x1ff)
-rdna_enc_vop3:
+enc_vop3:
     do
         let op10 @ abi.arg0, vdst @ abi.arg1, sdst @ abi.arg2
         let src0 @ abi.arg3, src1 @ abi.arg4, src2 @ abi.arg5
@@ -498,10 +498,10 @@ rdna_enc_vop3:
         ret
     end
 
-// rdna_enc_vcmp(arg0=cmp_op(0..5), arg1=cmptype(0=u32,1=f32,2=s32), arg2=vA, arg3=vB, arg4=gen) -> ret0=VOPC dword
+// enc_vcmp(arg0=cmp_op(0..5), arg1=cmptype(0=u32,1=f32,2=s32), arg2=vA, arg3=vB, arg4=gen) -> ret0=VOPC dword
 // Encodes GFX10/GFX11 Wave32 v_cmp_*_e32 vcc_lo, vA, vB:
 //   0x7c000000 | (opc8 << 17) | ((vB & 0xff) << 9) | (0x100 + (vA & 0xff))
-rdna_enc_vcmp:
+enc_vcmp:
     do
         let cmp_op @ abi.arg0, cmptype @ abi.arg1, va @ abi.arg2, vb @ abi.arg3, gen @ abi.arg4
         let base_op @ abi.arg5, sub_op @ abi.t0, res @ abi.ret0
@@ -566,8 +566,8 @@ rdna_enc_vcmp:
         ret
     end
 
-// rdna_inline_imm(arg0=imm32) -> ret0=src9 (hardware inline constant 0..64, -1..-16, +/-0.5/1/2/4, INV_2PI, or RDNA_SRC_LIT32)
-rdna_inline_imm:
+// inline_imm(arg0=imm32) -> ret0=src9 (hardware inline constant 0..64, -1..-16, +/-0.5/1/2/4, INV_2PI, or RDNA_SRC_LIT32)
+inline_imm:
     do
         let imm @ abi.arg0, tmp @ abi.arg1, res @ abi.ret0
         if imm:32 <=u 64 then
@@ -633,9 +633,9 @@ rdna_inline_imm:
         ret
     end
 
-// rdna_emit_mov_imm(arg0=RdnaOut*, arg1=vdst, arg2=imm32) -> ret0=1 ok / 0 fail
+// emit_mov_imm(arg0=RdnaOut*, arg1=vdst, arg2=imm32) -> ret0=1 ok / 0 fail
 // Encodes RDNA 2/3 inline constants (0..64, -1..-16, +/-0.5/1.0/2.0/4.0, INV_2PI) as 4-byte VOP1!
-rdna_emit_mov_imm:
+emit_mov_imm:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
@@ -644,31 +644,31 @@ rdna_emit_mov_imm:
             vdst_v:32 = a1:32
             imm_v:32 = a2:32
             a0:32 = imm_v:32
-            invoke rdna_inline_imm
+            invoke inline_imm
             a2:32 = res:32
             a1:32 = vdst_v:32
             a0:32 = RDNA_VOP1_MOV_B32
             if a2:32 == RDNA_SRC_LIT32 then
-                invoke rdna_enc_vop1
+                invoke enc_vop1
                 a1:32 = res:32
                 a2:32 = imm_v:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
             else
-                invoke rdna_enc_vop1
+                invoke enc_vop1
                 a1:32 = res:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
             end
         end
         ret
     end
 
-// rdna_emit_buf_addr(arg0=RdnaOut*, arg1=buf_id(0..3), arg2=vOff, arg3=vScr0) -> ret0=1 ok / 0 fail
+// emit_buf_addr(arg0=RdnaOut*, arg1=buf_id(0..3), arg2=vOff, arg3=vScr0) -> ret0=1 ok / 0 fail
 // Emits 64-bit address calculation into v[vScr0 : vScr0+1]:
 //   v_add_co_u32    vScr0,   vcc_lo, s[buf_id*2],   vOff
 //   v_add_co_ci_u32 vScr0+1, vcc_lo, s[buf_id*2+1], 0, vcc_lo
-rdna_emit_buf_addr:
+emit_buf_addr:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -695,11 +695,11 @@ rdna_emit_buf_addr:
             a2:32 = RDNA_SGPR_VCC_LO
             a3:32 = sgpr_lo:32          // src0 = sgpr_lo
             a5:32 = RDNA_SRC_INT0       // src2 = 0 (unused by add_co)
-            invoke rdna_enc_vop3
+            invoke enc_vop3
             a2:32 = res1:32
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push2
+            invoke push2
             if res0 == 0 then
                 goto .done
             end
@@ -718,19 +718,19 @@ rdna_emit_buf_addr:
             a3:32 += 1                  // src0 = sgpr_hi
             a4:32 = RDNA_SRC_INT0       // src1 = 0
             a5:32 = RDNA_SGPR_VCC_LO    // src2 = vcc_lo
-            invoke rdna_enc_vop3
+            invoke enc_vop3
             a2:32 = res1:32
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push2
+            invoke push2
         .done:
         end
         ret
     end
 
-// rdna_patch_branch(arg0=RdnaOut*, arg1=branch_dw_idx, arg2=target_dw_idx) -> ret0=1 ok / 0 range error
+// patch_branch(arg0=RdnaOut*, arg1=branch_dw_idx, arg2=target_dw_idx) -> ret0=1 ok / 0 range error
 // Patches low 16 bits of SOPP branch at branch_dw_idx with simm16 = target - (branch + 1).
-rdna_patch_branch:
+patch_branch:
     do
         let out_p @ abi.arg0, br_idx @ abi.arg1, tgt_idx @ abi.arg2
         let rel @ abi.arg3, tmp @ abi.arg4, insn_w @ abi.arg5, res @ abi.ret0
@@ -757,34 +757,34 @@ rdna_patch_branch:
         ret
     end
 
-// rdna_lower_shader_ir(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
-rdna_lower_shader_ir:
+// lower(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
+lower:
     do
         let gen @ abi.arg4, prov @ abi.arg5
         gen:32 = RDNA_GEN_2
         prov = 0
-        tail_invoke rdna_lower_shader_ir_prov
+        tail_invoke lower_with_prov
     end
 
-// rdna3_lower_shader_ir(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
-rdna3_lower_shader_ir:
+// lower_rdna3(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
+lower_rdna3:
     do
         let gen @ abi.arg4, prov @ abi.arg5
         gen:32 = RDNA_GEN_3
         prov = 0
-        tail_invoke rdna_lower_shader_ir_prov
+        tail_invoke lower_with_prov
     end
 
-// rdna_lower_shader_ir_gen(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen) -> ret0=1/0
-rdna_lower_shader_ir_gen:
+// lower_gen(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen) -> ret0=1/0
+lower_gen:
     do
         let prov @ abi.arg5
         prov = 0
-        tail_invoke rdna_lower_shader_ir_prov
+        tail_invoke lower_with_prov
     end
 
-// rdna_lower_shader_ir_prov(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen, arg5=ShaderProvSink*_or_0) -> ret0=1/0
-rdna_lower_shader_ir_prov:
+// lower_with_prov(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen, arg5=ShaderProvSink*_or_0) -> ret0=1/0
+lower_with_prov:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: RdnaOut, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -1108,7 +1108,7 @@ rdna_lower_shader_ir_prov:
                     movi @a1:32, 0xbefc0306
                 end
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1121,7 +1121,7 @@ rdna_lower_shader_ir_prov:
                     movi @a2:32, 0xbefe097e
                 end
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1167,7 +1167,7 @@ rdna_lower_shader_ir_prov:
                         a0 = out_p
                         movi @a1:32, 0xf800020f
                         movi @a2:32, 0x0f0e0d0c
-                        invoke rdna_push2
+                        invoke push2
                         if res0 == 0 then
                             goto .fail
                         end
@@ -1176,7 +1176,7 @@ rdna_lower_shader_ir_prov:
                             a0 = out_p
                             movi @a1:32, 0xf800021f
                             movi @a2:32, 0x13121110
-                            invoke rdna_push2
+                            invoke push2
                             if res0 == 0 then
                                 goto .fail
                             end
@@ -1185,7 +1185,7 @@ rdna_lower_shader_ir_prov:
                                 a0 = out_p
                                 movi @a1:32, 0xf800022f
                                 movi @a2:32, 0x17161514
-                                invoke rdna_push2
+                                invoke push2
                                 if res0 == 0 then
                                     goto .fail
                                 end
@@ -1198,7 +1198,7 @@ rdna_lower_shader_ir_prov:
                             a0 = out_p
                             movi @a1:32, 0xf8000231
                             movi @a2:32, 0x00000002
-                            invoke rdna_push2
+                            invoke push2
                             if res0 == 0 then
                                 goto .fail
                             end
@@ -1207,7 +1207,7 @@ rdna_lower_shader_ir_prov:
                     a0 = out_p
                     movi @a1:32, 0xf80008cf
                     movi @a2:32, 0x0b0a0908
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -1220,7 +1220,7 @@ rdna_lower_shader_ir_prov:
                             movi @a1:32, 0x877e077e
                         end
                         a0 = out_p
-                        invoke rdna_push
+                        invoke push_word
                         if res0 == 0 then
                             goto .fail
                         end
@@ -1231,7 +1231,7 @@ rdna_lower_shader_ir_prov:
                             a0 = out_p
                             movi @a1:32, 0x5e080b04
                             movi @a2:32, 0x5e0a0f06
-                            invoke rdna_push_pair
+                            invoke push_pair
                             if res0 == 0 then
                                 goto .fail
                             end
@@ -1243,7 +1243,7 @@ rdna_lower_shader_ir_prov:
                             end
                             movi @a2:32, 0x00000504
                             a0 = out_p
-                            invoke rdna_push2
+                            invoke push2
                             if res0 == 0 then
                                 goto .fail
                             end
@@ -1320,7 +1320,7 @@ rdna_lower_shader_ir_prov:
                                         t0:32 += 2
                                         a2:32 |= t0:32
                                         a0 = out_p
-                                        invoke rdna_push_pair
+                                        invoke push_pair
                                         if res0 == 0 then
                                             goto .fail
                                         end
@@ -1375,7 +1375,7 @@ rdna_lower_shader_ir_prov:
                                         a1:32 |= 0x800              // DONE bit ONLY on final MRT!
                                     end
                                     a0 = out_p
-                                    invoke rdna_push2
+                                    invoke push2
                                     if res0 == 0 then
                                         goto .fail
                                     end
@@ -1393,7 +1393,7 @@ rdna_lower_shader_ir_prov:
                             movi @a2:32, RDNA_S_WAITCNT_VSCNT0
                         end
                         a0 = out_p
-                        invoke rdna_push_pair
+                        invoke push_pair
                         if res0 == 0 then
                             goto .fail
                         end
@@ -1406,7 +1406,7 @@ rdna_lower_shader_ir_prov:
                     movi @a1:32, RDNA_S_ENDPGM
                 end
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1423,7 +1423,7 @@ rdna_lower_shader_ir_prov:
                 a0 = out_p
                 a1:32 += RDNA_V0_BASE
                 a2:32 = a4:32
-                invoke rdna_emit_mov_imm
+                invoke emit_mov_imm
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1443,10 +1443,10 @@ rdna_lower_shader_ir_prov:
                     a0:32 = RDNA_VOP1_MOV_B32
                     a1:32 += RDNA_V0_BASE
                     a2:32 += RDNA_SGPR_UNIF0
-                    invoke rdna_enc_vop1
+                    invoke enc_vop1
                     a1:32 = res0:32
                     a0 = out_p
-                    invoke rdna_push
+                    invoke push_word
                     if res0 == 0 then
                         goto .fail
                     end
@@ -1467,7 +1467,7 @@ rdna_lower_shader_ir_prov:
                 end
                 a2:32 |= t0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1478,17 +1478,17 @@ rdna_lower_shader_ir_prov:
                     movi @a1:32, RDNA_S_WAITCNT_LGKM0
                 end
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
                 a0:32 = RDNA_VOP1_MOV_B32
                 a1:32 = sv0:32
                 a2:32 = 19
-                invoke rdna_enc_vop1
+                invoke enc_vop1
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1508,10 +1508,10 @@ rdna_lower_shader_ir_prov:
                         a0:32 = RDNA_VOP1_MOV_B32
                         a1:32 = sv0:32
                         a2:32 = 0x103
-                        invoke rdna_enc_vop1
+                        invoke enc_vop1
                         a1:32 = res0:32
                         a0 = out_p
-                        invoke rdna_push
+                        invoke push_word
                         if res0 == 0 then
                             goto .fail
                         end
@@ -1537,11 +1537,11 @@ rdna_lower_shader_ir_prov:
                     a3:32 = 2
                     a4:32 = 0x100
                     a5:32 = RDNA_SRC_INT0
-                    invoke rdna_enc_vop3
+                    invoke enc_vop3
                     a2:32 = res1:32
                     a1:32 = res0:32
                     a0 = out_p
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -1552,10 +1552,10 @@ rdna_lower_shader_ir_prov:
                         a2:32 = t0:32
                         a2:32 += RDNA_SRC_INT0
                         a3:32 = scr0:32
-                        invoke rdna_enc_vop2
+                        invoke enc_vop2
                         a1:32 = res0:32
                         a0 = out_p
-                        invoke rdna_push
+                        invoke push_word
                         if res0 == 0 then
                             goto .fail
                         end
@@ -1564,7 +1564,7 @@ rdna_lower_shader_ir_prov:
                     a1:32 = 0
                     a2:32 = scr0:32
                     a3:32 = scr0:32
-                    invoke rdna_emit_buf_addr
+                    invoke emit_buf_addr
                     if res0 == 0 then
                         goto .fail
                     end
@@ -1580,7 +1580,7 @@ rdna_lower_shader_ir_prov:
                     a2:32 |= sv0:32
                     a2:32 |= scr0:32
                     a0 = out_p
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -1597,7 +1597,7 @@ rdna_lower_shader_ir_prov:
                         a1:32 |= sv0:32
                         movi @a2:32, 0xbf89fff0
                         a0 = out_p
-                        invoke rdna_push_pair
+                        invoke push_pair
                         if res0 == 0 then
                             goto .fail
                         end
@@ -1607,7 +1607,7 @@ rdna_lower_shader_ir_prov:
                         movi @a1:32, 0xc8020c02
                         a1:32 |= sv0:32
                         a0 = out_p
-                        invoke rdna_push
+                        invoke push_word
                         if res0 == 0 then
                             goto .fail
                         end
@@ -1624,10 +1624,10 @@ rdna_lower_shader_ir_prov:
                     a0:32 = RDNA_VOP1_MOV_B32
                     a1:32 = sv0:32
                     a2:32 |= 0x100
-                    invoke rdna_enc_vop1
+                    invoke enc_vop1
                     a1:32 = res0:32
                     a0 = out_p
-                    invoke rdna_push
+                    invoke push_word
                     if res0 == 0 then
                         goto .fail
                     end
@@ -1638,10 +1638,10 @@ rdna_lower_shader_ir_prov:
                     a2:32 += RDNA_SGPR_WGID_X
                     a0:32 = RDNA_VOP1_MOV_B32
                     a1:32 = sv0:32
-                    invoke rdna_enc_vop1
+                    invoke enc_vop1
                     a1:32 = res0:32
                     a0 = out_p
-                    invoke rdna_push
+                    invoke push_word
                     if res0 == 0 then
                         goto .fail
                     end
@@ -1662,7 +1662,7 @@ rdna_lower_shader_ir_prov:
                 a0 = out_p
                 a1:32 = scr0:32
                 a1:32 += 2
-                invoke rdna_emit_mov_imm
+                invoke emit_mov_imm
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1680,11 +1680,11 @@ rdna_lower_shader_ir_prov:
                 a4:32 += 2
                 a4:32 |= 0x100
                 a5:32 = RDNA_SRC_INT0
-                invoke rdna_enc_vop3
+                invoke enc_vop3
                 a2:32 = res1:32
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1693,10 +1693,10 @@ rdna_lower_shader_ir_prov:
                 a2:32 = mem32[stack + frame.tmp0]
                 a2:32 |= 0x100
                 a3:32 = sv0:32
-                invoke rdna_enc_vop2
+                invoke enc_vop2
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1715,10 +1715,10 @@ rdna_lower_shader_ir_prov:
                 a1:32 += RDNA_V0_BASE
                 a2:32 += RDNA_V0_BASE
                 a2:32 |= 0x100
-                invoke rdna_enc_vop1
+                invoke enc_vop1
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1786,10 +1786,10 @@ rdna_lower_shader_ir_prov:
             a2:32 += RDNA_V0_BASE
             a2:32 |= 0x100
             a3:32 += RDNA_V0_BASE
-            invoke rdna_enc_vop2
+            invoke enc_vop2
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -1821,11 +1821,11 @@ rdna_lower_shader_ir_prov:
                 a3:32 |= 0x100
                 a2:32 = 0
                 a5:32 = RDNA_SRC_INT0
-                invoke rdna_enc_vop3
+                invoke enc_vop3
                 a2:32 = res1:32
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -1871,14 +1871,14 @@ rdna_lower_shader_ir_prov:
             a3:32 += RDNA_V0_BASE
             a3:32 |= 0x100
             a2:32 = 0
-            invoke rdna_enc_vop3
+            invoke enc_vop3
             a2:32 = res1:32
             if sv0:32 == shir.SH_OP_FNMA then
                 a2:32 |= 0x20000000
             end
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push2
+            invoke push2
             if res0 == 0 then
                 goto .fail
             end
@@ -1917,10 +1917,10 @@ rdna_lower_shader_ir_prov:
             a2:32 = a4:32
             a2:32 &= 31
             a2:32 += RDNA_SRC_INT0
-            invoke rdna_enc_vop2
+            invoke enc_vop2
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -1998,11 +1998,11 @@ rdna_lower_shader_ir_prov:
             a2:32 += RDNA_V0_BASE
             a2:32 |= 0x100
             a3:32 += RDNA_V0_BASE
-            invoke rdna_enc_vop2
+            invoke enc_vop2
             a1:32 = res0:32
             a2:32 = sv0:32
             a0 = out_p
-            invoke rdna_push2
+            invoke push2
             if res0 == 0 then
                 goto .fail
             end
@@ -2019,7 +2019,7 @@ rdna_lower_shader_ir_prov:
             mem32[stack + frame.tmp2] = a2:32
             sv0:32 = a4:32
             a0:32 = a4:32
-            invoke rdna_inline_imm
+            invoke inline_imm
             a2:32 = res0:32
             a0:32 = mem32[stack + frame.tmp0]
             a1:32 = mem32[stack + frame.tmp1]
@@ -2027,16 +2027,16 @@ rdna_lower_shader_ir_prov:
             a3:32 = mem32[stack + frame.tmp2]
             a3:32 += RDNA_V0_BASE
             if a2:32 == RDNA_SRC_LIT32 then
-                invoke rdna_enc_vop2
+                invoke enc_vop2
                 a1:32 = res0:32
                 a2:32 = sv0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
             else
-                invoke rdna_enc_vop2
+                invoke enc_vop2
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
             end
             if res0 == 0 then
                 goto .fail
@@ -2119,10 +2119,10 @@ rdna_lower_shader_ir_prov:
                 a3:32 = a2:32
                 a3:32 += RDNA_V0_BASE
                 a2:32 = RDNA_SRC_INT0 + 16
-                invoke rdna_enc_vop2
+                invoke enc_vop2
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2130,10 +2130,10 @@ rdna_lower_shader_ir_prov:
                 a1:32 = sv0:32
                 a2:32 = scr0:32
                 a2:32 |= 0x100
-                invoke rdna_enc_vop1
+                invoke enc_vop1
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2178,7 +2178,7 @@ rdna_lower_shader_ir_prov:
                 end
                 a1:32 |= t0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2188,10 +2188,10 @@ rdna_lower_shader_ir_prov:
                 a2:32 += RDNA_V0_BASE
                 a2:32 |= 0x100
                 a3:32 = mem32[stack + frame.tmp0]
-                invoke rdna_enc_vop2
+                invoke enc_vop2
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2213,10 +2213,10 @@ rdna_lower_shader_ir_prov:
             a3:32 = a2:32
             a3:32 += RDNA_V0_BASE
             a2:32 = RDNA_SRC_INV_2PI
-            invoke rdna_enc_vop2
+            invoke enc_vop2
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -2224,10 +2224,10 @@ rdna_lower_shader_ir_prov:
             a1:32 = scr0:32
             a2:32 = scr0:32
             a2:32 |= 0x100
-            invoke rdna_enc_vop1
+            invoke enc_vop1
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -2235,10 +2235,10 @@ rdna_lower_shader_ir_prov:
             a1:32 = sv0:32
             a2:32 = scr0:32
             a2:32 |= 0x100
-            invoke rdna_enc_vop1
+            invoke enc_vop1
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -2254,10 +2254,10 @@ rdna_lower_shader_ir_prov:
             a1:32 += RDNA_V0_BASE
             a2:32 += RDNA_V0_BASE
             a2:32 |= 0x100
-            invoke rdna_enc_vop1
+            invoke enc_vop1
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -2280,7 +2280,7 @@ rdna_lower_shader_ir_prov:
                 a0 = out_p
                 a2:32 += RDNA_V0_BASE
                 a3:32 = scr0:32
-                invoke rdna_emit_buf_addr
+                invoke emit_buf_addr
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2296,7 +2296,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= sv0:32
                 a2:32 |= scr0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2329,7 +2329,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 += RDNA_V0_BASE
                 a3:32 = scr0:32
                 a0 = out_p
-                invoke rdna_emit_buf_addr
+                invoke emit_buf_addr
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2345,7 +2345,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= sv0:32
                 a2:32 |= scr0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2375,7 +2375,7 @@ rdna_lower_shader_ir_prov:
                 a1:32 = a4:32
                 a2:32 += RDNA_V0_BASE
                 a3:32 = scr0:32
-                invoke rdna_emit_buf_addr
+                invoke emit_buf_addr
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2394,7 +2394,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= t0:32
                 a2:32 |= scr0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2442,7 +2442,7 @@ rdna_lower_shader_ir_prov:
                 a1:32 = t1:32                       // buf_id
                 a2:32 += RDNA_V0_BASE               // vOff
                 a3:32 = scr0:32
-                invoke rdna_emit_buf_addr
+                invoke emit_buf_addr
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2452,18 +2452,18 @@ rdna_lower_shader_ir_prov:
                 a1:32 += 2
                 a2:32 = mem32[stack + frame.tmp0]
                 a2:32 |= 0x100
-                invoke rdna_enc_vop1
+                invoke enc_vop1
                 mem32[stack + frame.tmp2] = res0:32
                 a0:32 = RDNA_VOP1_MOV_B32
                 a1:32 = scr0:32
                 a1:32 += 3
                 a2:32 = mem32[stack + frame.tmp1]
                 a2:32 |= 0x100
-                invoke rdna_enc_vop1
+                invoke enc_vop1
                 a2:32 = res0:32
                 a1:32 = mem32[stack + frame.tmp2]
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2483,7 +2483,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= t0:32
                 a2:32 |= scr0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2513,7 +2513,7 @@ rdna_lower_shader_ir_prov:
                 a1:32 = a4:32
                 a2:32 += RDNA_V0_BASE
                 a3:32 = scr0:32
-                invoke rdna_emit_buf_addr
+                invoke emit_buf_addr
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2529,7 +2529,7 @@ rdna_lower_shader_ir_prov:
                     a2:32 |= t0:32
                     a2:32 |= scr0:32
                     a0 = out_p
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -2545,7 +2545,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= t0:32
                 a2:32 |= scr0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2553,7 +2553,7 @@ rdna_lower_shader_ir_prov:
                 movi @a1:32, RDNA_S_WAITCNT_VM0
                 movi @a2:32, 0xbe93037e
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2568,10 +2568,10 @@ rdna_lower_shader_ir_prov:
                 a2:32 += 3
                 a2:32 |= 0x100
                 a3:32 = mem32[stack + frame.tmp0]
-                invoke rdna_enc_vop2
+                invoke enc_vop2
                 a1:32 = res0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2587,7 +2587,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= t0:32
                 a2:32 |= scr0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2602,7 +2602,7 @@ rdna_lower_shader_ir_prov:
                 t0:32 += 2
                 a2:32 |= t0:32
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2613,11 +2613,11 @@ rdna_lower_shader_ir_prov:
                 a2:32 = scr0:32
                 a2:32 += 2
                 a2:32 |= 0x100
-                invoke rdna_enc_vop1
+                invoke enc_vop1
                 a1:32 = res0:32
                 movi @a2:32, 0x8a7e6a7e
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2626,14 +2626,14 @@ rdna_lower_shader_ir_prov:
                 mem32[stack + frame.tmp2] = t0:32
                 movi @a1:32, 0xbf890000
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
                 a0 = out_p
                 a1:32 = mem32[stack + frame.tmp2]
                 a2:32 = mem32[stack + frame.tmp1]
-                invoke rdna_patch_branch
+                invoke patch_branch
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2643,11 +2643,11 @@ rdna_lower_shader_ir_prov:
                 a2:32 = scr0:32
                 a2:32 += 3
                 a2:32 |= 0x100
-                invoke rdna_enc_vop1
+                invoke enc_vop1
                 a2:32 = res0:32
                 movi @a1:32, 0xbefe0313
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2668,7 +2668,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= a1:32
                 movi @a1:32, 0xd8d80000
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2679,7 +2679,7 @@ rdna_lower_shader_ir_prov:
                     movi @a1:32, RDNA_S_WAITCNT_LGKM0
                 end
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2700,7 +2700,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= a3:32
                 movi @a1:32, 0xd8340000
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2718,7 +2718,7 @@ rdna_lower_shader_ir_prov:
                     movi @a2:32, RDNA_S_WAITCNT_VSCNT0
                 end
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2729,7 +2729,7 @@ rdna_lower_shader_ir_prov:
                     movi @a1:32, RDNA_S_BARRIER
                 end
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2776,7 +2776,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 += RDNA_V0_BASE
                 a3:32 += RDNA_V0_BASE
                 a4 = mem64[out_p + RdnaOut.gen]
-                invoke rdna_enc_vcmp
+                invoke enc_vcmp
                 a1:32 = res0:32
                 a2:32 = sv0:32
                 a2:32 += RDNA_SGPR_CF0
@@ -2789,7 +2789,7 @@ rdna_lower_shader_ir_prov:
                 end
                 a2:32 |= t0:32
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2824,7 +2824,7 @@ rdna_lower_shader_ir_prov:
                 a1:32 = mem32[t1 + sv0 * 4]
                 a2 = mem64[out_p + RdnaOut.count]
                 a0 = out_p
-                invoke rdna_patch_branch
+                invoke patch_branch
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2838,7 +2838,7 @@ rdna_lower_shader_ir_prov:
                 end
                 a1:32 |= t0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2870,7 +2870,7 @@ rdna_lower_shader_ir_prov:
                 a1:32 = mem32[t1 + sv0 * 4]
                 a2 = mem64[out_p + RdnaOut.count]
                 a0 = out_p
-                invoke rdna_patch_branch
+                invoke patch_branch
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2885,7 +2885,7 @@ rdna_lower_shader_ir_prov:
                 end
                 a1:32 |= t0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2909,7 +2909,7 @@ rdna_lower_shader_ir_prov:
                 end
                 a1:32 |= t0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -2960,7 +2960,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 += RDNA_V0_BASE
                 a3:32 += RDNA_V0_BASE
                 a4 = mem64[out_p + RdnaOut.gen]
-                invoke rdna_enc_vcmp
+                invoke enc_vcmp
                 a1:32 = res0:32
                 t1 = mem64[out_p + RdnaOut.gen]
                 if t1:32 == RDNA_GEN_3 then
@@ -2969,7 +2969,7 @@ rdna_lower_shader_ir_prov:
                     movi @a2:32, 0x877e6a7e
                 end
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -3004,7 +3004,7 @@ rdna_lower_shader_ir_prov:
                     movi @a1:32, RDNA_S_BRANCH_BASE
                 end
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -3012,7 +3012,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 = mem32[t1 + sv0 * 4]
                 a1:32 = mem32[stack + frame.tmp0]
                 a0 = out_p
-                invoke rdna_patch_branch
+                invoke patch_branch
                 if res0 == 0 then
                     goto .fail
                 end
@@ -3020,7 +3020,7 @@ rdna_lower_shader_ir_prov:
                 a1:32 = mem32[t1 + sv0 * 4]
                 a2 = mem64[out_p + RdnaOut.count]
                 a0 = out_p
-                invoke rdna_patch_branch
+                invoke patch_branch
                 if res0 == 0 then
                     goto .fail
                 end
@@ -3034,7 +3034,7 @@ rdna_lower_shader_ir_prov:
                 end
                 a1:32 |= t0:32
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -3062,7 +3062,7 @@ rdna_lower_shader_ir_prov:
                     a1:32 |= a2:32
                     a1:32 |= scr0:32
                     a0 = out_p
-                    invoke rdna_push
+                    invoke push_word
                     if res0 == 0 then
                         goto .fail
                     end
@@ -3077,7 +3077,7 @@ rdna_lower_shader_ir_prov:
                     t0:32 <<= 18
                     a2:32 |= t0:32
                     a0 = out_p
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -3093,7 +3093,7 @@ rdna_lower_shader_ir_prov:
                     t1:32 <<= 18
                     a2:32 |= t1:32
                     a0 = out_p
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -3107,7 +3107,7 @@ rdna_lower_shader_ir_prov:
                 movi @a2:32, 0xc8010001
                 a2:32 |= sv0:32
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -3152,7 +3152,7 @@ rdna_lower_shader_ir_prov:
                     end
                     a2:32 |= sv0:32
                     a0 = out_p
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -3166,7 +3166,7 @@ rdna_lower_shader_ir_prov:
                     end
                     a2:32 |= sv0:32
                     a0 = out_p
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -3186,7 +3186,7 @@ rdna_lower_shader_ir_prov:
                     end
                     a2:32 |= sv0:32
                     a0 = out_p
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -3202,7 +3202,7 @@ rdna_lower_shader_ir_prov:
                     end
                     a2:32 |= sv0:32
                     a0 = out_p
-                    invoke rdna_push2
+                    invoke push2
                     if res0 == 0 then
                         goto .fail
                     end
@@ -3214,7 +3214,7 @@ rdna_lower_shader_ir_prov:
                     movi @a1:32, RDNA_S_WAITCNT_LGKM0
                 end
                 a0 = out_p
-                invoke rdna_push
+                invoke push_word
                 if res0 == 0 then
                     goto .fail
                 end
@@ -3237,7 +3237,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= t1:32
                 a2:32 |= t0:32
                 a0 = out_p
-                invoke rdna_push_pair
+                invoke push_pair
                 if res0 == 0 then
                     goto .fail
                 end
@@ -3275,7 +3275,7 @@ rdna_lower_shader_ir_prov:
                 a2:32 |= t0:32
                 a2:32 |= scr0:32
                 a0 = out_p
-                invoke rdna_push2
+                invoke push2
                 if res0 == 0 then
                     goto .fail
                 end
@@ -3327,7 +3327,7 @@ rdna_lower_shader_ir_prov:
             t1:32 <<= 24
             a2:32 |= t1:32
             a0 = out_p
-            invoke rdna_push2
+            invoke push2
             if res0 == 0 then
                 goto .fail
             end
@@ -3338,7 +3338,7 @@ rdna_lower_shader_ir_prov:
             a2:32 <<= 24
             a2:32 |= t0:32
             a0 = out_p
-            invoke rdna_push2
+            invoke push2
             if res0 == 0 then
                 goto .fail
             end
@@ -3349,7 +3349,7 @@ rdna_lower_shader_ir_prov:
                 movi @a1:32, RDNA_S_WAITCNT_LGKM0
             end
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -3359,10 +3359,10 @@ rdna_lower_shader_ir_prov:
             a2:32 += 1
             a2:32 |= 0x100
             a3:32 = scr0:32
-            invoke rdna_enc_vop2
+            invoke enc_vop2
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -3397,10 +3397,10 @@ rdna_lower_shader_ir_prov:
             a2:32 += RDNA_V0_BASE
             a3:32 += RDNA_V0_BASE
             a4 = mem64[out_p + RdnaOut.gen]
-            invoke rdna_enc_vcmp
+            invoke enc_vcmp
             a1:32 = res0:32
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -3408,7 +3408,7 @@ rdna_lower_shader_ir_prov:
             a1:32 |= sv0:32
             movi @a2:32, 0x01a90280
             a0 = out_p
-            invoke rdna_push2
+            invoke push2
             if res0 == 0 then
                 goto .fail
             end
@@ -3422,7 +3422,7 @@ rdna_lower_shader_ir_prov:
                 movi @a1:32, RDNA_S_WAITCNT_VM0
             end
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -3436,7 +3436,7 @@ rdna_lower_shader_ir_prov:
                 movi @a1:32, RDNA_S_CB_EXECZ_BASE
             end
             a0 = out_p
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -3468,7 +3468,7 @@ rdna_lower_shader_ir_prov:
             end
             a0 = out_p
             movi @a1:32, RDNA_S_NOP_0
-            invoke rdna_push
+            invoke push_word
             if res0 == 0 then
                 goto .fail
             end
@@ -3536,7 +3536,7 @@ rdna_lower_shader_ir_prov:
             a3:32 = sv0:32
             a4:32 = sv0:32
             a4:32 += RDNA_V0_BASE
-            invoke rdna_reg_push
+            invoke reg_push
             sv0:32 += 1
             goto .reg_v_lp
         .reg_scr:
@@ -3552,7 +3552,7 @@ rdna_lower_shader_ir_prov:
             movi @a3:32, shir.SHREG_VREG_NONE | (shir.SHREG_CLS_VGPR << 16) | (shir.SHREG_FLG_SCRATCH << 24)
             a4:32 = scr0:32
             a4:32 += sv0:32
-            invoke rdna_reg_push
+            invoke reg_push
             sv0:32 += 1
             goto .reg_s_lp
         .reg_cf:
@@ -3569,7 +3569,7 @@ rdna_lower_shader_ir_prov:
             movi @a3:32, shir.SHREG_VREG_NONE | (shir.SHREG_CLS_SGPR << 16) | (shir.SHREG_FLG_CF_SAVE << 24)
             a4:32 = sv0:32
             a4:32 += RDNA_SGPR_CF0
-            invoke rdna_reg_push
+            invoke reg_push
             sv0:32 += 1
             goto .reg_cf_lp
 

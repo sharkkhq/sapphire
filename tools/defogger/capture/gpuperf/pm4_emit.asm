@@ -213,7 +213,7 @@ gpuperf_pm4_counters_begin:
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, gpabi.GRBM_GFX_INDEX_BROADCAST
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     test rax, rax
     js .cb_fail
 
@@ -221,7 +221,7 @@ gpuperf_pm4_counters_begin:
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     test rax, rax
     js .cb_fail
 
@@ -229,78 +229,78 @@ gpuperf_pm4_counters_begin:
     mov rdi, rbx
     mov esi, apreg.GRBM_PERFCOUNTER0_SELECT
     mov edx, gpabi.GRBM_SEL_GUI_ACTIVE
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // SQ_PERFCOUNTER_CTRL = all shader stages (0x7f)
     mov rdi, rbx
     mov esi, apreg.SQ_PERFCOUNTER_CTRL
     mov edx, 0x7f
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // SQ_PERFCOUNTER0..3: WAVES, VALU, SALU, VMEM_LOAD
     mov rdi, rbx
     mov esi, apreg.SQ_PERFCOUNTER0_SELECT
     mov edx, gpabi.SQ_SEL_WAVES
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.SQ_PERFCOUNTER1_SELECT
     mov edx, gpabi.SQ_SEL_INSTS_VALU
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.SQ_PERFCOUNTER2_SELECT
     mov edx, gpabi.SQ_SEL_INSTS_SALU
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.SQ_PERFCOUNTER3_SELECT
     mov edx, gpabi.SQ_SEL_INSTS_FLAT
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // TCP (L0): REQ, REQ_MISS
     mov rdi, rbx
     mov esi, apreg.TCP_PERFCOUNTER0_SELECT
     mov edx, gpabi.TCP_SEL_REQ
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.TCP_PERFCOUNTER1_SELECT
     mov edx, gpabi.TCP_SEL_REQ_MISS
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // GL1C (L1): REQ, REQ_MISS
     mov rdi, rbx
     mov esi, apreg.GL1C_PERFCOUNTER0_SELECT
     mov edx, gpabi.GL1C_SEL_REQ
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.GL1C_PERFCOUNTER1_SELECT
     mov edx, gpabi.GL1C_SEL_REQ_MISS
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // GL2C (L2 / TCC): REQ, MISS_GFX103
     mov rdi, rbx
     mov esi, apreg.GL2C_PERFCOUNTER0_SELECT
     mov edx, gpabi.GL2C_SEL_REQ
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.GL2C_PERFCOUNTER1_SELECT
     mov edx, gpabi.GL2C_SEL_MISS_GFX103
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // TA & SPI
     mov rdi, rbx
     mov esi, apreg.TA_PERFCOUNTER0_SELECT
     mov edx, gpabi.TA_SEL_TA_BUSY
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.SPI_PERFCOUNTER0_SELECT
     mov edx, gpabi.SPI_SEL_CSN_BUSY
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // Enable windowed compute perf counters (COMPUTE_PERFCOUNT_ENABLE = 1)
     mov rdi, rbx
     mov esi, apreg.COMPUTE_PERFCOUNT_ENABLE
     mov edx, 1
     mov ecx, r13d
-    call apm4.amd_pm4_emit_set_sh_reg1
+    call apm4.emit_set_sh_reg1
     test r13d, r13d
     jnz .cb_start_cp
     // On GFX queue, also emit PERFCOUNTER_START event
@@ -308,14 +308,14 @@ gpuperf_pm4_counters_begin:
     mov esi, gpabi.PM4_EV_PERFCOUNTER_START
     xor edx, edx
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
 
 .cb_start_cp:
     // CP_PERFMON_CNTL = START_COUNTING (1)
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
     mov edx, gpabi.CP_PERFMON_START
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // Record begin GPU timestamp at sample_buf_va + 104
     mov rdi, rbx
@@ -324,7 +324,7 @@ gpuperf_pm4_counters_begin:
     lea rcx, [r12 + gpabi.GpuPerfCounterBuf.ts_begin]
     xor r8d, r8d
     xor r9d, r9d
-    call apm4.amd_pm4_emit_release_mem
+    call apm4.emit_release_mem
     test rax, rax
     js .cb_fail
 
@@ -358,20 +358,20 @@ gpuperf_pm4_counters_end:
     mov esi, 0x07
     mov edx, 4
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
 
     // Sample counters
     mov rdi, rbx
     mov esi, gpabi.PM4_EV_PERFCOUNTER_SAMPLE
     xor edx, edx
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
 
     // Stop counting & enable sample latch
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
     mov edx, gpabi.CP_PERFMON_STOP_SAMPLE
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // Read all 13 64-bit counter registers via COPY_DATA(SRC=PERF, DST=TC_L2, COUNT_64, WR_CONFIRM)
     xor r14d, r14d
@@ -397,13 +397,13 @@ gpuperf_pm4_counters_end:
     mov esi, apreg.COMPUTE_PERFCOUNT_ENABLE
     xor edx, edx
     mov ecx, r13d
-    call apm4.amd_pm4_emit_set_sh_reg1
+    call apm4.emit_set_sh_reg1
 
     // Reset CP_PERFMON_CNTL
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // Write end GPU timestamp at sample_buf_va + 112
     mov rdi, rbx
@@ -412,7 +412,7 @@ gpuperf_pm4_counters_end:
     lea rcx, [r12 + gpabi.GpuPerfCounterBuf.ts_end]
     xor r8d, r8d
     xor r9d, r9d
-    call apm4.amd_pm4_emit_release_mem
+    call apm4.emit_release_mem
     test rax, rax
     js .ce_fail
 
@@ -445,7 +445,7 @@ gpuperf_pm4_wait_for_idle:
     mov esi, gpabi.PM4_EV_CS_PARTIAL_FLUSH
     mov edx, gpabi.PM4_EV_INDEX_PARTIAL_FLUSH
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
     test rax, rax
     js .wfi_fail
 
@@ -455,7 +455,7 @@ gpuperf_pm4_wait_for_idle:
     mov esi, gpabi.PM4_EV_PS_PARTIAL_FLUSH
     mov edx, gpabi.PM4_EV_INDEX_PARTIAL_FLUSH
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
     test rax, rax
     js .wfi_fail
 .wfi_ok:
@@ -508,19 +508,19 @@ gpuperf_pm4_sqtt_start:
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
     mov edx, 1
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 2. Enable SQG top/bop events (SPI_CONFIG_CNTL, Mesa ac_cmdbuf_cp.c:634-642)
     mov rdi, rbx
     mov esi, apreg.SPI_CONFIG_CNTL
     mov edx, gpabi.SPI_CONFIG_CNTL_SQTT_ON
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 3. Select SE0, SA0, instance broadcast
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, 0x40000000             // INSTANCE_BROADCAST_WRITES=1, SE=0, SA=0
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 4. Program SQ_THREAD_TRACE_BUF0_SIZE (0x8d04) BEFORE BUF0_BASE (Mesa ac_sqtt.c:439-443)
     //    value = ((shifted_size & 0x3fffff) << 8) | ((shifted_va >> 32) & 0xf)
@@ -581,7 +581,7 @@ gpuperf_pm4_sqtt_start:
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, gpabi.GRBM_GFX_INDEX_BROADCAST
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 10. Start thread trace (COMPUTE_THREAD_TRACE_ENABLE or EVENT_WRITE THREAD_TRACE_START)
     test r15d, r15d
@@ -590,14 +590,14 @@ gpuperf_pm4_sqtt_start:
     mov esi, apreg.COMPUTE_THREAD_TRACE_ENABLE
     mov edx, 1
     mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
+    call apm4.emit_set_sh_reg1
     jmp .ss_ok
 .ss_gfx_start:
     mov rdi, rbx
     mov esi, gpabi.PM4_EV_THREAD_TRACE_START
     xor edx, edx
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
 .ss_ok:
     xor eax, eax
     pop r15
@@ -641,14 +641,14 @@ gpuperf_pm4_sqtt_stop:
     mov esi, apreg.COMPUTE_THREAD_TRACE_ENABLE
     xor edx, edx
     mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
+    call apm4.emit_set_sh_reg1
     jmp .st_finish_ev
 .st_gfx_stop:
     mov rdi, rbx
     mov esi, gpabi.PM4_EV_THREAD_TRACE_STOP
     xor edx, edx
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
 
 .st_finish_ev:
     // 2. Emit THREAD_TRACE_FINISH (0x37, Mesa ac_sqtt.c:629-630)
@@ -656,13 +656,13 @@ gpuperf_pm4_sqtt_stop:
     mov esi, gpabi.PM4_EV_THREAD_TRACE_FINISH
     xor edx, edx
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
 
     // 3. Select SE0, SA0, instance broadcast
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, 0x40000000
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 4. WAIT_REG_MEM until SQ_THREAD_TRACE_STATUS.FINISH_DONE (bits 23:12) != 0 (Mesa ac_sqtt.c:671-677)
     mov rdi, rbx
@@ -721,17 +721,17 @@ gpuperf_pm4_sqtt_stop:
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, gpabi.GRBM_GFX_INDEX_BROADCAST
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     mov rdi, rbx
     mov esi, apreg.SPI_CONFIG_CNTL
     mov edx, gpabi.SPI_CONFIG_CNTL_SQTT_OFF
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     xor eax, eax
     pop r13
@@ -751,7 +751,7 @@ gpuperf_pm4_sqtt_stop:
 gpuperf_pm4_spm_reset:
     mov esi, apreg.CP_PERFMON_CNTL
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     ret
 
 // gpuperf_pm4_spm_start(rdi=AmdPm4Stream*, rsi=spm_ring_va, edx=spm_ring_bytes, ecx=sample_interval, r8d=is_compute) -> rax
@@ -796,7 +796,7 @@ gpuperf_pm4_spm_start:
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
     mov edx, 1
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 3. Reset SPM & perfmon BEFORE programming ring base/size/muxsel (Mesa radv_sqtt.c:561)
     mov rdi, rbx
@@ -808,59 +808,59 @@ gpuperf_pm4_spm_start:
     mov rdi, rbx
     mov esi, apreg.SQ_PERFCOUNTER_CTRL
     mov edx, 0x7f
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 5. RLC_SPM_PERFMON_CNTL = (interval << 16) | ring_mode(0) (Mesa ac_spm.c:2091-2093)
     mov edx, r14d
     shl edx, 16
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_CNTL
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 6. RING_BASE_LO, RING_BASE_HI, RING_SIZE (Mesa ac_spm.c:2094-2097)
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_RING_BASE_LO
     mov edx, r12d
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_RING_BASE_HI
     mov rax, r12
     shr rax, 32
     and eax, 0xffff
     mov edx, eax
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_RING_SIZE
     mov edx, r13d
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 7. ACCUM_MODE=0, SEGMENT_SIZE=0, SE3TO0=0, GLB_SEGMENT_SIZE=(total=1 | global=1<<8) (Mesa ac_spm.c:2105-2123)
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_ACCUM_MODE
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_SEGMENT_SIZE
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_SE3TO0_SEGMENT_SIZE
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_GLB_SEGMENT_SIZE
     mov edx, 0x0101
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 8. Upload 1 global muxsel line (8 dwords) via WRITE_DATA(NO_INCR) to RLC_SPM_GLOBAL_MUXSEL_DATA (Mesa ac_spm.c:1958-1976)
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, gpabi.GRBM_GFX_INDEX_BROADCAST
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_GLOBAL_MUXSEL_ADDR
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // PKT3(WRITE_DATA=0x37, count=2+8=10) = 0xc00a3700
     mov rdi, rbx
@@ -898,12 +898,12 @@ gpuperf_pm4_spm_start:
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
     mov edx, gpabi.CP_PERFMON_START | gpabi.CP_PERFMON_SPM_START
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.COMPUTE_PERFCOUNT_ENABLE
     mov edx, 1
     mov ecx, r15d
-    call apm4.amd_pm4_emit_set_sh_reg1
+    call apm4.emit_set_sh_reg1
 
     xor eax, eax
     pop r15
@@ -943,13 +943,13 @@ gpuperf_pm4_spm_stop:
     mov esi, apreg.COMPUTE_PERFCOUNT_ENABLE
     xor edx, edx
     mov ecx, r12d
-    call apm4.amd_pm4_emit_set_sh_reg1
+    call apm4.emit_set_sh_reg1
 
     // 3. Stop SPM counters (Mesa ac_spm.c:2159-2163)
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
     mov edx, gpabi.CP_PERFMON_SPM_STOP
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 4. Reset SPM & perfmon state to DISABLE_AND_RESET (Mesa ac_spm.c:2168-2175, radv_sqtt.c:645)
     mov rdi, rbx
@@ -961,13 +961,13 @@ gpuperf_pm4_spm_stop:
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_RING_SIZE
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 6. Re-enable clockgating (Mesa ac_cmdbuf_cp.c:615)
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     xor eax, eax
     pop r12
@@ -1001,12 +1001,12 @@ gpuperf_pm4_emergency_teardown:
     mov esi, apreg.COMPUTE_PERFCOUNT_ENABLE
     xor edx, edx
     mov ecx, r12d
-    call apm4.amd_pm4_emit_set_sh_reg1
+    call apm4.emit_set_sh_reg1
 
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
     mov edx, gpabi.CP_PERFMON_SPM_STOP
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     mov rdi, rbx
     call gpuperf_pm4_spm_reset
@@ -1014,7 +1014,7 @@ gpuperf_pm4_emergency_teardown:
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_RING_SIZE
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     // 3. Stop & drain SQTT (do not poll FINISH_DONE in emergency path in case SQTT wasn't started)
     test r12d, r12d
@@ -1023,25 +1023,25 @@ gpuperf_pm4_emergency_teardown:
     mov esi, apreg.COMPUTE_THREAD_TRACE_ENABLE
     xor edx, edx
     mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
+    call apm4.emit_set_sh_reg1
     jmp .et_sqtt_fin
 .et_gfx_sqtt:
     mov rdi, rbx
     mov esi, gpabi.PM4_EV_THREAD_TRACE_STOP
     xor edx, edx
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
 .et_sqtt_fin:
     mov rdi, rbx
     mov esi, gpabi.PM4_EV_THREAD_TRACE_FINISH
     xor edx, edx
     xor ecx, ecx
-    call apm4.amd_pm4_emit_event_write
+    call apm4.emit_event_write
 
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, 0x40000000
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     mov rdi, rbx
     mov esi, gpabi.PM4_COPY_DATA_SRC_IMM | (gpabi.PM4_COPY_DATA_DST_PERF << 8)
@@ -1063,17 +1063,17 @@ gpuperf_pm4_emergency_teardown:
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, gpabi.GRBM_GFX_INDEX_BROADCAST
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     mov rdi, rbx
     mov esi, apreg.SPI_CONFIG_CNTL
     mov edx, gpabi.SPI_CONFIG_CNTL_SQTT_OFF
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
     xor edx, edx
-    call apm4.amd_pm4_emit_set_uconfig_reg1
+    call apm4.emit_set_uconfig_reg1
 
     mov rdi, rbx
     mov esi, r12d

@@ -14,7 +14,7 @@ import "../../os/linux.asm" as linux
 // Machine-Checkable Contracts
 // ============================================================================
 
-contract dxg_open
+contract open
     inputs    x0
     outputs   x0
     clobbers  x1..x3, x8
@@ -22,7 +22,7 @@ contract dxg_open
     stack_net 0
 end
 
-contract dxg_close_adapter
+contract close_adapter
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, x8
@@ -30,7 +30,7 @@ contract dxg_close_adapter
     stack_net 0
 end
 
-contract dxg_enum_adapters3
+contract enum_adapters3
     inputs    x0, x1, x2, x3
     outputs   x0, x1
     clobbers  x2, x8, flags
@@ -38,7 +38,7 @@ contract dxg_enum_adapters3
     stack_net 0
 end
 
-contract dxg_query_adapter_type
+contract query_adapter_type
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2, x3, x8, flags
@@ -46,7 +46,7 @@ contract dxg_query_adapter_type
     stack_net 0
 end
 
-contract dxg_query_video_mem
+contract query_video_mem
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x5, x8, x9, flags
@@ -54,7 +54,7 @@ contract dxg_query_video_mem
     stack_net 0
 end
 
-contract dxg_query_clock
+contract query_clock
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x5, x8, x9, flags
@@ -62,7 +62,7 @@ contract dxg_query_clock
     stack_net 0
 end
 
-contract dxg_is_feature_enabled
+contract is_feature_enabled
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1, x2, x8
@@ -70,7 +70,7 @@ contract dxg_is_feature_enabled
     stack_net 0
 end
 
-contract dxg_create_device
+contract create_device
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x5, x8, x9, flags
@@ -78,7 +78,7 @@ contract dxg_create_device
     stack_net 0
 end
 
-contract dxg_destroy_device
+contract destroy_device
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, x8
@@ -86,7 +86,7 @@ contract dxg_destroy_device
     stack_net 0
 end
 
-contract dxg_create_paging_queue
+contract create_paging_queue
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x5, x8, x9, flags
@@ -94,7 +94,7 @@ contract dxg_create_paging_queue
     stack_net 0
 end
 
-contract dxg_destroy_paging_queue
+contract destroy_paging_queue
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, x8
@@ -102,7 +102,7 @@ contract dxg_destroy_paging_queue
     stack_net 0
 end
 
-contract dxg_create_context
+contract create_context
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0, x1
     clobbers  x2, x8, x9, flags
@@ -110,7 +110,7 @@ contract dxg_create_context
     stack_net 0
 end
 
-contract dxg_destroy_context
+contract destroy_context
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, x8
@@ -118,7 +118,7 @@ contract dxg_destroy_context
     stack_net 0
 end
 
-contract dxg_create_monitored_fence
+contract create_monitored_fence
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x5, x8, x9, flags
@@ -126,7 +126,7 @@ contract dxg_create_monitored_fence
     stack_net 0
 end
 
-contract dxg_destroy_syncobj
+contract destroy_syncobj
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, x8
@@ -134,7 +134,7 @@ contract dxg_destroy_syncobj
     stack_net 0
 end
 
-contract dxg_create_alloc
+contract create_alloc
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, x8
@@ -142,7 +142,7 @@ contract dxg_create_alloc
     stack_net 0
 end
 
-contract dxg_destroy_alloc
+contract destroy_alloc
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1, x2, x8
@@ -150,7 +150,7 @@ contract dxg_destroy_alloc
     stack_net 0
 end
 
-contract dxg_lock2
+contract lock2
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1, x2, x4, x8, flags
@@ -158,7 +158,7 @@ contract dxg_lock2
     stack_net 0
 end
 
-contract dxg_unlock2
+contract unlock2
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1, x2, x8
@@ -166,7 +166,7 @@ contract dxg_unlock2
     stack_net 0
 end
 
-contract dxg_make_resident
+contract make_resident
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1, x2, x5, x8, flags
@@ -174,7 +174,7 @@ contract dxg_make_resident
     stack_net 0
 end
 
-contract dxg_map_gpu_va
+contract map_gpu_va
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, x8
@@ -182,7 +182,7 @@ contract dxg_map_gpu_va
     stack_net 0
 end
 
-contract dxg_submit_command
+contract submit_command
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, x8
@@ -190,7 +190,7 @@ contract dxg_submit_command
     stack_net 0
 end
 
-contract dxg_signal_fence_gpu2
+contract signal_fence_gpu2
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x5, x8, x9, flags
@@ -198,7 +198,7 @@ contract dxg_signal_fence_gpu2
     stack_net 0
 end
 
-contract dxg_wait_fence_cpu
+contract wait_fence_cpu
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x5, x8, x9, flags
@@ -206,7 +206,7 @@ contract dxg_wait_fence_cpu
     stack_net 0
 end
 
-contract dxg_get_device_state
+contract get_device_state
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x5, x8, x9, flags
@@ -214,7 +214,7 @@ contract dxg_get_device_state
     stack_net 0
 end
 
-contract dxg_invalidate_cache
+contract invalidate_cache
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1, x2, x8
@@ -222,7 +222,7 @@ contract dxg_invalidate_cache
     stack_net 0
 end
 
-contract dxg_evict
+contract evict
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1, x2, x8
@@ -230,7 +230,7 @@ contract dxg_evict
     stack_net 0
 end
 
-contract dxg_free_gpu_va
+contract free_gpu_va
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1, x2, x8
@@ -244,16 +244,16 @@ end
 
 region text, align=4
 
-// dxg_open(x0=path_cstr) -> x0=fd or -errno
-dxg_open:
+// open(x0=path_cstr) -> x0=fd or -errno
+open:
     mov x1, x0
     mov x0, sys.AT_FDCWD
     mov x2, sys.O_RDWR
     mov x3, 0
     b linux.openat
 
-// dxg_close_adapter(x0=fd, w1=adapter) -> x0=ioctl_ret
-dxg_close_adapter:
+// close_adapter(x0=fd, w1=adapter) -> x0=ioctl_ret
+close_adapter:
     frame locals(arg: u32) align 16
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXCLOSEADAPTER
@@ -262,8 +262,8 @@ dxg_close_adapter:
     end
     ret
 
-// dxg_enum_adapters3(x0=fd, x1=filter, x2=adapters_buf, w3=max_count) -> x0=count, x1=ioctl_ret
-dxg_enum_adapters3:
+// enum_adapters3(x0=fd, x1=filter, x2=adapters_buf, w3=max_count) -> x0=count, x1=ioctl_ret
+enum_adapters3:
     frame locals(req: dxg.D3dkmtEnumAdapters3) align 16
         str x1,  [sp, frame.req + dxg.D3dkmtEnumAdapters3.filter]
         str w3,  [sp, frame.req + dxg.D3dkmtEnumAdapters3.adapter_count]
@@ -283,8 +283,8 @@ dxg_enum_adapters3:
     end
     ret
 
-// dxg_query_adapter_type(x0=fd, w1=adapter) -> x0=adapter_type_bits, x1=ioctl_ret
-dxg_query_adapter_type:
+// query_adapter_type(x0=fd, w1=adapter) -> x0=adapter_type_bits, x1=ioctl_ret
+query_adapter_type:
     frame locals(req: dxg.D3dkmtQueryAdapterInfo, val: u32) align 16
         str wzr, [sp, frame.val]
         str w1,  [sp, frame.req + dxg.D3dkmtQueryAdapterInfo.adapter]
@@ -309,8 +309,8 @@ dxg_query_adapter_type:
     end
     ret
 
-// dxg_query_video_mem(x0=fd, w1=adapter, w2=segment_group, x3=out_info) -> x0=ioctl_ret
-dxg_query_video_mem:
+// query_video_mem(x0=fd, w1=adapter, w2=segment_group, x3=out_info) -> x0=ioctl_ret
+query_video_mem:
     frame save x30, x19..x22 align 16
         mov x19, x0
         mov w20, w1
@@ -328,8 +328,8 @@ dxg_query_video_mem:
     end
     ret
 
-// dxg_query_clock(x0=fd, w1=adapter, w2=node_ordinal, x3=out_cal) -> x0=ioctl_ret
-dxg_query_clock:
+// query_clock(x0=fd, w1=adapter, w2=node_ordinal, x3=out_cal) -> x0=ioctl_ret
+query_clock:
     frame save x30, x19..x22 align 16
         mov x19, x0
         mov w20, w1
@@ -347,8 +347,8 @@ dxg_query_clock:
     end
     ret
 
-// dxg_is_feature_enabled(x0=fd, w1=adapter, w2=feature_id, x3=out_feat) -> x0=ioctl_ret
-dxg_is_feature_enabled:
+// is_feature_enabled(x0=fd, w1=adapter, w2=feature_id, x3=out_feat) -> x0=ioctl_ret
+is_feature_enabled:
     str w1,  [x3, dxg.D3dkmtIsFeatureEnabled.adapter]
     str w2,  [x3, dxg.D3dkmtIsFeatureEnabled.feature_id]
     str wzr, [x3, dxg.D3dkmtIsFeatureEnabled.version]
@@ -356,9 +356,9 @@ dxg_is_feature_enabled:
     mov x2, x3
     b linux.ioctl
 
-// dxg_create_device(x0=fd, w1=adapter) -> x0=device_handle_or_0, x1=ioctl_ret
+// create_device(x0=fd, w1=adapter) -> x0=device_handle_or_0, x1=ioctl_ret
 // Keeps disable_gpu_timeout=0 for host TDR safety.
-dxg_create_device:
+create_device:
     frame save x30, x19, x20, locals(req: dxg.D3dkmtCreateDevice) align 16
         mov x19, x0
         mov w20, w1
@@ -381,8 +381,8 @@ dxg_create_device:
     end
     ret
 
-// dxg_destroy_device(x0=fd, w1=device) -> x0=ioctl_ret
-dxg_destroy_device:
+// destroy_device(x0=fd, w1=device) -> x0=ioctl_ret
+destroy_device:
     frame locals(arg: u32) align 16
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXDESTROYDEVICE
@@ -391,8 +391,8 @@ dxg_destroy_device:
     end
     ret
 
-// dxg_create_paging_queue(x0=fd, w1=device, x2=out_pq) -> x0=ioctl_ret
-dxg_create_paging_queue:
+// create_paging_queue(x0=fd, w1=device, x2=out_pq) -> x0=ioctl_ret
+create_paging_queue:
     frame save x30, x19..x21 align 16
         mov x19, x0
         mov w20, w1
@@ -408,8 +408,8 @@ dxg_create_paging_queue:
     end
     ret
 
-// dxg_destroy_paging_queue(x0=fd, w1=pq) -> x0=ioctl_ret
-dxg_destroy_paging_queue:
+// destroy_paging_queue(x0=fd, w1=pq) -> x0=ioctl_ret
+destroy_paging_queue:
     frame locals(arg: u32) align 16
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXDESTROYPAGINGQUEUE
@@ -418,8 +418,8 @@ dxg_destroy_paging_queue:
     end
     ret
 
-// dxg_create_context(x0=fd, w1=device, w2=node_ordinal, w3=flags, x4=priv, w5=priv_sz) -> x0=ctx_or_0, x1=ioctl_ret
-dxg_create_context:
+// create_context(x0=fd, w1=device, w2=node_ordinal, w3=flags, x4=priv, w5=priv_sz) -> x0=ctx_or_0, x1=ioctl_ret
+create_context:
     frame locals(req: dxg.D3dkmtCreateContextVirtual) align 16
         str w1,  [sp, frame.req + dxg.D3dkmtCreateContextVirtual.device]
         str w2,  [sp, frame.req + dxg.D3dkmtCreateContextVirtual.node_ordinal]
@@ -445,8 +445,8 @@ dxg_create_context:
     end
     ret
 
-// dxg_destroy_context(x0=fd, w1=ctx) -> x0=ioctl_ret
-dxg_destroy_context:
+// destroy_context(x0=fd, w1=ctx) -> x0=ioctl_ret
+destroy_context:
     frame locals(arg: u32) align 16
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXDESTROYCONTEXT
@@ -455,8 +455,8 @@ dxg_destroy_context:
     end
     ret
 
-// dxg_create_monitored_fence(x0=fd, w1=device, x2=initial_val, x3=out_sync) -> x0=ioctl_ret
-dxg_create_monitored_fence:
+// create_monitored_fence(x0=fd, w1=device, x2=initial_val, x3=out_sync) -> x0=ioctl_ret
+create_monitored_fence:
     frame save x30, x19..x22 align 16
         mov x19, x0
         mov w20, w1
@@ -478,8 +478,8 @@ dxg_create_monitored_fence:
     end
     ret
 
-// dxg_destroy_syncobj(x0=fd, w1=syncobj) -> x0=ioctl_ret
-dxg_destroy_syncobj:
+// destroy_syncobj(x0=fd, w1=syncobj) -> x0=ioctl_ret
+destroy_syncobj:
     frame locals(arg: u32) align 16
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXDESTROYSYNCHRONIZATIONOBJECT
@@ -488,14 +488,14 @@ dxg_destroy_syncobj:
     end
     ret
 
-// dxg_create_alloc(x0=fd, x1=D3dkmtCreateAllocation*) -> x0=ioctl_ret
-dxg_create_alloc:
+// create_alloc(x0=fd, x1=D3dkmtCreateAllocation*) -> x0=ioctl_ret
+create_alloc:
     mov x2, x1
     movi w1, dxg.LX_DXCREATEALLOCATION
     b linux.ioctl
 
-// dxg_destroy_alloc(x0=fd, w1=device, w2=resource, x3=allocs_ptr, w4=count) -> x0=ioctl_ret
-dxg_destroy_alloc:
+// destroy_alloc(x0=fd, w1=device, w2=resource, x3=allocs_ptr, w4=count) -> x0=ioctl_ret
+destroy_alloc:
     frame locals(req: dxg.D3dkmtDestroyAllocation2) align 16
         str w1,  [sp, frame.req + dxg.D3dkmtDestroyAllocation2.device]
         str w2,  [sp, frame.req + dxg.D3dkmtDestroyAllocation2.resource]
@@ -508,8 +508,8 @@ dxg_destroy_alloc:
     end
     ret
 
-// dxg_lock2(x0=fd, w1=device, w2=alloc, x3=out_cpu_va_ptr) -> x0=ioctl_ret
-dxg_lock2:
+// lock2(x0=fd, w1=device, w2=alloc, x3=out_cpu_va_ptr) -> x0=ioctl_ret
+lock2:
     frame locals(req: dxg.D3dkmtLock2) align 16
         str w1,  [sp, frame.req + dxg.D3dkmtLock2.device]
         str w2,  [sp, frame.req + dxg.D3dkmtLock2.allocation]
@@ -527,8 +527,8 @@ dxg_lock2:
     end
     ret
 
-// dxg_unlock2(x0=fd, w1=device, w2=alloc) -> x0=ioctl_ret
-dxg_unlock2:
+// unlock2(x0=fd, w1=device, w2=alloc) -> x0=ioctl_ret
+unlock2:
     frame locals(req: dxg.D3dkmtUnlock2) align 16
         str w1, [sp, frame.req + dxg.D3dkmtUnlock2.device]
         str w2, [sp, frame.req + dxg.D3dkmtUnlock2.allocation]
@@ -538,8 +538,8 @@ dxg_unlock2:
     end
     ret
 
-// dxg_make_resident(x0=fd, w1=paging_queue, x2=alloc_list, w3=count, x4=out_fence_ptr) -> x0=ioctl_ret
-dxg_make_resident:
+// make_resident(x0=fd, w1=paging_queue, x2=alloc_list, w3=count, x4=out_fence_ptr) -> x0=ioctl_ret
+make_resident:
     frame locals(req: dxg.D3dddiMakeResident) align 16
         str w1,  [sp, frame.req + dxg.D3dddiMakeResident.paging_queue]
         str w3,  [sp, frame.req + dxg.D3dddiMakeResident.alloc_count]
@@ -561,20 +561,20 @@ dxg_make_resident:
     end
     ret
 
-// dxg_map_gpu_va(x0=fd, x1=D3dddiMapGpuVirtualAddress*) -> x0=ioctl_ret
-dxg_map_gpu_va:
+// map_gpu_va(x0=fd, x1=D3dddiMapGpuVirtualAddress*) -> x0=ioctl_ret
+map_gpu_va:
     mov x2, x1
     movi w1, dxg.LX_DXMAPGPUVIRTUALADDRESS
     b linux.ioctl
 
-// dxg_submit_command(x0=fd, x1=D3dkmtSubmitCommand*) -> x0=ioctl_ret
-dxg_submit_command:
+// submit_command(x0=fd, x1=D3dkmtSubmitCommand*) -> x0=ioctl_ret
+submit_command:
     mov x2, x1
     movi w1, dxg.LX_DXSUBMITCOMMAND
     b linux.ioctl
 
-// dxg_signal_fence_gpu2(x0=fd, w1=ctx, w2=syncobj, x3=fence_val) -> x0=ioctl_ret
-dxg_signal_fence_gpu2:
+// signal_fence_gpu2(x0=fd, w1=ctx, w2=syncobj, x3=fence_val) -> x0=ioctl_ret
+signal_fence_gpu2:
     frame save x30, x19..x22, locals(req: dxg.D3dkmtSignalSynchronizationObjectFromGpu2, h_obj: u32, h_ctx: u32, fval: u64) align 16
         mov x19, x0
         mov w20, w1
@@ -602,8 +602,8 @@ dxg_signal_fence_gpu2:
     end
     ret
 
-// dxg_wait_fence_cpu(x0=fd, w1=device, w2=syncobj, x3=fence_val) -> x0=ioctl_ret
-dxg_wait_fence_cpu:
+// wait_fence_cpu(x0=fd, w1=device, w2=syncobj, x3=fence_val) -> x0=ioctl_ret
+wait_fence_cpu:
     frame save x30, x19..x22, locals(req: dxg.D3dkmtWaitForSynchronizationObjectFromCpu, h_obj: u32, _p0: u32, fval: u64) align 16
         mov x19, x0
         mov w20, w1
@@ -631,8 +631,8 @@ dxg_wait_fence_cpu:
     end
     ret
 
-// dxg_get_device_state(x0=fd, w1=device, w2=state_type, x3=out_state) -> x0=ioctl_ret
-dxg_get_device_state:
+// get_device_state(x0=fd, w1=device, w2=state_type, x3=out_state) -> x0=ioctl_ret
+get_device_state:
     frame save x30, x19..x22 align 16
         mov x19, x0
         mov w20, w1
@@ -650,8 +650,8 @@ dxg_get_device_state:
     end
     ret
 
-// dxg_invalidate_cache(x0=fd, w1=device, w2=alloc, x3=offset, x4=len) -> x0=ioctl_ret
-dxg_invalidate_cache:
+// invalidate_cache(x0=fd, w1=device, w2=alloc, x3=offset, x4=len) -> x0=ioctl_ret
+invalidate_cache:
     frame locals(req: dxg.D3dkmtInvalidateCache) align 16
         str w1, [sp, frame.req + dxg.D3dkmtInvalidateCache.device]
         str w2, [sp, frame.req + dxg.D3dkmtInvalidateCache.allocation]
@@ -663,8 +663,8 @@ dxg_invalidate_cache:
     end
     ret
 
-// dxg_evict(x0=fd, w1=device, x2=alloc_list, w3=count) -> x0=ioctl_ret
-dxg_evict:
+// evict(x0=fd, w1=device, x2=alloc_list, w3=count) -> x0=ioctl_ret
+evict:
     frame locals(req: dxg.D3dkmtEvict) align 16
         str w1,  [sp, frame.req + dxg.D3dkmtEvict.device]
         str w3,  [sp, frame.req + dxg.D3dkmtEvict.alloc_count]
@@ -678,8 +678,8 @@ dxg_evict:
     end
     ret
 
-// dxg_free_gpu_va(x0=fd, w1=adapter, x2=base_address, x3=size_bytes) -> x0=ioctl_ret
-dxg_free_gpu_va:
+// free_gpu_va(x0=fd, w1=adapter, x2=base_address, x3=size_bytes) -> x0=ioctl_ret
+free_gpu_va:
     frame locals(req: dxg.D3dkmtFreeGpuVirtualAddress) align 16
         str w1,  [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.adapter]
         str wzr, [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.reserved]

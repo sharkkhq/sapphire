@@ -29,7 +29,7 @@ SPV_BUILTIN_WG_ID            = 26
 SPV_BUILTIN_LOCAL_ID         = 27
 SPV_BUILTIN_GLOBAL_ID        = 28
 
-// Opt-in compute shader derivative modes for spirv_lower_shader_ir_ext(ext_flags)
+// Opt-in compute shader derivative modes for lower_ext(ext_flags)
 SPV_COMPUTE_DERIV_NONE       = 0        // default: core SPIR-V 1.0 (compute DDX/DDY rejected)
 SPV_COMPUTE_DERIV_QUADS      = 1        // SPV_KHR_compute_shader_derivatives (DerivativeGroupQuadsKHR)
 SPV_COMPUTE_DERIV_LINEAR     = 2        // SPV_KHR_compute_shader_derivatives (DerivativeGroupLinearKHR)
@@ -217,7 +217,7 @@ assert SpvCtx.SIZE == 136
 if_abi none
 else
 
-contract spv_w
+contract write_word
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
@@ -225,7 +225,7 @@ contract spv_w
     stack_net 0
 end
 
-contract spv_hdr
+contract hdr
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
@@ -233,7 +233,7 @@ contract spv_hdr
     stack_net 0
 end
 
-contract spv_reg_push
+contract reg_push
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg5, abi.t0, abi.t1, flags
@@ -241,7 +241,7 @@ contract spv_reg_push
     stack_net 0
 end
 
-contract spv_new_id
+contract new_id
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, flags
@@ -249,7 +249,7 @@ contract spv_new_id
     stack_net 0
 end
 
-contract spv_intern_const
+contract intern_const
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
@@ -257,7 +257,7 @@ contract spv_intern_const
     stack_net 0
 end
 
-contract spv_load_vreg
+contract load_vreg
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
@@ -265,7 +265,7 @@ contract spv_load_vreg
     stack_net 0
 end
 
-contract spv_store_vreg
+contract store_vreg
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
@@ -273,7 +273,7 @@ contract spv_store_vreg
     stack_net 0
 end
 
-contract spv_bitcast
+contract bitcast
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
@@ -281,7 +281,7 @@ contract spv_bitcast
     stack_net 0
 end
 
-contract spv_emit_binop
+contract emit_binop
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
@@ -289,7 +289,7 @@ contract spv_emit_binop
     stack_net 0
 end
 
-contract spv_emit_glsl1
+contract emit_glsl1
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
@@ -297,7 +297,7 @@ contract spv_emit_glsl1
     stack_net 0
 end
 
-contract spv_emit_glsl2
+contract emit_glsl2
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
@@ -305,7 +305,7 @@ contract spv_emit_glsl2
     stack_net 0
 end
 
-contract spv_emit_cmp
+contract emit_cmp
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -313,7 +313,7 @@ contract spv_emit_cmp
     stack_net 0
 end
 
-contract spv_pack_store_vec4
+contract pack_store_vec4
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.ret0, flags
@@ -321,7 +321,7 @@ contract spv_pack_store_vec4
     stack_net 0
 end
 
-contract spv_pass0
+contract pass0
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -329,7 +329,7 @@ contract spv_pass0
     stack_net 0
 end
 
-contract spv_emit_preamble
+contract emit_preamble
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.ret0, flags
@@ -337,7 +337,7 @@ contract spv_emit_preamble
     stack_net 0
 end
 
-contract spirv_lower_shader_ir_ext
+contract lower_ext
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -345,7 +345,7 @@ contract spirv_lower_shader_ir_ext
     stack_net 0
 end
 
-contract spirv_lower_shader_ir_prov
+contract lower_with_prov
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -353,7 +353,7 @@ contract spirv_lower_shader_ir_prov
     stack_net 0
 end
 
-contract spirv_lower_shader_ir
+contract lower
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -367,8 +367,8 @@ end
 
 region text, align=4
 
-// Internal helper: spv_w(arg0=SpvCtx*, arg1=word)
-spv_w:
+// Internal helper: write_word(arg0=SpvCtx*, arg1=word)
+write_word:
     do
         let ctx @ abi.arg0, w @ abi.arg1
         let err @ abi.arg2, cnt @ abi.arg3, cap @ abi.arg4, buf @ abi.arg5
@@ -390,8 +390,8 @@ spv_w:
         ret
     end
 
-// Internal helper: spv_hdr(arg0=SpvCtx*, arg1=opcode, arg2=word_count)
-spv_hdr:
+// Internal helper: hdr(arg0=SpvCtx*, arg1=opcode, arg2=word_count)
+hdr:
     do
         let ctx @ abi.arg0, op @ abi.arg1, wc @ abi.arg2
         let prov @ abi.arg3, cnt @ abi.arg4, recs @ abi.arg5, tmp @ abi.t0
@@ -423,11 +423,11 @@ spv_hdr:
         end
         wc:32 <<= 16
         op:32 |= wc:32
-        tail_invoke spv_w
+        tail_invoke write_word
     end
 
-// spv_reg_push(arg0=ShaderProvSink*, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
-spv_reg_push:
+// reg_push(arg0=ShaderProvSink*, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
+reg_push:
     do
         let sink @ abi.arg0, s_off @ abi.arg1, e_off @ abi.arg2, meta @ abi.arg3, hw @ abi.arg4
         let regs @ abi.arg5, cnt @ abi.t0, cap @ abi.t1
@@ -455,8 +455,8 @@ spv_reg_push:
         ret
     end
 
-// Internal helper: spv_new_id(arg0=SpvCtx*) -> ret0=id
-spv_new_id:
+// Internal helper: new_id(arg0=SpvCtx*) -> ret0=id
+new_id:
     do
         let ctx @ abi.arg0, cur @ abi.arg1, nxt @ abi.arg2, res @ abi.ret0
         cur:32 = mem32[ctx + SpvCtx.next_id]
@@ -467,8 +467,8 @@ spv_new_id:
         ret
     end
 
-// Internal helper: spv_intern_const(arg0=SpvCtx*, arg1=val) -> ret0=ssa_id (or 0 on overflow)
-spv_intern_const:
+// Internal helper: intern_const(arg0=SpvCtx*, arg1=val) -> ret0=ssa_id (or 0 on overflow)
+intern_const:
     do
         let ctx @ abi.arg0, val @ abi.arg1
         let cvals @ abi.arg2, cnt @ abi.arg3, idx @ abi.arg4, tmp @ abi.arg5
@@ -516,8 +516,8 @@ spv_intern_const:
         ret
     end
 
-// Internal helper: spv_load_vreg(arg0=SpvCtx*, arg1=vreg_idx) -> ret0=ssa_u32_id
-spv_load_vreg:
+// Internal helper: load_vreg(arg0=SpvCtx*, arg1=vreg_idx) -> ret0=ssa_u32_id
+load_vreg:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
@@ -525,28 +525,28 @@ spv_load_vreg:
             ctx = a0
             ptr_id:32 = mem32[ctx + SpvCtx.vreg_base]
             ptr_id:32 += a1:32
-            invoke spv_new_id
+            invoke new_id
             res_id:32 = res:32
             a0 = ctx
             a1:32 = spv.OP_LOAD
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = res_id:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ptr_id:32
-            invoke spv_w
+            invoke write_word
             res:32 = res_id:32
         end
         ret
     end
 
-// Internal helper: spv_store_vreg(arg0=SpvCtx*, arg1=vreg_idx, arg2=val_u32_id)
-spv_store_vreg:
+// Internal helper: store_vreg(arg0=SpvCtx*, arg1=vreg_idx, arg2=val_u32_id)
+store_vreg:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -558,19 +558,19 @@ spv_store_vreg:
             a0 = ctx
             a1:32 = spv.OP_STORE
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ptr_id:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = val_id:32
-            invoke spv_w
+            invoke write_word
         end
         ret
     end
 
-// Internal helper: spv_bitcast(arg0=SpvCtx*, arg1=dst_type_id, arg2=src_id) -> ret0=res_id
-spv_bitcast:
+// Internal helper: bitcast(arg0=SpvCtx*, arg1=dst_type_id, arg2=src_id) -> ret0=res_id
+bitcast:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
@@ -578,28 +578,28 @@ spv_bitcast:
             ctx = a0
             dst_ty:32 = a1:32
             src_id:32 = a2:32
-            invoke spv_new_id
+            invoke new_id
             res_id:32 = res:32
             a0 = ctx
             a1:32 = OP_BITCAST
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = dst_ty:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = res_id:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = src_id:32
-            invoke spv_w
+            invoke write_word
             res:32 = res_id:32
         end
         ret
     end
 
-// Internal helper: spv_emit_binop(arg0=SpvCtx*, arg1=opcode, arg2=type_id, arg3=a_id, arg4=b_id) -> ret0=res_id
-spv_emit_binop:
+// Internal helper: emit_binop(arg0=SpvCtx*, arg1=opcode, arg2=type_id, arg3=a_id, arg4=b_id) -> ret0=res_id
+emit_binop:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(res_id: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -610,31 +610,31 @@ spv_emit_binop:
             ty:32 = a2:32
             aid:32 = a3:32
             bid:32 = a4:32
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.res_id] = res:32
             a0 = ctx
             a1:32 = op:32
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ty:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.res_id]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = aid:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = bid:32
-            invoke spv_w
+            invoke write_word
             res:32 = mem32[stack + frame.res_id]
         end
         ret
     end
 
-// Internal helper: spv_emit_glsl1(arg0=SpvCtx*, arg1=glsl_op, arg2=a_f32_id) -> ret0=res_f32_id
-spv_emit_glsl1:
+// Internal helper: emit_glsl1(arg0=SpvCtx*, arg1=glsl_op, arg2=a_f32_id) -> ret0=res_f32_id
+emit_glsl1:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
@@ -642,34 +642,34 @@ spv_emit_glsl1:
             ctx = a0
             gop:32 = a1:32
             aid:32 = a2:32
-            invoke spv_new_id
+            invoke new_id
             res_id:32 = res:32
             a0 = ctx
             a1:32 = spv.OP_EXT_INST
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = res_id:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_EXT_GLSL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = gop:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = aid:32
-            invoke spv_w
+            invoke write_word
             res:32 = res_id:32
         end
         ret
     end
 
-// Internal helper: spv_emit_glsl2(arg0=SpvCtx*, arg1=glsl_op, arg2=a_f32, arg3=b_f32) -> ret0=res_f32_id
-spv_emit_glsl2:
+// Internal helper: emit_glsl2(arg0=SpvCtx*, arg1=glsl_op, arg2=a_f32, arg3=b_f32) -> ret0=res_f32_id
+emit_glsl2:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, res @ abi.ret0
@@ -678,37 +678,37 @@ spv_emit_glsl2:
             gop:32 = a1:32
             aid:32 = a2:32
             bid:32 = a3:32
-            invoke spv_new_id
+            invoke new_id
             res_id:32 = res:32
             a0 = ctx
             a1:32 = spv.OP_EXT_INST
             a2:32 = 7
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = res_id:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_EXT_GLSL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = gop:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = aid:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = bid:32
-            invoke spv_w
+            invoke write_word
             res:32 = res_id:32
         end
         ret
     end
 
-// Internal helper: spv_emit_cmp(arg0=SpvCtx*, arg1=s0_vreg, arg2=s1_vreg, arg3=imm32(cmp | cmptype<<8)) -> ret0=bool_id (or 0 invalid)
-spv_emit_cmp:
+// Internal helper: emit_cmp(arg0=SpvCtx*, arg1=s0_vreg, arg2=s1_vreg, arg3=imm32(cmp | cmptype<<8)) -> ret0=bool_id (or 0 invalid)
+emit_cmp:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -730,23 +730,23 @@ spv_emit_cmp:
 
             a0 = ctx
             a1:32 = av:32
-            invoke spv_load_vreg
+            invoke load_vreg
             av:32 = res:32
             a0 = ctx
             a1:32 = bv:32
-            invoke spv_load_vreg
+            invoke load_vreg
             bv:32 = res:32
 
             if cmp_ty:32 == shir.SH_CMPTYPE_F32 then
                 a0 = ctx
                 a1:32 = ID_T_F32
                 a2:32 = av:32
-                invoke spv_bitcast
+                invoke bitcast
                 av:32 = res:32
                 a0 = ctx
                 a1:32 = ID_T_F32
                 a2:32 = bv:32
-                invoke spv_bitcast
+                invoke bitcast
                 bv:32 = res:32
                 addr.near @tbl, .tbl_f32
                 goto .do_cmp
@@ -762,7 +762,7 @@ spv_emit_cmp:
             a2:32 = ID_T_BOOL
             a3:32 = av:32
             a4:32 = bv:32
-            invoke spv_emit_binop
+            invoke emit_binop
             goto .done
         .bad:
             tbl:32 = 1
@@ -780,9 +780,9 @@ spv_emit_cmp:
     word OP_FORD_LESS_THAN, OP_FORD_LESS_THAN_EQ, OP_FORD_GREATER_THAN, OP_FORD_GREATER_THAN_EQ, OP_FORD_EQUAL, OP_FUNORD_NOT_EQUAL
 
 align 4
-// Internal helper: spv_pack_store_vec4(arg0=SpvCtx*, arg1=vreg_base, arg2=dst_ptr_id)
+// Internal helper: pack_store_vec4(arg0=SpvCtx*, arg1=vreg_base, arg2=dst_ptr_id)
 // Loads v[base..base+3], bitcasts each u32 -> f32, constructs vec4, and emits OpStore dst_ptr_id.
-spv_pack_store_vec4:
+pack_store_vec4:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fids: u32[4]), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, res @ abi.ret0
@@ -795,57 +795,57 @@ spv_pack_store_vec4:
                 a0 = ctx
                 a1:32 = vbase:32
                 a1:32 += idx:32
-                invoke spv_load_vreg
+                invoke load_vreg
                 a2:32 = res:32
                 a0 = ctx
                 a1:32 = ID_T_F32
-                invoke spv_bitcast
+                invoke bitcast
                 addr_stack @a3, frame.fids
                 mem32[a3 + idx * 4] = res:32
                 idx:32 += 1
             end
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             vec4_id:32 = res:32
             a0 = ctx
             a1:32 = spv.OP_COMPOSITE_CONSTRUCT
             a2:32 = 7
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_FVEC4
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = vec4_id:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.fids + 0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.fids + 4]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.fids + 8]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.fids + 12]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_STORE
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = dst_ptr:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = vec4_id:32
-            invoke spv_w
+            invoke write_word
         end
         ret
     end
 
 align 4
-// Internal helper: spv_pass0(arg0=SpvCtx*, arg1=ShaderIr*, arg2=num_bufs) -> ret0=1 ok / 0 fail
-spv_pass0:
+// Internal helper: pass0(arg0=SpvCtx*, arg1=ShaderIr*, arg2=num_bufs) -> ret0=1 ok / 0 fail
+pass0:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir_ptr: u64, op_cnt: u64, num_bufs: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, op @ abi.arg2, dst @ abi.arg3, src0 @ abi.arg4, src1 @ abi.arg5
@@ -1086,7 +1086,7 @@ spv_pass0:
         .p0_trig_turn:
             a0 = ctx
             movi @a1:32, 0x40c90fdb
-            invoke spv_intern_const
+            invoke intern_const
             if res:32 == 0 then
                 goto .p0_fail
             end
@@ -1111,13 +1111,13 @@ spv_pass0:
             end
             a0 = ctx
             a1:32 = 0
-            invoke spv_intern_const
+            invoke intern_const
             if res:32 == 0 then
                 goto .p0_fail
             end
             a0 = ctx
             a1:32 = 1
-            invoke spv_intern_const
+            invoke intern_const
             if res:32 == 0 then
                 goto .p0_fail
             end
@@ -1230,7 +1230,7 @@ spv_pass0:
             end
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_intern_const
+            invoke intern_const
             if res:32 == 0 then
                 goto .p0_fail
             end
@@ -1303,7 +1303,7 @@ spv_pass0:
         .p0_imm:
             a0 = ctx
             a1:32 = imm:32
-            invoke spv_intern_const
+            invoke intern_const
             if res:32 == 0 then
                 goto .p0_fail
             end
@@ -1354,7 +1354,7 @@ spv_pass0:
             end
             a0 = ctx
             a1:32 = SPV_SEM_ACQREL_WG
-            invoke spv_intern_const
+            invoke intern_const
             if res:32 == 0 then
                 goto .p0_fail
             end
@@ -1385,7 +1385,7 @@ spv_pass0:
             end
             a0 = ctx
             a1:32 = 1
-            invoke spv_intern_const
+            invoke intern_const
             if res:32 == 0 then
                 goto .p0_fail
             end
@@ -1416,7 +1416,7 @@ spv_pass0:
             mem32[ctx + SpvCtx.shared_w] = imm:32
             a0 = ctx
             a1:32 = imm:32
-            invoke spv_intern_const
+            invoke intern_const
             if res:32 == 0 then
                 goto .p0_fail
             end
@@ -1542,7 +1542,7 @@ spv_pass0:
             end
             a0 = ctx
             a1:32 = 1
-            invoke spv_intern_const
+            invoke intern_const
             if res:32 == 0 then
                 goto .p0_fail
             end
@@ -1625,9 +1625,9 @@ spv_pass0:
     end
 
 align 4
-// Internal helper: spv_emit_preamble(arg0=SpvCtx*, arg1=ShaderIr*, arg2=num_bufs)
+// Internal helper: emit_preamble(arg0=SpvCtx*, arg1=ShaderIr*, arg2=num_bufs)
 // Emits SPIR-V 1.0 header, capabilities, entry point, execution mode, decorations, types, constants, and globals.
-spv_emit_preamble:
+emit_preamble:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir_ptr: u64), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -1641,45 +1641,45 @@ spv_emit_preamble:
             // ---- 1. SPIR-V 1.0 Header (5 words; bound patched at word[3] on finish) ----
             a0 = ctx
             movi @a1:32, spv.SPV_MAGIC
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             movi @a1:32, spv.SPV_VERSION_1_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             movi @a1:32, spv.SPV_GEN_KYOGRE
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 0
-            invoke spv_w
+            invoke write_word
 
             // ---- 2. OpCapability Shader (+ Geometry if FS uses prim_id, + ComputeDerivativeGroup*KHR) ----
             a0 = ctx
             a1:32 = spv.OP_CAPABILITY
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = spv.SPV_CAP_SHADER
-            invoke spv_w
+            invoke write_word
             t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
             t0:32 &= 0x01000000
             if t0:32 ~= 0 then
                 a0 = ctx
                 a1:32 = spv.OP_CAPABILITY
                 a2:32 = 2
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = SPV_CAP_GEOMETRY
-                invoke spv_w
+                invoke write_word
             end
             t0:32 = mem32[ctx + SpvCtx.has_compute_deriv]
             if t0:32 ~= 0 then
                 a0 = ctx
                 a1:32 = spv.OP_CAPABILITY
                 a2:32 = 2
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 t1:32 = mem32[ctx + SpvCtx.compute_deriv_mode]
                 if t1:32 == SPV_COMPUTE_DERIV_QUADS then
@@ -1687,74 +1687,74 @@ spv_emit_preamble:
                 else
                     movi @a1:32, SPV_CAP_COMPUTE_DERIV_LINEAR
                 end
-                invoke spv_w
+                invoke write_word
 
                 // ---- 2b. OpExtension "SPV_KHR_compute_shader_derivatives" (10 words) ----
                 a0 = ctx
                 a1:32 = OP_EXTENSION
                 a2:32 = 10
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 movi @a1:32, 0x5f565053     // "SPV_"
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x5f52484b     // "KHR_"
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x706d6f63     // "comp"
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x5f657475     // "ute_"
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x64616873     // "shad"
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x645f7265     // "er_d"
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x76697265     // "eriv"
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x76697461     // "ativ"
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x00007365     // "es\0\0"
-                invoke spv_w
+                invoke write_word
             end
 
             // ---- 3. %1 = OpExtInstImport "GLSL.std.450" (6 words) ----
             a0 = ctx
             a1:32 = spv.OP_EXT_INST_IMPORT
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_EXT_GLSL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             movi @a1:32, 0x4c534c47
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             movi @a1:32, 0x6474732e
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             movi @a1:32, 0x3035342e
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 0
-            invoke spv_w
+            invoke write_word
 
             // ---- 4. OpMemoryModel Logical GLSL450 ----
             a0 = ctx
             a1:32 = spv.OP_MEMORY_MODEL
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = spv.SPV_ADDR_LOGICAL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.SPV_MEM_GLSL450
-            invoke spv_w
+            invoke write_word
 
             // ---- 5. OpEntryPoint & 6. OpExecutionMode (stage-aware: Compute / Vertex / Fragment) ----
             pv0:32 = mem32[ctx + SpvCtx.stage]
@@ -1763,50 +1763,50 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_ENTRY_POINT
                 a2:32 = 8
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = spv.SPV_EXEC_GLCOMP
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[ctx + SpvCtx.main_id]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x6e69616d
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_LOCAL_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_WG_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_GLOBAL_ID
-                invoke spv_w
+                invoke write_word
 
                 // OpExecutionMode %main LocalSize lx ly lz
                 a0 = ctx
                 a1:32 = spv.OP_EXECUTION_MODE
                 a2:32 = 6
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = mem32[ctx + SpvCtx.main_id]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_MODE_LOCAL_SIZE
-                invoke spv_w
+                invoke write_word
                 pv2 = mem64[stack + frame.ir_ptr]
                 a0 = ctx
                 a1:32 = mem32[pv2 + shir.ShaderIr.local_x]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[pv2 + shir.ShaderIr.local_y]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[pv2 + shir.ShaderIr.local_z]
-                invoke spv_w
+                invoke write_word
 
                 t0:32 = mem32[ctx + SpvCtx.has_compute_deriv]
                 if t0:32 ~= 0 then
@@ -1814,10 +1814,10 @@ spv_emit_preamble:
                     a0 = ctx
                     a1:32 = spv.OP_EXECUTION_MODE
                     a2:32 = 3
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = mem32[ctx + SpvCtx.main_id]
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     t1:32 = mem32[ctx + SpvCtx.compute_deriv_mode]
                     if t1:32 == SPV_COMPUTE_DERIV_QUADS then
@@ -1825,7 +1825,7 @@ spv_emit_preamble:
                     else
                         movi @a1:32, SPV_MODE_DERIV_GROUP_LINEAR
                     end
-                    invoke spv_w
+                    invoke write_word
                 end
                 goto .dec_stage
             end
@@ -1852,49 +1852,49 @@ spv_emit_preamble:
                 end
                 a0 = ctx
                 a1:32 = spv.OP_ENTRY_POINT
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = spv.SPV_EXEC_VERTEX
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[ctx + SpvCtx.main_id]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 movi @a1:32, 0x6e69616d
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_GL_PERV
-                invoke spv_w
+                invoke write_word
                 t0:32 = pv1:32
                 t0:32 &= 1
                 if t0:32 ~= 0 then
                     a0 = ctx
                     a1:32 = ID_V_IN_POS
-                    invoke spv_w
+                    invoke write_word
                 end
                 t0:32 = pv1:32
                 t0:32 &= 2
                 if t0:32 ~= 0 then
                     a0 = ctx
                     a1:32 = ID_V_IN_COL
-                    invoke spv_w
+                    invoke write_word
                 end
                 t0:32 = pv1:32
                 t0:32 &= 4
                 if t0:32 ~= 0 then
                     a0 = ctx
                     a1:32 = ID_V_IN_UV
-                    invoke spv_w
+                    invoke write_word
                 end
                 pv1:32 = 0
                 while pv1:32 <u pv2:32 do
                     a0 = ctx
                     a1:32 = pv1:32
                     a1:32 += ID_V_OUT0
-                    invoke spv_w
+                    invoke write_word
                     pv1:32 += 1
                 end
                 goto .dec_stage
@@ -1928,25 +1928,25 @@ spv_emit_preamble:
             end
             a0 = ctx
             a1:32 = spv.OP_ENTRY_POINT
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = spv.SPV_EXEC_FRAGMENT
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[ctx + SpvCtx.main_id]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             movi @a1:32, 0x6e69616d
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 0
-            invoke spv_w
+            invoke write_word
             t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
             t0:32 &= 0xf
             if t0:32 == 0 then
                 a0 = ctx
                 a1:32 = ID_V_OUT0
-                invoke spv_w
+                invoke write_word
             else
                 pv2:32 = 0
                 while pv2:32 <u shir.SH_MRT_MAX do
@@ -1968,7 +1968,7 @@ spv_emit_preamble:
                             a1:32 = pv2:32
                             a1:32 += ID_V_OUT0
                         end
-                        invoke spv_w
+                        invoke write_word
                     end
                     pv2:32 += 1
                 end
@@ -1978,7 +1978,7 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = pv2:32
                 a1:32 += ID_V_VAR0
-                invoke spv_w
+                invoke write_word
                 pv2:32 += 1
             end
             t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
@@ -1986,18 +1986,18 @@ spv_emit_preamble:
             if t0:32 ~= 0 then
                 a0 = ctx
                 a1:32 = ID_V_PRIM_ID
-                invoke spv_w
+                invoke write_word
             end
             a0 = ctx
             a1:32 = spv.OP_EXECUTION_MODE
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[ctx + SpvCtx.main_id]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.SPV_MODE_ORIGIN_UPPER_LEFT
-            invoke spv_w
+            invoke write_word
 
             // ---- 7. Annotations ----
         .dec_stage:
@@ -2006,44 +2006,44 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_V_LOCAL_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_BUILTIN
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_BUILTIN_LOCAL_ID
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_V_WG_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_BUILTIN
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_BUILTIN_WG_ID
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_V_GLOBAL_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_BUILTIN
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_BUILTIN_GLOBAL_ID
-                invoke spv_w
+                invoke write_word
                 goto .dec_ftex
             end
 
@@ -2051,29 +2051,29 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 3
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_GL_PERV
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_BLOCK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.OP_MEMBER_DECORATE
                 a2:32 = 5
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_GL_PERV
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_BUILTIN
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_BUILTIN_POSITION
-                invoke spv_w
+                invoke write_word
                 pv1:32 = mem32[ctx + SpvCtx.gfx_in]
                 pv2:32 = 0
                 while pv2:32 <u 3 do
@@ -2083,17 +2083,17 @@ spv_emit_preamble:
                         a0 = ctx
                         a1:32 = spv.OP_DECORATE
                         a2:32 = 4
-                        invoke spv_hdr
+                        invoke hdr
                         a0 = ctx
                         a1:32 = pv2:32
                         a1:32 += ID_V_IN_POS
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = spv.SPV_DEC_LOCATION
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = pv2:32
-                        invoke spv_w
+                        invoke write_word
                     end
                     pv1:32 >>= 1
                     pv2:32 += 1
@@ -2104,17 +2104,17 @@ spv_emit_preamble:
                     a0 = ctx
                     a1:32 = spv.OP_DECORATE
                     a2:32 = 4
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = pv2:32
                     a1:32 += ID_V_OUT0
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = spv.SPV_DEC_LOCATION
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = pv2:32
-                    invoke spv_w
+                    invoke write_word
                     pv2:32 += 1
                 end
                 goto .dec_ftex
@@ -2127,16 +2127,16 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_V_OUT0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_LOCATION
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
             else
                 pv2:32 = 0
                 while pv2:32 <u shir.SH_MRT_MAX do
@@ -2154,7 +2154,7 @@ spv_emit_preamble:
                         a0 = ctx
                         a1:32 = spv.OP_DECORATE
                         a2:32 = 4
-                        invoke spv_hdr
+                        invoke hdr
                         a0 = ctx
                         if pv2:32 == 3 then
                             a1:32 = ID_V_OUT3
@@ -2162,13 +2162,13 @@ spv_emit_preamble:
                             a1:32 = pv2:32
                             a1:32 += ID_V_OUT0
                         end
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = spv.SPV_DEC_LOCATION
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = pv2:32
-                        invoke spv_w
+                        invoke write_word
                     end
                     pv2:32 += 1
                 end
@@ -2179,17 +2179,17 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = pv2:32
                 a1:32 += ID_V_VAR0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_LOCATION
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = pv2:32
-                invoke spv_w
+                invoke write_word
                 pv2:32 += 1
             end
             t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
@@ -2198,26 +2198,26 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_V_PRIM_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_BUILTIN
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_BUILTIN_PRIMITIVE_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 3
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_V_PRIM_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_DEC_FLAT
-                invoke spv_w
+                invoke write_word
             end
 
         .dec_ftex:
@@ -2230,32 +2230,32 @@ spv_emit_preamble:
                     a0 = ctx
                     a1:32 = spv.OP_DECORATE
                     a2:32 = 4
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = pv2:32
                     a1:32 += ID_V_TEX0
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = SPV_DEC_DESC_SET
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = 0
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = spv.OP_DECORATE
                     a2:32 = 4
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = pv2:32
                     a1:32 += ID_V_TEX0
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = SPV_DEC_BINDING
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = pv2:32
                     a1:32 += shir.BUF_MAX
-                    invoke spv_w
+                    invoke write_word
                 end
                 pv1:32 >>= 1
                 pv2:32 += 1
@@ -2267,44 +2267,44 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_RTARR
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_DEC_ARRAY_STRIDE
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 4
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 3
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_SSBO_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_DEC_BUFFER_BLOCK
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_MEMBER_DECORATE
                 a2:32 = 5
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_SSBO_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_OFFSET
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
 
                 pv0:32 = 0
                 while pv0:32 <u num_bufs:32 do
@@ -2313,30 +2313,30 @@ spv_emit_preamble:
                     a0 = ctx
                     a1:32 = spv.OP_DECORATE
                     a2:32 = 4
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = pv1:32
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = SPV_DEC_DESC_SET
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = 0
-                    invoke spv_w
+                    invoke write_word
 
                     a0 = ctx
                     a1:32 = spv.OP_DECORATE
                     a2:32 = 4
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = pv1:32
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = SPV_DEC_BINDING
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = pv0:32
-                    invoke spv_w
+                    invoke write_word
                     pv0:32 += 1
                 end
             end
@@ -2346,281 +2346,281 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_U32_16
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_DEC_ARRAY_STRIDE
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 4
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_DECORATE
                 a2:32 = 3
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_PC_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_BLOCK
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_MEMBER_DECORATE
                 a2:32 = 5
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_PC_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_DEC_OFFSET
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
             end
 
             // ---- 8. Types, Constants & Global Variables ----
             a0 = ctx
             a1:32 = spv.OP_TYPE_VOID
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_VOID
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_TYPE_FUNCTION
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_FN
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_VOID
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = OP_TYPE_BOOL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_BOOL
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_TYPE_INT
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 0
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_TYPE_INT
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_S32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 1
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_TYPE_FLOAT
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 32
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_TYPE_VECTOR
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_UVEC3
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 3
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_TYPE_POINTER
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_IN_UV3
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.SPV_SC_INPUT
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_UVEC3
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_TYPE_POINTER
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_FN_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.SPV_SC_FUNCTION
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
 
             // Built-in constants %20=16, %21=0, %22=2, %23=31, %24=1.0f (before OpTypeArray!)
             a0 = ctx
             a1:32 = spv.OP_CONSTANT
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_16
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             t0:32 = mem32[ctx + SpvCtx.uses_unif]
             a1:32 = 16
             if t0:32 >u 16 then
                 a1:32 = shir.UNIF_MAX
             end
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_CONSTANT
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 0
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_CONSTANT
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_2
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 2
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_CONSTANT
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_31
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 31
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_CONSTANT
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_F1
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             movi @a1:32, 0x3f800000
-            invoke spv_w
+            invoke write_word
 
             // SSBO types %11..%14 (if num_bufs > 0)
             if num_bufs:32 ~= 0 then
                 a0 = ctx
                 a1:32 = OP_TYPE_RUNTIME_ARRAY
                 a2:32 = 3
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_RTARR
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_U32
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_STRUCT
                 a2:32 = 3
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_SSBO_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_RTARR
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_UNI_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_UNIFORM
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_SSBO_BLK
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_UNI_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_UNIFORM
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_U32
-                invoke spv_w
+                invoke write_word
             end
 
             t0:32 = mem32[ctx + SpvCtx.uses_unif]
@@ -2628,55 +2628,55 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = OP_TYPE_ARRAY
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_U32_16
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_C_16
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_STRUCT
                 a2:32 = 3
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_PC_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_U32_16
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_PC_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_PUSH_CONSTANT
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_PC_BLK
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_PC_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_PUSH_CONSTANT
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_U32
-                invoke spv_w
+                invoke write_word
             end
 
             // Emit graphics / texture types (vec4, vec2, gl_PerVertex, pointers, sampler2D)
@@ -2689,71 +2689,71 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_VECTOR
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_FVEC4
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_F32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 4
-                invoke spv_w
+                invoke write_word
             end
             if pv0:32 ~= 0 then
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_OUT_FV4
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_OUTPUT
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_FVEC4
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_IN_FV4
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_INPUT
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_FVEC4
-                invoke spv_w
+                invoke write_word
 
                 if pv0:32 == shir.SH_STAGE_VERTEX then
                     a0 = ctx
                     a1:32 = spv.OP_TYPE_STRUCT
                     a2:32 = 3
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = ID_T_GL_PERV
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = ID_T_FVEC4
-                    invoke spv_w
+                    invoke write_word
 
                     a0 = ctx
                     a1:32 = spv.OP_TYPE_POINTER
                     a2:32 = 4
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = ID_PTR_OUT_GLP
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = spv.SPV_SC_OUTPUT
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = ID_T_GL_PERV
-                    invoke spv_w
+                    invoke write_word
                 else
                     // Fragment optional u32 Input (PrimitiveId) & Output (R32U MRT) pointer types
                     t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
@@ -2763,16 +2763,16 @@ spv_emit_preamble:
                         a0 = ctx
                         a1:32 = spv.OP_TYPE_POINTER
                         a2:32 = 4
-                        invoke spv_hdr
+                        invoke hdr
                         a0 = ctx
                         a1:32 = ID_PTR_IN_U32
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = spv.SPV_SC_INPUT
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = ID_T_U32
-                        invoke spv_w
+                        invoke write_word
                     end
                     // Check if any active MRT uses SH_MRT_FMT_R32U (1)
                     pv1:32 = 0
@@ -2808,16 +2808,16 @@ spv_emit_preamble:
                         a0 = ctx
                         a1:32 = spv.OP_TYPE_POINTER
                         a2:32 = 4
-                        invoke spv_hdr
+                        invoke hdr
                         a0 = ctx
                         a1:32 = ID_PTR_OUT_U32
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = spv.SPV_SC_OUTPUT
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = ID_T_U32
-                        invoke spv_w
+                        invoke write_word
                     end
                 end
             end
@@ -2828,70 +2828,70 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_VECTOR
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_FVEC2
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_F32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 2
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = OP_TYPE_IMAGE
                 a2:32 = 9
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_IMG2D
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_F32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 1
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 1
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 0
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = OP_TYPE_SAMPLED_IMAGE
                 a2:32 = 3
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_SAMPIMG
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_IMG2D
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_UC_SIMG
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_UNIFORM_CONSTANT
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_SAMPIMG
-                invoke spv_w
+                invoke write_word
             end
 
             // If f16 ops are used and ID_T_FVEC2 was not already emitted by textures, emit %vec2 now!
@@ -2904,16 +2904,16 @@ spv_emit_preamble:
                     a0 = ctx
                     a1:32 = spv.OP_TYPE_VECTOR
                     a2:32 = 4
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = ID_T_FVEC2
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = ID_T_F32
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = 2
-                    invoke spv_w
+                    invoke write_word
                 end
             end
 
@@ -2925,17 +2925,17 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_CONSTANT
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = pv0:32
                 a1:32 += ID_CONST_BASE
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[pv2 + pv0 * 4]
-                invoke spv_w
+                invoke write_word
                 pv0:32 += 1
             end
 
@@ -2944,63 +2944,63 @@ spv_emit_preamble:
             if t0:32 ~= 0 then
                 a0 = ctx
                 a1:32 = t0:32
-                invoke spv_intern_const
+                invoke intern_const
                 pv1:32 = res:32
                 a0 = ctx
                 a1:32 = OP_TYPE_ARRAY
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_SH_ARR
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = pv1:32
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_WG_ARR
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_SC_WORKGROUP
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_SH_ARR
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_WG_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_SC_WORKGROUP
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_U32
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_WG_ARR
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_SHARED
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = SPV_SC_WORKGROUP
-                invoke spv_w
+                invoke write_word
             end
 
             pv0:32 = mem32[ctx + SpvCtx.stage]
@@ -3008,44 +3008,44 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_IN_UV3
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_LOCAL_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_INPUT
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_IN_UV3
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_WG_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_INPUT
-                invoke spv_w
+                invoke write_word
 
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_IN_UV3
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_GLOBAL_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_INPUT
-                invoke spv_w
+                invoke write_word
                 goto .gv_ftex
             end
 
@@ -3053,16 +3053,16 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_OUT_GLP
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_GL_PERV
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_OUTPUT
-                invoke spv_w
+                invoke write_word
                 pv1:32 = mem32[ctx + SpvCtx.gfx_in]
                 pv2:32 = 0
                 while pv2:32 <u 3 do
@@ -3072,17 +3072,17 @@ spv_emit_preamble:
                         a0 = ctx
                         a1:32 = spv.OP_VARIABLE
                         a2:32 = 4
-                        invoke spv_hdr
+                        invoke hdr
                         a0 = ctx
                         a1:32 = ID_PTR_IN_FV4
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = pv2:32
                         a1:32 += ID_V_IN_POS
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = spv.SPV_SC_INPUT
-                        invoke spv_w
+                        invoke write_word
                     end
                     pv1:32 >>= 1
                     pv2:32 += 1
@@ -3093,17 +3093,17 @@ spv_emit_preamble:
                     a0 = ctx
                     a1:32 = spv.OP_VARIABLE
                     a2:32 = 4
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = ID_PTR_OUT_FV4
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = pv2:32
                     a1:32 += ID_V_OUT0
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = spv.SPV_SC_OUTPUT
-                    invoke spv_w
+                    invoke write_word
                     pv2:32 += 1
                 end
                 goto .gv_ftex
@@ -3116,16 +3116,16 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_OUT_FV4
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_OUT0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_OUTPUT
-                invoke spv_w
+                invoke write_word
             else
                 pv2:32 = 0
                 while pv2:32 <u shir.SH_MRT_MAX do
@@ -3156,10 +3156,10 @@ spv_emit_preamble:
                         a0 = ctx
                         a1:32 = spv.OP_VARIABLE
                         a2:32 = 4
-                        invoke spv_hdr
+                        invoke hdr
                         a0 = ctx
                         a1:32 = pv1:32
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         if pv2:32 == 3 then
                             a1:32 = ID_V_OUT3
@@ -3167,10 +3167,10 @@ spv_emit_preamble:
                             a1:32 = pv2:32
                             a1:32 += ID_V_OUT0
                         end
-                        invoke spv_w
+                        invoke write_word
                         a0 = ctx
                         a1:32 = spv.SPV_SC_OUTPUT
-                        invoke spv_w
+                        invoke write_word
                     end
                     pv2:32 += 1
                 end
@@ -3181,17 +3181,17 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_IN_FV4
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = pv2:32
                 a1:32 += ID_V_VAR0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_INPUT
-                invoke spv_w
+                invoke write_word
                 pv2:32 += 1
             end
             t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
@@ -3200,16 +3200,16 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_IN_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_PRIM_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_INPUT
-                invoke spv_w
+                invoke write_word
             end
 
         .gv_ftex:
@@ -3222,17 +3222,17 @@ spv_emit_preamble:
                     a0 = ctx
                     a1:32 = spv.OP_VARIABLE
                     a2:32 = 4
-                    invoke spv_hdr
+                    invoke hdr
                     a0 = ctx
                     a1:32 = ID_PTR_UC_SIMG
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = pv2:32
                     a1:32 += ID_V_TEX0
-                    invoke spv_w
+                    invoke write_word
                     a0 = ctx
                     a1:32 = spv.SPV_SC_UNIFORM_CONSTANT
-                    invoke spv_w
+                    invoke write_word
                 end
                 pv1:32 >>= 1
                 pv2:32 += 1
@@ -3244,16 +3244,16 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_PC_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_PC
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_PUSH_CONSTANT
-                invoke spv_w
+                invoke write_word
             end
 
             pv0:32 = 0
@@ -3261,17 +3261,17 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_UNI_BLK
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = pv0:32
                 a1:32 += ID_V_BUF0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_UNIFORM
-                invoke spv_w
+                invoke write_word
                 pv0:32 += 1
             end
         end
@@ -3279,25 +3279,25 @@ spv_emit_preamble:
     end
 
 align 4
-// spirv_lower_shader_ir(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
-spirv_lower_shader_ir:
+// lower(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
+lower:
     do
         let prov_arg @ abi.arg4, ext_arg @ abi.arg5
         prov_arg = 0
         ext_arg = 0
-        tail_invoke spirv_lower_shader_ir_ext
+        tail_invoke lower_ext
     end
 
-// spirv_lower_shader_ir_prov(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art, arg4=ShaderProvSink*_or_0) -> ret0=1/0
-spirv_lower_shader_ir_prov:
+// lower_with_prov(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art, arg4=ShaderProvSink*_or_0) -> ret0=1/0
+lower_with_prov:
     do
         let ext_arg @ abi.arg5
         ext_arg = 0
-        tail_invoke spirv_lower_shader_ir_ext
+        tail_invoke lower_ext
     end
 
-// spirv_lower_shader_ir_ext(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art, arg4=ShaderProvSink*_or_0, arg5=ext_flags) -> ret0=1/0
-spirv_lower_shader_ir_ext:
+// lower_ext(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art, arg4=ShaderProvSink*_or_0, arg5=ext_flags) -> ret0=1/0
+lower_ext:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: SpvCtx, cvals: u32[SPV_MAX_CONSTS], cfstk: SpvCfEntry[shir.SH_CF_MAX_DEPTH], ir_ptr: u64, art_ptr: u64, ops_cnt: u64, num_bufs: u32, src1: u32, imm: u32, t0: u32, t1: u32, t2: u32, t3: u32, t4: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3411,7 +3411,7 @@ spirv_lower_shader_ir_ext:
             a0 = ctx
             a1 = mem64[stack + frame.ir_ptr]
             a2:32 = mem32[stack + frame.num_bufs]
-            invoke spv_pass0
+            invoke pass0
             if res == 0 then
                 goto .fail
             end
@@ -3456,33 +3456,33 @@ spirv_lower_shader_ir_ext:
             a0 = ctx
             a1 = mem64[stack + frame.ir_ptr]
             a2:32 = mem32[stack + frame.num_bufs]
-            invoke spv_emit_preamble
+            invoke emit_preamble
 
             // ---- 9. Entry Point Function + Function-Scope v0..v_max Variables ----
             a0 = ctx
             a1:32 = spv.OP_FUNCTION
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_VOID
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[ctx + SpvCtx.main_id]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.SPV_FC_NONE
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_FN
-            invoke spv_w
+            invoke write_word
 
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[ctx + SpvCtx.entry_lbl]
-            invoke spv_w
+            invoke write_word
 
             dst:32 = mem32[ctx + SpvCtx.max_vreg]
             src0:32 = mem32[ctx + SpvCtx.vreg_base]
@@ -3491,17 +3491,17 @@ spirv_lower_shader_ir_ext:
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_FN_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = src0:32
                 a1:32 += op_idx:32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_FUNCTION
-                invoke spv_w
+                invoke write_word
                 op_idx:32 += 1
             end
             t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
@@ -3509,21 +3509,21 @@ spirv_lower_shader_ir_ext:
             if t0:32 ~= 0 then
                 // Allocate 1 extra function-scope u32 variable for SH_OP_ATOMIC_ADD_F32 CAS loop
                 a0 = ctx
-                invoke spv_new_id
+                invoke new_id
                 mem32[ctx + SpvCtx.cas_tmp_id] = res:32
                 a0 = ctx
                 a1:32 = spv.OP_VARIABLE
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_FN_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = spv.SPV_SC_FUNCTION
-                invoke spv_w
+                invoke write_word
             end
 
             op_idx:32 = 0
@@ -3531,7 +3531,7 @@ spirv_lower_shader_ir_ext:
                 a0 = ctx
                 a1:32 = op_idx:32
                 a2:32 = ID_C_0
-                invoke spv_store_vreg
+                invoke store_vreg
                 op_idx:32 += 1
             end
 
@@ -3798,94 +3798,94 @@ spirv_lower_shader_ir_ext:
         .op_mov_imm:
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_intern_const
+            invoke intern_const
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_mov_reg:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_mov_unif:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_intern_const
+            invoke intern_const
             mem32[stack + frame.t0] = res:32        // slot const ID
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32        // ptr_id
             a0 = ctx
             a1:32 = spv.OP_ACCESS_CHAIN
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_PC_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_V_PC
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t0] = res:32        // val_id
             a0 = ctx
             a1:32 = spv.OP_LOAD
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = mem32[stack + frame.t0]
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_mov_sys:
             if src0:32 == shir.SH_SYS_PRIM_ID then
                 a0 = ctx
-                invoke spv_new_id
+                invoke new_id
                 mem32[stack + frame.t0] = res:32
                 a0 = ctx
                 a1:32 = spv.OP_LOAD
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_U32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t0]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_PRIM_ID
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = dst:32
                 a2:32 = mem32[stack + frame.t0]
-                invoke spv_store_vreg
+                invoke store_vreg
                 goto .op_nx
             end
             if src0:32 >=u shir.SH_SYS_IN_POS_X then
@@ -3898,48 +3898,48 @@ spirv_lower_shader_ir_ext:
                 t0:32 += ID_V_IN_POS
                 mem32[stack + frame.t1] = t0:32     // var_id
                 a0 = ctx
-                invoke spv_new_id
+                invoke new_id
                 mem32[stack + frame.t2] = res:32    // vec_id
                 a0 = ctx
                 a1:32 = spv.OP_LOAD
                 a2:32 = 4
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_FVEC4
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t2]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t1]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
-                invoke spv_new_id
+                invoke new_id
                 mem32[stack + frame.t3] = res:32    // f32_id
                 a0 = ctx
                 a1:32 = spv.OP_COMPOSITE_EXTRACT
                 a2:32 = 5
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_F32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t3]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t2]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t0]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_U32
                 a2:32 = mem32[stack + frame.t3]
-                invoke spv_bitcast
+                invoke bitcast
                 a2:32 = res:32
                 a0 = ctx
                 a1:32 = dst:32
-                invoke spv_store_vreg
+                invoke store_vreg
                 goto .op_nx
             end
             t0:32 = ID_V_LOCAL_ID
@@ -3957,44 +3957,44 @@ spirv_lower_shader_ir_ext:
             mem32[stack + frame.t0] = t0:32         // var_id
             mem32[stack + frame.t1] = t1:32         // lane
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // vec_id
             a0 = ctx
             a1:32 = spv.OP_LOAD
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_UVEC3
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // lane_id
             a0 = ctx
             a1:32 = spv.OP_COMPOSITE_EXTRACT
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = mem32[stack + frame.t3]
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_add:
@@ -4018,21 +4018,21 @@ spirv_lower_shader_ir_ext:
             mem32[stack + frame.t0] = t0:32         // opcode
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t1] = res:32        // a
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a4:32 = res:32                          // b
             a3:32 = mem32[stack + frame.t1]         // a
             a1:32 = mem32[stack + frame.t0]         // opcode
             a0 = ctx
             a2:32 = ID_T_U32
-            invoke spv_emit_binop
+            invoke emit_binop
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_shl_imm:
@@ -4059,127 +4059,127 @@ spirv_lower_shader_ir_ext:
             mem32[stack + frame.t0] = t0:32         // opcode
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t1] = res:32        // a
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_intern_const
+            invoke intern_const
             a4:32 = res:32                          // imm const id
             a3:32 = mem32[stack + frame.t1]         // a
             a1:32 = mem32[stack + frame.t0]         // opcode
             a0 = ctx
             a2:32 = ID_T_U32
-            invoke spv_emit_binop
+            invoke emit_binop
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_store:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a3:32 = res:32
             a0 = ctx
             a1:32 = OP_SHIFT_RIGHT_LOGICAL
             a2:32 = ID_T_U32
             a4:32 = ID_C_2
-            invoke spv_emit_binop
+            invoke emit_binop
             mem32[stack + frame.t0] = res:32        // word_idx
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t1] = res:32        // val_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // ptr_id
             a0 = ctx
             a1:32 = spv.OP_ACCESS_CHAIN
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_UNI_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a1:32 += ID_V_BUF0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_STORE
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             goto .op_nx
 
         .op_load:
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a3:32 = res:32
             a0 = ctx
             a1:32 = OP_SHIFT_RIGHT_LOGICAL
             a2:32 = ID_T_U32
             a4:32 = ID_C_2
-            invoke spv_emit_binop
+            invoke emit_binop
             mem32[stack + frame.t0] = res:32        // word_idx
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32        // ptr_id
             a0 = ctx
             a1:32 = spv.OP_ACCESS_CHAIN
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_UNI_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = src0:32
             a1:32 += ID_V_BUF0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // val_id
             a0 = ctx
             a1:32 = spv.OP_LOAD
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = mem32[stack + frame.t2]
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fadd:
@@ -4194,33 +4194,33 @@ spirv_lower_shader_ir_ext:
             mem32[stack + frame.t0] = t0:32
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t1] = res:32
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             a4:32 = res:32
             a3:32 = mem32[stack + frame.t1]
             a1:32 = mem32[stack + frame.t0]
             a0 = ctx
             a2:32 = ID_T_F32
-            invoke spv_emit_binop
+            invoke emit_binop
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fmin:
@@ -4232,154 +4232,154 @@ spirv_lower_shader_ir_ext:
             mem32[stack + frame.t0] = t0:32
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t1] = res:32
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             a3:32 = res:32
             a2:32 = mem32[stack + frame.t1]
             a1:32 = mem32[stack + frame.t0]
             a0 = ctx
-            invoke spv_emit_glsl2
+            invoke emit_glsl2
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fma:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32        // a_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t1] = res:32        // b_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t2] = res:32        // c_f32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // res_f32
             a0 = ctx
             a1:32 = spv.OP_EXT_INST
             a2:32 = 8
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_EXT_GLSL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = GLSL_FMA
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t3]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fneg:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32
             a0 = ctx
             a1:32 = OP_FNEGATE
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t1]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_frcp:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             a4:32 = res:32
             a0 = ctx
             a1:32 = OP_FDIV
             a2:32 = ID_T_F32
             a3:32 = ID_C_F1
-            invoke spv_emit_binop
+            invoke emit_binop
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fabs:
@@ -4397,155 +4397,155 @@ spirv_lower_shader_ir_ext:
             mem32[stack + frame.t0] = t0:32
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_emit_glsl1
+            invoke emit_glsl1
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_u2f:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t0] = res:32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32
             a0 = ctx
             a1:32 = OP_CONVERT_U_TO_F
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t1]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_s2f:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_S32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32
             a0 = ctx
             a1:32 = OP_CONVERT_S_TO_F
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t1]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_f2u:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32
             a0 = ctx
             a1:32 = OP_CONVERT_F_TO_U
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = mem32[stack + frame.t1]
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_f2s:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32
             a0 = ctx
             a1:32 = OP_CONVERT_F_TO_S
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_S32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t1]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_bary:
@@ -4558,188 +4558,188 @@ spirv_lower_shader_ir_ext:
             t1:32 += ID_V_VAR0
             mem32[stack + frame.t1] = t1:32         // var_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // vec_id
             a0 = ctx
             a1:32 = spv.OP_LOAD
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_FVEC4
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // f32_id
             a0 = ctx
             a1:32 = spv.OP_COMPOSITE_EXTRACT
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t3]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_tex2d:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32        // u_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t1] = res:32        // v_f32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // uv_id
             a0 = ctx
             a1:32 = spv.OP_COMPOSITE_CONSTRUCT
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_FVEC2
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // img_id
             a0 = ctx
             a1:32 = spv.OP_LOAD
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_SAMPIMG
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
             a1:32 += ID_V_TEX0
-            invoke spv_w
+            invoke write_word
 
             t0:32 = mem32[ctx + SpvCtx.stage]
             if t0:32 ~= shir.SH_STAGE_FRAGMENT then
                 a0 = ctx
                 a1:32 = ID_T_F32
                 a2:32 = ID_C_0
-                invoke spv_bitcast
+                invoke bitcast
                 mem32[stack + frame.t1] = res:32    // lod_f0_id
                 a0 = ctx
-                invoke spv_new_id
+                invoke new_id
                 mem32[stack + frame.t0] = res:32    // rgba_vec4_id
                 a0 = ctx
                 a1:32 = OP_IMAGE_SAMPLE_EXPL_LOD
                 a2:32 = 7
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_FVEC4
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t0]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t3]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t2]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 2
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t1]
-                invoke spv_w
+                invoke write_word
             else
                 a0 = ctx
-                invoke spv_new_id
+                invoke new_id
                 mem32[stack + frame.t0] = res:32    // rgba_vec4_id
                 a0 = ctx
                 a1:32 = OP_IMAGE_SAMPLE_IMPL_LOD
                 a2:32 = 5
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_FVEC4
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t0]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t3]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t2]
-                invoke spv_w
+                invoke write_word
             end
 
             src0:32 = 0                             // lane = 0..3
             while src0:32 <u 4 do
                 a0 = ctx
-                invoke spv_new_id
+                invoke new_id
                 mem32[stack + frame.t4] = res:32
                 a0 = ctx
                 a1:32 = spv.OP_COMPOSITE_EXTRACT
                 a2:32 = 5
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_T_F32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t4]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t0]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = src0:32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_T_U32
                 a2:32 = mem32[stack + frame.t4]
-                invoke spv_bitcast
+                invoke bitcast
                 a2:32 = res:32
                 a0 = ctx
                 a1:32 = dst:32
                 a1:32 += src0:32
-                invoke spv_store_vreg
+                invoke store_vreg
                 src0:32 += 1
             end
             goto .op_nx
@@ -4766,23 +4766,23 @@ spirv_lower_shader_ir_ext:
         .ext_f32_g1:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_emit_glsl1
+            invoke emit_glsl1
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fsin_turn:
@@ -4795,195 +4795,195 @@ spirv_lower_shader_ir_ext:
         .do_trig_turn:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32
             a0 = ctx
             movi @a1:32, 0x40c90fdb
-            invoke spv_intern_const
+            invoke intern_const
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             a4:32 = res:32
             a0 = ctx
             a1:32 = spv.OP_FMUL
             a2:32 = ID_T_F32
             a3:32 = mem32[stack + frame.t0]
-            invoke spv_emit_binop
+            invoke emit_binop
             mem32[stack + frame.t0] = res:32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32
             a0 = ctx
             a1:32 = spv.OP_EXT_INST
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_EXT_GLSL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t1]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fnma:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t4] = res:32        // a_f32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t0] = res:32        // neg_a_f32
             a0 = ctx
             a1:32 = OP_FNEGATE
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t4]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t1] = res:32        // b_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t2] = res:32        // c_f32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // res_f32
             a0 = ctx
             a1:32 = spv.OP_EXT_INST
             a2:32 = 8
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_EXT_GLSL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = GLSL_FMA
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t3]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_select:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t0] = res:32        // c_id
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t1] = res:32        // t_id
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t2] = res:32        // f_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // b_id
             a0 = ctx
             a1:32 = OP_INOT_EQUAL
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_BOOL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t4] = res:32        // res_id
             a0 = ctx
             a1:32 = OP_SELECT
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t4]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = mem32[stack + frame.t4]
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_f16_lo:
@@ -4996,121 +4996,121 @@ spirv_lower_shader_ir_ext:
         .do_unpack_f16:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t0] = res:32        // src_u32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32        // v2_id
             a0 = ctx
             a1:32 = spv.OP_EXT_INST
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_FVEC2
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_EXT_GLSL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = GLSL_UNPACK_HALF2X16
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // f_id
             a0 = ctx
             a1:32 = spv.OP_COMPOSITE_EXTRACT
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t2]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_pack_f16:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32        // lo_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t1] = res:32        // hi_f32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // v2_id
             a0 = ctx
             a1:32 = spv.OP_COMPOSITE_CONSTRUCT
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_FVEC2
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // u_id
             a0 = ctx
             a1:32 = spv.OP_EXT_INST
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_EXT_GLSL
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = GLSL_PACK_HALF2X16
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = mem32[stack + frame.t3]
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_ddx:
@@ -5123,36 +5123,36 @@ spirv_lower_shader_ir_ext:
         .do_ddxy_spv:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32        // src_f32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32        // res_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_U32
             a2:32 = mem32[stack + frame.t1]
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_cmp:
@@ -5160,45 +5160,45 @@ spirv_lower_shader_ir_ext:
             a1:32 = src0:32
             a2:32 = mem32[stack + frame.src1]
             a3:32 = mem32[stack + frame.imm]
-            invoke spv_emit_cmp
+            invoke emit_cmp
             if res:32 == 0 then
                 goto .fail
             end
             mem32[stack + frame.t0] = res:32        // bool_id
             a0 = ctx
             a1:32 = 1
-            invoke spv_intern_const
+            invoke intern_const
             mem32[stack + frame.t1] = res:32        // id_1
             a0 = ctx
             a1:32 = 0
-            invoke spv_intern_const
+            invoke intern_const
             mem32[stack + frame.t2] = res:32        // id_0
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // res_id
             a0 = ctx
             a1:32 = OP_SELECT
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = mem32[stack + frame.t3]
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fadd_imm:
@@ -5215,33 +5215,33 @@ spirv_lower_shader_ir_ext:
         .do_fimm_bin:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32        // a_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_intern_const
+            invoke intern_const
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             a4:32 = res:32                          // b_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
             a2:32 = ID_T_F32
             a3:32 = mem32[stack + frame.t0]
-            invoke spv_emit_binop
+            invoke emit_binop
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fmin_imm:
@@ -5254,64 +5254,64 @@ spirv_lower_shader_ir_ext:
         .do_fimm_g2:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_intern_const
+            invoke intern_const
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             a3:32 = res:32
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
             a2:32 = mem32[stack + frame.t0]
-            invoke spv_emit_glsl2
+            invoke emit_glsl2
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_frsub_imm:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32        // vA_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_intern_const
+            invoke intern_const
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             a3:32 = res:32                          // imm_f32 (lhs)
             a0 = ctx
             a1:32 = spv.OP_FSUB
             a2:32 = ID_T_F32
             a4:32 = mem32[stack + frame.t0]         // vA_f32 (rhs)
-            invoke spv_emit_binop
+            invoke emit_binop
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_fmamk:
@@ -5324,27 +5324,27 @@ spirv_lower_shader_ir_ext:
         .do_spv_fmak:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t0] = res:32        // a_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t1] = res:32        // s1_f32
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_intern_const
+            invoke intern_const
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t2] = res:32        // k_f32
             t0:32 = mem32[stack + frame.t4]
             if t0:32 == 0 then
@@ -5353,35 +5353,35 @@ spirv_lower_shader_ir_ext:
                 a2:32 = ID_T_F32
                 a3:32 = mem32[stack + frame.t0]
                 a4:32 = mem32[stack + frame.t2]
-                invoke spv_emit_binop
+                invoke emit_binop
                 a3:32 = res:32
                 a0 = ctx
                 a1:32 = spv.OP_FADD
                 a2:32 = ID_T_F32
                 a4:32 = mem32[stack + frame.t1]
-                invoke spv_emit_binop
+                invoke emit_binop
             else
                 a0 = ctx
                 a1:32 = spv.OP_FMUL
                 a2:32 = ID_T_F32
                 a3:32 = mem32[stack + frame.t0]
                 a4:32 = mem32[stack + frame.t1]
-                invoke spv_emit_binop
+                invoke emit_binop
                 a3:32 = res:32
                 a0 = ctx
                 a1:32 = spv.OP_FADD
                 a2:32 = ID_T_F32
                 a4:32 = mem32[stack + frame.t2]
-                invoke spv_emit_binop
+                invoke emit_binop
             end
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             a2:32 = res:32
             a0 = ctx
             a1:32 = dst:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
             // ---- Structured Control Flow ----
@@ -5394,19 +5394,19 @@ spirv_lower_shader_ir_ext:
             a1:32 = src0:32
             a2:32 = mem32[stack + frame.src1]
             a3:32 = mem32[stack + frame.imm]
-            invoke spv_emit_cmp
+            invoke emit_cmp
             if res:32 == 0 then
                 goto .fail
             end
             mem32[stack + frame.t0] = res:32        // cond_bool_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32        // L_then
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // L_else
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // L_merge
             a1:32 = mem32[ctx + SpvCtx.cf_depth]
             a2 = mem64[ctx + SpvCtx.cf_stack]
@@ -5431,33 +5431,33 @@ spirv_lower_shader_ir_ext:
             a0 = ctx
             a1:32 = OP_SELECTION_MERGE
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = OP_BRANCH_CONDITIONAL
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             goto .op_nx
 
         .op_else:
@@ -5487,17 +5487,17 @@ spirv_lower_shader_ir_ext:
             a0 = ctx
             a1:32 = OP_BRANCH
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             goto .op_nx
 
         .op_endif:
@@ -5524,34 +5524,34 @@ spirv_lower_shader_ir_ext:
             a0 = ctx
             a1:32 = OP_BRANCH
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             t0:32 = mem32[stack + frame.t0]
             if t0:32 == 0 then
                 a0 = ctx
                 a1:32 = spv.OP_LABEL
                 a2:32 = 2
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t1]
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = OP_BRANCH
                 a2:32 = 2
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = mem32[stack + frame.t2]
-                invoke spv_w
+                invoke write_word
             end
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             goto .op_nx
 
         .op_wbegin:
@@ -5560,19 +5560,19 @@ spirv_lower_shader_ir_ext:
                 goto .fail
             end
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t0] = res:32        // L_hdr
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32        // L_cond
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // L_body
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // L_cont
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t4] = res:32        // L_exit
             a1:32 = mem32[ctx + SpvCtx.cf_depth]
             a2 = mem64[ctx + SpvCtx.cf_stack]
@@ -5602,44 +5602,44 @@ spirv_lower_shader_ir_ext:
             a0 = ctx
             a1:32 = OP_BRANCH
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = OP_LOOP_MERGE
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t4]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = OP_BRANCH
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             goto .op_nx
 
         .op_wcond:
@@ -5670,7 +5670,7 @@ spirv_lower_shader_ir_ext:
             a1:32 = src0:32
             a2:32 = mem32[stack + frame.src1]
             a3:32 = mem32[stack + frame.imm]
-            invoke spv_emit_cmp
+            invoke emit_cmp
             if res:32 == 0 then
                 goto .fail
             end
@@ -5678,23 +5678,23 @@ spirv_lower_shader_ir_ext:
             a0 = ctx
             a1:32 = OP_BRANCH_CONDITIONAL
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             goto .op_nx
 
         .op_wend:
@@ -5725,31 +5725,31 @@ spirv_lower_shader_ir_ext:
             a0 = ctx
             a1:32 = OP_BRANCH
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = OP_BRANCH
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             goto .op_nx
 
         .op_ld_sh:
@@ -5759,53 +5759,53 @@ spirv_lower_shader_ir_ext:
             end
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a3:32 = res:32
             a0 = ctx
             a1:32 = OP_SHIFT_RIGHT_LOGICAL
             a2:32 = ID_T_U32
             a4:32 = ID_C_2
-            invoke spv_emit_binop
+            invoke emit_binop
             mem32[stack + frame.t0] = res:32        // word_idx
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32        // ptr_id
             a0 = ctx
             a1:32 = spv.OP_ACCESS_CHAIN
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_WG_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_V_SHARED
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // val_id
             a0 = ctx
             a1:32 = spv.OP_LOAD
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = mem32[stack + frame.t2]
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_st_sh:
@@ -5815,509 +5815,509 @@ spirv_lower_shader_ir_ext:
             end
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a3:32 = res:32
             a0 = ctx
             a1:32 = OP_SHIFT_RIGHT_LOGICAL
             a2:32 = ID_T_U32
             a4:32 = ID_C_2
-            invoke spv_emit_binop
+            invoke emit_binop
             mem32[stack + frame.t0] = res:32        // word_idx
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t1] = res:32        // val_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t2] = res:32        // ptr_id
             a0 = ctx
             a1:32 = spv.OP_ACCESS_CHAIN
             a2:32 = 5
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_WG_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_V_SHARED
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_STORE
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             goto .op_nx
 
         .op_bar:
             a0 = ctx
             a1:32 = SPV_SEM_ACQREL_WG
-            invoke spv_intern_const
+            invoke intern_const
             mem32[stack + frame.t0] = res:32
             a0 = ctx
             a1:32 = OP_CONTROL_BARRIER
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_C_2
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_2
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             goto .op_nx
 
         .op_atom:
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a3:32 = res:32
             a0 = ctx
             a1:32 = OP_SHIFT_RIGHT_LOGICAL
             a2:32 = ID_T_U32
             a4:32 = ID_C_2
-            invoke spv_emit_binop
+            invoke emit_binop
             mem32[stack + frame.t0] = res:32        // word_idx
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t1] = res:32        // val_id
             a0 = ctx
             a1:32 = 1
-            invoke spv_intern_const
+            invoke intern_const
             mem32[stack + frame.t2] = res:32        // scope_dev_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // ptr_id
             a0 = ctx
             a1:32 = spv.OP_ACCESS_CHAIN
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_UNI_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
             a1:32 += ID_V_BUF0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t4] = res:32        // old_val_id
             a0 = ctx
             a1:32 = OP_ATOMIC_IADD
             a2:32 = 7
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t4]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = mem32[stack + frame.t4]
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_atom_cas:
             // SH_OP_ATOMIC_CAS_U32: dst = OpAtomicCompareExchange(buf[(imm>>8)&0xff][src0>>2], dev, 0, 0, desired=imm&0xff, expected=src1)
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a3:32 = res:32
             a0 = ctx
             a1:32 = OP_SHIFT_RIGHT_LOGICAL
             a2:32 = ID_T_U32
             a4:32 = ID_C_2
-            invoke spv_emit_binop
+            invoke emit_binop
             mem32[stack + frame.t0] = res:32        // word_idx
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t1] = res:32        // expected_id
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
             a1:32 &= 0xff
-            invoke spv_load_vreg
+            invoke load_vreg
             mem32[stack + frame.t4] = res:32        // desired_id
             a0 = ctx
             a1:32 = 1
-            invoke spv_intern_const
+            invoke intern_const
             mem32[stack + frame.t2] = res:32        // scope_dev_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32        // ptr_id
             a0 = ctx
             a1:32 = spv.OP_ACCESS_CHAIN
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_UNI_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
             a1:32 >>= 8
             a1:32 &= 0xff
             a1:32 += ID_V_BUF0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             src0:32 = res:32                        // old_val_id
             a0 = ctx
             a1:32 = OP_ATOMIC_CMP_XCHG
             a2:32 = 9
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t4]         // Value (desired) FIRST!
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]         // Comparator (expected) SECOND!
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = src0:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
         .op_atom_f32:
             // SH_OP_ATOMIC_ADD_F32: structured OpLoopMerge CAS loop using OpAtomicCompareExchange (100% Vulkan 1.0 core!)
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_load_vreg
+            invoke load_vreg
             a3:32 = res:32
             a0 = ctx
             a1:32 = OP_SHIFT_RIGHT_LOGICAL
             a2:32 = ID_T_U32
             a4:32 = ID_C_2
-            invoke spv_emit_binop
+            invoke emit_binop
             mem32[stack + frame.t3] = res:32        // word_idx (temp)
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_load_vreg
+            invoke load_vreg
             a2:32 = res:32
             a0 = ctx
             a1:32 = ID_T_F32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t1] = res:32        // fval_id
             a0 = ctx
             a1:32 = 1
-            invoke spv_intern_const
+            invoke intern_const
             mem32[stack + frame.t2] = res:32        // scope_dev_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t0] = res:32        // ptr_id
             a0 = ctx
             a1:32 = spv.OP_ACCESS_CHAIN
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_PTR_UNI_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
             a1:32 += ID_V_BUF0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
 
             // Initial OpAtomicLoad -> store into cas_tmp_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             src0:32 = res:32
             a0 = ctx
             a1:32 = OP_ATOMIC_LOAD
             a2:32 = 6
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_STORE
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_w
+            invoke write_word
 
             // Allocate structured loop labels: t3=L_hdr, t4=L_body, src1=L_cont, imm=L_exit
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t3] = res:32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t4] = res:32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.src1] = res:32
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.imm] = res:32
 
             // OpBranch L_hdr
             a0 = ctx
             a1:32 = OP_BRANCH
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
 
             // L_hdr: OpLoopMerge L_exit L_cont None; OpBranch L_body
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = OP_LOOP_MERGE
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = 0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = OP_BRANCH
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t4]
-            invoke spv_w
+            invoke write_word
 
             // L_body: exp = OpLoad cas_tmp; des = bitcast(bitcast(exp) + fval); old = CAS(ptr, des, exp);
             //         OpStore cas_tmp old; ok = (old == exp); OpBranchConditional ok L_exit L_cont
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t4]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             src0:32 = res:32                        // exp_id
             a0 = ctx
             a1:32 = spv.OP_LOAD
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_T_F32
             a2:32 = src0:32
-            invoke spv_bitcast
+            invoke bitcast
             a3:32 = res:32                          // fexp_id
             a0 = ctx
             a1:32 = spv.OP_FADD
             a2:32 = ID_T_F32
             a4:32 = mem32[stack + frame.t1]         // fval_id
-            invoke spv_emit_binop
+            invoke emit_binop
             a2:32 = res:32                          // fsum_id
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_bitcast
+            invoke bitcast
             mem32[stack + frame.t4] = res:32        // des_id
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             mem32[stack + frame.t1] = res:32        // old_id
             a0 = ctx
             a1:32 = OP_ATOMIC_CMP_XCHG
             a2:32 = 9
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t0]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t2]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = ID_C_0
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t4]         // Value (desired)
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = src0:32                         // Comparator (expected)
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = spv.OP_STORE
             a2:32 = 3
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.t1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = OP_IEQUAL
             a2:32 = ID_T_BOOL
             a3:32 = mem32[stack + frame.t1]
             a4:32 = src0:32
-            invoke spv_emit_binop
+            invoke emit_binop
             src0:32 = res:32                        // ok_id
             a0 = ctx
             a1:32 = OP_BRANCH_CONDITIONAL
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]        // L_exit
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]       // L_cont
-            invoke spv_w
+            invoke write_word
 
             // L_cont: OpBranch L_hdr
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.src1]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = OP_BRANCH
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.t3]
-            invoke spv_w
+            invoke write_word
 
             // L_exit: final = OpLoad cas_tmp; store into dst
             a0 = ctx
             a1:32 = spv.OP_LABEL
             a2:32 = 2
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = mem32[stack + frame.imm]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
-            invoke spv_new_id
+            invoke new_id
             src0:32 = res:32
             a0 = ctx
             a1:32 = spv.OP_LOAD
             a2:32 = 4
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = ID_T_U32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = src0:32
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
-            invoke spv_w
+            invoke write_word
             a0 = ctx
             a1:32 = dst:32
             a2:32 = src0:32
-            invoke spv_store_vreg
+            invoke store_vreg
             goto .op_nx
 
 
@@ -6334,28 +6334,28 @@ spirv_lower_shader_ir_ext:
             op_idx:32 = mem32[ctx + SpvCtx.stage]
             if op_idx:32 == shir.SH_STAGE_VERTEX then
                 a0 = ctx
-                invoke spv_new_id
+                invoke new_id
                 dst:32 = res:32
                 a0 = ctx
                 a1:32 = spv.OP_ACCESS_CHAIN
                 a2:32 = 5
-                invoke spv_hdr
+                invoke hdr
                 a0 = ctx
                 a1:32 = ID_PTR_OUT_FV4
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = dst:32
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_V_GL_PERV
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = ID_C_0
-                invoke spv_w
+                invoke write_word
                 a0 = ctx
                 a1:32 = 4
                 a2:32 = dst:32
-                invoke spv_pack_store_vec4
+                invoke pack_store_vec4
                 dst:32 = mem32[ctx + SpvCtx.gfx_out]
                 src0:32 = 0
                 while src0:32 <u dst:32 do
@@ -6365,7 +6365,7 @@ spirv_lower_shader_ir_ext:
                     a1:32 += 8
                     a2:32 = src0:32
                     a2:32 += ID_V_OUT0
-                    invoke spv_pack_store_vec4
+                    invoke pack_store_vec4
                     src0:32 += 1
                 end
             else
@@ -6376,7 +6376,7 @@ spirv_lower_shader_ir_ext:
                         a0 = ctx
                         a1:32 = 0
                         a2:32 = ID_V_OUT0
-                        invoke spv_pack_store_vec4
+                        invoke pack_store_vec4
                     else
                         src0:32 = 0
                         while src0:32 <u shir.SH_MRT_MAX do
@@ -6409,24 +6409,24 @@ spirv_lower_shader_ir_ext:
                                     a0 = ctx
                                     a1:32 = src0:32
                                     a1:32 <<= 2
-                                    invoke spv_load_vreg
+                                    invoke load_vreg
                                     mem32[stack + frame.t0] = res:32
                                     a0 = ctx
                                     a1:32 = spv.OP_STORE
                                     a2:32 = 3
-                                    invoke spv_hdr
+                                    invoke hdr
                                     a0 = ctx
                                     a1:32 = dst:32
-                                    invoke spv_w
+                                    invoke write_word
                                     a0 = ctx
                                     a1:32 = mem32[stack + frame.t0]
-                                    invoke spv_w
+                                    invoke write_word
                                 else
                                     a0 = ctx
                                     a1:32 = src0:32
                                     a1:32 <<= 2
                                     a2:32 = dst:32
-                                    invoke spv_pack_store_vec4
+                                    invoke pack_store_vec4
                                 end
                             end
                             src0:32 += 1
@@ -6438,11 +6438,11 @@ spirv_lower_shader_ir_ext:
             a0 = ctx
             a1:32 = spv.OP_RETURN
             a2:32 = 1
-            invoke spv_hdr
+            invoke hdr
             a0 = ctx
             a1:32 = spv.OP_FUNCTION_END
             a2:32 = 1
-            invoke spv_hdr
+            invoke hdr
             t0:32 = mem32[ctx + SpvCtx.err]
             if t0:32 ~= 0 then
                 goto .fail
@@ -6497,7 +6497,7 @@ spirv_lower_shader_ir_ext:
                     a3:32 |= shir.SHREG_CLS_SPV_VAR << 16
                     a4:32 = src0:32
                     a4:32 += op_idx:32
-                    invoke spv_reg_push
+                    invoke reg_push
                     op_idx:32 += 1
                 end
             end

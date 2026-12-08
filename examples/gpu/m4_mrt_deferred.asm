@@ -49,7 +49,7 @@ _start:
         // 1. Init Metal on Apple M4
         add x0, sp, frame.ctx
         adrp x1, got_metal_procs
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .fail
 
         // 2. Allocate 16x16 RGBA16Float (MRT0) and 16x16 R32Uint (MRT1) render targets
@@ -59,7 +59,7 @@ _start:
         mov x3, 16
         mov x4, gfx.MTL_PF_RGBA16_FLOAT
         mov x5, gfx.MTL_USAGE_READ_RT
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.ctx
@@ -68,14 +68,14 @@ _start:
         mov x3, 16
         mov x4, gfx.MTL_PF_R32_UINT
         mov x5, gfx.MTL_USAGE_READ_RT
-        bl gfx.metal_tex_alloc
+        bl gfx.tex_alloc
         cbnz x0, .fail
 
         // 3. Upload 6 vertices (2 non-overlapping triangles: prim 0 left, prim 1 right, 32B/vert = 192B)
         add x0, sp, frame.ctx
         add x1, sp, frame.vb
         mov x2, 192
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         ldr x9, [sp, frame.vb + mtl.MetalBuf.cpu_ptr]
@@ -95,7 +95,7 @@ _start:
         movz x4, gfx.MTL_PF_RGBA16_FLOAT
         movk x4, gfx.MTL_PF_R32_UINT, lsl 16
         mov x5, 0
-        bl gfx.metal_gfx_pipe_create
+        bl gfx.pipe_create
         cbnz x0, .fail
 
         // 5. Issue single Multi-MRT render pass
@@ -120,7 +120,7 @@ _start:
         add x1, sp, frame.pipe
         add x2, sp, frame.draw
         add x3, sp, frame.tex_vis
-        bl gfx.metal_gfx_draw_mrt2_sync
+        bl gfx.draw_mrt2_sync
         cbnz x0, .fail
 
         // 6. Readback BOTH MRT0 (16x16x8B = 2048B) and MRT1 (16x16x4B = 1024B)
@@ -128,13 +128,13 @@ _start:
         add x1, sp, frame.tex_hdr
         add x2, sp, frame.rb_hdr
         mov x3, 128                     // 16 * 8 bytes/row
-        bl gfx.metal_tex_readback
+        bl gfx.tex_readback
 
         add x0, sp, frame.ctx
         add x1, sp, frame.tex_vis
         add x2, sp, frame.rb_vis
         mov x3, 64                      // 16 * 4 bytes/row
-        bl gfx.metal_tex_readback
+        bl gfx.tex_readback
 
         // Verify background (0,0): MRT1 == 0
         ldr w9, [sp, frame.rb_vis + 0]

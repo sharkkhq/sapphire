@@ -327,7 +327,7 @@ rebuild_slot_ibs:
         mov ecx, r12d
         mov r8d, r13d
         lea r9, [rel s_hud_title]
-        call swap.swap_rebind
+        call swap.rebind
         test rax, rax
         jnz .fail
 
@@ -519,7 +519,7 @@ _start:
     mov ecx, 2
     mov r8d, MAX_FB_B
     mov r9d, CHROME_H
-    call swap.swap_init
+    call swap.init
     test rax, rax
     jnz .fail_init
 
@@ -533,7 +533,7 @@ _start:
 
     lea rdi, [rel g_arena]
     lea rsi, [rel g_slab]
-    call gmem.gpu_arena_init
+    call gmem.arena_init
     test rax, rax
     jnz .fail_init
 
@@ -543,79 +543,79 @@ _start:
     mov edx, gpu.MIN_BUF_ALIGN
     mov ecx, gt.GPU_MEM_CMD_BUFFER
     lea r8, [rel g_ib_buf + 0]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 8192
     mov edx, gpu.MIN_BUF_ALIGN
     mov ecx, gt.GPU_MEM_CMD_BUFFER
     lea r8, [rel g_ib_buf + gt.GpuBuffer.SIZE]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 256
     mov edx, gpu.MIN_BUF_ALIGN
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_vs_unif_buf + 0]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 256
     mov edx, gpu.MIN_BUF_ALIGN
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_vs_unif_buf + gt.GpuBuffer.SIZE]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 256
     mov edx, gpu.MIN_BUF_ALIGN
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_fs_unif_buf + 0]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 256
     mov edx, gpu.MIN_BUF_ALIGN
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_fs_unif_buf + gt.GpuBuffer.SIZE]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, vs_bin.SIZE
     mov edx, gpu.SHADER_ALIGN
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_vs_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, fs_bin.SIZE
     mov edx, gpu.SHADER_ALIGN
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_fs_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 256
     mov edx, gpu.MIN_BUF_ALIGN
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_tex_tbl_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, TEX_BYTES
     mov edx, gpu.TEX_PITCH_ALIGN
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_tex_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 24 * 32
     mov edx, gpu.MIN_BUF_ALIGN
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_vb_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 36 * 4
     mov edx, gpu.MIN_BUF_ALIGN
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_idx_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     lea rdi, [rel g_arena]
     mov esi, MAX_FB_B
     mov edx, gpu.DEPTH_ALIGN
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_zb_buf]
-    call gmem.gpu_arena_alloc
+    call gmem.arena_alloc
     test rax, rax
     jnz .fail_init
 
@@ -624,22 +624,22 @@ _start:
     xor esi, esi
     lea rdx, [rel vs_bin]
     mov ecx, vs_bin.SIZE
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     lea rdi, [rel g_fs_buf]
     xor esi, esi
     lea rdx, [rel fs_bin]
     mov ecx, fs_bin.SIZE
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     lea rdi, [rel g_vb_buf]
     xor esi, esi
     lea rdx, [rel cube_verts_24]
     mov ecx, 24 * 32
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
     lea rdi, [rel g_idx_buf]
     xor esi, esi
     lea rdx, [rel cube_idx_36]
     mov ecx, 36 * 4
-    call gmem.gpu_buf_upload
+    call gmem.buf_upload
 
     mov rdi, [rel g_tex_buf + gt.GpuBuffer.cpu_va]
     call gen_tile_texture
@@ -867,7 +867,7 @@ _start:
     // Acquire next async swapchain slot -> update MVP via m3d.orbit_mvp_f32 -> submit & present!
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
-    call swap.swap_acquire
+    call swap.acquire
     test rax, rax
     js .exit_ok
     mov ebx, eax
@@ -906,7 +906,7 @@ _start:
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
     mov r8d, ebx
-    call swap.swap_submit_present
+    call swap.submit_present
     test rax, rax
     jnz .exit_ok
 
@@ -935,7 +935,7 @@ _start:
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
-    call swap.swap_destroy
+    call swap.destroy
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
     call gpu.slab_free
@@ -950,7 +950,7 @@ _start:
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
-    call swap.swap_destroy
+    call swap.destroy
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
     call gpu.slab_free

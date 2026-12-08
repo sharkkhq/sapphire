@@ -184,25 +184,25 @@ _start:
         // 1. Init Metal + allocate 16 MiB src, 16 MiB dst, 64B uniform
         add x0, sp, frame.mctx
         mov x1, x19
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .fail
 
         add x0, sp, frame.mctx
         add x1, sp, frame.buf_a
         movz x2, 0x0100, lsl 16         // 16 MiB = 0x01000000
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.mctx
         add x1, sp, frame.buf_b
         movz x2, 0x0100, lsl 16         // 16 MiB
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.mctx
         add x1, sp, frame.buf_u
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         // Compile both compute kernels
@@ -210,14 +210,14 @@ _start:
         add x1, sp, frame.k_fma
         adr x2, fma_msl
         adr x3, s_fn_main
-        bl mtl.metal_compile_msl
+        bl mtl.compile_msl
         cbnz x0, .fail
 
         add x0, sp, frame.mctx
         add x1, sp, frame.k_bw
         adr x2, bw_msl
         adr x3, s_fn_main
-        bl mtl.metal_compile_msl
+        bl mtl.compile_msl
         cbnz x0, .fail
 
         // ---- Benchmark 1: FP32 FMA Roofline (65,536 threads * 2048 iters * 16 FLOPs = 2,147,483,648 FLOPs / dispatch) ----
@@ -247,7 +247,7 @@ _start:
         add x0, sp, frame.mctx
         add x1, sp, frame.k_fma
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .fail
 
         // Timed 16 batched dispatches in ONE command buffer = 34,359,738,368 FLOPs (34.36 GFLOPs)
@@ -256,7 +256,7 @@ _start:
         mov x22, x0                     // t0
         add x0, sp, frame.mctx
         add x1, sp, frame.cmd
-        bl mtl.metal_cmd_begin
+        bl mtl.cmd_begin
         cbnz x0, .fail
         mov x23, 16
     .fma_lp:
@@ -264,13 +264,13 @@ _start:
         add x1, sp, frame.cmd
         add x2, sp, frame.k_fma
         add x3, sp, frame.disp
-        bl mtl.metal_cmd_dispatch
+        bl mtl.cmd_dispatch
         cbnz x0, .fail
         subs x23, x23, 1
         b.ne .fma_lp
         add x0, sp, frame.mctx
         add x1, sp, frame.cmd
-        bl mtl.metal_cmd_submit_wait
+        bl mtl.cmd_submit_wait
         ldr x9, [x19, 48]
         blr x9
         sub x22, x0, x22
@@ -314,7 +314,7 @@ _start:
         add x0, sp, frame.mctx
         add x1, sp, frame.k_bw
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .fail
 
         // Verify bit-exact sentinel copy on first and last u32!
@@ -332,7 +332,7 @@ _start:
         mov x22, x0
         add x0, sp, frame.mctx
         add x1, sp, frame.cmd
-        bl mtl.metal_cmd_begin
+        bl mtl.cmd_begin
         cbnz x0, .fail
         mov x23, 32
     .bw_lp:
@@ -340,13 +340,13 @@ _start:
         add x1, sp, frame.cmd
         add x2, sp, frame.k_bw
         add x3, sp, frame.disp
-        bl mtl.metal_cmd_dispatch
+        bl mtl.cmd_dispatch
         cbnz x0, .fail
         subs x23, x23, 1
         b.ne .bw_lp
         add x0, sp, frame.mctx
         add x1, sp, frame.cmd
-        bl mtl.metal_cmd_submit_wait
+        bl mtl.cmd_submit_wait
         ldr x9, [x19, 48]
         blr x9
         sub x22, x0, x22

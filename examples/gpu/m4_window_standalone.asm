@@ -130,19 +130,19 @@ _start:
         // 1. Render 128x128 xor_rgba frame on Apple M4 10-core GPU
         add x0, sp, frame.mctx
         adrp x1, got_metal_procs
-        bl mtl.metal_init
+        bl mtl.init
         cbnz x0, .fail
 
         add x0, sp, frame.mctx
         add x1, sp, frame.buf_fb
         mov x2, 128 * 128 * 4
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.mctx
         add x1, sp, frame.buf_u
         mov x2, 64
-        bl mtl.metal_buf_alloc
+        bl mtl.buf_alloc
         cbnz x0, .fail
         ldr x9, [sp, frame.buf_u + mtl.MetalBuf.cpu_ptr]
         mov w10, 128
@@ -152,7 +152,7 @@ _start:
         add x1, sp, frame.kern
         adr x2, sh_xor_msl
         adr x3, s_fn_main
-        bl mtl.metal_compile_msl
+        bl mtl.compile_msl
         cbnz x0, .fail
 
         add x9, sp, frame.buf_fb
@@ -176,7 +176,7 @@ _start:
         add x0, sp, frame.mctx
         add x1, sp, frame.kern
         add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        bl mtl.dispatch_sync
         cbnz x0, .fail
 
         // 2. Open native macOS AppKit window via std/os/macos_window.asm (hidden for clean CI run!)

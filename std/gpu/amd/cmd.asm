@@ -17,7 +17,7 @@ import "compute.asm" as acs
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract amd_pipeline_init
+contract pipeline_init
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -25,7 +25,7 @@ contract amd_pipeline_init
     stack_net 0
 end
 
-contract amd_pipeline_create
+contract pipeline_create
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -33,7 +33,7 @@ contract amd_pipeline_create
     stack_net 0
 end
 
-contract amd_cmd_begin
+contract begin
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, flags
@@ -41,7 +41,7 @@ contract amd_cmd_begin
     stack_net 0
 end
 
-contract amd_cmd_dispatch
+contract dispatch
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -49,7 +49,7 @@ contract amd_cmd_dispatch
     stack_net 0
 end
 
-contract amd_cmd_barrier
+contract barrier
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r10, flags
@@ -57,7 +57,7 @@ contract amd_cmd_barrier
     stack_net 0
 end
 
-contract amd_cmd_write32
+contract write32
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r10, flags
@@ -65,7 +65,7 @@ contract amd_cmd_write32
     stack_net 0
 end
 
-contract amd_cmd_write64
+contract write64
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r10, flags
@@ -73,7 +73,7 @@ contract amd_cmd_write64
     stack_net 0
 end
 
-contract amd_cmd_timestamp
+contract timestamp
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -81,7 +81,7 @@ contract amd_cmd_timestamp
     stack_net 0
 end
 
-contract amd_cmd_marker32
+contract marker32
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -89,7 +89,7 @@ contract amd_cmd_marker32
     stack_net 0
 end
 
-contract amd_cmd_end
+contract finish
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
@@ -99,14 +99,14 @@ end
 
 // ============================================================================
 // Implementation
-//   region core    : amd_cmd_begin (shared by compute & 3D)
+//   region core    : begin (shared by compute & 3D)
 //   region compute : compute pipeline, dispatch, barrier, write32/64, timestamp, end
 // ============================================================================
 
 region core, align=16
 
-// amd_cmd_begin(rdi=GpuCmdBuf* cb, rsi=GpuBuffer* ib_buf) -> rax=GPU_OK/-err
-amd_cmd_begin:
+// begin(rdi=GpuCmdBuf* cb, rsi=GpuBuffer* ib_buf) -> rax=GPU_OK/-err
+begin:
     test rdi, rdi
     jz .bad
     test rsi, rsi
@@ -142,8 +142,8 @@ end
 
 region compute, align=16
 
-// amd_pipeline_init(rdi=GpuPipeline* out, rsi=GpuShaderDesc* desc, rdx=GpuBuffer* code_buf) -> rax=GPU_OK/-err
-amd_pipeline_init:
+// pipeline_init(rdi=GpuPipeline* out, rsi=GpuShaderDesc* desc, rdx=GpuBuffer* code_buf) -> rax=GPU_OK/-err
+pipeline_init:
     frame save rbx, r12, r13, align 16
         test rdi, rdi
         jz .bad
@@ -188,7 +188,7 @@ amd_pipeline_init:
         xor esi, esi
         mov rdx, [r12 + gt.GpuShaderDesc.code_ptr]
         mov rcx, [r12 + gt.GpuShaderDesc.code_bytes]
-        call gmem.gpu_buf_upload
+        call gmem.buf_upload
         test rax, rax
         jnz .done
 
@@ -226,8 +226,8 @@ amd_pipeline_init:
     end
     ret
 
-// amd_pipeline_create(rdi=GpuPipeline* out, rsi=GpuShaderDesc* desc, rdx=GpuArena* arena) -> rax=GPU_OK/-err
-amd_pipeline_create:
+// pipeline_create(rdi=GpuPipeline* out, rsi=GpuShaderDesc* desc, rdx=GpuArena* arena) -> rax=GPU_OK/-err
+pipeline_create:
     frame save rbx, r12, locals(cbuf: gt.GpuBuffer), align 16
         test rdi, rdi
         jz .bad
@@ -248,14 +248,14 @@ amd_pipeline_create:
         mov edx, 256
         mov ecx, gt.GPU_MEM_SHADER_CODE
         lea r8, [rsp + frame.cbuf]
-        call gmem.gpu_arena_alloc
+        call gmem.arena_alloc
         test rax, rax
         jnz .done
 
         mov rdi, rbx
         mov rsi, r12
         lea rdx, [rsp + frame.cbuf]
-        call amd_pipeline_init
+        call pipeline_init
         jmp .done
     .bad:
         mov rax, gt.GPU_ERR_INVALID
@@ -263,8 +263,8 @@ amd_pipeline_create:
     end
     ret
 
-// amd_cmd_dispatch(rdi=GpuCmdBuf* cb, rsi=GpuDispatch* disp) -> rax=GPU_OK/-err
-amd_cmd_dispatch:
+// dispatch(rdi=GpuCmdBuf* cb, rsi=GpuDispatch* disp) -> rax=GPU_OK/-err
+dispatch:
     frame save rbx, r12, r13, locals(s: apm4.AmdPm4Stream, d: acs.AmdCsDispatchDesc), align 16
         test rdi, rdi
         jz .bad
@@ -334,7 +334,7 @@ amd_cmd_dispatch:
         lea rdi, [rsp + frame.s]
         lea rsi, [rsp + frame.d]
         mov edx, [r12 + gt.GpuDispatch.flags]
-        call acs.amd_cs_emit_dispatch_flags
+        call acs.emit_dispatch_flags
         test rax, rax
         jz .ovf
 
@@ -358,8 +358,8 @@ amd_cmd_dispatch:
     end
     ret
 
-// amd_cmd_barrier(rdi=GpuCmdBuf* cb, esi=scope_flags) -> rax=GPU_OK/-err
-amd_cmd_barrier:
+// barrier(rdi=GpuCmdBuf* cb, esi=scope_flags) -> rax=GPU_OK/-err
+barrier:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -380,7 +380,7 @@ amd_cmd_barrier:
         mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
 
         lea rdi, [rsp + frame.s]
-        call acs.amd_cs_emit_barrier
+        call acs.emit_barrier
         test rax, rax
         jz .ovf
 
@@ -403,8 +403,8 @@ amd_cmd_barrier:
     end
     ret
 
-// amd_cmd_write32(rdi=GpuCmdBuf* cb, rsi=gpu_va, edx=val32) -> rax=GPU_OK/-err
-amd_cmd_write32:
+// write32(rdi=GpuCmdBuf* cb, rsi=gpu_va, edx=val32) -> rax=GPU_OK/-err
+write32:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -424,7 +424,7 @@ amd_cmd_write32:
 
         lea rdi, [rsp + frame.s]
         mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_write_data32
+        call apm4.emit_write_data32
         test rax, rax
         jz .ovf
 
@@ -446,8 +446,8 @@ amd_cmd_write32:
     end
     ret
 
-// amd_cmd_write64(rdi=GpuCmdBuf* cb, rsi=gpu_va, rdx=val64) -> rax=GPU_OK/-err
-amd_cmd_write64:
+// write64(rdi=GpuCmdBuf* cb, rsi=gpu_va, rdx=val64) -> rax=GPU_OK/-err
+write64:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -467,7 +467,7 @@ amd_cmd_write64:
 
         lea rdi, [rsp + frame.s]
         mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
-        call apm4.amd_pm4_emit_write_data64
+        call apm4.emit_write_data64
         test rax, rax
         jz .ovf
 
@@ -489,8 +489,8 @@ amd_cmd_write64:
     end
     ret
 
-// amd_cmd_timestamp(rdi=GpuCmdBuf* cb, rsi=gpu_va_8b_aligned) -> rax=GPU_OK/-err
-amd_cmd_timestamp:
+// timestamp(rdi=GpuCmdBuf* cb, rsi=gpu_va_8b_aligned) -> rax=GPU_OK/-err
+timestamp:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -514,7 +514,7 @@ amd_cmd_timestamp:
         mov edx, apm4r.EOP_DATA_SEL_TIMESTAMP | apm4r.EOP_DST_SEL_MEM
         xor r8d, r8d
         mov r9d, apm4r.RELEASE_MEM_GL2_WB
-        call apm4.amd_pm4_emit_release_mem
+        call apm4.emit_release_mem
         test rax, rax
         jz .ovf
 
@@ -536,8 +536,8 @@ amd_cmd_timestamp:
     end
     ret
 
-// amd_cmd_marker32(rdi=GpuCmdBuf* cb, rsi=gpu_va_8b_aligned, edx=val32) -> rax=GPU_OK/-err
-amd_cmd_marker32:
+// marker32(rdi=GpuCmdBuf* cb, rsi=gpu_va_8b_aligned, edx=val32) -> rax=GPU_OK/-err
+marker32:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -561,7 +561,7 @@ amd_cmd_marker32:
         mov esi, ag10r.BOTTOM_OF_PIPE_TS
         mov edx, apm4r.EOP_DATA_SEL_VALUE_32 | apm4r.EOP_DST_SEL_MEM
         mov r9d, apm4r.RELEASE_MEM_GL2_WB
-        call apm4.amd_pm4_emit_release_mem
+        call apm4.emit_release_mem
         test rax, rax
         jz .ovf
 
@@ -583,9 +583,9 @@ amd_cmd_marker32:
     end
     ret
 
-// amd_cmd_end(rdi=GpuCmdBuf* cb) -> rax=GPU_OK/-err
+// finish(rdi=GpuCmdBuf* cb) -> rax=GPU_OK/-err
 // Pads recorded PM4 IB to 8-dword alignment and returns sticky error if any.
-amd_cmd_end:
+finish:
     frame save rbx, locals(s: apm4.AmdPm4Stream), align 16
         test rdi, rdi
         jz .bad
@@ -605,7 +605,7 @@ amd_cmd_end:
 
         lea rdi, [rsp + frame.s]
         mov esi, 8
-        call apm4.amd_pm4_emit_pad_align
+        call apm4.emit_pad_align
         test rax, rax
         jz .ovf
 

@@ -253,21 +253,21 @@ export k_pm4_emit_event_write7_ts32
 export k_pm4_emit_reg_to_mem
 
 region text, align=16
-k_pm4_init:                  b pm4.pm4_init
-k_pm4_len_bytes:             b pm4.pm4_len_bytes
-k_pm4_odd_parity:            b pm4.pm4_odd_parity
-k_pm4_pkt4_hdr:              b pm4.pm4_pkt4_hdr
-k_pm4_pkt7_hdr:              b pm4.pm4_pkt7_hdr
-k_pm4_emit_pkt4_reg1:        b pm4.pm4_emit_pkt4_reg1
-k_pm4_emit_nop:              b pm4.pm4_emit_nop
-k_pm4_emit_wait_mem_writes:  b pm4.pm4_emit_wait_mem_writes
-k_pm4_emit_wait_for_idle:    b pm4.pm4_emit_wait_for_idle
-k_pm4_emit_wait_for_me:      b pm4.pm4_emit_wait_for_me
-k_pm4_emit_mem_write32:      b pm4.pm4_emit_mem_write32
-k_pm4_emit_mem_write64:      b pm4.pm4_emit_mem_write64
-k_pm4_emit_indirect_buffer:  b pm4.pm4_emit_indirect_buffer
-k_pm4_emit_event_write7_ts32: b pm4.pm4_emit_event_write7_ts32
-k_pm4_emit_reg_to_mem:       b pm4.pm4_emit_reg_to_mem
+k_pm4_init:                  b pm4.init
+k_pm4_len_bytes:             b pm4.len_bytes
+k_pm4_odd_parity:            b pm4.odd_parity
+k_pm4_pkt4_hdr:              b pm4.pkt4_hdr
+k_pm4_pkt7_hdr:              b pm4.pkt7_hdr
+k_pm4_emit_pkt4_reg1:        b pm4.emit_pkt4_reg1
+k_pm4_emit_nop:              b pm4.emit_nop
+k_pm4_emit_wait_mem_writes:  b pm4.emit_wait_mem_writes
+k_pm4_emit_wait_for_idle:    b pm4.emit_wait_for_idle
+k_pm4_emit_wait_for_me:      b pm4.emit_wait_for_me
+k_pm4_emit_mem_write32:      b pm4.emit_mem_write32
+k_pm4_emit_mem_write64:      b pm4.emit_mem_write64
+k_pm4_emit_indirect_buffer:  b pm4.emit_indirect_buffer
+k_pm4_emit_event_write7_ts32: b pm4.emit_event_write7_ts32
+k_pm4_emit_reg_to_mem:       b pm4.emit_reg_to_mem
 emit pm4.text
 end
 EOF
@@ -469,17 +469,17 @@ export k_shir_load_u32
 export k_shir_end
 export k_ir3_lower
 region text, align=16
-k_shir_init:        b shir.shir_init
-k_shir_mov_imm:     b shir.shir_mov_imm
-k_shir_mov_reg:     b shir.shir_mov_reg
-k_shir_mov_uniform: b shir.shir_mov_uniform
-k_shir_mov_sys:     b shir.shir_mov_sys
-k_shir_binop:       b shir.shir_binop
-k_shir_immop:       b shir.shir_immop
-k_shir_store_u32:   b shir.shir_store_u32
-k_shir_load_u32:    b shir.shir_load_u32
-k_shir_end:         b shir.shir_end
-k_ir3_lower:        b ir3.ir3_lower_shader_ir
+k_shir_init:        b shir.init
+k_shir_mov_imm:     b shir.mov_imm
+k_shir_mov_reg:     b shir.mov_reg
+k_shir_mov_uniform: b shir.mov_uniform
+k_shir_mov_sys:     b shir.mov_sys
+k_shir_binop:       b shir.binop
+k_shir_immop:       b shir.immop
+k_shir_store_u32:   b shir.store_u32
+k_shir_load_u32:    b shir.load_u32
+k_shir_end:         b shir.end_shader
+k_ir3_lower:        b ir3.lower
 emit shir.text
 emit ir3.text
 end
@@ -1059,19 +1059,19 @@ export k_buf_download
 export k_buf_zero
 export k_buf_fill_u32
 region text, alloc, exec, align=16
-k_arena_init:   b gmem.gpu_arena_init
-k_arena_alloc:  b gmem.gpu_arena_alloc
-k_arena_reset:  b gmem.gpu_arena_reset
-k_arena_avail:  b gmem.gpu_arena_avail
-k_pool_init:    b gmem.gpu_pool_init
-k_pool_alloc:   b gmem.gpu_pool_alloc
-k_pool_free:    b gmem.gpu_pool_free
-k_pool_stats:   b gmem.gpu_pool_stats
-k_buf_slice:    b gmem.gpu_buf_slice
-k_buf_upload:   b gmem.gpu_buf_upload
-k_buf_download: b gmem.gpu_buf_download
-k_buf_zero:     b gmem.gpu_buf_zero
-k_buf_fill_u32: b gmem.gpu_buf_fill_u32
+k_arena_init:   b gmem.arena_init
+k_arena_alloc:  b gmem.arena_alloc
+k_arena_reset:  b gmem.arena_reset
+k_arena_avail:  b gmem.arena_avail
+k_pool_init:    b gmem.pool_init
+k_pool_alloc:   b gmem.pool_alloc
+k_pool_free:    b gmem.pool_free
+k_pool_stats:   b gmem.pool_stats
+k_buf_slice:    b gmem.buf_slice
+k_buf_upload:   b gmem.buf_upload
+k_buf_download: b gmem.buf_download
+k_buf_zero:     b gmem.buf_zero
+k_buf_fill_u32: b gmem.buf_fill_u32
 emit mem.text
 emit gmem.text
 end
@@ -1166,19 +1166,19 @@ export k_buf_download, function
 export k_buf_zero, function
 export k_buf_fill_u32, function
 region text, alloc, exec, align=16
-k_arena_init:   jmp gmem.gpu_arena_init
-k_arena_alloc:  jmp gmem.gpu_arena_alloc
-k_arena_reset:  jmp gmem.gpu_arena_reset
-k_arena_avail:  jmp gmem.gpu_arena_avail
-k_pool_init:    jmp gmem.gpu_pool_init
-k_pool_alloc:   jmp gmem.gpu_pool_alloc
-k_pool_free:    jmp gmem.gpu_pool_free
-k_pool_stats:   jmp gmem.gpu_pool_stats
-k_buf_slice:    jmp gmem.gpu_buf_slice
-k_buf_upload:   jmp gmem.gpu_buf_upload
-k_buf_download: jmp gmem.gpu_buf_download
-k_buf_zero:     jmp gmem.gpu_buf_zero
-k_buf_fill_u32: jmp gmem.gpu_buf_fill_u32
+k_arena_init:   jmp gmem.arena_init
+k_arena_alloc:  jmp gmem.arena_alloc
+k_arena_reset:  jmp gmem.arena_reset
+k_arena_avail:  jmp gmem.arena_avail
+k_pool_init:    jmp gmem.pool_init
+k_pool_alloc:   jmp gmem.pool_alloc
+k_pool_free:    jmp gmem.pool_free
+k_pool_stats:   jmp gmem.pool_stats
+k_buf_slice:    jmp gmem.buf_slice
+k_buf_upload:   jmp gmem.buf_upload
+k_buf_download: jmp gmem.buf_download
+k_buf_zero:     jmp gmem.buf_zero
+k_buf_fill_u32: jmp gmem.buf_fill_u32
 emit mem.text
 emit gmem.text
 end
@@ -1218,16 +1218,16 @@ export k_slab_free
 export k_poll
 export k_fill_ops
 region text, alloc, exec, align=16
-k_arena_init:    b gmem.gpu_arena_init
-k_pipe_create:   b acmd.adreno_pipeline_create
-k_cmd_begin:     b acmd.adreno_cmd_begin
-k_cmd_dispatch:  b acmd.adreno_cmd_dispatch
-k_cmd_barrier:   b acmd.adreno_cmd_barrier
-k_cmd_write32:   b acmd.adreno_cmd_write32
-k_cmd_write64:   b acmd.adreno_cmd_write64
-k_cmd_timestamp: b acmd.adreno_cmd_timestamp
-k_cmd_marker32:  b acmd.adreno_cmd_marker32
-k_cmd_end:       b acmd.adreno_cmd_end
+k_arena_init:    b gmem.arena_init
+k_pipe_create:   b acmd.pipeline_create
+k_cmd_begin:     b acmd.begin
+k_cmd_dispatch:  b acmd.dispatch
+k_cmd_barrier:   b acmd.barrier
+k_cmd_write32:   b acmd.write32
+k_cmd_write64:   b acmd.write64
+k_cmd_timestamp: b acmd.timestamp
+k_cmd_marker32:  b acmd.marker32
+k_cmd_end:       b acmd.finish
 k_dev_close:     b gpu.dev_close
 k_slab_free:     b gpu.slab_free
 k_poll:          b gpu.poll
@@ -1588,7 +1588,7 @@ import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/spirv.asm" as gspv
 export k_spirv_lower
 region text, alloc, exec, align=16
-k_spirv_lower: b gspv.spirv_lower_shader_ir
+k_spirv_lower: b gspv.lower
 emit gspv.text
 end
 EOF
@@ -1759,10 +1759,10 @@ export k_load_stage
 export k_draw_dma
 export k_gfx_draw
 region text, alloc, exec, align=16
-k_pm4_init:   b pm4.pm4_init
-k_load_stage: b pm4.pm4_emit_load_state6_stage
-k_draw_dma:   b pm4.pm4_emit_draw_indx_offset_dma
-k_gfx_draw:   b gfx.gfx_emit_draw
+k_pm4_init:   b pm4.init
+k_load_stage: b pm4.emit_load_state6_stage
+k_draw_dma:   b pm4.emit_draw_indx_offset_dma
+k_gfx_draw:   b gfx.emit_draw
 emit pm4.text
 emit gfx.text
 end
@@ -2082,21 +2082,21 @@ export k_amd_pm4_emit_acquire_mem, function
 export k_amd_pm4_emit_event_write, function
 export k_amd_pm4_emit_dispatch_direct, function
 region text, alloc, exec, align=16
-k_amd_pm4_init:                 jmp apm4.amd_pm4_init
-k_amd_pm4_len_bytes:            jmp apm4.amd_pm4_len_bytes
-k_amd_pm4_pkt3_hdr:             jmp apm4.amd_pm4_pkt3_hdr
-k_amd_pm4_emit_nop:             jmp apm4.amd_pm4_emit_nop
-k_amd_pm4_emit_pad_align:       jmp apm4.amd_pm4_emit_pad_align
-k_amd_pm4_emit_set_sh_reg1:     jmp apm4.amd_pm4_emit_set_sh_reg1
-k_amd_pm4_emit_set_sh_regs:     jmp apm4.amd_pm4_emit_set_sh_regs
-k_amd_pm4_emit_set_context_reg1: jmp apm4.amd_pm4_emit_set_context_reg1
-k_amd_pm4_emit_set_uconfig_reg1: jmp apm4.amd_pm4_emit_set_uconfig_reg1
-k_amd_pm4_emit_write_data32:    jmp apm4.amd_pm4_emit_write_data32
-k_amd_pm4_emit_write_data64:    jmp apm4.amd_pm4_emit_write_data64
-k_amd_pm4_emit_release_mem:     jmp apm4.amd_pm4_emit_release_mem
-k_amd_pm4_emit_acquire_mem:     jmp apm4.amd_pm4_emit_acquire_mem
-k_amd_pm4_emit_event_write:     jmp apm4.amd_pm4_emit_event_write
-k_amd_pm4_emit_dispatch_direct: jmp apm4.amd_pm4_emit_dispatch_direct
+k_amd_pm4_init:                 jmp apm4.init
+k_amd_pm4_len_bytes:            jmp apm4.len_bytes
+k_amd_pm4_pkt3_hdr:             jmp apm4.pkt3_hdr
+k_amd_pm4_emit_nop:             jmp apm4.emit_nop
+k_amd_pm4_emit_pad_align:       jmp apm4.emit_pad_align
+k_amd_pm4_emit_set_sh_reg1:     jmp apm4.emit_set_sh_reg1
+k_amd_pm4_emit_set_sh_regs:     jmp apm4.emit_set_sh_regs
+k_amd_pm4_emit_set_context_reg1: jmp apm4.emit_set_context_reg1
+k_amd_pm4_emit_set_uconfig_reg1: jmp apm4.emit_set_uconfig_reg1
+k_amd_pm4_emit_write_data32:    jmp apm4.emit_write_data32
+k_amd_pm4_emit_write_data64:    jmp apm4.emit_write_data64
+k_amd_pm4_emit_release_mem:     jmp apm4.emit_release_mem
+k_amd_pm4_emit_acquire_mem:     jmp apm4.emit_acquire_mem
+k_amd_pm4_emit_event_write:     jmp apm4.emit_event_write
+k_amd_pm4_emit_dispatch_direct: jmp apm4.emit_dispatch_direct
 emit apm4.text
 end
 EOF
