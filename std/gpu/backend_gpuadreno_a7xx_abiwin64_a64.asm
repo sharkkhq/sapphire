@@ -29,6 +29,15 @@ alias poll            = be.poll
 alias exec_state      = be.exec_state
 alias fill_ops        = be.fill_ops
 
+// Standard unified backend regions: core, compute, text, gfx.
+// Portable callers emit gpu.core + gpu.compute + gpu.text (zero overhead;
+// AMD populates core+compute, Adreno/Apple populate text for legacy callers).
+region core, align=16
+end
+
+region compute, align=16
+end
+
 region text, align=16
     emit pm4.text
     emit adcs.text

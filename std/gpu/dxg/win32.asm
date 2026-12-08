@@ -458,146 +458,44 @@ gdi_blit_bgra:
 end
 
 // ---- Composable PE32+ Import Regions for GDI32.dll ----
+dll_import gdi32, "GDI32.dll"
+    D3DKMTEnumAdapters3
+    D3DKMTQueryAdapterInfo
+    D3DKMTCloseAdapter
+    D3DKMTCreateDevice
+    D3DKMTDestroyDevice
+    D3DKMTCreatePagingQueue
+    D3DKMTDestroyPagingQueue
+    D3DKMTCreateContextVirtual
+    D3DKMTDestroyContext
+    D3DKMTCreateSynchronizationObject2
+    D3DKMTDestroySynchronizationObject
+    D3DKMTCreateAllocation2
+    D3DKMTDestroyAllocation2
+    D3DKMTLock2
+    D3DKMTUnlock2
+    D3DKMTMakeResident
+    D3DKMTEvict
+    D3DKMTMapGpuVirtualAddress
+    D3DKMTFreeGpuVirtualAddress
+    D3DKMTSubmitCommand
+    D3DKMTSignalSynchronizationObjectFromGpu2
+    D3DKMTWaitForSynchronizationObjectFromCpu
+    D3DKMTInvalidateCache
+    D3DKMTGetDeviceState
+    StretchDIBits
+end
+
 region iat, align=8
-iat_gdi_start:
-iat_D3DKMTEnumAdapters3:                      qword hn_D3DKMTEnumAdapters3
-iat_D3DKMTQueryAdapterInfo:                   qword hn_D3DKMTQueryAdapterInfo
-iat_D3DKMTCloseAdapter:                       qword hn_D3DKMTCloseAdapter
-iat_D3DKMTCreateDevice:                       qword hn_D3DKMTCreateDevice
-iat_D3DKMTDestroyDevice:                      qword hn_D3DKMTDestroyDevice
-iat_D3DKMTCreatePagingQueue:                  qword hn_D3DKMTCreatePagingQueue
-iat_D3DKMTDestroyPagingQueue:                 qword hn_D3DKMTDestroyPagingQueue
-iat_D3DKMTCreateContextVirtual:               qword hn_D3DKMTCreateContextVirtual
-iat_D3DKMTDestroyContext:                     qword hn_D3DKMTDestroyContext
-iat_D3DKMTCreateSynchronizationObject2:       qword hn_D3DKMTCreateSynchronizationObject2
-iat_D3DKMTDestroySynchronizationObject:       qword hn_D3DKMTDestroySynchronizationObject
-iat_D3DKMTCreateAllocation2:                  qword hn_D3DKMTCreateAllocation2
-iat_D3DKMTDestroyAllocation2:                 qword hn_D3DKMTDestroyAllocation2
-iat_D3DKMTLock2:                              qword hn_D3DKMTLock2
-iat_D3DKMTUnlock2:                            qword hn_D3DKMTUnlock2
-iat_D3DKMTMakeResident:                       qword hn_D3DKMTMakeResident
-iat_D3DKMTEvict:                              qword hn_D3DKMTEvict
-iat_D3DKMTMapGpuVirtualAddress:               qword hn_D3DKMTMapGpuVirtualAddress
-iat_D3DKMTFreeGpuVirtualAddress:              qword hn_D3DKMTFreeGpuVirtualAddress
-iat_D3DKMTSubmitCommand:                      qword hn_D3DKMTSubmitCommand
-iat_D3DKMTSignalSynchronizationObjectFromGpu2: qword hn_D3DKMTSignalSynchronizationObjectFromGpu2
-iat_D3DKMTWaitForSynchronizationObjectFromCpu: qword hn_D3DKMTWaitForSynchronizationObjectFromCpu
-iat_D3DKMTInvalidateCache:                    qword hn_D3DKMTInvalidateCache
-iat_D3DKMTGetDeviceState:                     qword hn_D3DKMTGetDeviceState
-iat_StretchDIBits:                            qword hn_StretchDIBits
-                                              qword 0
+    emit gdi32_iat
 end
 
 region idt, align=4
-    dword ilt_gdi, 0, 0, dll_gdi, iat_gdi_start
+    emit gdi32_idt
 end
 
 region rdata, align=8
-ilt_gdi:
-    qword hn_D3DKMTEnumAdapters3
-    qword hn_D3DKMTQueryAdapterInfo
-    qword hn_D3DKMTCloseAdapter
-    qword hn_D3DKMTCreateDevice
-    qword hn_D3DKMTDestroyDevice
-    qword hn_D3DKMTCreatePagingQueue
-    qword hn_D3DKMTDestroyPagingQueue
-    qword hn_D3DKMTCreateContextVirtual
-    qword hn_D3DKMTDestroyContext
-    qword hn_D3DKMTCreateSynchronizationObject2
-    qword hn_D3DKMTDestroySynchronizationObject
-    qword hn_D3DKMTCreateAllocation2
-    qword hn_D3DKMTDestroyAllocation2
-    qword hn_D3DKMTLock2
-    qword hn_D3DKMTUnlock2
-    qword hn_D3DKMTMakeResident
-    qword hn_D3DKMTEvict
-    qword hn_D3DKMTMapGpuVirtualAddress
-    qword hn_D3DKMTFreeGpuVirtualAddress
-    qword hn_D3DKMTSubmitCommand
-    qword hn_D3DKMTSignalSynchronizationObjectFromGpu2
-    qword hn_D3DKMTWaitForSynchronizationObjectFromCpu
-    qword hn_D3DKMTInvalidateCache
-    qword hn_D3DKMTGetDeviceState
-    qword hn_StretchDIBits
-    qword 0
-
-dll_gdi:   cstr "GDI32.dll"
-
-align 2
-hn_D3DKMTEnumAdapters3:                      word 0
-                                             cstr "D3DKMTEnumAdapters3"
-align 2
-hn_D3DKMTQueryAdapterInfo:                   word 0
-                                             cstr "D3DKMTQueryAdapterInfo"
-align 2
-hn_D3DKMTCloseAdapter:                       word 0
-                                             cstr "D3DKMTCloseAdapter"
-align 2
-hn_D3DKMTCreateDevice:                       word 0
-                                             cstr "D3DKMTCreateDevice"
-align 2
-hn_D3DKMTDestroyDevice:                      word 0
-                                             cstr "D3DKMTDestroyDevice"
-align 2
-hn_D3DKMTCreatePagingQueue:                  word 0
-                                             cstr "D3DKMTCreatePagingQueue"
-align 2
-hn_D3DKMTDestroyPagingQueue:                 word 0
-                                             cstr "D3DKMTDestroyPagingQueue"
-align 2
-hn_D3DKMTCreateContextVirtual:               word 0
-                                             cstr "D3DKMTCreateContextVirtual"
-align 2
-hn_D3DKMTDestroyContext:                     word 0
-                                             cstr "D3DKMTDestroyContext"
-align 2
-hn_D3DKMTCreateSynchronizationObject2:       word 0
-                                             cstr "D3DKMTCreateSynchronizationObject2"
-align 2
-hn_D3DKMTDestroySynchronizationObject:       word 0
-                                             cstr "D3DKMTDestroySynchronizationObject"
-align 2
-hn_D3DKMTCreateAllocation2:                  word 0
-                                             cstr "D3DKMTCreateAllocation2"
-align 2
-hn_D3DKMTDestroyAllocation2:                 word 0
-                                             cstr "D3DKMTDestroyAllocation2"
-align 2
-hn_D3DKMTLock2:                              word 0
-                                             cstr "D3DKMTLock2"
-align 2
-hn_D3DKMTUnlock2:                            word 0
-                                             cstr "D3DKMTUnlock2"
-align 2
-hn_D3DKMTMakeResident:                       word 0
-                                             cstr "D3DKMTMakeResident"
-align 2
-hn_D3DKMTEvict:                              word 0
-                                             cstr "D3DKMTEvict"
-align 2
-hn_D3DKMTMapGpuVirtualAddress:               word 0
-                                             cstr "D3DKMTMapGpuVirtualAddress"
-align 2
-hn_D3DKMTFreeGpuVirtualAddress:              word 0
-                                             cstr "D3DKMTFreeGpuVirtualAddress"
-align 2
-hn_D3DKMTSubmitCommand:                      word 0
-                                             cstr "D3DKMTSubmitCommand"
-align 2
-hn_D3DKMTSignalSynchronizationObjectFromGpu2: word 0
-                                             cstr "D3DKMTSignalSynchronizationObjectFromGpu2"
-align 2
-hn_D3DKMTWaitForSynchronizationObjectFromCpu: word 0
-                                             cstr "D3DKMTWaitForSynchronizationObjectFromCpu"
-align 2
-hn_D3DKMTInvalidateCache:                    word 0
-                                             cstr "D3DKMTInvalidateCache"
-align 2
-hn_D3DKMTGetDeviceState:                     word 0
-                                             cstr "D3DKMTGetDeviceState"
-align 2
-hn_StretchDIBits:                            word 0
-                                             cstr "StretchDIBits"
+    emit gdi32_rdata
 end
 
 end

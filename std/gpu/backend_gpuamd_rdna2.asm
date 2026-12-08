@@ -60,6 +60,11 @@ region compute, align=16
     emit be.compute
 end
 
+// Standard unified backend region stub so portable callers can emit
+// gpu.core + gpu.compute + gpu.text across AMD, Adreno, and Apple Metal.
+region text, align=16
+end
+
 region gfx, align=16
     emit agfx.text
     emit agcmd.text
