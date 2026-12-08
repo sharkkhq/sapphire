@@ -10,9 +10,9 @@ if_arch x86
 end
 
 // Maximum number of kernel epoll_event entries fetched in a single epoll_wait call.
-// If max_events > EPOLL_WAIT_BATCH_MAX, the kernel batch is capped at 64 per call
+// If max_events > WAIT_BATCH_MAX, the kernel batch is capped at 64 per call
 // (standard non-blocking epoll semantics: callers loop on readiness).
-EPOLL_WAIT_BATCH_MAX = 64
+WAIT_BATCH_MAX = 64
 
 // Portable 16-byte aligned epoll event result (identical layout on x86-64 and AArch64;
 // insulates callers from x86-64's 12-byte packed unaligned struct epoll_event).
@@ -27,8 +27,8 @@ assert EvResult.data == 8
 
 // ---- Public Contracts ----
 
-// hydro: function epoll_create(flags: u32): i32
-contract epoll_create
+// hydro: function create(flags: u32): i32
+contract create
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.syscall_clobbers, flags
@@ -36,8 +36,8 @@ contract epoll_create
     stack_net 0
 end
 
-// hydro: function epoll_ctl(epfd: i32, op: i32, fd: i32, events: u32, user_data: u64): i32
-contract epoll_ctl
+// hydro: function ctl(epfd: i32, op: i32, fd: i32, events: u32, user_data: u64): i32
+contract ctl
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg3, abi.t0, abi.syscall_clobbers, flags
@@ -45,8 +45,8 @@ contract epoll_ctl
     stack_net 0
 end
 
-// hydro: function epoll_wait(epfd: i32, out: *EvResult, max_events: u32, timeout_ms: i32): i32
-contract epoll_wait
+// hydro: function wait(epfd: i32, out: *EvResult, max_events: u32, timeout_ms: i32): i32
+contract wait
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -66,8 +66,8 @@ end
 region text
     align 4
 
-    // epoll_create(flags) -> epfd >= 0 or -errno
-    epoll_create:
+    // create(flags) -> epfd >= 0 or -errno
+    create:
         do
             let ep_flags @ abi.arg0
             ep_flags:32 = ep_flags:32
@@ -79,9 +79,9 @@ region text
             ret
         end
 
-    // epoll_ctl(epfd, op, fd, events, user_data) -> 0 or -errno
+    // ctl(epfd, op, fd, events, user_data) -> 0 or -errno
     // Packs arch-native kernel struct epoll_event on the stack and invokes SYS_EPOLL_CTL.
-    epoll_ctl:
+    ctl:
         do
             let epfd @ abi.arg0, op @ abi.arg1, fd @ abi.arg2
             let events @ abi.arg3, user_data @ abi.arg4
@@ -104,10 +104,10 @@ region text
             ret
         end
 
-    // epoll_wait(epfd, out, max_events, timeout_ms) -> ready count >= 0 or -errno
+    // wait(epfd, out, max_events, timeout_ms) -> ready count >= 0 or -errno
     // Uses SYS_EPOLL_PWAIT(epfd, kbuf, min(max_events, 64), timeout_ms, NULL, 8)
     // and unpacks arch-native epoll_event slots into aligned 16-byte EvResult entries.
-    epoll_wait:
+    wait:
         do
             let epfd @ abi.arg0, out @ abi.arg1, max_ev @ abi.arg2, timeout @ abi.arg3
             let sigmask @ abi.arg4, sigsz @ abi.arg5
@@ -125,8 +125,8 @@ region text
                 result = -sys.EINVAL
                 ret
             end
-            if max_ev >u EPOLL_WAIT_BATCH_MAX then
-                max_ev = EPOLL_WAIT_BATCH_MAX
+            if max_ev >u WAIT_BATCH_MAX then
+                max_ev = WAIT_BATCH_MAX
             end
 
             timeout = sext32(timeout)

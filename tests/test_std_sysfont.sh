@@ -430,7 +430,7 @@ _start:
             addr.near @a2, s_key_fixed
             addr.near @a3, rw_out1
             a4 = 128
-            invoke sf.sysfont_parse_kdeglobals
+            invoke sf.parse_kdeglobals
             if res ~= 1 then
                 a0 = 1
                 invoke fail_code
@@ -449,7 +449,7 @@ _start:
             addr.near @a2, s_key_font
             addr.near @a3, rw_out1
             a4 = 128
-            invoke sf.sysfont_parse_kdeglobals
+            invoke sf.parse_kdeglobals
             if res ~= 1 then
                 a0 = 3
                 invoke fail_code
@@ -468,7 +468,7 @@ _start:
             addr.near @a2, s_key_fixed
             addr.near @a3, rw_out1
             a4 = 15
-            invoke sf.sysfont_parse_kdeglobals
+            invoke sf.parse_kdeglobals
             if res ~= 1 then
                 a0 = 5
                 invoke fail_code
@@ -478,7 +478,7 @@ _start:
             addr.near @a2, s_key_fixed
             addr.near @a3, rw_out1
             a4 = 14
-            invoke sf.sysfont_parse_kdeglobals
+            invoke sf.parse_kdeglobals
             if res ~= 0 then
                 a0 = 6
                 invoke fail_code
@@ -490,7 +490,7 @@ _start:
             addr.near @a2, s_key_missing
             addr.near @a3, rw_out1
             a4 = 128
-            invoke sf.sysfont_parse_kdeglobals
+            invoke sf.parse_kdeglobals
             if res ~= 0 then
                 a0 = 7
                 invoke fail_code
@@ -505,7 +505,7 @@ _start:
             addr.near @a2, s_q_mono
             addr.near @a3, rw_out1
             a4 = 128
-            invoke sf.sysfont_parse_fontconfig
+            invoke sf.parse_fontconfig
             if res ~= 1 then
                 a0 = 10
                 invoke fail_code
@@ -524,7 +524,7 @@ _start:
             addr.near @a2, s_q_sans
             addr.near @a3, rw_out1
             a4 = 128
-            invoke sf.sysfont_parse_fontconfig
+            invoke sf.parse_fontconfig
             if res ~= 0 then
                 a0 = 12
                 invoke fail_code
@@ -536,7 +536,7 @@ _start:
             addr.near @a2, s_q_mono
             addr.near @a3, rw_out1
             a4 = 9
-            invoke sf.sysfont_parse_fontconfig
+            invoke sf.parse_fontconfig
             if res ~= 0 then
                 a0 = 13
                 invoke fail_code
@@ -546,7 +546,7 @@ _start:
             addr.near @a2, s_q_mono
             addr.near @a3, rw_out1
             a4 = 10
-            invoke sf.sysfont_parse_fontconfig
+            invoke sf.parse_fontconfig
             if res ~= 1 then
                 a0 = 14
                 invoke fail_code
@@ -560,7 +560,7 @@ _start:
             addr.near @a1, s_q_mono
             addr.near @a2, rw_out1
             a3 = 128
-            invoke sf.sysfont_scan_confd
+            invoke sf.scan_confd
             if res ~= 1 then
                 a0 = 20
                 invoke fail_code
@@ -578,7 +578,7 @@ _start:
             addr.near @a1, s_q_sans
             addr.near @a2, rw_out1
             a3 = 128
-            invoke sf.sysfont_scan_confd
+            invoke sf.scan_confd
             if res ~= 1 then
                 a0 = 22
                 invoke fail_code
@@ -600,7 +600,7 @@ _start:
             addr.near @a2, rw_out1
             addr.near @a3, rw_out2
             movi @a4, 512
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 1 then
                 a0 = 30
                 invoke fail_code
@@ -626,7 +626,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, 512
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 1 then
                 a0 = 33
                 invoke fail_code
@@ -645,7 +645,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, 512
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 0 then
                 a0 = 35
                 invoke fail_code
@@ -657,7 +657,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, 512
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 1 then
                 a0 = 36
                 invoke fail_code
@@ -676,7 +676,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, 512
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 0 then
                 a0 = 38
                 invoke fail_code
@@ -688,7 +688,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, 512
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 0 then
                 a0 = 39
                 invoke fail_code
@@ -700,7 +700,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, 512
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 1 then
                 a0 = 40
                 invoke fail_code
@@ -712,7 +712,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, 512
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 1 then
                 a0 = 41
                 invoke fail_code
@@ -731,7 +731,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, COLL_CAP_EXACT
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 1 then
                 a0 = 43
                 invoke fail_code
@@ -741,7 +741,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, COLL_CAP_SHORT
-            invoke sf.sysfont_scan_dir
+            invoke sf.scan_dir
             if res ~= 0 then
                 a0 = 44
                 invoke fail_code
@@ -756,7 +756,7 @@ _start:
             a2 = 0
             addr.near @a3, rw_out1
             movi @a4, 512
-            invoke sf.sysfont_fc_match_exe
+            invoke sf.fc_match_exe
             if res ~= 1 then
                 a0 = 50
                 invoke fail_code
@@ -775,7 +775,7 @@ _start:
             a2 = 0
             addr.near @a3, rw_out1
             movi @a4, 512
-            invoke sf.sysfont_fc_match_exe
+            invoke sf.fc_match_exe
             if res ~= 1 then
                 a0 = 52
                 invoke fail_code
@@ -794,7 +794,7 @@ _start:
             a2 = 0
             addr.near @a3, rw_out1
             movi @a4, 512
-            invoke sf.sysfont_fc_match_exe
+            invoke sf.fc_match_exe
             if res ~= 0 then
                 a0 = 54
                 invoke fail_code
@@ -806,7 +806,7 @@ _start:
             a2 = 0
             addr.near @a3, rw_out1
             movi @a4, 512
-            invoke sf.sysfont_fc_match_exe
+            invoke sf.fc_match_exe
             if res ~= 0 then
                 a0 = 55
                 invoke fail_code
@@ -818,7 +818,7 @@ _start:
             a2 = 0
             addr.near @a3, rw_out1
             movi @a4, 512
-            invoke sf.sysfont_fc_match_exe
+            invoke sf.fc_match_exe
             if res ~= 0 then
                 a0 = 56
                 invoke fail_code
@@ -830,7 +830,7 @@ _start:
             a2 = 0
             addr.near @a3, rw_out1
             movi @a4, 512
-            invoke sf.sysfont_fc_match_exe
+            invoke sf.fc_match_exe
             if res ~= 0 then
                 a0 = 57
                 invoke fail_code
@@ -842,7 +842,7 @@ _start:
             a2 = 0
             addr.near @a3, rw_out1
             movi @a4, TEST_REG_CAP_SHORT
-            invoke sf.sysfont_fc_match_exe
+            invoke sf.fc_match_exe
             if res ~= 0 then
                 a0 = 58
                 invoke fail_code
@@ -857,7 +857,7 @@ _start:
             addr.near @a2, rw_out1
             addr.near @a3, rw_out2
             movi @a4, 512
-            invoke sf.sysfont_resolve
+            invoke sf.resolve
             if res ~= 1 then
                 a0 = 60
                 invoke fail_code
@@ -883,7 +883,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, 512
-            invoke sf.sysfont_resolve
+            invoke sf.resolve
             if res ~= 1 then
                 a0 = 63
                 invoke fail_code
@@ -901,7 +901,7 @@ _start:
             addr.near @a2, rw_out1
             a3 = 0
             movi @a4, 512
-            invoke sf.sysfont_resolve
+            invoke sf.resolve
             if res ~= 1 then
                 a0 = 65
                 invoke fail_code
@@ -920,7 +920,7 @@ _start:
             addr.near @a2, rw_out1
             addr.near @a3, rw_out2
             movi @a4, 512
-            invoke sf.sysfont_resolve
+            invoke sf.resolve
             if res ~= 1 then
                 a0 = 67
                 invoke fail_code
@@ -946,7 +946,7 @@ _start:
             addr.near @a2, rw_out1
             addr.near @a3, rw_out2
             movi @a4, 512
-            invoke sf.sysfont_resolve
+            invoke sf.resolve
             if res ~= 1 then
                 a0 = 70
                 invoke fail_code
@@ -972,7 +972,7 @@ _start:
             addr.near @a2, rw_out1
             addr.near @a3, rw_out2
             movi @a4, 512
-            invoke sf.sysfont_resolve
+            invoke sf.resolve
             if res ~= 1 then
                 a0 = 73
                 invoke fail_code
@@ -998,7 +998,7 @@ _start:
             a2 = 0
             addr.near @a3, rw_out2
             movi @a4, 512
-            invoke sf.sysfont_resolve
+            invoke sf.resolve
             if res ~= 0 then
                 a0 = 76
                 invoke fail_code
@@ -1009,7 +1009,7 @@ _start:
             addr.near @a2, rw_out1
             addr.near @a3, rw_out2
             a4 = 0
-            invoke sf.sysfont_resolve
+            invoke sf.resolve
             if res ~= 0 then
                 a0 = 77
                 invoke fail_code
@@ -1020,7 +1020,7 @@ _start:
             addr.near @a2, rw_out1
             addr.near @a3, rw_out2
             movi @a4, 512
-            invoke sf.sysfont_resolve
+            invoke sf.resolve
             // Note: if host has fc-match, it might return a fallback font or 0;
             // either way it must not crash and must return 0 or 1.
             if res >u 1 then
@@ -1035,7 +1035,7 @@ _start:
             addr.near @a0, bin_casc_reg
             movi @a1, bin_casc_reg_end - bin_casc_reg
             addr.near @a2, rw_meta
-            invoke sf.sysfont_parse_sfnt
+            invoke sf.parse_sfnt
             if res ~= 1 then
                 a0 = 80
                 invoke fail_code
@@ -1071,7 +1071,7 @@ _start:
             addr.near @a0, bin_casc_bold
             movi @a1, bin_casc_bold_end - bin_casc_bold
             addr.near @a2, rw_meta
-            invoke sf.sysfont_parse_sfnt
+            invoke sf.parse_sfnt
             if res ~= 1 then
                 a0 = 85
                 invoke fail_code
@@ -1089,7 +1089,7 @@ _start:
             addr.near @a0, bin_inter_reg
             movi @a1, bin_inter_reg_end - bin_inter_reg
             addr.near @a2, rw_meta
-            invoke sf.sysfont_parse_sfnt
+            invoke sf.parse_sfnt
             if res ~= 1 then
                 a0 = 87
                 invoke fail_code
@@ -1120,7 +1120,7 @@ _start:
             addr.near @a0, bin_mac_it
             movi @a1, bin_mac_it_end - bin_mac_it
             addr.near @a2, rw_meta
-            invoke sf.sysfont_parse_sfnt
+            invoke sf.parse_sfnt
             if res ~= 1 then
                 a0 = 91
                 invoke fail_code
@@ -1145,7 +1145,7 @@ _start:
             addr.near @a0, bin_coll_mono
             movi @a1, bin_coll_mono_end - bin_coll_mono
             addr.near @a2, rw_meta
-            invoke sf.sysfont_parse_sfnt
+            invoke sf.parse_sfnt
             if res ~= 1 then
                 a0 = 94
                 invoke fail_code
@@ -1168,7 +1168,7 @@ _start:
             addr.near @a0, bin_bad_trunc
             movi @a1, bin_bad_trunc_end - bin_bad_trunc
             addr.near @a2, rw_meta
-            invoke sf.sysfont_parse_sfnt
+            invoke sf.parse_sfnt
             if res ~= 0 then
                 a0 = 97
                 invoke fail_code
@@ -1177,7 +1177,7 @@ _start:
             addr.near @a0, bin_bad_magic
             movi @a1, bin_bad_magic_end - bin_bad_magic
             addr.near @a2, rw_meta
-            invoke sf.sysfont_parse_sfnt
+            invoke sf.parse_sfnt
             if res ~= 0 then
                 a0 = 98
                 invoke fail_code
@@ -1186,7 +1186,7 @@ _start:
             addr.near @a0, bin_bad_dir
             movi @a1, bin_bad_dir_end - bin_bad_dir
             addr.near @a2, rw_meta
-            invoke sf.sysfont_parse_sfnt
+            invoke sf.parse_sfnt
             if res ~= 0 then
                 a0 = 99
                 invoke fail_code
@@ -1195,7 +1195,7 @@ _start:
             addr.near @a0, bin_bad_oob
             movi @a1, bin_bad_oob_end - bin_bad_oob
             addr.near @a2, rw_meta
-            invoke sf.sysfont_parse_sfnt
+            invoke sf.parse_sfnt
             if res ~= 1 then
                 a0 = 100
                 invoke fail_code
@@ -1215,7 +1215,7 @@ _start:
             addr.near @a1, enum_envp
             addr.near @a2, rw_entries
             a3 = 16
-            invoke sf.sysfont_enumerate
+            invoke sf.enumerate
             tmp = res
             if tmp <u 3 then
                 a0 = 110
@@ -1304,7 +1304,7 @@ _start:
             addr.near @a1, enum_envp
             addr.near @a2, rw_entries
             a3 = 16
-            invoke sf.sysfont_enumerate
+            invoke sf.enumerate
             tmp = res
             if tmp <u 2 then
                 a0 = 116
@@ -1356,7 +1356,7 @@ _start:
             addr.near @a1, enum_envp
             addr.near @a2, rw_entries
             a3 = 16
-            invoke sf.sysfont_enumerate
+            invoke sf.enumerate
             tmp = res
             if tmp <u 1 then
                 a0 = 120
@@ -1408,7 +1408,7 @@ _start:
             addr.near @a1, enum_envp
             addr.near @a2, rw_entries
             a3 = 1
-            invoke sf.sysfont_enumerate
+            invoke sf.enumerate
             if res ~= 1 then
                 a0 = 124
                 invoke fail_code
@@ -1419,7 +1419,7 @@ _start:
             addr.near @a1, enum_envp
             a2 = 0
             a3 = 16
-            invoke sf.sysfont_enumerate
+            invoke sf.enumerate
             if res ~= 0 then
                 a0 = 125
                 invoke fail_code
@@ -1428,7 +1428,7 @@ _start:
             addr.near @a1, enum_envp
             addr.near @a2, rw_entries
             a3 = 0
-            invoke sf.sysfont_enumerate
+            invoke sf.enumerate
             if res ~= 0 then
                 a0 = 126
                 invoke fail_code
@@ -1592,7 +1592,7 @@ if [ "$SUMMARY_OK" -lt 2 ]; then
     echo "FAIL: expected both targets to have 0 violated, 0 unproven, 0 findings (got $SUMMARY_OK)"
     exit 1
 fi
-for sym in sf.sysfont_resolve sf.sysfont_fc_match_exe sf.sysfont_parse_kdeglobals sf.sysfont_parse_fontconfig sf.sysfont_scan_confd sf.sysfont_scan_dir sf.sysfont_parse_sfnt sf.sysfont_enumerate; do
+for sym in sf.resolve sf.fc_match_exe sf.parse_kdeglobals sf.parse_fontconfig sf.scan_confd sf.scan_dir sf.parse_sfnt sf.enumerate; do
     cnt=$(printf '%s\n' "$CHECK_OUT" | grep -c "^\[PROVEN  \] ${sym} " || true)
     if [ "$cnt" -ne 2 ]; then
         echo "FAIL: expected $sym PROVEN on both targets (got $cnt)"
@@ -1632,7 +1632,7 @@ if [ "$WIN_SUMMARY_OK" -lt 2 ]; then
     echo "FAIL: expected both Windows targets to have 0 violated, 0 unproven, 0 findings (got $WIN_SUMMARY_OK)"
     exit 1
 fi
-for sym in sf.sysfont_parse_sfnt sf.sysfont_resolve_win sf.sysfont_enumerate; do
+for sym in sf.parse_sfnt sf.resolve_win sf.enumerate; do
     cnt=$(printf '%s\n' "$WIN_CHECK_OUT" | grep -c "^\[PROVEN  \] ${sym} " || true)
     if [ "$cnt" -ne 2 ]; then
         echo "FAIL: expected $sym PROVEN on both win64 targets (got $cnt)"
@@ -1663,17 +1663,17 @@ main_entry:
         mov x0, 0
         mov x1, 0
         addr x2, d_meta
-        bl sf.sysfont_parse_sfnt
+        bl sf.parse_sfnt
         mov x0, 0
         addr x1, d_reg
         addr x2, d_bold
         mov x3, 256
-        bl sf.sysfont_resolve_win
+        bl sf.resolve_win
         mov x0, sf.SYSFONT_FILTER_MONO
         mov x1, 0
         addr x2, d_entries
         mov x3, 4
-        bl sf.sysfont_enumerate
+        bl sf.enumerate
         mov x0, 0
     end
     ret
@@ -1684,17 +1684,17 @@ main_entry:
         xor ecx, ecx
         xor edx, edx
         lea r8, [rip + d_meta]
-        call sf.sysfont_parse_sfnt
+        call sf.parse_sfnt
         xor ecx, ecx
         lea rdx, [rip + d_reg]
         lea r8, [rip + d_bold]
         mov r9d, 256
-        call sf.sysfont_resolve_win
+        call sf.resolve_win
         mov ecx, sf.SYSFONT_FILTER_MONO
         xor edx, edx
         lea r8, [rip + d_entries]
         mov r9d, 4
-        call sf.sysfont_enumerate
+        call sf.enumerate
         xor eax, eax
     end
     ret

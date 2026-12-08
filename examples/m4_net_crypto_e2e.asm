@@ -182,13 +182,13 @@ _start:
         mov w0, w20
         mov w1, 0                       // ephemeral OS-assigned port
         mov w2, 4
-        bl net.net_tcp_listen
+        bl net.tcp_listen
         cmp x0, 0
         b.lt .fail
         mov x21, x0                     // x21 = listen_fd
 
         mov x0, x21
-        bl net.net_getsockname_port
+        bl net.local_port
         cmp x0, 0
         b.le .fail_l
         mov x22, x0                     // x22 = bound host port
@@ -196,14 +196,14 @@ _start:
         // Connect client -> accept server on 127.0.0.1:port
         mov w0, w20
         mov w1, w22
-        bl net.net_tcp_connect
+        bl net.tcp_connect
         cmp x0, 0
         b.lt .fail_l
         mov x23, x0                     // x23 = client_fd
 
         mov x0, x21
         mov x1, 0
-        bl net.net_tcp_accept
+        bl net.tcp_accept
         cmp x0, 0
         b.lt .fail_c
         mov x24, x0                     // x24 = server_fd
@@ -212,19 +212,19 @@ _start:
         mov x0, x23
         add x1, sp, frame.ctext
         mov x2, x19
-        bl net.net_send_all
+        bl net.send_all
         cmp x0, x19
         b.ne .fail_s
 
         mov x0, x23
         add x1, sp, frame.tag
         mov x2, 16
-        bl net.net_send_all
+        bl net.send_all
         cmp x0, 16
         b.ne .fail_s
 
         // Verify live XNU kqueue(2) EVFILT_READ readiness on server_fd + 5ms EVFILT_TIMER wakeup!
-        bl kq.kq_create
+        bl kq.create
         cmp x0, 0
         b.lt .fail_s
         mov x25, x0                     // x25 = kq_fd
@@ -232,14 +232,14 @@ _start:
         mov x0, x25
         mov x1, x24                     // server_fd
         mov x2, 0x111
-        bl kq.kq_add_read
+        bl kq.add_read
         cbnz x0, .fail_kq
 
         mov x0, x25
         add x1, sp, frame.kev
         mov x2, 2
         mov x3, 500                     // 500 ms timeout
-        bl kq.kq_wait_ms
+        bl kq.wait_ms
         cmp x0, 1
         b.lt .fail_kq
         ldr x9, [sp, frame.kev + dar.Kevent.ident]
@@ -252,7 +252,7 @@ _start:
         // Register 5ms one-shot EVFILT_TIMER on a fresh kqueue to prove timer wakeups!
         mov x0, x25
         bl dos.close
-        bl kq.kq_create
+        bl kq.create
         cmp x0, 0
         b.lt .fail_s
         mov x25, x0
@@ -260,13 +260,13 @@ _start:
         mov x1, 42                      // timer_id = 42
         mov x2, 5                       // 5 ms
         mov x3, 0x222
-        bl kq.kq_add_timer_ms
+        bl kq.add_timer_ms
         cbnz x0, .fail_kq
         mov x0, x25
         add x1, sp, frame.kev
         mov x2, 1
         mov x3, 500
-        bl kq.kq_wait_ms
+        bl kq.wait_ms
         cmp x0, 1
         b.ne .fail_kq
         ldr x9, [sp, frame.kev + dar.Kevent.ident]
@@ -287,7 +287,7 @@ _start:
         add x1, sp, frame.rxbuf
         add x1, x1, x25
         sub x2, x19, x25
-        bl net.net_recv_some
+        bl net.recv_some
         cmp x0, 0
         b.le .fail_s
         add x25, x25, x0
@@ -302,7 +302,7 @@ _start:
         add x1, x1, x25
         mov x2, 16
         sub x2, x2, x25
-        bl net.net_recv_some
+        bl net.recv_some
         cmp x0, 0
         b.le .fail_s
         add x25, x25, x0

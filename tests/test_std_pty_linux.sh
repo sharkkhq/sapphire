@@ -417,7 +417,7 @@ _start:
             // ================================================================
             a0 = 0
             a1 = 0
-            invoke pty.pty_spawn
+            invoke pty.spawn
             movi @t0, -sys.EINVAL
             if res ~= t0 then
                 a0 = 10
@@ -429,7 +429,7 @@ _start:
             mem64[sv0 + pty.PtyConfig.exe_path] = t0
             addr.near @a0, rw_pty
             a1 = sv0
-            invoke pty.pty_spawn
+            invoke pty.spawn
             movi @t0, -sys.ENOENT
             if res ~= t0 then
                 a0 = 11
@@ -482,7 +482,7 @@ _start:
 
             addr.near @a0, rw_pty
             a1 = sv0
-            invoke pty.pty_spawn
+            invoke pty.spawn
             if res ~= 0 then
                 a0 = 20
                 invoke fail_code
@@ -494,7 +494,7 @@ _start:
                 addr.near @a0, rw_pty
                 addr.near @a1, rw_rx_buf
                 a2 = 64
-                invoke pty.pty_read
+                invoke pty.read
                 if res >s 0 then
                     break
                 end
@@ -532,7 +532,7 @@ _start:
             addr.near @a0, rw_pty
             addr.near @a1, rw_cwd_buf
             a2 = 3
-            invoke pty.pty_get_cwd
+            invoke pty.get_cwd
             movi @t0, -sys.ENAMETOOLONG
             if res ~= t0 then
                 a0 = 24
@@ -542,7 +542,7 @@ _start:
             addr.near @a0, rw_pty
             addr.near @a1, rw_cwd_buf
             a2 = 64
-            invoke pty.pty_get_cwd
+            invoke pty.get_cwd
             if res ~= 4 then
                 a0 = 25
                 invoke fail_code
@@ -568,7 +568,7 @@ _start:
             addr.near @a0, rw_pty
             a1 = 0
             a2 = 40
-            invoke pty.pty_resize
+            invoke pty.resize
             movi @t0, -sys.EINVAL
             if res ~= t0 then
                 a0 = 29
@@ -578,7 +578,7 @@ _start:
             addr.near @a0, rw_pty
             a1 = 120
             a2 = 40
-            invoke pty.pty_resize
+            invoke pty.resize
             if res ~= 0 then
                 a0 = 30
                 invoke fail_code
@@ -601,13 +601,13 @@ _start:
             addr.near @a0, rw_pty
             addr.near @a1, s_tx1
             a2 = 10
-            invoke pty.pty_queue_write
+            invoke pty.queue_write
             if res ~= 10 then
                 a0 = 33
                 invoke fail_code
             end
             addr.near @a0, rw_pty
-            invoke pty.pty_flush_tx
+            invoke pty.flush_tx
             if res ~= 10 then
                 a0 = 34
                 invoke fail_code
@@ -617,7 +617,7 @@ _start:
             addr.near @a0, rw_pty
             addr.near @a1, s_tx2
             a2 = 12
-            invoke pty.pty_queue_write
+            invoke pty.queue_write
             if res ~= 12 then
                 a0 = 35
                 invoke fail_code
@@ -626,7 +626,7 @@ _start:
             addr.near @a0, rw_pty
             addr.near @a1, s_tx1
             a2 = 5
-            invoke pty.pty_queue_write
+            invoke pty.queue_write
             movi @t0, -sys.EAGAIN
             if res ~= t0 then
                 a0 = 36
@@ -634,7 +634,7 @@ _start:
             end
             // Flush all 12 wrapped bytes
             addr.near @a0, rw_pty
-            invoke pty.pty_flush_tx
+            invoke pty.flush_tx
             if res ~= 12 then
                 a0 = 37
                 invoke fail_code
@@ -647,7 +647,7 @@ _start:
                 addr.near @a0, rw_pty
                 addr.near @a1, rw_rx_buf
                 a2 = 64
-                invoke pty.pty_read
+                invoke pty.read
                 if res == 0 then
                     break
                 end
@@ -692,7 +692,7 @@ _start:
             while sv2 <u 100 do
                 addr.near @a0, rw_pty
                 addr_stack @a1, frame.wstat
-                invoke pty.pty_try_wait
+                invoke pty.try_wait
                 if res >s 0 then
                     break
                 end
@@ -721,13 +721,13 @@ _start:
 
             // C6: Idempotent pty_close (twice -> both return 0)
             addr.near @a0, rw_pty
-            invoke pty.pty_close
+            invoke pty.close
             if res ~= 0 then
                 a0 = 42
                 invoke fail_code
             end
             addr.near @a0, rw_pty
-            invoke pty.pty_close
+            invoke pty.close
             if res ~= 0 then
                 a0 = 43
                 invoke fail_code

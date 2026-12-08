@@ -78,8 +78,8 @@ if_abi win64
 
 // ---- Windows Public Routine Contracts (<= 4 GP args) ----
 
-// hydro: function sysfont_parse_sfnt(buf: *const u8, buf_len: usize, out_meta: *SysfontMeta): u64
-contract sysfont_parse_sfnt
+// hydro: function parse_sfnt(buf: *const u8, buf_len: usize, out_meta: *SysfontMeta): u64
+contract parse_sfnt
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -87,8 +87,8 @@ contract sysfont_parse_sfnt
     stack_net 0
 end
 
-// hydro: function sysfont_resolve_win(query_cstr: *const u8, out_reg_path: *u8, out_bold_path: *u8, cap: usize): u64
-contract sysfont_resolve_win
+// hydro: function resolve_win(query_cstr: *const u8, out_reg_path: *u8, out_bold_path: *u8, cap: usize): u64
+contract resolve_win
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -96,8 +96,8 @@ contract sysfont_resolve_win
     stack_net 0
 end
 
-// hydro: function sysfont_enumerate(filter_flags: u64, envp_or_null: **const u8, out_entries: *SysfontEntry, max_entries: usize): usize
-contract sysfont_enumerate
+// hydro: function enumerate(filter_flags: u64, envp_or_null: **const u8, out_entries: *SysfontEntry, max_entries: usize): usize
+contract enumerate
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -199,8 +199,8 @@ else
 
 // ---- Linux Public Routine Contracts ----
 
-// hydro: function sysfont_resolve(query_cstr: *const u8, envp: **const u8, out_reg_path: *u8, out_bold_path: *u8, cap: usize): u64
-contract sysfont_resolve
+// hydro: function resolve(query_cstr: *const u8, envp: **const u8, out_reg_path: *u8, out_bold_path: *u8, cap: usize): u64
+contract resolve
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
@@ -208,8 +208,8 @@ contract sysfont_resolve
     stack_net 0
 end
 
-// hydro: function sysfont_fc_match_exe(exe_path: *const u8, query_cstr: *const u8, envp: **const u8, out_path: *u8, cap: usize): u64
-contract sysfont_fc_match_exe
+// hydro: function fc_match_exe(exe_path: *const u8, query_cstr: *const u8, envp: **const u8, out_path: *u8, cap: usize): u64
+contract fc_match_exe
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
@@ -217,8 +217,8 @@ contract sysfont_fc_match_exe
     stack_net 0
 end
 
-// hydro: function sysfont_parse_kdeglobals(buf: *const u8, len: usize, key_cstr: *const u8, out_family: *u8, cap: usize): u64
-contract sysfont_parse_kdeglobals
+// hydro: function parse_kdeglobals(buf: *const u8, len: usize, key_cstr: *const u8, out_family: *u8, cap: usize): u64
+contract parse_kdeglobals
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -226,8 +226,8 @@ contract sysfont_parse_kdeglobals
     stack_net 0
 end
 
-// hydro: function sysfont_parse_fontconfig(buf: *const u8, len: usize, alias_cstr: *const u8, out_family: *u8, cap: usize): u64
-contract sysfont_parse_fontconfig
+// hydro: function parse_fontconfig(buf: *const u8, len: usize, alias_cstr: *const u8, out_family: *u8, cap: usize): u64
+contract parse_fontconfig
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -235,8 +235,8 @@ contract sysfont_parse_fontconfig
     stack_net 0
 end
 
-// hydro: function sysfont_scan_confd(conf_d_path: *const u8, alias_cstr: *const u8, out_family: *u8, cap: usize): u64
-contract sysfont_scan_confd
+// hydro: function scan_confd(conf_d_path: *const u8, alias_cstr: *const u8, out_family: *u8, cap: usize): u64
+contract scan_confd
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
@@ -244,8 +244,8 @@ contract sysfont_scan_confd
     stack_net 0
 end
 
-// hydro: function sysfont_scan_dir(dir_path: *const u8, family_cstr: *const u8, out_reg_path: *u8, out_bold_path: *u8, cap: usize): u64
-contract sysfont_scan_dir
+// hydro: function scan_dir(dir_path: *const u8, family_cstr: *const u8, out_reg_path: *u8, out_bold_path: *u8, cap: usize): u64
+contract scan_dir
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
@@ -253,8 +253,8 @@ contract sysfont_scan_dir
     stack_net 0
 end
 
-// hydro: function sysfont_parse_sfnt(buf: *const u8, buf_len: usize, out_meta: *SysfontMeta): u64
-contract sysfont_parse_sfnt
+// hydro: function parse_sfnt(buf: *const u8, buf_len: usize, out_meta: *SysfontMeta): u64
+contract parse_sfnt
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -262,8 +262,8 @@ contract sysfont_parse_sfnt
     stack_net 0
 end
 
-// hydro: function sysfont_enumerate(filter_flags: u64, envp_or_null: **const u8, out_entries: *SysfontEntry, max_entries: usize): usize
-contract sysfont_enumerate
+// hydro: function enumerate(filter_flags: u64, envp_or_null: **const u8, out_entries: *SysfontEntry, max_entries: usize): usize
+contract enumerate
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
@@ -1012,9 +1012,9 @@ _sf_w_parse_name:
 .wpn_early:
     ret
 
-// sysfont_parse_sfnt(x0=buf, x1=buf_len, x2=out_meta) -> x0=1/0
+// parse_sfnt(x0=buf, x1=buf_len, x2=out_meta) -> x0=1/0
 align 4
-sysfont_parse_sfnt:
+parse_sfnt:
     cbz x0, .wpsf_zero
     cbz x2, .wpsf_zero
     strb wzr, [x2, SysfontMeta.family]
@@ -1655,9 +1655,9 @@ _sf_w_scan_dir_enum:
     end
     ret
 
-// sysfont_enumerate(x0=filter_flags, x1=envp_ignored, x2=out_entries, x3=max_entries) -> x0=count
+// enumerate(x0=filter_flags, x1=envp_ignored, x2=out_entries, x3=max_entries) -> x0=count
 align 4
-sysfont_enumerate:
+enumerate:
     cbz x2, .wse_zero
     cbz x3, .wse_zero
     frame save x29, x30, x19, x20, locals(dir_buf: u8[320], state: u64[2]), align 16
@@ -1801,9 +1801,9 @@ _sf_w_scan_dir_resolve:
     end
     ret
 
-// sysfont_resolve_win(x0=query_cstr, x1=out_reg_path, x2=out_bold_path, x3=cap) -> x0=1/0
+// resolve_win(x0=query_cstr, x1=out_reg_path, x2=out_bold_path, x3=cap) -> x0=1/0
 align 4
-sysfont_resolve_win:
+resolve_win:
     cbz x1, .wsrw_zero
     cbz x3, .wsrw_zero
     strb wzr, [x1]
@@ -2614,9 +2614,9 @@ _sf_w_parse_name:
 .wpn_x_early:
     ret
 
-// sysfont_parse_sfnt(rcx=buf, rdx=buf_len, r8=out_meta) -> rax=1/0
+// parse_sfnt(rcx=buf, rdx=buf_len, r8=out_meta) -> rax=1/0
 align 16
-sysfont_parse_sfnt:
+parse_sfnt:
     test rcx, rcx
     jz .wpsf_x_zero
     test r8, r8
@@ -3142,9 +3142,9 @@ _sf_w_scan_dir_enum:
     end
     ret
 
-// sysfont_enumerate(rcx=filter_flags, rdx=envp_ignored, r8=out_entries, r9=max_entries) -> rax=count
+// enumerate(rcx=filter_flags, rdx=envp_ignored, r8=out_entries, r9=max_entries) -> rax=count
 align 16
-sysfont_enumerate:
+enumerate:
     test r8, r8
     jz .wse_x_zero
     test r9, r9
@@ -3285,9 +3285,9 @@ _sf_w_scan_dir_resolve:
     end
     ret
 
-// sysfont_resolve_win(rcx=query_cstr, rdx=out_reg_path, r8=out_bold_path, r9=cap) -> rax=1/0
+// resolve_win(rcx=query_cstr, rdx=out_reg_path, r8=out_bold_path, r9=cap) -> rax=1/0
 align 16
-sysfont_resolve_win:
+resolve_win:
     test rdx, rdx
     jz .wsrw_x_zero
     test r9, r9
@@ -4027,7 +4027,7 @@ _sysfont_scan_roots:
                     a2 = out_reg
                     a3 = out_bold
                     a4 = cap
-                    invoke sysfont_scan_dir
+                    invoke scan_dir
                     if res == 1 then
                         if out_bold ~= 0 then
                             a0 = mem8[out_bold]
@@ -4080,7 +4080,7 @@ _sysfont_try_fc_file:
                     a2 = alias_p
                     addr_stack @a3, frame.fam
                     a4 = 128
-                    invoke sysfont_parse_fontconfig
+                    invoke parse_fontconfig
                     ok = res
                     a0 = mem64[stack + frame.m_addr]
                     a1 = mem64[stack + frame.m_len]
@@ -4107,8 +4107,8 @@ _sysfont_try_fc_file:
 
 // ---- Public Functions ----
 
-// sysfont_fc_match_exe(arg0=exe_path, arg1=query_cstr, arg2=envp, arg3=out_path, arg4=cap) -> ret0=1 on success, 0 on failure
-sysfont_fc_match_exe:
+// fc_match_exe(arg0=exe_path, arg1=query_cstr, arg2=envp, arg3=out_path, arg4=cap) -> ret0=1 on success, 0 on failure
+fc_match_exe:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0
@@ -4241,8 +4241,8 @@ sysfont_fc_match_exe:
         ret
     end
 
-// sysfont_parse_kdeglobals(arg0=buf, arg1=len, arg2=key_cstr, arg3=out_family, arg4=cap) -> ret0=1 on match, 0 else
-sysfont_parse_kdeglobals:
+// parse_kdeglobals(arg0=buf, arg1=len, arg2=key_cstr, arg3=out_family, arg4=cap) -> ret0=1 on match, 0 else
+parse_kdeglobals:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0
@@ -4471,8 +4471,8 @@ sysfont_parse_kdeglobals:
         ret
     end
 
-// sysfont_parse_fontconfig(arg0=buf, arg1=len, arg2=alias_cstr, arg3=out_family, arg4=cap) -> ret0=1 on match, 0 else
-sysfont_parse_fontconfig:
+// parse_fontconfig(arg0=buf, arg1=len, arg2=alias_cstr, arg3=out_family, arg4=cap) -> ret0=1 on match, 0 else
+parse_fontconfig:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0
@@ -4825,9 +4825,9 @@ sysfont_parse_fontconfig:
         ret
     end
 
-// sysfont_scan_confd(arg0=conf_d_path, arg1=alias_cstr, arg2=out_family, arg3=cap) -> ret0=1 on match, 0 else
+// scan_confd(arg0=conf_d_path, arg1=alias_cstr, arg2=out_family, arg3=cap) -> ret0=1 on match, 0 else
 // Heapless min-selection scan over conf_d_path/*.conf ordered by numeric prefix first, then str.cmp.
-sysfont_scan_confd:
+scan_confd:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0, res1 @ abi.ret1
@@ -4981,7 +4981,7 @@ sysfont_scan_confd:
                                             a2 = mem64[stack + frame.alias_p]
                                             a3 = mem64[stack + frame.out_p]
                                             a4 = mem64[stack + frame.cap_v]
-                                            invoke sysfont_parse_fontconfig
+                                            invoke parse_fontconfig
                                             nread = res
                                             a0 = mem64[stack + frame.m_addr]
                                             a1 = mem64[stack + frame.m_len]
@@ -5008,8 +5008,8 @@ sysfont_scan_confd:
         ret
     end
 
-// sysfont_scan_dir(arg0=dir_path, arg1=family_cstr, arg2=out_reg_path, arg3=out_bold_path, arg4=cap) -> ret0=1 if Regular found, else 0
-sysfont_scan_dir:
+// scan_dir(arg0=dir_path, arg1=family_cstr, arg2=out_reg_path, arg3=out_bold_path, arg4=cap) -> ret0=1 if Regular found, else 0
+scan_dir:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0, res1 @ abi.ret1
@@ -5141,8 +5141,8 @@ sysfont_scan_dir:
         ret
     end
 
-// sysfont_resolve(arg0=query_cstr, arg1=envp, arg2=out_reg_path, arg3=out_bold_path, arg4=cap) -> ret0=1 on success, 0 on failure
-sysfont_resolve:
+// resolve(arg0=query_cstr, arg1=envp, arg2=out_reg_path, arg3=out_bold_path, arg4=cap) -> ret0=1 on success, 0 on failure
+resolve:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0, res1 @ abi.ret1
@@ -5206,7 +5206,7 @@ sysfont_resolve:
                         a2 = envp
                         a3 = out_reg
                         a4 = cap_v
-                        invoke sysfont_fc_match_exe
+                        invoke fc_match_exe
                         if res == 1 then
                             if out_bold ~= 0 then
                                 // Build "<query>:bold"
@@ -5255,7 +5255,7 @@ sysfont_resolve:
                                     a2 = envp
                                     a3 = out_bold
                                     a4 = cap_v
-                                    invoke sysfont_fc_match_exe
+                                    invoke fc_match_exe
                                     a3 = res
                                 end
                                 if a3 == 0 then
@@ -5367,7 +5367,7 @@ sysfont_resolve:
                                         end
                                         addr_stack @a3, frame.fam_buf
                                         a4 = 128
-                                        invoke sysfont_parse_kdeglobals
+                                        invoke parse_kdeglobals
                                         idx = res
                                         a0 = mem64[stack + frame.m_addr]
                                         a1 = mem64[stack + frame.m_len]
@@ -5443,7 +5443,7 @@ sysfont_resolve:
                         a1 = query
                         addr_stack @a2, frame.fam_buf
                         a3 = 128
-                        invoke sysfont_scan_confd
+                        invoke scan_confd
                         if res == 1 then
                             a0 = envp
                             addr_stack @a1, frame.fam_buf
@@ -6022,8 +6022,8 @@ _sysfont_parse_name_buf:
         ret
     end
 
-// sysfont_parse_sfnt(arg0=buf, arg1=buf_len, arg2=out_meta) -> ret0=1 on valid SFNT/TTC, 0 on invalid/truncated
-sysfont_parse_sfnt:
+// parse_sfnt(arg0=buf, arg1=buf_len, arg2=out_meta) -> ret0=1 on valid SFNT/TTC, 0 on invalid/truncated
+parse_sfnt:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -6769,8 +6769,8 @@ _sysfont_enum_dir:
         ret
     end
 
-// sysfont_enumerate(arg0=filter_flags, arg1=envp_or_null, arg2=out_entries, arg3=max_entries) -> ret0=count
-sysfont_enumerate:
+// enumerate(arg0=filter_flags, arg1=envp_or_null, arg2=out_entries, arg3=max_entries) -> ret0=count
+enumerate:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0

@@ -1071,7 +1071,7 @@ client_main:
                     // Connect to 127.0.0.1 (0x0100007f in network byte order)
                     movi @a0, 0x0100007f
                     a1 = port_s
-                    invoke net.net_tcp_connect
+                    invoke net.tcp_connect
                     if rv <s 0 then
                         rv = 4
                     else
@@ -1401,14 +1401,14 @@ server_main:
                     movi @a0, 0x0100007f
                     a1 = port_s
                     a2 = 4
-                    invoke net.net_tcp_listen
+                    invoke net.tcp_listen
                     if rv <s 0 then
                         rv = 4
                     else
                         lfd_s = rv
                         a0 = lfd_s
                         a1 = 0
-                        invoke net.net_tcp_accept
+                        invoke net.tcp_accept
                         if rv <s 0 then
                             a0 = lfd_s
                             invoke linux.close

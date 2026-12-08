@@ -85,7 +85,7 @@ https_recv_exact:
                 a1 += got_s
                 a2 = want_s
                 a2 -= got_s
-                invoke net.net_recv_some
+                invoke net.recv_some
                 if rv >s 0 then
                     got_s += rv
                 else
@@ -153,7 +153,7 @@ handshake:
                             a2 = rv0
                             a0 = fd_s
                             a1 = tx_buf_s
-                            invoke net.net_send_all
+                            invoke net.send_all
                             if rv0 <s 0 then
                                 t0 = 0
                             else
@@ -228,7 +228,7 @@ handshake:
                             mem64[stack + frame.ok] = t1        // temporarily save status
                             a0 = fd_s
                             a1 = tx_buf_s
-                            invoke net.net_send_all
+                            invoke net.send_all
                             if rv0 <s 0 then
                                 t0 = 0
                                 mem64[stack + frame.ok] = t0
@@ -314,7 +314,7 @@ send:
                     a2 = rv0
                     a0 = fd_s
                     a1 = rbuf_s
-                    invoke net.net_send_all
+                    invoke net.send_all
                     if rv0 <s 0 then
                         break
                     end
@@ -427,7 +427,7 @@ recv:
                     if a2 ~= 0 then
                         a0 = fd_s
                         addr_stack @a1, frame.tx_tmp
-                        invoke net.net_send_all
+                        invoke net.send_all
                         if rv0 <s 0 then
                             break
                         end
@@ -474,7 +474,7 @@ close:
                 a2 = rv0
                 a0 = fd_s
                 a1 = rbuf_s
-                invoke net.net_send_all
+                invoke net.send_all
             end
         end
         ret

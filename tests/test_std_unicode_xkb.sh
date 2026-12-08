@@ -1270,7 +1270,7 @@ _start:
         a0 = 0
         addr.near @a1, km_us_txt
         movi @a2, km_us_txt_end - km_us_txt
-        invoke xkb.xkb_compile
+        invoke xkb.compile
         if r0 ~= 0 then
             a0 = 40
             invoke fail_code
@@ -1279,7 +1279,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 0
         a2 = 16
-        invoke xkb.xkb_compile
+        invoke xkb.compile
         if r0 ~= 0 then
             a0 = 41
             invoke fail_code
@@ -1288,7 +1288,7 @@ _start:
         addr.near @a0, rw_km
         addr.near @a1, km_us_txt
         a2 = 0
-        invoke xkb.xkb_compile
+        invoke xkb.compile
         if r0 ~= 0 then
             a0 = 42
             invoke fail_code
@@ -1297,7 +1297,7 @@ _start:
         a0 = 0
         a1 = 30
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 0 then
             a0 = 43
             invoke fail_code
@@ -1307,7 +1307,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 30
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 0 then
             a0 = 44
             invoke fail_code
@@ -1317,7 +1317,7 @@ _start:
         addr.near @a0, rw_km
         addr.near @a1, km_us_txt
         movi @a2, km_us_txt_end - km_us_txt
-        invoke xkb.xkb_compile
+        invoke xkb.compile
         if r0 ~= 1 then
             a0 = 50
             invoke fail_code
@@ -1327,7 +1327,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 256
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 0 then
             a0 = 51
             invoke fail_code
@@ -1337,7 +1337,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 30
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'a' then
             a0 = 52
             invoke fail_code
@@ -1346,7 +1346,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 30
         a2 = xkb.XKB_MOD_SHIFT
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'A' then
             a0 = 53
             invoke fail_code
@@ -1355,7 +1355,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 30
         a2 = xkb.XKB_MOD_LOCK
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'A' then
             a0 = 54
             invoke fail_code
@@ -1364,7 +1364,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 30
         a2 = xkb.XKB_MOD_SHIFT + xkb.XKB_MOD_LOCK
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'a' then
             a0 = 55
             invoke fail_code
@@ -1374,7 +1374,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 2
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= '1' then
             a0 = 56
             invoke fail_code
@@ -1383,7 +1383,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 2
         a2 = xkb.XKB_MOD_SHIFT
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= '!' then
             a0 = 57
             invoke fail_code
@@ -1392,7 +1392,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 2
         a2 = xkb.XKB_MOD_LOCK
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= '1' then
             a0 = 58
             invoke fail_code
@@ -1402,7 +1402,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 46
         a2 = xkb.XKB_MOD_CTRL
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'c' then
             a0 = 59
             invoke fail_code
@@ -1412,7 +1412,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 71
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         movi @t0, 0xFF95
         if r0 ~= t0 then
             a0 = 60
@@ -1422,7 +1422,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 71
         a2 = xkb.XKB_MOD_MOD2
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         movi @t0, 0xFFB7
         if r0 ~= t0 then
             a0 = 61
@@ -1432,7 +1432,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 71
         a2 = xkb.XKB_MOD_MOD2 + xkb.XKB_MOD_SHIFT
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         movi @t0, 0xFF95
         if r0 ~= t0 then
             a0 = 62
@@ -1443,7 +1443,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 43
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 0x5C then
             a0 = 63
             invoke fail_code
@@ -1452,7 +1452,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 43
         a2 = xkb.XKB_MOD_SHIFT
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= '|' then
             a0 = 64
             invoke fail_code
@@ -1475,7 +1475,7 @@ _start:
         addr.near @a0, rw_km
         addr.near @a1, km_de_txt
         movi @a2, km_de_txt_end - km_de_txt
-        invoke xkb.xkb_compile
+        invoke xkb.compile
         if r0 ~= 1 then
             a0 = 70
             invoke fail_code
@@ -1485,7 +1485,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 21
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'z' then
             a0 = 71
             invoke fail_code
@@ -1494,7 +1494,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 44
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'y' then
             a0 = 72
             invoke fail_code
@@ -1504,7 +1504,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 16
         a2 = xkb.XKB_MOD_MOD5
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= '@' then
             a0 = 73
             invoke fail_code
@@ -1514,7 +1514,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 18
         a2 = xkb.XKB_MOD_MOD5
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         movi @t0, 0x20AC
         if r0 ~= t0 then
             a0 = 74
@@ -1525,7 +1525,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 39
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 0x00F6 then
             a0 = 75
             invoke fail_code
@@ -1534,7 +1534,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 12
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 0x00DF then
             a0 = 76
             invoke fail_code
@@ -1544,7 +1544,7 @@ _start:
         addr.near @a0, rw_km
         addr.near @a1, km_fr_txt
         movi @a2, km_fr_txt_end - km_fr_txt
-        invoke xkb.xkb_compile
+        invoke xkb.compile
         if r0 ~= 1 then
             a0 = 80
             invoke fail_code
@@ -1554,7 +1554,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 16
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'a' then
             a0 = 81
             invoke fail_code
@@ -1562,7 +1562,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 30
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'q' then
             a0 = 82
             invoke fail_code
@@ -1572,7 +1572,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 17
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'z' then
             a0 = 83
             invoke fail_code
@@ -1580,7 +1580,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 44
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'w' then
             a0 = 84
             invoke fail_code
@@ -1590,7 +1590,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 3
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 0x00E9 then
             a0 = 85
             invoke fail_code
@@ -1598,7 +1598,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 3
         a2 = xkb.XKB_MOD_SHIFT
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= '2' then
             a0 = 86
             invoke fail_code
@@ -1606,7 +1606,7 @@ _start:
         addr.near @a0, rw_km
         a1 = 3
         a2 = xkb.XKB_MOD_MOD5
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= '~' then
             a0 = 87
             invoke fail_code
@@ -1616,7 +1616,7 @@ _start:
         addr.near @a0, rw_km
         addr.near @a1, km_dv_txt
         movi @a2, km_dv_txt_end - km_dv_txt
-        invoke xkb.xkb_compile
+        invoke xkb.compile
         if r0 ~= 1 then
             a0 = 90
             invoke fail_code
@@ -1625,14 +1625,14 @@ _start:
         addr.near @a0, rw_km
         a1 = 23
         a2 = 0
-        invoke xkb.xkb_lookup
+        invoke xkb.lookup
         if r0 ~= 'c' then
             a0 = 91
             invoke fail_code
         end
 
         a0 = r0
-        invoke xkb.xkb_sym_to_canon_evdev
+        invoke xkb.sym_to_evdev
         if r0 ~= 46 then
             a0 = 92
             invoke fail_code
@@ -1642,7 +1642,7 @@ _start:
         addr.near @a0, rw_km
         addr.near @a1, km_mg_txt
         movi @a2, km_mg_txt_end - km_mg_txt
-        invoke xkb.xkb_compile
+        invoke xkb.compile
         if r0 ~= 1 then
             a0 = 95
             invoke fail_code
@@ -1652,7 +1652,7 @@ _start:
         a1 = 30
         a2 = 0
         a3 = 0
-        invoke xkb.xkb_lookup_group
+        invoke xkb.lookup_group
         if r0 ~= 'a' then
             a0 = 96
             invoke fail_code
@@ -1662,7 +1662,7 @@ _start:
         a1 = 30
         a2 = xkb.XKB_MOD_SHIFT
         a3 = 0
-        invoke xkb.xkb_lookup_group
+        invoke xkb.lookup_group
         if r0 ~= 'A' then
             a0 = 97
             invoke fail_code
@@ -1672,7 +1672,7 @@ _start:
         a1 = 30
         a2 = 0
         a3 = 1
-        invoke xkb.xkb_lookup_group
+        invoke xkb.lookup_group
         if r0 ~= 'q' then
             a0 = 98
             invoke fail_code
@@ -1682,7 +1682,7 @@ _start:
         a1 = 30
         a2 = xkb.XKB_MOD_SHIFT
         a3 = 1
-        invoke xkb.xkb_lookup_group
+        invoke xkb.lookup_group
         if r0 ~= 'Q' then
             a0 = 99
             invoke fail_code
@@ -1691,7 +1691,7 @@ _start:
         // 2.7: Hex & Uxxxx keysym parsing
         addr.near @a0, ks_0xff0d
         a1 = 6
-        invoke xkb.xkb_parse_keysym
+        invoke xkb.parse_keysym
         movi @t0, 0xFF0D
         if r0 ~= t0 then
             a0 = 100
@@ -1700,7 +1700,7 @@ _start:
 
         addr.near @a0, ks_0x20ac
         a1 = 6
-        invoke xkb.xkb_parse_keysym
+        invoke xkb.parse_keysym
         movi @t0, 0x20AC
         if r0 ~= t0 then
             a0 = 101
@@ -1709,7 +1709,7 @@ _start:
 
         addr.near @a0, ks_u00e9
         a1 = 5
-        invoke xkb.xkb_parse_keysym
+        invoke xkb.parse_keysym
         if r0 ~= 0x00E9 then
             a0 = 102
             invoke fail_code
@@ -1717,7 +1717,7 @@ _start:
 
         addr.near @a0, ks_u1f600
         a1 = 6
-        invoke xkb.xkb_parse_keysym
+        invoke xkb.parse_keysym
         movi @t0, 0x0101F600
         if r0 ~= t0 then
             a0 = 103
@@ -1726,7 +1726,7 @@ _start:
 
         addr.near @a0, ks_bad_hex
         a1 = 6
-        invoke xkb.xkb_parse_keysym
+        invoke xkb.parse_keysym
         if r0 ~= 0 then
             a0 = 104
             invoke fail_code
@@ -1734,7 +1734,7 @@ _start:
 
         addr.near @a0, ks_bad_hi
         a1 = 7
-        invoke xkb.xkb_parse_keysym
+        invoke xkb.parse_keysym
         if r0 ~= 0 then
             a0 = 105
             invoke fail_code
@@ -1742,7 +1742,7 @@ _start:
 
         addr.near @a0, ks_bad_sur
         a1 = 5
-        invoke xkb.xkb_parse_keysym
+        invoke xkb.parse_keysym
         if r0 ~= 0 then
             a0 = 106
             invoke fail_code
@@ -1757,7 +1757,7 @@ _start:
             t0 = sv2
             t0 <<= 3
             a0:32 = mem32[sv0 + t0]
-            invoke xkb.xkb_keysym_to_unicode
+            invoke xkb.keysym_to_unicode
             t0 = sv2
             t0 <<= 3
             t0 += 4
@@ -1778,7 +1778,7 @@ _start:
             t0 = sv2
             t0 <<= 3
             a0:32 = mem32[sv0 + t0]
-            invoke xkb.xkb_sym_to_canon_evdev
+            invoke xkb.sym_to_evdev
             t0 = sv2
             t0 <<= 3
             t0 += 4

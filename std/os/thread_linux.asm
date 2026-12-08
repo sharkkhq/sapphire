@@ -75,7 +75,7 @@ assert RwLock.r_seq == 12
 
 // ---- Callback Contract ----
 
-contract thread_entry_cb
+contract entry_cb
     callback
     inputs    abi.arg0
     outputs   none
@@ -86,8 +86,8 @@ end
 
 // ---- Routine Contracts ----
 
-// hydro: function thread_exit(code: i32)
-contract thread_exit
+// hydro: function exit(code: i32)
+contract exit
     inputs    abi.arg0
     outputs   none
     clobbers  abi.syscall_clobbers, flags
@@ -113,8 +113,8 @@ elseif_arch x86_64
     end
 end
 
-// hydro: function thread_self(): i32
-contract thread_self
+// hydro: function self(): i32
+contract self
     inputs    none
     outputs   abi.ret0
     clobbers  abi.syscall_clobbers, flags
@@ -122,8 +122,8 @@ contract thread_self
     stack_net 0
 end
 
-// hydro: function thread_spawn(fn_ptr: *const u8, arg: u64, stack_top: *u8, ctid_ptr: *u32): i64
-contract thread_spawn
+// hydro: function spawn(fn_ptr: *const u8, arg: u64, stack_top: *u8, ctid_ptr: *u32): i64
+contract spawn
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
@@ -131,8 +131,8 @@ contract thread_spawn
     stack_net 0
 end
 
-// hydro: function thread_join(ctid_ptr: *u32): i64
-contract thread_join
+// hydro: function join(ctid_ptr: *u32): i64
+contract join
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
@@ -263,8 +263,8 @@ end
 
 region text, align=16
 
-// thread_exit(arg0=code) — terminates ONLY the calling thread (SYS_EXIT, not SYS_EXIT_GROUP)
-thread_exit:
+// exit(arg0=code) — terminates ONLY the calling thread (SYS_EXIT, not SYS_EXIT_GROUP)
+exit:
     do
         if_arch x86
             sys_trap sys.SYS_EXIT
@@ -281,21 +281,21 @@ _thread_trampoline:
             xor ebp, ebp
             mov rax, [rsp]
             mov rdi, [rsp + 8]
-            call rax // advise:contract thread_entry_cb
+            call rax // advise:contract entry_cb
             xor edi, edi
-            jmp thread_exit
+            jmp exit
         elseif_arch aarch64
             mov x29, 0
             mov x30, 0
             ldp x9, x0, [sp]
-            blr x9 // advise:contract thread_entry_cb
+            blr x9 // advise:contract entry_cb
             mov x0, 0
-            b thread_exit
+            b exit
         end
     end
 
-// thread_self() -> ret0=tid (Linux kernel thread ID via SYS_GETTID)
-thread_self:
+// self() -> ret0=tid (Linux kernel thread ID via SYS_GETTID)
+self:
     do
         if_arch x86
             sys_trap sys.SYS_GETTID
@@ -305,8 +305,8 @@ thread_self:
         ret
     end
 
-// thread_spawn(arg0=fn_ptr, arg1=arg, arg2=stack_top, arg3=ctid_ptr) -> ret0=tid (>0) or -errno
-thread_spawn:
+// spawn(arg0=fn_ptr, arg1=arg, arg2=stack_top, arg3=ctid_ptr) -> ret0=tid (>0) or -errno
+spawn:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0
@@ -361,9 +361,9 @@ thread_spawn:
         ret
     end
 
-// thread_join(arg0=ctid_ptr) -> ret0=0 on success or -errno
+// join(arg0=ctid_ptr) -> ret0=0 on success or -errno
 // Waits until kernel CLONE_CHILD_CLEARTID clears *ctid_ptr to 0 and wakes via non-private FUTEX_WAKE.
-thread_join:
+join:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0

@@ -4,13 +4,13 @@
 // Zero libc, zero hidden globals, 0 bytes emitted on import, 100% contract-verified.
 //
 // Matches std/os/net_linux.asm core surface:
-//   net_tcp_listen(ipv4_net_u32, port_host_u16, backlog) -> listen_fd or -errno
-//   net_tcp_accept(listen_fd, nonblock_flag)             -> client_fd or -errno
-//   net_tcp_connect(ipv4_net_u32, port_host_u16)         -> sock_fd or -errno
-//   net_send_all(fd, buf, len)                           -> bytes sent or -errno
-//   net_recv_some(fd, buf, len)                          -> bytes read, 0=EOF, or -errno
-//   net_getsockname_port(fd)                             -> host-order u16 port or -errno
-//   net_set_nonblock(fd)                                 -> 0 or -errno
+//   tcp_listen(ipv4_net_u32, port_host_u16, backlog) -> listen_fd or -errno
+//   tcp_accept(listen_fd, nonblock_flag)             -> client_fd or -errno
+//   tcp_connect(ipv4_net_u32, port_host_u16)         -> sock_fd or -errno
+//   send_all(fd, buf, len)                           -> bytes sent or -errno
+//   recv_some(fd, buf, len)                          -> bytes read, 0=EOF, or -errno
+//   local_port(fd)                             -> host-order u16 port or -errno
+//   set_nonblock(fd)                                 -> 0 or -errno
 
 import "../abi/darwin.asm" as dar
 import "../net/http.asm" as http
@@ -20,7 +20,7 @@ import "kqueue_darwin.asm" as kq
 
 if_abi darwin_a64
 
-contract net_set_nonblock
+contract set_nonblock
     inputs    x0
     outputs   x0
     clobbers  x1, x2, x9, x16, flags
@@ -28,7 +28,7 @@ contract net_set_nonblock
     stack_net 0
 end
 
-contract net_getsockname_port
+contract local_port
     inputs    x0
     outputs   x0
     clobbers  x1, x2, x9, x16, flags
@@ -36,7 +36,7 @@ contract net_getsockname_port
     stack_net 0
 end
 
-contract net_tcp_listen
+contract tcp_listen
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x5, x9, x16, flags
@@ -44,7 +44,7 @@ contract net_tcp_listen
     stack_net 0
 end
 
-contract net_tcp_accept
+contract tcp_accept
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, x9, x16, flags
@@ -52,7 +52,7 @@ contract net_tcp_accept
     stack_net 0
 end
 
-contract net_tcp_connect
+contract tcp_connect
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x3, x9, x16, flags
@@ -60,7 +60,7 @@ contract net_tcp_connect
     stack_net 0
 end
 
-contract net_send_all
+contract send_all
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x5, x9, x16, flags
@@ -68,7 +68,7 @@ contract net_send_all
     stack_net 0
 end
 
-contract net_recv_some
+contract recv_some
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x5, x9, x16, flags
@@ -76,7 +76,7 @@ contract net_recv_some
     stack_net 0
 end
 
-contract net_resolve_ipv4
+contract resolve_ipv4
     inputs    x0
     outputs   x0
     clobbers  x1..x16, flags
@@ -86,9 +86,9 @@ end
 
 region text, align=16
 
-// net_set_nonblock(x0=fd) -> x0=0 or -errno
+// set_nonblock(x0=fd) -> x0=0 or -errno
 align 4
-net_set_nonblock:
+set_nonblock:
     mov x9, x0
     mov x1, dar.F_GETFL
     mov x2, 0
@@ -107,9 +107,9 @@ net_set_nonblock:
     neg x0, x0
     ret
 
-// net_getsockname_port(x0=fd) -> x0=host_u16_port or -errno
+// local_port(x0=fd) -> x0=host_u16_port or -errno
 align 4
-net_getsockname_port:
+local_port:
     frame locals(sa: dar.SockAddrIn, slen: u32), align 16
         mov w9, dar.SockAddrIn.SIZE
         str w9, [sp, frame.slen]
@@ -127,9 +127,9 @@ net_getsockname_port:
     end
     ret
 
-// net_tcp_listen(x0=ipv4_net_u32, x1=port_host_u16, x2=backlog) -> x0=listen_fd or -errno
+// tcp_listen(x0=ipv4_net_u32, x1=port_host_u16, x2=backlog) -> x0=listen_fd or -errno
 align 4
-net_tcp_listen:
+tcp_listen:
     frame save x19..x22, x29, x30, locals(sa: dar.SockAddrIn, one: u32), align 16
         mov w19, w0                     // ipv4_net
         mov w20, w1                     // port_host
@@ -194,9 +194,9 @@ net_tcp_listen:
     end
     ret
 
-// net_tcp_accept(x0=listen_fd, x1=nonblock_flag) -> x0=client_fd or -errno
+// tcp_accept(x0=listen_fd, x1=nonblock_flag) -> x0=client_fd or -errno
 align 4
-net_tcp_accept:
+tcp_accept:
     frame save x19, x20, x29, x30, align 16
         mov x19, x0
         mov x20, x1
@@ -209,7 +209,7 @@ net_tcp_accept:
         b.cs .ta_chk
         cbz x20, .ta_done
         mov x19, x0
-        bl net_set_nonblock
+        bl set_nonblock
         mov x0, x19
         b .ta_done
     .ta_chk:
@@ -220,9 +220,9 @@ net_tcp_accept:
     end
     ret
 
-// net_tcp_connect(x0=ipv4_net_u32, x1=port_host_u16) -> x0=sock_fd or -errno
+// tcp_connect(x0=ipv4_net_u32, x1=port_host_u16) -> x0=sock_fd or -errno
 align 4
-net_tcp_connect:
+tcp_connect:
     frame save x19..x21, x29, x30, locals(sa: dar.SockAddrIn), align 16
         mov w19, w0                     // ipv4_net
         mov w20, w1                     // port_host
@@ -268,9 +268,9 @@ net_tcp_connect:
     end
     ret
 
-// net_send_all(x0=fd, x1=buf, x2=len) -> x0=total_sent or -errno
+// send_all(x0=fd, x1=buf, x2=len) -> x0=total_sent or -errno
 align 4
-net_send_all:
+send_all:
     frame save x19..x22, align 16
         mov x19, x0                     // fd
         mov x20, x1                     // cur ptr
@@ -302,9 +302,9 @@ net_send_all:
     end
     ret
 
-// net_recv_some(x0=fd, x1=buf, x2=len) -> x0=bytes_read (0=EOF) or -errno
+// recv_some(x0=fd, x1=buf, x2=len) -> x0=bytes_read (0=EOF) or -errno
 align 4
-net_recv_some:
+recv_some:
     mov x9, x0
 .nr_retry:
     mov x0, x9
@@ -326,10 +326,10 @@ end
 // Optional DNS resolver region (`emit net.dns_text` alongside `http.text`, `dns.text`, `kq.text`)
 region dns_text, align=16
 
-// net_resolve_ipv4(x0=host_cstr) -> x0=net-order IPv4 u32 (0..0xffffffff) or -1 on error
+// resolve_ipv4(x0=host_cstr) -> x0=net-order IPv4 u32 (0..0xffffffff) or -1 on error
 // Handles "localhost", dotted-quad IPv4 directly, or live UDP DNS A-record query to 1.1.1.1:53 (2s kqueue timeout).
 align 4
-net_resolve_ipv4:
+resolve_ipv4:
     frame save x19..x22, x29, x30, locals(pkt: u8[512], resp: u8[512], sa: dar.SockAddrIn, kev: dar.Kevent), align 16
         mov x19, x0
         mov x1, 0
@@ -408,19 +408,19 @@ net_resolve_ipv4:
         b.cs .r_fail_fd
 
         // Wait up to 2000 ms for UDP reply via XNU kqueue
-        bl kq.kq_create
+        bl kq.create
         cmp x0, 0
         b.lt .r_fail_fd
         mov x22, x0                     // kq_fd
         mov x1, x21
         mov x2, 0
-        bl kq.kq_add_read
+        bl kq.add_read
         cbnz x0, .r_fail_kq
         mov x0, x22
         add x1, sp, frame.kev
         mov x2, 1
         mov x3, 2000                    // 2000 ms timeout
-        bl kq.kq_wait_ms
+        bl kq.wait_ms
         mov x20, x0
         mov x0, x22
         bl dos.close

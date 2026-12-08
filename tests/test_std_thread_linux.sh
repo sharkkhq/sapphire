@@ -154,7 +154,7 @@ worker_align_sleep:
                 stp q0, q1, [sp]
             end
             invoke sleep_5ms
-            invoke thr.thread_self
+            invoke thr.self
             mem64[s_out] = r0
         end
         ret
@@ -371,7 +371,7 @@ _start:
         a1 = 0
         addr.near @a2, rw_stk0_top
         addr.near @a3, rw_ctid0
-        invoke thr.thread_spawn
+        invoke thr.spawn
         movi @t0, -sys.EINVAL
         if r0 ~= t0 then
             a0 = 1
@@ -382,7 +382,7 @@ _start:
         a1 = 0
         a2 = 16                         // < 32
         addr.near @a3, rw_ctid0
-        invoke thr.thread_spawn
+        invoke thr.spawn
         movi @t0, -sys.EINVAL
         if r0 ~= t0 then
             a0 = 2
@@ -394,7 +394,7 @@ _start:
         addr.near @a2, rw_stk0_top
         addr.near @a3, rw_ctid0
         a3 += 1                         // misaligned ctid
-        invoke thr.thread_spawn
+        invoke thr.spawn
         movi @t0, -sys.EINVAL
         if r0 ~= t0 then
             a0 = 3
@@ -402,14 +402,14 @@ _start:
         end
 
         // A2: Spawn delayed worker on private BSS ctid (forces parent to park in FUTEX_WAIT)
-        invoke thr.thread_self
+        invoke thr.self
         sv0 = r0                        // main_tid
 
         addr.near @a0, worker_align_sleep
         addr.near @a1, rw_w1_tid
         addr.near @a2, rw_stk0_top
         addr.near @a3, rw_ctid0
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 4
             invoke fail_code
@@ -417,7 +417,7 @@ _start:
         sv1 = r0                        // child_tid
 
         addr.near @a0, rw_ctid0
-        invoke thr.thread_join
+        invoke thr.join
         if r0 ~= 0 then
             a0 = 5
             invoke fail_code
@@ -458,7 +458,7 @@ _start:
         addr.near @a1, rw_w1_tid
         addr.near @a2, rw_stk0_top
         a3 = sv2
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 9
             invoke fail_code
@@ -466,7 +466,7 @@ _start:
         sv1 = r0
 
         a0 = sv2
-        invoke thr.thread_join
+        invoke thr.join
         if r0 ~= 0 then
             a0 = 10
             invoke fail_code
@@ -498,13 +498,13 @@ _start:
             addr.near @a1, rw_fast_flag
             addr.near @a2, rw_stk0_top
             addr.near @a3, rw_ctid0
-            invoke thr.thread_spawn
+            invoke thr.spawn
             if r0 <=s 0 then
                 a0 = 12
                 invoke fail_code
             end
             addr.near @a0, rw_ctid0
-            invoke thr.thread_join
+            invoke thr.join
             if r0 ~= 0 then
                 a0 = 13
                 invoke fail_code
@@ -530,7 +530,7 @@ _start:
         a1 = 0
         addr.near @a2, rw_stk0_top
         addr.near @a3, rw_ctid0
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 20
             invoke fail_code
@@ -539,7 +539,7 @@ _start:
         a1 = 0
         addr.near @a2, rw_stk1_top
         addr.near @a3, rw_ctid1
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 21
             invoke fail_code
@@ -548,7 +548,7 @@ _start:
         a1 = 0
         addr.near @a2, rw_stk2_top
         addr.near @a3, rw_ctid2
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 22
             invoke fail_code
@@ -557,7 +557,7 @@ _start:
         a1 = 0
         addr.near @a2, rw_stk3_top
         addr.near @a3, rw_ctid3
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 23
             invoke fail_code
@@ -588,13 +588,13 @@ _start:
         invoke sync.mutex_unlock
 
         addr.near @a0, rw_ctid0
-        invoke thr.thread_join
+        invoke thr.join
         addr.near @a0, rw_ctid1
-        invoke thr.thread_join
+        invoke thr.join
         addr.near @a0, rw_ctid2
-        invoke thr.thread_join
+        invoke thr.join
         addr.near @a0, rw_ctid3
-        invoke thr.thread_join
+        invoke thr.join
 
         addr.near @t0, rw_cv_woken
         t0 = mem64[t0]
@@ -627,7 +627,7 @@ _start:
         a1 = 1
         addr.near @a2, rw_stk0_top
         addr.near @a3, rw_ctid0
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 32
             invoke fail_code
@@ -636,7 +636,7 @@ _start:
         a1 = 2
         addr.near @a2, rw_stk1_top
         addr.near @a3, rw_ctid1
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 33
             invoke fail_code
@@ -645,7 +645,7 @@ _start:
         a1 = 3
         addr.near @a2, rw_stk2_top
         addr.near @a3, rw_ctid2
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 34
             invoke fail_code
@@ -694,11 +694,11 @@ _start:
         end
 
         addr.near @a0, rw_ctid0
-        invoke thr.thread_join
+        invoke thr.join
         addr.near @a0, rw_ctid1
-        invoke thr.thread_join
+        invoke thr.join
         addr.near @a0, rw_ctid2
-        invoke thr.thread_join
+        invoke thr.join
 
         // Every epoch 0..31 MUST have had exactly 1 leader!
         addr.near @sv1, rw_bar_leaders
@@ -769,7 +769,7 @@ _start:
         a1 = 0
         addr.near @a2, rw_stk0_top
         addr.near @a3, rw_ctid0
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 46
             invoke fail_code
@@ -778,7 +778,7 @@ _start:
         a1 = 0
         addr.near @a2, rw_stk1_top
         addr.near @a3, rw_ctid1
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 47
             invoke fail_code
@@ -787,7 +787,7 @@ _start:
         a1 = 0
         addr.near @a2, rw_stk2_top
         addr.near @a3, rw_ctid2
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 48
             invoke fail_code
@@ -796,20 +796,20 @@ _start:
         a1 = 0
         addr.near @a2, rw_stk3_top
         addr.near @a3, rw_ctid3
-        invoke thr.thread_spawn
+        invoke thr.spawn
         if r0 <=s 0 then
             a0 = 49
             invoke fail_code
         end
 
         addr.near @a0, rw_ctid0
-        invoke thr.thread_join
+        invoke thr.join
         addr.near @a0, rw_ctid1
-        invoke thr.thread_join
+        invoke thr.join
         addr.near @a0, rw_ctid2
-        invoke thr.thread_join
+        invoke thr.join
         addr.near @a0, rw_ctid3
-        invoke thr.thread_join
+        invoke thr.join
 
         addr.near @t0, rw_rw_a
         t0 = mem64[t0]

@@ -404,7 +404,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             len_s = res
             if len_s == 0 then
                 a0 = 30
@@ -439,7 +439,7 @@ _start:
             addr.near @a1, env_xdg_rel
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res == 0 then
                 a0 = 33
                 invoke fail_code
@@ -457,7 +457,7 @@ _start:
             addr.near @a1, env_xdg_empty
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res == 0 then
                 a0 = 35
                 invoke fail_code
@@ -475,7 +475,7 @@ _start:
             addr.near @a1, env_home_only
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res == 0 then
                 a0 = 37
                 invoke fail_code
@@ -493,7 +493,7 @@ _start:
             addr.near @a1, env_empty
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res ~= 0 then
                 a0 = 39
                 invoke fail_code
@@ -504,7 +504,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res ~= 0 then
                 a0 = 40
                 invoke fail_code
@@ -513,7 +513,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res ~= 0 then
                 a0 = 41
                 invoke fail_code
@@ -522,7 +522,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res ~= 0 then
                 a0 = 42
                 invoke fail_code
@@ -531,7 +531,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res ~= 0 then
                 a0 = 43
                 invoke fail_code
@@ -540,7 +540,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res ~= 0 then
                 a0 = 44
                 invoke fail_code
@@ -549,7 +549,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res ~= 0 then
                 a0 = 45
                 invoke fail_code
@@ -560,7 +560,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             a3 = len_s
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res ~= 0 then
                 a0 = 46
                 invoke fail_code
@@ -569,7 +569,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             a3 = 4
-            invoke cfg.config_dir_resolve
+            invoke cfg.resolve
             if res ~= 0 then
                 a0 = 47
                 invoke fail_code
@@ -584,7 +584,7 @@ _start:
             addr.near @a1, env_home_only
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_ensure
+            invoke cfg.ensure
             len_s = res
             if len_s == 0 then
                 a0 = 50
@@ -617,7 +617,7 @@ _start:
             addr.near @a1, env_home_only
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_ensure
+            invoke cfg.ensure
             if res ~= len_s then
                 a0 = 53
                 invoke fail_code
@@ -628,7 +628,7 @@ _start:
             addr.near @a1, env_xdg_clash
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_ensure
+            invoke cfg.ensure
             if res ~= 0 then
                 a0 = 54
                 invoke fail_code
@@ -639,7 +639,7 @@ _start:
             addr.near @a1, env_xdg_abs
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke cfg.config_dir_ensure
+            invoke cfg.ensure
             if res ~= 0 then
                 a0 = 55
                 invoke fail_code

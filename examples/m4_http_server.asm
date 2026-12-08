@@ -152,7 +152,7 @@ _start:
 
         add x0, sp, frame.arena
         add x1, sp, frame.slab
-        bl gmem.gpu_arena_init
+        bl gmem.arena_init
         cbnz x0, .fail
 
         add x0, sp, frame.arena
@@ -160,7 +160,7 @@ _start:
         mov x2, 64
         mov w3, gt.GPU_MEM_CMD_BUFFER
         add x4, sp, frame.b_ib
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .fail
 
         add x0, sp, frame.arena
@@ -168,7 +168,7 @@ _start:
         mov x2, 64
         mov w3, gt.GPU_MEM_STORAGE_BUF
         add x4, sp, frame.b_fb
-        bl gmem.gpu_arena_alloc
+        bl gmem.arena_alloc
         cbnz x0, .fail
 
         adr x9, sh_msl
@@ -216,24 +216,24 @@ _start:
         movk w0, 0x0100, lsl 16         // 127.0.0.1
         ldr x1, [sp, frame.port]
         mov x2, 16
-        bl net.net_tcp_listen
+        bl net.tcp_listen
         cmp x0, 0
         b.lt .fail
         str x0, [sp, frame.lfd]
 
-        bl net.net_getsockname_port
+        bl net.local_port
         cmp x0, 0
         b.le .fail
         bl print_port_line
 
-        bl kq.kq_create
+        bl kq.create
         cmp x0, 0
         b.lt .fail
         str x0, [sp, frame.kqfd]
 
         ldr x1, [sp, frame.lfd]
         mov x2, 1
-        bl kq.kq_add_read
+        bl kq.add_read
         cbnz x0, .fail
 
         // 4. Main kqueue HTTP/1.1 accept + dispatch loop
@@ -242,13 +242,13 @@ _start:
         add x1, sp, frame.kev
         mov x2, 1
         mov x3, -1                      // block until incoming connection
-        bl kq.kq_wait_ms
+        bl kq.wait_ms
         cmp x0, 1
         b.lt .srv_loop
 
         ldr x0, [sp, frame.lfd]
         mov x1, 0
-        bl net.net_tcp_accept
+        bl net.tcp_accept
         cmp x0, 0
         b.lt .srv_loop
         str x0, [sp, frame.cfd]
@@ -256,7 +256,7 @@ _start:
         // Read HTTP request into rx_buf (x19)
         mov x1, x19
         mov x2, 4095
-        bl net.net_recv_some
+        bl net.recv_some
         cmp x0, 0
         b.le .close_client
         mov x23, x0                     // req bytes
@@ -385,7 +385,7 @@ _start:
         mov x2, x0
         ldr x0, [sp, frame.cfd]
         mov x1, x21
-        bl net.net_send_all
+        bl net.send_all
 
     .close_client:
         ldr x0, [sp, frame.cfd]

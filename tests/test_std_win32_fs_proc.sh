@@ -564,7 +564,7 @@ if_arch aarch64
             mov x1, 0
             add x2, sp, frame.tmpb
             mov x3, 260
-            bl cfg.config_dir_resolve
+            bl cfg.resolve
             cbz x0, .ok49
             mov w0, 49
             bl fail
@@ -573,7 +573,7 @@ if_arch aarch64
             mov x1, 0
             add x2, sp, frame.tmpb
             mov x3, 260
-            bl cfg.config_dir_resolve
+            bl cfg.resolve
             cbnz x0, .ok50
             mov w0, 50
             bl fail
@@ -1084,7 +1084,7 @@ elseif_arch x86_64
             xor edx, edx
             lea r8, [rsp + frame.tmpb]
             mov r9d, 260
-            call cfg.config_dir_resolve
+            call cfg.resolve
             test rax, rax
             jz .ok49
             mov ecx, 49
@@ -1094,7 +1094,7 @@ elseif_arch x86_64
             xor edx, edx
             lea r8, [rsp + frame.tmpb]
             mov r9d, 260
-            call cfg.config_dir_resolve
+            call cfg.resolve
             test rax, rax
             jnz .ok50
             mov ecx, 50

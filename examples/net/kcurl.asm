@@ -56,14 +56,14 @@ _start:
 
     // Resolve host (localhost / IPv4 / live RFC 1035 UDP DNS!)
     mov rdi, r13
-    call net.net_resolve_ipv4
+    call net.resolve_ipv4
     test rax, rax
     js .err_dns
 
     // Connect TCP
     mov edi, eax
     mov esi, r14d
-    call net.net_tcp_connect
+    call net.tcp_connect
     test rax, rax
     js .err_conn
     mov r12, rax                    // sock_fd
@@ -87,7 +87,7 @@ _start:
     mov rdi, r12
     lea rsi, [rel g_req_buf]
     mov rdx, rax
-    call net.net_send_all
+    call net.send_all
     test rax, rax
     js .err_conn
 
@@ -100,7 +100,7 @@ _start:
     mov rdi, r12
     lea rsi, [rel g_resp_buf]
     add rsi, r14
-    call net.net_recv_some
+    call net.recv_some
     test rax, rax
     jle .rx_done
     add r14, rax

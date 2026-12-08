@@ -4,12 +4,12 @@
 //
 // Supported on BOTH x86_64 and aarch64!
 // Provides clean zero-dependency socket helpers:
-//   net_tcp_listen(ipv4_net_u32, port_host_u16, backlog) -> listen_fd or -errno
-//   net_tcp_accept(listen_fd, nonblock_flag)             -> client_fd or -errno
-//   net_tcp_connect(ipv4_net_u32, port_host_u16)         -> sock_fd or -errno
-//   net_send_all(fd, buf, len)                           -> bytes sent or -errno
-//   net_recv_some(fd, buf, len)                          -> bytes read, 0=EOF, or -errno
-//   net_resolve_ipv4(host_cstr)                          -> net-order IPv4 u32 or -1
+//   tcp_listen(ipv4_net_u32, port_host_u16, backlog) -> listen_fd or -errno
+//   tcp_accept(listen_fd, nonblock_flag)             -> client_fd or -errno
+//   tcp_connect(ipv4_net_u32, port_host_u16)         -> sock_fd or -errno
+//   send_all(fd, buf, len)                           -> bytes sent or -errno
+//   recv_some(fd, buf, len)                          -> bytes read, 0=EOF, or -errno
+//   resolve_ipv4(host_cstr)                          -> net-order IPv4 u32 or -1
 //     (handles "localhost", dotted-quad IPv4 directly, or live UDP DNS A-record query to 1.1.1.1:53)
 
 import "../abi/linux.asm" as sys
@@ -22,42 +22,42 @@ if_arch x86
 end
 
 if_arch x86_64
-    contract net_tcp_listen
+    contract tcp_listen
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 96
         stack_net 0
     end
-    contract net_tcp_accept
+    contract tcp_accept
         inputs    rdi, rsi
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 32
         stack_net 0
     end
-    contract net_tcp_connect
+    contract tcp_connect
         inputs    rdi, rsi
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 80
         stack_net 0
     end
-    contract net_send_all
+    contract send_all
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 48
         stack_net 0
     end
-    contract net_recv_some
+    contract recv_some
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 16
         stack_net 0
     end
-    contract net_resolve_ipv4
+    contract resolve_ipv4
         inputs    rdi
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -65,42 +65,42 @@ if_arch x86_64
         stack_net 0
     end
 elseif_arch aarch64
-    contract net_tcp_listen
+    contract tcp_listen
         inputs    x0, x1, x2
         outputs   x0
         clobbers  x0..x12, flags
         stack_max 96
         stack_net 0
     end
-    contract net_tcp_accept
+    contract tcp_accept
         inputs    x0, x1
         outputs   x0
         clobbers  x0..x10, flags
         stack_max 32
         stack_net 0
     end
-    contract net_tcp_connect
+    contract tcp_connect
         inputs    x0, x1
         outputs   x0
         clobbers  x0..x12, flags
         stack_max 80
         stack_net 0
     end
-    contract net_send_all
+    contract send_all
         inputs    x0, x1, x2
         outputs   x0
         clobbers  x0..x12, flags
         stack_max 48
         stack_net 0
     end
-    contract net_recv_some
+    contract recv_some
         inputs    x0, x1, x2
         outputs   x0
         clobbers  x0..x10, flags
         stack_max 16
         stack_net 0
     end
-    contract net_resolve_ipv4
+    contract resolve_ipv4
         inputs    x0
         outputs   x0
         clobbers  x0..x15, flags
@@ -113,9 +113,9 @@ end
 
 region text
 if_arch x86_64
-    // net_tcp_listen(rdi=ipv4_net_u32, rsi=port_host_u16, rdx=backlog) -> rax=fd or -errno
+    // tcp_listen(rdi=ipv4_net_u32, rsi=port_host_u16, rdx=backlog) -> rax=fd or -errno
     align 16
-    net_tcp_listen:
+    tcp_listen:
         frame save rbx, r12, r13, r14, locals(sa: sys.SockAddrIn, one: u32), align 16
             mov r12d, edi               // ipv4_net
             mov r13d, esi               // port_host
@@ -172,9 +172,9 @@ if_arch x86_64
         end
         ret
 
-    // net_tcp_accept(rdi=listen_fd, rsi=nonblock_bool) -> rax=client_fd or -errno (sets TCP_NODELAY)
+    // tcp_accept(rdi=listen_fd, rsi=nonblock_bool) -> rax=client_fd or -errno (sets TCP_NODELAY)
     align 16
-    net_tcp_accept:
+    tcp_accept:
         frame save rbx, locals(one: u32), align 16
             mov ecx, sys.SOCK_CLOEXEC
             test esi, esi
@@ -199,9 +199,9 @@ if_arch x86_64
         end
         ret
 
-    // net_tcp_connect(rdi=ipv4_net_u32, rsi=port_host_u16) -> rax=fd or -errno (sets TCP_NODELAY)
+    // tcp_connect(rdi=ipv4_net_u32, rsi=port_host_u16) -> rax=fd or -errno (sets TCP_NODELAY)
     align 16
-    net_tcp_connect:
+    tcp_connect:
         frame save rbx, r12, r13, locals(sa: sys.SockAddrIn, one: u32), align 16
             mov r12d, edi
             mov r13d, esi
@@ -247,9 +247,9 @@ if_arch x86_64
         end
         ret
 
-    // net_send_all(rdi=fd, rsi=buf, rdx=len) -> rax=total_sent or -errno (uses MSG_NOSIGNAL!)
+    // send_all(rdi=fd, rsi=buf, rdx=len) -> rax=total_sent or -errno (uses MSG_NOSIGNAL!)
     align 16
-    net_send_all:
+    send_all:
         frame save rbx, r12, r13, r14, align 16
             mov rbx, rdi                // fd
             mov r12, rsi                // cur
@@ -284,9 +284,9 @@ if_arch x86_64
         end
         ret
 
-    // net_recv_some(rdi=fd, rsi=buf, rdx=len) -> rax=bytes_read, 0=EOF, or -errno
+    // recv_some(rdi=fd, rsi=buf, rdx=len) -> rax=bytes_read, 0=EOF, or -errno
     align 16
-    net_recv_some:
+    recv_some:
         frame align 16
             xor ecx, ecx
             xor r8d, r8d
@@ -295,9 +295,9 @@ if_arch x86_64
         end
         ret
 
-    // net_resolve_ipv4(rdi=host_cstr) -> rax=net-order u32 IPv4 or -1
+    // resolve_ipv4(rdi=host_cstr) -> rax=net-order u32 IPv4 or -1
     align 16
-    net_resolve_ipv4:
+    resolve_ipv4:
         frame save rbx, r12, r13, locals(pkt: u8[512], resp: u8[512], sa: sys.SockAddrIn, pfd: sys.PollFd), align 16
             mov r12, rdi
             // Compute length
@@ -400,7 +400,7 @@ if_arch x86_64
 
 elseif_arch aarch64
     align 4
-    net_tcp_listen:
+    tcp_listen:
         frame save x19, x20, x21, x22, x30, locals(sa: sys.SockAddrIn, one: u32), align 16
             mov w19, w0
             mov w20, w1
@@ -455,7 +455,7 @@ elseif_arch aarch64
         ret
 
     align 4
-    net_tcp_accept:
+    tcp_accept:
         frame save x30, align 16
             movi x3, sys.SOCK_CLOEXEC
             cbz w1, .go
@@ -469,7 +469,7 @@ elseif_arch aarch64
         ret
 
     align 4
-    net_tcp_connect:
+    tcp_connect:
         frame save x19, x20, x21, x30, locals(sa: sys.SockAddrIn), align 16
             mov w19, w0
             mov w20, w1
@@ -507,7 +507,7 @@ elseif_arch aarch64
         ret
 
     align 4
-    net_send_all:
+    send_all:
         frame save x19, x20, x21, x22, x30, align 16
             mov x19, x0
             mov x20, x1
@@ -542,7 +542,7 @@ elseif_arch aarch64
         ret
 
     align 4
-    net_recv_some:
+    recv_some:
         frame save x30, align 16
             mov x3, 0
             mov x4, 0
@@ -552,7 +552,7 @@ elseif_arch aarch64
         ret
 
     align 4
-    net_resolve_ipv4:
+    resolve_ipv4:
         frame save x19, x20, x21, x30, locals(pkt: u8[512], resp: u8[512], sa: sys.SockAddrIn, pfd: sys.PollFd), align 16
             mov x19, x0
             mov x1, 0

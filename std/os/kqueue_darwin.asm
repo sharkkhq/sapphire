@@ -4,17 +4,17 @@
 // Zero libc, zero hidden globals, 0 bytes emitted on import, 100% contract-verified.
 //
 // Provides:
-//   kq_create()                                       -> kq_fd or -errno
-//   kq_ctl(kq_fd, ident, filter, flags, data, udata)  -> 0 or -errno
-//   kq_add_read(kq_fd, fd, udata)                     -> 0 or -errno
-//   kq_add_timer_ms(kq_fd, timer_id, ms, udata)       -> 0 or -errno (oneshot ms timer)
-//   kq_wait_ms(kq_fd, events_out, max_events, ms)     -> ready_count or -errno (-1 ms = block forever)
+//   create()                                       -> kq_fd or -errno
+//   ctl(kq_fd, ident, filter, flags, data, udata)  -> 0 or -errno
+//   add_read(kq_fd, fd, udata)                     -> 0 or -errno
+//   add_timer_ms(kq_fd, timer_id, ms, udata)       -> 0 or -errno (oneshot ms timer)
+//   wait_ms(kq_fd, events_out, max_events, ms)     -> ready_count or -errno (-1 ms = block forever)
 
 import "../abi/darwin.asm" as dar
 
 if_abi darwin_a64
 
-contract kq_create
+contract create
     inputs    none
     outputs   x0
     clobbers  x16, flags
@@ -22,7 +22,7 @@ contract kq_create
     stack_net 0
 end
 
-contract kq_ctl
+contract ctl
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x5, x9, x16, flags
@@ -30,7 +30,7 @@ contract kq_ctl
     stack_net 0
 end
 
-contract kq_add_read
+contract add_read
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x5, x9, x16, flags
@@ -38,7 +38,7 @@ contract kq_add_read
     stack_net 0
 end
 
-contract kq_add_timer_ms
+contract add_timer_ms
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x5, x9, x16, flags
@@ -46,7 +46,7 @@ contract kq_add_timer_ms
     stack_net 0
 end
 
-contract kq_wait_ms
+contract wait_ms
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x5, x9..x11, x16, flags
@@ -56,9 +56,9 @@ end
 
 region text, align=16
 
-// kq_create() -> x0=kq_fd or -errno
+// create() -> x0=kq_fd or -errno
 align 4
-kq_create:
+create:
     mov x16, dar.SYS_KQUEUE
     svc 0x80
     b.cs .kqc_err
@@ -67,9 +67,9 @@ kq_create:
     neg x0, x0
     ret
 
-// kq_ctl(x0=kq_fd, x1=ident, x2=filter, x3=flags, x4=data, x5=udata) -> x0=0 or -errno
+// ctl(x0=kq_fd, x1=ident, x2=filter, x3=flags, x4=data, x5=udata) -> x0=0 or -errno
 align 4
-kq_ctl:
+ctl:
     frame locals(kev: dar.Kevent), align 16
         str x1, [sp, frame.kev + dar.Kevent.ident]
         strh w2, [sp, frame.kev + dar.Kevent.filter]
@@ -95,27 +95,27 @@ kq_ctl:
     end
     ret
 
-// kq_add_read(x0=kq_fd, x1=fd, x2=udata) -> x0=0 or -errno
+// add_read(x0=kq_fd, x1=fd, x2=udata) -> x0=0 or -errno
 align 4
-kq_add_read:
+add_read:
     mov x5, x2
     mov x2, dar.EVFILT_READ
     mov x3, dar.EV_ADD | dar.EV_ENABLE
     mov x4, 0
-    b kq_ctl
+    b ctl
 
-// kq_add_timer_ms(x0=kq_fd, x1=timer_id, x2=period_ms, x3=udata) -> x0=0 or -errno
+// add_timer_ms(x0=kq_fd, x1=timer_id, x2=period_ms, x3=udata) -> x0=0 or -errno
 align 4
-kq_add_timer_ms:
+add_timer_ms:
     mov x5, x3
     mov x4, x2
     mov x2, dar.EVFILT_TIMER
     mov x3, dar.EV_ADD | dar.EV_ENABLE | dar.EV_ONESHOT
-    b kq_ctl
+    b ctl
 
-// kq_wait_ms(x0=kq_fd, x1=Kevent* events_out, x2=max_events, x3=timeout_ms_or_neg1) -> x0=count or -errno
+// wait_ms(x0=kq_fd, x1=Kevent* events_out, x2=max_events, x3=timeout_ms_or_neg1) -> x0=count or -errno
 align 4
-kq_wait_ms:
+wait_ms:
     frame locals(ts: dar.Timespec), align 16
         mov x9, x0                      // kq_fd
         mov x10, x1                     // events_out

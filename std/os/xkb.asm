@@ -108,8 +108,8 @@ assert XkbKeymap.types    == 18696
 
 // ---- Public Contracts ----
 
-// hydro: function xkb_compile(km: *XkbKeymap, text: *const u8, len: usize): bool
-contract xkb_compile
+// hydro: function compile(km: *XkbKeymap, text: *const u8, len: usize): bool
+contract compile
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -117,8 +117,8 @@ contract xkb_compile
     stack_net 0
 end
 
-// hydro: function xkb_lookup_group(km: *const XkbKeymap, evdev_key: u32, mods: u32, group: u32): u32
-contract xkb_lookup_group
+// hydro: function lookup_group(km: *const XkbKeymap, evdev_key: u32, mods: u32, group: u32): u32
+contract lookup_group
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -126,8 +126,8 @@ contract xkb_lookup_group
     stack_net 0
 end
 
-// hydro: function xkb_lookup(km: *const XkbKeymap, evdev_key: u32, mods: u32): u32
-contract xkb_lookup
+// hydro: function lookup(km: *const XkbKeymap, evdev_key: u32, mods: u32): u32
+contract lookup
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -135,8 +135,8 @@ contract xkb_lookup
     stack_net 0
 end
 
-// hydro: function xkb_parse_keysym(ptr: *const u8, len: usize): u32
-contract xkb_parse_keysym
+// hydro: function parse_keysym(ptr: *const u8, len: usize): u32
+contract parse_keysym
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -144,8 +144,8 @@ contract xkb_parse_keysym
     stack_net 0
 end
 
-// hydro: function xkb_keysym_to_unicode(keysym: u32): u32
-contract xkb_keysym_to_unicode
+// hydro: function keysym_to_unicode(keysym: u32): u32
+contract keysym_to_unicode
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -153,8 +153,8 @@ contract xkb_keysym_to_unicode
     stack_net 0
 end
 
-// hydro: function xkb_sym_to_canon_evdev(keysym: u32): u32
-contract xkb_sym_to_canon_evdev
+// hydro: function sym_to_evdev(keysym: u32): u32
+contract sym_to_evdev
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, abi.t0, abi.t1, flags
@@ -913,10 +913,10 @@ _xkb_resolve_tag:
     end
 
 // ============================================================================
-// Public: xkb_parse_keysym(ptr: *const u8, len: usize): u32
+// Public: parse_keysym(ptr: *const u8, len: usize): u32
 // ============================================================================
 
-xkb_parse_keysym:
+parse_keysym:
     do
         let ptr @ abi.arg0, len @ abi.arg1
         let idx @ abi.arg2, val @ abi.arg3
@@ -1129,10 +1129,10 @@ xkb_parse_keysym:
     end
 
 // ============================================================================
-// Public: xkb_keysym_to_unicode(keysym: u32): u32 (0-stack leaf)
+// Public: keysym_to_unicode(keysym: u32): u32 (0-stack leaf)
 // ============================================================================
 
-xkb_keysym_to_unicode:
+keysym_to_unicode:
     do
         let ks_in @ abi.arg0
         let ks @ abi.t0, cp @ abi.t1
@@ -1230,10 +1230,10 @@ xkb_keysym_to_unicode:
     end
 
 // ============================================================================
-// Public: xkb_sym_to_canon_evdev(keysym: u32): u32 (0-stack leaf)
+// Public: sym_to_evdev(keysym: u32): u32 (0-stack leaf)
 // ============================================================================
 
-xkb_sym_to_canon_evdev:
+sym_to_evdev:
     do
         let ks_in @ abi.arg0, tbl @ abi.arg1
         let ks @ abi.t0, tmp @ abi.t1
@@ -1393,10 +1393,10 @@ xkb_sym_to_canon_evdev:
     end
 
 // ============================================================================
-// Public: xkb_lookup_group(km, evdev_key, mods, group) -> u32 (0-stack leaf)
+// Public: lookup_group(km, evdev_key, mods, group) -> u32 (0-stack leaf)
 // ============================================================================
 
-xkb_lookup_group:
+lookup_group:
     do
         let km @ abi.arg0, ev @ abi.arg1, mods @ abi.arg2, grp @ abi.arg3
         let p @ abi.arg4, lvl @ abi.arg5
@@ -1628,14 +1628,14 @@ xkb_lookup_group:
     end
 
 // ============================================================================
-// Public: xkb_lookup(km, evdev_key, mods) -> u32
+// Public: lookup(km, evdev_key, mods) -> u32
 // ============================================================================
 
-xkb_lookup:
+lookup:
     do
         let grp @ abi.arg3
         grp = 0
-        tail_invoke xkb_lookup_group
+        tail_invoke lookup_group
     end
 
 // ============================================================================
@@ -2889,7 +2889,7 @@ _xkb_pass3_symbols:
                                                             if t0 <u XKB_MAX_GROUPS then
                                                                 t1 = mem64[stack + frame.cur_lvl]
                                                                 if t1 <u XKB_MAX_LEVELS then
-                                                                    invoke xkb_parse_keysym
+                                                                    invoke parse_keysym
                                                                     a2 = r0
                                                                     if a2 ~= 0 then
                                                                         // Store at syms[(cur_ev*16 + cur_grp*4 + cur_lvl)*4]
@@ -3048,10 +3048,10 @@ _xkb_pass3_symbols:
     end
 
 // ============================================================================
-// Public: xkb_compile(km: *XkbKeymap, text: *const u8, len: usize): bool
+// Public: compile(km: *XkbKeymap, text: *const u8, len: usize): bool
 // ============================================================================
 
-xkb_compile:
+compile:
     do
         let km_in @ abi.arg0, txt_in @ abi.arg1, len_in @ abi.arg2
         let km @ abi.s0, txt @ abi.s1, tlen @ abi.s2, acnt @ abi.s3

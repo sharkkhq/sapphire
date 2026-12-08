@@ -741,7 +741,7 @@ _start:
 
             // Wire signalfd into epoll
             movi @a0, sys.EPOLL_CLOEXEC
-            invoke ep.epoll_create
+            invoke ep.create
             if res <s 0 then
                 a0 = 49
                 invoke fail_code
@@ -753,7 +753,7 @@ _start:
             a2 = fd0
             a3 = sys.EPOLLIN
             movi @a4, 0x5160
-            invoke ep.epoll_ctl
+            invoke ep.ctl
             if res ~= 0 then
                 a0 = 50
                 invoke fail_code
@@ -780,7 +780,7 @@ _start:
             addr_stack @a1, frame.ev
             a2 = 1
             a3 = 1000
-            invoke ep.epoll_wait
+            invoke ep.wait
             if res ~= 1 then
                 a0 = 52
                 invoke fail_code

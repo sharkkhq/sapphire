@@ -4,15 +4,15 @@
 // Regions: text (0 bytes emitted on import)
 //
 // Features:
-//   - pty_spawn: /dev/ptmx (O_RDWR|O_NOCTTY|O_NONBLOCK|O_CLOEXEC) -> TIOCSPTLCK ->
+//   - spawn: /dev/ptmx (O_RDWR|O_NOCTTY|O_NONBLOCK|O_CLOEXEC) -> TIOCSPTLCK ->
 //     TIOCGPTPEER (with TIOCGPTN + /dev/pts/<N> fallback on -ENOTTY) -> initial TIOCSWINSZ ->
 //     O_CLOEXEC exec-error pipe -> fork -> child closes master, resets signals 1..31 to SIG_DFL
 //     before unblocking signal mask, setsid + TIOCSCTTY, wires stdio 0/1/2 (clearing FD_CLOEXEC
 //     when slave_fd == 0/1/2), optional chdir, filtered TERM/COLORTERM envp injection, execve.
-//   - Non-blocking circular TX ring buffer (pty_queue_write / pty_flush_tx) preventing
+//   - Non-blocking circular TX ring buffer (queue_write / flush_tx) preventing
 //     two-process PTY write deadlocks under bursts.
-//   - pty_resize (updates cached dims only on ioctl success), pty_read (translates Linux
-//     slave-closed -EIO to 0 EOF), pty_get_cwd (/proc/<pid>/cwd), pty_try_wait, idempotent pty_close.
+//   - resize (updates cached dims only on ioctl success), read (translates Linux
+//     slave-closed -EIO to 0 EOF), get_cwd (/proc/<pid>/cwd), try_wait, idempotent close.
 
 import "../abi/linux.asm" as sys
 
@@ -125,8 +125,8 @@ end
 
 // ---- Public Routine Contracts ----
 
-// hydro: function pty_spawn(pty: *Pty, cfg: *const PtyConfig): i64
-contract pty_spawn
+// hydro: function spawn(pty: *Pty, cfg: *const PtyConfig): i64
+contract spawn
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -134,8 +134,8 @@ contract pty_spawn
     stack_net 0
 end
 
-// hydro: function pty_resize(pty: *Pty, cols: u32, rows: u32): i64
-contract pty_resize
+// hydro: function resize(pty: *Pty, cols: u32, rows: u32): i64
+contract resize
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.syscall_clobbers, flags
@@ -143,8 +143,8 @@ contract pty_resize
     stack_net 0
 end
 
-// hydro: function pty_queue_write(pty: *Pty, src: *const u8, len: usize): isize
-contract pty_queue_write
+// hydro: function queue_write(pty: *Pty, src: *const u8, len: usize): isize
+contract queue_write
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -152,8 +152,8 @@ contract pty_queue_write
     stack_net 0
 end
 
-// hydro: function pty_flush_tx(pty: *Pty): isize
-contract pty_flush_tx
+// hydro: function flush_tx(pty: *Pty): isize
+contract flush_tx
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -161,8 +161,8 @@ contract pty_flush_tx
     stack_net 0
 end
 
-// hydro: function pty_read(pty: *Pty, dst: *u8, cap: usize): isize
-contract pty_read
+// hydro: function read(pty: *Pty, dst: *u8, cap: usize): isize
+contract read
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.syscall_clobbers, flags
@@ -170,8 +170,8 @@ contract pty_read
     stack_net 0
 end
 
-// hydro: function pty_get_cwd(pty: *const Pty, dst: *u8, cap: usize): isize
-contract pty_get_cwd
+// hydro: function get_cwd(pty: *const Pty, dst: *u8, cap: usize): isize
+contract get_cwd
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -179,8 +179,8 @@ contract pty_get_cwd
     stack_net 0
 end
 
-// hydro: function pty_try_wait(pty: *Pty, wstatus_out: *i32): i64
-contract pty_try_wait
+// hydro: function try_wait(pty: *Pty, wstatus_out: *i32): i64
+contract try_wait
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
@@ -188,8 +188,8 @@ contract pty_try_wait
     stack_net 0
 end
 
-// hydro: function pty_close(pty: *Pty): i64
-contract pty_close
+// hydro: function close(pty: *Pty): i64
+contract close
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, abi.syscall_clobbers, flags
@@ -314,8 +314,8 @@ _pty_fmt_u32_dec:
         ret
     end
 
-// pty_spawn(arg0=pty, arg1=cfg) -> ret0=0 on success or -errno
-pty_spawn:
+// spawn(arg0=pty, arg1=cfg) -> ret0=0 on success or -errno
+spawn:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0
@@ -1066,9 +1066,9 @@ pty_spawn:
         ret
     end
 
-// pty_resize(arg0=pty, arg1=cols, arg2=rows) -> ret0=0 or -errno
+// resize(arg0=pty, arg1=cols, arg2=rows) -> ret0=0 or -errno
 // Updates cached cols/rows ONLY if TIOCSWINSZ succeeds.
-pty_resize:
+resize:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let res @ abi.ret0
@@ -1130,9 +1130,9 @@ pty_resize:
         ret
     end
 
-// pty_queue_write(arg0=pty, arg1=src, arg2=len) -> ret0=len queued, or -EAGAIN/-EINVAL/-EBADF
+// queue_write(arg0=pty, arg1=src, arg2=len) -> ret0=len queued, or -EAGAIN/-EINVAL/-EBADF
 // Atomic enqueue into caller-owned circular TX ring buffer (no partial escape-sequence tearing).
-pty_queue_write:
+queue_write:
     do
         let pty @ abi.arg0, src @ abi.arg1, len @ abi.arg2
         let cap @ abi.arg3, tail @ abi.arg4, buf @ abi.arg5
@@ -1206,9 +1206,9 @@ pty_queue_write:
         ret
     end
 
-// pty_flush_tx(arg0=pty) -> ret0=total bytes written (>=0) or -errno (if fatal error with 0 written)
+// flush_tx(arg0=pty) -> ret0=total bytes written (>=0) or -errno (if fatal error with 0 written)
 // Drains wrapped TX ring buffer in up to 2 contiguous non-blocking write() calls.
-pty_flush_tx:
+flush_tx:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let res @ abi.ret0
@@ -1308,8 +1308,8 @@ pty_flush_tx:
         ret
     end
 
-// pty_read(arg0=pty, arg1=dst, arg2=cap) -> ret0=bytes read (>0), 0 on EOF/EIO, -EAGAIN, or -errno
-pty_read:
+// read(arg0=pty, arg1=dst, arg2=cap) -> ret0=bytes read (>0), 0 on EOF/EIO, -EAGAIN, or -errno
+read:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let res @ abi.ret0
@@ -1363,9 +1363,9 @@ pty_read:
         ret
     end
 
-// pty_get_cwd(arg0=pty, arg1=dst, arg2=cap) -> ret0=path_len (>=0, NUL-terminated) or -errno
+// get_cwd(arg0=pty, arg1=dst, arg2=cap) -> ret0=path_len (>=0, NUL-terminated) or -errno
 // Resolves /proc/<child_pid>/cwd via readlinkat; returns -ENAMETOOLONG if truncated or no room for NUL.
-pty_get_cwd:
+get_cwd:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -1457,8 +1457,8 @@ pty_get_cwd:
         ret
     end
 
-// pty_try_wait(arg0=pty, arg1=wstatus_out) -> ret0=pid (>0 if reaped), 0 if still running, or -errno
-pty_try_wait:
+// try_wait(arg0=pty, arg1=wstatus_out) -> ret0=pid (>0 if reaped), 0 if still running, or -errno
+try_wait:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -1501,8 +1501,8 @@ pty_try_wait:
         ret
     end
 
-// pty_close(arg0=pty) -> ret0=0 or -errno (idempotent; closes master_fd and discards queued TX)
-pty_close:
+// close(arg0=pty) -> ret0=0 or -errno (idempotent; closes master_fd and discards queued TX)
+close:
     do
         let a0 @ abi.arg0
         let res @ abi.ret0

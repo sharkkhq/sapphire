@@ -541,7 +541,7 @@ end
 
             // epfd = epoll_create(EPOLL_CLOEXEC)
             movi @a0, lsys.EPOLL_CLOEXEC
-            invoke ep.epoll_create
+            invoke ep.create
             if r0 <s 0 then
                 a0 = 41
                 invoke fail_exit
@@ -554,7 +554,7 @@ end
             a2 = rfd
             a3 = lsys.EPOLLIN
             movi @a4, 0x1122334455667788
-            invoke ep.epoll_ctl
+            invoke ep.ctl
             if r0 ~= 0 then
                 a0 = 42
                 invoke fail_exit
@@ -566,7 +566,7 @@ end
             a2 = wfd
             a3 = lsys.EPOLLOUT
             movi @a4, 0x99aabbccddeeff01
-            invoke ep.epoll_ctl
+            invoke ep.ctl
             if r0 ~= 0 then
                 a0 = 43
                 invoke fail_exit
@@ -578,7 +578,7 @@ end
             a1 = evbuf
             a2 = 4
             a3 = 100
-            invoke ep.epoll_wait
+            invoke ep.wait
             if r0 ~= 1 then
                 a0 = 44
                 invoke fail_exit
@@ -602,7 +602,7 @@ end
             a2 = wfd
             a3 = 0
             a4 = 0
-            invoke ep.epoll_ctl
+            invoke ep.ctl
             if r0 ~= 0 then
                 a0 = 47
                 invoke fail_exit
@@ -613,7 +613,7 @@ end
             a1 = evbuf
             a2 = 4
             a3 = 0
-            invoke ep.epoll_wait
+            invoke ep.wait
             if r0 ~= 0 then
                 a0 = 48
                 invoke fail_exit
@@ -634,7 +634,7 @@ end
             a1 = evbuf
             a2 = 4
             a3 = 100
-            invoke ep.epoll_wait
+            invoke ep.wait
             if r0 ~= 1 then
                 a0 = 50
                 invoke fail_exit
@@ -667,7 +667,7 @@ end
             a1 = evbuf
             a2 = 4
             a3 = 0
-            invoke ep.epoll_wait
+            invoke ep.wait
             if r0 ~= 0 then
                 a0 = 54
                 invoke fail_exit

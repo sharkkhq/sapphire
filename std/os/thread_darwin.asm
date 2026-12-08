@@ -59,7 +59,7 @@ contract cb_pthread_join
 end
 
 // ---- Routine Contracts ----
-contract thread_spawn
+contract spawn
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  abi.volatile, abi.lr, flags
@@ -67,7 +67,7 @@ contract thread_spawn
     stack_net 0
 end
 
-contract thread_join
+contract join
     inputs    x0, x1, x2
     outputs   x0
     clobbers  abi.volatile, abi.lr, flags
@@ -125,9 +125,9 @@ end
 
 region text, align=16
 
-// thread_spawn(x0=const DarwinThreadProcs*, x1=u64* out_tid, x2=void*(*fn)(void*), x3=void* arg) -> x0=0 or -errno
+// spawn(x0=const DarwinThreadProcs*, x1=u64* out_tid, x2=void*(*fn)(void*), x3=void* arg) -> x0=0 or -errno
 align 4
-thread_spawn:
+spawn:
     frame save x29, x30, align 16
         ldr x9, [x0, DarwinThreadProcs.pthread_create]
         mov x0, x1                      // pthread_t *thread
@@ -140,9 +140,9 @@ thread_spawn:
     end
     ret
 
-// thread_join(x0=const DarwinThreadProcs*, x1=u64 tid, x2=void** retval_or_null) -> x0=0 or -errno
+// join(x0=const DarwinThreadProcs*, x1=u64 tid, x2=void** retval_or_null) -> x0=0 or -errno
 align 4
-thread_join:
+join:
     frame save x29, x30, align 16
         ldr x9, [x0, DarwinThreadProcs.pthread_join]
         mov x0, x1                      // pthread_t thread

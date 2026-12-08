@@ -7,10 +7,10 @@
 //   - Windows: `emit cfg.text` (plus `wproc.*` and `wfs.*` regions for PE imports)
 //
 // Unified Public API (all 4 GP arguments):
-//   config_dir_resolve(app_name: *const u8, envp_or_null: **const u8, dst_buf: *u8, cap: usize) -> usize
+//   resolve(app_name: *const u8, envp_or_null: **const u8, dst_buf: *u8, cap: usize) -> usize
 //     Lookup ONLY (does not touch filesystem). Returns path length (excluding NUL) in (0, cap),
 //     or 0 on invalid app_name, missing env var, or buffer too small (never returns truncated path).
-//   config_dir_ensure(app_name: *const u8, envp_or_null: **const u8, dst_buf: *u8, cap: usize) -> usize
+//   ensure(app_name: *const u8, envp_or_null: **const u8, dst_buf: *u8, cap: usize) -> usize
 //     Resolves path AND ensures parent + app directories exist (mkdir -p with 0700 on POSIX,
 //     CreateDirectoryA / fs_is_dir on Windows). Returns path length (excluding NUL) or 0 on failure.
 //
@@ -50,14 +50,14 @@ else
 // ============================================================================
 
 if_abi win64
-    contract config_dir_resolve
+    contract resolve
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 128
         stack_net 0
     end
-    contract config_dir_ensure
+    contract ensure
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
@@ -65,14 +65,14 @@ if_abi win64
         stack_net 0
     end
 elseif_abi darwin_a64
-    contract config_dir_resolve
+    contract resolve
         inputs    x0, x1, x2, x3
         outputs   x0
         clobbers  x1, x2, x3, x9, x10, x11, x12, x13, x14, x15, x16, flags
         stack_max 64
         stack_net 0
     end
-    contract config_dir_ensure
+    contract ensure
         inputs    x0, x1, x2, x3
         outputs   x0
         clobbers  x1, x2, x3, x9, x10, x11, x12, x13, x14, x15, x16, x30, flags
@@ -81,14 +81,14 @@ elseif_abi darwin_a64
     end
 else
     // Linux (sysv_x64 & aapcs64)
-    contract config_dir_resolve
+    contract resolve
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
         stack_max 128
         stack_net 0
     end
-    contract config_dir_ensure
+    contract ensure
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.lr, abi.syscall_clobbers, flags
@@ -107,9 +107,9 @@ if_abi win64
 
 if_arch aarch64
 
-// config_dir_resolve(x0=app_name, x1=envp_ignored, x2=dst_buf, x3=cap) -> x0=len or 0
+// resolve(x0=app_name, x1=envp_ignored, x2=dst_buf, x3=cap) -> x0=len or 0
 align 4
-config_dir_resolve:
+resolve:
     frame save x29, x30, x19, x20, x21, x22 align 16
         mov x19, x0                     // app_name
         mov x20, x2                     // dst_buf
@@ -212,12 +212,12 @@ config_dir_resolve:
     end
     ret
 
-// config_dir_ensure(x0=app_name, x1=envp_ignored, x2=dst_buf, x3=cap) -> x0=len or 0
+// ensure(x0=app_name, x1=envp_ignored, x2=dst_buf, x3=cap) -> x0=len or 0
 align 4
-config_dir_ensure:
+ensure:
     frame save x29, x30, x19, x20 align 16
         mov x19, x2                     // dst_buf
-        bl config_dir_resolve
+        bl resolve
         cbz x0, .cde_ret
         mov x20, x0                     // total_len
 
@@ -240,9 +240,9 @@ config_dir_ensure:
 
 elseif_arch x86_64
 
-// config_dir_resolve(rcx=app_name, rdx=envp_ignored, r8=dst_buf, r9=cap) -> rax=len or 0
+// resolve(rcx=app_name, rdx=envp_ignored, r8=dst_buf, r9=cap) -> rax=len or 0
 align 16
-config_dir_resolve:
+resolve:
     frame save rbx, r12, r13, r14, outargs 32 align 16
         mov rbx, rcx                    // app_name
         mov r12, r8                     // dst_buf
@@ -346,12 +346,12 @@ config_dir_resolve:
     end
     ret
 
-// config_dir_ensure(rcx=app_name, rdx=envp_ignored, r8=dst_buf, r9=cap) -> rax=len or 0
+// ensure(rcx=app_name, rdx=envp_ignored, r8=dst_buf, r9=cap) -> rax=len or 0
 align 16
-config_dir_ensure:
+ensure:
     frame save rbx, r12, outargs 32 align 16
         mov rbx, r8                     // dst_buf
-        call config_dir_resolve
+        call resolve
         test rax, rax
         jz .cde_ret
         mov r12, rax                    // total_len
@@ -384,10 +384,10 @@ align 4
 
 elseif_abi darwin_a64
 
-// config_dir_resolve(x0=app_name, x1=envp, x2=dst_buf, x3=cap) -> x0=len or 0
+// resolve(x0=app_name, x1=envp, x2=dst_buf, x3=cap) -> x0=len or 0
 // Resolves "$HOME/Library/Application Support/<app_name>" on macOS ARM64.
 align 4
-config_dir_resolve:
+resolve:
     cbz x2, .dar_cdr_early0
     cbz x3, .dar_cdr_early0
     strb wzr, [x2]
@@ -544,12 +544,12 @@ config_dir_resolve:
     mov x0, 0
     ret
 
-// config_dir_ensure(x0=app_name, x1=envp, x2=dst_buf, x3=cap) -> x0=len or 0
+// ensure(x0=app_name, x1=envp, x2=dst_buf, x3=cap) -> x0=len or 0
 align 4
-config_dir_ensure:
+ensure:
     frame save x29, x30, x19, x20, x21, x22, locals(st: u8[dar.STAT64_SIZE]), align 16
         mov x19, x2                     // dst_buf
-        bl config_dir_resolve
+        bl resolve
         cbz x0, .dar_cde_ret
         mov x20, x0                     // total_len
 
@@ -608,10 +608,10 @@ else
 
 // ---- Linux (sysv_x64 & aapcs64) Portable Implementation ----
 
-// config_dir_resolve(arg0=app_name, arg1=envp, arg2=dst_buf, arg3=cap) -> ret0=len or 0
+// resolve(arg0=app_name, arg1=envp, arg2=dst_buf, arg3=cap) -> ret0=len or 0
 // 1. $XDG_CONFIG_HOME/<app_name> if XDG_CONFIG_HOME is set, non-empty, AND starts with '/'.
 // 2. Fallback: $HOME/.config/<app_name> (requires non-empty HOME).
-config_dir_resolve:
+resolve:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0
@@ -833,9 +833,9 @@ config_dir_resolve:
         ret
     end
 
-// config_dir_ensure(arg0=app_name, arg1=envp, arg2=dst_buf, arg3=cap) -> ret0=len or 0
+// ensure(arg0=app_name, arg1=envp, arg2=dst_buf, arg3=cap) -> ret0=len or 0
 // Resolves config directory and creates parent + app directories (mkdir -p, mode 0700).
-config_dir_ensure:
+ensure:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0
@@ -844,7 +844,7 @@ config_dir_ensure:
 
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stx: u8[256]), align 16
             dst_s = a2
-            invoke config_dir_resolve
+            invoke resolve
             tot_s = res
             if tot_s ~= 0 then
                 ok_s = 1

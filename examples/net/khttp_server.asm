@@ -455,7 +455,7 @@ handle_request:
         mov rdi, r12
         lea rsi, [rel g_resp_buf]
         mov rdx, r15
-        call net.net_send_all
+        call net.send_all
     .ret:
     end
     ret
@@ -518,7 +518,7 @@ _start:
     mov edi, 0x0100007f
     mov esi, r12d
     mov edx, 64
-    call net.net_tcp_listen
+    call net.tcp_listen
     test rax, rax
     js .fatal
     mov r13, rax                    // listen_fd
@@ -578,7 +578,7 @@ _start:
     // Accept new client (non-blocking)
     mov rdi, r13
     mov esi, 1
-    call net.net_tcp_accept
+    call net.tcp_accept
     test rax, rax
     js .ev_next
     mov r10, rax                    // cfd
@@ -627,7 +627,7 @@ _start:
     jz .close_slot
     lea rsi, [rbp + 16]
     add rsi, rcx
-    call net.net_recv_some
+    call net.recv_some
     test rax, rax
     jle .close_slot
 

@@ -318,7 +318,7 @@ _start:
         add x1, x1, x23, lsl 3
         adr x2, worker_fn
         add x3, sp, frame.tctx
-        bl dth.thread_spawn
+        bl dth.spawn
         cbnz x0, .fail
         add x23, x23, 1
         cmp x23, 4
@@ -330,7 +330,7 @@ _start:
         add x1, sp, frame.tids
         ldr x1, [x1, x23, lsl 3]
         mov x2, 0
-        bl dth.thread_join
+        bl dth.join
         cbnz x0, .fail
         add x23, x23, 1
         cmp x23, 4
@@ -347,14 +347,14 @@ _start:
 
         // ---- 4. std/os/net_darwin: net_resolve_ipv4 ("localhost" & dotted-quad "192.0.2.42") ----
         adr x0, s_localhost
-        bl net.net_resolve_ipv4
+        bl net.resolve_ipv4
         movz w10, 0x007f
         movk w10, 0x0100, lsl 16
         cmp w0, w10
         b.ne .fail
 
         adr x0, s_ip4
-        bl net.net_resolve_ipv4
+        bl net.resolve_ipv4
         movz w10, 0x00c0
         movk w10, 0x2a02, lsl 16        // 192.0.2.42 in network byte order (LE u32)
         cmp w0, w10
