@@ -876,59 +876,27 @@ pass0:
             src1:32 = mem8[tmp + shir.ShaderIrOp.src1]
             imm:32 = mem32[tmp + shir.ShaderIrOp.imm32]
 
-            if op:32 == 0 then
-                goto .p0_end
-            end
-            if op:32 >u shir.SH_OP_VS_EXPORT_PRIM_ID then
-                goto .p0_fail
-            end
-
-            if op:32 == shir.SH_OP_FS_OUT then
-                goto .p0_fs_out
-            end
-            if op:32 == shir.SH_OP_VS_EXPORT_PRIM_ID then
+            match op
+            when 0 goto .p0_end
+            when shir.SH_OP_FS_OUT goto .p0_fs_out
+            when shir.SH_OP_VS_EXPORT_PRIM_ID then
                 tmp:32 = mem32[ctx + SpvCtx.stage]
                 if tmp:32 ~= shir.SH_STAGE_VERTEX then
                     goto .p0_fail
                 end
                 goto .p0_nx
-            end
-            if op:32 == shir.SH_OP_ATOMIC_ADD_F32 then
-                goto .p0_atom_f32
-            end
-            if op:32 == shir.SH_OP_ATOMIC_CAS_U32 then
-                goto .p0_atom_cas
-            end
-
-            if op:32 == shir.SH_OP_STORE_U32 then
-                goto .p0_store
-            end
-            if op:32 == shir.SH_OP_IF then
-                goto .p0_cmp
-            end
-            if op:32 == shir.SH_OP_WHILE_COND then
-                goto .p0_cmp
-            end
-            if op:32 == shir.SH_OP_ELSE then
-                goto .p0_nx
-            end
-            if op:32 == shir.SH_OP_ENDIF then
-                goto .p0_nx
-            end
-            if op:32 == shir.SH_OP_WHILE_BEGIN then
-                goto .p0_nx
-            end
-            if op:32 == shir.SH_OP_WHILE_END then
-                goto .p0_nx
-            end
-            if op:32 == shir.SH_OP_STORE_SHARED_U32 then
-                goto .p0_st_sh
-            end
-            if op:32 == shir.SH_OP_BARRIER then
-                goto .p0_bar
-            end
-            if op:32 == shir.SH_OP_SHARED_BYTES then
-                goto .p0_shbytes
+            when shir.SH_OP_ATOMIC_ADD_F32 goto .p0_atom_f32
+            when shir.SH_OP_ATOMIC_CAS_U32 goto .p0_atom_cas
+            when shir.SH_OP_STORE_U32 goto .p0_store
+            when shir.SH_OP_IF, shir.SH_OP_WHILE_COND goto .p0_cmp
+            when shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_END goto .p0_nx
+            when shir.SH_OP_STORE_SHARED_U32 goto .p0_st_sh
+            when shir.SH_OP_BARRIER goto .p0_bar
+            when shir.SH_OP_SHARED_BYTES goto .p0_shbytes
+            else
+                if op:32 >u shir.SH_OP_VS_EXPORT_PRIM_ID then
+                    goto .p0_fail
+                end
             end
 
             // Remaining ops write `dst`; in VS, track varying outputs v8..v19 -> Location 0..2
@@ -948,26 +916,14 @@ pass0:
                 end
             end
 
-            if op:32 == shir.SH_OP_LOAD_U32 then
-                goto .p0_load
-            end
-            if op:32 == shir.SH_OP_MOV_UNIFORM then
-                goto .p0_unif
-            end
-            if op:32 == shir.SH_OP_MOV_SYS then
-                goto .p0_sys
-            end
-            if op:32 == shir.SH_OP_LOAD_SHARED_U32 then
-                goto .p0_ld_sh
-            end
-            if op:32 == shir.SH_OP_ATOMIC_ADD_U32 then
-                goto .p0_atom
-            end
-            if op:32 == shir.SH_OP_BARY_F then
-                goto .p0_bary
-            end
-            if op:32 == shir.SH_OP_SAMPLE_TEX2D then
-                goto .p0_tex2d
+            match op
+            when shir.SH_OP_LOAD_U32 goto .p0_load
+            when shir.SH_OP_MOV_UNIFORM goto .p0_unif
+            when shir.SH_OP_MOV_SYS goto .p0_sys
+            when shir.SH_OP_LOAD_SHARED_U32 goto .p0_ld_sh
+            when shir.SH_OP_ATOMIC_ADD_U32 goto .p0_atom
+            when shir.SH_OP_BARY_F goto .p0_bary
+            when shir.SH_OP_SAMPLE_TEX2D goto .p0_tex2d
             end
 
             // Standard dst vreg check
@@ -988,50 +944,16 @@ pass0:
                 max_vreg:32 = src0:32
             end
 
-            if op:32 == shir.SH_OP_SHL_U32_IMM then
-                goto .p0_shimm
-            end
-            if op:32 == shir.SH_OP_SHR_U32_IMM then
-                goto .p0_shimm
-            end
-            if op:32 == shir.SH_OP_ADD_U32_IMM then
-                goto .p0_imm
-            end
-            if op:32 == shir.SH_OP_AND_U32_IMM then
-                goto .p0_imm
-            end
-            if op:32 == shir.SH_OP_OR_U32_IMM then
-                goto .p0_imm
-            end
-            if op:32 == shir.SH_OP_MOV_REG then
-                goto .p0_nx
-            end
-            if op:32 == shir.SH_OP_SELECT then
-                goto .p0_ternary
-            end
-            if op:32 == shir.SH_OP_FNMA then
-                goto .p0_ternary
-            end
-            if op:32 >=u shir.SH_OP_FSIN_TURN then
-                goto .p0_trig_turn
-            end
-            if op:32 == shir.SH_OP_CMP then
-                goto .p0_cmp_op
-            end
-            if op:32 >=u shir.SH_OP_FMAMK then
-                goto .p0_fmak
-            end
-            if op:32 >=u shir.SH_OP_FADD_IMM then
-                goto .p0_imm
-            end
-            if op:32 >=u shir.SH_OP_DDX then
-                goto .p0_ddxy
-            end
-            if op:32 >=u shir.SH_OP_F16_LO_TO_F32 then
-                goto .p0_f16
-            end
-            if op:32 >=u shir.SH_OP_FNEG then
-                goto .p0_nx
+            match op
+            when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM goto .p0_shimm
+            when shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM goto .p0_imm
+            when shir.SH_OP_MOV_REG, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT goto .p0_nx
+            when shir.SH_OP_SELECT, shir.SH_OP_FNMA goto .p0_ternary
+            when shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN goto .p0_trig_turn
+            when shir.SH_OP_CMP goto .p0_cmp_op
+            when shir.SH_OP_FMAMK, shir.SH_OP_FMAAK goto .p0_fmak
+            when shir.SH_OP_DDX, shir.SH_OP_DDY goto .p0_ddxy
+            when shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_PACK_F16 goto .p0_f16
             end
 
             // Binary (ADD/SUB/MUL/AND/OR/XOR/FADD/FSUB/FMUL/FMIN/FMAX/FMA) -> check src1
@@ -3559,241 +3481,92 @@ lower_ext:
 
             // Update provenance cursor
             mem32[ctx + SpvCtx.cur_op] = op_idx:32
-            t1:32 = 0
-            if a1:32 >=u shir.SH_OP_IF then
-                if a1:32 <=u shir.SH_OP_WHILE_END then
-                    t1:32 = shir.SHPROV_FLG_CONTROL_FLOW
-                end
-            end
-            if a1:32 == shir.SH_OP_BARRIER then
+            match a1
+            when shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END then
+                t1:32 = shir.SHPROV_FLG_CONTROL_FLOW
+            when shir.SH_OP_BARRIER then
                 t1:32 = shir.SHPROV_FLG_HAZARD_SYNC
+            else
+                t1:32 = 0
             end
             mem32[ctx + SpvCtx.cur_flags] = t1:32
 
-            if a1:32 == 0 then
-                goto .op_end
+            match a1
+            when 0 goto .op_end
+            when shir.SH_OP_IF goto .op_if
+            when shir.SH_OP_ELSE goto .op_else
+            when shir.SH_OP_ENDIF goto .op_endif
+            when shir.SH_OP_WHILE_BEGIN goto .op_wbegin
+            when shir.SH_OP_WHILE_COND goto .op_wcond
+            when shir.SH_OP_WHILE_END goto .op_wend
+            when shir.SH_OP_LOAD_SHARED_U32 goto .op_ld_sh
+            when shir.SH_OP_STORE_SHARED_U32 goto .op_st_sh
+            when shir.SH_OP_BARRIER goto .op_bar
+            when shir.SH_OP_ATOMIC_ADD_U32 goto .op_atom
+            when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID goto .op_nx
+            when shir.SH_OP_BARY_F goto .op_bary
+            when shir.SH_OP_SAMPLE_TEX2D goto .op_tex2d
+            when shir.SH_OP_FSIN goto .op_fsin
+            when shir.SH_OP_FCOS goto .op_fcos
+            when shir.SH_OP_FEXP2 goto .op_fexp2
+            when shir.SH_OP_FLOG2 goto .op_flog2
+            when shir.SH_OP_FFRACT goto .op_ffract
+            when shir.SH_OP_SELECT goto .op_select
+            when shir.SH_OP_F16_LO_TO_F32 goto .op_f16_lo
+            when shir.SH_OP_F16_HI_TO_F32 goto .op_f16_hi
+            when shir.SH_OP_PACK_F16 goto .op_pack_f16
+            when shir.SH_OP_DDX goto .op_ddx
+            when shir.SH_OP_DDY goto .op_ddy
+            when shir.SH_OP_CMP goto .op_cmp
+            when shir.SH_OP_FADD_IMM goto .op_fadd_imm
+            when shir.SH_OP_FSUB_IMM goto .op_fsub_imm
+            when shir.SH_OP_FMUL_IMM goto .op_fmul_imm
+            when shir.SH_OP_FMIN_IMM goto .op_fmin_imm
+            when shir.SH_OP_FMAX_IMM goto .op_fmax_imm
+            when shir.SH_OP_FRSUB_IMM goto .op_frsub_imm
+            when shir.SH_OP_FMAMK goto .op_fmamk
+            when shir.SH_OP_FMAAK goto .op_fmaak
+            when shir.SH_OP_FNMA goto .op_fnma
+            when shir.SH_OP_FSIN_TURN goto .op_fsin_turn
+            when shir.SH_OP_FCOS_TURN goto .op_fcos_turn
+            when shir.SH_OP_ATOMIC_ADD_F32 goto .op_atom_f32
+            when shir.SH_OP_ATOMIC_CAS_U32 goto .op_atom_cas
+            when shir.SH_OP_MOV_IMM goto .op_mov_imm
+            when shir.SH_OP_MOV_UNIFORM goto .op_mov_unif
+            when shir.SH_OP_MOV_SYS goto .op_mov_sys
+            when shir.SH_OP_ADD_U32 goto .op_add
+            when shir.SH_OP_SUB_U32 goto .op_sub
+            when shir.SH_OP_MUL_U32 goto .op_mul
+            when shir.SH_OP_AND_U32 goto .op_and
+            when shir.SH_OP_OR_U32 goto .op_or
+            when shir.SH_OP_XOR_U32 goto .op_xor
+            when shir.SH_OP_SHL_U32_IMM goto .op_shl_imm
+            when shir.SH_OP_SHR_U32_IMM goto .op_shr_imm
+            when shir.SH_OP_ADD_U32_IMM goto .op_add_imm
+            when shir.SH_OP_AND_U32_IMM goto .op_and_imm
+            when shir.SH_OP_OR_U32_IMM goto .op_or_imm
+            when shir.SH_OP_STORE_U32 goto .op_store
+            when shir.SH_OP_LOAD_U32 goto .op_load
+            when shir.SH_OP_MOV_REG goto .op_mov_reg
+            when shir.SH_OP_FADD goto .op_fadd
+            when shir.SH_OP_FSUB goto .op_fsub
+            when shir.SH_OP_FMUL goto .op_fmul
+            when shir.SH_OP_FMIN goto .op_fmin
+            when shir.SH_OP_FMAX goto .op_fmax
+            when shir.SH_OP_FMA goto .op_fma
+            when shir.SH_OP_FNEG goto .op_fneg
+            when shir.SH_OP_FABS goto .op_fabs
+            when shir.SH_OP_FRCP goto .op_frcp
+            when shir.SH_OP_FRSQ goto .op_frsq
+            when shir.SH_OP_FSQRT goto .op_fsqrt
+            when shir.SH_OP_FFLOOR goto .op_ffloor
+            when shir.SH_OP_U32_TO_F32 goto .op_u2f
+            when shir.SH_OP_F32_TO_U32 goto .op_f2u
+            when shir.SH_OP_S32_TO_F32 goto .op_s2f
+            when shir.SH_OP_F32_TO_S32 goto .op_f2s
+            else
+                goto .fail
             end
-            if a1:32 == shir.SH_OP_IF then
-                goto .op_if
-            end
-            if a1:32 == shir.SH_OP_ELSE then
-                goto .op_else
-            end
-            if a1:32 == shir.SH_OP_ENDIF then
-                goto .op_endif
-            end
-            if a1:32 == shir.SH_OP_WHILE_BEGIN then
-                goto .op_wbegin
-            end
-            if a1:32 == shir.SH_OP_WHILE_COND then
-                goto .op_wcond
-            end
-            if a1:32 == shir.SH_OP_WHILE_END then
-                goto .op_wend
-            end
-            if a1:32 == shir.SH_OP_LOAD_SHARED_U32 then
-                goto .op_ld_sh
-            end
-            if a1:32 == shir.SH_OP_STORE_SHARED_U32 then
-                goto .op_st_sh
-            end
-            if a1:32 == shir.SH_OP_BARRIER then
-                goto .op_bar
-            end
-            if a1:32 == shir.SH_OP_ATOMIC_ADD_U32 then
-                goto .op_atom
-            end
-            if a1:32 == shir.SH_OP_SHARED_BYTES then
-                goto .op_nx
-            end
-            if a1:32 == shir.SH_OP_BARY_F then
-                goto .op_bary
-            end
-            if a1:32 == shir.SH_OP_SAMPLE_TEX2D then
-                goto .op_tex2d
-            end
-            if a1:32 == shir.SH_OP_FSIN then
-                goto .op_fsin
-            end
-            if a1:32 == shir.SH_OP_FCOS then
-                goto .op_fcos
-            end
-            if a1:32 == shir.SH_OP_FEXP2 then
-                goto .op_fexp2
-            end
-            if a1:32 == shir.SH_OP_FLOG2 then
-                goto .op_flog2
-            end
-            if a1:32 == shir.SH_OP_FFRACT then
-                goto .op_ffract
-            end
-            if a1:32 == shir.SH_OP_SELECT then
-                goto .op_select
-            end
-            if a1:32 == shir.SH_OP_F16_LO_TO_F32 then
-                goto .op_f16_lo
-            end
-            if a1:32 == shir.SH_OP_F16_HI_TO_F32 then
-                goto .op_f16_hi
-            end
-            if a1:32 == shir.SH_OP_PACK_F16 then
-                goto .op_pack_f16
-            end
-            if a1:32 == shir.SH_OP_DDX then
-                goto .op_ddx
-            end
-            if a1:32 == shir.SH_OP_DDY then
-                goto .op_ddy
-            end
-            if a1:32 == shir.SH_OP_CMP then
-                goto .op_cmp
-            end
-            if a1:32 == shir.SH_OP_FADD_IMM then
-                goto .op_fadd_imm
-            end
-            if a1:32 == shir.SH_OP_FSUB_IMM then
-                goto .op_fsub_imm
-            end
-            if a1:32 == shir.SH_OP_FMUL_IMM then
-                goto .op_fmul_imm
-            end
-            if a1:32 == shir.SH_OP_FMIN_IMM then
-                goto .op_fmin_imm
-            end
-            if a1:32 == shir.SH_OP_FMAX_IMM then
-                goto .op_fmax_imm
-            end
-            if a1:32 == shir.SH_OP_FRSUB_IMM then
-                goto .op_frsub_imm
-            end
-            if a1:32 == shir.SH_OP_FMAMK then
-                goto .op_fmamk
-            end
-            if a1:32 == shir.SH_OP_FMAAK then
-                goto .op_fmaak
-            end
-            if a1:32 == shir.SH_OP_FNMA then
-                goto .op_fnma
-            end
-            if a1:32 == shir.SH_OP_FSIN_TURN then
-                goto .op_fsin_turn
-            end
-            if a1:32 == shir.SH_OP_FCOS_TURN then
-                goto .op_fcos_turn
-            end
-            if a1:32 == shir.SH_OP_FS_OUT then
-                goto .op_nx
-            end
-            if a1:32 == shir.SH_OP_VS_EXPORT_PRIM_ID then
-                goto .op_nx
-            end
-            if a1:32 == shir.SH_OP_ATOMIC_ADD_F32 then
-                goto .op_atom_f32
-            end
-            if a1:32 == shir.SH_OP_ATOMIC_CAS_U32 then
-                goto .op_atom_cas
-            end
-
-            if a1:32 == shir.SH_OP_MOV_IMM then
-                goto .op_mov_imm
-            end
-            if a1:32 == shir.SH_OP_MOV_UNIFORM then
-                goto .op_mov_unif
-            end
-            if a1:32 == shir.SH_OP_MOV_SYS then
-                goto .op_mov_sys
-            end
-            if a1:32 == shir.SH_OP_ADD_U32 then
-                goto .op_add
-            end
-            if a1:32 == shir.SH_OP_SUB_U32 then
-                goto .op_sub
-            end
-            if a1:32 == shir.SH_OP_MUL_U32 then
-                goto .op_mul
-            end
-            if a1:32 == shir.SH_OP_AND_U32 then
-                goto .op_and
-            end
-            if a1:32 == shir.SH_OP_OR_U32 then
-                goto .op_or
-            end
-            if a1:32 == shir.SH_OP_XOR_U32 then
-                goto .op_xor
-            end
-            if a1:32 == shir.SH_OP_SHL_U32_IMM then
-                goto .op_shl_imm
-            end
-            if a1:32 == shir.SH_OP_SHR_U32_IMM then
-                goto .op_shr_imm
-            end
-            if a1:32 == shir.SH_OP_ADD_U32_IMM then
-                goto .op_add_imm
-            end
-            if a1:32 == shir.SH_OP_AND_U32_IMM then
-                goto .op_and_imm
-            end
-            if a1:32 == shir.SH_OP_OR_U32_IMM then
-                goto .op_or_imm
-            end
-            if a1:32 == shir.SH_OP_STORE_U32 then
-                goto .op_store
-            end
-            if a1:32 == shir.SH_OP_LOAD_U32 then
-                goto .op_load
-            end
-            if a1:32 == shir.SH_OP_MOV_REG then
-                goto .op_mov_reg
-            end
-            if a1:32 == shir.SH_OP_FADD then
-                goto .op_fadd
-            end
-            if a1:32 == shir.SH_OP_FSUB then
-                goto .op_fsub
-            end
-            if a1:32 == shir.SH_OP_FMUL then
-                goto .op_fmul
-            end
-            if a1:32 == shir.SH_OP_FMIN then
-                goto .op_fmin
-            end
-            if a1:32 == shir.SH_OP_FMAX then
-                goto .op_fmax
-            end
-            if a1:32 == shir.SH_OP_FMA then
-                goto .op_fma
-            end
-            if a1:32 == shir.SH_OP_FNEG then
-                goto .op_fneg
-            end
-            if a1:32 == shir.SH_OP_FABS then
-                goto .op_fabs
-            end
-            if a1:32 == shir.SH_OP_FRCP then
-                goto .op_frcp
-            end
-            if a1:32 == shir.SH_OP_FRSQ then
-                goto .op_frsq
-            end
-            if a1:32 == shir.SH_OP_FSQRT then
-                goto .op_fsqrt
-            end
-            if a1:32 == shir.SH_OP_FFLOOR then
-                goto .op_ffloor
-            end
-            if a1:32 == shir.SH_OP_U32_TO_F32 then
-                goto .op_u2f
-            end
-            if a1:32 == shir.SH_OP_F32_TO_U32 then
-                goto .op_f2u
-            end
-            if a1:32 == shir.SH_OP_S32_TO_F32 then
-                goto .op_s2f
-            end
-            if a1:32 == shir.SH_OP_F32_TO_S32 then
-                goto .op_f2s
-            end
-            goto .fail
 
         .op_mov_imm:
             a0 = ctx

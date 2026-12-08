@@ -350,15 +350,16 @@ put_cmp_expr:
 
             // Emit operator
             mb = mb_s
-            if cmp_s == shir.SH_CMP_LT then
+            match cmp_s
+            when shir.SH_CMP_LT then
                 addr.near @a1, .op_lt
-            elseif cmp_s == shir.SH_CMP_LE then
+            when shir.SH_CMP_LE then
                 addr.near @a1, .op_le
-            elseif cmp_s == shir.SH_CMP_GT then
+            when shir.SH_CMP_GT then
                 addr.near @a1, .op_gt
-            elseif cmp_s == shir.SH_CMP_GE then
+            when shir.SH_CMP_GE then
                 addr.near @a1, .op_ge
-            elseif cmp_s == shir.SH_CMP_EQ then
+            when shir.SH_CMP_EQ then
                 addr.near @a1, .op_eq
             else
                 addr.near @a1, .op_ne
@@ -412,22 +413,13 @@ lower_op:
             t0:32 = mem32[a1 + shir.ShaderIrOp.imm32]
             mem64[stack + frame.imm] = t0
 
+            match op_s
             // Declarative / no-op ops
-            if op_s == shir.SH_OP_SHARED_BYTES then
+            when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
                 r0 = 0
-                goto .op_done
-            end
-            if op_s == shir.SH_OP_FS_OUT then
-                r0 = 0
-                goto .op_done
-            end
-            if op_s == shir.SH_OP_VS_EXPORT_PRIM_ID then
-                r0 = 0
-                goto .op_done
-            end
 
             // SH_OP_END
-            if op_s == shir.SH_OP_END then
+            when shir.SH_OP_END then
                 t0 = mem64[mb_s + MslBuf.stage]
                 if t0 == shir.SH_STAGE_VERTEX then
                     mb = mb_s
@@ -528,10 +520,9 @@ lower_op:
                 end
                 r0 = 0
                 goto .op_done
-            end
 
             // SH_OP_MOV_IMM: r[d] = 0xXXXXu;
-            if op_s == shir.SH_OP_MOV_IMM then
+            when shir.SH_OP_MOV_IMM then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -546,10 +537,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // SH_OP_MOV_UNIFORM: r[d] = u[s0];
-            if op_s == shir.SH_OP_MOV_UNIFORM then
+            when shir.SH_OP_MOV_UNIFORM then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -564,10 +554,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // SH_OP_MOV_SYS
-            if op_s == shir.SH_OP_MOV_SYS then
+            when shir.SH_OP_MOV_SYS then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -575,55 +564,54 @@ lower_op:
                 a1 = '='
                 invoke put_ch
                 mb = mb_s
-                if s0_s == shir.SH_SYS_LOCAL_ID_X then
+                match s0_s
+                when shir.SH_SYS_LOCAL_ID_X then
                     addr.near @a1, .s_lid_x
-                elseif s0_s == shir.SH_SYS_LOCAL_ID_Y then
+                when shir.SH_SYS_LOCAL_ID_Y then
                     addr.near @a1, .s_lid_y
-                elseif s0_s == shir.SH_SYS_LOCAL_ID_Z then
+                when shir.SH_SYS_LOCAL_ID_Z then
                     addr.near @a1, .s_lid_z
-                elseif s0_s == shir.SH_SYS_WG_ID_X then
+                when shir.SH_SYS_WG_ID_X then
                     addr.near @a1, .s_wg_x
-                elseif s0_s == shir.SH_SYS_WG_ID_Y then
+                when shir.SH_SYS_WG_ID_Y then
                     addr.near @a1, .s_wg_y
-                elseif s0_s == shir.SH_SYS_WG_ID_Z then
+                when shir.SH_SYS_WG_ID_Z then
                     addr.near @a1, .s_wg_z
-                elseif s0_s == shir.SH_SYS_GLOBAL_ID_X then
+                when shir.SH_SYS_GLOBAL_ID_X then
                     addr.near @a1, .s_gid_x
-                elseif s0_s == shir.SH_SYS_GLOBAL_ID_Y then
+                when shir.SH_SYS_GLOBAL_ID_Y then
                     addr.near @a1, .s_gid_y
-                elseif s0_s == shir.SH_SYS_GLOBAL_ID_Z then
+                when shir.SH_SYS_GLOBAL_ID_Z then
                     addr.near @a1, .s_gid_z
-                elseif s0_s == shir.SH_SYS_INSTANCE_ID then
+                when shir.SH_SYS_INSTANCE_ID then
                     addr.near @a1, .s_iid
-                elseif s0_s == shir.SH_SYS_PRIM_ID then
+                when shir.SH_SYS_PRIM_ID then
                     addr.near @a1, .s_pid
-                elseif s0_s >=u shir.SH_SYS_IN_POS_X then
-                    if s0_s <=u shir.SH_SYS_IN_UV_W then
-                        addr.near @a1, .s_vb_pre
-                        invoke put_cstr
-                        mb = mb_s
-                        a1 = s0_s
-                        a1 -= shir.SH_SYS_IN_POS_X
-                        invoke put_u32
-                        mb = mb_s
-                        addr.near @a1, .s_rb_semi
-                        invoke put_cstr
-                        r0 = 0
-                        goto .op_done
-                    end
-                    r0 = -1
-                    goto .op_done
                 else
+                    if s0_s >=u shir.SH_SYS_IN_POS_X then
+                        if s0_s <=u shir.SH_SYS_IN_UV_W then
+                            addr.near @a1, .s_vb_pre
+                            invoke put_cstr
+                            mb = mb_s
+                            a1 = s0_s
+                            a1 -= shir.SH_SYS_IN_POS_X
+                            invoke put_u32
+                            mb = mb_s
+                            addr.near @a1, .s_rb_semi
+                            invoke put_cstr
+                            r0 = 0
+                            goto .op_done
+                        end
+                    end
                     r0 = -1
                     goto .op_done
                 end
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // SH_OP_MOV_REG: r[d] = r[s0];
-            if op_s == shir.SH_OP_MOV_REG then
+            when shir.SH_OP_MOV_REG then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -638,96 +626,92 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // Binary u32 ALU: ADD/SUB/MUL/AND/OR/XOR (opcodes 4..9)
-            if op_s >=u shir.SH_OP_ADD_U32 then
-                if op_s <=u shir.SH_OP_XOR_U32 then
-                    mb = mb_s
-                    a1 = dst_s
-                    invoke put_reg
-                    mb = mb_s
-                    a1 = '='
-                    invoke put_ch
-                    mb = mb_s
-                    a1 = s0_s
-                    invoke put_reg
-                    mb = mb_s
-                    if op_s == shir.SH_OP_ADD_U32 then
-                        a1 = '+'
-                    elseif op_s == shir.SH_OP_SUB_U32 then
-                        a1 = '-'
-                    elseif op_s == shir.SH_OP_MUL_U32 then
-                        a1 = '*'
-                    elseif op_s == shir.SH_OP_AND_U32 then
-                        a1 = '&'
-                    elseif op_s == shir.SH_OP_OR_U32 then
-                        a1 = '|'
-                    else
-                        a1 = '^'
-                    end
-                    invoke put_ch
-                    mb = mb_s
-                    a1 = s1_s
-                    invoke put_reg
-                    mb = mb_s
-                    addr.near @a1, .s_semi_nl
-                    invoke put_cstr
-                    r0 = 0
-                    goto .op_done
+            when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32 then
+                mb = mb_s
+                a1 = dst_s
+                invoke put_reg
+                mb = mb_s
+                a1 = '='
+                invoke put_ch
+                mb = mb_s
+                a1 = s0_s
+                invoke put_reg
+                mb = mb_s
+                match op_s
+                when shir.SH_OP_ADD_U32 then
+                    a1 = '+'
+                when shir.SH_OP_SUB_U32 then
+                    a1 = '-'
+                when shir.SH_OP_MUL_U32 then
+                    a1 = '*'
+                when shir.SH_OP_AND_U32 then
+                    a1 = '&'
+                when shir.SH_OP_OR_U32 then
+                    a1 = '|'
+                else
+                    a1 = '^'
                 end
-            end
+                invoke put_ch
+                mb = mb_s
+                a1 = s1_s
+                invoke put_reg
+                mb = mb_s
+                addr.near @a1, .s_semi_nl
+                invoke put_cstr
+                r0 = 0
+                goto .op_done
 
             // Immediate u32 ALU & shifts (opcodes 10..14)
-            if op_s >=u shir.SH_OP_SHL_U32_IMM then
-                if op_s <=u shir.SH_OP_OR_U32_IMM then
+            when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM then
+                mb = mb_s
+                a1 = dst_s
+                invoke put_reg
+                mb = mb_s
+                a1 = '='
+                invoke put_ch
+                mb = mb_s
+                a1 = s0_s
+                invoke put_reg
+                mb = mb_s
+                match op_s
+                when shir.SH_OP_SHL_U32_IMM then
+                    addr.near @a1, .s_shl
+                    invoke put_cstr
                     mb = mb_s
-                    a1 = dst_s
-                    invoke put_reg
+                    a1 = mem64[stack + frame.imm]
+                    a1 &= 31
+                    invoke put_u32
+                when shir.SH_OP_SHR_U32_IMM then
+                    addr.near @a1, .s_shr
+                    invoke put_cstr
                     mb = mb_s
-                    a1 = '='
+                    a1 = mem64[stack + frame.imm]
+                    a1 &= 31
+                    invoke put_u32
+                else
+                    match op_s
+                    when shir.SH_OP_ADD_U32_IMM then
+                        a1 = '+'
+                    when shir.SH_OP_AND_U32_IMM then
+                        a1 = '&'
+                    else
+                        a1 = '|'
+                    end
                     invoke put_ch
                     mb = mb_s
-                    a1 = s0_s
-                    invoke put_reg
-                    mb = mb_s
-                    if op_s == shir.SH_OP_SHL_U32_IMM then
-                        addr.near @a1, .s_shl
-                        invoke put_cstr
-                        mb = mb_s
-                        a1 = mem64[stack + frame.imm]
-                        a1 &= 31
-                        invoke put_u32
-                    elseif op_s == shir.SH_OP_SHR_U32_IMM then
-                        addr.near @a1, .s_shr
-                        invoke put_cstr
-                        mb = mb_s
-                        a1 = mem64[stack + frame.imm]
-                        a1 &= 31
-                        invoke put_u32
-                    else
-                        if op_s == shir.SH_OP_ADD_U32_IMM then
-                            a1 = '+'
-                        elseif op_s == shir.SH_OP_AND_U32_IMM then
-                            a1 = '&'
-                        else
-                            a1 = '|'
-                        end
-                        invoke put_ch
-                        mb = mb_s
-                        a1 = mem64[stack + frame.imm]
-                        invoke put_hex32
-                    end
-                    mb = mb_s
-                    addr.near @a1, .s_semi_nl
-                    invoke put_cstr
-                    r0 = 0
-                    goto .op_done
+                    a1 = mem64[stack + frame.imm]
+                    invoke put_hex32
                 end
-            end
+                mb = mb_s
+                addr.near @a1, .s_semi_nl
+                invoke put_cstr
+                r0 = 0
+                goto .op_done
 
             // SH_OP_STORE_U32: buf<dst>[r[s0]>>2] = r[s1];
-            if op_s == shir.SH_OP_STORE_U32 then
+            when shir.SH_OP_STORE_U32 then
                 mb = mb_s
                 addr.near @a1, .s_buf
                 invoke put_cstr
@@ -751,10 +735,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // SH_OP_LOAD_U32: r[dst] = buf<s0>[r[s1]>>2];
-            if op_s == shir.SH_OP_LOAD_U32 then
+            when shir.SH_OP_LOAD_U32 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -775,46 +758,39 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // Binary f32 ops: FADD/FSUB/FMUL (18..20)
-            if op_s >=u shir.SH_OP_FADD then
-                if op_s <=u shir.SH_OP_FMUL then
-                    mb = mb_s
-                    a1 = dst_s
-                    invoke put_reg
-                    mb = mb_s
-                    addr.near @a1, .s_eq_asu
-                    invoke put_cstr
-                    mb = mb_s
-                    a1 = s0_s
-                    invoke put_freg
-                    mb = mb_s
-                    if op_s == shir.SH_OP_FADD then
-                        a1 = '+'
-                    elseif op_s == shir.SH_OP_FSUB then
-                        a1 = '-'
-                    else
-                        a1 = '*'
-                    end
-                    invoke put_ch
-                    mb = mb_s
-                    a1 = s1_s
-                    invoke put_freg
-                    mb = mb_s
-                    addr.near @a1, .s_rp_semi
-                    invoke put_cstr
-                    r0 = 0
-                    goto .op_done
+            when shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL then
+                mb = mb_s
+                a1 = dst_s
+                invoke put_reg
+                mb = mb_s
+                addr.near @a1, .s_eq_asu
+                invoke put_cstr
+                mb = mb_s
+                a1 = s0_s
+                invoke put_freg
+                mb = mb_s
+                match op_s
+                when shir.SH_OP_FADD then
+                    a1 = '+'
+                when shir.SH_OP_FSUB then
+                    a1 = '-'
+                else
+                    a1 = '*'
                 end
-            end
+                invoke put_ch
+                mb = mb_s
+                a1 = s1_s
+                invoke put_freg
+                mb = mb_s
+                addr.near @a1, .s_rp_semi
+                invoke put_cstr
+                r0 = 0
+                goto .op_done
 
             // FMIN / FMAX (21..22)
-            if op_s == shir.SH_OP_FMIN then
-                goto .op_fminmax
-            end
-            if op_s == shir.SH_OP_FMAX then
-            .op_fminmax:
+            when shir.SH_OP_FMIN, shir.SH_OP_FMAX then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -839,14 +815,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // FMA / FNMA: r[d] = as_type<uint>(fma(±f(s0), f(s1), f(imm32)))
-            if op_s == shir.SH_OP_FMA then
-                goto .op_fma
-            end
-            if op_s == shir.SH_OP_FNMA then
-            .op_fma:
+            when shir.SH_OP_FMA, shir.SH_OP_FNMA then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -877,51 +848,37 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // Unary f32 ops: FNEG..FFLOOR (24..29), FSIN..FFRACT (47..51), FSIN_TURN/FCOS_TURN (68..69)
-            if op_s >=u shir.SH_OP_FNEG then
-                if op_s <=u shir.SH_OP_FFLOOR then
-                    goto .op_funary
-                end
-            end
-            if op_s >=u shir.SH_OP_FSIN then
-                if op_s <=u shir.SH_OP_FFRACT then
-                    goto .op_funary
-                end
-            end
-            if op_s == shir.SH_OP_FSIN_TURN then
-                goto .op_funary
-            end
-            if op_s == shir.SH_OP_FCOS_TURN then
-            .op_funary:
+            when shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
                 mb = mb_s
-                if op_s == shir.SH_OP_FNEG then
+                match op_s
+                when shir.SH_OP_FNEG then
                     addr.near @a1, .s_eq_fneg
-                elseif op_s == shir.SH_OP_FABS then
+                when shir.SH_OP_FABS then
                     addr.near @a1, .s_eq_fabs
-                elseif op_s == shir.SH_OP_FRCP then
+                when shir.SH_OP_FRCP then
                     addr.near @a1, .s_eq_frcp
-                elseif op_s == shir.SH_OP_FRSQ then
+                when shir.SH_OP_FRSQ then
                     addr.near @a1, .s_eq_frsq
-                elseif op_s == shir.SH_OP_FSQRT then
+                when shir.SH_OP_FSQRT then
                     addr.near @a1, .s_eq_fsqrt
-                elseif op_s == shir.SH_OP_FFLOOR then
+                when shir.SH_OP_FFLOOR then
                     addr.near @a1, .s_eq_ffloor
-                elseif op_s == shir.SH_OP_FSIN then
+                when shir.SH_OP_FSIN then
                     addr.near @a1, .s_eq_fsin
-                elseif op_s == shir.SH_OP_FCOS then
+                when shir.SH_OP_FCOS then
                     addr.near @a1, .s_eq_fcos
-                elseif op_s == shir.SH_OP_FEXP2 then
+                when shir.SH_OP_FEXP2 then
                     addr.near @a1, .s_eq_fexp2
-                elseif op_s == shir.SH_OP_FLOG2 then
+                when shir.SH_OP_FLOG2 then
                     addr.near @a1, .s_eq_flog2
-                elseif op_s == shir.SH_OP_FFRACT then
+                when shir.SH_OP_FFRACT then
                     addr.near @a1, .s_eq_ffract
-                elseif op_s == shir.SH_OP_FSIN_TURN then
+                when shir.SH_OP_FSIN_TURN then
                     addr.near @a1, .s_eq_fsint
                 else
                     addr.near @a1, .s_eq_fcost
@@ -931,9 +888,8 @@ lower_op:
                 a1 = s0_s
                 invoke put_freg
                 mb = mb_s
-                if op_s == shir.SH_OP_FNEG then
-                    addr.near @a1, .s_rp_semi
-                elseif op_s == shir.SH_OP_FRCP then
+                match op_s
+                when shir.SH_OP_FNEG, shir.SH_OP_FRCP then
                     addr.near @a1, .s_rp_semi
                 else
                     addr.near @a1, .s_rp2_semi
@@ -941,10 +897,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // Conversions (30..33)
-            if op_s == shir.SH_OP_U32_TO_F32 then
+            when shir.SH_OP_U32_TO_F32 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -959,8 +914,7 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_F32_TO_U32 then
+            when shir.SH_OP_F32_TO_U32 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -975,8 +929,7 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_S32_TO_F32 then
+            when shir.SH_OP_S32_TO_F32 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -991,8 +944,7 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_F32_TO_S32 then
+            when shir.SH_OP_F32_TO_S32 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1007,10 +959,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // Control flow: IF / ELSE / ENDIF / WHILE_BEGIN / WHILE_COND / WHILE_END (34..39)
-            if op_s == shir.SH_OP_IF then
+            when shir.SH_OP_IF then
                 mb = mb_s
                 addr.near @a1, .s_if_open
                 invoke put_cstr
@@ -1024,29 +975,25 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_ELSE then
+            when shir.SH_OP_ELSE then
                 mb = mb_s
                 addr.near @a1, .s_else
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_ENDIF then
+            when shir.SH_OP_ENDIF then
                 mb = mb_s
                 addr.near @a1, .s_rb_nl
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_WHILE_BEGIN then
+            when shir.SH_OP_WHILE_BEGIN then
                 mb = mb_s
                 addr.near @a1, .s_while_bg
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_WHILE_COND then
+            when shir.SH_OP_WHILE_COND then
                 mb = mb_s
                 addr.near @a1, .s_if_not
                 invoke put_cstr
@@ -1060,17 +1007,15 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_WHILE_END then
+            when shir.SH_OP_WHILE_END then
                 mb = mb_s
                 addr.near @a1, .s_rb_nl
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // Shared memory & barrier & atomics (40..43)
-            if op_s == shir.SH_OP_LOAD_SHARED_U32 then
+            when shir.SH_OP_LOAD_SHARED_U32 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1085,8 +1030,7 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_STORE_SHARED_U32 then
+            when shir.SH_OP_STORE_SHARED_U32 then
                 mb = mb_s
                 addr.near @a1, .s_lds
                 invoke put_cstr
@@ -1104,15 +1048,13 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_BARRIER then
+            when shir.SH_OP_BARRIER then
                 mb = mb_s
                 addr.near @a1, .s_bar
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_ATOMIC_ADD_U32 then
+            when shir.SH_OP_ATOMIC_ADD_U32 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1139,10 +1081,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // SELECT (52): r[d] = (r[s0]!=0)?r[s1]:r[imm];
-            if op_s == shir.SH_OP_SELECT then
+            when shir.SH_OP_SELECT then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1169,10 +1110,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // FP16 pack/unpack (53..55)
-            if op_s == shir.SH_OP_F16_LO_TO_F32 then
+            when shir.SH_OP_F16_LO_TO_F32 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1187,8 +1127,7 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_F16_HI_TO_F32 then
+            when shir.SH_OP_F16_HI_TO_F32 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1203,8 +1142,7 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_PACK_F16 then
+            when shir.SH_OP_PACK_F16 then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1225,10 +1163,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // CMP (58): r[d] = (cmp_expr)?1u:0u;
-            if op_s == shir.SH_OP_CMP then
+            when shir.SH_OP_CMP then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1245,44 +1182,37 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // Immediate f32 ALU (59..66): FADD_IMM..FMAAK
-            if op_s >=u shir.SH_OP_FADD_IMM then
-                if op_s <=u shir.SH_OP_FMUL_IMM then
-                    mb = mb_s
-                    a1 = dst_s
-                    invoke put_reg
-                    mb = mb_s
-                    addr.near @a1, .s_eq_asu
-                    invoke put_cstr
-                    mb = mb_s
-                    a1 = s0_s
-                    invoke put_freg
-                    mb = mb_s
-                    if op_s == shir.SH_OP_FADD_IMM then
-                        a1 = '+'
-                    elseif op_s == shir.SH_OP_FSUB_IMM then
-                        a1 = '-'
-                    else
-                        a1 = '*'
-                    end
-                    invoke put_ch
-                    mb = mb_s
-                    a1 = mem64[stack + frame.imm]
-                    invoke put_fimm
-                    mb = mb_s
-                    addr.near @a1, .s_rp_semi
-                    invoke put_cstr
-                    r0 = 0
-                    goto .op_done
+            when shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM then
+                mb = mb_s
+                a1 = dst_s
+                invoke put_reg
+                mb = mb_s
+                addr.near @a1, .s_eq_asu
+                invoke put_cstr
+                mb = mb_s
+                a1 = s0_s
+                invoke put_freg
+                mb = mb_s
+                match op_s
+                when shir.SH_OP_FADD_IMM then
+                    a1 = '+'
+                when shir.SH_OP_FSUB_IMM then
+                    a1 = '-'
+                else
+                    a1 = '*'
                 end
-            end
-            if op_s == shir.SH_OP_FMIN_IMM then
-                goto .op_fmm_imm
-            end
-            if op_s == shir.SH_OP_FMAX_IMM then
-            .op_fmm_imm:
+                invoke put_ch
+                mb = mb_s
+                a1 = mem64[stack + frame.imm]
+                invoke put_fimm
+                mb = mb_s
+                addr.near @a1, .s_rp_semi
+                invoke put_cstr
+                r0 = 0
+                goto .op_done
+            when shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1307,8 +1237,7 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_FRSUB_IMM then
+            when shir.SH_OP_FRSUB_IMM then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1329,8 +1258,7 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_FMAMK then
+            when shir.SH_OP_FMAMK then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1357,8 +1285,7 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
-            if op_s == shir.SH_OP_FMAAK then
+            when shir.SH_OP_FMAAK then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1385,14 +1312,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // DDX (56) / DDY (57): native dfdx/dfdy in FS; 32-lane SIMD quad shuffle in CS
-            if op_s == shir.SH_OP_DDX then
-                goto .op_ddxy
-            end
-            if op_s == shir.SH_OP_DDY then
-            .op_ddxy:
+            when shir.SH_OP_DDX, shir.SH_OP_DDY then
                 t0 = mem64[mb_s + MslBuf.stage]
                 if t0 == shir.SH_STAGE_FRAGMENT then
                     mb = mb_s
@@ -1439,10 +1361,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // SH_OP_BARY_F (45): r[dst] = as_type<uint>(in.v<slot>>2>.<xyzw[slot&3]>);
-            if op_s == shir.SH_OP_BARY_F then
+            when shir.SH_OP_BARY_F then
                 mb = mb_s
                 a1 = dst_s
                 invoke put_reg
@@ -1468,10 +1389,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // SH_OP_SAMPLE_TEX2D (46): (dst..dst+3) = tex<imm>.sample(samp<imm>, float2(u, v)[, level(0.0f)])
-            if op_s == shir.SH_OP_SAMPLE_TEX2D then
+            when shir.SH_OP_SAMPLE_TEX2D then
                 mb = mb_s
                 addr.near @a1, .s_tex_pre
                 invoke put_cstr
@@ -1534,10 +1454,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // ATOMIC_ADD_F32 (71): CAS loop over device atomic_uint
-            if op_s == shir.SH_OP_ATOMIC_ADD_F32 then
+            when shir.SH_OP_ATOMIC_ADD_F32 then
                 mb = mb_s
                 addr.near @a1, .s_atf_pre
                 invoke put_cstr
@@ -1567,10 +1486,9 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
             // ATOMIC_CAS_U32 (72): buf=(imm>>8)&0xff, expected=s1, desired=imm&0xff
-            if op_s == shir.SH_OP_ATOMIC_CAS_U32 then
+            when shir.SH_OP_ATOMIC_CAS_U32 then
                 mb = mb_s
                 addr.near @a1, .s_cas_pre
                 invoke put_cstr
@@ -1609,9 +1527,10 @@ lower_op:
                 invoke put_cstr
                 r0 = 0
                 goto .op_done
-            end
 
-            r0 = -1
+            else
+                r0 = -1
+            end
         .op_done:
         end
         ret
@@ -1787,25 +1706,27 @@ lower:
                 t1 = mem64[stack + frame.ops]
                 t0 += t1
                 a1 = mem8[t0 + shir.ShaderIrOp.op]
-                if a1 == shir.SH_OP_SHARED_BYTES then
+                match a1
+                when shir.SH_OP_SHARED_BYTES then
                     a2:32 = mem32[t0 + shir.ShaderIrOp.imm32]
                     mem64[stack + frame.shared_b] = a2
-                elseif a1 == shir.SH_OP_FS_OUT then
+                when shir.SH_OP_FS_OUT then
                     a2 = mem8[t0 + shir.ShaderIrOp.dst]
                     a3 = mem8[t0 + shir.ShaderIrOp.src0]
                     if a2 <u 4 then
                         t1 = mem64[stack + frame.mrt_cfg]
-                        if a2 == 0 then
+                        match a2
+                        when 0 then
                             t1 |= 1
                             a3 &= 3
                             a3 <<= 8
                             t1 |= a3
-                        elseif a2 == 1 then
+                        when 1 then
                             t1 |= 2
                             a3 &= 3
                             a3 <<= 10
                             t1 |= a3
-                        elseif a2 == 2 then
+                        when 2 then
                             t1 |= 4
                             a3 &= 3
                             a3 <<= 12
@@ -1841,14 +1762,8 @@ lower:
                         end
                     end
                     // 3rd vreg operand encoded in imm32 for FMA, FNMA, SELECT, ATOMIC_CAS_U32
-                    if a1 == shir.SH_OP_FMA then
-                        goto .p0_imm_vreg
-                    elseif a1 == shir.SH_OP_FNMA then
-                        goto .p0_imm_vreg
-                    elseif a1 == shir.SH_OP_SELECT then
-                        goto .p0_imm_vreg
-                    elseif a1 == shir.SH_OP_ATOMIC_CAS_U32 then
-                    .p0_imm_vreg:
+                    match a1
+                    when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_SELECT, shir.SH_OP_ATOMIC_CAS_U32 then
                         a2:32 = mem32[t0 + shir.ShaderIrOp.imm32]
                         a2 &= 0xff
                         if a2 <u shir.VREG_MAX then
