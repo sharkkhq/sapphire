@@ -137,134 +137,74 @@ contract next_event
 end
 
 if_abi sysv_x64
-    contract open
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 17328
-        stack_net 0
-    end
-    contract pump
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 640
-        stack_net 0
-    end
-    contract present
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 416
-        stack_net 0
-    end
-    contract set_title
-        inputs    abi.arg0, abi.arg1
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 64
-        stack_net 0
-    end
-    contract op
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 352
-        stack_net 0
-    end
-    contract close
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 416
-        stack_net 0
-    end
+    _WIN_OPEN_STK  = 17328
+    _WIN_PUMP_STK  = 640
+    _WIN_PRES_STK  = 416
+    _WIN_TITLE_STK = 64
+    _WIN_OP_STK    = 352
+    _WIN_CLOSE_STK = 416
 elseif_abi aapcs64
-    contract open
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 3024
-        stack_net 0
-    end
-    contract pump
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 864
-        stack_net 0
-    end
-    contract present
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 480
-        stack_net 0
-    end
-    contract set_title
-        inputs    abi.arg0, abi.arg1
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 64
-        stack_net 0
-    end
-    contract op
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 384
-        stack_net 0
-    end
-    contract close
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 128
-        stack_net 0
-    end
+    _WIN_OPEN_STK  = 3024
+    _WIN_PUMP_STK  = 864
+    _WIN_PRES_STK  = 480
+    _WIN_TITLE_STK = 64
+    _WIN_OP_STK    = 384
+    _WIN_CLOSE_STK = 128
 else
-    contract open
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 352
-        stack_net 0
-    end
-    contract pump
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 288
-        stack_net 0
-    end
-    contract present
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 352
-        stack_net 0
-    end
-    contract set_title
-        inputs    abi.arg0, abi.arg1
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 208
-        stack_net 0
-    end
-    contract op
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 208
-        stack_net 0
-    end
-    contract close
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.volatile, abi.lr, flags
-        stack_max 208
-        stack_net 0
-    end
+    _WIN_OPEN_STK  = 352
+    _WIN_PUMP_STK  = 288
+    _WIN_PRES_STK  = 352
+    _WIN_TITLE_STK = 208
+    _WIN_OP_STK    = 208
+    _WIN_CLOSE_STK = 208
+end
+
+contract open
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max _WIN_OPEN_STK
+    stack_net 0
+end
+
+contract pump
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max _WIN_PUMP_STK
+    stack_net 0
+end
+
+contract present
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max _WIN_PRES_STK
+    stack_net 0
+end
+
+contract set_title
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max _WIN_TITLE_STK
+    stack_net 0
+end
+
+contract op
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max _WIN_OP_STK
+    stack_net 0
+end
+
+contract close
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max _WIN_CLOSE_STK
+    stack_net 0
 end
 
 // ============================================================================

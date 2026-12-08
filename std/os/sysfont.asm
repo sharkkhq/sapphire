@@ -3940,17 +3940,31 @@ _sysfont_scan_roots:
             idx = 0
             while idx <u 5 do
                 a0 = 0
-                if idx == 0 then
-                    // $XDG_DATA_HOME/fonts
+                match idx
+                when 0, 1, 2 then
+                    match idx
+                    when 0 then
+                        // $XDG_DATA_HOME/fonts
+                        addr.near @a1, _sf_env_xdg_data
+                    else
+                        // $HOME/.local/share/fonts or $HOME/.fonts
+                        addr.near @a1, _sf_env_home
+                    end
                     a0 = envp
-                    addr.near @a1, _sf_env_xdg_data
                     invoke cli.env_get
                     if res ~= 0 then
                         a1 = mem8[res]
                         if a1 ~= 0 then
                             a1 = res
                             addr_stack @a0, frame.dir_buf
-                            addr.near @a2, _sf_sub_fonts
+                            match idx
+                            when 0 then
+                                addr.near @a2, _sf_sub_fonts
+                            when 1 then
+                                addr.near @a2, _sf_sub_local_fonts
+                            else
+                                addr.near @a2, _sf_sub_dot_fonts
+                            end
                             movi @a3, 512
                             invoke str.path_join
                             if res ~= 0 then
@@ -3964,55 +3978,7 @@ _sysfont_scan_roots:
                     else
                         a0 = 0
                     end
-                elseif idx == 1 then
-                    // $HOME/.local/share/fonts
-                    a0 = envp
-                    addr.near @a1, _sf_env_home
-                    invoke cli.env_get
-                    if res ~= 0 then
-                        a1 = mem8[res]
-                        if a1 ~= 0 then
-                            a1 = res
-                            addr_stack @a0, frame.dir_buf
-                            addr.near @a2, _sf_sub_local_fonts
-                            movi @a3, 512
-                            invoke str.path_join
-                            if res ~= 0 then
-                                addr_stack @a0, frame.dir_buf
-                            else
-                                a0 = 0
-                            end
-                        else
-                            a0 = 0
-                        end
-                    else
-                        a0 = 0
-                    end
-                elseif idx == 2 then
-                    // $HOME/.fonts
-                    a0 = envp
-                    addr.near @a1, _sf_env_home
-                    invoke cli.env_get
-                    if res ~= 0 then
-                        a1 = mem8[res]
-                        if a1 ~= 0 then
-                            a1 = res
-                            addr_stack @a0, frame.dir_buf
-                            addr.near @a2, _sf_sub_dot_fonts
-                            movi @a3, 512
-                            invoke str.path_join
-                            if res ~= 0 then
-                                addr_stack @a0, frame.dir_buf
-                            else
-                                a0 = 0
-                            end
-                        else
-                            a0 = 0
-                        end
-                    else
-                        a0 = 0
-                    end
-                elseif idx == 3 then
+                when 3 then
                     addr.near @a0, _sf_root_usr_local
                 else
                     addr.near @a0, _sf_root_usr_share
@@ -4585,13 +4551,8 @@ parse_fontconfig:
                                                 // Skip whitespace before tag name
                                                 while pos <u blen do
                                                     a0 = mem8[buf + pos]
-                                                    if a0 == ' ' then
-                                                        pos += 1
-                                                    elseif a0 == 9 then
-                                                        pos += 1
-                                                    elseif a0 == 10 then
-                                                        pos += 1
-                                                    elseif a0 == 13 then
+                                                    match a0
+                                                    when ' ', 9, 10, 13 then
                                                         pos += 1
                                                     else
                                                         break
@@ -4603,17 +4564,8 @@ parse_fontconfig:
                                                 tstart = pos
                                                 while pos <u blen do
                                                     a0 = mem8[buf + pos]
-                                                    if a0 == ' ' then
-                                                        break
-                                                    elseif a0 == 9 then
-                                                        break
-                                                    elseif a0 == 10 then
-                                                        break
-                                                    elseif a0 == 13 then
-                                                        break
-                                                    elseif a0 == '>' then
-                                                        break
-                                                    elseif a0 == '/' then
+                                                    match a0
+                                                    when ' ', 9, 10, 13, '>', '/' then
                                                         break
                                                     end
                                                     pos += 1
@@ -4627,10 +4579,11 @@ parse_fontconfig:
                                                 mem64[stack + frame.is_self] = a1
                                                 while pos <u blen do
                                                     a0 = mem8[buf + pos]
-                                                    if a0 == '>' then
+                                                    match a0
+                                                    when '>' then
                                                         pos += 1
                                                         break
-                                                    elseif a0 == 34 then
+                                                    when 34 then
                                                         // Double-quoted attr
                                                         pos += 1
                                                         while pos <u blen do
@@ -4640,7 +4593,7 @@ parse_fontconfig:
                                                                 break
                                                             end
                                                         end
-                                                    elseif a0 == 39 then
+                                                    when 39 then
                                                         // Single-quoted attr
                                                         pos += 1
                                                         while pos <u blen do
@@ -4724,13 +4677,8 @@ parse_fontconfig:
                                                                         // Trim leading whitespace
                                                                         while tstart <u a1 do
                                                                             a0 = mem8[buf + tstart]
-                                                                            if a0 == ' ' then
-                                                                                tstart += 1
-                                                                            elseif a0 == 9 then
-                                                                                tstart += 1
-                                                                            elseif a0 == 10 then
-                                                                                tstart += 1
-                                                                            elseif a0 == 13 then
+                                                                            match a0
+                                                                            when ' ', 9, 10, 13 then
                                                                                 tstart += 1
                                                                             else
                                                                                 break
@@ -4741,13 +4689,8 @@ parse_fontconfig:
                                                                             a2 = a1
                                                                             a2 -= 1
                                                                             a0 = mem8[buf + a2]
-                                                                            if a0 == ' ' then
-                                                                                a1 = a2
-                                                                            elseif a0 == 9 then
-                                                                                a1 = a2
-                                                                            elseif a0 == 10 then
-                                                                                a1 = a2
-                                                                            elseif a0 == 13 then
+                                                                            match a0
+                                                                            when ' ', 9, 10, 13 then
                                                                                 a1 = a2
                                                                             else
                                                                                 break
@@ -5193,11 +5136,12 @@ resolve:
                 if a1 == 0 then
                     idx = 0
                     while idx <u 4 do
-                        if idx == 0 then
+                        match idx
+                        when 0 then
                             addr.near @a0, _sf_fc_exe0
-                        elseif idx == 1 then
+                        when 1 then
                             addr.near @a0, _sf_fc_exe1
-                        elseif idx == 2 then
+                        when 2 then
                             addr.near @a0, _sf_fc_exe2
                         else
                             addr.near @a0, _sf_fc_exe3
@@ -5242,11 +5186,12 @@ resolve:
                                     a4 = 0
                                     mem8[a0 + a2] = a4
 
-                                    if idx == 0 then
+                                    match idx
+                                    when 0 then
                                         addr.near @a0, _sf_fc_exe0
-                                    elseif idx == 1 then
+                                    when 1 then
                                         addr.near @a0, _sf_fc_exe1
-                                    elseif idx == 2 then
+                                    when 2 then
                                         addr.near @a0, _sf_fc_exe2
                                     else
                                         addr.near @a0, _sf_fc_exe3
@@ -5497,27 +5442,29 @@ resolve:
                 a0 = mem64[stack + frame.done]
                 if a0 == 0 then
                     a1 = mem64[stack + frame.qkind]
-                    if a1 == 0 then
+                    match a1
+                    when 0 then
                         // monospace fallbacks (10)
                         idx = 0
                         while idx <u 10 do
-                            if idx == 0 then
+                            match idx
+                            when 0 then
                                 addr.near @a1, _sf_fb_m0
-                            elseif idx == 1 then
+                            when 1 then
                                 addr.near @a1, _sf_fb_m1
-                            elseif idx == 2 then
+                            when 2 then
                                 addr.near @a1, _sf_fb_m2
-                            elseif idx == 3 then
+                            when 3 then
                                 addr.near @a1, _sf_fb_m3
-                            elseif idx == 4 then
+                            when 4 then
                                 addr.near @a1, _sf_fb_m4
-                            elseif idx == 5 then
+                            when 5 then
                                 addr.near @a1, _sf_fb_m5
-                            elseif idx == 6 then
+                            when 6 then
                                 addr.near @a1, _sf_fb_m6
-                            elseif idx == 7 then
+                            when 7 then
                                 addr.near @a1, _sf_fb_m7
-                            elseif idx == 8 then
+                            when 8 then
                                 addr.near @a1, _sf_fb_m8
                             else
                                 addr.near @a1, _sf_fb_m9
@@ -5534,19 +5481,20 @@ resolve:
                             end
                             idx += 1
                         end
-                    elseif a1 == 1 then
+                    when 1 then
                         // sans-serif fallbacks (6)
                         idx = 0
                         while idx <u 6 do
-                            if idx == 0 then
+                            match idx
+                            when 0 then
                                 addr.near @a1, _sf_fb_s0
-                            elseif idx == 1 then
+                            when 1 then
                                 addr.near @a1, _sf_fb_s1
-                            elseif idx == 2 then
+                            when 2 then
                                 addr.near @a1, _sf_fb_s2
-                            elseif idx == 3 then
+                            when 3 then
                                 addr.near @a1, _sf_fb_s3
-                            elseif idx == 4 then
+                            when 4 then
                                 addr.near @a1, _sf_fb_s4
                             else
                                 addr.near @a1, _sf_fb_s5
@@ -5563,15 +5511,16 @@ resolve:
                             end
                             idx += 1
                         end
-                    elseif a1 == 2 then
+                    when 2 then
                         // serif fallbacks (4)
                         idx = 0
                         while idx <u 4 do
-                            if idx == 0 then
+                            match idx
+                            when 0 then
                                 addr.near @a1, _sf_fb_r0
-                            elseif idx == 1 then
+                            when 1 then
                                 addr.near @a1, _sf_fb_r1
-                            elseif idx == 2 then
+                            when 2 then
                                 addr.near @a1, _sf_fb_r2
                             else
                                 addr.near @a1, _sf_fb_r3
@@ -5821,12 +5770,11 @@ _sysfont_parse_name_buf:
                                     a0 = 0
                                     a3 = 0
                                     a1 = mem64[stack + frame.plat]
-                                    if a1 == 3 then
+                                    match a1
+                                    when 3 then
                                         a2 = mem64[stack + frame.enc]
-                                        if a2 == 1 then
-                                            a3 = 1
-                                            a0 = 20
-                                        elseif a2 == 10 then
+                                        match a2
+                                        when 1, 10 then
                                             a3 = 1
                                             a0 = 20
                                         end
@@ -5836,10 +5784,10 @@ _sysfont_parse_name_buf:
                                                 a0 = 30
                                             end
                                         end
-                                    elseif a1 == 0 then
+                                    when 0 then
                                         a3 = 1
                                         a0 = 15
-                                    elseif a1 == 1 then
+                                    when 1 then
                                         a2 = mem64[stack + frame.enc]
                                         if a2 == 0 then
                                             a3 = 0
@@ -5854,8 +5802,13 @@ _sysfont_parse_name_buf:
 
                                     if a0 >u 0 then
                                         a1 = mem64[stack + frame.nid]
-                                        if a1 == 16 then
-                                            a0 += 100
+                                        match a1
+                                        when 16, 1 then
+                                            if a1 == 16 then
+                                                a0 += 100
+                                            else
+                                                a0 += 50
+                                            end
                                             a2 = mem64[stack + frame.fam_prio]
                                             if a0 >u a2 then
                                                 mem64[stack + frame.fam_prio] = a0
@@ -5866,32 +5819,12 @@ _sysfont_parse_name_buf:
                                                 mem64[stack + frame.fam_len] = a2
                                                 mem64[stack + frame.fam_u16] = a3
                                             end
-                                        elseif a1 == 1 then
-                                            a0 += 50
-                                            a2 = mem64[stack + frame.fam_prio]
-                                            if a0 >u a2 then
-                                                mem64[stack + frame.fam_prio] = a0
-                                                a2 = mem64[stack + frame.soff]
-                                                a2 += stroff
-                                                mem64[stack + frame.fam_off] = a2
-                                                a2 = mem64[stack + frame.slen]
-                                                mem64[stack + frame.fam_len] = a2
-                                                mem64[stack + frame.fam_u16] = a3
+                                        when 17, 2 then
+                                            if a1 == 17 then
+                                                a0 += 100
+                                            else
+                                                a0 += 50
                                             end
-                                        elseif a1 == 17 then
-                                            a0 += 100
-                                            a2 = mem64[stack + frame.sub_prio]
-                                            if a0 >u a2 then
-                                                mem64[stack + frame.sub_prio] = a0
-                                                a2 = mem64[stack + frame.soff]
-                                                a2 += stroff
-                                                mem64[stack + frame.sub_off] = a2
-                                                a2 = mem64[stack + frame.slen]
-                                                mem64[stack + frame.sub_len] = a2
-                                                mem64[stack + frame.sub_u16] = a3
-                                            end
-                                        elseif a1 == 2 then
-                                            a0 += 50
                                             a2 = mem64[stack + frame.sub_prio]
                                             if a0 >u a2 then
                                                 mem64[stack + frame.sub_prio] = a0
@@ -6787,18 +6720,32 @@ enumerate:
                     idx = 0
                     while idx <u 5 do
                         a0 = 0
-                        if idx == 0 then
-                            // $XDG_DATA_HOME/fonts
+                        match idx
+                        when 0, 1, 2 then
                             if envp ~= 0 then
+                                match idx
+                                when 0 then
+                                    // $XDG_DATA_HOME/fonts
+                                    addr.near @a1, _sf_env_xdg_data
+                                else
+                                    // $HOME/.local/share/fonts or $HOME/.fonts
+                                    addr.near @a1, _sf_env_home
+                                end
                                 a0 = envp
-                                addr.near @a1, _sf_env_xdg_data
                                 invoke cli.env_get
                                 if res ~= 0 then
                                     a1 = mem8[res]
                                     if a1 ~= 0 then
                                         a1 = res
                                         addr_stack @a0, frame.dir_buf
-                                        addr.near @a2, _sf_sub_fonts
+                                        match idx
+                                        when 0 then
+                                            addr.near @a2, _sf_sub_fonts
+                                        when 1 then
+                                            addr.near @a2, _sf_sub_local_fonts
+                                        else
+                                            addr.near @a2, _sf_sub_dot_fonts
+                                        end
                                         movi @a3, 512
                                         invoke str.path_join
                                         if res ~= 0 then
@@ -6813,59 +6760,7 @@ enumerate:
                                     a0 = 0
                                 end
                             end
-                        elseif idx == 1 then
-                            // $HOME/.local/share/fonts
-                            if envp ~= 0 then
-                                a0 = envp
-                                addr.near @a1, _sf_env_home
-                                invoke cli.env_get
-                                if res ~= 0 then
-                                    a1 = mem8[res]
-                                    if a1 ~= 0 then
-                                        a1 = res
-                                        addr_stack @a0, frame.dir_buf
-                                        addr.near @a2, _sf_sub_local_fonts
-                                        movi @a3, 512
-                                        invoke str.path_join
-                                        if res ~= 0 then
-                                            addr_stack @a0, frame.dir_buf
-                                        else
-                                            a0 = 0
-                                        end
-                                    else
-                                        a0 = 0
-                                    end
-                                else
-                                    a0 = 0
-                                end
-                            end
-                        elseif idx == 2 then
-                            // $HOME/.fonts
-                            if envp ~= 0 then
-                                a0 = envp
-                                addr.near @a1, _sf_env_home
-                                invoke cli.env_get
-                                if res ~= 0 then
-                                    a1 = mem8[res]
-                                    if a1 ~= 0 then
-                                        a1 = res
-                                        addr_stack @a0, frame.dir_buf
-                                        addr.near @a2, _sf_sub_dot_fonts
-                                        movi @a3, 512
-                                        invoke str.path_join
-                                        if res ~= 0 then
-                                            addr_stack @a0, frame.dir_buf
-                                        else
-                                            a0 = 0
-                                        end
-                                    else
-                                        a0 = 0
-                                    end
-                                else
-                                    a0 = 0
-                                end
-                            end
-                        elseif idx == 3 then
+                        when 3 then
                             addr.near @a0, _sf_root_usr_local
                         else
                             addr.near @a0, _sf_root_usr_share
