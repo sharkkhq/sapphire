@@ -7,6 +7,7 @@
 org 0x100000000
 
 import "std/abi/macho64.asm" as mo
+import "std/macho64_exe.asm" as mo_exe
 import "std/abi/darwin.asm" as dar
 import "std/os/darwin.asm" as dos
 import "std/gpu/apple/metal_rt.asm" as mtl
@@ -94,59 +95,7 @@ end
 // Mach-O 64-bit Header (12 Load Commands, Metal + libobjc + mach_absolute_time)
 // ============================================================================
 mach_hdr:
-    dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
-    dword 12, cmds_end - cmds_start
-    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
-cmds_start:
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
-    qword 0, mo.PAGEZERO_SIZE, 0, 0
-    dword 0, 0, 0, 0
-
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR, data_seg - mach_hdr, 0, data_seg - mach_hdr
-    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
-    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (_start - mach_hdr), text_end - _start
-    dword _start - mach_hdr, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
-
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (data_seg - mach_hdr), mo.ARM64_PAGE_SIZE, data_seg - mach_hdr, mo.ARM64_PAGE_SIZE
-    dword mo.VM_PROT_RW, mo.VM_PROT_RW, 0, 0
-
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (linkedit_seg - mach_hdr), mo.ARM64_PAGE_SIZE, linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
-    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
-
-    dword mo.LC_DYLD_CHAINED_FIXUPS, 16
-    dword linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
-
-    dword mo.LC_LOAD_DYLINKER, 32, 12
-    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
-
-    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
-    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
-
-    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x00e40000, 0x00010000
-    byte "/usr/lib/libobjc.A.dylib", 0, 0, 0, 0, 0, 0, 0, 0
-
-    dword mo.LC_LOAD_DYLIB, 88, 24, 2, 0x017f0100, 0x00010000
-    byte "/System/Library/Frameworks/Metal.framework/Versions/A/Metal", 0, 0, 0, 0, 0
-
-    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
-    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
-
-    dword mo.LC_UUID, mo.UUID_CMD_SIZE
-    dword 0x676f796b, 0x6e656234, 0x6d346863, 0x66726570
-
-    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
-    qword _start - mach_hdr, 0
-cmds_end:
-    fill 64, 0
+    emit mo_exe.hdr_metal(entry=_start, base=mach_hdr, text_end=text_end, data_seg=data_seg, linkedit_seg=linkedit_seg, linkedit_end=linkedit_end, uuid0=0x676f796b, uuid1=0x6e656234, uuid2=0x6d346863, uuid3=0x66726570)
 
 align 4
 // print_u64(x0=val) — prints unsigned decimal to stdout

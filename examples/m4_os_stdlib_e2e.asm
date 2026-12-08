@@ -10,6 +10,7 @@
 org 0x100000000
 
 import "std/abi/macho64.asm" as mo
+import "std/macho64_exe.asm" as mo_exe
 import "std/abi/darwin.asm" as dar
 import "std/atomic.asm" as atom
 import "std/net/http.asm" as http
@@ -36,53 +37,7 @@ assert ThrCtx.SIZE == 40
 // Mach-O 64-bit Header (10 Load Commands: libSystem.B.dylib for pthread_create/join!)
 // ============================================================================
 mach_hdr:
-    dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
-    dword 10, cmds_end - cmds_start
-    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
-cmds_start:
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
-    qword 0, mo.PAGEZERO_SIZE, 0, 0
-    dword 0, 0, 0, 0
-
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR, data_seg - mach_hdr, 0, data_seg - mach_hdr
-    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
-    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (_start - mach_hdr), text_end - _start
-    dword _start - mach_hdr, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
-
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (data_seg - mach_hdr), mo.ARM64_PAGE_SIZE, data_seg - mach_hdr, mo.ARM64_PAGE_SIZE
-    dword mo.VM_PROT_RW, mo.VM_PROT_RW, 0, 0
-
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (linkedit_seg - mach_hdr), mo.ARM64_PAGE_SIZE, linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
-    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
-
-    dword mo.LC_DYLD_CHAINED_FIXUPS, 16
-    dword linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
-
-    dword mo.LC_LOAD_DYLINKER, 32, 12
-    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
-
-    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
-    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
-
-    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
-    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
-
-    dword mo.LC_UUID, mo.UUID_CMD_SIZE
-    dword 0x676f796b, 0x6f647473, 0x73346d73, 0x636e7973
-
-    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
-    qword _start - mach_hdr, 0
-cmds_end:
-    fill 64, 0
+    emit mo_exe.hdr_libsystem(entry=_start, base=mach_hdr, text_end=text_end, data_seg=data_seg, linkedit_seg=linkedit_seg, linkedit_end=linkedit_end, uuid0=0x676f796b, uuid1=0x6f647473, uuid2=0x73346d73, uuid3=0x636e7973)
 
 // ============================================================================
 // Worker Thread: barrier_wait + 10,000 Mutex-protected non-atomic increments!

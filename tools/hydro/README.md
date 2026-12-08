@@ -1,11 +1,11 @@
 # Hydro Compiler (Pure Portable Kyogre Assembly)
 
-Freestanding, zero-libc compiler for the **Hydro** (`.hydro`) language ([`docs/hydro-language.md`](../../docs/hydro-language.md)), implemented entirely in Kyogre portable CPU assembly (`do`, `pin state @ sysv_x64:r15, aapcs64:x28`, `frame`, `contract`).
+Freestanding, zero-libc compiler for the **Hydro** (`.hydro`) language ([`docs/hydro-language.md`](../../docs/hydro-language.md)), implemented entirely in Kyogre portable CPU assembly (`do`, `pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28`, `frame`, `contract`).
 
 ## Build & Verify
 
 ```bash
-make hydro          # Native host build (--target $(HOST_ABI): aapcs64 or sysv_x64)
+make hydro          # Native host build (--target $(HOST_ABI): aapcs64, darwin_a64, or sysv_x64)
 make advise-hydro   # Strict contract proofs on BOTH aapcs64 and sysv_x64
 make test-hydro     # Lex/parse/check/compile + byte-identical dual-ABI check + native & QEMU execution
 make clean-hydro    # Remove ./hydro binary, depfile, and build/hydro
@@ -14,27 +14,28 @@ make clean-hydro    # Remove ./hydro binary, depfile, and build/hydro
 ## CLI
 
 ```bash
-./hydro compile <in.hydro> [-o|--output <out.asm>] [-t|--target portable|aapcs64|sysv_x64]
+./hydro compile <in.hydro> [-o|--output <out.asm>] [-t|--target portable|aapcs64|sysv_x64|darwin_a64]
 ./hydro check   <in.hydro>
 ./hydro lex     <in.hydro> [-o|--output <out>]
 ./hydro parse   <in.hydro> [-o|--output <out>]
 ./hydro --help
 ```
 
-Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to `portable` (emitting portable Kyogre `.asm` accepted by `kyogre build` on both `aapcs64` and `sysv_x64`).
+Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to `portable` (emitting portable Kyogre `.asm` accepted by `kyogre build` on `aapcs64`, `darwin_a64`, and `sysv_x64`).
 
 ## Layout
 
 | File | Responsibility |
 |---|---|
-| `hydro.asm` | Root assembly unit (`org 0x400000`, includes all modules) |
+| `hydro.asm` | Root assembly unit (`org 0x400000` / `0x100000000`, includes all modules) |
 | `defs.asm` | Frozen `State`, `Token`, `AstNode`, `TypeDesc`, `Sym` structs & constants (0 bytes) |
-| `spine.asm` | Dual-arch ELF64 header, `_start`, 64 MiB `mmap` arena init, `pin state` |
-| `sys.asm` | Linux syscalls, bump allocator, string/slice helpers, single-pass `OutBuf` (`out_cstr`/`out_u64`), diagnostics |
-| `lexer.asm` | Full 34-keyword LUT-driven Hydro lexer (256-byte char-class & hex LUTs, zero-frame leaf `lookup_kw`, `//`, `/* ... */`, `[=[...]=]`, ints, chars, strings, ops) |
+| `spine.asm` | ELF64 (`aapcs64`/`sysv_x64`) & Mach-O (`darwin_a64` via `std/macho64_exe.asm`) header, `_start`, 64 MiB `mmap` arena init, `pin state` |
+| `sys.asm` | Linux & Darwin syscalls, bump allocator, string/slice helpers, single-pass `OutBuf` (`out_cstr`/`out_u64`), diagnostics |
+| `lexer.asm` | Full 34-keyword LUT-driven Hydro lexer (256-byte char-class & hex LUTs, zero-frame leaf `lookup_kw`, `//`, `/* ... */`, `[=[...]=]`, ints, exact IEEE-754 decimal floats, chars, strings, ops) |
 | `parser.asm` | LL(1) decl/stmt + Pratt expression parser -> flat arena `AstNode[]` |
-| `sema.asm` | 2048-bucket FNV-1a hash-chain active scopes, O(locals) `close_scope`, `layout=c` struct sizing/offsets, type, const-eval, & definite-init checker |
-| `emit.asm` | Tier-0 readable Kyogre `.asm` emitter (`struct`, `contract`, `do`, `frame`) with exact spill sizing, leaf elision, direct branches, and simple RHS fast paths |
+| `sema.asm` | 2048-bucket FNV-1a hash-chain active scopes, O(locals) `close_scope`, `layout=c` struct sizing/offsets, `enum`, `match`/`when`, `import ... as ...`, `const if`/`const for`, type, const-eval, & definite-init checker |
+| `shader.asm` | First-class GPU `shader compute` sema, vreg allocation, helper inlining, and `emit <shader> as <target>` lowering |
+| `emit.asm` | Readable Kyogre `.asm` emitter (`struct`, `contract`, `region`, `do`, `frame`, native `match`/`when` codegen, CPU `f32`/`f64`, Tier-1 `abi.s0..s4` promotion) with exact spill sizing, leaf elision, direct branches, and simple RHS fast paths |
 | `main.asm` | CLI argument parsing and driver orchestration |
 | `build.mk` | Make rules for `hydro`, `advise-hydro`, `test-hydro`, and `clean-hydro` |
 
@@ -42,8 +43,10 @@ Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to 
 
 - **Implemented & tested (`tests/hydro/run.sh`):**
   - Full 34-keyword lexer (`tests/hydro/fixtures/lex_all.hydro`) and negative diagnostic checks (`neg_*.hydro`).
-  - Top-level `const`, `const assert(...)`, `struct` (`layout=c`), `function`, `export "c" function`, `extern "c"|"asm" function`, and raw `asm [=[ ... ]=]`.
-  - Scalar primitives (`bool`, `u8..u64`, `i8..i64`, `usize`, `isize`, `f32`/`f64` storage), pointers (`*T`, `*const T`), fixed arrays (`[N]T`), `sizeof`/`alignof`/`offsetof`, `&x`, `p.*`, single-level `p.field` auto-deref, `p[i]`, explicit `as` casts, short-circuit `and`/`or`, signed/unsigned comparisons, compound assignments, `if`/`elseif`/`else`, `while`, `for i in lo ..< hi`, `break`/`continue`, `return` (0, 1, or 2 values).
-  - Byte-identical `.asm` emission from both `hydro_a64` and `hydro_x64`, proven with `kyogre check --contracts` and executed on both `aapcs64` and `sysv_x64` (`e2e_suite.hydro`, `regressions.hydro`).
+  - Top-level `const`, `const assert(...)`, `const if`, bounded `const for`, `enum` + context-inferred `.Variant`, `struct` (`layout=c`), `import ... as ...`, `region`, `function`, `T.method` / `x:method`, `export "c" function`, `extern "c"|"asm" function`, and raw `asm [=[ ... ]=]`.
+  - Scalar primitives (`bool`, `u8..u64`, `i8..i64`, `usize`, `isize`, full CPU `f32`/`f64` arithmetic), pointers (`*T`, `*const T`), fixed arrays (`[N]T`), record literals (`{ ..., ..0 }`), `sizeof`/`alignof`/`offsetof`, `&x`, `p.*`, single-level `p.field` auto-deref, `p[i]`, explicit `as` casts, short-circuit `and`/`or`, signed/unsigned comparisons, compound assignments, `if`/`elseif`/`else`, `match`/`when` (native codegen), `while`, `for i in lo ..< hi`, `break`/`continue`, `return` (0, 1, or 2 values) and 2-value destructuring.
+  - First-class GPU compute shaders (`shader compute ... end`, `uniform`/`buffer`/`shared`, `barrier()`, shared CPU/GPU helper inlining, `emit <shader> as gpu.target` inside `region`; `shader_compute.hydro`).
+  - Tier-1 callee-saved register promotion (`abi.s0..abi.s4`, `tier1_regalloc.hydro`).
+  - Targets `aapcs64`, `sysv_x64`, and `darwin_a64`; byte-identical `.asm` emission from both `hydro_a64` and `hydro_x64`, proven with `kyogre check --contracts` and executed on both `aapcs64` and `sysv_x64` (`e2e_suite.hydro`, `phase1b.hydro`, `float_cf.hydro`, `shader_compute.hydro`, `tier1_regalloc.hydro`, `regressions.hydro`).
 - **Specified for upcoming phases ([`docs/hydro-language.md`](../../docs/hydro-language.md), [`docs/hydro-shaders.md`](../../docs/hydro-shaders.md)):**
-  - `enum`, `match`/`when`, context-inferred `.Variant`, `import ... as ...`, `pin`, `region`, `const if`/`const for`, method syntax (`T.method` / `x:method`), record literals (`{ ..., ..0 }`), call-site 2-value destructuring (`local a, b = f(...)`), typed inline `asm portable (...) [=[ ... ]=]`, fixed vectors/swizzles, GPU `shader`/`emit` lowering, and Tier-1 linear-scan register allocation.
+  - `pin` declarations, typed inline `asm portable (in(...), out(...), clobber(...)) [=[ ... ]=]`, fixed 32-bit vectors (`u32x2..4`, `i32x2..4`, `f32x2..4`) + swizzles, `shader vertex`/`fragment` lowering, Windows (`win64_x64`/`win64_a64`) profiles, and v1 features (`defer`, function pointers, `, packed` structs, `union`).

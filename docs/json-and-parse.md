@@ -5,7 +5,7 @@ Kyogre ships two freestanding Layer 1 parsing libraries with zero OS dependencie
 - **`std/parse.asm`** — Slice-bounded text, token, integer, hex, and high-precision floating-point scanning (`10` contracts on AArch64 and `10` contracts on x86-64).
 - **`std/json.asm`** — Full RFC 8259 JSON validator, zero-memory streaming cursor, token-tape DOM, UTF-16 surrogate-pair → UTF-8 unescaper, and atomic overflow-safe `JsonWriter` (`38` core+FP contracts on both AArch64 and x86-64, plus `2` portable dual-arch IEEE-754 float writer contracts in opt-in `region text_fmt`).
 
-Both modules split their code into a **pure-scalar** `region text` (zero FP/SIMD requirements on AArch64) and an optional `region text_fp` (`requires=asimd` on AArch64, SSE2 on x86-64). `std/json.asm` also provides an optional pure-integer `region text_fmt` (`json_w_f64_bits`, `json_w_f32_bits`, guarded by `if_abi none / else`) that formats finite IEEE-754 bit-patterns via `std/fmt_float.asm` and emits RFC 8259 `"null"` for NaN/±Inf.
+Both modules split their code into a **pure-scalar** `region text` (zero FP/SIMD requirements on AArch64) and an optional `region text_fp` (`requires=asimd` on AArch64, SSE2 on x86-64). `std/json.asm` also provides an optional pure-integer `region text_fmt` (`json.writer_f64_bits`, `json.writer_f32_bits`, guarded by `if_abi none / else`) that formats finite IEEE-754 bit-patterns via `std/fmt_float.asm` and emits RFC 8259 `"null"` for NaN/±Inf.
 
 ---
 
@@ -37,17 +37,17 @@ Every `scan_*` routine accepts a half-open byte slice `(cur, end)` (`x0, x1` on 
 
 Designed with **two composable APIs** over the same strict RFC 8259 scanner:
 
-1. **Zero-Memory Streaming Cursor** (`json_obj_begin/key/step`, `json_arr_begin/step`, `json_skip_value`, `json_scan_string`, `json_str_eq_cstr`, `json_read_*`): Consumes arbitrary-size JSON documents (like glTF 2.0) with `O(1)` stack memory, zero token-array allocation, and iterative depth-64 nesting protection (zero recursion).
-2. **Caller-Owned Token-Tape DOM** (`json_parse`, `JsonToken`, `JsonDoc`, `json_first_child`, `json_next`, `json_obj_get`, `json_arr_get`, `json_as_*`, `json_tok_str_eq`): Parses into a flat caller-provided `JsonToken[]` buffer (`24` bytes/token) with precomputed `next_sibling` indices for `O(1)` subtree skipping.
+1. **Zero-Memory Streaming Cursor** (`json.object_begin`/`object_key`/`object_step`, `json.array_begin`/`array_step`, `json.skip_value`, `json.scan_string`, `json.string_equals_cstr`, `json.read_*`): Consumes arbitrary-size JSON documents (like glTF 2.0) with `O(1)` stack memory, zero token-array allocation, and iterative depth-64 nesting protection (zero recursion).
+2. **Caller-Owned Token-Tape DOM** (`json.parse`, `JsonToken`, `JsonDoc`, `json.first_child`, `json.next`, `json.object_get`, `json.array_get`, `json.as_*`, `json.token_equals`): Parses into a flat caller-provided `JsonToken[]` buffer (`24` bytes/token) with precomputed `next_sibling` indices for `O(1)` subtree skipping.
 
 ### Strict RFC 8259 Compliance
 - Rejects leading zeros (`01`, `-01`), leading `+`, bare `.5` or `1.`, incomplete exponents (`1e+`), trailing commas (`[1,]`, `{"a":1,}`), trailing non-whitespace garbage, single-quoted strings, raw control characters (`< 0x20`), invalid escapes, and nesting depth `> 64`.
 - Strictly validates UTF-8 multibyte sequences inside strings (rejects overlong encodings, UTF-8 encoded surrogates `U+D800..U+DFFF`, and code points `> U+10FFFF`).
-- `json_unescape_span(start, end, dst, dst_cap) -> written|-1` and `json_unescape_str(doc*, tok_idx, dst, dst_cap) -> written|-1` decode all JSON escapes and pair UTF-16 surrogates (`\uD800..\uDBFF` + `\uDC00..\uDFFF`) into 4-byte UTF-8, rejecting lone surrogates.
-- `json_str_eq_cstr` compares both raw strings (fast path) and `\uXXXX`/escaped strings against a NUL-terminated UTF-8 key without allocating a scratch buffer.
+- `json.unescape_span(start, end, dst, dst_cap) -> written|-1` and `json.unescape(doc*, tok_idx, dst, dst_cap) -> written|-1` decode all JSON escapes and pair UTF-16 surrogates (`\uD800..\uDBFF` + `\uDC00..\uDFFF`) into 4-byte UTF-8, rejecting lone surrogates.
+- `json.string_equals_cstr` compares both raw strings (fast path) and `\uXXXX`/escaped strings against a NUL-terminated UTF-8 key without allocating a scratch buffer.
 
 ### Atomic Serialization (`JsonWriter`)
-- Caller-owned `JsonWriter` (`32` bytes) writes into a caller buffer via `json_w_init`, `json_w_raw`, `json_w_string` (escaping quotes, backslash, and `\u00XX` for control bytes `< 0x20`), `json_w_i64` (including `INT64_MIN`), `json_w_u64`, `json_w_bool`, `json_w_null`, and (via opt-in `region text_fmt`) `json_w_f64_bits` / `json_w_f32_bits` (emitting RFC 8259 `"null"` for NaN/±Inf).
+- Caller-owned `JsonWriter` (`32` bytes) writes into a caller buffer via `json.writer_init`, `json.writer_raw`, `json.writer_string` (escaping quotes, backslash, and `\u00XX` for control bytes `< 0x20`), `json.writer_i64` (including `INT64_MIN`), `json.writer_u64`, `json.writer_bool`, `json.writer_null`, and (via opt-in `region text_fmt`) `json.writer_f64_bits` / `json.writer_f32_bits` (emitting RFC 8259 `"null"` for NaN/±Inf).
 - On buffer overflow, `err` latches to `1` and `len` rolls back atomically to the pre-call position.
 
 ### Regions to Emit
@@ -61,7 +61,7 @@ emit prs.text
 emit prs.text_fp     // omit if only using pure-scalar APIs
 emit json.text
 emit json.text_fp    // omit if only using pure-scalar APIs
-emit json.text_fmt   // optional pure-integer json_w_f64_bits / json_w_f32_bits
+emit json.text_fmt   // optional pure-integer json.writer_f64_bits / json.writer_f32_bits
 ```
 
 ### Verification

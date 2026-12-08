@@ -1,8 +1,8 @@
 # Hydro — Language Specification
 
-> **Status:** Living specification with an active **Tier-0 CPU compiler implementation** in [`tools/hydro/`](../tools/hydro/README.md) (`./hydro`, pure portable Kyogre assembly targeting `aapcs64` and `sysv_x64`; build with `make hydro`, prove contracts with `make advise-hydro`, test end-to-end with `make test-hydro`). See [Section 12](#12-implementation-status--phased-roadmap) for the exact boundary between what is **implemented today** and what is **specified for upcoming phases**.  
+> **Status:** Living specification with an active **CPU + GPU Compute compiler implementation** in [`tools/hydro/`](../tools/hydro/README.md) (`./hydro`, pure portable Kyogre assembly targeting `aapcs64`, `sysv_x64`, and `darwin_a64`; build with `make hydro`, prove contracts with `make advise-hydro`, test end-to-end with `make test-hydro`). See [Section 12](#12-implementation-status--phased-roadmap) for the exact boundary between what is **implemented today** and what is **specified for upcoming phases**.  
 > **Language:** **Hydro** (`.hydro`) — a unified Lua-aesthetic systems & GPU language layered directly over Kyogre assembly and Kyogre's portable `ShaderIrOp`.  
-> **Companion Docs:** [`hydro-vs-assembly.md`](hydro-vs-assembly.md) (side-by-side application comparisons) · [`hydro-shaders.md`](hydro-shaders.md) (GPU shader bindings, lowering, and occupancy rules — planned) · [`hydro-complexity-audit.md`](hydro-complexity-audit.md) (simplicity triage & Before/After audit) · [`tools/hydro/README.md`](../tools/hydro/README.md) (compiler architecture & CLI).  
+> **Companion Docs:** [`hydro-vs-assembly.md`](hydro-vs-assembly.md) (side-by-side application comparisons) · [`hydro-shaders.md`](hydro-shaders.md) (GPU shader bindings, lowering, and occupancy rules — compute shaders implemented) · [`hydro-complexity-audit.md`](hydro-complexity-audit.md) (simplicity triage & Before/After audit) · [`tools/hydro/README.md`](../tools/hydro/README.md) (compiler architecture & CLI).  
 > **Design Review:** Concepts rubber-ducked against **GPT-6.2 Sol** and **Gemini 4 Neon** across four passes (including a final complexity audit cutting the surface from 47+ to **34 keywords**).
 
 ---
@@ -31,7 +31,7 @@ One language grammar and typechecker governs both domains; hardware differences 
 
 | Feature | Common Core (CPU + GPU) | CPU Domain (`sysv_x64` / `aapcs64`) | GPU Domain (`ShaderIrOp`) |
 |---|---|---|---|
-| **Scalars & Vectors** | `bool`, `u32`, `i32`, `u32x2..4`, `i32x2..4`, `f32`, `f32x2..4` *(CPU `f32` arith in v1; storage/bit-copy in v0)* | `u8`, `u16`, `u64`, `i8`, `i16`, `i64`, `usize`, `isize`, `f64` | 32-bit lane ALU + `pack_f16`/`unpack_f16` |
+| **Scalars & Vectors** | `bool`, `u32`, `i32`, `u32x2..4`, `i32x2..4`, `f32`, `f32x2..4` | `u8`, `u16`, `u64`, `i8`, `i16`, `i64`, `usize`, `isize`, `f64` | 32-bit lane ALU + `pack_f16`/`unpack_f16` |
 | **Expressions** | `+`, `-`, `*`, `&`, `\|`, `^`, `~`, `<<`, `>>`, `.rgb1` swizzles, `as`, `select`, `fma` | `&x`, `p.*`, `p.field`, `p[i]` | `ddx`/`ddy`, `sample2d`, `sin_turn`/`cos_turn`, `rcp`/`rsqrt`/`sqrt`/`fract`/`exp2`/`log2` |
 | **Control Flow** | `if`/`elseif`/`else`, `while`, `for ..<`, `match`/`when`, `const if`, `const for` | `break`/`continue`, recursion, `tail_invoke` *(v1: `defer`, labeled break)* | Structured CF (`depth <= 32`), no recursion, static uniformity checks on `barrier`/`ddx`/`ddy`/`sample2d` |
 | **Functions** | Ordinary `function` (inlined & verified per calling domain) | `export "c"`, `extern "c"` / `"asm"`, `T.method` | `shader compute\|vertex\|fragment name(params...), local=(...), max_vregs=N` |
@@ -47,10 +47,10 @@ Kyogre assembly's core invariant is *"abstract notation, never machine behavior.
 4. **No hidden runtime.** Hydro never silently emits `malloc`, `memcpy`, division helpers, stack probes, GPU submission code, RTTI, exception tables, or hidden startup code.
 5. **Small enough to self-host.** The grammar is LL(1) + Pratt expressions; the entire compiler is designed to fit comfortably as a compact frontend targeting Kyogre `.asm` and `ShaderIrOp`.
 
-### Initial Target Scope (v0)
+### Target Scope
 
-- **CPU profiles:** `sysv_x64` (x86-64 System V LP64 Linux) and `aapcs64` (AArch64 AAPCS64 LP64 Linux). Windows (`win64_x64`, `win64_a64`) and Darwin (`darwin_x64`, `darwin_a64`) are v1 milestones.
-- **GPU targets:** All existing Kyogre `ShaderIrOp` backends (`adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `spirv10`, `shader_ir`), validated per stage at `emit`.
+- **CPU profiles:** `sysv_x64` (x86-64 System V LP64 Linux), `aapcs64` (AArch64 AAPCS64 LP64 Linux), and `darwin_a64` (macOS ARM64 LP64). Windows (`win64_x64`, `win64_a64`) and `darwin_x64` are v1 milestones.
+- **GPU targets:** All existing Kyogre `ShaderIrOp` backends (`adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `apple_msl`, `spirv10`, `shader_ir`), validated per stage at `emit`.
 
 ---
 
@@ -93,7 +93,7 @@ Hydro uses **postfix type annotations** (`name: Type`), matching LuaLS/Luau/Teal
 | `u8`, `u16`, `u32`, `u64` | 1, 2, 4, 8 bytes (self-aligned) | Unsigned wrapping integers modulo `2^W`. `u32` is in the CPU+GPU common core; `u8`/`u16`/`u64` are CPU-only. |
 | `i8`, `i16`, `i32`, `i64` | 1, 2, 4, 8 bytes (self-aligned) | Signed two's-complement wrapping integers modulo `2^W`. `i32` is in the CPU+GPU common core; `i8`/`i16`/`i64` are CPU-only. |
 | `usize`, `isize` | `abi.PTR_SIZE` (8 on LP64) | CPU pointer-width integers. *(ABI-specific `c_long`/`c_ulong` live in `std/abi` when Win64 LLP64 ships in v1.)* |
-| `f32`, `f64` | 4, 8 bytes (self-aligned) | `f32` is full IEEE-754 arithmetic in GPU shaders (v0) and storage/bit-copy in CPU v0 (CPU scalar `f32`/`f64` arithmetic unlocks in v1 with zero syntax changes). |
+| `f32`, `f64` | 4, 8 bytes (self-aligned) | Full IEEE-754 scalar arithmetic (`+`, `-`, `*`, `/`, unary `-`, comparisons, casts) on CPU (`sysv_x64` SSE2, `aapcs64`/`darwin_a64` FP/NEON), and `f32` in GPU shaders. |
 | `u32x2`, `u32x3`, `u32x4` | **8, 12, 16 bytes / align 4** | Contiguous 32-bit unsigned lane aggregates (CPU+GPU common core). Lane-wise arithmetic, `.xyzw`/`.rgba` + `0`/`1` swizzles. |
 | `i32x2`, `i32x3`, `i32x4` | **8, 12, 16 bytes / align 4** | Contiguous 32-bit signed lane aggregates (CPU+GPU common core). |
 | `f32x2`, `f32x3`, `f32x4` | **8, 12, 16 bytes / align 4** | Contiguous 32-bit float lane aggregates (GPU arithmetic in v0; CPU storage/layout/bit-copy in v0, CPU arithmetic in v1). |
@@ -554,7 +554,7 @@ Whenever hand-allocated `v0..v31` shader control is desired, keep the raw Kyogre
 
 ## 9. Worked Examples (Hydro -> Lowered Kyogre `.asm`)
 
-> *Note:* The examples below illustrate full-language target syntax and lowering (including features queued for upcoming phases such as `T.method` / `:` syntax, `enum`/`match`, `pin`, and Tier-1 linear-scan register promotion). For live programs compiled and executed by `./hydro` today, see [`tests/hydro/fixtures/e2e_suite.hydro`](../tests/hydro/fixtures/e2e_suite.hydro) and [`tests/hydro/fixtures/regressions.hydro`](../tests/hydro/fixtures/regressions.hydro).
+> *Note:* The examples below illustrate full-language target syntax and lowering (including `pin` declarations, which are queued for an upcoming phase). For live programs compiled and executed by `./hydro` today (including `enum`/`match`, `T.method` / `:` sugar, `f32`/`f64`, `shader compute`, and Tier-1 `abi.s0..s4` promotion), see [`tests/hydro/fixtures/`](../tests/hydro/fixtures/).
 
 ### 9.1 Frameless Leaf with Multi-Return: `Arena.alloc8`
 
@@ -793,13 +793,13 @@ Summary of key choices refined by rubber-ducking against **GPT-6.2 Sol** and **G
 
 ## 12. Implementation Status & Phased Roadmap
 
-A freestanding, zero-libc Hydro compiler (`./hydro`) is implemented in pure portable Kyogre assembly in [`tools/hydro/`](../tools/hydro/README.md) and verified on both `aapcs64` and `sysv_x64` (`make hydro`, `make advise-hydro`, `make test-hydro`).
+A freestanding, zero-libc Hydro compiler (`./hydro`) is implemented in pure portable Kyogre assembly in [`tools/hydro/`](../tools/hydro/README.md) and verified on `aapcs64`, `sysv_x64`, and `darwin_a64` (`make hydro`, `make advise-hydro`, `make test-hydro`).
 
 | Phase | Status | Scope |
 |---|---|---|
-| **Phase 0 — Frontend Core** | **Implemented** | Dual-arch ELF64 spine + 64 MiB bump arena (`spine.asm`, `sys.asm`), full 34-keyword LUT-driven lexer (`lexer.asm`), LL(1)/Pratt parser (`parser.asm`), 2048-bucket FNV-1a hash-chain semantic/layout/const-eval/definite-init checker (`sema.asm`), CLI (`compile`/`lex`/`parse`/`check`), and negative diagnostic fixtures (`tests/hydro/fixtures/neg_*.hydro`). |
-| **Phase 1 — Tier-0 Dual-ABI Emitter** | **Implemented (Core)** | Readable Kyogre `.asm` emitter (`emit.asm`) for `const`, `const assert`, `struct` (`layout=c`), `sizeof`/`alignof`/`offsetof`, scalars, pointers (`*T`, `*const T`, `&x`, `p.*`, single-level `p.field`), arrays (`[N]T`, `p[i]`), `as` casts, `if`/`elseif`/`else`, `while`, `for ..<`, `break`/`continue`, short-circuit `and`/`or`, compound assignments, 0/1/2-value `return`, `export "c"`, `extern "c"|"asm"`, and raw `asm [=[ ... ]=]`. Includes exact spill-slot sizing, leaf elision, direct branches, simple RHS fast paths, byte-identical cross-host `.asm` emission, strict dual-ABI `kyogre advise` proofs, and native + QEMU execution (`e2e_suite.hydro`, `regressions.hydro`). |
-| **Phase 1b — Remaining v0 CPU Syntax** | **Planned** | `enum`, `match`/`when`, context-inferred `.Variant`, `import ... as ...`, `pin`, `region`, `const if`/`const for`, `T.method` / `x:method` sugar, record literals `{ ..., ..0 }`, and call-site 2-value destructuring (`local p, ok = f(...)`). |
-| **Phase 2 — Typed Inline `asm` & GPU Shaders** | **Planned** | Typed `asm portable (in(...), out(...), clobber(...)) [=[ ... ]=]` I/O checking, fixed 32-bit vectors (`u32x2..4`, `i32x2..4`, `f32x2..4`) + swizzles, and native `.hydro` `shader ... end` / `emit` lowering to `ShaderIrOp[]` ([`hydro-shaders.md`](hydro-shaders.md)). |
-| **Phase 3 — Tier-1 Linear Scan & Self-Host** | **Planned** | Tiny typed CFG IR + deterministic linear-scan register allocation (`abi.s*` promotion), byte/instruction delta benchmarks against hand-written `src/*.asm`, and self-hosting evaluation. |
-| **Phase 4 — Extended Profiles & v1 Features** | **Planned** | `win64_x64` / `win64_a64` / Darwin profiles, CPU scalar `f32`/`f64` arithmetic, `defer`, function pointer types, contextual `, packed` structs, explicit `union`, and portable checked/unchecked division recipes. |
+| **Phase 0 — Frontend Core** | **Implemented** | Multi-target ELF64 (`aapcs64`/`sysv_x64`) & Mach-O (`darwin_a64`) spine + 64 MiB bump arena (`spine.asm`, `sys.asm`), full 34-keyword LUT-driven lexer (`lexer.asm`, including exact IEEE-754 decimal float parsing), LL(1)/Pratt parser (`parser.asm`), 2048-bucket FNV-1a hash-chain semantic/layout/const-eval/definite-init checker (`sema.asm`), CLI (`compile`/`lex`/`parse`/`check`), and negative diagnostic fixtures (`tests/hydro/fixtures/neg_*.hydro`). |
+| **Phase 1 — Tier-0 Dual-ABI Emitter** | **Implemented** | Readable Kyogre `.asm` emitter (`emit.asm`) for `const`, `const assert`, `struct` (`layout=c`), `sizeof`/`alignof`/`offsetof`, scalars (including CPU `f32`/`f64` arithmetic), pointers (`*T`, `*const T`, `&x`, `p.*`, single-level `p.field`), arrays (`[N]T`, `p[i]`), `as` casts, `if`/`elseif`/`else`, `while`, `for ..<`, `break`/`continue`, short-circuit `and`/`or`, compound assignments, 0/1/2-value `return`, `export "c"`, `extern "c"|"asm"`, and raw `asm [=[ ... ]=]`. Includes exact spill-slot sizing, leaf elision, direct branches, simple RHS fast paths, byte-identical cross-host `.asm` emission, strict dual-ABI `kyogre advise` proofs, and native + QEMU execution (`e2e_suite.hydro`, `float_cf.hydro`, `regressions.hydro`). |
+| **Phase 1b — v0 CPU Ergonomics** | **Implemented** | `enum`, native `match`/`when` codegen, context-inferred `.Variant`, `import ... as ...`, `region`, `const if`, bounded `const for`, `T.method` / `x:method` sugar, record literals `{ ..., ..0 }`, and call-site 2-value destructuring (`local p, ok = f(...)`) (`phase1b.hydro`, `interop.hydro`). *(Remaining: `pin` declarations.)* |
+| **Phase 2 — GPU Compute Shaders** | **Implemented (Compute)** | First-class `shader compute ... end` (`uniform`, `buffer`, `shared`, `barrier()`, shared CPU/GPU helper inlining, `max_vregs`, and `emit <shader> as gpu.target` inside `region` via `tools/hydro/shader.asm`; `shader_compute.hydro`). *(Planned: typed inline `asm portable (in(...), out(...), clobber(...)) [=[ ... ]=]`, fixed 32-bit vectors + swizzles, and `shader vertex`/`fragment` lowering.)* |
+| **Phase 3 — Tier-1 Register Promotion & Self-Host** | **In Progress** | Tier-1 callee-saved register promotion (`abi.s0..abi.s4`, `tier1_regalloc.hydro`) is implemented; remaining work covers full CFG linear-scan allocation, byte/instruction delta benchmarks against hand-written `src/*.asm`, and self-hosting evaluation. |
+| **Phase 4 — Extended Profiles & v1 Features** | **Planned** | `win64_x64` / `win64_a64` / `darwin_x64` profiles, `defer`, function pointer types, contextual `, packed` structs, explicit `union`, and portable checked/unchecked division recipes. |

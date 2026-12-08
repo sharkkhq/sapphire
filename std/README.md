@@ -15,9 +15,9 @@
 | Layer | Responsibility | Allowed Dependencies | Modules |
 | :--- | :--- | :--- | :--- |
 | **Layer 0** | ABI definitions, constants, structs, arch primitives (0 bytes emitted) | None | `std/abi/{elf64,linux,pe64,win32,darwin,window,gex,drm,dxg,wayland,x11}.asm`, `std/arch/{aarch64,x86_64}.asm`, `std/types.asm`, `std/gfx/{dxgi,d3d12,vulkan,spirv}.asm`, `std/gpu/types.asm`, `std/gpu/adreno/{pm4_regs,a7xx_cs_regs,a7xx_3d_regs}.asm`, `std/gpu/amd/{pm4_regs,gfx10_regs,gfx10_3d_regs}.asm` |
-| **Layer 1** | Genuinely freestanding routines, atomics, parsers, Unicode/XKB, crypto, CSPRNG, Noise, X.509, TLS 1.3, checksums, compression, data structures, codecs, audio/PNG, TUI formatting/grids, networking, GPU IR/lowerers, and PE32+ templates/parsers | Layer 0 | `std/mem.asm`, `std/str.asm`, `std/unicode.asm`, `std/math.asm`, `std/math_ops.asm`, `std/math_f16.asm`, `std/math_f64.asm`, `std/atomic.asm`, `std/arena.asm`, `std/slab.asm`, `std/algo.asm`, `std/fmt.asm`, `std/fmt_float.asm`, `std/parse.asm`, `std/parse/{asn1,pem}.asm`, `std/json.asm`, `std/toml.asm`, `std/cli.asm`, `std/cli_posix.asm`, `std/pe64.asm`, `std/pe64_exe.asm`, `std/gex.asm`, `std/ds/{hashmap,bytebuf,interner,spsc,seqlock}.asm`, `std/enc/codec.asm`, `std/hash/crc32c.asm`, `std/compress/{lz4,deflate,zstd}.asm`, `std/audio/wav.asm`, `std/tui/{ansi,term,vt}.asm`, `std/os/xkb.asm`, `std/crypto/{sha256,sha512,blake2b,blake3,argon2,chacha20_poly1305,csprng,fe25519,x25519,ed25519,noise,aes_gcm,p256,rsa_verify,x509}.asm`, `std/net/{dns,http,http_chunked,url,ws,tls13_record,tls13}.asm`, `std/gfx/{ppm,font5x7,icon,blit,boxdraw,ttf,image,image_abisysv_x64,png,material,gltf,spirv_emit,vk_rt,d3d12_rt}.asm`, `std/gpu/{mem,shader_ir,spirv}.asm`, `std/gpu/adreno/{pm4,ir3,compute,cmd,gfx}.asm`, `std/gpu/amd/{pm4,rdna,compute,cmd,gfx,cmd_gfx}.asm` |
+| **Layer 1** | Genuinely freestanding routines, atomics, parsers, Unicode/XKB, crypto, CSPRNG, Noise, X.509, TLS 1.3, checksums, compression, data structures, codecs, audio/PNG, TUI formatting/grids, networking, GPU IR/lowerers, and ELF64/Mach-O/PE32+ templates/parsers | Layer 0 | `std/mem.asm`, `std/str.asm`, `std/unicode.asm`, `std/math.asm`, `std/math_ops.asm`, `std/math_f16.asm`, `std/math_f64.asm`, `std/atomic.asm`, `std/arena.asm`, `std/slab.asm`, `std/algo.asm`, `std/fmt.asm`, `std/fmt_float.asm`, `std/parse.asm`, `std/parse/{asn1,pem}.asm`, `std/json.asm`, `std/toml.asm`, `std/cli.asm`, `std/cli_posix.asm`, `std/elf64_exe.asm`, `std/macho64_exe.asm`, `std/pe64.asm`, `std/pe64_exe.asm`, `std/gex.asm`, `std/ds/{hashmap,bytebuf,interner,spsc,seqlock}.asm`, `std/enc/codec.asm`, `std/hash/crc32c.asm`, `std/compress/{lz4,deflate,zstd}.asm`, `std/audio/wav.asm`, `std/tui/{ansi,term,vt}.asm`, `std/os/xkb.asm`, `std/crypto/{sha256,sha512,blake2b,blake3,argon2,chacha20_poly1305,csprng,fe25519,x25519,ed25519,noise,aes_gcm,p256,rsa_verify,x509}.asm`, `std/net/{dns,http,http_chunked,url,ws,tls13_record,tls13}.asm`, `std/gfx/{ppm,font5x7,icon,blit,boxdraw,ttf,image,image_abisysv_x64,png,material,gltf,spirv_emit,vk_rt,d3d12_rt}.asm`, `std/gpu/{mem,shader_ir,spirv}.asm`, `std/gpu/adreno/{pm4,ir3,compute,cmd,gfx}.asm`, `std/gpu/amd/{pm4,rdna,compute,cmd,gfx,cmd_gfx}.asm` |
 | **Layer 1 (SIMD)** | Freestanding SIMD routines (requires FP/SIMD unit enabled; explicit CPU feature regions) | Layer 0 | `std/simd/{cpu,mem,f16,f32,f64,gemm}.asm`, `std/gfx/{math3d,math3d_abisysv_x64,mesh}.asm` |
-| **Layer 2** | OS interfaces (Linux & Win32), syscalls, buffered I/O, filesystem, process/sync, durable storage, event loops, entropy, HTTPS/networking, windowing, hardware GPU runtimes, and swapchains | Layers 0–1 | `std/io.asm`, `std/crypto/{random_linux,random_win32}.asm`, `std/net/https.asm`, `std/storage/{wal,kkv}.asm`, `std/os/{linux,linux_fs,linux_proc,sysfont,sync_linux,thread_linux,pty_linux,epoll_linux,net_linux,wayland,x11,linux_window,win32_io,win32_bufio,win32_fs,win32_proc,sync_win32,net_win32,win32_window,win32_csd,macos_window,window}.asm`, `std/gfx/{d3d12_win32,vk_win32}.asm`, `std/gpu/dxg/{rt,win32}.asm`, `std/gpu/drm/amdgpu_rt.asm`, `std/gpu/backend/{adreno_dxg,adreno_win32,amd_drm}.asm`, `std/gpu/backend_gpu*.asm`, `std/gpu/swapchain.asm` |
+| **Layer 2** | OS interfaces (Linux, macOS & Win32), unified cross-OS façades, syscalls, buffered I/O, filesystem, process/sync/thread, durable storage, event loops, entropy, HTTPS/networking, windowing, hardware GPU runtimes, and swapchains | Layers 0–1 | `std/io.asm`, `std/crypto/{random,random_linux,random_win32}.asm`, `std/net/https.asm`, `std/storage/{wal,kkv}.asm`, `std/os/{fs,net,proc,sync,thread,window}.asm`, `std/os/{linux,linux_fs,linux_proc,sysfont,sync_linux,thread_linux,pty_linux,epoll_linux,net_linux,wayland,x11,linux_window,darwin,darwin_fs,darwin_proc,sync_darwin,thread_darwin,kqueue_darwin,net_darwin,macos_window,win32_io,win32_bufio,win32_fs,win32_proc,sync_win32,net_win32,win32_window,win32_csd}.asm`, `std/gfx/{d3d12_win32,vk_win32}.asm`, `std/gpu/dxg/{rt,win32}.asm`, `std/gpu/drm/amdgpu_rt.asm`, `std/gpu/backend/{adreno_dxg,adreno_win32,amd_drm}.asm`, `std/gpu/backend_gpu*.asm`, `std/gpu/swapchain.asm` |
 
 ### Target & GPU Suffix Resolution
 
@@ -58,18 +58,24 @@ SIMD primitives live in separate Layer 1 freestanding modules under `std/simd/` 
 Modules:
 - `std/simd/cpu.asm`: `features`, `has_avx2`, `has_fma3`, `has_avx2_fma`, `decode_x86_features` (capability probe only; never auto-dispatches)
 - `std/simd/mem.asm`: `copy`, `set`, `zero`, `eq`, `find_byte`, `count_byte`, `xor_buf` (+ `*_avx2`, requiring only `avx2`)
-- `std/simd/f16.asm`: exact IEEE-754 binary16 (`f16`) <-> binary32 (`f32`) slice conversions (`f16_to_f32`, `f32_to_f16`; NEON `fcvtl`/`fcvtn` under `requires=asimd` on AArch64, baseline SSE2 4-wide + exact RNE tail under `requires=sse2` on x86-64; pure GP scalar/slice fallback lives in `std/math_f16.asm`)
+- `std/simd/f16.asm`: exact IEEE-754 binary16 (`f16`) <-> binary32 (`f32`) slice conversions (`to_f32`, `from_f32`; NEON `fcvtl`/`fcvtn` under `requires=asimd` on AArch64, baseline SSE2 4-wide + exact RNE tail under `requires=sse2` on x86-64; pure GP scalar/slice fallback lives in `std/math_f16.asm`)
 - `std/simd/f32.asm`: non-fused `add`, `sub`, `mul`, `scale`, `axpy`, `dot`, `sum`, `min`, `max`, scaled `l2_norm` (+ `*_avx2`), and fused `axpy_fma`, `dot_fma`
 - `std/simd/f64.asm`: non-fused `add`, `sub`, `mul`, `scale`, `axpy`, `dot`, `sum`, scaled `l2_norm` (+ `*_avx2`), and fused `axpy_fma`, `dot_fma`
+- `std/simd/gemm.asm`: freestanding SIMD matrix/vector kernels (`matmul_f32`, `matmul_acc_f32`, `matvec_f32`, `matvec_q8`; NEON under `requires=asimd`, SSE2 under `requires=sse2`)
 
 ## Data Structures (`std/ds/`)
 
 Portable dual-arch (`aapcs64`, `sysv_x64`) Layer 1 freestanding data structures with explicit caller-owned storage and 0 bytes emitted on import:
-- `std/ds/hashmap.asm`: open-addressing `u64 -> u64` hash table (`HashMap`, `HmEntry`) with linear probing, tombstones, and FNV-1a/mix hashing (`hm_init`, `hm_get`, `hm_put`, `hm_del`, `hm_hash_u64`, `hm_hash_bytes`).
-- `std/ds/bytebuf.asm`: growable byte buffer (`ByteBuf`) with memmove-safe `bb_push_bytes`, unaligned little/big-endian integer writers (`bb_push_u8`, `bb_push_u16_{le,be}`, `bb_push_u32_{le,be}`, `bb_push_u64_{le,be}`), sticky error tracking, and an optional Linux `mremap` region (`region linux`: `bb_init_mmap`, `bb_reserve_mmap`, `bb_push_bytes_mmap`, `bb_destroy_mmap`).
-- `std/ds/interner.asm`: arena-backed string interner (`StringInterner`, `InternEntry`) using a caller-owned scratch buffer, FNV-1a hashing, embedded-NUL-safe spans, trailing NUL termination, and stable `u32` IDs (`intern_init`, `intern_lookup`, `intern_put`, `intern_get`, `intern_count`, `intern_arena_used`).
-- `std/ds/spsc.asm`: cache-line-separated, arbitrary-stride acquire/release SPSC ring buffer (`SpscRing`, depends on `std/atomic.asm`) with monotonic 32-bit wraparound indices (`spsc_init`, `spsc_push`, `spsc_pop`, `spsc_len`, `spsc_cap`, `spsc_is_empty`, `spsc_is_full`).
-- `std/ds/seqlock.asm`: cache-line-isolated seqlock (`Seqlock`, depends on `std/atomic.asm`) with strict AArch64 (`dmb ish` / `dmb ishld` / `stlr` / `ldar`) and x86-64 barriers (`seqlock_init`, `seqlock_write_begin`, `seqlock_write_end`, `seqlock_read_begin`, `seqlock_read_retry`, `seqlock_write_copy`, `seqlock_read_copy`).
+- `std/ds/hashmap.asm`: open-addressing `u64 -> u64` hash table (`HashMap`, `HmEntry`) with linear probing, tombstones, and FNV-1a/mix hashing (`init`, `get`, `put`, `remove`, `hash_u64`, `hash_bytes`).
+- `std/ds/bytebuf.asm`: growable byte buffer (`ByteBuf`) with memmove-safe `push_bytes`, unaligned little/big-endian integer writers (`push_u8`, `push_u16_{le,be}`, `push_u32_{le,be}`, `push_u64_{le,be}`), sticky error tracking, and an optional Linux `mremap` region (`region linux`: `init_mmap`, `ensure_capacity_mmap`, `push_bytes_mmap`, `destroy_mmap`).
+- `std/ds/interner.asm`: arena-backed string interner (`StringInterner`, `InternEntry`) using a caller-owned scratch buffer, FNV-1a hashing, embedded-NUL-safe spans, trailing NUL termination, and stable `u32` IDs (`init`, `lookup`, `put`, `get`, `count`, `bytes_used`).
+- `std/ds/spsc.asm`: cache-line-separated, arbitrary-stride acquire/release SPSC ring buffer (`SpscRing`, depends on `std/atomic.asm`) with monotonic 32-bit wraparound indices (`init`, `push`, `pop`, `len`, `capacity`, `is_empty`, `is_full`).
+- `std/ds/seqlock.asm`: cache-line-isolated seqlock (`Seqlock`, depends on `std/atomic.asm`) with strict AArch64 (`dmb ish` / `dmb ishld` / `stlr` / `ldar`) and x86-64 barriers (`init`, `write_begin`, `write_end`, `read_begin`, `read_retry`, `write_copy`, `read_copy`).
+
+## Unified Cross-OS Façades & Executable Header Templates
+
+- **Cross-OS façades**: `std/os/{fs,net,proc,sync,thread,window}.asm` and `std/crypto/random.asm` dispatch at assembly time via `if_abi` to the active target's OS backend (`linux`, `darwin`, `win32`) with zero runtime overhead.
+- **Executable header templates**: `std/elf64_exe.asm` (`wx`, `wx_data`, `wx3`), `std/macho64_exe.asm` (`hdr_minimal`, `hdr_libsystem`, `hdr_metal`, `hdr_metal_cocoa`), and `std/pe64_exe.asm` emit linker-free strict W^X executable headers via parameterized `region` templates.
 
 Verification & test suites:
 - Core `std/`: `make test-std` (`tests/test_std.sh`)
@@ -83,21 +89,23 @@ Verification & test suites:
 ## Example
 
 ```asm
-import "std/abi/elf64.asm" as elf
+import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-// ... ELF64 header using elf.ET_EXEC, elf.PT_LOAD, etc. ...
+ehdr:
+    emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
 
 _start:
     // Use mem.copy, linux.write_all, linux.exit ...
 
 emit mem.text
 emit linux.text
+
+align 0x1000
+text_end:
+mem_end:
 ```

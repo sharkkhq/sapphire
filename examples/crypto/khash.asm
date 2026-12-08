@@ -1,6 +1,6 @@
 // examples/crypto/khash.asm — Zero-Dependency W^X Cryptography CLI & Throughput Benchmark
 // Pure self-hosted Kyogre x86-64 assembly showcasing std/crypto/{sha256,blake2b,blake3,argon2}.asm!
-// ZERO OpenSSL, ZERO libsodium, ZERO libc! Strict W^X ELF64 (`elf.elf64_wx_header`).
+// ZERO OpenSSL, ZERO libsodium, ZERO libc! Strict W^X ELF64 (`elf_exe.wx`).
 //
 // Usage:
 //   ./khash "hello world"     # computes SHA-256, BLAKE2b-256, BLAKE3-256 & Argon2id
@@ -9,7 +9,7 @@
 bits 64
 org 0x400000
 
-import "std/abi/elf64.asm" as elf
+import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
@@ -25,7 +25,7 @@ ARGON_WORK_B  = 16777216        // 16 MiB Argon2id working memory (via mmap)
 
 // Strict W^X ELF64 Header
 ehdr:
-    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=text_end - ehdr, rw_vaddr=text_end, rw_filesz=0, rw_memsz=mem_end - text_end)
+    emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
 
 // ============================================================================
 // Contracts

@@ -10,7 +10,7 @@
 
 org 0x100000000
 
-import "std/abi/macho64.asm" as mo
+import "std/macho64_exe.asm" as mo_exe
 import "std/abi/darwin.asm" as dar
 import "std/abi/window.asm" as wabi
 import "std/os/macos_window.asm" as mac
@@ -45,81 +45,7 @@ end
 // Mach-O 64-bit ARM64 Header (14 Load Commands, PIE, Chained Fixups)
 // ============================================================================
 mach_hdr:
-    dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
-    dword 14, cmds_end - cmds_start
-    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
-
-cmds_start:
-    // Seg 0: __PAGEZERO
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
-    qword 0, mo.PAGEZERO_SIZE, 0, 0
-    dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
-
-    // Seg 1: __TEXT + __text
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR, data_seg - mach_hdr, 0, data_seg - mach_hdr
-    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
-    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (_start - mach_hdr), text_end - _start
-    dword _start - mach_hdr, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
-
-    // Seg 2: __DATA (16 KiB GOT page for MetalProcs + DarwinProcs)
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (data_seg - mach_hdr), mo.ARM64_PAGE_SIZE, data_seg - mach_hdr, mo.ARM64_PAGE_SIZE
-    dword mo.VM_PROT_RW, mo.VM_PROT_RW, 0, 0
-
-    // Seg 3: __LINKEDIT
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (linkedit_seg - mach_hdr), mo.ARM64_PAGE_SIZE, linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
-    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
-
-    // LC_DYLD_CHAINED_FIXUPS
-    dword mo.LC_DYLD_CHAINED_FIXUPS, 16
-    dword linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
-
-    // LC_LOAD_DYLINKER
-    dword mo.LC_LOAD_DYLINKER, 32, 12
-    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
-
-    // Ordinal 1: libSystem.B.dylib (56B = 24 + 26 + 6)
-    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
-    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
-
-    // Ordinal 2: libobjc.A.dylib (56B = 24 + 24 + 8)
-    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x00e40000, 0x00010000
-    byte "/usr/lib/libobjc.A.dylib", 0, 0, 0, 0, 0, 0, 0, 0
-
-    // Ordinal 3: Metal.framework (88B = 24 + 59 + 5)
-    dword mo.LC_LOAD_DYLIB, 88, 24, 2, 0x017f0100, 0x00010000
-    byte "/System/Library/Frameworks/Metal.framework/Versions/A/Metal", 0, 0, 0, 0, 0
-
-    // Ordinal 4: AppKit.framework (88B = 24 + 61 + 3)
-    dword mo.LC_LOAD_DYLIB, 88, 24, 2, 0x0ad71485, 0x002d0000
-    byte "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit", 0, 0, 0
-
-    // Ordinal 5: CoreGraphics.framework (104B = 24 + 73 + 7)
-    dword mo.LC_LOAD_DYLIB, 104, 24, 2, 0x08020106, 0x00400000
-    byte "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics", 0, 0, 0, 0, 0, 0, 0
-
-    // LC_BUILD_VERSION
-    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
-    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
-
-    // LC_UUID
-    dword mo.LC_UUID, mo.UUID_CMD_SIZE
-    dword 0x676f796b, 0x6e69776d, 0x736f6361, 0x346d7061
-
-    // LC_MAIN
-    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
-    qword _start - mach_hdr, 0
-
-cmds_end:
-    fill 64, 0
+    emit mo_exe.hdr_metal_cocoa(entry=_start, base=mach_hdr, text_end=text_end, data_seg=data_seg, linkedit_seg=linkedit_seg, linkedit_end=linkedit_end, uuid0=0x676f796b, uuid1=0x6e69776d, uuid2=0x736f6361, uuid3=0x346d7061)
 
 // ============================================================================
 // Entry Point — Live M4 GPU + std/os/macos_window.asm Proof!
@@ -191,7 +117,7 @@ _start:
         str x9, [sp, frame.wcfg + wabi.WinConfig.title_utf8_z]
         str xzr, [sp, frame.wcfg + wabi.WinConfig.app_id_utf8_z]
         adrp x9, got_metal_procs
-        add x9, x9, got_darwin_procs - got_metal_procs
+        add x9, x9, mtl.MetalProcs.SIZE
         str x9, [sp, frame.wcfg + wabi.WinConfig.platform_ctx]
         mov w9, wabi.WIN_BLUR_ACRYLIC
         str w9, [sp, frame.wcfg + wabi.WinConfig.backdrop]
@@ -285,72 +211,11 @@ align 0x4000
 // ============================================================================
 data_seg:
 got_metal_procs:
-    // MetalProcs (48 bytes = 6 qwords, offsets 0x00..0x28)
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 0   // +0x00 _MTLCreateSystemDefaultDevice
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1   // +0x08 _objc_getClass
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2   // +0x10 _sel_registerName
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3   // +0x18 _objc_msgSend
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4   // +0x20 _objc_autoreleasePoolPush
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5   // +0x28 _objc_autoreleasePoolPop
-
-got_darwin_procs:
-    // DarwinProcs (112 bytes = 14 qwords, offsets 0x30..0x98)
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1   // +0   _objc_getClass
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2   // +8   _sel_registerName
-    qword mo.DYLD_CHAINED_BIND64 | (4 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3   // +16  _objc_msgSend (next=4 skips +24!)
-    qword 0                                                                // +24  objc_msg_send_stret (0 on arm64)
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4   // +32  _objc_autoreleasePoolPush
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5   // +40  _objc_autoreleasePoolPop
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 6   // +48  _CGColorSpaceCreateDeviceRGB
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 7   // +56  _CGColorSpaceRelease
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 8   // +64  _CGDataProviderCreateWithData
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 9   // +72  _CGDataProviderRelease
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 10  // +80  _CGImageCreate
-    qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 11  // +88  _CGImageRelease (chain end!)
-    qword 0                                                                // +96  ns_string_from_utf8 (optional)
-    qword 0                                                                // +104 default_run_loop_mode (optional -> fallback!)
-align 0x4000
+    emit mo_exe.got_metal_cocoa
 
 // ============================================================================
 // Segment 3: __LINKEDIT — LC_DYLD_CHAINED_FIXUPS (12 unique symbols!)
 // ============================================================================
 linkedit_seg:
-    dword 0, cf_starts - linkedit_seg, cf_imports - linkedit_seg, cf_syms - linkedit_seg
-    dword 12, mo.DYLD_CHAINED_IMPORT, 0, 0
-cf_starts:
-    dword 4, 0, 0, cf_seg_data - cf_starts, 0, 0
-cf_seg_data:
-    dword 24
-    word  mo.ARM64_PAGE_SIZE, mo.DYLD_CHAINED_PTR_64
-    qword data_seg - mach_hdr
-    dword 0
-    word  1, 0
-cf_imports:
-    dword 3 | ((sym_mtl_dev - cf_syms) << 9)    // 0: Metal
-    dword 2 | ((sym_get_cls - cf_syms) << 9)    // 1: libobjc
-    dword 2 | ((sym_sel_reg - cf_syms) << 9)    // 2: libobjc
-    dword 2 | ((sym_msg_snd - cf_syms) << 9)    // 3: libobjc
-    dword 2 | ((sym_ap_push - cf_syms) << 9)    // 4: libobjc
-    dword 2 | ((sym_ap_pop  - cf_syms) << 9)    // 5: libobjc
-    dword 5 | ((sym_cs_rgb  - cf_syms) << 9)    // 6: CoreGraphics
-    dword 5 | ((sym_cs_rel  - cf_syms) << 9)    // 7: CoreGraphics
-    dword 5 | ((sym_dp_new  - cf_syms) << 9)    // 8: CoreGraphics
-    dword 5 | ((sym_dp_rel  - cf_syms) << 9)    // 9: CoreGraphics
-    dword 5 | ((sym_img_new - cf_syms) << 9)    // 10: CoreGraphics
-    dword 5 | ((sym_img_rel - cf_syms) << 9)    // 11: CoreGraphics
-cf_syms:
-    byte 0
-sym_mtl_dev: byte "_MTLCreateSystemDefaultDevice", 0
-sym_get_cls: byte "_objc_getClass", 0
-sym_sel_reg: byte "_sel_registerName", 0
-sym_msg_snd: byte "_objc_msgSend", 0
-sym_ap_push: byte "_objc_autoreleasePoolPush", 0
-sym_ap_pop:  byte "_objc_autoreleasePoolPop", 0
-sym_cs_rgb:  byte "_CGColorSpaceCreateDeviceRGB", 0
-sym_cs_rel:  byte "_CGColorSpaceRelease", 0
-sym_dp_new:  byte "_CGDataProviderCreateWithData", 0
-sym_dp_rel:  byte "_CGDataProviderRelease", 0
-sym_img_new: byte "_CGImageCreate", 0
-sym_img_rel: byte "_CGImageRelease", 0
-align 16
+    emit mo_exe.fixups_metal_cocoa(base=mach_hdr, data_seg=data_seg, linkedit_seg=linkedit_seg)
 linkedit_end:

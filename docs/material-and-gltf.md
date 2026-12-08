@@ -15,7 +15,7 @@ Kyogre provides two freestanding Layer 0/1 graphics libraries built directly on 
 
 Maps 1:1 to both glTF 2.0 `pbrMetallicRoughness` and GPU constant/UBO/SSBO buffers:
 
-| Offset | Fields | Type | Default (`mat_init_default` / glTF) |
+| Offset | Fields | Type | Default (`mat.init_default` / glTF) |
 | :--- | :--- | :--- | :--- |
 | `+0` | `base_r, base_g, base_b, base_a` | `f32 × 4` | `1.0, 1.0, 1.0, 1.0` |
 | `+16` | `emissive_r, emissive_g, emissive_b, metallic` | `f32 × 4` | `0.0, 0.0, 0.0, 0.0` (`1.0` in glTF) |
@@ -26,7 +26,7 @@ Maps 1:1 to both glTF 2.0 `pbrMetallicRoughness` and GPU constant/UBO/SSBO buffe
   - bit `0`: `MAT_FLAG_DOUBLE_SIDED`
   - bit `1`: `MAT_FLAG_UNLIT` (`KHR_materials_unlit`)
   - bits `3:2`: `alpha_mode` (`0 = OPAQUE`, `1 = MASK`, `2 = BLEND`)
-  - bits `4..6`: `MAT_FLAG_HAS_BASE_TEX`, `MAT_FLAG_HAS_MR_TEX`, `MAT_FLAG_HAS_NORMAL_TEX` (enforced coherent with `!= MAT_TEX_NONE` by `mat_validate`).
+  - bits `4..6`: `MAT_FLAG_HAS_BASE_TEX`, `MAT_FLAG_HAS_MR_TEX`, `MAT_FLAG_HAS_NORMAL_TEX` (enforced coherent with `!= MAT_TEX_NONE` by `mat.validate`).
 
 ### Binary `.kmat` Container
 
@@ -34,7 +34,7 @@ A compact little-endian material library container (`16 + count * 64` bytes):
 
 - `KmatHeader` (16 bytes): `magic = "KMAT"` (`0x54414d4b`), `version = 1` (`u16`), `flags = 0` (`u16`), `count` (`u32`), `reserved = 0` (`u32`).
 - Followed by `count` tightly packed 64-byte `MaterialPbr` records.
-- Packed via `mat_pack_kmat(dst, dst_cap, mats*, count) -> bytes` and unpacked via `mat_parse_kmat(src, src_len, mats_out*, max_mats) -> count|-1` (alignment-safe, validates every record for NaN/Inf, range, and flag coherence).
+- Packed via `mat.pack_kmat(dst, dst_cap, mats*, count) -> bytes` and unpacked via `mat.parse_kmat(src, src_len, mats_out*, max_mats) -> count|-1` (alignment-safe, validates every record for NaN/Inf, range, and flag coherence).
 
 ### Human-Readable Text `.kmat`
 
@@ -55,11 +55,11 @@ unlit        = false
 base_color_tex = none     # u32 texture index or none
 ```
 
-Parsed into `MaterialPbr` via `mat_parse_text(src, src_len, mat_out*) -> 1|0`.
+Parsed into `MaterialPbr` via `mat.parse_text(src, src_len, mat_out*) -> 1|0`.
 
-### Surface Shading (`mat_shade_lit`)
+### Surface Shading (`mat.shade_lit`)
 
-`mat_shade_lit(mat*, nrm3*, view3*, light3*, vcol4_or_null, out_rgba4*)` evaluates GGX microfacet NDF + Smith-Schlick geometry + Schlick Fresnel (`(1 - V·H)^5` without `powf`/`expf`) + diffuse/ambient + emissive, clamping roughness to `>= 0.04`, flipping backfacing normals when `MAT_FLAG_DOUBLE_SIDED` is set, and bypassing lighting when `MAT_FLAG_UNLIT` is set.
+`mat.shade_lit(mat*, nrm3*, view3*, light3*, vcol4_or_null, out_rgba4*)` evaluates GGX microfacet NDF + Smith-Schlick geometry + Schlick Fresnel (`(1 - V·H)^5` without `powf`/`expf`) + diffuse/ambient + emissive, clamping roughness to `>= 0.04`, flipping backfacing normals when `MAT_FLAG_DOUBLE_SIDED` is set, and bypassing lighting when `MAT_FLAG_UNLIT` is set.
 
 ---
 
@@ -67,19 +67,19 @@ Parsed into `MaterialPbr` via `mat_parse_text(src, src_len, mat_out*) -> 1|0`.
 
 - **Caller-owned `GltfAsset` (8,368 bytes)**: Zero internal heap allocation (`32` bufferViews, `64` accessors, `16` `MaterialPbr` materials, `16` meshes, `32` primitives, `32` hierarchical nodes).
 - **Entry points**:
-  - `gltf_parse_glb(glb_ptr, glb_len, asset*) -> 1|0`: Validates the 12-byte GLB 2.0 header (`"glTF"`, `version == 2`), JSON chunk, optional BIN chunk, and safely skips unknown trailing chunks per glTF 2.0 §4.4.
-  - `gltf_parse_json(json_ptr, json_len, bin_ptr, bin_len, asset*) -> 1|0`: Standalone `.gltf` JSON + separate binary buffer slice.
-  - `gltf_node_local_matrix(asset*, node_idx, out_mat4*) -> 1|0` and `gltf_node_world_matrix(asset*, node_idx, out_mat4*) -> 1|0`: Resolves explicit `matrix` or `T * R(quat) * S` across arbitrary acyclic parent chains.
-  - `gltf_extract_primitive(asset*, prim_idx, verts_out*, max_verts, idx_out*, max_idx, out_nv_ni*) -> 1|0`: Extracts `POSITION`, optional `NORMAL`, `TEXCOORD_0` (`f32`/`u8n`/`u16n`), `COLOR_0` (`VEC3`/`VEC4` `f32`/`u8n`/`u16n`, default white), and expands `u8`/`u16`/`u32` (or sequential) indices into `u32[]` with strict bounds and primitive-restart sentinel rejection.
-  - `gltf_bake_adreno_verts(verts_in*, count, mat_or_null*, model_mat_or_null*, cam_pos3*, light_dir3*, out_32b*) -> 1|0`: Transforms positions by `model_mat`, transforms normals by the 3×3 cofactor (inverse-transpose) matrix, shades via `mat_shade_lit`, and outputs 32-byte `AdrenoVertex` records directly consumable by `std/gpu/adreno/gfx.asm`.
+  - `gltf.parse_glb(glb_ptr, glb_len, asset*) -> 1|0`: Validates the 12-byte GLB 2.0 header (`"glTF"`, `version == 2`), JSON chunk, optional BIN chunk, and safely skips unknown trailing chunks per glTF 2.0 §4.4.
+  - `gltf.parse_json(json_ptr, json_len, bin_ptr, bin_len, asset*) -> 1|0`: Standalone `.gltf` JSON + separate binary buffer slice.
+  - `gltf.node_local_matrix(asset*, node_idx, out_mat4*) -> 1|0` and `gltf.node_world_matrix(asset*, node_idx, out_mat4*) -> 1|0`: Resolves explicit `matrix` or `T * R(quat) * S` across arbitrary acyclic parent chains.
+  - `gltf.extract_primitive(asset*, prim_idx, verts_out*, max_verts, idx_out*, max_idx, out_nv_ni*) -> 1|0`: Extracts `POSITION`, optional `NORMAL`, `TEXCOORD_0` (`f32`/`u8n`/`u16n`), `COLOR_0` (`VEC3`/`VEC4` `f32`/`u8n`/`u16n`, default white), and expands `u8`/`u16`/`u32` (or sequential) indices into `u32[]` with strict bounds and primitive-restart sentinel rejection.
+  - `gltf.bake_adreno_vertices(verts_in*, count, mat_or_null*, model_mat_or_null*, cam_pos3*, light_dir3*, out_32b*) -> 1|0`: Transforms positions by `model_mat`, transforms normals by the 3×3 cofactor (inverse-transpose) matrix, shades via `mat.shade_lit`, and outputs 32-byte `AdrenoVertex` records directly consumable by `std/gpu/adreno/gfx.asm`.
 
 ## 3. Freestanding Image Codec & Procedural Textures (`std/gfx/image.asm`)
 
-Zero-dependency Layer 1 RGBA8 image library (`5/5` contracts PROVEN in pure-scalar `region text`, Layer 0 constants/structs dual-arch `aarch64`/`x86`, Layer 1 routines AArch64, 0 bytes emitted on import, preserves `x18`):
+Zero-dependency Layer 1 RGBA8 image library (`5/5` contracts PROVEN in pure-scalar `region text`, Layer 0 constants/structs dual-arch `aarch64`/`x86`, Layer 1 routines dual-arch via `std/gfx/image_abisysv_x64.asm`, 0 bytes emitted on import, preserves `x18`):
 
-- `img_encode_qoi(rgba*, w, h, dst*, dst_cap) -> bytes|0` & `img_decode_qoi(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Lossless QOI (Quite OK Image) encoder/decoder implementing all 6 opcodes (`RUN`, `INDEX`, `DIFF`, `LUMA`, `RGB`, `RGBA`).
-- `img_decode_tga(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Truevision TGA 24-bit BGR & 32-bit BGRA decoder supporting uncompressed (type 2) and RLE (type 10), bottom-up and top-down origins.
-- `img_gen_checker(rgba*, w, h, cell, col_a, col_b) -> 1|0` & `img_gen_pbr_tile(rgba*, w, h) -> 1|0`: Procedural RGBA8 textures for GPU texturing.
+- `img.encode_qoi(rgba*, w, h, dst*, dst_cap) -> bytes|0` & `img.decode_qoi(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Lossless QOI (Quite OK Image) encoder/decoder implementing all 6 opcodes (`RUN`, `INDEX`, `DIFF`, `LUMA`, `RGB`, `RGBA`).
+- `img.decode_tga(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Truevision TGA 24-bit BGR & 32-bit BGRA decoder supporting uncompressed (type 2) and RLE (type 10), bottom-up and top-down origins.
+- `img.generate_checker(rgba*, w, h, cell, col_a, col_b) -> 1|0` & `img.generate_pbr_tile(rgba*, w, h) -> 1|0`: Procedural RGBA8 textures for GPU texturing.
 
 ## 4. Live Hardware Proofs
 

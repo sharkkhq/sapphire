@@ -58,7 +58,7 @@ Resolution rules:
 ## 3. Canonical Zero-Byte Symbol Aliases (`alias`)
 
 ```asm
-alias pipeline_create = acmd.amd_pipeline_create
+alias pipeline_create = acmd.pipeline_create
 export pipeline_create, function
 ```
 
@@ -134,7 +134,7 @@ Pass `--gpu <target>` orthogonally alongside `--target` on `kyogre build`, `kyog
   4. `<stem><ext>` (generic fallback)
 - **Unified Zero-Cost 3D Graphics & Swapchain (`std/gpu/`)**:
   - `import "std/gpu/backend.asm" as gpu` (resolved via `--gpu`/`--target` to `backend_gpuadreno_a7xx_abiaapcs64.asm`, `backend_gpuadreno_a7xx_abiwin64_a64.asm`, `backend_gpuamd_rdna2.asm`, or `backend_gpuamd_rdna3.asm`) exposes granular optional regions (`gpu.core` for device/slab/PM4/`cmd_begin`, `gpu.compute` for compute pipelines/dispatch/ring, `gpu.gfx` for 3D rasterizer/multi-queue) and binds statically via zero-byte `alias`es to `cmd_begin_pass`, `cmd_set_viewport`, `cmd_bind_index_buf`, `cmd_draw_fast`, `cmd_draw_indirect`, `cmd_end_pass`, `cmd_barrier_indirect`, `tex_write_desc`, `submit_queue`, `wait_fence`, `poll_fence` (`GpuRenderPass` matches GFX10.3 `AmdGfxDrawDesc` byte-for-byte with zero marshalling).
-  - `import "std/gpu/swapchain.asm" as swap` provides caller-owned N-slot zero-copy DMA-BUF Wayland + X11/SHM presentation (`swap_init`, `swap_rebind`, `swap_acquire`, `swap_submit_present`, `swap_destroy`).
+  - `import "std/gpu/swapchain.asm" as swap` provides caller-owned N-slot zero-copy DMA-BUF Wayland + X11/SHM presentation (`swap.init`, `swap.rebind`, `swap.acquire`, `swap.submit_present`, `swap.destroy`).
 
 ---
 
