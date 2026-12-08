@@ -6781,9 +6781,9 @@ ext_parse_goto:
 ext_parse_if:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, exit_lbl @ abi.s2, had_multi @ abi.s3, next_lbl @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, stop_r: u64, al_entry: u64, al_exit: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, stop_r: u64, al_entry: u64, al_exit: u64, al_wr_entry: u64, al_wr_exit: u64), align 16
             ctx = a0
             line = a1
             a1 = 1
@@ -6793,6 +6793,21 @@ ext_parse_if:
             mem64[stack + frame.al_entry] = a0
             a0 = 64
             mem64[stack + frame.al_exit] = a0
+            a0 = 0
+            a1 = mem64[ctx + EC_AL_WNAME]
+            if a1 ~= 0 then
+                a1 = mem64[ctx + EC_LOOP_LEN]
+                if a1 >s 0 then
+                    a1 -= 1
+                    a1 <<= 7
+                    t0 = mem64[ctx + EC_AL_LOOPS]
+                    t0 += a1
+                    a0 = mem64[t0 + ALF_WRITTEN]
+                end
+            end
+            mem64[stack + frame.al_wr_entry] = a0
+            a0 = 63
+            mem64[stack + frame.al_wr_exit] = a0
 
             a0 = ctx
             a1 = line
@@ -6803,6 +6818,18 @@ ext_parse_if:
         .arm_guard:
             a0 = mem64[stack + frame.al_entry]
             mem64[ctx + EC_AL_MASK] = a0
+            a1 = mem64[ctx + EC_AL_WNAME]
+            if a1 ~= 0 then
+                a1 = mem64[ctx + EC_LOOP_LEN]
+                if a1 >s 0 then
+                    a1 -= 1
+                    a1 <<= 7
+                    t0 = mem64[ctx + EC_AL_LOOPS]
+                    t0 += a1
+                    a0 = mem64[stack + frame.al_wr_entry]
+                    mem64[t0 + ALF_WRITTEN] = a0
+                end
+            end
             a0 = ctx
             addr_stack @a1, frame.grd
             addr.near @a2, ext_kw_then
@@ -6836,6 +6863,26 @@ ext_parse_if:
             invoke ext_al_join
             mem64[stack + frame.al_exit] = r0
 
+            // Track must-written slots across live arms for enclosing loop frame
+            a1 = mem64[ctx + EC_AL_WNAME]
+            if a1 ~= 0 then
+                a0 = mem64[ctx + EC_AL_MASK]
+                a0 &= 64
+                if a0 == 0 then
+                    a1 = mem64[ctx + EC_LOOP_LEN]
+                    if a1 >s 0 then
+                        a1 -= 1
+                        a1 <<= 7
+                        t0 = mem64[ctx + EC_AL_LOOPS]
+                        t0 += a1
+                        a0 = mem64[t0 + ALF_WRITTEN]
+                        t1 = mem64[stack + frame.al_wr_exit]
+                        t1 &= a0
+                        mem64[stack + frame.al_wr_exit] = t1
+                    end
+                end
+            end
+
             a0 = mem64[stack + frame.stop_r]
             if a0 == STOP_END then
                 a0 = ctx
@@ -6848,11 +6895,23 @@ ext_parse_if:
                     a2 = line
                     invoke ext_place_priv
                 end
-                // No `else` branch -> join fallthrough entry state
+                // No `else` branch -> join fallthrough entry state & restore entry must-written
                 a0 = mem64[stack + frame.al_exit]
                 a1 = mem64[stack + frame.al_entry]
                 invoke ext_al_join
                 mem64[ctx + EC_AL_MASK] = r0
+                a1 = mem64[ctx + EC_AL_WNAME]
+                if a1 ~= 0 then
+                    a1 = mem64[ctx + EC_LOOP_LEN]
+                    if a1 >s 0 then
+                        a1 -= 1
+                        a1 <<= 7
+                        t0 = mem64[ctx + EC_AL_LOOPS]
+                        t0 += a1
+                        a0 = mem64[stack + frame.al_wr_entry]
+                        mem64[t0 + ALF_WRITTEN] = a0
+                    end
+                end
             elseif a0 == STOP_ELSEIF then
                 had_multi = 1
                 a0 = ctx
@@ -6876,6 +6935,18 @@ ext_parse_if:
                 invoke ext_place_priv
                 a0 = mem64[stack + frame.al_entry]
                 mem64[ctx + EC_AL_MASK] = a0
+                a1 = mem64[ctx + EC_AL_WNAME]
+                if a1 ~= 0 then
+                    a1 = mem64[ctx + EC_LOOP_LEN]
+                    if a1 >s 0 then
+                        a1 -= 1
+                        a1 <<= 7
+                        t0 = mem64[ctx + EC_AL_LOOPS]
+                        t0 += a1
+                        a0 = mem64[stack + frame.al_wr_entry]
+                        mem64[t0 + ALF_WRITTEN] = a0
+                    end
+                end
                 a0 = ctx
                 invoke ext_push_scope
                 a0 = ctx
@@ -6883,6 +6954,26 @@ ext_parse_if:
                 invoke ext_parse_block
                 a0 = ctx
                 invoke ext_pop_scope
+                a1 = mem64[ctx + EC_AL_WNAME]
+                if a1 ~= 0 then
+                    a1 = mem64[ctx + EC_LOOP_LEN]
+                    if a1 >s 0 then
+                        a1 -= 1
+                        a1 <<= 7
+                        t0 = mem64[ctx + EC_AL_LOOPS]
+                        t0 += a1
+                        a0 = mem64[ctx + EC_AL_MASK]
+                        a0 &= 64
+                        if a0 == 0 then
+                            a0 = mem64[t0 + ALF_WRITTEN]
+                            t1 = mem64[stack + frame.al_wr_exit]
+                            t1 &= a0
+                            mem64[stack + frame.al_wr_exit] = t1
+                        end
+                        a0 = mem64[stack + frame.al_wr_exit]
+                        mem64[t0 + ALF_WRITTEN] = a0
+                    end
+                end
                 a0 = mem64[stack + frame.al_exit]
                 a1 = mem64[ctx + EC_AL_MASK]
                 invoke ext_al_join
@@ -7009,7 +7100,7 @@ ext_parse_while:
 ext_parse_repeat:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, line @ abi.s1, top_lbl @ abi.s2, test_lbl @ abi.s3, exit_lbl @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, stop_r: u64, stop_ln: u64, pre_cnt: u64, post_cnt: u64, idx: u64), align 16
             ctx = a0
@@ -7103,6 +7194,20 @@ ext_parse_repeat:
                 a1 = mem64[a2 + ALF_BRK]
                 invoke ext_al_join
                 mem64[ctx + EC_AL_MASK] = r0
+                // If `repeat` had no `break` (ALF_BRK == 64), its body executed >= 1 time on
+                // every path to normal exit, so its must-written slots shield an enclosing loop.
+                t0 = mem64[ctx + EC_LOOP_LEN]
+                if t0 >=s 2 then
+                    t1 = mem64[a2 + ALF_BRK]
+                    if t1 == 64 then
+                        t1 = mem64[a2 + ALF_WRITTEN]
+                        t0 = a2
+                        t0 -= 128
+                        a0 = mem64[t0 + ALF_WRITTEN]
+                        a0 |= t1
+                        mem64[t0 + ALF_WRITTEN] = a0
+                    end
+                end
             end
             a0 = ctx
             invoke ext_pop_loop

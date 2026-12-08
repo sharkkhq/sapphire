@@ -3,7 +3,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KY="$ROOT/kyogre"
-QEMU_X64="/usr/local/bin/qemu-x86_64"
+HOST_ARCH="$(uname -m)"
+QEMU_X64="${QEMU_X64:-$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)}"
+QEMU_A64="${QEMU_A64:-$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)}"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_linux_fs.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -1061,8 +1063,8 @@ _start:
                 a0 = 68
                 invoke fail_code
             end
-            movi @a0, 4096
-            if res <u a0 then
+            movi @a2, 4096
+            if res <u a2 then
                 a0 = 69
                 invoke fail_code
             end
@@ -1118,8 +1120,8 @@ _start:
                 a0 = 76
                 invoke fail_code
             end
-            movi @a0, 65536
-            if res ~= a0 then
+            movi @a2, 65536
+            if res ~= a2 then
                 a0 = 77
                 invoke fail_code
             end
@@ -1618,14 +1620,30 @@ setup_oa2_dir() {
     ln -s b_mid "$1/walkroot/sym_loop"
 }
 
-echo "=== 5. Execute Natively (aapcs64) ==="
-setup_oa2_dir "$TMP/run_a64"
-(cd "$TMP/run_a64" && "$TMP/test_a64")
-echo "PASS: Native aapcs64 execution succeeded (exit 0)."
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    echo "=== 5. Execute Natively (sysv_x64) ==="
+    setup_oa2_dir "$TMP/run_x64"
+    (cd "$TMP/run_x64" && "$TMP/test_x64")
+    echo "PASS: Native sysv_x64 execution succeeded (exit 0)."
 
-echo "=== 6. Execute via qemu-x86_64 (sysv_x64) ==="
-setup_oa2_dir "$TMP/run_x64"
-(cd "$TMP/run_x64" && "$QEMU_X64" "$TMP/test_x64")
-echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
+    if [ -n "$QEMU_A64" ]; then
+        echo "=== 6. Execute via $QEMU_A64 (aapcs64) ==="
+        setup_oa2_dir "$TMP/run_a64"
+        (cd "$TMP/run_a64" && "$QEMU_A64" "$TMP/test_a64")
+        echo "PASS: Emulated aapcs64 execution succeeded (exit 0)."
+    fi
+else
+    echo "=== 5. Execute Natively (aapcs64) ==="
+    setup_oa2_dir "$TMP/run_a64"
+    (cd "$TMP/run_a64" && "$TMP/test_a64")
+    echo "PASS: Native aapcs64 execution succeeded (exit 0)."
+
+    if [ -n "$QEMU_X64" ]; then
+        echo "=== 6. Execute via $QEMU_X64 (sysv_x64) ==="
+        setup_oa2_dir "$TMP/run_x64"
+        (cd "$TMP/run_x64" && "$QEMU_X64" "$TMP/test_x64")
+        echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
+    fi
+fi
 
 echo "=== ALL TESTS PASSED ==="

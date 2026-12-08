@@ -985,9 +985,8 @@ dir_walk_next:
                             break
                         else
                             mem32[w + DirWalker.dent_len] = res:32
-                            a0 = 0
-                            mem32[w + DirWalker.dent_pos] = a0:32
                             a4 = 0
+                            mem32[w + DirWalker.dent_pos] = a4:32
                             a5 = res
                         end
                     end
@@ -1140,8 +1139,8 @@ dir_walk_next:
                                 a0 += 1
                                 mem32[w + DirWalker.depth] = a0:32
                             else
-                                a0 = mem64[stack + frame.dtype]
-                                if a0 == sys.DT_UNKNOWN then
+                                t0 = mem64[stack + frame.dtype]
+                                if t0 == sys.DT_UNKNOWN then
                                     a1 = -sys.ELOOP
                                     if res == a1 then
                                         a2 = sys.DT_LNK

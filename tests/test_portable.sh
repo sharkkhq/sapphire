@@ -941,4 +941,158 @@ for prof in sysv_x64 aapcs64; do
         "$KY" build --target "$prof" "$TMP/xor_neg_twoaddr.asm"
 done
 
+echo "=== Nested repeat/if alias-clobber summary (Issue #62) ==="
+cat > "$TMP/al_repeat_ok.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+contract helper
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+contract f_ok
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.lr, flags
+    stack_max 32
+    stack_net 0
+end
+helper:
+    do
+        let a0 @ abi.arg0, res @ abi.ret0
+        res := a0
+        ret
+    end
+f_ok:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
+        frame save abi.lr, align 16
+            res = 0
+            a0 = a1
+            while a0 ~= 0 do
+                if a1 ~= 0 then
+                    repeat
+                        a0 = a1
+                        invoke helper
+                    until res ~= 1
+                    if res == 0 then
+                        a1 = 0
+                    end
+                end
+                a0 = a1
+            end
+        end
+        ret
+    end
+EOF
+"$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/al_repeat_ok.asm" > "$TMP/al_rep_ok.out"
+test "$(grep -c '2 proven, 0 violated, 0 unproven, 0 findings' "$TMP/al_rep_ok.out")" -eq 2
+echo "  PASS: unconditional inner repeat invoke shields post-until read in outer loop"
+
+cat > "$TMP/al_repeat_brk.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+contract helper
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+contract f_brk
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.lr, flags
+    stack_max 32
+    stack_net 0
+end
+helper:
+    do
+        let a0 @ abi.arg0, res @ abi.ret0
+        res := a0
+        ret
+    end
+f_brk:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
+        frame save abi.lr, align 16
+            res = 0
+            a0 = a1
+            while a0 ~= 0 do
+                repeat
+                    if a1 == 2 then
+                        break
+                    end
+                    invoke helper
+                until res ~= 1
+                if res == 0 then
+                    a1 = 0
+                end
+                a0 = a1
+            end
+        end
+        ret
+    end
+EOF
+if "$KY" check --target aapcs64 --contracts "$TMP/al_repeat_brk.asm" > "$TMP/al_rep_brk.out" 2>&1; then
+    echo "FAIL: repeat-with-break bypass should still trigger [alias-clobber]"
+    exit 1
+fi
+grep -q '\[alias-clobber\]' "$TMP/al_rep_brk.out"
+echo "  PASS: repeat-with-break bypass still flags [alias-clobber]"
+
+cat > "$TMP/al_if_bypass.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+contract helper
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+contract f_if
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.lr, flags
+    stack_max 32
+    stack_net 0
+end
+helper:
+    do
+        let a0 @ abi.arg0, res @ abi.ret0
+        res := a0
+        ret
+    end
+f_if:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
+        frame save abi.lr, align 16
+            res = 0
+            a0 = a1
+            while a0 ~= 0 do
+                if a1 ~= 0 then
+                    invoke helper
+                end
+                if res == 0 then
+                    a1 = 0
+                end
+                a0 = a1
+            end
+        end
+        ret
+    end
+EOF
+if "$KY" check --target aapcs64 --contracts "$TMP/al_if_bypass.asm" > "$TMP/al_if_byp.out" 2>&1; then
+    echo "FAIL: 1-armed if bypass should still trigger [alias-clobber]"
+    exit 1
+fi
+grep -q '\[alias-clobber\]' "$TMP/al_if_byp.out"
+echo "  PASS: 1-armed if bypass still flags [alias-clobber]"
+
 echo "PASS: all portable assembly milestone-1, milestone-2, pin, WP0-A, WP0-B, fwdref & copy-elide tests succeeded!"
