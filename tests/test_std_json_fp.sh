@@ -80,20 +80,28 @@ test "$X86_SC" -eq 40 || { echo "FAIL: legacy x86 scalar proven=$X86_SC (expecte
 test "$X86_FP" -eq 48 || { echo "FAIL: legacy x86 full proven=$X86_FP (expected 48)"; exit 1; }
 echo "PASS: Raw target parity: aarch64 ($A64_SC/$A64_FP) == x86 ($X86_SC/$X86_FP) PROVEN."
 
-# Full ABI dual-arch check (59 proven on each arch, 0 findings)
+# Full ABI dual-arch check (all contracts proven, 0 findings on BOTH sysv_x64 and aapcs64)
 OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/full_all.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
     exit 1
 fi
-SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '59 proven, 0 violated, 0 unproven, 0 findings' || true)
+for sym in json.json_w_f64_bits json.json_w_f32_bits; do
+    CNT=$(printf '%s\n' "$OUT" | grep -c "^\[PROVEN  \] ${sym} " || true)
+    if [ "$CNT" -ne 2 ]; then
+        printf '%s\n' "$OUT"
+        echo "FAIL: expected ${sym} PROVEN on BOTH sysv_x64 and aapcs64 (got $CNT)"
+        exit 1
+    fi
+done
+SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
 if [ "$SUMMARY_OK" -ne 2 ]; then
     printf '%s\n' "$OUT"
-    echo "FAIL: expected 59 proven, 0 findings on BOTH sysv_x64 and aapcs64"
+    echo "FAIL: expected 0 violated, 0 unproven, 0 findings on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: Full dual-arch check -> 59/59 PROVEN, 0 findings on BOTH sysv_x64 and aapcs64."
+echo "PASS: Full dual-arch check -> 100% PROVEN, 0 findings on BOTH sysv_x64 and aapcs64."
 
 echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Test Fixture ==="
 cat > "$TMP/test_json_fp.asm" <<'EOF'

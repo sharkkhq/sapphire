@@ -1800,8 +1800,8 @@ json_first_child:
     cmp w1, w2
     b.hs .none
     ldr x3, [x0, JsonDoc.tokens]
-    mov x4, JsonToken.SIZE
-    madd x3, x1, x4, x3
+    mov w4, JsonToken.SIZE
+    umaddl x3, w1, w4, x3
     ldrb w4, [x3, JsonToken.kind]
     cmp w4, JSON_ARRAY
     b.lo .none
@@ -1821,8 +1821,8 @@ json_next:
     cmp w1, w2
     b.hs .none
     ldr x3, [x0, JsonDoc.tokens]
-    mov x2, JsonToken.SIZE
-    madd x3, x1, x2, x3
+    mov w2, JsonToken.SIZE
+    umaddl x3, w1, w2, x3
     ldrsw x0, [x3, JsonToken.next_sibling]
     ret
 .none:
@@ -1838,8 +1838,8 @@ json_tok_str_eq:
         cmp w1, w3
         b.hs .no
         ldr x4, [x0, JsonDoc.tokens]
-        mov x5, JsonToken.SIZE
-        madd x4, x1, x5, x4
+        mov w5, JsonToken.SIZE
+        umaddl x4, w1, w5, x4
         ldrb w5, [x4, JsonToken.kind]
         cmp w5, JSON_STRING
         b.ne .no
@@ -1869,8 +1869,8 @@ json_obj_get:
         cmp w1, w3
         b.hs .none
         ldr x4, [x0, JsonDoc.tokens]
-        mov x5, JsonToken.SIZE
-        madd x4, x1, x5, x4
+        mov w5, JsonToken.SIZE
+        umaddl x4, w1, w5, x4
         ldrb w5, [x4, JsonToken.kind]
         cmp w5, JSON_OBJECT
         b.ne .none
@@ -1909,8 +1909,8 @@ json_arr_get:
     cmp w1, w3
     b.hs .none
     ldr x4, [x0, JsonDoc.tokens]
-    mov x5, JsonToken.SIZE
-    madd x3, x1, x5, x4
+    mov w5, JsonToken.SIZE
+    umaddl x3, w1, w5, x4
     ldrb w5, [x3, JsonToken.kind]
     cmp w5, JSON_ARRAY
     b.ne .none
@@ -1920,8 +1920,8 @@ json_arr_get:
     add w1, w1, 1                       // first element = arr_idx + 1
 .lp:
     cbz w2, .hit
-    mov x5, JsonToken.SIZE
-    madd x3, x1, x5, x4
+    mov w5, JsonToken.SIZE
+    umaddl x3, w1, w5, x4
     ldr w1, [x3, JsonToken.next_sibling]
     cmp w1, 0
     b.lt .none
@@ -1942,8 +1942,8 @@ json_unescape_str:
         cmp w1, w4
         b.hs .fail
         ldr x5, [x0, JsonDoc.tokens]
-        mov x6, JsonToken.SIZE
-        madd x5, x1, x6, x5
+        mov w6, JsonToken.SIZE
+        umaddl x5, w1, w6, x5
         ldrb w6, [x5, JsonToken.kind]
         cmp w6, JSON_STRING
         b.ne .fail
@@ -1967,8 +1967,8 @@ json_as_bool:
     cmp w1, w2
     b.hs .fail
     ldr x3, [x0, JsonDoc.tokens]
-    mov x4, JsonToken.SIZE
-    madd x3, x1, x4, x3
+    mov w4, JsonToken.SIZE
+    umaddl x3, w1, w4, x3
     ldrb w4, [x3, JsonToken.kind]
     cmp w4, JSON_BOOL
     b.ne .fail
@@ -1992,8 +1992,8 @@ json_as_u32:
         cmp w1, w2
         b.hs .fail
         ldr x3, [x0, JsonDoc.tokens]
-        mov x4, JsonToken.SIZE
-        madd x3, x1, x4, x3
+        mov w4, JsonToken.SIZE
+        umaddl x3, w1, w4, x3
         ldrb w4, [x3, JsonToken.kind]
         cmp w4, JSON_NUMBER
         b.ne .fail
@@ -2021,8 +2021,8 @@ json_as_i64:
         cmp w1, w2
         b.hs .fail
         ldr x3, [x0, JsonDoc.tokens]
-        mov x4, JsonToken.SIZE
-        madd x3, x1, x4, x3
+        mov w4, JsonToken.SIZE
+        umaddl x3, w1, w4, x3
         ldrb w4, [x3, JsonToken.kind]
         cmp w4, JSON_NUMBER
         b.ne .fail
@@ -2377,8 +2377,8 @@ json_as_f32:
         cmp w1, w2
         b.hs .fail
         ldr x3, [x0, JsonDoc.tokens]
-        mov x4, JsonToken.SIZE
-        madd x3, x1, x4, x3
+        mov w4, JsonToken.SIZE
+        umaddl x3, w1, w4, x3
         ldrb w4, [x3, JsonToken.kind]
         cmp w4, JSON_NUMBER
         b.ne .fail
@@ -2406,8 +2406,8 @@ json_as_f64:
         cmp w1, w2
         b.hs .fail
         ldr x3, [x0, JsonDoc.tokens]
-        mov x4, JsonToken.SIZE
-        madd x3, x1, x4, x3
+        mov w4, JsonToken.SIZE
+        umaddl x3, w1, w4, x3
         ldrb w4, [x3, JsonToken.kind]
         cmp w4, JSON_NUMBER
         b.ne .fail
@@ -2436,8 +2436,8 @@ json_as_f32_array:
         cmp w1, w5
         b.hs .fail
         ldr x6, [x0, JsonDoc.tokens]
-        mov x7, JsonToken.SIZE
-        madd x6, x1, x7, x6
+        mov w7, JsonToken.SIZE
+        umaddl x6, w1, w7, x6
         ldrb w7, [x6, JsonToken.kind]
         cmp w7, JSON_ARRAY
         b.ne .fail
@@ -5073,8 +5073,8 @@ json_w_f64_bits:
                     mem32[w_s + JsonWriter.err] = t0:32
                     r0 = 0
                 else
-                    addr_stack @a0, frame.scratch
                     a1 = r0
+                    addr_stack @a0, frame.scratch
                     invoke _json_trim_float_buf
                     a2 = r0
                     a0 = w_s
@@ -5138,8 +5138,8 @@ json_w_f32_bits:
                     mem32[w_s + JsonWriter.err] = t0:32
                     r0 = 0
                 else
-                    addr_stack @a0, frame.scratch
                     a1 = r0
+                    addr_stack @a0, frame.scratch
                     invoke _json_trim_float_buf
                     a2 = r0
                     a0 = w_s
