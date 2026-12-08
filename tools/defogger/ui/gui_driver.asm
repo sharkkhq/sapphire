@@ -48,7 +48,7 @@ import "defogger/ui/path_elide.asm" as pe
 import "defogger/ui/gpu_views.asm" as gvw
 import "defogger/ui/model_offline.asm" as off
 import "defogger/ui/font8x16.asm" as font
-import "defogger/ui/ttf.asm" as ttf
+import "std/gfx/ttf.asm" as ttf
 import "defogger/ui/raster.asm" as rast
 import "defogger/ui/xkb.asm" as xkb
 import "defogger/ui/gui_wl.asm" as gwl
@@ -268,7 +268,7 @@ contract run_ttf_probe
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 832
+    stack_max 896
     stack_net 0
 end
 
@@ -424,14 +424,14 @@ run_ttf_probe:
 
         lea rdi, [rel g_ttf_font]
         mov esi, [rsp + frame.cp]
-        call ttf.ttf_cmap_lookup
+        call ttf.cmap_lookup
         mov [rsp + frame.gid], eax
 
         lea rdi, [rel g_ttf_font]
         mov esi, [rsp + frame.cp]
         mov edx, [rsp + frame.gw]
         mov ecx, [rsp + frame.gh]
-        call ttf.ttf_get_glyph
+        call ttf.get_glyph
         lea rbx, [rax + ttf.TtfCacheEntry.alpha]
         movzx r12d, word [rax + ttf.TtfCacheEntry.gw]
         movzx r13d, word [rax + ttf.TtfCacheEntry.gh]
@@ -548,7 +548,7 @@ load_entire_file:
     .lef_rd:
         cmp r8, r13
         jae .lef_ok
-        mov eax, lio.SYS_PREAD64_X64
+        mov eax, sys.SYS_PREAD64
         mov edi, ebx
         lea rsi, [r14 + r8]
         mov rdx, r13
@@ -1563,7 +1563,7 @@ _start:
     mov rsi, r13
     mov rdx, r15
     lea rcx, [rel g_ttf_ws]
-    call ttf.ttf_init
+    call ttf.init
     test eax, eax
     jnz .font_report
 .font_explicit_fail:
@@ -1587,7 +1587,7 @@ _start:
     mov rsi, r13
     mov rdx, r15
     lea rcx, [rel g_ttf_ws]
-    call ttf.ttf_init
+    call ttf.init
     test eax, eax
     jz .sf_nxt
     mov r12, [r14]

@@ -1997,7 +1997,7 @@ if_arch x86_64
         jnz .rep_fail_kill
         add qword [rbx + RrRepState.base_rcb], rax
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call rsys.sys_close
+        call linux.close
 
         // Open sigtrap=1 perf counter with sample_period = [rsp+24]
         mov rdi, r15
@@ -2063,7 +2063,7 @@ if_arch x86_64
     .rep_sk_reopen:
         // Close overflow fd and reopen counting-only fd
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call rsys.sys_close
+        call linux.close
         mov rdi, r15
         xor esi, esi
         xor edx, edx
@@ -2313,7 +2313,7 @@ if_arch x86_64
         mov rdi, qword [rbx + RrRepState.perf_fd]
         test rdi, rdi
         js .rep_ex_dead
-        call rsys.sys_close
+        call linux.close
         mov qword [rbx + RrRepState.perf_fd], -1
     .rep_ex_dead:
         mov eax, dword [rbx + RrRepState.cur_tidx]
@@ -2408,7 +2408,7 @@ if_arch x86_64
         mov rdi, qword [rbx + RrRepState.threads + rax + abi.RrThread.perf_fd]
         test rdi, rdi
         js .rep_ok_cn
-        call rsys.sys_close
+        call linux.close
     .rep_ok_cn:
         inc r14d
         jmp .rep_ok_clean
@@ -2493,7 +2493,7 @@ if_arch x86_64
         mov rdi, qword [rbx + RrRepState.threads + rax + abi.RrThread.perf_fd]
         test rdi, rdi
         js .rep_fk_n
-        call rsys.sys_close
+        call linux.close
     .rep_fk_n:
         inc r14d
         jmp .rep_fk_lp
@@ -2555,7 +2555,7 @@ if_arch x86_64
         xor edx, edx
         xor ecx, ecx
         call psys.ptrace
-        call rsys.getpid
+        call linux.getpid
         mov rdi, rax
         mov esi, pt.SIGSTOP
         call psys.kill

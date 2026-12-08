@@ -1,19 +1,16 @@
 // tools/defogger/trace/linux_io.asm — Layer 2: Linux x86-64 KtrIoVtable implementation
 // The ONLY file in tools/defogger/trace/ permitted to execute Linux syscalls.
-// Dependencies: std/abi/linux.asm, tools/defogger/trace/io.asm
+// Dependencies: std/abi/linux.asm, std/os/linux.asm, std/os/linux_fs.asm, tools/defogger/trace/io.asm
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
+import "std/os/linux_fs.asm" as lfs
 import "defogger/trace/io.asm" as io
 
 if_arch x86
     bits 64
 end
-
-SYS_PREAD64_X64  = 17
-SYS_PWRITE64_X64 = 18
-SYS_FSYNC_X64    = 74
-SYS_UNLINKAT_X64 = 263
 
 struct KtrLinuxFile
     fd:        i64
@@ -40,14 +37,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 40
+        stack_max 48
         stack_net 0
     end
     contract ktr_linux_write_append
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 48
+        stack_max 56
         stack_net 0
     end
     contract ktr_linux_sync
@@ -111,6 +108,8 @@ ktr_linux_io_vtable:  // advise:vtable io.KtrIoVtable
 end
 
 region text, align=16
+emit lfs.text
+
 if_arch x86_64
     // ktr_linux_open(rdi=path_cstr, rsi=create_trunc: 1=O_RDWR|O_CREAT|O_TRUNC, 0=O_RDWR) -> rax=fd or -errno
     ktr_linux_open:
@@ -121,16 +120,12 @@ if_arch x86_64
     .lo_do:
         mov rsi, rdi
         mov rdi, sys.AT_FDCWD
-        mov r10d, 0x1a4                 // 0644
-        mov eax, sys.SYS_OPENAT
-        syscall
-        ret
+        mov ecx, 0x1a4                  // 0644
+        jmp linux.openat
 
     // ktr_linux_close(rdi=fd) -> rax=0 or -errno
     ktr_linux_close:
-        mov eax, sys.SYS_CLOSE
-        syscall
-        ret
+        jmp linux.close
 
     // ktr_linux_read_at(rdi=KtrLinuxFile*, rsi=offset, rdx=buf, rcx=len) -> rax=bytes_read or -errno
     ktr_linux_read_at:
@@ -138,8 +133,7 @@ if_arch x86_64
         mov r9, rsi                     // cur_off
         mov r10, rdx                    // cur_buf
         mov r11, rcx                    // remaining
-        xor ecx, ecx                    // total_read (saved in rdi)
-        xor edi, edi
+        xor edi, edi                    // total_read
     .lr_loop:
         test r11, r11
         jz .lr_done
@@ -151,9 +145,8 @@ if_arch x86_64
         mov rdi, r8                     // fd
         mov rsi, r10                    // buf
         mov rdx, r11                    // count
-        mov r10, r9                     // offset (4th syscall arg is r10)
-        mov eax, SYS_PREAD64_X64
-        syscall
+        mov rcx, r9                     // offset
+        call lfs.pread64
         pop r11
         pop r10
         pop r9
@@ -195,9 +188,8 @@ if_arch x86_64
         mov rdi, r8                     // fd
         mov rsi, r10                    // buf
         mov rdx, r11                    // count
-        mov r10, r9                     // offset
-        mov eax, SYS_PWRITE64_X64
-        syscall
+        mov rcx, r9                     // offset
+        call lfs.pwrite64
         pop r11
         pop r10
         pop r9
@@ -224,20 +216,17 @@ if_arch x86_64
     // ktr_linux_sync(rdi=KtrLinuxFile*) -> rax=0 or -errno
     ktr_linux_sync:
         mov rdi, qword [rdi + KtrLinuxFile.fd]
-        mov eax, SYS_FSYNC_X64
-        syscall
-        ret
+        jmp lfs.fsync
 
     // ktr_linux_size(rdi=KtrLinuxFile*) -> rax=file_size or -errno
     ktr_linux_size:
         mov rdi, qword [rdi + KtrLinuxFile.fd]
         xor esi, esi
         mov edx, sys.SEEK_END
-        mov eax, sys.SYS_LSEEK
-        syscall
-        ret
+        jmp lfs.lseek
 
     // ktr_linux_truncate(rdi=KtrLinuxFile*, rsi=new_size) -> rax=0 or -errno
+    // (linux.ftruncate lives in linux.ipc, which not all trace/ drivers emit)
     ktr_linux_truncate:
         mov rdi, qword [rdi + KtrLinuxFile.fd]
         mov eax, sys.SYS_FTRUNCATE
@@ -245,6 +234,7 @@ if_arch x86_64
         ret
 
     // ktr_linux_now_ns() -> rax=CLOCK_MONOTONIC nanoseconds
+    // (linux.clock_gettime lives in linux.ipc, which not all trace/ drivers emit)
     ktr_linux_now_ns:
         sub rsp, 24
         mov edi, sys.CLOCK_MONOTONIC
@@ -259,29 +249,18 @@ if_arch x86_64
 
     // ktr_linux_mmap_anon(rdi=len) -> rax=ptr or -errno
     ktr_linux_mmap_anon:
-        mov rsi, rdi
-        xor edi, edi
-        mov edx, sys.PROT_READ | sys.PROT_WRITE
-        mov r10d, sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
-        mov r8, -1
-        xor r9d, r9d
-        mov eax, sys.SYS_MMAP
-        syscall
-        ret
+        mov esi, sys.PROT_READ | sys.PROT_WRITE
+        jmp linux.mmap_anon
 
     // ktr_linux_munmap(rdi=ptr, rsi=len) -> rax=0 or -errno
     ktr_linux_munmap:
-        mov eax, sys.SYS_MUNMAP
-        syscall
-        ret
+        jmp linux.munmap
 
     // ktr_linux_unlink(rdi=path_cstr) -> rax=0 or -errno
     ktr_linux_unlink:
         mov rsi, rdi
         mov rdi, sys.AT_FDCWD
         xor edx, edx
-        mov eax, SYS_UNLINKAT_X64
-        syscall
-        ret
+        jmp lfs.unlinkat
 end
 end

@@ -180,7 +180,7 @@ _start:
     sub rcx, r15                    // prog_argc
     call rec.rr_record
     mov rdi, rax
-    call rsys.exit_group
+    call linux.exit
 
 .do_replay:
     // kdbrr replay <trace_dir> [--to <N>]
@@ -209,7 +209,7 @@ _start:
     mov rdx, r15
     call rep.rr_replay
     mov rdi, rax
-    call rsys.exit_group
+    call linux.exit
 
 .do_check:
     // kdbrr check <trace_dir>
@@ -221,13 +221,13 @@ _start:
     mov rsi, r14
     call rep.rr_check
     mov rdi, rax
-    call rsys.exit_group
+    call linux.exit
 
 .usage:
     lea rdi, [rel s_usage]
     call pio.write_cstr
     mov edi, 1
-    call rsys.exit_group
+    call linux.exit
 
 text_end:
 

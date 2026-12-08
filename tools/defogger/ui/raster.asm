@@ -10,7 +10,7 @@ end
 bits 64
 
 import "defogger/ui/font8x16.asm" as font
-import "defogger/ui/ttf.asm" as ttf
+import "std/gfx/ttf.asm" as ttf
 
 struct FbView
     pixels:    u64          // +0  u32* XRGB8888 linear framebuffer
@@ -115,7 +115,7 @@ contract rast_draw_char
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 496
+    stack_max 768
     stack_net 0
 end
 
@@ -123,7 +123,7 @@ contract rast_draw_text
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 576
+    stack_max 848
     stack_net 0
 end
 
@@ -800,7 +800,7 @@ rast_draw_char:
         mov esi, [rsp + frame.cp]
         mov edx, [rsp + frame.pgw]
         mov ecx, [rsp + frame.pgh]
-        call ttf.ttf_get_glyph
+        call ttf.get_glyph
         lea r12, [rax + ttf.TtfCacheEntry.alpha]    // alpha bitmap ptr
 
         // Compute visible sub-rectangle in glyph coords: [col_start..col_end) x [0..pgh)

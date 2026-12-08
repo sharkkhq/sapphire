@@ -1,23 +1,17 @@
 // tools/defogger/target/kfd/sys.asm — Linux x86-64 syscalls for /dev/kfd & notification pipe
-// Dependencies: std/abi/linux.asm
-// Regions: text
+// Delegates standard Linux syscalls to std/os/linux.asm; uses std/abi/linux.asm for SYS_* constants.
+// Dependencies: std/abi/linux.asm, std/os/linux.asm
+// Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
 
 if_arch x86
     bits 64
 end
 
-SYS_READ          = 0
-SYS_WRITE         = 1
-SYS_CLOSE         = 3
-SYS_POLL          = 7
-SYS_IOCTL         = 16
-SYS_UNAME         = 63
-SYS_CLOCK_GETTIME = 228
-SYS_OPENAT        = 257
-SYS_PIPE2         = 293
-TCGETS            = 0x5401
+SYS_UNAME = 63
+TCGETS    = 0x5401
 
 // ---- Mockable KFD I/O Vtable ----
 struct KfdOpsVtable
@@ -119,15 +113,15 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r11, flags
-        stack_max 64
+        stack_max 72
         stack_net 0
     end
 end
 
 region rodata, align=8
 kfd_linux_ops_vtable:  // advise:vtable KfdOpsVtable
-    qword kfd_ioctl
-    qword kfd_close
+    qword linux.ioctl
+    qword linux.close
 end
 
 region text, align=16
@@ -143,8 +137,7 @@ if_arch x86_64
         call qword [rax + KfdOpsVtable.ioctl_fn]  // advise:contract kfd_ops_ioctl
         ret
     .direct:
-        call kfd_ioctl
-        ret
+        jmp linux.ioctl
 
     // kfd_vtable_close(ops=rdi, fd=esi) -> rax = 0 or -errno
     kfd_vtable_close:
@@ -155,45 +148,38 @@ if_arch x86_64
         call qword [rax + KfdOpsVtable.close_fn]  // advise:contract kfd_ops_close
         ret
     .direct:
-        call kfd_close
-        ret
+        jmp linux.close
 
     kfd_openat:
-        mov r10, rcx
-        mov eax, SYS_OPENAT
-        syscall
-        ret
+        jmp linux.openat
 
     kfd_close:
-        mov eax, SYS_CLOSE
-        syscall
-        ret
+        jmp linux.close
 
     kfd_ioctl:
-        mov eax, SYS_IOCTL
-        syscall
-        ret
+        jmp linux.ioctl
 
+    // (lfs.pipe2 lives in linux_fs.text, which standalone KFD test fixtures do not emit)
     kfd_pipe2:
-        mov eax, SYS_PIPE2
+        mov eax, sys.SYS_PIPE2
         syscall
         ret
 
+    // (linux.poll lives in linux.ipc, which standalone KFD test fixtures do not emit)
     kfd_poll:
-        mov eax, SYS_POLL
+        mov eax, sys.SYS_POLL
         syscall
         ret
 
     kfd_read:
-        mov eax, SYS_READ
-        syscall
-        ret
+        jmp linux.read
 
+    // (linux.clock_gettime lives in linux.ipc, which standalone KFD test fixtures do not emit)
     kfd_clock_monotonic_ns:
         sub rsp, 24
         mov edi, sys.CLOCK_MONOTONIC
         mov rsi, rsp
-        mov eax, SYS_CLOCK_GETTIME
+        mov eax, sys.SYS_CLOCK_GETTIME
         syscall
         test rax, rax
         js .err
@@ -217,8 +203,7 @@ if_arch x86_64
         sub rsp, 64
         mov esi, TCGETS
         mov rdx, rsp
-        mov eax, SYS_IOCTL
-        syscall
+        call linux.ioctl
         add rsp, 64
         test rax, rax
         jz .yes

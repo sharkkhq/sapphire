@@ -79,7 +79,7 @@ contract gview_draw_frame
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 640
+    stack_max 896
     stack_net 0
 end
 
@@ -87,7 +87,7 @@ contract gview_render_source
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1200
+    stack_max 1312
     stack_net 0
 end
 
@@ -95,7 +95,7 @@ contract gview_render_regs
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 896
+    stack_max 1120
     stack_net 0
 end
 
@@ -103,7 +103,7 @@ contract gview_render_mem
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 832
+    stack_max 1072
     stack_net 0
 end
 
@@ -135,7 +135,7 @@ contract gview_render_counters
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 900
+    stack_max 1056
     stack_net 0
 end
 
@@ -143,7 +143,7 @@ contract gview_render_contract
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1000
+    stack_max 1216
     stack_net 0
 end
 

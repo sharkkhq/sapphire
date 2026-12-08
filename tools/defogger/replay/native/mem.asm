@@ -5,6 +5,7 @@
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
 import "std/fmt.asm" as sfmt
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/platform/linux/sys.asm" as psys
@@ -276,7 +277,7 @@ if_arch x86_64
         mov rsi, rsp
         xor edx, edx                    // O_RDONLY = 0
         xor ecx, ecx
-        call rsys.sys_openat
+        call linux.openat
         test rax, rax
         js .hm_fail
         mov rbx, rax                    // fd
@@ -285,7 +286,7 @@ if_arch x86_64
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r13
-        call rsys.sys_read
+        call linux.read
         test rax, rax
         jle .hm_close
         mov edi, r14d
@@ -296,7 +297,7 @@ if_arch x86_64
         jmp .hm_read
     .hm_close:
         mov rdi, rbx
-        call rsys.sys_close
+        call linux.close
         mov eax, r14d
         jmp .hm_ret
     .hm_fail:

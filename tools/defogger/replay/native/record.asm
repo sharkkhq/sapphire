@@ -6,6 +6,7 @@
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
+import "std/os/linux_fs.asm" as lfs
 import "std/str.asm" as str
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/platform/linux/sys.asm" as psys
@@ -636,7 +637,7 @@ if_arch x86_64
         jnz .ap_err
         add qword [rbx + RrRecState.base_rcb], rax
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call rsys.sys_close
+        call linux.close
 
         // Get cur_tid
         mov eax, dword [rbx + RrRecState.cur_tidx]
@@ -687,7 +688,7 @@ if_arch x86_64
         mov rax, qword [rbx + RrRecState.base_rcb]
         mov qword [rbx + RrRecState.cur_rcb], rax
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call rsys.sys_close
+        call linux.close
 
         mov eax, dword [rbx + RrRecState.cur_tidx]
         shl rax, 7
@@ -841,7 +842,7 @@ if_arch x86_64
         mov rdi, sys.AT_FDCWD
         mov rsi, r12
         mov edx, 0x1ed                  // 0755
-        call rsys.mkdirat
+        call lfs.mkdirat
         test rax, rax
         jns .rec_dir_ok
         cmp rax, -sys.EEXIST
@@ -1141,7 +1142,7 @@ if_arch x86_64
         mov rdi, qword [rbx + RrRecState.perf_fd]
         test rdi, rdi
         js .rec_te_no_pfd
-        call rsys.sys_close
+        call linux.close
     .rec_te_no_pfd:
         mov qword [rbx + RrRecState.perf_fd], -1
         mov rdi, rbx
@@ -2531,7 +2532,7 @@ if_arch x86_64
         mov rdi, qword [rbx + RrRecState.threads + rax + abi.RrThread.perf_fd]
         test rdi, rdi
         js .rec_cls_n
-        call rsys.sys_close
+        call linux.close
     .rec_cls_n:
         inc r14d
         jmp .rec_cls_pfd
@@ -2615,7 +2616,7 @@ if_arch x86_64
         mov rdi, qword [rbx + RrRecState.perf_fd]
         test rdi, rdi
         js .rec_ref_ret
-        call rsys.sys_close
+        call linux.close
     .rec_ref_ret:
         mov rdi, qword [rbx + RrRecState.kfile + lio.KtrLinuxFile.fd]
         call lio.ktr_linux_close
@@ -2634,7 +2635,7 @@ if_arch x86_64
         xor ecx, ecx
         call psys.wait4
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call rsys.sys_close
+        call linux.close
         mov rdi, qword [rbx + RrRecState.kfile + lio.KtrLinuxFile.fd]
         call lio.ktr_linux_close
         mov eax, 2
@@ -2696,7 +2697,7 @@ if_arch x86_64
         xor ecx, ecx
         call psys.ptrace
         // Stop self so parent can set PTRACE_O_TRACESYSGOOD|EXITKILL|TRACEEXEC before execve
-        call rsys.getpid
+        call linux.getpid
         mov rdi, rax
         mov esi, pt.SIGSTOP
         call psys.kill

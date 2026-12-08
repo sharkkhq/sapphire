@@ -3,10 +3,10 @@
 //               abi.asm, sys.asm
 // Regions: text
 
+import "std/os/linux.asm" as linux
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/platform/linux/sys.asm" as psys
 import "defogger/replay/native/abi.asm" as abi
-import "defogger/replay/native/sys.asm" as rsys
 
 if_arch x86
     bits 64
@@ -120,7 +120,7 @@ if_arch x86_64
         sub rsp, 40                     // 24B PerfReadVal + 16B align
         mov rsi, rsp
         mov edx, abi.PerfReadVal.SIZE
-        call rsys.sys_read
+        call linux.read
         cmp rax, abi.PerfReadVal.SIZE
         jne .pr_err
         mov rax, qword [rsp + abi.PerfReadVal.value]
@@ -145,21 +145,21 @@ if_arch x86_64
     perf_enable:
         mov esi, abi.PERF_IOC_ENABLE
         xor edx, edx
-        call rsys.ioctl
+        call linux.ioctl
         ret
 
     // perf_disable(fd=rdi) -> rax=0 or -errno
     perf_disable:
         mov esi, abi.PERF_IOC_DISABLE
         xor edx, edx
-        call rsys.ioctl
+        call linux.ioctl
         ret
 
     // perf_reset(fd=rdi) -> rax=0 or -errno
     perf_reset:
         mov esi, abi.PERF_IOC_RESET
         xor edx, edx
-        call rsys.ioctl
+        call linux.ioctl
         ret
 
     // perf_set_period(fd=rdi, period=rsi) -> rax=0 or -errno
@@ -167,7 +167,7 @@ if_arch x86_64
         push rsi
         mov esi, abi.PERF_IOC_PERIOD
         mov rdx, rsp
-        call rsys.ioctl
+        call linux.ioctl
         add rsp, 8
         ret
 end

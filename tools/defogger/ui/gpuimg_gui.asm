@@ -46,7 +46,7 @@ import "defogger/capture/gpu/msm.asm" as msm
 import "defogger/capture/gpu/dxg.asm" as dxgcap
 import "defogger/decode/gfxstate.asm" as gxs
 import "defogger/ui/font8x16.asm" as font
-import "defogger/ui/ttf.asm" as ttf
+import "std/gfx/ttf.asm" as ttf
 import "defogger/ui/raster.asm" as rast
 import "defogger/ui/xkb.asm" as xkb
 import "defogger/ui/gui_wl.asm" as gwl
@@ -197,7 +197,7 @@ contract render_frame
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 936
+    stack_max 1216
     stack_net 0
 end
 

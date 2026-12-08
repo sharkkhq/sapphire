@@ -4,6 +4,7 @@
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
 import "std/str.asm" as str
 import "defogger/api/event.asm" as ev
 import "defogger/trace/format.asm" as fmt
@@ -12,7 +13,6 @@ import "defogger/trace/writer.asm" as wr
 import "defogger/trace/reader.asm" as rdr
 import "defogger/trace/linux_io.asm" as lio
 import "defogger/replay/native/abi.asm" as abi
-import "defogger/replay/native/sys.asm" as rsys
 
 if_arch x86
     bits 64
@@ -118,7 +118,7 @@ if_arch x86_64
         mov rsi, rsp
         mov edx, sys.O_WRONLY | sys.O_CREAT | sys.O_TRUNC
         mov ecx, 0x1a4
-        call rsys.sys_openat
+        call linux.openat
         test rax, rax
         js .wm_err
         mov r14, rax                    // fd
@@ -127,7 +127,7 @@ if_arch x86_64
         mov rdi, r14
         mov rsi, rbx
         mov edx, abi.RrManifest.SIZE
-        call rsys.sys_write
+        call linux.write
         cmp rax, abi.RrManifest.SIZE
         jne .wm_close_err
 
@@ -137,18 +137,18 @@ if_arch x86_64
         mov rdi, r14
         mov rsi, r12
         mov rdx, r13
-        call rsys.sys_write
+        call linux.write
         cmp rax, r13
         jne .wm_close_err
 
     .wm_ok_close:
         mov rdi, r14
-        call rsys.sys_close
+        call linux.close
         xor eax, eax
         jmp .wm_ret
     .wm_close_err:
         mov rdi, r14
-        call rsys.sys_close
+        call linux.close
     .wm_err:
         mov rax, -1
     .wm_ret:
@@ -181,7 +181,7 @@ if_arch x86_64
         mov rsi, rsp
         xor edx, edx                    // O_RDONLY = 0
         xor ecx, ecx
-        call rsys.sys_openat
+        call linux.openat
         test rax, rax
         js .rm_err
         mov r15, rax                    // fd
@@ -189,7 +189,7 @@ if_arch x86_64
         mov rdi, r15
         mov rsi, rbx
         mov edx, abi.RrManifest.SIZE
-        call rsys.sys_read
+        call linux.read
         cmp rax, abi.RrManifest.SIZE
         jne .rm_close_err
 
@@ -216,24 +216,24 @@ if_arch x86_64
         mov rdi, r15
         mov rsi, r12
         mov rdx, r8
-        call rsys.sys_read
+        call linux.read
         mov r8d, dword [rbx + abi.RrManifest.argv_bytes]
         cmp rax, r8
         jne .rm_close_err
 
     .rm_ok_close:
         mov rdi, r15
-        call rsys.sys_close
+        call linux.close
         xor eax, eax
         jmp .rm_ret
     .rm_close_bad:
         mov rdi, r15
-        call rsys.sys_close
+        call linux.close
         mov rax, -2
         jmp .rm_ret
     .rm_close_err:
         mov rdi, r15
-        call rsys.sys_close
+        call linux.close
     .rm_err:
         mov rax, -1
     .rm_ret:

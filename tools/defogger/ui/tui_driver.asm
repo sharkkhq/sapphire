@@ -317,7 +317,7 @@ load_entire_file:
 .lef_rd:
     cmp r8, r13
     jae .lef_ok
-    mov eax, lio.SYS_PREAD64_X64
+    mov eax, sys.SYS_PREAD64
     mov edi, ebx
     lea rsi, [r14 + r8]
     mov rdx, r13
