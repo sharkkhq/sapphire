@@ -70,11 +70,7 @@ crc32c_update:
         crc:32 := in_crc:32
         crc:32 = ~crc:32
         if len ~= 0 then
-            if_arch aarch64
-                addr @tbl, crc32c_tbl
-            elseif_arch x86_64
-                lea @tbl, [rel crc32c_tbl]
-            end
+            addr @tbl, crc32c_tbl
             repeat
                 idx = mem8[src]
                 idx:32 ~= crc:32

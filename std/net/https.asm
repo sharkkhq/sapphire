@@ -1,13 +1,10 @@
 // std/net/https.asm — Layer 2: Dual-Arch Linux TCP + TLS 1.3 + HTTP/1.1 Transport Glue
-// Dependencies: std/net/tls13.asm, std/net/http.asm, std/os/net_linux.asm, std/os/linux.asm, std/crypto/csprng.asm.
+// Dependencies: std/net/tls13.asm, std/os/net_linux.asm.
 // Emits 0 bytes on import. 100% pure portable `do ... end` (`aapcs64`, `sysv_x64`).
 // Regions: text
 
 import "std/net/tls13.asm" as tls
-import "std/net/http.asm" as http
 import "std/os/net_linux.asm" as net
-import "std/os/linux.asm" as linux
-import "std/crypto/csprng.asm" as csprng
 
 if_arch x86
     bits 64

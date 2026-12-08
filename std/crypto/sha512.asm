@@ -12,8 +12,8 @@ end
 // ============================================================================
 SHA512_DIGEST_SIZE = 64
 SHA512_BLOCK_SIZE  = 128
-SHA384_DIGEST_LEN  = 48
 SHA384_DIGEST_SIZE = 48
+SHA384_DIGEST_LEN  = SHA384_DIGEST_SIZE
 
 struct Sha512Ctx, layout=c
     state:    u64[8]            // +0..63    h0..h7 chaining state

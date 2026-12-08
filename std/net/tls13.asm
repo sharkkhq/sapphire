@@ -48,15 +48,15 @@ TLS_ST_ESTABLISHED = 8
 TLS_ST_CLOSED      = 9
 TLS_ST_ERROR       = 10
 
-// Cipher suites
-TLS_AES_128_GCM_SHA256       = 0x1301
-TLS_CHACHA20_POLY1305_SHA256 = 0x1303
+// Cipher suites (re-exported from tls13_record)
+TLS_AES_128_GCM_SHA256       = rec.TLS_AES_128_GCM_SHA256
+TLS_CHACHA20_POLY1305_SHA256 = rec.TLS_CHACHA20_POLY1305_SHA256
 
-// Record content types
-TLS_CT_CHANGE_CIPHER_SPEC = 20
-TLS_CT_ALERT              = 21
-TLS_CT_HANDSHAKE          = 22
-TLS_CT_APPDATA            = 23
+// Record content types (re-exported from tls13_record)
+TLS_CT_CHANGE_CIPHER_SPEC = rec.TLS_CT_CHANGE_CIPHER_SPEC
+TLS_CT_ALERT              = rec.TLS_CT_ALERT
+TLS_CT_HANDSHAKE          = rec.TLS_CT_HANDSHAKE
+TLS_CT_APPDATA            = rec.TLS_CT_APPDATA
 
 // Handshake message types (RFC 8446 §4)
 TLS_HS_CLIENT_HELLO         = 1
