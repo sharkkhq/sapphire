@@ -9490,9 +9490,15 @@ parse_block:
             end
 
             // In portable blocks outside native arms, raw instructions are rejected
+            // (except target-agnostic `sys_trap <expr>`, which expands via frames.try_expand_mech_insn)
             t0 = mem64[ctx + EC_PORTABLE]
             if t0 ~= 0 then
-                goto .err_port_raw
+                a0 = kw
+                addr.near @a1, ext_kw_sys_trap
+                invoke sys.strcaseeq
+                if r0 == 0 then
+                    goto .err_port_raw
+                end
             end
 
             // Mechanical instruction expansions (addr, ldsym, movi) inside do ... end
