@@ -1,0 +1,1422 @@
+// tools/defogger/commands/core.asm — Core target, execution, session, info, thread, source, and TUI commands
+// Regions: rodata, text
+
+import "std/abi/linux.asm" as sys
+import "std/mem.asm" as mem
+import "defogger/api/types.asm" as kapi
+import "defogger/platform/linux/io.asm" as io
+import "defogger/core/provenance.asm" as prov
+import "defogger/core/cli_parse.asm" as clip
+import "defogger/core/cmd_table.asm" as cmdt
+import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/rsp/types.asm" as rt
+import "defogger/target/common/types.asm" as ct
+import "defogger/target/common/dispatch.asm" as disp
+import "defogger/target/common/adapter_rsp.asm" as arsp
+import "defogger/target/common/adapter_kdp.asm" as akdp
+import "defogger/script/types.asm" as ks
+import "defogger/target/common/kscript_bridge.asm" as ksb
+import "defogger/capture/audit.asm" as aud
+import "defogger/replay/reverse.asm" as rev
+import "defogger/replay/controller.asm" as ctrl
+import "defogger/ui/term.asm" as term
+import "defogger/ui/term_linux.asm" as tlin
+import "defogger/ui/model.asm" as mdl
+import "defogger/ui/tui.asm" as tui
+import "defogger/ui/model_live.asm" as mlive
+import "defogger/target/kfd/hazard.asm" as kfdhaz
+import "defogger/target/kfd/client.asm" as kfdcli
+import "defogger/target/common/gpu_entity.asm" as gent
+import "defogger/target/kfd/wave_inspect.asm" as wi
+import "defogger/commands/state.asm" as st
+import "defogger/commands/common.asm" as cmn
+import "defogger/commands/native.asm" as nat
+import "defogger/commands/replay.asm" as cmd_rep
+
+if_arch x86
+    bits 64
+end
+
+if_arch x86_64
+    contract cmd_quit
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract cmd_help
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 128
+        stack_net 0
+    end
+    contract cmd_target
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 2176
+        stack_net 0
+    end
+    contract cmd_cont
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 5120
+        stack_net 0
+    end
+    contract cmd_si
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 5120
+        stack_net 0
+    end
+    contract cmd_caps
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 6400
+        stack_net 0
+    end
+    contract cmd_info
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 6400
+        stack_net 0
+    end
+    contract cmd_thread
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 6400
+        stack_net 0
+    end
+    contract cmd_detach
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 1920
+        stack_net 0
+    end
+    contract cmd_kill
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 1920
+        stack_net 0
+    end
+    contract cmd_eval
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4784
+        stack_net 0
+    end
+    contract cmd_assert
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4800
+        stack_net 0
+    end
+    contract cmd_maps
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 6400
+        stack_net 0
+    end
+    contract cmd_list
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 6400
+        stack_net 0
+    end
+    contract cmd_dir
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 56
+        stack_net 0
+    end
+    contract cmd_tui
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 8192
+        stack_net 0
+    end
+end
+
+region rodata, align=8
+s_kill_haz_pfx: byte "kill: HAZARD: ", 0
+s_kill_haz_see: byte "kill: see ", 0
+s_kill_haz_ref: byte "kill: refused while KFD DBG_TRAP is attached; run 'gpu detach' first", 10, 0
+s_dir_clear_arg:  byte "-clear", 0
+s_dir_cleared:    byte "source search directories cleared\n", 0
+s_dir_added:      byte "source dir: ", 0
+s_dir_full:       byte "error: source search path full or invalid\n", 0
+s_dir_hdr:        byte "source search path:\n", 0
+s_dir_indent:     byte "  ", 0
+s_dir_dfg_pfx:   byte "  (defogger) ", 0
+s_dir_cwd:        byte "  (cwd) .\n", 0
+s_err_conn:    byte "error: failed to connect to remote target\n", 0
+c_native:      byte "native", 0
+c_remote:      byte "remote", 0
+c_kdp:         byte "kdp", 0
+s_help_hdr:    byte "defogger commands:\n", 0
+s_tgt_hdr:     byte "target: ", 0
+s_tgt_native_ok: byte "native-linux-x86_64\n", 0
+s_tgt_arch:    byte " (arch=", 0
+s_tgt_regs:    byte ", regs=", 0
+s_assert_ok:   byte "ASSERT PASS\n", 0
+s_star_sp:     byte "* ", 0
+s_tid_eq:      byte "tid=", 0
+s_hits_eq:     byte " hits=", 0
+s_thr_wave_sw:   byte "switched to wave W", 0
+s_thr_wave_pc:   byte " at ", 0
+s_err_bad_wave:  byte "thread: invalid wave id", 10, 0
+c_nonstop:        byte "nonstop", 0
+c_mode:           byte "mode", 0
+s_nonstop_ok:     byte "QNonStop updated", 10, 0
+s_mode_ok:        byte "x86 decode mode updated", 10, 0
+s_dash:           byte "-", 0
+s_sp_open:        byte " [", 0
+s_mm_ram:         byte "RAM]", 0
+s_mm_rom:         byte "ROM]", 0
+s_mm_flash:       byte "FLASH]", 0
+s_maps_none:      byte "(no remote memory map)", 10, 0
+end
+
+region text, align=16
+cmd_quit:
+    mov dword [st.g_quit_flag], 1
+    xor eax, eax
+    ret
+
+cmd_help:
+    push rbx
+    push r12
+    push r13
+    push r14
+    lea rdi, [s_help_hdr]
+    call io.write_cstr
+    xor ebx, ebx
+.tbl_lp:
+    cmp ebx, dword [st.g_cmd_reg + cmdt.CmdRegistry.table_cnt]
+    jae .done
+    mov rax, qword [st.g_cmd_reg + cmdt.CmdRegistry.tables_ptr]
+    imul rcx, rbx, cmdt.CmdTableRef.SIZE
+    mov r12, qword [rax + rcx + cmdt.CmdTableRef.descs]
+    mov r13, qword [rax + rcx + cmdt.CmdTableRef.count]
+    xor r14d, r14d
+.ent_lp:
+    cmp r14, r13
+    jae .tbl_nx
+    imul rcx, r14, cmdt.CmdDesc.SIZE
+    lea rdi, [r12 + rcx]
+    lea rsi, [st.g_dec_buf]
+    mov edx, 255
+    call cmdt.format_help_line
+    lea rdi, [st.g_dec_buf]
+    mov rsi, rax
+    call io.write_str
+    inc r14
+    jmp .ent_lp
+.tbl_nx:
+    inc ebx
+    jmp .tbl_lp
+.done:
+    xor eax, eax
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+cmd_target:
+    push rbx
+    push r12
+    push r13
+    sub rsp, 336                    // [rsp+0..63]=TargetDesc, [rsp+64..319]=path_buf
+    mov r12, rdi                    // args_ptr
+    mov r13, rsi                    // args_end
+
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    mov rbx, rcx                    // after subcmd
+    push rax
+    push rdx
+
+    // "native"
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [c_native]
+    call cmn.tok_is
+    test rax, rax
+    jnz .t_native
+
+    // "remote"
+    mov rdi, qword [rsp + 8]
+    mov rsi, qword [rsp + 0]
+    lea rdx, [c_remote]
+    call cmn.tok_is
+    test rax, rax
+    jnz .t_remote
+
+    // "kdp"
+    mov rdi, qword [rsp + 8]
+    mov rsi, qword [rsp + 0]
+    lea rdx, [c_kdp]
+    call cmn.tok_is
+    test rax, rax
+    jnz .t_kdp
+
+    // "nonstop" (on|off) — RSP QNonStop control
+    mov rdi, qword [rsp + 8]
+    mov rsi, qword [rsp + 0]
+    lea rdx, [c_nonstop]
+    call cmn.tok_is
+    test rax, rax
+    jnz .t_nonstop
+
+    // "mode" (16|32|64|auto) — RSP x86 decode mode override
+    mov rdi, qword [rsp + 8]
+    mov rsi, qword [rsp + 0]
+    lea rdx, [c_mode]
+    call cmn.tok_is
+    test rax, rax
+    jnz .t_mode
+
+    add rsp, 16
+    jmp .usage
+
+.t_nonstop:
+    add rsp, 16
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    xor esi, esi
+    cmp rdx, 2
+    jne .tns_chk1
+    cmp byte [rax], 'o'
+    jne .tns_chk1
+    cmp byte [rax + 1], 'n'
+    jne .tns_chk1
+    mov esi, 1
+    jmp .tns_go
+.tns_chk1:
+    cmp rdx, 1
+    jne .tns_go
+    cmp byte [rax], '1'
+    jne .tns_go
+    mov esi, 1
+.tns_go:
+    lea rdi, [st.g_rsp_ad]
+    call arsp.rsp_adapter_set_nonstop
+    test rax, rax
+    js .conn_fail
+    lea rdi, [s_nonstop_ok]
+    call io.write_cstr
+    jmp .ok
+
+.t_mode:
+    add rsp, 16
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    xor esi, esi                    // 0 = auto
+    cmp rdx, 2
+    jne .tm_go
+    cmp byte [rax], '1'
+    jne .tm_32
+    cmp byte [rax + 1], '6'
+    jne .tm_go
+    mov esi, ct.TARCH_X86_16
+    jmp .tm_go
+.tm_32:
+    cmp byte [rax], '3'
+    jne .tm_64
+    cmp byte [rax + 1], '2'
+    jne .tm_go
+    mov esi, ct.TARCH_X86_32
+    jmp .tm_go
+.tm_64:
+    cmp byte [rax], '6'
+    jne .tm_go
+    cmp byte [rax + 1], '4'
+    jne .tm_go
+    mov esi, ct.TARCH_X86_64
+.tm_go:
+    lea rdi, [st.g_rsp_ad]
+    call arsp.rsp_set_arch_override
+    lea rdi, [st.g_rsp_ad]
+    call arsp.rsp_refresh_x86_mode
+    lea rdi, [s_mode_ok]
+    call io.write_cstr
+    jmp .ok
+
+.t_native:
+    add rsp, 16
+    lea rax, [st.g_native_ops]
+    mov qword [st.g_target + ct.TargetHandle.ops], rax
+    lea rax, [st.g_ctx]
+    mov qword [st.g_target + ct.TargetHandle.self], rax
+    lea rdi, [s_tgt_hdr]
+    call io.write_cstr
+    lea rdi, [s_tgt_native_ok]
+    call io.write_cstr
+    jmp .ok
+
+.t_remote:
+    add rsp, 16
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    lea rdi, [st.g_rsp_ad]
+    mov rsi, rax
+    call arsp.rsp_connect_remote
+    test rax, rax
+    js .conn_fail
+    lea rax, [st.g_rsp_ops]
+    mov qword [st.g_target + ct.TargetHandle.ops], rax
+    lea rax, [st.g_rsp_ad]
+    mov qword [st.g_target + ct.TargetHandle.self], rax
+    jmp .print_desc
+
+.t_kdp:
+    add rsp, 16
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    // Strip optional "unix:" prefix
+    cmp rdx, 6
+    jb .kdp_cp
+    cmp byte [rax + 0], 'u'
+    jne .kdp_cp
+    cmp byte [rax + 1], 'n'
+    jne .kdp_cp
+    cmp byte [rax + 2], 'i'
+    jne .kdp_cp
+    cmp byte [rax + 3], 'x'
+    jne .kdp_cp
+    cmp byte [rax + 4], ':'
+    jne .kdp_cp
+    add rax, 5
+    sub rdx, 5
+.kdp_cp:
+    cmp rdx, 255
+    jae .usage
+    xor ecx, ecx
+.kdp_cplp:
+    cmp rcx, rdx
+    jae .kdp_cpdn
+    movzx r8d, byte [rax + rcx]
+    mov byte [rsp + 64 + rcx], r8b
+    inc rcx
+    jmp .kdp_cplp
+.kdp_cpdn:
+    mov byte [rsp + 64 + rcx], 0
+    lea rdi, [st.g_kdp_ad]
+    lea rsi, [rsp + 64]
+    call akdp.kdp_connect_unix
+    test rax, rax
+    js .conn_fail
+    lea rax, [st.g_kdp_ops]
+    mov qword [st.g_target + ct.TargetHandle.ops], rax
+    lea rax, [st.g_kdp_ad]
+    mov qword [st.g_target + ct.TargetHandle.self], rax
+
+.print_desc:
+    lea rdi, [st.g_target]
+    mov rsi, rsp
+    call disp.tgt_describe
+    lea rdi, [s_tgt_hdr]
+    call io.write_cstr
+    mov rdi, qword [rsp + ct.TargetDesc.name_ptr]
+    call io.write_cstr
+    lea rdi, [s_tgt_arch]
+    call io.write_cstr
+    mov edi, dword [rsp + ct.TargetDesc.arch]
+    call cmn.print_arch_name
+    lea rdi, [s_tgt_regs]
+    call io.write_cstr
+    mov edi, dword [rsp + ct.TargetDesc.reg_count]
+    call io.write_dec64
+    lea rdi, [cmn.s_rparen_nl]
+    call io.write_cstr
+    jmp .ok
+
+.conn_fail:
+    lea rdi, [s_err_conn]
+    call io.write_cstr
+    jmp .ok
+.usage:
+    lea rdi, [cmn.s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 336
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+cmd_cont:
+    sub rsp, 56                     // [rsp+0..47]=TargetStopInfo
+    call cmn.is_native_target
+    test eax, eax
+    jz .remote
+    lea rdi, [st.g_ctx]
+    call ptc.cont
+    call cmn.print_stop_status
+    jmp .ok
+.remote:
+.rem_lp:
+    lea rdi, [st.g_target]
+    mov rsi, rsp
+    call disp.tgt_resume
+    test rax, rax
+    js .io_err
+    // Check Kscript condition if stopped at a remote BP
+    mov esi, dword [rsp + ct.TargetStopInfo.bp_id]
+    test esi, esi
+    jz .rem_rep
+    lea rdi, [st.g_ks_host]
+    xor edx, edx
+    call ksb.ks_host_eval_bp_cond
+    test eax, eax
+    jz .rem_lp
+.rem_rep:
+    mov rdi, rsp
+    call cmn.report_remote_stop
+    jmp .ok
+.io_err:
+    lea rdi, [cmn.s_err_notgt]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 56
+    ret
+
+cmd_si:
+    push rbx
+    sub rsp, 56                     // [rsp+0..47]=TargetStopInfo
+    mov ebx, 1
+    call clip.next_tok
+    test rdx, rdx
+    jz .go
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .go
+    test rax, rax
+    jz .go
+    mov rbx, rax
+.go:
+    call cmn.is_native_target
+    test eax, eax
+    jz .rem_lp
+.nat_lp:
+    cmp dword [st.g_live_rec_active], 0
+    je .nat_plain
+    call cmd_rep._live_rec_step
+    cmp qword [st.g_audit_arena + aud.AuditState.delta_len], aud.AUDIT_DELTA_FLUSH
+    jb .nat_after_step
+    push rax
+    lea rdi, [st.g_audit_arena]
+    call aud.audit_flush_deltas
+    pop rax
+    jmp .nat_after_step
+.nat_plain:
+    lea rdi, [st.g_ctx]
+    call ptc.step_one
+.nat_after_step:
+    dec rbx
+    jz .nat_rep
+    cmp eax, kapi.STOP_STEP
+    je .nat_lp
+.nat_rep:
+    call cmn.print_stop_status
+    jmp .ok
+.rem_lp:
+    lea rdi, [st.g_target]
+    mov rsi, rsp
+    call disp.tgt_step
+    test rax, rax
+    js .ok
+    dec rbx
+    jz .rem_rep
+    cmp dword [rsp + ct.TargetStopInfo.reason], kapi.STOP_STEP
+    je .rem_lp
+.rem_rep:
+    mov rdi, rsp
+    call cmn.report_remote_stop
+.ok:
+    xor eax, eax
+    add rsp, 56
+    pop rbx
+    ret
+
+cmd_caps:
+    sub rsp, 72                     // [rsp+0..63]=TargetDesc
+    lea rdi, [st.g_target]
+    mov rsi, rsp
+    call disp.tgt_describe
+    lea rdi, [s_tgt_hdr]
+    call io.write_cstr
+    mov rdi, qword [rsp + ct.TargetDesc.name_ptr]
+    call io.write_cstr
+    lea rdi, [s_tgt_arch]
+    call io.write_cstr
+    mov edi, dword [rsp + ct.TargetDesc.arch]
+    call cmn.print_arch_name
+    lea rdi, [s_tgt_regs]
+    call io.write_cstr
+    mov edi, dword [rsp + ct.TargetDesc.reg_count]
+    call io.write_dec64
+    lea rdi, [cmn.s_rparen_nl]
+    call io.write_cstr
+
+    cmp dword [rsp + ct.TargetDesc.backend], ct.TBACKEND_NATIVE
+    jne .caps_done
+    mov edi, 19
+    xor esi, esi
+    xor edx, edx
+    xor ecx, ecx
+    xor r8d, r8d
+    call nat.exec_native_cmd
+.caps_done:
+    xor eax, eax
+    add rsp, 72
+    ret
+
+cmd_info:
+    push rbx
+    push r12
+    push r13
+    push r14
+    sub rsp, 160                    // [rsp+0..127]=tids[32], [rsp+128]=cur_tid
+    mov r12, rdi
+    mov r13, rsi
+    mov r14, rdx
+    mov rbx, rcx
+    call cmn.is_native_target
+    test eax, eax
+    jz .remote
+    mov edi, nat.NCMD_INFO
+    mov rsi, r12
+    mov rdx, r13
+    mov rcx, r14
+    mov r8, rbx
+    call nat.exec_native_cmd
+    jmp .ok
+
+.remote:
+    // Check "info threads" vs "info break" (or "bl")
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .rem_bps
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [cmn.c_threads]
+    call cmn.tok_is
+    test rax, rax
+    jnz .rem_threads
+
+.rem_bps:
+    // Choose bps array based on active backend
+    lea rdi, [st.g_rsp_ops]
+    lea r12, [st.g_rsp_ad + arsp.RspAdapter.bps]
+    cmp qword [st.g_target + ct.TargetHandle.ops], rdi
+    je .bp_scan
+    lea r12, [st.g_kdp_ad + akdp.KdpAdapter.bps]
+.bp_scan:
+    xor ebx, ebx
+    xor r14d, r14d                  // found count
+.bp_lp:
+    cmp ebx, ct.TMAX_REMOTE_BPS
+    jae .bp_done
+    imul rax, rbx, ct.RemoteBpEntry.SIZE
+    lea r13, [r12 + rax]
+    cmp dword [r13 + ct.RemoteBpEntry.id], 0
+    je .bp_nx
+    inc r14d
+    lea rdi, [cmn.s_hash]
+    call io.write_cstr
+    mov edi, dword [r13 + ct.RemoteBpEntry.id]
+    call io.write_dec64
+    lea rdi, [cmn.s_sp]
+    call io.write_cstr
+    mov rdi, qword [r13 + ct.RemoteBpEntry.addr]
+    call io.write_hex64
+    lea rdi, [s_hits_eq]
+    call io.write_cstr
+    mov edi, dword [r13 + ct.RemoteBpEntry.hits]
+    call io.write_dec64
+    call io.write_nl
+.bp_nx:
+    inc ebx
+    jmp .bp_lp
+.bp_done:
+    test r14d, r14d
+    jnz .ok
+    lea rdi, [cmn.s_no_bps]
+    call io.write_cstr
+    jmp .ok
+
+.rem_threads:
+    lea rdi, [st.g_target]
+    mov rsi, rsp
+    mov edx, 32
+    lea rcx, [rsp + 128]
+    call disp.tgt_threads_list
+    test rax, rax
+    jle .ok
+    mov r14, rax
+    xor ebx, ebx
+.tlp:
+    cmp rbx, r14
+    jae .ok
+    mov eax, dword [rsp + rbx * 4]
+    cmp eax, dword [rsp + 128]
+    jne .t_sp
+    lea rdi, [s_star_sp]
+    call io.write_cstr
+    jmp .t_id
+.t_sp:
+    lea rdi, [cmn.s_sp2]
+    call io.write_cstr
+.t_id:
+    lea rdi, [s_tid_eq]
+    call io.write_cstr
+    mov edi, dword [rsp + rbx * 4]
+    call io.write_dec64
+    call io.write_nl
+    inc rbx
+    jmp .tlp
+
+.ok:
+    xor eax, eax
+    add rsp, 160
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+cmd_thread:
+    push rbx
+    push r12
+    push r13
+    mov r12, rdi
+    mov r13, rsi
+    // Check if argument selects a GPU wave: w<N>, W<N>, or >= 0x80000000
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .thr_cpu_disp
+    mov bl, byte [rax]
+    cmp bl, 'w'
+    je .thr_wave_pfx
+    cmp bl, 'W'
+    je .thr_wave_pfx
+    // Check numeric >= TENTITY_WAVE_ID_BASE
+    push rax
+    push rdx
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    mov rcx, rax
+    pop r8
+    pop r9
+    test rdx, rdx
+    jz .thr_cpu_disp
+    mov eax, ct.TENTITY_WAVE_ID_BASE
+    cmp rcx, rax
+    jb .thr_cpu_disp
+    sub rcx, rax
+    jmp .thr_wave_sel
+.thr_wave_pfx:
+    cmp rdx, 2
+    jb .thr_cpu_disp
+    lea rdi, [rax + 1]
+    lea rsi, [rdx - 1]
+    call clip.parse_u64
+    test rdx, rdx
+    jz .thr_cpu_disp
+    mov rcx, rax
+.thr_wave_sel:
+    lea rdi, [st.g_gpu_ent]
+    mov esi, ecx
+    call gent.gpu_entity_select_wave
+    test rax, rax
+    jz .thr_bad_wave
+    mov rbx, rax
+    mov eax, dword [st.g_dfg_loaded]
+    mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], eax
+    lea rdi, [st.g_wave_ctx]
+    mov rsi, rbx
+    call wi.wave_auto_associate_shader
+    lea rdi, [s_thr_wave_sw]
+    call io.write_cstr
+    mov edi, dword [rbx + gent.GpuWaveEntity.wave_id]
+    call io.write_dec64
+    lea rdi, [s_thr_wave_pc]
+    call io.write_cstr
+    mov rdi, qword [rbx + gent.GpuWaveEntity.pc]
+    call io.write_hex64
+    call io.write_nl
+    jmp .ok
+.thr_bad_wave:
+    lea rdi, [s_err_bad_wave]
+    call io.write_cstr
+    jmp .ok
+
+.thr_cpu_disp:
+    lea rdi, [st.g_gpu_ent]
+    call gent.gpu_entity_select_cpu
+    call cmn.is_native_target
+    test eax, eax
+    jz .remote
+    mov edi, nat.NCMD_THREAD
+    mov rsi, r12
+    mov rdx, r13
+    xor ecx, ecx
+    xor r8d, r8d
+    call nat.exec_native_cmd
+    jmp .ok
+.remote:
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .ok
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .ok
+    mov rbx, rax
+    lea rdi, [st.g_target]
+    mov rsi, rbx
+    call disp.tgt_thread_select
+    test rax, rax
+    js .ok
+    lea rdi, [cmn.s_thr_sw]
+    call io.write_cstr
+    mov rdi, rbx
+    call io.write_dec64
+    call io.write_nl
+.ok:
+    xor eax, eax
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+cmd_detach:
+    lea rdi, [st.g_target]
+    call disp.tgt_detach
+    test rax, rax
+    js .notgt
+    lea rdi, [cmn.s_detached]
+    call io.write_cstr
+    xor eax, eax
+    ret
+.notgt:
+    lea rdi, [cmn.s_err_notgt]
+    call io.write_cstr
+    xor eax, eax
+    ret
+
+cmd_kill:
+    frame save rbx, align 16
+        lea rdi, [st.g_kfd_sess]
+        call kfdcli.kfd_check_kill_hazard
+        test rax, rax
+        jz .kill_ok
+        mov rbx, rax
+        lea rdi, [rel s_kill_haz_pfx]
+        call io.write_cstr
+        mov rdi, qword [rbx + kfdhaz.KfdHazardRule.summary_ptr]
+        call io.write_cstr
+        call io.write_nl
+        lea rdi, [rel s_kill_haz_see]
+        call io.write_cstr
+        mov rdi, qword [rbx + kfdhaz.KfdHazardRule.doc_anchor_ptr]
+        call io.write_cstr
+        call io.write_nl
+        lea rdi, [rel s_kill_haz_ref]
+        call io.write_cstr
+        xor eax, eax
+        jmp .done
+    .kill_ok:
+        lea rdi, [st.g_target]
+        call disp.tgt_kill
+        test rax, rax
+        js .notgt
+        lea rdi, [cmn.s_killed_ok]
+        call io.write_cstr
+        xor eax, eax
+        jmp .done
+    .notgt:
+        lea rdi, [cmn.s_err_notgt]
+        call io.write_cstr
+        xor eax, eax
+    .done:
+    end
+    ret
+
+cmd_eval:
+    sub rsp, 96                     // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
+    mov rax, rsi
+    sub rax, rdi
+    test rax, rax
+    jz .usage
+    mov rdx, rax
+    mov rsi, rdi
+    lea rdi, [st.g_ks_host]
+    mov rcx, rsp
+    lea r8, [rsp + 64]
+    call ksb.ks_host_run_script
+    test rax, rax
+    js .err
+    cmp dword [rsp + ks.KsResult.stack_depth], 0
+    je .ok
+    lea rdi, [rsp + ks.KsResult.top_val]
+    call cmn.print_ks_val
+    call io.write_nl
+    jmp .ok
+.err:
+    lea rdi, [cmn.s_ks_err]
+    call io.write_cstr
+    neg rax
+    mov rdi, rax
+    call io.write_dec64
+    call io.write_nl
+    jmp .ok
+.usage:
+    lea rdi, [cmn.s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 96
+    ret
+
+cmd_assert:
+    push rbx
+    push r12
+    sub rsp, 96                     // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
+    // Trim leading spaces
+.sk:
+    cmp rdi, rsi
+    jae .usage
+    cmp byte [rdi], ' '
+    je .sk_i
+    cmp byte [rdi], 9
+    je .sk_i
+    jmp .have
+.sk_i:
+    inc rdi
+    jmp .sk
+.have:
+    mov r12, rsi
+    sub r12, rdi
+    cmp r12, 3900
+    jae .usage
+
+    // Build: "assert { <expr> } \"assert\"" in g_ks_tmp_buf
+    lea rbx, [st.g_ks_tmp_buf]
+    mov dword [rbx + 0], 0x65737361 // "asse"
+    mov dword [rbx + 4], 0x7b207472 // "rt {"
+    mov byte  [rbx + 8], ' '
+    xor ecx, ecx
+.cp:
+    cmp rcx, r12
+    jae .cp_dn
+    movzx eax, byte [rdi + rcx]
+    mov byte [rbx + 9 + rcx], al
+    inc rcx
+    jmp .cp
+.cp_dn:
+    lea r8, [rbx + 9 + r12]
+    mov byte [r8 + 0], ' '
+    mov byte [r8 + 1], '}'
+    mov byte [r8 + 2], ' '
+    mov byte [r8 + 3], 34           // '"'
+    mov byte [r8 + 4], 'a'
+    mov byte [r8 + 5], 's'
+    mov byte [r8 + 6], 's'
+    mov byte [r8 + 7], 'e'
+    mov byte [r8 + 8], 'r'
+    mov byte [r8 + 9], 't'
+    mov byte [r8 + 10], 34          // '"'
+    lea rdx, [r12 + 20]
+
+    lea rdi, [st.g_ks_host]
+    mov rsi, rbx
+    mov rcx, rsp
+    lea r8, [rsp + 64]
+    call ksb.ks_host_run_script
+    mov rbx, rax
+    test eax, eax
+    jz .pass
+    cmp eax, ks.KS_ERR_ASSERT_FAIL
+    je .afail
+    cmp eax, ks.KS_ERR_INCONCLUSIVE
+    je .ainc
+    lea rdi, [cmn.s_ks_err]
+    call io.write_cstr
+    movsxd rdi, ebx
+    neg rdi
+    call io.write_dec64
+    call io.write_nl
+    mov dword [st.g_exit_code], 1
+    jmp .ok
+.pass:
+    lea rdi, [s_assert_ok]
+    call io.write_cstr
+    jmp .ok
+.afail:
+    lea rdi, [cmn.s_ks_assert_fail]
+    call io.write_cstr
+    mov dword [st.g_exit_code], 1
+    jmp .ok
+.ainc:
+    lea rdi, [cmn.s_ks_assert_inc]
+    call io.write_cstr
+    mov dword [st.g_exit_code], 2
+    jmp .ok
+.usage:
+    lea rdi, [cmn.s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 96
+    pop r12
+    pop rbx
+    ret
+
+cmd_maps:
+    lea rax, [st.g_native_ops]
+    cmp qword [st.g_target + ct.TargetHandle.ops], rax
+    je .nat_maps
+    // RSP qXfer:memory-map:read regions (RAM / ROM / FLASH)
+    push rbx
+    push r12
+    mov ebx, dword [st.g_rsp_ad + arsp.RspAdapter.memmap + rt.RspMemMap.count]
+    test ebx, ebx
+    jz .rsp_maps_none
+    xor r12d, r12d
+.rsp_maps_lp:
+    cmp r12d, ebx
+    jae .rsp_maps_done
+    imul rax, r12, rt.RspMemRegion.SIZE
+    lea r8, [st.g_rsp_ad + arsp.RspAdapter.mem_regions]
+    add r8, rax
+    mov rdi, qword [r8 + rt.RspMemRegion.start]
+    push r8
+    call io.write_hex64
+    lea rdi, [s_dash]
+    call io.write_cstr
+    pop r8
+    push r8
+    mov rdi, qword [r8 + rt.RspMemRegion.start]
+    add rdi, qword [r8 + rt.RspMemRegion.length]
+    call io.write_hex64
+    lea rdi, [s_sp_open]
+    call io.write_cstr
+    pop r8
+    mov eax, dword [r8 + rt.RspMemRegion.kind]
+    cmp eax, rt.RSP_MEM_ROM
+    je .mm_rom
+    cmp eax, rt.RSP_MEM_FLASH
+    je .mm_flash
+    lea rdi, [s_mm_ram]
+    jmp .mm_pr
+.mm_rom:
+    lea rdi, [s_mm_rom]
+    jmp .mm_pr
+.mm_flash:
+    lea rdi, [s_mm_flash]
+.mm_pr:
+    call io.write_cstr
+    call io.write_nl
+    inc r12d
+    jmp .rsp_maps_lp
+.rsp_maps_none:
+    lea rdi, [s_maps_none]
+    call io.write_cstr
+.rsp_maps_done:
+    xor eax, eax
+    pop r12
+    pop rbx
+    ret
+.nat_maps:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, nat.NCMD_MAPS
+    call nat.exec_native_cmd
+    xor eax, eax
+    ret
+
+cmd_list:
+    push rbx
+    push r12
+    mov r12, rdi
+    mov rbx, rsi
+    // If GPU wave selected and no explicit arg, list shader source at wave PC
+    lea rdi, [st.g_gpu_ent]
+    call gent.gpu_entity_get_selected_wave
+    test rax, rax
+    jz .list_cpu
+    push rax
+    mov rdi, r12
+    mov rsi, rbx
+    call clip.next_tok
+    pop r8
+    test rdx, rdx
+    jnz .list_cpu
+    mov eax, dword [st.g_dfg_loaded]
+    mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], eax
+    lea rdi, [st.g_wave_ctx]
+    mov rsi, r8
+    call wi.wave_print_list
+    xor eax, eax
+    pop r12
+    pop rbx
+    ret
+.list_cpu:
+    mov rsi, r12
+    mov rdx, rbx
+    xor ecx, ecx
+    xor r8d, r8d
+    mov edi, nat.NCMD_LIST
+    call nat.exec_native_cmd
+    xor eax, eax
+    pop r12
+    pop rbx
+    ret
+
+cmd_dir:
+    push rbx
+    push r12
+    push r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .cd_show
+    mov r12, rax
+    mov r13, rdx
+    // Check "-clear"
+    cmp r13, 6
+    jne .cd_add
+    mov rdi, r12
+    lea rsi, [s_dir_clear_arg]
+    mov edx, 6
+    call mem.eq
+    test rax, rax
+    jz .cd_add
+    lea rdi, [st.g_srcpath]
+    call prov.srcpath_clear
+    lea rdi, [s_dir_cleared]
+    call io.write_cstr
+    jmp .cd_ret
+.cd_add:
+    lea rdi, [st.g_srcpath]
+    mov rsi, r12
+    mov rdx, r13
+    call prov.srcpath_add_dir
+    test rax, rax
+    jz .cd_full
+    lea rdi, [s_dir_added]
+    call io.write_cstr
+    mov rdi, r12
+    mov rsi, r13
+    call io.write_str
+    call io.write_nl
+    jmp .cd_ret
+.cd_full:
+    lea rdi, [s_dir_full]
+    call io.write_cstr
+    jmp .cd_ret
+.cd_show:
+    lea rdi, [s_dir_hdr]
+    call io.write_cstr
+    xor ebx, ebx
+    mov r12d, dword [st.g_srcpath + prov.SrcSearchPath.count]
+.cd_lp:
+    cmp rbx, r12
+    jae .cd_dfg
+    lea rdi, [s_dir_indent]
+    call io.write_cstr
+    mov rax, rbx
+    shl rax, 8
+    lea rdi, [st.g_srcpath + prov.SrcSearchPath.dirs]
+    add rdi, rax
+    call io.write_cstr
+    call io.write_nl
+    inc rbx
+    jmp .cd_lp
+.cd_dfg:
+    cmp byte [st.g_srcpath + prov.SrcSearchPath.sidecar_dir], 0
+    je .cd_cwd
+    lea rdi, [s_dir_dfg_pfx]
+    call io.write_cstr
+    lea rdi, [st.g_srcpath + prov.SrcSearchPath.sidecar_dir]
+    call io.write_cstr
+    call io.write_nl
+.cd_cwd:
+    lea rdi, [s_dir_cwd]
+    call io.write_cstr
+.cd_ret:
+    xor eax, eax
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Live TUI Command (`tui`) ----
+cmd_tui:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 96                     // [rsp+0..47]=TargetStopInfo, [rsp+48]=bp_id, [rsp+56]=cols, [rsp+60]=rows, [rsp+64..87]=KeyEvent
+
+    // Bind LiveModel to active g_target + optional g_dfg_view + optional g_rev_sess KTR/KIDX
+    lea rdi, [st.g_live_model]
+    lea rsi, [st.g_target]
+    xor edx, edx
+    cmp dword [st.g_dfg_loaded], 0
+    je .tui_nodfg
+    lea rdx, [st.g_dfg_view]
+.tui_nodfg:
+    xor ecx, ecx
+    xor r8d, r8d
+    xor r9d, r9d
+    cmp dword [st.g_rev_open], 0
+    je .tui_noktr
+    lea rcx, [st.g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.ktr_reader]
+    lea r8, [st.g_rev_sess + ctrl.RevSession.kidx_rdr]
+    mov r9, qword [st.g_rev_sess + ctrl.RevSession.ev_buf]
+.tui_noktr:
+    call mlive.live_model_init
+
+    lea rdi, [st.g_live_model]
+    call mlive.live_model_refresh
+
+    // Init TermGrid using g_work_arena (front: +0..512K, back: +512K..1M, out_buf: +1M..1.5M)
+    lea rdi, [st.g_tui_grid]
+    lea rsi, [st.g_work_arena]
+    lea rdx, [st.g_work_arena + 524288]
+    lea rcx, [st.g_tui_dirty]
+    mov r8d, 256
+    mov r9d, 128
+    call term.term_grid_init
+
+    lea rdi, [st.g_tui_app]
+    lea rsi, [st.g_tui_grid]
+    lea rdx, [mlive.live_model_vtable]
+    lea rcx, [st.g_live_model]
+    lea r8, [st.g_tui_lod]
+    lea r9, [mlive.live_cmd_table]
+    call tui.init
+
+    mov rax, qword [st.g_live_model + mlive.LiveModel.cur_pc]
+    mov qword [st.g_tui_app + tui.TuiApp.cursor + mdl.UiCursor.cursor_pc], rax
+    mov rax, qword [st.g_live_model + mlive.LiveModel.mem_base]
+    mov qword [st.g_tui_app + tui.TuiApp.mem_base], rax
+
+    // Enter raw terminal mode
+    lea rdi, [st.g_tui_tlin]
+    mov esi, sys.STDIN
+    mov edx, sys.STDOUT
+    call tlin.term_linux_enter
+
+    lea rdi, [st.g_tui_tlin]
+    lea rsi, [rsp + 56]
+    lea rdx, [rsp + 60]
+    call tlin.term_linux_winsize
+    lea rdi, [st.g_tui_grid]
+    mov esi, dword [rsp + 56]
+    mov edx, dword [rsp + 60]
+    call term.term_grid_resize
+
+.tui_draw:
+    lea rdi, [st.g_tui_app]
+    call tui.render_frame
+    lea rdi, [st.g_tui_grid]
+    lea rsi, [st.g_work_arena + 1048576]
+    mov edx, 524288
+    call term.term_diff_flush
+    mov edi, sys.STDOUT
+    lea rsi, [st.g_work_arena + 1048576]
+    mov rdx, rax
+    call tlin.term_linux_write_frame
+
+.tui_lp:
+    cmp dword [st.g_tui_app + tui.TuiApp.quit_flag], 0
+    jne .tui_exit
+
+    call tlin.term_linux_take_winch
+    test eax, eax
+    jz .tui_poll
+    lea rdi, [st.g_tui_tlin]
+    lea rsi, [rsp + 56]
+    lea rdx, [rsp + 60]
+    call tlin.term_linux_winsize
+    lea rdi, [st.g_tui_grid]
+    mov esi, dword [rsp + 56]
+    mov edx, dword [rsp + 60]
+    call term.term_grid_resize
+    jmp .tui_draw
+
+.tui_poll:
+    mov edi, sys.STDIN
+    lea rsi, [st.g_tui_in_buf]
+    mov edx, 256
+    mov ecx, 50
+    call tlin.term_linux_poll_read
+    test rax, rax
+    js .tui_exit
+    jz .tui_lp
+
+    mov r12, rax
+    xor r13d, r13d
+    xor r14d, r14d
+.tui_parse:
+    cmp r13, r12
+    jae .tui_after_in
+    lea rdi, [st.g_tui_in_buf]
+    add rdi, r13
+    mov rsi, r12
+    sub rsi, r13
+    lea rdx, [rsp + 64]
+    call term.term_parse_input
+    test rax, rax
+    jz .tui_after_in
+    add r13, rax
+
+    lea rdi, [st.g_tui_app]
+    lea rsi, [rsp + 64]
+    call tui.handle_key
+    or r14d, eax
+
+    // Execute any deferred live target action requested from TUI ':' command line
+    mov eax, dword [st.g_live_model + mlive.LiveModel.pending_action]
+    test eax, eax
+    jz .tui_chk_q
+    mov dword [st.g_live_model + mlive.LiveModel.pending_action], 0
+    mov r15, qword [st.g_live_model + mlive.LiveModel.pending_arg]
+    cmp eax, mlive.LIVE_ACT_STEP
+    je .tui_act_step
+    cmp eax, mlive.LIVE_ACT_CONT
+    je .tui_act_cont
+    cmp eax, mlive.LIVE_ACT_BREAK
+    je .tui_act_brk
+    cmp eax, mlive.LIVE_ACT_DEL_BP
+    je .tui_act_del
+    cmp eax, mlive.LIVE_ACT_RSTEP
+    je .tui_act_rstep
+    cmp eax, mlive.LIVE_ACT_RCONT
+    je .tui_act_rcont
+    cmp eax, mlive.LIVE_ACT_MEM
+    je .tui_act_mem
+    jmp .tui_chk_q
+
+.tui_act_step:
+    lea rdi, [st.g_target]
+    mov rsi, rsp
+    call disp.tgt_step
+    jmp .tui_ref
+.tui_act_cont:
+    lea rdi, [st.g_target]
+    mov rsi, rsp
+    call disp.tgt_resume
+    jmp .tui_ref
+.tui_act_brk:
+    lea rdi, [st.g_target]
+    mov esi, kapi.BP_SW
+    mov rdx, r15
+    lea rcx, [rsp + 48]
+    call disp.tgt_break_set
+    jmp .tui_ref
+.tui_act_del:
+    lea rdi, [st.g_target]
+    mov rsi, r15
+    call disp.tgt_break_clear
+    jmp .tui_ref
+.tui_act_rstep:
+    cmp dword [st.g_rev_open], 0
+    je .tui_ref
+    lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
+    call rev.rev_step_backward
+    jmp .tui_ref
+.tui_act_rcont:
+    cmp dword [st.g_rev_open], 0
+    je .tui_ref
+    lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
+    lea rsi, [rsp + 48]
+    lea rdx, [rsp + 52]
+    call rev.rev_continue_backward
+    jmp .tui_ref
+.tui_act_mem:
+    lea rdi, [st.g_live_model]
+    mov rsi, r15
+    call mlive.live_model_refresh_mem
+    mov r14d, 1
+    jmp .tui_chk_q
+
+.tui_ref:
+    lea rdi, [st.g_live_model]
+    call mlive.live_model_refresh
+    mov rax, qword [st.g_live_model + mlive.LiveModel.cur_pc]
+    mov qword [st.g_tui_app + tui.TuiApp.cursor + mdl.UiCursor.cursor_pc], rax
+    mov r14d, 1
+
+.tui_chk_q:
+    cmp dword [st.g_tui_app + tui.TuiApp.quit_flag], 0
+    jne .tui_exit
+    jmp .tui_parse
+
+.tui_after_in:
+    test r14d, r14d
+    jz .tui_lp
+    jmp .tui_draw
+
+.tui_exit:
+    lea rdi, [st.g_tui_tlin]
+    call tlin.term_linux_leave
+    xor eax, eax
+    add rsp, 96
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+end
