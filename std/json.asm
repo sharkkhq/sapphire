@@ -2856,8 +2856,9 @@ scan_string:
     cmp r9, rsi
     ja .lp
     movdqu xmm0, oword [rax]
+    pmovmskb r9d, xmm0          // bit 7 set -> non-ASCII byte (>= 0x80) needs UTF-8 validation
     movdqa xmm4, xmm0
-    pminub xmm4, xmm3           // unsigned min(b, 0x1f) == b iff b < 0x20 (UTF-8 >= 0x80 safe!)
+    pminub xmm4, xmm3           // unsigned min(b, 0x1f) == b iff b < 0x20
     pcmpeqb xmm4, xmm0
     movdqa xmm5, xmm0
     pcmpeqb xmm5, xmm1          // b == '"'
@@ -2865,6 +2866,7 @@ scan_string:
     por xmm0, xmm5
     por xmm0, xmm4
     pmovmskb r8d, xmm0
+    or r8d, r9d
     test r8d, r8d
     jnz .vec_hit
     add rax, 16
@@ -2877,6 +2879,8 @@ scan_string:
     je .ok
     cmp r8d, 0x20
     jb .fail
+    cmp r8d, 0x80
+    jae .utf8_chk
     // Must be '\' escape
     or ecx, JSON_FLAG_ESCAPED
     add rax, 1
@@ -2931,6 +2935,8 @@ scan_string:
     je .ok
     cmp r8d, 0x20
     jb .fail                    // unescaped control char illegal in RFC 8259
+    cmp r8d, 0x80
+    jae .utf8_chk
     cmp r8d, 0x5c
     jne .adv
     or ecx, JSON_FLAG_ESCAPED
@@ -2978,6 +2984,96 @@ scan_string:
     add rax, 4
 .adv:
     add rax, 1
+    jmp .lp
+.utf8_chk:
+    // Validate multi-byte UTF-8 sequence (RFC 8259 §8.1), matching AArch64 scan_string
+    cmp r8d, 0xc2
+    jb .fail                    // lone continuation byte or overlong 2-byte
+    cmp r8d, 0xe0
+    jb .utf8_2
+    cmp r8d, 0xf0
+    jb .utf8_3
+    cmp r8d, 0xf4
+    ja .fail                    // > U+10FFFF
+    // 4-byte UTF-8: F0 90..BF | F1..F3 80..BF | F4 80..8F
+    mov r9, rsi
+    sub r9, rax
+    cmp r9, 4
+    jb .fail
+    movzx r9d, byte [rax + 1]
+    movzx r10d, byte [rax + 2]
+    movzx r11d, byte [rax + 3]
+    and r10d, 0xc0
+    cmp r10d, 0x80
+    jne .fail
+    and r11d, 0xc0
+    cmp r11d, 0x80
+    jne .fail
+    cmp r8d, 0xf0
+    jne .u4_f4
+    cmp r9d, 0x90
+    jb .fail
+    cmp r9d, 0xbf
+    ja .fail
+    jmp .u4_ok
+.u4_f4:
+    cmp r8d, 0xf4
+    jne .u4_mid
+    cmp r9d, 0x80
+    jb .fail
+    cmp r9d, 0x8f
+    ja .fail
+    jmp .u4_ok
+.u4_mid:
+    and r9d, 0xc0
+    cmp r9d, 0x80
+    jne .fail
+.u4_ok:
+    add rax, 4
+    jmp .lp
+.utf8_3:
+    // 3-byte UTF-8: E0 A0..BF | ED 80..9F (no UTF-8 surrogates!) | others 80..BF
+    mov r9, rsi
+    sub r9, rax
+    cmp r9, 3
+    jb .fail
+    movzx r9d, byte [rax + 1]
+    movzx r10d, byte [rax + 2]
+    and r10d, 0xc0
+    cmp r10d, 0x80
+    jne .fail
+    cmp r8d, 0xe0
+    jne .u3_ed
+    cmp r9d, 0xa0
+    jb .fail
+    cmp r9d, 0xbf
+    ja .fail
+    jmp .u3_ok
+.u3_ed:
+    cmp r8d, 0xed
+    jne .u3_mid
+    cmp r9d, 0x80
+    jb .fail
+    cmp r9d, 0x9f
+    ja .fail
+    jmp .u3_ok
+.u3_mid:
+    and r9d, 0xc0
+    cmp r9d, 0x80
+    jne .fail
+.u3_ok:
+    add rax, 3
+    jmp .lp
+.utf8_2:
+    mov r9, rsi
+    sub r9, rax
+    cmp r9, 2
+    jb .fail
+    movzx r9d, byte [rax + 1]
+    and r9d, 0xc0
+    cmp r9d, 0x80
+    jne .fail
+    add rax, 2
     jmp .lp
 .ok:
     mov rdx, rax                // closing '"' pointer
