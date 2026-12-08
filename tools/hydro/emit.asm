@@ -2,90 +2,17 @@
 // Emits struct + layout=c + asserts, contract blocks, and Tier-1 callee-saved register promotion (abi.s0..abi.s4).
 
 // Per-slot Tier-1 analysis record (32 bytes: slot << 5)
-//   +0:  size  (u64: byte size of slot type)
-//   +8:  flags (u64: bit 0 = non-scalar, bit 1 = addr-taken)
-//   +16: score (u64: loop-weighted use count)
-//   +24: reg   (u64: 0..4 = abi.s0..abi.s4, -1 = stack-homed)
-SLOT_OFF_SIZE      = 0
-SLOT_OFF_FLAGS     = 8
-SLOT_OFF_SCORE     = 16
-SLOT_OFF_REG       = 24
+struct SlotInfo, layout=c
+    size:  u64      // byte size of slot type
+    flags: u64      // bit 0 = non-scalar, bit 1 = addr-taken
+    score: u64      // loop-weighted use count
+    reg:   u64      // 0..4 = abi.s0..abi.s4, -1 = stack-homed
+end
+assert SlotInfo.SIZE == 32
 SLOT_FLG_NONSCALAR = 1
 SLOT_FLG_ADDR      = 2
 
 // ---- Leaf Table Lookup Helpers ----
-
-contract node_ptr
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.ret0, abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
-end
-align 4
-node_ptr:
-    do
-        let id @ abi.arg0, res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        t0 := id
-        t0 >>= defs.NODE_PAGE_SHIFT
-        t0 <<= 3
-        t1 = mem64[state + defs.State.nodes]
-        t1 = mem64[t1 + t0]
-        t0 := id
-        t0 &= defs.NODE_PAGE_MASK
-        t0 <<= 6
-        t1 += t0
-        res := t1
-        ret
-    end
-
-contract type_ptr
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.ret0, abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
-end
-align 4
-type_ptr:
-    do
-        let id @ abi.arg0, res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        t0 := id
-        t0 >>= defs.TYPE_PAGE_SHIFT
-        t0 <<= 3
-        t1 = mem64[state + defs.State.types]
-        t1 = mem64[t1 + t0]
-        t0 := id
-        t0 &= defs.TYPE_PAGE_MASK
-        t0 <<= 5
-        t1 += t0
-        res := t1
-        ret
-    end
-
-contract sym_ptr
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.ret0, abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
-end
-align 4
-sym_ptr:
-    do
-        let id @ abi.arg0, res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        t0 := id
-        t0 >>= defs.SYM_PAGE_SHIFT
-        t0 <<= 3
-        t1 = mem64[state + defs.State.syms]
-        t1 = mem64[t1 + t0]
-        t0 := id
-        t0 &= defs.SYM_PAGE_MASK
-        t0 <<= 6
-        t1 += t0
-        res := t1
-        ret
-    end
 
 contract alloc_lbl
     inputs    state
@@ -133,18 +60,18 @@ get_slot_reg:
         end
         slot <<= 5
         tbl += slot
-        res = mem64[tbl + SLOT_OFF_REG]
+        res = mem64[tbl + SlotInfo.reg]
         ret
     end
 
-contract emit_load_slot_t0
+contract load_slot_t0
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_load_slot_t0:
+load_slot_t0:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_slot @ abi.s0, s_reg @ abi.s1
@@ -170,14 +97,14 @@ emit_load_slot_t0:
         ret
     end
 
-contract emit_load_slot_t1
+contract load_slot_t1
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_load_slot_t1:
+load_slot_t1:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_slot @ abi.s0, s_reg @ abi.s1
@@ -203,14 +130,14 @@ emit_load_slot_t1:
         ret
     end
 
-contract emit_store_slot_t0
+contract store_slot_t0
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_store_slot_t0:
+store_slot_t0:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_slot @ abi.s0, s_reg @ abi.s1
@@ -237,14 +164,14 @@ emit_store_slot_t0:
         ret
     end
 
-contract emit_store_slot_r0
+contract store_slot_r0
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_store_slot_r0:
+store_slot_r0:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_slot @ abi.s0, s_reg @ abi.s1
@@ -271,14 +198,14 @@ emit_store_slot_r0:
         ret
     end
 
-contract emit_store_slot_r1
+contract store_slot_r1
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_store_slot_r1:
+store_slot_r1:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_slot @ abi.s0, s_reg @ abi.s1
@@ -305,14 +232,14 @@ emit_store_slot_r1:
         ret
     end
 
-contract emit_store_slot_arg
+contract store_slot_arg
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_store_slot_arg:
+store_slot_arg:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_slot @ abi.s0, s_arg @ abi.s1, s_reg @ abi.s2
@@ -348,14 +275,14 @@ emit_store_slot_arg:
 
 // ---- Immediate / Width / Type Emission Helpers ----
 
-contract emit_load_imm_t0
+contract load_imm_t0
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_load_imm_t0:
+load_imm_t0:
     do
         let a0 @ abi.arg0, s_val @ abi.s0, lim @ abi.t0
         frame save abi.lr, abi.s0, align 16
@@ -375,14 +302,14 @@ emit_load_imm_t0:
         ret
     end
 
-contract emit_load_imm_t1
+contract load_imm_t1
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_load_imm_t1:
+load_imm_t1:
     do
         let a0 @ abi.arg0, s_val @ abi.s0, lim @ abi.t0
         frame save abi.lr, abi.s0, align 16
@@ -402,45 +329,47 @@ emit_load_imm_t1:
         ret
     end
 
-contract emit_normalize_t0
+contract normalize_t0
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_normalize_t0:
+normalize_t0:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_kind @ abi.s0, s_sz @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
-            invoke type_ptr
+            invoke sema.type_ptr
             s_kind = mem32[r0 + defs.TypeDesc.kind]
             if s_kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke type_ptr
+                invoke sema.type_ptr
                 s_kind = mem32[r0 + defs.TypeDesc.kind]
             end
             s_sz = mem32[r0 + defs.TypeDesc.size]
             if s_kind == defs.TY_UINT then
-                if s_sz == 1 then
+                match s_sz
+                when 1 then
                     addr.near @a0, s_zext8_t0
                     invoke sys.out_cstr
-                elseif s_sz == 2 then
+                when 2 then
                     addr.near @a0, s_zext16_t0
                     invoke sys.out_cstr
-                elseif s_sz == 4 then
+                when 4 then
                     addr.near @a0, s_zext32_t0
                     invoke sys.out_cstr
                 end
             elseif s_kind == defs.TY_INT then
-                if s_sz == 1 then
+                match s_sz
+                when 1 then
                     addr.near @a0, s_sext8_t0
                     invoke sys.out_cstr
-                elseif s_sz == 2 then
+                when 2 then
                     addr.near @a0, s_sext16_t0
                     invoke sys.out_cstr
-                elseif s_sz == 4 then
+                when 4 then
                     addr.near @a0, s_sext32_t0
                     invoke sys.out_cstr
                 end
@@ -449,23 +378,23 @@ emit_normalize_t0:
         ret
     end
 
-contract emit_load_typed_t0
+contract load_typed_t0
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_load_typed_t0:
+load_typed_t0:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_kind @ abi.s0, s_sz @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
-            invoke type_ptr
+            invoke sema.type_ptr
             s_kind = mem32[r0 + defs.TypeDesc.kind]
             if s_kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke type_ptr
+                invoke sema.type_ptr
                 s_kind = mem32[r0 + defs.TypeDesc.kind]
             end
             s_sz = mem32[r0 + defs.TypeDesc.size]
@@ -476,57 +405,54 @@ emit_load_typed_t0:
                 goto .done
             end
             if s_kind == defs.TY_INT then
-                if s_sz == 1 then
+                match s_sz
+                when 1 then
                     addr.near @a0, s_ld_s8
-                    invoke sys.out_cstr
-                elseif s_sz == 2 then
+                when 2 then
                     addr.near @a0, s_ld_s16
-                    invoke sys.out_cstr
-                elseif s_sz == 4 then
+                when 4 then
                     addr.near @a0, s_ld_s32
-                    invoke sys.out_cstr
                 else
                     addr.near @a0, s_ld_64
-                    invoke sys.out_cstr
                 end
+                invoke sys.out_cstr
             else
-                if s_sz == 1 then
+                match s_sz
+                when 1 then
                     addr.near @a0, s_ld_u8
-                    invoke sys.out_cstr
-                elseif s_sz == 2 then
+                when 2 then
                     addr.near @a0, s_ld_u16
-                    invoke sys.out_cstr
-                elseif s_sz == 4 then
+                when 4 then
                     addr.near @a0, s_ld_u32
-                    invoke sys.out_cstr
                 else
                     addr.near @a0, s_ld_64
-                    invoke sys.out_cstr
                 end
+                invoke sys.out_cstr
             end
         .done:
         end
         ret
     end
 
-contract emit_store_typed_t1_t0
+contract store_typed_t1_t0
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_store_typed_t1_t0:
+store_typed_t1_t0:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, sz @ abi.t0
         frame save abi.lr, align 16
-            invoke type_ptr
+            invoke sema.type_ptr
             sz = mem32[r0 + defs.TypeDesc.size]
-            if sz == 1 then
+            match sz
+            when 1 then
                 addr.near @a0, s_st_8
-            elseif sz == 2 then
+            when 2 then
                 addr.near @a0, s_st_16
-            elseif sz == 4 then
+            when 4 then
                 addr.near @a0, s_st_32
             else
                 addr.near @a0, s_st_64
@@ -536,49 +462,48 @@ emit_store_typed_t1_t0:
         ret
     end
 
-contract emit_kyogre_type
+contract kyogre_type
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_kyogre_type:
+kyogre_type:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_td @ abi.s0, s_kind @ abi.s1, s_sz @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            invoke type_ptr
+            invoke sema.type_ptr
             s_td := r0
             s_kind = mem32[s_td + defs.TypeDesc.kind]
             s_sz = mem32[s_td + defs.TypeDesc.size]
-            if s_kind == defs.TY_ARRAY then
+            match s_kind
+            when defs.TY_ARRAY then
                 a0 = mem32[s_td + defs.TypeDesc.elem]
-                invoke emit_kyogre_type
+                invoke kyogre_type
                 a0 = 91 // '['
                 invoke sys.out_ch
                 a0 = mem32[s_td + defs.TypeDesc.count]
                 invoke sys.out_u64
                 a0 = 93 // ']'
                 invoke sys.out_ch
-            elseif s_kind == defs.TY_STRUCT then
+            when defs.TY_STRUCT then
                 a0 = mem32[s_td + defs.TypeDesc.sym_id]
-                invoke emit_sym_name
-            elseif s_kind == defs.TY_BOOL then
+                invoke sym_name
+            when defs.TY_BOOL then
                 addr.near @a0, s_ty_u8
                 invoke sys.out_cstr
-            elseif s_kind == defs.TY_PTR then
-                addr.near @a0, s_ty_u64
-                invoke sys.out_cstr
-            elseif s_kind == defs.TY_CONST_PTR then
+            when defs.TY_PTR, defs.TY_CONST_PTR then
                 addr.near @a0, s_ty_u64
                 invoke sys.out_cstr
             else
-                if s_sz == 1 then
+                match s_sz
+                when 1 then
                     addr.near @a0, s_ty_u8
-                elseif s_sz == 2 then
+                when 2 then
                     addr.near @a0, s_ty_u16
-                elseif s_sz == 4 then
+                when 4 then
                     addr.near @a0, s_ty_u32
                 else
                     addr.near @a0, s_ty_u64
@@ -589,21 +514,21 @@ emit_kyogre_type:
         ret
     end
 
-// emit_hydro_type(type_id: arg0) -> emits canonical Hydro type spelling (*T, *const T, [N]T, i32, bool, etc.)
-contract emit_hydro_type
+// hydro_type(type_id: arg0) -> emits canonical Hydro type spelling (*T, *const T, [N]T, i32, bool, etc.)
+contract hydro_type
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_hydro_type:
+hydro_type:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_tid @ abi.s0, s_td @ abi.s1, s_kind @ abi.s2, s_sz @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             s_tid := a0
-            invoke type_ptr
+            invoke sema.type_ptr
             s_td := r0
             s_kind = mem32[s_td + defs.TypeDesc.kind]
             s_sz = mem32[s_td + defs.TypeDesc.size]
@@ -614,12 +539,12 @@ emit_hydro_type:
                 a0 = 42 // '*'
                 invoke sys.out_ch
                 a0 = mem32[s_td + defs.TypeDesc.elem]
-                invoke emit_hydro_type
+                invoke hydro_type
             elseif s_kind == defs.TY_CONST_PTR then
                 addr.near @a0, s_hty_cptr
                 invoke sys.out_cstr
                 a0 = mem32[s_td + defs.TypeDesc.elem]
-                invoke emit_hydro_type
+                invoke hydro_type
             elseif s_kind == defs.TY_ARRAY then
                 a0 = 91 // '['
                 invoke sys.out_ch
@@ -628,13 +553,13 @@ emit_hydro_type:
                 a0 = 93 // ']'
                 invoke sys.out_ch
                 a0 = mem32[s_td + defs.TypeDesc.elem]
-                invoke emit_hydro_type
+                invoke hydro_type
             elseif s_kind == defs.TY_STRUCT then
                 goto .named_ty
             elseif s_kind == defs.TY_ENUM then
             .named_ty:
                 a0 = mem32[s_td + defs.TypeDesc.sym_id]
-                invoke emit_sym_name
+                invoke sym_name
             elseif s_kind == defs.TY_FLOAT then
                 if s_sz == 4 then
                     addr.near @a0, s_hty_f32
@@ -684,7 +609,7 @@ get_const_shift:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, kind @ abi.t0, s_np @ abi.s0
         frame save abi.lr, abi.s0, align 16
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
             if kind == defs.NK_INT_LIT then
@@ -692,7 +617,7 @@ get_const_shift:
                 r1 = 1
             elseif kind == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
-                invoke sym_ptr
+                invoke sema.sym_ptr
                 kind = mem32[r0 + defs.Sym.kind]
                 if kind == defs.SYMK_CONST then
                     r0 = mem64[r0 + defs.Sym.val]
@@ -704,7 +629,7 @@ get_const_shift:
             elseif kind == defs.NK_FIELD then
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     kind = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_CONST then
                         r0 = mem64[s_np + defs.AstNode.val]
@@ -725,14 +650,14 @@ get_const_shift:
         ret
     end
 
-contract emit_shift_t0
+contract shift_t0
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_shift_t0:
+shift_t0:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let s_shr @ abi.s0, s_tid @ abi.s1, s_amt @ abi.s2, kind @ abi.t0
@@ -750,10 +675,10 @@ emit_shift_t0:
                 invoke sys.out_u64
                 invoke sys.out_nl
                 a0 := s_tid
-                invoke emit_normalize_t0
+                invoke normalize_t0
             else
                 a0 := s_tid
-                invoke type_ptr
+                invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
                 if kind == defs.TY_INT then
                     addr.near @a0, s_t0_sar
@@ -771,15 +696,15 @@ emit_shift_t0:
     end
 
 // Pure portable masked barrel-shifter using ONLY t0 (value) and t1 (shift amount).
-// emit_var_shift_t0_t1(is_shr: arg0, type_id: arg1)
-contract emit_var_shift_t0_t1
+// var_shift_t0_t1(is_shr: arg0, type_id: arg1)
+contract var_shift_t0_t1
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_var_shift_t0_t1:
+var_shift_t0_t1:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_shr @ abi.s0, s_tid @ abi.s1, s_stage @ abi.s2, s_opstr @ abi.s3
@@ -791,15 +716,15 @@ emit_var_shift_t0_t1:
             // For right shifts, ensure upper bits of t0 are zero/sign-extended for sub-64-bit types
             if s_shr ~= 0 then
                 a0 := s_tid
-                invoke emit_normalize_t0
+                invoke normalize_t0
             end
 
             a0 := s_tid
-            invoke type_ptr
+            invoke sema.type_ptr
             kind = mem32[r0 + defs.TypeDesc.kind]
             if kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke type_ptr
+                invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
             end
             sz = mem32[r0 + defs.TypeDesc.size]
@@ -852,7 +777,7 @@ emit_var_shift_t0_t1:
 
             if s_shr == 0 then
                 a0 := s_tid
-                invoke emit_normalize_t0
+                invoke normalize_t0
             end
         end
         ret
@@ -880,7 +805,7 @@ record_slot_decl:
             s_tbl := a1
             s_cap := a2
             s_w := a3
-            invoke sym_ptr
+            invoke sema.sym_ptr
             s_sym := r0
             tmp = mem32[s_sym + defs.Sym.slot]
             if tmp >=u s_cap then
@@ -891,40 +816,40 @@ record_slot_decl:
             s_ent := tmp
 
             a0 = mem32[s_sym + defs.Sym.type_id]
-            invoke type_ptr
+            invoke sema.type_ptr
             tmp = mem32[r0 + defs.TypeDesc.size]
-            mem64[s_ent + SLOT_OFF_SIZE] = tmp
+            mem64[s_ent + SlotInfo.size] = tmp
 
             tmp2 = mem32[r0 + defs.TypeDesc.kind]
             if tmp2 == defs.TY_STRUCT then
-                tmp2 = mem64[s_ent + SLOT_OFF_FLAGS]
+                tmp2 = mem64[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
-                mem64[s_ent + SLOT_OFF_FLAGS] = tmp2
+                mem64[s_ent + SlotInfo.flags] = tmp2
             elseif tmp2 == defs.TY_ARRAY then
-                tmp2 = mem64[s_ent + SLOT_OFF_FLAGS]
+                tmp2 = mem64[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
-                mem64[s_ent + SLOT_OFF_FLAGS] = tmp2
+                mem64[s_ent + SlotInfo.flags] = tmp2
             elseif tmp >u 8 then
-                tmp2 = mem64[s_ent + SLOT_OFF_FLAGS]
+                tmp2 = mem64[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
-                mem64[s_ent + SLOT_OFF_FLAGS] = tmp2
+                mem64[s_ent + SlotInfo.flags] = tmp2
             elseif tmp == 0 then
-                tmp2 = mem64[s_ent + SLOT_OFF_FLAGS]
+                tmp2 = mem64[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
-                mem64[s_ent + SLOT_OFF_FLAGS] = tmp2
+                mem64[s_ent + SlotInfo.flags] = tmp2
             end
 
             tmp = mem32[s_sym + defs.Sym.flags]
             tmp &= defs.SFLG_ADDR_TAKEN
             if tmp ~= 0 then
-                tmp2 = mem64[s_ent + SLOT_OFF_FLAGS]
+                tmp2 = mem64[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_ADDR
-                mem64[s_ent + SLOT_OFF_FLAGS] = tmp2
+                mem64[s_ent + SlotInfo.flags] = tmp2
             end
 
-            tmp = mem64[s_ent + SLOT_OFF_SCORE]
+            tmp = mem64[s_ent + SlotInfo.score]
             tmp += s_w
-            mem64[s_ent + SLOT_OFF_SCORE] = tmp
+            mem64[s_ent + SlotInfo.score] = tmp
         .done:
         end
         ret
@@ -949,31 +874,31 @@ mark_addr_taken:
             end
             s_tbl := a1
             s_cap := a2
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             tmp = mem32[s_np + defs.AstNode.kind]
             if tmp == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     tmp = mem32[r0 + defs.Sym.kind]
                     if tmp == defs.SYMK_LOCAL then
                         tmp2 = mem32[r0 + defs.Sym.slot]
                         if tmp2 <u s_cap then
                             tmp2 <<= 5
                             tmp2 += s_tbl
-                            tmp = mem64[tmp2 + SLOT_OFF_FLAGS]
+                            tmp = mem64[tmp2 + SlotInfo.flags]
                             tmp |= SLOT_FLG_ADDR
-                            mem64[tmp2 + SLOT_OFF_FLAGS] = tmp
+                            mem64[tmp2 + SlotInfo.flags] = tmp
                         end
                     elseif tmp == defs.SYMK_PARAM then
                         tmp2 = mem32[r0 + defs.Sym.slot]
                         if tmp2 <u s_cap then
                             tmp2 <<= 5
                             tmp2 += s_tbl
-                            tmp = mem64[tmp2 + SLOT_OFF_FLAGS]
+                            tmp = mem64[tmp2 + SlotInfo.flags]
                             tmp |= SLOT_FLG_ADDR
-                            mem64[tmp2 + SLOT_OFF_FLAGS] = tmp
+                            mem64[tmp2 + SlotInfo.flags] = tmp
                         end
                     end
                 end
@@ -981,9 +906,9 @@ mark_addr_taken:
                 s_base = mem32[s_np + defs.AstNode.a]
                 if s_base ~= 0 then
                     a0 := s_base
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     tmp = mem32[r0 + defs.TypeDesc.kind]
                     if tmp ~= defs.TY_PTR then
                         if tmp ~= defs.TY_CONST_PTR then
@@ -998,9 +923,9 @@ mark_addr_taken:
                 s_base = mem32[s_np + defs.AstNode.a]
                 if s_base ~= 0 then
                     a0 := s_base
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     tmp = mem32[r0 + defs.TypeDesc.kind]
                     if tmp ~= defs.TY_PTR then
                         if tmp ~= defs.TY_CONST_PTR then
@@ -1037,7 +962,7 @@ analyze_slots:
             s_tbl := a1
             s_cap := a2
             s_w := a3
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
@@ -1050,7 +975,7 @@ analyze_slots:
                     a3 := s_w
                     invoke analyze_slots
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 goto .done
@@ -1094,7 +1019,7 @@ analyze_slots:
                 end
                 a0 = mem32[s_np + defs.AstNode.c]
                 if a0 ~= 0 then
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.d]
                     if a0 ~= 0 then
                         a1 := s_tbl
@@ -1116,7 +1041,7 @@ analyze_slots:
                 tmp = mem32[s_np + defs.AstNode.op]
                 if tmp ~= defs.TK_EQ then
                     a0 = mem32[s_np + defs.AstNode.a]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     kind = mem32[r0 + defs.AstNode.kind]
                     if kind == defs.NK_IDENT then
                         a0 = mem32[s_np + defs.AstNode.a]
@@ -1229,14 +1154,14 @@ analyze_slots:
                 s_cur = mem32[s_np + defs.AstNode.b]
                 while s_cur ~= 0 do
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.b]
                     a1 := s_tbl
                     a2 := s_cap
                     a3 := s_w
                     invoke analyze_slots
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 a0 = mem32[s_np + defs.AstNode.c]
@@ -1274,7 +1199,7 @@ analyze_slots:
                     a3 := s_w
                     invoke analyze_slots
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 goto .done
@@ -1293,22 +1218,22 @@ analyze_slots:
             if kind == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     kind = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_LOCAL then
                         tmp = mem32[r0 + defs.Sym.slot]
                         if tmp <u s_cap then
                             tmp <<= 5
                             tmp += s_tbl
-                            kind = mem64[tmp + SLOT_OFF_SCORE]
+                            kind = mem64[tmp + SlotInfo.score]
                             kind += s_w
-                            mem64[tmp + SLOT_OFF_SCORE] = kind
+                            mem64[tmp + SlotInfo.score] = kind
                             kind = mem32[r0 + defs.Sym.flags]
                             kind &= defs.SFLG_ADDR_TAKEN
                             if kind ~= 0 then
-                                kind = mem64[tmp + SLOT_OFF_FLAGS]
+                                kind = mem64[tmp + SlotInfo.flags]
                                 kind |= SLOT_FLG_ADDR
-                                mem64[tmp + SLOT_OFF_FLAGS] = kind
+                                mem64[tmp + SlotInfo.flags] = kind
                             end
                         end
                     elseif kind == defs.SYMK_PARAM then
@@ -1316,15 +1241,15 @@ analyze_slots:
                         if tmp <u s_cap then
                             tmp <<= 5
                             tmp += s_tbl
-                            kind = mem64[tmp + SLOT_OFF_SCORE]
+                            kind = mem64[tmp + SlotInfo.score]
                             kind += s_w
-                            mem64[tmp + SLOT_OFF_SCORE] = kind
+                            mem64[tmp + SlotInfo.score] = kind
                             kind = mem32[r0 + defs.Sym.flags]
                             kind &= defs.SFLG_ADDR_TAKEN
                             if kind ~= 0 then
-                                kind = mem64[tmp + SLOT_OFF_FLAGS]
+                                kind = mem64[tmp + SlotInfo.flags]
                                 kind |= SLOT_FLG_ADDR
-                                mem64[tmp + SLOT_OFF_FLAGS] = kind
+                                mem64[tmp + SlotInfo.flags] = kind
                             end
                         end
                     end
@@ -1403,7 +1328,7 @@ analyze_slots:
                     a3 := s_w
                     invoke analyze_slots
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 goto .done
@@ -1413,14 +1338,14 @@ analyze_slots:
                 s_cur = mem32[s_np + defs.AstNode.a]
                 while s_cur ~= 0 do
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.a]
                     a1 := s_tbl
                     a2 := s_cap
                     a3 := s_w
                     invoke analyze_slots
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 goto .done
@@ -1451,7 +1376,7 @@ classify_simple_rhs:
                 r1 = 0
                 goto .done
             end
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
             if kind == defs.NK_INT_LIT then
@@ -1502,7 +1427,7 @@ classify_simple_rhs:
             if kind == defs.NK_FIELD then
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     kind = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_ENUM_VAR then
                         r0 = 1
@@ -1517,7 +1442,7 @@ classify_simple_rhs:
             end
             if kind == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
-                invoke sym_ptr
+                invoke sema.sym_ptr
                 s_sym := r0
                 kind = mem32[s_sym + defs.Sym.kind]
                 if kind == defs.SYMK_CONST then
@@ -1526,7 +1451,7 @@ classify_simple_rhs:
                     goto .done
                 end
                 a0 = mem32[s_sym + defs.Sym.type_id]
-                invoke type_ptr
+                invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
                 if kind ~= defs.TY_STRUCT then
                     if kind ~= defs.TY_ARRAY then
@@ -1559,7 +1484,7 @@ expr_has_call:
                 r0 = 0
                 goto .done
             end
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
             if kind == defs.NK_CALL then
@@ -1627,7 +1552,7 @@ calc_spill_addr:
                 goto .done
             end
             s_depth := a1
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
@@ -1646,9 +1571,9 @@ calc_spill_addr:
             if kind == defs.NK_FIELD then
                 s_aux = mem32[s_np + defs.AstNode.a]
                 a0 := s_aux
-                invoke node_ptr
+                invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.type_id]
-                invoke type_ptr
+                invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
                 a0 := s_aux
                 a1 := s_depth
@@ -1667,9 +1592,9 @@ calc_spill_addr:
                 s_max += 1
                 s_aux = mem32[s_np + defs.AstNode.a]
                 a0 := s_aux
-                invoke node_ptr
+                invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.type_id]
-                invoke type_ptr
+                invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
                 a0 := s_aux
                 a1 := s_depth
@@ -1719,7 +1644,7 @@ calc_spill_expr:
             end
             s_id := a0
             s_depth := a1
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
@@ -1745,7 +1670,7 @@ calc_spill_expr:
             if kind == defs.NK_FIELD then
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     kind = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_ENUM_VAR then
                         r0 = 0
@@ -1766,10 +1691,10 @@ calc_spill_expr:
                 s_aux = mem32[s_np + defs.AstNode.a]
                 while s_aux ~= 0 do
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.a]
                     mem64[stack + frame.idx] = a0
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     kind = mem32[r0 + defs.AstNode.kind]
                     a0 = mem64[stack + frame.idx]
                     if kind == defs.NK_RECORD_LIT then
@@ -1787,7 +1712,7 @@ calc_spill_expr:
                         s_max := r0
                     end
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux = mem32[r0 + defs.AstNode.next]
                 end
                 r0 := s_max
@@ -1901,7 +1826,7 @@ calc_spill_expr:
                         end
                     end
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux = mem32[r0 + defs.AstNode.next]
                 end
 
@@ -1927,7 +1852,7 @@ calc_spill_expr:
                             s_max := r0
                         end
                         a0 := s_aux
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         s_aux = mem32[r0 + defs.AstNode.next]
                     end
                 else
@@ -1944,7 +1869,7 @@ calc_spill_expr:
                             s_max := r0
                         end
                         a0 := s_aux
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         s_aux = mem32[r0 + defs.AstNode.next]
                         if s_aux ~= 0 then
                             kind = mem64[stack + frame.idx]
@@ -1987,7 +1912,7 @@ calc_spill_stmt:
                 goto .done
             end
             s_depth := a1
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
@@ -2002,7 +1927,7 @@ calc_spill_stmt:
                         s_max := r0
                     end
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux = mem32[r0 + defs.AstNode.next]
                 end
                 r0 := s_max
@@ -2013,7 +1938,7 @@ calc_spill_stmt:
                 s_aux = mem32[s_np + defs.AstNode.b]
                 if s_aux ~= 0 then
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     kind = mem32[r0 + defs.AstNode.kind]
                     if kind == defs.NK_RECORD_LIT then
                         s_max := s_depth
@@ -2052,7 +1977,7 @@ calc_spill_stmt:
                 s_aux = mem32[s_np + defs.AstNode.a]   // lhs
                 s_aux2 = mem32[s_np + defs.AstNode.b]  // rhs
                 a0 := s_aux
-                invoke node_ptr
+                invoke parser.node_ptr
                 kind = mem32[r0 + defs.AstNode.kind]
                 op = mem32[s_np + defs.AstNode.op]
                 if kind == defs.NK_IDENT then
@@ -2072,7 +1997,7 @@ calc_spill_stmt:
                         end
                     end
                     a0 := s_aux2
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     kind = mem32[r0 + defs.AstNode.kind]
                     if kind == defs.NK_RECORD_LIT then
                         s_max := s_depth
@@ -2257,7 +2182,7 @@ calc_spill_stmt:
                 s_aux = mem32[s_np + defs.AstNode.b]
                 while s_aux ~= 0 do
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.b]
                     a1 := s_depth
                     invoke calc_spill_stmt
@@ -2265,7 +2190,7 @@ calc_spill_stmt:
                         s_max := r0
                     end
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux = mem32[r0 + defs.AstNode.next]
                 end
                 a0 = mem32[s_np + defs.AstNode.c]
@@ -2305,7 +2230,7 @@ calc_spill_stmt:
                         s_max := r0
                     end
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux = mem32[r0 + defs.AstNode.next]
                 end
                 r0 := s_max
@@ -2327,15 +2252,15 @@ calc_spill_stmt:
 
 // ---- Binary Operands / Direct Branch / Call Emission Helpers ----
 
-// emit_bin_operands(bin_np: arg0, depth: arg1) -> emits LHS into t0, RHS into t1 (zero spill for simple RHS)
-contract emit_bin_operands
+// bin_operands(bin_np: arg0, depth: arg1) -> emits LHS into t0, RHS into t1 (zero spill for simple RHS)
+contract bin_operands
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_bin_operands:
+bin_operands:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_rk @ abi.s2, s_rv @ abi.s3
@@ -2350,19 +2275,19 @@ emit_bin_operands:
             if s_rk == 1 then
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
-                invoke emit_expr
+                invoke expr
                 a0 := s_rv
-                invoke emit_load_imm_t1
+                invoke load_imm_t1
             elseif s_rk == 2 then
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
-                invoke emit_expr
+                invoke expr
                 a0 := s_rv
-                invoke emit_load_slot_t1
+                invoke load_slot_t1
             else
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
-                invoke emit_expr
+                invoke expr
                 addr.near @a0, s_spill_e
                 invoke sys.out_cstr
                 a0 := s_depth
@@ -2373,7 +2298,7 @@ emit_bin_operands:
                 a0 = mem32[s_np + defs.AstNode.b]
                 a1 := s_depth
                 a1 += 1
-                invoke emit_expr
+                invoke expr
                 addr.near @a0, s_t1_mov_t0
                 invoke sys.out_cstr
 
@@ -2388,17 +2313,17 @@ emit_bin_operands:
         ret
     end
 
-// emit_cond_branch(cond_id: arg0, depth: arg1, invert: arg2, target_lbl: arg3)
+// cond_branch(cond_id: arg0, depth: arg1, invert: arg2, target_lbl: arg3)
 // invert == 0: emits `if <cond> then\n` (caller emits body + optional else + end)
 // invert != 0: emits `if !<cond> then\n goto .L<target_lbl>\n end\n`
-contract emit_cond_branch
+contract cond_branch
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_cond_branch:
+cond_branch:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_cid @ abi.s0, s_depth @ abi.s1, s_inv @ abi.s2, s_lbl @ abi.s3, s_np @ abi.s4
@@ -2408,18 +2333,18 @@ emit_cond_branch:
             s_depth := a1
             s_inv := a2
             s_lbl := a3
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
             if kind == defs.NK_BINARY then
                 op = mem32[s_np + defs.AstNode.op]
                 if op >=u defs.OP_EQ then
                     if op <=u defs.OP_GE then
-                        // Skip integer direct branch for float comparisons (use emit_expr boolean path)
+                        // Skip integer direct branch for float comparisons (use expr boolean path)
                         a0 = mem32[s_np + defs.AstNode.a]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         a0 = mem32[r0 + defs.AstNode.type_id]
-                        invoke type_ptr
+                        invoke sema.type_ptr
                         kind = mem32[r0 + defs.TypeDesc.kind]
                         if kind == defs.TY_FLOAT then
                             goto .gen_bool
@@ -2427,13 +2352,13 @@ emit_cond_branch:
                         // Direct comparison branch!
                         a0 := s_np
                         a1 := s_depth
-                        invoke emit_bin_operands
+                        invoke bin_operands
 
                         // Determine signedness from LHS
                         a0 = mem32[s_np + defs.AstNode.a]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         a0 = mem32[r0 + defs.AstNode.type_id]
-                        invoke type_ptr
+                        invoke sema.type_ptr
                         kind = mem32[r0 + defs.TypeDesc.kind]
                         op = mem32[s_np + defs.AstNode.op]
 
@@ -2507,7 +2432,7 @@ emit_cond_branch:
         .gen_bool:
             a0 := s_cid
             a1 := s_depth
-            invoke emit_expr
+            invoke expr
             if s_inv == 0 then
                 addr.near @a0, s_if_t0_nz
                 invoke sys.out_cstr
@@ -2525,25 +2450,25 @@ emit_cond_branch:
         ret
     end
 
-// emit_sym_name(sym_id: arg0) -> emits `<Owner>__<method>`, `<alias>.<fn>`, or `<fn>`
-contract emit_sym_name
+// sym_name(sym_id: arg0) -> emits `<Owner>__<method>`, `<alias>.<fn>`, or `<fn>`
+contract sym_name
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_sym_name:
+sym_name:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_sym @ abi.s0, s_own @ abi.s1, kind @ abi.t0
         frame save abi.lr, abi.s0, abi.s1, align 16
-            invoke sym_ptr
+            invoke sema.sym_ptr
             s_sym := r0
             kind = mem32[s_sym + defs.Sym.kind]
             if kind == defs.SYMK_IMPORT_FUNC then
                 a0 = mem32[s_sym + defs.Sym.slot]
-                invoke sym_ptr
+                invoke sema.sym_ptr
                 a1 = mem64[r0 + defs.Sym.name_len]
                 a0 = mem64[r0 + defs.Sym.name_ptr]
                 invoke sys.out_bytes
@@ -2551,17 +2476,17 @@ emit_sym_name:
                 invoke sys.out_ch
             elseif kind == defs.SYMK_METHOD then
                 a0 = mem32[s_sym + defs.Sym.slot]
-                invoke sym_ptr
+                invoke sema.sym_ptr
                 s_own := r0
                 a0 = mem32[s_own + defs.Sym.slot]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     kind := r0
                     a1 = mem64[kind + defs.Sym.name_len]
                     a0 = mem64[kind + defs.Sym.name_ptr]
                     invoke sys.out_bytes
                     a0 = mem32[s_own + defs.Sym.slot]
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     kind = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_MODULE then
                         a0 = 46 // '.'
@@ -2580,7 +2505,7 @@ emit_sym_name:
                 // SYMK_FUNC, SYMK_STRUCT, SYMK_ENUM, SYMK_CONST: prefix if owned by module ('.') or namespace ('__')
                 a0 = mem32[s_sym + defs.Sym.slot]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     s_own := r0
                     kind = mem32[s_own + defs.Sym.kind]
                     if kind == defs.SYMK_MODULE then
@@ -2605,22 +2530,22 @@ emit_sym_name:
         ret
     end
 
-// emit_call_raw(call_id: arg0, depth: arg1) -> emits args + `invoke <callee>` (leaves result in r0)
-contract emit_call_raw
+// call_raw(call_id: arg0, depth: arg1) -> emits args + `invoke <callee>` (leaves result in r0)
+contract call_raw
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_call_raw:
+call_raw:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_idx @ abi.s3, s_argc @ abi.s4
         let tmp @ abi.t0
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(has_c: u64, nxt: u64), align 16
             s_depth := a1
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
 
             // Count args and check for nested calls
@@ -2639,7 +2564,7 @@ emit_call_raw:
                     end
                 end
                 a0 := s_aux
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_aux = mem32[r0 + defs.AstNode.next]
             end
 
@@ -2655,7 +2580,7 @@ emit_call_raw:
                     while s_aux ~= 0 do
                         a0 := s_aux
                         a1 := s_depth
-                        invoke emit_expr
+                        invoke expr
                         addr.near @a0, s_ld_arg_pfx
                         invoke sys.out_cstr
                         a0 := s_idx
@@ -2663,7 +2588,7 @@ emit_call_raw:
                         addr.near @a0, s_mov_arg_t0
                         invoke sys.out_cstr
                         a0 := s_aux
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         s_aux = mem32[r0 + defs.AstNode.next]
                         s_idx += 1
                     end
@@ -2674,14 +2599,14 @@ emit_call_raw:
                     s_idx = 0
                     while s_aux ~= 0 do
                         a0 := s_aux
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         tmp = mem32[r0 + defs.AstNode.next]
                         mem64[stack + frame.nxt] = tmp
 
                         a0 := s_aux
                         a1 := s_depth
                         a1 += s_idx
-                        invoke emit_expr
+                        invoke expr
 
                         tmp = mem64[stack + frame.nxt]
                         if tmp ~= 0 then
@@ -2729,10 +2654,10 @@ emit_call_raw:
             invoke sys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
             if a0 ~= 0 then
-                invoke emit_sym_name
+                invoke sym_name
             else
                 a0 = mem32[s_np + defs.AstNode.a]
-                invoke node_ptr
+                invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
                 invoke sys.out_bytes
@@ -2742,29 +2667,29 @@ emit_call_raw:
         ret
     end
 
-// ---- Lvalue Address Emitter: emit_addr(node_id, depth) -> address in t0 ----
+// ---- Lvalue Address Emitter: addr_expr(node_id, depth) -> address in t0 ----
 
-contract emit_addr
+contract addr_expr
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_addr:
+addr_expr:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_aux2 @ abi.s3
         let kind @ abi.t0, op @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             s_depth := a1
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
             if kind == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
-                invoke sym_ptr
+                invoke sema.sym_ptr
                 s_aux = mem32[r0 + defs.Sym.slot]
                 addr.near @a0, s_addr_l
                 invoke sys.out_cstr
@@ -2779,7 +2704,7 @@ emit_addr:
                 if op == defs.OP_DEREF then
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     goto .done
                 end
             end
@@ -2787,22 +2712,22 @@ emit_addr:
             if kind == defs.NK_FIELD then
                 s_aux = mem32[s_np + defs.AstNode.a]
                 a0 := s_aux
-                invoke node_ptr
+                invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.type_id]
-                invoke type_ptr
+                invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
                 if kind == defs.TY_PTR then
                     a0 := s_aux
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                 elseif kind == defs.TY_CONST_PTR then
                     a0 := s_aux
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                 else
                     a0 := s_aux
                     a1 := s_depth
-                    invoke emit_addr
+                    invoke addr_expr
                 end
                 s_aux2 = mem64[s_np + defs.AstNode.val]
                 if s_aux2 ~= 0 then
@@ -2815,7 +2740,7 @@ emit_addr:
                         invoke sys.out_nl
                     else
                         a0 := s_aux2
-                        invoke emit_load_imm_t1
+                        invoke load_imm_t1
                         addr.near @a0, s_t0_add_t1
                         invoke sys.out_cstr
                     end
@@ -2826,34 +2751,34 @@ emit_addr:
             if kind == defs.NK_INDEX then
                 s_aux = mem32[s_np + defs.AstNode.a]
                 a0 := s_aux
-                invoke node_ptr
+                invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.type_id]
-                invoke type_ptr
+                invoke sema.type_ptr
                 s_aux2 := r0
                 // Compute element size into s_aux2
                 kind = mem32[s_aux2 + defs.TypeDesc.kind]
                 a0 = mem32[s_aux2 + defs.TypeDesc.elem]
-                invoke type_ptr
+                invoke sema.type_ptr
                 s_aux2 = mem32[r0 + defs.TypeDesc.size]
 
                 // Base address into t0
                 a0 := s_aux
-                invoke node_ptr
+                invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.type_id]
-                invoke type_ptr
+                invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
                 if kind == defs.TY_PTR then
                     a0 := s_aux
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                 elseif kind == defs.TY_CONST_PTR then
                     a0 := s_aux
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                 else
                     a0 := s_aux
                     a1 := s_depth
-                    invoke emit_addr
+                    invoke addr_expr
                 end
 
                 // Spill base address to frame.e<depth>
@@ -2868,7 +2793,7 @@ emit_addr:
                 a0 = mem32[s_np + defs.AstNode.b]
                 a1 := s_depth
                 a1 += 1
-                invoke emit_expr
+                invoke expr
 
                 // Scale t0 by elem_size (s_aux2)
                 if s_aux2 == 1 then
@@ -2884,7 +2809,7 @@ emit_addr:
                     invoke sys.out_cstr
                 else
                     a0 := s_aux2
-                    invoke emit_load_imm_t1
+                    invoke load_imm_t1
                     addr.near @a0, s_t0_mul_t1
                     invoke sys.out_cstr
                 end
@@ -2906,15 +2831,15 @@ emit_addr:
 
 // ---- CPU f32/f64 Operation & Cast Emitters ----
 
-// emit_fp_binop(op: arg0, is_f32: arg1): operates on t0 (LHS) and t1 (RHS), result in t0
-contract emit_fp_binop
+// fp_binop(op: arg0, is_f32: arg1): operates on t0 (LHS) and t1 (RHS), result in t0
+contract fp_binop
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_fp_binop:
+fp_binop:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let s_op @ abi.s0, s_f32 @ abi.s1
@@ -2971,15 +2896,15 @@ emit_fp_binop:
         ret
     end
 
-// emit_fp_cast(src_tid: arg0, dst_tid: arg1): converts value in t0 from src_tid to dst_tid
-contract emit_fp_cast
+// fp_cast(src_tid: arg0, dst_tid: arg1): converts value in t0 from src_tid to dst_tid
+contract fp_cast
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_fp_cast:
+fp_cast:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_src @ abi.s0, s_dst @ abi.s1, s_sk @ abi.s2, s_ssz @ abi.s3, s_dk @ abi.s4
@@ -2987,11 +2912,11 @@ emit_fp_cast:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_dsz: u64, lbl1: u64, lbl2: u64), align 16
             s_src := a0
             s_dst := a1
-            invoke type_ptr
+            invoke sema.type_ptr
             s_sk = mem32[r0 + defs.TypeDesc.kind]
             s_ssz = mem32[r0 + defs.TypeDesc.size]
             a0 := s_dst
-            invoke type_ptr
+            invoke sema.type_ptr
             s_dk = mem32[r0 + defs.TypeDesc.kind]
             dsz = mem32[r0 + defs.TypeDesc.size]
             mem64[stack + frame.sp_dsz] = dsz
@@ -3020,7 +2945,7 @@ emit_fp_cast:
                     end
                     invoke sys.out_cstr
                     a0 := s_dst
-                    invoke emit_normalize_t0
+                    invoke normalize_t0
                 else
                     dsz = mem64[stack + frame.sp_dsz]
                     if dsz <u 8 then
@@ -3031,7 +2956,7 @@ emit_fp_cast:
                         end
                         invoke sys.out_cstr
                         a0 := s_dst
-                        invoke emit_normalize_t0
+                        invoke normalize_t0
                     else
                         invoke alloc_lbl
                         mem64[stack + frame.lbl1] = r0
@@ -3151,22 +3076,22 @@ emit_fp_cast:
 
             // Pure integer/pointer/enum cast
             a0 := s_dst
-            invoke emit_normalize_t0
+            invoke normalize_t0
         .done:
         end
         ret
     end
 
-// ---- Expression Emitter: emit_expr(node_id, depth) -> result in t0 ----
+// ---- Expression Emitter: expr(node_id, depth) -> result in t0 ----
 
-contract emit_expr
+contract expr
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_expr:
+expr:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_depth @ abi.s2, s_aux @ abi.s3, s_aux2 @ abi.s4
@@ -3174,13 +3099,13 @@ emit_expr:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_id := a0
             s_depth := a1
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
             if kind == defs.NK_INT_LIT then
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke emit_load_imm_t0
+                invoke load_imm_t0
                 goto .done
             end
 
@@ -3191,13 +3116,13 @@ emit_expr:
                 else
                     a0 = mem64[s_np + defs.AstNode.val]
                 end
-                invoke emit_load_imm_t0
+                invoke load_imm_t0
                 goto .done
             end
 
             if kind == defs.NK_BOOL_LIT then
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke emit_load_imm_t0
+                invoke load_imm_t0
                 goto .done
             end
 
@@ -3218,40 +3143,40 @@ emit_expr:
 
             if kind == defs.NK_SIZEOF then
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke emit_load_imm_t0
+                invoke load_imm_t0
                 goto .done
             end
 
             if kind == defs.NK_ALIGNOF then
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke emit_load_imm_t0
+                invoke load_imm_t0
                 goto .done
             end
 
             if kind == defs.NK_OFFSETOF then
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke emit_load_imm_t0
+                invoke load_imm_t0
                 goto .done
             end
 
             if kind == defs.NK_ENUM_DOT then
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke emit_load_imm_t0
+                invoke load_imm_t0
                 goto .done
             end
 
             if kind == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
-                invoke sym_ptr
+                invoke sema.sym_ptr
                 s_aux := r0
                 kind = mem32[s_aux + defs.Sym.kind]
                 if kind == defs.SYMK_CONST then
                     a0 = mem64[s_aux + defs.Sym.val]
-                    invoke emit_load_imm_t0
+                    invoke load_imm_t0
                 else
                     s_aux2 = mem32[s_aux + defs.Sym.slot]
                     a0 = mem32[s_aux + defs.Sym.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     if kind == defs.TY_STRUCT then
                         addr.near @a0, s_addr_l
@@ -3267,7 +3192,7 @@ emit_expr:
                         invoke sys.out_nl
                     else
                         a0 := s_aux2
-                        invoke emit_load_slot_t0
+                        invoke load_slot_t0
                     end
                 end
                 goto .done
@@ -3278,17 +3203,17 @@ emit_expr:
                 if op == defs.OP_ADDR then
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
-                    invoke emit_addr
+                    invoke addr_expr
                 elseif op == defs.OP_DEREF then
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke emit_load_typed_t0
+                    invoke load_typed_t0
                 elseif op == defs.OP_NEG then
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     kind = mem32[s_np + defs.AstNode.type_id]
                     if kind == defs.TY_ID_F32 then
                         addr.near @a0, s_f32_neg
@@ -3303,20 +3228,20 @@ emit_expr:
                         addr.near @a0, s_t0_neg
                         invoke sys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke emit_normalize_t0
+                        invoke normalize_t0
                     end
                 elseif op == defs.OP_BITNOT then
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     addr.near @a0, s_t0_not
                     invoke sys.out_cstr
                     a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke emit_normalize_t0
+                    invoke normalize_t0
                 elseif op == defs.OP_NOT then
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     addr.near @a0, s_bool_not
                     invoke sys.out_cstr
                 end
@@ -3326,44 +3251,44 @@ emit_expr:
             if kind == defs.NK_CAST then
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
-                invoke emit_expr
+                invoke expr
                 a0 = mem32[s_np + defs.AstNode.a]
-                invoke node_ptr
+                invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.type_id]
                 a1 = mem32[s_np + defs.AstNode.type_id]
-                invoke emit_fp_cast
+                invoke fp_cast
                 goto .done
             end
 
             if kind == defs.NK_FIELD then
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     kind = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_ENUM_VAR then
                         a0 = mem64[s_np + defs.AstNode.val]
-                        invoke emit_load_imm_t0
+                        invoke load_imm_t0
                         goto .done
                     elseif kind == defs.SYMK_CONST then
                         a0 = mem64[s_np + defs.AstNode.val]
-                        invoke emit_load_imm_t0
+                        invoke load_imm_t0
                         goto .done
                     end
                 end
                 a0 := s_id
                 a1 := s_depth
-                invoke emit_addr
+                invoke addr_expr
                 a0 = mem32[s_np + defs.AstNode.type_id]
-                invoke emit_load_typed_t0
+                invoke load_typed_t0
                 goto .done
             end
 
             if kind == defs.NK_INDEX then
                 a0 := s_id
                 a1 := s_depth
-                invoke emit_addr
+                invoke addr_expr
                 a0 = mem32[s_np + defs.AstNode.type_id]
-                invoke emit_load_typed_t0
+                invoke load_typed_t0
                 goto .done
             end
 
@@ -3376,7 +3301,7 @@ emit_expr:
                     s_aux2 := r0
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     addr.near @a0, s_if_t0_z_goto
                     invoke sys.out_cstr
                     a0 := s_aux2
@@ -3386,7 +3311,7 @@ emit_expr:
                     invoke sys.out_cstr
                     a0 = mem32[s_np + defs.AstNode.b]
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     addr.near @a0, s_lbl_def
                     invoke sys.out_cstr
                     a0 := s_aux2
@@ -3402,7 +3327,7 @@ emit_expr:
                     s_aux2 := r0
                     a0 = mem32[s_np + defs.AstNode.a]
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     addr.near @a0, s_if_t0_nz_goto
                     invoke sys.out_cstr
                     a0 := s_aux2
@@ -3412,7 +3337,7 @@ emit_expr:
                     invoke sys.out_cstr
                     a0 = mem32[s_np + defs.AstNode.b]
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     addr.near @a0, s_lbl_def
                     invoke sys.out_cstr
                     a0 := s_aux2
@@ -3430,18 +3355,18 @@ emit_expr:
                         s_aux2 := r0
                         a0 = mem32[s_np + defs.AstNode.a]
                         a1 := s_depth
-                        invoke emit_expr
+                        invoke expr
                         a0 = 0
                         a1 = mem32[s_np + defs.AstNode.type_id]
                         a2 := s_aux2
-                        invoke emit_shift_t0
+                        invoke shift_t0
                     else
                         a0 := s_np
                         a1 := s_depth
-                        invoke emit_bin_operands
+                        invoke bin_operands
                         a0 = 0
                         a1 = mem32[s_np + defs.AstNode.type_id]
-                        invoke emit_var_shift_t0_t1
+                        invoke var_shift_t0_t1
                     end
                     goto .done
                 end
@@ -3453,18 +3378,18 @@ emit_expr:
                         s_aux2 := r0
                         a0 = mem32[s_np + defs.AstNode.a]
                         a1 := s_depth
-                        invoke emit_expr
+                        invoke expr
                         a0 = 1
                         a1 = mem32[s_np + defs.AstNode.type_id]
                         a2 := s_aux2
-                        invoke emit_shift_t0
+                        invoke shift_t0
                     else
                         a0 := s_np
                         a1 := s_depth
-                        invoke emit_bin_operands
+                        invoke bin_operands
                         a0 = 1
                         a1 = mem32[s_np + defs.AstNode.type_id]
-                        invoke emit_var_shift_t0_t1
+                        invoke var_shift_t0_t1
                     end
                     goto .done
                 end
@@ -3472,7 +3397,7 @@ emit_expr:
                 // Fast path for integer + / - with small immediate (0..4095)
                 if s_aux == defs.OP_ADD then
                     a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     if kind ~= defs.TY_FLOAT then
                         a0 = mem32[s_np + defs.AstNode.b]
@@ -3483,7 +3408,7 @@ emit_expr:
                                 s_aux2 := r1
                                 a0 = mem32[s_np + defs.AstNode.a]
                                 a1 := s_depth
-                                invoke emit_expr
+                                invoke expr
                                 if s_aux2 ~= 0 then
                                     addr.near @a0, s_t0_add_imm
                                     invoke sys.out_cstr
@@ -3492,14 +3417,14 @@ emit_expr:
                                     invoke sys.out_nl
                                 end
                                 a0 = mem32[s_np + defs.AstNode.type_id]
-                                invoke emit_normalize_t0
+                                invoke normalize_t0
                                 goto .done
                             end
                         end
                     end
                 elseif s_aux == defs.OP_SUB then
                     a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     if kind ~= defs.TY_FLOAT then
                         a0 = mem32[s_np + defs.AstNode.b]
@@ -3510,7 +3435,7 @@ emit_expr:
                                 s_aux2 := r1
                                 a0 = mem32[s_np + defs.AstNode.a]
                                 a1 := s_depth
-                                invoke emit_expr
+                                invoke expr
                                 if s_aux2 ~= 0 then
                                     addr.near @a0, s_t0_sub_imm
                                     invoke sys.out_cstr
@@ -3519,7 +3444,7 @@ emit_expr:
                                     invoke sys.out_nl
                                 end
                                 a0 = mem32[s_np + defs.AstNode.type_id]
-                                invoke emit_normalize_t0
+                                invoke normalize_t0
                                 goto .done
                             end
                         end
@@ -3529,11 +3454,11 @@ emit_expr:
                 // General binary op: eval LHS -> t0, RHS -> t1 (zero spill for simple RHS)
                 a0 := s_np
                 a1 := s_depth
-                invoke emit_bin_operands
+                invoke bin_operands
 
                 if s_aux == defs.OP_ADD then
                     a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     if kind == defs.TY_FLOAT then
                         a0 := s_aux
@@ -3543,16 +3468,16 @@ emit_expr:
                         else
                             a1 = 0
                         end
-                        invoke emit_fp_binop
+                        invoke fp_binop
                     else
                         addr.near @a0, s_t0_add_t1
                         invoke sys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke emit_normalize_t0
+                        invoke normalize_t0
                     end
                 elseif s_aux == defs.OP_SUB then
                     a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     if kind == defs.TY_FLOAT then
                         a0 := s_aux
@@ -3562,16 +3487,16 @@ emit_expr:
                         else
                             a1 = 0
                         end
-                        invoke emit_fp_binop
+                        invoke fp_binop
                     else
                         addr.near @a0, s_t0_sub_t1
                         invoke sys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke emit_normalize_t0
+                        invoke normalize_t0
                     end
                 elseif s_aux == defs.OP_MUL then
                     a0 = mem32[s_np + defs.AstNode.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     if kind == defs.TY_FLOAT then
                         a0 := s_aux
@@ -3581,12 +3506,12 @@ emit_expr:
                         else
                             a1 = 0
                         end
-                        invoke emit_fp_binop
+                        invoke fp_binop
                     else
                         addr.near @a0, s_t0_mul_t1
                         invoke sys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.type_id]
-                        invoke emit_normalize_t0
+                        invoke normalize_t0
                     end
                 elseif s_aux == defs.OP_DIV then
                     a0 := s_aux
@@ -3596,7 +3521,7 @@ emit_expr:
                     else
                         a1 = 0
                     end
-                    invoke emit_fp_binop
+                    invoke fp_binop
                 elseif s_aux == defs.OP_BITAND then
                     addr.near @a0, s_t0_and_t1
                     invoke sys.out_cstr
@@ -3609,10 +3534,10 @@ emit_expr:
                 else
                     // Comparisons: check if LHS is float, signed int, or unsigned
                     a0 = mem32[s_np + defs.AstNode.a]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux2 = mem32[r0 + defs.AstNode.type_id]
                     a0 := s_aux2
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     if kind == defs.TY_FLOAT then
                         a0 := s_aux
@@ -3621,7 +3546,7 @@ emit_expr:
                         else
                             a1 = 0
                         end
-                        invoke emit_fp_binop
+                        invoke fp_binop
                     elseif s_aux == defs.OP_EQ then
                         addr.near @a0, s_cmp_eq
                         invoke sys.out_cstr
@@ -3658,7 +3583,7 @@ emit_expr:
             if kind == defs.NK_CALL then
                 a0 := s_id
                 a1 := s_depth
-                invoke emit_call_raw
+                invoke call_raw
                 kind = mem32[s_np + defs.AstNode.type_id]
                 if kind ~= defs.TY_ID_VOID then
                     addr.near @a0, s_t0_mov_r0
@@ -3671,23 +3596,23 @@ emit_expr:
     end
 
 // ---- Record Literal Direct-Destination Emitter ----
-// emit_record_init(rec_id: arg0, depth: arg1)
+// record_init(rec_id: arg0, depth: arg1)
 // Precondition: destination base address is already stored in frame.e<depth>.
-contract emit_record_init
+contract record_init
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_record_init:
+record_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_depth @ abi.s1, s_cur @ abi.s2, s_fp @ abi.s3, s_sz @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(off: u64, lbl: u64, vnode: u64), align 16
             s_depth := a1
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
 
             // Optional inline zero-fill of entire sizeof(T) when `..0` is present
@@ -3695,7 +3620,7 @@ emit_record_init:
             tmp &= defs.NFLG_ZERO_REST
             if tmp ~= 0 then
                 a0 = mem32[s_np + defs.AstNode.type_id]
-                invoke type_ptr
+                invoke sema.type_ptr
                 s_sz = mem32[r0 + defs.TypeDesc.size]
                 if s_sz ~= 0 then
                     if s_sz <=u 64 then
@@ -3799,7 +3724,7 @@ emit_record_init:
                         addr.near @a0, s_rbrack_nl
                         invoke sys.out_cstr
                         a0 := s_sz
-                        invoke emit_load_imm_t1
+                        invoke load_imm_t1
                         addr.near @a0, s_lbl_def
                         invoke sys.out_cstr
                         a0 = mem64[stack + frame.lbl]
@@ -3840,11 +3765,11 @@ emit_record_init:
             s_cur = mem32[s_np + defs.AstNode.a]
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_fp := r0
                 a0 = mem32[s_fp + defs.AstNode.a]
                 mem64[stack + frame.vnode] = a0
-                invoke node_ptr
+                invoke parser.node_ptr
                 tmp = mem32[r0 + defs.AstNode.kind]
                 if tmp == defs.NK_RECORD_LIT then
                     // Nested record literal: base + field_off -> frame.e<depth+1>
@@ -3865,7 +3790,7 @@ emit_record_init:
                             invoke sys.out_nl
                         else
                             a0 := s_sz
-                            invoke emit_load_imm_t1
+                            invoke load_imm_t1
                             addr.near @a0, s_t0_add_t1
                             invoke sys.out_cstr
                         end
@@ -3880,13 +3805,13 @@ emit_record_init:
                     a0 = mem64[stack + frame.vnode]
                     a1 := s_depth
                     a1 += 1
-                    invoke emit_record_init
+                    invoke record_init
                 else
                     // Scalar/pointer/enum field
                     a0 = mem64[stack + frame.vnode]
                     a1 := s_depth
                     a1 += 1
-                    invoke emit_expr
+                    invoke expr
                     addr.near @a0, s_reload_t1_e
                     invoke sys.out_cstr
                     a0 := s_depth
@@ -3913,7 +3838,7 @@ emit_record_init:
                         end
                     end
                     a0 = mem32[s_fp + defs.AstNode.type_id]
-                    invoke emit_store_typed_t1_t0
+                    invoke store_typed_t1_t0
                 end
                 s_cur = mem32[s_fp + defs.AstNode.next]
             end
@@ -3921,16 +3846,16 @@ emit_record_init:
         ret
     end
 
-// ---- Statement Emitter: emit_stmt(node_id, depth, is_tail) ----
+// ---- Statement Emitter: stmt(node_id, depth, is_tail) ----
 
-contract emit_stmt
+contract stmt
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_stmt:
+stmt:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_aux2 @ abi.s3, s_aux3 @ abi.s4
@@ -3941,7 +3866,7 @@ emit_stmt:
             end
             s_depth := a1
             mem64[stack + frame.is_tail] = a2
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
@@ -3949,7 +3874,7 @@ emit_stmt:
                 s_aux = mem32[s_np + defs.AstNode.a]
                 while s_aux ~= 0 do
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux2 = mem32[r0 + defs.AstNode.next]
                     a0 := s_aux
                     a1 := s_depth
@@ -3958,7 +3883,7 @@ emit_stmt:
                     else
                         a2 = 0
                     end
-                    invoke emit_stmt
+                    invoke stmt
                     s_aux := s_aux2
                 end
                 goto .done
@@ -3968,11 +3893,11 @@ emit_stmt:
                 s_aux = mem32[s_np + defs.AstNode.b]
                 if s_aux ~= 0 then
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     kind = mem32[r0 + defs.AstNode.kind]
                     if kind == defs.NK_RECORD_LIT then
                         a0 = mem32[s_np + defs.AstNode.d]
-                        invoke sym_ptr
+                        invoke sema.sym_ptr
                         s_aux2 = mem32[r0 + defs.Sym.slot]
                         addr.near @a0, s_addr_l
                         invoke sys.out_cstr
@@ -3987,16 +3912,16 @@ emit_stmt:
                         invoke sys.out_cstr
                         a0 := s_aux
                         a1 := s_depth
-                        invoke emit_record_init
+                        invoke record_init
                         goto .done
                     end
                     a0 := s_aux
                     a1 := s_depth
-                    invoke emit_expr
+                    invoke expr
                     a0 = mem32[s_np + defs.AstNode.d]
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     a0 = mem32[r0 + defs.Sym.slot]
-                    invoke emit_store_slot_t0
+                    invoke store_slot_t0
                 end
                 goto .done
             end
@@ -4006,22 +3931,22 @@ emit_stmt:
                 if s_aux ~= 0 then
                     a0 := s_aux
                     a1 := s_depth
-                    invoke emit_call_raw
+                    invoke call_raw
                 end
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     a0 = mem32[r0 + defs.Sym.slot]
-                    invoke emit_store_slot_r0
+                    invoke store_slot_r0
                 end
                 a0 = mem32[s_np + defs.AstNode.c]
                 if a0 ~= 0 then
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.d]
                     if a0 ~= 0 then
-                        invoke sym_ptr
+                        invoke sema.sym_ptr
                         a0 = mem32[r0 + defs.Sym.slot]
-                        invoke emit_store_slot_r1
+                        invoke store_slot_r1
                     end
                 end
                 goto .done
@@ -4033,17 +3958,17 @@ emit_stmt:
                 s_aux3 = mem32[s_np + defs.AstNode.op] // TK_EQ or compound
 
                 a0 := s_aux
-                invoke node_ptr
+                invoke parser.node_ptr
                 kind = mem32[r0 + defs.AstNode.kind]
 
                 if kind == defs.NK_IDENT then
                     // Fast path: local/param variable (or struct record literal init)
                     a0 = mem32[r0 + defs.AstNode.d]
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     mem64[stack + frame.lbl_h] = r0 // borrow slot for sym*
                     if s_aux3 == defs.TK_EQ then
                         a0 := s_aux2
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         kind = mem32[r0 + defs.AstNode.kind]
                         if kind == defs.NK_RECORD_LIT then
                             addr.near @a0, s_addr_l
@@ -4060,12 +3985,12 @@ emit_stmt:
                             invoke sys.out_cstr
                             a0 := s_aux2
                             a1 := s_depth
-                            invoke emit_record_init
+                            invoke record_init
                             goto .done
                         end
                         a0 := s_aux2
                         a1 := s_depth
-                        invoke emit_expr
+                        invoke expr
                     else
                         if s_aux3 == defs.TK_SHL_EQ then
                             a0 := s_aux2
@@ -4074,12 +3999,12 @@ emit_stmt:
                                 mem64[stack + frame.rv] = r0
                                 op = mem64[stack + frame.lbl_h]
                                 a0 = mem32[op + defs.Sym.slot]
-                                invoke emit_load_slot_t0
+                                invoke load_slot_t0
                                 a2 = mem64[stack + frame.rv]
                                 a0 = 0
                                 op = mem64[stack + frame.lbl_h]
                                 a1 = mem32[op + defs.Sym.type_id]
-                                invoke emit_shift_t0
+                                invoke shift_t0
                                 goto .ident_store
                             end
                         elseif s_aux3 == defs.TK_SHR_EQ then
@@ -4089,12 +4014,12 @@ emit_stmt:
                                 mem64[stack + frame.rv] = r0
                                 op = mem64[stack + frame.lbl_h]
                                 a0 = mem32[op + defs.Sym.slot]
-                                invoke emit_load_slot_t0
+                                invoke load_slot_t0
                                 a2 = mem64[stack + frame.rv]
                                 a0 = 1
                                 op = mem64[stack + frame.lbl_h]
                                 a1 = mem32[op + defs.Sym.type_id]
-                                invoke emit_shift_t0
+                                invoke shift_t0
                                 goto .ident_store
                             end
                         end
@@ -4107,22 +4032,22 @@ emit_stmt:
                             // Load local directly into t0
                             op = mem64[stack + frame.lbl_h]
                             a0 = mem32[op + defs.Sym.slot]
-                            invoke emit_load_slot_t0
+                            invoke load_slot_t0
 
                             kind = mem64[stack + frame.rk]
                             if kind == 1 then
                                 // Immediate RHS: skip integer small-imm fast path for float types
                                 op = mem64[stack + frame.lbl_h]
                                 a0 = mem32[op + defs.Sym.type_id]
-                                invoke type_ptr
+                                invoke sema.type_ptr
                                 kind = mem32[r0 + defs.TypeDesc.kind]
                                 if kind == defs.TY_FLOAT then
                                     a0 = mem64[stack + frame.rv]
-                                    invoke emit_load_imm_t1
+                                    invoke load_imm_t1
                                     op = mem64[stack + frame.lbl_h]
                                     a1 = mem32[op + defs.Sym.type_id]
                                     a0 := s_aux3
-                                    invoke emit_compound_op
+                                    invoke compound_op
                                 else
                                 op = 4095
                                 kind = mem64[stack + frame.rv]
@@ -4137,14 +4062,14 @@ emit_stmt:
                                         end
                                         op = mem64[stack + frame.lbl_h]
                                         a0 = mem32[op + defs.Sym.type_id]
-                                        invoke emit_normalize_t0
+                                        invoke normalize_t0
                                     else
                                         a0 = mem64[stack + frame.rv]
-                                        invoke emit_load_imm_t1
+                                        invoke load_imm_t1
                                         op = mem64[stack + frame.lbl_h]
                                         a1 = mem32[op + defs.Sym.type_id]
                                         a0 := s_aux3
-                                        invoke emit_compound_op
+                                        invoke compound_op
                                     end
                                 elseif s_aux3 == defs.TK_MINUS_EQ then
                                     if kind <=u op then
@@ -4157,52 +4082,52 @@ emit_stmt:
                                         end
                                         op = mem64[stack + frame.lbl_h]
                                         a0 = mem32[op + defs.Sym.type_id]
-                                        invoke emit_normalize_t0
+                                        invoke normalize_t0
                                     else
                                         a0 = mem64[stack + frame.rv]
-                                        invoke emit_load_imm_t1
+                                        invoke load_imm_t1
                                         op = mem64[stack + frame.lbl_h]
                                         a1 = mem32[op + defs.Sym.type_id]
                                         a0 := s_aux3
-                                        invoke emit_compound_op
+                                        invoke compound_op
                                     end
                                 else
                                     a0 = mem64[stack + frame.rv]
-                                    invoke emit_load_imm_t1
+                                    invoke load_imm_t1
                                     op = mem64[stack + frame.lbl_h]
                                     a1 = mem32[op + defs.Sym.type_id]
                                     a0 := s_aux3
-                                    invoke emit_compound_op
+                                    invoke compound_op
                                 end
                                 end
                             else
                                 // Scalar local/param RHS -> load directly into t1
                                 a0 = mem64[stack + frame.rv]
-                                invoke emit_load_slot_t1
+                                invoke load_slot_t1
                                 op = mem64[stack + frame.lbl_h]
                                 a1 = mem32[op + defs.Sym.type_id]
                                 a0 := s_aux3
-                                invoke emit_compound_op
+                                invoke compound_op
                             end
                         else
                             a0 := s_aux2
                             a1 := s_depth
-                            invoke emit_expr
+                            invoke expr
                             addr.near @a0, s_t1_mov_t0
                             invoke sys.out_cstr
                             op = mem64[stack + frame.lbl_h]
                             a0 = mem32[op + defs.Sym.slot]
-                            invoke emit_load_slot_t0
+                            invoke load_slot_t0
                             op = mem64[stack + frame.lbl_h]
                             a1 = mem32[op + defs.Sym.type_id]
                             a0 := s_aux3
-                            invoke emit_compound_op
+                            invoke compound_op
                         end
                     end
                 .ident_store:
                     op = mem64[stack + frame.lbl_h]
                     a0 = mem32[op + defs.Sym.slot]
-                    invoke emit_store_slot_t0
+                    invoke store_slot_t0
                 else
                     // General memory lvalue (p.*, p.field, p[i])
                     a0 = mem32[r0 + defs.AstNode.type_id]
@@ -4210,7 +4135,7 @@ emit_stmt:
 
                     a0 := s_aux
                     a1 := s_depth
-                    invoke emit_addr
+                    invoke addr_expr
                     addr.near @a0, s_spill_e
                     invoke sys.out_cstr
                     a0 := s_depth
@@ -4220,18 +4145,18 @@ emit_stmt:
 
                     if s_aux3 == defs.TK_EQ then
                         a0 := s_aux2
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         kind = mem32[r0 + defs.AstNode.kind]
                         if kind == defs.NK_RECORD_LIT then
                             a0 := s_aux2
                             a1 := s_depth
-                            invoke emit_record_init
+                            invoke record_init
                             goto .done
                         end
                         a0 := s_aux2
                         a1 := s_depth
                         a1 += 1
-                        invoke emit_expr
+                        invoke expr
                     else
                         if s_aux3 == defs.TK_SHL_EQ then
                             a0 := s_aux2
@@ -4245,11 +4170,11 @@ emit_stmt:
                                 addr.near @a0, s_rbrack_nl
                                 invoke sys.out_cstr
                                 a0 = mem64[stack + frame.lbl_h]
-                                invoke emit_load_typed_t0
+                                invoke load_typed_t0
                                 a2 = mem64[stack + frame.rv]
                                 a0 = 0
                                 a1 = mem64[stack + frame.lbl_h]
-                                invoke emit_shift_t0
+                                invoke shift_t0
                                 goto .mem_store
                             end
                         elseif s_aux3 == defs.TK_SHR_EQ then
@@ -4264,11 +4189,11 @@ emit_stmt:
                                 addr.near @a0, s_rbrack_nl
                                 invoke sys.out_cstr
                                 a0 = mem64[stack + frame.lbl_h]
-                                invoke emit_load_typed_t0
+                                invoke load_typed_t0
                                 a2 = mem64[stack + frame.rv]
                                 a0 = 1
                                 a1 = mem64[stack + frame.lbl_h]
-                                invoke emit_shift_t0
+                                invoke shift_t0
                                 goto .mem_store
                             end
                         end
@@ -4280,19 +4205,19 @@ emit_stmt:
                         if kind ~= 0 then
                             // t0 already holds the lvalue address; load old value into t0
                             a0 = mem64[stack + frame.lbl_h]
-                            invoke emit_load_typed_t0
+                            invoke load_typed_t0
 
                             kind = mem64[stack + frame.rk]
                             if kind == 1 then
                                 a0 = mem64[stack + frame.lbl_h]
-                                invoke type_ptr
+                                invoke sema.type_ptr
                                 kind = mem32[r0 + defs.TypeDesc.kind]
                                 if kind == defs.TY_FLOAT then
                                     a0 = mem64[stack + frame.rv]
-                                    invoke emit_load_imm_t1
+                                    invoke load_imm_t1
                                     a0 := s_aux3
                                     a1 = mem64[stack + frame.lbl_h]
-                                    invoke emit_compound_op
+                                    invoke compound_op
                                 else
                                 op = 4095
                                 kind = mem64[stack + frame.rv]
@@ -4306,13 +4231,13 @@ emit_stmt:
                                             invoke sys.out_nl
                                         end
                                         a0 = mem64[stack + frame.lbl_h]
-                                        invoke emit_normalize_t0
+                                        invoke normalize_t0
                                     else
                                         a0 = mem64[stack + frame.rv]
-                                        invoke emit_load_imm_t1
+                                        invoke load_imm_t1
                                         a0 := s_aux3
                                         a1 = mem64[stack + frame.lbl_h]
-                                        invoke emit_compound_op
+                                        invoke compound_op
                                     end
                                 elseif s_aux3 == defs.TK_MINUS_EQ then
                                     if kind <=u op then
@@ -4324,34 +4249,34 @@ emit_stmt:
                                             invoke sys.out_nl
                                         end
                                         a0 = mem64[stack + frame.lbl_h]
-                                        invoke emit_normalize_t0
+                                        invoke normalize_t0
                                     else
                                         a0 = mem64[stack + frame.rv]
-                                        invoke emit_load_imm_t1
+                                        invoke load_imm_t1
                                         a0 := s_aux3
                                         a1 = mem64[stack + frame.lbl_h]
-                                        invoke emit_compound_op
+                                        invoke compound_op
                                     end
                                 else
                                     a0 = mem64[stack + frame.rv]
-                                    invoke emit_load_imm_t1
+                                    invoke load_imm_t1
                                     a0 := s_aux3
                                     a1 = mem64[stack + frame.lbl_h]
-                                    invoke emit_compound_op
+                                    invoke compound_op
                                 end
                                 end
                             else
                                 a0 = mem64[stack + frame.rv]
-                                invoke emit_load_slot_t1
+                                invoke load_slot_t1
                                 a0 := s_aux3
                                 a1 = mem64[stack + frame.lbl_h]
-                                invoke emit_compound_op
+                                invoke compound_op
                             end
                         else
                             a0 := s_aux2
                             a1 := s_depth
                             a1 += 1
-                            invoke emit_expr
+                            invoke expr
                             addr.near @a0, s_spill_e
                             invoke sys.out_cstr
                             a0 := s_depth
@@ -4367,7 +4292,7 @@ emit_stmt:
                             addr.near @a0, s_rbrack_nl
                             invoke sys.out_cstr
                             a0 = mem64[stack + frame.lbl_h]
-                            invoke emit_load_typed_t0
+                            invoke load_typed_t0
 
                             addr.near @a0, s_reload_t1_e
                             invoke sys.out_cstr
@@ -4379,7 +4304,7 @@ emit_stmt:
 
                             a0 := s_aux3
                             a1 = mem64[stack + frame.lbl_h]
-                            invoke emit_compound_op
+                            invoke compound_op
                         end
                     end
 
@@ -4391,7 +4316,7 @@ emit_stmt:
                     addr.near @a0, s_rbrack_nl
                     invoke sys.out_cstr
                     a0 = mem64[stack + frame.lbl_h]
-                    invoke emit_store_typed_t1_t0
+                    invoke store_typed_t1_t0
                 end
                 goto .done
             end
@@ -4401,11 +4326,11 @@ emit_stmt:
                 a1 := s_depth
                 a2 = 0
                 a3 = 0
-                invoke emit_cond_branch
+                invoke cond_branch
                 a0 = mem32[s_np + defs.AstNode.b]
                 a1 := s_depth
                 a2 = mem64[stack + frame.is_tail]
-                invoke emit_stmt
+                invoke stmt
                 s_aux = mem32[s_np + defs.AstNode.c]
                 if s_aux ~= 0 then
                     addr.near @a0, s_else_nl
@@ -4413,7 +4338,7 @@ emit_stmt:
                     a0 := s_aux
                     a1 := s_depth
                     a2 = mem64[stack + frame.is_tail]
-                    invoke emit_stmt
+                    invoke stmt
                 end
                 addr.near @a0, s_end_nl
                 invoke sys.out_cstr
@@ -4449,13 +4374,13 @@ emit_stmt:
                 a1 := s_depth
                 a2 = 1
                 a3 = mem64[stack + frame.lbl_e]
-                invoke emit_cond_branch
+                invoke cond_branch
 
                 // body (not in tail position)
                 a0 = mem32[s_np + defs.AstNode.b]
                 a1 := s_depth
                 a2 = 0
-                invoke emit_stmt
+                invoke stmt
 
                 // goto .L<head>
                 addr.near @a0, s_goto_l
@@ -4488,21 +4413,21 @@ emit_stmt:
                 mem64[stack + frame.lbl_e] = r0
 
                 a0 = mem32[s_np + defs.AstNode.d]
-                invoke sym_ptr
+                invoke sema.sym_ptr
                 s_aux = mem32[r0 + defs.Sym.slot]     // loop var slot
                 s_aux2 = mem32[r0 + defs.Sym.type_id] // loop var type_id
 
                 // Evaluate lo -> slot
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
-                invoke emit_expr
+                invoke expr
                 a0 := s_aux
-                invoke emit_store_slot_t0
+                invoke store_slot_t0
 
                 // Evaluate hi -> frame.e<depth>
                 a0 = mem32[s_np + defs.AstNode.b]
                 a1 := s_depth
-                invoke emit_expr
+                invoke expr
                 addr.near @a0, s_spill_e
                 invoke sys.out_cstr
                 a0 := s_depth
@@ -4530,7 +4455,7 @@ emit_stmt:
 
                 // t0 = slot, t1 = frame.e<depth>
                 a0 := s_aux
-                invoke emit_load_slot_t0
+                invoke load_slot_t0
 
                 addr.near @a0, s_reload_t1_e
                 invoke sys.out_cstr
@@ -4541,7 +4466,7 @@ emit_stmt:
 
                 // Exit if t0 >= hi (signed or unsigned)
                 a0 := s_aux2
-                invoke type_ptr
+                invoke sema.type_ptr
                 kind = mem32[r0 + defs.TypeDesc.kind]
                 if kind == defs.TY_INT then
                     addr.near @a0, s_if_ges_goto
@@ -4560,7 +4485,7 @@ emit_stmt:
                 a1 := s_depth
                 a1 += 1
                 a2 = 0
-                invoke emit_stmt
+                invoke stmt
 
                 // .L<cont>: increment loop var
                 addr.near @a0, s_lbl_def
@@ -4571,13 +4496,13 @@ emit_stmt:
                 invoke sys.out_cstr
 
                 a0 := s_aux
-                invoke emit_load_slot_t0
+                invoke load_slot_t0
                 addr.near @a0, s_t0_inc
                 invoke sys.out_cstr
                 a0 := s_aux2
-                invoke emit_normalize_t0
+                invoke normalize_t0
                 a0 := s_aux
-                invoke emit_store_slot_t0
+                invoke store_slot_t0
 
                 // goto .L<head>
                 addr.near @a0, s_goto_l
@@ -4626,7 +4551,7 @@ emit_stmt:
                     if s_aux2 ~= 0 then
                         a0 := s_aux
                         a1 := s_depth
-                        invoke emit_expr
+                        invoke expr
                         addr.near @a0, s_spill_e
                         invoke sys.out_cstr
                         a0 := s_depth
@@ -4636,7 +4561,7 @@ emit_stmt:
                         a0 := s_aux2
                         a1 := s_depth
                         a1 += 1
-                        invoke emit_expr
+                        invoke expr
                         addr.near @a0, s_r1_mov_t0
                         invoke sys.out_cstr
                         addr.near @a0, s_reload_r0_e
@@ -4647,16 +4572,16 @@ emit_stmt:
                         invoke sys.out_cstr
                     else
                         a0 := s_aux
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         kind = mem32[r0 + defs.AstNode.kind]
                         if kind == defs.NK_CALL then
                             a0 := s_aux
                             a1 := s_depth
-                            invoke emit_call_raw
+                            invoke call_raw
                         else
                             a0 := s_aux
                             a1 := s_depth
-                            invoke emit_expr
+                            invoke expr
                             addr.near @a0, s_r0_mov_t0
                             invoke sys.out_cstr
                         end
@@ -4671,10 +4596,170 @@ emit_stmt:
             end
 
             if kind == defs.NK_MATCH then
-                // Evaluate selector once -> spill to frame.e<depth>
+                // Check if all arm patterns are within portable Kyogre `match` range (0..4095)
+                s_aux = mem32[s_np + defs.AstNode.b]    // cur NK_WHEN_ARM
+                s_aux3 = 0                              // arm_cnt
+                kind = 1
+                mem64[stack + frame.rk] = kind          // can_match = 1
+                while s_aux ~= 0 do
+                    s_aux3 += 1
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    s_aux2 = mem32[r0 + defs.AstNode.a] // first label
+                    while s_aux2 ~= 0 do
+                        a0 := s_aux2
+                        invoke parser.node_ptr
+                        kind = mem64[r0 + defs.AstNode.val]
+                        if kind >u 4095 then
+                            kind = 0
+                            mem64[stack + frame.rk] = kind
+                        end
+                        s_aux2 = mem32[r0 + defs.AstNode.next]
+                    end
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    s_aux = mem32[r0 + defs.AstNode.next]
+                end
+
+                kind = mem64[stack + frame.rk]
+                if kind ~= 0 then
+                    if s_aux3 ~= 0 then
+                        // Fast path: emit native Kyogre `match t0` / `when ... goto .L<arm>`
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 := s_depth
+                        invoke expr
+
+                        // Reserve arm_cnt consecutive labels for arm bodies: base_lbl .. base_lbl + arm_cnt - 1
+                        kind = mem64[state + defs.State.next_lbl]
+                        mem64[stack + frame.lbl_c] = kind
+                        op := kind
+                        op += s_aux3
+                        mem64[state + defs.State.next_lbl] = op
+
+                        invoke alloc_lbl
+                        mem64[stack + frame.lbl_e] = r0     // match end label
+                        a0 = mem32[s_np + defs.AstNode.c]
+                        if a0 ~= 0 then
+                            invoke alloc_lbl
+                            mem64[stack + frame.lbl_h] = r0 // else label
+                        else
+                            kind = mem64[stack + frame.lbl_e]
+                            mem64[stack + frame.lbl_h] = kind
+                        end
+
+                        addr.near @a0, s_match_t0
+                        invoke sys.out_cstr
+
+                        // Emit `when v0, v1 goto .L<base_lbl + i>` for each arm
+                        s_aux = mem32[s_np + defs.AstNode.b]
+                        s_aux3 = mem64[stack + frame.lbl_c] // cur arm label
+                        while s_aux ~= 0 do
+                            addr.near @a0, s_when_pfx
+                            invoke sys.out_cstr
+                            a0 := s_aux
+                            invoke parser.node_ptr
+                            s_aux2 = mem32[r0 + defs.AstNode.a]
+                            kind = 0
+                            mem64[stack + frame.rv] = kind  // label index within arm
+                            while s_aux2 ~= 0 do
+                                kind = mem64[stack + frame.rv]
+                                if kind ~= 0 then
+                                    kind += 1
+                                    mem64[stack + frame.rv] = kind
+                                    addr.near @a0, s_comma_sp
+                                    invoke sys.out_cstr
+                                else
+                                    kind = 1
+                                    mem64[stack + frame.rv] = kind
+                                end
+                                a0 := s_aux2
+                                invoke parser.node_ptr
+                                a0 = mem64[r0 + defs.AstNode.val]
+                                invoke sys.out_u64
+                                a0 := s_aux2
+                                invoke parser.node_ptr
+                                s_aux2 = mem32[r0 + defs.AstNode.next]
+                            end
+                            addr.near @a0, s_when_goto_l
+                            invoke sys.out_cstr
+                            a0 := s_aux3
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+
+                            s_aux3 += 1
+                            a0 := s_aux
+                            invoke parser.node_ptr
+                            s_aux = mem32[r0 + defs.AstNode.next]
+                        end
+
+                        addr.near @a0, s_else_goto_l
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.lbl_h]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        addr.near @a0, s_end_nl
+                        invoke sys.out_cstr
+
+                        // Emit arm bodies
+                        s_aux = mem32[s_np + defs.AstNode.b]
+                        s_aux3 = mem64[stack + frame.lbl_c]
+                        while s_aux ~= 0 do
+                            addr.near @a0, s_lbl_def
+                            invoke sys.out_cstr
+                            a0 := s_aux3
+                            invoke sys.out_u64
+                            addr.near @a0, s_colon_nl
+                            invoke sys.out_cstr
+
+                            a0 := s_aux
+                            invoke parser.node_ptr
+                            a0 = mem32[r0 + defs.AstNode.b]
+                            a1 := s_depth
+                            a2 = mem64[stack + frame.is_tail]
+                            invoke stmt
+
+                            addr.near @a0, s_goto_l
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.lbl_e]
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+
+                            s_aux3 += 1
+                            a0 := s_aux
+                            invoke parser.node_ptr
+                            s_aux = mem32[r0 + defs.AstNode.next]
+                        end
+
+                        // Optional else block
+                        a0 = mem32[s_np + defs.AstNode.c]
+                        if a0 ~= 0 then
+                            addr.near @a0, s_lbl_def
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.lbl_h]
+                            invoke sys.out_u64
+                            addr.near @a0, s_colon_nl
+                            invoke sys.out_cstr
+                            a0 = mem32[s_np + defs.AstNode.c]
+                            a1 := s_depth
+                            a2 = mem64[stack + frame.is_tail]
+                            invoke stmt
+                        end
+
+                        // .L<end>:
+                        addr.near @a0, s_lbl_def
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.lbl_e]
+                        invoke sys.out_u64
+                        addr.near @a0, s_colon_nl
+                        invoke sys.out_cstr
+                        goto .done
+                    end
+                end
+
+                // Fallback path (negative or >4095 patterns): evaluate selector once -> spill to frame.e<depth>
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
-                invoke emit_expr
+                invoke expr
                 addr.near @a0, s_spill_e
                 invoke sys.out_cstr
                 a0 := s_depth
@@ -4688,7 +4773,7 @@ emit_stmt:
                 s_aux = mem32[s_np + defs.AstNode.b] // cur NK_WHEN_ARM
                 while s_aux ~= 0 do
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux2 = mem32[r0 + defs.AstNode.a] // first label
                     s_aux3 = mem32[r0 + defs.AstNode.b] // arm body
 
@@ -4705,12 +4790,12 @@ emit_stmt:
 
                     // Check single-label vs multi-label arm
                     a0 := s_aux2
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     op = mem32[r0 + defs.AstNode.next]
                     if op == 0 then
                         // Single label: if t0 ~= val then goto .L<next> end
                         a0 = mem64[r0 + defs.AstNode.val]
-                        invoke emit_load_imm_t1
+                        invoke load_imm_t1
                         addr.near @a0, s_if_neq_goto
                         invoke sys.out_cstr
                         a0 = mem64[stack + frame.lbl_h]
@@ -4724,9 +4809,9 @@ emit_stmt:
                         mem64[stack + frame.lbl_c] = r0 // body label
                         while s_aux2 ~= 0 do
                             a0 := s_aux2
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             a0 = mem64[r0 + defs.AstNode.val]
-                            invoke emit_load_imm_t1
+                            invoke load_imm_t1
                             addr.near @a0, s_if_eq_goto
                             invoke sys.out_cstr
                             a0 = mem64[stack + frame.lbl_c]
@@ -4735,7 +4820,7 @@ emit_stmt:
                             addr.near @a0, s_end_nl
                             invoke sys.out_cstr
                             a0 := s_aux2
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             s_aux2 = mem32[r0 + defs.AstNode.next]
                         end
                         addr.near @a0, s_goto_l
@@ -4755,7 +4840,7 @@ emit_stmt:
                     a0 := s_aux3
                     a1 := s_depth
                     a2 = mem64[stack + frame.is_tail]
-                    invoke emit_stmt
+                    invoke stmt
 
                     addr.near @a0, s_goto_l
                     invoke sys.out_cstr
@@ -4771,7 +4856,7 @@ emit_stmt:
                     invoke sys.out_cstr
 
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux = mem32[r0 + defs.AstNode.next]
                 end
 
@@ -4780,7 +4865,7 @@ emit_stmt:
                 if a0 ~= 0 then
                     a1 := s_depth
                     a2 = mem64[stack + frame.is_tail]
-                    invoke emit_stmt
+                    invoke stmt
                 end
 
                 // .L<end>:
@@ -4799,12 +4884,12 @@ emit_stmt:
                     a0 = mem32[s_np + defs.AstNode.b]
                     a1 := s_depth
                     a2 = mem64[stack + frame.is_tail]
-                    invoke emit_stmt
+                    invoke stmt
                 elseif op == 2 then
                     a0 = mem32[s_np + defs.AstNode.c]
                     a1 := s_depth
                     a2 = mem64[stack + frame.is_tail]
-                    invoke emit_stmt
+                    invoke stmt
                 end
                 goto .done
             end
@@ -4813,12 +4898,12 @@ emit_stmt:
                 s_aux = mem32[s_np + defs.AstNode.d]
                 while s_aux ~= 0 do
                     a0 := s_aux
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_aux2 = mem32[r0 + defs.AstNode.next]
                     a0 := s_aux
                     a1 := s_depth
                     a2 = 0
-                    invoke emit_stmt
+                    invoke stmt
                     s_aux := s_aux2
                 end
                 goto .done
@@ -4827,7 +4912,7 @@ emit_stmt:
             if kind == defs.NK_EXPR_STMT then
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
-                invoke emit_expr
+                invoke expr
             end
         .done:
         end
@@ -4835,14 +4920,14 @@ emit_stmt:
     end
 
 // Helper: emit compound ALU op `t0 <op>= t1` + normalize
-contract emit_compound_op
+contract compound_op
     inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_compound_op:
+compound_op:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_op @ abi.s0, s_tid @ abi.s1, kind @ abi.t0
@@ -4850,14 +4935,15 @@ emit_compound_op:
             s_op := a0
             s_tid := a1
             a0 := s_tid
-            invoke type_ptr
+            invoke sema.type_ptr
             kind = mem32[r0 + defs.TypeDesc.kind]
             if kind == defs.TY_FLOAT then
-                if s_op == defs.TK_PLUS_EQ then
+                match s_op
+                when defs.TK_PLUS_EQ then
                     a0 = defs.OP_ADD
-                elseif s_op == defs.TK_MINUS_EQ then
+                when defs.TK_MINUS_EQ then
                     a0 = defs.OP_SUB
-                elseif s_op == defs.TK_STAR_EQ then
+                when defs.TK_STAR_EQ then
                     a0 = defs.OP_MUL
                 else
                     a0 = defs.OP_DIV
@@ -4867,41 +4953,42 @@ emit_compound_op:
                 else
                     a1 = 0
                 end
-                invoke emit_fp_binop
+                invoke fp_binop
                 goto .done
             end
-            if s_op == defs.TK_PLUS_EQ then
+            match s_op
+            when defs.TK_PLUS_EQ then
                 addr.near @a0, s_t0_add_t1
                 invoke sys.out_cstr
                 a0 := s_tid
-                invoke emit_normalize_t0
-            elseif s_op == defs.TK_MINUS_EQ then
+                invoke normalize_t0
+            when defs.TK_MINUS_EQ then
                 addr.near @a0, s_t0_sub_t1
                 invoke sys.out_cstr
                 a0 := s_tid
-                invoke emit_normalize_t0
-            elseif s_op == defs.TK_STAR_EQ then
+                invoke normalize_t0
+            when defs.TK_STAR_EQ then
                 addr.near @a0, s_t0_mul_t1
                 invoke sys.out_cstr
                 a0 := s_tid
-                invoke emit_normalize_t0
-            elseif s_op == defs.TK_AMP_EQ then
+                invoke normalize_t0
+            when defs.TK_AMP_EQ then
                 addr.near @a0, s_t0_and_t1
                 invoke sys.out_cstr
-            elseif s_op == defs.TK_PIPE_EQ then
+            when defs.TK_PIPE_EQ then
                 addr.near @a0, s_t0_or_t1
                 invoke sys.out_cstr
-            elseif s_op == defs.TK_CARET_EQ then
+            when defs.TK_CARET_EQ then
                 addr.near @a0, s_t0_xor_t1
                 invoke sys.out_cstr
-            elseif s_op == defs.TK_SHL_EQ then
+            when defs.TK_SHL_EQ then
                 a0 = 0
                 a1 := s_tid
-                invoke emit_var_shift_t0_t1
-            elseif s_op == defs.TK_SHR_EQ then
+                invoke var_shift_t0_t1
+            when defs.TK_SHR_EQ then
                 a0 = 1
                 a1 := s_tid
-                invoke emit_var_shift_t0_t1
+                invoke var_shift_t0_t1
             end
         .done:
         end
@@ -4910,32 +4997,32 @@ emit_compound_op:
 
 // ---- Top-Level Struct & Function Emitters ----
 
-contract emit_struct
+contract struct_decl
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_struct:
+struct_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_sym @ abi.s1, s_cur @ abi.s2, s_fp @ abi.s3, s_td @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ftid: u64), align 16
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             a0 = mem32[s_np + defs.AstNode.d]
-            invoke sym_ptr
+            invoke sema.sym_ptr
             s_sym := r0
             a0 = mem32[s_sym + defs.Sym.type_id]
-            invoke type_ptr
+            invoke sema.type_ptr
             s_td := r0
 
             // struct <Name>, layout=c
             addr.near @a0, s_struct_pfx
             invoke sys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
-            invoke emit_sym_name
+            invoke sym_name
             addr.near @a0, s_layout_c
             invoke sys.out_cstr
 
@@ -4943,7 +5030,7 @@ emit_struct:
             s_cur = mem32[s_np + defs.AstNode.a]
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_fp := r0
                 addr.near @a0, s_ind4
                 invoke sys.out_cstr
@@ -4955,13 +5042,13 @@ emit_struct:
                 a0 = mem32[s_fp + defs.AstNode.type_id]
                 if a0 == 0 then
                     a0 = mem32[s_fp + defs.AstNode.a]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.type_id]
                 end
                 mem64[stack + frame.ftid] = a0
-                invoke emit_kyogre_type
+                invoke kyogre_type
                 a0 = mem64[stack + frame.ftid]
-                invoke type_ptr
+                invoke sema.type_ptr
                 a1 = mem32[r0 + defs.TypeDesc.kind]
                 a0 = mem64[stack + frame.ftid]
                 if a1 == defs.TY_UINT then
@@ -4969,13 +5056,13 @@ emit_struct:
                         addr.near @a0, s_hydro_cmt
                         invoke sys.out_cstr
                         a0 = mem64[stack + frame.ftid]
-                        invoke emit_hydro_type
+                        invoke hydro_type
                     end
                 elseif a1 ~= defs.TY_STRUCT then
                     addr.near @a0, s_hydro_cmt
                     invoke sys.out_cstr
                     a0 = mem64[stack + frame.ftid]
-                    invoke emit_hydro_type
+                    invoke hydro_type
                 end
                 invoke sys.out_nl
                 s_cur = mem32[s_fp + defs.AstNode.next]
@@ -4988,7 +5075,7 @@ emit_struct:
             addr.near @a0, s_assert_pfx
             invoke sys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
-            invoke emit_sym_name
+            invoke sym_name
             addr.near @a0, s_dot_size_eq
             invoke sys.out_cstr
             a0 = mem32[s_td + defs.TypeDesc.size]
@@ -4999,12 +5086,12 @@ emit_struct:
             s_cur = mem32[s_np + defs.AstNode.a]
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_fp := r0
                 addr.near @a0, s_assert_pfx
                 invoke sys.out_cstr
                 a0 = mem32[s_np + defs.AstNode.d]
-                invoke emit_sym_name
+                invoke sym_name
                 a0 = 46 // '.'
                 invoke sys.out_ch
                 a0 = mem64[s_fp + defs.AstNode.ptr]
@@ -5022,23 +5109,23 @@ emit_struct:
         ret
     end
 
-contract emit_func_contract
+contract func_contract
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_func_contract:
+func_contract:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_sym @ abi.s0, s_i @ abi.s1, s_n @ abi.s2, s_np @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_i = mem32[s_np + defs.AstNode.d]
             a0 := s_i
-            invoke sym_ptr
+            invoke sema.sym_ptr
             s_sym := r0
 
             // Auto-emit `// hydro: function <name_or_Type.method>(...)[: ret]` for exported functions
@@ -5050,7 +5137,7 @@ emit_func_contract:
                 a0 = mem32[s_sym + defs.Sym.kind]
                 if a0 == defs.SYMK_METHOD then
                     a0 = mem32[s_sym + defs.Sym.slot]
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     a1 = mem64[r0 + defs.Sym.name_len]
                     a0 = mem64[r0 + defs.Sym.name_ptr]
                     invoke sys.out_bytes
@@ -5072,7 +5159,7 @@ emit_func_contract:
                         invoke sys.out_cstr
                     end
                     a0 := s_n
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_n := r0
                     a1 = mem64[s_n + defs.AstNode.len]
                     a0 = mem64[s_n + defs.AstNode.ptr]
@@ -5080,7 +5167,7 @@ emit_func_contract:
                     addr.near @a0, s_colon_sp
                     invoke sys.out_cstr
                     a0 = mem32[s_n + defs.AstNode.type_id]
-                    invoke emit_hydro_type
+                    invoke hydro_type
                     s_n = mem32[s_n + defs.AstNode.next]
                     s_i = 1
                 end
@@ -5097,16 +5184,16 @@ emit_func_contract:
                         a0 = 40 // '('
                         invoke sys.out_ch
                         a0 = mem32[s_sym + defs.Sym.type_id]
-                        invoke emit_hydro_type
+                        invoke hydro_type
                         addr.near @a0, s_comma_sp
                         invoke sys.out_cstr
                         a0 := s_n
-                        invoke emit_hydro_type
+                        invoke hydro_type
                         a0 = 41 // ')'
                         invoke sys.out_ch
                     else
                         a0 = mem32[s_sym + defs.Sym.type_id]
-                        invoke emit_hydro_type
+                        invoke hydro_type
                     end
                 end
                 invoke sys.out_nl
@@ -5117,7 +5204,7 @@ emit_func_contract:
             addr.near @a0, s_contract_pfx
             invoke sys.out_cstr
             a0 := s_i
-            invoke emit_sym_name
+            invoke sym_name
             invoke sys.out_nl
 
             // inputs
@@ -5162,7 +5249,7 @@ emit_func_contract:
             // - Directly or transitively calls extern/wide-clobber func -> abi.volatile_gp, flags
             // - Pure portable Hydro (or calls tight-contract .asm imports) -> tight GP set
             a0 = mem64[state + defs.State.root_node]
-            invoke node_ptr
+            invoke parser.node_ptr
             s_i = mem32[r0 + defs.AstNode.flags]
             s_i &= defs.NFLG_USES_FP
             if s_i ~= 0 then
@@ -5181,24 +5268,24 @@ emit_func_contract:
         ret
     end
 
-contract emit_func_body
+contract func_body
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_func_body:
+func_body:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_id @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64), align 16
             s_id := a0
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             a0 = mem32[s_np + defs.AstNode.d]
-            invoke sym_ptr
+            invoke sema.sym_ptr
             s_sym := r0
             mem64[state + defs.State.cur_fn_node] = s_id
 
@@ -5214,7 +5301,7 @@ emit_func_body:
             addr.near @a0, s_align4
             invoke sys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
-            invoke emit_sym_name
+            invoke sym_name
             addr.near @a0, s_colon_nl
             invoke sys.out_cstr
 
@@ -5267,11 +5354,11 @@ emit_func_body:
                     tmp2 = mem64[stack + frame.slot_tbl]
                     tmp += tmp2
                     tmp2 = 0
-                    mem64[tmp + SLOT_OFF_SIZE] = tmp2
-                    mem64[tmp + SLOT_OFF_FLAGS] = tmp2
-                    mem64[tmp + SLOT_OFF_SCORE] = tmp2
+                    mem64[tmp + SlotInfo.size] = tmp2
+                    mem64[tmp + SlotInfo.flags] = tmp2
+                    mem64[tmp + SlotInfo.score] = tmp2
                     tmp2 -= 1
-                    mem64[tmp + SLOT_OFF_REG] = tmp2
+                    mem64[tmp + SlotInfo.reg] = tmp2
                     s_i += 1
                 end
 
@@ -5279,14 +5366,14 @@ emit_func_body:
                 s_i = mem32[s_np + defs.AstNode.a]
                 while s_i ~= 0 do
                     a0 := s_i
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.d]
                     a1 = mem64[stack + frame.slot_tbl]
                     a2 = mem64[stack + frame.n_slots]
                     a3 = 1
                     invoke record_slot_decl
                     a0 := s_i
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_i = mem32[r0 + defs.AstNode.next]
                 end
 
@@ -5314,11 +5401,11 @@ emit_func_body:
                         tmp <<= 5
                         tmp2 = mem64[stack + frame.slot_tbl]
                         tmp += tmp2
-                        tmp2 = mem64[tmp + SLOT_OFF_REG]
+                        tmp2 = mem64[tmp + SlotInfo.reg]
                         if tmp2 >=u 5 then
-                            tmp2 = mem64[tmp + SLOT_OFF_FLAGS]
+                            tmp2 = mem64[tmp + SlotInfo.flags]
                             if tmp2 == 0 then
-                                tmp2 = mem64[tmp + SLOT_OFF_SCORE]
+                                tmp2 = mem64[tmp + SlotInfo.score]
                                 tmp = mem64[stack + frame.best_score]
                                 if tmp2 >u tmp then
                                     mem64[stack + frame.best_score] = tmp2
@@ -5338,7 +5425,7 @@ emit_func_body:
                     tmp <<= 5
                     tmp2 = mem64[stack + frame.slot_tbl]
                     tmp += tmp2
-                    mem64[tmp + SLOT_OFF_REG] = s_i
+                    mem64[tmp + SlotInfo.reg] = s_i
                     s_i += 1
                 end
             .prom_done:
@@ -5354,7 +5441,7 @@ emit_func_body:
                     tmp <<= 5
                     tmp2 = mem64[stack + frame.slot_tbl]
                     tmp += tmp2
-                    tmp2 = mem64[tmp + SLOT_OFF_REG]
+                    tmp2 = mem64[tmp + SlotInfo.reg]
                     if tmp2 >=u 5 then
                         s_n += 1
                     end
@@ -5477,7 +5564,7 @@ emit_func_body:
                         tmp <<= 5
                         tmp2 = mem64[stack + frame.slot_tbl]
                         tmp += tmp2
-                        tmp2 = mem64[tmp + SLOT_OFF_REG]
+                        tmp2 = mem64[tmp + SlotInfo.reg]
                         if tmp2 >=u 5 then
                             tmp = mem64[stack + frame.tmp_val]
                             if tmp ~= 0 then
@@ -5495,7 +5582,7 @@ emit_func_body:
                             tmp <<= 5
                             tmp2 = mem64[stack + frame.slot_tbl]
                             tmp += tmp2
-                            tmp = mem64[tmp + SLOT_OFF_SIZE]
+                            tmp = mem64[tmp + SlotInfo.size]
                             if tmp >u 8 then
                                 tmp += 7
                                 tmp >>= 3
@@ -5550,15 +5637,15 @@ emit_func_body:
             s_n = 0
             while s_i ~= 0 do
                 a0 := s_i
-                invoke node_ptr
+                invoke parser.node_ptr
                 a0 = mem32[r0 + defs.AstNode.d]
-                invoke sym_ptr
+                invoke sema.sym_ptr
                 a0 = mem32[r0 + defs.Sym.slot]
                 a1 := s_n
-                invoke emit_store_slot_arg
+                invoke store_slot_arg
 
                 a0 := s_i
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_i = mem32[r0 + defs.AstNode.next]
                 s_n += 1
             end
@@ -5567,7 +5654,7 @@ emit_func_body:
             a0 = mem32[s_np + defs.AstNode.c]
             a1 = 0
             a2 = 1
-            invoke emit_stmt
+            invoke stmt
 
             // Clear active slot table (reusable slot_scratch stays owned by State)
             tmp = 0
@@ -5586,38 +5673,38 @@ emit_func_body:
         ret
     end
 
-contract emit_func
+contract func
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_func:
+func:
     do
         let a0 @ abi.arg0, s_id @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_id := a0
-            invoke emit_func_contract
+            invoke func_contract
             a0 := s_id
-            invoke emit_func_body
+            invoke func_body
         end
         ret
     end
 
-contract emit_import
+contract import_decl
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_import:
+import_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let s_np @ abi.s0, s_ptr @ abi.s1, s_len @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             addr.near @a0, s_import_pfx
             invoke sys.out_cstr
@@ -5649,7 +5736,7 @@ emit_import:
             invoke sys.out_cstr
             a0 = mem32[s_np + defs.AstNode.a]
             if a0 ~= 0 then
-                invoke node_ptr
+                invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
                 invoke sys.out_bytes
@@ -5659,19 +5746,19 @@ emit_import:
         ret
     end
 
-contract emit_emit_decl
+contract shader_emit_decl
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_emit_decl:
+shader_emit_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0
         frame save abi.lr, abi.s0, align 16
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             addr.near @a0, s_emit_pfx
             invoke sys.out_cstr
@@ -5682,7 +5769,7 @@ emit_emit_decl:
             invoke sys.out_ch
             a0 = mem32[s_np + defs.AstNode.a]
             if a0 ~= 0 then
-                invoke node_ptr
+                invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
                 invoke sys.out_bytes
@@ -5692,28 +5779,28 @@ emit_emit_decl:
         ret
     end
 
-contract emit_enum
+contract enum_decl
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_enum:
+enum_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_sym @ abi.s1, s_cur @ abi.s2, s_vp @ abi.s3, s_signed @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             a0 = mem32[s_np + defs.AstNode.d]
-            invoke sym_ptr
+            invoke sema.sym_ptr
             s_sym := r0
             a0 = mem32[s_sym + defs.Sym.type_id]
-            invoke type_ptr
+            invoke sema.type_ptr
             a0 = mem32[r0 + defs.TypeDesc.count]
             s_vp := a0
-            invoke type_ptr
+            invoke sema.type_ptr
             s_signed = mem32[r0 + defs.TypeDesc.kind]
 
             // Exported enums emit `// hydro: enum <Name>: <IntType>` ... `// hydro: end`
@@ -5723,21 +5810,21 @@ emit_enum:
                 addr.near @a0, s_hydro_enum_pfx
                 invoke sys.out_cstr
                 a0 = mem32[s_np + defs.AstNode.d]
-                invoke emit_sym_name
+                invoke sym_name
                 addr.near @a0, s_colon_sp
                 invoke sys.out_cstr
                 a0 := s_vp
-                invoke emit_hydro_type
+                invoke hydro_type
                 invoke sys.out_nl
             end
 
             s_cur = mem32[s_np + defs.AstNode.b]
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_vp := r0
                 a0 = mem32[s_np + defs.AstNode.d]
-                invoke emit_sym_name
+                invoke sym_name
                 addr.near @a0, s_dunder
                 invoke sys.out_cstr
                 a0 = mem64[s_vp + defs.AstNode.ptr]
@@ -5765,14 +5852,14 @@ emit_enum:
         ret
     end
 
-contract emit_region_p1
+contract region_p1
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_region_p1:
+region_p1:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_cur @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2
@@ -5781,22 +5868,22 @@ emit_region_p1:
             s_cur := a0
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_np := r0
                 kind = mem32[s_np + defs.AstNode.kind]
                 if kind == defs.NK_IMPORT_DECL then
                     a0 := s_cur
-                    invoke emit_import
+                    invoke import_decl
                 elseif kind == defs.NK_CONST_DECL then
                     a0 = mem32[s_np + defs.AstNode.d]
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     s_sym := r0
                     a0 = mem32[s_np + defs.AstNode.d]
-                    invoke emit_sym_name
+                    invoke sym_name
                     addr.near @a0, s_sp_eq_sp
                     invoke sys.out_cstr
                     a0 = mem32[s_sym + defs.Sym.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     a0 = mem64[s_sym + defs.Sym.val]
                     if kind == defs.TY_INT then
@@ -5807,30 +5894,30 @@ emit_region_p1:
                     invoke sys.out_nl
                 elseif kind == defs.NK_ENUM_DECL then
                     a0 := s_cur
-                    invoke emit_enum
+                    invoke enum_decl
                 elseif kind == defs.NK_STRUCT_DECL then
                     a0 := s_cur
-                    invoke emit_struct
+                    invoke struct_decl
                 elseif kind == defs.NK_SHADER_DECL then
                     a0 := s_cur
-                    invoke sh.emit_shader
+                    invoke sh.emit_decl
                 elseif kind == defs.NK_FUNC_DECL then
                     body = mem32[s_np + defs.AstNode.c]
                     if body ~= 0 then
                         a0 := s_cur
-                        invoke emit_func_contract
+                        invoke func_contract
                     end
                 elseif kind == defs.NK_NAMESPACE then
                     a0 = mem32[s_np + defs.AstNode.a]
-                    invoke emit_region_p1
+                    invoke region_p1
                 elseif kind == defs.NK_CONST_IF then
                     body = mem64[s_np + defs.AstNode.val]
                     if body == 1 then
                         a0 = mem32[s_np + defs.AstNode.b]
-                        invoke emit_region_p1
+                        invoke region_p1
                     elseif body == 2 then
                         a0 = mem32[s_np + defs.AstNode.c]
-                        invoke emit_region_p1
+                        invoke region_p1
                     end
                 end
                 s_cur = mem32[s_np + defs.AstNode.next]
@@ -5839,14 +5926,14 @@ emit_region_p1:
         ret
     end
 
-contract emit_region_p2
+contract region_p2
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_region_p2:
+region_p2:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_cur @ abi.s0, s_np @ abi.s1
@@ -5855,14 +5942,14 @@ emit_region_p2:
             s_cur := a0
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_np := r0
                 kind = mem32[s_np + defs.AstNode.kind]
                 if kind == defs.NK_FUNC_DECL then
                     body = mem32[s_np + defs.AstNode.c]
                     if body ~= 0 then
                         a0 := s_cur
-                        invoke emit_func_body
+                        invoke func_body
                     end
                 elseif kind == defs.NK_RAW_ASM then
                     a0 = mem64[s_np + defs.AstNode.ptr]
@@ -5871,21 +5958,21 @@ emit_region_p2:
                     invoke sys.out_nl
                 elseif kind == defs.NK_EMIT_DECL then
                     a0 := s_cur
-                    invoke emit_emit_decl
+                    invoke shader_emit_decl
                 elseif kind == defs.NK_SHADER_EMIT then
                     a0 := s_cur
-                    invoke sh.emit_shader_emit
+                    invoke sh.emit_artifact
                 elseif kind == defs.NK_NAMESPACE then
                     a0 = mem32[s_np + defs.AstNode.a]
-                    invoke emit_region_p2
+                    invoke region_p2
                 elseif kind == defs.NK_CONST_IF then
                     body = mem64[s_np + defs.AstNode.val]
                     if body == 1 then
                         a0 = mem32[s_np + defs.AstNode.b]
-                        invoke emit_region_p2
+                        invoke region_p2
                     elseif body == 2 then
                         a0 = mem32[s_np + defs.AstNode.c]
-                        invoke emit_region_p2
+                        invoke region_p2
                     end
                 end
                 s_cur = mem32[s_np + defs.AstNode.next]
@@ -5894,24 +5981,24 @@ emit_region_p2:
         ret
     end
 
-contract emit_region
+contract region_decl
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_region:
+region_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_reg @ abi.s0
         frame save abi.lr, abi.s0, align 16
-            invoke node_ptr
+            invoke parser.node_ptr
             s_reg := r0
 
             // Pass 1: emit 0-byte declarations (imports, consts, enums, structs, and function contracts) outside region
             a0 = mem32[s_reg + defs.AstNode.a]
-            invoke emit_region_p1
+            invoke region_p1
 
             // region <name>
             addr.near @a0, s_region_pfx
@@ -5923,7 +6010,7 @@ emit_region:
 
             // Pass 2: emit function bodies, raw asm, and emit directives inside region
             a0 = mem32[s_reg + defs.AstNode.a]
-            invoke emit_region_p2
+            invoke region_p2
 
             addr.near @a0, s_end_top
             invoke sys.out_cstr
@@ -5951,7 +6038,7 @@ has_region_decl:
             s_cur := a0
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_np := r0
                 kind = mem32[s_np + defs.AstNode.kind]
                 if kind == defs.NK_REGION_DECL then
@@ -5999,14 +6086,14 @@ ast_calls_wide:
                 r0 = 0
                 goto .done
             end
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
             if kind == defs.NK_CALL then
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     tmp = mem32[r0 + defs.Sym.flags]
                     tmp &= defs.SFLG_WIDE_CLOBBERS
                     if tmp ~= 0 then
@@ -6022,7 +6109,7 @@ ast_calls_wide:
                         goto .done
                     end
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 r0 = 0
@@ -6038,7 +6125,7 @@ ast_calls_wide:
                         goto .done
                     end
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 r0 = 0
@@ -6054,7 +6141,7 @@ ast_calls_wide:
                         goto .done
                     end
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 r0 = 0
@@ -6084,7 +6171,7 @@ ast_calls_wide:
                         goto .done
                     end
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 r0 = 0
@@ -6105,7 +6192,7 @@ ast_calls_wide:
                         goto .done
                     end
                     a0 := s_cur
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 a0 = mem32[s_np + defs.AstNode.c]
@@ -6268,7 +6355,7 @@ compute_wide_clobbers:
                 s_id = 1
                 while s_id <u s_cnt do
                     a0 := s_id
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     s_sym := r0
                     kind = mem32[s_sym + defs.Sym.kind]
                     if kind == defs.SYMK_FUNC then
@@ -6295,7 +6382,7 @@ compute_wide_clobbers:
                     if a0 == 0 then
                         goto .next_sym
                     end
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.c]
                     if a0 == 0 then
                         goto .next_sym
@@ -6316,14 +6403,14 @@ compute_wide_clobbers:
         ret
     end
 
-contract emit_strings
+contract strings
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_strings:
+strings:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_id @ abi.s0, s_cnt @ abi.s1, s_ptr @ abi.s2, s_len @ abi.s3, s_i @ abi.s4
@@ -6334,7 +6421,7 @@ emit_strings:
             s_id = 1
             while s_id <u s_cnt do
                 a0 := s_id
-                invoke node_ptr
+                invoke parser.node_ptr
                 cbyte = mem32[r0 + defs.AstNode.kind]
                 if cbyte == defs.NK_STR_LIT then
                     nxt = mem32[r0 + defs.AstNode.type_id]
@@ -6398,16 +6485,16 @@ emit_strings:
         ret
     end
 
-// ---- Exported Entry Point: emit.emit_module(root_node) -> ok ----
+// ---- Exported Entry Point: emit.module(root_node) -> ok ----
 
-contract emit_top_list
+contract top_list
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_top_list:
+top_list:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_cur @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2
@@ -6416,35 +6503,35 @@ emit_top_list:
             s_cur := a0
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_np := r0
                 kind = mem32[s_np + defs.AstNode.kind]
 
                 if kind == defs.NK_IMPORT_DECL then
                     a0 := s_cur
-                    invoke emit_import
+                    invoke import_decl
                 elseif kind == defs.NK_EMIT_DECL then
                     a0 := s_cur
-                    invoke emit_emit_decl
+                    invoke shader_emit_decl
                 elseif kind == defs.NK_SHADER_DECL then
                     a0 := s_cur
-                    invoke sh.emit_shader
+                    invoke sh.emit_decl
                 elseif kind == defs.NK_SHADER_EMIT then
                     a0 := s_cur
-                    invoke sh.emit_shader_emit
+                    invoke sh.emit_artifact
                 elseif kind == defs.NK_REGION_DECL then
                     a0 := s_cur
-                    invoke emit_region
+                    invoke region_decl
                 elseif kind == defs.NK_CONST_DECL then
                     a0 = mem32[s_np + defs.AstNode.d]
-                    invoke sym_ptr
+                    invoke sema.sym_ptr
                     s_sym := r0
                     a0 = mem32[s_np + defs.AstNode.d]
-                    invoke emit_sym_name
+                    invoke sym_name
                     addr.near @a0, s_sp_eq_sp
                     invoke sys.out_cstr
                     a0 = mem32[s_sym + defs.Sym.type_id]
-                    invoke type_ptr
+                    invoke sema.type_ptr
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     a0 = mem64[s_sym + defs.Sym.val]
                     if kind == defs.TY_INT then
@@ -6455,10 +6542,10 @@ emit_top_list:
                     invoke sys.out_nl
                 elseif kind == defs.NK_ENUM_DECL then
                     a0 := s_cur
-                    invoke emit_enum
+                    invoke enum_decl
                 elseif kind == defs.NK_STRUCT_DECL then
                     a0 := s_cur
-                    invoke emit_struct
+                    invoke struct_decl
                 elseif kind == defs.NK_RAW_ASM then
                     a0 = mem64[s_np + defs.AstNode.ptr]
                     a1 = mem64[s_np + defs.AstNode.len]
@@ -6468,19 +6555,19 @@ emit_top_list:
                     body = mem32[s_np + defs.AstNode.c]
                     if body ~= 0 then
                         a0 := s_cur
-                        invoke emit_func
+                        invoke func
                     end
                 elseif kind == defs.NK_NAMESPACE then
                     a0 = mem32[s_np + defs.AstNode.a]
-                    invoke emit_top_list
+                    invoke top_list
                 elseif kind == defs.NK_CONST_IF then
                     body = mem64[s_np + defs.AstNode.val]
                     if body == 1 then
                         a0 = mem32[s_np + defs.AstNode.b]
-                        invoke emit_top_list
+                        invoke top_list
                     elseif body == 2 then
                         a0 = mem32[s_np + defs.AstNode.c]
-                        invoke emit_top_list
+                        invoke top_list
                     end
                 end
 
@@ -6490,19 +6577,19 @@ emit_top_list:
         ret
     end
 
-contract emit_module
+contract module
     inputs    abi.arg0, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_module:
+module:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_head @ abi.s0, kind @ abi.t0
         frame save abi.lr, abi.s0, align 16
-            invoke node_ptr
+            invoke parser.node_ptr
             s_head = mem32[r0 + defs.AstNode.a]
 
             invoke compute_wide_clobbers
@@ -6511,12 +6598,12 @@ emit_module:
             invoke sys.out_cstr
 
             a0 := s_head
-            invoke emit_top_list
+            invoke top_list
 
             a0 := s_head
             invoke has_region_decl
             a0 := r0
-            invoke emit_strings
+            invoke strings
 
             kind = mem64[state + defs.State.err_cnt]
             if kind == 0 then
@@ -6718,6 +6805,10 @@ s_if_les_goto:    byte "            if t0 <=s t1 then", 10, "                got
 s_if_gts_goto:    byte "            if t0 >s t1 then", 10, "                goto .L", 0
 s_if_ges_goto:    byte "            if t0 >=s t1 then", 10, "                goto .L", 0
 s_goto_l:         byte "            goto .L", 0
+s_match_t0:       byte "            match t0", 10, 0
+s_when_pfx:       byte "            when ", 0
+s_when_goto_l:    byte " goto .L", 0
+s_else_goto_l:    byte "            else goto .L", 0
 s_goto_ret:       byte "            goto .ret", 10, 0
 s_lbl_def:        byte "            .L", 0
 s_hstr_lbl:       byte "_hstr_", 0

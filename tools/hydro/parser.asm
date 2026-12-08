@@ -114,85 +114,85 @@ contract emit_indent
     stack_max 1024
     stack_net 0
 end
-contract parse_type
+contract type_expr
     inputs    state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_primary
+contract primary
     inputs    state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_postfix
+contract postfix
     inputs    abi.arg0, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_expr
+contract expr
     inputs    abi.arg0, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_block
+contract block
     inputs    state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_if_stmt
+contract if_stmt
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_const_if_stmt
+contract const_if_stmt
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_const_if_top
+contract const_if_top
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_stmt
+contract stmt
     inputs    state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_func_decl
+contract func_decl
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_shader_decl
+contract shader_decl
     inputs    abi.arg0, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_shader_emit_tail
+contract shader_emit_tail
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_top_decl
+contract top_decl
     inputs    state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract parse_module
+contract module
     inputs    state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -738,8 +738,8 @@ infix_info:
 
 // ---- Type Parser ----
 
-// parse_type() -> node_id: ret0
-parse_type:
+// type_expr() -> node_id: ret0
+type_expr:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
@@ -762,7 +762,7 @@ parse_type:
                     invoke advance
                     s_flags = defs.NFLG_CONST_PTR
                 end
-                invoke parse_type
+                invoke type_expr
                 s_a := r0
                 a0 = defs.NK_TY_PTR
                 a1 := s_line
@@ -781,12 +781,12 @@ parse_type:
             if r0 == defs.TK_LBRACK then
                 invoke advance
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_b := r0
                 a0 = defs.TK_RBRACK
                 addr.near @a1, m_exp_rbrack
                 invoke expect
-                invoke parse_type
+                invoke type_expr
                 s_a := r0
                 a0 = defs.NK_TY_ARRAY
                 a1 := s_line
@@ -873,8 +873,8 @@ parse_type:
 
 // ---- Expression Parser (Pratt) ----
 
-// parse_primary() -> node_id: ret0
-parse_primary:
+// primary() -> node_id: ret0
+primary:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0
@@ -1073,7 +1073,7 @@ parse_primary:
                 addr.near @a1, m_exp_eq
                 invoke expect
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_val := r0
                 a0 = defs.NK_RECORD_FIELD
                 a1 = mem64[stack + frame.fline]
@@ -1124,7 +1124,7 @@ parse_primary:
             if s_val == defs.TK_LPAREN then
                 invoke advance
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_nid := r0
                 a0 = defs.TK_RPAREN
                 addr.near @a1, m_exp_rparen
@@ -1147,7 +1147,7 @@ parse_primary:
                     invoke sys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
-                        invoke parse_type
+                        invoke type_expr
                         mem64[stack + frame.ty_id] = r0
                         a0 = defs.TK_RPAREN
                         addr.near @a1, m_exp_rparen
@@ -1172,7 +1172,7 @@ parse_primary:
                     invoke sys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
-                        invoke parse_type
+                        invoke type_expr
                         mem64[stack + frame.ty_id] = r0
                         a0 = defs.TK_RPAREN
                         addr.near @a1, m_exp_rparen
@@ -1197,7 +1197,7 @@ parse_primary:
                     invoke sys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
-                        invoke parse_type
+                        invoke type_expr
                         mem64[stack + frame.ty_id] = r0
                         a0 = defs.TK_COMMA
                         addr.near @a1, m_exp_comma
@@ -1265,8 +1265,8 @@ parse_primary:
         ret
     end
 
-// parse_postfix(lhs: arg0) -> node_id: ret0
-parse_postfix:
+// postfix(lhs: arg0) -> node_id: ret0
+postfix:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
@@ -1374,7 +1374,7 @@ parse_postfix:
                     goto .marg_done
                 end
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_nid := r0
                 if s_nid ~= 0 then
                     if s_head == 0 then
@@ -1424,7 +1424,7 @@ parse_postfix:
                 s_line := r0
                 invoke advance
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_head := r0
                 a0 = defs.TK_RBRACK
                 addr.near @a1, m_exp_rbrack
@@ -1460,7 +1460,7 @@ parse_postfix:
                     goto .arg_done
                 end
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_nid := r0
                 if s_nid ~= 0 then
                     if s_head == 0 then
@@ -1507,8 +1507,8 @@ parse_postfix:
         ret
     end
 
-// parse_expr(min_prec: arg0) -> node_id: ret0
-parse_expr:
+// expr(min_prec: arg0) -> node_id: ret0
+expr:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
@@ -1542,7 +1542,7 @@ parse_expr:
             if s_op ~= defs.OP_NONE then
                 invoke advance
                 a0 = 11
-                invoke parse_expr
+                invoke expr
                 s_rhs := r0
                 a0 = defs.NK_UNARY
                 a1 := s_line
@@ -1555,9 +1555,9 @@ parse_expr:
                     mem32[r0 + defs.AstNode.a] = s_rhs:32
                 end
             else
-                invoke parse_primary
+                invoke primary
                 a0 := r0
-                invoke parse_postfix
+                invoke postfix
                 s_lhs := r0
             end
 
@@ -1578,7 +1578,7 @@ parse_expr:
                 invoke peek_line
                 s_line := r0
                 invoke advance
-                invoke parse_type
+                invoke type_expr
                 s_rhs := r0
                 a0 = defs.NK_CAST
                 a1 := s_line
@@ -1609,7 +1609,7 @@ parse_expr:
 
             a0 = mem64[stack + frame.prec]
             a0 += 1
-            invoke parse_expr
+            invoke expr
             s_rhs := r0
 
             a0 = defs.NK_BINARY
@@ -1639,8 +1639,8 @@ parse_expr:
 
 // ---- Statement & Block Parser ----
 
-// parse_block() -> block_id: ret0
-parse_block:
+// block() -> block_id: ret0
+block:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_blk @ abi.s0, s_head @ abi.s1, s_tail @ abi.s2, s_st @ abi.s3
@@ -1673,7 +1673,7 @@ parse_block:
                 goto .done
             end
 
-            invoke parse_stmt
+            invoke stmt
             s_st := r0
             if s_st ~= 0 then
                 if s_head == 0 then
@@ -1699,8 +1699,8 @@ parse_block:
         ret
     end
 
-// parse_if_stmt(expect_end: arg0, line: arg1) -> if_node_id: ret0
-parse_if_stmt:
+// if_stmt(expect_end: arg0, line: arg1) -> if_node_id: ret0
+if_stmt:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_end @ abi.s0, s_line @ abi.s1, s_cond @ abi.s2, s_then @ abi.s3, s_else @ abi.s4
@@ -1709,12 +1709,12 @@ parse_if_stmt:
             s_line := a1
             invoke advance                      // consume 'if' or 'elseif'
             a0 = 1
-            invoke parse_expr
+            invoke expr
             s_cond := r0
             a0 = defs.KW_THEN
             addr.near @a1, m_exp_then
             invoke expect_kw
-            invoke parse_block
+            invoke block
             s_then := r0
             s_else = 0
 
@@ -1723,11 +1723,11 @@ parse_if_stmt:
                 invoke peek_line
                 a1 := r0
                 a0 = 0
-                invoke parse_if_stmt
+                invoke if_stmt
                 s_else := r0
             elseif r0 == defs.KW_ELSE then
                 invoke advance
-                invoke parse_block
+                invoke block
                 s_else := r0
             end
 
@@ -1753,8 +1753,8 @@ parse_if_stmt:
         ret
     end
 
-// parse_const_if_stmt(expect_end: arg0, line: arg1) -> const_if_id: ret0
-parse_const_if_stmt:
+// const_if_stmt(expect_end: arg0, line: arg1) -> const_if_id: ret0
+const_if_stmt:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_end @ abi.s0, s_line @ abi.s1, s_cond @ abi.s2, s_then @ abi.s3, s_else @ abi.s4
@@ -1763,12 +1763,12 @@ parse_const_if_stmt:
             s_line := a1
             invoke advance                      // consume 'if' or 'elseif'
             a0 = 1
-            invoke parse_expr
+            invoke expr
             s_cond := r0
             a0 = defs.KW_THEN
             addr.near @a1, m_exp_then
             invoke expect_kw
-            invoke parse_block
+            invoke block
             s_then := r0
             s_else = 0
 
@@ -1777,11 +1777,11 @@ parse_const_if_stmt:
                 invoke peek_line
                 a1 := r0
                 a0 = 0
-                invoke parse_const_if_stmt
+                invoke const_if_stmt
                 s_else := r0
             elseif r0 == defs.KW_ELSE then
                 invoke advance
-                invoke parse_block
+                invoke block
                 s_else := r0
             end
 
@@ -1807,8 +1807,8 @@ parse_const_if_stmt:
         ret
     end
 
-// parse_const_if_top(expect_end: arg0, line: arg1) -> const_if_id: ret0
-parse_const_if_top:
+// const_if_top(expect_end: arg0, line: arg1) -> const_if_id: ret0
+const_if_top:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
@@ -1818,7 +1818,7 @@ parse_const_if_top:
             s_line := a1
             invoke advance                      // consume 'if' or 'elseif'
             a0 = 1
-            invoke parse_expr
+            invoke expr
             s_cond := r0
             a0 = defs.KW_THEN
             addr.near @a1, m_exp_then
@@ -1844,7 +1844,7 @@ parse_const_if_top:
             if r0 == defs.KW_ELSEIF then
                 goto .then_dn
             end
-            invoke parse_top_decl
+            invoke top_decl
             mem64[stack + frame.decl] = r0
             if r0 ~= 0 then
                 if s_then == 0 then
@@ -1867,7 +1867,7 @@ parse_const_if_top:
                 invoke peek_line
                 a1 := r0
                 a0 = 0
-                invoke parse_const_if_top
+                invoke const_if_top
                 s_else := r0
             elseif r0 == defs.KW_ELSE then
                 invoke advance
@@ -1883,7 +1883,7 @@ parse_const_if_top:
                 if r0 == defs.KW_END then
                     goto .else_dn
                 end
-                invoke parse_top_decl
+                invoke top_decl
                 mem64[stack + frame.decl] = r0
                 if r0 ~= 0 then
                     if s_else == 0 then
@@ -1925,8 +1925,8 @@ parse_const_if_top:
         ret
     end
 
-// parse_stmt() -> stmt_id: ret0
-parse_stmt:
+// stmt() -> stmt_id: ret0
+stmt:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1969,7 +1969,7 @@ parse_stmt:
                 invoke peek_kind
                 if r0 == defs.TK_COLON then
                     invoke advance
-                    invoke parse_type
+                    invoke type_expr
                     s_a := r0
                 end
                 invoke peek_kind
@@ -1998,14 +1998,14 @@ parse_stmt:
                     invoke peek_kind
                     if r0 == defs.TK_COLON then
                         invoke advance
-                        invoke parse_type
+                        invoke type_expr
                         mem64[stack + frame.ty2] = r0
                     end
                     a0 = defs.TK_EQ
                     addr.near @a1, m_exp_eq
                     invoke expect
                     a0 = 1
-                    invoke parse_expr
+                    invoke expr
                     s_b := r0
                     // Allocate child NK_LOCAL node for binding 2
                     a0 = defs.NK_LOCAL
@@ -2048,7 +2048,7 @@ parse_stmt:
                 if r0 == defs.TK_EQ then
                     invoke advance
                     a0 = 1
-                    invoke parse_expr
+                    invoke expr
                     s_b := r0
                     t0 = defs.NFLG_HAS_INIT
                     mem64[stack + frame.flags] = t0
@@ -2077,7 +2077,7 @@ parse_stmt:
             if r0 == defs.KW_IF then
                 a0 = 1
                 a1 := s_line
-                invoke parse_if_stmt
+                invoke if_stmt
                 goto .ret
             end
 
@@ -2085,12 +2085,12 @@ parse_stmt:
             if r0 == defs.KW_WHILE then
                 invoke advance
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_a := r0
                 a0 = defs.KW_DO
                 addr.near @a1, m_exp_do
                 invoke expect_kw
-                invoke parse_block
+                invoke block
                 s_b := r0
                 a0 = defs.KW_END
                 addr.near @a1, m_exp_end
@@ -2133,18 +2133,18 @@ parse_stmt:
                 addr.near @a1, m_exp_in
                 invoke expect_kw
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_a := r0
                 a0 = defs.TK_DOT_DOT_LT
                 addr.near @a1, m_exp_ddlt
                 invoke expect
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_b := r0
                 a0 = defs.KW_DO
                 addr.near @a1, m_exp_do
                 invoke expect_kw
-                invoke parse_block
+                invoke block
                 s_c := r0
                 a0 = defs.KW_END
                 addr.near @a1, m_exp_end
@@ -2219,13 +2219,13 @@ parse_stmt:
                     goto .ret_make
                 end
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_a := r0
                 invoke peek_kind
                 if r0 == defs.TK_COMMA then
                     invoke advance
                     a0 = 1
-                    invoke parse_expr
+                    invoke expr
                     s_b := r0
                 end
             .ret_make:
@@ -2247,7 +2247,7 @@ parse_stmt:
             if r0 == defs.KW_MATCH then
                 invoke advance
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_a := r0                       // selector expr
                 s_b = 0                         // arm head
                 s_c = 0                         // else block
@@ -2267,7 +2267,7 @@ parse_stmt:
                 mem64[stack + frame.len2] = t0  // label tail
             .lbl_loop:
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_nid := r0
                 if s_nid ~= 0 then
                     t0 = mem64[stack + frame.ptr2]
@@ -2289,7 +2289,7 @@ parse_stmt:
                 a0 = defs.KW_THEN
                 addr.near @a1, m_exp_then
                 invoke expect_kw
-                invoke parse_block
+                invoke block
                 mem64[stack + frame.ty2] = r0   // arm body
                 a0 = defs.NK_WHEN_ARM
                 a1 = mem64[stack + frame.flags]
@@ -2317,7 +2317,7 @@ parse_stmt:
                 invoke peek_kw
                 if r0 == defs.KW_ELSE then
                     invoke advance
-                    invoke parse_block
+                    invoke block
                     s_c := r0
                 end
                 a0 = defs.KW_END
@@ -2345,7 +2345,7 @@ parse_stmt:
                 if r0 == defs.KW_IF then
                     a0 = 1
                     a1 := s_line
-                    invoke parse_const_if_stmt
+                    invoke const_if_stmt
                     goto .ret
                 end
                 if r0 == defs.KW_FOR then
@@ -2371,18 +2371,18 @@ parse_stmt:
                     addr.near @a1, m_exp_in
                     invoke expect_kw
                     a0 = 1
-                    invoke parse_expr
+                    invoke expr
                     s_a := r0
                     a0 = defs.TK_DOT_DOT_LT
                     addr.near @a1, m_exp_ddlt
                     invoke expect
                     a0 = 1
-                    invoke parse_expr
+                    invoke expr
                     s_b := r0
                     a0 = defs.KW_DO
                     addr.near @a1, m_exp_do
                     invoke expect_kw
-                    invoke parse_block
+                    invoke block
                     s_c := r0
                     a0 = defs.KW_END
                     addr.near @a1, m_exp_end
@@ -2419,7 +2419,7 @@ parse_stmt:
                         addr.near @a1, m_exp_lparen
                         invoke expect
                         a0 = 1
-                        invoke parse_expr
+                        invoke expr
                         s_a := r0
                         a0 = defs.TK_RPAREN
                         addr.near @a1, m_exp_rparen
@@ -2482,7 +2482,7 @@ parse_stmt:
 
             // Expression statement or assignment
             a0 = 1
-            invoke parse_expr
+            invoke expr
             s_a := r0
             if s_a == 0 then
                 invoke advance
@@ -2519,7 +2519,7 @@ parse_stmt:
         .do_assign:
             invoke advance
             a0 = 1
-            invoke parse_expr
+            invoke expr
             s_b := r0
             a0 = defs.NK_ASSIGN
             a1 := s_line
@@ -2545,8 +2545,8 @@ parse_stmt:
 
 // ---- Top-Level Declaration Parsers ----
 
-// parse_func_decl(flags: arg0, line: arg1) -> func_id: ret0
-parse_func_decl:
+// func_decl(flags: arg0, line: arg1) -> func_id: ret0
+func_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2648,7 +2648,7 @@ parse_func_decl:
             a0 = defs.TK_COLON
             addr.near @a1, m_exp_colon
             invoke expect
-            invoke parse_type
+            invoke type_expr
             mem64[stack + frame.pty] = r0
 
             a0 = defs.NK_PARAM
@@ -2702,12 +2702,12 @@ parse_func_decl:
                 invoke peek_kind
                 if r0 == defs.TK_LPAREN then
                     invoke advance
-                    invoke parse_type
+                    invoke type_expr
                     mem64[stack + frame.ret1] = r0
                     invoke peek_kind
                     if r0 == defs.TK_COMMA then
                         invoke advance
-                        invoke parse_type
+                        invoke type_expr
                         mem64[stack + frame.ret2] = r0
                         s_flags |= defs.NFLG_HAS_RET2
                     end
@@ -2715,7 +2715,7 @@ parse_func_decl:
                     addr.near @a1, m_exp_rparen
                     invoke expect
                 else
-                    invoke parse_type
+                    invoke type_expr
                     mem64[stack + frame.ret1] = r0
                 end
             end
@@ -2734,7 +2734,7 @@ parse_func_decl:
             else
                 t0 = mem64[state + defs.State.node_cnt]
                 mem64[stack + frame.saved_nc] = t0
-                invoke parse_block
+                invoke block
                 mem64[stack + frame.body] = r0
                 a0 = defs.KW_END
                 addr.near @a1, m_exp_end
@@ -2776,12 +2776,12 @@ parse_func_decl:
         ret
     end
 
-// parse_shader_decl(line: arg0) -> node_id: ret0
+// shader_decl(line: arg0) -> node_id: ret0
 // Parses: shader compute <name>, local=(lx, ly, lz) [, max_vregs=N] [, shared=B]
 //           (uniform <name>: T @ slot | buffer [readonly|writeonly] <name>: [T] @ slot)*
 //           <stmts>
 //         end
-parse_shader_decl:
+shader_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2857,7 +2857,7 @@ parse_shader_decl:
                 addr.near @a1, m_exp_lparen
                 invoke expect
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_tmp := r0
                 if s_meta ~= 0 then
                     a0 := s_meta
@@ -2868,7 +2868,7 @@ parse_shader_decl:
                 addr.near @a1, m_exp_comma
                 invoke expect
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_tmp := r0
                 if s_meta ~= 0 then
                     a0 := s_meta
@@ -2879,7 +2879,7 @@ parse_shader_decl:
                 addr.near @a1, m_exp_comma
                 invoke expect
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_tmp := r0
                 if s_meta ~= 0 then
                     a0 := s_meta
@@ -2907,7 +2907,7 @@ parse_shader_decl:
                     addr.near @a1, m_exp_eq
                     invoke expect
                     a0 = 1
-                    invoke parse_expr
+                    invoke expr
                     s_tmp := r0
                     if s_meta ~= 0 then
                         a0 := s_meta
@@ -2931,7 +2931,7 @@ parse_shader_decl:
                     addr.near @a1, m_exp_eq
                     invoke expect
                     a0 = 1
-                    invoke parse_expr
+                    invoke expr
                     s_tmp := r0
                     if s_meta ~= 0 then
                         a0 := s_meta
@@ -3009,13 +3009,13 @@ parse_shader_decl:
                 a0 = defs.TK_COLON
                 addr.near @a1, m_exp_colon
                 invoke expect
-                invoke parse_type
+                invoke type_expr
                 mem64[stack + frame.bty] = r0
                 a0 = defs.TK_AT
                 addr.near @a1, m_exp_at
                 invoke expect
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 mem64[stack + frame.bslot] = r0
                 goto .bind_emit
             end
@@ -3088,7 +3088,7 @@ parse_shader_decl:
             a0 = defs.TK_LBRACK
             addr.near @a1, m_exp_lbrack
             invoke expect
-            invoke parse_type
+            invoke type_expr
             mem64[stack + frame.bty] = r0
             a0 = defs.TK_RBRACK
             addr.near @a1, m_exp_rbrack
@@ -3097,7 +3097,7 @@ parse_shader_decl:
             addr.near @a1, m_exp_at
             invoke expect
             a0 = 1
-            invoke parse_expr
+            invoke expr
             mem64[stack + frame.bslot] = r0
 
         .bind_emit:
@@ -3135,7 +3135,7 @@ parse_shader_decl:
         .bind_done:
             t0 = mem64[state + defs.State.node_cnt]
             mem64[stack + frame.saved_nc] = t0
-            invoke parse_block
+            invoke block
             mem64[stack + frame.body] = r0
             a0 = defs.KW_END
             addr.near @a1, m_exp_end
@@ -3171,9 +3171,9 @@ parse_shader_decl:
         ret
     end
 
-// parse_shader_emit_tail(line: arg0, lbl_ptr: arg1, lbl_len: arg2, sh_ptr: arg3, sh_len: arg4) -> node_id: ret0
+// shader_emit_tail(line: arg0, lbl_ptr: arg1, lbl_len: arg2, sh_ptr: arg3, sh_len: arg4) -> node_id: ret0
 // Called right after consuming 'as' in `[lbl:] emit <shader_name> as <target>`
-parse_shader_emit_tail:
+shader_emit_tail:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3287,8 +3287,8 @@ parse_shader_emit_tail:
         ret
     end
 
-// parse_top_decl() -> decl_id: ret0
-parse_top_decl:
+// top_decl() -> decl_id: ret0
+top_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3305,7 +3305,7 @@ parse_top_decl:
                 if r0 == defs.KW_IF then
                     a0 = 1
                     a1 := s_line
-                    invoke parse_const_if_top
+                    invoke const_if_top
                     goto .ret
                 end
                 invoke cur_tok
@@ -3322,7 +3322,7 @@ parse_top_decl:
                         addr.near @a1, m_exp_lparen
                         invoke expect
                         a0 = 1
-                        invoke parse_expr
+                        invoke expr
                         s_a := r0
                         a0 = defs.TK_RPAREN
                         addr.near @a1, m_exp_rparen
@@ -3359,14 +3359,14 @@ parse_top_decl:
                 invoke peek_kind
                 if r0 == defs.TK_COLON then
                     invoke advance
-                    invoke parse_type
+                    invoke type_expr
                     s_a := r0
                 end
                 a0 = defs.TK_EQ
                 addr.near @a1, m_exp_eq
                 invoke expect
                 a0 = 1
-                invoke parse_expr
+                invoke expr
                 s_b := r0
                 a0 = defs.NK_CONST_DECL
                 a1 := s_line
@@ -3409,7 +3409,7 @@ parse_top_decl:
                 a0 = defs.TK_COLON
                 addr.near @a1, m_exp_colon
                 invoke expect
-                invoke parse_type
+                invoke type_expr
                 mem64[stack + frame.fty] = r0   // underlying type node
                 s_a = 0                         // variant head
                 s_b = 0                         // variant tail
@@ -3446,7 +3446,7 @@ parse_top_decl:
                 if r0 == defs.TK_EQ then
                     invoke advance
                     a0 = 1
-                    invoke parse_expr
+                    invoke expr
                     s_nid := r0
                 end
                 a0 = defs.NK_ENUM_VARIANT
@@ -3552,7 +3552,7 @@ parse_top_decl:
                 a0 = defs.TK_COLON
                 addr.near @a1, m_exp_colon
                 invoke expect
-                invoke parse_type
+                invoke type_expr
                 mem64[stack + frame.fty] = r0
                 a0 = defs.NK_FIELD_DECL
                 a1 = mem64[stack + frame.fline]
@@ -3625,7 +3625,7 @@ parse_top_decl:
                     invoke expect_kw
                     a0 = defs.NFLG_EXPORT_C | defs.NFLG_EXPORT
                     a1 := s_line
-                    invoke parse_func_decl
+                    invoke func_decl
                     goto .ret
                 end
                 invoke peek_kw
@@ -3633,7 +3633,7 @@ parse_top_decl:
                     invoke advance
                     a0 = defs.NFLG_EXPORT
                     a1 := s_line
-                    invoke parse_func_decl
+                    invoke func_decl
                     goto .ret
                 elseif r0 == defs.KW_STRUCT then
                     goto .exp_decl
@@ -3641,7 +3641,7 @@ parse_top_decl:
                     goto .exp_decl
                 elseif r0 == defs.KW_CONST then
                 .exp_decl:
-                    invoke parse_top_decl
+                    invoke top_decl
                     s_nid := r0
                     if s_nid ~= 0 then
                         a0 := s_nid
@@ -3698,7 +3698,7 @@ parse_top_decl:
                 invoke advance
                 a0 = 0
                 a1 := s_line
-                invoke parse_func_decl
+                invoke func_decl
                 goto .ret
             end
 
@@ -3746,7 +3746,7 @@ parse_top_decl:
                 invoke expect_kw
                 a0 := s_a
                 a1 := s_line
-                invoke parse_func_decl
+                invoke func_decl
                 goto .ret
             end
 
@@ -3847,7 +3847,7 @@ parse_top_decl:
                     a2 = 0
                     a3 = mem64[stack + frame.ptr]
                     a4 = mem64[stack + frame.len]
-                    invoke parse_shader_emit_tail
+                    invoke shader_emit_tail
                     goto .ret
                 end
                 a0 = defs.TK_DOT
@@ -3936,7 +3936,7 @@ parse_top_decl:
                 if r0 == defs.KW_END then
                     goto .reg_done
                 end
-                invoke parse_top_decl
+                invoke top_decl
                 s_c := r0
                 if s_c ~= 0 then
                     if s_a == 0 then
@@ -4011,7 +4011,7 @@ parse_top_decl:
             // shader compute <name>, local=(lx, ly, lz) ... end
             if r0 == defs.KW_SHADER then
                 a0 := s_line
-                invoke parse_shader_decl
+                invoke shader_decl
                 goto .ret
             end
 
@@ -4059,7 +4059,7 @@ parse_top_decl:
                             if r0 == defs.KW_END then
                                 goto .ns_done
                             end
-                            invoke parse_top_decl
+                            invoke top_decl
                             s_c := r0
                             if s_c ~= 0 then
                                 if s_a == 0 then
@@ -4125,7 +4125,7 @@ parse_top_decl:
                                 mem64[stack + frame.len] = t1
                                 invoke advance          // consume alias name
                                 invoke advance          // consume '='
-                                invoke parse_type
+                                invoke type_expr
                                 s_a := r0
                                 a0 = defs.NK_TYPE_ALIAS
                                 a1 := s_line
@@ -4191,7 +4191,7 @@ parse_top_decl:
                         a2 = mem64[stack + frame.len]
                         a3 = mem64[stack + frame.fptr]
                         a4 = mem64[stack + frame.flen]
-                        invoke parse_shader_emit_tail
+                        invoke shader_emit_tail
                         goto .ret
                     end
                 end
@@ -4207,9 +4207,9 @@ parse_top_decl:
         ret
     end
 
-// ---- Exported Entry Point: parse_module() -> root_node: ret0 (0 on err) ----
+// ---- Exported Entry Point: module() -> root_node: ret0 (0 on err) ----
 
-parse_module:
+module:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
@@ -4241,7 +4241,7 @@ parse_module:
             if r0 == defs.TK_EOF then
                 goto .done
             end
-            invoke parse_top_decl
+            invoke top_decl
             s_decl := r0
             if s_decl ~= 0 then
                 if s_head == 0 then

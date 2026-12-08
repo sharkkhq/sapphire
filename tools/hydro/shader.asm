@@ -40,7 +40,7 @@ contract is_shader_scalar
     stack_net 0
 end
 
-contract sh_concretize_type
+contract concretize_type
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -48,7 +48,7 @@ contract sh_concretize_type
     stack_net 0
 end
 
-contract sh_unify_types
+contract unify_types
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  flags
@@ -56,7 +56,7 @@ contract sh_unify_types
     stack_net 0
 end
 
-contract sh_record_temps
+contract record_temps
     inputs    abi.arg0, abi.arg1
     clobbers  abi.t0, abi.t1, flags
     stack_max 0
@@ -115,7 +115,7 @@ contract out_cf_type
     stack_net 0
 end
 
-contract sh_lookup_inline
+contract lookup_inline
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -123,68 +123,68 @@ contract sh_lookup_inline
     stack_net 0
 end
 
-contract check_shader_header
+contract check_header
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract check_shader_emit
+contract check_emit
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract sh_check_expr
+contract check_expr
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract sh_check_stmt
+contract check_stmt
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract sh_check_block
+contract check_block
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract check_shader_body
+contract check_body
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract sh_emit_expr
+contract emit_expr
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract sh_emit_stmt
+contract emit_stmt
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract sh_emit_block
+contract emit_block
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract emit_shader
+contract emit_decl
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract emit_shader_emit
+contract emit_artifact
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
@@ -300,7 +300,7 @@ is_shader_scalar:
         ret
     end
 
-sh_concretize_type:
+concretize_type:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 == defs.TY_ID_UNTYPED_INT then
@@ -315,8 +315,8 @@ sh_concretize_type:
         ret
     end
 
-// sh_unify_types(t1: arg0, t2: arg1) -> tid: ret0 (0 on mismatch)
-sh_unify_types:
+// unify_types(t1: arg0, t2: arg1) -> tid: ret0 (0 on mismatch)
+unify_types:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         if a0 == 0 then
@@ -375,8 +375,8 @@ sh_unify_types:
         ret
     end
 
-// sh_record_temps(ctx: arg0, need: arg1)
-sh_record_temps:
+// record_temps(ctx: arg0, need: arg1)
+record_temps:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -554,8 +554,8 @@ out_cf_type:
         ret
     end
 
-// sh_lookup_inline(ctx: arg0, ptr: arg1, len: arg2) -> (found: ret0, vreg: ret1)
-sh_lookup_inline:
+// lookup_inline(ctx: arg0, ptr: arg1, len: arg2) -> (found: ret0, vreg: ret1)
+lookup_inline:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
@@ -592,19 +592,19 @@ sh_lookup_inline:
 
 // ---- Sema Pass 1c: Header & Emit Validation ----
 
-// check_shader_header(shader_nid: arg0)
-check_shader_header:
+// check_header(shader_nid: arg0)
+check_header:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_np @ abi.s0, s_mp @ abi.s1, s_cur @ abi.s2, s_bp @ abi.s3, s_line @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lx: u64, ly: u64, lz: u64, mv: u64, shb: u64), align 16
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_line:32 = mem32[s_np + defs.AstNode.line]
             a0:32 = mem32[s_np + defs.AstNode.c]
             if a0 ~= 0 then
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_mp := r0
 
                 // Evaluate lx, ly, lz
@@ -718,7 +718,7 @@ check_shader_header:
             s_cur:32 = mem32[s_np + defs.AstNode.a]
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_bp := r0
                 s_line:32 = mem32[s_bp + defs.AstNode.line]
 
@@ -757,14 +757,14 @@ check_shader_header:
         ret
     end
 
-// check_shader_emit(emit_nid: arg0)
-check_shader_emit:
+// check_emit(emit_nid: arg0)
+check_emit:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_np @ abi.s0, s_line @ abi.s1, s_sid @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_line:32 = mem32[s_np + defs.AstNode.line]
 
@@ -776,7 +776,7 @@ check_shader_emit:
                 invoke sys.diag_err
                 goto .chk_tgt
             end
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             a1 = mem64[r0 + defs.AstNode.len]
             a0 = mem64[r0 + defs.AstNode.ptr]
             invoke sema.lookup_sym
@@ -807,7 +807,7 @@ check_shader_emit:
                     addr.near @a1, m_unk_sh_tgt
                     invoke sys.diag_err
                 else
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
                     invoke is_valid_target
@@ -824,8 +824,8 @@ check_shader_emit:
 
 // ---- Sema Pass 2: Shader Body Type Checking & Vreg Budget Verification ----
 
-// sh_check_expr(nid: arg0, ctx: arg1) -> (tid: ret0, temps: ret1)
-sh_check_expr:
+// check_expr(nid: arg0, ctx: arg1) -> (tid: ret0, temps: ret1)
+check_expr:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -837,7 +837,7 @@ sh_check_expr:
                 goto .ret
             end
             s_ctx := a1
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
             s_line:32 = mem32[s_np + defs.AstNode.line]
@@ -908,7 +908,7 @@ sh_check_expr:
             // Builtin system IDs: global_id.{x,y,z}, local_id.{x,y,z}, wg_id.{x,y,z}
             if s_kind == defs.NK_FIELD then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_tmp := r0
                 t0:32 = mem32[s_tmp + defs.AstNode.kind]
                 if t0 == defs.NK_IDENT then
@@ -941,7 +941,7 @@ sh_check_expr:
             // Buffer load: buf[idx]
             if s_kind == defs.NK_INDEX then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_tmp := r0
                 t0:32 = mem32[s_tmp + defs.AstNode.kind]
                 if t0 ~= defs.NK_IDENT then
@@ -990,7 +990,7 @@ sh_check_expr:
                 // Check index expression
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 := s_ctx
-                invoke sh_check_expr
+                invoke check_expr
                 mem64[stack + frame.rtmp] = r1
                 if r0 ~= defs.TY_ID_U32 then
                     if r0 ~= defs.TY_ID_I32 then
@@ -1013,7 +1013,7 @@ sh_check_expr:
             if s_kind == defs.NK_UNARY then
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 := s_ctx
-                invoke sh_check_expr
+                invoke check_expr
                 mem64[stack + frame.lt] = r0
                 mem64[stack + frame.ltmp] = r1
                 t0:32 = mem32[s_np + defs.AstNode.op]
@@ -1066,7 +1066,7 @@ sh_check_expr:
             if s_kind == defs.NK_CAST then
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 := s_ctx
-                invoke sh_check_expr
+                invoke check_expr
                 mem64[stack + frame.lt] = r0
                 mem64[stack + frame.ltmp] = r1
                 a0:32 = mem32[s_np + defs.AstNode.b]
@@ -1104,7 +1104,7 @@ sh_check_expr:
             .bin_shift:
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 := s_ctx
-                invoke sh_check_expr
+                invoke check_expr
                 mem64[stack + frame.lt] = r0
                 mem64[stack + frame.ltmp] = r1
                 if r0 ~= defs.TY_ID_U32 then
@@ -1140,19 +1140,19 @@ sh_check_expr:
             .bin_nonshift:
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 := s_ctx
-                invoke sh_check_expr
+                invoke check_expr
                 mem64[stack + frame.lt] = r0
                 mem64[stack + frame.ltmp] = r1
 
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 := s_ctx
-                invoke sh_check_expr
+                invoke check_expr
                 mem64[stack + frame.rt] = r0
                 mem64[stack + frame.rtmp] = r1
 
                 a0 = mem64[stack + frame.lt]
                 a1 = mem64[stack + frame.rt]
-                invoke sh_unify_types
+                invoke unify_types
                 if r0 == 0 then
                     t0 = mem64[stack + frame.lt]
                     t1 = mem64[stack + frame.rt]
@@ -1173,7 +1173,7 @@ sh_check_expr:
                 if s_tmp >=u defs.OP_EQ then
                     if s_tmp <=u defs.OP_GE then
                         a0 = mem64[stack + frame.lt]
-                        invoke sh_concretize_type
+                        invoke concretize_type
                         mem64[s_np + defs.AstNode.val] = r0
                         t0 = defs.TY_ID_BOOL
                         mem32[s_np + defs.AstNode.type_id] = t0:32
@@ -1252,7 +1252,7 @@ sh_check_expr:
             // Shared CPU/GPU helper function call (inlined during lowering)
             if s_kind == defs.NK_CALL then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_tmp := r0
                 t0:32 = mem32[s_tmp + defs.AstNode.kind]
                 if t0 ~= defs.NK_IDENT then
@@ -1323,7 +1323,7 @@ sh_check_expr:
 
                 // Check each argument type against NK_PARAM list
                 a0:32 = mem32[s_tmp + defs.Sym.node_id]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.c]
                 if t0 == 0 then
                     a0 := s_line
@@ -1349,7 +1349,7 @@ sh_check_expr:
                 end
                 a0 := t0
                 a1 := s_ctx
-                invoke sh_check_expr
+                invoke check_expr
                 mem64[stack + frame.lt] = r0
                 t0 = mem64[stack + frame.ltmp]
                 t0 += r1
@@ -1360,10 +1360,10 @@ sh_check_expr:
                 end
 
                 a0 = mem64[stack + frame.pcur]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 a1:32 = mem32[r0 + defs.AstNode.type_id]
                 a0 = mem64[stack + frame.lt]
-                invoke sh_unify_types
+                invoke unify_types
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_ty_mismatch
@@ -1371,11 +1371,11 @@ sh_check_expr:
                 end
 
                 a0 = mem64[stack + frame.pcur]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.pcur] = t0
                 a0 = mem64[stack + frame.acur]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.acur] = t0
                 t0 = mem64[stack + frame.ltmp]
@@ -1407,8 +1407,8 @@ sh_check_expr:
         ret
     end
 
-// sh_check_stmt(nid: arg0, ctx: arg1)
-sh_check_stmt:
+// check_stmt(nid: arg0, ctx: arg1)
+check_stmt:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1418,7 +1418,7 @@ sh_check_stmt:
                 goto .ret
             end
             s_ctx := a1
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
             s_line:32 = mem32[s_np + defs.AstNode.line]
@@ -1445,12 +1445,12 @@ sh_check_stmt:
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 if a0 ~= 0 then
                     a1 := s_ctx
-                    invoke sh_check_expr
+                    invoke check_expr
                     mem64[stack + frame.itid] = r0
                     mem64[stack + frame.tmp1] = r1
                     a0 := s_ctx
                     a1 := r1
-                    invoke sh_record_temps
+                    invoke record_temps
                 end
                 t0 = mem64[stack + frame.tid]
                 t1 = mem64[stack + frame.itid]
@@ -1462,7 +1462,7 @@ sh_check_stmt:
                         t0 = defs.TY_ID_U32
                     else
                         a0 := t1
-                        invoke sh_concretize_type
+                        invoke concretize_type
                         t0 := r0
                     end
                     mem64[stack + frame.tid] = t0
@@ -1470,7 +1470,7 @@ sh_check_stmt:
                     if t1 ~= 0 then
                         a0 := t0
                         a1 := t1
-                        invoke sh_unify_types
+                        invoke unify_types
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
@@ -1519,7 +1519,7 @@ sh_check_stmt:
             // Assignment: buf[idx] = val  |  local_var = expr  |  local_var op= expr
             if s_kind == defs.NK_ASSIGN then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_tmp := r0
                 t0:32 = mem32[s_tmp + defs.AstNode.kind]
 
@@ -1533,7 +1533,7 @@ sh_check_stmt:
                         goto .ret
                     end
                     a0:32 = mem32[s_tmp + defs.AstNode.a]
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.kind]
                     if t1 ~= defs.NK_IDENT then
                         a0 := s_line
@@ -1577,7 +1577,7 @@ sh_check_stmt:
                     // Check idx
                     a0:32 = mem32[s_tmp + defs.AstNode.b]
                     a1 := s_ctx
-                    invoke sh_check_expr
+                    invoke check_expr
                     mem64[stack + frame.tmp1] = r1
                     if r0 ~= defs.TY_ID_U32 then
                         if r0 ~= defs.TY_ID_I32 then
@@ -1594,11 +1594,11 @@ sh_check_stmt:
                     // Check val
                     a0:32 = mem32[s_np + defs.AstNode.b]
                     a1 := s_ctx
-                    invoke sh_check_expr
+                    invoke check_expr
                     mem64[stack + frame.tmp2] = r1
                     a1 := r0
                     a0 = mem64[stack + frame.tid]
-                    invoke sh_unify_types
+                    invoke unify_types
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, sema.m_ty_mismatch
@@ -1615,7 +1615,7 @@ sh_check_stmt:
                     end
                     a0 := s_ctx
                     a1 := t0
-                    invoke sh_record_temps
+                    invoke record_temps
                     goto .ret
                 end
 
@@ -1674,11 +1674,11 @@ sh_check_stmt:
                 .asg_norm:
                     a0:32 = mem32[s_np + defs.AstNode.b]
                     a1 := s_ctx
-                    invoke sh_check_expr
+                    invoke check_expr
                     mem64[stack + frame.tmp1] = r1
                     a1 := r0
                     a0 = mem64[stack + frame.tid]
-                    invoke sh_unify_types
+                    invoke unify_types
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, sema.m_ty_mismatch
@@ -1691,7 +1691,7 @@ sh_check_stmt:
                     end
                     a0 := s_ctx
                     a1 := t0
-                    invoke sh_record_temps
+                    invoke record_temps
                     goto .ret
                 end
 
@@ -1704,7 +1704,7 @@ sh_check_stmt:
             // if a <cmp> b then ... [elseif ... | else ...] end
             if s_kind == defs.NK_IF then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.kind]
                 if t0 ~= defs.NK_BINARY then
                     a0 := s_line
@@ -1723,30 +1723,30 @@ sh_check_stmt:
                     else
                         a0:32 = mem32[s_np + defs.AstNode.a]
                         a1 := s_ctx
-                        invoke sh_check_expr
+                        invoke check_expr
                         a0 := s_ctx
                         a1 := r1
-                        invoke sh_record_temps
+                        invoke record_temps
                     end
                 end
                 invoke sema.open_scope
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 := s_ctx
-                invoke sh_check_block
+                invoke check_block
                 invoke sema.close_scope
                 a0:32 = mem32[s_np + defs.AstNode.c]
                 if a0 ~= 0 then
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.kind]
                     if t0 == defs.NK_IF then
                         a0:32 = mem32[s_np + defs.AstNode.c]
                         a1 := s_ctx
-                        invoke sh_check_stmt
+                        invoke check_stmt
                     else
                         invoke sema.open_scope
                         a0:32 = mem32[s_np + defs.AstNode.c]
                         a1 := s_ctx
-                        invoke sh_check_block
+                        invoke check_block
                         invoke sema.close_scope
                     end
                 end
@@ -1756,7 +1756,7 @@ sh_check_stmt:
             // while a <cmp> b do ... end
             if s_kind == defs.NK_WHILE then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.kind]
                 if t0 ~= defs.NK_BINARY then
                     a0 := s_line
@@ -1775,10 +1775,10 @@ sh_check_stmt:
                     else
                         a0:32 = mem32[s_np + defs.AstNode.a]
                         a1 := s_ctx
-                        invoke sh_check_expr
+                        invoke check_expr
                         a0 := s_ctx
                         a1 := r1
-                        invoke sh_record_temps
+                        invoke record_temps
                     end
                 end
                 // Reserve up to 2 temps for loop condition operands across loop body
@@ -1788,7 +1788,7 @@ sh_check_stmt:
                 invoke sema.open_scope
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 := s_ctx
-                invoke sh_check_block
+                invoke check_block
                 invoke sema.close_scope
                 t0 = mem64[s_ctx + ShSemaCtx.cur_temp_base]
                 t0 -= 2
@@ -1800,12 +1800,12 @@ sh_check_stmt:
             if s_kind == defs.NK_EXPR_STMT then
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 if a0 ~= 0 then
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     s_tmp := r0
                     t0:32 = mem32[s_tmp + defs.AstNode.kind]
                     if t0 == defs.NK_CALL then
                         a0:32 = mem32[s_tmp + defs.AstNode.a]
-                        invoke sema.node_ptr
+                        invoke parser.node_ptr
                         t0:32 = mem32[r0 + defs.AstNode.kind]
                         if t0 == defs.NK_IDENT then
                             a1 = mem64[r0 + defs.AstNode.len]
@@ -1840,8 +1840,8 @@ sh_check_stmt:
         ret
     end
 
-// sh_check_block(blk_nid: arg0, ctx: arg1)
-sh_check_block:
+// check_block(blk_nid: arg0, ctx: arg1)
+check_block:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_cur @ abi.s0, s_ctx @ abi.s1
@@ -1850,14 +1850,14 @@ sh_check_block:
                 goto .ret
             end
             s_ctx := a1
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_cur:32 = mem32[r0 + defs.AstNode.a]
             while s_cur ~= 0 do
                 a0 := s_cur
                 a1 := s_ctx
-                invoke sh_check_stmt
+                invoke check_stmt
                 a0 := s_cur
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_cur:32 = mem32[r0 + defs.AstNode.next]
             end
         .ret:
@@ -1865,14 +1865,14 @@ sh_check_block:
         ret
     end
 
-// check_shader_body(shader_nid: arg0)
-check_shader_body:
+// check_body(shader_nid: arg0)
+check_body:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_np @ abi.s0, s_cur @ abi.s1, s_bp @ abi.s2, s_ctx @ abi.s3, s_line @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: ShSemaCtx), align 16
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_line:32 = mem32[s_np + defs.AstNode.line]
             addr_stack @s_ctx, frame.ctx
@@ -1888,7 +1888,7 @@ check_shader_body:
             s_cur:32 = mem32[s_np + defs.AstNode.a]
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_bp := r0
                 a0 = mem64[s_bp + defs.AstNode.ptr]
                 a1 = mem64[s_bp + defs.AstNode.len]
@@ -1928,7 +1928,7 @@ check_shader_body:
             // Check shader body statements
             a0:32 = mem32[s_np + defs.AstNode.b]
             a1 := s_ctx
-            invoke sh_check_block
+            invoke check_block
 
             invoke sema.close_scope
 
@@ -1945,7 +1945,7 @@ check_shader_body:
             else
                 a0:32 = mem32[s_np + defs.AstNode.c]
                 if a0 ~= 0 then
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.flags]
                     t1 &= defs.SHM_HAS_MAX_VREGS
                     if t1 ~= 0 then
@@ -1964,8 +1964,8 @@ check_shader_body:
 
 // ---- Codegen: Lower Shader AST to Idiomatic Kyogre `shader compute ... end` ----
 
-// sh_emit_expr(nid: arg0, ctx: arg1, dst: arg2, tbase: arg3, indent: arg4)
-sh_emit_expr:
+// emit_expr(nid: arg0, ctx: arg1, dst: arg2, tbase: arg3, indent: arg4)
+emit_expr:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1978,7 +1978,7 @@ sh_emit_expr:
             s_dst := a2
             s_tb := a3
             s_ind := a4
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_np := r0
             t0:32 = mem32[s_np + defs.AstNode.kind]
             mem64[stack + frame.kind] = t0
@@ -2019,7 +2019,7 @@ sh_emit_expr:
                     a0 := s_ctx
                     a1 = mem64[s_np + defs.AstNode.ptr]
                     a2 = mem64[s_np + defs.AstNode.len]
-                    invoke sh_lookup_inline
+                    invoke lookup_inline
                     if r0 ~= 0 then
                         if r1 ~= s_dst then
                             mem64[stack + frame.v1] = r1
@@ -2094,7 +2094,7 @@ sh_emit_expr:
                 addr.near @a0, s_eq_sp
                 invoke sys.out_cstr
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
                 invoke sys.out_bytes
@@ -2114,7 +2114,7 @@ sh_emit_expr:
                 a2 := s_dst
                 a3 := s_tb
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
 
                 a0 := s_ind
                 invoke out_indent
@@ -2136,7 +2136,7 @@ sh_emit_expr:
                 addr.near @a0, s_load32
                 invoke sys.out_cstr
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
                 invoke sys.out_bytes
@@ -2170,7 +2170,7 @@ sh_emit_expr:
                 a3 := s_tb
                 a3 += 1
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
 
                 a0 := s_ind
                 invoke out_indent
@@ -2212,7 +2212,7 @@ sh_emit_expr:
                 a2 := s_dst
                 a3 := s_tb
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
                 a0 := s_ind
                 invoke out_indent
                 a0 := s_dst
@@ -2236,12 +2236,12 @@ sh_emit_expr:
                 a2 := s_dst
                 a3 := s_tb
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
 
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 a0:32 = mem32[r0 + defs.AstNode.type_id]
-                invoke sh_concretize_type
+                invoke concretize_type
                 mem64[stack + frame.v1] = r0            // src_ty
                 t1:32 = mem32[s_np + defs.AstNode.type_id] // dst_ty
                 mem64[stack + frame.v2] = t1
@@ -2332,7 +2332,7 @@ sh_emit_expr:
                 a2 := s_dst
                 a3 := s_tb
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
                 a0 := s_ind
                 invoke out_indent
                 a0 := s_dst
@@ -2367,7 +2367,7 @@ sh_emit_expr:
                 a2 = mem64[stack + frame.v1]
                 a3 = mem64[stack + frame.v2]
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
 
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 := s_ctx
@@ -2375,7 +2375,7 @@ sh_emit_expr:
                 a3 := s_tb
                 a3 += 2
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
 
                 a0 := s_ind
                 invoke out_indent
@@ -2442,7 +2442,7 @@ sh_emit_expr:
                 a0:32 = mem32[s_np + defs.AstNode.d]
                 invoke sema.sym_ptr
                 a0:32 = mem32[r0 + defs.Sym.node_id]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.a]
                 mem64[stack + frame.pcur] = t0
                 t0:32 = mem32[r0 + defs.AstNode.c]
@@ -2473,7 +2473,7 @@ sh_emit_expr:
                 a3 := a2
                 a3 += 1
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
 
                 // Push param binding onto ctx.binds
                 t0 = mem64[s_ctx + ShEmitCtx.inl_cnt]
@@ -2483,7 +2483,7 @@ sh_emit_expr:
                     t1 += 1
                     mem64[s_ctx + ShEmitCtx.inl_cnt] = t1
                     a0 = mem64[stack + frame.pcur]
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     t0 = mem64[stack + frame.v2]
                     t0 <<= 5
                     t0 += s_ctx
@@ -2502,11 +2502,11 @@ sh_emit_expr:
                 t0 += 1
                 mem64[stack + frame.v1] = t0
                 a0 = mem64[stack + frame.pcur]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.pcur] = t0
                 a0 = mem64[stack + frame.acur]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.acur] = t0
                 goto .inl_arg_loop
@@ -2522,7 +2522,7 @@ sh_emit_expr:
                 a1 := s_ctx
                 a2 = mem64[stack + frame.v1]
                 a3 := s_ind
-                invoke sh_emit_block
+                invoke emit_block
 
                 // Restore inline context state
                 t0 = mem64[stack + frame.saved_cnt]
@@ -2541,8 +2541,8 @@ sh_emit_expr:
         ret
     end
 
-// sh_emit_stmt(nid: arg0, ctx: arg1, tbase: arg2, indent: arg3)
-sh_emit_stmt:
+// emit_stmt(nid: arg0, ctx: arg1, tbase: arg2, indent: arg3)
+emit_stmt:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2554,7 +2554,7 @@ sh_emit_stmt:
             s_ctx := a1
             s_tb := a2
             s_ind := a3
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_np := r0
             t0:32 = mem32[s_np + defs.AstNode.kind]
 
@@ -2591,7 +2591,7 @@ sh_emit_stmt:
                         a2 = mem64[stack + frame.v1]
                         a3 = mem64[s_ctx + ShEmitCtx.inl_tbase]
                         a4 := s_ind
-                        invoke sh_emit_expr
+                        invoke emit_expr
                     end
                     goto .ret
                 end
@@ -2605,7 +2605,7 @@ sh_emit_stmt:
                     a2 = mem64[stack + frame.v1]
                     a3 := s_tb
                     a4 := s_ind
-                    invoke sh_emit_expr
+                    invoke emit_expr
                 end
                 goto .ret
             end
@@ -2618,7 +2618,7 @@ sh_emit_stmt:
                     a2 = mem64[s_ctx + ShEmitCtx.inl_ret_vreg]
                     a3 = mem64[s_ctx + ShEmitCtx.inl_tbase]
                     a4 := s_ind
-                    invoke sh_emit_expr
+                    invoke emit_expr
                 end
                 goto .ret
             end
@@ -2626,7 +2626,7 @@ sh_emit_stmt:
             // Assignment: buf[idx] = val  |  local = expr  |  local op= expr
             if t0 == defs.NK_ASSIGN then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_tmp := r0
                 t1:32 = mem32[s_tmp + defs.AstNode.kind]
 
@@ -2639,7 +2639,7 @@ sh_emit_stmt:
                     a3 := s_tb
                     a3 += 1
                     a4 := s_ind
-                    invoke sh_emit_expr
+                    invoke emit_expr
 
                     a0 := s_ind
                     invoke out_indent
@@ -2659,14 +2659,14 @@ sh_emit_stmt:
                     a3 := s_tb
                     a3 += 2
                     a4 := s_ind
-                    invoke sh_emit_expr
+                    invoke emit_expr
 
                     a0 := s_ind
                     invoke out_indent
                     addr.near @a0, s_store32
                     invoke sys.out_cstr
                     a0:32 = mem32[s_tmp + defs.AstNode.a]
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
                     invoke sys.out_bytes
@@ -2689,7 +2689,7 @@ sh_emit_stmt:
                     a0 := s_ctx
                     a1 = mem64[s_tmp + defs.AstNode.ptr]
                     a2 = mem64[s_tmp + defs.AstNode.len]
-                    invoke sh_lookup_inline
+                    invoke lookup_inline
                     if r0 ~= 0 then
                         mem64[stack + frame.v1] = r1
                         goto .asg_got_vreg
@@ -2711,7 +2711,7 @@ sh_emit_stmt:
                     a2 = mem64[stack + frame.v1]
                     a3 := s_tb
                     a4 := s_ind
-                    invoke sh_emit_expr
+                    invoke emit_expr
                     goto .ret
                 end
 
@@ -2756,7 +2756,7 @@ sh_emit_stmt:
                 a3 := s_tb
                 a3 += 1
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
 
                 a0 := s_ind
                 invoke out_indent
@@ -2812,7 +2812,7 @@ sh_emit_stmt:
             // if a <cmp> b then ... [else ...] end
             if t0 == defs.NK_IF then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 mem64[stack + frame.cond_p] = r0
 
                 // Evaluate LHS into s_tb, RHS into s_tb + 1
@@ -2822,7 +2822,7 @@ sh_emit_stmt:
                 a3 := s_tb
                 a3 += 1
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
 
                 t0 = mem64[stack + frame.cond_p]
                 a0:32 = mem32[t0 + defs.AstNode.b]
@@ -2832,7 +2832,7 @@ sh_emit_stmt:
                 a3 := s_tb
                 a3 += 2
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
 
                 a0 := s_ind
                 invoke out_indent
@@ -2860,7 +2860,7 @@ sh_emit_stmt:
                 a2 := s_tb
                 a3 := s_ind
                 a3 += 1
-                invoke sh_emit_block
+                invoke emit_block
 
                 // Optional else / elseif
                 a0:32 = mem32[s_np + defs.AstNode.c]
@@ -2871,7 +2871,7 @@ sh_emit_stmt:
                     invoke sys.out_cstr
 
                     a0:32 = mem32[s_np + defs.AstNode.c]
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.kind]
                     if t0 == defs.NK_IF then
                         a0:32 = mem32[s_np + defs.AstNode.c]
@@ -2879,14 +2879,14 @@ sh_emit_stmt:
                         a2 := s_tb
                         a3 := s_ind
                         a3 += 1
-                        invoke sh_emit_stmt
+                        invoke emit_stmt
                     else
                         a0:32 = mem32[s_np + defs.AstNode.c]
                         a1 := s_ctx
                         a2 := s_tb
                         a3 := s_ind
                         a3 += 1
-                        invoke sh_emit_block
+                        invoke emit_block
                     end
                 end
 
@@ -2900,7 +2900,7 @@ sh_emit_stmt:
             // while a <cmp> b do ... end
             if t0 == defs.NK_WHILE then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 mem64[stack + frame.cond_p] = r0
 
                 t0 = 0
@@ -2911,7 +2911,7 @@ sh_emit_stmt:
                 // Check if LHS is a shader local (use home vreg directly!)
                 t0 = mem64[stack + frame.cond_p]
                 a0:32 = mem32[t0 + defs.AstNode.a]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t1:32 = mem32[r0 + defs.AstNode.kind]
                 if t1 == defs.NK_IDENT then
                     a0:32 = mem32[r0 + defs.AstNode.d]
@@ -2937,13 +2937,13 @@ sh_emit_stmt:
                 a2 = mem64[stack + frame.v1]
                 a3 = mem64[stack + frame.body_tb]
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
             .wh_got_lhs:
 
                 // Check if RHS is a shader local (use home vreg directly!)
                 t0 = mem64[stack + frame.cond_p]
                 a0:32 = mem32[t0 + defs.AstNode.b]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 t1:32 = mem32[r0 + defs.AstNode.kind]
                 if t1 == defs.NK_IDENT then
                     a0:32 = mem32[r0 + defs.AstNode.d]
@@ -2969,7 +2969,7 @@ sh_emit_stmt:
                 a2 = mem64[stack + frame.v2]
                 a3 = mem64[stack + frame.body_tb]
                 a4 := s_ind
-                invoke sh_emit_expr
+                invoke emit_expr
             .wh_got_rhs:
 
                 // Emit while <ty> v1 <cmp> v2 do
@@ -2998,14 +2998,14 @@ sh_emit_stmt:
                 a2 = mem64[stack + frame.body_tb]
                 a3 := s_ind
                 a3 += 1
-                invoke sh_emit_block
+                invoke emit_block
 
                 // Re-evaluate non-local condition operands at bottom of loop so mutations take effect!
                 t0 = mem64[stack + frame.vl_is_loc]
                 if t0 == 0 then
                     t1 = mem64[stack + frame.cond_p]
                     a0:32 = mem32[t1 + defs.AstNode.a]
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.kind]
                     if t1 ~= defs.NK_INT_LIT then
                         if t1 ~= defs.NK_FLOAT_LIT then
@@ -3016,7 +3016,7 @@ sh_emit_stmt:
                             a3 = mem64[stack + frame.body_tb]
                             a4 := s_ind
                             a4 += 1
-                            invoke sh_emit_expr
+                            invoke emit_expr
                         end
                     end
                 end
@@ -3024,7 +3024,7 @@ sh_emit_stmt:
                 if t0 == 0 then
                     t1 = mem64[stack + frame.cond_p]
                     a0:32 = mem32[t1 + defs.AstNode.b]
-                    invoke sema.node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.kind]
                     if t1 ~= defs.NK_INT_LIT then
                         if t1 ~= defs.NK_FLOAT_LIT then
@@ -3035,7 +3035,7 @@ sh_emit_stmt:
                             a3 = mem64[stack + frame.body_tb]
                             a4 := s_ind
                             a4 += 1
-                            invoke sh_emit_expr
+                            invoke emit_expr
                         end
                     end
                 end
@@ -3061,8 +3061,8 @@ sh_emit_stmt:
         ret
     end
 
-// sh_emit_block(blk_nid: arg0, ctx: arg1, tbase: arg2, indent: arg3)
-sh_emit_block:
+// emit_block(blk_nid: arg0, ctx: arg1, tbase: arg2, indent: arg3)
+emit_block:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_cur @ abi.s0, s_ctx @ abi.s1, s_tb @ abi.s2, s_ind @ abi.s3
@@ -3073,16 +3073,16 @@ sh_emit_block:
             s_ctx := a1
             s_tb := a2
             s_ind := a3
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_cur:32 = mem32[r0 + defs.AstNode.a]
             while s_cur ~= 0 do
                 a0 := s_cur
                 a1 := s_ctx
                 a2 := s_tb
                 a3 := s_ind
-                invoke sh_emit_stmt
+                invoke emit_stmt
                 a0 := s_cur
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_cur:32 = mem32[r0 + defs.AstNode.next]
             end
         .ret:
@@ -3090,14 +3090,14 @@ sh_emit_block:
         ret
     end
 
-// emit_shader(shader_nid: arg0)
-emit_shader:
+// emit_decl(shader_nid: arg0)
+emit_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_np @ abi.s0, s_mp @ abi.s1, s_cur @ abi.s2, s_bp @ abi.s3, s_ctx @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: ShEmitCtx), align 16
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_np := r0
 
             // shader compute <name>, local=(lx, ly, lz) [, shared=B]
@@ -3109,7 +3109,7 @@ emit_shader:
             addr.near @a0, s_sh_loc
             invoke sys.out_cstr
             a0:32 = mem32[s_np + defs.AstNode.c]
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_mp := r0
             a0:32 = mem32[s_mp + defs.AstNode.a]
             invoke sys.out_u64
@@ -3138,7 +3138,7 @@ emit_shader:
             s_cur:32 = mem32[s_np + defs.AstNode.a]
             while s_cur ~= 0 do
                 a0 := s_cur
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 s_bp := r0
                 t0:32 = mem32[s_bp + defs.AstNode.op]
                 if t0 == defs.SHB_UNIFORM then
@@ -3172,7 +3172,7 @@ emit_shader:
             a1 := s_ctx
             a2 = mem64[s_np + defs.AstNode.val]
             a3 = 1
-            invoke sh_emit_block
+            invoke emit_block
 
             addr.near @a0, s_sh_end_op
             invoke sys.out_cstr
@@ -3180,14 +3180,14 @@ emit_shader:
         ret
     end
 
-// emit_shader_emit(emit_nid: arg0)
-emit_shader_emit:
+// emit_artifact(emit_nid: arg0)
+emit_artifact:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_np @ abi.s0
         frame save abi.lr, abi.s0, align 16
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             s_np := r0
             t0 = mem64[s_np + defs.AstNode.len]
             if t0 ~= 0 then
@@ -3204,7 +3204,7 @@ emit_shader_emit:
                 invoke sys.out_cstr
             end
             a0:32 = mem32[s_np + defs.AstNode.a]
-            invoke sema.node_ptr
+            invoke parser.node_ptr
             a1 = mem64[r0 + defs.AstNode.len]
             a0 = mem64[r0 + defs.AstNode.ptr]
             invoke sys.out_bytes
@@ -3216,7 +3216,7 @@ emit_shader_emit:
                 invoke sys.out_cstr
             else
                 a0:32 = mem32[s_np + defs.AstNode.b]
-                invoke sema.node_ptr
+                invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
                 invoke sys.out_bytes

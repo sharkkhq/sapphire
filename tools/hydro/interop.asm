@@ -901,11 +901,13 @@ lookup_mod_member:
     end
 
 // ---- Per-Module Private Sub-Import Map (linked from SYMK_MODULE Sym.aux) ----
-// SubImport (32B): +0 alias_ptr, +8 alias_len, +16 target_mod_sym, +24 next
-SUBIMP_PTR  = 0
-SUBIMP_LEN  = 8
-SUBIMP_MOD  = 16
-SUBIMP_NEXT = 24
+struct SubImport, layout=c
+    ptr:  u64       // alias_ptr
+    len:  u64       // alias_len
+    mod:  u64       // target_mod_sym
+    next: u64       // next SubImport*
+end
+assert SubImport.SIZE == 32
 
 // add_sub_import(owner_mod: arg0, alias_ptr: arg1, alias_len: arg2, target_mod: arg3)
 align 4
@@ -925,13 +927,13 @@ add_sub_import:
             a0 = 32
             invoke sys.alloc
             s_rec := r0
-            mem64[s_rec + SUBIMP_PTR] = s_ptr
-            mem64[s_rec + SUBIMP_LEN] = s_len
-            mem64[s_rec + SUBIMP_MOD] = s_tgt
+            mem64[s_rec + SubImport.ptr] = s_ptr
+            mem64[s_rec + SubImport.len] = s_len
+            mem64[s_rec + SubImport.mod] = s_tgt
             a0 := s_own
             invoke sema.sym_ptr
             t0 = mem64[r0 + defs.Sym.aux]
-            mem64[s_rec + SUBIMP_NEXT] = t0
+            mem64[s_rec + SubImport.next] = t0
             mem64[r0 + defs.Sym.aux] = s_rec
         .ret:
         end
@@ -960,14 +962,14 @@ lookup_sub_import:
             end
             a0 := s_ptr
             a1 := s_len
-            a2 = mem64[s_cur + SUBIMP_PTR]
-            a3 = mem64[s_cur + SUBIMP_LEN]
+            a2 = mem64[s_cur + SubImport.ptr]
+            a3 = mem64[s_cur + SubImport.len]
             invoke sys.streq_slice
             if r0 ~= 0 then
-                r0 = mem64[s_cur + SUBIMP_MOD]
+                r0 = mem64[s_cur + SubImport.mod]
                 goto .ret
             end
-            s_cur = mem64[s_cur + SUBIMP_NEXT]
+            s_cur = mem64[s_cur + SubImport.next]
             goto .loop
         .ret:
         end
@@ -2284,29 +2286,23 @@ scan_contract_clobbers:
 ASM_CTBL_INIT      = 256    // initial power-of-two hash table capacity (doubles on demand)
 MAX_ASM_EXPR_DEPTH = 64     // recursion depth guard for pathological parenthesized/unary chains
 
-// AsmConstTbl header (32B):
-//   +0:  cnt     (u64)
-//   +8:  cap     (u64, power of two)
-//   +16: slots   (u64, ptr to cap * 32B slots: [name_ptr, name_len, lo, hi])
-//   +24: mod_sym (u64, owning SYMK_MODULE sym_id)
-ACT_CNT   = 0
-ACT_CAP   = 8
-ACT_SLOTS = 16
-ACT_MOD   = 24
+struct AsmConstTbl, layout=c
+    cnt:     u64
+    cap:     u64    // power of two
+    slots:   u64    // ptr to cap * 32B slots: [name_ptr, name_len, lo, hi]
+    mod_sym: u64    // owning SYMK_MODULE sym_id
+end
+assert AsmConstTbl.SIZE == 32
 
-// ExprCtx (48B on stack):
-//   +0:  cur   (u64)
-//   +8:  end   (u64)
-//   +16: ctbl  (u64)
-//   +24: depth (u64)
-//   +32: lo    (u64)
-//   +40: hi    (u64)
-ECTX_CUR   = 0
-ECTX_END   = 8
-ECTX_CTBL  = 16
-ECTX_DEPTH = 24
-ECTX_LO    = 32
-ECTX_HI    = 40
+struct ExprCtx, layout=c
+    cur:     u64
+    end_ptr: u64
+    ctbl:    u64
+    depth:   u64
+    lo:      u64
+    hi:      u64
+end
+assert ExprCtx.SIZE == 48
 
 // is_asm_blk_open(ptr: arg0, len: arg1, inside: arg2) -> bool: ret0
 // Returns 1 if word opens an `end`-terminated Kyogre .asm block.
@@ -2475,11 +2471,11 @@ alloc_asm_ctbl:
             movi @a0, ASM_CTBL_INIT * 32
             invoke sys.alloc
             t0 = 0
-            mem64[s_hdr + ACT_CNT] = t0
+            mem64[s_hdr + AsmConstTbl.cnt] = t0
             movi @t0, ASM_CTBL_INIT
-            mem64[s_hdr + ACT_CAP] = t0
-            mem64[s_hdr + ACT_SLOTS] = r0
-            mem64[s_hdr + ACT_MOD] = s_mod
+            mem64[s_hdr + AsmConstTbl.cap] = t0
+            mem64[s_hdr + AsmConstTbl.slots] = r0
+            mem64[s_hdr + AsmConstTbl.mod_sym] = s_mod
             r0 := s_hdr
         end
         ret
@@ -2502,13 +2498,13 @@ insert_asm_const:
             s_hi := a4
 
             // Grow & rehash if (cnt + 1) * 2 > cap
-            t0 = mem64[s_tbl + ACT_CNT]
+            t0 = mem64[s_tbl + AsmConstTbl.cnt]
             t0 += 1
             t0 <<= 1
-            t1 = mem64[s_tbl + ACT_CAP]
+            t1 = mem64[s_tbl + AsmConstTbl.cap]
             if t0 >u t1 then
                 mem64[stack + frame.old_cap] = t1
-                t0 = mem64[s_tbl + ACT_SLOTS]
+                t0 = mem64[s_tbl + AsmConstTbl.slots]
                 mem64[stack + frame.old_sl] = t0
                 t1 <<= 1
                 mem64[stack + frame.new_cap] = t1
@@ -2571,16 +2567,16 @@ insert_asm_const:
 
             .rehash_done:
                 t0 = mem64[stack + frame.new_cap]
-                mem64[s_tbl + ACT_CAP] = t0
+                mem64[s_tbl + AsmConstTbl.cap] = t0
                 t0 = mem64[stack + frame.new_sl]
-                mem64[s_tbl + ACT_SLOTS] = t0
+                mem64[s_tbl + AsmConstTbl.slots] = t0
             end
 
             // Insert or update (s_ptr, s_len) -> (s_lo, s_hi)
             a0 := s_ptr
             a1 := s_len
             invoke hash_asm_slice
-            t0 = mem64[s_tbl + ACT_CAP]
+            t0 = mem64[s_tbl + AsmConstTbl.cap]
             t0 -= 1
             mem64[stack + frame.mask] = t0
             r0 &= t0
@@ -2588,7 +2584,7 @@ insert_asm_const:
         .ins_probe:
             t0 = mem64[stack + frame.idx]
             t0 <<= 5
-            t1 = mem64[s_tbl + ACT_SLOTS]
+            t1 = mem64[s_tbl + AsmConstTbl.slots]
             t0 += t1
             mem64[stack + frame.sl] = t0
             a2 = mem64[t0]
@@ -2597,9 +2593,9 @@ insert_asm_const:
                 mem64[t0 + 8] = s_len
                 mem64[t0 + 16] = s_lo
                 mem64[t0 + 24] = s_hi
-                t1 = mem64[s_tbl + ACT_CNT]
+                t1 = mem64[s_tbl + AsmConstTbl.cnt]
                 t1 += 1
-                mem64[s_tbl + ACT_CNT] = t1
+                mem64[s_tbl + AsmConstTbl.cnt] = t1
                 goto .ret
             end
             a0 := s_ptr
@@ -2644,7 +2640,7 @@ lookup_asm_const:
             a0 := s_ptr
             a1 := s_len
             invoke hash_asm_slice
-            t0 = mem64[s_tbl + ACT_CAP]
+            t0 = mem64[s_tbl + AsmConstTbl.cap]
             if t0 == 0 then
                 r0 = 0
                 r1 = 0
@@ -2657,7 +2653,7 @@ lookup_asm_const:
         .loop:
             t0 := s_idx
             t0 <<= 5
-            t1 = mem64[s_tbl + ACT_SLOTS]
+            t1 = mem64[s_tbl + AsmConstTbl.slots]
             t0 += t1
             mem64[stack + frame.sl] = t0
             a2 = mem64[t0]
@@ -2699,12 +2695,12 @@ eval_asm_primary:
         let s_ctx @ abi.s0, s_p @ abi.s1, s_end @ abi.s2, s_lo @ abi.s3, s_hi @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(start1: u64, len1: u64, start2: u64, len2: u64, tmp_hi: u64, fcur: u64), align 16
             s_ctx := a0
-            a0 = mem64[s_ctx + ECTX_CUR]
-            s_end = mem64[s_ctx + ECTX_END]
+            a0 = mem64[s_ctx + ExprCtx.cur]
+            s_end = mem64[s_ctx + ExprCtx.end_ptr]
             a1 := s_end
             invoke skip_ws
             s_p := r0
-            mem64[s_ctx + ECTX_CUR] = s_p
+            mem64[s_ctx + ExprCtx.cur] = s_p
             if s_p >=u s_end then
                 r0 = 0
                 goto .ret
@@ -2714,24 +2710,24 @@ eval_asm_primary:
 
             // 1. Parenthesized subexpression: '(' expr ')'
             if t0 == '(' then
-                t1 = mem64[s_ctx + ECTX_DEPTH]
+                t1 = mem64[s_ctx + ExprCtx.depth]
                 if t1 >=u MAX_ASM_EXPR_DEPTH then
                     r0 = 0
                     goto .ret
                 end
                 t1 += 1
-                mem64[s_ctx + ECTX_DEPTH] = t1
+                mem64[s_ctx + ExprCtx.depth] = t1
                 s_p += 1
-                mem64[s_ctx + ECTX_CUR] = s_p
+                mem64[s_ctx + ExprCtx.cur] = s_p
                 a0 := s_ctx
                 invoke eval_asm_or
-                t1 = mem64[s_ctx + ECTX_DEPTH]
+                t1 = mem64[s_ctx + ExprCtx.depth]
                 t1 -= 1
-                mem64[s_ctx + ECTX_DEPTH] = t1
+                mem64[s_ctx + ExprCtx.depth] = t1
                 if r0 == 0 then
                     goto .ret
                 end
-                a0 = mem64[s_ctx + ECTX_CUR]
+                a0 = mem64[s_ctx + ExprCtx.cur]
                 a1 := s_end
                 invoke skip_ws
                 s_p := r0
@@ -2745,7 +2741,7 @@ eval_asm_primary:
                     goto .ret
                 end
                 s_p += 1
-                mem64[s_ctx + ECTX_CUR] = s_p
+                mem64[s_ctx + ExprCtx.cur] = s_p
                 r0 = 1
                 goto .ret
             end
@@ -2826,10 +2822,10 @@ eval_asm_primary:
                     goto .ret
                 end
                 s_p += 1
-                mem64[s_ctx + ECTX_CUR] = s_p
-                mem64[s_ctx + ECTX_LO] = s_lo
+                mem64[s_ctx + ExprCtx.cur] = s_p
+                mem64[s_ctx + ExprCtx.lo] = s_lo
                 s_hi = 0
-                mem64[s_ctx + ECTX_HI] = s_hi
+                mem64[s_ctx + ExprCtx.hi] = s_hi
                 r0 = 1
                 goto .ret
             end
@@ -2963,9 +2959,9 @@ eval_asm_primary:
                             goto .ret
                         end
                     end
-                    mem64[s_ctx + ECTX_CUR] = s_p
-                    mem64[s_ctx + ECTX_LO] = s_lo
-                    mem64[s_ctx + ECTX_HI] = s_hi
+                    mem64[s_ctx + ExprCtx.cur] = s_p
+                    mem64[s_ctx + ExprCtx.lo] = s_lo
+                    mem64[s_ctx + ExprCtx.hi] = s_hi
                     r0 = 1
                     goto .ret
                 end
@@ -3019,12 +3015,12 @@ eval_asm_primary:
                             t0 -= t1
                             mem64[stack + frame.len2] = t0
 
-                            t0 = mem64[s_ctx + ECTX_CTBL]
+                            t0 = mem64[s_ctx + ExprCtx.ctbl]
                             if t0 == 0 then
                                 r0 = 0
                                 goto .ret
                             end
-                            a0 = mem64[t0 + ACT_MOD]
+                            a0 = mem64[t0 + AsmConstTbl.mod_sym]
                             if a0 == 0 then
                                 r0 = 0
                                 goto .ret
@@ -3044,21 +3040,21 @@ eval_asm_primary:
                                     t0:32 = mem32[r0 + defs.Sym.kind]
                                     if t0 == defs.SYMK_CONST then
                                         t0 = mem64[r0 + defs.Sym.val]
-                                        mem64[s_ctx + ECTX_CUR] = s_p
-                                        mem64[s_ctx + ECTX_LO] = t0
+                                        mem64[s_ctx + ExprCtx.cur] = s_p
+                                        mem64[s_ctx + ExprCtx.lo] = t0
                                         t1 = 0
                                         if t0 <s 0 then
                                             t1 = -1
                                         end
-                                        mem64[s_ctx + ECTX_HI] = t1
+                                        mem64[s_ctx + ExprCtx.hi] = t1
                                         r0 = 1
                                         goto .ret
                                     end
                                 end
                             end
                             // Else check local `Struct.SIZE` / `Struct.field`
-                            t0 = mem64[s_ctx + ECTX_CTBL]
-                            a0 = mem64[t0 + ACT_MOD]
+                            t0 = mem64[s_ctx + ExprCtx.ctbl]
+                            a0 = mem64[t0 + AsmConstTbl.mod_sym]
                             a1 = mem64[stack + frame.start1]
                             a2 = mem64[stack + frame.len1]
                             invoke lookup_mod_member
@@ -3083,10 +3079,10 @@ eval_asm_primary:
                             invoke sys.streq_cstr
                             if r0 ~= 0 then
                                 t0:32 = mem32[s_lo + defs.TypeDesc.size]
-                                mem64[s_ctx + ECTX_CUR] = s_p
-                                mem64[s_ctx + ECTX_LO] = t0
+                                mem64[s_ctx + ExprCtx.cur] = s_p
+                                mem64[s_ctx + ExprCtx.lo] = t0
                                 t1 = 0
-                                mem64[s_ctx + ECTX_HI] = t1
+                                mem64[s_ctx + ExprCtx.hi] = t1
                                 r0 = 1
                                 goto .ret
                             end
@@ -3108,10 +3104,10 @@ eval_asm_primary:
                             invoke sys.streq_slice
                             if r0 ~= 0 then
                                 t0:32 = mem32[s_hi + defs.Sym.slot]
-                                mem64[s_ctx + ECTX_CUR] = s_p
-                                mem64[s_ctx + ECTX_LO] = t0
+                                mem64[s_ctx + ExprCtx.cur] = s_p
+                                mem64[s_ctx + ExprCtx.lo] = t0
                                 t1 = 0
-                                mem64[s_ctx + ECTX_HI] = t1
+                                mem64[s_ctx + ExprCtx.hi] = t1
                                 r0 = 1
                                 goto .ret
                             end
@@ -3124,7 +3120,7 @@ eval_asm_primary:
             end
 
             // Unqualified identifier: lookup in ctbl
-            a0 = mem64[s_ctx + ECTX_CTBL]
+            a0 = mem64[s_ctx + ExprCtx.ctbl]
             a1 = mem64[stack + frame.start1]
             a2 = mem64[stack + frame.len1]
             addr_stack @a3, frame.tmp_hi
@@ -3133,10 +3129,10 @@ eval_asm_primary:
                 r0 = 0
                 goto .ret
             end
-            mem64[s_ctx + ECTX_CUR] = s_p
-            mem64[s_ctx + ECTX_LO] = r0
+            mem64[s_ctx + ExprCtx.cur] = s_p
+            mem64[s_ctx + ExprCtx.lo] = r0
             t0 = mem64[stack + frame.tmp_hi]
-            mem64[s_ctx + ECTX_HI] = t0
+            mem64[s_ctx + ExprCtx.hi] = t0
             r0 = 1
         .ret:
         end
@@ -3152,11 +3148,11 @@ eval_asm_unary:
         let s_ctx @ abi.s0, s_op @ abi.s1, s_lo @ abi.s2, s_hi @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             s_ctx := a0
-            a0 = mem64[s_ctx + ECTX_CUR]
-            a1 = mem64[s_ctx + ECTX_END]
+            a0 = mem64[s_ctx + ExprCtx.cur]
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             invoke skip_ws
-            mem64[s_ctx + ECTX_CUR] = r0
-            a1 = mem64[s_ctx + ECTX_END]
+            mem64[s_ctx + ExprCtx.cur] = r0
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             if r0 >=u a1 then
                 r0 = 0
                 goto .ret
@@ -3176,20 +3172,20 @@ eval_asm_unary:
             goto .ret
 
         .is_un:
-            t1 = mem64[s_ctx + ECTX_DEPTH]
+            t1 = mem64[s_ctx + ExprCtx.depth]
             if t1 >=u MAX_ASM_EXPR_DEPTH then
                 r0 = 0
                 goto .ret
             end
             t1 += 1
-            mem64[s_ctx + ECTX_DEPTH] = t1
+            mem64[s_ctx + ExprCtx.depth] = t1
             r0 += 1
-            mem64[s_ctx + ECTX_CUR] = r0
+            mem64[s_ctx + ExprCtx.cur] = r0
             a0 := s_ctx
             invoke eval_asm_unary
-            t1 = mem64[s_ctx + ECTX_DEPTH]
+            t1 = mem64[s_ctx + ExprCtx.depth]
             t1 -= 1
-            mem64[s_ctx + ECTX_DEPTH] = t1
+            mem64[s_ctx + ExprCtx.depth] = t1
             if r0 == 0 then
                 goto .ret
             end
@@ -3197,13 +3193,13 @@ eval_asm_unary:
                 r0 = 1
                 goto .ret
             end
-            s_lo = mem64[s_ctx + ECTX_LO]
-            s_hi = mem64[s_ctx + ECTX_HI]
+            s_lo = mem64[s_ctx + ExprCtx.lo]
+            s_hi = mem64[s_ctx + ExprCtx.hi]
             if s_op == '~' then
                 s_lo = ~s_lo
                 s_hi = ~s_hi
-                mem64[s_ctx + ECTX_LO] = s_lo
-                mem64[s_ctx + ECTX_HI] = s_hi
+                mem64[s_ctx + ExprCtx.lo] = s_lo
+                mem64[s_ctx + ExprCtx.hi] = s_hi
                 r0 = 1
                 goto .ret
             end
@@ -3216,8 +3212,8 @@ eval_asm_unary:
                 adc @s_hi, 0
                 neg @s_hi
             end
-            mem64[s_ctx + ECTX_LO] = s_lo
-            mem64[s_ctx + ECTX_HI] = s_hi
+            mem64[s_ctx + ExprCtx.lo] = s_lo
+            mem64[s_ctx + ExprCtx.hi] = s_hi
             r0 = 1
         .ret:
         end
@@ -3238,11 +3234,11 @@ eval_asm_mul:
                 goto .ret
             end
         .loop:
-            a0 = mem64[s_ctx + ECTX_CUR]
-            a1 = mem64[s_ctx + ECTX_END]
+            a0 = mem64[s_ctx + ExprCtx.cur]
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             invoke skip_ws
-            mem64[s_ctx + ECTX_CUR] = r0
-            a1 = mem64[s_ctx + ECTX_END]
+            mem64[s_ctx + ExprCtx.cur] = r0
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             if r0 >=u a1 then
                 r0 = 1
                 goto .ret
@@ -3252,17 +3248,17 @@ eval_asm_mul:
                 r0 = 1
                 goto .ret
             end
-            s_llo = mem64[s_ctx + ECTX_LO]
-            s_lhi = mem64[s_ctx + ECTX_HI]
+            s_llo = mem64[s_ctx + ExprCtx.lo]
+            s_lhi = mem64[s_ctx + ExprCtx.hi]
             r0 += 1
-            mem64[s_ctx + ECTX_CUR] = r0
+            mem64[s_ctx + ExprCtx.cur] = r0
             a0 := s_ctx
             invoke eval_asm_unary
             if r0 == 0 then
                 goto .ret
             end
-            s_rlo = mem64[s_ctx + ECTX_LO]
-            s_rhi = mem64[s_ctx + ECTX_HI]
+            s_rlo = mem64[s_ctx + ExprCtx.lo]
+            s_rhi = mem64[s_ctx + ExprCtx.hi]
             // 128-bit mul matching src/expr.asm:1161-1176
             if_arch aarch64
                 mul   @t0, @s_llo, @s_rlo
@@ -3280,8 +3276,8 @@ eval_asm_mul:
                 imul @s_llo, @s_rhi
                 add  @t1, @s_llo
             end
-            mem64[s_ctx + ECTX_LO] = t0
-            mem64[s_ctx + ECTX_HI] = t1
+            mem64[s_ctx + ExprCtx.lo] = t0
+            mem64[s_ctx + ExprCtx.hi] = t1
             goto .loop
         .ret:
         end
@@ -3302,11 +3298,11 @@ eval_asm_add:
                 goto .ret
             end
         .loop:
-            a0 = mem64[s_ctx + ECTX_CUR]
-            a1 = mem64[s_ctx + ECTX_END]
+            a0 = mem64[s_ctx + ExprCtx.cur]
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             invoke skip_ws
-            mem64[s_ctx + ECTX_CUR] = r0
-            a1 = mem64[s_ctx + ECTX_END]
+            mem64[s_ctx + ExprCtx.cur] = r0
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             if r0 >=u a1 then
                 r0 = 1
                 goto .ret
@@ -3319,17 +3315,17 @@ eval_asm_add:
                 end
             end
             mem64[stack + frame.op] = t0
-            s_llo = mem64[s_ctx + ECTX_LO]
-            s_lhi = mem64[s_ctx + ECTX_HI]
+            s_llo = mem64[s_ctx + ExprCtx.lo]
+            s_lhi = mem64[s_ctx + ExprCtx.hi]
             r0 += 1
-            mem64[s_ctx + ECTX_CUR] = r0
+            mem64[s_ctx + ExprCtx.cur] = r0
             a0 := s_ctx
             invoke eval_asm_mul
             if r0 == 0 then
                 goto .ret
             end
-            s_rlo = mem64[s_ctx + ECTX_LO]
-            s_rhi = mem64[s_ctx + ECTX_HI]
+            s_rlo = mem64[s_ctx + ExprCtx.lo]
+            s_rhi = mem64[s_ctx + ExprCtx.hi]
             t0 = mem64[stack + frame.op]
             if t0 == '+' then
                 if_arch aarch64
@@ -3352,8 +3348,8 @@ eval_asm_add:
                     sbb @t1, @s_rhi
                 end
             end
-            mem64[s_ctx + ECTX_LO] = t0
-            mem64[s_ctx + ECTX_HI] = t1
+            mem64[s_ctx + ExprCtx.lo] = t0
+            mem64[s_ctx + ExprCtx.hi] = t1
             goto .loop
         .ret:
         end
@@ -3374,11 +3370,11 @@ eval_asm_shift:
                 goto .ret
             end
         .loop:
-            a0 = mem64[s_ctx + ECTX_CUR]
-            a1 = mem64[s_ctx + ECTX_END]
+            a0 = mem64[s_ctx + ExprCtx.cur]
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             invoke skip_ws
-            mem64[s_ctx + ECTX_CUR] = r0
-            a1 = mem64[s_ctx + ECTX_END]
+            mem64[s_ctx + ExprCtx.cur] = r0
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             t1 := r0
             t1 += 1
             if t1 >=u a1 then
@@ -3403,17 +3399,17 @@ eval_asm_shift:
                 goto .ret
             end
             mem64[stack + frame.op] = t0
-            s_llo = mem64[s_ctx + ECTX_LO]
-            s_lhi = mem64[s_ctx + ECTX_HI]
+            s_llo = mem64[s_ctx + ExprCtx.lo]
+            s_lhi = mem64[s_ctx + ExprCtx.hi]
             r0 += 2
-            mem64[s_ctx + ECTX_CUR] = r0
+            mem64[s_ctx + ExprCtx.cur] = r0
             a0 := s_ctx
             invoke eval_asm_add
             if r0 == 0 then
                 goto .ret
             end
-            s_rlo = mem64[s_ctx + ECTX_LO]
-            s_rhi = mem64[s_ctx + ECTX_HI]
+            s_rlo = mem64[s_ctx + ExprCtx.lo]
+            s_rhi = mem64[s_ctx + ExprCtx.hi]
             // Reject negative shift count
             if s_rhi <s 0 then
                 r0 = 0
@@ -3510,8 +3506,8 @@ eval_asm_shift:
                     end
                 end
             end
-            mem64[s_ctx + ECTX_LO] = t0
-            mem64[s_ctx + ECTX_HI] = t1
+            mem64[s_ctx + ExprCtx.lo] = t0
+            mem64[s_ctx + ExprCtx.hi] = t1
             goto .loop
         .ret:
         end
@@ -3532,11 +3528,11 @@ eval_asm_and:
                 goto .ret
             end
         .loop:
-            a0 = mem64[s_ctx + ECTX_CUR]
-            a1 = mem64[s_ctx + ECTX_END]
+            a0 = mem64[s_ctx + ExprCtx.cur]
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             invoke skip_ws
-            mem64[s_ctx + ECTX_CUR] = r0
-            a1 = mem64[s_ctx + ECTX_END]
+            mem64[s_ctx + ExprCtx.cur] = r0
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             if r0 >=u a1 then
                 r0 = 1
                 goto .ret
@@ -3556,21 +3552,21 @@ eval_asm_and:
                     goto .ret
                 end
             end
-            s_llo = mem64[s_ctx + ECTX_LO]
-            s_lhi = mem64[s_ctx + ECTX_HI]
+            s_llo = mem64[s_ctx + ExprCtx.lo]
+            s_lhi = mem64[s_ctx + ExprCtx.hi]
             r0 += 1
-            mem64[s_ctx + ECTX_CUR] = r0
+            mem64[s_ctx + ExprCtx.cur] = r0
             a0 := s_ctx
             invoke eval_asm_shift
             if r0 == 0 then
                 goto .ret
             end
-            t0 = mem64[s_ctx + ECTX_LO]
-            t1 = mem64[s_ctx + ECTX_HI]
+            t0 = mem64[s_ctx + ExprCtx.lo]
+            t1 = mem64[s_ctx + ExprCtx.hi]
             t0 &= s_llo
             t1 &= s_lhi
-            mem64[s_ctx + ECTX_LO] = t0
-            mem64[s_ctx + ECTX_HI] = t1
+            mem64[s_ctx + ExprCtx.lo] = t0
+            mem64[s_ctx + ExprCtx.hi] = t1
             goto .loop
         .ret:
         end
@@ -3591,11 +3587,11 @@ eval_asm_xor:
                 goto .ret
             end
         .loop:
-            a0 = mem64[s_ctx + ECTX_CUR]
-            a1 = mem64[s_ctx + ECTX_END]
+            a0 = mem64[s_ctx + ExprCtx.cur]
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             invoke skip_ws
-            mem64[s_ctx + ECTX_CUR] = r0
-            a1 = mem64[s_ctx + ECTX_END]
+            mem64[s_ctx + ExprCtx.cur] = r0
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             if r0 >=u a1 then
                 r0 = 1
                 goto .ret
@@ -3605,21 +3601,21 @@ eval_asm_xor:
                 r0 = 1
                 goto .ret
             end
-            s_llo = mem64[s_ctx + ECTX_LO]
-            s_lhi = mem64[s_ctx + ECTX_HI]
+            s_llo = mem64[s_ctx + ExprCtx.lo]
+            s_lhi = mem64[s_ctx + ExprCtx.hi]
             r0 += 1
-            mem64[s_ctx + ECTX_CUR] = r0
+            mem64[s_ctx + ExprCtx.cur] = r0
             a0 := s_ctx
             invoke eval_asm_and
             if r0 == 0 then
                 goto .ret
             end
-            t0 = mem64[s_ctx + ECTX_LO]
-            t1 = mem64[s_ctx + ECTX_HI]
+            t0 = mem64[s_ctx + ExprCtx.lo]
+            t1 = mem64[s_ctx + ExprCtx.hi]
             t0 ^= s_llo
             t1 ^= s_lhi
-            mem64[s_ctx + ECTX_LO] = t0
-            mem64[s_ctx + ECTX_HI] = t1
+            mem64[s_ctx + ExprCtx.lo] = t0
+            mem64[s_ctx + ExprCtx.hi] = t1
             goto .loop
         .ret:
         end
@@ -3640,11 +3636,11 @@ eval_asm_or:
                 goto .ret
             end
         .loop:
-            a0 = mem64[s_ctx + ECTX_CUR]
-            a1 = mem64[s_ctx + ECTX_END]
+            a0 = mem64[s_ctx + ExprCtx.cur]
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             invoke skip_ws
-            mem64[s_ctx + ECTX_CUR] = r0
-            a1 = mem64[s_ctx + ECTX_END]
+            mem64[s_ctx + ExprCtx.cur] = r0
+            a1 = mem64[s_ctx + ExprCtx.end_ptr]
             if r0 >=u a1 then
                 r0 = 1
                 goto .ret
@@ -3664,21 +3660,21 @@ eval_asm_or:
                     goto .ret
                 end
             end
-            s_llo = mem64[s_ctx + ECTX_LO]
-            s_lhi = mem64[s_ctx + ECTX_HI]
+            s_llo = mem64[s_ctx + ExprCtx.lo]
+            s_lhi = mem64[s_ctx + ExprCtx.hi]
             r0 += 1
-            mem64[s_ctx + ECTX_CUR] = r0
+            mem64[s_ctx + ExprCtx.cur] = r0
             a0 := s_ctx
             invoke eval_asm_xor
             if r0 == 0 then
                 goto .ret
             end
-            t0 = mem64[s_ctx + ECTX_LO]
-            t1 = mem64[s_ctx + ECTX_HI]
+            t0 = mem64[s_ctx + ExprCtx.lo]
+            t1 = mem64[s_ctx + ExprCtx.hi]
             t0 |= s_llo
             t1 |= s_lhi
-            mem64[s_ctx + ECTX_LO] = t0
-            mem64[s_ctx + ECTX_HI] = t1
+            mem64[s_ctx + ExprCtx.lo] = t0
+            mem64[s_ctx + ExprCtx.hi] = t1
             goto .loop
         .ret:
         end
@@ -3697,13 +3693,13 @@ parse_asm_int128:
             s_end := a1
             s_out := a3
             addr_stack @t0, frame.ctx
-            mem64[t0 + ECTX_CUR] = a0
-            mem64[t0 + ECTX_END] = a1
-            mem64[t0 + ECTX_CTBL] = a2
+            mem64[t0 + ExprCtx.cur] = a0
+            mem64[t0 + ExprCtx.end_ptr] = a1
+            mem64[t0 + ExprCtx.ctbl] = a2
             a0 = 0
-            mem64[t0 + ECTX_DEPTH] = a0
-            mem64[t0 + ECTX_LO] = a0
-            mem64[t0 + ECTX_HI] = a0
+            mem64[t0 + ExprCtx.depth] = a0
+            mem64[t0 + ExprCtx.lo] = a0
+            mem64[t0 + ExprCtx.hi] = a0
 
             a0 := t0
             invoke eval_asm_or
@@ -3714,7 +3710,7 @@ parse_asm_int128:
             end
 
             addr_stack @t0, frame.ctx
-            a0 = mem64[t0 + ECTX_CUR]
+            a0 = mem64[t0 + ExprCtx.cur]
             a1 := s_end
             invoke skip_ws
             if r0 ~= s_end then
@@ -3725,10 +3721,10 @@ parse_asm_int128:
 
             addr_stack @t0, frame.ctx
             if s_out ~= 0 then
-                a0 = mem64[t0 + ECTX_HI]
+                a0 = mem64[t0 + ExprCtx.hi]
                 mem64[s_out] = a0
             end
-            r0 = mem64[t0 + ECTX_LO]
+            r0 = mem64[t0 + ExprCtx.lo]
             r1 = 1
         .ret:
         end
@@ -5497,22 +5493,22 @@ load_hydro_import:
             mem64[r0] = t0
 
             // Lex, parse (with body reclamation), and run interface passes (p1a -> p1_imports -> p1b -> p1c)
-            invoke lexer.lex_all
+            invoke lexer.tokenize
             if r0 ~= 0 then
-                invoke parser.parse_module
+                invoke parser.module
                 if r0 ~= 0 then
                     a0 := r0
                     invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.a]
                     mem64[stack + frame.sub_head] = t0
                     a0 := t0
-                    invoke sema.p1a_list
+                    invoke sema.collect_types
                     a0 = mem64[stack + frame.sub_head]
-                    invoke sema.p1_imports_list
+                    invoke sema.resolve_imports
                     a0 = mem64[stack + frame.sub_head]
-                    invoke sema.p1b_list
+                    invoke sema.collect_decls
                     a0 = mem64[stack + frame.sub_head]
-                    invoke sema.p1c_list
+                    invoke sema.layout_structs
                     a0 = mem64[stack + frame.sub_head]
                     a1 := s_mod
                     a2 := s_line

@@ -673,7 +673,7 @@ host_main:
             mem64[state + defs.State.src_len] = r1
 
             // Stage 1: Lex
-            invoke lexer.lex_all
+            invoke lexer.tokenize
             if r0 == 0 then
                 r0 = 1
                 goto .done
@@ -692,7 +692,7 @@ host_main:
             end
 
             // Stage 2: Parse
-            invoke parser.parse_module
+            invoke parser.module
             root = r0
             if root == 0 then
                 r0 = 1
@@ -716,7 +716,7 @@ host_main:
 
             // Stage 3: Semantic Analysis
             a0 = root
-            invoke sema.check_module
+            invoke sema.check
             if r0 == 0 then
                 r0 = 1
                 goto .done
@@ -738,7 +738,7 @@ host_main:
 
             // Stage 4: Code Generation (Kyogre portable assembly)
             a0 = root
-            invoke codegen.emit_module
+            invoke codegen.module
             if r0 == 0 then
                 r0 = 1
                 goto .done

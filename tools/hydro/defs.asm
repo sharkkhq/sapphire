@@ -449,22 +449,22 @@ SFLG_EXPORT        = 256   // module-level exported symbol (function/method/stru
 //   sys.out_nl()
 //
 // lexer.asm:
-//   lexer.lex_all() -> ok: abi.ret0                                    [1=ok, 0=err]
+//   lexer.tokenize() -> ok: abi.ret0                                    [1=ok, 0=err]
 //   lexer.dump_tokens()
 //
 // parser.asm:
-//   parser.parse_module() -> root_node: abi.ret0                       [0=err]
+//   parser.module() -> root_node: abi.ret0                       [0=err]
 //   parser.dump_ast(node_id: abi.arg0, indent: abi.arg1)
 //
 // sema.asm:
-//   sema.check_module(root_node: abi.arg0) -> ok: abi.ret0             [1=ok, 0=err]
+//   sema.check(root_node: abi.arg0) -> ok: abi.ret0             [1=ok, 0=err]
 //
 // interop.asm:
 //   interop.load_import(import_node_id: abi.arg0, mod_sym_id: abi.arg1)
 //   interop.lookup_mod_member(mod_sym_id: abi.arg0, name_ptr: abi.arg1, name_len: abi.arg2) -> sym_id: abi.ret0
 //
 // emit.asm (included as `codegen`):
-//   codegen.emit_module(root_node: abi.arg0) -> ok: abi.ret0           [1=ok, 0=err]
+//   codegen.module(root_node: abi.arg0) -> ok: abi.ret0           [1=ok, 0=err]
 //
 // main.asm:
 //   main.host_main(argc: abi.arg0, argv: abi.arg1) -> exit_code: abi.ret0

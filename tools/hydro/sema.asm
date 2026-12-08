@@ -5,14 +5,6 @@ SCOPE_CLOSED = defs.SCOPE_CLOSED
 
 // ---- Contracts ----
 
-contract node_ptr
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
-end
-
 contract type_ptr
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -225,28 +217,28 @@ contract check_block
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract p1a_list
+contract collect_types
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
-contract p1_imports_list
+contract resolve_imports
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract p1b_list
+contract collect_decls
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract p1c_list
+contract layout_structs
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract p2_list
+contract check_bodies
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
@@ -267,7 +259,7 @@ contract check_ns_collisions
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
-contract check_module
+contract check
     inputs    abi.arg0, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -348,23 +340,6 @@ m_cfor_bound:   byte "const for iteration count exceeds maximum of 256", 0
 align 4
 
 // ---- Low-Level Table Helpers ----
-
-node_ptr:
-    do
-        let a0 @ abi.arg0, r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-        t0 := a0
-        t0 >>= defs.NODE_PAGE_SHIFT
-        t0 <<= 3
-        t1 = mem64[state + defs.State.nodes]
-        t1 = mem64[t1 + t0]
-        t0 := a0
-        t0 &= defs.NODE_PAGE_MASK
-        t0 <<= 6
-        t1 += t0
-        r0 := t1
-        ret
-    end
 
 type_ptr:
     do
@@ -639,13 +614,13 @@ clone_ast_list:
                     s_tail := s_nid
                 else
                     a0 := s_tail
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     mem32[r0 + defs.AstNode.next] = s_nid:32
                     s_tail := s_nid
                 end
             end
             a0 := s_cur
-            invoke node_ptr
+            invoke parser.node_ptr
             s_cur:32 = mem32[r0 + defs.AstNode.next]
             goto .lp
         .ret:
@@ -664,7 +639,7 @@ clone_ast:
                 r0 = 0
                 goto .ret
             end
-            invoke node_ptr
+            invoke parser.node_ptr
             s_src := r0
             s_kind:32 = mem32[s_src + defs.AstNode.kind]
             a0 := s_kind
@@ -676,7 +651,7 @@ clone_ast:
                 goto .ret
             end
             a0 := s_nid
-            invoke node_ptr
+            invoke parser.node_ptr
             s_dst := r0
             // Copy all 64 bytes, then clear next/type_id/d
             t0 = mem64[s_src + 0]
@@ -866,19 +841,12 @@ is_scalar_type:
         t0 <<= 5
         t0 += t1
         t1:32 = mem32[t0 + defs.TypeDesc.kind]
-        if t1 == defs.TY_STRUCT then
+        match t1
+        when defs.TY_STRUCT, defs.TY_ARRAY, defs.TY_VOID then
             r0 = 0
-            ret
+        else
+            r0 = 1
         end
-        if t1 == defs.TY_ARRAY then
-            r0 = 0
-            ret
-        end
-        if t1 == defs.TY_VOID then
-            r0 = 0
-            ret
-        end
-        r0 = 1
         ret
     end
 
@@ -1783,7 +1751,7 @@ resolve_type:
                 goto .ret
             end
             a0 := s_nid
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
             s_line:32 = mem32[s_np + defs.AstNode.line]
@@ -1792,7 +1760,7 @@ resolve_type:
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 if a0 ~= 0 then
                     // Qualified type: alias.Type
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
                     invoke lookup_sym
@@ -1879,7 +1847,7 @@ resolve_type:
                             mem32[r0 + defs.Sym.flags] = t1:32
                             a0:32 = mem32[r0 + defs.Sym.node_id]
                             if a0 ~= 0 then
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 a0:32 = mem32[r0 + defs.AstNode.a]
                                 invoke resolve_type
                                 s_kind := r0
@@ -1954,7 +1922,7 @@ eval_const_expr:
                 goto .ret
             end
             a0 := s_nid
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
 
@@ -1986,7 +1954,7 @@ eval_const_expr:
                             // Evaluate const on demand (supports top-level const if before p1c)
                             a0:32 = mem32[s_rval + defs.Sym.node_id]
                             if a0 ~= 0 then
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 a0:32 = mem32[r0 + defs.AstNode.b]
                                 invoke eval_const_expr
                                 if r1 ~= 0 then
@@ -2033,14 +2001,14 @@ eval_const_expr:
                 else
                     a0:32 = mem32[s_np + defs.AstNode.a]
                     if a0 ~= 0 then
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         t0:32 = mem32[r0 + defs.AstNode.kind]
                         if t0 == defs.NK_FIELD then
                             // 2-level const access: mod.Enum.Variant
                             s_rval := r0
                             a0:32 = mem32[r0 + defs.AstNode.a]
                             if a0 ~= 0 then
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 t0:32 = mem32[r0 + defs.AstNode.kind]
                                 if t0 == defs.NK_IDENT then
                                     a1 = mem64[r0 + defs.AstNode.len]
@@ -2432,7 +2400,7 @@ check_expr:
                 goto .ret
             end
             a0 := s_nid
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
             t0:32 = mem32[s_np + defs.AstNode.line]
@@ -2563,7 +2531,7 @@ check_expr:
                     goto .rec_chk_dn
                 end
                 a0 := t0
-                invoke node_ptr
+                invoke parser.node_ptr
                 mem64[stack + frame.rt] = r0            // cur field AstNode*
                 a1 = mem64[r0 + defs.AstNode.ptr]
                 a2 = mem64[r0 + defs.AstNode.len]
@@ -2584,7 +2552,7 @@ check_expr:
                         goto .rec_dup_ok
                     end
                     a0 := t0
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.d]
                     if t1 == s_res then
                         t1 = mem64[stack + frame.rt]
@@ -2716,7 +2684,7 @@ check_expr:
                 if t0 == defs.OP_ADDR then
                     a0:32 = mem32[s_np + defs.AstNode.a]
                     mem64[stack + frame.tmp2] = a0
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.kind]
                     if t1 == defs.NK_IDENT then
                         mem64[stack + frame.lt] = r0
@@ -2743,7 +2711,7 @@ check_expr:
                         t0:32 = mem32[r0 + defs.Sym.node_id]
                         if t0 ~= 0 then
                             a0 := t0
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t1:32 = mem32[r0 + defs.AstNode.flags]
                             t1 |= defs.NFLG_ADDR_TAKEN
                             mem32[r0 + defs.AstNode.flags] = t1:32
@@ -2879,7 +2847,7 @@ check_expr:
                     if t0 <=u defs.OP_GE then
                         // If LHS is context-inferred .Variant, check RHS first to anchor enum type
                         a0:32 = mem32[s_np + defs.AstNode.a]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         t0:32 = mem32[r0 + defs.AstNode.kind]
                         if t0 == defs.NK_ENUM_DOT then
                             a0:32 = mem32[s_np + defs.AstNode.b]
@@ -2920,11 +2888,11 @@ check_expr:
                                 mem64[stack + frame.lt] = t0
                                 mem64[stack + frame.rt] = t1
                                 a0:32 = mem32[s_np + defs.AstNode.a]
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 t0 = defs.TY_ID_U64
                                 mem32[r0 + defs.AstNode.type_id] = t0:32
                                 a0:32 = mem32[s_np + defs.AstNode.b]
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 t0 = defs.TY_ID_U64
                                 mem32[r0 + defs.AstNode.type_id] = t0:32
                             else
@@ -2934,7 +2902,7 @@ check_expr:
                                     t1 = mem64[stack + frame.rt]
                                     mem64[stack + frame.lt] = t1
                                     a0:32 = mem32[s_np + defs.AstNode.a]
-                                    invoke node_ptr
+                                    invoke parser.node_ptr
                                     t1 = mem64[stack + frame.rt]
                                     mem32[r0 + defs.AstNode.type_id] = t1:32
                                 end
@@ -2946,11 +2914,11 @@ check_expr:
                                 mem64[stack + frame.lt] = t0
                                 mem64[stack + frame.rt] = t1
                                 a0:32 = mem32[s_np + defs.AstNode.a]
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 t0 = defs.TY_ID_F64
                                 mem32[r0 + defs.AstNode.type_id] = t0:32
                                 a0:32 = mem32[s_np + defs.AstNode.b]
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 t0 = defs.TY_ID_F64
                                 mem32[r0 + defs.AstNode.type_id] = t0:32
                             else
@@ -2960,7 +2928,7 @@ check_expr:
                                     t1 = mem64[stack + frame.rt]
                                     mem64[stack + frame.lt] = t1
                                     a0:32 = mem32[s_np + defs.AstNode.a]
-                                    invoke node_ptr
+                                    invoke parser.node_ptr
                                     t1 = mem64[stack + frame.rt]
                                     mem32[r0 + defs.AstNode.type_id] = t1:32
                                 end
@@ -2972,7 +2940,7 @@ check_expr:
                                 t1 = mem64[stack + frame.rt]
                                 mem64[stack + frame.lt] = t1
                                 a0:32 = mem32[s_np + defs.AstNode.a]
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 t1 = mem64[stack + frame.rt]
                                 mem32[r0 + defs.AstNode.type_id] = t1:32
                             end
@@ -3049,7 +3017,7 @@ check_expr:
                             t1 = mem64[stack + frame.rt]
                             mem64[stack + frame.lt] = t1
                             a0:32 = mem32[s_np + defs.AstNode.a]
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t1 = mem64[stack + frame.rt]
                             mem32[r0 + defs.AstNode.type_id] = t1:32
                         end
@@ -3060,11 +3028,11 @@ check_expr:
                         mem64[stack + frame.lt] = t0
                         mem64[stack + frame.rt] = t0
                         a0:32 = mem32[s_np + defs.AstNode.a]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         t0 = defs.TY_ID_F64
                         mem32[r0 + defs.AstNode.type_id] = t0:32
                         a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         t0 = defs.TY_ID_F64
                         mem32[r0 + defs.AstNode.type_id] = t0:32
                     else
@@ -3074,7 +3042,7 @@ check_expr:
                             t1 = mem64[stack + frame.rt]
                             mem64[stack + frame.lt] = t1
                             a0:32 = mem32[s_np + defs.AstNode.a]
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t1 = mem64[stack + frame.rt]
                             mem32[r0 + defs.AstNode.type_id] = t1:32
                         end
@@ -3090,7 +3058,7 @@ check_expr:
                             t0 = mem64[stack + frame.lt]
                             mem64[stack + frame.rt] = t0
                             a0:32 = mem32[s_np + defs.AstNode.b]
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t0 = mem64[stack + frame.lt]
                             mem32[r0 + defs.AstNode.type_id] = t0:32
                         end
@@ -3104,7 +3072,7 @@ check_expr:
                             t0 = mem64[stack + frame.lt]
                             mem64[stack + frame.rt] = t0
                             a0:32 = mem32[s_np + defs.AstNode.b]
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t0 = mem64[stack + frame.lt]
                             mem32[r0 + defs.AstNode.type_id] = t0:32
                         end
@@ -3179,7 +3147,7 @@ check_expr:
                             t0 = defs.TY_ID_F64
                             mem64[stack + frame.lt] = t0
                             a0:32 = mem32[s_np + defs.AstNode.a]
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t0 = defs.TY_ID_F64
                             mem32[r0 + defs.AstNode.type_id] = t0:32
                         elseif r0 == defs.TY_ID_UNTYPED_INT then
@@ -3189,7 +3157,7 @@ check_expr:
                                 t0 = defs.TY_ID_I64
                                 mem64[stack + frame.lt] = t0
                                 a0:32 = mem32[s_np + defs.AstNode.a]
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 t0 = defs.TY_ID_I64
                                 mem32[r0 + defs.AstNode.type_id] = t0:32
                             end
@@ -3231,12 +3199,12 @@ check_expr:
             if s_kind == defs.NK_FIELD then
                 // Check 2-level mod.Enum.Variant first
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.kind]
                 if t0 == defs.NK_FIELD then
                     mem64[stack + frame.tmp1] = r0
                     a0:32 = mem32[r0 + defs.AstNode.a]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.kind]
                     if t0 == defs.NK_IDENT then
                         a1 = mem64[r0 + defs.AstNode.len]
@@ -3285,7 +3253,7 @@ check_expr:
                         end
                     end
                     a0:32 = mem32[s_np + defs.AstNode.a]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.kind]
                 end
                 if t0 == defs.NK_IDENT then
@@ -3423,7 +3391,7 @@ check_expr:
                 if r0 ~= 0 then
                     if r0 == defs.TY_ID_UNTYPED_INT then
                         a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         t0 = defs.TY_ID_USIZE
                         mem32[r0 + defs.AstNode.type_id] = t0:32
                     else
@@ -3470,7 +3438,7 @@ check_expr:
                 t0 = mem64[state + defs.State.cur_fn_node]
                 if t0 ~= 0 then
                     a0 := t0
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.flags]
                     t1 |= defs.NFLG_HAS_CALLS
                     mem32[r0 + defs.AstNode.flags] = t1:32
@@ -3484,7 +3452,7 @@ check_expr:
                 end
 
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke node_ptr
+                invoke parser.node_ptr
                 mem64[stack + frame.tmp1] = r0
                 t0:32 = mem32[r0 + defs.AstNode.kind]
                 if t0 == defs.NK_IDENT then
@@ -3515,13 +3483,13 @@ check_expr:
                 elseif t0 == defs.NK_FIELD then
                     // Qualified call: alias.fn(...), Type.method(...), or alias.Type.method(...)
                     a0:32 = mem32[r0 + defs.AstNode.a]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.kind]
                     if t0 == defs.NK_FIELD then
                         // 2-level qualified method call: alias.Type.method(...)
                         mem64[stack + frame.tmp2] = r0     // inner NK_FIELD (alias.Type)
                         a0:32 = mem32[r0 + defs.AstNode.a]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         t0:32 = mem32[r0 + defs.AstNode.kind]
                         if t0 ~= defs.NK_IDENT then
                             a0 = mem64[stack + frame.line]
@@ -3699,7 +3667,7 @@ check_expr:
                 // Check each arg against param type
                 t0 = mem64[stack + frame.tmp1]
                 a0:32 = mem32[t0 + defs.Sym.node_id]
-                invoke node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.a]     // first NK_PARAM
                 mem64[stack + frame.lt] = t0
                 t0:32 = mem32[s_np + defs.AstNode.b]   // first arg expr
@@ -3713,7 +3681,7 @@ check_expr:
                 t1 = mem64[stack + frame.lt]
                 if t1 ~= 0 then
                     a0 := t1
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.type_id]
                     mem64[stack + frame.tmp2] = t1
                     t0:32 = mem32[r0 + defs.AstNode.next]
@@ -3735,7 +3703,7 @@ check_expr:
                     invoke sys.diag_err
                 end
                 a0 = mem64[stack + frame.rt]
-                invoke node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.rt] = t0
                 goto .arg_chk
@@ -3752,7 +3720,7 @@ check_expr:
                 t0 = mem64[state + defs.State.cur_fn_node]
                 if t0 ~= 0 then
                     a0 := t0
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.flags]
                     t1 |= defs.NFLG_HAS_CALLS
                     mem32[r0 + defs.AstNode.flags] = t1:32
@@ -3821,7 +3789,7 @@ check_expr:
 
                 // Inspect param 0 of method to decide recv vs &recv
                 a0:32 = mem32[r0 + defs.Sym.node_id]
-                invoke node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.a]      // first NK_PARAM
                 if t0 == 0 then
                     a0 = mem64[stack + frame.line]
@@ -3831,7 +3799,7 @@ check_expr:
                     goto .store
                 end
                 a0 := t0
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_res:32 = mem32[r0 + defs.AstNode.type_id] // param0_tid
                 t1:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.rt] = t1            // next NK_PARAM (param 1)
@@ -3856,7 +3824,7 @@ check_expr:
                     if r0 ~= 0 then
                         // Verify recv is an addressable lvalue
                         a0:32 = mem32[s_np + defs.AstNode.a]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         t0:32 = mem32[r0 + defs.AstNode.kind]
                         if t0 == defs.NK_IDENT then
                             a0:32 = mem32[r0 + defs.AstNode.d]
@@ -3876,7 +3844,7 @@ check_expr:
                             mem32[r0 + defs.Sym.flags] = t1:32
                             a0:32 = mem32[r0 + defs.Sym.node_id]
                             if a0 ~= 0 then
-                                invoke node_ptr
+                                invoke parser.node_ptr
                                 t1:32 = mem32[r0 + defs.AstNode.flags]
                                 t1 |= defs.NFLG_ADDR_TAKEN
                                 mem32[r0 + defs.AstNode.flags] = t1:32
@@ -3928,7 +3896,7 @@ check_expr:
                         mem64[stack + frame.tmp2] = r0
                         if r0 ~= 0 then
                             a0 := r0
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t0 = defs.OP_ADDR
                             mem32[r0 + defs.AstNode.op] = t0:32
                             t0:32 = mem32[s_np + defs.AstNode.a]
@@ -3954,7 +3922,7 @@ check_expr:
                 // Prepend arg0 to explicit args and rewrite node to NK_CALL
                 a0 = mem64[stack + frame.tmp2]          // arg0 node_id
                 if a0 ~= 0 then
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[s_np + defs.AstNode.b] // old explicit args head
                     mem32[r0 + defs.AstNode.next] = t1:32
                     t0 = mem64[stack + frame.tmp2]
@@ -3980,7 +3948,7 @@ check_expr:
                 mem64[stack + frame.lt] = t0
                 a0:32 = mem32[s_np + defs.AstNode.b]    // arg 0
                 if a0 ~= 0 then
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.next] // arg 1
                 else
                     t0 = 0
@@ -4012,7 +3980,7 @@ check_block:
             s_cur := a0
             invoke open_scope
             a0 := s_cur
-            invoke node_ptr
+            invoke parser.node_ptr
             s_cur:32 = mem32[r0 + defs.AstNode.a]
         .loop:
             if s_cur == 0 then
@@ -4021,7 +3989,7 @@ check_block:
             a0 := s_cur
             invoke check_stmt
             a0 := s_cur
-            invoke node_ptr
+            invoke parser.node_ptr
             s_cur:32 = mem32[r0 + defs.AstNode.next]
             goto .loop
         .done:
@@ -4043,7 +4011,7 @@ check_stmt:
                 goto .ret
             end
             a0 := s_nid
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
             s_line:32 = mem32[s_np + defs.AstNode.line]
@@ -4065,13 +4033,13 @@ check_stmt:
                         if r0 == defs.TY_ID_UNTYPED_INT then
                             s_tid = defs.TY_ID_U64
                             a0:32 = mem32[s_np + defs.AstNode.b]
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t0 = defs.TY_ID_U64
                             mem32[r0 + defs.AstNode.type_id] = t0:32
                         elseif r0 == defs.TY_ID_UNTYPED_FLOAT then
                             s_tid = defs.TY_ID_F64
                             a0:32 = mem32[s_np + defs.AstNode.b]
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t0 = defs.TY_ID_F64
                             mem32[r0 + defs.AstNode.type_id] = t0:32
                         elseif r0 == defs.TY_ID_NIL then
@@ -4148,7 +4116,7 @@ check_stmt:
                     invoke sys.diag_err
                     goto .ret
                 end
-                invoke node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.kind]
                 if t0 ~= defs.NK_CALL then
                     if t0 ~= defs.NK_METHOD_CALL then
@@ -4167,7 +4135,7 @@ check_stmt:
                 t0 = 0
                 mem64[stack + frame.tmp2] = t0         // ret2_tid
                 a0:32 = mem32[s_np + defs.AstNode.b]
-                invoke node_ptr
+                invoke parser.node_ptr
                 a0:32 = mem32[r0 + defs.AstNode.d]
                 if a0 ~= 0 then
                     invoke sym_ptr
@@ -4247,7 +4215,7 @@ check_stmt:
                     goto .ret
                 end
                 s_nid := a0
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_np := r0
 
                 s_tid = 0
@@ -4316,7 +4284,7 @@ check_stmt:
                 t0:32 = mem32[s_np + defs.AstNode.op]
                 mem64[stack + frame.tmp1] = t0
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke node_ptr
+                invoke parser.node_ptr
                 mem64[stack + frame.tmp2] = r0
                 t1:32 = mem32[r0 + defs.AstNode.kind]
 
@@ -4402,7 +4370,7 @@ check_stmt:
                     t0:32 = mem32[t1 + defs.AstNode.op]
                     if t0 == defs.OP_DEREF then
                         a0:32 = mem32[t1 + defs.AstNode.a]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         a0:32 = mem32[r0 + defs.AstNode.type_id]
                         if a0 ~= 0 then
                             invoke type_ptr
@@ -4420,7 +4388,7 @@ check_stmt:
                     end
                 elseif t0 == defs.NK_INDEX then
                     a0:32 = mem32[t1 + defs.AstNode.a]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0:32 = mem32[r0 + defs.AstNode.type_id]
                     if a0 ~= 0 then
                         invoke type_ptr
@@ -4448,7 +4416,7 @@ check_stmt:
                     end
                     t1 = mem64[stack + frame.tmp2]
                     a0:32 = mem32[t1 + defs.AstNode.a]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0:32 = mem32[r0 + defs.AstNode.type_id]
                     if a0 ~= 0 then
                         invoke type_ptr
@@ -4537,7 +4505,7 @@ check_stmt:
                 a0:32 = mem32[s_np + defs.AstNode.c]
                 if a0 ~= 0 then
                     mem64[stack + frame.tmp1] = a0
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.kind]
                     a0 = mem64[stack + frame.tmp1]
                     if t0 == defs.NK_IF then
@@ -4593,21 +4561,21 @@ check_stmt:
                     if t1 == defs.TY_ID_UNTYPED_INT then
                         s_tid = defs.TY_ID_U64
                         a0:32 = mem32[s_np + defs.AstNode.a]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         mem32[r0 + defs.AstNode.type_id] = s_tid:32
                         a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         mem32[r0 + defs.AstNode.type_id] = s_tid:32
                     else
                         s_tid := t1
                         a0:32 = mem32[s_np + defs.AstNode.a]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         mem32[r0 + defs.AstNode.type_id] = s_tid:32
                     end
                 elseif t1 == defs.TY_ID_UNTYPED_INT then
                     s_tid := t0
                     a0:32 = mem32[s_np + defs.AstNode.b]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     mem32[r0 + defs.AstNode.type_id] = s_tid:32
                 else
                     s_tid := t0
@@ -4682,7 +4650,7 @@ check_stmt:
             if s_kind == defs.NK_RETURN then
                 t0 = mem64[state + defs.State.cur_fn_node]
                 a0 := t0
-                invoke node_ptr
+                invoke parser.node_ptr
                 a0:32 = mem32[r0 + defs.AstNode.d]
                 invoke sym_ptr
                 t0:32 = mem32[r0 + defs.Sym.type_id]
@@ -4768,7 +4736,7 @@ check_stmt:
                 if s_tid == defs.TY_ID_UNTYPED_INT then
                     s_tid = defs.TY_ID_U64
                     a0:32 = mem32[s_np + defs.AstNode.a]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     mem32[r0 + defs.AstNode.type_id] = s_tid:32
                 end
                 if s_tid ~= 0 then
@@ -4795,7 +4763,7 @@ check_stmt:
                     goto .m_arm_dn
                 end
                 a0 := t0
-                invoke node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.a]      // first label id
                 mem64[stack + frame.tmp2] = t0          // cur_lbl id
             .m_lbl_lp:
@@ -4812,7 +4780,7 @@ check_stmt:
                 invoke types_compatible
                 if r0 == 0 then
                     a0 = mem64[stack + frame.tmp2]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     a0:32 = mem32[r0 + defs.AstNode.line]
                     addr.near @a1, m_ty_mismatch
                     invoke sys.diag_err
@@ -4822,7 +4790,7 @@ check_stmt:
                 if r1 ~= 0 then
                     mem64[stack + frame.tmp3] = r0      // evaluated label val
                     a0 = mem64[stack + frame.tmp2]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t0 = mem64[stack + frame.tmp3]
                     mem64[r0 + defs.AstNode.val] = t0
 
@@ -4835,7 +4803,7 @@ check_stmt:
                         goto .m_dup_ok
                     end
                     a0 := t0
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t1:32 = mem32[r0 + defs.AstNode.a]  // scan_lbl id
                 .m_dup_lbl:
                     if t1 == 0 then
@@ -4846,13 +4814,13 @@ check_stmt:
                         goto .m_dup_ok
                     end
                     a0 := t1
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t0 = mem64[r0 + defs.AstNode.val]
                     t1:32 = mem32[r0 + defs.AstNode.next]
                     a0 = mem64[stack + frame.tmp3]
                     if t0 == a0 then
                         a0 = mem64[stack + frame.tmp2]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         a0:32 = mem32[r0 + defs.AstNode.line]
                         addr.near @a1, m_dup_when
                         invoke sys.diag_err
@@ -4861,20 +4829,20 @@ check_stmt:
                     goto .m_dup_lbl
                 .m_dup_nxt_arm:
                     a0 = mem64[stack + frame.tmp4]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.next]
                     mem64[stack + frame.tmp4] = t0
                     goto .m_dup_arm
                 .m_dup_ok:
                 end
                 a0 = mem64[stack + frame.tmp2]
-                invoke node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.tmp2] = t0
                 goto .m_lbl_lp
             .m_lbl_dn:
                 a0 = mem64[stack + frame.tmp1]
-                invoke node_ptr
+                invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.next]
                 mem64[stack + frame.tmp2] = t0          // save next arm
                 a0:32 = mem32[r0 + defs.AstNode.b]
@@ -4916,7 +4884,7 @@ check_stmt:
                             t0 = 2
                             mem64[s_np + defs.AstNode.val] = t0
                             mem64[stack + frame.tmp1] = a0
-                            invoke node_ptr
+                            invoke parser.node_ptr
                             t0:32 = mem32[r0 + defs.AstNode.kind]
                             a0 = mem64[stack + frame.tmp1]
                             if t0 == defs.NK_CONST_IF then
@@ -5001,7 +4969,7 @@ check_stmt:
                         mem64[stack + frame.tmp4] = s_tid
                     else
                         a0 = mem64[stack + frame.tmp4]
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         mem32[r0 + defs.AstNode.next] = s_tid:32
                         mem64[stack + frame.tmp4] = s_tid
                     end
@@ -5045,8 +5013,8 @@ check_stmt:
 
 // ---- Top-Level Pass Helpers (recurse into NK_REGION_DECL) ----
 
-// p1a_list(head_id: arg0): register structs, consts, funcs, and import aliases in scope 0
-p1a_list:
+// collect_types(head_id: arg0): register structs, consts, funcs, and import aliases in scope 0
+collect_types:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5058,13 +5026,13 @@ p1a_list:
                 goto .ret
             end
             a0 := s_cur
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
 
             if s_kind == defs.NK_REGION_DECL then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke p1a_list
+                invoke collect_types
             elseif s_kind == defs.NK_NAMESPACE then
                 t0 = mem64[state + defs.State.cur_ns_sym]
                 if t0 ~= 0 then
@@ -5095,7 +5063,7 @@ p1a_list:
                         mem32[r0 + defs.Sym.node_id] = s_cur:32
                         mem64[state + defs.State.cur_ns_sym] = s_aux
                         a0:32 = mem32[s_np + defs.AstNode.a]
-                        invoke p1a_list
+                        invoke collect_types
                         t0 = 0
                         mem64[state + defs.State.cur_ns_sym] = t0
                     end
@@ -5118,13 +5086,13 @@ p1a_list:
                         t0 = 1
                         mem64[s_np + defs.AstNode.val] = t0
                         a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke p1a_list
+                        invoke collect_types
                     else
                         a0:32 = mem32[s_np + defs.AstNode.c]
                         if a0 ~= 0 then
                             t0 = 2
                             mem64[s_np + defs.AstNode.val] = t0
-                            invoke p1a_list
+                            invoke collect_types
                         else
                             t0 = 0
                             mem64[s_np + defs.AstNode.val] = t0
@@ -5168,7 +5136,7 @@ p1a_list:
             elseif s_kind == defs.NK_IMPORT_DECL then
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 if a0 ~= 0 then
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     s_tmp := r0
                     a0 = mem64[s_tmp + defs.AstNode.ptr]
                     a1 = mem64[s_tmp + defs.AstNode.len]
@@ -5264,7 +5232,7 @@ p1a_list:
                     end
                 end
             elseif s_kind == defs.NK_FUNC_DECL then
-                // Methods (function Type.method) are attached to owner type in p1b_list
+                // Methods (function Type.method) are attached to owner type in collect_decls
                 t0:32 = mem32[s_np + defs.AstNode.flags]
                 t0 &= defs.NFLG_METHOD
                 if t0 == 0 then
@@ -5339,8 +5307,8 @@ p1a_list:
         ret
     end
 
-// p1_imports_list(head_id: arg0): load imported .asm modules (structs + functions) before p1b_list
-p1_imports_list:
+// resolve_imports(head_id: arg0): load imported .asm modules (structs + functions) before collect_decls
+resolve_imports:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
@@ -5352,20 +5320,20 @@ p1_imports_list:
                 goto .ret
             end
             a0 := s_cur
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
             if s_kind == defs.NK_REGION_DECL then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke p1_imports_list
+                invoke resolve_imports
             elseif s_kind == defs.NK_CONST_IF then
                 t0 = mem64[s_np + defs.AstNode.val]
                 if t0 == 1 then
                     a0:32 = mem32[s_np + defs.AstNode.b]
-                    invoke p1_imports_list
+                    invoke resolve_imports
                 elseif t0 == 2 then
                     a0:32 = mem32[s_np + defs.AstNode.c]
-                    invoke p1_imports_list
+                    invoke resolve_imports
                 end
             elseif s_kind == defs.NK_IMPORT_DECL then
                 a1:32 = mem32[s_np + defs.AstNode.d]
@@ -5381,8 +5349,8 @@ p1_imports_list:
         ret
     end
 
-// p1b_list(head_id: arg0): compute layout=c field offsets, align, and size for every struct
-p1b_list:
+// collect_decls(head_id: arg0): compute layout=c field offsets, align, and size for every struct
+collect_decls:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5394,12 +5362,12 @@ p1b_list:
                 goto .ret
             end
             a0 := s_cur
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
             if s_kind == defs.NK_REGION_DECL then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke p1b_list
+                invoke collect_decls
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
                 goto .loop
             end
@@ -5407,7 +5375,7 @@ p1b_list:
                 t0:32 = mem32[s_np + defs.AstNode.d]
                 mem64[state + defs.State.cur_ns_sym] = t0
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke p1b_list
+                invoke collect_decls
                 t0 = 0
                 mem64[state + defs.State.cur_ns_sym] = t0
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
@@ -5417,10 +5385,10 @@ p1b_list:
                 t0 = mem64[s_np + defs.AstNode.val]
                 if t0 == 1 then
                     a0:32 = mem32[s_np + defs.AstNode.b]
-                    invoke p1b_list
+                    invoke collect_decls
                 elseif t0 == 2 then
                     a0:32 = mem32[s_np + defs.AstNode.c]
-                    invoke p1b_list
+                    invoke collect_decls
                 end
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
                 goto .loop
@@ -5469,7 +5437,7 @@ p1b_list:
                     goto .evar_done
                 end
                 a0 := t0
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_tmp := r0
                 a0:32 = mem32[s_tmp + defs.AstNode.a]
                 if a0 ~= 0 then
@@ -5663,7 +5631,7 @@ p1b_list:
                 goto .fld_done
             end
             a0 := t0
-            invoke node_ptr
+            invoke parser.node_ptr
             s_tmp := r0                         // field AstNode*
 
             a0:32 = mem32[s_tmp + defs.AstNode.a]
@@ -5785,8 +5753,8 @@ p1b_list:
         ret
     end
 
-// p1c_list(head_id: arg0): evaluate consts, const asserts, function signatures, imports, emits
-p1c_list:
+// layout_structs(head_id: arg0): evaluate consts, const asserts, function signatures, imports, emits
+layout_structs:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
@@ -5798,13 +5766,13 @@ p1c_list:
                 goto .ret
             end
             a0 := s_cur
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
 
             if s_kind == defs.NK_REGION_DECL then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke p1c_list
+                invoke layout_structs
             elseif s_kind == defs.NK_NAMESPACE then
                 t0:32 = mem32[s_np + defs.AstNode.d]
                 if t0 ~= 0 then
@@ -5813,7 +5781,7 @@ p1c_list:
                     t0:32 = mem32[s_np + defs.AstNode.d]
                     mem64[state + defs.State.cur_ns_sym] = t0
                     a0:32 = mem32[s_np + defs.AstNode.a]
-                    invoke p1c_list
+                    invoke layout_structs
                     t0 = 0
                     mem64[state + defs.State.cur_ns_sym] = t0
                 end
@@ -5821,13 +5789,13 @@ p1c_list:
                 t0 = mem64[s_np + defs.AstNode.val]
                 if t0 == 1 then
                     a0:32 = mem32[s_np + defs.AstNode.b]
-                    invoke p1c_list
+                    invoke layout_structs
                 elseif t0 == 2 then
                     a0:32 = mem32[s_np + defs.AstNode.c]
-                    invoke p1c_list
+                    invoke layout_structs
                 end
             elseif s_kind == defs.NK_IMPORT_DECL then
-                // Already loaded by p1_imports_list before p1b_list
+                // Already loaded by resolve_imports before collect_decls
             elseif s_kind == defs.NK_EMIT_DECL then
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 = mem64[s_np + defs.AstNode.len]
@@ -5851,10 +5819,10 @@ p1c_list:
                 end
             elseif s_kind == defs.NK_SHADER_DECL then
                 a0 := s_cur
-                invoke sh.check_shader_header
+                invoke sh.check_header
             elseif s_kind == defs.NK_SHADER_EMIT then
                 a0 := s_cur
-                invoke sh.check_shader_emit
+                invoke sh.check_emit
             elseif s_kind == defs.NK_CONST_DECL then
                 s_tmp = 0
                 a0:32 = mem32[s_np + defs.AstNode.a]
@@ -5867,7 +5835,7 @@ p1c_list:
                 mem64[stack + frame.off] = r0
                 if s_tmp == 0 then
                     a0:32 = mem32[s_np + defs.AstNode.b]
-                    invoke node_ptr
+                    invoke parser.node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.kind]
                     if t0 == defs.NK_BOOL_LIT then
                         s_tmp = defs.TY_ID_BOOL
@@ -5929,7 +5897,7 @@ p1c_list:
                     goto .prm_done
                 end
                 a0 := t0
-                invoke node_ptr
+                invoke parser.node_ptr
                 s_tmp := r0
                 a0:32 = mem32[s_tmp + defs.AstNode.a]
                 invoke resolve_type
@@ -5976,7 +5944,7 @@ p1c_list:
                     t0 = mem64[stack + frame.fcur]
                     if t0 ~= 0 then
                         a0 := t0
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         s_tmp := r0
                         a0:32 = mem32[s_tmp + defs.AstNode.type_id]
                         a1:32 = mem32[s_np + defs.AstNode.line]
@@ -6011,8 +5979,8 @@ p1c_list:
         ret
     end
 
-// p2_list(head_id: arg0): type-check all non-extern function bodies
-p2_list:
+// check_bodies(head_id: arg0): type-check all non-extern function bodies
+check_bodies:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0
@@ -6024,12 +5992,12 @@ p2_list:
                 goto .ret
             end
             a0 := s_cur
-            invoke node_ptr
+            invoke parser.node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
             if s_kind == defs.NK_REGION_DECL then
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke p2_list
+                invoke check_bodies
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
                 goto .loop
             end
@@ -6037,7 +6005,7 @@ p2_list:
                 t0:32 = mem32[s_np + defs.AstNode.d]
                 mem64[state + defs.State.cur_ns_sym] = t0
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke p2_list
+                invoke check_bodies
                 t0 = 0
                 mem64[state + defs.State.cur_ns_sym] = t0
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
@@ -6047,17 +6015,17 @@ p2_list:
                 t0 = mem64[s_np + defs.AstNode.val]
                 if t0 == 1 then
                     a0:32 = mem32[s_np + defs.AstNode.b]
-                    invoke p2_list
+                    invoke check_bodies
                 elseif t0 == 2 then
                     a0:32 = mem32[s_np + defs.AstNode.c]
-                    invoke p2_list
+                    invoke check_bodies
                 end
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
                 goto .loop
             end
             if s_kind == defs.NK_SHADER_DECL then
                 a0 := s_cur
-                invoke sh.check_shader_body
+                invoke sh.check_body
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
                 goto .loop
             end
@@ -6092,7 +6060,7 @@ p2_list:
                 goto .p2_body
             end
             a0 := t0
-            invoke node_ptr
+            invoke parser.node_ptr
             s_tmp := r0
             a0 = mem64[s_tmp + defs.AstNode.ptr]
             a1 = mem64[s_tmp + defs.AstNode.len]
@@ -6256,7 +6224,7 @@ check_ns_collisions:
                 if r0 ~= 0 then
                     a0:32 = mem32[s_mp + defs.Sym.node_id]
                     if a0 ~= 0 then
-                        invoke node_ptr
+                        invoke parser.node_ptr
                         a0:32 = mem32[r0 + defs.AstNode.line]
                     end
                     addr.near @a1, m_ns_collision
@@ -6318,9 +6286,9 @@ check_type_exported:
         ret
     end
 
-// ---- Exported Entry Point: check_module(root_node: arg0) -> ok: ret0 ----
+// ---- Exported Entry Point: check(root_node: arg0) -> ok: ret0 ----
 
-check_module:
+check:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0
@@ -6330,20 +6298,20 @@ check_module:
                 r0 = 0
                 goto .ret
             end
-            invoke node_ptr
+            invoke parser.node_ptr
             s_head:32 = mem32[r0 + defs.AstNode.a]
             invoke init_types
 
             a0 := s_head
-            invoke p1a_list
+            invoke collect_types
             a0 := s_head
-            invoke p1_imports_list
+            invoke resolve_imports
             a0 := s_head
-            invoke p1b_list
+            invoke collect_decls
             a0 := s_head
-            invoke p1c_list
+            invoke layout_structs
             a0 := s_head
-            invoke p2_list
+            invoke check_bodies
 
             t0 = mem64[state + defs.State.err_cnt]
             if t0 == 0 then

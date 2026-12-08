@@ -1,6 +1,6 @@
 // tools/hydro/lexer.asm — Hydro Lexer (Pure Portable Kyogre Assembly)
 // Exports:
-//   lexer.lex_all() -> ok: abi.ret0     (1 if state.err_cnt == 0, else 0)
+//   lexer.tokenize() -> ok: abi.ret0     (1 if state.err_cnt == 0, else 0)
 //   lexer.dump_tokens()
 
 // ---- Function Contracts ----
@@ -29,7 +29,7 @@ contract lookup_kw
     stack_net 0
 end
 
-contract lex_all
+contract tokenize
     inputs    state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -122,7 +122,7 @@ contract parse_dec_float
     stack_net 0
 end
 
-contract tok_kind_name
+contract kind_name
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, abi.t1, flags
@@ -204,37 +204,24 @@ parse_escape:
             t0 = mem8[src + pos]
             pos += 1
 
-            if t0:32 == '\\' then
+            match t0
+            when '\\', '"', '\'' then
                 r0 := t0
                 r1 := pos
                 goto .ret
-            end
-            if t0:32 == '"' then
-                r0 := t0
-                r1 := pos
-                goto .ret
-            end
-            if t0:32 == '\'' then
-                r0 := t0
-                r1 := pos
-                goto .ret
-            end
-            if t0:32 == 'n' then
+            when 'n' then
                 r0 = 10
                 r1 := pos
                 goto .ret
-            end
-            if t0:32 == 'r' then
+            when 'r' then
                 r0 = 13
                 r1 := pos
                 goto .ret
-            end
-            if t0:32 == 't' then
+            when 't' then
                 r0 = 9
                 r1 := pos
                 goto .ret
-            end
-            if t0:32 == '0' then
+            when '0' then
                 r0 = 0
                 r1 := pos
                 goto .ret
@@ -612,8 +599,8 @@ grow_toks:
 .s_tok_oom: byte "fatal: token buffer overflow\n", 0
 
 align 4
-// lexer.lex_all() -> ret0 = 1 if err_cnt == 0 else 0
-lex_all:
+// lexer.tokenize() -> ret0 = 1 if err_cnt == 0 else 0
+tokenize:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
@@ -851,43 +838,44 @@ lex_all:
             end
 
             // Single-char operators & punctuation
-            if a0:32 == '(' then
+            match a0
+            when '(' then
                 a0 = defs.TK_LPAREN
-            elseif a0:32 == ')' then
+            when ')' then
                 a0 = defs.TK_RPAREN
-            elseif a0:32 == ']' then
+            when ']' then
                 a0 = defs.TK_RBRACK
-            elseif a0:32 == '{' then
+            when '{' then
                 a0 = defs.TK_LBRACE
-            elseif a0:32 == '}' then
+            when '}' then
                 a0 = defs.TK_RBRACE
-            elseif a0:32 == ',' then
+            when ',' then
                 a0 = defs.TK_COMMA
-            elseif a0:32 == ';' then
+            when ';' then
                 a0 = defs.TK_SEMI
-            elseif a0:32 == ':' then
+            when ':' then
                 a0 = defs.TK_COLON
-            elseif a0:32 == '@' then
+            when '@' then
                 a0 = defs.TK_AT
-            elseif a0:32 == '+' then
+            when '+' then
                 a0 = defs.TK_PLUS
-            elseif a0:32 == '-' then
+            when '-' then
                 a0 = defs.TK_MINUS
-            elseif a0:32 == '*' then
+            when '*' then
                 a0 = defs.TK_STAR
-            elseif a0:32 == '/' then
+            when '/' then
                 a0 = defs.TK_SLASH
-            elseif a0:32 == '%' then
+            when '%' then
                 a0 = defs.TK_PERCENT
-            elseif a0:32 == '&' then
+            when '&' then
                 a0 = defs.TK_AMP
-            elseif a0:32 == '|' then
+            when '|' then
                 a0 = defs.TK_PIPE
-            elseif a0:32 == '^' then
+            when '^' then
                 a0 = defs.TK_CARET
-            elseif a0:32 == '~' then
+            when '~' then
                 a0 = defs.TK_TILDE
-            elseif a0:32 == '=' then
+            when '=' then
                 a0 = defs.TK_EQ
             else
                 // Unexpected character
@@ -1658,8 +1646,8 @@ align 16
 // ---- Token Kind Name Table & Dumper ----
 
 align 4
-// tok_kind_name(arg0=kind) -> ret0=cstr
-tok_kind_name:
+// kind_name(arg0=kind) -> ret0=cstr
+kind_name:
     do
         let kind @ abi.arg0, res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         if kind >u defs.TK_INVALID then
@@ -1804,7 +1792,7 @@ dump_tokens:
 
                 kind = mem32[tp + defs.Token.kind]
                 a0 := kind
-                invoke tok_kind_name
+                invoke kind_name
                 a0 := r0
                 invoke sys.out_cstr
 

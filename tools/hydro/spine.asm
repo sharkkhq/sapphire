@@ -9,7 +9,7 @@ else
 end
 
 if_abi darwin_a64
-    import "std/abi/macho64.asm" as mo
+    import "std/macho64_exe.asm" as mo_exe
     import "std/abi/darwin.asm" as dsys
 else
     import "std/abi/elf64.asm" as elf
@@ -20,52 +20,7 @@ pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
 if_abi darwin_a64
 ehdr:
-    dword mo.MH_MAGIC_64
-    dword mo.CPU_TYPE_ARM64
-    dword mo.CPU_SUBTYPE_ARM64_ALL
-    dword mo.MH_EXECUTE
-    dword 8
-    dword mach_cmds_end - mach_cmds_start
-    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE
-    dword 0
-
-mach_cmds_start:
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
-    qword 0, mo.PAGEZERO_SIZE, 0, 0
-    dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
-
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR, hydro.file_end - ehdr, 0, hydro.file_end - ehdr
-    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
-    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (_start - ehdr), hydro.file_end - _start
-    dword _start - ehdr, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
-
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (hydro.file_end - ehdr), mo.ARM64_PAGE_SIZE, hydro.file_end - ehdr, 0
-    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
-
-    dword mo.LC_LOAD_DYLINKER, 32, 12
-    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
-
-    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f0000, 0x00010000
-    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
-
-    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
-    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
-
-    dword mo.LC_UUID, mo.UUID_CMD_SIZE
-    dword 0x72647968, 0x3436616f, 0x7261645f, 0x006e6977
-
-    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
-    qword _start - ehdr, 0
-
-mach_cmds_end:
-    fill 64, 0
+    emit mo_exe.hdr_minimal(entry=_start, base=ehdr, text_end=hydro.file_end, file_end=hydro.file_end, uuid0=0x72647968, uuid1=0x3436616f, uuid2=0x7261645f, uuid3=0x006e6977)
 else
 // ---- ELF64 Header ----
 ehdr:
