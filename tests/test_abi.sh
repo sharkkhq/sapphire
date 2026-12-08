@@ -1279,4 +1279,106 @@ if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 && command -v qemu-aarch64 >
     aarch64-linux-gnu-gcc -static "$TMP/gc_unit/driver.c" "$TMP/gc_a64_yes.o" -o "$TMP/gc_a64_run"
     qemu-aarch64 "$TMP/gc_a64_run"
 fi
-echo "PASS: --prune assembly-time dead-routine elimination verified (x86-64 + AArch64, raw + elf64-obj, fall-through, aliases, native E2E)"
+# 11d. --prune assertion ownership & monotonic boundary remapping (Issue #63)
+mkdir -p "$TMP/gc_asrt"
+# Real std/enc/codec.asm: both emit orders (rodata first, rodata last) and --emit obj
+cat > "$TMP/gc_asrt/codec_rfirst.asm" <<'EOF'
+import "std/enc/codec.asm" as codec
+if_arch x86
+    bits 64
+end
+org 0x400000
+_start:
+    do
+        invoke codec.base64_encode
+        ret
+    end
+emit codec.rodata
+emit codec.text
+end_lbl:
+assert $ - _start == end_lbl - _start
+EOF
+cat > "$TMP/gc_asrt/codec_rlast.asm" <<'EOF'
+import "std/enc/codec.asm" as codec
+if_arch x86
+    bits 64
+end
+org 0x400000
+_start:
+    do
+        invoke codec.base64_encode
+        ret
+    end
+emit codec.text
+emit codec.rodata
+end_lbl:
+assert $ - _start > 64
+EOF
+cat > "$TMP/gc_asrt/codec_obj.asm" <<'EOF'
+import "std/enc/codec.asm" as codec
+if_arch x86
+    bits 64
+end
+export _start, function
+region text, alloc, exec, align=4
+_start:
+    do
+        invoke codec.base64_encode
+        ret
+    end
+emit codec.text
+end
+region rodata, alloc, align=16
+emit codec.rodata
+end
+EOF
+for tgt in sysv_x64 aapcs64; do
+    "$KY" build --target "$tgt" --prune --map "$TMP/gc_asrt/rf_${tgt}.map" "$TMP/gc_asrt/codec_rfirst.asm" -o "$TMP/gc_asrt/rf_${tgt}.bin"
+    "$KY" build --target "$tgt" --prune --map "$TMP/gc_asrt/rl_${tgt}.map" "$TMP/gc_asrt/codec_rlast.asm" -o "$TMP/gc_asrt/rl_${tgt}.bin"
+    "$KY" build --target "$tgt" --emit obj --prune --map "$TMP/gc_asrt/obj_${tgt}.map" "$TMP/gc_asrt/codec_obj.asm" -o "$TMP/gc_asrt/obj_${tgt}.o"
+    for mp in "$TMP/gc_asrt/rf_${tgt}.map" "$TMP/gc_asrt/rl_${tgt}.map" "$TMP/gc_asrt/obj_${tgt}.map"; do
+        grep -q 'codec\.b64_enc_tbl' "$mp"
+        grep -q 'codec\.base64_encode' "$mp"
+        ! grep -q 'codec\.b64_dec_tbl' "$mp"
+        ! grep -q 'codec\.hex_dec_tbl' "$mp"
+        ! grep -q 'codec\.hex_digits' "$mp"
+    done
+done
+
+# False assert on a LIVE table must still fail under --prune (never silently dropped!)
+cat > "$TMP/gc_asrt/bad_lib.asm" <<'EOF'
+struct Pair
+    a: u64
+    b: u64
+end
+assert Pair.SIZE == 16
+region rodata
+live_tbl:
+    byte 1, 2, 3, 4
+assert $ - live_tbl == 99
+dead_tbl:
+    byte 5, 6, 7, 8
+assert $ - dead_tbl == 4
+end
+EOF
+cat > "$TMP/gc_asrt/use_bad.asm" <<'EOF'
+import "bad_lib.asm" as b
+if_arch x86
+    bits 64
+end
+org 0x400000
+_start:
+    do
+        let a0 @ abi.arg0
+        addr.near @a0, b.live_tbl
+        ret
+    end
+emit b.rodata
+EOF
+if "$KY" build --target sysv_x64 --prune "$TMP/gc_asrt/use_bad.asm" -o "$TMP/gc_asrt/use_bad.bin" 2>"$TMP/gc_asrt/bad.err"; then
+    echo "FAIL: false assert on live pruned-neighbor table should have failed"
+    exit 1
+fi
+grep -q "assertion failed" "$TMP/gc_asrt/bad.err"
+
+echo "PASS: --prune assembly-time dead-routine elimination verified (x86-64 + AArch64, raw + elf64-obj, fall-through, aliases, asserts, native E2E)"

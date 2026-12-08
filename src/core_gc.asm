@@ -97,6 +97,13 @@ contract seed_root_asserts
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_net 0
 end
+contract assert_owner_stmt
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
 contract scan_chunk_asserts
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -110,7 +117,7 @@ end
 contract compact_stream
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-    stack_max 256
+    stack_max 320
     stack_net 0
 end
 contract remap_mcases
@@ -121,10 +128,10 @@ contract remap_mcases
     stack_net 0
 end
 contract remap_asserts
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
-    clobbers  abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 32
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
     stack_net 0
 end
 contract remap_marms
@@ -1416,12 +1423,52 @@ scan_stmt_refs:
         ret
     end
 
-// seed_root_asserts(ctx*, AssertCheck*, count) — walk mod==0 assert expressions as GC roots
+// assert_owner_stmt(stmts, old_len, mod_idx, stmt_pos) -> owning stmt idx in [0, old_len) or -1
+// A region-placed assert recorded at statement boundary `stmt_pos` belongs to its preceding statement
+// `stmt_pos - 1` when that statement is in the same module (e.g. `assert $ - tbl == 256` after a table
+// or routine), otherwise to `stmt_pos` when leading a module's emitted region.
+assert_owner_stmt:
+    do
+        let stmts @ abi.arg0, old_len @ abi.arg1, mod_idx @ abi.arg2, pos @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        if pos >s 0 then
+            if pos <=s old_len then
+                t0 = pos
+                t0 -= 1
+                t1 = kyogre.SN_SIZE
+                t0 *= t1
+                t0 += stmts
+                t1 = mem64[t0 + kyogre.SN_MOD]
+                if t1 == mod_idx then
+                    res = pos
+                    res -= 1
+                    ret
+                end
+            end
+        end
+        if pos >=s 0 then
+            if pos <s old_len then
+                t0 = pos
+                t1 = kyogre.SN_SIZE
+                t0 *= t1
+                t0 += stmts
+                t1 = mem64[t0 + kyogre.SN_MOD]
+                if t1 == mod_idx then
+                    res = pos
+                    ret
+                end
+            end
+        end
+        res = -1
+        ret
+    end
+
+// seed_root_asserts(ctx*, AssertCheck*, count) — walk root (mod==0) & unplaced (stmt<0) asserts as GC roots
 seed_root_asserts:
     do
         let ctx_in @ abi.arg0, arr_in @ abi.arg1, cnt_in @ abi.arg2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let t0 @ abi.t0
+        let t0 @ abi.t0, t1 @ abi.t1
         let ctx @ abi.s0, arr @ abi.s1, cnt @ abi.s2, idx @ abi.s3, cur @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             ctx = ctx_in
@@ -1433,16 +1480,25 @@ seed_root_asserts:
                 cur <<= 6               // AS_SIZE == 64
                 cur += arr
                 t0 = mem64[cur + kyogre.AS_MOD]
+                t1 = 0
                 if t0 == 0 then
+                    t1 = 1
+                else
+                    t0 = mem64[cur + kyogre.AS_STMT]
+                    if t0 <s 0 then
+                        t1 = 1
+                    end
+                end
+                if t1 ~= 0 then
                     a0 = ctx
                     a1 = mem64[cur + kyogre.AS_LHS]
-                    a2 = 0
+                    a2 = mem64[cur + kyogre.AS_MOD]
                     a3 = mem64[cur + kyogre.AS_SCOPE]
                     a4 = -1
                     invoke walk_expr
                     a0 = ctx
                     a1 = mem64[cur + kyogre.AS_RHS]
-                    a2 = 0
+                    a2 = mem64[cur + kyogre.AS_MOD]
                     a3 = mem64[cur + kyogre.AS_SCOPE]
                     a4 = -1
                     invoke walk_expr
@@ -1453,7 +1509,7 @@ seed_root_asserts:
         ret
     end
 
-// scan_chunk_asserts(ctx*, Chunk*) — walk imported asserts in [CK_START, CK_END] for a live chunk
+// scan_chunk_asserts(ctx*, Chunk*) — walk imported asserts owned by this live chunk
 scan_chunk_asserts:
     do
         let ctx_in @ abi.arg0, ck_in @ abi.arg1
@@ -1461,7 +1517,7 @@ scan_chunk_asserts:
         let t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0
         let ctx @ abi.s0, ck @ abi.s1, arr @ abi.s2, cnt @ abi.s3, idx @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ck_start: u64, ck_end: u64, cur_as: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ck_start: u64, ck_end: u64, cur_as: u64, stmts: u64, slen: u64), align 16
             ctx = ctx_in
             ck = ck_in
             t0 = mem64[ck + CK_REG_IDX]
@@ -1470,9 +1526,17 @@ scan_chunk_asserts:
                 invoke core.reg_ptr
                 arr = mem64[r0 + kyogre.RG_ASSERTS]
                 cnt = mem64[r0 + kyogre.RG_ASRT_LEN]
+                t0 = mem64[r0 + kyogre.RG_STMTS]
+                mem64[stack + frame.stmts] = t0
+                t0 = mem64[r0 + kyogre.RG_STMT_LEN]
+                mem64[stack + frame.slen] = t0
             else
                 arr = mem64[state + kyogre.ST_ASSERTS]
                 cnt = mem64[state + kyogre.ST_ASSERT_LEN]
+                t0 = mem64[state + kyogre.ST_STMTS]
+                mem64[stack + frame.stmts] = t0
+                t0 = mem64[state + kyogre.ST_STMT_LEN]
+                mem64[stack + frame.slen] = t0
             end
             t0 = mem64[ck + CK_START]
             mem64[stack + frame.ck_start] = t0
@@ -1484,27 +1548,33 @@ scan_chunk_asserts:
                 t0 <<= 6
                 t0 += arr
                 t1 = mem64[t0 + kyogre.AS_MOD]
-                a0 = mem64[ck + CK_MOD]
-                if t1 == a0 then
-                    a1 = mem64[t0 + kyogre.AS_STMT]
-                    a2 = mem64[stack + frame.ck_start]
-                    if a1 >=s a2 then
-                        a2 = mem64[stack + frame.ck_end]
-                        if a1 <=s a2 then
-                            mem64[stack + frame.cur_as] = t0
-                            a0 = ctx
-                            a1 = mem64[t0 + kyogre.AS_LHS]
-                            a2 = mem64[t0 + kyogre.AS_MOD]
-                            a3 = mem64[t0 + kyogre.AS_SCOPE]
-                            a4 = mem64[ck + CK_SRC_REG]
-                            invoke walk_expr
-                            t0 = mem64[stack + frame.cur_as]
-                            a0 = ctx
-                            a1 = mem64[t0 + kyogre.AS_RHS]
-                            a2 = mem64[t0 + kyogre.AS_MOD]
-                            a3 = mem64[t0 + kyogre.AS_SCOPE]
-                            a4 = mem64[ck + CK_SRC_REG]
-                            invoke walk_expr
+                a2 = mem64[ck + CK_MOD]
+                if t1 == a2 then
+                    a3 = mem64[t0 + kyogre.AS_STMT]
+                    if a3 >=s 0 then
+                        mem64[stack + frame.cur_as] = t0
+                        a0 = mem64[stack + frame.stmts]
+                        a1 = mem64[stack + frame.slen]
+                        invoke assert_owner_stmt
+                        t0 = mem64[stack + frame.ck_start]
+                        if r0 >=s t0 then
+                            t0 = mem64[stack + frame.ck_end]
+                            if r0 <s t0 then
+                                t0 = mem64[stack + frame.cur_as]
+                                a0 = ctx
+                                a1 = mem64[t0 + kyogre.AS_LHS]
+                                a2 = mem64[t0 + kyogre.AS_MOD]
+                                a3 = mem64[t0 + kyogre.AS_SCOPE]
+                                a4 = mem64[ck + CK_SRC_REG]
+                                invoke walk_expr
+                                t0 = mem64[stack + frame.cur_as]
+                                a0 = ctx
+                                a1 = mem64[t0 + kyogre.AS_RHS]
+                                a2 = mem64[t0 + kyogre.AS_MOD]
+                                a3 = mem64[t0 + kyogre.AS_SCOPE]
+                                a4 = mem64[ck + CK_SRC_REG]
+                                invoke walk_expr
+                            end
                         end
                     end
                 end
@@ -1526,7 +1596,7 @@ compact_stream:
         let t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0
         let ctx @ abi.s0, stmts @ abi.s1, dst @ abi.s2, cur_i @ abi.s3, end_i @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_idx: u64, reg_ptr: u64, old_to_new: u64, old_len: u64, c_idx: u64, n_chunks: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_idx: u64, reg_ptr: u64, old_to_new: u64, prefix_live: u64, old_len: u64, c_idx: u64, n_chunks: u64), align 16
             ctx = ctx_in
             mem64[stack + frame.reg_idx] = ridx_in
             if ridx_in >=s 0 then
@@ -1556,11 +1626,87 @@ compact_stream:
                     t0 += 1
                 end
 
+                // Pass 1: build old_to_new[0..old_len) before mutating stmts[] in place
                 dst = 0
                 t0 = 0
                 mem64[stack + frame.c_idx] = t0
                 t1 = mem64[ctx + GC_N_CHUNKS]
                 mem64[stack + frame.n_chunks] = t1
+                while t0 <s t1 do
+                    a0 = mem64[ctx + GC_CHUNKS]
+                    a1 = t0
+                    a1 <<= 6
+                    a0 += a1            // Chunk*
+                    a1 = mem64[a0 + CK_REG_IDX]
+                    a2 = mem64[stack + frame.reg_idx]
+                    if a1 == a2 then
+                        a3 = mem64[a0 + CK_FLAGS]
+                        a3 &= CKF_ALIVE
+                        if a3 ~= 0 then
+                            cur_i = mem64[a0 + CK_START]
+                            end_i = mem64[a0 + CK_END]
+                            a4 = mem64[stack + frame.old_to_new]
+                            while cur_i <s end_i do
+                                mem64[a4 + cur_i * 8] = dst
+                                dst += 1
+                                cur_i += 1
+                            end
+                        end
+                    end
+                    t0 = mem64[stack + frame.c_idx]
+                    t0 += 1
+                    mem64[stack + frame.c_idx] = t0
+                    t1 = mem64[stack + frame.n_chunks]
+                end
+
+                // Build monotonic prefix_live[0..old_len] = count of live stmts strictly before k
+                a0 = mem64[stack + frame.old_len]
+                a0 += 1
+                a0 <<= 3
+                invoke sys.alloc
+                mem64[stack + frame.prefix_live] = r0
+                t0 = 0
+                mem64[r0] = t0
+                cur_i = 0               // running live count
+                end_i = 0               // index 0..old_len-1
+                a1 = mem64[stack + frame.old_len]
+                a2 = mem64[stack + frame.old_to_new]
+                while end_i <s a1 do
+                    t0 = mem64[a2 + end_i * 8]
+                    if t0 >=s 0 then
+                        cur_i += 1
+                    end
+                    end_i += 1
+                    mem64[r0 + end_i * 8] = cur_i
+                end
+
+                // Remap asserts BEFORE in-place statement compaction overwrites stmts[i].SN_MOD!
+                cur_i = mem64[stack + frame.reg_ptr]
+                if cur_i == 0 then
+                    a0 = mem64[state + kyogre.ST_ASSERTS]
+                    a1 = mem64[state + kyogre.ST_ASSERT_LEN]
+                    a2 = mem64[stack + frame.old_to_new]
+                    a3 = mem64[stack + frame.prefix_live]
+                    a4 = stmts
+                    a5 = mem64[stack + frame.old_len]
+                    invoke remap_asserts
+                    mem64[state + kyogre.ST_ASSERT_LEN] = r0
+                else
+                    a0 = mem64[cur_i + kyogre.RG_ASSERTS]
+                    a1 = mem64[cur_i + kyogre.RG_ASRT_LEN]
+                    a2 = mem64[stack + frame.old_to_new]
+                    a3 = mem64[stack + frame.prefix_live]
+                    a4 = stmts
+                    a5 = mem64[stack + frame.old_len]
+                    invoke remap_asserts
+                    mem64[cur_i + kyogre.RG_ASRT_LEN] = r0
+                end
+
+                // Pass 2: compact statements in place & clear pruned label defs
+                dst = 0
+                t0 = 0
+                mem64[stack + frame.c_idx] = t0
+                t1 = mem64[stack + frame.n_chunks]
                 while t0 <s t1 do
                     a0 = mem64[ctx + GC_CHUNKS]
                     a1 = t0
@@ -1576,8 +1722,6 @@ compact_stream:
                         if a3 ~= 0 then
                             // Live chunk: compact statements [start .. end) -> dst
                             while cur_i <s end_i do
-                                a0 = mem64[stack + frame.old_to_new]
-                                mem64[a0 + cur_i * 8] = dst
                                 a1 = kyogre.SN_SIZE
                                 a2 = cur_i
                                 a2 *= a1
@@ -1649,13 +1793,6 @@ compact_stream:
                     invoke remap_mcases
                     mem64[state + kyogre.ST_MCASE_LEN] = r0
 
-                    a0 = mem64[state + kyogre.ST_ASSERTS]
-                    a1 = mem64[state + kyogre.ST_ASSERT_LEN]
-                    a2 = mem64[stack + frame.old_to_new]
-                    a3 = mem64[stack + frame.old_len]
-                    invoke remap_asserts
-                    mem64[state + kyogre.ST_ASSERT_LEN] = r0
-
                     a0 = mem64[state + kyogre.ST_MARMS]
                     a1 = mem64[state + kyogre.ST_MARM_LEN]
                     a2 = mem64[stack + frame.old_to_new]
@@ -1670,13 +1807,6 @@ compact_stream:
                     a3 = mem64[stack + frame.old_len]
                     invoke remap_mcases
                     mem64[cur_i + kyogre.RG_MCASE_LEN] = r0
-
-                    a0 = mem64[cur_i + kyogre.RG_ASSERTS]
-                    a1 = mem64[cur_i + kyogre.RG_ASRT_LEN]
-                    a2 = mem64[stack + frame.old_to_new]
-                    a3 = mem64[stack + frame.old_len]
-                    invoke remap_asserts
-                    mem64[cur_i + kyogre.RG_ASRT_LEN] = r0
 
                     a0 = mem64[cur_i + kyogre.RG_MARMS]
                     a1 = mem64[cur_i + kyogre.RG_MARM_LEN]
@@ -1738,57 +1868,76 @@ remap_mcases:
         ret
     end
 
-// remap_asserts(arr, len, old_to_new, old_len) -> new_len
-// Replaces 8 non-SP ldp/stp pairs with ascending single 64-bit accesses over disjoint 64B elements (dst < i).
+// remap_asserts(arr, len, old_to_new, prefix_live, stmts, old_len) -> new_len
+// Drops imported asserts owned by pruned chunks; remaps surviving asserts via monotonic prefix_live[k].
 remap_asserts:
     do
-        let arr @ abi.arg0, len @ abi.arg1, o2n @ abi.arg2, old_len @ abi.arg3
-        let idx @ abi.arg4, dst @ abi.arg5
-        let src_p @ abi.t0, val @ abi.t1
-        let res @ abi.ret0
-        let dst_p @ abi.s0, off @ abi.s1
-        assert_distinct res, dst
-        frame save abi.s0, abi.s1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let arr @ abi.s0, len @ abi.s1, idx @ abi.s2, dst @ abi.s3, src_p @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2n: u64, pfx: u64, stmts: u64, old_len: u64, keep: u64, dst_p: u64), align 16
+            arr = a0
+            len = a1
+            mem64[stack + frame.o2n] = a2
+            mem64[stack + frame.pfx] = a3
+            mem64[stack + frame.stmts] = a4
+            mem64[stack + frame.old_len] = a5
             idx = 0
             dst = 0
             while idx <s len do
                 src_p = idx
                 src_p <<= 6             // AS_SIZE == 64
                 src_p += arr
-                val = mem64[src_p + kyogre.AS_STMT]
-                off = 1                 // keep = 1
-                if val <s old_len then
-                    val = mem64[o2n + val * 8]
-                    if val <s 0 then
-                        // Statement was pruned: keep top-level (mod==0) asserts, drop pruned imported ones
-                        val = mem64[src_p + kyogre.AS_MOD]
-                        if val ~= 0 then
-                            off = 0
-                        else
-                            val = 0
-                            mem64[src_p + kyogre.AS_STMT] = val
+                t0 = 1
+                mem64[stack + frame.keep] = t0
+                a3 = mem64[src_p + kyogre.AS_STMT]
+                if a3 >=s 0 then
+                    a2 = mem64[src_p + kyogre.AS_MOD]
+                    if a2 ~= 0 then
+                        a0 = mem64[stack + frame.stmts]
+                        a1 = mem64[stack + frame.old_len]
+                        invoke assert_owner_stmt
+                        if r0 >=s 0 then
+                            t0 = mem64[stack + frame.o2n]
+                            t1 = mem64[t0 + r0 * 8]
+                            if t1 <s 0 then
+                                t0 = 0
+                                mem64[stack + frame.keep] = t0
+                            end
                         end
-                    else
-                        mem64[src_p + kyogre.AS_STMT] = val
+                    end
+                    t0 = mem64[stack + frame.keep]
+                    if t0 ~= 0 then
+                        t0 = mem64[src_p + kyogre.AS_STMT]
+                        t1 = mem64[stack + frame.old_len]
+                        if t0 >s t1 then
+                            t0 = t1
+                        end
+                        a0 = mem64[stack + frame.pfx]
+                        t1 = mem64[a0 + t0 * 8]
+                        mem64[src_p + kyogre.AS_STMT] = t1
                     end
                 end
-                if off ~= 0 then
+                t0 = mem64[stack + frame.keep]
+                if t0 ~= 0 then
                     if dst ~= idx then
-                        dst_p = dst
-                        dst_p <<= 6
-                        dst_p += arr
-                        off = 0
-                        while off <s 64 do
-                            val = mem64[src_p + off]
-                            mem64[dst_p + off] = val
-                            off += 8
+                        t0 = dst
+                        t0 <<= 6
+                        t0 += arr
+                        mem64[stack + frame.dst_p] = t0
+                        a0 = 0
+                        while a0 <s 64 do
+                            t1 = mem64[src_p + a0]
+                            a1 = mem64[stack + frame.dst_p]
+                            mem64[a1 + a0] = t1
+                            a0 += 8
                         end
                     end
                     dst += 1
                 end
                 idx += 1
             end
-            res = dst
+            r0 = dst
         end
         ret
     end
