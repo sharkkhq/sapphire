@@ -1,443 +1,640 @@
 // tools/kyogre_fuzz/t_gpu_mem.asm
 // Fuzz target "gpu_mem" — TigerBeetle-style state-machine model checker for std/gpu/mem.asm.
 // Maintains an independent live-interval table over a 64 KiB guarded slab, executes random
-// alloc / free / double-free / bad-align / overflow / slice / fill_u32 sequences, verifies zero
-// overlap, exact alignment, sentinel preservation, and 100% coalescing to 1 free block at end.
+// alloc / free / double-free / bad-align / overflow / slice sequences, verifies zero
+// overlap, exact alignment, VA consistency, and 100% coalescing to 1 free block at end.
 
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "core.asm" as fc
 
-region text, requires=asimd, align=16
+if_arch x86
+    bits 64
+end
 
-// Independent model entry (32 bytes * 32 = 1024 bytes):
-//   +0  offset (u64)
-//   +8  size   (u64)
-//   +16 buf    (GpuBuffer: we keep active flag at +16, tag at +20, pad at +24)
+region text, align=16
+
 MODEL_MAX = 32
 
-gm_err_init:     byte "gpu_mem: gpu_pool_init failed", 0
-gm_err_align:    byte "gpu_mem: allocated buffer violated alignment or slab bounds", 0
-gm_err_overlap:  byte "gpu_mem: TWO LIVE ALLOCATIONS OVERLAPPED!", 0
-gm_err_free:     byte "gpu_mem: gpu_pool_free failed on live allocation", 0
-gm_err_dblfree:  byte "gpu_mem: double-free or foreign-slab free was accepted!", 0
-gm_err_neg:      byte "gpu_mem: invalid alloc (size=0 / bad align / UINT64_MAX) accepted!", 0
-gm_err_coalesce: byte "gpu_mem: pool failed to coalesce 100% back to 1 free block!", 0
-gm_err_arena:    byte "gpu_mem: GpuArena alloc/reset/high_water invariant failed", 0
+err_init:     byte "gpu_mem: gpu_pool_init failed", 0
+err_align:    byte "gpu_mem: allocated buffer violated alignment or slab bounds", 0
+err_overlap:  byte "gpu_mem: TWO LIVE ALLOCATIONS OVERLAPPED!", 0
+err_free:     byte "gpu_mem: gpu_pool_free failed on live allocation", 0
+err_dblfree:  byte "gpu_mem: double-free or foreign-slab free was accepted!", 0
+err_neg:      byte "gpu_mem: invalid alloc (size=0 / bad align / UINT64_MAX) accepted!", 0
+err_coalesce: byte "gpu_mem: pool failed to coalesce 100% back to 1 free block!", 0
+err_arena:    byte "gpu_mem: GpuArena alloc/reset/high_water invariant failed", 0
 
-// fuzz_gpu_mem_one(x0=FuzzCtx*, x1=op_idx) -> x0=0 ok / 1 fail
+// run_one(arg0=FuzzCtx*, arg1=op_idx) -> ret0=0 ok / 1 fail
 align 4
-fuzz_gpu_mem_one:
-    frame save x30, x19..x28, locals(slab: u8[48], pool: u8[48], arena: u8[48], buf: u8[40], buf2: u8[40], live_bufs: u8[1280], live_used: u8[32], stats: u8[32]) align 16
-        mov x19, x0
-        mov x20, x1
-        ldr x21, [x19, fc.FuzzCtx.frame_base]
+run_one:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_op @ abi.s1, s_fr @ abi.s2, s_cpu @ abi.s3, s_step @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slab: u8[48], pool: u8[48], arena: u8[48], buf: u8[40], buf2: u8[40], live_bufs: u8[1280], live_used: u8[32], f_cap: u64, f_slot: u64, f_sz: u64, f_aln: u64, f_bptr: u64), align 16
+            s_ctx = a0
+            s_op = a1
+            s_fr = mem64[s_ctx + fc.FuzzCtx.frame_base]
 
-        // Backing 64 KiB guarded slab in out0 (gpu_va = 0x100000)
-        add x0, x19, fc.FuzzCtx.out0_base
-        mov x1, 65536
-        mov x2, 4096
-        bl fc.fuzz_guard_place_aligned
-        mov x22, x0                     // slab_cpu_va
+            while a0 == a0 do
+                // Backing 64 KiB guarded slab in out0 (gpu_va = 0x100000)
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out0_base
+                movi @a1, 65536
+                a2 = 4096
+                invoke fc.guard_place_aligned
+                s_cpu = r0
 
-        add x23, sp, frame.slab
-        movi x0, 0x100000
-        str x0,  [x23, gt.GpuSlab.gpu_va]
-        str x22, [x23, gt.GpuSlab.cpu_va]
-        mov x0, 65536
-        str x0,  [x23, gt.GpuSlab.size]
-        str wzr, [x23, gt.GpuSlab.flags]
+                addr_stack @t0, frame.slab
+                movi @t1, 0x100000
+                mem64[t0 + gt.GpuSlab.gpu_va] = t1
+                mem64[t0 + gt.GpuSlab.cpu_va] = s_cpu
+                movi @t1, 65536
+                mem64[t0 + gt.GpuSlab.size] = t1
+                t1 = 0
+                mem32[t0 + gt.GpuSlab.flags] = t1:32
 
-        // Pick randomized block-table cap in {4, 8, 16, 32} (stresses tight 3-way split skip rule!)
-        mov x0, x19
-        mov x1, 0
-        mov x2, 3
-        bl fc.fuzz_prng_range
-        mov x24, 4
-        lsl x24, x24, x0                // cap = 4, 8, 16, or 32
+                // Pick randomized block-table cap in {4, 8, 16, 32}
+                a0 = s_ctx
+                a1 = 0
+                a2 = 3
+                invoke fc.prng_range
+                t0 = 4
+                if_arch aarch64
+                    lsl @t0, @t0, @r0
+                elseif_arch x86_64
+                    mov rcx, @r0
+                    shl @t0, cl
+                end
+                mem64[stack + frame.f_cap] = t0
 
-        // Guarded GpuPoolBlock[cap] array in out1
-        add x0, x19, fc.FuzzCtx.out1_base
-        mov x1, gt.GpuPoolBlock.SIZE
-        mul x1, x1, x24
-        mov x2, 8
-        bl fc.fuzz_guard_place_aligned
-        mov x25, x0                     // blocks*
+                // Guarded GpuPoolBlock[cap] array in out1
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out1_base
+                a1 = gt.GpuPoolBlock.SIZE
+                a1 *= t0
+                a2 = 8
+                invoke fc.guard_place_aligned
 
-        add x26, sp, frame.pool
-        str x26, [x21, fc.AbiFrame.in_x0]
-        str x23, [x21, fc.AbiFrame.in_x1]
-        str x25, [x21, fc.AbiFrame.in_x2]
-        str x24, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, gmem.pool_init
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .bad_init
+                addr_stack @t0, frame.pool
+                addr_stack @t1, frame.slab
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = t1
+                mem64[s_fr + fc.AbiFrame.in_x2] = r0
+                t1 = mem64[stack + frame.f_cap]
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, gmem.pool_init
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_init
+                    a2 = s_op
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
 
-        // Clear live_used[0..31]
-        add x0, sp, frame.live_used
-        mov x1, 0
-    .clr:
-        strb wzr, [x0, x1]
-        add x1, x1, 1
-        cmp x1, MODEL_MAX
-        b.lo .clr
+                // Clear live_used[0..31]
+                addr_stack @t0, frame.live_used
+                t1 = 0
+                a1 = 0
+                while t1 <u MODEL_MAX do
+                    mem8[t0 + t1] = a1
+                    t1 += 1
+                end
 
-        // ---- Run 48 state-machine steps (alloc / free / double-free / negative ops) ----
-        mov x27, 0                      // step
-    .step_lp:
-        cmp x27, 48
-        b.hs .drain_all
-        add x27, x27, 1
+                // ---- Run 48 state-machine steps ----
+                s_step = 0
+                r0 = 0
+                while s_step <u 48 do
+                    s_step += 1
+                    a0 = s_ctx
+                    a1 = 0
+                    a2 = 9
+                    invoke fc.prng_range
+                    if r0 >=u 8 then
+                        // Negative ops (size=0, align=3, UINT64_MAX) -> MUST reject!
+                        addr_stack @t0, frame.pool
+                        addr_stack @t1, frame.buf
+                        mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                        a2 = 0
+                        mem64[s_fr + fc.AbiFrame.in_x1] = a2
+                        a2 = 64
+                        mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                        a2 = 0
+                        mem64[s_fr + fc.AbiFrame.in_x3] = a2
+                        mem64[s_fr + fc.AbiFrame.in_x4] = t1
+                        a0 = s_ctx
+                        addr.near @a1, gmem.pool_alloc
+                        invoke fc.call_target
+                        if r0 ~= 0 then
+                            break
+                        end
+                        t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                        if t0 == 0 then
+                            a0 = s_ctx
+                            addr.near @a1, err_neg
+                            a2 = s_step
+                            a3 = 0
+                            invoke fc.set_fail
+                            break
+                        end
 
-        mov x0, x19
-        mov x1, 0
-        mov x2, 9
-        bl fc.fuzz_prng_range
-        cmp x0, 5
-        b.lo .do_alloc
-        cmp x0, 8
-        b.lo .do_free
+                        addr_stack @t0, frame.pool
+                        addr_stack @t1, frame.buf
+                        mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                        a2 = 64
+                        mem64[s_fr + fc.AbiFrame.in_x1] = a2
+                        a2 = 3
+                        mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                        a2 = 0
+                        mem64[s_fr + fc.AbiFrame.in_x3] = a2
+                        mem64[s_fr + fc.AbiFrame.in_x4] = t1
+                        a0 = s_ctx
+                        addr.near @a1, gmem.pool_alloc
+                        invoke fc.call_target
+                        if r0 ~= 0 then
+                            break
+                        end
+                        t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                        if t0 == 0 then
+                            a0 = s_ctx
+                            addr.near @a1, err_neg
+                            a2 = s_step
+                            a3 = 1
+                            invoke fc.set_fail
+                            break
+                        end
 
-        // Negative ops (size=0, non-pow2 align=3, UINT64_MAX size) -> MUST reject!
-        add x28, sp, frame.buf
-        str x26, [x21, fc.AbiFrame.in_x0]
-        str xzr, [x21, fc.AbiFrame.in_x1] // size=0
-        mov x1, 64
-        str x1,  [x21, fc.AbiFrame.in_x2]
-        str xzr, [x21, fc.AbiFrame.in_x3] // flags=0
-        str x28, [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, gmem.pool_alloc
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .bad_neg
+                        addr_stack @t0, frame.pool
+                        addr_stack @t1, frame.buf
+                        mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                        a2 = -1
+                        mem64[s_fr + fc.AbiFrame.in_x1] = a2
+                        a2 = 64
+                        mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                        a2 = 0
+                        mem64[s_fr + fc.AbiFrame.in_x3] = a2
+                        mem64[s_fr + fc.AbiFrame.in_x4] = t1
+                        a0 = s_ctx
+                        addr.near @a1, gmem.pool_alloc
+                        invoke fc.call_target
+                        if r0 ~= 0 then
+                            break
+                        end
+                        t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                        if t0 == 0 then
+                            a0 = s_ctx
+                            addr.near @a1, err_neg
+                            a2 = s_step
+                            a3 = 2
+                            invoke fc.set_fail
+                            break
+                        end
+                        t0 = mem64[s_ctx + fc.FuzzCtx.stat_rej]
+                        t0 += 1
+                        mem64[s_ctx + fc.FuzzCtx.stat_rej] = t0
+                        r0 = 0
+                        continue
+                    end
 
-        str x26, [x21, fc.AbiFrame.in_x0]
-        mov x1, 64
-        str x1,  [x21, fc.AbiFrame.in_x1]
-        mov x1, 3                         // non-power-of-two align!
-        str x1,  [x21, fc.AbiFrame.in_x2]
-        str xzr, [x21, fc.AbiFrame.in_x3]
-        str x28, [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, gmem.pool_alloc
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .bad_neg
+                    // Decide alloc vs free: if r0 < 5 try alloc, else free
+                    t1 = 0              // do_free_flag
+                    if r0 <u 5 then
+                        // Find a free slot in live_used[0..31]
+                        addr_stack @t0, frame.live_used
+                        a2 = 0
+                        while a2 <u MODEL_MAX do
+                            a3 = mem8[t0 + a2]
+                            if a3 == 0 then
+                                break
+                            end
+                            a2 += 1
+                        end
+                        if a2 >=u MODEL_MAX then
+                            t1 = 1
+                        else
+                            mem64[stack + frame.f_slot] = a2
+                            a0 = s_ctx
+                            a1 = 1
+                            a2 = 8192
+                            invoke fc.prng_range
+                            mem64[stack + frame.f_sz] = r0
+                            a0 = s_ctx
+                            a1 = 0
+                            a2 = 6
+                            invoke fc.prng_range
+                            r0 <<= 1
+                            t0 = 1
+                            if_arch aarch64
+                                lsl @t0, @t0, @r0
+                            elseif_arch x86_64
+                                mov rcx, @r0
+                                shl @t0, cl
+                            end
+                            mem64[stack + frame.f_aln] = t0
 
-        str x26, [x21, fc.AbiFrame.in_x0]
-        mov x1, -1                        // UINT64_MAX!
-        str x1,  [x21, fc.AbiFrame.in_x1]
-        mov x1, 64
-        str x1,  [x21, fc.AbiFrame.in_x2]
-        str xzr, [x21, fc.AbiFrame.in_x3]
-        str x28, [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, gmem.pool_alloc
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .bad_neg
-        ldr x2, [x19, fc.FuzzCtx.stat_rej]
-        add x2, x2, 1
-        str x2, [x19, fc.FuzzCtx.stat_rej]
-        b .step_lp
+                            t0 = mem64[stack + frame.f_slot]
+                            a2 = gt.GpuBuffer.SIZE
+                            t0 *= a2
+                            addr_stack @a3, frame.live_bufs
+                            t0 += a3
+                            mem64[stack + frame.f_bptr] = t0
 
-    .do_alloc:
-        // Pick a free slot in live_used[0..31]
-        mov x28, 0
-        add x1, sp, frame.live_used
-    .find_free:
-        cmp x28, MODEL_MAX
-        b.hs .do_free
-        ldrb w2, [x1, x28]
-        cbz w2, .got_slot
-        add x28, x28, 1
-        b .find_free
-    .got_slot:
-        // Random size in [1..8192] and pow2 alignment in {1, 4, 16, 64, 256, 1024, 4096}
-        mov x0, x19
-        mov x1, 1
-        mov x2, 8192
-        bl fc.fuzz_prng_range
-        mov x24, x0                     // req_size
-        mov x0, x19
-        mov x1, 0
-        mov x2, 6
-        bl fc.fuzz_prng_range
-        lsl x0, x0, 1                   // shift = 0,2,4,6,8,10,12
-        mov x25, 1
-        lsl x25, x25, x0                // req_align
+                            addr_stack @a3, frame.pool
+                            mem64[s_fr + fc.AbiFrame.in_x0] = a3
+                            a3 = mem64[stack + frame.f_sz]
+                            mem64[s_fr + fc.AbiFrame.in_x1] = a3
+                            a3 = mem64[stack + frame.f_aln]
+                            mem64[s_fr + fc.AbiFrame.in_x2] = a3
+                            a3 = 0
+                            mem64[s_fr + fc.AbiFrame.in_x3] = a3
+                            mem64[s_fr + fc.AbiFrame.in_x4] = t0
+                            a0 = s_ctx
+                            addr.near @a1, gmem.pool_alloc
+                            invoke fc.call_target
+                            if r0 ~= 0 then
+                                break
+                            end
+                            t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                            if t0 ~= 0 then
+                                r0 = 0
+                                continue
+                            end
 
-        mov x3, gt.GpuBuffer.SIZE
-        add x4, sp, frame.live_bufs
-        madd x4, x28, x3, x4            // &live_bufs[slot]
-        str x26, [x21, fc.AbiFrame.in_x0]
-        str x24, [x21, fc.AbiFrame.in_x1]
-        str x25, [x21, fc.AbiFrame.in_x2]
-        str xzr, [x21, fc.AbiFrame.in_x3] // flags = 0
-        str x4,  [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, gmem.pool_alloc
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .step_lp               // out of space or block-cap full -> valid rejection!
+                            // Verify alignment, bounds, VA consistency, and ZERO overlap!
+                            a4 = mem64[stack + frame.f_bptr]
+                            a0 = mem64[a4 + gt.GpuBuffer.offset]
+                            a1 = mem64[a4 + gt.GpuBuffer.size]
+                            a2 = mem64[a4 + gt.GpuBuffer.gpu_va]
+                            a3 = mem64[a4 + gt.GpuBuffer.cpu_va]
+                            t0 = mem64[stack + frame.f_sz]
+                            if a1 ~= t0 then
+                                a2 = a0
+                                a3 = t0
+                                a0 = s_ctx
+                                addr.near @a1, err_align
+                                invoke fc.set_fail
+                                break
+                            end
+                            t0 = mem64[stack + frame.f_aln]
+                            t0 -= 1
+                            t0 &= a0
+                            if t0 ~= 0 then
+                                a2 = a0
+                                a3 = mem64[stack + frame.f_aln]
+                                a0 = s_ctx
+                                addr.near @a1, err_align
+                                invoke fc.set_fail
+                                break
+                            end
+                            a5 = a0
+                            a5 += a1
+                            movi @t0, 65536
+                            if a5 >u t0 then
+                                a2 = a0
+                                a3 = a5
+                                a0 = s_ctx
+                                addr.near @a1, err_align
+                                invoke fc.set_fail
+                                break
+                            end
+                            movi @t0, 0x100000
+                            t0 += a0
+                            if a2 ~= t0 then
+                                a2 = a0
+                                a3 = t0
+                                a0 = s_ctx
+                                addr.near @a1, err_align
+                                invoke fc.set_fail
+                                break
+                            end
+                            t0 = s_cpu
+                            t0 += a0
+                            if a3 ~= t0 then
+                                a2 = a0
+                                a3 = t0
+                                a0 = s_ctx
+                                addr.near @a1, err_align
+                                invoke fc.set_fail
+                                break
+                            end
 
-        // Verify alignment, bounds, VA consistency, and ZERO overlap with all live slots!
-        mov x3, gt.GpuBuffer.SIZE
-        add x4, sp, frame.live_bufs
-        madd x4, x28, x3, x4
-        ldr x5, [x4, gt.GpuBuffer.offset]
-        ldr x6, [x4, gt.GpuBuffer.size]
-        ldr x7, [x4, gt.GpuBuffer.gpu_va]
-        ldr x8, [x4, gt.GpuBuffer.cpu_va]
-        cmp x6, x24
-        b.ne .bad_align
-        sub x9, x25, 1
-        tst x5, x9
-        b.ne .bad_align
-        add x10, x5, x6
-        cmp x10, 65536
-        b.hi .bad_align
-        movi x9, 0x100000
-        add x9, x9, x5
-        cmp x7, x9
-        b.ne .bad_align
-        add x9, x22, x5
-        cmp x8, x9
-        b.ne .bad_align
+                            // Overlap check against every currently live interval
+                            // a1 = new_lo, a5 = new_hi
+                            a1 = a0
+                            a2 = 0              // idx
+                            r0 = 0
+                            while a2 <u MODEL_MAX do
+                                addr_stack @t0, frame.live_used
+                                t1 = mem8[t0 + a2]
+                                if t1 ~= 0 then
+                                    t0 = a2
+                                    t1 = gt.GpuBuffer.SIZE
+                                    t0 *= t1
+                                    addr_stack @t1, frame.live_bufs
+                                    t0 += t1
+                                    a3 = mem64[t0 + gt.GpuBuffer.offset]
+                                    t1 = mem64[t0 + gt.GpuBuffer.size]
+                                    t1 += a3        // existing_hi
+                                    if a1 <u t1 then
+                                        if a3 <u a5 then
+                                            a2 = a1
+                                            a0 = s_ctx
+                                            addr.near @a1, err_overlap
+                                            invoke fc.set_fail
+                                            break
+                                        end
+                                    end
+                                end
+                                a2 += 1
+                            end
+                            if r0 ~= 0 then
+                                break
+                            end
 
-        // Overlap check against every currently live interval [lo, hi)
-        mov x11, 0
-        add x12, sp, frame.live_used
-    .ov_lp:
-        cmp x11, MODEL_MAX
-        b.hs .ov_ok
-        ldrb w13, [x12, x11]
-        cbz w13, .ov_nx
-        add x14, sp, frame.live_bufs
-        madd x14, x11, x3, x14
-        ldr x15, [x14, gt.GpuBuffer.offset]
-        ldr x16, [x14, gt.GpuBuffer.size]
-        add x16, x15, x16
-        // Overlap iff (x5 < x16 && x15 < x10)
-        cmp x5, x16
-        b.hs .ov_nx
-        cmp x15, x10
-        b.lo .bad_overlap
-    .ov_nx:
-        add x11, x11, 1
-        b .ov_lp
-    .ov_ok:
-        mov w1, 1
-        strb w1, [x12, x28]
-        // Also test gpu_buf_slice OOB rejection on this live buffer
-        add x2, sp, frame.buf2
-        str x4,  [x21, fc.AbiFrame.in_x0]
-        str x6,  [x21, fc.AbiFrame.in_x1] // offset == size
-        mov x3, 1
-        str x3,  [x21, fc.AbiFrame.in_x2] // size = 1 -> OOB!
-        str x2,  [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, gmem.buf_slice
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .bad_neg
-        b .step_lp
+                            addr_stack @t0, frame.live_used
+                            t1 = mem64[stack + frame.f_slot]
+                            a2 = 1
+                            mem8[t0 + t1] = a2
 
-    .do_free:
-        // Pick a random live slot to free (starting from random index)
-        mov x0, x19
-        mov x1, 0
-        mov x2, MODEL_MAX - 1
-        bl fc.fuzz_prng_range
-        mov x28, x0
-        mov x24, 0
-        add x1, sp, frame.live_used
-    .find_live:
-        cmp x24, MODEL_MAX
-        b.hs .step_lp
-        ldrb w2, [x1, x28]
-        cbnz w2, .got_live
-        add x28, x28, 1
-        and x28, x28, MODEL_MAX - 1
-        add x24, x24, 1
-        b .find_live
-    .got_live:
-        strb wzr, [x1, x28]
-        mov x3, gt.GpuBuffer.SIZE
-        add x4, sp, frame.live_bufs
-        madd x25, x28, x3, x4
-        str x26, [x21, fc.AbiFrame.in_x0]
-        str x25, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, gmem.pool_free
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .bad_free
+                            // Test buf_slice OOB rejection on this live buffer
+                            a4 = mem64[stack + frame.f_bptr]
+                            a1 = mem64[a4 + gt.GpuBuffer.size]
+                            addr_stack @t0, frame.buf2
+                            mem64[s_fr + fc.AbiFrame.in_x0] = a4
+                            mem64[s_fr + fc.AbiFrame.in_x1] = a1
+                            t1 = 1
+                            mem64[s_fr + fc.AbiFrame.in_x2] = t1
+                            mem64[s_fr + fc.AbiFrame.in_x3] = t0
+                            a0 = s_ctx
+                            addr.near @a1, gmem.buf_slice
+                            invoke fc.call_target
+                            if r0 ~= 0 then
+                                break
+                            end
+                            t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                            if t0 == 0 then
+                                a0 = s_ctx
+                                addr.near @a1, err_neg
+                                a2 = s_step
+                                a3 = 3
+                                invoke fc.set_fail
+                                break
+                            end
+                            r0 = 0
+                        end
+                    else
+                        t1 = 1
+                    end
 
-        // Immediately double-free the SAME buffer -> MUST return non-zero error!
-        str x26, [x21, fc.AbiFrame.in_x0]
-        str x25, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, gmem.pool_free
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .bad_dblfree
-        b .step_lp
+                    if t1 ~= 0 then
+                        // Free a random live slot
+                        a0 = s_ctx
+                        a1 = 0
+                        a2 = MODEL_MAX - 1
+                        invoke fc.prng_range
+                        a2 = r0                 // slot
+                        a3 = 0                  // tried
+                        addr_stack @t0, frame.live_used
+                        while a3 <u MODEL_MAX do
+                            t1 = mem8[t0 + a2]
+                            if t1 ~= 0 then
+                                break
+                            end
+                            a2 += 1
+                            a2 &= MODEL_MAX - 1
+                            a3 += 1
+                        end
+                        if a3 <u MODEL_MAX then
+                            t1 = 0
+                            mem8[t0 + a2] = t1
+                            mem64[stack + frame.f_slot] = a2
+                            t0 = a2
+                            t1 = gt.GpuBuffer.SIZE
+                            t0 *= t1
+                            addr_stack @t1, frame.live_bufs
+                            t0 += t1
+                            mem64[stack + frame.f_bptr] = t0
+                            addr_stack @t1, frame.pool
+                            mem64[s_fr + fc.AbiFrame.in_x0] = t1
+                            mem64[s_fr + fc.AbiFrame.in_x1] = t0
+                            a0 = s_ctx
+                            addr.near @a1, gmem.pool_free
+                            invoke fc.call_target
+                            if r0 ~= 0 then
+                                break
+                            end
+                            t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                            if t0 ~= 0 then
+                                a0 = s_ctx
+                                addr.near @a1, err_free
+                                a2 = mem64[stack + frame.f_slot]
+                                a3 = t0
+                                invoke fc.set_fail
+                                break
+                            end
 
-        // ---- Drain all remaining live allocations -> MUST coalesce 100% back to 1 block! ----
-    .drain_all:
-        mov x28, 0
-    .dr_lp:
-        cmp x28, MODEL_MAX
-        b.hs .chk_coalesce
-        add x1, sp, frame.live_used
-        ldrb w2, [x1, x28]
-        cbz w2, .dr_nx
-        strb wzr, [x1, x28]
-        mov x3, gt.GpuBuffer.SIZE
-        add x4, sp, frame.live_bufs
-        madd x25, x28, x3, x4
-        str x26, [x21, fc.AbiFrame.in_x0]
-        str x25, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, gmem.pool_free
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .bad_free
-    .dr_nx:
-        add x28, x28, 1
-        b .dr_lp
+                            // Immediately double-free the SAME buffer -> MUST return non-zero!
+                            addr_stack @t1, frame.pool
+                            t0 = mem64[stack + frame.f_bptr]
+                            mem64[s_fr + fc.AbiFrame.in_x0] = t1
+                            mem64[s_fr + fc.AbiFrame.in_x1] = t0
+                            a0 = s_ctx
+                            addr.near @a1, gmem.pool_free
+                            invoke fc.call_target
+                            if r0 ~= 0 then
+                                break
+                            end
+                            t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                            if t0 == 0 then
+                                a0 = s_ctx
+                                addr.near @a1, err_dblfree
+                                a2 = mem64[stack + frame.f_slot]
+                                a3 = 0
+                                invoke fc.set_fail
+                                break
+                            end
+                        end
+                        r0 = 0
+                    end
+                end
+                if r0 ~= 0 then
+                    break
+                end
 
-    .chk_coalesce:
-        // Inspect pool.count == 1 && blocks[0] == {offset=0, size=65536, state=FREE(0)}
-        ldr w0, [x26, gt.GpuPool.count]
-        cmp w0, 1
-        b.ne .bad_coalesce
-        ldr x1, [x26, gt.GpuPool.blocks]
-        ldr x2, [x1, gt.GpuPoolBlock.offset]
-        ldr x3, [x1, gt.GpuPoolBlock.size]
-        ldr w4, [x1, gt.GpuPoolBlock.state]
-        cbnz x2, .bad_coalesce
-        cmp x3, 65536
-        b.ne .bad_coalesce
-        cbnz w4, .bad_coalesce
+                // ---- Drain all remaining live allocations -> MUST coalesce 100% back to 1 block! ----
+                s_step = 0
+                r0 = 0
+                while s_step <u MODEL_MAX do
+                    addr_stack @t0, frame.live_used
+                    t1 = mem8[t0 + s_step]
+                    if t1 ~= 0 then
+                        a2 = 0
+                        mem8[t0 + s_step] = a2
+                        t0 = s_step
+                        t1 = gt.GpuBuffer.SIZE
+                        t0 *= t1
+                        addr_stack @t1, frame.live_bufs
+                        t0 += t1
+                        addr_stack @t1, frame.pool
+                        mem64[s_fr + fc.AbiFrame.in_x0] = t1
+                        mem64[s_fr + fc.AbiFrame.in_x1] = t0
+                        a0 = s_ctx
+                        addr.near @a1, gmem.pool_free
+                        invoke fc.call_target
+                        if r0 ~= 0 then
+                            break
+                        end
+                        t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                        if t0 ~= 0 then
+                            a0 = s_ctx
+                            addr.near @a1, err_free
+                            a2 = s_step
+                            a3 = t0
+                            invoke fc.set_fail
+                            break
+                        end
+                        r0 = 0
+                    end
+                    s_step += 1
+                end
+                if r0 ~= 0 then
+                    break
+                end
 
-        // Also check GpuArena alloc + reset + high_water invariant
-        add x27, sp, frame.arena
-        str x27, [x21, fc.AbiFrame.in_x0]
-        str x23, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, gmem.arena_init
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .bad_arena
-        add x28, sp, frame.buf
-        str x27, [x21, fc.AbiFrame.in_x0]
-        mov x1, 256
-        str x1,  [x21, fc.AbiFrame.in_x1]
-        mov x1, 128
-        str x1,  [x21, fc.AbiFrame.in_x2]
-        str xzr, [x21, fc.AbiFrame.in_x3] // flags = 0
-        str x28, [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, gmem.arena_alloc
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .bad_arena
-        str x27, [x21, fc.AbiFrame.in_x0]
-        mov x0, x19
-        adr x1, gmem.arena_reset
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x1, [x27, gt.GpuArena.cursor]
-        ldr x2, [x27, gt.GpuArena.high_water]
-        cbnz x1, .bad_arena
-        cmp x2, 256
-        b.lo .bad_arena
+                // Inspect pool.count == 1 && blocks[0] == {offset=0, size=65536, state=FREE(0)}
+                addr_stack @t0, frame.pool
+                t1 = mem32[t0 + gt.GpuPool.count]
+                if t1 ~= 1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_coalesce
+                    a2 = t1
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
+                t0 = mem64[t0 + gt.GpuPool.blocks]
+                a2 = mem64[t0 + gt.GpuPoolBlock.offset]
+                a3 = mem64[t0 + gt.GpuPoolBlock.size]
+                a4 = mem32[t0 + gt.GpuPoolBlock.state]
+                if a2 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_coalesce
+                    a3 = 1
+                    invoke fc.set_fail
+                    break
+                end
+                movi @t0, 65536
+                if a3 ~= t0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_coalesce
+                    a2 = a3
+                    a3 = 2
+                    invoke fc.set_fail
+                    break
+                end
+                if a4 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_coalesce
+                    a2 = a4
+                    a3 = 3
+                    invoke fc.set_fail
+                    break
+                end
 
-        mov x0, x19
-        mov x1, x20
-        bl fc.fuzz_mix
-        ldr x2, [x19, fc.FuzzCtx.stat_ok]
-        add x2, x2, 1
-        str x2, [x19, fc.FuzzCtx.stat_ok]
-        mov x0, 0
-        b .done
+                // Check GpuArena alloc + reset + high_water invariant
+                addr_stack @t0, frame.arena
+                addr_stack @t1, frame.slab
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = t1
+                a0 = s_ctx
+                addr.near @a1, gmem.arena_init
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_arena
+                    a2 = s_op
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
 
-    .bad_init:
-        mov x0, x19
-        adr x1, gm_err_init
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_align:
-        mov x0, x19
-        adr x1, gm_err_align
-        mov x2, x5
-        mov x3, x25
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_overlap:
-        mov x0, x19
-        adr x1, gm_err_overlap
-        mov x2, x5
-        mov x3, x15
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_free:
-        mov x0, x19
-        adr x1, gm_err_free
-        mov x2, x28
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_dblfree:
-        mov x0, x19
-        adr x1, gm_err_dblfree
-        mov x2, x28
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_neg:
-        mov x0, x19
-        adr x1, gm_err_neg
-        mov x2, x27
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_coalesce:
-        mov x0, x19
-        adr x1, gm_err_coalesce
-        mov x2, x0
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_arena:
-        mov x0, x19
-        adr x1, gm_err_arena
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .fail:
-        mov x0, 1
-    .done:
+                addr_stack @t0, frame.arena
+                addr_stack @t1, frame.buf
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                a2 = 256
+                mem64[s_fr + fc.AbiFrame.in_x1] = a2
+                a2 = 128
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                a2 = 0
+                mem64[s_fr + fc.AbiFrame.in_x3] = a2
+                mem64[s_fr + fc.AbiFrame.in_x4] = t1
+                a0 = s_ctx
+                addr.near @a1, gmem.arena_alloc
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_arena
+                    a2 = s_op
+                    a3 = 1
+                    invoke fc.set_fail
+                    break
+                end
+
+                addr_stack @t0, frame.arena
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                a0 = s_ctx
+                addr.near @a1, gmem.arena_reset
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                addr_stack @t0, frame.arena
+                a2 = mem64[t0 + gt.GpuArena.cursor]
+                a3 = mem64[t0 + gt.GpuArena.high_water]
+                if a2 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_arena
+                    a2 = s_op
+                    a3 = 2
+                    invoke fc.set_fail
+                    break
+                end
+                if a3 <u 256 then
+                    a0 = s_ctx
+                    addr.near @a1, err_arena
+                    a2 = s_op
+                    a3 = 3
+                    invoke fc.set_fail
+                    break
+                end
+
+                a0 = s_ctx
+                a1 = s_op
+                invoke fc.mix
+                t0 = mem64[s_ctx + fc.FuzzCtx.stat_ok]
+                t0 += 1
+                mem64[s_ctx + fc.FuzzCtx.stat_ok] = t0
+                r0 = 0
+                break
+            end
+        end
+        ret
     end
-    ret
 
 end

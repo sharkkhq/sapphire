@@ -1,9 +1,9 @@
 // tools/kyogre_fuzz/t_gpu_ir.asm
-// Fuzz target "gpu_ir" — fuzzes std/gpu/adreno/ir3.asm and std/gpu/spirv.asm with both
-// structure-aware ShaderIr programs (compute ALU, f32/SFU, if/else, while, LDS/barrier/atomic,
-// fragment bary) AND mutated ShaderIr streams under PROT_NONE guard pages.
-// Runs a native AArch64 Khronos SPIR-V 1.0 structural/framing/merge-CFG validator on every
-// accepted SPIR-V binary, and verifies ir3 alignment, unit counts, and tight-cap rejection.
+// Fuzz target "gpu_ir" — fuzzes std/gpu/adreno/ir3.asm, std/gpu/spirv.asm, and std/gpu/amd/rdna.asm
+// with both structure-aware ShaderIr programs (compute ALU, f32/SFU, if/else, LDS/barrier)
+// AND mutated/random ShaderIr streams under PROT_NONE guard pages.
+// Runs a portable Khronos SPIR-V 1.0 structural/framing/merge-CFG validator on every
+// accepted SPIR-V binary, and verifies ir3/rdna alignment, unit counts, and tight-cap rejection.
 
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
@@ -11,706 +11,915 @@ import "std/gpu/spirv.asm" as gspv
 import "std/gpu/amd/rdna.asm" as rdna
 import "core.asm" as fc
 
-region text, requires=asimd, align=16
+if_arch x86
+    bits 64
+end
 
-gi_err_ir3_valid:  byte "gpu_ir: valid compute ShaderIr rejected by ir3_lower_shader_ir", 0
-gi_err_spv_valid:  byte "gpu_ir: valid compute ShaderIr rejected by spirv_lower_shader_ir", 0
-gi_err_rdna_valid: byte "gpu_ir: valid compute ShaderIr rejected by rdna_lower_shader_ir", 0
-gi_err_ir3_inv:    byte "gpu_ir: ir3 ShaderArtifact violated alignment/register/unit bounds", 0
-gi_err_rdna_inv:   byte "gpu_ir: rdna ShaderArtifact violated 256B alignment/register/unit bounds", 0
-gi_err_spv_hdr:    byte "gpu_ir: SPIR-V 1.0 header magic/version/bound/schema invalid", 0
-gi_err_spv_frame:  byte "gpu_ir: SPIR-V 1.0 instruction word-count framing or merge-CFG invalid", 0
-gi_err_cap:        byte "gpu_ir: tight output capacity accepted instead of failing cleanly", 0
+region text, align=16
 
-// Native AArch64 SPIR-V 1.0 structural & merge-CFG validator:
-// validate_spirv(x0=words_u32*, x1=nwords) -> x0=1 valid / 0 invalid
+err_ir3_valid:  byte "gpu_ir: valid compute ShaderIr rejected by ir3.lower", 0
+err_spv_valid:  byte "gpu_ir: valid compute ShaderIr rejected by gspv.lower", 0
+err_rdna_valid: byte "gpu_ir: valid compute ShaderIr rejected by rdna.lower", 0
+err_ir3_inv:    byte "gpu_ir: ir3 ShaderArtifact violated alignment/register/unit bounds", 0
+err_rdna_inv:   byte "gpu_ir: rdna ShaderArtifact violated 256B alignment/register/unit bounds", 0
+err_spv_hdr:    byte "gpu_ir: SPIR-V 1.0 header magic/version/bound/schema invalid", 0
+err_spv_frame:  byte "gpu_ir: SPIR-V 1.0 instruction word-count framing or merge-CFG invalid", 0
+err_cap:        byte "gpu_ir: tight output capacity accepted instead of failing cleanly", 0
+
+// Portable SPIR-V 1.0 structural & merge-CFG validator:
+// validate_spirv(arg0=words_u32*, arg1=nwords) -> ret0=1 valid / 0 invalid
 align 4
 validate_spirv:
-    cmp x1, 5
-    b.lo .bad
-    ldr w2, [x0, 0]
-    movi w3, 0x07230203                 // SPIR-V magic
-    cmp w2, w3
-    b.ne .bad
-    ldr w2, [x0, 4]
-    movi w3, 0x00010000                 // SPIR-V 1.0
-    cmp w2, w3
-    b.ne .bad
-    ldr w4, [x0, 12]                    // id_bound
-    cmp w4, 2
-    b.lo .bad
-    ldr w2, [x0, 16]                    // schema must be 0
-    cbnz w2, .bad
+    do
+        let words @ abi.arg0, nwords @ abi.arg1, pos @ abi.arg2, id_bnd @ abi.arg3
+        let in_fn @ abi.arg4, in_blk @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let s_merge @ abi.s0, s_wc @ abi.s1, s_op @ abi.s2, s_nx @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            t1 = 0
+            while words == words do
+                if nwords <u 5 then
+                    break
+                end
+                t0 = mem32[words + 0]
+                movi @t1, 0x07230203            // SPIR-V magic
+                if t0 ~= t1 then
+                    t1 = 0
+                    break
+                end
+                t0 = mem32[words + 4]
+                movi @t1, 0x00010000            // SPIR-V 1.0
+                if t0 ~= t1 then
+                    t1 = 0
+                    break
+                end
+                id_bnd = mem32[words + 12]
+                if id_bnd <u 2 then
+                    t1 = 0
+                    break
+                end
+                t0 = mem32[words + 16]          // schema must be 0
+                if t0 ~= 0 then
+                    t1 = 0
+                    break
+                end
 
-    mov x5, 5                           // pos
-    mov w6, 0                           // in_fn
-    mov w7, 0                           // in_blk
-    mov w8, 0                           // prev_was_merge (1 if OpLoopMerge/OpSelectionMerge)
-.lp:
-    cmp x5, x1
-    b.hs .end_chk
-    ldr w9, [x0, x5, lsl 2]
-    lsr w10, w9, 16                     // word_count
-    and w11, w9, 0xffff                 // opcode
-    cbz w10, .bad
-    add x12, x5, x10
-    cmp x12, x1
-    b.hi .bad
+                pos = 5
+                in_fn = 0
+                in_blk = 0
+                s_merge = 0
+                t1 = 1                          // ok flag
+                while pos <u nwords do
+                    t0 = mem32[words + pos * 4]
+                    s_wc = t0
+                    s_wc >>= 16
+                    s_op = t0
+                    s_op &= 0xffff
+                    if s_wc == 0 then
+                        t1 = 0
+                        break
+                    end
+                    s_nx = pos
+                    s_nx += s_wc
+                    if s_nx >u nwords then
+                        t1 = 0
+                        break
+                    end
 
-    // If previous instruction was OpLoopMerge(246) or OpSelectionMerge(247), THIS instruction
-    // MUST be OpBranch(249) or OpBranchConditional(250)!
-    cbz w8, .chk_op
-    mov w8, 0
-    cmp w11, 249
-    b.eq .chk_op
-    cmp w11, 250
-    b.ne .bad
-.chk_op:
-    cmp w11, 54                         // OpFunction
-    b.ne .c56
-    cbnz w6, .bad
-    mov w6, 1
-    b .nx
-.c56:
-    cmp w11, 56                         // OpFunctionEnd
-    b.ne .c248
-    cbz w6, .bad
-    cbnz w7, .bad
-    mov w6, 0
-    b .nx
-.c248:
-    cmp w11, 248                        // OpLabel
-    b.ne .c246
-    cbz w6, .bad
-    cbnz w7, .bad
-    cmp w10, 2
-    b.ne .bad
-    ldr w13, [x0, x5, lsl 2]            // reload check label id < bound
-    add x14, x5, 1
-    ldr w13, [x0, x14, lsl 2]
-    cmp w13, w4
-    b.hs .bad
-    mov w7, 1
-    b .nx
-.c246:
-    cmp w11, 246                        // OpLoopMerge
-    b.eq .is_merge
-    cmp w11, 247                        // OpSelectionMerge
-    b.ne .c_term
-.is_merge:
-    cbz w7, .bad
-    mov w8, 1
-    b .nx
-.c_term:
-    cmp w11, 249                        // OpBranch
-    b.eq .is_term
-    cmp w11, 250                        // OpBranchConditional
-    b.eq .is_term
-    cmp w11, 253                        // OpReturn
-    b.ne .nx
-.is_term:
-    cbz w7, .bad
-    mov w7, 0
-.nx:
-    mov x5, x12
-    b .lp
-.end_chk:
-    cbnz w6, .bad
-    cbnz w7, .bad
-    cbnz w8, .bad
-    mov x0, 1
-    ret
-.bad:
-    mov x0, 0
-    ret
+                    // If previous was OpLoopMerge(246) or OpSelectionMerge(247),
+                    // THIS instruction MUST be OpBranch(249) or OpBranchConditional(250)!
+                    if s_merge ~= 0 then
+                        s_merge = 0
+                        if s_op ~= 249 then
+                            if s_op ~= 250 then
+                                t1 = 0
+                                break
+                            end
+                        end
+                    end
 
-// Helper to append one ShaderIrOp(x0=ops*, x1=idx, w2=op, w3=dst, w4=s0, w5=s1, w6=imm32) -> x1+1
+                    if s_op == 54 then
+                        // OpFunction
+                        if in_fn ~= 0 then
+                            t1 = 0
+                            break
+                        end
+                        in_fn = 1
+                    else
+                        if s_op == 56 then
+                            // OpFunctionEnd
+                            if in_fn == 0 then
+                                t1 = 0
+                                break
+                            end
+                            if in_blk ~= 0 then
+                                t1 = 0
+                                break
+                            end
+                            in_fn = 0
+                        else
+                            if s_op == 248 then
+                                // OpLabel
+                                if in_fn == 0 then
+                                    t1 = 0
+                                    break
+                                end
+                                if in_blk ~= 0 then
+                                    t1 = 0
+                                    break
+                                end
+                                if s_wc ~= 2 then
+                                    t1 = 0
+                                    break
+                                end
+                                t0 = pos
+                                t0 += 1
+                                t0 = mem32[words + t0 * 4]
+                                if t0 >=u id_bnd then
+                                    t1 = 0
+                                    break
+                                end
+                                in_blk = 1
+                            else
+                                if s_op == 246 then
+                                    if in_blk == 0 then
+                                        t1 = 0
+                                        break
+                                    end
+                                    s_merge = 1
+                                else
+                                    if s_op == 247 then
+                                        if in_blk == 0 then
+                                            t1 = 0
+                                            break
+                                        end
+                                        s_merge = 1
+                                    else
+                                        if s_op == 249 then
+                                            if in_blk == 0 then
+                                                t1 = 0
+                                                break
+                                            end
+                                            in_blk = 0
+                                        else
+                                            if s_op == 250 then
+                                                if in_blk == 0 then
+                                                    t1 = 0
+                                                    break
+                                                end
+                                                in_blk = 0
+                                            else
+                                                if s_op == 253 then
+                                                    if in_blk == 0 then
+                                                        t1 = 0
+                                                        break
+                                                    end
+                                                    in_blk = 0
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    pos = s_nx
+                end
+                if t1 == 0 then
+                    break
+                end
+                if in_fn ~= 0 then
+                    t1 = 0
+                    break
+                end
+                if in_blk ~= 0 then
+                    t1 = 0
+                    break
+                end
+                if s_merge ~= 0 then
+                    t1 = 0
+                    break
+                end
+                t1 = 1
+                break
+            end
+            r0 = t1
+        end
+        ret
+    end
+
+// Helper to append one ShaderIrOp:
+// emit_ir_op(arg0=ops*, arg1=idx, arg2=op|(dst<<8)|(s0<<16)|(s1<<24), arg3=imm32) -> ret0=idx+1
 align 4
 emit_ir_op:
-    add x7, x0, x1, lsl 3
-    strb w2, [x7, 0]
-    strb w3, [x7, 1]
-    strb w4, [x7, 2]
-    strb w5, [x7, 3]
-    str  w6, [x7, 4]
-    add x1, x1, 1
-    ret
-
-// fuzz_gpu_ir_one(x0=FuzzCtx*, x1=op_idx) -> x0=0 ok / 1 fail
-align 4
-fuzz_gpu_ir_one:
-    frame save x30, x19..x28, locals(ir: u8[40], art: u8[32]) align 16
-        mov x19, x0
-        mov x20, x1
-        ldr x21, [x19, fc.FuzzCtx.frame_base]
-
-        // ---- 1. Generate a guaranteed-valid random structured compute ShaderIr ----
-        // Initializes v0..v7, emits 6..24 random ALU/f32/SFU/if-else/LDS ops, stores to buf0, END!
-        ldr x22, [x19, fc.FuzzCtx.scratch_buf] // ShaderIrOp[256]
-        mov x23, 0                      // op_count
-
-        // Optional shared memory declaration (256 bytes)
-        mov x0, x19
-        mov x1, 50
-        bl fc.fuzz_prng_pct
-        mov x26, x0                     // has_shared
-        cbz x26, .init_regs
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_SHARED_BYTES
-        mov w3, 0
-        mov w4, 0
-        mov w5, 0
-        mov w6, 256
-        bl emit_ir_op
-        mov x23, x1
-
-    .init_regs:
-        // Initialize v0..v5 with MOV_IMM / MOV_SYS / MOV_UNIFORM so SSA & reg definitions are valid
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_MOV_SYS
-        mov w3, 0
-        mov w4, shir.SH_SYS_GLOBAL_ID_X
-        mov w5, 0
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-
-        mov w24, 1
-    .ir_init_lp:
-        mov x0, x19
-        bl fc.fuzz_prng_u64
-        mov w6, w0
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_MOV_IMM
-        mov w3, w24
-        mov w4, 0
-        mov w5, 0
-        bl emit_ir_op
-        mov x23, x1
-        add w24, w24, 1
-        cmp w24, 6
-        b.lo .ir_init_lp
-
-        // Emit 4..18 random ALU / f32 / SFU / shared / atomic ops on v1..v5
-        mov x0, x19
-        mov x1, 4
-        mov x2, 18
-        bl fc.fuzz_prng_range
-        mov x24, x0
-    .alu_lp:
-        cbz x24, .maybe_if
-        sub x24, x24, 1
-        mov x0, x19
-        mov x1, 0
-        mov x2, 13
-        bl fc.fuzz_prng_range
-        mov x25, x0                     // kind
-        mov x0, x19
-        mov x1, 1
-        mov x2, 5
-        bl fc.fuzz_prng_range
-        mov x27, x0                     // dst in 1..5
-        mov x0, x19
-        mov x1, 0
-        mov x2, 5
-        bl fc.fuzz_prng_range
-        mov x28, x0                     // src0 in 0..5
-        mov x0, x19
-        mov x1, 0
-        mov x2, 5
-        bl fc.fuzz_prng_range
-        mov w5, w0                      // src1 in 0..5
-
-        mov w2, shir.SH_OP_ADD_U32
-        cmp x25, 0
-        b.eq .emit_a
-        mov w2, shir.SH_OP_SUB_U32
-        cmp x25, 1
-        b.eq .emit_a
-        mov w2, shir.SH_OP_MUL_U32
-        cmp x25, 2
-        b.eq .emit_a
-        mov w2, shir.SH_OP_XOR_U32
-        cmp x25, 3
-        b.eq .emit_a
-        mov w2, shir.SH_OP_FADD
-        cmp x25, 4
-        b.eq .emit_a
-        mov w2, shir.SH_OP_FMUL
-        cmp x25, 5
-        b.eq .emit_a
-        mov w2, shir.SH_OP_FMIN
-        cmp x25, 6
-        b.eq .emit_a
-        mov w2, shir.SH_OP_FMAX
-        cmp x25, 7
-        b.eq .emit_a
-        mov w2, shir.SH_OP_FABS
-        cmp x25, 8
-        b.eq .emit_a
-        mov w2, shir.SH_OP_FRCP
-        cmp x25, 9
-        b.eq .emit_a
-        mov w2, shir.SH_OP_U32_TO_F32
-        cmp x25, 10
-        b.eq .emit_a
-        mov w2, shir.SH_OP_F32_TO_U32
-        cmp x25, 11
-        b.eq .emit_a
-        mov w2, shir.SH_OP_SHL_U32_IMM
-        mov w6, 3
-        cmp x25, 12
-        b.eq .emit_ai
-        // FMA (dst = s0 * s1 + s2 where imm32 = src2_vreg)
-        mov w2, shir.SH_OP_FMA
-        mov w6, 2
-        b .emit_ai
-    .emit_a:
-        mov w6, 0
-    .emit_ai:
-        mov x0, x22
-        mov x1, x23
-        mov w3, w27
-        mov w4, w28
-        bl emit_ir_op
-        mov x23, x1
-        b .alu_lp
-
-        // Emit structured if / else / endif block 50% of the time
-    .maybe_if:
-        mov x0, x19
-        mov x1, 50
-        bl fc.fuzz_prng_pct
-        cbz x0, .emit_store
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_IF
-        mov w3, 0
-        mov w4, 0
-        mov w5, 1
-        mov w6, 2                       // SH_CMP_LT, u32
-        bl emit_ir_op
-        mov x23, x1
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_ADD_U32
-        mov w3, 2
-        mov w4, 2
-        mov w5, 3
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_ELSE
-        mov w3, 0
-        mov w4, 0
-        mov w5, 0
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_XOR_U32
-        mov w3, 2
-        mov w4, 2
-        mov w5, 4
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_ENDIF
-        mov w3, 0
-        mov w4, 0
-        mov w5, 0
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-
-    .emit_store:
-        // If shared memory enabled, exercise STORE_SHARED + BARRIER + LOAD_SHARED
-        cbz x26, .do_st
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_STORE_SHARED_U32
-        mov w3, 0
-        mov w4, 1
-        mov w5, 2
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_BARRIER
-        mov w3, 0
-        mov w4, 0
-        mov w5, 0
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_LOAD_SHARED_U32
-        mov w3, 2
-        mov w4, 1
-        mov w5, 0
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-    .do_st:
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_STORE_U32
-        mov w3, 0                       // buf0
-        mov w4, 0                       // off = v0
-        mov w5, 2                       // val = v2
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-        mov x0, x22
-        mov x1, x23
-        mov w2, shir.SH_OP_END
-        mov w3, 0
-        mov w4, 0
-        mov w5, 0
-        mov w6, 0
-        bl emit_ir_op
-        mov x23, x1
-
-        // Place ShaderIrOp[] right-aligned against in0 guard page!
-        add x0, x19, fc.FuzzCtx.in0_base
-        mov x1, x22
-        lsl x2, x23, 3
-        bl fc.fuzz_guard_place_bytes
-        add x24, sp, frame.ir
-        str x0,  [x24, shir.ShaderIr.ops]
-        str x23, [x24, shir.ShaderIr.count]
-        str x23, [x24, shir.ShaderIr.cap]
-        mov w1, 8
-        str w1,  [x24, shir.ShaderIr.local_x]
-        str w1,  [x24, shir.ShaderIr.local_y]
-        mov w1, 1
-        str w1,  [x24, shir.ShaderIr.local_z]
-        str w1,  [x24, shir.ShaderIr.num_bufs]
-
-        // 1a. Lower to Adreno A7xx ir3 into guarded out0 (cap 2048 qwords = 16 KiB)
-        add x0, x19, fc.FuzzCtx.out0_base
-        mov x1, 2048 * 8
-        mov x2, 8
-        bl fc.fuzz_guard_place_aligned
-        mov x25, x0
-        add x26, sp, frame.art
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x25, [x21, fc.AbiFrame.in_x1]
-        mov x2, 2048
-        str x2,  [x21, fc.AbiFrame.in_x2]
-        str x26, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, ir3.lower
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cmp x0, 1
-        b.ne .bad_ir3_v
-        // Check ir3 artifact invariants
-        ldr x1, [x26, shir.ShaderArtifact.code_bytes]
-        cbz x1, .bad_ir3_inv
-        tst x1, 127
-        b.ne .bad_ir3_inv
-        ldr w2, [x26, shir.ShaderArtifact.instr_units]
-        lsr x3, x1, 7
-        cmp x2, x3
-        b.ne .bad_ir3_inv
-        ldr w2, [x26, shir.ShaderArtifact.full_regs]
-        cmp w2, 48
-        b.hi .bad_ir3_inv
-
-        // 1b. Lower the SAME ShaderIr to SPIR-V 1.0 -> run native SPIR-V structural/CFG validator!
-        add x0, x19, fc.FuzzCtx.out0_base
-        mov x1, 4096 * 4
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        mov x25, x0
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x25, [x21, fc.AbiFrame.in_x1]
-        mov x2, 4096
-        str x2,  [x21, fc.AbiFrame.in_x2]
-        str x26, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, gspv.lower
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cmp x0, 1
-        b.ne .bad_spv_v
-        ldr x1, [x26, shir.ShaderArtifact.code_bytes]
-        tst x1, 3
-        b.ne .bad_spv_hdr
-        lsr x1, x1, 2                   // nwords
-        mov x0, x25
-        bl validate_spirv
-        cmp x0, 1
-        b.ne .bad_spv_frame
-        mov x0, x19
-        ldr x1, [x26, shir.ShaderArtifact.code_bytes]
-        bl fc.fuzz_mix
-
-        // 1b2. Lower the SAME ShaderIr to AMD RDNA 2 (`rdna_lower_shader_ir`) under PROT_NONE guard!
-        add x0, x19, fc.FuzzCtx.out0_base
-        mov x1, 4096 * 4
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        mov x25, x0
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x25, [x21, fc.AbiFrame.in_x1]
-        mov x2, 4096
-        str x2,  [x21, fc.AbiFrame.in_x2]
-        str x26, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, rdna.lower
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cmp x0, 1
-        b.ne .bad_rdna_v
-        ldr x1, [x26, shir.ShaderArtifact.code_bytes]
-        cbz x1, .bad_rdna_inv
-        tst x1, 255
-        b.ne .bad_rdna_inv
-        ldr w2, [x26, shir.ShaderArtifact.instr_units]
-        lsr x3, x1, 2
-        cmp x2, x3
-        b.ne .bad_rdna_inv
-        ldr w2, [x26, shir.ShaderArtifact.full_regs]
-        cmp w2, 40
-        b.hi .bad_rdna_inv
-        mov x0, x19
-        bl fc.fuzz_mix
-
-        // 1c. Tight capacity test: cap = 4 words MUST fail cleanly without touching guard page!
-        add x0, x19, fc.FuzzCtx.out1_base
-        mov x1, 32
-        mov x2, 8
-        bl fc.fuzz_guard_place_aligned
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x0,  [x21, fc.AbiFrame.in_x1]
-        mov x2, 4
-        str x2,  [x21, fc.AbiFrame.in_x2]
-        str x26, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, ir3.lower
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .bad_cap
-
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x0,  [x21, fc.AbiFrame.in_x1] // reload tight ptr
-        add x0, x19, fc.FuzzCtx.out1_base
-        mov x1, 16
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x0,  [x21, fc.AbiFrame.in_x1]
-        mov x2, 4
-        str x2,  [x21, fc.AbiFrame.in_x2]
-        str x26, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, gspv.lower
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .bad_cap
-
-        add x0, x19, fc.FuzzCtx.out1_base
-        mov x1, 16
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x0,  [x21, fc.AbiFrame.in_x1]
-        mov x2, 4
-        str x2,  [x21, fc.AbiFrame.in_x2]
-        str x26, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, rdna.lower
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .bad_cap
-
-        // ---- 2. Mutated OR raw random ShaderIr stream under PROT_NONE ----
-        mov x0, x19
-        mov x1, 35
-        bl fc.fuzz_prng_pct
-        cbz x0, .do_mut_ir
-        // 35%: completely random opcodes/regs/imm32 (hammers opcodes 0..255 & regs 0..255!)
-        mov x0, x19
-        mov x1, 1
-        mov x2, 48
-        bl fc.fuzz_prng_range
-        mov x23, x0
-        mov x0, x19
-        mov x1, x22
-        lsl x2, x23, 3
-        bl fc.fuzz_prng_fill_bytes
-        b .place_mut_ir
-    .do_mut_ir:
-        mov x0, x19
-        mov x1, x22
-        lsl x2, x23, 3
-        mov x3, 2048
-        mov x4, 6
-        bl fc.fuzz_mutate_bytes
-        lsr x23, x0, 3
-    .place_mut_ir:
-        add x0, x19, fc.FuzzCtx.in0_base
-        mov x1, x22
-        lsl x2, x23, 3
-        bl fc.fuzz_guard_place_bytes
-        str x0,  [x24, shir.ShaderIr.ops]
-        str x23, [x24, shir.ShaderIr.count]
-        str x23, [x24, shir.ShaderIr.cap]
-
-        add x0, x19, fc.FuzzCtx.out0_base
-        mov x1, 2048 * 8
-        mov x2, 8
-        bl fc.fuzz_guard_place_aligned
-        mov x25, x0
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x25, [x21, fc.AbiFrame.in_x1]
-        mov x2, 2048
-        str x2,  [x21, fc.AbiFrame.in_x2]
-        str x26, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, ir3.lower
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .mut_spv
-        ldr x1, [x26, shir.ShaderArtifact.code_bytes]
-        tst x1, 127
-        b.ne .bad_ir3_inv
-    .mut_spv:
-        add x0, x19, fc.FuzzCtx.out0_base
-        mov x1, 4096 * 4
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        mov x25, x0
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x25, [x21, fc.AbiFrame.in_x1]
-        mov x2, 4096
-        str x2,  [x21, fc.AbiFrame.in_x2]
-        str x26, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, gspv.lower
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .mut_rdna
-        // ANY mutated ShaderIr accepted by spirv_lower_shader_ir MUST produce structurally valid SPIR-V!
-        ldr x1, [x26, shir.ShaderArtifact.code_bytes]
-        lsr x1, x1, 2
-        mov x0, x25
-        bl validate_spirv
-        cmp x0, 1
-        b.ne .bad_spv_frame
-        ldr x2, [x19, fc.FuzzCtx.stat_edge]
-        add x2, x2, 1
-        str x2, [x19, fc.FuzzCtx.stat_edge]
-
-    .mut_rdna:
-        add x0, x19, fc.FuzzCtx.out0_base
-        mov x1, 4096 * 4
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        mov x25, x0
-        str x24, [x21, fc.AbiFrame.in_x0]
-        str x25, [x21, fc.AbiFrame.in_x1]
-        mov x2, 4096
-        str x2,  [x21, fc.AbiFrame.in_x2]
-        str x26, [x21, fc.AbiFrame.in_x3]
-        mov x0, x19
-        adr x1, rdna.lower
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .done_ok
-        ldr x1, [x26, shir.ShaderArtifact.code_bytes]
-        cbz x1, .bad_rdna_inv
-        tst x1, 255
-        b.ne .bad_rdna_inv
-
-    .done_ok:
-        ldr x2, [x19, fc.FuzzCtx.stat_ok]
-        add x2, x2, 1
-        str x2, [x19, fc.FuzzCtx.stat_ok]
-        mov x0, 0
-        b .done
-
-    .bad_ir3_v:
-        mov x0, x19
-        adr x1, gi_err_ir3_valid
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_spv_v:
-        mov x0, x19
-        adr x1, gi_err_spv_valid
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_ir3_inv:
-        mov x0, x19
-        adr x1, gi_err_ir3_inv
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_rdna_v:
-        mov x0, x19
-        adr x1, gi_err_rdna_valid
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_rdna_inv:
-        mov x0, x19
-        adr x1, gi_err_rdna_inv
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_spv_hdr:
-        mov x0, x19
-        adr x1, gi_err_spv_hdr
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_spv_frame:
-        mov x0, x19
-        adr x1, gi_err_spv_frame
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_cap:
-        mov x0, x19
-        adr x1, gi_err_cap
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .fail:
-        mov x0, 1
-    .done:
+    do
+        let ops @ abi.arg0, idx @ abi.arg1, hdr @ abi.arg2, imm @ abi.arg3
+        let t0 @ abi.t0, r0 @ abi.ret0
+        t0 = idx
+        t0 <<= 3
+        t0 += ops
+        mem32[t0 + 0] = hdr:32
+        mem32[t0 + 4] = imm:32
+        r0 = idx
+        r0 += 1
+        ret
     end
-    ret
+
+// run_one(arg0=FuzzCtx*, arg1=op_idx) -> ret0=0 ok / 1 fail
+align 4
+run_one:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_op @ abi.s1, s_fr @ abi.s2, s_ops @ abi.s3, s_cnt @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir: u8[40], art: u8[32], f_has_sh: u64, f_n: u64, f_kind: u64, f_dst: u64, f_s0: u64, f_out: u64), align 16
+            s_ctx = a0
+            s_op = a1
+            s_fr = mem64[s_ctx + fc.FuzzCtx.frame_base]
+            s_ops = mem64[s_ctx + fc.FuzzCtx.scratch_buf]
+
+            while a0 == a0 do
+                // ---- 1. Generate a guaranteed-valid random structured compute ShaderIr ----
+                s_cnt = 0
+
+                // Optional shared memory declaration (256 bytes)
+                a0 = s_ctx
+                a1 = 50
+                invoke fc.prng_pct
+                mem64[stack + frame.f_has_sh] = r0
+                if r0 ~= 0 then
+                    a0 = s_ops
+                    a1 = s_cnt
+                    a2 = shir.SH_OP_SHARED_BYTES
+                    a3 = 256
+                    invoke emit_ir_op
+                    s_cnt = r0
+                end
+
+                // v0 = global_id.x
+                a0 = s_ops
+                a1 = s_cnt
+                movi @a2, shir.SH_OP_MOV_SYS | (shir.SH_SYS_GLOBAL_ID_X << 16)
+                a3 = 0
+                invoke emit_ir_op
+                s_cnt = r0
+
+                // v1..v5 = MOV_IMM random
+                t0 = 1
+                mem64[stack + frame.f_n] = t0
+                while a0 == a0 do
+                    t0 = mem64[stack + frame.f_n]
+                    if t0 >=u 6 then
+                        break
+                    end
+                    a0 = s_ctx
+                    invoke fc.prng_u64
+                    a3 = r0
+                    t0 = mem64[stack + frame.f_n]
+                    a2 = t0
+                    a2 <<= 8
+                    a2 |= shir.SH_OP_MOV_IMM
+                    a0 = s_ops
+                    a1 = s_cnt
+                    invoke emit_ir_op
+                    s_cnt = r0
+                    t0 = mem64[stack + frame.f_n]
+                    t0 += 1
+                    mem64[stack + frame.f_n] = t0
+                end
+
+                // Emit 4..18 random ALU / f32 / SFU ops on v1..v5
+                a0 = s_ctx
+                a1 = 4
+                a2 = 18
+                invoke fc.prng_range
+                mem64[stack + frame.f_n] = r0
+                while a0 == a0 do
+                    t0 = mem64[stack + frame.f_n]
+                    if t0 == 0 then
+                        break
+                    end
+                    t0 -= 1
+                    mem64[stack + frame.f_n] = t0
+
+                    a0 = s_ctx
+                    a1 = 0
+                    a2 = 13
+                    invoke fc.prng_range
+                    mem64[stack + frame.f_kind] = r0
+                    a0 = s_ctx
+                    a1 = 1
+                    a2 = 5
+                    invoke fc.prng_range
+                    mem64[stack + frame.f_dst] = r0
+                    a0 = s_ctx
+                    a1 = 0
+                    a2 = 5
+                    invoke fc.prng_range
+                    mem64[stack + frame.f_s0] = r0
+                    a0 = s_ctx
+                    a1 = 0
+                    a2 = 5
+                    invoke fc.prng_range
+                    // r0 = s1
+                    t0 = mem64[stack + frame.f_kind]
+                    a3 = 0
+                    a2 = shir.SH_OP_ADD_U32
+                    if t0 == 1 then
+                        a2 = shir.SH_OP_SUB_U32
+                    end
+                    if t0 == 2 then
+                        a2 = shir.SH_OP_MUL_U32
+                    end
+                    if t0 == 3 then
+                        a2 = shir.SH_OP_XOR_U32
+                    end
+                    if t0 == 4 then
+                        a2 = shir.SH_OP_FADD
+                    end
+                    if t0 == 5 then
+                        a2 = shir.SH_OP_FMUL
+                    end
+                    if t0 == 6 then
+                        a2 = shir.SH_OP_FMIN
+                    end
+                    if t0 == 7 then
+                        a2 = shir.SH_OP_FMAX
+                    end
+                    if t0 == 8 then
+                        a2 = shir.SH_OP_FABS
+                    end
+                    if t0 == 9 then
+                        a2 = shir.SH_OP_FRCP
+                    end
+                    if t0 == 10 then
+                        a2 = shir.SH_OP_U32_TO_F32
+                    end
+                    if t0 == 11 then
+                        a2 = shir.SH_OP_F32_TO_U32
+                    end
+                    if t0 == 12 then
+                        a2 = shir.SH_OP_SHL_U32_IMM
+                        a3 = 3
+                    end
+                    if t0 == 13 then
+                        a2 = shir.SH_OP_FMA
+                        a3 = 2
+                    end
+                    t1 = mem64[stack + frame.f_dst]
+                    t1 <<= 8
+                    a2 |= t1
+                    t1 = mem64[stack + frame.f_s0]
+                    t1 <<= 16
+                    a2 |= t1
+                    t1 = r0
+                    t1 <<= 24
+                    a2 |= t1
+                    a0 = s_ops
+                    a1 = s_cnt
+                    invoke emit_ir_op
+                    s_cnt = r0
+                end
+
+                // Emit structured if / else / endif block 50% of the time
+                a0 = s_ctx
+                a1 = 50
+                invoke fc.prng_pct
+                if r0 ~= 0 then
+                    a0 = s_ops
+                    a1 = s_cnt
+                    movi @a2, shir.SH_OP_IF | (0 << 8) | (0 << 16) | (1 << 24)
+                    a3 = 2
+                    invoke emit_ir_op
+                    s_cnt = r0
+
+                    a0 = s_ops
+                    a1 = s_cnt
+                    movi @a2, shir.SH_OP_ADD_U32 | (2 << 8) | (2 << 16) | (3 << 24)
+                    a3 = 0
+                    invoke emit_ir_op
+                    s_cnt = r0
+
+                    a0 = s_ops
+                    a1 = s_cnt
+                    a2 = shir.SH_OP_ELSE
+                    a3 = 0
+                    invoke emit_ir_op
+                    s_cnt = r0
+
+                    a0 = s_ops
+                    a1 = s_cnt
+                    movi @a2, shir.SH_OP_XOR_U32 | (2 << 8) | (2 << 16) | (4 << 24)
+                    a3 = 0
+                    invoke emit_ir_op
+                    s_cnt = r0
+
+                    a0 = s_ops
+                    a1 = s_cnt
+                    a2 = shir.SH_OP_ENDIF
+                    a3 = 0
+                    invoke emit_ir_op
+                    s_cnt = r0
+                end
+
+                // If shared memory enabled, exercise STORE_SHARED + BARRIER + LOAD_SHARED
+                t0 = mem64[stack + frame.f_has_sh]
+                if t0 ~= 0 then
+                    a0 = s_ops
+                    a1 = s_cnt
+                    movi @a2, shir.SH_OP_STORE_SHARED_U32 | (0 << 8) | (1 << 16) | (2 << 24)
+                    a3 = 0
+                    invoke emit_ir_op
+                    s_cnt = r0
+
+                    a0 = s_ops
+                    a1 = s_cnt
+                    a2 = shir.SH_OP_BARRIER
+                    a3 = 0
+                    invoke emit_ir_op
+                    s_cnt = r0
+
+                    a0 = s_ops
+                    a1 = s_cnt
+                    movi @a2, shir.SH_OP_LOAD_SHARED_U32 | (2 << 8) | (1 << 16) | (0 << 24)
+                    a3 = 0
+                    invoke emit_ir_op
+                    s_cnt = r0
+                end
+
+                // STORE_U32 buf0[v0] = v2; END
+                a0 = s_ops
+                a1 = s_cnt
+                movi @a2, shir.SH_OP_STORE_U32 | (0 << 8) | (0 << 16) | (2 << 24)
+                a3 = 0
+                invoke emit_ir_op
+                s_cnt = r0
+
+                a0 = s_ops
+                a1 = s_cnt
+                a2 = shir.SH_OP_END
+                a3 = 0
+                invoke emit_ir_op
+                s_cnt = r0
+
+                // Place ShaderIrOp[] right-aligned against in0 guard page!
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                a1 = s_ops
+                a2 = s_cnt
+                a2 <<= 3
+                invoke fc.guard_place_bytes
+                addr_stack @t0, frame.ir
+                mem64[t0 + shir.ShaderIr.ops] = r0
+                mem64[t0 + shir.ShaderIr.count] = s_cnt
+                mem64[t0 + shir.ShaderIr.cap] = s_cnt
+                t1 = 8
+                mem32[t0 + shir.ShaderIr.local_x] = t1:32
+                mem32[t0 + shir.ShaderIr.local_y] = t1:32
+                t1 = 1
+                mem32[t0 + shir.ShaderIr.local_z] = t1:32
+                mem32[t0 + shir.ShaderIr.num_bufs] = t1:32
+
+                // 1a. Lower to Adreno A7xx ir3 into guarded out0 (cap 2048 qwords = 16 KiB)
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out0_base
+                a1 = 2048 * 8
+                a2 = 8
+                invoke fc.guard_place_aligned
+                addr_stack @t0, frame.ir
+                addr_stack @t1, frame.art
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r0
+                a2 = 2048
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, ir3.lower
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_ir3_valid
+                    a2 = s_op
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
+                addr_stack @a2, frame.art
+                t0 = mem64[a2 + shir.ShaderArtifact.code_bytes]
+                if t0 == 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_ir3_inv
+                    a2 = s_op
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
+                t1 = t0
+                t1 &= 127
+                if t1 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_ir3_inv
+                    a2 = s_op
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                t1 = mem32[a2 + shir.ShaderArtifact.instr_units]
+                t0 >>= 7
+                if t1 ~= t0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_ir3_inv
+                    a2 = t1
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                t1 = mem32[a2 + shir.ShaderArtifact.full_regs]
+                if t1 >u 48 then
+                    a0 = s_ctx
+                    addr.near @a1, err_ir3_inv
+                    a2 = t1
+                    a3 = 48
+                    invoke fc.set_fail
+                    break
+                end
+
+                // 1b. Lower the SAME ShaderIr to SPIR-V 1.0 -> run SPIR-V validator!
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out0_base
+                a1 = 4096 * 4
+                a2 = 4
+                invoke fc.guard_place_aligned
+                mem64[stack + frame.f_out] = r0
+                addr_stack @t0, frame.ir
+                addr_stack @t1, frame.art
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r0
+                a2 = 4096
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, gspv.lower
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_spv_valid
+                    a2 = s_op
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
+                addr_stack @a2, frame.art
+                t0 = mem64[a2 + shir.ShaderArtifact.code_bytes]
+                t1 = t0
+                t1 &= 3
+                if t1 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_spv_hdr
+                    a2 = s_op
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                a0 = mem64[stack + frame.f_out]
+                a1 = t0
+                a1 >>= 2
+                invoke validate_spirv
+                if r0 ~= 1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_spv_frame
+                    a2 = s_op
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
+                a0 = s_ctx
+                addr_stack @t0, frame.art
+                a1 = mem64[t0 + shir.ShaderArtifact.code_bytes]
+                invoke fc.mix
+
+                // 1b2. Lower the SAME ShaderIr to AMD RDNA 2 under PROT_NONE guard!
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out0_base
+                a1 = 4096 * 4
+                a2 = 4
+                invoke fc.guard_place_aligned
+                addr_stack @t0, frame.ir
+                addr_stack @t1, frame.art
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r0
+                a2 = 4096
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, rdna.lower
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_rdna_valid
+                    a2 = s_op
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
+                addr_stack @a2, frame.art
+                t0 = mem64[a2 + shir.ShaderArtifact.code_bytes]
+                if t0 == 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_rdna_inv
+                    a2 = s_op
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
+                t1 = t0
+                t1 &= 255
+                if t1 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_rdna_inv
+                    a2 = s_op
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                t1 = mem32[a2 + shir.ShaderArtifact.instr_units]
+                t0 >>= 2
+                if t1 ~= t0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_rdna_inv
+                    a2 = t1
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                t1 = mem32[a2 + shir.ShaderArtifact.full_regs]
+                if t1 >u 40 then
+                    a0 = s_ctx
+                    addr.near @a1, err_rdna_inv
+                    a2 = t1
+                    a3 = 40
+                    invoke fc.set_fail
+                    break
+                end
+                a0 = s_ctx
+                a1 = mem64[a2 + shir.ShaderArtifact.code_bytes]
+                invoke fc.mix
+
+                // 1c. Tight capacity test: cap = 4 words MUST fail cleanly without touching guard page!
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out1_base
+                a1 = 32
+                a2 = 8
+                invoke fc.guard_place_aligned
+                addr_stack @t0, frame.ir
+                addr_stack @t1, frame.art
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r0
+                a2 = 4
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, ir3.lower
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_cap
+                    a2 = s_op
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out1_base
+                a1 = 16
+                a2 = 4
+                invoke fc.guard_place_aligned
+                addr_stack @t0, frame.ir
+                addr_stack @t1, frame.art
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r0
+                a2 = 4
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, gspv.lower
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_cap
+                    a2 = s_op
+                    a3 = 1
+                    invoke fc.set_fail
+                    break
+                end
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out1_base
+                a1 = 16
+                a2 = 4
+                invoke fc.guard_place_aligned
+                addr_stack @t0, frame.ir
+                addr_stack @t1, frame.art
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r0
+                a2 = 4
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, rdna.lower
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_cap
+                    a2 = s_op
+                    a3 = 2
+                    invoke fc.set_fail
+                    break
+                end
+
+                // ---- 2. Mutated OR raw random ShaderIr stream under PROT_NONE ----
+                a0 = s_ctx
+                a1 = 35
+                invoke fc.prng_pct
+                if r0 ~= 0 then
+                    a0 = s_ctx
+                    a1 = 1
+                    a2 = 48
+                    invoke fc.prng_range
+                    s_cnt = r0
+                    a0 = s_ctx
+                    a1 = s_ops
+                    a2 = s_cnt
+                    a2 <<= 3
+                    invoke fc.prng_fill_bytes
+                else
+                    a0 = s_ctx
+                    a1 = s_ops
+                    a2 = s_cnt
+                    a2 <<= 3
+                    a3 = 2048
+                    a4 = 6
+                    invoke fc.mutate_bytes
+                    s_cnt = r0
+                    s_cnt >>= 3
+                end
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                a1 = s_ops
+                a2 = s_cnt
+                a2 <<= 3
+                invoke fc.guard_place_bytes
+                addr_stack @t0, frame.ir
+                mem64[t0 + shir.ShaderIr.ops] = r0
+                mem64[t0 + shir.ShaderIr.count] = s_cnt
+                mem64[t0 + shir.ShaderIr.cap] = s_cnt
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out0_base
+                a1 = 2048 * 8
+                a2 = 8
+                invoke fc.guard_place_aligned
+                addr_stack @t0, frame.ir
+                addr_stack @t1, frame.art
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r0
+                a2 = 2048
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, ir3.lower
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    addr_stack @t0, frame.art
+                    t1 = mem64[t0 + shir.ShaderArtifact.code_bytes]
+                    t1 &= 127
+                    if t1 ~= 0 then
+                        a0 = s_ctx
+                        addr.near @a1, err_ir3_inv
+                        a2 = s_op
+                        a3 = 1
+                        invoke fc.set_fail
+                        break
+                    end
+                end
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out0_base
+                a1 = 4096 * 4
+                a2 = 4
+                invoke fc.guard_place_aligned
+                mem64[stack + frame.f_out] = r0
+                addr_stack @t0, frame.ir
+                addr_stack @t1, frame.art
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r0
+                a2 = 4096
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, gspv.lower
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    addr_stack @t0, frame.art
+                    a1 = mem64[t0 + shir.ShaderArtifact.code_bytes]
+                    a1 >>= 2
+                    a0 = mem64[stack + frame.f_out]
+                    invoke validate_spirv
+                    if r0 ~= 1 then
+                        a0 = s_ctx
+                        addr.near @a1, err_spv_frame
+                        a2 = s_op
+                        a3 = 1
+                        invoke fc.set_fail
+                        break
+                    end
+                    t0 = mem64[s_ctx + fc.FuzzCtx.stat_edge]
+                    t0 += 1
+                    mem64[s_ctx + fc.FuzzCtx.stat_edge] = t0
+                end
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out0_base
+                a1 = 4096 * 4
+                a2 = 4
+                invoke fc.guard_place_aligned
+                addr_stack @t0, frame.ir
+                addr_stack @t1, frame.art
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r0
+                a2 = 4096
+                mem64[s_fr + fc.AbiFrame.in_x2] = a2
+                mem64[s_fr + fc.AbiFrame.in_x3] = t1
+                a0 = s_ctx
+                addr.near @a1, rdna.lower
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    addr_stack @t0, frame.art
+                    t1 = mem64[t0 + shir.ShaderArtifact.code_bytes]
+                    if t1 == 0 then
+                        a0 = s_ctx
+                        addr.near @a1, err_rdna_inv
+                        a2 = s_op
+                        a3 = 1
+                        invoke fc.set_fail
+                        break
+                    end
+                    t1 &= 255
+                    if t1 ~= 0 then
+                        a0 = s_ctx
+                        addr.near @a1, err_rdna_inv
+                        a2 = s_op
+                        a3 = 2
+                        invoke fc.set_fail
+                        break
+                    end
+                end
+
+                t0 = mem64[s_ctx + fc.FuzzCtx.stat_ok]
+                t0 += 1
+                mem64[s_ctx + fc.FuzzCtx.stat_ok] = t0
+                r0 = 0
+                break
+            end
+        end
+        ret
+    end
 
 end

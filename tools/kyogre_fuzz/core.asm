@@ -1,13 +1,14 @@
 // tools/kyogre_fuzz/core.asm
-// TigerBeetle-inspired deterministic fuzzing core in 100% freestanding Kyogre AArch64 assembly.
+// TigerBeetle-inspired deterministic fuzzing core in 100% freestanding dual-arch Kyogre assembly
+// (supports both Linux sysv_x64 and Linux aapcs64).
 //
 // Features:
 //   - Deterministic xoshiro256** PRNG seeded by splitmix64 (exact `--seed` & `--op` replay)
 //   - Swarm testing (per-seed randomized feature weights)
 //   - Reusable [PROT_NONE | RW | PROT_NONE] GuardSlots catching 1-byte OOB reads/writes
 //   - Async-signal-safe SIGSEGV handler on sigaltstack printing exact reproducer command
-//   - Generic AArch64 ABI canary trampoline (`fuzz_abi_call`) checking SP, x18..x28, d8..d15
-//     while poisoning caller-saved temps (x9..x15, d16..d31)
+//   - Dual-arch ABI canary trampoline (`abi_call`) checking callee-saved regs + SP
+//     while poisoning caller-saved temps
 //   - Direct Linux clone/execve/wait4 subprocess runner with bounded millisecond timeout
 
 import "std/abi/linux.asm" as sys
@@ -15,23 +16,24 @@ import "std/mem.asm" as mem
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
 
-// Extra Linux AArch64 syscall numbers (from /usr/include/asm-generic/unistd.h)
-SYS_DUP3         = 24
-SYS_MKDIRAT      = 34
-SYS_UNLINKAT     = 35
-SYS_KILL         = 129
-SYS_SIGALTSTACK  = 132
-SYS_RT_SIGACTION = 134
-SYS_CLONE        = 220
-SYS_EXECVE       = 221
-SYS_WAIT4        = 260
+if_arch x86
+    bits 64
+end
 
-SIGKILL          = 9
+// Signal / altstack constants not in std/abi/linux.asm
+if_arch aarch64
+    SYS_SIGALTSTACK = 132
+elseif_arch x86_64
+    SYS_SIGALTSTACK = 131
+    SYS_RT_SIGRETURN = 15
+    SA_RESTORER      = 0x04000000
+else
+    assert 0
+end
+
 SIGSEGV          = 11
-SIGCHLD          = 17
 SA_SIGINFO       = 0x00000004
 SA_ONSTACK       = 0x08000000
-WNOHANG          = 1
 PAGE_SIZE        = 4096
 
 // ---- Core Structs ----
@@ -67,7 +69,7 @@ struct AbiFrame
     out_x3:       u64                   // +152
     out_d0:       u64                   // +160
     out_d1:       u64                   // +168
-    clobber_mask: u64                   // +176 bit 0=SP, 1..11=x18..x28, 12..19=d8..d15
+    clobber_mask: u64                   // +176 bit 0=SP, 1..N=callee-saved regs
     pad0:         u64                   // +184
 end
 assert AbiFrame.SIZE == 192
@@ -141,20 +143,21 @@ assert FuzzCtx.SIZE == 368
 // Offsets inside the single RW page holding FuzzCtx:
 //   +0..367   : FuzzCtx
 //   +512..703 : AbiFrame (192 bytes)
-//   +768..831 : breadcrumb mirror for SIGSEGV handler (active FuzzCtx* stored in RW BSS via pointer)
 CTX_FRAME_OFF = 512
 
 // ============================================================================
-// Region `rw_data` — Global breadcrumb pointer for async-signal-safe SIGSEGV handler
+// Region `rw_data` — Global breadcrumb pointer for SIGSEGV handler & ABI trampoline
 // ============================================================================
 region rw_data, align=8
-g_active_ctx: qword 0
+g_active_ctx:    qword 0
+g_abi_saved_rsp: qword 0
+g_abi_frame_ptr: qword 0
 end
 
 // ============================================================================
 // Region `text` — Core Fuzzer Engine
 // ============================================================================
-region text, requires=asimd, align=16
+region text, align=16
 
 // ---- Constant strings & tables ----
 s_segv_hdr:    byte "\n[KYOGRE-FUZZ SIGSEGV] OOB/fault caught! target=", 0
@@ -175,668 +178,891 @@ boundary_u64_tbl:
     qword 0x7fff, 0x8000, 0xffff, 0x10000
     qword 0x7fffffff, 0x80000000, 0xffffffff, 0x100000000
     qword 0x7fffffffffffffff, 0x8000000000000000, 0xfffffffffffffffe, 0xffffffffffffffff
-BOUNDARY_U64_CNT = ($ - boundary_u64_tbl) >> 3
+BOUNDARY_U64_CNT = 29
+assert ($ - boundary_u64_tbl) >> 3 == BOUNDARY_U64_CNT
 
 interesting_bytes_tbl:
     byte 0x00, 0x01, 0x09, 0x0a, 0x0d, 0x1f, 0x20, '"'
     byte '\\', '/', ',', ':', '[', ']', '{', '}'
     byte '-', '+', '.', '0', '9', 'e', 'E', 'u'
     byte 0x7f, 0x80, 0xc0, 0xc2, 0xed, 0xf0, 0xf4, 0xff
-INTERESTING_BYTES_CNT = $ - interesting_bytes_tbl
+INTERESTING_BYTES_CNT = 32
+assert $ - interesting_bytes_tbl == INTERESTING_BYTES_CNT
 
 // ---- Async-signal-safe minimal print helpers (use SYS_WRITE directly) ----
 
-// fuzz_write_cstr(x0=fd, x1=cstr*)
+// write_cstr(arg0=fd, arg1=cstr*)
 align 4
-fuzz_write_cstr:
-    cbz x1, .ret
-    mov x2, 0
-.len:
-    ldrb w3, [x1, x2]
-    cbz w3, .go
-    add x2, x2, 1
-    b .len
-.go:
-    cbz x2, .ret
-    mov x8, sys.SYS_WRITE
-    svc 0
-.ret:
-    ret
+write_cstr:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        if a1 == 0 then
+            ret
+        end
+        a2 = 0
+        while a0 == a0 do
+            a3 = mem8[a1 + a2]
+            if a3 == 0 then
+                break
+            end
+            a2 += 1
+        end
+        if a2 == 0 then
+            ret
+        end
+        if_arch aarch64
+            sys_trap sys.SYS_WRITE
+        elseif_arch x86_64
+            sys_trap sys.SYS_WRITE
+        end
+        ret
+    end
 
-// fuzz_write_u64(x0=fd, x1=val)
+// write_u64(arg0=fd, arg1=val)
 align 4
-fuzz_write_u64:
-    sub sp, sp, 48
-    add x3, sp, 40
-    mov x4, x3
-    mov x5, 10
-.lp:
-    udiv x6, x1, x5
-    msub x7, x6, x5, x1
-    add w7, w7, '0'
-    strb w7, [x3, -1]!
-    mov x1, x6
-    cbnz x1, .lp
-    mov x1, x3
-    sub x2, x4, x3
-    mov x8, sys.SYS_WRITE
-    svc 0
-    add sp, sp, 48
-    ret
+write_u64:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_fd @ abi.s0, s_buf @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(buf: u8[32]), align 16
+            s_fd = a0
+            a2 = a1
+            addr_stack @s_buf, frame.buf
+            a0 = s_buf
+            a1 = 32
+            invoke fmt.u64_dec
+            a2 = r0
+            a0 = s_fd
+            a1 = s_buf
+            if_arch aarch64
+                sys_trap sys.SYS_WRITE
+            elseif_arch x86_64
+                sys_trap sys.SYS_WRITE
+            end
+        end
+        ret
+    end
 
-// fuzz_write_hex64(x0=fd, x1=val)
+// write_hex64(arg0=fd, arg1=val)
 align 4
-fuzz_write_hex64:
-    sub sp, sp, 32
-    adr x4, s_hex_dig
-    mov x3, 16
-    add x5, sp, 16
-.lp:
-    and x6, x1, 0xf
-    ldrb w7, [x4, x6]
-    strb w7, [x5, -1]!
-    lsr x1, x1, 4
-    subs x3, x3, 1
-    b.ne .lp
-    mov x1, sp
-    mov x2, 16
-    mov x8, sys.SYS_WRITE
-    svc 0
-    add sp, sp, 32
-    ret
+write_hex64:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0
+        let s_fd @ abi.s0
+        frame save abi.lr, abi.s0, locals(buf: u8[32]), align 16
+            s_fd = a0
+            addr.near @a4, s_hex_dig
+            addr_stack @a5, frame.buf
+            a3 = 16
+            while a3 ~= 0 do
+                a3 -= 1
+                t0 = a1
+                t0 &= 15
+                a2 = mem8[a4 + t0]
+                mem8[a5 + a3] = a2
+                a1 >>= 4
+            end
+            a0 = s_fd
+            a1 = a5
+            a2 = 16
+            if_arch aarch64
+                sys_trap sys.SYS_WRITE
+            elseif_arch x86_64
+                sys_trap sys.SYS_WRITE
+            end
+        end
+        ret
+    end
 
-// ---- Async-signal-safe SIGSEGV handler (x0=sig, x1=siginfo_t*, x2=ucontext*) ----
-// siginfo_t.si_addr on Linux AArch64 is at offset +16!
+// ---- Async-signal-safe SIGSEGV handler (arg0=sig, arg1=siginfo_t*, arg2=ucontext*) ----
+// siginfo_t.si_addr is at offset +16 on both Linux x86-64 and Linux AArch64.
 align 4
-fuzz_segv_handler:
-    mov x19, x1                         // siginfo_t*
-    addr x20, g_active_ctx
-    ldr  x20, [x20]                     // FuzzCtx*
+segv_handler:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let s_si @ abi.s0, s_ctx @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_si = a1
+            addr @s_ctx, g_active_ctx
+            s_ctx = mem64[s_ctx]
 
-    mov x0, sys.STDERR
-    adr x1, s_segv_hdr
-    bl fuzz_write_cstr
-    cbz x20, .exit_now
-    mov x0, sys.STDERR
-    ldr x1, [x20, FuzzCtx.target_name]
-    bl fuzz_write_cstr
-    mov x0, sys.STDERR
-    adr x1, s_segv_seed
-    bl fuzz_write_cstr
-    mov x0, sys.STDERR
-    ldr x1, [x20, FuzzCtx.seed]
-    bl fuzz_write_u64
-    mov x0, sys.STDERR
-    adr x1, s_segv_op
-    bl fuzz_write_cstr
-    mov x0, sys.STDERR
-    ldr x1, [x20, FuzzCtx.op_idx]
-    bl fuzz_write_u64
-    cbz x19, .rep
-    mov x0, sys.STDERR
-    adr x1, s_segv_addr
-    bl fuzz_write_cstr
-    mov x0, sys.STDERR
-    ldr x1, [x19, 16]                   // si->si_addr
-    bl fuzz_write_hex64
-.rep:
-    mov x0, sys.STDERR
-    adr x1, s_segv_rep
-    bl fuzz_write_cstr
-    mov x0, sys.STDERR
-    ldr x1, [x20, FuzzCtx.target_name]
-    bl fuzz_write_cstr
-    mov x0, sys.STDERR
-    adr x1, s_segv_rep2
-    bl fuzz_write_cstr
-    mov x0, sys.STDERR
-    ldr x1, [x20, FuzzCtx.seed]
-    bl fuzz_write_u64
-    mov x0, sys.STDERR
-    adr x1, s_segv_rep3
-    bl fuzz_write_cstr
-    mov x0, sys.STDERR
-    ldr x1, [x20, FuzzCtx.op_idx]
-    bl fuzz_write_u64
-    mov x0, sys.STDERR
-    adr x1, s_nl
-    bl fuzz_write_cstr
-.exit_now:
-    mov x0, 139
-    mov x8, sys.SYS_EXIT_GROUP
-    svc 0
+            a0 = sys.STDERR
+            addr.near @a1, s_segv_hdr
+            invoke write_cstr
+            if s_ctx ~= 0 then
+                a0 = sys.STDERR
+                a1 = mem64[s_ctx + FuzzCtx.target_name]
+                invoke write_cstr
+                a0 = sys.STDERR
+                addr.near @a1, s_segv_seed
+                invoke write_cstr
+                a0 = sys.STDERR
+                a1 = mem64[s_ctx + FuzzCtx.seed]
+                invoke write_u64
+                a0 = sys.STDERR
+                addr.near @a1, s_segv_op
+                invoke write_cstr
+                a0 = sys.STDERR
+                a1 = mem64[s_ctx + FuzzCtx.op_idx]
+                invoke write_u64
+                if s_si ~= 0 then
+                    a0 = sys.STDERR
+                    addr.near @a1, s_segv_addr
+                    invoke write_cstr
+                    a0 = sys.STDERR
+                    a1 = mem64[s_si + 16]       // si->si_addr
+                    invoke write_hex64
+                end
+                a0 = sys.STDERR
+                addr.near @a1, s_segv_rep
+                invoke write_cstr
+                a0 = sys.STDERR
+                a1 = mem64[s_ctx + FuzzCtx.target_name]
+                invoke write_cstr
+                a0 = sys.STDERR
+                addr.near @a1, s_segv_rep2
+                invoke write_cstr
+                a0 = sys.STDERR
+                a1 = mem64[s_ctx + FuzzCtx.seed]
+                invoke write_u64
+                a0 = sys.STDERR
+                addr.near @a1, s_segv_rep3
+                invoke write_cstr
+                a0 = sys.STDERR
+                a1 = mem64[s_ctx + FuzzCtx.op_idx]
+                invoke write_u64
+                a0 = sys.STDERR
+                addr.near @a1, s_nl
+                invoke write_cstr
+            end
+            a0 = 139
+            if_arch aarch64
+                sys_trap sys.SYS_EXIT_GROUP
+            elseif_arch x86_64
+                sys_trap sys.SYS_EXIT_GROUP
+            end
+        end
+        ret
+    end
+
+if_arch x86_64
+align 4
+sigreturn_trampoline:
+    mov eax, SYS_RT_SIGRETURN
+    syscall
+end
 
 // ---- Deterministic PRNG: splitmix64 -> xoshiro256** ----
 
-// splitmix64_step(x0=state) -> x0=out, x1=next_state
+// splitmix64_step(arg0=state) -> ret0=out, ret1=next_state
 align 4
 splitmix64_step:
-    movi x2, 0x9e3779b97f4a7c15
-    add x1, x0, x2
-    mov x0, x1
-    eor x0, x0, x0, lsr 30
-    movi x2, 0xbf58476d1ce4e5b9
-    mul x0, x0, x2
-    eor x0, x0, x0, lsr 27
-    movi x2, 0x94d049bb133111eb
-    mul x0, x0, x2
-    eor x0, x0, x0, lsr 31
-    ret
-
-// fuzz_prng_seed(x0=FuzzCtx*, x1=seed)
-align 4
-fuzz_prng_seed:
-    frame save x30, x19 align 16
-        mov x19, x0
-        mov x0, x1
-        bl splitmix64_step
-        str x0, [x19, FuzzCtx.prng_s0]
-        mov x0, x1
-        bl splitmix64_step
-        str x0, [x19, FuzzCtx.prng_s1]
-        mov x0, x1
-        bl splitmix64_step
-        str x0, [x19, FuzzCtx.prng_s2]
-        mov x0, x1
-        bl splitmix64_step
-        str x0, [x19, FuzzCtx.prng_s3]
+    do
+        let st @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        movi @t0, 0x9e3779b97f4a7c15
+        r1 = st
+        r1 += t0
+        r0 = r1
+        t1 = r0
+        t1 >>= 30
+        r0 ^= t1
+        movi @t0, 0xbf58476d1ce4e5b9
+        r0 *= t0
+        t1 = r0
+        t1 >>= 27
+        r0 ^= t1
+        movi @t0, 0x94d049bb133111eb
+        r0 *= t0
+        t1 = r0
+        t1 >>= 31
+        r0 ^= t1
+        ret
     end
-    ret
 
-// fuzz_prng_u64(x0=FuzzCtx*) -> x0=u64
+// prng_seed(arg0=FuzzCtx*, arg1=seed)
 align 4
-fuzz_prng_u64:
-    ldp x1, x2, [x0, FuzzCtx.prng_s0]   // s0, s1
-    ldp x3, x4, [x0, FuzzCtx.prng_s2]   // s2, s3
-    // res = rotl64(s1 * 5, 7) * 9
-    add x5, x2, x2, lsl 2               // s1 * 5
-    ror x5, x5, 57                      // rotl 7 = ror 57
-    add x5, x5, x5, lsl 3               // * 9
-    lsl x6, x2, 17                      // t = s1 << 17
-    eor x3, x3, x1                      // s2 ^= s0
-    eor x4, x4, x2                      // s3 ^= s1
-    eor x2, x2, x3                      // s1 ^= s2
-    eor x1, x1, x4                      // s0 ^= s3
-    eor x3, x3, x6                      // s2 ^= t
-    ror x4, x4, 19                      // s3 = rotl(s3, 45) = ror(s3, 19)
-    stp x1, x2, [x0, FuzzCtx.prng_s0]
-    stp x3, x4, [x0, FuzzCtx.prng_s2]
-    mov x0, x5
-    ret
-
-// fuzz_prng_range(x0=FuzzCtx*, x1=lo, x2=hi) -> x0 in [lo, hi] inclusive
-align 4
-fuzz_prng_range:
-    frame save x30, x19..x20 align 16
-        cmp x2, x1
-        b.ls .ret_lo
-        mov x19, x1
-        sub x20, x2, x1
-        add x20, x20, 1                 // span = hi - lo + 1
-        bl fuzz_prng_u64
-        umulh x0, x0, x20               // Lemire unbiased range reduction
-        add x0, x0, x19
-        b .done
-    .ret_lo:
-        mov x0, x1
-    .done:
+prng_seed:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_ctx @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_ctx = a0
+            a0 = a1
+            invoke splitmix64_step
+            mem64[s_ctx + FuzzCtx.prng_s0] = r0
+            a0 = r1
+            invoke splitmix64_step
+            mem64[s_ctx + FuzzCtx.prng_s1] = r0
+            a0 = r1
+            invoke splitmix64_step
+            mem64[s_ctx + FuzzCtx.prng_s2] = r0
+            a0 = r1
+            invoke splitmix64_step
+            mem64[s_ctx + FuzzCtx.prng_s3] = r0
+        end
+        ret
     end
-    ret
 
-// fuzz_prng_pct(x0=FuzzCtx*, x1=pct_0_100) -> x0=1 or 0
+// prng_u64(arg0=FuzzCtx*) -> ret0=u64
 align 4
-fuzz_prng_pct:
-    frame save x30, x19 align 16
-        cbz x1, .no
-        cmp x1, 100
-        b.hs .yes
-        mov x19, x1
-        mov x1, 0
-        mov x2, 99
-        bl fuzz_prng_range
-        cmp x0, x19
-        cset x0, lo
-        b .done
-    .yes:
-        mov x0, 1
-        b .done
-    .no:
-        mov x0, 0
-    .done:
+prng_u64:
+    do
+        let ctx @ abi.arg0, p0 @ abi.arg1, p1 @ abi.arg2, p2 @ abi.arg3, p3 @ abi.arg4
+        let res @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        p0 = mem64[ctx + FuzzCtx.prng_s0]
+        p1 = mem64[ctx + FuzzCtx.prng_s1]
+        p2 = mem64[ctx + FuzzCtx.prng_s2]
+        p3 = mem64[ctx + FuzzCtx.prng_s3]
+        // res = rotl64(p1 * 5, 7) * 9
+        t0 = p1
+        t0 <<= 2
+        res = p1
+        res += t0                       // p1 * 5
+        t0 = res
+        t0 <<= 7
+        res >>= 57
+        res |= t0                       // rotl64(..., 7)
+        t0 = res
+        t0 <<= 3
+        res += t0                       // * 9
+
+        t1 = p1
+        t1 <<= 17                       // t = p1 << 17
+        p2 ^= p0
+        p3 ^= p1
+        p1 ^= p2
+        p0 ^= p3
+        p2 ^= t1
+        // p3 = rotl64(p3, 45)
+        t0 = p3
+        t0 <<= 45
+        p3 >>= 19
+        p3 |= t0
+
+        mem64[ctx + FuzzCtx.prng_s0] = p0
+        mem64[ctx + FuzzCtx.prng_s1] = p1
+        mem64[ctx + FuzzCtx.prng_s2] = p2
+        mem64[ctx + FuzzCtx.prng_s3] = p3
+        r0 = res
+        ret
     end
-    ret
 
-// fuzz_prng_boundary_u64(x0=FuzzCtx*) -> x0=adversarial u64
+// prng_range(arg0=FuzzCtx*, arg1=lo, arg2=hi) -> ret0 in [lo, hi] inclusive
 align 4
-fuzz_prng_boundary_u64:
-    frame save x30, x19 align 16
-        mov x19, x0
-        mov x1, 0
-        mov x2, 3
-        bl fuzz_prng_range
-        cbz x0, .from_tbl
-        cmp x0, 1
-        b.eq .pow2_off
-        cmp x0, 2
-        b.eq .small_mask
-        mov x0, x19
-        bl fuzz_prng_u64
-        b .done
-    .from_tbl:
-        mov x0, x19
-        mov x1, 0
-        mov x2, BOUNDARY_U64_CNT - 1
-        bl fuzz_prng_range
-        adr x1, boundary_u64_tbl
-        ldr x0, [x1, x0, lsl 3]
-        b .done
-    .pow2_off:
-        mov x0, x19
-        mov x1, 0
-        mov x2, 63
-        bl fuzz_prng_range
-        mov x1, 1
-        lsl x1, x1, x0
-        mov x0, x19
-        mov x2, 4
-        mov x3, x1
-        mov x1, 0
-        bl fuzz_prng_range              // 0..4 -> -2..+2
-        sub x0, x0, 2
-        add x0, x3, x0
-        b .done
-    .small_mask:
-        mov x0, x19
-        bl fuzz_prng_u64
-        and x0, x0, 0xfffff
-    .done:
+prng_range:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_lo @ abi.s0, s_span @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            if a2 <=u a1 then
+                r0 = a1
+            else
+                s_lo = a1
+                s_span = a2
+                s_span -= a1
+                s_span += 1             // span = hi - lo + 1
+                invoke prng_u64
+                if_arch aarch64
+                    umulh @r0, @r0, @s_span
+                elseif_arch x86_64
+                    mul @s_span
+                    mov @r0, rdx
+                end
+                r0 += s_lo
+            end
+        end
+        ret
     end
-    ret
 
-// fuzz_prng_fill_bytes(x0=FuzzCtx*, x1=dst*, x2=len)
+// prng_pct(arg0=FuzzCtx*, arg1=pct_0_100) -> ret0=1 or 0
 align 4
-fuzz_prng_fill_bytes:
-    frame save x30, x19..x21 align 16
-        mov x19, x0
-        mov x20, x1
-        mov x21, x2
-    .lp8:
-        cmp x21, 8
-        b.lo .tail
-        mov x0, x19
-        bl fuzz_prng_u64
-        str x0, [x20], 8
-        sub x21, x21, 8
-        b .lp8
-    .tail:
-        cbz x21, .done
-        mov x0, x19
-        bl fuzz_prng_u64
-        mov x1, x0
-    .tlp:
-        strb w1, [x20], 1
-        lsr x1, x1, 8
-        subs x21, x21, 1
-        b.ne .tlp
-    .done:
+prng_pct:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_pct @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            if a1 == 0 then
+                r0 = 0
+            else
+                if a1 >=u 100 then
+                    r0 = 1
+                else
+                    s_pct = a1
+                    a1 = 0
+                    a2 = 99
+                    invoke prng_range
+                    if r0 <u s_pct then
+                        r0 = 1
+                    else
+                        r0 = 0
+                    end
+                end
+            end
+        end
+        ret
     end
-    ret
 
-// fuzz_mutate_bytes(x0=FuzzCtx*, x1=buf*, x2=len, x3=cap, x4=max_edits) -> x0=new_len
+// prng_boundary_u64(arg0=FuzzCtx*) -> ret0=adversarial u64
 align 4
-fuzz_mutate_bytes:
-    frame save x30, x19..x24 align 16
-        mov x19, x0                     // ctx
-        mov x20, x1                     // buf
-        mov x21, x2                     // len
-        mov x22, x3                     // cap
-        mov x1, 1
-        mov x2, x4
-        bl fuzz_prng_range
-        mov x23, x0                     // edits
-    .elp:
-        cbz x23, .done
-        sub x23, x23, 1
-        cbnz x21, .pick_op
-        cbz x22, .done
-        mov x0, x19
-        bl fuzz_prng_u64
-        strb w0, [x20, 0]
-        mov x21, 1
-        b .elp
-    .pick_op:
-        mov x0, x19
-        mov x1, 0
-        mov x2, 5
-        bl fuzz_prng_range
-        cbz x0, .op_bitflip
-        cmp x0, 1
-        b.eq .op_interest
-        cmp x0, 2
-        b.eq .op_randbyte
-        cmp x0, 3
-        b.eq .op_trunc
-        cmp x0, 4
-        b.eq .op_insert
-        // op 5: overwrite 4-byte boundary u32
-        cmp x21, 4
-        b.lo .op_bitflip
-        mov x0, x19
-        mov x1, 0
-        sub x2, x21, 4
-        bl fuzz_prng_range
-        mov x24, x0
-        mov x0, x19
-        bl fuzz_prng_boundary_u64
-        strb w0, [x20, x24]
-        lsr w0, w0, 8
-        add x24, x24, 1
-        strb w0, [x20, x24]
-        lsr w0, w0, 8
-        add x24, x24, 1
-        strb w0, [x20, x24]
-        lsr w0, w0, 8
-        add x24, x24, 1
-        strb w0, [x20, x24]
-        b .elp
-    .op_bitflip:
-        mov x0, x19
-        mov x1, 0
-        sub x2, x21, 1
-        bl fuzz_prng_range
-        mov x24, x0
-        mov x0, x19
-        mov x1, 0
-        mov x2, 7
-        bl fuzz_prng_range
-        mov w1, 1
-        lsl w1, w1, w0
-        ldrb w2, [x20, x24]
-        eor w2, w2, w1
-        strb w2, [x20, x24]
-        b .elp
-    .op_interest:
-        mov x0, x19
-        mov x1, 0
-        sub x2, x21, 1
-        bl fuzz_prng_range
-        mov x24, x0
-        mov x0, x19
-        mov x1, 0
-        mov x2, INTERESTING_BYTES_CNT - 1
-        bl fuzz_prng_range
-        adr x1, interesting_bytes_tbl
-        ldrb w2, [x1, x0]
-        strb w2, [x20, x24]
-        b .elp
-    .op_randbyte:
-        mov x0, x19
-        mov x1, 0
-        sub x2, x21, 1
-        bl fuzz_prng_range
-        mov x24, x0
-        mov x0, x19
-        bl fuzz_prng_u64
-        strb w0, [x20, x24]
-        b .elp
-    .op_trunc:
-        cmp x21, 1
-        b.ls .elp
-        mov x0, x19
-        mov x1, 0
-        sub x2, x21, 1
-        bl fuzz_prng_range
-        mov x21, x0
-        b .elp
-    .op_insert:
-        cmp x21, x22
-        b.hs .elp
-        mov x0, x19
-        mov x1, 0
-        mov x2, x21
-        bl fuzz_prng_range
-        mov x24, x0                     // insert pos
-        // shift tail right by 1
-        mov x1, x21
-    .sh_lp:
-        cmp x1, x24
-        b.ls .sh_done
-        sub x2, x1, 1
-        ldrb w3, [x20, x2]
-        strb w3, [x20, x1]
-        mov x1, x2
-        b .sh_lp
-    .sh_done:
-        mov x0, x19
-        mov x1, 0
-        mov x2, INTERESTING_BYTES_CNT - 1
-        bl fuzz_prng_range
-        adr x1, interesting_bytes_tbl
-        ldrb w2, [x1, x0]
-        strb w2, [x20, x24]
-        add x21, x21, 1
-        b .elp
-    .done:
-        mov x0, x21
+prng_boundary_u64:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+        let s_ctx @ abi.s0, s_val @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_ctx = a0
+            a1 = 0
+            a2 = 3
+            invoke prng_range
+            if r0 == 0 then
+                a0 = s_ctx
+                a1 = 0
+                a2 = BOUNDARY_U64_CNT - 1
+                invoke prng_range
+                addr.near @t0, boundary_u64_tbl
+                r0 = mem64[t0 + r0 * 8]
+            else
+                if r0 == 1 then
+                    a0 = s_ctx
+                    a1 = 0
+                    a2 = 63
+                    invoke prng_range
+                    t0 = 1
+                    if_arch aarch64
+                        lsl @t0, @t0, @r0
+                    elseif_arch x86_64
+                        mov rcx, @r0
+                        shl @t0, cl
+                    end
+                    s_val = t0
+                    a0 = s_ctx
+                    a1 = 0
+                    a2 = 4
+                    invoke prng_range
+                    r0 -= 2
+                    r0 += s_val
+                else
+                    if r0 == 2 then
+                        a0 = s_ctx
+                        invoke prng_u64
+                        movi @t0, 0xfffff
+                        r0 &= t0
+                    else
+                        a0 = s_ctx
+                        invoke prng_u64
+                    end
+                end
+            end
+        end
+        ret
     end
-    ret
 
-// fuzz_swarm_init(x0=FuzzCtx*, x1=master_seed)
+// prng_fill_bytes(arg0=FuzzCtx*, arg1=dst*, arg2=len)
 align 4
-fuzz_swarm_init:
-    frame save x30, x19 align 16
-        mov x19, x0
-        bl fuzz_prng_seed
-        mov x0, x19
-        mov x1, 25
-        mov x2, 85
-        bl fuzz_prng_range
-        str w0, [x19, FuzzCtx.swarm_valid]
-        mov x0, x19
-        mov x1, 15
-        mov x2, 80
-        bl fuzz_prng_range
-        str w0, [x19, FuzzCtx.swarm_mutate]
-        mov x0, x19
-        mov x1, 10
-        mov x2, 70
-        bl fuzz_prng_range
-        str w0, [x19, FuzzCtx.swarm_deep]
-        mov x0, x19
-        mov x1, 15
-        mov x2, 70
-        bl fuzz_prng_range
-        str w0, [x19, FuzzCtx.swarm_tight]
-        mov x0, x19
-        mov x1, 15
-        mov x2, 80
-        bl fuzz_prng_range
-        str w0, [x19, FuzzCtx.swarm_extreme]
-        mov x0, x19
-        mov x1, 2
-        mov x2, 8
-        bl fuzz_prng_range
-        str w0, [x19, FuzzCtx.swarm_maxdepth]
+prng_fill_bytes:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_ctx @ abi.s0, s_dst @ abi.s1, s_len @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_ctx = a0
+            s_dst = a1
+            s_len = a2
+            while s_len >=u 8 do
+                a0 = s_ctx
+                invoke prng_u64
+                mem64[s_dst] = r0
+                s_dst += 8
+                s_len -= 8
+            end
+            if s_len ~= 0 then
+                a0 = s_ctx
+                invoke prng_u64
+                while s_len ~= 0 do
+                    mem8[s_dst] = r0
+                    s_dst += 1
+                    r0 >>= 8
+                    s_len -= 1
+                end
+            end
+        end
+        ret
     end
-    ret
 
-// fuzz_mix(x0=FuzzCtx*, x1=val) — fold observable result into deterministic transcript hash
+// mutate_bytes(arg0=FuzzCtx*, arg1=buf*, arg2=len, arg3=cap, arg4=max_edits) -> ret0=new_len
 align 4
-fuzz_mix:
-    ldr x2, [x0, FuzzCtx.transcript_hash]
-    eor x2, x2, x1
-    movi x3, 1099511628211              // FNV-1a 64-bit prime
-    mul x2, x2, x3
-    str x2, [x0, FuzzCtx.transcript_hash]
-    ret
+mutate_bytes:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_buf @ abi.s1, s_len @ abi.s2, s_cap @ abi.s3, s_ed @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_pos: u64), align 16
+            s_ctx = a0
+            s_buf = a1
+            s_len = a2
+            s_cap = a3
+            a1 = 1
+            a2 = a4
+            invoke prng_range
+            s_ed = r0
+            while s_ed ~= 0 do
+                s_ed -= 1
+                if s_len == 0 then
+                    if s_cap == 0 then
+                        break
+                    end
+                    a0 = s_ctx
+                    invoke prng_u64
+                    mem8[s_buf] = r0
+                    s_len = 1
+                else
+                    a0 = s_ctx
+                    a1 = 0
+                    a2 = 5
+                    invoke prng_range
+                    if r0 == 0 then
+                        // op 0: bitflip
+                        a0 = s_ctx
+                        a1 = 0
+                        a2 = s_len
+                        a2 -= 1
+                        invoke prng_range
+                        mem64[stack + frame.f_pos] = r0
+                        a0 = s_ctx
+                        a1 = 0
+                        a2 = 7
+                        invoke prng_range
+                        t0 = 1
+                        if_arch aarch64
+                            lsl @t0, @t0, @r0
+                        elseif_arch x86_64
+                            mov rcx, @r0
+                            shl @t0, cl
+                        end
+                        t1 = mem64[stack + frame.f_pos]
+                        a1 = mem8[s_buf + t1]
+                        a1 ^= t0
+                        mem8[s_buf + t1] = a1
+                    else
+                        if r0 == 1 then
+                            // op 1: interesting byte
+                            a0 = s_ctx
+                            a1 = 0
+                            a2 = s_len
+                            a2 -= 1
+                            invoke prng_range
+                            mem64[stack + frame.f_pos] = r0
+                            a0 = s_ctx
+                            a1 = 0
+                            a2 = INTERESTING_BYTES_CNT - 1
+                            invoke prng_range
+                            addr.near @t0, interesting_bytes_tbl
+                            a1 = mem8[t0 + r0]
+                            t1 = mem64[stack + frame.f_pos]
+                            mem8[s_buf + t1] = a1
+                        else
+                            if r0 == 2 then
+                                // op 2: random byte
+                                a0 = s_ctx
+                                a1 = 0
+                                a2 = s_len
+                                a2 -= 1
+                                invoke prng_range
+                                mem64[stack + frame.f_pos] = r0
+                                a0 = s_ctx
+                                invoke prng_u64
+                                t1 = mem64[stack + frame.f_pos]
+                                mem8[s_buf + t1] = r0
+                            else
+                                if r0 == 3 then
+                                    // op 3: truncate
+                                    if s_len >u 1 then
+                                        a0 = s_ctx
+                                        a1 = 0
+                                        a2 = s_len
+                                        a2 -= 1
+                                        invoke prng_range
+                                        s_len = r0
+                                    end
+                                else
+                                    if r0 == 4 then
+                                        // op 4: insert interesting byte
+                                        if s_len <u s_cap then
+                                            a0 = s_ctx
+                                            a1 = 0
+                                            a2 = s_len
+                                            invoke prng_range
+                                            mem64[stack + frame.f_pos] = r0
+                                            t0 = s_len
+                                            while t0 >u r0 do
+                                                t1 = t0
+                                                t1 -= 1
+                                                a1 = mem8[s_buf + t1]
+                                                mem8[s_buf + t0] = a1
+                                                t0 = t1
+                                            end
+                                            a0 = s_ctx
+                                            a1 = 0
+                                            a2 = INTERESTING_BYTES_CNT - 1
+                                            invoke prng_range
+                                            addr.near @t0, interesting_bytes_tbl
+                                            a1 = mem8[t0 + r0]
+                                            t1 = mem64[stack + frame.f_pos]
+                                            mem8[s_buf + t1] = a1
+                                            s_len += 1
+                                        end
+                                    else
+                                        // op 5: overwrite 4-byte boundary u32 (fallback bitflip if len < 4)
+                                        if s_len <u 4 then
+                                            a0 = s_ctx
+                                            a1 = 0
+                                            a2 = s_len
+                                            a2 -= 1
+                                            invoke prng_range
+                                            mem64[stack + frame.f_pos] = r0
+                                            a0 = s_ctx
+                                            a1 = 0
+                                            a2 = 7
+                                            invoke prng_range
+                                            t0 = 1
+                                            if_arch aarch64
+                                                lsl @t0, @t0, @r0
+                                            elseif_arch x86_64
+                                                mov rcx, @r0
+                                                shl @t0, cl
+                                            end
+                                            t1 = mem64[stack + frame.f_pos]
+                                            a1 = mem8[s_buf + t1]
+                                            a1 ^= t0
+                                            mem8[s_buf + t1] = a1
+                                        else
+                                            a0 = s_ctx
+                                            a1 = 0
+                                            a2 = s_len
+                                            a2 -= 4
+                                            invoke prng_range
+                                            mem64[stack + frame.f_pos] = r0
+                                            a0 = s_ctx
+                                            invoke prng_boundary_u64
+                                            t1 = mem64[stack + frame.f_pos]
+                                            mem8[s_buf + t1] = r0
+                                            r0 >>= 8
+                                            t1 += 1
+                                            mem8[s_buf + t1] = r0
+                                            r0 >>= 8
+                                            t1 += 1
+                                            mem8[s_buf + t1] = r0
+                                            r0 >>= 8
+                                            t1 += 1
+                                            mem8[s_buf + t1] = r0
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = s_len
+        end
+        ret
+    end
+
+// swarm_init(arg0=FuzzCtx*, arg1=master_seed)
+align 4
+swarm_init:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_ctx @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_ctx = a0
+            invoke prng_seed
+            a0 = s_ctx
+            a1 = 25
+            a2 = 85
+            invoke prng_range
+            mem32[s_ctx + FuzzCtx.swarm_valid] = r0:32
+            a0 = s_ctx
+            a1 = 15
+            a2 = 80
+            invoke prng_range
+            mem32[s_ctx + FuzzCtx.swarm_mutate] = r0:32
+            a0 = s_ctx
+            a1 = 10
+            a2 = 70
+            invoke prng_range
+            mem32[s_ctx + FuzzCtx.swarm_deep] = r0:32
+            a0 = s_ctx
+            a1 = 15
+            a2 = 70
+            invoke prng_range
+            mem32[s_ctx + FuzzCtx.swarm_tight] = r0:32
+            a0 = s_ctx
+            a1 = 15
+            a2 = 80
+            invoke prng_range
+            mem32[s_ctx + FuzzCtx.swarm_extreme] = r0:32
+            a0 = s_ctx
+            a1 = 2
+            a2 = 8
+            invoke prng_range
+            mem32[s_ctx + FuzzCtx.swarm_maxdepth] = r0:32
+        end
+        ret
+    end
+
+// mix(arg0=FuzzCtx*, arg1=val) — fold observable result into deterministic transcript hash
+align 4
+mix:
+    do
+        let ctx @ abi.arg0, val @ abi.arg1, h @ abi.t0, p @ abi.t1
+        h = mem64[ctx + FuzzCtx.transcript_hash]
+        h ^= val
+        movi @p, 1099511628211          // FNV-1a 64-bit prime
+        h *= p
+        mem64[ctx + FuzzCtx.transcript_hash] = h
+        ret
+    end
 
 // ---- GuardSlot Allocator ([PROT_NONE | RW | PROT_NONE]) ----
 
-// fuzz_guard_alloc(x0=GuardSlot*, x1=min_rw_bytes) -> x0=1 ok / 0 fail
+// guard_alloc(arg0=GuardSlot*, arg1=min_rw_bytes) -> ret0=1 ok / 0 fail
 align 4
-fuzz_guard_alloc:
-    frame save x30, x19..x21 align 16
-        mov x19, x0
-        add x20, x1, PAGE_SIZE - 1
-        bic x20, x20, PAGE_SIZE - 1     // rw_bytes aligned up to PAGE_SIZE
-        add x21, x20, PAGE_SIZE * 2     // total = rw_bytes + 2 guard pages
-        mov x0, 0
-        mov x1, x21
-        mov x2, sys.PROT_READ | sys.PROT_WRITE
-        mov x3, sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
-        mov x4, -1
-        mov x5, 0
-        bl linux.mmap
-        cmp x0, 0
-        b.le .fail
-        str x0, [x19, GuardSlot.base]
-        add x1, x0, PAGE_SIZE
-        str x1, [x19, GuardSlot.rw_start]
-        add x2, x1, x20
-        str x2, [x19, GuardSlot.rw_end]
-        str x21, [x19, GuardSlot.total_bytes]
-        // Protect leading guard page: mprotect(base, PAGE_SIZE, PROT_NONE)
-        mov x1, PAGE_SIZE
-        mov x2, sys.PROT_NONE
-        mov x8, sys.SYS_MPROTECT
-        svc 0
-        cbnz x0, .fail
-        // Protect trailing guard page: mprotect(rw_end, PAGE_SIZE, PROT_NONE)
-        ldr x0, [x19, GuardSlot.rw_end]
-        mov x1, PAGE_SIZE
-        mov x2, sys.PROT_NONE
-        mov x8, sys.SYS_MPROTECT
-        svc 0
-        cbnz x0, .fail
-        mov x0, 1
-        b .done
-    .fail:
-        mov x0, 0
-    .done:
-    end
-    ret
+guard_alloc:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_slot @ abi.s0, s_rw @ abi.s1, s_tot @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_slot = a0
+            s_rw = a1
+            s_rw += PAGE_SIZE - 1
+            movi @t0, ~(PAGE_SIZE - 1)
+            s_rw &= t0                  // rw_bytes aligned up to PAGE_SIZE
+            s_tot = s_rw
+            movi @t0, PAGE_SIZE * 2
+            s_tot += t0                 // total = rw_bytes + 2 guard pages
 
-// fuzz_guard_place_bytes(x0=GuardSlot*, x1=src*, x2=len) -> x0=start, x1=end
+            a0 = 0
+            a1 = s_tot
+            a2 = sys.PROT_READ | sys.PROT_WRITE
+            a3 = sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
+            a4 = -1
+            a5 = 0
+            invoke linux.mmap
+            if r0 <=s 0 then
+                r0 = 0
+            else
+                mem64[s_slot + GuardSlot.base] = r0
+                t0 = r0
+                movi @t1, PAGE_SIZE
+                t0 += t1
+                mem64[s_slot + GuardSlot.rw_start] = t0
+                t0 += s_rw
+                mem64[s_slot + GuardSlot.rw_end] = t0
+                mem64[s_slot + GuardSlot.total_bytes] = s_tot
+                // Protect leading guard page: mprotect(base, PAGE_SIZE, PROT_NONE)
+                a0 = r0
+                a1 = PAGE_SIZE
+                a2 = sys.PROT_NONE
+                invoke linux.mprotect
+                if r0 ~= 0 then
+                    r0 = 0
+                else
+                    // Protect trailing guard page: mprotect(rw_end, PAGE_SIZE, PROT_NONE)
+                    a0 = mem64[s_slot + GuardSlot.rw_end]
+                    a1 = PAGE_SIZE
+                    a2 = sys.PROT_NONE
+                    invoke linux.mprotect
+                    if r0 ~= 0 then
+                        r0 = 0
+                    else
+                        r0 = 1
+                    end
+                end
+            end
+        end
+        ret
+    end
+
+// guard_place_bytes(arg0=GuardSlot*, arg1=src*, arg2=len) -> ret0=start, ret1=end
 // Places [src, src+len) right-aligned against trailing PROT_NONE page!
 align 4
-fuzz_guard_place_bytes:
-    frame save x30, x19..x20 align 16
-        ldr x19, [x0, GuardSlot.rw_end] // end
-        sub x20, x19, x2                // start = end - len
-        cbz x2, .ok
-        mov x0, x20
-        bl mem.copy
-    .ok:
-        mov x0, x20
-        mov x1, x19
+guard_place_bytes:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s_end @ abi.s0, s_start @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_end = mem64[a0 + GuardSlot.rw_end]
+            s_start = s_end
+            s_start -= a2
+            if a2 ~= 0 then
+                a0 = s_start
+                invoke mem.copy
+            end
+            r0 = s_start
+            r1 = s_end
+        end
+        ret
     end
-    ret
 
-// fuzz_guard_place_aligned(x0=GuardSlot*, x1=size, x2=align_pow2) -> x0=ptr (zeroed)
+// guard_place_aligned(arg0=GuardSlot*, arg1=size, arg2=align_pow2) -> ret0=ptr (zeroed)
 align 4
-fuzz_guard_place_aligned:
-    frame save x30, x19..x20 align 16
-        sub x3, x2, 1
-        add x4, x1, x3
-        bic x4, x4, x3                  // padded = align_up(size, align)
-        ldr x5, [x0, GuardSlot.rw_end]
-        sub x19, x5, x4
-        bic x19, x19, x3
-        mov x20, x1
-        cbz x20, .ok
-        mov x0, x19
-        mov x1, x20
-        bl mem.zero
-    .ok:
-        mov x0, x19
+guard_place_aligned:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ptr @ abi.s0, s_sz @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            t0 = a2
+            t0 -= 1
+            t1 = a1
+            t1 += t0
+            t0 = ~t0
+            t1 &= t0                    // padded = align_up(size, align)
+            s_ptr = mem64[a0 + GuardSlot.rw_end]
+            s_ptr -= t1
+            s_ptr &= t0
+            s_sz = a1
+            if s_sz ~= 0 then
+                a0 = s_ptr
+                a1 = s_sz
+                invoke mem.zero
+            end
+            r0 = s_ptr
+        end
+        ret
     end
-    ret
 
-// fuzz_ctx_init(x0=FuzzCtx*, x1=envp) -> x0=1 ok / 0 fail
+// ctx_init(arg0=FuzzCtx*, arg1=envp) -> ret0=1 ok / 0 fail
 align 4
-fuzz_ctx_init:
-    frame save x30, x19, locals(sa: u8[32], ss: u8[24]) align 16
-        mov x19, x0
-        str x1, [x19, FuzzCtx.envp]
-        add x2, x19, CTX_FRAME_OFF
-        str x2, [x19, FuzzCtx.frame_base]
+ctx_init:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0
+        frame save abi.lr, abi.s0, locals(sa: u8[32], ss: u8[24]), align 16
+            s_ctx = a0
+            mem64[s_ctx + FuzzCtx.envp] = a1
+            t0 = s_ctx
+            t0 += CTX_FRAME_OFF
+            mem64[s_ctx + FuzzCtx.frame_base] = t0
 
-        // Allocate 5 GuardSlots: in0(256K), in1(64K), out0(256K), out1(64K), aux(64K)
-        add x0, x19, FuzzCtx.in0_base
-        mov x1, 262144
-        bl fuzz_guard_alloc
-        cbz x0, .fail
-        add x0, x19, FuzzCtx.in1_base
-        mov x1, 65536
-        bl fuzz_guard_alloc
-        cbz x0, .fail
-        add x0, x19, FuzzCtx.out0_base
-        mov x1, 262144
-        bl fuzz_guard_alloc
-        cbz x0, .fail
-        add x0, x19, FuzzCtx.out1_base
-        mov x1, 65536
-        bl fuzz_guard_alloc
-        cbz x0, .fail
-        add x0, x19, FuzzCtx.aux_base
-        mov x1, 65536
-        bl fuzz_guard_alloc
-        cbz x0, .fail
+            // Allocate 5 GuardSlots: in0(256K), in1(64K), out0(256K), out1(64K), aux(64K)
+            r0 = 0
+            while a0 == a0 do
+                a0 = s_ctx
+                a0 += FuzzCtx.in0_base
+                movi @a1, 262144
+                invoke guard_alloc
+                if r0 == 0 then
+                    break
+                end
 
-        // Allocate 256 KiB general scratch buffer + 32 KiB sigaltstack
-        mov x0, 262144
-        mov x1, sys.PROT_READ | sys.PROT_WRITE
-        bl linux.mmap_anon
-        cmp x0, 0
-        b.le .fail
-        str x0, [x19, FuzzCtx.scratch_buf]
+                a0 = s_ctx
+                a0 += FuzzCtx.in1_base
+                movi @a1, 65536
+                invoke guard_alloc
+                if r0 == 0 then
+                    break
+                end
 
-        mov x0, 32768
-        mov x1, sys.PROT_READ | sys.PROT_WRITE
-        bl linux.mmap_anon
-        cmp x0, 0
-        b.le .fail
-        str x0, [x19, FuzzCtx.altstack_buf]
+                a0 = s_ctx
+                a0 += FuzzCtx.out0_base
+                movi @a1, 262144
+                invoke guard_alloc
+                if r0 == 0 then
+                    break
+                end
 
-        // Install sigaltstack so SIGSEGV handler runs cleanly even on stack overflow
-        add x1, sp, frame.ss
-        str x0,  [x1, 0]                // ss_sp
-        str xzr, [x1, 8]                // ss_flags = 0
-        mov x2, 32768
-        str x2,  [x1, 16]               // ss_size
-        mov x0, x1
-        mov x1, 0
-        mov x8, SYS_SIGALTSTACK
-        svc 0
+                a0 = s_ctx
+                a0 += FuzzCtx.out1_base
+                movi @a1, 65536
+                invoke guard_alloc
+                if r0 == 0 then
+                    break
+                end
 
-        // Publish active ctx pointer and install rt_sigaction(SIGSEGV)
-        addr x1, g_active_ctx
-        str  x19, [x1]
+                a0 = s_ctx
+                a0 += FuzzCtx.aux_base
+                movi @a1, 65536
+                invoke guard_alloc
+                if r0 == 0 then
+                    break
+                end
 
-        add x1, sp, frame.sa
-        adr x2, fuzz_segv_handler
-        str x2, [x1, 0]                 // sa_handler
-        movi x2, SA_SIGINFO | SA_ONSTACK
-        str x2, [x1, 8]                 // sa_flags
-        str xzr, [x1, 16]               // sa_restorer = 0 (kernel uses vDSO on AArch64)
-        str xzr, [x1, 24]               // sa_mask = 0
-        mov x0, SIGSEGV
-        mov x2, 0
-        mov x3, 8                       // sizeof(sigset_t) = 8 on Linux AArch64
-        mov x8, SYS_RT_SIGACTION
-        svc 0
-        mov x0, 1
-        b .done
-    .fail:
-        mov x0, 0
-    .done:
+                // Allocate 256 KiB general scratch buffer + 32 KiB sigaltstack
+                movi @a0, 262144
+                a1 = sys.PROT_READ | sys.PROT_WRITE
+                invoke linux.mmap_anon
+                if r0 <=s 0 then
+                    r0 = 0
+                    break
+                end
+                mem64[s_ctx + FuzzCtx.scratch_buf] = r0
+
+                a0 = 32768
+                a1 = sys.PROT_READ | sys.PROT_WRITE
+                invoke linux.mmap_anon
+                if r0 <=s 0 then
+                    r0 = 0
+                    break
+                end
+                mem64[s_ctx + FuzzCtx.altstack_buf] = r0
+
+                // Install sigaltstack so SIGSEGV handler runs cleanly even on stack overflow
+                addr_stack @t0, frame.ss
+                mem64[t0 + 0] = r0              // ss_sp
+                t1 = 0
+                mem64[t0 + 8] = t1              // ss_flags = 0
+                t1 = 32768
+                mem64[t0 + 16] = t1             // ss_size
+                a0 = t0
+                a1 = 0
+                if_arch aarch64
+                    sys_trap SYS_SIGALTSTACK
+                elseif_arch x86_64
+                    sys_trap SYS_SIGALTSTACK
+                end
+
+                // Publish active ctx pointer and install rt_sigaction(SIGSEGV)
+                addr @t0, g_active_ctx
+                mem64[t0] = s_ctx
+
+                addr_stack @a1, frame.sa
+                addr.near @t0, segv_handler
+                mem64[a1 + 0] = t0              // sa_handler
+                t0 = 0
+                mem64[a1 + 16] = t0             // sa_restorer = 0 (updated on x86-64 below)
+                mem64[a1 + 24] = t0             // sa_mask = 0
+                a0 = SIGSEGV
+                a2 = 0
+                if_arch aarch64
+                    movi @t0, SA_SIGINFO | SA_ONSTACK
+                    str @t0, [@a1, 8]
+                    mov @a3, 8
+                    sys_trap sys.SYS_RT_SIGACTION
+                elseif_arch x86_64
+                    mov @t0, SA_SIGINFO | SA_ONSTACK | SA_RESTORER
+                    mov qword [@a1 + 8], @t0
+                    lea @t0, [rel sigreturn_trampoline]
+                    mov qword [@a1 + 16], @t0
+                    mov r10, 8
+                    sys_trap sys.SYS_RT_SIGACTION
+                end
+                r0 = 1
+                break
+            end
+        end
+        ret
     end
-    ret
 
-// ---- Generic AArch64 ABI Canary Trampoline ----
-// fuzz_abi_call(x0 = fn_ptr, x1 = AbiFrame*) -> x0 = clobber_mask (0 == clean!)
+// ---- Dual-Arch ABI Canary Trampoline ----
+// abi_call(arg0 = fn_ptr, arg1 = AbiFrame*) -> ret0 = clobber_mask (0 == clean!)
+if_arch aarch64
 align 4
-fuzz_abi_call:
+abi_call:
     sub sp, sp, 192
     stp x29, x30, [sp, 0]
     stp x18, x19, [sp, 16]
@@ -1053,239 +1279,411 @@ fuzz_abi_call:
     add sp, sp, 192
     ret
 
-// fuzz_call(x0=FuzzCtx*, x1=fn_ptr) -> x0=0 ok / 1 ABI_CLOBBER
+elseif_arch x86_64
+align 16
+abi_call:
+    // Entry: rdi = fn_ptr, rsi = AbiFrame*; rsp % 16 == 8
+    // Push 6 callee-saved GPRs (48 bytes -> rsp % 16 == 8), then sub rsp, 24 -> rsp % 16 == 0!
+    // [rsp+0] = arg6 (in_x6), [rsp+8] = arg7 (in_x7) for SysV AMD64 stack args.
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 24
+
+    lea r10, [rel g_abi_saved_rsp]
+    mov qword [r10], rsp
+    lea r10, [rel g_abi_frame_ptr]
+    mov qword [r10], rsi
+
+    mov rax, rdi                        // fn_ptr
+    mov r10, rsi                        // AbiFrame*
+
+    // Place SysV stack args 6 & 7
+    mov r11, qword [r10 + 48]
+    mov qword [rsp + 0], r11
+    mov r11, qword [r10 + 56]
+    mov qword [rsp + 8], r11
+
+    // Load unique deterministic canaries into all 6 SysV callee-saved regs (rbx, rbp, r12..r15)
+    mov rbx, 0xa501a501a501a501
+    mov rbp, 0xa502a502a502a502
+    mov r12, 0xa512a512a512a512
+    mov r13, 0xa513a513a513a513
+    mov r14, 0xa514a514a514a514
+    mov r15, 0xa515a515a515a515
+
+    // Load SysV register inputs: rdi, rsi, rdx, rcx, r8, r9, xmm0..xmm7
+    mov rdi, qword [r10 + 0]
+    mov rsi, qword [r10 + 8]
+    mov rdx, qword [r10 + 16]
+    mov rcx, qword [r10 + 24]
+    mov r8,  qword [r10 + 32]
+    mov r9,  qword [r10 + 40]
+    movq xmm0, qword [r10 + 64]
+    movq xmm1, qword [r10 + 72]
+    movq xmm2, qword [r10 + 80]
+    movq xmm3, qword [r10 + 88]
+    movq xmm4, qword [r10 + 96]
+    movq xmm5, qword [r10 + 104]
+    movq xmm6, qword [r10 + 112]
+    movq xmm7, qword [r10 + 120]
+
+    // Poison caller-saved temps (r10, r11, xmm8..xmm15)
+    mov r10, 0x7ff80000deadc0de
+    movq xmm8,  r10
+    movq xmm9,  r10
+    movq xmm10, r10
+    movq xmm11, r10
+    movq xmm12, r10
+    movq xmm13, r10
+    movq xmm14, r10
+    movq xmm15, r10
+    mov r10, 0xdeadbeefcafebabe
+    mov r11, r10
+
+    call rax
+
+    // Check RSP and capture outputs
+    xor r10d, r10d                      // clobber_mask = 0
+    lea r11, [rel g_abi_saved_rsp]
+    mov r11, qword [r11]
+    cmp rsp, r11
+    je .sp_ok
+    or r10, 1
+    mov rsp, r11
+.sp_ok:
+    lea r11, [rel g_abi_frame_ptr]
+    mov r11, qword [r11]                // AbiFrame*
+    mov qword [r11 + 128], rax          // out_x0
+    mov qword [r11 + 136], rdx          // out_x1
+    movq qword [r11 + 160], xmm0        // out_d0
+    movq qword [r11 + 168], xmm1        // out_d1
+
+    mov rcx, 0xa501a501a501a501
+    cmp rbx, rcx
+    je .c_rbp
+    or r10, (1 << 1)
+.c_rbp:
+    mov rcx, 0xa502a502a502a502
+    cmp rbp, rcx
+    je .c_r12
+    or r10, (1 << 2)
+.c_r12:
+    mov rcx, 0xa512a512a512a512
+    cmp r12, rcx
+    je .c_r13
+    or r10, (1 << 3)
+.c_r13:
+    mov rcx, 0xa513a513a513a513
+    cmp r13, rcx
+    je .c_r14
+    or r10, (1 << 4)
+.c_r14:
+    mov rcx, 0xa514a514a514a514
+    cmp r14, rcx
+    je .c_r15
+    or r10, (1 << 5)
+.c_r15:
+    mov rcx, 0xa515a515a515a515
+    cmp r15, rcx
+    je .done
+    or r10, (1 << 6)
+.done:
+    mov qword [r11 + AbiFrame.clobber_mask], r10
+    mov rax, r10
+
+    add rsp, 24
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+end
+
+// call_target(arg0=FuzzCtx*, arg1=fn_ptr) -> ret0=0 ok / 1 ABI_CLOBBER
 // Calls fn_ptr using ctx.frame; on ABI clobber, sets ctx.fail_msg & fail_d0=mask.
 align 4
-fuzz_call:
-    frame save x30, x19 align 16
-        mov x19, x0
-        mov x0, x1
-        ldr x1, [x19, FuzzCtx.frame_base]
-        bl fuzz_abi_call
-        cbz x0, .ok
-        adr x1, s_abi_clobber
-        str x1, [x19, FuzzCtx.fail_msg]
-        str x0, [x19, FuzzCtx.fail_d0]
-        mov x0, 1
-        b .done
-    .ok:
-        mov x0, 0
-    .done:
+call_target:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        let s_ctx @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_ctx = a0
+            a0 = a1
+            a1 = mem64[s_ctx + FuzzCtx.frame_base]
+            invoke abi_call
+            if r0 ~= 0 then
+                addr.near @t0, s_abi_clobber
+                mem64[s_ctx + FuzzCtx.fail_msg] = t0
+                mem64[s_ctx + FuzzCtx.fail_d0] = r0
+                r0 = 1
+            else
+                r0 = 0
+            end
+        end
+        ret
     end
-    ret
 
-// fuzz_set_fail(x0=FuzzCtx*, x1=msg_cstr*, x2=d0, x3=d1) -> x0=1
+// set_fail(arg0=FuzzCtx*, arg1=msg_cstr*, arg2=d0, arg3=d1) -> ret0=1
 align 4
-fuzz_set_fail:
-    str x1, [x0, FuzzCtx.fail_msg]
-    str x2, [x0, FuzzCtx.fail_d0]
-    str x3, [x0, FuzzCtx.fail_d1]
-    mov x0, 1
-    ret
+set_fail:
+    do
+        let ctx @ abi.arg0, msg @ abi.arg1, fv0 @ abi.arg2, fv1 @ abi.arg3, r0 @ abi.ret0
+        mem64[ctx + FuzzCtx.fail_msg] = msg
+        mem64[ctx + FuzzCtx.fail_d0] = fv0
+        mem64[ctx + FuzzCtx.fail_d1] = fv1
+        r0 = 1
+        ret
+    end
 
 // ---- File & Subprocess Helpers (for CLI differential targets) ----
 
-// fuzz_write_file(x0=path_cstr*, x1=data*, x2=len) -> x0=1 ok / 0 fail
+// write_file(arg0=path_cstr*, arg1=data*, arg2=len) -> ret0=1 ok / 0 fail
 align 4
-fuzz_write_file:
-    frame save x30, x19..x21 align 16
-        mov x19, x1
-        mov x20, x2
-        mov x1, x0
-        mov x0, sys.AT_FDCWD
-        mov x2, sys.O_WRCREAT
-        mov x3, 0x1a4
-        mov x8, sys.SYS_OPENAT
-        svc 0
-        cmp x0, 0
-        b.lt .fail
-        mov x21, x0
-        mov x1, x19
-        mov x2, x20
-        bl linux.write_all
-        cmp x0, x20
-        b.ne .close_fail
-        mov x0, x21
-        mov x8, sys.SYS_CLOSE
-        svc 0
-        mov x0, 1
-        b .done
-    .close_fail:
-        mov x0, x21
-        mov x8, sys.SYS_CLOSE
-        svc 0
-    .fail:
-        mov x0, 0
-    .done:
+write_file:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let s_data @ abi.s0, s_len @ abi.s1, s_fd @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_data = a1
+            s_len = a2
+            a1 = a0
+            a0 = sys.AT_FDCWD
+            a2 = sys.O_WRCREAT
+            a3 = 0x1a4
+            invoke linux.openat
+            if r0 <s 0 then
+                r0 = 0
+            else
+                s_fd = r0
+                a0 = s_fd
+                a1 = s_data
+                a2 = s_len
+                invoke linux.write_all
+                if r0 ~= s_len then
+                    a0 = s_fd
+                    invoke linux.close
+                    r0 = 0
+                else
+                    a0 = s_fd
+                    invoke linux.close
+                    r0 = 1
+                end
+            end
+        end
+        ret
     end
-    ret
 
-// fuzz_read_file(x0=path_cstr*, x1=buf*, x2=cap) -> x0=bytes_read or -1
+// read_file(arg0=path_cstr*, arg1=buf*, arg2=cap) -> ret0=bytes_read or -1
 align 4
-fuzz_read_file:
-    frame save x30, x19..x22 align 16
-        mov x19, x1
-        mov x20, x2
-        mov x1, x0
-        mov x0, sys.AT_FDCWD
-        mov x2, sys.O_RDONLY
-        mov x3, 0
-        mov x8, sys.SYS_OPENAT
-        svc 0
-        cmp x0, 0
-        b.lt .fail
-        mov x21, x0
-        mov x22, 0
-    .rlp:
-        sub x2, x20, x22
-        cbz x2, .rdone
-        mov x0, x21
-        add x1, x19, x22
-        mov x8, sys.SYS_READ
-        svc 0
-        cmp x0, 0
-        b.le .rdone
-        add x22, x22, x0
-        b .rlp
-    .rdone:
-        mov x0, x21
-        mov x8, sys.SYS_CLOSE
-        svc 0
-        mov x0, x22
-        b .done
-    .fail:
-        mov x0, -1
-    .done:
+read_file:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let s_buf @ abi.s0, s_cap @ abi.s1, s_fd @ abi.s2, s_tot @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_buf = a1
+            s_cap = a2
+            a1 = a0
+            a0 = sys.AT_FDCWD
+            a2 = sys.O_RDONLY
+            a3 = 0
+            invoke linux.openat
+            if r0 <s 0 then
+                r0 = -1
+            else
+                s_fd = r0
+                s_tot = 0
+                while s_tot <u s_cap do
+                    a0 = s_fd
+                    a1 = s_buf
+                    a1 += s_tot
+                    a2 = s_cap
+                    a2 -= s_tot
+                    invoke linux.read
+                    if r0 <=s 0 then
+                        break
+                    end
+                    s_tot += r0
+                end
+                a0 = s_fd
+                invoke linux.close
+                r0 = s_tot
+            end
+        end
+        ret
     end
-    ret
 
-// fuzz_run_cmd(x0=FuzzCtx*, x1=exe_cstr*, x2=argv**, x3=timeout_ms, x4=stdout_path_or_0)
-//   -> x0 = exit_code (>=0) if normal exit, -(signal) if killed by signal, -999 if timeout, -998 on fork fail.
+// run_cmd(arg0=FuzzCtx*, arg1=exe_cstr*, arg2=argv**, arg3=timeout_ms, arg4=stdout_path_or_0)
+//   -> ret0 = exit_code (>=0) if normal exit, -(signal) if killed by signal, -999 if timeout, -998 on fork fail.
 align 4
-fuzz_run_cmd:
-    frame save x30, x19..x24, locals(wstatus: u32, pad0: u32, ts: u8[16]) align 16
-        mov x19, x0                     // ctx
-        mov x20, x1                     // exe
-        mov x21, x2                     // argv
-        mov x22, x3                     // timeout_ms
-        mov x23, x4                     // stdout_path (or 0 -> /dev/null)
+run_cmd:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_exe @ abi.s1, s_argv @ abi.s2, s_tms @ abi.s3, s_outp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wstatus: u32, pad0: u32, ts: u8[16], pid: u64), align 16
+            s_ctx = a0
+            s_exe = a1
+            s_argv = a2
+            s_tms = a3
+            s_outp = a4
 
-        // clone(SIGCHLD, 0, 0, 0, 0) == fork() on Linux AArch64
-        mov x0, SIGCHLD
-        mov x1, 0
-        mov x2, 0
-        mov x3, 0
-        mov x4, 0
-        mov x8, SYS_CLONE
-        svc 0
-        cmp x0, 0
-        b.lt .fork_fail
-        cbnz x0, .parent
-
-        // ---- Child process: redirect stdout & stderr, then execve ----
-        mov x0, sys.AT_FDCWD
-        adr x1, s_dev_null
-        mov x2, sys.O_RDWR
-        mov x3, 0
-        mov x8, sys.SYS_OPENAT
-        svc 0
-        cmp x0, 0
-        b.lt .ch_stdout
-        mov x24, x0                     // null_fd
-        mov x1, sys.STDERR
-        mov x2, 0
-        mov x8, SYS_DUP3
-        svc 0
-        cbnz x23, .ch_stdout
-        mov x0, x24
-        mov x1, sys.STDOUT
-        mov x2, 0
-        mov x8, SYS_DUP3
-        svc 0
-        cmp x24, 2
-        b.le .ch_exec
-        mov x0, x24
-        mov x8, sys.SYS_CLOSE
-        svc 0
-        b .ch_exec
-    .ch_stdout:
-        cbz x23, .ch_exec
-        mov x0, sys.AT_FDCWD
-        mov x1, x23
-        mov x2, sys.O_WRCREAT
-        mov x3, 0x1a4
-        mov x8, sys.SYS_OPENAT
-        svc 0
-        cmp x0, 0
-        b.lt .ch_exec
-        mov x24, x0
-        mov x1, sys.STDOUT
-        mov x2, 0
-        mov x8, SYS_DUP3
-        svc 0
-        cmp x24, 2
-        b.le .ch_exec
-        mov x0, x24
-        mov x8, sys.SYS_CLOSE
-        svc 0
-    .ch_exec:
-        mov x0, x20
-        mov x1, x21
-        ldr x2, [x19, FuzzCtx.envp]
-        mov x8, SYS_EXECVE
-        svc 0
-        mov x0, 127
-        mov x8, sys.SYS_EXIT_GROUP
-        svc 0
-
-    .parent:
-        mov x24, x0                     // child pid
-    .wlp:
-        mov x0, x24
-        add x1, sp, frame.wstatus
-        mov x2, WNOHANG
-        mov x3, 0
-        mov x8, SYS_WAIT4
-        svc 0
-        cmp x0, x24
-        b.eq .reaped
-        cbz x22, .timed_out
-        sub x22, x22, 1
-        // Sleep 1 ms
-        add x0, sp, frame.ts
-        str xzr, [x0, 0]
-        movi x1, 1000000
-        str x1, [x0, 8]
-        mov x1, 0
-        mov x8, sys.SYS_NANOSLEEP
-        svc 0
-        b .wlp
-    .timed_out:
-        mov x0, x24
-        mov x1, SIGKILL
-        mov x8, SYS_KILL
-        svc 0
-        mov x0, x24
-        add x1, sp, frame.wstatus
-        mov x2, 0
-        mov x3, 0
-        mov x8, SYS_WAIT4
-        svc 0
-        mov x0, -999
-        b .done
-    .reaped:
-        ldr w1, [sp, frame.wstatus]
-        and w2, w1, 0x7f
-        cbnz w2, .was_sig
-        ubfx x0, x1, 8, 8               // WEXITSTATUS
-        b .done
-    .was_sig:
-        neg x0, x2                      // -WTERMSIG
-        b .done
-    .fork_fail:
-        mov x0, -998
-    .done:
+            // clone(SIGCHLD, 0, 0, 0, 0) == fork() on Linux x86-64 & AArch64
+            a0 = sys.SIGCHLD
+            a1 = 0
+            a2 = 0
+            a3 = 0
+            a4 = 0
+            if_arch aarch64
+                sys_trap sys.SYS_CLONE
+            elseif_arch x86_64
+                xor r10d, r10d
+                xor r8d, r8d
+                sys_trap sys.SYS_CLONE
+            end
+            if r0 <s 0 then
+                r0 = -998
+            else
+                if r0 == 0 then
+                    // ---- Child process: redirect stdout & stderr, then execve ----
+                    a0 = sys.AT_FDCWD
+                    addr.near @a1, s_dev_null
+                    a2 = sys.O_RDWR
+                    a3 = 0
+                    invoke linux.openat
+                    if r0 >=s 0 then
+                        mem64[stack + frame.pid] = r0   // reuse local as null_fd
+                        a0 = r0
+                        a1 = sys.STDERR
+                        a2 = 0
+                        if_arch aarch64
+                            sys_trap sys.SYS_DUP3
+                        elseif_arch x86_64
+                            sys_trap sys.SYS_DUP3
+                        end
+                        if s_outp == 0 then
+                            a0 = mem64[stack + frame.pid]
+                            a1 = sys.STDOUT
+                            a2 = 0
+                            if_arch aarch64
+                                sys_trap sys.SYS_DUP3
+                            elseif_arch x86_64
+                                sys_trap sys.SYS_DUP3
+                            end
+                        end
+                        a0 = mem64[stack + frame.pid]
+                        if a0 >s 2 then
+                            invoke linux.close
+                        end
+                    end
+                    if s_outp ~= 0 then
+                        a0 = sys.AT_FDCWD
+                        a1 = s_outp
+                        a2 = sys.O_WRCREAT
+                        a3 = 0x1a4
+                        invoke linux.openat
+                        if r0 >=s 0 then
+                            mem64[stack + frame.pid] = r0
+                            a0 = r0
+                            a1 = sys.STDOUT
+                            a2 = 0
+                            if_arch aarch64
+                                sys_trap sys.SYS_DUP3
+                            elseif_arch x86_64
+                                sys_trap sys.SYS_DUP3
+                            end
+                            a0 = mem64[stack + frame.pid]
+                            if a0 >s 2 then
+                                invoke linux.close
+                            end
+                        end
+                    end
+                    a0 = s_exe
+                    a1 = s_argv
+                    a2 = mem64[s_ctx + FuzzCtx.envp]
+                    if_arch aarch64
+                        sys_trap sys.SYS_EXECVE
+                    elseif_arch x86_64
+                        sys_trap sys.SYS_EXECVE
+                    end
+                    a0 = 127
+                    if_arch aarch64
+                        sys_trap sys.SYS_EXIT_GROUP
+                    elseif_arch x86_64
+                        sys_trap sys.SYS_EXIT_GROUP
+                    end
+                else
+                    // ---- Parent process: wait4 loop with 1ms sleeps ----
+                    mem64[stack + frame.pid] = r0
+                    while a0 == a0 do
+                        a0 = mem64[stack + frame.pid]
+                        addr_stack @a1, frame.wstatus
+                        a2 = sys.WNOHANG
+                        a3 = 0
+                        if_arch aarch64
+                            sys_trap sys.SYS_WAIT4
+                        elseif_arch x86_64
+                            xor r10d, r10d
+                            sys_trap sys.SYS_WAIT4
+                        end
+                        t0 = mem64[stack + frame.pid]
+                        if r0 == t0 then
+                            t0 = mem32[stack + frame.wstatus]
+                            t1 = t0
+                            t1 &= 0x7f
+                            if t1 ~= 0 then
+                                r0 = 0
+                                r0 -= t1                // -WTERMSIG
+                            else
+                                r0 = t0
+                                r0 >>= 8
+                                r0 &= 0xff              // WEXITSTATUS
+                            end
+                            break
+                        end
+                        if s_tms == 0 then
+                            a0 = mem64[stack + frame.pid]
+                            a1 = sys.SIGKILL
+                            if_arch aarch64
+                                sys_trap sys.SYS_KILL
+                            elseif_arch x86_64
+                                sys_trap sys.SYS_KILL
+                            end
+                            a0 = mem64[stack + frame.pid]
+                            addr_stack @a1, frame.wstatus
+                            a2 = 0
+                            a3 = 0
+                            if_arch aarch64
+                                sys_trap sys.SYS_WAIT4
+                            elseif_arch x86_64
+                                xor r10d, r10d
+                                sys_trap sys.SYS_WAIT4
+                            end
+                            r0 = -999
+                            break
+                        end
+                        s_tms -= 1
+                        addr_stack @a0, frame.ts
+                        t0 = 0
+                        mem64[a0 + 0] = t0
+                        movi @t0, 1000000
+                        mem64[a0 + 8] = t0
+                        a1 = 0
+                        if_arch aarch64
+                            sys_trap sys.SYS_NANOSLEEP
+                        elseif_arch x86_64
+                            sys_trap sys.SYS_NANOSLEEP
+                        end
+                    end
+                end
+            end
+        end
+        ret
     end
-    ret
 
 end

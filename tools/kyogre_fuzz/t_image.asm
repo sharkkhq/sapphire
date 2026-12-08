@@ -1,420 +1,516 @@
 // tools/kyogre_fuzz/t_image.asm
-// Fuzz target "image" — tests std/gfx/image.asm (QOI lossless round-trip across all opcodes
-// RUN/INDEX/DIFF/LUMA/RGB/RGBA, adversarial QOI decoder mutations, TGA 24/32-bit uncompressed & RLE
-// round-trip & adversarial mutations) against PROT_NONE guard pages and AArch64 ABI canaries.
+// Fuzz target "image" — tests std/gfx/image.asm (dual-arch sysv_x64 & aapcs64):
+// QOI lossless round-trip across all opcodes RUN/INDEX/DIFF/LUMA/RGB/RGBA, adversarial QOI
+// decoder mutations, TGA 24/32-bit uncompressed & RLE round-trip & adversarial mutations
+// against PROT_NONE guard pages and ABI canaries.
 
 import "std/mem.asm" as mem
 import "std/gfx/image.asm" as img
 import "core.asm" as fc
 
+if_arch x86
+    bits 64
+end
+
 region text, align=16
 
-img_err_enc:  byte "image: encode_qoi failed on valid random RGBA8 buffer", 0
-img_err_dec:  byte "image: decode_qoi failed on freshly encoded QOI stream", 0
-img_err_eq:   byte "image: QOI encode -> decode round-trip pixel mismatch", 0
-img_err_dim:  byte "image: QOI decoded ImageInfo dimensions mismatch", 0
-img_err_tga:  byte "image: valid synthesized TGA 24/32 RLE/raw failed decode_tga", 0
-img_err_tpx:  byte "image: valid TGA decoded pixel mismatch", 0
-img_err_cap:  byte "image: decoder reported w*h*4 exceeding dst_cap", 0
+err_enc:  byte "image: encode_qoi failed on valid random RGBA8 buffer", 0
+err_dec:  byte "image: decode_qoi failed on freshly encoded QOI stream", 0
+err_eq:   byte "image: QOI encode -> decode round-trip pixel mismatch", 0
+err_dim:  byte "image: QOI decoded ImageInfo dimensions mismatch", 0
+err_tga:  byte "image: valid synthesized TGA 24/32 RLE/raw failed decode_tga", 0
+err_tpx:  byte "image: valid TGA decoded pixel mismatch", 0
+err_cap:  byte "image: decoder reported w*h*4 exceeding dst_cap", 0
 
-// fuzz_image_one(x0=FuzzCtx*, x1=op_idx) -> x0=0 ok / 1 fail
+// run_one(arg0=FuzzCtx*, arg1=op_idx) -> ret0=0 ok / 1 fail
 align 4
-fuzz_image_one:
-    frame save x30, x19..x28, locals(info: img.ImageInfo) align 16
-        mov x19, x0                     // FuzzCtx*
-        mov x20, x1                     // op_idx
-        ldr x21, [x19, fc.FuzzCtx.frame_base]
+run_one:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_op @ abi.s1, s_fr @ abi.s2, s_src @ abi.s3, s_qlen @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(info: img.ImageInfo, f_w: u64, f_h: u64, f_npix: u64, f_rbytes: u64, f_mode: u64, f_qsrc: u64, f_dec: u64, f_tbuf: u64, f_tlen: u64), align 16
+            s_ctx = a0
+            s_op = a1
+            s_fr = mem64[s_ctx + fc.FuzzCtx.frame_base]
 
-        // ---- 1. QOI lossless round-trip on random (w in 1..40, h in 1..40) ----
-        mov x0, x19
-        mov x1, 1
-        mov x2, 40
-        bl fc.fuzz_prng_range
-        mov w22, w0                     // w
-        mov x0, x19
-        mov x1, 1
-        mov x2, 40
-        bl fc.fuzz_prng_range
-        mov w23, w0                     // h
-        mul w24, w22, w23               // npix
-        lsl x25, x24, 2                 // rgba_bytes = npix * 4 (<= 6400)
+            while a0 == a0 do
+                // ---- 1. QOI lossless round-trip on random (w in 1..40, h in 1..40) ----
+                a0 = s_ctx
+                a1 = 1
+                a2 = 40
+                invoke fc.prng_range
+                mem64[stack + frame.f_w] = r0
+                a0 = s_ctx
+                a1 = 1
+                a2 = 40
+                invoke fc.prng_range
+                mem64[stack + frame.f_h] = r0
+                t0 = mem64[stack + frame.f_w]
+                t0 *= r0
+                mem64[stack + frame.f_npix] = t0
+                t0 <<= 2
+                mem64[stack + frame.f_rbytes] = t0
 
-        // Place raw RGBA8 tightly against PROT_NONE guard page in in0
-        add x0, x19, fc.FuzzCtx.in0_base
-        mov x1, x25
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        mov x26, x0                     // src_rgba*
+                // Place raw RGBA8 tightly against PROT_NONE guard page in in0
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                a1 = t0
+                a2 = 4
+                invoke fc.guard_place_aligned
+                s_src = r0
 
-        // Fill RGBA8 using 4 patterns chosen by PRNG (runs, palette repeats, small deltas, full random)
-        mov x0, x19
-        mov x1, 0
-        mov x2, 3
-        bl fc.fuzz_prng_range
-        mov x27, x0                     // mode
-        mov x28, 0                      // i
-        movi w14, 0xff2266aa            // prev pixel
-    .fill_lp:
-        cmp x28, x24
-        b.hs .fill_done
-        mov x0, x19
-        bl fc.fuzz_prng_u64
-        cbnz x27, .m_not0
-        // Mode 0: long runs + occasional small deltas (stresses QOI_OP_RUN, QOI_OP_DIFF, QOI_OP_LUMA)
-        tst x0, 3
-        b.eq .m0_chg
-        b .m_store
-    .m0_chg:
-        and w1, w0, 3
-        sub w1, w1, 1
-        add w14, w14, w1
-        b .m_store
-    .m_not0:
-        cmp x27, 1
-        b.ne .m_not1
-        // Mode 1: small 6-color palette (stresses QOI_OP_INDEX)
-        and w1, w0, 7
-        movi w2, 0x20351907
-        mul w14, w1, w2
-        orr w14, w14, 0xff000000
-        b .m_store
-    .m_not1:
-        // Mode 2/3: full 32-bit random (stresses QOI_OP_RGB, QOI_OP_RGBA)
-        mov w14, w0
-        cmp x27, 2
-        b.ne .m_store
-        orr w14, w14, 0xff000000        // opaque alpha -> stresses QOI_OP_RGB
-    .m_store:
-        str w14, [x26, x28, lsl 2]
-        add x28, x28, 1
-        b .fill_lp
-    .fill_done:
+                // Fill RGBA8 using 4 patterns chosen by PRNG
+                a0 = s_ctx
+                a1 = 0
+                a2 = 3
+                invoke fc.prng_range
+                mem64[stack + frame.f_mode] = r0
+                s_qlen = 0                      // loop idx i
+                movi @t0, 0xff2266aa            // prev pixel
+                mem64[stack + frame.f_dec] = t0
+                while a0 == a0 do
+                    t1 = mem64[stack + frame.f_npix]
+                    if s_qlen >=u t1 then
+                        break
+                    end
+                    a0 = s_ctx
+                    invoke fc.prng_u64
+                    t0 = mem64[stack + frame.f_dec]
+                    a1 = mem64[stack + frame.f_mode]
+                    if a1 == 0 then
+                        t1 = r0
+                        t1 &= 3
+                        if t1 == 0 then
+                            a2 = r0
+                            a2 &= 3
+                            a2 -= 1
+                            t0 += a2
+                        end
+                    else
+                        if a1 == 1 then
+                            a2 = r0
+                            a2 &= 7
+                            movi @t1, 0x20351907
+                            t0 = a2
+                            t0 *= t1
+                            movi @t1, 0xff000000
+                            t0 |= t1
+                        else
+                            t0 = r0
+                            if a1 == 2 then
+                                movi @t1, 0xff000000
+                                t0 |= t1
+                            end
+                        end
+                    end
+                    mem64[stack + frame.f_dec] = t0
+                    mem32[s_src + s_qlen * 4] = t0:32
+                    s_qlen += 1
+                end
 
-        // Worst-case QOI size = 14 + npix*5 + 8
-        add x1, x24, x24, lsl 2
-        add x27, x1, 22                 // qoi_cap (<= 8022)
-        add x0, x19, fc.FuzzCtx.out0_base
-        mov x1, x27
-        mov x2, 1
-        bl fc.fuzz_guard_place_aligned
-        mov x28, x0                     // qoi_dst*
+                // Worst-case QOI size = 14 + npix*5 + 8
+                t0 = mem64[stack + frame.f_npix]
+                t1 = t0
+                t1 <<= 2
+                t0 += t1
+                t0 += 22
+                s_qlen = t0                     // qoi_cap
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out0_base
+                a1 = s_qlen
+                a2 = 1
+                invoke fc.guard_place_aligned
+                mem64[stack + frame.f_qsrc] = r0
 
-        str x26, [x21, fc.AbiFrame.in_x0]
-        str x22, [x21, fc.AbiFrame.in_x1]
-        str x23, [x21, fc.AbiFrame.in_x2]
-        str x28, [x21, fc.AbiFrame.in_x3]
-        str x27, [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, img.encode_qoi
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x27, [x21, fc.AbiFrame.out_x0]  // qoi_len
-        cbz x27, .bad_enc
+                mem64[s_fr + fc.AbiFrame.in_x0] = s_src
+                t0 = mem64[stack + frame.f_w]
+                mem64[s_fr + fc.AbiFrame.in_x1] = t0
+                t0 = mem64[stack + frame.f_h]
+                mem64[s_fr + fc.AbiFrame.in_x2] = t0
+                mem64[s_fr + fc.AbiFrame.in_x3] = r0
+                mem64[s_fr + fc.AbiFrame.in_x4] = s_qlen
+                a0 = s_ctx
+                addr.near @a1, img.encode_qoi
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                s_qlen = mem64[s_fr + fc.AbiFrame.out_x0]
+                if s_qlen == 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_enc
+                    a2 = mem64[stack + frame.f_w]
+                    a3 = mem64[stack + frame.f_h]
+                    invoke fc.set_fail
+                    break
+                end
 
-        // Move exact qoi_len bytes tightly against guard page in aux, decode into guarded out1
-        add x0, x19, fc.FuzzCtx.aux_base
-        mov x1, x28
-        mov x2, x27
-        bl fc.fuzz_guard_place_bytes
-        mov x28, x0                     // guarded qoi_src*
+                // Move exact qoi_len bytes tightly against guard page in aux, decode into guarded out1
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.aux_base
+                a1 = mem64[stack + frame.f_qsrc]
+                a2 = s_qlen
+                invoke fc.guard_place_bytes
+                mem64[stack + frame.f_qsrc] = r0
 
-        add x0, x19, fc.FuzzCtx.out1_base
-        mov x1, x25
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        mov x14, x0                     // dec_rgba* (save in stack/frame via in_x2)
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out1_base
+                a1 = mem64[stack + frame.f_rbytes]
+                a2 = 4
+                invoke fc.guard_place_aligned
+                mem64[stack + frame.f_dec] = r0
 
-        str x28, [x21, fc.AbiFrame.in_x0]
-        str x27, [x21, fc.AbiFrame.in_x1]
-        str x14, [x21, fc.AbiFrame.in_x2]
-        str x25, [x21, fc.AbiFrame.in_x3]
-        add x1, sp, frame.info
-        str x1,  [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, img.decode_qoi
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cmp x0, 1
-        b.ne .bad_dec
+                t0 = mem64[stack + frame.f_qsrc]
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = s_qlen
+                mem64[s_fr + fc.AbiFrame.in_x2] = r0
+                t0 = mem64[stack + frame.f_rbytes]
+                mem64[s_fr + fc.AbiFrame.in_x3] = t0
+                addr_stack @t0, frame.info
+                mem64[s_fr + fc.AbiFrame.in_x4] = t0
+                a0 = s_ctx
+                addr.near @a1, img.decode_qoi
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_dec
+                    a2 = mem64[stack + frame.f_w]
+                    a3 = mem64[stack + frame.f_h]
+                    invoke fc.set_fail
+                    break
+                end
 
-        ldr w0, [sp, frame.info + img.ImageInfo.width]
-        ldr w1, [sp, frame.info + img.ImageInfo.height]
-        cmp w0, w22
-        b.ne .bad_dim
-        cmp w1, w23
-        b.ne .bad_dim
+                t0 = mem32[stack + frame.info + img.ImageInfo.width]
+                t1 = mem64[stack + frame.f_w]
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_dim
+                    a2 = t0
+                    a3 = t1
+                    invoke fc.set_fail
+                    break
+                end
+                t0 = mem32[stack + frame.info + img.ImageInfo.height]
+                t1 = mem64[stack + frame.f_h]
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_dim
+                    a2 = t0
+                    a3 = t1
+                    invoke fc.set_fail
+                    break
+                end
 
-        mov x0, x26
-        ldr x1, [x21, fc.AbiFrame.in_x2]
-        mov x2, x25
-        bl mem.eq
-        cbz x0, .bad_eq
-        mov x0, x19
-        mov x1, x27
-        bl fc.fuzz_mix
-        ldr x0, [x19, fc.FuzzCtx.stat_ok]
-        add x0, x0, 1
-        str x0, [x19, fc.FuzzCtx.stat_ok]
+                a0 = s_src
+                a1 = mem64[stack + frame.f_dec]
+                a2 = mem64[stack + frame.f_rbytes]
+                invoke mem.eq
+                if r0 == 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_eq
+                    a2 = mem64[stack + frame.f_w]
+                    a3 = mem64[stack + frame.f_h]
+                    invoke fc.set_fail
+                    break
+                end
+                a0 = s_ctx
+                a1 = s_qlen
+                invoke fc.mix
+                t0 = mem64[s_ctx + fc.FuzzCtx.stat_ok]
+                t0 += 1
+                mem64[s_ctx + fc.FuzzCtx.stat_ok] = t0
 
-        // ---- 2. Adversarial QOI decode: mutate or truncate guarded QOI stream! ----
-        mov x0, x19
-        mov x1, 0
-        mov x2, 2
-        bl fc.fuzz_prng_range
-        cbnz x0, .adv_qoi_mut
-        // Truncate stream by 1..qoi_len bytes
-        mov x0, x19
-        mov x1, 1
-        mov x2, x27
-        bl fc.fuzz_prng_range
-        sub x27, x27, x0
-        b .adv_qoi_run
-    .adv_qoi_mut:
-        // Mutate 1..4 random bytes inside guarded QOI stream (including header/dimensions/tags)
-        mov x0, x19
-        mov x1, 1
-        mov x2, 4
-        bl fc.fuzz_prng_range
-        mov x15, x0
-    .mq_lp:
-        cbz x15, .adv_qoi_run
-        mov x0, x19
-        mov x1, 0
-        sub x2, x27, 1
-        bl fc.fuzz_prng_range
-        mov x14, x0
-        mov x0, x19
-        bl fc.fuzz_prng_u64
-        strb w0, [x28, x14]
-        sub x15, x15, 1
-        b .mq_lp
-    .adv_qoi_run:
-        // Re-place exact mutated/truncated length tightly against PROT_NONE guard page!
-        add x0, x19, fc.FuzzCtx.in1_base
-        mov x1, x28
-        mov x2, x27
-        bl fc.fuzz_guard_place_bytes
-        mov x28, x0
+                // ---- 2. Adversarial QOI decode: mutate or truncate guarded QOI stream! ----
+                a0 = s_ctx
+                a1 = 0
+                a2 = 2
+                invoke fc.prng_range
+                if r0 == 0 then
+                    a0 = s_ctx
+                    a1 = 1
+                    a2 = s_qlen
+                    invoke fc.prng_range
+                    s_qlen -= r0
+                else
+                    a0 = s_ctx
+                    a1 = 1
+                    a2 = 4
+                    invoke fc.prng_range
+                    mem64[stack + frame.f_mode] = r0
+                    while a0 == a0 do
+                        t0 = mem64[stack + frame.f_mode]
+                        if t0 == 0 then
+                            break
+                        end
+                        t0 -= 1
+                        mem64[stack + frame.f_mode] = t0
+                        a0 = s_ctx
+                        a1 = 0
+                        a2 = s_qlen
+                        a2 -= 1
+                        invoke fc.prng_range
+                        mem64[stack + frame.f_dec] = r0
+                        a0 = s_ctx
+                        invoke fc.prng_u64
+                        t0 = mem64[stack + frame.f_qsrc]
+                        t1 = mem64[stack + frame.f_dec]
+                        mem8[t0 + t1] = r0
+                    end
+                end
 
-        mov x0, x19
-        mov x1, 16
-        mov x2, 4096
-        bl fc.fuzz_prng_range
-        mov x25, x0                     // random dst_cap
-        add x0, x19, fc.FuzzCtx.out1_base
-        mov x1, x25
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        str x28, [x21, fc.AbiFrame.in_x0]
-        str x27, [x21, fc.AbiFrame.in_x1]
-        str x0,  [x21, fc.AbiFrame.in_x2]
-        str x25, [x21, fc.AbiFrame.in_x3]
-        add x1, sp, frame.info
-        str x1,  [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, img.decode_qoi
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .adv_qoi_rej
-        ldr w1, [sp, frame.info + img.ImageInfo.width]
-        ldr w2, [sp, frame.info + img.ImageInfo.height]
-        mul x3, x1, x2
-        lsl x3, x3, 2
-        cmp x3, x25
-        b.hi .bad_cap
-        b .do_tga
-    .adv_qoi_rej:
-        ldr x0, [x19, fc.FuzzCtx.stat_rej]
-        add x0, x0, 1
-        str x0, [x19, fc.FuzzCtx.stat_rej]
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in1_base
+                a1 = mem64[stack + frame.f_qsrc]
+                a2 = s_qlen
+                invoke fc.guard_place_bytes
+                mem64[stack + frame.f_qsrc] = r0
 
-        // ---- 3. Synthesized valid TGA (24/32-bit, raw/RLE, top/bottom origin) + adversarial mutation ----
-    .do_tga:
-        mov x0, x19
-        mov x1, 0
-        mov x2, 3
-        bl fc.fuzz_prng_range
-        mov x22, x0                     // bit0=32bpp, bit1=RLE
-        // Build 4x2 solid-color TGA (8 pixels) cleanly into out0 (max 18 + 32 = 50B)
-        add x0, x19, fc.FuzzCtx.out0_base
-        mov x1, 64
-        mov x2, 1
-        bl fc.fuzz_guard_place_aligned
-        mov x23, x0
-        mov x0, x23
-        mov x1, 64
-        bl mem.zero
-        mov w1, 2                       // uncompressed true-color
-        tst x22, 2
-        mov w2, 10                      // RLE true-color
-        csel w1, w2, w1, ne
-        strb w1, [x23, 2]
-        mov w1, 4
-        strh w1, [x23, 12]              // width = 4
-        mov w1, 2
-        strh w1, [x23, 14]              // height = 2
-        mov w1, 24
-        tst x22, 1
-        mov w2, 32
-        csel w1, w2, w1, ne
-        strb w1, [x23, 16]              // bpp
-        mov w1, 0x20                    // top-left origin
-        strb w1, [x23, 17]
-        // Pixel BGR(A): B=0x33, G=0x77, R=0xcc, A=0xee (or 0xff for 24bpp)
-        tst x22, 2
-        b.ne .tga_rle
-        // Uncompressed 8 pixels
-        mov x24, 18
-        mov w25, 0
-    .tga_raw_lp:
-        cmp w25, 8
-        b.hs .tga_built
-        mov w1, 0x33
-        strb w1, [x23, x24]
-        add x24, x24, 1
-        mov w1, 0x77
-        strb w1, [x23, x24]
-        add x24, x24, 1
-        mov w1, 0xcc
-        strb w1, [x23, x24]
-        add x24, x24, 1
-        tst x22, 1
-        b.eq .tga_raw_nx
-        mov w1, 0xee
-        strb w1, [x23, x24]
-        add x24, x24, 1
-    .tga_raw_nx:
-        add w25, w25, 1
-        b .tga_raw_lp
-    .tga_rle:
-        // RLE packet: 0x80 | 7 (=8 pixels) + 1 BGR(A) pixel
-        mov w1, 0x87
-        strb w1, [x23, 18]
-        mov w1, 0x33
-        strb w1, [x23, 19]
-        mov w1, 0x77
-        strb w1, [x23, 20]
-        mov w1, 0xcc
-        strb w1, [x23, 21]
-        mov x24, 22
-        tst x22, 1
-        b.eq .tga_built
-        mov w1, 0xee
-        strb w1, [x23, 22]
-        mov x24, 23
-    .tga_built:
-        // Place valid TGA tightly against guard page in in0 and decode into guarded 32B out1
-        add x0, x19, fc.FuzzCtx.in0_base
-        mov x1, x23
-        mov x2, x24
-        bl fc.fuzz_guard_place_bytes
-        mov x26, x0
-        add x0, x19, fc.FuzzCtx.out1_base
-        mov x1, 32
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        mov x27, x0
-        str x26, [x21, fc.AbiFrame.in_x0]
-        str x24, [x21, fc.AbiFrame.in_x1]
-        str x27, [x21, fc.AbiFrame.in_x2]
-        mov x1, 32
-        str x1,  [x21, fc.AbiFrame.in_x3]
-        add x1, sp, frame.info
-        str x1,  [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, img.decode_tga
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cmp x0, 1
-        b.ne .bad_tga
-        // Verify expected RGBA8 word (R=0xcc, G=0x77, B=0x33, A=0xee/0xff)
-        movi w1, 0xff3377cc
-        tst x22, 1
-        movi w2, 0xee3377cc
-        csel w1, w2, w1, ne
-        ldr w0, [x27, 0]
-        cmp w0, w1
-        b.ne .bad_tpx
-        ldr w0, [x27, 28]
-        cmp w0, w1
-        b.ne .bad_tpx
+                a0 = s_ctx
+                a1 = 16
+                a2 = 4096
+                invoke fc.prng_range
+                mem64[stack + frame.f_rbytes] = r0
+                a1 = r0
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out1_base
+                a2 = 4
+                invoke fc.guard_place_aligned
+                t0 = mem64[stack + frame.f_qsrc]
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                mem64[s_fr + fc.AbiFrame.in_x1] = s_qlen
+                mem64[s_fr + fc.AbiFrame.in_x2] = r0
+                t0 = mem64[stack + frame.f_rbytes]
+                mem64[s_fr + fc.AbiFrame.in_x3] = t0
+                addr_stack @t0, frame.info
+                mem64[s_fr + fc.AbiFrame.in_x4] = t0
+                a0 = s_ctx
+                addr.near @a1, img.decode_qoi
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 == 0 then
+                    t0 = mem64[s_ctx + fc.FuzzCtx.stat_rej]
+                    t0 += 1
+                    mem64[s_ctx + fc.FuzzCtx.stat_rej] = t0
+                else
+                    t0 = mem32[stack + frame.info + img.ImageInfo.width]
+                    t1 = mem32[stack + frame.info + img.ImageInfo.height]
+                    t0 *= t1
+                    t0 <<= 2
+                    t1 = mem64[stack + frame.f_rbytes]
+                    if t0 >u t1 then
+                        a0 = s_ctx
+                        addr.near @a1, err_cap
+                        a2 = t0
+                        a3 = t1
+                        invoke fc.set_fail
+                        break
+                    end
+                end
 
-        // Adversarial random bytes into decode_tga (guarded input + guarded output)
-        mov x0, x19
-        mov x1, 0
-        mov x2, 96
-        bl fc.fuzz_prng_range
-        mov x24, x0
-        add x0, x19, fc.FuzzCtx.in1_base
-        mov x1, x24
-        mov x2, 1
-        bl fc.fuzz_guard_place_aligned
-        mov x26, x0
-        mov x14, 0
-    .rtga_lp:
-        cmp x14, x24
-        b.hs .rtga_go
-        mov x0, x19
-        bl fc.fuzz_prng_u64
-        strb w0, [x26, x14]
-        add x14, x14, 1
-        b .rtga_lp
-    .rtga_go:
-        add x0, x19, fc.FuzzCtx.out1_base
-        mov x1, 256
-        mov x2, 4
-        bl fc.fuzz_guard_place_aligned
-        str x26, [x21, fc.AbiFrame.in_x0]
-        str x24, [x21, fc.AbiFrame.in_x1]
-        str x0,  [x21, fc.AbiFrame.in_x2]
-        mov x1, 256
-        str x1,  [x21, fc.AbiFrame.in_x3]
-        add x1, sp, frame.info
-        str x1,  [x21, fc.AbiFrame.in_x4]
-        mov x0, x19
-        adr x1, img.decode_tga
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbnz x0, .rtga_ok
-        ldr x0, [x19, fc.FuzzCtx.stat_edge]
-        add x0, x0, 1
-        str x0, [x19, fc.FuzzCtx.stat_edge]
-    .rtga_ok:
-        mov x0, 0
-        b .done
+                // ---- 3. Synthesized valid TGA (24/32-bit, raw/RLE) + adversarial mutation ----
+                a0 = s_ctx
+                a1 = 0
+                a2 = 3
+                invoke fc.prng_range
+                mem64[stack + frame.f_mode] = r0        // bit0=32bpp, bit1=RLE
 
-    .bad_enc:
-        adr x1, img_err_enc
-        b .set_fail
-    .bad_dec:
-        adr x1, img_err_dec
-        b .set_fail
-    .bad_dim:
-        adr x1, img_err_dim
-        b .set_fail
-    .bad_eq:
-        adr x1, img_err_eq
-        b .set_fail
-    .bad_tga:
-        adr x1, img_err_tga
-        b .set_fail
-    .bad_tpx:
-        adr x1, img_err_tpx
-        b .set_fail
-    .bad_cap:
-        adr x1, img_err_cap
-    .set_fail:
-        mov x0, x19
-        mov x2, x22
-        mov x3, x23
-        bl fc.fuzz_set_fail
-    .fail:
-        mov x0, 1
-    .done:
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out0_base
+                a1 = 64
+                a2 = 1
+                invoke fc.guard_place_aligned
+                mem64[stack + frame.f_tbuf] = r0
+                a0 = r0
+                a1 = 64
+                invoke mem.zero
+
+                s_src = mem64[stack + frame.f_tbuf]
+                t0 = mem64[stack + frame.f_mode]
+                t1 = t0
+                t1 &= 2
+                a1 = 2
+                if t1 ~= 0 then
+                    a1 = 10
+                end
+                mem8[s_src + 2] = a1
+                a1 = 4
+                mem16[s_src + 12] = a1
+                a1 = 2
+                mem16[s_src + 14] = a1
+                t1 = t0
+                t1 &= 1
+                a1 = 24
+                if t1 ~= 0 then
+                    a1 = 32
+                end
+                mem8[s_src + 16] = a1
+                a1 = 0x20
+                mem8[s_src + 17] = a1
+
+                t1 = t0
+                t1 &= 2
+                if t1 == 0 then
+                    a2 = 18
+                    a3 = 0
+                    while a3 <u 8 do
+                        a1 = 0x33
+                        mem8[s_src + a2] = a1
+                        a2 += 1
+                        a1 = 0x77
+                        mem8[s_src + a2] = a1
+                        a2 += 1
+                        a1 = 0xcc
+                        mem8[s_src + a2] = a1
+                        a2 += 1
+                        t1 = t0
+                        t1 &= 1
+                        if t1 ~= 0 then
+                            a1 = 0xee
+                            mem8[s_src + a2] = a1
+                            a2 += 1
+                        end
+                        a3 += 1
+                    end
+                    mem64[stack + frame.f_tlen] = a2
+                else
+                    a1 = 0x87
+                    mem8[s_src + 18] = a1
+                    a1 = 0x33
+                    mem8[s_src + 19] = a1
+                    a1 = 0x77
+                    mem8[s_src + 20] = a1
+                    a1 = 0xcc
+                    mem8[s_src + 21] = a1
+                    a2 = 22
+                    t1 = t0
+                    t1 &= 1
+                    if t1 ~= 0 then
+                        a1 = 0xee
+                        mem8[s_src + 22] = a1
+                        a2 = 23
+                    end
+                    mem64[stack + frame.f_tlen] = a2
+                end
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                a1 = s_src
+                a2 = mem64[stack + frame.f_tlen]
+                invoke fc.guard_place_bytes
+                mem64[stack + frame.f_qsrc] = r0
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out1_base
+                a1 = 32
+                a2 = 4
+                invoke fc.guard_place_aligned
+                mem64[stack + frame.f_dec] = r0
+
+                t0 = mem64[stack + frame.f_qsrc]
+                mem64[s_fr + fc.AbiFrame.in_x0] = t0
+                t0 = mem64[stack + frame.f_tlen]
+                mem64[s_fr + fc.AbiFrame.in_x1] = t0
+                mem64[s_fr + fc.AbiFrame.in_x2] = r0
+                t0 = 32
+                mem64[s_fr + fc.AbiFrame.in_x3] = t0
+                addr_stack @t0, frame.info
+                mem64[s_fr + fc.AbiFrame.in_x4] = t0
+                a0 = s_ctx
+                addr.near @a1, img.decode_tga
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_tga
+                    a2 = mem64[stack + frame.f_mode]
+                    a3 = 0
+                    invoke fc.set_fail
+                    break
+                end
+
+                t0 = mem64[stack + frame.f_mode]
+                t0 &= 1
+                movi @t1, 0xff3377cc
+                if t0 ~= 0 then
+                    movi @t1, 0xee3377cc
+                end
+                a2 = mem64[stack + frame.f_dec]
+                t0 = mem32[a2 + 0]
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_tpx
+                    a2 = t0
+                    a3 = t1
+                    invoke fc.set_fail
+                    break
+                end
+                t0 = mem32[a2 + 28]
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_tpx
+                    a2 = t0
+                    a3 = t1
+                    invoke fc.set_fail
+                    break
+                end
+
+                // Adversarial random bytes into decode_tga
+                a0 = s_ctx
+                a1 = 0
+                a2 = 96
+                invoke fc.prng_range
+                s_qlen = r0
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in1_base
+                a1 = s_qlen
+                a2 = 1
+                invoke fc.guard_place_aligned
+                s_src = r0
+                a0 = s_ctx
+                a1 = s_src
+                a2 = s_qlen
+                invoke fc.prng_fill_bytes
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.out1_base
+                a1 = 256
+                a2 = 4
+                invoke fc.guard_place_aligned
+                mem64[s_fr + fc.AbiFrame.in_x0] = s_src
+                mem64[s_fr + fc.AbiFrame.in_x1] = s_qlen
+                mem64[s_fr + fc.AbiFrame.in_x2] = r0
+                t0 = 256
+                mem64[s_fr + fc.AbiFrame.in_x3] = t0
+                addr_stack @t0, frame.info
+                mem64[s_fr + fc.AbiFrame.in_x4] = t0
+                a0 = s_ctx
+                addr.near @a1, img.decode_tga
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 == 0 then
+                    t0 = mem64[s_ctx + fc.FuzzCtx.stat_edge]
+                    t0 += 1
+                    mem64[s_ctx + fc.FuzzCtx.stat_edge] = t0
+                end
+                r0 = 0
+                break
+            end
+        end
+        ret
     end
-    ret
+
 end

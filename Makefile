@@ -147,7 +147,7 @@ test-asan:
 	$(MAKE) -C bootstrap test-asan
 
 kyogre_fuzz: kyogre tools/kyogre_fuzz/*.asm std/*.asm std/gfx/*.asm std/gpu/*.asm std/gpu/adreno/*.asm
-	./kyogre build --target aapcs64 tools/kyogre_fuzz/main.asm -o $@
+	./kyogre build --target $(HOST_ABI) tools/kyogre_fuzz/main.asm -o $@
 	chmod +x $@
 
 fuzz: kyogre_fuzz bootstrap/kyogre

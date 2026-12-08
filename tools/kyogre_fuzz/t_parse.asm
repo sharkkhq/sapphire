@@ -6,520 +6,785 @@ import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
 import "core.asm" as fc
 
-region text, requires=asimd, align=16
+if_arch x86
+    bits 64
+end
+
+region text, align=16
 
 // Negative oracle strings (each MUST be rejected by its corresponding scanner)
-p_bad_u32_0:  byte "4294967296"
-p_bad_u32_1:  byte "-1"
-p_bad_u32_2:  byte "abc"
-p_bad_u64_0:  byte "18446744073709551616"
-p_bad_i64_0:  byte "-9223372036854775809"
-p_bad_i64_1:  byte "9223372036854775808"
-p_bad_i64_2:  byte "-"
-p_bad_hex_0:  byte "100000000"
-p_bad_hex_1:  byte "g123"
-p_bad_f64_0:  byte "1e309"
-p_bad_f64_1:  byte "-1e309"
-p_bad_f64_2:  byte "1e"
-p_bad_f64_3:  byte "1.5e+"
-p_bad_f64_4:  byte "."
-p_bad_f64_5:  byte "-."
-p_bad_f32_0:  byte "3.5e38"
-p_sub_f64:    byte "5e-324"
-p_neg0_f64:   byte "-0.0"
+bad_u32_0:  byte "4294967296"
+bad_u32_1:  byte "-1"
+bad_u32_2:  byte "abc"
+bad_u64_0:  byte "18446744073709551616"
+bad_i64_0:  byte "-9223372036854775809"
+bad_i64_1:  byte "9223372036854775808"
+bad_i64_2:  byte "-"
+bad_hex_0:  byte "100000000"
+bad_hex_1:  byte "g123"
+bad_f64_0:  byte "1e309"
+bad_f64_1:  byte "-1e309"
+bad_f64_2:  byte "1e"
+bad_f64_3:  byte "1.5e+"
+bad_f64_4:  byte "."
+bad_f64_5:  byte "-."
+bad_f32_0:  byte "3.5e38"
+sub_f64:    byte "5e-324"
+neg0_f64:   byte "-0.0"
 
-p_err_u32:    byte "parse: scan_u32 round-trip mismatch", 0
-p_err_u64:    byte "parse: scan_u64 round-trip mismatch", 0
-p_err_i64:    byte "parse: scan_i64 round-trip mismatch", 0
-p_err_hex:    byte "parse: scan_hex_u32 round-trip mismatch", 0
-p_err_f64:    byte "parse: scan_f64 ground-truth mismatch", 0
-p_err_f32:    byte "parse: scan_f32 ground-truth mismatch", 0
-p_err_neg:    byte "parse: negative oracle accepted invalid input", 0
-p_err_nan:    byte "parse: scan_f64/f32 returned NaN or Inf on mutated bytes", 0
+err_u32:    byte "parse: scan_u32 round-trip mismatch", 0
+err_u64:    byte "parse: scan_u64 round-trip mismatch", 0
+err_i64:    byte "parse: scan_i64 round-trip mismatch", 0
+err_hex:    byte "parse: scan_hex_u32 round-trip mismatch", 0
+err_f64:    byte "parse: scan_f64 ground-truth mismatch", 0
+err_f32:    byte "parse: scan_f32 ground-truth mismatch", 0
+err_neg:    byte "parse: negative oracle accepted invalid input", 0
+err_nan:    byte "parse: scan_f64/f32 returned NaN or Inf on mutated bytes", 0
 
 align 8
-p_f64_ten:    f64 10.0
-p_f64_eps:    f64 1e-12
-p_f32_eps:    f32 1e-4
+f64_ten:    f64 10.0
+f64_eps:    f64 1e-12
+f64_abs:    qword 0x7fffffffffffffff
+f64_sign:   qword 0x8000000000000000
+f32_eps:    f32 1e-4
+f32_abs:    dword 0x7fffffff
 
-// Helper: check_reject(x0=ctx, x1=fn_ptr, x2=str*, x3=len) -> x0=0 ok (rejected), 1 fail
+// Leaf helper: compute_ref_f64(arg0=mant_u64, arg1=exp_i64, arg2=sign_0_1) -> ret0=f64_bits
+if_arch aarch64
 align 4
-p_check_reject:
-    frame save x30, x19..x21 align 16
-        mov x19, x0
-        mov x20, x1
-        add x0, x19, fc.FuzzCtx.in0_base
-        mov x1, x2
-        mov x2, x3
-        bl fc.fuzz_guard_place_bytes
-        ldr x21, [x19, fc.FuzzCtx.frame_base]
-        str x0, [x21, fc.AbiFrame.in_x0]
-        str x1, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        mov x1, x20
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        cbz x2, .ok
-        mov x0, x19
-        adr x1, p_err_neg
-        mov x3, x2
-        bl fc.fuzz_set_fail
-        b .done
-    .ok:
-        ldr x2, [x19, fc.FuzzCtx.stat_rej]
-        add x2, x2, 1
-        str x2, [x19, fc.FuzzCtx.stat_rej]
-        mov x0, 0
-        b .done
-    .fail:
-        mov x0, 1
-    .done:
-    end
+compute_ref_f64:
+    ucvtf d0, x0
+    adr x3, f64_ten
+    ldr d1, [x3]
+    cmp x1, 0
+    b.eq .sgn
+    b.lt .div
+.mlp:
+    fmul d0, d0, d1
+    subs x1, x1, 1
+    b.ne .mlp
+    b .sgn
+.div:
+    neg x1, x1
+.dlp:
+    fdiv d0, d0, d1
+    subs x1, x1, 1
+    b.ne .dlp
+.sgn:
+    cbz x2, .done
+    fneg d0, d0
+.done:
+    fmov x0, d0
     ret
 
-// fuzz_parse_one(x0=FuzzCtx*, x1=op_idx) -> x0=0 ok / 1 fail
+// check_f64_tol(arg0=got_bits, arg1=ref_bits) -> ret0=1 ok / 0 fail
 align 4
-fuzz_parse_one:
-    frame save x30, x19..x26, locals(buf: u8[64]) align 16
-        mov x19, x0                     // ctx
-        mov x20, x1                     // op
-        ldr x21, [x19, fc.FuzzCtx.frame_base]
-
-        // ---- 1. Ground-truth scan_u32 round-trip (with optional trailing "xyz") ----
-        mov x0, x19
-        bl fc.fuzz_prng_boundary_u64
-        mov w22, w0                     // ground-truth u32
-        add x0, sp, frame.buf
-        mov x1, 48
-        mov x2, x22
-        bl fmt.u64_dec                  // x0 = len
-        mov x23, x0
-        // Append trailing non-digit half the time to verify exact prefix stop
-        mov x0, x19
-        mov x1, 50
-        bl fc.fuzz_prng_pct
-        mov x24, x23                    // total slice len
-        cbz x0, .u32_go
-        add x1, sp, frame.buf
-        mov w2, 'z'
-        strb w2, [x1, x23]
-        add x24, x23, 1
-    .u32_go:
-        add x0, x19, fc.FuzzCtx.in0_base
-        add x1, sp, frame.buf
-        mov x2, x24
-        bl fc.fuzz_guard_place_bytes
-        mov x25, x0                     // start
-        str x0, [x21, fc.AbiFrame.in_x0]
-        str x1, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, prs.scan_u32
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        ldr x3, [x21, fc.AbiFrame.out_x1]
-        add x4, x25, x23
-        cmp x2, x4
-        b.ne .bad_u32
-        cmp x3, x22
-        b.ne .bad_u32
-        mov x0, x19
-        mov x1, x22
-        bl fc.fuzz_mix
-
-        // ---- 2. Ground-truth scan_u64 round-trip ----
-        mov x0, x19
-        bl fc.fuzz_prng_boundary_u64
-        mov x22, x0
-        add x0, sp, frame.buf
-        mov x1, 48
-        mov x2, x22
-        bl fmt.u64_dec
-        mov x23, x0
-        add x0, x19, fc.FuzzCtx.in0_base
-        add x1, sp, frame.buf
-        mov x2, x23
-        bl fc.fuzz_guard_place_bytes
-        mov x25, x0
-        str x0, [x21, fc.AbiFrame.in_x0]
-        str x1, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, prs.scan_u64
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        ldr x3, [x21, fc.AbiFrame.out_x1]
-        add x4, x25, x23
-        cmp x2, x4
-        b.ne .bad_u64
-        cmp x3, x22
-        b.ne .bad_u64
-
-        // ---- 3. Ground-truth scan_i64 round-trip (including INT64_MIN!) ----
-        mov x0, x19
-        bl fc.fuzz_prng_boundary_u64
-        mov x22, x0
-        add x0, sp, frame.buf
-        mov x1, 48
-        mov x2, x22
-        bl fmt.i64_dec
-        mov x23, x0
-        add x0, x19, fc.FuzzCtx.in0_base
-        add x1, sp, frame.buf
-        mov x2, x23
-        bl fc.fuzz_guard_place_bytes
-        mov x25, x0
-        str x0, [x21, fc.AbiFrame.in_x0]
-        str x1, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, prs.scan_i64
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        ldr x3, [x21, fc.AbiFrame.out_x1]
-        add x4, x25, x23
-        cmp x2, x4
-        b.ne .bad_i64
-        cmp x3, x22
-        b.ne .bad_i64
-
-        // ---- 4. Ground-truth scan_hex_u32 round-trip ----
-        mov x0, x19
-        bl fc.fuzz_prng_boundary_u64
-        mov w22, w0
-        add x0, sp, frame.buf
-        mov x1, 48
-        mov x2, x22
-        bl fmt.u64_hex
-        mov x23, x0
-        add x0, x19, fc.FuzzCtx.in0_base
-        add x1, sp, frame.buf
-        mov x2, x23
-        bl fc.fuzz_guard_place_bytes
-        mov x25, x0
-        str x0, [x21, fc.AbiFrame.in_x0]
-        str x1, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, prs.scan_hex_u32
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        ldr x3, [x21, fc.AbiFrame.out_x1]
-        add x4, x25, x23
-        cmp x2, x4
-        b.ne .bad_hex
-        cmp x3, x22
-        b.ne .bad_hex
-
-        // ---- 5. Ground-truth scan_f64 & scan_f32: (+/-) mant * 10^exp ----
-        // Format: [-] <mant_u32> e <exp in -20..+20>
-        mov x0, x19
-        mov x1, 0
-        mov x2, 1
-        bl fc.fuzz_prng_range
-        mov x24, x0                     // sign (0 or 1)
-        mov x0, x19
-        mov x1, 1
-        movi x2, 999999999
-        bl fc.fuzz_prng_range
-        mov x22, x0                     // mant (1..999,999,999)
-        mov x0, x19
-        mov x1, 0
-        mov x2, 40
-        bl fc.fuzz_prng_range
-        sub x25, x0, 20                 // exp in [-20, +20]
-
-        add x26, sp, frame.buf          // write cursor
-        mov x23, x26
-        cbz x24, .f_m
-        mov w1, '-'
-        strb w1, [x26], 1
-    .f_m:
-        mov x0, x26
-        mov x1, 24
-        mov x2, x22
-        bl fmt.u64_dec
-        add x26, x26, x0
-        mov w1, 'e'
-        strb w1, [x26], 1
-        mov x0, x26
-        mov x1, 16
-        mov x2, x25
-        bl fmt.i64_dec
-        add x26, x26, x0
-        sub x23, x26, x23               // formatted len
-
-        // Compute independent reference d8 = (+/-) double(mant) * 10^exp
-        ucvtf d8, x22
-        adr x0, p_f64_ten
-        ldr d9, [x0]
-        cmp x25, 0
-        b.eq .f_sgn
-        b.lt .f_div
-        mov x1, x25
-    .f_mlp:
-        fmul d8, d8, d9
-        subs x1, x1, 1
-        b.ne .f_mlp
-        b .f_sgn
-    .f_div:
-        neg x1, x25
-    .f_dlp:
-        fdiv d8, d8, d9
-        subs x1, x1, 1
-        b.ne .f_dlp
-    .f_sgn:
-        cbz x24, .f_call
-        fneg d8, d8
-    .f_call:
-        add x0, x19, fc.FuzzCtx.in0_base
-        add x1, sp, frame.buf
-        mov x2, x23
-        bl fc.fuzz_guard_place_bytes
-        mov x26, x0
-        str x0, [x21, fc.AbiFrame.in_x0]
-        str x1, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, prs.scan_f64
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        add x4, x26, x23
-        cmp x2, x4
-        b.ne .bad_f64
-        ldr d0, [x21, fc.AbiFrame.out_d0]
-        // |got - ref| <= |ref| * 1e-12
-        fsub d1, d0, d8
-        fabs d1, d1
-        fabs d2, d8
-        adr x0, p_f64_eps
-        ldr d3, [x0]
-        fmul d2, d2, d3
-        fcmp d1, d2
-        b.vs .bad_f64
-        b.gt .bad_f64
-
-        // Also verify scan_f32 on the same buffer
-        mov x0, x19
-        adr x1, prs.scan_f32
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        add x4, x26, x23
-        cmp x2, x4
-        b.ne .bad_f32
-        ldr s0, [x21, fc.AbiFrame.out_d0]
-        fcvt s8, d8
-        fsub s1, s0, s8
-        fabs s1, s1
-        fabs s2, s8
-        adr x0, p_f32_eps
-        ldr s3, [x0]
-        fmul s2, s2, s3
-        fcmp s1, s2
-        b.vs .bad_f32
-        b.gt .bad_f32
-
-        // ---- 6. Exact boundary & negative oracle (every 16 ops) ----
-        tst x20, 15
-        b.ne .wild
-        mov x0, x19
-        adr x1, prs.scan_u32
-        adr x2, p_bad_u32_0
-        mov x3, 10
-        bl p_check_reject
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_u64
-        adr x2, p_bad_u64_0
-        mov x3, 20
-        bl p_check_reject
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_i64
-        adr x2, p_bad_i64_0
-        mov x3, 20
-        bl p_check_reject
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_i64
-        adr x2, p_bad_i64_1
-        mov x3, 19
-        bl p_check_reject
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_hex_u32
-        adr x2, p_bad_hex_0
-        mov x3, 9
-        bl p_check_reject
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_f64
-        adr x2, p_bad_f64_0
-        mov x3, 5
-        bl p_check_reject
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_f64
-        adr x2, p_bad_f64_2
-        mov x3, 2
-        bl p_check_reject
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_f64
-        adr x2, p_bad_f64_4
-        mov x3, 1
-        bl p_check_reject
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_f32
-        adr x2, p_bad_f32_0
-        mov x3, 6
-        bl p_check_reject
-        cbnz x0, .fail
-
-        // Check -0.0 preserves sign bit and 5e-324 parses as positive subnormal!
-        add x0, x19, fc.FuzzCtx.in0_base
-        adr x1, p_neg0_f64
-        mov x2, 4
-        bl fc.fuzz_guard_place_bytes
-        str x0, [x21, fc.AbiFrame.in_x0]
-        str x1, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, prs.scan_f64
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_d0]
-        movi x3, 0x8000000000000000
-        cmp x2, x3
-        b.ne .bad_f64
-
-        add x0, x19, fc.FuzzCtx.in0_base
-        adr x1, p_sub_f64
-        mov x2, 6
-        bl fc.fuzz_guard_place_bytes
-        str x0, [x21, fc.AbiFrame.in_x0]
-        str x1, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, prs.scan_f64
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        cbz x2, .bad_f64
-        ldr x2, [x21, fc.AbiFrame.out_d0]
-        cbz x2, .bad_f64
-        ldr x3, [x19, fc.FuzzCtx.stat_edge]
-        add x3, x3, 1
-        str x3, [x19, fc.FuzzCtx.stat_edge]
-
-        // ---- 7. Wild mutated buffer under PROT_NONE guard page (must never OOB, clobber, or return NaN/Inf!) ----
-    .wild:
-        mov x0, x19
-        add x1, sp, frame.buf
-        mov x2, x23
-        mov x3, 60
-        mov x4, 4
-        bl fc.fuzz_mutate_bytes
-        mov x23, x0
-        add x0, x19, fc.FuzzCtx.in0_base
-        add x1, sp, frame.buf
-        mov x2, x23
-        bl fc.fuzz_guard_place_bytes
-        str x0, [x21, fc.AbiFrame.in_x0]
-        str x1, [x21, fc.AbiFrame.in_x1]
-        mov x0, x19
-        adr x1, prs.scan_f64
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        cbz x2, .wild_f32
-        ldr x3, [x21, fc.AbiFrame.out_d0]
-        movi x4, 0x7ff0000000000000
-        and x3, x3, x4
-        cmp x3, x4
-        b.eq .bad_nan
-    .wild_f32:
-        mov x0, x19
-        adr x1, prs.scan_f32
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        ldr x2, [x21, fc.AbiFrame.out_x0]
-        cbz x2, .wild_int
-        ldr w3, [x21, fc.AbiFrame.out_d0]
-        movi w4, 0x7f800000
-        and w3, w3, w4
-        cmp w3, w4
-        b.eq .bad_nan
-    .wild_int:
-        mov x0, x19
-        adr x1, prs.scan_u64
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_i64
-        bl fc.fuzz_call
-        cbnz x0, .fail
-        mov x0, x19
-        adr x1, prs.scan_hex_u32
-        bl fc.fuzz_call
-        cbnz x0, .fail
-
-        ldr x2, [x19, fc.FuzzCtx.stat_ok]
-        add x2, x2, 1
-        str x2, [x19, fc.FuzzCtx.stat_ok]
-        mov x0, 0
-        b .done
-
-    .bad_u32:
-        mov x0, x19
-        adr x1, p_err_u32
-        mov x2, x22
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_u64:
-        mov x0, x19
-        adr x1, p_err_u64
-        mov x2, x22
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_i64:
-        mov x0, x19
-        adr x1, p_err_i64
-        mov x2, x22
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_hex:
-        mov x0, x19
-        adr x1, p_err_hex
-        mov x2, x22
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_f64:
-        mov x0, x19
-        adr x1, p_err_f64
-        mov x2, x22
-        mov x3, x25
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_f32:
-        mov x0, x19
-        adr x1, p_err_f32
-        mov x2, x22
-        mov x3, x25
-        bl fc.fuzz_set_fail
-        b .done
-    .bad_nan:
-        mov x0, x19
-        adr x1, p_err_nan
-        mov x2, x20
-        mov x3, 0
-        bl fc.fuzz_set_fail
-        b .done
-    .fail:
-        mov x0, 1
-    .done:
-    end
+check_f64_tol:
+    fmov d0, x0
+    fmov d1, x1
+    fsub d2, d0, d1
+    fabs d2, d2
+    fabs d3, d1
+    adr x2, f64_eps
+    ldr d4, [x2]
+    fmul d3, d3, d4
+    fcmp d2, d3
+    b.vs .bad
+    b.gt .bad
+    mov x0, 1
     ret
+.bad:
+    mov x0, 0
+    ret
+
+// check_f32_tol(arg0=got_bits, arg1=ref_f64_bits) -> ret0=1 ok / 0 fail
+align 4
+check_f32_tol:
+    fmov s0, w0
+    fmov d1, x1
+    fcvt s1, d1
+    fsub s2, s0, s1
+    fabs s2, s2
+    fabs s3, s1
+    adr x2, f32_eps
+    ldr s4, [x2]
+    fmul s3, s3, s4
+    fcmp s2, s3
+    b.vs .bad
+    b.gt .bad
+    mov x0, 1
+    ret
+.bad:
+    mov x0, 0
+    ret
+
+elseif_arch x86_64
+align 16
+compute_ref_f64:
+    cvtsi2sd xmm0, rdi                  // mant is in [1..999,999,999], fits positive i64
+    movsd xmm1, qword [rel f64_ten]
+    test rsi, rsi
+    jz .sgn
+    js .div
+    mov rcx, rsi
+.mlp:
+    mulsd xmm0, xmm1
+    dec rcx
+    jnz .mlp
+    jmp .sgn
+.div:
+    mov rcx, rsi
+    neg rcx
+.dlp:
+    divsd xmm0, xmm1
+    dec rcx
+    jnz .dlp
+.sgn:
+    test rdx, rdx
+    jz .done
+    movq rax, xmm0
+    mov rcx, 0x8000000000000000
+    xor rax, rcx
+    ret
+.done:
+    movq rax, xmm0
+    ret
+
+align 16
+check_f64_tol:
+    movq xmm0, rdi
+    movq xmm1, rsi
+    movapd xmm2, xmm0
+    subsd xmm2, xmm1
+    movq xmm4, qword [rel f64_abs]
+    andpd xmm2, xmm4                    // |got - ref|
+    movapd xmm3, xmm1
+    andpd xmm3, xmm4                    // |ref|
+    mulsd xmm3, qword [rel f64_eps]     // |ref| * 1e-12
+    ucomisd xmm2, xmm3
+    jp .bad
+    ja .bad
+    mov eax, 1
+    ret
+.bad:
+    xor eax, eax
+    ret
+
+align 16
+check_f32_tol:
+    movd xmm0, edi
+    movq xmm1, rsi
+    cvtsd2ss xmm1, xmm1
+    movaps xmm2, xmm0
+    subss xmm2, xmm1
+    movd xmm4, dword [rel f32_abs]
+    andps xmm2, xmm4                    // |got - ref|
+    movaps xmm3, xmm1
+    andps xmm3, xmm4                    // |ref|
+    mulss xmm3, dword [rel f32_eps]     // |ref| * 1e-4
+    ucomiss xmm2, xmm3
+    jp .bad
+    ja .bad
+    mov eax, 1
+    ret
+.bad:
+    xor eax, eax
+    ret
+end
+
+// Helper: check_reject(arg0=ctx, arg1=fn_ptr, arg2=str*, arg3=len) -> ret0=0 ok (rejected), 1 fail
+align 4
+check_reject:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+        let s_ctx @ abi.s0, s_fn @ abi.s1, s_fr @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_ctx = a0
+            s_fn = a1
+            a0 = s_ctx
+            a0 += fc.FuzzCtx.in0_base
+            a1 = a2
+            a2 = a3
+            invoke fc.guard_place_bytes
+            s_fr = mem64[s_ctx + fc.FuzzCtx.frame_base]
+            mem64[s_fr + fc.AbiFrame.in_x0] = r0
+            mem64[s_fr + fc.AbiFrame.in_x1] = r1
+            a0 = s_ctx
+            a1 = s_fn
+            invoke fc.call_target
+            if r0 ~= 0 then
+                r0 = 1
+            else
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 == 0 then
+                    t0 = mem64[s_ctx + fc.FuzzCtx.stat_rej]
+                    t0 += 1
+                    mem64[s_ctx + fc.FuzzCtx.stat_rej] = t0
+                    r0 = 0
+                else
+                    a0 = s_ctx
+                    addr.near @a1, err_neg
+                    a2 = 0
+                    a3 = t0
+                    invoke fc.set_fail
+                end
+            end
+        end
+        ret
+    end
+
+// run_one(arg0=FuzzCtx*, arg1=op_idx) -> ret0=0 ok / 1 fail
+align 4
+run_one:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_op @ abi.s1, s_fr @ abi.s2, s_val @ abi.s3, s_len @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u8[64], f_start: u64, f_sgn: u64, f_exp: u64, f_ref: u64, f_tot: u64), align 16
+            s_ctx = a0
+            s_op = a1
+            s_fr = mem64[s_ctx + fc.FuzzCtx.frame_base]
+
+            while a0 == a0 do
+                // ---- 1. Ground-truth scan_u32 round-trip (with optional trailing 'z') ----
+                a0 = s_ctx
+                invoke fc.prng_boundary_u64
+                s_val = 0
+                s_val:32 = r0:32
+                addr_stack @a0, frame.buf
+                a1 = 48
+                a2 = s_val
+                invoke fmt.u64_dec
+                s_len = r0
+                a0 = s_ctx
+                a1 = 50
+                invoke fc.prng_pct
+                t0 = s_len
+                if r0 ~= 0 then
+                    addr_stack @t1, frame.buf
+                    a1 = 'z'
+                    mem8[t1 + s_len] = a1
+                    t0 += 1
+                end
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                addr_stack @a1, frame.buf
+                a2 = t0
+                invoke fc.guard_place_bytes
+                mem64[stack + frame.f_start] = r0
+                mem64[s_fr + fc.AbiFrame.in_x0] = r0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r1
+                a0 = s_ctx
+                addr.near @a1, prs.scan_u32
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                t1 = mem64[stack + frame.f_start]
+                t1 += s_len
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_u32
+                    a2 = s_val
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x1]
+                if t0 ~= s_val then
+                    a0 = s_ctx
+                    addr.near @a1, err_u32
+                    a2 = s_val
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                a0 = s_ctx
+                a1 = s_val
+                invoke fc.mix
+
+                // ---- 2. Ground-truth scan_u64 round-trip ----
+                a0 = s_ctx
+                invoke fc.prng_boundary_u64
+                s_val = r0
+                addr_stack @a0, frame.buf
+                a1 = 48
+                a2 = s_val
+                invoke fmt.u64_dec
+                s_len = r0
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                addr_stack @a1, frame.buf
+                a2 = s_len
+                invoke fc.guard_place_bytes
+                mem64[stack + frame.f_start] = r0
+                mem64[s_fr + fc.AbiFrame.in_x0] = r0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r1
+                a0 = s_ctx
+                addr.near @a1, prs.scan_u64
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                t1 = mem64[stack + frame.f_start]
+                t1 += s_len
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_u64
+                    a2 = s_val
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x1]
+                if t0 ~= s_val then
+                    a0 = s_ctx
+                    addr.near @a1, err_u64
+                    a2 = s_val
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+
+                // ---- 3. Ground-truth scan_i64 round-trip (including INT64_MIN!) ----
+                a0 = s_ctx
+                invoke fc.prng_boundary_u64
+                s_val = r0
+                addr_stack @a0, frame.buf
+                a1 = 48
+                a2 = s_val
+                invoke fmt.i64_dec
+                s_len = r0
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                addr_stack @a1, frame.buf
+                a2 = s_len
+                invoke fc.guard_place_bytes
+                mem64[stack + frame.f_start] = r0
+                mem64[s_fr + fc.AbiFrame.in_x0] = r0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r1
+                a0 = s_ctx
+                addr.near @a1, prs.scan_i64
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                t1 = mem64[stack + frame.f_start]
+                t1 += s_len
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_i64
+                    a2 = s_val
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x1]
+                if t0 ~= s_val then
+                    a0 = s_ctx
+                    addr.near @a1, err_i64
+                    a2 = s_val
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+
+                // ---- 4. Ground-truth scan_hex_u32 round-trip ----
+                a0 = s_ctx
+                invoke fc.prng_boundary_u64
+                s_val = 0
+                s_val:32 = r0:32
+                addr_stack @a0, frame.buf
+                a1 = 48
+                a2 = s_val
+                invoke fmt.u64_hex
+                s_len = r0
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                addr_stack @a1, frame.buf
+                a2 = s_len
+                invoke fc.guard_place_bytes
+                mem64[stack + frame.f_start] = r0
+                mem64[s_fr + fc.AbiFrame.in_x0] = r0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r1
+                a0 = s_ctx
+                addr.near @a1, prs.scan_hex_u32
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                t1 = mem64[stack + frame.f_start]
+                t1 += s_len
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_hex
+                    a2 = s_val
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x1]
+                if t0 ~= s_val then
+                    a0 = s_ctx
+                    addr.near @a1, err_hex
+                    a2 = s_val
+                    a3 = t0
+                    invoke fc.set_fail
+                    break
+                end
+
+                // ---- 5. Ground-truth scan_f64 & scan_f32: (+/-) mant * 10^exp ----
+                a0 = s_ctx
+                a1 = 0
+                a2 = 1
+                invoke fc.prng_range
+                mem64[stack + frame.f_sgn] = r0
+                a0 = s_ctx
+                a1 = 1
+                movi @a2, 999999999
+                invoke fc.prng_range
+                s_val = r0                      // mant
+                a0 = s_ctx
+                a1 = 0
+                a2 = 40
+                invoke fc.prng_range
+                r0 -= 20
+                mem64[stack + frame.f_exp] = r0 // exp in [-20, +20]
+
+                addr_stack @s_len, frame.buf    // cursor
+                t0 = mem64[stack + frame.f_sgn]
+                if t0 ~= 0 then
+                    t1 = '-'
+                    mem8[s_len] = t1
+                    s_len += 1
+                end
+                a0 = s_len
+                a1 = 24
+                a2 = s_val
+                invoke fmt.u64_dec
+                s_len += r0
+                t1 = 'e'
+                mem8[s_len] = t1
+                s_len += 1
+                a0 = s_len
+                a1 = 16
+                a2 = mem64[stack + frame.f_exp]
+                invoke fmt.i64_dec
+                s_len += r0
+                addr_stack @t0, frame.buf
+                s_len -= t0                     // formatted len
+
+                a0 = s_val
+                a1 = mem64[stack + frame.f_exp]
+                a2 = mem64[stack + frame.f_sgn]
+                invoke compute_ref_f64
+                mem64[stack + frame.f_ref] = r0
+
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                addr_stack @a1, frame.buf
+                a2 = s_len
+                invoke fc.guard_place_bytes
+                mem64[stack + frame.f_start] = r0
+                mem64[s_fr + fc.AbiFrame.in_x0] = r0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r1
+                a0 = s_ctx
+                addr.near @a1, prs.scan_f64
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                t1 = mem64[stack + frame.f_start]
+                t1 += s_len
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_f64
+                    a2 = s_val
+                    a3 = mem64[stack + frame.f_exp]
+                    invoke fc.set_fail
+                    break
+                end
+                a0 = mem64[s_fr + fc.AbiFrame.out_d0]
+                a1 = mem64[stack + frame.f_ref]
+                invoke check_f64_tol
+                if r0 == 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_f64
+                    a2 = s_val
+                    a3 = mem64[stack + frame.f_exp]
+                    invoke fc.set_fail
+                    break
+                end
+
+                // Also verify scan_f32 on the same buffer
+                a0 = s_ctx
+                addr.near @a1, prs.scan_f32
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                t1 = mem64[stack + frame.f_start]
+                t1 += s_len
+                if t0 ~= t1 then
+                    a0 = s_ctx
+                    addr.near @a1, err_f32
+                    a2 = s_val
+                    a3 = mem64[stack + frame.f_exp]
+                    invoke fc.set_fail
+                    break
+                end
+                a0 = mem64[s_fr + fc.AbiFrame.out_d0]
+                a1 = mem64[stack + frame.f_ref]
+                invoke check_f32_tol
+                if r0 == 0 then
+                    a0 = s_ctx
+                    addr.near @a1, err_f32
+                    a2 = s_val
+                    a3 = mem64[stack + frame.f_exp]
+                    invoke fc.set_fail
+                    break
+                end
+
+                // ---- 6. Exact boundary & negative oracle (every 16 ops) ----
+                t0 = s_op
+                t0 &= 15
+                if t0 == 0 then
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_u32
+                    addr.near @a2, bad_u32_0
+                    a3 = 10
+                    invoke check_reject
+                    if r0 ~= 0 then
+                        break
+                    end
+
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_u64
+                    addr.near @a2, bad_u64_0
+                    a3 = 20
+                    invoke check_reject
+                    if r0 ~= 0 then
+                        break
+                    end
+
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_i64
+                    addr.near @a2, bad_i64_0
+                    a3 = 20
+                    invoke check_reject
+                    if r0 ~= 0 then
+                        break
+                    end
+
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_i64
+                    addr.near @a2, bad_i64_1
+                    a3 = 19
+                    invoke check_reject
+                    if r0 ~= 0 then
+                        break
+                    end
+
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_hex_u32
+                    addr.near @a2, bad_hex_0
+                    a3 = 9
+                    invoke check_reject
+                    if r0 ~= 0 then
+                        break
+                    end
+
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_f64
+                    addr.near @a2, bad_f64_0
+                    a3 = 5
+                    invoke check_reject
+                    if r0 ~= 0 then
+                        break
+                    end
+
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_f64
+                    addr.near @a2, bad_f64_2
+                    a3 = 2
+                    invoke check_reject
+                    if r0 ~= 0 then
+                        break
+                    end
+
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_f64
+                    addr.near @a2, bad_f64_4
+                    a3 = 1
+                    invoke check_reject
+                    if r0 ~= 0 then
+                        break
+                    end
+
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_f32
+                    addr.near @a2, bad_f32_0
+                    a3 = 6
+                    invoke check_reject
+                    if r0 ~= 0 then
+                        break
+                    end
+
+                    // Check -0.0 preserves sign bit
+                    a0 = s_ctx
+                    a0 += fc.FuzzCtx.in0_base
+                    addr.near @a1, neg0_f64
+                    a2 = 4
+                    invoke fc.guard_place_bytes
+                    mem64[s_fr + fc.AbiFrame.in_x0] = r0
+                    mem64[s_fr + fc.AbiFrame.in_x1] = r1
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_f64
+                    invoke fc.call_target
+                    if r0 ~= 0 then
+                        break
+                    end
+                    t0 = mem64[s_fr + fc.AbiFrame.out_d0]
+                    movi @t1, 0x8000000000000000
+                    if t0 ~= t1 then
+                        a0 = s_ctx
+                        addr.near @a1, err_f64
+                        a2 = t0
+                        a3 = t1
+                        invoke fc.set_fail
+                        break
+                    end
+
+                    // Check 5e-324 parses as positive subnormal
+                    a0 = s_ctx
+                    a0 += fc.FuzzCtx.in0_base
+                    addr.near @a1, sub_f64
+                    a2 = 6
+                    invoke fc.guard_place_bytes
+                    mem64[s_fr + fc.AbiFrame.in_x0] = r0
+                    mem64[s_fr + fc.AbiFrame.in_x1] = r1
+                    a0 = s_ctx
+                    addr.near @a1, prs.scan_f64
+                    invoke fc.call_target
+                    if r0 ~= 0 then
+                        break
+                    end
+                    t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                    t1 = mem64[s_fr + fc.AbiFrame.out_d0]
+                    if t0 == 0 then
+                        a0 = s_ctx
+                        addr.near @a1, err_f64
+                        a2 = 0
+                        a3 = 0
+                        invoke fc.set_fail
+                        break
+                    end
+                    if t1 == 0 then
+                        a0 = s_ctx
+                        addr.near @a1, err_f64
+                        a2 = 0
+                        a3 = 0
+                        invoke fc.set_fail
+                        break
+                    end
+                    t0 = mem64[s_ctx + fc.FuzzCtx.stat_edge]
+                    t0 += 1
+                    mem64[s_ctx + fc.FuzzCtx.stat_edge] = t0
+                end
+
+                // ---- 7. Wild mutated buffer under PROT_NONE guard page ----
+                a0 = s_ctx
+                addr_stack @a1, frame.buf
+                a2 = s_len
+                a3 = 60
+                a4 = 4
+                invoke fc.mutate_bytes
+                s_len = r0
+                a0 = s_ctx
+                a0 += fc.FuzzCtx.in0_base
+                addr_stack @a1, frame.buf
+                a2 = s_len
+                invoke fc.guard_place_bytes
+                mem64[s_fr + fc.AbiFrame.in_x0] = r0
+                mem64[s_fr + fc.AbiFrame.in_x1] = r1
+                a0 = s_ctx
+                addr.near @a1, prs.scan_f64
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    t0 = mem64[s_fr + fc.AbiFrame.out_d0]
+                    movi @t1, 0x7ff0000000000000
+                    t0 &= t1
+                    if t0 == t1 then
+                        a0 = s_ctx
+                        addr.near @a1, err_nan
+                        a2 = s_op
+                        a3 = 0
+                        invoke fc.set_fail
+                        break
+                    end
+                end
+
+                a0 = s_ctx
+                addr.near @a1, prs.scan_f32
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+                t0 = mem64[s_fr + fc.AbiFrame.out_x0]
+                if t0 ~= 0 then
+                    t0 = mem32[s_fr + fc.AbiFrame.out_d0]
+                    movi @t1, 0x7f800000
+                    t0 &= t1
+                    if t0 == t1 then
+                        a0 = s_ctx
+                        addr.near @a1, err_nan
+                        a2 = s_op
+                        a3 = 0
+                        invoke fc.set_fail
+                        break
+                    end
+                end
+
+                a0 = s_ctx
+                addr.near @a1, prs.scan_u64
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+
+                a0 = s_ctx
+                addr.near @a1, prs.scan_i64
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+
+                a0 = s_ctx
+                addr.near @a1, prs.scan_hex_u32
+                invoke fc.call_target
+                if r0 ~= 0 then
+                    break
+                end
+
+                t0 = mem64[s_ctx + fc.FuzzCtx.stat_ok]
+                t0 += 1
+                mem64[s_ctx + fc.FuzzCtx.stat_ok] = t0
+                r0 = 0
+                break
+            end
+        end
+        ret
+    end
 
 end
