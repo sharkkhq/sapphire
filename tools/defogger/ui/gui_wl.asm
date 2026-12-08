@@ -20,7 +20,7 @@ import "std/abi/linux.asm" as sys
 import "std/abi/wayland.asm" as wl
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-import "defogger/ui/xkb.asm" as xkb
+import "std/os/xkb.asm" as xkb
 
 // Extra Wayland opcodes beyond std/abi/wayland.asm (verified against wayland.xml, viewporter.xml, fractional-scale-v1.xml)
 GWL_SURF_REQ_SET_SCALE    = 8   // wl_surface.set_buffer_scale(i32) [since v3]
@@ -151,13 +151,13 @@ struct GuiWlWindow
     mods_locked:     u32        // +320 wl_keyboard.modifiers locked mask
     kbd_group:       u32        // +324 wl_keyboard.modifiers active layout group
     events:          u8[512]    // +328..839 GuiInputEvent[32]
-    xkb_km:          xkb.XkbKeymap // +840..12111 compiled XKB keymap (11272B)
-    rx_buf:          u8[GWL_RX_CAP] // +12112..28495
+    xkb_km:          xkb.XkbKeymap // +840..20815 compiled XKB keymap (19976B)
+    rx_buf:          u8[GWL_RX_CAP] // +20816..37199
 end
-assert GuiWlWindow.SIZE == 28496
+assert GuiWlWindow.SIZE == 37200
 assert GuiWlWindow.events == 328
 assert GuiWlWindow.xkb_km == 840
-assert GuiWlWindow.rx_buf == 12112
+assert GuiWlWindow.rx_buf == 20816
 
 // ---- Contracts ----
 contract gui_wl_env_lookup
@@ -204,7 +204,7 @@ contract gui_wl_parse_xkb
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 352
+    stack_max 896
     stack_net 0
 end
 
@@ -228,7 +228,7 @@ contract gui_wl_dispatch_one
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 640
+    stack_max 1200
     stack_net 0
 end
 
@@ -236,7 +236,7 @@ contract gui_wl_poll
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 912
+    stack_max 1472
     stack_net 0
 end
 
@@ -244,7 +244,7 @@ contract gui_wl_open
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1664
+    stack_max 2208
     stack_net 0
 end
 
@@ -456,7 +456,7 @@ gui_wl_parse_xkb:
         lea rdi, [rbx + GuiWlWindow.xkb_km]
         mov rsi, rax
         mov rdx, r12
-        call xkb.xkb_compile
+        call xkb.compile
         mov [rbx + GuiWlWindow.has_xkb_custom], eax
 
         mov rdi, [rsp + frame.map_ptr + 8]
@@ -1244,17 +1244,50 @@ gui_wl_dispatch_one:
         mov ecx, [rbx + GuiWlWindow.kbd_group]
         push rdx
         mov edx, r8d
-        call xkb.xkb_lookup
+        call xkb.lookup_group
         pop rdx
         test eax, eax
         jz .kbd_us
-        test eax, xkb.XKB_SP_FLAG
-        jz .kbd_xkb_ch
-        // Special key: low 8 bits = evdev, bits 8..15 = ascii
+        mov r9d, eax                // save raw X11 keysym
+        mov edi, eax
+        call xkb.keysym_to_unicode
+        test eax, eax
+        jnz .kbd_xkb_ch
+        // Special / navigation / control keysym -> (edx=evdev, eax=ascii)
+        cmp r9d, xkb.XKB_KEY_Return
+        je .kbd_sp_ret
+        cmp r9d, 0xFF8D             // KP_Enter
+        je .kbd_sp_ret
+        cmp r9d, xkb.XKB_KEY_Escape
+        je .kbd_sp_esc
+        cmp r9d, xkb.XKB_KEY_Tab
+        je .kbd_sp_tab
+        cmp r9d, xkb.XKB_KEY_ISO_Left_Tab
+        je .kbd_sp_tab
+        cmp r9d, xkb.XKB_KEY_BackSpace
+        je .kbd_sp_bs
+        mov edi, r9d
+        call xkb.sym_to_evdev
+        test eax, eax
+        jz .kbd_us
         mov edx, eax
-        and edx, 0xFF
-        shr eax, 8
-        and eax, 0xFF
+        xor eax, eax
+        jmp .kbd_emit
+    .kbd_sp_ret:
+        mov edx, 28
+        mov eax, 13
+        jmp .kbd_emit
+    .kbd_sp_esc:
+        mov edx, 1
+        mov eax, 27
+        jmp .kbd_emit
+    .kbd_sp_tab:
+        mov edx, 15
+        mov eax, 9
+        jmp .kbd_emit
+    .kbd_sp_bs:
+        mov edx, 14
+        mov eax, 8
         jmp .kbd_emit
     .kbd_xkb_ch:
         // Character codepoint from XKB: clear evdev so gui_handle_event uses mapped char

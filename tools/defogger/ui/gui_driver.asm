@@ -48,9 +48,11 @@ import "defogger/ui/path_elide.asm" as pe
 import "defogger/ui/gpu_views.asm" as gvw
 import "defogger/ui/model_offline.asm" as off
 import "defogger/ui/font8x16.asm" as font
+import "std/fmt.asm" as stdfmt
+import "std/gfx/blit.asm" as blit
 import "std/gfx/ttf.asm" as ttf
 import "defogger/ui/raster.asm" as rast
-import "defogger/ui/xkb.asm" as xkb
+import "std/os/xkb.asm" as xkb
 import "defogger/ui/gui_wl.asm" as gwl
 import "defogger/ui/gui_views.asm" as gv
 import "defogger/ui/gui.asm" as gui
@@ -296,6 +298,8 @@ emit rdnafmt.text
 emit gvw.text
 emit off.text
 emit font.text
+emit stdfmt.text
+emit blit.text
 emit ttf.text
 emit rast.text
 emit xkb.text

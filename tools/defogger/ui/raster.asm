@@ -10,6 +10,8 @@ end
 bits 64
 
 import "defogger/ui/font8x16.asm" as font
+import "std/fmt.asm" as fmt
+import "std/gfx/blit.asm" as blit
 import "std/gfx/ttf.asm" as ttf
 
 struct FbView
@@ -67,7 +69,7 @@ contract rast_fill_rect
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 64
+    stack_max 144
     stack_net 0
 end
 
@@ -75,7 +77,7 @@ contract rast_draw_rect
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 128
+    stack_max 208
     stack_net 0
 end
 
@@ -83,7 +85,7 @@ contract rast_hline
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 80
+    stack_max 160
     stack_net 0
 end
 
@@ -91,7 +93,7 @@ contract rast_vline
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 80
+    stack_max 160
     stack_net 0
 end
 
@@ -99,7 +101,7 @@ contract rast_put_px
     inputs    rdi, rsi, rdx, rcx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 80
+    stack_max 160
     stack_net 0
 end
 
@@ -107,7 +109,7 @@ contract rast_draw_line
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 192
+    stack_max 272
     stack_net 0
 end
 
@@ -130,16 +132,16 @@ end
 contract rast_fmt_u64
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, r8, r9, flags
-    stack_max 40
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 32
     stack_net 0
 end
 
 contract rast_fmt_i64
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
-    stack_max 56
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 32
     stack_net 0
 end
 
@@ -283,7 +285,7 @@ rast_reset_clip:
 // rast_fill_rect(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=h, r9d=color)
 // Fast clipped solid rectangle fill using rep stosd per physical scanline.
 rast_fill_rect:
-    frame save rbx, r12, r13, align 16
+    frame save rbx, r12, r13, locals(surf: blit.BlitSurface), align 16
         cmp qword [rdi + FbView.pixels], 0
         je .done
         test ecx, ecx
@@ -369,46 +371,24 @@ rast_fill_rect:
         mov edx, r12d
     .sc_done:
 
-        // Clamp against phys_w / phys_h for safety
+        // Delegate physical clamping and pixel fill to std/gfx/blit.asm
+        mov rax, [rdi + FbView.pixels]
+        mov [rsp + frame.surf + blit.BlitSurface.pixels], rax
         mov eax, [rdi + FbView.phys_w]
-        cmp esi, eax
-        jge .done
-        lea ecx, [esi + r10d]
-        cmp ecx, eax
-        jle .pw_ok
-        mov r10d, eax
-        sub r10d, esi
-        jle .done
-    .pw_ok:
+        mov [rsp + frame.surf + blit.BlitSurface.width], eax
+        mov [rsp + frame.surf + blit.BlitSurface.clip_x1], eax
         mov eax, [rdi + FbView.phys_h]
-        cmp edx, eax
-        jge .done
-        lea ecx, [edx + r11d]
-        cmp ecx, eax
-        jle .ph_ok
-        mov r11d, eax
-        sub r11d, edx
-        jle .done
-    .ph_ok:
-        // Compute row pointer: pixels + (px_y * stride_px + px_x) * 4
-        mov r12d, [rdi + FbView.stride_px]
-        mov eax, edx
-        imul rax, r12
-        mov ecx, esi
-        add rax, rcx
-        shl rax, 2
-        mov r13, [rdi + FbView.pixels]
-        add r13, rax            // dst row ptr
-        shl r12, 2              // stride_bytes
-        mov eax, r9d            // color
+        mov [rsp + frame.surf + blit.BlitSurface.height], eax
+        mov [rsp + frame.surf + blit.BlitSurface.clip_y1], eax
+        mov eax, [rdi + FbView.stride_px]
+        mov [rsp + frame.surf + blit.BlitSurface.stride_px], eax
+        mov dword [rsp + frame.surf + blit.BlitSurface.clip_x0], 0
+        mov dword [rsp + frame.surf + blit.BlitSurface.clip_y0], 0
 
-    .row_lp:
-        mov rdi, r13
+        lea rdi, [rsp + frame.surf]
         mov ecx, r10d
-        rep stosd
-        add r13, r12
-        sub r11d, 1
-        jnz .row_lp
+        mov r8d, r11d
+        call blit.fill_rect
     .done:
     end
     ret
@@ -1165,57 +1145,15 @@ rast_draw_text:
 
 // rast_fmt_u64(rdi=buf, rsi=val) -> rax=len
 rast_fmt_u64:
-    frame locals(tmp: u8[24]), align 16
-        mov rax, rsi
-        lea r8, [rsp + frame.tmp + 24]
-        xor r9d, r9d
-        test rax, rax
-        jnz .div_lp
-        mov byte [rdi], '0'
-        mov eax, 1
-        jmp .done
-    .div_lp:
-        test rax, rax
-        jz .copy
-        xor edx, edx
-        mov ecx, 10
-        div rcx
-        add dl, '0'
-        sub r8, 1
-        mov [r8], dl
-        add r9d, 1
-        jmp .div_lp
-    .copy:
-        xor ecx, ecx
-    .cp_lp:
-        cmp ecx, r9d
-        jae .cp_done
-        mov al, [r8 + rcx]
-        mov [rdi + rcx], al
-        add ecx, 1
-        jmp .cp_lp
-    .cp_done:
-        mov eax, r9d
-    .done:
-    end
-    ret
+    mov rdx, rsi
+    mov esi, 24
+    jmp fmt.u64_dec
 
 // rast_fmt_i64(rdi=buf, rsi=val) -> rax=len
 rast_fmt_i64:
-    frame save rbx, align 16
-        test rsi, rsi
-        jns .pos
-        mov byte [rdi], '-'
-        add rdi, 1
-        neg rsi
-        call rast_fmt_u64
-        add rax, 1
-        jmp .done
-    .pos:
-        call rast_fmt_u64
-    .done:
-    end
-    ret
+    mov rdx, rsi
+    mov esi, 24
+    jmp fmt.i64_dec
 
 // rast_fmt_hex64(rdi=buf, rsi=val) -> rax=16
 rast_fmt_hex64:

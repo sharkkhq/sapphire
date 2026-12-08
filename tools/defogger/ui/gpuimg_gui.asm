@@ -46,9 +46,10 @@ import "defogger/capture/gpu/msm.asm" as msm
 import "defogger/capture/gpu/dxg.asm" as dxgcap
 import "defogger/decode/gfxstate.asm" as gxs
 import "defogger/ui/font8x16.asm" as font
+import "std/gfx/blit.asm" as blit
 import "std/gfx/ttf.asm" as ttf
 import "defogger/ui/raster.asm" as rast
-import "defogger/ui/xkb.asm" as xkb
+import "std/os/xkb.asm" as xkb
 import "defogger/ui/gui_wl.asm" as gwl
 import "defogger/ui/gpuimg.asm" as gimg
 
@@ -189,7 +190,7 @@ contract blit_xrgb_scaled
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 224
+    stack_max 320
     stack_net 0
 end
 
@@ -238,6 +239,7 @@ emit dxgcap.text
 emit dtr.text
 emit gxs.text
 emit font.text
+emit blit.text
 emit ttf.text
 emit rast.text
 emit xkb.text
