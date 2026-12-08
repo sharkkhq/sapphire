@@ -45,13 +45,7 @@ fill_bytes:
                 a0 = buf
                 a1 = rem
                 a2 = 0
-                if_arch aarch64
-                    mov x8, linux.SYS_GETRANDOM
-                    svc 0
-                elseif_arch x86
-                    mov eax, linux.SYS_GETRANDOM
-                    syscall
-                end
+                sys_trap linux.SYS_GETRANDOM
                 if rv >s 0 then
                     buf += rv
                     rem -= rv

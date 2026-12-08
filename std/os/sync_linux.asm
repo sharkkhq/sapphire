@@ -168,11 +168,10 @@ futex_wait:
         a1 = sys.FUTEX_WAIT_PRIVATE
         if_arch x86
             xor r10d, r10d
-            sys_trap sys.SYS_FUTEX
         elseif_arch aarch64
             mov @a3, 0
-            sys_trap sys.SYS_FUTEX
         end
+        sys_trap sys.SYS_FUTEX
         ret
     end
 
@@ -182,11 +181,7 @@ futex_wake:
         let a1 @ abi.arg1, a2 @ abi.arg2
         a2 = a1
         a1 = sys.FUTEX_WAKE_PRIVATE
-        if_arch x86
-            sys_trap sys.SYS_FUTEX
-        elseif_arch aarch64
-            sys_trap sys.SYS_FUTEX
-        end
+        sys_trap sys.SYS_FUTEX
         ret
     end
 

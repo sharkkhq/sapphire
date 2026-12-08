@@ -206,11 +206,7 @@ region text, align=16
 // Internal noreturn exit helper for forked child failure paths
 _pty_exit_group:
     do
-        if_arch x86
-            sys_trap sys.SYS_EXIT_GROUP
-        elseif_arch aarch64
-            sys_trap sys.SYS_EXIT_GROUP
-        end
+        sys_trap sys.SYS_EXIT_GROUP
     end
 
 // _pty_cstr_len(arg0=s) -> ret0=len (returns 0 if s == 0)
@@ -547,11 +543,10 @@ spawn:
                 movi @a2, sys.O_RDWR | sys.O_NOCTTY | sys.O_NONBLOCK | sys.O_CLOEXEC
                 if_arch x86
                     xor r10d, r10d
-                    sys_trap sys.SYS_OPENAT
                 elseif_arch aarch64
                     mov @a3, 0
-                    sys_trap sys.SYS_OPENAT
                 end
+                sys_trap sys.SYS_OPENAT
                 if res <s 0 then
                     err_s = res
                 else
@@ -566,11 +561,7 @@ spawn:
                 a0 = mfd_s
                 movi @a1, sys.TIOCSPTLCK
                 addr_stack @a2, frame.ptn
-                if_arch x86
-                    sys_trap sys.SYS_IOCTL
-                elseif_arch aarch64
-                    sys_trap sys.SYS_IOCTL
-                end
+                sys_trap sys.SYS_IOCTL
                 if res <s 0 then
                     err_s = res
                 end
@@ -581,11 +572,7 @@ spawn:
                 a0 = mfd_s
                 movi @a1, sys.TIOCGPTPEER
                 movi @a2, sys.O_RDWR | sys.O_NOCTTY | sys.O_CLOEXEC
-                if_arch x86
-                    sys_trap sys.SYS_IOCTL
-                elseif_arch aarch64
-                    sys_trap sys.SYS_IOCTL
-                end
+                sys_trap sys.SYS_IOCTL
                 if res >=s 0 then
                     sfd_s = res
                 else
@@ -597,11 +584,7 @@ spawn:
                         a0 = mfd_s
                         movi @a1, sys.TIOCGPTN
                         addr_stack @a2, frame.ptn
-                        if_arch x86
-                            sys_trap sys.SYS_IOCTL
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_IOCTL
-                        end
+                        sys_trap sys.SYS_IOCTL
                         if res <s 0 then
                             err_s = res
                         else
@@ -639,11 +622,10 @@ spawn:
                             movi @a2, sys.O_RDWR | sys.O_NOCTTY | sys.O_CLOEXEC
                             if_arch x86
                                 xor r10d, r10d
-                                sys_trap sys.SYS_OPENAT
                             elseif_arch aarch64
                                 mov @a3, 0
-                                sys_trap sys.SYS_OPENAT
                             end
+                            sys_trap sys.SYS_OPENAT
                             if res <s 0 then
                                 err_s = res
                             else
@@ -677,11 +659,7 @@ spawn:
                 a0 = mfd_s
                 movi @a1, sys.TIOCSWINSZ
                 addr_stack @a2, frame.ws
-                if_arch x86
-                    sys_trap sys.SYS_IOCTL
-                elseif_arch aarch64
-                    sys_trap sys.SYS_IOCTL
-                end
+                sys_trap sys.SYS_IOCTL
                 if res <s 0 then
                     err_s = res
                 end
@@ -691,11 +669,7 @@ spawn:
             if err_s == 0 then
                 addr_stack @a0, frame.ep
                 movi @a1, sys.O_CLOEXEC
-                if_arch x86
-                    sys_trap sys.SYS_PIPE2
-                elseif_arch aarch64
-                    sys_trap sys.SYS_PIPE2
-                end
+                sys_trap sys.SYS_PIPE2
                 if res <s 0 then
                     err_s = res
                 end
@@ -723,32 +697,16 @@ spawn:
                     err_s = res
                     // Close exec-error pipe on fork failure
                     a0:32 = mem32[stack + frame.ep + 0]
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
                     a0:32 = mem32[stack + frame.ep + 4]
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
                 elseif res == 0 then
                     // ===================== CHILD PROCESS =====================
                     // Close err_pipe[0] and master_fd FIRST (master_fd may be <= 2!)
                     a0:32 = mem32[stack + frame.ep + 0]
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
                     a0 = mfd_s
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
 
                     // Keep err_pipe[1] in mfd_s; relocate >= 3 if it landed on 0..2
                     mfd_s:32 = mem32[stack + frame.ep + 4]
@@ -756,19 +714,11 @@ spawn:
                         a0 = mfd_s
                         movi @a1, sys.F_DUPFD_CLOEXEC
                         a2 = 3
-                        if_arch x86
-                            sys_trap sys.SYS_FCNTL
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_FCNTL
-                        end
+                        sys_trap sys.SYS_FCNTL
                         if res >=s 0 then
                             pid_s = res
                             a0 = mfd_s
-                            if_arch x86
-                                sys_trap sys.SYS_CLOSE
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_CLOSE
-                            end
+                            sys_trap sys.SYS_CLOSE
                             mfd_s = pid_s
                         end
                     end
@@ -789,10 +739,9 @@ spawn:
                                 a3 = sys.SIGSET_SIZE
                                 if_arch x86
                                     mov r10, rcx
-                                    sys_trap sys.SYS_RT_SIGACTION
                                 elseif_arch aarch64
-                                    sys_trap sys.SYS_RT_SIGACTION
                                 end
+                                sys_trap sys.SYS_RT_SIGACTION
                             end
                         end
                         pid_s += 1
@@ -807,27 +756,18 @@ spawn:
                     a3 = sys.SIGSET_SIZE
                     if_arch x86
                         mov r10, rcx
-                        sys_trap sys.SYS_RT_SIGPROCMASK
                     elseif_arch aarch64
-                        sys_trap sys.SYS_RT_SIGPROCMASK
                     end
+                    sys_trap sys.SYS_RT_SIGPROCMASK
 
                     // Become session leader and acquire controlling TTY
-                    if_arch x86
-                        sys_trap sys.SYS_SETSID
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_SETSID
-                    end
+                    sys_trap sys.SYS_SETSID
                     if res <s 0 then
                         mem32[stack + frame.ch_err] = res:32
                         a0 = mfd_s
                         addr_stack @a1, frame.ch_err
                         a2 = 4
-                        if_arch x86
-                            sys_trap sys.SYS_WRITE
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_WRITE
-                        end
+                        sys_trap sys.SYS_WRITE
                         a0 = 127
                         invoke _pty_exit_group
                     end
@@ -835,21 +775,13 @@ spawn:
                     a0 = sfd_s
                     movi @a1, sys.TIOCSCTTY
                     a2 = 0
-                    if_arch x86
-                        sys_trap sys.SYS_IOCTL
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_IOCTL
-                    end
+                    sys_trap sys.SYS_IOCTL
                     if res <s 0 then
                         mem32[stack + frame.ch_err] = res:32
                         a0 = mfd_s
                         addr_stack @a1, frame.ch_err
                         a2 = 4
-                        if_arch x86
-                            sys_trap sys.SYS_WRITE
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_WRITE
-                        end
+                        sys_trap sys.SYS_WRITE
                         a0 = 127
                         invoke _pty_exit_group
                     end
@@ -861,31 +793,19 @@ spawn:
                             a0 = pid_s
                             a1 = sys.F_SETFD
                             a2 = 0
-                            if_arch x86
-                                sys_trap sys.SYS_FCNTL
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_FCNTL
-                            end
+                            sys_trap sys.SYS_FCNTL
                         else
                             a0 = sfd_s
                             a1 = pid_s
                             a2 = 0
-                            if_arch x86
-                                sys_trap sys.SYS_DUP3
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_DUP3
-                            end
+                            sys_trap sys.SYS_DUP3
                         end
                         if res <s 0 then
                             mem32[stack + frame.ch_err] = res:32
                             a0 = mfd_s
                             addr_stack @a1, frame.ch_err
                             a2 = 4
-                            if_arch x86
-                                sys_trap sys.SYS_WRITE
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_WRITE
-                            end
+                            sys_trap sys.SYS_WRITE
                             a0 = 127
                             invoke _pty_exit_group
                         end
@@ -895,31 +815,19 @@ spawn:
                     // Close original slave_fd only if > 2
                     if sfd_s >u 2 then
                         a0 = sfd_s
-                        if_arch x86
-                            sys_trap sys.SYS_CLOSE
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_CLOSE
-                        end
+                        sys_trap sys.SYS_CLOSE
                     end
 
                     // Optional chdir
                     a0 = mem64[cfg_s + PtyConfig.cwd]
                     if a0 ~= 0 then
-                        if_arch x86
-                            sys_trap sys.SYS_CHDIR
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_CHDIR
-                        end
+                        sys_trap sys.SYS_CHDIR
                         if res <s 0 then
                             mem32[stack + frame.ch_err] = res:32
                             a0 = mfd_s
                             addr_stack @a1, frame.ch_err
                             a2 = 4
-                            if_arch x86
-                                sys_trap sys.SYS_WRITE
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_WRITE
-                            end
+                            sys_trap sys.SYS_WRITE
                             a0 = 127
                             invoke _pty_exit_group
                         end
@@ -935,22 +843,14 @@ spawn:
                         addr_stack @a1, frame.def_argv
                     end
                     a2 = mem64[stack + frame.envp_use]
-                    if_arch x86
-                        sys_trap sys.SYS_EXECVE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_EXECVE
-                    end
+                    sys_trap sys.SYS_EXECVE
 
                     // execve failed: write -errno to err_pipe[1] and exit 127
                     mem32[stack + frame.ch_err] = res:32
                     a0 = mfd_s
                     addr_stack @a1, frame.ch_err
                     a2 = 4
-                    if_arch x86
-                        sys_trap sys.SYS_WRITE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_WRITE
-                    end
+                    sys_trap sys.SYS_WRITE
                     a0 = 127
                     invoke _pty_exit_group
                 else
@@ -959,19 +859,11 @@ spawn:
 
                     // Immediately close slave_fd and err_pipe[1]
                     a0 = sfd_s
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
                     movi @sfd_s, -1
 
                     a0:32 = mem32[stack + frame.ep + 4]
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
 
                     // Read exec-error status from err_pipe[0] (EOF == execve succeeded!)
                     t0 = 0
@@ -980,11 +872,7 @@ spawn:
                         a0:32 = mem32[stack + frame.ep + 0]
                         addr_stack @a1, frame.ch_err
                         a2 = 4
-                        if_arch x86
-                            sys_trap sys.SYS_READ
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_READ
-                        end
+                        sys_trap sys.SYS_READ
                         movi @t0, -sys.EINTR
                         if res ~= t0 then
                             break
@@ -994,11 +882,7 @@ spawn:
                     // Save read result in a4 before closing err_pipe[0]
                     a4 = res
                     a0:32 = mem32[stack + frame.ep + 0]
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
 
                     if a4 == 4 then
                         // Child reported setup/execve failure: sign-extend i32 error, reap child
@@ -1016,11 +900,10 @@ spawn:
                         a2 = 0
                         if_arch x86
                             xor r10d, r10d
-                            sys_trap sys.SYS_WAIT4
                         elseif_arch aarch64
                             mov @a3, 0
-                            sys_trap sys.SYS_WAIT4
                         end
+                        sys_trap sys.SYS_WAIT4
                         movi @pid_s, -1
                     end
                 end
@@ -1030,19 +913,11 @@ spawn:
             if err_s ~= 0 then
                 if sfd_s >=s 0 then
                     a0 = sfd_s
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
                 end
                 if mfd_s >=s 0 then
                     a0 = mfd_s
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
                 end
                 res = err_s
             else
@@ -1116,11 +991,7 @@ resize:
             a0:32 = mem32[pty_s + Pty.master_fd]
             movi @a1, sys.TIOCSWINSZ
             addr_stack @a2, frame.ws
-            if_arch x86
-                sys_trap sys.SYS_IOCTL
-            elseif_arch aarch64
-                sys_trap sys.SYS_IOCTL
-            end
+            sys_trap sys.SYS_IOCTL
             if res >=s 0 then
                 mem16[pty_s + Pty.cols] = cols_s
                 mem16[pty_s + Pty.rows] = rows_s
@@ -1254,11 +1125,7 @@ flush_tx:
                 a1 = mem64[pty_s + Pty.tx_buf]
                 a1 += a2
                 a2 = chk_s
-                if_arch x86
-                    sys_trap sys.SYS_WRITE
-                elseif_arch aarch64
-                    sys_trap sys.SYS_WRITE
-                end
+                sys_trap sys.SYS_WRITE
 
                 if res <s 0 then
                     movi @t0, -sys.EINTR
@@ -1344,11 +1211,7 @@ read:
                 a0 = fd_s
                 a1 = dst_s
                 a2 = cap_s
-                if_arch x86
-                    sys_trap sys.SYS_READ
-                elseif_arch aarch64
-                    sys_trap sys.SYS_READ
-                end
+                sys_trap sys.SYS_READ
                 movi @t0, -sys.EINTR
                 if res ~= t0 then
                     // Linux PTY master returns -EIO once all slave fds close -> normalize to 0 (EOF)
@@ -1440,10 +1303,9 @@ get_cwd:
             a2 = dst_s
             if_arch x86
                 mov r10, rcx
-                sys_trap sys.SYS_READLINKAT
             elseif_arch aarch64
-                sys_trap sys.SYS_READLINKAT
             end
+            sys_trap sys.SYS_READLINKAT
 
             if res >=s 0 then
                 if res >=u cap_s then
@@ -1482,11 +1344,10 @@ try_wait:
             a2 = sys.WNOHANG
             if_arch x86
                 xor r10d, r10d
-                sys_trap sys.SYS_WAIT4
             elseif_arch aarch64
                 mov @a3, 0
-                sys_trap sys.SYS_WAIT4
             end
+            sys_trap sys.SYS_WAIT4
             if res >s 0 then
                 movi @t0, -1
                 mem32[pty_s + Pty.child_pid] = t0:32
@@ -1529,11 +1390,7 @@ close:
             movi @a0, -1
             mem32[pty_s + Pty.master_fd] = a0:32
             a0 = t0
-            if_arch x86
-                sys_trap sys.SYS_CLOSE
-            elseif_arch aarch64
-                sys_trap sys.SYS_CLOSE
-            end
+            sys_trap sys.SYS_CLOSE
         end
         ret
     end

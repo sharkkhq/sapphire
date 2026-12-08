@@ -679,11 +679,10 @@ init_mmap:
                                 a5 = 0
                                 if_arch x86
                                     mov r10d, sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
-                                    sys_trap sys.SYS_MMAP
                                 elseif_arch aarch64
                                     mov @a3, sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
-                                    sys_trap sys.SYS_MMAP
                                 end
+                                sys_trap sys.SYS_MMAP
                                 movi @t0, -4095
                                 if res >=u t0 then
                                     res = ERR_MMAP
@@ -697,19 +696,11 @@ init_mmap:
                                     a0 = t0
                                     a1 = mem64[stack + frame.dlen]
                                     a2 = sys.PROT_READ | sys.PROT_WRITE
-                                    if_arch x86
-                                        sys_trap sys.SYS_MPROTECT
-                                    elseif_arch aarch64
-                                        sys_trap sys.SYS_MPROTECT
-                                    end
+                                    sys_trap sys.SYS_MPROTECT
                                     if res <s 0 then
                                         a0 = mem64[stack + frame.mbase]
                                         a1 = mem64[stack + frame.mlen]
-                                        if_arch x86
-                                            sys_trap sys.SYS_MUNMAP
-                                        elseif_arch aarch64
-                                            sys_trap sys.SYS_MUNMAP
-                                        end
+                                        sys_trap sys.SYS_MUNMAP
                                         res = ERR_MMAP
                                     else
                                         res = OK
@@ -730,11 +721,10 @@ init_mmap:
                         a5 = 0
                         if_arch x86
                             mov r10d, sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
-                            sys_trap sys.SYS_MMAP
                         elseif_arch aarch64
                             mov @a3, sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
-                            sys_trap sys.SYS_MMAP
                         end
+                        sys_trap sys.SYS_MMAP
                         movi @t0, -4095
                         if res >=u t0 then
                             res = ERR_MMAP
@@ -759,11 +749,7 @@ init_mmap:
                             mem64[stack + frame.dlen] = res
                             a0 = mem64[stack + frame.mbase]
                             a1 = mem64[stack + frame.mlen]
-                            if_arch x86
-                                sys_trap sys.SYS_MUNMAP
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_MUNMAP
-                            end
+                            sys_trap sys.SYS_MUNMAP
                             res = mem64[stack + frame.dlen]
                         else
                             mem32[pool_s + SlabPool.flags] = flg_s:32
@@ -808,11 +794,7 @@ destroy_mmap:
             pool_s = a0
             a0 = t0
             // a1 already holds map_len
-            if_arch x86
-                sys_trap sys.SYS_MUNMAP
-            elseif_arch aarch64
-                sys_trap sys.SYS_MUNMAP
-            end
+            sys_trap sys.SYS_MUNMAP
             if res <s 0 then
                 res = ERR_MMAP
             else

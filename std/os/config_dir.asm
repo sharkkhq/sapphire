@@ -864,11 +864,7 @@ ensure:
                         movi @a0, sys.AT_FDCWD
                         a1 = dst_s
                         movi @a2, 0x1c0 // 0700
-                        if_arch x86
-                            sys_trap sys.SYS_MKDIRAT
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_MKDIRAT
-                        end
+                        sys_trap sys.SYS_MKDIRAT
 
                         mem8[dst_s + idx_s] = saved_ch
 
@@ -886,11 +882,10 @@ ensure:
                                 addr_stack @a4, frame.stx
                                 if_arch x86
                                     mov r10d, 1
-                                    sys_trap sys.SYS_STATX
                                 elseif_arch aarch64
                                     mov @a3, 1
-                                    sys_trap sys.SYS_STATX
                                 end
+                                sys_trap sys.SYS_STATX
                                 if res ~= 0 then
                                     ok_s = 0
                                     break

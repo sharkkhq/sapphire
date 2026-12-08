@@ -192,11 +192,7 @@ fork:
 // execve(arg0=path, arg1=argv, arg2=envp) -> ret0=-errno on error (does not return on success)
 execve:
     do
-        if_arch x86
-            sys_trap sys.SYS_EXECVE
-        elseif_arch aarch64
-            sys_trap sys.SYS_EXECVE
-        end
+        sys_trap sys.SYS_EXECVE
         ret
     end
 
@@ -205,76 +201,51 @@ wait4:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_WAIT4
         elseif_arch aarch64
-            sys_trap sys.SYS_WAIT4
         end
+        sys_trap sys.SYS_WAIT4
         ret
     end
 
 // kill(arg0=pid, arg1=sig) -> ret0=0 or -errno
 kill:
     do
-        if_arch x86
-            sys_trap sys.SYS_KILL
-        elseif_arch aarch64
-            sys_trap sys.SYS_KILL
-        end
+        sys_trap sys.SYS_KILL
         ret
     end
 
 // getppid() -> ret0=parent pid
 getppid:
     do
-        if_arch x86
-            sys_trap sys.SYS_GETPPID
-        elseif_arch aarch64
-            sys_trap sys.SYS_GETPPID
-        end
+        sys_trap sys.SYS_GETPPID
         ret
     end
 
 // dup3(arg0=oldfd, arg1=newfd, arg2=flags) -> ret0=newfd or -errno
 dup3:
     do
-        if_arch x86
-            sys_trap sys.SYS_DUP3
-        elseif_arch aarch64
-            sys_trap sys.SYS_DUP3
-        end
+        sys_trap sys.SYS_DUP3
         ret
     end
 
 // fcntl(arg0=fd, arg1=cmd, arg2=arg) -> ret0=result or -errno
 fcntl:
     do
-        if_arch x86
-            sys_trap sys.SYS_FCNTL
-        elseif_arch aarch64
-            sys_trap sys.SYS_FCNTL
-        end
+        sys_trap sys.SYS_FCNTL
         ret
     end
 
 // eventfd2(arg0=initval, arg1=flags) -> ret0=fd or -errno
 eventfd2:
     do
-        if_arch x86
-            sys_trap sys.SYS_EVENTFD2
-        elseif_arch aarch64
-            sys_trap sys.SYS_EVENTFD2
-        end
+        sys_trap sys.SYS_EVENTFD2
         ret
     end
 
 // timerfd_create(arg0=clockid, arg1=flags) -> ret0=fd or -errno
 timerfd_create:
     do
-        if_arch x86
-            sys_trap sys.SYS_TIMERFD_CREATE
-        elseif_arch aarch64
-            sys_trap sys.SYS_TIMERFD_CREATE
-        end
+        sys_trap sys.SYS_TIMERFD_CREATE
         ret
     end
 
@@ -283,10 +254,9 @@ timerfd_settime:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_TIMERFD_SETTIME
         elseif_arch aarch64
-            sys_trap sys.SYS_TIMERFD_SETTIME
         end
+        sys_trap sys.SYS_TIMERFD_SETTIME
         ret
     end
 
@@ -296,10 +266,9 @@ rt_sigprocmask:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_RT_SIGPROCMASK
         elseif_arch aarch64
-            sys_trap sys.SYS_RT_SIGPROCMASK
         end
+        sys_trap sys.SYS_RT_SIGPROCMASK
         ret
     end
 
@@ -309,21 +278,16 @@ signalfd4:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_SIGNALFD4
         elseif_arch aarch64
-            sys_trap sys.SYS_SIGNALFD4
         end
+        sys_trap sys.SYS_SIGNALFD4
         ret
     end
 
 // setsid() -> ret0=sid (>0) or -errno
 setsid:
     do
-        if_arch x86
-            sys_trap sys.SYS_SETSID
-        elseif_arch aarch64
-            sys_trap sys.SYS_SETSID
-        end
+        sys_trap sys.SYS_SETSID
         ret
     end
 
@@ -340,11 +304,7 @@ dup2:
             a4:32 := a0:32
             a1 = sys.F_GETFD
             a2 = 0
-            if_arch x86
-                sys_trap sys.SYS_FCNTL
-            elseif_arch aarch64
-                sys_trap sys.SYS_FCNTL
-            end
+            sys_trap sys.SYS_FCNTL
             if res >=s 0 then
                 res = a4
             end
@@ -352,11 +312,7 @@ dup2:
         end
 
         a2 = 0
-        if_arch x86
-            sys_trap sys.SYS_DUP3
-        elseif_arch aarch64
-            sys_trap sys.SYS_DUP3
-        end
+        sys_trap sys.SYS_DUP3
         ret
     end
 
@@ -366,10 +322,9 @@ rt_sigaction:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_RT_SIGACTION
         elseif_arch aarch64
-            sys_trap sys.SYS_RT_SIGACTION
         end
+        sys_trap sys.SYS_RT_SIGACTION
         ret
     end
 
@@ -399,11 +354,7 @@ spawn_capture:
 
             addr_stack @a0, frame.pipefds
             movi @a1, sys.O_CLOEXEC
-            if_arch x86
-                sys_trap sys.SYS_PIPE2
-            elseif_arch aarch64
-                sys_trap sys.SYS_PIPE2
-            end
+            sys_trap sys.SYS_PIPE2
 
             if res >=s 0 then
                 pipe_r:32 = mem32[stack + frame.pipefds]
@@ -429,69 +380,37 @@ spawn_capture:
                 if res <s 0 then
                     read_err = res
                     a0 = pipe_r
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
                     a0 = total
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
                     res = read_err
                 elseif res == 0 then
                     // ---- Child process ----
                     // Close read end of pipe
                     a0 = pipe_r
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
 
                     // Redirect STDOUT (fd 1) to pipe write end (held in total)
                     if total == sys.STDOUT then
                         a0 = sys.STDOUT
                         a1 = sys.F_SETFD
                         a2 = 0
-                        if_arch x86
-                            sys_trap sys.SYS_FCNTL
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_FCNTL
-                        end
+                        sys_trap sys.SYS_FCNTL
                         if res <s 0 then
                             a0 = 127
-                            if_arch x86
-                                sys_trap sys.SYS_EXIT_GROUP
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_EXIT_GROUP
-                            end
+                            sys_trap sys.SYS_EXIT_GROUP
                         end
                     else
                         a0 = total
                         a1 = sys.STDOUT
                         a2 = 0
-                        if_arch x86
-                            sys_trap sys.SYS_DUP3
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_DUP3
-                        end
+                        sys_trap sys.SYS_DUP3
                         if res <s 0 then
                             a0 = 127
-                            if_arch x86
-                                sys_trap sys.SYS_EXIT_GROUP
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_EXIT_GROUP
-                            end
+                            sys_trap sys.SYS_EXIT_GROUP
                         end
                         a0 = total
-                        if_arch x86
-                            sys_trap sys.SYS_CLOSE
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_CLOSE
-                        end
+                        sys_trap sys.SYS_CLOSE
                     end
 
                     // Redirect STDERR (fd 2) to /dev/null
@@ -500,37 +419,24 @@ spawn_capture:
                     movi @a2, sys.O_WRONLY | sys.O_CLOEXEC
                     if_arch x86
                         xor r10d, r10d
-                        sys_trap sys.SYS_OPENAT
                     elseif_arch aarch64
                         mov x3, 0
-                        sys_trap sys.SYS_OPENAT
                     end
+                    sys_trap sys.SYS_OPENAT
                     if res >=s 0 then
                         pipe_r = res
                         if pipe_r == sys.STDERR then
                             a0 = sys.STDERR
                             a1 = sys.F_SETFD
                             a2 = 0
-                            if_arch x86
-                                sys_trap sys.SYS_FCNTL
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_FCNTL
-                            end
+                            sys_trap sys.SYS_FCNTL
                         else
                             a0 = pipe_r
                             a1 = sys.STDERR
                             a2 = 0
-                            if_arch x86
-                                sys_trap sys.SYS_DUP3
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_DUP3
-                            end
+                            sys_trap sys.SYS_DUP3
                             a0 = pipe_r
-                            if_arch x86
-                                sys_trap sys.SYS_CLOSE
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_CLOSE
-                            end
+                            sys_trap sys.SYS_CLOSE
                         end
                     end
 
@@ -538,30 +444,18 @@ spawn_capture:
                     a0 = mem64[stack + frame.exe_p]
                     a1 = mem64[stack + frame.argv_p]
                     a2 = mem64[stack + frame.envp_p]
-                    if_arch x86
-                        sys_trap sys.SYS_EXECVE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_EXECVE
-                    end
+                    sys_trap sys.SYS_EXECVE
 
                     // On execve failure, exit 127 (never return in child)
                     a0 = 127
-                    if_arch x86
-                        sys_trap sys.SYS_EXIT_GROUP
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_EXIT_GROUP
-                    end
+                    sys_trap sys.SYS_EXIT_GROUP
                 else
                     // ---- Parent process ----
                     pid = res
 
                     // Close write end of pipe (held in total)
                     a0 = total
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
 
                     total = 0
                     read_err = 0
@@ -573,11 +467,7 @@ spawn_capture:
                         a1 += total
                         a2 = cap_s
                         a2 -= total
-                        if_arch x86
-                            sys_trap sys.SYS_READ
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_READ
-                        end
+                        sys_trap sys.SYS_READ
                         if res >s 0 then
                             total += res
                         elseif res == 0 then
@@ -598,11 +488,7 @@ spawn_capture:
                                 a0 = pipe_r
                                 addr_stack @a1, frame.drain
                                 a2 = 256
-                                if_arch x86
-                                    sys_trap sys.SYS_READ
-                                elseif_arch aarch64
-                                    sys_trap sys.SYS_READ
-                                end
+                                sys_trap sys.SYS_READ
                                 if res == 0 then
                                     break
                                 elseif res <s 0 then
@@ -618,11 +504,7 @@ spawn_capture:
 
                     // Close read end of pipe
                     a0 = pipe_r
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
 
                     // Reap child via SYS_WAIT4(pid, &wstat, 0, 0), retrying on -EINTR
                     t0 = 0
@@ -633,11 +515,10 @@ spawn_capture:
                         a2 = 0
                         if_arch x86
                             xor r10d, r10d
-                            sys_trap sys.SYS_WAIT4
                         elseif_arch aarch64
                             mov x3, 0
-                            sys_trap sys.SYS_WAIT4
                         end
+                        sys_trap sys.SYS_WAIT4
                         movi @t0, -sys.EINTR
                         if res ~= t0 then
                             break
@@ -733,11 +614,10 @@ find_on_path:
                         addr_stack @a4, frame.stx
                         if_arch x86
                             mov r10d, 1
-                            sys_trap sys.SYS_STATX
                         elseif_arch aarch64
                             mov @a3, 1
-                            sys_trap sys.SYS_STATX
                         end
+                        sys_trap sys.SYS_STATX
                         if res == 0 then
                             a0 = mem16[stack + frame.stx + 28]
                             movi @a1, sys.S_IFMT
@@ -749,11 +629,10 @@ find_on_path:
                                 a2 = 1
                                 if_arch x86
                                     xor r10d, r10d
-                                    sys_trap sys.SYS_FACCESSAT
                                 elseif_arch aarch64
                                     mov @a3, 0
-                                    sys_trap sys.SYS_FACCESSAT
                                 end
+                                sys_trap sys.SYS_FACCESSAT
                                 if res == 0 then
                                     a0 = 0
                                     while a0 <u nlen_s do
@@ -896,11 +775,10 @@ find_on_path:
                                     addr_stack @a4, frame.stx
                                     if_arch x86
                                         mov r10d, 1
-                                        sys_trap sys.SYS_STATX
                                     elseif_arch aarch64
                                         mov @a3, 1
-                                        sys_trap sys.SYS_STATX
                                     end
+                                    sys_trap sys.SYS_STATX
                                     if res == 0 then
                                         a0 = mem16[stack + frame.stx + 28]
                                         movi @a1, sys.S_IFMT
@@ -912,11 +790,10 @@ find_on_path:
                                             a2 = 1
                                             if_arch x86
                                                 xor r10d, r10d
-                                                sys_trap sys.SYS_FACCESSAT
                                             elseif_arch aarch64
                                                 mov @a3, 0
-                                                sys_trap sys.SYS_FACCESSAT
                                             end
+                                            sys_trap sys.SYS_FACCESSAT
                                             if res == 0 then
                                                 t0 = mem64[stack + frame.cand_len]
                                                 mem64[stack + frame.found_len] = t0

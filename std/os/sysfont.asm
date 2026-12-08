@@ -3556,20 +3556,15 @@ _sysfont_is_reg_file:
                 movi @a2, sys.O_RDONLY | sys.O_NONBLOCK | sys.O_CLOEXEC
                 if_arch x86
                     xor r10d, r10d
-                    sys_trap sys.SYS_OPENAT
                 elseif_arch aarch64
                     mov @a3, 0
-                    sys_trap sys.SYS_OPENAT
                 end
+                sys_trap sys.SYS_OPENAT
                 if res >=s 0 then
                     fd = res
                     a0 = fd
                     addr_stack @a1, frame.st
-                    if_arch x86
-                        sys_trap sys.SYS_FSTAT
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_FSTAT
-                    end
+                    sys_trap sys.SYS_FSTAT
                     if res >=s 0 then
                         a0 = mem32[stack + frame.st + sys.LinuxStat.st_mode]
                         movi @a1, sys.S_IFMT
@@ -3580,11 +3575,7 @@ _sysfont_is_reg_file:
                         end
                     end
                     a0 = fd
-                    if_arch x86
-                        sys_trap sys.SYS_CLOSE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_CLOSE
-                    end
+                    sys_trap sys.SYS_CLOSE
                 end
             end
             res = ok
@@ -4050,11 +4041,7 @@ _sysfont_try_fc_file:
                     ok = res
                     a0 = mem64[stack + frame.m_addr]
                     a1 = mem64[stack + frame.m_len]
-                    if_arch x86
-                        sys_trap sys.SYS_MUNMAP
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_MUNMAP
-                    end
+                    sys_trap sys.SYS_MUNMAP
                     if ok == 1 then
                         a0 = envp
                         addr_stack @a1, frame.fam
@@ -4796,11 +4783,10 @@ scan_confd:
                                 movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
                                 if_arch x86
                                     xor r10d, r10d
-                                    sys_trap sys.SYS_OPENAT
                                 elseif_arch aarch64
                                     mov @a3, 0
-                                    sys_trap sys.SYS_OPENAT
                                 end
+                                sys_trap sys.SYS_OPENAT
                                 if res <s 0 then
                                     res = 0
                                     break
@@ -4886,11 +4872,7 @@ scan_confd:
 
                                 // Close dirfd
                                 a0 = dirfd
-                                if_arch x86
-                                    sys_trap sys.SYS_CLOSE
-                                elseif_arch aarch64
-                                    sys_trap sys.SYS_CLOSE
-                                end
+                                sys_trap sys.SYS_CLOSE
 
                                 if has_best == 0 then
                                     res = 0
@@ -4928,11 +4910,7 @@ scan_confd:
                                             nread = res
                                             a0 = mem64[stack + frame.m_addr]
                                             a1 = mem64[stack + frame.m_len]
-                                            if_arch x86
-                                                sys_trap sys.SYS_MUNMAP
-                                            elseif_arch aarch64
-                                                sys_trap sys.SYS_MUNMAP
-                                            end
+                                            sys_trap sys.SYS_MUNMAP
                                             if nread == 1 then
                                                 a0 = 1
                                                 mem64[stack + frame.found_v] = a0
@@ -5316,11 +5294,7 @@ resolve:
                                         idx = res
                                         a0 = mem64[stack + frame.m_addr]
                                         a1 = mem64[stack + frame.m_len]
-                                        if_arch x86
-                                            sys_trap sys.SYS_MUNMAP
-                                        elseif_arch aarch64
-                                            sys_trap sys.SYS_MUNMAP
-                                        end
+                                        sys_trap sys.SYS_MUNMAP
                                         if idx == 1 then
                                             a0 = envp
                                             addr_stack @a1, frame.fam_buf
@@ -6161,20 +6135,15 @@ _sysfont_read_file_meta:
                     movi @a2, sys.O_RDONLY | sys.O_NONBLOCK | sys.O_CLOEXEC
                     if_arch x86
                         xor r10d, r10d
-                        sys_trap sys.SYS_OPENAT
                     elseif_arch aarch64
                         mov @a3, 0
-                        sys_trap sys.SYS_OPENAT
                     end
+                    sys_trap sys.SYS_OPENAT
                     if res >=s 0 then
                         fd = res
                         a0 = fd
                         addr_stack @a1, frame.st
-                        if_arch x86
-                            sys_trap sys.SYS_FSTAT
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_FSTAT
-                        end
+                        sys_trap sys.SYS_FSTAT
                         if res >=s 0 then
                             a0 = mem32[stack + frame.st + sys.LinuxStat.st_mode]
                             movi @a1, sys.S_IFMT
@@ -6400,11 +6369,7 @@ _sysfont_read_file_meta:
                             end
                         end
                         a0 = fd
-                        if_arch x86
-                            sys_trap sys.SYS_CLOSE
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_CLOSE
-                        end
+                        sys_trap sys.SYS_CLOSE
                     end
                 end
             end

@@ -71,11 +71,7 @@ region text
         do
             let ep_flags @ abi.arg0
             ep_flags:32 = ep_flags:32
-            if_arch aarch64
-                sys_trap sys.SYS_EPOLL_CREATE1
-            elseif_arch x86
-                sys_trap sys.SYS_EPOLL_CREATE1
-            end
+            sys_trap sys.SYS_EPOLL_CREATE1
             ret
         end
 
@@ -94,12 +90,11 @@ region text
                     str wzr, [@ev_ptr, 4]
                     str @user_data, [@ev_ptr, 8]
                     mov x3, @ev_ptr
-                    sys_trap sys.SYS_EPOLL_CTL
                 elseif_arch x86
                     mov qword [@ev_ptr + 4], @user_data
                     // @ev_ptr is abi.t0 == r10 (4th Linux x86-64 syscall arg)
-                    sys_trap sys.SYS_EPOLL_CTL
                 end
+                sys_trap sys.SYS_EPOLL_CTL
             end
             ret
         end
@@ -136,12 +131,11 @@ region text
                 addr_stack @out, frame.kbuf
                 sigmask = 0
                 sigsz = 8
-                if_arch aarch64
-                    sys_trap sys.SYS_EPOLL_PWAIT
-                elseif_arch x86
+                if_arch x86
                     mov r10, @timeout
-                    sys_trap sys.SYS_EPOLL_PWAIT
+                elseif_arch aarch64
                 end
+                sys_trap sys.SYS_EPOLL_PWAIT
 
                 // Preserve return count in max_ev (arg2) while unpacking
                 max_ev = result
@@ -181,11 +175,7 @@ region text
             frame locals(ts: sys.Timespec), align 16
                 clk_id = sys.CLOCK_MONOTONIC
                 addr_stack @ts_ptr, frame.ts
-                if_arch aarch64
-                    sys_trap sys.SYS_CLOCK_GETTIME
-                elseif_arch x86
-                    sys_trap sys.SYS_CLOCK_GETTIME
-                end
+                sys_trap sys.SYS_CLOCK_GETTIME
 
                 if result == 0 then
                     sec = mem64[stack + frame.ts + sys.Timespec.tv_sec]

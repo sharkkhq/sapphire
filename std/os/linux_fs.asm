@@ -285,10 +285,9 @@ pread64:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_PREAD64
         elseif_arch aarch64
-            sys_trap sys.SYS_PREAD64
         end
+        sys_trap sys.SYS_PREAD64
         ret
     end
 
@@ -297,76 +296,51 @@ pwrite64:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_PWRITE64
         elseif_arch aarch64
-            sys_trap sys.SYS_PWRITE64
         end
+        sys_trap sys.SYS_PWRITE64
         ret
     end
 
 // lseek(arg0=fd, arg1=off, arg2=whence) -> ret0=new offset or -errno
 lseek:
     do
-        if_arch x86
-            sys_trap sys.SYS_LSEEK
-        elseif_arch aarch64
-            sys_trap sys.SYS_LSEEK
-        end
+        sys_trap sys.SYS_LSEEK
         ret
     end
 
 // fsync(arg0=fd) -> ret0=0 or -errno
 fsync:
     do
-        if_arch x86
-            sys_trap sys.SYS_FSYNC
-        elseif_arch aarch64
-            sys_trap sys.SYS_FSYNC
-        end
+        sys_trap sys.SYS_FSYNC
         ret
     end
 
 // fdatasync(arg0=fd) -> ret0=0 or -errno
 fdatasync:
     do
-        if_arch x86
-            sys_trap sys.SYS_FDATASYNC
-        elseif_arch aarch64
-            sys_trap sys.SYS_FDATASYNC
-        end
+        sys_trap sys.SYS_FDATASYNC
         ret
     end
 
 // getdents64(arg0=fd, arg1=buf, arg2=len) -> ret0=bytes read or -errno
 getdents64:
     do
-        if_arch x86
-            sys_trap sys.SYS_GETDENTS64
-        elseif_arch aarch64
-            sys_trap sys.SYS_GETDENTS64
-        end
+        sys_trap sys.SYS_GETDENTS64
         ret
     end
 
 // mkdirat(arg0=dirfd, arg1=path, arg2=mode) -> ret0=0 or -errno
 mkdirat:
     do
-        if_arch x86
-            sys_trap sys.SYS_MKDIRAT
-        elseif_arch aarch64
-            sys_trap sys.SYS_MKDIRAT
-        end
+        sys_trap sys.SYS_MKDIRAT
         ret
     end
 
 // unlinkat(arg0=dirfd, arg1=path, arg2=flags) -> ret0=0 or -errno
 unlinkat:
     do
-        if_arch x86
-            sys_trap sys.SYS_UNLINKAT
-        elseif_arch aarch64
-            sys_trap sys.SYS_UNLINKAT
-        end
+        sys_trap sys.SYS_UNLINKAT
         ret
     end
 
@@ -375,43 +349,30 @@ renameat2:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_RENAMEAT2
         elseif_arch aarch64
-            sys_trap sys.SYS_RENAMEAT2
         end
+        sys_trap sys.SYS_RENAMEAT2
         ret
     end
 
 // getcwd(arg0=buf, arg1=size) -> ret0=bytes written (incl NUL) or -errno
 getcwd:
     do
-        if_arch x86
-            sys_trap sys.SYS_GETCWD
-        elseif_arch aarch64
-            sys_trap sys.SYS_GETCWD
-        end
+        sys_trap sys.SYS_GETCWD
         ret
     end
 
 // chdir(arg0=path) -> ret0=0 or -errno
 chdir:
     do
-        if_arch x86
-            sys_trap sys.SYS_CHDIR
-        elseif_arch aarch64
-            sys_trap sys.SYS_CHDIR
-        end
+        sys_trap sys.SYS_CHDIR
         ret
     end
 
 // pipe2(arg0=fds, arg1=flags) -> ret0=0 or -errno
 pipe2:
     do
-        if_arch x86
-            sys_trap sys.SYS_PIPE2
-        elseif_arch aarch64
-            sys_trap sys.SYS_PIPE2
-        end
+        sys_trap sys.SYS_PIPE2
         ret
     end
 
@@ -420,10 +381,9 @@ readlinkat:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_READLINKAT
         elseif_arch aarch64
-            sys_trap sys.SYS_READLINKAT
         end
+        sys_trap sys.SYS_READLINKAT
         ret
     end
 
@@ -432,21 +392,16 @@ openat2:
     do
         if_arch x86
             mov r10, rcx
-            sys_trap sys.SYS_OPENAT2
         elseif_arch aarch64
-            sys_trap sys.SYS_OPENAT2
         end
+        sys_trap sys.SYS_OPENAT2
         ret
     end
 
 // flock(arg0=fd, arg1=op) -> ret0=0 or -errno
 flock:
     do
-        if_arch x86
-            sys_trap sys.SYS_FLOCK
-        elseif_arch aarch64
-            sys_trap sys.SYS_FLOCK
-        end
+        sys_trap sys.SYS_FLOCK
         ret
     end
 
@@ -491,11 +446,10 @@ file_exists:
         a2 = 0
         if_arch x86
             xor r10d, r10d
-            sys_trap sys.SYS_FACCESSAT
         elseif_arch aarch64
             mov @a3, 0
-            sys_trap sys.SYS_FACCESSAT
         end
+        sys_trap sys.SYS_FACCESSAT
         if res == 0 then
             res = 1
         else
@@ -518,11 +472,10 @@ read_file_buf:
             a2 = sys.O_RDONLY
             if_arch x86
                 xor r10d, r10d
-                sys_trap sys.SYS_OPENAT
             elseif_arch aarch64
                 mov @a3, 0
-                sys_trap sys.SYS_OPENAT
             end
+            sys_trap sys.SYS_OPENAT
             if res >=s 0 then
                 fd = res
                 total = 0
@@ -533,11 +486,7 @@ read_file_buf:
                     a1 += total
                     a2 = cap
                     a2 -= total
-                    if_arch x86
-                        sys_trap sys.SYS_READ
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_READ
-                    end
+                    sys_trap sys.SYS_READ
                     if res >s 0 then
                         total += res
                     elseif res == 0 then
@@ -555,11 +504,7 @@ read_file_buf:
                         a0 = fd
                         addr_stack @a1, frame.probe
                         a2 = 1
-                        if_arch x86
-                            sys_trap sys.SYS_READ
-                        elseif_arch aarch64
-                            sys_trap sys.SYS_READ
-                        end
+                        sys_trap sys.SYS_READ
                     until res ~= neg_eintr
                     if res >s 0 then
                         total = -sys.ENOSPC
@@ -568,11 +513,7 @@ read_file_buf:
                     end
                 end
                 a0 = fd
-                if_arch x86
-                    sys_trap sys.SYS_CLOSE
-                elseif_arch aarch64
-                    sys_trap sys.SYS_CLOSE
-                end
+                sys_trap sys.SYS_CLOSE
                 res = total
             end
         end
@@ -593,11 +534,10 @@ write_file_all:
             a2 = sys.O_WRCREAT
             if_arch x86
                 mov r10d, 0x1a4
-                sys_trap sys.SYS_OPENAT
             elseif_arch aarch64
                 mov @a3, 0x1a4
-                sys_trap sys.SYS_OPENAT
             end
+            sys_trap sys.SYS_OPENAT
             if res >=s 0 then
                 fd = res
                 err = 0
@@ -606,11 +546,7 @@ write_file_all:
                     a0 = fd
                     a1 = cur
                     a2 = rem
-                    if_arch x86
-                        sys_trap sys.SYS_WRITE
-                    elseif_arch aarch64
-                        sys_trap sys.SYS_WRITE
-                    end
+                    sys_trap sys.SYS_WRITE
                     if res >s 0 then
                         cur += res
                         rem -= res
@@ -625,11 +561,7 @@ write_file_all:
                     end
                 end
                 a0 = fd
-                if_arch x86
-                    sys_trap sys.SYS_CLOSE
-                elseif_arch aarch64
-                    sys_trap sys.SYS_CLOSE
-                end
+                sys_trap sys.SYS_CLOSE
                 if err ~= 0 then
                     res = err
                 else
@@ -662,22 +594,17 @@ mmap_file_ro:
             movi @a2, sys.O_RDONLY | sys.O_CLOEXEC | sys.O_NONBLOCK
             if_arch x86
                 xor r10d, r10d
-                sys_trap sys.SYS_OPENAT
             elseif_arch aarch64
                 mov @a3, 0
-                sys_trap sys.SYS_OPENAT
             end
+            sys_trap sys.SYS_OPENAT
             if res <s 0 then
                 out_addr = res
             else
                 fd = res
                 a0 = fd
                 addr_stack @a1, frame.st
-                if_arch x86
-                    sys_trap sys.SYS_FSTAT
-                elseif_arch aarch64
-                    sys_trap sys.SYS_FSTAT
-                end
+                sys_trap sys.SYS_FSTAT
                 if res <s 0 then
                     out_addr = res
                 else
@@ -710,11 +637,10 @@ mmap_file_ro:
                                     a5 = 0
                                     if_arch x86
                                         mov r10d, sys.MAP_PRIVATE
-                                        sys_trap sys.SYS_MMAP
                                     elseif_arch aarch64
                                         mov @a3, sys.MAP_PRIVATE
-                                        sys_trap sys.SYS_MMAP
                                     end
+                                    sys_trap sys.SYS_MMAP
                                     out_addr = res
                                     if out_addr <s 0 then
                                         out_len = 0
@@ -725,11 +651,7 @@ mmap_file_ro:
                     end
                 end
                 a0 = fd
-                if_arch x86
-                    sys_trap sys.SYS_CLOSE
-                elseif_arch aarch64
-                    sys_trap sys.SYS_CLOSE
-                end
+                sys_trap sys.SYS_CLOSE
             end
             res = out_addr
             res1 = out_len
@@ -756,11 +678,7 @@ dir_walk_close:
                         a0 += frames
                         a0 = mem32[a0 + DirWalkFrame.dirfd]
                         if a0:32 >=s 0 then
-                            if_arch x86
-                                sys_trap sys.SYS_CLOSE
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_CLOSE
-                            end
+                            sys_trap sys.SYS_CLOSE
                         end
                     end
                 end
@@ -887,11 +805,10 @@ dir_walk_init:
                                     movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
                                     if_arch x86
                                         xor r10d, r10d
-                                        sys_trap sys.SYS_OPENAT
                                     elseif_arch aarch64
                                         mov @a3, 0
-                                        sys_trap sys.SYS_OPENAT
                                     end
+                                    sys_trap sys.SYS_OPENAT
                                     if res >=s 0 then
                                         mem32[frames_p + DirWalkFrame.dirfd] = res:32
                                         mem32[frames_p + DirWalkFrame.path_len] = root_len:32
@@ -956,20 +873,12 @@ dir_walk_next:
                             a0 = cur_fd
                             a1 = mem64[w + DirWalker.dent_buf]
                             a2 = mem32[w + DirWalker.dent_cap]
-                            if_arch x86
-                                sys_trap sys.SYS_GETDENTS64
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_GETDENTS64
-                            end
+                            sys_trap sys.SYS_GETDENTS64
                             a3 = -sys.EINTR
                         until res ~= a3
                         if res == 0 then
                             a0 = cur_fd
-                            if_arch x86
-                                sys_trap sys.SYS_CLOSE
-                            elseif_arch aarch64
-                                sys_trap sys.SYS_CLOSE
-                            end
+                            sys_trap sys.SYS_CLOSE
                             a0 = mem64[stack + frame.cur_depth]
                             a0 -= 1
                             mem32[w + DirWalker.depth] = a0:32
@@ -1102,11 +1011,10 @@ dir_walk_next:
                             movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_NOFOLLOW | sys.O_CLOEXEC
                             if_arch x86
                                 xor r10d, r10d
-                                sys_trap sys.SYS_OPENAT
                             elseif_arch aarch64
                                 mov @a3, 0
-                                sys_trap sys.SYS_OPENAT
                             end
+                            sys_trap sys.SYS_OPENAT
                             if res >=s 0 then
                                 prefix_len = res
                                 a0 = mem64[stack + frame.dtype]
@@ -1120,11 +1028,7 @@ dir_walk_next:
                                     a0 = cur_fd
                                     a1 = d_off
                                     a2 = sys.SEEK_SET
-                                    if_arch x86
-                                        sys_trap sys.SYS_LSEEK
-                                    elseif_arch aarch64
-                                        sys_trap sys.SYS_LSEEK
-                                    end
+                                    sys_trap sys.SYS_LSEEK
                                 end
                                 a0 = 0
                                 mem32[w + DirWalker.dent_pos] = a0:32

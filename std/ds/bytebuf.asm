@@ -797,10 +797,9 @@ init_mmap:
             a5 = 0
             if_arch x86
                 mov r10, rcx
-                sys_trap sys.SYS_MMAP
             elseif_arch aarch64
-                sys_trap sys.SYS_MMAP
             end
+            sys_trap sys.SYS_MMAP
 
             movi @t0, -4095
             if out >=u t0 then
@@ -891,12 +890,11 @@ ensure_capacity_mmap:
             if_arch x86
                 mov r10d, sys.MREMAP_MAYMOVE
                 xor r8d, r8d
-                sys_trap sys.SYS_MREMAP
             elseif_arch aarch64
                 mov @a3, sys.MREMAP_MAYMOVE
                 mov @a4, 0
-                sys_trap sys.SYS_MREMAP
             end
+            sys_trap sys.SYS_MREMAP
 
             movi @t0, -4095
             if out >=u t0 then
@@ -988,11 +986,7 @@ destroy_mmap:
             bb = bb_in
             a0 = t0
             a1 = t1
-            if_arch x86
-                sys_trap sys.SYS_MUNMAP
-            elseif_arch aarch64
-                sys_trap sys.SYS_MUNMAP
-            end
+            sys_trap sys.SYS_MUNMAP
 
             movi @t0, -4095
             if out >=u t0 then

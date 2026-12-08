@@ -266,11 +266,7 @@ region text, align=16
 // exit(arg0=code) — terminates ONLY the calling thread (SYS_EXIT, not SYS_EXIT_GROUP)
 exit:
     do
-        if_arch x86
-            sys_trap sys.SYS_EXIT
-        elseif_arch aarch64
-            sys_trap sys.SYS_EXIT
-        end
+        sys_trap sys.SYS_EXIT
     end
 
 // _thread_trampoline — internal noreturn entry for newly cloned child threads.
@@ -297,11 +293,7 @@ _thread_trampoline:
 // self() -> ret0=tid (Linux kernel thread ID via SYS_GETTID)
 self:
     do
-        if_arch x86
-            sys_trap sys.SYS_GETTID
-        elseif_arch aarch64
-            sys_trap sys.SYS_GETTID
-        end
+        sys_trap sys.SYS_GETTID
         ret
     end
 
@@ -399,11 +391,10 @@ join:
                 a1 = sys.FUTEX_WAIT
                 if_arch x86
                     xor r10d, r10d
-                    sys_trap sys.SYS_FUTEX
                 elseif_arch aarch64
                     mov @a3, 0
-                    sys_trap sys.SYS_FUTEX
                 end
+                sys_trap sys.SYS_FUTEX
 
                 // Continue on 0, -EAGAIN, -EINTR; surface fatal errors (e.g., -EINVAL, -EFAULT)
                 if res <s 0 then

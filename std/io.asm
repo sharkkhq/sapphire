@@ -153,11 +153,7 @@ writer_flush:
                     a1 = buf
                     a1 += off
                     a2 = rem
-                    if_arch aarch64
-                        sys_trap lsys.SYS_WRITE
-                    elseif_arch x86
-                        sys_trap lsys.SYS_WRITE
-                    end
+                    sys_trap lsys.SYS_WRITE
 
                     if res <s 0 then
                         tmp = res
@@ -298,11 +294,7 @@ writer_write:
                             a1 = src
                             a1 += off
                             a2 = rem
-                            if_arch aarch64
-                                sys_trap lsys.SYS_WRITE
-                            elseif_arch x86
-                                sys_trap lsys.SYS_WRITE
-                            end
+                            sys_trap lsys.SYS_WRITE
 
                             if res <s 0 then
                                 dst = res
@@ -459,11 +451,7 @@ reader_read:
                     a0 = mem64[br + BufReader.fd]
                     a1 = mem64[br + BufReader.buf]
                     a2 = mem64[br + BufReader.cap]
-                    if_arch aarch64
-                        sys_trap lsys.SYS_READ
-                    elseif_arch x86
-                        sys_trap lsys.SYS_READ
-                    end
+                    sys_trap lsys.SYS_READ
                     buf = 1
                     if res <s 0 then
                         b = res
@@ -529,11 +517,7 @@ reader_read_line:
                         a0 = mem64[br + BufReader.fd]
                         a1 = mem64[br + BufReader.buf]
                         a2 = mem64[br + BufReader.cap]
-                        if_arch aarch64
-                            sys_trap lsys.SYS_READ
-                        elseif_arch x86
-                            sys_trap lsys.SYS_READ
-                        end
+                        sys_trap lsys.SYS_READ
                         b = 1
                         if res <s 0 then
                             tmp = res

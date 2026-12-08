@@ -230,11 +230,10 @@ open:
             a2 = sys.O_RDWR | sys.O_CREAT
             if_arch x86
                 mov r10d, 0x1a4
-                sys_trap sys.SYS_OPENAT
             elseif_arch aarch64
                 mov @a3, 0x1a4
-                sys_trap sys.SYS_OPENAT
             end
+            sys_trap sys.SYS_OPENAT
             if res <s 0 then
                 goto .wo_done
             end
@@ -248,11 +247,7 @@ open:
             if res <s 0 then
                 t0 = res
                 a0 = fd
-                if_arch x86
-                    sys_trap sys.SYS_CLOSE
-                elseif_arch aarch64
-                    sys_trap sys.SYS_CLOSE
-                end
+                sys_trap sys.SYS_CLOSE
                 res = t0
                 goto .wo_done
             end
@@ -621,11 +616,7 @@ recover:
                 // Truncate corrupt/incomplete tail
                 a0 = mem64[stack + frame.fd]
                 a1 = off
-                if_arch x86
-                    sys_trap sys.SYS_FTRUNCATE
-                elseif_arch aarch64
-                    sys_trap sys.SYS_FTRUNCATE
-                end
+                sys_trap sys.SYS_FTRUNCATE
                 if res <s 0 then
                     goto .wrec_done
                 end
@@ -659,11 +650,7 @@ close:
         t1 = -1
         mem64[a0 + Wal.fd] = t1
         a0 = t0
-        if_arch x86
-            sys_trap sys.SYS_CLOSE
-        elseif_arch aarch64
-            sys_trap sys.SYS_CLOSE
-        end
+        sys_trap sys.SYS_CLOSE
         ret
     end
 
