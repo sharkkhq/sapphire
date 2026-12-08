@@ -219,10 +219,9 @@ end
 region text, align=16
 // ---- Live Single-Step Audit Recorder (_live_rec_start / _live_rec_step / _live_rec_stop) ----
 _live_rec_start:
-    push rbx
-    push r12
-    sub rsp, 128                    // [rsp+0..63]=KtrWriterCfg
-    mov r12, rdi                    // out_ktr_path cstr
+    frame save rbx, r12, locals(cfg: u8[128]), align 16
+        // [rsp+0..63]=KtrWriterCfg
+        mov r12, rdi                    // out_ktr_path cstr
 
     cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
     jne .lrs_err
@@ -338,22 +337,16 @@ _live_rec_start:
     mov rdi, qword [rbx + aud.AuditState.ktr_file + kio.KtrLinuxFile.fd]
     call linux.close
 .lrs_err:
-    mov rax, -1
-.lrs_out:
-    add rsp, 128
-    pop r12
-    pop rbx
+        mov rax, -1
+    .lrs_out:
+    end
     ret
 
 // _live_rec_step() -> rax = stop_reason from ptc.step_one
 _live_rec_step:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 240                    // [rsp+0..63]=KtrEvent, [rsp+64..95]=X86DecodeCtx, [rsp+96..127]=AuditWriteDesc[2], [rsp+128..143]=insn_bytes, [rsp+144]=step_hdr_off, [rsp+152]=writes_cnt, [rsp+160]=delta_cnt, [rsp+168]=stop_reason
-    lea rbx, [st.g_audit_arena]
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[240]), align 16
+        // [rsp+0..63]=KtrEvent, [rsp+64..95]=X86DecodeCtx, [rsp+96..127]=AuditWriteDesc[2], [rsp+128..143]=insn_bytes, [rsp+144]=step_hdr_off, [rsp+152]=writes_cnt, [rsp+160]=delta_cnt, [rsp+168]=stop_reason
+        lea rbx, [st.g_audit_arena]
 
     // Snapshot pre-step regs from g_ctx
     mov edi, dword [rbx + aud.AuditState.pid]
@@ -571,78 +564,69 @@ _live_rec_step:
     inc qword [rbx + aud.AuditState.step_idx]
 
 .lrs_done:
-    mov rax, qword [rsp + 168]
-    add rsp, 240
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        mov rax, qword [rsp + 168]
+    end
     ret
 
 _live_rec_stop:
-    push rbx
-    cmp dword [st.g_live_rec_active], 0
-    je .lrst_none
-    lea rbx, [st.g_audit_arena]
-    mov rdi, rbx
-    call aud.audit_flush_deltas
-    lea rdi, [rbx + aud.AuditState.ktr_writer]
-    call ktrw.finish
-    mov rdi, qword [rbx + aud.AuditState.ktr_file + kio.KtrLinuxFile.fd]
-    call linux.close
-    mov dword [st.g_live_rec_active], 0
+    frame save rbx, align 16
+        cmp dword [st.g_live_rec_active], 0
+        je .lrst_none
+        lea rbx, [st.g_audit_arena]
+        mov rdi, rbx
+        call aud.audit_flush_deltas
+        lea rdi, [rbx + aud.AuditState.ktr_writer]
+        call ktrw.finish
+        mov rdi, qword [rbx + aud.AuditState.ktr_file + kio.KtrLinuxFile.fd]
+        call linux.close
+        mov dword [st.g_live_rec_active], 0
 
-    lea rdi, [s_rec_stop_ok]
-    call io.write_cstr
-    mov rdi, qword [rbx + aud.AuditState.step_idx]
-    call io.write_dec64
-    lea rdi, [s_sp_file]
-    call io.write_cstr
-    lea rdi, [st.g_live_rec_path]
-    call io.write_cstr
-    call io.write_nl
+        lea rdi, [s_rec_stop_ok]
+        call io.write_cstr
+        mov rdi, qword [rbx + aud.AuditState.step_idx]
+        call io.write_dec64
+        lea rdi, [s_sp_file]
+        call io.write_cstr
+        lea rdi, [st.g_live_rec_path]
+        call io.write_cstr
+        call io.write_nl
 
-    // Automatically open recorded trace into g_rev_sess at final step
-    cmp dword [st.g_rev_open], 0
-    je .lrst_open
-    lea rdi, [st.g_rev_sess]
-    call ctrl.close
-    mov dword [st.g_rev_open], 0
-.lrst_open:
-    lea rdi, [st.g_rev_sess]
-    lea rsi, [st.g_live_rec_path]
-    lea rdx, [st.g_rev_arena]
-    mov ecx, ctrl.CTRL_MIN_ARENA
-    call ctrl.open
-    test rax, rax
-    js .lrst_ok
-    mov dword [st.g_rev_open], 1
-    mov rsi, qword [st.g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.total_steps]
-    test rsi, rsi
-    jz .lrst_ok
-    dec rsi
-    lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
-    call rev.goto_step
-.lrst_ok:
-    xor eax, eax
-    pop rbx
-    ret
-.lrst_none:
-    lea rdi, [s_rec_not_active]
-    call io.write_cstr
-    xor eax, eax
-    pop rbx
+        // Automatically open recorded trace into g_rev_sess at final step
+        cmp dword [st.g_rev_open], 0
+        je .lrst_open
+        lea rdi, [st.g_rev_sess]
+        call ctrl.close
+        mov dword [st.g_rev_open], 0
+    .lrst_open:
+        lea rdi, [st.g_rev_sess]
+        lea rsi, [st.g_live_rec_path]
+        lea rdx, [st.g_rev_arena]
+        mov ecx, ctrl.CTRL_MIN_ARENA
+        call ctrl.open
+        test rax, rax
+        js .lrst_ok
+        mov dword [st.g_rev_open], 1
+        mov rsi, qword [st.g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.total_steps]
+        test rsi, rsi
+        jz .lrst_ok
+        dec rsi
+        lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
+        call rev.goto_step
+        jmp .lrst_ok
+    .lrst_none:
+        lea rdi, [s_rec_not_active]
+        call io.write_cstr
+    .lrst_ok:
+        xor eax, eax
+    end
     ret
 
 // ---- Replay / Record / Reverse / RR Commands ----
 cmd_record:
-    push rbx
-    push r12
-    push r13
-    sub rsp, 128                    // [rsp+0..63]=AuditCfg, [rsp+64..119]=AuditStats
-    mov r12, rdi
-    mov r13, rsi
+    frame save rbx, r12, r13, locals(buf: u8[128]), align 16
+        // [rsp+0..63]=AuditCfg, [rsp+64..119]=AuditStats
+        mov r12, rdi
+        mov r13, rsi
     call clip.next_tok
     test rdx, rdx
     jz .rec_usage
@@ -761,11 +745,8 @@ cmd_record:
     lea rdi, [s_rec_err]
     call io.write_cstr
 .rec_ok:
-    xor eax, eax
-    add rsp, 128
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_open:
@@ -804,9 +785,9 @@ cmd_open:
     ret
 
 cmd_rsi:
-    push rbx
-    sub rsp, 56                     // [rsp+0..47]=TargetStopInfo
-    mov ebx, 1
+    frame save rbx, locals(stop_info: u8[56]), align 16
+        // [rsp+0..47]=TargetStopInfo
+        mov ebx, 1
     call clip.next_tok
     test rdx, rdx
     jz .rsi_go
@@ -868,14 +849,14 @@ cmd_rsi:
     lea rdi, [s_rev_err]
     call io.write_cstr
 .rsi_ok:
-    xor eax, eax
-    add rsp, 56
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_rc:
-    sub rsp, 64                     // [rsp+0..47]=TargetStopInfo, [rsp+48]=reason, [rsp+56]=bp_id
-    lea rax, [st.g_rsp_ops]
+    frame locals(buf: u8[64]), align 16
+        // [rsp+0..47]=TargetStopInfo, [rsp+48]=reason, [rsp+56]=bp_id
+        lea rax, [st.g_rsp_ops]
     cmp qword [st.g_target + ct.TargetHandle.ops], rax
     jne .rc_local
     cmp dword [st.g_rev_open], 0
@@ -924,13 +905,14 @@ cmd_rc:
     lea rdi, [s_rev_err]
     call io.write_cstr
 .rc_ok:
-    xor eax, eax
-    add rsp, 64
+        xor eax, eax
+    end
     ret
 
 cmd_last_write:
-    sub rsp, 80                     // [rsp+0..63]=KtrEvent, [rsp+64]=out_step_u64
-    cmp dword [st.g_rev_open], 0
+    frame locals(buf: u8[80]), align 16
+        // [rsp+0..63]=KtrEvent, [rsp+64]=out_step_u64
+        cmp dword [st.g_rev_open], 0
     je .lw_no_tr
     call clip.next_tok
     test rdx, rdx
@@ -975,8 +957,8 @@ cmd_last_write:
     lea rdi, [s_rev_err]
     call io.write_cstr
 .lw_ok:
-    xor eax, eax
-    add rsp, 80
+        xor eax, eax
+    end
     ret
 
 cmd_goto:
@@ -1042,42 +1024,40 @@ cmd_when:
     ret
 
 cmd_verify:
-    sub rsp, 32
-    cmp dword [st.g_rev_open], 0
-    je .vf_no_tr
-    lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
-    mov rsi, qword [st.g_rev_sess + ctrl.RevSession.oracle_buf]
-    mov rdx, qword [st.g_rev_sess + ctrl.RevSession.oracle_cap]
-    xor ecx, ecx
-    mov r8, rsp
-    call ver.verify_roundtrip
-    test rax, rax
-    js .vf_fail
-    mov qword [rsp + 24], rax
-    lea rdi, [s_verify_ok]
-    call io.write_cstr
-    mov rdi, qword [rsp + 24]
-    call io.write_dec64
-    call io.write_nl
-    jmp .vf_ok
-.vf_no_tr:
-    lea rdi, [s_no_rev_trace]
-    call io.write_cstr
-    jmp .vf_ok
-.vf_fail:
-    lea rdi, [s_verify_fail]
-    call io.write_cstr
-.vf_ok:
-    xor eax, eax
-    add rsp, 32
+    frame locals(buf: u8[32]), align 16
+        cmp dword [st.g_rev_open], 0
+        je .vf_no_tr
+        lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
+        mov rsi, qword [st.g_rev_sess + ctrl.RevSession.oracle_buf]
+        mov rdx, qword [st.g_rev_sess + ctrl.RevSession.oracle_cap]
+        xor ecx, ecx
+        mov r8, rsp
+        call ver.verify_roundtrip
+        test rax, rax
+        js .vf_fail
+        mov qword [rsp + 24], rax
+        lea rdi, [s_verify_ok]
+        call io.write_cstr
+        mov rdi, qword [rsp + 24]
+        call io.write_dec64
+        call io.write_nl
+        jmp .vf_ok
+    .vf_no_tr:
+        lea rdi, [s_no_rev_trace]
+        call io.write_cstr
+        jmp .vf_ok
+    .vf_fail:
+        lea rdi, [s_verify_fail]
+        call io.write_cstr
+    .vf_ok:
+        xor eax, eax
+    end
     ret
 
 // ---- RR (Native Replay) Command ----
 cmd_rr:
-    push rbx
-    push r12
-    push r13
-    lea rdx, [st.g_sub_argv]
+    frame save rbx, r12, r13, align 16
+        lea rdx, [st.g_sub_argv]
     mov ecx, 30
     lea r8, [st.g_sub_strbuf]
     mov r9d, 4096
@@ -1175,21 +1155,15 @@ cmd_rr:
     lea rdi, [s_rr_usage]
     call io.write_cstr
 .rr_ok:
-    xor eax, eax
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 // ---- Perf Command (perf stat|report|export) ----
 cmd_perf:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 64                     // [rsp+0]=core_only, [rsp+8]=wstatus, [rsp+16]=in_ktr, [rsp+24]=dfg_path, [rsp+32]=bin_path
-    lea rdx, [st.g_sub_argv]
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[64]), align 16
+        // [rsp+0]=core_only, [rsp+8]=wstatus, [rsp+16]=in_ktr, [rsp+24]=dfg_path, [rsp+32]=bin_path
+        lea rdx, [st.g_sub_argv]
     mov ecx, 30
     lea r8, [st.g_sub_strbuf]
     mov r9d, 4096
@@ -1350,22 +1324,14 @@ cmd_perf:
     lea rdi, [s_perf_err]
     call io.write_cstr
 .pf_ok:
-    xor eax, eax
-    add rsp, 64
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 // ---- Diff Command (diff record-x64|record-a64|align|trace|gpu|report) ----
 cmd_diff:
-    push rbx
-    push r12
-    push r13
-    sub rsp, 32
-    lea rdx, [st.g_sub_argv]
+    frame save rbx, r12, r13, locals(buf: u8[32]), align 16
+        lea rdx, [st.g_sub_argv]
     mov ecx, 30
     lea r8, [st.g_sub_strbuf]
     mov r9d, 4096
@@ -1577,21 +1543,14 @@ cmd_diff:
     lea rdi, [s_diff_err]
     call io.write_cstr
 .df_ok:
-    xor eax, eax
-    add rsp, 32
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_contract:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 64                     // [rsp+0]=args_ptr, [rsp+8]=args_end, [rsp+16]=tok_ptr, [rsp+24]=tok_len, [rsp+32]=sub_argc, [rsp+40]=sym_filter, [rsp+48]=poison
-    mov qword [rsp + 0], rdi
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[64]), align 16
+        // [rsp+0]=args_ptr, [rsp+8]=args_end, [rsp+16]=tok_ptr, [rsp+24]=tok_len, [rsp+32]=sub_argc, [rsp+40]=sym_filter, [rsp+48]=poison
+        mov qword [rsp + 0], rdi
     mov qword [rsp + 8], rsi
     mov qword [rsp + 16], rdx
     mov qword [rsp + 24], rcx
@@ -1886,14 +1845,9 @@ cmd_contract:
     lea rdi, [s_ct_err]
     call io.write_cstr
 .ct_out_ok:
-    xor eax, eax
-.ct_out:
-    add rsp, 64
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    .ct_out:
+    end
     ret
 
 end

@@ -221,55 +221,39 @@ end
 
 region text, align=16
 exec_native_cmd:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 768                // [rsp+0..63]=locals, [rsp+64..287]=UserRegsX64(216B), [rsp+288..479]=X86Insn(192B), [rsp+480..511]=scratch, [rsp+512..735]=exit_regs(216B)
-    mov rbx, rsi                // rest_ptr (args_ptr)
-    mov r13, rdx                // line_end (args_end)
-    mov r14, rcx                // tok_ptr
-    mov r15, r8                 // tok_len
-    cmp edi, NCMD_RUN
-    je .cmd_run
-    cmp edi, NCMD_ATTACH
-    je .cmd_attach
-    cmp edi, NCMD_BREAK
-    je .cmd_break
-    cmp edi, NCMD_INFO
-    je .cmd_info
-    cmp edi, NCMD_NI
-    je .cmd_ni
-    cmp edi, NCMD_UNTIL
-    je .cmd_until
-    cmp edi, NCMD_FINISH
-    je .cmd_finish
-    cmp edi, NCMD_XREGS
-    je .cmd_xregs
-    cmp edi, NCMD_MAPS
-    je .cmd_maps
-    cmp edi, NCMD_EFFECTS
-    je .cmd_effects
-    cmp edi, NCMD_SYM
-    je .cmd_sym
-    cmp edi, NCMD_LIST
-    je .cmd_list
-    cmp edi, NCMD_CONTRACT
-    je .cmd_contract
-    cmp edi, NCMD_WATCH
-    je .cmd_watch
-    cmp edi, NCMD_RWATCH
-    je .cmd_rwatch
-    cmp edi, NCMD_AWATCH
-    je .cmd_awatch
-    cmp edi, NCMD_THREAD
-    je .cmd_thread
-    cmp edi, NCMD_HANDLE
-    je .cmd_handle
-    cmp edi, NCMD_CAPS
-    je .cmd_caps
-    jmp .done
+    frame save rbx, r12, r13, r14, r15, locals(scratch: u8[768]), align 16
+        // [rsp+0..63]=locals, [rsp+64..287]=UserRegsX64(216B), [rsp+288..479]=X86Insn(192B), [rsp+480..511]=scratch, [rsp+512..735]=exit_regs(216B)
+        mov rbx, rsi                // rest_ptr (args_ptr)
+        mov r13, rdx                // line_end (args_end)
+        mov r14, rcx                // tok_ptr
+        mov r15, r8                 // tok_len
+        mov edi, edi
+        do native
+            let cmd @ rdi
+            match cmd
+            when NCMD_RUN goto .cmd_run
+            when NCMD_ATTACH goto .cmd_attach
+            when NCMD_BREAK goto .cmd_break
+            when NCMD_INFO goto .cmd_info
+            when NCMD_NI goto .cmd_ni
+            when NCMD_UNTIL goto .cmd_until
+            when NCMD_FINISH goto .cmd_finish
+            when NCMD_XREGS goto .cmd_xregs
+            when NCMD_MAPS goto .cmd_maps
+            when NCMD_EFFECTS goto .cmd_effects
+            when NCMD_SYM goto .cmd_sym
+            when NCMD_LIST goto .cmd_list
+            when NCMD_CONTRACT goto .cmd_contract
+            when NCMD_WATCH goto .cmd_watch
+            when NCMD_RWATCH goto .cmd_rwatch
+            when NCMD_AWATCH goto .cmd_awatch
+            when NCMD_THREAD goto .cmd_thread
+            when NCMD_HANDLE goto .cmd_handle
+            when NCMD_CAPS goto .cmd_caps
+            else
+                jmp .done
+            end
+        end
 
 .cmd_quit:
     mov dword [st.g_quit_flag], 1
@@ -749,12 +733,14 @@ exec_native_cmd:
     mov edi, dword [r15 + kapi.BpEntry.id]
     call io.write_dec64
     mov eax, dword [r15 + kapi.BpEntry.kind]
-    cmp eax, kapi.BP_SW
-    je .ib_sw
-    cmp eax, kapi.BP_HW_EXEC
-    je .ib_hw
-    cmp eax, kapi.BP_PERF_RANGE
-    je .ib_range
+    do native
+        let bp_kind @ rax
+        match bp_kind
+        when kapi.BP_SW goto .ib_sw
+        when kapi.BP_HW_EXEC goto .ib_hw
+        when kapi.BP_PERF_RANGE goto .ib_range
+        end
+    end
     // DR0-3 watchpoint
     lea rdi, [s_ib_watch]
     call io.write_cstr
@@ -1087,12 +1073,14 @@ exec_native_cmd:
     call io.write_cstr
 .x_no_sp:
     lea r8, [st.g_mem_buf]
-    cmp r15, 1
-    je .x_b1
-    cmp r15, 2
-    je .x_b2
-    cmp r15, 4
-    je .x_b4
+    do native
+        let elem_sz @ r15
+        match elem_sz
+        when 1 goto .x_b1
+        when 2 goto .x_b2
+        when 4 goto .x_b4
+        end
+    end
     // 8 bytes
     mov rdi, qword [r8 + r14]
     call io.write_hex64
@@ -1204,18 +1192,17 @@ exec_native_cmd:
     lea rdi, [cmn.s_sp]
     call io.write_cstr
     mov eax, dword [r15 + kapi.EffectEntry.kind]
-    cmp eax, kapi.EFFECT_SW_BP_SET
-    je .ek_sw_set
-    cmp eax, kapi.EFFECT_SW_BP_RESTORE
-    je .ek_sw_res
-    cmp eax, kapi.EFFECT_HW_BP_SET
-    je .ek_hw_set
-    cmp eax, kapi.EFFECT_HW_BP_CLEAR
-    je .ek_hw_clr
-    cmp eax, kapi.EFFECT_WATCH_SET
-    je .ek_w_set
-    cmp eax, kapi.EFFECT_WATCH_CLEAR
-    je .ek_w_clr
+    do native
+        let eff_kind @ rax
+        match eff_kind
+        when kapi.EFFECT_SW_BP_SET goto .ek_sw_set
+        when kapi.EFFECT_SW_BP_RESTORE goto .ek_sw_res
+        when kapi.EFFECT_HW_BP_SET goto .ek_hw_set
+        when kapi.EFFECT_HW_BP_CLEAR goto .ek_hw_clr
+        when kapi.EFFECT_WATCH_SET goto .ek_w_set
+        when kapi.EFFECT_WATCH_CLEAR goto .ek_w_clr
+        end
+    end
     lea rdi, [s_ek_rip]
     jmp .ek_pr
 .ek_w_set:
@@ -2009,14 +1996,16 @@ exec_native_cmd:
     call io.write_nl
     jmp .done
 .wc_err:
-    cmp edx, 1
-    je .wc_e1
-    cmp edx, 2
-    je .wc_e2
-    cmp edx, 3
-    je .wc_e3
-    cmp edx, 4
-    je .wc_e4
+    mov edx, edx
+    do native
+        let werr @ rdx
+        match werr
+        when 1 goto .wc_e1
+        when 2 goto .wc_e2
+        when 3 goto .wc_e3
+        when 4 goto .wc_e4
+        end
+    end
     lea rdi, [s_err_w_sys]
     call io.write_cstr
     jmp .done
@@ -2185,12 +2174,7 @@ exec_native_cmd:
     lea rdi, [s_err_noct]
     call io.write_cstr
 .done:
-    add rsp, 768
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+    end
     ret
 
 // ============================================================================
@@ -2198,95 +2182,51 @@ exec_native_cmd:
 // ============================================================================
 
 // ---- Thin Native-Only Command Wrappers ----
-cmd_run:
+_native_trampoline:
     mov r8, rcx
     mov rcx, rdx
     mov rdx, rsi
     mov rsi, rdi
-    mov edi, NCMD_RUN
+    mov edi, eax
     call exec_native_cmd
     xor eax, eax
     ret
+
+cmd_run:
+    mov eax, NCMD_RUN
+    jmp _native_trampoline
 
 cmd_attach:
-    mov r8, rcx
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
-    mov edi, NCMD_ATTACH
-    call exec_native_cmd
-    xor eax, eax
-    ret
+    mov eax, NCMD_ATTACH
+    jmp _native_trampoline
 
 cmd_ni:
-    mov r8, rcx
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
-    mov edi, NCMD_NI
-    call exec_native_cmd
-    xor eax, eax
-    ret
+    mov eax, NCMD_NI
+    jmp _native_trampoline
 
 cmd_until:
-    mov r8, rcx
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
-    mov edi, NCMD_UNTIL
-    call exec_native_cmd
-    xor eax, eax
-    ret
+    mov eax, NCMD_UNTIL
+    jmp _native_trampoline
 
 cmd_finish:
-    mov r8, rcx
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
-    mov edi, NCMD_FINISH
-    call exec_native_cmd
-    xor eax, eax
-    ret
+    mov eax, NCMD_FINISH
+    jmp _native_trampoline
 
 cmd_xregs:
-    mov r8, rcx
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
-    mov edi, NCMD_XREGS
-    call exec_native_cmd
-    xor eax, eax
-    ret
+    mov eax, NCMD_XREGS
+    jmp _native_trampoline
 
 cmd_effects:
-    mov r8, rcx
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
-    mov edi, NCMD_EFFECTS
-    call exec_native_cmd
-    xor eax, eax
-    ret
+    mov eax, NCMD_EFFECTS
+    jmp _native_trampoline
 
 cmd_sym:
-    mov r8, rcx
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
-    mov edi, NCMD_SYM
-    call exec_native_cmd
-    xor eax, eax
-    ret
+    mov eax, NCMD_SYM
+    jmp _native_trampoline
 
 cmd_handle:
-    mov r8, rcx
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
-    mov edi, NCMD_HANDLE
-    call exec_native_cmd
-    xor eax, eax
-    ret
+    mov eax, NCMD_HANDLE
+    jmp _native_trampoline
 
 // ============================================================================
 // Wave 4 Unified Subsystem Command Handlers

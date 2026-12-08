@@ -63,14 +63,10 @@ end
 
 region text, align=16
 cmd_regs:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 96                     // [rsp+0..63]=TargetDesc, [rsp+64]=val
-    mov r12, rdi                    // args_ptr
-    mov r13, rsi                    // args_end
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[96]), align 16
+        // [rsp+0..63]=TargetDesc, [rsp+64]=val
+        mov r12, rdi                    // args_ptr
+        mov r13, rsi                    // args_end
 
     // GPU wave selected?
     lea rdi, [st.g_gpu_ent]
@@ -238,23 +234,14 @@ cmd_regs:
     lea rdi, [cmn.s_err_notgt]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 96
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_x:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 48                     // [rsp+0]=count, [rsp+8]=elem_sz, [rsp+16]=addr, [rsp+24]=got, [rsp+32]=fault
-    mov rbx, rdi                    // args_ptr
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[48]), align 16
+        // [rsp+0]=count, [rsp+8]=elem_sz, [rsp+16]=addr, [rsp+24]=got, [rsp+32]=fault
+        mov rbx, rdi                    // args_ptr
     mov r13, rsi                    // args_end
     // tok_ptr = rdx ("x/..."), tok_len = rcx
     cmp rcx, 3
@@ -329,12 +316,14 @@ cmd_x:
     call io.write_cstr
     lea rcx, [st.g_mem_buf]
     add rcx, r14
-    cmp r12, 1
-    je .x1
-    cmp r12, 2
-    je .x2
-    cmp r12, 4
-    je .x4
+    do native
+        let elem_sz @ r12
+        match elem_sz
+        when 1 goto .x1
+        when 2 goto .x2
+        when 4 goto .x4
+        end
+    end
     mov rdi, qword [rcx]
     call io.write_hex64
     jmp .x_nx
@@ -388,23 +377,14 @@ cmd_x:
     lea rdi, [cmn.s_err_usage]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 48
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_disas:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 112                    // [rsp+0..63]=TargetDesc, [rsp+64..79]=insn_bytes, [rsp+80]=pc, [rsp+88]=count, [rsp+96]=target
-    mov r12, rdi                    // args_ptr
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[112]), align 16
+        // [rsp+0..63]=TargetDesc, [rsp+64..79]=insn_bytes, [rsp+80]=pc, [rsp+88]=count, [rsp+96]=target
+        mov r12, rdi                    // args_ptr
     mov r13, rsi                    // args_end
     mov qword [rsp + 88], 10        // default count = 10
 
@@ -575,19 +555,13 @@ cmd_disas:
     lea rdi, [cmn.s_err_notgt]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 112
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_where:
-    push rbx
-    push r12
-    sub rsp, 112                    // [rsp+0..63]=TargetDesc, [rsp+64..79]=bytes, [rsp+80]=pc
+    frame save rbx, r12, locals(buf: u8[112]), align 16
+        // [rsp+0..63]=TargetDesc, [rsp+64..79]=bytes, [rsp+80]=pc
     // GPU wave selected?
     lea rdi, [st.g_gpu_ent]
     call gent.get_selected_wave
@@ -754,10 +728,8 @@ cmd_where:
     lea rdi, [cmn.s_err_notgt]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 112
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 end

@@ -112,14 +112,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4784
+        stack_max 4792
         stack_net 0
     end
     contract cmd_assert
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4800
+        stack_max 4808
         stack_net 0
     end
     contract cmd_maps
@@ -199,52 +199,44 @@ cmd_quit:
     ret
 
 cmd_help:
-    push rbx
-    push r12
-    push r13
-    push r14
-    lea rdi, [s_help_hdr]
-    call io.write_cstr
-    xor ebx, ebx
-.tbl_lp:
-    cmp ebx, dword [st.g_cmd_reg + cmdt.CmdRegistry.table_cnt]
-    jae .done
-    mov rax, qword [st.g_cmd_reg + cmdt.CmdRegistry.tables_ptr]
-    imul rcx, rbx, cmdt.CmdTableRef.SIZE
-    mov r12, qword [rax + rcx + cmdt.CmdTableRef.descs]
-    mov r13, qword [rax + rcx + cmdt.CmdTableRef.count]
-    xor r14d, r14d
-.ent_lp:
-    cmp r14, r13
-    jae .tbl_nx
-    imul rcx, r14, cmdt.CmdDesc.SIZE
-    lea rdi, [r12 + rcx]
-    lea rsi, [st.g_dec_buf]
-    mov edx, 255
-    call cmdt.format_help_line
-    lea rdi, [st.g_dec_buf]
-    mov rsi, rax
-    call io.write_str
-    inc r14
-    jmp .ent_lp
-.tbl_nx:
-    inc ebx
-    jmp .tbl_lp
-.done:
-    xor eax, eax
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+    frame save rbx, r12, r13, r14, align 16
+        lea rdi, [s_help_hdr]
+        call io.write_cstr
+        xor ebx, ebx
+    .tbl_lp:
+        cmp ebx, dword [st.g_cmd_reg + cmdt.CmdRegistry.table_cnt]
+        jae .done
+        mov rax, qword [st.g_cmd_reg + cmdt.CmdRegistry.tables_ptr]
+        imul rcx, rbx, cmdt.CmdTableRef.SIZE
+        mov r12, qword [rax + rcx + cmdt.CmdTableRef.descs]
+        mov r13, qword [rax + rcx + cmdt.CmdTableRef.count]
+        xor r14d, r14d
+    .ent_lp:
+        cmp r14, r13
+        jae .tbl_nx
+        imul rcx, r14, cmdt.CmdDesc.SIZE
+        lea rdi, [r12 + rcx]
+        lea rsi, [st.g_dec_buf]
+        mov edx, 255
+        call cmdt.format_help_line
+        lea rdi, [st.g_dec_buf]
+        mov rsi, rax
+        call io.write_str
+        inc r14
+        jmp .ent_lp
+    .tbl_nx:
+        inc ebx
+        jmp .tbl_lp
+    .done:
+        xor eax, eax
+    end
     ret
 
 cmd_target:
-    push rbx
-    push r12
-    push r13
-    sub rsp, 336                    // [rsp+0..63]=TargetDesc, [rsp+64..319]=path_buf
-    mov r12, rdi                    // args_ptr
-    mov r13, rsi                    // args_end
+    frame save rbx, r12, r13, locals(buf: u8[336]), align 16
+        // [rsp+0..63]=TargetDesc, [rsp+64..319]=path_buf
+        mov r12, rdi                    // args_ptr
+        mov r13, rsi                    // args_end
 
     mov rdi, r12
     mov rsi, r13
@@ -470,16 +462,14 @@ cmd_target:
     lea rdi, [cmn.s_err_usage]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 336
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_cont:
-    sub rsp, 56                     // [rsp+0..47]=TargetStopInfo
-    call cmn.is_native_target
+    frame locals(stop_info: u8[56]), align 16
+        // [rsp+0..47]=TargetStopInfo
+        call cmn.is_native_target
     test eax, eax
     jz .remote
     lea rdi, [st.g_ctx]
@@ -510,14 +500,14 @@ cmd_cont:
     lea rdi, [cmn.s_err_notgt]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 56
+        xor eax, eax
+    end
     ret
 
 cmd_si:
-    push rbx
-    sub rsp, 56                     // [rsp+0..47]=TargetStopInfo
-    mov ebx, 1
+    frame save rbx, locals(stop_info: u8[56]), align 16
+        // [rsp+0..47]=TargetStopInfo
+        mov ebx, 1
     call clip.next_tok
     test rdx, rdx
     jz .go
@@ -569,14 +559,14 @@ cmd_si:
     mov rdi, rsp
     call cmn.report_remote_stop
 .ok:
-    xor eax, eax
-    add rsp, 56
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_caps:
-    sub rsp, 72                     // [rsp+0..63]=TargetDesc
-    lea rdi, [st.g_target]
+    frame locals(desc: u8[72]), align 16
+        // [rsp+0..63]=TargetDesc
+        lea rdi, [st.g_target]
     mov rsi, rsp
     call disp.describe
     lea rdi, [s_tgt_hdr]
@@ -603,17 +593,14 @@ cmd_caps:
     xor r8d, r8d
     call nat.exec_native_cmd
 .caps_done:
-    xor eax, eax
-    add rsp, 72
+        xor eax, eax
+    end
     ret
 
 cmd_info:
-    push rbx
-    push r12
-    push r13
-    push r14
-    sub rsp, 160                    // [rsp+0..127]=tids[32], [rsp+128]=cur_tid
-    mov r12, rdi
+    frame save rbx, r12, r13, r14, locals(buf: u8[160]), align 16
+        // [rsp+0..127]=tids[32], [rsp+128]=cur_tid
+        mov r12, rdi
     mov r13, rsi
     mov r14, rdx
     mov rbx, rcx
@@ -715,19 +702,13 @@ cmd_info:
     jmp .tlp
 
 .ok:
-    xor eax, eax
-    add rsp, 160
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_thread:
-    push rbx
-    push r12
-    push r13
-    mov r12, rdi
+    frame save rbx, r12, r13, align 16
+        mov r12, rdi
     mov r13, rsi
     // Check if argument selects a GPU wave: w<N>, W<N>, or >= 0x80000000
     mov rdi, r12
@@ -828,10 +809,8 @@ cmd_thread:
     call io.write_dec64
     call io.write_nl
 .ok:
-    xor eax, eax
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_detach:
@@ -888,45 +867,45 @@ cmd_kill:
     ret
 
 cmd_eval:
-    sub rsp, 96                     // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
-    mov rax, rsi
-    sub rax, rdi
-    test rax, rax
-    jz .usage
-    mov rdx, rax
-    mov rsi, rdi
-    lea rdi, [st.g_ks_host]
-    mov rcx, rsp
-    lea r8, [rsp + 64]
-    call ksb.run_script
-    test rax, rax
-    js .err
-    cmp dword [rsp + ks.KsResult.stack_depth], 0
-    je .ok
-    lea rdi, [rsp + ks.KsResult.top_val]
-    call cmn.print_ks_val
-    call io.write_nl
-    jmp .ok
-.err:
-    lea rdi, [cmn.s_ks_err]
-    call io.write_cstr
-    neg rax
-    mov rdi, rax
-    call io.write_dec64
-    call io.write_nl
-    jmp .ok
-.usage:
-    lea rdi, [cmn.s_err_usage]
-    call io.write_cstr
-.ok:
-    xor eax, eax
-    add rsp, 96
+    frame locals(buf: u8[88]), align 16
+        // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
+        mov rax, rsi
+        sub rax, rdi
+        test rax, rax
+        jz .usage
+        mov rdx, rax
+        mov rsi, rdi
+        lea rdi, [st.g_ks_host]
+        mov rcx, rsp
+        lea r8, [rsp + 64]
+        call ksb.run_script
+        test rax, rax
+        js .err
+        cmp dword [rsp + ks.KsResult.stack_depth], 0
+        je .ok
+        lea rdi, [rsp + ks.KsResult.top_val]
+        call cmn.print_ks_val
+        call io.write_nl
+        jmp .ok
+    .err:
+        lea rdi, [cmn.s_ks_err]
+        call io.write_cstr
+        neg rax
+        mov rdi, rax
+        call io.write_dec64
+        call io.write_nl
+        jmp .ok
+    .usage:
+        lea rdi, [cmn.s_err_usage]
+        call io.write_cstr
+    .ok:
+        xor eax, eax
+    end
     ret
 
 cmd_assert:
-    push rbx
-    push r12
-    sub rsp, 96                     // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
+    frame save rbx, r12, locals(buf: u8[88]), align 16
+        // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
     // Trim leading spaces
 .sk:
     cmp rdi, rsi
@@ -1011,68 +990,14 @@ cmd_assert:
     lea rdi, [cmn.s_err_usage]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 96
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_maps:
     lea rax, [st.g_native_ops]
     cmp qword [st.g_target + ct.TargetHandle.ops], rax
-    je .nat_maps
-    // RSP qXfer:memory-map:read regions (RAM / ROM / FLASH)
-    push rbx
-    push r12
-    mov ebx, dword [st.g_rsp_ad + arsp.RspAdapter.memmap + rt.RspMemMap.count]
-    test ebx, ebx
-    jz .rsp_maps_none
-    xor r12d, r12d
-.rsp_maps_lp:
-    cmp r12d, ebx
-    jae .rsp_maps_done
-    imul rax, r12, rt.RspMemRegion.SIZE
-    lea r8, [st.g_rsp_ad + arsp.RspAdapter.mem_regions]
-    add r8, rax
-    mov rdi, qword [r8 + rt.RspMemRegion.start]
-    push r8
-    call io.write_hex64
-    lea rdi, [s_dash]
-    call io.write_cstr
-    pop r8
-    push r8
-    mov rdi, qword [r8 + rt.RspMemRegion.start]
-    add rdi, qword [r8 + rt.RspMemRegion.length]
-    call io.write_hex64
-    lea rdi, [s_sp_open]
-    call io.write_cstr
-    pop r8
-    mov eax, dword [r8 + rt.RspMemRegion.kind]
-    cmp eax, rt.RSP_MEM_ROM
-    je .mm_rom
-    cmp eax, rt.RSP_MEM_FLASH
-    je .mm_flash
-    lea rdi, [s_mm_ram]
-    jmp .mm_pr
-.mm_rom:
-    lea rdi, [s_mm_rom]
-    jmp .mm_pr
-.mm_flash:
-    lea rdi, [s_mm_flash]
-.mm_pr:
-    call io.write_cstr
-    call io.write_nl
-    inc r12d
-    jmp .rsp_maps_lp
-.rsp_maps_none:
-    lea rdi, [s_maps_none]
-    call io.write_cstr
-.rsp_maps_done:
-    xor eax, eax
-    pop r12
-    pop rbx
-    ret
-.nat_maps:
+    jne .rsp_maps
     mov r8, rcx
     mov rcx, rdx
     mov rdx, rsi
@@ -1081,50 +1006,94 @@ cmd_maps:
     call nat.exec_native_cmd
     xor eax, eax
     ret
+.rsp_maps:
+    // RSP qXfer:memory-map:read regions (RAM / ROM / FLASH)
+    frame save rbx, r12, align 16
+        mov ebx, dword [st.g_rsp_ad + arsp.RspAdapter.memmap + rt.RspMemMap.count]
+        test ebx, ebx
+        jz .rsp_maps_none
+        xor r12d, r12d
+    .rsp_maps_lp:
+        cmp r12d, ebx
+        jae .rsp_maps_done
+        imul rax, r12, rt.RspMemRegion.SIZE
+        lea r8, [st.g_rsp_ad + arsp.RspAdapter.mem_regions]
+        add r8, rax
+        mov rdi, qword [r8 + rt.RspMemRegion.start]
+        push r8
+        call io.write_hex64
+        lea rdi, [s_dash]
+        call io.write_cstr
+        pop r8
+        push r8
+        mov rdi, qword [r8 + rt.RspMemRegion.start]
+        add rdi, qword [r8 + rt.RspMemRegion.length]
+        call io.write_hex64
+        lea rdi, [s_sp_open]
+        call io.write_cstr
+        pop r8
+        mov eax, dword [r8 + rt.RspMemRegion.kind]
+        cmp eax, rt.RSP_MEM_ROM
+        je .mm_rom
+        cmp eax, rt.RSP_MEM_FLASH
+        je .mm_flash
+        lea rdi, [s_mm_ram]
+        jmp .mm_pr
+    .mm_rom:
+        lea rdi, [s_mm_rom]
+        jmp .mm_pr
+    .mm_flash:
+        lea rdi, [s_mm_flash]
+    .mm_pr:
+        call io.write_cstr
+        call io.write_nl
+        inc r12d
+        jmp .rsp_maps_lp
+    .rsp_maps_none:
+        lea rdi, [s_maps_none]
+        call io.write_cstr
+    .rsp_maps_done:
+        xor eax, eax
+    end
+    ret
 
 cmd_list:
-    push rbx
-    push r12
-    mov r12, rdi
-    mov rbx, rsi
-    // If GPU wave selected and no explicit arg, list shader source at wave PC
-    lea rdi, [st.g_gpu_ent]
-    call gent.get_selected_wave
-    test rax, rax
-    jz .list_cpu
-    push rax
-    mov rdi, r12
-    mov rsi, rbx
-    call clip.next_tok
-    pop r8
-    test rdx, rdx
-    jnz .list_cpu
-    mov eax, dword [st.g_dfg_loaded]
-    mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], eax
-    lea rdi, [st.g_wave_ctx]
-    mov rsi, r8
-    call wi.print_list
-    xor eax, eax
-    pop r12
-    pop rbx
-    ret
-.list_cpu:
-    mov rsi, r12
-    mov rdx, rbx
-    xor ecx, ecx
-    xor r8d, r8d
-    mov edi, nat.NCMD_LIST
-    call nat.exec_native_cmd
-    xor eax, eax
-    pop r12
-    pop rbx
+    frame save rbx, r12, align 16
+        mov r12, rdi
+        mov rbx, rsi
+        // If GPU wave selected and no explicit arg, list shader source at wave PC
+        lea rdi, [st.g_gpu_ent]
+        call gent.get_selected_wave
+        test rax, rax
+        jz .list_cpu
+        push rax
+        mov rdi, r12
+        mov rsi, rbx
+        call clip.next_tok
+        pop r8
+        test rdx, rdx
+        jnz .list_cpu
+        mov eax, dword [st.g_dfg_loaded]
+        mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], eax
+        lea rdi, [st.g_wave_ctx]
+        mov rsi, r8
+        call wi.print_list
+        jmp .list_ok
+    .list_cpu:
+        mov rsi, r12
+        mov rdx, rbx
+        xor ecx, ecx
+        xor r8d, r8d
+        mov edi, nat.NCMD_LIST
+        call nat.exec_native_cmd
+    .list_ok:
+        xor eax, eax
+    end
     ret
 
 cmd_dir:
-    push rbx
-    push r12
-    push r13
-    call clip.next_tok
+    frame save rbx, r12, r13, align 16
+        call clip.next_tok
     test rdx, rdx
     jz .cd_show
     mov r12, rax
@@ -1191,20 +1160,14 @@ cmd_dir:
     lea rdi, [s_dir_cwd]
     call io.write_cstr
 .cd_ret:
-    xor eax, eax
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 // ---- Live TUI Command (`tui`) ----
 cmd_tui:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 96                     // [rsp+0..47]=TargetStopInfo, [rsp+48]=bp_id, [rsp+56]=cols, [rsp+60]=rows, [rsp+64..87]=KeyEvent
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[96]), align 16
+        // [rsp+0..47]=TargetStopInfo, [rsp+48]=bp_id, [rsp+56]=cols, [rsp+60]=rows, [rsp+64..87]=KeyEvent
 
     // Bind LiveModel to active g_target + optional g_dfg_view + optional g_rev_sess KTR/KIDX
     lea rdi, [st.g_live_model]
@@ -1331,21 +1294,20 @@ cmd_tui:
     jz .tui_chk_q
     mov dword [st.g_live_model + mlive.LiveModel.pending_action], 0
     mov r15, qword [st.g_live_model + mlive.LiveModel.pending_arg]
-    cmp eax, mlive.LIVE_ACT_STEP
-    je .tui_act_step
-    cmp eax, mlive.LIVE_ACT_CONT
-    je .tui_act_cont
-    cmp eax, mlive.LIVE_ACT_BREAK
-    je .tui_act_brk
-    cmp eax, mlive.LIVE_ACT_DEL_BP
-    je .tui_act_del
-    cmp eax, mlive.LIVE_ACT_RSTEP
-    je .tui_act_rstep
-    cmp eax, mlive.LIVE_ACT_RCONT
-    je .tui_act_rcont
-    cmp eax, mlive.LIVE_ACT_MEM
-    je .tui_act_mem
-    jmp .tui_chk_q
+    do native
+        let live_act @ rax
+        match live_act
+        when mlive.LIVE_ACT_STEP goto .tui_act_step
+        when mlive.LIVE_ACT_CONT goto .tui_act_cont
+        when mlive.LIVE_ACT_BREAK goto .tui_act_brk
+        when mlive.LIVE_ACT_DEL_BP goto .tui_act_del
+        when mlive.LIVE_ACT_RSTEP goto .tui_act_rstep
+        when mlive.LIVE_ACT_RCONT goto .tui_act_rcont
+        when mlive.LIVE_ACT_MEM goto .tui_act_mem
+        else
+            jmp .tui_chk_q
+        end
+    end
 
 .tui_act_step:
     lea rdi, [st.g_target]
@@ -1408,15 +1370,10 @@ cmd_tui:
     jmp .tui_draw
 
 .tui_exit:
-    lea rdi, [st.g_tui_tlin]
-    call tlin.term_linux_leave
-    xor eax, eax
-    add rsp, 96
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        lea rdi, [st.g_tui_tlin]
+        call tlin.term_linux_leave
+        xor eax, eax
+    end
     ret
 
 end

@@ -69,7 +69,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2704
+        stack_max 2712
         stack_net 0
     end
 end
@@ -84,12 +84,9 @@ end
 
 region text, align=16
 cmd_break:
-    push rbx
-    push r12
-    push r13
-    sub rsp, 16
-    mov r12, rdi
-    mov r13, rsi
+    frame save rbx, r12, r13, locals(bp_id: u8[16]), align 16
+        mov r12, rdi
+        mov r13, rsi
     call cmn.is_native_target
     test eax, eax
     jz .remote
@@ -141,17 +138,13 @@ cmd_break:
     lea rdi, [cmn.s_err_usage]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 16
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_hbreak:
-    push rbx
-    sub rsp, 16
-    call clip.next_tok
+    frame save rbx, locals(bp_id: u8[16]), align 16
+        call clip.next_tok
     test rdx, rdx
     jz .usage
     mov rdi, rax
@@ -189,18 +182,13 @@ cmd_hbreak:
     lea rdi, [cmn.s_err_usage]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 16
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_watch_impl:
-    push rbx
-    push r12
-    push r13
-    push r14
-    sub rsp, 16
-    mov r12, rdi                    // args_ptr
+    frame save rbx, r12, r13, r14, locals(buf: u8[16]), align 16
+        mov r12, rdi                    // args_ptr
     mov r13, rsi                    // args_end
     mov r14d, edx                   // kapi.BP_HW_WATCH/RWATCH/AWATCH
     call cmn.is_native_target
@@ -282,12 +270,8 @@ cmd_watch_impl:
     lea rdi, [cmn.s_err_usage]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    add rsp, 16
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_watch:
@@ -306,8 +290,8 @@ cmd_awatch:
     ret
 
 cmd_delete:
-    push rbx
-    call clip.next_tok
+    frame save rbx, align 16
+        call clip.next_tok
     test rdx, rdx
     jz .usage
     mov rdi, rax
@@ -338,16 +322,13 @@ cmd_delete:
     lea rdi, [cmn.s_err_usage]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 cmd_cond:
-    push rbx
-    push r12
-    push r13
-    push r14
-    mov r12, rdi                    // args_ptr
+    frame save rbx, r12, r13, r14, align 16
+        mov r12, rdi                    // args_ptr
     mov r13, rsi                    // args_end
 
     mov rdi, r12
@@ -433,11 +414,8 @@ cmd_cond:
     lea rdi, [cmn.s_err_usage]
     call io.write_cstr
 .ok:
-    xor eax, eax
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        xor eax, eax
+    end
     ret
 
 end
