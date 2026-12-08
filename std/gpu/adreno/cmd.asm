@@ -232,15 +232,15 @@ pipeline_init:
     end
     ret
 
-// pipeline_create(x0=GpuArena* code_arena, x1=GpuShaderDesc* desc, x2=GpuPipeline* out) -> x0=GPU_OK / -err
+// pipeline_create(x0=GpuPipeline* out, x1=GpuShaderDesc* desc, x2=GpuArena* code_arena) -> x0=GPU_OK / -err
 pipeline_create:
     frame save x30, x19..x23, locals(cbuf: gt.GpuBuffer) align 16
         cbz x0, .bad
         cbz x1, .bad
         cbz x2, .bad
-        mov x19, x0                 // code_arena
+        mov x19, x2                 // code_arena
         mov x20, x1                 // desc
-        mov x21, x2                 // out
+        mov x21, x0                 // out
 
         ldr x1, [x20, gt.GpuShaderDesc.code_bytes]
         cbz x1, .bad

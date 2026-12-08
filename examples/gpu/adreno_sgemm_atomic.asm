@@ -246,15 +246,15 @@ _start:
     cbnz x0, fail_step
 
     // 2. Create both compute pipelines & IB1 buffer
-    addr x0, g_arena
+    addr x0, g_pipe_sgemm
     addr x1, sh_desc_sgemm
-    addr x2, g_pipe_sgemm
+    addr x2, g_arena
     bl gpu.pipeline_create
     cbnz x0, fail_step
 
-    addr x0, g_arena
+    addr x0, g_pipe_atom
     addr x1, sh_desc_atom
-    addr x2, g_pipe_atom
+    addr x2, g_arena
     bl gpu.pipeline_create
     cbnz x0, fail_step
 

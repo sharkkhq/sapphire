@@ -703,9 +703,9 @@ main_entry:
         bl mem.copy
         addr x9, k_pass1
         str x9, [sp, frame.sdesc + gt.GpuShaderDesc.code_ptr]
-        addr x0, g_arena
+        addr x0, g_pipe1
         add x1, sp, frame.sdesc
-        addr x2, g_pipe1
+        addr x2, g_arena
         bl gpu.pipeline_create
         cbnz x0, .slab_fail
 
@@ -715,9 +715,9 @@ main_entry:
         bl mem.copy
         addr x9, k_pass2
         str x9, [sp, frame.sdesc + gt.GpuShaderDesc.code_ptr]
-        addr x0, g_arena
+        addr x0, g_pipe2
         add x1, sp, frame.sdesc
-        addr x2, g_pipe2
+        addr x2, g_arena
         bl gpu.pipeline_create
         cbnz x0, .slab_fail
 
@@ -727,9 +727,9 @@ main_entry:
         bl mem.copy
         addr x9, k_pass3
         str x9, [sp, frame.sdesc + gt.GpuShaderDesc.code_ptr]
-        addr x0, g_arena
+        addr x0, g_pipe3
         add x1, sp, frame.sdesc
-        addr x2, g_pipe3
+        addr x2, g_arena
         bl gpu.pipeline_create
         cbnz x0, .slab_fail
 

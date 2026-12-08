@@ -322,17 +322,9 @@ _start:
         t0:32 = sh_xor.NUM_BUFS
         mem32[tmp + gt.GpuShaderDesc.num_bufs] = t0:32
 
-        if_arch aarch64
-            // Adreno backend: pipeline_create(arena, desc, out_pipe)
-            addr @a0, g_arena
-            addr @a1, g_sdesc
-            addr @a2, g_pipe
-        elseif_arch x86
-            // AMD backend: pipeline_create(out_pipe, desc, arena)
-            addr @a0, g_pipe
-            addr @a1, g_sdesc
-            addr @a2, g_arena
-        end
+        addr @a0, g_pipe
+        addr @a1, g_sdesc
+        addr @a2, g_arena
         invoke gpu.pipeline_create
         if r0 ~= 0 then
             goto .fail_slab

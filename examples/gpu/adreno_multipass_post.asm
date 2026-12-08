@@ -653,21 +653,21 @@ _start:
     cbnz x0, fail_step
 
     // 4. Create all 3 compute pipelines directly from compile-time shader descriptors!
-    addr x0, g_arena
+    addr x0, g_pipe1
     addr x1, sh_desc_p1
-    addr x2, g_pipe1
+    addr x2, g_arena
     bl gpu.pipeline_create
     cbnz x0, fail_step
 
-    addr x0, g_arena
+    addr x0, g_pipe2
     addr x1, sh_desc_p2
-    addr x2, g_pipe2
+    addr x2, g_arena
     bl gpu.pipeline_create
     cbnz x0, fail_step
 
-    addr x0, g_arena
+    addr x0, g_pipe3
     addr x1, sh_desc_p3
-    addr x2, g_pipe3
+    addr x2, g_arena
     bl gpu.pipeline_create
     cbnz x0, fail_step
 

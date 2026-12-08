@@ -1260,7 +1260,7 @@ typedef struct { uint64_t ib_gpu_va, ib_cpu_va, ib_cap_bytes, cursor_bytes; uint
 typedef struct { uint64_t value, fence_cpu_va; uint32_t sync_obj, backend_tag; } GpuFence;
 typedef struct { uint64_t fns[16]; } GpuBackendOps;
 extern int64_t k_arena_init(GpuArena*, const GpuSlab*);
-extern int64_t k_pipe_create(GpuArena*, const GpuShaderDesc*, GpuPipeline*);
+extern int64_t k_pipe_create(GpuPipeline*, const GpuShaderDesc*, GpuArena*);
 extern int64_t k_cmd_begin(GpuCmdBuf*, const GpuBuffer*);
 extern int64_t k_cmd_dispatch(GpuCmdBuf*, const GpuDispatch*);
 extern int64_t k_cmd_barrier(GpuCmdBuf*, uint32_t);
@@ -1289,10 +1289,10 @@ int main(void) {
     assert(k_arena_init(&ar, &live_slab) == 0);
     GpuShaderDesc bad_desc = { .code_ptr = (uint64_t)(uintptr_t)fake_sh, .code_bytes = 128, .instr_units = 2, .full_regs = 6, .const_vec4s = 4, .lx = 8, .ly = 8, .lz = 1, .num_bufs = 1 };
     GpuPipeline pipe;
-    assert(k_pipe_create(&ar, &bad_desc, &pipe) == -1 && ar.cursor == 0 && ar.high_water == 0);
+    assert(k_pipe_create(&pipe, &bad_desc, &ar) == -1 && ar.cursor == 0 && ar.high_water == 0);
     /* 3. Valid pipeline + write32/write64/timestamp/marker32/barrier/dispatch */
     GpuShaderDesc ok_desc = { .code_ptr = (uint64_t)(uintptr_t)fake_sh, .code_bytes = 128, .instr_units = 1, .full_regs = 6, .const_vec4s = 4, .buf_cbase = 0, .user_cbase = 2, .branchstack = 0, .lx = 8, .ly = 8, .lz = 1, .num_bufs = 1 };
-    assert(k_pipe_create(&ar, &ok_desc, &pipe) == 0 && ar.cursor == 128);
+    assert(k_pipe_create(&pipe, &ok_desc, &ar) == 0 && ar.cursor == 128);
     GpuBuffer ib = { .gpu_va = 0x2000, .cpu_va = (uint64_t)(uintptr_t)ib_mem, .size = sizeof(ib_mem) };
     GpuCmdBuf cmd;
     assert(k_cmd_begin(&cmd, &ib) == 0);
