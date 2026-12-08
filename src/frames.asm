@@ -2,7 +2,8 @@
 // and Mechanical Instruction Expansions (`addr`, `ldsym`, `movi`, `call`, `tail`, `vcall`, `sys_trap`).
 // Deterministic prologue/epilogue expansion matching C17 src/asm_core.c byte-for-byte.
 
-FRAME_CONST_MAX = 4096
+FRAME_CONST_INIT = 4096
+FRAME_CONST_MAX  = 1048576
 FC_BUCKETS      = 1024
 FC_BUCKET_MASK  = 1023
 FC_HEADS_OFF    = 0
@@ -385,22 +386,66 @@ align 4
 // add_const(a0=frame_id, a1=name, a2=val)
 add_const:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        let s_fid @ abi.s0, s_name @ abi.s1, s_val @ abi.s2
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+        let s_fid @ abi.s0, s_name @ abi.s1, s_val @ abi.s2, s_old @ abi.s3, s_ncap @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_fid = a0
             s_name = a1
             s_val = a2
             a0 = mem64[state + kyogre.ST_FRAME_CONSTS]
             if a0 == 0 then
-                movi @a0, FC_ENTRIES_OFF + FRAME_CONST_MAX * FC_SIZE
+                movi @s_ncap, FRAME_CONST_INIT
+                movi @a0, FC_ENTRIES_OFF + FRAME_CONST_INIT * FC_SIZE
                 invoke sys.alloc
                 mem64[state + kyogre.ST_FRAME_CONSTS] = r0
+                mem64[state + kyogre.ST_FRAME_CONST_CAP] = s_ncap
                 a0 := r0
             end
             a1 = mem64[state + kyogre.ST_FRAME_CONST_LEN]
-            t0 = FRAME_CONST_MAX
+            t0 = mem64[state + kyogre.ST_FRAME_CONST_CAP]
+            if a1 >=s t0 then
+                movi @t1, FRAME_CONST_MAX
+                if t0 <s t1 then
+                    s_old := a0
+                    s_ncap = t0
+                    s_ncap <<= 1
+                    if s_ncap >s t1 then
+                        s_ncap = t1
+                    end
+                    a0 = s_ncap
+                    a0 <<= 5
+                    movi @t1, FC_ENTRIES_OFF
+                    a0 += t1
+                    invoke sys.alloc
+                    a4 := r0
+                    // Copy existing heads + tails + entries[0..len) (all 8-byte aligned)
+                    a1 = mem64[state + kyogre.ST_FRAME_CONST_LEN]
+                    t1 = a1
+                    t1 <<= 5
+                    movi @a2, FC_ENTRIES_OFF
+                    t1 += a2
+                    t1 >>= 3
+                    a2 = 0
+                    while a2 <u t1 do
+                        a3 = a2
+                        a3 <<= 3
+                        a0 = s_old
+                        a0 += a3
+                        t0 = mem64[a0]
+                        a0 := a4
+                        a0 += a3
+                        mem64[a0] = t0
+                        a2 += 1
+                    end
+                    mem64[state + kyogre.ST_FRAME_CONSTS] = a4
+                    mem64[state + kyogre.ST_FRAME_CONST_CAP] = s_ncap
+                    a0 := a4
+                    t0 = s_ncap
+                end
+            end
+            a1 = mem64[state + kyogre.ST_FRAME_CONST_LEN]
+            t0 = mem64[state + kyogre.ST_FRAME_CONST_CAP]
             if a1 <s t0 then
                 a2 = FC_ENTRIES_OFF
                 a2 += a0

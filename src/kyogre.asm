@@ -194,6 +194,7 @@ struct State
     next_frame:  u64
     frame_consts:    u64
     frame_const_len: u64
+    frame_const_cap: u64
     out_fmt:         u64
     emit_reg:        u64
     exports:         u64
@@ -275,7 +276,7 @@ struct State
     al_clobs:        u64
     al_clob_len:     u64
 end
-assert State.SIZE == 1088
+assert State.SIZE == 1096
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0
@@ -346,6 +347,7 @@ ST_EVAL_FRAME      = State.eval_frame
 ST_NEXT_FRAME      = State.next_frame
 ST_FRAME_CONSTS    = State.frame_consts
 ST_FRAME_CONST_LEN = State.frame_const_len
+ST_FRAME_CONST_CAP = State.frame_const_cap
 ST_OUT_FMT         = State.out_fmt
 ST_EMIT_REG        = State.emit_reg
 ST_EXPORTS         = State.exports
