@@ -419,4 +419,93 @@ function f()
 end
 '
 
+echo "=== 7. Imported .asm Constants as mod.CONST (Issue #66) ==="
+mkdir -p "$TMP/inc_a"
+cat > "$TMP/inc_a/proto_hdr.asm" << 'EOF'
+PROTO_MAGIC = 0x55aa
+PROTO_SHIFT = 3
+PROTO_BUFSZ = 16
+PROTO_ERR   = -7
+
+struct ProtoMsg, layout=c
+    kind: u32
+    pad:  u32
+    data: u8[PROTO_BUFSZ]
+end
+
+region text
+dummy_fn:
+    do
+        let a0 @ abi.arg0
+        a0 = 999
+        ret
+    end
+end
+EOF
+
+cat > "$TMP/out_of_repo/mod_const_app.hydro" << 'EOF'
+import "proto_hdr.asm" as proto
+import "std/tui/vt.asm" as vt
+
+const assert(proto.PROTO_MAGIC == 0x55aa)
+const assert(proto.PROTO_BUFSZ == 16)
+const assert(proto.PROTO_ERR == -7)
+const assert(sizeof(proto.ProtoMsg) == 24)
+const assert(vt.VT_EV_PRINT == 1)
+
+const LOCAL_PLUS: u64 = proto.PROTO_BUFSZ + 4
+
+function test_consts(x: u64): u64
+    local buf: [proto.PROTO_BUFSZ]u8
+    buf[0] = 5
+    local shifted: u64 = x << proto.PROTO_SHIFT
+    local tag: u64 = 0
+    match x
+    when proto.PROTO_SHIFT then
+        tag = 10
+    else
+        tag = 1
+    end
+    local neg: i64 = proto.PROTO_ERR
+    if neg ~= -7 then
+        return 1
+    end
+    return shifted + tag + (buf[0] as u64) + LOCAL_PLUS + (vt.VT_EV_PRINT as u64)
+end
+
+export "c" function run_const_test(): u64
+    // x = 3 -> shifted = 24, tag = 10, buf[0] = 5, LOCAL_PLUS = 20, VT_EV_CHAR = 1 -> 60
+    if test_consts(3) ~= 60 then
+        return 1
+    end
+    if proto.PROTO_MAGIC ~= 0x55aa then
+        return 2
+    end
+    return 42
+end
+EOF
+
+(
+    cd "$TMP/out_of_repo"
+    "${X64_RUNNER[@]}" "$HYDRO_X64" compile -I "$TMP/inc_a" "$TMP/out_of_repo/mod_const_app.hydro" -o "$TMP/out_of_repo/mod_const_app.asm"
+    "${A64_RUNNER[@]}" "$HYDRO_A64" compile -I "$TMP/inc_a" "$TMP/out_of_repo/mod_const_app.hydro" -o "$TMP/out_of_repo/mod_const_app_a64.asm"
+    cmp "$TMP/out_of_repo/mod_const_app.asm" "$TMP/out_of_repo/mod_const_app_a64.asm"
+)
+"$KY" check --target sysv_x64,aapcs64 --contracts -I "$TMP/inc_a" "$TMP/out_of_repo/mod_const_app.asm" >/dev/null
+echo "  PASS: mod.CONST verified in expressions, shifts, array bounds, const assert, match/when (byte-identical & contract-proven)"
+
+check_neg "neg_asm_local_reg_no_leak" '
+import "proto_hdr.asm" as proto
+function f(): u64
+    return proto.a0
+end
+' -I "$TMP/inc_a"
+
+check_neg "neg_assign_mod_const" '
+import "proto_hdr.asm" as proto
+function f()
+    proto.PROTO_MAGIC = 1
+end
+' -I "$TMP/inc_a"
+
 echo "=== ALL HYDRO IMPORTS & STRUCTS TESTS PASSED ==="

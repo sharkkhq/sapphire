@@ -612,6 +612,22 @@ get_const_shift:
                     r0 = 0
                     r1 = 0
                 end
+            elseif kind == defs.NK_FIELD then
+                a0 = mem32[s_np + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    kind = mem32[r0 + defs.Sym.kind]
+                    if kind == defs.SYMK_CONST then
+                        r0 = mem64[s_np + defs.AstNode.val]
+                        r1 = 1
+                    else
+                        r0 = 0
+                        r1 = 0
+                    end
+                else
+                    r0 = 0
+                    r1 = 0
+                end
             else
                 r0 = 0
                 r1 = 0
@@ -1403,6 +1419,10 @@ classify_simple_rhs:
                         r0 = 1
                         r1 = mem64[s_np + defs.AstNode.val]
                         goto .done
+                    elseif kind == defs.SYMK_CONST then
+                        r0 = 1
+                        r1 = mem64[s_np + defs.AstNode.val]
+                        goto .done
                     end
                 end
             end
@@ -1639,6 +1659,9 @@ calc_spill_expr:
                     invoke sym_ptr
                     kind = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_ENUM_VAR then
+                        r0 = 0
+                        goto .done
+                    elseif kind == defs.SYMK_CONST then
                         r0 = 0
                         goto .done
                     end
@@ -3189,6 +3212,10 @@ emit_expr:
                     invoke sym_ptr
                     kind = mem32[r0 + defs.Sym.kind]
                     if kind == defs.SYMK_ENUM_VAR then
+                        a0 = mem64[s_np + defs.AstNode.val]
+                        invoke emit_load_imm_t0
+                        goto .done
+                    elseif kind == defs.SYMK_CONST then
                         a0 = mem64[s_np + defs.AstNode.val]
                         invoke emit_load_imm_t0
                         goto .done

@@ -85,6 +85,13 @@ contract scan_asm_structs
     stack_net 0
 end
 
+contract is_asm_blk_open
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
 contract parse_hydro_line
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -121,6 +128,19 @@ s_std_pfx:        byte "std/", 0
 s_dotdot:         byte "../", 0
 s_contract_kw:    byte "contract", 0
 s_end_kw:         byte "end", 0
+s_do_kw:          byte "do", 0
+s_region_kw:      byte "region", 0
+s_shader_kw:      byte "shader", 0
+s_macro_kw:       byte "macro", 0
+s_frame_kw:       byte "frame", 0
+s_if_kw:          byte "if", 0
+s_while_kw:       byte "while", 0
+s_match_kw:       byte "match", 0
+s_enum_kw:        byte "enum", 0
+s_if_arch_kw:     byte "if_arch", 0
+s_if_abi_kw:      byte "if_abi", 0
+s_if_gpu_kw:      byte "if_gpu", 0
+s_if_const_kw:    byte "if_const", 0
 s_clobbers_kw:    byte "clobbers", 0
 s_outputs_kw:     byte "outputs", 0
 s_none_tok:       byte "none", 0
@@ -1564,7 +1584,140 @@ scan_contract_clobbers:
 
 // ---- Imported .asm Constant & Struct Scanner (Issue #54) ----
 
-MAX_ASM_CONSTS = 256
+MAX_ASM_CONSTS = 1024
+
+// is_asm_blk_open(ptr: arg0, len: arg1, inside: arg2) -> bool: ret0
+// Returns 1 if word opens an `end`-terminated Kyogre .asm block.
+// At top-level (inside == 0), only code/region/contract/shader/macro blocks enter skip mode
+// so top-level `if_arch`/`if_abi` conditional constants & structs remain visible.
+is_asm_blk_open:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_p @ abi.s0, s_l @ abi.s1, s_in @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_p := a0
+            s_l := a1
+            s_in := a2
+
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_do_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_contract_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_region_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_shader_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_macro_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+
+            if s_in == 0 then
+                goto .no
+            end
+
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_frame_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_if_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_while_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_match_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_struct_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_enum_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_if_arch_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_if_abi_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_if_gpu_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_if_const_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+        .no:
+            r0 = 0
+            goto .ret
+        .yes:
+            r0 = 1
+        .ret:
+        end
+        ret
+    end
 
 // lookup_asm_const(ctbl: arg0, ptr: arg1, len: arg2) -> (val: ret0, found: ret1)
 // ctbl layout: [0] = cnt (u64), [8 + i*24 + 0] = name_ptr, [+8] = name_len, [+16] = val
@@ -1972,19 +2125,20 @@ scan_asm_structs:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, ctbl: u64, in_st: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, ctbl: u64, in_st: u64, blk_depth: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64), align 16
             s_cur := a0
             s_end := a1
             s_mod := a2
             mem64[stack + frame.line] = a3
 
-            // Allocate local constant table (8 + 256*24 = 6152 bytes)
-            a0 = 6152
+            // Allocate local constant table (8 + 1024*24 = 24584 bytes)
+            movi @a0, 8 + MAX_ASM_CONSTS * 24
             invoke sys.alloc
             mem64[stack + frame.ctbl] = r0
             t0 = 0
             mem64[r0] = t0
             mem64[stack + frame.in_st] = t0
+            mem64[stack + frame.blk_depth] = t0
 
         .line_loop:
             if s_cur >=u s_end then
@@ -2280,6 +2434,43 @@ scan_asm_structs:
             t0 -= t1
             mem64[stack + frame.wlen] = t0
 
+            // Track non-struct block nesting (`do`/`region`/`contract`/`shader`/`macro` ... `end`)
+            // so routine-local register assignments (`a0 = 0`) never leak as module constants.
+            a0 = mem64[stack + frame.wstart]
+            a1 = mem64[stack + frame.wlen]
+            addr.near @a2, s_end_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.blk_depth]
+                if t0 ~= 0 then
+                    t0 -= 1
+                    mem64[stack + frame.blk_depth] = t0
+                end
+                goto .line_loop
+            end
+            a0 = mem64[stack + frame.wstart]
+            a1 = mem64[stack + frame.wlen]
+            a2 = mem64[stack + frame.blk_depth]
+            invoke is_asm_blk_open
+            if r0 ~= 0 then
+                // Ignore labels like `do:` (immediately followed by ':')
+                if s_p <u s_lend then
+                    t0 = mem8[s_p]
+                    if t0 == ':' then
+                        goto .chk_skip_blk
+                    end
+                end
+                t0 = mem64[stack + frame.blk_depth]
+                t0 += 1
+                mem64[stack + frame.blk_depth] = t0
+                goto .line_loop
+            end
+        .chk_skip_blk:
+            t0 = mem64[stack + frame.blk_depth]
+            if t0 ~= 0 then
+                goto .line_loop
+            end
+
             // Case 1: `struct <Name> [, layout=c]`
             a0 = mem64[stack + frame.wstart]
             a1 = mem64[stack + frame.wlen]
@@ -2446,6 +2637,7 @@ scan_asm_structs:
             a2 = mem64[stack + frame.ctbl]
             invoke parse_asm_int
             if r1 ~= 0 then
+                mem64[stack + frame.ftid] = r0  // save parsed constant value
                 t0 = mem64[stack + frame.ctbl]
                 t1 = mem64[t0]
                 if t1 <u MAX_ASM_CONSTS then
@@ -2463,6 +2655,36 @@ scan_asm_structs:
                     mem64[s_p + 8] = a0
                     t1 += 1
                     mem64[t0] = t1
+                end
+                // Register as SYMK_CONST member on mod_sym.val if not already present
+                a0 := s_mod
+                a1 = mem64[stack + frame.wstart]
+                a2 = mem64[stack + frame.wlen]
+                invoke lookup_mod_member
+                if r0 == 0 then
+                    a0 = defs.SYMK_CONST
+                    a1 = INTEROP_SCOPE_CLOSED
+                    a2 = mem64[stack + frame.wstart]
+                    a3 = mem64[stack + frame.wlen]
+                    a4 = mem64[stack + frame.line]
+                    invoke sema.alloc_sym
+                    mem64[stack + frame.fsym] = r0
+                    if r0 ~= 0 then
+                        a0 := r0
+                        invoke sema.sym_ptr
+                        t0 = defs.TY_ID_UNTYPED_INT
+                        mem32[r0 + defs.Sym.type_id] = t0:32
+                        mem32[r0 + defs.Sym.slot] = s_mod:32
+                        t0 = mem64[stack + frame.ftid]
+                        mem64[r0 + defs.Sym.val] = t0
+                        s_p := r0
+                        a0 := s_mod
+                        invoke sema.sym_ptr
+                        t0 = mem64[r0 + defs.Sym.val]
+                        mem32[s_p + defs.Sym.next_field] = t0:32
+                        t1 = mem64[stack + frame.fsym]
+                        mem64[r0 + defs.Sym.val] = t1
+                    end
                 end
             end
             goto .line_loop
