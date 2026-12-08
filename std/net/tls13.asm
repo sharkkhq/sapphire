@@ -1724,7 +1724,8 @@ tls13_client_handle_cv:
 
                     t0 = mem32[conn_s + Tls13Conn.peer_cert + x509.X509Cert.key_type]
 
-                    if alg_s == TLS_SIG_ECDSA_SECP256R1_SHA256 then
+                    match alg_s
+                    when TLS_SIG_ECDSA_SECP256R1_SHA256 then
                         if t0 == x509.X509_KEY_P256 then
                             t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_len]
                             if t1 == 65 then
@@ -1737,66 +1738,59 @@ tls13_client_handle_cv:
                                 ok_s = rv
                             end
                         end
-                    else
-                        if alg_s == TLS_SIG_ECDSA_SECP384R1_SHA384 then
-                            if t0 == x509.X509_KEY_P384 then
-                                t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_len]
-                                if t1 == 97 then
-                                    a0 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
-                                    addr_stack @a1, frame.msg130
-                                    a2 = msg_s
-                                    a2 += 8
-                                    a3 = sig_len_s
-                                    invoke tls13_verify_ecdsa_p384_der
-                                    ok_s = rv
-                                end
+                    when TLS_SIG_ECDSA_SECP384R1_SHA384 then
+                        if t0 == x509.X509_KEY_P384 then
+                            t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_len]
+                            if t1 == 97 then
+                                a0 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
+                                addr_stack @a1, frame.msg130
+                                a2 = msg_s
+                                a2 += 8
+                                a3 = sig_len_s
+                                invoke tls13_verify_ecdsa_p384_der
+                                ok_s = rv
                             end
-                        else
-                            if alg_s == TLS_SIG_ED25519 then
-                                if t0 == x509.X509_KEY_ED25519 then
-                                    if sig_len_s == 64 then
-                                        a0 = msg_s
-                                        a0 += 8
-                                        addr_stack @a1, frame.msg130
-                                        a2 = 130
-                                        a3 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
-                                        invoke ed25519.verify
-                                        ok_s = rv
-                                    end
-                                end
-                            else
-                                if t0 == x509.X509_KEY_RSA then
-                                    t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
-                                    mem64[stack + frame.rp + rsa.RsaVerifyParams.mod_n] = t1
-                                    t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_len]
-                                    mem64[stack + frame.rp + rsa.RsaVerifyParams.mod_len] = t1
-                                    t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.rsa_exp]
-                                    mem64[stack + frame.rp + rsa.RsaVerifyParams.exp_e] = t1
-                                    t1 = msg_s
-                                    t1 += 8
-                                    mem64[stack + frame.rp + rsa.RsaVerifyParams.sig] = t1
-                                    mem64[stack + frame.rp + rsa.RsaVerifyParams.sig_len] = sig_len_s
-                                    addr_stack @t1, frame.msg130
-                                    mem64[stack + frame.rp + rsa.RsaVerifyParams.msg] = t1
-                                    t1 = 130
-                                    mem64[stack + frame.rp + rsa.RsaVerifyParams.msg_len] = t1
+                        end
+                    when TLS_SIG_ED25519 then
+                        if t0 == x509.X509_KEY_ED25519 then
+                            if sig_len_s == 64 then
+                                a0 = msg_s
+                                a0 += 8
+                                addr_stack @a1, frame.msg130
+                                a2 = 130
+                                a3 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
+                                invoke ed25519.verify
+                                ok_s = rv
+                            end
+                        end
+                    when TLS_SIG_RSA_PSS_RSAE_SHA256, TLS_SIG_RSA_PSS_RSAE_SHA384, TLS_SIG_RSA_PSS_RSAE_SHA512 then
+                        if t0 == x509.X509_KEY_RSA then
+                            t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
+                            mem64[stack + frame.rp + rsa.RsaVerifyParams.mod_n] = t1
+                            t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_len]
+                            mem64[stack + frame.rp + rsa.RsaVerifyParams.mod_len] = t1
+                            t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.rsa_exp]
+                            mem64[stack + frame.rp + rsa.RsaVerifyParams.exp_e] = t1
+                            t1 = msg_s
+                            t1 += 8
+                            mem64[stack + frame.rp + rsa.RsaVerifyParams.sig] = t1
+                            mem64[stack + frame.rp + rsa.RsaVerifyParams.sig_len] = sig_len_s
+                            addr_stack @t1, frame.msg130
+                            mem64[stack + frame.rp + rsa.RsaVerifyParams.msg] = t1
+                            t1 = 130
+                            mem64[stack + frame.rp + rsa.RsaVerifyParams.msg_len] = t1
 
-                                    addr_stack @a0, frame.rp
-                                    if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA256 then
-                                        invoke rsa.verify_pss_sha256
-                                        ok_s = rv
-                                    else
-                                        if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA384 then
-                                            invoke rsa.verify_pss_sha384
-                                            ok_s = rv
-                                        else
-                                            if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA512 then
-                                                invoke rsa.verify_pss_sha512
-                                                ok_s = rv
-                                            end
-                                        end
-                                    end
-                                end
+                            addr_stack @a0, frame.rp
+                            match alg_s
+                            when TLS_SIG_RSA_PSS_RSAE_SHA256 then
+                                invoke rsa.verify_pss_sha256
+                                ok_s = rv
+                            when TLS_SIG_RSA_PSS_RSAE_SHA384 then
+                                invoke rsa.verify_pss_sha384
+                                ok_s = rv
+                            when TLS_SIG_RSA_PSS_RSAE_SHA512 then
+                                invoke rsa.verify_pss_sha512
+                                ok_s = rv
                             end
                         end
                     end
@@ -2804,131 +2798,117 @@ tls13_dispatch_hs_msg:
             t0 = mem8[msg_s + 0]        // handshake msg_type
             rv0 = 0
 
-            if st_s == TLS_ST_WAIT_SH then
+            match st_s
+            when TLS_ST_WAIT_SH then
                 if t0 == TLS_HS_SERVER_HELLO then
                     a0 = conn_s
                     a1 = msg_s
                     a2 = mlen_s
                     invoke tls13_client_handle_sh
                 end
-            else
-                if st_s == TLS_ST_WAIT_EE then
-                    if t0 == TLS_HS_ENCRYPTED_EXTENSIONS then
-                        if mlen_s >=u 6 then
-                            t1 = mem8[msg_s + 4]
-                            t1 <<= 8
-                            a4 = mem8[msg_s + 5]
-                            t1 |= a4
-                            t1 += 6
-                            if t1 == mlen_s then
-                                a0 = conn_s
-                                a0 += Tls13Conn.hs_hash
-                                a1 = msg_s
-                                a2 = mlen_s
-                                invoke sha.update
-                                t0 = TLS_ST_WAIT_CERT
-                                mem32[conn_s + Tls13Conn.state] = t0:32
-                                rv0 = 1
-                            end
-                        end
-                    end
-                else
-                    if st_s == TLS_ST_WAIT_CERT then
-                        if t0 == TLS_HS_CERTIFICATE then
+            when TLS_ST_WAIT_EE then
+                if t0 == TLS_HS_ENCRYPTED_EXTENSIONS then
+                    if mlen_s >=u 6 then
+                        t1 = mem8[msg_s + 4]
+                        t1 <<= 8
+                        a4 = mem8[msg_s + 5]
+                        t1 |= a4
+                        t1 += 6
+                        if t1 == mlen_s then
                             a0 = conn_s
+                            a0 += Tls13Conn.hs_hash
                             a1 = msg_s
                             a2 = mlen_s
-                            invoke tls13_client_handle_cert
+                            invoke sha.update
+                            t0 = TLS_ST_WAIT_CERT
+                            mem32[conn_s + Tls13Conn.state] = t0:32
+                            rv0 = 1
                         end
-                    else
-                        if st_s == TLS_ST_WAIT_CV then
-                            if t0 == TLS_HS_CERTIFICATE_VERIFY then
-                                a0 = conn_s
-                                a1 = msg_s
-                                a2 = mlen_s
-                                invoke tls13_client_handle_cv
-                            end
-                        else
-                            if st_s == TLS_ST_WAIT_SFIN then
-                                if t0 == TLS_HS_FINISHED then
-                                    a0 = conn_s
-                                    a1 = msg_s
-                                    a2 = mlen_s
-                                    a3 = io_s
-                                    invoke tls13_client_handle_sfin
-                                end
-                            else
-                                if st_s == TLS_ST_WAIT_CH then
-                                    if t0 == TLS_HS_CLIENT_HELLO then
-                                        a0 = conn_s
-                                        a1 = msg_s
-                                        a2 = mlen_s
-                                        a3 = io_s
-                                        invoke tls13_server_handle_ch
-                                    end
-                                else
-                                    if st_s == TLS_ST_WAIT_CFIN then
-                                        if t0 == TLS_HS_FINISHED then
-                                            a0 = conn_s
-                                            a1 = msg_s
-                                            a2 = mlen_s
-                                            invoke tls13_server_handle_cfin
-                                        end
-                                    else
-                                        if st_s == TLS_ST_ESTABLISHED then
-                                            // Post-handshake: ignore NewSessionTicket (0x04), handle KeyUpdate (0x18)
-                                            if t0 == TLS_HS_NEW_SESSION_TICKET then
-                                                rv0 = 1
-                                            else
-                                                if t0 == TLS_HS_KEY_UPDATE then
-                                                    if mlen_s == 5 then
-                                                        t1 = mem8[msg_s + 4]
-                                                        if t1 <=u 1 then
-                                                            a0 = conn_s
-                                                            a0 += Tls13Conn.rx
-                                                            invoke rec.traffic_update_key
-                                                            if rv0 ~= 0 then
-                                                                t1 = mem8[msg_s + 4]
-                                                                if t1 == 1 then
-                                                                    // Emit KeyUpdate(0) and rotate tx key
-                                                                    t0 = TLS_HS_KEY_UPDATE
-                                                                    mem8[stack + frame.ku_msg + 0] = t0
-                                                                    t0 = 0
-                                                                    mem8[stack + frame.ku_msg + 1] = t0
-                                                                    mem8[stack + frame.ku_msg + 2] = t0
-                                                                    t0 = 1
-                                                                    mem8[stack + frame.ku_msg + 3] = t0
-                                                                    t0 = 0
-                                                                    mem8[stack + frame.ku_msg + 4] = t0
+                    end
+                end
+            when TLS_ST_WAIT_CERT then
+                if t0 == TLS_HS_CERTIFICATE then
+                    a0 = conn_s
+                    a1 = msg_s
+                    a2 = mlen_s
+                    invoke tls13_client_handle_cert
+                end
+            when TLS_ST_WAIT_CV then
+                if t0 == TLS_HS_CERTIFICATE_VERIFY then
+                    a0 = conn_s
+                    a1 = msg_s
+                    a2 = mlen_s
+                    invoke tls13_client_handle_cv
+                end
+            when TLS_ST_WAIT_SFIN then
+                if t0 == TLS_HS_FINISHED then
+                    a0 = conn_s
+                    a1 = msg_s
+                    a2 = mlen_s
+                    a3 = io_s
+                    invoke tls13_client_handle_sfin
+                end
+            when TLS_ST_WAIT_CH then
+                if t0 == TLS_HS_CLIENT_HELLO then
+                    a0 = conn_s
+                    a1 = msg_s
+                    a2 = mlen_s
+                    a3 = io_s
+                    invoke tls13_server_handle_ch
+                end
+            when TLS_ST_WAIT_CFIN then
+                if t0 == TLS_HS_FINISHED then
+                    a0 = conn_s
+                    a1 = msg_s
+                    a2 = mlen_s
+                    invoke tls13_server_handle_cfin
+                end
+            when TLS_ST_ESTABLISHED then
+                // Post-handshake: ignore NewSessionTicket (0x04), handle KeyUpdate (0x18)
+                match t0
+                when TLS_HS_NEW_SESSION_TICKET then
+                    rv0 = 1
+                when TLS_HS_KEY_UPDATE then
+                    if mlen_s == 5 then
+                        t1 = mem8[msg_s + 4]
+                        if t1 <=u 1 then
+                            a0 = conn_s
+                            a0 += Tls13Conn.rx
+                            invoke rec.traffic_update_key
+                            if rv0 ~= 0 then
+                                t1 = mem8[msg_s + 4]
+                                if t1 == 1 then
+                                    // Emit KeyUpdate(0) and rotate tx key
+                                    t0 = TLS_HS_KEY_UPDATE
+                                    mem8[stack + frame.ku_msg + 0] = t0
+                                    t0 = 0
+                                    mem8[stack + frame.ku_msg + 1] = t0
+                                    mem8[stack + frame.ku_msg + 2] = t0
+                                    t0 = 1
+                                    mem8[stack + frame.ku_msg + 3] = t0
+                                    t0 = 0
+                                    mem8[stack + frame.ku_msg + 4] = t0
 
-                                                                    t0 = mem64[io_s + Tls13Io.tx_len]
-                                                                    a0 = conn_s
-                                                                    a0 += Tls13Conn.tx
-                                                                    a1 = TLS_CT_HANDSHAKE
-                                                                    addr_stack @a2, frame.ku_msg
-                                                                    a3 = 5
-                                                                    a4 = mem64[io_s + Tls13Io.tx_buf]
-                                                                    a4 += t0
-                                                                    a5 = mem64[io_s + Tls13Io.tx_cap]
-                                                                    a5 -= t0
-                                                                    invoke rec.seal
-                                                                    if rv1 ~= 0 then
-                                                                        t0 = mem64[io_s + Tls13Io.tx_len]
-                                                                        t0 += rv0
-                                                                        mem64[io_s + Tls13Io.tx_len] = t0
-                                                                        a0 = conn_s
-                                                                        a0 += Tls13Conn.tx
-                                                                        invoke rec.traffic_update_key
-                                                                    else
-                                                                        rv0 = 0
-                                                                    end
-                                                                end
-                                                            end
-                                                        end
-                                                    end
-                                                end
-                                            end
-                                        end
+                                    t0 = mem64[io_s + Tls13Io.tx_len]
+                                    a0 = conn_s
+                                    a0 += Tls13Conn.tx
+                                    a1 = TLS_CT_HANDSHAKE
+                                    addr_stack @a2, frame.ku_msg
+                                    a3 = 5
+                                    a4 = mem64[io_s + Tls13Io.tx_buf]
+                                    a4 += t0
+                                    a5 = mem64[io_s + Tls13Io.tx_cap]
+                                    a5 -= t0
+                                    invoke rec.seal
+                                    if rv1 ~= 0 then
+                                        t0 = mem64[io_s + Tls13Io.tx_len]
+                                        t0 += rv0
+                                        mem64[io_s + Tls13Io.tx_len] = t0
+                                        a0 = conn_s
+                                        a0 += Tls13Conn.tx
+                                        invoke rec.traffic_update_key
+                                    else
+                                        rv0 = 0
                                     end
                                 end
                             end
@@ -2971,8 +2951,10 @@ feed_record:
                 if t0 == t1 then
                     a0 = mem8[rec_s + 0]        // outer record content type
 
-                    // RFC 8446 §5: silently ignore ChangeCipherSpec (0x14) during/after handshake
-                    if a0 == TLS_CT_CHANGE_CIPHER_SPEC then
+                    // Outer record content-type dispatch
+                    match a0
+                    when TLS_CT_CHANGE_CIPHER_SPEC then
+                        // RFC 8446 §5: silently ignore ChangeCipherSpec (0x14) during/after handshake
                         t0 = mem32[conn_s + Tls13Conn.state]
                         if t0 == TLS_ST_ESTABLISHED then
                             t1 = TLS_ESTABLISHED
@@ -2984,7 +2966,8 @@ feed_record:
                         t0 = mem32[conn_s + Tls13Conn.rx + rec.Tls13Traffic.active]
                         if t0 == 0 then
                             // Plaintext record phase (ClientHello or ServerHello)
-                            if a0 == TLS_CT_ALERT then
+                            match a0
+                            when TLS_CT_ALERT then
                                 if t1 == 2 then
                                     a1 = mem8[rec_s + 5]
                                     a1 <<= 8
@@ -2994,20 +2977,19 @@ feed_record:
                                 end
                                 t0 = TLS_ST_ERROR
                                 mem32[conn_s + Tls13Conn.state] = t0:32
-                            else
-                                if a0 == TLS_CT_HANDSHAKE then
-                                    pt_s = rec_s
-                                    pt_s += 5
-                                    plen_s = t1
-                                    t0 = TLS_CT_HANDSHAKE
-                                    mem64[stack + frame.inner_ct] = t0
-                                    t0 = 1
-                                    mem64[stack + frame.res] = t0   // temp flag: proceed
-                                end
+                            when TLS_CT_HANDSHAKE then
+                                pt_s = rec_s
+                                pt_s += 5
+                                plen_s = t1
+                                t0 = TLS_CT_HANDSHAKE
+                                mem64[stack + frame.inner_ct] = t0
+                                t0 = 1
+                                mem64[stack + frame.res] = t0   // temp flag: proceed
                             end
                         else
                             // Encrypted record phase
-                            if a0 == TLS_CT_ALERT then
+                            match a0
+                            when TLS_CT_ALERT then
                                 // Unencrypted fatal alert during handshake
                                 if t1 == 2 then
                                     a1 = mem8[rec_s + 5]
@@ -3018,27 +3000,25 @@ feed_record:
                                 end
                                 t0 = TLS_ST_ERROR
                                 mem32[conn_s + Tls13Conn.state] = t0:32
-                            else
-                                if a0 == TLS_CT_APPDATA then
-                                    t0 = Tls13Conn.rx_tmp
-                                    pt_s = conn_s
-                                    pt_s += t0
-                                    a0 = conn_s
-                                    a0 += Tls13Conn.rx
-                                    a1 = rec_s
-                                    a2 = rlen_s
-                                    a3 = pt_s
-                                    a4 = TLS_RX_TMP_CAP
-                                    addr_stack @a5, frame.inner_ct
-                                    invoke rec.open
-                                    if rv1 ~= 0 then
-                                        plen_s = rv0
-                                        t0 = 1
-                                        mem64[stack + frame.res] = t0
-                                    else
-                                        t0 = TLS_ST_ERROR
-                                        mem32[conn_s + Tls13Conn.state] = t0:32
-                                    end
+                            when TLS_CT_APPDATA then
+                                t0 = Tls13Conn.rx_tmp
+                                pt_s = conn_s
+                                pt_s += t0
+                                a0 = conn_s
+                                a0 += Tls13Conn.rx
+                                a1 = rec_s
+                                a2 = rlen_s
+                                a3 = pt_s
+                                a4 = TLS_RX_TMP_CAP
+                                addr_stack @a5, frame.inner_ct
+                                invoke rec.open
+                                if rv1 ~= 0 then
+                                    plen_s = rv0
+                                    t0 = 1
+                                    mem64[stack + frame.res] = t0
+                                else
+                                    t0 = TLS_ST_ERROR
+                                    mem32[conn_s + Tls13Conn.state] = t0:32
                                 end
                             end
                         end
@@ -3050,7 +3030,8 @@ feed_record:
                             mem64[stack + frame.res] = t1
                             a0 = mem8[stack + frame.inner_ct]
 
-                            if a0 == TLS_CT_ALERT then
+                            match a0
+                            when TLS_CT_ALERT then
                                 if plen_s == 2 then
                                     a1 = mem8[pt_s + 0]
                                     a2 = mem8[pt_s + 1]
@@ -3070,104 +3051,100 @@ feed_record:
                                         mem32[conn_s + Tls13Conn.state] = t0:32
                                     end
                                 end
-                            else
-                                if a0 == TLS_CT_APPDATA then
-                                    t0 = mem32[conn_s + Tls13Conn.state]
-                                    if t0 == TLS_ST_ESTABLISHED then
+                            when TLS_CT_APPDATA then
+                                t0 = mem32[conn_s + Tls13Conn.state]
+                                if t0 == TLS_ST_ESTABLISHED then
+                                    t0 = mem64[io_s + Tls13Io.app_len]
+                                    t1 = t0
+                                    t1 += plen_s
+                                    a1 = mem64[io_s + Tls13Io.app_cap]
+                                    if t1 <=u a1 then
+                                        a0 = mem64[io_s + Tls13Io.app_buf]
+                                        a0 += t0
+                                        a1 = pt_s
+                                        a2 = plen_s
+                                        invoke tls13_memcpy
                                         t0 = mem64[io_s + Tls13Io.app_len]
-                                        t1 = t0
-                                        t1 += plen_s
-                                        a1 = mem64[io_s + Tls13Io.app_cap]
-                                        if t1 <=u a1 then
-                                            a0 = mem64[io_s + Tls13Io.app_buf]
-                                            a0 += t0
-                                            a1 = pt_s
-                                            a2 = plen_s
-                                            invoke tls13_memcpy
-                                            t0 = mem64[io_s + Tls13Io.app_len]
-                                            t0 += plen_s
-                                            mem64[io_s + Tls13Io.app_len] = t0
-                                            t0 = TLS_ESTABLISHED
-                                            mem64[stack + frame.res] = t0
+                                        t0 += plen_s
+                                        mem64[io_s + Tls13Io.app_len] = t0
+                                        t0 = TLS_ESTABLISHED
+                                        mem64[stack + frame.res] = t0
+                                    end
+                                end
+                            when TLS_CT_HANDSHAKE then
+                                // Append payload to conn.hs_buf and drain all complete messages
+                                t0 = Tls13Conn.hs_buf
+                                a3 = conn_s
+                                a3 += t0
+                                mem64[stack + frame.hs_ptr] = a3
+
+                                t0 = mem32[conn_s + Tls13Conn.hs_buf_len]
+                                t1 = t0
+                                t1 += plen_s
+                                a4 = TLS_HS_BUF_CAP
+                                if t1 <=u a4 then
+                                    a0 = a3
+                                    a0 += t0
+                                    a1 = pt_s
+                                    a2 = plen_s
+                                    invoke tls13_memcpy
+                                    mem32[conn_s + Tls13Conn.hs_buf_len] = t1:32
+
+                                    // Drain complete handshake messages from hs_buf
+                                    a4 = 1
+                                    while a4 ~= 0 do
+                                        a4 = 0
+                                        t0 = mem32[conn_s + Tls13Conn.hs_buf_len]
+                                        if t0 >=u 4 then
+                                            a3 = mem64[stack + frame.hs_ptr]
+                                            a1 = mem8[a3 + 1]
+                                            a1 <<= 16
+                                            a2 = mem8[a3 + 2]
+                                            a2 <<= 8
+                                            a1 |= a2
+                                            a2 = mem8[a3 + 3]
+                                            a1 |= a2
+                                            a1 += 4         // total msg len = 4 + body_len
+                                            if a1 <=u t0 then
+                                                // Dispatch message
+                                                a0 = conn_s
+                                                a2 = a1
+                                                a1 = a3
+                                                a3 = io_s
+                                                plen_s = a2 // save msg_len across invoke
+                                                invoke tls13_dispatch_hs_msg
+                                                if rv0 == 0 then
+                                                    t0 = TLS_ST_ERROR
+                                                    mem32[conn_s + Tls13Conn.state] = t0:32
+                                                    t0 = TLS_ERR
+                                                    mem64[stack + frame.res] = t0
+                                                    break
+                                                end
+
+                                                // Shift remaining bytes in hs_buf left by plen_s
+                                                t0 = mem32[conn_s + Tls13Conn.hs_buf_len]
+                                                t0 -= plen_s
+                                                mem32[conn_s + Tls13Conn.hs_buf_len] = t0:32
+                                                if t0 ~= 0 then
+                                                    a0 = mem64[stack + frame.hs_ptr]
+                                                    a1 = a0
+                                                    a1 += plen_s
+                                                    a2 = t0
+                                                    invoke tls13_memcpy
+                                                end
+                                                a4 = 1
+                                            end
                                         end
                                     end
-                                else
-                                    if a0 == TLS_CT_HANDSHAKE then
-                                        // Append payload to conn.hs_buf and drain all complete messages
-                                        t0 = Tls13Conn.hs_buf
-                                        a3 = conn_s
-                                        a3 += t0
-                                        mem64[stack + frame.hs_ptr] = a3
 
-                                        t0 = mem32[conn_s + Tls13Conn.hs_buf_len]
-                                        t1 = t0
-                                        t1 += plen_s
-                                        a4 = TLS_HS_BUF_CAP
-                                        if t1 <=u a4 then
-                                            a0 = a3
-                                            a0 += t0
-                                            a1 = pt_s
-                                            a2 = plen_s
-                                            invoke tls13_memcpy
-                                            mem32[conn_s + Tls13Conn.hs_buf_len] = t1:32
-
-                                            // Drain complete handshake messages from hs_buf
-                                            a4 = 1
-                                            while a4 ~= 0 do
-                                                a4 = 0
-                                                t0 = mem32[conn_s + Tls13Conn.hs_buf_len]
-                                                if t0 >=u 4 then
-                                                    a3 = mem64[stack + frame.hs_ptr]
-                                                    a1 = mem8[a3 + 1]
-                                                    a1 <<= 16
-                                                    a2 = mem8[a3 + 2]
-                                                    a2 <<= 8
-                                                    a1 |= a2
-                                                    a2 = mem8[a3 + 3]
-                                                    a1 |= a2
-                                                    a1 += 4         // total msg len = 4 + body_len
-                                                    if a1 <=u t0 then
-                                                        // Dispatch message
-                                                        a0 = conn_s
-                                                        a2 = a1
-                                                        a1 = a3
-                                                        a3 = io_s
-                                                        plen_s = a2 // save msg_len across invoke
-                                                        invoke tls13_dispatch_hs_msg
-                                                        if rv0 == 0 then
-                                                            t0 = TLS_ST_ERROR
-                                                            mem32[conn_s + Tls13Conn.state] = t0:32
-                                                            t0 = TLS_ERR
-                                                            mem64[stack + frame.res] = t0
-                                                            break
-                                                        end
-
-                                                        // Shift remaining bytes in hs_buf left by plen_s
-                                                        t0 = mem32[conn_s + Tls13Conn.hs_buf_len]
-                                                        t0 -= plen_s
-                                                        mem32[conn_s + Tls13Conn.hs_buf_len] = t0:32
-                                                        if t0 ~= 0 then
-                                                            a0 = mem64[stack + frame.hs_ptr]
-                                                            a1 = a0
-                                                            a1 += plen_s
-                                                            a2 = t0
-                                                            invoke tls13_memcpy
-                                                        end
-                                                        a4 = 1
-                                                    end
-                                                end
-                                            end
-
-                                            t0 = mem32[conn_s + Tls13Conn.state]
-                                            if t0 ~= TLS_ST_ERROR then
-                                                if t0 == TLS_ST_ESTABLISHED then
-                                                    t1 = TLS_ESTABLISHED
-                                                else
-                                                    t1 = TLS_OK
-                                                end
-                                                mem64[stack + frame.res] = t1
-                                            end
+                                    t0 = mem32[conn_s + Tls13Conn.state]
+                                    if t0 ~= TLS_ST_ERROR then
+                                        if t0 == TLS_ST_ESTABLISHED then
+                                            t1 = TLS_ESTABLISHED
+                                        else
+                                            t1 = TLS_OK
                                         end
+                                        mem64[stack + frame.res] = t1
                                     end
                                 end
                             end

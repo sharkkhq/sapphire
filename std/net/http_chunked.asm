@@ -115,213 +115,194 @@ feed:
             out_pos = 0
 
             st = mem32[dec + ChunkDecoder.state]
-            if st == _CHUNK_ST_DONE then
+            match st
+            when _CHUNK_ST_DONE then
                 status = CHUNK_DONE
+            when _CHUNK_ST_ERR then
+                status = CHUNK_ERR
             else
-                if st == _CHUNK_ST_ERR then
-                    status = CHUNK_ERR
-                else
-                    status = CHUNK_NEED_MORE
-                    while in_pos <u in_l do
-                        if st == _CHUNK_ST_SIZE then
-                            b = mem8[in_p + in_pos]
-                            if b == 59 then
-                                // ';' starts chunk-ext; require >= 1 hex digit
-                                t0 = mem32[dec + ChunkDecoder.hex_digits]
-                                if t0 == 0 then
-                                    st = _CHUNK_ST_ERR
-                                    status = CHUNK_ERR
-                                    break
-                                end
-                                st = _CHUNK_ST_EXT
-                                in_pos += 1
-                            else
-                                if b == 13 then
-                                    // '\r' ends chunk-size; require >= 1 hex digit
-                                    t0 = mem32[dec + ChunkDecoder.hex_digits]
-                                    if t0 == 0 then
-                                        st = _CHUNK_ST_ERR
-                                        status = CHUNK_ERR
-                                        break
-                                    end
-                                    st = _CHUNK_ST_SIZE_LF
-                                    in_pos += 1
-                                else
-                                    // Parse hex digit
-                                    val = 255
-                                    tmp = b
-                                    tmp -= 48
-                                    if tmp <u 10 then
-                                        val = tmp
-                                    else
-                                        tmp = b
-                                        tmp |= 0x20
-                                        tmp -= 97
-                                        if tmp <u 6 then
-                                            val = tmp
-                                            val += 10
-                                        end
-                                    end
-                                    if val >=u 16 then
-                                        st = _CHUNK_ST_ERR
-                                        status = CHUNK_ERR
-                                        break
-                                    end
-                                    // Overflow check: top 4 bits of chunk_rem must be 0
-                                    rem = mem64[dec + ChunkDecoder.chunk_rem]
-                                    t0 = rem
-                                    t0 >>= 60
-                                    if t0 ~= 0 then
-                                        st = _CHUNK_ST_ERR
-                                        status = CHUNK_ERR
-                                        break
-                                    end
-                                    rem <<= 4
-                                    rem |= val
-                                    mem64[dec + ChunkDecoder.chunk_rem] = rem
-                                    t0 = mem32[dec + ChunkDecoder.hex_digits]
-                                    t0 += 1
-                                    mem32[dec + ChunkDecoder.hex_digits] = t0:32
-                                    in_pos += 1
-                                end
+                status = CHUNK_NEED_MORE
+                while in_pos <u in_l do
+                    match st
+                    when _CHUNK_ST_SIZE then
+                        b = mem8[in_p + in_pos]
+                        match b
+                        when 59 then
+                            // ';' starts chunk-ext; require >= 1 hex digit
+                            t0 = mem32[dec + ChunkDecoder.hex_digits]
+                            if t0 == 0 then
+                                st = _CHUNK_ST_ERR
+                                status = CHUNK_ERR
+                                break
                             end
+                            st = _CHUNK_ST_EXT
+                            in_pos += 1
+                        when 13 then
+                            // '\r' ends chunk-size; require >= 1 hex digit
+                            t0 = mem32[dec + ChunkDecoder.hex_digits]
+                            if t0 == 0 then
+                                st = _CHUNK_ST_ERR
+                                status = CHUNK_ERR
+                                break
+                            end
+                            st = _CHUNK_ST_SIZE_LF
+                            in_pos += 1
                         else
-                            if st == _CHUNK_ST_EXT then
-                                b = mem8[in_p + in_pos]
-                                if b == 13 then
-                                    st = _CHUNK_ST_SIZE_LF
-                                    in_pos += 1
-                                else
-                                    if b == 10 then
-                                        st = _CHUNK_ST_ERR
-                                        status = CHUNK_ERR
-                                        break
-                                    end
-                                    in_pos += 1
-                                end
+                            // Parse hex digit
+                            val = 255
+                            tmp = b
+                            tmp -= 48
+                            if tmp <u 10 then
+                                val = tmp
                             else
-                                if st == _CHUNK_ST_SIZE_LF then
-                                    b = mem8[in_p + in_pos]
-                                    if b ~= 10 then
-                                        st = _CHUNK_ST_ERR
-                                        status = CHUNK_ERR
-                                        break
-                                    end
-                                    in_pos += 1
-                                    rem = mem64[dec + ChunkDecoder.chunk_rem]
-                                    if rem == 0 then
-                                        st = _CHUNK_ST_TRAILER_START
-                                    else
-                                        st = _CHUNK_ST_DATA
-                                    end
-                                else
-                                    if st == _CHUNK_ST_DATA then
-                                        t0 = mem64[stack + frame.out_cap_s]
-                                        if out_pos >=u t0 then
-                                            status = CHUNK_OK
-                                            break
-                                        end
-                                        b = mem8[in_p + in_pos]
-                                        mem8[out_p + out_pos] = b
-                                        out_pos += 1
-                                        in_pos += 1
-                                        t0 = mem64[dec + ChunkDecoder.total_out]
-                                        t0 += 1
-                                        mem64[dec + ChunkDecoder.total_out] = t0
-                                        rem = mem64[dec + ChunkDecoder.chunk_rem]
-                                        rem -= 1
-                                        mem64[dec + ChunkDecoder.chunk_rem] = rem
-                                        if rem == 0 then
-                                            st = _CHUNK_ST_DATA_CR
-                                        end
-                                    else
-                                        if st == _CHUNK_ST_DATA_CR then
-                                            b = mem8[in_p + in_pos]
-                                            if b ~= 13 then
-                                                st = _CHUNK_ST_ERR
-                                                status = CHUNK_ERR
-                                                break
-                                            end
-                                            st = _CHUNK_ST_DATA_LF
-                                            in_pos += 1
-                                        else
-                                            if st == _CHUNK_ST_DATA_LF then
-                                                b = mem8[in_p + in_pos]
-                                                if b ~= 10 then
-                                                    st = _CHUNK_ST_ERR
-                                                    status = CHUNK_ERR
-                                                    break
-                                                end
-                                                in_pos += 1
-                                                t0 = 0
-                                                mem32[dec + ChunkDecoder.hex_digits] = t0:32
-                                                mem64[dec + ChunkDecoder.chunk_rem] = t0
-                                                st = _CHUNK_ST_SIZE
-                                            else
-                                                if st == _CHUNK_ST_TRAILER_START then
-                                                    b = mem8[in_p + in_pos]
-                                                    if b == 13 then
-                                                        st = _CHUNK_ST_TRAILER_ENDLF
-                                                        in_pos += 1
-                                                    else
-                                                        if b == 10 then
-                                                            st = _CHUNK_ST_ERR
-                                                            status = CHUNK_ERR
-                                                            break
-                                                        end
-                                                        st = _CHUNK_ST_TRAILER_LINE
-                                                        in_pos += 1
-                                                    end
-                                                else
-                                                    if st == _CHUNK_ST_TRAILER_LINE then
-                                                        b = mem8[in_p + in_pos]
-                                                        if b == 13 then
-                                                            st = _CHUNK_ST_TRAILER_LF
-                                                            in_pos += 1
-                                                        else
-                                                            if b == 10 then
-                                                                st = _CHUNK_ST_ERR
-                                                                status = CHUNK_ERR
-                                                                break
-                                                            end
-                                                            in_pos += 1
-                                                        end
-                                                    else
-                                                        if st == _CHUNK_ST_TRAILER_LF then
-                                                            b = mem8[in_p + in_pos]
-                                                            if b ~= 10 then
-                                                                st = _CHUNK_ST_ERR
-                                                                status = CHUNK_ERR
-                                                                break
-                                                            end
-                                                            st = _CHUNK_ST_TRAILER_START
-                                                            in_pos += 1
-                                                        else
-                                                            if st == _CHUNK_ST_TRAILER_ENDLF then
-                                                                b = mem8[in_p + in_pos]
-                                                                if b ~= 10 then
-                                                                    st = _CHUNK_ST_ERR
-                                                                    status = CHUNK_ERR
-                                                                    break
-                                                                end
-                                                                in_pos += 1
-                                                                st = _CHUNK_ST_DONE
-                                                                status = CHUNK_DONE
-                                                                break
-                                                            else
-                                                                st = _CHUNK_ST_ERR
-                                                                status = CHUNK_ERR
-                                                                break
-                                                            end
-                                                        end
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    end
+                                tmp = b
+                                tmp |= 0x20
+                                tmp -= 97
+                                if tmp <u 6 then
+                                    val = tmp
+                                    val += 10
                                 end
                             end
+                            if val >=u 16 then
+                                st = _CHUNK_ST_ERR
+                                status = CHUNK_ERR
+                                break
+                            end
+                            // Overflow check: top 4 bits of chunk_rem must be 0
+                            rem = mem64[dec + ChunkDecoder.chunk_rem]
+                            t0 = rem
+                            t0 >>= 60
+                            if t0 ~= 0 then
+                                st = _CHUNK_ST_ERR
+                                status = CHUNK_ERR
+                                break
+                            end
+                            rem <<= 4
+                            rem |= val
+                            mem64[dec + ChunkDecoder.chunk_rem] = rem
+                            t0 = mem32[dec + ChunkDecoder.hex_digits]
+                            t0 += 1
+                            mem32[dec + ChunkDecoder.hex_digits] = t0:32
+                            in_pos += 1
                         end
+                    when _CHUNK_ST_EXT then
+                        b = mem8[in_p + in_pos]
+                        match b
+                        when 13 then
+                            st = _CHUNK_ST_SIZE_LF
+                            in_pos += 1
+                        when 10 then
+                            st = _CHUNK_ST_ERR
+                            status = CHUNK_ERR
+                            break
+                        else
+                            in_pos += 1
+                        end
+                    when _CHUNK_ST_SIZE_LF then
+                        b = mem8[in_p + in_pos]
+                        if b ~= 10 then
+                            st = _CHUNK_ST_ERR
+                            status = CHUNK_ERR
+                            break
+                        end
+                        in_pos += 1
+                        rem = mem64[dec + ChunkDecoder.chunk_rem]
+                        if rem == 0 then
+                            st = _CHUNK_ST_TRAILER_START
+                        else
+                            st = _CHUNK_ST_DATA
+                        end
+                    when _CHUNK_ST_DATA then
+                        t0 = mem64[stack + frame.out_cap_s]
+                        if out_pos >=u t0 then
+                            status = CHUNK_OK
+                            break
+                        end
+                        b = mem8[in_p + in_pos]
+                        mem8[out_p + out_pos] = b
+                        out_pos += 1
+                        in_pos += 1
+                        t0 = mem64[dec + ChunkDecoder.total_out]
+                        t0 += 1
+                        mem64[dec + ChunkDecoder.total_out] = t0
+                        rem = mem64[dec + ChunkDecoder.chunk_rem]
+                        rem -= 1
+                        mem64[dec + ChunkDecoder.chunk_rem] = rem
+                        if rem == 0 then
+                            st = _CHUNK_ST_DATA_CR
+                        end
+                    when _CHUNK_ST_DATA_CR then
+                        b = mem8[in_p + in_pos]
+                        if b ~= 13 then
+                            st = _CHUNK_ST_ERR
+                            status = CHUNK_ERR
+                            break
+                        end
+                        st = _CHUNK_ST_DATA_LF
+                        in_pos += 1
+                    when _CHUNK_ST_DATA_LF then
+                        b = mem8[in_p + in_pos]
+                        if b ~= 10 then
+                            st = _CHUNK_ST_ERR
+                            status = CHUNK_ERR
+                            break
+                        end
+                        in_pos += 1
+                        t0 = 0
+                        mem32[dec + ChunkDecoder.hex_digits] = t0:32
+                        mem64[dec + ChunkDecoder.chunk_rem] = t0
+                        st = _CHUNK_ST_SIZE
+                    when _CHUNK_ST_TRAILER_START then
+                        b = mem8[in_p + in_pos]
+                        match b
+                        when 13 then
+                            st = _CHUNK_ST_TRAILER_ENDLF
+                            in_pos += 1
+                        when 10 then
+                            st = _CHUNK_ST_ERR
+                            status = CHUNK_ERR
+                            break
+                        else
+                            st = _CHUNK_ST_TRAILER_LINE
+                            in_pos += 1
+                        end
+                    when _CHUNK_ST_TRAILER_LINE then
+                        b = mem8[in_p + in_pos]
+                        match b
+                        when 13 then
+                            st = _CHUNK_ST_TRAILER_LF
+                            in_pos += 1
+                        when 10 then
+                            st = _CHUNK_ST_ERR
+                            status = CHUNK_ERR
+                            break
+                        else
+                            in_pos += 1
+                        end
+                    when _CHUNK_ST_TRAILER_LF then
+                        b = mem8[in_p + in_pos]
+                        if b ~= 10 then
+                            st = _CHUNK_ST_ERR
+                            status = CHUNK_ERR
+                            break
+                        end
+                        st = _CHUNK_ST_TRAILER_START
+                        in_pos += 1
+                    when _CHUNK_ST_TRAILER_ENDLF then
+                        b = mem8[in_p + in_pos]
+                        if b ~= 10 then
+                            st = _CHUNK_ST_ERR
+                            status = CHUNK_ERR
+                            break
+                        end
+                        in_pos += 1
+                        st = _CHUNK_ST_DONE
+                        status = CHUNK_DONE
+                        break
+                    else
+                        st = _CHUNK_ST_ERR
+                        status = CHUNK_ERR
+                        break
                     end
                 end
             end

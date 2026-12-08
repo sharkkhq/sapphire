@@ -880,7 +880,8 @@ write_message:
             t1 = mem32[st_s + NoiseState.is_initiator]
 
             if t0 == NOISE_PAT_XX then
-                if step_s == 0 then
+                match step_s
+                when 0 then
                     // XX msg 1 (Initiator): -> e
                     if t1 ~= NOISE_INITIATOR then
                         rv0 = 0
@@ -937,9 +938,7 @@ write_message:
                     rv0 = t0
                     rv1 = 1
                     goto .done
-                end
-
-                if step_s == 1 then
+                when 1 then
                     // XX msg 2 (Responder): <- e, ee, s, es
                     if t1 ~= NOISE_RESPONDER then
                         rv0 = 0
@@ -1042,9 +1041,7 @@ write_message:
                     rv0 = t0
                     rv1 = 1
                     goto .done
-                end
-
-                if step_s == 2 then
+                when 2 then
                     // XX msg 3 (Initiator): -> s, se
                     if t1 ~= NOISE_INITIATOR then
                         rv0 = 0
@@ -1116,15 +1113,16 @@ write_message:
                     rv0 = t0
                     rv1 = 1
                     goto .done
+                else
+                    rv0 = 0
+                    rv1 = 0
+                    goto .done
                 end
-
-                rv0 = 0
-                rv1 = 0
-                goto .done
             end
 
             // Pattern == NOISE_PAT_IK
-            if step_s == 0 then
+            match step_s
+            when 0 then
                 // IK msg 1 (Initiator): -> e, es, s, ss
                 if t1 ~= NOISE_INITIATOR then
                     rv0 = 0
@@ -1227,9 +1225,7 @@ write_message:
                 rv0 = t0
                 rv1 = 1
                 goto .done
-            end
-
-            if step_s == 1 then
+            when 1 then
                 // IK msg 2 (Responder): <- e, ee, se
                 if t1 ~= NOISE_RESPONDER then
                     rv0 = 0
@@ -1316,10 +1312,10 @@ write_message:
                 rv0 = t0
                 rv1 = 1
                 goto .done
+            else
+                rv0 = 0
+                rv1 = 0
             end
-
-            rv0 = 0
-            rv1 = 0
         .done:
         end
         ret
@@ -1353,7 +1349,8 @@ read_message:
             t1 = mem32[st_s + NoiseState.is_initiator]
 
             if t0 == NOISE_PAT_XX then
-                if step_s == 0 then
+                match step_s
+                when 0 then
                     // XX msg 1 (Responder reads): -> e
                     if t1 ~= NOISE_RESPONDER then
                         rv0 = 0
@@ -1414,9 +1411,7 @@ read_message:
                     rv0 = t0
                     rv1 = 1
                     goto .done
-                end
-
-                if step_s == 1 then
+                when 1 then
                     // XX msg 2 (Initiator reads): <- e, ee, s, es
                     if t1 ~= NOISE_INITIATOR then
                         rv0 = 0
@@ -1525,9 +1520,7 @@ read_message:
                     rv0 = t0
                     rv1 = 1
                     goto .done
-                end
-
-                if step_s == 2 then
+                when 2 then
                     // XX msg 3 (Responder reads): -> s, se
                     if t1 ~= NOISE_RESPONDER then
                         rv0 = 0
@@ -1602,15 +1595,16 @@ read_message:
                     rv0 = t0
                     rv1 = 1
                     goto .done
+                else
+                    rv0 = 0
+                    rv1 = 0
+                    goto .done
                 end
-
-                rv0 = 0
-                rv1 = 0
-                goto .done
             end
 
             // Pattern == NOISE_PAT_IK
-            if step_s == 0 then
+            match step_s
+            when 0 then
                 // IK msg 1 (Responder reads): -> e, es, s, ss
                 if t1 ~= NOISE_RESPONDER then
                     rv0 = 0
@@ -1718,9 +1712,7 @@ read_message:
                 rv0 = t0
                 rv1 = 1
                 goto .done
-            end
-
-            if step_s == 1 then
+            when 1 then
                 // IK msg 2 (Initiator reads): <- e, ee, se
                 if t1 ~= NOISE_INITIATOR then
                     rv0 = 0
@@ -1811,10 +1803,10 @@ read_message:
                 rv0 = t0
                 rv1 = 1
                 goto .done
+            else
+                rv0 = 0
+                rv1 = 0
             end
-
-            rv0 = 0
-            rv1 = 0
         .done:
         end
         ret

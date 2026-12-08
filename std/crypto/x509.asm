@@ -2121,18 +2121,11 @@ verify_sig:
             ktype:32 = mem32[iss + X509Cert.key_type]
             rv0 = 0
 
-            // ECDSA (SHA-256 or SHA-384) — dispatch by issuer curve (P-256 or P-384)
-            u0 = 0
-            if salg == X509_SIG_ECDSA_P256_SHA256 then
-                u0 = 1
-            else
-                if salg == X509_SIG_ECDSA_SHA384 then
-                    u0 = 1
-                end
-            end
-
-            if u0 ~= 0 then
-                if ktype == X509_KEY_P256 then
+            // Dispatch by signature algorithm & issuer key type
+            match salg
+            when X509_SIG_ECDSA_P256_SHA256, X509_SIG_ECDSA_SHA384 then
+                match ktype
+                when X509_KEY_P256 then
                     u0 = mem64[iss + X509Cert.pub_len]
                     if u0 == 65 then
                         a0 = mem64[ch_p + X509Cert.sig_ptr]
@@ -2157,94 +2150,83 @@ verify_sig:
                             invoke p256.verify
                         end
                     end
-                else
-                    if ktype == X509_KEY_P384 then
-                        u0 = mem64[iss + X509Cert.pub_len]
-                        if u0 == 97 then
-                            a0 = mem64[ch_p + X509Cert.sig_ptr]
-                            a1 = mem64[ch_p + X509Cert.sig_len]
-                            addr_stack @a2, frame.sig96
-                            a3 = 48
-                            invoke x509_decode_ecdsa_der
-                            if rv0 ~= 0 then
-                                if salg == X509_SIG_ECDSA_SHA384 then
-                                    a0 = mem64[ch_p + X509Cert.tbs_ptr]
-                                    a1 = mem64[ch_p + X509Cert.tbs_len]
-                                    addr_stack @a2, frame.hash48
-                                    invoke sha512.hash_384
-                                else
-                                    // ecdsa-with-SHA256 on P-384: left-zero-pad 32B hash to 48B
-                                    u0 = 0
-                                    mem64[stack + frame.hash48 + 0] = u0
-                                    mem64[stack + frame.hash48 + 8] = u0
-                                    a0 = mem64[ch_p + X509Cert.tbs_ptr]
-                                    a1 = mem64[ch_p + X509Cert.tbs_len]
-                                    addr_stack @a2, frame.hash48 + 16
-                                    invoke sha256.hash
-                                end
-
-                                a0 = mem64[iss + X509Cert.pub_ptr]
-                                addr_stack @a1, frame.hash48
-                                addr_stack @a2, frame.sig96
-                                invoke p384.verify
+                when X509_KEY_P384 then
+                    u0 = mem64[iss + X509Cert.pub_len]
+                    if u0 == 97 then
+                        a0 = mem64[ch_p + X509Cert.sig_ptr]
+                        a1 = mem64[ch_p + X509Cert.sig_len]
+                        addr_stack @a2, frame.sig96
+                        a3 = 48
+                        invoke x509_decode_ecdsa_der
+                        if rv0 ~= 0 then
+                            if salg == X509_SIG_ECDSA_SHA384 then
+                                a0 = mem64[ch_p + X509Cert.tbs_ptr]
+                                a1 = mem64[ch_p + X509Cert.tbs_len]
+                                addr_stack @a2, frame.hash48
+                                invoke sha512.hash_384
+                            else
+                                // ecdsa-with-SHA256 on P-384: left-zero-pad 32B hash to 48B
+                                u0 = 0
+                                mem64[stack + frame.hash48 + 0] = u0
+                                mem64[stack + frame.hash48 + 8] = u0
+                                a0 = mem64[ch_p + X509Cert.tbs_ptr]
+                                a1 = mem64[ch_p + X509Cert.tbs_len]
+                                addr_stack @a2, frame.hash48 + 16
+                                invoke sha256.hash
                             end
+
+                            a0 = mem64[iss + X509Cert.pub_ptr]
+                            addr_stack @a1, frame.hash48
+                            addr_stack @a2, frame.sig96
+                            invoke p384.verify
                         end
                     end
                 end
-            else
-                if salg == X509_SIG_ED25519 then
-                    if ktype == X509_KEY_ED25519 then
-                        u0 = mem64[iss + X509Cert.pub_len]
-                        u1 = mem64[ch_p + X509Cert.sig_len]
-                        if u0 == 32 then
-                            if u1 == 64 then
-                                a0 = mem64[ch_p + X509Cert.sig_ptr]
-                                a1 = mem64[ch_p + X509Cert.tbs_ptr]
-                                a2 = mem64[ch_p + X509Cert.tbs_len]
-                                a3 = mem64[iss + X509Cert.pub_ptr]
-                                invoke ed25519.verify
-                            end
+            when X509_SIG_ED25519 then
+                if ktype == X509_KEY_ED25519 then
+                    u0 = mem64[iss + X509Cert.pub_len]
+                    u1 = mem64[ch_p + X509Cert.sig_len]
+                    if u0 == 32 then
+                        if u1 == 64 then
+                            a0 = mem64[ch_p + X509Cert.sig_ptr]
+                            a1 = mem64[ch_p + X509Cert.tbs_ptr]
+                            a2 = mem64[ch_p + X509Cert.tbs_len]
+                            a3 = mem64[iss + X509Cert.pub_ptr]
+                            invoke ed25519.verify
                         end
                     end
-                else
-                    // RSA PKCS#1 v1.5 (SHA-256/384/512) & RSASSA-PSS (SHA-256/384)
-                    if ktype == X509_KEY_RSA then
-                        addr_stack @cur, frame.rparams
-                        u0 = mem64[iss + X509Cert.pub_ptr]
-                        mem64[cur + rsa.RsaVerifyParams.mod_n] = u0
-                        u0 = mem64[iss + X509Cert.pub_len]
-                        mem64[cur + rsa.RsaVerifyParams.mod_len] = u0
-                        u0 = mem64[iss + X509Cert.rsa_exp]
-                        mem64[cur + rsa.RsaVerifyParams.exp_e] = u0
-                        u0 = mem64[ch_p + X509Cert.sig_ptr]
-                        mem64[cur + rsa.RsaVerifyParams.sig] = u0
-                        u0 = mem64[ch_p + X509Cert.sig_len]
-                        mem64[cur + rsa.RsaVerifyParams.sig_len] = u0
-                        u0 = mem64[ch_p + X509Cert.tbs_ptr]
-                        mem64[cur + rsa.RsaVerifyParams.msg] = u0
-                        u0 = mem64[ch_p + X509Cert.tbs_len]
-                        mem64[cur + rsa.RsaVerifyParams.msg_len] = u0
+                end
+            when X509_SIG_RSA_PKCS1_SHA256, X509_SIG_RSA_PKCS1_SHA384, X509_SIG_RSA_PKCS1_SHA512, X509_SIG_RSA_PSS_SHA256, X509_SIG_RSA_PSS_SHA384 then
+                // RSA PKCS#1 v1.5 (SHA-256/384/512) & RSASSA-PSS (SHA-256/384)
+                if ktype == X509_KEY_RSA then
+                    addr_stack @cur, frame.rparams
+                    u0 = mem64[iss + X509Cert.pub_ptr]
+                    mem64[cur + rsa.RsaVerifyParams.mod_n] = u0
+                    u0 = mem64[iss + X509Cert.pub_len]
+                    mem64[cur + rsa.RsaVerifyParams.mod_len] = u0
+                    u0 = mem64[iss + X509Cert.rsa_exp]
+                    mem64[cur + rsa.RsaVerifyParams.exp_e] = u0
+                    u0 = mem64[ch_p + X509Cert.sig_ptr]
+                    mem64[cur + rsa.RsaVerifyParams.sig] = u0
+                    u0 = mem64[ch_p + X509Cert.sig_len]
+                    mem64[cur + rsa.RsaVerifyParams.sig_len] = u0
+                    u0 = mem64[ch_p + X509Cert.tbs_ptr]
+                    mem64[cur + rsa.RsaVerifyParams.msg] = u0
+                    u0 = mem64[ch_p + X509Cert.tbs_len]
+                    mem64[cur + rsa.RsaVerifyParams.msg_len] = u0
 
-                        a0 = cur
-                        if salg == X509_SIG_RSA_PKCS1_SHA256 then
-                            invoke rsa.verify_pkcs1_sha256
-                        else
-                            if salg == X509_SIG_RSA_PKCS1_SHA384 then
-                                invoke rsa.verify_pkcs1_sha384
-                            else
-                                if salg == X509_SIG_RSA_PKCS1_SHA512 then
-                                    invoke rsa.verify_pkcs1_sha512
-                                else
-                                    if salg == X509_SIG_RSA_PSS_SHA256 then
-                                        invoke rsa.verify_pss_sha256
-                                    else
-                                        if salg == X509_SIG_RSA_PSS_SHA384 then
-                                            invoke rsa.verify_pss_sha384
-                                        end
-                                    end
-                                end
-                            end
-                        end
+                    a0 = cur
+                    match salg
+                    when X509_SIG_RSA_PKCS1_SHA256 then
+                        invoke rsa.verify_pkcs1_sha256
+                    when X509_SIG_RSA_PKCS1_SHA384 then
+                        invoke rsa.verify_pkcs1_sha384
+                    when X509_SIG_RSA_PKCS1_SHA512 then
+                        invoke rsa.verify_pkcs1_sha512
+                    when X509_SIG_RSA_PSS_SHA256 then
+                        invoke rsa.verify_pss_sha256
+                    when X509_SIG_RSA_PSS_SHA384 then
+                        invoke rsa.verify_pss_sha384
                     end
                 end
             end
