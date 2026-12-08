@@ -69,6 +69,10 @@ struct State, layout=c
     std_dir:         u64
     inc_len:         u64
     inc_dirs:        u64[64]
+    last_import_path: u64
+    mod_cache:       u64
+    mod_cache_cnt:   u64
+    import_depth:    u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----

@@ -5587,16 +5587,37 @@ end
 align 4
 emit_import:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let s_np @ abi.s0
-        frame save abi.lr, abi.s0, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_np @ abi.s0, s_ptr @ abi.s1, s_len @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             invoke node_ptr
             s_np := r0
             addr.near @a0, s_import_pfx
             invoke sys.out_cstr
-            a0 = mem64[s_np + defs.AstNode.ptr]
-            a1 = mem64[s_np + defs.AstNode.len]
+            s_ptr = mem64[s_np + defs.AstNode.ptr]
+            s_len = mem64[s_np + defs.AstNode.len]
+            // Direct .hydro import emits `import "<stem>.asm" as <alias>` for Kyogre separate compilation
+            if s_len >=u 6 then
+                a0 := s_ptr
+                a0 += s_len
+                a0 -= 6
+                a1 = 6
+                addr.near @a2, s_hydro_ext
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    a0 := s_ptr
+                    a1 := s_len
+                    a1 -= 6
+                    invoke sys.out_bytes
+                    addr.near @a0, s_asm_ext
+                    invoke sys.out_cstr
+                    goto .path_done
+                end
+            end
+            a0 := s_ptr
+            a1 := s_len
             invoke sys.out_bytes
+        .path_done:
             addr.near @a0, s_import_as
             invoke sys.out_cstr
             a0 = mem32[s_np + defs.AstNode.a]
@@ -6496,6 +6517,8 @@ s_hty_f64:        byte "f64", 0
 s_struct_pfx:     byte "struct ", 0
 s_import_pfx:     byte "import \"", 0
 s_import_as:      byte "\" as ", 0
+s_hydro_ext:      byte ".hydro", 0
+s_asm_ext:        byte ".asm", 0
 s_emit_pfx:       byte "emit ", 0
 s_region_pfx:     byte "region ", 0
 s_region_rodata:  byte "region rodata", 10, 0

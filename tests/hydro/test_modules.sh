@@ -410,4 +410,185 @@ EOF
 "$HYDRO" check "$TMP/m2/ctx_type_ident.hydro" >/dev/null
 echo "  PASS: 'type' remains a valid identifier outside top-level 'type Name = T' (34-keyword budget preserved)"
 
+echo "=== 3. Direct .hydro Imports, Diamond Type Identity & Cycle Detection (#65) ==="
+mkdir -p "$TMP/m3"
+cat > "$TMP/m3/a.hydro" << 'EOF'
+export const BASE: u32 = 10
+
+export enum Mode: u32
+    Flat = 1
+    Lit  = 2
+end
+
+struct Hidden
+    v: u64
+end
+
+export struct Surface
+    pixels: *u32
+    bias:   i32
+    active: bool
+    mode:   Mode
+end
+
+region text
+function _secret(): u32
+    return 99
+end
+
+function Surface._priv_m(self: *const Surface): u32
+    return 88
+end
+
+export function Surface.sum(self: *const Surface): u32
+    if not self.active then
+        return 0
+    end
+    local v: i32 = (self.pixels[0] as i32) + self.bias
+    return (v as u32) + BASE
+end
+end
+EOF
+
+cat > "$TMP/m3/b.hydro" << 'EOF'
+import "a.hydro" as a1
+
+region text
+export function eval_surf(s: *const a1.Surface): u32
+    local base = s:sum()
+    match s.mode
+    when .Lit then
+        return base + 7
+    else
+        return base
+    end
+end
+end
+EOF
+
+cat > "$TMP/m3/main.hydro" << 'EOF'
+import "a.hydro" as a2
+import "b.hydro" as b
+
+type Surf = a2.Surface
+
+region text
+export function run_diamond(): u64
+    local px: [2]u32
+    px[0] = 30
+    local s: Surf = {
+        pixels = &px[0],
+        bias   = -5,
+        active = true,
+        mode   = a2.Mode.Lit
+    }
+    // s:sum() = (30 - 5) + 10 = 35; b.eval_surf(&s) = 35 + 7 = 42
+    // Passing *a2.Surface into b.eval_surf(*const a1.Surface) proves canonical diamond type identity!
+    if s:sum() ~= 35 then
+        return 1
+    end
+    return b.eval_surf(&s) as u64
+end
+end
+EOF
+
+# 3a. `hydro check` on main.hydro works with ZERO .asm files on disk!
+"$HYDRO" check "$TMP/m3/main.hydro" >/dev/null
+echo "  PASS: 'hydro check main.hydro' resolved direct .hydro diamond with zero .asm files"
+
+# 3b. Separate compilation of a.hydro, b.hydro, main.hydro (byte-identical across x64 & a64 hosts)
+run_hydro_both "$TMP/m3/a.hydro" "$TMP/m3/a.asm"
+run_hydro_both "$TMP/m3/b.hydro" "$TMP/m3/b.asm"
+run_hydro_both "$TMP/m3/main.hydro" "$TMP/m3/main.asm"
+grep -q '^import "a\.asm" as a1$' "$TMP/m3/b.asm"
+grep -q '^import "a\.asm" as a2$' "$TMP/m3/main.asm"
+grep -q '^import "b\.asm" as b$' "$TMP/m3/main.asm"
+
+cat > "$TMP/m3/harness.asm" << 'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "a.asm" as a
+import "b.asm" as b
+import "main.asm" as app
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
+
+emit a.text
+emit b.text
+emit app.text
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 512
+    noreturn
+end
+
+_start:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        invoke app.run_diamond
+        a0 := r0
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+align 0x1000
+text_end:
+rw_start:
+EOF
+
+build_and_run_dual "$TMP/m3/harness.asm" 42 "m3_diamond" -I "$TMP/m3"
+echo "  PASS: direct .hydro diamond import (a.hydro <- b.hydro <- main.hydro) proven & executed (exit 42 on x86_64 & aarch64)"
+
+# 3c. Negative tests: cycle detection & privacy across direct .hydro imports
+cat > "$TMP/m3/cyc1.hydro" << 'EOF'
+import "cyc2.hydro" as c2
+export const A: u64 = 1
+EOF
+cat > "$TMP/m3/cyc2.hydro" << 'EOF'
+import "cyc1.hydro" as c1
+export const B: u64 = 2
+EOF
+set +e
+CYC_OUT="$("$HYDRO" check "$TMP/m3/cyc1.hydro" 2>&1)"
+CYC_RC=$?
+set -e
+if [ "$CYC_RC" -eq 0 ] || ! printf '%s\n' "$CYC_OUT" | grep -q "cyclic .hydro import"; then
+    echo "  FAIL: expected cyclic .hydro import diagnostic, got rc=$CYC_RC: $CYC_OUT"
+    exit 1
+fi
+echo "  PASS (neg): cyclic .hydro import rejected -> $(printf '%s\n' "$CYC_OUT" | head -n 1)"
+
+check_neg "neg_hydro_priv_fn" '
+import "a.hydro" as a
+function f(): u32
+    return a._secret()
+end
+' "unknown imported function" -I "$TMP/m3"
+
+check_neg "neg_hydro_priv_struct" '
+import "a.hydro" as a
+function f()
+    local h: a.Hidden
+end
+' "unknown type name" -I "$TMP/m3"
+
+check_neg "neg_hydro_priv_method" '
+import "a.hydro" as a
+function f(s: *const a.Surface): u32
+    return s:_priv_m()
+end
+' "unknown method" -I "$TMP/m3"
+
 echo "=== ALL HYDRO MODULE TESTS PASSED ==="
