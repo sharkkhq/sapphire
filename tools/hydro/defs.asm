@@ -235,6 +235,7 @@ NK_TY_PTR       = 17    // a = pointee type node, flags & NFLG_CONST_PTR
 NK_TY_ARRAY     = 18    // a = elem type node, b = length const expr
 NK_SHADER_META  = 19    // a = lx, b = ly, c = lz, d = max_vregs, op = shared_bytes, flags = SHM_*
 NK_SHADER_EMIT  = 20    // ptr/len = opt label, a = shader NK_IDENT, b = target NK_IDENT, d = shader sym_id, op = 1 if gpu.target
+NK_TYPE_ALIAS   = 21    // ptr/len = alias name, a = target type node, d = sym_id
 
 SHB_UNIFORM     = 1
 SHB_BUFFER      = 2
@@ -384,6 +385,7 @@ SYMK_METHOD      = 11   // method on struct/enum (slot = owner type sym_id, next
 SYMK_SHADER      = 12   // GPU shader declaration (node_id = NK_SHADER_DECL)
 SYMK_SH_UNIFORM  = 13   // shader uniform binding (type_id = u32|i32|f32, slot = 0..63)
 SYMK_SH_BUFFER   = 14   // shader buffer binding (type_id = elem u32|i32|f32, slot = 0..3, flags = SHB_READONLY|WRITEONLY)
+SYMK_TYPE_ALIAS  = 15   // transparent type alias (type_id = resolved target tid, node_id = NK_TYPE_ALIAS)
 
 SFLG_EXPORT_C   = 1
 SFLG_EXTERN_C   = 2

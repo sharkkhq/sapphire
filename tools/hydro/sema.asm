@@ -1630,6 +1630,12 @@ resolve_type:
                         if t0 == defs.SYMK_STRUCT then
                             s_res:32 = mem32[r0 + defs.Sym.type_id]
                             goto .store
+                        elseif t0 == defs.SYMK_ENUM then
+                            s_res:32 = mem32[r0 + defs.Sym.type_id]
+                            goto .store
+                        elseif t0 == defs.SYMK_TYPE_ALIAS then
+                            s_res:32 = mem32[r0 + defs.Sym.type_id]
+                            goto .store
                         end
                     end
                     a0 := s_line
@@ -1649,6 +1655,7 @@ resolve_type:
                 a1 = mem64[s_np + defs.AstNode.len]
                 invoke lookup_sym
                 if r0 ~= 0 then
+                    s_res := r0
                     a0 := r0
                     invoke sym_ptr
                     t0:32 = mem32[r0 + defs.Sym.kind]
@@ -1659,6 +1666,33 @@ resolve_type:
                     if t0 == defs.SYMK_ENUM then
                         s_res:32 = mem32[r0 + defs.Sym.type_id]
                         goto .store
+                    end
+                    if t0 == defs.SYMK_TYPE_ALIAS then
+                        t1:32 = mem32[r0 + defs.Sym.type_id]
+                        if t1 ~= 0 then
+                            s_res := t1
+                            goto .store
+                        end
+                        // Resolve alias target on demand (SFLG_INIT marks in-progress cycle guard)
+                        t1:32 = mem32[r0 + defs.Sym.flags]
+                        a1 := t1
+                        a1 &= defs.SFLG_INIT
+                        if a1 == 0 then
+                            t1 |= defs.SFLG_INIT
+                            mem32[r0 + defs.Sym.flags] = t1:32
+                            a0:32 = mem32[r0 + defs.Sym.node_id]
+                            if a0 ~= 0 then
+                                invoke node_ptr
+                                a0:32 = mem32[r0 + defs.AstNode.a]
+                                invoke resolve_type
+                                s_kind := r0
+                                a0 := s_res
+                                invoke sym_ptr
+                                mem32[r0 + defs.Sym.type_id] = s_kind:32
+                                s_res := s_kind
+                                goto .store
+                            end
+                        end
                     end
                 end
                 a0 := s_line
@@ -1804,7 +1838,52 @@ eval_const_expr:
                     if a0 ~= 0 then
                         invoke node_ptr
                         t0:32 = mem32[r0 + defs.AstNode.kind]
-                        if t0 == defs.NK_IDENT then
+                        if t0 == defs.NK_FIELD then
+                            // 2-level const access: mod.Enum.Variant
+                            s_rval := r0
+                            a0:32 = mem32[r0 + defs.AstNode.a]
+                            if a0 ~= 0 then
+                                invoke node_ptr
+                                t0:32 = mem32[r0 + defs.AstNode.kind]
+                                if t0 == defs.NK_IDENT then
+                                    a1 = mem64[r0 + defs.AstNode.len]
+                                    a0 = mem64[r0 + defs.AstNode.ptr]
+                                    invoke lookup_sym
+                                    if r0 ~= 0 then
+                                        s_lval := r0
+                                        a0 := r0
+                                        invoke sym_ptr
+                                        t0:32 = mem32[r0 + defs.Sym.kind]
+                                        if t0 == defs.SYMK_MODULE then
+                                            a0 := s_lval
+                                            a1 = mem64[s_rval + defs.AstNode.ptr]
+                                            a2 = mem64[s_rval + defs.AstNode.len]
+                                            invoke interop.lookup_mod_member
+                                            if r0 ~= 0 then
+                                                a0 := r0
+                                                invoke sym_ptr
+                                                t0:32 = mem32[r0 + defs.Sym.kind]
+                                                if t0 == defs.SYMK_ENUM then
+                                                    a0:32 = mem32[r0 + defs.Sym.type_id]
+                                                    a1 = mem64[s_np + defs.AstNode.ptr]
+                                                    a2 = mem64[s_np + defs.AstNode.len]
+                                                    invoke lookup_field
+                                                    if r0 ~= 0 then
+                                                        mem32[s_np + defs.AstNode.d] = r0:32
+                                                        a0 := r0
+                                                        invoke sym_ptr
+                                                        r0 = mem64[r0 + defs.Sym.val]
+                                                        mem64[s_np + defs.AstNode.val] = r0
+                                                        r1 = 1
+                                                        goto .ret
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        elseif t0 == defs.NK_IDENT then
                             a1 = mem64[r0 + defs.AstNode.len]
                             a0 = mem64[r0 + defs.AstNode.ptr]
                             invoke lookup_sym
@@ -1812,9 +1891,23 @@ eval_const_expr:
                                 s_lval := r0
                                 a0 := r0
                                 invoke sym_ptr
-                                t0:32 = mem32[r0 + defs.Sym.kind]
+                                s_rval := r0
+                                t0:32 = mem32[s_rval + defs.Sym.kind]
+                                if t0 == defs.SYMK_TYPE_ALIAS then
+                                    a0:32 = mem32[s_rval + defs.Sym.type_id]
+                                    if a0 ~= 0 then
+                                        invoke type_ptr
+                                        t1:32 = mem32[r0 + defs.TypeDesc.kind]
+                                        if t1 == defs.TY_ENUM then
+                                            a0:32 = mem32[r0 + defs.TypeDesc.sym_id]
+                                            invoke sym_ptr
+                                            s_rval := r0
+                                            t0 = defs.SYMK_ENUM
+                                        end
+                                    end
+                                end
                                 if t0 == defs.SYMK_ENUM then
-                                    a0:32 = mem32[r0 + defs.Sym.type_id]
+                                    a0:32 = mem32[s_rval + defs.Sym.type_id]
                                     a1 = mem64[s_np + defs.AstNode.ptr]
                                     a2 = mem64[s_np + defs.AstNode.len]
                                     invoke lookup_field
@@ -2931,12 +3024,64 @@ check_expr:
                 goto .store
             end
 
-            // Field access: EnumName.Variant, mod.CONST, or s.field / auto-deref p.field (1 level)
+            // Field access: EnumName.Variant, mod.Enum.Variant, mod.CONST, or s.field / auto-deref p.field (1 level)
             if s_kind == defs.NK_FIELD then
-                // Check EnumName.Variant and mod.CONST first
+                // Check 2-level mod.Enum.Variant first
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 invoke node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.kind]
+                if t0 == defs.NK_FIELD then
+                    mem64[stack + frame.tmp1] = r0
+                    a0:32 = mem32[r0 + defs.AstNode.a]
+                    invoke node_ptr
+                    t0:32 = mem32[r0 + defs.AstNode.kind]
+                    if t0 == defs.NK_IDENT then
+                        a1 = mem64[r0 + defs.AstNode.len]
+                        a0 = mem64[r0 + defs.AstNode.ptr]
+                        invoke lookup_sym
+                        if r0 ~= 0 then
+                            mem64[stack + frame.tmp2] = r0
+                            a0 := r0
+                            invoke sym_ptr
+                            t0:32 = mem32[r0 + defs.Sym.kind]
+                            if t0 == defs.SYMK_MODULE then
+                                t1 = mem64[stack + frame.tmp1]
+                                a0 = mem64[stack + frame.tmp2]
+                                a1 = mem64[t1 + defs.AstNode.ptr]
+                                a2 = mem64[t1 + defs.AstNode.len]
+                                invoke interop.lookup_mod_member
+                                if r0 ~= 0 then
+                                    a0 := r0
+                                    invoke sym_ptr
+                                    t0:32 = mem32[r0 + defs.Sym.kind]
+                                    if t0 == defs.SYMK_ENUM then
+                                        s_res:32 = mem32[r0 + defs.Sym.type_id]
+                                        a0 := s_res
+                                        a1 = mem64[s_np + defs.AstNode.ptr]
+                                        a2 = mem64[s_np + defs.AstNode.len]
+                                        invoke lookup_field
+                                        if r0 == 0 then
+                                            a0 = mem64[stack + frame.line]
+                                            addr.near @a1, m_unk_variant
+                                            invoke sys.diag_err
+                                            s_res = 0
+                                            goto .store
+                                        end
+                                        mem32[s_np + defs.AstNode.d] = r0:32
+                                        a0 := r0
+                                        invoke sym_ptr
+                                        t0 = mem64[r0 + defs.Sym.val]
+                                        mem64[s_np + defs.AstNode.val] = t0
+                                        goto .store
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    invoke node_ptr
+                    t0:32 = mem32[r0 + defs.AstNode.kind]
+                end
                 if t0 == defs.NK_IDENT then
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
@@ -2945,9 +3090,24 @@ check_expr:
                         mem64[stack + frame.tmp2] = r0
                         a0 := r0
                         invoke sym_ptr
+                        mem64[stack + frame.tmp1] = r0
                         t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 == defs.SYMK_TYPE_ALIAS then
+                            a0:32 = mem32[r0 + defs.Sym.type_id]
+                            if a0 ~= 0 then
+                                invoke type_ptr
+                                t1:32 = mem32[r0 + defs.TypeDesc.kind]
+                                if t1 == defs.TY_ENUM then
+                                    a0:32 = mem32[r0 + defs.TypeDesc.sym_id]
+                                    invoke sym_ptr
+                                    mem64[stack + frame.tmp1] = r0
+                                    t0 = defs.SYMK_ENUM
+                                end
+                            end
+                        end
                         if t0 == defs.SYMK_ENUM then
-                            s_res:32 = mem32[r0 + defs.Sym.type_id]
+                            t1 = mem64[stack + frame.tmp1]
+                            s_res:32 = mem32[t1 + defs.Sym.type_id]
                             a0 := s_res
                             a1 = mem64[s_np + defs.AstNode.ptr]
                             a2 = mem64[s_np + defs.AstNode.len]
@@ -3257,6 +3417,26 @@ check_expr:
                         mem64[stack + frame.tmp1] = r0
                     elseif t0 == defs.SYMK_STRUCT then
                         goto .qual_method
+                    elseif t0 == defs.SYMK_TYPE_ALIAS then
+                        a0:32 = mem32[r0 + defs.Sym.type_id]
+                        if a0 ~= 0 then
+                            invoke type_ptr
+                            t1:32 = mem32[r0 + defs.TypeDesc.kind]
+                            if t1 == defs.TY_STRUCT then
+                                t0:32 = mem32[r0 + defs.TypeDesc.sym_id]
+                                mem64[stack + frame.tmp2] = t0
+                                goto .qual_method
+                            elseif t1 == defs.TY_ENUM then
+                                t0:32 = mem32[r0 + defs.TypeDesc.sym_id]
+                                mem64[stack + frame.tmp2] = t0
+                                goto .qual_method
+                            end
+                        end
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_bad_callee
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
                     elseif t0 == defs.SYMK_ENUM then
                     .qual_method:
                         t1 = mem64[stack + frame.tmp1]
@@ -4814,6 +4994,34 @@ p1a_list:
                     t0 = mem64[s_np + defs.AstNode.ptr]
                     mem64[r0 + defs.TypeDesc.name_ptr] = t0
                 end
+            elseif s_kind == defs.NK_TYPE_ALIAS then
+                a0 = mem64[s_np + defs.AstNode.ptr]
+                a1 = mem64[s_np + defs.AstNode.len]
+                a2 = 0
+                invoke lookup_sym_in_scope
+                if r0 ~= 0 then
+                    a0:32 = mem32[s_np + defs.AstNode.line]
+                    addr.near @a1, m_dup_top
+                    invoke sys.diag_err
+                end
+                a0 = defs.SYMK_TYPE_ALIAS
+                a1 = 0
+                a2 = mem64[s_np + defs.AstNode.ptr]
+                a3 = mem64[s_np + defs.AstNode.len]
+                a4:32 = mem32[s_np + defs.AstNode.line]
+                invoke alloc_sym
+                if r0 ~= 0 then
+                    mem32[s_np + defs.AstNode.d] = r0:32
+                    a0 := r0
+                    invoke sym_ptr
+                    mem32[r0 + defs.Sym.node_id] = s_cur:32
+                    t0:32 = mem32[s_np + defs.AstNode.flags]
+                    t0 &= defs.NFLG_EXPORT
+                    if t0 ~= 0 then
+                        t1 = defs.SFLG_EXPORT
+                        mem32[r0 + defs.Sym.flags] = t1:32
+                    end
+                end
             elseif s_kind == defs.NK_CONST_DECL then
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 = mem64[s_np + defs.AstNode.len]
@@ -5202,6 +5410,19 @@ p1b_list:
                         t1 = mem64[stack + frame.fsym]
                         mem64[r0 + defs.Sym.val] = t1
                     end
+                end
+                s_cur:32 = mem32[s_np + defs.AstNode.next]
+                goto .loop
+            end
+            if s_kind == defs.NK_TYPE_ALIAS then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke resolve_type
+                s_tmp := r0
+                mem32[s_np + defs.AstNode.type_id] = s_tmp:32
+                a0:32 = mem32[s_np + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    mem32[r0 + defs.Sym.type_id] = s_tmp:32
                 end
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
                 goto .loop

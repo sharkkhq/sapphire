@@ -218,6 +218,7 @@ s_offsetof:   byte "offsetof", 0
 s_abi_c:      byte "c", 0
 s_abi_asm:    byte "asm", 0
 s_compute:    byte "compute", 0
+s_type_kw:    byte "type", 0
 s_max_vregs:  byte "max_vregs", 0
 s_shared:     byte "shared", 0
 s_uniform:    byte "uniform", 0
@@ -3592,6 +3593,10 @@ parse_top_decl:
                             t1:32 = mem32[r0 + defs.AstNode.flags]
                             t1 |= defs.NFLG_EXPORT
                             mem32[r0 + defs.AstNode.flags] = t1:32
+                        elseif t0 == defs.NK_TYPE_ALIAS then
+                            t1:32 = mem32[r0 + defs.AstNode.flags]
+                            t1 |= defs.NFLG_EXPORT
+                            mem32[r0 + defs.AstNode.flags] = t1:32
                         else
                             a0 := s_line
                             addr.near @a1, m_bad_export
@@ -3601,6 +3606,19 @@ parse_top_decl:
                     r0 := s_nid
                     goto .ret
                 else
+                    // Check contextual `export type <Ident> = <Type>`
+                    invoke cur_tok
+                    t0 := r0
+                    t1:32 = mem32[t0 + defs.Token.kind]
+                    if t1 == defs.TK_IDENT then
+                        a0 = mem64[t0 + defs.Token.ptr]
+                        a1:32 = mem32[t0 + defs.Token.len]
+                        addr.near @a2, s_type_kw
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            goto .exp_decl
+                        end
+                    end
                     a0 := s_line
                     addr.near @a1, m_bad_export
                     invoke sys.diag_err
@@ -3931,9 +3949,59 @@ parse_top_decl:
                 goto .ret
             end
 
-            // <lbl>: emit <shader_name> as <target>
+            // Contextual `type <Name> = <Type>`  |  `<lbl>: emit <shader_name> as <target>`
             invoke peek_kind
             if r0 == defs.TK_IDENT then
+                invoke cur_tok
+                t0 := r0
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_type_kw
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    t0 = mem64[state + defs.State.tok_pos]
+                    t0 += 2
+                    t1 = mem64[state + defs.State.tok_cnt]
+                    if t0 <u t1 then
+                        t0 = mem64[state + defs.State.tok_pos]
+                        t0 += 1
+                        t0 <<= 6
+                        t1 = mem64[state + defs.State.toks]
+                        t0 += t1
+                        t1:32 = mem32[t0 + defs.Token.kind]
+                        if t1 == defs.TK_IDENT then
+                            t1:32 = mem32[t0 + 64 + defs.Token.kind]
+                            if t1 == defs.TK_EQ then
+                                invoke advance          // consume 'type'
+                                invoke cur_tok
+                                t0 := r0
+                                t1 = mem64[t0 + defs.Token.ptr]
+                                mem64[stack + frame.ptr] = t1
+                                t1:32 = mem32[t0 + defs.Token.len]
+                                mem64[stack + frame.len] = t1
+                                invoke advance          // consume alias name
+                                invoke advance          // consume '='
+                                invoke parse_type
+                                s_a := r0
+                                a0 = defs.NK_TYPE_ALIAS
+                                a1 := s_line
+                                invoke alloc_node
+                                s_nid := r0
+                                if s_nid ~= 0 then
+                                    a0 := s_nid
+                                    invoke node_ptr
+                                    mem32[r0 + defs.AstNode.a] = s_a:32
+                                    t0 = mem64[stack + frame.ptr]
+                                    mem64[r0 + defs.AstNode.ptr] = t0
+                                    t0 = mem64[stack + frame.len]
+                                    mem64[r0 + defs.AstNode.len] = t0
+                                end
+                                r0 := s_nid
+                                goto .ret
+                            end
+                        end
+                    end
+                end
                 t0 = mem64[state + defs.State.tok_pos]
                 t0 += 1
                 t1 = mem64[state + defs.State.tok_cnt]

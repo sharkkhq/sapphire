@@ -251,4 +251,163 @@ export function Secret.get(self: *Secret): u64
 end
 ' "exported signature references non-exported local type"
 
+echo "=== 2. Lossless .hydro -> .asm -> .hydro Struct Fields, Imported Enums & Type Aliases (#66) ==="
+mkdir -p "$TMP/m2"
+cat > "$TMP/m2/gfx.hydro" << 'EOF'
+export enum BlendMode: i32
+    Opaque  = 0
+    Alpha   = 1
+    NegMode = -2
+end
+
+export struct Surface
+    pixels:  *u32
+    label:   *const u8
+    clip_x0: i32
+    mode:    BlendMode
+    visible: bool
+    next:    *Surface
+end
+
+region text
+export function Surface.read_px0(self: *const Surface): u32
+    if not self.visible then
+        return 0
+    end
+    return self.pixels[0]
+end
+end
+EOF
+
+run_hydro_both "$TMP/m2/gfx.hydro" "$TMP/m2/gfx.asm"
+grep -q '// hydro: enum BlendMode: i32' "$TMP/m2/gfx.asm"
+grep -q '// hydro: end' "$TMP/m2/gfx.asm"
+grep -q 'pixels: u64 // hydro: \*u32' "$TMP/m2/gfx.asm"
+grep -q 'label: u64 // hydro: \*const u8' "$TMP/m2/gfx.asm"
+grep -q 'clip_x0: u32 // hydro: i32' "$TMP/m2/gfx.asm"
+grep -q 'mode: u32 // hydro: BlendMode' "$TMP/m2/gfx.asm"
+grep -q 'visible: u8 // hydro: bool' "$TMP/m2/gfx.asm"
+grep -q 'next: u64 // hydro: \*Surface' "$TMP/m2/gfx.asm"
+
+cat > "$TMP/m2/ui.hydro" << 'EOF'
+import "gfx.asm" as gfx
+
+type Surface = gfx.Surface
+type Blend   = gfx.BlendMode
+
+const assert(sizeof(Surface) == sizeof(gfx.Surface))
+const assert((gfx.BlendMode.NegMode as i32) == -2)
+const assert((Blend.Alpha as i32) == 1)
+
+region text
+export function run_roundtrip(): u64
+    local fb: [4]u32
+    fb[0] = 30
+    local s: Surface = {
+        pixels  = &fb[0],
+        label   = "surf",
+        clip_x0 = -5,
+        mode    = .Alpha,
+        visible = true,
+        next    = nil
+    }
+    s.next = &s
+
+    // Signed i32 preserved (-5 < 0 must be true!)
+    if not (s.clip_x0 < 0) then
+        return 1
+    end
+    // Pointer *u32 preserved without casting through u64
+    s.next.pixels[0] += 5      // 35
+    // Bool preserved directly in if condition
+    if not s.visible then
+        return 2
+    end
+    // Enum preserved across module + alias + match + .Variant
+    local bonus: u32 = 0
+    match s.mode
+    when .Alpha then
+        bonus = 7
+    when Blend.NegMode then
+        bonus = 99
+    else
+        bonus = 0
+    end
+    // Method callable via type alias and receiver sugar
+    local p0 = Surface.read_px0(&s)
+    if p0 ~= s:read_px0() then
+        return 3
+    end
+    // 35 + 7 = 42
+    return (p0 + bonus) as u64
+end
+end
+EOF
+
+run_hydro_both "$TMP/m2/ui.hydro" "$TMP/m2/ui.asm" -I "$TMP/m2"
+
+cat > "$TMP/m2/harness.asm" << 'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "gfx.asm" as gfx
+import "ui.asm" as ui
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
+
+emit gfx.text
+emit ui.text
+emit ui.rodata
+align 4
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 512
+    noreturn
+end
+
+_start:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        invoke ui.run_roundtrip
+        a0 := r0
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+align 0x1000
+text_end:
+rw_start:
+EOF
+
+build_and_run_dual "$TMP/m2/harness.asm" 42 "m2_roundtrip" -I "$TMP/m2"
+echo "  PASS: lossless *T/*const T/i32/bool/enum/*Self round-trip & contextual type aliases proven and executed (exit 42 on x86_64 & aarch64)"
+
+check_neg "neg_const_ptr_field_preserved" '
+import "gfx.asm" as gfx
+function f(s: *gfx.Surface)
+    s.label[0] = 65
+end
+' "cannot write through \*const pointer" -I "$TMP/m2"
+
+# Verify `type` remains a valid identifier (contextual, 0 new reserved keywords!)
+cat > "$TMP/m2/ctx_type_ident.hydro" << 'EOF'
+function f(type: u64): u64
+    local x: u64 = type + 1
+    return x
+end
+EOF
+"$HYDRO" check "$TMP/m2/ctx_type_ident.hydro" >/dev/null
+echo "  PASS: 'type' remains a valid identifier outside top-level 'type Name = T' (34-keyword budget preserved)"
+
 echo "=== ALL HYDRO MODULE TESTS PASSED ==="
