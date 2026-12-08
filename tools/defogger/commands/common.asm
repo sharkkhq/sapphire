@@ -60,7 +60,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 72
         stack_net 0
     end
     contract print_file_lines
@@ -335,169 +335,153 @@ end
 region text, align=16
 // ---- Helper: path_matches_suffix(full_cstr=rdi, query_ptr=rsi, query_len=rdx) -> rax=(1/0) ----
 path_matches_suffix:
-    push rbx
-    push r12
-    push r13
-    mov rbx, rdi                // full_cstr
-    mov r12, rsi                // query_ptr
-    mov r13, rdx                // query_len
-    call str.len
-    cmp rax, r13
-    jb .pms_no
-    je .pms_cmp
-    // Check char immediately before suffix is '/'
-    mov rcx, rax
-    sub rcx, r13
-    cmp byte [rbx + rcx - 1], '/'
-    jne .pms_no
-    add rbx, rcx
-.pms_cmp:
-    mov rdi, rbx
-    mov rsi, r13
-    mov rdx, r12
-    mov rcx, r13
-    call str.span_eq
-    jmp .pms_out
-.pms_no:
-    xor eax, eax
-.pms_out:
-    pop r13
-    pop r12
-    pop rbx
+    frame save rbx, r12, r13, align 16
+        mov rbx, rdi                // full_cstr
+        mov r12, rsi                // query_ptr
+        mov r13, rdx                // query_len
+        call str.len
+        cmp rax, r13
+        jb .pms_no
+        je .pms_cmp
+        // Check char immediately before suffix is '/'
+        mov rcx, rax
+        sub rcx, r13
+        cmp byte [rbx + rcx - 1], '/'
+        jne .pms_no
+        add rbx, rcx
+    .pms_cmp:
+        mov rdi, rbx
+        mov rsi, r13
+        mov rdx, r12
+        mov rcx, r13
+        call str.span_eq
+        jmp .pms_out
+    .pms_no:
+        xor eax, eax
+    .pms_out:
+    end
     ret
 
 // ---- Helper: dfg_find_file_id(file_ptr=rdi, file_len=rsi) -> (rax=file_id, rdx=ok) ----
 dfg_find_file_id:
-    push rbx
-    push r12
-    push r13
-    push r14
-    mov r12, rdi
-    mov r13, rsi
-    mov r14, qword [st.g_dfg_view + sidecar.DefoggerView.files_cnt]
-    xor ebx, ebx
-.kff_lp:
-    cmp rbx, r14
-    jae .kff_no
-    mov rax, qword [st.g_dfg_view + sidecar.DefoggerView.files_ptr]
-    imul rcx, rbx, sidecar.DFG_FILE_SZ
-    mov esi, dword [rax + rcx]  // path_str
-    lea rdi, [st.g_dfg_view]
-    call sidecar.get_string
-    test rax, rax
-    jz .kff_nx
-    mov rdi, rax
-    mov rsi, r12
-    mov rdx, r13
-    call path_matches_suffix
-    test rax, rax
-    jnz .kff_yes
-.kff_nx:
-    inc rbx
-    jmp .kff_lp
-.kff_yes:
-    mov rax, rbx
-    mov edx, 1
-    jmp .kff_out
-.kff_no:
-    xor eax, eax
-    xor edx, edx
-.kff_out:
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+    frame save rbx, r12, r13, r14, align 16
+        mov r12, rdi
+        mov r13, rsi
+        mov r14, qword [st.g_dfg_view + sidecar.DefoggerView.files_cnt]
+        xor ebx, ebx
+    .kff_lp:
+        cmp rbx, r14
+        jae .kff_no
+        mov rax, qword [st.g_dfg_view + sidecar.DefoggerView.files_ptr]
+        imul rcx, rbx, sidecar.DFG_FILE_SZ
+        mov esi, dword [rax + rcx]  // path_str
+        lea rdi, [st.g_dfg_view]
+        call sidecar.get_string
+        test rax, rax
+        jz .kff_nx
+        mov rdi, rax
+        mov rsi, r12
+        mov rdx, r13
+        call path_matches_suffix
+        test rax, rax
+        jnz .kff_yes
+    .kff_nx:
+        inc rbx
+        jmp .kff_lp
+    .kff_yes:
+        mov rax, rbx
+        mov edx, 1
+        jmp .kff_out
+    .kff_no:
+        xor eax, eax
+        xor edx, edx
+    .kff_out:
+    end
     ret
 
 // ---- Helper: resolve_file_line(file_ptr=rdi, file_len=rsi, line_num=rdx) -> (rax=va, rdx=ok) ----
 resolve_file_line:
-    push rbx
-    push r12
-    push r13
-    sub rsp, 32
-    mov rbx, rdi                // file_ptr
-    mov r12, rsi                // file_len
-    mov r13, rdx                // line_num
+    frame save rbx, r12, r13, locals(buf: u8[32]), align 16
+        mov rbx, rdi                // file_ptr
+        mov r12, rsi                // file_len
+        mov r13, rdx                // line_num
 
-    cmp dword [st.g_dfg_loaded], 0
-    je .rfl_list
-    mov rdi, rbx
-    mov rsi, r12
-    call dfg_find_file_id
-    test rdx, rdx
-    jz .rfl_no
-    lea rdi, [st.g_dfg_view]
-    mov rsi, rax                // file_id
-    mov rdx, r13                // line
-    mov rcx, rsp                // out_u64[1]
-    mov r8d, 1
-    call sidecar.line_to_addrs
-    test rax, rax
-    jz .rfl_no
-    mov rax, qword [rsp]
-    add rax, qword [st.g_load_bias]
-    mov edx, 1
-    jmp .rfl_out
+        cmp dword [st.g_dfg_loaded], 0
+        je .rfl_list
+        mov rdi, rbx
+        mov rsi, r12
+        call dfg_find_file_id
+        test rdx, rdx
+        jz .rfl_no
+        lea rdi, [st.g_dfg_view]
+        mov rsi, rax                // file_id
+        mov rdx, r13                // line
+        mov rcx, rsp                // out_u64[1]
+        mov r8d, 1
+        call sidecar.line_to_addrs
+        test rax, rax
+        jz .rfl_no
+        mov rax, qword [rsp]
+        add rax, qword [st.g_load_bias]
+        mov edx, 1
+        jmp .rfl_out
 
-.rfl_list:
-    // Fallback: scan g_provs for matching file suffix + line_num
-    xor ecx, ecx
-.rfl_llp:
-    cmp ecx, dword [st.g_provtab + kapi.ProvTable.count]
-    jae .rfl_no
-    mov rax, qword [st.g_provtab + kapi.ProvTable.entries]
-    imul rdx, rcx, kapi.ProvEntry.SIZE
-    add rax, rdx
-    mov edx, dword [rax + kapi.ProvEntry.line_num]
-    cmp rdx, r13
-    jne .rfl_lnx
-    // Match file span suffix
-    mov r8, qword [rax + kapi.ProvEntry.file_ptr]
-    mov r9d, dword [rax + kapi.ProvEntry.file_len]
-    cmp r9, r12
-    jb .rfl_lnx
-    je .rfl_lcmp
-    mov r10, r9
-    sub r10, r12
-    cmp byte [r8 + r10 - 1], '/'
-    jne .rfl_lnx
-    add r8, r10
-.rfl_lcmp:
-    push rcx
-    push rax
-    mov rdi, r8
-    mov rsi, r12
-    mov rdx, rbx
-    mov rcx, r12
-    call str.span_eq
-    pop r8                      // entry*
-    pop rcx
-    test rax, rax
-    jz .rfl_lnx
-    mov rax, qword [r8 + kapi.ProvEntry.addr]
-    add rax, qword [st.g_load_bias]
-    mov edx, 1
-    jmp .rfl_out
-.rfl_lnx:
-    inc ecx
-    jmp .rfl_llp
-.rfl_no:
-    xor eax, eax
-    xor edx, edx
-.rfl_out:
-    add rsp, 32
-    pop r13
-    pop r12
-    pop rbx
+    .rfl_list:
+        // Fallback: scan g_provs for matching file suffix + line_num
+        xor ecx, ecx
+    .rfl_llp:
+        cmp ecx, dword [st.g_provtab + kapi.ProvTable.count]
+        jae .rfl_no
+        mov rax, qword [st.g_provtab + kapi.ProvTable.entries]
+        imul rdx, rcx, kapi.ProvEntry.SIZE
+        add rax, rdx
+        mov edx, dword [rax + kapi.ProvEntry.line_num]
+        cmp rdx, r13
+        jne .rfl_lnx
+        // Match file span suffix
+        mov r8, qword [rax + kapi.ProvEntry.file_ptr]
+        mov r9d, dword [rax + kapi.ProvEntry.file_len]
+        cmp r9, r12
+        jb .rfl_lnx
+        je .rfl_lcmp
+        mov r10, r9
+        sub r10, r12
+        cmp byte [r8 + r10 - 1], '/'
+        jne .rfl_lnx
+        add r8, r10
+    .rfl_lcmp:
+        push rcx
+        push rax
+        mov rdi, r8
+        mov rsi, r12
+        mov rdx, rbx
+        mov rcx, r12
+        call str.span_eq
+        pop r8                      // entry*
+        pop rcx
+        test rax, rax
+        jz .rfl_lnx
+        mov rax, qword [r8 + kapi.ProvEntry.addr]
+        add rax, qword [st.g_load_bias]
+        mov edx, 1
+        jmp .rfl_out
+    .rfl_lnx:
+        inc ecx
+        jmp .rfl_llp
+    .rfl_no:
+        xor eax, eax
+        xor edx, edx
+    .rfl_out:
+    end
     ret
 
 // ---- Helper: verify_or_autoload_sidecar(prog_cstr=rdi) ----
 // If -g was not explicitly passed, tries to auto-load <prog>.sidecar.
 // If any .defogger is loaded, verifies its SHA-256 image_hash against <prog>.
 verify_or_autoload_sidecar:
-    push rbx
-    sub rsp, 48                 // [rsp+0..31]=sha256 digest
-    mov rbx, rdi                // prog_cstr
+    frame save rbx, locals(buf: u8[48]), align 16
+        // [rsp+0..31]=sha256 digest
+        mov rbx, rdi                // prog_cstr
 
     cmp dword [st.g_dfg_explicit], 0
     jne .chk_hash
@@ -698,59 +682,52 @@ verify_or_autoload_sidecar:
     lea rdi, [s_err_dfg_hash]
     call io.write_cstr
 .done:
-    add rsp, 48
-    pop rbx
+    end
     ret
 
 // ---- Helper: print_gp_mask(gp_mask=rdi, flags_bit=rsi) ----
 // Prints comma-separated x86-64 GP register names (+ optional "flags"), or "none".
 print_gp_mask:
-    push rbx
-    push r12
-    push r13
-    push r14
-    mov r12, rdi                // gp_mask
-    mov r13, rsi                // flags_bit
-    xor r14d, r14d              // printed_any = 0
-    xor ebx, ebx                // r = 0..15
-.pgm_lp:
-    cmp ebx, 16
-    jae .pgm_fl
-    bt r12, rbx
-    jnc .pgm_nx
-    test r14d, r14d
-    jz .pgm_nc
-    lea rdi, [s_comma_sp]
-    call io.write_cstr
-.pgm_nc:
-    mov r14d, 1
-    lea rax, [tbl_gp_names]
-    mov rdi, qword [rax + rbx * 8]
-    call io.write_cstr
-.pgm_nx:
-    inc ebx
-    jmp .pgm_lp
-.pgm_fl:
-    test r13, r13
-    jz .pgm_end
-    test r14d, r14d
-    jz .pgm_fl_nc
-    lea rdi, [s_comma_sp]
-    call io.write_cstr
-.pgm_fl_nc:
-    mov r14d, 1
-    lea rdi, [s_flags_word]
-    call io.write_cstr
-.pgm_end:
-    test r14d, r14d
-    jnz .pgm_ret
-    lea rdi, [s_none_word]
-    call io.write_cstr
-.pgm_ret:
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+    frame save rbx, r12, r13, r14, align 16
+        mov r12, rdi                // gp_mask
+        mov r13, rsi                // flags_bit
+        xor r14d, r14d              // printed_any = 0
+        xor ebx, ebx                // r = 0..15
+    .pgm_lp:
+        cmp ebx, 16
+        jae .pgm_fl
+        bt r12, rbx
+        jnc .pgm_nx
+        test r14d, r14d
+        jz .pgm_nc
+        lea rdi, [s_comma_sp]
+        call io.write_cstr
+    .pgm_nc:
+        mov r14d, 1
+        lea rax, [tbl_gp_names]
+        mov rdi, qword [rax + rbx * 8]
+        call io.write_cstr
+    .pgm_nx:
+        inc ebx
+        jmp .pgm_lp
+    .pgm_fl:
+        test r13, r13
+        jz .pgm_end
+        test r14d, r14d
+        jz .pgm_fl_nc
+        lea rdi, [s_comma_sp]
+        call io.write_cstr
+    .pgm_fl_nc:
+        mov r14d, 1
+        lea rdi, [s_flags_word]
+        call io.write_cstr
+    .pgm_end:
+        test r14d, r14d
+        jnz .pgm_ret
+        lea rdi, [s_none_word]
+        call io.write_cstr
+    .pgm_ret:
+    end
     ret
 
 // ---- Helper: print_file_lines(dfg_file_ptr=rdi, target_line=rsi, single_only=rdx) -> rax=ok(1/0) ----
@@ -758,15 +735,11 @@ print_gp_mask:
 // content_hash against DFGR FILES entry before printing. Refuses stale/wrong source with
 // an explicit warning on hash mismatch.
 print_file_lines:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 88                 // [rsp+0]=lo_line, [rsp+8]=hi_line, [rsp+16]=single_only,
-                                // [rsp+24]=dfg_file_ptr, [rsp+32]=rec_path, [rsp+40]=saw_mismatch,
-                                // [rsp+48..79]=sha256_digest(32)
-    mov qword [rsp + 24], rdi   // dfg_file_ptr
+    frame save rbx, r12, r13, r14, r15, locals(buf: u8[80]), align 16
+        // [rsp+0]=lo_line, [rsp+8]=hi_line, [rsp+16]=single_only,
+        // [rsp+24]=dfg_file_ptr, [rsp+32]=rec_path, [rsp+40]=saw_mismatch,
+        // [rsp+48..79]=sha256_digest(32)
+        mov qword [rsp + 24], rdi   // dfg_file_ptr
     mov r12, rsi                // target_line
     mov qword [rsp + 16], rdx
     mov qword [rsp + 40], 0     // saw_mismatch = 0
@@ -920,22 +893,16 @@ print_file_lines:
 .pfl_fail:
     xor eax, eax
 .pfl_out:
-    add rsp, 88
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+    end
     ret
 
 // ---- Helper: resolve_addr(tok=rdi, len=rsi) -> (rax=va, rdx=ok) ----
 // Tries hex/dec -> file:line -> .defogger symbol -> --map symbol (adds g_load_bias for symbols)
 resolve_addr:
-    push rbx
-    push r12
-    sub rsp, 144                // NUL-terminated copy buffer for sidecar.find_sym_by_name
-    mov rbx, rdi
-    mov r12, rsi
+    frame save rbx, r12, locals(buf: u8[144]), align 16
+        // NUL-terminated copy buffer for sidecar.find_sym_by_name
+        mov rbx, rdi
+        mov r12, rsi
 
     // 1. Hex/dec literal
     call clip.parse_u64
@@ -984,19 +951,15 @@ resolve_addr:
     jz .ok
     add rax, qword [st.g_load_bias]
 .ok:
-    add rsp, 144
-    pop r12
-    pop rbx
+    end
     ret
 
 // ---- Helper: print_addr_sym_prov(addr=rdi) ----
 // Prints "0x<va>" + optional " (<sym>+0x<off>)" + optional " [<file>:<line>]"
 print_addr_sym_prov:
-    push rbx
-    push r12
-    push r13
-    mov rbx, rdi                // va
-    call io.write_hex64
+    frame save rbx, r12, r13, align 16
+        mov rbx, rdi                // va
+        call io.write_hex64
     mov r13, rbx
     sub r13, qword [st.g_load_bias] // link_addr
 
@@ -1121,65 +1084,57 @@ print_addr_sym_prov:
     call io.write_cstr
 
 .done:
-    pop r13
-    pop r12
-    pop rbx
+    end
     ret
 
 // ---- Helper: read_mem_clean(addr=rdi, buf=rsi, len=rdx) -> rax=got_bytes ----
 // Reads target memory and overlays orig_byte for any active SW breakpoints in range.
 read_mem_clean:
-    push rbx
-    push r12
-    push r13
-    mov rbx, rdi                // addr
-    mov r12, rsi                // buf
-    mov rcx, rdx                // len
-    mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
-    mov rsi, rbx
-    mov rdx, r12
-    call tmem.read_mem
-    test rax, rax
-    jle .done
-    mov r13, rax                // got
-    // Overlay active SW BP orig_bytes
-    xor ecx, ecx
-    lea r8, [st.g_bps]
-.bp_lp:
-    cmp ecx, kapi.MAX_BREAKPOINTS
-    jae .bp_done
-    imul r9, rcx, kapi.BpEntry.SIZE
-    lea r10, [r8 + r9]
-    cmp dword [r10 + kapi.BpEntry.kind], kapi.BP_SW
-    jne .bp_nx
-    cmp byte [r10 + kapi.BpEntry.enabled], 0
-    je .bp_nx
-    mov r11, qword [r10 + kapi.BpEntry.addr]
-    sub r11, rbx
-    cmp r11, r13
-    jae .bp_nx
-    movzx edx, byte [r10 + kapi.BpEntry.orig_byte]
-    mov byte [r12 + r11], dl
-.bp_nx:
-    inc ecx
-    jmp .bp_lp
-.bp_done:
-    mov rax, r13
-.done:
-    pop r13
-    pop r12
-    pop rbx
+    frame save rbx, r12, r13, align 16
+        mov rbx, rdi                // addr
+        mov r12, rsi                // buf
+        mov rcx, rdx                // len
+        mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
+        mov rsi, rbx
+        mov rdx, r12
+        call tmem.read_mem
+        test rax, rax
+        jle .done
+        mov r13, rax                // got
+        // Overlay active SW BP orig_bytes
+        xor ecx, ecx
+        lea r8, [st.g_bps]
+    .bp_lp:
+        cmp ecx, kapi.MAX_BREAKPOINTS
+        jae .bp_done
+        imul r9, rcx, kapi.BpEntry.SIZE
+        lea r10, [r8 + r9]
+        cmp dword [r10 + kapi.BpEntry.kind], kapi.BP_SW
+        jne .bp_nx
+        cmp byte [r10 + kapi.BpEntry.enabled], 0
+        je .bp_nx
+        mov r11, qword [r10 + kapi.BpEntry.addr]
+        sub r11, rbx
+        cmp r11, r13
+        jae .bp_nx
+        movzx edx, byte [r10 + kapi.BpEntry.orig_byte]
+        mov byte [r12 + r11], dl
+    .bp_nx:
+        inc ecx
+        jmp .bp_lp
+    .bp_done:
+        mov rax, r13
+    .done:
+    end
     ret
 
 // ---- Helper: print_insn_at(addr=rdi, marker=rsi) -> rax=insn_len_or_0 ----
 // Reads up to 15 clean bytes, decodes with x86_decode, prints "=> 0x<addr>: <insn>" + branch target.
 print_insn_at:
-    push rbx
-    push r12
-    push r13
-    sub rsp, 224                // [rsp+0..191]=X86Insn(192B), [rsp+192..207]=bytes(16B)
-    mov rbx, rdi                // addr
-    mov r12, rsi                // marker (1="=> ", 0="   ")
+    frame save rbx, r12, r13, locals(buf: u8[224]), align 16
+        // [rsp+0..191]=X86Insn(192B), [rsp+192..207]=bytes(16B)
+        mov rbx, rdi                // addr
+        mov r12, rsi                // marker (1="=> ", 0="   ")
 
     mov rdi, rbx
     lea rsi, [rsp + 192]
@@ -1235,220 +1190,202 @@ print_insn_at:
 .fail:
     xor eax, eax
 .out:
-    add rsp, 224
-    pop r13
-    pop r12
-    pop rbx
+    end
     ret
 
 // ---- Helper: run_to_temp_bp(addr=rdi) ----
 // Plants a temporary SW BP at addr (if none exists), continues, and removes the temp BP.
 run_to_temp_bp:
-    push rbx
-    push r12
-    mov rbx, rdi                // target addr
-    xor r12d, r12d              // temp_bp_id = 0
+    frame save rbx, r12, align 16
+        mov rbx, rdi                // target addr
+        xor r12d, r12d              // temp_bp_id = 0
 
-    // Check if an owned SW BP already exists at target addr
-    lea rdi, [st.g_ctx]
-    mov rsi, rbx
-    call bpt.find_sw_by_addr
-    test rax, rax
-    jnz .do_cont
+        // Check if an owned SW BP already exists at target addr
+        lea rdi, [st.g_ctx]
+        mov rsi, rbx
+        call bpt.find_sw_by_addr
+        test rax, rax
+        jnz .do_cont
 
-    lea rdi, [st.g_ctx]
-    mov rsi, rbx
-    call bpt.add_sw
-    test rdx, rdx
-    jz .err
-    mov r12, rax                // temp_bp_id
-.do_cont:
-    lea rdi, [st.g_ctx]
-    call ptc.cont
-    // Clean up temp BP if target is still stopped
-    test r12, r12
-    jz .done
-    cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
-    jne .done
-    // If we stopped at our temp BP, convert stop_reason to STOP_STEP
-    mov eax, dword [st.g_ctx + kapi.TargetCtx.stopped_sw_bp]
-    cmp eax, r12d
-    jne .del_only
-    mov dword [st.g_ctx + kapi.TargetCtx.stop_reason], kapi.STOP_STEP
-.del_only:
-    lea rdi, [st.g_ctx]
-    mov rsi, r12
-    call bpt.delete_bp
-    jmp .done
-.err:
-    lea rdi, [s_err_bp]
-    call io.write_cstr
-.done:
-    pop r12
-    pop rbx
+        lea rdi, [st.g_ctx]
+        mov rsi, rbx
+        call bpt.add_sw
+        test rdx, rdx
+        jz .err
+        mov r12, rax                // temp_bp_id
+    .do_cont:
+        lea rdi, [st.g_ctx]
+        call ptc.cont
+        // Clean up temp BP if target is still stopped
+        test r12, r12
+        jz .done
+        cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+        jne .done
+        // If we stopped at our temp BP, convert stop_reason to STOP_STEP
+        mov eax, dword [st.g_ctx + kapi.TargetCtx.stopped_sw_bp]
+        cmp eax, r12d
+        jne .del_only
+        mov dword [st.g_ctx + kapi.TargetCtx.stop_reason], kapi.STOP_STEP
+    .del_only:
+        lea rdi, [st.g_ctx]
+        mov rsi, r12
+        call bpt.delete_bp
+        jmp .done
+    .err:
+        lea rdi, [s_err_bp]
+        call io.write_cstr
+    .done:
+    end
     ret
 
 // ---- Helper: parse_gp_reg(ptr=rdi, len=rsi) -> (rax=reg_idx_0_15, rdx=ok) ----
 parse_gp_reg:
-    push rbx
-    push r12
-    push r13
-    mov r12, rdi
-    mov r13, rsi
-    xor ebx, ebx
-.pgr_lp:
-    cmp ebx, 16
-    jae .pgr_no
-    lea rax, [tbl_gp_names]
-    mov rdx, qword [rax + rbx * 8]
-    mov rdi, r12
-    mov rsi, r13
-    call tok_is
-    test rax, rax
-    jnz .pgr_yes
-    inc ebx
-    jmp .pgr_lp
-.pgr_yes:
-    mov eax, ebx
-    mov edx, 1
-    pop r13
-    pop r12
-    pop rbx
-    ret
-.pgr_no:
-    xor eax, eax
-    xor edx, edx
-    pop r13
-    pop r12
-    pop rbx
+    frame save rbx, r12, r13, align 16
+        mov r12, rdi
+        mov r13, rsi
+        xor ebx, ebx
+    .pgr_lp:
+        cmp ebx, 16
+        jae .pgr_no
+        lea rax, [tbl_gp_names]
+        mov rdx, qword [rax + rbx * 8]
+        mov rdi, r12
+        mov rsi, r13
+        call tok_is
+        test rax, rax
+        jnz .pgr_yes
+        inc ebx
+        jmp .pgr_lp
+    .pgr_yes:
+        mov eax, ebx
+        mov edx, 1
+        jmp .pgr_out
+    .pgr_no:
+        xor eax, eax
+        xor edx, edx
+    .pgr_out:
+    end
     ret
 
 // ---- Helper: parse_cond_clause(cur=rdi, end=rsi, bp_entry=rdx) -> rax=(0=none, 1=ok, -1=err) ----
 // Parses optional "if <reg> <op> <imm>" and populates bp_entry->cond_*
 parse_cond_clause:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    mov rbx, rdi                // cur
-    mov r12, rsi                // end
-    mov r13, rdx                // bp_entry
+    frame save rbx, r12, r13, r14, r15, align 16
+        mov rbx, rdi                // cur
+        mov r12, rsi                // end
+        mov r13, rdx                // bp_entry
 
-    mov rdi, rbx
-    mov rsi, r12
-    call clip.next_tok
-    test rdx, rdx
-    jz .pcc_none
-    mov rbx, rcx
-    mov rdi, rax
-    mov rsi, rdx
-    lea rdx, [c_if]
-    call tok_is
-    test rax, rax
-    jz .pcc_err
+        mov rdi, rbx
+        mov rsi, r12
+        call clip.next_tok
+        test rdx, rdx
+        jz .pcc_none
+        mov rbx, rcx
+        mov rdi, rax
+        mov rsi, rdx
+        lea rdx, [c_if]
+        call tok_is
+        test rax, rax
+        jz .pcc_err
 
-    // <reg>
-    mov rdi, rbx
-    mov rsi, r12
-    call clip.next_tok
-    test rdx, rdx
-    jz .pcc_err
-    mov rbx, rcx
-    mov rdi, rax
-    mov rsi, rdx
-    call parse_gp_reg
-    test rdx, rdx
-    jz .pcc_err
-    mov r14, rax                // reg_idx
+        // <reg>
+        mov rdi, rbx
+        mov rsi, r12
+        call clip.next_tok
+        test rdx, rdx
+        jz .pcc_err
+        mov rbx, rcx
+        mov rdi, rax
+        mov rsi, rdx
+        call parse_gp_reg
+        test rdx, rdx
+        jz .pcc_err
+        mov r14, rax                // reg_idx
 
-    // <op>: ==, !=, <, <=, >, >=
-    mov rdi, rbx
-    mov rsi, r12
-    call clip.next_tok
-    test rdx, rdx
-    jz .pcc_err
-    mov rbx, rcx
-    xor r15d, r15d
-    cmp rdx, 1
-    je .pcc_op1
-    cmp rdx, 2
-    jne .pcc_err
-    movzx ecx, byte [rax]
-    movzx r8d, byte [rax + 1]
-    cmp r8b, '='
-    jne .pcc_err
-    cmp cl, '='
-    je .pcc_eq
-    cmp cl, '!'
-    je .pcc_ne
-    cmp cl, '<'
-    je .pcc_le
-    cmp cl, '>'
-    je .pcc_ge
-    jmp .pcc_err
-.pcc_op1:
-    movzx ecx, byte [rax]
-    cmp cl, '<'
-    je .pcc_lt
-    cmp cl, '>'
-    je .pcc_gt
-    jmp .pcc_err
-.pcc_eq:
-    mov r15d, kapi.COND_OP_EQ
-    jmp .pcc_imm
-.pcc_ne:
-    mov r15d, kapi.COND_OP_NE
-    jmp .pcc_imm
-.pcc_lt:
-    mov r15d, kapi.COND_OP_LT
-    jmp .pcc_imm
-.pcc_le:
-    mov r15d, kapi.COND_OP_LE
-    jmp .pcc_imm
-.pcc_gt:
-    mov r15d, kapi.COND_OP_GT
-    jmp .pcc_imm
-.pcc_ge:
-    mov r15d, kapi.COND_OP_GE
+        // <op>: ==, !=, <, <=, >, >=
+        mov rdi, rbx
+        mov rsi, r12
+        call clip.next_tok
+        test rdx, rdx
+        jz .pcc_err
+        mov rbx, rcx
+        xor r15d, r15d
+        cmp rdx, 1
+        je .pcc_op1
+        cmp rdx, 2
+        jne .pcc_err
+        movzx ecx, byte [rax]
+        movzx r8d, byte [rax + 1]
+        cmp r8b, '='
+        jne .pcc_err
+        do native
+            let op_ch @ rcx
+            match op_ch
+            when '=' goto .pcc_eq
+            when '!' goto .pcc_ne
+            when '<' goto .pcc_le
+            when '>' goto .pcc_ge
+            else
+                jmp .pcc_err
+            end
+        end
+    .pcc_op1:
+        movzx ecx, byte [rax]
+        cmp cl, '<'
+        je .pcc_lt
+        cmp cl, '>'
+        je .pcc_gt
+        jmp .pcc_err
+    .pcc_eq:
+        mov r15d, kapi.COND_OP_EQ
+        jmp .pcc_imm
+    .pcc_ne:
+        mov r15d, kapi.COND_OP_NE
+        jmp .pcc_imm
+    .pcc_lt:
+        mov r15d, kapi.COND_OP_LT
+        jmp .pcc_imm
+    .pcc_le:
+        mov r15d, kapi.COND_OP_LE
+        jmp .pcc_imm
+    .pcc_gt:
+        mov r15d, kapi.COND_OP_GT
+        jmp .pcc_imm
+    .pcc_ge:
+        mov r15d, kapi.COND_OP_GE
 
-.pcc_imm:
-    mov rdi, rbx
-    mov rsi, r12
-    call clip.next_tok
-    test rdx, rdx
-    jz .pcc_err
-    mov rdi, rax
-    mov rsi, rdx
-    call clip.parse_u64
-    test rdx, rdx
-    jz .pcc_err
+    .pcc_imm:
+        mov rdi, rbx
+        mov rsi, r12
+        call clip.next_tok
+        test rdx, rdx
+        jz .pcc_err
+        mov rdi, rax
+        mov rsi, rdx
+        call clip.parse_u64
+        test rdx, rdx
+        jz .pcc_err
 
-    mov byte [r13 + kapi.BpEntry.cond_kind], kapi.COND_REG_CMP
-    mov byte [r13 + kapi.BpEntry.cond_reg], r14b
-    mov byte [r13 + kapi.BpEntry.cond_op], r15b
-    mov qword [r13 + kapi.BpEntry.cond_imm], rax
-    mov eax, 1
-    jmp .pcc_out
-.pcc_none:
-    xor eax, eax
-    jmp .pcc_out
-.pcc_err:
-    mov rax, -1
-.pcc_out:
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+        mov byte [r13 + kapi.BpEntry.cond_kind], kapi.COND_REG_CMP
+        mov byte [r13 + kapi.BpEntry.cond_reg], r14b
+        mov byte [r13 + kapi.BpEntry.cond_op], r15b
+        mov qword [r13 + kapi.BpEntry.cond_imm], rax
+        mov eax, 1
+        jmp .pcc_out
+    .pcc_none:
+        xor eax, eax
+        jmp .pcc_out
+    .pcc_err:
+        mov rax, -1
+    .pcc_out:
+    end
     ret
 
 // ---- Helper: parse_sig_num(ptr=rdi, len=rsi) -> (rax=sig_1_63, rdx=ok) ----
 parse_sig_num:
-    push rbx
-    push r12
-    mov rbx, rdi
-    mov r12, rsi
+    frame save rbx, r12, align 16
+        mov rbx, rdi
+        mov r12, rsi
     call clip.parse_u64
     test rdx, rdx
     jz .psn_name
@@ -1533,33 +1470,27 @@ parse_sig_num:
     mov eax, 15
     mov edx, 1
 .psn_out:
-    pop r12
-    pop rbx
+    end
     ret
 
 // ---- Helper: print_stop_status() ----
 print_stop_status:
     mov eax, dword [st.g_ctx + kapi.TargetCtx.stop_reason]
-    cmp eax, kapi.STOP_EXITED
-    je .exited
-    cmp eax, kapi.STOP_KILLED
-    je .killed
-    cmp eax, kapi.STOP_SW_BP
-    je .sw_bp
-    cmp eax, kapi.STOP_HW_BP
-    je .hw_bp
-    cmp eax, kapi.STOP_WATCH
-    je .watch
-    cmp eax, kapi.STOP_STEP
-    je .step
-    cmp eax, kapi.STOP_APP_TRAP
-    je .app_trap
-    cmp eax, kapi.STOP_SIGNAL
-    je .sig
-    cmp eax, kapi.STOP_CLONE_REFUSED
-    je .clone
-    cmp eax, kapi.STOP_EXEC
-    je .ev_exec
+    do native
+        let stop_reason @ rax
+        match stop_reason
+        when kapi.STOP_EXITED goto .exited
+        when kapi.STOP_KILLED goto .killed
+        when kapi.STOP_SW_BP goto .sw_bp
+        when kapi.STOP_HW_BP goto .hw_bp
+        when kapi.STOP_WATCH goto .watch
+        when kapi.STOP_STEP goto .step
+        when kapi.STOP_APP_TRAP goto .app_trap
+        when kapi.STOP_SIGNAL goto .sig
+        when kapi.STOP_CLONE_REFUSED goto .clone
+        when kapi.STOP_EXEC goto .ev_exec
+        end
+    end
     // Generic stop / interrupt
     lea rdi, [s_stopped_at]
     call io.write_cstr
@@ -1678,22 +1609,18 @@ print_stop_status:
 
 // ---- Helper: tok_is(tok_ptr=rdi, tok_len=rsi, lit_cstr=rdx) -> rax=(1/0) ----
 tok_is:
-    push rbx
-    push r12
-    push r13
-    mov rbx, rdi
-    mov r12, rsi
-    mov r13, rdx
-    mov rdi, r13
-    call str.len
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    mov rcx, rax
-    call str.span_eq
-    pop r13
-    pop r12
-    pop rbx
+    frame save rbx, r12, r13, align 16
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+        mov rdi, r13
+        call str.len
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r13
+        mov rcx, rax
+        call str.span_eq
+    end
     ret
 
 // ---- Kscript Host Callbacks ----
@@ -1706,24 +1633,23 @@ ks_cb_emit:
     ret
 
 ks_cb_cmd:
-    push rbx
-    push r12
-    push r13
-    sub rsp, 64                     // [rsp+0..47]=TargetStopInfo, [rsp+48]=bp_id
-    mov rbx, rdi                    // cmd_id
-    mov r12, rsi                    // args_ptr (KsVal*)
-    mov r13, rdx                    // arg_count
+    frame save rbx, r12, r13, locals(buf: u8[64]), align 16
+        // [rsp+0..47]=TargetStopInfo, [rsp+48]=bp_id
+        mov ebx, edi                    // cmd_id
+        mov r12, rsi                    // args_ptr (KsVal*)
+        mov r13, rdx                    // arg_count
 
-    cmp ebx, ks.KS_CMD_PRINT
-    je .kcmd_print
-    cmp ebx, ks.KS_CMD_STEP
-    je .kcmd_step
-    cmp ebx, ks.KS_CMD_CONTINUE
-    je .kcmd_cont
-    cmp ebx, ks.KS_CMD_BREAK
-    je .kcmd_break
-    xor eax, eax
-    jmp .kcmd_out
+        do native
+            let cmd_id @ rbx
+            match cmd_id
+            when ks.KS_CMD_PRINT goto .kcmd_print
+            when ks.KS_CMD_STEP goto .kcmd_step
+            when ks.KS_CMD_CONTINUE goto .kcmd_cont
+            when ks.KS_CMD_BREAK goto .kcmd_break
+            end
+        end
+        xor eax, eax
+        jmp .kcmd_out
 
 .kcmd_print:
     test r13, r13
@@ -1772,10 +1698,7 @@ ks_cb_cmd:
 .kcmd_err:
     mov rax, ks.KS_ERR_HOST
 .kcmd_out:
-    add rsp, 64
-    pop r13
-    pop r12
-    pop rbx
+    end
     ret
 
 // Native ptrace breakpoint Kscript condition callback:
@@ -1789,105 +1712,108 @@ ks_native_bp_eval:
 
 // ---- Helper: print_ks_val(val=rdi) ----
 print_ks_val:
-    push rbx
-    mov rbx, rdi
-    mov eax, dword [rbx + ks.KsVal.tag]
-    cmp eax, ks.KS_VAL_UNKNOWN
-    je .unk
-    cmp eax, ks.KS_VAL_BOOL
-    je .bool
-    cmp eax, ks.KS_VAL_BYTES
-    je .bytes
-    cmp eax, ks.KS_VAL_ADDR
-    je .addr
-    // Integer (u8/u16/u32/u64/i64)
-    mov rdi, qword [rbx + ks.KsVal.val]
-    call io.write_hex64
-    jmp .done
-.addr:
-    mov rdi, qword [rbx + ks.KsVal.val]
-    call io.write_hex64
-    jmp .done
-.bool:
-    cmp qword [rbx + ks.KsVal.val], 0
-    je .b_false
-    lea rdi, [s_ks_true]
-    call io.write_cstr
-    jmp .done
-.b_false:
-    lea rdi, [s_ks_false]
-    call io.write_cstr
-    jmp .done
-.bytes:
-    mov rdi, qword [rbx + ks.KsVal.val]
-    mov esi, dword [rbx + ks.KsVal.aux]
-    call io.write_str
-    jmp .done
-.unk:
-    lea rdi, [s_unavail]
-    call io.write_cstr
-.done:
-    pop rbx
+    frame save rbx, align 16
+        mov rbx, rdi
+        mov eax, dword [rbx + ks.KsVal.tag]
+        do native
+            let val_tag @ rax
+            match val_tag
+            when ks.KS_VAL_UNKNOWN goto .unk
+            when ks.KS_VAL_BOOL goto .bool
+            when ks.KS_VAL_BYTES goto .bytes
+            when ks.KS_VAL_ADDR goto .addr
+            end
+        end
+        // Integer (u8/u16/u32/u64/i64)
+        mov rdi, qword [rbx + ks.KsVal.val]
+        call io.write_hex64
+        jmp .done
+    .addr:
+        mov rdi, qword [rbx + ks.KsVal.val]
+        call io.write_hex64
+        jmp .done
+    .bool:
+        cmp qword [rbx + ks.KsVal.val], 0
+        je .b_false
+        lea rdi, [s_ks_true]
+        call io.write_cstr
+        jmp .done
+    .b_false:
+        lea rdi, [s_ks_false]
+        call io.write_cstr
+        jmp .done
+    .bytes:
+        mov rdi, qword [rbx + ks.KsVal.val]
+        mov esi, dword [rbx + ks.KsVal.aux]
+        call io.write_str
+        jmp .done
+    .unk:
+        lea rdi, [s_unavail]
+        call io.write_cstr
+    .done:
+    end
     ret
 
 // ---- Helper: run_kscript_file(path_cstr=rdi) ----
 run_kscript_file:
-    push rbx
-    sub rsp, 96                     // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
-    lea rsi, [st.g_script_buf]
-    mov edx, 65535
-    call io.read_file
-    test rdx, rdx
-    jz .err_rd
-    lea rdi, [st.g_ks_host]
-    lea rsi, [st.g_script_buf]
-    mov rdx, rax
-    mov rcx, rsp
-    lea r8, [rsp + 64]
-    call ksb.run_script
-    mov rbx, rax
-    test eax, eax
-    jz .ok
-    cmp eax, ks.KS_ERR_ASSERT_FAIL
-    je .afail
-    cmp eax, ks.KS_ERR_INCONCLUSIVE
-    je .ainc
-    lea rdi, [s_ks_err]
-    call io.write_cstr
-    movsxd rdi, ebx
-    neg rdi
-    call io.write_dec64
-    call io.write_nl
-    mov dword [st.g_exit_code], 1
-    jmp .out
-.afail:
-    lea rdi, [s_ks_assert_fail]
-    call io.write_cstr
-    mov dword [st.g_exit_code], 1
-    jmp .out
-.ainc:
-    lea rdi, [s_ks_assert_inc]
-    call io.write_cstr
-    mov dword [st.g_exit_code], 2
-    jmp .out
-.ok:
-    mov eax, dword [rsp + ks.KsResult.assert_passed]
-    test eax, eax
-    jz .out
-    lea rdi, [s_ks_assert_pass]
-    call io.write_cstr
-    mov edi, dword [rsp + ks.KsResult.assert_passed]
-    call io.write_dec64
-    lea rdi, [s_rparen_nl]
-    call io.write_cstr
-    jmp .out
-.err_rd:
-    lea rdi, [s_err_script]
-    call io.write_cstr
-    mov dword [st.g_exit_code], 1
-.out:
-    add rsp, 96
-    pop rbx
+    frame save rbx, locals(buf: u8[96]), align 16
+        // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
+        lea rsi, [st.g_script_buf]
+        mov edx, 65535
+        call io.read_file
+        test rdx, rdx
+        jz .err_rd
+        lea rdi, [st.g_ks_host]
+        lea rsi, [st.g_script_buf]
+        mov rdx, rax
+        mov rcx, rsp
+        lea r8, [rsp + 64]
+        call ksb.run_script
+        mov rbx, rax
+        movsxd rax, eax
+        do native
+            let ks_rc @ rax
+            match ks_rc
+            when 0 goto .ok
+            when ks.KS_ERR_ASSERT_FAIL goto .afail
+            when ks.KS_ERR_INCONCLUSIVE goto .ainc
+            end
+        end
+        lea rdi, [s_ks_err]
+        call io.write_cstr
+        movsxd rdi, ebx
+        neg rdi
+        call io.write_dec64
+        call io.write_nl
+        mov dword [st.g_exit_code], 1
+        jmp .out
+    .afail:
+        lea rdi, [s_ks_assert_fail]
+        call io.write_cstr
+        mov dword [st.g_exit_code], 1
+        jmp .out
+    .ainc:
+        lea rdi, [s_ks_assert_inc]
+        call io.write_cstr
+        mov dword [st.g_exit_code], 2
+        jmp .out
+    .ok:
+        mov eax, dword [rsp + ks.KsResult.assert_passed]
+        test eax, eax
+        jz .out
+        lea rdi, [s_ks_assert_pass]
+        call io.write_cstr
+        mov edi, dword [rsp + ks.KsResult.assert_passed]
+        call io.write_dec64
+        lea rdi, [s_rparen_nl]
+        call io.write_cstr
+        jmp .out
+    .err_rd:
+        lea rdi, [s_err_script]
+        call io.write_cstr
+        mov dword [st.g_exit_code], 1
+    .out:
+    end
     ret
 
 // ---- Helper: is_native_target() -> rax (1 if native, 0 if remote) ----
@@ -1900,23 +1826,21 @@ is_native_target:
 
 // ---- Helper: report_remote_stop(stop_info=rdi) ----
 report_remote_stop:
-    push rbx
-    push r12
-    sub rsp, 96                     // [rsp+0..63]=TargetDesc, [rsp+64..79]=insn_bytes
-    mov rbx, rdi                    // TargetStopInfo*
-    mov eax, dword [rbx + ct.TargetStopInfo.reason]
-    cmp eax, kapi.STOP_EXITED
-    je .r_exited
-    cmp eax, kapi.STOP_KILLED
-    je .r_killed
-    cmp eax, kapi.STOP_SW_BP
-    je .r_bp
-    cmp eax, kapi.STOP_HW_BP
-    je .r_hbp
-    cmp eax, kapi.STOP_WATCH
-    je .r_watch
-    cmp eax, kapi.STOP_STEP
-    je .r_step
+    frame save rbx, r12, locals(buf: u8[96]), align 16
+        // [rsp+0..63]=TargetDesc, [rsp+64..79]=insn_bytes
+        mov rbx, rdi                    // TargetStopInfo*
+        mov eax, dword [rbx + ct.TargetStopInfo.reason]
+        do native
+            let stop_reason @ rax
+            match stop_reason
+            when kapi.STOP_EXITED goto .r_exited
+            when kapi.STOP_KILLED goto .r_killed
+            when kapi.STOP_SW_BP goto .r_bp
+            when kapi.STOP_HW_BP goto .r_hbp
+            when kapi.STOP_WATCH goto .r_watch
+            when kapi.STOP_STEP goto .r_step
+            end
+        end
     // Generic signal/halt stop
     lea rdi, [s_stopped_sig]
     call io.write_cstr
@@ -2023,21 +1947,21 @@ report_remote_stop:
     call io.write_str
     call io.write_nl
 .out:
-    add rsp, 96
-    pop r12
-    pop rbx
+    end
     ret
 
 // ---- Helper: print_arch_name(arch=rdi) ----
 print_arch_name:
-    cmp edi, ct.TARCH_X86_16
-    je .a16
-    cmp edi, ct.TARCH_X86_32
-    je .a32
-    cmp edi, ct.TARCH_X86_64
-    je .a64x
-    cmp edi, ct.TARCH_AARCH64
-    je .aa64
+    mov eax, edi
+    do native
+        let arch_id @ rax
+        match arch_id
+        when ct.TARCH_X86_16 goto .a16
+        when ct.TARCH_X86_32 goto .a32
+        when ct.TARCH_X86_64 goto .a64x
+        when ct.TARCH_AARCH64 goto .aa64
+        end
+    end
     lea rdi, [s_arch_unk]
     call io.write_cstr
     ret
@@ -2062,139 +1986,128 @@ print_arch_name:
 
 // ---- Helper: print_sym_if_exact(va=rdi) ----
 print_sym_if_exact:
-    push rbx
-    mov rbx, rdi
-    cmp dword [st.g_dfg_loaded], 0
-    je .try_sym
-    mov rdx, rbx
-    sub rdx, qword [st.g_load_bias]
-    lea rdi, [st.g_dfg_view]
-    xor esi, esi
-    call sidecar.find_sym_by_addr
-    test rax, rax
-    jz .try_sym
-    mov rcx, rbx
-    sub rcx, qword [st.g_load_bias]
-    cmp qword [rax + sidecar.SYM_ADDR], rcx
-    jne .try_sym
-    mov esi, dword [rax + sidecar.SYM_QUAL_STR]
-    lea rdi, [st.g_dfg_view]
-    call sidecar.get_string
-    test rax, rax
-    jz .try_sym
-    mov rdi, rax
-    call io.write_cstr
-    lea rdi, [s_colon_nl]
-    call io.write_cstr
-    pop rbx
-    ret
-.try_sym:
-    lea rdi, [st.g_symtab]
-    mov rsi, rbx
-    call sym.find_by_addr
-    test rax, rax
-    jz .done
-    test rdx, rdx
-    jnz .done
-    mov rdi, qword [rax + kapi.SymEntry.name_ptr]
-    mov esi, dword [rax + kapi.SymEntry.name_len]
-    call io.write_str
-    lea rdi, [s_colon_nl]
-    call io.write_cstr
-.done:
-    pop rbx
+    frame save rbx, align 16
+        mov rbx, rdi
+        cmp dword [st.g_dfg_loaded], 0
+        je .try_sym
+        mov rdx, rbx
+        sub rdx, qword [st.g_load_bias]
+        lea rdi, [st.g_dfg_view]
+        xor esi, esi
+        call sidecar.find_sym_by_addr
+        test rax, rax
+        jz .try_sym
+        mov rcx, rbx
+        sub rcx, qword [st.g_load_bias]
+        cmp qword [rax + sidecar.SYM_ADDR], rcx
+        jne .try_sym
+        mov esi, dword [rax + sidecar.SYM_QUAL_STR]
+        lea rdi, [st.g_dfg_view]
+        call sidecar.get_string
+        test rax, rax
+        jz .try_sym
+        mov rdi, rax
+        call io.write_cstr
+        lea rdi, [s_colon_nl]
+        call io.write_cstr
+        jmp .done
+    .try_sym:
+        lea rdi, [st.g_symtab]
+        mov rsi, rbx
+        call sym.find_by_addr
+        test rax, rax
+        jz .done
+        test rdx, rdx
+        jnz .done
+        mov rdi, qword [rax + kapi.SymEntry.name_ptr]
+        mov esi, dword [rax + kapi.SymEntry.name_len]
+        call io.write_str
+        lea rdi, [s_colon_nl]
+        call io.write_cstr
+    .done:
+    end
     ret
 
 // ---- Helper: print_dfg_loc_inline(va=rdi) ----
 print_dfg_loc_inline:
-    push rbx
-    push r12
-    mov rdx, rdi
-    sub rdx, qword [st.g_load_bias]
-    lea rdi, [st.g_dfg_view]
-    xor esi, esi
-    call sidecar.addr_to_range
-    test rax, rax
-    jz .out
-    mov r12, rax
-    mov eax, dword [r12 + sidecar.RNG_FILE_ID]
-    cmp eax, sidecar.DFG_NONE
-    je .out
-    cmp rax, qword [st.g_dfg_view + sidecar.DefoggerView.files_cnt]
-    jae .out
-    mov ebx, dword [r12 + sidecar.RNG_LINE]
-    test ebx, ebx
-    jz .out
-    imul rcx, rax, sidecar.DFG_FILE_SZ
-    add rcx, qword [st.g_dfg_view + sidecar.DefoggerView.files_ptr]
-    mov esi, dword [rcx]
-    lea rdi, [st.g_dfg_view]
-    call sidecar.get_string
-    test rax, rax
-    jz .out
-    push rax
-    lea rdi, [s_semi_sp]
-    call io.write_cstr
-    pop rdi
-    call io.write_cstr
-    lea rdi, [s_colon]
-    call io.write_cstr
-    mov edi, ebx
-    call io.write_dec64
-.out:
-    pop r12
-    pop rbx
+    frame save rbx, r12, align 16
+        mov rdx, rdi
+        sub rdx, qword [st.g_load_bias]
+        lea rdi, [st.g_dfg_view]
+        xor esi, esi
+        call sidecar.addr_to_range
+        test rax, rax
+        jz .out
+        mov r12, rax
+        mov eax, dword [r12 + sidecar.RNG_FILE_ID]
+        cmp eax, sidecar.DFG_NONE
+        je .out
+        cmp rax, qword [st.g_dfg_view + sidecar.DefoggerView.files_cnt]
+        jae .out
+        mov ebx, dword [r12 + sidecar.RNG_LINE]
+        test ebx, ebx
+        jz .out
+        imul rcx, rax, sidecar.DFG_FILE_SZ
+        add rcx, qword [st.g_dfg_view + sidecar.DefoggerView.files_ptr]
+        mov esi, dword [rcx]
+        lea rdi, [st.g_dfg_view]
+        call sidecar.get_string
+        test rax, rax
+        jz .out
+        push rax
+        lea rdi, [s_semi_sp]
+        call io.write_cstr
+        pop rdi
+        call io.write_cstr
+        lea rdi, [s_colon]
+        call io.write_cstr
+        mov edi, ebx
+        call io.write_dec64
+    .out:
+    end
     ret
 
 // tokenize_to_cstr_argv(args_ptr=rdi, args_end=rsi, out_argv=rdx, max_argv=rcx, str_buf=r8, str_cap=r9) -> rax=argc
 tokenize_to_cstr_argv:
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    mov r12, rdi                    // cur
-    mov r13, rsi                    // end
-    mov r14, rdx                    // out_argv
-    mov r15, rcx                    // max_argv
-    mov rbx, r8                     // str_buf
-    xor r10d, r10d                  // argc = 0
-    xor r11d, r11d                  // str_pos = 0
-.ta_lp:
-    cmp r10, r15
-    jae .ta_done
-    mov rdi, r12
-    mov rsi, r13
-    call clip.next_tok              // rax=tok_ptr, rdx=tok_len, rcx=rest
-    test rdx, rdx
-    jz .ta_done
-    mov r12, rcx
-    lea r8, [r11 + rdx + 1]
-    cmp r8, r9
-    ja .ta_done
-    lea r8, [rbx + r11]
-    mov qword [r14 + r10*8], r8
-    xor ecx, ecx
-.ta_cp:
-    cmp rcx, rdx
-    jae .ta_nul
-    mov sil, byte [rax + rcx]
-    mov byte [r8 + rcx], sil
-    inc rcx
-    jmp .ta_cp
-.ta_nul:
-    mov byte [r8 + rdx], 0
-    lea r11, [r11 + rdx + 1]
-    inc r10
-    jmp .ta_lp
-.ta_done:
-    mov qword [r14 + r10*8], 0
-    mov rax, r10
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
+    frame save rbx, r12, r13, r14, r15, align 16
+        mov r12, rdi                    // cur
+        mov r13, rsi                    // end
+        mov r14, rdx                    // out_argv
+        mov r15, rcx                    // max_argv
+        mov rbx, r8                     // str_buf
+        xor r10d, r10d                  // argc = 0
+        xor r11d, r11d                  // str_pos = 0
+    .ta_lp:
+        cmp r10, r15
+        jae .ta_done
+        mov rdi, r12
+        mov rsi, r13
+        call clip.next_tok              // rax=tok_ptr, rdx=tok_len, rcx=rest
+        test rdx, rdx
+        jz .ta_done
+        mov r12, rcx
+        lea r8, [r11 + rdx + 1]
+        cmp r8, r9
+        ja .ta_done
+        lea r8, [rbx + r11]
+        mov qword [r14 + r10*8], r8
+        xor ecx, ecx
+    .ta_cp:
+        cmp rcx, rdx
+        jae .ta_nul
+        mov sil, byte [rax + rcx]
+        mov byte [r8 + rcx], sil
+        inc rcx
+        jmp .ta_cp
+    .ta_nul:
+        mov byte [r8 + rdx], 0
+        lea r11, [r11 + rdx + 1]
+        inc r10
+        jmp .ta_lp
+    .ta_done:
+        mov qword [r14 + r10*8], 0
+        mov rax, r10
+    end
     ret
 
 end
