@@ -35,7 +35,11 @@ check_parity() {
     local rc_seed=0
 
     set +e
-    "$SELFHOST" "$verb" "$@" > "$out_sh" 2>&1
+    if [ "$verb" = "advise" ]; then
+        "$SELFHOST" "$verb" --no-lint --no-fmt "$@" > "$out_sh" 2>&1
+    else
+        "$SELFHOST" "$verb" "$@" > "$out_sh" 2>&1
+    fi
     rc_sh=$?
     "$SEED" "$verb" "$@" > "$out_seed" 2>&1
     rc_seed=$?

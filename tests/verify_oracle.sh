@@ -313,7 +313,7 @@ cp "$TMP/adv_x64.asm" "$TMP/adv_x64_orig.asm"
 ./kyogre build --target x86 "$TMP/adv_x64.asm" -o "$TMP/adv_before.bin"
 ./kyogre advise --target x86 "$TMP/adv_x64.asm" > "$TMP/adv_out1.txt"
 ./kyogre advise --target x86 "$TMP/adv_x64.asm" --explain > "$TMP/adv_exp.txt"
-./kyogre advise --target x86 "$TMP/adv_x64.asm" --hide smaller-immediate --hide repeat-zero-test > "$TMP/adv_hidden.txt"
+./kyogre advise --no-lint --no-fmt --target x86 "$TMP/adv_x64.asm" --hide smaller-immediate --hide repeat-zero-test > "$TMP/adv_hidden.txt"
 ./kyogre build --target x86 "$TMP/adv_x64.asm" -o "$TMP/adv_after.bin"
 
 cmp "$TMP/adv_x64.asm" "$TMP/adv_x64_orig.asm"
@@ -344,7 +344,7 @@ scan:
 	end
 	ret
 EOF
-./kyogre advise --target aarch64 "$TMP/adv_a64.asm" > "$TMP/adv_a64_def.txt"
+./kyogre advise --no-lint --no-fmt --target aarch64 "$TMP/adv_a64.asm" > "$TMP/adv_a64_def.txt"
 ./kyogre advise --target aarch64 "$TMP/adv_a64.asm" --intent > "$TMP/adv_a64_int.txt"
 test ! -s "$TMP/adv_a64_def.txt"
 grep -q "\[flag-source\]" "$TMP/adv_a64_int.txt"

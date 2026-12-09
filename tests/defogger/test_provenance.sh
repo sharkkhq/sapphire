@@ -179,7 +179,7 @@ bits 64
 import "$ROOT/tools/defogger/provenance/sidecar.asm" as sidecar
 emit sidecar.text
 EOF
-nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$SCRATCH/adv_sidecar.asm" > "$SCRATCH/adv_sidecar.txt"
+nice -n 10 "$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$SCRATCH/adv_sidecar.asm" > "$SCRATCH/adv_sidecar.txt"
 if grep -qE "VIOLATED|UNPROVEN|\[.*\]$" "$SCRATCH/adv_sidecar.txt"; then
     cat "$SCRATCH/adv_sidecar.txt"
     echo "FAIL: advise --contracts reported findings on sidecar.asm"

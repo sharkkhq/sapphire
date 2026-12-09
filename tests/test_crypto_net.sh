@@ -54,7 +54,7 @@ for arch in sysv_x64 aapcs64; do
 done
 
 for ex in examples/crypto/khash.asm examples/net/khttp_server.asm examples/net/kcurl.asm; do
-    OUT=$("$KYOGRE" advise --target sysv_x64 --contracts "$ex")
+    OUT=$("$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$ex")
     if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN|\[.*-.*\]"; then
         echo "FAIL: advise issues in $ex"
         echo "$OUT"

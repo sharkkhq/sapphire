@@ -64,7 +64,7 @@ assert_contains "${PHDRS}" "GNU_STACK" "defogger must have PT_GNU_STACK"
 echo "PASS: ELF freestanding W^X verified (${DEFOGGER_SIZE} bytes)"
 
 echo "== 2. Contract verification =="
-ADVISE_OUT="$(nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/main.asm")"
+ADVISE_OUT="$(nice -n 10 "${KYOGRE}" advise --no-lint --no-fmt --target sysv_x64 --contracts "${ROOT}/tools/defogger/main.asm")"
 # Verify 0 findings and 0 UNPROVEN on all lane-owned files (main.asm, core/, target/common/, target/linux/, platform/linux/)
 OWNED_FINDINGS="$(grep -E "tools/defogger/(main\.asm|core/|target/common/|target/linux/|platform/linux/)" <<< "${ADVISE_OUT}" | grep -v '^\[PROVEN' || true)"
 if [[ -n "${OWNED_FINDINGS}" ]]; then

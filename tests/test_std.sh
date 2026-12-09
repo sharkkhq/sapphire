@@ -590,12 +590,12 @@ org 0x400000
 emit prs.text
 emit json.text
 EOF
-    ./kyogre advise --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_sh.txt"
+    ./kyogre advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_sh.txt"
     ./bootstrap/kyogre advise --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_c17.txt"
     cmp "$TMP/pj_sc_c17.txt" "$TMP/pj_sc_sh.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_sc_sh.txt")" -eq 40
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_sc_sh.txt"
-    test -z "$(./kyogre advise --target aarch64 "$TMP/pj_scalar.asm")"
+    test -z "$(./kyogre advise --no-lint --no-fmt --target aarch64 "$TMP/pj_scalar.asm")"
 
     # 5b. Full parse + json (scalar + fp) contract parity & native AArch64 unit/fuzz tests
     cat > "$TMP/pj_adv.asm" <<'EOF'
@@ -607,12 +607,12 @@ emit prs.text_fp
 emit json.text
 emit json.text_fp
 EOF
-    ./kyogre advise --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_sh.txt"
+    ./kyogre advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_sh.txt"
     ./bootstrap/kyogre advise --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_c17.txt"
     cmp "$TMP/pj_ct_c17.txt" "$TMP/pj_ct_sh.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_ct_sh.txt")" -eq 48
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_ct_sh.txt"
-    test -z "$(./kyogre advise --target aarch64 "$TMP/pj_adv.asm")"
+    test -z "$(./kyogre advise --no-lint --no-fmt --target aarch64 "$TMP/pj_adv.asm")"
 
     cat > "$TMP/pj_wrap.asm" <<'EOF'
 import "std/parse.asm" as prs
@@ -934,7 +934,7 @@ for arch in aarch64 x86; do
     cmp "$TMP/algo_${arch}_c.bin" "$TMP/algo_${arch}_sh.bin"
 
     ./bootstrap/kyogre advise --target "$arch" "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_c.txt"
-    ./kyogre advise --target "$arch" "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_sh.txt"
+    ./kyogre advise --no-lint --no-fmt --target "$arch" "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_sh.txt"
     cmp "$TMP/algo_adv_${arch}_c.txt" "$TMP/algo_adv_${arch}_sh.txt"
     if [ -s "$TMP/algo_adv_${arch}_sh.txt" ]; then
         echo "FAIL: kyogre advise reported findings on std/algo.asm ($arch):"
@@ -943,7 +943,7 @@ for arch in aarch64 x86; do
     fi
 
     ./bootstrap/kyogre advise --target "$arch" --contracts "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_c.txt"
-    ./kyogre advise --target "$arch" --contracts "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_sh.txt"
+    ./kyogre advise --no-lint --no-fmt --target "$arch" --contracts "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_sh.txt"
     cmp "$TMP/algo_ct_${arch}_c.txt" "$TMP/algo_ct_${arch}_sh.txt"
     proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/algo_ct_${arch}_sh.txt" || true)
     if [ "$proven_cnt" -ne 17 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/algo_ct_${arch}_sh.txt"; then

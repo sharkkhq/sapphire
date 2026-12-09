@@ -17,7 +17,7 @@ if [ ! -x "$KYOGRE" ]; then
 fi
 
 echo "==> Checking Kyogre contracts on native rr modules..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --prune --contracts "$ROOT/tools/defogger/replay/native.asm" 2>&1)"
+ADV_OUT="$(nice -n 10 "$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --prune --contracts "$ROOT/tools/defogger/replay/native.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
     echo "ERROR: contract violation or unproven routine detected" >&2

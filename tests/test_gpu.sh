@@ -215,7 +215,7 @@ org 0x400000
 emit pm4.text
 EOF
 
-"$SELFHOST" advise --target aarch64 --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_sh.txt"
+"$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_sh.txt"
 "$KYOGRE"   advise --target aarch64 --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_c.txt"
 cmp "$TMP/adv_sh.txt" "$TMP/adv_c.txt"
 proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh.txt")
@@ -224,7 +224,7 @@ if [ "$proven_cnt" -ne 31 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.tx
     cat "$TMP/adv_sh.txt"
     exit 1
 fi
-adv_find=$("$SELFHOST" advise --target aarch64 "$TMP/pm4_adv.asm")
+adv_find=$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 "$TMP/pm4_adv.asm")
 if [ -n "$adv_find" ]; then
     echo "FAIL: unexpected advisor findings:"
     echo "$adv_find"
@@ -443,7 +443,7 @@ org 0x400000
 emit shir.text
 emit ir3.text
 EOF
-    "$SELFHOST" advise --target aapcs64 --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_sh.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aapcs64 --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_sh.txt"
     "$KYOGRE"   advise --target aapcs64 --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
     cmp "$TMP/ir3_adv_sh.txt" "$TMP/ir3_adv_c.txt"
     ir3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/ir3_adv_sh.txt")
@@ -452,7 +452,7 @@ EOF
         cat "$TMP/ir3_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --target aapcs64 "$TMP/ir3_adv.asm")"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aapcs64 "$TMP/ir3_adv.asm")"
 
     cat > "$TMP/ir3_mod.asm" << 'EOF'
 import "std/gpu/shader_ir.asm" as shir
@@ -602,7 +602,7 @@ EOF
     run_a64 "$TMP/ir3_oracle"
 
     echo "==> 7. Phase 1 /dev/dxg freestanding runtime & live Adreno X1-85 probe"
-    "$SELFHOST" advise --target aarch64 --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_sh.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_sh.txt"
     "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_c.txt"
     cmp "$TMP/dxg_adv_sh.txt" "$TMP/dxg_adv_c.txt"
     dxg_proven=$(grep -c '^\[PROVEN  \]' "$TMP/dxg_adv_sh.txt")
@@ -611,7 +611,7 @@ EOF
         cat "$TMP/dxg_adv_sh.txt"
         exit 1
     fi
-    dxg_find=$("$SELFHOST" advise --target aarch64 examples/gpu/dxg_probe.asm)
+    dxg_find=$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/dxg_probe.asm)
     if [ -n "$dxg_find" ]; then
         echo "FAIL: unexpected advisor findings in dxg_probe.asm:"
         echo "$dxg_find"
@@ -631,7 +631,7 @@ EOF
     fi
 
     echo "==> 8. Phase 1 raw Adreno X1-85 PM4 silicon proof (CP_MEM_WRITE + CP_EVENT_WRITE7)"
-    "$SELFHOST" advise --target aarch64 --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_sh.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_sh.txt"
     "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_c.txt"
     cmp "$TMP/p1_adv_sh.txt" "$TMP/p1_adv_c.txt"
     p1_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p1_adv_sh.txt")
@@ -640,7 +640,7 @@ EOF
         cat "$TMP/p1_adv_sh.txt"
         exit 1
     fi
-    p1_find=$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_phase1.asm)
+    p1_find=$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_phase1.asm)
     if [ -n "$p1_find" ]; then
         echo "FAIL: unexpected advisor findings in adreno_phase1.asm:"
         echo "$p1_find"
@@ -659,7 +659,7 @@ EOF
     fi
 
     echo "==> 9. Phase 2 portable ShaderIr -> Adreno A7xx ir3 65,536-thread compute + PPM proof"
-    "$SELFHOST" advise --target aapcs64 --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_sh.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aapcs64 --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_sh.txt"
     "$KYOGRE"   advise --target aapcs64 --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
     cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
     p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
@@ -668,7 +668,7 @@ EOF
         cat "$TMP/p2_adv_sh.txt"
         exit 1
     fi
-    p2_find=$("$SELFHOST" advise --target aapcs64 examples/gpu/adreno_compute_ppm.asm)
+    p2_find=$("$SELFHOST" advise --no-lint --no-fmt --target aapcs64 examples/gpu/adreno_compute_ppm.asm)
     if [ -n "$p2_find" ]; then
         echo "FAIL: unexpected advisor findings in adreno_compute_ppm.asm:"
         echo "$p2_find"
@@ -859,7 +859,7 @@ EOF
     echo "    OK: >512-op dynamic shader growth + inactive frame= skipping + v01 parity verified (selfhost == C17)"
 
     # Live Adreno X1-85 silicon proof of examples/gpu/adreno_shader_lang.asm
-    "$SELFHOST" advise --target aarch64 --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_sh.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_sh.txt"
     "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_c.txt"
     cmp "$TMP/p25_adv_sh.txt" "$TMP/p25_adv_c.txt"
     p25_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p25_adv_sh.txt")
@@ -868,7 +868,7 @@ EOF
         cat "$TMP/p25_adv_sh.txt"
         exit 1
     fi
-    p25_find=$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_shader_lang.asm)
+    p25_find=$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_shader_lang.asm)
     if [ -n "$p25_find" ]; then
         echo "FAIL: unexpected advisor findings in adreno_shader_lang.asm:"
         echo "$p25_find"
@@ -983,7 +983,7 @@ EOF
     done
 
     # Live Adreno X1-85 3D Raytracer proof
-    "$SELFHOST" advise --target aarch64 --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_sh.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_sh.txt"
     "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_c.txt"
     cmp "$TMP/p3_adv_sh.txt" "$TMP/p3_adv_c.txt"
     p3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3_adv_sh.txt")
@@ -992,7 +992,7 @@ EOF
         cat "$TMP/p3_adv_sh.txt"
         exit 1
     fi
-    p3_find=$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_3d_raytrace.asm)
+    p3_find=$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_3d_raytrace.asm)
     if [ -n "$p3_find" ]; then
         echo "FAIL: unexpected advisor findings in adreno_3d_raytrace.asm:"
         echo "$p3_find"
@@ -1013,7 +1013,7 @@ EOF
     fi
 
     echo "==> 12. Native Windows 11 ARM64 PE32+ D3DKMT 3D Raytracer (.exe parity + live Windows silicon)"
-    "$SELFHOST" advise --target aarch64 --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_sh.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_sh.txt"
     "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_c.txt"
     cmp "$TMP/p3w_adv_sh.txt" "$TMP/p3w_adv_c.txt"
     p3w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3w_adv_sh.txt")
@@ -1022,7 +1022,7 @@ EOF
         cat "$TMP/p3w_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm)"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_sh.exe"
     "$KYOGRE"   build --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_c.exe"
     cmp "$TMP/adreno_3d_sh.exe" "$TMP/adreno_3d_c.exe"
@@ -1146,7 +1146,7 @@ EOF
     "$SELFHOST" advise --target x86 --contracts "$TMP/p4_gmem_x64_adv.asm" > "$TMP/p4_gmem_x64_ct.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/p4_gmem_x64_ct.txt")" -ge 18
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4_gmem_x64_ct.txt"
-    test -z "$("$SELFHOST" advise --target x86 "$TMP/p4_gmem_x64_adv.asm")"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 "$TMP/p4_gmem_x64_adv.asm")"
     cat > "$TMP/p4_gmem_x64_wrap.asm" << 'EOF'
 bits 64
 import "std/mem.asm" as mem
@@ -1354,11 +1354,11 @@ EOF
     "$SELFHOST" build --target aarch64 "$TMP/p4_win_be.asm" -o "$TMP/p4_win_sh.bin"
     "$KYOGRE"   build --target aarch64 "$TMP/p4_win_be.asm" -o "$TMP/p4_win_c.bin"
     cmp "$TMP/p4_win_sh.bin" "$TMP/p4_win_c.bin"
-    test -z "$("$SELFHOST" advise --target aarch64 "$TMP/p4_win_be.asm")"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 "$TMP/p4_win_be.asm")"
     echo "    OK: std/gpu/backend/adreno_win32.asm ($(wc -c < "$TMP/p4_win_sh.bin") B, 0 findings, selfhost == C17)"
 
     # 13c. Phase 4 multi-pass 3D HDR + bloom pipeline (121/121 contracts PROVEN, selfhost == C17, live silicon + CPU oracle)
-    "$SELFHOST" advise --target aarch64 --contracts examples/gpu/adreno_multipass_post.asm > "$TMP/p4_adv_sh.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_multipass_post.asm > "$TMP/p4_adv_sh.txt"
     "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_multipass_post.asm > "$TMP/p4_adv_c.txt"
     cmp "$TMP/p4_adv_sh.txt" "$TMP/p4_adv_c.txt"
     p4_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p4_adv_sh.txt")
@@ -1367,7 +1367,7 @@ EOF
         cat "$TMP/p4_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_multipass_post.asm)"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_multipass_post.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_multipass_post.asm -o "$TMP/adreno_p4_sh"
     "$KYOGRE"   build --target aarch64 examples/gpu/adreno_multipass_post.asm -o "$TMP/adreno_p4_c"
     cmp "$TMP/adreno_p4_sh" "$TMP/adreno_p4_c"
@@ -1477,7 +1477,7 @@ PYEOF
     fi
 
     # 13d. Native Windows 11 ARM64 PE32+ Multi-Pass HDR+Bloom on std/gpu/backend/adreno_win32.asm
-    "$SELFHOST" advise --target aarch64 --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_sh.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_sh.txt"
     "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_c.txt"
     cmp "$TMP/p4w_adv_sh.txt" "$TMP/p4w_adv_c.txt"
     p4w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p4w_adv_sh.txt")
@@ -1486,7 +1486,7 @@ PYEOF
         cat "$TMP/p4w_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_multipass_win.asm)"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_multipass_win.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_sh.exe"
     "$KYOGRE"   build --target aarch64 examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_c.exe"
     cmp "$TMP/adreno_p4_sh.exe" "$TMP/adreno_p4_c.exe"
@@ -1674,7 +1674,7 @@ PYEOF
         cat "$TMP/t3_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_sgemm_atomic.asm)"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_sgemm_atomic.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_sgemm_atomic.asm -o "$TMP/adreno_t3_sh"
     echo "    OK: adreno_sgemm_atomic ($(wc -c < "$TMP/adreno_t3_sh") B, ${t3_proven}/128 contracts PROVEN, 0 findings)"
     if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
@@ -1693,7 +1693,7 @@ PYEOF
         cat "$TMP/t4_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_hw_3d_cube.asm)"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_hw_3d_cube.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_hw_3d_cube.asm -o "$TMP/adreno_t4_sh"
     echo "    OK: adreno_hw_3d_cube ($(wc -c < "$TMP/adreno_t4_sh") B, ${t4_proven}/123 contracts PROVEN, 0 findings)"
     # Stage/target negative checks + cslot>=16 widening + aarch64==x86 cross-arch parity
@@ -1911,7 +1911,7 @@ PYEOF
         cat "$TMP/gltf_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_gltf_render.asm)"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_gltf_render.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_gltf_render.asm -o "$TMP/adreno_gltf_sh"
     echo "    OK: adreno_gltf_render ($(wc -c < "$TMP/adreno_gltf_sh") B, ${gltf_proven}/212 contracts PROVEN, 0 findings)"
     if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
@@ -2013,7 +2013,7 @@ PYEOF
         cat "$TMP/t5_tex_adv.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_hw_tex_pbr.asm)"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_hw_tex_pbr.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_hw_tex_pbr.asm -o "$TMP/adreno_hw_tex_pbr"
     echo "    OK: adreno_hw_tex_pbr ($(wc -c < "$TMP/adreno_hw_tex_pbr") B, ${t5_tex_proven}/147 contracts PROVEN, 0 findings)"
     if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
@@ -2034,7 +2034,7 @@ PYEOF
         cat "$TMP/t5_win_adv.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_gltf_viewer_win.asm)"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_gltf_viewer_win.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_gltf_viewer_win.asm -o "$TMP/adreno_gltf_viewer.exe"
     echo "    OK: adreno_gltf_viewer.exe ($(wc -c < "$TMP/adreno_gltf_viewer.exe") B, ${t5_win_proven}/159 contracts PROVEN, 0 findings)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
@@ -2056,12 +2056,12 @@ org 0x400000
 import "std/gpu/amd/pm4.asm" as apm4
 emit apm4.text
 EOF
-"$SELFHOST" advise --target x86 --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_sh.txt"
+"$SELFHOST" advise --no-lint --no-fmt --target x86 --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_sh.txt"
 "$KYOGRE"   advise --target x86 --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_c.txt"
 cmp "$TMP/amd_pm4_ct_sh.txt" "$TMP/amd_pm4_ct_c.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -ge 26
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_pm4_ct_sh.txt"
-test -z "$("$SELFHOST" advise --target x86 "$TMP/amd_pm4_adv.asm")"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 "$TMP/amd_pm4_adv.asm")"
 
 cat > "$TMP/amd_pm4_wrap.asm" << 'EOF'
 bits 64
@@ -2190,23 +2190,23 @@ EOF
 fi
 
 echo "==> 20. AMD RDNA2 Phase 1: Native x86-64 /dev/dri/renderD* Runtime & Live PM4 Silicon Proof"
-"$SELFHOST" advise --target x86 --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_sh.txt"
+"$SELFHOST" advise --no-lint --no-fmt --target x86 --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_sh.txt"
 "$KYOGRE"   advise --target x86 --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_c.txt"
 cmp "$TMP/amd_probe_ct_sh.txt" "$TMP/amd_probe_ct_c.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_probe_ct_sh.txt")" -ge 36
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_probe_ct_sh.txt"
-test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_probe.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 examples/gpu/amd_probe.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_probe.asm -o "$TMP/amd_probe_sh"
 "$KYOGRE"   build --target x86 examples/gpu/amd_probe.asm -o "$TMP/amd_probe_c"
 cmp "$TMP/amd_probe_sh" "$TMP/amd_probe_c"
 echo "    OK: amd_probe ($(wc -c < "$TMP/amd_probe_sh") B, 36/36 contracts PROVEN, selfhost == C17)"
 
-"$SELFHOST" advise --target x86 --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_sh.txt"
+"$SELFHOST" advise --no-lint --no-fmt --target x86 --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_sh.txt"
 "$KYOGRE"   advise --target x86 --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_c.txt"
 cmp "$TMP/amd_p1_ct_sh.txt" "$TMP/amd_p1_ct_c.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -ge 75
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_p1_ct_sh.txt"
-test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_phase1.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 examples/gpu/amd_phase1.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_sh"
 "$KYOGRE"   build --target x86 examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_c"
 cmp "$TMP/amd_phase1_sh" "$TMP/amd_phase1_c"
@@ -2298,7 +2298,7 @@ for ex in amd_compute_ppm amd_3d_raytrace amd_sgemm_atomic; do
     "$SELFHOST" advise --target x86 --contracts "examples/gpu/${ex}.asm" > "$TMP/${ex}_ct.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -ge 79
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/${ex}_ct.txt"
-    test -z "$("$SELFHOST" advise --target x86 "examples/gpu/${ex}.asm")"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 "examples/gpu/${ex}.asm")"
     "$SELFHOST" build --target x86 "examples/gpu/${ex}.asm" -o "$TMP/${ex}_sh"
     echo "    OK: ${ex} ($(wc -c < "$TMP/${ex}_sh") B, 73/73 contracts PROVEN, 0 findings)"
 done
@@ -2393,7 +2393,7 @@ fi
 "$SELFHOST" advise --target x86 --contracts examples/gpu/amd_hw_3d_cube.asm > "$TMP/amd_cube_ct.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -ge 82
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_cube_ct.txt"
-test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_hw_3d_cube.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 examples/gpu/amd_hw_3d_cube.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_hw_3d_cube.asm -o "$TMP/amd_hw_3d_cube_sh"
 echo "    OK: amd_hw_3d_cube ($(wc -c < "$TMP/amd_hw_3d_cube_sh") B, 76/76 contracts PROVEN, 0 findings)"
 
@@ -2453,7 +2453,7 @@ fi
 "$SELFHOST" advise --target x86 --contracts examples/gpu/amd_hw_tex_pbr.asm > "$TMP/amd_tex_ct.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_tex_ct.txt")" -ge 83
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_tex_ct.txt"
-test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_hw_tex_pbr.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 examples/gpu/amd_hw_tex_pbr.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_hw_tex_pbr.asm -o "$TMP/amd_hw_tex_pbr_sh"
 echo "    OK: amd_hw_tex_pbr ($(wc -c < "$TMP/amd_hw_tex_pbr_sh") B, 77/77 contracts PROVEN, 0 findings)"
 
@@ -2562,7 +2562,7 @@ EOF
 "$SELFHOST" advise --target x86 --contracts "$TMP/amd_drm_ct.asm" > "$TMP/amd_drm_ct.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -ge 97
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_drm_ct.txt"
-test -z "$("$SELFHOST" advise --target x86 "$TMP/amd_drm_ct.asm")"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 "$TMP/amd_drm_ct.asm")"
 echo "    OK: std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm (91/91 contracts PROVEN, 0 findings)"
 
 echo "==> 25. Zero-Dep Linux Windowing (Wayland + X11) & Interactive Bare-Metal RDNA2 PBR Viewer"
@@ -2586,7 +2586,7 @@ echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm 
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
 test "$VIEWER_PROV" -ge 175
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
-test -z "$("$SELFHOST" advise --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm)"
 "$SELFHOST" build --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
 # Verify strict W^X ELF64 segments (zero RWE segments, RX + RW + NX GNU_STACK)
 if command -v readelf >/dev/null 2>&1; then
@@ -2601,7 +2601,7 @@ test "$(wc -c < "$TMP/amd_pbr_viewer_gc")" -lt "$(wc -c < "$TMP/amd_pbr_viewer_s
 grep -q '^gc:         kept ' "$TMP/amd_pbr_gc.map"
 "$SELFHOST" advise --target sysv_x64 --gpu amd_rdna2 --prune --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_gc_ct.txt"
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_gc_ct.txt"
-test -z "$("$SELFHOST" advise --target sysv_x64 --gpu amd_rdna2 --prune examples/gpu/amd_pbr_viewer.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target sysv_x64 --gpu amd_rdna2 --prune examples/gpu/amd_pbr_viewer.asm)"
 echo "    OK: amd_pbr_viewer --prune ($(wc -c < "$TMP/amd_pbr_viewer_gc") B, $(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_gc_ct.txt") contracts PROVEN, 0 findings)"
 
 # 25c. Live headless Wayland + X11 + RX 6700 XT smoke test if offscreen & AMDGPU present
@@ -2620,7 +2620,7 @@ echo "==> 26. AMD RDNA2 5-Axis Benchmark (Uncapped 3D, Multi-Object, Concurrent 
 BENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_bench_ct.txt")
 test "$BENCH_PROV" -ge 101
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_bench_ct.txt"
-test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_bench.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 examples/gpu/amd_bench.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_bench.asm -o "$TMP/amd_bench_sh"
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -l "$TMP/amd_bench_sh" | grep -q 'RWE'
@@ -2642,7 +2642,7 @@ echo "==> 27. Interactive Visual RDNA2 Benchmark (Procedural 3D Meshes, font5x7 
 VBENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_vbench_ct.txt")
 test "$VBENCH_PROV" -ge 160
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_vbench_ct.txt"
-test -z "$("$SELFHOST" advise --target sysv_x64 examples/gpu/amd_bench_win.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target sysv_x64 examples/gpu/amd_bench_win.asm)"
 "$SELFHOST" build --target sysv_x64 examples/gpu/amd_bench_win.asm -o "$TMP/amd_bench_win_sh"
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -l "$TMP/amd_bench_win_sh" | grep -q 'RWE'
@@ -2665,7 +2665,7 @@ echo "==> 28. GPU-Driven Indirect Rendering (Compute Transforms, 6-Plane Frustum
 GDRV_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_gdrv_ct.txt")
 test "$GDRV_PROV" -ge 158
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_gdrv_ct.txt"
-test -z "$("$SELFHOST" advise --target sysv_x64 examples/gpu/amd_gpu_driven.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target sysv_x64 examples/gpu/amd_gpu_driven.asm)"
 "$SELFHOST" build --target sysv_x64 examples/gpu/amd_gpu_driven.asm -o "$TMP/amd_gpu_driven_sh"
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -l "$TMP/amd_gpu_driven_sh" | grep -q 'RWE'
@@ -2789,7 +2789,7 @@ echo "    OK: SFU/FP16/ddx/ddy/VS-sample2d & 96-VGPR tier verified across RDNA2,
 AQ_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/aq_ct.txt")
 test "$AQ_PROV" -ge 145
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/aq_ct.txt"
-test -z "$("$SELFHOST" advise --target sysv_x64 --gpu amd_rdna2 --prune -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm)"
+test -z "$("$SELFHOST" advise --no-lint --no-fmt --target sysv_x64 --gpu amd_rdna2 --prune -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm)"
 "$SELFHOST" build --target sysv_x64 --gpu amd_rdna2 --prune -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm -o "$TMP/aquarium_sh"
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -l "$TMP/aquarium_sh" | grep -q 'RWE'

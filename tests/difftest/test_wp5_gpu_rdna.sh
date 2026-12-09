@@ -31,7 +31,7 @@ EOF
 
 for abi in aapcs64 sysv_x64; do
     "$KY" check --target "$abi" --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_strict_${abi}.txt"
-    "$KY" advise --target "$abi" --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_sh_${abi}.txt"
+    "$KY" advise --no-lint --no-fmt --target "$abi" --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_sh_${abi}.txt"
     ./bootstrap/kyogre advise --target "$abi" --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"

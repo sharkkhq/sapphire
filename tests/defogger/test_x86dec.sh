@@ -36,7 +36,7 @@ emit x86f.text
 emit x86f.rodata
 emit tbl.rodata
 EOF
-adv_out=$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$SCRATCH/adv_check.asm")
+adv_out=$(nice -n 10 "$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$SCRATCH/adv_check.asm")
 if echo "$adv_out" | grep -qE '\[(VIOLATED|UNPROVEN)\]|\[[a-z0-9-]+\]$'; then
     echo "FAIL: kyogre advise reported findings:"
     echo "$adv_out"

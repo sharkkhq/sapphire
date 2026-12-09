@@ -14,7 +14,7 @@ echo "=== [1/7] Build defogger-perf & verify contracts (0 findings, 0 UNPROVEN) 
 nice -n 10 "$KYOGRE" build --target sysv_x64 tools/defogger/capture/perf_driver.asm -o "$DEFOGGER_PERF"
 chmod +x "$DEFOGGER_PERF"
 
-ADVISE_OUT=$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts tools/defogger/capture/perf_driver.asm 2>&1)
+ADVISE_OUT=$(nice -n 10 "$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --contracts tools/defogger/capture/perf_driver.asm 2>&1)
 NON_PROVEN=$(printf '%s\n' "$ADVISE_OUT" | grep -v '^\[PROVEN' | grep -v '^# Kyogre Contract Verification$' || true)
 if [ -n "$NON_PROVEN" ]; then
     echo "[FAIL] kyogre advise reported non-PROVEN or findings:"

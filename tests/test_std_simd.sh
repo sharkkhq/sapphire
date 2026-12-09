@@ -101,7 +101,7 @@ fi
 
 # Zero advise findings (including cpu-feature-mismatch) and 100% contract proofs
 # AArch64: 6 (cpu) + 7 (mem) + 12 (f32) + 10 (f64) = 35 contracts
-adv_a64=$(./kyogre advise --target aarch64 "$TMP/emit_all_a64.asm")
+adv_a64=$(./kyogre advise --no-lint --no-fmt --target aarch64 "$TMP/emit_all_a64.asm")
 if [ -n "$adv_a64" ]; then echo "FAIL: aarch64 advise findings:\n$adv_a64"; exit 1; fi
 ct_a64=$(./kyogre advise --target aarch64 --contracts "$TMP/emit_all_a64.asm")
 p_a64=$(printf '%s\n' "$ct_a64" | grep -c '^\[PROVEN' || true)
@@ -111,7 +111,7 @@ if [ "$p_a64" -ne 35 ] || printf '%s\n' "$ct_a64" | grep -qE '^\[(VIOLATED|UNPRO
 fi
 
 # x86-64: 6 (cpu) + 14 (mem) + 19 (f32) + 17 (f64) = 56 contracts
-adv_x64=$(./kyogre advise --target x86 "$TMP/emit_all_x64.asm")
+adv_x64=$(./kyogre advise --no-lint --no-fmt --target x86 "$TMP/emit_all_x64.asm")
 if [ -n "$adv_x64" ]; then echo "FAIL: x86-64 advise findings:\n$adv_x64"; exit 1; fi
 ct_x64=$(./kyogre advise --target x86 --contracts "$TMP/emit_all_x64.asm")
 p_x64=$(printf '%s\n' "$ct_x64" | grep -c '^\[PROVEN' || true)

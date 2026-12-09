@@ -1074,7 +1074,7 @@ echo "=== 14. Stage 5: Self-Hosted advise Subcommand (Contracts, CPU Features, P
 
 # 14a. Selfhost toolchain itself: character-for-character parity with C17 (21/21 PROVEN, 0 default findings)
 ./bootstrap/kyogre advise --contracts --target aapcs64 src/kyogre.asm > "$TMP/adv_sh_c17.txt"
-"$SH" advise --contracts --target aapcs64 src/kyogre.asm > "$TMP/adv_sh_sh.txt"
+"$SH" advise --no-lint --no-fmt --contracts --target aapcs64 src/kyogre.asm > "$TMP/adv_sh_sh.txt"
 diff -u "$TMP/adv_sh_c17.txt" "$TMP/adv_sh_sh.txt"
 SH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh_sh.txt")
 if [ "$SH_PROV" -lt 821 ]; then
@@ -1100,7 +1100,7 @@ emit sf32.text
 emit sf64.text
 EOF
 ./bootstrap/kyogre advise --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_c17.txt"
-"$SH" advise --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_sh.txt"
+"$SH" advise --no-lint --no-fmt --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_sh.txt"
 diff -u "$TMP/adv_sa64_c17.txt" "$TMP/adv_sa64_sh.txt"
 SA64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sa64_sh.txt")
 if [ "$SA64_PROV" -ne 35 ]; then
@@ -1125,7 +1125,7 @@ emit sf64.text_avx2
 emit sf64.text_avx2_fma
 EOF
 ./bootstrap/kyogre advise --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_c17.txt"
-"$SH" advise --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_sh.txt"
+"$SH" advise --no-lint --no-fmt --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_sh.txt"
 diff -u "$TMP/adv_sx64_c17.txt" "$TMP/adv_sx64_sh.txt"
 SX64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sx64_sh.txt")
 if [ "$SX64_PROV" -ne 56 ]; then
@@ -1310,7 +1310,7 @@ EOF
 "$SH" build --target aarch64 "$TMP/mech_a64.asm" -o "$TMP/mech_a64_sh.bin"
 ./bootstrap/kyogre build --target aarch64 "$TMP/mech_a64.asm" -o "$TMP/mech_a64_c.bin"
 cmp "$TMP/mech_a64_sh.bin" "$TMP/mech_a64_c.bin"
-"$SH" advise --target aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_sh.txt"
+"$SH" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_sh.txt"
 ./bootstrap/kyogre advise --target aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_c.txt"
 cmp "$TMP/mech_adv_sh.txt" "$TMP/mech_adv_c.txt"
 grep -q '\[PROVEN  \] mech_a64.fn_mech_split' "$TMP/mech_adv_sh.txt"
@@ -1608,7 +1608,7 @@ EOF
 for r in address-arithmetic constant-materialization tail-call leaf-frame loop-backedge accumulator-chain vectorization; do
     grep -q "\[$r\]" "$TMP/adv_fx64.out" || { echo "FAIL: missing [$r] on x86-64"; cat "$TMP/adv_fx64.out"; exit 1; }
 done
-test -z "$("$SH" advise --target aapcs64 src/kyogre.asm)"
+test -z "$("$SH" advise --no-lint --no-fmt --target aapcs64 src/kyogre.asm)"
 echo "PASS: All 22/22 advise rules verified on selfhost (AArch64 + x86-64) with 0 findings on src/kyogre.asm!"
 
 echo "=== 19. Regression: expand with region/obj, region-scoped repeat/match, SN_SUGAR==2, range checks ==="

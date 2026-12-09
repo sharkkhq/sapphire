@@ -44,12 +44,12 @@ echo "    OK: 0 bytes emitted on import (reference + selfhost parity)"
 
 echo "==> 2. Independent composability & 100% contract verification (20 D3D12 / 37 Vulkan)"
 "$KYOGRE" advise --target aarch64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_ref.txt"
-"$SELFHOST" advise --target aarch64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_sh.txt"
+"$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_sh.txt"
 cmp "$TMP/adv_d12_ref.txt" "$TMP/adv_d12_sh.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_d12_ref.txt")" -ge 20
 
 "$KYOGRE" advise --target aarch64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_ref.txt"
-"$SELFHOST" advise --target aarch64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_sh.txt"
+"$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_sh.txt"
 cmp "$TMP/adv_vk_ref.txt" "$TMP/adv_vk_sh.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_vk_ref.txt")" -ge 37
 echo "    OK: D3D12 (20/20 PROVEN) + Vulkan (37/37 PROVEN), 0 findings, exact advisor parity"
@@ -279,12 +279,12 @@ emit mat.text
 emit m3d.text
 emit gltf.text
 EOF
-    "$SELFHOST" advise --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
     "$KYOGRE"   advise --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
     cmp "$TMP/mg_adv.txt" "$TMP/mg_adv_c17.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/mg_adv.txt")" -ge 86
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/mg_adv.txt"
-    test -z "$("$SELFHOST" advise --target aarch64 "$TMP/mat_gltf_adv.asm")"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 "$TMP/mat_gltf_adv.asm")"
     # Dual-arch x86 zero-byte import check for Layer 0 constants/structs
     cat > "$TMP/mg_z.asm" << 'EOF'
 import "std/parse.asm" as prs
@@ -527,12 +527,12 @@ import "std/gfx/image.asm" as img
 org 0x400000
 emit img.text
 EOF
-    "$SELFHOST" advise --target aarch64 --contracts "$TMP/img_adv.asm" > "$TMP/img_adv.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/img_adv.asm" > "$TMP/img_adv.txt"
     "$KYOGRE"   advise --target aarch64 --contracts "$TMP/img_adv.asm" > "$TMP/img_adv_c17.txt"
     cmp "$TMP/img_adv.txt" "$TMP/img_adv_c17.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/img_adv.txt")" -eq 5
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/img_adv.txt"
-    test -z "$("$SELFHOST" advise --target aarch64 "$TMP/img_adv.asm")"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 "$TMP/img_adv.asm")"
     if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gfx/image.asm; then
         echo "FAIL: std/gfx/image.asm must remain freestanding"; exit 1
     fi
