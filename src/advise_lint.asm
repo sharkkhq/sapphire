@@ -1575,6 +1575,7 @@ check_contract_volatile_gp:
 					while t0 <u 8 do
 						addr.near @a3, tbl_vol_gp
 						a2 = mem64[a3 + t0 * 8]
+						a2 += a3
 						a0 = mem64[stack + frame.tok_p]
 						a1 = mem64[stack + frame.tok_n]
 						invoke advise_fmt.tok_eq
@@ -1676,6 +1677,7 @@ check_contract_volatile_gp:
 							while t0 <u 9 do
 								addr.near @a3, tbl_vol_gp
 								a2 = mem64[a3 + t0 * 8]
+								a2 += a3
 								a0 = mem64[stack + frame.tok_p]
 								a1 = mem64[stack + frame.tok_n]
 								invoke advise_fmt.tok_eq
@@ -3009,11 +3011,15 @@ check_symbol_rules:
 					a1 = mem64[a2]
 					while a1 ~= 0 do
 						mem64[stack + frame.pfx_k] = a2
+						addr.near @t0, tbl_os_pfx
+						a1 += t0
 						a0 = mod_name
 						invoke advise.str_has_prefix
 						if r0 ~= 0 then
 							a2 = mem64[stack + frame.pfx_k]
 							a0 = mem64[a2]
+							addr.near @t0, tbl_os_pfx
+							a0 += t0
 							invoke sys.strlen
 							t0 = r0
 							a0 = mod_name
@@ -3064,11 +3070,15 @@ check_symbol_rules:
 					a1 = mem64[a2]
 					while a1 ~= 0 do
 						mem64[stack + frame.pfx_k] = a2
+						addr.near @t0, tbl_os_suf
+						a1 += t0
 						a0 = mod_name
 						invoke cstr_ends_with
 						if r0 ~= 0 then
 							a2 = mem64[stack + frame.pfx_k]
 							a0 = mem64[a2]
+							addr.near @t0, tbl_os_suf
+							a0 += t0
 							invoke sys.strlen
 							mem64[stack + frame.stripped] = r0
 							a0 = mod_name
@@ -3366,6 +3376,8 @@ check_symbol_rules:
 				a1 = mem64[a2]
 				while a1 ~= 0 do
 					mem64[stack + frame.pfx_k] = a2
+					addr.near @t0, tbl_cism_suf
+					a1 += t0
 					a0 = mem64[stack + frame.sname]
 					invoke cstr_ends_with
 					if r0 ~= 0 then
@@ -3413,6 +3425,8 @@ check_symbol_rules:
 			a1 = mem64[a2]
 			while a1 ~= 0 do
 				mem64[stack + frame.pfx_k] = a2
+				addr.near @t0, tbl_posix
+				a1 += t0
 				a0 = mem64[stack + frame.sname]
 				invoke sys.streq
 				if r0 ~= 0 then
@@ -3516,12 +3530,16 @@ check_pin_safety:
 					a2 = mem64[a3]
 					while a2 ~= 0 do
 						mem64[stack + frame.k] = a3
+						addr.near @t0, tbl_pin_regs
+						a2 += t0
 						a0 = mem64[stack + frame.tok_p]
 						a1 = mem64[stack + frame.tok_n]
 						invoke tok_ieq
 						if r0 ~= 0 then
 							a3 = mem64[stack + frame.k]
 							t0 = mem64[a3]
+							addr.near @a3, tbl_pin_regs
+							t0 += a3
 							mem64[stack + frame.hit_reg] = t0
 							break
 						end
@@ -4759,21 +4777,21 @@ er_bl:           byte "bl", 0
 
 align 8
 tbl_extra_res:
-	qword er_str, er_ldr, kw_push, er_pop, er_ret, er_mov, er_add, kw_sub, er_nop, er_call, kw_jmp, kw_b, er_bl, 0
+	qword er_str - tbl_extra_res, er_ldr - tbl_extra_res, kw_push - tbl_extra_res, er_pop - tbl_extra_res, er_ret - tbl_extra_res, er_mov - tbl_extra_res, er_add - tbl_extra_res, kw_sub - tbl_extra_res, er_nop - tbl_extra_res, er_call - tbl_extra_res, kw_jmp - tbl_extra_res, kw_b - tbl_extra_res, er_bl - tbl_extra_res, 0
 tbl_vol_gp:
-	qword v_arg0, v_arg1, v_arg2, v_arg3, v_arg4, v_arg5, v_t0, v_t1, v_vol, 0
+	qword v_arg0 - tbl_vol_gp, v_arg1 - tbl_vol_gp, v_arg2 - tbl_vol_gp, v_arg3 - tbl_vol_gp, v_arg4 - tbl_vol_gp, v_arg5 - tbl_vol_gp, v_t0 - tbl_vol_gp, v_t1 - tbl_vol_gp, v_vol - tbl_vol_gp, 0
 tbl_os_pfx:
-	qword os_p_linux, os_p_win32, os_p_darwin, os_p_macos, os_p_amd, os_p_adreno, os_p_apple, 0
+	qword os_p_linux - tbl_os_pfx, os_p_win32 - tbl_os_pfx, os_p_darwin - tbl_os_pfx, os_p_macos - tbl_os_pfx, os_p_amd - tbl_os_pfx, os_p_adreno - tbl_os_pfx, os_p_apple - tbl_os_pfx, 0
 tbl_os_suf:
-	qword os_s_linux, os_s_win32, os_s_darwin, os_s_macos, os_s_x64, os_s_a64, 0
+	qword os_s_linux - tbl_os_suf, os_s_win32 - tbl_os_suf, os_s_darwin - tbl_os_suf, os_s_macos - tbl_os_suf, os_s_x64 - tbl_os_suf, os_s_a64 - tbl_os_suf, 0
 tbl_cism_suf:
-	qword c_suf_t, c_suf_del, c_suf_cap, c_suf_sz, c_suf_cnt, 0
+	qword c_suf_t - tbl_cism_suf, c_suf_del - tbl_cism_suf, c_suf_cap - tbl_cism_suf, c_suf_sz - tbl_cism_suf, c_suf_cnt - tbl_cism_suf, 0
 tbl_posix:
-	qword px_wcwidth, px_strcasecmp, px_strncasecmp, px_pread64, px_pwrite64
-	qword px_fstat64, px_stat64, px_creat, px_getopt, px_strlcpy, 0
+	qword px_wcwidth - tbl_posix, px_strcasecmp - tbl_posix, px_strncasecmp - tbl_posix, px_pread64 - tbl_posix, px_pwrite64 - tbl_posix
+	qword px_fstat64 - tbl_posix, px_stat64 - tbl_posix, px_creat - tbl_posix, px_getopt - tbl_posix, px_strlcpy - tbl_posix, 0
 tbl_pin_regs:
-	qword pr_abis5, pr_r15, pr_r15d, pr_r15w, pr_r15b, pr_x28, pr_w28, 0
+	qword pr_abis5 - tbl_pin_regs, pr_r15 - tbl_pin_regs, pr_r15d - tbl_pin_regs, pr_r15w - tbl_pin_regs, pr_r15b - tbl_pin_regs, pr_x28 - tbl_pin_regs, pr_w28 - tbl_pin_regs, 0
 tbl_block_open:
-	qword kw_if, kw_while, kw_repeat, kw_match, kw_frame, kw_if_arch, kw_if_abi, kw_if_gpu, kw_if_const, kw_do, 0
+	qword kw_if - tbl_block_open, kw_while - tbl_block_open, kw_repeat - tbl_block_open, kw_match - tbl_block_open, kw_frame - tbl_block_open, kw_if_arch - tbl_block_open, kw_if_abi - tbl_block_open, kw_if_gpu - tbl_block_open, kw_if_const - tbl_block_open, kw_do - tbl_block_open, 0
 
 align 4

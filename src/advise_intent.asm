@@ -375,6 +375,8 @@ a64_is_basic_mem_mnem:
 				addr.near @tbl, d_bmem_tbl
 				a1 = mem64[tbl]
 				while a1 ~= 0 do
+					addr.near @a0, d_bmem_tbl
+					a1 += a0
 					a0 = s
 					invoke sys.streq
 					if r0 ~= 0 then
@@ -391,7 +393,7 @@ a64_is_basic_mem_mnem:
 	end
 align 8
 d_bmem_tbl:
-	qword advise.m_ldr, advise.m_str, advise.m_ldrb, advise.m_strb, advise.m_ldrh, advise.m_strh, 0
+	qword advise.m_ldr - d_bmem_tbl, advise.m_str - d_bmem_tbl, advise.m_ldrb - d_bmem_tbl, advise.m_strb - d_bmem_tbl, advise.m_ldrh - d_bmem_tbl, advise.m_strh - d_bmem_tbl, 0
 
 // a64_extract_base_bump(arg0=st, arg1=A64Insn*) -> (ret0=ok, arg1=base_num, arg2=delta)
 align 4

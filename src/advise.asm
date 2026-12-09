@@ -792,6 +792,7 @@ x64_reg64_name:
 		end
 		addr.near @tbl, x64_r64_tbl
 		res = mem64[tbl + rnum * 8]
+		res += tbl
 		ret
 	end
 
@@ -805,6 +806,7 @@ x64_reg32_name:
 		end
 		addr.near @tbl, x64_r32_tbl
 		res = mem64[tbl + rnum * 8]
+		res += tbl
 		ret
 	end
 
@@ -818,6 +820,7 @@ x64_reg16_name:
 		end
 		addr.near @tbl, x64_r16_tbl
 		res = mem64[tbl + rnum * 8]
+		res += tbl
 		ret
 	end
 
@@ -831,6 +834,7 @@ x64_reg8_name:
 		end
 		addr.near @tbl, x64_r8_tbl
 		res = mem64[tbl + rnum * 8]
+		res += tbl
 		ret
 	end
 
@@ -859,6 +863,7 @@ x64_reg_name:
 			if num <u 4 then
 				addr.near @tbl, x64_r8h_tbl
 				res = mem64[tbl + num * 8]
+				res += tbl
 				ret
 			end
 		end
@@ -868,19 +873,19 @@ x64_reg_name:
 
 align 8
 x64_r64_tbl:
-	qword d_xn_rax, d_xn_rcx, d_xn_rdx, d_xn_rbx, d_xn_rsp, d_xn_rbp, d_xn_rsi, d_xn_rdi
-	qword d_xn_r8,  d_xn_r9,  d_xn_r10, d_xn_r11, d_xn_r12, d_xn_r13, d_xn_r14, d_xn_r15
+	qword d_xn_rax - x64_r64_tbl, d_xn_rcx - x64_r64_tbl, d_xn_rdx - x64_r64_tbl, d_xn_rbx - x64_r64_tbl, d_xn_rsp - x64_r64_tbl, d_xn_rbp - x64_r64_tbl, d_xn_rsi - x64_r64_tbl, d_xn_rdi - x64_r64_tbl
+	qword d_xn_r8 - x64_r64_tbl, d_xn_r9 - x64_r64_tbl, d_xn_r10 - x64_r64_tbl, d_xn_r11 - x64_r64_tbl, d_xn_r12 - x64_r64_tbl, d_xn_r13 - x64_r64_tbl, d_xn_r14 - x64_r64_tbl, d_xn_r15 - x64_r64_tbl
 x64_r32_tbl:
-	qword d_xn_eax, d_xn_ecx, d_xn_edx, d_xn_ebx, d_xn_esp, d_xn_ebp, d_xn_esi, d_xn_edi
-	qword d_xn_r8d, d_xn_r9d, d_xn_r10d,d_xn_r11d,d_xn_r12d,d_xn_r13d,d_xn_r14d,d_xn_r15d
+	qword d_xn_eax - x64_r32_tbl, d_xn_ecx - x64_r32_tbl, d_xn_edx - x64_r32_tbl, d_xn_ebx - x64_r32_tbl, d_xn_esp - x64_r32_tbl, d_xn_ebp - x64_r32_tbl, d_xn_esi - x64_r32_tbl, d_xn_edi - x64_r32_tbl
+	qword d_xn_r8d - x64_r32_tbl, d_xn_r9d - x64_r32_tbl, d_xn_r10d - x64_r32_tbl, d_xn_r11d - x64_r32_tbl, d_xn_r12d - x64_r32_tbl, d_xn_r13d - x64_r32_tbl, d_xn_r14d - x64_r32_tbl, d_xn_r15d - x64_r32_tbl
 x64_r16_tbl:
-	qword d_xn_ax,  d_xn_cx,  d_xn_dx,  d_xn_bx,  d_xn_sp,  d_xn_bp,  d_xn_si,  d_xn_di
-	qword d_xn_r8w, d_xn_r9w, d_xn_r10w,d_xn_r11w,d_xn_r12w,d_xn_r13w,d_xn_r14w,d_xn_r15w
+	qword d_xn_ax - x64_r16_tbl, d_xn_cx - x64_r16_tbl, d_xn_dx - x64_r16_tbl, d_xn_bx - x64_r16_tbl, d_xn_sp - x64_r16_tbl, d_xn_bp - x64_r16_tbl, d_xn_si - x64_r16_tbl, d_xn_di - x64_r16_tbl
+	qword d_xn_r8w - x64_r16_tbl, d_xn_r9w - x64_r16_tbl, d_xn_r10w - x64_r16_tbl, d_xn_r11w - x64_r16_tbl, d_xn_r12w - x64_r16_tbl, d_xn_r13w - x64_r16_tbl, d_xn_r14w - x64_r16_tbl, d_xn_r15w - x64_r16_tbl
 x64_r8_tbl:
-	qword d_xn_al,  d_xn_cl,  d_xn_dl,  d_xn_bl,  d_xn_spl, d_xn_bpl, d_xn_sil, d_xn_dil
-	qword d_xn_r8b, d_xn_r9b, d_xn_r10b,d_xn_r11b,d_xn_r12b,d_xn_r13b,d_xn_r14b,d_xn_r15b
+	qword d_xn_al - x64_r8_tbl, d_xn_cl - x64_r8_tbl, d_xn_dl - x64_r8_tbl, d_xn_bl - x64_r8_tbl, d_xn_spl - x64_r8_tbl, d_xn_bpl - x64_r8_tbl, d_xn_sil - x64_r8_tbl, d_xn_dil - x64_r8_tbl
+	qword d_xn_r8b - x64_r8_tbl, d_xn_r9b - x64_r8_tbl, d_xn_r10b - x64_r8_tbl, d_xn_r11b - x64_r8_tbl, d_xn_r12b - x64_r8_tbl, d_xn_r13b - x64_r8_tbl, d_xn_r14b - x64_r8_tbl, d_xn_r15b - x64_r8_tbl
 x64_r8h_tbl:
-	qword d_xn_ah,  d_xn_ch,  d_xn_dh,  d_xn_bh
+	qword d_xn_ah - x64_r8h_tbl, d_xn_ch - x64_r8h_tbl, d_xn_dh - x64_r8h_tbl, d_xn_bh - x64_r8h_tbl
 
 d_xn_rax: byte "rax",0
 d_xn_rcx: byte "rcx",0
@@ -1508,6 +1513,8 @@ x86_cc_read_flags:
 			addr.near @tbl, d_xcc_tbl
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
+				addr.near @a0, d_xcc_tbl
+				a1 += a0
 				a0 = s
 				invoke sys.streq
 				if r0 ~= 0 then
@@ -1524,36 +1531,36 @@ x86_cc_read_flags:
 
 align 8
 d_xcc_tbl:
-	qword d_cc_z,   XF_ZF
-	qword d_cc_e,   XF_ZF
-	qword d_cc_nz,  XF_ZF
-	qword d_cc_ne,  XF_ZF
-	qword d_cc_c,   XF_CF
-	qword d_cc_b,   XF_CF
-	qword d_cc_nae, XF_CF
-	qword d_cc_nc,  XF_CF
-	qword d_cc_ae,  XF_CF
-	qword d_cc_nb,  XF_CF
-	qword d_cc_s,   XF_SF
-	qword d_cc_ns,  XF_SF
-	qword d_cc_o,   XF_OF
-	qword d_cc_no,  XF_OF
-	qword d_cc_p,   XF_PF
-	qword d_cc_pe,  XF_PF
-	qword d_cc_np,  XF_PF
-	qword d_cc_po,  XF_PF
-	qword d_cc_be,  XF_CF | XF_ZF
-	qword d_cc_na,  XF_CF | XF_ZF
-	qword d_cc_a,   XF_CF | XF_ZF
-	qword d_cc_nbe, XF_CF | XF_ZF
-	qword d_cc_l,   XF_SF | XF_OF
-	qword d_cc_nge, XF_SF | XF_OF
-	qword d_cc_ge,  XF_SF | XF_OF
-	qword d_cc_nl,  XF_SF | XF_OF
-	qword d_cc_le,  XF_ZF | XF_SF | XF_OF
-	qword d_cc_ng,  XF_ZF | XF_SF | XF_OF
-	qword d_cc_g,   XF_ZF | XF_SF | XF_OF
-	qword d_cc_nle, XF_ZF | XF_SF | XF_OF
+	qword d_cc_z - d_xcc_tbl,   XF_ZF
+	qword d_cc_e - d_xcc_tbl,   XF_ZF
+	qword d_cc_nz - d_xcc_tbl,  XF_ZF
+	qword d_cc_ne - d_xcc_tbl,  XF_ZF
+	qword d_cc_c - d_xcc_tbl,   XF_CF
+	qword d_cc_b - d_xcc_tbl,   XF_CF
+	qword d_cc_nae - d_xcc_tbl, XF_CF
+	qword d_cc_nc - d_xcc_tbl,  XF_CF
+	qword d_cc_ae - d_xcc_tbl,  XF_CF
+	qword d_cc_nb - d_xcc_tbl,  XF_CF
+	qword d_cc_s - d_xcc_tbl,   XF_SF
+	qword d_cc_ns - d_xcc_tbl,  XF_SF
+	qword d_cc_o - d_xcc_tbl,   XF_OF
+	qword d_cc_no - d_xcc_tbl,  XF_OF
+	qword d_cc_p - d_xcc_tbl,   XF_PF
+	qword d_cc_pe - d_xcc_tbl,  XF_PF
+	qword d_cc_np - d_xcc_tbl,  XF_PF
+	qword d_cc_po - d_xcc_tbl,  XF_PF
+	qword d_cc_be - d_xcc_tbl,  XF_CF | XF_ZF
+	qword d_cc_na - d_xcc_tbl,  XF_CF | XF_ZF
+	qword d_cc_a - d_xcc_tbl,   XF_CF | XF_ZF
+	qword d_cc_nbe - d_xcc_tbl, XF_CF | XF_ZF
+	qword d_cc_l - d_xcc_tbl,   XF_SF | XF_OF
+	qword d_cc_nge - d_xcc_tbl, XF_SF | XF_OF
+	qword d_cc_ge - d_xcc_tbl,  XF_SF | XF_OF
+	qword d_cc_nl - d_xcc_tbl,  XF_SF | XF_OF
+	qword d_cc_le - d_xcc_tbl,  XF_ZF | XF_SF | XF_OF
+	qword d_cc_ng - d_xcc_tbl,  XF_ZF | XF_SF | XF_OF
+	qword d_cc_g - d_xcc_tbl,   XF_ZF | XF_SF | XF_OF
+	qword d_cc_nle - d_xcc_tbl, XF_ZF | XF_SF | XF_OF
 	qword 0, 0
 
 d_cc_z:   byte "z",0
@@ -1886,6 +1893,8 @@ analyze_a64_cfg_entry:
 												t0 = 0
 												a1 = mem64[idx]
 												while a1 ~= 0 do
+													addr.near @a0, d_aa_falu_tbl
+													a1 += a0
 													a0 = mnem
 													invoke sys.streq
 													if r0 ~= 0 then
@@ -1906,6 +1915,8 @@ analyze_a64_cfg_entry:
 													t0 = 0
 													a1 = mem64[idx]
 													while a1 ~= 0 do
+														addr.near @a0, d_aa_csel_tbl
+														a1 += a0
 														a0 = mnem
 														invoke sys.streq
 														if r0 ~= 0 then
@@ -1974,6 +1985,8 @@ analyze_a64_cfg_entry:
 																t0 = 0
 																a1 = mem64[idx]
 																while a1 ~= 0 do
+																	addr.near @a0, d_aa_store_tbl
+																	a1 += a0
 																	a0 = mnem
 																	invoke sys.streq
 																	if r0 ~= 0 then
@@ -1997,6 +2010,8 @@ analyze_a64_cfg_entry:
 																		t0 = 0
 																		a1 = mem64[idx]
 																		while a1 ~= 0 do
+																			addr.near @a0, d_aa_pure_tbl
+																			a1 += a0
 																			a0 = mnem
 																			invoke sys.streq
 																			if r0 ~= 0 then
@@ -2092,19 +2107,19 @@ analyze_a64_cfg_entry:
 
 align 8
 d_aa_falu_tbl:
-	qword m_adds, m_subs, m_ands, m_bics, m_negs, 0
+	qword m_adds - d_aa_falu_tbl, m_subs - d_aa_falu_tbl, m_ands - d_aa_falu_tbl, m_bics - d_aa_falu_tbl, m_negs - d_aa_falu_tbl, 0
 d_aa_csel_tbl:
-	qword d_m_csel, d_m_csinc, d_m_csinv, d_m_csneg, d_m_cset, d_m_csetm
-	qword d_m_cinc, d_m_cinv, d_m_cneg, 0
+	qword d_m_csel - d_aa_csel_tbl, d_m_csinc - d_aa_csel_tbl, d_m_csinv - d_aa_csel_tbl, d_m_csneg - d_aa_csel_tbl, d_m_cset - d_aa_csel_tbl, d_m_csetm - d_aa_csel_tbl
+	qword d_m_cinc - d_aa_csel_tbl, d_m_cinv - d_aa_csel_tbl, d_m_cneg - d_aa_csel_tbl, 0
 d_aa_store_tbl:
-	qword m_stp, m_str, m_strb, m_strh, m_stur, 0
+	qword m_stp - d_aa_store_tbl, m_str - d_aa_store_tbl, m_strb - d_aa_store_tbl, m_strh - d_aa_store_tbl, m_stur - d_aa_store_tbl, 0
 d_aa_pure_tbl:
-	qword m_add, m_sub, m_and, d_m_orr, d_m_eor, d_m_bic, d_m_orn, d_m_eon
-	qword d_m_mvn, d_m_neg, m_mov, d_m_movz, d_m_movn, d_m_adr, d_m_adrp
-	qword d_m_lsl, d_m_lsr, d_m_asr, d_m_ror, m_mul, d_m_mneg, d_m_madd, d_m_msub
-	qword d_m_udiv, d_m_sdiv, d_m_rbit, d_m_rev, d_m_rev16, d_m_rev32, d_m_clz, d_m_cls
-	qword d_m_sxtb, d_m_sxth, d_m_sxtw, d_m_uxtb, d_m_uxth
-	qword m_ldr, m_ldrb, m_ldrh, d_m_ldrsb, d_m_ldrsh, m_ldrsw, m_ldur
+	qword m_add - d_aa_pure_tbl, m_sub - d_aa_pure_tbl, m_and - d_aa_pure_tbl, d_m_orr - d_aa_pure_tbl, d_m_eor - d_aa_pure_tbl, d_m_bic - d_aa_pure_tbl, d_m_orn - d_aa_pure_tbl, d_m_eon - d_aa_pure_tbl
+	qword d_m_mvn - d_aa_pure_tbl, d_m_neg - d_aa_pure_tbl, m_mov - d_aa_pure_tbl, d_m_movz - d_aa_pure_tbl, d_m_movn - d_aa_pure_tbl, d_m_adr - d_aa_pure_tbl, d_m_adrp - d_aa_pure_tbl
+	qword d_m_lsl - d_aa_pure_tbl, d_m_lsr - d_aa_pure_tbl, d_m_asr - d_aa_pure_tbl, d_m_ror - d_aa_pure_tbl, m_mul - d_aa_pure_tbl, d_m_mneg - d_aa_pure_tbl, d_m_madd - d_aa_pure_tbl, d_m_msub - d_aa_pure_tbl
+	qword d_m_udiv - d_aa_pure_tbl, d_m_sdiv - d_aa_pure_tbl, d_m_rbit - d_aa_pure_tbl, d_m_rev - d_aa_pure_tbl, d_m_rev16 - d_aa_pure_tbl, d_m_rev32 - d_aa_pure_tbl, d_m_clz - d_aa_pure_tbl, d_m_cls - d_aa_pure_tbl
+	qword d_m_sxtb - d_aa_pure_tbl, d_m_sxth - d_aa_pure_tbl, d_m_sxtw - d_aa_pure_tbl, d_m_uxtb - d_aa_pure_tbl, d_m_uxth - d_aa_pure_tbl
+	qword m_ldr - d_aa_pure_tbl, m_ldrb - d_aa_pure_tbl, m_ldrh - d_aa_pure_tbl, d_m_ldrsb - d_aa_pure_tbl, d_m_ldrsh - d_aa_pure_tbl, m_ldrsw - d_aa_pure_tbl, m_ldur - d_aa_pure_tbl
 	qword 0
 
 m_ret:   byte "ret",0
@@ -2330,6 +2345,8 @@ analyze_x86_cfg_entry:
 									t0 = 0
 									a1 = mem64[aux]
 									while a1 ~= 0 do
+										addr.near @a0, d_ax_mov_tbl
+										a1 += a0
 										a0 = mnem
 										invoke sys.streq
 										if r0 ~= 0 then
@@ -2427,6 +2444,8 @@ analyze_x86_cfg_entry:
 									t0 = 0
 									a1 = mem64[aux]
 									while a1 ~= 0 do
+										addr.near @a0, d_ax_alu_tbl
+										a1 += a0
 										a0 = mnem
 										invoke sys.streq
 										if r0 ~= 0 then
@@ -2546,9 +2565,9 @@ analyze_x86_cfg_entry:
 
 align 8
 d_ax_mov_tbl:
-	qword m_mov, xm_movzx, xm_movsx, xm_movsxd, xm_lea, 0
+	qword m_mov - d_ax_mov_tbl, xm_movzx - d_ax_mov_tbl, xm_movsx - d_ax_mov_tbl, xm_movsxd - d_ax_mov_tbl, xm_lea - d_ax_mov_tbl, 0
 d_ax_alu_tbl:
-	qword m_cmp, xm_test, m_add, m_sub, m_and, d_xm_or, 0
+	qword m_cmp - d_ax_alu_tbl, xm_test - d_ax_alu_tbl, m_add - d_ax_alu_tbl, m_sub - d_ax_alu_tbl, m_and - d_ax_alu_tbl, d_xm_or - d_ax_alu_tbl, 0
 
 xm_call:   byte "call",0
 xm_jmp:    byte "jmp",0
@@ -3069,6 +3088,8 @@ x86_insn_req_features:
 				addr.near @tbl, d_fma_pfx_tbl
 				a1 = mem64[tbl]
 				while a1 ~= 0 do
+					addr.near @a0, d_fma_pfx_tbl
+					a1 += a0
 					a0 = mnem
 					invoke str_has_prefix
 					if r0 ~= 0 then
@@ -3092,6 +3113,8 @@ x86_insn_req_features:
 					addr.near @tbl, d_avx2_tbl
 					a1 = mem64[tbl]
 					while a1 ~= 0 do
+						addr.near @a0, d_avx2_tbl
+						a1 += a0
 						a0 = mnem
 						invoke sys.streq
 						if r0 ~= 0 then
@@ -3136,6 +3159,8 @@ x86_insn_req_features:
 					addr.near @tbl, d_s41_pfx_tbl
 					a1 = mem64[tbl]
 					while a1 ~= 0 do
+						addr.near @a0, d_s41_pfx_tbl
+						a1 += a0
 						a0 = mnem
 						invoke str_has_prefix
 						if r0 ~= 0 then
@@ -3150,6 +3175,8 @@ x86_insn_req_features:
 					addr.near @tbl, d_s41_tbl
 					a1 = mem64[tbl]
 					while a1 ~= 0 do
+						addr.near @a0, d_s41_tbl
+						a1 += a0
 						a0 = mnem
 						invoke sys.streq
 						if r0 ~= 0 then
@@ -3168,15 +3195,15 @@ x86_insn_req_features:
 
 align 8
 d_fma_pfx_tbl:
-	qword d_fp_vfmadd, d_fp_vfmsub, d_fp_vfnmadd, d_fp_vfnmsub, 0
+	qword d_fp_vfmadd - d_fma_pfx_tbl, d_fp_vfmsub - d_fma_pfx_tbl, d_fp_vfnmadd - d_fma_pfx_tbl, d_fp_vfnmsub - d_fma_pfx_tbl, 0
 d_s41_pfx_tbl:
-	qword d_fp_pblend, d_fp_blend, d_fp_round, 0
+	qword d_fp_pblend - d_s41_pfx_tbl, d_fp_blend - d_s41_pfx_tbl, d_fp_round - d_s41_pfx_tbl, 0
 d_avx2_tbl:
-	qword d_f_vpermq, d_f_vpermd, d_f_vperm2i128, d_f_vinserti128, d_f_vextracti128, 0
+	qword d_f_vpermq - d_avx2_tbl, d_f_vpermd - d_avx2_tbl, d_f_vperm2i128 - d_avx2_tbl, d_f_vinserti128 - d_avx2_tbl, d_f_vextracti128 - d_avx2_tbl, 0
 d_s41_tbl:
-	qword d_f_pmulld, d_f_pcmpeqq, d_f_pcmpgtq, d_f_ptest, d_f_packusdw
-	qword d_f_dpps, d_f_dppd, d_f_pminsb, d_f_pminsd, d_f_pminuw, d_f_pminud
-	qword d_f_pmaxsb, d_f_pmaxsd, d_f_pmaxuw, d_f_pmaxud, 0
+	qword d_f_pmulld - d_s41_tbl, d_f_pcmpeqq - d_s41_tbl, d_f_pcmpgtq - d_s41_tbl, d_f_ptest - d_s41_tbl, d_f_packusdw - d_s41_tbl
+	qword d_f_dpps - d_s41_tbl, d_f_dppd - d_s41_tbl, d_f_pminsb - d_s41_tbl, d_f_pminsd - d_s41_tbl, d_f_pminuw - d_s41_tbl, d_f_pminud - d_s41_tbl
+	qword d_f_pmaxsb - d_s41_tbl, d_f_pmaxsd - d_s41_tbl, d_f_pmaxuw - d_s41_tbl, d_f_pmaxud - d_s41_tbl, 0
 
 d_fp_vfmadd:     byte "vfmadd",0
 d_fp_vfmsub:     byte "vfmsub",0
@@ -3765,6 +3792,8 @@ check_region_features:
 										addr.near @eff_req, d_ns_x86_tbl
 										a1 = mem64[eff_req]
 										while a1 ~= 0 do
+											addr.near @a0, d_ns_x86_tbl
+											a1 += a0
 											a0 = mem64[stack + frame.aux]
 											invoke sys.streq
 											if r0 ~= 0 then
@@ -3942,6 +3971,8 @@ check_region_features:
 													a1 = mem64[reg_len]
 													t1 = 0
 													while a1 ~= 0 do
+														addr.near @a0, d_pc_x86_nodst
+														a1 += a0
 														a0 = mem64[stack + frame.aux]
 														invoke sys.streq
 														if r0 ~= 0 then
@@ -4044,6 +4075,8 @@ check_region_features:
 													addr.near @reg_len, d_pc_a64_nodst
 													a1 = mem64[reg_len]
 													while a1 ~= 0 do
+														addr.near @a0, d_pc_a64_nodst
+														a1 += a0
 														a0 = mem64[stack + frame.aux]
 														invoke sys.streq
 														if r0 ~= 0 then
@@ -4083,6 +4116,8 @@ check_region_features:
 														addr.near @reg_len, d_pc_a64_dst2
 														a1 = mem64[reg_len]
 														while a1 ~= 0 do
+															addr.near @a0, d_pc_a64_dst2
+															a1 += a0
 															a0 = mem64[stack + frame.aux]
 															invoke sys.streq
 															if r0 ~= 0 then
@@ -4275,9 +4310,9 @@ d_pc_xchg:   byte "xchg", 0
 d_pc_xadd:   byte "xadd", 0
 align 8
 d_pc_x86_nodst:
-	qword .px_cmp, .px_test, .px_push, .px_call, .px_ret, .px_iret, .px_iretq, .px_iretd, .px_iretw
-	qword .px_sysret, .px_sysretq, .px_syscall, .px_hlt, .px_ud2, .px_out, .px_bt, .px_nop
-	qword .px_pause, .px_lfence, .px_mfence, .px_sfence, .px_clflush, .px_int, .px_int3, 0
+	qword .px_cmp - d_pc_x86_nodst, .px_test - d_pc_x86_nodst, .px_push - d_pc_x86_nodst, .px_call - d_pc_x86_nodst, .px_ret - d_pc_x86_nodst, .px_iret - d_pc_x86_nodst, .px_iretq - d_pc_x86_nodst, .px_iretd - d_pc_x86_nodst, .px_iretw - d_pc_x86_nodst
+	qword .px_sysret - d_pc_x86_nodst, .px_sysretq - d_pc_x86_nodst, .px_syscall - d_pc_x86_nodst, .px_hlt - d_pc_x86_nodst, .px_ud2 - d_pc_x86_nodst, .px_out - d_pc_x86_nodst, .px_bt - d_pc_x86_nodst, .px_nop - d_pc_x86_nodst
+	qword .px_pause - d_pc_x86_nodst, .px_lfence - d_pc_x86_nodst, .px_mfence - d_pc_x86_nodst, .px_sfence - d_pc_x86_nodst, .px_clflush - d_pc_x86_nodst, .px_int - d_pc_x86_nodst, .px_int3 - d_pc_x86_nodst, 0
 .px_cmp:     byte "cmp", 0
 .px_test:    byte "test", 0
 .px_push:    byte "push", 0
@@ -4304,13 +4339,13 @@ d_pc_x86_nodst:
 .px_int3:    byte "int3", 0
 align 8
 d_pc_a64_nodst:
-	qword .pa_cmp, .pa_cmn, .pa_tst, .pa_ccmp, .pa_ccmn
-	qword .pa_str, .pa_strb, .pa_strh, .pa_stur, .pa_sturb, .pa_sturh
-	qword .pa_stp, .pa_stnp, .pa_stlr, .pa_stlrb, .pa_stlrh, .pa_prfm
-	qword .pa_cbz, .pa_cbnz, .pa_tbz, .pa_tbnz, .pa_b, .pa_bl, .pa_br, .pa_blr
-	qword .pa_ret, .pa_svc, .pa_hvc, .pa_smc, .pa_eret, .pa_eretaa, .pa_eretab
-	qword .pa_hlt, .pa_brk, .pa_nop, .pa_dmb, .pa_dsb, .pa_isb, .pa_msr
-	qword .pa_ic, .pa_dc, .pa_tlbi, .pa_at, 0
+	qword .pa_cmp - d_pc_a64_nodst, .pa_cmn - d_pc_a64_nodst, .pa_tst - d_pc_a64_nodst, .pa_ccmp - d_pc_a64_nodst, .pa_ccmn - d_pc_a64_nodst
+	qword .pa_str - d_pc_a64_nodst, .pa_strb - d_pc_a64_nodst, .pa_strh - d_pc_a64_nodst, .pa_stur - d_pc_a64_nodst, .pa_sturb - d_pc_a64_nodst, .pa_sturh - d_pc_a64_nodst
+	qword .pa_stp - d_pc_a64_nodst, .pa_stnp - d_pc_a64_nodst, .pa_stlr - d_pc_a64_nodst, .pa_stlrb - d_pc_a64_nodst, .pa_stlrh - d_pc_a64_nodst, .pa_prfm - d_pc_a64_nodst
+	qword .pa_cbz - d_pc_a64_nodst, .pa_cbnz - d_pc_a64_nodst, .pa_tbz - d_pc_a64_nodst, .pa_tbnz - d_pc_a64_nodst, .pa_b - d_pc_a64_nodst, .pa_bl - d_pc_a64_nodst, .pa_br - d_pc_a64_nodst, .pa_blr - d_pc_a64_nodst
+	qword .pa_ret - d_pc_a64_nodst, .pa_svc - d_pc_a64_nodst, .pa_hvc - d_pc_a64_nodst, .pa_smc - d_pc_a64_nodst, .pa_eret - d_pc_a64_nodst, .pa_eretaa - d_pc_a64_nodst, .pa_eretab - d_pc_a64_nodst
+	qword .pa_hlt - d_pc_a64_nodst, .pa_brk - d_pc_a64_nodst, .pa_nop - d_pc_a64_nodst, .pa_dmb - d_pc_a64_nodst, .pa_dsb - d_pc_a64_nodst, .pa_isb - d_pc_a64_nodst, .pa_msr - d_pc_a64_nodst
+	qword .pa_ic - d_pc_a64_nodst, .pa_dc - d_pc_a64_nodst, .pa_tlbi - d_pc_a64_nodst, .pa_at - d_pc_a64_nodst, 0
 .pa_cmp:    byte "cmp", 0
 .pa_cmn:    byte "cmn", 0
 .pa_tst:    byte "tst", 0
@@ -4356,7 +4391,7 @@ d_pc_a64_nodst:
 .pa_at:     byte "at", 0
 align 8
 d_pc_a64_dst2:
-	qword .pd_ldp, .pd_ldnp, .pd_ldpsw, .pd_ldxp, .pd_ldaxp, 0
+	qword .pd_ldp - d_pc_a64_dst2, .pd_ldnp - d_pc_a64_dst2, .pd_ldpsw - d_pc_a64_dst2, .pd_ldxp - d_pc_a64_dst2, .pd_ldaxp - d_pc_a64_dst2, 0
 .pd_ldp:   byte "ldp", 0
 .pd_ldnp:  byte "ldnp", 0
 .pd_ldpsw: byte "ldpsw", 0
@@ -4371,13 +4406,13 @@ d_s_ns_evs: byte "instruction accesses FP/SIMD/x87/vector state while --no-simd 
 d_s_ns_cs:  byte "kernel/freestanding safety (prevents #NM/#UD and corrupting caller FPU state)", 0
 align 8
 d_ns_x86_tbl:
-	qword .ns_emms, .ns_femms, .ns_vzu, .ns_vza, .ns_ldmx, .ns_stmx, .ns_vldmx, .ns_vstmx
-	qword .ns_fxs, .ns_fxs64, .ns_fxr, .ns_fxr64, .ns_xs, .ns_xs64, .ns_xso, .ns_xso64
-	qword .ns_xsc, .ns_xsc64, .ns_xss, .ns_xss64, .ns_xr, .ns_xr64, .ns_xrs, .ns_xrs64
-	qword .ns_fninit, .ns_finit, .ns_fnclex, .ns_fclex, .ns_fwait, .ns_wait
-	qword .ns_fldcw, .ns_fstcw, .ns_fnstcw, .ns_fstsw, .ns_fnstsw
-	qword .ns_fldenv, .ns_fstenv, .ns_fnstenv, .ns_fsave, .ns_fnsave, .ns_frstor
-	qword .ns_fld, .ns_fst, .ns_fstp, .ns_fild, .ns_fist, .ns_fistp, .ns_fisttp, 0
+	qword .ns_emms - d_ns_x86_tbl, .ns_femms - d_ns_x86_tbl, .ns_vzu - d_ns_x86_tbl, .ns_vza - d_ns_x86_tbl, .ns_ldmx - d_ns_x86_tbl, .ns_stmx - d_ns_x86_tbl, .ns_vldmx - d_ns_x86_tbl, .ns_vstmx - d_ns_x86_tbl
+	qword .ns_fxs - d_ns_x86_tbl, .ns_fxs64 - d_ns_x86_tbl, .ns_fxr - d_ns_x86_tbl, .ns_fxr64 - d_ns_x86_tbl, .ns_xs - d_ns_x86_tbl, .ns_xs64 - d_ns_x86_tbl, .ns_xso - d_ns_x86_tbl, .ns_xso64 - d_ns_x86_tbl
+	qword .ns_xsc - d_ns_x86_tbl, .ns_xsc64 - d_ns_x86_tbl, .ns_xss - d_ns_x86_tbl, .ns_xss64 - d_ns_x86_tbl, .ns_xr - d_ns_x86_tbl, .ns_xr64 - d_ns_x86_tbl, .ns_xrs - d_ns_x86_tbl, .ns_xrs64 - d_ns_x86_tbl
+	qword .ns_fninit - d_ns_x86_tbl, .ns_finit - d_ns_x86_tbl, .ns_fnclex - d_ns_x86_tbl, .ns_fclex - d_ns_x86_tbl, .ns_fwait - d_ns_x86_tbl, .ns_wait - d_ns_x86_tbl
+	qword .ns_fldcw - d_ns_x86_tbl, .ns_fstcw - d_ns_x86_tbl, .ns_fnstcw - d_ns_x86_tbl, .ns_fstsw - d_ns_x86_tbl, .ns_fnstsw - d_ns_x86_tbl
+	qword .ns_fldenv - d_ns_x86_tbl, .ns_fstenv - d_ns_x86_tbl, .ns_fnstenv - d_ns_x86_tbl, .ns_fsave - d_ns_x86_tbl, .ns_fnsave - d_ns_x86_tbl, .ns_frstor - d_ns_x86_tbl
+	qword .ns_fld - d_ns_x86_tbl, .ns_fst - d_ns_x86_tbl, .ns_fstp - d_ns_x86_tbl, .ns_fild - d_ns_x86_tbl, .ns_fist - d_ns_x86_tbl, .ns_fistp - d_ns_x86_tbl, .ns_fisttp - d_ns_x86_tbl, 0
 .ns_emms:    byte "emms", 0
 .ns_femms:   byte "femms", 0
 .ns_vzu:     byte "vzeroupper", 0

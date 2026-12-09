@@ -215,16 +215,18 @@ align 4
 tok_in_tbl:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-		let p @ abi.s0, n @ abi.s1, tbl @ abi.s2, found @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let p @ abi.s0, n @ abi.s1, tbl @ abi.s2, idx @ abi.s3, found @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			p = a0
 			n = a1
 			tbl = a2
 			found = 0
 			if p ~= 0 then
 				if n ~= 0 then
-					a2 = mem64[tbl]
+					idx = 0
+					a2 = mem64[tbl + idx]
 					while a2 ~= 0 do
+						a2 += tbl
 						a0 = p
 						a1 = n
 						invoke tok_eq
@@ -232,8 +234,8 @@ tok_in_tbl:
 							found = 1
 							break
 						end
-						tbl += 8
-						a2 = mem64[tbl]
+						idx += 8
+						a2 = mem64[tbl + idx]
 					end
 				end
 			end
@@ -1646,11 +1648,11 @@ kw_if_const:     byte "if_const", 0
 
 align 8
 tbl_mid_kw:
-	qword kw_elseif, kw_elseif_arch, kw_elseif_abi, kw_elseif_gpu, kw_elseif_const, 0
+	qword kw_elseif - tbl_mid_kw, kw_elseif_arch - tbl_mid_kw, kw_elseif_abi - tbl_mid_kw, kw_elseif_gpu - tbl_mid_kw, kw_elseif_const - tbl_mid_kw, 0
 tbl_decl_kw:
-	qword kw_struct, kw_enum, kw_contract, kw_callback, kw_dll_import, 0
+	qword kw_struct - tbl_decl_kw, kw_enum - tbl_decl_kw, kw_contract - tbl_decl_kw, kw_callback - tbl_decl_kw, kw_dll_import - tbl_decl_kw, 0
 tbl_open_kw:
-	qword kw_frame, kw_repeat, kw_if_arch, kw_if_abi, kw_if_gpu, kw_if_const, 0
+	qword kw_frame - tbl_open_kw, kw_repeat - tbl_open_kw, kw_if_arch - tbl_open_kw, kw_if_abi - tbl_open_kw, kw_if_gpu - tbl_open_kw, kw_if_const - tbl_open_kw, 0
 
 r_indent_style: byte "indent-style", 0
 r_trailing_ws:  byte "trailing-whitespace", 0

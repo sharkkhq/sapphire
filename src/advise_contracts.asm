@@ -4126,6 +4126,8 @@ cc_step_a64_gen:
 			if a1 == 0 then
 				goto .cag_nodst
 			end
+			addr.near @t0, d_ca_flg_tbl
+			a1 += t0
 			ptr += 8
 			a0 = mnem
 			invoke sys.streq
@@ -4143,6 +4145,8 @@ cc_step_a64_gen:
 			if a1 == 0 then
 				goto .cag_do_dst
 			end
+			addr.near @t0, d_ca_nodst_tbl
+			a1 += t0
 			ptr += 8
 			a0 = mnem
 			invoke sys.streq
@@ -5678,6 +5682,8 @@ cc_step_x86_gen:
 				mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
 				goto .cxg_gp_dst
 			end
+			addr.near @t0, d_cx_noflg_tbl
+			a1 += t0
 			ptr += 8
 			a0 = mnem
 			invoke sys.streq
@@ -5693,6 +5699,8 @@ cc_step_x86_gen:
 			if a1 == 0 then
 				goto .cxg_do_dst
 			end
+			addr.near @t0, d_cx_nodst_tbl
+			a1 += t0
 			ptr += 8
 			a0 = mnem
 			invoke sys.streq
@@ -7269,15 +7277,15 @@ check_contracts:
 
 align 8
 d_ca_flg_tbl:
-	qword advise.m_cmp, advise.m_cmn, advise.m_tst, advise.m_adds, advise.m_subs, advise.m_ands, advise.m_negs
-	qword d_cm_ccmp, d_cm_fcmp, d_cm_fcmpe, 0
+	qword advise.m_cmp - d_ca_flg_tbl, advise.m_cmn - d_ca_flg_tbl, advise.m_tst - d_ca_flg_tbl, advise.m_adds - d_ca_flg_tbl, advise.m_subs - d_ca_flg_tbl, advise.m_ands - d_ca_flg_tbl, advise.m_negs - d_ca_flg_tbl
+	qword d_cm_ccmp - d_ca_flg_tbl, d_cm_fcmp - d_ca_flg_tbl, d_cm_fcmpe - d_ca_flg_tbl, 0
 d_ca_nodst_tbl:
-	qword advise.m_cmp, advise.m_cmn, advise.m_tst, d_cm_ccmp, d_cm_fcmp, d_cm_fcmpe
-	qword advise.m_nop, d_cm_dmb, d_cm_dsb, d_cm_isb, advise.m_stp, d_cm_stnp, 0
+	qword advise.m_cmp - d_ca_nodst_tbl, advise.m_cmn - d_ca_nodst_tbl, advise.m_tst - d_ca_nodst_tbl, d_cm_ccmp - d_ca_nodst_tbl, d_cm_fcmp - d_ca_nodst_tbl, d_cm_fcmpe - d_ca_nodst_tbl
+	qword advise.m_nop - d_ca_nodst_tbl, d_cm_dmb - d_ca_nodst_tbl, d_cm_dsb - d_ca_nodst_tbl, d_cm_isb - d_ca_nodst_tbl, advise.m_stp - d_ca_nodst_tbl, d_cm_stnp - d_ca_nodst_tbl, 0
 d_cx_noflg_tbl:
-	qword advise.m_mov, advise.xm_movzx, advise.xm_movsx, advise.xm_movsxd, advise.xm_lea, advise.m_nop, d_xm_bswap, 0
+	qword advise.m_mov - d_cx_noflg_tbl, advise.xm_movzx - d_cx_noflg_tbl, advise.xm_movsx - d_cx_noflg_tbl, advise.xm_movsxd - d_cx_noflg_tbl, advise.xm_lea - d_cx_noflg_tbl, advise.m_nop - d_cx_noflg_tbl, d_xm_bswap - d_cx_noflg_tbl, 0
 d_cx_nodst_tbl:
-	qword advise.m_cmp, advise.xm_test, advise.m_nop, d_xm_cld, d_xm_std, 0
+	qword advise.m_cmp - d_cx_nodst_tbl, advise.xm_test - d_cx_nodst_tbl, advise.m_nop - d_cx_nodst_tbl, d_xm_cld - d_cx_nodst_tbl, d_xm_std - d_cx_nodst_tbl, 0
 
 d_cm_svc:   byte "svc",0
 d_cm_eret:  byte "eret",0
