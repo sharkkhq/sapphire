@@ -670,7 +670,7 @@ next_tok_span:
 			r1 = pos
 			r1 -= start
 			a3 = pos
-		.nts_ret:
+			.nts_ret:
 		end
 		ret
 	end
@@ -831,7 +831,7 @@ rule_active:
 				goto .ra_ret
 			end
 			r0 = 1
-		.ra_ret:
+			.ra_ret:
 		end
 		ret
 	end
@@ -880,7 +880,7 @@ emit_finding:
 			a0 = ctx
 			a1 = t0
 			invoke advise.push_finding_rec
-		.ef_ret:
+			.ef_ret:
 		end
 		ret
 	end
@@ -950,7 +950,7 @@ is_exported_sym:
 				idx += 1
 			end
 			r0 = 0
-		.ies_ret:
+			.ies_ret:
 		end
 		ret
 	end
@@ -998,7 +998,7 @@ is_reserved_ident:
 				goto .iri_ret
 			end
 			r0 = 0
-		.iri_ret:
+			.iri_ret:
 		end
 		ret
 	end
@@ -1873,7 +1873,7 @@ alias_used_in_src:
 				pos += 1
 			end
 			r0 = 0
-		.auis_ret:
+			.auis_ret:
 		end
 		ret
 	end
@@ -2229,7 +2229,7 @@ check_relative_pkg_import:
 				end
 				i += 1
 			end
-		.crpi_ret:
+			.crpi_ret:
 		end
 		ret
 	end
@@ -3150,7 +3150,7 @@ check_symbol_rules:
 			t0 = mem64[state + kyogre.ST_SYM_LEN]
 			mem64[stack + frame.sym_len] = t0
 			idx = 0
-		.csr_loop:
+			.csr_loop:
 			t0 = mem64[stack + frame.sym_len]
 			if idx >=s t0 then
 				goto .csr_ret
@@ -3243,178 +3243,131 @@ check_symbol_rules:
 				goto .csr_next
 			end
 
-				// ---- Rule 8: prefix-stutter ----
-				t0 = mem64[stack + frame.skip_stutter]
-				if t0 == 0 then
-					t0 = 0
-					mem64[stack + frame.pfx_k] = t0
-					t1 = mem64[stack + frame.npfx]
-					while t0 <u t1 do
+			// ---- Rule 8: prefix-stutter ----
+			t0 = mem64[stack + frame.skip_stutter]
+			if t0 == 0 then
+				t0 = 0
+				mem64[stack + frame.pfx_k] = t0
+				t1 = mem64[stack + frame.npfx]
+				while t0 <u t1 do
+					addr_stack @a2, frame.pfx_arr
+					a1 = mem64[a2 + t0 * 8]
+					a0 = mem64[stack + frame.sname]
+					invoke cstr_has_ipfx
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.pfx_k]
 						addr_stack @a2, frame.pfx_arr
-						a1 = mem64[a2 + t0 * 8]
+						a0 = mem64[a2 + t0 * 8]
+						invoke sys.strlen
+						t0 = r0
 						a0 = mem64[stack + frame.sname]
-						invoke cstr_has_ipfx
-						if r0 ~= 0 then
-							t0 = mem64[stack + frame.pfx_k]
-							addr_stack @a2, frame.pfx_arr
-							a0 = mem64[a2 + t0 * 8]
-							invoke sys.strlen
-							t0 = r0
-							a0 = mem64[stack + frame.sname]
-							a0 += t0
-							mem64[stack + frame.stripped] = a0
-							// Stripped must start with [A-Za-z]
-							t1 = mem8[a0]
-							a2 = 0
-							if t1 >=u 'a' then
-								if t1 <=u 'z' then
-									a2 = 1
-								end
+						a0 += t0
+						mem64[stack + frame.stripped] = a0
+						// Stripped must start with [A-Za-z]
+						t1 = mem8[a0]
+						a2 = 0
+						if t1 >=u 'a' then
+							if t1 <=u 'z' then
+								a2 = 1
 							end
-							if t1 >=u 'A' then
-								if t1 <=u 'Z' then
-									a2 = 1
-								end
+						end
+						if t1 >=u 'A' then
+							if t1 <=u 'Z' then
+								a2 = 1
 							end
-							if a2 ~= 0 then
-								// Must NOT be a reserved keyword / directive / register / syntax word
-								a0 = mem64[stack + frame.stripped]
-								invoke is_reserved_ident
-								if r0 == 0 then
-									// Must NOT collide with an existing symbol in this module
-									a0 = midx
-									a1 = mem64[stack + frame.stripped]
-									invoke core.find_ordinary_sym
-									if r0 <s 0 then
-										addr.near @a0, r_pfx_stutter
-										a1 = file
-										a2 = mem64[stack + frame.sline]
-										invoke rule_active
-										if r0 ~= 0 then
-											// Under --unsafe, push tier=2 rename FixEdits across file
-											t1 = mem64[state + kyogre.ST_ADV_FLAGS]
-											t1 &= kyogre.ADVF_UNSAFE
-											if t1 ~= 0 then
-												a0 = ctx
-												a1 = file
-												a2 = mem64[stack + frame.src]
-												a3 = mem64[stack + frame.slen]
-												a4 = mem64[stack + frame.sname]
-												a5 = mem64[stack + frame.stripped]
-												invoke push_rename_edits
-											end
-
-											// Message: '<sym>' repeats the '<mod>' module name; prefer '<stripped>' (callers already write '<mod>.<stripped>').
-											invoke advise.sb_begin
-											mem64[stack + frame.sbp] = r0
-											a0 = '\''
-											invoke advise.sb_ch
-											a0 = mem64[stack + frame.sname]
-											invoke advise.sb_cstr
-											addr.near @a0, msg_stut_1
-											invoke advise.sb_cstr
-											a0 = mod_name
-											invoke advise.sb_cstr
-											addr.near @a0, msg_stut_2
-											invoke advise.sb_cstr
-											a0 = mem64[stack + frame.stripped]
-											invoke advise.sb_cstr
-											addr.near @a0, msg_stut_3
-											invoke advise.sb_cstr
-											a0 = mod_name
-											invoke advise.sb_cstr
-											a0 = '.'
-											invoke advise.sb_ch
-											a0 = mem64[stack + frame.stripped]
-											invoke advise.sb_cstr
-											addr.near @a0, msg_stut_4
-											invoke advise.sb_cstr
-											a0 = mem64[stack + frame.sbp]
-											invoke advise.sb_end
-
-											a4 := r0
+						end
+						if a2 ~= 0 then
+							// Must NOT be a reserved keyword / directive / register / syntax word
+							a0 = mem64[stack + frame.stripped]
+							invoke is_reserved_ident
+							if r0 == 0 then
+								// Must NOT collide with an existing symbol in this module
+								a0 = midx
+								a1 = mem64[stack + frame.stripped]
+								invoke core.find_ordinary_sym
+								if r0 <s 0 then
+									addr.near @a0, r_pfx_stutter
+									a1 = file
+									a2 = mem64[stack + frame.sline]
+									invoke rule_active
+									if r0 ~= 0 then
+										// Under --unsafe, push tier=2 rename FixEdits across file
+										t1 = mem64[state + kyogre.ST_ADV_FLAGS]
+										t1 &= kyogre.ADVF_UNSAFE
+										if t1 ~= 0 then
 											a0 = ctx
-											addr.near @a1, r_pfx_stutter
-											a2 = file
-											a3 = mem64[stack + frame.sline]
-											a5 = 2
-											invoke emit_finding
+											a1 = file
+											a2 = mem64[stack + frame.src]
+											a3 = mem64[stack + frame.slen]
+											a4 = mem64[stack + frame.sname]
+											a5 = mem64[stack + frame.stripped]
+											invoke push_rename_edits
 										end
+
+										// Message: '<sym>' repeats the '<mod>' module name; prefer '<stripped>' (callers already write '<mod>.<stripped>').
+										invoke advise.sb_begin
+										mem64[stack + frame.sbp] = r0
+										a0 = '\''
+										invoke advise.sb_ch
+										a0 = mem64[stack + frame.sname]
+										invoke advise.sb_cstr
+										addr.near @a0, msg_stut_1
+										invoke advise.sb_cstr
+										a0 = mod_name
+										invoke advise.sb_cstr
+										addr.near @a0, msg_stut_2
+										invoke advise.sb_cstr
+										a0 = mem64[stack + frame.stripped]
+										invoke advise.sb_cstr
+										addr.near @a0, msg_stut_3
+										invoke advise.sb_cstr
+										a0 = mod_name
+										invoke advise.sb_cstr
+										a0 = '.'
+										invoke advise.sb_ch
+										a0 = mem64[stack + frame.stripped]
+										invoke advise.sb_cstr
+										addr.near @a0, msg_stut_4
+										invoke advise.sb_cstr
+										a0 = mem64[stack + frame.sbp]
+										invoke advise.sb_end
+
+										a4 := r0
+										a0 = ctx
+										addr.near @a1, r_pfx_stutter
+										a2 = file
+										a3 = mem64[stack + frame.sline]
+										a5 = 2
+										invoke emit_finding
 									end
 								end
 							end
-							break
 						end
-						t0 = mem64[stack + frame.pfx_k]
-						t0 += 1
-						mem64[stack + frame.pfx_k] = t0
-						t1 = mem64[stack + frame.npfx]
+						break
 					end
+					t0 = mem64[stack + frame.pfx_k]
+					t0 += 1
+					mem64[stack + frame.pfx_k] = t0
+					t1 = mem64[stack + frame.npfx]
 				end
+			end
 
-				// ---- Rule 9: c-ism-naming ----
-				t0 = 0
+			// ---- Rule 9: c-ism-naming ----
+			t0 = 0
+			mem64[stack + frame.hit] = t0
+			a0 = mem64[stack + frame.sname]
+			addr.near @a1, s_NULL
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 1
 				mem64[stack + frame.hit] = t0
-				a0 = mem64[stack + frame.sname]
-				addr.near @a1, s_NULL
-				invoke sys.streq
-				if r0 ~= 0 then
-					t0 = 1
-					mem64[stack + frame.hit] = t0
-				else
-					addr.near @a2, tbl_cism_suf
-					a1 = mem64[a2]
-					while a1 ~= 0 do
-						mem64[stack + frame.pfx_k] = a2
-						a0 = mem64[stack + frame.sname]
-						invoke cstr_ends_with
-						if r0 ~= 0 then
-							t0 = 1
-							mem64[stack + frame.hit] = t0
-							break
-						end
-						a2 = mem64[stack + frame.pfx_k]
-						a2 += 8
-						a1 = mem64[a2]
-					end
-				end
-				t0 = mem64[stack + frame.hit]
-				if t0 ~= 0 then
-					addr.near @a0, r_cism
-					a1 = file
-					a2 = mem64[stack + frame.sline]
-					invoke rule_active
-					if r0 ~= 0 then
-						invoke advise.sb_begin
-						mem64[stack + frame.sbp] = r0
-						addr.near @a0, msg_cism_1
-						invoke advise.sb_cstr
-						a0 = mem64[stack + frame.sname]
-						invoke advise.sb_cstr
-						addr.near @a0, msg_cism_2
-						invoke advise.sb_cstr
-						a0 = mem64[stack + frame.sbp]
-						invoke advise.sb_end
-
-						a4 := r0
-						a0 = ctx
-						addr.near @a1, r_cism
-						a2 = file
-						a3 = mem64[stack + frame.sline]
-						a5 = 0
-						invoke emit_finding
-					end
-				end
-
-				// ---- Rule 10: posix-cruft ----
-				t0 = 0
-				mem64[stack + frame.hit] = t0
-				addr.near @a2, tbl_posix
+			else
+				addr.near @a2, tbl_cism_suf
 				a1 = mem64[a2]
 				while a1 ~= 0 do
 					mem64[stack + frame.pfx_k] = a2
 					a0 = mem64[stack + frame.sname]
-					invoke sys.streq
+					invoke cstr_ends_with
 					if r0 ~= 0 then
 						t0 = 1
 						mem64[stack + frame.hit] = t0
@@ -3424,38 +3377,85 @@ check_symbol_rules:
 					a2 += 8
 					a1 = mem64[a2]
 				end
-				t0 = mem64[stack + frame.hit]
-				if t0 ~= 0 then
-					addr.near @a0, r_posix
-					a1 = file
-					a2 = mem64[stack + frame.sline]
-					invoke rule_active
-					if r0 ~= 0 then
-						invoke advise.sb_begin
-						mem64[stack + frame.sbp] = r0
-						addr.near @a0, msg_posix_1
-						invoke advise.sb_cstr
-						a0 = mem64[stack + frame.sname]
-						invoke advise.sb_cstr
-						addr.near @a0, msg_posix_2
-						invoke advise.sb_cstr
-						a0 = mem64[stack + frame.sbp]
-						invoke advise.sb_end
+			end
+			t0 = mem64[stack + frame.hit]
+			if t0 ~= 0 then
+				addr.near @a0, r_cism
+				a1 = file
+				a2 = mem64[stack + frame.sline]
+				invoke rule_active
+				if r0 ~= 0 then
+					invoke advise.sb_begin
+					mem64[stack + frame.sbp] = r0
+					addr.near @a0, msg_cism_1
+					invoke advise.sb_cstr
+					a0 = mem64[stack + frame.sname]
+					invoke advise.sb_cstr
+					addr.near @a0, msg_cism_2
+					invoke advise.sb_cstr
+					a0 = mem64[stack + frame.sbp]
+					invoke advise.sb_end
 
-						a4 := r0
-						a0 = ctx
-						addr.near @a1, r_posix
-						a2 = file
-						a3 = mem64[stack + frame.sline]
-						a5 = 0
-						invoke emit_finding
-					end
+					a4 := r0
+					a0 = ctx
+					addr.near @a1, r_cism
+					a2 = file
+					a3 = mem64[stack + frame.sline]
+					a5 = 0
+					invoke emit_finding
 				end
+			end
+
+			// ---- Rule 10: posix-cruft ----
+			t0 = 0
+			mem64[stack + frame.hit] = t0
+			addr.near @a2, tbl_posix
+			a1 = mem64[a2]
+			while a1 ~= 0 do
+				mem64[stack + frame.pfx_k] = a2
+				a0 = mem64[stack + frame.sname]
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 1
+					mem64[stack + frame.hit] = t0
+					break
+				end
+				a2 = mem64[stack + frame.pfx_k]
+				a2 += 8
+				a1 = mem64[a2]
+			end
+			t0 = mem64[stack + frame.hit]
+			if t0 ~= 0 then
+				addr.near @a0, r_posix
+				a1 = file
+				a2 = mem64[stack + frame.sline]
+				invoke rule_active
+				if r0 ~= 0 then
+					invoke advise.sb_begin
+					mem64[stack + frame.sbp] = r0
+					addr.near @a0, msg_posix_1
+					invoke advise.sb_cstr
+					a0 = mem64[stack + frame.sname]
+					invoke advise.sb_cstr
+					addr.near @a0, msg_posix_2
+					invoke advise.sb_cstr
+					a0 = mem64[stack + frame.sbp]
+					invoke advise.sb_end
+
+					a4 := r0
+					a0 = ctx
+					addr.near @a1, r_posix
+					a2 = file
+					a3 = mem64[stack + frame.sline]
+					a5 = 0
+					invoke emit_finding
+				end
+			end
 
 			.csr_next:
-				idx += 1
-				goto .csr_loop
-		.csr_ret:
+			idx += 1
+			goto .csr_loop
+			.csr_ret:
 		end
 		ret
 	end

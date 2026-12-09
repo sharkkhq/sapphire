@@ -212,7 +212,7 @@ should_touch_mod:
 				end
 			end
 			r0 = 1
-		.stm_ret:
+			.stm_ret:
 		end
 		ret
 	end
@@ -477,7 +477,7 @@ apply_edits_to_buf:
 			r0 = a4
 			r1 = a5
 			a3 = mem64[stack + frame.applied]
-		.aeb_ret:
+			.aeb_ret:
 		end
 		ret
 	end
@@ -544,7 +544,7 @@ split_lines:
 			end
 			r0 = arr
 			r1 = t1
-		.sl_ret:
+			.sl_ret:
 		end
 		ret
 	end
@@ -635,7 +635,7 @@ emit_unified_diff:
 			t0 = 0
 			mem64[stack + frame.idx_n] = t0
 
-		.eud_main:
+			.eud_main:
 			// Advance past matching lines
 			while idx_o <s n_old do
 				t0 = mem64[stack + frame.idx_n]
@@ -684,7 +684,7 @@ emit_unified_diff:
 			mem64[stack + frame.end_n] = n_new
 			t0 = 1
 			mem64[stack + frame.dist] = t0
-		.eud_resync:
+			.eud_resync:
 			t0 = mem64[stack + frame.dist]
 			if t0 >s 64 then
 				goto .eud_resync_done
@@ -751,7 +751,7 @@ emit_unified_diff:
 			mem64[stack + frame.dist] = t0
 			goto .eud_resync
 
-		.eud_resync_done:
+			.eud_resync_done:
 			// Trailing context: up to 3 lines
 			t0 = mem64[stack + frame.end_o]
 			t0 += 3
@@ -879,7 +879,7 @@ emit_unified_diff:
 			mem64[stack + frame.idx_n] = t0
 			goto .eud_main
 
-		.eud_ret:
+			.eud_ret:
 		end
 		ret
 	end
@@ -947,7 +947,7 @@ actuate_file:
 				end
 			end
 			r0 = 0
-		.af_ret:
+			.af_ret:
 		end
 		ret
 	end

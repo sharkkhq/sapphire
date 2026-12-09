@@ -559,7 +559,7 @@ format_source:
 			mem64[stack + frame.had_nl] = t0
 
 			pos = 0
-		.fs_line_loop:
+			.fs_line_loop:
 			if pos >=u slen then
 				goto .fs_done
 			end
@@ -1330,7 +1330,7 @@ format_source:
 			t0 += t1
 			mem64[stack + frame.target_tabs] = t0
 
-		.fs_emit_line:
+			.fs_emit_line:
 			// Check if original leading whitespace exactly matches target_tabs '\t' bytes
 			a0 = mem64[stack + frame.raw_s]
 			a1 = mem64[stack + frame.trim_s]
@@ -1387,7 +1387,7 @@ format_source:
 			mem64[stack + frame.in_bc] = t0
 			goto .fs_line_loop
 
-		.fs_done:
+			.fs_done:
 			a2 = mem64[stack + frame.out_pos]
 			t0 = 0
 			mem8[out_buf + a2] = t0
@@ -1605,7 +1605,7 @@ check_and_format:
 				end
 				midx += 1
 			end
-		.caf_ret:
+			.caf_ret:
 		end
 		ret
 	end

@@ -2,16 +2,16 @@
 // Supports x86 (16/32/64-bit) and AArch64 following bare-metal-assembly.md
 
 if_abi darwin_a64
-    org 0x200000000
+	org 0x200000000
 else
-    org 0x400000
+	org 0x400000
 end
 include once "spine.asm"
 
 if_abi darwin_a64
-    import "std/abi/darwin.asm" as dsys
+	import "std/abi/darwin.asm" as dsys
 else
-    import "std/abi/linux.asm" as lsys
+	import "std/abi/linux.asm" as lsys
 end
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as gpu_ir3
@@ -109,181 +109,181 @@ CPU_FEAT_SHANI = 64
 
 // ---- Host OS Syscalls ----
 if_abi darwin_a64
-    SYS_OPENAT     = dsys.SYS_OPENAT
-    SYS_CLOSE      = dsys.SYS_CLOSE
-    SYS_READ       = dsys.SYS_READ
-    SYS_WRITE      = dsys.SYS_WRITE
-    SYS_EXIT       = dsys.SYS_EXIT
-    SYS_MMAP       = dsys.SYS_MMAP
-    SYS_MPROTECT   = dsys.SYS_MPROTECT
-    SYS_FCNTL      = dsys.SYS_FCNTL
-    SYS_GETPID     = dsys.SYS_GETPID
-    SYS_PROC_INFO  = dsys.SYS_PROC_INFO
-    SYS_FACCESSAT  = dsys.SYS_FACCESSAT
+	SYS_OPENAT     = dsys.SYS_OPENAT
+	SYS_CLOSE      = dsys.SYS_CLOSE
+	SYS_READ       = dsys.SYS_READ
+	SYS_WRITE      = dsys.SYS_WRITE
+	SYS_EXIT       = dsys.SYS_EXIT
+	SYS_MMAP       = dsys.SYS_MMAP
+	SYS_MPROTECT   = dsys.SYS_MPROTECT
+	SYS_FCNTL      = dsys.SYS_FCNTL
+	SYS_GETPID     = dsys.SYS_GETPID
+	SYS_PROC_INFO  = dsys.SYS_PROC_INFO
+	SYS_FACCESSAT  = dsys.SYS_FACCESSAT
 
-    AT_FDCWD       = dsys.AT_FDCWD
-    O_RDONLY       = dsys.O_RDONLY
-    O_WRCREAT      = dsys.O_WRCREAT
-    F_GETPATH      = dsys.F_GETPATH
-    PROC_INFO_CALL_PIDINFO = dsys.PROC_INFO_CALL_PIDINFO
-    PROC_PIDPATHINFO       = dsys.PROC_PIDPATHINFO
+	AT_FDCWD       = dsys.AT_FDCWD
+	O_RDONLY       = dsys.O_RDONLY
+	O_WRCREAT      = dsys.O_WRCREAT
+	F_GETPATH      = dsys.F_GETPATH
+	PROC_INFO_CALL_PIDINFO = dsys.PROC_INFO_CALL_PIDINFO
+	PROC_PIDPATHINFO       = dsys.PROC_PIDPATHINFO
 else
-    SYS_OPENAT     = lsys.SYS_OPENAT
-    SYS_CLOSE      = lsys.SYS_CLOSE
-    SYS_READ       = lsys.SYS_READ
-    SYS_WRITE      = lsys.SYS_WRITE
-    SYS_EXIT       = lsys.SYS_EXIT
-    SYS_MMAP       = lsys.SYS_MMAP
-    SYS_GETCWD     = lsys.SYS_GETCWD
-    SYS_READLINKAT = lsys.SYS_READLINKAT
-    SYS_FACCESSAT  = lsys.SYS_FACCESSAT
+	SYS_OPENAT     = lsys.SYS_OPENAT
+	SYS_CLOSE      = lsys.SYS_CLOSE
+	SYS_READ       = lsys.SYS_READ
+	SYS_WRITE      = lsys.SYS_WRITE
+	SYS_EXIT       = lsys.SYS_EXIT
+	SYS_MMAP       = lsys.SYS_MMAP
+	SYS_GETCWD     = lsys.SYS_GETCWD
+	SYS_READLINKAT = lsys.SYS_READLINKAT
+	SYS_FACCESSAT  = lsys.SYS_FACCESSAT
 
-    AT_FDCWD       = lsys.AT_FDCWD
-    O_RDONLY       = lsys.O_RDONLY
-    O_WRCREAT      = lsys.O_WRCREAT     // O_WRONLY | O_CREAT | O_TRUNC
+	AT_FDCWD       = lsys.AT_FDCWD
+	O_RDONLY       = lsys.O_RDONLY
+	O_WRCREAT      = lsys.O_WRCREAT     // O_WRONLY | O_CREAT | O_TRUNC
 end
 ARENA_SIZE = 2 * 1024 * 1024 * 1024 // 2 GiB virtual bump arena (lazy-paged, 0 RSS until touched)
 OUT_CAP    = 96 * 1024 * 1024   // 96 MiB output buffer (lazy virtual mmap)
 
 // ---- Global State Struct (pointed to by x28) ----
 struct State
-    arena_cur:   u64
-    arena_end:   u64
-    arch:        u64
-    org:         u64
-    has_org:     u64
-    org_blocked: u64
-    err_count:   u64
-    out_buf:     u64
-    out_len:     u64
-    out_cap:     u64
-    mods:        u64
-    mod_len:     u64
-    mod_cap:     u64
-    syms:        u64
-    sym_len:     u64
-    sym_cap:     u64
-    stmts:       u64
-    stmt_len:    u64
-    stmt_cap:    u64
-    parse_ord:   u64
-    dis_bits:    u64
-    dis_src:     u64
-    dis_fd:      u64
-    tmp_buf:     u64
-    cur_file:    u64
-    cur_mod:     u64
-    cur_scope:   u64
-    cur_dollar:  u64
-    allow_unres: u64
-    layout_only: u64
-    max_ord:     u64
-    had_unres:   u64
-    mcases:      u64
-    mcase_len:   u64
-    mcase_cap:   u64
-    next_mid:    u64
-    inc_dirs:    u64
-    inc_len:     u64
-    cli_defs:    u64
-    cli_def_len: u64
-    asserts:     u64
-    assert_len:  u64
-    assert_cap:  u64
-    regions:     u64
-    reg_len:     u64
-    act_reg:     u64
-    dollar_inv:  u64
-    sym_ht:      u64
-    loc_ht:      u64
-    map_path:    u64
-    list_path:   u64
-    act_frame:   u64
-    eval_frame:  u64
-    next_frame:  u64
-    frame_consts:    u64
-    frame_const_len: u64
-    frame_const_cap: u64
-    out_fmt:         u64
-    emit_reg:        u64
-    exports:         u64
-    export_len:      u64
-    ev_rsym:         u64
-    ev_rreg:         u64
-    ev_radd:         u64
-    ev_rop:          u64
-    cur_stmt_off:    u64
-    contracts:       u64
-    contract_len:    u64
-    adv_flags:       u64
-    adv_hides:       u64
-    adv_hide_len:    u64
-    adv_ignores:     u64
-    adv_ignore_len:  u64
-    collect_adv:     u64
-    diag_quiet:      u64
-    eval_region:     i64
-    shaders:         u64
-    shader_len:      u64
-    shader_cap:      u64
-    show_expand:     u64
-    marms:           u64
-    marm_len:        u64
-    abi:             u64
-    abi_name:        u64
-    arch_explicit:   u64
-    inc_logical:     u64
-    gpu:             u64
-    gpu_name:        u64
-    gc_enabled:      u64
-    gc_kept:         u64
-    gc_pruned:       u64
-    gc_stmts_rm:     u64
-    defogger_path:       u64
-    cur_exp:         u64
-    exp_buf:         u64
-    exp_len:         u64
-    exp_cap:         u64
-    frames_buf:      u64
-    frames_len:      u64
-    defogger_ranges:     u64
-    defogger_rlen:       u64
-    defogger_rcap:       u64
-    defogger_resv:       u64
-    defogger_resv_len:   u64
-    defogger_elf:        u64
-    cb_fields:       u64
-    cb_field_len:    u64
-    pmap_old:        u64
-    pmap_new:        u64
-    pmap_len:        u64
-    defogger_shaders:    u64
-    defogger_shader_len: u64
-    defogger_shader_cap: u64
-    defogger_flc:        u64
-    dep_path:        u64
-    dep_list:        u64
-    dep_len:         u64
-    dep_cap:         u64
-    pins:            u64
-    pin_len:         u64
-    port_chks:       u64
-    port_chk_len:    u64
-    port_chk_cap:    u64
-    expand_notes:    u64
-    expand_note_len: u64
-    expand_note_cap: u64
-    eval_gen:        u64
-    proj_root:       u64
-    config_path:     u64
-    std_dir:         u64
-    pkg_names:       u64
-    pkg_paths:       u64
-    pkg_len:         u64
-    expand_out:      u64
-    gex_ctx:         u64
-    al_clobs:        u64
-    al_clob_len:     u64
+	arena_cur:   u64
+	arena_end:   u64
+	arch:        u64
+	org:         u64
+	has_org:     u64
+	org_blocked: u64
+	err_count:   u64
+	out_buf:     u64
+	out_len:     u64
+	out_cap:     u64
+	mods:        u64
+	mod_len:     u64
+	mod_cap:     u64
+	syms:        u64
+	sym_len:     u64
+	sym_cap:     u64
+	stmts:       u64
+	stmt_len:    u64
+	stmt_cap:    u64
+	parse_ord:   u64
+	dis_bits:    u64
+	dis_src:     u64
+	dis_fd:      u64
+	tmp_buf:     u64
+	cur_file:    u64
+	cur_mod:     u64
+	cur_scope:   u64
+	cur_dollar:  u64
+	allow_unres: u64
+	layout_only: u64
+	max_ord:     u64
+	had_unres:   u64
+	mcases:      u64
+	mcase_len:   u64
+	mcase_cap:   u64
+	next_mid:    u64
+	inc_dirs:    u64
+	inc_len:     u64
+	cli_defs:    u64
+	cli_def_len: u64
+	asserts:     u64
+	assert_len:  u64
+	assert_cap:  u64
+	regions:     u64
+	reg_len:     u64
+	act_reg:     u64
+	dollar_inv:  u64
+	sym_ht:      u64
+	loc_ht:      u64
+	map_path:    u64
+	list_path:   u64
+	act_frame:   u64
+	eval_frame:  u64
+	next_frame:  u64
+	frame_consts:    u64
+	frame_const_len: u64
+	frame_const_cap: u64
+	out_fmt:         u64
+	emit_reg:        u64
+	exports:         u64
+	export_len:      u64
+	ev_rsym:         u64
+	ev_rreg:         u64
+	ev_radd:         u64
+	ev_rop:          u64
+	cur_stmt_off:    u64
+	contracts:       u64
+	contract_len:    u64
+	adv_flags:       u64
+	adv_hides:       u64
+	adv_hide_len:    u64
+	adv_ignores:     u64
+	adv_ignore_len:  u64
+	collect_adv:     u64
+	diag_quiet:      u64
+	eval_region:     i64
+	shaders:         u64
+	shader_len:      u64
+	shader_cap:      u64
+	show_expand:     u64
+	marms:           u64
+	marm_len:        u64
+	abi:             u64
+	abi_name:        u64
+	arch_explicit:   u64
+	inc_logical:     u64
+	gpu:             u64
+	gpu_name:        u64
+	gc_enabled:      u64
+	gc_kept:         u64
+	gc_pruned:       u64
+	gc_stmts_rm:     u64
+	defogger_path:       u64
+	cur_exp:         u64
+	exp_buf:         u64
+	exp_len:         u64
+	exp_cap:         u64
+	frames_buf:      u64
+	frames_len:      u64
+	defogger_ranges:     u64
+	defogger_rlen:       u64
+	defogger_rcap:       u64
+	defogger_resv:       u64
+	defogger_resv_len:   u64
+	defogger_elf:        u64
+	cb_fields:       u64
+	cb_field_len:    u64
+	pmap_old:        u64
+	pmap_new:        u64
+	pmap_len:        u64
+	defogger_shaders:    u64
+	defogger_shader_len: u64
+	defogger_shader_cap: u64
+	defogger_flc:        u64
+	dep_path:        u64
+	dep_list:        u64
+	dep_len:         u64
+	dep_cap:         u64
+	pins:            u64
+	pin_len:         u64
+	port_chks:       u64
+	port_chk_len:    u64
+	port_chk_cap:    u64
+	expand_notes:    u64
+	expand_note_len: u64
+	expand_note_cap: u64
+	eval_gen:        u64
+	proj_root:       u64
+	config_path:     u64
+	std_dir:         u64
+	pkg_names:       u64
+	pkg_paths:       u64
+	pkg_len:         u64
+	expand_out:      u64
+	gex_ctx:         u64
+	al_clobs:        u64
+	al_clob_len:     u64
 end
 assert State.SIZE == 1096
 
@@ -447,19 +447,19 @@ MAM_MOD        = 56
 MAM_SIZE       = 64
 
 struct ContractDecl
-    mod_idx:   u64
-    sym_name:  u64
-    file:      u64
-    line:      u64
-    in_mask:   u64
-    in_vec:    u64
-    out_mask:  u64
-    out_vec:   u64
-    clob_mask: u64
-    clob_vec:  u64
-    flags:     u64
-    stack_max: u64
-    stack_net: u64
+	mod_idx:   u64
+	sym_name:  u64
+	file:      u64
+	line:      u64
+	in_mask:   u64
+	in_vec:    u64
+	out_mask:  u64
+	out_vec:   u64
+	clob_mask: u64
+	clob_vec:  u64
+	flags:     u64
+	stack_max: u64
+	stack_net: u64
 end
 assert ContractDecl.SIZE == 104
 CT_MOD       = ContractDecl.mod_idx
@@ -478,9 +478,9 @@ CT_STACK_NET = ContractDecl.stack_net
 CT_SIZE      = ContractDecl.SIZE
 
 struct AdvIgnore
-    file: u64
-    line: u64
-    text: u64
+	file: u64
+	line: u64
+	text: u64
 end
 assert AdvIgnore.SIZE == 24
 AI_IGN_FILE = AdvIgnore.file
@@ -489,14 +489,14 @@ AI_IGN_TEXT = AdvIgnore.text
 AI_IGN_SIZE = AdvIgnore.SIZE
 
 struct CbFieldRec
-    mod_idx:  u64
-    sname:    u64
-    fname:    u64
-    offset:   u64
-    file:     u64
-    line:     u64
-    cb_text:  u64
-    reserved: u64
+	mod_idx:  u64
+	sname:    u64
+	fname:    u64
+	offset:   u64
+	file:     u64
+	line:     u64
+	cb_text:  u64
+	reserved: u64
 end
 assert CbFieldRec.SIZE == 64
 CBF_MOD    = CbFieldRec.mod_idx
@@ -509,34 +509,34 @@ CBF_TEXT   = CbFieldRec.cb_text
 CBF_SIZE   = CbFieldRec.SIZE
 
 struct RegRec
-    mod_idx:     u64
-    name:        u64
-    emitted:     u64
-    stmts:       u64
-    stmt_len:    u64
-    stmt_cap:    u64
-    asserts:     u64
-    asrt_len:    u64
-    asrt_cap:    u64
-    mcases:      u64
-    mcase_len:   u64
-    mcase_cap:   u64
-    reqs:        u64
-    align_v:     u64
-    has_attrs:   u64
-    attrs:       u64
-    from_import: u64
-    data_buf:    u64
-    data_len:    u64
-    relocs:      u64
-    reloc_len:   u64
-    address_expr: u64
-    address_mod: i64
-    address_scope: i64
-    params:      u64
-    param_len:   u64
-    marms:       u64
-    marm_len:    u64
+	mod_idx:     u64
+	name:        u64
+	emitted:     u64
+	stmts:       u64
+	stmt_len:    u64
+	stmt_cap:    u64
+	asserts:     u64
+	asrt_len:    u64
+	asrt_cap:    u64
+	mcases:      u64
+	mcase_len:   u64
+	mcase_cap:   u64
+	reqs:        u64
+	align_v:     u64
+	has_attrs:   u64
+	attrs:       u64
+	from_import: u64
+	data_buf:    u64
+	data_len:    u64
+	relocs:      u64
+	reloc_len:   u64
+	address_expr: u64
+	address_mod: i64
+	address_scope: i64
+	params:      u64
+	param_len:   u64
+	marms:       u64
+	marm_len:    u64
 end
 assert RegRec.SIZE == 224
 
@@ -571,13 +571,13 @@ RG_MARM_LEN  = RegRec.marm_len
 RG_SIZE      = RegRec.SIZE
 
 struct RegionParam
-    name:      u64
-    default_expr: u64
-    arg_expr:  u64
-    arg_mod:   i64
-    arg_scope: i64
-    arg_region: i64
-    evaluating: u64
+	name:      u64
+	default_expr: u64
+	arg_expr:  u64
+	arg_mod:   i64
+	arg_scope: i64
+	arg_region: i64
+	evaluating: u64
 end
 assert RegionParam.SIZE == 56
 RP_NAME = RegionParam.name
@@ -590,11 +590,11 @@ RP_EVAL = RegionParam.evaluating
 RP_SIZE = RegionParam.SIZE
 
 struct ExportDecl
-    mod_idx: u64
-    name:    u64
-    meta:    u64
-    file:    u64
-    line:    u64
+	mod_idx: u64
+	name:    u64
+	meta:    u64
+	file:    u64
+	line:    u64
 end
 assert ExportDecl.SIZE == 40
 ED_MOD  = ExportDecl.mod_idx
@@ -605,10 +605,10 @@ ED_LINE = ExportDecl.line
 ED_SIZE = ExportDecl.SIZE
 
 struct ObjReloc
-    offset:  u64
-    r_type:  u64
-    sym_idx: u64
-    addend:  u64
+	offset:  u64
+	r_type:  u64
+	sym_idx: u64
+	addend:  u64
 end
 assert ObjReloc.SIZE == 32
 OR_OFFSET = ObjReloc.offset
@@ -618,14 +618,14 @@ OR_ADDEND = ObjReloc.addend
 OR_SIZE   = ObjReloc.SIZE
 
 struct MatchCase
-    mid:      u64
-    mod_idx:  u64
-    scope:    u64
-    is_zero:  u64
-    expr_ptr: u64
-    line:     u64
-    file:     u64
-    stmt_idx: u64
+	mid:      u64
+	mod_idx:  u64
+	scope:    u64
+	is_zero:  u64
+	expr_ptr: u64
+	line:     u64
+	file:     u64
+	stmt_idx: u64
 end
 assert MatchCase.SIZE == 64
 
@@ -640,14 +640,14 @@ MC_STMT_IDX = MatchCase.stmt_idx
 MC_SIZE     = MatchCase.SIZE
 
 struct AssertCheck
-    mod_idx:  u64
-    scope:    u64
-    stmt_idx: u64
-    lhs:      u64
-    op:       u64
-    rhs:      u64
-    line:     u64
-    file:     u64
+	mod_idx:  u64
+	scope:    u64
+	stmt_idx: u64
+	lhs:      u64
+	op:       u64
+	rhs:      u64
+	line:     u64
+	file:     u64
 end
 assert AssertCheck.SIZE == 64
 
@@ -663,52 +663,52 @@ AS_SIZE     = AssertCheck.SIZE
 
 // ---- Token Kinds & Struct ----
 enum Tok
-    EOF
-    NEWLINE
-    IDENT
-    DOT_IDENT
-    INT
-    STRING
-    DOLLAR
-    COLON
-    COMMA
-    LBRACKET
-    RBRACKET
-    LPAREN
-    RPAREN
-    PLUS
-    MINUS
-    STAR
-    TILDE
-    AMP
-    CARET
-    PIPE
-    SHL
-    SHR
-    EQ
-    DOT
-    HASH
-    BANG
-    EQEQ
-    NEQ
-    AT
-    LT
-    LE
-    GT
-    GE
-    PLUSEQ
-    MINUSEQ
-    AMPEQ
-    PIPEEQ
-    SHLEQ
-    SHREQ
-    FLOAT
-    LBRACE
-    RBRACE
-    STAREQ
-    ASHREQ
-    COLONEQ
-    CARETEQ
+	EOF
+	NEWLINE
+	IDENT
+	DOT_IDENT
+	INT
+	STRING
+	DOLLAR
+	COLON
+	COMMA
+	LBRACKET
+	RBRACKET
+	LPAREN
+	RPAREN
+	PLUS
+	MINUS
+	STAR
+	TILDE
+	AMP
+	CARET
+	PIPE
+	SHL
+	SHR
+	EQ
+	DOT
+	HASH
+	BANG
+	EQEQ
+	NEQ
+	AT
+	LT
+	LE
+	GT
+	GE
+	PLUSEQ
+	MINUSEQ
+	AMPEQ
+	PIPEEQ
+	SHLEQ
+	SHREQ
+	FLOAT
+	LBRACE
+	RBRACE
+	STAREQ
+	ASHREQ
+	COLONEQ
+	CARETEQ
 end
 assert Tok.COUNT == 46
 
@@ -760,11 +760,11 @@ TOK_COLONEQ   = Tok.COLONEQ
 TOK_CARETEQ   = Tok.CARETEQ
 
 struct Token
-    kind: u64
-    line: u64
-    text: u64
-    lo:   u64
-    hi:   u64
+	kind: u64
+	line: u64
+	text: u64
+	lo:   u64
+	hi:   u64
 end
 assert Token.SIZE == 40
 
@@ -777,15 +777,15 @@ TK_SIZE = Token.SIZE
 
 // ---- Expr Kinds & Struct ----
 enum ExprKind
-    INT
-    DOLLAR
-    SYM
-    LOCAL
-    QUAL
-    UNARY
-    BINARY
-    PRIV_SYM
-    RELOC
+	INT
+	DOLLAR
+	SYM
+	LOCAL
+	QUAL
+	UNARY
+	BINARY
+	PRIV_SYM
+	RELOC
 end
 assert ExprKind.COUNT == 9
 
@@ -800,14 +800,14 @@ EXPR_PRIV_SYM = ExprKind.PRIV_SYM
 EXPR_RELOC    = ExprKind.RELOC
 
 struct Expr
-    kind: u64
-    line: u64
-    lo:   u64
-    hi:   u64
-    a:    u64
-    b:    u64
-    op:   u64
-    file: u64
+	kind: u64
+	line: u64
+	lo:   u64
+	hi:   u64
+	a:    u64
+	b:    u64
+	op:   u64
+	file: u64
 end
 assert Expr.SIZE == 64
 
@@ -828,13 +828,13 @@ EVF_UNRES     = 4
 
 // ---- Module Struct ----
 struct Module
-    path:     u64
-    norm:     u64
-    name:     u64
-    src:      u64
-    in_stack: u64
-    aliases:  u64
-    flags:    u64
+	path:     u64
+	norm:     u64
+	name:     u64
+	src:      u64
+	in_stack: u64
+	aliases:  u64
+	flags:    u64
 end
 assert Module.SIZE == 56
 
@@ -851,9 +851,9 @@ MODF_UNIT    = 1
 
 // ---- Per-Module Lexical Alias Entry ----
 struct ModAlias
-    name:   u64
-    target: u64
-    next:   u64
+	name:   u64
+	target: u64
+	next:   u64
 end
 assert ModAlias.SIZE == 24
 
@@ -864,12 +864,12 @@ MA_SIZE   = ModAlias.SIZE
 
 // ---- Symbol Kinds & Struct ----
 enum SymKind
-    LABEL
-    LOCAL_LABEL
-    CONST
-    PRIVATE_LABEL
-    EXTERN
-    ALIAS
+	LABEL
+	LOCAL_LABEL
+	CONST
+	PRIVATE_LABEL
+	EXTERN
+	ALIAS
 end
 assert SymKind.COUNT == 6
 
@@ -881,22 +881,22 @@ SYM_EXTERN        = SymKind.EXTERN
 SYM_ALIAS         = SymKind.ALIAS
 
 struct Symbol
-    kind:      u64
-    name:      u64
-    mod_idx:   u64
-    parent:    u64
-    file:      u64
-    line:      u64
-    order:     u64
-    addr:      u64
-    addr_def:  u64
-    eval_st:   u64
-    cache_lo:  u64
-    cache_hi:  u64
-    cache_flg: u64
-    reg_idx:   u64
-    obj_meta:  u64
-    sym_size:  u64
+	kind:      u64
+	name:      u64
+	mod_idx:   u64
+	parent:    u64
+	file:      u64
+	line:      u64
+	order:     u64
+	addr:      u64
+	addr_def:  u64
+	eval_st:   u64
+	cache_lo:  u64
+	cache_hi:  u64
+	cache_flg: u64
+	reg_idx:   u64
+	obj_meta:  u64
+	sym_size:  u64
 end
 assert Symbol.SIZE == 128
 
@@ -920,14 +920,14 @@ SM_SIZE      = Symbol.SIZE
 
 // ---- Stmt Kinds & Struct ----
 enum StmtKind
-    LABEL
-    ANCHOR
-    DATA
-    FILL
-    ALIGN
-    PADTO
-    RESERVE
-    INSN
+	LABEL
+	ANCHOR
+	DATA
+	FILL
+	ALIGN
+	PADTO
+	RESERVE
+	INSN
 end
 assert StmtKind.COUNT == 8
 
@@ -941,22 +941,22 @@ STMT_RESERVE = StmtKind.RESERVE
 STMT_INSN   = StmtKind.INSN
 
 struct Stmt
-    kind:     u64
-    file:     u64
-    line:     u64
-    mod_id:   u64
-    scope:    u64
-    bits:     u64
-    offset:   u64
-    size_b:   u64
-    arg1:     u64
-    arg2:     u64
-    arg3:     u64
-    src_reg:  u64
-    frame_id: u64
-    sugar:    u64
-    mech_call: u64
-    exp_id:   u64
+	kind:     u64
+	file:     u64
+	line:     u64
+	mod_id:   u64
+	scope:    u64
+	bits:     u64
+	offset:   u64
+	size_b:   u64
+	arg1:     u64
+	arg2:     u64
+	arg3:     u64
+	src_reg:  u64
+	frame_id: u64
+	sugar:    u64
+	mech_call: u64
+	exp_id:   u64
 end
 assert Stmt.SIZE == 128
 
@@ -979,10 +979,10 @@ SN_EXP_ID   = Stmt.exp_id
 SN_SIZE     = Stmt.SIZE
 
 struct DataItem
-    kind: u64
-    line: u64
-    ptr:  u64
-    len:  u64
+	kind: u64
+	line: u64
+	ptr:  u64
+	len:  u64
 end
 assert DataItem.SIZE == 32
 
@@ -995,600 +995,600 @@ DI_SIZE = DataItem.SIZE
 // ---- Host Entry (called from spine._start with arg0=argc, arg1=argv, state=State*) ----
 align 4
 host_main:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let s_argc @ abi.s0, s_argv @ abi.s1, verb @ abi.s2, in_path @ abi.s3, out_path @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64), align 16
-            s_argc = a0
-            s_argv = a1
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_argc @ abi.s0, s_argv @ abi.s1, verb @ abi.s2, in_path @ abi.s3, out_path @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64), align 16
+			s_argc = a0
+			s_argv = a1
 
-            if s_argc <s 2 then
-                a0 = 2
-                addr.near @a1, msg_missing_verb
-                invoke sys.write_cstr
-                a0 = 2
-                invoke cli.print_usage
-                goto .exit_usage
-            end
+			if s_argc <s 2 then
+				a0 = 2
+				addr.near @a1, msg_missing_verb
+				invoke sys.write_cstr
+				a0 = 2
+				invoke cli.print_usage
+				goto .exit_usage
+			end
 
-            a0 = mem64[s_argv + 8]          // argv[1]
-            invoke cli.parse_verb
-            verb = r0
+			a0 = mem64[s_argv + 8]          // argv[1]
+			invoke cli.parse_verb
+			verb = r0
 
-            if verb == cli.VERB_HELP then
-                a0 = 1
-                invoke cli.print_usage
-                a0 = 0
-                invoke sys.exit
-            end
+			if verb == cli.VERB_HELP then
+				a0 = 1
+				invoke cli.print_usage
+				a0 = 0
+				invoke sys.exit
+			end
 
-            if verb == cli.VERB_NONE then
-                a0 = 2
-                addr.near @a1, msg_bad_verb
-                invoke sys.write_cstr
-                a0 = 2
-                invoke cli.print_usage
-                goto .exit_usage
-            end
+			if verb == cli.VERB_NONE then
+				a0 = 2
+				addr.near @a1, msg_bad_verb
+				invoke sys.write_cstr
+				a0 = 2
+				invoke cli.print_usage
+				goto .exit_usage
+			end
 
-            a0 = cli.CFG_SIZE
-            invoke sys.alloc
-            mem64[stack + frame.cfg] = r0
+			a0 = cli.CFG_SIZE
+			invoke sys.alloc
+			mem64[stack + frame.cfg] = r0
 
-            a0 = verb
-            a1 = s_argc
-            a2 = s_argv
-            a3 = mem64[stack + frame.cfg]
-            invoke cli.parse_verb_args
-            if r0 == cli.PARSE_HELP then
-                a0 = 1
-                invoke cli.print_usage
-                a0 = 0
-                invoke sys.exit
-            end
-            if r0 ~= cli.PARSE_OK then
-                goto .exit_usage
-            end
+			a0 = verb
+			a1 = s_argc
+			a2 = s_argv
+			a3 = mem64[stack + frame.cfg]
+			invoke cli.parse_verb_args
+			if r0 == cli.PARSE_HELP then
+				a0 = 1
+				invoke cli.print_usage
+				a0 = 0
+				invoke sys.exit
+			end
+			if r0 ~= cli.PARSE_OK then
+				goto .exit_usage
+			end
 
-            t0 = mem64[stack + frame.cfg]
-            in_path = mem64[t0 + cli.CFG_IN]
-            out_path = mem64[t0 + cli.CFG_OUT]
+			t0 = mem64[stack + frame.cfg]
+			in_path = mem64[t0 + cli.CFG_IN]
+			out_path = mem64[t0 + cli.CFG_OUT]
 
-            if verb == cli.VERB_DISASM then
-                goto .do_disasm
-            end
+			if verb == cli.VERB_DISASM then
+				goto .do_disasm
+			end
 
-            // Common assembly pipeline for build, check, advise, expand
-            invoke toml.discover_and_load
-            if r0 == 0 then
-                goto .exit_err
-            end
-            invoke toml.discover_std
+			// Common assembly pipeline for build, check, advise, expand
+			invoke toml.discover_and_load
+			if r0 == 0 then
+				goto .exit_err
+			end
+			invoke toml.discover_std
 
-            // Multi-target matrix verification for `kyogre check --target t1,t2,...`
-            if verb == cli.VERB_CHECK then
-                t0 = mem64[stack + frame.cfg]
-                t1 = mem64[t0 + cli.CFG_NTARGETS]
-                if t1 >s 1 then
-                    mem64[stack + frame.ntgts] = t1
-                    a0 = ST_SIZE
-                    invoke sys.alloc
-                    mem64[stack + frame.snap] = r0
-                    // Snapshot State AFTER snap allocation (preserves CLI/TOML/cfg, rewinds per-target arena)
-                    t0 = 0
-                    while t0 <u ST_SIZE do
-                        t1 = mem64[state + t0]
-                        mem64[r0 + t0] = t1
-                        t0 += 8
-                    end
-                    t0 = 0
-                    mem64[stack + frame.ti] = t0
-                    mem64[stack + frame.overall_rc] = t0
-                .chk_mat_lp:
-                    t0 = mem64[stack + frame.ti]
-                    t1 = mem64[stack + frame.ntgts]
-                    if t0 >=s t1 then
-                        a0 = mem64[stack + frame.overall_rc]
-                        invoke sys.exit
-                    end
-                    // Restore clean State snapshot (keep ST_ARENA_CUR monotonic so arena stays zero-filled)
-                    a1 = mem64[stack + frame.snap]
-                    a2 = mem64[state + ST_ARENA_CUR]
-                    t0 = 0
-                    while t0 <u ST_SIZE do
-                        t1 = mem64[a1 + t0]
-                        mem64[state + t0] = t1
-                        t0 += 8
-                    end
-                    mem64[state + ST_ARENA_CUR] = a2
-                    // Select target[ti] and print `# target: <canonical>\n`
-                    t0 = mem64[stack + frame.ti]
-                    t0 <<= 3
-                    t0 += cli.CFG_TARGETS
-                    t1 = mem64[stack + frame.cfg]
-                    a0 = mem64[t1 + t0]
-                    invoke cli.parse_target
-                    a0 = 1
-                    addr.near @a1, msg_mat_hdr
-                    invoke sys.write_cstr
-                    t0 = mem64[stack + frame.ti]
-                    t0 <<= 3
-                    t0 += cli.CFG_TARGETS
-                    t1 = mem64[stack + frame.cfg]
-                    a1 = mem64[t1 + t0]
-                    a0 = 1
-                    invoke sys.write_cstr
-                    a0 = 1
-                    addr.near @a1, msg_mat_nl
-                    invoke sys.write_cstr
+			// Multi-target matrix verification for `kyogre check --target t1,t2,...`
+			if verb == cli.VERB_CHECK then
+				t0 = mem64[stack + frame.cfg]
+				t1 = mem64[t0 + cli.CFG_NTARGETS]
+				if t1 >s 1 then
+					mem64[stack + frame.ntgts] = t1
+					a0 = ST_SIZE
+					invoke sys.alloc
+					mem64[stack + frame.snap] = r0
+					// Snapshot State AFTER snap allocation (preserves CLI/TOML/cfg, rewinds per-target arena)
+					t0 = 0
+					while t0 <u ST_SIZE do
+						t1 = mem64[state + t0]
+						mem64[r0 + t0] = t1
+						t0 += 8
+					end
+					t0 = 0
+					mem64[stack + frame.ti] = t0
+					mem64[stack + frame.overall_rc] = t0
+					.chk_mat_lp:
+					t0 = mem64[stack + frame.ti]
+					t1 = mem64[stack + frame.ntgts]
+					if t0 >=s t1 then
+						a0 = mem64[stack + frame.overall_rc]
+						invoke sys.exit
+					end
+					// Restore clean State snapshot (keep ST_ARENA_CUR monotonic so arena stays zero-filled)
+					a1 = mem64[stack + frame.snap]
+					a2 = mem64[state + ST_ARENA_CUR]
+					t0 = 0
+					while t0 <u ST_SIZE do
+						t1 = mem64[a1 + t0]
+						mem64[state + t0] = t1
+						t0 += 8
+					end
+					mem64[state + ST_ARENA_CUR] = a2
+					// Select target[ti] and print `# target: <canonical>\n`
+					t0 = mem64[stack + frame.ti]
+					t0 <<= 3
+					t0 += cli.CFG_TARGETS
+					t1 = mem64[stack + frame.cfg]
+					a0 = mem64[t1 + t0]
+					invoke cli.parse_target
+					a0 = 1
+					addr.near @a1, msg_mat_hdr
+					invoke sys.write_cstr
+					t0 = mem64[stack + frame.ti]
+					t0 <<= 3
+					t0 += cli.CFG_TARGETS
+					t1 = mem64[stack + frame.cfg]
+					a1 = mem64[t1 + t0]
+					a0 = 1
+					invoke sys.write_cstr
+					a0 = 1
+					addr.near @a1, msg_mat_nl
+					invoke sys.write_cstr
 
-                    a0 = in_path
-                    invoke core_emit.assemble_file
-                    if r0 == 0 then
-                        t0 = 1
-                        mem64[stack + frame.overall_rc] = t0
-                    else
-                        invoke advise.run_advise
-                        t0 = mem64[stack + frame.overall_rc]
-                        t0 |= r0
-                        mem64[stack + frame.overall_rc] = t0
-                        a2 = mem64[state + ST_OUT_LEN]
-                        if a2 ~= 0 then
-                            a0 = 1
-                            a1 = mem64[state + ST_OUT_BUF]
-                            invoke sys.write_fd
-                        end
-                    end
-                    t0 = mem64[stack + frame.ti]
-                    t0 += 1
-                    mem64[stack + frame.ti] = t0
-                    goto .chk_mat_lp
-                end
-            end
+					a0 = in_path
+					invoke core_emit.assemble_file
+					if r0 == 0 then
+						t0 = 1
+						mem64[stack + frame.overall_rc] = t0
+					else
+						invoke advise.run_advise
+						t0 = mem64[stack + frame.overall_rc]
+						t0 |= r0
+						mem64[stack + frame.overall_rc] = t0
+						a2 = mem64[state + ST_OUT_LEN]
+						if a2 ~= 0 then
+							a0 = 1
+							a1 = mem64[state + ST_OUT_BUF]
+							invoke sys.write_fd
+						end
+					end
+					t0 = mem64[stack + frame.ti]
+					t0 += 1
+					mem64[stack + frame.ti] = t0
+					goto .chk_mat_lp
+				end
+			end
 
-            a0 = in_path
-            invoke core_emit.assemble_file
-            if r0 == 0 then
-                goto .exit_err
-            end
+			a0 = in_path
+			invoke core_emit.assemble_file
+			if r0 == 0 then
+				goto .exit_err
+			end
 
-            if verb == cli.VERB_BUILD then
-                goto .do_build_out
-            end
-            if verb == cli.VERB_EXPAND then
-                goto .do_expand_out
-            end
+			if verb == cli.VERB_BUILD then
+				goto .do_build_out
+			end
+			if verb == cli.VERB_EXPAND then
+				goto .do_expand_out
+			end
 
-            // check or advise
-            invoke advise.run_advise
-            s_argc = r0
-            a2 = mem64[state + ST_OUT_LEN]
-            if a2 ~= 0 then
-                a0 = 1
-                a1 = mem64[state + ST_OUT_BUF]
-                invoke sys.write_fd
-            end
-            a0 = s_argc
-            invoke sys.exit
+			// check or advise
+			invoke advise.run_advise
+			s_argc = r0
+			a2 = mem64[state + ST_OUT_LEN]
+			if a2 ~= 0 then
+				a0 = 1
+				a1 = mem64[state + ST_OUT_BUF]
+				invoke sys.write_fd
+			end
+			a0 = s_argc
+			invoke sys.exit
 
-        .do_build_out:
-            if out_path == 0 then
-                t0 = mem64[state + ST_OUT_FMT]
-                if t0 == FMT_ELF64_OBJ then
-                    addr.near @out_path, str_default_obj
-                elseif t0 == FMT_GEX then
-                    addr.near @out_path, str_default_gex
-                else
-                    addr.near @out_path, str_default_out
-                end
-            end
+			.do_build_out:
+			if out_path == 0 then
+				t0 = mem64[state + ST_OUT_FMT]
+				if t0 == FMT_ELF64_OBJ then
+					addr.near @out_path, str_default_obj
+				elseif t0 == FMT_GEX then
+					addr.near @out_path, str_default_gex
+				else
+					addr.near @out_path, str_default_out
+				end
+			end
 
-            a0 = out_path
-            a1 = mem64[state + ST_OUT_BUF]
-            a2 = mem64[state + ST_OUT_LEN]
-            invoke sys.write_file
-            if r0 ~= 0 then
-                goto .write_err
-            end
+			a0 = out_path
+			a1 = mem64[state + ST_OUT_BUF]
+			a2 = mem64[state + ST_OUT_LEN]
+			invoke sys.write_file
+			if r0 ~= 0 then
+				goto .write_err
+			end
 
-            a0 = mem64[state + ST_DEFOGGER_PATH]
-            if a0 ~= 0 then
-                invoke debug_info.write_defogger_file
-                if r0 ~= 0 then
-                    goto .write_err
-                end
-            end
+			a0 = mem64[state + ST_DEFOGGER_PATH]
+			if a0 ~= 0 then
+				invoke debug_info.write_defogger_file
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
 
-            a0 = mem64[state + ST_LIST_PATH]
-            if a0 ~= 0 then
-                invoke core_emit.write_list_file
-                if r0 ~= 0 then
-                    goto .write_err
-                end
-            end
+			a0 = mem64[state + ST_LIST_PATH]
+			if a0 ~= 0 then
+				invoke core_emit.write_list_file
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
 
-            a0 = mem64[state + ST_MAP_PATH]
-            if a0 ~= 0 then
-                invoke core_emit.write_map_file
-                if r0 ~= 0 then
-                    goto .write_err
-                end
-            end
+			a0 = mem64[state + ST_MAP_PATH]
+			if a0 ~= 0 then
+				invoke core_emit.write_map_file
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
 
-            a0 = mem64[state + ST_DEP_PATH]
-            if a0 ~= 0 then
-                a1 = out_path
-                invoke core_emit.write_depfile
-                if r0 ~= 0 then
-                    goto .write_err
-                end
-            end
+			a0 = mem64[state + ST_DEP_PATH]
+			if a0 ~= 0 then
+				a1 = out_path
+				invoke core_emit.write_depfile
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
 
-            a0 = 0
-            invoke sys.exit
+			a0 = 0
+			invoke sys.exit
 
-        .do_expand_out:
-            a0 = mem64[state + ST_EXPAND_OUT]
-            t1 = mem64[state + ST_EXPAND_NOTE_LEN]
-            if t1 ~= 0 then
-                invoke ext.write_expand_with_notes_to
-            else
-                invoke core_emit.write_expand_to
-            end
-            if r0 ~= 0 then
-                goto .write_err
-            end
-            a0 = 0
-            invoke sys.exit
+			.do_expand_out:
+			a0 = mem64[state + ST_EXPAND_OUT]
+			t1 = mem64[state + ST_EXPAND_NOTE_LEN]
+			if t1 ~= 0 then
+				invoke ext.write_expand_with_notes_to
+			else
+				invoke core_emit.write_expand_to
+			end
+			if r0 ~= 0 then
+				goto .write_err
+			end
+			a0 = 0
+			invoke sys.exit
 
-        .do_disasm:
-            a0 = in_path
-            invoke sys.read_file
-            if r0 == 0 then
-                goto .read_err
-            end
-            mem64[stack + frame.dis_buf] = r0
-            mem64[stack + frame.dis_len] = r1
+			.do_disasm:
+			a0 = in_path
+			invoke sys.read_file
+			if r0 == 0 then
+				goto .read_err
+			end
+			mem64[stack + frame.dis_buf] = r0
+			mem64[stack + frame.dis_len] = r1
 
-            t0 = 0
-            mem64[state + ST_OUT_LEN] = t0
-            a0 = mem64[stack + frame.dis_buf]
-            a1 = mem64[stack + frame.dis_len]
-            // Auto-detect GEX1 magic (0x31584547 = "GEX1")
-            if a1 >=u 4 then
-                t0:32 = mem32[a0]
-                movi @t1:32, 0x31584547
-                if t0:32 == t1:32 then
-                    invoke gex_emit.disassemble
-                    if r0 == 0 then
-                        a0 = 2
-                        addr.near @a1, msg_bad_gex
-                        invoke sys.write_cstr
-                        a0 = 1
-                        invoke sys.exit
-                    end
-                    goto .dis_write
-                end
-            end
-            t0 = mem64[state + ST_ARCH]
-            if t0 == ARCH_AARCH64 then
-                invoke a64_dis.disasm_buffer
-            else
-                invoke x86_dis.disasm_buffer
-            end
-        .dis_write:
+			t0 = 0
+			mem64[state + ST_OUT_LEN] = t0
+			a0 = mem64[stack + frame.dis_buf]
+			a1 = mem64[stack + frame.dis_len]
+			// Auto-detect GEX1 magic (0x31584547 = "GEX1")
+			if a1 >=u 4 then
+				t0:32 = mem32[a0]
+				movi @t1:32, 0x31584547
+				if t0:32 == t1:32 then
+					invoke gex_emit.disassemble
+					if r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_gex
+						invoke sys.write_cstr
+						a0 = 1
+						invoke sys.exit
+					end
+					goto .dis_write
+				end
+			end
+			t0 = mem64[state + ST_ARCH]
+			if t0 == ARCH_AARCH64 then
+				invoke a64_dis.disasm_buffer
+			else
+				invoke x86_dis.disasm_buffer
+			end
+			.dis_write:
 
-            t1 = 0
-            if out_path ~= 0 then
-                t0:32 = mem8[out_path]
-                if t0:32 == '-' then
-                    t0:32 = mem8[out_path + 1]
-                    if t0:32 == 0 then
-                        t1 = 1
-                    end
-                end
-            else
-                t1 = 1
-            end
-            if t1 == 0 then
-                a0 = out_path
-                a1 = mem64[state + ST_OUT_BUF]
-                a2 = mem64[state + ST_OUT_LEN]
-                invoke sys.write_file
-                if r0 ~= 0 then
-                    goto .write_err
-                end
-            else
-                a2 = mem64[state + ST_OUT_LEN]
-                if a2 ~= 0 then
-                    a0 = 1
-                    a1 = mem64[state + ST_OUT_BUF]
-                    invoke sys.write_fd
-                end
-            end
-            a0 = 0
-            invoke sys.exit
+			t1 = 0
+			if out_path ~= 0 then
+				t0:32 = mem8[out_path]
+				if t0:32 == '-' then
+					t0:32 = mem8[out_path + 1]
+					if t0:32 == 0 then
+						t1 = 1
+					end
+				end
+			else
+				t1 = 1
+			end
+			if t1 == 0 then
+				a0 = out_path
+				a1 = mem64[state + ST_OUT_BUF]
+				a2 = mem64[state + ST_OUT_LEN]
+				invoke sys.write_file
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			else
+				a2 = mem64[state + ST_OUT_LEN]
+				if a2 ~= 0 then
+					a0 = 1
+					a1 = mem64[state + ST_OUT_BUF]
+					invoke sys.write_fd
+				end
+			end
+			a0 = 0
+			invoke sys.exit
 
-        .read_err:
-            a0 = 2
-            addr.near @a1, msg_read_err
-            invoke sys.write_cstr
-            goto .exit_err
-        .write_err:
-            a0 = 2
-            addr.near @a1, msg_write_err
-            invoke sys.write_cstr
-        .exit_err:
-            a0 = 1
-            invoke sys.exit
-        .exit_usage:
-            a0 = 2
-            invoke sys.exit
-        end
-        ret
-    end
+			.read_err:
+			a0 = 2
+			addr.near @a1, msg_read_err
+			invoke sys.write_cstr
+			goto .exit_err
+			.write_err:
+			a0 = 2
+			addr.near @a1, msg_write_err
+			invoke sys.write_cstr
+			.exit_err:
+			a0 = 1
+			invoke sys.exit
+			.exit_usage:
+			a0 = 2
+			invoke sys.exit
+		end
+		ret
+	end
 
 contract parse_arch_arg
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-    stack_max 48
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+	stack_max 48
+	stack_net 0
 end
 
 // parse_arch_arg(arg0=str) -> ret0 = ARCH_X86 / ARCH_AARCH64 / -1
 parse_arch_arg:
-    do
-        let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
-        let saved_s @ abi.s0
-        frame save abi.lr, abi.s0, align 16
-            saved_s = s_in
-            addr.near @a1, str_x86
-            invoke sys.strcaseeq
-            if res ~= 0 then
-                res = ARCH_X86
-                goto .pa_done
-            end
-            a0 = saved_s
-            addr.near @a1, str_x86_64
-            invoke sys.strcaseeq
-            if res ~= 0 then
-                res = ARCH_X86
-                goto .pa_done
-            end
-            a0 = saved_s
-            addr.near @a1, str_x86d64
-            invoke sys.strcaseeq
-            if res ~= 0 then
-                res = ARCH_X86
-                goto .pa_done
-            end
-            a0 = saved_s
-            addr.near @a1, str_amd64
-            invoke sys.strcaseeq
-            if res ~= 0 then
-                res = ARCH_X86
-                goto .pa_done
-            end
-            a0 = saved_s
-            addr.near @a1, str_aarch64
-            invoke sys.strcaseeq
-            if res ~= 0 then
-                res = ARCH_AARCH64
-                goto .pa_done
-            end
-            a0 = saved_s
-            addr.near @a1, str_arm64
-            invoke sys.strcaseeq
-            if res ~= 0 then
-                res = ARCH_AARCH64
-                goto .pa_done
-            end
-            res = -1
-        .pa_done:
-        end
-        ret
-    end
+	do
+		let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		let saved_s @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			saved_s = s_in
+			addr.near @a1, str_x86
+			invoke sys.strcaseeq
+			if res ~= 0 then
+				res = ARCH_X86
+				goto .pa_done
+			end
+			a0 = saved_s
+			addr.near @a1, str_x86_64
+			invoke sys.strcaseeq
+			if res ~= 0 then
+				res = ARCH_X86
+				goto .pa_done
+			end
+			a0 = saved_s
+			addr.near @a1, str_x86d64
+			invoke sys.strcaseeq
+			if res ~= 0 then
+				res = ARCH_X86
+				goto .pa_done
+			end
+			a0 = saved_s
+			addr.near @a1, str_amd64
+			invoke sys.strcaseeq
+			if res ~= 0 then
+				res = ARCH_X86
+				goto .pa_done
+			end
+			a0 = saved_s
+			addr.near @a1, str_aarch64
+			invoke sys.strcaseeq
+			if res ~= 0 then
+				res = ARCH_AARCH64
+				goto .pa_done
+			end
+			a0 = saved_s
+			addr.near @a1, str_arm64
+			invoke sys.strcaseeq
+			if res ~= 0 then
+				res = ARCH_AARCH64
+				goto .pa_done
+			end
+			res = -1
+			.pa_done:
+		end
+		ret
+	end
 
 contract lookup_abi_tag
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-    stack_max 48
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+	stack_max 48
+	stack_net 0
 end
 
 // lookup_abi_tag(arg0=str) -> ret0=tag (0=none, 1..6=exact ABI, 10=sysv/linux, 11=win64/windows, 12=darwin/macos, 13=lp64, 14=llp64, -1=unknown)
 lookup_abi_tag:
-    do
-        let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
-        let saved_s @ abi.s0, tbl @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            saved_s = s_in
-            addr.near @tbl, abi_name_tbl
-            repeat
-                a1 = mem64[tbl]
-                if a1 == 0 then
-                    res = -1
-                    break
-                end
-                a0 = saved_s
-                invoke sys.strcaseeq
-                if res ~= 0 then
-                    res = mem64[tbl + 8]
-                    break
-                end
-                tbl += 16
-            until tbl == 0
-        end
-        ret
-    end
+	do
+		let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		let saved_s @ abi.s0, tbl @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			saved_s = s_in
+			addr.near @tbl, abi_name_tbl
+			repeat
+				a1 = mem64[tbl]
+				if a1 == 0 then
+					res = -1
+					break
+				end
+				a0 = saved_s
+				invoke sys.strcaseeq
+				if res ~= 0 then
+					res = mem64[tbl + 8]
+					break
+				end
+				tbl += 16
+			until tbl == 0
+		end
+		ret
+	end
 
 contract finalize_abi_opt
-    inputs    state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
-    stack_max 80
-    stack_net 0
+	inputs    state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
+	stack_max 80
+	stack_net 0
 end
 
 // finalize_abi_opt() -> ret0=1 (ok) / 0 (invalid or incompatible with --arch)
 finalize_abi_opt:
-    do
-        let a0 @ abi.arg0, res @ abi.ret0
-        let tbl @ abi.arg1, idx @ abi.arg2, cname @ abi.arg3, req_arch @ abi.arg4
-        let t0 @ abi.t0
-        let cur_arch @ abi.s0, arch_exp @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            a0 = mem64[state + ST_ABI_NAME]
-            if a0 == 0 then
-                res = 1
-                goto .fao_done
-            end
-            cur_arch = mem64[state + ST_ARCH]
-            arch_exp = mem64[state + ST_ARCH_EXPLICIT]
-            invoke lookup_abi_tag
-            if res <s 0 then
-                res = 0
-                goto .fao_done
-            end
-            if res == 0 then
-                t0 = 0
-                mem64[state + ST_ABI] = t0
-                mem64[state + ST_ABI_NAME] = t0
-                res = 1
-                goto .fao_done
-            end
-            if res >s 6 then
-                // Arch-relative shorthands: 10=sysv/linux, 11=win64/windows, 12=darwin/macos
-                if res == 10 then
-                    if cur_arch == ARCH_AARCH64 then
-                        res = ABI_AAPCS64
-                    else
-                        res = ABI_SYSV_X64
-                    end
-                elseif res == 11 then
-                    if cur_arch == ARCH_AARCH64 then
-                        res = ABI_WIN64_A64
-                    else
-                        res = ABI_WIN64_X64
-                    end
-                elseif res == 12 then
-                    if cur_arch == ARCH_AARCH64 then
-                        res = ABI_DARWIN_A64
-                    else
-                        res = ABI_DARWIN_X64
-                    end
-                else
-                    res = 0
-                    goto .fao_done
-                end
-            end
-            // Map ABI ID (1..6) -> canonical name ptr (cname) & required arch (req_arch)
-            addr.near @tbl, abi_canon_tbl
-            idx = res
-            idx -= 1
-            idx <<= 4
-            tbl += idx
-            cname = mem64[tbl]
-            req_arch = mem64[tbl + 8]
-            if arch_exp ~= 0 then
-                if cur_arch ~= req_arch then
-                    res = 0
-                    goto .fao_done
-                end
-            end
-            mem64[state + ST_ARCH] = req_arch
-            mem64[state + ST_ABI] = res
-            mem64[state + ST_ABI_NAME] = cname
-            res = 1
-        .fao_done:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, res @ abi.ret0
+		let tbl @ abi.arg1, idx @ abi.arg2, cname @ abi.arg3, req_arch @ abi.arg4
+		let t0 @ abi.t0
+		let cur_arch @ abi.s0, arch_exp @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			a0 = mem64[state + ST_ABI_NAME]
+			if a0 == 0 then
+				res = 1
+				goto .fao_done
+			end
+			cur_arch = mem64[state + ST_ARCH]
+			arch_exp = mem64[state + ST_ARCH_EXPLICIT]
+			invoke lookup_abi_tag
+			if res <s 0 then
+				res = 0
+				goto .fao_done
+			end
+			if res == 0 then
+				t0 = 0
+				mem64[state + ST_ABI] = t0
+				mem64[state + ST_ABI_NAME] = t0
+				res = 1
+				goto .fao_done
+			end
+			if res >s 6 then
+				// Arch-relative shorthands: 10=sysv/linux, 11=win64/windows, 12=darwin/macos
+				if res == 10 then
+					if cur_arch == ARCH_AARCH64 then
+						res = ABI_AAPCS64
+					else
+						res = ABI_SYSV_X64
+					end
+				elseif res == 11 then
+					if cur_arch == ARCH_AARCH64 then
+						res = ABI_WIN64_A64
+					else
+						res = ABI_WIN64_X64
+					end
+				elseif res == 12 then
+					if cur_arch == ARCH_AARCH64 then
+						res = ABI_DARWIN_A64
+					else
+						res = ABI_DARWIN_X64
+					end
+				else
+					res = 0
+					goto .fao_done
+				end
+			end
+			// Map ABI ID (1..6) -> canonical name ptr (cname) & required arch (req_arch)
+			addr.near @tbl, abi_canon_tbl
+			idx = res
+			idx -= 1
+			idx <<= 4
+			tbl += idx
+			cname = mem64[tbl]
+			req_arch = mem64[tbl + 8]
+			if arch_exp ~= 0 then
+				if cur_arch ~= req_arch then
+					res = 0
+					goto .fao_done
+				end
+			end
+			mem64[state + ST_ARCH] = req_arch
+			mem64[state + ST_ABI] = res
+			mem64[state + ST_ABI_NAME] = cname
+			res = 1
+			.fao_done:
+		end
+		ret
+	end
 
 contract lookup_gpu_tag
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-    stack_max 48
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+	stack_max 48
+	stack_net 0
 end
 
 // lookup_gpu_tag(arg0=str) -> ret0=tag (0=none, 1..5=exact GPU, 10=amd/rdna, -1=unknown)
 lookup_gpu_tag:
-    do
-        let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
-        let saved_s @ abi.s0, tbl @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            saved_s = s_in
-            addr.near @tbl, gpu_name_tbl
-            repeat
-                a1 = mem64[tbl]
-                if a1 == 0 then
-                    res = -1
-                    break
-                end
-                a0 = saved_s
-                invoke sys.strcaseeq
-                if res ~= 0 then
-                    res = mem64[tbl + 8]
-                    break
-                end
-                tbl += 16
-            until tbl == 0
-        end
-        ret
-    end
+	do
+		let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		let saved_s @ abi.s0, tbl @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			saved_s = s_in
+			addr.near @tbl, gpu_name_tbl
+			repeat
+				a1 = mem64[tbl]
+				if a1 == 0 then
+					res = -1
+					break
+				end
+				a0 = saved_s
+				invoke sys.strcaseeq
+				if res ~= 0 then
+					res = mem64[tbl + 8]
+					break
+				end
+				tbl += 16
+			until tbl == 0
+		end
+		ret
+	end
 
 contract finalize_gpu_opt
-    inputs    state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
-    stack_max 80
-    stack_net 0
+	inputs    state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
+	stack_max 80
+	stack_net 0
 end
 
 // finalize_gpu_opt() -> ret0=1 (ok) / 0 (invalid)
 finalize_gpu_opt:
-    do
-        let a0 @ abi.arg0, res @ abi.ret0
-        let tbl @ abi.arg1, idx @ abi.arg2, cname @ abi.arg3, t0 @ abi.t0
-        frame save abi.lr, align 16
-            a0 = mem64[state + ST_GPU_NAME]
-            if a0 == 0 then
-                res = 1
-                goto .fgo_done
-            end
-            invoke lookup_gpu_tag
-            if res <s 0 then
-                res = 0
-                goto .fgo_done
-            end
-            if res == 0 then
-                t0 = 0
-                mem64[state + ST_GPU] = t0
-                mem64[state + ST_GPU_NAME] = t0
-                res = 1
-                goto .fgo_done
-            end
-            if res >s 6 then
-                res = 0
-                goto .fgo_done
-            end
-            addr.near @tbl, gpu_canon_tbl
-            idx = res
-            idx -= 1
-            cname = mem64[tbl + idx * 8]
-            mem64[state + ST_GPU] = res
-            mem64[state + ST_GPU_NAME] = cname
-            res = 1
-        .fgo_done:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, res @ abi.ret0
+		let tbl @ abi.arg1, idx @ abi.arg2, cname @ abi.arg3, t0 @ abi.t0
+		frame save abi.lr, align 16
+			a0 = mem64[state + ST_GPU_NAME]
+			if a0 == 0 then
+				res = 1
+				goto .fgo_done
+			end
+			invoke lookup_gpu_tag
+			if res <s 0 then
+				res = 0
+				goto .fgo_done
+			end
+			if res == 0 then
+				t0 = 0
+				mem64[state + ST_GPU] = t0
+				mem64[state + ST_GPU_NAME] = t0
+				res = 1
+				goto .fgo_done
+			end
+			if res >s 6 then
+				res = 0
+				goto .fgo_done
+			end
+			addr.near @tbl, gpu_canon_tbl
+			idx = res
+			idx -= 1
+			cname = mem64[tbl + idx * 8]
+			mem64[state + ST_GPU] = res
+			mem64[state + ST_GPU_NAME] = cname
+			res = 1
+			.fgo_done:
+		end
+		ret
+	end
 
 // ---- Language Tag Tables & Host Messages ----
 str_gpu_a7xx:    byte "adreno_a7xx", 0
@@ -1635,61 +1635,61 @@ str_abi_lp64:          byte "lp64", 0
 str_abi_llp64:         byte "llp64", 0
 align 8
 abi_name_tbl:
-    qword str_abi_none, 0
-    qword str_abi_sysv_x64, ABI_SYSV_X64
-    qword str_abi_linux_x86_64, ABI_SYSV_X64
-    qword str_abi_sysv_amd64, ABI_SYSV_X64
-    qword str_abi_win64_x64, ABI_WIN64_X64
-    qword str_abi_windows_x86_64, ABI_WIN64_X64
-    qword str_abi_aapcs64, ABI_AAPCS64
-    qword str_abi_linux_a64, ABI_AAPCS64
-    qword str_abi_sysv_a64, ABI_AAPCS64
-    qword str_abi_win64_a64, ABI_WIN64_A64
-    qword str_abi_windows_a64, ABI_WIN64_A64
-    qword str_abi_win_arm64, ABI_WIN64_A64
-    qword str_abi_darwin_a64, ABI_DARWIN_A64
-    qword str_abi_macos_a64, ABI_DARWIN_A64
-    qword str_abi_darwin_x64, ABI_DARWIN_X64
-    qword str_abi_macos_x86_64, ABI_DARWIN_X64
-    qword str_abi_sysv, 10
-    qword str_abi_linux, 10
-    qword str_abi_win64, 11
-    qword str_abi_windows, 11
-    qword str_abi_darwin, 12
-    qword str_abi_macos, 12
-    qword str_abi_lp64, 13
-    qword str_abi_llp64, 14
-    qword 0, 0
+	qword str_abi_none, 0
+	qword str_abi_sysv_x64, ABI_SYSV_X64
+	qword str_abi_linux_x86_64, ABI_SYSV_X64
+	qword str_abi_sysv_amd64, ABI_SYSV_X64
+	qword str_abi_win64_x64, ABI_WIN64_X64
+	qword str_abi_windows_x86_64, ABI_WIN64_X64
+	qword str_abi_aapcs64, ABI_AAPCS64
+	qword str_abi_linux_a64, ABI_AAPCS64
+	qword str_abi_sysv_a64, ABI_AAPCS64
+	qword str_abi_win64_a64, ABI_WIN64_A64
+	qword str_abi_windows_a64, ABI_WIN64_A64
+	qword str_abi_win_arm64, ABI_WIN64_A64
+	qword str_abi_darwin_a64, ABI_DARWIN_A64
+	qword str_abi_macos_a64, ABI_DARWIN_A64
+	qword str_abi_darwin_x64, ABI_DARWIN_X64
+	qword str_abi_macos_x86_64, ABI_DARWIN_X64
+	qword str_abi_sysv, 10
+	qword str_abi_linux, 10
+	qword str_abi_win64, 11
+	qword str_abi_windows, 11
+	qword str_abi_darwin, 12
+	qword str_abi_macos, 12
+	qword str_abi_lp64, 13
+	qword str_abi_llp64, 14
+	qword 0, 0
 abi_canon_tbl:
-    qword str_abi_sysv_x64, ARCH_X86
-    qword str_abi_win64_x64, ARCH_X86
-    qword str_abi_aapcs64, ARCH_AARCH64
-    qword str_abi_win64_a64, ARCH_AARCH64
-    qword str_abi_darwin_a64, ARCH_AARCH64
-    qword str_abi_darwin_x64, ARCH_X86
+	qword str_abi_sysv_x64, ARCH_X86
+	qword str_abi_win64_x64, ARCH_X86
+	qword str_abi_aapcs64, ARCH_AARCH64
+	qword str_abi_win64_a64, ARCH_AARCH64
+	qword str_abi_darwin_a64, ARCH_AARCH64
+	qword str_abi_darwin_x64, ARCH_X86
 gpu_name_tbl:
-    qword str_abi_none, 0
-    qword str_gpu_a7xx, GPU_ADRENO_A7XX
-    qword str_gpu_adreno, GPU_ADRENO_A7XX
-    qword str_gpu_a7, GPU_ADRENO_A7XX
-    qword str_gpu_rdna2, GPU_AMD_RDNA2
-    qword str_gpu_r2, GPU_AMD_RDNA2
-    qword str_gpu_g1030, GPU_AMD_RDNA2
-    qword str_gpu_rdna3, GPU_AMD_RDNA3
-    qword str_gpu_r3, GPU_AMD_RDNA3
-    qword str_gpu_g1100, GPU_AMD_RDNA3
-    qword str_gpu_spv, GPU_SPIRV10
-    qword str_gpu_spirv, GPU_SPIRV10
-    qword str_gpu_vk, GPU_SPIRV10
-    qword str_gpu_ir, GPU_SHADER_IR
-    qword str_gpu_msl, GPU_APPLE_MSL
-    qword str_gpu_metal, GPU_APPLE_MSL
-    qword str_gpu_apple, GPU_APPLE_MSL
-    qword str_gpu_amd, 10
-    qword str_gpu_rdna, 10
-    qword 0, 0
+	qword str_abi_none, 0
+	qword str_gpu_a7xx, GPU_ADRENO_A7XX
+	qword str_gpu_adreno, GPU_ADRENO_A7XX
+	qword str_gpu_a7, GPU_ADRENO_A7XX
+	qword str_gpu_rdna2, GPU_AMD_RDNA2
+	qword str_gpu_r2, GPU_AMD_RDNA2
+	qword str_gpu_g1030, GPU_AMD_RDNA2
+	qword str_gpu_rdna3, GPU_AMD_RDNA3
+	qword str_gpu_r3, GPU_AMD_RDNA3
+	qword str_gpu_g1100, GPU_AMD_RDNA3
+	qword str_gpu_spv, GPU_SPIRV10
+	qword str_gpu_spirv, GPU_SPIRV10
+	qword str_gpu_vk, GPU_SPIRV10
+	qword str_gpu_ir, GPU_SHADER_IR
+	qword str_gpu_msl, GPU_APPLE_MSL
+	qword str_gpu_metal, GPU_APPLE_MSL
+	qword str_gpu_apple, GPU_APPLE_MSL
+	qword str_gpu_amd, 10
+	qword str_gpu_rdna, 10
+	qword 0, 0
 gpu_canon_tbl:
-    qword str_gpu_a7xx, str_gpu_rdna2, str_gpu_rdna3, str_gpu_spv, str_gpu_ir, str_gpu_msl
+	qword str_gpu_a7xx, str_gpu_rdna2, str_gpu_rdna3, str_gpu_spv, str_gpu_ir, str_gpu_msl
 str_default_out: byte "a.bin", 0
 str_default_obj: byte "a.o", 0
 str_default_gex: byte "a.gex", 0
@@ -1776,6 +1776,6 @@ include once "advise_lint.asm"
 
 align 8
 if_abi darwin_a64
-    align 0x4000
+	align 0x4000
 end
 file_end:

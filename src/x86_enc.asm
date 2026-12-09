@@ -147,604 +147,604 @@ XRES_WIDEN  = 5                 // branch needs widening -> return (size=ret1, o
 // ============================================================================
 
 contract parse_reg
-    inputs    abi.arg0
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile_gp, flags
-    stack_max 64
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
 end
 contract is_reg
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 96
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
+	stack_net 0
 end
 contract reg_size
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg0, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, flags
+	stack_max 0
+	stack_net 0
 end
 contract is_gp_sz
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg0, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, flags
+	stack_max 0
+	stack_net 0
 end
 contract check_mem_sz
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.t0, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.t0, flags
+	stack_max 0
+	stack_net 0
 end
 contract is_gp
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg0, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, flags
+	stack_max 0
+	stack_net 0
 end
 contract parse_cc
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 64
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
 end
 contract lookup_tbl
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile_gp, flags
-    stack_max 64
-    stack_net 0
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
 end
 contract lookup_tbl_ci
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile_gp, flags
-    stack_max 64
-    stack_net 0
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
 end
 contract parse_x86_mem
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 1024
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
 end
 contract parse_insn
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 1152
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 1152
+	stack_net 0
 end
 contract cand_consider
-    inputs    abi.arg0, abi.arg1
-    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
 end
 contract build_cand
-    inputs    abi.arg0, abi.arg1, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 64
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
 end
 contract es_init
-    inputs    abi.arg0, abi.arg1, abi.arg2, state
-    clobbers  abi.arg3, abi.arg4, abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
 end
 contract es_apply_osize
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    clobbers  abi.arg3, abi.t0, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.arg3, abi.t0, flags
+	stack_max 0
+	stack_net 0
 end
 contract es_apply_rm_reg
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    clobbers  abi.arg3, abi.arg4, abi.t0, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.arg3, abi.arg4, abi.t0, flags
+	stack_max 0
+	stack_net 0
 end
 contract es_apply_reg_fld
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    clobbers  abi.arg3, abi.arg4, abi.t0, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.arg3, abi.arg4, abi.t0, flags
+	stack_max 0
+	stack_net 0
 end
 contract es_apply_rm_mem
-    inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
 end
 contract imm_fits_sz
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 80
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 80
+	stack_net 0
 end
 contract imm_fits_s8_for_sz
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.t0, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.t0, flags
+	stack_max 0
+	stack_net 0
 end
 contract enc_zero_op
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
 end
 
 contract resolve_mem
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract enc_branches
-    inputs    abi.arg0, state
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract enc_mov
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract enc_alu_grp1
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract enc_test_lea_shift
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract enc_3op_1op_gp
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract enc_ext2_gp
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract enc_io_imul_bt_avx512
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract enc_sys_1op
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract encode_stmt
-    inputs    abi.arg0, abi.arg1, state
-    outputs   abi.ret0, abi.arg1, abi.arg2
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.arg1, abi.arg2
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 
 align 4
 // ---- Register Table & Lookup ----
 // parse_reg(arg0=name) -> (ret0=cls [0 if not reg], ret1=num)
 parse_reg:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let a4 @ abi.arg4, a5 @ abi.arg5
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1
-        // Fast path for 'r' (rax..rdi, r8..r15[b/w/d], rip), 'e' (eax..edi, eip, es),
-        // and quick reject for non-register names (empty, 1-char, non-alpha, len > 5).
-        t0:32 = mem8[a0]
-        t0:32 |= 0x20
-        if t0:32 == 'r' then
-            t1:32 = mem8[a0 + 1]
-            if t1:32 == 0 then
-                r0 = 0
-                r1 = 0
-                ret
-            end
-            a2:32 = t1:32
-            a2:32 -= '8'
-            if a2:32 <=u 1 then
-                a2 += 8
-                a3:32 = mem8[a0 + 2]
-                if a3:32 == 0 then
-                    r0 = XR_GP64
-                    r1 := a2
-                    ret
-                end
-                a4:32 = mem8[a0 + 3]
-                if a4:32 == 0 then
-                    a3:32 |= 0x20
-                    if a3:32 == 'd' then
-                        r0 = XR_GP32
-                        r1 := a2
-                        ret
-                    end
-                    if a3:32 == 'w' then
-                        r0 = XR_GP16
-                        r1 := a2
-                        ret
-                    end
-                    if a3:32 == 'b' then
-                        r0 = XR_GP8
-                        r1 := a2
-                        ret
-                    end
-                end
-                r0 = 0
-                r1 = 0
-                ret
-            end
-            if t1:32 == '1' then
-                a2:32 = mem8[a0 + 2]
-                a2:32 -= '0'
-                if a2:32 <=u 5 then
-                    a2 += 10
-                    a3:32 = mem8[a0 + 3]
-                    if a3:32 == 0 then
-                        r0 = XR_GP64
-                        r1 := a2
-                        ret
-                    end
-                    a4:32 = mem8[a0 + 4]
-                    if a4:32 == 0 then
-                        a3:32 |= 0x20
-                        if a3:32 == 'd' then
-                            r0 = XR_GP32
-                            r1 := a2
-                            ret
-                        end
-                        if a3:32 == 'w' then
-                            r0 = XR_GP16
-                            r1 := a2
-                            ret
-                        end
-                        if a3:32 == 'b' then
-                            r0 = XR_GP8
-                            r1 := a2
-                            ret
-                        end
-                    end
-                end
-                r0 = 0
-                r1 = 0
-                ret
-            end
-            a2:32 = mem8[a0 + 2]
-            if a2:32 ~= 0 then
-                a3:32 = mem8[a0 + 3]
-                if a3:32 == 0 then
-                    t1:32 |= 0x20
-                    a2:32 |= 0x20
-                    if a2:32 == 'x' then
-                        if t1:32 == 'a' then
-                            r0 = XR_GP64
-                            r1 = 0
-                            ret
-                        end
-                        if t1:32 == 'c' then
-                            r0 = XR_GP64
-                            r1 = 1
-                            ret
-                        end
-                        if t1:32 == 'd' then
-                            r0 = XR_GP64
-                            r1 = 2
-                            ret
-                        end
-                        if t1:32 == 'b' then
-                            r0 = XR_GP64
-                            r1 = 3
-                            ret
-                        end
-                    else
-                        if a2:32 == 'p' then
-                            if t1:32 == 's' then
-                                r0 = XR_GP64
-                                r1 = 4
-                                ret
-                            end
-                            if t1:32 == 'b' then
-                                r0 = XR_GP64
-                                r1 = 5
-                                ret
-                            end
-                            if t1:32 == 'i' then
-                                r0 = XR_RIP
-                                r1 = 0
-                                ret
-                            end
-                        else
-                            if a2:32 == 'i' then
-                                if t1:32 == 's' then
-                                    r0 = XR_GP64
-                                    r1 = 6
-                                    ret
-                                end
-                                if t1:32 == 'd' then
-                                    r0 = XR_GP64
-                                    r1 = 7
-                                    ret
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-            r0 = 0
-            r1 = 0
-            ret
-        end
-        if t0:32 == 'e' then
-            t1:32 = mem8[a0 + 1]
-            if t1:32 == 0 then
-                r0 = 0
-                r1 = 0
-                ret
-            end
-            a2:32 = mem8[a0 + 2]
-            t1:32 |= 0x20
-            if a2:32 == 0 then
-                if t1:32 == 's' then
-                    r0 = XR_SEG
-                    r1 = 0
-                    ret
-                end
-                r0 = 0
-                r1 = 0
-                ret
-            end
-            a3:32 = mem8[a0 + 3]
-            if a3:32 == 0 then
-                a2:32 |= 0x20
-                if a2:32 == 'x' then
-                    if t1:32 == 'a' then
-                        r0 = XR_GP32
-                        r1 = 0
-                        ret
-                    end
-                    if t1:32 == 'c' then
-                        r0 = XR_GP32
-                        r1 = 1
-                        ret
-                    end
-                    if t1:32 == 'd' then
-                        r0 = XR_GP32
-                        r1 = 2
-                        ret
-                    end
-                    if t1:32 == 'b' then
-                        r0 = XR_GP32
-                        r1 = 3
-                        ret
-                    end
-                else
-                    if a2:32 == 'p' then
-                        if t1:32 == 's' then
-                            r0 = XR_GP32
-                            r1 = 4
-                            ret
-                        end
-                        if t1:32 == 'b' then
-                            r0 = XR_GP32
-                            r1 = 5
-                            ret
-                        end
-                        if t1:32 == 'i' then
-                            r0 = XR_RIP
-                            r1 = 1
-                            ret
-                        end
-                    else
-                        if a2:32 == 'i' then
-                            if t1:32 == 's' then
-                                r0 = XR_GP32
-                                r1 = 6
-                                ret
-                            end
-                            if t1:32 == 'd' then
-                                r0 = XR_GP32
-                                r1 = 7
-                                ret
-                            end
-                        end
-                    end
-                end
-            end
-            r0 = 0
-            r1 = 0
-            ret
-        end
-        a2:32 = t0:32
-        a2:32 -= 'a'
-        if a2:32 >u 25 then
-            r0 = 0
-            r1 = 0
-            ret
-        end
-        t1:32 = mem8[a0 + 1]
-        if t1:32 == 0 then
-            r0 = 0
-            r1 = 0
-            ret
-        end
-        t1:32 = mem8[a0 + 2]
-        if t1:32 ~= 0 then
-            t1:32 = mem8[a0 + 3]
-            if t1:32 ~= 0 then
-                t1:32 = mem8[a0 + 4]
-                if t1:32 ~= 0 then
-                    t1:32 = mem8[a0 + 5]
-                    if t1:32 ~= 0 then
-                        r0 = 0
-                        r1 = 0
-                        ret
-                    end
-                end
-            end
-        end
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            p0 = a0
-            addr.near @p1, reg_tbl
-            a1 = mem64[p1]
-            if a1 ~= 0 then
-                repeat
-                    a0 = p0
-                    invoke sys.strcaseeq
-                    if r0 ~= 0 then
-                        t0 = mem64[p1 + 8]
-                        r0 = t0
-                        r0 >>= 8
-                        r1 = t0
-                        r1 &= 255
-                        goto .done
-                    end
-                    p1 += 16
-                    a1 = mem64[p1]
-                until a1 == 0
-            end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1
+		// Fast path for 'r' (rax..rdi, r8..r15[b/w/d], rip), 'e' (eax..edi, eip, es),
+		// and quick reject for non-register names (empty, 1-char, non-alpha, len > 5).
+		t0:32 = mem8[a0]
+		t0:32 |= 0x20
+		if t0:32 == 'r' then
+			t1:32 = mem8[a0 + 1]
+			if t1:32 == 0 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			a2:32 = t1:32
+			a2:32 -= '8'
+			if a2:32 <=u 1 then
+				a2 += 8
+				a3:32 = mem8[a0 + 2]
+				if a3:32 == 0 then
+					r0 = XR_GP64
+					r1 := a2
+					ret
+				end
+				a4:32 = mem8[a0 + 3]
+				if a4:32 == 0 then
+					a3:32 |= 0x20
+					if a3:32 == 'd' then
+						r0 = XR_GP32
+						r1 := a2
+						ret
+					end
+					if a3:32 == 'w' then
+						r0 = XR_GP16
+						r1 := a2
+						ret
+					end
+					if a3:32 == 'b' then
+						r0 = XR_GP8
+						r1 := a2
+						ret
+					end
+				end
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			if t1:32 == '1' then
+				a2:32 = mem8[a0 + 2]
+				a2:32 -= '0'
+				if a2:32 <=u 5 then
+					a2 += 10
+					a3:32 = mem8[a0 + 3]
+					if a3:32 == 0 then
+						r0 = XR_GP64
+						r1 := a2
+						ret
+					end
+					a4:32 = mem8[a0 + 4]
+					if a4:32 == 0 then
+						a3:32 |= 0x20
+						if a3:32 == 'd' then
+							r0 = XR_GP32
+							r1 := a2
+							ret
+						end
+						if a3:32 == 'w' then
+							r0 = XR_GP16
+							r1 := a2
+							ret
+						end
+						if a3:32 == 'b' then
+							r0 = XR_GP8
+							r1 := a2
+							ret
+						end
+					end
+				end
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			a2:32 = mem8[a0 + 2]
+			if a2:32 ~= 0 then
+				a3:32 = mem8[a0 + 3]
+				if a3:32 == 0 then
+					t1:32 |= 0x20
+					a2:32 |= 0x20
+					if a2:32 == 'x' then
+						if t1:32 == 'a' then
+							r0 = XR_GP64
+							r1 = 0
+							ret
+						end
+						if t1:32 == 'c' then
+							r0 = XR_GP64
+							r1 = 1
+							ret
+						end
+						if t1:32 == 'd' then
+							r0 = XR_GP64
+							r1 = 2
+							ret
+						end
+						if t1:32 == 'b' then
+							r0 = XR_GP64
+							r1 = 3
+							ret
+						end
+					else
+						if a2:32 == 'p' then
+							if t1:32 == 's' then
+								r0 = XR_GP64
+								r1 = 4
+								ret
+							end
+							if t1:32 == 'b' then
+								r0 = XR_GP64
+								r1 = 5
+								ret
+							end
+							if t1:32 == 'i' then
+								r0 = XR_RIP
+								r1 = 0
+								ret
+							end
+						else
+							if a2:32 == 'i' then
+								if t1:32 == 's' then
+									r0 = XR_GP64
+									r1 = 6
+									ret
+								end
+								if t1:32 == 'd' then
+									r0 = XR_GP64
+									r1 = 7
+									ret
+								end
+							end
+						end
+					end
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if t0:32 == 'e' then
+			t1:32 = mem8[a0 + 1]
+			if t1:32 == 0 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			a2:32 = mem8[a0 + 2]
+			t1:32 |= 0x20
+			if a2:32 == 0 then
+				if t1:32 == 's' then
+					r0 = XR_SEG
+					r1 = 0
+					ret
+				end
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			a3:32 = mem8[a0 + 3]
+			if a3:32 == 0 then
+				a2:32 |= 0x20
+				if a2:32 == 'x' then
+					if t1:32 == 'a' then
+						r0 = XR_GP32
+						r1 = 0
+						ret
+					end
+					if t1:32 == 'c' then
+						r0 = XR_GP32
+						r1 = 1
+						ret
+					end
+					if t1:32 == 'd' then
+						r0 = XR_GP32
+						r1 = 2
+						ret
+					end
+					if t1:32 == 'b' then
+						r0 = XR_GP32
+						r1 = 3
+						ret
+					end
+				else
+					if a2:32 == 'p' then
+						if t1:32 == 's' then
+							r0 = XR_GP32
+							r1 = 4
+							ret
+						end
+						if t1:32 == 'b' then
+							r0 = XR_GP32
+							r1 = 5
+							ret
+						end
+						if t1:32 == 'i' then
+							r0 = XR_RIP
+							r1 = 1
+							ret
+						end
+					else
+						if a2:32 == 'i' then
+							if t1:32 == 's' then
+								r0 = XR_GP32
+								r1 = 6
+								ret
+							end
+							if t1:32 == 'd' then
+								r0 = XR_GP32
+								r1 = 7
+								ret
+							end
+						end
+					end
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		a2:32 = t0:32
+		a2:32 -= 'a'
+		if a2:32 >u 25 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		t1:32 = mem8[a0 + 1]
+		if t1:32 == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		t1:32 = mem8[a0 + 2]
+		if t1:32 ~= 0 then
+			t1:32 = mem8[a0 + 3]
+			if t1:32 ~= 0 then
+				t1:32 = mem8[a0 + 4]
+				if t1:32 ~= 0 then
+					t1:32 = mem8[a0 + 5]
+					if t1:32 ~= 0 then
+						r0 = 0
+						r1 = 0
+						ret
+					end
+				end
+			end
+		end
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			p0 = a0
+			addr.near @p1, reg_tbl
+			a1 = mem64[p1]
+			if a1 ~= 0 then
+				repeat
+					a0 = p0
+					invoke sys.strcaseeq
+					if r0 ~= 0 then
+						t0 = mem64[p1 + 8]
+						r0 = t0
+						r0 >>= 8
+						r1 = t0
+						r1 &= 255
+						goto .done
+					end
+					p1 += 16
+					a1 = mem64[p1]
+				until a1 == 0
+			end
 
-            // Dynamic check for zmm0..zmm31, k0..k7, mm0..mm7, st0..st7
-            t0:32 = mem8[p0]
-            t0:32 |= 0x20
-            if t0:32 == 'k' then
-                t1:32 = mem8[p0 + 1]
-                t1:32 -= '0'
-                if t1:32 <=u 7 then
-                    a3:32 = mem8[p0 + 2]
-                    if a3:32 == 0 then
-                        r0 = XR_K
-                        r1 = t1
-                        goto .done
-                    end
-                end
-                goto .not_found
-            end
-            if t0:32 == 'm' then
-                t1:32 = mem8[p0 + 1]
-                t1:32 |= 0x20
-                if t1:32 == 'm' then
-                    t1:32 = mem8[p0 + 2]
-                    t1:32 -= '0'
-                    if t1:32 <=u 7 then
-                        a3:32 = mem8[p0 + 3]
-                        if a3:32 == 0 then
-                            r0 = XR_MM
-                            r1 = t1
-                            goto .done
-                        end
-                    end
-                end
-                goto .not_found
-            end
-            if t0:32 == 's' then
-                t1:32 = mem8[p0 + 1]
-                t1:32 |= 0x20
-                if t1:32 == 't' then
-                    t1:32 = mem8[p0 + 2]
-                    t1:32 -= '0'
-                    if t1:32 <=u 7 then
-                        a3:32 = mem8[p0 + 3]
-                        if a3:32 == 0 then
-                            r0 = XR_ST
-                            r1 = t1
-                            goto .done
-                        end
-                    end
-                end
-                goto .not_found
-            end
-            if t0:32 == 'z' then
-                t1:32 = mem8[p0 + 1]
-                t1:32 |= 0x20
-                if t1:32 ~= 'm' then
-                    goto .not_found
-                end
-                t1:32 = mem8[p0 + 2]
-                t1:32 |= 0x20
-                if t1:32 ~= 'm' then
-                    goto .not_found
-                end
-                t1:32 = mem8[p0 + 3]
-                t1:32 -= '0'
-                if t1:32 >u 9 then
-                    goto .not_found
-                end
-                a3:32 = mem8[p0 + 4]
-                if a3:32 == 0 then
-                    r0 = XR_ZMM
-                    r1 = t1
-                    goto .done
-                end
-                if t1:32 == 0 then
-                    goto .not_found         // reject zmm01
-                end
-                a3:32 -= '0'
-                if a3:32 >u 9 then
-                    goto .not_found
-                end
-                a4:32 = mem8[p0 + 5]
-                if a4:32 ~= 0 then
-                    goto .not_found
-                end
-                a5:32 = t1:32
-                t1:32 <<= 3
-                t1:32 += a5:32
-                t1:32 += a5:32
-                t1:32 += a3:32
-                if t1:32 <=u 31 then
-                    r0 = XR_ZMM
-                    r1 = t1
-                    goto .done
-                end
-            end
-        .not_found:
-            r0 = 0
-            r1 = 0
-        .done:
-        end
-        ret
-    end
+			// Dynamic check for zmm0..zmm31, k0..k7, mm0..mm7, st0..st7
+			t0:32 = mem8[p0]
+			t0:32 |= 0x20
+			if t0:32 == 'k' then
+				t1:32 = mem8[p0 + 1]
+				t1:32 -= '0'
+				if t1:32 <=u 7 then
+					a3:32 = mem8[p0 + 2]
+					if a3:32 == 0 then
+						r0 = XR_K
+						r1 = t1
+						goto .done
+					end
+				end
+				goto .not_found
+			end
+			if t0:32 == 'm' then
+				t1:32 = mem8[p0 + 1]
+				t1:32 |= 0x20
+				if t1:32 == 'm' then
+					t1:32 = mem8[p0 + 2]
+					t1:32 -= '0'
+					if t1:32 <=u 7 then
+						a3:32 = mem8[p0 + 3]
+						if a3:32 == 0 then
+							r0 = XR_MM
+							r1 = t1
+							goto .done
+						end
+					end
+				end
+				goto .not_found
+			end
+			if t0:32 == 's' then
+				t1:32 = mem8[p0 + 1]
+				t1:32 |= 0x20
+				if t1:32 == 't' then
+					t1:32 = mem8[p0 + 2]
+					t1:32 -= '0'
+					if t1:32 <=u 7 then
+						a3:32 = mem8[p0 + 3]
+						if a3:32 == 0 then
+							r0 = XR_ST
+							r1 = t1
+							goto .done
+						end
+					end
+				end
+				goto .not_found
+			end
+			if t0:32 == 'z' then
+				t1:32 = mem8[p0 + 1]
+				t1:32 |= 0x20
+				if t1:32 ~= 'm' then
+					goto .not_found
+				end
+				t1:32 = mem8[p0 + 2]
+				t1:32 |= 0x20
+				if t1:32 ~= 'm' then
+					goto .not_found
+				end
+				t1:32 = mem8[p0 + 3]
+				t1:32 -= '0'
+				if t1:32 >u 9 then
+					goto .not_found
+				end
+				a3:32 = mem8[p0 + 4]
+				if a3:32 == 0 then
+					r0 = XR_ZMM
+					r1 = t1
+					goto .done
+				end
+				if t1:32 == 0 then
+					goto .not_found         // reject zmm01
+				end
+				a3:32 -= '0'
+				if a3:32 >u 9 then
+					goto .not_found
+				end
+				a4:32 = mem8[p0 + 5]
+				if a4:32 ~= 0 then
+					goto .not_found
+				end
+				a5:32 = t1:32
+				t1:32 <<= 3
+				t1:32 += a5:32
+				t1:32 += a5:32
+				t1:32 += a3:32
+				if t1:32 <=u 31 then
+					r0 = XR_ZMM
+					r1 = t1
+					goto .done
+				end
+			end
+			.not_found:
+			r0 = 0
+			r1 = 0
+			.done:
+		end
+		ret
+	end
 
 is_reg:
-    do
-        let r0 @ abi.ret0
-        frame save abi.lr, align 16
-            invoke parse_reg
-            if r0 ~= 0 then
-                r0 = 1
-            end
-        end
-        ret
-    end
+	do
+		let r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke parse_reg
+			if r0 ~= 0 then
+				r0 = 1
+			end
+		end
+		ret
+	end
 
 // Register strings
 rg_al: byte "al",0
@@ -868,146 +868,146 @@ rg_ymm14: byte "ymm14",0
 rg_ymm15: byte "ymm15",0
 align 8
 reg_tbl:
-    qword rg_al,   (XR_GP8<<8)|0,  rg_cl,   (XR_GP8<<8)|1,  rg_dl,   (XR_GP8<<8)|2,  rg_bl,   (XR_GP8<<8)|3
-    qword rg_spl,  (XR_GP8<<8)|4,  rg_bpl,  (XR_GP8<<8)|5,  rg_sil,  (XR_GP8<<8)|6,  rg_dil,  (XR_GP8<<8)|7
-    qword rg_r8b,  (XR_GP8<<8)|8,  rg_r9b,  (XR_GP8<<8)|9,  rg_r10b, (XR_GP8<<8)|10, rg_r11b, (XR_GP8<<8)|11
-    qword rg_r12b, (XR_GP8<<8)|12, rg_r13b, (XR_GP8<<8)|13, rg_r14b, (XR_GP8<<8)|14, rg_r15b, (XR_GP8<<8)|15
-    qword rg_ah,   (XR_GP8H<<8)|4, rg_ch,   (XR_GP8H<<8)|5, rg_dh,   (XR_GP8H<<8)|6, rg_bh,   (XR_GP8H<<8)|7
-    qword rg_ax,   (XR_GP16<<8)|0, rg_cx,   (XR_GP16<<8)|1, rg_dx,   (XR_GP16<<8)|2, rg_bx,   (XR_GP16<<8)|3
-    qword rg_sp,   (XR_GP16<<8)|4, rg_bp,   (XR_GP16<<8)|5, rg_si,   (XR_GP16<<8)|6, rg_di,   (XR_GP16<<8)|7
-    qword rg_r8w,  (XR_GP16<<8)|8, rg_r9w,  (XR_GP16<<8)|9, rg_r10w, (XR_GP16<<8)|10,rg_r11w, (XR_GP16<<8)|11
-    qword rg_r12w, (XR_GP16<<8)|12,rg_r13w, (XR_GP16<<8)|13,rg_r14w, (XR_GP16<<8)|14,rg_r15w, (XR_GP16<<8)|15
-    qword rg_eax,  (XR_GP32<<8)|0, rg_ecx,  (XR_GP32<<8)|1, rg_edx,  (XR_GP32<<8)|2, rg_ebx,  (XR_GP32<<8)|3
-    qword rg_esp,  (XR_GP32<<8)|4, rg_ebp,  (XR_GP32<<8)|5, rg_esi,  (XR_GP32<<8)|6, rg_edi,  (XR_GP32<<8)|7
-    qword rg_r8d,  (XR_GP32<<8)|8, rg_r9d,  (XR_GP32<<8)|9, rg_r10d, (XR_GP32<<8)|10,rg_r11d, (XR_GP32<<8)|11
-    qword rg_r12d, (XR_GP32<<8)|12,rg_r13d, (XR_GP32<<8)|13,rg_r14d, (XR_GP32<<8)|14,rg_r15d, (XR_GP32<<8)|15
-    qword rg_rax,  (XR_GP64<<8)|0, rg_rcx,  (XR_GP64<<8)|1, rg_rdx,  (XR_GP64<<8)|2, rg_rbx,  (XR_GP64<<8)|3
-    qword rg_rsp,  (XR_GP64<<8)|4, rg_rbp,  (XR_GP64<<8)|5, rg_rsi,  (XR_GP64<<8)|6, rg_rdi,  (XR_GP64<<8)|7
-    qword rg_r8,   (XR_GP64<<8)|8, rg_r9,   (XR_GP64<<8)|9, rg_r10,  (XR_GP64<<8)|10,rg_r11,  (XR_GP64<<8)|11
-    qword rg_r12,  (XR_GP64<<8)|12,rg_r13,  (XR_GP64<<8)|13,rg_r14,  (XR_GP64<<8)|14,rg_r15,  (XR_GP64<<8)|15
-    qword rg_es,   (XR_SEG<<8)|0,  rg_cs,   (XR_SEG<<8)|1,  rg_ss,   (XR_SEG<<8)|2,  rg_ds,   (XR_SEG<<8)|3
-    qword rg_fs,   (XR_SEG<<8)|4,  rg_gs,   (XR_SEG<<8)|5
-    qword rg_cr0,  (XR_CR<<8)|0,   rg_cr2,  (XR_CR<<8)|2,   rg_cr3,  (XR_CR<<8)|3,   rg_cr4,  (XR_CR<<8)|4, rg_cr8, (XR_CR<<8)|8
-    qword rg_dr0,  (XR_DR<<8)|0,   rg_dr1,  (XR_DR<<8)|1,   rg_dr2,  (XR_DR<<8)|2,   rg_dr3,  (XR_DR<<8)|3, rg_dr6, (XR_DR<<8)|6, rg_dr7, (XR_DR<<8)|7
-    qword rg_rip,  (XR_RIP<<8)|0,  rg_eip,  (XR_RIP<<8)|1
-    qword rg_xmm0, (XR_XMM<<8)|0,  rg_xmm1, (XR_XMM<<8)|1,  rg_xmm2, (XR_XMM<<8)|2,  rg_xmm3, (XR_XMM<<8)|3
-    qword rg_xmm4, (XR_XMM<<8)|4,  rg_xmm5, (XR_XMM<<8)|5,  rg_xmm6, (XR_XMM<<8)|6,  rg_xmm7, (XR_XMM<<8)|7
-    qword rg_xmm8, (XR_XMM<<8)|8,  rg_xmm9, (XR_XMM<<8)|9,  rg_xmm10,(XR_XMM<<8)|10, rg_xmm11,(XR_XMM<<8)|11
-    qword rg_xmm12,(XR_XMM<<8)|12, rg_xmm13,(XR_XMM<<8)|13, rg_xmm14,(XR_XMM<<8)|14, rg_xmm15,(XR_XMM<<8)|15
-    qword rg_ymm0, (XR_YMM<<8)|0,  rg_ymm1, (XR_YMM<<8)|1,  rg_ymm2, (XR_YMM<<8)|2,  rg_ymm3, (XR_YMM<<8)|3
-    qword rg_ymm4, (XR_YMM<<8)|4,  rg_ymm5, (XR_YMM<<8)|5,  rg_ymm6, (XR_YMM<<8)|6,  rg_ymm7, (XR_YMM<<8)|7
-    qword rg_ymm8, (XR_YMM<<8)|8,  rg_ymm9, (XR_YMM<<8)|9,  rg_ymm10,(XR_YMM<<8)|10, rg_ymm11,(XR_YMM<<8)|11
-    qword rg_ymm12,(XR_YMM<<8)|12, rg_ymm13,(XR_YMM<<8)|13, rg_ymm14,(XR_YMM<<8)|14, rg_ymm15,(XR_YMM<<8)|15
-    qword 0, 0
+	qword rg_al,   (XR_GP8<<8)|0,  rg_cl,   (XR_GP8<<8)|1,  rg_dl,   (XR_GP8<<8)|2,  rg_bl,   (XR_GP8<<8)|3
+	qword rg_spl,  (XR_GP8<<8)|4,  rg_bpl,  (XR_GP8<<8)|5,  rg_sil,  (XR_GP8<<8)|6,  rg_dil,  (XR_GP8<<8)|7
+	qword rg_r8b,  (XR_GP8<<8)|8,  rg_r9b,  (XR_GP8<<8)|9,  rg_r10b, (XR_GP8<<8)|10, rg_r11b, (XR_GP8<<8)|11
+	qword rg_r12b, (XR_GP8<<8)|12, rg_r13b, (XR_GP8<<8)|13, rg_r14b, (XR_GP8<<8)|14, rg_r15b, (XR_GP8<<8)|15
+	qword rg_ah,   (XR_GP8H<<8)|4, rg_ch,   (XR_GP8H<<8)|5, rg_dh,   (XR_GP8H<<8)|6, rg_bh,   (XR_GP8H<<8)|7
+	qword rg_ax,   (XR_GP16<<8)|0, rg_cx,   (XR_GP16<<8)|1, rg_dx,   (XR_GP16<<8)|2, rg_bx,   (XR_GP16<<8)|3
+	qword rg_sp,   (XR_GP16<<8)|4, rg_bp,   (XR_GP16<<8)|5, rg_si,   (XR_GP16<<8)|6, rg_di,   (XR_GP16<<8)|7
+	qword rg_r8w,  (XR_GP16<<8)|8, rg_r9w,  (XR_GP16<<8)|9, rg_r10w, (XR_GP16<<8)|10,rg_r11w, (XR_GP16<<8)|11
+	qword rg_r12w, (XR_GP16<<8)|12,rg_r13w, (XR_GP16<<8)|13,rg_r14w, (XR_GP16<<8)|14,rg_r15w, (XR_GP16<<8)|15
+	qword rg_eax,  (XR_GP32<<8)|0, rg_ecx,  (XR_GP32<<8)|1, rg_edx,  (XR_GP32<<8)|2, rg_ebx,  (XR_GP32<<8)|3
+	qword rg_esp,  (XR_GP32<<8)|4, rg_ebp,  (XR_GP32<<8)|5, rg_esi,  (XR_GP32<<8)|6, rg_edi,  (XR_GP32<<8)|7
+	qword rg_r8d,  (XR_GP32<<8)|8, rg_r9d,  (XR_GP32<<8)|9, rg_r10d, (XR_GP32<<8)|10,rg_r11d, (XR_GP32<<8)|11
+	qword rg_r12d, (XR_GP32<<8)|12,rg_r13d, (XR_GP32<<8)|13,rg_r14d, (XR_GP32<<8)|14,rg_r15d, (XR_GP32<<8)|15
+	qword rg_rax,  (XR_GP64<<8)|0, rg_rcx,  (XR_GP64<<8)|1, rg_rdx,  (XR_GP64<<8)|2, rg_rbx,  (XR_GP64<<8)|3
+	qword rg_rsp,  (XR_GP64<<8)|4, rg_rbp,  (XR_GP64<<8)|5, rg_rsi,  (XR_GP64<<8)|6, rg_rdi,  (XR_GP64<<8)|7
+	qword rg_r8,   (XR_GP64<<8)|8, rg_r9,   (XR_GP64<<8)|9, rg_r10,  (XR_GP64<<8)|10,rg_r11,  (XR_GP64<<8)|11
+	qword rg_r12,  (XR_GP64<<8)|12,rg_r13,  (XR_GP64<<8)|13,rg_r14,  (XR_GP64<<8)|14,rg_r15,  (XR_GP64<<8)|15
+	qword rg_es,   (XR_SEG<<8)|0,  rg_cs,   (XR_SEG<<8)|1,  rg_ss,   (XR_SEG<<8)|2,  rg_ds,   (XR_SEG<<8)|3
+	qword rg_fs,   (XR_SEG<<8)|4,  rg_gs,   (XR_SEG<<8)|5
+	qword rg_cr0,  (XR_CR<<8)|0,   rg_cr2,  (XR_CR<<8)|2,   rg_cr3,  (XR_CR<<8)|3,   rg_cr4,  (XR_CR<<8)|4, rg_cr8, (XR_CR<<8)|8
+	qword rg_dr0,  (XR_DR<<8)|0,   rg_dr1,  (XR_DR<<8)|1,   rg_dr2,  (XR_DR<<8)|2,   rg_dr3,  (XR_DR<<8)|3, rg_dr6, (XR_DR<<8)|6, rg_dr7, (XR_DR<<8)|7
+	qword rg_rip,  (XR_RIP<<8)|0,  rg_eip,  (XR_RIP<<8)|1
+	qword rg_xmm0, (XR_XMM<<8)|0,  rg_xmm1, (XR_XMM<<8)|1,  rg_xmm2, (XR_XMM<<8)|2,  rg_xmm3, (XR_XMM<<8)|3
+	qword rg_xmm4, (XR_XMM<<8)|4,  rg_xmm5, (XR_XMM<<8)|5,  rg_xmm6, (XR_XMM<<8)|6,  rg_xmm7, (XR_XMM<<8)|7
+	qword rg_xmm8, (XR_XMM<<8)|8,  rg_xmm9, (XR_XMM<<8)|9,  rg_xmm10,(XR_XMM<<8)|10, rg_xmm11,(XR_XMM<<8)|11
+	qword rg_xmm12,(XR_XMM<<8)|12, rg_xmm13,(XR_XMM<<8)|13, rg_xmm14,(XR_XMM<<8)|14, rg_xmm15,(XR_XMM<<8)|15
+	qword rg_ymm0, (XR_YMM<<8)|0,  rg_ymm1, (XR_YMM<<8)|1,  rg_ymm2, (XR_YMM<<8)|2,  rg_ymm3, (XR_YMM<<8)|3
+	qword rg_ymm4, (XR_YMM<<8)|4,  rg_ymm5, (XR_YMM<<8)|5,  rg_ymm6, (XR_YMM<<8)|6,  rg_ymm7, (XR_YMM<<8)|7
+	qword rg_ymm8, (XR_YMM<<8)|8,  rg_ymm9, (XR_YMM<<8)|9,  rg_ymm10,(XR_YMM<<8)|10, rg_ymm11,(XR_YMM<<8)|11
+	qword rg_ymm12,(XR_YMM<<8)|12, rg_ymm13,(XR_YMM<<8)|13, rg_ymm14,(XR_YMM<<8)|14, rg_ymm15,(XR_YMM<<8)|15
+	qword 0, 0
 
 align 4
 reg_size:
-    // arg0=cls -> ret0=GP register bytes (1,2,4,8), or 0 for non-GP registers
-    do
-        let cls @ abi.arg0, res @ abi.ret0
-        if cls == XR_GP8 then
-            res = 1
-            ret
-        end
-        if cls == XR_GP8H then
-            res = 1
-            ret
-        end
-        if cls == XR_GP16 then
-            res = 2
-            ret
-        end
-        if cls == XR_GP32 then
-            res = 4
-            ret
-        end
-        if cls == XR_GP64 then
-            res = 8
-            ret
-        end
-        res = 0
-        ret
-    end
+	// arg0=cls -> ret0=GP register bytes (1,2,4,8), or 0 for non-GP registers
+	do
+		let cls @ abi.arg0, res @ abi.ret0
+		if cls == XR_GP8 then
+			res = 1
+			ret
+		end
+		if cls == XR_GP8H then
+			res = 1
+			ret
+		end
+		if cls == XR_GP16 then
+			res = 2
+			ret
+		end
+		if cls == XR_GP32 then
+			res = 4
+			ret
+		end
+		if cls == XR_GP64 then
+			res = 8
+			ret
+		end
+		res = 0
+		ret
+	end
 
 // Helper: is_gp_sz(arg0=sz) -> ret0 (1 if sz in {1,2,4,8}, else 0)
 is_gp_sz:
-    do
-        let sz @ abi.arg0, res @ abi.ret0
-        if sz == 1 then
-            res = 1
-            ret
-        end
-        if sz == 2 then
-            res = 1
-            ret
-        end
-        if sz == 4 then
-            res = 1
-            ret
-        end
-        if sz == 8 then
-            res = 1
-            ret
-        end
-        res = 0
-        ret
-    end
+	do
+		let sz @ abi.arg0, res @ abi.ret0
+		if sz == 1 then
+			res = 1
+			ret
+		end
+		if sz == 2 then
+			res = 1
+			ret
+		end
+		if sz == 4 then
+			res = 1
+			ret
+		end
+		if sz == 8 then
+			res = 1
+			ret
+		end
+		res = 0
+		ret
+	end
 
 // Helper: check_mem_sz(arg0=op*, arg1=expected_sz) -> ret0 (1 if SZHINT==0 or SZHINT==expected_sz, else 0)
 check_mem_sz:
-    do
-        let op @ abi.arg0, exp_sz @ abi.arg1, res @ abi.ret0, h @ abi.t0
-        h = mem64[op + XO_SZHINT]
-        if h == 0 then
-            res = 1
-            ret
-        end
-        if h == exp_sz then
-            res = 1
-            ret
-        end
-        res = 0
-        ret
-    end
+	do
+		let op @ abi.arg0, exp_sz @ abi.arg1, res @ abi.ret0, h @ abi.t0
+		h = mem64[op + XO_SZHINT]
+		if h == 0 then
+			res = 1
+			ret
+		end
+		if h == exp_sz then
+			res = 1
+			ret
+		end
+		res = 0
+		ret
+	end
 
 is_gp:
-    do
-        let cls @ abi.arg0, res @ abi.ret0
-        if cls >=s XR_GP8 then
-            if cls <=s XR_GP64 then
-                res = 1
-                ret
-            end
-        end
-        res = 0
-        ret
-    end
+	do
+		let cls @ abi.arg0, res @ abi.ret0
+		if cls >=s XR_GP8 then
+			if cls <=s XR_GP64 then
+				res = 1
+				ret
+			end
+		end
+		res = 0
+		ret
+	end
 
 parse_cc:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let p0 @ abi.s0, p1 @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            p0 = a0
-            addr.near @p1, .cc_tbl
-            a1 = mem64[p1]
-            if a1 ~= 0 then
-                repeat
-                    a0 = p0
-                    invoke sys.streq
-                    if r0 ~= 0 then
-                        r0 = mem64[p1 + 8]
-                        goto .done
-                    end
-                    p1 += 16
-                    a1 = mem64[p1]
-                until a1 == 0
-            end
-            r0 = -1
-        .done:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let p0 @ abi.s0, p1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			p0 = a0
+			addr.near @p1, .cc_tbl
+			a1 = mem64[p1]
+			if a1 ~= 0 then
+				repeat
+					a0 = p0
+					invoke sys.streq
+					if r0 ~= 0 then
+						r0 = mem64[p1 + 8]
+						goto .done
+					end
+					p1 += 16
+					a1 = mem64[p1]
+				until a1 == 0
+			end
+			r0 = -1
+			.done:
+		end
+		ret
+	end
 
 .cc_o: byte "o",0
 .cc_no: byte "no",0
@@ -1041,429 +1041,429 @@ parse_cc:
 .cc_nle: byte "nle",0
 align 8
 .cc_tbl:
-    qword .cc_o,0, .cc_no,1, .cc_b,2, .cc_nae,2, .cc_c,2, .cc_ae,3, .cc_nb,3, .cc_nc,3
-    qword .cc_e,4, .cc_z,4, .cc_ne,5, .cc_nz,5, .cc_be,6, .cc_na,6, .cc_a,7, .cc_nbe,7
-    qword .cc_s,8, .cc_ns,9, .cc_p,10, .cc_pe,10, .cc_np,11, .cc_po,11
-    qword .cc_l,12, .cc_nge,12, .cc_ge,13, .cc_nl,13, .cc_le,14, .cc_ng,14, .cc_g,15, .cc_nle,15, 0, 0
+	qword .cc_o,0, .cc_no,1, .cc_b,2, .cc_nae,2, .cc_c,2, .cc_ae,3, .cc_nb,3, .cc_nc,3
+	qword .cc_e,4, .cc_z,4, .cc_ne,5, .cc_nz,5, .cc_be,6, .cc_na,6, .cc_a,7, .cc_nbe,7
+	qword .cc_s,8, .cc_ns,9, .cc_p,10, .cc_pe,10, .cc_np,11, .cc_po,11
+	qword .cc_l,12, .cc_nge,12, .cc_ge,13, .cc_nl,13, .cc_le,14, .cc_ng,14, .cc_g,15, .cc_nle,15, 0, 0
 
 align 4
 // lookup_tbl(arg0=key, arg1=tbl) -> ret0=found(1/0), ret1=val
 // Searches null-terminated (qword str_ptr, qword val) table via sys.streq.
 lookup_tbl:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let key @ abi.s0, tbl @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            key = a0
-            tbl = a1
-            a1 = mem64[tbl]
-            while a1 ~= 0 do
-                a0 = key
-                invoke sys.streq
-                if r0 ~= 0 then
-                    r0 = 1
-                    r1 = mem64[tbl + 8]
-                    goto .ret
-                end
-                tbl += 16
-                a1 = mem64[tbl]
-            end
-            r0 = 0
-            r1 = 0
-        .ret:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let key @ abi.s0, tbl @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			key = a0
+			tbl = a1
+			a1 = mem64[tbl]
+			while a1 ~= 0 do
+				a0 = key
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = 1
+					r1 = mem64[tbl + 8]
+					goto .ret
+				end
+				tbl += 16
+				a1 = mem64[tbl]
+			end
+			r0 = 0
+			r1 = 0
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // lookup_tbl_ci(arg0=key, arg1=tbl) -> ret0=found(1/0), ret1=val
 // Searches null-terminated (qword str_ptr, qword val) table via sys.strcaseeq.
 lookup_tbl_ci:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let key @ abi.s0, tbl @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            key = a0
-            tbl = a1
-            a1 = mem64[tbl]
-            while a1 ~= 0 do
-                a0 = key
-                invoke sys.strcaseeq
-                if r0 ~= 0 then
-                    r0 = 1
-                    r1 = mem64[tbl + 8]
-                    goto .ret
-                end
-                tbl += 16
-                a1 = mem64[tbl]
-            end
-            r0 = 0
-            r1 = 0
-        .ret:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let key @ abi.s0, tbl @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			key = a0
+			tbl = a1
+			a1 = mem64[tbl]
+			while a1 ~= 0 do
+				a0 = key
+				invoke sys.strcaseeq
+				if r0 ~= 0 then
+					r0 = 1
+					r1 = mem64[tbl + 8]
+					goto .ret
+				end
+				tbl += 16
+				a1 = mem64[tbl]
+			end
+			r0 = 0
+			r1 = 0
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Memory Operand Parser ----
 // parse_x86_mem(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=X86Op*) -> ret0=ok
 parse_x86_mem:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file: u64, line: u64, first: u64, neg: u64, tmp_a: u64, tmp_b: u64), align 16
-            p0 = a0                     // toks
-            p1 = a1                     // ntoks
-            p2 = a2                     // pos_ptr
-            mem64[stack + frame.file] = a3
-            p3 = a4                     // op*
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file: u64, line: u64, first: u64, neg: u64, tmp_a: u64, tmp_b: u64), align 16
+			p0 = a0                     // toks
+			p1 = a1                     // ntoks
+			p2 = a2                     // pos_ptr
+			mem64[stack + frame.file] = a3
+			p3 = a4                     // op*
 
-            t0 = XOP_MEM
-            mem64[p3 + XO_KIND] = t0
-            t0 = -1
-            mem64[p3 + XO_RCLS] = t0    // seg_override = -1
-            t0 = 0
-            mem64[p3 + XO_RNUM] = t0    // addr_mode = XAM_AUTO
-            t0 = 1
-            mem64[p3 + XO_SCALE] = t0
+			t0 = XOP_MEM
+			mem64[p3 + XO_KIND] = t0
+			t0 = -1
+			mem64[p3 + XO_RCLS] = t0    // seg_override = -1
+			t0 = 0
+			mem64[p3 + XO_RNUM] = t0    // addr_mode = XAM_AUTO
+			t0 = 1
+			mem64[p3 + XO_SCALE] = t0
 
-            // Consume '['
-            p4 = mem64[p2]
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_LINE]
-            mem64[p3 + XO_LINE] = t0
-            mem64[stack + frame.line] = t0
-            p4 += 1
-            mem64[p2] = p4
+			// Consume '['
+			p4 = mem64[p2]
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_LINE]
+			mem64[p3 + XO_LINE] = t0
+			mem64[stack + frame.line] = t0
+			p4 += 1
+			mem64[p2] = p4
 
-            // Optional seg override [es:...]
-            t0 = p4
-            t0 += 1
-            if t0 <s p1 then
-                a0 = p0
-                a1 = p4
-                invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
-                if t0 == kyogre.TOK_IDENT then
-                    t1 = mem64[r0 + kyogre.TK_TEXT]
-                    mem64[stack + frame.tmp_a] = t1
-                    a0 = p0
-                    a1 = p4
-                    a1 += 1
-                    invoke lexer.tok_ptr
-                    t0 = mem64[r0 + kyogre.TK_KIND]
-                    if t0 == kyogre.TOK_COLON then
-                        a0 = mem64[stack + frame.tmp_a]
-                        invoke parse_reg
-                        if r0 == XR_SEG then
-                            mem64[p3 + XO_RCLS] = r1
-                            p4 += 2
-                            mem64[p2] = p4
-                        end
-                    end
-                end
-            end
+			// Optional seg override [es:...]
+			t0 = p4
+			t0 += 1
+			if t0 <s p1 then
+				a0 = p0
+				a1 = p4
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 == kyogre.TOK_IDENT then
+					t1 = mem64[r0 + kyogre.TK_TEXT]
+					mem64[stack + frame.tmp_a] = t1
+					a0 = p0
+					a1 = p4
+					a1 += 1
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + kyogre.TK_KIND]
+					if t0 == kyogre.TOK_COLON then
+						a0 = mem64[stack + frame.tmp_a]
+						invoke parse_reg
+						if r0 == XR_SEG then
+							mem64[p3 + XO_RCLS] = r1
+							p4 += 2
+							mem64[p2] = p4
+						end
+					end
+				end
+			end
 
-        .chk_amode:
-            if p4 >=s p1 then
-                goto .err_mem
-            end
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_KIND]
-            if t0 == kyogre.TOK_IDENT then
-                t1 = mem64[r0 + kyogre.TK_TEXT]
-                mem64[stack + frame.tmp_a] = t1
-                a0 = t1
-                addr.near @a1, .s_abs
-                invoke sys.strcaseeq
-                if r0 ~= 0 then
-                    t0 = XAM_ABS
-                    mem64[p3 + XO_RNUM] = t0
-                    p4 += 1
-                    mem64[p2] = p4
-                    goto .terms_start
-                end
-                a0 = mem64[stack + frame.tmp_a]
-                addr.near @a1, .s_rel
-                invoke sys.strcaseeq
-                if r0 ~= 0 then
-                    t0 = XAM_REL
-                    mem64[p3 + XO_RNUM] = t0
-                    p4 += 1
-                    mem64[p2] = p4
-                end
-            end
+			.chk_amode:
+			if p4 >=s p1 then
+				goto .err_mem
+			end
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_KIND]
+			if t0 == kyogre.TOK_IDENT then
+				t1 = mem64[r0 + kyogre.TK_TEXT]
+				mem64[stack + frame.tmp_a] = t1
+				a0 = t1
+				addr.near @a1, .s_abs
+				invoke sys.strcaseeq
+				if r0 ~= 0 then
+					t0 = XAM_ABS
+					mem64[p3 + XO_RNUM] = t0
+					p4 += 1
+					mem64[p2] = p4
+					goto .terms_start
+				end
+				a0 = mem64[stack + frame.tmp_a]
+				addr.near @a1, .s_rel
+				invoke sys.strcaseeq
+				if r0 ~= 0 then
+					t0 = XAM_REL
+					mem64[p3 + XO_RNUM] = t0
+					p4 += 1
+					mem64[p2] = p4
+				end
+			end
 
-        .terms_start:
-            t0 = 1
-            mem64[stack + frame.first] = t0
-        .tloop:
-            p4 = mem64[p2]
-            if p4 >=s p1 then
-                goto .err_mem
-            end
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_KIND]
-            if t0 == kyogre.TOK_RBRACKET then
-                goto .rbr
-            end
-            if t0 == kyogre.TOK_NEWLINE then
-                goto .err_mem
-            end
-            if t0 == kyogre.TOK_EOF then
-                goto .err_mem
-            end
+			.terms_start:
+			t0 = 1
+			mem64[stack + frame.first] = t0
+			.tloop:
+			p4 = mem64[p2]
+			if p4 >=s p1 then
+				goto .err_mem
+			end
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_KIND]
+			if t0 == kyogre.TOK_RBRACKET then
+				goto .rbr
+			end
+			if t0 == kyogre.TOK_NEWLINE then
+				goto .err_mem
+			end
+			if t0 == kyogre.TOK_EOF then
+				goto .err_mem
+			end
 
-            t1 = 0
-            mem64[stack + frame.neg] = t1
-            t1 = mem64[stack + frame.first]
-            if t1 ~= 0 then
-                t1 = 0
-                mem64[stack + frame.first] = t1
-                if t0 == kyogre.TOK_PLUS then
-                    p4 += 1
-                    mem64[p2] = p4
-                else
-                    if t0 == kyogre.TOK_MINUS then
-                        t1 = 1
-                        mem64[stack + frame.neg] = t1
-                        p4 += 1
-                        mem64[p2] = p4
-                    end
-                end
-            else
-                if t0 == kyogre.TOK_PLUS then
-                    p4 += 1
-                    mem64[p2] = p4
-                else
-                    if t0 ~= kyogre.TOK_MINUS then
-                        goto .err_mem
-                    end
-                    t1 = 1
-                    mem64[stack + frame.neg] = t1
-                    p4 += 1
-                    mem64[p2] = p4
-                end
-            end
+			t1 = 0
+			mem64[stack + frame.neg] = t1
+			t1 = mem64[stack + frame.first]
+			if t1 ~= 0 then
+				t1 = 0
+				mem64[stack + frame.first] = t1
+				if t0 == kyogre.TOK_PLUS then
+					p4 += 1
+					mem64[p2] = p4
+				else
+					if t0 == kyogre.TOK_MINUS then
+						t1 = 1
+						mem64[stack + frame.neg] = t1
+						p4 += 1
+						mem64[p2] = p4
+					end
+				end
+			else
+				if t0 == kyogre.TOK_PLUS then
+					p4 += 1
+					mem64[p2] = p4
+				else
+					if t0 ~= kyogre.TOK_MINUS then
+						goto .err_mem
+					end
+					t1 = 1
+					mem64[stack + frame.neg] = t1
+					p4 += 1
+					mem64[p2] = p4
+				end
+			end
 
-            p4 = mem64[p2]
-            if p4 >=s p1 then
-                goto .err_mem
-            end
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_KIND]
-            if t0 ~= kyogre.TOK_IDENT then
-                goto .disp_term
-            end
-            mem64[stack + frame.tmp_a] = r0
-            // Check not qualified mod.name
-            t0 = p4
-            t0 += 1
-            if t0 <s p1 then
-                a0 = p0
-                a1 = t0
-                invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
-                if t0 == kyogre.TOK_DOT then
-                    goto .disp_term
-                end
-            end
-            t0 = mem64[stack + frame.tmp_a]
-            a0 = mem64[t0 + kyogre.TK_TEXT]
-            invoke parse_reg
-            if r0 == 0 then
-                goto .disp_term
-            end
-            // Register term: r0=cls, r1=num
-            t0 = mem64[stack + frame.neg]
-            if t0 ~= 0 then
-                goto .err_mem           // cannot subtract register
-            end
-            mem64[stack + frame.tmp_a] = r0 // rcls
-            mem64[stack + frame.tmp_b] = r1 // rnum
-            t1 = 0                      // scale (0=none)
-            p4 += 1
-            mem64[p2] = p4
-            // Optional '* scale'
-            if p4 <s p1 then
-                a0 = p0
-                a1 = p4
-                invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
-                if t0 == kyogre.TOK_STAR then
-                    p4 += 1
-                    if p4 >=s p1 then
-                        goto .err_mem
-                    end
-                    a0 = p0
-                    a1 = p4
-                    invoke lexer.tok_ptr
-                    t0 = mem64[r0 + kyogre.TK_KIND]
-                    t1 = mem64[r0 + kyogre.TK_LO]
-                    if t0 ~= kyogre.TOK_INT then
-                        goto .err_mem
-                    end
-                    if t1 ~= 1 then
-                        if t1 ~= 2 then
-                            if t1 ~= 4 then
-                                if t1 ~= 8 then
-                                    goto .err_mem
-                                end
-                            end
-                        end
-                    end
-                    p4 += 1
-                    mem64[p2] = p4
-                else
-                    t1 = 0
-                end
-            end
-            // Place reg: t1=scale, tmp_a=rcls, tmp_b=rnum
-            a2 = mem64[stack + frame.tmp_a]
-            a3 = mem64[stack + frame.tmp_b]
-            if t1 == 0 then
-                t0 = mem64[p3 + XO_BASE_CLS]
-                if t0 == 0 then
-                    mem64[p3 + XO_BASE_CLS] = a2
-                    mem64[p3 + XO_BASE_NUM] = a3
-                    goto .tloop
-                end
-                t1 = 1
-            end
-            t0 = mem64[p3 + XO_IDX_CLS]
-            if t0 ~= 0 then
-                goto .err_mem
-            end
-            mem64[p3 + XO_IDX_CLS] = a2
-            mem64[p3 + XO_IDX_NUM] = a3
-            mem64[p3 + XO_SCALE] = t1
-            goto .tloop
+			p4 = mem64[p2]
+			if p4 >=s p1 then
+				goto .err_mem
+			end
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_KIND]
+			if t0 ~= kyogre.TOK_IDENT then
+				goto .disp_term
+			end
+			mem64[stack + frame.tmp_a] = r0
+			// Check not qualified mod.name
+			t0 = p4
+			t0 += 1
+			if t0 <s p1 then
+				a0 = p0
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 == kyogre.TOK_DOT then
+					goto .disp_term
+				end
+			end
+			t0 = mem64[stack + frame.tmp_a]
+			a0 = mem64[t0 + kyogre.TK_TEXT]
+			invoke parse_reg
+			if r0 == 0 then
+				goto .disp_term
+			end
+			// Register term: r0=cls, r1=num
+			t0 = mem64[stack + frame.neg]
+			if t0 ~= 0 then
+				goto .err_mem           // cannot subtract register
+			end
+			mem64[stack + frame.tmp_a] = r0 // rcls
+			mem64[stack + frame.tmp_b] = r1 // rnum
+			t1 = 0                      // scale (0=none)
+			p4 += 1
+			mem64[p2] = p4
+			// Optional '* scale'
+			if p4 <s p1 then
+				a0 = p0
+				a1 = p4
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 == kyogre.TOK_STAR then
+					p4 += 1
+					if p4 >=s p1 then
+						goto .err_mem
+					end
+					a0 = p0
+					a1 = p4
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + kyogre.TK_KIND]
+					t1 = mem64[r0 + kyogre.TK_LO]
+					if t0 ~= kyogre.TOK_INT then
+						goto .err_mem
+					end
+					if t1 ~= 1 then
+						if t1 ~= 2 then
+							if t1 ~= 4 then
+								if t1 ~= 8 then
+									goto .err_mem
+								end
+							end
+						end
+					end
+					p4 += 1
+					mem64[p2] = p4
+				else
+					t1 = 0
+				end
+			end
+			// Place reg: t1=scale, tmp_a=rcls, tmp_b=rnum
+			a2 = mem64[stack + frame.tmp_a]
+			a3 = mem64[stack + frame.tmp_b]
+			if t1 == 0 then
+				t0 = mem64[p3 + XO_BASE_CLS]
+				if t0 == 0 then
+					mem64[p3 + XO_BASE_CLS] = a2
+					mem64[p3 + XO_BASE_NUM] = a3
+					goto .tloop
+				end
+				t1 = 1
+			end
+			t0 = mem64[p3 + XO_IDX_CLS]
+			if t0 ~= 0 then
+				goto .err_mem
+			end
+			mem64[p3 + XO_IDX_CLS] = a2
+			mem64[p3 + XO_IDX_NUM] = a3
+			mem64[p3 + XO_SCALE] = t1
+			goto .tloop
 
-        .disp_term:
-            // Find end of displacement sub-expression
-            p4 = mem64[p2]              // end = pos
-            t0 = 0
-            mem64[stack + frame.tmp_a] = t0 // paren depth
-        .scan_end:
-            if p4 >=s p1 then
-                goto .do_parse_disp
-            end
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_KIND]
-            if t0 == kyogre.TOK_RBRACKET then
-                goto .do_parse_disp
-            end
-            if t0 == kyogre.TOK_NEWLINE then
-                goto .do_parse_disp
-            end
-            if t0 == kyogre.TOK_EOF then
-                goto .do_parse_disp
-            end
-            if t0 == kyogre.TOK_LPAREN then
-                t1 = mem64[stack + frame.tmp_a]
-                t1 += 1
-                mem64[stack + frame.tmp_a] = t1
-                goto .sc_nx
-            end
-            if t0 == kyogre.TOK_RPAREN then
-                t1 = mem64[stack + frame.tmp_a]
-                if t1 ~= 0 then
-                    t1 -= 1
-                    mem64[stack + frame.tmp_a] = t1
-                end
-                goto .sc_nx
-            end
-            t1 = mem64[stack + frame.tmp_a]
-            if t1 == 0 then
-                if t0 == kyogre.TOK_PLUS then
-                    goto .do_parse_disp
-                end
-                if t0 == kyogre.TOK_MINUS then
-                    goto .do_parse_disp
-                end
-            end
-        .sc_nx:
-            p4 += 1
-            goto .scan_end
+			.disp_term:
+			// Find end of displacement sub-expression
+			p4 = mem64[p2]              // end = pos
+			t0 = 0
+			mem64[stack + frame.tmp_a] = t0 // paren depth
+			.scan_end:
+			if p4 >=s p1 then
+				goto .do_parse_disp
+			end
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_KIND]
+			if t0 == kyogre.TOK_RBRACKET then
+				goto .do_parse_disp
+			end
+			if t0 == kyogre.TOK_NEWLINE then
+				goto .do_parse_disp
+			end
+			if t0 == kyogre.TOK_EOF then
+				goto .do_parse_disp
+			end
+			if t0 == kyogre.TOK_LPAREN then
+				t1 = mem64[stack + frame.tmp_a]
+				t1 += 1
+				mem64[stack + frame.tmp_a] = t1
+				goto .sc_nx
+			end
+			if t0 == kyogre.TOK_RPAREN then
+				t1 = mem64[stack + frame.tmp_a]
+				if t1 ~= 0 then
+					t1 -= 1
+					mem64[stack + frame.tmp_a] = t1
+				end
+				goto .sc_nx
+			end
+			t1 = mem64[stack + frame.tmp_a]
+			if t1 == 0 then
+				if t0 == kyogre.TOK_PLUS then
+					goto .do_parse_disp
+				end
+				if t0 == kyogre.TOK_MINUS then
+					goto .do_parse_disp
+				end
+			end
+			.sc_nx:
+			p4 += 1
+			goto .scan_end
 
-        .do_parse_disp:
-            a0 = p0
-            a1 = p4                     // end as ntoks
-            a2 = p2
-            a3 = mem64[stack + frame.file]
-            invoke expr.parse
-            if r0 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.tmp_a] = r0 // term Expr*
-            t0 = mem64[p3 + XO_DISP]
-            if t0 ~= 0 then
-                mem64[stack + frame.tmp_b] = t0 // old disp
-                a0 = kyogre.EXPR_BINARY
-                a1 = mem64[stack + frame.line]
-                a2 = mem64[stack + frame.file]
-                invoke expr.make_node
-                t0 = kyogre.TOK_PLUS
-                t1 = mem64[stack + frame.neg]
-                if t1 ~= 0 then
-                    t0 = kyogre.TOK_MINUS
-                end
-                mem64[r0 + kyogre.EX_OP] = t0
-                t0 = mem64[stack + frame.tmp_b]
-                mem64[r0 + kyogre.EX_A] = t0
-                t0 = mem64[stack + frame.tmp_a]
-                mem64[r0 + kyogre.EX_B] = t0
-                mem64[p3 + XO_DISP] = r0
-                goto .tloop
-            end
-            t1 = mem64[stack + frame.neg]
-            if t1 ~= 0 then
-                a0 = kyogre.EXPR_UNARY
-                a1 = mem64[stack + frame.line]
-                a2 = mem64[stack + frame.file]
-                invoke expr.make_node
-                t0 = kyogre.TOK_MINUS
-                mem64[r0 + kyogre.EX_OP] = t0
-                t0 = mem64[stack + frame.tmp_a]
-                mem64[r0 + kyogre.EX_A] = t0
-                mem64[p3 + XO_DISP] = r0
-                goto .tloop
-            end
-            t0 = mem64[stack + frame.tmp_a]
-            mem64[p3 + XO_DISP] = t0
-            goto .tloop
+			.do_parse_disp:
+			a0 = p0
+			a1 = p4                     // end as ntoks
+			a2 = p2
+			a3 = mem64[stack + frame.file]
+			invoke expr.parse
+			if r0 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.tmp_a] = r0 // term Expr*
+			t0 = mem64[p3 + XO_DISP]
+			if t0 ~= 0 then
+				mem64[stack + frame.tmp_b] = t0 // old disp
+				a0 = kyogre.EXPR_BINARY
+				a1 = mem64[stack + frame.line]
+				a2 = mem64[stack + frame.file]
+				invoke expr.make_node
+				t0 = kyogre.TOK_PLUS
+				t1 = mem64[stack + frame.neg]
+				if t1 ~= 0 then
+					t0 = kyogre.TOK_MINUS
+				end
+				mem64[r0 + kyogre.EX_OP] = t0
+				t0 = mem64[stack + frame.tmp_b]
+				mem64[r0 + kyogre.EX_A] = t0
+				t0 = mem64[stack + frame.tmp_a]
+				mem64[r0 + kyogre.EX_B] = t0
+				mem64[p3 + XO_DISP] = r0
+				goto .tloop
+			end
+			t1 = mem64[stack + frame.neg]
+			if t1 ~= 0 then
+				a0 = kyogre.EXPR_UNARY
+				a1 = mem64[stack + frame.line]
+				a2 = mem64[stack + frame.file]
+				invoke expr.make_node
+				t0 = kyogre.TOK_MINUS
+				mem64[r0 + kyogre.EX_OP] = t0
+				t0 = mem64[stack + frame.tmp_a]
+				mem64[r0 + kyogre.EX_A] = t0
+				mem64[p3 + XO_DISP] = r0
+				goto .tloop
+			end
+			t0 = mem64[stack + frame.tmp_a]
+			mem64[p3 + XO_DISP] = t0
+			goto .tloop
 
-        .rbr:
-            p4 += 1
-            mem64[p2] = p4
-            r0 = 1
-            goto .ret
+			.rbr:
+			p4 += 1
+			mem64[p2] = p4
+			r0 = 1
+			goto .ret
 
-        .err_mem:
-            a0 = mem64[stack + frame.file]
-            a1 = mem64[stack + frame.line]
-            addr.near @a2, .m_badmem
-            invoke sys.diag_err
-        .fail:
-            r0 = 0
-        .ret:
-        end
-        ret
-    end
+			.err_mem:
+			a0 = mem64[stack + frame.file]
+			a1 = mem64[stack + frame.line]
+			addr.near @a2, .m_badmem
+			invoke sys.diag_err
+			.fail:
+			r0 = 0
+			.ret:
+		end
+		ret
+	end
 .s_abs:    byte "abs", 0
 .s_rel:    byte "rel", 0
 .m_badmem: byte "malformed x86 memory operand", 0
@@ -1472,346 +1472,346 @@ align 4
 // ---- Instruction Parser ----
 // parse_insn(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=bits) -> ret0=X86Insn*
 parse_insn:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file: u64, nops: u64, cur_op: u64, txt: u64, tok_p: u64, st_idx: u64), align 16
-            p0 = a0                     // toks
-            p1 = a1                     // ntoks
-            p2 = a2                     // pos_ptr
-            mem64[stack + frame.file] = a3
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file: u64, nops: u64, cur_op: u64, txt: u64, tok_p: u64, st_idx: u64), align 16
+			p0 = a0                     // toks
+			p1 = a1                     // ntoks
+			p2 = a2                     // pos_ptr
+			mem64[stack + frame.file] = a3
 
-            a0 = XI_SIZE
-            invoke sys.alloc
-            p3 = r0                     // insn*
-            t0 = mem64[stack + frame.file]
-            mem64[p3 + XI_FILE] = t0
+			a0 = XI_SIZE
+			invoke sys.alloc
+			p3 = r0                     // insn*
+			t0 = mem64[stack + frame.file]
+			mem64[p3 + XI_FILE] = t0
 
-            p4 = mem64[p2]
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_LINE]
-            mem64[p3 + XI_LINE] = t0
+			p4 = mem64[p2]
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_LINE]
+			mem64[p3 + XI_LINE] = t0
 
-            // Consume prefixes
-        .pfx_loop:
-            p4 = mem64[p2]
-            if p4 >=s p1 then
-                goto .err_mnem
-            end
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_KIND]
-            if t0 ~= kyogre.TOK_IDENT then
-                goto .err_mnem
-            end
-            t1 = mem64[r0 + kyogre.TK_TEXT]
-            mem64[stack + frame.txt] = t1
+			// Consume prefixes
+			.pfx_loop:
+			p4 = mem64[p2]
+			if p4 >=s p1 then
+				goto .err_mnem
+			end
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_KIND]
+			if t0 ~= kyogre.TOK_IDENT then
+				goto .err_mnem
+			end
+			t1 = mem64[r0 + kyogre.TK_TEXT]
+			mem64[stack + frame.txt] = t1
 
-            a0 = t1
-            addr.near @a1, .pfx_tbl
-            invoke lookup_tbl_ci
-            if r0 ~= 0 then
-                t0 = r1
-                t0 >>= 8
-                t0 += p3
-                t1 = r1
-                t1 &= 0xff
-                mem64[t0] = t1
-                goto .pfx_nx
-            end
-            goto .got_mnem
+			a0 = t1
+			addr.near @a1, .pfx_tbl
+			invoke lookup_tbl_ci
+			if r0 ~= 0 then
+				t0 = r1
+				t0 >>= 8
+				t0 += p3
+				t1 = r1
+				t1 &= 0xff
+				mem64[t0] = t1
+				goto .pfx_nx
+			end
+			goto .got_mnem
 
-        .pfx_nx:
-            p4 += 1
-            mem64[p2] = p4
-            goto .pfx_loop
+			.pfx_nx:
+			p4 += 1
+			mem64[p2] = p4
+			goto .pfx_loop
 
-        .got_mnem:
-            a0 = mem64[stack + frame.txt]
-            invoke sys.strdup_lower
-            mem64[p3 + XI_MNEM] = r0
-            p4 += 1
-            mem64[p2] = p4
+			.got_mnem:
+			a0 = mem64[stack + frame.txt]
+			invoke sys.strdup_lower
+			mem64[p3 + XI_MNEM] = r0
+			p4 += 1
+			mem64[p2] = p4
 
-            // Parse comma-separated operands (up to 4)
-            t0 = 0
-            mem64[stack + frame.nops] = t0
-        .op_loop:
-            p4 = mem64[p2]
-            if p4 >=s p1 then
-                goto .ops_eof_chk
-            end
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_KIND]
-            if t0 == kyogre.TOK_NEWLINE then
-                goto .ops_eof_chk
-            end
-            if t0 ~= kyogre.TOK_EOF then
-                goto .ops_have_tok
-            end
-        .ops_eof_chk:
-            t1 = mem64[stack + frame.nops]
-            if t1 ~= 0 then
-                goto .err_mnem          // trailing comma without following operand
-            end
-            goto .ops_done
-        .ops_have_tok:
-            t1 = mem64[stack + frame.nops]
-            if t1 >=s 4 then
-                goto .err_mnem
-            end
-            a2 = XO_SIZE
-            t1 *= a2
-            t1 += XI_OPS
-            t1 += p3                    // &insn->ops[idx]
-            mem64[stack + frame.cur_op] = t1
-            a2 = mem64[r0 + kyogre.TK_LINE]
-            mem64[t1 + XO_LINE] = a2
+			// Parse comma-separated operands (up to 4)
+			t0 = 0
+			mem64[stack + frame.nops] = t0
+			.op_loop:
+			p4 = mem64[p2]
+			if p4 >=s p1 then
+				goto .ops_eof_chk
+			end
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_KIND]
+			if t0 == kyogre.TOK_NEWLINE then
+				goto .ops_eof_chk
+			end
+			if t0 ~= kyogre.TOK_EOF then
+				goto .ops_have_tok
+			end
+			.ops_eof_chk:
+			t1 = mem64[stack + frame.nops]
+			if t1 ~= 0 then
+				goto .err_mnem          // trailing comma without following operand
+			end
+			goto .ops_done
+			.ops_have_tok:
+			t1 = mem64[stack + frame.nops]
+			if t1 >=s 4 then
+				goto .err_mnem
+			end
+			a2 = XO_SIZE
+			t1 *= a2
+			t1 += XI_OPS
+			t1 += p3                    // &insn->ops[idx]
+			mem64[stack + frame.cur_op] = t1
+			a2 = mem64[r0 + kyogre.TK_LINE]
+			mem64[t1 + XO_LINE] = a2
 
-            // Optional short/near/far
-            if t0 == kyogre.TOK_IDENT then
-                a2 = mem64[r0 + kyogre.TK_TEXT]
-                mem64[stack + frame.txt] = a2
-                a0 = a2
-                addr.near @a1, .brhint_tbl
-                invoke lookup_tbl_ci
-                if r0 ~= 0 then
-                    t1 = mem64[stack + frame.cur_op]
-                    mem64[t1 + XO_BRHINT] = r1
-                    p4 += 1
-                    mem64[p2] = p4
-                    goto .chk_sz_reload
-                end
-                goto .chk_sz
-            end
-            goto .chk_mem
+			// Optional short/near/far
+			if t0 == kyogre.TOK_IDENT then
+				a2 = mem64[r0 + kyogre.TK_TEXT]
+				mem64[stack + frame.txt] = a2
+				a0 = a2
+				addr.near @a1, .brhint_tbl
+				invoke lookup_tbl_ci
+				if r0 ~= 0 then
+					t1 = mem64[stack + frame.cur_op]
+					mem64[t1 + XO_BRHINT] = r1
+					p4 += 1
+					mem64[p2] = p4
+					goto .chk_sz_reload
+				end
+				goto .chk_sz
+			end
+			goto .chk_mem
 
-        .chk_sz_reload:
-            if p4 >=s p1 then
-                goto .err_mnem
-            end
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_KIND]
-            if t0 ~= kyogre.TOK_IDENT then
-                goto .chk_mem
-            end
-            a2 = mem64[r0 + kyogre.TK_TEXT]
-            mem64[stack + frame.txt] = a2
-        .chk_sz:
-            a0 = mem64[stack + frame.txt]
-            addr.near @a1, .szhint_tbl
-            invoke lookup_tbl_ci
-            if r0 == 0 then
-                goto .chk_mem
-            end
-            t1 = mem64[stack + frame.cur_op]
-            mem64[t1 + XO_SZHINT] = r1
-            p4 += 1
-            mem64[p2] = p4
+			.chk_sz_reload:
+			if p4 >=s p1 then
+				goto .err_mnem
+			end
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_KIND]
+			if t0 ~= kyogre.TOK_IDENT then
+				goto .chk_mem
+			end
+			a2 = mem64[r0 + kyogre.TK_TEXT]
+			mem64[stack + frame.txt] = a2
+			.chk_sz:
+			a0 = mem64[stack + frame.txt]
+			addr.near @a1, .szhint_tbl
+			invoke lookup_tbl_ci
+			if r0 == 0 then
+				goto .chk_mem
+			end
+			t1 = mem64[stack + frame.cur_op]
+			mem64[t1 + XO_SZHINT] = r1
+			p4 += 1
+			mem64[p2] = p4
 
-        .chk_mem:
-            p4 = mem64[p2]
-            if p4 >=s p1 then
-                goto .err_mnem
-            end
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_KIND]
-            if t0 == kyogre.TOK_LBRACKET then
-                a0 = p0
-                a1 = p1
-                a2 = p2
-                a3 = mem64[stack + frame.file]
-                a4 = mem64[stack + frame.cur_op]
-                invoke parse_x86_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                goto .op_nx
-            end
+			.chk_mem:
+			p4 = mem64[p2]
+			if p4 >=s p1 then
+				goto .err_mnem
+			end
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_KIND]
+			if t0 == kyogre.TOK_LBRACKET then
+				a0 = p0
+				a1 = p1
+				a2 = p2
+				a3 = mem64[stack + frame.file]
+				a4 = mem64[stack + frame.cur_op]
+				invoke parse_x86_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				goto .op_nx
+			end
 
-            if t0 ~= kyogre.TOK_IDENT then
-                goto .do_imm
-            end
-            mem64[stack + frame.tok_p] = r0
-            t0 = p4
-            t0 += 1
-            if t0 <s p1 then
-                a0 = p0
-                a1 = t0
-                invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
-                if t0 == kyogre.TOK_DOT then
-                    goto .do_imm
-                end
-            end
-            // Check x87 st(0..7) or bare st
-            t0 = mem64[stack + frame.tok_p]
-            t1 = mem64[t0 + kyogre.TK_TEXT]
-            a2:32 = mem8[t1]
-            a2:32 |= 0x20
-            if a2:32 == 's' then
-                a2:32 = mem8[t1 + 1]
-                a2:32 |= 0x20
-                if a2:32 == 't' then
-                    a2:32 = mem8[t1 + 2]
-                    if a2:32 == 0 then
-                        // Matched "st"; check for "(N)"
-                        t0 = p4
-                        t0 += 3
-                        if t0 <s p1 then
-                            a0 = p0
-                            a1 = p4
-                            a1 += 1
-                            invoke lexer.tok_ptr
-                            t0 = mem64[r0 + kyogre.TK_KIND]
-                            if t0 == kyogre.TOK_LPAREN then
-                                a0 = p0
-                                a1 = p4
-                                a1 += 2
-                                invoke lexer.tok_ptr
-                                t0 = mem64[r0 + kyogre.TK_KIND]
-                                if t0 == kyogre.TOK_INT then
-                                    t1 = mem64[r0 + kyogre.TK_LO]
-                                    if t1 <=u 7 then
-                                        mem64[stack + frame.st_idx] = t1
-                                        a0 = p0
-                                        a1 = p4
-                                        a1 += 3
-                                        invoke lexer.tok_ptr
-                                        t0 = mem64[r0 + kyogre.TK_KIND]
-                                        if t0 == kyogre.TOK_RPAREN then
-                                            a2 = mem64[stack + frame.cur_op]
-                                            t0 = XOP_REG
-                                            mem64[a2 + XO_KIND] = t0
-                                            t0 = XR_ST
-                                            mem64[a2 + XO_RCLS] = t0
-                                            t0 = mem64[stack + frame.st_idx]
-                                            mem64[a2 + XO_RNUM] = t0
-                                            p4 += 4
-                                            mem64[p2] = p4
-                                            goto .op_nx
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                        a2 = mem64[stack + frame.cur_op]
-                        t0 = XOP_REG
-                        mem64[a2 + XO_KIND] = t0
-                        t0 = XR_ST
-                        mem64[a2 + XO_RCLS] = t0
-                        t0 = 0
-                        mem64[a2 + XO_RNUM] = t0
-                        p4 += 1
-                        mem64[p2] = p4
-                        goto .op_nx
-                    end
-                end
-            end
-            a0 = t1
-            invoke parse_reg
-            if r0 == 0 then
-                goto .do_imm
-            end
-            t1 = mem64[stack + frame.cur_op]
-            t0 = XOP_REG
-            mem64[t1 + XO_KIND] = t0
-            mem64[t1 + XO_RCLS] = r0
-            mem64[t1 + XO_RNUM] = r1
-            p4 += 1
-            mem64[p2] = p4
-            goto .op_nx
+			if t0 ~= kyogre.TOK_IDENT then
+				goto .do_imm
+			end
+			mem64[stack + frame.tok_p] = r0
+			t0 = p4
+			t0 += 1
+			if t0 <s p1 then
+				a0 = p0
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 == kyogre.TOK_DOT then
+					goto .do_imm
+				end
+			end
+			// Check x87 st(0..7) or bare st
+			t0 = mem64[stack + frame.tok_p]
+			t1 = mem64[t0 + kyogre.TK_TEXT]
+			a2:32 = mem8[t1]
+			a2:32 |= 0x20
+			if a2:32 == 's' then
+				a2:32 = mem8[t1 + 1]
+				a2:32 |= 0x20
+				if a2:32 == 't' then
+					a2:32 = mem8[t1 + 2]
+					if a2:32 == 0 then
+						// Matched "st"; check for "(N)"
+						t0 = p4
+						t0 += 3
+						if t0 <s p1 then
+							a0 = p0
+							a1 = p4
+							a1 += 1
+							invoke lexer.tok_ptr
+							t0 = mem64[r0 + kyogre.TK_KIND]
+							if t0 == kyogre.TOK_LPAREN then
+								a0 = p0
+								a1 = p4
+								a1 += 2
+								invoke lexer.tok_ptr
+								t0 = mem64[r0 + kyogre.TK_KIND]
+								if t0 == kyogre.TOK_INT then
+									t1 = mem64[r0 + kyogre.TK_LO]
+									if t1 <=u 7 then
+										mem64[stack + frame.st_idx] = t1
+										a0 = p0
+										a1 = p4
+										a1 += 3
+										invoke lexer.tok_ptr
+										t0 = mem64[r0 + kyogre.TK_KIND]
+										if t0 == kyogre.TOK_RPAREN then
+											a2 = mem64[stack + frame.cur_op]
+											t0 = XOP_REG
+											mem64[a2 + XO_KIND] = t0
+											t0 = XR_ST
+											mem64[a2 + XO_RCLS] = t0
+											t0 = mem64[stack + frame.st_idx]
+											mem64[a2 + XO_RNUM] = t0
+											p4 += 4
+											mem64[p2] = p4
+											goto .op_nx
+										end
+									end
+								end
+							end
+						end
+						a2 = mem64[stack + frame.cur_op]
+						t0 = XOP_REG
+						mem64[a2 + XO_KIND] = t0
+						t0 = XR_ST
+						mem64[a2 + XO_RCLS] = t0
+						t0 = 0
+						mem64[a2 + XO_RNUM] = t0
+						p4 += 1
+						mem64[p2] = p4
+						goto .op_nx
+					end
+				end
+			end
+			a0 = t1
+			invoke parse_reg
+			if r0 == 0 then
+				goto .do_imm
+			end
+			t1 = mem64[stack + frame.cur_op]
+			t0 = XOP_REG
+			mem64[t1 + XO_KIND] = t0
+			mem64[t1 + XO_RCLS] = r0
+			mem64[t1 + XO_RNUM] = r1
+			p4 += 1
+			mem64[p2] = p4
+			goto .op_nx
 
-        .do_imm:
-            a0 = p0
-            a1 = p1
-            a2 = p2
-            a3 = mem64[stack + frame.file]
-            invoke expr.parse
-            if r0 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.txt] = r0 // first expr*
-            p4 = mem64[p2]
-            if p4 <s p1 then
-                a0 = p0
-                a1 = p4
-                invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
-                if t0 == kyogre.TOK_COLON then
-                    // Far pointer seg:off
-                    p4 += 1
-                    mem64[p2] = p4
-                    a0 = p0
-                    a1 = p1
-                    a2 = p2
-                    a3 = mem64[stack + frame.file]
-                    invoke expr.parse
-                    if r0 == 0 then
-                        goto .fail
-                    end
-                    a2 = mem64[stack + frame.cur_op]
-                    t0 = XOP_FAR_PTR
-                    mem64[a2 + XO_KIND] = t0
-                    t1 = mem64[stack + frame.txt]
-                    mem64[a2 + XO_BASE_CLS] = t1
-                    mem64[a2 + XO_BASE_NUM] = r0
-                    goto .op_nx
-                end
-            end
-            a2 = mem64[stack + frame.cur_op]
-            t0 = XOP_IMM
-            mem64[a2 + XO_KIND] = t0
-            t1 = mem64[stack + frame.txt]
-            mem64[a2 + XO_BASE_CLS] = t1
+			.do_imm:
+			a0 = p0
+			a1 = p1
+			a2 = p2
+			a3 = mem64[stack + frame.file]
+			invoke expr.parse
+			if r0 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.txt] = r0 // first expr*
+			p4 = mem64[p2]
+			if p4 <s p1 then
+				a0 = p0
+				a1 = p4
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 == kyogre.TOK_COLON then
+					// Far pointer seg:off
+					p4 += 1
+					mem64[p2] = p4
+					a0 = p0
+					a1 = p1
+					a2 = p2
+					a3 = mem64[stack + frame.file]
+					invoke expr.parse
+					if r0 == 0 then
+						goto .fail
+					end
+					a2 = mem64[stack + frame.cur_op]
+					t0 = XOP_FAR_PTR
+					mem64[a2 + XO_KIND] = t0
+					t1 = mem64[stack + frame.txt]
+					mem64[a2 + XO_BASE_CLS] = t1
+					mem64[a2 + XO_BASE_NUM] = r0
+					goto .op_nx
+				end
+			end
+			a2 = mem64[stack + frame.cur_op]
+			t0 = XOP_IMM
+			mem64[a2 + XO_KIND] = t0
+			t1 = mem64[stack + frame.txt]
+			mem64[a2 + XO_BASE_CLS] = t1
 
-        .op_nx:
-            t1 = mem64[stack + frame.nops]
-            t1 += 1
-            mem64[stack + frame.nops] = t1
-            p4 = mem64[p2]
-            if p4 >=s p1 then
-                goto .ops_done
-            end
-            a0 = p0
-            a1 = p4
-            invoke lexer.tok_ptr
-            t0 = mem64[r0 + kyogre.TK_KIND]
-            if t0 ~= kyogre.TOK_COMMA then
-                goto .ops_done
-            end
-            p4 += 1
-            mem64[p2] = p4
-            goto .op_loop
+			.op_nx:
+			t1 = mem64[stack + frame.nops]
+			t1 += 1
+			mem64[stack + frame.nops] = t1
+			p4 = mem64[p2]
+			if p4 >=s p1 then
+				goto .ops_done
+			end
+			a0 = p0
+			a1 = p4
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + kyogre.TK_KIND]
+			if t0 ~= kyogre.TOK_COMMA then
+				goto .ops_done
+			end
+			p4 += 1
+			mem64[p2] = p4
+			goto .op_loop
 
-        .ops_done:
-            t1 = mem64[stack + frame.nops]
-            mem64[p3 + XI_NOPS] = t1
-            r0 = p3
-            goto .ret
+			.ops_done:
+			t1 = mem64[stack + frame.nops]
+			mem64[p3 + XI_NOPS] = t1
+			r0 = p3
+			goto .ret
 
-        .err_mnem:
-            a0 = mem64[stack + frame.file]
-            a1 = mem64[p3 + XI_LINE]
-            addr.near @a2, .m_badins
-            invoke sys.diag_err
-        .fail:
-            r0 = 0
-        .ret:
-        end
-        ret
-    end
+			.err_mnem:
+			a0 = mem64[stack + frame.file]
+			a1 = mem64[p3 + XI_LINE]
+			addr.near @a2, .m_badins
+			invoke sys.diag_err
+			.fail:
+			r0 = 0
+			.ret:
+		end
+		ret
+	end
 
 .p_lock:  byte "lock",0
 .p_rep:   byte "rep",0
@@ -1843,1467 +1843,1467 @@ parse_insn:
 .m_badins:  byte "malformed x86 instruction", 0
 align 8
 .pfx_tbl:
-    qword .p_lock,  (XI_LOCK << 8) | 1,  .p_rep,   (XI_REP << 8) | 1
-    qword .p_repe,  (XI_REP  << 8) | 1,  .p_repz,  (XI_REP << 8) | 1
-    qword .p_repne, (XI_REP  << 8) | 2,  .p_repnz, (XI_REP << 8) | 2
-    qword .p_a16,   (XI_ASZ  << 8) | 16, .p_a32,   (XI_ASZ << 8) | 32
-    qword .p_a64,   (XI_ASZ  << 8) | 64, .p_o16,   (XI_OSZ << 8) | 16
-    qword .p_o32,   (XI_OSZ  << 8) | 32, .p_o64,   (XI_OSZ << 8) | 64
-    qword 0, 0
+	qword .p_lock,  (XI_LOCK << 8) | 1,  .p_rep,   (XI_REP << 8) | 1
+	qword .p_repe,  (XI_REP  << 8) | 1,  .p_repz,  (XI_REP << 8) | 1
+	qword .p_repne, (XI_REP  << 8) | 2,  .p_repnz, (XI_REP << 8) | 2
+	qword .p_a16,   (XI_ASZ  << 8) | 16, .p_a32,   (XI_ASZ << 8) | 32
+	qword .p_a64,   (XI_ASZ  << 8) | 64, .p_o16,   (XI_OSZ << 8) | 16
+	qword .p_o32,   (XI_OSZ  << 8) | 32, .p_o64,   (XI_OSZ << 8) | 64
+	qword 0, 0
 .brhint_tbl:
-    qword .p_short, XBR_SHORT, .p_near, XBR_NEAR, .p_far, XBR_FAR, 0, 0
+	qword .p_short, XBR_SHORT, .p_near, XBR_NEAR, .p_far, XBR_FAR, 0, 0
 .szhint_tbl:
-    qword .p_byte, 1, .p_word, 2, .p_dword, 4, .p_fword, 6, .p_qword, 8, .p_tword, 10
-    qword .p_oword, 16, .p_xmmword, 16, .p_yword, 32, .p_ymmword, 32
-    qword .p_zword, 64, .p_zmmword, 64, 0, 0
+	qword .p_byte, 1, .p_word, 2, .p_dword, 4, .p_fword, 6, .p_qword, 8, .p_tword, 10
+	qword .p_oword, 16, .p_xmmword, 16, .p_yword, 32, .p_ymmword, 32
+	qword .p_zword, 64, .p_zmmword, 64, 0, 0
 
 align 4
 // ---- Candidate Builder & Tie-Breaker ----
 
 // cand_consider(arg0=best*, arg1=cand*)
 cand_consider:
-    do
-        let best @ abi.arg0, cand @ abi.arg1
-        let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-        let t0 @ abi.t0, t1 @ abi.t1
-        a2:32 = mem8[cand + XC_VALID]
-        if a2:32 == 0 then
-            ret
-        end
-        a3:32 = mem8[best + XC_VALID]
-        if a3:32 == 0 then
-            goto .copy
-        end
-        a2:32 = mem8[cand + XC_LEN]
-        a3:32 = mem8[best + XC_LEN]
-        if a2:32 <u a3:32 then
-            goto .copy
-        end
-        if a2:32 >u a3:32 then
-            ret
-        end
-        // Tie: lexicographic compare
-        a4 = 0
-        a5 = cand
-        a5 += XC_BYTES
-        a3 = best
-        a3 += XC_BYTES
-        while a4 <s a2 do
-            t0:32 = mem8[a5 + a4]
-            t1:32 = mem8[a3 + a4]
-            if t0:32 <u t1:32 then
-                goto .copy
-            end
-            if t0:32 >u t1:32 then
-                ret
-            end
-            a4 += 1
-        end
-        ret
-    .copy:
-        t0 = mem64[cand]
-        mem64[best] = t0
-        t0 = mem64[cand + 8]
-        mem64[best + 8] = t0
-        t0 = mem64[cand + 16]
-        mem64[best + 16] = t0
-        ret
-    end
+	do
+		let best @ abi.arg0, cand @ abi.arg1
+		let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
+		a2:32 = mem8[cand + XC_VALID]
+		if a2:32 == 0 then
+			ret
+		end
+		a3:32 = mem8[best + XC_VALID]
+		if a3:32 == 0 then
+			goto .copy
+		end
+		a2:32 = mem8[cand + XC_LEN]
+		a3:32 = mem8[best + XC_LEN]
+		if a2:32 <u a3:32 then
+			goto .copy
+		end
+		if a2:32 >u a3:32 then
+			ret
+		end
+		// Tie: lexicographic compare
+		a4 = 0
+		a5 = cand
+		a5 += XC_BYTES
+		a3 = best
+		a3 += XC_BYTES
+		while a4 <s a2 do
+			t0:32 = mem8[a5 + a4]
+			t1:32 = mem8[a3 + a4]
+			if t0:32 <u t1:32 then
+				goto .copy
+			end
+			if t0:32 >u t1:32 then
+				ret
+			end
+			a4 += 1
+		end
+		ret
+		.copy:
+		t0 = mem64[cand]
+		mem64[best] = t0
+		t0 = mem64[cand + 8]
+		mem64[best + 8] = t0
+		t0 = mem64[cand + 16]
+		mem64[best + 16] = t0
+		ret
+	end
 
 // build_cand(arg0=EmitSpec*, arg1=X86Cand*) -> ret0=ok(1/0)
 build_cand:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
 
-        // Fast frameless path: a0=es, a1=out, a2=out+XC_BYTES (advancing cursor)
-        t0 = 0
-        mem64[a1] = t0
-        a2 = a1
-        a2 += XC_BYTES
-        a3 = mem64[a0 + ES_REX]         // rex
-        t0 = a3
-        t0 &= 0x300                     // bit 8=use_vex, bit 9=use_evex
-        if t0 ~= 0 then
-            goto .vex_evex
-        end
+		// Fast frameless path: a0=es, a1=out, a2=out+XC_BYTES (advancing cursor)
+		t0 = 0
+		mem64[a1] = t0
+		a2 = a1
+		a2 += XC_BYTES
+		a3 = mem64[a0 + ES_REX]         // rex
+		t0 = a3
+		t0 &= 0x300                     // bit 8=use_vex, bit 9=use_evex
+		if t0 ~= 0 then
+			goto .vex_evex
+		end
 
-        // Legacy + REX prefixes
-        a4 = a3
-        a4 &= 0x1f                      // need_rex = W|R|X|B|force
-        if a4 ~= 0 then
-            t0 = mem64[a0 + ES_MBITS]
-            if t0 ~= 64 then
-                r0 = 0
-                ret
-            end
-            t0 = a3
-            t0 &= 0x20                  // forbid_rex (ah/ch/dh/bh)
-            if t0 ~= 0 then
-                r0 = 0
-                ret
-            end
-        end
-        a5 = mem64[a0 + ES_PFX]
-        if a5 ~= 0 then
-            t0 = a5
-            t0 >>= 1
-            t0 &= 3
-            if t0 == 1 then
-                t1:32 = 0xf3
-                mem8[a2] = t1:32
-                a2 += 1
-            else
-                if t0 == 2 then
-                    t1:32 = 0xf2
-                    mem8[a2] = t1:32
-                    a2 += 1
-                end
-            end
-            // Segment override
-            t0 = a5
-            t0 >>= 16
-            t0 &= 255
-            if t0 ~= 0 then
-                t0 -= 1
-                addr.near @t1, .seg_bytes
-                t0:32 = mem8[t1 + t0]
-                mem8[a2] = t0:32
-                a2 += 1
-            end
-            // 67 prefix
-            t0 = a5
-            t0 &= 0x10
-            if t0 ~= 0 then
-                t1:32 = 0x67
-                mem8[a2] = t1:32
-                a2 += 1
-            end
-            // 66 prefix
-            t0 = a5
-            t0 &= 8
-            if t0 ~= 0 then
-                t1:32 = 0x66
-                mem8[a2] = t1:32
-                a2 += 1
-            end
-            // LOCK prefix
-            t0 = a5
-            t0 &= 1
-            if t0 ~= 0 then
-                t1:32 = 0xf0
-                mem8[a2] = t1:32
-                a2 += 1
-            end
-            // Mandatory prefix
-            t0 = a5
-            t0 >>= 8
-            t0 &= 255
-            if t0 ~= 0 then
-                mem8[a2] = t0:32
-                a2 += 1
-            end
-        end
-        // REX
-        if a4 ~= 0 then
-            a3 &= 15
-            a3 |= 0x40
-            mem8[a2] = a3:32
-            a2 += 1
-        end
+		// Legacy + REX prefixes
+		a4 = a3
+		a4 &= 0x1f                      // need_rex = W|R|X|B|force
+		if a4 ~= 0 then
+			t0 = mem64[a0 + ES_MBITS]
+			if t0 ~= 64 then
+				r0 = 0
+				ret
+			end
+			t0 = a3
+			t0 &= 0x20                  // forbid_rex (ah/ch/dh/bh)
+			if t0 ~= 0 then
+				r0 = 0
+				ret
+			end
+		end
+		a5 = mem64[a0 + ES_PFX]
+		if a5 ~= 0 then
+			t0 = a5
+			t0 >>= 1
+			t0 &= 3
+			if t0 == 1 then
+				t1:32 = 0xf3
+				mem8[a2] = t1:32
+				a2 += 1
+			else
+				if t0 == 2 then
+					t1:32 = 0xf2
+					mem8[a2] = t1:32
+					a2 += 1
+				end
+			end
+			// Segment override
+			t0 = a5
+			t0 >>= 16
+			t0 &= 255
+			if t0 ~= 0 then
+				t0 -= 1
+				addr.near @t1, .seg_bytes
+				t0:32 = mem8[t1 + t0]
+				mem8[a2] = t0:32
+				a2 += 1
+			end
+			// 67 prefix
+			t0 = a5
+			t0 &= 0x10
+			if t0 ~= 0 then
+				t1:32 = 0x67
+				mem8[a2] = t1:32
+				a2 += 1
+			end
+			// 66 prefix
+			t0 = a5
+			t0 &= 8
+			if t0 ~= 0 then
+				t1:32 = 0x66
+				mem8[a2] = t1:32
+				a2 += 1
+			end
+			// LOCK prefix
+			t0 = a5
+			t0 &= 1
+			if t0 ~= 0 then
+				t1:32 = 0xf0
+				mem8[a2] = t1:32
+				a2 += 1
+			end
+			// Mandatory prefix
+			t0 = a5
+			t0 >>= 8
+			t0 &= 255
+			if t0 ~= 0 then
+				mem8[a2] = t0:32
+				a2 += 1
+			end
+		end
+		// REX
+		if a4 ~= 0 then
+			a3 &= 15
+			a3 |= 0x40
+			mem8[a2] = a3:32
+			a2 += 1
+		end
 
-    .emit_op:
-        a3 = mem64[a0 + ES_OPLEN]
-        a4 = mem64[a0 + ES_OP0]
-        if a3 == 1 then
-            mem8[a2] = a4:32
-            a2 += 1
-        else
-            if a3 == 2 then
-                mem16[a2] = a4:32
-                a2 += 2
-            else
-                if a3 == 3 then
-                    mem16[a2] = a4:32
-                    a4 >>= 16
-                    mem8[a2 + 2] = a4:32
-                    a2 += 3
-                else
-                    a5 = 0
-                    while a5 <s a3 do
-                        mem8[a2] = a4:32
-                        a2 += 1
-                        a4 >>= 8
-                        a5 += 1
-                    end
-                end
-            end
-        end
+		.emit_op:
+		a3 = mem64[a0 + ES_OPLEN]
+		a4 = mem64[a0 + ES_OP0]
+		if a3 == 1 then
+			mem8[a2] = a4:32
+			a2 += 1
+		else
+			if a3 == 2 then
+				mem16[a2] = a4:32
+				a2 += 2
+			else
+				if a3 == 3 then
+					mem16[a2] = a4:32
+					a4 >>= 16
+					mem8[a2 + 2] = a4:32
+					a2 += 3
+				else
+					a5 = 0
+					while a5 <s a3 do
+						mem8[a2] = a4:32
+						a2 += 1
+						a4 >>= 8
+						a5 += 1
+					end
+				end
+			end
+		end
 
-        // ModRM + SIB
-        a3 = mem64[a0 + ES_MODRM]
-        t0 = a3
-        t0 &= 1
-        if t0 == 0 then
-            goto .emit_imm
-        end
-        a4 = a3
-        a4 >>= 8
-        a4 &= 3
-        a4 <<= 6
-        a5 = a3
-        a5 >>= 16
-        a5 &= 7
-        a5 <<= 3
-        a4 |= a5
-        a5 = a3
-        a5 >>= 24
-        a5 &= 7
-        a4 |= a5
-        mem8[a2] = a4:32
-        a2 += 1
-        t0 = a3
-        t0 >>= 32
-        t0 &= 1
-        if t0 ~= 0 then
-            a3 >>= 40
-            mem8[a2] = a3:32
-            a2 += 1
-        end
+		// ModRM + SIB
+		a3 = mem64[a0 + ES_MODRM]
+		t0 = a3
+		t0 &= 1
+		if t0 == 0 then
+			goto .emit_imm
+		end
+		a4 = a3
+		a4 >>= 8
+		a4 &= 3
+		a4 <<= 6
+		a5 = a3
+		a5 >>= 16
+		a5 &= 7
+		a5 <<= 3
+		a4 |= a5
+		a5 = a3
+		a5 >>= 24
+		a5 &= 7
+		a4 |= a5
+		mem8[a2] = a4:32
+		a2 += 1
+		t0 = a3
+		t0 >>= 32
+		t0 &= 1
+		if t0 ~= 0 then
+			a3 >>= 40
+			mem8[a2] = a3:32
+			a2 += 1
+		end
 
-        // Displacement
-        a3 = mem64[a0 + ES_DBYTES]
-        if a3 == 0 then
-            goto .emit_imm
-        end
-        a4 = mem64[a0 + ES_DISPU32]
-        t0 = mem64[state + kyogre.ST_TMP_BUF]
-        a5 = mem64[t0 + XR_DREL_OFF]
-        t1 = a5
-        t1 &= 1
-        if t1 ~= 0 then
-            a4 = 0
-            t1:32 = 1
-            mem8[a1 + XC_RL_H] = t1:32
-            t1 = a2
-            t1 -= a1
-            t1 -= XC_BYTES
-            mem8[a1 + XC_RL_O] = t1:32
-            t1 = a5
-            t1 >>= 8
-            mem8[a1 + XC_RL_T] = t1:32
-            t1 = a5
-            t1 >>= 16
-            mem16[a1 + XC_RL_S] = t1:32
-            t1 = a5
-            t1 &= 2
-            if t1 ~= 0 then
-                t1 = mem64[a0 + ES_IBYTES]
-                t0 = mem64[a0 + ES_I2BYTES]
-                t1 += t0
-                t1 += a3
-                t1 = -t1
-            else
-                t1 = 0
-            end
-            mem8[a1 + XC_RL_A] = t1:32
-        else
-            t0 = mem64[a0 + ES_RIPREL]
-            if t0 ~= 0 then
-                t0 = mem64[a0 + ES_UNRES]
-                if t0 ~= 0 then
-                    a4 = 0
-                else
-                    t1 = mem64[a0 + ES_IBYTES]
-                    t0 = mem64[a0 + ES_I2BYTES]
-                    t1 += t0
-                    t0 = a2
-                    t0 -= a1
-                    t0 -= XC_BYTES
-                    t1 += t0
-                    t1 += 4
-                    t0 = mem64[a0 + ES_ADDR]
-                    t1 += t0
-                    a4 = mem64[a0 + ES_RIPTGT]
-                    a4 -= t1
-                end
-            end
-        end
-        if a3 == 1 then
-            mem8[a2] = a4:32
-            a2 += 1
-        else
-            if a3 == 4 then
-                mem32[a2] = a4:32
-                a2 += 4
-            else
-                if a3 == 2 then
-                    mem16[a2] = a4:32
-                    a2 += 2
-                else
-                    a5 = 0
-                    while a5 <s a3 do
-                        mem8[a2] = a4:32
-                        a2 += 1
-                        a4 >>= 8
-                        a5 += 1
-                    end
-                end
-            end
-        end
+		// Displacement
+		a3 = mem64[a0 + ES_DBYTES]
+		if a3 == 0 then
+			goto .emit_imm
+		end
+		a4 = mem64[a0 + ES_DISPU32]
+		t0 = mem64[state + kyogre.ST_TMP_BUF]
+		a5 = mem64[t0 + XR_DREL_OFF]
+		t1 = a5
+		t1 &= 1
+		if t1 ~= 0 then
+			a4 = 0
+			t1:32 = 1
+			mem8[a1 + XC_RL_H] = t1:32
+			t1 = a2
+			t1 -= a1
+			t1 -= XC_BYTES
+			mem8[a1 + XC_RL_O] = t1:32
+			t1 = a5
+			t1 >>= 8
+			mem8[a1 + XC_RL_T] = t1:32
+			t1 = a5
+			t1 >>= 16
+			mem16[a1 + XC_RL_S] = t1:32
+			t1 = a5
+			t1 &= 2
+			if t1 ~= 0 then
+				t1 = mem64[a0 + ES_IBYTES]
+				t0 = mem64[a0 + ES_I2BYTES]
+				t1 += t0
+				t1 += a3
+				t1 = -t1
+			else
+				t1 = 0
+			end
+			mem8[a1 + XC_RL_A] = t1:32
+		else
+			t0 = mem64[a0 + ES_RIPREL]
+			if t0 ~= 0 then
+				t0 = mem64[a0 + ES_UNRES]
+				if t0 ~= 0 then
+					a4 = 0
+				else
+					t1 = mem64[a0 + ES_IBYTES]
+					t0 = mem64[a0 + ES_I2BYTES]
+					t1 += t0
+					t0 = a2
+					t0 -= a1
+					t0 -= XC_BYTES
+					t1 += t0
+					t1 += 4
+					t0 = mem64[a0 + ES_ADDR]
+					t1 += t0
+					a4 = mem64[a0 + ES_RIPTGT]
+					a4 -= t1
+				end
+			end
+		end
+		if a3 == 1 then
+			mem8[a2] = a4:32
+			a2 += 1
+		else
+			if a3 == 4 then
+				mem32[a2] = a4:32
+				a2 += 4
+			else
+				if a3 == 2 then
+					mem16[a2] = a4:32
+					a2 += 2
+				else
+					a5 = 0
+					while a5 <s a3 do
+						mem8[a2] = a4:32
+						a2 += 1
+						a4 >>= 8
+						a5 += 1
+					end
+				end
+			end
+		end
 
-    .emit_imm:
-        a3 = mem64[a0 + ES_IBYTES]
-        if a3 == 0 then
-            goto .chk_imm2
-        end
-        a4 = mem64[a0 + ES_IVAL]
-        t0 = mem64[state + kyogre.ST_TMP_BUF]
-        a5 = mem64[t0 + XR_IREL_OFF]
-        t1 = a5
-        t1 &= 1
-        if t1 ~= 0 then
-            a4 = 0
-            t1:32 = 1
-            mem8[a1 + XC_RL_H] = t1:32
-            t1 = a2
-            t1 -= a1
-            t1 -= XC_BYTES
-            mem8[a1 + XC_RL_O] = t1:32
-            t1 = a5
-            t1 >>= 8
-            mem8[a1 + XC_RL_T] = t1:32
-            t1 = a5
-            t1 >>= 16
-            mem16[a1 + XC_RL_S] = t1:32
-            t1 = a5
-            t1 &= 2
-            if t1 ~= 0 then
-                t1 = mem64[a0 + ES_I2BYTES]
-                t1 += a3
-                t1 = -t1
-            else
-                t1 = 0
-            end
-            mem8[a1 + XC_RL_A] = t1:32
-        end
-        if a3 == 1 then
-            mem8[a2] = a4:32
-            a2 += 1
-        else
-            if a3 == 4 then
-                mem32[a2] = a4:32
-                a2 += 4
-            else
-                if a3 == 8 then
-                    mem64[a2] = a4
-                    a2 += 8
-                else
-                    if a3 == 2 then
-                        mem16[a2] = a4:32
-                        a2 += 2
-                    else
-                        a5 = 0
-                        while a5 <s a3 do
-                            mem8[a2] = a4:32
-                            a2 += 1
-                            a4 >>= 8
-                            a5 += 1
-                        end
-                    end
-                end
-            end
-        end
+		.emit_imm:
+		a3 = mem64[a0 + ES_IBYTES]
+		if a3 == 0 then
+			goto .chk_imm2
+		end
+		a4 = mem64[a0 + ES_IVAL]
+		t0 = mem64[state + kyogre.ST_TMP_BUF]
+		a5 = mem64[t0 + XR_IREL_OFF]
+		t1 = a5
+		t1 &= 1
+		if t1 ~= 0 then
+			a4 = 0
+			t1:32 = 1
+			mem8[a1 + XC_RL_H] = t1:32
+			t1 = a2
+			t1 -= a1
+			t1 -= XC_BYTES
+			mem8[a1 + XC_RL_O] = t1:32
+			t1 = a5
+			t1 >>= 8
+			mem8[a1 + XC_RL_T] = t1:32
+			t1 = a5
+			t1 >>= 16
+			mem16[a1 + XC_RL_S] = t1:32
+			t1 = a5
+			t1 &= 2
+			if t1 ~= 0 then
+				t1 = mem64[a0 + ES_I2BYTES]
+				t1 += a3
+				t1 = -t1
+			else
+				t1 = 0
+			end
+			mem8[a1 + XC_RL_A] = t1:32
+		end
+		if a3 == 1 then
+			mem8[a2] = a4:32
+			a2 += 1
+		else
+			if a3 == 4 then
+				mem32[a2] = a4:32
+				a2 += 4
+			else
+				if a3 == 8 then
+					mem64[a2] = a4
+					a2 += 8
+				else
+					if a3 == 2 then
+						mem16[a2] = a4:32
+						a2 += 2
+					else
+						a5 = 0
+						while a5 <s a3 do
+							mem8[a2] = a4:32
+							a2 += 1
+							a4 >>= 8
+							a5 += 1
+						end
+					end
+				end
+			end
+		end
 
-    .chk_imm2:
-        a3 = mem64[a0 + ES_I2BYTES]
-        if a3 ~= 0 then
-            a4 = mem64[a0 + ES_I2VAL]
-            a5 = 0
-            while a5 <s a3 do
-                mem8[a2] = a4:32
-                a2 += 1
-                a4 >>= 8
-                a5 += 1
-            end
-        end
+		.chk_imm2:
+		a3 = mem64[a0 + ES_I2BYTES]
+		if a3 ~= 0 then
+			a4 = mem64[a0 + ES_I2VAL]
+			a5 = 0
+			while a5 <s a3 do
+				mem8[a2] = a4:32
+				a2 += 1
+				a4 >>= 8
+				a5 += 1
+			end
+		end
 
-        t0:32 = 1
-        mem8[a1 + XC_VALID] = t0:32
-        a2 -= a1
-        a2 -= XC_BYTES
-        mem8[a1 + XC_LEN] = a2:32
-        r0 = 1
-        ret
+		t0:32 = 1
+		mem8[a1 + XC_VALID] = t0:32
+		a2 -= a1
+		a2 -= XC_BYTES
+		mem8[a1 + XC_LEN] = a2:32
+		r0 = 1
+		ret
 
-    .vex_evex:
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4
-            p0 = a0                     // es
-            p1 = a1                     // out
-            p2 = a2                     // bytes*
-            p3 = 0                      // len = 0
-            p4 = a3                     // rex
-            a2 = mem64[p0 + ES_PFX]     // pfx
+		.vex_evex:
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4
+			p0 = a0                     // es
+			p1 = a1                     // out
+			p2 = a2                     // bytes*
+			p3 = 0                      // len = 0
+			p4 = a3                     // rex
+			a2 = mem64[p0 + ES_PFX]     // pfx
 
-            t0 = p4
-            t0 &= 0x200                 // bit 9 = use_evex
-            if t0 ~= 0 then
-                goto .emit_evex
-            end
+			t0 = p4
+			t0 &= 0x200                 // bit 9 = use_evex
+			if t0 ~= 0 then
+				goto .emit_evex
+			end
 
-            // ---- VEX Prefix Emission ----
-            t0 = mem64[p0 + ES_MBITS]
-            if t0 ~= 64 then
-                t1 = p4
-                t1 &= 7                 // R/X/B require 64-bit
-                if t1 ~= 0 then
-                    goto .vex_fail
-                end
-                t1 = p4
-                t1 >>= 24
-                t1 &= 15
-                if t1 >=s 8 then
-                    goto .vex_fail
-                end
-            end
-            // Segment override before VEX
-            t0 = a2
-            t0 >>= 16
-            t0 &= 255
-            if t0 ~= 0 then
-                t0 -= 1
-                addr.near @t1, .seg_bytes
-                a3:32 = mem8[t1 + t0]
-                mem8[p2 + p3] = a3:32
-                p3 += 1
-            end
-            t0 = a2
-            t0 &= 0x10                  // bit 4 = 67
-            if t0 ~= 0 then
-                a3:32 = 0x67
-                mem8[p2 + p3] = a3:32
-                p3 += 1
-            end
-            // Unpack VEX fields: B(a0), X(a1), ~R(a3), map(a4), pp(a5), L(t0), W(t1), ~vvvv(a2)
-            a0 = p4
-            a0 &= 1                     // B
-            a1 = p4
-            a1 >>= 1
-            a1 &= 1                     // X
-            a3 = p4
-            a3 >>= 2
-            a3 &= 1
-            a3 ~= 1                     // ~R
-            a4 = p4
-            a4 >>= 12
-            a4 &= 31                    // map
-            a5 = p4
-            a5 >>= 18
-            a5 &= 3                     // pp
-            t0 = p4
-            t0 >>= 20
-            t0 &= 1                     // L
-            t1 = p4
-            t1 >>= 21
-            t1 &= 1                     // W
-            a2 = p4
-            a2 >>= 24
-            a2 &= 15
-            a2 ~= 15                    // ~vvvv
-            // 2-byte VEX (C5) when map==1 && W==0 && X==0 && B==0
-            if a4 == 1 then
-                if t1 == 0 then
-                    if a1 == 0 then
-                        if a0 == 0 then
-                            a0:32 = 0xc5
-                            mem8[p2 + p3] = a0:32
-                            p3 += 1
-                            a3 <<= 7
-                            a2 <<= 3
-                            t0 <<= 2
-                            a3 |= a2
-                            a3 |= t0
-                            a3 |= a5
-                            mem8[p2 + p3] = a3:32
-                            p3 += 1
-                            goto .vex_ok
-                        end
-                    end
-                end
-            end
-            // 3-byte VEX (C4)
-            a1 ~= 1                     // ~X
-            a0 ~= 1                     // ~B
-            a3 <<= 7
-            a1 <<= 6
-            a0 <<= 5
-            a3 |= a1
-            a3 |= a0
-            a3 |= a4
-            a0:32 = 0xc4
-            mem8[p2 + p3] = a0:32
-            p3 += 1
-            mem8[p2 + p3] = a3:32
-            p3 += 1
-            t1 <<= 7
-            a2 <<= 3
-            t0 <<= 2
-            t1 |= a2
-            t1 |= t0
-            t1 |= a5
-            mem8[p2 + p3] = t1:32
-            p3 += 1
-            goto .vex_ok
+			// ---- VEX Prefix Emission ----
+			t0 = mem64[p0 + ES_MBITS]
+			if t0 ~= 64 then
+				t1 = p4
+				t1 &= 7                 // R/X/B require 64-bit
+				if t1 ~= 0 then
+					goto .vex_fail
+				end
+				t1 = p4
+				t1 >>= 24
+				t1 &= 15
+				if t1 >=s 8 then
+					goto .vex_fail
+				end
+			end
+			// Segment override before VEX
+			t0 = a2
+			t0 >>= 16
+			t0 &= 255
+			if t0 ~= 0 then
+				t0 -= 1
+				addr.near @t1, .seg_bytes
+				a3:32 = mem8[t1 + t0]
+				mem8[p2 + p3] = a3:32
+				p3 += 1
+			end
+			t0 = a2
+			t0 &= 0x10                  // bit 4 = 67
+			if t0 ~= 0 then
+				a3:32 = 0x67
+				mem8[p2 + p3] = a3:32
+				p3 += 1
+			end
+			// Unpack VEX fields: B(a0), X(a1), ~R(a3), map(a4), pp(a5), L(t0), W(t1), ~vvvv(a2)
+			a0 = p4
+			a0 &= 1                     // B
+			a1 = p4
+			a1 >>= 1
+			a1 &= 1                     // X
+			a3 = p4
+			a3 >>= 2
+			a3 &= 1
+			a3 ~= 1                     // ~R
+			a4 = p4
+			a4 >>= 12
+			a4 &= 31                    // map
+			a5 = p4
+			a5 >>= 18
+			a5 &= 3                     // pp
+			t0 = p4
+			t0 >>= 20
+			t0 &= 1                     // L
+			t1 = p4
+			t1 >>= 21
+			t1 &= 1                     // W
+			a2 = p4
+			a2 >>= 24
+			a2 &= 15
+			a2 ~= 15                    // ~vvvv
+			// 2-byte VEX (C5) when map==1 && W==0 && X==0 && B==0
+			if a4 == 1 then
+				if t1 == 0 then
+					if a1 == 0 then
+						if a0 == 0 then
+							a0:32 = 0xc5
+							mem8[p2 + p3] = a0:32
+							p3 += 1
+							a3 <<= 7
+							a2 <<= 3
+							t0 <<= 2
+							a3 |= a2
+							a3 |= t0
+							a3 |= a5
+							mem8[p2 + p3] = a3:32
+							p3 += 1
+							goto .vex_ok
+						end
+					end
+				end
+			end
+			// 3-byte VEX (C4)
+			a1 ~= 1                     // ~X
+			a0 ~= 1                     // ~B
+			a3 <<= 7
+			a1 <<= 6
+			a0 <<= 5
+			a3 |= a1
+			a3 |= a0
+			a3 |= a4
+			a0:32 = 0xc4
+			mem8[p2 + p3] = a0:32
+			p3 += 1
+			mem8[p2 + p3] = a3:32
+			p3 += 1
+			t1 <<= 7
+			a2 <<= 3
+			t0 <<= 2
+			t1 |= a2
+			t1 |= t0
+			t1 |= a5
+			mem8[p2 + p3] = t1:32
+			p3 += 1
+			goto .vex_ok
 
-        .emit_evex:
-            // ---- EVEX Prefix Emission ----
-            t0 = mem64[p0 + ES_MBITS]
-            if t0 ~= 64 then
-                goto .vex_fail
-            end
-            // Segment override before EVEX
-            t0 = a2
-            t0 >>= 16
-            t0 &= 255
-            if t0 ~= 0 then
-                t0 -= 1
-                addr.near @t1, .seg_bytes
-                a3:32 = mem8[t1 + t0]
-                mem8[p2 + p3] = a3:32
-                p3 += 1
-            end
-            t0 = a2
-            t0 &= 0x10                  // bit 4 = 67
-            if t0 ~= 0 then
-                a3:32 = 0x67
-                mem8[p2 + p3] = a3:32
-                p3 += 1
-            end
-            a3:32 = 0x62
-            mem8[p2 + p3] = a3:32
-            p3 += 1
-            // P0: (~R<<7) | (~X<<6) | (~B<<5) | (~R'<<4) | mm
-            a0 = p4
-            a0 &= 1
-            a0 ~= 1                     // ~B
-            a1 = p4
-            a1 >>= 1
-            a1 &= 1
-            a1 ~= 1                     // ~X
-            a3 = p4
-            a3 >>= 2
-            a3 &= 1
-            a3 ~= 1                     // ~R
-            a4 = p4
-            a4 >>= 6
-            a4 &= 1
-            a4 ~= 1                     // ~R'
-            a5 = p4
-            a5 >>= 12
-            a5 &= 3                     // mm
-            a3 <<= 7
-            a1 <<= 6
-            a0 <<= 5
-            a4 <<= 4
-            a3 |= a1
-            a3 |= a0
-            a3 |= a4
-            a3 |= a5
-            mem8[p2 + p3] = a3:32
-            p3 += 1
-            // P1: (W<<7) | ((~vvvv&15)<<3) | 4 | pp
-            a0 = p4
-            a0 >>= 22
-            a0 &= 1                     // W
-            a1 = p4
-            a1 >>= 24
-            a1 &= 15
-            a1 ~= 15                    // ~vvvv
-            a3 = p4
-            a3 >>= 18
-            a3 &= 3                     // pp
-            a0 <<= 7
-            a1 <<= 3
-            a0 |= a1
-            a0 |= 4
-            a0 |= a3
-            mem8[p2 + p3] = a0:32
-            p3 += 1
-            // P2: (LL<<5) | (~V'<<3) | aaa
-            a0 = p4
-            a0 >>= 20
-            a0 &= 3                     // LL
-            a1 = p4
-            a1 >>= 28
-            a1 &= 1
-            a1 ~= 1                     // ~V'
-            a3 = p4
-            a3 >>= 29
-            a3 &= 7                     // aaa
-            a0 <<= 5
-            a1 <<= 3
-            a0 |= a1
-            a0 |= a3
-            mem8[p2 + p3] = a0:32
-            p3 += 1
-            goto .vex_ok
+			.emit_evex:
+			// ---- EVEX Prefix Emission ----
+			t0 = mem64[p0 + ES_MBITS]
+			if t0 ~= 64 then
+				goto .vex_fail
+			end
+			// Segment override before EVEX
+			t0 = a2
+			t0 >>= 16
+			t0 &= 255
+			if t0 ~= 0 then
+				t0 -= 1
+				addr.near @t1, .seg_bytes
+				a3:32 = mem8[t1 + t0]
+				mem8[p2 + p3] = a3:32
+				p3 += 1
+			end
+			t0 = a2
+			t0 &= 0x10                  // bit 4 = 67
+			if t0 ~= 0 then
+				a3:32 = 0x67
+				mem8[p2 + p3] = a3:32
+				p3 += 1
+			end
+			a3:32 = 0x62
+			mem8[p2 + p3] = a3:32
+			p3 += 1
+			// P0: (~R<<7) | (~X<<6) | (~B<<5) | (~R'<<4) | mm
+			a0 = p4
+			a0 &= 1
+			a0 ~= 1                     // ~B
+			a1 = p4
+			a1 >>= 1
+			a1 &= 1
+			a1 ~= 1                     // ~X
+			a3 = p4
+			a3 >>= 2
+			a3 &= 1
+			a3 ~= 1                     // ~R
+			a4 = p4
+			a4 >>= 6
+			a4 &= 1
+			a4 ~= 1                     // ~R'
+			a5 = p4
+			a5 >>= 12
+			a5 &= 3                     // mm
+			a3 <<= 7
+			a1 <<= 6
+			a0 <<= 5
+			a4 <<= 4
+			a3 |= a1
+			a3 |= a0
+			a3 |= a4
+			a3 |= a5
+			mem8[p2 + p3] = a3:32
+			p3 += 1
+			// P1: (W<<7) | ((~vvvv&15)<<3) | 4 | pp
+			a0 = p4
+			a0 >>= 22
+			a0 &= 1                     // W
+			a1 = p4
+			a1 >>= 24
+			a1 &= 15
+			a1 ~= 15                    // ~vvvv
+			a3 = p4
+			a3 >>= 18
+			a3 &= 3                     // pp
+			a0 <<= 7
+			a1 <<= 3
+			a0 |= a1
+			a0 |= 4
+			a0 |= a3
+			mem8[p2 + p3] = a0:32
+			p3 += 1
+			// P2: (LL<<5) | (~V'<<3) | aaa
+			a0 = p4
+			a0 >>= 20
+			a0 &= 3                     // LL
+			a1 = p4
+			a1 >>= 28
+			a1 &= 1
+			a1 ~= 1                     // ~V'
+			a3 = p4
+			a3 >>= 29
+			a3 &= 7                     // aaa
+			a0 <<= 5
+			a1 <<= 3
+			a0 |= a1
+			a0 |= a3
+			mem8[p2 + p3] = a0:32
+			p3 += 1
+			goto .vex_ok
 
-        .vex_fail:
-            a2 = 0
-            goto .vex_end
-        .vex_ok:
-            a0 = p0
-            a1 = p1
-            a2 = p2
-            a2 += p3
-        .vex_end:
-        end
-        if a2 == 0 then
-            r0 = 0
-            ret
-        end
-        goto .emit_op
-    end
+			.vex_fail:
+			a2 = 0
+			goto .vex_end
+			.vex_ok:
+			a0 = p0
+			a1 = p1
+			a2 = p2
+			a2 += p3
+			.vex_end:
+		end
+		if a2 == 0 then
+			r0 = 0
+			ret
+		end
+		goto .emit_op
+	end
 .seg_bytes: byte 0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65
 
 align 4
 // Public helper: es_init(arg0=es, arg1=insn, arg2=mode_bits)
 es_init:
-    do
-        let es_p @ abi.arg0, insn @ abi.arg1, mbits @ abi.arg2
-        let i @ abi.arg3, z @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1
-        z = 0
-        mem64[es_p + ES_MBITS] = mbits
-        t0 = mem64[state + kyogre.ST_CUR_DOLLAR]
-        mem64[es_p + ES_ADDR] = t0
-        t0 = mem64[state + kyogre.ST_ALLOW_UNRES]
-        mem64[es_p + ES_UNRES] = t0
-        t0 = mem64[insn + XI_LOCK]
-        t1 = mem64[insn + XI_REP]
-        t1 <<= 1
-        t0 |= t1
-        mem64[es_p + ES_PFX] = t0
-        mem64[es_p + 32] = z
-        mem64[es_p + 40] = z
-        mem64[es_p + 48] = z
-        mem64[es_p + 56] = z
-        mem64[es_p + 64] = z
-        mem64[es_p + 72] = z
-        mem64[es_p + 80] = z
-        mem64[es_p + 88] = z
-        mem64[es_p + 96] = z
-        mem64[es_p + 104] = z
-        mem64[es_p + 112] = z
-        mem64[es_p + 120] = z
-        t0 = mem64[state + kyogre.ST_TMP_BUF]
-        mem64[t0 + XR_DREL_OFF] = z
-        mem64[t0 + XR_IREL_OFF] = z
-        ret
-    end
+	do
+		let es_p @ abi.arg0, insn @ abi.arg1, mbits @ abi.arg2
+		let i @ abi.arg3, z @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1
+		z = 0
+		mem64[es_p + ES_MBITS] = mbits
+		t0 = mem64[state + kyogre.ST_CUR_DOLLAR]
+		mem64[es_p + ES_ADDR] = t0
+		t0 = mem64[state + kyogre.ST_ALLOW_UNRES]
+		mem64[es_p + ES_UNRES] = t0
+		t0 = mem64[insn + XI_LOCK]
+		t1 = mem64[insn + XI_REP]
+		t1 <<= 1
+		t0 |= t1
+		mem64[es_p + ES_PFX] = t0
+		mem64[es_p + 32] = z
+		mem64[es_p + 40] = z
+		mem64[es_p + 48] = z
+		mem64[es_p + 56] = z
+		mem64[es_p + 64] = z
+		mem64[es_p + 72] = z
+		mem64[es_p + 80] = z
+		mem64[es_p + 88] = z
+		mem64[es_p + 96] = z
+		mem64[es_p + 104] = z
+		mem64[es_p + 112] = z
+		mem64[es_p + 120] = z
+		t0 = mem64[state + kyogre.ST_TMP_BUF]
+		mem64[t0 + XR_DREL_OFF] = z
+		mem64[t0 + XR_IREL_OFF] = z
+		ret
+	end
 
 // Helper: es_apply_osize(arg0=es, arg1=sz_bytes, arg2=default64)
 es_apply_osize:
-    do
-        let es_p @ abi.arg0, sz @ abi.arg1, def64 @ abi.arg2
-        let mb @ abi.arg3, t0 @ abi.t0
-        mb = mem64[es_p + ES_MBITS]
-        if sz == 2 then
-            if mb ~= 16 then
-                t0 = mem64[es_p + ES_PFX]
-                t0 |= 8                 // 66
-                mem64[es_p + ES_PFX] = t0
-            end
-            ret
-        end
-        if sz == 4 then
-            if mb == 16 then
-                t0 = mem64[es_p + ES_PFX]
-                t0 |= 8                 // 66
-                mem64[es_p + ES_PFX] = t0
-            end
-            ret
-        end
-        if sz == 8 then
-            if def64 == 0 then
-                t0 = mem64[es_p + ES_REX]
-                t0 |= 8                 // REX.W
-                mem64[es_p + ES_REX] = t0
-            end
-        end
-        ret
-    end
+	do
+		let es_p @ abi.arg0, sz @ abi.arg1, def64 @ abi.arg2
+		let mb @ abi.arg3, t0 @ abi.t0
+		mb = mem64[es_p + ES_MBITS]
+		if sz == 2 then
+			if mb ~= 16 then
+				t0 = mem64[es_p + ES_PFX]
+				t0 |= 8                 // 66
+				mem64[es_p + ES_PFX] = t0
+			end
+			ret
+		end
+		if sz == 4 then
+			if mb == 16 then
+				t0 = mem64[es_p + ES_PFX]
+				t0 |= 8                 // 66
+				mem64[es_p + ES_PFX] = t0
+			end
+			ret
+		end
+		if sz == 8 then
+			if def64 == 0 then
+				t0 = mem64[es_p + ES_REX]
+				t0 |= 8                 // REX.W
+				mem64[es_p + ES_REX] = t0
+			end
+		end
+		ret
+	end
 
 // es_apply_rm_reg(arg0=es, arg1=rcls, arg2=rnum)
 es_apply_rm_reg:
-    do
-        let es_p @ abi.arg0, rcls @ abi.arg1, rnum @ abi.arg2
-        let a3 @ abi.arg3, a4 @ abi.arg4, t0 @ abi.t0
-        a3 = mem64[es_p + ES_MODRM]
-        a3 |= 1                         // has_modrm
-        a3 |= 0x300                     // mod=3 (3<<8)
-        a4 = rnum
-        a4 &= 7
-        a4 <<= 24
-        a3 |= a4
-        mem64[es_p + ES_MODRM] = a3
-        a3 = mem64[es_p + ES_REX]
-        if rnum >=s 8 then
-            a3 |= 1                     // REX.B
-        end
-        if rcls == XR_GP64 then
-            t0 = mem64[es_p + ES_MBITS]
-            if t0 ~= 64 then
-                a3 |= 0x10              // XR_GP64 illegal outside 64-bit mode
-            end
-        else
-            if rcls == XR_GP8 then
-                if rnum >=s 4 then
-                    a3 |= 0x10          // force REX for spl..r15b
-                end
-            else
-                if rcls == XR_GP8H then
-                    a3 |= 0x20          // forbid REX
-                end
-            end
-        end
-        mem64[es_p + ES_REX] = a3
-        ret
-    end
+	do
+		let es_p @ abi.arg0, rcls @ abi.arg1, rnum @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, t0 @ abi.t0
+		a3 = mem64[es_p + ES_MODRM]
+		a3 |= 1                         // has_modrm
+		a3 |= 0x300                     // mod=3 (3<<8)
+		a4 = rnum
+		a4 &= 7
+		a4 <<= 24
+		a3 |= a4
+		mem64[es_p + ES_MODRM] = a3
+		a3 = mem64[es_p + ES_REX]
+		if rnum >=s 8 then
+			a3 |= 1                     // REX.B
+		end
+		if rcls == XR_GP64 then
+			t0 = mem64[es_p + ES_MBITS]
+			if t0 ~= 64 then
+				a3 |= 0x10              // XR_GP64 illegal outside 64-bit mode
+			end
+		else
+			if rcls == XR_GP8 then
+				if rnum >=s 4 then
+					a3 |= 0x10          // force REX for spl..r15b
+				end
+			else
+				if rcls == XR_GP8H then
+					a3 |= 0x20          // forbid REX
+				end
+			end
+		end
+		mem64[es_p + ES_REX] = a3
+		ret
+	end
 
 // es_apply_reg_fld(arg0=es, arg1=rcls, arg2=rnum)
 es_apply_reg_fld:
-    do
-        let es_p @ abi.arg0, rcls @ abi.arg1, rnum @ abi.arg2
-        let a3 @ abi.arg3, a4 @ abi.arg4, t0 @ abi.t0
-        a3 = mem64[es_p + ES_MODRM]
-        a4 = rnum
-        a4 &= 7
-        a4 <<= 16
-        a3 |= a4
-        mem64[es_p + ES_MODRM] = a3
-        a3 = mem64[es_p + ES_REX]
-        if rnum >=s 8 then
-            a3 |= 4                     // REX.R
-        end
-        if rcls == XR_GP64 then
-            t0 = mem64[es_p + ES_MBITS]
-            if t0 ~= 64 then
-                a3 |= 0x10
-            end
-        else
-            if rcls == XR_GP8 then
-                if rnum >=s 4 then
-                    a3 |= 0x10
-                end
-            else
-                if rcls == XR_GP8H then
-                    a3 |= 0x20
-                end
-            end
-        end
-        mem64[es_p + ES_REX] = a3
-        ret
-    end
+	do
+		let es_p @ abi.arg0, rcls @ abi.arg1, rnum @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, t0 @ abi.t0
+		a3 = mem64[es_p + ES_MODRM]
+		a4 = rnum
+		a4 &= 7
+		a4 <<= 16
+		a3 |= a4
+		mem64[es_p + ES_MODRM] = a3
+		a3 = mem64[es_p + ES_REX]
+		if rnum >=s 8 then
+			a3 |= 4                     // REX.R
+		end
+		if rcls == XR_GP64 then
+			t0 = mem64[es_p + ES_MBITS]
+			if t0 ~= 64 then
+				a3 |= 0x10
+			end
+		else
+			if rcls == XR_GP8 then
+				if rnum >=s 4 then
+					a3 |= 0x10
+				end
+			else
+				if rcls == XR_GP8H then
+					a3 |= 0x20
+				end
+			end
+		end
+		mem64[es_p + ES_REX] = a3
+		ret
+	end
 
 // es_apply_rm_mem(arg0=es, arg1=EncMem*)
 es_apply_rm_mem:
-    do
-        let es_p @ abi.arg0, em @ abi.arg1
-        let pack @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-        let t0 @ abi.t0, t1 @ abi.t1
-        pack = mem64[em + EM_PACK]
-        a3 = pack
-        a3 &= 3                         // mod
-        a3 <<= 8
-        a4 = pack
-        a4 >>= 8
-        a4 &= 7                         // rm
-        a4 <<= 24
-        t0 = mem64[es_p + ES_MODRM]
-        t0 |= 1
-        t0 |= a3
-        t0 |= a4
-        t1 = mem64[em + EM_SIBFLAG]
-        if t1 ~= 0 then
-            a5 = 1
-            a5 <<= 32
-            t0 |= a5
-            a5 = pack
-            a5 >>= 16
-            a5 &= 255                   // sib
-            a5 <<= 40
-            t0 |= a5
-        end
-        mem64[es_p + ES_MODRM] = t0
-        a5 = pack
-        a5 >>= 28
-        a5 &= 15                        // disp_bytes
-        mem64[es_p + ES_DBYTES] = a5
-        t0 = mem64[em + EM_DISPU32]
-        mem64[es_p + ES_DISPU32] = t0
-        t0 = mem64[em + EM_RIPREL]
-        mem64[es_p + ES_RIPREL] = t0
-        t0 = mem64[em + EM_RIPTGT]
-        mem64[es_p + ES_RIPTGT] = t0
-        // REX.B / REX.X
-        t0 = mem64[es_p + ES_REX]
-        t1 = pack
-        t1 &= 0x1000000                 // bit 24 = rex_b
-        if t1 ~= 0 then
-            t0 |= 1
-        end
-        t1 = pack
-        t1 &= 0x2000000                 // bit 25 = rex_x
-        if t1 ~= 0 then
-            t0 |= 2
-        end
-        mem64[es_p + ES_REX] = t0
-        // seg override & 67 prefix
-        t0 = mem64[es_p + ES_PFX]
-        t1 = mem64[em + EM_SEG]
-        if t1 >=s 0 then
-            t1 += 1
-            t1 <<= 16
-            t0 |= t1
-        end
-        t1 = mem64[em + EM_ASZ]
-        a5 = mem64[es_p + ES_MBITS]
-        if t1 ~= a5 then
-            t0 |= 0x10                  // 67
-        end
-        mem64[es_p + ES_PFX] = t0
-        t0 = mem64[state + kyogre.ST_TMP_BUF]
-        t1 = mem64[t0 + XR_EM_OFF]
-        mem64[t0 + XR_DREL_OFF] = t1
-        ret
-    end
+	do
+		let es_p @ abi.arg0, em @ abi.arg1
+		let pack @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
+		pack = mem64[em + EM_PACK]
+		a3 = pack
+		a3 &= 3                         // mod
+		a3 <<= 8
+		a4 = pack
+		a4 >>= 8
+		a4 &= 7                         // rm
+		a4 <<= 24
+		t0 = mem64[es_p + ES_MODRM]
+		t0 |= 1
+		t0 |= a3
+		t0 |= a4
+		t1 = mem64[em + EM_SIBFLAG]
+		if t1 ~= 0 then
+			a5 = 1
+			a5 <<= 32
+			t0 |= a5
+			a5 = pack
+			a5 >>= 16
+			a5 &= 255                   // sib
+			a5 <<= 40
+			t0 |= a5
+		end
+		mem64[es_p + ES_MODRM] = t0
+		a5 = pack
+		a5 >>= 28
+		a5 &= 15                        // disp_bytes
+		mem64[es_p + ES_DBYTES] = a5
+		t0 = mem64[em + EM_DISPU32]
+		mem64[es_p + ES_DISPU32] = t0
+		t0 = mem64[em + EM_RIPREL]
+		mem64[es_p + ES_RIPREL] = t0
+		t0 = mem64[em + EM_RIPTGT]
+		mem64[es_p + ES_RIPTGT] = t0
+		// REX.B / REX.X
+		t0 = mem64[es_p + ES_REX]
+		t1 = pack
+		t1 &= 0x1000000                 // bit 24 = rex_b
+		if t1 ~= 0 then
+			t0 |= 1
+		end
+		t1 = pack
+		t1 &= 0x2000000                 // bit 25 = rex_x
+		if t1 ~= 0 then
+			t0 |= 2
+		end
+		mem64[es_p + ES_REX] = t0
+		// seg override & 67 prefix
+		t0 = mem64[es_p + ES_PFX]
+		t1 = mem64[em + EM_SEG]
+		if t1 >=s 0 then
+			t1 += 1
+			t1 <<= 16
+			t0 |= t1
+		end
+		t1 = mem64[em + EM_ASZ]
+		a5 = mem64[es_p + ES_MBITS]
+		if t1 ~= a5 then
+			t0 |= 0x10                  // 67
+		end
+		mem64[es_p + ES_PFX] = t0
+		t0 = mem64[state + kyogre.ST_TMP_BUF]
+		t1 = mem64[t0 + XR_EM_OFF]
+		mem64[t0 + XR_DREL_OFF] = t1
+		ret
+	end
 
 // ---- Memory Resolver ----
 // resolve_mem(arg0=insn, arg1=op, arg2=mode_bits, arg3=EncMem*) -> ret0=ok(1/0)
 resolve_mem:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: u64, asz: u64, bcls: u64, icls: u64, dlo: u64, dhi: u64, dflg: u64), align 16
-            p0 = a0                     // insn
-            p1 = a1                     // op
-            p2 = a2                     // mode_bits
-            p3 = a3                     // out EncMem*
-            mem64[stack + frame.out] = a3
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: u64, asz: u64, bcls: u64, icls: u64, dlo: u64, dhi: u64, dflg: u64), align 16
+			p0 = a0                     // insn
+			p1 = a1                     // op
+			p2 = a2                     // mode_bits
+			p3 = a3                     // out EncMem*
+			mem64[stack + frame.out] = a3
 
-            // Zero out EncMem (EM_SIZE = 80; EM_SEG=16 set right after)
-            t1 = 0
-            mem64[p3] = t1
-            mem64[p3 + 8] = t1
-            mem64[p3 + 24] = t1
-            mem64[p3 + 32] = t1
-            mem64[p3 + 40] = t1
-            mem64[p3 + 48] = t1
-            mem64[p3 + 56] = t1
-            mem64[p3 + 64] = t1
-            mem64[p3 + 72] = t1
-            t0 = mem64[p1 + XO_RCLS]    // seg_override
-            mem64[p3 + EM_SEG] = t0
+			// Zero out EncMem (EM_SIZE = 80; EM_SEG=16 set right after)
+			t1 = 0
+			mem64[p3] = t1
+			mem64[p3 + 8] = t1
+			mem64[p3 + 24] = t1
+			mem64[p3 + 32] = t1
+			mem64[p3 + 40] = t1
+			mem64[p3 + 48] = t1
+			mem64[p3 + 56] = t1
+			mem64[p3 + 64] = t1
+			mem64[p3 + 72] = t1
+			t0 = mem64[p1 + XO_RCLS]    // seg_override
+			mem64[p3 + EM_SEG] = t0
 
-            // Determine address size
-            p4 = mem64[p0 + XI_ASZ]
-            if p4 == 0 then
-                p4 = p2
-            end
-            a4 = mem64[p1 + XO_BASE_CLS]
-            a5 = mem64[p1 + XO_IDX_CLS]
-            mem64[stack + frame.bcls] = a4
-            mem64[stack + frame.icls] = a5
+			// Determine address size
+			p4 = mem64[p0 + XI_ASZ]
+			if p4 == 0 then
+				p4 = p2
+			end
+			a4 = mem64[p1 + XO_BASE_CLS]
+			a5 = mem64[p1 + XO_IDX_CLS]
+			mem64[stack + frame.bcls] = a4
+			mem64[stack + frame.icls] = a5
 
-            // Validate base register class (0, GP16, GP32, GP64, or RIP)
-            t0 = 0
-            if a4 ~= 0 then
-                if a4 == XR_GP16 then
-                    t0 = 16
-                else
-                    if a4 == XR_GP32 then
-                        t0 = 32
-                    else
-                        if a4 == XR_GP64 then
-                            t0 = 64
-                        else
-                            if a4 ~= XR_RIP then
-                                goto .fail
-                            end
-                            t0 = 64
-                        end
-                    end
-                end
-            end
-            // Validate index register class (0, GP16, GP32, or GP64; must match base)
-            if a5 ~= 0 then
-                if a5 == XR_GP16 then
-                    t1 = 16
-                else
-                    if a5 == XR_GP32 then
-                        t1 = 32
-                    else
-                        if a5 ~= XR_GP64 then
-                            goto .fail
-                        end
-                        t1 = 64
-                    end
-                end
-                if t0 ~= 0 then
-                    if t0 ~= t1 then
-                        goto .fail
-                    end
-                else
-                    t0 = t1
-                end
-            end
-            if t0 ~= 0 then
-                p4 = t0
-            end
-            // Validate address size against CPU mode
-            if p4 == 64 then
-                if p2 ~= 64 then
-                    goto .fail
-                end
-            else
-                if p4 == 16 then
-                    if p2 == 64 then
-                        goto .fail
-                    end
-                    if a5 ~= 0 then
-                        t0 = mem64[p1 + XO_SCALE]
-                        if t0 ~= 1 then
-                            goto .fail
-                        end
-                    end
-                end
-            end
-            mem64[p3 + EM_ASZ] = p4
-            mem64[stack + frame.asz] = p4
+			// Validate base register class (0, GP16, GP32, GP64, or RIP)
+			t0 = 0
+			if a4 ~= 0 then
+				if a4 == XR_GP16 then
+					t0 = 16
+				else
+					if a4 == XR_GP32 then
+						t0 = 32
+					else
+						if a4 == XR_GP64 then
+							t0 = 64
+						else
+							if a4 ~= XR_RIP then
+								goto .fail
+							end
+							t0 = 64
+						end
+					end
+				end
+			end
+			// Validate index register class (0, GP16, GP32, or GP64; must match base)
+			if a5 ~= 0 then
+				if a5 == XR_GP16 then
+					t1 = 16
+				else
+					if a5 == XR_GP32 then
+						t1 = 32
+					else
+						if a5 ~= XR_GP64 then
+							goto .fail
+						end
+						t1 = 64
+					end
+				end
+				if t0 ~= 0 then
+					if t0 ~= t1 then
+						goto .fail
+					end
+				else
+					t0 = t1
+				end
+			end
+			if t0 ~= 0 then
+				p4 = t0
+			end
+			// Validate address size against CPU mode
+			if p4 == 64 then
+				if p2 ~= 64 then
+					goto .fail
+				end
+			else
+				if p4 == 16 then
+					if p2 == 64 then
+						goto .fail
+					end
+					if a5 ~= 0 then
+						t0 = mem64[p1 + XO_SCALE]
+						if t0 ~= 1 then
+							goto .fail
+						end
+					end
+				end
+			end
+			mem64[p3 + EM_ASZ] = p4
+			mem64[stack + frame.asz] = p4
 
-            // Evaluate disp if present
-            t0 = mem64[state + kyogre.ST_TMP_BUF]
-            t1 = 0
-            mem64[t0 + XR_EM_OFF] = t1
-            mem64[stack + frame.dlo] = t1
-            mem64[stack + frame.dhi] = t1
-            mem64[stack + frame.dflg] = t1
-            a0 = mem64[p1 + XO_DISP]
-            if a0 ~= 0 then
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.dlo] = r0
-                mem64[stack + frame.dhi] = a1
-                mem64[stack + frame.dflg] = a2
-                mem64[p3 + EM_RAW_LO] = r0
-                // Check explicit relocation operator: gotpcrel(sym) or tpoff(sym)
-                t0 = mem64[state + kyogre.ST_EV_ROP]
-                if t0 ~= 0 then
-                    t1 = mem64[state + kyogre.ST_OUT_FMT]
-                    if t1 ~= kyogre.FMT_ELF64_OBJ then
-                        goto .fail
-                    end
-                    if p2 ~= 64 then
-                        goto .fail
-                    end
-                    a4 = mem64[state + kyogre.ST_EV_RSYM]
-                    if a4 <s 0 then
-                        goto .fail
-                    end
-                    if t0 == kyogre.RELOC_OP_GOTPCREL then
-                        a0 = mem64[stack + frame.bcls]
-                        a1 = mem64[stack + frame.icls]
-                        a0 |= a1
-                        if a0 ~= 0 then
-                            goto .fail
-                        end
-                        t1 = mem64[p1 + XO_RNUM]
-                        if t1 == XAM_ABS then
-                            goto .fail
-                        end
-                        a0 = mem64[state + kyogre.ST_TMP_BUF]
-                        a1 = mem64[state + kyogre.ST_EV_RADD]
-                        mem64[a0 + XR_ADD_OFF] = a1
-                        a4 <<= 16
-                        t1 = 3 | (elf64_obj.R_X86_64_GOTPCREL << 8)
-                        a4 |= t1
-                        mem64[a0 + XR_EM_OFF] = a4
-                        goto .is_rip_raw
-                    end
-                    if t0 ~= kyogre.RELOC_OP_TPOFF then
-                        goto .fail
-                    end
-                    // tpoff(sym): not RIP-rel; record R_X86_64_TPOFF32, zero disp, force disp32
-                    t1 = mem64[p1 + XO_RNUM]
-                    if t1 == XAM_REL then
-                        goto .fail
-                    end
-                    t1 = mem64[stack + frame.bcls]
-                    if t1 == XR_RIP then
-                        goto .fail
-                    end
-                    a0 = mem64[state + kyogre.ST_TMP_BUF]
-                    a1 = mem64[state + kyogre.ST_EV_RADD]
-                    mem64[a0 + XR_ADD_OFF] = a1
-                    a4 <<= 16
-                    t1 = 1 | (elf64_obj.R_X86_64_TPOFF32 << 8)
-                    a4 |= t1
-                    mem64[a0 + XR_EM_OFF] = a4
-                    t1 = 0
-                    mem64[stack + frame.dlo] = t1
-                    mem64[stack + frame.dhi] = t1
-                    t1 = mem64[stack + frame.dflg]
-                    t1 &= ~kyogre.EVF_ADDR
-                    t1 |= kyogre.EVF_LABEL_DEP
-                    mem64[stack + frame.dflg] = t1
-                end
-            end
+			// Evaluate disp if present
+			t0 = mem64[state + kyogre.ST_TMP_BUF]
+			t1 = 0
+			mem64[t0 + XR_EM_OFF] = t1
+			mem64[stack + frame.dlo] = t1
+			mem64[stack + frame.dhi] = t1
+			mem64[stack + frame.dflg] = t1
+			a0 = mem64[p1 + XO_DISP]
+			if a0 ~= 0 then
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.dlo] = r0
+				mem64[stack + frame.dhi] = a1
+				mem64[stack + frame.dflg] = a2
+				mem64[p3 + EM_RAW_LO] = r0
+				// Check explicit relocation operator: gotpcrel(sym) or tpoff(sym)
+				t0 = mem64[state + kyogre.ST_EV_ROP]
+				if t0 ~= 0 then
+					t1 = mem64[state + kyogre.ST_OUT_FMT]
+					if t1 ~= kyogre.FMT_ELF64_OBJ then
+						goto .fail
+					end
+					if p2 ~= 64 then
+						goto .fail
+					end
+					a4 = mem64[state + kyogre.ST_EV_RSYM]
+					if a4 <s 0 then
+						goto .fail
+					end
+					if t0 == kyogre.RELOC_OP_GOTPCREL then
+						a0 = mem64[stack + frame.bcls]
+						a1 = mem64[stack + frame.icls]
+						a0 |= a1
+						if a0 ~= 0 then
+							goto .fail
+						end
+						t1 = mem64[p1 + XO_RNUM]
+						if t1 == XAM_ABS then
+							goto .fail
+						end
+						a0 = mem64[state + kyogre.ST_TMP_BUF]
+						a1 = mem64[state + kyogre.ST_EV_RADD]
+						mem64[a0 + XR_ADD_OFF] = a1
+						a4 <<= 16
+						t1 = 3 | (elf64_obj.R_X86_64_GOTPCREL << 8)
+						a4 |= t1
+						mem64[a0 + XR_EM_OFF] = a4
+						goto .is_rip_raw
+					end
+					if t0 ~= kyogre.RELOC_OP_TPOFF then
+						goto .fail
+					end
+					// tpoff(sym): not RIP-rel; record R_X86_64_TPOFF32, zero disp, force disp32
+					t1 = mem64[p1 + XO_RNUM]
+					if t1 == XAM_REL then
+						goto .fail
+					end
+					t1 = mem64[stack + frame.bcls]
+					if t1 == XR_RIP then
+						goto .fail
+					end
+					a0 = mem64[state + kyogre.ST_TMP_BUF]
+					a1 = mem64[state + kyogre.ST_EV_RADD]
+					mem64[a0 + XR_ADD_OFF] = a1
+					a4 <<= 16
+					t1 = 1 | (elf64_obj.R_X86_64_TPOFF32 << 8)
+					a4 |= t1
+					mem64[a0 + XR_EM_OFF] = a4
+					t1 = 0
+					mem64[stack + frame.dlo] = t1
+					mem64[stack + frame.dhi] = t1
+					t1 = mem64[stack + frame.dflg]
+					t1 &= ~kyogre.EVF_ADDR
+					t1 |= kyogre.EVF_LABEL_DEP
+					mem64[stack + frame.dflg] = t1
+				end
+			end
 
-            // Reject RIP as index register
-            a5 = mem64[stack + frame.icls]
-            if a5 == XR_RIP then
-                goto .fail
-            end
-            // Handle explicit [rip + disp] in 64-bit mode
-            a4 = mem64[stack + frame.bcls]
-            if a4 == XR_RIP then
-                if p2 ~= 64 then
-                    goto .fail
-                end
-                if a5 ~= 0 then
-                    goto .fail
-                end
-                t0 = mem64[stack + frame.dflg]
-                t0 &= kyogre.EVF_ADDR
-                if t0 ~= 0 then
-                    goto .is_rip
-                end
-                // Constant RIP-relative displacement: mod=0, rm=5, disp32
-                a0 = mem64[stack + frame.dlo]
-                a1 = mem64[stack + frame.dhi]
-                a2 = mem64[stack + frame.dflg]
-                a3 = 4
-                a4 = 2
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .fail
-                end
-                movi @t0, 0x40000500    // mod=0, rm=5, dbytes=4
-                mem64[p3 + EM_PACK] = t0
-                t0 = mem64[stack + frame.dlo]
-                t0:32 = t0:32           // zero-extend low 32 bits
-                mem64[p3 + EM_DISPU32] = t0
-                t0 = 1
-                mem64[p3 + EM_VALID] = t0
-                r0 = 1
-                goto .ret
-            end
+			// Reject RIP as index register
+			a5 = mem64[stack + frame.icls]
+			if a5 == XR_RIP then
+				goto .fail
+			end
+			// Handle explicit [rip + disp] in 64-bit mode
+			a4 = mem64[stack + frame.bcls]
+			if a4 == XR_RIP then
+				if p2 ~= 64 then
+					goto .fail
+				end
+				if a5 ~= 0 then
+					goto .fail
+				end
+				t0 = mem64[stack + frame.dflg]
+				t0 &= kyogre.EVF_ADDR
+				if t0 ~= 0 then
+					goto .is_rip
+				end
+				// Constant RIP-relative displacement: mod=0, rm=5, disp32
+				a0 = mem64[stack + frame.dlo]
+				a1 = mem64[stack + frame.dhi]
+				a2 = mem64[stack + frame.dflg]
+				a3 = 4
+				a4 = 2
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .fail
+				end
+				movi @t0, 0x40000500    // mod=0, rm=5, dbytes=4
+				mem64[p3 + EM_PACK] = t0
+				t0 = mem64[stack + frame.dlo]
+				t0:32 = t0:32           // zero-extend low 32 bits
+				mem64[p3 + EM_DISPU32] = t0
+				t0 = 1
+				mem64[p3 + EM_VALID] = t0
+				r0 = 1
+				goto .ret
+			end
 
-            // Check explicit [rel ...]
-            t0 = mem64[p1 + XO_RNUM]    // addr_mode
-            if t0 == XAM_REL then
-                goto .is_rip
-            end
-            // In 64-bit mode with AUTO and disp is VAL_ADDR:
-            if p2 == 64 then
-                if t0 == 0 then
-                    t1 = mem64[stack + frame.dflg]
-                    t1 &= kyogre.EVF_ADDR
-                    if t1 ~= 0 then
-                        t1 = a4
-                        t1 |= a5
-                        if t1 == 0 then
-                            goto .is_rip
-                        end
-                        // Error: [item + rbx] in 64-bit mode
-                        a0 = mem64[p0 + XI_FILE]
-                        a1 = mem64[p1 + XO_LINE]
-                        addr.near @a2, .m_rip_idx
-                        invoke sys.diag_err
-                        goto .fail
-                    end
-                end
-            end
-            goto .not_rip64
+			// Check explicit [rel ...]
+			t0 = mem64[p1 + XO_RNUM]    // addr_mode
+			if t0 == XAM_REL then
+				goto .is_rip
+			end
+			// In 64-bit mode with AUTO and disp is VAL_ADDR:
+			if p2 == 64 then
+				if t0 == 0 then
+					t1 = mem64[stack + frame.dflg]
+					t1 &= kyogre.EVF_ADDR
+					if t1 ~= 0 then
+						t1 = a4
+						t1 |= a5
+						if t1 == 0 then
+							goto .is_rip
+						end
+						// Error: [item + rbx] in 64-bit mode
+						a0 = mem64[p0 + XI_FILE]
+						a1 = mem64[p1 + XO_LINE]
+						addr.near @a2, .m_rip_idx
+						invoke sys.diag_err
+						goto .fail
+					end
+				end
+			end
+			goto .not_rip64
 
-        .is_rip:
-            a0 = mem64[state + kyogre.ST_EV_RSYM]
-            a1 = 1
-            invoke core.symbol_needs_reloc
-            if r0 ~= 0 then
-                a4 = mem64[state + kyogre.ST_EV_RSYM]
-                a0 = mem64[state + kyogre.ST_TMP_BUF]
-                a1 = mem64[state + kyogre.ST_EV_RADD]
-                mem64[a0 + XR_ADD_OFF] = a1
-                a4 <<= 16
-                t1 = 3 | (elf64_obj.R_X86_64_PC32 << 8)
-                a4 |= t1
-                mem64[a0 + XR_EM_OFF] = a4
-            end
-        .is_rip_raw:
-            t0 = 1
-            mem64[p3 + EM_RIPREL] = t0
-            t1 = mem64[stack + frame.dlo]
-            mem64[p3 + EM_RIPTGT] = t1
-            movi @t1, 0x40000500        // mod=0, rm=5, dbytes=4
-            mem64[p3 + EM_PACK] = t1
-            mem64[p3 + EM_VALID] = t0
-            r0 = 1
-            goto .ret
+			.is_rip:
+			a0 = mem64[state + kyogre.ST_EV_RSYM]
+			a1 = 1
+			invoke core.symbol_needs_reloc
+			if r0 ~= 0 then
+				a4 = mem64[state + kyogre.ST_EV_RSYM]
+				a0 = mem64[state + kyogre.ST_TMP_BUF]
+				a1 = mem64[state + kyogre.ST_EV_RADD]
+				mem64[a0 + XR_ADD_OFF] = a1
+				a4 <<= 16
+				t1 = 3 | (elf64_obj.R_X86_64_PC32 << 8)
+				a4 |= t1
+				mem64[a0 + XR_EM_OFF] = a4
+			end
+			.is_rip_raw:
+			t0 = 1
+			mem64[p3 + EM_RIPREL] = t0
+			t1 = mem64[stack + frame.dlo]
+			mem64[p3 + EM_RIPTGT] = t1
+			movi @t1, 0x40000500        // mod=0, rm=5, dbytes=4
+			mem64[p3 + EM_PACK] = t1
+			mem64[p3 + EM_VALID] = t0
+			r0 = 1
+			goto .ret
 
-        .not_rip64:
-            // Validate displacement range against addressing width
-            t0 = mem64[p1 + XO_DISP]
-            if t0 ~= 0 then
-                a0 = mem64[stack + frame.dlo]
-                a1 = mem64[stack + frame.dhi]
-                a2 = mem64[stack + frame.dflg]
-                a3 = 4
-                a4 = 0
-                if p4 == 16 then
-                    a3 = 2
-                else
-                    if p4 == 64 then
-                        a4 = 2          // signed i32 for 64-bit addressing
-                    end
-                end
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .fail
-                end
-            end
+			.not_rip64:
+			// Validate displacement range against addressing width
+			t0 = mem64[p1 + XO_DISP]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.dlo]
+				a1 = mem64[stack + frame.dhi]
+				a2 = mem64[stack + frame.dflg]
+				a3 = 4
+				a4 = 0
+				if p4 == 16 then
+					a3 = 2
+				else
+					if p4 == 64 then
+						a4 = 2          // signed i32 for 64-bit addressing
+					end
+				end
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .fail
+				end
+			end
 
-            a4 = mem64[stack + frame.bcls]
-            a5 = mem64[stack + frame.icls]
-            // 16-bit addressing
-            if p4 == 16 then
-                t0 = a4
-                t0 |= a5
-                if t0 == 0 then
-                    // [disp16]
-                    t0 = 1
-                    mem64[p3 + EM_ABS_ONLY] = t0
-                    movi @t1, 0x20000600 // mod=0, rm=6, dbytes=2
-                    mem64[p3 + EM_PACK] = t1
-                    t1 = mem64[stack + frame.dlo]
-                    t1 &= 0xffff
-                    mem64[p3 + EM_DISPU32] = t1
-                    mem64[p3 + EM_VALID] = t0
-                    r0 = 1
-                    goto .ret
-                end
-                a0 = mem64[p1 + XO_BASE_NUM]
-                a1 = mem64[p1 + XO_IDX_NUM]
-                a2 = -1                 // rm16
-                if a5 == 0 then
-                    if a0 == 6 then
-                        a2 = 4
-                    else
-                        if a0 == 7 then
-                            a2 = 5
-                        else
-                            if a0 == 5 then
-                                a2 = 6
-                            else
-                                if a0 ~= 3 then
-                                    goto .err_a16
-                                end
-                                a2 = 7
-                            end
-                        end
-                    end
-                else
-                    if a0 == 3 then
-                        if a1 == 6 then
-                            a2 = 0
-                        else
-                            if a1 == 7 then
-                                a2 = 1
-                            else
-                                goto .err_a16
-                            end
-                        end
-                    else
-                        if a0 == 6 then
-                            if a1 == 3 then
-                                a2 = 0
-                            else
-                                if a1 == 5 then
-                                    a2 = 2
-                                else
-                                    goto .err_a16
-                                end
-                            end
-                        else
-                            if a0 == 5 then
-                                if a1 == 6 then
-                                    a2 = 2
-                                else
-                                    if a1 == 7 then
-                                        a2 = 3
-                                    else
-                                        goto .err_a16
-                                    end
-                                end
-                            else
-                                if a0 == 7 then
-                                    if a1 == 3 then
-                                        a2 = 1
-                                    else
-                                        if a1 == 5 then
-                                            a2 = 3
-                                        else
-                                            goto .err_a16
-                                        end
-                                    end
-                                else
-                                    goto .err_a16
-                                end
-                            end
-                        end
-                    end
-                end
-                // a2 = rm16 (0..7)
-                a3 = mem64[stack + frame.dlo]
-                t0 = mem64[stack + frame.dflg]
-                t0 &= kyogre.EVF_LABEL_DEP
-                if t0 ~= 0 then
-                    a0 = 2              // mod=2
-                    a1 = 2              // dbytes=2
-                else
-                    t0 = mem64[p1 + XO_DISP]
-                    if t0 == 0 then
-                        goto .a16_d0
-                    end
-                    if a3 == 0 then
-                        goto .a16_d0
-                    end
-                    t1 = -128
-                    if a3 <s t1 then
-                        a0 = 2
-                        a1 = 2
-                    else
-                        if a3 >s 127 then
-                            a0 = 2
-                            a1 = 2
-                        else
-                            a0 = 1
-                            a1 = 1
-                        end
-                    end
-                    goto .a16_pack
-                .a16_d0:
-                    if a2 == 6 then     // [bp] needs disp8=0
-                        a0 = 1
-                        a1 = 1
-                        a3 = 0
-                    else
-                        a0 = 0
-                        a1 = 0
-                    end
-                end
-            .a16_pack:
-                a2 <<= 8
-                a1 <<= 28
-                a0 |= a2
-                a0 |= a1
-                mem64[p3 + EM_PACK] = a0
-                mem64[p3 + EM_DISPU32] = a3
-                t0 = 1
-                mem64[p3 + EM_VALID] = t0
-                r0 = 1
-                goto .ret
-            .err_a16:
-                a0 = mem64[p0 + XI_FILE]
-                a1 = mem64[p1 + XO_LINE]
-                addr.near @a2, .m_a16
-                invoke sys.diag_err
-                goto .fail
-            end
+			a4 = mem64[stack + frame.bcls]
+			a5 = mem64[stack + frame.icls]
+			// 16-bit addressing
+			if p4 == 16 then
+				t0 = a4
+				t0 |= a5
+				if t0 == 0 then
+					// [disp16]
+					t0 = 1
+					mem64[p3 + EM_ABS_ONLY] = t0
+					movi @t1, 0x20000600 // mod=0, rm=6, dbytes=2
+					mem64[p3 + EM_PACK] = t1
+					t1 = mem64[stack + frame.dlo]
+					t1 &= 0xffff
+					mem64[p3 + EM_DISPU32] = t1
+					mem64[p3 + EM_VALID] = t0
+					r0 = 1
+					goto .ret
+				end
+				a0 = mem64[p1 + XO_BASE_NUM]
+				a1 = mem64[p1 + XO_IDX_NUM]
+				a2 = -1                 // rm16
+				if a5 == 0 then
+					if a0 == 6 then
+						a2 = 4
+					else
+						if a0 == 7 then
+							a2 = 5
+						else
+							if a0 == 5 then
+								a2 = 6
+							else
+								if a0 ~= 3 then
+									goto .err_a16
+								end
+								a2 = 7
+							end
+						end
+					end
+				else
+					if a0 == 3 then
+						if a1 == 6 then
+							a2 = 0
+						else
+							if a1 == 7 then
+								a2 = 1
+							else
+								goto .err_a16
+							end
+						end
+					else
+						if a0 == 6 then
+							if a1 == 3 then
+								a2 = 0
+							else
+								if a1 == 5 then
+									a2 = 2
+								else
+									goto .err_a16
+								end
+							end
+						else
+							if a0 == 5 then
+								if a1 == 6 then
+									a2 = 2
+								else
+									if a1 == 7 then
+										a2 = 3
+									else
+										goto .err_a16
+									end
+								end
+							else
+								if a0 == 7 then
+									if a1 == 3 then
+										a2 = 1
+									else
+										if a1 == 5 then
+											a2 = 3
+										else
+											goto .err_a16
+										end
+									end
+								else
+									goto .err_a16
+								end
+							end
+						end
+					end
+				end
+				// a2 = rm16 (0..7)
+				a3 = mem64[stack + frame.dlo]
+				t0 = mem64[stack + frame.dflg]
+				t0 &= kyogre.EVF_LABEL_DEP
+				if t0 ~= 0 then
+					a0 = 2              // mod=2
+					a1 = 2              // dbytes=2
+				else
+					t0 = mem64[p1 + XO_DISP]
+					if t0 == 0 then
+						goto .a16_d0
+					end
+					if a3 == 0 then
+						goto .a16_d0
+					end
+					t1 = -128
+					if a3 <s t1 then
+						a0 = 2
+						a1 = 2
+					else
+						if a3 >s 127 then
+							a0 = 2
+							a1 = 2
+						else
+							a0 = 1
+							a1 = 1
+						end
+					end
+					goto .a16_pack
+					.a16_d0:
+					if a2 == 6 then     // [bp] needs disp8=0
+						a0 = 1
+						a1 = 1
+						a3 = 0
+					else
+						a0 = 0
+						a1 = 0
+					end
+				end
+				.a16_pack:
+				a2 <<= 8
+				a1 <<= 28
+				a0 |= a2
+				a0 |= a1
+				mem64[p3 + EM_PACK] = a0
+				mem64[p3 + EM_DISPU32] = a3
+				t0 = 1
+				mem64[p3 + EM_VALID] = t0
+				r0 = 1
+				goto .ret
+				.err_a16:
+				a0 = mem64[p0 + XI_FILE]
+				a1 = mem64[p1 + XO_LINE]
+				addr.near @a2, .m_a16
+				invoke sys.diag_err
+				goto .fail
+			end
 
-            // 32/64-bit addressing: disp-only absolute
-            t0 = a4
-            t0 |= a5
-            if t0 == 0 then
-                t0 = 1
-                mem64[p3 + EM_ABS_ONLY] = t0
-                if p2 == 64 then
-                    // 64-bit mode absolute disp32: mod=0, rm=4, sib=0x25, dbytes=4
-                    mem64[p3 + EM_SIBFLAG] = t0
-                    movi @t1, 0x40250400
-                else
-                    movi @t1, 0x40000500
-                end
-                mem64[p3 + EM_PACK] = t1
-                t1 = mem64[stack + frame.dlo]
-                mem64[p3 + EM_DISPU32] = t1
-                mem64[p3 + EM_VALID] = t0
-                r0 = 1
-                goto .ret
-            end
+			// 32/64-bit addressing: disp-only absolute
+			t0 = a4
+			t0 |= a5
+			if t0 == 0 then
+				t0 = 1
+				mem64[p3 + EM_ABS_ONLY] = t0
+				if p2 == 64 then
+					// 64-bit mode absolute disp32: mod=0, rm=4, sib=0x25, dbytes=4
+					mem64[p3 + EM_SIBFLAG] = t0
+					movi @t1, 0x40250400
+				else
+					movi @t1, 0x40000500
+				end
+				mem64[p3 + EM_PACK] = t1
+				t1 = mem64[stack + frame.dlo]
+				mem64[p3 + EM_DISPU32] = t1
+				mem64[p3 + EM_VALID] = t0
+				r0 = 1
+				goto .ret
+			end
 
-            // Register-based 32/64-bit addressing
-            a0 = mem64[p1 + XO_BASE_NUM] // bnum
-            a1 = mem64[p1 + XO_IDX_NUM]  // inum
-            a2 = mem64[p1 + XO_SCALE]    // scale
-            // scale_bits: 1->0, 2->1, 4->2, 8->3
-            a3 = 0
-            if a2 == 2 then
-                a3 = 1
-            else
-                if a2 == 4 then
-                    a3 = 2
-                else
-                    if a2 == 8 then
-                        a3 = 3
-                    end
-                end
-            end
-            // If index==rsp (4), swap with base if scale==1
-            if a5 ~= 0 then
-                if a1 == 4 then
-                    if a2 ~= 1 then
-                        goto .err_rsp_idx
-                    end
-                    if a4 == 0 then
-                        a4 = a5
-                        a0 = a1
-                        a5 = 0
-                    else
-                        if a0 == 4 then
-                            goto .err_rsp_idx
-                        end
-                        t0 = a0
-                        a0 = a1
-                        a1 = t0
-                    end
-                else
-                    if a4 == 0 then
-                        // Index only (scale > 1): SIB with base=5, mod=0, disp32
-                        t0 = 1
-                        mem64[p3 + EM_SIBFLAG] = t0
-                        t1 = a1
-                        t1 &= 7
-                        a3 <<= 6
-                        t1 <<= 3
-                        a3 |= t1
-                        a3 += 5         // sib
-                        movi @t1, 0x40000400
-                        a3 <<= 16
-                        t1 |= a3
-                        if a1 >=s 8 then
-                            t1 |= 0x2000000 // rex_x (1<<25)
-                        end
-                        mem64[p3 + EM_PACK] = t1
-                        t0 = mem64[stack + frame.dlo]
-                        mem64[p3 + EM_DISPU32] = t0
-                        t0 = 1
-                        mem64[p3 + EM_VALID] = t0
-                        r0 = 1
-                        goto .ret
-                    end
-                end
-            end
+			// Register-based 32/64-bit addressing
+			a0 = mem64[p1 + XO_BASE_NUM] // bnum
+			a1 = mem64[p1 + XO_IDX_NUM]  // inum
+			a2 = mem64[p1 + XO_SCALE]    // scale
+			// scale_bits: 1->0, 2->1, 4->2, 8->3
+			a3 = 0
+			if a2 == 2 then
+				a3 = 1
+			else
+				if a2 == 4 then
+					a3 = 2
+				else
+					if a2 == 8 then
+						a3 = 3
+					end
+				end
+			end
+			// If index==rsp (4), swap with base if scale==1
+			if a5 ~= 0 then
+				if a1 == 4 then
+					if a2 ~= 1 then
+						goto .err_rsp_idx
+					end
+					if a4 == 0 then
+						a4 = a5
+						a0 = a1
+						a5 = 0
+					else
+						if a0 == 4 then
+							goto .err_rsp_idx
+						end
+						t0 = a0
+						a0 = a1
+						a1 = t0
+					end
+				else
+					if a4 == 0 then
+						// Index only (scale > 1): SIB with base=5, mod=0, disp32
+						t0 = 1
+						mem64[p3 + EM_SIBFLAG] = t0
+						t1 = a1
+						t1 &= 7
+						a3 <<= 6
+						t1 <<= 3
+						a3 |= t1
+						a3 += 5         // sib
+						movi @t1, 0x40000400
+						a3 <<= 16
+						t1 |= a3
+						if a1 >=s 8 then
+							t1 |= 0x2000000 // rex_x (1<<25)
+						end
+						mem64[p3 + EM_PACK] = t1
+						t0 = mem64[stack + frame.dlo]
+						mem64[p3 + EM_DISPU32] = t0
+						t0 = 1
+						mem64[p3 + EM_VALID] = t0
+						r0 = 1
+						goto .ret
+					end
+				end
+			end
 
-            // Has base: a0=bnum, a1=inum, a3=scale_bits, a5=icls
-            t1 = 0                      // pack
-            if a0 >=s 8 then
-                t1 |= 0x1000000         // rex_b (1<<24)
-            end
-            a2 = a0
-            a2 &= 7                     // bnum & 7
-            if a5 == 0 then
-                if a2 ~= 4 then         // non-rsp/r12, no SIB
-                    t0 = a2
-                    t0 <<= 8
-                    t1 |= t0            // rm = bnum & 7
-                    goto .do_disp32
-                end
-            end
-            // Needs SIB
-            t0 = 1
-            mem64[p3 + EM_SIBFLAG] = t0
-            t1 |= 0x400                 // rm = 4 (4<<8)
-            a4 = 4                      // no index
-            if a5 ~= 0 then
-                a4 = a1
-                a4 &= 7
-                if a1 >=s 8 then
-                    t1 |= 0x2000000     // rex_x (1<<25)
-                end
-            end
-            a3 <<= 6
-            a4 <<= 3
-            a3 |= a4
-            a3 |= a2                    // sib
-            a3 <<= 16
-            t1 |= a3
+			// Has base: a0=bnum, a1=inum, a3=scale_bits, a5=icls
+			t1 = 0                      // pack
+			if a0 >=s 8 then
+				t1 |= 0x1000000         // rex_b (1<<24)
+			end
+			a2 = a0
+			a2 &= 7                     // bnum & 7
+			if a5 == 0 then
+				if a2 ~= 4 then         // non-rsp/r12, no SIB
+					t0 = a2
+					t0 <<= 8
+					t1 |= t0            // rm = bnum & 7
+					goto .do_disp32
+				end
+			end
+			// Needs SIB
+			t0 = 1
+			mem64[p3 + EM_SIBFLAG] = t0
+			t1 |= 0x400                 // rm = 4 (4<<8)
+			a4 = 4                      // no index
+			if a5 ~= 0 then
+				a4 = a1
+				a4 &= 7
+				if a1 >=s 8 then
+					t1 |= 0x2000000     // rex_x (1<<25)
+				end
+			end
+			a3 <<= 6
+			a4 <<= 3
+			a3 |= a4
+			a3 |= a2                    // sib
+			a3 <<= 16
+			t1 |= a3
 
-        .do_disp32:
-            // t1 = pack, a2 = bnum & 7
-            a0 = mem64[stack + frame.dlo]
-            t0 = mem64[stack + frame.dflg]
-            t0 &= kyogre.EVF_LABEL_DEP
-            if t0 ~= 0 then
-                t1 |= 2                 // mod = 2
-                t1 |= 0x40000000        // dbytes = 4 (4<<28)
-                goto .fin_mem
-            end
-            t0 = mem64[p1 + XO_DISP]
-            if t0 == 0 then
-                goto .use_d0
-            end
-            if p4 == 32 then
-                a0 = sext32(a0)
-            end
-            if a0 == 0 then
-                goto .use_d0
-            end
-            t0 = -128
-            if a0 <s t0 then
-                t1 |= 2
-                t1 |= 0x40000000
-                goto .fin_mem
-            end
-            if a0 >s 127 then
-                t1 |= 2
-                t1 |= 0x40000000
-                goto .fin_mem
-            end
-            t1 |= 1                     // mod = 1
-            t1 |= 0x10000000            // dbytes = 1 (1<<28)
-            goto .fin_mem
-        .use_d0:
-            if a2 == 5 then             // rbp/r13 requires disp8=0
-                t1 |= 1
-                t1 |= 0x10000000
-                a0 = 0
-            end
-        .fin_mem:
-            mem64[p3 + EM_PACK] = t1
-            mem64[p3 + EM_DISPU32] = a0
-            t0 = 1
-            mem64[p3 + EM_VALID] = t0
-            r0 = 1
-            goto .ret
+			.do_disp32:
+			// t1 = pack, a2 = bnum & 7
+			a0 = mem64[stack + frame.dlo]
+			t0 = mem64[stack + frame.dflg]
+			t0 &= kyogre.EVF_LABEL_DEP
+			if t0 ~= 0 then
+				t1 |= 2                 // mod = 2
+				t1 |= 0x40000000        // dbytes = 4 (4<<28)
+				goto .fin_mem
+			end
+			t0 = mem64[p1 + XO_DISP]
+			if t0 == 0 then
+				goto .use_d0
+			end
+			if p4 == 32 then
+				a0 = sext32(a0)
+			end
+			if a0 == 0 then
+				goto .use_d0
+			end
+			t0 = -128
+			if a0 <s t0 then
+				t1 |= 2
+				t1 |= 0x40000000
+				goto .fin_mem
+			end
+			if a0 >s 127 then
+				t1 |= 2
+				t1 |= 0x40000000
+				goto .fin_mem
+			end
+			t1 |= 1                     // mod = 1
+			t1 |= 0x10000000            // dbytes = 1 (1<<28)
+			goto .fin_mem
+			.use_d0:
+			if a2 == 5 then             // rbp/r13 requires disp8=0
+				t1 |= 1
+				t1 |= 0x10000000
+				a0 = 0
+			end
+			.fin_mem:
+			mem64[p3 + EM_PACK] = t1
+			mem64[p3 + EM_DISPU32] = a0
+			t0 = 1
+			mem64[p3 + EM_VALID] = t0
+			r0 = 1
+			goto .ret
 
-        .err_rsp_idx:
-            a0 = mem64[p0 + XI_FILE]
-            a1 = mem64[p1 + XO_LINE]
-            addr.near @a2, .m_rsp_idx
-            invoke sys.diag_err
-        .fail:
-            r0 = 0
-        .ret:
-        end
-        ret
-    end
+			.err_rsp_idx:
+			a0 = mem64[p0 + XI_FILE]
+			a1 = mem64[p1 + XO_LINE]
+			addr.near @a2, .m_rsp_idx
+			invoke sys.diag_err
+			.fail:
+			r0 = 0
+			.ret:
+		end
+		ret
+	end
 
 .m_rip_idx: byte "cannot combine image address with base/index register in 64-bit mode (use 'lea' or '[abs ...]')", 0
 .m_a16:     byte "illegal 16-bit addressing register combination", 0
@@ -3313,7269 +3313,7269 @@ align 4
 // Helper: imm_fits_sz(arg0=lo, arg1=hi, arg2=flags, arg3=nbytes, arg4=mode) -> ret0 (1=fits, 0=overflow)
 // mode: 0 = signed or unsigned, 1 = unsigned only, 2 = signed only
 imm_fits_sz:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, t0 @ abi.t0
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3
-        t0 = a2
-        t0 &= kyogre.EVF_UNRES
-        if t0 ~= 0 then
-            r0 = 1
-            ret
-        end
-        if a3 == 8 then
-            r0 = 1
-            ret
-        end
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-            p0 = a0
-            p1 = a1
-            p2 = a3
-            p2 <<= 3
-            p3 = a4
-            if p3 ~= 1 then
-                a0 = p0
-                a1 = p1
-                a2 = p2
-                invoke sys.i128_fits_signed
-                if r0 ~= 0 then
-                    goto .ifs_ret
-                end
-                if p3 == 2 then
-                    goto .ifs_ret
-                end
-            end
-            a0 = p0
-            a1 = p1
-            a2 = p2
-            invoke sys.i128_fits_unsigned
-        .ifs_ret:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3
+		t0 = a2
+		t0 &= kyogre.EVF_UNRES
+		if t0 ~= 0 then
+			r0 = 1
+			ret
+		end
+		if a3 == 8 then
+			r0 = 1
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			p0 = a0
+			p1 = a1
+			p2 = a3
+			p2 <<= 3
+			p3 = a4
+			if p3 ~= 1 then
+				a0 = p0
+				a1 = p1
+				a2 = p2
+				invoke sys.i128_fits_signed
+				if r0 ~= 0 then
+					goto .ifs_ret
+				end
+				if p3 == 2 then
+					goto .ifs_ret
+				end
+			end
+			a0 = p0
+			a1 = p1
+			a2 = p2
+			invoke sys.i128_fits_unsigned
+			.ifs_ret:
+		end
+		ret
+	end
 
 // Helper: imm_fits_s8_for_sz(arg0=lo, arg1=flags, arg2=op_sz) -> ret0 (1=fits signed imm8 after op_sz wrap, else 0)
 imm_fits_s8_for_sz:
-    do
-        let lo @ abi.arg0, flg @ abi.arg1, op_sz @ abi.arg2
-        let r0 @ abi.ret0, t0 @ abi.t0
-        t0 = flg
-        t0 &= kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
-        if t0 ~= 0 then
-            r0 = 0
-            ret
-        end
-        if op_sz == 2 then
-            lo = sext16(lo)
-        else
-            if op_sz == 4 then
-                lo = sext32(lo)
-            end
-        end
-        t0 = -128
-        if lo <s t0 then
-            r0 = 0
-            ret
-        end
-        if lo >s 127 then
-            r0 = 0
-            ret
-        end
-        r0 = 1
-        ret
-    end
+	do
+		let lo @ abi.arg0, flg @ abi.arg1, op_sz @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0
+		t0 = flg
+		t0 &= kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
+		if t0 ~= 0 then
+			r0 = 0
+			ret
+		end
+		if op_sz == 2 then
+			lo = sext16(lo)
+		else
+			if op_sz == 4 then
+				lo = sext32(lo)
+			end
+		end
+		t0 = -128
+		if lo <s t0 then
+			r0 = 0
+			ret
+		end
+		if lo >s 127 then
+			r0 = 0
+			ret
+		end
+		r0 = 1
+		ret
+	end
 
 align 4
 // ---- Category 1: Zero-operand fixed instructions ----
 // enc_zero_op(arg0=XEncCtx*) -> ret0=XRES_*
 enc_zero_op:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-            p0 = a0                     // ctx
-            t0 = mem64[p0 + XEC_NOPS]
-            if t0 ~= 0 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            p1 = mem64[p0 + XEC_MNEM]   // mnem
-            p2 = mem64[p0 + XEC_MBITS]  // mode_bits
-            p3 = mem64[p0 + XEC_INSN]   // insn
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			p0 = a0                     // ctx
+			t0 = mem64[p0 + XEC_NOPS]
+			if t0 ~= 0 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			p1 = mem64[p0 + XEC_MNEM]   // mnem
+			p2 = mem64[p0 + XEC_MBITS]  // mode_bits
+			p3 = mem64[p0 + XEC_INSN]   // insn
 
-            // _z_tbl desc: op_bytes[23:0] | (len<<24) | (osize<<28) | (flags<<32)
-            //   flags: bit0=F3_PFX, bit1=ONLY64, bit2=NO64
-            a0 = p1
-            addr.near @a1, _z_tbl
-            invoke lookup_tbl
-            if r0 == 0 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            p1 = r1                     // packed descriptor
-            t0 = p1
-            t0 >>= 32
-            t1 = t0
-            t1 &= 2                     // ONLY64
-            if t1 ~= 0 then
-                if p2 ~= 64 then
-                    r0 = XRES_UNSUP
-                    goto .ret
-                end
-            end
-            t1 = t0
-            t1 &= 4                     // NO64
-            if t1 ~= 0 then
-                if p2 == 64 then
-                    r0 = XRES_UNSUP
-                    goto .ret
-                end
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t0 = p1
-            t0 >>= 32
-            t0 &= 1                     // F3_PFX
-            if t0 ~= 0 then
-                t0 = mem64[p0 + XEC_ES + ES_PFX]
-                t1 = 0xf300
-                t0 |= t1
-                mem64[p0 + XEC_ES + ES_PFX] = t0
-            end
-            t1 = p1
-            t1 >>= 24
-            t1 &= 7
-            mem64[p0 + XEC_ES + ES_OPLEN] = t1
-            mem64[p0 + XEC_ES + ES_OP0] = p1
-            a1 = p1
-            a1 >>= 28
-            a1 &= 15
-            if a1 ~= 0 then
-                a0 = p0
-                a0 += XEC_ES
-                a2 = 0
-                invoke es_apply_osize
-            end
-            r0 = XRES_BUILD
-        .ret:
-        end
-        ret
-    end
+			// _z_tbl desc: op_bytes[23:0] | (len<<24) | (osize<<28) | (flags<<32)
+			//   flags: bit0=F3_PFX, bit1=ONLY64, bit2=NO64
+			a0 = p1
+			addr.near @a1, _z_tbl
+			invoke lookup_tbl
+			if r0 == 0 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			p1 = r1                     // packed descriptor
+			t0 = p1
+			t0 >>= 32
+			t1 = t0
+			t1 &= 2                     // ONLY64
+			if t1 ~= 0 then
+				if p2 ~= 64 then
+					r0 = XRES_UNSUP
+					goto .ret
+				end
+			end
+			t1 = t0
+			t1 &= 4                     // NO64
+			if t1 ~= 0 then
+				if p2 == 64 then
+					r0 = XRES_UNSUP
+					goto .ret
+				end
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t0 = p1
+			t0 >>= 32
+			t0 &= 1                     // F3_PFX
+			if t0 ~= 0 then
+				t0 = mem64[p0 + XEC_ES + ES_PFX]
+				t1 = 0xf300
+				t0 |= t1
+				mem64[p0 + XEC_ES + ES_PFX] = t0
+			end
+			t1 = p1
+			t1 >>= 24
+			t1 &= 7
+			mem64[p0 + XEC_ES + ES_OPLEN] = t1
+			mem64[p0 + XEC_ES + ES_OP0] = p1
+			a1 = p1
+			a1 >>= 28
+			a1 &= 15
+			if a1 ~= 0 then
+				a0 = p0
+				a0 += XEC_ES
+				a2 = 0
+				invoke es_apply_osize
+			end
+			r0 = XRES_BUILD
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Category 2: Direct & indirect JMP / CALL / Jcc / LOOP / INT / RET imm16 / XBEGIN ----
 // enc_branches(arg0=XEncCtx*) -> (ret0=XRES_*, ret1=widen_sz)
 enc_branches:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64, v2: u64, v3: u64), align 16
-            p0 = a0                     // ctx
-            t0 = mem64[p0 + XEC_NOPS]
-            if t0 ~= 1 then
-                r0 = XRES_NEXT
-                r1 = 0
-                goto .ret
-            end
-            p1 = mem64[p0 + XEC_MNEM]   // mnem
-            p2 = mem64[p0 + XEC_MBITS]  // mode_bits
-            p3 = mem64[p0 + XEC_INSN]   // insn
-            p4 = p3
-            p4 += XI_OPS                // o0
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64, v2: u64, v3: u64), align 16
+			p0 = a0                     // ctx
+			t0 = mem64[p0 + XEC_NOPS]
+			if t0 ~= 1 then
+				r0 = XRES_NEXT
+				r1 = 0
+				goto .ret
+			end
+			p1 = mem64[p0 + XEC_MNEM]   // mnem
+			p2 = mem64[p0 + XEC_MBITS]  // mode_bits
+			p3 = mem64[p0 + XEC_INSN]   // insn
+			p4 = p3
+			p4 += XI_OPS                // o0
 
-            // int imm8
-            a0 = p1
-            addr.near @a1, _k_int
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = mem64[p4 + XO_KIND]
-                if t0 ~= XOP_IMM then
-                    goto .unsup
-                end
-                a0 = mem64[p4 + XO_BASE_CLS]
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.v0] = r0
-                a0 := r0
-                a3 = 1
-                a4 = 1
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p3
-                a2 = p2
-                invoke es_init
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t1 = 0xcd
-                mem64[p0 + XEC_ES + ES_OP0] = t1
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                t0 = mem64[stack + frame.v0]
-                mem64[p0 + XEC_ES + ES_IVAL] = t0
-                goto .build
-            end
+			// int imm8
+			a0 = p1
+			addr.near @a1, _k_int
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[p4 + XO_KIND]
+				if t0 ~= XOP_IMM then
+					goto .unsup
+				end
+				a0 = mem64[p4 + XO_BASE_CLS]
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.v0] = r0
+				a0 := r0
+				a3 = 1
+				a4 = 1
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p3
+				a2 = p2
+				invoke es_init
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t1 = 0xcd
+				mem64[p0 + XEC_ES + ES_OP0] = t1
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+				t0 = mem64[stack + frame.v0]
+				mem64[p0 + XEC_ES + ES_IVAL] = t0
+				goto .build
+			end
 
-            // ret/retn/retf imm16
-            a0 = p1
-            addr.near @a1, _ret16_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v0] = r1
-                t0 = mem64[p4 + XO_KIND]
-                if t0 ~= XOP_IMM then
-                    goto .unsup
-                end
-                a0 = mem64[p4 + XO_BASE_CLS]
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.v1] = r0
-                a0 := r0
-                a3 = 2
-                a4 = 1
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p3
-                a2 = p2
-                invoke es_init
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[stack + frame.v0]
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                t0 = 2
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                t0 = mem64[stack + frame.v1]
-                mem64[p0 + XEC_ES + ES_IVAL] = t0
-                goto .build
-            end
+			// ret/retn/retf imm16
+			a0 = p1
+			addr.near @a1, _ret16_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v0] = r1
+				t0 = mem64[p4 + XO_KIND]
+				if t0 ~= XOP_IMM then
+					goto .unsup
+				end
+				a0 = mem64[p4 + XO_BASE_CLS]
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.v1] = r0
+				a0 := r0
+				a3 = 2
+				a4 = 1
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p3
+				a2 = p2
+				invoke es_init
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v0]
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+				t0 = mem64[stack + frame.v1]
+				mem64[p0 + XEC_ES + ES_IVAL] = t0
+				goto .build
+			end
 
-        .chk_jmp_call:
-            // v0 = bit0=is_call, bit1=force_far
-            a0 = p1
-            addr.near @a1, _jc_tbl
-            invoke lookup_tbl
-            if r0 == 0 then
-                goto .chk_jcc
-            end
-            mem64[stack + frame.v0] = r1
+			.chk_jmp_call:
+			// v0 = bit0=is_call, bit1=force_far
+			a0 = p1
+			addr.near @a1, _jc_tbl
+			invoke lookup_tbl
+			if r0 == 0 then
+				goto .chk_jcc
+			end
+			mem64[stack + frame.v0] = r1
 
-        .do_jc:
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_FAR_PTR then
-                goto .jc_far
-            end
-            if t0 == XOP_IMM then
-                goto .jc_direct
-            end
-            // Indirect far memory check: v1 = is_far_ind
-            t1 = 0
-            a2 = mem64[stack + frame.v0]
-            a2 &= 2
-            if a2 ~= 0 then
-                t1 = 1
-            end
-            a2 = mem64[p4 + XO_BRHINT]
-            if a2 == XBR_FAR then
-                t1 = 1
-            end
-            a2 = mem64[p4 + XO_SZHINT]
-            if a2 == 6 then
-                t1 = 1
-            end
-            if a2 == 10 then
-                t1 = 1
-            end
-            mem64[stack + frame.v1] = t1
-            if t0 == XOP_REG then
-                if t1 ~= 0 then
-                    goto .unsup
-                end
-                a0 = mem64[p4 + XO_RCLS]
-                invoke reg_size
-                if r0 == 0 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v2] = r0
-                if p2 == 64 then
-                    if r0 ~= 8 then
-                        goto .unsup
-                    end
-                else
-                    if r0 ~= 2 then
-                        if r0 ~= 4 then
-                            goto .unsup
-                        end
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p3
-                a2 = p2
-                invoke es_init
-                if p2 ~= 64 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.v2]
-                    a2 = 0
-                    invoke es_apply_osize
-                end
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = 0xff
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                t0 = 4
-                t1 = mem64[stack + frame.v0]
-                t1 &= 1
-                if t1 ~= 0 then
-                    t0 = 2
-                end
-                t0 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_rm_reg
-                goto .build
-            end
-            if t0 ~= XOP_MEM then
-                goto .unsup
-            end
-            a2 = mem64[p4 + XO_SZHINT]
-            if t1 == 0 then
-                if a2 ~= 0 then
-                    if p2 == 64 then
-                        if a2 ~= 8 then
-                            goto .unsup
-                        end
-                    else
-                        if a2 ~= 2 then
-                            if a2 ~= 4 then
-                                goto .unsup
-                            end
-                        end
-                    end
-                end
-            else
-                if a2 ~= 0 then
-                    if a2 ~= 4 then
-                        if a2 ~= 6 then
-                            if a2 ~= 8 then
-                                if a2 ~= 10 then
-                                    goto .unsup
-                                end
-                            end
-                            if p2 ~= 64 then
-                                goto .unsup
-                            end
-                        end
-                    end
-                end
-            end
-            a0 = p3
-            a1 = p4
-            a2 = p2
-            a3 = p0
-            a3 += XEC_MEM
-            invoke resolve_mem
-            if r0 == 0 then
-                goto .fail
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t1 = mem64[stack + frame.v1]
-            if t1 == 0 then
-                if p2 ~= 64 then
-                    a1 = mem64[p4 + XO_SZHINT]
-                    if a1 ~= 0 then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a2 = 0
-                        invoke es_apply_osize
-                    end
-                end
-            else
-                t0 = mem64[p4 + XO_SZHINT]
-                a1 = 0
-                if t0 == 4 then
-                    a1 = 2
-                else
-                    if t0 == 6 then
-                        a1 = 4
-                    else
-                        if t0 == 8 then
-                            a1 = 8
-                        else
-                            if t0 == 10 then
-                                a1 = 8
-                            else
-                                a1 = mem64[p3 + XI_OSZ]
-                                a1 >>= 3
-                            end
-                        end
-                    end
-                end
-                if a1 ~= 0 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a2 = 0
-                    invoke es_apply_osize
-                end
-            end
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0xff
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = 4
-            t1 = mem64[stack + frame.v0]
-            t1 &= 1
-            if t1 ~= 0 then
-                t0 = 2
-            end
-            t1 = mem64[stack + frame.v1]
-            t0 += t1
-            t0 <<= 16
-            mem64[p0 + XEC_ES + ES_MODRM] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p0
-            a1 += XEC_MEM
-            invoke es_apply_rm_mem
-            goto .build
+			.do_jc:
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_FAR_PTR then
+				goto .jc_far
+			end
+			if t0 == XOP_IMM then
+				goto .jc_direct
+			end
+			// Indirect far memory check: v1 = is_far_ind
+			t1 = 0
+			a2 = mem64[stack + frame.v0]
+			a2 &= 2
+			if a2 ~= 0 then
+				t1 = 1
+			end
+			a2 = mem64[p4 + XO_BRHINT]
+			if a2 == XBR_FAR then
+				t1 = 1
+			end
+			a2 = mem64[p4 + XO_SZHINT]
+			if a2 == 6 then
+				t1 = 1
+			end
+			if a2 == 10 then
+				t1 = 1
+			end
+			mem64[stack + frame.v1] = t1
+			if t0 == XOP_REG then
+				if t1 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				if r0 == 0 then
+					goto .unsup
+				end
+				mem64[stack + frame.v2] = r0
+				if p2 == 64 then
+					if r0 ~= 8 then
+						goto .unsup
+					end
+				else
+					if r0 ~= 2 then
+						if r0 ~= 4 then
+							goto .unsup
+						end
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p3
+				a2 = p2
+				invoke es_init
+				if p2 ~= 64 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[stack + frame.v2]
+					a2 = 0
+					invoke es_apply_osize
+				end
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = 0xff
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				t0 = 4
+				t1 = mem64[stack + frame.v0]
+				t1 &= 1
+				if t1 ~= 0 then
+					t0 = 2
+				end
+				t0 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_rm_reg
+				goto .build
+			end
+			if t0 ~= XOP_MEM then
+				goto .unsup
+			end
+			a2 = mem64[p4 + XO_SZHINT]
+			if t1 == 0 then
+				if a2 ~= 0 then
+					if p2 == 64 then
+						if a2 ~= 8 then
+							goto .unsup
+						end
+					else
+						if a2 ~= 2 then
+							if a2 ~= 4 then
+								goto .unsup
+							end
+						end
+					end
+				end
+			else
+				if a2 ~= 0 then
+					if a2 ~= 4 then
+						if a2 ~= 6 then
+							if a2 ~= 8 then
+								if a2 ~= 10 then
+									goto .unsup
+								end
+							end
+							if p2 ~= 64 then
+								goto .unsup
+							end
+						end
+					end
+				end
+			end
+			a0 = p3
+			a1 = p4
+			a2 = p2
+			a3 = p0
+			a3 += XEC_MEM
+			invoke resolve_mem
+			if r0 == 0 then
+				goto .fail
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t1 = mem64[stack + frame.v1]
+			if t1 == 0 then
+				if p2 ~= 64 then
+					a1 = mem64[p4 + XO_SZHINT]
+					if a1 ~= 0 then
+						a0 = p0
+						a0 += XEC_ES
+						a2 = 0
+						invoke es_apply_osize
+					end
+				end
+			else
+				t0 = mem64[p4 + XO_SZHINT]
+				a1 = 0
+				if t0 == 4 then
+					a1 = 2
+				else
+					if t0 == 6 then
+						a1 = 4
+					else
+						if t0 == 8 then
+							a1 = 8
+						else
+							if t0 == 10 then
+								a1 = 8
+							else
+								a1 = mem64[p3 + XI_OSZ]
+								a1 >>= 3
+							end
+						end
+					end
+				end
+				if a1 ~= 0 then
+					a0 = p0
+					a0 += XEC_ES
+					a2 = 0
+					invoke es_apply_osize
+				end
+			end
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0xff
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = 4
+			t1 = mem64[stack + frame.v0]
+			t1 &= 1
+			if t1 ~= 0 then
+				t0 = 2
+			end
+			t1 = mem64[stack + frame.v1]
+			t0 += t1
+			t0 <<= 16
+			mem64[p0 + XEC_ES + ES_MODRM] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p0
+			a1 += XEC_MEM
+			invoke es_apply_rm_mem
+			goto .build
 
-        .jc_far:
-            if p2 == 64 then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v1] = r0 // seg
-            a0 = mem64[p4 + XO_BASE_NUM]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v2] = r0 // off
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            a1 = p2
-            a1 >>= 3
-            t0 = mem64[p4 + XO_SZHINT]
-            if t0 == 2 then
-                a1 = 2
-            else
-                if t0 == 4 then
-                    a1 = 4
-                else
-                    if t0 == 6 then
-                        a1 = 4
-                    else
-                        t0 = mem64[p3 + XI_OSZ]
-                        if t0 == 16 then
-                            a1 = 2
-                        else
-                            if t0 == 32 then
-                                a1 = 4
-                            end
-                        end
-                    end
-                end
-            end
-            mem64[stack + frame.v3] = a1 // off_bytes
-            a0 = p0
-            a0 += XEC_ES
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0xea
-            t1 = mem64[stack + frame.v0]
-            t1 &= 1
-            if t1 ~= 0 then
-                t0 = 0x9a
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[stack + frame.v3]
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v2]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            t0 = 2
-            mem64[p0 + XEC_ES + ES_I2BYTES] = t0
-            t0 = mem64[stack + frame.v1]
-            mem64[p0 + XEC_ES + ES_I2VAL] = t0
-            goto .build
+			.jc_far:
+			if p2 == 64 then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v1] = r0 // seg
+			a0 = mem64[p4 + XO_BASE_NUM]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v2] = r0 // off
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			a1 = p2
+			a1 >>= 3
+			t0 = mem64[p4 + XO_SZHINT]
+			if t0 == 2 then
+				a1 = 2
+			else
+				if t0 == 4 then
+					a1 = 4
+				else
+					if t0 == 6 then
+						a1 = 4
+					else
+						t0 = mem64[p3 + XI_OSZ]
+						if t0 == 16 then
+							a1 = 2
+						else
+							if t0 == 32 then
+								a1 = 4
+							end
+						end
+					end
+				end
+			end
+			mem64[stack + frame.v3] = a1 // off_bytes
+			a0 = p0
+			a0 += XEC_ES
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0xea
+			t1 = mem64[stack + frame.v0]
+			t1 &= 1
+			if t1 ~= 0 then
+				t0 = 0x9a
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[stack + frame.v3]
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v2]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			t0 = 2
+			mem64[p0 + XEC_ES + ES_I2BYTES] = t0
+			t0 = mem64[stack + frame.v1]
+			mem64[p0 + XEC_ES + ES_I2VAL] = t0
+			goto .build
 
-        .jc_direct:
-            t0 = mem64[stack + frame.v0]
-            t1 = t0
-            t1 &= 2
-            if t1 ~= 0 then
-                goto .unsup             // ljmp/lcall cannot be near direct
-            end
-            t0 &= 1
-            mem64[stack + frame.v0] = t0
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v1] = r0 // target
-            mem64[stack + frame.v2] = a2 // flags
-            t0 = mem64[state + kyogre.ST_EV_ROP]
-            if t0 ~= 0 then
-                if t0 ~= kyogre.RELOC_OP_PLT then
-                    goto .unsup
-                end
-                t1 = mem64[state + kyogre.ST_OUT_FMT]
-                if t1 ~= kyogre.FMT_ELF64_OBJ then
-                    goto .unsup
-                end
-                goto .jc_need_rel
-            end
-            a0 = mem64[state + kyogre.ST_EV_RSYM]
-            a1 = 1
-            invoke core.symbol_needs_reloc
-            if r0 == 0 then
-                goto .jc_local
-            end
-        .jc_need_rel:
-            t0 = mem64[p4 + XO_BRHINT]
-            if t0 == XBR_SHORT then
-                goto .unsup
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0xe9
-            t1 = mem64[stack + frame.v0]
-            if t1 ~= 0 then
-                t0 = 0xe8
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = 4
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            a2 = mem64[state + kyogre.ST_EV_RSYM]
-            a0 = mem64[state + kyogre.ST_TMP_BUF]
-            a1 = mem64[state + kyogre.ST_EV_RADD]
-            mem64[a0 + XR_ADD_OFF] = a1
-            a2 <<= 16
-            t1 = 3 | (elf64_obj.R_X86_64_PLT32 << 8)
-            a2 |= t1
-            mem64[a0 + XR_IREL_OFF] = a2
-            goto .build
+			.jc_direct:
+			t0 = mem64[stack + frame.v0]
+			t1 = t0
+			t1 &= 2
+			if t1 ~= 0 then
+				goto .unsup             // ljmp/lcall cannot be near direct
+			end
+			t0 &= 1
+			mem64[stack + frame.v0] = t0
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v1] = r0 // target
+			mem64[stack + frame.v2] = a2 // flags
+			t0 = mem64[state + kyogre.ST_EV_ROP]
+			if t0 ~= 0 then
+				if t0 ~= kyogre.RELOC_OP_PLT then
+					goto .unsup
+				end
+				t1 = mem64[state + kyogre.ST_OUT_FMT]
+				if t1 ~= kyogre.FMT_ELF64_OBJ then
+					goto .unsup
+				end
+				goto .jc_need_rel
+			end
+			a0 = mem64[state + kyogre.ST_EV_RSYM]
+			a1 = 1
+			invoke core.symbol_needs_reloc
+			if r0 == 0 then
+				goto .jc_local
+			end
+			.jc_need_rel:
+			t0 = mem64[p4 + XO_BRHINT]
+			if t0 == XBR_SHORT then
+				goto .unsup
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0xe9
+			t1 = mem64[stack + frame.v0]
+			if t1 ~= 0 then
+				t0 = 0xe8
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = 4
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			a2 = mem64[state + kyogre.ST_EV_RSYM]
+			a0 = mem64[state + kyogre.ST_TMP_BUF]
+			a1 = mem64[state + kyogre.ST_EV_RADD]
+			mem64[a0 + XR_ADD_OFF] = a1
+			a2 <<= 16
+			t1 = 3 | (elf64_obj.R_X86_64_PLT32 << 8)
+			a2 |= t1
+			mem64[a0 + XR_IREL_OFF] = a2
+			goto .build
 
-        .jc_local:
-            t0 = mem64[stack + frame.v0]
-            if t0 ~= 0 then
-                goto .jc_near           // call is always near
-            end
-            t0 = mem64[p4 + XO_BRHINT]
-            if t0 == XBR_SHORT then
-                goto .jc_short
-            end
-            if t0 == XBR_NEAR then
-                goto .jc_near
-            end
-            t0 = mem64[p0 + XEC_RWIDE]
-            if t0 ~= 0 then
-                goto .jc_near
-            end
-        .jc_short:
-            a2 = 0                      // rel
-            t0 = mem64[stack + frame.v2]
-            t0 &= kyogre.EVF_UNRES
-            if t0 == 0 then
-                t1 = mem64[p0 + XEC_ADDR]
-                t1 += 2
-                a2 = mem64[stack + frame.v1]
-                a2 -= t1
-                t0 = -128
-                if a2 <s t0 then
-                    goto .jc_ovf
-                end
-                if a2 >s 127 then
-                    goto .jc_ovf
-                end
-            end
-            mem64[stack + frame.v3] = a2
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = 0xeb
-            mem64[p0 + XEC_ES + ES_OP0] = t1
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v3]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
-        .jc_ovf:
-            t0 = mem64[p4 + XO_BRHINT]
-            if t0 ~= XBR_AUTO then
-                goto .err_br_rng
-            end
-            t0 = mem64[p0 + XEC_EMIT_MODE]
-            if t0 ~= 0 then
-                goto .err_br_rng
-            end
-            r0 = XRES_WIDEN
-            r1 = 2
-            goto .ret
+			.jc_local:
+			t0 = mem64[stack + frame.v0]
+			if t0 ~= 0 then
+				goto .jc_near           // call is always near
+			end
+			t0 = mem64[p4 + XO_BRHINT]
+			if t0 == XBR_SHORT then
+				goto .jc_short
+			end
+			if t0 == XBR_NEAR then
+				goto .jc_near
+			end
+			t0 = mem64[p0 + XEC_RWIDE]
+			if t0 ~= 0 then
+				goto .jc_near
+			end
+			.jc_short:
+			a2 = 0                      // rel
+			t0 = mem64[stack + frame.v2]
+			t0 &= kyogre.EVF_UNRES
+			if t0 == 0 then
+				t1 = mem64[p0 + XEC_ADDR]
+				t1 += 2
+				a2 = mem64[stack + frame.v1]
+				a2 -= t1
+				t0 = -128
+				if a2 <s t0 then
+					goto .jc_ovf
+				end
+				if a2 >s 127 then
+					goto .jc_ovf
+				end
+			end
+			mem64[stack + frame.v3] = a2
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = 0xeb
+			mem64[p0 + XEC_ES + ES_OP0] = t1
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v3]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
+			.jc_ovf:
+			t0 = mem64[p4 + XO_BRHINT]
+			if t0 ~= XBR_AUTO then
+				goto .err_br_rng
+			end
+			t0 = mem64[p0 + XEC_EMIT_MODE]
+			if t0 ~= 0 then
+				goto .err_br_rng
+			end
+			r0 = XRES_WIDEN
+			r1 = 2
+			goto .ret
 
-        .jc_near:
-            a3 = 4
-            if p2 == 16 then
-                a3 = 2
-            end
-            mem64[stack + frame.v3] = a3 // rel_bytes
-            a2 = 0
-            t0 = mem64[stack + frame.v2]
-            t0 &= kyogre.EVF_UNRES
-            if t0 == 0 then
-                t1 = mem64[p0 + XEC_ADDR]
-                t1 += 1
-                t1 += a3
-                a2 = mem64[stack + frame.v1]
-                a2 -= t1
-            end
-            mem64[stack + frame.v1] = a2
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0xe9
-            t1 = mem64[stack + frame.v0]
-            if t1 ~= 0 then
-                t0 = 0xe8
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[stack + frame.v3]
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v1]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.jc_near:
+			a3 = 4
+			if p2 == 16 then
+				a3 = 2
+			end
+			mem64[stack + frame.v3] = a3 // rel_bytes
+			a2 = 0
+			t0 = mem64[stack + frame.v2]
+			t0 &= kyogre.EVF_UNRES
+			if t0 == 0 then
+				t1 = mem64[p0 + XEC_ADDR]
+				t1 += 1
+				t1 += a3
+				a2 = mem64[stack + frame.v1]
+				a2 -= t1
+			end
+			mem64[stack + frame.v1] = a2
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0xe9
+			t1 = mem64[stack + frame.v0]
+			if t1 ~= 0 then
+				t0 = 0xe8
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[stack + frame.v3]
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v1]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .chk_jcc:
-            t0:32 = mem8[p1]
-            if t0:32 ~= 'j' then
-                goto .chk_loop
-            end
-            t0 = mem64[p4 + XO_KIND]
-            if t0 ~= XOP_IMM then
-                r0 = XRES_NEXT
-                r1 = 0
-                goto .ret
-            end
-            a0 = p1
-            a0 += 1
-            invoke parse_cc
-            if r0 <s 0 then
-                goto .chk_loop
-            end
-            mem64[stack + frame.v0] = r0 // cc (0..15)
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v1] = r0 // target
-            mem64[stack + frame.v2] = a2 // flags
-            t0 = mem64[state + kyogre.ST_EV_ROP]
-            if t0 ~= 0 then
-                if t0 ~= kyogre.RELOC_OP_PLT then
-                    goto .unsup
-                end
-                goto .jcc_need_rel
-            end
-            a0 = mem64[state + kyogre.ST_EV_RSYM]
-            a1 = 1
-            invoke core.symbol_needs_reloc
-            if r0 == 0 then
-                goto .jcc_local
-            end
-        .jcc_need_rel:
-            t0 = mem64[p4 + XO_BRHINT]
-            if t0 == XBR_SHORT then
-                goto .unsup
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t0 = 2
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = mem64[stack + frame.v0]
-            t0 += 0x80
-            t0 <<= 8
-            t0 |= 0x0f
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = 4
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            a2 = mem64[state + kyogre.ST_EV_RSYM]
-            a0 = mem64[state + kyogre.ST_TMP_BUF]
-            a1 = mem64[state + kyogre.ST_EV_RADD]
-            mem64[a0 + XR_ADD_OFF] = a1
-            a2 <<= 16
-            t1 = 3 | (elf64_obj.R_X86_64_PLT32 << 8)
-            a2 |= t1
-            mem64[a0 + XR_IREL_OFF] = a2
-            goto .build
+			.chk_jcc:
+			t0:32 = mem8[p1]
+			if t0:32 ~= 'j' then
+				goto .chk_loop
+			end
+			t0 = mem64[p4 + XO_KIND]
+			if t0 ~= XOP_IMM then
+				r0 = XRES_NEXT
+				r1 = 0
+				goto .ret
+			end
+			a0 = p1
+			a0 += 1
+			invoke parse_cc
+			if r0 <s 0 then
+				goto .chk_loop
+			end
+			mem64[stack + frame.v0] = r0 // cc (0..15)
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v1] = r0 // target
+			mem64[stack + frame.v2] = a2 // flags
+			t0 = mem64[state + kyogre.ST_EV_ROP]
+			if t0 ~= 0 then
+				if t0 ~= kyogre.RELOC_OP_PLT then
+					goto .unsup
+				end
+				goto .jcc_need_rel
+			end
+			a0 = mem64[state + kyogre.ST_EV_RSYM]
+			a1 = 1
+			invoke core.symbol_needs_reloc
+			if r0 == 0 then
+				goto .jcc_local
+			end
+			.jcc_need_rel:
+			t0 = mem64[p4 + XO_BRHINT]
+			if t0 == XBR_SHORT then
+				goto .unsup
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t0 = 2
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = mem64[stack + frame.v0]
+			t0 += 0x80
+			t0 <<= 8
+			t0 |= 0x0f
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = 4
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			a2 = mem64[state + kyogre.ST_EV_RSYM]
+			a0 = mem64[state + kyogre.ST_TMP_BUF]
+			a1 = mem64[state + kyogre.ST_EV_RADD]
+			mem64[a0 + XR_ADD_OFF] = a1
+			a2 <<= 16
+			t1 = 3 | (elf64_obj.R_X86_64_PLT32 << 8)
+			a2 |= t1
+			mem64[a0 + XR_IREL_OFF] = a2
+			goto .build
 
-        .jcc_local:
-            t0 = mem64[p4 + XO_BRHINT]
-            if t0 == XBR_SHORT then
-                goto .jcc_short
-            end
-            if t0 == XBR_NEAR then
-                goto .jcc_near
-            end
-            t0 = mem64[p0 + XEC_RWIDE]
-            if t0 ~= 0 then
-                goto .jcc_near
-            end
-        .jcc_short:
-            a2 = 0
-            t0 = mem64[stack + frame.v2]
-            t0 &= kyogre.EVF_UNRES
-            if t0 == 0 then
-                t1 = mem64[p0 + XEC_ADDR]
-                t1 += 2
-                a2 = mem64[stack + frame.v1]
-                a2 -= t1
-                t0 = -128
-                if a2 <s t0 then
-                    goto .jc_ovf
-                end
-                if a2 >s 127 then
-                    goto .jc_ovf
-                end
-            end
-            mem64[stack + frame.v3] = a2
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = mem64[stack + frame.v0]
-            t1 += 0x70
-            mem64[p0 + XEC_ES + ES_OP0] = t1
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v3]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.jcc_local:
+			t0 = mem64[p4 + XO_BRHINT]
+			if t0 == XBR_SHORT then
+				goto .jcc_short
+			end
+			if t0 == XBR_NEAR then
+				goto .jcc_near
+			end
+			t0 = mem64[p0 + XEC_RWIDE]
+			if t0 ~= 0 then
+				goto .jcc_near
+			end
+			.jcc_short:
+			a2 = 0
+			t0 = mem64[stack + frame.v2]
+			t0 &= kyogre.EVF_UNRES
+			if t0 == 0 then
+				t1 = mem64[p0 + XEC_ADDR]
+				t1 += 2
+				a2 = mem64[stack + frame.v1]
+				a2 -= t1
+				t0 = -128
+				if a2 <s t0 then
+					goto .jc_ovf
+				end
+				if a2 >s 127 then
+					goto .jc_ovf
+				end
+			end
+			mem64[stack + frame.v3] = a2
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = mem64[stack + frame.v0]
+			t1 += 0x70
+			mem64[p0 + XEC_ES + ES_OP0] = t1
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v3]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .jcc_near:
-            a3 = 4
-            if p2 == 16 then
-                a3 = 2
-            end
-            mem64[stack + frame.v3] = a3
-            a2 = 0
-            t0 = mem64[stack + frame.v2]
-            t0 &= kyogre.EVF_UNRES
-            if t0 == 0 then
-                t1 = mem64[p0 + XEC_ADDR]
-                t1 += 2
-                t1 += a3
-                a2 = mem64[stack + frame.v1]
-                a2 -= t1
-            end
-            mem64[stack + frame.v1] = a2
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t0 = 2
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = mem64[stack + frame.v0]
-            t0 += 0x80
-            t0 <<= 8
-            t0 |= 0x0f
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[stack + frame.v3]
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v1]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.jcc_near:
+			a3 = 4
+			if p2 == 16 then
+				a3 = 2
+			end
+			mem64[stack + frame.v3] = a3
+			a2 = 0
+			t0 = mem64[stack + frame.v2]
+			t0 &= kyogre.EVF_UNRES
+			if t0 == 0 then
+				t1 = mem64[p0 + XEC_ADDR]
+				t1 += 2
+				t1 += a3
+				a2 = mem64[stack + frame.v1]
+				a2 -= t1
+			end
+			mem64[stack + frame.v1] = a2
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t0 = 2
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = mem64[stack + frame.v0]
+			t0 += 0x80
+			t0 <<= 8
+			t0 |= 0x0f
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[stack + frame.v3]
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v1]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .chk_loop:
-            a0 = p1
-            addr.near @a1, _loop_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                t0 = r1
-                t0 >>= 16
-                t1 = t0
-                t1 &= 1                 // no64
-                if t1 ~= 0 then
-                    if p2 == 64 then
-                        goto .unsup
-                    end
-                end
-                t1 = t0
-                t1 &= 2                 // only64
-                if t1 ~= 0 then
-                    if p2 ~= 64 then
-                        goto .unsup
-                    end
-                end
-                t0 = r1
-                t0 &= 0xff
-                mem64[stack + frame.v0] = t0
-                t0 = r1
-                t0 >>= 8
-                t0 &= 0xff              // req_asz (0, 16, 32, 64)
-                t1 = 0
-                if t0 ~= 0 then
-                    if p2 ~= t0 then
-                        t1 = 1
-                    end
-                end
-                mem64[stack + frame.v1] = t1
-                goto .lp_go
-            end
-            // xbegin rel16/rel32 (C7 F8 rel16/32)
-            a0 = p1
-            addr.near @a1, _k_xbegin
-            invoke sys.streq
-            if r0 == 0 then
-                r0 = XRES_NEXT
-                r1 = 0
-                goto .ret
-            end
-            t0 = mem64[p4 + XO_KIND]
-            if t0 ~= XOP_IMM then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            a3 = 4
-            if p2 == 16 then
-                a3 = 2
-            end
-            mem64[stack + frame.v1] = a3
-            t1 = 0
-            a2 &= kyogre.EVF_UNRES
-            if a2 == 0 then
-                t0 = mem64[p0 + XEC_ADDR]
-                t0 += 2
-                t0 += a3
-                t1 = r0
-                t1 -= t0
-            end
-            mem64[stack + frame.v2] = t1
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t0 = 2
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0xf8c7
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[stack + frame.v1]
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v2]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.chk_loop:
+			a0 = p1
+			addr.near @a1, _loop_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				t0 = r1
+				t0 >>= 16
+				t1 = t0
+				t1 &= 1                 // no64
+				if t1 ~= 0 then
+					if p2 == 64 then
+						goto .unsup
+					end
+				end
+				t1 = t0
+				t1 &= 2                 // only64
+				if t1 ~= 0 then
+					if p2 ~= 64 then
+						goto .unsup
+					end
+				end
+				t0 = r1
+				t0 &= 0xff
+				mem64[stack + frame.v0] = t0
+				t0 = r1
+				t0 >>= 8
+				t0 &= 0xff              // req_asz (0, 16, 32, 64)
+				t1 = 0
+				if t0 ~= 0 then
+					if p2 ~= t0 then
+						t1 = 1
+					end
+				end
+				mem64[stack + frame.v1] = t1
+				goto .lp_go
+			end
+			// xbegin rel16/rel32 (C7 F8 rel16/32)
+			a0 = p1
+			addr.near @a1, _k_xbegin
+			invoke sys.streq
+			if r0 == 0 then
+				r0 = XRES_NEXT
+				r1 = 0
+				goto .ret
+			end
+			t0 = mem64[p4 + XO_KIND]
+			if t0 ~= XOP_IMM then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			a3 = 4
+			if p2 == 16 then
+				a3 = 2
+			end
+			mem64[stack + frame.v1] = a3
+			t1 = 0
+			a2 &= kyogre.EVF_UNRES
+			if a2 == 0 then
+				t0 = mem64[p0 + XEC_ADDR]
+				t0 += 2
+				t0 += a3
+				t1 = r0
+				t1 -= t0
+			end
+			mem64[stack + frame.v2] = t1
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t0 = 2
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0xf8c7
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[stack + frame.v1]
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v2]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .lp_go:
-            t0 = mem64[p4 + XO_KIND]
-            if t0 ~= XOP_IMM then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            t1 = 0
-            a2 &= kyogre.EVF_UNRES
-            if a2 == 0 then
-                t0 = mem64[p0 + XEC_ADDR]
-                t0 += 2
-                a4 = mem64[stack + frame.v1]
-                t0 += a4
-                t1 = r0
-                t1 -= t0
-                a4 = -128
-                if t1 <s a4 then
-                    goto .err_br_rng
-                end
-                if t1 >s 127 then
-                    goto .err_br_rng
-                end
-            end
-            mem64[stack + frame.v2] = t1
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p3
-            a2 = p2
-            invoke es_init
-            t0 = mem64[stack + frame.v1]
-            if t0 ~= 0 then
-                t1 = mem64[p0 + XEC_ES + ES_PFX]
-                t1 |= 0x10
-                mem64[p0 + XEC_ES + ES_PFX] = t1
-            end
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = mem64[stack + frame.v0]
-            mem64[p0 + XEC_ES + ES_OP0] = t1
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v2]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.lp_go:
+			t0 = mem64[p4 + XO_KIND]
+			if t0 ~= XOP_IMM then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			t1 = 0
+			a2 &= kyogre.EVF_UNRES
+			if a2 == 0 then
+				t0 = mem64[p0 + XEC_ADDR]
+				t0 += 2
+				a4 = mem64[stack + frame.v1]
+				t0 += a4
+				t1 = r0
+				t1 -= t0
+				a4 = -128
+				if t1 <s a4 then
+					goto .err_br_rng
+				end
+				if t1 >s 127 then
+					goto .err_br_rng
+				end
+			end
+			mem64[stack + frame.v2] = t1
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			t0 = mem64[stack + frame.v1]
+			if t0 ~= 0 then
+				t1 = mem64[p0 + XEC_ES + ES_PFX]
+				t1 |= 0x10
+				mem64[p0 + XEC_ES + ES_PFX] = t1
+			end
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = mem64[stack + frame.v0]
+			mem64[p0 + XEC_ES + ES_OP0] = t1
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v2]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .err_br_rng:
-            a0 = mem64[p3 + XI_FILE]
-            a1 = mem64[p4 + XO_LINE]
-            addr.near @a2, _m_br_rng
-            invoke sys.diag_err
-        .fail:
-            r0 = XRES_FAIL
-            r1 = 0
-            goto .ret
-        .unsup:
-            r0 = XRES_UNSUP
-            r1 = 0
-            goto .ret
-        .build:
-            r0 = XRES_BUILD
-            r1 = 0
-        .ret:
-        end
-        ret
-    end
+			.err_br_rng:
+			a0 = mem64[p3 + XI_FILE]
+			a1 = mem64[p4 + XO_LINE]
+			addr.near @a2, _m_br_rng
+			invoke sys.diag_err
+			.fail:
+			r0 = XRES_FAIL
+			r1 = 0
+			goto .ret
+			.unsup:
+			r0 = XRES_UNSUP
+			r1 = 0
+			goto .ret
+			.build:
+			r0 = XRES_BUILD
+			r1 = 0
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Category 3: MOV / MOVABS (2 ops) ----
 // enc_mov(arg0=XEncCtx*) -> ret0=XRES_*
 enc_mov:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64, v2: u64, v3: u64, v4: u64), align 16
-            p0 = a0                     // ctx
-            t0 = mem64[p0 + XEC_NOPS]
-            if t0 ~= 2 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            p1 = mem64[p0 + XEC_INSN]   // insn
-            p2 = mem64[p0 + XEC_MBITS]  // mode_bits
-            p3 = p1
-            p3 += XI_OPS                // o0
-            p4 = p3
-            p4 += XO_SIZE               // o1
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64, v2: u64, v3: u64, v4: u64), align 16
+			p0 = a0                     // ctx
+			t0 = mem64[p0 + XEC_NOPS]
+			if t0 ~= 2 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			p1 = mem64[p0 + XEC_INSN]   // insn
+			p2 = mem64[p0 + XEC_MBITS]  // mode_bits
+			p3 = p1
+			p3 += XI_OPS                // o0
+			p4 = p3
+			p4 += XO_SIZE               // o1
 
-            a0 = mem64[p0 + XEC_MNEM]
-            t0:32 = mem8[a0]
-            if t0:32 ~= 'm' then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            t0:32 = mem8[a0 + 1]
-            if t0:32 ~= 'o' then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            t0:32 = mem8[a0 + 2]
-            if t0:32 ~= 'v' then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            t0:32 = mem8[a0 + 3]
-            if t0:32 == 0 then
-                goto .chk_mov_mnem
-            end
-            addr.near @a1, _k_movabs
-            invoke sys.streq
-            if r0 == 0 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            // movabs r64, imm64 | movabs acc, [moffs64] | movabs [moffs64], acc
-            if p2 ~= 64 then
-                goto .unsup
-            end
-            t0 = mem64[p3 + XO_KIND]
-            t1 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                if t1 == XOP_MEM then
-                    t0 = 0xa0
-                    mem64[stack + frame.v0] = t0 // op
-                    mem64[stack + frame.v1] = p3 // rop
-                    mem64[stack + frame.v2] = p4 // mop
-                    goto .mabs_moffs
-                end
-                if t1 ~= XOP_IMM then
-                    goto .unsup
-                end
-                t0 = mem64[p3 + XO_RCLS]
-                if t0 ~= XR_GP64 then
-                    goto .unsup
-                end
-                a0 = mem64[p4 + XO_BASE_CLS]
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.v0] = r0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = 8
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[p3 + XO_RNUM]
-                t1 = t0
-                t1 &= 7
-                t1 += 0xb8
-                mem64[p0 + XEC_ES + ES_OP0] = t1
-                if t0 >=s 8 then
-                    t1 = mem64[p0 + XEC_ES + ES_REX]
-                    t1 |= 1
-                    mem64[p0 + XEC_ES + ES_REX] = t1
-                end
-                t0 = 8
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                t0 = mem64[stack + frame.v0]
-                mem64[p0 + XEC_ES + ES_IVAL] = t0
-                goto .build
-            end
-            if t0 ~= XOP_MEM then
-                goto .unsup
-            end
-            if t1 ~= XOP_REG then
-                goto .unsup
-            end
-            t0 = 0xa2
-            mem64[stack + frame.v0] = t0
-            mem64[stack + frame.v1] = p4 // rop
-            mem64[stack + frame.v2] = p3 // mop
+			a0 = mem64[p0 + XEC_MNEM]
+			t0:32 = mem8[a0]
+			if t0:32 ~= 'm' then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			t0:32 = mem8[a0 + 1]
+			if t0:32 ~= 'o' then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			t0:32 = mem8[a0 + 2]
+			if t0:32 ~= 'v' then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			t0:32 = mem8[a0 + 3]
+			if t0:32 == 0 then
+				goto .chk_mov_mnem
+			end
+			addr.near @a1, _k_movabs
+			invoke sys.streq
+			if r0 == 0 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			// movabs r64, imm64 | movabs acc, [moffs64] | movabs [moffs64], acc
+			if p2 ~= 64 then
+				goto .unsup
+			end
+			t0 = mem64[p3 + XO_KIND]
+			t1 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				if t1 == XOP_MEM then
+					t0 = 0xa0
+					mem64[stack + frame.v0] = t0 // op
+					mem64[stack + frame.v1] = p3 // rop
+					mem64[stack + frame.v2] = p4 // mop
+					goto .mabs_moffs
+				end
+				if t1 ~= XOP_IMM then
+					goto .unsup
+				end
+				t0 = mem64[p3 + XO_RCLS]
+				if t0 ~= XR_GP64 then
+					goto .unsup
+				end
+				a0 = mem64[p4 + XO_BASE_CLS]
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.v0] = r0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = 8
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[p3 + XO_RNUM]
+				t1 = t0
+				t1 &= 7
+				t1 += 0xb8
+				mem64[p0 + XEC_ES + ES_OP0] = t1
+				if t0 >=s 8 then
+					t1 = mem64[p0 + XEC_ES + ES_REX]
+					t1 |= 1
+					mem64[p0 + XEC_ES + ES_REX] = t1
+				end
+				t0 = 8
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+				t0 = mem64[stack + frame.v0]
+				mem64[p0 + XEC_ES + ES_IVAL] = t0
+				goto .build
+			end
+			if t0 ~= XOP_MEM then
+				goto .unsup
+			end
+			if t1 ~= XOP_REG then
+				goto .unsup
+			end
+			t0 = 0xa2
+			mem64[stack + frame.v0] = t0
+			mem64[stack + frame.v1] = p4 // rop
+			mem64[stack + frame.v2] = p3 // mop
 
-        .mabs_moffs:
-            a2 = mem64[stack + frame.v1] // rop
-            a3 = mem64[stack + frame.v2] // mop
-            t0 = mem64[a2 + XO_RNUM]
-            if t0 ~= 0 then
-                goto .unsup
-            end
-            t0 = mem64[a2 + XO_RCLS]
-            if t0 == XR_GP8H then
-                goto .unsup
-            end
-            a0 = t0
-            invoke is_gp
-            if r0 == 0 then
-                goto .unsup
-            end
-            a3 = mem64[stack + frame.v2]
-            t0 = mem64[a3 + XO_BASE_CLS]
-            if t0 ~= 0 then
-                goto .unsup
-            end
-            t0 = mem64[a3 + XO_IDX_CLS]
-            if t0 ~= 0 then
-                goto .unsup
-            end
-            a0 = mem64[a3 + XO_DISP]
-            if a0 == 0 then
-                goto .unsup
-            end
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v3] = r0 // moffs
-            a2 = mem64[stack + frame.v1]
-            a0 = mem64[a2 + XO_RCLS]
-            invoke reg_size
-            mem64[stack + frame.v4] = r0 // sz
-            a1 = r0
-            a0 = mem64[stack + frame.v2]
-            invoke check_mem_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v4]
-            a2 = 0
-            invoke es_apply_osize
-            a3 = mem64[stack + frame.v2]
-            t0 = mem64[a3 + XO_RCLS]
-            if t0 >=s 0 then
-                t0 += 1
-                t0 <<= 16
-                t1 = mem64[p0 + XEC_ES + ES_PFX]
-                t1 |= t0
-                mem64[p0 + XEC_ES + ES_PFX] = t1
-            end
-            t0 = 8
-            t1 = mem64[p1 + XI_ASZ]
-            if t1 == 32 then
-                t0 = 4
-                t1 = mem64[p0 + XEC_ES + ES_PFX]
-                t1 |= 0x10
-                mem64[p0 + XEC_ES + ES_PFX] = t1
-            end
-            t1 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t1
-            t1 = mem64[stack + frame.v0]
-            a2 = mem64[stack + frame.v4]
-            if a2 ~= 1 then
-                t1 += 1
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t1
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v3]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.mabs_moffs:
+			a2 = mem64[stack + frame.v1] // rop
+			a3 = mem64[stack + frame.v2] // mop
+			t0 = mem64[a2 + XO_RNUM]
+			if t0 ~= 0 then
+				goto .unsup
+			end
+			t0 = mem64[a2 + XO_RCLS]
+			if t0 == XR_GP8H then
+				goto .unsup
+			end
+			a0 = t0
+			invoke is_gp
+			if r0 == 0 then
+				goto .unsup
+			end
+			a3 = mem64[stack + frame.v2]
+			t0 = mem64[a3 + XO_BASE_CLS]
+			if t0 ~= 0 then
+				goto .unsup
+			end
+			t0 = mem64[a3 + XO_IDX_CLS]
+			if t0 ~= 0 then
+				goto .unsup
+			end
+			a0 = mem64[a3 + XO_DISP]
+			if a0 == 0 then
+				goto .unsup
+			end
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v3] = r0 // moffs
+			a2 = mem64[stack + frame.v1]
+			a0 = mem64[a2 + XO_RCLS]
+			invoke reg_size
+			mem64[stack + frame.v4] = r0 // sz
+			a1 = r0
+			a0 = mem64[stack + frame.v2]
+			invoke check_mem_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v4]
+			a2 = 0
+			invoke es_apply_osize
+			a3 = mem64[stack + frame.v2]
+			t0 = mem64[a3 + XO_RCLS]
+			if t0 >=s 0 then
+				t0 += 1
+				t0 <<= 16
+				t1 = mem64[p0 + XEC_ES + ES_PFX]
+				t1 |= t0
+				mem64[p0 + XEC_ES + ES_PFX] = t1
+			end
+			t0 = 8
+			t1 = mem64[p1 + XI_ASZ]
+			if t1 == 32 then
+				t0 = 4
+				t1 = mem64[p0 + XEC_ES + ES_PFX]
+				t1 |= 0x10
+				mem64[p0 + XEC_ES + ES_PFX] = t1
+			end
+			t1 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t1
+			t1 = mem64[stack + frame.v0]
+			a2 = mem64[stack + frame.v4]
+			if a2 ~= 1 then
+				t1 += 1
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t1
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v3]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .chk_mov_mnem:
-            t0 = mem64[p3 + XO_KIND]
-            t1 = mem64[p4 + XO_KIND]
+			.chk_mov_mnem:
+			t0 = mem64[p3 + XO_KIND]
+			t1 = mem64[p4 + XO_KIND]
 
-            // mov sreg, r16/32/64 or m16
-            if t0 == XOP_REG then
-                a2 = mem64[p3 + XO_RCLS]
-                if a2 == XR_SEG then
-                    a2 = mem64[p3 + XO_RNUM]
-                    if a2 == 1 then
-                        goto .unsup     // mov cs, r/m invalid
-                    end
-                    if t1 == XOP_REG then
-                        a0 = mem64[p4 + XO_RCLS]
-                        invoke reg_size
-                        if r0 <s 2 then
-                            goto .unsup
-                        end
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p1
-                        a2 = p2
-                        invoke es_init
-                        t0 = 1
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t0 = 0x8e
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                        t0 = mem64[p3 + XO_RNUM]
-                        t0 <<= 16
-                        mem64[p0 + XEC_ES + ES_MODRM] = t0
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[p4 + XO_RCLS]
-                        a2 = mem64[p4 + XO_RNUM]
-                        invoke es_apply_rm_reg
-                        goto .build
-                    end
-                    if t1 ~= XOP_MEM then
-                        goto .unsup
-                    end
-                    a0 = p4
-                    a1 = 2
-                    invoke check_mem_sz
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = p1
-                    a1 = p4
-                    a2 = p2
-                    a3 = p0
-                    a3 += XEC_MEM
-                    invoke resolve_mem
-                    if r0 == 0 then
-                        goto .fail
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = 0x8e
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    t0 = mem64[p3 + XO_RNUM]
-                    t0 <<= 16
-                    mem64[p0 + XEC_ES + ES_MODRM] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    a1 += XEC_MEM
-                    invoke es_apply_rm_mem
-                    goto .build
-                end
-            end
+			// mov sreg, r16/32/64 or m16
+			if t0 == XOP_REG then
+				a2 = mem64[p3 + XO_RCLS]
+				if a2 == XR_SEG then
+					a2 = mem64[p3 + XO_RNUM]
+					if a2 == 1 then
+						goto .unsup     // mov cs, r/m invalid
+					end
+					if t1 == XOP_REG then
+						a0 = mem64[p4 + XO_RCLS]
+						invoke reg_size
+						if r0 <s 2 then
+							goto .unsup
+						end
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p1
+						a2 = p2
+						invoke es_init
+						t0 = 1
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t0 = 0x8e
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+						t0 = mem64[p3 + XO_RNUM]
+						t0 <<= 16
+						mem64[p0 + XEC_ES + ES_MODRM] = t0
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[p4 + XO_RCLS]
+						a2 = mem64[p4 + XO_RNUM]
+						invoke es_apply_rm_reg
+						goto .build
+					end
+					if t1 ~= XOP_MEM then
+						goto .unsup
+					end
+					a0 = p4
+					a1 = 2
+					invoke check_mem_sz
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = p1
+					a1 = p4
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = 0x8e
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					t0 = mem64[p3 + XO_RNUM]
+					t0 <<= 16
+					mem64[p0 + XEC_ES + ES_MODRM] = t0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+					goto .build
+				end
+			end
 
-            // mov r/m16, sreg
-            if t1 == XOP_REG then
-                a2 = mem64[p4 + XO_RCLS]
-                if a2 == XR_SEG then
-                    if t0 == XOP_REG then
-                        a0 = mem64[p3 + XO_RCLS]
-                        invoke reg_size
-                        if r0 <s 2 then
-                            goto .unsup
-                        end
-                        mem64[stack + frame.v0] = r0
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p1
-                        a2 = p2
-                        invoke es_init
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[stack + frame.v0]
-                        a2 = 0
-                        invoke es_apply_osize
-                        t0 = 1
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t0 = 0x8c
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                        t0 = mem64[p4 + XO_RNUM]
-                        t0 <<= 16
-                        mem64[p0 + XEC_ES + ES_MODRM] = t0
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[p3 + XO_RCLS]
-                        a2 = mem64[p3 + XO_RNUM]
-                        invoke es_apply_rm_reg
-                        goto .build
-                    end
-                    if t0 ~= XOP_MEM then
-                        goto .unsup
-                    end
-                    a0 = p3
-                    a1 = 2
-                    invoke check_mem_sz
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = p1
-                    a1 = p3
-                    a2 = p2
-                    a3 = p0
-                    a3 += XEC_MEM
-                    invoke resolve_mem
-                    if r0 == 0 then
-                        goto .fail
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = 0x8c
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    t0 = mem64[p4 + XO_RNUM]
-                    t0 <<= 16
-                    mem64[p0 + XEC_ES + ES_MODRM] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    a1 += XEC_MEM
-                    invoke es_apply_rm_mem
-                    goto .build
-                end
-            end
+			// mov r/m16, sreg
+			if t1 == XOP_REG then
+				a2 = mem64[p4 + XO_RCLS]
+				if a2 == XR_SEG then
+					if t0 == XOP_REG then
+						a0 = mem64[p3 + XO_RCLS]
+						invoke reg_size
+						if r0 <s 2 then
+							goto .unsup
+						end
+						mem64[stack + frame.v0] = r0
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p1
+						a2 = p2
+						invoke es_init
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[stack + frame.v0]
+						a2 = 0
+						invoke es_apply_osize
+						t0 = 1
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t0 = 0x8c
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+						t0 = mem64[p4 + XO_RNUM]
+						t0 <<= 16
+						mem64[p0 + XEC_ES + ES_MODRM] = t0
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[p3 + XO_RCLS]
+						a2 = mem64[p3 + XO_RNUM]
+						invoke es_apply_rm_reg
+						goto .build
+					end
+					if t0 ~= XOP_MEM then
+						goto .unsup
+					end
+					a0 = p3
+					a1 = 2
+					invoke check_mem_sz
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = p1
+					a1 = p3
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = 0x8c
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					t0 = mem64[p4 + XO_RNUM]
+					t0 <<= 16
+					mem64[p0 + XEC_ES + ES_MODRM] = t0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+					goto .build
+				end
+			end
 
-            // mov r, crN/drN and mov crN/drN, r and mov r, r
-            if t0 ~= XOP_REG then
-                goto .mov_chk_rm
-            end
-            if t1 ~= XOP_REG then
-                goto .mov_chk_ri
-            end
-            a2 = mem64[p3 + XO_RCLS]
-            a3 = mem64[p4 + XO_RCLS]
-            t0 = 0
-            if a2 == XR_CR then
-                t0 = 0x22
-            else
-                if a2 == XR_DR then
-                    t0 = 0x23
-                else
-                    if a3 == XR_CR then
-                        t0 = 0x20
-                    else
-                        if a3 == XR_DR then
-                            t0 = 0x21
-                        end
-                    end
-                end
-            end
-            if t0 ~= 0 then
-                mem64[stack + frame.v0] = t0
-                t1 = t0
-                t1 &= 2
-                if t1 ~= 0 then
-                    a2 = p3             // ctrl
-                    a3 = p4             // gp
-                else
-                    a2 = p4             // ctrl
-                    a3 = p3             // gp
-                end
-                mem64[stack + frame.v1] = a2
-                mem64[stack + frame.v2] = a3
-                t0 = mem64[a3 + XO_RCLS]
-                if p2 == 64 then
-                    if t0 ~= XR_GP64 then
-                        goto .unsup
-                    end
-                else
-                    if t0 ~= XR_GP32 then
-                        goto .unsup
-                    end
-                    t1 = mem64[a2 + XO_RNUM]
-                    if t1 >=s 8 then
-                        goto .unsup
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t0 = 2
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[stack + frame.v0]
-                t0 <<= 8
-                t0 |= 0x0f
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a2 = mem64[stack + frame.v1]
-                t0 = mem64[a2 + XO_RNUM]
-                t1 = t0
-                t1 &= 7
-                t1 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = t1
-                if t0 >=s 8 then
-                    t1 = mem64[p0 + XEC_ES + ES_REX]
-                    t1 |= 4
-                    mem64[p0 + XEC_ES + ES_REX] = t1
-                end
-                a3 = mem64[stack + frame.v2]
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[a3 + XO_RCLS]
-                a2 = mem64[a3 + XO_RNUM]
-                invoke es_apply_rm_reg
-                goto .build
-            end
+			// mov r, crN/drN and mov crN/drN, r and mov r, r
+			if t0 ~= XOP_REG then
+				goto .mov_chk_rm
+			end
+			if t1 ~= XOP_REG then
+				goto .mov_chk_ri
+			end
+			a2 = mem64[p3 + XO_RCLS]
+			a3 = mem64[p4 + XO_RCLS]
+			t0 = 0
+			if a2 == XR_CR then
+				t0 = 0x22
+			else
+				if a2 == XR_DR then
+					t0 = 0x23
+				else
+					if a3 == XR_CR then
+						t0 = 0x20
+					else
+						if a3 == XR_DR then
+							t0 = 0x21
+						end
+					end
+				end
+			end
+			if t0 ~= 0 then
+				mem64[stack + frame.v0] = t0
+				t1 = t0
+				t1 &= 2
+				if t1 ~= 0 then
+					a2 = p3             // ctrl
+					a3 = p4             // gp
+				else
+					a2 = p4             // ctrl
+					a3 = p3             // gp
+				end
+				mem64[stack + frame.v1] = a2
+				mem64[stack + frame.v2] = a3
+				t0 = mem64[a3 + XO_RCLS]
+				if p2 == 64 then
+					if t0 ~= XR_GP64 then
+						goto .unsup
+					end
+				else
+					if t0 ~= XR_GP32 then
+						goto .unsup
+					end
+					t1 = mem64[a2 + XO_RNUM]
+					if t1 >=s 8 then
+						goto .unsup
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v0]
+				t0 <<= 8
+				t0 |= 0x0f
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a2 = mem64[stack + frame.v1]
+				t0 = mem64[a2 + XO_RNUM]
+				t1 = t0
+				t1 &= 7
+				t1 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = t1
+				if t0 >=s 8 then
+					t1 = mem64[p0 + XEC_ES + ES_REX]
+					t1 |= 4
+					mem64[p0 + XEC_ES + ES_REX] = t1
+				end
+				a3 = mem64[stack + frame.v2]
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[a3 + XO_RCLS]
+				a2 = mem64[a3 + XO_RNUM]
+				invoke es_apply_rm_reg
+				goto .build
+			end
 
-            // mov reg, reg (canonical MR 88/89)
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            mem64[stack + frame.v0] = r0
-            a0 = mem64[p4 + XO_RCLS]
-            invoke reg_size
-            t0 = mem64[stack + frame.v0]
-            if r0 ~= t0 then
-                goto .unsup
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0x89
-            t1 = mem64[stack + frame.v0]
-            if t1 == 1 then
-                t0 = 0x88
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_rm_reg
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p4 + XO_RCLS]
-            a2 = mem64[p4 + XO_RNUM]
-            invoke es_apply_reg_fld
-            goto .build
+			// mov reg, reg (canonical MR 88/89)
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			mem64[stack + frame.v0] = r0
+			a0 = mem64[p4 + XO_RCLS]
+			invoke reg_size
+			t0 = mem64[stack + frame.v0]
+			if r0 ~= t0 then
+				goto .unsup
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0x89
+			t1 = mem64[stack + frame.v0]
+			if t1 == 1 then
+				t0 = 0x88
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_rm_reg
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p4 + XO_RCLS]
+			a2 = mem64[p4 + XO_RNUM]
+			invoke es_apply_reg_fld
+			goto .build
 
-        .mov_chk_ri:
-            if t1 ~= XOP_IMM then
-                if t1 ~= XOP_MEM then
-                    goto .unsup
-                end
-                t0 = 1
-                mem64[stack + frame.v0] = t0 // load=1
-                mem64[stack + frame.v1] = p3 // rop
-                mem64[stack + frame.v2] = p4 // mop
-                goto .mov_rm_go
-            end
-            // mov reg, imm
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 == 0 then
-                goto .unsup
-            end
-            mem64[stack + frame.v0] = r0 // sz
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v1] = r0 // lo
-            mem64[stack + frame.v2] = a1 // hi
-            mem64[stack + frame.v3] = a2 // flags
-            a0 = mem64[state + kyogre.ST_EV_RSYM]
-            a1 = 0
-            invoke core.symbol_needs_reloc
-            if r0 ~= 0 then
-                t0 = mem64[stack + frame.v0]
-                if t0 ~= 4 then
-                    if t0 ~= 8 then
-                        goto .unsup
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v0]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[p3 + XO_RNUM]
-                t1 = t0
-                t1 &= 7
-                t1 += 0xb8
-                mem64[p0 + XEC_ES + ES_OP0] = t1
-                if t0 >=s 8 then
-                    t1 = mem64[p0 + XEC_ES + ES_REX]
-                    t1 |= 1
-                    mem64[p0 + XEC_ES + ES_REX] = t1
-                end
-                t0 = mem64[stack + frame.v0]
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                a2 = mem64[state + kyogre.ST_EV_RSYM]
-                a0 = mem64[state + kyogre.ST_TMP_BUF]
-                a1 = mem64[state + kyogre.ST_EV_RADD]
-                mem64[a0 + XR_ADD_OFF] = a1
-                t1 = elf64_obj.R_X86_64_32
-                if t0 == 8 then
-                    t1 = elf64_obj.R_X86_64_64
-                end
-                t1 <<= 8
-                t1 |= 1
-                a2 <<= 16
-                a2 |= t1
-                mem64[a0 + XR_IREL_OFF] = a2
-                goto .build
-            end
-            t0 = mem64[stack + frame.v0]
-            if t0 ~= 8 then
-                a0 = mem64[stack + frame.v1]
-                a1 = mem64[stack + frame.v2]
-                a2 = mem64[stack + frame.v3]
-                a3 = t0
-                a4 = 0
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-            end
-            // Candidate 1: B0+rb / B8+rd imm
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0xb8
-            t1 = mem64[stack + frame.v0]
-            if t1 == 1 then
-                t0 = 0xb0
-            end
-            a2 = mem64[p3 + XO_RNUM]
-            a3 = a2
-            a3 &= 7
-            t0 += a3
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[p0 + XEC_ES + ES_REX]
-            if a2 >=s 8 then
-                t0 |= 1
-            end
-            a3 = mem64[p3 + XO_RCLS]
-            if a3 == XR_GP8 then
-                if a2 >=s 4 then
-                    t0 |= 0x10
-                end
-            end
-            if a3 == XR_GP8H then
-                t0 |= 0x20
-            end
-            mem64[p0 + XEC_ES + ES_REX] = t0
-            mem64[p0 + XEC_ES + ES_IBYTES] = t1
-            t0 = mem64[stack + frame.v1]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p0
-            a1 += XEC_CAND
-            invoke build_cand
-            a0 = p0
-            a1 = p0
-            a1 += XEC_CAND
-            invoke cand_consider
-            // Candidate 2: 64-bit reg with non-label-dep signed 32-bit literal -> C7 /0 id
-            t0 = mem64[stack + frame.v0]
-            if t0 ~= 8 then
-                goto .finish
-            end
-            t0 = mem64[stack + frame.v3]
-            t0 &= kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
-            if t0 ~= 0 then
-                goto .finish
-            end
-            a0 = mem64[stack + frame.v1]
-            a1 = mem64[stack + frame.v2]
-            a2 = 32
-            invoke sys.i128_fits_signed
-            if r0 == 0 then
-                goto .finish
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = 8
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0xc7
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_rm_reg
-            t0 = 4
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v1]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.mov_chk_ri:
+			if t1 ~= XOP_IMM then
+				if t1 ~= XOP_MEM then
+					goto .unsup
+				end
+				t0 = 1
+				mem64[stack + frame.v0] = t0 // load=1
+				mem64[stack + frame.v1] = p3 // rop
+				mem64[stack + frame.v2] = p4 // mop
+				goto .mov_rm_go
+			end
+			// mov reg, imm
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 == 0 then
+				goto .unsup
+			end
+			mem64[stack + frame.v0] = r0 // sz
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v1] = r0 // lo
+			mem64[stack + frame.v2] = a1 // hi
+			mem64[stack + frame.v3] = a2 // flags
+			a0 = mem64[state + kyogre.ST_EV_RSYM]
+			a1 = 0
+			invoke core.symbol_needs_reloc
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.v0]
+				if t0 ~= 4 then
+					if t0 ~= 8 then
+						goto .unsup
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v0]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[p3 + XO_RNUM]
+				t1 = t0
+				t1 &= 7
+				t1 += 0xb8
+				mem64[p0 + XEC_ES + ES_OP0] = t1
+				if t0 >=s 8 then
+					t1 = mem64[p0 + XEC_ES + ES_REX]
+					t1 |= 1
+					mem64[p0 + XEC_ES + ES_REX] = t1
+				end
+				t0 = mem64[stack + frame.v0]
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+				a2 = mem64[state + kyogre.ST_EV_RSYM]
+				a0 = mem64[state + kyogre.ST_TMP_BUF]
+				a1 = mem64[state + kyogre.ST_EV_RADD]
+				mem64[a0 + XR_ADD_OFF] = a1
+				t1 = elf64_obj.R_X86_64_32
+				if t0 == 8 then
+					t1 = elf64_obj.R_X86_64_64
+				end
+				t1 <<= 8
+				t1 |= 1
+				a2 <<= 16
+				a2 |= t1
+				mem64[a0 + XR_IREL_OFF] = a2
+				goto .build
+			end
+			t0 = mem64[stack + frame.v0]
+			if t0 ~= 8 then
+				a0 = mem64[stack + frame.v1]
+				a1 = mem64[stack + frame.v2]
+				a2 = mem64[stack + frame.v3]
+				a3 = t0
+				a4 = 0
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+			end
+			// Candidate 1: B0+rb / B8+rd imm
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0xb8
+			t1 = mem64[stack + frame.v0]
+			if t1 == 1 then
+				t0 = 0xb0
+			end
+			a2 = mem64[p3 + XO_RNUM]
+			a3 = a2
+			a3 &= 7
+			t0 += a3
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[p0 + XEC_ES + ES_REX]
+			if a2 >=s 8 then
+				t0 |= 1
+			end
+			a3 = mem64[p3 + XO_RCLS]
+			if a3 == XR_GP8 then
+				if a2 >=s 4 then
+					t0 |= 0x10
+				end
+			end
+			if a3 == XR_GP8H then
+				t0 |= 0x20
+			end
+			mem64[p0 + XEC_ES + ES_REX] = t0
+			mem64[p0 + XEC_ES + ES_IBYTES] = t1
+			t0 = mem64[stack + frame.v1]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p0
+			a1 += XEC_CAND
+			invoke build_cand
+			a0 = p0
+			a1 = p0
+			a1 += XEC_CAND
+			invoke cand_consider
+			// Candidate 2: 64-bit reg with non-label-dep signed 32-bit literal -> C7 /0 id
+			t0 = mem64[stack + frame.v0]
+			if t0 ~= 8 then
+				goto .finish
+			end
+			t0 = mem64[stack + frame.v3]
+			t0 &= kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
+			if t0 ~= 0 then
+				goto .finish
+			end
+			a0 = mem64[stack + frame.v1]
+			a1 = mem64[stack + frame.v2]
+			a2 = 32
+			invoke sys.i128_fits_signed
+			if r0 == 0 then
+				goto .finish
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = 8
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0xc7
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_rm_reg
+			t0 = 4
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v1]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .mov_chk_rm:
-            if t0 ~= XOP_MEM then
-                goto .unsup
-            end
-            if t1 == XOP_REG then
-                t0 = 0
-                mem64[stack + frame.v0] = t0 // load=0
-                mem64[stack + frame.v1] = p4 // rop
-                mem64[stack + frame.v2] = p3 // mop
-                goto .mov_rm_go
-            end
-            if t1 ~= XOP_IMM then
-                goto .unsup
-            end
-            // mov mem, imm
-            t0 = mem64[p3 + XO_SZHINT]
-            if t0 == 0 then
-                goto .err_ambig
-            end
-            mem64[stack + frame.v0] = t0
-            a0 = t0
-            invoke is_gp_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v1] = r0
-            a0 := r0
-            t0 = mem64[stack + frame.v0]
-            a3 = t0
-            a4 = 0
-            if t0 == 8 then
-                a3 = 4
-                a4 = 2
-            end
-            invoke imm_fits_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = p1
-            a1 = p3
-            a2 = p2
-            a3 = p0
-            a3 += XEC_MEM
-            invoke resolve_mem
-            if r0 == 0 then
-                goto .fail
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = mem64[stack + frame.v0]
-            t0 = 0xc7
-            if t1 == 1 then
-                t0 = 0xc6
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p0
-            a1 += XEC_MEM
-            invoke es_apply_rm_mem
-            t1 = mem64[stack + frame.v0]
-            if t1 == 8 then
-                t1 = 4
-            end
-            mem64[p0 + XEC_ES + ES_IBYTES] = t1
-            t0 = mem64[stack + frame.v1]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.mov_chk_rm:
+			if t0 ~= XOP_MEM then
+				goto .unsup
+			end
+			if t1 == XOP_REG then
+				t0 = 0
+				mem64[stack + frame.v0] = t0 // load=0
+				mem64[stack + frame.v1] = p4 // rop
+				mem64[stack + frame.v2] = p3 // mop
+				goto .mov_rm_go
+			end
+			if t1 ~= XOP_IMM then
+				goto .unsup
+			end
+			// mov mem, imm
+			t0 = mem64[p3 + XO_SZHINT]
+			if t0 == 0 then
+				goto .err_ambig
+			end
+			mem64[stack + frame.v0] = t0
+			a0 = t0
+			invoke is_gp_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v1] = r0
+			a0 := r0
+			t0 = mem64[stack + frame.v0]
+			a3 = t0
+			a4 = 0
+			if t0 == 8 then
+				a3 = 4
+				a4 = 2
+			end
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = p1
+			a1 = p3
+			a2 = p2
+			a3 = p0
+			a3 += XEC_MEM
+			invoke resolve_mem
+			if r0 == 0 then
+				goto .fail
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = mem64[stack + frame.v0]
+			t0 = 0xc7
+			if t1 == 1 then
+				t0 = 0xc6
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p0
+			a1 += XEC_MEM
+			invoke es_apply_rm_mem
+			t1 = mem64[stack + frame.v0]
+			if t1 == 8 then
+				t1 = 4
+			end
+			mem64[p0 + XEC_ES + ES_IBYTES] = t1
+			t0 = mem64[stack + frame.v1]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .mov_rm_go:
-            a2 = mem64[stack + frame.v1] // rop
-            a0 = mem64[a2 + XO_RCLS]
-            invoke reg_size
-            if r0 == 0 then
-                goto .unsup
-            end
-            mem64[stack + frame.v3] = r0 // sz
-            a1 = r0
-            a0 = mem64[stack + frame.v2] // mop
-            invoke check_mem_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = p1
-            a1 = mem64[stack + frame.v2]
-            a2 = p2
-            a3 = p0
-            a3 += XEC_MEM
-            invoke resolve_mem
-            if r0 == 0 then
-                goto .fail
-            end
-            // In 16/32-bit mode, consider shorter moffs A0..A3 when acc and abs-only mem
-            if p2 ~= 64 then
-                t0 = mem64[p0 + XEC_MEM + EM_ABS_ONLY]
-                if t0 ~= 0 then
-                    a2 = mem64[stack + frame.v1]
-                    t0 = mem64[a2 + XO_RNUM]
-                    if t0 == 0 then
-                        t0 = mem64[a2 + XO_RCLS]
-                        if t0 ~= XR_GP8H then
-                            a0 = p0
-                            a0 += XEC_ES
-                            a1 = p1
-                            a2 = p2
-                            invoke es_init
-                            a0 = p0
-                            a0 += XEC_ES
-                            a1 = mem64[stack + frame.v3]
-                            a2 = 0
-                            invoke es_apply_osize
-                            t0 = mem64[p0 + XEC_MEM + EM_SEG]
-                            if t0 >=s 0 then
-                                t0 += 1
-                                t0 <<= 16
-                                t1 = mem64[p0 + XEC_ES + ES_PFX]
-                                t1 |= t0
-                                mem64[p0 + XEC_ES + ES_PFX] = t1
-                            end
-                            t0 = mem64[p0 + XEC_MEM + EM_ASZ]
-                            if t0 ~= p2 then
-                                t1 = mem64[p0 + XEC_ES + ES_PFX]
-                                t1 |= 0x10
-                                mem64[p0 + XEC_ES + ES_PFX] = t1
-                            end
-                            t1 = 1
-                            mem64[p0 + XEC_ES + ES_OPLEN] = t1
-                            t1 = 0xa2
-                            a2 = mem64[stack + frame.v0]
-                            if a2 ~= 0 then
-                                t1 = 0xa0
-                            end
-                            a2 = mem64[stack + frame.v3]
-                            if a2 ~= 1 then
-                                t1 += 1
-                            end
-                            mem64[p0 + XEC_ES + ES_OP0] = t1
-                            t0 >>= 3
-                            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                            t0 = mem64[p0 + XEC_MEM + EM_RAW_LO]
-                            mem64[p0 + XEC_ES + ES_IVAL] = t0
-                            a0 = p0
-                            a0 += XEC_ES
-                            a1 = p0
-                            a1 += XEC_CAND
-                            invoke build_cand
-                            a0 = p0
-                            a1 = p0
-                            a1 += XEC_CAND
-                            invoke cand_consider
-                        end
-                    end
-                end
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v3]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            a2 = mem64[stack + frame.v0]
-            a3 = mem64[stack + frame.v3]
-            if a2 ~= 0 then
-                t0 = 0x8b
-                if a3 == 1 then
-                    t0 = 0x8a
-                end
-            else
-                t0 = 0x89
-                if a3 == 1 then
-                    t0 = 0x88
-                end
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a3 = mem64[stack + frame.v1]
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[a3 + XO_RCLS]
-            a2 = mem64[a3 + XO_RNUM]
-            invoke es_apply_reg_fld
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p0
-            a1 += XEC_MEM
-            invoke es_apply_rm_mem
-            goto .build
+			.mov_rm_go:
+			a2 = mem64[stack + frame.v1] // rop
+			a0 = mem64[a2 + XO_RCLS]
+			invoke reg_size
+			if r0 == 0 then
+				goto .unsup
+			end
+			mem64[stack + frame.v3] = r0 // sz
+			a1 = r0
+			a0 = mem64[stack + frame.v2] // mop
+			invoke check_mem_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = p1
+			a1 = mem64[stack + frame.v2]
+			a2 = p2
+			a3 = p0
+			a3 += XEC_MEM
+			invoke resolve_mem
+			if r0 == 0 then
+				goto .fail
+			end
+			// In 16/32-bit mode, consider shorter moffs A0..A3 when acc and abs-only mem
+			if p2 ~= 64 then
+				t0 = mem64[p0 + XEC_MEM + EM_ABS_ONLY]
+				if t0 ~= 0 then
+					a2 = mem64[stack + frame.v1]
+					t0 = mem64[a2 + XO_RNUM]
+					if t0 == 0 then
+						t0 = mem64[a2 + XO_RCLS]
+						if t0 ~= XR_GP8H then
+							a0 = p0
+							a0 += XEC_ES
+							a1 = p1
+							a2 = p2
+							invoke es_init
+							a0 = p0
+							a0 += XEC_ES
+							a1 = mem64[stack + frame.v3]
+							a2 = 0
+							invoke es_apply_osize
+							t0 = mem64[p0 + XEC_MEM + EM_SEG]
+							if t0 >=s 0 then
+								t0 += 1
+								t0 <<= 16
+								t1 = mem64[p0 + XEC_ES + ES_PFX]
+								t1 |= t0
+								mem64[p0 + XEC_ES + ES_PFX] = t1
+							end
+							t0 = mem64[p0 + XEC_MEM + EM_ASZ]
+							if t0 ~= p2 then
+								t1 = mem64[p0 + XEC_ES + ES_PFX]
+								t1 |= 0x10
+								mem64[p0 + XEC_ES + ES_PFX] = t1
+							end
+							t1 = 1
+							mem64[p0 + XEC_ES + ES_OPLEN] = t1
+							t1 = 0xa2
+							a2 = mem64[stack + frame.v0]
+							if a2 ~= 0 then
+								t1 = 0xa0
+							end
+							a2 = mem64[stack + frame.v3]
+							if a2 ~= 1 then
+								t1 += 1
+							end
+							mem64[p0 + XEC_ES + ES_OP0] = t1
+							t0 >>= 3
+							mem64[p0 + XEC_ES + ES_IBYTES] = t0
+							t0 = mem64[p0 + XEC_MEM + EM_RAW_LO]
+							mem64[p0 + XEC_ES + ES_IVAL] = t0
+							a0 = p0
+							a0 += XEC_ES
+							a1 = p0
+							a1 += XEC_CAND
+							invoke build_cand
+							a0 = p0
+							a1 = p0
+							a1 += XEC_CAND
+							invoke cand_consider
+						end
+					end
+				end
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v3]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			a2 = mem64[stack + frame.v0]
+			a3 = mem64[stack + frame.v3]
+			if a2 ~= 0 then
+				t0 = 0x8b
+				if a3 == 1 then
+					t0 = 0x8a
+				end
+			else
+				t0 = 0x89
+				if a3 == 1 then
+					t0 = 0x88
+				end
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a3 = mem64[stack + frame.v1]
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[a3 + XO_RCLS]
+			a2 = mem64[a3 + XO_RNUM]
+			invoke es_apply_reg_fld
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p0
+			a1 += XEC_MEM
+			invoke es_apply_rm_mem
+			goto .build
 
-        .err_ambig:
-            a0 = mem64[p1 + XI_FILE]
-            a1 = mem64[p3 + XO_LINE]
-            addr.near @a2, _m_ambig
-            invoke sys.diag_err
-        .fail:
-            r0 = XRES_FAIL
-            goto .ret
-        .unsup:
-            r0 = XRES_UNSUP
-            goto .ret
-        .finish:
-            r0 = XRES_FINISH
-            goto .ret
-        .build:
-            r0 = XRES_BUILD
-        .ret:
-        end
-        ret
-    end
+			.err_ambig:
+			a0 = mem64[p1 + XI_FILE]
+			a1 = mem64[p3 + XO_LINE]
+			addr.near @a2, _m_ambig
+			invoke sys.diag_err
+			.fail:
+			r0 = XRES_FAIL
+			goto .ret
+			.unsup:
+			r0 = XRES_UNSUP
+			goto .ret
+			.finish:
+			r0 = XRES_FINISH
+			goto .ret
+			.build:
+			r0 = XRES_BUILD
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Category 4: ALU Group 1 (add/or/adc/sbb/and/sub/xor/cmp) ----
 // enc_alu_grp1(arg0=XEncCtx*) -> ret0=XRES_*
 enc_alu_grp1:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alu: u64, sz: u64, lo: u64, hi: u64, flg: u64), align 16
-            p0 = a0
-            t0 = mem64[p0 + XEC_NOPS]
-            if t0 ~= 2 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            p1 = mem64[p0 + XEC_INSN]
-            p2 = mem64[p0 + XEC_MBITS]
-            p3 = p1
-            p3 += XI_OPS                // o0
-            p4 = p3
-            p4 += XO_SIZE               // o1
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alu: u64, sz: u64, lo: u64, hi: u64, flg: u64), align 16
+			p0 = a0
+			t0 = mem64[p0 + XEC_NOPS]
+			if t0 ~= 2 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			p1 = mem64[p0 + XEC_INSN]
+			p2 = mem64[p0 + XEC_MBITS]
+			p3 = p1
+			p3 += XI_OPS                // o0
+			p4 = p3
+			p4 += XO_SIZE               // o1
 
-            t0 = 0
-            mem64[stack + frame.alu] = t0
-            while t0 <s 8 do
-                addr.near @a1, _alu_tbl
-                a1 = mem64[a1 + t0 * 8]
-                a0 = mem64[p0 + XEC_MNEM]
-                invoke sys.streq
-                if r0 ~= 0 then
-                    goto .alu_hit
-                end
-                t0 = mem64[stack + frame.alu]
-                t0 += 1
-                mem64[stack + frame.alu] = t0
-            end
-            r0 = XRES_NEXT
-            goto .ret
+			t0 = 0
+			mem64[stack + frame.alu] = t0
+			while t0 <s 8 do
+				addr.near @a1, _alu_tbl
+				a1 = mem64[a1 + t0 * 8]
+				a0 = mem64[p0 + XEC_MNEM]
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .alu_hit
+				end
+				t0 = mem64[stack + frame.alu]
+				t0 += 1
+				mem64[stack + frame.alu] = t0
+			end
+			r0 = XRES_NEXT
+			goto .ret
 
-        .alu_hit:
-            t0 = mem64[p3 + XO_KIND]
-            t1 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                if t1 == XOP_REG then
-                    a0 = mem64[p3 + XO_RCLS]
-                    invoke is_gp
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = mem64[p4 + XO_RCLS]
-                    invoke is_gp
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = mem64[p3 + XO_RCLS]
-                    invoke reg_size
-                    mem64[stack + frame.sz] = r0
-                    a0 = mem64[p4 + XO_RCLS]
-                    invoke reg_size
-                    t0 = mem64[stack + frame.sz]
-                    if r0 ~= t0 then
-                        goto .unsup
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.sz]
-                    a2 = 0
-                    invoke es_apply_osize
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = mem64[stack + frame.alu]
-                    t0 <<= 3
-                    t1 = mem64[stack + frame.sz]
-                    if t1 ~= 1 then
-                        t0 += 1
-                    end
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p3 + XO_RCLS]
-                    a2 = mem64[p3 + XO_RNUM]
-                    invoke es_apply_rm_reg
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p4 + XO_RCLS]
-                    a2 = mem64[p4 + XO_RNUM]
-                    invoke es_apply_reg_fld
-                    goto .build
-                end
-                if t1 == XOP_IMM then
-                    goto .alu_imm
-                end
-                if t1 ~= XOP_MEM then
-                    goto .unsup
-                end
-                // reg, mem (base + 2/3)
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 == 0 then
-                    goto .unsup
-                end
-                mem64[stack + frame.sz] = r0
-                a1 = r0
-                a0 = p4
-                invoke check_mem_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p4
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.sz]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[stack + frame.alu]
-                t0 <<= 3
-                t0 += 2
-                t1 = mem64[stack + frame.sz]
-                if t1 ~= 1 then
-                    t0 += 1
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
+			.alu_hit:
+			t0 = mem64[p3 + XO_KIND]
+			t1 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				if t1 == XOP_REG then
+					a0 = mem64[p3 + XO_RCLS]
+					invoke is_gp
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = mem64[p4 + XO_RCLS]
+					invoke is_gp
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = mem64[p3 + XO_RCLS]
+					invoke reg_size
+					mem64[stack + frame.sz] = r0
+					a0 = mem64[p4 + XO_RCLS]
+					invoke reg_size
+					t0 = mem64[stack + frame.sz]
+					if r0 ~= t0 then
+						goto .unsup
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[stack + frame.sz]
+					a2 = 0
+					invoke es_apply_osize
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = mem64[stack + frame.alu]
+					t0 <<= 3
+					t1 = mem64[stack + frame.sz]
+					if t1 ~= 1 then
+						t0 += 1
+					end
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p3 + XO_RCLS]
+					a2 = mem64[p3 + XO_RNUM]
+					invoke es_apply_rm_reg
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p4 + XO_RCLS]
+					a2 = mem64[p4 + XO_RNUM]
+					invoke es_apply_reg_fld
+					goto .build
+				end
+				if t1 == XOP_IMM then
+					goto .alu_imm
+				end
+				if t1 ~= XOP_MEM then
+					goto .unsup
+				end
+				// reg, mem (base + 2/3)
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 == 0 then
+					goto .unsup
+				end
+				mem64[stack + frame.sz] = r0
+				a1 = r0
+				a0 = p4
+				invoke check_mem_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p4
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.sz]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.alu]
+				t0 <<= 3
+				t0 += 2
+				t1 = mem64[stack + frame.sz]
+				if t1 ~= 1 then
+					t0 += 1
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
 
-            if t0 ~= XOP_MEM then
-                goto .unsup
-            end
-            if t1 == XOP_IMM then
-                goto .alu_imm
-            end
-            if t1 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_RCLS]
-            invoke reg_size
-            if r0 == 0 then
-                goto .unsup
-            end
-            mem64[stack + frame.sz] = r0
-            a1 = r0
-            a0 = p3
-            invoke check_mem_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = p1
-            a1 = p3
-            a2 = p2
-            a3 = p0
-            a3 += XEC_MEM
-            invoke resolve_mem
-            if r0 == 0 then
-                goto .fail
-            end
-            t0 = mem64[stack + frame.alu]
-            if t0 ~= 7 then
-                t1 = 1
-                mem64[p0 + XEC_LOCK_OK] = t1
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.sz]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = mem64[stack + frame.alu]
-            t0 <<= 3
-            t1 = mem64[stack + frame.sz]
-            if t1 ~= 1 then
-                t0 += 1
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p4 + XO_RCLS]
-            a2 = mem64[p4 + XO_RNUM]
-            invoke es_apply_reg_fld
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p0
-            a1 += XEC_MEM
-            invoke es_apply_rm_mem
-            goto .build
+			if t0 ~= XOP_MEM then
+				goto .unsup
+			end
+			if t1 == XOP_IMM then
+				goto .alu_imm
+			end
+			if t1 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_RCLS]
+			invoke reg_size
+			if r0 == 0 then
+				goto .unsup
+			end
+			mem64[stack + frame.sz] = r0
+			a1 = r0
+			a0 = p3
+			invoke check_mem_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = p1
+			a1 = p3
+			a2 = p2
+			a3 = p0
+			a3 += XEC_MEM
+			invoke resolve_mem
+			if r0 == 0 then
+				goto .fail
+			end
+			t0 = mem64[stack + frame.alu]
+			if t0 ~= 7 then
+				t1 = 1
+				mem64[p0 + XEC_LOCK_OK] = t1
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.sz]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = mem64[stack + frame.alu]
+			t0 <<= 3
+			t1 = mem64[stack + frame.sz]
+			if t1 ~= 1 then
+				t0 += 1
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p4 + XO_RCLS]
+			a2 = mem64[p4 + XO_RNUM]
+			invoke es_apply_reg_fld
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p0
+			a1 += XEC_MEM
+			invoke es_apply_rm_mem
+			goto .build
 
-        .alu_imm:
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 == 0 then
-                    goto .unsup
-                end
-                mem64[stack + frame.sz] = r0
-            else
-                t0 = mem64[p3 + XO_SZHINT]
-                if t0 == 0 then
-                    goto .err_ambig
-                end
-                mem64[stack + frame.sz] = t0
-                a0 = t0
-                invoke is_gp_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                t0 = mem64[stack + frame.alu]
-                if t0 ~= 7 then
-                    t1 = 1
-                    mem64[p0 + XEC_LOCK_OK] = t1
-                end
-            end
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.lo] = r0
-            mem64[stack + frame.hi] = a1
-            mem64[stack + frame.flg] = a2
-            a0 := r0
-            t0 = mem64[stack + frame.sz]
-            a3 = t0
-            a4 = 0
-            if t0 == 8 then
-                a3 = 4
-                a4 = 2
-            end
-            invoke imm_fits_sz
-            if r0 == 0 then
-                goto .unsup
-            end
+			.alu_imm:
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 == 0 then
+					goto .unsup
+				end
+				mem64[stack + frame.sz] = r0
+			else
+				t0 = mem64[p3 + XO_SZHINT]
+				if t0 == 0 then
+					goto .err_ambig
+				end
+				mem64[stack + frame.sz] = t0
+				a0 = t0
+				invoke is_gp_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				t0 = mem64[stack + frame.alu]
+				if t0 ~= 7 then
+					t1 = 1
+					mem64[p0 + XEC_LOCK_OK] = t1
+				end
+			end
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.lo] = r0
+			mem64[stack + frame.hi] = a1
+			mem64[stack + frame.flg] = a2
+			a0 := r0
+			t0 = mem64[stack + frame.sz]
+			a3 = t0
+			a4 = 0
+			if t0 == 8 then
+				a3 = 4
+				a4 = 2
+			end
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
+			end
 
-            // Candidate A: 83 /alu ib
-            t0 = mem64[stack + frame.sz]
-            if t0 >=s 2 then
-                a0 = mem64[stack + frame.lo]
-                a1 = mem64[stack + frame.flg]
-                a2 = t0
-                invoke imm_fits_s8_for_sz
-                if r0 ~= 0 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.sz]
-                    a2 = 0
-                    invoke es_apply_osize
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = 0x83
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    t0 = mem64[stack + frame.alu]
-                    t0 <<= 16
-                    mem64[p0 + XEC_ES + ES_MODRM] = t0
-                    t0 = mem64[p3 + XO_KIND]
-                    if t0 == XOP_REG then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[p3 + XO_RCLS]
-                        a2 = mem64[p3 + XO_RNUM]
-                        invoke es_apply_rm_reg
-                    else
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p0
-                        a1 += XEC_MEM
-                        invoke es_apply_rm_mem
-                    end
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                    t0 = mem64[stack + frame.lo]
-                    mem64[p0 + XEC_ES + ES_IVAL] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    a1 += XEC_CAND
-                    invoke build_cand
-                    a0 = p0
-                    a1 = p0
-                    a1 += XEC_CAND
-                    invoke cand_consider
-                end
-            end
+			// Candidate A: 83 /alu ib
+			t0 = mem64[stack + frame.sz]
+			if t0 >=s 2 then
+				a0 = mem64[stack + frame.lo]
+				a1 = mem64[stack + frame.flg]
+				a2 = t0
+				invoke imm_fits_s8_for_sz
+				if r0 ~= 0 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[stack + frame.sz]
+					a2 = 0
+					invoke es_apply_osize
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = 0x83
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					t0 = mem64[stack + frame.alu]
+					t0 <<= 16
+					mem64[p0 + XEC_ES + ES_MODRM] = t0
+					t0 = mem64[p3 + XO_KIND]
+					if t0 == XOP_REG then
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[p3 + XO_RCLS]
+						a2 = mem64[p3 + XO_RNUM]
+						invoke es_apply_rm_reg
+					else
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p0
+						a1 += XEC_MEM
+						invoke es_apply_rm_mem
+					end
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_IBYTES] = t0
+					t0 = mem64[stack + frame.lo]
+					mem64[p0 + XEC_ES + ES_IVAL] = t0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_CAND
+					invoke build_cand
+					a0 = p0
+					a1 = p0
+					a1 += XEC_CAND
+					invoke cand_consider
+				end
+			end
 
-            // Candidate B: short acc (base+4/5)
-            t0 = mem64[stack + frame.sz]
-            if t0 == 2 then
-                t1:32 = mem8[p0 + XC_VALID]
-                if t1:32 ~= 0 then
-                    goto .ai_gen
-                end
-            end
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_REG then
-                t0 = mem64[p3 + XO_RNUM]
-                if t0 == 0 then
-                    t0 = mem64[p3 + XO_RCLS]
-                    if t0 ~= XR_GP8H then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p1
-                        a2 = p2
-                        invoke es_init
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[stack + frame.sz]
-                        a2 = 0
-                        invoke es_apply_osize
-                        t0 = 1
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t0 = mem64[stack + frame.alu]
-                        t0 <<= 3
-                        t0 += 4
-                        t1 = mem64[stack + frame.sz]
-                        if t1 ~= 1 then
-                            t0 += 1
-                        end
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                        if t1 == 8 then
-                            t1 = 4
-                        end
-                        mem64[p0 + XEC_ES + ES_IBYTES] = t1
-                        t0 = mem64[stack + frame.lo]
-                        mem64[p0 + XEC_ES + ES_IVAL] = t0
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p0
-                        a1 += XEC_CAND
-                        invoke build_cand
-                        a0 = p0
-                        a1 = p0
-                        a1 += XEC_CAND
-                        invoke cand_consider
-                    end
-                end
-            end
+			// Candidate B: short acc (base+4/5)
+			t0 = mem64[stack + frame.sz]
+			if t0 == 2 then
+				t1:32 = mem8[p0 + XC_VALID]
+				if t1:32 ~= 0 then
+					goto .ai_gen
+				end
+			end
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_REG then
+				t0 = mem64[p3 + XO_RNUM]
+				if t0 == 0 then
+					t0 = mem64[p3 + XO_RCLS]
+					if t0 ~= XR_GP8H then
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p1
+						a2 = p2
+						invoke es_init
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[stack + frame.sz]
+						a2 = 0
+						invoke es_apply_osize
+						t0 = 1
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t0 = mem64[stack + frame.alu]
+						t0 <<= 3
+						t0 += 4
+						t1 = mem64[stack + frame.sz]
+						if t1 ~= 1 then
+							t0 += 1
+						end
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+						if t1 == 8 then
+							t1 = 4
+						end
+						mem64[p0 + XEC_ES + ES_IBYTES] = t1
+						t0 = mem64[stack + frame.lo]
+						mem64[p0 + XEC_ES + ES_IVAL] = t0
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p0
+						a1 += XEC_CAND
+						invoke build_cand
+						a0 = p0
+						a1 = p0
+						a1 += XEC_CAND
+						invoke cand_consider
+					end
+				end
+			end
 
-        .ai_gen:
-            // Candidate C: 80/81 /alu imm
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.sz]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = mem64[stack + frame.sz]
-            t0 = 0x81
-            if t1 == 1 then
-                t0 = 0x80
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[stack + frame.alu]
-            t0 <<= 16
-            mem64[p0 + XEC_ES + ES_MODRM] = t0
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_rm_reg
-            else
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-            end
-            t1 = mem64[stack + frame.sz]
-            if t1 == 8 then
-                t1 = 4
-            end
-            mem64[p0 + XEC_ES + ES_IBYTES] = t1
-            t0 = mem64[stack + frame.lo]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.ai_gen:
+			// Candidate C: 80/81 /alu imm
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.sz]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = mem64[stack + frame.sz]
+			t0 = 0x81
+			if t1 == 1 then
+				t0 = 0x80
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[stack + frame.alu]
+			t0 <<= 16
+			mem64[p0 + XEC_ES + ES_MODRM] = t0
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_rm_reg
+			else
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+			end
+			t1 = mem64[stack + frame.sz]
+			if t1 == 8 then
+				t1 = 4
+			end
+			mem64[p0 + XEC_ES + ES_IBYTES] = t1
+			t0 = mem64[stack + frame.lo]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .err_ambig:
-            a0 = mem64[p1 + XI_FILE]
-            a1 = mem64[p3 + XO_LINE]
-            addr.near @a2, _m_ambig
-            invoke sys.diag_err
-        .fail:
-            r0 = XRES_FAIL
-            goto .ret
-        .unsup:
-            r0 = XRES_UNSUP
-            goto .ret
-        .build:
-            r0 = XRES_BUILD
-        .ret:
-        end
-        ret
-    end
+			.err_ambig:
+			a0 = mem64[p1 + XI_FILE]
+			a1 = mem64[p3 + XO_LINE]
+			addr.near @a2, _m_ambig
+			invoke sys.diag_err
+			.fail:
+			r0 = XRES_FAIL
+			goto .ret
+			.unsup:
+			r0 = XRES_UNSUP
+			goto .ret
+			.build:
+			r0 = XRES_BUILD
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Category 5: TEST, LEA, MOVZX, MOVSX, MOVSXD, BSF, BSR, CMOVcc, SHIFTS ----
 // enc_test_lea_shift(arg0=XEncCtx*) -> ret0=XRES_*
 enc_test_lea_shift:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64), align 16
-            p0 = a0
-            t0 = mem64[p0 + XEC_NOPS]
-            if t0 ~= 2 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            p1 = mem64[p0 + XEC_INSN]
-            p2 = mem64[p0 + XEC_MBITS]
-            p3 = p1
-            p3 += XI_OPS                // o0
-            p4 = p3
-            p4 += XO_SIZE               // o1
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64), align 16
+			p0 = a0
+			t0 = mem64[p0 + XEC_NOPS]
+			if t0 ~= 2 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			p1 = mem64[p0 + XEC_INSN]
+			p2 = mem64[p0 + XEC_MBITS]
+			p3 = p1
+			p3 += XI_OPS                // o0
+			p4 = p3
+			p4 += XO_SIZE               // o1
 
-            // test r/m, r  OR  test r, m  OR  test r/m, imm
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_test
-            invoke sys.streq
-            if r0 == 0 then
-                goto .chk_lea
-            end
-            t1 = mem64[p4 + XO_KIND]
-            if t1 == XOP_IMM then
-                goto .tst_imm
-            end
-            if t1 == XOP_MEM then
-                // test r, m (commutative alias for test m, r)
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke is_gp
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                mem64[stack + frame.v0] = r0
-                a1 = r0
-                a0 = p4
-                invoke check_mem_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p4
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v0]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t1 = mem64[stack + frame.v0]
-                t0 = 0x85
-                if t1 == 1 then
-                    t0 = 0x84
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
-            if t1 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_RCLS]
-            invoke is_gp
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_RCLS]
-            invoke reg_size
-            mem64[stack + frame.v0] = r0
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[p3 + XO_RCLS]
-                invoke is_gp
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                t0 = mem64[stack + frame.v0]
-                if r0 ~= t0 then
-                    goto .unsup
-                end
-            else
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                a0 = p3
-                a1 = mem64[stack + frame.v0]
-                invoke check_mem_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = mem64[stack + frame.v0]
-            t0 = 0x85
-            if t1 == 1 then
-                t0 = 0x84
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p4 + XO_RCLS]
-            a2 = mem64[p4 + XO_RNUM]
-            invoke es_apply_reg_fld
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_rm_reg
-            else
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-            end
-            goto .build
+			// test r/m, r  OR  test r, m  OR  test r/m, imm
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_test
+			invoke sys.streq
+			if r0 == 0 then
+				goto .chk_lea
+			end
+			t1 = mem64[p4 + XO_KIND]
+			if t1 == XOP_IMM then
+				goto .tst_imm
+			end
+			if t1 == XOP_MEM then
+				// test r, m (commutative alias for test m, r)
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke is_gp
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				mem64[stack + frame.v0] = r0
+				a1 = r0
+				a0 = p4
+				invoke check_mem_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p4
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v0]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t1 = mem64[stack + frame.v0]
+				t0 = 0x85
+				if t1 == 1 then
+					t0 = 0x84
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
+			if t1 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_RCLS]
+			invoke is_gp
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_RCLS]
+			invoke reg_size
+			mem64[stack + frame.v0] = r0
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[p3 + XO_RCLS]
+				invoke is_gp
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				t0 = mem64[stack + frame.v0]
+				if r0 ~= t0 then
+					goto .unsup
+				end
+			else
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				a0 = p3
+				a1 = mem64[stack + frame.v0]
+				invoke check_mem_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = mem64[stack + frame.v0]
+			t0 = 0x85
+			if t1 == 1 then
+				t0 = 0x84
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p4 + XO_RCLS]
+			a2 = mem64[p4 + XO_RNUM]
+			invoke es_apply_reg_fld
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_rm_reg
+			else
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+			end
+			goto .build
 
-        .tst_imm:
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 == 0 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = r0
-            else
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                t0 = mem64[p3 + XO_SZHINT]
-                if t0 == 0 then
-                    goto .err_ambig
-                end
-                mem64[stack + frame.v0] = t0
-                a0 = t0
-                invoke is_gp_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-            end
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v1] = r0 // imm
-            a0 := r0
-            t0 = mem64[stack + frame.v0]
-            a3 = t0
-            a4 = 0
-            if t0 == 8 then
-                a3 = 4
-                a4 = 2
-            end
-            invoke imm_fits_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            // Candidate 1: short accumulator A8/A9
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_REG then
-                t0 = mem64[p3 + XO_RNUM]
-                if t0 == 0 then
-                    t0 = mem64[p3 + XO_RCLS]
-                    if t0 ~= XR_GP8H then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p1
-                        a2 = p2
-                        invoke es_init
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[stack + frame.v0]
-                        a2 = 0
-                        invoke es_apply_osize
-                        t0 = 1
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t1 = mem64[stack + frame.v0]
-                        t0 = 0xa9
-                        if t1 == 1 then
-                            t0 = 0xa8
-                        end
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                        if t1 == 8 then
-                            t1 = 4
-                        end
-                        mem64[p0 + XEC_ES + ES_IBYTES] = t1
-                        t0 = mem64[stack + frame.v1]
-                        mem64[p0 + XEC_ES + ES_IVAL] = t0
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p0
-                        a1 += XEC_CAND
-                        invoke build_cand
-                        a0 = p0
-                        a1 = p0
-                        a1 += XEC_CAND
-                        invoke cand_consider
-                    end
-                end
-            end
-            // Candidate 2: F6 /0 ib or F7 /0 iw/id
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = mem64[stack + frame.v0]
-            t0 = 0xf7
-            if t1 == 1 then
-                t0 = 0xf6
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_rm_reg
-            else
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-            end
-            t1 = mem64[stack + frame.v0]
-            if t1 == 8 then
-                t1 = 4
-            end
-            mem64[p0 + XEC_ES + ES_IBYTES] = t1
-            t0 = mem64[stack + frame.v1]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.tst_imm:
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 == 0 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = r0
+			else
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				t0 = mem64[p3 + XO_SZHINT]
+				if t0 == 0 then
+					goto .err_ambig
+				end
+				mem64[stack + frame.v0] = t0
+				a0 = t0
+				invoke is_gp_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+			end
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v1] = r0 // imm
+			a0 := r0
+			t0 = mem64[stack + frame.v0]
+			a3 = t0
+			a4 = 0
+			if t0 == 8 then
+				a3 = 4
+				a4 = 2
+			end
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			// Candidate 1: short accumulator A8/A9
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_REG then
+				t0 = mem64[p3 + XO_RNUM]
+				if t0 == 0 then
+					t0 = mem64[p3 + XO_RCLS]
+					if t0 ~= XR_GP8H then
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p1
+						a2 = p2
+						invoke es_init
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[stack + frame.v0]
+						a2 = 0
+						invoke es_apply_osize
+						t0 = 1
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t1 = mem64[stack + frame.v0]
+						t0 = 0xa9
+						if t1 == 1 then
+							t0 = 0xa8
+						end
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+						if t1 == 8 then
+							t1 = 4
+						end
+						mem64[p0 + XEC_ES + ES_IBYTES] = t1
+						t0 = mem64[stack + frame.v1]
+						mem64[p0 + XEC_ES + ES_IVAL] = t0
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p0
+						a1 += XEC_CAND
+						invoke build_cand
+						a0 = p0
+						a1 = p0
+						a1 += XEC_CAND
+						invoke cand_consider
+					end
+				end
+			end
+			// Candidate 2: F6 /0 ib or F7 /0 iw/id
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = mem64[stack + frame.v0]
+			t0 = 0xf7
+			if t1 == 1 then
+				t0 = 0xf6
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_rm_reg
+			else
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+			end
+			t1 = mem64[stack + frame.v0]
+			if t1 == 8 then
+				t1 = 4
+			end
+			mem64[p0 + XEC_ES + ES_IBYTES] = t1
+			t0 = mem64[stack + frame.v1]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .chk_lea:
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_lea
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                t0 = mem64[p4 + XO_KIND]
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 <s 2 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = r0
-                a0 = p1
-                a1 = p4
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v0]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = 0x8d
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
+			.chk_lea:
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_lea
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				t0 = mem64[p4 + XO_KIND]
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 <s 2 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = r0
+				a0 = p1
+				a1 = p4
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v0]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = 0x8d
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
 
-            // movzx / movsx / movsxd
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_movzx
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0xb6
-                mem64[stack + frame.v1] = t0
-                goto .mzx_go
-            end
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_movsx
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0xbe
-                mem64[stack + frame.v1] = t0
-                goto .mzx_go
-            end
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_movsxd
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_msxd
-            end
-            goto .chk_bsf
+			// movzx / movsx / movsxd
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_movzx
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0xb6
+				mem64[stack + frame.v1] = t0
+				goto .mzx_go
+			end
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_movsx
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0xbe
+				mem64[stack + frame.v1] = t0
+				goto .mzx_go
+			end
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_movsxd
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .do_msxd
+			end
+			goto .chk_bsf
 
-        .mzx_go:
-            t0 = mem64[p3 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 <s 2 then
-                goto .unsup
-            end
-            mem64[stack + frame.v0] = r0 // dst sz
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[p4 + XO_RCLS]
-                invoke reg_size
-                if r0 ~= 1 then
-                    if r0 ~= 2 then
-                        goto .unsup
-                    end
-                end
-            else
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                r0 = mem64[p4 + XO_SZHINT]
-                if r0 == 0 then
-                    goto .err_ambig
-                end
-                if r0 ~= 1 then
-                    if r0 ~= 2 then
-                        goto .unsup
-                    end
-                end
-            end
-            t0 = mem64[stack + frame.v0]
-            if r0 >=s t0 then
-                goto .unsup             // src must be strictly narrower than dst
-            end
-            t1 = mem64[stack + frame.v1]
-            if r0 == 2 then
-                t1 += 1
-            end
-            mem64[stack + frame.v1] = t1
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 2
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = mem64[stack + frame.v1]
-            t0 <<= 8
-            t0 |= 0x0f
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_reg_fld
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_rm_reg
-                goto .build
-            end
-        .mzx_rm_m:
-            a0 = p1
-            a1 = p4
-            a2 = p2
-            a3 = p0
-            a3 += XEC_MEM
-            invoke resolve_mem
-            if r0 == 0 then
-                goto .fail
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p0
-            a1 += XEC_MEM
-            invoke es_apply_rm_mem
-            goto .build
+			.mzx_go:
+			t0 = mem64[p3 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 <s 2 then
+				goto .unsup
+			end
+			mem64[stack + frame.v0] = r0 // dst sz
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				if r0 ~= 1 then
+					if r0 ~= 2 then
+						goto .unsup
+					end
+				end
+			else
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				r0 = mem64[p4 + XO_SZHINT]
+				if r0 == 0 then
+					goto .err_ambig
+				end
+				if r0 ~= 1 then
+					if r0 ~= 2 then
+						goto .unsup
+					end
+				end
+			end
+			t0 = mem64[stack + frame.v0]
+			if r0 >=s t0 then
+				goto .unsup             // src must be strictly narrower than dst
+			end
+			t1 = mem64[stack + frame.v1]
+			if r0 == 2 then
+				t1 += 1
+			end
+			mem64[stack + frame.v1] = t1
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 2
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = mem64[stack + frame.v1]
+			t0 <<= 8
+			t0 |= 0x0f
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_reg_fld
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_rm_reg
+				goto .build
+			end
+			.mzx_rm_m:
+			a0 = p1
+			a1 = p4
+			a2 = p2
+			a3 = p0
+			a3 += XEC_MEM
+			invoke resolve_mem
+			if r0 == 0 then
+				goto .fail
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p0
+			a1 += XEC_MEM
+			invoke es_apply_rm_mem
+			goto .build
 
-        .do_msxd:
-            if p2 ~= 64 then
-                goto .unsup
-            end
-            t0 = mem64[p3 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 <s 2 then
-                goto .unsup
-            end
-            mem64[stack + frame.v0] = r0 // dst sz
-            t1 = 4
-            if r0 == 2 then
-                t1 = 2
-            end
-            mem64[stack + frame.v1] = t1 // expected src sz
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[p4 + XO_RCLS]
-                invoke reg_size
-                t1 = mem64[stack + frame.v1]
-                if r0 ~= t1 then
-                    goto .unsup
-                end
-            else
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                a0 = p4
-                a1 = t1
-                invoke check_mem_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0x63
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_reg_fld
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_rm_reg
-                goto .build
-            end
-            goto .mzx_rm_m
+			.do_msxd:
+			if p2 ~= 64 then
+				goto .unsup
+			end
+			t0 = mem64[p3 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 <s 2 then
+				goto .unsup
+			end
+			mem64[stack + frame.v0] = r0 // dst sz
+			t1 = 4
+			if r0 == 2 then
+				t1 = 2
+			end
+			mem64[stack + frame.v1] = t1 // expected src sz
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				t1 = mem64[stack + frame.v1]
+				if r0 ~= t1 then
+					goto .unsup
+				end
+			else
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				a0 = p4
+				a1 = t1
+				invoke check_mem_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0x63
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_reg_fld
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_rm_reg
+				goto .build
+			end
+			goto .mzx_rm_m
 
-        .chk_bsf:
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_bsf
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0xbc
-                mem64[stack + frame.v1] = t0
-                goto .op0f_r_rm
-            end
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_bsr
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0xbd
-                mem64[stack + frame.v1] = t0
-                goto .op0f_r_rm
-            end
-            // cmovcc?
-            a2 = mem64[p0 + XEC_MNEM]
-            t0:32 = mem8[a2]
-            if t0:32 == 'c' then
-                t0:32 = mem8[a2 + 1]
-                if t0:32 == 'm' then
-                    t0:32 = mem8[a2 + 2]
-                    if t0:32 == 'o' then
-                        t0:32 = mem8[a2 + 3]
-                        if t0:32 == 'v' then
-                            a0 = a2
-                            a0 += 4
-                            invoke parse_cc
-                            if r0 >=s 0 then
-                                r0 += 0x40
-                                mem64[stack + frame.v1] = r0
-                                goto .op0f_r_rm
-                            end
-                        end
-                    end
-                end
-            end
-            goto .chk_sh
+			.chk_bsf:
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_bsf
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0xbc
+				mem64[stack + frame.v1] = t0
+				goto .op0f_r_rm
+			end
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_bsr
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0xbd
+				mem64[stack + frame.v1] = t0
+				goto .op0f_r_rm
+			end
+			// cmovcc?
+			a2 = mem64[p0 + XEC_MNEM]
+			t0:32 = mem8[a2]
+			if t0:32 == 'c' then
+				t0:32 = mem8[a2 + 1]
+				if t0:32 == 'm' then
+					t0:32 = mem8[a2 + 2]
+					if t0:32 == 'o' then
+						t0:32 = mem8[a2 + 3]
+						if t0:32 == 'v' then
+							a0 = a2
+							a0 += 4
+							invoke parse_cc
+							if r0 >=s 0 then
+								r0 += 0x40
+								mem64[stack + frame.v1] = r0
+								goto .op0f_r_rm
+							end
+						end
+					end
+				end
+			end
+			goto .chk_sh
 
-        .op0f_r_rm:
-            t0 = mem64[p3 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 <s 2 then
-                goto .unsup
-            end
-            mem64[stack + frame.v0] = r0
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[p4 + XO_RCLS]
-                invoke reg_size
-                t1 = mem64[stack + frame.v0]
-                if r0 ~= t1 then
-                    goto .unsup
-                end
-            else
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                a0 = p4
-                a1 = mem64[stack + frame.v0]
-                invoke check_mem_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 2
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = mem64[stack + frame.v1]
-            t0 <<= 8
-            t0 |= 0x0f
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_reg_fld
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_rm_reg
-                goto .build
-            end
-            goto .mzx_rm_m
+			.op0f_r_rm:
+			t0 = mem64[p3 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 <s 2 then
+				goto .unsup
+			end
+			mem64[stack + frame.v0] = r0
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				t1 = mem64[stack + frame.v0]
+				if r0 ~= t1 then
+					goto .unsup
+				end
+			else
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				a0 = p4
+				a1 = mem64[stack + frame.v0]
+				invoke check_mem_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 2
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = mem64[stack + frame.v1]
+			t0 <<= 8
+			t0 |= 0x0f
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_reg_fld
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_rm_reg
+				goto .build
+			end
+			goto .mzx_rm_m
 
-        .chk_sh:
-            // Shifts: rol(0), ror(1), rcl(2), rcr(3), shl/sal(4), shr(5), sar(7)
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _shift_tbl
-            invoke lookup_tbl
-            if r0 == 0 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            mem64[stack + frame.v1] = r1 // shift ext
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[p3 + XO_RCLS]
-                invoke is_gp
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 == 0 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = r0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v0]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[stack + frame.v1]
-                t0 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_rm_reg
-            else
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                t0 = mem64[p3 + XO_SZHINT]
-                if t0 == 0 then
-                    goto .err_ambig
-                end
-                mem64[stack + frame.v0] = t0
-                a0 = t0
-                invoke is_gp_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v0]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[stack + frame.v1]
-                t0 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-            end
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[p4 + XO_RCLS]
-                invoke reg_size
-                if r0 ~= 1 then
-                    goto .unsup
-                end
-                t0 = mem64[p4 + XO_RNUM]
-                if t0 ~= 1 then
-                    goto .unsup
-                end
-                t1 = mem64[stack + frame.v0]
-                t0 = 0xd3
-                if t1 == 1 then
-                    t0 = 0xd2
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                goto .build
-            end
-            if t0 ~= XOP_IMM then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v1] = r0
-            a0 := r0
-            a3 = 1
-            a4 = 1
-            invoke imm_fits_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            t0 = mem64[stack + frame.v1]
-            t1 = mem64[stack + frame.v0]
-            if t0 == 1 then
-                a2 = 0xd1
-                if t1 == 1 then
-                    a2 = 0xd0
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = a2
-                goto .build
-            end
-            a2 = 0xc1
-            if t1 == 1 then
-                a2 = 0xc0
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = a2
-            a2 = 1
-            mem64[p0 + XEC_ES + ES_IBYTES] = a2
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            goto .build
+			.chk_sh:
+			// Shifts: rol(0), ror(1), rcl(2), rcr(3), shl/sal(4), shr(5), sar(7)
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _shift_tbl
+			invoke lookup_tbl
+			if r0 == 0 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			mem64[stack + frame.v1] = r1 // shift ext
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[p3 + XO_RCLS]
+				invoke is_gp
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 == 0 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = r0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v0]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v1]
+				t0 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_rm_reg
+			else
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				t0 = mem64[p3 + XO_SZHINT]
+				if t0 == 0 then
+					goto .err_ambig
+				end
+				mem64[stack + frame.v0] = t0
+				a0 = t0
+				invoke is_gp_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v0]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v1]
+				t0 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+			end
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				if r0 ~= 1 then
+					goto .unsup
+				end
+				t0 = mem64[p4 + XO_RNUM]
+				if t0 ~= 1 then
+					goto .unsup
+				end
+				t1 = mem64[stack + frame.v0]
+				t0 = 0xd3
+				if t1 == 1 then
+					t0 = 0xd2
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				goto .build
+			end
+			if t0 ~= XOP_IMM then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v1] = r0
+			a0 := r0
+			a3 = 1
+			a4 = 1
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			t0 = mem64[stack + frame.v1]
+			t1 = mem64[stack + frame.v0]
+			if t0 == 1 then
+				a2 = 0xd1
+				if t1 == 1 then
+					a2 = 0xd0
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = a2
+				goto .build
+			end
+			a2 = 0xc1
+			if t1 == 1 then
+				a2 = 0xc0
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = a2
+			a2 = 1
+			mem64[p0 + XEC_ES + ES_IBYTES] = a2
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			goto .build
 
-        .err_ambig:
-            a0 = mem64[p1 + XI_FILE]
-            a1 = mem64[p3 + XO_LINE]
-            addr.near @a2, _m_ambig
-            invoke sys.diag_err
-        .fail:
-            r0 = XRES_FAIL
-            goto .ret
-        .unsup:
-            r0 = XRES_UNSUP
-            goto .ret
-        .build:
-            r0 = XRES_BUILD
-        .ret:
-        end
-        ret
-    end
+			.err_ambig:
+			a0 = mem64[p1 + XI_FILE]
+			a1 = mem64[p3 + XO_LINE]
+			addr.near @a2, _m_ambig
+			invoke sys.diag_err
+			.fail:
+			r0 = XRES_FAIL
+			goto .ret
+			.unsup:
+			r0 = XRES_UNSUP
+			goto .ret
+			.build:
+			r0 = XRES_BUILD
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Category 6: 3-op GP (SHLD/SHRD/IMUL/BMI1/BMI2) & 1-op GP (PUSH/POP/INC/DEC/BSWAP/SETcc/Grp3) ----
 // enc_3op_1op_gp(arg0=XEncCtx*) -> ret0=XRES_*
 enc_3op_1op_gp:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2: u64, v0: u64, v1: u64, v2: u64, v3: u64, v4: u64), align 16
-            p0 = a0
-            p1 = mem64[p0 + XEC_INSN]
-            p2 = mem64[p0 + XEC_MBITS]
-            p3 = p1
-            p3 += XI_OPS                // o0
-            p4 = p3
-            p4 += XO_SIZE               // o1
-            t0 = p4
-            t0 += XO_SIZE               // o2
-            mem64[stack + frame.o2] = t0
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2: u64, v0: u64, v1: u64, v2: u64, v3: u64, v4: u64), align 16
+			p0 = a0
+			p1 = mem64[p0 + XEC_INSN]
+			p2 = mem64[p0 + XEC_MBITS]
+			p3 = p1
+			p3 += XI_OPS                // o0
+			p4 = p3
+			p4 += XO_SIZE               // o1
+			t0 = p4
+			t0 += XO_SIZE               // o2
+			mem64[stack + frame.o2] = t0
 
-            t0 = mem64[p0 + XEC_NOPS]
-            if t0 == 1 then
-                goto .chk_1op_only
-            end
-            if t0 ~= 3 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
+			t0 = mem64[p0 + XEC_NOPS]
+			if t0 == 1 then
+				goto .chk_1op_only
+			end
+			if t0 ~= 3 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
 
-            // 3-op: shld / shrd / imul / BMI1/BMI2
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_shld
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0xa4
-                mem64[stack + frame.v0] = t0
-                goto .shd_go
-            end
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_shrd
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0xac
-                mem64[stack + frame.v0] = t0
-                goto .shd_go
-            end
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_imul
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_imul3
-            end
+			// 3-op: shld / shrd / imul / BMI1/BMI2
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_shld
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0xa4
+				mem64[stack + frame.v0] = t0
+				goto .shd_go
+			end
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_shrd
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0xac
+				mem64[stack + frame.v0] = t0
+				goto .shd_go
+			end
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_imul
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .do_imul3
+			end
 
-            // BMI1/BMI2 3-op table
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _bmi3_tbl
-            invoke lookup_tbl
-            if r0 == 0 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
+			// BMI1/BMI2 3-op table
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _bmi3_tbl
+			invoke lookup_tbl
+			if r0 == 0 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
 
-        .bmi3_hit:
-            mem64[stack + frame.v1] = r1 // spec
-            t1 = r1
-            t1 >>= 12
-            t1 &= 3
-            mem64[stack + frame.v2] = t1 // pat
-            t0 = mem64[p3 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke is_gp
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 ~= 4 then
-                if r0 ~= 8 then
-                    goto .unsup
-                end
-                if p2 ~= 64 then
-                    goto .unsup
-                end
-            end
-            mem64[stack + frame.v0] = r0 // sz
-            t1 = mem64[stack + frame.v2]
-            if t1 == 2 then
-                goto .bmi3_rorx
-            end
-            if t1 == 1 then
-                a2 = mem64[stack + frame.o2] // vvvv_op
-                a3 = p4                      // rm_op
-            else
-                a2 = p4                      // vvvv_op
-                a3 = mem64[stack + frame.o2] // rm_op
-            end
-            mem64[stack + frame.v3] = a2
-            mem64[stack + frame.v4] = a3
-            t0 = mem64[a2 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[a2 + XO_RCLS]
-            invoke reg_size
-            t0 = mem64[stack + frame.v0]
-            if r0 ~= t0 then
-                goto .unsup
-            end
-            a3 = mem64[stack + frame.v4]
-            t0 = mem64[a3 + XO_KIND]
-            if t0 == XOP_MEM then
-                t1 = mem64[a3 + XO_SZHINT]
-                if t1 ~= 0 then
-                    a2 = mem64[stack + frame.v0]
-                    if t1 ~= a2 then
-                        goto .unsup
-                    end
-                end
-                a0 = p1
-                a1 = a3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-            else
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[a3 + XO_RCLS]
-                invoke reg_size
-                t0 = mem64[stack + frame.v0]
-                if r0 ~= t0 then
-                    goto .unsup
-                end
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            t0 = 0x100
-            a2 = mem64[stack + frame.v1] // spec
-            t1 = a2
-            t1 >>= 10
-            t1 &= 3
-            t1 <<= 12
-            t0 |= t1                    // map
-            t1 = a2
-            t1 >>= 8
-            t1 &= 3
-            t1 <<= 18
-            t0 |= t1                    // pp
-            t1 = mem64[stack + frame.v0]
-            if t1 == 8 then
-                t0 |= 0x200000          // W=1 (1<<21)
-            end
-            a3 = mem64[stack + frame.v3] // vvvv_op
-            t1 = mem64[a3 + XO_RNUM]
-            t1 <<= 24
-            t0 |= t1
-            mem64[p0 + XEC_ES + ES_REX] = t0
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            a2 &= 0xff
-            mem64[p0 + XEC_ES + ES_OP0] = a2
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_reg_fld
-            a3 = mem64[stack + frame.v4]
-            t0 = mem64[a3 + XO_KIND]
-            if t0 == XOP_MEM then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-            else
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[a3 + XO_RCLS]
-                a2 = mem64[a3 + XO_RNUM]
-                invoke es_apply_rm_reg
-            end
-            goto .build
+			.bmi3_hit:
+			mem64[stack + frame.v1] = r1 // spec
+			t1 = r1
+			t1 >>= 12
+			t1 &= 3
+			mem64[stack + frame.v2] = t1 // pat
+			t0 = mem64[p3 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke is_gp
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 ~= 4 then
+				if r0 ~= 8 then
+					goto .unsup
+				end
+				if p2 ~= 64 then
+					goto .unsup
+				end
+			end
+			mem64[stack + frame.v0] = r0 // sz
+			t1 = mem64[stack + frame.v2]
+			if t1 == 2 then
+				goto .bmi3_rorx
+			end
+			if t1 == 1 then
+				a2 = mem64[stack + frame.o2] // vvvv_op
+				a3 = p4                      // rm_op
+			else
+				a2 = p4                      // vvvv_op
+				a3 = mem64[stack + frame.o2] // rm_op
+			end
+			mem64[stack + frame.v3] = a2
+			mem64[stack + frame.v4] = a3
+			t0 = mem64[a2 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[a2 + XO_RCLS]
+			invoke reg_size
+			t0 = mem64[stack + frame.v0]
+			if r0 ~= t0 then
+				goto .unsup
+			end
+			a3 = mem64[stack + frame.v4]
+			t0 = mem64[a3 + XO_KIND]
+			if t0 == XOP_MEM then
+				t1 = mem64[a3 + XO_SZHINT]
+				if t1 ~= 0 then
+					a2 = mem64[stack + frame.v0]
+					if t1 ~= a2 then
+						goto .unsup
+					end
+				end
+				a0 = p1
+				a1 = a3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+			else
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[a3 + XO_RCLS]
+				invoke reg_size
+				t0 = mem64[stack + frame.v0]
+				if r0 ~= t0 then
+					goto .unsup
+				end
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			t0 = 0x100
+			a2 = mem64[stack + frame.v1] // spec
+			t1 = a2
+			t1 >>= 10
+			t1 &= 3
+			t1 <<= 12
+			t0 |= t1                    // map
+			t1 = a2
+			t1 >>= 8
+			t1 &= 3
+			t1 <<= 18
+			t0 |= t1                    // pp
+			t1 = mem64[stack + frame.v0]
+			if t1 == 8 then
+				t0 |= 0x200000          // W=1 (1<<21)
+			end
+			a3 = mem64[stack + frame.v3] // vvvv_op
+			t1 = mem64[a3 + XO_RNUM]
+			t1 <<= 24
+			t0 |= t1
+			mem64[p0 + XEC_ES + ES_REX] = t0
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			a2 &= 0xff
+			mem64[p0 + XEC_ES + ES_OP0] = a2
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_reg_fld
+			a3 = mem64[stack + frame.v4]
+			t0 = mem64[a3 + XO_KIND]
+			if t0 == XOP_MEM then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+			else
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[a3 + XO_RCLS]
+				a2 = mem64[a3 + XO_RNUM]
+				invoke es_apply_rm_reg
+			end
+			goto .build
 
-        .bmi3_rorx:
-            a2 = mem64[stack + frame.o2]
-            t0 = mem64[a2 + XO_KIND]
-            if t0 ~= XOP_IMM then
-                goto .unsup
-            end
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_MEM then
-                t1 = mem64[p4 + XO_SZHINT]
-                if t1 ~= 0 then
-                    a3 = mem64[stack + frame.v0]
-                    if t1 ~= a3 then
-                        goto .unsup
-                    end
-                end
-                a0 = p1
-                a1 = p4
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-            else
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p4 + XO_RCLS]
-                invoke reg_size
-                t0 = mem64[stack + frame.v0]
-                if r0 ~= t0 then
-                    goto .unsup
-                end
-            end
-            a2 = mem64[stack + frame.o2]
-            a0 = mem64[a2 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v3] = r0
-            a0 := r0
-            a3 = 1
-            a4 = 1
-            invoke imm_fits_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            movi @t0, 0x000c3100
-            t1 = mem64[stack + frame.v0]
-            if t1 == 8 then
-                t0 |= 0x200000
-            end
-            mem64[p0 + XEC_ES + ES_REX] = t0
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = 0xf0
-            mem64[p0 + XEC_ES + ES_OP0] = t1
-            mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            t0 = mem64[stack + frame.v3]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_reg_fld
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_MEM then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-            else
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_rm_reg
-            end
-            goto .build
+			.bmi3_rorx:
+			a2 = mem64[stack + frame.o2]
+			t0 = mem64[a2 + XO_KIND]
+			if t0 ~= XOP_IMM then
+				goto .unsup
+			end
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_MEM then
+				t1 = mem64[p4 + XO_SZHINT]
+				if t1 ~= 0 then
+					a3 = mem64[stack + frame.v0]
+					if t1 ~= a3 then
+						goto .unsup
+					end
+				end
+				a0 = p1
+				a1 = p4
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+			else
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				t0 = mem64[stack + frame.v0]
+				if r0 ~= t0 then
+					goto .unsup
+				end
+			end
+			a2 = mem64[stack + frame.o2]
+			a0 = mem64[a2 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v3] = r0
+			a0 := r0
+			a3 = 1
+			a4 = 1
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			movi @t0, 0x000c3100
+			t1 = mem64[stack + frame.v0]
+			if t1 == 8 then
+				t0 |= 0x200000
+			end
+			mem64[p0 + XEC_ES + ES_REX] = t0
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = 0xf0
+			mem64[p0 + XEC_ES + ES_OP0] = t1
+			mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			t0 = mem64[stack + frame.v3]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_reg_fld
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_MEM then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+			else
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_rm_reg
+			end
+			goto .build
 
-        .shd_go:
-            t0 = mem64[p4 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_RCLS]
-            invoke is_gp
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = mem64[p4 + XO_RCLS]
-            invoke reg_size
-            if r0 <s 2 then
-                goto .unsup
-            end
-            if r0 >s 8 then
-                goto .unsup
-            end
-            mem64[stack + frame.v1] = r0 // sz
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_MEM then
-                t1 = mem64[p3 + XO_SZHINT]
-                if t1 ~= 0 then
-                    if t1 ~= r0 then
-                        goto .unsup
-                    end
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-            else
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                t1 = mem64[stack + frame.v1]
-                if r0 ~= t1 then
-                    goto .unsup
-                end
-            end
-            a2 = mem64[stack + frame.o2]
-            t0 = mem64[a2 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[a2 + XO_RCLS]
-                invoke reg_size
-                if r0 ~= 1 then
-                    goto .unsup
-                end
-                a2 = mem64[stack + frame.o2]
-                t0 = mem64[a2 + XO_RNUM]
-                if t0 ~= 1 then
-                    goto .unsup
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v1]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 2
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[stack + frame.v0]
-                t0 += 1
-                t0 <<= 8
-                t0 |= 0x0f
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-            else
-                if t0 ~= XOP_IMM then
-                    goto .unsup
-                end
-                a0 = mem64[a2 + XO_BASE_CLS]
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.v2] = r0
-                a0 := r0
-                a3 = 1
-                a4 = 1
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v1]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 2
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[stack + frame.v0]
-                t0 <<= 8
-                t0 |= 0x0f
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                t0 = mem64[stack + frame.v2]
-                mem64[p0 + XEC_ES + ES_IVAL] = t0
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p4 + XO_RCLS]
-            a2 = mem64[p4 + XO_RNUM]
-            invoke es_apply_reg_fld
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_MEM then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-            else
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_rm_reg
-            end
-            goto .build
+			.shd_go:
+			t0 = mem64[p4 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_RCLS]
+			invoke is_gp
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = mem64[p4 + XO_RCLS]
+			invoke reg_size
+			if r0 <s 2 then
+				goto .unsup
+			end
+			if r0 >s 8 then
+				goto .unsup
+			end
+			mem64[stack + frame.v1] = r0 // sz
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_MEM then
+				t1 = mem64[p3 + XO_SZHINT]
+				if t1 ~= 0 then
+					if t1 ~= r0 then
+						goto .unsup
+					end
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+			else
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				t1 = mem64[stack + frame.v1]
+				if r0 ~= t1 then
+					goto .unsup
+				end
+			end
+			a2 = mem64[stack + frame.o2]
+			t0 = mem64[a2 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[a2 + XO_RCLS]
+				invoke reg_size
+				if r0 ~= 1 then
+					goto .unsup
+				end
+				a2 = mem64[stack + frame.o2]
+				t0 = mem64[a2 + XO_RNUM]
+				if t0 ~= 1 then
+					goto .unsup
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v1]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v0]
+				t0 += 1
+				t0 <<= 8
+				t0 |= 0x0f
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+			else
+				if t0 ~= XOP_IMM then
+					goto .unsup
+				end
+				a0 = mem64[a2 + XO_BASE_CLS]
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.v2] = r0
+				a0 := r0
+				a3 = 1
+				a4 = 1
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v1]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v0]
+				t0 <<= 8
+				t0 |= 0x0f
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+				t0 = mem64[stack + frame.v2]
+				mem64[p0 + XEC_ES + ES_IVAL] = t0
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p4 + XO_RCLS]
+			a2 = mem64[p4 + XO_RNUM]
+			invoke es_apply_reg_fld
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_MEM then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+			else
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_rm_reg
+			end
+			goto .build
 
-        .do_imul3:
-            t0 = mem64[p3 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            t1 = mem64[p4 + XO_KIND]
-            if t1 ~= XOP_REG then
-                if t1 ~= XOP_MEM then
-                    goto .unsup
-                end
-            end
-            a2 = mem64[stack + frame.o2]
-            t0 = mem64[a2 + XO_KIND]
-            if t0 ~= XOP_IMM then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 <s 2 then
-                goto .unsup
-            end
-            if r0 >s 8 then
-                goto .unsup
-            end
-            mem64[stack + frame.v0] = r0 // sz
-            t1 = mem64[p4 + XO_KIND]
-            if t1 == XOP_MEM then
-                t0 = mem64[p4 + XO_SZHINT]
-                if t0 ~= 0 then
-                    if t0 ~= r0 then
-                        goto .unsup
-                    end
-                end
-                a0 = p1
-                a1 = p4
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-            else
-                a0 = mem64[p4 + XO_RCLS]
-                invoke reg_size
-                t0 = mem64[stack + frame.v0]
-                if r0 ~= t0 then
-                    goto .unsup
-                end
-            end
-            a2 = mem64[stack + frame.o2]
-            a0 = mem64[a2 + XO_BASE_CLS]
-            invoke expr.eval
-            if a3 == 0 then
-                goto .fail
-            end
-            mem64[stack + frame.v1] = r0 // lo
-            mem64[stack + frame.v2] = a2 // flags
-            a0 := r0
-            t0 = mem64[stack + frame.v0]
-            a3 = t0
-            a4 = 0
-            if t0 == 8 then
-                a3 = 4
-                a4 = 2
-            end
-            invoke imm_fits_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = mem64[stack + frame.v1]
-            a1 = mem64[stack + frame.v2]
-            a2 = mem64[stack + frame.v0]
-            invoke imm_fits_s8_for_sz
-            mem64[stack + frame.v3] = r0 // fits_s8
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = mem64[stack + frame.v3]
-            if t1 ~= 0 then
-                t0 = 0x6b
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            else
-                t0 = 0x69
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                t0 = mem64[stack + frame.v0]
-                if t0 == 8 then
-                    t0 = 4
-                end
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-            end
-            t0 = mem64[stack + frame.v1]
-            mem64[p0 + XEC_ES + ES_IVAL] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_reg_fld
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_MEM then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-            else
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_rm_reg
-            end
-            goto .build
+			.do_imul3:
+			t0 = mem64[p3 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			t1 = mem64[p4 + XO_KIND]
+			if t1 ~= XOP_REG then
+				if t1 ~= XOP_MEM then
+					goto .unsup
+				end
+			end
+			a2 = mem64[stack + frame.o2]
+			t0 = mem64[a2 + XO_KIND]
+			if t0 ~= XOP_IMM then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 <s 2 then
+				goto .unsup
+			end
+			if r0 >s 8 then
+				goto .unsup
+			end
+			mem64[stack + frame.v0] = r0 // sz
+			t1 = mem64[p4 + XO_KIND]
+			if t1 == XOP_MEM then
+				t0 = mem64[p4 + XO_SZHINT]
+				if t0 ~= 0 then
+					if t0 ~= r0 then
+						goto .unsup
+					end
+				end
+				a0 = p1
+				a1 = p4
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+			else
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				t0 = mem64[stack + frame.v0]
+				if r0 ~= t0 then
+					goto .unsup
+				end
+			end
+			a2 = mem64[stack + frame.o2]
+			a0 = mem64[a2 + XO_BASE_CLS]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v1] = r0 // lo
+			mem64[stack + frame.v2] = a2 // flags
+			a0 := r0
+			t0 = mem64[stack + frame.v0]
+			a3 = t0
+			a4 = 0
+			if t0 == 8 then
+				a3 = 4
+				a4 = 2
+			end
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = mem64[stack + frame.v1]
+			a1 = mem64[stack + frame.v2]
+			a2 = mem64[stack + frame.v0]
+			invoke imm_fits_s8_for_sz
+			mem64[stack + frame.v3] = r0 // fits_s8
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = mem64[stack + frame.v3]
+			if t1 ~= 0 then
+				t0 = 0x6b
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			else
+				t0 = 0x69
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				t0 = mem64[stack + frame.v0]
+				if t0 == 8 then
+					t0 = 4
+				end
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+			end
+			t0 = mem64[stack + frame.v1]
+			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_reg_fld
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_MEM then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+			else
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_rm_reg
+			end
+			goto .build
 
-        .chk_1op_only:
-            // push / pop
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_push
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0x50
-                mem64[stack + frame.v0] = t0
-                goto .pp_go
-            end
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_pop
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0x58
-                mem64[stack + frame.v0] = t0
-                goto .pp_go
-            end
-            // inc / dec
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_inc
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0
-                mem64[stack + frame.v0] = t0
-                goto .id_go
-            end
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_dec
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 1
-                mem64[stack + frame.v0] = t0
-                goto .id_go
-            end
-            // bswap
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_bswap
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_bswap
-            end
-            // setcc
-            a2 = mem64[p0 + XEC_MNEM]
-            t0:32 = mem8[a2]
-            if t0:32 == 's' then
-                t0:32 = mem8[a2 + 1]
-                if t0:32 == 'e' then
-                    t0:32 = mem8[a2 + 2]
-                    if t0:32 == 't' then
-                        a0 = a2
-                        a0 += 3
-                        invoke parse_cc
-                        if r0 >=s 0 then
-                            mem64[stack + frame.v0] = r0
-                            t0 = mem64[p3 + XO_KIND]
-                            if t0 == XOP_MEM then
-                                t1 = mem64[p3 + XO_SZHINT]
-                                if t1 ~= 0 then
-                                    if t1 ~= 1 then
-                                        goto .unsup
-                                    end
-                                end
-                                a0 = p1
-                                a1 = p3
-                                a2 = p2
-                                a3 = p0
-                                a3 += XEC_MEM
-                                invoke resolve_mem
-                                if r0 == 0 then
-                                    goto .fail
-                                end
-                                a0 = p0
-                                a0 += XEC_ES
-                                a1 = p1
-                                a2 = p2
-                                invoke es_init
-                                t0 = 2
-                                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                                t0 = mem64[stack + frame.v0]
-                                t0 += 0x90
-                                t0 <<= 8
-                                t0 |= 0x0f
-                                mem64[p0 + XEC_ES + ES_OP0] = t0
-                                a0 = p0
-                                a0 += XEC_ES
-                                a1 = p0
-                                a1 += XEC_MEM
-                                invoke es_apply_rm_mem
-                                goto .build
-                            end
-                            if t0 ~= XOP_REG then
-                                goto .unsup
-                            end
-                            a0 = mem64[p3 + XO_RCLS]
-                            invoke reg_size
-                            if r0 ~= 1 then
-                                goto .unsup
-                            end
-                            a0 = p0
-                            a0 += XEC_ES
-                            a1 = p1
-                            a2 = p2
-                            invoke es_init
-                            t0 = 2
-                            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                            t0 = mem64[stack + frame.v0]
-                            t0 += 0x90
-                            t0 <<= 8
-                            t0 |= 0x0f
-                            mem64[p0 + XEC_ES + ES_OP0] = t0
-                            a0 = p0
-                            a0 += XEC_ES
-                            a1 = mem64[p3 + XO_RCLS]
-                            a2 = mem64[p3 + XO_RNUM]
-                            invoke es_apply_rm_reg
-                            goto .build
-                        end
-                    end
-                end
-            end
+			.chk_1op_only:
+			// push / pop
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_push
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0x50
+				mem64[stack + frame.v0] = t0
+				goto .pp_go
+			end
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_pop
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0x58
+				mem64[stack + frame.v0] = t0
+				goto .pp_go
+			end
+			// inc / dec
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_inc
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 0
+				mem64[stack + frame.v0] = t0
+				goto .id_go
+			end
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_dec
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = 1
+				mem64[stack + frame.v0] = t0
+				goto .id_go
+			end
+			// bswap
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_bswap
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .do_bswap
+			end
+			// setcc
+			a2 = mem64[p0 + XEC_MNEM]
+			t0:32 = mem8[a2]
+			if t0:32 == 's' then
+				t0:32 = mem8[a2 + 1]
+				if t0:32 == 'e' then
+					t0:32 = mem8[a2 + 2]
+					if t0:32 == 't' then
+						a0 = a2
+						a0 += 3
+						invoke parse_cc
+						if r0 >=s 0 then
+							mem64[stack + frame.v0] = r0
+							t0 = mem64[p3 + XO_KIND]
+							if t0 == XOP_MEM then
+								t1 = mem64[p3 + XO_SZHINT]
+								if t1 ~= 0 then
+									if t1 ~= 1 then
+										goto .unsup
+									end
+								end
+								a0 = p1
+								a1 = p3
+								a2 = p2
+								a3 = p0
+								a3 += XEC_MEM
+								invoke resolve_mem
+								if r0 == 0 then
+									goto .fail
+								end
+								a0 = p0
+								a0 += XEC_ES
+								a1 = p1
+								a2 = p2
+								invoke es_init
+								t0 = 2
+								mem64[p0 + XEC_ES + ES_OPLEN] = t0
+								t0 = mem64[stack + frame.v0]
+								t0 += 0x90
+								t0 <<= 8
+								t0 |= 0x0f
+								mem64[p0 + XEC_ES + ES_OP0] = t0
+								a0 = p0
+								a0 += XEC_ES
+								a1 = p0
+								a1 += XEC_MEM
+								invoke es_apply_rm_mem
+								goto .build
+							end
+							if t0 ~= XOP_REG then
+								goto .unsup
+							end
+							a0 = mem64[p3 + XO_RCLS]
+							invoke reg_size
+							if r0 ~= 1 then
+								goto .unsup
+							end
+							a0 = p0
+							a0 += XEC_ES
+							a1 = p1
+							a2 = p2
+							invoke es_init
+							t0 = 2
+							mem64[p0 + XEC_ES + ES_OPLEN] = t0
+							t0 = mem64[stack + frame.v0]
+							t0 += 0x90
+							t0 <<= 8
+							t0 |= 0x0f
+							mem64[p0 + XEC_ES + ES_OP0] = t0
+							a0 = p0
+							a0 += XEC_ES
+							a1 = mem64[p3 + XO_RCLS]
+							a2 = mem64[p3 + XO_RNUM]
+							invoke es_apply_rm_reg
+							goto .build
+						end
+					end
+				end
+			end
 
-            // Group 3: not/neg/mul/imul/div/idiv
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _grp3_tbl
-            invoke lookup_tbl
-            if r0 == 0 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            mem64[stack + frame.v0] = r1 // ext
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_MEM then
-                t1 = mem64[p3 + XO_SZHINT]
-                if t1 == 0 then
-                    goto .err_ambig
-                end
-                mem64[stack + frame.v1] = t1
-                a0 = t1
-                invoke is_gp_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                t0 = mem64[stack + frame.v0]
-                if t0 == 2 then
-                    t1 = 1
-                    mem64[p0 + XEC_LOCK_OK] = t1
-                else
-                    if t0 == 3 then
-                        t1 = 1
-                        mem64[p0 + XEC_LOCK_OK] = t1
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v1]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t1 = mem64[stack + frame.v1]
-                t0 = 0xf7
-                if t1 == 1 then
-                    t0 = 0xf6
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                t0 = mem64[stack + frame.v0]
-                t0 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke is_gp
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 == 0 then
-                goto .unsup
-            end
-            mem64[stack + frame.v1] = r0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v1]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = mem64[stack + frame.v1]
-            t0 = 0xf7
-            if t1 == 1 then
-                t0 = 0xf6
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[stack + frame.v0]
-            t0 <<= 16
-            mem64[p0 + XEC_ES + ES_MODRM] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_rm_reg
-            goto .build
+			// Group 3: not/neg/mul/imul/div/idiv
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _grp3_tbl
+			invoke lookup_tbl
+			if r0 == 0 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			mem64[stack + frame.v0] = r1 // ext
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_MEM then
+				t1 = mem64[p3 + XO_SZHINT]
+				if t1 == 0 then
+					goto .err_ambig
+				end
+				mem64[stack + frame.v1] = t1
+				a0 = t1
+				invoke is_gp_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				t0 = mem64[stack + frame.v0]
+				if t0 == 2 then
+					t1 = 1
+					mem64[p0 + XEC_LOCK_OK] = t1
+				else
+					if t0 == 3 then
+						t1 = 1
+						mem64[p0 + XEC_LOCK_OK] = t1
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v1]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t1 = mem64[stack + frame.v1]
+				t0 = 0xf7
+				if t1 == 1 then
+					t0 = 0xf6
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				t0 = mem64[stack + frame.v0]
+				t0 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke is_gp
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 == 0 then
+				goto .unsup
+			end
+			mem64[stack + frame.v1] = r0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v1]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = mem64[stack + frame.v1]
+			t0 = 0xf7
+			if t1 == 1 then
+				t0 = 0xf6
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[stack + frame.v0]
+			t0 <<= 16
+			mem64[p0 + XEC_ES + ES_MODRM] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_rm_reg
+			goto .build
 
-        .pp_go:
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_MEM then
-                t1 = mem64[p3 + XO_SZHINT]
-                if t1 == 0 then
-                    goto .err_ambig
-                end
-                if t1 <s 2 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v1] = t1
-                a0 = t1
-                invoke is_gp_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                t1 = mem64[stack + frame.v1]
-                if p2 == 64 then
-                    if t1 == 4 then
-                        goto .unsup
-                    end
-                else
-                    if t1 >s 4 then
-                        goto .unsup
-                    end
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v1]
-                a2 = 1
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t1 = mem64[stack + frame.v0]
-                if t1 == 0x58 then
-                    t0 = 0x8f
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    t0 = 0
-                    mem64[p0 + XEC_ES + ES_MODRM] = t0
-                else
-                    t0 = 0xff
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    movi @t0, 6 << 16
-                    mem64[p0 + XEC_ES + ES_MODRM] = t0
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
-            if t0 == XOP_IMM then
-                t1 = mem64[stack + frame.v0]
-                if t1 == 0x58 then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_BASE_CLS]
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.v1] = r0 // lo
-                mem64[stack + frame.v2] = a2 // flags
-                a0 := r0
-                a3 = 4
-                a4 = 0
-                if p2 == 16 then
-                    a3 = 2
-                else
-                    if p2 == 64 then
-                        a4 = 2
-                    end
-                end
-                mem64[stack + frame.v3] = a3
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = mem64[stack + frame.v1]
-                a1 = mem64[stack + frame.v2]
-                a2 = mem64[stack + frame.v3]
-                if p2 == 64 then
-                    a2 = 8
-                end
-                invoke imm_fits_s8_for_sz
-                if r0 ~= 0 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t1 = 0x6a
-                    mem64[p0 + XEC_ES + ES_OP0] = t1
-                    mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                    t0 = mem64[stack + frame.v1]
-                    mem64[p0 + XEC_ES + ES_IVAL] = t0
-                    goto .build
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = 0x68
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                t0 = mem64[stack + frame.v3]
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                t0 = mem64[stack + frame.v1]
-                mem64[p0 + XEC_ES + ES_IVAL] = t0
-                goto .build
-            end
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            t1 = mem64[p3 + XO_RCLS]
-            if t1 == XR_SEG then
-                a2 = mem64[p3 + XO_RNUM]
-                if a2 >=s 4 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    t0 = 2
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    a2 = mem64[p3 + XO_RNUM]
-                    t0 = 0xa0
-                    if a2 == 5 then
-                        t0 = 0xa8
-                    end
-                    t1 = mem64[stack + frame.v0]
-                    if t1 == 0x58 then
-                        t0 += 1
-                    end
-                    t0 <<= 8
-                    t0 |= 0x0f
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    goto .build
-                end
-                if p2 == 64 then
-                    goto .unsup
-                end
-                t1 = mem64[stack + frame.v0]
-                if t1 == 0x58 then
-                    if a2 == 1 then
-                        goto .unsup     // pop cs illegal
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[p3 + XO_RNUM]
-                t0 <<= 3
-                t0 |= 6
-                t1 = mem64[stack + frame.v0]
-                if t1 == 0x58 then
-                    t0 += 1
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                goto .build
-            end
-            a0 = t1
-            invoke is_gp
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 <s 2 then
-                goto .unsup
-            end
-            if p2 == 64 then
-                if r0 == 4 then
-                    goto .unsup
-                end
-            else
-                if r0 == 8 then
-                    goto .unsup
-                end
-            end
-            mem64[stack + frame.v1] = r0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v1]
-            a2 = 1
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = mem64[p3 + XO_RNUM]
-            t1 = t0
-            t1 &= 7
-            a2 = mem64[stack + frame.v0]
-            t1 += a2
-            mem64[p0 + XEC_ES + ES_OP0] = t1
-            if t0 >=s 8 then
-                t1 = mem64[p0 + XEC_ES + ES_REX]
-                t1 |= 1
-                mem64[p0 + XEC_ES + ES_REX] = t1
-            end
-            goto .build
+			.pp_go:
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_MEM then
+				t1 = mem64[p3 + XO_SZHINT]
+				if t1 == 0 then
+					goto .err_ambig
+				end
+				if t1 <s 2 then
+					goto .unsup
+				end
+				mem64[stack + frame.v1] = t1
+				a0 = t1
+				invoke is_gp_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				t1 = mem64[stack + frame.v1]
+				if p2 == 64 then
+					if t1 == 4 then
+						goto .unsup
+					end
+				else
+					if t1 >s 4 then
+						goto .unsup
+					end
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v1]
+				a2 = 1
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t1 = mem64[stack + frame.v0]
+				if t1 == 0x58 then
+					t0 = 0x8f
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					t0 = 0
+					mem64[p0 + XEC_ES + ES_MODRM] = t0
+				else
+					t0 = 0xff
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					movi @t0, 6 << 16
+					mem64[p0 + XEC_ES + ES_MODRM] = t0
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
+			if t0 == XOP_IMM then
+				t1 = mem64[stack + frame.v0]
+				if t1 == 0x58 then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_BASE_CLS]
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.v1] = r0 // lo
+				mem64[stack + frame.v2] = a2 // flags
+				a0 := r0
+				a3 = 4
+				a4 = 0
+				if p2 == 16 then
+					a3 = 2
+				else
+					if p2 == 64 then
+						a4 = 2
+					end
+				end
+				mem64[stack + frame.v3] = a3
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = mem64[stack + frame.v1]
+				a1 = mem64[stack + frame.v2]
+				a2 = mem64[stack + frame.v3]
+				if p2 == 64 then
+					a2 = 8
+				end
+				invoke imm_fits_s8_for_sz
+				if r0 ~= 0 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t1 = 0x6a
+					mem64[p0 + XEC_ES + ES_OP0] = t1
+					mem64[p0 + XEC_ES + ES_IBYTES] = t0
+					t0 = mem64[stack + frame.v1]
+					mem64[p0 + XEC_ES + ES_IVAL] = t0
+					goto .build
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = 0x68
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				t0 = mem64[stack + frame.v3]
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+				t0 = mem64[stack + frame.v1]
+				mem64[p0 + XEC_ES + ES_IVAL] = t0
+				goto .build
+			end
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			t1 = mem64[p3 + XO_RCLS]
+			if t1 == XR_SEG then
+				a2 = mem64[p3 + XO_RNUM]
+				if a2 >=s 4 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					t0 = 2
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					a2 = mem64[p3 + XO_RNUM]
+					t0 = 0xa0
+					if a2 == 5 then
+						t0 = 0xa8
+					end
+					t1 = mem64[stack + frame.v0]
+					if t1 == 0x58 then
+						t0 += 1
+					end
+					t0 <<= 8
+					t0 |= 0x0f
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					goto .build
+				end
+				if p2 == 64 then
+					goto .unsup
+				end
+				t1 = mem64[stack + frame.v0]
+				if t1 == 0x58 then
+					if a2 == 1 then
+						goto .unsup     // pop cs illegal
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[p3 + XO_RNUM]
+				t0 <<= 3
+				t0 |= 6
+				t1 = mem64[stack + frame.v0]
+				if t1 == 0x58 then
+					t0 += 1
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				goto .build
+			end
+			a0 = t1
+			invoke is_gp
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 <s 2 then
+				goto .unsup
+			end
+			if p2 == 64 then
+				if r0 == 4 then
+					goto .unsup
+				end
+			else
+				if r0 == 8 then
+					goto .unsup
+				end
+			end
+			mem64[stack + frame.v1] = r0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v1]
+			a2 = 1
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = mem64[p3 + XO_RNUM]
+			t1 = t0
+			t1 &= 7
+			a2 = mem64[stack + frame.v0]
+			t1 += a2
+			mem64[p0 + XEC_ES + ES_OP0] = t1
+			if t0 >=s 8 then
+				t1 = mem64[p0 + XEC_ES + ES_REX]
+				t1 |= 1
+				mem64[p0 + XEC_ES + ES_REX] = t1
+			end
+			goto .build
 
-        .id_go:
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_MEM then
-                t1 = mem64[p3 + XO_SZHINT]
-                if t1 == 0 then
-                    goto .err_ambig
-                end
-                mem64[stack + frame.v1] = t1
-                a0 = t1
-                invoke is_gp_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                t0 = 1
-                mem64[p0 + XEC_LOCK_OK] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t1 = mem64[stack + frame.v1]
-                if t1 ~= 1 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = t1
-                    a2 = 0
-                    invoke es_apply_osize
-                end
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t1 = mem64[stack + frame.v1]
-                t0 = 0xff
-                if t1 == 1 then
-                    t0 = 0xfe
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                t0 = mem64[stack + frame.v0]
-                t0 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 == 0 then
-                goto .unsup
-            end
-            mem64[stack + frame.v1] = r0
-            if p2 ~= 64 then
-                if r0 >=s 2 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.v1]
-                    a2 = 0
-                    invoke es_apply_osize
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = mem64[stack + frame.v0]
-                    t0 <<= 3
-                    t0 += 0x40
-                    t1 = mem64[p3 + XO_RNUM]
-                    t0 += t1
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    goto .build
-                end
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v1]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t1 = mem64[stack + frame.v1]
-            t0 = 0xff
-            if t1 == 1 then
-                t0 = 0xfe
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[stack + frame.v0]
-            t0 <<= 16
-            mem64[p0 + XEC_ES + ES_MODRM] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_rm_reg
-            goto .build
+			.id_go:
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_MEM then
+				t1 = mem64[p3 + XO_SZHINT]
+				if t1 == 0 then
+					goto .err_ambig
+				end
+				mem64[stack + frame.v1] = t1
+				a0 = t1
+				invoke is_gp_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				t0 = 1
+				mem64[p0 + XEC_LOCK_OK] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t1 = mem64[stack + frame.v1]
+				if t1 ~= 1 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = t1
+					a2 = 0
+					invoke es_apply_osize
+				end
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t1 = mem64[stack + frame.v1]
+				t0 = 0xff
+				if t1 == 1 then
+					t0 = 0xfe
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				t0 = mem64[stack + frame.v0]
+				t0 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 == 0 then
+				goto .unsup
+			end
+			mem64[stack + frame.v1] = r0
+			if p2 ~= 64 then
+				if r0 >=s 2 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[stack + frame.v1]
+					a2 = 0
+					invoke es_apply_osize
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = mem64[stack + frame.v0]
+					t0 <<= 3
+					t0 += 0x40
+					t1 = mem64[p3 + XO_RNUM]
+					t0 += t1
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					goto .build
+				end
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v1]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t1 = mem64[stack + frame.v1]
+			t0 = 0xff
+			if t1 == 1 then
+				t0 = 0xfe
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[stack + frame.v0]
+			t0 <<= 16
+			mem64[p0 + XEC_ES + ES_MODRM] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_rm_reg
+			goto .build
 
-        .do_bswap:
-            t0 = mem64[p3 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 ~= 4 then
-                if r0 ~= 8 then
-                    goto .unsup
-                end
-            end
-            mem64[stack + frame.v0] = r0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 2
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = mem64[p3 + XO_RNUM]
-            t1 = t0
-            t1 &= 7
-            t1 += 0xc8
-            t1 <<= 8
-            t1 |= 0x0f
-            mem64[p0 + XEC_ES + ES_OP0] = t1
-            if t0 >=s 8 then
-                t1 = mem64[p0 + XEC_ES + ES_REX]
-                t1 |= 1
-                mem64[p0 + XEC_ES + ES_REX] = t1
-            end
-            goto .build
+			.do_bswap:
+			t0 = mem64[p3 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 ~= 4 then
+				if r0 ~= 8 then
+					goto .unsup
+				end
+			end
+			mem64[stack + frame.v0] = r0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 2
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = mem64[p3 + XO_RNUM]
+			t1 = t0
+			t1 &= 7
+			t1 += 0xc8
+			t1 <<= 8
+			t1 |= 0x0f
+			mem64[p0 + XEC_ES + ES_OP0] = t1
+			if t0 >=s 8 then
+				t1 = mem64[p0 + XEC_ES + ES_REX]
+				t1 |= 1
+				mem64[p0 + XEC_ES + ES_REX] = t1
+			end
+			goto .build
 
-        .err_ambig:
-            a0 = mem64[p1 + XI_FILE]
-            a1 = mem64[p3 + XO_LINE]
-            addr.near @a2, _m_ambig
-            invoke sys.diag_err
-        .fail:
-            r0 = XRES_FAIL
-            goto .ret
-        .unsup:
-            r0 = XRES_UNSUP
-            goto .ret
-        .build:
-            r0 = XRES_BUILD
-        .ret:
-        end
-        ret
-    end
+			.err_ambig:
+			a0 = mem64[p1 + XI_FILE]
+			a1 = mem64[p3 + XO_LINE]
+			addr.near @a2, _m_ambig
+			invoke sys.diag_err
+			.fail:
+			r0 = XRES_FAIL
+			goto .ret
+			.unsup:
+			r0 = XRES_UNSUP
+			goto .ret
+			.build:
+			r0 = XRES_BUILD
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Category 7: Extended 2-op GP (ENTER/XCHG/CMPXCHG/XADD/MOVBE/BMI1-2op/ADX/INVPCID/VMRW/MOVDIR/WRSS/INVLPGA/UD01/BOUND/ARPL/LSEG) ----
 // enc_ext2_gp(arg0=XEncCtx*) -> ret0=XRES_*
 enc_ext2_gp:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64, v2: u64, v3: u64), align 16
-            p0 = a0
-            p1 = mem64[p0 + XEC_INSN]
-            p2 = mem64[p0 + XEC_MBITS]
-            p3 = p1
-            p3 += XI_OPS                // o0
-            p4 = p3
-            p4 += XO_SIZE               // o1
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64, v2: u64, v3: u64), align 16
+			p0 = a0
+			p1 = mem64[p0 + XEC_INSN]
+			p2 = mem64[p0 + XEC_MBITS]
+			p3 = p1
+			p3 += XI_OPS                // o0
+			p4 = p3
+			p4 += XO_SIZE               // o1
 
-            // enter imm16, imm8 (C8 iw ib)
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_enter
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_IMM then
-                    goto .unsup
-                end
-                t0 = mem64[p4 + XO_KIND]
-                if t0 ~= XOP_IMM then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_BASE_CLS]
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.v0] = r0
-                a0 := r0
-                a3 = 2
-                a4 = 1
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = mem64[p4 + XO_BASE_CLS]
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.v1] = r0
-                a0 := r0
-                a3 = 1
-                a4 = 1
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t1 = 0xc8
-                mem64[p0 + XEC_ES + ES_OP0] = t1
-                t1 = 2
-                mem64[p0 + XEC_ES + ES_IBYTES] = t1
-                t1 = mem64[stack + frame.v0]
-                mem64[p0 + XEC_ES + ES_IVAL] = t1
-                mem64[p0 + XEC_ES + ES_I2BYTES] = t0
-                t1 = mem64[stack + frame.v1]
-                mem64[p0 + XEC_ES + ES_I2VAL] = t1
-                goto .build
-            end
+			// enter imm16, imm8 (C8 iw ib)
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_enter
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_IMM then
+					goto .unsup
+				end
+				t0 = mem64[p4 + XO_KIND]
+				if t0 ~= XOP_IMM then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_BASE_CLS]
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.v0] = r0
+				a0 := r0
+				a3 = 2
+				a4 = 1
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = mem64[p4 + XO_BASE_CLS]
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.v1] = r0
+				a0 := r0
+				a3 = 1
+				a4 = 1
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t1 = 0xc8
+				mem64[p0 + XEC_ES + ES_OP0] = t1
+				t1 = 2
+				mem64[p0 + XEC_ES + ES_IBYTES] = t1
+				t1 = mem64[stack + frame.v0]
+				mem64[p0 + XEC_ES + ES_IVAL] = t1
+				mem64[p0 + XEC_ES + ES_I2BYTES] = t0
+				t1 = mem64[stack + frame.v1]
+				mem64[p0 + XEC_ES + ES_I2VAL] = t1
+				goto .build
+			end
 
-            // xchg r/m, r  OR  xchg r, m
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_xchg
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = mem64[p3 + XO_KIND]
-                t1 = mem64[p4 + XO_KIND]
-                if t0 == XOP_REG then
-                    if t1 == XOP_MEM then
-                        mem64[stack + frame.v1] = p3 // rop
-                        mem64[stack + frame.v2] = p4 // mop
-                        goto .xchg_m_go
-                    end
-                    if t1 ~= XOP_REG then
-                        goto .unsup
-                    end
-                    a0 = mem64[p3 + XO_RCLS]
-                    invoke is_gp
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = mem64[p4 + XO_RCLS]
-                    invoke is_gp
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = mem64[p3 + XO_RCLS]
-                    invoke reg_size
-                    mem64[stack + frame.v0] = r0
-                    a0 = mem64[p4 + XO_RCLS]
-                    invoke reg_size
-                    t0 = mem64[stack + frame.v0]
-                    if r0 ~= t0 then
-                        goto .unsup
-                    end
-                    if t0 >=s 2 then
-                        a2 = mem64[p3 + XO_RNUM]
-                        a3 = mem64[p4 + XO_RNUM]
-                        if a2 == 0 then
-                            goto .xchg_acc0
-                        end
-                        if a3 == 0 then
-                            a3 = a2
-                            goto .xchg_acc0
-                        end
-                        goto .xchg_rr_86
-                    .xchg_acc0:
-                        if p2 == 64 then
-                            if t0 == 4 then
-                                if a3 == 0 then
-                                    goto .xchg_rr_86
-                                end
-                            end
-                        end
-                        mem64[stack + frame.v1] = a3
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p1
-                        a2 = p2
-                        invoke es_init
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[stack + frame.v0]
-                        a2 = 0
-                        invoke es_apply_osize
-                        t0 = 1
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t0 = mem64[stack + frame.v1]
-                        t1 = t0
-                        t1 &= 7
-                        t1 += 0x90
-                        mem64[p0 + XEC_ES + ES_OP0] = t1
-                        if t0 >=s 8 then
-                            t1 = mem64[p0 + XEC_ES + ES_REX]
-                            t1 |= 1
-                            mem64[p0 + XEC_ES + ES_REX] = t1
-                        end
-                        goto .build
-                    end
-                .xchg_rr_86:
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.v0]
-                    a2 = 0
-                    invoke es_apply_osize
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t1 = mem64[stack + frame.v0]
-                    t0 = 0x87
-                    if t1 == 1 then
-                        t0 = 0x86
-                    end
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p4 + XO_RCLS]
-                    a2 = mem64[p4 + XO_RNUM]
-                    invoke es_apply_reg_fld
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p3 + XO_RCLS]
-                    a2 = mem64[p3 + XO_RNUM]
-                    invoke es_apply_rm_reg
-                    goto .build
-                end
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                if t1 ~= XOP_REG then
-                    goto .unsup
-                end
-                mem64[stack + frame.v1] = p4 // rop
-                mem64[stack + frame.v2] = p3 // mop
-            .xchg_m_go:
-                a2 = mem64[stack + frame.v1]
-                a0 = mem64[a2 + XO_RCLS]
-                invoke is_gp
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a2 = mem64[stack + frame.v1]
-                a0 = mem64[a2 + XO_RCLS]
-                invoke reg_size
-                mem64[stack + frame.v0] = r0
-                a1 = r0
-                a0 = mem64[stack + frame.v2]
-                invoke check_mem_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = mem64[stack + frame.v2]
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                t0 = 1
-                mem64[p0 + XEC_LOCK_OK] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v0]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t1 = mem64[stack + frame.v0]
-                t0 = 0x87
-                if t1 == 1 then
-                    t0 = 0x86
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a3 = mem64[stack + frame.v1]
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[a3 + XO_RCLS]
-                a2 = mem64[a3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
+			// xchg r/m, r  OR  xchg r, m
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_xchg
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[p3 + XO_KIND]
+				t1 = mem64[p4 + XO_KIND]
+				if t0 == XOP_REG then
+					if t1 == XOP_MEM then
+						mem64[stack + frame.v1] = p3 // rop
+						mem64[stack + frame.v2] = p4 // mop
+						goto .xchg_m_go
+					end
+					if t1 ~= XOP_REG then
+						goto .unsup
+					end
+					a0 = mem64[p3 + XO_RCLS]
+					invoke is_gp
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = mem64[p4 + XO_RCLS]
+					invoke is_gp
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = mem64[p3 + XO_RCLS]
+					invoke reg_size
+					mem64[stack + frame.v0] = r0
+					a0 = mem64[p4 + XO_RCLS]
+					invoke reg_size
+					t0 = mem64[stack + frame.v0]
+					if r0 ~= t0 then
+						goto .unsup
+					end
+					if t0 >=s 2 then
+						a2 = mem64[p3 + XO_RNUM]
+						a3 = mem64[p4 + XO_RNUM]
+						if a2 == 0 then
+							goto .xchg_acc0
+						end
+						if a3 == 0 then
+							a3 = a2
+							goto .xchg_acc0
+						end
+						goto .xchg_rr_86
+						.xchg_acc0:
+						if p2 == 64 then
+							if t0 == 4 then
+								if a3 == 0 then
+									goto .xchg_rr_86
+								end
+							end
+						end
+						mem64[stack + frame.v1] = a3
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p1
+						a2 = p2
+						invoke es_init
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[stack + frame.v0]
+						a2 = 0
+						invoke es_apply_osize
+						t0 = 1
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t0 = mem64[stack + frame.v1]
+						t1 = t0
+						t1 &= 7
+						t1 += 0x90
+						mem64[p0 + XEC_ES + ES_OP0] = t1
+						if t0 >=s 8 then
+							t1 = mem64[p0 + XEC_ES + ES_REX]
+							t1 |= 1
+							mem64[p0 + XEC_ES + ES_REX] = t1
+						end
+						goto .build
+					end
+					.xchg_rr_86:
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[stack + frame.v0]
+					a2 = 0
+					invoke es_apply_osize
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t1 = mem64[stack + frame.v0]
+					t0 = 0x87
+					if t1 == 1 then
+						t0 = 0x86
+					end
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p4 + XO_RCLS]
+					a2 = mem64[p4 + XO_RNUM]
+					invoke es_apply_reg_fld
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p3 + XO_RCLS]
+					a2 = mem64[p3 + XO_RNUM]
+					invoke es_apply_rm_reg
+					goto .build
+				end
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				if t1 ~= XOP_REG then
+					goto .unsup
+				end
+				mem64[stack + frame.v1] = p4 // rop
+				mem64[stack + frame.v2] = p3 // mop
+				.xchg_m_go:
+				a2 = mem64[stack + frame.v1]
+				a0 = mem64[a2 + XO_RCLS]
+				invoke is_gp
+				if r0 == 0 then
+					goto .unsup
+				end
+				a2 = mem64[stack + frame.v1]
+				a0 = mem64[a2 + XO_RCLS]
+				invoke reg_size
+				mem64[stack + frame.v0] = r0
+				a1 = r0
+				a0 = mem64[stack + frame.v2]
+				invoke check_mem_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = mem64[stack + frame.v2]
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				t0 = 1
+				mem64[p0 + XEC_LOCK_OK] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v0]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t1 = mem64[stack + frame.v0]
+				t0 = 0x87
+				if t1 == 1 then
+					t0 = 0x86
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a3 = mem64[stack + frame.v1]
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[a3 + XO_RCLS]
+				a2 = mem64[a3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
 
-            // 1) 2-op reg / r/m table: cmpxchg, xadd, adcx, adox, ud0, ud1, vmread, vmwrite, arpl
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _ext2_r_rm_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v1] = r1
-                t0 = r1
-                t0 &= 0x1000            // reg_first
-                if t0 ~= 0 then
-                    mem64[stack + frame.v2] = p3 // reg_op
-                    mem64[stack + frame.v3] = p4 // rm_op
-                else
-                    mem64[stack + frame.v2] = p4 // reg_op
-                    mem64[stack + frame.v3] = p3 // rm_op
-                end
-                t1 = r1
-                t1 >>= 8
-                t1 &= 15                // kind
-                if t1 == 4 then         // arpl: 16/32-bit only
-                    if p2 == 64 then
-                        goto .unsup
-                    end
-                end
-                a2 = mem64[stack + frame.v2]
-                t0 = mem64[a2 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[a2 + XO_RCLS]
-                invoke reg_size
-                if r0 == 0 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = r0
-                t1 = mem64[stack + frame.v1]
-                t1 >>= 8
-                t1 &= 15
-                match t1
-                    when 0 then
-                        // cmpxchg/xadd: any GP size (1/2/4/8)
-                    when 1 then
-                        if r0 ~= 4 then
-                            if r0 ~= 8 then
-                                goto .unsup
-                            end
-                            if p2 ~= 64 then
-                                goto .unsup
-                            end
-                        end
-                    when 2 then
-                        if r0 <s 2 then
-                            goto .unsup
-                        end
-                    when 3 then
-                        t0 = 4
-                        if p2 == 64 then
-                            t0 = 8
-                        end
-                        if r0 ~= t0 then
-                            goto .unsup
-                        end
-                    when 4 then
-                        if r0 ~= 2 then
-                            goto .unsup
-                        end
-                end
-                a3 = mem64[stack + frame.v3]
-                t0 = mem64[a3 + XO_KIND]
-                if t0 == XOP_MEM then
-                    a0 = a3
-                    a1 = mem64[stack + frame.v0]
-                    invoke check_mem_sz
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = p1
-                    a1 = mem64[stack + frame.v3]
-                    a2 = p2
-                    a3 = p0
-                    a3 += XEC_MEM
-                    invoke resolve_mem
-                    if r0 == 0 then
-                        goto .fail
-                    end
-                    t1 = mem64[stack + frame.v1]
-                    t1 >>= 8
-                    t1 &= 15
-                    if t1 == 0 then
-                        t0 = 1
-                        mem64[p0 + XEC_LOCK_OK] = t0
-                    end
-                else
-                    if t0 ~= XOP_REG then
-                        goto .unsup
-                    end
-                    a0 = mem64[a3 + XO_RCLS]
-                    invoke reg_size
-                    t1 = mem64[stack + frame.v0]
-                    if r0 ~= t1 then
-                        goto .unsup
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t1 = mem64[stack + frame.v1]
-                t0 = t1
-                t0 >>= 8
-                t0 &= 15
-                match t0
-                    when 0 then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[stack + frame.v0]
-                        a2 = 0
-                        invoke es_apply_osize
-                        t0 = 2
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t0 = mem64[stack + frame.v1]
-                        t0 &= 0xff
-                        t1 = mem64[stack + frame.v0]
-                        if t1 ~= 1 then
-                            t0 += 1
-                        end
-                        t0 <<= 8
-                        t0 |= 0x0f
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                    when 1 then
-                        t0 = mem64[p0 + XEC_ES + ES_PFX]
-                        t1 &= 0xff
-                        t1 <<= 8
-                        t0 |= t1
-                        mem64[p0 + XEC_ES + ES_PFX] = t0
-                        t1 = mem64[stack + frame.v0]
-                        if t1 == 8 then
-                            a0 = p0
-                            a0 += XEC_ES
-                            a1 = 8
-                            a2 = 0
-                            invoke es_apply_osize
-                        end
-                        t0 = 3
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        movi @t0, 0x00f6380f
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                    when 2 then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[stack + frame.v0]
-                        a2 = 0
-                        invoke es_apply_osize
-                        t0 = 2
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t0 = mem64[stack + frame.v1]
-                        t0 &= 0xff
-                        t0 <<= 8
-                        t0 |= 0x0f
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                    when 3 then
-                        t0 = 2
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t1 &= 0xff
-                        t1 <<= 8
-                        t1 |= 0x0f
-                        mem64[p0 + XEC_ES + ES_OP0] = t1
-                    when 4 then
-                        t0 = 1
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t1 &= 0xff
-                        mem64[p0 + XEC_ES + ES_OP0] = t1
-                end
-                a3 = mem64[stack + frame.v2]
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[a3 + XO_RCLS]
-                a2 = mem64[a3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a3 = mem64[stack + frame.v3]
-                t0 = mem64[a3 + XO_KIND]
-                if t0 == XOP_MEM then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    a1 += XEC_MEM
-                    invoke es_apply_rm_mem
-                else
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[a3 + XO_RCLS]
-                    a2 = mem64[a3 + XO_RNUM]
-                    invoke es_apply_rm_reg
-                end
-                goto .build
-            end
+			// 1) 2-op reg / r/m table: cmpxchg, xadd, adcx, adox, ud0, ud1, vmread, vmwrite, arpl
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _ext2_r_rm_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v1] = r1
+				t0 = r1
+				t0 &= 0x1000            // reg_first
+				if t0 ~= 0 then
+					mem64[stack + frame.v2] = p3 // reg_op
+					mem64[stack + frame.v3] = p4 // rm_op
+				else
+					mem64[stack + frame.v2] = p4 // reg_op
+					mem64[stack + frame.v3] = p3 // rm_op
+				end
+				t1 = r1
+				t1 >>= 8
+				t1 &= 15                // kind
+				if t1 == 4 then         // arpl: 16/32-bit only
+					if p2 == 64 then
+						goto .unsup
+					end
+				end
+				a2 = mem64[stack + frame.v2]
+				t0 = mem64[a2 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[a2 + XO_RCLS]
+				invoke reg_size
+				if r0 == 0 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = r0
+				t1 = mem64[stack + frame.v1]
+				t1 >>= 8
+				t1 &= 15
+				match t1
+					when 0 then
+						// cmpxchg/xadd: any GP size (1/2/4/8)
+					when 1 then
+						if r0 ~= 4 then
+							if r0 ~= 8 then
+								goto .unsup
+							end
+							if p2 ~= 64 then
+								goto .unsup
+							end
+						end
+					when 2 then
+						if r0 <s 2 then
+							goto .unsup
+						end
+					when 3 then
+						t0 = 4
+						if p2 == 64 then
+							t0 = 8
+						end
+						if r0 ~= t0 then
+							goto .unsup
+						end
+					when 4 then
+						if r0 ~= 2 then
+							goto .unsup
+						end
+				end
+				a3 = mem64[stack + frame.v3]
+				t0 = mem64[a3 + XO_KIND]
+				if t0 == XOP_MEM then
+					a0 = a3
+					a1 = mem64[stack + frame.v0]
+					invoke check_mem_sz
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = p1
+					a1 = mem64[stack + frame.v3]
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+					t1 = mem64[stack + frame.v1]
+					t1 >>= 8
+					t1 &= 15
+					if t1 == 0 then
+						t0 = 1
+						mem64[p0 + XEC_LOCK_OK] = t0
+					end
+				else
+					if t0 ~= XOP_REG then
+						goto .unsup
+					end
+					a0 = mem64[a3 + XO_RCLS]
+					invoke reg_size
+					t1 = mem64[stack + frame.v0]
+					if r0 ~= t1 then
+						goto .unsup
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t1 = mem64[stack + frame.v1]
+				t0 = t1
+				t0 >>= 8
+				t0 &= 15
+				match t0
+					when 0 then
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[stack + frame.v0]
+						a2 = 0
+						invoke es_apply_osize
+						t0 = 2
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t0 = mem64[stack + frame.v1]
+						t0 &= 0xff
+						t1 = mem64[stack + frame.v0]
+						if t1 ~= 1 then
+							t0 += 1
+						end
+						t0 <<= 8
+						t0 |= 0x0f
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+					when 1 then
+						t0 = mem64[p0 + XEC_ES + ES_PFX]
+						t1 &= 0xff
+						t1 <<= 8
+						t0 |= t1
+						mem64[p0 + XEC_ES + ES_PFX] = t0
+						t1 = mem64[stack + frame.v0]
+						if t1 == 8 then
+							a0 = p0
+							a0 += XEC_ES
+							a1 = 8
+							a2 = 0
+							invoke es_apply_osize
+						end
+						t0 = 3
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						movi @t0, 0x00f6380f
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+					when 2 then
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[stack + frame.v0]
+						a2 = 0
+						invoke es_apply_osize
+						t0 = 2
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t0 = mem64[stack + frame.v1]
+						t0 &= 0xff
+						t0 <<= 8
+						t0 |= 0x0f
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+					when 3 then
+						t0 = 2
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t1 &= 0xff
+						t1 <<= 8
+						t1 |= 0x0f
+						mem64[p0 + XEC_ES + ES_OP0] = t1
+					when 4 then
+						t0 = 1
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t1 &= 0xff
+						mem64[p0 + XEC_ES + ES_OP0] = t1
+				end
+				a3 = mem64[stack + frame.v2]
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[a3 + XO_RCLS]
+				a2 = mem64[a3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a3 = mem64[stack + frame.v3]
+				t0 = mem64[a3 + XO_KIND]
+				if t0 == XOP_MEM then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+				else
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[a3 + XO_RCLS]
+					a2 = mem64[a3 + XO_RNUM]
+					invoke es_apply_rm_reg
+				end
+				goto .build
+			end
 
-            // 2) 2-op reg, mem table: invept/invvpid/invpcid, movdir64b/enqcmd/enqcmds, bound, lds/les/lss/lfs/lgs
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _ext2_r_m_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v1] = r1
-                t0 = r1
-                t0 >>= 40
-                t0 &= 1                 // NO64
-                if t0 ~= 0 then
-                    if p2 == 64 then
-                        goto .unsup
-                    end
-                end
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                t0 = mem64[p4 + XO_KIND]
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 == 0 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = r0
-                t1 = mem64[stack + frame.v1]
-                t1 >>= 28
-                t1 &= 15                // kind
-                match t1
-                    when 0 then
-                        t0 = 4
-                        if p2 == 64 then
-                            t0 = 8
-                        end
-                        if r0 ~= t0 then
-                            goto .unsup
-                        end
-                        a0 = p4
-                        a1 = 16
-                        invoke check_mem_sz
-                        if r0 == 0 then
-                            goto .unsup
-                        end
-                    when 1 then
-                        if p2 == 64 then
-                            if r0 ~= 4 then
-                                if r0 ~= 8 then
-                                    goto .unsup
-                                end
-                            end
-                        else
-                            if r0 ~= 4 then
-                                goto .unsup
-                            end
-                        end
-                        a0 = p4
-                        a1 = 64
-                        invoke check_mem_sz
-                        if r0 == 0 then
-                            goto .unsup
-                        end
-                    when 2 then
-                        if r0 ~= 2 then
-                            if r0 ~= 4 then
-                                goto .unsup
-                            end
-                        end
-                        a1 = r0
-                        a0 = p4
-                        a1 <<= 1
-                        invoke check_mem_sz
-                        if r0 == 0 then
-                            goto .unsup
-                        end
-                    when 3 then
-                        if r0 <s 2 then
-                            goto .unsup
-                        end
-                end
-                a0 = p1
-                a1 = p4
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                t1 = mem64[stack + frame.v1]
-                t1 >>= 28
-                t1 &= 15
-                if t1 == 1 then
-                    t0 = mem64[p0 + XEC_MEM + EM_ASZ]
-                    t1 = mem64[stack + frame.v0]
-                    t1 <<= 3
-                    if t0 ~= t1 then
-                        goto .unsup
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a2 = mem64[stack + frame.v1]
-                t1 = a2
-                t1 >>= 32
-                t1 &= 0xff              // pfx
-                if t1 ~= 0 then
-                    t0 = mem64[p0 + XEC_ES + ES_PFX]
-                    t1 <<= 8
-                    t0 |= t1
-                    a3 = a2
-                    a3 >>= 28
-                    a3 &= 15
-                    if a3 == 1 then
-                        if p2 == 64 then
-                            t1 = mem64[stack + frame.v0]
-                            if t1 == 4 then
-                                t0 |= 0x10
-                            end
-                        end
-                    end
-                    mem64[p0 + XEC_ES + ES_PFX] = t0
-                end
-                t1 = a2
-                t1 >>= 28
-                t1 &= 15
-                if t1 >=s 2 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.v0]
-                    a2 = 0
-                    invoke es_apply_osize
-                end
-                t1 = mem64[stack + frame.v1]
-                t0 = t1
-                t0 >>= 24
-                t0 &= 7
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                mem64[p0 + XEC_ES + ES_OP0] = t1
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
+			// 2) 2-op reg, mem table: invept/invvpid/invpcid, movdir64b/enqcmd/enqcmds, bound, lds/les/lss/lfs/lgs
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _ext2_r_m_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v1] = r1
+				t0 = r1
+				t0 >>= 40
+				t0 &= 1                 // NO64
+				if t0 ~= 0 then
+					if p2 == 64 then
+						goto .unsup
+					end
+				end
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				t0 = mem64[p4 + XO_KIND]
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 == 0 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = r0
+				t1 = mem64[stack + frame.v1]
+				t1 >>= 28
+				t1 &= 15                // kind
+				match t1
+					when 0 then
+						t0 = 4
+						if p2 == 64 then
+							t0 = 8
+						end
+						if r0 ~= t0 then
+							goto .unsup
+						end
+						a0 = p4
+						a1 = 16
+						invoke check_mem_sz
+						if r0 == 0 then
+							goto .unsup
+						end
+					when 1 then
+						if p2 == 64 then
+							if r0 ~= 4 then
+								if r0 ~= 8 then
+									goto .unsup
+								end
+							end
+						else
+							if r0 ~= 4 then
+								goto .unsup
+							end
+						end
+						a0 = p4
+						a1 = 64
+						invoke check_mem_sz
+						if r0 == 0 then
+							goto .unsup
+						end
+					when 2 then
+						if r0 ~= 2 then
+							if r0 ~= 4 then
+								goto .unsup
+							end
+						end
+						a1 = r0
+						a0 = p4
+						a1 <<= 1
+						invoke check_mem_sz
+						if r0 == 0 then
+							goto .unsup
+						end
+					when 3 then
+						if r0 <s 2 then
+							goto .unsup
+						end
+				end
+				a0 = p1
+				a1 = p4
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				t1 = mem64[stack + frame.v1]
+				t1 >>= 28
+				t1 &= 15
+				if t1 == 1 then
+					t0 = mem64[p0 + XEC_MEM + EM_ASZ]
+					t1 = mem64[stack + frame.v0]
+					t1 <<= 3
+					if t0 ~= t1 then
+						goto .unsup
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a2 = mem64[stack + frame.v1]
+				t1 = a2
+				t1 >>= 32
+				t1 &= 0xff              // pfx
+				if t1 ~= 0 then
+					t0 = mem64[p0 + XEC_ES + ES_PFX]
+					t1 <<= 8
+					t0 |= t1
+					a3 = a2
+					a3 >>= 28
+					a3 &= 15
+					if a3 == 1 then
+						if p2 == 64 then
+							t1 = mem64[stack + frame.v0]
+							if t1 == 4 then
+								t0 |= 0x10
+							end
+						end
+					end
+					mem64[p0 + XEC_ES + ES_PFX] = t0
+				end
+				t1 = a2
+				t1 >>= 28
+				t1 &= 15
+				if t1 >=s 2 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[stack + frame.v0]
+					a2 = 0
+					invoke es_apply_osize
+				end
+				t1 = mem64[stack + frame.v1]
+				t0 = t1
+				t0 >>= 24
+				t0 &= 7
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				mem64[p0 + XEC_ES + ES_OP0] = t1
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
 
-            // 3) movbe r, m  OR  movbe m, r
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_movbe
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = mem64[p3 + XO_KIND]
-                t1 = mem64[p4 + XO_KIND]
-                if t0 == XOP_REG then
-                    if t1 ~= XOP_MEM then
-                        goto .unsup
-                    end
-                    t0 = 0xf0
-                    mem64[stack + frame.v1] = t0
-                    mem64[stack + frame.v2] = p4 // mop
-                    mem64[stack + frame.v3] = p3 // rop
-                else
-                    if t0 ~= XOP_MEM then
-                        goto .unsup
-                    end
-                    if t1 ~= XOP_REG then
-                        goto .unsup
-                    end
-                    t0 = 0xf1
-                    mem64[stack + frame.v1] = t0
-                    mem64[stack + frame.v2] = p3 // mop
-                    mem64[stack + frame.v3] = p4 // rop
-                end
-                a2 = mem64[stack + frame.v3]
-                a0 = mem64[a2 + XO_RCLS]
-                invoke reg_size
-                if r0 <s 2 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = r0
-                a1 = r0
-                a0 = mem64[stack + frame.v2]
-                invoke check_mem_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = mem64[stack + frame.v2]
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v0]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 3
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = 0x380f
-                t1 = mem64[stack + frame.v1]
-                t1 <<= 16
-                t0 |= t1
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a3 = mem64[stack + frame.v3]
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[a3 + XO_RCLS]
-                a2 = mem64[a3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
+			// 3) movbe r, m  OR  movbe m, r
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_movbe
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[p3 + XO_KIND]
+				t1 = mem64[p4 + XO_KIND]
+				if t0 == XOP_REG then
+					if t1 ~= XOP_MEM then
+						goto .unsup
+					end
+					t0 = 0xf0
+					mem64[stack + frame.v1] = t0
+					mem64[stack + frame.v2] = p4 // mop
+					mem64[stack + frame.v3] = p3 // rop
+				else
+					if t0 ~= XOP_MEM then
+						goto .unsup
+					end
+					if t1 ~= XOP_REG then
+						goto .unsup
+					end
+					t0 = 0xf1
+					mem64[stack + frame.v1] = t0
+					mem64[stack + frame.v2] = p3 // mop
+					mem64[stack + frame.v3] = p4 // rop
+				end
+				a2 = mem64[stack + frame.v3]
+				a0 = mem64[a2 + XO_RCLS]
+				invoke reg_size
+				if r0 <s 2 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = r0
+				a1 = r0
+				a0 = mem64[stack + frame.v2]
+				invoke check_mem_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = mem64[stack + frame.v2]
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v0]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 3
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = 0x380f
+				t1 = mem64[stack + frame.v1]
+				t1 <<= 16
+				t0 |= t1
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a3 = mem64[stack + frame.v3]
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[a3 + XO_RCLS]
+				a2 = mem64[a3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
 
-            // 4) BMI1 2-op: blsr(1), blsmsk(2), blsi(3)
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _bmi2_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v1] = r1
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 ~= 4 then
-                    if r0 ~= 8 then
-                        goto .unsup
-                    end
-                    if p2 ~= 64 then
-                        goto .unsup
-                    end
-                end
-                mem64[stack + frame.v0] = r0
-                t0 = mem64[p4 + XO_KIND]
-                if t0 == XOP_MEM then
-                    a1 = r0
-                    a0 = p4
-                    invoke check_mem_sz
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = p1
-                    a1 = p4
-                    a2 = p2
-                    a3 = p0
-                    a3 += XEC_MEM
-                    invoke resolve_mem
-                    if r0 == 0 then
-                        goto .fail
-                    end
-                else
-                    if t0 ~= XOP_REG then
-                        goto .unsup
-                    end
-                    a0 = mem64[p4 + XO_RCLS]
-                    invoke reg_size
-                    t1 = mem64[stack + frame.v0]
-                    if r0 ~= t1 then
-                        goto .unsup
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                movi @t0, 0x100 | (2 << 12)
-                t1 = mem64[stack + frame.v0]
-                if t1 == 8 then
-                    t0 |= 0x200000
-                end
-                t1 = mem64[p3 + XO_RNUM]
-                t1 <<= 24
-                t0 |= t1
-                mem64[p0 + XEC_ES + ES_REX] = t0
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = 0xf3
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                t0 = mem64[stack + frame.v1]
-                t0 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = t0
-                t0 = mem64[p4 + XO_KIND]
-                if t0 == XOP_MEM then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    a1 += XEC_MEM
-                    invoke es_apply_rm_mem
-                else
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p4 + XO_RCLS]
-                    a2 = mem64[p4 + XO_RNUM]
-                    invoke es_apply_rm_reg
-                end
-                goto .build
-            end
+			// 4) BMI1 2-op: blsr(1), blsmsk(2), blsi(3)
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _bmi2_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v1] = r1
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 ~= 4 then
+					if r0 ~= 8 then
+						goto .unsup
+					end
+					if p2 ~= 64 then
+						goto .unsup
+					end
+				end
+				mem64[stack + frame.v0] = r0
+				t0 = mem64[p4 + XO_KIND]
+				if t0 == XOP_MEM then
+					a1 = r0
+					a0 = p4
+					invoke check_mem_sz
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = p1
+					a1 = p4
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+				else
+					if t0 ~= XOP_REG then
+						goto .unsup
+					end
+					a0 = mem64[p4 + XO_RCLS]
+					invoke reg_size
+					t1 = mem64[stack + frame.v0]
+					if r0 ~= t1 then
+						goto .unsup
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				movi @t0, 0x100 | (2 << 12)
+				t1 = mem64[stack + frame.v0]
+				if t1 == 8 then
+					t0 |= 0x200000
+				end
+				t1 = mem64[p3 + XO_RNUM]
+				t1 <<= 24
+				t0 |= t1
+				mem64[p0 + XEC_ES + ES_REX] = t0
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = 0xf3
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				t0 = mem64[stack + frame.v1]
+				t0 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = t0
+				t0 = mem64[p4 + XO_KIND]
+				if t0 == XOP_MEM then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+				else
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p4 + XO_RCLS]
+					a2 = mem64[p4 + XO_RNUM]
+					invoke es_apply_rm_reg
+				end
+				goto .build
+			end
 
-            // 5) movdiri / wrss* / wruss*
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _wrss_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v1] = r1
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                t0 = mem64[p4 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p4 + XO_RCLS]
-                invoke reg_size
-                mem64[stack + frame.v0] = r0
-                t0 = mem64[stack + frame.v1]
-                t0 >>= 16
-                t0 &= 15
-                if t0 ~= 0 then
-                    if r0 ~= t0 then
-                        goto .unsup
-                    end
-                else
-                    if r0 ~= 4 then
-                        if r0 ~= 8 then
-                            goto .unsup
-                        end
-                    end
-                end
-                if r0 == 8 then
-                    if p2 ~= 64 then
-                        goto .unsup
-                    end
-                end
-                a1 = r0
-                a0 = p3
-                invoke check_mem_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t1 = mem64[stack + frame.v1]
-                t1 >>= 8
-                t1 &= 0xff
-                if t1 ~= 0 then
-                    t0 = mem64[p0 + XEC_ES + ES_PFX]
-                    t1 <<= 8
-                    t0 |= t1
-                    mem64[p0 + XEC_ES + ES_PFX] = t0
-                end
-                t1 = mem64[stack + frame.v0]
-                if t1 == 8 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = 8
-                    a2 = 0
-                    invoke es_apply_osize
-                end
-                t0 = 3
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = 0x380f
-                t1 = mem64[stack + frame.v1]
-                t1 &= 0xff
-                t1 <<= 16
-                t0 |= t1
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
+			// 5) movdiri / wrss* / wruss*
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _wrss_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v1] = r1
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				t0 = mem64[p4 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				mem64[stack + frame.v0] = r0
+				t0 = mem64[stack + frame.v1]
+				t0 >>= 16
+				t0 &= 15
+				if t0 ~= 0 then
+					if r0 ~= t0 then
+						goto .unsup
+					end
+				else
+					if r0 ~= 4 then
+						if r0 ~= 8 then
+							goto .unsup
+						end
+					end
+				end
+				if r0 == 8 then
+					if p2 ~= 64 then
+						goto .unsup
+					end
+				end
+				a1 = r0
+				a0 = p3
+				invoke check_mem_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t1 = mem64[stack + frame.v1]
+				t1 >>= 8
+				t1 &= 0xff
+				if t1 ~= 0 then
+					t0 = mem64[p0 + XEC_ES + ES_PFX]
+					t1 <<= 8
+					t0 |= t1
+					mem64[p0 + XEC_ES + ES_PFX] = t0
+				end
+				t1 = mem64[stack + frame.v0]
+				if t1 == 8 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = 8
+					a2 = 0
+					invoke es_apply_osize
+				end
+				t0 = 3
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = 0x380f
+				t1 = mem64[stack + frame.v1]
+				t1 &= 0xff
+				t1 <<= 16
+				t0 |= t1
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
 
-            // 6) invlpga ax/eax/rax, ecx
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_invlpga
-            invoke sys.streq
-            if r0 == 0 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-            t0 = mem64[p3 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            t0 = mem64[p4 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            t0 = mem64[p3 + XO_RNUM]
-            if t0 ~= 0 then
-                goto .unsup
-            end
-            t0 = mem64[p4 + XO_RCLS]
-            if t0 ~= XR_GP32 then
-                goto .unsup
-            end
-            t0 = mem64[p4 + XO_RNUM]
-            if t0 ~= 1 then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 <s 2 then
-                goto .unsup
-            end
-            r0 <<= 3
-            if p2 == 64 then
-                if r0 == 16 then
-                    goto .unsup
-                end
-            else
-                if r0 == 64 then
-                    goto .unsup
-                end
-            end
-            mem64[stack + frame.v0] = r0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            t0 = mem64[stack + frame.v0]
-            if t0 ~= p2 then
-                t1 = mem64[p0 + XEC_ES + ES_PFX]
-                t1 |= 0x10
-                mem64[p0 + XEC_ES + ES_PFX] = t1
-            end
-            t0 = 3
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            movi @t0, 0x00df010f
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            goto .build
+			// 6) invlpga ax/eax/rax, ecx
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_invlpga
+			invoke sys.streq
+			if r0 == 0 then
+				r0 = XRES_NEXT
+				goto .ret
+			end
+			t0 = mem64[p3 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			t0 = mem64[p4 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			t0 = mem64[p3 + XO_RNUM]
+			if t0 ~= 0 then
+				goto .unsup
+			end
+			t0 = mem64[p4 + XO_RCLS]
+			if t0 ~= XR_GP32 then
+				goto .unsup
+			end
+			t0 = mem64[p4 + XO_RNUM]
+			if t0 ~= 1 then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 <s 2 then
+				goto .unsup
+			end
+			r0 <<= 3
+			if p2 == 64 then
+				if r0 == 16 then
+					goto .unsup
+				end
+			else
+				if r0 == 64 then
+					goto .unsup
+				end
+			end
+			mem64[stack + frame.v0] = r0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			t0 = mem64[stack + frame.v0]
+			if t0 ~= p2 then
+				t1 = mem64[p0 + XEC_ES + ES_PFX]
+				t1 |= 0x10
+				mem64[p0 + XEC_ES + ES_PFX] = t1
+			end
+			t0 = 3
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			movi @t0, 0x00df010f
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			goto .build
 
-        .fail:
-            r0 = XRES_FAIL
-            goto .ret
-        .unsup:
-            r0 = XRES_UNSUP
-            goto .ret
-        .build:
-            r0 = XRES_BUILD
-        .ret:
-        end
-        ret
-    end
+			.fail:
+			r0 = XRES_FAIL
+			goto .ret
+			.unsup:
+			r0 = XRES_UNSUP
+			goto .ret
+			.build:
+			r0 = XRES_BUILD
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Category 8: IN/OUT, LAR/LSL, 2-op IMUL, BT*, POPCNT/LZCNT/TZCNT, CRC32, AVX-512 KMOV/EVEX MOV ----
 // enc_io_imul_bt_avx512(arg0=XEncCtx*) -> ret0=XRES_*
 enc_io_imul_bt_avx512:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64, v2: u64, v3: u64), align 16
-            p0 = a0
-            p1 = mem64[p0 + XEC_INSN]
-            p2 = mem64[p0 + XEC_MBITS]
-            p3 = p1
-            p3 += XI_OPS                // o0
-            p4 = p3
-            p4 += XO_SIZE               // o1
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64, v2: u64, v3: u64), align 16
+			p0 = a0
+			p1 = mem64[p0 + XEC_INSN]
+			p2 = mem64[p0 + XEC_MBITS]
+			p3 = p1
+			p3 += XI_OPS                // o0
+			p4 = p3
+			p4 += XO_SIZE               // o1
 
-            // in al/ax/eax, imm8|dx  OR  out imm8|dx, al/ax/eax
-            t0 = 0xe4                   // base opcode for in (imm: e4/e5, dx: ec/ed)
-            mem64[stack + frame.v1] = t0
-            mem64[stack + frame.v2] = p3 // acc_op
-            mem64[stack + frame.v3] = p4 // port_op
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_in
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_io
-            end
-            t0 = 0xe6                   // base opcode for out (imm: e6/e7, dx: ee/ef)
-            mem64[stack + frame.v1] = t0
-            mem64[stack + frame.v2] = p4 // acc_op
-            mem64[stack + frame.v3] = p3 // port_op
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_out
-            invoke sys.streq
-            if r0 == 0 then
-                goto .chk_lar_lsl
-            end
-        .do_io:
-            a2 = mem64[stack + frame.v2] // acc_op
-            t0 = mem64[a2 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            t0 = mem64[a2 + XO_RNUM]
-            if t0 ~= 0 then
-                goto .unsup
-            end
-            t0 = mem64[a2 + XO_RCLS]
-            if t0 == XR_GP8H then
-                goto .unsup
-            end
-            a0 = t0
-            invoke reg_size
-            if r0 ~= 1 then
-                if r0 ~= 2 then
-                    if r0 ~= 4 then
-                        goto .unsup
-                    end
-                end
-            end
-            mem64[stack + frame.v0] = r0 // sz (1, 2, 4)
-            a3 = mem64[stack + frame.v3] // port_op
-            t0 = mem64[a3 + XO_KIND]
-            if t0 == XOP_IMM then
-                a0 = mem64[a3 + XO_BASE_CLS]
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.v3] = r0 // imm8 val
-                a0 := r0
-                a3 = 1
-                a4 = 1
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t1 = mem64[stack + frame.v0]
-                if t1 ~= 1 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = t1
-                    a2 = 0
-                    invoke es_apply_osize
-                end
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                a2 = mem64[stack + frame.v1]
-                t1 = mem64[stack + frame.v0]
-                if t1 ~= 1 then
-                    a2 += 1
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = a2
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                t0 = mem64[stack + frame.v3]
-                mem64[p0 + XEC_ES + ES_IVAL] = t0
-                goto .build
-            end
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            t0 = mem64[a3 + XO_RCLS]
-            if t0 ~= XR_GP16 then
-                goto .unsup
-            end
-            t0 = mem64[a3 + XO_RNUM]
-            if t0 ~= 2 then
-                goto .unsup
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            t1 = mem64[stack + frame.v0]
-            if t1 ~= 1 then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = t1
-                a2 = 0
-                invoke es_apply_osize
-            end
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            a2 = mem64[stack + frame.v1]
-            a2 += 8
-            t1 = mem64[stack + frame.v0]
-            if t1 ~= 1 then
-                a2 += 1
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = a2
-            goto .build
+			// in al/ax/eax, imm8|dx  OR  out imm8|dx, al/ax/eax
+			t0 = 0xe4                   // base opcode for in (imm: e4/e5, dx: ec/ed)
+			mem64[stack + frame.v1] = t0
+			mem64[stack + frame.v2] = p3 // acc_op
+			mem64[stack + frame.v3] = p4 // port_op
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_in
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .do_io
+			end
+			t0 = 0xe6                   // base opcode for out (imm: e6/e7, dx: ee/ef)
+			mem64[stack + frame.v1] = t0
+			mem64[stack + frame.v2] = p4 // acc_op
+			mem64[stack + frame.v3] = p3 // port_op
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_out
+			invoke sys.streq
+			if r0 == 0 then
+				goto .chk_lar_lsl
+			end
+			.do_io:
+			a2 = mem64[stack + frame.v2] // acc_op
+			t0 = mem64[a2 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			t0 = mem64[a2 + XO_RNUM]
+			if t0 ~= 0 then
+				goto .unsup
+			end
+			t0 = mem64[a2 + XO_RCLS]
+			if t0 == XR_GP8H then
+				goto .unsup
+			end
+			a0 = t0
+			invoke reg_size
+			if r0 ~= 1 then
+				if r0 ~= 2 then
+					if r0 ~= 4 then
+						goto .unsup
+					end
+				end
+			end
+			mem64[stack + frame.v0] = r0 // sz (1, 2, 4)
+			a3 = mem64[stack + frame.v3] // port_op
+			t0 = mem64[a3 + XO_KIND]
+			if t0 == XOP_IMM then
+				a0 = mem64[a3 + XO_BASE_CLS]
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.v3] = r0 // imm8 val
+				a0 := r0
+				a3 = 1
+				a4 = 1
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t1 = mem64[stack + frame.v0]
+				if t1 ~= 1 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = t1
+					a2 = 0
+					invoke es_apply_osize
+				end
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				a2 = mem64[stack + frame.v1]
+				t1 = mem64[stack + frame.v0]
+				if t1 ~= 1 then
+					a2 += 1
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = a2
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+				t0 = mem64[stack + frame.v3]
+				mem64[p0 + XEC_ES + ES_IVAL] = t0
+				goto .build
+			end
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			t0 = mem64[a3 + XO_RCLS]
+			if t0 ~= XR_GP16 then
+				goto .unsup
+			end
+			t0 = mem64[a3 + XO_RNUM]
+			if t0 ~= 2 then
+				goto .unsup
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			t1 = mem64[stack + frame.v0]
+			if t1 ~= 1 then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = t1
+				a2 = 0
+				invoke es_apply_osize
+			end
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			a2 = mem64[stack + frame.v1]
+			a2 += 8
+			t1 = mem64[stack + frame.v0]
+			if t1 ~= 1 then
+				a2 += 1
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = a2
+			goto .build
 
-        .chk_lar_lsl:
+			.chk_lar_lsl:
 
-            // lar / lsl (0F 02 / 0F 03)
-            t0 = 0x02
-            mem64[stack + frame.v0] = t0
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_lar
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_lar_lsl
-            end
-            t0 = 0x03
-            mem64[stack + frame.v0] = t0
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_lsl
-            invoke sys.streq
-            if r0 == 0 then
-                goto .chk_imul2
-            end
-        .do_lar_lsl:
-            t0 = mem64[p3 + XO_KIND]
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a0 = mem64[p3 + XO_RCLS]
-            invoke reg_size
-            if r0 <s 2 then
-                goto .unsup
-            end
-            if r0 >s 8 then
-                goto .unsup
-            end
-            mem64[stack + frame.v1] = r0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v1]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 2
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = mem64[stack + frame.v0]
-            t0 <<= 8
-            t0 |= 0x0f
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_reg_fld
-            t0 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                a0 = mem64[p4 + XO_RCLS]
-                invoke reg_size
-                if r0 <s 2 then
-                    goto .unsup
-                end
-                if r0 >s 8 then
-                    goto .unsup
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_rm_reg
-                goto .build
-            end
-            if t0 ~= XOP_MEM then
-                goto .unsup
-            end
-            a0 = p4
-            a1 = 2
-            invoke check_mem_sz
-            if r0 == 0 then
-                goto .unsup
-            end
-            a0 = p1
-            a1 = p4
-            a2 = p2
-            a3 = p0
-            a3 += XEC_MEM
-            invoke resolve_mem
-            if r0 == 0 then
-                goto .fail
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p0
-            a1 += XEC_MEM
-            invoke es_apply_rm_mem
-            goto .build
+			// lar / lsl (0F 02 / 0F 03)
+			t0 = 0x02
+			mem64[stack + frame.v0] = t0
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_lar
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .do_lar_lsl
+			end
+			t0 = 0x03
+			mem64[stack + frame.v0] = t0
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_lsl
+			invoke sys.streq
+			if r0 == 0 then
+				goto .chk_imul2
+			end
+			.do_lar_lsl:
+			t0 = mem64[p3 + XO_KIND]
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a0 = mem64[p3 + XO_RCLS]
+			invoke reg_size
+			if r0 <s 2 then
+				goto .unsup
+			end
+			if r0 >s 8 then
+				goto .unsup
+			end
+			mem64[stack + frame.v1] = r0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v1]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 2
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = mem64[stack + frame.v0]
+			t0 <<= 8
+			t0 |= 0x0f
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_reg_fld
+			t0 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				if r0 <s 2 then
+					goto .unsup
+				end
+				if r0 >s 8 then
+					goto .unsup
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_rm_reg
+				goto .build
+			end
+			if t0 ~= XOP_MEM then
+				goto .unsup
+			end
+			a0 = p4
+			a1 = 2
+			invoke check_mem_sz
+			if r0 == 0 then
+				goto .unsup
+			end
+			a0 = p1
+			a1 = p4
+			a2 = p2
+			a3 = p0
+			a3 += XEC_MEM
+			invoke resolve_mem
+			if r0 == 0 then
+				goto .fail
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p0
+			a1 += XEC_MEM
+			invoke es_apply_rm_mem
+			goto .build
 
-        .chk_imul2:
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_imul
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 <s 2 then
-                    goto .unsup
-                end
-                if r0 >s 8 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = r0
-                t0 = mem64[p4 + XO_KIND]
-                if t0 == XOP_IMM then
-                    a0 = mem64[p4 + XO_BASE_CLS]
-                    invoke expr.eval
-                    if a3 == 0 then
-                        goto .fail
-                    end
-                    mem64[stack + frame.v1] = r0
-                    mem64[stack + frame.v2] = a2
-                    a0 := r0
-                    t1 = mem64[stack + frame.v0]
-                    a3 = t1
-                    a4 = 0
-                    if t1 == 8 then
-                        a3 = 4
-                        a4 = 2
-                    end
-                    invoke imm_fits_sz
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = mem64[stack + frame.v1]
-                    a1 = mem64[stack + frame.v2]
-                    a2 = mem64[stack + frame.v0]
-                    invoke imm_fits_s8_for_sz
-                    mem64[stack + frame.v3] = r0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.v0]
-                    a2 = 0
-                    invoke es_apply_osize
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t1 = mem64[stack + frame.v3]
-                    if t1 ~= 0 then
-                        t0 = 0x6b
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                        t0 = 1
-                        mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                    else
-                        t0 = 0x69
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                        t0 = mem64[stack + frame.v0]
-                        if t0 == 8 then
-                            t0 = 4
-                        end
-                        mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                    end
-                    t0 = mem64[stack + frame.v1]
-                    mem64[p0 + XEC_ES + ES_IVAL] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p3 + XO_RCLS]
-                    a2 = mem64[p3 + XO_RNUM]
-                    invoke es_apply_reg_fld
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p3 + XO_RCLS]
-                    a2 = mem64[p3 + XO_RNUM]
-                    invoke es_apply_rm_reg
-                    goto .build
-                end
-                if t0 == XOP_MEM then
-                    t1 = mem64[p4 + XO_SZHINT]
-                    if t1 ~= 0 then
-                        if t1 ~= r0 then
-                            goto .unsup
-                        end
-                    end
-                    a0 = p1
-                    a1 = p4
-                    a2 = p2
-                    a3 = p0
-                    a3 += XEC_MEM
-                    invoke resolve_mem
-                    if r0 == 0 then
-                        goto .fail
-                    end
-                else
-                    if t0 ~= XOP_REG then
-                        goto .unsup
-                    end
-                    a0 = mem64[p4 + XO_RCLS]
-                    invoke reg_size
-                    t1 = mem64[stack + frame.v0]
-                    if r0 ~= t1 then
-                        goto .unsup
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[stack + frame.v0]
-                a2 = 0
-                invoke es_apply_osize
-                t0 = 2
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = 0xaf0f
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                t0 = mem64[p4 + XO_KIND]
-                if t0 == XOP_MEM then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    a1 += XEC_MEM
-                    invoke es_apply_rm_mem
-                else
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p4 + XO_RCLS]
-                    a2 = mem64[p4 + XO_RNUM]
-                    invoke es_apply_rm_reg
-                end
-                goto .build
-            end
+			.chk_imul2:
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_imul
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 <s 2 then
+					goto .unsup
+				end
+				if r0 >s 8 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = r0
+				t0 = mem64[p4 + XO_KIND]
+				if t0 == XOP_IMM then
+					a0 = mem64[p4 + XO_BASE_CLS]
+					invoke expr.eval
+					if a3 == 0 then
+						goto .fail
+					end
+					mem64[stack + frame.v1] = r0
+					mem64[stack + frame.v2] = a2
+					a0 := r0
+					t1 = mem64[stack + frame.v0]
+					a3 = t1
+					a4 = 0
+					if t1 == 8 then
+						a3 = 4
+						a4 = 2
+					end
+					invoke imm_fits_sz
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = mem64[stack + frame.v1]
+					a1 = mem64[stack + frame.v2]
+					a2 = mem64[stack + frame.v0]
+					invoke imm_fits_s8_for_sz
+					mem64[stack + frame.v3] = r0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[stack + frame.v0]
+					a2 = 0
+					invoke es_apply_osize
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t1 = mem64[stack + frame.v3]
+					if t1 ~= 0 then
+						t0 = 0x6b
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+						t0 = 1
+						mem64[p0 + XEC_ES + ES_IBYTES] = t0
+					else
+						t0 = 0x69
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+						t0 = mem64[stack + frame.v0]
+						if t0 == 8 then
+							t0 = 4
+						end
+						mem64[p0 + XEC_ES + ES_IBYTES] = t0
+					end
+					t0 = mem64[stack + frame.v1]
+					mem64[p0 + XEC_ES + ES_IVAL] = t0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p3 + XO_RCLS]
+					a2 = mem64[p3 + XO_RNUM]
+					invoke es_apply_reg_fld
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p3 + XO_RCLS]
+					a2 = mem64[p3 + XO_RNUM]
+					invoke es_apply_rm_reg
+					goto .build
+				end
+				if t0 == XOP_MEM then
+					t1 = mem64[p4 + XO_SZHINT]
+					if t1 ~= 0 then
+						if t1 ~= r0 then
+							goto .unsup
+						end
+					end
+					a0 = p1
+					a1 = p4
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+				else
+					if t0 ~= XOP_REG then
+						goto .unsup
+					end
+					a0 = mem64[p4 + XO_RCLS]
+					invoke reg_size
+					t1 = mem64[stack + frame.v0]
+					if r0 ~= t1 then
+						goto .unsup
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v0]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = 0xaf0f
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				t0 = mem64[p4 + XO_KIND]
+				if t0 == XOP_MEM then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+				else
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p4 + XO_RCLS]
+					a2 = mem64[p4 + XO_RNUM]
+					invoke es_apply_rm_reg
+				end
+				goto .build
+			end
 
-            // bt/bts/btr/btc
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _bt_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v0] = r1 // idx 0..3
-                t0 = mem64[p3 + XO_KIND]
-                    t1 = mem64[p4 + XO_KIND]
-                    if t1 == XOP_IMM then
-                        if t0 == XOP_MEM then
-                            t1 = mem64[p3 + XO_SZHINT]
-                            if t1 == 0 then
-                                goto .err_ambig
-                            end
-                            if t1 <s 2 then
-                                goto .unsup
-                            end
-                            mem64[stack + frame.v1] = t1
-                            a0 = t1
-                            invoke is_gp_sz
-                            if r0 == 0 then
-                                goto .unsup
-                            end
-                            a0 = p1
-                            a1 = p3
-                            a2 = p2
-                            a3 = p0
-                            a3 += XEC_MEM
-                            invoke resolve_mem
-                            if r0 == 0 then
-                                goto .fail
-                            end
-                            t0 = mem64[stack + frame.v0]
-                            if t0 ~= 0 then
-                                t1 = 1
-                                mem64[p0 + XEC_LOCK_OK] = t1
-                            end
-                        else
-                            if t0 ~= XOP_REG then
-                                goto .unsup
-                            end
-                            a0 = mem64[p3 + XO_RCLS]
-                            invoke reg_size
-                            if r0 <s 2 then
-                                goto .unsup
-                            end
-                            if r0 >s 8 then
-                                goto .unsup
-                            end
-                            mem64[stack + frame.v1] = r0
-                        end
-                        a0 = mem64[p4 + XO_BASE_CLS]
-                        invoke expr.eval
-                        if a3 == 0 then
-                            goto .fail
-                        end
-                        mem64[stack + frame.v2] = r0
-                        a0 := r0
-                        a3 = 1
-                        a4 = 1
-                        invoke imm_fits_sz
-                        if r0 == 0 then
-                            goto .unsup
-                        end
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p1
-                        a2 = p2
-                        invoke es_init
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[stack + frame.v1]
-                        a2 = 0
-                        invoke es_apply_osize
-                        t0 = 2
-                        mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                        t0 = 0xba0f
-                        mem64[p0 + XEC_ES + ES_OP0] = t0
-                        t0 = mem64[stack + frame.v0]
-                        t0 += 4
-                        t0 <<= 16
-                        mem64[p0 + XEC_ES + ES_MODRM] = t0
-                        t0 = 1
-                        mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                        t0 = mem64[stack + frame.v2]
-                        mem64[p0 + XEC_ES + ES_IVAL] = t0
-                        t0 = mem64[p3 + XO_KIND]
-                        if t0 == XOP_MEM then
-                            a0 = p0
-                            a0 += XEC_ES
-                            a1 = p0
-                            a1 += XEC_MEM
-                            invoke es_apply_rm_mem
-                        else
-                            a0 = p0
-                            a0 += XEC_ES
-                            a1 = mem64[p3 + XO_RCLS]
-                            a2 = mem64[p3 + XO_RNUM]
-                            invoke es_apply_rm_reg
-                        end
-                        goto .build
-                    end
-                    if t1 ~= XOP_REG then
-                        goto .unsup
-                    end
-                    a0 = mem64[p4 + XO_RCLS]
-                    invoke reg_size
-                    if r0 <s 2 then
-                        goto .unsup
-                    end
-                    if r0 >s 8 then
-                        goto .unsup
-                    end
-                    mem64[stack + frame.v1] = r0
-                    t0 = mem64[p3 + XO_KIND]
-                    if t0 == XOP_MEM then
-                        t1 = mem64[p3 + XO_SZHINT]
-                        if t1 ~= 0 then
-                            if t1 ~= r0 then
-                                goto .unsup
-                            end
-                        end
-                        a0 = p1
-                        a1 = p3
-                        a2 = p2
-                        a3 = p0
-                        a3 += XEC_MEM
-                        invoke resolve_mem
-                        if r0 == 0 then
-                            goto .fail
-                        end
-                        t0 = mem64[stack + frame.v0]
-                        if t0 ~= 0 then
-                            t1 = 1
-                            mem64[p0 + XEC_LOCK_OK] = t1
-                        end
-                    else
-                        if t0 ~= XOP_REG then
-                            goto .unsup
-                        end
-                        a0 = mem64[p3 + XO_RCLS]
-                        invoke reg_size
-                        t1 = mem64[stack + frame.v1]
-                        if r0 ~= t1 then
-                            goto .unsup
-                        end
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.v1]
-                    a2 = 0
-                    invoke es_apply_osize
-                    t0 = 2
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = mem64[stack + frame.v0]
-                    t0 <<= 3
-                    t0 += 0xa3
-                    t0 <<= 8
-                    t0 |= 0x0f
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p4 + XO_RCLS]
-                    a2 = mem64[p4 + XO_RNUM]
-                    invoke es_apply_reg_fld
-                    t0 = mem64[p3 + XO_KIND]
-                    if t0 == XOP_MEM then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p0
-                        a1 += XEC_MEM
-                        invoke es_apply_rm_mem
-                    else
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[p3 + XO_RCLS]
-                        a2 = mem64[p3 + XO_RNUM]
-                        invoke es_apply_rm_reg
-                    end
-                    goto .build
-            end
+			// bt/bts/btr/btc
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _bt_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v0] = r1 // idx 0..3
+				t0 = mem64[p3 + XO_KIND]
+				t1 = mem64[p4 + XO_KIND]
+				if t1 == XOP_IMM then
+					if t0 == XOP_MEM then
+						t1 = mem64[p3 + XO_SZHINT]
+						if t1 == 0 then
+							goto .err_ambig
+						end
+						if t1 <s 2 then
+							goto .unsup
+						end
+						mem64[stack + frame.v1] = t1
+						a0 = t1
+						invoke is_gp_sz
+						if r0 == 0 then
+							goto .unsup
+						end
+						a0 = p1
+						a1 = p3
+						a2 = p2
+						a3 = p0
+						a3 += XEC_MEM
+						invoke resolve_mem
+						if r0 == 0 then
+							goto .fail
+						end
+						t0 = mem64[stack + frame.v0]
+						if t0 ~= 0 then
+							t1 = 1
+							mem64[p0 + XEC_LOCK_OK] = t1
+						end
+					else
+						if t0 ~= XOP_REG then
+							goto .unsup
+						end
+						a0 = mem64[p3 + XO_RCLS]
+						invoke reg_size
+						if r0 <s 2 then
+							goto .unsup
+						end
+						if r0 >s 8 then
+							goto .unsup
+						end
+						mem64[stack + frame.v1] = r0
+					end
+					a0 = mem64[p4 + XO_BASE_CLS]
+					invoke expr.eval
+					if a3 == 0 then
+						goto .fail
+					end
+					mem64[stack + frame.v2] = r0
+					a0 := r0
+					a3 = 1
+					a4 = 1
+					invoke imm_fits_sz
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[stack + frame.v1]
+					a2 = 0
+					invoke es_apply_osize
+					t0 = 2
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = 0xba0f
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					t0 = mem64[stack + frame.v0]
+					t0 += 4
+					t0 <<= 16
+					mem64[p0 + XEC_ES + ES_MODRM] = t0
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_IBYTES] = t0
+					t0 = mem64[stack + frame.v2]
+					mem64[p0 + XEC_ES + ES_IVAL] = t0
+					t0 = mem64[p3 + XO_KIND]
+					if t0 == XOP_MEM then
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p0
+						a1 += XEC_MEM
+						invoke es_apply_rm_mem
+					else
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[p3 + XO_RCLS]
+						a2 = mem64[p3 + XO_RNUM]
+						invoke es_apply_rm_reg
+					end
+					goto .build
+				end
+				if t1 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p4 + XO_RCLS]
+				invoke reg_size
+				if r0 <s 2 then
+					goto .unsup
+				end
+				if r0 >s 8 then
+					goto .unsup
+				end
+				mem64[stack + frame.v1] = r0
+				t0 = mem64[p3 + XO_KIND]
+				if t0 == XOP_MEM then
+					t1 = mem64[p3 + XO_SZHINT]
+					if t1 ~= 0 then
+						if t1 ~= r0 then
+							goto .unsup
+						end
+					end
+					a0 = p1
+					a1 = p3
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+					t0 = mem64[stack + frame.v0]
+					if t0 ~= 0 then
+						t1 = 1
+						mem64[p0 + XEC_LOCK_OK] = t1
+					end
+				else
+					if t0 ~= XOP_REG then
+						goto .unsup
+					end
+					a0 = mem64[p3 + XO_RCLS]
+					invoke reg_size
+					t1 = mem64[stack + frame.v1]
+					if r0 ~= t1 then
+						goto .unsup
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v1]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v0]
+				t0 <<= 3
+				t0 += 0xa3
+				t0 <<= 8
+				t0 |= 0x0f
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_reg_fld
+				t0 = mem64[p3 + XO_KIND]
+				if t0 == XOP_MEM then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+				else
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p3 + XO_RCLS]
+					a2 = mem64[p3 + XO_RNUM]
+					invoke es_apply_rm_reg
+				end
+				goto .build
+			end
 
-            // popcnt/tzcnt/lzcnt
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _cnt_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v0] = r1
-                t0 = mem64[p3 + XO_KIND]
-                    if t0 ~= XOP_REG then
-                        goto .unsup
-                    end
-                    a0 = mem64[p3 + XO_RCLS]
-                    invoke reg_size
-                    if r0 <s 2 then
-                        goto .unsup
-                    end
-                    if r0 >s 8 then
-                        goto .unsup
-                    end
-                    mem64[stack + frame.v1] = r0
-                    t0 = mem64[p4 + XO_KIND]
-                    if t0 == XOP_MEM then
-                        t1 = mem64[p4 + XO_SZHINT]
-                        if t1 ~= 0 then
-                            if t1 ~= r0 then
-                                goto .unsup
-                            end
-                        end
-                        a0 = p1
-                        a1 = p4
-                        a2 = p2
-                        a3 = p0
-                        a3 += XEC_MEM
-                        invoke resolve_mem
-                        if r0 == 0 then
-                            goto .fail
-                        end
-                    else
-                        if t0 ~= XOP_REG then
-                            goto .unsup
-                        end
-                        a0 = mem64[p4 + XO_RCLS]
-                        invoke reg_size
-                        t1 = mem64[stack + frame.v1]
-                        if r0 ~= t1 then
-                            goto .unsup
-                        end
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    t0 = mem64[p0 + XEC_ES + ES_PFX]
-                    t1 = 0xf300
-                    t0 |= t1
-                    mem64[p0 + XEC_ES + ES_PFX] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.v1]
-                    a2 = 0
-                    invoke es_apply_osize
-                    t0 = 2
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = mem64[stack + frame.v0]
-                    t0 <<= 8
-                    t0 |= 0x0f
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p3 + XO_RCLS]
-                    a2 = mem64[p3 + XO_RNUM]
-                    invoke es_apply_reg_fld
-                    t0 = mem64[p4 + XO_KIND]
-                    if t0 == XOP_MEM then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = p0
-                        a1 += XEC_MEM
-                        invoke es_apply_rm_mem
-                    else
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[p4 + XO_RCLS]
-                        a2 = mem64[p4 + XO_RNUM]
-                        invoke es_apply_rm_reg
-                    end
-                    goto .build
-            end
+			// popcnt/tzcnt/lzcnt
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _cnt_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v0] = r1
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 <s 2 then
+					goto .unsup
+				end
+				if r0 >s 8 then
+					goto .unsup
+				end
+				mem64[stack + frame.v1] = r0
+				t0 = mem64[p4 + XO_KIND]
+				if t0 == XOP_MEM then
+					t1 = mem64[p4 + XO_SZHINT]
+					if t1 ~= 0 then
+						if t1 ~= r0 then
+							goto .unsup
+						end
+					end
+					a0 = p1
+					a1 = p4
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+				else
+					if t0 ~= XOP_REG then
+						goto .unsup
+					end
+					a0 = mem64[p4 + XO_RCLS]
+					invoke reg_size
+					t1 = mem64[stack + frame.v1]
+					if r0 ~= t1 then
+						goto .unsup
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t0 = mem64[p0 + XEC_ES + ES_PFX]
+				t1 = 0xf300
+				t0 |= t1
+				mem64[p0 + XEC_ES + ES_PFX] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[stack + frame.v1]
+				a2 = 0
+				invoke es_apply_osize
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v0]
+				t0 <<= 8
+				t0 |= 0x0f
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				t0 = mem64[p4 + XO_KIND]
+				if t0 == XOP_MEM then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+				else
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p4 + XO_RCLS]
+					a2 = mem64[p4 + XO_RNUM]
+					invoke es_apply_rm_reg
+				end
+				goto .build
+			end
 
-            // crc32
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_crc32
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 ~= 4 then
-                    if r0 ~= 8 then
-                        goto .unsup
-                    end
-                end
-                mem64[stack + frame.v0] = r0 // dst_sz
-                t0 = mem64[p4 + XO_KIND]
-                if t0 == XOP_MEM then
-                    t1 = mem64[p4 + XO_SZHINT]
-                    if t1 == 0 then
-                        goto .err_ambig
-                    end
-                else
-                    if t0 ~= XOP_REG then
-                        goto .unsup
-                    end
-                    a0 = mem64[p4 + XO_RCLS]
-                    invoke reg_size
-                    t1 = r0
-                end
-                mem64[stack + frame.v1] = t1 // src_sz
-                t0 = mem64[stack + frame.v0]
-                if t0 == 4 then
-                    if t1 ~= 1 then
-                        if t1 ~= 2 then
-                            if t1 ~= 4 then
-                                goto .unsup
-                            end
-                        end
-                    end
-                else
-                    if t1 ~= 1 then
-                        if t1 ~= 8 then
-                            goto .unsup
-                        end
-                    end
-                end
-                t0 = mem64[p4 + XO_KIND]
-                if t0 == XOP_MEM then
-                    a0 = p1
-                    a1 = p4
-                    a2 = p2
-                    a3 = p0
-                    a3 += XEC_MEM
-                    invoke resolve_mem
-                    if r0 == 0 then
-                        goto .fail
-                    end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t0 = mem64[p0 + XEC_ES + ES_PFX]
-                t1 = 0xf200
-                t0 |= t1
-                mem64[p0 + XEC_ES + ES_PFX] = t0
-                t0 = mem64[stack + frame.v0]
-                if t0 == 8 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = 8
-                    a2 = 0
-                    invoke es_apply_osize
-                else
-                    t1 = mem64[stack + frame.v1]
-                    if t1 == 2 then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = 2
-                        a2 = 0
-                        invoke es_apply_osize
-                    else
-                        if t1 == 4 then
-                            a0 = p0
-                            a0 += XEC_ES
-                            a1 = 4
-                            a2 = 0
-                            invoke es_apply_osize
-                        end
-                    end
-                end
-                t0 = 3
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                movi @t0, 0x00f1380f
-                t1 = mem64[stack + frame.v1]
-                if t1 == 1 then
-                    movi @t0, 0x00f0380f
-                end
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                t0 = mem64[p4 + XO_KIND]
-                if t0 == XOP_MEM then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    a1 += XEC_MEM
-                    invoke es_apply_rm_mem
-                else
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p4 + XO_RCLS]
-                    a2 = mem64[p4 + XO_RNUM]
-                    invoke es_apply_rm_reg
-                end
-                goto .build
-            end
+			// crc32
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_crc32
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 ~= 4 then
+					if r0 ~= 8 then
+						goto .unsup
+					end
+				end
+				mem64[stack + frame.v0] = r0 // dst_sz
+				t0 = mem64[p4 + XO_KIND]
+				if t0 == XOP_MEM then
+					t1 = mem64[p4 + XO_SZHINT]
+					if t1 == 0 then
+						goto .err_ambig
+					end
+				else
+					if t0 ~= XOP_REG then
+						goto .unsup
+					end
+					a0 = mem64[p4 + XO_RCLS]
+					invoke reg_size
+					t1 = r0
+				end
+				mem64[stack + frame.v1] = t1 // src_sz
+				t0 = mem64[stack + frame.v0]
+				if t0 == 4 then
+					if t1 ~= 1 then
+						if t1 ~= 2 then
+							if t1 ~= 4 then
+								goto .unsup
+							end
+						end
+					end
+				else
+					if t1 ~= 1 then
+						if t1 ~= 8 then
+							goto .unsup
+						end
+					end
+				end
+				t0 = mem64[p4 + XO_KIND]
+				if t0 == XOP_MEM then
+					a0 = p1
+					a1 = p4
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t0 = mem64[p0 + XEC_ES + ES_PFX]
+				t1 = 0xf200
+				t0 |= t1
+				mem64[p0 + XEC_ES + ES_PFX] = t0
+				t0 = mem64[stack + frame.v0]
+				if t0 == 8 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = 8
+					a2 = 0
+					invoke es_apply_osize
+				else
+					t1 = mem64[stack + frame.v1]
+					if t1 == 2 then
+						a0 = p0
+						a0 += XEC_ES
+						a1 = 2
+						a2 = 0
+						invoke es_apply_osize
+					else
+						if t1 == 4 then
+							a0 = p0
+							a0 += XEC_ES
+							a1 = 4
+							a2 = 0
+							invoke es_apply_osize
+						end
+					end
+				end
+				t0 = 3
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				movi @t0, 0x00f1380f
+				t1 = mem64[stack + frame.v1]
+				if t1 == 1 then
+					movi @t0, 0x00f0380f
+				end
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				t0 = mem64[p4 + XO_KIND]
+				if t0 == XOP_MEM then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+				else
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p4 + XO_RCLS]
+					a2 = mem64[p4 + XO_RNUM]
+					invoke es_apply_rm_reg
+				end
+				goto .build
+			end
 
-            // AVX-512: kmovw / kmovq
-            t0 = 0
-            mem64[stack + frame.v0] = t0
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_kmovw
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_kmov
-            end
-            t0 = 1
-            mem64[stack + frame.v0] = t0
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_kmovq
-            invoke sys.streq
-            if r0 == 0 then
-                goto .chk_evex_mov
-            end
-            if p2 ~= 64 then
-                goto .unsup
-            end
-        .do_kmov:
-            t0 = mem64[p3 + XO_KIND]
-            t1 = mem64[p4 + XO_KIND]
-            if t0 == XOP_MEM then
-                if t1 ~= XOP_REG then
-                    goto .unsup
-                end
-                a2 = mem64[p4 + XO_RCLS]
-                if a2 ~= XR_K then
-                    goto .unsup
-                end
-                a0 = p3
-                a1 = 2
-                a2 = mem64[stack + frame.v0]
-                if a2 ~= 0 then
-                    a1 = 8
-                end
-                invoke check_mem_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                movi @t0, 0x100 | (1 << 12)
-                t1 = mem64[stack + frame.v0]
-                if t1 ~= 0 then
-                    t0 |= 0x200000
-                end
-                mem64[p0 + XEC_ES + ES_REX] = t0
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = 0x91
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
-            if t0 ~= XOP_REG then
-                goto .unsup
-            end
-            a2 = mem64[p3 + XO_RCLS]
-            if a2 == XR_K then
-                if t1 == XOP_MEM then
-                    a0 = p4
-                    a1 = 2
-                    a2 = mem64[stack + frame.v0]
-                    if a2 ~= 0 then
-                        a1 = 8
-                    end
-                    invoke check_mem_sz
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = p1
-                    a1 = p4
-                    a2 = p2
-                    a3 = p0
-                    a3 += XEC_MEM
-                    invoke resolve_mem
-                    if r0 == 0 then
-                        goto .fail
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    movi @t0, 0x100 | (1 << 12)
-                    t1 = mem64[stack + frame.v0]
-                    if t1 ~= 0 then
-                        t0 |= 0x200000
-                    end
-                    mem64[p0 + XEC_ES + ES_REX] = t0
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = 0x90
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[p3 + XO_RCLS]
-                    a2 = mem64[p3 + XO_RNUM]
-                    invoke es_apply_reg_fld
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    a1 += XEC_MEM
-                    invoke es_apply_rm_mem
-                    goto .build
-                end
-                if t1 ~= XOP_REG then
-                    goto .unsup
-                end
-                a3 = mem64[p4 + XO_RCLS]
-                if a3 == XR_K then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    movi @t0, 0x100 | (1 << 12)
-                    t1 = mem64[stack + frame.v0]
-                    if t1 ~= 0 then
-                        t0 |= 0x200000
-                    end
-                    mem64[p0 + XEC_ES + ES_REX] = t0
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = 0x90
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                else
-                    a4 = XR_GP32
-                    t1 = mem64[stack + frame.v0]
-                    if t1 ~= 0 then
-                        a4 = XR_GP64
-                    end
-                    if a3 ~= a4 then
-                        goto .unsup
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    movi @t0, 0x100 | (1 << 12)
-                    t1 = mem64[stack + frame.v0]
-                    if t1 ~= 0 then
-                        t0 |= 0xc0000   // pp=3 (3<<18)
-                        t0 |= 0x200000  // W=1
-                    end
-                    mem64[p0 + XEC_ES + ES_REX] = t0
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = 0x92
-                    mem64[p0 + XEC_ES + ES_OP0] = t0
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_reg_fld
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p4 + XO_RCLS]
-                a2 = mem64[p4 + XO_RNUM]
-                invoke es_apply_rm_reg
-                goto .build
-            end
-            // o0=gp32/64, o1=k
-            if t1 ~= XOP_REG then
-                goto .unsup
-            end
-            a3 = mem64[p4 + XO_RCLS]
-            if a3 ~= XR_K then
-                goto .unsup
-            end
-            a4 = XR_GP32
-            t1 = mem64[stack + frame.v0]
-            if t1 ~= 0 then
-                a4 = XR_GP64
-            end
-            if a2 ~= a4 then
-                goto .unsup
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            movi @t0, 0x100 | (1 << 12)
-            t1 = mem64[stack + frame.v0]
-            if t1 ~= 0 then
-                t0 |= 0xc0000
-                t0 |= 0x200000
-            end
-            mem64[p0 + XEC_ES + ES_REX] = t0
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0x93
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p3 + XO_RCLS]
-            a2 = mem64[p3 + XO_RNUM]
-            invoke es_apply_reg_fld
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[p4 + XO_RCLS]
-            a2 = mem64[p4 + XO_RNUM]
-            invoke es_apply_rm_reg
-            goto .build
+			// AVX-512: kmovw / kmovq
+			t0 = 0
+			mem64[stack + frame.v0] = t0
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_kmovw
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .do_kmov
+			end
+			t0 = 1
+			mem64[stack + frame.v0] = t0
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _k_kmovq
+			invoke sys.streq
+			if r0 == 0 then
+				goto .chk_evex_mov
+			end
+			if p2 ~= 64 then
+				goto .unsup
+			end
+			.do_kmov:
+			t0 = mem64[p3 + XO_KIND]
+			t1 = mem64[p4 + XO_KIND]
+			if t0 == XOP_MEM then
+				if t1 ~= XOP_REG then
+					goto .unsup
+				end
+				a2 = mem64[p4 + XO_RCLS]
+				if a2 ~= XR_K then
+					goto .unsup
+				end
+				a0 = p3
+				a1 = 2
+				a2 = mem64[stack + frame.v0]
+				if a2 ~= 0 then
+					a1 = 8
+				end
+				invoke check_mem_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				movi @t0, 0x100 | (1 << 12)
+				t1 = mem64[stack + frame.v0]
+				if t1 ~= 0 then
+					t0 |= 0x200000
+				end
+				mem64[p0 + XEC_ES + ES_REX] = t0
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = 0x91
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
+			if t0 ~= XOP_REG then
+				goto .unsup
+			end
+			a2 = mem64[p3 + XO_RCLS]
+			if a2 == XR_K then
+				if t1 == XOP_MEM then
+					a0 = p4
+					a1 = 2
+					a2 = mem64[stack + frame.v0]
+					if a2 ~= 0 then
+						a1 = 8
+					end
+					invoke check_mem_sz
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = p1
+					a1 = p4
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					movi @t0, 0x100 | (1 << 12)
+					t1 = mem64[stack + frame.v0]
+					if t1 ~= 0 then
+						t0 |= 0x200000
+					end
+					mem64[p0 + XEC_ES + ES_REX] = t0
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = 0x90
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[p3 + XO_RCLS]
+					a2 = mem64[p3 + XO_RNUM]
+					invoke es_apply_reg_fld
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+					goto .build
+				end
+				if t1 ~= XOP_REG then
+					goto .unsup
+				end
+				a3 = mem64[p4 + XO_RCLS]
+				if a3 == XR_K then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					movi @t0, 0x100 | (1 << 12)
+					t1 = mem64[stack + frame.v0]
+					if t1 ~= 0 then
+						t0 |= 0x200000
+					end
+					mem64[p0 + XEC_ES + ES_REX] = t0
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = 0x90
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+				else
+					a4 = XR_GP32
+					t1 = mem64[stack + frame.v0]
+					if t1 ~= 0 then
+						a4 = XR_GP64
+					end
+					if a3 ~= a4 then
+						goto .unsup
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					movi @t0, 0x100 | (1 << 12)
+					t1 = mem64[stack + frame.v0]
+					if t1 ~= 0 then
+						t0 |= 0xc0000   // pp=3 (3<<18)
+						t0 |= 0x200000  // W=1
+					end
+					mem64[p0 + XEC_ES + ES_REX] = t0
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = 0x92
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_reg_fld
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p4 + XO_RCLS]
+				a2 = mem64[p4 + XO_RNUM]
+				invoke es_apply_rm_reg
+				goto .build
+			end
+			// o0=gp32/64, o1=k
+			if t1 ~= XOP_REG then
+				goto .unsup
+			end
+			a3 = mem64[p4 + XO_RCLS]
+			if a3 ~= XR_K then
+				goto .unsup
+			end
+			a4 = XR_GP32
+			t1 = mem64[stack + frame.v0]
+			if t1 ~= 0 then
+				a4 = XR_GP64
+			end
+			if a2 ~= a4 then
+				goto .unsup
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			movi @t0, 0x100 | (1 << 12)
+			t1 = mem64[stack + frame.v0]
+			if t1 ~= 0 then
+				t0 |= 0xc0000
+				t0 |= 0x200000
+			end
+			mem64[p0 + XEC_ES + ES_REX] = t0
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0x93
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p3 + XO_RCLS]
+			a2 = mem64[p3 + XO_RNUM]
+			invoke es_apply_reg_fld
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[p4 + XO_RCLS]
+			a2 = mem64[p4 + XO_RNUM]
+			invoke es_apply_rm_reg
+			goto .build
 
-        .chk_evex_mov:
-            if p2 ~= 64 then
-                goto .unsup
-            end
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _evex_mov_tbl
-            invoke lookup_tbl
-            if r0 == 0 then
-                goto .unsup
-            end
+			.chk_evex_mov:
+			if p2 ~= 64 then
+				goto .unsup
+			end
+			a0 = mem64[p0 + XEC_MNEM]
+			addr.near @a1, _evex_mov_tbl
+			invoke lookup_tbl
+			if r0 == 0 then
+				goto .unsup
+			end
 
-        .emv_found:
-            mem64[stack + frame.v1] = r1 // packed spec
-            t0 = mem64[p3 + XO_KIND]
-            t1 = mem64[p4 + XO_KIND]
-            if t0 == XOP_REG then
-                a2 = mem64[p3 + XO_RCLS]
-                if a2 ~= XR_ZMM then
-                    goto .unsup
-                end
-                if t1 == XOP_REG then
-                    a2 = mem64[p4 + XO_RCLS]
-                    if a2 ~= XR_ZMM then
-                        goto .unsup
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    movi @t0, 0x00201200
-                    a2 = mem64[stack + frame.v1]
-                    t1 = a2
-                    t1 >>= 16
-                    t1 &= 3
-                    t1 <<= 18
-                    t0 |= t1
-                    t1 = a2
-                    t1 >>= 20
-                    t1 &= 1
-                    t1 <<= 22
-                    t0 |= t1
-                    a3 = mem64[p3 + XO_RNUM]
-                    a4 = mem64[p4 + XO_RNUM]
-                    t1 = a3
-                    t1 &= 8
-                    if t1 ~= 0 then
-                        t0 |= 4
-                    end
-                    t1 = a3
-                    t1 &= 16
-                    if t1 ~= 0 then
-                        t0 |= 0x40
-                    end
-                    t1 = a4
-                    t1 &= 8
-                    if t1 ~= 0 then
-                        t0 |= 1
-                    end
-                    t1 = a4
-                    t1 &= 16
-                    if t1 ~= 0 then
-                        t0 |= 2
-                    end
-                    mem64[p0 + XEC_ES + ES_REX] = t0
-                    t0 = 1
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    a2 &= 0xff
-                    mem64[p0 + XEC_ES + ES_OP0] = a2
-                    a3 &= 7
-                    a4 &= 7
-                    t0 = 0x301
-                    a3 <<= 16
-                    a4 <<= 24
-                    t0 |= a3
-                    t0 |= a4
-                    mem64[p0 + XEC_ES + ES_MODRM] = t0
-                    goto .build
-                end
-                if t1 ~= XOP_MEM then
-                    goto .unsup
-                end
-                a2 = mem64[p4 + XO_SZHINT]
-                if a2 ~= 0 then
-                    if a2 ~= 64 then
-                        goto .unsup
-                    end
-                end
-                a0 = p1
-                a1 = p4
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                t0 = 0
-                mem64[stack + frame.v0] = t0 // is_store=0
-            else
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                if t1 ~= XOP_REG then
-                    goto .unsup
-                end
-                a2 = mem64[p4 + XO_RCLS]
-                if a2 ~= XR_ZMM then
-                    goto .unsup
-                end
-                a2 = mem64[p3 + XO_SZHINT]
-                if a2 ~= 0 then
-                    if a2 ~= 64 then
-                        goto .unsup
-                    end
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                t0 = 1
-                mem64[stack + frame.v0] = t0 // is_store=1
-            end
+			.emv_found:
+			mem64[stack + frame.v1] = r1 // packed spec
+			t0 = mem64[p3 + XO_KIND]
+			t1 = mem64[p4 + XO_KIND]
+			if t0 == XOP_REG then
+				a2 = mem64[p3 + XO_RCLS]
+				if a2 ~= XR_ZMM then
+					goto .unsup
+				end
+				if t1 == XOP_REG then
+					a2 = mem64[p4 + XO_RCLS]
+					if a2 ~= XR_ZMM then
+						goto .unsup
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					movi @t0, 0x00201200
+					a2 = mem64[stack + frame.v1]
+					t1 = a2
+					t1 >>= 16
+					t1 &= 3
+					t1 <<= 18
+					t0 |= t1
+					t1 = a2
+					t1 >>= 20
+					t1 &= 1
+					t1 <<= 22
+					t0 |= t1
+					a3 = mem64[p3 + XO_RNUM]
+					a4 = mem64[p4 + XO_RNUM]
+					t1 = a3
+					t1 &= 8
+					if t1 ~= 0 then
+						t0 |= 4
+					end
+					t1 = a3
+					t1 &= 16
+					if t1 ~= 0 then
+						t0 |= 0x40
+					end
+					t1 = a4
+					t1 &= 8
+					if t1 ~= 0 then
+						t0 |= 1
+					end
+					t1 = a4
+					t1 &= 16
+					if t1 ~= 0 then
+						t0 |= 2
+					end
+					mem64[p0 + XEC_ES + ES_REX] = t0
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					a2 &= 0xff
+					mem64[p0 + XEC_ES + ES_OP0] = a2
+					a3 &= 7
+					a4 &= 7
+					t0 = 0x301
+					a3 <<= 16
+					a4 <<= 24
+					t0 |= a3
+					t0 |= a4
+					mem64[p0 + XEC_ES + ES_MODRM] = t0
+					goto .build
+				end
+				if t1 ~= XOP_MEM then
+					goto .unsup
+				end
+				a2 = mem64[p4 + XO_SZHINT]
+				if a2 ~= 0 then
+					if a2 ~= 64 then
+						goto .unsup
+					end
+				end
+				a0 = p1
+				a1 = p4
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				t0 = 0
+				mem64[stack + frame.v0] = t0 // is_store=0
+			else
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				if t1 ~= XOP_REG then
+					goto .unsup
+				end
+				a2 = mem64[p4 + XO_RCLS]
+				if a2 ~= XR_ZMM then
+					goto .unsup
+				end
+				a2 = mem64[p3 + XO_SZHINT]
+				if a2 ~= 0 then
+					if a2 ~= 64 then
+						goto .unsup
+					end
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				t0 = 1
+				mem64[stack + frame.v0] = t0 // is_store=1
+			end
 
-            // Adjust EVEX 512-bit disp8*64 on ctx.mem
-            t0 = mem64[p0 + XEC_MEM + EM_RIPREL]
-            if t0 == 0 then
-                t0 = mem64[p0 + XEC_MEM + EM_ABS_ONLY]
-                if t0 == 0 then
-                    a3 = mem64[p0 + XEC_MEM + EM_PACK]
-                    t0 = a3
-                    t0 &= 3
-                    if t0 ~= 0 then
-                        a2 = mem64[p0 + XEC_MEM + EM_DISPU32]
-                        a2 = sext32(a2)
-                        t0 = a2
-                        t0 &= 63
-                        if t0 == 0 then
-                            a2 >>>= 6
-                            t1 = -128
-                            if a2 >=s t1 then
-                                if a2 <=s 127 then
-                                    a3 &= -4
-                                    a3 |= 1
-                                    t1 = 0xf
-                                    t1 <<= 28
-                                    t1 = ~t1
-                                    a3 &= t1
-                                    a3 |= 0x10000000
-                                    mem64[p0 + XEC_MEM + EM_PACK] = a3
-                                    mem64[p0 + XEC_MEM + EM_DISPU32] = a2
-                                    goto .emv_m_ok
-                                end
-                            end
-                        end
-                        a3 &= -4
-                        a3 |= 2
-                        t1 = 0xf
-                        t1 <<= 28
-                        t1 = ~t1
-                        a3 &= t1
-                        a3 |= 0x40000000
-                        mem64[p0 + XEC_MEM + EM_PACK] = a3
-                    end
-                end
-            end
-        .emv_m_ok:
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            movi @t0, 0x00201200
-            a2 = mem64[stack + frame.v1]
-            t1 = a2
-            t1 >>= 16
-            t1 &= 3
-            t1 <<= 18
-            t0 |= t1
-            t1 = a2
-            t1 >>= 20
-            t1 &= 1
-            t1 <<= 22
-            t0 |= t1
-            a3 = p3
-            t1 = mem64[stack + frame.v0]
-            if t1 ~= 0 then
-                a3 = p4
-            end
-            a4 = mem64[a3 + XO_RNUM]
-            t1 = a4
-            t1 &= 8
-            if t1 ~= 0 then
-                t0 |= 4
-            end
-            t1 = a4
-            t1 &= 16
-            if t1 ~= 0 then
-                t0 |= 0x40
-            end
-            mem64[p0 + XEC_ES + ES_REX] = t0
-            t0 = 1
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = a2
-            t0 &= 0xff
-            t1 = mem64[stack + frame.v0]
-            if t1 ~= 0 then
-                t0 = a2
-                t0 >>= 8
-                t0 &= 0xff
-            end
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            a4 &= 7
-            a4 <<= 16
-            mem64[p0 + XEC_ES + ES_MODRM] = a4
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p0
-            a1 += XEC_MEM
-            invoke es_apply_rm_mem
-            goto .build
+			// Adjust EVEX 512-bit disp8*64 on ctx.mem
+			t0 = mem64[p0 + XEC_MEM + EM_RIPREL]
+			if t0 == 0 then
+				t0 = mem64[p0 + XEC_MEM + EM_ABS_ONLY]
+				if t0 == 0 then
+					a3 = mem64[p0 + XEC_MEM + EM_PACK]
+					t0 = a3
+					t0 &= 3
+					if t0 ~= 0 then
+						a2 = mem64[p0 + XEC_MEM + EM_DISPU32]
+						a2 = sext32(a2)
+						t0 = a2
+						t0 &= 63
+						if t0 == 0 then
+							a2 >>>= 6
+							t1 = -128
+							if a2 >=s t1 then
+								if a2 <=s 127 then
+									a3 &= -4
+									a3 |= 1
+									t1 = 0xf
+									t1 <<= 28
+									t1 = ~t1
+									a3 &= t1
+									a3 |= 0x10000000
+									mem64[p0 + XEC_MEM + EM_PACK] = a3
+									mem64[p0 + XEC_MEM + EM_DISPU32] = a2
+									goto .emv_m_ok
+								end
+							end
+						end
+						a3 &= -4
+						a3 |= 2
+						t1 = 0xf
+						t1 <<= 28
+						t1 = ~t1
+						a3 &= t1
+						a3 |= 0x40000000
+						mem64[p0 + XEC_MEM + EM_PACK] = a3
+					end
+				end
+			end
+			.emv_m_ok:
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			movi @t0, 0x00201200
+			a2 = mem64[stack + frame.v1]
+			t1 = a2
+			t1 >>= 16
+			t1 &= 3
+			t1 <<= 18
+			t0 |= t1
+			t1 = a2
+			t1 >>= 20
+			t1 &= 1
+			t1 <<= 22
+			t0 |= t1
+			a3 = p3
+			t1 = mem64[stack + frame.v0]
+			if t1 ~= 0 then
+				a3 = p4
+			end
+			a4 = mem64[a3 + XO_RNUM]
+			t1 = a4
+			t1 &= 8
+			if t1 ~= 0 then
+				t0 |= 4
+			end
+			t1 = a4
+			t1 &= 16
+			if t1 ~= 0 then
+				t0 |= 0x40
+			end
+			mem64[p0 + XEC_ES + ES_REX] = t0
+			t0 = 1
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = a2
+			t0 &= 0xff
+			t1 = mem64[stack + frame.v0]
+			if t1 ~= 0 then
+				t0 = a2
+				t0 >>= 8
+				t0 &= 0xff
+			end
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			a4 &= 7
+			a4 <<= 16
+			mem64[p0 + XEC_ES + ES_MODRM] = a4
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p0
+			a1 += XEC_MEM
+			invoke es_apply_rm_mem
+			goto .build
 
-        .err_ambig:
-            a0 = mem64[p1 + XI_FILE]
-            a1 = mem64[p3 + XO_LINE]
-            addr.near @a2, _m_ambig
-            invoke sys.diag_err
-        .fail:
-            r0 = XRES_FAIL
-            goto .ret
-        .unsup:
-            r0 = XRES_NEXT
-            goto .ret
-        .build:
-            r0 = XRES_BUILD
-        .ret:
-        end
-        ret
-    end
+			.err_ambig:
+			a0 = mem64[p1 + XI_FILE]
+			a1 = mem64[p3 + XO_LINE]
+			addr.near @a2, _m_ambig
+			invoke sys.diag_err
+			.fail:
+			r0 = XRES_FAIL
+			goto .ret
+			.unsup:
+			r0 = XRES_NEXT
+			goto .ret
+			.build:
+			r0 = XRES_BUILD
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Category 9: 1-op System / Privileged / Extended GP ----
 // enc_sys_1op(arg0=XEncCtx*) -> ret0=XRES_*
 enc_sys_1op:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64), align 16
-            p0 = a0
-            p1 = mem64[p0 + XEC_INSN]
-            p2 = mem64[p0 + XEC_MBITS]
-            p3 = p1
-            p3 += XI_OPS                // o0
-            p4 = mem64[p0 + XEC_MNEM]   // mnem
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u64, v1: u64), align 16
+			p0 = a0
+			p1 = mem64[p0 + XEC_INSN]
+			p2 = mem64[p0 + XEC_MBITS]
+			p3 = p1
+			p3 += XI_OPS                // o0
+			p4 = mem64[p0 + XEC_MNEM]   // mnem
 
-            // 1) 1-op memory 0F op2 /reg_ext table (cmpxchg8b/16b, clflush*, vm*, sgdt..invlpg, fxsave..xsaves64)
-            a0 = p4
-            addr.near @a1, _sys_mem_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v1] = r1
-                t0 = r1
-                t0 >>= 32
-                t1 = t0
-                t1 &= 1                 // SMF_ONLY64
-                if t1 ~= 0 then
-                    if p2 ~= 64 then
-                        goto .unsup
-                    end
-                end
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_MEM then
-                    goto .unsup
-                end
-                t1 = mem64[stack + frame.v1]
-                t1 >>= 24
-                t1 &= 0xff              // req_sz
-                if t1 ~= 0 then
-                    a0 = p3
-                    a1 = t1
-                    invoke check_mem_sz
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-                t0 = mem64[stack + frame.v1]
-                t0 >>= 32
-                t0 &= 4                 // SMF_LOCK
-                if t0 ~= 0 then
-                    t1 = 1
-                    mem64[p0 + XEC_LOCK_OK] = t1
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t1 = mem64[stack + frame.v1]
-                t1 >>= 16
-                t1 &= 0xff              // pfx
-                if t1 ~= 0 then
-                    t0 = mem64[p0 + XEC_ES + ES_PFX]
-                    t1 <<= 8
-                    t0 |= t1
-                    mem64[p0 + XEC_ES + ES_PFX] = t0
-                end
-                t0 = mem64[stack + frame.v1]
-                t0 >>= 32
-                t0 &= 2                 // SMF_REXW
-                if t0 ~= 0 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = 8
-                    a2 = 0
-                    invoke es_apply_osize
-                end
-                t0 = 2
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[stack + frame.v1]
-                t1 = t0
-                t1 &= 0xff
-                t1 <<= 8
-                t1 |= 0x0f
-                mem64[p0 + XEC_ES + ES_OP0] = t1
-                t0 >>= 8
-                t0 &= 7
-                t0 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-                goto .build
-            end
+			// 1) 1-op memory 0F op2 /reg_ext table (cmpxchg8b/16b, clflush*, vm*, sgdt..invlpg, fxsave..xsaves64)
+			a0 = p4
+			addr.near @a1, _sys_mem_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v1] = r1
+				t0 = r1
+				t0 >>= 32
+				t1 = t0
+				t1 &= 1                 // SMF_ONLY64
+				if t1 ~= 0 then
+					if p2 ~= 64 then
+						goto .unsup
+					end
+				end
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_MEM then
+					goto .unsup
+				end
+				t1 = mem64[stack + frame.v1]
+				t1 >>= 24
+				t1 &= 0xff              // req_sz
+				if t1 ~= 0 then
+					a0 = p3
+					a1 = t1
+					invoke check_mem_sz
+					if r0 == 0 then
+						goto .unsup
+					end
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+				t0 = mem64[stack + frame.v1]
+				t0 >>= 32
+				t0 &= 4                 // SMF_LOCK
+				if t0 ~= 0 then
+					t1 = 1
+					mem64[p0 + XEC_LOCK_OK] = t1
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t1 = mem64[stack + frame.v1]
+				t1 >>= 16
+				t1 &= 0xff              // pfx
+				if t1 ~= 0 then
+					t0 = mem64[p0 + XEC_ES + ES_PFX]
+					t1 <<= 8
+					t0 |= t1
+					mem64[p0 + XEC_ES + ES_PFX] = t0
+				end
+				t0 = mem64[stack + frame.v1]
+				t0 >>= 32
+				t0 &= 2                 // SMF_REXW
+				if t0 ~= 0 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = 8
+					a2 = 0
+					invoke es_apply_osize
+				end
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v1]
+				t1 = t0
+				t1 &= 0xff
+				t1 <<= 8
+				t1 |= 0x0f
+				mem64[p0 + XEC_ES + ES_OP0] = t1
+				t0 >>= 8
+				t0 &= 7
+				t0 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+				goto .build
+			end
 
-            // 2) 1-op register 0F op2 /reg_ext table (rdrand/rdseed/rdpid, rdfsbase..wrgsbase, incssp*..senduipi)
-            a0 = p4
-            addr.near @a1, _sys_reg_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v1] = r1
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 == 0 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = r0
-                t1 = mem64[stack + frame.v1]
-                t1 >>= 24
-                t1 &= 15
-                match t1
-                    when 0 then
-                        if r0 ~= 4 then
-                            goto .unsup
-                        end
-                    when 1, 3 then
-                        if p2 ~= 64 then
-                            goto .unsup
-                        end
-                        if r0 ~= 8 then
-                            goto .unsup
-                        end
-                    when 2 then
-                        if p2 == 64 then
-                            if r0 ~= 4 then
-                                if r0 ~= 8 then
-                                    goto .unsup
-                                end
-                            end
-                        else
-                            if r0 == 8 then
-                                goto .unsup
-                            end
-                            if r0 <s 2 then
-                                goto .unsup
-                            end
-                        end
-                    when 4 then
-                        if p2 == 64 then
-                            if r0 ~= 8 then
-                                goto .unsup
-                            end
-                        else
-                            if r0 ~= 4 then
-                                goto .unsup
-                            end
-                        end
-                    when 5 then
-                        if r0 <s 2 then
-                            goto .unsup
-                        end
-                    when 6 then
-                        if p2 ~= 64 then
-                            goto .unsup
-                        end
-                        if r0 ~= 4 then
-                            if r0 ~= 8 then
-                                goto .unsup
-                            end
-                        end
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t0 = mem64[p0 + XEC_ES + ES_PFX]
-                a2 = mem64[stack + frame.v1]
-                t1 = a2
-                t1 >>= 16
-                t1 &= 0xff
-                if t1 ~= 0 then
-                    t1 <<= 8
-                    t0 |= t1
-                end
-                a3 = a2
-                a3 >>= 24
-                a3 &= 15
-                if a3 == 2 then
-                    t1 = mem64[stack + frame.v0]
-                    t1 <<= 3
-                    if t1 ~= p2 then
-                        t0 |= 0x10
-                    end
-                end
-                mem64[p0 + XEC_ES + ES_PFX] = t0
-                if a3 == 1 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = 8
-                    a2 = 0
-                    invoke es_apply_osize
-                else
-                    if a3 >=s 5 then
-                        a0 = p0
-                        a0 += XEC_ES
-                        a1 = mem64[stack + frame.v0]
-                        a2 = 0
-                        invoke es_apply_osize
-                    end
-                end
-                t0 = 2
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                a2 = mem64[stack + frame.v1]
-                t1 = a2
-                t1 &= 0xff
-                t1 <<= 8
-                t1 |= 0x0f
-                mem64[p0 + XEC_ES + ES_OP0] = t1
-                a2 >>= 8
-                a2 &= 7
-                a2 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = a2
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_rm_reg
-                goto .build
-            end
+			// 2) 1-op register 0F op2 /reg_ext table (rdrand/rdseed/rdpid, rdfsbase..wrgsbase, incssp*..senduipi)
+			a0 = p4
+			addr.near @a1, _sys_reg_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v1] = r1
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 == 0 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = r0
+				t1 = mem64[stack + frame.v1]
+				t1 >>= 24
+				t1 &= 15
+				match t1
+					when 0 then
+						if r0 ~= 4 then
+							goto .unsup
+						end
+					when 1, 3 then
+						if p2 ~= 64 then
+							goto .unsup
+						end
+						if r0 ~= 8 then
+							goto .unsup
+						end
+					when 2 then
+						if p2 == 64 then
+							if r0 ~= 4 then
+								if r0 ~= 8 then
+									goto .unsup
+								end
+							end
+						else
+							if r0 == 8 then
+								goto .unsup
+							end
+							if r0 <s 2 then
+								goto .unsup
+							end
+						end
+					when 4 then
+						if p2 == 64 then
+							if r0 ~= 8 then
+								goto .unsup
+							end
+						else
+							if r0 ~= 4 then
+								goto .unsup
+							end
+						end
+					when 5 then
+						if r0 <s 2 then
+							goto .unsup
+						end
+					when 6 then
+						if p2 ~= 64 then
+							goto .unsup
+						end
+						if r0 ~= 4 then
+							if r0 ~= 8 then
+								goto .unsup
+							end
+						end
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t0 = mem64[p0 + XEC_ES + ES_PFX]
+				a2 = mem64[stack + frame.v1]
+				t1 = a2
+				t1 >>= 16
+				t1 &= 0xff
+				if t1 ~= 0 then
+					t1 <<= 8
+					t0 |= t1
+				end
+				a3 = a2
+				a3 >>= 24
+				a3 &= 15
+				if a3 == 2 then
+					t1 = mem64[stack + frame.v0]
+					t1 <<= 3
+					if t1 ~= p2 then
+						t0 |= 0x10
+					end
+				end
+				mem64[p0 + XEC_ES + ES_PFX] = t0
+				if a3 == 1 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = 8
+					a2 = 0
+					invoke es_apply_osize
+				else
+					if a3 >=s 5 then
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[stack + frame.v0]
+						a2 = 0
+						invoke es_apply_osize
+					end
+				end
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				a2 = mem64[stack + frame.v1]
+				t1 = a2
+				t1 &= 0xff
+				t1 <<= 8
+				t1 |= 0x0f
+				mem64[p0 + XEC_ES + ES_OP0] = t1
+				a2 >>= 8
+				a2 &= 7
+				a2 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = a2
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_rm_reg
+				goto .build
+			end
 
-            // 3) 1-op r/m16 table: sldt/str/lldt/ltr/verr/verw/smsw/lmsw
-            a0 = p4
-            addr.near @a1, _sys_rm16_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v1] = r1
-                t0 = mem64[p3 + XO_KIND]
-                if t0 == XOP_MEM then
-                    a0 = p3
-                    a1 = 2
-                    invoke check_mem_sz
-                    if r0 == 0 then
-                        goto .unsup
-                    end
-                    a0 = p1
-                    a1 = p3
-                    a2 = p2
-                    a3 = p0
-                    a3 += XEC_MEM
-                    invoke resolve_mem
-                    if r0 == 0 then
-                        goto .fail
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    t0 = 2
-                    mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                    t0 = mem64[stack + frame.v1]
-                    t1 = t0
-                    t1 &= 0xff
-                    t1 <<= 8
-                    t1 |= 0x0f
-                    mem64[p0 + XEC_ES + ES_OP0] = t1
-                    t0 >>= 8
-                    t0 &= 7
-                    t0 <<= 16
-                    mem64[p0 + XEC_ES + ES_MODRM] = t0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    a1 += XEC_MEM
-                    invoke es_apply_rm_mem
-                    goto .build
-                end
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                t1 = mem64[stack + frame.v1]
-                t1 &= 0x10000           // is_store (sldt/str/smsw)
-                if t1 == 0 then
-                    if r0 ~= 2 then
-                        goto .unsup
-                    end
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                else
-                    if r0 <s 2 then
-                        goto .unsup
-                    end
-                    mem64[stack + frame.v0] = r0
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p1
-                    a2 = p2
-                    invoke es_init
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = mem64[stack + frame.v0]
-                    a2 = 0
-                    invoke es_apply_osize
-                end
-                t0 = 2
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = mem64[stack + frame.v1]
-                t1 = t0
-                t1 &= 0xff
-                t1 <<= 8
-                t1 |= 0x0f
-                mem64[p0 + XEC_ES + ES_OP0] = t1
-                t0 >>= 8
-                t0 &= 7
-                t0 <<= 16
-                mem64[p0 + XEC_ES + ES_MODRM] = t0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_rm_reg
-                goto .build
-            end
+			// 3) 1-op r/m16 table: sldt/str/lldt/ltr/verr/verw/smsw/lmsw
+			a0 = p4
+			addr.near @a1, _sys_rm16_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v1] = r1
+				t0 = mem64[p3 + XO_KIND]
+				if t0 == XOP_MEM then
+					a0 = p3
+					a1 = 2
+					invoke check_mem_sz
+					if r0 == 0 then
+						goto .unsup
+					end
+					a0 = p1
+					a1 = p3
+					a2 = p2
+					a3 = p0
+					a3 += XEC_MEM
+					invoke resolve_mem
+					if r0 == 0 then
+						goto .fail
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					t0 = 2
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = mem64[stack + frame.v1]
+					t1 = t0
+					t1 &= 0xff
+					t1 <<= 8
+					t1 |= 0x0f
+					mem64[p0 + XEC_ES + ES_OP0] = t1
+					t0 >>= 8
+					t0 &= 7
+					t0 <<= 16
+					mem64[p0 + XEC_ES + ES_MODRM] = t0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					a1 += XEC_MEM
+					invoke es_apply_rm_mem
+					goto .build
+				end
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				t1 = mem64[stack + frame.v1]
+				t1 &= 0x10000           // is_store (sldt/str/smsw)
+				if t1 == 0 then
+					if r0 ~= 2 then
+						goto .unsup
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+				else
+					if r0 <s 2 then
+						goto .unsup
+					end
+					mem64[stack + frame.v0] = r0
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					a0 = p0
+					a0 += XEC_ES
+					a1 = mem64[stack + frame.v0]
+					a2 = 0
+					invoke es_apply_osize
+				end
+				t0 = 2
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = mem64[stack + frame.v1]
+				t1 = t0
+				t1 &= 0xff
+				t1 <<= 8
+				t1 |= 0x0f
+				mem64[p0 + XEC_ES + ES_OP0] = t1
+				t0 >>= 8
+				t0 &= 7
+				t0 <<= 16
+				mem64[p0 + XEC_ES + ES_MODRM] = t0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_rm_reg
+				goto .build
+			end
 
-            // 4) SVM 1-op reg forms: vmrun/vmload/vmsave/skinit
-            a0 = p4
-            addr.near @a1, _sys_svm_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v1] = r1
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                t0 = mem64[p3 + XO_RNUM]
-                if t0 ~= 0 then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 <s 2 then
-                    goto .unsup
-                end
-                r0 <<= 3
-                t1 = mem64[stack + frame.v1]
-                if t1 == 0xde then
-                    if r0 ~= 32 then
-                        goto .unsup
-                    end
-                    r0 = p2                 // skinit eax never emits 0x67
-                else
-                    if p2 == 64 then
-                        if r0 == 16 then
-                            goto .unsup
-                        end
-                    else
-                        if r0 == 64 then
-                            goto .unsup
-                        end
-                    end
-                end
-                mem64[stack + frame.v0] = r0
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t0 = mem64[stack + frame.v0]
-                if t0 ~= p2 then
-                    t1 = mem64[p0 + XEC_ES + ES_PFX]
-                    t1 |= 0x10
-                    mem64[p0 + XEC_ES + ES_PFX] = t1
-                end
-                t0 = 3
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                t0 = 0x010f
-                t1 = mem64[stack + frame.v1]
-                t1 <<= 16
-                t0 |= t1
-                mem64[p0 + XEC_ES + ES_OP0] = t0
-                goto .build
-            end
+			// 4) SVM 1-op reg forms: vmrun/vmload/vmsave/skinit
+			a0 = p4
+			addr.near @a1, _sys_svm_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v1] = r1
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				t0 = mem64[p3 + XO_RNUM]
+				if t0 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 <s 2 then
+					goto .unsup
+				end
+				r0 <<= 3
+				t1 = mem64[stack + frame.v1]
+				if t1 == 0xde then
+					if r0 ~= 32 then
+						goto .unsup
+					end
+					r0 = p2                 // skinit eax never emits 0x67
+				else
+					if p2 == 64 then
+						if r0 == 16 then
+							goto .unsup
+						end
+					else
+						if r0 == 64 then
+							goto .unsup
+						end
+					end
+				end
+				mem64[stack + frame.v0] = r0
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t0 = mem64[stack + frame.v0]
+				if t0 ~= p2 then
+					t1 = mem64[p0 + XEC_ES + ES_PFX]
+					t1 |= 0x10
+					mem64[p0 + XEC_ES + ES_PFX] = t1
+				end
+				t0 = 3
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				t0 = 0x010f
+				t1 = mem64[stack + frame.v1]
+				t1 <<= 16
+				t0 |= t1
+				mem64[p0 + XEC_ES + ES_OP0] = t0
+				goto .build
+			end
 
-            // 5) 1-op imm8 table: aam/aad/xabort/hreset
-            a0 = p4
-            addr.near @a1, _sys_imm8_tbl
-            invoke lookup_tbl
-            if r0 ~= 0 then
-                mem64[stack + frame.v1] = r1
-                t0 = r1
-                t0 >>= 28
-                t0 &= 1                 // NO64
-                if t0 ~= 0 then
-                    if p2 == 64 then
-                        goto .unsup
-                    end
-                end
-                t0 = mem64[p3 + XO_KIND]
-                if t0 ~= XOP_IMM then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_BASE_CLS]
-                invoke expr.eval
-                if a3 == 0 then
-                    goto .fail
-                end
-                mem64[stack + frame.v0] = r0
-                a0 := r0
-                a3 = 1
-                a4 = 1
-                invoke imm_fits_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p1
-                a2 = p2
-                invoke es_init
-                t1 = mem64[stack + frame.v1]
-                t0 = t1
-                t0 >>= 28
-                t0 &= 2                 // F3_PFX
-                if t0 ~= 0 then
-                    t0 = mem64[p0 + XEC_ES + ES_PFX]
-                    a2 = 0xf300
-                    t0 |= a2
-                    mem64[p0 + XEC_ES + ES_PFX] = t0
-                end
-                t0 = t1
-                t0 >>= 24
-                t0 &= 7
-                mem64[p0 + XEC_ES + ES_OPLEN] = t0
-                mem64[p0 + XEC_ES + ES_OP0] = t1
-                t0 = t1
-                t0 >>= 28
-                t0 &= 4                 // MODRM_301
-                if t0 ~= 0 then
-                    t0 = 0x301
-                    mem64[p0 + XEC_ES + ES_MODRM] = t0
-                end
-                t0 = 1
-                mem64[p0 + XEC_ES + ES_IBYTES] = t0
-                t0 = mem64[stack + frame.v0]
-                mem64[p0 + XEC_ES + ES_IVAL] = t0
-                goto .build
-            end
+			// 5) 1-op imm8 table: aam/aad/xabort/hreset
+			a0 = p4
+			addr.near @a1, _sys_imm8_tbl
+			invoke lookup_tbl
+			if r0 ~= 0 then
+				mem64[stack + frame.v1] = r1
+				t0 = r1
+				t0 >>= 28
+				t0 &= 1                 // NO64
+				if t0 ~= 0 then
+					if p2 == 64 then
+						goto .unsup
+					end
+				end
+				t0 = mem64[p3 + XO_KIND]
+				if t0 ~= XOP_IMM then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_BASE_CLS]
+				invoke expr.eval
+				if a3 == 0 then
+					goto .fail
+				end
+				mem64[stack + frame.v0] = r0
+				a0 := r0
+				a3 = 1
+				a4 = 1
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p1
+				a2 = p2
+				invoke es_init
+				t1 = mem64[stack + frame.v1]
+				t0 = t1
+				t0 >>= 28
+				t0 &= 2                 // F3_PFX
+				if t0 ~= 0 then
+					t0 = mem64[p0 + XEC_ES + ES_PFX]
+					a2 = 0xf300
+					t0 |= a2
+					mem64[p0 + XEC_ES + ES_PFX] = t0
+				end
+				t0 = t1
+				t0 >>= 24
+				t0 &= 7
+				mem64[p0 + XEC_ES + ES_OPLEN] = t0
+				mem64[p0 + XEC_ES + ES_OP0] = t1
+				t0 = t1
+				t0 >>= 28
+				t0 &= 4                 // MODRM_301
+				if t0 ~= 0 then
+					t0 = 0x301
+					mem64[p0 + XEC_ES + ES_MODRM] = t0
+				end
+				t0 = 1
+				mem64[p0 + XEC_ES + ES_IBYTES] = t0
+				t0 = mem64[stack + frame.v0]
+				mem64[p0 + XEC_ES + ES_IVAL] = t0
+				goto .build
+			end
 
-            // 6) multi-byte nop r/m16/32/64 (0F 1F /0)
-            a0 = p4
-            addr.near @a1, _k_nop
-            invoke sys.streq
-            if r0 == 0 then
-                goto .unsup
-            end
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_MEM then
-                t1 = mem64[p3 + XO_SZHINT]
-                if t1 == 0 then
-                    goto .err_ambig
-                end
-                if t1 <s 2 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = t1
-                a0 = t1
-                invoke is_gp_sz
-                if r0 == 0 then
-                    goto .unsup
-                end
-                a0 = p1
-                a1 = p3
-                a2 = p2
-                a3 = p0
-                a3 += XEC_MEM
-                invoke resolve_mem
-                if r0 == 0 then
-                    goto .fail
-                end
-            else
-                if t0 ~= XOP_REG then
-                    goto .unsup
-                end
-                a0 = mem64[p3 + XO_RCLS]
-                invoke reg_size
-                if r0 <s 2 then
-                    goto .unsup
-                end
-                mem64[stack + frame.v0] = r0
-            end
-            a0 = p0
-            a0 += XEC_ES
-            a1 = p1
-            a2 = p2
-            invoke es_init
-            a0 = p0
-            a0 += XEC_ES
-            a1 = mem64[stack + frame.v0]
-            a2 = 0
-            invoke es_apply_osize
-            t0 = 2
-            mem64[p0 + XEC_ES + ES_OPLEN] = t0
-            t0 = 0x1f0f
-            mem64[p0 + XEC_ES + ES_OP0] = t0
-            t0 = mem64[p3 + XO_KIND]
-            if t0 == XOP_MEM then
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_MEM
-                invoke es_apply_rm_mem
-            else
-                a0 = p0
-                a0 += XEC_ES
-                a1 = mem64[p3 + XO_RCLS]
-                a2 = mem64[p3 + XO_RNUM]
-                invoke es_apply_rm_reg
-            end
-            goto .build
+			// 6) multi-byte nop r/m16/32/64 (0F 1F /0)
+			a0 = p4
+			addr.near @a1, _k_nop
+			invoke sys.streq
+			if r0 == 0 then
+				goto .unsup
+			end
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_MEM then
+				t1 = mem64[p3 + XO_SZHINT]
+				if t1 == 0 then
+					goto .err_ambig
+				end
+				if t1 <s 2 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = t1
+				a0 = t1
+				invoke is_gp_sz
+				if r0 == 0 then
+					goto .unsup
+				end
+				a0 = p1
+				a1 = p3
+				a2 = p2
+				a3 = p0
+				a3 += XEC_MEM
+				invoke resolve_mem
+				if r0 == 0 then
+					goto .fail
+				end
+			else
+				if t0 ~= XOP_REG then
+					goto .unsup
+				end
+				a0 = mem64[p3 + XO_RCLS]
+				invoke reg_size
+				if r0 <s 2 then
+					goto .unsup
+				end
+				mem64[stack + frame.v0] = r0
+			end
+			a0 = p0
+			a0 += XEC_ES
+			a1 = p1
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v0]
+			a2 = 0
+			invoke es_apply_osize
+			t0 = 2
+			mem64[p0 + XEC_ES + ES_OPLEN] = t0
+			t0 = 0x1f0f
+			mem64[p0 + XEC_ES + ES_OP0] = t0
+			t0 = mem64[p3 + XO_KIND]
+			if t0 == XOP_MEM then
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_MEM
+				invoke es_apply_rm_mem
+			else
+				a0 = p0
+				a0 += XEC_ES
+				a1 = mem64[p3 + XO_RCLS]
+				a2 = mem64[p3 + XO_RNUM]
+				invoke es_apply_rm_reg
+			end
+			goto .build
 
-        .err_ambig:
-            a0 = mem64[p1 + XI_FILE]
-            a1 = mem64[p3 + XO_LINE]
-            addr.near @a2, _m_ambig
-            invoke sys.diag_err
-        .fail:
-            r0 = XRES_FAIL
-            goto .ret
-        .unsup:
-            r0 = XRES_UNSUP
-            goto .ret
-        .build:
-            r0 = XRES_BUILD
-        .ret:
-        end
-        ret
-    end
+			.err_ambig:
+			a0 = mem64[p1 + XI_FILE]
+			a1 = mem64[p3 + XO_LINE]
+			addr.near @a2, _m_ambig
+			invoke sys.diag_err
+			.fail:
+			r0 = XRES_FAIL
+			goto .ret
+			.unsup:
+			r0 = XRES_UNSUP
+			goto .ret
+			.build:
+			r0 = XRES_BUILD
+			.ret:
+		end
+		ret
+	end
 
 align 4
 // ---- Main x86 Statement Encoder ----
 // encode_stmt(arg0=Stmt*, arg1=emit_mode[0|1]) -> (ret0=size, arg1=ok[1/0], arg2=needs_widen[1/0])
 encode_stmt:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2
-        assert_distinct r0, a1
-        assert_distinct r0, a2
-        assert_distinct a1, a2
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ctx: u8[336]), align 16
-            addr_stack @p0, frame.ctx
-            mem64[p0 + XEC_STMT] = a0
-            mem64[p0 + XEC_EMIT_MODE] = a1
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2
+		assert_distinct r0, a1
+		assert_distinct r0, a2
+		assert_distinct a1, a2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ctx: u8[336]), align 16
+			addr_stack @p0, frame.ctx
+			mem64[p0 + XEC_STMT] = a0
+			mem64[p0 + XEC_EMIT_MODE] = a1
 
-            // Setup eval env
-            t0 = mem64[a0 + kyogre.SN_MOD]
-            mem64[state + kyogre.ST_CUR_MOD] = t0
-            t0 = mem64[a0 + kyogre.SN_SCOPE]
-            mem64[state + kyogre.ST_CUR_SCOPE] = t0
-            t0 = mem64[state + kyogre.ST_ORG]
-            t1 = mem64[a0 + kyogre.SN_OFFSET]
-            t0 += t1
-            mem64[state + kyogre.ST_CUR_DOLLAR] = t0
-            mem64[p0 + XEC_ADDR] = t0
+			// Setup eval env
+			t0 = mem64[a0 + kyogre.SN_MOD]
+			mem64[state + kyogre.ST_CUR_MOD] = t0
+			t0 = mem64[a0 + kyogre.SN_SCOPE]
+			mem64[state + kyogre.ST_CUR_SCOPE] = t0
+			t0 = mem64[state + kyogre.ST_ORG]
+			t1 = mem64[a0 + kyogre.SN_OFFSET]
+			t0 += t1
+			mem64[state + kyogre.ST_CUR_DOLLAR] = t0
+			mem64[p0 + XEC_ADDR] = t0
 
-            p1 = mem64[a0 + kyogre.SN_ARG1] // X86Insn*
-            mem64[p0 + XEC_INSN] = p1
-            t0 = mem64[p1 + XI_MNEM]
-            mem64[p0 + XEC_MNEM] = t0
-            t0 = mem64[a0 + kyogre.SN_BITS]
-            mem64[p0 + XEC_MBITS] = t0
-            t0 = mem64[p1 + XI_NOPS]
-            mem64[p0 + XEC_NOPS] = t0
-            t0 = mem64[a0 + kyogre.SN_ARG2] // relaxed_wide
-            mem64[p0 + XEC_RWIDE] = t0
+			p1 = mem64[a0 + kyogre.SN_ARG1] // X86Insn*
+			mem64[p0 + XEC_INSN] = p1
+			t0 = mem64[p1 + XI_MNEM]
+			mem64[p0 + XEC_MNEM] = t0
+			t0 = mem64[a0 + kyogre.SN_BITS]
+			mem64[p0 + XEC_MBITS] = t0
+			t0 = mem64[p1 + XI_NOPS]
+			mem64[p0 + XEC_NOPS] = t0
+			t0 = mem64[a0 + kyogre.SN_ARG2] // relaxed_wide
+			mem64[p0 + XEC_RWIDE] = t0
 
-            // Init best = invalid, lock_ok = 0
-            t0 = 0
-            mem64[p0 + XEC_BEST] = t0
-            mem64[p0 + XEC_LOCK_OK] = t0
+			// Init best = invalid, lock_ok = 0
+			t0 = 0
+			mem64[p0 + XEC_BEST] = t0
+			mem64[p0 + XEC_LOCK_OK] = t0
 
-            // Dispatch by operand count; GP 2-op encoders run before x86_simd.try_encode
-            t0 = mem64[p0 + XEC_NOPS]
-            if t0 == 2 then
-                a0 = p0
-                invoke enc_mov
-                if r0 ~= XRES_NEXT then
-                    goto .dispatch_res
-                end
-                a0 = p0
-                invoke enc_alu_grp1
-                if r0 ~= XRES_NEXT then
-                    goto .dispatch_res
-                end
-                a0 = p0
-                invoke enc_test_lea_shift
-                if r0 ~= XRES_NEXT then
-                    goto .dispatch_res
-                end
-                a0 = p0
-                invoke enc_ext2_gp
-                if r0 ~= XRES_NEXT then
-                    goto .dispatch_res
-                end
-                a0 = p0
-                invoke enc_io_imul_bt_avx512
-                if r0 ~= XRES_NEXT then
-                    goto .dispatch_res
-                end
-                goto .try_simd
-            end
-            if t0 == 1 then
-                a0 = p0
-                invoke enc_branches
-                if r0 == XRES_WIDEN then
-                    r0 = r1
-                    a1 = 1
-                    a2 = 1
-                    goto .ret_direct
-                end
-                if r0 ~= XRES_NEXT then
-                    goto .dispatch_res
-                end
-                a0 = p0
-                invoke enc_3op_1op_gp
-                if r0 ~= XRES_NEXT then
-                    goto .dispatch_res
-                end
-                goto .try_simd
-            end
-            if t0 == 0 then
-                a0 = p0
-                invoke enc_zero_op
-                if r0 ~= XRES_NEXT then
-                    goto .dispatch_res
-                end
-                goto .try_simd
-            end
-            if t0 == 3 then
-                a0 = p0
-                invoke enc_3op_1op_gp
-                if r0 ~= XRES_NEXT then
-                    goto .dispatch_res
-                end
-            end
+			// Dispatch by operand count; GP 2-op encoders run before x86_simd.try_encode
+			t0 = mem64[p0 + XEC_NOPS]
+			if t0 == 2 then
+				a0 = p0
+				invoke enc_mov
+				if r0 ~= XRES_NEXT then
+					goto .dispatch_res
+				end
+				a0 = p0
+				invoke enc_alu_grp1
+				if r0 ~= XRES_NEXT then
+					goto .dispatch_res
+				end
+				a0 = p0
+				invoke enc_test_lea_shift
+				if r0 ~= XRES_NEXT then
+					goto .dispatch_res
+				end
+				a0 = p0
+				invoke enc_ext2_gp
+				if r0 ~= XRES_NEXT then
+					goto .dispatch_res
+				end
+				a0 = p0
+				invoke enc_io_imul_bt_avx512
+				if r0 ~= XRES_NEXT then
+					goto .dispatch_res
+				end
+				goto .try_simd
+			end
+			if t0 == 1 then
+				a0 = p0
+				invoke enc_branches
+				if r0 == XRES_WIDEN then
+					r0 = r1
+					a1 = 1
+					a2 = 1
+					goto .ret_direct
+				end
+				if r0 ~= XRES_NEXT then
+					goto .dispatch_res
+				end
+				a0 = p0
+				invoke enc_3op_1op_gp
+				if r0 ~= XRES_NEXT then
+					goto .dispatch_res
+				end
+				goto .try_simd
+			end
+			if t0 == 0 then
+				a0 = p0
+				invoke enc_zero_op
+				if r0 ~= XRES_NEXT then
+					goto .dispatch_res
+				end
+				goto .try_simd
+			end
+			if t0 == 3 then
+				a0 = p0
+				invoke enc_3op_1op_gp
+				if r0 ~= XRES_NEXT then
+					goto .dispatch_res
+				end
+			end
 
-        .try_simd:
-            // SIMD / x87 fallback (enc_sys_1op stays after for clflush)
-            a0 = p1
-            a1 = mem64[p0 + XEC_MBITS]
-            a2 = p0                     // best*
-            a3 = p0
-            a3 += XEC_ES                // es*
-            a4 = p0
-            a4 += XEC_MEM               // mem*
-            invoke x86_simd.try_encode
-            if r0 ~= 0 then
-                if r1 == 0 then
-                    goto .fail
-                end
-                goto .finish
-            end
+			.try_simd:
+			// SIMD / x87 fallback (enc_sys_1op stays after for clflush)
+			a0 = p1
+			a1 = mem64[p0 + XEC_MBITS]
+			a2 = p0                     // best*
+			a3 = p0
+			a3 += XEC_ES                // es*
+			a4 = p0
+			a4 += XEC_MEM               // mem*
+			invoke x86_simd.try_encode
+			if r0 ~= 0 then
+				if r1 == 0 then
+					goto .fail
+				end
+				goto .finish
+			end
 
-            t0 = mem64[p0 + XEC_NOPS]
-            if t0 == 1 then
-                a0 = p0
-                invoke enc_sys_1op
-                goto .dispatch_res
-            end
-            goto .unsup
+			t0 = mem64[p0 + XEC_NOPS]
+			if t0 == 1 then
+				a0 = p0
+				invoke enc_sys_1op
+				goto .dispatch_res
+			end
+			goto .unsup
 
-        .dispatch_res:
-            if r0 == XRES_BUILD then
-                t0:32 = mem8[p0 + XC_VALID]
-                if t0:32 == 0 then
-                    a0 = p0
-                    a0 += XEC_ES
-                    a1 = p0
-                    invoke build_cand
-                    goto .finish
-                end
-                a0 = p0
-                a0 += XEC_ES
-                a1 = p0
-                a1 += XEC_CAND
-                invoke build_cand
-                a0 = p0
-                a1 = p0
-                a1 += XEC_CAND
-                invoke cand_consider
-                goto .finish
-            end
-            if r0 == XRES_FINISH then
-                goto .finish
-            end
-            if r0 == XRES_FAIL then
-                goto .fail
-            end
-            goto .unsup
+			.dispatch_res:
+			if r0 == XRES_BUILD then
+				t0:32 = mem8[p0 + XC_VALID]
+				if t0:32 == 0 then
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p0
+					invoke build_cand
+					goto .finish
+				end
+				a0 = p0
+				a0 += XEC_ES
+				a1 = p0
+				a1 += XEC_CAND
+				invoke build_cand
+				a0 = p0
+				a1 = p0
+				a1 += XEC_CAND
+				invoke cand_consider
+				goto .finish
+			end
+			if r0 == XRES_FINISH then
+				goto .finish
+			end
+			if r0 == XRES_FAIL then
+				goto .fail
+			end
+			goto .unsup
 
-        .finish:
-            t0 = mem64[p1 + XI_LOCK]
-            if t0 ~= 0 then
-                t1 = mem64[p0 + XEC_LOCK_OK]
-                if t1 == 0 then
-                    goto .unsup
-                end
-            end
-            t0:32 = mem8[p0 + XC_VALID]
-            if t0:32 == 0 then
-                goto .unsup
-            end
-            p2:32 = mem8[p0 + XC_LEN]
-            t0 = mem64[p0 + XEC_EMIT_MODE]
-            if t0 ~= 0 then
-                t0:32 = mem8[p0 + XC_RL_H]
-                if t0:32 ~= 0 then
-                    t1 = mem64[p0 + XEC_STMT]
-                    a0 = mem64[t1 + kyogre.SN_OFFSET]
-                    t0:32 = mem8[p0 + XC_RL_O]
-                    a0 += t0
-                    a1:32 = mem8[p0 + XC_RL_T]
-                    a2:32 = mem16[p0 + XC_RL_S]
-                    t0 = smem8[p0 + XC_RL_A]
-                    t1 = mem64[state + kyogre.ST_TMP_BUF]
-                    a3 = mem64[t1 + XR_ADD_OFF]
-                    a3 += t0
-                    invoke core.emit_obj_reloc
-                end
-                a0 = p0
-                a0 += XC_BYTES
-                a1 = p2
-                invoke sys.out_bytes
-            end
-            r0 = p2
-            a1 = 1
-            a2 = 0
-            goto .ret_direct
+			.finish:
+			t0 = mem64[p1 + XI_LOCK]
+			if t0 ~= 0 then
+				t1 = mem64[p0 + XEC_LOCK_OK]
+				if t1 == 0 then
+					goto .unsup
+				end
+			end
+			t0:32 = mem8[p0 + XC_VALID]
+			if t0:32 == 0 then
+				goto .unsup
+			end
+			p2:32 = mem8[p0 + XC_LEN]
+			t0 = mem64[p0 + XEC_EMIT_MODE]
+			if t0 ~= 0 then
+				t0:32 = mem8[p0 + XC_RL_H]
+				if t0:32 ~= 0 then
+					t1 = mem64[p0 + XEC_STMT]
+					a0 = mem64[t1 + kyogre.SN_OFFSET]
+					t0:32 = mem8[p0 + XC_RL_O]
+					a0 += t0
+					a1:32 = mem8[p0 + XC_RL_T]
+					a2:32 = mem16[p0 + XC_RL_S]
+					t0 = smem8[p0 + XC_RL_A]
+					t1 = mem64[state + kyogre.ST_TMP_BUF]
+					a3 = mem64[t1 + XR_ADD_OFF]
+					a3 += t0
+					invoke core.emit_obj_reloc
+				end
+				a0 = p0
+				a0 += XC_BYTES
+				a1 = p2
+				invoke sys.out_bytes
+			end
+			r0 = p2
+			a1 = 1
+			a2 = 0
+			goto .ret_direct
 
-        .unsup:
-            a0 = mem64[p1 + XI_FILE]
-            a1 = mem64[p1 + XI_LINE]
-            addr.near @a2, _m_unsup
-            invoke sys.diag_err
-        .fail:
-            r0 = 0
-            a1 = 0
-            a2 = 0
-        .ret_direct:
-        end
-        ret
-    end
+			.unsup:
+			a0 = mem64[p1 + XI_FILE]
+			a1 = mem64[p1 + XI_LINE]
+			addr.near @a2, _m_unsup
+			invoke sys.diag_err
+			.fail:
+			r0 = 0
+			a1 = 0
+			a2 = 0
+			.ret_direct:
+		end
+		ret
+	end
 
 // ---- x86 Mnemonic Tables ----
 _k_nop:   byte "nop",0
@@ -10904,152 +10904,152 @@ ZF_NO64   = 4 << 32
 
 align 8
 _z_tbl:
-    // Hot entries first: ret, nop
-    qword _k_ret,        (1<<24)|0xc3
-    qword _k_nop,        (1<<24)|0x90
-    qword _k_hlt,        (1<<24)|0xf4
-    qword _k_retn,       (1<<24)|0xc3
-    qword _k_retf,       (1<<24)|0xcb
-    qword _k_retfq,      (1<<24)|0xcb|(8<<28)
-    qword _k_leave,      (1<<24)|0xc9
-    qword _k_cli,        (1<<24)|0xfa
-    qword _k_sti,        (1<<24)|0xfb
-    qword _k_cld,        (1<<24)|0xfc
-    qword _k_std,        (1<<24)|0xfd
-    qword _k_clc,        (1<<24)|0xf8
-    qword _k_stc,        (1<<24)|0xf9
-    qword _k_cmc,        (1<<24)|0xf5
-    qword _k_int3,       (1<<24)|0xcc
-    qword _k_icebp,      (1<<24)|0xf1
-    qword _k_int1,       (1<<24)|0xf1
-    qword _k_into,       (1<<24)|0xce|ZF_NO64
-    qword _k_pause,      (2<<24)|(0x90<<8)|0xf3
-    qword _k_iret,       (1<<24)|0xcf
-    qword _k_iretw,      (1<<24)|0xcf|(2<<28)
-    qword _k_iretd,      (1<<24)|0xcf|(4<<28)
-    qword _k_iretq,      (1<<24)|0xcf|(8<<28)
-    qword _k_insb,       (1<<24)|0x6c
-    qword _k_insw,       (1<<24)|0x6d|(2<<28)
-    qword _k_insd,       (1<<24)|0x6d|(4<<28)
-    qword _k_outsb,      (1<<24)|0x6e
-    qword _k_outsw,      (1<<24)|0x6f|(2<<28)
-    qword _k_outsd,      (1<<24)|0x6f|(4<<28)
-    qword _k_movsb,      (1<<24)|0xa4
-    qword _k_movsw,      (1<<24)|0xa5|(2<<28)
-    qword _k_movsd,      (1<<24)|0xa5|(4<<28)
-    qword _k_movsq,      (1<<24)|0xa5|(8<<28)
-    qword _k_stosb,      (1<<24)|0xaa
-    qword _k_stosw,      (1<<24)|0xab|(2<<28)
-    qword _k_stosd,      (1<<24)|0xab|(4<<28)
-    qword _k_stosq,      (1<<24)|0xab|(8<<28)
-    qword _k_lodsb,      (1<<24)|0xac
-    qword _k_lodsw,      (1<<24)|0xad|(2<<28)
-    qword _k_lodsd,      (1<<24)|0xad|(4<<28)
-    qword _k_lodsq,      (1<<24)|0xad|(8<<28)
-    qword _k_cmpsb,      (1<<24)|0xa6
-    qword _k_cmpsw,      (1<<24)|0xa7|(2<<28)
-    qword _k_cmpsd,      (1<<24)|0xa7|(4<<28)
-    qword _k_cmpsq,      (1<<24)|0xa7|(8<<28)
-    qword _k_scasb,      (1<<24)|0xae
-    qword _k_scasw,      (1<<24)|0xaf|(2<<28)
-    qword _k_scasd,      (1<<24)|0xaf|(4<<28)
-    qword _k_scasq,      (1<<24)|0xaf|(8<<28)
-    qword _k_pushf,      (1<<24)|0x9c
-    qword _k_popf,       (1<<24)|0x9d
-    qword _k_pushfw,     (1<<24)|0x9c|(2<<28)
-    qword _k_popfw,      (1<<24)|0x9d|(2<<28)
-    qword _k_pushfd,     (1<<24)|0x9c|(4<<28)|ZF_NO64
-    qword _k_popfd,      (1<<24)|0x9d|(4<<28)|ZF_NO64
-    qword _k_pushfq,     (1<<24)|0x9c|ZF_ONLY64
-    qword _k_popfq,      (1<<24)|0x9d|ZF_ONLY64
-    qword _k_lahf,       (1<<24)|0x9f
-    qword _k_sahf,       (1<<24)|0x9e
-    qword _k_cbw,        (1<<24)|0x98|(2<<28)
-    qword _k_cwde,       (1<<24)|0x98|(4<<28)
-    qword _k_cdqe,       (1<<24)|0x98|(8<<28)
-    qword _k_cwd,        (1<<24)|0x99|(2<<28)
-    qword _k_cdq,        (1<<24)|0x99|(4<<28)
-    qword _k_cqo,        (1<<24)|0x99|(8<<28)
-    qword _k_aaa,        (1<<24)|0x37|ZF_NO64
-    qword _k_aas,        (1<<24)|0x3f|ZF_NO64
-    qword _k_daa,        (1<<24)|0x27|ZF_NO64
-    qword _k_das,        (1<<24)|0x2f|ZF_NO64
-    qword _k_salc,       (1<<24)|0xd6|ZF_NO64
-    qword _k_aam,        (2<<24)|(0x0a<<8)|0xd4|ZF_NO64
-    qword _k_aad,        (2<<24)|(0x0a<<8)|0xd5|ZF_NO64
-    qword _k_pusha,      (1<<24)|0x60|ZF_NO64
-    qword _k_popa,       (1<<24)|0x61|ZF_NO64
-    qword _k_pushaw,     (1<<24)|0x60|(2<<28)|ZF_NO64
-    qword _k_popaw,      (1<<24)|0x61|(2<<28)|ZF_NO64
-    qword _k_pushad,     (1<<24)|0x60|(4<<28)|ZF_NO64
-    qword _k_popad,      (1<<24)|0x61|(4<<28)|ZF_NO64
-    qword _k_xlat,       (1<<24)|0xd7
-    qword _k_xlatb,      (1<<24)|0xd7
-    qword _k_monitor,    (3<<24)|(0xc8<<16)|(0x01<<8)|0x0f
-    qword _k_mwait,      (3<<24)|(0xc9<<16)|(0x01<<8)|0x0f
-    qword _k_clac,       (3<<24)|(0xca<<16)|(0x01<<8)|0x0f
-    qword _k_stac,       (3<<24)|(0xcb<<16)|(0x01<<8)|0x0f
-    qword _k_vmcall,     (3<<24)|(0xc1<<16)|(0x01<<8)|0x0f
-    qword _k_vmlaunch,   (3<<24)|(0xc2<<16)|(0x01<<8)|0x0f
-    qword _k_vmresume,   (3<<24)|(0xc3<<16)|(0x01<<8)|0x0f
-    qword _k_vmxoff,     (3<<24)|(0xc4<<16)|(0x01<<8)|0x0f
-    qword _k_vmfunc,     (3<<24)|(0xd4<<16)|(0x01<<8)|0x0f
-    qword _k_xend,       (3<<24)|(0xd5<<16)|(0x01<<8)|0x0f
-    qword _k_xtest,      (3<<24)|(0xd6<<16)|(0x01<<8)|0x0f
-    qword _k_vmrun,      (3<<24)|(0xd8<<16)|(0x01<<8)|0x0f
-    qword _k_vmmcall,    (3<<24)|(0xd9<<16)|(0x01<<8)|0x0f
-    qword _k_vmload,     (3<<24)|(0xda<<16)|(0x01<<8)|0x0f
-    qword _k_vmsave,     (3<<24)|(0xdb<<16)|(0x01<<8)|0x0f
-    qword _k_stgi,       (3<<24)|(0xdc<<16)|(0x01<<8)|0x0f
-    qword _k_clgi,       (3<<24)|(0xdd<<16)|(0x01<<8)|0x0f
-    qword _k_skinit,     (3<<24)|(0xde<<16)|(0x01<<8)|0x0f
-    qword _k_invlpga,    (3<<24)|(0xdf<<16)|(0x01<<8)|0x0f
-    qword _k_serialize,  (3<<24)|(0xe8<<16)|(0x01<<8)|0x0f
-    qword _k_rdpkru,     (3<<24)|(0xee<<16)|(0x01<<8)|0x0f
-    qword _k_wrpkru,     (3<<24)|(0xef<<16)|(0x01<<8)|0x0f
-    qword _k_monitorx,   (3<<24)|(0xfa<<16)|(0x01<<8)|0x0f
-    qword _k_mwaitx,     (3<<24)|(0xfb<<16)|(0x01<<8)|0x0f
-    qword _k_clzero,     (3<<24)|(0xfc<<16)|(0x01<<8)|0x0f
-    qword _k_rdpru,      (3<<24)|(0xfd<<16)|(0x01<<8)|0x0f
-    qword _k_invlpgb,    (3<<24)|(0xfe<<16)|(0x01<<8)|0x0f
-    qword _k_tlbsync,    (3<<24)|(0xff<<16)|(0x01<<8)|0x0f
-    qword _k_getsec,     (2<<24)|(0x37<<8)|0x0f
-    qword _k_rsm,        (2<<24)|(0xaa<<8)|0x0f
-    qword _k_cpuid,      (2<<24)|(0xa2<<8)|0x0f
-    qword _k_rdtsc,      (2<<24)|(0x31<<8)|0x0f
-    qword _k_wrmsr,      (2<<24)|(0x30<<8)|0x0f
-    qword _k_rdmsr,      (2<<24)|(0x32<<8)|0x0f
-    qword _k_rdpmc,      (2<<24)|(0x33<<8)|0x0f
-    qword _k_rdtscp,     (3<<24)|(0xf9<<16)|(0x01<<8)|0x0f
-    qword _k_wbinvd,     (2<<24)|(0x09<<8)|0x0f
-    qword _k_invd,       (2<<24)|(0x08<<8)|0x0f
-    qword _k_clts,       (2<<24)|(0x06<<8)|0x0f
-    qword _k_swapgs,     (3<<24)|(0xf8<<16)|(0x01<<8)|0x0f|ZF_ONLY64
-    qword _k_sysret,     (2<<24)|(0x07<<8)|0x0f
-    qword _k_sysretq,    (2<<24)|(0x07<<8)|0x0f|(8<<28)
-    qword _k_sysenter,   (2<<24)|(0x34<<8)|0x0f
-    qword _k_sysexit,    (2<<24)|(0x35<<8)|0x0f
-    qword _k_sysexitq,   (2<<24)|(0x35<<8)|0x0f|(8<<28)
-    qword _k_ud2,        (2<<24)|(0x0b<<8)|0x0f
-    qword _k_syscall,    (2<<24)|(0x05<<8)|0x0f
-    qword _k_xgetbv,     (3<<24)|(0xd0<<16)|(0x01<<8)|0x0f
-    qword _k_xsetbv,     (3<<24)|(0xd1<<16)|(0x01<<8)|0x0f
-    qword _k_lfence,     (3<<24)|(0xe8<<16)|(0xae<<8)|0x0f
-    qword _k_mfence,     (3<<24)|(0xf0<<16)|(0xae<<8)|0x0f
-    qword _k_sfence,     (3<<24)|(0xf8<<16)|(0xae<<8)|0x0f
-    qword _k_vzeroupper, (3<<24)|(0x77<<16)|(0xf8<<8)|0xc5
-    qword _k_vzeroall,   (3<<24)|(0x77<<16)|(0xfc<<8)|0xc5
-    qword _k_endbr64,    (3<<24)|(0xfa<<16)|(0x1e<<8)|0x0f|ZF_F3
-    qword _k_endbr32,    (3<<24)|(0xfb<<16)|(0x1e<<8)|0x0f|ZF_F3
-    qword _k_wbnoinvd,   (2<<24)|(0x09<<8)|0x0f|ZF_F3
-    qword _k_setssbsy,   (3<<24)|(0xe8<<16)|(0x01<<8)|0x0f|ZF_F3
-    qword _k_saveprevssp,(3<<24)|(0xea<<16)|(0x01<<8)|0x0f|ZF_F3
-    qword _k_mcommit,    (3<<24)|(0xfa<<16)|(0x01<<8)|0x0f|ZF_F3
-    qword _k_uiret,      (3<<24)|(0xec<<16)|(0x01<<8)|0x0f|ZF_F3|ZF_ONLY64
-    qword _k_testui,     (3<<24)|(0xed<<16)|(0x01<<8)|0x0f|ZF_F3|ZF_ONLY64
-    qword _k_clui,       (3<<24)|(0xee<<16)|(0x01<<8)|0x0f|ZF_F3|ZF_ONLY64
-    qword _k_stui,       (3<<24)|(0xef<<16)|(0x01<<8)|0x0f|ZF_F3|ZF_ONLY64
-    qword 0, 0
+	// Hot entries first: ret, nop
+	qword _k_ret,        (1<<24)|0xc3
+	qword _k_nop,        (1<<24)|0x90
+	qword _k_hlt,        (1<<24)|0xf4
+	qword _k_retn,       (1<<24)|0xc3
+	qword _k_retf,       (1<<24)|0xcb
+	qword _k_retfq,      (1<<24)|0xcb|(8<<28)
+	qword _k_leave,      (1<<24)|0xc9
+	qword _k_cli,        (1<<24)|0xfa
+	qword _k_sti,        (1<<24)|0xfb
+	qword _k_cld,        (1<<24)|0xfc
+	qword _k_std,        (1<<24)|0xfd
+	qword _k_clc,        (1<<24)|0xf8
+	qword _k_stc,        (1<<24)|0xf9
+	qword _k_cmc,        (1<<24)|0xf5
+	qword _k_int3,       (1<<24)|0xcc
+	qword _k_icebp,      (1<<24)|0xf1
+	qword _k_int1,       (1<<24)|0xf1
+	qword _k_into,       (1<<24)|0xce|ZF_NO64
+	qword _k_pause,      (2<<24)|(0x90<<8)|0xf3
+	qword _k_iret,       (1<<24)|0xcf
+	qword _k_iretw,      (1<<24)|0xcf|(2<<28)
+	qword _k_iretd,      (1<<24)|0xcf|(4<<28)
+	qword _k_iretq,      (1<<24)|0xcf|(8<<28)
+	qword _k_insb,       (1<<24)|0x6c
+	qword _k_insw,       (1<<24)|0x6d|(2<<28)
+	qword _k_insd,       (1<<24)|0x6d|(4<<28)
+	qword _k_outsb,      (1<<24)|0x6e
+	qword _k_outsw,      (1<<24)|0x6f|(2<<28)
+	qword _k_outsd,      (1<<24)|0x6f|(4<<28)
+	qword _k_movsb,      (1<<24)|0xa4
+	qword _k_movsw,      (1<<24)|0xa5|(2<<28)
+	qword _k_movsd,      (1<<24)|0xa5|(4<<28)
+	qword _k_movsq,      (1<<24)|0xa5|(8<<28)
+	qword _k_stosb,      (1<<24)|0xaa
+	qword _k_stosw,      (1<<24)|0xab|(2<<28)
+	qword _k_stosd,      (1<<24)|0xab|(4<<28)
+	qword _k_stosq,      (1<<24)|0xab|(8<<28)
+	qword _k_lodsb,      (1<<24)|0xac
+	qword _k_lodsw,      (1<<24)|0xad|(2<<28)
+	qword _k_lodsd,      (1<<24)|0xad|(4<<28)
+	qword _k_lodsq,      (1<<24)|0xad|(8<<28)
+	qword _k_cmpsb,      (1<<24)|0xa6
+	qword _k_cmpsw,      (1<<24)|0xa7|(2<<28)
+	qword _k_cmpsd,      (1<<24)|0xa7|(4<<28)
+	qword _k_cmpsq,      (1<<24)|0xa7|(8<<28)
+	qword _k_scasb,      (1<<24)|0xae
+	qword _k_scasw,      (1<<24)|0xaf|(2<<28)
+	qword _k_scasd,      (1<<24)|0xaf|(4<<28)
+	qword _k_scasq,      (1<<24)|0xaf|(8<<28)
+	qword _k_pushf,      (1<<24)|0x9c
+	qword _k_popf,       (1<<24)|0x9d
+	qword _k_pushfw,     (1<<24)|0x9c|(2<<28)
+	qword _k_popfw,      (1<<24)|0x9d|(2<<28)
+	qword _k_pushfd,     (1<<24)|0x9c|(4<<28)|ZF_NO64
+	qword _k_popfd,      (1<<24)|0x9d|(4<<28)|ZF_NO64
+	qword _k_pushfq,     (1<<24)|0x9c|ZF_ONLY64
+	qword _k_popfq,      (1<<24)|0x9d|ZF_ONLY64
+	qword _k_lahf,       (1<<24)|0x9f
+	qword _k_sahf,       (1<<24)|0x9e
+	qword _k_cbw,        (1<<24)|0x98|(2<<28)
+	qword _k_cwde,       (1<<24)|0x98|(4<<28)
+	qword _k_cdqe,       (1<<24)|0x98|(8<<28)
+	qword _k_cwd,        (1<<24)|0x99|(2<<28)
+	qword _k_cdq,        (1<<24)|0x99|(4<<28)
+	qword _k_cqo,        (1<<24)|0x99|(8<<28)
+	qword _k_aaa,        (1<<24)|0x37|ZF_NO64
+	qword _k_aas,        (1<<24)|0x3f|ZF_NO64
+	qword _k_daa,        (1<<24)|0x27|ZF_NO64
+	qword _k_das,        (1<<24)|0x2f|ZF_NO64
+	qword _k_salc,       (1<<24)|0xd6|ZF_NO64
+	qword _k_aam,        (2<<24)|(0x0a<<8)|0xd4|ZF_NO64
+	qword _k_aad,        (2<<24)|(0x0a<<8)|0xd5|ZF_NO64
+	qword _k_pusha,      (1<<24)|0x60|ZF_NO64
+	qword _k_popa,       (1<<24)|0x61|ZF_NO64
+	qword _k_pushaw,     (1<<24)|0x60|(2<<28)|ZF_NO64
+	qword _k_popaw,      (1<<24)|0x61|(2<<28)|ZF_NO64
+	qword _k_pushad,     (1<<24)|0x60|(4<<28)|ZF_NO64
+	qword _k_popad,      (1<<24)|0x61|(4<<28)|ZF_NO64
+	qword _k_xlat,       (1<<24)|0xd7
+	qword _k_xlatb,      (1<<24)|0xd7
+	qword _k_monitor,    (3<<24)|(0xc8<<16)|(0x01<<8)|0x0f
+	qword _k_mwait,      (3<<24)|(0xc9<<16)|(0x01<<8)|0x0f
+	qword _k_clac,       (3<<24)|(0xca<<16)|(0x01<<8)|0x0f
+	qword _k_stac,       (3<<24)|(0xcb<<16)|(0x01<<8)|0x0f
+	qword _k_vmcall,     (3<<24)|(0xc1<<16)|(0x01<<8)|0x0f
+	qword _k_vmlaunch,   (3<<24)|(0xc2<<16)|(0x01<<8)|0x0f
+	qword _k_vmresume,   (3<<24)|(0xc3<<16)|(0x01<<8)|0x0f
+	qword _k_vmxoff,     (3<<24)|(0xc4<<16)|(0x01<<8)|0x0f
+	qword _k_vmfunc,     (3<<24)|(0xd4<<16)|(0x01<<8)|0x0f
+	qword _k_xend,       (3<<24)|(0xd5<<16)|(0x01<<8)|0x0f
+	qword _k_xtest,      (3<<24)|(0xd6<<16)|(0x01<<8)|0x0f
+	qword _k_vmrun,      (3<<24)|(0xd8<<16)|(0x01<<8)|0x0f
+	qword _k_vmmcall,    (3<<24)|(0xd9<<16)|(0x01<<8)|0x0f
+	qword _k_vmload,     (3<<24)|(0xda<<16)|(0x01<<8)|0x0f
+	qword _k_vmsave,     (3<<24)|(0xdb<<16)|(0x01<<8)|0x0f
+	qword _k_stgi,       (3<<24)|(0xdc<<16)|(0x01<<8)|0x0f
+	qword _k_clgi,       (3<<24)|(0xdd<<16)|(0x01<<8)|0x0f
+	qword _k_skinit,     (3<<24)|(0xde<<16)|(0x01<<8)|0x0f
+	qword _k_invlpga,    (3<<24)|(0xdf<<16)|(0x01<<8)|0x0f
+	qword _k_serialize,  (3<<24)|(0xe8<<16)|(0x01<<8)|0x0f
+	qword _k_rdpkru,     (3<<24)|(0xee<<16)|(0x01<<8)|0x0f
+	qword _k_wrpkru,     (3<<24)|(0xef<<16)|(0x01<<8)|0x0f
+	qword _k_monitorx,   (3<<24)|(0xfa<<16)|(0x01<<8)|0x0f
+	qword _k_mwaitx,     (3<<24)|(0xfb<<16)|(0x01<<8)|0x0f
+	qword _k_clzero,     (3<<24)|(0xfc<<16)|(0x01<<8)|0x0f
+	qword _k_rdpru,      (3<<24)|(0xfd<<16)|(0x01<<8)|0x0f
+	qword _k_invlpgb,    (3<<24)|(0xfe<<16)|(0x01<<8)|0x0f
+	qword _k_tlbsync,    (3<<24)|(0xff<<16)|(0x01<<8)|0x0f
+	qword _k_getsec,     (2<<24)|(0x37<<8)|0x0f
+	qword _k_rsm,        (2<<24)|(0xaa<<8)|0x0f
+	qword _k_cpuid,      (2<<24)|(0xa2<<8)|0x0f
+	qword _k_rdtsc,      (2<<24)|(0x31<<8)|0x0f
+	qword _k_wrmsr,      (2<<24)|(0x30<<8)|0x0f
+	qword _k_rdmsr,      (2<<24)|(0x32<<8)|0x0f
+	qword _k_rdpmc,      (2<<24)|(0x33<<8)|0x0f
+	qword _k_rdtscp,     (3<<24)|(0xf9<<16)|(0x01<<8)|0x0f
+	qword _k_wbinvd,     (2<<24)|(0x09<<8)|0x0f
+	qword _k_invd,       (2<<24)|(0x08<<8)|0x0f
+	qword _k_clts,       (2<<24)|(0x06<<8)|0x0f
+	qword _k_swapgs,     (3<<24)|(0xf8<<16)|(0x01<<8)|0x0f|ZF_ONLY64
+	qword _k_sysret,     (2<<24)|(0x07<<8)|0x0f
+	qword _k_sysretq,    (2<<24)|(0x07<<8)|0x0f|(8<<28)
+	qword _k_sysenter,   (2<<24)|(0x34<<8)|0x0f
+	qword _k_sysexit,    (2<<24)|(0x35<<8)|0x0f
+	qword _k_sysexitq,   (2<<24)|(0x35<<8)|0x0f|(8<<28)
+	qword _k_ud2,        (2<<24)|(0x0b<<8)|0x0f
+	qword _k_syscall,    (2<<24)|(0x05<<8)|0x0f
+	qword _k_xgetbv,     (3<<24)|(0xd0<<16)|(0x01<<8)|0x0f
+	qword _k_xsetbv,     (3<<24)|(0xd1<<16)|(0x01<<8)|0x0f
+	qword _k_lfence,     (3<<24)|(0xe8<<16)|(0xae<<8)|0x0f
+	qword _k_mfence,     (3<<24)|(0xf0<<16)|(0xae<<8)|0x0f
+	qword _k_sfence,     (3<<24)|(0xf8<<16)|(0xae<<8)|0x0f
+	qword _k_vzeroupper, (3<<24)|(0x77<<16)|(0xf8<<8)|0xc5
+	qword _k_vzeroall,   (3<<24)|(0x77<<16)|(0xfc<<8)|0xc5
+	qword _k_endbr64,    (3<<24)|(0xfa<<16)|(0x1e<<8)|0x0f|ZF_F3
+	qword _k_endbr32,    (3<<24)|(0xfb<<16)|(0x1e<<8)|0x0f|ZF_F3
+	qword _k_wbnoinvd,   (2<<24)|(0x09<<8)|0x0f|ZF_F3
+	qword _k_setssbsy,   (3<<24)|(0xe8<<16)|(0x01<<8)|0x0f|ZF_F3
+	qword _k_saveprevssp,(3<<24)|(0xea<<16)|(0x01<<8)|0x0f|ZF_F3
+	qword _k_mcommit,    (3<<24)|(0xfa<<16)|(0x01<<8)|0x0f|ZF_F3
+	qword _k_uiret,      (3<<24)|(0xec<<16)|(0x01<<8)|0x0f|ZF_F3|ZF_ONLY64
+	qword _k_testui,     (3<<24)|(0xed<<16)|(0x01<<8)|0x0f|ZF_F3|ZF_ONLY64
+	qword _k_clui,       (3<<24)|(0xee<<16)|(0x01<<8)|0x0f|ZF_F3|ZF_ONLY64
+	qword _k_stui,       (3<<24)|(0xef<<16)|(0x01<<8)|0x0f|ZF_F3|ZF_ONLY64
+	qword 0, 0
 
 SMF_ONLY64 = 1 << 32
 SMF_REXW   = 2 << 32
@@ -11057,155 +11057,155 @@ SMF_LOCK   = 4 << 32
 
 // 1-op memory 0F op2 /reg_ext: op2 | (reg_ext<<8) | (pfx<<16) | (req_sz<<24) | flags
 _sys_mem_tbl:
-    qword _k_cmpxchg8b,  0xc7 | (1<<8) | (8<<24)  | SMF_LOCK
-    qword _k_cmpxchg16b, 0xc7 | (1<<8) | (16<<24) | SMF_LOCK | SMF_ONLY64 | SMF_REXW
-    qword _k_clflush,    0xae | (7<<8)
-    qword _k_clflushopt, 0xae | (7<<8) | (0x66<<16)
-    qword _k_clwb,       0xae | (6<<8) | (0x66<<16)
-    qword _k_vmptrld,    0xc7 | (6<<8) | (8<<24)
-    qword _k_vmptrst,    0xc7 | (7<<8) | (8<<24)
-    qword _k_vmclear,    0xc7 | (6<<8) | (0x66<<16) | (8<<24)
-    qword _k_vmxon,      0xc7 | (6<<8) | (0xf3<<16) | (8<<24)
-    qword _k_rstorssp,   0x01 | (5<<8) | (0xf3<<16) | (8<<24)
-    qword _k_clrssbsy,   0xae | (6<<8) | (0xf3<<16) | (8<<24)
-    qword _k_sgdt,       0x01 | (0<<8)
-    qword _k_sidt,       0x01 | (1<<8)
-    qword _k_lgdt,       0x01 | (2<<8)
-    qword _k_lidt,       0x01 | (3<<8)
-    qword _k_invlpg,     0x01 | (7<<8)
-    qword _k_fxsave,     0xae | (0<<8), _k_fxsave64,   0xae | (0<<8) | SMF_ONLY64 | SMF_REXW
-    qword _k_fxrstor,    0xae | (1<<8), _k_fxrstor64,  0xae | (1<<8) | SMF_ONLY64 | SMF_REXW
-    qword _k_xsave,      0xae | (4<<8), _k_xsave64,    0xae | (4<<8) | SMF_ONLY64 | SMF_REXW
-    qword _k_xrstor,     0xae | (5<<8), _k_xrstor64,   0xae | (5<<8) | SMF_ONLY64 | SMF_REXW
-    qword _k_xsaveopt,   0xae | (6<<8), _k_xsaveopt64, 0xae | (6<<8) | SMF_ONLY64 | SMF_REXW
-    qword _k_xrstors,    0xc7 | (3<<8), _k_xrstors64,  0xc7 | (3<<8) | SMF_ONLY64 | SMF_REXW
-    qword _k_xsavec,     0xc7 | (4<<8), _k_xsavec64,   0xc7 | (4<<8) | SMF_ONLY64 | SMF_REXW
-    qword _k_xsaves,     0xc7 | (5<<8), _k_xsaves64,   0xc7 | (5<<8) | SMF_ONLY64 | SMF_REXW
-    qword 0, 0
+	qword _k_cmpxchg8b,  0xc7 | (1<<8) | (8<<24)  | SMF_LOCK
+	qword _k_cmpxchg16b, 0xc7 | (1<<8) | (16<<24) | SMF_LOCK | SMF_ONLY64 | SMF_REXW
+	qword _k_clflush,    0xae | (7<<8)
+	qword _k_clflushopt, 0xae | (7<<8) | (0x66<<16)
+	qword _k_clwb,       0xae | (6<<8) | (0x66<<16)
+	qword _k_vmptrld,    0xc7 | (6<<8) | (8<<24)
+	qword _k_vmptrst,    0xc7 | (7<<8) | (8<<24)
+	qword _k_vmclear,    0xc7 | (6<<8) | (0x66<<16) | (8<<24)
+	qword _k_vmxon,      0xc7 | (6<<8) | (0xf3<<16) | (8<<24)
+	qword _k_rstorssp,   0x01 | (5<<8) | (0xf3<<16) | (8<<24)
+	qword _k_clrssbsy,   0xae | (6<<8) | (0xf3<<16) | (8<<24)
+	qword _k_sgdt,       0x01 | (0<<8)
+	qword _k_sidt,       0x01 | (1<<8)
+	qword _k_lgdt,       0x01 | (2<<8)
+	qword _k_lidt,       0x01 | (3<<8)
+	qword _k_invlpg,     0x01 | (7<<8)
+	qword _k_fxsave,     0xae | (0<<8), _k_fxsave64,   0xae | (0<<8) | SMF_ONLY64 | SMF_REXW
+	qword _k_fxrstor,    0xae | (1<<8), _k_fxrstor64,  0xae | (1<<8) | SMF_ONLY64 | SMF_REXW
+	qword _k_xsave,      0xae | (4<<8), _k_xsave64,    0xae | (4<<8) | SMF_ONLY64 | SMF_REXW
+	qword _k_xrstor,     0xae | (5<<8), _k_xrstor64,   0xae | (5<<8) | SMF_ONLY64 | SMF_REXW
+	qword _k_xsaveopt,   0xae | (6<<8), _k_xsaveopt64, 0xae | (6<<8) | SMF_ONLY64 | SMF_REXW
+	qword _k_xrstors,    0xc7 | (3<<8), _k_xrstors64,  0xc7 | (3<<8) | SMF_ONLY64 | SMF_REXW
+	qword _k_xsavec,     0xc7 | (4<<8), _k_xsavec64,   0xc7 | (4<<8) | SMF_ONLY64 | SMF_REXW
+	qword _k_xsaves,     0xc7 | (5<<8), _k_xsaves64,   0xc7 | (5<<8) | SMF_ONLY64 | SMF_REXW
+	qword 0, 0
 
 // 1-op reg 0F op2 /reg_ext: op2 | (reg_ext<<8) | (pfx<<16) | (kind<<24)
 //   kind: 0=r32, 1=64:r64+REXW, 2=umonitor, 3=64:r64, 4=rdpid(64:r64/r32), 5=r16/32/64+osize, 6=64:r32/64+osize
 _sys_reg_tbl:
-    qword _k_rdrand,   0xc7 | (6<<8) | (0<<16)    | (5<<24)
-    qword _k_rdseed,   0xc7 | (7<<8) | (0<<16)    | (5<<24)
-    qword _k_rdpid,    0xc7 | (7<<8) | (0xf3<<16) | (4<<24)
-    qword _k_rdfsbase, 0xae | (0<<8) | (0xf3<<16) | (6<<24)
-    qword _k_rdgsbase, 0xae | (1<<8) | (0xf3<<16) | (6<<24)
-    qword _k_wrfsbase, 0xae | (2<<8) | (0xf3<<16) | (6<<24)
-    qword _k_wrgsbase, 0xae | (3<<8) | (0xf3<<16) | (6<<24)
-    qword _k_incsspd,  0xae | (5<<8) | (0xf3<<16) | (0<<24)
-    qword _k_incsspq,  0xae | (5<<8) | (0xf3<<16) | (1<<24)
-    qword _k_rdsspd,   0x1e | (1<<8) | (0xf3<<16) | (0<<24)
-    qword _k_rdsspq,   0x1e | (1<<8) | (0xf3<<16) | (1<<24)
-    qword _k_umonitor, 0xae | (6<<8) | (0xf3<<16) | (2<<24)
-    qword _k_umwait,   0xae | (6<<8) | (0xf2<<16) | (0<<24)
-    qword _k_tpause,   0xae | (6<<8) | (0x66<<16) | (0<<24)
-    qword _k_senduipi, 0xc7 | (6<<8) | (0xf3<<16) | (3<<24)
-    qword 0, 0
+	qword _k_rdrand,   0xc7 | (6<<8) | (0<<16)    | (5<<24)
+	qword _k_rdseed,   0xc7 | (7<<8) | (0<<16)    | (5<<24)
+	qword _k_rdpid,    0xc7 | (7<<8) | (0xf3<<16) | (4<<24)
+	qword _k_rdfsbase, 0xae | (0<<8) | (0xf3<<16) | (6<<24)
+	qword _k_rdgsbase, 0xae | (1<<8) | (0xf3<<16) | (6<<24)
+	qword _k_wrfsbase, 0xae | (2<<8) | (0xf3<<16) | (6<<24)
+	qword _k_wrgsbase, 0xae | (3<<8) | (0xf3<<16) | (6<<24)
+	qword _k_incsspd,  0xae | (5<<8) | (0xf3<<16) | (0<<24)
+	qword _k_incsspq,  0xae | (5<<8) | (0xf3<<16) | (1<<24)
+	qword _k_rdsspd,   0x1e | (1<<8) | (0xf3<<16) | (0<<24)
+	qword _k_rdsspq,   0x1e | (1<<8) | (0xf3<<16) | (1<<24)
+	qword _k_umonitor, 0xae | (6<<8) | (0xf3<<16) | (2<<24)
+	qword _k_umwait,   0xae | (6<<8) | (0xf2<<16) | (0<<24)
+	qword _k_tpause,   0xae | (6<<8) | (0x66<<16) | (0<<24)
+	qword _k_senduipi, 0xc7 | (6<<8) | (0xf3<<16) | (3<<24)
+	qword 0, 0
 
 // 1-op r/m16 0F op2 /reg_ext: op2 | (reg_ext<<8) | (is_store<<16)
 _sys_rm16_tbl:
-    qword _k_sldt, 0x00 | (0<<8) | (1<<16), _k_str,  0x00 | (1<<8) | (1<<16)
-    qword _k_lldt, 0x00 | (2<<8),           _k_ltr,  0x00 | (3<<8)
-    qword _k_verr, 0x00 | (4<<8),           _k_verw, 0x00 | (5<<8)
-    qword _k_smsw, 0x01 | (4<<8) | (1<<16), _k_lmsw, 0x01 | (6<<8)
-    qword 0, 0
+	qword _k_sldt, 0x00 | (0<<8) | (1<<16), _k_str,  0x00 | (1<<8) | (1<<16)
+	qword _k_lldt, 0x00 | (2<<8),           _k_ltr,  0x00 | (3<<8)
+	qword _k_verr, 0x00 | (4<<8),           _k_verw, 0x00 | (5<<8)
+	qword _k_smsw, 0x01 | (4<<8) | (1<<16), _k_lmsw, 0x01 | (6<<8)
+	qword 0, 0
 
 _sys_svm_tbl:
-    qword _k_vmrun, 0xd8, _k_vmload, 0xda, _k_vmsave, 0xdb, _k_skinit, 0xde, 0, 0
+	qword _k_vmrun, 0xd8, _k_vmload, 0xda, _k_vmsave, 0xdb, _k_skinit, 0xde, 0, 0
 
 // 1-op imm8: op_bytes[23:0] | (oplen<<24) | (flags<<28) [bit0=NO64, bit1=F3, bit2=MODRM_301]
 _sys_imm8_tbl:
-    qword _k_aam,    (1<<24) | 0xd4       | (1<<28)
-    qword _k_aad,    (1<<24) | 0xd5       | (1<<28)
-    qword _k_xabort, (2<<24) | 0xf8c6
-    qword _k_hreset, (3<<24) | 0x00f03a0f | (6<<28)
-    qword 0, 0
+	qword _k_aam,    (1<<24) | 0xd4       | (1<<28)
+	qword _k_aad,    (1<<24) | 0xd5       | (1<<28)
+	qword _k_xabort, (2<<24) | 0xf8c6
+	qword _k_hreset, (3<<24) | 0x00f03a0f | (6<<28)
+	qword 0, 0
 
 _bt_tbl:
-    qword _k_bt, 0, _k_bts, 1, _k_btr, 2, _k_btc, 3, 0, 0
+	qword _k_bt, 0, _k_bts, 1, _k_btr, 2, _k_btc, 3, 0, 0
 _cnt_tbl:
-    qword _k_popcnt, 0xb8, _k_tzcnt, 0xbc, _k_lzcnt, 0xbd, 0, 0
+	qword _k_popcnt, 0xb8, _k_tzcnt, 0xbc, _k_lzcnt, 0xbd, 0, 0
 _evex_mov_tbl:
-    qword _k_vmovdqu64, 0x6f | (0x7f<<8) | (2<<16) | (1<<20)
-    qword _k_vmovdqu32, 0x6f | (0x7f<<8) | (2<<16) | (0<<20)
-    qword _k_vmovdqa64, 0x6f | (0x7f<<8) | (1<<16) | (1<<20)
-    qword _k_vmovdqa32, 0x6f | (0x7f<<8) | (1<<16) | (0<<20)
-    qword _k_vmovups,   0x10 | (0x11<<8) | (0<<16) | (0<<20)
-    qword _k_vmovaps,   0x28 | (0x29<<8) | (0<<16) | (0<<20)
-    qword 0, 0
+	qword _k_vmovdqu64, 0x6f | (0x7f<<8) | (2<<16) | (1<<20)
+	qword _k_vmovdqu32, 0x6f | (0x7f<<8) | (2<<16) | (0<<20)
+	qword _k_vmovdqa64, 0x6f | (0x7f<<8) | (1<<16) | (1<<20)
+	qword _k_vmovdqa32, 0x6f | (0x7f<<8) | (1<<16) | (0<<20)
+	qword _k_vmovups,   0x10 | (0x11<<8) | (0<<16) | (0<<20)
+	qword _k_vmovaps,   0x28 | (0x29<<8) | (0<<16) | (0<<20)
+	qword 0, 0
 
 _alu_tbl:
-    qword _k_add, _k_or, _k_adc, _k_sbb, _k_and, _k_sub, _k_xor, _k_cmp
+	qword _k_add, _k_or, _k_adc, _k_sbb, _k_and, _k_sub, _k_xor, _k_cmp
 _bmi2_tbl:
-    qword _k_blsr, 1, _k_blsmsk, 2, _k_blsi, 3, 0, 0
+	qword _k_blsr, 1, _k_blsmsk, 2, _k_blsi, 3, 0, 0
 _bmi3_tbl:
-    // op | (pp<<8) | (map<<10) | (pat<<12)
-    qword _k_andn,  0xf2 | (0<<8) | (2<<10) | (0<<12)
-    qword _k_mulx,  0xf6 | (3<<8) | (2<<10) | (0<<12)
-    qword _k_pdep,  0xf5 | (3<<8) | (2<<10) | (0<<12)
-    qword _k_pext,  0xf5 | (2<<8) | (2<<10) | (0<<12)
-    qword _k_bextr, 0xf7 | (0<<8) | (2<<10) | (1<<12)
-    qword _k_bzhi,  0xf5 | (0<<8) | (2<<10) | (1<<12)
-    qword _k_shlx,  0xf7 | (1<<8) | (2<<10) | (1<<12)
-    qword _k_sarx,  0xf7 | (2<<8) | (2<<10) | (1<<12)
-    qword _k_shrx,  0xf7 | (3<<8) | (2<<10) | (1<<12)
-    qword _k_rorx,  0xf0 | (3<<8) | (3<<10) | (2<<12)
-    qword 0, 0
+	// op | (pp<<8) | (map<<10) | (pat<<12)
+	qword _k_andn,  0xf2 | (0<<8) | (2<<10) | (0<<12)
+	qword _k_mulx,  0xf6 | (3<<8) | (2<<10) | (0<<12)
+	qword _k_pdep,  0xf5 | (3<<8) | (2<<10) | (0<<12)
+	qword _k_pext,  0xf5 | (2<<8) | (2<<10) | (0<<12)
+	qword _k_bextr, 0xf7 | (0<<8) | (2<<10) | (1<<12)
+	qword _k_bzhi,  0xf5 | (0<<8) | (2<<10) | (1<<12)
+	qword _k_shlx,  0xf7 | (1<<8) | (2<<10) | (1<<12)
+	qword _k_sarx,  0xf7 | (2<<8) | (2<<10) | (1<<12)
+	qword _k_shrx,  0xf7 | (3<<8) | (2<<10) | (1<<12)
+	qword _k_rorx,  0xf0 | (3<<8) | (3<<10) | (2<<12)
+	qword 0, 0
 _wrss_tbl:
-    // op3 | (pfx<<8) | (req_sz<<16)
-    qword _k_movdiri, 0xf9 | (0<<8) | (0<<16)
-    qword _k_wrssd,   0xf6 | (0<<8) | (4<<16)
-    qword _k_wrssq,   0xf6 | (0<<8) | (8<<16)
-    qword _k_wrussd,  0xf5 | (0x66<<8) | (4<<16)
-    qword _k_wrussq,  0xf5 | (0x66<<8) | (8<<16)
-    qword 0, 0
-// 2-op reg / r/m: op_or_pfx | (kind<<8) | (reg_first<<12)
-//   kind: 0=cmpxchg/xadd, 1=adcx/adox, 2=ud0/ud1, 3=vmread/vmwrite, 4=arpl
+	// op3 | (pfx<<8) | (req_sz<<16)
+	qword _k_movdiri, 0xf9 | (0<<8) | (0<<16)
+	qword _k_wrssd,   0xf6 | (0<<8) | (4<<16)
+	qword _k_wrssq,   0xf6 | (0<<8) | (8<<16)
+	qword _k_wrussd,  0xf5 | (0x66<<8) | (4<<16)
+	qword _k_wrussq,  0xf5 | (0x66<<8) | (8<<16)
+	qword 0, 0
+	// 2-op reg / r/m: op_or_pfx | (kind<<8) | (reg_first<<12)
+	//   kind: 0=cmpxchg/xadd, 1=adcx/adox, 2=ud0/ud1, 3=vmread/vmwrite, 4=arpl
 _ext2_r_rm_tbl:
-    qword _k_cmpxchg, 0xb0 | (0<<8)
-    qword _k_xadd,    0xc0 | (0<<8)
-    qword _k_adcx,    0x66 | (1<<8) | (1<<12)
-    qword _k_adox,    0xf3 | (1<<8) | (1<<12)
-    qword _k_ud0,     0xff | (2<<8) | (1<<12)
-    qword _k_ud1,     0xb9 | (2<<8) | (1<<12)
-    qword _k_vmread,  0x78 | (3<<8)
-    qword _k_vmwrite, 0x79 | (3<<8) | (1<<12)
-    qword _k_arpl,    0x63 | (4<<8)
-    qword 0, 0
-// 2-op reg, mem: op_bytes[23:0] | (oplen<<24) | (kind<<28) | (pfx<<32) | (no64<<40)
-//   kind: 0=invpcid*, 1=movdir64b/enqcmd*, 2=bound, 3=lseg
+	qword _k_cmpxchg, 0xb0 | (0<<8)
+	qword _k_xadd,    0xc0 | (0<<8)
+	qword _k_adcx,    0x66 | (1<<8) | (1<<12)
+	qword _k_adox,    0xf3 | (1<<8) | (1<<12)
+	qword _k_ud0,     0xff | (2<<8) | (1<<12)
+	qword _k_ud1,     0xb9 | (2<<8) | (1<<12)
+	qword _k_vmread,  0x78 | (3<<8)
+	qword _k_vmwrite, 0x79 | (3<<8) | (1<<12)
+	qword _k_arpl,    0x63 | (4<<8)
+	qword 0, 0
+	// 2-op reg, mem: op_bytes[23:0] | (oplen<<24) | (kind<<28) | (pfx<<32) | (no64<<40)
+	//   kind: 0=invpcid*, 1=movdir64b/enqcmd*, 2=bound, 3=lseg
 _ext2_r_m_tbl:
-    qword _k_invept,    (3<<24) | 0x80380f | (0<<28) | (0x66<<32)
-    qword _k_invvpid,   (3<<24) | 0x81380f | (0<<28) | (0x66<<32)
-    qword _k_invpcid,   (3<<24) | 0x82380f | (0<<28) | (0x66<<32)
-    qword _k_movdir64b, (3<<24) | 0xf8380f | (1<<28) | (0x66<<32)
-    qword _k_enqcmd,    (3<<24) | 0xf8380f | (1<<28) | (0xf2<<32)
-    qword _k_enqcmds,   (3<<24) | 0xf8380f | (1<<28) | (0xf3<<32)
-    qword _k_bound,     (1<<24) | 0x62     | (2<<28) | (1<<40)
-    qword _k_lds,       (1<<24) | 0xc5     | (3<<28) | (1<<40)
-    qword _k_les,       (1<<24) | 0xc4     | (3<<28) | (1<<40)
-    qword _k_lss,       (2<<24) | 0xb20f   | (3<<28)
-    qword _k_lfs,       (2<<24) | 0xb40f   | (3<<28)
-    qword _k_lgs,       (2<<24) | 0xb50f   | (3<<28)
-    qword 0, 0
+	qword _k_invept,    (3<<24) | 0x80380f | (0<<28) | (0x66<<32)
+	qword _k_invvpid,   (3<<24) | 0x81380f | (0<<28) | (0x66<<32)
+	qword _k_invpcid,   (3<<24) | 0x82380f | (0<<28) | (0x66<<32)
+	qword _k_movdir64b, (3<<24) | 0xf8380f | (1<<28) | (0x66<<32)
+	qword _k_enqcmd,    (3<<24) | 0xf8380f | (1<<28) | (0xf2<<32)
+	qword _k_enqcmds,   (3<<24) | 0xf8380f | (1<<28) | (0xf3<<32)
+	qword _k_bound,     (1<<24) | 0x62     | (2<<28) | (1<<40)
+	qword _k_lds,       (1<<24) | 0xc5     | (3<<28) | (1<<40)
+	qword _k_les,       (1<<24) | 0xc4     | (3<<28) | (1<<40)
+	qword _k_lss,       (2<<24) | 0xb20f   | (3<<28)
+	qword _k_lfs,       (2<<24) | 0xb40f   | (3<<28)
+	qword _k_lgs,       (2<<24) | 0xb50f   | (3<<28)
+	qword 0, 0
 _ret16_tbl:
-    qword _k_ret, 0xc2, _k_retn, 0xc2, _k_retf, 0xca, 0, 0
+	qword _k_ret, 0xc2, _k_retn, 0xc2, _k_retf, 0xca, 0, 0
 _jc_tbl:
-    qword _k_jmp, 0, _k_ljmp, 2, _k_call, 1, _k_lcall, 3, 0, 0
-// op | (req_asz<<8) | (no64<<16) | (only64<<17)
+	qword _k_jmp, 0, _k_ljmp, 2, _k_call, 1, _k_lcall, 3, 0, 0
+	// op | (req_asz<<8) | (no64<<16) | (only64<<17)
 _loop_tbl:
-    qword _k_loop,   0xe2
-    qword _k_loope,  0xe1
-    qword _k_loopz,  0xe1
-    qword _k_loopne, 0xe0
-    qword _k_loopnz, 0xe0
-    qword _k_jcxz,   0xe3 | (16<<8) | (1<<16)
-    qword _k_jecxz,  0xe3 | (32<<8)
-    qword _k_jrcxz,  0xe3 | (64<<8) | (1<<17)
-    qword 0, 0
+	qword _k_loop,   0xe2
+	qword _k_loope,  0xe1
+	qword _k_loopz,  0xe1
+	qword _k_loopne, 0xe0
+	qword _k_loopnz, 0xe0
+	qword _k_jcxz,   0xe3 | (16<<8) | (1<<16)
+	qword _k_jecxz,  0xe3 | (32<<8)
+	qword _k_jrcxz,  0xe3 | (64<<8) | (1<<17)
+	qword 0, 0
 _shift_tbl:
-    qword _k_rol, 0, _k_ror, 1, _k_rcl, 2, _k_rcr, 3
-    qword _k_shl, 4, _k_sal, 4, _k_shr, 5, _k_sar, 7, 0, 0
+	qword _k_rol, 0, _k_ror, 1, _k_rcl, 2, _k_rcr, 3
+	qword _k_shl, 4, _k_sal, 4, _k_shr, 5, _k_sar, 7, 0, 0
 _grp3_tbl:
-    qword _k_not, 2, _k_neg, 3, _k_mul, 4, _k_imul, 5, _k_div, 6, _k_idiv, 7, 0, 0
+	qword _k_not, 2, _k_neg, 3, _k_mul, 4, _k_imul, 5, _k_div, 6, _k_idiv, 7, 0, 0
