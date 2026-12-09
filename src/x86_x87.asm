@@ -167,6 +167,8 @@ try_encode:
 				if a1 == 0 then
 					goto .unhandled
 				end
+				addr.near @t1, x87_0op_tbl
+				a1 += t1
 				a0 = s_mnem
 				invoke sys.streq
 				if r0 ~= 0 then
@@ -245,6 +247,8 @@ try_encode:
 					if a1 == 0 then
 						goto .unhandled
 					end
+					addr.near @t1, x87_1st_tbl
+					a1 += t1
 					a0 = s_mnem
 					invoke sys.streq
 					if r0 ~= 0 then
@@ -285,6 +289,8 @@ try_encode:
 				if a1 == 0 then
 					goto .unhandled
 				end
+				addr.near @t1, x87_mem_tbl
+				a1 += t1
 				a0 = s_mnem
 				invoke sys.streq
 				if r0 ~= 0 then
@@ -372,6 +378,8 @@ try_encode:
 			if a1 == 0 then
 				goto .unhandled
 			end
+			addr.near @t1, x87_2st_tbl
+			a1 += t1
 			a0 = s_mnem
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -482,11 +490,13 @@ disasm_x87:
 			t0 += a3                        // 0..63
 			t0 <<= 4                        // * 16 bytes per entry
 			addr.near @t1, x87_dis_mem_tbl
+			a2 = t1
 			t1 += t0
 			s_name = mem64[t1]
 			if s_name == 0 then
 				goto .dx_fail
 			end
+			s_name += a2
 			s_aux = mem64[t1 + 8]           // sz (0=unsized, 2/4/8/10)
 			a0 = s_dc
 			a1 = s_aux
@@ -518,6 +528,7 @@ disasm_x87:
 			t0 <<= 8
 			t0 |= s_op
 			addr.near @t1, x87_dis_fix_tbl
+			a3 = t1
 			.loop_fix:
 			a2 = mem64[t1]
 			if a2 == 0 then
@@ -525,6 +536,7 @@ disasm_x87:
 			end
 			if a2 == t0 then
 				a0 = mem64[t1 + 8]
+				a0 += a3
 				invoke sys.out_cstr
 				r0 = 1
 				goto .dx_ret
@@ -543,11 +555,13 @@ disasm_x87:
 			t0 += a3                        // 0..63
 			t0 <<= 4
 			addr.near @t1, x87_dis_reg_tbl
+			a2 = t1
 			t1 += t0
 			s_name = mem64[t1]
 			if s_name == 0 then
 				goto .dx_fail
 			end
+			s_name += a2
 			s_aux = mem64[t1 + 8]           // fmt: 1="st(i)", 2="st(0), st(i)", 3="st(i), st(0)"
 			s_mrm &= 7                      // sti (0..7)
 			a0 = s_name
@@ -691,105 +705,105 @@ s_fsave:   byte "fsave",0
 
 align 8
 x87_0op_tbl:
-	qword s_wait,    0x9b | (1<<24)
-	qword s_fwait,   0x9b | (1<<24)
-	qword s_fnop,    0xd0d9 | (2<<24)
-	qword s_fchs,    0xe0d9 | (2<<24)
-	qword s_fabs,    0xe1d9 | (2<<24)
-	qword s_ftst,    0xe4d9 | (2<<24)
-	qword s_fxam,    0xe5d9 | (2<<24)
-	qword s_fld1,    0xe8d9 | (2<<24)
-	qword s_fldl2t,  0xe9d9 | (2<<24)
-	qword s_fldl2e,  0xead9 | (2<<24)
-	qword s_fldpi,   0xebd9 | (2<<24)
-	qword s_fldlg2,  0xecd9 | (2<<24)
-	qword s_fldln2,  0xedd9 | (2<<24)
-	qword s_fldz,    0xeed9 | (2<<24)
-	qword s_f2xm1,   0xf0d9 | (2<<24)
-	qword s_fyl2x,   0xf1d9 | (2<<24)
-	qword s_fptan,   0xf2d9 | (2<<24)
-	qword s_fpatan,  0xf3d9 | (2<<24)
-	qword s_fxtract, 0xf4d9 | (2<<24)
-	qword s_fprem1,  0xf5d9 | (2<<24)
-	qword s_fdecstp, 0xf6d9 | (2<<24)
-	qword s_fincstp, 0xf7d9 | (2<<24)
-	qword s_fprem,   0xf8d9 | (2<<24)
-	qword s_fyl2xp1, 0xf9d9 | (2<<24)
-	qword s_fsqrt,   0xfad9 | (2<<24)
-	qword s_fsincos, 0xfbd9 | (2<<24)
-	qword s_frndint, 0xfcd9 | (2<<24)
-	qword s_fscale,  0xfdd9 | (2<<24)
-	qword s_fsin,    0xfed9 | (2<<24)
-	qword s_fcos,    0xffd9 | (2<<24)
-	qword s_fcompp,  0xd9de | (2<<24)
-	qword s_fucompp, 0xe9da | (2<<24)
-	qword s_fnclex,  0xe2db | (2<<24)
-	qword s_fclex,   0xe2db9b | (3<<24)
-	qword s_fninit,  0xe3db | (2<<24)
-	qword s_finit,   0xe3db9b | (3<<24)
+	qword s_wait - x87_0op_tbl,    0x9b | (1<<24)
+	qword s_fwait - x87_0op_tbl,   0x9b | (1<<24)
+	qword s_fnop - x87_0op_tbl,    0xd0d9 | (2<<24)
+	qword s_fchs - x87_0op_tbl,    0xe0d9 | (2<<24)
+	qword s_fabs - x87_0op_tbl,    0xe1d9 | (2<<24)
+	qword s_ftst - x87_0op_tbl,    0xe4d9 | (2<<24)
+	qword s_fxam - x87_0op_tbl,    0xe5d9 | (2<<24)
+	qword s_fld1 - x87_0op_tbl,    0xe8d9 | (2<<24)
+	qword s_fldl2t - x87_0op_tbl,  0xe9d9 | (2<<24)
+	qword s_fldl2e - x87_0op_tbl,  0xead9 | (2<<24)
+	qword s_fldpi - x87_0op_tbl,   0xebd9 | (2<<24)
+	qword s_fldlg2 - x87_0op_tbl,  0xecd9 | (2<<24)
+	qword s_fldln2 - x87_0op_tbl,  0xedd9 | (2<<24)
+	qword s_fldz - x87_0op_tbl,    0xeed9 | (2<<24)
+	qword s_f2xm1 - x87_0op_tbl,   0xf0d9 | (2<<24)
+	qword s_fyl2x - x87_0op_tbl,   0xf1d9 | (2<<24)
+	qword s_fptan - x87_0op_tbl,   0xf2d9 | (2<<24)
+	qword s_fpatan - x87_0op_tbl,  0xf3d9 | (2<<24)
+	qword s_fxtract - x87_0op_tbl, 0xf4d9 | (2<<24)
+	qword s_fprem1 - x87_0op_tbl,  0xf5d9 | (2<<24)
+	qword s_fdecstp - x87_0op_tbl, 0xf6d9 | (2<<24)
+	qword s_fincstp - x87_0op_tbl, 0xf7d9 | (2<<24)
+	qword s_fprem - x87_0op_tbl,   0xf8d9 | (2<<24)
+	qword s_fyl2xp1 - x87_0op_tbl, 0xf9d9 | (2<<24)
+	qword s_fsqrt - x87_0op_tbl,   0xfad9 | (2<<24)
+	qword s_fsincos - x87_0op_tbl, 0xfbd9 | (2<<24)
+	qword s_frndint - x87_0op_tbl, 0xfcd9 | (2<<24)
+	qword s_fscale - x87_0op_tbl,  0xfdd9 | (2<<24)
+	qword s_fsin - x87_0op_tbl,    0xfed9 | (2<<24)
+	qword s_fcos - x87_0op_tbl,    0xffd9 | (2<<24)
+	qword s_fcompp - x87_0op_tbl,  0xd9de | (2<<24)
+	qword s_fucompp - x87_0op_tbl, 0xe9da | (2<<24)
+	qword s_fnclex - x87_0op_tbl,  0xe2db | (2<<24)
+	qword s_fclex - x87_0op_tbl,   0xe2db9b | (3<<24)
+	qword s_fninit - x87_0op_tbl,  0xe3db | (2<<24)
+	qword s_finit - x87_0op_tbl,   0xe3db9b | (3<<24)
 	// Implicit-operand 0-op forms (st(1))
-	qword s_fxch,    0xc9d9 | (2<<24)
-	qword s_fcom,    0xd1d8 | (2<<24)
-	qword s_fcomp,   0xd9d8 | (2<<24)
-	qword s_fucom,   0xe1dd | (2<<24)
-	qword s_fucomp,  0xe9dd | (2<<24)
-	qword s_faddp,   0xc1de | (2<<24)
-	qword s_fmulp,   0xc9de | (2<<24)
-	qword s_fsubrp,  0xe1de | (2<<24)
-	qword s_fsubp,   0xe9de | (2<<24)
-	qword s_fdivrp,  0xf1de | (2<<24)
-	qword s_fdivp,   0xf9de | (2<<24)
+	qword s_fxch - x87_0op_tbl,    0xc9d9 | (2<<24)
+	qword s_fcom - x87_0op_tbl,    0xd1d8 | (2<<24)
+	qword s_fcomp - x87_0op_tbl,   0xd9d8 | (2<<24)
+	qword s_fucom - x87_0op_tbl,   0xe1dd | (2<<24)
+	qword s_fucomp - x87_0op_tbl,  0xe9dd | (2<<24)
+	qword s_faddp - x87_0op_tbl,   0xc1de | (2<<24)
+	qword s_fmulp - x87_0op_tbl,   0xc9de | (2<<24)
+	qword s_fsubrp - x87_0op_tbl,  0xe1de | (2<<24)
+	qword s_fsubp - x87_0op_tbl,   0xe9de | (2<<24)
+	qword s_fdivrp - x87_0op_tbl,  0xf1de | (2<<24)
+	qword s_fdivp - x87_0op_tbl,   0xf9de | (2<<24)
 	qword 0, 0
 
 x87_1st_tbl:
-	qword s_fld,     0xc0d9
-	qword s_fxch,    0xc8d9
-	qword s_fst,     0xd0dd
-	qword s_fstp,    0xd8dd
-	qword s_fcom,    0xd0d8
-	qword s_fcomp,   0xd8d8
-	qword s_fucom,   0xe0dd
-	qword s_fucomp,  0xe8dd
-	qword s_ffree,   0xc0dd
-	qword s_ffreep,  0xc0df
-	qword s_fcomi,   0xf0db
-	qword s_fcomip,  0xf0df
-	qword s_fucomi,  0xe8db
-	qword s_fucomip, 0xe8df
-	qword s_faddp,   0xc0de
-	qword s_fmulp,   0xc8de
-	qword s_fsubrp,  0xe0de
-	qword s_fsubp,   0xe8de
-	qword s_fdivrp,  0xf0de
-	qword s_fdivp,   0xf8de
+	qword s_fld - x87_1st_tbl,     0xc0d9
+	qword s_fxch - x87_1st_tbl,    0xc8d9
+	qword s_fst - x87_1st_tbl,     0xd0dd
+	qword s_fstp - x87_1st_tbl,    0xd8dd
+	qword s_fcom - x87_1st_tbl,    0xd0d8
+	qword s_fcomp - x87_1st_tbl,   0xd8d8
+	qword s_fucom - x87_1st_tbl,   0xe0dd
+	qword s_fucomp - x87_1st_tbl,  0xe8dd
+	qword s_ffree - x87_1st_tbl,   0xc0dd
+	qword s_ffreep - x87_1st_tbl,  0xc0df
+	qword s_fcomi - x87_1st_tbl,   0xf0db
+	qword s_fcomip - x87_1st_tbl,  0xf0df
+	qword s_fucomi - x87_1st_tbl,  0xe8db
+	qword s_fucomip - x87_1st_tbl, 0xe8df
+	qword s_faddp - x87_1st_tbl,   0xc0de
+	qword s_fmulp - x87_1st_tbl,   0xc8de
+	qword s_fsubrp - x87_1st_tbl,  0xe0de
+	qword s_fsubp - x87_1st_tbl,   0xe8de
+	qword s_fdivrp - x87_1st_tbl,  0xf0de
+	qword s_fdivp - x87_1st_tbl,   0xf8de
 	qword 0, 0
 
 x87_2st_tbl:
 	// name, st(0),st(i) enc, st(i),st(0) enc
-	qword s_fadd,     0xc0d8, 0xc0dc
-	qword s_fmul,     0xc8d8, 0xc8dc
-	qword s_fsub,     0xe0d8, 0xe8dc
-	qword s_fsubr,    0xe8d8, 0xe0dc
-	qword s_fdiv,     0xf0d8, 0xf8dc
-	qword s_fdivr,    0xf8d8, 0xf0dc
-	qword s_faddp,    0,      0xc0de
-	qword s_fmulp,    0,      0xc8de
-	qword s_fsubp,    0,      0xe8de
-	qword s_fsubrp,   0,      0xe0de
-	qword s_fdivp,    0,      0xf8de
-	qword s_fdivrp,   0,      0xf0de
-	qword s_fcomi,    0xf0db, 0
-	qword s_fcomip,   0xf0df, 0
-	qword s_fucomi,   0xe8db, 0
-	qword s_fucomip,  0xe8df, 0
-	qword s_fcmovb,   0xc0da, 0
-	qword s_fcmove,   0xc8da, 0
-	qword s_fcmovbe,  0xd0da, 0
-	qword s_fcmovu,   0xd8da, 0
-	qword s_fcmovnb,  0xc0db, 0
-	qword s_fcmovne,  0xc8db, 0
-	qword s_fcmovnbe, 0xd0db, 0
-	qword s_fcmovnu,  0xd8db, 0
+	qword s_fadd - x87_2st_tbl,     0xc0d8, 0xc0dc
+	qword s_fmul - x87_2st_tbl,     0xc8d8, 0xc8dc
+	qword s_fsub - x87_2st_tbl,     0xe0d8, 0xe8dc
+	qword s_fsubr - x87_2st_tbl,    0xe8d8, 0xe0dc
+	qword s_fdiv - x87_2st_tbl,     0xf0d8, 0xf8dc
+	qword s_fdivr - x87_2st_tbl,    0xf8d8, 0xf0dc
+	qword s_faddp - x87_2st_tbl,    0,      0xc0de
+	qword s_fmulp - x87_2st_tbl,    0,      0xc8de
+	qword s_fsubp - x87_2st_tbl,    0,      0xe8de
+	qword s_fsubrp - x87_2st_tbl,   0,      0xe0de
+	qword s_fdivp - x87_2st_tbl,    0,      0xf8de
+	qword s_fdivrp - x87_2st_tbl,   0,      0xf0de
+	qword s_fcomi - x87_2st_tbl,    0xf0db, 0
+	qword s_fcomip - x87_2st_tbl,   0xf0df, 0
+	qword s_fucomi - x87_2st_tbl,   0xe8db, 0
+	qword s_fucomip - x87_2st_tbl,  0xe8df, 0
+	qword s_fcmovb - x87_2st_tbl,   0xc0da, 0
+	qword s_fcmove - x87_2st_tbl,   0xc8da, 0
+	qword s_fcmovbe - x87_2st_tbl,  0xd0da, 0
+	qword s_fcmovu - x87_2st_tbl,   0xd8da, 0
+	qword s_fcmovnb - x87_2st_tbl,  0xc0db, 0
+	qword s_fcmovne - x87_2st_tbl,  0xc8db, 0
+	qword s_fcmovnbe - x87_2st_tbl, 0xd0db, 0
+	qword s_fcmovnu - x87_2st_tbl,  0xd8db, 0
 	qword 0, 0, 0
 
 X87_UNAMB = 1 << 24
@@ -797,163 +811,163 @@ X87_WAIT  = 1 << 8
 
 x87_mem_tbl:
 	// name, sz_req (0=unsized), op | wait | (ext<<16) | (X87_UNAMB if single size)
-	qword s_fld,     4,  0xd9 | (0<<16)
-	qword s_fld,     8,  0xdd | (0<<16)
-	qword s_fld,     10, 0xdb | (5<<16)
-	qword s_fst,     4,  0xd9 | (2<<16)
-	qword s_fst,     8,  0xdd | (2<<16)
-	qword s_fstp,    4,  0xd9 | (3<<16)
-	qword s_fstp,    8,  0xdd | (3<<16)
-	qword s_fstp,    10, 0xdb | (7<<16)
-	qword s_fbld,    10, 0xdf | (4<<16) | X87_UNAMB
-	qword s_fbstp,   10, 0xdf | (6<<16) | X87_UNAMB
-	qword s_fild,    2,  0xdf | (0<<16)
-	qword s_fild,    4,  0xdb | (0<<16)
-	qword s_fild,    8,  0xdf | (5<<16)
-	qword s_fist,    2,  0xdf | (2<<16)
-	qword s_fist,    4,  0xdb | (2<<16)
-	qword s_fistp,   2,  0xdf | (3<<16)
-	qword s_fistp,   4,  0xdb | (3<<16)
-	qword s_fistp,   8,  0xdf | (7<<16)
-	qword s_fisttp,  2,  0xdf | (1<<16)
-	qword s_fisttp,  4,  0xdb | (1<<16)
-	qword s_fisttp,  8,  0xdd | (1<<16)
+	qword s_fld - x87_mem_tbl,     4,  0xd9 | (0<<16)
+	qword s_fld - x87_mem_tbl,     8,  0xdd | (0<<16)
+	qword s_fld - x87_mem_tbl,     10, 0xdb | (5<<16)
+	qword s_fst - x87_mem_tbl,     4,  0xd9 | (2<<16)
+	qword s_fst - x87_mem_tbl,     8,  0xdd | (2<<16)
+	qword s_fstp - x87_mem_tbl,    4,  0xd9 | (3<<16)
+	qword s_fstp - x87_mem_tbl,    8,  0xdd | (3<<16)
+	qword s_fstp - x87_mem_tbl,    10, 0xdb | (7<<16)
+	qword s_fbld - x87_mem_tbl,    10, 0xdf | (4<<16) | X87_UNAMB
+	qword s_fbstp - x87_mem_tbl,   10, 0xdf | (6<<16) | X87_UNAMB
+	qword s_fild - x87_mem_tbl,    2,  0xdf | (0<<16)
+	qword s_fild - x87_mem_tbl,    4,  0xdb | (0<<16)
+	qword s_fild - x87_mem_tbl,    8,  0xdf | (5<<16)
+	qword s_fist - x87_mem_tbl,    2,  0xdf | (2<<16)
+	qword s_fist - x87_mem_tbl,    4,  0xdb | (2<<16)
+	qword s_fistp - x87_mem_tbl,   2,  0xdf | (3<<16)
+	qword s_fistp - x87_mem_tbl,   4,  0xdb | (3<<16)
+	qword s_fistp - x87_mem_tbl,   8,  0xdf | (7<<16)
+	qword s_fisttp - x87_mem_tbl,  2,  0xdf | (1<<16)
+	qword s_fisttp - x87_mem_tbl,  4,  0xdb | (1<<16)
+	qword s_fisttp - x87_mem_tbl,  8,  0xdd | (1<<16)
 	// FP arithmetic m32fp (D8) / m64fp (DC)
-	qword s_fadd,    4,  0xd8 | (0<<16)
-	qword s_fadd,    8,  0xdc | (0<<16)
-	qword s_fmul,    4,  0xd8 | (1<<16)
-	qword s_fmul,    8,  0xdc | (1<<16)
-	qword s_fcom,    4,  0xd8 | (2<<16)
-	qword s_fcom,    8,  0xdc | (2<<16)
-	qword s_fcomp,   4,  0xd8 | (3<<16)
-	qword s_fcomp,   8,  0xdc | (3<<16)
-	qword s_fsub,    4,  0xd8 | (4<<16)
-	qword s_fsub,    8,  0xdc | (4<<16)
-	qword s_fsubr,   4,  0xd8 | (5<<16)
-	qword s_fsubr,   8,  0xdc | (5<<16)
-	qword s_fdiv,    4,  0xd8 | (6<<16)
-	qword s_fdiv,    8,  0xdc | (6<<16)
-	qword s_fdivr,   4,  0xd8 | (7<<16)
-	qword s_fdivr,   8,  0xdc | (7<<16)
+	qword s_fadd - x87_mem_tbl,    4,  0xd8 | (0<<16)
+	qword s_fadd - x87_mem_tbl,    8,  0xdc | (0<<16)
+	qword s_fmul - x87_mem_tbl,    4,  0xd8 | (1<<16)
+	qword s_fmul - x87_mem_tbl,    8,  0xdc | (1<<16)
+	qword s_fcom - x87_mem_tbl,    4,  0xd8 | (2<<16)
+	qword s_fcom - x87_mem_tbl,    8,  0xdc | (2<<16)
+	qword s_fcomp - x87_mem_tbl,   4,  0xd8 | (3<<16)
+	qword s_fcomp - x87_mem_tbl,   8,  0xdc | (3<<16)
+	qword s_fsub - x87_mem_tbl,    4,  0xd8 | (4<<16)
+	qword s_fsub - x87_mem_tbl,    8,  0xdc | (4<<16)
+	qword s_fsubr - x87_mem_tbl,   4,  0xd8 | (5<<16)
+	qword s_fsubr - x87_mem_tbl,   8,  0xdc | (5<<16)
+	qword s_fdiv - x87_mem_tbl,    4,  0xd8 | (6<<16)
+	qword s_fdiv - x87_mem_tbl,    8,  0xdc | (6<<16)
+	qword s_fdivr - x87_mem_tbl,   4,  0xd8 | (7<<16)
+	qword s_fdivr - x87_mem_tbl,   8,  0xdc | (7<<16)
 	// Integer arithmetic m16int (DE) / m32int (DA)
-	qword s_fiadd,   2,  0xde | (0<<16)
-	qword s_fiadd,   4,  0xda | (0<<16)
-	qword s_fimul,   2,  0xde | (1<<16)
-	qword s_fimul,   4,  0xda | (1<<16)
-	qword s_ficom,   2,  0xde | (2<<16)
-	qword s_ficom,   4,  0xda | (2<<16)
-	qword s_ficomp,  2,  0xde | (3<<16)
-	qword s_ficomp,  4,  0xda | (3<<16)
-	qword s_fisub,   2,  0xde | (4<<16)
-	qword s_fisub,   4,  0xda | (4<<16)
-	qword s_fisubr,  2,  0xde | (5<<16)
-	qword s_fisubr,  4,  0xda | (5<<16)
-	qword s_fidiv,   2,  0xde | (6<<16)
-	qword s_fidiv,   4,  0xda | (6<<16)
-	qword s_fidivr,  2,  0xde | (7<<16)
-	qword s_fidivr,  4,  0xda | (7<<16)
+	qword s_fiadd - x87_mem_tbl,   2,  0xde | (0<<16)
+	qword s_fiadd - x87_mem_tbl,   4,  0xda | (0<<16)
+	qword s_fimul - x87_mem_tbl,   2,  0xde | (1<<16)
+	qword s_fimul - x87_mem_tbl,   4,  0xda | (1<<16)
+	qword s_ficom - x87_mem_tbl,   2,  0xde | (2<<16)
+	qword s_ficom - x87_mem_tbl,   4,  0xda | (2<<16)
+	qword s_ficomp - x87_mem_tbl,  2,  0xde | (3<<16)
+	qword s_ficomp - x87_mem_tbl,  4,  0xda | (3<<16)
+	qword s_fisub - x87_mem_tbl,   2,  0xde | (4<<16)
+	qword s_fisub - x87_mem_tbl,   4,  0xda | (4<<16)
+	qword s_fisubr - x87_mem_tbl,  2,  0xde | (5<<16)
+	qword s_fisubr - x87_mem_tbl,  4,  0xda | (5<<16)
+	qword s_fidiv - x87_mem_tbl,   2,  0xde | (6<<16)
+	qword s_fidiv - x87_mem_tbl,   4,  0xda | (6<<16)
+	qword s_fidivr - x87_mem_tbl,  2,  0xde | (7<<16)
+	qword s_fidivr - x87_mem_tbl,  4,  0xda | (7<<16)
 	// Control / environment / state
-	qword s_fldcw,   2,  0xd9 | (5<<16) | X87_UNAMB
-	qword s_fnstcw,  2,  0xd9 | (7<<16) | X87_UNAMB
-	qword s_fstcw,   2,  0xd9 | X87_WAIT | (7<<16) | X87_UNAMB
-	qword s_fnstsw,  2,  0xdd | (7<<16) | X87_UNAMB
-	qword s_fstsw,   2,  0xdd | X87_WAIT | (7<<16) | X87_UNAMB
-	qword s_fldenv,  0,  0xd9 | (4<<16)
-	qword s_fnstenv, 0,  0xd9 | (6<<16)
-	qword s_fstenv,  0,  0xd9 | X87_WAIT | (6<<16)
-	qword s_frstor,  0,  0xdd | (4<<16)
-	qword s_fnsave,  0,  0xdd | (6<<16)
-	qword s_fsave,   0,  0xdd | X87_WAIT | (6<<16)
+	qword s_fldcw - x87_mem_tbl,   2,  0xd9 | (5<<16) | X87_UNAMB
+	qword s_fnstcw - x87_mem_tbl,  2,  0xd9 | (7<<16) | X87_UNAMB
+	qword s_fstcw - x87_mem_tbl,   2,  0xd9 | X87_WAIT | (7<<16) | X87_UNAMB
+	qword s_fnstsw - x87_mem_tbl,  2,  0xdd | (7<<16) | X87_UNAMB
+	qword s_fstsw - x87_mem_tbl,   2,  0xdd | X87_WAIT | (7<<16) | X87_UNAMB
+	qword s_fldenv - x87_mem_tbl,  0,  0xd9 | (4<<16)
+	qword s_fnstenv - x87_mem_tbl, 0,  0xd9 | (6<<16)
+	qword s_fstenv - x87_mem_tbl,  0,  0xd9 | X87_WAIT | (6<<16)
+	qword s_frstor - x87_mem_tbl,  0,  0xdd | (4<<16)
+	qword s_fnsave - x87_mem_tbl,  0,  0xdd | (6<<16)
+	qword s_fsave - x87_mem_tbl,   0,  0xdd | X87_WAIT | (6<<16)
 	qword 0, 0, 0
 
 // Disassembler memory table: 64 entries = (op - 0xD8)*8 + ext -> (name, sz)
 x87_dis_mem_tbl:
 	// D8 /0..7 (m32fp)
-	qword s_fadd, 4,    s_fmul, 4,    s_fcom, 4,    s_fcomp, 4
-	qword s_fsub, 4,    s_fsubr, 4,   s_fdiv, 4,    s_fdivr, 4
+	qword s_fadd - x87_dis_mem_tbl, 4,    s_fmul - x87_dis_mem_tbl, 4,    s_fcom - x87_dis_mem_tbl, 4,    s_fcomp - x87_dis_mem_tbl, 4
+	qword s_fsub - x87_dis_mem_tbl, 4,    s_fsubr - x87_dis_mem_tbl, 4,   s_fdiv - x87_dis_mem_tbl, 4,    s_fdivr - x87_dis_mem_tbl, 4
 	// D9 /0..7
-	qword s_fld, 4,     0, 0,         s_fst, 4,     s_fstp, 4
-	qword s_fldenv, 0,  s_fldcw, 2,   s_fnstenv, 0, s_fnstcw, 2
+	qword s_fld - x87_dis_mem_tbl, 4,     0, 0,         s_fst - x87_dis_mem_tbl, 4,     s_fstp - x87_dis_mem_tbl, 4
+	qword s_fldenv - x87_dis_mem_tbl, 0,  s_fldcw - x87_dis_mem_tbl, 2,   s_fnstenv - x87_dis_mem_tbl, 0, s_fnstcw - x87_dis_mem_tbl, 2
 	// DA /0..7 (m32int)
-	qword s_fiadd, 4,   s_fimul, 4,   s_ficom, 4,   s_ficomp, 4
-	qword s_fisub, 4,   s_fisubr, 4,  s_fidiv, 4,   s_fidivr, 4
+	qword s_fiadd - x87_dis_mem_tbl, 4,   s_fimul - x87_dis_mem_tbl, 4,   s_ficom - x87_dis_mem_tbl, 4,   s_ficomp - x87_dis_mem_tbl, 4
+	qword s_fisub - x87_dis_mem_tbl, 4,   s_fisubr - x87_dis_mem_tbl, 4,  s_fidiv - x87_dis_mem_tbl, 4,   s_fidivr - x87_dis_mem_tbl, 4
 	// DB /0..7
-	qword s_fild, 4,    s_fisttp, 4,  s_fist, 4,    s_fistp, 4
-	qword 0, 0,         s_fld, 10,    0, 0,         s_fstp, 10
+	qword s_fild - x87_dis_mem_tbl, 4,    s_fisttp - x87_dis_mem_tbl, 4,  s_fist - x87_dis_mem_tbl, 4,    s_fistp - x87_dis_mem_tbl, 4
+	qword 0, 0,         s_fld - x87_dis_mem_tbl, 10,    0, 0,         s_fstp - x87_dis_mem_tbl, 10
 	// DC /0..7 (m64fp)
-	qword s_fadd, 8,    s_fmul, 8,    s_fcom, 8,    s_fcomp, 8
-	qword s_fsub, 8,    s_fsubr, 8,   s_fdiv, 8,    s_fdivr, 8
+	qword s_fadd - x87_dis_mem_tbl, 8,    s_fmul - x87_dis_mem_tbl, 8,    s_fcom - x87_dis_mem_tbl, 8,    s_fcomp - x87_dis_mem_tbl, 8
+	qword s_fsub - x87_dis_mem_tbl, 8,    s_fsubr - x87_dis_mem_tbl, 8,   s_fdiv - x87_dis_mem_tbl, 8,    s_fdivr - x87_dis_mem_tbl, 8
 	// DD /0..7
-	qword s_fld, 8,     s_fisttp, 8,  s_fst, 8,     s_fstp, 8
-	qword s_frstor, 0,  0, 0,         s_fnsave, 0,  s_fnstsw, 2
+	qword s_fld - x87_dis_mem_tbl, 8,     s_fisttp - x87_dis_mem_tbl, 8,  s_fst - x87_dis_mem_tbl, 8,     s_fstp - x87_dis_mem_tbl, 8
+	qword s_frstor - x87_dis_mem_tbl, 0,  0, 0,         s_fnsave - x87_dis_mem_tbl, 0,  s_fnstsw - x87_dis_mem_tbl, 2
 	// DE /0..7 (m16int)
-	qword s_fiadd, 2,   s_fimul, 2,   s_ficom, 2,   s_ficomp, 2
-	qword s_fisub, 2,   s_fisubr, 2,  s_fidiv, 2,   s_fidivr, 2
+	qword s_fiadd - x87_dis_mem_tbl, 2,   s_fimul - x87_dis_mem_tbl, 2,   s_ficom - x87_dis_mem_tbl, 2,   s_ficomp - x87_dis_mem_tbl, 2
+	qword s_fisub - x87_dis_mem_tbl, 2,   s_fisubr - x87_dis_mem_tbl, 2,  s_fidiv - x87_dis_mem_tbl, 2,   s_fidivr - x87_dis_mem_tbl, 2
 	// DF /0..7
-	qword s_fild, 2,    s_fisttp, 2,  s_fist, 2,    s_fistp, 2
-	qword s_fbld, 10,   s_fild, 8,    s_fbstp, 10,  s_fistp, 8
+	qword s_fild - x87_dis_mem_tbl, 2,    s_fisttp - x87_dis_mem_tbl, 2,  s_fist - x87_dis_mem_tbl, 2,    s_fistp - x87_dis_mem_tbl, 2
+	qword s_fbld - x87_dis_mem_tbl, 10,   s_fild - x87_dis_mem_tbl, 8,    s_fbstp - x87_dis_mem_tbl, 10,  s_fistp - x87_dis_mem_tbl, 8
 
 // Disassembler exact 2-byte fixed reg-form table: (op | (modrm<<8), cstr*)
 x87_dis_fix_tbl:
-	qword 0xd0d9, s_fnop
-	qword 0xe0d9, s_fchs
-	qword 0xe1d9, s_fabs
-	qword 0xe4d9, s_ftst
-	qword 0xe5d9, s_fxam
-	qword 0xe8d9, s_fld1
-	qword 0xe9d9, s_fldl2t
-	qword 0xead9, s_fldl2e
-	qword 0xebd9, s_fldpi
-	qword 0xecd9, s_fldlg2
-	qword 0xedd9, s_fldln2
-	qword 0xeed9, s_fldz
-	qword 0xf0d9, s_f2xm1
-	qword 0xf1d9, s_fyl2x
-	qword 0xf2d9, s_fptan
-	qword 0xf3d9, s_fpatan
-	qword 0xf4d9, s_fxtract
-	qword 0xf5d9, s_fprem1
-	qword 0xf6d9, s_fdecstp
-	qword 0xf7d9, s_fincstp
-	qword 0xf8d9, s_fprem
-	qword 0xf9d9, s_fyl2xp1
-	qword 0xfad9, s_fsqrt
-	qword 0xfbd9, s_fsincos
-	qword 0xfcd9, s_frndint
-	qword 0xfdd9, s_fscale
-	qword 0xfed9, s_fsin
-	qword 0xffd9, s_fcos
-	qword 0xe9da, s_fucompp
-	qword 0xe2db, s_fnclex
-	qword 0xe3db, s_fninit
-	qword 0xd9de, s_fcompp
-	qword 0xe0df, s_fnstsw_ax
+	qword 0xd0d9, s_fnop - x87_dis_fix_tbl
+	qword 0xe0d9, s_fchs - x87_dis_fix_tbl
+	qword 0xe1d9, s_fabs - x87_dis_fix_tbl
+	qword 0xe4d9, s_ftst - x87_dis_fix_tbl
+	qword 0xe5d9, s_fxam - x87_dis_fix_tbl
+	qword 0xe8d9, s_fld1 - x87_dis_fix_tbl
+	qword 0xe9d9, s_fldl2t - x87_dis_fix_tbl
+	qword 0xead9, s_fldl2e - x87_dis_fix_tbl
+	qword 0xebd9, s_fldpi - x87_dis_fix_tbl
+	qword 0xecd9, s_fldlg2 - x87_dis_fix_tbl
+	qword 0xedd9, s_fldln2 - x87_dis_fix_tbl
+	qword 0xeed9, s_fldz - x87_dis_fix_tbl
+	qword 0xf0d9, s_f2xm1 - x87_dis_fix_tbl
+	qword 0xf1d9, s_fyl2x - x87_dis_fix_tbl
+	qword 0xf2d9, s_fptan - x87_dis_fix_tbl
+	qword 0xf3d9, s_fpatan - x87_dis_fix_tbl
+	qword 0xf4d9, s_fxtract - x87_dis_fix_tbl
+	qword 0xf5d9, s_fprem1 - x87_dis_fix_tbl
+	qword 0xf6d9, s_fdecstp - x87_dis_fix_tbl
+	qword 0xf7d9, s_fincstp - x87_dis_fix_tbl
+	qword 0xf8d9, s_fprem - x87_dis_fix_tbl
+	qword 0xf9d9, s_fyl2xp1 - x87_dis_fix_tbl
+	qword 0xfad9, s_fsqrt - x87_dis_fix_tbl
+	qword 0xfbd9, s_fsincos - x87_dis_fix_tbl
+	qword 0xfcd9, s_frndint - x87_dis_fix_tbl
+	qword 0xfdd9, s_fscale - x87_dis_fix_tbl
+	qword 0xfed9, s_fsin - x87_dis_fix_tbl
+	qword 0xffd9, s_fcos - x87_dis_fix_tbl
+	qword 0xe9da, s_fucompp - x87_dis_fix_tbl
+	qword 0xe2db, s_fnclex - x87_dis_fix_tbl
+	qword 0xe3db, s_fninit - x87_dis_fix_tbl
+	qword 0xd9de, s_fcompp - x87_dis_fix_tbl
+	qword 0xe0df, s_fnstsw_ax - x87_dis_fix_tbl
 	qword 0, 0
 
 // Disassembler register-group table: 64 entries = (op - 0xD8)*8 + ((modrm>>3)&7)
 // fmt: 1="st(i)", 2="st(0), st(i)", 3="st(i), st(0)"
 x87_dis_reg_tbl:
 	// D8 C0..FF
-	qword s_fadd, 2,    s_fmul, 2,    s_fcom, 1,    s_fcomp, 1
-	qword s_fsub, 2,    s_fsubr, 2,   s_fdiv, 2,    s_fdivr, 2
+	qword s_fadd - x87_dis_reg_tbl, 2,    s_fmul - x87_dis_reg_tbl, 2,    s_fcom - x87_dis_reg_tbl, 1,    s_fcomp - x87_dis_reg_tbl, 1
+	qword s_fsub - x87_dis_reg_tbl, 2,    s_fsubr - x87_dis_reg_tbl, 2,   s_fdiv - x87_dis_reg_tbl, 2,    s_fdivr - x87_dis_reg_tbl, 2
 	// D9 C0..FF (C0=fld, C8=fxch; D0..FF handled in fix_tbl)
-	qword s_fld, 1,     s_fxch, 1,    0, 0,         0, 0
+	qword s_fld - x87_dis_reg_tbl, 1,     s_fxch - x87_dis_reg_tbl, 1,    0, 0,         0, 0
 	qword 0, 0,         0, 0,         0, 0,         0, 0
 	// DA C0..FF (fcmovb/e/be/u)
-	qword s_fcmovb, 2,  s_fcmove, 2,  s_fcmovbe, 2, s_fcmovu, 2
+	qword s_fcmovb - x87_dis_reg_tbl, 2,  s_fcmove - x87_dis_reg_tbl, 2,  s_fcmovbe - x87_dis_reg_tbl, 2, s_fcmovu - x87_dis_reg_tbl, 2
 	qword 0, 0,         0, 0,         0, 0,         0, 0
 	// DB C0..FF (fcmovnb/ne/nbe/nu, fucomi, fcomi)
-	qword s_fcmovnb, 2, s_fcmovne, 2, s_fcmovnbe, 2, s_fcmovnu, 2
-	qword 0, 0,         s_fucomi, 2,  s_fcomi, 2,   0, 0
+	qword s_fcmovnb - x87_dis_reg_tbl, 2, s_fcmovne - x87_dis_reg_tbl, 2, s_fcmovnbe - x87_dis_reg_tbl, 2, s_fcmovnu - x87_dis_reg_tbl, 2
+	qword 0, 0,         s_fucomi - x87_dis_reg_tbl, 2,  s_fcomi - x87_dis_reg_tbl, 2,   0, 0
 	// DC C0..FF (reversed sub/subr/div/divr!)
-	qword s_fadd, 3,    s_fmul, 3,    0, 0,         0, 0
-	qword s_fsubr, 3,   s_fsub, 3,    s_fdivr, 3,   s_fdiv, 3
+	qword s_fadd - x87_dis_reg_tbl, 3,    s_fmul - x87_dis_reg_tbl, 3,    0, 0,         0, 0
+	qword s_fsubr - x87_dis_reg_tbl, 3,   s_fsub - x87_dis_reg_tbl, 3,    s_fdivr - x87_dis_reg_tbl, 3,   s_fdiv - x87_dis_reg_tbl, 3
 	// DD C0..FF (ffree, fst, fstp, fucom, fucomp)
-	qword s_ffree, 1,   0, 0,         s_fst, 1,     s_fstp, 1
-	qword s_fucom, 1,   s_fucomp, 1,  0, 0,         0, 0
+	qword s_ffree - x87_dis_reg_tbl, 1,   0, 0,         s_fst - x87_dis_reg_tbl, 1,     s_fstp - x87_dis_reg_tbl, 1
+	qword s_fucom - x87_dis_reg_tbl, 1,   s_fucomp - x87_dis_reg_tbl, 1,  0, 0,         0, 0
 	// DE C0..FF (faddp, fmulp, fsubrp, fsubp, fdivrp, fdivp)
-	qword s_faddp, 3,   s_fmulp, 3,   0, 0,         0, 0
-	qword s_fsubrp, 3,  s_fsubp, 3,   s_fdivrp, 3,  s_fdivp, 3
+	qword s_faddp - x87_dis_reg_tbl, 3,   s_fmulp - x87_dis_reg_tbl, 3,   0, 0,         0, 0
+	qword s_fsubrp - x87_dis_reg_tbl, 3,  s_fsubp - x87_dis_reg_tbl, 3,   s_fdivrp - x87_dis_reg_tbl, 3,  s_fdivp - x87_dis_reg_tbl, 3
 	// DF C0..FF (ffreep, fucomip, fcomip)
-	qword s_ffreep, 1,  0, 0,         0, 0,         0, 0
-	qword 0, 0,         s_fucomip, 2, s_fcomip, 2,  0, 0
+	qword s_ffreep - x87_dis_reg_tbl, 1,  0, 0,         0, 0,         0, 0
+	qword 0, 0,         s_fucomip - x87_dis_reg_tbl, 2, s_fcomip - x87_dis_reg_tbl, 2,  0, 0

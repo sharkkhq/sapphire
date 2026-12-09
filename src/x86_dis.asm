@@ -224,25 +224,30 @@ gp_name:
 			if has_rex ~= 0 then
 				addr.near @tbl, t_gp8_r
 				res = mem64[tbl + idx * 8]
+				res += tbl
 				ret
 			end
 			idx &= 7
 			addr.near @tbl, t_gp8_nr
 			res = mem64[tbl + idx * 8]
+			res += tbl
 			ret
 		end
 		if sz == 2 then
 			addr.near @tbl, t_gp16
 			res = mem64[tbl + idx * 8]
+			res += tbl
 			ret
 		end
 		if sz == 4 then
 			addr.near @tbl, t_gp32
 			res = mem64[tbl + idx * 8]
+			res += tbl
 			ret
 		end
 		addr.near @tbl, t_gp64
 		res = mem64[tbl + idx * 8]
+		res += tbl
 		ret
 	end
 
@@ -562,6 +567,7 @@ decode_modrm_str:
 				t0 -= 1
 				addr.near @t1, t_sreg_names
 				a0 = mem64[t1 + t0 * 8]
+				a0 += t1
 				invoke sys.out_cstr
 				a0 = ':'
 				invoke sys.out_push_byte
@@ -590,6 +596,7 @@ decode_modrm_str:
 				end
 				addr.near @a4, t_rm16_names
 				a0 = mem64[a4 + t1 * 8]
+				a0 += a4
 				invoke sys.out_cstr
 				t0 = mem64[stack + frame.f_mod]
 				if t0 == 1 then
@@ -894,6 +901,7 @@ emit_moffs_mem:
 				t0 -= 1
 				addr.near @t1, t_sreg_names
 				a0 = mem64[t1 + t0 * 8]
+				a0 += t1
 				invoke sys.out_cstr
 				a0 = ':'
 				invoke sys.out_push_byte
@@ -1072,11 +1080,12 @@ disasm_zop_tbl:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let s_dc @ abi.s0, s_osz @ abi.s1, s_ent @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let s_dc @ abi.s0, s_osz @ abi.s1, s_ent @ abi.s2, s_base @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			s_dc = a0
 			s_osz = a2
 			s_ent = a3
+			s_base = a3
 			.lp:
 			t0 = mem64[s_ent]
 			if t0 <s 0 then
@@ -1143,7 +1152,7 @@ disasm_zop_tbl:
 					t1 &= 0x800
 					if t1 ~= 0 then
 						addr.near @a0, t_s_iretq
-						goto .emit
+						goto .emit_ptr
 					end
 					goto .b16
 			end
@@ -1171,6 +1180,8 @@ disasm_zop_tbl:
 				end
 			end
 			.emit:
+			a0 += s_base
+			.emit_ptr:
 			invoke sys.out_cstr
 			r0 = 1
 			.ret:
@@ -1183,6 +1194,7 @@ disasm_m2_tbl:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		a4 = a3
 		.lp:
 		t0 = mem64[a3]
 		if t0 <s 0 then
@@ -1206,6 +1218,8 @@ disasm_m2_tbl:
 				ret
 			end
 		end
+		a1 = mem64[a3 + 8]
+		a1 += a4
 		// Decode rm_sz (bits 8..9) and reg_sz (bits 10..11): 0=osz, 1=1, 2=2, 3=4
 		a4 = t0
 		a4 >>= 8
@@ -1232,7 +1246,6 @@ disasm_m2_tbl:
 		t0 &= 0x1f0000
 		a2 = t0
 		a2 |= a4
-		a1 = mem64[a3 + 8]
 		tail_invoke emit_modrm_2op
 	end
 
@@ -1775,6 +1788,8 @@ disasm_vex:
 			.vbmi_hit:
 			s_tmp = t1                  // bit 10 = order (0: r,v,rm; 1: r,rm,v)
 			t0 = mem64[a4 + 8]
+			addr.near @t1, t_vex_bmi_tbl
+			t0 += t1
 			mem64[stack + frame.f_b] = t0
 			a0 = s_dc
 			a1 = s_sz
@@ -1901,6 +1916,7 @@ disasm_0f:
 				a4 &= 15
 				addr.near @a5, t_cc_names
 				a0 = mem64[a5 + a4 * 8]
+				a0 += a5
 				invoke sys.out_cstr
 				a0 = 32
 				invoke sys.out_push_byte
@@ -1949,6 +1965,7 @@ disasm_0f:
 				a4 &= 15
 				addr.near @a5, t_cc_names
 				a0 = mem64[a5 + a4 * 8]
+				a0 += a5
 				invoke sys.out_cstr
 				addr.near @a0, t_s_near_sp
 				invoke sys.out_cstr
@@ -1975,6 +1992,7 @@ disasm_0f:
 				a4 &= 15
 				addr.near @a5, t_cc_names
 				a0 = mem64[a5 + a4 * 8]
+				a0 += a5
 				invoke sys.out_cstr
 				a0 = 32
 				invoke sys.out_push_byte
@@ -2028,6 +2046,7 @@ disasm_0f:
 					end
 					addr.near @a4, t_0f00_names
 					a1 = mem64[a4 + t1 * 8]
+					a1 += a4
 					a0 = s_dc
 					invoke emit_modrm_1op
 					goto .ret
@@ -2065,6 +2084,8 @@ disasm_0f:
 								a4 += 1
 								mem64[s_dc + DC_POS] = a4
 								a0 = mem64[a5 + 8]
+								addr.near @t1, t_0f01_f3_tbl
+								a0 += t1
 								invoke sys.out_cstr
 								goto .ok
 							end
@@ -2096,6 +2117,8 @@ disasm_0f:
 						a4 += 1
 						mem64[s_dc + DC_POS] = a4
 						a0 = mem64[a5 + 8]
+						addr.near @t1, t_0f01_fix_tbl
+						a0 += t1
 						invoke sys.out_cstr
 						goto .ok
 					end
@@ -2136,6 +2159,7 @@ disasm_0f:
 					end
 					addr.near @a4, t_0f01_names
 					a1 = mem64[a4 + t1 * 8]
+					a1 += a4
 					a0 = s_dc
 					a2 = 0
 					a3 = 0
@@ -2601,6 +2625,7 @@ disasm_0f:
 					a4 >>= 3
 					addr.near @a5, t_bt_names
 					a1 = mem64[a5 + a4 * 8]
+					a1 += a5
 					a2 = s_osz
 					a2 <<= 8
 					a2 |= s_osz
@@ -2683,6 +2708,7 @@ disasm_0f:
 									end
 									addr.near @a4, t_fsgs_names
 									a0 = mem64[a4 + t1 * 8]
+									a0 += a4
 									invoke sys.out_cstr
 									a0 = 4
 									a1 = s_pfx
@@ -2806,6 +2832,7 @@ disasm_0f:
 								if a1 == 0 then
 									goto .e_simd
 								end
+								a1 += a4
 							end
 						end
 					end
@@ -2854,6 +2881,7 @@ disasm_0f:
 					s_tmp -= 4
 					addr.near @a5, t_bt_names
 					a0 = mem64[a5 + s_tmp * 8]
+					a0 += a5
 					invoke sys.out_cstr
 					a0 = mem64[stack + frame.f_a]
 					invoke sys.out_cstr
@@ -3008,6 +3036,7 @@ disasm_0f:
 					if a1 == 0 then
 						goto .e_simd
 					end
+					a1 += a4
 					a0 = s_dc
 					a2 = 0
 					a3 = 0
@@ -3128,6 +3157,7 @@ disasm_1byte_lo:
 						end
 						addr.near @a5, t_alu_names
 						a1 = mem64[a5 + s_tmp * 8]
+						a1 += a5
 						a0 = s_dc
 						invoke emit_modrm_2op
 						goto .ret
@@ -3150,6 +3180,7 @@ disasm_1byte_lo:
 					mem64[stack + frame.f_b] = r0
 					addr.near @a5, t_alu_names
 					a0 = mem64[a5 + s_tmp * 8]
+					a0 += a5
 					invoke sys.out_cstr
 					s_tmp = mem64[stack + frame.f_a]
 					a0 = s_tmp
@@ -3192,6 +3223,7 @@ disasm_1byte_lo:
 					invoke sys.out_cstr
 					addr.near @a4, t_sreg_names
 					a0 = mem64[a4 + s_tmp * 8]
+					a0 += a4
 					invoke sys.out_cstr
 					goto .ok
 				end
@@ -3263,6 +3295,7 @@ disasm_1byte_lo:
 				a4 &= 15
 				addr.near @a5, t_cc_names
 				a0 = mem64[a5 + a4 * 8]
+				a0 += a5
 				invoke sys.out_cstr
 				addr.near @a0, t_s_short_sp
 				invoke sys.out_cstr
@@ -3408,6 +3441,7 @@ disasm_1byte_lo:
 					a4 &= 7
 					addr.near @a5, t_alu_names
 					a0 = mem64[a5 + a4 * 8]
+					a0 += a5
 					invoke sys.out_cstr
 					a0 = mem64[stack + frame.f_b]
 					invoke sys.out_cstr
@@ -3461,6 +3495,7 @@ disasm_1byte_lo:
 					invoke sys.out_cstr
 					addr.near @a4, t_sreg_names
 					a0 = mem64[a4 + s_tmp * 8]
+					a0 += a4
 					invoke sys.out_cstr
 					goto .ok
 				when 0x8e then
@@ -3497,6 +3532,7 @@ disasm_1byte_lo:
 					invoke sys.out_cstr
 					addr.near @a4, t_sreg_names
 					a0 = mem64[a4 + s_tmp * 8]
+					a0 += a4
 					invoke sys.out_cstr
 					addr.near @a0, t_s_cm
 					invoke sys.out_cstr
@@ -3786,6 +3822,7 @@ disasm_1byte_hi:
 					mem64[stack + frame.f_a] = a2
 					addr.near @a4, t_sh_names
 					a0 = mem64[a4 + a1 * 8]
+					a0 += a4
 					invoke sys.out_cstr
 					a0 = mem64[stack + frame.f_a]
 					invoke sys.out_cstr
@@ -4201,6 +4238,7 @@ disasm_1byte_hi:
 					end
 					addr.near @a4, t_g3_names
 					a0 = mem64[a4 + s_tmp * 8]
+					a0 += a4
 					invoke sys.out_cstr
 					a0 = mem64[stack + frame.f_a]
 					invoke sys.out_cstr
@@ -5122,24 +5160,24 @@ t_s_stui:         byte "stui",0
 t_s_senduipi_sp:  byte "senduipi ",0
 align 8
 t_0f01_fix_tbl:
-	qword 0xc1, t_s_vmcall,   0xc2, t_s_vmlaunch, 0xc3, t_s_vmresume, 0xc4, t_s_vmxoff
-	qword 0xc8, t_s_monitor,  0xc9, t_s_mwait,    0xca, t_s_clac,     0xcb, t_s_stac
-	qword 0xd0, t_s_xgetbv,   0xd1, t_s_xsetbv,   0xd4, t_s_vmfunc,   0xd5, t_s_xend
-	qword 0xd6, t_s_xtest,    0xd8, t_s_vmrun,    0xd9, t_s_vmmcall,  0xda, t_s_vmload
-	qword 0xdb, t_s_vmsave,   0xdc, t_s_stgi,     0xdd, t_s_clgi,     0xde, t_s_skinit
-	qword 0xdf, t_s_invlpga,  0xe8, t_s_serialize,0xee, t_s_rdpkru,   0xef, t_s_wrpkru
-	qword 0xf8, t_s_swapgs,   0xf9, t_s_rdtscp,   0xfa, t_s_monitorx, 0xfb, t_s_mwaitx
-	qword 0xfc, t_s_clzero,   0xfd, t_s_rdpru,    0xfe, t_s_invlpgb,  0xff, t_s_tlbsync
+	qword 0xc1, t_s_vmcall - t_0f01_fix_tbl,   0xc2, t_s_vmlaunch - t_0f01_fix_tbl, 0xc3, t_s_vmresume - t_0f01_fix_tbl, 0xc4, t_s_vmxoff - t_0f01_fix_tbl
+	qword 0xc8, t_s_monitor - t_0f01_fix_tbl,  0xc9, t_s_mwait - t_0f01_fix_tbl,    0xca, t_s_clac - t_0f01_fix_tbl,     0xcb, t_s_stac - t_0f01_fix_tbl
+	qword 0xd0, t_s_xgetbv - t_0f01_fix_tbl,   0xd1, t_s_xsetbv - t_0f01_fix_tbl,   0xd4, t_s_vmfunc - t_0f01_fix_tbl,   0xd5, t_s_xend - t_0f01_fix_tbl
+	qword 0xd6, t_s_xtest - t_0f01_fix_tbl,    0xd8, t_s_vmrun - t_0f01_fix_tbl,    0xd9, t_s_vmmcall - t_0f01_fix_tbl,  0xda, t_s_vmload - t_0f01_fix_tbl
+	qword 0xdb, t_s_vmsave - t_0f01_fix_tbl,   0xdc, t_s_stgi - t_0f01_fix_tbl,     0xdd, t_s_clgi - t_0f01_fix_tbl,     0xde, t_s_skinit - t_0f01_fix_tbl
+	qword 0xdf, t_s_invlpga - t_0f01_fix_tbl,  0xe8, t_s_serialize - t_0f01_fix_tbl,0xee, t_s_rdpkru - t_0f01_fix_tbl,   0xef, t_s_wrpkru - t_0f01_fix_tbl
+	qword 0xf8, t_s_swapgs - t_0f01_fix_tbl,   0xf9, t_s_rdtscp - t_0f01_fix_tbl,   0xfa, t_s_monitorx - t_0f01_fix_tbl, 0xfb, t_s_mwaitx - t_0f01_fix_tbl
+	qword 0xfc, t_s_clzero - t_0f01_fix_tbl,   0xfd, t_s_rdpru - t_0f01_fix_tbl,    0xfe, t_s_invlpgb - t_0f01_fix_tbl,  0xff, t_s_tlbsync - t_0f01_fix_tbl
 	qword 0, 0
-t_g3_names:    qword 0,0,t_s_not_sp,t_s_neg_sp,t_s_mul_sp,t_s_imul_sp,t_s_div_sp,t_s_idiv_sp
-t_bt_names:    qword t_bt_0,t_bt_1,t_bt_2,t_bt_3
-t_0f00_names:  qword t_0f00_0,t_0f00_1,t_0f00_2,t_0f00_3,t_0f00_4,t_0f00_5
-t_0f01_names:  qword t_0f01_0,t_0f01_1,t_0f01_2,t_0f01_3,0,0,0,t_0f01_7
-t_fsgs_names:  qword t_fg_0,t_fg_1,t_fg_2,t_fg_3
-t_0fae_names:  qword t_ae_0,t_ae_1,0,0,t_ae_4,t_ae_5,t_ae_6,0
-t_0fae64_names: qword t_ae64_0,t_ae64_1,0,0,t_ae64_4,t_ae64_5,t_ae64_6,0
-t_0fc7_names:  qword 0,0,0,t_c7_3,t_c7_4,t_c7_5,0,0
-t_0fc764_names: qword 0,0,0,t_c764_3,t_c764_4,t_c764_5,0,0
+t_g3_names:    qword 0,0,t_s_not_sp - t_g3_names,t_s_neg_sp - t_g3_names,t_s_mul_sp - t_g3_names,t_s_imul_sp - t_g3_names,t_s_div_sp - t_g3_names,t_s_idiv_sp - t_g3_names
+t_bt_names:    qword t_bt_0 - t_bt_names,t_bt_1 - t_bt_names,t_bt_2 - t_bt_names,t_bt_3 - t_bt_names
+t_0f00_names:  qword t_0f00_0 - t_0f00_names,t_0f00_1 - t_0f00_names,t_0f00_2 - t_0f00_names,t_0f00_3 - t_0f00_names,t_0f00_4 - t_0f00_names,t_0f00_5 - t_0f00_names
+t_0f01_names:  qword t_0f01_0 - t_0f01_names,t_0f01_1 - t_0f01_names,t_0f01_2 - t_0f01_names,t_0f01_3 - t_0f01_names,0,0,0,t_0f01_7 - t_0f01_names
+t_fsgs_names:  qword t_fg_0 - t_fsgs_names,t_fg_1 - t_fsgs_names,t_fg_2 - t_fsgs_names,t_fg_3 - t_fsgs_names
+t_0fae_names:  qword t_ae_0 - t_0fae_names,t_ae_1 - t_0fae_names,0,0,t_ae_4 - t_0fae_names,t_ae_5 - t_0fae_names,t_ae_6 - t_0fae_names,0
+t_0fae64_names: qword t_ae64_0 - t_0fae64_names,t_ae64_1 - t_0fae64_names,0,0,t_ae64_4 - t_0fae64_names,t_ae64_5 - t_0fae64_names,t_ae64_6 - t_0fae64_names,0
+t_0fc7_names:  qword 0,0,0,t_c7_3 - t_0fc7_names,t_c7_4 - t_0fc7_names,t_c7_5 - t_0fc7_names,0,0
+t_0fc764_names: qword 0,0,0,t_c764_3 - t_0fc764_names,t_c764_4 - t_0fc764_names,t_c764_5 - t_0fc764_names,0,0
 t_sz_b:        byte "byte ",0
 t_sz_w:        byte "word ",0
 t_sz_d:        byte "dword ",0
@@ -5265,135 +5303,135 @@ t_sh6: byte "sal ",0
 t_sh7: byte "sar ",0
 
 align 8
-t_gp8_nr: qword t_r_al,t_r_cl,t_r_dl,t_r_bl,t_r_ah,t_r_ch,t_r_dh,t_r_bh
-t_gp8_r:  qword t_r_al,t_r_cl,t_r_dl,t_r_bl,t_r_spl,t_r_bpl,t_r_sil,t_r_dil,t_r_r8b,t_r_r9b,t_r_r10b,t_r_r11b,t_r_r12b,t_r_r13b,t_r_r14b,t_r_r15b
-t_gp16:   qword t_r_ax,t_r_cx,t_r_dx,t_r_bx,t_r_sp,t_r_bp,t_r_si,t_r_di,t_r_r8w,t_r_r9w,t_r_r10w,t_r_r11w,t_r_r12w,t_r_r13w,t_r_r14w,t_r_r15w
-t_gp32:   qword t_r_eax,t_r_ecx,t_r_edx,t_r_ebx,t_r_esp,t_r_ebp,t_r_esi,t_r_edi,t_r_r8d,t_r_r9d,t_r_r10d,t_r_r11d,t_r_r12d,t_r_r13d,t_r_r14d,t_r_r15d
-t_gp64:   qword t_r_rax,t_r_rcx,t_r_rdx,t_r_rbx,t_r_rsp,t_r_rbp,t_r_rsi,t_r_rdi,t_r_r8,t_r_r9,t_r_r10,t_r_r11,t_r_r12,t_r_r13,t_r_r14,t_r_r15
-t_sreg_names: qword t_sr0,t_sr1,t_sr2,t_sr3,t_sr4,t_sr5
-t_rm16_names: qword t_rm0,t_rm1,t_rm2,t_rm3,t_rm4,t_rm5,t_rm6,t_rm7
-t_cc_names: qword t_c0,t_c1,t_c2,t_c3,t_c4,t_c5,t_c6,t_c7,t_c8,t_c9,t_c10,t_c11,t_c12,t_c13,t_c14,t_c15
-t_alu_names: qword t_al0,t_al1,t_al2,t_al3,t_al4,t_al5,t_al6,t_al7
-t_sh_names: qword t_sh0,t_sh1,t_sh2,t_sh3,t_sh4,t_sh5,t_sh6,t_sh7
+t_gp8_nr: qword t_r_al - t_gp8_nr,t_r_cl - t_gp8_nr,t_r_dl - t_gp8_nr,t_r_bl - t_gp8_nr,t_r_ah - t_gp8_nr,t_r_ch - t_gp8_nr,t_r_dh - t_gp8_nr,t_r_bh - t_gp8_nr
+t_gp8_r:  qword t_r_al - t_gp8_r,t_r_cl - t_gp8_r,t_r_dl - t_gp8_r,t_r_bl - t_gp8_r,t_r_spl - t_gp8_r,t_r_bpl - t_gp8_r,t_r_sil - t_gp8_r,t_r_dil - t_gp8_r,t_r_r8b - t_gp8_r,t_r_r9b - t_gp8_r,t_r_r10b - t_gp8_r,t_r_r11b - t_gp8_r,t_r_r12b - t_gp8_r,t_r_r13b - t_gp8_r,t_r_r14b - t_gp8_r,t_r_r15b - t_gp8_r
+t_gp16:   qword t_r_ax - t_gp16,t_r_cx - t_gp16,t_r_dx - t_gp16,t_r_bx - t_gp16,t_r_sp - t_gp16,t_r_bp - t_gp16,t_r_si - t_gp16,t_r_di - t_gp16,t_r_r8w - t_gp16,t_r_r9w - t_gp16,t_r_r10w - t_gp16,t_r_r11w - t_gp16,t_r_r12w - t_gp16,t_r_r13w - t_gp16,t_r_r14w - t_gp16,t_r_r15w - t_gp16
+t_gp32:   qword t_r_eax - t_gp32,t_r_ecx - t_gp32,t_r_edx - t_gp32,t_r_ebx - t_gp32,t_r_esp - t_gp32,t_r_ebp - t_gp32,t_r_esi - t_gp32,t_r_edi - t_gp32,t_r_r8d - t_gp32,t_r_r9d - t_gp32,t_r_r10d - t_gp32,t_r_r11d - t_gp32,t_r_r12d - t_gp32,t_r_r13d - t_gp32,t_r_r14d - t_gp32,t_r_r15d - t_gp32
+t_gp64:   qword t_r_rax - t_gp64,t_r_rcx - t_gp64,t_r_rdx - t_gp64,t_r_rbx - t_gp64,t_r_rsp - t_gp64,t_r_rbp - t_gp64,t_r_rsi - t_gp64,t_r_rdi - t_gp64,t_r_r8 - t_gp64,t_r_r9 - t_gp64,t_r_r10 - t_gp64,t_r_r11 - t_gp64,t_r_r12 - t_gp64,t_r_r13 - t_gp64,t_r_r14 - t_gp64,t_r_r15 - t_gp64
+t_sreg_names: qword t_sr0 - t_sreg_names,t_sr1 - t_sreg_names,t_sr2 - t_sreg_names,t_sr3 - t_sreg_names,t_sr4 - t_sreg_names,t_sr5 - t_sreg_names
+t_rm16_names: qword t_rm0 - t_rm16_names,t_rm1 - t_rm16_names,t_rm2 - t_rm16_names,t_rm3 - t_rm16_names,t_rm4 - t_rm16_names,t_rm5 - t_rm16_names,t_rm6 - t_rm16_names,t_rm7 - t_rm16_names
+t_cc_names: qword t_c0 - t_cc_names,t_c1 - t_cc_names,t_c2 - t_cc_names,t_c3 - t_cc_names,t_c4 - t_cc_names,t_c5 - t_cc_names,t_c6 - t_cc_names,t_c7 - t_cc_names,t_c8 - t_cc_names,t_c9 - t_cc_names,t_c10 - t_cc_names,t_c11 - t_cc_names,t_c12 - t_cc_names,t_c13 - t_cc_names,t_c14 - t_cc_names,t_c15 - t_cc_names
+t_alu_names: qword t_al0 - t_alu_names,t_al1 - t_alu_names,t_al2 - t_alu_names,t_al3 - t_alu_names,t_al4 - t_alu_names,t_al5 - t_alu_names,t_al6 - t_alu_names,t_al7 - t_alu_names
+t_sh_names: qword t_sh0 - t_sh_names,t_sh1 - t_sh_names,t_sh2 - t_sh_names,t_sh3 - t_sh_names,t_sh4 - t_sh_names,t_sh5 - t_sh_names,t_sh6 - t_sh_names,t_sh7 - t_sh_names
 
 // ---- Table-driven 1-byte & 0F opcode descriptors ----
 align 8
 t_zop_1byte_lo:
-	qword 0x27 | (ZOP_NOT64     << 8), t_s_daa,    0,          0
-	qword 0x2f | (ZOP_NOT64     << 8), t_s_das,    0,          0
-	qword 0x37 | (ZOP_NOT64     << 8), t_s_aaa,    0,          0
-	qword 0x3f | (ZOP_NOT64     << 8), t_s_aas,    0,          0
-	qword 0x60 | (ZOP_B16_NOT64 << 8), t_s_pusha,  t_s_pushaw, t_s_pushad
-	qword 0x61 | (ZOP_B16_NOT64 << 8), t_s_popa,   t_s_popaw,  t_s_popad
-	qword 0x6c | (ZOP_PFX       << 8), t_s_insb,   0,          0
-	qword 0x6d | (ZOP_PFX_W_D   << 8), t_s_insw,   t_s_insd,   0
-	qword 0x6e | (ZOP_PFX       << 8), t_s_outsb,  0,          0
-	qword 0x6f | (ZOP_PFX_W_D   << 8), t_s_outsw,  t_s_outsd,  0
+	qword 0x27 | (ZOP_NOT64     << 8), t_s_daa - t_zop_1byte_lo,    0,          0
+	qword 0x2f | (ZOP_NOT64     << 8), t_s_das - t_zop_1byte_lo,    0,          0
+	qword 0x37 | (ZOP_NOT64     << 8), t_s_aaa - t_zop_1byte_lo,    0,          0
+	qword 0x3f | (ZOP_NOT64     << 8), t_s_aas - t_zop_1byte_lo,    0,          0
+	qword 0x60 | (ZOP_B16_NOT64 << 8), t_s_pusha - t_zop_1byte_lo,  t_s_pushaw - t_zop_1byte_lo, t_s_pushad - t_zop_1byte_lo
+	qword 0x61 | (ZOP_B16_NOT64 << 8), t_s_popa - t_zop_1byte_lo,   t_s_popaw - t_zop_1byte_lo,  t_s_popad - t_zop_1byte_lo
+	qword 0x6c | (ZOP_PFX       << 8), t_s_insb - t_zop_1byte_lo,   0,          0
+	qword 0x6d | (ZOP_PFX_W_D   << 8), t_s_insw - t_zop_1byte_lo,   t_s_insd - t_zop_1byte_lo,   0
+	qword 0x6e | (ZOP_PFX       << 8), t_s_outsb - t_zop_1byte_lo,  0,          0
+	qword 0x6f | (ZOP_PFX_W_D   << 8), t_s_outsw - t_zop_1byte_lo,  t_s_outsd - t_zop_1byte_lo,  0
 	qword -1, 0, 0, 0
 
 t_zop_1byte_hi:
-	qword 0x98 | (ZOP_OSZ_WDQ   << 8), t_s_cbw,    t_s_cwde,   t_s_cdqe
-	qword 0x99 | (ZOP_OSZ_WDQ   << 8), t_s_cwd,    t_s_cdq,    t_s_cqo
-	qword 0x9c | (ZOP_B16_OSZ   << 8), t_s_pushf,  t_s_pushfw, t_s_pushfd
-	qword 0x9d | (ZOP_B16_OSZ   << 8), t_s_popf,   t_s_popfw,  t_s_popfd
-	qword 0x9e | (ZOP_FIX       << 8), t_s_sahf,   0,          0
-	qword 0x9f | (ZOP_FIX       << 8), t_s_lahf,   0,          0
-	qword 0xa4 | (ZOP_PFX       << 8), t_s_movsb,  0,          0
-	qword 0xa5 | (ZOP_PFX_WDQ   << 8), t_s_movsw,  t_s_movsd,  t_s_movsq
-	qword 0xa6 | (ZOP_PFX       << 8), t_s_cmpsb,  0,          0
-	qword 0xa7 | (ZOP_PFX_WDQ   << 8), t_s_cmpsw,  t_s_cmpsd,  t_s_cmpsq
-	qword 0xaa | (ZOP_PFX       << 8), t_s_stosb,  0,          0
-	qword 0xab | (ZOP_PFX_WDQ   << 8), t_s_stosw,  t_s_stosd,  t_s_stosq
-	qword 0xac | (ZOP_PFX       << 8), t_s_lodsb,  0,          0
-	qword 0xad | (ZOP_PFX_WDQ   << 8), t_s_lodsw,  t_s_lodsd,  t_s_lodsq
-	qword 0xae | (ZOP_PFX       << 8), t_s_scasb,  0,          0
-	qword 0xaf | (ZOP_PFX_WDQ   << 8), t_s_scasw,  t_s_scasd,  t_s_scasq
-	qword 0xc3 | (ZOP_FIX       << 8), t_s_ret,    0,          0
-	qword 0xc9 | (ZOP_FIX       << 8), t_s_leave,  0,          0
-	qword 0xcb | (ZOP_REXW      << 8), t_s_retf,   t_s_retfq,  0
-	qword 0xcc | (ZOP_FIX       << 8), t_s_int3,   0,          0
-	qword 0xce | (ZOP_NOT64     << 8), t_s_into,   0,          0
-	qword 0xcf | (ZOP_IRET      << 8), t_s_iret,   t_s_iretw,  t_s_iretd
-	qword 0xd6 | (ZOP_NOT64     << 8), t_s_salc,   0,          0
-	qword 0xd7 | (ZOP_FIX       << 8), t_s_xlatb,  0,          0
-	qword 0xf1 | (ZOP_FIX       << 8), t_s_icebp,  0,          0
-	qword 0xf4 | (ZOP_FIX       << 8), t_s_hlt,    0,          0
-	qword 0xf5 | (ZOP_FIX       << 8), t_s_cmc,    0,          0
-	qword 0xf8 | (ZOP_FIX       << 8), t_s_clc,    0,          0
-	qword 0xf9 | (ZOP_FIX       << 8), t_s_stc,    0,          0
-	qword 0xfa | (ZOP_FIX       << 8), t_s_cli,    0,          0
-	qword 0xfb | (ZOP_FIX       << 8), t_s_sti,    0,          0
-	qword 0xfc | (ZOP_FIX       << 8), t_s_cld,    0,          0
-	qword 0xfd | (ZOP_FIX       << 8), t_s_std,    0,          0
+	qword 0x98 | (ZOP_OSZ_WDQ   << 8), t_s_cbw - t_zop_1byte_hi,    t_s_cwde - t_zop_1byte_hi,   t_s_cdqe - t_zop_1byte_hi
+	qword 0x99 | (ZOP_OSZ_WDQ   << 8), t_s_cwd - t_zop_1byte_hi,    t_s_cdq - t_zop_1byte_hi,    t_s_cqo - t_zop_1byte_hi
+	qword 0x9c | (ZOP_B16_OSZ   << 8), t_s_pushf - t_zop_1byte_hi,  t_s_pushfw - t_zop_1byte_hi, t_s_pushfd - t_zop_1byte_hi
+	qword 0x9d | (ZOP_B16_OSZ   << 8), t_s_popf - t_zop_1byte_hi,   t_s_popfw - t_zop_1byte_hi,  t_s_popfd - t_zop_1byte_hi
+	qword 0x9e | (ZOP_FIX       << 8), t_s_sahf - t_zop_1byte_hi,   0,          0
+	qword 0x9f | (ZOP_FIX       << 8), t_s_lahf - t_zop_1byte_hi,   0,          0
+	qword 0xa4 | (ZOP_PFX       << 8), t_s_movsb - t_zop_1byte_hi,  0,          0
+	qword 0xa5 | (ZOP_PFX_WDQ   << 8), t_s_movsw - t_zop_1byte_hi,  t_s_movsd - t_zop_1byte_hi,  t_s_movsq - t_zop_1byte_hi
+	qword 0xa6 | (ZOP_PFX       << 8), t_s_cmpsb - t_zop_1byte_hi,  0,          0
+	qword 0xa7 | (ZOP_PFX_WDQ   << 8), t_s_cmpsw - t_zop_1byte_hi,  t_s_cmpsd - t_zop_1byte_hi,  t_s_cmpsq - t_zop_1byte_hi
+	qword 0xaa | (ZOP_PFX       << 8), t_s_stosb - t_zop_1byte_hi,  0,          0
+	qword 0xab | (ZOP_PFX_WDQ   << 8), t_s_stosw - t_zop_1byte_hi,  t_s_stosd - t_zop_1byte_hi,  t_s_stosq - t_zop_1byte_hi
+	qword 0xac | (ZOP_PFX       << 8), t_s_lodsb - t_zop_1byte_hi,  0,          0
+	qword 0xad | (ZOP_PFX_WDQ   << 8), t_s_lodsw - t_zop_1byte_hi,  t_s_lodsd - t_zop_1byte_hi,  t_s_lodsq - t_zop_1byte_hi
+	qword 0xae | (ZOP_PFX       << 8), t_s_scasb - t_zop_1byte_hi,  0,          0
+	qword 0xaf | (ZOP_PFX_WDQ   << 8), t_s_scasw - t_zop_1byte_hi,  t_s_scasd - t_zop_1byte_hi,  t_s_scasq - t_zop_1byte_hi
+	qword 0xc3 | (ZOP_FIX       << 8), t_s_ret - t_zop_1byte_hi,    0,          0
+	qword 0xc9 | (ZOP_FIX       << 8), t_s_leave - t_zop_1byte_hi,  0,          0
+	qword 0xcb | (ZOP_REXW      << 8), t_s_retf - t_zop_1byte_hi,   t_s_retfq - t_zop_1byte_hi,  0
+	qword 0xcc | (ZOP_FIX       << 8), t_s_int3 - t_zop_1byte_hi,   0,          0
+	qword 0xce | (ZOP_NOT64     << 8), t_s_into - t_zop_1byte_hi,   0,          0
+	qword 0xcf | (ZOP_IRET      << 8), t_s_iret - t_zop_1byte_hi,   t_s_iretw - t_zop_1byte_hi,  t_s_iretd - t_zop_1byte_hi
+	qword 0xd6 | (ZOP_NOT64     << 8), t_s_salc - t_zop_1byte_hi,   0,          0
+	qword 0xd7 | (ZOP_FIX       << 8), t_s_xlatb - t_zop_1byte_hi,  0,          0
+	qword 0xf1 | (ZOP_FIX       << 8), t_s_icebp - t_zop_1byte_hi,  0,          0
+	qword 0xf4 | (ZOP_FIX       << 8), t_s_hlt - t_zop_1byte_hi,    0,          0
+	qword 0xf5 | (ZOP_FIX       << 8), t_s_cmc - t_zop_1byte_hi,    0,          0
+	qword 0xf8 | (ZOP_FIX       << 8), t_s_clc - t_zop_1byte_hi,    0,          0
+	qword 0xf9 | (ZOP_FIX       << 8), t_s_stc - t_zop_1byte_hi,    0,          0
+	qword 0xfa | (ZOP_FIX       << 8), t_s_cli - t_zop_1byte_hi,    0,          0
+	qword 0xfb | (ZOP_FIX       << 8), t_s_sti - t_zop_1byte_hi,    0,          0
+	qword 0xfc | (ZOP_FIX       << 8), t_s_cld - t_zop_1byte_hi,    0,          0
+	qword 0xfd | (ZOP_FIX       << 8), t_s_std - t_zop_1byte_hi,    0,          0
 	qword -1, 0, 0, 0
 
 t_m2_1byte_lo:
-	qword 0x62 | M2F_MEM_ONLY | M2T_NOT64,                          t_s_bound_sp
-	qword 0x84 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R,               t_s_test_sp
-	qword 0x85 | M2F_DIR_RM_R,                                      t_s_test_sp
-	qword 0x86 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R | M2F_PFX,     t_s_xchg_sp
-	qword 0x87 | M2F_DIR_RM_R | M2F_PFX,                            t_s_xchg_sp
-	qword 0x88 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R,               t_s_mov_sp
-	qword 0x89 | M2F_DIR_RM_R,                                      t_s_mov_sp
-	qword 0x8a | M2T_RM_1 | M2T_REG_1,                              t_s_mov_sp
-	qword 0x8b,                                                     t_s_mov_sp
-	qword 0x8d | M2F_MEM_ONLY,                                      t_s_lea_sp
+	qword 0x62 | M2F_MEM_ONLY | M2T_NOT64,                          t_s_bound_sp - t_m2_1byte_lo
+	qword 0x84 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R,               t_s_test_sp - t_m2_1byte_lo
+	qword 0x85 | M2F_DIR_RM_R,                                      t_s_test_sp - t_m2_1byte_lo
+	qword 0x86 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R | M2F_PFX,     t_s_xchg_sp - t_m2_1byte_lo
+	qword 0x87 | M2F_DIR_RM_R | M2F_PFX,                            t_s_xchg_sp - t_m2_1byte_lo
+	qword 0x88 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R,               t_s_mov_sp - t_m2_1byte_lo
+	qword 0x89 | M2F_DIR_RM_R,                                      t_s_mov_sp - t_m2_1byte_lo
+	qword 0x8a | M2T_RM_1 | M2T_REG_1,                              t_s_mov_sp - t_m2_1byte_lo
+	qword 0x8b,                                                     t_s_mov_sp - t_m2_1byte_lo
+	qword 0x8d | M2F_MEM_ONLY,                                      t_s_lea_sp - t_m2_1byte_lo
 	qword -1, 0
 
 t_zop_0f:
-	qword 0x05 | (ZOP_FIX       << 8), t_s_syscall,  0,            0
-	qword 0x06 | (ZOP_FIX       << 8), t_s_clts,     0,            0
-	qword 0x07 | (ZOP_REXW      << 8), t_s_sysret,   t_s_sysretq,  0
-	qword 0x08 | (ZOP_FIX       << 8), t_s_invd,     0,            0
-	qword 0x0b | (ZOP_FIX       << 8), t_s_ud2,      0,            0
-	qword 0x30 | (ZOP_FIX       << 8), t_s_wrmsr,    0,            0
-	qword 0x31 | (ZOP_FIX       << 8), t_s_rdtsc,    0,            0
-	qword 0x32 | (ZOP_FIX       << 8), t_s_rdmsr,    0,            0
-	qword 0x33 | (ZOP_FIX       << 8), t_s_rdpmc,    0,            0
-	qword 0x34 | (ZOP_FIX       << 8), t_s_sysenter, 0,            0
-	qword 0x35 | (ZOP_REXW      << 8), t_s_sysexit,  t_s_sysexitq, 0
-	qword 0x37 | (ZOP_FIX       << 8), t_s_getsec,   0,            0
-	qword 0xa0 | (ZOP_FIX       << 8), t_s_push_fs,  0,            0
-	qword 0xa1 | (ZOP_FIX       << 8), t_s_pop_fs,   0,            0
-	qword 0xa2 | (ZOP_FIX       << 8), t_s_cpuid,    0,            0
-	qword 0xa8 | (ZOP_FIX       << 8), t_s_push_gs,  0,            0
-	qword 0xa9 | (ZOP_FIX       << 8), t_s_pop_gs,   0,            0
-	qword 0xaa | (ZOP_FIX       << 8), t_s_rsm,      0,            0
+	qword 0x05 | (ZOP_FIX       << 8), t_s_syscall - t_zop_0f,  0,            0
+	qword 0x06 | (ZOP_FIX       << 8), t_s_clts - t_zop_0f,     0,            0
+	qword 0x07 | (ZOP_REXW      << 8), t_s_sysret - t_zop_0f,   t_s_sysretq - t_zop_0f,  0
+	qword 0x08 | (ZOP_FIX       << 8), t_s_invd - t_zop_0f,     0,            0
+	qword 0x0b | (ZOP_FIX       << 8), t_s_ud2 - t_zop_0f,      0,            0
+	qword 0x30 | (ZOP_FIX       << 8), t_s_wrmsr - t_zop_0f,    0,            0
+	qword 0x31 | (ZOP_FIX       << 8), t_s_rdtsc - t_zop_0f,    0,            0
+	qword 0x32 | (ZOP_FIX       << 8), t_s_rdmsr - t_zop_0f,    0,            0
+	qword 0x33 | (ZOP_FIX       << 8), t_s_rdpmc - t_zop_0f,    0,            0
+	qword 0x34 | (ZOP_FIX       << 8), t_s_sysenter - t_zop_0f, 0,            0
+	qword 0x35 | (ZOP_REXW      << 8), t_s_sysexit - t_zop_0f,  t_s_sysexitq - t_zop_0f, 0
+	qword 0x37 | (ZOP_FIX       << 8), t_s_getsec - t_zop_0f,   0,            0
+	qword 0xa0 | (ZOP_FIX       << 8), t_s_push_fs - t_zop_0f,  0,            0
+	qword 0xa1 | (ZOP_FIX       << 8), t_s_pop_fs - t_zop_0f,   0,            0
+	qword 0xa2 | (ZOP_FIX       << 8), t_s_cpuid - t_zop_0f,    0,            0
+	qword 0xa8 | (ZOP_FIX       << 8), t_s_push_gs - t_zop_0f,  0,            0
+	qword 0xa9 | (ZOP_FIX       << 8), t_s_pop_gs - t_zop_0f,   0,            0
+	qword 0xaa | (ZOP_FIX       << 8), t_s_rsm - t_zop_0f,      0,            0
 	qword -1, 0, 0, 0
 
 t_m2_0f:
-	qword 0x02 | M2F_MOD3_OSZ,                                      t_s_lar_sp
-	qword 0x03 | M2F_MOD3_OSZ,                                      t_s_lsl_sp
-	qword 0xaf,                                                     t_s_imul_sp
-	qword 0xb0 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R | M2F_PFX,     t_s_cmpxchg_sp
-	qword 0xb1 | M2F_DIR_RM_R | M2F_PFX,                            t_s_cmpxchg_sp
-	qword 0xb2 | M2F_MEM_ONLY,                                      t_s_lss_sp
-	qword 0xb4 | M2F_MEM_ONLY,                                      t_s_lfs_sp
-	qword 0xb5 | M2F_MEM_ONLY,                                      t_s_lgs_sp
-	qword 0xb6 | M2T_RM_1 | M2F_SHOW_SZ,                            t_s_movzx_sp
-	qword 0xb7 | M2T_RM_2 | M2F_SHOW_SZ,                            t_s_movzx_sp
-	qword 0xb9,                                                     t_s_ud1_sp
-	qword 0xbe | M2T_RM_1 | M2F_SHOW_SZ,                            t_s_movsx_sp
-	qword 0xbf | M2T_RM_2 | M2F_SHOW_SZ,                            t_s_movsx_sp
-	qword 0xc0 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R | M2F_PFX,     t_s_xadd_sp
-	qword 0xc1 | M2F_DIR_RM_R | M2F_PFX,                            t_s_xadd_sp
-	qword 0xff,                                                     t_s_ud0_sp
+	qword 0x02 | M2F_MOD3_OSZ,                                      t_s_lar_sp - t_m2_0f
+	qword 0x03 | M2F_MOD3_OSZ,                                      t_s_lsl_sp - t_m2_0f
+	qword 0xaf,                                                     t_s_imul_sp - t_m2_0f
+	qword 0xb0 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R | M2F_PFX,     t_s_cmpxchg_sp - t_m2_0f
+	qword 0xb1 | M2F_DIR_RM_R | M2F_PFX,                            t_s_cmpxchg_sp - t_m2_0f
+	qword 0xb2 | M2F_MEM_ONLY,                                      t_s_lss_sp - t_m2_0f
+	qword 0xb4 | M2F_MEM_ONLY,                                      t_s_lfs_sp - t_m2_0f
+	qword 0xb5 | M2F_MEM_ONLY,                                      t_s_lgs_sp - t_m2_0f
+	qword 0xb6 | M2T_RM_1 | M2F_SHOW_SZ,                            t_s_movzx_sp - t_m2_0f
+	qword 0xb7 | M2T_RM_2 | M2F_SHOW_SZ,                            t_s_movzx_sp - t_m2_0f
+	qword 0xb9,                                                     t_s_ud1_sp - t_m2_0f
+	qword 0xbe | M2T_RM_1 | M2F_SHOW_SZ,                            t_s_movsx_sp - t_m2_0f
+	qword 0xbf | M2T_RM_2 | M2F_SHOW_SZ,                            t_s_movsx_sp - t_m2_0f
+	qword 0xc0 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R | M2F_PFX,     t_s_xadd_sp - t_m2_0f
+	qword 0xc1 | M2F_DIR_RM_R | M2F_PFX,                            t_s_xadd_sp - t_m2_0f
+	qword 0xff,                                                     t_s_ud0_sp - t_m2_0f
 	qword -1, 0
 
 t_0f01_f3_tbl:
-	qword 0xe8,  t_s_setssbsy,  0xea,  t_s_saveprevssp, 0xfa,  t_s_mcommit
-	qword 0x1ec, t_s_uiret,     0x1ed, t_s_testui,      0x1ee, t_s_clui,     0x1ef, t_s_stui
+	qword 0xe8,  t_s_setssbsy - t_0f01_f3_tbl,  0xea,  t_s_saveprevssp - t_0f01_f3_tbl, 0xfa,  t_s_mcommit - t_0f01_f3_tbl
+	qword 0x1ec, t_s_uiret - t_0f01_f3_tbl,     0x1ed, t_s_testui - t_0f01_f3_tbl,      0x1ee, t_s_clui - t_0f01_f3_tbl,     0x1ef, t_s_stui - t_0f01_f3_tbl
 	qword 0, 0
 
 // VEX BMI1/BMI2 3-operand table: (op | (pp << 8) | (order << 10), mnem_ptr); order 0=(r,v,rm), 1=(r,rm,v)
 t_vex_bmi_tbl:
-	qword 0xf2 | (0 << 8) | (0 << 10), t_s_andn_sp
-	qword 0xf6 | (3 << 8) | (0 << 10), t_s_mulx_sp
-	qword 0xf5 | (0 << 8) | (1 << 10), t_s_bzhi_sp
-	qword 0xf5 | (2 << 8) | (0 << 10), t_s_pext_sp
-	qword 0xf5 | (3 << 8) | (0 << 10), t_s_pdep_sp
-	qword 0xf7 | (0 << 8) | (1 << 10), t_s_bextr_sp
-	qword 0xf7 | (1 << 8) | (1 << 10), t_s_shlx_sp
-	qword 0xf7 | (2 << 8) | (1 << 10), t_s_sarx_sp
-	qword 0xf7 | (3 << 8) | (1 << 10), t_s_shrx_sp
+	qword 0xf2 | (0 << 8) | (0 << 10), t_s_andn_sp - t_vex_bmi_tbl
+	qword 0xf6 | (3 << 8) | (0 << 10), t_s_mulx_sp - t_vex_bmi_tbl
+	qword 0xf5 | (0 << 8) | (1 << 10), t_s_bzhi_sp - t_vex_bmi_tbl
+	qword 0xf5 | (2 << 8) | (0 << 10), t_s_pext_sp - t_vex_bmi_tbl
+	qword 0xf5 | (3 << 8) | (0 << 10), t_s_pdep_sp - t_vex_bmi_tbl
+	qword 0xf7 | (0 << 8) | (1 << 10), t_s_bextr_sp - t_vex_bmi_tbl
+	qword 0xf7 | (1 << 8) | (1 << 10), t_s_shlx_sp - t_vex_bmi_tbl
+	qword 0xf7 | (2 << 8) | (1 << 10), t_s_sarx_sp - t_vex_bmi_tbl
+	qword 0xf7 | (3 << 8) | (1 << 10), t_s_shrx_sp - t_vex_bmi_tbl
 	qword 0, 0

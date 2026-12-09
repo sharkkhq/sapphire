@@ -1387,6 +1387,8 @@ enc_vex_perm_gather:
 								if a1 == 0 then
 									s_op = -1
 								else
+									addr.near @t0, gather_tbl
+									a1 += t0
 									a0 = s_mn
 									invoke sys.streq
 									if r0 ~= 0 then
@@ -3342,6 +3344,8 @@ enc_tbl_simd:
 					if a1 == 0 then
 						s_imm = -1
 					else
+						addr.near @t0, simd_tbl
+						a1 += t0
 						a0 = s_bmn
 						invoke sys.streq
 						if r0 ~= 0 then
@@ -3394,6 +3398,8 @@ enc_packed_shifts:
 				if a1 == 0 then
 					s_imm = -1
 				else
+					addr.near @t0, shift_tbl
+					a1 += t0
 					a0 = s_bmn
 					invoke sys.streq
 					if r0 ~= 0 then
@@ -5099,6 +5105,8 @@ enc_pextr_pinsr_mmx:
 									if a1 == 0 then
 										s_imm = -1
 									else
+										addr.near @t0, mmx_br_tbl
+										a1 += t0
 										a0 = mem64[s_ctx + XSC_MNEM]
 										invoke sys.streq
 										if r0 ~= 0 then
@@ -5723,6 +5731,7 @@ disasm_simd_vex_m2:
 											a1 <<= 4
 											addr.near @a2, gather_tbl
 											a0 = mem64[a2 + a1]
+											a0 += a2
 											invoke sys.out_cstr
 											a0 = ' '
 											invoke sys.out_push_byte
@@ -7887,6 +7896,8 @@ disasm_simd_tbl:
 				if t0 == 0 then
 					a5 = -1
 				else
+					addr.near @t1, simd_tbl
+					t0 += t1
 					s_pk = mem64[a0 + 8]
 					t1 = s_pk
 					t1 >>= 16
@@ -8814,279 +8825,279 @@ SF_MMXONLY  = 1 << 39
 align 8
 mmx_br_tbl:
 	// op(0..7) | pp(8..9) | dst_cls(16..23) | src_cls(24..31) | msz(32..39, 0xFF=reg-only)
-	qword s_movq2dq,   0xd6 | (2<<8) | (x86_enc.XR_XMM<<16) | (x86_enc.XR_MM<<24)  | (0xff<<32)
-	qword s_movdq2q,   0xd6 | (3<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (0xff<<32)
-	qword s_cvtpi2ps,  0x2a | (0<<8) | (x86_enc.XR_XMM<<16) | (x86_enc.XR_MM<<24)  | (8<<32)
-	qword s_cvtpi2pd,  0x2a | (1<<8) | (x86_enc.XR_XMM<<16) | (x86_enc.XR_MM<<24)  | (8<<32)
-	qword s_cvttps2pi, 0x2c | (0<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (8<<32)
-	qword s_cvtps2pi,  0x2d | (0<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (8<<32)
-	qword s_cvttpd2pi, 0x2c | (1<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (16<<32)
-	qword s_cvtpd2pi,  0x2d | (1<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (16<<32)
+	qword s_movq2dq - mmx_br_tbl,   0xd6 | (2<<8) | (x86_enc.XR_XMM<<16) | (x86_enc.XR_MM<<24)  | (0xff<<32)
+	qword s_movdq2q - mmx_br_tbl,   0xd6 | (3<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (0xff<<32)
+	qword s_cvtpi2ps - mmx_br_tbl,  0x2a | (0<<8) | (x86_enc.XR_XMM<<16) | (x86_enc.XR_MM<<24)  | (8<<32)
+	qword s_cvtpi2pd - mmx_br_tbl,  0x2a | (1<<8) | (x86_enc.XR_XMM<<16) | (x86_enc.XR_MM<<24)  | (8<<32)
+	qword s_cvttps2pi - mmx_br_tbl, 0x2c | (0<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (8<<32)
+	qword s_cvtps2pi - mmx_br_tbl,  0x2d | (0<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (8<<32)
+	qword s_cvttpd2pi - mmx_br_tbl, 0x2c | (1<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (16<<32)
+	qword s_cvtpd2pi - mmx_br_tbl,  0x2d | (1<<8) | (x86_enc.XR_MM<<16)  | (x86_enc.XR_XMM<<24) | (16<<32)
 	qword 0, 0
 
 align 8
 gather_tbl:
-	qword s_vpgatherdd, 0x90 | (0<<8)
-	qword s_vpgatherdq, 0x90 | (1<<8)
-	qword s_vpgatherqd, 0x91 | (0<<8)
-	qword s_vpgatherqq, 0x91 | (1<<8)
-	qword s_vgatherdps, 0x92 | (0<<8)
-	qword s_vgatherdpd, 0x92 | (1<<8)
-	qword s_vgatherqps, 0x93 | (0<<8)
-	qword s_vgatherqpd, 0x93 | (1<<8)
+	qword s_vpgatherdd - gather_tbl, 0x90 | (0<<8)
+	qword s_vpgatherdq - gather_tbl, 0x90 | (1<<8)
+	qword s_vpgatherqd - gather_tbl, 0x91 | (0<<8)
+	qword s_vpgatherqq - gather_tbl, 0x91 | (1<<8)
+	qword s_vgatherdps - gather_tbl, 0x92 | (0<<8)
+	qword s_vgatherdpd - gather_tbl, 0x92 | (1<<8)
+	qword s_vgatherqps - gather_tbl, 0x93 | (0<<8)
+	qword s_vgatherqpd - gather_tbl, 0x93 | (1<<8)
 	qword 0, 0
 
 shift_tbl:
-	qword s_psllw,  0xf1 | (0x71<<8) | (6<<16)
-	qword s_pslld,  0xf2 | (0x72<<8) | (6<<16)
-	qword s_psllq,  0xf3 | (0x73<<8) | (6<<16)
-	qword s_psrlw,  0xd1 | (0x71<<8) | (2<<16)
-	qword s_psrld,  0xd2 | (0x72<<8) | (2<<16)
-	qword s_psrlq,  0xd3 | (0x73<<8) | (2<<16)
-	qword s_psraw,  0xe1 | (0x71<<8) | (4<<16)
-	qword s_psrad,  0xe2 | (0x72<<8) | (4<<16)
-	qword s_pslldq, (0x73<<8) | (7<<16) | (1<<24)
-	qword s_psrldq, (0x73<<8) | (3<<16) | (1<<24)
+	qword s_psllw - shift_tbl,  0xf1 | (0x71<<8) | (6<<16)
+	qword s_pslld - shift_tbl,  0xf2 | (0x72<<8) | (6<<16)
+	qword s_psllq - shift_tbl,  0xf3 | (0x73<<8) | (6<<16)
+	qword s_psrlw - shift_tbl,  0xd1 | (0x71<<8) | (2<<16)
+	qword s_psrld - shift_tbl,  0xd2 | (0x72<<8) | (2<<16)
+	qword s_psrlq - shift_tbl,  0xd3 | (0x73<<8) | (2<<16)
+	qword s_psraw - shift_tbl,  0xe1 | (0x71<<8) | (4<<16)
+	qword s_psrad - shift_tbl,  0xe2 | (0x72<<8) | (4<<16)
+	qword s_pslldq - shift_tbl, (0x73<<8) | (7<<16) | (1<<24)
+	qword s_psrldq - shift_tbl, (0x73<<8) | (3<<16) | (1<<24)
 	qword 0, 0
 
 simd_tbl:
 	// Moves
-	qword s_movaps,    0x28 | (0x29<<8) | (1<<16) | (0<<20) | SF_2OP | SF_256
-	qword s_movapd,    0x28 | (0x29<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256
-	qword s_movups,    0x10 | (0x11<<8) | (1<<16) | (0<<20) | SF_2OP | SF_256
-	qword s_movupd,    0x10 | (0x11<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256
-	qword s_movdqa,    0x6f | (0x7f<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256
-	qword s_movdqu,    0x6f | (0x7f<<8) | (1<<16) | (2<<20) | SF_2OP | SF_256
-	qword s_movss,     0x10 | (0x11<<8) | (1<<16) | (2<<20) | SF_2OP | SF_MSZ_4
-	qword s_movsd,     0x10 | (0x11<<8) | (1<<16) | (3<<20) | SF_2OP | SF_MSZ_8
-	qword s_movhlps,   0x12 | (1<<16) | (0<<20) | SF_REGONLY
-	qword s_movlhps,   0x16 | (1<<16) | (0<<20) | SF_REGONLY
-	qword s_movlps,    0x12 | (0x13<<8) | (1<<16) | (0<<20) | SF_MEMONLY | SF_MSZ_8
-	qword s_movlpd,    0x12 | (0x13<<8) | (1<<16) | (1<<20) | SF_MEMONLY | SF_MSZ_8
-	qword s_movhps,    0x16 | (0x17<<8) | (1<<16) | (0<<20) | SF_MEMONLY | SF_MSZ_8
-	qword s_movhpd,    0x16 | (0x17<<8) | (1<<16) | (1<<20) | SF_MEMONLY | SF_MSZ_8
+	qword s_movaps - simd_tbl,    0x28 | (0x29<<8) | (1<<16) | (0<<20) | SF_2OP | SF_256
+	qword s_movapd - simd_tbl,    0x28 | (0x29<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256
+	qword s_movups - simd_tbl,    0x10 | (0x11<<8) | (1<<16) | (0<<20) | SF_2OP | SF_256
+	qword s_movupd - simd_tbl,    0x10 | (0x11<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256
+	qword s_movdqa - simd_tbl,    0x6f | (0x7f<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256
+	qword s_movdqu - simd_tbl,    0x6f | (0x7f<<8) | (1<<16) | (2<<20) | SF_2OP | SF_256
+	qword s_movss - simd_tbl,     0x10 | (0x11<<8) | (1<<16) | (2<<20) | SF_2OP | SF_MSZ_4
+	qword s_movsd - simd_tbl,     0x10 | (0x11<<8) | (1<<16) | (3<<20) | SF_2OP | SF_MSZ_8
+	qword s_movhlps - simd_tbl,   0x12 | (1<<16) | (0<<20) | SF_REGONLY
+	qword s_movlhps - simd_tbl,   0x16 | (1<<16) | (0<<20) | SF_REGONLY
+	qword s_movlps - simd_tbl,    0x12 | (0x13<<8) | (1<<16) | (0<<20) | SF_MEMONLY | SF_MSZ_8
+	qword s_movlpd - simd_tbl,    0x12 | (0x13<<8) | (1<<16) | (1<<20) | SF_MEMONLY | SF_MSZ_8
+	qword s_movhps - simd_tbl,    0x16 | (0x17<<8) | (1<<16) | (0<<20) | SF_MEMONLY | SF_MSZ_8
+	qword s_movhpd - simd_tbl,    0x16 | (0x17<<8) | (1<<16) | (1<<20) | SF_MEMONLY | SF_MSZ_8
 	// Packed & Scalar FP ALU
-	qword s_addps,     0x58 | (1<<16) | (0<<20) | SF_256
-	qword s_addpd,     0x58 | (1<<16) | (1<<20) | SF_256
-	qword s_addss,     0x58 | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_addsd,     0x58 | (1<<16) | (3<<20) | SF_MSZ_8
-	qword s_subps,     0x5c | (1<<16) | (0<<20) | SF_256
-	qword s_subpd,     0x5c | (1<<16) | (1<<20) | SF_256
-	qword s_subss,     0x5c | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_subsd,     0x5c | (1<<16) | (3<<20) | SF_MSZ_8
-	qword s_mulps,     0x59 | (1<<16) | (0<<20) | SF_256
-	qword s_mulpd,     0x59 | (1<<16) | (1<<20) | SF_256
-	qword s_mulss,     0x59 | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_mulsd,     0x59 | (1<<16) | (3<<20) | SF_MSZ_8
-	qword s_divps,     0x5e | (1<<16) | (0<<20) | SF_256
-	qword s_divpd,     0x5e | (1<<16) | (1<<20) | SF_256
-	qword s_divss,     0x5e | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_divsd,     0x5e | (1<<16) | (3<<20) | SF_MSZ_8
-	qword s_minps,     0x5d | (1<<16) | (0<<20) | SF_256
-	qword s_minpd,     0x5d | (1<<16) | (1<<20) | SF_256
-	qword s_minss,     0x5d | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_minsd,     0x5d | (1<<16) | (3<<20) | SF_MSZ_8
-	qword s_maxps,     0x5f | (1<<16) | (0<<20) | SF_256
-	qword s_maxpd,     0x5f | (1<<16) | (1<<20) | SF_256
-	qword s_maxss,     0x5f | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_maxsd,     0x5f | (1<<16) | (3<<20) | SF_MSZ_8
-	qword s_sqrtps,    0x51 | (1<<16) | (0<<20) | SF_2OP | SF_256
-	qword s_sqrtpd,    0x51 | (1<<16) | (1<<20) | SF_2OP | SF_256
-	qword s_sqrtss,    0x51 | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_sqrtsd,    0x51 | (1<<16) | (3<<20) | SF_MSZ_8
-	qword s_rsqrtps,   0x52 | (1<<16) | (0<<20) | SF_2OP | SF_256
-	qword s_rsqrtss,   0x52 | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_rcpps,     0x53 | (1<<16) | (0<<20) | SF_2OP | SF_256
-	qword s_rcpss,     0x53 | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_andps,     0x54 | (1<<16) | (0<<20) | SF_256
-	qword s_andpd,     0x54 | (1<<16) | (1<<20) | SF_256
-	qword s_andnps,    0x55 | (1<<16) | (0<<20) | SF_256
-	qword s_andnpd,    0x55 | (1<<16) | (1<<20) | SF_256
-	qword s_orps,      0x56 | (1<<16) | (0<<20) | SF_256
-	qword s_orpd,      0x56 | (1<<16) | (1<<20) | SF_256
-	qword s_xorps,     0x57 | (1<<16) | (0<<20) | SF_256
-	qword s_xorpd,     0x57 | (1<<16) | (1<<20) | SF_256
-	qword s_ucomiss,   0x2e | (1<<16) | (0<<20) | SF_2OP | SF_MSZ_4
-	qword s_ucomisd,   0x2e | (1<<16) | (1<<20) | SF_2OP | SF_MSZ_8
-	qword s_comiss,    0x2f | (1<<16) | (0<<20) | SF_2OP | SF_MSZ_4
-	qword s_comisd,    0x2f | (1<<16) | (1<<20) | SF_2OP | SF_MSZ_8
-	qword s_cmpps,     0xc2 | (1<<16) | (0<<20) | SF_IMM8 | SF_256
-	qword s_cmppd,     0xc2 | (1<<16) | (1<<20) | SF_IMM8 | SF_256
-	qword s_cmpss,     0xc2 | (1<<16) | (2<<20) | SF_IMM8 | SF_MSZ_4
-	qword s_cmpsd,     0xc2 | (1<<16) | (3<<20) | SF_IMM8 | SF_MSZ_8
-	qword s_shufps,    0xc6 | (1<<16) | (0<<20) | SF_IMM8 | SF_256
-	qword s_shufpd,    0xc6 | (1<<16) | (1<<20) | SF_IMM8 | SF_256
-	qword s_unpcklps,  0x14 | (1<<16) | (0<<20) | SF_256
-	qword s_unpcklpd,  0x14 | (1<<16) | (1<<20) | SF_256
-	qword s_unpckhps,  0x15 | (1<<16) | (0<<20) | SF_256
-	qword s_unpckhpd,  0x15 | (1<<16) | (1<<20) | SF_256
-	qword s_haddps,    0x7c | (1<<16) | (3<<20) | SF_256
-	qword s_haddpd,    0x7c | (1<<16) | (1<<20) | SF_256
-	qword s_hsubps,    0x7d | (1<<16) | (3<<20) | SF_256
-	qword s_hsubpd,    0x7d | (1<<16) | (1<<20) | SF_256
-	qword s_roundps,   0x08 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP | SF_256
-	qword s_roundpd,   0x09 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP | SF_256
-	qword s_roundss,   0x0a | (3<<16) | (1<<20) | SF_IMM8 | SF_MSZ_4
-	qword s_roundsd,   0x0b | (3<<16) | (1<<20) | SF_IMM8 | SF_MSZ_8
-	qword s_blendps,   0x0c | (3<<16) | (1<<20) | SF_IMM8 | SF_256
-	qword s_blendpd,   0x0d | (3<<16) | (1<<20) | SF_IMM8 | SF_256
-	qword s_dpps,      0x40 | (3<<16) | (1<<20) | SF_IMM8 | SF_256
-	qword s_dppd,      0x41 | (3<<16) | (1<<20) | SF_IMM8
+	qword s_addps - simd_tbl,     0x58 | (1<<16) | (0<<20) | SF_256
+	qword s_addpd - simd_tbl,     0x58 | (1<<16) | (1<<20) | SF_256
+	qword s_addss - simd_tbl,     0x58 | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_addsd - simd_tbl,     0x58 | (1<<16) | (3<<20) | SF_MSZ_8
+	qword s_subps - simd_tbl,     0x5c | (1<<16) | (0<<20) | SF_256
+	qword s_subpd - simd_tbl,     0x5c | (1<<16) | (1<<20) | SF_256
+	qword s_subss - simd_tbl,     0x5c | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_subsd - simd_tbl,     0x5c | (1<<16) | (3<<20) | SF_MSZ_8
+	qword s_mulps - simd_tbl,     0x59 | (1<<16) | (0<<20) | SF_256
+	qword s_mulpd - simd_tbl,     0x59 | (1<<16) | (1<<20) | SF_256
+	qword s_mulss - simd_tbl,     0x59 | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_mulsd - simd_tbl,     0x59 | (1<<16) | (3<<20) | SF_MSZ_8
+	qword s_divps - simd_tbl,     0x5e | (1<<16) | (0<<20) | SF_256
+	qword s_divpd - simd_tbl,     0x5e | (1<<16) | (1<<20) | SF_256
+	qword s_divss - simd_tbl,     0x5e | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_divsd - simd_tbl,     0x5e | (1<<16) | (3<<20) | SF_MSZ_8
+	qword s_minps - simd_tbl,     0x5d | (1<<16) | (0<<20) | SF_256
+	qword s_minpd - simd_tbl,     0x5d | (1<<16) | (1<<20) | SF_256
+	qword s_minss - simd_tbl,     0x5d | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_minsd - simd_tbl,     0x5d | (1<<16) | (3<<20) | SF_MSZ_8
+	qword s_maxps - simd_tbl,     0x5f | (1<<16) | (0<<20) | SF_256
+	qword s_maxpd - simd_tbl,     0x5f | (1<<16) | (1<<20) | SF_256
+	qword s_maxss - simd_tbl,     0x5f | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_maxsd - simd_tbl,     0x5f | (1<<16) | (3<<20) | SF_MSZ_8
+	qword s_sqrtps - simd_tbl,    0x51 | (1<<16) | (0<<20) | SF_2OP | SF_256
+	qword s_sqrtpd - simd_tbl,    0x51 | (1<<16) | (1<<20) | SF_2OP | SF_256
+	qword s_sqrtss - simd_tbl,    0x51 | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_sqrtsd - simd_tbl,    0x51 | (1<<16) | (3<<20) | SF_MSZ_8
+	qword s_rsqrtps - simd_tbl,   0x52 | (1<<16) | (0<<20) | SF_2OP | SF_256
+	qword s_rsqrtss - simd_tbl,   0x52 | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_rcpps - simd_tbl,     0x53 | (1<<16) | (0<<20) | SF_2OP | SF_256
+	qword s_rcpss - simd_tbl,     0x53 | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_andps - simd_tbl,     0x54 | (1<<16) | (0<<20) | SF_256
+	qword s_andpd - simd_tbl,     0x54 | (1<<16) | (1<<20) | SF_256
+	qword s_andnps - simd_tbl,    0x55 | (1<<16) | (0<<20) | SF_256
+	qword s_andnpd - simd_tbl,    0x55 | (1<<16) | (1<<20) | SF_256
+	qword s_orps - simd_tbl,      0x56 | (1<<16) | (0<<20) | SF_256
+	qword s_orpd - simd_tbl,      0x56 | (1<<16) | (1<<20) | SF_256
+	qword s_xorps - simd_tbl,     0x57 | (1<<16) | (0<<20) | SF_256
+	qword s_xorpd - simd_tbl,     0x57 | (1<<16) | (1<<20) | SF_256
+	qword s_ucomiss - simd_tbl,   0x2e | (1<<16) | (0<<20) | SF_2OP | SF_MSZ_4
+	qword s_ucomisd - simd_tbl,   0x2e | (1<<16) | (1<<20) | SF_2OP | SF_MSZ_8
+	qword s_comiss - simd_tbl,    0x2f | (1<<16) | (0<<20) | SF_2OP | SF_MSZ_4
+	qword s_comisd - simd_tbl,    0x2f | (1<<16) | (1<<20) | SF_2OP | SF_MSZ_8
+	qword s_cmpps - simd_tbl,     0xc2 | (1<<16) | (0<<20) | SF_IMM8 | SF_256
+	qword s_cmppd - simd_tbl,     0xc2 | (1<<16) | (1<<20) | SF_IMM8 | SF_256
+	qword s_cmpss - simd_tbl,     0xc2 | (1<<16) | (2<<20) | SF_IMM8 | SF_MSZ_4
+	qword s_cmpsd - simd_tbl,     0xc2 | (1<<16) | (3<<20) | SF_IMM8 | SF_MSZ_8
+	qword s_shufps - simd_tbl,    0xc6 | (1<<16) | (0<<20) | SF_IMM8 | SF_256
+	qword s_shufpd - simd_tbl,    0xc6 | (1<<16) | (1<<20) | SF_IMM8 | SF_256
+	qword s_unpcklps - simd_tbl,  0x14 | (1<<16) | (0<<20) | SF_256
+	qword s_unpcklpd - simd_tbl,  0x14 | (1<<16) | (1<<20) | SF_256
+	qword s_unpckhps - simd_tbl,  0x15 | (1<<16) | (0<<20) | SF_256
+	qword s_unpckhpd - simd_tbl,  0x15 | (1<<16) | (1<<20) | SF_256
+	qword s_haddps - simd_tbl,    0x7c | (1<<16) | (3<<20) | SF_256
+	qword s_haddpd - simd_tbl,    0x7c | (1<<16) | (1<<20) | SF_256
+	qword s_hsubps - simd_tbl,    0x7d | (1<<16) | (3<<20) | SF_256
+	qword s_hsubpd - simd_tbl,    0x7d | (1<<16) | (1<<20) | SF_256
+	qword s_roundps - simd_tbl,   0x08 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP | SF_256
+	qword s_roundpd - simd_tbl,   0x09 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP | SF_256
+	qword s_roundss - simd_tbl,   0x0a | (3<<16) | (1<<20) | SF_IMM8 | SF_MSZ_4
+	qword s_roundsd - simd_tbl,   0x0b | (3<<16) | (1<<20) | SF_IMM8 | SF_MSZ_8
+	qword s_blendps - simd_tbl,   0x0c | (3<<16) | (1<<20) | SF_IMM8 | SF_256
+	qword s_blendpd - simd_tbl,   0x0d | (3<<16) | (1<<20) | SF_IMM8 | SF_256
+	qword s_dpps - simd_tbl,      0x40 | (3<<16) | (1<<20) | SF_IMM8 | SF_256
+	qword s_dppd - simd_tbl,      0x41 | (3<<16) | (1<<20) | SF_IMM8
 	// Conversions
-	qword s_cvtss2sd,  0x5a | (1<<16) | (2<<20) | SF_MSZ_4
-	qword s_cvtsd2ss,  0x5a | (1<<16) | (3<<20) | SF_MSZ_8
-	qword s_cvtps2pd,  0x5a | (1<<16) | (0<<20) | SF_2OP | SF_256 | SF_HSRC
-	qword s_cvtpd2ps,  0x5a | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_HDST
-	qword s_cvtdq2ps,  0x5b | (1<<16) | (0<<20) | SF_2OP | SF_256
-	qword s_cvtps2dq,  0x5b | (1<<16) | (1<<20) | SF_2OP | SF_256
-	qword s_cvttps2dq, 0x5b | (1<<16) | (2<<20) | SF_2OP | SF_256
-	qword s_cvtdq2pd,  0xe6 | (1<<16) | (2<<20) | SF_2OP | SF_256 | SF_HSRC
-	qword s_cvtpd2dq,  0xe6 | (1<<16) | (3<<20) | SF_2OP | SF_256 | SF_HDST
-	qword s_cvttpd2dq, 0xe6 | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_HDST
+	qword s_cvtss2sd - simd_tbl,  0x5a | (1<<16) | (2<<20) | SF_MSZ_4
+	qword s_cvtsd2ss - simd_tbl,  0x5a | (1<<16) | (3<<20) | SF_MSZ_8
+	qword s_cvtps2pd - simd_tbl,  0x5a | (1<<16) | (0<<20) | SF_2OP | SF_256 | SF_HSRC
+	qword s_cvtpd2ps - simd_tbl,  0x5a | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_HDST
+	qword s_cvtdq2ps - simd_tbl,  0x5b | (1<<16) | (0<<20) | SF_2OP | SF_256
+	qword s_cvtps2dq - simd_tbl,  0x5b | (1<<16) | (1<<20) | SF_2OP | SF_256
+	qword s_cvttps2dq - simd_tbl, 0x5b | (1<<16) | (2<<20) | SF_2OP | SF_256
+	qword s_cvtdq2pd - simd_tbl,  0xe6 | (1<<16) | (2<<20) | SF_2OP | SF_256 | SF_HSRC
+	qword s_cvtpd2dq - simd_tbl,  0xe6 | (1<<16) | (3<<20) | SF_2OP | SF_256 | SF_HDST
+	qword s_cvttpd2dq - simd_tbl, 0xe6 | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_HDST
 	// Packed Integer ALU, Compare, Min/Max, Shuffle, Blend, Pack/Unpack
-	qword s_paddb,     0xfc | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_paddw,     0xfd | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_paddd,     0xfe | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_paddq,     0xd4 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psubb,     0xf8 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psubw,     0xf9 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psubd,     0xfa | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psubq,     0xfb | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_paddsb,    0xec | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_paddsw,    0xed | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_paddusb,   0xdc | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_paddusw,   0xdd | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psubsb,    0xe8 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psubsw,    0xe9 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psubusb,   0xd8 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psubusw,   0xd9 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmullw,    0xd5 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmulhw,    0xe5 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmulhuw,   0xe4 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmuludq,   0xf4 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmaddwd,   0xf5 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmulld,    0x40 | (2<<16) | (1<<20) | SF_256
-	qword s_pand,      0xdb | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pandn,     0xdf | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_por,       0xeb | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pxor,      0xef | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pcmpeqb,   0x74 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pcmpeqw,   0x75 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pcmpeqd,   0x76 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pcmpeqq,   0x29 | (2<<16) | (1<<20) | SF_256
-	qword s_pcmpgtb,   0x64 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pcmpgtw,   0x65 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pcmpgtd,   0x66 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pcmpgtq,   0x37 | (2<<16) | (1<<20) | SF_256
-	qword s_pminub,    0xda | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmaxub,    0xde | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pminsw,    0xea | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmaxsw,    0xee | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pminsb,    0x38 | (2<<16) | (1<<20) | SF_256
-	qword s_pminsd,    0x39 | (2<<16) | (1<<20) | SF_256
-	qword s_pminuw,    0x3a | (2<<16) | (1<<20) | SF_256
-	qword s_pminud,    0x3b | (2<<16) | (1<<20) | SF_256
-	qword s_pmaxsb,    0x3c | (2<<16) | (1<<20) | SF_256
-	qword s_pmaxsd,    0x3d | (2<<16) | (1<<20) | SF_256
-	qword s_pmaxuw,    0x3e | (2<<16) | (1<<20) | SF_256
-	qword s_pmaxud,    0x3f | (2<<16) | (1<<20) | SF_256
-	qword s_pabsb,     0x1c | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_MMX
-	qword s_pabsw,     0x1d | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_MMX
-	qword s_pabsd,     0x1e | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_MMX
-	qword s_pshufb,    0x00 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_ptest,     0x17 | (2<<16) | (1<<20) | SF_2OP | SF_256
-	qword s_punpcklbw, 0x60 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_punpcklwd, 0x61 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_punpckldq, 0x62 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_punpcklqdq,0x6c | (1<<16) | (1<<20) | SF_256
-	qword s_punpckhbw, 0x68 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_punpckhwd, 0x69 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_punpckhdq, 0x6a | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_punpckhqdq,0x6d | (1<<16) | (1<<20) | SF_256
-	qword s_packsswb,  0x63 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_packuswb,  0x67 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_packssdw,  0x6b | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_packusdw,  0x2b | (2<<16) | (1<<20) | SF_256
-	qword s_pshufd,    0x70 | (1<<16) | (1<<20) | SF_IMM8 | SF_2OP | SF_256
-	qword s_pshuflw,   0x70 | (1<<16) | (3<<20) | SF_IMM8 | SF_2OP | SF_256
-	qword s_pshufhw,   0x70 | (1<<16) | (2<<20) | SF_IMM8 | SF_2OP | SF_256
-	qword s_palignr,   0x0f | (3<<16) | (1<<20) | SF_IMM8 | SF_256 | SF_MMX
-	qword s_pblendw,   0x0e | (3<<16) | (1<<20) | SF_IMM8 | SF_256
-	qword s_psadbw,    0xf6 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_sha256rnds2, 0xcb | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
-	qword s_sha256msg1,  0xcc | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
-	qword s_sha256msg2,  0xcd | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
+	qword s_paddb - simd_tbl,     0xfc | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_paddw - simd_tbl,     0xfd | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_paddd - simd_tbl,     0xfe | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_paddq - simd_tbl,     0xd4 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psubb - simd_tbl,     0xf8 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psubw - simd_tbl,     0xf9 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psubd - simd_tbl,     0xfa | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psubq - simd_tbl,     0xfb | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_paddsb - simd_tbl,    0xec | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_paddsw - simd_tbl,    0xed | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_paddusb - simd_tbl,   0xdc | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_paddusw - simd_tbl,   0xdd | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psubsb - simd_tbl,    0xe8 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psubsw - simd_tbl,    0xe9 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psubusb - simd_tbl,   0xd8 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psubusw - simd_tbl,   0xd9 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmullw - simd_tbl,    0xd5 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmulhw - simd_tbl,    0xe5 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmulhuw - simd_tbl,   0xe4 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmuludq - simd_tbl,   0xf4 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmaddwd - simd_tbl,   0xf5 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmulld - simd_tbl,    0x40 | (2<<16) | (1<<20) | SF_256
+	qword s_pand - simd_tbl,      0xdb | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pandn - simd_tbl,     0xdf | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_por - simd_tbl,       0xeb | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pxor - simd_tbl,      0xef | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pcmpeqb - simd_tbl,   0x74 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pcmpeqw - simd_tbl,   0x75 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pcmpeqd - simd_tbl,   0x76 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pcmpeqq - simd_tbl,   0x29 | (2<<16) | (1<<20) | SF_256
+	qword s_pcmpgtb - simd_tbl,   0x64 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pcmpgtw - simd_tbl,   0x65 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pcmpgtd - simd_tbl,   0x66 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pcmpgtq - simd_tbl,   0x37 | (2<<16) | (1<<20) | SF_256
+	qword s_pminub - simd_tbl,    0xda | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmaxub - simd_tbl,    0xde | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pminsw - simd_tbl,    0xea | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmaxsw - simd_tbl,    0xee | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pminsb - simd_tbl,    0x38 | (2<<16) | (1<<20) | SF_256
+	qword s_pminsd - simd_tbl,    0x39 | (2<<16) | (1<<20) | SF_256
+	qword s_pminuw - simd_tbl,    0x3a | (2<<16) | (1<<20) | SF_256
+	qword s_pminud - simd_tbl,    0x3b | (2<<16) | (1<<20) | SF_256
+	qword s_pmaxsb - simd_tbl,    0x3c | (2<<16) | (1<<20) | SF_256
+	qword s_pmaxsd - simd_tbl,    0x3d | (2<<16) | (1<<20) | SF_256
+	qword s_pmaxuw - simd_tbl,    0x3e | (2<<16) | (1<<20) | SF_256
+	qword s_pmaxud - simd_tbl,    0x3f | (2<<16) | (1<<20) | SF_256
+	qword s_pabsb - simd_tbl,     0x1c | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_MMX
+	qword s_pabsw - simd_tbl,     0x1d | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_MMX
+	qword s_pabsd - simd_tbl,     0x1e | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_MMX
+	qword s_pshufb - simd_tbl,    0x00 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_ptest - simd_tbl,     0x17 | (2<<16) | (1<<20) | SF_2OP | SF_256
+	qword s_punpcklbw - simd_tbl, 0x60 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_punpcklwd - simd_tbl, 0x61 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_punpckldq - simd_tbl, 0x62 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_punpcklqdq - simd_tbl,0x6c | (1<<16) | (1<<20) | SF_256
+	qword s_punpckhbw - simd_tbl, 0x68 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_punpckhwd - simd_tbl, 0x69 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_punpckhdq - simd_tbl, 0x6a | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_punpckhqdq - simd_tbl,0x6d | (1<<16) | (1<<20) | SF_256
+	qword s_packsswb - simd_tbl,  0x63 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_packuswb - simd_tbl,  0x67 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_packssdw - simd_tbl,  0x6b | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_packusdw - simd_tbl,  0x2b | (2<<16) | (1<<20) | SF_256
+	qword s_pshufd - simd_tbl,    0x70 | (1<<16) | (1<<20) | SF_IMM8 | SF_2OP | SF_256
+	qword s_pshuflw - simd_tbl,   0x70 | (1<<16) | (3<<20) | SF_IMM8 | SF_2OP | SF_256
+	qword s_pshufhw - simd_tbl,   0x70 | (1<<16) | (2<<20) | SF_IMM8 | SF_2OP | SF_256
+	qword s_palignr - simd_tbl,   0x0f | (3<<16) | (1<<20) | SF_IMM8 | SF_256 | SF_MMX
+	qword s_pblendw - simd_tbl,   0x0e | (3<<16) | (1<<20) | SF_IMM8 | SF_256
+	qword s_psadbw - simd_tbl,    0xf6 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_sha256rnds2 - simd_tbl, 0xcb | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
+	qword s_sha256msg1 - simd_tbl,  0xcc | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
+	qword s_sha256msg2 - simd_tbl,  0xcd | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
 	// Non-temporal stores & loads
-	qword s_movntps,    (0x2b<<8) | (1<<16) | (0<<20) | SF_2OP | SF_256 | SF_STONLY
-	qword s_movntpd,    (0x2b<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_STONLY
-	qword s_movntdq,    (0xe7<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_STONLY
-	qword s_movntdqa,   0x2a | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_MEMONLY
+	qword s_movntps - simd_tbl,    (0x2b<<8) | (1<<16) | (0<<20) | SF_2OP | SF_256 | SF_STONLY
+	qword s_movntpd - simd_tbl,    (0x2b<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_STONLY
+	qword s_movntdq - simd_tbl,    (0xe7<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_STONLY
+	qword s_movntdqa - simd_tbl,   0x2a | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_MEMONLY
 	// SSE3 FP
-	qword s_movddup,    0x12 | (1<<16) | (3<<20) | SF_2OP | SF_256 | SF_MSZ_8_32
-	qword s_movsldup,   0x12 | (1<<16) | (2<<20) | SF_2OP | SF_256
-	qword s_movshdup,   0x16 | (1<<16) | (2<<20) | SF_2OP | SF_256
-	qword s_addsubps,   0xd0 | (1<<16) | (3<<20) | SF_256
-	qword s_addsubpd,   0xd0 | (1<<16) | (1<<20) | SF_256
+	qword s_movddup - simd_tbl,    0x12 | (1<<16) | (3<<20) | SF_2OP | SF_256 | SF_MSZ_8_32
+	qword s_movsldup - simd_tbl,   0x12 | (1<<16) | (2<<20) | SF_2OP | SF_256
+	qword s_movshdup - simd_tbl,   0x16 | (1<<16) | (2<<20) | SF_2OP | SF_256
+	qword s_addsubps - simd_tbl,   0xd0 | (1<<16) | (3<<20) | SF_256
+	qword s_addsubpd - simd_tbl,   0xd0 | (1<<16) | (1<<20) | SF_256
 	// SSE2 / SSSE3 / SSE4.1 / SSE4.2 integer & misc
-	qword s_pavgb,      0xe0 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pavgw,      0xe3 | (1<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmuldq,     0x28 | (2<<16) | (1<<20) | SF_256
-	qword s_pmulhrsw,   0x0b | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_pmaddubsw,  0x04 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_phaddw,     0x01 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_phaddd,     0x02 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_phaddsw,    0x03 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_phsubw,     0x05 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_phsubd,     0x06 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_phsubsw,    0x07 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psignb,     0x08 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psignw,     0x09 | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_psignd,     0x0a | (2<<16) | (1<<20) | SF_256 | SF_MMX
-	qword s_phminposuw, 0x41 | (2<<16) | (1<<20) | SF_2OP
-	qword s_mpsadbw,    0x42 | (3<<16) | (1<<20) | SF_IMM8 | SF_256
-	qword s_insertps,   0x21 | (3<<16) | (1<<20) | SF_IMM8 | SF_MSZ_4
-	qword s_pmovsxbw,   0x20 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
-	qword s_pmovsxbd,   0x21 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
-	qword s_pmovsxbq,   0x22 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_2
-	qword s_pmovsxwd,   0x23 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
-	qword s_pmovsxwq,   0x24 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
-	qword s_pmovsxdq,   0x25 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
-	qword s_pmovzxbw,   0x30 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
-	qword s_pmovzxbd,   0x31 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
-	qword s_pmovzxbq,   0x32 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_2
-	qword s_pmovzxwd,   0x33 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
-	qword s_pmovzxwq,   0x34 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
-	qword s_pmovzxdq,   0x35 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
-	qword s_pcmpestrm,  0x60 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
-	qword s_pcmpestri,  0x61 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
-	qword s_pcmpistrm,  0x62 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
-	qword s_pcmpistri,  0x63 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
+	qword s_pavgb - simd_tbl,      0xe0 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pavgw - simd_tbl,      0xe3 | (1<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmuldq - simd_tbl,     0x28 | (2<<16) | (1<<20) | SF_256
+	qword s_pmulhrsw - simd_tbl,   0x0b | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_pmaddubsw - simd_tbl,  0x04 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_phaddw - simd_tbl,     0x01 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_phaddd - simd_tbl,     0x02 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_phaddsw - simd_tbl,    0x03 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_phsubw - simd_tbl,     0x05 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_phsubd - simd_tbl,     0x06 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_phsubsw - simd_tbl,    0x07 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psignb - simd_tbl,     0x08 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psignw - simd_tbl,     0x09 | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_psignd - simd_tbl,     0x0a | (2<<16) | (1<<20) | SF_256 | SF_MMX
+	qword s_phminposuw - simd_tbl, 0x41 | (2<<16) | (1<<20) | SF_2OP
+	qword s_mpsadbw - simd_tbl,    0x42 | (3<<16) | (1<<20) | SF_IMM8 | SF_256
+	qword s_insertps - simd_tbl,   0x21 | (3<<16) | (1<<20) | SF_IMM8 | SF_MSZ_4
+	qword s_pmovsxbw - simd_tbl,   0x20 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+	qword s_pmovsxbd - simd_tbl,   0x21 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
+	qword s_pmovsxbq - simd_tbl,   0x22 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_2
+	qword s_pmovsxwd - simd_tbl,   0x23 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+	qword s_pmovsxwq - simd_tbl,   0x24 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
+	qword s_pmovsxdq - simd_tbl,   0x25 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+	qword s_pmovzxbw - simd_tbl,   0x30 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+	qword s_pmovzxbd - simd_tbl,   0x31 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
+	qword s_pmovzxbq - simd_tbl,   0x32 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_2
+	qword s_pmovzxwd - simd_tbl,   0x33 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+	qword s_pmovzxwq - simd_tbl,   0x34 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
+	qword s_pmovzxdq - simd_tbl,   0x35 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+	qword s_pcmpestrm - simd_tbl,  0x60 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
+	qword s_pcmpestri - simd_tbl,  0x61 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
+	qword s_pcmpistrm - simd_tbl,  0x62 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
+	qword s_pcmpistri - simd_tbl,  0x63 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
 	// SSE4.1 legacy variable blends (implicit xmm0; VEX 4-op handled in .vex_p4)
-	qword s_pblendvb,   0x10 | (2<<16) | (1<<20) | SF_2OP | SF_NOVEX
-	qword s_blendvps,   0x14 | (2<<16) | (1<<20) | SF_2OP | SF_NOVEX
-	qword s_blendvpd,   0x15 | (2<<16) | (1<<20) | SF_2OP | SF_NOVEX
+	qword s_pblendvb - simd_tbl,   0x10 | (2<<16) | (1<<20) | SF_2OP | SF_NOVEX
+	qword s_blendvps - simd_tbl,   0x14 | (2<<16) | (1<<20) | SF_2OP | SF_NOVEX
+	qword s_blendvpd - simd_tbl,   0x15 | (2<<16) | (1<<20) | SF_2OP | SF_NOVEX
 	// F16C, AES-NI, PCLMULQDQ, misc SSE/AVX
-	qword s_cvtph2ps,   0x13 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_VEXONLY
-	qword s_aesimc,     0xdb | (2<<16) | (1<<20) | SF_2OP
-	qword s_aesenc,     0xdc | (2<<16) | (1<<20)
-	qword s_aesenclast, 0xdd | (2<<16) | (1<<20)
-	qword s_aesdec,     0xde | (2<<16) | (1<<20)
-	qword s_aesdeclast, 0xdf | (2<<16) | (1<<20)
-	qword s_aeskeygenassist, 0xdf | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
-	qword s_pclmulqdq,  0x44 | (3<<16) | (1<<20) | SF_IMM8
-	qword s_lddqu,      0xf0 | (1<<16) | (3<<20) | SF_2OP | SF_256 | SF_MEMONLY
-	qword s_maskmovdqu, 0xf7 | (1<<16) | (1<<20) | SF_2OP | SF_REGONLY
-	qword s_testps,     0x0e | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_VEXONLY
-	qword s_testpd,     0x0f | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_VEXONLY
+	qword s_cvtph2ps - simd_tbl,   0x13 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_VEXONLY
+	qword s_aesimc - simd_tbl,     0xdb | (2<<16) | (1<<20) | SF_2OP
+	qword s_aesenc - simd_tbl,     0xdc | (2<<16) | (1<<20)
+	qword s_aesenclast - simd_tbl, 0xdd | (2<<16) | (1<<20)
+	qword s_aesdec - simd_tbl,     0xde | (2<<16) | (1<<20)
+	qword s_aesdeclast - simd_tbl, 0xdf | (2<<16) | (1<<20)
+	qword s_aeskeygenassist - simd_tbl, 0xdf | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
+	qword s_pclmulqdq - simd_tbl,  0x44 | (3<<16) | (1<<20) | SF_IMM8
+	qword s_lddqu - simd_tbl,      0xf0 | (1<<16) | (3<<20) | SF_2OP | SF_256 | SF_MEMONLY
+	qword s_maskmovdqu - simd_tbl, 0xf7 | (1<<16) | (1<<20) | SF_2OP | SF_REGONLY
+	qword s_testps - simd_tbl,     0x0e | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_VEXONLY
+	qword s_testpd - simd_tbl,     0x0f | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_VEXONLY
 	// MMX-only table ops
-	qword s_pshufw,     0x70 | (1<<16) | (0<<20) | SF_IMM8 | SF_2OP | SF_NOVEX | SF_MMX | SF_MMXONLY
-	qword s_movntq,     (0xe7<<8) | (1<<16) | (0<<20) | SF_2OP | SF_NOVEX | SF_STONLY | SF_MMX | SF_MMXONLY
-	qword s_maskmovq,   0xf7 | (1<<16) | (0<<20) | SF_2OP | SF_NOVEX | SF_REGONLY | SF_MMX | SF_MMXONLY
+	qword s_pshufw - simd_tbl,     0x70 | (1<<16) | (0<<20) | SF_IMM8 | SF_2OP | SF_NOVEX | SF_MMX | SF_MMXONLY
+	qword s_movntq - simd_tbl,     (0xe7<<8) | (1<<16) | (0<<20) | SF_2OP | SF_NOVEX | SF_STONLY | SF_MMX | SF_MMXONLY
+	qword s_maskmovq - simd_tbl,   0xf7 | (1<<16) | (0<<20) | SF_2OP | SF_NOVEX | SF_REGONLY | SF_MMX | SF_MMXONLY
 	// AVX2 VEX-only
-	qword s_pblendd,    0x02 | (3<<16) | (1<<20) | SF_IMM8 | SF_256 | SF_VEXONLY
-	qword s_psrlvd,     0x45 | (2<<16) | (1<<20) | SF_256 | SF_VEXONLY
-	qword s_psrlvq,     0x45 | (2<<16) | (1<<20) | SF_256 | SF_W | SF_VEXONLY
-	qword s_psravd,     0x46 | (2<<16) | (1<<20) | SF_256 | SF_VEXONLY
-	qword s_psllvd,     0x47 | (2<<16) | (1<<20) | SF_256 | SF_VEXONLY
-	qword s_psllvq,     0x47 | (2<<16) | (1<<20) | SF_256 | SF_W | SF_VEXONLY
+	qword s_pblendd - simd_tbl,    0x02 | (3<<16) | (1<<20) | SF_IMM8 | SF_256 | SF_VEXONLY
+	qword s_psrlvd - simd_tbl,     0x45 | (2<<16) | (1<<20) | SF_256 | SF_VEXONLY
+	qword s_psrlvq - simd_tbl,     0x45 | (2<<16) | (1<<20) | SF_256 | SF_W | SF_VEXONLY
+	qword s_psravd - simd_tbl,     0x46 | (2<<16) | (1<<20) | SF_256 | SF_VEXONLY
+	qword s_psllvd - simd_tbl,     0x47 | (2<<16) | (1<<20) | SF_256 | SF_VEXONLY
+	qword s_psllvq - simd_tbl,     0x47 | (2<<16) | (1<<20) | SF_256 | SF_W | SF_VEXONLY
 	qword 0, 0
