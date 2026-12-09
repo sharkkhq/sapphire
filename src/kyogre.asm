@@ -72,6 +72,15 @@ ADVF_EXPLAIN      = 2
 ADVF_INTENT       = 4
 ADVF_STRICT       = 8
 ADVF_NO_SIMD      = 16
+ADVF_LINT         = 32
+ADVF_FMT          = 64
+ADVF_FIX          = 128
+ADVF_UNSAFE       = 256
+ADVF_DIFF         = 512
+ADVF_ALL_FILES    = 1024
+ADVF_PIN_SAFE     = 2048
+ADVF_NO_LINT      = 4096
+ADVF_NO_FMT       = 8192
 
 CT_FLG_CLOB_FLAGS = 1
 CT_FLG_HAS_SMAX   = 2
@@ -1758,6 +1767,10 @@ align 4
 include once "advise_rules.asm"
 align 4
 include once "advise_intent.asm"
+align 4
+include once "advise_fix.asm"
+align 4
+include once "advise_fmt.asm"
 
 align 8
 if_abi darwin_a64

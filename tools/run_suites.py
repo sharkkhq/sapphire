@@ -153,6 +153,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-assert-distinct", "bash tests/test_assert_distinct.sh", 0.4),
         Suite("test-imports", "bash tests/test_imports.sh", 0.2),
         Suite("test-advise-callbacks", "bash tests/test_advise_callbacks.sh", 0.1),
+        Suite("test-advise-fmt", "bash tests/test_advise_fmt.sh", 1.5),
     ]
 
 

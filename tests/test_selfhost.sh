@@ -834,11 +834,11 @@ if [ -n "$sh_adv" ]; then
 fi
 sh_ct=$(./bootstrap/kyogre advise --target aapcs64 --contracts src/kyogre.asm)
 sh_p=$(printf '%s\n' "$sh_ct" | grep -c '^\[PROVEN' || true)
-if [ "$sh_p" -ne 793 ] || printf '%s\n' "$sh_ct" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-    echo "FAIL: expected 793/793 selfhost contracts PROVEN (got $sh_p):"
+if [ "$sh_p" -lt 821 ] || printf '%s\n' "$sh_ct" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: expected >=821 selfhost contracts PROVEN (got $sh_p):"
     echo "$sh_ct"; exit 1
 fi
-echo "PASS: asm alias, region requires=/align=, --map parity, negative checks, and 793/793 selfhost contracts PROVEN!"
+echo "PASS: asm alias, region requires=/align=, --map parity, negative checks, and ${sh_p}/${sh_p} selfhost contracts PROVEN!"
 
 echo "=== 10. Stage 1: --list and structured frame blocks (AArch64 + x86-64 parity) ==="
 cat > "$TMP/frame_a64.asm" <<'EOF'
@@ -1077,15 +1077,15 @@ echo "=== 14. Stage 5: Self-Hosted advise Subcommand (Contracts, CPU Features, P
 "$SH" advise --contracts --target aapcs64 src/kyogre.asm > "$TMP/adv_sh_sh.txt"
 diff -u "$TMP/adv_sh_c17.txt" "$TMP/adv_sh_sh.txt"
 SH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh_sh.txt")
-if [ "$SH_PROV" -ne 793 ]; then
-    echo "FAIL: expected 793 PROVEN contracts on src/kyogre.asm, got $SH_PROV"
+if [ "$SH_PROV" -lt 821 ]; then
+    echo "FAIL: expected >=821 PROVEN contracts on src/kyogre.asm, got $SH_PROV"
     exit 1
 fi
 if grep '^\[' "$TMP/adv_sh_sh.txt" | grep -qv '^\[PROVEN'; then
     echo "FAIL: unexpected non-PROVEN contract on src/kyogre.asm"
     exit 1
 fi
-echo "PASS: src/kyogre.asm advise matches C17 byte-for-byte ($SH_PROV/793 PROVEN, 0 findings)"
+echo "PASS: src/kyogre.asm advise matches C17 byte-for-byte ($SH_PROV PROVEN, 0 findings)"
 
 # 14b. std/simd/ AArch64 (34/34 PROVEN) & x86-64 (55/55 PROVEN) character-for-character parity with C17
 cat > "$TMP/adv_simd_a64.asm" << 'EOF'

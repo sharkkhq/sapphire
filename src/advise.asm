@@ -74,7 +74,7 @@ FD_EVS  = 48
 FD_CS   = 56
 FD_SIZE = 64
 
-// ---- AdviseCtx Layout (80 bytes) ----
+// ---- AdviseCtx Layout (104 bytes) ----
 AC_ORIG_BIN   = 0
 AC_SYM2STMT   = 8
 AC_CFG        = 16
@@ -85,7 +85,10 @@ AC_CT_HDR     = 48  // 1 if "# Kyogre Contract Verification\n" already emitted
 AC_CT_PROVEN  = 56
 AC_CT_VIOL    = 64
 AC_CT_UNPROV  = 72
-AC_SIZE       = 80
+AC_EDITS      = 80
+AC_EDIT_LEN   = 88
+AC_EDIT_CAP   = 96
+AC_SIZE       = 104
 
 // ============================================================================
 // Portable Contracts (38 self-contained routines; eval_pure_i64, eval_pure_u32
@@ -4628,6 +4631,10 @@ run_advise:
             invoke advise_intent.check_accumulator_chain
             a0 = ctx
             invoke advise_intent.check_vectorization
+
+            // 4b2. Formatting check / actuation (--fmt / --fix / --diff)
+            a0 = ctx
+            invoke advise_fmt.check_and_format
 
             // 4c. Deterministic ordering by (file, line, rule_id)
             a0 = ctx

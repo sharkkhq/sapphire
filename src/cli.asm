@@ -20,7 +20,7 @@ PARSE_OK    = 0
 PARSE_HELP  = 1
 PARSE_ERR   = 2
 
-// Option IDs: 1..7 are boolean flags; 8..23 take a value
+// Option IDs: 1..16 are boolean flags; 17..32 take a value
 OPT_NONE      = 0
 OPT_HELP      = 1
 OPT_PRUNE     = 2
@@ -29,23 +29,32 @@ OPT_CONTRACTS = 4
 OPT_EXPLAIN   = 5
 OPT_INTENT    = 6
 OPT_NO_SIMD   = 7
-OPT_FIRST_VAL = 8
-OPT_TARGET    = 8
-OPT_GPU       = 9
-OPT_EMIT      = 10
-OPT_STD       = 11
-OPT_INCLUDE   = 12
-OPT_DEFINE    = 13
-OPT_OUTPUT    = 14
-OPT_DEFOGGER  = 15
-OPT_MAP       = 16
-OPT_LIST      = 17
-OPT_DEPS      = 18
-OPT_REMAP     = 19
-OPT_HIDE      = 20
-OPT_FORMAT    = 21
-OPT_BITS      = 22
-OPT_ORG       = 23
+OPT_LINT      = 8
+OPT_FMT       = 9
+OPT_FIX       = 10
+OPT_UNSAFE    = 11
+OPT_DIFF      = 12
+OPT_ALL_FILES = 13
+OPT_PIN_SAFE  = 14
+OPT_NO_LINT   = 15
+OPT_NO_FMT    = 16
+OPT_FIRST_VAL = 17
+OPT_TARGET    = 17
+OPT_GPU       = 18
+OPT_EMIT      = 19
+OPT_STD       = 20
+OPT_INCLUDE   = 21
+OPT_DEFINE    = 22
+OPT_OUTPUT    = 23
+OPT_DEFOGGER  = 24
+OPT_MAP       = 25
+OPT_LIST      = 26
+OPT_DEPS      = 27
+OPT_REMAP     = 28
+OPT_HIDE      = 29
+OPT_FORMAT    = 30
+OPT_BITS      = 31
+OPT_ORG       = 32
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -780,6 +789,42 @@ parse_verb_args:
                             t0 = mem64[state + kyogre.ST_ADV_FLAGS]
                             t0 |= kyogre.ADVF_NO_SIMD
                             mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        when OPT_LINT then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_LINT
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        when OPT_FMT then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_FMT
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        when OPT_FIX then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_FIX
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        when OPT_UNSAFE then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_UNSAFE
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        when OPT_DIFF then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_DIFF
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        when OPT_ALL_FILES then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_ALL_FILES
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        when OPT_PIN_SAFE then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_PIN_SAFE
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        when OPT_NO_LINT then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_NO_LINT
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        when OPT_NO_FMT then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_NO_FMT
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
                         else
                             t0 = mem64[state + kyogre.ST_ADV_FLAGS]
                             t0 |= kyogre.ADVF_INTENT
@@ -893,9 +938,18 @@ str_o_deps:     byte "--deps", 0
 str_o_remap:    byte "--remap-path", 0
 str_o_contracts: byte "--contracts", 0
 str_o_nosimd:    byte "--no-simd", 0
-str_o_explain:  byte "--explain", 0
-str_o_intent:   byte "--intent", 0
-str_o_hide:     byte "--hide", 0
+str_o_explain:   byte "--explain", 0
+str_o_intent:    byte "--intent", 0
+str_o_lint:      byte "--lint", 0
+str_o_fmt:       byte "--fmt", 0
+str_o_fix:       byte "--fix", 0
+str_o_unsafe:    byte "--unsafe", 0
+str_o_diff:      byte "--diff", 0
+str_o_all_files: byte "--all-files", 0
+str_o_pin_safe:  byte "--pin-safe", 0
+str_o_no_lint:   byte "--no-lint", 0
+str_o_no_fmt:    byte "--no-fmt", 0
+str_o_hide:      byte "--hide", 0
 str_o_format:   byte "--format", 0
 str_o_bits:     byte "--bits", 0
 str_o_org:      byte "--org", 0
@@ -952,6 +1006,14 @@ msg_usage:
     byte "  -c, --contracts             Print full contract verification table\n"
     byte "  -x, --explain               Print detailed finding explanations\n"
     byte "  -i, --intent                Print intent analysis (advise only)\n"
+    byte "      --lint                  Run style & hygiene linter\n"
+    byte "      --fmt                   Check or apply canonical single-tab formatting\n"
+    byte "      --pin-safe              Enforce pin-register safety (r15/x28)\n"
+    byte "      --no-lint, --no-fmt     Disable linter or formatter checks\n"
+    byte "      --fix                   Apply safe fixes / formatting in place (advise only)\n"
+    byte "      --unsafe                Allow Tier-2 fixes with --fix (advise only)\n"
+    byte "      --diff                  Preview fixes / formatting as unified diff (advise only)\n"
+    byte "      --all-files             Also apply fixes/formatting to imported local files (advise only)\n"
     byte "  -H, --hide <RULE>           Hide advisory rule (repeatable)\n"
     byte "\nExpand options:\n"
     byte "  -o, --output <FILE>         Output file (default: stdout, '-' for stdout)\n"
@@ -1025,6 +1087,15 @@ opt_tbl:
     qword OPT_NO_SIMD,   0,   str_o_nosimd,    0,               VB_ADV
     qword OPT_EXPLAIN,   'x', str_o_explain,   0,               VB_ADV
     qword OPT_INTENT,    'i', str_o_intent,    0,               VERB_ADVISE
+    qword OPT_LINT,      0,   str_o_lint,      0,               VB_ADV
+    qword OPT_FMT,       0,   str_o_fmt,       0,               VB_ADV
+    qword OPT_PIN_SAFE,  0,   str_o_pin_safe,  0,               VB_ADV
+    qword OPT_NO_LINT,   0,   str_o_no_lint,   0,               VB_ADV
+    qword OPT_NO_FMT,    0,   str_o_no_fmt,    0,               VB_ADV
+    qword OPT_FIX,       0,   str_o_fix,       0,               VERB_ADVISE
+    qword OPT_UNSAFE,    0,   str_o_unsafe,    0,               VERB_ADVISE
+    qword OPT_DIFF,      0,   str_o_diff,      0,               VERB_ADVISE
+    qword OPT_ALL_FILES, 0,   str_o_all_files, 0,               VERB_ADVISE
     qword OPT_HIDE,      'H', str_o_hide,      OF_VAL,          VB_ADV
     qword OPT_FORMAT,    'f', str_o_format,    OF_VAL,          VERB_DISASM
     qword OPT_BITS,      'b', str_o_bits,      OF_VAL,          VERB_DISASM
