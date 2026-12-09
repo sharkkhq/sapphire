@@ -23,6 +23,13 @@ contract reg_ptr
     stack_max 0
     stack_net 0
 end
+contract mod_ptr
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, flags
+    stack_max 0
+    stack_net 0
+end
 contract find_mod_by_name
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -78,6 +85,16 @@ reg_ptr:
         let idx @ abi.arg0, res @ abi.ret0, base @ abi.arg1, stride @ abi.arg2
         base = mem64[state + kyogre.ST_REGIONS]
         stride = kyogre.RG_SIZE
+        res := idx
+        res *= stride
+        res += base
+        ret
+    end
+mod_ptr:
+    do
+        let idx @ abi.arg0, res @ abi.ret0, base @ abi.arg1, stride @ abi.arg2
+        base = mem64[state + kyogre.ST_MODS]
+        stride = kyogre.MOD_SIZE
         res := idx
         res *= stride
         res += base

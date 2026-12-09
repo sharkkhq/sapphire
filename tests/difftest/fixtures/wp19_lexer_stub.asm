@@ -22,10 +22,10 @@ tok_ptr:
         // idx * 48 = (idx << 5) + (idx << 4)
         t0 = idx
         t0 <<= 5
-        r0 = idx
-        r0 <<= 4
+        idx <<= 4
+        t0 += idx
+        r0 := toks
         r0 += t0
-        r0 += toks
         ret
     end
 

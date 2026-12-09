@@ -149,24 +149,26 @@ add_stmt:
         t1 = t0
         t1 += 1
         mem64[state + kyogre.ST_STMT_LEN] = t1
-        r0 = mem64[state + kyogre.ST_STMT_ARR]
+        t1 = mem64[state + kyogre.ST_STMT_ARR]
         t0 <<= 7
-        r0 += t0
-        mem64[r0 + kyogre.SN_KIND] = a0
-        mem64[r0 + kyogre.SN_FILE] = a1
-        mem64[r0 + kyogre.SN_LINE] = a2
-        mem64[r0 + kyogre.SN_MOD] = a3
-        mem64[r0 + kyogre.SN_SCOPE] = a4
-        mem64[r0 + kyogre.SN_BITS] = a5
+        t1 += t0
+        mem64[t1 + kyogre.SN_KIND] = a0
+        mem64[t1 + kyogre.SN_FILE] = a1
+        mem64[t1 + kyogre.SN_LINE] = a2
+        mem64[t1 + kyogre.SN_MOD] = a3
+        mem64[t1 + kyogre.SN_SCOPE] = a4
+        mem64[t1 + kyogre.SN_BITS] = a5
+        r0 = t1
         ret
     end
 
 sym_ptr:
     do
         let idx @ abi.arg0, base @ abi.t0, res @ abi.ret0
+        res := idx
+        base = kyogre.SM_SIZE
+        res *= base
         base = mem64[state + kyogre.ST_SYM_ARR]
-        res = kyogre.SM_SIZE
-        res *= idx
         res += base
         ret
     end

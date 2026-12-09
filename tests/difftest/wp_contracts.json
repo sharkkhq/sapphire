@@ -51,6 +51,7 @@
       "include once \"tests/difftest/fixtures/wp10/core_gc.asm\" as core_gc",
       "include once \"tests/difftest/fixtures/wp10/debug_info.asm\" as debug_info",
       "include once \"tests/difftest/fixtures/wp10/elf64_obj.asm\" as elf64_obj",
+      "include once \"tests/difftest/fixtures/wp10/gex_emit.asm\" as gex_emit",
       "include once \"tests/difftest/fixtures/wp10/expr.asm\" as expr",
       "include once \"tests/difftest/fixtures/wp10/ext.asm\" as ext",
       "include once \"tests/difftest/fixtures/wp10/a64_enc.asm\" as a64_enc",
@@ -133,7 +134,7 @@
   },
   {
     "id": "wp13",
-    "label": "WP13 ext (88/88)",
+    "label": "WP13 ext (103/103)",
     "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -158,7 +159,7 @@
       }
     ],
     "expected": {
-      "ext.": 94
+      "ext.": 103
     },
     "require_zero_findings": true,
     "seed_mode": "counts"
@@ -181,9 +182,11 @@
       "import \"std/gpu/adreno/ir3.asm\" as gpu_ir3",
       "import \"std/gpu/spirv.asm\" as gpu_spv",
       "import \"std/gpu/amd/rdna.asm\" as gpu_rdna",
+      "import \"std/gpu/apple/msl.asm\" as gpu_msl",
       "emit gpu_ir3.text",
       "emit gpu_spv.text",
-      "emit gpu_rdna.text"
+      "emit gpu_rdna.text",
+      "emit gpu_msl.text"
     ],
     "modules": [
       {
@@ -198,7 +201,7 @@
   },
   {
     "id": "wp15",
-    "label": "WP15 x86_x87 + x86_dis (24/24)",
+    "label": "WP15 x86_x87 + x86_dis (30/30)",
     "env_overlay": "tests/difftest/fixtures/wp15_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -220,7 +223,7 @@
     ],
     "expected": {
       "x86_x87.": 5,
-      "x86_dis.": 19
+      "x86_dis.": 25
     },
     "require_zero_findings": true,
     "seed_mode": "diff_brackets"
@@ -236,9 +239,13 @@
       "include once \"src/sys.asm\" as sys",
       "include once \"tests/difftest/fixtures/wp20a_core_stub.asm\" as core",
       "include once \"tests/difftest/fixtures/wp20a_core_decl_stub.asm\" as core_decl",
+      "include once \"tests/difftest/fixtures/wp20a_core_abi_stub.asm\" as core_abi",
       "include once \"tests/difftest/fixtures/wp20a_a64_enc_stub.asm\" as a64_enc",
       "include once \"tests/difftest/fixtures/wp16_expr_stub.asm\" as expr",
-      "include once \"tests/difftest/fixtures/wp20a_advise_contracts_stub.asm\" as advise_contracts"
+      "include once \"tests/difftest/fixtures/wp20a_advise_contracts_stub.asm\" as advise_contracts",
+      "include once \"tests/difftest/fixtures/wp20a_advise_lint_stub.asm\" as advise_lint",
+      "include once \"tests/difftest/fixtures/wp20a_advise_fmt_stub.asm\" as advise_fmt",
+      "include once \"tests/difftest/fixtures/wp20a_advise_fix_stub.asm\" as advise_fix"
     ],
     "modules": [
       {
@@ -260,7 +267,7 @@
   },
   {
     "id": "wp20b",
-    "label": "WP20b advise_contracts (39/39)",
+    "label": "WP20b advise_contracts (41/41)",
     "env_overlay": null,
     "driver_name": "wp20b_contracts.asm",
     "preamble": [
@@ -276,7 +283,7 @@
       "src": "src/advise_contracts.asm"
     },
     "expected": {
-      "wp20b_contracts.": 40
+      "wp20b_contracts.": 41
     },
     "require_zero_findings": true,
     "seed_mode": "diff_exact_strict_hide_imm"

@@ -35,7 +35,7 @@ is_end_closed_opener    = core_decl.is_end_closed_opener
 lookup_prim_type        = core_decl.lookup_prim_type
 make_tag_variant_path   = core_decl.make_tag_variant_path
 make_gpu_abi_combo_path = core_decl.make_gpu_abi_combo_path
-probe_dir_variants      = core_decl.probe_dir_variants
+// probe_dir_variants wrapped below so sys.read_file gets a real 16 MiB+ mmap arena (required under qemu-aarch64)
 resolve_inc_path        = core_decl.resolve_inc_path
 add_inc_dir             = core_decl.add_inc_dir
 add_cli_define          = core_decl.add_cli_define
@@ -45,6 +45,46 @@ validate_asserts        = core_decl.validate_asserts
 emit_region_into_current = core_decl.emit_region_into_current
 
 // ---- Multi-return & Lex-driven Wrappers ----
+
+align 4
+probe_dir_variants:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+        let s_dir @ abi.s0, s_cands @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_dir = a0
+            s_cands = a1
+            if_arch aarch64
+                mov x0, 0
+                movi x1, 16 * 1024 * 1024 + 65536
+                mov x2, 3
+                mov x3, 0x22
+                mov x4, -1
+                mov x5, 0
+                mov x8, 222
+                svc 0
+                mov @t0, x0
+            elseif_arch x86
+                mov eax, 9
+                xor edi, edi
+                mov esi, 16 * 1024 * 1024 + 65536
+                mov edx, 3
+                mov r10d, 0x22
+                mov r8, -1
+                xor r9d, r9d
+                syscall
+                mov @t0, rax
+            end
+            mem64[state + kyogre.ST_ARENA_CUR] = t0
+            movi @t1, 16 * 1024 * 1024 + 65536
+            t0 += t1
+            mem64[state + kyogre.ST_ARENA_END] = t0
+            a0 = s_dir
+            a1 = s_cands
+            invoke core_decl.probe_dir_variants
+        end
+        ret
+    end
 
 align 4
 // w_abi_resolve_role(arg0=role_name, arg1=out[32]) -> ret0=kind

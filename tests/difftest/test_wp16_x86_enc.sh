@@ -30,13 +30,13 @@ cat src/x86_enc.asm >> "$TMP/wp16_contracts.asm"
 for abi in sysv_x64 aapcs64; do
     out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp16_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp16_contracts\.' || true)"
-    if [ "$cnt" -ne 29 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL: WP16 strict contracts on $abi (got $cnt/29):"
+    if [ "$cnt" -ne 31 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+        echo "FAIL: WP16 strict contracts on $abi (got $cnt/31):"
         printf '%s\n' "$out" | grep -v '^\[PROVEN' || printf '%s\n' "$out" | tail -n 40
         exit 1
     fi
 done
-echo "  PASS: WP16 strict contracts: 29/29 x86_enc routines (19 in src/ + 10 deferred) PROVEN (0 findings) on both sysv_x64 and aapcs64"
+echo "  PASS: WP16 strict contracts: 31/31 x86_enc routines PROVEN (0 findings) on both sysv_x64 and aapcs64"
 
 # 2. Cross-host encoder identity: portable sysv_x64 NATIVE vs portable aapcs64 EMULATED vs ref x86_enc_a64.asm
 #    Reads x86 assembly lines from stdin (with optional "bits 16/32/64" directives),

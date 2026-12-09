@@ -3533,7 +3533,7 @@ lower_target:
     mov x2, x23
     add x3, sp, 128
     ldr x4, [sp, 392]
-    bl gpu_ir3.ir3_lower_shader_ir_prov
+    bl gpu_ir3.lower_with_prov
     cbz x0, .lt_bad
 
     ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
@@ -3587,7 +3587,7 @@ lower_target:
     mov x2, x23
     add x3, sp, 128
     ldr x4, [sp, 392]
-    bl gpu_spv.spirv_lower_shader_ir_prov
+    bl gpu_spv.lower_with_prov
     cbz x0, .lt_bad
 
     ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
@@ -3645,7 +3645,7 @@ lower_target:
     cmp w27, 0
     csel w4, w5, w4, ne
     ldr x5, [sp, 392]
-    bl gpu_rdna.rdna_lower_shader_ir_prov
+    bl gpu_rdna.lower_with_prov
     cbz x0, .lt_bad
 
     ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]

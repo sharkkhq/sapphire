@@ -30,13 +30,13 @@ cat src/a64_enc.asm >> "$TMP/wp18b_contracts.asm"
 for abi in sysv_x64 aapcs64; do
     out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp18b_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp18b_contracts\.' || true)"
-    if [ "$cnt" -ne 35 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL: WP18b strict contracts on $abi (got $cnt/35):"
-        printf '%s\n' "$out" | grep -v '^[PROVEN' || printf '%s\n' "$out" | tail -n 40
+    if [ "$cnt" -ne 38 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+        echo "FAIL: WP18b strict contracts on $abi (got $cnt/38):"
+        printf '%s\n' "$out" | grep -v '^\[PROVEN' || printf '%s\n' "$out" | tail -n 40
         exit 1
     fi
 done
-echo "  PASS: WP18b strict contracts: 35/35 a64_enc routines (23 in src/ + 12 deferred) PROVEN (0 findings) on both sysv_x64 and aapcs64"
+echo "  PASS: WP18b strict contracts: 38/38 a64_enc routines PROVEN (0 findings) on both sysv_x64 and aapcs64"
 
 # 2. Cross-host encoder identity: portable sysv_x64 NATIVE vs portable aapcs64 EMULATED vs ref a64_enc_a64.asm
 #    Reads AArch64 assembly lines from stdin, lexes, parses each with a64_enc.parse_insn,

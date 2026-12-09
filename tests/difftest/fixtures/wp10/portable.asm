@@ -9,6 +9,7 @@ include once "tests/difftest/fixtures/wp10/core_decl.asm" as core_decl
 include once "tests/difftest/fixtures/wp10/core_gc.asm" as core_gc
 include once "tests/difftest/fixtures/wp10/debug_info.asm" as debug_info
 include once "tests/difftest/fixtures/wp10/elf64_obj.asm" as elf64_obj
+include once "tests/difftest/fixtures/wp10/gex_emit.asm" as gex_emit
 include once "tests/difftest/fixtures/wp10/expr.asm" as expr
 include once "tests/difftest/fixtures/wp10/ext.asm" as ext
 include once "tests/difftest/fixtures/wp10/a64_enc.asm" as a64_enc

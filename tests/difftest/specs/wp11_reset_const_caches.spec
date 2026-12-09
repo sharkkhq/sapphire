@@ -5,7 +5,7 @@ ref_aapcs64 tests/difftest/fixtures/wp11/ref_a64.asm
 
 aux st struct
 pin_state st
-compare mem st[1000:1008]
-# State(1008B): +1000 eval_gen (step = 4)
-case bump_from_zero st=zero(1000),u64(0)
-case bump_from_eight st=zero(1000),u64(8)
+compare mem st[1008:1016]
+# State(1096B): +1008 eval_gen (step = 4)
+case bump_from_zero st=zero(1008),u64(0),zero(80)
+case bump_from_eight st=zero(1008),u64(8),zero(80)

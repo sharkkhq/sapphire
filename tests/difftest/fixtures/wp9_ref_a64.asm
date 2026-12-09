@@ -33,7 +33,7 @@ is_end_closed_opener     = core_decl.is_end_closed_opener
 lookup_prim_type         = core_decl.lookup_prim_type
 make_tag_variant_path    = core_decl.make_tag_variant_path
 make_gpu_abi_combo_path  = core_decl.make_gpu_abi_combo_path
-probe_dir_variants       = core_decl.probe_dir_variants
+// probe_dir_variants wrapped below so sys.read_file gets a real 16 MiB+ mmap arena (required under qemu-aarch64)
 resolve_inc_path         = core_decl.resolve_inc_path
 add_inc_dir              = core_decl.add_inc_dir
 add_cli_define           = core_decl.add_cli_define
@@ -41,6 +41,31 @@ find_region              = core_decl.find_region
 find_or_create_region    = core_decl.find_or_create_region
 validate_asserts         = core_decl.validate_asserts
 emit_region_into_current = core_decl.emit_region_into_current
+
+align 4
+probe_dir_variants:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    mov x19, x0
+    mov x20, x1
+    mov x0, 0
+    movi x1, 16 * 1024 * 1024 + 65536
+    mov x2, 3
+    mov x3, 0x22
+    mov x4, -1
+    mov x5, 0
+    mov x8, 222
+    svc 0
+    str x0, [x28, kyogre.ST_ARENA_CUR]
+    movi x1, 16 * 1024 * 1024 + 65536
+    add x0, x0, x1
+    str x0, [x28, kyogre.ST_ARENA_END]
+    mov x0, x19
+    mov x1, x20
+    bl core_decl.probe_dir_variants
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
 
 align 4
 w_abi_resolve_role:

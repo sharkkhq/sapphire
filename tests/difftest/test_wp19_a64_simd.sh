@@ -42,20 +42,20 @@ cat src/a64_simd.asm >> "$TMP/wp19_contracts.asm"
 for abi in sysv_x64 aapcs64; do
     out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp19_contracts\.' || true)"
-    if [ "$cnt" -ne 34 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL: WP19 strict contracts on $abi (got $cnt/34):"
+    if [ "$cnt" -ne 35 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+        echo "FAIL: WP19 strict contracts on $abi (got $cnt/35):"
         printf '%s\n' "$out" | tail -n 30
         exit 1
     fi
     out_seed="$("$SEED" advise --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
     cnt_seed="$(printf '%s\n' "$out_seed" | grep -c '^\[PROVEN  \] wp19_contracts\.' || true)"
-    if [ "$cnt_seed" -ne 34 ] || printf '%s\n' "$out_seed" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-        echo "FAIL: WP19 C17 seed contracts on $abi (got $cnt_seed/34):"
+    if [ "$cnt_seed" -ne 35 ] || printf '%s\n' "$out_seed" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+        echo "FAIL: WP19 C17 seed contracts on $abi (got $cnt_seed/35):"
         printf '%s\n' "$out_seed" | tail -n 30
         exit 1
     fi
 done
-echo "  PASS: WP19 strict contracts: 34/34 a64_simd routines (27 in src/ + 7 deferred) PROVEN (0 findings, seed parity) on both sysv_x64 and aapcs64"
+echo "  PASS: WP19 strict contracts: 35/35 a64_simd routines PROVEN (0 findings, seed parity) on both sysv_x64 and aapcs64"
 
 # ---------------------------------------------------------------------------
 # 2. Cross-host FP/SIMD encoder identity
