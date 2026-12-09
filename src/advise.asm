@@ -4566,7 +4566,7 @@ run_advise:
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg1
         let ctx @ abi.s0, arr @ abi.s1, flen @ abi.s2, idx @ abi.s3, cur @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(adv_flags: u64, fname: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(adv_flags: u64, fname: u64, run_proven: u64, run_lint: u64, run_fmt: u64, pin_only: u64), align 16
             // Allocate AdviseCtx on arena and Finding[1024]
             a0 = AC_SIZE
             invoke sys.alloc
@@ -4580,60 +4580,153 @@ run_advise:
             invoke sys.alloc
             mem64[ctx + AC_FINDINGS] = r0
 
-            // 1. Build CFG & liveness
-            a0 = ctx
-            invoke build_cfg
+            // Compute mode flags: run_proven, run_lint, run_fmt, pin_only
+            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+            mem64[stack + frame.adv_flags] = t0
+            t1 = 0
+            mem64[stack + frame.run_proven] = t1
+            mem64[stack + frame.run_lint] = t1
+            mem64[stack + frame.run_fmt] = t1
+            mem64[stack + frame.pin_only] = t1
 
-            // 2. Machine-checkable contracts (writes contract table to ST_OUT_BUF if --contracts)
-            a0 = ctx
-            invoke advise_contracts.check_contracts
+            t1 = t0
+            t1 &= kyogre.ADVF_STRICT
+            if t1 ~= 0 then
+                // `kyogre check`: proven + contracts always; lint only if --lint (or --pin-safe -> pin_only); fmt only if --fmt
+                t1 = 1
+                mem64[stack + frame.run_proven] = t1
+                t1 = t0
+                t1 &= kyogre.ADVF_LINT
+                if t1 ~= 0 then
+                    t1 = 1
+                    mem64[stack + frame.run_lint] = t1
+                else
+                    t1 = t0
+                    t1 &= kyogre.ADVF_PIN_SAFE
+                    if t1 ~= 0 then
+                        t1 = 1
+                        mem64[stack + frame.run_lint] = t1
+                        mem64[stack + frame.pin_only] = t1
+                    end
+                end
+                t1 = t0
+                t1 &= kyogre.ADVF_FMT
+                if t1 ~= 0 then
+                    t1 = 1
+                    mem64[stack + frame.run_fmt] = t1
+                end
+            else
+                // `kyogre advise`:
+                // - neither --lint nor --fmt: proven + lint + fmt
+                // - --fmt alone: only fmt
+                // - --lint alone: only lint
+                // - both --lint and --fmt: lint + fmt
+                movi @u0, kyogre.ADVF_LINT | kyogre.ADVF_FMT
+                t1 = t0
+                t1 &= u0
+                if t1 == 0 then
+                    t1 = 1
+                    mem64[stack + frame.run_proven] = t1
+                    mem64[stack + frame.run_lint] = t1
+                    mem64[stack + frame.run_fmt] = t1
+                else
+                    t1 = t0
+                    t1 &= kyogre.ADVF_LINT
+                    if t1 ~= 0 then
+                        t1 = 1
+                        mem64[stack + frame.run_lint] = t1
+                    end
+                    t1 = t0
+                    t1 &= kyogre.ADVF_FMT
+                    if t1 ~= 0 then
+                        t1 = 1
+                        mem64[stack + frame.run_fmt] = t1
+                    end
+                end
+            end
 
-            // 3. Explicit CPU feature verification (direct + transitive) & cross-target alias clobbers
-            a0 = ctx
-            invoke check_region_features
-            a0 = ctx
-            invoke check_alias_clobber
+            // Respect --no-lint and --no-fmt overrides
+            t1 = t0
+            t1 &= kyogre.ADVF_NO_LINT
+            if t1 ~= 0 then
+                t1 = 0
+                mem64[stack + frame.run_lint] = t1
+            end
+            t1 = t0
+            t1 &= kyogre.ADVF_NO_FMT
+            if t1 ~= 0 then
+                t1 = 0
+                mem64[stack + frame.run_fmt] = t1
+            end
 
-            // 4. Proven rules
-            a0 = ctx
-            invoke advise_rules.check_repeat_zero_test
-            a0 = ctx
-            invoke advise_rules.check_zero_branch
-            a0 = ctx
-            invoke advise_rules.check_branch_to_next
-            a0 = ctx
-            invoke advise_rules.check_redundant_move
-            a0 = ctx
-            invoke advise_rules.check_multiply_add
-            a0 = ctx
-            invoke advise_rules.check_address_arithmetic
-            a0 = ctx
-            invoke advise_rules.check_constant_materialization
-            a0 = ctx
-            invoke advise_rules.check_direct_match_dispatch
-            a0 = ctx
-            invoke advise_rules.check_x86_proven_rules
+            // 1-4. CFG, contracts, CPU features, alias clobbers, proven & intent rules
+            t0 = mem64[stack + frame.run_proven]
+            t1 = mem64[stack + frame.adv_flags]
+            t1 &= kyogre.ADVF_CONTRACTS
+            t0 |= t1
+            if t0 ~= 0 then
+                a0 = ctx
+                invoke build_cfg
 
-            // 4b. Conditional / intent rules (--intent only)
-            a0 = ctx
-            invoke advise_rules.check_flag_source
-            a0 = ctx
-            invoke advise_intent.check_paired_memory
-            a0 = ctx
-            invoke advise_intent.check_indexed_memory
-            a0 = ctx
-            invoke advise_intent.check_tail_call
-            a0 = ctx
-            invoke advise_intent.check_leaf_frame
-            a0 = ctx
-            invoke advise_intent.check_loop_backedge
-            a0 = ctx
-            invoke advise_intent.check_accumulator_chain
-            a0 = ctx
-            invoke advise_intent.check_vectorization
+                a0 = ctx
+                invoke advise_contracts.check_contracts
+            end
 
-            // 4b2. Formatting check / actuation (--fmt / --fix / --diff)
+            t0 = mem64[stack + frame.run_proven]
+            if t0 ~= 0 then
+                a0 = ctx
+                invoke check_region_features
+                a0 = ctx
+                invoke check_alias_clobber
+
+                a0 = ctx
+                invoke advise_rules.check_repeat_zero_test
+                a0 = ctx
+                invoke advise_rules.check_zero_branch
+                a0 = ctx
+                invoke advise_rules.check_branch_to_next
+                a0 = ctx
+                invoke advise_rules.check_redundant_move
+                a0 = ctx
+                invoke advise_rules.check_multiply_add
+                a0 = ctx
+                invoke advise_rules.check_address_arithmetic
+                a0 = ctx
+                invoke advise_rules.check_constant_materialization
+                a0 = ctx
+                invoke advise_rules.check_direct_match_dispatch
+                a0 = ctx
+                invoke advise_rules.check_x86_proven_rules
+
+                a0 = ctx
+                invoke advise_rules.check_flag_source
+                a0 = ctx
+                invoke advise_intent.check_paired_memory
+                a0 = ctx
+                invoke advise_intent.check_indexed_memory
+                a0 = ctx
+                invoke advise_intent.check_tail_call
+                a0 = ctx
+                invoke advise_intent.check_leaf_frame
+                a0 = ctx
+                invoke advise_intent.check_loop_backedge
+                a0 = ctx
+                invoke advise_intent.check_accumulator_chain
+                a0 = ctx
+                invoke advise_intent.check_vectorization
+            end
+
+            // 4b1. Style & idiom linter (--lint / default advise / --pin-safe)
+            t0 = mem64[stack + frame.run_lint]
+            if t0 ~= 0 then
+                a0 = ctx
+                u0 = mem64[stack + frame.pin_only]
+                invoke advise_lint.run_lint
+            end
+
+            // 4b2. Formatting check & composed actuation (edits -> optional format -> actuate ONCE)
             a0 = ctx
+            u0 = mem64[stack + frame.run_fmt]
             invoke advise_fmt.check_and_format
 
             // 4c. Deterministic ordering by (file, line, rule_id)

@@ -101,7 +101,7 @@ contract format_source
 end
 
 contract check_and_format
-	inputs    abi.arg0, state
+	inputs    abi.arg0, abi.arg1, state
 	outputs   none
 	clobbers  abi.volatile_gp, flags
 	stack_max 1024
@@ -1397,39 +1397,31 @@ format_source:
 	end
 
 // ============================================================================
-// Top-Level Entry: check_and_format(arg0=AdviseCtx*)
+// Top-Level Entry: check_and_format(arg0=AdviseCtx*, arg1=run_fmt)
+// Composes FixEdit application -> optional format_source -> actuate_file ONCE.
 // ============================================================================
 
 align 4
 check_and_format:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, flg @ abi.s1, midx @ abi.s2, mlen @ abi.s3, file @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, slen: u64, sbp: u64, fres: u8[48], fd: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(run_fmt: u64, do_act: u64, src: u64, slen: u64, cur_buf: u64, cur_len: u64, sbp: u64, fres: u8[48], fd: u8[64]), align 16
 			ctx = a0
+			mem64[stack + frame.run_fmt] = a1
 			flg = mem64[state + kyogre.ST_ADV_FLAGS]
 
-			// Respect --no-fmt
+			// Determine if we are actuating (--fix or --diff)
+			movi @t1, kyogre.ADVF_FIX | kyogre.ADVF_DIFF
 			t0 = flg
-			t0 &= kyogre.ADVF_NO_FMT
-			if t0 ~= 0 then
-				goto .caf_ret
-			end
+			t0 &= t1
+			mem64[stack + frame.do_act] = t0
 
-			// Run formatter if --fmt is set, OR (--fix/--diff without --lint)
-			t0 = flg
-			t0 &= kyogre.ADVF_FMT
+			// Nothing to do if neither actuating nor formatting
 			if t0 == 0 then
-				movi @t0, kyogre.ADVF_FIX | kyogre.ADVF_DIFF
-				t1 = flg
-				t1 &= t0
+				t1 = mem64[stack + frame.run_fmt]
 				if t1 == 0 then
-					goto .caf_ret
-				end
-				t1 = flg
-				t1 &= kyogre.ADVF_LINT
-				if t1 ~= 0 then
 					goto .caf_ret
 				end
 			end
@@ -1452,26 +1444,62 @@ check_and_format:
 							invoke sys.strlen
 							mem64[stack + frame.slen] = r0
 
-							a0 = mem64[stack + frame.src]
-							a1 = mem64[stack + frame.slen]
-							addr_stack @a2, frame.fres
-							invoke format_source
-
-							movi @t1, kyogre.ADVF_FIX | kyogre.ADVF_DIFF
-							t0 = flg
-							t0 &= t1
+							t0 = mem64[stack + frame.do_act]
 							if t0 ~= 0 then
-								// Actuate mode (--fix or --diff)
+								// Actuate mode (--fix or --diff):
+								// 1. Apply collected FixEdits (if any)
+								t0 = mem64[stack + frame.src]
+								mem64[stack + frame.cur_buf] = t0
+								t0 = mem64[stack + frame.slen]
+								mem64[stack + frame.cur_len] = t0
+
+								a3 = mem64[ctx + advise.AC_EDIT_LEN]
+								if a3 >s 0 then
+									t0 = flg
+									t0 &= kyogre.ADVF_UNSAFE
+									if t0 ~= 0 then
+										a5 = 2
+									else
+										a5 = 1
+									end
+									a0 = mem64[stack + frame.src]
+									a1 = mem64[stack + frame.slen]
+									a2 = mem64[ctx + advise.AC_EDITS]
+									a4 = file
+									invoke advise_fix.apply_edits_to_buf
+									mem64[stack + frame.cur_buf] = r0
+									mem64[stack + frame.cur_len] = r1
+								end
+
+								// 2. Format resulting buffer if formatting is enabled
+								t0 = mem64[stack + frame.run_fmt]
+								if t0 ~= 0 then
+									a0 = mem64[stack + frame.cur_buf]
+									a1 = mem64[stack + frame.cur_len]
+									addr_stack @a2, frame.fres
+									invoke format_source
+									addr_stack @t1, frame.fres
+									t0 = mem64[t1 + FR_OUT_BUF]
+									mem64[stack + frame.cur_buf] = t0
+									t0 = mem64[t1 + FR_OUT_LEN]
+									mem64[stack + frame.cur_len] = t0
+								end
+
+								// 3. Actuate ONCE per file
 								a0 = file
 								a1 = mem64[stack + frame.src]
 								a2 = mem64[stack + frame.slen]
-								addr_stack @t1, frame.fres
-								a3 = mem64[t1 + FR_OUT_BUF]
-								a4 = mem64[t1 + FR_OUT_LEN]
+								a3 = mem64[stack + frame.cur_buf]
+								a4 = mem64[stack + frame.cur_len]
 								a5 = flg
 								invoke advise_fix.actuate_file
 							else
-								// Suggest / check mode
+								// Suggest / check mode: run format_source and report findings
+								a0 = mem64[stack + frame.src]
+								a1 = mem64[stack + frame.slen]
+								addr_stack @a2, frame.fres
+								invoke format_source
+
 								addr_stack @t1, frame.fres
 								t0 = mem64[t1 + FR_INDENT_FIX]
 								if t0 ~= 0 then

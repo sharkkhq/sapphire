@@ -1,0 +1,665 @@
+#!/usr/bin/env bash
+# Test suite for Kyogre Advisor Idiomatic Linter & Mode Composition (Phase 3 / Milestone B)
+set -euo pipefail
+
+KYOGRE="$(realpath "${KYOGRE:-./kyogre}")"
+TMP="${TMPDIR:-/tmp/opencode}/kyogre_test_advise_lint_$$"
+mkdir -p "$TMP"
+trap 'rm -rf "$TMP"' EXIT
+
+PASS=0
+FAIL=0
+
+ok() {
+	PASS=$((PASS + 1))
+	echo "  PASS: $1"
+}
+
+fail() {
+	FAIL=$((FAIL + 1))
+	echo "  FAIL: $1"
+}
+
+echo "=== Kyogre Advisor Linter Tests (15 Rules + Actuation + Modes) ==="
+
+# ----------------------------------------------------------------------------
+# 1. Tier-1: redundant-bits64 + --lint --fix
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_bits64.asm" <<'EOF'
+if_arch x86
+	bits 64
+end
+
+region text
+entry:
+	do
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_bits64.asm")"
+if echo "$OUT" | grep -q '\[redundant-bits64\]' && echo "$OUT" | grep -q 'default to 64-bit mode'; then
+	ok "rule 1 [redundant-bits64] fires with plain-English message"
+else
+	fail "rule 1 [redundant-bits64] failed: $OUT"
+fi
+
+"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_bits64.asm" >/dev/null
+if ! grep -q 'bits 64' "$TMP/t_bits64.asm" && "$KYOGRE" check --target sysv_x64 --lint "$TMP/t_bits64.asm" >/dev/null; then
+	ok "rule 1 [redundant-bits64] --lint --fix removes guard and passes check --lint"
+else
+	fail "rule 1 [redundant-bits64] --fix failed"
+fi
+
+# ----------------------------------------------------------------------------
+# 2. Tier-1: redundant-sys-trap-guard + --lint --fix
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_systrap.asm" <<'EOF'
+import "std/abi/linux.asm" as sys
+
+region text
+do_exit:
+	do
+		let code @ abi.arg0
+		code = 0
+		if_arch x86
+			sys_trap sys.SYS_EXIT
+		elseif_arch aarch64
+			sys_trap sys.SYS_EXIT
+		end
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_systrap.asm")"
+if echo "$OUT" | grep -q '\[redundant-sys-trap-guard\]' && echo "$OUT" | grep -q 'sys_trap works directly'; then
+	ok "rule 2 [redundant-sys-trap-guard] fires"
+else
+	fail "rule 2 [redundant-sys-trap-guard] failed: $OUT"
+fi
+
+"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_systrap.asm" >/dev/null
+if ! grep -q 'if_arch' "$TMP/t_systrap.asm" && grep -q 'sys_trap sys.SYS_EXIT' "$TMP/t_systrap.asm" && "$KYOGRE" build --target sysv_x64 "$TMP/t_systrap.asm" -o "$TMP/t_systrap.bin"; then
+	ok "rule 2 [redundant-sys-trap-guard] --fix collapses wrapper and builds cleanly"
+else
+	fail "rule 2 [redundant-sys-trap-guard] --fix failed"
+fi
+
+# ----------------------------------------------------------------------------
+# 3. Tier-1: contract-volatile-gp + --lint --fix (preserves flags)
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_volgp.asm" <<'EOF'
+contract work
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+region text
+work:
+	do
+		let x @ abi.arg0, r0 @ abi.ret0
+		r0 := x
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_volgp.asm")"
+if echo "$OUT" | grep -q '\[contract-volatile-gp\]' && echo "$OUT" | grep -q 'abi.volatile_gp'; then
+	ok "rule 3 [contract-volatile-gp] fires"
+else
+	fail "rule 3 [contract-volatile-gp] failed: $OUT"
+fi
+
+"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_volgp.asm" >/dev/null
+if grep -q 'clobbers  abi.volatile_gp, flags' "$TMP/t_volgp.asm" && "$KYOGRE" check --target sysv_x64 --contracts --lint "$TMP/t_volgp.asm" >/dev/null; then
+	ok "rule 3 [contract-volatile-gp] --fix collapses to abi.volatile_gp, flags and passes check --contracts --lint"
+else
+	fail "rule 3 [contract-volatile-gp] --fix failed: $(cat "$TMP/t_volgp.asm")"
+fi
+
+# ----------------------------------------------------------------------------
+# 4. Tier-1: dead-import + --lint --fix (ignores mentions inside comments/strings)
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_deadimp.asm" <<'EOF'
+import "std/abi/linux.asm" as unused_sys
+// unused_sys.SYS_EXIT in comment must not count as usage
+
+region rodata
+	byte "unused_sys.SYS_EXIT in string", 0
+end
+
+region text
+entry:
+	do
+		ret
+	end
+end
+emit rodata
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_deadimp.asm")"
+if echo "$OUT" | grep -q '\[dead-import\]' && echo "$OUT" | grep -q "Unused import 'unused_sys'"; then
+	ok "rule 4 [dead-import] fires even when alias appears in comments/strings"
+else
+	fail "rule 4 [dead-import] failed: $OUT"
+fi
+
+"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_deadimp.asm" >/dev/null
+if ! grep -q 'import ' "$TMP/t_deadimp.asm" && "$KYOGRE" check --target sysv_x64 --lint "$TMP/t_deadimp.asm" >/dev/null; then
+	ok "rule 4 [dead-import] --fix removes unused import and passes check --lint"
+else
+	fail "rule 4 [dead-import] --fix failed"
+fi
+
+# ----------------------------------------------------------------------------
+# 5. Tier-1: relative-package-import + --lint --fix (using local kyogre.toml)
+# ----------------------------------------------------------------------------
+mkdir -p "$TMP/pkgproj/libs/mylib" "$TMP/pkgproj/app"
+cat > "$TMP/pkgproj/kyogre.toml" <<'EOF'
+[packages]
+mylib = "libs/mylib"
+EOF
+cat > "$TMP/pkgproj/libs/mylib/helper.asm" <<'EOF'
+HELPER_VAL = 42
+EOF
+cat > "$TMP/pkgproj/app/main.asm" <<'EOF'
+import "../libs/mylib/helper.asm" as h
+
+region text
+entry:
+	do
+		let r0 @ abi.ret0
+		r0 = h.HELPER_VAL
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$(cd "$TMP/pkgproj" && "$OLDPWD/$KYOGRE" advise --target sysv_x64 --lint app/main.asm 2>/dev/null || "$KYOGRE" advise --target sysv_x64 --lint "$TMP/pkgproj/app/main.asm")"
+if echo "$OUT" | grep -q '\[relative-package-import\]' && echo "$OUT" | grep -q '"mylib/helper.asm"'; then
+	ok "rule 5 [relative-package-import] fires with package path"
+else
+	fail "rule 5 [relative-package-import] failed: $OUT"
+fi
+
+(cd "$TMP/pkgproj" && "$KYOGRE" advise --target sysv_x64 --lint --fix app/main.asm >/dev/null)
+if grep -q 'import "mylib/helper.asm" as h' "$TMP/pkgproj/app/main.asm" && (cd "$TMP/pkgproj" && "$KYOGRE" check --target sysv_x64 --lint app/main.asm >/dev/null); then
+	ok "rule 5 [relative-package-import] --fix rewrites to package import and passes check --lint"
+else
+	fail "rule 5 [relative-package-import] --fix failed: $(cat "$TMP/pkgproj/app/main.asm")"
+fi
+
+# ----------------------------------------------------------------------------
+# 6. Tier-1: hydro-annotation-drift + --lint --fix
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_hydro.asm" <<'EOF'
+// hydro: function old_name(x: u64): u64
+contract new_name
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  none
+	stack_max 0
+	stack_net 0
+end
+
+region text
+new_name:
+	do
+		let x @ abi.arg0, r0 @ abi.ret0
+		r0 := x
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_hydro.asm")"
+if echo "$OUT" | grep -q '\[hydro-annotation-drift\]' && echo "$OUT" | grep -q "names 'old_name' but the contract below is 'new_name'"; then
+	ok "rule 6 [hydro-annotation-drift] fires"
+else
+	fail "rule 6 [hydro-annotation-drift] failed: $OUT"
+fi
+
+"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_hydro.asm" >/dev/null
+if grep -q '// hydro: function new_name(x: u64): u64' "$TMP/t_hydro.asm" && "$KYOGRE" check --target sysv_x64 --lint "$TMP/t_hydro.asm" >/dev/null; then
+	ok "rule 6 [hydro-annotation-drift] --fix syncs hydro annotation"
+else
+	fail "rule 6 [hydro-annotation-drift] --fix failed"
+fi
+
+# ----------------------------------------------------------------------------
+# 7. Tier-1: tail-jump-alias + --lint --fix (and negative: exported label)
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_tail.asm" <<'EOF'
+export exp_tramp
+
+region text
+real_impl:
+	do
+		ret
+	end
+
+my_wrap:
+	jmp real_impl
+
+exp_tramp:
+	jmp real_impl
+end
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --emit obj --lint "$TMP/t_tail.asm")"
+if echo "$OUT" | grep -q '\[tail-jump-alias\]' && echo "$OUT" | grep -q "alias my_wrap = real_impl" && ! echo "$OUT" | grep -q "exp_tramp"; then
+	ok "rule 7 [tail-jump-alias] fires on non-exported trampoline and skips exported label"
+else
+	fail "rule 7 [tail-jump-alias] failed: $OUT"
+fi
+
+"$KYOGRE" advise --target sysv_x64 --emit obj --lint --fix "$TMP/t_tail.asm" >/dev/null
+if grep -q 'alias my_wrap = real_impl' "$TMP/t_tail.asm" && "$KYOGRE" build --target sysv_x64 --emit obj "$TMP/t_tail.asm" -o "$TMP/t_tail.o"; then
+	ok "rule 7 [tail-jump-alias] --fix replaces jump with alias and builds cleanly"
+else
+	fail "rule 7 [tail-jump-alias] --fix failed: $(cat "$TMP/t_tail.asm")"
+fi
+
+# ----------------------------------------------------------------------------
+# 8. Tier-2: prefix-stutter (positive, negative edge cases, and --fix --unsafe!)
+# ----------------------------------------------------------------------------
+cat > "$TMP/sha256.asm" <<'EOF'
+export sha256_c_api
+
+// hydro: function sha256_update(x: u64): u64
+contract sha256_update
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  none
+	stack_max 0
+	stack_net 0
+end
+
+region text
+sha256_update:
+	do
+		let x @ abi.arg0, r0 @ abi.ret0
+		r0 := x
+		ret
+	end
+
+// Private symbol (must NOT fire)
+_sha256_helper:
+	do
+		invoke sha256_update
+		ret
+	end
+
+// Exported C symbol (must NOT fire)
+sha256_c_api:
+	do
+		ret
+	end
+
+// Stripped name collides with reserved keyword / reg (must NOT fire)
+sha256_reserve:
+	do
+		ret
+	end
+sha256_emit:
+	do
+		ret
+	end
+sha256_str:
+	do
+		ret
+	end
+sha256_goto:
+	do
+		ret
+	end
+sha256_continue:
+	do
+		ret
+	end
+sha256_fill:
+	do
+		ret
+	end
+end
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --emit obj --lint "$TMP/sha256.asm")"
+if echo "$OUT" | grep -q '\[prefix-stutter\]' \
+	&& echo "$OUT" | grep -q "'sha256_update' repeats the 'sha256' module name; prefer 'update'" \
+	&& ! echo "$OUT" | grep -q '_sha256_helper' \
+	&& ! echo "$OUT" | grep -q 'sha256_c_api' \
+	&& ! echo "$OUT" | grep -q 'sha256_reserve' \
+	&& ! echo "$OUT" | grep -q 'sha256_emit' \
+	&& ! echo "$OUT" | grep -q 'sha256_str' \
+	&& ! echo "$OUT" | grep -q 'sha256_goto' \
+	&& ! echo "$OUT" | grep -q 'sha256_continue' \
+	&& ! echo "$OUT" | grep -q 'sha256_fill'; then
+	ok "rule 8 [prefix-stutter] fires on sha256_update and skips private/export/reserved collisions"
+else
+	fail "rule 8 [prefix-stutter] failed: $OUT"
+fi
+
+# Safe `--fix` (without --unsafe) must NOT rename Tier-2 prefix-stutter
+cp "$TMP/sha256.asm" "$TMP/sha256.orig"
+"$KYOGRE" advise --target sysv_x64 --emit obj --lint --fix "$TMP/sha256.asm" >/dev/null
+if cmp -s "$TMP/sha256.asm" "$TMP/sha256.orig"; then
+	ok "rule 8 [prefix-stutter] is NOT modified by safe --fix without --unsafe"
+else
+	fail "rule 8 [prefix-stutter] was unexpectedly modified without --unsafe"
+fi
+
+# `--lint --fix --unsafe` renames label, contract, hydro comment, and internal invoke AND builds cleanly!
+"$KYOGRE" advise --target sysv_x64 --emit obj --lint --fix --unsafe "$TMP/sha256.asm" >/dev/null
+if grep -q '^// hydro: function update(x: u64): u64$' "$TMP/sha256.asm" \
+	&& grep -q '^contract update$' "$TMP/sha256.asm" \
+	&& grep -q '^update:$' "$TMP/sha256.asm" \
+	&& grep -q 'invoke update' "$TMP/sha256.asm" \
+	&& "$KYOGRE" build --target sysv_x64 --emit obj "$TMP/sha256.asm" -o "$TMP/sha256.o" \
+	&& "$KYOGRE" check --target sysv_x64 --emit obj --lint "$TMP/sha256.asm" >/dev/null; then
+	ok "rule 8 [prefix-stutter] --fix --unsafe renames label+contract+hydro+call and builds/checks cleanly"
+else
+	fail "rule 8 [prefix-stutter] --fix --unsafe failed: $(cat "$TMP/sha256.asm")"
+fi
+
+# Negative test: *_regs.asm is exempt from prefix-stutter
+cat > "$TMP/gpu_regs.asm" <<'EOF'
+gpu_regs_status = 1
+region text
+entry:
+	do
+		ret
+	end
+end
+emit text
+EOF
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/gpu_regs.asm")"
+if ! echo "$OUT" | grep -q '\[prefix-stutter\]'; then
+	ok "rule 8 [prefix-stutter] skips *_regs.asm files"
+else
+	fail "rule 8 [prefix-stutter] unexpectedly fired on *_regs.asm: $OUT"
+fi
+
+# ----------------------------------------------------------------------------
+# 9 & 10. Tier-2: c-ism-naming & posix-cruft
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_naming.asm" <<'EOF'
+NULL = 0
+foo_t = 1
+buf_cap = 2
+_priv_t = 3
+
+region text
+wcwidth:
+	do
+		ret
+	end
+strcasecmp:
+	do
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_naming.asm")"
+if echo "$OUT" | grep -q '\[c-ism-naming\]' \
+	&& echo "$OUT" | grep -q "'foo_t'" \
+	&& echo "$OUT" | grep -q "'NULL'" \
+	&& echo "$OUT" | grep -q "'buf_cap'" \
+	&& ! echo "$OUT" | grep -q "'_priv_t'" \
+	&& echo "$OUT" | grep -q '\[posix-cruft\]' \
+	&& echo "$OUT" | grep -q "'wcwidth'" \
+	&& echo "$OUT" | grep -q "'strcasecmp'"; then
+	ok "rules 9 [c-ism-naming] and 10 [posix-cruft] fire cleanly and skip _-prefixed symbols"
+else
+	fail "rules 9/10 failed: $OUT"
+fi
+
+# ----------------------------------------------------------------------------
+# 11. Tier-2: std-pin-safety (--pin-safe and check --pin-safe)
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_pin.asm" <<'EOF'
+region text
+bad_pin:
+	do
+		let p @ abi.s5
+		p = 1
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint --pin-safe "$TMP/t_pin.asm")"
+if echo "$OUT" | grep -q '\[std-pin-safety\]' && echo "$OUT" | grep -q 'Avoid abi.s5'; then
+	ok "rule 11 [std-pin-safety] fires under --pin-safe"
+else
+	fail "rule 11 [std-pin-safety] failed: $OUT"
+fi
+
+set +e
+"$KYOGRE" check --target sysv_x64 --pin-safe "$TMP/t_pin.asm" >/dev/null 2>&1
+RC=$?
+set -e
+if [ "$RC" -ne 0 ]; then
+	ok "rule 11 [std-pin-safety] fails kyogre check --pin-safe (rc=$RC)"
+else
+	fail "rule 11 [std-pin-safety] check --pin-safe unexpectedly exited 0"
+fi
+
+# ----------------------------------------------------------------------------
+# 12. Tier-2: match-opportunity
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_match.asm" <<'EOF'
+region text
+dispatch:
+	do
+		let x @ abi.arg0, r0 @ abi.ret0
+		if x == 0 then
+			r0 = 10
+		elseif x == 1 then
+			r0 = 20
+		elseif x == 2 then
+			r0 = 30
+		elseif x == 3 then
+			r0 = 40
+		else
+			r0 = 0
+		end
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_match.asm")"
+if echo "$OUT" | grep -q '\[match-opportunity\]' && echo "$OUT" | grep -q "Consider using 'match x' instead of a 4-branch"; then
+	ok "rule 12 [match-opportunity] fires on 4-branch if/elseif chain"
+else
+	fail "rule 12 [match-opportunity] failed: $OUT"
+fi
+
+# ----------------------------------------------------------------------------
+# 13. Tier-2: enum-opportunity
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_enum.asm" <<'EOF'
+TOK_EOF = 0
+TOK_IDENT = 1
+TOK_NUM = 2
+TOK_STR = 3
+
+region text
+entry:
+	do
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_enum.asm")"
+if echo "$OUT" | grep -q '\[enum-opportunity\]' && echo "$OUT" | grep -q "4 sequential 'TOK' constants into an 'enum'"; then
+	ok "rule 13 [enum-opportunity] fires on 4 sequential prefixed constants"
+else
+	fail "rule 13 [enum-opportunity] failed: $OUT"
+fi
+
+# ----------------------------------------------------------------------------
+# 14. Tier-2: manual-prologue
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_pro.asm" <<'EOF'
+region text
+hand_fn:
+	push rbx
+	sub rsp, 32
+	add rsp, 32
+	pop rbx
+	ret
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_pro.asm")"
+if echo "$OUT" | grep -q '\[manual-prologue\]' && echo "$OUT" | grep -q "frame save"; then
+	ok "rule 14 [manual-prologue] fires on push rbx + sub rsp"
+else
+	fail "rule 14 [manual-prologue] failed: $OUT"
+fi
+
+# ----------------------------------------------------------------------------
+# 15. Tier-2: manual-iat-table
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_iat.asm" <<'EOF'
+region iat
+	qword 0
+end
+region idt
+	dword 0
+end
+region text
+entry:
+	do
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_iat.asm")"
+if echo "$OUT" | grep -q '\[manual-iat-table\]' && echo "$OUT" | grep -q "Use 'dll_import'"; then
+	ok "rule 15 [manual-iat-table] fires on hand-written iat + idt regions"
+else
+	fail "rule 15 [manual-iat-table] failed: $OUT"
+fi
+
+# ----------------------------------------------------------------------------
+# 16. Suppressions: // advise:ignore <rule> and --hide <rule>
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_sup.asm" <<'EOF'
+if_arch x86 // advise:ignore redundant-bits64
+	bits 64
+end
+TOK_A = 0
+TOK_B = 1
+TOK_C = 2
+TOK_D = 3
+region text
+entry:
+	do
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_sup.asm")"
+if ! echo "$OUT" | grep -q '\[redundant-bits64\]' && echo "$OUT" | grep -q '\[enum-opportunity\]'; then
+	ok "// advise:ignore <rule> suppresses only the annotated rule"
+else
+	fail "// advise:ignore failed: $OUT"
+fi
+
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint --hide enum-opportunity "$TMP/t_sup.asm")"
+if ! echo "$OUT" | grep -q '\[enum-opportunity\]'; then
+	ok "--hide <rule> suppresses the hidden rule"
+else
+	fail "--hide <rule> failed: $OUT"
+fi
+
+# ----------------------------------------------------------------------------
+# 17. Diff preview (--lint --diff) & Combined actuation (--fix = lint + fmt)
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_combo.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+
+region text
+entry:
+    do
+        ret
+    end
+end
+emit text
+EOF
+cp "$TMP/t_combo.asm" "$TMP/t_combo.orig"
+
+DIFF_OUT="$("$KYOGRE" advise --target sysv_x64 --lint --diff "$TMP/t_combo.asm")"
+if echo "$DIFF_OUT" | grep -q '^--- ' && echo "$DIFF_OUT" | grep -q '^-if_arch x86' && cmp -s "$TMP/t_combo.asm" "$TMP/t_combo.orig"; then
+	ok "--lint --diff emits unified diff without modifying file"
+else
+	fail "--lint --diff failed: $DIFF_OUT"
+fi
+
+# Default `kyogre advise` runs proven + lint + fmt together!
+DEF_OUT="$("$KYOGRE" advise --target sysv_x64 "$TMP/t_combo.asm")"
+if echo "$DEF_OUT" | grep -q '\[redundant-bits64\]' && echo "$DEF_OUT" | grep -q '\[indent-style\]'; then
+	ok "default kyogre advise runs lint + fmt together"
+else
+	fail "default kyogre advise missing lint or fmt: $DEF_OUT"
+fi
+
+# `--no-lint --no-fmt` suppresses both lint and fmt!
+SUP_OUT="$("$KYOGRE" advise --target sysv_x64 --no-lint --no-fmt "$TMP/t_combo.asm")"
+if ! echo "$SUP_OUT" | grep -q '\[redundant-bits64\]' && ! echo "$SUP_OUT" | grep -q '\[indent-style\]'; then
+	ok "--no-lint --no-fmt suppresses both lint and fmt"
+else
+	fail "--no-lint --no-fmt failed: $SUP_OUT"
+fi
+
+# `kyogre check --lint` fails non-zero before --fix
+set +e
+"$KYOGRE" check --target sysv_x64 --lint "$TMP/t_combo.asm" >/dev/null 2>&1
+RC=$?
+set -e
+if [ "$RC" -ne 0 ]; then
+	ok "kyogre check --lint fails non-zero on lint findings (rc=$RC)"
+else
+	fail "kyogre check --lint unexpectedly exited 0"
+fi
+
+# Combined `--fix` (default advise mode = lint + fmt in ONE pass!)
+"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_combo.asm" >/dev/null
+if ! grep -q 'bits 64' "$TMP/t_combo.asm" \
+	&& grep -q $'^\tdo$' "$TMP/t_combo.asm" \
+	&& "$KYOGRE" check --target sysv_x64 --lint --fmt "$TMP/t_combo.asm" >/dev/null; then
+	ok "combined --fix applies lint edits AND single-tab fmt cleanly, then passes check --lint --fmt"
+else
+	fail "combined --fix failed: $(cat -A "$TMP/t_combo.asm")"
+fi
+
+echo "=== Summary: $PASS passed, $FAIL failed ==="
+[ "$FAIL" -eq 0 ]
