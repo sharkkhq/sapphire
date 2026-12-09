@@ -3,6 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT/tests/test_common.sh"
 KY="$ROOT/kyogre"
 HOST_ARCH="$(uname -m)"
 
@@ -291,4 +292,353 @@ do
     fi
 done
 echo "PASS: Branchstack metadata (BRANCHSTACK >= 2) and all 6 negative diagnostics verified!"
+
+echo "=== 7. Portable <=6-Arg init / set_num_bufs / init_desc (Zero if_arch + Pin-Safe Dual-Arch) ==="
+if grep -nE '^[[:space:]]*(if_arch|elseif_arch)\b' "$ROOT/std/gpu/shader_ir.asm"; then
+    echo "FAIL: found forbidden if_arch/elseif_arch escape in std/gpu/shader_ir.asm"
+    exit 1
+fi
+"$KY" check --target sysv_x64,aapcs64,darwin_a64 --fmt --contracts "$ROOT/std/gpu/shader_ir.asm"
+
+cat > "$TMP/test_shir_init.asm" <<'EOF'
+import "std/abi/linux.asm" as sys
+import "std/elf64_exe.asm" as elf_exe
+import "std/gpu/shader_ir.asm" as shir
+
+pin rt @ sysv_x64:r15, aapcs64:x28
+
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
+
+align 16
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let ir_p @ abi.s0, ops_p @ abi.s1, desc_p @ abi.s2, t0 @ abi.s3, code @ abi.s4
+		frame save abi.lr, locals(ir_slot: u8[40], desc_slot: u8[32], ops_slot: u8[256]), align 16
+			rt = 0x5a5a
+			addr_stack @ir_p, frame.ir_slot
+			addr_stack @desc_p, frame.desc_slot
+			addr_stack @ops_p, frame.ops_slot
+
+			// 1. init() validation failures
+			a0 = 0
+			a1 = ops_p
+			a2 = 16
+			a3 = 8
+			a4 = 4
+			a5 = 2
+			invoke shir.init
+			if r0 ~= 0 then
+				code = 1
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = ops_p
+			a2 = 16
+			a3 = 0
+			a4 = 4
+			a5 = 2
+			invoke shir.init
+			if r0 ~= 0 then
+				code = 2
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = ops_p
+			a2 = 16
+			a3 = 8
+			a4 = 0
+			a5 = 2
+			invoke shir.init
+			if r0 ~= 0 then
+				code = 3
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = ops_p
+			a2 = 16
+			a3 = 8
+			a4 = 4
+			a5 = 0
+			invoke shir.init
+			if r0 ~= 0 then
+				code = 4
+				goto .fail
+			end
+
+			// 2. Valid 6-arg init() sets num_bufs = 0 and all fields
+			a0 = ir_p
+			a1 = ops_p
+			a2 = 16
+			a3 = 8
+			a4 = 4
+			a5 = 2
+			invoke shir.init
+			if r0 ~= 1 then
+				code = 5
+				goto .fail
+			end
+
+			t0 = mem64[ir_p + shir.ShaderIr.ops]
+			if t0 ~= ops_p then
+				code = 6
+				goto .fail
+			end
+			t0 = mem64[ir_p + shir.ShaderIr.count]
+			if t0 ~= 0 then
+				code = 7
+				goto .fail
+			end
+			t0 = mem64[ir_p + shir.ShaderIr.cap]
+			if t0 ~= 16 then
+				code = 8
+				goto .fail
+			end
+			t0:32 = mem32[ir_p + shir.ShaderIr.local_x]
+			if t0:32 ~= 8 then
+				code = 9
+				goto .fail
+			end
+			t0:32 = mem32[ir_p + shir.ShaderIr.local_y]
+			if t0:32 ~= 4 then
+				code = 10
+				goto .fail
+			end
+			t0:32 = mem32[ir_p + shir.ShaderIr.local_z]
+			if t0:32 ~= 2 then
+				code = 11
+				goto .fail
+			end
+			t0:32 = mem32[ir_p + shir.ShaderIr.num_bufs]
+			if t0:32 ~= 0 then
+				code = 12
+				goto .fail
+			end
+
+			// num_bufs=0 rejects store_u32(buf=0)
+			a0 = ir_p
+			a1 = 0
+			a2 = 0
+			a3 = 1
+			invoke shir.store_u32
+			if r0 ~= 0 then
+				code = 13
+				goto .fail
+			end
+
+			// 3. set_num_bufs() validation + preserves stage in bits[15:8]
+			a0 = 0
+			a1 = 1
+			invoke shir.set_num_bufs
+			if r0 ~= 0 then
+				code = 14
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 5
+			invoke shir.set_num_bufs
+			if r0 ~= 0 then
+				code = 15
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = shir.SH_STAGE_FRAGMENT
+			invoke shir.set_stage
+			if r0 ~= 1 then
+				code = 16
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 2
+			invoke shir.set_num_bufs
+			if r0 ~= 1 then
+				code = 17
+				goto .fail
+			end
+
+			t0:32 = mem32[ir_p + shir.ShaderIr.num_bufs]
+			if t0:32 ~= 0x0202 then
+				code = 18
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 1
+			a2 = 0
+			a3 = 1
+			invoke shir.store_u32
+			if r0 ~= 1 then
+				code = 19
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 2
+			a2 = 0
+			a3 = 1
+			invoke shir.store_u32
+			if r0 ~= 0 then
+				code = 20
+				goto .fail
+			end
+
+			// 4. init_desc() validation & full initialization
+			mem64[desc_p + shir.ShaderIrDesc.ops_buf] = ops_p
+			t0:32 = 32
+			mem32[desc_p + shir.ShaderIrDesc.cap] = t0:32
+			t0:32 = 16
+			mem32[desc_p + shir.ShaderIrDesc.local_x] = t0:32
+			t0:32 = 8
+			mem32[desc_p + shir.ShaderIrDesc.local_y] = t0:32
+			t0:32 = 1
+			mem32[desc_p + shir.ShaderIrDesc.local_z] = t0:32
+			t0:32 = 5
+			mem32[desc_p + shir.ShaderIrDesc.num_bufs] = t0:32
+			t0:32 = 0
+			mem32[desc_p + shir.ShaderIrDesc._pad] = t0:32
+
+			a0 = 0
+			a1 = desc_p
+			invoke shir.init_desc
+			if r0 ~= 0 then
+				code = 21
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 0
+			invoke shir.init_desc
+			if r0 ~= 0 then
+				code = 22
+				goto .fail
+			end
+
+			// num_bufs=5 rejected
+			a0 = ir_p
+			a1 = desc_p
+			invoke shir.init_desc
+			if r0 ~= 0 then
+				code = 23
+				goto .fail
+			end
+
+			// local_x=0 rejected
+			t0:32 = 3
+			mem32[desc_p + shir.ShaderIrDesc.num_bufs] = t0:32
+			t0:32 = 0
+			mem32[desc_p + shir.ShaderIrDesc.local_x] = t0:32
+			a0 = ir_p
+			a1 = desc_p
+			invoke shir.init_desc
+			if r0 ~= 0 then
+				code = 24
+				goto .fail
+			end
+
+			// Valid init_desc
+			t0:32 = 16
+			mem32[desc_p + shir.ShaderIrDesc.local_x] = t0:32
+			a0 = ir_p
+			a1 = desc_p
+			invoke shir.init_desc
+			if r0 ~= 1 then
+				code = 25
+				goto .fail
+			end
+
+			t0 = mem64[ir_p + shir.ShaderIr.ops]
+			if t0 ~= ops_p then
+				code = 26
+				goto .fail
+			end
+			t0 = mem64[ir_p + shir.ShaderIr.count]
+			if t0 ~= 0 then
+				code = 27
+				goto .fail
+			end
+			t0 = mem64[ir_p + shir.ShaderIr.cap]
+			if t0 ~= 32 then
+				code = 28
+				goto .fail
+			end
+			t0:32 = mem32[ir_p + shir.ShaderIr.local_x]
+			if t0:32 ~= 16 then
+				code = 29
+				goto .fail
+			end
+			t0:32 = mem32[ir_p + shir.ShaderIr.local_y]
+			if t0:32 ~= 8 then
+				code = 30
+				goto .fail
+			end
+			t0:32 = mem32[ir_p + shir.ShaderIr.local_z]
+			if t0:32 ~= 1 then
+				code = 31
+				goto .fail
+			end
+			t0:32 = mem32[ir_p + shir.ShaderIr.num_bufs]
+			if t0:32 ~= 3 then
+				code = 32
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 2
+			a2 = 0
+			a3 = 1
+			invoke shir.store_u32
+			if r0 ~= 1 then
+				code = 33
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 3
+			a2 = 0
+			a3 = 1
+			invoke shir.store_u32
+			if r0 ~= 0 then
+				code = 34
+				goto .fail
+			end
+
+			// 5. Verify pinned register rt was never clobbered
+			t0 = 0x5a5a
+			if rt ~= t0 then
+				code = 35
+				goto .fail
+			end
+
+			code = 0
+		.fail:
+			a0 = code
+			sys_trap sys.SYS_EXIT
+		end
+	end
+emit shir.text
+_text_end:
+align 0x1000
+_mem_end:
+EOF
+
+"$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/test_shir_init.asm"
+"$KY" build --target sysv_x64 "$TMP/test_shir_init.asm" -o "$TMP/test_shir_init_x64"
+"$KY" build --target aapcs64  "$TMP/test_shir_init.asm" -o "$TMP/test_shir_init_a64"
+chmod +x "$TMP/test_shir_init_x64" "$TMP/test_shir_init_a64"
+if [ "$X64_CAN_RUN" -eq 1 ]; then
+    run_x64 "$TMP/test_shir_init_x64"
+fi
+if [ "$A64_CAN_RUN" -eq 1 ]; then
+    run_a64 "$TMP/test_shir_init_a64"
+fi
+echo "PASS: Zero if_arch escapes + portable init/set_num_bufs/init_desc verified on sysv_x64 & aapcs64 under pin rt!"
 echo "=== ALL STD/GPU SHADER_IR V2 (#13) TESTS PASSED ==="

@@ -37,19 +37,19 @@ for abi in aapcs64 sysv_x64; do
     ./bootstrap/kyogre advise --target "$abi" --contracts "$TMP/wp4_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
-    if [ "$cnt" -ne 56 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
+    if [ "$cnt" -ne 58 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
         echo "FAIL: WP4 strict contracts on $abi (proven=$cnt)"
         cat "$TMP/adv_strict_${abi}.txt"
         exit 1
     fi
-    echo "  PASS: advise --abi $abi --contracts --strict -> 56/56 PROVEN, 0 findings (selfhost == seed)"
+    echo "  PASS: advise --abi $abi --contracts --strict -> 58/58 PROVEN, 0 findings (selfhost == seed)"
 done
 
 # 2. Portable wrapper exporting all shader_ir builders + ir3_lower_shader_ir(_prov)
 cat > "$TMP/wp4_wrap_port.asm" << 'EOF'
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
-export k_shir_init
+export k_shir_init_desc
 export k_shir_emit
 export k_shir_mov_imm
 export k_shir_mov_reg
@@ -77,9 +77,9 @@ export k_ir3_lower
 export k_ir3_lower_prov
 
 region text, alloc, exec, align=16
-k_shir_init:
+k_shir_init_desc:
     do
-        tail_invoke shir.init
+        tail_invoke shir.init_desc
     end
 k_shir_emit:
     do
@@ -210,7 +210,17 @@ typedef struct {
     ShaderRegRec  *regs; uint64_t reg_cnt, reg_cap;
 } ShaderProvSink;
 
-extern uint64_t k_shir_init(ShaderIr*, ShaderIrOp*, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t);
+typedef struct {
+    ShaderIrOp *ops_buf;
+    uint32_t cap, local_x, local_y, local_z, num_bufs, _pad;
+} ShaderIrDesc;
+
+extern uint64_t k_shir_init_desc(ShaderIr*, const ShaderIrDesc*);
+static uint64_t k_shir_init(ShaderIr *ir, ShaderIrOp *ops, uint32_t cap,
+                            uint32_t lx, uint32_t ly, uint32_t lz, uint32_t nb) {
+    ShaderIrDesc d = { ops, cap, lx, ly, lz, nb, 0 };
+    return k_shir_init_desc(ir, &d);
+}
 extern uint64_t k_shir_emit(ShaderIr*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint64_t k_shir_mov_imm(ShaderIr*, uint32_t, uint32_t);
 extern uint64_t k_shir_mov_reg(ShaderIr*, uint32_t, uint32_t);
@@ -493,7 +503,7 @@ if [ "$A64_CAN_RUN" = "1" ]; then
         cat > "$TMP/wp4_wrap_ref.asm" << 'EOF'
 import "ref/std/gpu/shader_ir.asm" as shir
 import "ref/std/gpu/adreno/ir3.asm" as ir3
-export k_shir_init
+export k_shir_init_desc
 export k_shir_emit
 export k_shir_mov_imm
 export k_shir_mov_reg
@@ -521,7 +531,15 @@ export k_ir3_lower
 export k_ir3_lower_prov
 
 region text, alloc, exec, align=16
-k_shir_init:         b shir.shir_init
+k_shir_init_desc:
+    mov x7, x1
+    ldr x1, [x7, 0]
+    ldr w2, [x7, 8]
+    ldr w3, [x7, 12]
+    ldr w4, [x7, 16]
+    ldr w5, [x7, 20]
+    ldr w6, [x7, 24]
+    b shir.shir_init
 k_shir_emit:         b shir.shir_emit
 k_shir_mov_imm:      b shir.shir_mov_imm
 k_shir_mov_reg:      b shir.shir_mov_reg

@@ -178,6 +178,18 @@ struct ShaderIr
 end
 assert ShaderIr.SIZE == 40
 
+// ---- Portable Shader IR Initialization Descriptor (32 bytes) ----
+struct ShaderIrDesc, layout=c
+	ops_buf:  u64
+	cap:      u32
+	local_x:  u32
+	local_y:  u32
+	local_z:  u32
+	num_bufs: u32
+	_pad:     u32
+end
+assert ShaderIrDesc.SIZE == 32
+
 // ---- Portable Lowered Shader Artifact Metadata (32 bytes) ----
 struct ShaderArtifact
 	code_bytes:  u64        // emitted machine-code byte length (target-aligned)
@@ -243,8 +255,10 @@ assert ShaderProvSink.SIZE == 48
 // Machine-Checkable Contracts & Portable Implementation
 // ============================================================================
 if_abi none
+elseif_abi win64
 else
 
+	// hydro: function prov_push(sink: *ShaderProvSink, byte_off: u32, byte_len: u32, ir_op_idx: u32, flags: u32)
 	contract prov_push
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   none
@@ -253,6 +267,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function reg_push(sink: *ShaderProvSink, start_off: u32, end_off: u32, packed: u32, hw_reg: u32)
 	contract reg_push
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   none
@@ -261,24 +276,34 @@ else
 		stack_net 0
 	end
 
-	if_arch aarch64
-		contract init
-			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6
-			outputs   abi.ret0
-			clobbers  abi.t0, abi.t1, flags
-			stack_max 0
-			stack_net 0
-		end
-	elseif_arch x86
-		contract init
-			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-			outputs   abi.ret0
-			clobbers  abi.t0, abi.t1, flags
-			stack_max 0
-			stack_net 0
-		end
+	// hydro: function init(ir: *ShaderIr, ops_buf: *ShaderIrOp, cap: u32, local_x: u32, local_y: u32, local_z: u32): bool
+	contract init
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
 	end
 
+	// hydro: function init_desc(ir: *ShaderIr, desc: *const ShaderIrDesc): bool
+	contract init_desc
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function set_num_bufs(ir: *ShaderIr, num_bufs: u32): bool
+	contract set_num_bufs
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function emit_op(ir: *ShaderIr, op: u32, dst: u32, src0: u32, src1: u32, imm32: u32): bool
 	contract emit_op
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
@@ -287,6 +312,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function mov_imm(ir: *ShaderIr, dst_vreg: u32, imm32: u32): bool
 	contract mov_imm
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -295,6 +321,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function mov_reg(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
 	contract mov_reg
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -303,6 +330,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function mov_uniform(ir: *ShaderIr, dst_vreg: u32, uniform_slot: u32): bool
 	contract mov_uniform
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -311,6 +339,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function mov_sys(ir: *ShaderIr, dst_vreg: u32, sys_id: u32): bool
 	contract mov_sys
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -319,6 +348,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function binop(ir: *ShaderIr, op: u32, dst: u32, src0: u32, src1: u32): bool
 	contract binop
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -327,6 +357,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function immop(ir: *ShaderIr, op: u32, dst: u32, src0: u32, imm32: u32): bool
 	contract immop
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -335,6 +366,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function store_u32(ir: *ShaderIr, buf_id: u32, byte_off_vreg: u32, val_vreg: u32): bool
 	contract store_u32
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -343,6 +375,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function load_u32(ir: *ShaderIr, dst_vreg: u32, buf_id: u32, byte_off_vreg: u32): bool
 	contract load_u32
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -351,6 +384,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function end_shader(ir: *ShaderIr): bool
 	contract end_shader
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -359,6 +393,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function unop(ir: *ShaderIr, op: u32, dst: u32, src0: u32): bool
 	contract unop
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -367,6 +402,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function fma(ir: *ShaderIr, dst: u32, src0: u32, src1: u32, src2: u32): bool
 	contract fma
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -375,6 +411,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function emit_if(ir: *ShaderIr, cmptype: u32, cmp: u32, src0: u32, src1: u32): bool
 	contract emit_if
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -383,6 +420,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function emit_else(ir: *ShaderIr): bool
 	contract emit_else
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -391,6 +429,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function emit_endif(ir: *ShaderIr): bool
 	contract emit_endif
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -399,6 +438,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function while_begin(ir: *ShaderIr): bool
 	contract while_begin
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -407,6 +447,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function while_cond(ir: *ShaderIr, cmptype: u32, cmp: u32, src0: u32, src1: u32): bool
 	contract while_cond
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -415,6 +456,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function while_end(ir: *ShaderIr): bool
 	contract while_end
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -423,6 +465,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function bary_f(ir: *ShaderIr, dst_vreg: u32, vpc_slot: u32, is_last: u32): bool
 	contract bary_f
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -431,6 +474,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function set_stage(ir: *ShaderIr, stage: u32): bool
 	contract set_stage
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -439,6 +483,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function sample_tex2d(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32): bool
 	contract sample_tex2d
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -447,6 +492,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function fs_out(ir: *ShaderIr, mrt_idx: u32, fmt: u32): bool
 	contract fs_out
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -455,6 +501,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function atomic_add_f32(ir: *ShaderIr, dst_vreg: u32, buf_id: u32, off_vreg: u32, val_vreg: u32): bool
 	contract atomic_add_f32
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -463,6 +510,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function atomic_cas_u32(ir: *ShaderIr, dst_vreg: u32, buf_id: u32, off_vreg: u32, expected_vreg: u32, desired_vreg: u32): bool
 	contract atomic_cas_u32
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
@@ -471,6 +519,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function vs_export_prim_id(ir: *ShaderIr): bool
 	contract vs_export_prim_id
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -485,17 +534,15 @@ else
 
 	region text, align=4
 
-	// init(arg0=ir, arg1=ops_buf, arg2=cap, arg3=local_x, arg4=local_y, arg5=local_z, 7th=num_bufs) -> ret0=1 ok / 0 invalid
+	// init(arg0=ir, arg1=ops_buf, arg2=cap, arg3=local_x, arg4=local_y, arg5=local_z) -> ret0=1 ok / 0 invalid
 	init:
 		do
 			let ir @ abi.arg0, ops_buf @ abi.arg1, cap @ abi.arg2
 			let lx @ abi.arg3, ly @ abi.arg4, lz @ abi.arg5
-			let num_bufs @ abi.t0, zero_v @ abi.t1, res @ abi.ret0
-			// 7th argument exceeds portable abi.arg0..arg5: read w6 (aapcs64) or [rsp+8] (sysv_x64)
-			if_arch aarch64
-				mov @num_bufs:32, w6
-			elseif_arch x86
-				mov @num_bufs:32, dword [rsp + 8]
+			let tmp @ abi.t0, res @ abi.ret0
+			if ir == 0 then
+				res = 0
+				ret
 			end
 			if lx:32 == 0 then
 				res = 0
@@ -509,18 +556,86 @@ else
 				res = 0
 				ret
 			end
-			if num_bufs:32 >u BUF_MAX then
+			mem64[ir + ShaderIr.ops] = ops_buf
+			tmp:32 = cap:32
+			mem64[ir + ShaderIr.cap] = tmp
+			tmp = 0
+			mem64[ir + ShaderIr.count] = tmp
+			mem32[ir + ShaderIr.local_x] = lx:32
+			mem32[ir + ShaderIr.local_y] = ly:32
+			mem32[ir + ShaderIr.local_z] = lz:32
+			mem32[ir + ShaderIr.num_bufs] = tmp:32
+			res = 1
+			ret
+		end
+
+	// init_desc(arg0=ir, arg1=desc) -> ret0=1 ok / 0 invalid
+	init_desc:
+		do
+			let ir @ abi.arg0, desc @ abi.arg1
+			let val @ abi.t0, zero_v @ abi.t1, res @ abi.ret0
+			if ir == 0 then
+				res = 0
+				ret
+			end
+			if desc == 0 then
+				res = 0
+				ret
+			end
+			val:32 = mem32[desc + ShaderIrDesc.local_x]
+			if val:32 == 0 then
+				res = 0
+				ret
+			end
+			val:32 = mem32[desc + ShaderIrDesc.local_y]
+			if val:32 == 0 then
+				res = 0
+				ret
+			end
+			val:32 = mem32[desc + ShaderIrDesc.local_z]
+			if val:32 == 0 then
+				res = 0
+				ret
+			end
+			val:32 = mem32[desc + ShaderIrDesc.num_bufs]
+			if val:32 >u BUF_MAX then
 				res = 0
 				ret
 			end
 			zero_v = 0
-			mem64[ir + ShaderIr.ops] = ops_buf
+			val = mem64[desc + ShaderIrDesc.ops_buf]
+			mem64[ir + ShaderIr.ops] = val
 			mem64[ir + ShaderIr.count] = zero_v
-			mem64[ir + ShaderIr.cap] = cap
-			mem32[ir + ShaderIr.local_x] = lx:32
-			mem32[ir + ShaderIr.local_y] = ly:32
-			mem32[ir + ShaderIr.local_z] = lz:32
-			mem32[ir + ShaderIr.num_bufs] = num_bufs:32
+			val:32 = mem32[desc + ShaderIrDesc.cap]
+			mem64[ir + ShaderIr.cap] = val
+			val:32 = mem32[desc + ShaderIrDesc.local_x]
+			mem32[ir + ShaderIr.local_x] = val:32
+			val:32 = mem32[desc + ShaderIrDesc.local_y]
+			mem32[ir + ShaderIr.local_y] = val:32
+			val:32 = mem32[desc + ShaderIrDesc.local_z]
+			mem32[ir + ShaderIr.local_z] = val:32
+			val:32 = mem32[desc + ShaderIrDesc.num_bufs]
+			mem32[ir + ShaderIr.num_bufs] = val:32
+			res = 1
+			ret
+		end
+
+	// set_num_bufs(arg0=ir, arg1=num_bufs(0..BUF_MAX)) -> ret0=1 ok / 0 fail
+	set_num_bufs:
+		do
+			let ir @ abi.arg0, nb_v @ abi.arg1, cur @ abi.t0, res @ abi.ret0
+			if ir == 0 then
+				res = 0
+				ret
+			end
+			if nb_v:32 >u BUF_MAX then
+				res = 0
+				ret
+			end
+			cur:32 = mem32[ir + ShaderIr.num_bufs]
+			cur:32 &= 0xff00
+			cur:32 |= nb_v:32
+			mem32[ir + ShaderIr.num_bufs] = cur:32
 			res = 1
 			ret
 		end

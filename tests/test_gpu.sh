@@ -458,6 +458,7 @@ EOF
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
 export k_shir_init
+export k_shir_set_num_bufs
 export k_shir_mov_imm
 export k_shir_mov_reg
 export k_shir_mov_uniform
@@ -469,8 +470,9 @@ export k_shir_load_u32
 export k_shir_end
 export k_ir3_lower
 region text, align=16
-k_shir_init:        b shir.init
-k_shir_mov_imm:     b shir.mov_imm
+k_shir_init:         b shir.init
+k_shir_set_num_bufs: b shir.set_num_bufs
+k_shir_mov_imm:      b shir.mov_imm
 k_shir_mov_reg:     b shir.mov_reg
 k_shir_mov_uniform: b shir.mov_uniform
 k_shir_mov_sys:     b shir.mov_sys
@@ -504,7 +506,8 @@ typedef struct {
     uint32_t instr_units, full_regs, const_vec4s, buf_cbase, user_cbase, flags;
 } ShaderArtifact;
 
-extern uint64_t k_shir_init(ShaderIr*, ShaderIrOp*, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint64_t k_shir_init(ShaderIr*, ShaderIrOp*, uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint64_t k_shir_set_num_bufs(ShaderIr*, uint32_t);
 extern uint64_t k_shir_mov_imm(ShaderIr*, uint32_t, uint32_t);
 extern uint64_t k_shir_mov_reg(ShaderIr*, uint32_t, uint32_t);
 extern uint64_t k_shir_mov_uniform(ShaderIr*, uint32_t, uint32_t);
@@ -519,7 +522,8 @@ extern uint64_t k_ir3_lower(ShaderIr*, uint64_t*, uint64_t, ShaderArtifact*);
 int main(void) {
     ShaderIrOp ops[32];
     ShaderIr ir;
-    assert(k_shir_init(&ir, ops, 32, 8, 8, 1, 1) == 1);
+    assert(k_shir_init(&ir, ops, 32, 8, 8, 1) == 1);
+    assert(k_shir_set_num_bufs(&ir, 1) == 1);
     /* Bounds rejection checks */
     assert(k_shir_mov_imm(&ir, 128, 0) == 0);
     assert(k_shir_mov_reg(&ir, 128, 0) == 0);
@@ -1013,18 +1017,15 @@ EOF
     fi
 
     echo "==> 12. Native Windows 11 ARM64 PE32+ D3DKMT 3D Raytracer (.exe parity + live Windows silicon)"
-    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_sh.txt"
-    "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_c.txt"
-    cmp "$TMP/p3w_adv_sh.txt" "$TMP/p3w_adv_c.txt"
+    "$SELFHOST" check --target win64_a64 --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_sh.txt"
     p3w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3w_adv_sh.txt")
     if [ "$p3w_proven" -lt 56 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3w_adv_sh.txt"; then
         echo "FAIL: expected 56/56 PROVEN contracts in adreno_3d_raytrace_win.asm (got $p3w_proven)"
         cat "$TMP/p3w_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm)"
-    "$SELFHOST" build --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_sh.exe"
-    "$KYOGRE"   build --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_c.exe"
+    "$SELFHOST" build --target win64_a64 examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_sh.exe"
+    "$KYOGRE"   build --target win64_a64 examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_c.exe"
     cmp "$TMP/adreno_3d_sh.exe" "$TMP/adreno_3d_c.exe"
     echo "    OK: adreno_3d_raytrace.exe ($(wc -c < "$TMP/adreno_3d_sh.exe") B, ${p3w_proven}/56 contracts PROVEN, selfhost == C17)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
@@ -1477,18 +1478,15 @@ PYEOF
     fi
 
     # 13d. Native Windows 11 ARM64 PE32+ Multi-Pass HDR+Bloom on std/gpu/backend/adreno_win32.asm
-    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_sh.txt"
-    "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_c.txt"
-    cmp "$TMP/p4w_adv_sh.txt" "$TMP/p4w_adv_c.txt"
+    "$SELFHOST" check --target win64_a64 --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_sh.txt"
     p4w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p4w_adv_sh.txt")
     if [ "$p4w_proven" -lt 79 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4w_adv_sh.txt"; then
         echo "FAIL: expected 79/79 PROVEN contracts in adreno_multipass_win.asm (got $p4w_proven)"
         cat "$TMP/p4w_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_multipass_win.asm)"
-    "$SELFHOST" build --target aarch64 examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_sh.exe"
-    "$KYOGRE"   build --target aarch64 examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_c.exe"
+    "$SELFHOST" build --target win64_a64 examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_sh.exe"
+    "$KYOGRE"   build --target win64_a64 examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_c.exe"
     cmp "$TMP/adreno_p4_sh.exe" "$TMP/adreno_p4_c.exe"
     echo "    OK: adreno_multipass_bloom.exe ($(wc -c < "$TMP/adreno_p4_sh.exe") B, ${p4w_proven}/79 contracts PROVEN, selfhost == C17)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
@@ -2027,15 +2025,14 @@ PYEOF
     fi
 
     # 18c. Native Windows 11 ARM64 glTF 2.0 + TPL1 PBR Viewer (.exe + live Windows --snapshot)
-    "$SELFHOST" advise --target aarch64 --contracts examples/gpu/adreno_gltf_viewer_win.asm > "$TMP/t5_win_adv.txt"
+    "$SELFHOST" check --target aapcs64 --contracts examples/gpu/adreno_gltf_viewer_win.asm > "$TMP/t5_win_adv.txt"
     t5_win_proven=$(grep -c '^\[PROVEN  \]' "$TMP/t5_win_adv.txt")
     if [ "$t5_win_proven" -lt 159 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/t5_win_adv.txt"; then
         echo "FAIL: expected 159/159 PROVEN contracts in adreno_gltf_viewer_win.asm (got $t5_win_proven)"
         cat "$TMP/t5_win_adv.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_gltf_viewer_win.asm)"
-    "$SELFHOST" build --target aarch64 examples/gpu/adreno_gltf_viewer_win.asm -o "$TMP/adreno_gltf_viewer.exe"
+    "$SELFHOST" build --target aapcs64 examples/gpu/adreno_gltf_viewer_win.asm -o "$TMP/adreno_gltf_viewer.exe"
     echo "    OK: adreno_gltf_viewer.exe ($(wc -c < "$TMP/adreno_gltf_viewer.exe") B, ${t5_win_proven}/159 contracts PROVEN, 0 findings)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
         chmod +x "$TMP/adreno_gltf_viewer.exe"

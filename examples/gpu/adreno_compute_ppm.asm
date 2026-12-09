@@ -181,9 +181,13 @@ build_xor_rgba_shader:
         mov w3, LOCAL_X
         mov w4, LOCAL_Y
         mov w5, LOCAL_Z
-        mov w6, 1                   // 1 abstract storage buffer (buf0 = RGBA framebuffer)
         bl shir.init
         mov x20, x0
+
+        mov x0, x19
+        mov w1, 1                   // 1 abstract storage buffer (buf0 = RGBA framebuffer)
+        bl shir.set_num_bufs
+        and x20, x20, x0
 
         mov x0, x19
         mov w1, 0

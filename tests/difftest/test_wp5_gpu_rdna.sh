@@ -47,7 +47,7 @@ done
 cat > "$TMP/wp5_wrap_port.asm" << 'EOF'
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/amd/rdna.asm" as rdna
-export k_shir_init
+export k_shir_init_desc
 export k_shir_emit
 export k_shir_mov_imm
 export k_shir_mov_reg
@@ -82,8 +82,8 @@ export k_rdna_lower_gen
 export k_rdna_lower_prov
 
 region text, alloc, exec, align=16
-k_shir_init:         do
-                         tail_invoke shir.init
+k_shir_init_desc:    do
+                         tail_invoke shir.init_desc
                      end
 k_shir_emit:         do
                          tail_invoke shir.emit_op
@@ -222,7 +222,17 @@ typedef struct {
     ShaderProvSink *prov; uint32_t cur_op, cur_flags;
 } RdnaOut;
 
-extern uint64_t k_shir_init(ShaderIr*, ShaderIrOp*, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t);
+typedef struct {
+    ShaderIrOp *ops_buf;
+    uint32_t cap, local_x, local_y, local_z, num_bufs, _pad;
+} ShaderIrDesc;
+
+extern uint64_t k_shir_init_desc(ShaderIr*, const ShaderIrDesc*);
+static uint64_t k_shir_init(ShaderIr *ir, ShaderIrOp *ops, uint32_t cap,
+                            uint32_t lx, uint32_t ly, uint32_t lz, uint32_t nb) {
+    ShaderIrDesc d = { ops, cap, lx, ly, lz, nb, 0 };
+    return k_shir_init_desc(ir, &d);
+}
 extern uint64_t k_shir_emit(ShaderIr*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint64_t k_shir_mov_imm(ShaderIr*, uint32_t, uint32_t);
 extern uint64_t k_shir_mov_reg(ShaderIr*, uint32_t, uint32_t);
@@ -568,7 +578,7 @@ if [ "$A64_CAN_RUN" = "1" ]; then
         cat > "$TMP/wp5_wrap_ref.asm" << 'EOF'
 import "ref/std/gpu/shader_ir.asm" as shir
 import "ref/std/gpu/amd/rdna.asm" as rdna
-export k_shir_init
+export k_shir_init_desc
 export k_shir_emit
 export k_shir_mov_imm
 export k_shir_mov_reg
@@ -603,7 +613,15 @@ export k_rdna_lower_gen
 export k_rdna_lower_prov
 
 region text, alloc, exec, align=16
-k_shir_init:         b shir.shir_init
+k_shir_init_desc:
+    mov x7, x1
+    ldr x1, [x7, 0]
+    ldr w2, [x7, 8]
+    ldr w3, [x7, 12]
+    ldr w4, [x7, 16]
+    ldr w5, [x7, 20]
+    ldr w6, [x7, 24]
+    b shir.shir_init
 k_shir_emit:         b shir.shir_emit
 k_shir_mov_imm:      b shir.shir_mov_imm
 k_shir_mov_reg:      b shir.shir_mov_reg
