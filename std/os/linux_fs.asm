@@ -250,6 +250,33 @@ contract read_file_jailed
 	stack_net 0
 end
 
+// hydro: function write_file_jailed(root_fd: i32, rel_path: *const u8, src: *const u8, len: usize): isize
+contract write_file_jailed
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
+	stack_max 128
+	stack_net 0
+end
+
+// hydro: function read_file_jailed_slice(root_fd: i32, rel_ptr: *const u8, rel_len: usize, dst: *u8, cap: usize): isize
+contract read_file_jailed_slice
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 4608
+	stack_net 0
+end
+
+// hydro: function write_file_jailed_slice(root_fd: i32, rel_ptr: *const u8, rel_len: usize, src: *const u8, len: usize): isize
+contract write_file_jailed_slice
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 4608
+	stack_net 0
+end
+
 // hydro: function write_file_all(path: *const u8, src: *const u8, len: usize): isize
 contract write_file_all
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -768,6 +795,169 @@ read_file_jailed:
 			end
 			res = buf
 			res1 = total
+		end
+		ret
+	end
+
+// write_file_jailed(arg0=root_fd, arg1=rel_path, arg2=src, arg3=len) -> ret0=bytes written or -errno
+// Opens rel_path strictly beneath root_fd via openat2(O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, mode=0644,
+// RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS), writes all len bytes (handling partial
+// writes and retrying -EINTR), and always closes fd on both success and error paths.
+write_file_jailed:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let neg_eintr @ abi.arg4, t0 @ abi.t0, res @ abi.ret0
+		let fd @ abi.s0, src @ abi.s1, len @ abi.s2, total @ abi.s3, err @ abi.s4
+
+		if a1 == 0 then
+			res = -sys.EINVAL
+			ret
+		end
+		if a3 ~= 0 then
+			if a2 == 0 then
+				res = -sys.EINVAL
+				ret
+			end
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(how: sys.OpenHow), align 16
+			src = a2
+			len = a3
+
+			movi @t0, sys.O_WRONLY | sys.O_CREAT | sys.O_TRUNC | sys.O_CLOEXEC
+			mem64[stack + frame.how + sys.OpenHow.flags] = t0
+			t0 = 0x1a4
+			mem64[stack + frame.how + sys.OpenHow.mode] = t0
+			movi @t0, sys.RESOLVE_BENEATH | sys.RESOLVE_NO_SYMLINKS | sys.RESOLVE_NO_MAGICLINKS
+			mem64[stack + frame.how + sys.OpenHow.resolve] = t0
+
+			addr_stack @a2, frame.how
+			if_arch x86
+				mov r10d, sys.OpenHow.SIZE
+			elseif_arch aarch64
+				mov @a3, sys.OpenHow.SIZE
+			end
+			sys_trap sys.SYS_OPENAT2
+			if res >=s 0 then
+				fd = res
+				total = 0
+				err = 0
+				neg_eintr = -sys.EINTR
+				while total <u len do
+					a0 = fd
+					a1 = src
+					a1 += total
+					a2 = len
+					a2 -= total
+					sys_trap sys.SYS_WRITE
+					if res >s 0 then
+						total += res
+					elseif res == 0 then
+						err = -sys.EIO
+						break
+					else
+						if res ~= neg_eintr then
+							err = res
+							break
+						end
+					end
+				end
+				a0 = fd
+				sys_trap sys.SYS_CLOSE
+				if err ~= 0 then
+					res = err
+				else
+					if res >=s 0 then
+						res = total
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// read_file_jailed_slice(arg0=root_fd, arg1=rel_ptr, arg2=rel_len, arg3=dst, arg4=cap) -> ret0=bytes read or -errno
+// Validates rel_ptr != 0, rel_len < 4096 (-ENAMETOOLONG), no embedded NUL (-EINVAL),
+// copies and NUL-terminates into a stack buffer, and delegates to read_file_jailed_buf.
+read_file_jailed_slice:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+
+		if a1 == 0 then
+			res = -sys.EINVAL
+			ret
+		end
+		movi @t0, 4096
+		if a2 >=u t0 then
+			res = -sys.ENAMETOOLONG
+			ret
+		end
+
+		frame save abi.lr, locals(path_buf: u8[4096]), align 16
+			addr_stack @a5, frame.path_buf
+			t0 = 0
+			while t0 <u a2 do
+				t1 = mem8[a1 + t0]
+				if t1 == 0 then
+					break
+				end
+				mem8[a5 + t0] = t1
+				t0 += 1
+			end
+			if t0 ~= a2 then
+				res = -sys.EINVAL
+			else
+				t1 = 0
+				mem8[a5 + a2] = t1
+				a1 = a5
+				a2 = a3
+				a3 = a4
+				invoke read_file_jailed_buf
+			end
+		end
+		ret
+	end
+
+// write_file_jailed_slice(arg0=root_fd, arg1=rel_ptr, arg2=rel_len, arg3=src, arg4=len) -> ret0=bytes written or -errno
+// Validates rel_ptr != 0, rel_len < 4096 (-ENAMETOOLONG), no embedded NUL (-EINVAL),
+// copies and NUL-terminates into a stack buffer, and delegates to write_file_jailed.
+write_file_jailed_slice:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+
+		if a1 == 0 then
+			res = -sys.EINVAL
+			ret
+		end
+		movi @t0, 4096
+		if a2 >=u t0 then
+			res = -sys.ENAMETOOLONG
+			ret
+		end
+
+		frame save abi.lr, locals(path_buf: u8[4096]), align 16
+			addr_stack @a5, frame.path_buf
+			t0 = 0
+			while t0 <u a2 do
+				t1 = mem8[a1 + t0]
+				if t1 == 0 then
+					break
+				end
+				mem8[a5 + t0] = t1
+				t0 += 1
+			end
+			if t0 ~= a2 then
+				res = -sys.EINVAL
+			else
+				t1 = 0
+				mem8[a5 + a2] = t1
+				a1 = a5
+				a2 = a3
+				a3 = a4
+				invoke write_file_jailed
+			end
 		end
 		ret
 	end

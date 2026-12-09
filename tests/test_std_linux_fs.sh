@@ -10,7 +10,7 @@ QEMU_A64="${QEMU_A64:-$(command -v qemu-aarch64 || command -v qemu-aarch64-stati
 TMP="$(mktemp -d /tmp/opencode/test_std_linux_fs.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Import-Only 0-Byte Guarantee (aapcs64 & sysv_x64) ==="
+echo "=== 1. Import-Only 0-Byte Guarantee (aapcs64 & sysv_x64 + std/os/fs.asm across all OS ABIs) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/os/linux_fs.asm" as lfs
 import "std/cli_posix.asm" as cli
@@ -24,7 +24,20 @@ for target in aapcs64 sysv_x64; do
         exit 1
     fi
 done
-echo "PASS: Import-only emits 0 bytes on both aapcs64 and sysv_x64."
+
+cat > "$TMP/import_only_fs.asm" <<'EOF'
+import "std/os/fs.asm" as os_fs
+EOF
+
+for target in aapcs64 sysv_x64 darwin_a64 win64_x64 win64_a64; do
+    "$KY" build --target "$target" "$TMP/import_only_fs.asm" -o "$TMP/imp_fs_${target}.bin"
+    sz=$(wc -c < "$TMP/imp_fs_${target}.bin")
+    if [ "$sz" -ne 0 ]; then
+        echo "FAIL: std/os/fs.asm import-only emitted $sz bytes on $target (expected 0)"
+        exit 1
+    fi
+done
+echo "PASS: Import-only emits 0 bytes on aapcs64, sysv_x64 (and std/os/fs.asm across all 5 OS ABIs)."
 
 echo "=== 2. Build Full Dual-Arch Test Fixture ==="
 cat > "$TMP/test_linux_fs_cli.asm" <<'EOF'
@@ -1853,13 +1866,13 @@ if printf '%s\n' "$CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     exit 1
 fi
 PROVEN_CNT=$(printf '%s\n' "$CHECK_OUT" | grep -c '^\[PROVEN' || true)
-if [ "$PROVEN_CNT" -lt 68 ]; then
-    echo "FAIL: expected >= 68 PROVEN entries across both targets (got $PROVEN_CNT)"
+if [ "$PROVEN_CNT" -lt 74 ]; then
+    echo "FAIL: expected >= 74 PROVEN entries across both targets (got $PROVEN_CNT)"
     exit 1
 fi
 echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
 
-echo "=== 3b. Pin-Safety Check (pin rt @ sysv_x64:r15, aapcs64:x28) ==="
+echo "=== 3b. Pin-Safety Check (pin rt @ sysv_x64:r15, aapcs64:x28) on linux_fs.asm & fs.asm ==="
 cat > "$TMP/pin_check.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/os/linux_fs.asm" as lfs
@@ -1873,13 +1886,455 @@ if [ "$PIN_SUM" -ne 2 ]; then
     echo "FAIL: pin-safety check failed for std/os/linux_fs.asm (expected 2 clean summaries, got $PIN_SUM)"
     exit 1
 fi
-echo "PASS: std/os/linux_fs.asm passed pin-safety check (0 [pin-clobber] on sysv_x64 & aapcs64)."
+
+cat > "$TMP/pin_check_fs.asm" <<'EOF'
+pin rt @ sysv_x64:r15, aapcs64:x28
+import "std/os/fs.asm" as os_fs
+org 0x400000
+emit os_fs.text
+EOF
+PIN_FS_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_check_fs.asm" 2>&1)
+PIN_FS_SUM=$(printf '%s\n' "$PIN_FS_OUT" | grep -c '^# check summary: [1-9][0-9]* proven, 0 violated, 0 unproven, 0 findings$' || true)
+if [ "$PIN_FS_SUM" -ne 2 ]; then
+    printf '%s\n' "$PIN_FS_OUT"
+    echo "FAIL: pin-safety check failed for std/os/fs.asm (expected 2 clean summaries, got $PIN_FS_SUM)"
+    exit 1
+fi
+echo "PASS: std/os/linux_fs.asm & std/os/fs.asm passed pin-safety check (0 [pin-clobber] on sysv_x64 & aapcs64)."
+
+echo "=== 3c. Build & Contract-Check std/os/fs.asm Facade Fixture (write_file_jailed, slices, auxv_get) ==="
+cat > "$TMP/test_fs_facade.asm" <<'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/os/fs.asm" as os_fs
+
+org 0x400000
+
+ehdr:
+	emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
+
+emit os_fs.text
+
+contract sys_exit
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	noreturn
+end
+
+contract fail_code
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	noreturn
+end
+
+contract mem_eq
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.arg4, abi.arg5, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _start
+	inputs    none
+	outputs   none
+	clobbers  abi.volatile_gp, abi.callee_saved_gp, abi.lr, abi.syscall_clobbers, flags
+	stack_max 5120
+	noreturn
+end
+
+align 4
+sys_exit:
+	do
+		sys_trap sys.SYS_EXIT_GROUP
+	end
+
+fail_code:
+	do
+		tail_invoke sys_exit
+	end
+
+mem_eq:
+	do
+		let a @ abi.arg0, b @ abi.arg1, len @ abi.arg2
+		let idx @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5
+		let res @ abi.ret0
+		idx = 0
+		while idx <u len do
+			c1 = mem8[a + idx]
+			c2 = mem8[b + idx]
+			if c1:32 ~= c2:32 then
+				res = 0
+				ret
+			end
+			idx += 1
+		end
+		res = 1
+		ret
+	end
+
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let res @ abi.ret0, ok @ abi.ret1
+		let root_fd @ abi.s0, real_envp @ abi.s5
+
+		// Capture Linux startup stack pointer BEFORE frame save modifies sp
+		if_arch x86
+			mov @real_envp, rsp
+		elseif_arch aarch64
+			mov @real_envp, sp
+		end
+		a0 = mem64[real_envp]
+		a0 += 2
+		a0 <<= 3
+		real_envp += a0
+
+		frame save abi.lr, abi.s0, abi.s5, align 16
+			// 1. Open oa2/sub as root_fd
+			a0 = sys.AT_FDCWD
+			addr.near @a1, s_oa2_sub
+			movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
+			if_arch x86
+				xor r10d, r10d
+			elseif_arch aarch64
+				mov @a3, 0
+			end
+			sys_trap sys.SYS_OPENAT
+			if res <s 0 then
+				a0 = 1
+				invoke fail_code
+			end
+			root_fd = res
+
+			// 2. write_file_jailed -> read_file_jailed_buf round-trip via std/os/fs.asm
+			a0 = root_fd
+			addr.near @a1, s_written
+			addr.near @a2, s_write_payload
+			a3 = 21
+			invoke os_fs.write_file_jailed
+			if res ~= 21 then
+				a0 = 2
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			addr.near @a1, s_written
+			addr.near @a2, rw_buf
+			a3 = 64
+			invoke os_fs.read_file_jailed_buf
+			if res ~= 21 then
+				a0 = 3
+				invoke fail_code
+			end
+			addr.near @a0, rw_buf
+			addr.near @a1, s_write_payload
+			a2 = 21
+			invoke mem_eq
+			if res ~= 1 then
+				a0 = 4
+				invoke fail_code
+			end
+
+			// 3. write_file_jailed truncates existing file (O_TRUNC)
+			a0 = root_fd
+			addr.near @a1, s_written
+			addr.near @a2, s_short_payload
+			a3 = 5
+			invoke os_fs.write_file_jailed
+			if res ~= 5 then
+				a0 = 5
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			addr.near @a1, s_written
+			addr.near @a2, rw_buf
+			a3 = 64
+			invoke os_fs.read_file_jailed_buf
+			if res ~= 5 then
+				a0 = 6
+				invoke fail_code
+			end
+			addr.near @a0, rw_buf
+			addr.near @a1, s_short_payload
+			a2 = 5
+			invoke mem_eq
+			if res ~= 1 then
+				a0 = 7
+				invoke fail_code
+			end
+
+			// 4. write_file_jailed empty write (len=0)
+			a0 = root_fd
+			addr.near @a1, s_written_empty
+			a2 = 0
+			a3 = 0
+			invoke os_fs.write_file_jailed
+			if res ~= 0 then
+				a0 = 8
+				invoke fail_code
+			end
+			a0 = root_fd
+			addr.near @a1, s_written_empty
+			addr.near @a2, rw_buf
+			a3 = 64
+			invoke os_fs.read_file_jailed_buf
+			if res ~= 0 then
+				a0 = 9
+				invoke fail_code
+			end
+
+			// 5. write_file_jailed rejects ../escape (-EXDEV) and symlink (-ELOOP)
+			a0 = root_fd
+			addr.near @a1, s_escape
+			addr.near @a2, s_short_payload
+			a3 = 5
+			invoke os_fs.write_file_jailed
+			movi @a1, -sys.EXDEV
+			if res ~= a1 then
+				a0 = 10
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			addr.near @a1, s_sym
+			addr.near @a2, s_short_payload
+			a3 = 5
+			invoke os_fs.write_file_jailed
+			movi @a1, -sys.ELOOP
+			if res ~= a1 then
+				a0 = 11
+				invoke fail_code
+			end
+
+			// 6. write_file_jailed rejects NULL rel_path and NULL src with len > 0 (-EINVAL)
+			a0 = root_fd
+			a1 = 0
+			addr.near @a2, s_short_payload
+			a3 = 5
+			invoke os_fs.write_file_jailed
+			movi @a1, -sys.EINVAL
+			if res ~= a1 then
+				a0 = 12
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			addr.near @a1, s_written
+			a2 = 0
+			a3 = 5
+			invoke os_fs.write_file_jailed
+			movi @a1, -sys.EINVAL
+			if res ~= a1 then
+				a0 = 13
+				invoke fail_code
+			end
+
+			// 7. write_file_jailed_slice & read_file_jailed_slice on non-NUL-terminated slice
+			a0 = root_fd
+			addr.near @a1, s_slice_nonnul
+			a2 = 12
+			addr.near @a3, s_slice_payload
+			a4 = 14
+			invoke os_fs.write_file_jailed_slice
+			if res ~= 14 then
+				a0 = 14
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			addr.near @a1, s_slice_nonnul
+			a2 = 12
+			addr.near @a3, rw_buf
+			a4 = 64
+			invoke os_fs.read_file_jailed_slice
+			if res ~= 14 then
+				a0 = 15
+				invoke fail_code
+			end
+			addr.near @a0, rw_buf
+			addr.near @a1, s_slice_payload
+			a2 = 14
+			invoke mem_eq
+			if res ~= 1 then
+				a0 = 16
+				invoke fail_code
+			end
+
+			// 8. Slice variants reject embedded NUL ("a\0b") with -EINVAL (-22)
+			a0 = root_fd
+			addr.near @a1, s_embedded_nul
+			a2 = 3
+			addr.near @a3, s_slice_payload
+			a4 = 14
+			invoke os_fs.write_file_jailed_slice
+			movi @a1, -sys.EINVAL
+			if res ~= a1 then
+				a0 = 17
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			addr.near @a1, s_embedded_nul
+			a2 = 3
+			addr.near @a3, rw_buf
+			a4 = 64
+			invoke os_fs.read_file_jailed_slice
+			movi @a1, -sys.EINVAL
+			if res ~= a1 then
+				a0 = 18
+				invoke fail_code
+			end
+
+			// 9. Slice variants reject overlong path (len == 4096) with -ENAMETOOLONG (-36)
+			a0 = root_fd
+			addr.near @a1, s_slice_nonnul
+			movi @a2, 4096
+			addr.near @a3, s_slice_payload
+			a4 = 14
+			invoke os_fs.write_file_jailed_slice
+			movi @a1, -sys.ENAMETOOLONG
+			if res ~= a1 then
+				a0 = 19
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			addr.near @a1, s_slice_nonnul
+			movi @a2, 4096
+			addr.near @a3, rw_buf
+			a4 = 64
+			invoke os_fs.read_file_jailed_slice
+			movi @a1, -sys.ENAMETOOLONG
+			if res ~= a1 then
+				a0 = 20
+				invoke fail_code
+			end
+
+			// 10. Slice variants reject NULL rel_ptr (-EINVAL) and ../escape (-EXDEV)
+			a0 = root_fd
+			a1 = 0
+			a2 = 4
+			addr.near @a3, s_slice_payload
+			a4 = 14
+			invoke os_fs.write_file_jailed_slice
+			movi @a1, -sys.EINVAL
+			if res ~= a1 then
+				a0 = 21
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			a1 = 0
+			a2 = 4
+			addr.near @a3, rw_buf
+			a4 = 64
+			invoke os_fs.read_file_jailed_slice
+			movi @a1, -sys.EINVAL
+			if res ~= a1 then
+				a0 = 22
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			addr.near @a1, s_escape
+			a2 = 14
+			addr.near @a3, s_slice_payload
+			a4 = 14
+			invoke os_fs.write_file_jailed_slice
+			movi @a1, -sys.EXDEV
+			if res ~= a1 then
+				a0 = 23
+				invoke fail_code
+			end
+
+			a0 = root_fd
+			addr.near @a1, s_escape
+			a2 = 14
+			addr.near @a3, rw_buf
+			a4 = 64
+			invoke os_fs.read_file_jailed_slice
+			movi @a1, -sys.EXDEV
+			if res ~= a1 then
+				a0 = 24
+				invoke fail_code
+			end
+
+			// 11. os_fs.auxv_get accessible through std/os/fs.asm
+			a0 = real_envp
+			a1 = sys.AT_PAGESZ
+			invoke os_fs.auxv_get
+			if ok ~= 1 then
+				a0 = 25
+				invoke fail_code
+			end
+			movi @a2, 4096
+			if res <u a2 then
+				a0 = 26
+				invoke fail_code
+			end
+			a1 = res
+			a1 -= 1
+			a1 &= res
+			if a1 ~= 0 then
+				a0 = 27
+				invoke fail_code
+			end
+
+			// Close root_fd and exit 0
+			a0 = root_fd
+			sys_trap sys.SYS_CLOSE
+			a0 = 0
+			invoke sys_exit
+		end
+	end
+
+s_oa2_sub:       byte "oa2/sub", 0
+s_written:       byte "written.txt", 0
+s_written_empty: byte "written_empty.txt", 0
+s_write_payload: byte "jailed write payload!", 0
+s_short_payload: byte "short", 0
+s_escape:        byte "../outside.txt", 0
+s_sym:           byte "sym.txt", 0
+s_slice_nonnul:  byte "slice_ok.txtTRAILING_GARBAGE", 0
+s_slice_payload: byte "slice payload!", 0
+s_embedded_nul:  byte "a", 0, "b"
+
+align 0x1000
+text_end:
+rw_start:
+rw_buf: fill 256, 0
+file_end:
+mem_end:
+EOF
+
+set +e
+FS_CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/test_fs_facade.asm" 2>&1)
+FS_CHECK_RC=$?
+set -e
+printf '%s\n' "$FS_CHECK_OUT"
+if [ "$FS_CHECK_RC" -ne 0 ]; then
+    echo "FAIL: kyogre check on test_fs_facade.asm exited with status $FS_CHECK_RC"
+    exit 1
+fi
+if printf '%s\n' "$FS_CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: test_fs_facade.asm contract check had VIOLATED or UNPROVEN entries!"
+    exit 1
+fi
+echo "PASS: test_fs_facade.asm passed dual-arch contract verification (0 VIOLATED, 0 UNPROVEN)."
 
 echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
 "$KY" build --target aapcs64 "$TMP/test_linux_fs_cli.asm" -o "$TMP/test_a64"
 "$KY" build --target sysv_x64 "$TMP/test_linux_fs_cli.asm" -o "$TMP/test_x64"
-chmod +x "$TMP/test_a64" "$TMP/test_x64"
-echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
+"$KY" build --target aapcs64 "$TMP/test_fs_facade.asm" -o "$TMP/test_fs_a64"
+"$KY" build --target sysv_x64 "$TMP/test_fs_facade.asm" -o "$TMP/test_fs_x64"
+chmod +x "$TMP/test_a64" "$TMP/test_x64" "$TMP/test_fs_a64" "$TMP/test_fs_x64"
+echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B), test_x64 ($(wc -c < "$TMP/test_x64")B), test_fs_a64 ($(wc -c < "$TMP/test_fs_a64")B), test_fs_x64 ($(wc -c < "$TMP/test_fs_x64")B)."
 
 setup_oa2_dir() {
     mkdir -p "$1/oa2/sub/sub_dir"
@@ -1908,24 +2363,32 @@ if [ "$HOST_ARCH" = "x86_64" ]; then
     echo "=== 5. Execute Natively (sysv_x64) ==="
     setup_oa2_dir "$TMP/run_x64"
     (cd "$TMP/run_x64" && "$TMP/test_x64")
+    setup_oa2_dir "$TMP/run_fs_x64"
+    (cd "$TMP/run_fs_x64" && "$TMP/test_fs_x64")
     echo "PASS: Native sysv_x64 execution succeeded (exit 0)."
 
     if [ -n "$QEMU_A64" ]; then
         echo "=== 6. Execute via $QEMU_A64 (aapcs64) ==="
         setup_oa2_dir "$TMP/run_a64"
         (cd "$TMP/run_a64" && "$QEMU_A64" "$TMP/test_a64")
+        setup_oa2_dir "$TMP/run_fs_a64"
+        (cd "$TMP/run_fs_a64" && "$QEMU_A64" "$TMP/test_fs_a64")
         echo "PASS: Emulated aapcs64 execution succeeded (exit 0)."
     fi
 else
     echo "=== 5. Execute Natively (aapcs64) ==="
     setup_oa2_dir "$TMP/run_a64"
     (cd "$TMP/run_a64" && "$TMP/test_a64")
+    setup_oa2_dir "$TMP/run_fs_a64"
+    (cd "$TMP/run_fs_a64" && "$TMP/test_fs_a64")
     echo "PASS: Native aapcs64 execution succeeded (exit 0)."
 
     if [ -n "$QEMU_X64" ]; then
         echo "=== 6. Execute via $QEMU_X64 (sysv_x64) ==="
         setup_oa2_dir "$TMP/run_x64"
         (cd "$TMP/run_x64" && "$QEMU_X64" "$TMP/test_x64")
+        setup_oa2_dir "$TMP/run_fs_x64"
+        (cd "$TMP/run_fs_x64" && "$QEMU_X64" "$TMP/test_fs_x64")
         echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
     fi
 fi
