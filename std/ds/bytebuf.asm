@@ -1,9 +1,11 @@
-// std/ds/bytebuf.asm — Layer 1: Freestanding growable byte buffer (+ optional Linux mremap region)
-// Dependencies: Layer 0 (std/abi/linux.asm, referenced ONLY inside `region linux`)
+// std/ds/bytebuf.asm — Layer 1: Freestanding growable byte buffer (+ optional float fmt & Linux mremap regions)
+// Dependencies: Layer 0 (std/abi/linux.asm, referenced ONLY inside `region linux`),
+//               Layer 1 (std/fmt_float.asm, referenced ONLY inside `region text_fmt`)
 // Portable dual-arch (`aapcs64`, `sysv_x64`), 0 bytes emitted on import.
-// Regions: text (Layer 1 freestanding), linux (optional mremap-growable helpers)
+// Regions: text (Layer 1 freestanding), text_fmt (optional shortest float helpers), linux (optional mremap-growable helpers)
 
 import "../abi/linux.asm" as sys
+import "../fmt_float.asm" as ff
 
 FLAG_MMAP     = 1
 ERR_OVERFLOW  = 1
@@ -183,6 +185,55 @@ contract push_u64_be
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
     stack_max 0
+    stack_net 0
+end
+
+// hydro: function push_cstr(bb: *ByteBuf, cstr: *const u8): bool
+contract push_cstr
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function push_u64_dec(bb: *ByteBuf, v: u64): bool
+contract push_u64_dec
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+// hydro: function push_i64_dec(bb: *ByteBuf, v: i64): bool
+contract push_i64_dec
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+// ============================================================================
+// Contracts (Unified Portable ABI) — Optional Float Formatting (`region text_fmt`)
+// ============================================================================
+
+// hydro: function push_f64_short(bb: *ByteBuf, bits: u64): bool
+contract push_f64_short
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+// hydro: function push_f32_short(bb: *ByteBuf, bits: u32): bool
+contract push_f32_short
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 512
     stack_net 0
 end
 
@@ -758,6 +809,229 @@ push_u64_be:
         l += 8
         mem64[bb + ByteBuf.len] = l
         out = 1
+        ret
+    end
+
+push_cstr:
+    do
+        let bb @ abi.arg0, s @ abi.arg1, n @ abi.arg2
+        let t0 @ abi.t0, b @ abi.t1
+        let out @ abi.ret0
+
+        if bb == 0 then
+            out = 0
+            ret
+        end
+        t0 = mem32[bb + ByteBuf.err]
+        if t0 ~= 0 then
+            out = 0
+            ret
+        end
+        if s == 0 then
+            t0 = mem32[bb + ByteBuf.err]
+            t0 |= ERR_INVALID
+            mem32[bb + ByteBuf.err] = t0:32
+            out = 0
+            ret
+        end
+
+        n = 0
+        b = mem8[s]
+        while b ~= 0 do
+            n += 1
+            b = mem8[s + n]
+        end
+        tail_invoke push_bytes
+    end
+
+push_u64_dec:
+    do
+        let bb @ abi.arg0, val @ abi.arg1, a2 @ abi.arg2
+        let ten @ abi.arg3, ptr @ abi.arg4
+        let q @ abi.t0, rem @ abi.t1
+        let out @ abi.ret0
+
+        if bb == 0 then
+            out = 0
+            ret
+        end
+        q = mem32[bb + ByteBuf.err]
+        if q ~= 0 then
+            out = 0
+            ret
+        end
+
+        frame save abi.lr, locals(buf: u8[24]), align 16
+            ten = 10
+            addr_stack @ptr, frame.buf
+            ptr += 24
+            repeat
+                if_arch aarch64
+                    udiv @q, @val, @ten
+                    msub @rem, @q, @ten, @val
+                elseif_arch x86
+                    mov rax, @val
+                    xor edx, edx
+                    div @ten
+                    mov @q, rax
+                    mov @rem, rdx
+                end
+                rem += '0'
+                ptr -= 1
+                mem8[ptr] = rem
+                val = q
+            until val == 0
+
+            addr_stack @a2, frame.buf
+            a2 += 24
+            a2 -= ptr
+            val = ptr
+            invoke push_bytes
+        end
+        ret
+    end
+
+push_i64_dec:
+    do
+        let bb @ abi.arg0, val @ abi.arg1, a2 @ abi.arg2
+        let ten @ abi.arg3, ptr @ abi.arg4, is_neg @ abi.arg5
+        let q @ abi.t0, rem @ abi.t1
+        let out @ abi.ret0
+
+        if bb == 0 then
+            out = 0
+            ret
+        end
+        q = mem32[bb + ByteBuf.err]
+        if q ~= 0 then
+            out = 0
+            ret
+        end
+
+        frame save abi.lr, locals(buf: u8[24]), align 16
+            is_neg = 0
+            if val <s 0 then
+                is_neg = 1
+                q = 0
+                q -= val
+                val = q
+            end
+
+            ten = 10
+            addr_stack @ptr, frame.buf
+            ptr += 24
+            repeat
+                if_arch aarch64
+                    udiv @q, @val, @ten
+                    msub @rem, @q, @ten, @val
+                elseif_arch x86
+                    mov rax, @val
+                    xor edx, edx
+                    div @ten
+                    mov @q, rax
+                    mov @rem, rdx
+                end
+                rem += '0'
+                ptr -= 1
+                mem8[ptr] = rem
+                val = q
+            until val == 0
+
+            if is_neg ~= 0 then
+                ptr -= 1
+                q = '-'
+                mem8[ptr] = q
+            end
+
+            addr_stack @a2, frame.buf
+            a2 += 24
+            a2 -= ptr
+            val = ptr
+            invoke push_bytes
+        end
+        ret
+    end
+end
+
+// ============================================================================
+// Optional Shortest-Roundtrip Float Formatting (`region text_fmt`, Layer 1)
+// ============================================================================
+region text_fmt, align=16
+
+push_f64_short:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let bb @ abi.s0
+        let t0 @ abi.t0
+        let out @ abi.ret0, ok @ abi.ret1
+
+        if a0 == 0 then
+            out = 0
+            ret
+        end
+        t0 = mem32[a0 + ByteBuf.err]
+        if t0 ~= 0 then
+            out = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, locals(buf: u8[64]), align 16
+            bb = a0
+            a0 = a1
+            addr_stack @a1, frame.buf
+            a2 = 64
+            invoke ff.write_f64_shortest
+            if ok == 0 then
+                t0 = mem32[bb + ByteBuf.err]
+                t0 |= ERR_OVERFLOW
+                mem32[bb + ByteBuf.err] = t0:32
+                out = 0
+            else
+                a2 = out
+                a0 = bb
+                addr_stack @a1, frame.buf
+                invoke push_bytes
+            end
+        end
+        ret
+    end
+
+push_f32_short:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let bb @ abi.s0
+        let t0 @ abi.t0
+        let out @ abi.ret0, ok @ abi.ret1
+
+        if a0 == 0 then
+            out = 0
+            ret
+        end
+        t0 = mem32[a0 + ByteBuf.err]
+        if t0 ~= 0 then
+            out = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, locals(buf: u8[64]), align 16
+            bb = a0
+            a1:32 := a1:32
+            a0 = a1
+            addr_stack @a1, frame.buf
+            a2 = 64
+            invoke ff.write_f32_shortest
+            if ok == 0 then
+                t0 = mem32[bb + ByteBuf.err]
+                t0 |= ERR_OVERFLOW
+                mem32[bb + ByteBuf.err] = t0:32
+                out = 0
+            else
+                a2 = out
+                a0 = bb
+                addr_stack @a1, frame.buf
+                invoke push_bytes
+            end
+        end
         ret
     end
 end

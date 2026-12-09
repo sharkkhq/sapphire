@@ -40,7 +40,7 @@ if printf '%s\n' "$BB_BEFORE_LINUX" | grep -qE '\b(svc|syscall|sys_trap)\b'; the
 fi
 echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64 for all 4 modules; Layer 1 freestanding purity verified."
 
-echo "=== 2. Multi-Target Contract Check (Core-Only & Full + bb.linux) ==="
+echo "=== 2. Multi-Target Contract Check (Core-Only & Full + bb.text_fmt + bb.linux) ==="
 cat > "$TMP/check_core.asm" <<'EOF'
 import "std/atomic.asm" as atom
 import "std/ds/bytebuf.asm" as bb
@@ -59,6 +59,7 @@ EOF
 
 cat > "$TMP/check_full.asm" <<'EOF'
 import "std/atomic.asm" as atom
+import "std/fmt_float.asm" as ff
 import "std/ds/bytebuf.asm" as bb
 import "std/ds/interner.asm" as strint
 import "std/ds/spsc.asm" as spsc
@@ -67,7 +68,9 @@ import "std/ds/seqlock.asm" as sl
 org 0x400000
 
 emit atom.text
+emit ff.text
 emit bb.text
+emit bb.text_fmt
 emit bb.linux
 emit strint.text
 emit spsc.text
@@ -75,8 +78,8 @@ emit sl.text
 EOF
 
 # Expected proven counts per target:
-#   atom.text (16) + bb.text (17) + strint.text (6) + spsc.text (7) + sl.text (7) = 53 per target -> 106 across 2 targets
-#   full adds bb.linux (4) -> 57 per target -> 114 across 2 targets
+#   atom.text (16) + bb.text (20) + strint.text (6) + spsc.text (7) + sl.text (7) = 56 per target -> 112 across 2 targets
+#   full adds ff.text (15) + bb.text_fmt (2) + bb.linux (4) -> 77 per target -> 154 across 2 targets
 for fixture in core full; do
     set +e
     OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_${fixture}.asm" 2>&1)
@@ -93,11 +96,11 @@ for fixture in core full; do
         exit 1
     fi
     if [ "$fixture" = "core" ]; then
-        PER_TARGET=53
-        EXPECTED_PROVEN=106
+        PER_TARGET=56
+        EXPECTED_PROVEN=112
     else
-        PER_TARGET=57
-        EXPECTED_PROVEN=114
+        PER_TARGET=77
+        EXPECTED_PROVEN=154
     fi
     ZERO_CNT=$(printf '%s\n' "$OUT" | grep -c "${PER_TARGET} proven, 0 violated, 0 unproven, 0 findings" || true)
     if [ "$ZERO_CNT" -ne 2 ]; then
@@ -114,11 +117,42 @@ for fixture in core full; do
     echo "PASS: kyogre check ($fixture, sysv_x64+aapcs64) -> $PROVEN_CNT PROVEN (${PER_TARGET}/target), 0 VIOLATED, 0 UNPROVEN, 0 findings."
 done
 
+# Pin-safety check for std/ds/bytebuf.asm under `pin rt @ sysv_x64:r15, aapcs64:x28`
+cat > "$TMP/check_bb_pin.asm" <<'EOF'
+pin rt @ sysv_x64:r15, aapcs64:x28
+import "std/fmt_float.asm" as ff
+import "std/ds/bytebuf.asm" as bb
+
+org 0x400000
+
+emit ff.text
+emit bb.text
+emit bb.text_fmt
+emit bb.linux
+EOF
+set +e
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_bb_pin.asm" 2>&1)
+RC=$?
+set -e
+if [ "$RC" -ne 0 ] || printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    printf '%s\n' "$OUT"
+    echo "FAIL: kyogre check (bytebuf pin rt) failed (rc=$RC)"
+    exit 1
+fi
+PIN_ZERO_CNT=$(printf '%s\n' "$OUT" | grep -c "41 proven, 0 violated, 0 unproven, 0 findings" || true)
+if [ "$PIN_ZERO_CNT" -ne 2 ]; then
+    printf '%s\n' "$OUT"
+    echo "FAIL: kyogre check (bytebuf pin rt) expected 41 proven / 0 findings on both targets (got $PIN_ZERO_CNT)"
+    exit 1
+fi
+echo "PASS: kyogre check (bytebuf pin rt @ r15/x28, sysv_x64+aapcs64) -> 82 PROVEN (41/target), 0 VIOLATED, 0 UNPROVEN, 0 findings."
+
 echo "=== 3. Build & Run Dual-Arch Freestanding W^X ELF64 Test Fixture ==="
 cat > "$TMP/test_ds.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/atomic.asm" as atom
+import "std/fmt_float.asm" as ff
 import "std/ds/bytebuf.asm" as bb
 import "std/ds/interner.asm" as strint
 import "std/ds/spsc.asm" as spsc
@@ -130,7 +164,9 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
 
 emit atom.text
+emit ff.text
 emit bb.text
+emit bb.text_fmt
 emit bb.linux
 emit strint.text
 emit spsc.text
@@ -152,11 +188,19 @@ contract fail_code
     noreturn
 end
 
+contract assert_bb_eq
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
+
 contract _start
     inputs    none
     outputs   none
     clobbers  abi.volatile_gp, abi.callee_saved_gp, abi.lr, abi.syscall_clobbers, flags
-    stack_max 512
+    stack_max 1024
     noreturn
 end
 
@@ -173,6 +217,32 @@ sys_exit:
 fail_code:
     do
         tail_invoke sys_exit
+    end
+
+// assert_bb_eq(arg0=bb, arg1=expected_ptr, arg2=expected_len, arg3=fail_num)
+assert_bb_eq:
+    do
+        let bb_p @ abi.arg0, exp_p @ abi.arg1, exp_n @ abi.arg2, code @ abi.arg3
+        let data_p @ abi.arg4, ch1 @ abi.arg5
+        let idx @ abi.t0, ch0 @ abi.t1
+
+        idx = mem64[bb_p + bb.ByteBuf.len]
+        if idx ~= exp_n then
+            bb_p = code
+            tail_invoke fail_code
+        end
+        data_p = mem64[bb_p + bb.ByteBuf.data]
+        idx = 0
+        while idx <u exp_n do
+            ch0 = mem8[data_p + idx]
+            ch1 = mem8[exp_p + idx]
+            if ch0 ~= ch1 then
+                bb_p = code
+                tail_invoke fail_code
+            end
+            idx += 1
+        end
+        ret
     end
 
 _start:
@@ -666,6 +736,559 @@ _start:
             invoke bb.destroy_mmap
             if res ~= 0 then
                 a0 = 54
+                invoke fail_code
+            end
+
+            // A6. push_cstr: empty, normal, concat, null -> ERR_INVALID + sticky refusal, overflow -> ERR_OVERFLOW + sticky refusal
+            a0 = 0
+            addr.near @a1, ro_cstr_hello
+            invoke bb.push_cstr
+            if res ~= 0 then
+                a0 = 160
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 128
+            invoke bb.init
+            if res ~= 1 then
+                a0 = 161
+                invoke fail_code
+            end
+
+            // Empty string
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_cstr_empty
+            invoke bb.push_cstr
+            if res ~= 1 then
+                a0 = 162
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_cstr_empty
+            a2 = 0
+            a3 = 163
+            invoke assert_bb_eq
+
+            // Normal string + second string
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_cstr_hello
+            invoke bb.push_cstr
+            if res ~= 1 then
+                a0 = 164
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_cstr_world
+            invoke bb.push_cstr
+            if res ~= 1 then
+                a0 = 165
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_cstr_hw
+            a2 = 13
+            a3 = 166
+            invoke assert_bb_eq
+
+            // Null cstr -> ERR_INVALID, len unchanged
+            addr.near @a0, rw_bb
+            a1 = 0
+            invoke bb.push_cstr
+            if res ~= 0 then
+                a0 = 167
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            invoke bb.error
+            if res ~= bb.ERR_INVALID then
+                a0 = 168
+                invoke fail_code
+            end
+            // Sticky refusal even for empty string when err != 0
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_cstr_empty
+            invoke bb.push_cstr
+            if res ~= 0 then
+                a0 = 169
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_cstr_hw
+            a2 = 13
+            a3 = 170
+            invoke assert_bb_eq
+
+            // Overflow -> ERR_OVERFLOW + sticky refusal
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 4
+            invoke bb.init
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_cstr_hello
+            invoke bb.push_cstr
+            if res ~= 0 then
+                a0 = 171
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            invoke bb.error
+            if res ~= bb.ERR_OVERFLOW then
+                a0 = 172
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_cstr_empty
+            invoke bb.push_cstr
+            if res ~= 0 then
+                a0 = 173
+                invoke fail_code
+            end
+
+            // A7. push_u64_dec: 0, 42, 18446744073709551615, overflow + sticky
+            a0 = 0
+            a1 = 0
+            invoke bb.push_u64_dec
+            if res ~= 0 then
+                a0 = 174
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 128
+            invoke bb.init
+
+            // 0
+            addr.near @a0, rw_bb
+            a1 = 0
+            invoke bb.push_u64_dec
+            if res ~= 1 then
+                a0 = 175
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_0
+            a2 = 1
+            a3 = 176
+            invoke assert_bb_eq
+
+            // 42
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            a1 = 42
+            invoke bb.push_u64_dec
+            if res ~= 1 then
+                a0 = 177
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_42
+            a2 = 2
+            a3 = 178
+            invoke assert_bb_eq
+
+            // UINT64_MAX = 18446744073709551615
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0xFFFFFFFFFFFFFFFF
+            invoke bb.push_u64_dec
+            if res ~= 1 then
+                a0 = 179
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_u64max
+            a2 = 20
+            a3 = 180
+            invoke assert_bb_eq
+
+            // Overflow (cap=19 for 20-digit UINT64_MAX) + sticky
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 19
+            invoke bb.init
+            addr.near @a0, rw_bb
+            movi @a1, 0xFFFFFFFFFFFFFFFF
+            invoke bb.push_u64_dec
+            if res ~= 0 then
+                a0 = 181
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            invoke bb.error
+            if res ~= bb.ERR_OVERFLOW then
+                a0 = 182
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            a1 = 0
+            invoke bb.push_u64_dec
+            if res ~= 0 then
+                a0 = 183
+                invoke fail_code
+            end
+
+            // A8. push_i64_dec: 0, 123456789, -1, INT64_MIN, INT64_MAX, overflow + sticky
+            a0 = 0
+            a1 = 0
+            invoke bb.push_i64_dec
+            if res ~= 0 then
+                a0 = 184
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 128
+            invoke bb.init
+
+            // 0
+            addr.near @a0, rw_bb
+            a1 = 0
+            invoke bb.push_i64_dec
+            if res ~= 1 then
+                a0 = 185
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_0
+            a2 = 1
+            a3 = 186
+            invoke assert_bb_eq
+
+            // 123456789
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 123456789
+            invoke bb.push_i64_dec
+            if res ~= 1 then
+                a0 = 187
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_123456789
+            a2 = 9
+            a3 = 188
+            invoke assert_bb_eq
+
+            // -1
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, -1
+            invoke bb.push_i64_dec
+            if res ~= 1 then
+                a0 = 189
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_neg1
+            a2 = 2
+            a3 = 190
+            invoke assert_bb_eq
+
+            // INT64_MIN = -9223372036854775808
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0x8000000000000000
+            invoke bb.push_i64_dec
+            if res ~= 1 then
+                a0 = 191
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_i64min
+            a2 = 20
+            a3 = 192
+            invoke assert_bb_eq
+
+            // INT64_MAX = 9223372036854775807
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0x7FFFFFFFFFFFFFFF
+            invoke bb.push_i64_dec
+            if res ~= 1 then
+                a0 = 193
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_i64max
+            a2 = 19
+            a3 = 194
+            invoke assert_bb_eq
+
+            // Overflow (cap=19 for 20-char INT64_MIN) -> len stays 0 + ERR_OVERFLOW + sticky
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 19
+            invoke bb.init
+            addr.near @a0, rw_bb
+            movi @a1, 0x8000000000000000
+            invoke bb.push_i64_dec
+            if res ~= 0 then
+                a0 = 195
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            invoke bb.error
+            if res ~= bb.ERR_OVERFLOW then
+                a0 = 196
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            invoke bb.len
+            if res ~= 0 then
+                a0 = 197
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            a1 = 0
+            invoke bb.push_i64_dec
+            if res ~= 0 then
+                a0 = 198
+                invoke fail_code
+            end
+
+            // A9. push_f64_short: 0.0, -0.0, 1.5, 3.141592653589793, 1e-100, NaN, +Inf, overflow + sticky
+            a0 = 0
+            a1 = 0
+            invoke bb.push_f64_short
+            if res ~= 0 then
+                a0 = 199
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 128
+            invoke bb.init
+
+            // 0.0 -> "0"
+            addr.near @a0, rw_bb
+            a1 = 0
+            invoke bb.push_f64_short
+            if res ~= 1 then
+                a0 = 200
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_0
+            a2 = 1
+            a3 = 201
+            invoke assert_bb_eq
+
+            // -0.0 -> "-0"
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0x8000000000000000
+            invoke bb.push_f64_short
+            if res ~= 1 then
+                a0 = 202
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_neg0
+            a2 = 2
+            a3 = 203
+            invoke assert_bb_eq
+
+            // 1.5 -> "1.5"
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0x3FF8000000000000
+            invoke bb.push_f64_short
+            if res ~= 1 then
+                a0 = 204
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_1p5
+            a2 = 3
+            a3 = 205
+            invoke assert_bb_eq
+
+            // 3.141592653589793 -> "3.141592653589793"
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0x400921FB54442D18
+            invoke bb.push_f64_short
+            if res ~= 1 then
+                a0 = 206
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_pi64
+            a2 = 17
+            a3 = 207
+            invoke assert_bb_eq
+
+            // 1e-100 -> "1e-100"
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0x2B2BFF2EE48E0530
+            invoke bb.push_f64_short
+            if res ~= 1 then
+                a0 = 208
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_1em100
+            a2 = 6
+            a3 = 209
+            invoke assert_bb_eq
+
+            // NaN -> "nan"
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0x7FF8000000000000
+            invoke bb.push_f64_short
+            if res ~= 1 then
+                a0 = 210
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_nan
+            a2 = 3
+            a3 = 211
+            invoke assert_bb_eq
+
+            // +Inf -> "inf"
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0x7FF0000000000000
+            invoke bb.push_f64_short
+            if res ~= 1 then
+                a0 = 212
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_inf
+            a2 = 3
+            a3 = 213
+            invoke assert_bb_eq
+
+            // f64 overflow (cap=2 for "1.5") + sticky
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 2
+            invoke bb.init
+            addr.near @a0, rw_bb
+            movi @a1, 0x3FF8000000000000
+            invoke bb.push_f64_short
+            if res ~= 0 then
+                a0 = 214
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            invoke bb.error
+            if res ~= bb.ERR_OVERFLOW then
+                a0 = 215
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            a1 = 0
+            invoke bb.push_f64_short
+            if res ~= 0 then
+                a0 = 216
+                invoke fail_code
+            end
+
+            // A10. push_f32_short: 0.0f, -2.5f, 3.1415927f (+ upper-32 garbage), overflow + sticky
+            a0 = 0
+            a1 = 0
+            invoke bb.push_f32_short
+            if res ~= 0 then
+                a0 = 217
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 128
+            invoke bb.init
+
+            // 0.0f -> "0"
+            addr.near @a0, rw_bb
+            a1 = 0
+            invoke bb.push_f32_short
+            if res ~= 1 then
+                a0 = 218
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_0
+            a2 = 1
+            a3 = 219
+            invoke assert_bb_eq
+
+            // -2.5f -> "-2.5"
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0xC0200000
+            invoke bb.push_f32_short
+            if res ~= 1 then
+                a0 = 220
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_neg2p5
+            a2 = 4
+            a3 = 221
+            invoke assert_bb_eq
+
+            // 3.1415927f with garbage in upper 32 bits -> "3.1415927"
+            addr.near @a0, rw_bb
+            invoke bb.reset
+            addr.near @a0, rw_bb
+            movi @a1, 0xDEADBEEF40490FDB
+            invoke bb.push_f32_short
+            if res ~= 1 then
+                a0 = 222
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            addr.near @a1, ro_str_pi32
+            a2 = 9
+            a3 = 223
+            invoke assert_bb_eq
+
+            // f32 overflow (cap=3 for "-2.5") + sticky
+            addr.near @a0, rw_bb
+            addr.near @a1, rw_bb_buf
+            a2 = 3
+            invoke bb.init
+            addr.near @a0, rw_bb
+            movi @a1, 0xC0200000
+            invoke bb.push_f32_short
+            if res ~= 0 then
+                a0 = 224
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            invoke bb.error
+            if res ~= bb.ERR_OVERFLOW then
+                a0 = 225
+                invoke fail_code
+            end
+            addr.near @a0, rw_bb
+            a1 = 0
+            invoke bb.push_f32_short
+            if res ~= 0 then
+                a0 = 226
                 invoke fail_code
             end
 
@@ -1597,6 +2220,45 @@ ro_bb_expected:
 
 ro_hex16:
     byte "0123456789ABCDEF"
+
+ro_cstr_empty:
+    byte 0
+ro_cstr_hello:
+    byte "hello", 0
+ro_cstr_world:
+    byte ", world!", 0
+ro_cstr_hw:
+    byte "hello, world!"
+ro_str_0:
+    byte "0"
+ro_str_42:
+    byte "42"
+ro_str_u64max:
+    byte "18446744073709551615"
+ro_str_123456789:
+    byte "123456789"
+ro_str_neg1:
+    byte "-1"
+ro_str_i64min:
+    byte "-9223372036854775808"
+ro_str_i64max:
+    byte "9223372036854775807"
+ro_str_neg0:
+    byte "-0"
+ro_str_1p5:
+    byte "1.5"
+ro_str_pi64:
+    byte "3.141592653589793"
+ro_str_1em100:
+    byte "1e-100"
+ro_str_nan:
+    byte "nan"
+ro_str_inf:
+    byte "inf"
+ro_str_neg2p5:
+    byte "-2.5"
+ro_str_pi32:
+    byte "3.1415927"
 
 ro_str_a0b:
     byte 'a', 0, 'b'
