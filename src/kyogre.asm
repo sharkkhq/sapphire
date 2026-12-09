@@ -2,7 +2,7 @@
 // Supports x86 (16/32/64-bit) and AArch64 following bare-metal-assembly.md
 
 if_abi darwin_a64
-	org 0x200000000
+	org 0x100000000
 else
 	org 0x400000
 end

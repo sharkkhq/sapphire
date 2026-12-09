@@ -776,6 +776,7 @@ disasm_sys_br:
 				tmp |= tmp2
 				addr.near @mask, t_brz_names
 				a0 = mem64[mask + tmp * 8]
+				a0 += mask
 				goto .d_rbr_go
 			end
 			movi @mask, 0xffdffbe0
@@ -793,6 +794,7 @@ disasm_sys_br:
 				tmp |= tmp2
 				addr.near @mask, t_bra_names
 				a0 = mem64[mask + tmp * 8]
+				a0 += mask
 				invoke sys.out_cstr
 				a0 = rn
 				a1 = 1
@@ -1075,6 +1077,7 @@ disasm_dp_imm:
 				// 3-op add/adds/sub/subs
 				addr.near @t0, t_as_names
 				a0 = mem64[t0 + aux * 8]
+				a0 += t0
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = sf
@@ -1169,6 +1172,7 @@ disasm_dp_imm:
 				end
 				addr.near @t0, t_li_names
 				a0 = mem64[t0 + aux * 8]
+				a0 += t0
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = sf
@@ -1269,6 +1273,7 @@ disasm_dp_imm:
 				.mw_raw:
 				addr.near @t0, t_mw_names
 				a0 = mem64[t0 + aux * 8]
+				a0 += t0
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = sf
@@ -1670,6 +1675,7 @@ disasm_dp_reg:
 				end
 				addr.near @t0, t_lr_names
 				a0 = mem64[t0 + aux * 8]
+				a0 += t0
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = sf
@@ -1784,6 +1790,7 @@ disasm_dp_reg:
 					end
 					addr.near @t0, t_as_names
 					a0 = mem64[t0 + aux * 8]
+					a0 += t0
 					invoke sys.out_cstr
 					a0 = rd
 					a1 = sf
@@ -1842,6 +1849,7 @@ disasm_dp_reg:
 				end
 				addr.near @t0, t_as_names
 				a0 = mem64[t0 + aux * 8]
+				a0 += t0
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = sf
@@ -1946,6 +1954,7 @@ disasm_dp_reg:
 				end
 				addr.near @t0, t_adc_names
 				a0 = mem64[t0 + aux * 8]
+				a0 += t0
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = sf
@@ -2038,6 +2047,7 @@ disasm_dp_reg:
 				end
 				addr.near @t0, t_csel_names
 				a0 = mem64[t0 + aux * 8]
+				a0 += t0
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = sf
@@ -2242,6 +2252,7 @@ disasm_dp_reg:
 				t0 -= 16
 				addr.near @t1, t_crc_names
 				a0 = mem64[t1 + t0 * 8]
+				a0 += t1
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = 0                  // Rd always W
@@ -2273,6 +2284,7 @@ disasm_dp_reg:
 					// 2-op PAuth (pacia..autdb): Xd, Xn|sp
 					addr.near @t0, t_pa2_names
 					a0 = mem64[t0 + aux * 8]
+					a0 += t0
 					invoke sys.out_cstr
 					a0 = rd
 					a1 = 1
@@ -2426,6 +2438,7 @@ disasm_dp_reg:
 					addr.near @t1, t_maddl_names
 				end
 				a0 = mem64[t1 + t0 * 8]
+				a0 += t1
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = 1
@@ -2840,6 +2853,7 @@ disasm_ldst:
 						if rd == 31 then
 							addr.near @t1, t_stop_names
 							a0 = mem64[t1 + a3 * 8]
+							a0 += t1
 							invoke sys.out_cstr
 							t1 = mem64[stack + frame.sp1]
 							if t1 ~= 0 then
@@ -2874,6 +2888,7 @@ disasm_ldst:
 					end
 					addr.near @t1, t_ldop_names
 					a0 = mem64[t1 + a3 * 8]
+					a0 += t1
 					invoke sys.out_cstr
 					.d_lse_ld_suf:
 					t0 = mem64[stack + frame.sp0]
@@ -4080,20 +4095,20 @@ t_an1: byte "adds ", 0
 t_an2: byte "sub ", 0
 t_an3: byte "subs ", 0
 align 8
-t_as_names: qword t_an0, t_an1, t_an2, t_an3
+t_as_names: qword t_an0 - t_as_names, t_an1 - t_as_names, t_an2 - t_as_names, t_an3 - t_as_names
 
 t_li0: byte "and ", 0
 t_li1: byte "orr ", 0
 t_li2: byte "eor ", 0
 t_li3: byte "ands ", 0
 align 8
-t_li_names: qword t_li0, t_li1, t_li2, t_li3
+t_li_names: qword t_li0 - t_li_names, t_li1 - t_li_names, t_li2 - t_li_names, t_li3 - t_li_names
 
 t_mw0: byte "movn ", 0
 t_mw1: byte "movz ", 0
 t_mw2: byte "movk ", 0
 align 8
-t_mw_names: qword t_mw0, t_mw0, t_mw1, t_mw2
+t_mw_names: qword t_mw0 - t_mw_names, t_mw0 - t_mw_names, t_mw1 - t_mw_names, t_mw2 - t_mw_names
 
 t_lr0: byte "and ", 0
 t_lr1: byte "bic ", 0
@@ -4104,21 +4119,21 @@ t_lr5: byte "eon ", 0
 t_lr6: byte "ands ", 0
 t_lr7: byte "bics ", 0
 align 8
-t_lr_names: qword t_lr0, t_lr1, t_lr2, t_lr3, t_lr4, t_lr5, t_lr6, t_lr7
+t_lr_names: qword t_lr0 - t_lr_names, t_lr1 - t_lr_names, t_lr2 - t_lr_names, t_lr3 - t_lr_names, t_lr4 - t_lr_names, t_lr5 - t_lr_names, t_lr6 - t_lr_names, t_lr7 - t_lr_names
 
 t_ad0: byte "adc ", 0
 t_ad1: byte "adcs ", 0
 t_ad2: byte "sbc ", 0
 t_ad3: byte "sbcs ", 0
 align 8
-t_adc_names: qword t_ad0, t_ad1, t_ad2, t_ad3
+t_adc_names: qword t_ad0 - t_adc_names, t_ad1 - t_adc_names, t_ad2 - t_adc_names, t_ad3 - t_adc_names
 
 t_cs0: byte "csel ", 0
 t_cs1: byte "csinc ", 0
 t_cs2: byte "csinv ", 0
 t_cs3: byte "csneg ", 0
 align 8
-t_csel_names: qword t_cs0, t_cs1, t_cs2, t_cs3
+t_csel_names: qword t_cs0 - t_csel_names, t_cs1 - t_csel_names, t_cs2 - t_csel_names, t_cs3 - t_csel_names
 
 t_s_udf_sp:    byte "udf ", 0
 t_s_ssbb:      byte "ssbb", 0
@@ -4175,14 +4190,14 @@ t_mull1: byte "smnegl ", 0
 t_mull2: byte "umull ", 0
 t_mull3: byte "umnegl ", 0
 align 8
-t_mull_names: qword t_mull0, t_mull1, t_mull2, t_mull3
+t_mull_names: qword t_mull0 - t_mull_names, t_mull1 - t_mull_names, t_mull2 - t_mull_names, t_mull3 - t_mull_names
 
 t_maddl0: byte "smaddl ", 0
 t_maddl1: byte "smsubl ", 0
 t_maddl2: byte "umaddl ", 0
 t_maddl3: byte "umsubl ", 0
 align 8
-t_maddl_names: qword t_maddl0, t_maddl1, t_maddl2, t_maddl3
+t_maddl_names: qword t_maddl0 - t_maddl_names, t_maddl1 - t_maddl_names, t_maddl2 - t_maddl_names, t_maddl3 - t_maddl_names
 
 t_pf0:  byte "pldl1keep", 0
 t_pf1:  byte "pldl1strm", 0
@@ -4234,7 +4249,7 @@ t_ld5: byte "ldsmin", 0
 t_ld6: byte "ldumax", 0
 t_ld7: byte "ldumin", 0
 align 8
-t_ldop_names: qword t_ld0, t_ld1, t_ld2, t_ld3, t_ld4, t_ld5, t_ld6, t_ld7
+t_ldop_names: qword t_ld0 - t_ldop_names, t_ld1 - t_ldop_names, t_ld2 - t_ldop_names, t_ld3 - t_ldop_names, t_ld4 - t_ldop_names, t_ld5 - t_ldop_names, t_ld6 - t_ldop_names, t_ld7 - t_ldop_names
 
 t_st0: byte "stadd", 0
 t_st1: byte "stclr", 0
@@ -4245,7 +4260,7 @@ t_st5: byte "stsmin", 0
 t_st6: byte "stumax", 0
 t_st7: byte "stumin", 0
 align 8
-t_stop_names: qword t_st0, t_st1, t_st2, t_st3, t_st4, t_st5, t_st6, t_st7
+t_stop_names: qword t_st0 - t_stop_names, t_st1 - t_stop_names, t_st2 - t_stop_names, t_st3 - t_stop_names, t_st4 - t_stop_names, t_st5 - t_stop_names, t_st6 - t_stop_names, t_st7 - t_stop_names
 
 t_crc0: byte "crc32b ", 0
 t_crc1: byte "crc32h ", 0
@@ -4256,21 +4271,21 @@ t_crc5: byte "crc32ch ", 0
 t_crc6: byte "crc32cw ", 0
 t_crc7: byte "crc32cx ", 0
 align 8
-t_crc_names: qword t_crc0, t_crc1, t_crc2, t_crc3, t_crc4, t_crc5, t_crc6, t_crc7
+t_crc_names: qword t_crc0 - t_crc_names, t_crc1 - t_crc_names, t_crc2 - t_crc_names, t_crc3 - t_crc_names, t_crc4 - t_crc_names, t_crc5 - t_crc_names, t_crc6 - t_crc_names, t_crc7 - t_crc_names
 
 t_brz0: byte "braaz ", 0
 t_brz1: byte "brabz ", 0
 t_brz2: byte "blraaz ", 0
 t_brz3: byte "blrabz ", 0
 align 8
-t_brz_names: qword t_brz0, t_brz1, t_brz2, t_brz3
+t_brz_names: qword t_brz0 - t_brz_names, t_brz1 - t_brz_names, t_brz2 - t_brz_names, t_brz3 - t_brz_names
 
 t_bra0: byte "braa ", 0
 t_bra1: byte "brab ", 0
 t_bra2: byte "blraa ", 0
 t_bra3: byte "blrab ", 0
 align 8
-t_bra_names: qword t_bra0, t_bra1, t_bra2, t_bra3
+t_bra_names: qword t_bra0 - t_bra_names, t_bra1 - t_bra_names, t_bra2 - t_bra_names, t_bra3 - t_bra_names
 
 t_pa2_0: byte "pacia ", 0
 t_pa2_1: byte "pacib ", 0
@@ -4281,7 +4296,7 @@ t_pa2_5: byte "autib ", 0
 t_pa2_6: byte "autda ", 0
 t_pa2_7: byte "autdb ", 0
 align 8
-t_pa2_names: qword t_pa2_0, t_pa2_1, t_pa2_2, t_pa2_3, t_pa2_4, t_pa2_5, t_pa2_6, t_pa2_7
+t_pa2_names: qword t_pa2_0 - t_pa2_names, t_pa2_1 - t_pa2_names, t_pa2_2 - t_pa2_names, t_pa2_3 - t_pa2_names, t_pa2_4 - t_pa2_names, t_pa2_5 - t_pa2_names, t_pa2_6 - t_pa2_names, t_pa2_7 - t_pa2_names
 
 t_pa1_0: byte "paciza ", 0
 t_pa1_1: byte "pacizb ", 0

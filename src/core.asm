@@ -721,20 +721,22 @@ symbol_needs_reloc:
 is_directive:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-		let s_name @ abi.s0, s_tbl @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		let s_name @ abi.s0, s_tbl @ abi.s1, s_idx @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			s_name = a0
 			addr.near @s_tbl, _core_dir_tbl
-			a1 = mem64[s_tbl]
+			s_idx = 0
+			a1 = mem64[s_tbl + s_idx]
 			while a1 ~= 0 do
+				a1 += s_tbl
 				a0 = s_name
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
 					r0 = 1
 					goto .id_ret
 				end
-				s_tbl += 8
-				a1 = mem64[s_tbl]
+				s_idx += 8
+				a1 = mem64[s_tbl + s_idx]
 			end
 			r0 = 0
 			.id_ret:
@@ -780,12 +782,12 @@ _d_dll_imp:  byte "dll_import", 0
 _d_pin:      byte "pin", 0
 align 8
 _core_dir_tbl:
-	qword _d_bits, _d_org, _d_byte, _d_cstr, _d_word, _d_dword
-	qword _d_qword, _d_f32, _d_f64, _d_fill, _d_align, _d_padto, _d_reserve, _d_include
-	qword _d_import, _d_region, _d_emit
-	qword _d_struct, _d_enum, _d_assert, _d_contract, _d_frame, _d_shader
-	qword _d_if_arch, _d_eif_arch, _d_if_abi, _d_eif_abi, _d_if_gpu, _d_eif_gpu, _d_if_const, _d_eif_const
-	qword _d_export, _d_extern, _d_alias, _d_dll_imp, _d_pin, 0
+	qword _d_bits - _core_dir_tbl, _d_org - _core_dir_tbl, _d_byte - _core_dir_tbl, _d_cstr - _core_dir_tbl, _d_word - _core_dir_tbl, _d_dword - _core_dir_tbl
+	qword _d_qword - _core_dir_tbl, _d_f32 - _core_dir_tbl, _d_f64 - _core_dir_tbl, _d_fill - _core_dir_tbl, _d_align - _core_dir_tbl, _d_padto - _core_dir_tbl, _d_reserve - _core_dir_tbl, _d_include - _core_dir_tbl
+	qword _d_import - _core_dir_tbl, _d_region - _core_dir_tbl, _d_emit - _core_dir_tbl
+	qword _d_struct - _core_dir_tbl, _d_enum - _core_dir_tbl, _d_assert - _core_dir_tbl, _d_contract - _core_dir_tbl, _d_frame - _core_dir_tbl, _d_shader - _core_dir_tbl
+	qword _d_if_arch - _core_dir_tbl, _d_eif_arch - _core_dir_tbl, _d_if_abi - _core_dir_tbl, _d_eif_abi - _core_dir_tbl, _d_if_gpu - _core_dir_tbl, _d_eif_gpu - _core_dir_tbl, _d_if_const - _core_dir_tbl, _d_eif_const - _core_dir_tbl
+	qword _d_export - _core_dir_tbl, _d_extern - _core_dir_tbl, _d_alias - _core_dir_tbl, _d_dll_imp - _core_dir_tbl, _d_pin - _core_dir_tbl, 0
 
 align 4
 // is_reserved(name) -> 1/0

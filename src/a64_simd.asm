@@ -824,13 +824,13 @@ t_vf2:
 	qword 0, 0
 
 // Disassembler name lookup tables
-t_bw_names:   qword m_and, m_bic, m_orr, m_orn, m_eor, m_bsl, m_bit, m_bif
-t_sf2_names:  qword m_fmul, m_fdiv, m_fadd, m_fsub, m_fmax, m_fmin, m_fmaxnm, m_fminnm, m_fnmul
-t_perm_names: qword 0, m_uzp1, m_trn1, m_zip1, 0, m_uzp2, m_trn2, m_zip2
-t_modimm_names: qword m_movi, m_orr, m_mvni, m_bic
-t_xtl_names:    qword m_sxtl, m_sxtl2, m_uxtl, m_uxtl2
-t_wsh_names:    qword m_sshll, m_sshll2, m_ushll, m_ushll2
-t_vfix_names:   qword m_scvtf, m_ucvtf, m_fcvtzs, m_fcvtzu
+t_bw_names:     qword m_and - t_bw_names, m_bic - t_bw_names, m_orr - t_bw_names, m_orn - t_bw_names, m_eor - t_bw_names, m_bsl - t_bw_names, m_bit - t_bw_names, m_bif - t_bw_names
+t_sf2_names:    qword m_fmul - t_sf2_names, m_fdiv - t_sf2_names, m_fadd - t_sf2_names, m_fsub - t_sf2_names, m_fmax - t_sf2_names, m_fmin - t_sf2_names, m_fmaxnm - t_sf2_names, m_fminnm - t_sf2_names, m_fnmul - t_sf2_names
+t_perm_names:   qword 0, m_uzp1 - t_perm_names, m_trn1 - t_perm_names, m_zip1 - t_perm_names, 0, m_uzp2 - t_perm_names, m_trn2 - t_perm_names, m_zip2 - t_perm_names
+t_modimm_names: qword m_movi - t_modimm_names, m_orr - t_modimm_names, m_mvni - t_modimm_names, m_bic - t_modimm_names
+t_xtl_names:    qword m_sxtl - t_xtl_names, m_sxtl2 - t_xtl_names, m_uxtl - t_xtl_names, m_uxtl2 - t_xtl_names
+t_wsh_names:    qword m_sshll - t_wsh_names, m_sshll2 - t_wsh_names, m_ushll - t_wsh_names, m_ushll2 - t_wsh_names
+t_vfix_names:   qword m_scvtf - t_vfix_names, m_ucvtf - t_vfix_names, m_fcvtzs - t_vfix_names, m_fcvtzu - t_vfix_names
 
 // Three-different table: {base_name, name2, (kind<<24)|(sz_mask<<16)|(u<<8)|op4}
 // kind: 0=long, 1=wide, 2=narrow
@@ -10628,6 +10628,7 @@ disasm_ldst_fp:
 			t0 = a4
 			t1 = mem64[stack + frame.r7]
 			t0 = mem64[t0 + t1 * 8]
+			t0 += a4
 			a0 = t0
 			invoke sys.out_cstr
 			a0:32 = ' '
@@ -10739,6 +10740,7 @@ disasm_ldst_fp:
 			t0 = a4
 			t1 = mem64[stack + frame.r7]
 			t0 = mem64[t0 + t1 * 8]
+			t0 += a4
 			a0 = t0
 			invoke sys.out_cstr
 			a0:32 = ' '
@@ -10845,6 +10847,7 @@ disasm_ldst_fp:
 			t0 = a4
 			t1 = mem64[stack + frame.r7]
 			t0 = mem64[t0 + t1 * 8]
+			t0 += a4
 			a0 = t0
 			invoke sys.out_cstr
 			a0:32 = ' '
@@ -10998,6 +11001,7 @@ disasm_scalar_fp:
 			addr.near @a4, _fma_names
 			t0 = a4
 			t0 = mem64[t0 + a5 * 8]
+			t0 += a4
 			a0 = t0
 			invoke sys.out_cstr
 			a0:32 = ' '
@@ -11236,6 +11240,7 @@ disasm_scalar_fp:
 			t0 = a4
 			t1 = mem64[stack + frame.r7]
 			t0 = mem64[t0 + t1 * 8]
+			t0 += a4
 			a0 = t0
 			invoke sys.out_cstr
 			a0:32 = ' '
@@ -11812,6 +11817,7 @@ disasm_crypto_scalar:
 				t1 &= 3
 				addr.near @a4, _d7_aes_names
 				a0 = mem64[a4 + t1 * 8]
+				a0 += a4
 				a1 = rd
 				a2 = rn
 				a3 = 1
@@ -11879,6 +11885,9 @@ disasm_crypto_scalar:
 				mem64[stack + frame.op] = a5
 				addr.near @a4, _d7_sha3_names
 				a0 = mem64[a4 + a5 * 8]
+				if a0 ~= 0 then
+					a0 += a4
+				end
 				invoke sys.out_cstr
 				a0:32 = ' '
 				invoke sys.out_push_byte
@@ -12512,6 +12521,7 @@ disasm_crypto_scalar:
 				t1 = mem64[stack + frame.u]
 				addr.near @a4, t_vfix_names
 				a0 = mem64[a4 + t1 * 8]
+				a0 += a4
 				goto .d7_sf_rsh_same
 			end
 			if t0 == 0x1f then
@@ -12522,6 +12532,7 @@ disasm_crypto_scalar:
 				t1 |= 2
 				addr.near @a4, t_vfix_names
 				a0 = mem64[a4 + t1 * 8]
+				a0 += a4
 				goto .d7_sf_rsh_same
 			end
 
@@ -12942,6 +12953,7 @@ disasm_vec_misc:
 				if a0 == 0 then
 					goto .d7d
 				end
+				a0 += a4
 				a1 = rd
 				a2 = rn
 				a3 = rm
@@ -13328,6 +13340,7 @@ disasm_vec_misc:
 			t1 |= t0
 			addr.near @a5, t_modimm_names
 			a0 = mem64[a5 + t1 * 8]
+			a0 += a5
 			if a4 >=s 8 then
 				t0 = 1
 				t1 = a4
@@ -13496,6 +13509,7 @@ disasm_vec_misc:
 				addr.near @a4, t_wsh_names
 			end
 			a0 = mem64[a4 + t1 * 8]
+			a0 += a4
 			invoke sys.out_cstr
 			a0:32 = ' '
 			invoke sys.out_push_byte
@@ -13537,6 +13551,7 @@ disasm_vec_misc:
 			t1 |= t0
 			addr.near @a4, t_vfix_names
 			a0 = mem64[a4 + t1 * 8]
+			a0 += a4
 			goto .d7f_rcnt
 
 			.d7f_same:
@@ -15240,6 +15255,7 @@ disasm_vec_3op:
 			t0 = a4
 			t1 = mem64[stack + frame.r8]
 			t0 = mem64[t0 + t1 * 8]
+			t0 += a4
 			a0 = t0
 			a1 = rd
 			a2 = rn
@@ -15708,12 +15724,12 @@ _bhsdq_ch: byte "bhsdq"
 _s_cm_z:   byte ", 0.0", 0
 _s_cm_0:   byte ", 0", 0
 align 8
-_fma_names: qword m_fmadd, m_fmsub, m_fnmadd, m_fnmsub
-_d4_ld_names:  qword m_ld1, m_ld2, m_ld3, m_ld4
-_d4_st_names:  qword m_st1, m_st2, m_st3, m_st4
-_d4_ldr_names: qword m_ld1r, m_ld2r, m_ld3r, m_ld4r
-_d7_aes_names: qword m_aese, m_aesd, m_aesmc, m_aesimc
-_d7_sha3_names: qword m_sha1c, m_sha1p, m_sha1m, 0, m_sha256h, m_sha256h2
+_fma_names:     qword m_fmadd - _fma_names, m_fmsub - _fma_names, m_fnmadd - _fma_names, m_fnmsub - _fma_names
+_d4_ld_names:   qword m_ld1 - _d4_ld_names, m_ld2 - _d4_ld_names, m_ld3 - _d4_ld_names, m_ld4 - _d4_ld_names
+_d4_st_names:   qword m_st1 - _d4_st_names, m_st2 - _d4_st_names, m_st3 - _d4_st_names, m_st4 - _d4_st_names
+_d4_ldr_names:  qword m_ld1r - _d4_ldr_names, m_ld2r - _d4_ldr_names, m_ld3r - _d4_ldr_names, m_ld4r - _d4_ldr_names
+_d7_aes_names:  qword m_aese - _d7_aes_names, m_aesd - _d7_aes_names, m_aesmc - _d7_aes_names, m_aesimc - _d7_aes_names
+_d7_sha3_names: qword m_sha1c - _d7_sha3_names, m_sha1p - _d7_sha3_names, m_sha1m - _d7_sha3_names, 0, m_sha256h - _d7_sha3_names, m_sha256h2 - _d7_sha3_names
 _sf1_names:
 	qword m_fmov - _sf1_names, m_fabs - _sf1_names, m_fneg - _sf1_names, m_fsqrt - _sf1_names, 0, 0, 0, 0
 	qword m_frintn - _sf1_names, m_frintp - _sf1_names, m_frintm - _sf1_names, m_frintz - _sf1_names, m_frinta - _sf1_names, 0, m_frintx - _sf1_names, m_frinti - _sf1_names

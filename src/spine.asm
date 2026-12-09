@@ -67,36 +67,6 @@ _start:
 		mov x19, x0
 		mov x20, x1
 
-		// Mirror __TEXT to fixed org (0x200000000) so read-only qword string tables work under MH_PIE ASLR
-		movz x0, 0x2, lsl 32
-		movz x1, (kyogre.file_end - ehdr) & 0xffff
-		movk x1, ((kyogre.file_end - ehdr) >> 16) & 0xffff, lsl 16
-		mov x2, dsys.PROT_READ | dsys.PROT_WRITE
-		mov x3, dsys.MAP_PRIVATE | dsys.MAP_FIXED | dsys.MAP_ANON
-		mov x4, -1
-		mov x5, 0
-		mov x16, dsys.SYS_MMAP
-		svc 0x80
-		b.cs .oom
-
-		adrp x9, ehdr
-		mov x10, x0
-		movz x11, (kyogre.file_end - ehdr) & 0xffff
-		movk x11, ((kyogre.file_end - ehdr) >> 16) & 0xffff, lsl 16
-	.dar_cpy:
-		ldr x12, [x9], 8
-		str x12, [x10], 8
-		subs x11, x11, 8
-		b.gt .dar_cpy
-
-		// Lock shadow data mirror read-only
-		movz x0, 0x2, lsl 32
-		movz x1, (kyogre.file_end - ehdr) & 0xffff
-		movk x1, ((kyogre.file_end - ehdr) >> 16) & 0xffff, lsl 16
-		mov x2, dsys.PROT_READ
-		mov x16, dsys.SYS_MPROTECT
-		svc 0x80
-
 		// Allocate the bump arena via mmap(NULL, ARENA_SIZE, PROT_RW, MAP_PRIV_ANON, -1, 0)
 		mov x0, 0
 		mov x1, kyogre.ARENA_SIZE
