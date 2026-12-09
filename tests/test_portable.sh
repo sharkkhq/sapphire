@@ -48,7 +48,7 @@ SZ_A64="$(wc -c < "$TMP/strlen_a64.bin")"
 [ "$SZ_A64" -eq 36 ] || { echo "FAIL: expected 36 bytes for AArch64 strlen, got $SZ_A64" >&2; exit 1; }
 
 # Extract src/sys.asm's strlen routine in isolation and verify byte identity on AArch64
-awk '/^strlen:/{flag=1} flag{print} flag && /^    end$/{exit}' src/sys.asm > "$TMP/sys_strlen.asm"
+awk '/^strlen:/{flag=1} flag{print} flag && /^\tend$/{exit}' src/sys.asm > "$TMP/sys_strlen.asm"
 "$SEED" build --target aapcs64 "$TMP/sys_strlen.asm" -o "$TMP/sys_strlen.bin"
 cmp "$TMP/strlen_a64.bin" "$TMP/sys_strlen.bin"
 echo "  PASS: AArch64 strlen = 36 bytes ($(hex_of "$TMP/strlen_a64.bin")), matches seed golden & src/sys.asm"
@@ -242,7 +242,7 @@ echo "=== 9. Milestone 2: indexed-store leaf (bb_push_u8, indexed_mem) vs golden
 "$KY" expand --target aapcs64 "$FIX/bb_push_u8.asm" > "$TMP/bb_a64.exp"
 "$SEED" build --target aarch64 "$FIX/bb_push_u8_golden_a64.asm" -o "$TMP/bb_golden_a64.bin"
 cmp "$TMP/bb_a64.bin" "$TMP/bb_golden_a64.bin"
-{ echo "BB_PTR = 0"; echo "BB_LEN = 8"; awk '/^bb_push_u8:/{f=1} f{print} f && /^    end$/{exit}' src/elf64_obj.asm; } > "$TMP/orig_bb.asm"
+{ echo "BB_PTR = 0"; echo "BB_LEN = 8"; awk '/^bb_push_u8:/{f=1} f{print} f && /^\tend$/{exit}' src/elf64_obj.asm; } > "$TMP/orig_bb.asm"
 "$SEED" build --target aapcs64 "$TMP/orig_bb.asm" -o "$TMP/orig_bb.bin"
 cmp "$TMP/bb_a64.bin" "$TMP/orig_bb.bin"
 [ "$(wc -c < "$TMP/bb_a64.bin")" -eq 24 ] || { echo "FAIL: expected 24 bytes for AArch64 bb_push_u8" >&2; exit 1; }

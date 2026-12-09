@@ -4261,7 +4261,7 @@ check_manual_iat:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let ctx @ abi.s0, file @ abi.s1, lines @ abi.s2, nlines @ abi.s3, i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, has_dll: u64, iat_line: u64, idt_line: u64, tok_p: u64, tok_n: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, has_dll: u64, iat_line: u64, idt_line: u64, tok_p: u64, tok_n: u64, in_iat_idt: u64, has_data: u64), align 16
 			ctx = a0
 			file = a1
 			lines = a2
@@ -4271,6 +4271,8 @@ check_manual_iat:
 			mem64[stack + frame.has_dll] = t0
 			mem64[stack + frame.iat_line] = t0
 			mem64[stack + frame.idt_line] = t0
+			mem64[stack + frame.in_iat_idt] = t0
+			mem64[stack + frame.has_data] = t0
 
 			i = 0
 			while i <s nlines do
@@ -4304,6 +4306,29 @@ check_manual_iat:
 					break
 				end
 
+				t0 = mem64[stack + frame.in_iat_idt]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_end
+					invoke advise_fmt.tok_eq
+					if r0 ~= 0 then
+						t0 = 0
+						mem64[stack + frame.in_iat_idt] = t0
+					else
+						a0 = mem64[stack + frame.tok_p]
+						a1 = mem64[stack + frame.tok_n]
+						addr.near @a2, kw_emit
+						invoke advise_fmt.tok_eq
+						if r0 == 0 then
+							t0 = 1
+							mem64[stack + frame.has_data] = t0
+						end
+					end
+					i += 1
+					continue
+				end
+
 				a0 = mem64[stack + frame.tok_p]
 				a1 = mem64[stack + frame.tok_n]
 				addr.near @a2, kw_region
@@ -4320,6 +4345,8 @@ check_manual_iat:
 					addr.near @a2, kw_iat
 					invoke advise_fmt.tok_eq
 					if r0 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.in_iat_idt] = t0
 						t0 = mem64[stack + frame.iat_line]
 						if t0 == 0 then
 							t0 = i
@@ -4332,6 +4359,8 @@ check_manual_iat:
 						addr.near @a2, kw_idt
 						invoke advise_fmt.tok_eq
 						if r0 ~= 0 then
+							t0 = 1
+							mem64[stack + frame.in_iat_idt] = t0
 							t0 = mem64[stack + frame.idt_line]
 							if t0 == 0 then
 								t0 = i
@@ -4346,25 +4375,28 @@ check_manual_iat:
 
 			t0 = mem64[stack + frame.has_dll]
 			if t0 == 0 then
-				a2 = mem64[stack + frame.iat_line]
-				a3 = mem64[stack + frame.idt_line]
-				if a2 ~= 0 then
-					if a3 ~= 0 then
-						if a3 <u a2 then
-							a2 = a3
-						end
-						mem64[stack + frame.iat_line] = a2
-						addr.near @a0, r_man_iat
-						a1 = file
-						invoke rule_active
-						if r0 ~= 0 then
-							a0 = ctx
-							addr.near @a1, r_man_iat
-							a2 = file
-							a3 = mem64[stack + frame.iat_line]
-							addr.near @a4, msg_man_iat
-							a5 = 0
-							invoke emit_finding
+				t0 = mem64[stack + frame.has_data]
+				if t0 ~= 0 then
+					a2 = mem64[stack + frame.iat_line]
+					a3 = mem64[stack + frame.idt_line]
+					if a2 ~= 0 then
+						if a3 ~= 0 then
+							if a3 <u a2 then
+								a2 = a3
+							end
+							mem64[stack + frame.iat_line] = a2
+							addr.near @a0, r_man_iat
+							a1 = file
+							invoke rule_active
+							if r0 ~= 0 then
+								a0 = ctx
+								addr.near @a1, r_man_iat
+								a2 = file
+								a3 = mem64[stack + frame.iat_line]
+								addr.near @a4, msg_man_iat
+								a5 = 0
+								invoke emit_finding
+							end
 						end
 					end
 				end
@@ -4657,6 +4689,7 @@ kw_sp:           byte "sp", 0
 kw_dll_import:   byte "dll_import", 0
 kw_iat:          byte "iat", 0
 kw_idt:          byte "idt", 0
+kw_emit:         byte "emit", 0
 kw_while:        byte "while", 0
 kw_repeat:       byte "repeat", 0
 kw_match:        byte "match", 0

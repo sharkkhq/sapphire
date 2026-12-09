@@ -565,6 +565,38 @@ else
 	fail "rule 15 [manual-iat-table] failed: $OUT"
 fi
 
+# Facade re-exporting impl.iat / impl.idt via emit must NOT trigger manual-iat-table
+cat > "$TMP/t_iat_impl.asm" <<'EOF'
+region iat
+	qword 0
+end
+region idt
+	dword 0
+end
+EOF
+cat > "$TMP/t_iat_facade.asm" <<'EOF'
+import "t_iat_impl.asm" as impl
+region iat
+	emit impl.iat
+end
+region idt
+	emit impl.idt
+end
+region text
+entry:
+	do
+		ret
+	end
+end
+emit text
+EOF
+OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_iat_facade.asm")"
+if ! echo "$OUT" | grep -q '\[manual-iat-table\]'; then
+	ok "rule 15 [manual-iat-table] skips facade re-exports using emit"
+else
+	fail "rule 15 [manual-iat-table] falsely fired on facade: $OUT"
+fi
+
 # ----------------------------------------------------------------------------
 # 16. Suppressions: // advise:ignore <rule> and --hide <rule>
 # ----------------------------------------------------------------------------
@@ -659,6 +691,176 @@ if ! grep -q 'bits 64' "$TMP/t_combo.asm" \
 	ok "combined --fix applies lint edits AND single-tab fmt cleanly, then passes check --lint --fmt"
 else
 	fail "combined --fix failed: $(cat -A "$TMP/t_combo.asm")"
+fi
+
+# ----------------------------------------------------------------------------
+# 18. Tier-1 Proven Autofixes: direct-match-dispatch, redundant-move, branch-to-next
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_dmd.asm" <<'EOF'
+region text
+dispatch:
+	do
+		let x @ abi.arg0, r0 @ abi.ret0
+		match x
+			when 1 then
+				goto .one
+			when 2, 3 then // fast path
+				goto .two_three
+			else
+				r0 = 0
+				ret
+		end
+		.one:
+		r0 = 10
+		ret
+		.two_three:
+		r0 = 20
+		ret
+	end
+end
+emit text
+EOF
+cp "$TMP/t_dmd.asm" "$TMP/t_dmd.orig"
+
+DMD_DIFF="$("$KYOGRE" advise --target sysv_x64 --diff "$TMP/t_dmd.asm")"
+if echo "$DMD_DIFF" | grep -q '^+.*when 1 goto \.one$' \
+	&& echo "$DMD_DIFF" | grep -q '^+.*when 2, 3 goto \.two_three // fast path$' \
+	&& cmp -s "$TMP/t_dmd.asm" "$TMP/t_dmd.orig"; then
+	ok "proven [direct-match-dispatch] --diff previews collapse without modifying file"
+else
+	fail "proven [direct-match-dispatch] --diff failed: $DMD_DIFF"
+fi
+
+"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_dmd.asm" >/dev/null
+if grep -q $'^\t\t\twhen 1 goto \.one$' "$TMP/t_dmd.asm" \
+	&& grep -q $'^\t\t\twhen 2, 3 goto \.two_three // fast path$' "$TMP/t_dmd.asm" \
+	&& ! grep -q 'when .* then' "$TMP/t_dmd.asm" \
+	&& "$KYOGRE" build --target sysv_x64 "$TMP/t_dmd.asm" -o "$TMP/t_dmd.bin" \
+	&& "$KYOGRE" check --target sysv_x64 "$TMP/t_dmd.asm" >/dev/null \
+	&& "$KYOGRE" check --target aapcs64 "$TMP/t_dmd.asm" >/dev/null; then
+	ok "proven [direct-match-dispatch] --fix collapses arms, builds, and passes check on x64+a64"
+else
+	fail "proven [direct-match-dispatch] --fix failed: $(cat "$TMP/t_dmd.asm")"
+fi
+
+cat > "$TMP/t_rmov.asm" <<'EOF'
+region text
+rmov_fn:
+	do
+		let x @ abi.arg0, r0 @ abi.ret0
+		x = x
+		r0 := x
+		ret
+	end
+
+rmov_raw:
+	mov rax, rax
+	ret
+end
+emit text
+EOF
+cp "$TMP/t_rmov.asm" "$TMP/t_rmov.orig"
+
+RMOV_DIFF="$("$KYOGRE" advise --target sysv_x64 --diff "$TMP/t_rmov.asm")"
+if echo "$RMOV_DIFF" | grep -q '^-.*x = x$' \
+	&& echo "$RMOV_DIFF" | grep -q '^-.*mov rax, rax$' \
+	&& cmp -s "$TMP/t_rmov.asm" "$TMP/t_rmov.orig"; then
+	ok "proven [redundant-move] --diff previews deleting self-copies without modifying file"
+else
+	fail "proven [redundant-move] --diff failed: $RMOV_DIFF"
+fi
+
+"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_rmov.asm" >/dev/null
+if ! grep -q 'x = x' "$TMP/t_rmov.asm" \
+	&& ! grep -q 'mov rax, rax' "$TMP/t_rmov.asm" \
+	&& "$KYOGRE" build --target sysv_x64 "$TMP/t_rmov.asm" -o "$TMP/t_rmov.bin" \
+	&& "$KYOGRE" check --target sysv_x64 "$TMP/t_rmov.asm" >/dev/null; then
+	ok "proven [redundant-move] --fix deletes self-copies, builds, and passes check"
+else
+	fail "proven [redundant-move] --fix failed: $(cat "$TMP/t_rmov.asm")"
+fi
+
+# Conservative safety: inline label & cross-alias copy on aapcs64 must NOT be deleted by --fix
+cat > "$TMP/t_rmov_safe.asm" <<'EOF'
+region text
+safe_alias:
+	do
+		let x @ abi.arg0, r0 @ abi.ret0
+		r0 = x
+		ret
+	end
+end
+emit text
+EOF
+cp "$TMP/t_rmov_safe.asm" "$TMP/t_rmov_safe.orig"
+"$KYOGRE" advise --target aapcs64 --fix "$TMP/t_rmov_safe.asm" >/dev/null
+if cmp -s "$TMP/t_rmov_safe.asm" "$TMP/t_rmov_safe.orig"; then
+	ok "proven [redundant-move] --fix conservatively preserves cross-alias 'r0 = x' on aapcs64"
+else
+	fail "proven [redundant-move] --fix unexpectedly modified cross-alias copy"
+fi
+
+cat > "$TMP/t_b2n.asm" <<'EOF'
+region text
+b2n_raw:
+	jmp .done
+.done:
+	ret
+end
+emit text
+EOF
+cp "$TMP/t_b2n.asm" "$TMP/t_b2n.orig"
+
+B2N_DIFF="$("$KYOGRE" advise --target sysv_x64 --diff "$TMP/t_b2n.asm")"
+if echo "$B2N_DIFF" | grep -q '^-.*jmp \.done$' \
+	&& cmp -s "$TMP/t_b2n.asm" "$TMP/t_b2n.orig"; then
+	ok "proven [branch-to-next] --diff previews deleting dead jmp without modifying file"
+else
+	fail "proven [branch-to-next] --diff failed: $B2N_DIFF"
+fi
+
+"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_b2n.asm" >/dev/null
+if ! grep -q 'jmp \.done' "$TMP/t_b2n.asm" \
+	&& "$KYOGRE" build --target sysv_x64 "$TMP/t_b2n.asm" -o "$TMP/t_b2n.bin" \
+	&& "$KYOGRE" check --target sysv_x64 "$TMP/t_b2n.asm" >/dev/null; then
+	ok "proven [branch-to-next] --fix deletes dead jmp, builds, and passes check (x64)"
+else
+	fail "proven [branch-to-next] --fix failed (x64): $(cat "$TMP/t_b2n.asm")"
+fi
+
+cat > "$TMP/t_b2n_a64.asm" <<'EOF'
+region text
+b2n_a64:
+	b .done
+.done:
+	ret
+end
+emit text
+EOF
+"$KYOGRE" advise --target aapcs64 --fix "$TMP/t_b2n_a64.asm" >/dev/null
+if ! grep -q 'b \.done' "$TMP/t_b2n_a64.asm" \
+	&& "$KYOGRE" build --target aapcs64 "$TMP/t_b2n_a64.asm" -o "$TMP/t_b2n_a64.bin" \
+	&& "$KYOGRE" check --target aapcs64 "$TMP/t_b2n_a64.asm" >/dev/null; then
+	ok "proven [branch-to-next] --fix deletes dead b, builds, and passes check (a64)"
+else
+	fail "proven [branch-to-next] --fix failed (a64): $(cat "$TMP/t_b2n_a64.asm")"
+fi
+
+# Conservative safety: inline label on the jump line must NOT be deleted by --fix
+cat > "$TMP/t_b2n_safe.asm" <<'EOF'
+region text
+b2n_inline: jmp .next
+.next:
+	ret
+end
+emit text
+EOF
+cp "$TMP/t_b2n_safe.asm" "$TMP/t_b2n_safe.orig"
+"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_b2n_safe.asm" >/dev/null
+if cmp -s "$TMP/t_b2n_safe.asm" "$TMP/t_b2n_safe.orig"; then
+	ok "proven [branch-to-next] --fix conservatively preserves inline-labeled jump line"
+else
+	fail "proven [branch-to-next] --fix unexpectedly modified inline-labeled jump line"
 fi
 
 echo "=== Summary: $PASS passed, $FAIL failed ==="

@@ -13,7 +13,7 @@ contract check_branch_to_next
 	inputs    abi.arg0, state
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 512
+	stack_max 896
 	stack_net 0
 end
 
@@ -21,7 +21,7 @@ contract check_redundant_move
 	inputs    abi.arg0, state
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 512
+	stack_max 896
 	stack_net 0
 end
 
@@ -69,7 +69,55 @@ contract check_direct_match_dispatch
 	inputs    abi.arg0, state
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 512
+	stack_max 896
+	stack_net 0
+end
+
+contract should_skip_finding_for_fix
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract find_touchable_mod_src
+	inputs    abi.arg0, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
+	stack_net 0
+end
+
+contract get_line_span
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1, abi.arg3
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract try_fix_branch_to_next
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
+	stack_net 0
+end
+
+contract try_fix_redundant_move
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
+	stack_net 0
+end
+
+contract try_fix_direct_match_dispatch
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
 	stack_net 0
 end
 
@@ -353,7 +401,7 @@ check_branch_to_next:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
 		let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, st @ abi.s3, tgt @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, s2s: u64, arch: u64, t_idx: u64, gap_i: u64, sbp: u64, fd: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, s2s: u64, arch: u64, t_idx: u64, gap_i: u64, sbp: u64, is_uncond: u64, fd: u8[64]), align 16
 			ctx = a0
 			addr.near @a0, d_r_b2n
 			invoke advise.is_rule_hidden
@@ -384,6 +432,9 @@ check_branch_to_next:
 									t1 = mem64[stack + frame.cfg]
 									t0 += t1
 									t1 = mem64[t0 + advise.CF_META]
+									u0 = t1
+									u0 &= advise.CFM_UNCOND
+									mem64[stack + frame.is_uncond] = u0
 									t1 &= advise.CFM_UNCOND | advise.CFM_COND
 									if t1 ~= 0 then
 										tgt = mem64[t0 + advise.CF_BRTGT]
@@ -445,43 +496,56 @@ check_branch_to_next:
 															addr.near @a2, d_r_b2n
 															invoke advise.is_suppressed_at
 															if r0 == 0 then
-																invoke advise.sb_begin
-																mem64[stack + frame.sbp] = r0
-																a0 = '`'
-																invoke advise.sb_ch
-																t0 = mem64[st + kyogre.SN_ARG1]
-																a0 = mem64[t0]
-																invoke advise.sb_cstr
-																a0 = ' '
-																invoke advise.sb_ch
-																a0 = tgt
-																invoke advise.sb_target_expr
-																addr.near @a0, d_s_b2n_m2
-																invoke advise.sb_cstr
-																a0 = mem64[st + kyogre.SN_SIZE_B]
-																invoke advise.sb_u64
-																addr.near @a0, s_b2n_m3
-																invoke advise.sb_cstr
-																a0 = mem64[stack + frame.sbp]
-																invoke advise.sb_end
-																addr_stack @a1, frame.fd
-																addr.near @t0, d_r_b2n
-																mem64[a1 + advise.FD_RULE] = t0
-																t0 = mem64[st + kyogre.SN_FILE]
-																mem64[a1 + advise.FD_FILE] = t0
-																t0 = mem64[st + kyogre.SN_LINE]
-																mem64[a1 + advise.FD_LINE] = t0
-																mem64[a1 + advise.FD_MSG] = r0
-																addr.near @t0, d_s_b2n_act
-																mem64[a1 + advise.FD_ACT] = t0
-																addr.near @t0, d_s_b2n_can
-																mem64[a1 + advise.FD_CAN] = t0
-																addr.near @t0, d_s_b2n_evs
-																mem64[a1 + advise.FD_EVS] = t0
-																addr.near @t0, s_b2n_cs
-																mem64[a1 + advise.FD_CS] = t0
-																a0 = ctx
-																invoke advise.push_finding_rec
+																t0 = mem64[stack + frame.is_uncond]
+																if t0 ~= 0 then
+																	a0 = ctx
+																	a1 = mem64[st + kyogre.SN_FILE]
+																	a2 = mem64[st + kyogre.SN_LINE]
+																	invoke try_fix_branch_to_next
+																else
+																	r0 = 0
+																end
+																a0 := r0
+																invoke should_skip_finding_for_fix
+																if r0 == 0 then
+																	invoke advise.sb_begin
+																	mem64[stack + frame.sbp] = r0
+																	a0 = '`'
+																	invoke advise.sb_ch
+																	t0 = mem64[st + kyogre.SN_ARG1]
+																	a0 = mem64[t0]
+																	invoke advise.sb_cstr
+																	a0 = ' '
+																	invoke advise.sb_ch
+																	a0 = tgt
+																	invoke advise.sb_target_expr
+																	addr.near @a0, d_s_b2n_m2
+																	invoke advise.sb_cstr
+																	a0 = mem64[st + kyogre.SN_SIZE_B]
+																	invoke advise.sb_u64
+																	addr.near @a0, s_b2n_m3
+																	invoke advise.sb_cstr
+																	a0 = mem64[stack + frame.sbp]
+																	invoke advise.sb_end
+																	addr_stack @a1, frame.fd
+																	addr.near @t0, d_r_b2n
+																	mem64[a1 + advise.FD_RULE] = t0
+																	t0 = mem64[st + kyogre.SN_FILE]
+																	mem64[a1 + advise.FD_FILE] = t0
+																	t0 = mem64[st + kyogre.SN_LINE]
+																	mem64[a1 + advise.FD_LINE] = t0
+																	mem64[a1 + advise.FD_MSG] = r0
+																	addr.near @t0, d_s_b2n_act
+																	mem64[a1 + advise.FD_ACT] = t0
+																	addr.near @t0, d_s_b2n_can
+																	mem64[a1 + advise.FD_CAN] = t0
+																	addr.near @t0, d_s_b2n_evs
+																	mem64[a1 + advise.FD_EVS] = t0
+																	addr.near @t0, s_b2n_cs
+																	mem64[a1 + advise.FD_CS] = t0
+																	a0 = ctx
+																	invoke advise.push_finding_rec
+																end
 															end
 														end
 													end
@@ -627,57 +691,65 @@ check_redundant_move:
 										addr.near @a2, d_r_rmov
 										invoke advise.is_suppressed_at
 										if r0 == 0 then
-											invoke advise.sb_begin
-											mem64[stack + frame.sbp] = r0
-											addr.near @a0, s_rm_m1
-											invoke advise.sb_cstr
-											if arch == kyogre.ARCH_AARCH64 then
-												a0 = mem64[stack + frame.rcls]
-												a1 = mem64[stack + frame.rnum]
-												invoke advise.sb_a64_reg
-												addr.near @a0, advise.s_cma
-												invoke advise.sb_cstr
-												a0 = mem64[stack + frame.rcls]
-												a1 = mem64[stack + frame.rnum]
-												invoke advise.sb_a64_reg
-											else
-												a0 = mem64[stack + frame.rcls]
-												a1 = mem64[stack + frame.rnum]
-												invoke advise.x64_reg_name
-												mem64[stack + frame.rnm] = r0
-												a0 := r0
-												invoke advise.sb_cstr
-												addr.near @a0, advise.s_cma
-												invoke advise.sb_cstr
-												a0 = mem64[stack + frame.rnm]
-												invoke advise.sb_cstr
-											end
-											addr.near @a0, d_s_rm_m2
-											invoke advise.sb_cstr
-											a0 = mem64[st + kyogre.SN_SIZE_B]
-											invoke advise.sb_u64
-											addr.near @a0, s_b2n_m3
-											invoke advise.sb_cstr
-											a0 = mem64[stack + frame.sbp]
-											invoke advise.sb_end
-											addr_stack @a1, frame.fd
-											addr.near @t0, d_r_rmov
-											mem64[a1 + advise.FD_RULE] = t0
-											t0 = mem64[st + kyogre.SN_FILE]
-											mem64[a1 + advise.FD_FILE] = t0
-											t0 = mem64[st + kyogre.SN_LINE]
-											mem64[a1 + advise.FD_LINE] = t0
-											mem64[a1 + advise.FD_MSG] = r0
-											addr.near @t0, d_s_rm_act
-											mem64[a1 + advise.FD_ACT] = t0
-											addr.near @t0, d_s_rm_can
-											mem64[a1 + advise.FD_CAN] = t0
-											addr.near @t0, d_s_rm_evs
-											mem64[a1 + advise.FD_EVS] = t0
-											addr.near @t0, s_b2n_cs
-											mem64[a1 + advise.FD_CS] = t0
 											a0 = ctx
-											invoke advise.push_finding_rec
+											a1 = mem64[st + kyogre.SN_FILE]
+											a2 = mem64[st + kyogre.SN_LINE]
+											invoke try_fix_redundant_move
+											a0 := r0
+											invoke should_skip_finding_for_fix
+											if r0 == 0 then
+												invoke advise.sb_begin
+												mem64[stack + frame.sbp] = r0
+												addr.near @a0, s_rm_m1
+												invoke advise.sb_cstr
+												if arch == kyogre.ARCH_AARCH64 then
+													a0 = mem64[stack + frame.rcls]
+													a1 = mem64[stack + frame.rnum]
+													invoke advise.sb_a64_reg
+													addr.near @a0, advise.s_cma
+													invoke advise.sb_cstr
+													a0 = mem64[stack + frame.rcls]
+													a1 = mem64[stack + frame.rnum]
+													invoke advise.sb_a64_reg
+												else
+													a0 = mem64[stack + frame.rcls]
+													a1 = mem64[stack + frame.rnum]
+													invoke advise.x64_reg_name
+													mem64[stack + frame.rnm] = r0
+													a0 := r0
+													invoke advise.sb_cstr
+													addr.near @a0, advise.s_cma
+													invoke advise.sb_cstr
+													a0 = mem64[stack + frame.rnm]
+													invoke advise.sb_cstr
+												end
+												addr.near @a0, d_s_rm_m2
+												invoke advise.sb_cstr
+												a0 = mem64[st + kyogre.SN_SIZE_B]
+												invoke advise.sb_u64
+												addr.near @a0, s_b2n_m3
+												invoke advise.sb_cstr
+												a0 = mem64[stack + frame.sbp]
+												invoke advise.sb_end
+												addr_stack @a1, frame.fd
+												addr.near @t0, d_r_rmov
+												mem64[a1 + advise.FD_RULE] = t0
+												t0 = mem64[st + kyogre.SN_FILE]
+												mem64[a1 + advise.FD_FILE] = t0
+												t0 = mem64[st + kyogre.SN_LINE]
+												mem64[a1 + advise.FD_LINE] = t0
+												mem64[a1 + advise.FD_MSG] = r0
+												addr.near @t0, d_s_rm_act
+												mem64[a1 + advise.FD_ACT] = t0
+												addr.near @t0, d_s_rm_can
+												mem64[a1 + advise.FD_CAN] = t0
+												addr.near @t0, d_s_rm_evs
+												mem64[a1 + advise.FD_EVS] = t0
+												addr.near @t0, s_b2n_cs
+												mem64[a1 + advise.FD_CS] = t0
+												a0 = ctx
+												invoke advise.push_finding_rec
+											end
 										end
 									end
 								end
@@ -3102,39 +3174,65 @@ check_direct_match_dispatch:
 										end
 
 										if u0 ~= 0 then
-											invoke advise.sb_begin
-											mem64[stack + frame.sbp] = r0
-											addr.near @a0, d_s_dm_m1
-											invoke advise.sb_cstr
-											a0 = mem64[stack + frame.tgt]
-											invoke advise.sb_target_expr
-											addr.near @a0, d_s_dm_m2
-											invoke advise.sb_cstr
-											a0 = mem64[mam + kyogre.MAM_HAS_EXIT]
-											a0 += 1
-											invoke advise.sb_u64
-											addr.near @a0, d_s_dm_m3
-											invoke advise.sb_cstr
-											a0 = mem64[stack + frame.sbp]
-											invoke advise.sb_end
-											addr_stack @a1, frame.fd
-											addr.near @t0, d_r_dmd
-											mem64[a1 + advise.FD_RULE] = t0
-											t0 = mem64[mam + kyogre.MAM_FILE]
-											mem64[a1 + advise.FD_FILE] = t0
-											t0 = mem64[mam + kyogre.MAM_LINE]
-											mem64[a1 + advise.FD_LINE] = t0
-											mem64[a1 + advise.FD_MSG] = r0
-											addr.near @t0, d_s_dm_act
-											mem64[a1 + advise.FD_ACT] = t0
-											addr.near @t0, d_s_dm_can
-											mem64[a1 + advise.FD_CAN] = t0
-											addr.near @t0, d_s_dm_evs
-											mem64[a1 + advise.FD_EVS] = t0
-											addr.near @t0, d_s_dm_cs
-											mem64[a1 + advise.FD_CS] = t0
-											a0 = ctx
-											invoke advise.push_finding_rec
+											a0 = mem64[mam + kyogre.MAM_FILE]
+											t0 = mem64[stack + frame.bst]
+											a1 = mem64[t0 + kyogre.SN_FILE]
+											if a0 ~= 0 then
+												if a1 ~= 0 then
+													invoke sys.streq
+												else
+													r0 = 0
+												end
+											else
+												r0 = 0
+											end
+											if r0 ~= 0 then
+												a0 = ctx
+												a1 = mem64[mam + kyogre.MAM_FILE]
+												a2 = mem64[mam + kyogre.MAM_LINE]
+												t0 = mem64[stack + frame.bst]
+												u0 = mem64[t0 + kyogre.SN_LINE]
+												invoke try_fix_direct_match_dispatch
+											else
+												r0 = 0
+											end
+											a0 := r0
+											invoke should_skip_finding_for_fix
+											if r0 == 0 then
+												invoke advise.sb_begin
+												mem64[stack + frame.sbp] = r0
+												addr.near @a0, d_s_dm_m1
+												invoke advise.sb_cstr
+												a0 = mem64[stack + frame.tgt]
+												invoke advise.sb_target_expr
+												addr.near @a0, d_s_dm_m2
+												invoke advise.sb_cstr
+												a0 = mem64[mam + kyogre.MAM_HAS_EXIT]
+												a0 += 1
+												invoke advise.sb_u64
+												addr.near @a0, d_s_dm_m3
+												invoke advise.sb_cstr
+												a0 = mem64[stack + frame.sbp]
+												invoke advise.sb_end
+												addr_stack @a1, frame.fd
+												addr.near @t0, d_r_dmd
+												mem64[a1 + advise.FD_RULE] = t0
+												t0 = mem64[mam + kyogre.MAM_FILE]
+												mem64[a1 + advise.FD_FILE] = t0
+												t0 = mem64[mam + kyogre.MAM_LINE]
+												mem64[a1 + advise.FD_LINE] = t0
+												mem64[a1 + advise.FD_MSG] = r0
+												addr.near @t0, d_s_dm_act
+												mem64[a1 + advise.FD_ACT] = t0
+												addr.near @t0, d_s_dm_can
+												mem64[a1 + advise.FD_CAN] = t0
+												addr.near @t0, d_s_dm_evs
+												mem64[a1 + advise.FD_EVS] = t0
+												addr.near @t0, d_s_dm_cs
+												mem64[a1 + advise.FD_CS] = t0
+												a0 = ctx
+												invoke advise.push_finding_rec
+											end
 										end
 									end
 								end
@@ -3157,3 +3255,791 @@ d_s_dm_act: byte "`when ... then` arm dispatching via `goto`", 0
 d_s_dm_can: byte "`when ... goto <label>` direct dispatch", 0
 d_s_dm_evs: byte "single-entry `when` arm body contains only a direct unconditional jump", 0
 d_s_dm_cs:  byte "local: removes intermediate jump(s)", 0
+
+// ============================================================================
+// Tier-1 Safe Autofix Helpers for Proven Rules
+// ============================================================================
+
+align 4
+// should_skip_finding_for_fix(arg0=emitted_fix) -> ret0=1 to suppress finding output
+should_skip_finding_for_fix:
+	do
+		let emitted @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+		t1 = t0
+		t1 &= kyogre.ADVF_DIFF
+		if t1 ~= 0 then
+			r0 = 1
+			ret
+		end
+		if emitted ~= 0 then
+			t1 = t0
+			t1 &= kyogre.ADVF_FIX
+			if t1 ~= 0 then
+				r0 = 1
+				ret
+			end
+		end
+		r0 = 0
+		ret
+	end
+
+align 4
+// find_touchable_mod_src(arg0=file_cstr) -> ret0=src_ptr (or 0), ret1=src_len
+find_touchable_mod_src:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let file @ abi.s0, flg @ abi.s1, midx @ abi.s2, mlen @ abi.s3, src @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			file = a0
+			flg = mem64[state + kyogre.ST_ADV_FLAGS]
+			movi @t1, kyogre.ADVF_FIX | kyogre.ADVF_DIFF
+			t0 = flg
+			t0 &= t1
+			if t0 == 0 then
+				r0 = 0
+				r1 = 0
+				goto .ftm_ret
+			end
+			if file == 0 then
+				r0 = 0
+				r1 = 0
+				goto .ftm_ret
+			end
+			mlen = mem64[state + kyogre.ST_MOD_LEN]
+			midx = 0
+			while midx <s mlen do
+				a0 = midx
+				invoke core.mod_ptr
+				src = mem64[r0 + kyogre.MOD_SRC]
+				a0 = mem64[r0 + kyogre.MOD_PATH]
+				if a0 ~= 0 then
+					a1 = file
+					invoke sys.streq
+					if r0 ~= 0 then
+						a0 = midx
+						a1 = flg
+						invoke advise_fix.should_touch_mod
+						if r0 ~= 0 then
+							if src ~= 0 then
+								a0 = src
+								invoke sys.strlen
+								r1 = r0
+								r0 = src
+								goto .ftm_ret
+							end
+						end
+						break
+					end
+				end
+				midx += 1
+			end
+			r0 = 0
+			r1 = 0
+			.ftm_ret:
+		end
+		ret
+	end
+
+align 4
+// get_line_span(arg0=src, arg1=slen, arg2=line_no)
+//   -> ret0=line_start_off (or -1), ret1=line_end_off, arg3=next_line_off
+get_line_span:
+	do
+		let src @ abi.arg0, slen @ abi.arg1, lno @ abi.arg2, next_off @ abi.arg3
+		let pos @ abi.arg4, cur @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		if lno <=s 0 then
+			r0 = -1
+			r1 = 0
+			next_off = 0
+			ret
+		end
+		pos = 0
+		cur = 1
+		while cur <s lno do
+			if pos >=u slen then
+				r0 = -1
+				r1 = 0
+				next_off = 0
+				ret
+			end
+			t0 = mem8[src + pos]
+			pos += 1
+			if t0 == 10 then
+				cur += 1
+			end
+		end
+		if pos >u slen then
+			r0 = -1
+			r1 = 0
+			next_off = 0
+			ret
+		end
+		if pos == slen then
+			if lno >s 1 then
+				r0 = -1
+				r1 = 0
+				next_off = 0
+				ret
+			end
+		end
+		t0 = pos
+		while pos <u slen do
+			t1 = mem8[src + pos]
+			if t1 == 10 then
+				break
+			end
+			pos += 1
+		end
+		t1 = pos
+		next_off = pos
+		if next_off <u slen then
+			next_off += 1
+		end
+		r0 := t0
+		r1 := t1
+		ret
+	end
+
+align 4
+// try_fix_branch_to_next(arg0=ctx, arg1=file, arg2=line_no) -> ret0=1 if FixEdit pushed
+try_fix_branch_to_next:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let ctx @ abi.s0, file @ abi.s1, cptr @ abi.s2, clen @ abi.s3, pos @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lno: u64, src: u64, slen: u64, lstart: u64, lnext: u64, tptr: u64, tlen: u64), align 16
+			ctx = a0
+			file = a1
+			mem64[stack + frame.lno] = a2
+			a0 = file
+			invoke find_touchable_mod_src
+			if r0 == 0 then
+				r0 = 0
+				goto .tfb_ret
+			end
+			mem64[stack + frame.src] = r0
+			mem64[stack + frame.slen] = r1
+			a0 := r0
+			a1 := r1
+			a2 = mem64[stack + frame.lno]
+			invoke get_line_span
+			if r0 <s 0 then
+				r0 = 0
+				goto .tfb_ret
+			end
+			mem64[stack + frame.lstart] = r0
+			mem64[stack + frame.lnext] = a3
+			t0 = r0
+			a1 := r1
+			a1 -= t0
+			a0 = mem64[stack + frame.src]
+			a0 += t0
+			invoke advise_lint.trim_code_span
+			cptr = r0
+			clen = r1
+			if clen == 0 then
+				r0 = 0
+				goto .tfb_ret
+			end
+			// Token 1: must be jmp, b, or goto
+			a0 = cptr
+			a1 = clen
+			a2 = 0
+			invoke advise_lint.next_tok_span
+			if r1 == 0 then
+				r0 = 0
+				goto .tfb_ret
+			end
+			mem64[stack + frame.tptr] = r0
+			mem64[stack + frame.tlen] = r1
+			pos = a3
+			a0 := r0
+			a1 := r1
+			addr.near @a2, advise.xm_jmp
+			invoke advise_lint.tok_ieq
+			if r0 == 0 then
+				a0 = mem64[stack + frame.tptr]
+				a1 = mem64[stack + frame.tlen]
+				addr.near @a2, advise.m_b
+				invoke advise_lint.tok_ieq
+			end
+			if r0 == 0 then
+				a0 = mem64[stack + frame.tptr]
+				a1 = mem64[stack + frame.tlen]
+				addr.near @a2, d_kw_goto
+				invoke advise_lint.tok_ieq
+			end
+			if r0 == 0 then
+				r0 = 0
+				goto .tfb_ret
+			end
+			// Token 2: target label identifier (starts with '.' or word_start)
+			a0 = cptr
+			a1 = clen
+			a2 = pos
+			invoke advise_lint.next_tok_span
+			if r1 == 0 then
+				r0 = 0
+				goto .tfb_ret
+			end
+			pos = a3
+			t0 = mem8[r0]
+			if t0 ~= '.' then
+				a0 = t0
+				invoke advise_lint.is_word_start
+				if r0 == 0 then
+					r0 = 0
+					goto .tfb_ret
+				end
+			end
+			// Token 3: must be empty (standalone statement)
+			a0 = cptr
+			a1 = clen
+			a2 = pos
+			invoke advise_lint.next_tok_span
+			if r1 ~= 0 then
+				r0 = 0
+				goto .tfb_ret
+			end
+			a0 = ctx
+			a1 = file
+			a2 = mem64[stack + frame.lstart]
+			a3 = mem64[stack + frame.lnext]
+			a4 = 0
+			a5 = 1
+			invoke advise_lint.emit_edit
+			r0 = 1
+			.tfb_ret:
+		end
+		ret
+	end
+
+align 4
+// try_fix_redundant_move(arg0=ctx, arg1=file, arg2=line_no) -> ret0=1 if FixEdit pushed
+try_fix_redundant_move:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let ctx @ abi.s0, file @ abi.s1, cptr @ abi.s2, clen @ abi.s3, pos @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lno: u64, src: u64, slen: u64, lstart: u64, lnext: u64, p1: u64, n1: u64, p2: u64, n2: u64), align 16
+			ctx = a0
+			file = a1
+			mem64[stack + frame.lno] = a2
+			a0 = file
+			invoke find_touchable_mod_src
+			if r0 == 0 then
+				r0 = 0
+				goto .tfrm_ret
+			end
+			mem64[stack + frame.src] = r0
+			mem64[stack + frame.slen] = r1
+			a0 := r0
+			a1 := r1
+			a2 = mem64[stack + frame.lno]
+			invoke get_line_span
+			if r0 <s 0 then
+				r0 = 0
+				goto .tfrm_ret
+			end
+			mem64[stack + frame.lstart] = r0
+			mem64[stack + frame.lnext] = a3
+			t0 = r0
+			a1 := r1
+			a1 -= t0
+			a0 = mem64[stack + frame.src]
+			a0 += t0
+			invoke advise_lint.trim_code_span
+			cptr = r0
+			clen = r1
+			if clen == 0 then
+				r0 = 0
+				goto .tfrm_ret
+			end
+			// Token 1
+			a0 = cptr
+			a1 = clen
+			a2 = 0
+			invoke advise_lint.next_tok_span
+			if r1 == 0 then
+				r0 = 0
+				goto .tfrm_ret
+			end
+			mem64[stack + frame.p1] = r0
+			mem64[stack + frame.n1] = r1
+			pos = a3
+			a0 := r0
+			a1 := r1
+			addr.near @a2, advise.m_mov
+			invoke advise_lint.tok_ieq
+			if r0 ~= 0 then
+				// Pattern A: mov <lhs>, <rhs>
+				a0 = cptr
+				a1 = clen
+				a2 = pos
+				invoke advise_lint.next_tok_span
+				if r1 == 0 then
+					r0 = 0
+					goto .tfrm_ret
+				end
+				mem64[stack + frame.p1] = r0
+				mem64[stack + frame.n1] = r1
+				pos = a3
+				a0 = mem8[r0]
+				invoke advise_lint.is_word_start
+				if r0 == 0 then
+					r0 = 0
+					goto .tfrm_ret
+				end
+				// Expect ','
+				a0 = cptr
+				a1 = clen
+				a2 = pos
+				invoke advise_lint.next_tok_span
+				if r1 ~= 1 then
+					r0 = 0
+					goto .tfrm_ret
+				end
+				t0 = mem8[r0]
+				if t0 ~= ',' then
+					r0 = 0
+					goto .tfrm_ret
+				end
+				pos = a3
+			else
+				// Pattern B: <lhs> = <rhs>
+				t0 = mem64[stack + frame.p1]
+				a0 = mem8[t0]
+				invoke advise_lint.is_word_start
+				if r0 == 0 then
+					r0 = 0
+					goto .tfrm_ret
+				end
+				// Expect '='
+				a0 = cptr
+				a1 = clen
+				a2 = pos
+				invoke advise_lint.next_tok_span
+				if r1 ~= 1 then
+					r0 = 0
+					goto .tfrm_ret
+				end
+				t0 = mem8[r0]
+				if t0 ~= '=' then
+					r0 = 0
+					goto .tfrm_ret
+				end
+				pos = a3
+			end
+			// Read <rhs>
+			a0 = cptr
+			a1 = clen
+			a2 = pos
+			invoke advise_lint.next_tok_span
+			if r1 == 0 then
+				r0 = 0
+				goto .tfrm_ret
+			end
+			mem64[stack + frame.p2] = r0
+			mem64[stack + frame.n2] = r1
+			pos = a3
+			// Must have no trailing tokens
+			a0 = cptr
+			a1 = clen
+			a2 = pos
+			invoke advise_lint.next_tok_span
+			if r1 ~= 0 then
+				r0 = 0
+				goto .tfrm_ret
+			end
+			// Source <lhs> and <rhs> must be identical tokens (never delete cross-alias copies!)
+			a0 = mem64[stack + frame.p1]
+			a1 = mem64[stack + frame.n1]
+			a2 = mem64[stack + frame.p2]
+			a3 = mem64[stack + frame.n2]
+			invoke advise_lint.span_eq
+			if r0 == 0 then
+				r0 = 0
+				goto .tfrm_ret
+			end
+			a0 = ctx
+			a1 = file
+			a2 = mem64[stack + frame.lstart]
+			a3 = mem64[stack + frame.lnext]
+			a4 = 0
+			a5 = 1
+			invoke advise_lint.emit_edit
+			r0 = 1
+			.tfrm_ret:
+		end
+		ret
+	end
+
+align 4
+// try_fix_direct_match_dispatch(arg0=ctx, arg1=file, arg2=when_line, arg3=goto_line) -> ret0=1/0
+try_fix_direct_match_dispatch:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, file @ abi.s1, src @ abi.s2, slen @ abi.s3, pos @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wline: u64, gline: u64, wstart: u64, wend: u64, wnext: u64, gstart: u64, gend: u64, gnext: u64, wcptr: u64, wclen: u64, last_p: u64, last_n: u64, ntok: u64, lbl_p: u64, lbl_n: u64, cur_l: u64, sbp: u64), align 16
+			ctx = a0
+			file = a1
+			mem64[stack + frame.wline] = a2
+			mem64[stack + frame.gline] = a3
+			if a3 <=s a2 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			a0 = file
+			invoke find_touchable_mod_src
+			if r0 == 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			src = r0
+			slen = r1
+			// 1. Locate when_line and goto_line spans
+			a0 = src
+			a1 = slen
+			a2 = mem64[stack + frame.wline]
+			invoke get_line_span
+			if r0 <s 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			mem64[stack + frame.wstart] = r0
+			mem64[stack + frame.wend] = r1
+			mem64[stack + frame.wnext] = a3
+
+			a0 = src
+			a1 = slen
+			a2 = mem64[stack + frame.gline]
+			invoke get_line_span
+			if r0 <s 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			mem64[stack + frame.gstart] = r0
+			mem64[stack + frame.gend] = r1
+			mem64[stack + frame.gnext] = a3
+
+			// 2. Any lines strictly between when_line and goto_line must be blank whitespace
+			pos = mem64[stack + frame.wnext]
+			t1 = mem64[stack + frame.gstart]
+			while pos <u t1 do
+				t0 = mem8[src + pos]
+				if t0 ~= ' ' then
+					if t0 ~= 9 then
+						if t0 ~= 10 then
+							if t0 ~= 13 then
+								r0 = 0
+								goto .tfdm_ret
+							end
+						end
+					end
+				end
+				pos += 1
+			end
+
+			// 3. Validate when_line: starts with `when`, ends with `then`, >= 3 tokens
+			t0 = mem64[stack + frame.wend]
+			t1 = mem64[stack + frame.wstart]
+			if t0 >u t1 then
+				a0 = t0
+				a0 -= 1
+				a0 = mem8[src + a0]
+				if a0 == 13 then
+					t0 -= 1
+					mem64[stack + frame.wend] = t0
+				end
+			end
+			a0 = src
+			a0 += t1
+			a1 = t0
+			a1 -= t1
+			invoke advise_lint.trim_code_span
+			mem64[stack + frame.wcptr] = r0
+			mem64[stack + frame.wclen] = r1
+			if r1 == 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			pos = 0
+			t0 = 0
+			mem64[stack + frame.ntok] = t0
+			mem64[stack + frame.last_p] = t0
+			mem64[stack + frame.last_n] = t0
+			t1 = mem64[stack + frame.wclen]
+			while pos <u t1 do
+				a0 = mem64[stack + frame.wcptr]
+				a1 = t1
+				a2 = pos
+				invoke advise_lint.next_tok_span
+				if r1 == 0 then
+					break
+				end
+				pos = a3
+				t0 = mem64[stack + frame.ntok]
+				if t0 == 0 then
+					mem64[stack + frame.last_p] = r0
+					mem64[stack + frame.last_n] = r1
+					a0 := r0
+					a1 := r1
+					addr.near @a2, d_kw_when
+					invoke advise_lint.tok_ieq
+					if r0 == 0 then
+						r0 = 0
+						goto .tfdm_ret
+					end
+				else
+					mem64[stack + frame.last_p] = r0
+					mem64[stack + frame.last_n] = r1
+				end
+				t0 = mem64[stack + frame.ntok]
+				t0 += 1
+				mem64[stack + frame.ntok] = t0
+				t1 = mem64[stack + frame.wclen]
+			end
+			t0 = mem64[stack + frame.ntok]
+			if t0 <u 3 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			a0 = mem64[stack + frame.last_p]
+			a1 = mem64[stack + frame.last_n]
+			addr.near @a2, d_kw_then
+			invoke advise_lint.tok_ieq
+			if r0 == 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			// Byte before `then` must be whitespace
+			t0 = mem64[stack + frame.last_p]
+			t0 -= 1
+			t0 = mem8[t0]
+			if t0 ~= ' ' then
+				if t0 ~= 9 then
+					r0 = 0
+					goto .tfdm_ret
+				end
+			end
+
+			// 4. Validate goto_line: standalone `goto|jmp|b <label>`, no trailing comment
+			t1 = mem64[stack + frame.gstart]
+			t0 = mem64[stack + frame.gend]
+			a0 = src
+			a0 += t1
+			a1 = t0
+			a1 -= t1
+			invoke advise_lint.trim_code_span
+			mem64[stack + frame.lbl_p] = r0
+			mem64[stack + frame.lbl_n] = r1
+			if r1 == 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			// Ensure no comment on goto_line (everything after trimmed code must be ws/CR)
+			pos = r0
+			pos += r1
+			t1 = mem64[stack + frame.gend]
+			t1 += src
+			while pos <u t1 do
+				t0 = mem8[pos]
+				if t0 ~= ' ' then
+					if t0 ~= 9 then
+						if t0 ~= 13 then
+							r0 = 0
+							goto .tfdm_ret
+						end
+					end
+				end
+				pos += 1
+			end
+			// Token 1 of goto_line: goto | jmp | b
+			a0 = mem64[stack + frame.lbl_p]
+			a1 = mem64[stack + frame.lbl_n]
+			a2 = 0
+			invoke advise_lint.next_tok_span
+			if r1 == 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			pos = a3
+			mem64[stack + frame.sbp] = r0
+			mem64[stack + frame.cur_l] = r1
+			a0 := r0
+			a1 := r1
+			addr.near @a2, d_kw_goto
+			invoke advise_lint.tok_ieq
+			if r0 == 0 then
+				a0 = mem64[stack + frame.sbp]
+				a1 = mem64[stack + frame.cur_l]
+				addr.near @a2, advise.xm_jmp
+				invoke advise_lint.tok_ieq
+			end
+			if r0 == 0 then
+				a0 = mem64[stack + frame.sbp]
+				a1 = mem64[stack + frame.cur_l]
+				addr.near @a2, advise.m_b
+				invoke advise_lint.tok_ieq
+			end
+			if r0 == 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			// Token 2 of goto_line: label identifier
+			a0 = mem64[stack + frame.lbl_p]
+			a1 = mem64[stack + frame.lbl_n]
+			a2 = pos
+			invoke advise_lint.next_tok_span
+			if r1 == 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			pos = a3
+			mem64[stack + frame.sbp] = r0
+			mem64[stack + frame.cur_l] = r1
+			t0 = mem8[r0]
+			if t0 ~= '.' then
+				a0 = t0
+				invoke advise_lint.is_word_start
+				if r0 == 0 then
+					r0 = 0
+					goto .tfdm_ret
+				end
+			end
+			// Token 3 of goto_line: must be empty
+			a0 = mem64[stack + frame.lbl_p]
+			a1 = mem64[stack + frame.lbl_n]
+			a2 = pos
+			invoke advise_lint.next_tok_span
+			if r1 ~= 0 then
+				r0 = 0
+				goto .tfdm_ret
+			end
+			t0 = mem64[stack + frame.sbp]
+			t1 = mem64[stack + frame.cur_l]
+			mem64[stack + frame.lbl_p] = t0
+			mem64[stack + frame.lbl_n] = t1
+
+			// 5. Next non-blank/non-comment line after goto_line must start with when/else/end
+			t0 = mem64[stack + frame.gline]
+			t0 += 1
+			mem64[stack + frame.cur_l] = t0
+			while t0 >s 0 do
+				a0 = src
+				a1 = slen
+				a2 = t0
+				invoke get_line_span
+				if r0 <s 0 then
+					r0 = 0
+					goto .tfdm_ret
+				end
+				t0 = r0
+				a1 := r1
+				a1 -= t0
+				a0 = src
+				a0 += t0
+				invoke advise_lint.trim_code_span
+				if r1 ~= 0 then
+					a0 := r0
+					a1 := r1
+					a2 = 0
+					invoke advise_lint.next_tok_span
+					if r1 == 0 then
+						r0 = 0
+						goto .tfdm_ret
+					end
+					mem64[stack + frame.sbp] = r0
+					pos = r1
+					a0 := r0
+					a1 := r1
+					addr.near @a2, d_kw_when
+					invoke advise_lint.tok_ieq
+					if r0 == 0 then
+						a0 = mem64[stack + frame.sbp]
+						a1 = pos
+						addr.near @a2, d_kw_else
+						invoke advise_lint.tok_ieq
+					end
+					if r0 == 0 then
+						a0 = mem64[stack + frame.sbp]
+						a1 = pos
+						addr.near @a2, d_kw_end
+						invoke advise_lint.tok_ieq
+					end
+					if r0 == 0 then
+						r0 = 0
+						goto .tfdm_ret
+					end
+					break
+				end
+				t0 = mem64[stack + frame.cur_l]
+				t0 += 1
+				mem64[stack + frame.cur_l] = t0
+			end
+
+			// 6. Build replacement: `<prefix before then>goto <label>[trailing comment]\n`
+			invoke advise.sb_begin
+			mem64[stack + frame.sbp] = r0
+			a0 = mem64[stack + frame.wstart]
+			a0 += src
+			a1 = mem64[stack + frame.last_p]
+			a1 -= a0
+			invoke advise_lint.sb_bytes
+			addr.near @a0, d_s_goto_sp
+			invoke advise.sb_cstr
+			a0 = mem64[stack + frame.lbl_p]
+			a1 = mem64[stack + frame.lbl_n]
+			invoke advise_lint.sb_bytes
+			// Preserve any trailing comment on when_line
+			t0 = mem64[stack + frame.wend]
+			t0 += src
+			t1 = mem64[stack + frame.wclen]
+			a0 = mem64[stack + frame.wcptr]
+			t1 += a0
+			while t0 >u t1 do
+				a0 = t0
+				a0 -= 1
+				a0 = mem8[a0]
+				if a0 == ' ' then
+					t0 -= 1
+				elseif a0 == 9 then
+					t0 -= 1
+				else
+					break
+				end
+			end
+			if t0 >u t1 then
+				a0 = t1
+				a1 = t0
+				a1 -= t1
+				invoke advise_lint.sb_bytes
+			end
+			a0 = 10
+			invoke advise.sb_ch
+			a0 = mem64[stack + frame.sbp]
+			invoke advise.sb_end
+
+			a4 = r0
+			a0 = ctx
+			a1 = file
+			a2 = mem64[stack + frame.wstart]
+			a3 = mem64[stack + frame.gnext]
+			a5 = 1
+			invoke advise_lint.emit_edit
+			r0 = 1
+			.tfdm_ret:
+		end
+		ret
+	end
+
+d_kw_goto:   byte "goto", 0
+d_s_goto_sp: byte "goto ", 0
+d_kw_when:   byte "when", 0
+d_kw_then:   byte "then", 0
+d_kw_else:   byte "else", 0
+d_kw_end:    byte "end", 0

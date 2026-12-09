@@ -1,6 +1,6 @@
 # Kyogre Assembly Guidance System
 
-The Kyogre toolchain separates **advisory review** (`kyogre advise`) from the **strict verification gate** (`kyogre check`). Both read an assembly program, analyze raw x86-64 and AArch64 instructions, the scoped `do … end` extension, and portable `do portable … end` assembly, and write a read-only report to standard output without creating an image or modifying source. A finding names the source line, explains what the machine does, and offers a change only when the evidence supports it. The author makes every edit.
+The Kyogre toolchain separates **advisory review & opt-in autofix** (`kyogre advise`) from the **read-only verification gate** (`kyogre check`). Both read an assembly program, analyze raw x86-64 and AArch64 instructions, the scoped `do … end` extension, and portable `do … end` assembly, and write a report to standard output without creating an image. By default, `kyogre advise` is read-only and reports proven optimizations, idiomatic lint findings, and formatting issues together; passing `--diff` previews edits as a unified diff, and passing `--fix` applies safe edits in place. `kyogre check` is always read-only and never modifies source files.
 
 ## What the author sees
 
@@ -9,20 +9,37 @@ boot.asm:18:2 [smaller-immediate]
 `mov eax, 1` also sets all of RAX to 1 and preserves flags. It saves 2 bytes here.
 ```
 
-One finding normally fits in two lines. The header gives the source location and a stable rule ID. The message gives one observation and one useful choice. Use the names the author wrote. Name a physical register or flag when it explains the result. Show the alternative in the input dialect, without a patch or an instruction to apply it.
+One finding normally fits in two lines. The header gives the source location and a stable rule ID. The message gives one observation and one useful choice, using the names the author wrote.
 
 | Command | Behavior |
 | --- | --- |
-| `kyogre advise FILE` | **Advisory review.** Analyze using the normal target, mode, include, and layout settings (`--target`, `--gpu`, `--std`, `-I`, `-D`, `--emit`, `--prune`/`--no-prune`). Print proven opportunities in source order and exit `0` regardless of findings. |
-| `kyogre advise FILE --intent` | Also show narrowly defined questions about intent. A question must point to an observable machine effect and state the choice that belongs to the author. |
+| `kyogre advise FILE` | **Advisory review (default).** Runs proven optimization rules, idiomatic lint rules, and single-tab formatting checks together in read-only mode. Accepts `--target`, `--gpu`, `--std`, `-I`, `-D`, `--emit`, `--prune`/`--no-prune`. Exits `0` on valid assembly regardless of findings. |
+| `kyogre advise FILE --diff` | Preview all eligible autofixes and formatting edits as a unified diff on standard output without modifying files on disk. |
+| `kyogre advise FILE --fix` | Apply Tier-0 formatting and Tier-1 safe autofixes (both lint and proven rules) in place, composing all edits and formatting in a single atomic pass per file. Touches only the root file by default. |
+| `kyogre advise FILE --fix --unsafe` | Also apply Tier-2 API-affecting rewrites (such as renaming `prefix-stutter` symbols along with their contracts, `// hydro:` annotations, and local call sites). |
+| `kyogre advise FILE --all-files` | Extend `--diff` / `--fix` / `--fmt` to imported local project modules as well as the root file. Never modifies `std/` library files. |
+| `kyogre advise FILE --lint` / `--fmt` | Restrict `advise` to lint rules only (`--lint`), formatting only (`--fmt`), or both (`--lint --fmt`). |
+| `kyogre advise FILE --no-lint` / `--no-fmt` | Disable lint rules (`--no-lint`) or formatting checks (`--no-fmt`) while keeping the remaining checks active. |
+| `kyogre advise FILE --pin-safe` | Enable `std-pin-safety` checks (ensuring reusable libraries do not clobber `abi.s5` / `r15` / `x28`). |
+| `kyogre advise FILE --intent` | Also show narrowly defined questions about intent. A question points to an observable machine effect and states the choice that belongs to the author. |
 | `kyogre advise FILE --explain` | For each reported finding, show its source span, actual expansion, candidate or alternative intent, evidence, and cost scope. |
 | `kyogre advise FILE --hide RULE` | Hide that rule for this invocation. Repeat the option for additional rules. |
 | `kyogre advise FILE --contracts` | Print the contract verification table (`[PROVEN  ]`, `[VIOLATED]`, `[UNPROVEN]`) in advisory mode. |
-| `kyogre check FILE [--contracts]` | **Strict verification gate.** Runs the same analysis and prints `# check summary: N proven, M violated, K unproven, F findings`, exiting nonzero if any contract is `VIOLATED` or `UNPROVEN`, or if any finding is reported. Accepts `--target`, `--gpu`, `--std`, `-I`, `-D`, `--emit`, `--prune`/`--no-prune`, `--contracts`, `--intent`, `--explain`, and `--hide RULE`. |
+| `kyogre check FILE [--contracts] [--lint] [--fmt] [--pin-safe]` | **Strict read-only CI gate.** Always prints `# check summary: N proven, M violated, K unproven, F findings` and exits nonzero if any contract is `VIOLATED` or `UNPROVEN`, or if any finding is reported. Never modifies files. Lint, formatting, and pin-safety checks are opt-in via `--lint`, `--fmt`, and `--pin-safe`. |
 
-Ordinary assembly (`kyogre build`) runs independently of guidance and verification. `advise` and `check` read their inputs and write a report to standard output; neither creates an image, changes source, or has an apply mode. `kyogre advise` is for interactive review and exits `0` on any valid assembly regardless of findings (with none, standard output is empty). `kyogre check` is the CI/build gate: it always emits `# check summary: N proven, M violated, K unproven, F findings` and exits nonzero on any violation, unproven contract, or finding. Invalid assembly, an unreadable input, or failure of the requested analysis gets a separate diagnostic on standard error and a nonzero status. An opaque region in otherwise valid assembly is a normal coverage limit. The default `kyogre build` path does no guidance analysis.
+Ordinary assembly (`kyogre build`) runs independently of guidance and verification. `kyogre advise` never modifies files unless `--fix` is explicitly given, and exits `0` on any valid assembly regardless of findings (with none, standard output is empty). `kyogre check` is the CI/build gate: it is strictly read-only, always emits `# check summary: N proven, M violated, K unproven, F findings`, and exits nonzero on any violation, unproven contract, or finding. Invalid assembly, an unreadable input, or failure of the requested analysis gets a separate diagnostic on standard error and a nonzero status. An opaque region in otherwise valid assembly is a normal coverage limit. The default `kyogre build` path does no guidance analysis.
 
-For a deliberate spelling that recurs in review, a trailing `// advise:ignore RULE` on the reported statement hides that rule at that statement only. The base assembler treats it as an ordinary comment. The advisor reads the lexer’s comment spans, so quoted text and commented-out statements cannot create a suppression. Suppression changes reporting only.
+For a deliberate spelling that recurs in review, a trailing `// advise:ignore RULE` on the reported statement hides that rule at that statement only. The base assembler treats it as an ordinary comment. The advisor reads the lexer’s comment spans, so quoted text and commented-out statements cannot create a suppression. Suppression changes reporting and autofix actuation for that rule at that line.
+
+## Autofix safety tiers
+
+Every automated edit belongs to one of three explicit safety tiers so `--fix` is predictable and safe by default:
+
+| Tier | Scope | Actuation | Guarantee |
+| --- | --- | --- | --- |
+| **Tier 0 · Formatter** | Single-tab indentation (`indent-style`) and trailing whitespace (`trailing-whitespace`) | `--fmt --fix` or `--fix` | 0-byte semantic invariance: emitted machine code and data bytes are guaranteed identical before and after formatting. |
+| **Tier 1 · Safe autofixes** | Local, semantics-preserving lint and proven rewrites (`redundant-bits64`, `redundant-sys-trap-guard`, `contract-volatile-gp`, `dead-import`, `relative-package-import`, `hydro-annotation-drift`, `tail-jump-alias`, `direct-match-dispatch`, `redundant-move`, `branch-to-next`) | `--fix` (or `--lint --fix` for lint rules) | Conservative source validation: edits fire only when the source line unambiguously matches a single standalone statement (no inline labels, no cross-alias portable copies, no dropped comments), always producing valid assembly. |
+| **Tier 2 · Suggestions & `--unsafe`** | Public API renames and structural refactors (`prefix-stutter`, `c-ism-naming`, `posix-cruft`, `std-pin-safety`, `match-opportunity`, `enum-opportunity`, `manual-prologue`, `manual-iat-table`) | Advisory by default; `prefix-stutter` actuates only with `--fix --unsafe` | Never modifies public symbol names or larger control-flow structures without explicit `--unsafe` opt-in. |
 
 ## What a finding can claim
 
@@ -51,21 +68,48 @@ Unknown liveness can disqualify a proven opportunity. It does not turn the same 
 
 ## Implemented rules
 
+### Formatting rules (`src/advise_fmt.asm`, Tier 0)
+
+| Rule | Tier | Description | Autofix (`--fmt --fix` / `--fix`) |
+| --- | --- | --- | --- |
+| `indent-style` | Tier 0 | Enforces canonical single-tab (`\t`) indentation per block level (`region`, `do`, `frame`, `if`/`elseif`/`else`, `while`, `repeat`, `match`/`when`, `struct`, `enum`, `contract`, `shader`). | Re-indents to canonical single-tab indentation with 0-byte semantic invariance. |
+| `trailing-whitespace` | Tier 0 | Flags stray spaces or tabs at the end of source lines. | Strips trailing whitespace cleanly. |
+
+### Idiomatic lint rules (`src/advise_lint.asm`, 15 rules)
+
+| Rule | Tier | Description | Autofix |
+| --- | --- | --- | --- |
+| `redundant-bits64` | Tier 1 | Flags `if_arch x86 / bits 64 / end` boilerplate (root files already default to 64-bit mode). | `--fix`: deletes the redundant guard. |
+| `redundant-sys-trap-guard` | Tier 1 | Flags identical `sys_trap <expr>` arms wrapped in `if_arch x86 / elseif_arch aarch64`. | `--fix`: collapses to bare `sys_trap <expr>`. |
+| `contract-volatile-gp` | Tier 1 | Flags contracts manually listing all volatile GP registers instead of `abi.volatile_gp`. | `--fix`: collapses register list to `abi.volatile_gp` (preserving `flags` and extras). |
+| `dead-import` | Tier 1 | Flags `import ... as alias` declarations whose alias is never referenced in code (ignoring comments and strings). | `--fix`: removes the unused import line. |
+| `relative-package-import` | Tier 1 | Flags fragile `../` relative imports that resolve to a package in `kyogre.toml` `[packages]`. | `--fix`: rewrites to `"<pkg>/<path>"`. |
+| `hydro-annotation-drift` | Tier 1 | Flags `// hydro: function <name>(...)` comments whose name drifts from the `contract` below. | `--fix`: syncs the `// hydro:` function name to match the contract. |
+| `tail-jump-alias` | Tier 1 | Flags non-exported 1-instruction `jmp`/`b` trampolines that can be zero-byte `alias` declarations. | `--fix`: replaces the trampoline with `alias name = target`. |
+| `prefix-stutter` | Tier 2 | Flags public symbols repeating their module filename prefix (e.g. `sha256_update` in `sha256.asm`), skipping private `_`-prefixed names, `export`s, `*_regs.asm`, and reserved-keyword collisions. | `--fix --unsafe`: renames the label, contract, `// hydro:` comment, and local references. |
+| `c-ism-naming` | Tier 2 | Flags public C-isms (`_t` suffixes, `NULL`, `TRUE`/`FALSE`, cryptic abbreviations like `cap`/`cnt`/`sz`). | Suggestion only. |
+| `posix-cruft` | Tier 2 | Flags POSIX/UNIX/GNU names (`wcwidth`, `strcasecmp`, `pread64`, `creat`, `getopt`, etc.) in public APIs. | Suggestion only. |
+| `std-pin-safety` | Tier 2 | Opt-in via `--pin-safe`: flags `abi.s5` (`r15` / `x28`) usage in reusable libraries. | Suggestion only. |
+| `match-opportunity` | Tier 2 | Flags 4+ branch `if`/`elseif` equality chains on the same register that can use `match`/`when`. | Suggestion only. |
+| `enum-opportunity` | Tier 2 | Flags 4+ sequential constants sharing a prefix that can be grouped into an `enum`. | Suggestion only. |
+| `manual-prologue` | Tier 2 | Flags hand-written `push`/`sub rsp` or `stp`/`sub sp` prologues that can use `frame save ...`. | Suggestion only. |
+| `manual-iat-table` | Tier 2 | Flags hand-written PE32+ `iat`/`idt` regions that can use `dll_import`. | Suggestion only. |
+
 ### Default proven rules (`src/advise_rules.asm`)
 
-| Rule and target | Emit when | Keep quiet when |
-| --- | --- | --- |
-| `smaller-immediate` · x86-64 | `mov r64, k` loads a plain unsigned 32-bit literal into an eligible data register. A write to its 32-bit view establishes the identical full 64-bit value and preserves flags. Both encodings are measured and the second is shorter. | The literal is negative or needs more than 32 bits, the operand has a relocation or an explicit encoding constraint, or there is no saving. |
-| `zero-idiom` · x86-64 | `mov r64/r32, 0` can be written `xor r32, r32` when every modified flag is proven dead on all outgoing paths. | Any flag written by `xor` may be observed downstream, or the operand is relocatable. |
-| `test-immediate-zero` · x86-64 | `cmp r, 0` can be written `test r, r` when CF, OF, and AF differences are proven dead. | Any differing flag may be observed downstream. |
-| `repeat-zero-test` · x86-64 | A register `sub` immediately precedes a `repeat` loop’s `until n == 0`. Its full-width result is the same physical `n` tested by the guard. Reusing ZF gives the same branch outcome, and every differing flag is proven dead or has an identical defined value before inspection. | Another entry bypasses the producer, the widths differ, or CF, OF or AF could escape with a different value or definedness. An unmodeled successor blocks the proof. |
-| `zero-branch` · AArch64 | Raw `cmp Xn, #0` and `b.eq L` or `b.ne L` can be written `cbz Xn, L` or `cbnz Xn, L`. The same target is reachable, entry is through the compare, and differences in NZCV are unobserved on both paths. | A label admits entry at the conditional branch, downstream code can read the compare’s flags, or the proposed target is out of range. A scoped guard that already emits `cbz` or `cbnz` has no saving. |
-| `branch-to-next` · x86-64 & AArch64 | An unconditional branch (`jmp`/`b`) targets the immediately following instruction. | The branch is conditional or does not target the next instruction. |
-| `redundant-move` · x86-64 & AArch64 | A full-width 64-bit register self-copy (`mov r64, r64`) has no observable effect. | The move is 32-bit (which zero-extends `[63:32]`) or was already elided by `:=` in `do portable`. |
-| `multiply-add` · AArch64 | `mul tmp, a, b` followed by `add dst, acc, tmp` can be fused into `madd dst, a, b, acc` when `tmp` is dead after the `add`. | Another entry reaches the `add`, or `tmp` remains live. |
-| `address-arithmetic` · x86-64 | Adjacent register `mov`/`add`/`shl` arithmetic can be replaced by a single `lea` when flags are proven dead. | Flags written by the original arithmetic are live, or the addressing mode is not encodable. |
-| `constant-materialization` · x86-64 & AArch64 | A constant-load sequence has a shorter legal single-instruction or reduced-instruction encoding on the active target. | The value requires a relocation or has no shorter encoding. |
-| `direct-match-dispatch` · x86-64 & AArch64 | A `match` arm written `when k then goto L end` can use direct `when k goto L` dispatch without skip labels or exit jumps. | The arm body contains more than a direct jump. |
+| Rule and target | Autofix | Emit when | Keep quiet when |
+| --- | --- | --- | --- |
+| `smaller-immediate` · x86-64 | — | `mov r64, k` loads a plain unsigned 32-bit literal into an eligible data register. A write to its 32-bit view establishes the identical full 64-bit value and preserves flags. Both encodings are measured and the second is shorter. | The literal is negative or needs more than 32 bits, the operand has a relocation or an explicit encoding constraint, or there is no saving. |
+| `zero-idiom` · x86-64 | — | `mov r64/r32, 0` can be written `xor r32, r32` when every modified flag is proven dead on all outgoing paths. | Any flag written by `xor` may be observed downstream, or the operand is relocatable. |
+| `test-immediate-zero` · x86-64 | — | `cmp r, 0` can be written `test r, r` when CF, OF, and AF differences are proven dead. | Any differing flag may be observed downstream. |
+| `repeat-zero-test` · x86-64 | — | A register `sub` immediately precedes a `repeat` loop’s `until n == 0`. Its full-width result is the same physical `n` tested by the guard. Reusing ZF gives the same branch outcome, and every differing flag is proven dead or has an identical defined value before inspection. | Another entry bypasses the producer, the widths differ, or CF, OF or AF could escape with a different value or definedness. An unmodeled successor blocks the proof. |
+| `zero-branch` · AArch64 | — | Raw `cmp Xn, #0` and `b.eq L` or `b.ne L` can be written `cbz Xn, L` or `cbnz Xn, L`. The same target is reachable, entry is through the compare, and differences in NZCV are unobserved on both paths. | A label admits entry at the conditional branch, downstream code can read the compare’s flags, or the proposed target is out of range. A scoped guard that already emits `cbz` or `cbnz` has no saving. |
+| `branch-to-next` · x86-64 & AArch64 | **Tier 1 (`--fix`)** | An unconditional branch (`jmp`/`b`) targets the immediately following instruction. When the jump is a standalone line (no inline label), `--fix` deletes the dead jump line. | The branch is conditional or does not target the next instruction. |
+| `redundant-move` · x86-64 & AArch64 | **Tier 1 (`--fix`)** | A full-width 64-bit register self-copy (`mov r64, r64` or `x = x` inside `do`) has no observable effect. When the source line is a standalone identical-token self-copy, `--fix` deletes it (never deleting cross-alias copies like `r0 = x`). | The move is 32-bit (which zero-extends `[63:32]`) or was already elided by `:=` in portable `do`. |
+| `multiply-add` · AArch64 | — | `mul tmp, a, b` followed by `add dst, acc, tmp` can be fused into `madd dst, a, b, acc` when `tmp` is dead after the `add`. | Another entry reaches the `add`, or `tmp` remains live. |
+| `address-arithmetic` · x86-64 | — | Adjacent register `mov`/`add`/`shl` arithmetic can be replaced by a single `lea` when flags are proven dead. | Flags written by the original arithmetic are live, or the addressing mode is not encodable. |
+| `constant-materialization` · x86-64 & AArch64 | — | A constant-load sequence has a shorter legal single-instruction or reduced-instruction encoding on the active target. | The value requires a relocation or has no shorter encoding. |
+| `direct-match-dispatch` · x86-64 & AArch64 | **Tier 1 (`--fix`)** | A `match` arm written `when k then / goto L` followed by `when`/`else`/`end` can use direct `when k goto L` dispatch without skip labels or exit jumps. `--fix` collapses the two-line arm into `when k goto L` (preserving any trailing comment on the `when` line). | The arm body contains more than a direct jump. |
 
 ### Intent questions (`--intent`, `src/advise_rules.asm` & `src/advise_intent.asm`)
 

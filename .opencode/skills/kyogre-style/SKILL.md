@@ -138,3 +138,20 @@ write_byte:
 	end
 end
 ```
+
+---
+
+## 6. Automated Linting & Formatting (`kyogre advise`)
+
+`kyogre advise` checks proven optimizations, idiomatic style rules, and single-tab formatting in one pass, and can preview or apply safe edits automatically:
+
+```bash
+kyogre advise <file.asm>                    # Read-only review: proven + lint + formatting
+kyogre advise --diff <file.asm>             # Preview safe autofixes & formatting as a unified diff
+kyogre advise --fmt --fix <file.asm>        # Format to canonical single-tab indentation (0-byte invariant)
+kyogre advise --fix <file.asm>              # Apply Tier-0 formatting + Tier-1 safe autofixes in one pass
+kyogre advise --fix --unsafe <file.asm>     # Also apply Tier-2 API renames (e.g. prefix-stutter)
+kyogre check --contracts --lint --fmt <file.asm>  # Strict read-only CI gate (0 violated, 0 unproven, 0 findings)
+```
+
+Use `--all-files` to include imported local project modules (`std/` is never modified), `--pin-safe` to enforce `abi.s5` pin-safety in libraries, and `// advise:ignore <rule>` to suppress a single deliberate line.
