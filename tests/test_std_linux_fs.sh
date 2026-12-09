@@ -1481,6 +1481,272 @@ _start:
                 invoke fail_code
             end
 
+            // 24. read_file_jailed_buf & read_file_jailed tests
+            // Open oa2/sub as root_fd
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_oa2_sub
+            movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
+            if_arch x86
+                xor r10d, r10d
+                sys_trap sys.SYS_OPENAT
+            elseif_arch aarch64
+                mov @a3, 0
+                sys_trap sys.SYS_OPENAT
+            end
+            if res <s 0 then
+                a0 = 130
+                invoke fail_code
+            end
+            fd = res
+
+            // 24a. read_file_jailed_buf: valid regular file inside root (cap=64) -> 16 bytes
+            a0 = fd
+            addr.near @a1, s_jail_data
+            addr.near @a2, rw_buf
+            a3 = 64
+            invoke lfs.read_file_jailed_buf
+            if res ~= 16 then
+                a0 = 131
+                invoke fail_code
+            end
+            addr.near @a0, rw_buf
+            addr.near @a1, s_mmap_expect
+            a2 = 16
+            invoke mem_eq
+            if res ~= 1 then
+                a0 = 132
+                invoke fail_code
+            end
+
+            // 24b. read_file_jailed_buf: exact cap=16 succeeds
+            a0 = fd
+            addr.near @a1, s_jail_data
+            addr.near @a2, rw_buf
+            a3 = 16
+            invoke lfs.read_file_jailed_buf
+            if res ~= 16 then
+                a0 = 133
+                invoke fail_code
+            end
+
+            // 24c. read_file_jailed_buf: > cap (15 < 16) -> -EFBIG
+            a0 = fd
+            addr.near @a1, s_jail_data
+            addr.near @a2, rw_buf
+            a3 = 15
+            invoke lfs.read_file_jailed_buf
+            movi @a1, -sys.EFBIG
+            if res ~= a1 then
+                a0 = 134
+                invoke fail_code
+            end
+
+            // 24d. read_file_jailed_buf: empty file (cap=64 and dst=0,cap=0) -> 0
+            a0 = fd
+            addr.near @a1, s_jail_empty
+            addr.near @a2, rw_buf
+            a3 = 64
+            invoke lfs.read_file_jailed_buf
+            if res ~= 0 then
+                a0 = 135
+                invoke fail_code
+            end
+            a0 = fd
+            addr.near @a1, s_jail_empty
+            a2 = 0
+            a3 = 0
+            invoke lfs.read_file_jailed_buf
+            if res ~= 0 then
+                a0 = 136
+                invoke fail_code
+            end
+
+            // 24e. read_file_jailed_buf: symlink rejected (-ELOOP)
+            a0 = fd
+            addr.near @a1, s_oa2_sym
+            addr.near @a2, rw_buf
+            a3 = 64
+            invoke lfs.read_file_jailed_buf
+            movi @a1, -sys.ELOOP
+            if res ~= a1 then
+                a0 = 137
+                invoke fail_code
+            end
+
+            // 24f. read_file_jailed_buf: ../ escape rejected (-EXDEV)
+            a0 = fd
+            addr.near @a1, s_oa2_esc
+            addr.near @a2, rw_buf
+            a3 = 64
+            invoke lfs.read_file_jailed_buf
+            movi @a1, -sys.EXDEV
+            if res ~= a1 then
+                a0 = 138
+                invoke fail_code
+            end
+
+            // 24g. read_file_jailed_buf: directory rejected (-EISDIR)
+            a0 = fd
+            addr.near @a1, s_jail_dir
+            addr.near @a2, rw_buf
+            a3 = 64
+            invoke lfs.read_file_jailed_buf
+            movi @a1, -sys.EISDIR
+            if res ~= a1 then
+                a0 = 139
+                invoke fail_code
+            end
+
+            // 24h. read_file_jailed_buf: invalid args (rel_path==0, dst==0&&cap>0) -> -EINVAL
+            a0 = fd
+            a1 = 0
+            addr.near @a2, rw_buf
+            a3 = 64
+            invoke lfs.read_file_jailed_buf
+            movi @a1, -sys.EINVAL
+            if res ~= a1 then
+                a0 = 140
+                invoke fail_code
+            end
+            a0 = fd
+            addr.near @a1, s_jail_data
+            a2 = 0
+            a3 = 16
+            invoke lfs.read_file_jailed_buf
+            movi @a1, -sys.EINVAL
+            if res ~= a1 then
+                a0 = 141
+                invoke fail_code
+            end
+
+            // 24i. read_file_jailed: valid regular file (max_bytes=64) -> (buf >= 0, 16) + mem_eq + munmap
+            a0 = fd
+            addr.near @a1, s_jail_data
+            a2 = 64
+            invoke lfs.read_file_jailed
+            if res <=s 0 then
+                a0 = 142
+                invoke fail_code
+            end
+            if ok ~= 16 then
+                a0 = 143
+                invoke fail_code
+            end
+            off = res
+            nread = ok
+            a0 = off
+            addr.near @a1, s_mmap_expect
+            a2 = 16
+            invoke mem_eq
+            if res ~= 1 then
+                a0 = 144
+                invoke fail_code
+            end
+            a0 = off
+            a1 = nread
+            sys_trap sys.SYS_MUNMAP
+            if res ~= 0 then
+                a0 = 145
+                invoke fail_code
+            end
+
+            // 24j. read_file_jailed: > max_bytes (15 < 16) -> (-EFBIG, 0)
+            a0 = fd
+            addr.near @a1, s_jail_data
+            a2 = 15
+            invoke lfs.read_file_jailed
+            if ok ~= 0 then
+                a0 = 146
+                invoke fail_code
+            end
+            movi @a1, -sys.EFBIG
+            if res ~= a1 then
+                a0 = 147
+                invoke fail_code
+            end
+
+            // 24k. read_file_jailed: empty file -> (valid non-null buf > 0, 0) + munmap(buf, 4096)
+            a0 = fd
+            addr.near @a1, s_jail_empty
+            a2 = 64
+            invoke lfs.read_file_jailed
+            if res <=s 0 then
+                a0 = 148
+                invoke fail_code
+            end
+            if ok ~= 0 then
+                a0 = 149
+                invoke fail_code
+            end
+            a0 := res
+            movi @a1, 4096
+            sys_trap sys.SYS_MUNMAP
+            if res ~= 0 then
+                a0 = 150
+                invoke fail_code
+            end
+
+            // 24l. read_file_jailed: symlink (-ELOOP), ../ escape (-EXDEV), dir (-EISDIR), NULL path (-EINVAL)
+            a0 = fd
+            addr.near @a1, s_oa2_sym
+            a2 = 64
+            invoke lfs.read_file_jailed
+            if ok ~= 0 then
+                a0 = 151
+                invoke fail_code
+            end
+            movi @a1, -sys.ELOOP
+            if res ~= a1 then
+                a0 = 152
+                invoke fail_code
+            end
+
+            a0 = fd
+            addr.near @a1, s_oa2_esc
+            a2 = 64
+            invoke lfs.read_file_jailed
+            if ok ~= 0 then
+                a0 = 153
+                invoke fail_code
+            end
+            movi @a1, -sys.EXDEV
+            if res ~= a1 then
+                a0 = 154
+                invoke fail_code
+            end
+
+            a0 = fd
+            addr.near @a1, s_jail_dir
+            a2 = 64
+            invoke lfs.read_file_jailed
+            if ok ~= 0 then
+                a0 = 155
+                invoke fail_code
+            end
+            movi @a1, -sys.EISDIR
+            if res ~= a1 then
+                a0 = 156
+                invoke fail_code
+            end
+
+            a0 = fd
+            a1 = 0
+            a2 = 64
+            invoke lfs.read_file_jailed
+            if ok ~= 0 then
+                a0 = 157
+                invoke fail_code
+            end
+            movi @a1, -sys.EINVAL
+            if res ~= a1 then
+                a0 = 158
+                invoke fail_code
+            end
+
+            // Close oa2/sub root_fd
+            a0 = fd
+            sys_trap sys.SYS_CLOSE
+
             // All checks passed!
             a0 = 0
             invoke sys_exit
@@ -1524,6 +1790,9 @@ s_oa2_ok:       byte "ok.txt", 0
 s_oa2_ok_full:  byte "oa2/sub/ok.txt", 0
 s_oa2_esc:      byte "../outside.txt", 0
 s_oa2_sym:      byte "sym.txt", 0
+s_jail_data:    byte "data.txt", 0
+s_jail_empty:   byte "empty.txt", 0
+s_jail_dir:     byte "sub_dir", 0
 s_mmap_reg:     byte "mmap_reg.txt", 0
 s_mmap_empty:   byte "mmap_empty.txt", 0
 s_mmap_missing: byte "no_such_file.txt", 0
@@ -1584,11 +1853,27 @@ if printf '%s\n' "$CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     exit 1
 fi
 PROVEN_CNT=$(printf '%s\n' "$CHECK_OUT" | grep -c '^\[PROVEN' || true)
-if [ "$PROVEN_CNT" -lt 64 ]; then
-    echo "FAIL: expected >= 64 PROVEN entries across both targets (got $PROVEN_CNT)"
+if [ "$PROVEN_CNT" -lt 68 ]; then
+    echo "FAIL: expected >= 68 PROVEN entries across both targets (got $PROVEN_CNT)"
     exit 1
 fi
 echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
+
+echo "=== 3b. Pin-Safety Check (pin rt @ sysv_x64:r15, aapcs64:x28) ==="
+cat > "$TMP/pin_check.asm" <<'EOF'
+pin rt @ sysv_x64:r15, aapcs64:x28
+import "std/os/linux_fs.asm" as lfs
+org 0x400000
+emit lfs.text
+EOF
+PIN_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_check.asm" 2>&1)
+PIN_SUM=$(printf '%s\n' "$PIN_OUT" | grep -c '^# check summary: [1-9][0-9]* proven, 0 violated, 0 unproven, 0 findings$' || true)
+if [ "$PIN_SUM" -ne 2 ]; then
+    printf '%s\n' "$PIN_OUT"
+    echo "FAIL: pin-safety check failed for std/os/linux_fs.asm (expected 2 clean summaries, got $PIN_SUM)"
+    exit 1
+fi
+echo "PASS: std/os/linux_fs.asm passed pin-safety check (0 [pin-clobber] on sysv_x64 & aapcs64)."
 
 echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
 "$KY" build --target aapcs64 "$TMP/test_linux_fs_cli.asm" -o "$TMP/test_a64"
@@ -1597,8 +1882,10 @@ chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 
 setup_oa2_dir() {
-    mkdir -p "$1/oa2/sub"
+    mkdir -p "$1/oa2/sub/sub_dir"
     printf 'ok' > "$1/oa2/sub/ok.txt"
+    printf '0123456789ABCDEF' > "$1/oa2/sub/data.txt"
+    : > "$1/oa2/sub/empty.txt"
     printf 'escape' > "$1/oa2/outside.txt"
     ln -sf ok.txt "$1/oa2/sub/sym.txt"
 

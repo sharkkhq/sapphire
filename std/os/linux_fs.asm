@@ -232,6 +232,24 @@ contract read_file_buf
     stack_net 0
 end
 
+// hydro: function read_file_jailed_buf(root_fd: i32, rel_path: *const u8, dst: *u8, cap: usize): isize
+contract read_file_jailed_buf
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
+    stack_max 256
+    stack_net 0
+end
+
+// hydro: function read_file_jailed(root_fd: i32, rel_path: *const u8, max_bytes: usize): (i64, u64)
+contract read_file_jailed
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.syscall_clobbers, flags
+    stack_max 256
+    stack_net 0
+end
+
 // hydro: function write_file_all(path: *const u8, src: *const u8, len: usize): isize
 contract write_file_all
     inputs    abi.arg0, abi.arg1, abi.arg2
@@ -520,6 +538,240 @@ read_file_buf:
         ret
     end
 
+// read_file_jailed_buf(arg0=root_fd, arg1=rel_path, arg2=dst, arg3=cap) -> ret0=bytes read or -errno
+// Opens rel_path confined strictly beneath root_fd via openat2(O_RDONLY|O_CLOEXEC,
+// RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS), verifies regular file via fstat
+// (-EISDIR for directories, -EINVAL for non-regular), enforces st_size <= cap (-EFBIG),
+// reads until EOF (retrying -EINTR; > cap before EOF -> -EFBIG), and always closes fd.
+read_file_jailed_buf:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let neg_eintr @ abi.arg4, t0 @ abi.t0, res @ abi.ret0
+        let fd @ abi.s0, dst @ abi.s1, cap @ abi.s2, total @ abi.s3
+
+        if a1 == 0 then
+            res = -sys.EINVAL
+            ret
+        end
+        if a3 ~= 0 then
+            if a2 == 0 then
+                res = -sys.EINVAL
+                ret
+            end
+        end
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(how: sys.OpenHow, st: sys.LinuxStat, probe: u8[8]), align 16
+            dst = a2
+            cap = a3
+
+            movi @t0, sys.O_RDONLY | sys.O_CLOEXEC
+            mem64[stack + frame.how + sys.OpenHow.flags] = t0
+            t0 = 0
+            mem64[stack + frame.how + sys.OpenHow.mode] = t0
+            movi @t0, sys.RESOLVE_BENEATH | sys.RESOLVE_NO_SYMLINKS | sys.RESOLVE_NO_MAGICLINKS
+            mem64[stack + frame.how + sys.OpenHow.resolve] = t0
+
+            addr_stack @a2, frame.how
+            if_arch x86
+                mov r10d, sys.OpenHow.SIZE
+            elseif_arch aarch64
+                mov @a3, sys.OpenHow.SIZE
+            end
+            sys_trap sys.SYS_OPENAT2
+            if res >=s 0 then
+                fd = res
+                a0 = fd
+                addr_stack @a1, frame.st
+                sys_trap sys.SYS_FSTAT
+                if res <s 0 then
+                    total = res
+                else
+                    a0 = mem32[stack + frame.st + sys.LinuxStat.st_mode]
+                    movi @a1, sys.S_IFMT
+                    a0 &= a1
+                    movi @a1, sys.S_IFDIR
+                    if a0 == a1 then
+                        total = -sys.EISDIR
+                    else
+                        movi @a1, sys.S_IFREG
+                        if a0 ~= a1 then
+                            total = -sys.EINVAL
+                        else
+                            a2 = mem64[stack + frame.st + sys.LinuxStat.st_size]
+                            if a2 <s 0 then
+                                total = -sys.EINVAL
+                            elseif a2 >u cap then
+                                total = -sys.EFBIG
+                            else
+                                total = 0
+                                neg_eintr = -sys.EINTR
+                                while total <u cap do
+                                    a0 = fd
+                                    a1 = dst
+                                    a1 += total
+                                    a2 = cap
+                                    a2 -= total
+                                    sys_trap sys.SYS_READ
+                                    if res >s 0 then
+                                        total += res
+                                    elseif res == 0 then
+                                        break
+                                    else
+                                        if res ~= neg_eintr then
+                                            total = res
+                                            break
+                                        end
+                                    end
+                                end
+                                // If buffer filled to exact cap, probe 1 byte to detect file > cap -> -EFBIG
+                                if total == cap then
+                                    repeat
+                                        a0 = fd
+                                        addr_stack @a1, frame.probe
+                                        a2 = 1
+                                        sys_trap sys.SYS_READ
+                                    until res ~= neg_eintr
+                                    if res >s 0 then
+                                        total = -sys.EFBIG
+                                    elseif res <s 0 then
+                                        total = res
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                a0 = fd
+                sys_trap sys.SYS_CLOSE
+                res = total
+            end
+        end
+        ret
+    end
+
+// read_file_jailed(arg0=root_fd, arg1=rel_path, arg2=max_bytes) -> (ret0=buf_or_neg_errno, ret1=len)
+// Opens rel_path confined strictly beneath root_fd via openat2(O_RDONLY|O_CLOEXEC,
+// RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS), verifies regular file via fstat
+// (-EISDIR for directories, -EINVAL for non-regular), enforces st_size <= max_bytes (-EFBIG),
+// allocates alloc_sz = (st_size > 0 ? st_size : 4096) via anonymous RW mmap so buf is always a
+// valid page-aligned non-null pointer >= 0 on success (caller frees with munmap(buf, len > 0 ? len : 4096)),
+// reads full file (retrying -EINTR), closes fd, and unmaps on read error returning (-errno, 0).
+read_file_jailed:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0
+        let res @ abi.ret0, res1 @ abi.ret1
+        let fd @ abi.s0, alloc_sz @ abi.s1, buf @ abi.s2, fsize @ abi.s3, total @ abi.s4
+
+        if a1 == 0 then
+            res = -sys.EINVAL
+            res1 = 0
+            ret
+        end
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(how: sys.OpenHow, st: sys.LinuxStat), align 16
+            alloc_sz = a2               // initially holds max_bytes
+            buf = 0
+            total = 0
+
+            movi @t0, sys.O_RDONLY | sys.O_CLOEXEC
+            mem64[stack + frame.how + sys.OpenHow.flags] = t0
+            t0 = 0
+            mem64[stack + frame.how + sys.OpenHow.mode] = t0
+            movi @t0, sys.RESOLVE_BENEATH | sys.RESOLVE_NO_SYMLINKS | sys.RESOLVE_NO_MAGICLINKS
+            mem64[stack + frame.how + sys.OpenHow.resolve] = t0
+
+            addr_stack @a2, frame.how
+            if_arch x86
+                mov r10d, sys.OpenHow.SIZE
+            elseif_arch aarch64
+                mov @a3, sys.OpenHow.SIZE
+            end
+            sys_trap sys.SYS_OPENAT2
+            if res <s 0 then
+                buf = res
+            else
+                fd = res
+                a0 = fd
+                addr_stack @a1, frame.st
+                sys_trap sys.SYS_FSTAT
+                if res <s 0 then
+                    buf = res
+                else
+                    a0 = mem32[stack + frame.st + sys.LinuxStat.st_mode]
+                    movi @a1, sys.S_IFMT
+                    a0 &= a1
+                    movi @a1, sys.S_IFDIR
+                    if a0 == a1 then
+                        buf = -sys.EISDIR
+                    else
+                        movi @a1, sys.S_IFREG
+                        if a0 ~= a1 then
+                            buf = -sys.EINVAL
+                        else
+                            fsize = mem64[stack + frame.st + sys.LinuxStat.st_size]
+                            if fsize <s 0 then
+                                buf = -sys.EINVAL
+                            elseif fsize >u alloc_sz then
+                                buf = -sys.EFBIG
+                            else
+                                if fsize == 0 then
+                                    movi @alloc_sz, 4096
+                                else
+                                    alloc_sz = fsize
+                                end
+                                a0 = 0
+                                a1 = alloc_sz
+                                a2 = sys.PROT_READ | sys.PROT_WRITE
+                                a4 = -1
+                                a5 = 0
+                                if_arch x86
+                                    mov r10d, sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
+                                elseif_arch aarch64
+                                    mov @a3, sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
+                                end
+                                sys_trap sys.SYS_MMAP
+                                buf = res
+                                if buf >=s 0 then
+                                    total = 0
+                                    a4 = -sys.EINTR
+                                    while total <u fsize do
+                                        a0 = fd
+                                        a1 = buf
+                                        a1 += total
+                                        a2 = fsize
+                                        a2 -= total
+                                        sys_trap sys.SYS_READ
+                                        if res >s 0 then
+                                            total += res
+                                        elseif res == 0 then
+                                            break
+                                        else
+                                            if res ~= a4 then
+                                                fsize = res
+                                                a0 = buf
+                                                a1 = alloc_sz
+                                                sys_trap sys.SYS_MUNMAP
+                                                buf = fsize
+                                                total = 0
+                                                break
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                a0 = fd
+                sys_trap sys.SYS_CLOSE
+            end
+            res = buf
+            res1 = total
+        end
+        ret
+    end
+
 // write_file_all(arg0=path, arg1=src, arg2=len) -> ret0=0 or -errno
 write_file_all:
     do
@@ -697,8 +949,8 @@ dir_walk_init:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, res @ abi.ret0
         let w @ abi.s0, root @ abi.s1, frames_p @ abi.s2
-        let dent_p @ abi.s3, path_p @ abi.s4, root_len @ abi.s5
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dent_cap: u64, path_cap: u64, max_depth: u64), align 16
+        let dent_p @ abi.s3, path_p @ abi.s4
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dent_cap: u64, path_cap: u64, max_depth: u64, root_len: u64), align 16
             w = a0
             root = a1
             dent_p = a2
@@ -720,24 +972,25 @@ dir_walk_init:
                 elseif a4 == 0 then
                     res = -sys.EINVAL
                 else
-                    root_len = 0
-                    a0 = mem8[root + root_len]
+                    a5 = 0
+                    a0 = mem8[root + a5]
                     while a0 ~= 0 do
-                        root_len += 1
-                        a0 = mem8[root + root_len]
+                        a5 += 1
+                        a0 = mem8[root + a5]
                     end
-                    if root_len == 0 then
+                    if a5 == 0 then
                         res = -sys.EINVAL
                     else
-                        while root_len >u 1 do
-                            a0 = root_len
+                        while a5 >u 1 do
+                            a0 = a5
                             a0 -= 1
                             a1 = mem8[root + a0]
                             if a1 ~= '/' then
                                 break
                             end
-                            root_len = a0
+                            a5 = a0
                         end
+                        mem64[stack + frame.root_len] = a5
                         frames_p = dent_p
                         frames_p += 7
                         a0 = -8
@@ -761,7 +1014,7 @@ dir_walk_init:
                                 a2 -= a3
                                 dent_p = frames_p
                                 dent_p += a3
-                                a5 = root_len
+                                a5 = mem64[stack + frame.root_len]
                                 a5 += 2
                                 a1 = a5
                                 a1 += 280
@@ -792,14 +1045,15 @@ dir_walk_init:
                                     mem64[stack + frame.path_cap] = a1
                                     path_p = dent_p
                                     path_p += a0
+                                    a2 = mem64[stack + frame.root_len]
                                     a0 = 0
-                                    while a0 <u root_len do
+                                    while a0 <u a2 do
                                         a1 = mem8[root + a0]
                                         mem8[path_p + a0] = a1
                                         a0 += 1
                                     end
                                     a1 = 0
-                                    mem8[path_p + root_len] = a1
+                                    mem8[path_p + a2] = a1
                                     a0 = sys.AT_FDCWD
                                     a1 = root
                                     movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
@@ -811,7 +1065,8 @@ dir_walk_init:
                                     sys_trap sys.SYS_OPENAT
                                     if res >=s 0 then
                                         mem32[frames_p + DirWalkFrame.dirfd] = res:32
-                                        mem32[frames_p + DirWalkFrame.path_len] = root_len:32
+                                        a0 = mem64[stack + frame.root_len]
+                                        mem32[frames_p + DirWalkFrame.path_len] = a0:32
                                         mem64[w + DirWalker.frames_ptr] = frames_p
                                         mem64[w + DirWalker.dent_buf] = dent_p
                                         mem64[w + DirWalker.path_buf] = path_p
@@ -844,8 +1099,8 @@ dir_walk_next:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, res @ abi.ret0
         let w @ abi.s0, out @ abi.s1, cur_fd @ abi.s2
-        let prefix_len @ abi.s3, d_off @ abi.s4, full_len @ abi.s5
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cur_depth: u64, dtype: u64, d_ino: u64, name_ptr: u64), align 16
+        let prefix_len @ abi.s3, d_off @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_depth: u64, dtype: u64, d_ino: u64, name_ptr: u64, full_len: u64), align 16
             w = a0
             out = a1
             if w == 0 then
@@ -887,10 +1142,10 @@ dir_walk_next:
                             mem32[w + DirWalker.dent_len] = a1:32
                             t0 = 0
                         elseif res <s 0 then
-                            full_len = res
+                            mem64[stack + frame.full_len] = res
                             a0 = w
                             invoke dir_walk_close
-                            res = full_len
+                            res = mem64[stack + frame.full_len]
                             break
                         else
                             mem32[w + DirWalker.dent_len] = res:32
@@ -954,10 +1209,11 @@ dir_walk_next:
                                 a5 = 0
                             end
                         end
-                        full_len = prefix_len
-                        full_len += a5
-                        full_len += a2
-                        a0 = full_len
+                        t0 = prefix_len
+                        t0 += a5
+                        t0 += a2
+                        mem64[stack + frame.full_len] = t0
+                        a0 = t0
                         a0 += 1
                         if a0 >u a4 then
                             a0 = w
@@ -983,7 +1239,8 @@ dir_walk_next:
 
                         // Fill DirWalkEntry *out
                         mem64[out + DirWalkEntry.path_ptr] = a3
-                        mem32[out + DirWalkEntry.path_len] = full_len:32
+                        t0 = mem64[stack + frame.full_len]
+                        mem32[out + DirWalkEntry.path_len] = t0:32
                         a0 = mem64[stack + frame.dtype]
                         mem8[out + DirWalkEntry.d_type] = a0
                         a1 = mem64[stack + frame.cur_depth]
@@ -1039,7 +1296,8 @@ dir_walk_next:
                                 a2 <<= 3
                                 a1 += a2
                                 mem32[a1 + DirWalkFrame.dirfd] = prefix_len:32
-                                mem32[a1 + DirWalkFrame.path_len] = full_len:32
+                                t0 = mem64[stack + frame.full_len]
+                                mem32[a1 + DirWalkFrame.path_len] = t0:32
                                 a0 += 1
                                 mem32[w + DirWalker.depth] = a0:32
                             else

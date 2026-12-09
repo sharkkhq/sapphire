@@ -63,6 +63,33 @@ contract clock_monotonic_ns
     stack_net 0
 end
 
+// hydro: function timerfd_create(clockid: i32, flags: i32): i32
+contract timerfd_create
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function timerfd_settime_ns(tfd: i32, initial_ns: u64, interval_ns: u64): i32
+contract timerfd_settime_ns
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 48
+    stack_net 0
+end
+
+// hydro: function timerfd_drain(tfd: i32): u64
+contract timerfd_drain
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg4, abi.t0, abi.syscall_clobbers, flags
+    stack_max 32
+    stack_net 0
+end
+
 region text
     align 4
 
@@ -186,6 +213,92 @@ region text
                     result = sec
                 else
                     result = 0
+                end
+            end
+            ret
+        end
+
+    // timerfd_create(clockid, flags) -> tfd >= 0 or -errno
+    timerfd_create:
+        do
+            sys_trap sys.SYS_TIMERFD_CREATE
+            ret
+        end
+
+    // timerfd_settime_ns(tfd, initial_ns, interval_ns) -> 0 or -errno
+    // Arms or disarms tfd using relative nanosecond durations split into a 32-byte stack itimerspec.
+    timerfd_settime_ns:
+        do
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+            let saved_tfd @ abi.arg4, saved_init @ abi.arg5
+            let divisor @ abi.t0, rem @ abi.t1
+            let res @ abi.ret0
+
+            frame locals(its: sys.Itimerspec), align 16
+                saved_tfd = a0
+                saved_init = a1
+                movi @divisor, 1000000000
+
+                // Split interval_ns (a2) into it_interval_sec, it_interval_nsec
+                if_arch aarch64
+                    udiv @res, @a2, @divisor
+                    msub @rem, @res, @divisor, @a2
+                elseif_arch x86
+                    mov rax, @a2
+                    xor edx, edx
+                    div @divisor
+                    mov @rem, rdx
+                end
+                mem64[stack + frame.its + sys.Itimerspec.it_interval_sec] = res
+                mem64[stack + frame.its + sys.Itimerspec.it_interval_nsec] = rem
+
+                // Split initial_ns (saved_init) into it_value_sec, it_value_nsec
+                if_arch aarch64
+                    udiv @res, @saved_init, @divisor
+                    msub @rem, @res, @divisor, @saved_init
+                elseif_arch x86
+                    mov rax, @saved_init
+                    xor edx, edx
+                    div @divisor
+                    mov @rem, rdx
+                end
+                mem64[stack + frame.its + sys.Itimerspec.it_value_sec] = res
+                mem64[stack + frame.its + sys.Itimerspec.it_value_nsec] = rem
+
+                // SYS_TIMERFD_SETTIME(tfd, flags=0, &its, old_value=NULL)
+                a0 = saved_tfd
+                a1 = 0
+                addr_stack @a2, frame.its
+                if_arch x86
+                    xor r10d, r10d
+                elseif_arch aarch64
+                    mov @a3, 0
+                end
+                sys_trap sys.SYS_TIMERFD_SETTIME
+            end
+            ret
+        end
+
+    // timerfd_drain(tfd) -> expiration count if read == 8, else 0 (e.g. -EAGAIN)
+    timerfd_drain:
+        do
+            let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+            let saved_tfd @ abi.arg4, neg_eintr @ abi.t0
+            let res @ abi.ret0
+
+            frame locals(cnt: u64), align 16
+                saved_tfd = a0
+                neg_eintr = -sys.EINTR
+                repeat
+                    a0 = saved_tfd
+                    addr_stack @a1, frame.cnt
+                    a2 = 8
+                    sys_trap sys.SYS_READ
+                until res ~= neg_eintr
+                if res == 8 then
+                    res = mem64[stack + frame.cnt]
+                else
+                    res = 0
                 end
             end
             ret

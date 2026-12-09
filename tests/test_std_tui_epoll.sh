@@ -31,8 +31,9 @@ if grep -rnE '(os/linux|abi/linux|sys_trap|syscall|\bsvc\b)' std/tui/ansi.asm; t
 fi
 echo "PASS: 0 bytes on import (aapcs64 & sysv_x64) and Layer 1 freestanding boundary verified."
 
-echo "=== 2. Dual-Target Contract Verification (sysv_x64, aapcs64) ==="
+echo "=== 2. Dual-Target Contract & Pin-Safety Verification (sysv_x64, aapcs64) ==="
 cat > "$TMP/check_both.asm" <<'EOF'
+pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/tui/ansi.asm" as ansi
 import "std/os/epoll_linux.asm" as ep
 
@@ -693,6 +694,146 @@ end
                 a0 = 61
                 invoke fail_exit
             end
+
+            // ================================================================
+            // Timerfd + Epoll Tests
+            // ================================================================
+
+            // Create non-blocking close-on-exec monotonic timerfd
+            a0 = lsys.CLOCK_MONOTONIC
+            movi @a1, lsys.TFD_NONBLOCK | lsys.TFD_CLOEXEC
+            invoke ep.timerfd_create
+            if r0 <s 0 then
+                a0 = 70
+                invoke fail_exit
+            end
+            rfd = r0                        // tfd
+
+            // Unarmed non-blocking drain must return 0 (EAGAIN)
+            a0 = rfd
+            invoke ep.timerfd_drain
+            if r0 ~= 0 then
+                a0 = 71
+                invoke fail_exit
+            end
+
+            // Create epoll fd and register tfd with EPOLLIN and tag 0xCAFEBABE12345678
+            movi @a0, lsys.EPOLL_CLOEXEC
+            invoke ep.create
+            if r0 <s 0 then
+                a0 = 72
+                invoke fail_exit
+            end
+            epfd = r0
+
+            a0 = epfd
+            a1 = lsys.EPOLL_CTL_ADD
+            a2 = rfd
+            a3 = lsys.EPOLLIN
+            movi @a4, 0xCAFEBABE12345678
+            invoke ep.ctl
+            if r0 ~= 0 then
+                a0 = 73
+                invoke fail_exit
+            end
+
+            // Arm 5ms one-shot timer (5_000_000 ns, interval 0)
+            a0 = rfd
+            movi @a1, 5000000
+            a2 = 0
+            invoke ep.timerfd_settime_ns
+            if r0 ~= 0 then
+                a0 = 74
+                invoke fail_exit
+            end
+
+            // epoll_wait must wake with EPOLLIN and exact tag 0xCAFEBABE12345678
+            a0 = epfd
+            a1 = evbuf
+            a2 = 4
+            a3 = 1000
+            invoke ep.wait
+            if r0 ~= 1 then
+                a0 = 75
+                invoke fail_exit
+            end
+            t0:32 = mem32[evbuf + ep.EvResult.events]
+            t0 &= lsys.EPOLLIN
+            if t0 == 0 then
+                a0 = 76
+                invoke fail_exit
+            end
+            t0 = mem64[evbuf + ep.EvResult.data]
+            movi @t1, 0xCAFEBABE12345678
+            if t0 ~= t1 then
+                a0 = 77
+                invoke fail_exit
+            end
+
+            // timerfd_drain must return >= 1
+            a0 = rfd
+            invoke ep.timerfd_drain
+            if r0 <u 1 then
+                a0 = 78
+                invoke fail_exit
+            end
+
+            // Subsequent non-blocking drain must return 0 (EAGAIN)
+            a0 = rfd
+            invoke ep.timerfd_drain
+            if r0 ~= 0 then
+                a0 = 79
+                invoke fail_exit
+            end
+
+            // Arm with 2ms initial + 1_500_000_000 ns (1.5s) interval to test sec >= 1 split, then disarm
+            a0 = rfd
+            movi @a1, 2000000
+            movi @a2, 1500000000
+            invoke ep.timerfd_settime_ns
+            if r0 ~= 0 then
+                a0 = 80
+                invoke fail_exit
+            end
+
+            a0 = epfd
+            a1 = evbuf
+            a2 = 4
+            a3 = 1000
+            invoke ep.wait
+            if r0 ~= 1 then
+                a0 = 81
+                invoke fail_exit
+            end
+
+            a0 = rfd
+            invoke ep.timerfd_drain
+            if r0 <u 1 then
+                a0 = 82
+                invoke fail_exit
+            end
+
+            // Disarm (0, 0) and verify drain returns 0
+            a0 = rfd
+            a1 = 0
+            a2 = 0
+            invoke ep.timerfd_settime_ns
+            if r0 ~= 0 then
+                a0 = 83
+                invoke fail_exit
+            end
+            a0 = rfd
+            invoke ep.timerfd_drain
+            if r0 ~= 0 then
+                a0 = 84
+                invoke fail_exit
+            end
+
+            // Close timerfd & epoll fd
+            a0 = rfd
+            invoke sys_close
+            a0 = epfd
+            invoke sys_close
 
             // All tests passed -> exit(0)
             a0 = 0
