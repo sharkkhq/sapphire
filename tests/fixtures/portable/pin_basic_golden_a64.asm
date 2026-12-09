@@ -2,7 +2,7 @@ pin_demo:
     ldr x0, [x28, 8]
     ldr w9, [x28]
     cbz x28, .done
-    add x0, x0, x0
+    add x0, x0, x1
     str w9, [x28, 16]
 .done:
     add x0, x0, x28

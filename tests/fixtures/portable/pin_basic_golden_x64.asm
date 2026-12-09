@@ -4,7 +4,7 @@ pin_demo:
     mov r10d, dword [r15]
     test r15, r15
     jz .done
-    add rax, rdi
+    add rax, rsi
     mov dword [r15 + 16], r10d
 .done:
     add rax, r15

@@ -2,7 +2,7 @@
 pin state @ sysv_x64:r15, aapcs64:x28
 
 contract pin_demo
-    inputs state, abi.arg0
+    inputs state, abi.arg1
     outputs abi.ret0
     clobbers abi.t0, flags
     stack_max 0
@@ -11,7 +11,7 @@ end
 
 pin_demo:
     do
-        let idx @ abi.arg0, tmp @ abi.t0, res @ abi.ret0
+        let idx @ abi.arg1, tmp @ abi.t0, res @ abi.ret0
         assert_distinct state, idx
         res = mem64[state + 8]
         tmp = mem32[state]
