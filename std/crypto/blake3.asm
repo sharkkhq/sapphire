@@ -186,10 +186,10 @@ compress:
         let ctr_in @ abi.arg3, flg_in @ abi.arg4, out_in @ abi.arg5
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
-        let mp @ abi.s0, vp @ abi.s1, rnd @ abi.s2, sp_sch @ abi.s3
-        let gidx @ abi.s4, gend @ abi.s5
+        let mp @ abi.s0, vp @ abi.s1, gend @ abi.s2, sp_sch @ abi.s3
+        let gidx @ abi.s4
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(v: u32[16], cv_p: u64, out_p: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v: u32[16], cv_p: u64, out_p: u64, rnd_v: u64), align 16
             mem64[stack + frame.cv_p] = cv_in
             mem64[stack + frame.out_p] = out_in
             mp = blk_in
@@ -239,8 +239,9 @@ compress:
                 lea @sp_sch, [rel b3_sched]
             end
 
-            rnd = 0
-            while rnd <u 7 do
+            t0 = 0
+            mem64[stack + frame.rnd_v] = t0
+            while t0 <u 7 do
                 while gidx <u gend do
                     t1 = mem8[gidx + 0]
                     t1 <<= 2
@@ -273,7 +274,9 @@ compress:
                     sp_sch += 2
                 end
                 gidx -= 32
-                rnd += 1
+                t0 = mem64[stack + frame.rnd_v]
+                t0 += 1
+                mem64[stack + frame.rnd_v] = t0
             end
 
             // Output 16 u32s: out[i] = v[i] ^ v[i+8], out[i+8] = v[i+8] ^ cv[i]
@@ -797,7 +800,7 @@ b3_transpose8x8_avx2:
 // Compresses 8 contiguous 1,024-byte chunks (8,192 bytes) in 8-way AVX2 lockstep!
 align 16
 hash8_chunks_avx2:
-    frame save rbx, r12, r13, r14, r15, locals(cv_v: u32[64], m_v: u32[128], sv: u32[32], ctr_lo: u32[8], ctr_hi: u32[8], out_p: u64, in_p: u64), align 16
+    frame save rbx, r12, r13, r14, locals(cv_v: u32[64], m_v: u32[128], sv: u32[32], ctr_lo: u32[8], ctr_hi: u32[8], out_p: u64, in_p: u64), align 16
         mov [rsp + frame.in_p], rdi
         mov [rsp + frame.out_p], rdx
 
@@ -893,9 +896,9 @@ hash8_chunks_avx2:
         lea r12, [rsp + frame.m_v]
         lea r13, [rsp + frame.sv]
         lea r14, [rel b3_sched]
-        xor r15d, r15d
+        xor edx, edx
     .rnd_lp:
-        mov eax, r15d
+        mov eax, edx
         shl eax, 4
         lea rcx, [r14 + rax]                // s = &b3_sched[r*16]
 
@@ -1106,8 +1109,8 @@ hash8_chunks_avx2:
         vpxor ymm4, ymm4, ymm13
         vmovdqu ymmword [r13 + 64], ymm12
 
-        add r15d, 1
-        cmp r15d, 7
+        add edx, 1
+        cmp edx, 7
         jb .rnd_lp
 
         // Update cv_v[0..7] = v[0..7] ^ v[8..15]
@@ -1146,7 +1149,7 @@ hash8_chunks_avx2:
 // Uses 8-chunk lockstep AVX2 compression whenever chunk-aligned and strictly > 8192 bytes remain!
 align 16
 update_avx2:
-    frame save rbx, r12, r13, r14, r15, locals(cvs8: u32[64], new_cv: u32[8], pblk: u8[64], out16: u32[16], ci: u32, pad0: u32), align 16
+    frame save rbx, r12, r13, r14, locals(cvs8: u32[64], new_cv: u32[8], pblk: u8[64], out16: u32[16], ci: u32, pad0: u32), align 16
         mov rbx, rdi
         mov r12, rsi
         mov r13, rdx
@@ -1200,11 +1203,11 @@ update_avx2:
         sub eax, 1
         mov [rbx + Blake3Ctx.cv_stack_n], al
         shl eax, 5
-        lea r15, [rbx + Blake3Ctx.cv_stack]
-        add r15, rax
+        lea r8, [rbx + Blake3Ctx.cv_stack]
+        add r8, rax
         xor ecx, ecx
     .fc_pb:
-        mov eax, [r15 + rcx * 4]
+        mov eax, [r8 + rcx * 4]
         mov [rsp + frame.pblk + rcx * 4], eax
         mov eax, [rsp + frame.new_cv + rcx * 4]
         mov [rsp + frame.pblk + 32 + rcx * 4], eax
@@ -1234,12 +1237,12 @@ update_avx2:
         add edx, 1
         mov [rbx + Blake3Ctx.cv_stack_n], dl
         shl eax, 5
-        lea r15, [rbx + Blake3Ctx.cv_stack]
-        add r15, rax
+        lea r8, [rbx + Blake3Ctx.cv_stack]
+        add r8, rax
         xor ecx, ecx
     .fc_st:
         mov eax, [rsp + frame.new_cv + rcx * 4]
-        mov [r15 + rcx * 4], eax
+        mov [r8 + rcx * 4], eax
         add ecx, 1
         cmp ecx, 8
         jb .fc_st
@@ -1295,11 +1298,11 @@ update_avx2:
         sub eax, 1
         mov [rbx + Blake3Ctx.cv_stack_n], al
         shl eax, 5
-        lea r15, [rbx + Blake3Ctx.cv_stack]
-        add r15, rax
+        lea r8, [rbx + Blake3Ctx.cv_stack]
+        add r8, rax
         xor ecx, ecx
     .ci_pb:
-        mov eax, [r15 + rcx * 4]
+        mov eax, [r8 + rcx * 4]
         mov [rsp + frame.pblk + rcx * 4], eax
         mov eax, [rsp + frame.new_cv + rcx * 4]
         mov [rsp + frame.pblk + 32 + rcx * 4], eax
@@ -1329,12 +1332,12 @@ update_avx2:
         add edx, 1
         mov [rbx + Blake3Ctx.cv_stack_n], dl
         shl eax, 5
-        lea r15, [rbx + Blake3Ctx.cv_stack]
-        add r15, rax
+        lea r8, [rbx + Blake3Ctx.cv_stack]
+        add r8, rax
         xor ecx, ecx
     .ci_st:
         mov eax, [rsp + frame.new_cv + rcx * 4]
-        mov [r15 + rcx * 4], eax
+        mov [r8 + rcx * 4], eax
         add ecx, 1
         cmp ecx, 8
         jb .ci_st

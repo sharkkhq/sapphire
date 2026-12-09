@@ -372,7 +372,7 @@ _ff_core:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
-        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4, sv5 @ abi.s5
+        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
         let r0 @ abi.ret0, r1 @ abi.ret1
 
         // Zero-extend prec:32 and validate prec <= 15
@@ -383,7 +383,7 @@ _ff_core:
             ret
         end
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dst_p: u64, cap_v: u64, prec_v: u64, sign_v: u64, ffix_v: u64, int_v: u64, frac_v: u64, p10_v: u64, e10_v: u64, scratch: u8[48]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_p: u64, cap_v: u64, prec_v: u64, sign_v: u64, ffix_v: u64, int_v: u64, frac_v: u64, p10_v: u64, e10_v: u64, scratch: u8[48]), align 16
             mem64[stack + frame.dst_p] = a1
             mem64[stack + frame.cap_v] = a2
             mem64[stack + frame.prec_v] = a3
@@ -494,12 +494,12 @@ _ff_core:
                         t0 = '.'
                         mem8[a1 + sv4] = t0
                         sv4 += 1
-                        sv5 = 0
+                        t1 = 0
                         t0 = '0'
-                        while sv5 <u a3 do
+                        while t1 <u a3 do
                             mem8[a1 + sv4] = t0
                             sv4 += 1
-                            sv5 += 1
+                            t1 += 1
                         end
                     end
                     r0 = sv4
@@ -507,15 +507,15 @@ _ff_core:
                 end
             else
                 // ---- Finite nonzero ----
-                // Normalize (m @ sv4, e2 @ sv5) with bit63(m) == 1
+                // Normalize (m @ sv4, e2 @ sv0) with bit63(m) == 1
                 if sv1 == 0 then
                     sv4 = sv2
-                    sv5 = -1074
+                    sv0 = -1074
                     t0 = sv4
                     t0 >>= 63
                     while t0 == 0 do
                         sv4 <<= 1
-                        sv5 -= 1
+                        sv0 -= 1
                         t0 = sv4
                         t0 >>= 63
                     end
@@ -523,8 +523,8 @@ _ff_core:
                     movi @sv4, FF_IMP_BIT
                     sv4 |= sv2
                     sv4 <<= 11
-                    sv5 = sv1
-                    sv5 -= 1086
+                    sv0 = sv1
+                    sv0 -= 1086
                 end
 
                 // Compute p10 = 10^prec into p10_v
@@ -556,11 +556,11 @@ _ff_core:
 
                 if sv1 == 0 then
                     // ---- Fixed decimal path ----
-                    // Split into int_part and normalized fractional (sv4, sv5)
+                    // Split into int_part and normalized fractional (sv4, sv0)
                     t0 = -63
-                    if sv5 >=s t0 then
+                    if sv0 >=s t0 then
                         // |x| >= 1.0: sh = -e2 (14..63)
-                        a3 = sv5
+                        a3 = sv0
                         a3 = -a3
                         if_arch aarch64
                             lsr @t0, @sv4, @a3
@@ -581,12 +581,12 @@ _ff_core:
                         end
 
                         if sv4 ~= 0 then
-                            sv5 = -64
+                            sv0 = -64
                             t0 = sv4
                             t0 >>= 63
                             while t0 == 0 do
                                 sv4 <<= 1
-                                sv5 -= 1
+                                sv0 -= 1
                                 t0 = sv4
                                 t0 >>= 63
                             end
@@ -596,7 +596,7 @@ _ff_core:
                         mem64[stack + frame.int_v] = t0
                     end
 
-                    // Scale fractional part (sv4, sv5) by 10^prec and round
+                    // Scale fractional part (sv4, sv0) by 10^prec and round
                     if sv4 == 0 then
                         t0 = 0
                         mem64[stack + frame.frac_v] = t0
@@ -604,16 +604,16 @@ _ff_core:
                         sv2 = mem64[stack + frame.prec_v]
                         while sv2 >u 0 do
                             a0 = sv4
-                            a1 = sv5
+                            a1 = sv0
                             movi @a2, FF_TEN_M
                             a3 = FF_TEN_E
                             invoke _ff_mul128_norm
                             sv4 = r0
-                            sv5 = r1
+                            sv0 = r1
                             sv2 -= 1
                         end
                         a0 = sv4
-                        a1 = sv5
+                        a1 = sv0
                         invoke _ff_norm_to_u64_round
                         t0 = r0
                         t1 = mem64[stack + frame.p10_v]
@@ -640,11 +640,11 @@ _ff_core:
 
                     // Integer digits (reversed into scratch[32..48], then copied)
                     sv4 = mem64[stack + frame.int_v]
-                    sv5 = 48
+                    sv1 = 48
                     if sv4 == 0 then
-                        sv5 -= 1
+                        sv1 -= 1
                         t0 = '0'
-                        mem8[sv0 + sv5] = t0
+                        mem8[sv0 + sv1] = t0
                     else
                         while sv4 ~= 0 do
                             a0 = sv4
@@ -653,15 +653,15 @@ _ff_core:
                             sv4 = r0
                             t0 = r1
                             t0 += '0'
-                            sv5 -= 1
-                            mem8[sv0 + sv5] = t0
+                            sv1 -= 1
+                            mem8[sv0 + sv1] = t0
                         end
                     end
-                    while sv5 <u 48 do
-                        t0 = mem8[sv0 + sv5]
+                    while sv1 <u 48 do
+                        t0 = mem8[sv0 + sv1]
                         mem8[sv0 + sv2] = t0
                         sv2 += 1
-                        sv5 += 1
+                        sv1 += 1
                     end
 
                     // Fractional digits if prec > 0
@@ -671,9 +671,9 @@ _ff_core:
                         mem8[sv0 + sv2] = t0
                         sv2 += 1
                         sv4 = mem64[stack + frame.frac_v]
-                        sv5 = sv2
-                        sv5 += sv3
-                        sv2 = sv5
+                        sv1 = sv2
+                        sv1 += sv3
+                        sv2 = sv1
                         while sv3 >u 0 do
                             a0 = sv4
                             a1 = 10
@@ -681,43 +681,43 @@ _ff_core:
                             sv4 = r0
                             t0 = r1
                             t0 += '0'
-                            sv5 -= 1
-                            mem8[sv0 + sv5] = t0
+                            sv1 -= 1
+                            mem8[sv0 + sv1] = t0
                             sv3 -= 1
                         end
                     end
                 else
                     // ---- Scientific notation path ----
-                    // Bring (sv4, sv5) into [1.0, 10.0), tracking e10 in sv3
+                    // Bring (sv4, sv0) into [1.0, 10.0), tracking e10 in sv3
                     sv3 = 0
                     // Loop while >= 10.0: (e2 > -60) || (e2 == -60 && m >= FF_TEN_M)
                     movi @sv2, FF_TEN_M
-                    sv0 = -60
-                    while sv5 >=s sv0 do
-                        if sv5 == sv0 then
+                    sv1 = -60
+                    while sv0 >=s sv1 do
+                        if sv0 == sv1 then
                             if sv4 <u sv2 then
                                 break
                             end
                         end
                         a0 = sv4
-                        a1 = sv5
+                        a1 = sv0
                         movi @a2, FF_INV10_M
                         a3 = FF_INV10_E
                         invoke _ff_mul128_norm
                         sv4 = r0
-                        sv5 = r1
+                        sv0 = r1
                         sv3 += 1
                     end
                     // Loop while < 1.0: e2 < -63
-                    sv0 = -63
-                    while sv5 <s sv0 do
+                    sv1 = -63
+                    while sv0 <s sv1 do
                         a0 = sv4
-                        a1 = sv5
+                        a1 = sv0
                         movi @a2, FF_TEN_M
                         a3 = FF_TEN_E
                         invoke _ff_mul128_norm
                         sv4 = r0
-                        sv5 = r1
+                        sv0 = r1
                         sv3 -= 1
                     end
                     mem64[stack + frame.e10_v] = sv3
@@ -726,18 +726,18 @@ _ff_core:
                     sv2 = mem64[stack + frame.prec_v]
                     while sv2 >u 0 do
                         a0 = sv4
-                        a1 = sv5
+                        a1 = sv0
                         movi @a2, FF_TEN_M
                         a3 = FF_TEN_E
                         invoke _ff_mul128_norm
                         sv4 = r0
-                        sv5 = r1
+                        sv0 = r1
                         sv2 -= 1
                     end
 
                     // Round to integer val
                     a0 = sv4
-                    a1 = sv5
+                    a1 = sv0
                     invoke _ff_norm_to_u64_round
                     sv4 = r0
 
@@ -787,9 +787,9 @@ _ff_core:
                         mem8[sv0 + sv2] = t0
                         sv2 += 1
                         sv4 = mem64[stack + frame.frac_v]
-                        sv5 = sv2
-                        sv5 += sv3
-                        sv2 = sv5
+                        sv1 = sv2
+                        sv1 += sv3
+                        sv2 = sv1
                         while sv3 >u 0 do
                             a0 = sv4
                             a1 = 10
@@ -797,8 +797,8 @@ _ff_core:
                             sv4 = r0
                             t0 = r1
                             t0 += '0'
-                            sv5 -= 1
-                            mem8[sv0 + sv5] = t0
+                            sv1 -= 1
+                            mem8[sv0 + sv1] = t0
                             sv3 -= 1
                         end
                     end
@@ -995,10 +995,10 @@ _ff_ryu_pow5_table:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
-        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4, sv5 @ abi.s5
+        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
         let r0 @ abi.ret0, r1 @ abi.ret1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             sv0 = a0 // idx
             sv1 = a1 // is_inv
 
@@ -1016,7 +1016,7 @@ _ff_ryu_pow5_table:
                 t0 <<= 4
                 a0 += t0
                 sv4 = mem64[a0]
-                sv5 = mem64[a0 + 8]
+                sv1 = mem64[a0 + 8]
                 if sv3 ~= 0 then
                     // sh = pow5bits(idx) - pow5bits(base * 26)
                     movi @t1, 1217359
@@ -1036,10 +1036,10 @@ _ff_ryu_pow5_table:
                     t0 <<= 3
                     a2 = mem64[a2 + t0]
                     a0 = sv4
-                    a1 = sv5
+                    a1 = sv1
                     invoke _ff_ryu_mul128_shr
                     sv4 = r0
-                    sv5 = r1
+                    sv1 = r1
                 end
                 addr.near @a0, _ff_ryu_split_off
             else
@@ -1050,14 +1050,14 @@ _ff_ryu_pow5_table:
                     t0 <<= 4
                     a0 += t0
                     sv4 = mem64[a0]
-                    sv5 = mem64[a0 + 8]
+                    sv1 = mem64[a0 + 8]
                 else
                     t0 = sv2
                     t0 += 1
                     t0 <<= 4
                     a0 += t0
                     sv4 = mem64[a0]
-                    sv5 = mem64[a0 + 8]
+                    sv1 = mem64[a0 + 8]
                     // sh = pow5bits((base + 1) * 26) - pow5bits(idx)
                     t0 = sv2
                     t0 += 1
@@ -1078,10 +1078,10 @@ _ff_ryu_pow5_table:
                     t0 <<= 3
                     a2 = mem64[a2 + t0]
                     a0 = sv4
-                    a1 = sv5
+                    a1 = sv1
                     invoke _ff_ryu_mul128_shr
                     sv4 = r0
-                    sv5 = r1
+                    sv1 = r1
                 end
                 addr.near @a0, _ff_ryu_inv_off
             end
@@ -1101,11 +1101,11 @@ _ff_ryu_pow5_table:
             t0 &= 3
             sv4 += t0
             if sv4 <u t0 then
-                sv5 += 1
+                sv1 += 1
             end
 
             r0 = sv4
-            r1 = sv5
+            r1 = sv1
         end
         ret
     end
@@ -1146,10 +1146,10 @@ _ff_ryu_d2d:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
-        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4, sv5 @ abi.s5
+        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
         let r0 @ abi.ret0, r1 @ abi.ret1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(mv_v: u64, mp_v: u64, mm_v: u64, e10_v: u64, sh_v: u64, mlo_v: u64, mhi_v: u64, vr_v: u64, vp_v: u64, vm_v: u64, vrz_v: u64, vmz_v: u64, acc_v: u64, mms_v: u64, rem_v: u64, lrd_v: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mv_v: u64, mp_v: u64, mm_v: u64, e10_v: u64, sh_v: u64, mlo_v: u64, mhi_v: u64, vr_v: u64, vp_v: u64, vm_v: u64, vrz_v: u64, vmz_v: u64, acc_v: u64, mms_v: u64, rem_v: u64, lrd_v: u64, vpd_v: u64), align 16
             // mv = 4 * m2, mp = mv + 2, mm = mv - 1 - mm_shift
             sv0 = a0
             sv0 <<= 2
@@ -1361,16 +1361,17 @@ _ff_ryu_d2d:
                     a0 = sv1
                     a1 = 10
                     invoke _ff_divrem_u64
-                    sv5 = r0 // vpDiv10
+                    mem64[stack + frame.vpd_v] = r0 // vpDiv10
                     a0 = sv2
                     a1 = 10
                     invoke _ff_divrem_u64
                     // r0 = vmDiv10, r1 = vmMod10
-                    if sv5 <=u r0 then
+                    t0 = mem64[stack + frame.vpd_v]
+                    if t0 <=u r0 then
                         break
                     end
                     sv2 = r0 // vm = vmDiv10
-                    sv1 = sv5 // vp = vpDiv10
+                    sv1 = t0 // vp = vpDiv10
                     if r1 ~= 0 then
                         t0 = 0
                         mem64[stack + frame.vmz_v] = t0
@@ -1449,14 +1450,15 @@ _ff_ryu_d2d:
                     a0 = sv1
                     a1 = 10
                     invoke _ff_divrem_u64
-                    sv5 = r0 // vpDiv10
+                    mem64[stack + frame.vpd_v] = r0 // vpDiv10
                     a0 = sv2
                     a1 = 10
                     invoke _ff_divrem_u64
-                    if sv5 <=u r0 then
+                    t0 = mem64[stack + frame.vpd_v]
+                    if t0 <=u r0 then
                         break
                     end
-                    sv1 = sv5
+                    sv1 = t0
                     sv2 = r0
                     a0 = sv0
                     a1 = 10
@@ -1504,10 +1506,10 @@ _ff_fmt_shortest_dec:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
-        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4, sv5 @ abi.s5
+        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
         let r0 @ abi.ret0, r1 @ abi.ret1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(sign_v: u64, exp10_v: u64, dst_v: u64, cap_v: u64, n_v: u64, k_v: u64, digs: u8[24], scratch: u8[32]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sign_v: u64, exp10_v: u64, dst_v: u64, cap_v: u64, n_v: u64, k_v: u64, digs: u8[24], scratch: u8[32]), align 16
             mem64[stack + frame.sign_v] = a0
             mem64[stack + frame.dst_v] = a1
             mem64[stack + frame.cap_v] = a2
@@ -1544,18 +1546,18 @@ _ff_fmt_shortest_dec:
             sv4 -= 1
             mem64[stack + frame.k_v] = sv4
 
-            // Compute len_fix @ sv0
+            // Compute len_fix @ a0
             t0 = mem64[stack + frame.exp10_v]
             if t0 >=s 0 then
-                sv0 = sv3
-                sv0 += t0
+                a0 = sv3
+                a0 += t0
             elseif sv4 >=s 0 then
-                sv0 = sv3
-                sv0 += 1
+                a0 = sv3
+                a0 += 1
             else
-                sv0 = sv3
-                sv0 += 1
-                sv0 -= sv4
+                a0 = sv3
+                a0 += 1
+                a0 -= sv4
             end
 
             // Compute len_sci @ sv2 = n + (n > 1 ? 1 : 0) + 1 + (k < 0 ? 1 : 0) + digits(|k|)
@@ -1577,78 +1579,78 @@ _ff_fmt_shortest_dec:
                 sv2 += 1
             end
 
-            // Format into scratch @ sv5, cursor @ sv3
-            addr_stack @sv5, frame.scratch
+            // Format into scratch @ sv0, cursor @ sv3
+            addr_stack @sv0, frame.scratch
             sv3 = 0
             t0 = mem64[stack + frame.sign_v]
             if t0 ~= 0 then
                 t1 = '-'
-                mem8[sv5 + sv3] = t1
+                mem8[sv0 + sv3] = t1
                 sv3 += 1
             end
 
-            if sv0 <=u sv2 then
+            if a0 <=u sv2 then
                 // Fixed notation
-                sv0 = mem64[stack + frame.exp10_v]
+                a0 = mem64[stack + frame.exp10_v]
                 sv2 = mem64[stack + frame.n_v]
-                if sv0 >=s 0 then
+                if a0 >=s 0 then
                     // digits[0..n) + '0' * exp10
                     sv4 = 0
                     while sv4 <u sv2 do
                         t0 = mem8[sv1 + sv4]
-                        mem8[sv5 + sv3] = t0
+                        mem8[sv0 + sv3] = t0
                         sv3 += 1
                         sv4 += 1
                     end
                     t0 = '0'
                     sv4 = 0
-                    while sv4 <u sv0 do
-                        mem8[sv5 + sv3] = t0
+                    while sv4 <u a0 do
+                        mem8[sv0 + sv3] = t0
                         sv3 += 1
                         sv4 += 1
                     end
                 else
-                    sv0 = mem64[stack + frame.k_v]
-                    if sv0 >=s 0 then
+                    a0 = mem64[stack + frame.k_v]
+                    if a0 >=s 0 then
                         // digits[0..k+1) + '.' + digits[k+1..n)
-                        sv0 += 1
+                        a0 += 1
                         sv4 = 0
-                        while sv4 <u sv0 do
+                        while sv4 <u a0 do
                             t0 = mem8[sv1 + sv4]
-                            mem8[sv5 + sv3] = t0
+                            mem8[sv0 + sv3] = t0
                             sv3 += 1
                             sv4 += 1
                         end
                         t0 = '.'
-                        mem8[sv5 + sv3] = t0
+                        mem8[sv0 + sv3] = t0
                         sv3 += 1
                         while sv4 <u sv2 do
                             t0 = mem8[sv1 + sv4]
-                            mem8[sv5 + sv3] = t0
+                            mem8[sv0 + sv3] = t0
                             sv3 += 1
                             sv4 += 1
                         end
                     else
                         // "0." + '0' * (-k - 1) + digits[0..n)
                         t0 = '0'
-                        mem8[sv5 + sv3] = t0
+                        mem8[sv0 + sv3] = t0
                         sv3 += 1
                         t0 = '.'
-                        mem8[sv5 + sv3] = t0
+                        mem8[sv0 + sv3] = t0
                         sv3 += 1
-                        sv0 = -sv0
-                        sv0 -= 1
+                        a0 = -a0
+                        a0 -= 1
                         t0 = '0'
                         sv4 = 0
-                        while sv4 <u sv0 do
-                            mem8[sv5 + sv3] = t0
+                        while sv4 <u a0 do
+                            mem8[sv0 + sv3] = t0
                             sv3 += 1
                             sv4 += 1
                         end
                         sv4 = 0
                         while sv4 <u sv2 do
                             t0 = mem8[sv1 + sv4]
-                            mem8[sv5 + sv3] = t0
+                            mem8[sv0 + sv3] = t0
                             sv3 += 1
                             sv4 += 1
                         end
@@ -1658,27 +1660,27 @@ _ff_fmt_shortest_dec:
                 // Scientific notation: d[0] + ('.' + d[1..n) if n > 1) + 'e' + ('-' if k < 0) + |k|
                 sv2 = mem64[stack + frame.n_v]
                 t0 = mem8[sv1]
-                mem8[sv5 + sv3] = t0
+                mem8[sv0 + sv3] = t0
                 sv3 += 1
                 if sv2 >u 1 then
                     t0 = '.'
-                    mem8[sv5 + sv3] = t0
+                    mem8[sv0 + sv3] = t0
                     sv3 += 1
                     sv4 = 1
                     while sv4 <u sv2 do
                         t0 = mem8[sv1 + sv4]
-                        mem8[sv5 + sv3] = t0
+                        mem8[sv0 + sv3] = t0
                         sv3 += 1
                         sv4 += 1
                     end
                 end
                 t0 = 'e'
-                mem8[sv5 + sv3] = t0
+                mem8[sv0 + sv3] = t0
                 sv3 += 1
                 sv4 = mem64[stack + frame.k_v]
                 if sv4 <s 0 then
                     t0 = '-'
-                    mem8[sv5 + sv3] = t0
+                    mem8[sv0 + sv3] = t0
                     sv3 += 1
                     sv4 = -sv4
                 end
@@ -1688,7 +1690,7 @@ _ff_fmt_shortest_dec:
                     invoke _ff_divrem_u64
                     t0 = r0
                     t0 += '0'
-                    mem8[sv5 + sv3] = t0
+                    mem8[sv0 + sv3] = t0
                     sv3 += 1
                     sv4 = r1
                     a0 = sv4
@@ -1696,11 +1698,11 @@ _ff_fmt_shortest_dec:
                     invoke _ff_divrem_u64
                     t0 = r0
                     t0 += '0'
-                    mem8[sv5 + sv3] = t0
+                    mem8[sv0 + sv3] = t0
                     sv3 += 1
                     t0 = r1
                     t0 += '0'
-                    mem8[sv5 + sv3] = t0
+                    mem8[sv0 + sv3] = t0
                     sv3 += 1
                 elseif sv4 >=u 10 then
                     a0 = sv4
@@ -1708,16 +1710,16 @@ _ff_fmt_shortest_dec:
                     invoke _ff_divrem_u64
                     t0 = r0
                     t0 += '0'
-                    mem8[sv5 + sv3] = t0
+                    mem8[sv0 + sv3] = t0
                     sv3 += 1
                     t0 = r1
                     t0 += '0'
-                    mem8[sv5 + sv3] = t0
+                    mem8[sv0 + sv3] = t0
                     sv3 += 1
                 else
                     t0 = sv4
                     t0 += '0'
-                    mem8[sv5 + sv3] = t0
+                    mem8[sv0 + sv3] = t0
                     sv3 += 1
                 end
             end
@@ -1731,7 +1733,7 @@ _ff_fmt_shortest_dec:
             else
                 sv4 = 0
                 while sv4 <u sv3 do
-                    t0 = mem8[sv5 + sv4]
+                    t0 = mem8[sv0 + sv4]
                     mem8[a3 + sv4] = t0
                     sv4 += 1
                 end

@@ -247,15 +247,15 @@ fill_rect:
 // draw_char(rdi=u32* fb, esi=stride_px, edx=x, ecx=y, r8d=ascii, r9=color|(scale<<32)) -> eax=next_x
 align 16
 draw_char:
-    frame save rbx, r12, r13, r14, r15, align 16
-        mov r15, r9
-        shr r15, 32                 // scale: 0 or 1 -> 1x, >=2 -> 2x
+    frame save rbx, rbp, r12, r13, r14, align 16
+        mov rbp, r9
+        shr rbp, 32                 // scale: 0 or 1 -> 1x, >=2 -> 2x
         mov eax, 1
-        cmp r15d, 2
+        cmp ebp, 2
         jb .sc_ok
         mov eax, 2
     .sc_ok:
-        mov r15d, eax               // scale in {1, 2}
+        mov ebp, eax               // scale in {1, 2}
 
         // Fold lowercase 'a'..'z' -> 'A'..'Z'
         cmp r8d, 'a'
@@ -288,7 +288,7 @@ draw_char:
         pop rcx
         test eax, 1
         jz .nx_x
-        cmp r15d, 2
+        cmp ebp, 2
         je .draw_2x
         // 1x pixel
         lea eax, [ecx + r11d]
@@ -321,7 +321,7 @@ draw_char:
         jb .ry
 
         // next_x = x + 6 * scale
-        imul eax, r15d, 6
+        imul eax, ebp, 6
         add eax, edx
     end
     ret
@@ -330,15 +330,15 @@ draw_char:
 // Stops cleanly if x + 12 >= stride_px.
 align 16
 draw_string:
-    frame save rbx, r12, r13, r14, r15, align 16
+    frame save rbx, rbp, r12, r13, r14, align 16
         mov rbx, rdi                // fb
         mov r12d, esi               // stride_px
         mov r13d, edx               // cur_x
         mov r14d, ecx               // y
-        mov r15, r8                 // cstr
+        mov rbp, r8                 // cstr
         push r9                     // save color_scale
     .lp:
-        movzx r8d, byte [r15]
+        movzx r8d, byte [rbp]
         test r8d, r8d
         jz .done
         lea eax, [r13d + 12]
@@ -351,7 +351,7 @@ draw_string:
         mov r9, [rsp]
         call draw_char
         mov r13d, eax
-        add r15, 1
+        add rbp, 1
         jmp .lp
     .done:
         pop r9
@@ -362,12 +362,12 @@ draw_string:
 // draw_u64(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=val, r9=color|(scale<<32)) -> eax=next_x
 align 16
 draw_u64:
-    frame save rbx, r12, r13, r14, r15, locals(b0: u64, b1: u64, b2: u64, b3: u64), align 16
+    frame save rbx, rbp, r12, r13, r14, locals(b0: u64, b1: u64, b2: u64, b3: u64), align 16
         mov rbx, rdi
         mov r12d, esi
         mov r13d, edx
         mov r14d, ecx
-        mov r15, r9
+        mov rbp, r9
 
         // Format decimal digits into stack buffer [b0..b3+7], NUL-terminated
         lea rdi, [rsp + frame.b0 + 31]
@@ -393,7 +393,7 @@ draw_u64:
         mov esi, r12d
         mov edx, r13d
         mov ecx, r14d
-        mov r9, r15
+        mov r9, rbp
         call draw_string
     end
     ret
@@ -402,12 +402,12 @@ draw_u64:
 // Formats tenths as "<whole>.<frac>" (e.g. 2569 -> "256.9")
 align 16
 draw_fixed1:
-    frame save rbx, r12, r13, r14, r15, locals(b0: u64, b1: u64, b2: u64, b3: u64), align 16
+    frame save rbx, rbp, r12, r13, r14, locals(b0: u64, b1: u64, b2: u64, b3: u64), align 16
         mov rbx, rdi
         mov r12d, esi
         mov r13d, edx
         mov r14d, ecx
-        mov r15, r9
+        mov rbp, r9
 
         lea rdi, [rsp + frame.b0 + 31]
         mov byte [rdi], 0
@@ -439,7 +439,7 @@ draw_fixed1:
         mov esi, r12d
         mov edx, r13d
         mov ecx, r14d
-        mov r9, r15
+        mov r9, rbp
         call draw_string
     end
     ret
