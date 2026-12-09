@@ -9,14 +9,22 @@
 
 import "math_f64.asm" as mf
 
-if_arch x86
-	bits 64
-end
+// ---- Constants (IEEE-754 f64 bit patterns) ----
+ZERO     = 0x0000000000000000
+HALF     = 0x3FE0000000000000
+ONE      = 0x3FF0000000000000
+NEG_ONE  = 0xBFF0000000000000
+TWO      = 0x4000000000000000
+PI       = 0x400921FB54442D18
+TAU      = 0x401921FB54442D18
+POS_INF  = 0x7FF0000000000000
+NEG_INF  = 0xFFF0000000000000
+ABS_MASK = 0x7FFFFFFFFFFFFFFF
+SIGN_BIT = 0x8000000000000000
 
-// ---- Constants ----
-F64_SIGN_BIT    = 0x8000000000000000
-F64_EXP_INF_SH1 = 0xffe0000000000000    // (0x7ff << 52) << 1
-F64_TWO63       = 0x43e0000000000000    // 2^63 as f64
+// Internal constants
+_TWO63   = 0x43E0000000000000    // 2^63 as f64
+_TWO52   = 0x4330000000000000    // 2^52 as f64
 
 // ---- Contracts ----
 
@@ -103,6 +111,24 @@ contract max
 	stack_net 0
 end
 
+// hydro: function clamp(x: u64, lo: u64, hi: u64): u64
+contract clamp
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 32
+	stack_net 0
+end
+
+// hydro: function lerp(a: u64, b: u64, t: u64): u64
+contract lerp
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.farg0, abi.farg1, abi.farg2
+	stack_max 0
+	stack_net 0
+end
+
 // -- Comparisons & predicates --
 
 // hydro: function cmp_lt(a: u64, b: u64): bool
@@ -116,6 +142,24 @@ end
 
 // hydro: function cmp_le(a: u64, b: u64): bool
 contract cmp_le
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.farg0, abi.farg1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function cmp_gt(a: u64, b: u64): bool
+contract cmp_gt
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.farg0, abi.farg1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function cmp_ge(a: u64, b: u64): bool
+contract cmp_ge
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.farg0, abi.farg1, flags
@@ -165,7 +209,7 @@ end
 contract to_i64
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.farg0
+	clobbers  abi.farg0, flags
 	stack_max 0
 	stack_net 0
 end
@@ -232,6 +276,15 @@ contract trunc
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 16
+	stack_net 0
+end
+
+// hydro: function round(x: u64): u64
+contract round
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, abi.farg0, abi.farg1, abi.farg2, flags
+	stack_max 0
 	stack_net 0
 end
 
@@ -544,6 +597,47 @@ max:
 		ret
 	end
 
+// clamp(x, lo, hi) = min(max(x, lo), hi)
+align 16
+clamp:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let hi @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			hi = a2
+			invoke max
+			a0 := r0
+			a1 = hi
+			invoke min
+		end
+		ret
+	end
+
+// lerp(a, b, t) = a + (b - a) * t
+align 16
+lerp:
+	do
+		let a @ abi.arg0, b @ abi.arg1, t @ abi.arg2, r @ abi.ret0
+		if_arch aarch64
+			fmov d0, @a
+			fmov d1, @b
+			fmov d2, @t
+			fsub d1, d1, d0
+			fmul d1, d1, d2
+			fadd d0, d0, d1
+			fmov @r, d0
+		elseif_arch x86_64
+			movq xmm0, @a
+			movq xmm1, @b
+			movq xmm2, @t
+			subsd xmm1, xmm0
+			mulsd xmm1, xmm2
+			addsd xmm0, xmm1
+			movq @r, xmm0
+		end
+		ret
+	end
+
 // ---- Comparisons & predicates (NaN-safe per IEEE-754) ----
 
 align 16
@@ -579,6 +673,44 @@ cmp_le:
 			movq xmm1, @b
 			xor eax, eax
 			ucomisd xmm1, xmm0
+			setae al
+		end
+		ret
+	end
+
+align 16
+cmp_gt:
+	do
+		let a @ abi.arg0, b @ abi.arg1, r @ abi.ret0
+		if_arch aarch64
+			fmov d0, @a
+			fmov d1, @b
+			fcmp d0, d1
+			cset @r, gt
+		elseif_arch x86_64
+			movq xmm0, @a
+			movq xmm1, @b
+			xor eax, eax
+			ucomisd xmm0, xmm1
+			seta al
+		end
+		ret
+	end
+
+align 16
+cmp_ge:
+	do
+		let a @ abi.arg0, b @ abi.arg1, r @ abi.ret0
+		if_arch aarch64
+			fmov d0, @a
+			fmov d1, @b
+			fcmp d0, d1
+			cset @r, ge
+		elseif_arch x86_64
+			movq xmm0, @a
+			movq xmm1, @b
+			xor eax, eax
+			ucomisd xmm0, xmm1
 			setae al
 		end
 		ret
@@ -662,7 +794,12 @@ to_i64:
 			fcvtzs @r, d0
 		elseif_arch x86_64
 			movq xmm0, @x
+			ucomisd xmm0, xmm0
+			jp .ret_zero
 			cvttsd2si @r, xmm0
+			ret
+			.ret_zero:
+			xor @r:32, @r:32
 		end
 		ret
 	end
@@ -705,7 +842,7 @@ to_u64:
 			xorpd xmm1, xmm1
 			ucomisd xmm0, xmm1
 			jbe .ret_zero
-			mov @t0, F64_TWO63
+			mov @t0, _TWO63
 			movq xmm1, @t0
 			ucomisd xmm0, xmm1
 			jae .ge_2p63
@@ -714,7 +851,7 @@ to_u64:
 			.ge_2p63:
 			subsd xmm0, xmm1
 			cvttsd2si @r, xmm0
-			mov @t0, F64_SIGN_BIT
+			mov @t0, SIGN_BIT
 			xor @r, @t0
 			ret
 			.ret_zero:
@@ -807,6 +944,44 @@ trunc:
 				call mf.trunc_f64
 				movq @r, xmm0
 			end
+		end
+		ret
+	end
+
+// round(x): round half away from zero (standard C round), preserving -0.0 / Inf / NaN
+align 16
+round:
+	do
+		let a @ abi.arg0, r @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		if_arch aarch64
+			fmov d0, @a
+			frinta d0, d0
+			fmov @r, d0
+		elseif_arch x86_64
+			mov @r, @a
+			mov @t0, ABS_MASK
+			and @t0, @a
+			test @t0, @t0
+			jz .done
+			mov @t1, _TWO52
+			cmp @t0, @t1
+			jae .done
+			movq xmm0, @t0
+			cvttsd2si @t1, xmm0
+			cvtsi2sd xmm1, @t1
+			subsd xmm0, xmm1
+			mov @t0, HALF
+			movq xmm2, @t0
+			ucomisd xmm0, xmm2
+			jb .apply_sign
+			add @t1, 1
+			cvtsi2sd xmm1, @t1
+			.apply_sign:
+			movq @r, xmm1
+			mov @t0, SIGN_BIT
+			and @t0, @a
+			or @r, @t0
+			.done:
 		end
 		ret
 	end

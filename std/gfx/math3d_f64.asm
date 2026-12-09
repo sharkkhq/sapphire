@@ -25,10 +25,23 @@ struct Quat, layout=c
 end
 assert Quat.SIZE == 32
 
+struct Mat3, layout=c
+	m: f64[9]
+end
+assert Mat3.SIZE == 72
+
 struct Mat4, layout=c
 	m: f64[16]
 end
 assert Mat4.SIZE == 128
+
+struct DualQuat, layout=c
+	real: Quat
+	dual: Quat
+end
+assert DualQuat.SIZE == 64
+assert DualQuat.real == 0
+assert DualQuat.dual == 32
 
 // ---- Contracts ----
 
@@ -227,6 +240,64 @@ contract mat4_perspective
 	stack_net 0
 end
 
+// -- Mat3 --
+
+// hydro: function mat3_det(m: *const Mat3): u64
+contract mat3_det
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function mat3_inv(out: *Mat3, m: *const Mat3): bool
+contract mat3_inv
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 160
+	stack_net 0
+end
+
+// hydro: function mat3_mul(out: *Mat3, a: *const Mat3, b: *const Mat3)
+contract mat3_mul
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 160
+	stack_net 0
+end
+
+// hydro: function mat3_mul_vec3(out: *Vec3, m: *const Mat3, v: *const Vec3)
+contract mat3_mul_vec3
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 96
+	stack_net 0
+end
+
+// -- DualQuat --
+
+// hydro: function dualquat_from_rt(out: *DualQuat, rot: *const Quat, trans: *const Vec3)
+contract dualquat_from_rt
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 224
+	stack_net 0
+end
+
+// hydro: function dualquat_transform_point(out: *Vec3, dq: *const DualQuat, p: *const Vec3)
+contract dualquat_transform_point
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 352
+	stack_net 0
+end
+
 // ============================================================================
 // Implementation (pure portable `do ... end`, zero `if_arch`, pin-safe)
 // ============================================================================
@@ -236,6 +307,8 @@ region text, align=16
 align 8
 const_slerp_thresh:
 	qword 0x3feffbe76c8b4396            // 0.9995
+const_inv_eps:
+	qword 0x3d719799812dea11            // 1e-12
 
 	// ============================================================================
 	// Vec3
@@ -1527,6 +1600,501 @@ mat4_perspective:
 			a1 = mem64[stack + frame.nf]
 			invoke fb.div
 			mem64[pout + 112] = r0
+		end
+		ret
+	end
+
+// ============================================================================
+// Mat3 (column-major 3x3 f64, 72 bytes)
+// ============================================================================
+
+align 16
+mat3_det:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let pm @ abi.s0, acc @ abi.s1, t1 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			pm = a0
+
+			// c0 = m[4]*m[8] - m[5]*m[7]
+			a0 = mem64[pm + 32]
+			a1 = mem64[pm + 64]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 40]
+			a1 = mem64[pm + 56]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			a1 = r0
+			a0 = mem64[pm + 0]
+			invoke fb.mul
+			acc = r0
+
+			// c1 = m[5]*m[6] - m[3]*m[8]
+			a0 = mem64[pm + 40]
+			a1 = mem64[pm + 48]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 24]
+			a1 = mem64[pm + 64]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			a1 = r0
+			a0 = mem64[pm + 8]
+			invoke fb.mul
+			a1 = r0
+			a0 = acc
+			invoke fb.add
+			acc = r0
+
+			// c2 = m[3]*m[7] - m[4]*m[6]
+			a0 = mem64[pm + 24]
+			a1 = mem64[pm + 56]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 32]
+			a1 = mem64[pm + 48]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			a1 = r0
+			a0 = mem64[pm + 16]
+			invoke fb.mul
+			a1 = r0
+			a0 = acc
+			invoke fb.add
+		end
+		ret
+	end
+
+align 16
+mat3_inv:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let pout @ abi.s0, pm @ abi.s1, t1 @ abi.s2, inv_det @ abi.s3, det @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(res: Mat3), align 16
+			pout = a0
+			pm = a1
+
+			// Col 0 of adjugate (row-0 cofactors)
+			// adj[0] = m[4]*m[8] - m[7]*m[5]
+			a0 = mem64[pm + 32]
+			a1 = mem64[pm + 64]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 56]
+			a1 = mem64[pm + 40]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			mem64[stack + frame.res + 0] = r0
+
+			// adj[1] = m[7]*m[2] - m[1]*m[8]
+			a0 = mem64[pm + 56]
+			a1 = mem64[pm + 16]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 8]
+			a1 = mem64[pm + 64]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			mem64[stack + frame.res + 8] = r0
+
+			// adj[2] = m[1]*m[5] - m[4]*m[2]
+			a0 = mem64[pm + 8]
+			a1 = mem64[pm + 40]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 32]
+			a1 = mem64[pm + 16]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			mem64[stack + frame.res + 16] = r0
+
+			// det = m[0]*adj[0] + m[3]*adj[1] + m[6]*adj[2]
+			a0 = mem64[pm + 0]
+			a1 = mem64[stack + frame.res + 0]
+			invoke fb.mul
+			det = r0
+			a0 = mem64[pm + 24]
+			a1 = mem64[stack + frame.res + 8]
+			invoke fb.mul
+			a1 = r0
+			a0 = det
+			invoke fb.add
+			det = r0
+			a0 = mem64[pm + 48]
+			a1 = mem64[stack + frame.res + 16]
+			invoke fb.mul
+			a1 = r0
+			a0 = det
+			invoke fb.add
+			det = r0
+
+			// Singularity / non-finite guard (|det| < 1e-12 or non-finite -> 0)
+			a0 = det
+			invoke fb.is_finite
+			if r0 == 0 then
+				r0 = 0
+				goto .done
+			end
+			a0 = det
+			invoke fb.abs
+			a0 := r0
+			addr.near @a1, const_inv_eps
+			a1 = mem64[a1]
+			invoke fb.cmp_lt
+			if r0 ~= 0 then
+				r0 = 0
+				goto .done
+			end
+
+			// inv_det = 1.0 / det
+			a0 = 0x3ff0
+			a0 <<= 48
+			a1 = det
+			invoke fb.div
+			inv_det = r0
+
+			// Col 1 of adjugate
+			// adj[3] = m[6]*m[5] - m[3]*m[8]
+			a0 = mem64[pm + 48]
+			a1 = mem64[pm + 40]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 24]
+			a1 = mem64[pm + 64]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			mem64[stack + frame.res + 24] = r0
+
+			// adj[4] = m[0]*m[8] - m[6]*m[2]
+			a0 = mem64[pm + 0]
+			a1 = mem64[pm + 64]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 48]
+			a1 = mem64[pm + 16]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			mem64[stack + frame.res + 32] = r0
+
+			// adj[5] = m[3]*m[2] - m[0]*m[5]
+			a0 = mem64[pm + 24]
+			a1 = mem64[pm + 16]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 0]
+			a1 = mem64[pm + 40]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			mem64[stack + frame.res + 40] = r0
+
+			// Col 2 of adjugate
+			// adj[6] = m[3]*m[7] - m[6]*m[4]
+			a0 = mem64[pm + 24]
+			a1 = mem64[pm + 56]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 48]
+			a1 = mem64[pm + 32]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			mem64[stack + frame.res + 48] = r0
+
+			// adj[7] = m[6]*m[1] - m[0]*m[7]
+			a0 = mem64[pm + 48]
+			a1 = mem64[pm + 8]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 0]
+			a1 = mem64[pm + 56]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			mem64[stack + frame.res + 56] = r0
+
+			// adj[8] = m[0]*m[4] - m[3]*m[1]
+			a0 = mem64[pm + 0]
+			a1 = mem64[pm + 32]
+			invoke fb.mul
+			t1 = r0
+			a0 = mem64[pm + 24]
+			a1 = mem64[pm + 8]
+			invoke fb.mul
+			a1 = r0
+			a0 = t1
+			invoke fb.sub
+			mem64[stack + frame.res + 64] = r0
+
+			// Scale all 9 entries by inv_det into out (alias-safe)
+			t1 = 0
+			while t1 <u 72 do
+				addr_stack @a0, frame.res
+				a0 = mem64[a0 + t1]
+				a1 = inv_det
+				invoke fb.mul
+				mem64[pout + t1] = r0
+				t1 += 8
+			end
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+align 16
+mat3_mul:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let pa @ abi.s0, pb @ abi.s1, col @ abi.s2, row @ abi.s3, acc @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_ptr: u64, res: Mat3, k: u64), align 16
+			mem64[stack + frame.out_ptr] = a0
+			pa = a1
+			pb = a2
+
+			col = 0
+			while col <u 3 do
+				row = 0
+				while row <u 3 do
+					acc = 0
+					a0 = 0
+					mem64[stack + frame.k] = a0
+					while a0 <u 3 do
+						// A[k*3 + row] * B[col*3 + k]
+						// offset_a = (k*3 + row) * 8 = k*24 + row*8
+						a1 = a0
+						a1 += a0
+						a1 += a0
+						a1 += row
+						a1 <<= 3
+						a1 = mem64[pa + a1]
+
+						// offset_b = (col*3 + k) * 8
+						a2 = col
+						a2 += col
+						a2 += col
+						a2 += a0
+						a2 <<= 3
+						a2 = mem64[pb + a2]
+
+						a0 = a1
+						a1 = a2
+						invoke fb.mul
+						a1 = r0
+						a0 = acc
+						invoke fb.add
+						acc = r0
+
+						a0 = mem64[stack + frame.k]
+						a0 += 1
+						mem64[stack + frame.k] = a0
+					end
+
+					// res[col*3 + row] = acc
+					a0 = col
+					a0 += col
+					a0 += col
+					a0 += row
+					a0 <<= 3
+					addr_stack @a1, frame.res
+					mem64[a1 + a0] = acc
+
+					row += 1
+				end
+				col += 1
+			end
+
+			// Copy res -> out (aliasing-safe)
+			pa = mem64[stack + frame.out_ptr]
+			addr_stack @pb, frame.res
+			col = 0
+			while col <u 72 do
+				a0 = mem64[pb + col]
+				mem64[pa + col] = a0
+				col += 8
+			end
+		end
+		ret
+	end
+
+align 16
+mat3_mul_vec3:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let pout @ abi.s0, pm @ abi.s1, pv @ abi.s2, row @ abi.s3, acc @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp: Vec3), align 16
+			pout = a0
+			pm = a1
+			pv = a2
+
+			row = 0
+			while row <u 24 do
+				// col0[row] * v.x + col1[row] * v.y + col2[row] * v.z
+				a0 = mem64[pm + row]
+				a1 = mem64[pv + Vec3.x]
+				invoke fb.mul
+				acc = r0
+
+				a1 = row
+				a1 += 24
+				a0 = mem64[pm + a1]
+				a1 = mem64[pv + Vec3.y]
+				invoke fb.mul
+				a1 = r0
+				a0 = acc
+				invoke fb.add
+				acc = r0
+
+				a1 = row
+				a1 += 48
+				a0 = mem64[pm + a1]
+				a1 = mem64[pv + Vec3.z]
+				invoke fb.mul
+				a1 = r0
+				a0 = acc
+				invoke fb.add
+
+				addr_stack @a1, frame.tmp
+				mem64[a1 + row] = r0
+				row += 8
+			end
+
+			a0 = mem64[stack + frame.tmp + Vec3.x]
+			mem64[pout + Vec3.x] = a0
+			a0 = mem64[stack + frame.tmp + Vec3.y]
+			mem64[pout + Vec3.y] = a0
+			a0 = mem64[stack + frame.tmp + Vec3.z]
+			mem64[pout + Vec3.z] = a0
+		end
+		ret
+	end
+
+// ============================================================================
+// DualQuat (rigid dual quaternion: real + eps * dual, 64 bytes)
+// ============================================================================
+
+align 16
+dualquat_from_rt:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let pout @ abi.s0, prot @ abi.s1, ptrans @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(rcopy: Quat, ht: Quat), align 16
+			pout = a0
+			prot = a1
+			ptrans = a2
+
+			// Copy rot into stack local rcopy (alias-safe if out == rot)
+			a0 = mem64[prot + Quat.x]
+			mem64[stack + frame.rcopy + Quat.x] = a0
+			a0 = mem64[prot + Quat.y]
+			mem64[stack + frame.rcopy + Quat.y] = a0
+			a0 = mem64[prot + Quat.z]
+			mem64[stack + frame.rcopy + Quat.z] = a0
+			a0 = mem64[prot + Quat.w]
+			mem64[stack + frame.rcopy + Quat.w] = a0
+
+			// ht = (0.5 * tx, 0.5 * ty, 0.5 * tz, 0.0)
+			addr_stack @a0, frame.ht
+			a1 = ptrans
+			a2 = 0x3fe0
+			a2 <<= 48
+			invoke vec3_scale
+			a0 = 0
+			mem64[stack + frame.ht + Quat.w] = a0
+
+			// out.dual = ht * rcopy = 0.5 * (tx, ty, tz, 0) * rot
+			a0 = pout
+			a0 += DualQuat.dual
+			addr_stack @a1, frame.ht
+			addr_stack @a2, frame.rcopy
+			invoke quat_mul
+
+			// out.real = rcopy
+			a0 = mem64[stack + frame.rcopy + Quat.x]
+			mem64[pout + DualQuat.real + Quat.x] = a0
+			a0 = mem64[stack + frame.rcopy + Quat.y]
+			mem64[pout + DualQuat.real + Quat.y] = a0
+			a0 = mem64[stack + frame.rcopy + Quat.z]
+			mem64[pout + DualQuat.real + Quat.z] = a0
+			a0 = mem64[stack + frame.rcopy + Quat.w]
+			mem64[pout + DualQuat.real + Quat.w] = a0
+		end
+		ret
+	end
+
+align 16
+dualquat_transform_point:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let pout @ abi.s0, pdq @ abi.s1, pp @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(rconj: Quat, tq: Quat, tvec: Vec3, rotp: Vec3), align 16
+			pout = a0
+			pdq = a1
+			pp = a2
+
+			// rconj = conj(dq.real) = (-rx, -ry, -rz, rw)
+			a0 = mem64[pdq + DualQuat.real + Quat.x]
+			invoke fb.neg
+			mem64[stack + frame.rconj + Quat.x] = r0
+			a0 = mem64[pdq + DualQuat.real + Quat.y]
+			invoke fb.neg
+			mem64[stack + frame.rconj + Quat.y] = r0
+			a0 = mem64[pdq + DualQuat.real + Quat.z]
+			invoke fb.neg
+			mem64[stack + frame.rconj + Quat.z] = r0
+			a0 = mem64[pdq + DualQuat.real + Quat.w]
+			mem64[stack + frame.rconj + Quat.w] = a0
+
+			// tq = dq.dual * conj(dq.real)
+			addr_stack @a0, frame.tq
+			a1 = pdq
+			a1 += DualQuat.dual
+			addr_stack @a2, frame.rconj
+			invoke quat_mul
+
+			// tvec = 2.0 * tq.xyz
+			addr_stack @a0, frame.tvec
+			addr_stack @a1, frame.tq
+			a2 = 0x4000
+			a2 <<= 48
+			invoke vec3_scale
+
+			// rotp = rotate(dq.real, p)
+			addr_stack @a0, frame.rotp
+			a1 = pdq
+			a2 = pp
+			invoke quat_rotate_vec3
+
+			// out = rotp + tvec (alias-safe if out == p)
+			a0 = pout
+			addr_stack @a1, frame.rotp
+			addr_stack @a2, frame.tvec
+			invoke vec3_add
 		end
 		ret
 	end

@@ -28,15 +28,15 @@ fi
 
 C_FB=$(grep -c '^contract ' std/math_f64_bits.asm)
 H_FB=$(grep -c '^// hydro: function ' std/math_f64_bits.asm)
-if [ "$C_FB" -ne 40 ] || [ "$H_FB" -ne 40 ]; then
-    echo "FAIL: std/math_f64_bits.asm expected 40 contracts & 40 hydro annotations (got $C_FB, $H_FB)"
+if [ "$C_FB" -ne 45 ] || [ "$H_FB" -ne 45 ]; then
+    echo "FAIL: std/math_f64_bits.asm expected 45 contracts & 45 hydro annotations (got $C_FB, $H_FB)"
     exit 1
 fi
 
 C_M3D=$(grep -c '^contract ' std/gfx/math3d_f64.asm)
 H_M3D=$(grep -c '^// hydro: function ' std/gfx/math3d_f64.asm)
-if [ "$C_M3D" -ne 21 ] || [ "$H_M3D" -ne 21 ]; then
-    echo "FAIL: std/gfx/math3d_f64.asm expected 21 contracts & 21 hydro annotations (got $C_M3D, $H_M3D)"
+if [ "$C_M3D" -ne 27 ] || [ "$H_M3D" -ne 27 ]; then
+    echo "FAIL: std/gfx/math3d_f64.asm expected 27 contracts & 27 hydro annotations (got $C_M3D, $H_M3D)"
     exit 1
 fi
 
@@ -88,7 +88,7 @@ for tgt in sysv_x64 aapcs64; do
         echo "FAIL: missing check summary for $tgt"
         exit 1
     fi
-    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 105 proven, 0 violated, 0 unproven, 0 findings$'; then
+    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 116 proven, 0 violated, 0 unproven, 0 findings$'; then
         echo "FAIL: unexpected check summary for $tgt: $summary"
         printf '%s\n' "$CHECK_OUT"
         exit 1
@@ -158,11 +158,43 @@ def test_u2(name, fn, a_val, b_val, exp_val, kind="f64", tol=1e-12):
     emit_store_r0()
     out_specs.append({"name": name, "kind": kind, "exp": exp_val, "tol": tol})
 
+def test_u3(name, fn, a_val, b_val, c_val, exp_val, kind="f64", tol=1e-12):
+    la = make_const(a_val)
+    lb = make_const(b_val)
+    lc = make_const(c_val)
+    load_qword_to("a0", la)
+    load_qword_to("a1", lb)
+    load_qword_to("a2", lc)
+    asm_calls.append(f"            invoke fb.{fn}")
+    emit_store_r0()
+    out_specs.append({"name": name, "kind": kind, "exp": exp_val, "tol": tol})
+
+def test_fb_const(name, sym, exp_bits):
+    lbl = f"fb_const_{name}"
+    data_entries.append(f"{lbl}:\n    qword fb.{sym}")
+    load_qword_to("r0", lbl)
+    emit_store_r0()
+    out_specs.append({"name": f"const fb.{sym}", "kind": "bits", "exp": exp_bits, "tol": 0})
+
 QNAN = 0x7ff8000000000000
+NQNAN = 0xfff8000000000000
 SNAN = 0x7ff0000000000001
 PINF = 0x7ff0000000000000
 NINF = 0xfff0000000000000
 NZERO = 0x8000000000000000
+
+# ---- A0. Exported prefix-free IEEE-754 constants ----
+test_fb_const("zero", "ZERO", 0x0000000000000000)
+test_fb_const("half", "HALF", 0x3FE0000000000000)
+test_fb_const("one", "ONE", 0x3FF0000000000000)
+test_fb_const("neg_one", "NEG_ONE", 0xBFF0000000000000)
+test_fb_const("two", "TWO", 0x4000000000000000)
+test_fb_const("pi", "PI", 0x400921FB54442D18)
+test_fb_const("tau", "TAU", 0x401921FB54442D18)
+test_fb_const("pos_inf", "POS_INF", 0x7FF0000000000000)
+test_fb_const("neg_inf", "NEG_INF", 0xFFF0000000000000)
+test_fb_const("abs_mask", "ABS_MASK", 0x7FFFFFFFFFFFFFFF)
+test_fb_const("sign_bit", "SIGN_BIT", 0x8000000000000000)
 
 # ---- A. Basic arithmetic & bit ops ----
 test_u2("add(1.5, 2.25)", "add", f64_bits(1.5), f64_bits(2.25), 3.75, "f64", 0.0)
@@ -178,6 +210,15 @@ test_u2("min(3.0, -2.0)", "min", f64_bits(3.0), f64_bits(-2.0), -2.0, "f64", 0.0
 test_u2("min(NaN, 5.0)", "min", QNAN, f64_bits(5.0), 5.0, "f64", 0.0)
 test_u2("max(3.0, -2.0)", "max", f64_bits(3.0), f64_bits(-2.0), 3.0, "f64", 0.0)
 test_u2("max(5.0, NaN)", "max", f64_bits(5.0), QNAN, 5.0, "f64", 0.0)
+test_u3("clamp(5.0, 0.0, 10.0)", "clamp", f64_bits(5.0), f64_bits(0.0), f64_bits(10.0), 5.0, "f64", 0.0)
+test_u3("clamp(-3.0, 0.0, 10.0)", "clamp", f64_bits(-3.0), f64_bits(0.0), f64_bits(10.0), 0.0, "f64", 0.0)
+test_u3("clamp(15.0, 0.0, 10.0)", "clamp", f64_bits(15.0), f64_bits(0.0), f64_bits(10.0), 10.0, "f64", 0.0)
+test_u3("clamp(0.0, 0.0, 10.0)", "clamp", f64_bits(0.0), f64_bits(0.0), f64_bits(10.0), 0.0, "f64", 0.0)
+test_u3("clamp(10.0, 0.0, 10.0)", "clamp", f64_bits(10.0), f64_bits(0.0), f64_bits(10.0), 10.0, "f64", 0.0)
+test_u3("lerp(2.0, 10.0, 0.0)", "lerp", f64_bits(2.0), f64_bits(10.0), f64_bits(0.0), 2.0, "f64", 0.0)
+test_u3("lerp(2.0, 10.0, 1.0)", "lerp", f64_bits(2.0), f64_bits(10.0), f64_bits(1.0), 10.0, "f64", 0.0)
+test_u3("lerp(2.0, 10.0, 0.25)", "lerp", f64_bits(2.0), f64_bits(10.0), f64_bits(0.25), 4.0, "f64", 0.0)
+test_u3("lerp(-4.0, 6.0, 0.5)", "lerp", f64_bits(-4.0), f64_bits(6.0), f64_bits(0.5), 1.0, "f64", 0.0)
 
 # ---- B. Comparisons & predicates ----
 test_u2("cmp_lt(1.0, 2.0)", "cmp_lt", f64_bits(1.0), f64_bits(2.0), 1, "u64", 0)
@@ -188,6 +229,17 @@ test_u2("cmp_le(1.0, 2.0)", "cmp_le", f64_bits(1.0), f64_bits(2.0), 1, "u64", 0)
 test_u2("cmp_le(2.0, 2.0)", "cmp_le", f64_bits(2.0), f64_bits(2.0), 1, "u64", 0)
 test_u2("cmp_le(3.0, 2.0)", "cmp_le", f64_bits(3.0), f64_bits(2.0), 0, "u64", 0)
 test_u2("cmp_le(NaN, NaN)", "cmp_le", QNAN, QNAN, 0, "u64", 0)
+test_u2("cmp_gt(2.0, 1.0)", "cmp_gt", f64_bits(2.0), f64_bits(1.0), 1, "u64", 0)
+test_u2("cmp_gt(2.0, 2.0)", "cmp_gt", f64_bits(2.0), f64_bits(2.0), 0, "u64", 0)
+test_u2("cmp_gt(1.0, 2.0)", "cmp_gt", f64_bits(1.0), f64_bits(2.0), 0, "u64", 0)
+test_u2("cmp_gt(NaN, 1.0)", "cmp_gt", QNAN, f64_bits(1.0), 0, "u64", 0)
+test_u2("cmp_gt(1.0, NaN)", "cmp_gt", f64_bits(1.0), QNAN, 0, "u64", 0)
+test_u2("cmp_ge(2.0, 1.0)", "cmp_ge", f64_bits(2.0), f64_bits(1.0), 1, "u64", 0)
+test_u2("cmp_ge(2.0, 2.0)", "cmp_ge", f64_bits(2.0), f64_bits(2.0), 1, "u64", 0)
+test_u2("cmp_ge(1.0, 2.0)", "cmp_ge", f64_bits(1.0), f64_bits(2.0), 0, "u64", 0)
+test_u2("cmp_ge(-0.0, +0.0)", "cmp_ge", NZERO, 0, 1, "u64", 0)
+test_u2("cmp_ge(NaN, NaN)", "cmp_ge", QNAN, QNAN, 0, "u64", 0)
+test_u2("cmp_ge(1.0, NaN)", "cmp_ge", f64_bits(1.0), QNAN, 0, "u64", 0)
 test_u2("cmp_eq(2.0, 2.0)", "cmp_eq", f64_bits(2.0), f64_bits(2.0), 1, "u64", 0)
 test_u2("cmp_eq(-0.0, +0.0)", "cmp_eq", NZERO, 0, 1, "u64", 0)
 test_u2("cmp_eq(1.0, 2.0)", "cmp_eq", f64_bits(1.0), f64_bits(2.0), 0, "u64", 0)
@@ -206,6 +258,9 @@ test_u1("is_finite(qNaN)", "is_finite", QNAN, 0, "u64", 0)
 test_u1("from_i64(-1234567890123)", "from_i64", (-1234567890123) & 0xffffffffffffffff, -1234567890123.0, "f64", 0.0)
 test_u1("to_i64(3.9)", "to_i64", f64_bits(3.9), 3, "i64", 0)
 test_u1("to_i64(-3.9)", "to_i64", f64_bits(-3.9), -3, "i64", 0)
+test_u1("to_i64(+qNaN)", "to_i64", QNAN, 0, "i64", 0)
+test_u1("to_i64(-qNaN)", "to_i64", NQNAN, 0, "i64", 0)
+test_u1("to_i64(sNaN)", "to_i64", SNAN, 0, "i64", 0)
 big_u64 = (1 << 63) + 123456789
 test_u1("from_u64(42)", "from_u64", 42, 42.0, "f64", 0.0)
 test_u1("from_u64(2^63+123456789)", "from_u64", big_u64, float(big_u64), "f64", 0.0)
@@ -224,6 +279,23 @@ test_u1("ceil(2.3)", "ceil", f64_bits(2.3), math.ceil(2.3), "f64", 0.0)
 test_u1("ceil(-2.7)", "ceil", f64_bits(-2.7), math.ceil(-2.7), "f64", 0.0)
 test_u1("trunc(2.9)", "trunc", f64_bits(2.9), math.trunc(2.9), "f64", 0.0)
 test_u1("trunc(-2.9)", "trunc", f64_bits(-2.9), math.trunc(-2.9), "f64", 0.0)
+test_u1("round(2.5)", "round", f64_bits(2.5), 3.0, "f64", 0.0)
+test_u1("round(-2.5)", "round", f64_bits(-2.5), -3.0, "f64", 0.0)
+test_u1("round(1.5)", "round", f64_bits(1.5), 2.0, "f64", 0.0)
+test_u1("round(-1.5)", "round", f64_bits(-1.5), -2.0, "f64", 0.0)
+test_u1("round(0.5)", "round", f64_bits(0.5), 1.0, "f64", 0.0)
+test_u1("round(-0.5)", "round", f64_bits(-0.5), -1.0, "f64", 0.0)
+test_u1("round(2.4)", "round", f64_bits(2.4), 2.0, "f64", 0.0)
+test_u1("round(-2.4)", "round", f64_bits(-2.4), -2.0, "f64", 0.0)
+test_u1("round(0.5-ulp)", "round", 0x3fdfffffffffffff, 0x0000000000000000, "bits", 0)
+test_u1("round(-(0.5-ulp))", "round", 0xbfdfffffffffffff, NZERO, "bits", 0)
+test_u1("round(+0.0)", "round", 0x0000000000000000, 0x0000000000000000, "bits", 0)
+test_u1("round(-0.0)", "round", NZERO, NZERO, "bits", 0)
+test_u1("round(+Inf)", "round", PINF, PINF, "bits", 0)
+test_u1("round(-Inf)", "round", NINF, NINF, "bits", 0)
+test_u1("round(qNaN)", "round", QNAN, QNAN, "bits", 0)
+test_u1("round(2^52-1)", "round", f64_bits(float((1 << 52) - 1)), f64_bits(float((1 << 52) - 1)), "bits", 0)
+test_u1("round(2^52)", "round", f64_bits(float(1 << 52)), f64_bits(float(1 << 52)), "bits", 0)
 test_u2("fmod(5.5, 2.0)", "fmod", f64_bits(5.5), f64_bits(2.0), math.fmod(5.5, 2.0), "f64", 1e-13)
 test_u2("hypot(3.0, 4.0)", "hypot", f64_bits(3.0), f64_bits(4.0), math.hypot(3.0, 4.0), "f64", 1e-13)
 test_u1("cbrt(27.0)", "cbrt", f64_bits(27.0), 3.0, "f64", 1e-12)
@@ -264,6 +336,21 @@ def expect_mat4(name, m, tol=1e-11):
     for idx in range(16):
         out_specs.append({"name": f"{name}[{idx}]", "kind": "f64", "exp": m[idx], "tol": tol})
     asm_calls.append("            outp += 128")
+
+def emit_mat3(lbl, m):
+    emit_data_qwords(lbl, [f64_bits(c) for c in m])
+
+def expect_mat3(name, m, tol=1e-11):
+    for idx in range(9):
+        out_specs.append({"name": f"{name}[{idx}]", "kind": "f64", "exp": m[idx], "tol": tol})
+    asm_calls.append("            outp += 72")
+
+def expect_dualquat(name, dq, tol=1e-11):
+    for idx, ch in enumerate("xyzw"):
+        out_specs.append({"name": f"{name}.real.{ch}", "kind": "f64", "exp": dq[0][idx], "tol": tol})
+    for idx, ch in enumerate("xyzw"):
+        out_specs.append({"name": f"{name}.dual.{ch}", "kind": "f64", "exp": dq[1][idx], "tol": tol})
+    asm_calls.append("            outp += 64")
 
 # Reference Python 3D math
 def v3_add(a, b): return [a[i] + b[i] for i in range(3)]
@@ -351,6 +438,40 @@ def m4_persp(fovy, aspect, near, far):
     m[11] = -1.0
     m[14] = (near * far) / (near - far)
     return m
+
+def m3_det(m):
+    return (
+        m[0] * (m[4]*m[8] - m[5]*m[7])
+        - m[1] * (m[3]*m[8] - m[5]*m[6])
+        + m[2] * (m[3]*m[7] - m[4]*m[6])
+    )
+def m3_inv(m):
+    d = m3_det(m)
+    inv_d = 1.0 / d
+    return [
+        (m[4]*m[8] - m[7]*m[5]) * inv_d,
+        (m[7]*m[2] - m[1]*m[8]) * inv_d,
+        (m[1]*m[5] - m[4]*m[2]) * inv_d,
+        (m[6]*m[5] - m[3]*m[8]) * inv_d,
+        (m[0]*m[8] - m[6]*m[2]) * inv_d,
+        (m[3]*m[2] - m[0]*m[5]) * inv_d,
+        (m[3]*m[7] - m[6]*m[4]) * inv_d,
+        (m[6]*m[1] - m[0]*m[7]) * inv_d,
+        (m[0]*m[4] - m[3]*m[1]) * inv_d,
+    ]
+def m3_mul(a, b):
+    res = [0.0]*9
+    for col in range(3):
+        for row in range(3):
+            res[col*3 + row] = sum(a[k*3 + row] * b[col*3 + k] for k in range(3))
+    return res
+def m3_vec3(m, v):
+    return [m[0+r]*v[0] + m[3+r]*v[1] + m[6+r]*v[2] for r in range(3)]
+def dq_from_rt(rot, trans):
+    ht = [0.5*trans[0], 0.5*trans[1], 0.5*trans[2], 0.0]
+    return (list(rot), q_mul(ht, rot))
+def dq_xform_pt(rot, trans, p):
+    return v3_add(q_rot(rot, p), trans)
 
 va = [1.0, 2.0, 3.0]
 vb = [4.0, -5.0, 6.0]
@@ -526,6 +647,87 @@ load_qword_to("a4", lfar)
 asm_calls.append("            invoke m3d.mat4_perspective")
 expect_mat4("mat4_perspective", m4_persp(fovy, aspect, near, far))
 
+# ---- F. Mat3 & DualQuat ----
+# Non-trivial column-major 3x3 matrices
+m3a = [2.0, 1.0, 0.0,  -1.0, 3.0, 2.0,  4.0, -2.0, 5.0]
+m3b = [1.0, 4.0, -1.0,  0.5, -2.0, 3.0,  2.0, 1.0, -0.5]
+m3sing = [1.0, 2.0, 3.0,  2.0, 4.0, 6.0,  -1.0, 0.0, 1.0]
+emit_mat3("d_m3a", m3a)
+emit_mat3("d_m3b", m3b)
+emit_mat3("d_m3sing", m3sing)
+
+# mat3_det (invertible + singular)
+asm_calls.append("            addr.near @a0, d_m3a; invoke m3d.mat3_det")
+emit_store_r0()
+out_specs.append({"name": "mat3_det(m3a)", "kind": "f64", "exp": m3_det(m3a), "tol": 1e-12})
+
+asm_calls.append("            addr.near @a0, d_m3sing; invoke m3d.mat3_det")
+emit_store_r0()
+out_specs.append({"name": "mat3_det(m3sing)", "kind": "f64", "exp": 0.0, "tol": 1e-12})
+
+# mat3_mul(m3a, m3b)
+asm_calls.append("            a0 = outp; addr.near @a1, d_m3a; addr.near @a2, d_m3b; invoke m3d.mat3_mul")
+expect_mat3("mat3_mul", m3_mul(m3a, m3b))
+
+# mat3_mul alias-safe (out == a): copy d_m3a -> bss_m3_1, then mat3_mul(bss_m3_1, bss_m3_1, d_m3b)
+asm_calls.append("            addr.near @a0, bss_m3_1; addr.near @a1, d_m3a; addr.near @a2, d_m3_id; invoke m3d.mat3_mul")
+emit_mat3("d_m3_id", [1.0,0.0,0.0, 0.0,1.0,0.0, 0.0,0.0,1.0])
+asm_calls.append("            addr.near @a0, bss_m3_1; addr.near @a1, bss_m3_1; addr.near @a2, d_m3b; invoke m3d.mat3_mul")
+asm_calls.append("            a0 = outp; addr.near @a1, bss_m3_1; addr.near @a2, d_m3_id; invoke m3d.mat3_mul")
+expect_mat3("mat3_mul_alias_a", m3_mul(m3a, m3b))
+
+# mat3_mul_vec3(m3a, va)
+asm_calls.append("            a0 = outp; addr.near @a1, d_m3a; addr.near @a2, d_va; invoke m3d.mat3_mul_vec3")
+expect_vec3("mat3_mul_vec3", m3_vec3(m3a, va))
+
+# mat3_mul_vec3 alias-safe (out == v)
+asm_calls.append("            addr.near @a0, bss_v3; addr.near @a1, d_va; addr.near @a2, d_vzero; invoke m3d.vec3_add")
+asm_calls.append("            addr.near @a0, bss_v3; addr.near @a1, d_m3a; addr.near @a2, bss_v3; invoke m3d.mat3_mul_vec3")
+asm_calls.append("            a0 = outp; addr.near @a1, bss_v3; addr.near @a2, d_vzero; invoke m3d.vec3_add")
+expect_vec3("mat3_mul_vec3_alias", m3_vec3(m3a, va))
+
+# mat3_inv(m3a) -> returns 1, matches reference, and m3a * inv(m3a) == I
+asm_calls.append("            addr.near @a0, bss_m3_inv; addr.near @a1, d_m3a; invoke m3d.mat3_inv")
+emit_store_r0()
+out_specs.append({"name": "mat3_inv(m3a)_ok", "kind": "u64", "exp": 1, "tol": 0})
+asm_calls.append("            a0 = outp; addr.near @a1, bss_m3_inv; addr.near @a2, d_m3_id; invoke m3d.mat3_mul")
+expect_mat3("mat3_inv(m3a)", m3_inv(m3a))
+asm_calls.append("            a0 = outp; addr.near @a1, d_m3a; addr.near @a2, bss_m3_inv; invoke m3d.mat3_mul")
+expect_mat3("mat3_inv_identity", [1.0,0.0,0.0, 0.0,1.0,0.0, 0.0,0.0,1.0])
+
+# mat3_inv alias-safe (out == m)
+asm_calls.append("            addr.near @a0, bss_m3_1; addr.near @a1, d_m3a; addr.near @a2, d_m3_id; invoke m3d.mat3_mul")
+asm_calls.append("            addr.near @a0, bss_m3_1; addr.near @a1, bss_m3_1; invoke m3d.mat3_inv")
+emit_store_r0()
+out_specs.append({"name": "mat3_inv_alias_ok", "kind": "u64", "exp": 1, "tol": 0})
+asm_calls.append("            a0 = outp; addr.near @a1, bss_m3_1; addr.near @a2, d_m3_id; invoke m3d.mat3_mul")
+expect_mat3("mat3_inv_alias", m3_inv(m3a))
+
+# mat3_inv singular -> returns 0
+asm_calls.append("            addr.near @a0, bss_m3_1; addr.near @a1, d_m3sing; invoke m3d.mat3_inv")
+emit_store_r0()
+out_specs.append({"name": "mat3_inv(singular)_fail", "kind": "u64", "exp": 0, "tol": 0})
+
+# dualquat_from_rt(qy, pos1)
+asm_calls.append("            a0 = outp; addr.near @a1, d_qy; addr.near @a2, d_pos1; invoke m3d.dualquat_from_rt")
+expect_dualquat("dualquat_from_rt_y90", dq_from_rt(qy, pos1))
+
+# dualquat_transform_point(dq(qy, pos1), va)
+asm_calls.append("            addr.near @a0, bss_dq; addr.near @a1, d_qy; addr.near @a2, d_pos1; invoke m3d.dualquat_from_rt")
+asm_calls.append("            a0 = outp; addr.near @a1, bss_dq; addr.near @a2, d_va; invoke m3d.dualquat_transform_point")
+expect_vec3("dualquat_xform_y90", dq_xform_pt(qy, pos1, va))
+
+# dualquat_transform_point(dq(q111, pos2), vb)
+asm_calls.append("            addr.near @a0, bss_dq; addr.near @a1, d_q111; addr.near @a2, d_pos2; invoke m3d.dualquat_from_rt")
+asm_calls.append("            a0 = outp; addr.near @a1, bss_dq; addr.near @a2, d_vb; invoke m3d.dualquat_transform_point")
+expect_vec3("dualquat_xform_111", dq_xform_pt(q111, pos2, vb))
+
+# dualquat_transform_point alias-safe (out == p)
+asm_calls.append("            addr.near @a0, bss_v3; addr.near @a1, d_vb; addr.near @a2, d_vzero; invoke m3d.vec3_add")
+asm_calls.append("            addr.near @a0, bss_v3; addr.near @a1, bss_dq; addr.near @a2, bss_v3; invoke m3d.dualquat_transform_point")
+asm_calls.append("            a0 = outp; addr.near @a1, bss_v3; addr.near @a2, d_vzero; invoke m3d.vec3_add")
+expect_vec3("dualquat_xform_alias", dq_xform_pt(q111, pos2, vb))
+
 total_bytes = len(out_specs) * 8
 
 asm_src = f"""// Auto-generated dual-arch runtime test for std/math_f64_bits.asm & std/gfx/math3d_f64.asm
@@ -603,6 +805,14 @@ bss_m1:
     reserve u8[128]
 bss_m2:
     reserve u8[128]
+bss_m3_1:
+    reserve u8[72]
+bss_m3_inv:
+    reserve u8[72]
+bss_v3:
+    reserve u8[24]
+bss_dq:
+    reserve u8[64]
 out_buf:
     reserve u8[{total_bytes}]
 end
