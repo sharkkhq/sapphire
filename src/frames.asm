@@ -2834,6 +2834,7 @@ parse_mech_gp_reg:
 			s_idx = 0
 			while s_idx <s 16 do
 				a1 = mem64[s_tbl + s_idx * 8]
+				a1 += s_tbl
 				a0 = s_name
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
@@ -2848,6 +2849,7 @@ parse_mech_gp_reg:
 			s_idx = 0
 			while s_idx <s 16 do
 				a1 = mem64[s_tbl + s_idx * 8]
+				a1 += s_tbl
 				a0 = s_name
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
@@ -4654,8 +4656,8 @@ mech_xr_r14d: byte "r14d",0
 mech_xr_r15d: byte "r15d",0
 align 8
 mech_x64_r64_tbl:
-	qword mech_xr_rax,mech_xr_rcx,mech_xr_rdx,mech_xr_rbx,mech_xr_rsp,mech_xr_rbp,mech_xr_rsi,mech_xr_rdi
-	qword mech_xr_r8,mech_xr_r9,mech_xr_r10,mech_xr_r11,mech_xr_r12,mech_xr_r13,mech_xr_r14,mech_xr_r15
+	qword mech_xr_rax - mech_x64_r64_tbl, mech_xr_rcx - mech_x64_r64_tbl, mech_xr_rdx - mech_x64_r64_tbl, mech_xr_rbx - mech_x64_r64_tbl, mech_xr_rsp - mech_x64_r64_tbl, mech_xr_rbp - mech_x64_r64_tbl, mech_xr_rsi - mech_x64_r64_tbl, mech_xr_rdi - mech_x64_r64_tbl
+	qword mech_xr_r8 - mech_x64_r64_tbl, mech_xr_r9 - mech_x64_r64_tbl, mech_xr_r10 - mech_x64_r64_tbl, mech_xr_r11 - mech_x64_r64_tbl, mech_xr_r12 - mech_x64_r64_tbl, mech_xr_r13 - mech_x64_r64_tbl, mech_xr_r14 - mech_x64_r64_tbl, mech_xr_r15 - mech_x64_r64_tbl
 mech_x64_r32_tbl:
-	qword mech_xr_eax,mech_xr_ecx,mech_xr_edx,mech_xr_ebx,mech_xr_esp,mech_xr_ebp,mech_xr_rsi_e,mech_xr_rdi_e
-	qword mech_xr_r8d,mech_xr_r9d,mech_xr_r10d,mech_xr_r11d,mech_xr_r12d,mech_xr_r13d,mech_xr_r14d,mech_xr_r15d
+	qword mech_xr_eax - mech_x64_r32_tbl, mech_xr_ecx - mech_x64_r32_tbl, mech_xr_edx - mech_x64_r32_tbl, mech_xr_ebx - mech_x64_r32_tbl, mech_xr_esp - mech_x64_r32_tbl, mech_xr_ebp - mech_x64_r32_tbl, mech_xr_rsi_e - mech_x64_r32_tbl, mech_xr_rdi_e - mech_x64_r32_tbl
+	qword mech_xr_r8d - mech_x64_r32_tbl, mech_xr_r9d - mech_x64_r32_tbl, mech_xr_r10d - mech_x64_r32_tbl, mech_xr_r11d - mech_x64_r32_tbl, mech_xr_r12d - mech_x64_r32_tbl, mech_xr_r13d - mech_x64_r32_tbl, mech_xr_r14d - mech_x64_r32_tbl, mech_xr_r15d - mech_x64_r32_tbl

@@ -1164,6 +1164,8 @@ gpu_lookup_const:
 			if a1 == 0 then
 				goto .glc_no
 			end
+			addr.near @base, .glc_tbl
+			a1 += base
 			a0 = member
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -1254,9 +1256,9 @@ gpu_lookup_const:
 .gc_isapl:  byte "IS_APPLE", 0
 align 8
 .glc_tbl:
-	qword .gc_shal, 0, .gc_tpal, 1, .gc_dal, 2, .gc_bal, 3
-	qword .gc_wave, 4, .gc_wg, 5, .gc_tslot, 6
-	qword .gc_isamd, 7, .gc_isadr, 8, .gc_isspv, 9, .gc_tid, 10, .gc_isapl, 11, 0, 0
+	qword .gc_shal - .glc_tbl, 0, .gc_tpal - .glc_tbl, 1, .gc_dal - .glc_tbl, 2, .gc_bal - .glc_tbl, 3
+	qword .gc_wave - .glc_tbl, 4, .gc_wg - .glc_tbl, 5, .gc_tslot - .glc_tbl, 6
+	qword .gc_isamd - .glc_tbl, 7, .gc_isadr - .glc_tbl, 8, .gc_isspv - .glc_tbl, 9, .gc_tid - .glc_tbl, 10, .gc_isapl - .glc_tbl, 11, 0, 0
 	align 4
 .glc_vals:
 	// a7xx, rdna2, rdna3, spirv10, shader_ir, apple_msl
@@ -2190,6 +2192,7 @@ abi_canon_name:
 				idx -= 1
 				addr.near @tbl, .acn_tbl
 				res = mem64[tbl + idx * 8]
+				res += tbl
 				ret
 			end
 		end
@@ -2205,7 +2208,7 @@ abi_canon_name:
 .acn_s_6:    byte "darwin_x64", 0
 align 8
 .acn_tbl:
-	qword .acn_s_1, .acn_s_2, .acn_s_3, .acn_s_4, .acn_s_5, .acn_s_6
+	qword .acn_s_1 - .acn_tbl, .acn_s_2 - .acn_tbl, .acn_s_3 - .acn_tbl, .acn_s_4 - .acn_tbl, .acn_s_5 - .acn_tbl, .acn_s_6 - .acn_tbl
 
 align 4
 // abi_phys_reg_name(arg0=abi, arg1=reg_num) -> ret0=cstr
@@ -2228,6 +2231,7 @@ abi_phys_reg_name:
 			if rnum <s 31 then
 				addr.near @tbl, .aprn_a64_tbl
 				res = mem64[tbl + rnum * 8]
+				res += tbl
 				ret
 			end
 		end
@@ -2238,6 +2242,7 @@ abi_phys_reg_name:
 			if rnum <s 16 then
 				addr.near @tbl, .aprn_x64_tbl
 				res = mem64[tbl + rnum * 8]
+				res += tbl
 				ret
 			end
 		end
@@ -2294,13 +2299,13 @@ abi_phys_reg_name:
 .ar30: byte "x30", 0
 align 8
 .aprn_x64_tbl:
-	qword .xr0, .xr1, .xr2, .xr3, .xr4, .xr5, .xr6, .xr7
-	qword .xr8, .xr9, .xr10, .xr11, .xr12, .xr13, .xr14, .xr15
+	qword .xr0 - .aprn_x64_tbl, .xr1 - .aprn_x64_tbl, .xr2 - .aprn_x64_tbl, .xr3 - .aprn_x64_tbl, .xr4 - .aprn_x64_tbl, .xr5 - .aprn_x64_tbl, .xr6 - .aprn_x64_tbl, .xr7 - .aprn_x64_tbl
+	qword .xr8 - .aprn_x64_tbl, .xr9 - .aprn_x64_tbl, .xr10 - .aprn_x64_tbl, .xr11 - .aprn_x64_tbl, .xr12 - .aprn_x64_tbl, .xr13 - .aprn_x64_tbl, .xr14 - .aprn_x64_tbl, .xr15 - .aprn_x64_tbl
 .aprn_a64_tbl:
-	qword .ar0, .ar1, .ar2, .ar3, .ar4, .ar5, .ar6, .ar7
-	qword .ar8, .ar9, .ar10, .ar11, .ar12, .ar13, .ar14, .ar15
-	qword .ar16, .ar17, .ar18, .ar19, .ar20, .ar21, .ar22, .ar23
-	qword .ar24, .ar25, .ar26, .ar27, .ar28, .ar29, .ar30
+	qword .ar0 - .aprn_a64_tbl, .ar1 - .aprn_a64_tbl, .ar2 - .aprn_a64_tbl, .ar3 - .aprn_a64_tbl, .ar4 - .aprn_a64_tbl, .ar5 - .aprn_a64_tbl, .ar6 - .aprn_a64_tbl, .ar7 - .aprn_a64_tbl
+	qword .ar8 - .aprn_a64_tbl, .ar9 - .aprn_a64_tbl, .ar10 - .aprn_a64_tbl, .ar11 - .aprn_a64_tbl, .ar12 - .aprn_a64_tbl, .ar13 - .aprn_a64_tbl, .ar14 - .aprn_a64_tbl, .ar15 - .aprn_a64_tbl
+	qword .ar16 - .aprn_a64_tbl, .ar17 - .aprn_a64_tbl, .ar18 - .aprn_a64_tbl, .ar19 - .aprn_a64_tbl, .ar20 - .aprn_a64_tbl, .ar21 - .aprn_a64_tbl, .ar22 - .aprn_a64_tbl, .ar23 - .aprn_a64_tbl
+	qword .ar24 - .aprn_a64_tbl, .ar25 - .aprn_a64_tbl, .ar26 - .aprn_a64_tbl, .ar27 - .aprn_a64_tbl, .ar28 - .aprn_a64_tbl, .ar29 - .aprn_a64_tbl, .ar30 - .aprn_a64_tbl
 
 align 4
 // pin_buf_app(arg0=cur, arg1=end, arg2=cstr) -> ret0=new_cur

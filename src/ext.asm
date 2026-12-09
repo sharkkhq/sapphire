@@ -1092,7 +1092,7 @@ pop_loop:
 // is_syntax_word(a0=name) -> r0=1/0 (case-sensitive)
 is_syntax_word:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
 		let name @ abi.s0, tbl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			name = a0
@@ -1100,6 +1100,8 @@ is_syntax_word:
 			a1 = mem64[tbl]
 			if a1 ~= 0 then
 				repeat
+					addr.near @a2, ext_sw_tbl
+					a1 += a2
 					a0 = name
 					invoke sys.streq
 					if r0 ~= 0 then
@@ -3382,6 +3384,7 @@ emit_false_branch:
 
 				addr.near @t0, ext_x86_jcc_tbl
 				a1 = mem64[t0 + kind * 8]
+				a1 += t0
 				a0 = ctx
 				a2 = 1
 				a3 = line
@@ -3486,6 +3489,7 @@ emit_false_branch:
 				t1 = kind
 				t1 -= 2
 				a1 = mem64[t0 + t1 * 8]
+				a1 += t0
 				a0 = ctx
 				a2 = 1
 				a3 = line
@@ -10272,6 +10276,7 @@ phys_reg_name:
 			end
 			a0 &= 15
 			r0 = mem64[a3 + a0 * 8]
+			r0 += a3
 		else
 			if a1 ~= 0 then
 				addr.near @a3, ext_a64_w_tbl
@@ -10282,6 +10287,7 @@ phys_reg_name:
 				a0 = 0
 			end
 			r0 = mem64[a3 + a0 * 8]
+			r0 += a3
 		end
 		ret
 	end
@@ -10422,6 +10428,7 @@ resolve_at_line:
 							a0 = 0
 						end
 						r0 = mem64[a3 + a0 * 8]
+						r0 += a3
 					else
 						if a1 ~= 0 then
 							addr.near @a3, ext_x64_r32_tbl
@@ -10430,6 +10437,7 @@ resolve_at_line:
 						end
 						a0 &= 15
 						r0 = mem64[a3 + a0 * 8]
+						r0 += a3
 					end
 				else
 					invoke phys_reg_name
@@ -12163,12 +12171,12 @@ ext_kw_s:        byte "s", 0
 
 align 8
 ext_sw_tbl:
-	qword ext_kw_do, ext_kw_end, ext_kw_let, ext_kw_if, ext_kw_then
-	qword ext_kw_elseif, ext_kw_else, ext_kw_repeat, ext_kw_until
-	qword ext_kw_while, ext_kw_match, ext_kw_when, ext_kw_break, ext_kw_continue, ext_kw_goto, ext_kw_invoke, ext_kw_assert_distinct, ext_kw_pin
-	qword ext_kw_flags, ext_kw_mem8, ext_kw_mem16, ext_kw_mem32, ext_kw_mem64
-	qword ext_kw_smem8, ext_kw_smem16, ext_kw_smem32
-	qword ext_kw_sext8, ext_kw_sext16, ext_kw_sext32, ext_kw_zext8, ext_kw_zext16, 0
+	qword ext_kw_do - ext_sw_tbl, ext_kw_end - ext_sw_tbl, ext_kw_let - ext_sw_tbl, ext_kw_if - ext_sw_tbl, ext_kw_then - ext_sw_tbl
+	qword ext_kw_elseif - ext_sw_tbl, ext_kw_else - ext_sw_tbl, ext_kw_repeat - ext_sw_tbl, ext_kw_until - ext_sw_tbl
+	qword ext_kw_while - ext_sw_tbl, ext_kw_match - ext_sw_tbl, ext_kw_when - ext_sw_tbl, ext_kw_break - ext_sw_tbl, ext_kw_continue - ext_sw_tbl, ext_kw_goto - ext_sw_tbl, ext_kw_invoke - ext_sw_tbl, ext_kw_assert_distinct - ext_sw_tbl, ext_kw_pin - ext_sw_tbl
+	qword ext_kw_flags - ext_sw_tbl, ext_kw_mem8 - ext_sw_tbl, ext_kw_mem16 - ext_sw_tbl, ext_kw_mem32 - ext_sw_tbl, ext_kw_mem64 - ext_sw_tbl
+	qword ext_kw_smem8 - ext_sw_tbl, ext_kw_smem16 - ext_sw_tbl, ext_kw_smem32 - ext_sw_tbl
+	qword ext_kw_sext8 - ext_sw_tbl, ext_kw_sext16 - ext_sw_tbl, ext_kw_sext32 - ext_sw_tbl, ext_kw_zext8 - ext_sw_tbl, ext_kw_zext16 - ext_sw_tbl, 0
 
 // Mnemonics
 ext_mn_mov:   byte "mov", 0
@@ -12256,20 +12264,20 @@ ext_mn_br:    byte "br", 0
 align 8
 // Indexed by GuardKind 0..19 (x86-64 false-branch mnemonic)
 ext_x86_jcc_tbl:
-	qword ext_mn_jz,  ext_mn_jnz
-	qword ext_mn_jnz, ext_mn_jnc, ext_mn_jns, ext_mn_jno
-	qword ext_mn_jz,  ext_mn_jc,  ext_mn_js,  ext_mn_jo
-	qword ext_mn_jnz, ext_mn_jz
-	qword ext_mn_jae, ext_mn_ja,  ext_mn_jbe, ext_mn_jb
-	qword ext_mn_jge, ext_mn_jg,  ext_mn_jle, ext_mn_jl
+	qword ext_mn_jz - ext_x86_jcc_tbl,  ext_mn_jnz - ext_x86_jcc_tbl
+	qword ext_mn_jnz - ext_x86_jcc_tbl, ext_mn_jnc - ext_x86_jcc_tbl, ext_mn_jns - ext_x86_jcc_tbl, ext_mn_jno - ext_x86_jcc_tbl
+	qword ext_mn_jz - ext_x86_jcc_tbl,  ext_mn_jc - ext_x86_jcc_tbl,  ext_mn_js - ext_x86_jcc_tbl,  ext_mn_jo - ext_x86_jcc_tbl
+	qword ext_mn_jnz - ext_x86_jcc_tbl, ext_mn_jz - ext_x86_jcc_tbl
+	qword ext_mn_jae - ext_x86_jcc_tbl, ext_mn_ja - ext_x86_jcc_tbl,  ext_mn_jbe - ext_x86_jcc_tbl, ext_mn_jb - ext_x86_jcc_tbl
+	qword ext_mn_jge - ext_x86_jcc_tbl, ext_mn_jg - ext_x86_jcc_tbl,  ext_mn_jle - ext_x86_jcc_tbl, ext_mn_jl - ext_x86_jcc_tbl
 
 // Indexed by (GuardKind - 2) for 2..19 (AArch64 false-branch mnemonic)
 ext_a64_bcc_tbl:
-	qword ext_mn_bne, ext_mn_bcc, ext_mn_bpl, ext_mn_bvc
-	qword ext_mn_beq, ext_mn_bcs, ext_mn_bmi, ext_mn_bvs
-	qword ext_mn_bne, ext_mn_beq
-	qword ext_mn_bhs, ext_mn_bhi, ext_mn_bls, ext_mn_blo
-	qword ext_mn_bge, ext_mn_bgt, ext_mn_ble, ext_mn_blt
+	qword ext_mn_bne - ext_a64_bcc_tbl, ext_mn_bcc - ext_a64_bcc_tbl, ext_mn_bpl - ext_a64_bcc_tbl, ext_mn_bvc - ext_a64_bcc_tbl
+	qword ext_mn_beq - ext_a64_bcc_tbl, ext_mn_bcs - ext_a64_bcc_tbl, ext_mn_bmi - ext_a64_bcc_tbl, ext_mn_bvs - ext_a64_bcc_tbl
+	qword ext_mn_bne - ext_a64_bcc_tbl, ext_mn_beq - ext_a64_bcc_tbl
+	qword ext_mn_bhs - ext_a64_bcc_tbl, ext_mn_bhi - ext_a64_bcc_tbl, ext_mn_bls - ext_a64_bcc_tbl, ext_mn_blo - ext_a64_bcc_tbl
+	qword ext_mn_bge - ext_a64_bcc_tbl, ext_mn_bgt - ext_a64_bcc_tbl, ext_mn_ble - ext_a64_bcc_tbl, ext_mn_blt - ext_a64_bcc_tbl
 
 // Diagnostics
 ext_m_mode64:     byte "scoped 'do ... end' blocks require 64-bit mode", 0
@@ -12466,20 +12474,20 @@ ext_r_w30: byte "w30", 0
 
 align 8
 ext_x64_r64_tbl:
-	qword ext_r_rax, ext_r_rcx, ext_r_rdx, ext_r_rbx, ext_r_rsp, ext_r_rbp, ext_r_rsi, ext_r_rdi
-	qword ext_r_r8,  ext_r_r9,  ext_r_r10, ext_r_r11, ext_r_r12, ext_r_r13, ext_r_r14, ext_r_r15
+	qword ext_r_rax - ext_x64_r64_tbl, ext_r_rcx - ext_x64_r64_tbl, ext_r_rdx - ext_x64_r64_tbl, ext_r_rbx - ext_x64_r64_tbl, ext_r_rsp - ext_x64_r64_tbl, ext_r_rbp - ext_x64_r64_tbl, ext_r_rsi - ext_x64_r64_tbl, ext_r_rdi - ext_x64_r64_tbl
+	qword ext_r_r8 - ext_x64_r64_tbl,  ext_r_r9 - ext_x64_r64_tbl,  ext_r_r10 - ext_x64_r64_tbl, ext_r_r11 - ext_x64_r64_tbl, ext_r_r12 - ext_x64_r64_tbl, ext_r_r13 - ext_x64_r64_tbl, ext_r_r14 - ext_x64_r64_tbl, ext_r_r15 - ext_x64_r64_tbl
 ext_x64_r32_tbl:
-	qword ext_r_eax,  ext_r_ecx,  ext_r_edx,  ext_r_ebx,  ext_r_esp,  ext_r_ebp,  ext_r_esi,  ext_r_edi
-	qword ext_r_r8d,  ext_r_r9d,  ext_r_r10d, ext_r_r11d, ext_r_r12d, ext_r_r13d, ext_r_r14d, ext_r_r15d
+	qword ext_r_eax - ext_x64_r32_tbl,  ext_r_ecx - ext_x64_r32_tbl,  ext_r_edx - ext_x64_r32_tbl,  ext_r_ebx - ext_x64_r32_tbl,  ext_r_esp - ext_x64_r32_tbl,  ext_r_ebp - ext_x64_r32_tbl,  ext_r_esi - ext_x64_r32_tbl,  ext_r_edi - ext_x64_r32_tbl
+	qword ext_r_r8d - ext_x64_r32_tbl,  ext_r_r9d - ext_x64_r32_tbl,  ext_r_r10d - ext_x64_r32_tbl, ext_r_r11d - ext_x64_r32_tbl, ext_r_r12d - ext_x64_r32_tbl, ext_r_r13d - ext_x64_r32_tbl, ext_r_r14d - ext_x64_r32_tbl, ext_r_r15d - ext_x64_r32_tbl
 ext_a64_x_tbl:
-	qword ext_r_x0,  ext_r_x1,  ext_r_x2,  ext_r_x3,  ext_r_x4,  ext_r_x5,  ext_r_x6,  ext_r_x7
-	qword ext_r_x8,  ext_r_x9,  ext_r_x10, ext_r_x11, ext_r_x12, ext_r_x13, ext_r_x14, ext_r_x15
-	qword ext_r_x16, ext_r_x17, ext_r_x18, ext_r_x19, ext_r_x20, ext_r_x21, ext_r_x22, ext_r_x23
-	qword ext_r_x24, ext_r_x25, ext_r_x26, ext_r_x27, ext_r_x28, ext_r_x29, ext_r_x30
+	qword ext_r_x0 - ext_a64_x_tbl,  ext_r_x1 - ext_a64_x_tbl,  ext_r_x2 - ext_a64_x_tbl,  ext_r_x3 - ext_a64_x_tbl,  ext_r_x4 - ext_a64_x_tbl,  ext_r_x5 - ext_a64_x_tbl,  ext_r_x6 - ext_a64_x_tbl,  ext_r_x7 - ext_a64_x_tbl
+	qword ext_r_x8 - ext_a64_x_tbl,  ext_r_x9 - ext_a64_x_tbl,  ext_r_x10 - ext_a64_x_tbl, ext_r_x11 - ext_a64_x_tbl, ext_r_x12 - ext_a64_x_tbl, ext_r_x13 - ext_a64_x_tbl, ext_r_x14 - ext_a64_x_tbl, ext_r_x15 - ext_a64_x_tbl
+	qword ext_r_x16 - ext_a64_x_tbl, ext_r_x17 - ext_a64_x_tbl, ext_r_x18 - ext_a64_x_tbl, ext_r_x19 - ext_a64_x_tbl, ext_r_x20 - ext_a64_x_tbl, ext_r_x21 - ext_a64_x_tbl, ext_r_x22 - ext_a64_x_tbl, ext_r_x23 - ext_a64_x_tbl
+	qword ext_r_x24 - ext_a64_x_tbl, ext_r_x25 - ext_a64_x_tbl, ext_r_x26 - ext_a64_x_tbl, ext_r_x27 - ext_a64_x_tbl, ext_r_x28 - ext_a64_x_tbl, ext_r_x29 - ext_a64_x_tbl, ext_r_x30 - ext_a64_x_tbl
 ext_a64_w_tbl:
-	qword ext_r_w0,  ext_r_w1,  ext_r_w2,  ext_r_w3,  ext_r_w4,  ext_r_w5,  ext_r_w6,  ext_r_w7
-	qword ext_r_w8,  ext_r_w9,  ext_r_w10, ext_r_w11, ext_r_w12, ext_r_w13, ext_r_w14, ext_r_w15
-	qword ext_r_w16, ext_r_w17, ext_r_w18, ext_r_w19, ext_r_w20, ext_r_w21, ext_r_w22, ext_r_w23
-	qword ext_r_w24, ext_r_w25, ext_r_w26, ext_r_w27, ext_r_w28, ext_r_w29, ext_r_w30
+	qword ext_r_w0 - ext_a64_w_tbl,  ext_r_w1 - ext_a64_w_tbl,  ext_r_w2 - ext_a64_w_tbl,  ext_r_w3 - ext_a64_w_tbl,  ext_r_w4 - ext_a64_w_tbl,  ext_r_w5 - ext_a64_w_tbl,  ext_r_w6 - ext_a64_w_tbl,  ext_r_w7 - ext_a64_w_tbl
+	qword ext_r_w8 - ext_a64_w_tbl,  ext_r_w9 - ext_a64_w_tbl,  ext_r_w10 - ext_a64_w_tbl, ext_r_w11 - ext_a64_w_tbl, ext_r_w12 - ext_a64_w_tbl, ext_r_w13 - ext_a64_w_tbl, ext_r_w14 - ext_a64_w_tbl, ext_r_w15 - ext_a64_w_tbl
+	qword ext_r_w16 - ext_a64_w_tbl, ext_r_w17 - ext_a64_w_tbl, ext_r_w18 - ext_a64_w_tbl, ext_r_w19 - ext_a64_w_tbl, ext_r_w20 - ext_a64_w_tbl, ext_r_w21 - ext_a64_w_tbl, ext_r_w22 - ext_a64_w_tbl, ext_r_w23 - ext_a64_w_tbl
+	qword ext_r_w24 - ext_a64_w_tbl, ext_r_w25 - ext_a64_w_tbl, ext_r_w26 - ext_a64_w_tbl, ext_r_w27 - ext_a64_w_tbl, ext_r_w28 - ext_a64_w_tbl, ext_r_w29 - ext_a64_w_tbl, ext_r_w30 - ext_a64_w_tbl
 
 align 4

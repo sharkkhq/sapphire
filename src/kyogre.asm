@@ -1403,7 +1403,7 @@ end
 // lookup_abi_tag(arg0=str) -> ret0=tag (0=none, 1..6=exact ABI, 10=sysv/linux, 11=win64/windows, 12=darwin/macos, 13=lp64, 14=llp64, -1=unknown)
 lookup_abi_tag:
 	do
-		let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
 		let saved_s @ abi.s0, tbl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			saved_s = s_in
@@ -1414,6 +1414,8 @@ lookup_abi_tag:
 					res = -1
 					break
 				end
+				addr.near @a2, abi_name_tbl
+				a1 += a2
 				a0 = saved_s
 				invoke sys.strcaseeq
 				if res ~= 0 then
@@ -1491,8 +1493,9 @@ finalize_abi_opt:
 			idx = res
 			idx -= 1
 			idx <<= 4
+			cname = mem64[tbl + idx]
+			cname += tbl
 			tbl += idx
-			cname = mem64[tbl]
 			req_arch = mem64[tbl + 8]
 			if arch_exp ~= 0 then
 				if cur_arch ~= req_arch then
@@ -1520,7 +1523,7 @@ end
 // lookup_gpu_tag(arg0=str) -> ret0=tag (0=none, 1..5=exact GPU, 10=amd/rdna, -1=unknown)
 lookup_gpu_tag:
 	do
-		let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
 		let saved_s @ abi.s0, tbl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			saved_s = s_in
@@ -1531,6 +1534,8 @@ lookup_gpu_tag:
 					res = -1
 					break
 				end
+				addr.near @a2, gpu_name_tbl
+				a1 += a2
 				a0 = saved_s
 				invoke sys.strcaseeq
 				if res ~= 0 then
@@ -1582,6 +1587,7 @@ finalize_gpu_opt:
 			idx = res
 			idx -= 1
 			cname = mem64[tbl + idx * 8]
+			cname += tbl
 			mem64[state + ST_GPU] = res
 			mem64[state + ST_GPU_NAME] = cname
 			res = 1
@@ -1635,61 +1641,61 @@ str_abi_lp64:          byte "lp64", 0
 str_abi_llp64:         byte "llp64", 0
 align 8
 abi_name_tbl:
-	qword str_abi_none, 0
-	qword str_abi_sysv_x64, ABI_SYSV_X64
-	qword str_abi_linux_x86_64, ABI_SYSV_X64
-	qword str_abi_sysv_amd64, ABI_SYSV_X64
-	qword str_abi_win64_x64, ABI_WIN64_X64
-	qword str_abi_windows_x86_64, ABI_WIN64_X64
-	qword str_abi_aapcs64, ABI_AAPCS64
-	qword str_abi_linux_a64, ABI_AAPCS64
-	qword str_abi_sysv_a64, ABI_AAPCS64
-	qword str_abi_win64_a64, ABI_WIN64_A64
-	qword str_abi_windows_a64, ABI_WIN64_A64
-	qword str_abi_win_arm64, ABI_WIN64_A64
-	qword str_abi_darwin_a64, ABI_DARWIN_A64
-	qword str_abi_macos_a64, ABI_DARWIN_A64
-	qword str_abi_darwin_x64, ABI_DARWIN_X64
-	qword str_abi_macos_x86_64, ABI_DARWIN_X64
-	qword str_abi_sysv, 10
-	qword str_abi_linux, 10
-	qword str_abi_win64, 11
-	qword str_abi_windows, 11
-	qword str_abi_darwin, 12
-	qword str_abi_macos, 12
-	qword str_abi_lp64, 13
-	qword str_abi_llp64, 14
+	qword str_abi_none - abi_name_tbl, 0
+	qword str_abi_sysv_x64 - abi_name_tbl, ABI_SYSV_X64
+	qword str_abi_linux_x86_64 - abi_name_tbl, ABI_SYSV_X64
+	qword str_abi_sysv_amd64 - abi_name_tbl, ABI_SYSV_X64
+	qword str_abi_win64_x64 - abi_name_tbl, ABI_WIN64_X64
+	qword str_abi_windows_x86_64 - abi_name_tbl, ABI_WIN64_X64
+	qword str_abi_aapcs64 - abi_name_tbl, ABI_AAPCS64
+	qword str_abi_linux_a64 - abi_name_tbl, ABI_AAPCS64
+	qword str_abi_sysv_a64 - abi_name_tbl, ABI_AAPCS64
+	qword str_abi_win64_a64 - abi_name_tbl, ABI_WIN64_A64
+	qword str_abi_windows_a64 - abi_name_tbl, ABI_WIN64_A64
+	qword str_abi_win_arm64 - abi_name_tbl, ABI_WIN64_A64
+	qword str_abi_darwin_a64 - abi_name_tbl, ABI_DARWIN_A64
+	qword str_abi_macos_a64 - abi_name_tbl, ABI_DARWIN_A64
+	qword str_abi_darwin_x64 - abi_name_tbl, ABI_DARWIN_X64
+	qword str_abi_macos_x86_64 - abi_name_tbl, ABI_DARWIN_X64
+	qword str_abi_sysv - abi_name_tbl, 10
+	qword str_abi_linux - abi_name_tbl, 10
+	qword str_abi_win64 - abi_name_tbl, 11
+	qword str_abi_windows - abi_name_tbl, 11
+	qword str_abi_darwin - abi_name_tbl, 12
+	qword str_abi_macos - abi_name_tbl, 12
+	qword str_abi_lp64 - abi_name_tbl, 13
+	qword str_abi_llp64 - abi_name_tbl, 14
 	qword 0, 0
 abi_canon_tbl:
-	qword str_abi_sysv_x64, ARCH_X86
-	qword str_abi_win64_x64, ARCH_X86
-	qword str_abi_aapcs64, ARCH_AARCH64
-	qword str_abi_win64_a64, ARCH_AARCH64
-	qword str_abi_darwin_a64, ARCH_AARCH64
-	qword str_abi_darwin_x64, ARCH_X86
+	qword str_abi_sysv_x64 - abi_canon_tbl, ARCH_X86
+	qword str_abi_win64_x64 - abi_canon_tbl, ARCH_X86
+	qword str_abi_aapcs64 - abi_canon_tbl, ARCH_AARCH64
+	qword str_abi_win64_a64 - abi_canon_tbl, ARCH_AARCH64
+	qword str_abi_darwin_a64 - abi_canon_tbl, ARCH_AARCH64
+	qword str_abi_darwin_x64 - abi_canon_tbl, ARCH_X86
 gpu_name_tbl:
-	qword str_abi_none, 0
-	qword str_gpu_a7xx, GPU_ADRENO_A7XX
-	qword str_gpu_adreno, GPU_ADRENO_A7XX
-	qword str_gpu_a7, GPU_ADRENO_A7XX
-	qword str_gpu_rdna2, GPU_AMD_RDNA2
-	qword str_gpu_r2, GPU_AMD_RDNA2
-	qword str_gpu_g1030, GPU_AMD_RDNA2
-	qword str_gpu_rdna3, GPU_AMD_RDNA3
-	qword str_gpu_r3, GPU_AMD_RDNA3
-	qword str_gpu_g1100, GPU_AMD_RDNA3
-	qword str_gpu_spv, GPU_SPIRV10
-	qword str_gpu_spirv, GPU_SPIRV10
-	qword str_gpu_vk, GPU_SPIRV10
-	qword str_gpu_ir, GPU_SHADER_IR
-	qword str_gpu_msl, GPU_APPLE_MSL
-	qword str_gpu_metal, GPU_APPLE_MSL
-	qword str_gpu_apple, GPU_APPLE_MSL
-	qword str_gpu_amd, 10
-	qword str_gpu_rdna, 10
+	qword str_abi_none - gpu_name_tbl, 0
+	qword str_gpu_a7xx - gpu_name_tbl, GPU_ADRENO_A7XX
+	qword str_gpu_adreno - gpu_name_tbl, GPU_ADRENO_A7XX
+	qword str_gpu_a7 - gpu_name_tbl, GPU_ADRENO_A7XX
+	qword str_gpu_rdna2 - gpu_name_tbl, GPU_AMD_RDNA2
+	qword str_gpu_r2 - gpu_name_tbl, GPU_AMD_RDNA2
+	qword str_gpu_g1030 - gpu_name_tbl, GPU_AMD_RDNA2
+	qword str_gpu_rdna3 - gpu_name_tbl, GPU_AMD_RDNA3
+	qword str_gpu_r3 - gpu_name_tbl, GPU_AMD_RDNA3
+	qword str_gpu_g1100 - gpu_name_tbl, GPU_AMD_RDNA3
+	qword str_gpu_spv - gpu_name_tbl, GPU_SPIRV10
+	qword str_gpu_spirv - gpu_name_tbl, GPU_SPIRV10
+	qword str_gpu_vk - gpu_name_tbl, GPU_SPIRV10
+	qword str_gpu_ir - gpu_name_tbl, GPU_SHADER_IR
+	qword str_gpu_msl - gpu_name_tbl, GPU_APPLE_MSL
+	qword str_gpu_metal - gpu_name_tbl, GPU_APPLE_MSL
+	qword str_gpu_apple - gpu_name_tbl, GPU_APPLE_MSL
+	qword str_gpu_amd - gpu_name_tbl, 10
+	qword str_gpu_rdna - gpu_name_tbl, 10
 	qword 0, 0
 gpu_canon_tbl:
-	qword str_gpu_a7xx, str_gpu_rdna2, str_gpu_rdna3, str_gpu_spv, str_gpu_ir, str_gpu_msl
+	qword str_gpu_a7xx - gpu_canon_tbl, str_gpu_rdna2 - gpu_canon_tbl, str_gpu_rdna3 - gpu_canon_tbl, str_gpu_spv - gpu_canon_tbl, str_gpu_ir - gpu_canon_tbl, str_gpu_msl - gpu_canon_tbl
 str_default_out: byte "a.bin", 0
 str_default_obj: byte "a.o", 0
 str_default_gex: byte "a.gex", 0

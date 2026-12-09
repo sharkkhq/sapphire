@@ -475,7 +475,7 @@ parse_raw_vreg:
 // is_sh_reserved(abi.arg0=cstr) -> abi.ret0=1/0
 is_sh_reserved:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
 		let sptr @ abi.s0, tbl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			sptr = a0
@@ -491,6 +491,8 @@ is_sh_reserved:
 				r0 = 0
 				goto .isr_ret
 			end
+			addr.near @a2, sh_res_tbl
+			a1 += a2
 			tbl += 8
 			a0 = sptr
 			invoke sys.strcaseeq
@@ -3093,13 +3095,15 @@ parse_decl:
 			goto .pd_body
 
 			.pd_not_bary:
-			// Lookup builtin in sh_builtin_tbl ({cstr*, op_id, arity})
+			// Lookup builtin in sh_builtin_tbl ({cstr_off, op_id, arity})
 			addr.near @sv4, sh_builtin_tbl
 			.bi_lp:
 			a1 = mem64[sv4 + 0]
 			if a1 == 0 then
 				goto .pd_line_err
 			end
+			addr.near @a2, sh_builtin_tbl
+			a1 += a2
 			a0 = sv3
 			invoke sys.strcaseeq
 			if r0 == 0 then
@@ -4997,6 +5001,7 @@ emit_as:
 			sv4 = 0
 			while sv4 <s 12 do
 				a1 = mem64[sv2 + sv4 * 8]
+				a1 += sv2
 				a0 = sv3
 				invoke sys.str_join_dot
 				t0 = mem64[eaa + EAA_MID]
@@ -5176,55 +5181,55 @@ sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_r
 
 align 8
 sh_res_tbl:
-	qword sh_s_local_id, sh_s_wg_id, sh_s_global_id, sh_s_in_pos, sh_s_in_col, sh_s_in_uv, sh_s_instance_id, sh_s_prim_id
-	qword sh_s_buffer, sh_s_uniform, sh_s_texture, sh_s_sample2d, sh_s_let, sh_s_mrt, sh_s_exp_pid
-	qword sh_s_load32, sh_s_store32, sh_s_end_shader, sh_s_end
-	qword sh_s_shared, sh_s_ld_sh32, sh_s_st_sh32, sh_s_barrier, sh_s_atom_add, sh_s_atom_f32, sh_s_atom_cas
-	qword sh_s_bary, sh_s_bary_last
-	qword sh_s_shader, sh_s_compute, sh_s_vertex, sh_s_fragment, sh_s_local, sh_s_as, sh_s_meta
-	qword sh_s_if, sh_s_then, sh_s_else, sh_s_elseif, sh_s_while, sh_s_do
-	qword sh_s_repeat, sh_s_until, sh_s_match, sh_s_when
-	qword sh_s_u32, sh_s_f32, sh_s_s32
-	qword sh_s_fadd, sh_s_fsub, sh_s_fmul, sh_s_fmin, sh_s_fmax, sh_s_fma
-	qword sh_s_fneg, sh_s_fabs, sh_s_frcp, sh_s_frsq, sh_s_fsqrt, sh_s_ffloor
-	qword sh_s_fsin, sh_s_fcos, sh_s_fexp2, sh_s_flog2, sh_s_ffract, sh_s_sel
-	qword sh_s_f16_lo, sh_s_f16_hi, sh_s_pack_f16, sh_s_ddx, sh_s_ddy
-	qword sh_s_u2f, sh_s_f2u, sh_s_s2f, sh_s_f2s, 0
+	qword sh_s_local_id - sh_res_tbl, sh_s_wg_id - sh_res_tbl, sh_s_global_id - sh_res_tbl, sh_s_in_pos - sh_res_tbl, sh_s_in_col - sh_res_tbl, sh_s_in_uv - sh_res_tbl, sh_s_instance_id - sh_res_tbl, sh_s_prim_id - sh_res_tbl
+	qword sh_s_buffer - sh_res_tbl, sh_s_uniform - sh_res_tbl, sh_s_texture - sh_res_tbl, sh_s_sample2d - sh_res_tbl, sh_s_let - sh_res_tbl, sh_s_mrt - sh_res_tbl, sh_s_exp_pid - sh_res_tbl
+	qword sh_s_load32 - sh_res_tbl, sh_s_store32 - sh_res_tbl, sh_s_end_shader - sh_res_tbl, sh_s_end - sh_res_tbl
+	qword sh_s_shared - sh_res_tbl, sh_s_ld_sh32 - sh_res_tbl, sh_s_st_sh32 - sh_res_tbl, sh_s_barrier - sh_res_tbl, sh_s_atom_add - sh_res_tbl, sh_s_atom_f32 - sh_res_tbl, sh_s_atom_cas - sh_res_tbl
+	qword sh_s_bary - sh_res_tbl, sh_s_bary_last - sh_res_tbl
+	qword sh_s_shader - sh_res_tbl, sh_s_compute - sh_res_tbl, sh_s_vertex - sh_res_tbl, sh_s_fragment - sh_res_tbl, sh_s_local - sh_res_tbl, sh_s_as - sh_res_tbl, sh_s_meta - sh_res_tbl
+	qword sh_s_if - sh_res_tbl, sh_s_then - sh_res_tbl, sh_s_else - sh_res_tbl, sh_s_elseif - sh_res_tbl, sh_s_while - sh_res_tbl, sh_s_do - sh_res_tbl
+	qword sh_s_repeat - sh_res_tbl, sh_s_until - sh_res_tbl, sh_s_match - sh_res_tbl, sh_s_when - sh_res_tbl
+	qword sh_s_u32 - sh_res_tbl, sh_s_f32 - sh_res_tbl, sh_s_s32 - sh_res_tbl
+	qword sh_s_fadd - sh_res_tbl, sh_s_fsub - sh_res_tbl, sh_s_fmul - sh_res_tbl, sh_s_fmin - sh_res_tbl, sh_s_fmax - sh_res_tbl, sh_s_fma - sh_res_tbl
+	qword sh_s_fneg - sh_res_tbl, sh_s_fabs - sh_res_tbl, sh_s_frcp - sh_res_tbl, sh_s_frsq - sh_res_tbl, sh_s_fsqrt - sh_res_tbl, sh_s_ffloor - sh_res_tbl
+	qword sh_s_fsin - sh_res_tbl, sh_s_fcos - sh_res_tbl, sh_s_fexp2 - sh_res_tbl, sh_s_flog2 - sh_res_tbl, sh_s_ffract - sh_res_tbl, sh_s_sel - sh_res_tbl
+	qword sh_s_f16_lo - sh_res_tbl, sh_s_f16_hi - sh_res_tbl, sh_s_pack_f16 - sh_res_tbl, sh_s_ddx - sh_res_tbl, sh_s_ddy - sh_res_tbl
+	qword sh_s_u2f - sh_res_tbl, sh_s_f2u - sh_res_tbl, sh_s_s2f - sh_res_tbl, sh_s_f2s - sh_res_tbl, 0
 
 align 8
 sh_builtin_tbl:
-	qword sh_s_fadd,   SH_OP_FADD,       2
-	qword sh_s_fsub,   SH_OP_FSUB,       2
-	qword sh_s_fmul,   SH_OP_FMUL,       2
-	qword sh_s_fmin,   SH_OP_FMIN,       2
-	qword sh_s_fmax,   SH_OP_FMAX,       2
-	qword sh_s_fma,    SH_OP_FMA,        3
-	qword sh_s_fnma,   SH_OP_FNMA,       3
-	qword sh_s_sel,    SH_OP_SELECT,     3
-	qword sh_s_fneg,   SH_OP_FNEG,       1
-	qword sh_s_fabs,   SH_OP_FABS,       1
-	qword sh_s_frcp,   SH_OP_FRCP,       1
-	qword sh_s_frsq,   SH_OP_FRSQ,       1
-	qword sh_s_fsqrt,  SH_OP_FSQRT,      1
-	qword sh_s_ffloor, SH_OP_FFLOOR,     1
-	qword sh_s_fsin,   SH_OP_FSIN,       1
-	qword sh_s_fcos,   SH_OP_FCOS,       1
-	qword sh_s_fsin_t, SH_OP_FSIN_TURN,  1
-	qword sh_s_fcos_t, SH_OP_FCOS_TURN,  1
-	qword sh_s_fexp2,  SH_OP_FEXP2,      1
-	qword sh_s_flog2,  SH_OP_FLOG2,      1
-	qword sh_s_ffract, SH_OP_FFRACT,     1
-	qword sh_s_f16_lo, SH_OP_F16_LO_TO_F32, 1
-	qword sh_s_f16_hi, SH_OP_F16_HI_TO_F32, 1
-	qword sh_s_pack_f16, SH_OP_PACK_F16, 2
-	qword sh_s_ddx,    SH_OP_DDX,        1
-	qword sh_s_ddy,    SH_OP_DDY,        1
-	qword sh_s_u2f,    SH_OP_U32_TO_F32, 1
-	qword sh_s_f2u,    SH_OP_F32_TO_U32, 1
-	qword sh_s_s2f,    SH_OP_S32_TO_F32, 1
-	qword sh_s_f2s,    SH_OP_F32_TO_S32, 1
+	qword sh_s_fadd - sh_builtin_tbl,   SH_OP_FADD,       2
+	qword sh_s_fsub - sh_builtin_tbl,   SH_OP_FSUB,       2
+	qword sh_s_fmul - sh_builtin_tbl,   SH_OP_FMUL,       2
+	qword sh_s_fmin - sh_builtin_tbl,   SH_OP_FMIN,       2
+	qword sh_s_fmax - sh_builtin_tbl,   SH_OP_FMAX,       2
+	qword sh_s_fma - sh_builtin_tbl,    SH_OP_FMA,        3
+	qword sh_s_fnma - sh_builtin_tbl,   SH_OP_FNMA,       3
+	qword sh_s_sel - sh_builtin_tbl,    SH_OP_SELECT,     3
+	qword sh_s_fneg - sh_builtin_tbl,   SH_OP_FNEG,       1
+	qword sh_s_fabs - sh_builtin_tbl,   SH_OP_FABS,       1
+	qword sh_s_frcp - sh_builtin_tbl,   SH_OP_FRCP,       1
+	qword sh_s_frsq - sh_builtin_tbl,   SH_OP_FRSQ,       1
+	qword sh_s_fsqrt - sh_builtin_tbl,  SH_OP_FSQRT,      1
+	qword sh_s_ffloor - sh_builtin_tbl, SH_OP_FFLOOR,     1
+	qword sh_s_fsin - sh_builtin_tbl,   SH_OP_FSIN,       1
+	qword sh_s_fcos - sh_builtin_tbl,   SH_OP_FCOS,       1
+	qword sh_s_fsin_t - sh_builtin_tbl, SH_OP_FSIN_TURN,  1
+	qword sh_s_fcos_t - sh_builtin_tbl, SH_OP_FCOS_TURN,  1
+	qword sh_s_fexp2 - sh_builtin_tbl,  SH_OP_FEXP2,      1
+	qword sh_s_flog2 - sh_builtin_tbl,  SH_OP_FLOG2,      1
+	qword sh_s_ffract - sh_builtin_tbl, SH_OP_FFRACT,     1
+	qword sh_s_f16_lo - sh_builtin_tbl, SH_OP_F16_LO_TO_F32, 1
+	qword sh_s_f16_hi - sh_builtin_tbl, SH_OP_F16_HI_TO_F32, 1
+	qword sh_s_pack_f16 - sh_builtin_tbl, SH_OP_PACK_F16, 2
+	qword sh_s_ddx - sh_builtin_tbl,    SH_OP_DDX,        1
+	qword sh_s_ddy - sh_builtin_tbl,    SH_OP_DDY,        1
+	qword sh_s_u2f - sh_builtin_tbl,    SH_OP_U32_TO_F32, 1
+	qword sh_s_f2u - sh_builtin_tbl,    SH_OP_F32_TO_U32, 1
+	qword sh_s_s2f - sh_builtin_tbl,    SH_OP_S32_TO_F32, 1
+	qword sh_s_f2s - sh_builtin_tbl,    SH_OP_F32_TO_S32, 1
 	qword 0, 0, 0
 
 sh_meta_fields:
-	qword sh_mf_size, sh_mf_ilen, sh_mf_fregs, sh_mf_cv4, sh_mf_bcb, sh_mf_ucb
-	qword sh_mf_opc, sh_mf_nbuf, sh_mf_lx, sh_mf_ly, sh_mf_lz, sh_mf_bstack
+	qword sh_mf_size - sh_meta_fields, sh_mf_ilen - sh_meta_fields, sh_mf_fregs - sh_meta_fields, sh_mf_cv4 - sh_meta_fields, sh_mf_bcb - sh_meta_fields, sh_mf_ucb - sh_meta_fields
+	qword sh_mf_opc - sh_meta_fields, sh_mf_nbuf - sh_meta_fields, sh_mf_lx - sh_meta_fields, sh_mf_ly - sh_meta_fields, sh_mf_lz - sh_meta_fields, sh_mf_bstack - sh_meta_fields

@@ -927,7 +927,7 @@ is_uncond_terminator:
 		let mnem_in @ abi.arg0
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let t0 @ abi.t0
-		let mnem @ abi.s0, tbl @ abi.s1, found @ abi.s2
+		let mnem @ abi.s0, tbl @ abi.s1, idx @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			mnem = mnem_in
 			t0 = mem64[state + kyogre.ST_ARCH]
@@ -936,29 +936,30 @@ is_uncond_terminator:
 			else
 				addr.near @tbl, gc_x86_terms
 			end
-			found = 0
-			a1 = mem64[tbl]
+			idx = 0
+			r0 = 0
+			a1 = mem64[tbl + idx]
 			while a1 ~= 0 do
-				tbl += 8
+				a1 += tbl
+				idx += 8
 				a0 = mnem
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
-					found = 1
-					a1 = 0
-				else
-					a1 = mem64[tbl]
+					r0 = 1
+					break
 				end
+				r0 = 0
+				a1 = mem64[tbl + idx]
 			end
-			r0 = found
 		end
 		ret
 	end
 
 align 8
 gc_x86_terms:
-	qword gc_t_ret, gc_t_retn, gc_t_retf, gc_t_iret, gc_t_iretq, gc_t_iretd, gc_t_jmp, gc_t_ud2, gc_t_hlt, 0
+	qword gc_t_ret - gc_x86_terms, gc_t_retn - gc_x86_terms, gc_t_retf - gc_x86_terms, gc_t_iret - gc_x86_terms, gc_t_iretq - gc_x86_terms, gc_t_iretd - gc_x86_terms, gc_t_jmp - gc_x86_terms, gc_t_ud2 - gc_x86_terms, gc_t_hlt - gc_x86_terms, 0
 gc_a64_terms:
-	qword gc_t_ret, gc_t_b, gc_t_br, gc_t_eret, gc_t_brk, gc_t_hlt, 0
+	qword gc_t_ret - gc_a64_terms, gc_t_b - gc_a64_terms, gc_t_br - gc_a64_terms, gc_t_eret - gc_a64_terms, gc_t_brk - gc_a64_terms, gc_t_hlt - gc_a64_terms, 0
 gc_t_ret:   byte "ret", 0
 gc_t_retn:  byte "retn", 0
 gc_t_retf:  byte "retf", 0

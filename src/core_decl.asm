@@ -1712,6 +1712,7 @@ lookup_prim_type:
 	do
 		let a0 @ abi.arg0
 		let a1 @ abi.arg1
+		let a2 @ abi.arg2
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 		let name @ abi.s0
@@ -1728,6 +1729,8 @@ lookup_prim_type:
 				r0 = 0
 				goto .lpt_ret
 			end
+			addr.near @a2, .lpt_tbl
+			a1 += a2
 			a0 = name
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -1777,11 +1780,11 @@ lookup_prim_type:
 .pt_culong: byte "c_ulong", 0
 align 8
 .lpt_tbl:
-	qword .pt_u8, 1, .pt_i8, 1, .pt_u16, 2, .pt_i16, 2
-	qword .pt_u32, 4, .pt_i32, 4, .pt_f32, 4
-	qword .pt_u64, 8, .pt_i64, 8, .pt_f64, 8
-	qword .pt_ptr, 16, .pt_usize, 16, .pt_isize, 16
-	qword .pt_clong, 17, .pt_culong, 17, 0, 0
+	qword .pt_u8 - .lpt_tbl, 1, .pt_i8 - .lpt_tbl, 1, .pt_u16 - .lpt_tbl, 2, .pt_i16 - .lpt_tbl, 2
+	qword .pt_u32 - .lpt_tbl, 4, .pt_i32 - .lpt_tbl, 4, .pt_f32 - .lpt_tbl, 4
+	qword .pt_u64 - .lpt_tbl, 8, .pt_i64 - .lpt_tbl, 8, .pt_f64 - .lpt_tbl, 8
+	qword .pt_ptr - .lpt_tbl, 16, .pt_usize - .lpt_tbl, 16, .pt_isize - .lpt_tbl, 16
+	qword .pt_clong - .lpt_tbl, 17, .pt_culong - .lpt_tbl, 17, 0, 0
 
 align 4
 // parse_struct_decl(arg0=DeclBlockArgs*)

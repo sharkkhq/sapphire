@@ -186,7 +186,7 @@ align 4
 // parse_verb(arg0=str) -> ret0=VERB_* (VERB_NONE if unknown)
 parse_verb:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
 		let s_in @ abi.s0, tbl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			s_in = a0
@@ -197,6 +197,8 @@ parse_verb:
 					res = VERB_NONE
 					break
 				end
+				addr.near @a2, verb_tbl
+				a1 += a2
 				a0 = s_in
 				invoke sys.streq
 				if res ~= 0 then
@@ -251,7 +253,7 @@ align 4
 // parse_target(arg0=str) -> ret0=canonical_name_cstr (non-zero) or 0 (invalid)
 parse_target:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0, t0 @ abi.t0
 		let s_in @ abi.s0, tbl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			s_in = a0
@@ -262,6 +264,8 @@ parse_target:
 					res = 0
 					break
 				end
+				addr.near @a2, target_tbl
+				a1 += a2
 				a0 = s_in
 				invoke sys.streq
 				if res ~= 0 then
@@ -269,9 +273,14 @@ parse_target:
 					mem64[state + kyogre.ST_ARCH] = t0
 					t0 = mem64[tbl + 16]
 					mem64[state + kyogre.ST_ABI] = t0
+					addr.near @a2, target_tbl
 					t0 = mem64[tbl + 24]
+					if t0 ~= 0 then
+						t0 += a2
+					end
 					mem64[state + kyogre.ST_ABI_NAME] = t0
 					res = mem64[tbl]
+					res += a2
 					break
 				end
 				tbl += 32
@@ -359,7 +368,7 @@ align 4
 // parse_gpu(arg0=str) -> ret0=1 (ok) / 0 (invalid)
 parse_gpu:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0, t0 @ abi.t0
 		let s_in @ abi.s0, tbl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			s_in = a0
@@ -370,12 +379,16 @@ parse_gpu:
 					res = 0
 					break
 				end
+				addr.near @a2, gpu_tbl
+				a1 += a2
 				a0 = s_in
 				invoke sys.streq
 				if res ~= 0 then
 					t0 = mem64[tbl + 8]
 					mem64[state + kyogre.ST_GPU] = t0
+					addr.near @a2, gpu_tbl
 					t0 = mem64[tbl]
+					t0 += a2
 					mem64[state + kyogre.ST_GPU_NAME] = t0
 					res = 1
 					break
@@ -434,6 +447,8 @@ lookup_opt:
 					if t1 ~= 0 then
 						a0 = arg
 						a1 = mem64[tbl + 16]
+						addr.near @t1, opt_tbl
+						a1 += t1
 						invoke match_long_opt
 						if r0 == 1 then
 							r0 = mem64[tbl]
@@ -1036,70 +1051,70 @@ msg_bits_a64:   byte "error: --bits is only valid for x86 targets\n", 0
 
 align 8
 verb_tbl:
-	qword str_v_build,   VERB_BUILD
-	qword str_v_check,   VERB_CHECK
-	qword str_v_advise,  VERB_ADVISE
-	qword str_v_disasm1, VERB_DISASM
-	qword str_v_disasm2, VERB_DISASM
-	qword str_v_expand,  VERB_EXPAND
-	qword str_v_h,       VERB_HELP
-	qword str_v_help,    VERB_HELP
+	qword str_v_build - verb_tbl,   VERB_BUILD
+	qword str_v_check - verb_tbl,   VERB_CHECK
+	qword str_v_advise - verb_tbl,  VERB_ADVISE
+	qword str_v_disasm1 - verb_tbl, VERB_DISASM
+	qword str_v_disasm2 - verb_tbl, VERB_DISASM
+	qword str_v_expand - verb_tbl,  VERB_EXPAND
+	qword str_v_h - verb_tbl,       VERB_HELP
+	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
 
 target_tbl:
-	qword str_tgt_x86,        kyogre.ARCH_X86,     kyogre.ABI_NONE,       0
-	qword str_tgt_aarch64,    kyogre.ARCH_AARCH64, kyogre.ABI_NONE,       0
-	qword str_tgt_sysv_x64,   kyogre.ARCH_X86,     kyogre.ABI_SYSV_X64,   str_tgt_sysv_x64
-	qword str_tgt_win64_x64,  kyogre.ARCH_X86,     kyogre.ABI_WIN64_X64,  str_tgt_win64_x64
-	qword str_tgt_darwin_x64, kyogre.ARCH_X86,     kyogre.ABI_DARWIN_X64, str_tgt_darwin_x64
-	qword str_tgt_aapcs64,    kyogre.ARCH_AARCH64, kyogre.ABI_AAPCS64,    str_tgt_aapcs64
-	qword str_tgt_win64_a64,  kyogre.ARCH_AARCH64, kyogre.ABI_WIN64_A64,  str_tgt_win64_a64
-	qword str_tgt_darwin_a64, kyogre.ARCH_AARCH64, kyogre.ABI_DARWIN_A64, str_tgt_darwin_a64
+	qword str_tgt_x86 - target_tbl,        kyogre.ARCH_X86,     kyogre.ABI_NONE,       0
+	qword str_tgt_aarch64 - target_tbl,    kyogre.ARCH_AARCH64, kyogre.ABI_NONE,       0
+	qword str_tgt_sysv_x64 - target_tbl,   kyogre.ARCH_X86,     kyogre.ABI_SYSV_X64,   str_tgt_sysv_x64 - target_tbl
+	qword str_tgt_win64_x64 - target_tbl,  kyogre.ARCH_X86,     kyogre.ABI_WIN64_X64,  str_tgt_win64_x64 - target_tbl
+	qword str_tgt_darwin_x64 - target_tbl, kyogre.ARCH_X86,     kyogre.ABI_DARWIN_X64, str_tgt_darwin_x64 - target_tbl
+	qword str_tgt_aapcs64 - target_tbl,    kyogre.ARCH_AARCH64, kyogre.ABI_AAPCS64,    str_tgt_aapcs64 - target_tbl
+	qword str_tgt_win64_a64 - target_tbl,  kyogre.ARCH_AARCH64, kyogre.ABI_WIN64_A64,  str_tgt_win64_a64 - target_tbl
+	qword str_tgt_darwin_a64 - target_tbl, kyogre.ARCH_AARCH64, kyogre.ABI_DARWIN_A64, str_tgt_darwin_a64 - target_tbl
 	qword 0, 0, 0, 0
 
 gpu_tbl:
-	qword str_gpu_a7xx,  kyogre.GPU_ADRENO_A7XX
-	qword str_gpu_rdna2, kyogre.GPU_AMD_RDNA2
-	qword str_gpu_rdna3, kyogre.GPU_AMD_RDNA3
-	qword str_gpu_spv,   kyogre.GPU_SPIRV10
-	qword str_gpu_ir,    kyogre.GPU_SHADER_IR
-	qword str_gpu_msl,   kyogre.GPU_APPLE_MSL
+	qword str_gpu_a7xx - gpu_tbl,  kyogre.GPU_ADRENO_A7XX
+	qword str_gpu_rdna2 - gpu_tbl, kyogre.GPU_AMD_RDNA2
+	qword str_gpu_rdna3 - gpu_tbl, kyogre.GPU_AMD_RDNA3
+	qword str_gpu_spv - gpu_tbl,   kyogre.GPU_SPIRV10
+	qword str_gpu_ir - gpu_tbl,    kyogre.GPU_SHADER_IR
+	qword str_gpu_msl - gpu_tbl,   kyogre.GPU_APPLE_MSL
 	qword 0, 0
 
-// Option table: (opt_id, short_ch, long_ptr, flags, verbs_mask) - 40 bytes per entry
+// Option table: (opt_id, short_ch, long_off, flags, verbs_mask) - 40 bytes per entry
 opt_tbl:
-	qword OPT_HELP,      'h', str_o_help,      0,               VB_ALL
-	qword OPT_TARGET,    't', str_o_target,    OF_VAL,          VB_ALL
-	qword OPT_GPU,       'G', str_o_gpu,       OF_VAL,          VB_ASM
-	qword OPT_EMIT,      'e', str_o_emit,      OF_VAL,          VB_ASM
-	qword OPT_PRUNE,     'p', str_o_prune,     0,               VB_ASM
-	qword OPT_NO_PRUNE,  'P', str_o_noprune,   0,               VB_ASM
-	qword OPT_STD,       'S', str_o_std,       OF_VAL,          VB_ASM
-	qword OPT_INCLUDE,   'I', str_o_include,   OF_VAL|OF_GLUED, VB_ASM
-	qword OPT_DEFINE,    'D', str_o_define,    OF_VAL|OF_GLUED, VB_ASM
-	qword OPT_OUTPUT,    'o', str_o_output,    OF_VAL,          VB_OUT
-	qword OPT_DEFOGGER,  'g', str_o_defogger,  OF_VAL,          VERB_BUILD
-	qword OPT_MAP,       'm', str_o_map,       OF_VAL,          VERB_BUILD
-	qword OPT_LIST,      'l', str_o_list,      OF_VAL,          VERB_BUILD
-	qword OPT_DEPS,      'd', str_o_deps,      OF_VAL,          VERB_BUILD
-	qword OPT_REMAP,     'r', str_o_remap,     OF_VAL,          VB_REMAP
-	qword OPT_CONTRACTS, 'c', str_o_contracts, 0,               VB_ADV
-	qword OPT_NO_SIMD,   0,   str_o_nosimd,    0,               VB_ADV
-	qword OPT_EXPLAIN,   'x', str_o_explain,   0,               VB_ADV
-	qword OPT_INTENT,    'i', str_o_intent,    0,               VERB_ADVISE
-	qword OPT_LINT,      0,   str_o_lint,      0,               VB_ADV
-	qword OPT_FMT,       0,   str_o_fmt,       0,               VB_ADV
-	qword OPT_PIN_SAFE,  0,   str_o_pin_safe,  0,               VB_ADV
-	qword OPT_NO_LINT,   0,   str_o_no_lint,   0,               VB_ADV
-	qword OPT_NO_FMT,    0,   str_o_no_fmt,    0,               VB_ADV
-	qword OPT_FIX,       0,   str_o_fix,       0,               VERB_ADVISE
-	qword OPT_UNSAFE,    0,   str_o_unsafe,    0,               VERB_ADVISE
-	qword OPT_DIFF,      0,   str_o_diff,      0,               VERB_ADVISE
-	qword OPT_ALL_FILES, 0,   str_o_all_files, 0,               VERB_ADVISE
-	qword OPT_HIDE,      'H', str_o_hide,      OF_VAL,          VB_ADV
-	qword OPT_FORMAT,    'f', str_o_format,    OF_VAL,          VERB_DISASM
-	qword OPT_BITS,      'b', str_o_bits,      OF_VAL,          VERB_DISASM
-	qword OPT_ORG,       'O', str_o_org,       OF_VAL,          VERB_DISASM
+	qword OPT_HELP,      'h', str_o_help - opt_tbl,      0,               VB_ALL
+	qword OPT_TARGET,    't', str_o_target - opt_tbl,    OF_VAL,          VB_ALL
+	qword OPT_GPU,       'G', str_o_gpu - opt_tbl,       OF_VAL,          VB_ASM
+	qword OPT_EMIT,      'e', str_o_emit - opt_tbl,      OF_VAL,          VB_ASM
+	qword OPT_PRUNE,     'p', str_o_prune - opt_tbl,     0,               VB_ASM
+	qword OPT_NO_PRUNE,  'P', str_o_noprune - opt_tbl,   0,               VB_ASM
+	qword OPT_STD,       'S', str_o_std - opt_tbl,       OF_VAL,          VB_ASM
+	qword OPT_INCLUDE,   'I', str_o_include - opt_tbl,   OF_VAL|OF_GLUED, VB_ASM
+	qword OPT_DEFINE,    'D', str_o_define - opt_tbl,    OF_VAL|OF_GLUED, VB_ASM
+	qword OPT_OUTPUT,    'o', str_o_output - opt_tbl,    OF_VAL,          VB_OUT
+	qword OPT_DEFOGGER,  'g', str_o_defogger - opt_tbl,  OF_VAL,          VERB_BUILD
+	qword OPT_MAP,       'm', str_o_map - opt_tbl,       OF_VAL,          VERB_BUILD
+	qword OPT_LIST,      'l', str_o_list - opt_tbl,      OF_VAL,          VERB_BUILD
+	qword OPT_DEPS,      'd', str_o_deps - opt_tbl,      OF_VAL,          VERB_BUILD
+	qword OPT_REMAP,     'r', str_o_remap - opt_tbl,     OF_VAL,          VB_REMAP
+	qword OPT_CONTRACTS, 'c', str_o_contracts - opt_tbl, 0,               VB_ADV
+	qword OPT_NO_SIMD,   0,   str_o_nosimd - opt_tbl,    0,               VB_ADV
+	qword OPT_EXPLAIN,   'x', str_o_explain - opt_tbl,   0,               VB_ADV
+	qword OPT_INTENT,    'i', str_o_intent - opt_tbl,    0,               VERB_ADVISE
+	qword OPT_LINT,      0,   str_o_lint - opt_tbl,      0,               VB_ADV
+	qword OPT_FMT,       0,   str_o_fmt - opt_tbl,       0,               VB_ADV
+	qword OPT_PIN_SAFE,  0,   str_o_pin_safe - opt_tbl,  0,               VB_ADV
+	qword OPT_NO_LINT,   0,   str_o_no_lint - opt_tbl,   0,               VB_ADV
+	qword OPT_NO_FMT,    0,   str_o_no_fmt - opt_tbl,    0,               VB_ADV
+	qword OPT_FIX,       0,   str_o_fix - opt_tbl,       0,               VERB_ADVISE
+	qword OPT_UNSAFE,    0,   str_o_unsafe - opt_tbl,    0,               VERB_ADVISE
+	qword OPT_DIFF,      0,   str_o_diff - opt_tbl,      0,               VERB_ADVISE
+	qword OPT_ALL_FILES, 0,   str_o_all_files - opt_tbl, 0,               VERB_ADVISE
+	qword OPT_HIDE,      'H', str_o_hide - opt_tbl,      OF_VAL,          VB_ADV
+	qword OPT_FORMAT,    'f', str_o_format - opt_tbl,    OF_VAL,          VERB_DISASM
+	qword OPT_BITS,      'b', str_o_bits - opt_tbl,      OF_VAL,          VERB_DISASM
+	qword OPT_ORG,       'O', str_o_org - opt_tbl,       OF_VAL,          VERB_DISASM
 	qword 0, 0, 0, 0, 0
 
 align 4
