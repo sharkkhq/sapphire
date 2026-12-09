@@ -34,8 +34,9 @@ if grep -qE '^\s*region\s+(data|bss)\b' std/compress/deflate.asm; then
 fi
 echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64, and deflate.asm is 100% Layer 1 freestanding!"
 
-echo "=== 2. Dual-Arch Contract & Advise Verification (sysv_x64,aapcs64) ==="
+echo "=== 2. Dual-Arch Contract, Pin-Safety & Advise Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
+pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/compress/deflate.asm" as deflate
 
 org 0x400000
@@ -304,6 +305,12 @@ c_bomb = raw_deflate(bomb_raw, level=9)
 assert zlib.decompress(c_bomb, -15) == bomb_raw
 write_vec("c_bomb", c_bomb, add_sentinel=True)
 
+# 9b. 100 KiB all-zeros zlib decompression bomb for zlib_decompress_bounded
+bomb100k_raw = b"\x00" * 102400
+c_zlib_bomb100k = zlib.compress(bomb100k_raw, level=9)
+assert zlib.decompress(c_zlib_bomb100k) == bomb100k_raw
+write_vec("c_zlib_bomb100k", c_zlib_bomb100k, add_sentinel=True)
+
 # 10. Pending match drain vector: literal 'Q' + dist==1, len==200 + EOB (fixed)
 bw_m = BitWriter()
 bw_m.write(1, 1)
@@ -399,6 +406,7 @@ vec_c_zlib_empty:   incbin "$TMP/c_zlib_empty.bin"
 vec_c_win64k:       incbin "$TMP/c_win64k.bin"
 vec_e_win64k:       incbin "$TMP/e_win64k.bin"
 vec_c_bomb:         incbin "$TMP/c_bomb.bin"
+vec_c_zlib_bomb100k: incbin "$TMP/c_zlib_bomb100k.bin"
 vec_c_match:        incbin "$TMP/c_match.bin"
 vec_e_match:        incbin "$TMP/e_match.bin"
 
@@ -1107,6 +1115,85 @@ _start:
             a5 = 83
             invoke run_schedule
 
+            // ---- 6. zlib_decompress_bounded (#81): valid, overflow, 100 KiB zero-bomb, corrupt ----
+            // 6a. Valid zlib stream with max_ratio=20 -> exact length & bytes
+            addr.near @a0, vec_c_zlib
+            a1 = LEN_c_zlib
+            addr.near @a2, accum_buf
+            movi @a3, LEN_e_zlib
+            a4 = 20
+            addr.near @a5, bounded_scratch
+            invoke deflate.zlib_decompress_bounded
+            movi @t0, LEN_e_zlib
+            if r0 ~= t0 then
+                a0 = 90
+                invoke fail_code
+            end
+            addr.near @a0, accum_buf
+            addr.near @a1, vec_e_zlib
+            movi @a2, LEN_e_zlib
+            invoke byte_eq
+            if r0 ~= 1 then
+                a0 = 91
+                invoke fail_code
+            end
+
+            // 6b. Output capacity too small (LEN_e_zlib - 1) -> ERR_OVERFLOW (-2)
+            addr.near @a0, vec_c_zlib
+            a1 = LEN_c_zlib
+            addr.near @a2, accum_buf
+            movi @a3, LEN_e_zlib - 1
+            a4 = 20
+            addr.near @a5, bounded_scratch
+            invoke deflate.zlib_decompress_bounded
+            t0 = deflate.ERR_OVERFLOW
+            if r0 ~= t0 then
+                a0 = 92
+                invoke fail_code
+            end
+
+            // 6c. 100 KiB all-zeros decompression bomb under max_ratio=20 -> ERR_BOMB (-3)
+            addr.near @a0, vec_c_zlib_bomb100k
+            a1 = LEN_c_zlib_bomb100k
+            addr.near @a2, accum_buf
+            movi @a3, 102400
+            a4 = 20
+            addr.near @a5, bounded_scratch
+            invoke deflate.zlib_decompress_bounded
+            t0 = deflate.ERR_BOMB
+            if r0 ~= t0 then
+                a0 = 93
+                invoke fail_code
+            end
+
+            // 6d. Same 100 KiB stream with max_ratio=0 (disabled) -> succeeds with 102400 bytes
+            addr.near @a0, vec_c_zlib_bomb100k
+            a1 = LEN_c_zlib_bomb100k
+            addr.near @a2, accum_buf
+            movi @a3, 102400
+            a4 = 0
+            addr.near @a5, bounded_scratch
+            invoke deflate.zlib_decompress_bounded
+            movi @t0, 102400
+            if r0 ~= t0 then
+                a0 = 94
+                invoke fail_code
+            end
+
+            // 6e. Corrupt Adler-32 trailer -> ERR_INVALID (-1)
+            addr.near @a0, vec_bad_zadler
+            a1 = LEN_bad_zadler
+            addr.near @a2, accum_buf
+            movi @a3, 4096
+            a4 = 20
+            addr.near @a5, bounded_scratch
+            invoke deflate.zlib_decompress_bounded
+            t0 = deflate.ERR_INVALID
+            if r0 ~= t0 then
+                a0 = 95
+                invoke fail_code
+            end
+
             a0 = 0
             invoke linux.exit
         end
@@ -1121,9 +1208,11 @@ stream_st:     fill deflate.DeflateStream.SIZE, 0
 align 16
 win_buf:       fill deflate.DEFLATE_WINDOW_BYTES, 0
 align 16
+bounded_scratch: fill deflate.BOUNDED_SCRATCH_BYTES, 0
+align 16
 small_out_buf: fill 4096, 0
 align 16
-accum_buf:     fill 81920, 0
+accum_buf:     fill 106496, 0
 file_end:
 mem_end:
 EOF
@@ -1133,7 +1222,7 @@ for target in aapcs64 sysv_x64; do
     ./kyogre build --target "$target" "$TMP/stream_rt.asm" -o "$bin"
     chmod +x "$bin"
     if [ "$target" = "aapcs64" ]; then
-        "$bin"
+        run_a64 "$bin"
     else
         run_x64 "$bin"
     fi

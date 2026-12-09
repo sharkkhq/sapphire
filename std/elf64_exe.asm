@@ -156,3 +156,42 @@ region wx3(entry, text_end, ro_end, data_end, mem_end, base=0x400000, machine=el
 	dword elf.PF_R | elf.PF_W
 	qword 0, 0, 0, 0, 0, 16
 end
+
+// ---- 4. Standard Linux `_start` Stub Calling `entry_fn(argc, argv, envp) -> exit_code` ----
+// Emits `_start:` (accessible as `<alias>._start`), extracts Linux initial stack
+// `(argc = [sp], argv = sp + 8, envp = argv + (argc + 1) * 8)`, aligns SP to 16 bytes
+// per SysV AMD64 / AAPCS64 ABI, invokes `entry_fn(argc, argv, envp)`, and exits cleanly
+// via Linux `SYS_EXIT_GROUP` (231 on x86-64, 94 on AArch64) with `entry_fn`'s return value.
+region start_main(entry_fn)
+_start:
+	if_arch x86_64
+		mov rdi, qword [rsp]            // argc
+		lea rsi, [rsp + 8]              // argv
+		lea rdx, [rsi + rdi * 8 + 8]    // envp = argv + (argc + 1) * 8
+		and rsp, -16                    // 16-byte align stack before call (SysV AMD64)
+		mov rax, qword [rel .entry_ptr]
+		call rax
+		mov rdi, rax                    // exit code = entry_fn return value
+		mov eax, 231                    // Linux SYS_EXIT_GROUP
+		syscall
+	.entry_ptr:
+		qword entry_fn
+	elseif_arch aarch64
+		ldr x0, [sp]                    // argc
+		add x1, sp, 8                   // argv
+		add x2, x0, 1
+		add x2, x1, x2, lsl 3           // envp = argv + (argc + 1) * 8
+		mov x9, sp
+		and x9, x9, -16                 // 16-byte align stack (AAPCS64)
+		mov sp, x9
+		ldr x9, .entry_ptr
+		blr x9
+		mov x8, 94                      // Linux SYS_EXIT_GROUP (x0 holds exit code)
+		svc 0
+		align 8
+	.entry_ptr:
+		qword entry_fn
+	else
+		assert 0
+	end
+end

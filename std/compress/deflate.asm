@@ -18,6 +18,11 @@ DEFLATE_STREAM_ERR      = -1
 DEFLATE_WINDOW_BYTES    = 32768
 DEFLATE_WINDOW_MASK     = 32767
 
+// Bounded zlib decompression error codes & caller-owned scratch size
+ERR_INVALID             = -1        // Invalid arguments, corrupt stream, or truncated input
+ERR_OVERFLOW            = -2        // Decompressed output exceeds caller dst capacity
+ERR_BOMB                = -3        // Decompression ratio exceeded max_ratio limit
+
 // Internal streaming inflate states
 _DS_ST_ZLIB_HDR     = 0
 _DS_ST_BLOCK_HDR    = 1
@@ -89,6 +94,7 @@ assert DeflateStream.lengths == 104
 assert DeflateStream.cl_huff == 424
 assert DeflateStream.lit_huff == 496
 assert DeflateStream.dist_huff == 1104
+BOUNDED_SCRATCH_BYTES = DeflateStream.SIZE + DEFLATE_WINDOW_BYTES  // 33968 bytes (8-byte aligned)
 
 // Inflate scratch layout (within caller-provided 8192-byte scratch)
 struct InflateState, layout=c
@@ -207,6 +213,15 @@ contract stream_step
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
 	stack_max 256
+	stack_net 0
+end
+
+// hydro: function zlib_decompress_bounded(src: *const u8, slen: usize, dst: *u8, cap: usize, max_ratio: usize, scratch: *u8): isize
+contract zlib_decompress_bounded
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 384
 	stack_net 0
 end
 
@@ -610,9 +625,9 @@ decompress:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let s_st @ abi.s0, s_bfinal @ abi.s1, s_v0 @ abi.s2, s_v1 @ abi.s3, s_v2 @ abi.s4, s_v3 @ abi.s5
+		let s_st @ abi.s0, s_bfinal @ abi.s1, s_v0 @ abi.s2, s_v1 @ abi.s3, s_v2 @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(hlit: u64, hdist: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hlit: u64, hdist: u64, v3: u64), align 16
 			// Validate pointers
 			if a0 == 0 then
 				goto .inf_err
@@ -890,7 +905,8 @@ decompress:
 							a0 += InflateState.lengths
 							t0 = s_v1
 							t0 -= 1
-							s_v3 = mem8[a0 + t0] // prev len
+							t1 = mem8[a0 + t0] // prev len
+							mem64[stack + frame.v3] = t1
 							a0 = s_st
 							a1 = 2
 							invoke _read_bits
@@ -899,7 +915,8 @@ decompress:
 							end
 							r0 += 3
 						when 17 then
-							s_v3 = 0        // repeat 0
+							t0 = 0          // repeat 0
+							mem64[stack + frame.v3] = t0
 							a0 = s_st
 							a1 = 3
 							invoke _read_bits
@@ -909,7 +926,8 @@ decompress:
 							r0 += 3
 						else
 							// sym == 18
-							s_v3 = 0        // repeat 0
+							t0 = 0          // repeat 0
+							mem64[stack + frame.v3] = t0
 							a0 = s_st
 							a1 = 7
 							invoke _read_bits
@@ -918,7 +936,7 @@ decompress:
 							end
 							r0 += 11
 					end
-					// Repeat s_v3 r0 times
+					// Repeat frame.v3 r0 times
 					t0 = s_v1
 					t0 += r0
 					if t0 >u s_v0 then
@@ -926,8 +944,9 @@ decompress:
 					end
 					a2 = s_st
 					a2 += InflateState.lengths
+					t1 = mem64[stack + frame.v3]
 					while r0 ~= 0 do
-						mem8[a2 + s_v1] = s_v3:32
+						mem8[a2 + s_v1] = t1:32
 						s_v1 += 1
 						r0 -= 1
 					end
@@ -1280,9 +1299,9 @@ compress:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let s_src @ abi.s0, s_slen @ abi.s1, s_ip @ abi.s2, s_scr @ abi.s3, s_mlen @ abi.s4, s_dist @ abi.s5
+		let s_src @ abi.s0, s_slen @ abi.s1, s_ip @ abi.s2, s_scr @ abi.s3, s_mlen @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cs_dst_ptr: u64, cs_dst_end: u64, cs_bitbuf: u64, cs_bitcnt: u64, cs_bitmask: u64, dst_base: u64, hash_mul: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cs_dst_ptr: u64, cs_dst_end: u64, cs_bitbuf: u64, cs_bitcnt: u64, cs_bitmask: u64, dst_base: u64, hash_mul: u64, dist: u64), align 16
 			// Validate pointers
 			if a2 == 0 then
 				goto .dc_err
@@ -1381,15 +1400,16 @@ compress:
 				goto .dc_emit_lit
 			end
 			a2 -= 1                     // ref
-			s_dist = s_ip
-			s_dist -= a2                // dist = ip - ref
+			t1 = s_ip
+			t1 -= a2                    // dist = ip - ref
 			t0 = 32768
-			if s_dist == 0 then
+			if t1 == 0 then
 				goto .dc_emit_lit
 			end
-			if s_dist >u t0 then
+			if t1 >u t0 then
 				goto .dc_emit_lit
 			end
+			mem64[stack + frame.dist] = t1
 
 			// Verify 3-byte match (a4 = s_src + s_ip, a5 = s_src + ref)
 			a5 = s_src
@@ -1494,24 +1514,26 @@ compress:
 			end
 
 			// Find distance index didx in _dist_base[0..29]
+			a5 = mem64[stack + frame.dist]
 			addr.near @a4, _dist_base
 			a3 = 0
 			while a3 <u 29 do
 				t0 = a3
 				t0 += 1
 				t1 = mem16[a4 + t0 * 2]
-				if s_dist <u t1 then
+				if a5 <u t1 then
 					goto .dc_dist_found
 				end
 				a3 += 1
 			end
 			.dc_dist_found:
 			t0 = mem16[a4 + a3 * 2]
-			s_dist -= t0                // extra_val
+			a5 -= t0                    // extra_val
 			addr.near @a4, _dist_extra
 			t0 = mem8[a4 + a3]          // extra_bits (0..13)
 			t0 <<= 16
-			s_dist |= t0
+			a5 |= t0
+			mem64[stack + frame.dist] = a5
 
 			// Emit 5-bit fixed distance code (MSB-first)
 			addr_stack @a0, frame.cs_dst_ptr
@@ -1523,10 +1545,10 @@ compress:
 			end
 
 			// Emit distance extra bits
-			a2 = s_dist
+			a2 = mem64[stack + frame.dist]
 			a2 >>= 16
 			if a2 ~= 0 then
-				a1 = s_dist
+				a1 = mem64[stack + frame.dist]
 				a1 &= 0xffff
 				addr_stack @a0, frame.cs_dst_ptr
 				invoke _write_bits
@@ -1794,15 +1816,16 @@ _ds_huff_decode:
 		let index @ abi.arg4, len @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let s_st @ abi.s0, s_huff @ abi.s1, s_src @ abi.s2, s_end @ abi.s3, s_bb @ abi.s4, s_bc @ abi.s5
+		let s_st @ abi.s0, s_huff @ abi.s1, s_src @ abi.s2, s_end @ abi.s3, s_bb @ abi.s4
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bc: u64), align 16
 			s_st = a0
 			s_huff = a1
 			s_src = code
 			s_end = first
 			s_bb = mem64[s_st + DeflateStream.bitbuf]
-			s_bc = mem32[s_st + DeflateStream.bitcnt]
+			t0 = mem32[s_st + DeflateStream.bitcnt]
+			mem64[stack + frame.bc] = t0
 
 			len = mem16[s_st + DeflateStream.hd_len]
 			if len == 0 then
@@ -1817,10 +1840,11 @@ _ds_huff_decode:
 			end
 
 			while len <=u 15 do
-				if s_bc == 0 then
+				t1 = mem64[stack + frame.bc]
+				if t1 == 0 then
 					if s_src >=u s_end then
 						mem64[s_st + DeflateStream.bitbuf] = s_bb
-						mem32[s_st + DeflateStream.bitcnt] = s_bc:32
+						mem32[s_st + DeflateStream.bitcnt] = t1:32
 						mem16[s_st + DeflateStream.hd_code] = code:32
 						mem16[s_st + DeflateStream.hd_first] = first:32
 						mem16[s_st + DeflateStream.hd_index] = index:32
@@ -1831,12 +1855,13 @@ _ds_huff_decode:
 					end
 					s_bb = mem8[s_src]
 					s_src += 1
-					s_bc = 8
+					t1 = 8
 				end
 				t0 = s_bb
 				t0 &= 1
 				s_bb >>= 1
-				s_bc -= 1
+				t1 -= 1
+				mem64[stack + frame.bc] = t1
 				code |= t0
 
 				t0 = mem16[s_huff + len * 2]
@@ -1848,7 +1873,8 @@ _ds_huff_decode:
 					t0 += 32
 					t1 = mem16[t0 + index * 2]
 					mem64[s_st + DeflateStream.bitbuf] = s_bb
-					mem32[s_st + DeflateStream.bitcnt] = s_bc:32
+					t0 = mem64[stack + frame.bc]
+					mem32[s_st + DeflateStream.bitcnt] = t0:32
 					t0 = 0
 					mem16[s_st + DeflateStream.hd_len] = t0:32
 					r0 = s_src
@@ -1926,9 +1952,9 @@ stream_step:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let s_st @ abi.s0, s_src @ abi.s1, s_src_end @ abi.s2, s_dst @ abi.s3, s_dst_end @ abi.s4, s_win @ abi.s5
+		let s_st @ abi.s0, s_src @ abi.s1, s_src_end @ abi.s2, s_dst @ abi.s3, s_dst_end @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(src_base: u64, dst_base: u64, out_cons: u64, dst_hashed: u64, ret_status: u64, offs: u16[16]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_base: u64, dst_base: u64, out_cons: u64, dst_hashed: u64, ret_status: u64, offs: u16[16]), align 16
 			// 1. Reject NULL st
 			if a0 == 0 then
 				if a5 ~= 0 then
@@ -1975,8 +2001,8 @@ stream_step:
 					goto .ds_arg_err
 				end
 			end
-			s_win = mem64[s_st + DeflateStream.win]
-			if s_win == 0 then
+			t0 = mem64[s_st + DeflateStream.win]
+			if t0 == 0 then
 				goto .ds_arg_err
 			end
 			t0 = a1
@@ -2242,6 +2268,7 @@ stream_step:
 			a1 = mem32[s_st + DeflateStream.win_pos]
 			a2 = mem32[s_st + DeflateStream.win_filled]
 			a3 = DEFLATE_WINDOW_BYTES
+			a4 = mem64[s_st + DeflateStream.win]
 			while a0 ~= 0 do
 				if s_src >=u s_src_end then
 					mem32[s_st + DeflateStream.stored_len] = a0:32
@@ -2259,7 +2286,7 @@ stream_step:
 				s_src += 1
 				mem8[s_dst] = t0:32
 				s_dst += 1
-				mem8[s_win + a1] = t0:32
+				mem8[a4 + a1] = t0:32
 				a1 += 1
 				a1 &= DEFLATE_WINDOW_MASK
 				if a2 <u a3 then
@@ -2558,8 +2585,9 @@ stream_step:
 				end
 				mem8[s_dst] = r1:32
 				s_dst += 1
+				t1 = mem64[s_st + DeflateStream.win]
 				t0 = mem32[s_st + DeflateStream.win_pos]
-				mem8[s_win + t0] = r1:32
+				mem8[t1 + t0] = r1:32
 				t0 += 1
 				t0 &= DEFLATE_WINDOW_MASK
 				mem32[s_st + DeflateStream.win_pos] = t0:32
@@ -2607,8 +2635,9 @@ stream_step:
 			a0 = mem8[s_st + DeflateStream.pending_lit]
 			mem8[s_dst] = a0:32
 			s_dst += 1
+			t1 = mem64[s_st + DeflateStream.win]
 			t0 = mem32[s_st + DeflateStream.win_pos]
-			mem8[s_win + t0] = a0:32
+			mem8[t1 + t0] = a0:32
 			t0 += 1
 			t0 &= DEFLATE_WINDOW_MASK
 			mem32[s_st + DeflateStream.win_pos] = t0:32
@@ -2723,6 +2752,7 @@ stream_step:
 			a2 = mem32[s_st + DeflateStream.win_pos]
 			a3 = mem32[s_st + DeflateStream.win_filled]
 			a4 = DEFLATE_WINDOW_BYTES
+			a5 = mem64[s_st + DeflateStream.win]
 			while a0 ~= 0 do
 				if s_dst >=u s_dst_end then
 					mem16[s_st + DeflateStream.match_len] = a0:32
@@ -2734,10 +2764,10 @@ stream_step:
 				t0 = a2
 				t0 -= a1
 				t0 &= DEFLATE_WINDOW_MASK
-				t1 = mem8[s_win + t0]
+				t1 = mem8[a5 + t0]
 				mem8[s_dst] = t1:32
 				s_dst += 1
-				mem8[s_win + a2] = t1:32
+				mem8[a5 + a2] = t1:32
 				a2 += 1
 				a2 &= DEFLATE_WINDOW_MASK
 				if a3 <u a4 then
@@ -2901,6 +2931,190 @@ stream_step:
 			r1 = t0
 
 			.ds_raw_ret:
+		end
+		ret
+	end
+
+// zlib_decompress_bounded(src: *const u8, slen: usize, dst: *u8, cap: usize, max_ratio: usize, scratch: *u8) -> isize
+// Bomb-guarded bounded RFC 1950 zlib decompression using caller-owned scratch (BOUNDED_SCRATCH_BYTES).
+// Pumps stream_step in 4 KiB output chunks; if max_ratio > 0 and total_out > 4096 and
+// total_out > max(1, consumed_in) * max_ratio, aborts immediately with ERR_BOMB (-3).
+// Returns total decompressed bytes (>= 0) on success, ERR_OVERFLOW (-2) if output exceeds cap,
+// or ERR_INVALID (-1) on invalid arguments, corrupt stream, or truncated input.
+zlib_decompress_bounded:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let s_st @ abi.s0, s_in_off @ abi.s1, s_out_off @ abi.s2, s_cap @ abi.s3, s_slen @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, dst: u64, max_ratio: u64, consumed: u64), align 16
+			// Validate pointers and range wraparound
+			if a5 == 0 then
+				goto .zdb_invalid
+			end
+			if a1 ~= 0 then
+				if a0 == 0 then
+					goto .zdb_invalid
+				end
+			end
+			if a3 ~= 0 then
+				if a2 == 0 then
+					goto .zdb_invalid
+				end
+			end
+			t0 = a0
+			t0 += a1
+			if t0 <u a0 then
+				goto .zdb_invalid
+			end
+			t0 = a2
+			t0 += a3
+			if t0 <u a2 then
+				goto .zdb_invalid
+			end
+
+			s_st = a5
+			s_slen = a1
+			s_cap = a3
+			mem64[stack + frame.src] = a0
+			mem64[stack + frame.dst] = a2
+			mem64[stack + frame.max_ratio] = a4
+
+			// Initialize DeflateStream at scratch[0..1200) with 32 KiB window at scratch[1200..33968)
+			a0 = s_st
+			a1 = s_st
+			a1 += DeflateStream.SIZE
+			invoke zlib_stream_init
+			if r0 ~= 1 then
+				goto .zdb_invalid
+			end
+
+			s_in_off = 0
+			s_out_off = 0
+
+			.zdb_loop:
+			// Bound each output step to at most 4096 bytes so ratio is checked every 4 KiB
+			a4 = s_cap
+			a4 -= s_out_off
+			t0 = 4096
+			if a4 >u t0 then
+				a4 = t0
+			end
+			a0 = s_st
+			a1 = mem64[stack + frame.src]
+			a1 += s_in_off
+			a2 = s_slen
+			a2 -= s_in_off
+			a3 = mem64[stack + frame.dst]
+			a3 += s_out_off
+			addr_stack @a5, frame.consumed
+			invoke stream_step
+
+			// Save return values into a3/a4/a5 (disjoint from r0/r1 on both sysv_x64 and aapcs64)
+			a3 = r1
+			a4 = r0
+			a5 = mem64[stack + frame.consumed]
+			s_in_off += a5
+			s_out_off += a4
+
+			t0 = DEFLATE_STREAM_ERR
+			if a3 == t0 then
+				goto .zdb_invalid
+			end
+
+			// Bomb ratio check: once total_out > 4096 and max_ratio > 0, abort if total_out > max(1, consumed_in) * max_ratio
+			a0 = mem64[stack + frame.max_ratio]
+			if a0 ~= 0 then
+				t0 = 4096
+				if s_out_off >u t0 then
+					a1 = s_in_off
+					if a1 == 0 then
+						a1 = 1
+					end
+					if a1 <u s_out_off then
+						if a0 <u s_out_off then
+							t0 = a1
+							t0 |= a0
+							t0 >>= 32
+							if t0 == 0 then
+								t1 = a1
+								t1 *= a0
+								if s_out_off >u t1 then
+									goto .zdb_bomb
+								end
+							else
+								t0 = a1
+								t0 >>= 32
+								t1 = a0
+								t1 >>= 32
+								if t0 == 0 then
+									t0 = a1
+									a1 = a0
+									a0 = t0
+									t1 = 0
+								end
+								if t1 == 0 then
+									// a1 >= 2^32, a0 < 2^32: exact overflow-checked 64-bit product
+									t0 = a1
+									t0 >>= 32
+									t0 *= a0
+									t1 = t0
+									t1 >>= 32
+									if t1 == 0 then
+										t0 <<= 32
+										t1 = a1
+										t1 <<= 32
+										t1 >>= 32
+										t1 *= a0
+										t1 += t0
+										if t1 >=u t0 then
+											if s_out_off >u t1 then
+												goto .zdb_bomb
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			if a3 == DEFLATE_STREAM_DONE then
+				r0 = s_out_off
+				goto .zdb_done
+			end
+			if a3 == DEFLATE_STREAM_NEED_OUT then
+				if s_out_off >=u s_cap then
+					goto .zdb_overflow
+				end
+				goto .zdb_loop
+			end
+			if a3 == DEFLATE_STREAM_NEED_IN then
+				if s_in_off >=u s_slen then
+					goto .zdb_invalid
+				end
+				if a4 == 0 then
+					if a5 == 0 then
+						goto .zdb_invalid
+					end
+				end
+				goto .zdb_loop
+			end
+
+			.zdb_invalid:
+			r0 = ERR_INVALID
+			goto .zdb_done
+
+			.zdb_overflow:
+			r0 = ERR_OVERFLOW
+			goto .zdb_done
+
+			.zdb_bomb:
+			r0 = ERR_BOMB
+
+			.zdb_done:
 		end
 		ret
 	end

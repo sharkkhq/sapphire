@@ -920,7 +920,7 @@ org 0x400000
 emit algo.text
 EOF
 
-for arch in aarch64 x86; do
+for arch in aapcs64 sysv_x64; do
     ./bootstrap/kyogre build --target "$arch" "$TMP/algo_imp.asm" -o "$TMP/algo_imp_${arch}_c.bin"
     ./kyogre build --target "$arch" "$TMP/algo_imp.asm" -o "$TMP/algo_imp_${arch}_sh.bin"
     sz_c=$(wc -c < "$TMP/algo_imp_${arch}_c.bin")
@@ -946,17 +946,17 @@ for arch in aarch64 x86; do
     ./kyogre advise --no-lint --no-fmt --target "$arch" --contracts "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_sh.txt"
     cmp "$TMP/algo_ct_${arch}_c.txt" "$TMP/algo_ct_${arch}_sh.txt"
     proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/algo_ct_${arch}_sh.txt" || true)
-    if [ "$proven_cnt" -ne 17 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/algo_ct_${arch}_sh.txt"; then
-        echo "FAIL: expected all 17 std/algo.asm contracts PROVEN on $arch (got proven=$proven_cnt):"
+    if [ "$proven_cnt" -ne 20 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/algo_ct_${arch}_sh.txt"; then
+        echo "FAIL: expected all 20 std/algo.asm contracts PROVEN on $arch (got proven=$proven_cnt):"
         cat "$TMP/algo_ct_${arch}_sh.txt"
         exit 1
     fi
 done
-./bootstrap/kyogre disasm --target x86 --bits 64 --org 0x400000 "$TMP/algo_x86_c.bin" > "$TMP/algo_x86.dis"
+./bootstrap/kyogre disasm --target x86 --bits 64 --org 0x400000 "$TMP/algo_sysv_x64_c.bin" > "$TMP/algo_x86.dis"
 if grep -q 'db 0x' "$TMP/algo_x86.dis"; then
     echo "FAIL: x86-64 std/algo.asm disassembly contained undecoded bytes"; exit 1
 fi
-echo "PASS: std/algo.asm emits 0 bytes on import, matches C17 vs selfhost byte-for-byte, 0 advise findings, 17/17 PROVEN on both aarch64 & x86-64!"
+echo "PASS: std/algo.asm emits 0 bytes on import, matches C17 vs selfhost byte-for-byte, 0 advise findings, 20/20 PROVEN on both aarch64 & x86-64!"
 
 cat > "$TMP/algo_wrap.asm" <<'EOF'
 import "std/algo.asm" as algo
@@ -979,6 +979,9 @@ export k_bsearch_u64
 export k_fnv1a_64
 export k_xorshift32
 export k_splitmix64
+export k_pcg32
+export k_u32_to_unit_f64
+export k_pcg32_next_f64
 
 region text, alloc, exec, align=16
 if_arch aarch64
@@ -1000,6 +1003,9 @@ if_arch aarch64
     k_fnv1a_64:        b algo.fnv1a_64
     k_xorshift32:      b algo.xorshift32
     k_splitmix64:      b algo.splitmix64
+    k_pcg32:           b algo.pcg32
+    k_u32_to_unit_f64: b algo.u32_to_unit_f64
+    k_pcg32_next_f64:  b algo.pcg32_next_f64
 elseif_arch x86_64
     k_ring_init:       jmp algo.ring_init
     k_ring_count:      jmp algo.ring_count
@@ -1018,6 +1024,9 @@ elseif_arch x86_64
     k_fnv1a_64:        jmp algo.fnv1a_64
     k_xorshift32:      jmp algo.xorshift32
     k_splitmix64:      jmp algo.splitmix64
+    k_pcg32:           jmp algo.pcg32
+    k_u32_to_unit_f64: jmp algo.u32_to_unit_f64
+    k_pcg32_next_f64:  jmp algo.pcg32_next_f64
 end
 emit algo.text
 end
@@ -1066,6 +1075,24 @@ extern int64_t  k_bsearch_u64(const uint64_t *ptr, uint64_t count, uint64_t key)
 extern uint64_t k_fnv1a_64(const void *ptr, uint64_t len);
 extern uint32_t k_xorshift32(uint32_t *state);
 extern uint64_t k_splitmix64(uint64_t *state);
+extern uint32_t k_pcg32(uint64_t *state, uint64_t inc);
+extern uint64_t k_u32_to_unit_f64(uint32_t u);
+extern uint64_t k_pcg32_next_f64(uint64_t *state, uint64_t inc);
+
+static uint32_t ref_pcg32(uint64_t *state, uint64_t inc) {
+    uint64_t old = *state;
+    *state = old * 6364136223846793005ULL + (inc | 1ULL);
+    uint32_t xorshifted = (uint32_t)(((old >> 18U) ^ old) >> 27U);
+    uint32_t rot = (uint32_t)(old >> 59U);
+    return (xorshifted >> rot) | (xorshifted << ((-rot) & 31U));
+}
+
+static uint64_t ref_u32_to_unit_f64(uint32_t u) {
+    double d = (double)u / 4294967296.0;
+    uint64_t bits = 0;
+    memcpy(&bits, &d, sizeof(bits));
+    return bits;
+}
 
 static int cmp_u32(const void *a, const void *b) {
     uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
@@ -1328,28 +1355,73 @@ int main(void) {
         assert(s == 0x123456789abcdef0ULL + 4ULL * 0x9e3779b97f4a7c15ULL);
     }
 
+    /* 6. PCG32 + u32_to_unit_f64 + pcg32_next_f64 exact reference vectors (#81) */
+    {
+        uint64_t s_asm = 0x853c49e6748fea9bULL;
+        uint64_t s_ref = s_asm;
+        const uint64_t inc = 0xda3e39cb94b95bdbULL;
+        for (int i = 0; i < 100; i++) {
+            uint32_t got = k_pcg32(&s_asm, inc);
+            uint32_t exp = ref_pcg32(&s_ref, inc);
+            assert(got == exp && s_asm == s_ref);
+        }
+        /* Even increment must be forced odd via (inc | 1) */
+        s_asm = 0ULL;
+        s_ref = 0ULL;
+        for (int i = 0; i < 32; i++) {
+            uint32_t got = k_pcg32(&s_asm, 42ULL);
+            uint32_t exp = ref_pcg32(&s_ref, 42ULL);
+            assert(got == exp && s_asm == s_ref);
+        }
+
+        /* Exact IEEE-754 f64 bit patterns for boundary u32 inputs */
+        assert(k_u32_to_unit_f64(0x00000000U) == 0x0000000000000000ULL);
+        assert(k_u32_to_unit_f64(0x00000001U) == 0x3DF0000000000000ULL);
+        assert(k_u32_to_unit_f64(0x40000000U) == 0x3FD0000000000000ULL);
+        assert(k_u32_to_unit_f64(0x80000000U) == 0x3FE0000000000000ULL);
+        assert(k_u32_to_unit_f64(0xC0000000U) == 0x3FE8000000000000ULL);
+        assert(k_u32_to_unit_f64(0xFFFFFFFFU) == 0x3FEFFFFFFFE00000ULL);
+        for (int b = 0; b < 32; b++) {
+            uint32_t v0 = 1U << b;
+            uint32_t v1 = v0 | 1U;
+            uint32_t v2 = (v0 - 1U) | v0;
+            assert(k_u32_to_unit_f64(v0) == ref_u32_to_unit_f64(v0));
+            assert(k_u32_to_unit_f64(v1) == ref_u32_to_unit_f64(v1));
+            assert(k_u32_to_unit_f64(v2) == ref_u32_to_unit_f64(v2));
+        }
+
+        /* pcg32_next_f64 matches ref_u32_to_unit_f64(ref_pcg32(...)) bit-for-bit */
+        s_asm = 0x123456789abcdef0ULL;
+        s_ref = s_asm;
+        for (int i = 0; i < 64; i++) {
+            uint64_t got = k_pcg32_next_f64(&s_asm, 0x14057b7ef767814eULL);
+            uint64_t exp = ref_u32_to_unit_f64(ref_pcg32(&s_ref, 0x14057b7ef767814eULL));
+            assert(got == exp && s_asm == s_ref);
+        }
+    }
+
 #if defined(__aarch64__)
-    printf("PASS: std/algo.asm native AArch64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64)!\n");
+    printf("PASS: std/algo.asm native AArch64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64, PCG32)!\n");
 #elif defined(__x86_64__)
-    printf("PASS: std/algo.asm native x86-64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64)!\n");
+    printf("PASS: std/algo.asm native x86-64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64, PCG32)!\n");
 #else
-    printf("PASS: std/algo.asm native execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64)!\n");
+    printf("PASS: std/algo.asm native execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64, PCG32)!\n");
 #endif
     return 0;
 }
 EOF
 
 if [ "$A64_CAN_RUN" = "1" ]; then
-    ./kyogre build --target aarch64 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_sh.o"
-    ./bootstrap/kyogre build --target aarch64 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_c17.o"
+    ./kyogre build --target aapcs64 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_sh.o"
+    ./bootstrap/kyogre build --target aapcs64 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_c17.o"
     cmp "$TMP/algo_a64_c17.o" "$TMP/algo_a64_sh.o"
     $A64_CC -O2 "$TMP/algo_test.c" "$TMP/algo_a64_sh.o" -o "$TMP/algo_test_a64"
     run_a64 "$TMP/algo_test_a64"
 fi
 
 if [ "$HOST_ARCH" = "x86_64" ]; then
-    ./kyogre build --target x86 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_sh.o"
-    ./bootstrap/kyogre build --target x86 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_c17.o"
+    ./kyogre build --target sysv_x64 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_sh.o"
+    ./bootstrap/kyogre build --target sysv_x64 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_c17.o"
     cmp "$TMP/algo_x64_c17.o" "$TMP/algo_x64_sh.o"
     X64_CC="${CC:-$(command -v gcc || command -v clang)}"
     $X64_CC -O2 "$TMP/algo_test.c" "$TMP/algo_x64_sh.o" -o "$TMP/algo_test_x64"

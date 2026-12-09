@@ -3,6 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT/tests/test_common.sh"
 KY="$ROOT/kyogre"
 BOOT="$ROOT/bootstrap/kyogre"
 HOST_ARCH="$(uname -m)"
@@ -13,8 +14,11 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Zero-Byte Import & Constant Assertions (selfhost == bootstrap) ==="
 cat > "$TMP/imp.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
+import "std/elf64_exe.asm" as elf_exe
 assert elf.ELF64_WX_HEADER_SIZE == 232
 assert elf.ELF64_WX3_HEADER_SIZE == 288
+assert elf_exe.WX_HEADER_SIZE == 232
+assert elf_exe.WX3_HEADER_SIZE == 288
 EOF
 for tgt in sysv_x64 aapcs64; do
     "$KY"   build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_sh_${tgt}.bin"
@@ -208,4 +212,89 @@ printf '%s\n' "$MAPS" | grep -qE '^0*401000-0*402000 r--p '
 printf '%s\n' "$MAPS" | grep -qE '^0*402000-0*40[34]000 rw-p '
 printf '%s\n' "$MAPS" | grep -qE ' rw-p .*\[stack\]'
 echo "PASS: Live Linux kernel mapped RX=r-xp (0x400000), RO=r--p (0x401000), RW=rw-p (0x402000), and NX [stack]=rw-p!"
-echo "=== ALL STD/ABI/ELF64 WX3 (#31) TESTS PASSED ==="
+
+echo "=== 5. Dual-Arch std/elf64_exe.asm start_main(entry_fn) Verification (#81) ==="
+cat > "$TMP/start_main_prog.asm" <<'EOF'
+import "std/elf64_exe.asm" as elf_exe
+
+org 0x400000
+
+emit elf_exe.wx(entry=elf_exe._start, text_end=text_end, mem_end=mem_end)
+emit elf_exe.start_main(entry_fn=main_fn)
+
+align 16
+main_fn:
+	do
+		let argc @ abi.arg0, argv @ abi.arg1, envp @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+
+		frame save abi.lr, align 16
+			// Expect argc >= 1 (invoked with 2 extra args -> argc == 3)
+			if argc <u 1 then
+				r0 = 10
+				goto .done
+			end
+			if argc ~= 3 then
+				r0 = 11
+				goto .done
+			end
+			if argv == 0 then
+				r0 = 12
+				goto .done
+			end
+			t0 = mem64[argv]
+			if t0 == 0 then
+				r0 = 13
+				goto .done
+			end
+			t1 = mem8[t0]
+			if t1 == 0 then
+				r0 = 14
+				goto .done
+			end
+			// argv[argc] must be NULL
+			t0 = mem64[argv + argc * 8]
+			if t0 ~= 0 then
+				r0 = 15
+				goto .done
+			end
+			if envp == 0 then
+				r0 = 16
+				goto .done
+			end
+			r0 = 42
+			.done:
+		end
+		ret
+	end
+
+align 0x1000
+text_end:
+mem_end:
+EOF
+
+for tgt in sysv_x64 aapcs64; do
+    "$KY"   build --target "$tgt" "$TMP/start_main_prog.asm" -o "$TMP/start_main_${tgt}_sh"
+    "$BOOT" build --target "$tgt" "$TMP/start_main_prog.asm" -o "$TMP/start_main_${tgt}_c"
+    cmp "$TMP/start_main_${tgt}_sh" "$TMP/start_main_${tgt}_c"
+    chmod +x "$TMP/start_main_${tgt}_sh"
+done
+
+set +e
+run_x64 "$TMP/start_main_sysv_x64_sh" arg1 arg2
+rc_x64=$?
+run_a64 "$TMP/start_main_aapcs64_sh" arg1 arg2
+rc_a64=$?
+set -e
+
+if [ "$rc_x64" -ne 42 ]; then
+    echo "FAIL: start_main sysv_x64 exited with $rc_x64 (expected 42)"
+    exit 1
+fi
+if [ "$rc_a64" -ne 42 ]; then
+    echo "FAIL: start_main aapcs64 exited with $rc_a64 (expected 42)"
+    exit 1
+fi
+echo "PASS: elf64_exe.start_main(main_fn) verified on both sysv_x64 (rc=42) and aapcs64 (rc=42)!"
+echo "=== ALL STD/ABI/ELF64 WX3 (#31) & START_MAIN (#81) TESTS PASSED ==="

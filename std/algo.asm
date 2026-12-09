@@ -283,6 +283,36 @@ elseif_arch x86_64
 	end
 end
 
+if_abi none
+else
+	// hydro: function pcg32(state_ptr: *u64, inc: u64): u32
+	contract pcg32
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function u32_to_unit_f64(u: u32): u64
+	contract u32_to_unit_f64
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function pcg32_next_f64(state_ptr: *u64, inc: u64): u64
+	contract pcg32_next_f64
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
+		stack_max 32
+		stack_net 0
+	end
+end
+
 // ============================================================================
 // Code Region
 // ============================================================================
@@ -1373,5 +1403,166 @@ if_arch aarch64
 		ret
 	else
 		assert 0
+end
+
+if_abi none
+else
+	// pcg32 — O'Neill PCG-XSH-RR 32-bit PRNG advancing *state_ptr
+	//   Inputs  : state_ptr (*u64), inc (u64; forced odd via inc | 1)
+	//   Outputs : next u32 (zero-extended in abi.ret0)
+	align 16
+	pcg32:
+		do
+			let state_ptr @ abi.arg0, inc @ abi.arg1
+			let old @ abi.arg2, xorshifted @ abi.arg3, rot @ abi.arg4
+			let t0 @ abi.t0, t1 @ abi.t1
+			let r0 @ abi.ret0
+
+			old = mem64[state_ptr]
+			movi @t0, 6364136223846793005
+			t0 *= old
+			t1 = inc
+			t1 |= 1
+			t0 += t1
+			mem64[state_ptr] = t0
+
+			xorshifted = old
+			xorshifted >>= 18
+			xorshifted ~= old
+			xorshifted >>= 27
+			xorshifted <<= 32
+			xorshifted >>= 32
+
+			rot = old
+			rot >>= 59
+
+			// 5-stage 32-bit barrel rotate-right by rot (0..31)
+			t0 = rot
+			t0 &= 1
+			if t0 ~= 0 then
+				t0 = xorshifted
+				t0:32 >>= 1
+				t1 = xorshifted
+				t1:32 <<= 31
+				xorshifted:32 = t0:32
+				xorshifted:32 |= t1:32
+			end
+			t0 = rot
+			t0 &= 2
+			if t0 ~= 0 then
+				t0 = xorshifted
+				t0:32 >>= 2
+				t1 = xorshifted
+				t1:32 <<= 30
+				xorshifted:32 = t0:32
+				xorshifted:32 |= t1:32
+			end
+			t0 = rot
+			t0 &= 4
+			if t0 ~= 0 then
+				t0 = xorshifted
+				t0:32 >>= 4
+				t1 = xorshifted
+				t1:32 <<= 28
+				xorshifted:32 = t0:32
+				xorshifted:32 |= t1:32
+			end
+			t0 = rot
+			t0 &= 8
+			if t0 ~= 0 then
+				t0 = xorshifted
+				t0:32 >>= 8
+				t1 = xorshifted
+				t1:32 <<= 24
+				xorshifted:32 = t0:32
+				xorshifted:32 |= t1:32
+			end
+			t0 = rot
+			t0 &= 16
+			if t0 ~= 0 then
+				t0 = xorshifted
+				t0:32 >>= 16
+				t1 = xorshifted
+				t1:32 <<= 16
+				xorshifted:32 = t0:32
+				xorshifted:32 |= t1:32
+			end
+
+			r0 = xorshifted
+			ret
+		end
+
+	// u32_to_unit_f64 — convert uniform u32 into exact IEEE-754 f64 bit pattern in [0.0, 1.0)
+	//   Pure integer bit-manipulation (zero FPU instructions): computes double(u) / 2^32.
+	align 16
+	u32_to_unit_f64:
+		do
+			let u @ abi.arg0, exp @ abi.arg1
+			let t0 @ abi.t0
+			let r0 @ abi.ret0
+
+			u <<= 32
+			u >>= 32
+			if u == 0 then
+				r0 = 0
+				ret
+			end
+
+			// Binary-search normalize leading 1 bit to bit 31: exp = 1023 - (lz + 1)
+			exp = 1022
+			t0 = u
+			t0 >>= 16
+			if t0 == 0 then
+				u <<= 16
+				exp -= 16
+			end
+			t0 = u
+			t0 >>= 24
+			if t0 == 0 then
+				u <<= 8
+				exp -= 8
+			end
+			t0 = u
+			t0 >>= 28
+			if t0 == 0 then
+				u <<= 4
+				exp -= 4
+			end
+			t0 = u
+			t0 >>= 30
+			if t0 == 0 then
+				u <<= 2
+				exp -= 2
+			end
+			t0 = u
+			t0 >>= 31
+			if t0 == 0 then
+				u <<= 1
+				exp -= 1
+			end
+
+			// Drop implicit leading 1 (bit 31) and place remaining 31 bits in mantissa bits 51..21
+			u <<= 33
+			u >>= 12
+			exp <<= 52
+			exp |= u
+			r0 = exp
+			ret
+		end
+
+	// pcg32_next_f64 — advance PCG32 state and return uniform IEEE-754 f64 bit pattern in [0.0, 1.0)
+	align 16
+	pcg32_next_f64:
+		do
+			let a0 @ abi.arg0
+			let r0 @ abi.ret0
+
+			frame save abi.lr, align 16
+				invoke pcg32
+				a0 := r0
+				invoke u32_to_unit_f64
+			end
+			ret
+		end
 end
 end
