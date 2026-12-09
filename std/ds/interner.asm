@@ -226,13 +226,13 @@ lookup:
 	do
 		let it_in @ abi.arg0, ptr_in @ abi.arg1, len_in @ abi.arg2
 		let it @ abi.s0, ptr @ abi.s1, len @ abi.s2
-		let hash @ abi.s3, buckets @ abi.s4, mask @ abi.s5
+		let hash @ abi.s3, buckets @ abi.s4
 		let idx @ abi.arg3, rem @ abi.arg4, id @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ci @ abi.arg0, sptr @ abi.arg1, matched @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			it = it_in
 			ptr = ptr_in
 			len = len_in
@@ -265,10 +265,10 @@ lookup:
 				end
 
 				buckets = mem64[it + StringInterner.buckets]
-				mask = mem64[it + StringInterner.bucket_mask]
+				t0 = mem64[it + StringInterner.bucket_mask]
 				idx = hash
-				idx &= mask
-				rem = mask
+				idx &= t0
+				rem = t0
 				rem += 1
 				matched = 0
 
@@ -315,7 +315,8 @@ lookup:
 					end
 
 					idx += 1
-					idx &= mask
+					t0 = mem64[it + StringInterner.bucket_mask]
+					idx &= t0
 					rem -= 1
 				end
 
@@ -337,13 +338,13 @@ put:
 	do
 		let it_in @ abi.arg0, ptr_in @ abi.arg1, len_in @ abi.arg2
 		let it @ abi.s0, ptr @ abi.s1, len @ abi.s2
-		let hash @ abi.s3, buckets @ abi.s4, mask @ abi.s5
+		let hash @ abi.s3, buckets @ abi.s4
 		let idx @ abi.arg3, rem @ abi.arg4, id @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ci @ abi.arg0, sptr @ abi.arg1, status @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			it = it_in
 			ptr = ptr_in
 			len = len_in
@@ -375,10 +376,10 @@ put:
 				end
 
 				buckets = mem64[it + StringInterner.buckets]
-				mask = mem64[it + StringInterner.bucket_mask]
+				t0 = mem64[it + StringInterner.bucket_mask]
 				idx = hash
-				idx &= mask
-				rem = mask
+				idx &= t0
+				rem = t0
 				rem += 1
 				// status: 0 = not found / failed, 1 = found or inserted (id in `id`)
 				status = 0
@@ -480,7 +481,8 @@ put:
 					end
 
 					idx += 1
-					idx &= mask
+					t0 = mem64[it + StringInterner.bucket_mask]
+					idx &= t0
 					rem -= 1
 				end
 

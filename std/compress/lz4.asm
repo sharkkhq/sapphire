@@ -27,7 +27,7 @@ contract compress
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 80
+	stack_max 88
 	stack_net 0
 end
 
@@ -36,7 +36,7 @@ contract decompress
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, flags
-	stack_max 48
+	stack_max 56
 	stack_net 0
 end
 
@@ -57,9 +57,9 @@ compress:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let s_src @ abi.s0, s_ip @ abi.s1, s_op @ abi.s2, s_dst_end @ abi.s3, s_scratch @ abi.s4, s_mflimit @ abi.s5
+		let s_src @ abi.s0, s_ip @ abi.s1, s_op @ abi.s2, s_dst_end @ abi.s3, s_scratch @ abi.s4
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(src_len: u64, dst_base: u64, match_limit: u64, anchor: u64)
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_len: u64, dst_base: u64, match_limit: u64, anchor: u64, mflimit: u64)
 			// Validate scratch pointer first
 			if a4 == 0 then
 				goto .lc_err
@@ -115,8 +115,9 @@ compress:
 			t0 = a1
 			t0 -= LZ4_LAST_LITS
 			mem64[stack + frame.match_limit] = t0
-			s_mflimit = a1
-			s_mflimit -= LZ4_MFLIMIT
+			t0 = a1
+			t0 -= LZ4_MFLIMIT
+			mem64[stack + frame.mflimit] = t0
 
 			// Construct Knuth hash multiplier 0x9e3779b1 in a5 (preserved across scan loop)
 			a5 = 0x9e37
@@ -133,7 +134,8 @@ compress:
 
 			s_ip = 1
 			.lc_loop:
-			if s_ip >u s_mflimit then
+			t0 = mem64[stack + frame.mflimit]
+			if s_ip >u t0 then
 				goto .lc_last_literals
 			end
 
@@ -391,9 +393,9 @@ decompress:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let s_ip @ abi.s0, s_iend @ abi.s1, s_op @ abi.s2, s_oend @ abi.s3, s_dst_base @ abi.s4, s_tok @ abi.s5
+		let s_ip @ abi.s0, s_iend @ abi.s1, s_op @ abi.s2, s_oend @ abi.s3, s_dst_base @ abi.s4
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tok: u64)
 			// Empty input -> (0, 1)
 			if a1 == 0 then
 				r0 = 0
@@ -427,11 +429,12 @@ decompress:
 			end
 
 			// Read token byte
-			s_tok = mem8[s_ip]
+			t0 = mem8[s_ip]
+			mem64[stack + frame.tok] = t0
 			s_ip += 1
 
 			// Decode literal length = (token >> 4) + extension bytes
-			a0 = s_tok
+			a0 = t0
 			a0 >>= 4
 			if a0 == 15 then
 				repeat
@@ -495,7 +498,7 @@ decompress:
 			end
 
 			// Decode match length = (token & 15) + extension bytes + 4
-			a0 = s_tok
+			a0 = mem64[stack + frame.tok]
 			a0 &= 0x0f
 			if a0 == 15 then
 				repeat

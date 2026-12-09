@@ -233,13 +233,13 @@ _unfilter_scanlines:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let s_row @ abi.s0, s_prev @ abi.s1, s_y @ abi.s2
-		let s_h @ abi.s3, s_stride @ abi.s4, s_bpp @ abi.s5
+		let s_h @ abi.s3, s_stride @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cur: u64, idx: u64, ok: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u64, idx: u64, ok: u64, bpp: u64), align 16
 			s_row = a0
 			s_h = a1
 			s_stride = a2
-			s_bpp = a3
+			mem64[stack + frame.bpp] = a3
 			s_prev = 0
 			s_y = 0
 			t0 = 1
@@ -256,10 +256,11 @@ _unfilter_scanlines:
 						// Filter 0: None
 					when 1 then
 						// Filter 1: Sub
-						a5 = s_bpp
+						a5 = mem64[stack + frame.bpp]
 						while a5 <u s_stride do
+							t1 = mem64[stack + frame.bpp]
 							t0 = a5
-							t0 -= s_bpp
+							t0 -= t1
 							t1 = mem8[a4 + t0]
 							t0 = mem8[a4 + a5]
 							t0 += t1
@@ -282,10 +283,11 @@ _unfilter_scanlines:
 						// Filter 3: Average
 						a5 = 0
 						while a5 <u s_stride do
-							if a5 >=u s_bpp then
-								t0 = a5
-								t0 -= s_bpp
-								a0 = mem8[a4 + t0]
+							t0 = mem64[stack + frame.bpp]
+							if a5 >=u t0 then
+								t1 = a5
+								t1 -= t0
+								a0 = mem8[a4 + t1]
 							else
 								a0 = 0
 							end
@@ -307,19 +309,21 @@ _unfilter_scanlines:
 						while a5 <u s_stride do
 							mem64[stack + frame.idx] = a5
 							a4 = mem64[stack + frame.cur]
-							if a5 >=u s_bpp then
-								t0 = a5
-								t0 -= s_bpp
-								a0 = mem8[a4 + t0]
+							t0 = mem64[stack + frame.bpp]
+							if a5 >=u t0 then
+								t1 = a5
+								t1 -= t0
+								a0 = mem8[a4 + t1]
 							else
 								a0 = 0
 							end
 							if s_y ~= 0 then
 								a1 = mem8[s_prev + a5]
-								if a5 >=u s_bpp then
-									t0 = a5
-									t0 -= s_bpp
-									a2 = mem8[s_prev + t0]
+								t0 = mem64[stack + frame.bpp]
+								if a5 >=u t0 then
+									t1 = a5
+									t1 -= t0
+									a2 = mem8[s_prev + t1]
 								else
 									a2 = 0
 								end
@@ -364,17 +368,18 @@ _expand_to_rgba:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let s_src @ abi.s0, s_dst @ abi.s1, s_w @ abi.s2
-		let s_h @ abi.s3, s_ct @ abi.s4, s_plte_cnt @ abi.s5
+		let s_h @ abi.s3, s_ct @ abi.s4
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(plte_ptr: u64, trns_ptr: u64, ok: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(plte_ptr: u64, trns_ptr: u64, ok: u64, plte_cnt: u64), align 16
 			s_src = a0
 			s_dst = a1
 			s_w = a2
 			s_h = a3
 			s_ct = a5
 			s_ct &= 0xff
-			s_plte_cnt = a5
-			s_plte_cnt >>= 8
+			t0 = a5
+			t0 >>= 8
+			mem64[stack + frame.plte_cnt] = t0
 
 			t0 = a4
 			movi @t1, PNG_SCRATCH_PLTE_OFF
@@ -414,7 +419,8 @@ _expand_to_rgba:
 							s_src += 3
 						when PNG_COLOR_INDEXED then
 							t0 = mem8[s_src]
-							if t0 >=u s_plte_cnt then
+							t1 = mem64[stack + frame.plte_cnt]
+							if t0 >=u t1 then
 								t1 = 0
 								mem64[stack + frame.ok] = t1
 								a2 = 1
@@ -476,16 +482,17 @@ decode:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_src @ abi.s0, s_slen @ abi.s1, s_pos @ abi.s2
-		let s_sbuf @ abi.s3, s_scap @ abi.s4, s_flags @ abi.s5
+		let s_sbuf @ abi.s3, s_flags @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dst_rgba: u64, dst_cap: u64, info_out: u64, width: u64, height: u64, ctype: u64, bpp: u64, stride: u64, inf_len: u64, idat_len: u64, plte_cnt: u64, clen: u64, ctype_id: u64, dptr: u64, ok: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_rgba: u64, dst_cap: u64, info_out: u64, width: u64, height: u64, ctype: u64, bpp: u64, stride: u64, inf_len: u64, idat_len: u64, plte_cnt: u64, clen: u64, ctype_id: u64, dptr: u64, ok: u64, scap: u64), align 16
 			s_src = a0
 			s_slen = a1
 			mem64[stack + frame.dst_rgba] = a2
 			mem64[stack + frame.dst_cap] = a3
 			mem64[stack + frame.info_out] = a4
 			s_sbuf = mem64[a5 + PngScratch.buf]
-			s_scap = mem64[a5 + PngScratch.cap]
+			t0 = mem64[a5 + PngScratch.cap]
+			mem64[stack + frame.scap] = t0
 
 			t0 = 0
 			mem64[stack + frame.ok] = t0
@@ -673,10 +680,11 @@ decode:
 															a3 *= a1
 															mem64[stack + frame.inf_len] = a3
 
-															// Check PNG_SCRATCH_DATA_OFF + inf_len <= s_scap
+															// Check PNG_SCRATCH_DATA_OFF + inf_len <= scap
 															movi @t0, PNG_SCRATCH_DATA_OFF
 															a3 += t0
-															if a3 >u s_scap then
+															t0 = mem64[stack + frame.scap]
+															if a3 >u t0 then
 																s_flags |= 8
 															else
 																// Init tRNS alpha table (256 bytes) to 255
@@ -762,7 +770,8 @@ decode:
 															t0 += a4
 															t1 = t0
 															t1 += a2
-															if t1 >u s_scap then
+															a3 = mem64[stack + frame.scap]
+															if t1 >u a3 then
 																s_flags |= 8
 															else
 																a0 = s_sbuf
@@ -904,15 +913,16 @@ encode:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_rgba @ abi.s0, s_w @ abi.s1, s_h @ abi.s2
-		let s_dst @ abi.s3, s_dcap @ abi.s4, s_sbuf @ abi.s5
+		let s_dst @ abi.s3, s_dcap @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(scap: u64, raw_len: u64, zlen: u64, out_len: u64, ok: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scap: u64, raw_len: u64, zlen: u64, out_len: u64, ok: u64, sbuf: u64), align 16
 			s_rgba = a0
 			s_w:32 = a1:32
 			s_h:32 = a2:32
 			s_dst = a3
 			s_dcap = a4
-			s_sbuf = mem64[a5 + PngScratch.buf]
+			t0 = mem64[a5 + PngScratch.buf]
+			mem64[stack + frame.sbuf] = t0
 			t0 = mem64[a5 + PngScratch.cap]
 			mem64[stack + frame.scap] = t0
 			t0 = 0
@@ -939,8 +949,8 @@ encode:
 								a1 += t0
 								t1 = mem64[stack + frame.scap]
 								if a1 <=u t1 then
-									// 1. Build filter-0 scanlines at s_sbuf + 8192
-									a0 = s_sbuf
+									// 1. Build filter-0 scanlines at sbuf + 8192
+									a0 = mem64[stack + frame.sbuf]
 									a0 += t0            // filtered dst
 									a1 = s_rgba         // rgba src
 									a2 = s_h            // remaining rows
@@ -1006,14 +1016,14 @@ encode:
 
 									// 4. Compress scanlines with zlib_compress into s_dst + 41
 									movi @t0, deflate.DEFLATE_SCRATCH_BYTES
-									a0 = s_sbuf
+									a4 = mem64[stack + frame.sbuf]
+									a0 = a4
 									a0 += t0
 									a1 = mem64[stack + frame.raw_len]
 									a2 = s_dst
 									a2 += 41
 									a3 = s_dcap
 									a3 -= 57            // leave 4B IDAT CRC + 12B IEND
-									a4 = s_sbuf
 									invoke deflate.zlib_compress
 
 									if r1 == 1 then

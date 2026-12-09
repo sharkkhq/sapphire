@@ -362,9 +362,9 @@ read_at:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, res @ abi.ret0
-		let fd @ abi.s0, off @ abi.s1, hdr_out @ abi.s2, dst @ abi.s3, dst_cap @ abi.s4, plen @ abi.s5
+		let fd @ abi.s0, off @ abi.s1, hdr_out @ abi.s2, dst @ abi.s3, dst_cap @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(hdr: u8[16]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr: u8[16]), align 16
 			if a0 == 0 then
 				res = -sys.EINVAL
 				goto .wr_done
@@ -398,33 +398,33 @@ read_at:
 			end
 
 			// Check payload_len against max and dst_cap
-			plen = mem32[stack + frame.hdr + WalRecHdr.payload_len]
+			a2 = mem32[stack + frame.hdr + WalRecHdr.payload_len]
 			movi @t0, WAL_MAX_PAYLOAD
-			if plen >u t0 then
+			if a2 >u t0 then
 				res = -sys.EIO
 				goto .wr_done
 			end
-			if plen >u dst_cap then
+			if a2 >u dst_cap then
 				res = -sys.ENOSPC
 				goto .wr_done
 			end
 
 			// Read payload if non-empty
-			if plen ~= 0 then
+			if a2 ~= 0 then
 				if dst == 0 then
 					res = -sys.EINVAL
 					goto .wr_done
 				end
 				a0 = fd
 				a1 = dst
-				a2 = plen
 				a3 = off
 				a3 += WalRecHdr.SIZE
 				invoke pread_all
 				if res <s 0 then
 					goto .wr_done
 				end
-				if res <u plen then
+				t0 = mem32[stack + frame.hdr + WalRecHdr.payload_len]
+				if res <u t0 then
 					res = -sys.EIO
 					goto .wr_done
 				end
@@ -435,10 +435,11 @@ read_at:
 			addr_stack @a1, frame.hdr + WalRecHdr.flags
 			a2 = 8
 			invoke crc32c.update
-			if plen ~= 0 then
+			t0 = mem32[stack + frame.hdr + WalRecHdr.payload_len]
+			if t0 ~= 0 then
 				a0 := res
 				a1 = dst
-				a2 = plen
+				a2 = t0
 				invoke crc32c.update
 			end
 			t0 = mem32[stack + frame.hdr + WalRecHdr.crc32c]
@@ -454,7 +455,7 @@ read_at:
 				t0 = mem64[stack + frame.hdr + 8]
 				mem64[hdr_out + 8] = t0
 			end
-			res = plen
+			res = mem32[stack + frame.hdr + WalRecHdr.payload_len]
 			.wr_done:
 		end
 		ret
@@ -465,9 +466,9 @@ recover:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, res @ abi.ret0
-		let w @ abi.s0, scratch @ abi.s1, scap @ abi.s2, off @ abi.s3, fsize @ abi.s4, valid @ abi.s5
+		let w @ abi.s0, scratch @ abi.s1, scap @ abi.s2, off @ abi.s3, fsize @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(hdr: u8[16], fd: u64, plen: u64, pay_off: u64, pay_rem: u64, crc: u64, chunk: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr: u8[16], fd: u64, plen: u64, pay_off: u64, pay_rem: u64, crc: u64, chunk: u64, valid: u64), align 16
 			if a0 == 0 then
 				res = -sys.EINVAL
 				goto .wrec_done
@@ -497,7 +498,8 @@ recover:
 			end
 			fsize = res
 			off = 0
-			valid = 0
+			t0 = 0
+			mem64[stack + frame.valid] = t0
 
 			.wrec_loop:
 			if off >=u fsize then
@@ -606,12 +608,15 @@ recover:
 			t0 = mem64[stack + frame.plen]
 			off += WalRecHdr.SIZE
 			off += t0
-			valid += 1
+			t0 = mem64[stack + frame.valid]
+			t0 += 1
+			mem64[stack + frame.valid] = t0
 			goto .wrec_loop
 
 			.wrec_finish:
 			mem64[w + Wal.write_off] = off
-			mem64[w + Wal.valid_records] = valid
+			t0 = mem64[stack + frame.valid]
+			mem64[w + Wal.valid_records] = t0
 			if off <u fsize then
 				// Truncate corrupt/incomplete tail
 				a0 = mem64[stack + frame.fd]
@@ -626,7 +631,7 @@ recover:
 				t0 = 0
 				mem64[w + Wal.truncated_tail] = t0
 			end
-			res = valid
+			res = mem64[stack + frame.valid]
 			.wrec_done:
 		end
 		ret

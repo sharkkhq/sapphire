@@ -585,14 +585,14 @@ disc_ring:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, dy16 @ abi.s3, fill_c @ abi.s4, rim_c @ abi.s5
+		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, dy16 @ abi.s3, fill_c @ abi.s4
 		if a0 == 0 then
 			ret
 		end
 		if a1 == 0 then
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cx16: u64, cy16: u64, r16: u64, rim16: u64, has_inner: u64, x0: u64, x1: u64, y1: u64, dstr: u64, dy2: u64, d16: u64, co: u64, ci: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cx16: u64, cy16: u64, r16: u64, rim16: u64, has_inner: u64, x0: u64, x1: u64, y1: u64, dstr: u64, dy2: u64, d16: u64, co: u64, ci: u64, rim_c: u64), align 16
 			t0 = mem64[a0 + blit.BlitSurface.pixels]
 			if t0 == 0 then
 				goto .ret
@@ -614,7 +614,8 @@ disc_ring:
 			mem64[stack + frame.has_inner] = a2
 
 			fill_c:32 = mem32[a1 + SdfDiscRing.fill_premul]
-			rim_c:32  = mem32[a1 + SdfDiscRing.rim_premul]
+			t0:32 = mem32[a1 + SdfDiscRing.rim_premul]
+			mem64[stack + frame.rim_c] = t0
 
 			t0:32 = mem32[a1 + SdfDiscRing.cx16]
 			t0 <<= 32
@@ -751,7 +752,7 @@ disc_ring:
 			// Single-pass disjoint coverage combine: S = round((fill * ci + rim * (co - ci)) / 255)
 			a0 := fill_c
 			a1 := t1
-			a2 := rim_c
+			a2 = mem64[stack + frame.rim_c]
 			a3 = mem64[stack + frame.co]
 			a3 -= t1
 			invoke combine_coverage
@@ -794,14 +795,14 @@ round_rect_gradient:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, row_c @ abi.s3, top_c @ abi.s4, bot_c @ abi.s5
+		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, row_c @ abi.s3, top_c @ abi.s4
 		if a0 == 0 then
 			ret
 		end
 		if a1 == 0 then
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(box: u8[40], ox: u64, oy: u64, w: u64, h: u64, r_px: u64, x0: u64, x1: u64, y1: u64, dstr: u64, py16: u64, in_x0: u64, in_x1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(box: u8[40], ox: u64, oy: u64, w: u64, h: u64, r_px: u64, x0: u64, x1: u64, y1: u64, dstr: u64, py16: u64, in_x0: u64, in_x1: u64, bot_c: u64), align 16
 			t0 = mem64[a0 + blit.BlitSurface.pixels]
 			if t0 == 0 then
 				goto .ret
@@ -818,7 +819,8 @@ round_rect_gradient:
 			mem64[stack + frame.h] = t1
 
 			top_c:32 = mem32[a1 + SdfRoundRectVGrad.top_premul]
-			bot_c:32 = mem32[a1 + SdfRoundRectVGrad.bot_premul]
+			t0:32 = mem32[a1 + SdfRoundRectVGrad.bot_premul]
+			mem64[stack + frame.bot_c] = t0
 
 			a2:32 = mem32[a1 + SdfRoundRectVGrad.x]
 			a2 <<= 32
@@ -962,7 +964,7 @@ round_rect_gradient:
 					mov @t0, rax
 				end
 				a0 := top_c
-				a1 := bot_c
+				a1 = mem64[stack + frame.bot_c]
 				a2 := t0
 				invoke blit.lerp_rgb
 				row_c := res
@@ -1075,14 +1077,14 @@ round_rect_bezel:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, row_c @ abi.s3, spec_row_c @ abi.s4, border_c @ abi.s5
+		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, row_c @ abi.s3, spec_row_c @ abi.s4
 		if a0 == 0 then
 			ret
 		end
 		if a1 == 0 then
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(box: u8[40], sh_box: u8[40], ox: u64, oy: u64, w: u64, h: u64, r16: u64, border16: u64, has_inner: u64, top_c: u64, bot_c: u64, spec_c: u64, sh_c: u64, sh_blur: u64, has_sh: u64, spec_y0: u64, spec_y1: u64, x0: u64, x1: u64, y1: u64, dstr: u64, py16: u64, is_spec_row: u64, in_y0: u64, in_y1: u64, in_x0: u64, in_x1: u64, d16: u64, co: u64, ci: u64, p_shape: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(box: u8[40], sh_box: u8[40], ox: u64, oy: u64, w: u64, h: u64, r16: u64, border16: u64, has_inner: u64, top_c: u64, bot_c: u64, spec_c: u64, sh_c: u64, sh_blur: u64, has_sh: u64, spec_y0: u64, spec_y1: u64, x0: u64, x1: u64, y1: u64, dstr: u64, py16: u64, is_spec_row: u64, in_y0: u64, in_y1: u64, in_x0: u64, in_x1: u64, d16: u64, co: u64, ci: u64, p_shape: u64, border_c: u64), align 16
 			t0 = mem64[a0 + blit.BlitSurface.pixels]
 			if t0 == 0 then
 				goto .ret
@@ -1134,7 +1136,8 @@ round_rect_bezel:
 			mem64[stack + frame.top_c] = t0
 			t0:32 = mem32[a1 + SdfRoundRectBezel.bot_premul]
 			mem64[stack + frame.bot_c] = t0
-			border_c:32 = mem32[a1 + SdfRoundRectBezel.border_premul]
+			t0:32 = mem32[a1 + SdfRoundRectBezel.border_premul]
+			mem64[stack + frame.border_c] = t0
 			t0:32 = mem32[a1 + SdfRoundRectBezel.spec_premul]
 			mem64[stack + frame.spec_c] = t0
 			t0:32 = mem32[a1 + SdfRoundRectBezel.sh_premul]
@@ -1496,7 +1499,7 @@ round_rect_bezel:
 			if t0 ~= 0 then
 				a0 := spec_row_c
 				a1 := t1
-				a2 := border_c
+				a2 = mem64[stack + frame.border_c]
 				a3 := t0
 				a3 -= t1
 				invoke combine_coverage
@@ -1611,14 +1614,14 @@ segment_aa:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, seg_dx @ abi.s3, seg_dy @ abi.s4, col_c @ abi.s5
+		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, seg_dx @ abi.s3, seg_dy @ abi.s4
 		if a0 == 0 then
 			ret
 		end
 		if a1 == 0 then
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(surf: u64, ax16: u64, ay16: u64, bx16: u64, by16: u64, hw16: u64, len2: u64, len16: u64, x0: u64, x1: u64, y1: u64, dstr: u64, py16: u64, vy: u64, max_r2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(surf: u64, ax16: u64, ay16: u64, bx16: u64, by16: u64, hw16: u64, len2: u64, len16: u64, x0: u64, x1: u64, y1: u64, dstr: u64, py16: u64, vy: u64, max_r2: u64, col_c: u64), align 16
 			mem64[stack + frame.surf] = a0
 			t0 = mem64[a0 + blit.BlitSurface.pixels]
 			if t0 == 0 then
@@ -1629,8 +1632,8 @@ segment_aa:
 				goto .ret
 			end
 			mem64[stack + frame.hw16] = t0
-			col_c:32 = mem32[a1 + SdfSeg16.premul_argb]
-			t1 := col_c
+			t1:32 = mem32[a1 + SdfSeg16.premul_argb]
+			mem64[stack + frame.col_c] = t1
 			t1 >>= 24
 			t1 &= 0xff
 			if t1 == 0 then
@@ -1890,7 +1893,7 @@ segment_aa:
 			invoke coverage16
 			if res ~= 0 then
 				a1 := res
-				a0 := col_c
+				a0 = mem64[stack + frame.col_c]
 				invoke _sdf_scale_premul
 				t0 := res
 				t0 >>= 24
@@ -1931,14 +1934,14 @@ round_rect_shadow:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, sh_c @ abi.s3, blur16 @ abi.s4, ko_w @ abi.s5
+		let drow @ abi.s0, py @ abi.s1, px @ abi.s2, sh_c @ abi.s3, blur16 @ abi.s4
 		if a0 == 0 then
 			ret
 		end
 		if a1 == 0 then
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(obj_box: u8[40], cast_box: u8[40], x0: u64, x1: u64, y1: u64, dstr: u64, py16: u64, in_x0: u64, in_x1: u64, in_y0: u64, in_y1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(obj_box: u8[40], cast_box: u8[40], x0: u64, x1: u64, y1: u64, dstr: u64, py16: u64, in_x0: u64, in_x1: u64, in_y0: u64, in_y1: u64, ko_w: u64), align 16
 			t0 = mem64[a0 + blit.BlitSurface.pixels]
 			if t0 == 0 then
 				goto .ret
@@ -1989,23 +1992,23 @@ round_rect_shadow:
 
 			// Build unoffset object box (for knockout) and offset caster box (for falloff)
 			addr_stack @drow, frame.obj_box
-			ko_w:32 = mem32[a1 + SdfRoundRectShadow.x]
-			ko_w <<= 32
-			ko_w >>>= 32
-			ko_w <<= 4
-			mem64[drow + _SDF_BOX_X0] = ko_w
+			py:32 = mem32[a1 + SdfRoundRectShadow.x]
+			py <<= 32
+			py >>>= 32
+			py <<= 4
+			mem64[drow + _SDF_BOX_X0] = py
 			t0 <<= 4
-			ko_w += t0
-			mem64[drow + _SDF_BOX_X1] = ko_w
+			py += t0
+			mem64[drow + _SDF_BOX_X1] = py
 
-			ko_w:32 = mem32[a1 + SdfRoundRectShadow.y]
-			ko_w <<= 32
-			ko_w >>>= 32
-			ko_w <<= 4
-			mem64[drow + _SDF_BOX_Y0] = ko_w
+			py:32 = mem32[a1 + SdfRoundRectShadow.y]
+			py <<= 32
+			py >>>= 32
+			py <<= 4
+			mem64[drow + _SDF_BOX_Y0] = py
 			t1 <<= 4
-			ko_w += t1
-			mem64[drow + _SDF_BOX_Y1] = ko_w
+			py += t1
+			mem64[drow + _SDF_BOX_Y1] = py
 			mem64[drow + _SDF_BOX_R] = px
 
 			addr_stack @py, frame.cast_box
@@ -2161,8 +2164,9 @@ round_rect_shadow:
 			if res == 255 then
 				goto .x_next
 			end
-			ko_w = 255
-			ko_w -= res
+			t0 = 255
+			t0 -= res
+			mem64[stack + frame.ko_w] = t0
 
 			// 2. Evaluate offset caster SDF for smoothstep falloff
 			a0 := px
@@ -2201,7 +2205,7 @@ round_rect_shadow:
 			end
 
 			// Combined shadow alpha = mul255(falloff, ko_w)
-			a1 := ko_w
+			a1 = mem64[stack + frame.ko_w]
 			invoke blit.mul255
 			if res ~= 0 then
 				a1 := res

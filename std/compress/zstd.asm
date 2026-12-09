@@ -389,18 +389,18 @@ _zstd_xxh64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let p_s @ abi.s0, end_s @ abi.s1, p1_s @ abi.s2, p2_s @ abi.s3, h_s @ abi.s4, len_s @ abi.s5
+		let p_s @ abi.s0, end_s @ abi.s1, p1_s @ abi.s2, p2_s @ abi.s3, h_s @ abi.s4
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(v1: u64, v2: u64, v3: u64, v4: u64)
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v1: u64, v2: u64, v3: u64, v4: u64, len_v: u64)
 			p_s   = a0
-			len_s = a1
+			mem64[stack + frame.len_v] = a1
 			end_s = a0
 			end_s += a1
 			addr.near @a2, _zstd_xxh_primes
 			p1_s = mem64[a2 + 0]            // P1
 			p2_s = mem64[a2 + 8]            // P2
 
-			if len_s >=u 32 then
+			if a1 >=u 32 then
 				// v1 = P1 + P2, v2 = P2, v3 = 0, v4 = -P1
 				a3 = p1_s
 				a3 += p2_s                  // v1
@@ -537,7 +537,8 @@ _zstd_xxh64:
 			end
 
 			// h += len
-			h_s += len_s
+			t0 = mem64[stack + frame.len_v]
+			h_s += t0
 			addr.near @a2, _zstd_xxh_primes
 			a4 = mem64[a2 + 16]             // P3
 			a5 = mem64[a2 + 24]             // P4
@@ -725,10 +726,10 @@ _zstd_fse_build:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let norm_s @ abi.s0, tbl_s @ abi.s1, nxt_s @ abi.s2, tsz_s @ abi.s3, hi_s @ abi.s4, sym_s @ abi.s5
+		let sym_s @ abi.s0, tbl_s @ abi.s1, nxt_s @ abi.s2, tsz_s @ abi.s3, hi_s @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(msym: u64, log_v: u64, mask: u64, step: u64, pos: u64), align 16
-			norm_s = a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(msym: u64, log_v: u64, mask: u64, step: u64, pos: u64, norm_p: u64), align 16
+			mem64[stack + frame.norm_p] = a0
 			mem64[stack + frame.msym]  = a1
 			mem64[stack + frame.log_v] = a2
 			tbl_s  = a3
@@ -759,7 +760,8 @@ _zstd_fse_build:
 			while sym_s <=u a5 do
 				t0 = sym_s
 				t0 <<= 1
-				t1 = mem16[norm_s + t0]
+				a3 = mem64[stack + frame.norm_p]
+				t1 = mem16[a3 + t0]
 				movi @a4, 0xFFFF
 				if t1 == a4 then
 					if hi_s == 0 then
@@ -786,7 +788,8 @@ _zstd_fse_build:
 			while sym_s <=u a5 do
 				t0 = sym_s
 				t0 <<= 1
-				a3 = mem16[norm_s + t0]
+				a4 = mem64[stack + frame.norm_p]
+				a3 = mem16[a4 + t0]
 				movi @t1, 0xFFFF
 				if a3 ~= t1 then
 					while a3 ~= 0 do
@@ -872,17 +875,17 @@ _zstd_fse_read_ncount:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let src_s @ abi.s0, end_s @ abi.s1, norm_s @ abi.s2, bpos_s @ abi.s3, rem_s @ abi.s4, sym_s @ abi.s5
+		let src_s @ abi.s0, end_s @ abi.s1, sym_s @ abi.s2, bpos_s @ abi.s3, rem_s @ abi.s4
 
 		if a0 >=u a1 then
 			movi @res, ZSTD_ERR_TRUNCATED
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(msym: u64, mlog: u64, out_lp: u64, thr: u64, bcnt: u64, prev0: u64, tot_bits: u64, acc_log: u64, max_v: u64, nz_cnt: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(msym: u64, mlog: u64, out_lp: u64, thr: u64, bcnt: u64, prev0: u64, tot_bits: u64, acc_log: u64, max_v: u64, nz_cnt: u64, norm_p: u64), align 16
 			src_s  = a0
 			end_s  = a1
-			norm_s = a2
+			mem64[stack + frame.norm_p] = a2
 			mem64[stack + frame.msym]   = a3
 			mem64[stack + frame.mlog]   = a4
 			mem64[stack + frame.out_lp] = a5
@@ -898,7 +901,7 @@ _zstd_fse_read_ncount:
 			while t0 <=u a3 do
 				a4 = t0
 				a4 <<= 1
-				mem16[norm_s + a4] = t1
+				mem16[a2 + a4] = t1
 				t0 += 1
 			end
 
@@ -1065,7 +1068,8 @@ _zstd_fse_read_ncount:
 					movi @t0, 0xFFFF
 					t1 = sym_s
 					t1 <<= 1
-					mem16[norm_s + t1] = t0
+					a3 = mem64[stack + frame.norm_p]
+					mem16[a3 + t1] = t0
 					rem_s -= 1
 					t0 = mem64[stack + frame.nz_cnt]
 					t0 += 1
@@ -1083,7 +1087,8 @@ _zstd_fse_read_ncount:
 					end
 					t1 = sym_s
 					t1 <<= 1
-					mem16[norm_s + t1] = a2
+					a3 = mem64[stack + frame.norm_p]
+					mem16[a3 + t1] = a2
 					rem_s -= a2
 					t0 = mem64[stack + frame.nz_cnt]
 					t0 += 1
@@ -1133,16 +1138,16 @@ _zstd_huff_read_tree:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0, ok @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let src_s @ abi.s0, end_s @ abi.s1, sc_s @ abi.s2, nw_s @ abi.s3, st1_s @ abi.s4, st2_s @ abi.s5
+		let src_s @ abi.s0, st2_s @ abi.s1, sc_s @ abi.s2, nw_s @ abi.s3, st1_s @ abi.s4
 
 		if a0 >=u a1 then
 			movi @res, ZSTD_ERR_TRUNCATED
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(hdr_b: u64, consumed: u64, sum_w: u64, max_b: u64, rank_idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr_b: u64, consumed: u64, sum_w: u64, max_b: u64, rank_idx: u64, end_p: u64), align 16
 			src_s = a0
-			end_s = a1
+			mem64[stack + frame.end_p] = a1
 			sc_s  = a2
 
 			t0 = mem8[src_s]
@@ -1157,7 +1162,7 @@ _zstd_huff_read_tree:
 				t1 >>= 1
 				t1 += 1
 				mem64[stack + frame.consumed] = t1
-				t0 = end_s
+				t0 = mem64[stack + frame.end_p]
 				t0 -= src_s
 				if t1 >u t0 then
 					movi @res, ZSTD_ERR_TRUNCATED
@@ -1195,7 +1200,7 @@ _zstd_huff_read_tree:
 				t1 = t0
 				t1 += 1
 				mem64[stack + frame.consumed] = t1
-				a3 = end_s
+				a3 = mem64[stack + frame.end_p]
 				a3 -= src_s
 				if t1 >u a3 then
 					movi @res, ZSTD_ERR_TRUNCATED
@@ -1536,16 +1541,17 @@ _zstd_huff_decode_1stream:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let res @ abi.ret0, ok @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let sc_s @ abi.s0, dst_s @ abi.s1, exp_s @ abi.s2, out_s @ abi.s3, mb_s @ abi.s4, htbl_s @ abi.s5
+		let sc_s @ abi.s0, dst_s @ abi.s1, exp_s @ abi.s2, out_s @ abi.s3, mb_s @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(avail: u64, saved_rem: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(avail: u64, saved_rem: u64, htbl: u64), align 16
 			sc_s  = a0
 			dst_s = a3
 			exp_s = a4
 			out_s = 0
 			mb_s = mem8[sc_s + ZstdDecState.huff_max_bits]
-			movi @htbl_s, ZstdDecScratch.huff_tbl
-			htbl_s += sc_s
+			movi @t0, ZstdDecScratch.huff_tbl
+			t0 += sc_s
+			mem64[stack + frame.htbl] = t0
 
 			// Init reverse bitstream (a0=sc, a1=src, a2=src_len)
 			invoke _zstd_rbit_init
@@ -1586,7 +1592,8 @@ _zstd_huff_decode_1stream:
 				// Look up (sym, nb_bits)
 				t0 = res
 				t0 <<= 1
-				t1 = mem16[htbl_s + t0]
+				a2 = mem64[stack + frame.htbl]
+				t1 = mem16[a2 + t0]
 				a2 = t1
 				a2 &= 0xff                      // sym
 				t1 >>= 8                        // nb_bits
@@ -1625,16 +1632,15 @@ _zstd_decode_literals:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let src_s @ abi.s0, end_s @ abi.s1, sc_s @ abi.s2, ltype_s @ abi.s3, reg_s @ abi.s4, cmp_s @ abi.s5
+		let src_s @ abi.s0, cmp_s @ abi.s1, sc_s @ abi.s2, ltype_s @ abi.s3, reg_s @ abi.s4
 
 		if a0 >=u a1 then
 			movi @res, ZSTD_ERR_TRUNCATED
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(hdr_sz: u64, nstr: u64, tree_sz: u64, s_ptr: u64, s_rem: u64, c1: u64, c2: u64, c3: u64, q_sz: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr_sz: u64, nstr: u64, tree_sz: u64, s_ptr: u64, s_rem: u64, c1: u64, c2: u64, c3: u64, q_sz: u64), align 16
 			src_s = a0
-			end_s = a1
 			sc_s  = a2
 
 			t0 = mem8[src_s]
@@ -1644,7 +1650,7 @@ _zstd_decode_literals:
 			a3 >>= 2
 			a3 &= 3                         // Size_Format (0..3)
 
-			a4 = end_s
+			a4 = a1
 			a4 -= src_s                     // avail bytes
 
 			if ltype_s <=u 1 then
@@ -2014,19 +2020,18 @@ _zstd_decode_sequences:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0, ok @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let p_s @ abi.s0, end_s @ abi.s1, sc_s @ abi.s2, nseq_s @ abi.s3, dst_s @ abi.s4, dend_s @ abi.s5
+		let p_s @ abi.s0, end_s @ abi.s1, sc_s @ abi.s2, nseq_s @ abi.s3, dst_s @ abi.s4
 
 		if a0 >=u a1 then
 			movi @res, ZSTD_ERR_TRUNCATED
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(modes: u64, st_ll: u64, st_of: u64, st_ml: u64, ll_v: u64, ml_v: u64, of_v: u64, ll_c: u64, ml_c: u64, of_c: u64, seq_i: u64, b_out: u64, base_tmp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(modes: u64, st_ll: u64, st_of: u64, st_ml: u64, ll_v: u64, ml_v: u64, of_v: u64, ll_c: u64, ml_c: u64, of_c: u64, seq_i: u64, b_out: u64, base_tmp: u64), align 16
 			p_s    = a0
 			end_s  = a1
 			sc_s   = a2
 			dst_s  = mem64[sc_s + ZstdDecState.dst_cur]
-			dend_s = mem64[sc_s + ZstdDecState.dst_end]
 			mem64[stack + frame.b_out] = dst_s
 
 			// Parse Number_of_Sequences (0 / 1..127 / 2B BE / 3B LE)
@@ -2590,7 +2595,7 @@ _zstd_decode_sequences:
 				end
 
 				// Validate output budget (dst_cur + ll + ml <= dst_end) and block regen <= block_max_size
-				t0 = dend_s
+				t0 = mem64[sc_s + ZstdDecState.dst_end]
 				t0 -= dst_s
 				t1 = a3
 				t1 += a4
@@ -2686,7 +2691,7 @@ _zstd_decode_sequences:
 			t0 = mem64[sc_s + ZstdDecState.lit_pos]
 			a3 -= t0
 			if a3 ~= 0 then
-				t0 = dend_s
+				t0 = mem64[sc_s + ZstdDecState.dst_end]
 				t0 -= dst_s
 				if a3 >u t0 then
 					movi @res, ZSTD_ERR_DST_TOO_SMALL
@@ -2911,7 +2916,7 @@ decompress:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let p_s @ abi.s0, end_s @ abi.s1, sc_s @ abi.s2, fhd_s @ abi.s3, bsz_s @ abi.s4, err_s @ abi.s5
+		let p_s @ abi.s0, end_s @ abi.s1, sc_s @ abi.s2, err_s @ abi.s3, bsz_s @ abi.s4
 
 		if a0 == 0 then
 			r0 = 0
@@ -2951,7 +2956,7 @@ decompress:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(last_blk: u64, btype: u64, blk_end: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(last_blk: u64, btype: u64, blk_end: u64, fhd_v: u64), align 16
 			p_s   = a0
 			end_s = a0
 			end_s += a1
@@ -3026,23 +3031,24 @@ decompress:
 				mem64[sc_s + ZstdDecState.frame_start] = t0
 
 				// Frame_Header_Descriptor
-				fhd_s = mem8[p_s]
+				t1 = mem8[p_s]
+				mem64[stack + frame.fhd_v] = t1
 				p_s += 1
 				// Reserved bit 3 must be 0
-				t0 = fhd_s
+				t0 = t1
 				t0 &= 8
 				if t0 ~= 0 then
 					movi @err_s, ZSTD_ERR_CORRUPT
 					break
 				end
 				// Content_Checksum_Flag (bit 2)
-				t0 = fhd_s
+				t0 = t1
 				t0 >>= 2
 				t0 &= 1
 				mem8[sc_s + ZstdDecState.has_csum] = t0
 
 				// Window_Descriptor (present iff Single_Segment bit 5 == 0)
-				t0 = fhd_s
+				t0 = t1
 				t0 &= 0x20
 				if t0 == 0 then
 					if p_s >=u end_s then
@@ -3077,7 +3083,7 @@ decompress:
 				end
 
 				// Dictionary_ID (0 / 1 / 2 / 4 bytes; reject non-zero)
-				t1 = fhd_s
+				t1 = mem64[stack + frame.fhd_v]
 				t1 &= 3
 				if t1 ~= 0 then
 					if t1 == 3 then
@@ -3107,9 +3113,9 @@ decompress:
 				end
 
 				// Frame_Content_Size
-				a2 = fhd_s
+				t0 = mem64[stack + frame.fhd_v]
+				a2 = t0
 				a2 >>= 6                    // fcs_flag (0..3)
-				t0 = fhd_s
 				t0 &= 0x20                  // single_segment
 				match a2
 					when 0 then
@@ -3455,14 +3461,14 @@ _zstd_fse_enc_step:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let tbl_s @ abi.s0, tsz_s @ abi.s1, sym_s @ abi.s2, nxt_s @ abi.s3, bw_s @ abi.s4, u_s @ abi.s5
+		let tbl_s @ abi.s0, tsz_s @ abi.s1, sym_s @ abi.s2, nxt_s @ abi.s3, u_s @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(nb_v: u64, base_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nb_v: u64, base_v: u64, bw_p: u64), align 16
 			tbl_s = a0
 			tsz_s = a1
 			sym_s = a2
 			nxt_s = a3
-			bw_s  = a4
+			mem64[stack + frame.bw_p] = a4
 			u_s   = 0
 			res   = 0
 
@@ -3488,7 +3494,7 @@ _zstd_fse_enc_step:
 						res += t1           // base + (1 << nb_bits)
 						if nxt_s <u res then
 							// Match! Emit (nxt_s - base_v) in nb_v bits and return u_s
-							a0 = bw_s
+							a0 = mem64[stack + frame.bw_p]
 							a1 = nxt_s
 							a1 -= t1
 							a2 = mem64[stack + frame.nb_v]
@@ -3567,7 +3573,7 @@ compress:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let src_s @ abi.s0, slen_s @ abi.s1, dcur_s @ abi.s2, dend_s @ abi.s3, sc_s @ abi.s4, pos_s @ abi.s5
+		let src_s @ abi.s0, slen_s @ abi.s1, dcur_s @ abi.s2, pos_s @ abi.s3, sc_s @ abi.s4
 
 		if a4 == 0 then
 			r0 = 0
@@ -3587,12 +3593,13 @@ compress:
 			end
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dbase: u64, blk_pos: u64, blk_len: u64, last_f: u64, lit_cnt: u64, seq_cnt: u64, ip_v: u64, anch_v: u64, blk_end: u64, m_pos: u64, m_len: u64, st_ll: u64, st_of: u64, st_ml: u64, seq_i: u64, ll_v: u64, ml_v: u64, of_v: u64, ll_c: u64, ml_c: u64, of_c: u64, comp_ok: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dbase: u64, blk_pos: u64, blk_len: u64, last_f: u64, lit_cnt: u64, seq_cnt: u64, ip_v: u64, anch_v: u64, blk_end: u64, m_pos: u64, m_len: u64, st_ll: u64, st_of: u64, st_ml: u64, seq_i: u64, ll_v: u64, ml_v: u64, of_v: u64, ll_c: u64, ml_c: u64, of_c: u64, comp_ok: u64, dend_p: u64), align 16
 			src_s  = a0
 			slen_s = a1
 			dcur_s = a2
-			dend_s = a2
-			dend_s += a3
+			t0 = a2
+			t0 += a3
+			mem64[stack + frame.dend_p] = t0
 			sc_s   = a4
 			mem64[stack + frame.dbase] = a2
 
@@ -3636,7 +3643,7 @@ compress:
 			end
 
 			// ---- Emit Frame Header (Magic + FHD + [Window_Descriptor] + FCS) ----
-			t0 = dend_s
+			t0 = mem64[stack + frame.dend_p]
 			t0 -= dcur_s
 			if t0 <u 18 then
 				// Check exact minimum frame header size (6B for <=255, 7B for <=65791, 9B for <=8MiB, 14B for >8MiB)
@@ -3662,7 +3669,7 @@ compress:
 				else
 					movi @t1, 65791
 					if slen_s <=u t1 then
-						t0 = dend_s
+						t0 = mem64[stack + frame.dend_p]
 						t0 -= dcur_s
 						if t0 <u 3 then
 							r0 = 0
@@ -3676,7 +3683,7 @@ compress:
 						mem16[dcur_s + 1] = t1
 						dcur_s += 3
 					else
-						t0 = dend_s
+						t0 = mem64[stack + frame.dend_p]
 						t0 -= dcur_s
 						if t0 <u 5 then
 							r0 = 0
@@ -3691,7 +3698,7 @@ compress:
 				end
 			else
 				// > 8 MiB: non-single-segment with explicit 8 MiB Window_Descriptor (0x68) + 8-byte FCS + checksum
-				t0 = dend_s
+				t0 = mem64[stack + frame.dend_p]
 				t0 -= dcur_s
 				if t0 <u 10 then
 					r0 = 0
@@ -3708,7 +3715,7 @@ compress:
 
 			// ---- Empty Input: emit single 0-length final Raw block ----
 			if slen_s == 0 then
-				t0 = dend_s
+				t0 = mem64[stack + frame.dend_p]
 				t0 -= dcur_s
 				if t0 <u 7 then
 					r0 = 0
@@ -3759,7 +3766,7 @@ compress:
 				end
 				if t0 == a2 then
 					if a2 >=u 2 then
-						t0 = dend_s
+						t0 = mem64[stack + frame.dend_p]
 						t0 -= dcur_s
 						if t0 <u 4 then
 							r0 = 0
@@ -3940,8 +3947,9 @@ compress:
 					t0 = mem64[stack + frame.blk_len]
 					a3 += t0
 					a3 -= 1
-					if a3 >u dend_s then
-						a3 = dend_s
+					t0 = mem64[stack + frame.dend_p]
+					if a3 >u t0 then
+						a3 = t0
 					end
 					a4 = dcur_s
 					a4 += 3                 // payload start after 3-byte block header
@@ -4263,7 +4271,7 @@ compress:
 				t0 = mem64[stack + frame.comp_ok]
 				if t0 == 0 then
 					a2 = mem64[stack + frame.blk_len]
-					t0 = dend_s
+					t0 = mem64[stack + frame.dend_p]
 					t0 -= dcur_s
 					t1 = a2
 					t1 += 3
@@ -4302,7 +4310,7 @@ compress:
 
 			.zc_checksum:
 			// Append 4-byte LE XXH64(seed=0) Content_Checksum
-			t0 = dend_s
+			t0 = mem64[stack + frame.dend_p]
 			t0 -= dcur_s
 			if t0 <u 4 then
 				r0 = 0

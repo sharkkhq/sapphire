@@ -1458,7 +1458,7 @@ elseif_arch x86_64
 		align 16
 		// pack_kmat(rdi=dst, rsi=dst_cap, rdx=mats*, rcx=count) -> rax=bytes_written (0 on fail)
 	pack_kmat:
-		frame save rbx, r12, r13, r14, r15, align 16
+		frame save rbx, r12, r13, r14, locals(total_bytes: u64), align 16
 			test rdi, rdi
 			jz .fail
 			test rdx, rdx
@@ -1476,7 +1476,7 @@ elseif_arch x86_64
 			mov r12, rdi                        // dst
 			mov r13, rdx                        // mats*
 			mov r14, rcx                        // count
-			mov r15, rax                        // total_bytes
+			mov [rsp + frame.total_bytes], rax  // total_bytes
 
 			// Validate every MaterialPbr before mutating dst
 			xor ebx, ebx
@@ -1515,7 +1515,7 @@ elseif_arch x86_64
 			dec rcx
 			jmp .cpy_lp
 		.ok:
-			mov rax, r15
+			mov rax, [rsp + frame.total_bytes]
 			jmp .done
 		.fail:
 			xor eax, eax
@@ -1598,7 +1598,7 @@ elseif_arch x86_64
 		// parse_text(rdi=src, rsi=src_len, rdx=MaterialPbr*) -> rax=1 ok / 0 fail
 		// Parses human-readable `.kmat` key-value text starting from init_default.
 	parse_text:
-		frame save rbx, rbp, r12, r13, r14, r15, locals(tmp_off: u64, tmp_flag: u64), align 16
+		frame save rbx, rbp, r12, r13, r14, locals(tmp_off: u64, tmp_flag: u64, key_end: u64), align 16
 			test rdi, rdi
 			jz .fail
 			test rdx, rdx
@@ -1666,7 +1666,7 @@ elseif_arch x86_64
 		.key_end:
 			cmp r14, rbx
 			je .fail                            // empty key
-			mov r15, rbx                        // key_end
+			mov [rsp + frame.key_end], rbx      // key_end
 
 			// Skip horizontal ws, require '='
 		.eq_ws:
@@ -1729,7 +1729,7 @@ elseif_arch x86_64
 		.dispatch_key:
 			// ---- base_color = r g b [a] ----
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_base_color]
 			call prs.tok_eq
 			test rax, rax
@@ -1785,7 +1785,7 @@ elseif_arch x86_64
 			// ---- emissive = r g b ----
 		.k_emissive:
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_emissive]
 			call prs.tok_eq
 			test rax, rax
@@ -1825,35 +1825,35 @@ elseif_arch x86_64
 		.k_metallic:
 			mov qword [rsp + frame.tmp_off], MaterialPbr.metallic
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_metallic]
 			call prs.tok_eq
 			test rax, rax
 			jnz .parse_scalar_f32
 			mov qword [rsp + frame.tmp_off], MaterialPbr.roughness
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_roughness]
 			call prs.tok_eq
 			test rax, rax
 			jnz .parse_scalar_f32
 			mov qword [rsp + frame.tmp_off], MaterialPbr.ao_strength
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_ao]
 			call prs.tok_eq
 			test rax, rax
 			jnz .parse_scalar_f32
 			mov qword [rsp + frame.tmp_off], MaterialPbr.alpha_cutoff
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_alpha_cutoff]
 			call prs.tok_eq
 			test rax, rax
 			jnz .parse_scalar_f32
 			mov qword [rsp + frame.tmp_off], MaterialPbr.ior
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_ior]
 			call prs.tok_eq
 			test rax, rax
@@ -1872,7 +1872,7 @@ elseif_arch x86_64
 			// ---- alpha_mode = opaque | mask | blend ----
 		.k_alpha_mode:
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_alpha_mode]
 			call prs.tok_eq
 			test rax, rax
@@ -1912,14 +1912,14 @@ elseif_arch x86_64
 		.k_bools:
 			mov qword [rsp + frame.tmp_off], MAT_FLAG_DOUBLE_SIDED
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_double_sided]
 			call prs.tok_eq
 			test rax, rax
 			jnz .parse_bool
 			mov qword [rsp + frame.tmp_off], MAT_FLAG_UNLIT
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_unlit]
 			call prs.tok_eq
 			test rax, rax
@@ -1956,7 +1956,7 @@ elseif_arch x86_64
 			mov qword [rsp + frame.tmp_off], MaterialPbr.base_color_tex
 			mov qword [rsp + frame.tmp_flag], MAT_FLAG_HAS_BASE_TEX
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_base_tex]
 			call prs.tok_eq
 			test rax, rax
@@ -1964,7 +1964,7 @@ elseif_arch x86_64
 			mov qword [rsp + frame.tmp_off], MaterialPbr.mr_tex
 			mov qword [rsp + frame.tmp_flag], MAT_FLAG_HAS_MR_TEX
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_mr_tex]
 			call prs.tok_eq
 			test rax, rax
@@ -1972,7 +1972,7 @@ elseif_arch x86_64
 			mov qword [rsp + frame.tmp_off], MaterialPbr.normal_tex
 			mov qword [rsp + frame.tmp_flag], MAT_FLAG_HAS_NORMAL_TEX
 			mov rdi, r14
-			mov rsi, r15
+			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_normal_tex]
 			call prs.tok_eq
 			test rax, rax
