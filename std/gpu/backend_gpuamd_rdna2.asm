@@ -48,16 +48,16 @@ alias poll_fence           = be.poll_fence
 alias fill_ops             = be.fill_ops
 
 region core, align=16
-    emit amdgpu.text
-    emit apm4.text
-    emit acmd.core
-    emit be.core
+	emit amdgpu.text
+	emit apm4.text
+	emit acmd.core
+	emit be.core
 end
 
 region compute, align=16
-    emit acs.text
-    emit acmd.compute
-    emit be.compute
+	emit acs.text
+	emit acmd.compute
+	emit be.compute
 end
 
 // Standard unified backend region stub so portable callers can emit
@@ -66,7 +66,7 @@ region text, align=16
 end
 
 region gfx, align=16
-    emit agfx.text
-    emit agcmd.text
-    emit be.gfx
+	emit agfx.text
+	emit agcmd.text
+	emit be.gfx
 end

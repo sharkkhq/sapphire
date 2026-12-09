@@ -39,24 +39,24 @@ region compute, align=16
 end
 
 region text, align=16
-    emit pm4.text
-    emit adcs.text
-    emit acmd.text
-    emit be.text
+	emit pm4.text
+	emit adcs.text
+	emit acmd.text
+	emit be.text
 end
 
 region gfx, align=16
-    emit agfx.text
+	emit agfx.text
 end
 
 region iat, align=8
-    emit be.iat
+	emit be.iat
 end
 
 region idt, align=4
-    emit be.idt
+	emit be.idt
 end
 
 region rdata, align=8
-    emit be.rdata
+	emit be.rdata
 end

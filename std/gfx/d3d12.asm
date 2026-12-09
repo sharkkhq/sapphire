@@ -79,78 +79,78 @@ D3D12_TEXTURE_DATA_PITCH_ALIGNMENT = 256
 // ---- Struct Layouts (byte-verified against Windows 11 SDK 10.0.26100.0) ----
 
 struct D3d12CommandQueueDesc
-    type:      u32
-    priority:  i32
-    flags:     u32
-    node_mask: u32
+	type:      u32
+	priority:  i32
+	flags:     u32
+	node_mask: u32
 end
 assert D3d12CommandQueueDesc.SIZE == 16
 
 struct D3d12DescriptorHeapDesc
-    type:            u32
-    num_descriptors: u32
-    flags:           u32
-    node_mask:       u32
+	type:            u32
+	num_descriptors: u32
+	flags:           u32
+	node_mask:       u32
 end
 assert D3d12DescriptorHeapDesc.SIZE == 16
 
 struct D3d12RootParameterCbv
-    param_type:      u32
-    _pad0:           u32
-    shader_register: u32
-    register_space:  u32
-    _pad1:           u64
-    visibility:      u32
-    _pad2:           u32
+	param_type:      u32
+	_pad0:           u32
+	shader_register: u32
+	register_space:  u32
+	_pad1:           u64
+	visibility:      u32
+	_pad2:           u32
 end
 assert D3d12RootParameterCbv.SIZE == 32
 
 struct D3d12RootSignatureDesc
-    num_params:          u32
-    _pad0:               u32
-    params_ptr:          u64
-    num_static_samplers: u32
-    _pad1:               u32
-    static_samplers_ptr: u64
-    flags:               u32
-    _pad2:               u32
+	num_params:          u32
+	_pad0:               u32
+	params_ptr:          u64
+	num_static_samplers: u32
+	_pad1:               u32
+	static_samplers_ptr: u64
+	flags:               u32
+	_pad2:               u32
 end
 assert D3d12RootSignatureDesc.SIZE == 40
 
 struct D3d12InputElementDesc
-    semantic_name:  u64
-    semantic_index: u32
-    format:         u32
-    input_slot:     u32
-    byte_offset:    u32
-    slot_class:     u32
-    step_rate:      u32
+	semantic_name:  u64
+	semantic_index: u32
+	format:         u32
+	input_slot:     u32
+	byte_offset:    u32
+	slot_class:     u32
+	step_rate:      u32
 end
 assert D3d12InputElementDesc.SIZE == 32
 
 struct D3d12HeapProperties
-    type:                 u32
-    cpu_page_property:    u32
-    memory_pool_pref:     u32
-    creation_node_mask:   u32
-    visible_node_mask:    u32
+	type:                 u32
+	cpu_page_property:    u32
+	memory_pool_pref:     u32
+	creation_node_mask:   u32
+	visible_node_mask:    u32
 end
 assert D3d12HeapProperties.SIZE == 20
 
 struct D3d12ResourceDesc
-    dimension:          u32
-    _pad0:              u32
-    alignment:          u64
-    width:              u64
-    height:             u32
-    depth_or_array:     u16
-    mip_levels:         u16
-    format:             u32
-    sample_count:       u32
-    sample_quality:     u32
-    layout:             u32
-    flags:              u32
-    _pad1:              u32
+	dimension:          u32
+	_pad0:              u32
+	alignment:          u64
+	width:              u64
+	height:             u32
+	depth_or_array:     u16
+	mip_levels:         u16
+	format:             u32
+	sample_count:       u32
+	sample_quality:     u32
+	layout:             u32
+	flags:              u32
+	_pad1:              u32
 end
 assert D3d12ResourceDesc.SIZE == 56
 assert D3d12ResourceDesc.width == 16
@@ -158,69 +158,69 @@ assert D3d12ResourceDesc.format == 32
 assert D3d12ResourceDesc.flags == 48
 
 struct D3d12ClearValue
-    format: u32
-    c0:     f32       // r or depth
-    c1:     f32       // g or stencil
-    c2:     f32       // b
-    c3:     f32       // a
+	format: u32
+	c0:     f32       // r or depth
+	c1:     f32       // g or stencil
+	c2:     f32       // b
+	c3:     f32       // a
 end
 assert D3d12ClearValue.SIZE == 20
 
 struct D3d12ResourceBarrier
-    type:         u32
-    flags:        u32
-    resource:     u64
-    subresource:  u32
-    state_before: u32
-    state_after:  u32
-    _pad0:        u32
+	type:         u32
+	flags:        u32
+	resource:     u64
+	subresource:  u32
+	state_before: u32
+	state_after:  u32
+	_pad0:        u32
 end
 assert D3d12ResourceBarrier.SIZE == 32
 
 struct D3d12VertexBufferView
-    gpu_addr:        u64
-    size_in_bytes:   u32
-    stride_in_bytes: u32
+	gpu_addr:        u64
+	size_in_bytes:   u32
+	stride_in_bytes: u32
 end
 assert D3d12VertexBufferView.SIZE == 16
 
 struct D3d12IndexBufferView
-    gpu_addr:      u64
-    size_in_bytes: u32
-    format:        u32
+	gpu_addr:      u64
+	size_in_bytes: u32
+	format:        u32
 end
 assert D3d12IndexBufferView.SIZE == 16
 
 struct D3d12Viewport
-    top_left_x: f32
-    top_left_y: f32
-    width:      f32
-    height:     f32
-    min_depth:  f32
-    max_depth:  f32
+	top_left_x: f32
+	top_left_y: f32
+	width:      f32
+	height:     f32
+	min_depth:  f32
+	max_depth:  f32
 end
 assert D3d12Viewport.SIZE == 24
 
 struct D3d12DsvDesc
-    format:        u32
-    view_dim:      u32
-    flags:         u32
-    mip_slice:     u32
-    _pad0:         u64
+	format:        u32
+	view_dim:      u32
+	flags:         u32
+	mip_slice:     u32
+	_pad0:         u64
 end
 assert D3d12DsvDesc.SIZE == 24
 
 struct D3d12TexCopyLoc
-    resource:  u64      // 0
-    type:      u32      // 8
-    _pad0:     u32      // 12
-    offset:    u64      // 16 (or subresource_index u32 at 16)
-    format:    u32      // 24
-    width:     u32      // 28
-    height:    u32      // 32
-    depth:     u32      // 36
-    row_pitch: u32      // 40
-    _pad1:     u32      // 44
+	resource:  u64      // 0
+	type:      u32      // 8
+	_pad0:     u32      // 12
+	offset:    u64      // 16 (or subresource_index u32 at 16)
+	format:    u32      // 24
+	width:     u32      // 28
+	height:    u32      // 32
+	depth:     u32      // 36
+	row_pitch: u32      // 40
+	_pad1:     u32      // 44
 end
 assert D3d12TexCopyLoc.SIZE == 48
 

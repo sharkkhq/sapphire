@@ -4,26 +4,26 @@
 
 // ---- CoreGraphics Geometry (C ABI layout; CGFloat = f64 on 64-bit Darwin) ----
 struct CGPoint, layout=c
-    x: f64
-    y: f64
+	x: f64
+	y: f64
 end
 assert CGPoint.SIZE == 16
 assert CGPoint.x == 0
 assert CGPoint.y == 8
 
 struct CGSize, layout=c
-    width:  f64
-    height: f64
+	width:  f64
+	height: f64
 end
 assert CGSize.SIZE == 16
 assert CGSize.width == 0
 assert CGSize.height == 8
 
 struct CGRect, layout=c
-    x:      f64
-    y:      f64
-    width:  f64
-    height: f64
+	x:      f64
+	y:      f64
+	width:  f64
+	height: f64
 end
 assert CGRect.SIZE == 32
 assert CGRect.x == 0
@@ -108,20 +108,20 @@ CG_COLOR_RENDERING_INTENT_DEFAULT      = 0
 // verifies statically across darwin_a64 & darwin_x64 without requiring a Mach-O linker
 // on Linux, and binds directly to AppKit/CoreGraphics/libobjc on macOS.
 struct DarwinProcs, layout=c
-    objc_get_class:              u64    // +0   Class (*)(const char *name)
-    sel_register_name:           u64    // +8   SEL   (*)(const char *name)
-    objc_msg_send:               u64    // +16  id    (*)(id, SEL, ...)
-    objc_msg_send_stret:         u64    // +24  void  (*)(void *sret, id, SEL, ...) [darwin_x64 only; 0 on darwin_a64]
-    autorelease_pool_push:       u64    // +32  void *(*)(void)
-    autorelease_pool_pop:        u64    // +40  void  (*)(void *pool)
-    cg_color_space_device_rgb:   u64    // +48  CGColorSpaceRef (*)(void)
-    cg_color_space_release:      u64    // +56  void (*)(CGColorSpaceRef)
-    cg_data_provider_with_data:  u64    // +64  CGDataProviderRef (*)(void*, const void*, size_t, void*)
-    cg_data_provider_release:    u64    // +72  void (*)(CGDataProviderRef)
-    cg_image_create:             u64    // +80  CGImageRef (*)(w,h,bpc,bpp,bpr,cs,bi,prov,dec,interp,intent)
-    cg_image_release:            u64    // +88  void (*)(CGImageRef)
-    ns_string_from_utf8:         u64    // +96  id (*)(const char *utf8) [optional helper; if 0 uses NSString stringWithUTF8String:]
-    default_run_loop_mode:       u64    // +104 id NSDefaultRunLoopMode [optional; if 0 uses NSString "kCFRunLoopDefaultMode"]
+	objc_get_class:              u64    // +0   Class (*)(const char *name)
+	sel_register_name:           u64    // +8   SEL   (*)(const char *name)
+	objc_msg_send:               u64    // +16  id    (*)(id, SEL, ...)
+	objc_msg_send_stret:         u64    // +24  void  (*)(void *sret, id, SEL, ...) [darwin_x64 only; 0 on darwin_a64]
+	autorelease_pool_push:       u64    // +32  void *(*)(void)
+	autorelease_pool_pop:        u64    // +40  void  (*)(void *pool)
+	cg_color_space_device_rgb:   u64    // +48  CGColorSpaceRef (*)(void)
+	cg_color_space_release:      u64    // +56  void (*)(CGColorSpaceRef)
+	cg_data_provider_with_data:  u64    // +64  CGDataProviderRef (*)(void*, const void*, size_t, void*)
+	cg_data_provider_release:    u64    // +72  void (*)(CGDataProviderRef)
+	cg_image_create:             u64    // +80  CGImageRef (*)(w,h,bpc,bpp,bpr,cs,bi,prov,dec,interp,intent)
+	cg_image_release:            u64    // +88  void (*)(CGImageRef)
+	ns_string_from_utf8:         u64    // +96  id (*)(const char *utf8) [optional helper; if 0 uses NSString stringWithUTF8String:]
+	default_run_loop_mode:       u64    // +104 id NSDefaultRunLoopMode [optional; if 0 uses NSString "kCFRunLoopDefaultMode"]
 end
 assert DarwinProcs.SIZE == 112
 assert DarwinProcs.objc_msg_send == 16
@@ -202,11 +202,11 @@ SO_REUSEADDR    = 0x0004
 EINTR           = 4
 
 struct SockAddrIn, layout=c
-    sin_len:    u8                      // +0  16 on Darwin
-    sin_family: u8                      // +1  AF_INET (2)
-    sin_port:   u16                     // +2  network byte order (big-endian)
-    sin_addr:   u32                     // +4  network byte order (big-endian)
-    sin_zero:   u8[8]                   // +8
+	sin_len:    u8                      // +0  16 on Darwin
+	sin_family: u8                      // +1  AF_INET (2)
+	sin_port:   u16                     // +2  network byte order (big-endian)
+	sin_addr:   u32                     // +4  network byte order (big-endian)
+	sin_zero:   u8[8]                   // +8
 end
 assert SockAddrIn.SIZE == 16
 assert SockAddrIn.sin_port == 2
@@ -224,12 +224,12 @@ EV_ONESHOT      = 0x0010
 EV_CLEAR        = 0x0020
 
 struct Kevent, layout=c
-    ident:  u64                         // +0  fd or timer id
-    filter: i16                         // +8  EVFILT_*
-    flags:  u16                         // +10 EV_*
-    fflags: u32                         // +12 filter-specific flags
-    data:   i64                         // +16 bytes readable / timer period (ms default)
-    udata:  u64                         // +24 opaque user pointer/tag
+	ident:  u64                         // +0  fd or timer id
+	filter: i16                         // +8  EVFILT_*
+	flags:  u16                         // +10 EV_*
+	fflags: u32                         // +12 filter-specific flags
+	data:   i64                         // +16 bytes readable / timer period (ms default)
+	udata:  u64                         // +24 opaque user pointer/tag
 end
 assert Kevent.SIZE == 32
 assert Kevent.filter == 8
@@ -238,8 +238,8 @@ assert Kevent.data == 16
 assert Kevent.udata == 24
 
 struct Timespec, layout=c
-    tv_sec:  i64                        // +0
-    tv_nsec: i64                        // +8
+	tv_sec:  i64                        // +0
+	tv_nsec: i64                        // +8
 end
 assert Timespec.SIZE == 16
 

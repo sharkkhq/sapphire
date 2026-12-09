@@ -23,18 +23,18 @@ DXGI_MWA_NO_ALT_ENTER           = 2
 // ---- Structs ----
 
 struct DxgiSwapChainDesc1
-    width:        u32
-    height:       u32
-    format:       u32
-    stereo:       u32
-    sample_count: u32
-    sample_qual:  u32
-    buffer_usage: u32
-    buffer_count: u32
-    scaling:      u32
-    swap_effect:  u32
-    alpha_mode:   u32
-    flags:        u32
+	width:        u32
+	height:       u32
+	format:       u32
+	stereo:       u32
+	sample_count: u32
+	sample_qual:  u32
+	buffer_usage: u32
+	buffer_count: u32
+	scaling:      u32
+	swap_effect:  u32
+	alpha_mode:   u32
+	flags:        u32
 end
 assert DxgiSwapChainDesc1.SIZE == 48
 

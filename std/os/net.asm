@@ -11,72 +11,72 @@
 //   tcp_listen, tcp_accept, tcp_connect, send_all, recv_some, resolve_ipv4
 
 if_abi linux
-    import "net_linux.asm" as impl
+	import "net_linux.asm" as impl
 
-    alias tcp_listen   = impl.tcp_listen
-    alias tcp_accept   = impl.tcp_accept
-    alias tcp_connect  = impl.tcp_connect
-    alias send_all     = impl.send_all
-    alias recv_some    = impl.recv_some
-    alias resolve_ipv4 = impl.resolve_ipv4
+	alias tcp_listen   = impl.tcp_listen
+	alias tcp_accept   = impl.tcp_accept
+	alias tcp_connect  = impl.tcp_connect
+	alias send_all     = impl.send_all
+	alias recv_some    = impl.recv_some
+	alias resolve_ipv4 = impl.resolve_ipv4
 
-    region text, align=16
-        emit impl.text
-    end
+	region text, align=16
+		emit impl.text
+	end
 elseif_abi darwin
-    import "net_darwin.asm" as impl
+	import "net_darwin.asm" as impl
 
-    alias tcp_listen   = impl.tcp_listen
-    alias tcp_accept   = impl.tcp_accept
-    alias tcp_connect  = impl.tcp_connect
-    alias send_all     = impl.send_all
-    alias recv_some    = impl.recv_some
-    alias resolve_ipv4 = impl.resolve_ipv4
-    alias local_port   = impl.local_port
-    alias set_nonblock = impl.set_nonblock
+	alias tcp_listen   = impl.tcp_listen
+	alias tcp_accept   = impl.tcp_accept
+	alias tcp_connect  = impl.tcp_connect
+	alias send_all     = impl.send_all
+	alias recv_some    = impl.recv_some
+	alias resolve_ipv4 = impl.resolve_ipv4
+	alias local_port   = impl.local_port
+	alias set_nonblock = impl.set_nonblock
 
-    region text, align=16
-        emit impl.text
-    end
+	region text, align=16
+		emit impl.text
+	end
 
-    region dns_text, align=16
-        emit impl.dns_text
-    end
+	region dns_text, align=16
+		emit impl.dns_text
+	end
 elseif_abi win64
-    import "net_win32.asm" as impl
+	import "net_win32.asm" as impl
 
-    alias tcp_listen   = impl.tcp_listen
-    alias tcp_accept   = impl.tcp_accept
-    alias tcp_connect  = impl.tcp_connect
-    alias send_all     = impl.send_all
-    alias recv_some    = impl.recv_some
-    alias resolve_ipv4 = impl.resolve_ipv4
-    alias init         = impl.init
-    alias cleanup      = impl.cleanup
-    alias close        = impl.close
-    alias shutdown     = impl.shutdown
-    alias local_port   = impl.local_port
-    alias set_nonblock = impl.set_nonblock
-    alias poll         = impl.poll
-    alias last_error   = impl.last_error
-    alias udp_socket   = impl.udp_socket
-    alias udp_bind     = impl.udp_bind
-    alias udp_sendto   = impl.udp_sendto
-    alias udp_recvfrom = impl.udp_recvfrom
+	alias tcp_listen   = impl.tcp_listen
+	alias tcp_accept   = impl.tcp_accept
+	alias tcp_connect  = impl.tcp_connect
+	alias send_all     = impl.send_all
+	alias recv_some    = impl.recv_some
+	alias resolve_ipv4 = impl.resolve_ipv4
+	alias init         = impl.init
+	alias cleanup      = impl.cleanup
+	alias close        = impl.close
+	alias shutdown     = impl.shutdown
+	alias local_port   = impl.local_port
+	alias set_nonblock = impl.set_nonblock
+	alias poll         = impl.poll
+	alias last_error   = impl.last_error
+	alias udp_socket   = impl.udp_socket
+	alias udp_bind     = impl.udp_bind
+	alias udp_sendto   = impl.udp_sendto
+	alias udp_recvfrom = impl.udp_recvfrom
 
-    region text, align=16
-        emit impl.text
-    end
+	region text, align=16
+		emit impl.text
+	end
 
-    region iat, align=8
-        emit impl.iat
-    end
+	region iat, align=8
+		emit impl.iat
+	end
 
-    region idt, align=4
-        emit impl.idt
-    end
+	region idt, align=4
+		emit impl.idt
+	end
 
-    region rdata, align=8
-        emit impl.rdata
-    end
+	region rdata, align=8
+		emit impl.rdata
+	end
 end

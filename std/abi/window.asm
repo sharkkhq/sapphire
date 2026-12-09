@@ -107,13 +107,13 @@ WIN_PRESENT_OPAQUE   = 1 << 0   // hint: surface alpha is 0xFF everywhere (allow
 
 // ---- Canonical 32-Byte Ordered Input Event ----
 struct InputEvent, layout=c
-    kind:    u32                // +0  EV_*
-    flags:   u32                // +4  EVF_* or WIN_STATE_* or focus 0/1
-    a:       i32                // +8
-    b:       i32                // +12
-    c:       i32                // +16
-    d:       i32                // +20
-    time_ms: u64                // +24 monotonic ms
+	kind:    u32                // +0  EV_*
+	flags:   u32                // +4  EVF_* or WIN_STATE_* or focus 0/1
+	a:       i32                // +8
+	b:       i32                // +12
+	c:       i32                // +16
+	d:       i32                // +20
+	time_ms: u64                // +24 monotonic ms
 end
 assert InputEvent.SIZE == 32
 assert InputEvent.kind == 0
@@ -129,11 +129,11 @@ WIN_EVQ_CAP  = 64
 WIN_EVQ_MASK = 63
 
 struct WinEventQueue, layout=c
-    head:       u32             // +0  wrapping u32 write counter (producer)
-    tail:       u32             // +4  wrapping u32 read counter (consumer)
-    mask:       u32             // +8  WIN_EVQ_MASK (63)
-    drop_count: u32             // +12 saturating overflow counter
-    events:     u8[2048]        // +16..2063 (64 * 32B InputEvent)
+	head:       u32             // +0  wrapping u32 write counter (producer)
+	tail:       u32             // +4  wrapping u32 read counter (consumer)
+	mask:       u32             // +8  WIN_EVQ_MASK (63)
+	drop_count: u32             // +12 saturating overflow counter
+	events:     u8[2048]        // +16..2063 (64 * 32B InputEvent)
 end
 assert WinEventQueue.SIZE == 2064
 assert WinEventQueue.head == 0
@@ -145,12 +145,12 @@ assert WinEventQueue.events == 16
 // ---- Canonical Premultiplied 0xAARRGGBB Software Surface (32 bytes) ----
 // Pixel format: little-endian u32 = 0xAARRGGBB (memory bytes B, G, R, A), top-down scanlines.
 struct Surface, layout=c
-    pixels:       u64           // +0  pointer to top-left pixel (4-byte aligned)
-    width:        u32           // +8  width in pixels (> 0)
-    height:       u32           // +12 height in pixels (> 0)
-    stride_bytes: u32           // +16 row stride in bytes (>= width * 4, multiple of 4)
-    _reserved:    u32           // +20 must be 0
-    byte_len:     u64           // +24 backing buffer length in bytes
+	pixels:       u64           // +0  pointer to top-left pixel (4-byte aligned)
+	width:        u32           // +8  width in pixels (> 0)
+	height:       u32           // +12 height in pixels (> 0)
+	stride_bytes: u32           // +16 row stride in bytes (>= width * 4, multiple of 4)
+	_reserved:    u32           // +20 must be 0
+	byte_len:     u64           // +24 backing buffer length in bytes
 end
 assert Surface.SIZE == 32
 assert Surface.pixels == 0
@@ -161,24 +161,24 @@ assert Surface.byte_len == 24
 
 // ---- Optional Damage Rectangle (16 bytes) ----
 struct DamageRect, layout=c
-    x: i32                      // +0
-    y: i32                      // +4
-    w: i32                      // +8
-    h: i32                      // +12
+	x: i32                      // +0
+	y: i32                      // +4
+	w: i32                      // +8
+	h: i32                      // +12
 end
 assert DamageRect.SIZE == 16
 
 // ---- Caller-Supplied Window Creation Configuration (48 bytes) ----
 struct WinConfig, layout=c
-    size:          u32          // +0  must be WinConfig.SIZE (48)
-    flags:         u32          // +4  WIN_CFG_*
-    width:         u32          // +8  initial client width in pixels (> 0)
-    height:        u32          // +12 initial client height in pixels (> 0)
-    title_utf8_z:  u64          // +16 NUL-terminated UTF-8 title (nullable)
-    app_id_utf8_z: u64          // +24 NUL-terminated UTF-8 app_id / class (nullable)
-    platform_ctx:  u64          // +32 Linux: envp; Win32: Win32CsdProcs*; macOS: DarwinProcs*
-    backdrop:      u32          // +40 WIN_BLUR_*
-    titlebar_h:    u32          // +44 CSD titlebar height hint in pixels (0 = default 36px)
+	size:          u32          // +0  must be WinConfig.SIZE (48)
+	flags:         u32          // +4  WIN_CFG_*
+	width:         u32          // +8  initial client width in pixels (> 0)
+	height:        u32          // +12 initial client height in pixels (> 0)
+	title_utf8_z:  u64          // +16 NUL-terminated UTF-8 title (nullable)
+	app_id_utf8_z: u64          // +24 NUL-terminated UTF-8 app_id / class (nullable)
+	platform_ctx:  u64          // +32 Linux: envp; Win32: Win32CsdProcs*; macOS: DarwinProcs*
+	backdrop:      u32          // +40 WIN_BLUR_*
+	titlebar_h:    u32          // +44 CSD titlebar height hint in pixels (0 = default 36px)
 end
 assert WinConfig.SIZE == 48
 assert WinConfig.flags == 4
@@ -192,15 +192,15 @@ assert WinConfig.titlebar_h == 44
 // ---- Caller-Owned Unified Window Handle (48 bytes) ----
 // Caller supplies stable backend_storage (sized >= WIN_BACKEND_BYTES) before win_open().
 struct Window, layout=c
-    backend_storage: u64        // +0  caller-owned backend storage pointer
-    backend_bytes:   u64        // +8  capacity of backend_storage in bytes
-    queue_ptr:       u64        // +16 caller-owned WinEventQueue*
-    client_w:        u32        // +24 current client width in pixels
-    client_h:        u32        // +28 current client height in pixels
-    state:           u32        // +32 current WIN_STATE_* bitmask
-    backend_id:      u32        // +36 WIN_BACKEND_*
-    blur_active:     u32        // +40 1 if native backdrop blur is active & usable, else 0
-    cfg_flags:       u32        // +44 saved WIN_CFG_* flags
+	backend_storage: u64        // +0  caller-owned backend storage pointer
+	backend_bytes:   u64        // +8  capacity of backend_storage in bytes
+	queue_ptr:       u64        // +16 caller-owned WinEventQueue*
+	client_w:        u32        // +24 current client width in pixels
+	client_h:        u32        // +28 current client height in pixels
+	state:           u32        // +32 current WIN_STATE_* bitmask
+	backend_id:      u32        // +36 WIN_BACKEND_*
+	blur_active:     u32        // +40 1 if native backdrop blur is active & usable, else 0
+	cfg_flags:       u32        // +44 saved WIN_CFG_* flags
 end
 assert Window.SIZE == 48
 assert Window.backend_storage == 0

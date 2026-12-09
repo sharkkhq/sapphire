@@ -39,11 +39,11 @@ region compute, align=4
 end
 
 region text, align=4
-    emit mem.text
-    emit mtl.text
-    emit be.text
+	emit mem.text
+	emit mtl.text
+	emit be.text
 end
 
 region gfx, align=4
-    emit mgfx.text
+	emit mgfx.text
 end

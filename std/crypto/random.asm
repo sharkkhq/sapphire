@@ -11,42 +11,42 @@
 //   u64()                            -> (val: u64, ok: bool) in (rax, rdx) / (x0, x1)
 
 if_abi linux
-    import "random_linux.asm" as impl
+	import "random_linux.asm" as impl
 
-    alias fill_bytes = impl.fill_bytes
-    alias u64        = impl.u64
+	alias fill_bytes = impl.fill_bytes
+	alias u64        = impl.u64
 
-    region text, align=16
-        emit impl.text
-    end
+	region text, align=16
+		emit impl.text
+	end
 elseif_abi darwin
-    import "random_darwin.asm" as impl
+	import "random_darwin.asm" as impl
 
-    alias fill_bytes = impl.fill_bytes
-    alias u64        = impl.u64
+	alias fill_bytes = impl.fill_bytes
+	alias u64        = impl.u64
 
-    region text, align=16
-        emit impl.text
-    end
+	region text, align=16
+		emit impl.text
+	end
 elseif_abi win64
-    import "random_win32.asm" as impl
+	import "random_win32.asm" as impl
 
-    alias fill_bytes = impl.fill_bytes
-    alias u64        = impl.u64
+	alias fill_bytes = impl.fill_bytes
+	alias u64        = impl.u64
 
-    region text, align=16
-        emit impl.text
-    end
+	region text, align=16
+		emit impl.text
+	end
 
-    region iat, align=8
-        emit impl.iat
-    end
+	region iat, align=8
+		emit impl.iat
+	end
 
-    region idt, align=4
-        emit impl.idt
-    end
+	region idt, align=4
+		emit impl.idt
+	end
 
-    region rdata, align=8
-        emit impl.rdata
-    end
+	region rdata, align=8
+		emit impl.rdata
+	end
 end

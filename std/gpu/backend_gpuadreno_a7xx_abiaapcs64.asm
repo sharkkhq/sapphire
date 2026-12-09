@@ -40,13 +40,13 @@ region compute, align=4
 end
 
 region text, align=4
-    emit pm4.text
-    emit adcs.text
-    emit acmd.text
-    emit dxgrt.text
-    emit be.text
+	emit pm4.text
+	emit adcs.text
+	emit acmd.text
+	emit dxgrt.text
+	emit be.text
 end
 
 region gfx, align=4
-    emit agfx.text
+	emit agfx.text
 end

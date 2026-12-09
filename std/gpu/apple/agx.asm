@@ -92,76 +92,76 @@ AGX_G16_INSN_WAIT_LD    = 0x0046        // 2-byte load completion wait
 if_abi none
 else
 
-contract emit_nop16
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg1, flags
-    stack_max 0
-    stack_net 0
-end
+	contract emit_nop16
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg1, flags
+		stack_max 0
+		stack_net 0
+	end
 
-contract emit_stop32
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg1, flags
-    stack_max 0
-    stack_net 0
-end
+	contract emit_stop32
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg1, flags
+		stack_max 0
+		stack_net 0
+	end
 
-contract pad_icache64
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.arg1, abi.arg2, abi.arg3, flags
-    stack_max 0
-    stack_net 0
-end
+	contract pad_icache64
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg1, abi.arg2, abi.arg3, flags
+		stack_max 0
+		stack_net 0
+	end
 
-region text, align=16
+	region text, align=16
 
-// emit_nop16(arg0=u8* dst) -> ret0=2 (bytes written)
-emit_nop16:
-    do
-        let dst @ abi.arg0, tmp @ abi.arg1, r0 @ abi.ret0
-        tmp = AGX_G16_INSN_NOP16
-        mem16[dst] = tmp:32
-        r0 = 2
-        ret
-    end
+	// emit_nop16(arg0=u8* dst) -> ret0=2 (bytes written)
+	emit_nop16:
+		do
+			let dst @ abi.arg0, tmp @ abi.arg1, r0 @ abi.ret0
+			tmp = AGX_G16_INSN_NOP16
+			mem16[dst] = tmp:32
+			r0 = 2
+			ret
+		end
 
-// emit_stop32(arg0=u8* dst) -> ret0=4 (bytes written)
-emit_stop32:
-    do
-        let dst @ abi.arg0, tmp @ abi.arg1, r0 @ abi.ret0
-        tmp = AGX_G16_INSN_STOP32
-        mem32[dst] = tmp:32
-        r0 = 4
-        ret
-    end
+	// emit_stop32(arg0=u8* dst) -> ret0=4 (bytes written)
+	emit_stop32:
+		do
+			let dst @ abi.arg0, tmp @ abi.arg1, r0 @ abi.ret0
+			tmp = AGX_G16_INSN_STOP32
+			mem32[dst] = tmp:32
+			r0 = 4
+			ret
+		end
 
-// pad_icache64(arg0=u8* base, arg1=cur_off) -> ret0=new_off (aligned to 64B with G16G NOP16)
-pad_icache64:
-    do
-        let base @ abi.arg0, off @ abi.arg1, rem @ abi.arg2, nopv @ abi.arg3
-        let r0 @ abi.ret0
-        rem = off
-        rem &= 1
-        if rem ~= 0 then
-            nopv = 0
-            mem8[base + off] = nopv
-            off += 1
-        end
-        nopv = AGX_G16_INSN_NOP16
-        rem = off
-        rem &= 63
-        while rem ~= 0 do
-            mem16[base + off] = nopv:32
-            off += 2
-            rem = off
-            rem &= 63
-        end
-        r0 = off
-        ret
-    end
+	// pad_icache64(arg0=u8* base, arg1=cur_off) -> ret0=new_off (aligned to 64B with G16G NOP16)
+	pad_icache64:
+		do
+			let base @ abi.arg0, off @ abi.arg1, rem @ abi.arg2, nopv @ abi.arg3
+			let r0 @ abi.ret0
+			rem = off
+			rem &= 1
+			if rem ~= 0 then
+				nopv = 0
+				mem8[base + off] = nopv
+				off += 1
+			end
+			nopv = AGX_G16_INSN_NOP16
+			rem = off
+			rem &= 63
+			while rem ~= 0 do
+				mem16[base + off] = nopv:32
+				off += 2
+				rem = off
+				rem &= 63
+			end
+			r0 = off
+			ret
+		end
 
-end
+	end
 end

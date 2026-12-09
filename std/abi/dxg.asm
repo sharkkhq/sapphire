@@ -103,66 +103,66 @@ STATUS_PENDING = 0x00000103
 // ============================================================================
 
 struct WinLuid
-    a: u32
-    b: u32
+	a: u32
+	b: u32
 end
 assert WinLuid.SIZE == 8
 
 struct D3dkmtAdapterInfo
-    adapter_handle:                 u32
-    luid_a:                         u32
-    luid_b:                         u32
-    num_sources:                    u32
-    present_move_regions_preferred: u32
+	adapter_handle:                 u32
+	luid_a:                         u32
+	luid_b:                         u32
+	num_sources:                    u32
+	present_move_regions_preferred: u32
 end
 assert D3dkmtAdapterInfo.SIZE == 20
 assert D3dkmtAdapterInfo.luid_a == 4
 assert D3dkmtAdapterInfo.num_sources == 12
 
 struct D3dkmtEnumAdapters3
-    filter:        u64
-    adapter_count: u32
-    reserved:      u32
-    adapters:      u64
+	filter:        u64
+	adapter_count: u32
+	reserved:      u32
+	adapters:      u64
 end
 assert D3dkmtEnumAdapters3.SIZE == 24
 assert D3dkmtEnumAdapters3.adapter_count == 8
 assert D3dkmtEnumAdapters3.adapters == 16
 
 struct D3dkmtOpenAdapterFromLuid
-    luid_a:         u32
-    luid_b:         u32
-    adapter_handle: u32
+	luid_a:         u32
+	luid_b:         u32
+	adapter_handle: u32
 end
 assert D3dkmtOpenAdapterFromLuid.SIZE == 12
 assert D3dkmtOpenAdapterFromLuid.adapter_handle == 8
 
 struct D3dkmtCloseAdapter
-    adapter_handle: u32
+	adapter_handle: u32
 end
 assert D3dkmtCloseAdapter.SIZE == 4
 
 struct D3dkmtQueryAdapterInfo
-    adapter:           u32
-    type:              u32
-    private_data:      u64
-    private_data_size: u32
-    _pad0:             u32
+	adapter:           u32
+	type:              u32
+	private_data:      u64
+	private_data_size: u32
+	_pad0:             u32
 end
 assert D3dkmtQueryAdapterInfo.SIZE == 24
 assert D3dkmtQueryAdapterInfo.private_data == 8
 assert D3dkmtQueryAdapterInfo.private_data_size == 16
 
 struct D3dkmtQueryVideoMemoryInfo
-    process:                   u64
-    adapter:                   u32
-    memory_segment_group:      u32
-    budget:                    u64
-    current_usage:             u64
-    current_reservation:       u64
-    available_for_reservation: u64
-    physical_adapter_index:    u32
-    _pad0:                     u32
+	process:                   u64
+	adapter:                   u32
+	memory_segment_group:      u32
+	budget:                    u64
+	current_usage:             u64
+	current_reservation:       u64
+	available_for_reservation: u64
+	physical_adapter_index:    u32
+	_pad0:                     u32
 end
 assert D3dkmtQueryVideoMemoryInfo.SIZE == 56
 assert D3dkmtQueryVideoMemoryInfo.budget == 16
@@ -170,13 +170,13 @@ assert D3dkmtQueryVideoMemoryInfo.physical_adapter_index == 48
 
 // NOTE: #pragma pack(push, 1) in kernel header! clock_data sits at offset 12.
 struct D3dkmtQueryClockCalibration
-    adapter:                u32
-    node_ordinal:           u32
-    physical_adapter_index: u32
-    gpu_frequency:          u64
-    gpu_clock_counter:      u64
-    cpu_clock_counter:      u64
-    flags:                  u32
+	adapter:                u32
+	node_ordinal:           u32
+	physical_adapter_index: u32
+	gpu_frequency:          u64
+	gpu_clock_counter:      u64
+	cpu_clock_counter:      u64
+	flags:                  u32
 end
 assert D3dkmtQueryClockCalibration.SIZE == 40
 assert D3dkmtQueryClockCalibration.gpu_frequency == 12
@@ -185,111 +185,111 @@ assert D3dkmtQueryClockCalibration.cpu_clock_counter == 28
 assert D3dkmtQueryClockCalibration.flags == 36
 
 struct D3dkmtIsFeatureEnabled
-    adapter:    u32
-    feature_id: u32
-    version:    u16
-    flags:      u16
+	adapter:    u32
+	feature_id: u32
+	version:    u16
+	flags:      u16
 end
 assert D3dkmtIsFeatureEnabled.SIZE == 12
 assert D3dkmtIsFeatureEnabled.version == 8
 assert D3dkmtIsFeatureEnabled.flags == 10
 
 struct D3dkmtQueryStatistics
-    type:    u32
-    luid_a:  u32
-    luid_b:  u32
-    _pad0:   u32
-    process: u64
-    result:  u8[0x308]
-    _pad1:   u8[8]
+	type:    u32
+	luid_a:  u32
+	luid_b:  u32
+	_pad0:   u32
+	process: u64
+	result:  u8[0x308]
+	_pad1:   u8[8]
 end
 assert D3dkmtQueryStatistics.SIZE == 808
 assert D3dkmtQueryStatistics.process == 16
 assert D3dkmtQueryStatistics.result == 24
 
 struct D3dkmtCreateDevice
-    adapter:                  u32
-    reserved3:                u32
-    flags:                    u32
-    device:                   u32
-    command_buffer:           u64
-    command_buffer_size:      u32
-    reserved:                 u32
-    allocation_list:          u64
-    allocation_list_size:     u32
-    reserved1:                u32
-    patch_location_list:      u64
-    patch_location_list_size: u32
-    reserved2:                u32
+	adapter:                  u32
+	reserved3:                u32
+	flags:                    u32
+	device:                   u32
+	command_buffer:           u64
+	command_buffer_size:      u32
+	reserved:                 u32
+	allocation_list:          u64
+	allocation_list_size:     u32
+	reserved1:                u32
+	patch_location_list:      u64
+	patch_location_list_size: u32
+	reserved2:                u32
 end
 assert D3dkmtCreateDevice.SIZE == 64
 assert D3dkmtCreateDevice.flags == 8
 assert D3dkmtCreateDevice.device == 12
 
 struct D3dkmtDestroyDevice
-    device: u32
+	device: u32
 end
 assert D3dkmtDestroyDevice.SIZE == 4
 
 struct D3dkmtCreateContextVirtual
-    device:             u32
-    node_ordinal:       u32
-    engine_affinity:    u32
-    flags:              u32
-    priv_drv_data:      u64
-    priv_drv_data_size: u32
-    client_hint:        u32
-    context:            u32
-    _pad0:              u32
+	device:             u32
+	node_ordinal:       u32
+	engine_affinity:    u32
+	flags:              u32
+	priv_drv_data:      u64
+	priv_drv_data_size: u32
+	client_hint:        u32
+	context:            u32
+	_pad0:              u32
 end
 assert D3dkmtCreateContextVirtual.SIZE == 40
 assert D3dkmtCreateContextVirtual.priv_drv_data == 16
 assert D3dkmtCreateContextVirtual.context == 32
 
 struct D3dkmtDestroyContext
-    context: u32
+	context: u32
 end
 assert D3dkmtDestroyContext.SIZE == 4
 
 struct D3dkmtCreatePagingQueue
-    device:                    u32
-    priority:                  i32
-    paging_queue:              u32
-    sync_object:               u32
-    fence_cpu_virtual_address: u64
-    physical_adapter_index:    u32
-    _pad0:                     u32
+	device:                    u32
+	priority:                  i32
+	paging_queue:              u32
+	sync_object:               u32
+	fence_cpu_virtual_address: u64
+	physical_adapter_index:    u32
+	_pad0:                     u32
 end
 assert D3dkmtCreatePagingQueue.SIZE == 32
 assert D3dkmtCreatePagingQueue.paging_queue == 8
 assert D3dkmtCreatePagingQueue.fence_cpu_virtual_address == 16
 
 struct D3dddiDestroyPagingQueue
-    paging_queue: u32
+	paging_queue: u32
 end
 assert D3dddiDestroyPagingQueue.SIZE == 4
 
 struct D3dkmtCreateStandardAllocation
-    type:      u32
-    reserved:  u32
-    heap_size: u64
-    flags:     u32
-    reserved1: u32
+	type:      u32
+	reserved:  u32
+	heap_size: u64
+	flags:     u32
+	reserved1: u32
 end
 assert D3dkmtCreateStandardAllocation.SIZE == 24
 
 struct D3dddiAllocationInfo2
-    allocation:          u32
-    _pad0:               u32
-    sysmem:              u64
-    priv_drv_data:       u64
-    priv_drv_data_size:  u32
-    vidpn_source_id:     u32
-    flags:               u32
-    _pad1:               u32
-    gpu_virtual_address: u64
-    priority_unused:     u64
-    reserved:            u64[5]
+	allocation:          u32
+	_pad0:               u32
+	sysmem:              u64
+	priv_drv_data:       u64
+	priv_drv_data_size:  u32
+	vidpn_source_id:     u32
+	flags:               u32
+	_pad1:               u32
+	gpu_virtual_address: u64
+	priority_unused:     u64
+	reserved:            u64[5]
 end
 assert D3dddiAllocationInfo2.SIZE == 96
 assert D3dddiAllocationInfo2.sysmem == 8
@@ -299,20 +299,20 @@ assert D3dddiAllocationInfo2.gpu_virtual_address == 40
 assert D3dddiAllocationInfo2.reserved == 56
 
 struct D3dkmtCreateAllocation
-    device:                          u32
-    resource:                        u32
-    global_share:                    u32
-    reserved:                        u32
-    private_runtime_data:            u64
-    private_runtime_data_size:       u32
-    reserved1:                       u32
-    priv_drv_data:                   u64
-    priv_drv_data_size:              u32
-    alloc_count:                     u32
-    allocation_info:                 u64
-    flags:                           u32
-    reserved2:                       u32
-    private_runtime_resource_handle: u64
+	device:                          u32
+	resource:                        u32
+	global_share:                    u32
+	reserved:                        u32
+	private_runtime_data:            u64
+	private_runtime_data_size:       u32
+	reserved1:                       u32
+	priv_drv_data:                   u64
+	priv_drv_data_size:              u32
+	alloc_count:                     u32
+	allocation_info:                 u64
+	flags:                           u32
+	reserved2:                       u32
+	private_runtime_resource_handle: u64
 end
 assert D3dkmtCreateAllocation.SIZE == 72
 assert D3dkmtCreateAllocation.priv_drv_data == 32
@@ -321,61 +321,61 @@ assert D3dkmtCreateAllocation.flags == 56
 assert D3dkmtCreateAllocation.private_runtime_resource_handle == 64
 
 struct D3dkmtDestroyAllocation2
-    device:      u32
-    resource:    u32
-    allocations: u64
-    alloc_count: u32
-    flags:       u32
+	device:      u32
+	resource:    u32
+	allocations: u64
+	alloc_count: u32
+	flags:       u32
 end
 assert D3dkmtDestroyAllocation2.SIZE == 24
 
 struct D3dkmtLock2
-    device:     u32
-    allocation: u32
-    flags:      u32
-    reserved:   u32
-    data:       u64
+	device:     u32
+	allocation: u32
+	flags:      u32
+	reserved:   u32
+	data:       u64
 end
 assert D3dkmtLock2.SIZE == 24
 assert D3dkmtLock2.data == 16
 
 struct D3dkmtUnlock2
-    device:     u32
-    allocation: u32
+	device:     u32
+	allocation: u32
 end
 assert D3dkmtUnlock2.SIZE == 8
 
 struct D3dddiMakeResident
-    paging_queue:       u32
-    alloc_count:        u32
-    allocation_list:    u64
-    priority_list:      u64
-    flags:              u32
-    _pad0:              u32
-    paging_fence_value: u64
-    num_bytes_to_trim:  u64
+	paging_queue:       u32
+	alloc_count:        u32
+	allocation_list:    u64
+	priority_list:      u64
+	flags:              u32
+	_pad0:              u32
+	paging_fence_value: u64
+	num_bytes_to_trim:  u64
 end
 assert D3dddiMakeResident.SIZE == 48
 assert D3dddiMakeResident.flags == 24
 assert D3dddiMakeResident.paging_fence_value == 32
 
 struct D3dddiMapGpuVirtualAddress
-    paging_queue:       u32
-    _pad0:              u32
-    base_address:       u64
-    minimum_address:    u64
-    maximum_address:    u64
-    allocation:         u32
-    _pad1:              u32
-    offset_in_pages:    u64
-    size_in_pages:      u64
-    protection:         u64
-    driver_protection:  u64
-    reserved0:          u32
-    _pad2:              u32
-    reserved1:          u64
-    virtual_address:    u64
-    paging_fence_value: u64
+	paging_queue:       u32
+	_pad0:              u32
+	base_address:       u64
+	minimum_address:    u64
+	maximum_address:    u64
+	allocation:         u32
+	_pad1:              u32
+	offset_in_pages:    u64
+	size_in_pages:      u64
+	protection:         u64
+	driver_protection:  u64
+	reserved0:          u32
+	_pad2:              u32
+	reserved1:          u64
+	virtual_address:    u64
+	paging_fence_value: u64
 end
 assert D3dddiMapGpuVirtualAddress.SIZE == 104
 assert D3dddiMapGpuVirtualAddress.allocation == 32
@@ -385,19 +385,19 @@ assert D3dddiMapGpuVirtualAddress.virtual_address == 88
 assert D3dddiMapGpuVirtualAddress.paging_fence_value == 96
 
 struct D3dkmtCreateSynchronizationObject2
-    device:              u32
-    reserved:            u32
-    info_type:           u32
-    info_flags:          u32
-    initial_fence_value: u64
-    fence_cpu_va:        u64
-    fence_gpu_va:        u64
-    engine_affinity:     u32
-    _union_pad:          u8[36]
-    shared_handle:       u32
-    _info_tail_pad:      u32
-    sync_object:         u32
-    reserved1:           u32
+	device:              u32
+	reserved:            u32
+	info_type:           u32
+	info_flags:          u32
+	initial_fence_value: u64
+	fence_cpu_va:        u64
+	fence_gpu_va:        u64
+	engine_affinity:     u32
+	_union_pad:          u8[36]
+	shared_handle:       u32
+	_info_tail_pad:      u32
+	sync_object:         u32
+	reserved1:           u32
 end
 assert D3dkmtCreateSynchronizationObject2.SIZE == 96
 assert D3dkmtCreateSynchronizationObject2.info_type == 8
@@ -409,25 +409,25 @@ assert D3dkmtCreateSynchronizationObject2.shared_handle == 80
 assert D3dkmtCreateSynchronizationObject2.sync_object == 88
 
 struct D3dkmtDestroySynchronizationObject
-    sync_object: u32
+	sync_object: u32
 end
 assert D3dkmtDestroySynchronizationObject.SIZE == 4
 
 struct D3dkmtSubmitCommand
-    command_buffer:          u64
-    command_length:          u32
-    flags:                   u32
-    present_history_token:   u64
-    broadcast_context_count: u32
-    broadcast_context:       u32[64]
-    reserved:                u32
-    priv_drv_data:           u64
-    priv_drv_data_size:      u32
-    num_primaries:           u32
-    written_primaries:       u32[16]
-    num_history_buffers:     u32
-    reserved1:               u32
-    history_buffer_array:    u64
+	command_buffer:          u64
+	command_length:          u32
+	flags:                   u32
+	present_history_token:   u64
+	broadcast_context_count: u32
+	broadcast_context:       u32[64]
+	reserved:                u32
+	priv_drv_data:           u64
+	priv_drv_data_size:      u32
+	num_primaries:           u32
+	written_primaries:       u32[16]
+	num_history_buffers:     u32
+	reserved1:               u32
+	history_buffer_array:    u64
 end
 assert D3dkmtSubmitCommand.SIZE == 384
 assert D3dkmtSubmitCommand.broadcast_context == 28
@@ -437,68 +437,68 @@ assert D3dkmtSubmitCommand.written_primaries == 304
 assert D3dkmtSubmitCommand.history_buffer_array == 376
 
 struct D3dkmtSignalSynchronizationObjectFromGpu2
-    object_count:           u32
-    reserved1:              u32
-    objects:                u64
-    flags:                  u32
-    context_count:          u32
-    contexts:               u64
-    monitored_fence_values: u64
-    _union_pad:             u64[7]
+	object_count:           u32
+	reserved1:              u32
+	objects:                u64
+	flags:                  u32
+	context_count:          u32
+	contexts:               u64
+	monitored_fence_values: u64
+	_union_pad:             u64[7]
 end
 assert D3dkmtSignalSynchronizationObjectFromGpu2.SIZE == 96
 assert D3dkmtSignalSynchronizationObjectFromGpu2.contexts == 24
 assert D3dkmtSignalSynchronizationObjectFromGpu2.monitored_fence_values == 32
 
 struct D3dkmtWaitForSynchronizationObjectFromCpu
-    device:       u32
-    object_count: u32
-    objects:      u64
-    fence_values: u64
-    async_event:  u64
-    flags:        u32
-    _pad0:        u32
+	device:       u32
+	object_count: u32
+	objects:      u64
+	fence_values: u64
+	async_event:  u64
+	flags:        u32
+	_pad0:        u32
 end
 assert D3dkmtWaitForSynchronizationObjectFromCpu.SIZE == 40
 assert D3dkmtWaitForSynchronizationObjectFromCpu.fence_values == 16
 assert D3dkmtWaitForSynchronizationObjectFromCpu.flags == 32
 
 struct D3dkmtGetDeviceState
-    device:     u32
-    state_type: u32
-    state_data: u8[48]
+	device:     u32
+	state_type: u32
+	state_data: u8[48]
 end
 assert D3dkmtGetDeviceState.SIZE == 56
 assert D3dkmtGetDeviceState.state_data == 8
 
 struct D3dkmtEscape
-    adapter:            u32
-    device:             u32
-    type:               u32
-    flags:              u32
-    priv_drv_data:      u64
-    priv_drv_data_size: u32
-    context:            u32
+	adapter:            u32
+	device:             u32
+	type:               u32
+	flags:              u32
+	priv_drv_data:      u64
+	priv_drv_data_size: u32
+	context:            u32
 end
 assert D3dkmtEscape.SIZE == 32
 assert D3dkmtEscape.priv_drv_data == 16
 assert D3dkmtEscape.context == 28
 
 struct D3dkmtInvalidateCache
-    device:     u32
-    allocation: u32
-    offset:     u64
-    length:     u64
+	device:     u32
+	allocation: u32
+	offset:     u64
+	length:     u64
 end
 assert D3dkmtInvalidateCache.SIZE == 24
 
 struct D3dkmtEvict
-    device:            u32
-    alloc_count:       u32
-    allocations:       u64
-    flags:             u32
-    reserved:          u32
-    num_bytes_to_trim: u64
+	device:            u32
+	alloc_count:       u32
+	allocations:       u64
+	flags:             u32
+	reserved:          u32
+	num_bytes_to_trim: u64
 end
 assert D3dkmtEvict.SIZE == 32
 assert D3dkmtEvict.allocations == 8
@@ -506,10 +506,10 @@ assert D3dkmtEvict.flags == 16
 assert D3dkmtEvict.num_bytes_to_trim == 24
 
 struct D3dkmtFreeGpuVirtualAddress
-    adapter:      u32
-    reserved:     u32
-    base_address: u64
-    size:         u64
+	adapter:      u32
+	reserved:     u32
+	base_address: u64
+	size:         u64
 end
 assert D3dkmtFreeGpuVirtualAddress.SIZE == 24
 assert D3dkmtFreeGpuVirtualAddress.base_address == 8

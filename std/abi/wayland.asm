@@ -220,15 +220,15 @@ LINUX_BTN_MIDDLE = 0x112
 // ---- Shared Caller-Owned Linux Window Input State (288 bytes, matches WinInput layout!) ----
 // key_down[256] starts at offset 32 (indexed by Linux evdev keycode 0..255).
 struct LinuxInput
-    quit_req:      u32          // +0   nonzero when Escape pressed or WM close requested
-    resized:       u32          // +4   set to 1 on configure/resize event
-    client_w:      u32          // +8   latest client width
-    client_h:      u32          // +12  latest client height
-    mouse_x:       i32          // +16  pointer X in window pixels
-    mouse_y:       i32          // +20  pointer Y in window pixels
-    mouse_buttons: u32          // +24  bit 0 = LMB, bit 1 = RMB, bit 2 = MMB
-    _pad0:         u32          // +28
-    key_down:      u8[256]      // +32..287 (1 byte per Linux evdev keycode)
+	quit_req:      u32          // +0   nonzero when Escape pressed or WM close requested
+	resized:       u32          // +4   set to 1 on configure/resize event
+	client_w:      u32          // +8   latest client width
+	client_h:      u32          // +12  latest client height
+	mouse_x:       i32          // +16  pointer X in window pixels
+	mouse_y:       i32          // +20  pointer Y in window pixels
+	mouse_buttons: u32          // +24  bit 0 = LMB, bit 1 = RMB, bit 2 = MMB
+	_pad0:         u32          // +28
+	key_down:      u8[256]      // +32..287 (1 byte per Linux evdev keycode)
 end
 assert LinuxInput.SIZE == 288
 assert LinuxInput.key_down == 32
@@ -287,12 +287,12 @@ WIN_EV_FIFO_CAP       = 64
 WIN_EV_FIFO_MASK      = 63
 
 struct InputEvent, layout=c
-    type:  u32                   // +0  WIN_EV_*
-    code:  u32                   // +4  key/button/axis/format/state
-    val:   i32                   // +8  press/delta/x/w/locked/rate
-    aux:   i32                   // +12 y/h/group/delay
-    mods:  u32                   // +16 modifier mask
-    time:  u32                   // +20 timestamp ms or serial
+	type:  u32                   // +0  WIN_EV_*
+	code:  u32                   // +4  key/button/axis/format/state
+	val:   i32                   // +8  press/delta/x/w/locked/rate
+	aux:   i32                   // +12 y/h/group/delay
+	mods:  u32                   // +16 modifier mask
+	time:  u32                   // +20 timestamp ms or serial
 end
 assert InputEvent.SIZE == 24
 assert InputEvent.ALIGN == 4

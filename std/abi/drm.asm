@@ -18,53 +18,53 @@ DRM_COMMAND_END     = 0xa0
 // ============================================================================
 
 struct DrmVersion
-    version_major: i32
-    version_minor: i32
-    version_patch: i32
-    _pad0:         u32
-    name_len:      u64
-    name:          u64
-    date_len:      u64
-    date:          u64
-    desc_len:      u64
-    desc:          u64
+	version_major: i32
+	version_minor: i32
+	version_patch: i32
+	_pad0:         u32
+	name_len:      u64
+	name:          u64
+	date_len:      u64
+	date:          u64
+	desc_len:      u64
+	desc:          u64
 end
 assert DrmVersion.SIZE == 64
 assert DrmVersion.name_len == 16
 assert DrmVersion.desc == 56
 
 struct DrmGetCap
-    capability: u64
-    value:      u64
+	capability: u64
+	value:      u64
 end
 assert DrmGetCap.SIZE == 16
 
 struct DrmGemClose
-    handle: u32
-    pad:    u32
+	handle: u32
+	pad:    u32
 end
 assert DrmGemClose.SIZE == 8
 
 struct DrmSyncobjCreate
-    handle: u32
-    flags:  u32
+	handle: u32
+	flags:  u32
 end
 assert DrmSyncobjCreate.SIZE == 8
 
 struct DrmSyncobjDestroy
-    handle: u32
-    pad:    u32
+	handle: u32
+	pad:    u32
 end
 assert DrmSyncobjDestroy.SIZE == 8
 
 struct DrmSyncobjWait
-    handles:          u64
-    timeout_nsec:     i64
-    count_handles:    u32
-    flags:            u32
-    first_signaled:   u32
-    pad:              u32
-    deadline_nsec:    u64
+	handles:          u64
+	timeout_nsec:     i64
+	count_handles:    u32
+	flags:            u32
+	first_signaled:   u32
+	pad:              u32
+	deadline_nsec:    u64
 end
 assert DrmSyncobjWait.SIZE == 40
 
@@ -127,65 +127,65 @@ MSM_SUBMIT_CMD_BUF  = 0x0001
 MSM_SUBMIT_CMD_IB_TARGET_BUF = 0x0002
 
 struct DrmMsmParam
-    pipe:  u32
-    param: u32
-    value: u64
-    len:   u32
-    pad:   u32
+	pipe:  u32
+	param: u32
+	value: u64
+	len:   u32
+	pad:   u32
 end
 assert DrmMsmParam.SIZE == 24
 assert DrmMsmParam.value == 8
 assert DrmMsmParam.len == 16
 
 struct DrmMsmGemNew
-    size:   u64
-    flags:  u32
-    handle: u32
+	size:   u64
+	flags:  u32
+	handle: u32
 end
 assert DrmMsmGemNew.SIZE == 16
 
 struct DrmMsmGemInfo
-    handle: u32
-    info:   u32
-    value:  u64
-    len:    u32
-    pad:    u32
+	handle: u32
+	info:   u32
+	value:  u64
+	len:    u32
+	pad:    u32
 end
 assert DrmMsmGemInfo.SIZE == 24
 
 struct DrmMsmGemSubmitBo
-    flags:    u32
-    handle:   u32
-    presumed: u64
+	flags:    u32
+	handle:   u32
+	presumed: u64
 end
 assert DrmMsmGemSubmitBo.SIZE == 16
 
 struct DrmMsmGemSubmitCmd
-    type:          u32
-    submit_idx:    u32
-    submit_offset: u32
-    size:          u32
-    pad:           u32
-    nr_relocs:     u32
-    relocs:        u64
+	type:          u32
+	submit_idx:    u32
+	submit_offset: u32
+	size:          u32
+	pad:           u32
+	nr_relocs:     u32
+	relocs:        u64
 end
 assert DrmMsmGemSubmitCmd.SIZE == 32
 
 struct DrmMsmGemSubmit
-    flags:          u32
-    fence:          u32
-    nr_bos:         u32
-    nr_cmds:        u32
-    bos:            u64
-    cmds:           u64
-    fence_fd:       i32
-    queueid:        u32
-    in_syncobjs:    u64
-    out_syncobjs:   u64
-    nr_in_syncobjs: u32
-    nr_out_syncobjs: u32
-    syncobj_stride: u32
-    _pad0:          u32
+	flags:          u32
+	fence:          u32
+	nr_bos:         u32
+	nr_cmds:        u32
+	bos:            u64
+	cmds:           u64
+	fence_fd:       i32
+	queueid:        u32
+	in_syncobjs:    u64
+	out_syncobjs:   u64
+	nr_in_syncobjs: u32
+	nr_out_syncobjs: u32
+	syncobj_stride: u32
+	_pad0:          u32
 end
 assert DrmMsmGemSubmit.SIZE == 72
 assert DrmMsmGemSubmit.bos == 16
@@ -194,19 +194,19 @@ assert DrmMsmGemSubmit.queueid == 36
 assert DrmMsmGemSubmit.syncobj_stride == 64
 
 struct DrmMsmWaitFence
-    fence:   u32
-    flags:   u32
-    tv_sec:  i64
-    tv_nsec: i64
-    queueid: u32
-    _pad0:   u32
+	fence:   u32
+	flags:   u32
+	tv_sec:  i64
+	tv_nsec: i64
+	queueid: u32
+	_pad0:   u32
 end
 assert DrmMsmWaitFence.SIZE == 32
 
 struct DrmMsmSubmitqueue
-    flags: u32
-    prio:  u32
-    id:    u32
+	flags: u32
+	prio:  u32
+	id:    u32
 end
 assert DrmMsmSubmitqueue.SIZE == 12
 
@@ -298,185 +298,185 @@ AMDGPU_FAMILY_GC_10_3_6   = 149
 AMDGPU_TIMEOUT_INFINITE   = -1
 
 struct DrmAmdgpuGemCreateIn
-    bo_size:        u64
-    alignment:      u64
-    domains:        u64
-    domain_flags:   u64
+	bo_size:        u64
+	alignment:      u64
+	domains:        u64
+	domain_flags:   u64
 end
 assert DrmAmdgpuGemCreateIn.SIZE == 32
 
 struct DrmAmdgpuGemCreateOut
-    handle: u32
-    _pad:   u32
+	handle: u32
+	_pad:   u32
 end
 assert DrmAmdgpuGemCreateOut.SIZE == 8
 
 struct DrmAmdgpuGemMmapIn
-    handle: u32
-    _pad:   u32
+	handle: u32
+	_pad:   u32
 end
 assert DrmAmdgpuGemMmapIn.SIZE == 8
 
 struct DrmAmdgpuGemMmapOut
-    addr_ptr: u64
+	addr_ptr: u64
 end
 assert DrmAmdgpuGemMmapOut.SIZE == 8
 
 struct DrmAmdgpuCtxIn
-    op:       u32
-    flags:    u32
-    ctx_id:   u32
-    priority: i32
+	op:       u32
+	flags:    u32
+	ctx_id:   u32
+	priority: i32
 end
 assert DrmAmdgpuCtxIn.SIZE == 16
 
 struct DrmAmdgpuCtxAllocOut
-    ctx_id: u32
-    _pad:   u32
+	ctx_id: u32
+	_pad:   u32
 end
 assert DrmAmdgpuCtxAllocOut.SIZE == 8
 
 struct DrmAmdgpuBoListIn
-    operation:    u32
-    list_handle:  u32
-    bo_number:    u32
-    bo_info_size: u32
-    bo_info_ptr:  u64
+	operation:    u32
+	list_handle:  u32
+	bo_number:    u32
+	bo_info_size: u32
+	bo_info_ptr:  u64
 end
 assert DrmAmdgpuBoListIn.SIZE == 24
 
 struct DrmAmdgpuBoListEntry
-    bo_handle:   u32
-    bo_priority: u32
+	bo_handle:   u32
+	bo_priority: u32
 end
 assert DrmAmdgpuBoListEntry.SIZE == 8
 
 struct DrmAmdgpuBoListOut
-    list_handle: u32
-    _pad:        u32
+	list_handle: u32
+	_pad:        u32
 end
 assert DrmAmdgpuBoListOut.SIZE == 8
 
 struct DrmAmdgpuGemVa
-    handle:          u32
-    _pad:            u32
-    operation:       u32
-    flags:           u32
-    va_address:      u64
-    offset_in_bo:    u64
-    map_size:        u64
-    vm_timeline_point: u64
-    vm_timeline_syncobj_out: u32
-    num_syncobj_handles:     u32
-    input_fence_syncobj_handles: u64
+	handle:          u32
+	_pad:            u32
+	operation:       u32
+	flags:           u32
+	va_address:      u64
+	offset_in_bo:    u64
+	map_size:        u64
+	vm_timeline_point: u64
+	vm_timeline_syncobj_out: u32
+	num_syncobj_handles:     u32
+	input_fence_syncobj_handles: u64
 end
 assert DrmAmdgpuGemVa.SIZE == 64
 
 struct DrmAmdgpuCsIn
-    ctx_id:         u32
-    bo_list_handle: u32
-    num_chunks:     u32
-    flags:          u32
-    chunks:         u64
+	ctx_id:         u32
+	bo_list_handle: u32
+	num_chunks:     u32
+	flags:          u32
+	chunks:         u64
 end
 assert DrmAmdgpuCsIn.SIZE == 24
 
 struct DrmAmdgpuCsOut
-    handle: u64
+	handle: u64
 end
 assert DrmAmdgpuCsOut.SIZE == 8
 
 struct DrmAmdgpuCsChunk
-    chunk_id:   u32
-    length_dw:  u32
-    chunk_data: u64
+	chunk_id:   u32
+	length_dw:  u32
+	chunk_data: u64
 end
 assert DrmAmdgpuCsChunk.SIZE == 16
 
 struct DrmAmdgpuCsChunkIb
-    _pad:        u32
-    flags:       u32
-    va_start:    u64
-    ib_bytes:    u32
-    ip_type:     u32
-    ip_instance: u32
-    ring:        u32
+	_pad:        u32
+	flags:       u32
+	va_start:    u64
+	ib_bytes:    u32
+	ip_type:     u32
+	ip_instance: u32
+	ring:        u32
 end
 assert DrmAmdgpuCsChunkIb.SIZE == 32
 
 struct DrmAmdgpuCsChunkSyncobj
-    handle: u32
-    flags:  u32
-    point:  u64
+	handle: u32
+	flags:  u32
+	point:  u64
 end
 assert DrmAmdgpuCsChunkSyncobj.SIZE == 16
 
 struct DrmAmdgpuWaitCsIn
-    handle:      u64
-    timeout:     u64
-    ip_type:     u32
-    ip_instance: u32
-    ring:        u32
-    ctx_id:      u32
+	handle:      u64
+	timeout:     u64
+	ip_type:     u32
+	ip_instance: u32
+	ring:        u32
+	ctx_id:      u32
 end
 assert DrmAmdgpuWaitCsIn.SIZE == 32
 
 struct DrmAmdgpuWaitCsOut
-    status: u64
+	status: u64
 end
 assert DrmAmdgpuWaitCsOut.SIZE == 8
 
 struct DrmAmdgpuGemWaitIdleIn
-    handle:  u32
-    flags:   u32
-    timeout: u64
+	handle:  u32
+	flags:   u32
+	timeout: u64
 end
 assert DrmAmdgpuGemWaitIdleIn.SIZE == 16
 
 struct DrmAmdgpuGemWaitIdleOut
-    status: u32
-    domain: u32
+	status: u32
+	domain: u32
 end
 assert DrmAmdgpuGemWaitIdleOut.SIZE == 8
 
 struct DrmAmdgpuInfo
-    return_pointer: u64
-    return_size:    u32
-    query:          u32
-    param0:         u32         // query_hw_ip.type / read_mmr_reg.dword_offset / etc.
-    param1:         u32         // query_hw_ip.ip_instance / read_mmr_reg.count / etc.
-    param2:         u32
-    param3:         u32
+	return_pointer: u64
+	return_size:    u32
+	query:          u32
+	param0:         u32         // query_hw_ip.type / read_mmr_reg.dword_offset / etc.
+	param1:         u32         // query_hw_ip.ip_instance / read_mmr_reg.count / etc.
+	param2:         u32
+	param3:         u32
 end
 assert DrmAmdgpuInfo.SIZE == 32
 assert DrmAmdgpuInfo.param0 == 16
 assert DrmAmdgpuInfo.param1 == 20
 
 struct DrmAmdgpuHeapInfo
-    total_heap_size:  u64
-    usable_heap_size: u64
-    heap_usage:       u64
-    max_allocation:   u64
+	total_heap_size:  u64
+	usable_heap_size: u64
+	heap_usage:       u64
+	max_allocation:   u64
 end
 assert DrmAmdgpuHeapInfo.SIZE == 32
 
 struct DrmAmdgpuMemoryInfo
-    vram:                DrmAmdgpuHeapInfo
-    cpu_accessible_vram: DrmAmdgpuHeapInfo
-    gtt:                 DrmAmdgpuHeapInfo
+	vram:                DrmAmdgpuHeapInfo
+	cpu_accessible_vram: DrmAmdgpuHeapInfo
+	gtt:                 DrmAmdgpuHeapInfo
 end
 assert DrmAmdgpuMemoryInfo.SIZE == 96
 
 struct DrmAmdgpuInfoHwIp
-    hw_ip_version_major:  u32
-    hw_ip_version_minor:  u32
-    capabilities_flags:   u64
-    ib_start_alignment:   u32
-    ib_size_alignment:    u32
-    available_rings:      u32
-    ip_discovery_version: u32
-    userq_num_slots:      u32
-    _pad0:                u32
+	hw_ip_version_major:  u32
+	hw_ip_version_minor:  u32
+	capabilities_flags:   u64
+	ib_start_alignment:   u32
+	ib_size_alignment:    u32
+	available_rings:      u32
+	ip_discovery_version: u32
+	userq_num_slots:      u32
+	_pad0:                u32
 end
 assert DrmAmdgpuInfoHwIp.SIZE == 40
 assert DrmAmdgpuInfoHwIp.ib_start_alignment == 16
@@ -484,71 +484,71 @@ assert DrmAmdgpuInfoHwIp.available_rings == 24
 assert DrmAmdgpuInfoHwIp.ip_discovery_version == 28
 
 struct DrmAmdgpuInfoDevice
-    device_id:                     u32          // +0
-    chip_rev:                      u32          // +4
-    external_rev:                  u32          // +8
-    pci_rev:                       u32          // +12
-    family:                        u32          // +16
-    num_shader_engines:            u32          // +20
-    num_shader_arrays_per_engine:  u32          // +24
-    gpu_counter_freq:              u32          // +28 (kHz)
-    max_engine_clock:              u64          // +32 (kHz)
-    max_memory_clock:              u64          // +40 (kHz)
-    cu_active_number:              u32          // +48
-    cu_ao_mask:                    u32          // +52
-    cu_bitmap:                     u32[16]      // +56..119
-    enabled_rb_pipes_mask:         u32          // +120
-    num_rb_pipes:                  u32          // +124
-    num_hw_gfx_contexts:           u32          // +128
-    pcie_gen:                      u32          // +132
-    ids_flags:                     u64          // +136
-    virtual_address_offset:        u64          // +144
-    virtual_address_max:           u64          // +152
-    virtual_address_alignment:     u32          // +160
-    pte_fragment_size:             u32          // +164
-    gart_page_size:                u32          // +168
-    ce_ram_size:                   u32          // +172
-    vram_type:                     u32          // +176
-    vram_bit_width:                u32          // +180
-    vce_harvest_config:            u32          // +184
-    gc_double_offchip_lds_buf:     u32          // +188
-    prim_buf_gpu_addr:             u64          // +192
-    pos_buf_gpu_addr:              u64          // +200
-    cntl_sb_buf_gpu_addr:          u64          // +208
-    param_buf_gpu_addr:            u64          // +216
-    prim_buf_size:                 u32          // +224
-    pos_buf_size:                  u32          // +228
-    cntl_sb_buf_size:              u32          // +232
-    param_buf_size:                u32          // +236
-    wave_front_size:               u32          // +240
-    num_shader_visible_vgprs:      u32          // +244
-    num_cu_per_sh:                 u32          // +248
-    num_tcc_blocks:                u32          // +252
-    gs_vgt_table_depth:            u32          // +256
-    gs_prim_buffer_depth:          u32          // +260
-    max_gs_waves_per_vgt:          u32          // +264
-    pcie_num_lanes:                u32          // +268
-    cu_ao_bitmap:                  u32[16]      // +272..335
-    high_va_offset:                u64          // +336
-    high_va_max:                   u64          // +344
-    pa_sc_tile_steering_override:  u32          // +352
-    _pad1:                         u32          // +356
-    tcc_disabled_mask:             u64          // +360
-    min_engine_clock:              u64          // +368
-    min_memory_clock:              u64          // +376
-    tcp_cache_size:                u32          // +384
-    num_sqc_per_wgp:               u32          // +388
-    sqc_data_cache_size:           u32          // +392
-    sqc_inst_cache_size:           u32          // +396
-    gl1c_cache_size:               u32          // +400
-    gl2c_cache_size:               u32          // +404
-    mall_size:                     u64          // +408
-    enabled_rb_pipes_mask_hi:      u32          // +416
-    shadow_size:                   u32          // +420
-    shadow_alignment:              u32          // +424
-    csa_size:                      u32          // +428
-    csa_alignment:                 u32          // +432
-    userq_ip_mask:                 u32          // +436
+	device_id:                     u32          // +0
+	chip_rev:                      u32          // +4
+	external_rev:                  u32          // +8
+	pci_rev:                       u32          // +12
+	family:                        u32          // +16
+	num_shader_engines:            u32          // +20
+	num_shader_arrays_per_engine:  u32          // +24
+	gpu_counter_freq:              u32          // +28 (kHz)
+	max_engine_clock:              u64          // +32 (kHz)
+	max_memory_clock:              u64          // +40 (kHz)
+	cu_active_number:              u32          // +48
+	cu_ao_mask:                    u32          // +52
+	cu_bitmap:                     u32[16]      // +56..119
+	enabled_rb_pipes_mask:         u32          // +120
+	num_rb_pipes:                  u32          // +124
+	num_hw_gfx_contexts:           u32          // +128
+	pcie_gen:                      u32          // +132
+	ids_flags:                     u64          // +136
+	virtual_address_offset:        u64          // +144
+	virtual_address_max:           u64          // +152
+	virtual_address_alignment:     u32          // +160
+	pte_fragment_size:             u32          // +164
+	gart_page_size:                u32          // +168
+	ce_ram_size:                   u32          // +172
+	vram_type:                     u32          // +176
+	vram_bit_width:                u32          // +180
+	vce_harvest_config:            u32          // +184
+	gc_double_offchip_lds_buf:     u32          // +188
+	prim_buf_gpu_addr:             u64          // +192
+	pos_buf_gpu_addr:              u64          // +200
+	cntl_sb_buf_gpu_addr:          u64          // +208
+	param_buf_gpu_addr:            u64          // +216
+	prim_buf_size:                 u32          // +224
+	pos_buf_size:                  u32          // +228
+	cntl_sb_buf_size:              u32          // +232
+	param_buf_size:                u32          // +236
+	wave_front_size:               u32          // +240
+	num_shader_visible_vgprs:      u32          // +244
+	num_cu_per_sh:                 u32          // +248
+	num_tcc_blocks:                u32          // +252
+	gs_vgt_table_depth:            u32          // +256
+	gs_prim_buffer_depth:          u32          // +260
+	max_gs_waves_per_vgt:          u32          // +264
+	pcie_num_lanes:                u32          // +268
+	cu_ao_bitmap:                  u32[16]      // +272..335
+	high_va_offset:                u64          // +336
+	high_va_max:                   u64          // +344
+	pa_sc_tile_steering_override:  u32          // +352
+	_pad1:                         u32          // +356
+	tcc_disabled_mask:             u64          // +360
+	min_engine_clock:              u64          // +368
+	min_memory_clock:              u64          // +376
+	tcp_cache_size:                u32          // +384
+	num_sqc_per_wgp:               u32          // +388
+	sqc_data_cache_size:           u32          // +392
+	sqc_inst_cache_size:           u32          // +396
+	gl1c_cache_size:               u32          // +400
+	gl2c_cache_size:               u32          // +404
+	mall_size:                     u64          // +408
+	enabled_rb_pipes_mask_hi:      u32          // +416
+	shadow_size:                   u32          // +420
+	shadow_alignment:              u32          // +424
+	csa_size:                      u32          // +428
+	csa_alignment:                 u32          // +432
+	userq_ip_mask:                 u32          // +436
 end
 assert DrmAmdgpuInfoDevice.SIZE == 440
 assert DrmAmdgpuInfoDevice.family == 16
@@ -591,9 +591,9 @@ DRM_FORMAT_ARGB8888   = 0x34325241 // 'A','R','2','4'
 DRM_FORMAT_MOD_LINEAR = 0
 
 struct DrmPrimeHandle
-    handle: u32                 // +0  GEM buffer handle
-    flags:  u32                 // +4  DRM_CLOEXEC | DRM_RDWR
-    fd:     i32                 // +8  returned DMA-BUF file descriptor
+	handle: u32                 // +0  GEM buffer handle
+	flags:  u32                 // +4  DRM_CLOEXEC | DRM_RDWR
+	fd:     i32                 // +8  returned DMA-BUF file descriptor
 end
 assert DrmPrimeHandle.SIZE == 12
 assert DrmPrimeHandle.fd == 8

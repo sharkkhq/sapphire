@@ -232,91 +232,91 @@ PM_REMOVE   = 0x0001
 // ---- Struct Layouts (64-bit Windows ABI) ----
 
 struct Rect
-    left:   i32
-    top:    i32
-    right:  i32
-    bottom: i32
+	left:   i32
+	top:    i32
+	right:  i32
+	bottom: i32
 end
 assert Rect.SIZE == 16
 
 struct Point
-    x: i32
-    y: i32
+	x: i32
+	y: i32
 end
 assert Point.SIZE == 8
 
 struct WndClassExA
-    cb_size:         u32
-    style:           u32
-    lpfn_wnd_proc:   u64
-    cb_cls_extra:    i32
-    cb_wnd_extra:    i32
-    h_instance:      u64
-    h_icon:          u64
-    h_cursor:        u64
-    h_br_background: u64
-    lpsz_menu_name:  u64
-    lpsz_class_name: u64
-    h_icon_sm:       u64
+	cb_size:         u32
+	style:           u32
+	lpfn_wnd_proc:   u64
+	cb_cls_extra:    i32
+	cb_wnd_extra:    i32
+	h_instance:      u64
+	h_icon:          u64
+	h_cursor:        u64
+	h_br_background: u64
+	lpsz_menu_name:  u64
+	lpsz_class_name: u64
+	h_icon_sm:       u64
 end
 assert WndClassExA.SIZE == 80
 
 struct Msg
-    hwnd:      u64
-    message:   u32
-    _pad0:     u32
-    w_param:   u64
-    l_param:   u64
-    time:      u32
-    pt_x:      i32
-    pt_y:      i32
-    l_private: u32
+	hwnd:      u64
+	message:   u32
+	_pad0:     u32
+	w_param:   u64
+	l_param:   u64
+	time:      u32
+	pt_x:      i32
+	pt_y:      i32
+	l_private: u32
 end
 assert Msg.SIZE == 48
 
 struct CreateStructA
-    lp_create_params: u64
-    h_instance:       u64
-    h_menu:           u64
-    hwnd_parent:      u64
-    cy:               i32
-    cx:               i32
-    y:                i32
-    x:                i32
-    style:            i32
-    _pad0:            u32
-    lpsz_name:        u64
-    lpsz_class:       u64
-    dw_ex_style:      u32
-    _pad1:            u32
+	lp_create_params: u64
+	h_instance:       u64
+	h_menu:           u64
+	hwnd_parent:      u64
+	cy:               i32
+	cx:               i32
+	y:                i32
+	x:                i32
+	style:            i32
+	_pad0:            u32
+	lpsz_name:        u64
+	lpsz_class:       u64
+	dw_ex_style:      u32
+	_pad1:            u32
 end
 assert CreateStructA.SIZE == 80
 assert CreateStructA.lp_create_params == 0
 
 struct FileTime
-    low_date_time:  u32
-    high_date_time: u32
+	low_date_time:  u32
+	high_date_time: u32
 end
 assert FileTime.SIZE == 8
 
 struct SystemTime
-    year:         u16
-    month:        u16
-    day_of_week:  u16
-    day:          u16
-    hour:         u16
-    minute:       u16
-    second:       u16
-    milliseconds: u16
+	year:         u16
+	month:        u16
+	day_of_week:  u16
+	day:          u16
+	hour:         u16
+	minute:       u16
+	second:       u16
+	milliseconds: u16
 end
 assert SystemTime.SIZE == 16
 
 struct Overlapped
-    internal:      u64
-    internal_high: u64
-    offset:        u32
-    offset_high:   u32
-    h_event:       u64
+	internal:      u64
+	internal_high: u64
+	offset:        u32
+	offset_high:   u32
+	h_event:       u64
 end
 assert Overlapped.SIZE == 32
 assert Overlapped.offset == 16
@@ -324,27 +324,27 @@ assert Overlapped.offset_high == 20
 assert Overlapped.h_event == 24
 
 struct SecurityAttributes
-    n_length:               u32
-    _pad0:                  u32
-    lp_security_descriptor: u64
-    b_inherit_handle:       u32
-    _pad1:                  u32
+	n_length:               u32
+	_pad0:                  u32
+	lp_security_descriptor: u64
+	b_inherit_handle:       u32
+	_pad1:                  u32
 end
 assert SecurityAttributes.SIZE == 24
 assert SecurityAttributes.b_inherit_handle == 16
 
 struct Win32FindDataA
-    file_attributes:  u32
-    creation_time:    FileTime
-    last_access_time: FileTime
-    last_write_time:  FileTime
-    file_size_high:   u32
-    file_size_low:    u32
-    reserved0:        u32
-    reserved1:        u32
-    file_name:        u8[260]
-    alt_file_name:    u8[14]
-    _pad0:            u16
+	file_attributes:  u32
+	creation_time:    FileTime
+	last_access_time: FileTime
+	last_write_time:  FileTime
+	file_size_high:   u32
+	file_size_low:    u32
+	reserved0:        u32
+	reserved1:        u32
+	file_name:        u8[260]
+	alt_file_name:    u8[14]
+	_pad0:            u16
 end
 assert Win32FindDataA.SIZE == 320
 assert Win32FindDataA.file_size_high == 28
@@ -352,66 +352,66 @@ assert Win32FindDataA.file_size_low == 32
 assert Win32FindDataA.file_name == 44
 
 struct ByHandleFileInformation
-    file_attributes:  u32
-    creation_time:    FileTime
-    last_access_time: FileTime
-    last_write_time:  FileTime
-    vol_serial_num:   u32
-    file_size_high:   u32
-    file_size_low:    u32
-    num_links:        u32
-    file_index_high:  u32
-    file_index_low:   u32
+	file_attributes:  u32
+	creation_time:    FileTime
+	last_access_time: FileTime
+	last_write_time:  FileTime
+	vol_serial_num:   u32
+	file_size_high:   u32
+	file_size_low:    u32
+	num_links:        u32
+	file_index_high:  u32
+	file_index_low:   u32
 end
 assert ByHandleFileInformation.SIZE == 52
 assert ByHandleFileInformation.file_size_high == 32
 assert ByHandleFileInformation.file_size_low == 36
 
 struct Coord
-    x: i16
-    y: i16
+	x: i16
+	y: i16
 end
 assert Coord.SIZE == 4
 
 struct SmallRect
-    left:   i16
-    top:    i16
-    right:  i16
-    bottom: i16
+	left:   i16
+	top:    i16
+	right:  i16
+	bottom: i16
 end
 assert SmallRect.SIZE == 8
 
 struct ConsoleScreenBufferInfo
-    size:         Coord
-    cursor_pos:   Coord
-    attributes:   u16
-    window:       SmallRect
-    max_win_size: Coord
+	size:         Coord
+	cursor_pos:   Coord
+	attributes:   u16
+	window:       SmallRect
+	max_win_size: Coord
 end
 assert ConsoleScreenBufferInfo.SIZE == 22
 assert ConsoleScreenBufferInfo.window == 10
 
 struct StartupInfoA
-    cb:               u32
-    _pad0:            u32
-    lp_reserved:      u64
-    lp_desktop:       u64
-    lp_title:         u64
-    dw_x:             u32
-    dw_y:             u32
-    dw_x_size:        u32
-    dw_y_size:        u32
-    dw_x_count_chars: u32
-    dw_y_count_chars: u32
-    dw_fill_attr:     u32
-    dw_flags:         u32
-    w_show_window:    u16
-    cb_reserved2:     u16
-    _pad1:            u32
-    lp_reserved2:     u64
-    h_std_input:      u64
-    h_std_output:     u64
-    h_std_error:      u64
+	cb:               u32
+	_pad0:            u32
+	lp_reserved:      u64
+	lp_desktop:       u64
+	lp_title:         u64
+	dw_x:             u32
+	dw_y:             u32
+	dw_x_size:        u32
+	dw_y_size:        u32
+	dw_x_count_chars: u32
+	dw_y_count_chars: u32
+	dw_fill_attr:     u32
+	dw_flags:         u32
+	w_show_window:    u16
+	cb_reserved2:     u16
+	_pad1:            u32
+	lp_reserved2:     u64
+	h_std_input:      u64
+	h_std_output:     u64
+	h_std_error:      u64
 end
 assert StartupInfoA.SIZE == 104
 assert StartupInfoA.dw_flags == 60
@@ -420,44 +420,44 @@ assert StartupInfoA.h_std_output == 88
 assert StartupInfoA.h_std_error == 96
 
 struct ProcessInformation
-    h_process:     u64
-    h_thread:      u64
-    dw_process_id: u32
-    dw_thread_id:  u32
+	h_process:     u64
+	h_thread:      u64
+	dw_process_id: u32
+	dw_thread_id:  u32
 end
 assert ProcessInformation.SIZE == 24
 assert ProcessInformation.dw_process_id == 16
 
 struct SrwLock
-    ptr: u64
+	ptr: u64
 end
 assert SrwLock.SIZE == 8
 
 struct ConditionVariable
-    ptr: u64
+	ptr: u64
 end
 assert ConditionVariable.SIZE == 8
 
 struct CriticalSection
-    debug_info:      u64
-    lock_count:      i32
-    recursion_count: i32
-    owning_thread:   u64
-    lock_semaphore:  u64
-    spin_count:      u64
+	debug_info:      u64
+	lock_count:      i32
+	recursion_count: i32
+	owning_thread:   u64
+	lock_semaphore:  u64
+	spin_count:      u64
 end
 assert CriticalSection.SIZE == 40
 
 // Win64 WSADATA (_WIN64 layout: iMaxSockets/iMaxUdpDg/lpVendorInfo precede szDescription)
 struct WsaData
-    w_version:        u16
-    w_high_version:   u16
-    i_max_sockets:    u16
-    i_max_udp_dg:     u16
-    lp_vendor_info:   u64
-    sz_description:   u8[257]
-    sz_system_status: u8[129]
-    _pad0:            u8[6]
+	w_version:        u16
+	w_high_version:   u16
+	i_max_sockets:    u16
+	i_max_udp_dg:     u16
+	lp_vendor_info:   u64
+	sz_description:   u8[257]
+	sz_system_status: u8[129]
+	_pad0:            u8[6]
 end
 assert WsaData.SIZE == 408
 assert WsaData.lp_vendor_info == 8
@@ -465,10 +465,10 @@ assert WsaData.sz_description == 16
 
 // Win64 WSAPOLLFD (SOCKET is 64-bit)
 struct WsaPollFd
-    fd:      u64
-    events:  i16
-    revents: i16
-    _pad0:   u32
+	fd:      u64
+	events:  i16
+	revents: i16
+	_pad0:   u32
 end
 assert WsaPollFd.SIZE == 16
 assert WsaPollFd.events == 8
@@ -476,10 +476,10 @@ assert WsaPollFd.revents == 10
 
 // Win64 SOCKADDR_IN (identical wire layout to POSIX sockaddr_in)
 struct SockAddrIn
-    sin_family: u16
-    sin_port:   u16
-    sin_addr:   u32
-    sin_zero:   u8[8]
+	sin_family: u16
+	sin_port:   u16
+	sin_addr:   u32
+	sin_zero:   u8[8]
 end
 assert SockAddrIn.SIZE == 16
 assert SockAddrIn.sin_port == 2
@@ -563,25 +563,25 @@ BI_RGB         = 0
 DIB_RGB_COLORS = 0
 
 struct Margins, layout=c
-    cx_left_width:    i32
-    cx_right_width:   i32
-    cy_top_height:    i32
-    cy_bottom_height: i32
+	cx_left_width:    i32
+	cx_right_width:   i32
+	cy_top_height:    i32
+	cy_bottom_height: i32
 end
 assert Margins.SIZE == 16
 
 struct BitmapInfoHeader, layout=c
-    bi_size:          u32       // +0  40
-    bi_width:         i32       // +4
-    bi_height:        i32       // +8  negative = top-down scanlines
-    bi_planes:        u16       // +12 1
-    bi_bit_count:     u16       // +14 32
-    bi_compression:   u32       // +16 BI_RGB (0)
-    bi_size_image:    u32       // +20
-    bi_x_pels:        i32       // +24
-    bi_y_pels:        i32       // +28
-    bi_clr_used:      u32       // +32
-    bi_clr_important: u32       // +36
+	bi_size:          u32       // +0  40
+	bi_width:         i32       // +4
+	bi_height:        i32       // +8  negative = top-down scanlines
+	bi_planes:        u16       // +12 1
+	bi_bit_count:     u16       // +14 32
+	bi_compression:   u32       // +16 BI_RGB (0)
+	bi_size_image:    u32       // +20
+	bi_x_pels:        i32       // +24
+	bi_y_pels:        i32       // +28
+	bi_clr_used:      u32       // +32
+	bi_clr_important: u32       // +36
 end
 assert BitmapInfoHeader.SIZE == 40
 assert BitmapInfoHeader.bi_width == 4
@@ -592,22 +592,22 @@ assert BitmapInfoHeader.bi_bit_count == 14
 // Keeps existing std/os/win32_window.asm USER32-only IDT/IAT 100% untouched while enabling
 // DWM CSD, Mica/Acrylic backdrop blur, cursor shapes, interactive move/resize, and DIB present.
 struct Win32CsdProcs, layout=c
-    dwm_set_window_attr:     u64    // +0   HRESULT (*)(HWND, DWORD, const void*, DWORD) [nullable]
-    dwm_extend_frame:        u64    // +8   HRESULT (*)(HWND, const MARGINS*) [nullable]
-    release_capture:         u64    // +16  BOOL (*)(void)
-    send_message_a:          u64    // +24  LRESULT (*)(HWND, UINT, WPARAM, LPARAM)
-    show_window:             u64    // +32  BOOL (*)(HWND, int)
-    is_zoomed:               u64    // +40  BOOL (*)(HWND)
-    load_cursor_a:           u64    // +48  HCURSOR (*)(HINSTANCE, LPCSTR)
-    set_cursor:              u64    // +56  HCURSOR (*)(HCURSOR)
-    set_window_text_a:       u64    // +64  BOOL (*)(HWND, LPCSTR)
-    get_dc:                  u64    // +72  HDC (*)(HWND)
-    release_dc:              u64    // +80  int (*)(HWND, HDC)
-    set_di_bits_to_device:   u64    // +88  int (*)(HDC, xD,yD,w,h,xS,yS,scan,lines,bits,bmi,use)
-    create_window_ex_a:      u64    // +96  HWND (*)(...) [optional when using win32_csd open]
-    destroy_window:          u64    // +104 BOOL (*)(HWND)
-    peek_message_a:          u64    // +112 BOOL (*)(MSG*, HWND, UINT, UINT, UINT)
-    translate_dispatch_msg:  u64    // +120 void (*)(MSG*) or DispatchMessageA
+	dwm_set_window_attr:     u64    // +0   HRESULT (*)(HWND, DWORD, const void*, DWORD) [nullable]
+	dwm_extend_frame:        u64    // +8   HRESULT (*)(HWND, const MARGINS*) [nullable]
+	release_capture:         u64    // +16  BOOL (*)(void)
+	send_message_a:          u64    // +24  LRESULT (*)(HWND, UINT, WPARAM, LPARAM)
+	show_window:             u64    // +32  BOOL (*)(HWND, int)
+	is_zoomed:               u64    // +40  BOOL (*)(HWND)
+	load_cursor_a:           u64    // +48  HCURSOR (*)(HINSTANCE, LPCSTR)
+	set_cursor:              u64    // +56  HCURSOR (*)(HCURSOR)
+	set_window_text_a:       u64    // +64  BOOL (*)(HWND, LPCSTR)
+	get_dc:                  u64    // +72  HDC (*)(HWND)
+	release_dc:              u64    // +80  int (*)(HWND, HDC)
+	set_di_bits_to_device:   u64    // +88  int (*)(HDC, xD,yD,w,h,xS,yS,scan,lines,bits,bmi,use)
+	create_window_ex_a:      u64    // +96  HWND (*)(...) [optional when using win32_csd open]
+	destroy_window:          u64    // +104 BOOL (*)(HWND)
+	peek_message_a:          u64    // +112 BOOL (*)(MSG*, HWND, UINT, UINT, UINT)
+	translate_dispatch_msg:  u64    // +120 void (*)(MSG*) or DispatchMessageA
 end
 assert Win32CsdProcs.SIZE == 128
 assert Win32CsdProcs.dwm_set_window_attr == 0

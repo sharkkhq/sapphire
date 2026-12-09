@@ -8,72 +8,72 @@ import "../abi/darwin.asm" as dar
 
 if_abi darwin_a64
 
-// hydro: function fill_bytes(dst: *u8, len: usize): isize
-contract fill_bytes
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  x1, x2, x9, x16, flags
-    stack_max 32
-    stack_net 0
-end
+	// hydro: function fill_bytes(dst: *u8, len: usize): isize
+	contract fill_bytes
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x1, x2, x9, x16, flags
+		stack_max 32
+		stack_net 0
+	end
 
-// hydro: function u64(): (u64, bool)
-contract u64
-    inputs    none
-    outputs   abi.ret0, abi.ret1
-    clobbers  x2, x9, x16, flags
-    stack_max 64
-    stack_net 0
-end
+	// hydro: function u64(): (u64, bool)
+	contract u64
+		inputs    none
+		outputs   abi.ret0, abi.ret1
+		clobbers  x2, x9, x16, flags
+		stack_max 64
+		stack_net 0
+	end
 
-region text, align=16
+	region text, align=16
 
-// fill_bytes(x0=dst, x1=len) -> x0=0 on success, -errno on failure
-align 4
-fill_bytes:
-    frame save x19, x20, align 16
-        mov x19, x0                     // cur dst
-        mov x20, x1                     // rem bytes
-    .rf_lp:
-        cbz x20, .rf_ok
-        mov x2, 256
-        cmp x20, x2
-        csel x1, x20, x2, lo            // chunk = min(rem, 256)
-        mov x9, x1                      // save chunk size
-        mov x0, x19
-        mov x16, dar.SYS_GETENTROPY
-        svc 0x80
-        b.cs .rf_err
-        add x19, x19, x9
-        sub x20, x20, x9
-        b .rf_lp
-    .rf_ok:
-        mov x0, 0
-        b .rf_done
-    .rf_err:
-        neg x0, x0                      // normalize Darwin positive errno -> -errno
-    .rf_done:
-    end
-    ret
+	// fill_bytes(x0=dst, x1=len) -> x0=0 on success, -errno on failure
+	align 4
+	fill_bytes:
+		frame save x19, x20, align 16
+			mov x19, x0                     // cur dst
+			mov x20, x1                     // rem bytes
+		.rf_lp:
+			cbz x20, .rf_ok
+			mov x2, 256
+			cmp x20, x2
+			csel x1, x20, x2, lo            // chunk = min(rem, 256)
+			mov x9, x1                      // save chunk size
+			mov x0, x19
+			mov x16, dar.SYS_GETENTROPY
+			svc 0x80
+			b.cs .rf_err
+			add x19, x19, x9
+			sub x20, x20, x9
+			b .rf_lp
+		.rf_ok:
+			mov x0, 0
+			b .rf_done
+		.rf_err:
+			neg x0, x0                      // normalize Darwin positive errno -> -errno
+		.rf_done:
+		end
+		ret
 
-// u64() -> (x0=val, x1=1) on success, (x0=0, x1=0) on failure
-align 4
-u64:
-    frame save x29, x30, locals(buf: u64), align 16
-        add x0, sp, frame.buf
-        mov x1, 8
-        bl fill_bytes
-        cbnz x0, .ru_fail
-        ldr x0, [sp, frame.buf]
-        mov x1, 1
-        b .ru_done
-    .ru_fail:
-        mov x0, 0
-        mov x1, 0
-    .ru_done:
-    end
-    ret
+		// u64() -> (x0=val, x1=1) on success, (x0=0, x1=0) on failure
+		align 4
+	u64:
+		frame save x29, x30, locals(buf: u64), align 16
+			add x0, sp, frame.buf
+			mov x1, 8
+			bl fill_bytes
+			cbnz x0, .ru_fail
+			ldr x0, [sp, frame.buf]
+			mov x1, 1
+			b .ru_done
+		.ru_fail:
+			mov x0, 0
+			mov x1, 0
+		.ru_done:
+		end
+		ret
 
-end
+	end
 
 end

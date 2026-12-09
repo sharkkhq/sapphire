@@ -14,11 +14,11 @@ IMAGE_FILE_MACHINE_ARM64   = 0xAA64
 
 // Native machine constant for the active Kyogre target architecture
 if_arch aarch64
-    PE_HOST_MACHINE = IMAGE_FILE_MACHINE_ARM64
+	PE_HOST_MACHINE = IMAGE_FILE_MACHINE_ARM64
 elseif_arch x86
-    PE_HOST_MACHINE = IMAGE_FILE_MACHINE_AMD64
+	PE_HOST_MACHINE = IMAGE_FILE_MACHINE_AMD64
 else
-    PE_HOST_MACHINE = IMAGE_FILE_MACHINE_AMD64
+	PE_HOST_MACHINE = IMAGE_FILE_MACHINE_AMD64
 end
 
 // ---- COFF File Characteristics ----
@@ -111,104 +111,104 @@ PE_DLL_BASE   = 0x180000000
 // ---- Struct Layouts (byte-verified against Windows PE/COFF spec) ----
 
 struct ImageDosHeader
-    e_magic:    u16
-    e_cblp:     u16
-    e_cp:       u16
-    e_crlc:     u16
-    e_cparhdr:  u16
-    e_minalloc: u16
-    e_maxalloc: u16
-    e_ss:       u16
-    e_sp:       u16
-    e_csum:     u16
-    e_ip:       u16
-    e_cs:       u16
-    e_lfarlc:   u16
-    e_ovno:     u16
-    e_res0:     u64
-    e_oemid:    u16
-    e_oeminfo:  u16
-    e_res2_0:   u64
-    e_res2_1:   u64
-    e_res2_2:   u32
-    e_lfanew:   u32
+	e_magic:    u16
+	e_cblp:     u16
+	e_cp:       u16
+	e_crlc:     u16
+	e_cparhdr:  u16
+	e_minalloc: u16
+	e_maxalloc: u16
+	e_ss:       u16
+	e_sp:       u16
+	e_csum:     u16
+	e_ip:       u16
+	e_cs:       u16
+	e_lfarlc:   u16
+	e_ovno:     u16
+	e_res0:     u64
+	e_oemid:    u16
+	e_oeminfo:  u16
+	e_res2_0:   u64
+	e_res2_1:   u64
+	e_res2_2:   u32
+	e_lfanew:   u32
 end
 assert ImageDosHeader.SIZE == 64
 assert ImageDosHeader.e_lfanew == 60
 
 struct ImageFileHeader
-    machine:            u16
-    num_sections:       u16
-    timestamp:          u32
-    ptr_symtab:         u32
-    num_syms:           u32
-    size_opt_header:    u16
-    characteristics:    u16
+	machine:            u16
+	num_sections:       u16
+	timestamp:          u32
+	ptr_symtab:         u32
+	num_syms:           u32
+	size_opt_header:    u16
+	characteristics:    u16
 end
 assert ImageFileHeader.SIZE == 20
 
 struct ImageDataDirectory
-    virtual_address: u32
-    size:            u32
+	virtual_address: u32
+	size:            u32
 end
 assert ImageDataDirectory.SIZE == 8
 
 struct ImageSectionHeader
-    name:         u64
-    virtual_size: u32
-    virtual_addr: u32
-    raw_size:     u32
-    raw_ptr:      u32
-    reloc_ptr:    u32
-    linenum_ptr:  u32
-    num_relocs:   u16
-    num_linenums: u16
-    flags:        u32
+	name:         u64
+	virtual_size: u32
+	virtual_addr: u32
+	raw_size:     u32
+	raw_ptr:      u32
+	reloc_ptr:    u32
+	linenum_ptr:  u32
+	num_relocs:   u16
+	num_linenums: u16
+	flags:        u32
 end
 assert ImageSectionHeader.SIZE == 40
 
 struct ImageImportDescriptor
-    orig_first_thunk: u32
-    timestamp:        u32
-    forwarder_chain:  u32
-    name_rva:         u32
-    first_thunk:      u32
+	orig_first_thunk: u32
+	timestamp:        u32
+	forwarder_chain:  u32
+	name_rva:         u32
+	first_thunk:      u32
 end
 assert ImageImportDescriptor.SIZE == 20
 
 IMAGE_OPT_HDR64_SIZE = 240
 
 struct ImageOptionalHeader64
-    magic:                 u16
-    major_linker_ver:      u8
-    minor_linker_ver:      u8
-    size_of_code:          u32
-    size_of_init_data:     u32
-    size_of_uninit_data:   u32
-    addr_of_entry_point:   u32
-    base_of_code:          u32
-    image_base:            u64
-    section_alignment:     u32
-    file_alignment:        u32
-    major_os_ver:          u16
-    minor_os_ver:          u16
-    major_image_ver:       u16
-    minor_image_ver:       u16
-    major_subsys_ver:      u16
-    minor_subsys_ver:      u16
-    win32_ver_val:         u32
-    size_of_image:         u32
-    size_of_headers:       u32
-    checksum:              u32
-    subsystem:             u16
-    dll_characteristics:   u16
-    size_of_stack_reserve: u64
-    size_of_stack_commit:  u64
-    size_of_heap_reserve:  u64
-    size_of_heap_commit:   u64
-    loader_flags:          u32
-    num_rva_and_sizes:     u32
-    data_dirs:             u8[128]
+	magic:                 u16
+	major_linker_ver:      u8
+	minor_linker_ver:      u8
+	size_of_code:          u32
+	size_of_init_data:     u32
+	size_of_uninit_data:   u32
+	addr_of_entry_point:   u32
+	base_of_code:          u32
+	image_base:            u64
+	section_alignment:     u32
+	file_alignment:        u32
+	major_os_ver:          u16
+	minor_os_ver:          u16
+	major_image_ver:       u16
+	minor_image_ver:       u16
+	major_subsys_ver:      u16
+	minor_subsys_ver:      u16
+	win32_ver_val:         u32
+	size_of_image:         u32
+	size_of_headers:       u32
+	checksum:              u32
+	subsystem:             u16
+	dll_characteristics:   u16
+	size_of_stack_reserve: u64
+	size_of_stack_commit:  u64
+	size_of_heap_reserve:  u64
+	size_of_heap_commit:   u64
+	loader_flags:          u32
+	num_rva_and_sizes:     u32
+	data_dirs:             u8[128]
 end
 assert ImageOptionalHeader64.SIZE == IMAGE_OPT_HDR64_SIZE
 assert ImageOptionalHeader64.image_base == 24
@@ -220,84 +220,84 @@ assert ImageOptionalHeader64.num_rva_and_sizes == 108
 assert ImageOptionalHeader64.data_dirs == 112
 
 struct ImageExportDirectory
-    characteristics:       u32
-    timestamp:             u32
-    major_ver:             u16
-    minor_ver:             u16
-    name_rva:              u32
-    ordinal_base:          u32
-    num_functions:         u32
-    num_names:             u32
-    addr_of_functions:     u32
-    addr_of_names:         u32
-    addr_of_name_ordinals: u32
+	characteristics:       u32
+	timestamp:             u32
+	major_ver:             u16
+	minor_ver:             u16
+	name_rva:              u32
+	ordinal_base:          u32
+	num_functions:         u32
+	num_names:             u32
+	addr_of_functions:     u32
+	addr_of_names:         u32
+	addr_of_name_ordinals: u32
 end
 assert ImageExportDirectory.SIZE == 40
 assert ImageExportDirectory.addr_of_functions == 28
 
 struct ImageBaseRelocation
-    virtual_addr:  u32
-    size_of_block: u32
+	virtual_addr:  u32
+	size_of_block: u32
 end
 assert ImageBaseRelocation.SIZE == 8
 
 // AMD64 .pdata RUNTIME_FUNCTION entry (12 bytes)
 struct ImageRuntimeFunctionAmd64
-    begin_addr:       u32
-    end_addr:         u32
-    unwind_info_addr: u32
+	begin_addr:       u32
+	end_addr:         u32
+	unwind_info_addr: u32
 end
 assert ImageRuntimeFunctionAmd64.SIZE == 12
 
 // ARM64 .pdata IMAGE_ARM64_RUNTIME_FUNCTION_ENTRY (8 bytes)
 struct ImageRuntimeFunctionArm64
-    begin_addr:  u32
-    unwind_data: u32
+	begin_addr:  u32
+	unwind_data: u32
 end
 assert ImageRuntimeFunctionArm64.SIZE == 8
 
 struct ImageTlsDirectory64
-    start_addr_raw:    u64
-    end_addr_raw:      u64
-    addr_of_index:     u64
-    addr_of_callbacks: u64
-    size_of_zero_fill: u32
-    characteristics:   u32
+	start_addr_raw:    u64
+	end_addr_raw:      u64
+	addr_of_index:     u64
+	addr_of_callbacks: u64
+	size_of_zero_fill: u32
+	characteristics:   u32
 end
 assert ImageTlsDirectory64.SIZE == 40
 
 struct ImageDebugDirectory
-    characteristics: u32
-    timestamp:       u32
-    major_ver:       u16
-    minor_ver:       u16
-    debug_type:      u32
-    size_of_data:    u32
-    addr_of_raw:     u32
-    ptr_to_raw:      u32
+	characteristics: u32
+	timestamp:       u32
+	major_ver:       u16
+	minor_ver:       u16
+	debug_type:      u32
+	size_of_data:    u32
+	addr_of_raw:     u32
+	ptr_to_raw:      u32
 end
 assert ImageDebugDirectory.SIZE == 28
 
 struct ImageResourceDirectory
-    characteristics: u32
-    timestamp:       u32
-    major_ver:       u16
-    minor_ver:       u16
-    num_named:       u16
-    num_id:          u16
+	characteristics: u32
+	timestamp:       u32
+	major_ver:       u16
+	minor_ver:       u16
+	num_named:       u16
+	num_id:          u16
 end
 assert ImageResourceDirectory.SIZE == 16
 
 struct ImageResourceDirectoryEntry
-    name_or_id:    u32
-    offset_to_data: u32
+	name_or_id:    u32
+	offset_to_data: u32
 end
 assert ImageResourceDirectoryEntry.SIZE == 8
 
 struct ImageResourceDataEntry
-    offset_to_data: u32
-    size:           u32
-    code_page:      u32
-    reserved:       u32
+	offset_to_data: u32
+	size:           u32
+	code_page:      u32
+	reserved:       u32
 end
 assert ImageResourceDataEntry.SIZE == 16

@@ -22,13 +22,13 @@ O_CLOEXEC = 0x80000
 O_WRCREAT = O_WRONLY | O_CREAT | O_TRUNC
 
 if_arch aarch64
-    O_DIRECTORY = 0x4000
-    O_NOFOLLOW  = 0x8000
+	O_DIRECTORY = 0x4000
+	O_NOFOLLOW  = 0x8000
 elseif_arch x86
-    O_DIRECTORY = 0x10000
-    O_NOFOLLOW  = 0x20000
+	O_DIRECTORY = 0x10000
+	O_NOFOLLOW  = 0x20000
 else
-    assert 0
+	assert 0
 end
 
 // ---- fcntl Commands & Flags ----
@@ -119,9 +119,9 @@ RESOLVE_IN_ROOT       = 0x10
 RESOLVE_CACHED        = 0x20
 
 struct OpenHow, layout=c
-    flags:   u64                // +0  (O_* flags)
-    mode:    u64                // +8  (must be 0 unless O_CREAT | O_TMPFILE)
-    resolve: u64                // +16 (RESOLVE_* bitmask)
+	flags:   u64                // +0  (O_* flags)
+	mode:    u64                // +8  (must be 0 unless O_CREAT | O_TMPFILE)
+	resolve: u64                // +16 (RESOLVE_* bitmask)
 end
 assert OpenHow.SIZE == 24
 assert OpenHow.ALIGN == 8
@@ -161,8 +161,8 @@ AT_HWCAP2        = 26
 AT_EXECFN        = 31
 
 struct Elf64Auxv, layout=c
-    a_type: u64                 // +0
-    a_val:  u64                 // +8
+	a_type: u64                 // +0
+	a_val:  u64                 // +8
 end
 assert Elf64Auxv.SIZE == 16
 assert Elf64Auxv.ALIGN == 8
@@ -262,10 +262,10 @@ TIOCGPTPEER     = 0x5441
 
 // ---- Linux struct winsize (8 bytes, align 2) ----
 struct Winsize, layout=c
-    ws_row:    u16              // +0
-    ws_col:    u16              // +2
-    ws_xpixel: u16              // +4
-    ws_ypixel: u16              // +6
+	ws_row:    u16              // +0
+	ws_col:    u16              // +2
+	ws_xpixel: u16              // +4
+	ws_ypixel: u16              // +6
 end
 assert Winsize.SIZE      == 8
 assert Winsize.ALIGN     == 2
@@ -277,10 +277,10 @@ assert Winsize.ws_ypixel == 6
 // ---- Linux kernel struct sigaction (32 bytes, align 8; identical on x86-64 & AArch64) ----
 // Note: differs from glibc userspace struct sigaction. For SIG_DFL/SIG_IGN, sa_flags/restorer/mask = 0.
 struct KernelSigAction, layout=c
-    sa_handler:  u64            // +0  SIG_DFL (0), SIG_IGN (1), or handler fn ptr
-    sa_flags:    u64            // +8  SA_* flags
-    sa_restorer: u64            // +16 restorer trampoline (required for custom handlers on x86-64)
-    sa_mask:     u64            // +24 signal mask (SIGSET_SIZE = 8 bytes)
+	sa_handler:  u64            // +0  SIG_DFL (0), SIG_IGN (1), or handler fn ptr
+	sa_flags:    u64            // +8  SA_* flags
+	sa_restorer: u64            // +16 restorer trampoline (required for custom handlers on x86-64)
+	sa_mask:     u64            // +24 signal mask (SIGSET_SIZE = 8 bytes)
 end
 assert KernelSigAction.SIZE        == 32
 assert KernelSigAction.ALIGN       == 8
@@ -315,46 +315,46 @@ CLONE_CHILD_SETTID   = 0x01000000
 
 // ---- Linux Timespec (16 bytes) ----
 struct Timespec
-    tv_sec:  i64
-    tv_nsec: i64
+	tv_sec:  i64
+	tv_nsec: i64
 end
 assert Timespec.SIZE == 16
 
 // ---- Linux Itimerspec (32 bytes) ----
 struct Itimerspec
-    it_interval_sec:  i64
-    it_interval_nsec: i64
-    it_value_sec:     i64
-    it_value_nsec:    i64
+	it_interval_sec:  i64
+	it_interval_nsec: i64
+	it_value_sec:     i64
+	it_value_nsec:    i64
 end
 assert Itimerspec.SIZE == 32
 
 // ---- Linux struct sockaddr_un (110 bytes) ----
 struct SockAddrUn
-    sun_family: u16
-    sun_path:   u8[108]
+	sun_family: u16
+	sun_path:   u8[108]
 end
 assert SockAddrUn.SIZE == 110
 assert SockAddrUn.sun_path == 2
 
 // ---- Linux struct iovec (16 bytes) ----
 struct Iovec
-    iov_base: u64
-    iov_len:  u64
+	iov_base: u64
+	iov_len:  u64
 end
 assert Iovec.SIZE == 16
 
 // ---- Linux struct msghdr (56 bytes on 64-bit) ----
 struct Msghdr
-    msg_name:       u64         // +0
-    msg_namelen:    u32         // +8
-    _pad0:          u32         // +12
-    msg_iov:        u64         // +16
-    msg_iovlen:     u64         // +24
-    msg_control:    u64         // +32
-    msg_controllen: u64         // +40
-    msg_flags:      i32         // +48
-    _pad1:          u32         // +52
+	msg_name:       u64         // +0
+	msg_namelen:    u32         // +8
+	_pad0:          u32         // +12
+	msg_iov:        u64         // +16
+	msg_iovlen:     u64         // +24
+	msg_control:    u64         // +32
+	msg_controllen: u64         // +40
+	msg_flags:      i32         // +48
+	_pad1:          u32         // +52
 end
 assert Msghdr.SIZE == 56
 assert Msghdr.msg_iov == 16
@@ -365,20 +365,20 @@ assert Msghdr.msg_flags == 48
 CMSG_LEN_FD   = 20
 CMSG_SPACE_FD = 24
 struct CmsghdrFd
-    cmsg_len:   u64             // +0  (20)
-    cmsg_level: i32             // +8  (SOL_SOCKET = 1)
-    cmsg_type:  i32             // +12 (SCM_RIGHTS = 1)
-    fd:         i32             // +16
-    _pad0:      u32             // +20
+	cmsg_len:   u64             // +0  (20)
+	cmsg_level: i32             // +8  (SOL_SOCKET = 1)
+	cmsg_type:  i32             // +12 (SCM_RIGHTS = 1)
+	fd:         i32             // +16
+	_pad0:      u32             // +20
 end
 assert CmsghdrFd.SIZE == 24
 assert CmsghdrFd.fd == 16
 
 // ---- Linux struct pollfd (8 bytes) ----
 struct PollFd
-    fd:      i32
-    events:  i16
-    revents: i16
+	fd:      i32
+	events:  i16
+	revents: i16
 end
 assert PollFd.SIZE == 8
 assert PollFd.events == 4
@@ -386,10 +386,10 @@ assert PollFd.revents == 6
 
 // ---- Linux struct sockaddr_in (16 bytes, IPv4) ----
 struct SockAddrIn
-    sin_family: u16             // +0 (AF_INET = 2)
-    sin_port:   u16             // +2 (big-endian network byte order)
-    sin_addr:   u32             // +4 (big-endian IPv4 address)
-    sin_zero:   u8[8]           // +8 (must be zero)
+	sin_family: u16             // +0 (AF_INET = 2)
+	sin_port:   u16             // +2 (big-endian network byte order)
+	sin_addr:   u32             // +4 (big-endian IPv4 address)
+	sin_zero:   u8[8]           // +8 (must be zero)
 end
 assert SockAddrIn.SIZE == 16
 assert SockAddrIn.sin_port == 2
@@ -397,109 +397,109 @@ assert SockAddrIn.sin_addr == 4
 
 // ---- Linux struct epoll_event (12B packed on x86_64; 16B aligned on aarch64) ----
 if_arch aarch64
-    struct EpollEvent
-        events: u32             // +0
-        _pad0:  u32             // +4
-        data:   u64             // +8
-    end
-    assert EpollEvent.SIZE == 16
-    assert EpollEvent.data == 8
+	struct EpollEvent
+		events: u32             // +0
+		_pad0:  u32             // +4
+		data:   u64             // +8
+	end
+	assert EpollEvent.SIZE == 16
+	assert EpollEvent.data == 8
 elseif_arch x86
-    struct EpollEvent
-        events: u32             // +0
-        data:   u8[8]           // +4 (unaligned u64 on x86_64 packed epoll_event!)
-    end
-    assert EpollEvent.SIZE == 12
-    assert EpollEvent.data == 4
+	struct EpollEvent
+		events: u32             // +0
+		data:   u8[8]           // +4 (unaligned u64 on x86_64 packed epoll_event!)
+	end
+	assert EpollEvent.SIZE == 12
+	assert EpollEvent.data == 4
 else
-    assert 0
+	assert 0
 end
 
 // ---- Linux struct stat (128B on aarch64 asm-generic; 144B on x86_64) ----
 if_arch aarch64
-    struct LinuxStat, layout=c
-        st_dev:        u64      // +0
-        st_ino:        u64      // +8
-        st_mode:       u32      // +16
-        st_nlink:      u32      // +20
-        st_uid:        u32      // +24
-        st_gid:        u32      // +28
-        st_rdev:       u64      // +32
-        _pad1:         u64      // +40
-        st_size:       i64      // +48
-        st_blksize:    i32      // +56
-        _pad2:         i32      // +60
-        st_blocks:     i64      // +64
-        st_atime:      i64      // +72
-        st_atime_nsec: u64      // +80
-        st_mtime:      i64      // +88
-        st_mtime_nsec: u64      // +96
-        st_ctime:      i64      // +104
-        st_ctime_nsec: u64      // +112
-        _unused0:      u32      // +120
-        _unused1:      u32      // +124
-    end
-    assert LinuxStat.SIZE == 128
-    assert LinuxStat.ALIGN == 8
-    assert LinuxStat.st_mode == 16
-    assert LinuxStat.st_nlink == 20
-    assert LinuxStat.st_size == 48
-    assert LinuxStat.st_blocks == 64
+	struct LinuxStat, layout=c
+		st_dev:        u64      // +0
+		st_ino:        u64      // +8
+		st_mode:       u32      // +16
+		st_nlink:      u32      // +20
+		st_uid:        u32      // +24
+		st_gid:        u32      // +28
+		st_rdev:       u64      // +32
+		_pad1:         u64      // +40
+		st_size:       i64      // +48
+		st_blksize:    i32      // +56
+		_pad2:         i32      // +60
+		st_blocks:     i64      // +64
+		st_atime:      i64      // +72
+		st_atime_nsec: u64      // +80
+		st_mtime:      i64      // +88
+		st_mtime_nsec: u64      // +96
+		st_ctime:      i64      // +104
+		st_ctime_nsec: u64      // +112
+		_unused0:      u32      // +120
+		_unused1:      u32      // +124
+	end
+	assert LinuxStat.SIZE == 128
+	assert LinuxStat.ALIGN == 8
+	assert LinuxStat.st_mode == 16
+	assert LinuxStat.st_nlink == 20
+	assert LinuxStat.st_size == 48
+	assert LinuxStat.st_blocks == 64
 elseif_arch x86
-    struct LinuxStat, layout=c
-        st_dev:        u64      // +0
-        st_ino:        u64      // +8
-        st_nlink:      u64      // +16
-        st_mode:       u32      // +24
-        st_uid:        u32      // +28
-        st_gid:        u32      // +32
-        _pad0:         u32      // +36
-        st_rdev:       u64      // +40
-        st_size:       i64      // +48
-        st_blksize:    i64      // +56
-        st_blocks:     i64      // +64
-        st_atime:      i64      // +72
-        st_atime_nsec: u64      // +80
-        st_mtime:      i64      // +88
-        st_mtime_nsec: u64      // +96
-        st_ctime:      i64      // +104
-        st_ctime_nsec: u64      // +112
-        _unused:       i64[3]   // +120
-    end
-    assert LinuxStat.SIZE == 144
-    assert LinuxStat.ALIGN == 8
-    assert LinuxStat.st_nlink == 16
-    assert LinuxStat.st_mode == 24
-    assert LinuxStat.st_size == 48
-    assert LinuxStat.st_blocks == 64
+	struct LinuxStat, layout=c
+		st_dev:        u64      // +0
+		st_ino:        u64      // +8
+		st_nlink:      u64      // +16
+		st_mode:       u32      // +24
+		st_uid:        u32      // +28
+		st_gid:        u32      // +32
+		_pad0:         u32      // +36
+		st_rdev:       u64      // +40
+		st_size:       i64      // +48
+		st_blksize:    i64      // +56
+		st_blocks:     i64      // +64
+		st_atime:      i64      // +72
+		st_atime_nsec: u64      // +80
+		st_mtime:      i64      // +88
+		st_mtime_nsec: u64      // +96
+		st_ctime:      i64      // +104
+		st_ctime_nsec: u64      // +112
+		_unused:       i64[3]   // +120
+	end
+	assert LinuxStat.SIZE == 144
+	assert LinuxStat.ALIGN == 8
+	assert LinuxStat.st_nlink == 16
+	assert LinuxStat.st_mode == 24
+	assert LinuxStat.st_size == 48
+	assert LinuxStat.st_blocks == 64
 else
-    assert 0
+	assert 0
 end
 
 // ---- Linux struct signalfd_siginfo (128 bytes, arch-neutral) ----
 struct SignalfdSiginfo, layout=c
-    ssi_signo:     u32          // +0
-    ssi_errno:     i32          // +4
-    ssi_code:      i32          // +8
-    ssi_pid:       u32          // +12
-    ssi_uid:       u32          // +16
-    ssi_fd:        i32          // +20
-    ssi_tid:       u32          // +24
-    ssi_band:      u32          // +28
-    ssi_overrun:   u32          // +32
-    ssi_trapno:    u32          // +36
-    ssi_status:    i32          // +40
-    ssi_int:       i32          // +44
-    ssi_ptr:       u64          // +48
-    ssi_utime:     u64          // +56
-    ssi_stime:     u64          // +64
-    ssi_addr:      u64          // +72
-    ssi_addr_lsb:  u16          // +80
-    _pad2:         u16          // +82
-    ssi_syscall:   i32          // +84
-    ssi_call_addr: u64          // +88
-    ssi_arch:      u32          // +96
-    _pad:          u8[28]       // +100
+	ssi_signo:     u32          // +0
+	ssi_errno:     i32          // +4
+	ssi_code:      i32          // +8
+	ssi_pid:       u32          // +12
+	ssi_uid:       u32          // +16
+	ssi_fd:        i32          // +20
+	ssi_tid:       u32          // +24
+	ssi_band:      u32          // +28
+	ssi_overrun:   u32          // +32
+	ssi_trapno:    u32          // +36
+	ssi_status:    i32          // +40
+	ssi_int:       i32          // +44
+	ssi_ptr:       u64          // +48
+	ssi_utime:     u64          // +56
+	ssi_stime:     u64          // +64
+	ssi_addr:      u64          // +72
+	ssi_addr_lsb:  u16          // +80
+	_pad2:         u16          // +82
+	ssi_syscall:   i32          // +84
+	ssi_call_addr: u64          // +88
+	ssi_arch:      u32          // +96
+	_pad:          u8[28]       // +100
 end
 assert SignalfdSiginfo.SIZE == 128
 assert SignalfdSiginfo.ALIGN == 8
@@ -512,143 +512,143 @@ assert SignalfdSiginfo._pad == 100
 
 // ---- Architecture-Specific Syscall Numbers ----
 if_arch aarch64
-    SYS_GETCWD        = 17
-    SYS_EVENTFD2      = 19
-    SYS_EPOLL_CREATE1 = 20
-    SYS_EPOLL_CTL     = 21
-    SYS_EPOLL_PWAIT   = 22
-    SYS_DUP3          = 24
-    SYS_FCNTL         = 25
-    SYS_IOCTL         = 29
-    SYS_FLOCK         = 32
-    SYS_MKDIRAT       = 34
-    SYS_UNLINKAT      = 35
-    SYS_FTRUNCATE     = 46
-    SYS_FACCESSAT     = 48
-    SYS_CHDIR         = 49
-    SYS_OPENAT        = 56
-    SYS_CLOSE         = 57
-    SYS_PIPE2         = 59
-    SYS_GETDENTS64    = 61
-    SYS_LSEEK         = 62
-    SYS_READ          = 63
-    SYS_WRITE         = 64
-    SYS_PREAD64       = 67
-    SYS_PWRITE64      = 68
-    SYS_PPOLL         = 73
-    SYS_SIGNALFD4     = 74
-    SYS_READLINKAT    = 78
-    SYS_FSTAT         = 80
-    SYS_FSYNC         = 82
-    SYS_FDATASYNC     = 83
-    SYS_TIMERFD_CREATE = 85
-    SYS_TIMERFD_SETTIME = 86
-    SYS_EXIT          = 93
-    SYS_EXIT_GROUP    = 94
-    SYS_FUTEX         = 98
-    SYS_NANOSLEEP     = 101
-    SYS_CLOCK_GETTIME     = 113
-    SYS_SCHED_GETAFFINITY = 123
-    SYS_KILL              = 129
-    SYS_RT_SIGACTION      = 134
-    SYS_RT_SIGPROCMASK    = 135
-    SYS_SETSID            = 157
-    SYS_GETPID            = 172
-    SYS_GETPPID       = 173
-    SYS_GETTID        = 178
-    SYS_SOCKET        = 198
-    SYS_BIND          = 200
-    SYS_LISTEN        = 201
-    SYS_CONNECT       = 203
-    SYS_SENDTO        = 206
-    SYS_RECVFROM      = 207
-    SYS_SETSOCKOPT    = 208
-    SYS_SHUTDOWN      = 210
-    SYS_SENDMSG       = 211
-    SYS_RECVMSG       = 212
-    SYS_BRK           = 214
-    SYS_MUNMAP        = 215
-    SYS_MREMAP        = 216
-    SYS_CLONE         = 220
-    SYS_EXECVE        = 221
-    SYS_MMAP          = 222
-    SYS_MPROTECT      = 226
-    SYS_ACCEPT4       = 242
-    SYS_WAIT4         = 260
-    SYS_RENAMEAT2     = 276
-    SYS_GETRANDOM     = 278
-    SYS_MEMFD_CREATE  = 279
-    SYS_STATX         = 291
-    SYS_OPENAT2       = 437
+	SYS_GETCWD        = 17
+	SYS_EVENTFD2      = 19
+	SYS_EPOLL_CREATE1 = 20
+	SYS_EPOLL_CTL     = 21
+	SYS_EPOLL_PWAIT   = 22
+	SYS_DUP3          = 24
+	SYS_FCNTL         = 25
+	SYS_IOCTL         = 29
+	SYS_FLOCK         = 32
+	SYS_MKDIRAT       = 34
+	SYS_UNLINKAT      = 35
+	SYS_FTRUNCATE     = 46
+	SYS_FACCESSAT     = 48
+	SYS_CHDIR         = 49
+	SYS_OPENAT        = 56
+	SYS_CLOSE         = 57
+	SYS_PIPE2         = 59
+	SYS_GETDENTS64    = 61
+	SYS_LSEEK         = 62
+	SYS_READ          = 63
+	SYS_WRITE         = 64
+	SYS_PREAD64       = 67
+	SYS_PWRITE64      = 68
+	SYS_PPOLL         = 73
+	SYS_SIGNALFD4     = 74
+	SYS_READLINKAT    = 78
+	SYS_FSTAT         = 80
+	SYS_FSYNC         = 82
+	SYS_FDATASYNC     = 83
+	SYS_TIMERFD_CREATE = 85
+	SYS_TIMERFD_SETTIME = 86
+	SYS_EXIT          = 93
+	SYS_EXIT_GROUP    = 94
+	SYS_FUTEX         = 98
+	SYS_NANOSLEEP     = 101
+	SYS_CLOCK_GETTIME     = 113
+	SYS_SCHED_GETAFFINITY = 123
+	SYS_KILL              = 129
+	SYS_RT_SIGACTION      = 134
+	SYS_RT_SIGPROCMASK    = 135
+	SYS_SETSID            = 157
+	SYS_GETPID            = 172
+	SYS_GETPPID       = 173
+	SYS_GETTID        = 178
+	SYS_SOCKET        = 198
+	SYS_BIND          = 200
+	SYS_LISTEN        = 201
+	SYS_CONNECT       = 203
+	SYS_SENDTO        = 206
+	SYS_RECVFROM      = 207
+	SYS_SETSOCKOPT    = 208
+	SYS_SHUTDOWN      = 210
+	SYS_SENDMSG       = 211
+	SYS_RECVMSG       = 212
+	SYS_BRK           = 214
+	SYS_MUNMAP        = 215
+	SYS_MREMAP        = 216
+	SYS_CLONE         = 220
+	SYS_EXECVE        = 221
+	SYS_MMAP          = 222
+	SYS_MPROTECT      = 226
+	SYS_ACCEPT4       = 242
+	SYS_WAIT4         = 260
+	SYS_RENAMEAT2     = 276
+	SYS_GETRANDOM     = 278
+	SYS_MEMFD_CREATE  = 279
+	SYS_STATX         = 291
+	SYS_OPENAT2       = 437
 elseif_arch x86
-    SYS_READ          = 0
-    SYS_WRITE         = 1
-    SYS_CLOSE         = 3
-    SYS_FSTAT         = 5
-    SYS_POLL          = 7
-    SYS_LSEEK         = 8
-    SYS_MMAP          = 9
-    SYS_MPROTECT      = 10
-    SYS_MUNMAP        = 11
-    SYS_BRK           = 12
-    SYS_RT_SIGACTION   = 13
-    SYS_RT_SIGPROCMASK = 14
-    SYS_IOCTL          = 16
-    SYS_PREAD64       = 17
-    SYS_PWRITE64      = 18
-    SYS_MREMAP        = 25
-    SYS_NANOSLEEP     = 35
-    SYS_GETPID        = 39
-    SYS_SOCKET        = 41
-    SYS_CONNECT       = 42
-    SYS_SENDTO        = 44
-    SYS_RECVFROM      = 45
-    SYS_SENDMSG       = 46
-    SYS_RECVMSG       = 47
-    SYS_SHUTDOWN      = 48
-    SYS_BIND          = 49
-    SYS_LISTEN        = 50
-    SYS_SETSOCKOPT    = 54
-    SYS_CLONE         = 56
-    SYS_EXECVE        = 59
-    SYS_EXIT          = 60
-    SYS_WAIT4         = 61
-    SYS_KILL          = 62
-    SYS_FCNTL         = 72
-    SYS_FLOCK         = 73
-    SYS_FSYNC         = 74
-    SYS_FDATASYNC     = 75
-    SYS_FTRUNCATE     = 77
-    SYS_GETCWD        = 79
-    SYS_CHDIR         = 80
-    SYS_GETPPID       = 110
-    SYS_SETSID        = 112
-    SYS_GETTID        = 186
-    SYS_FUTEX             = 202
-    SYS_SCHED_GETAFFINITY = 204
-    SYS_GETDENTS64        = 217
-    SYS_CLOCK_GETTIME = 228
-    SYS_EXIT_GROUP    = 231
-    SYS_EPOLL_CTL     = 233
-    SYS_OPENAT        = 257
-    SYS_MKDIRAT       = 258
-    SYS_UNLINKAT      = 263
-    SYS_READLINKAT    = 267
-    SYS_FACCESSAT     = 269
-    SYS_EPOLL_PWAIT   = 281
-    SYS_TIMERFD_CREATE = 283
-    SYS_TIMERFD_SETTIME = 286
-    SYS_ACCEPT4       = 288
-    SYS_SIGNALFD4     = 289
-    SYS_EVENTFD2      = 290
-    SYS_EPOLL_CREATE1 = 291
-    SYS_DUP3          = 292
-    SYS_PIPE2         = 293
-    SYS_RENAMEAT2     = 316
-    SYS_GETRANDOM     = 318
-    SYS_MEMFD_CREATE  = 319
-    SYS_STATX         = 332
-    SYS_OPENAT2       = 437
+	SYS_READ          = 0
+	SYS_WRITE         = 1
+	SYS_CLOSE         = 3
+	SYS_FSTAT         = 5
+	SYS_POLL          = 7
+	SYS_LSEEK         = 8
+	SYS_MMAP          = 9
+	SYS_MPROTECT      = 10
+	SYS_MUNMAP        = 11
+	SYS_BRK           = 12
+	SYS_RT_SIGACTION   = 13
+	SYS_RT_SIGPROCMASK = 14
+	SYS_IOCTL          = 16
+	SYS_PREAD64       = 17
+	SYS_PWRITE64      = 18
+	SYS_MREMAP        = 25
+	SYS_NANOSLEEP     = 35
+	SYS_GETPID        = 39
+	SYS_SOCKET        = 41
+	SYS_CONNECT       = 42
+	SYS_SENDTO        = 44
+	SYS_RECVFROM      = 45
+	SYS_SENDMSG       = 46
+	SYS_RECVMSG       = 47
+	SYS_SHUTDOWN      = 48
+	SYS_BIND          = 49
+	SYS_LISTEN        = 50
+	SYS_SETSOCKOPT    = 54
+	SYS_CLONE         = 56
+	SYS_EXECVE        = 59
+	SYS_EXIT          = 60
+	SYS_WAIT4         = 61
+	SYS_KILL          = 62
+	SYS_FCNTL         = 72
+	SYS_FLOCK         = 73
+	SYS_FSYNC         = 74
+	SYS_FDATASYNC     = 75
+	SYS_FTRUNCATE     = 77
+	SYS_GETCWD        = 79
+	SYS_CHDIR         = 80
+	SYS_GETPPID       = 110
+	SYS_SETSID        = 112
+	SYS_GETTID        = 186
+	SYS_FUTEX             = 202
+	SYS_SCHED_GETAFFINITY = 204
+	SYS_GETDENTS64        = 217
+	SYS_CLOCK_GETTIME = 228
+	SYS_EXIT_GROUP    = 231
+	SYS_EPOLL_CTL     = 233
+	SYS_OPENAT        = 257
+	SYS_MKDIRAT       = 258
+	SYS_UNLINKAT      = 263
+	SYS_READLINKAT    = 267
+	SYS_FACCESSAT     = 269
+	SYS_EPOLL_PWAIT   = 281
+	SYS_TIMERFD_CREATE = 283
+	SYS_TIMERFD_SETTIME = 286
+	SYS_ACCEPT4       = 288
+	SYS_SIGNALFD4     = 289
+	SYS_EVENTFD2      = 290
+	SYS_EPOLL_CREATE1 = 291
+	SYS_DUP3          = 292
+	SYS_PIPE2         = 293
+	SYS_RENAMEAT2     = 316
+	SYS_GETRANDOM     = 318
+	SYS_MEMFD_CREATE  = 319
+	SYS_STATX         = 332
+	SYS_OPENAT2       = 437
 else
-    assert 0
+	assert 0
 end

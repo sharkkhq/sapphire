@@ -50,11 +50,11 @@ PKT3_HDP_FLUSH              = 0x95
 
 // Hardware PKT3_DRAW_INDEX_INDIRECT command struct in GPU memory (20 bytes, matches VkDrawIndexedIndirectCommand)
 struct AmdDrawIndexedIndirectCmd
-    index_count:    u32         // +0
-    instance_count: u32         // +4  (atomically incremented by GPU compute shader!)
-    first_index:    u32         // +8
-    vertex_offset:  u32         // +12
-    first_instance: u32         // +16
+	index_count:    u32         // +0
+	instance_count: u32         // +4  (atomically incremented by GPU compute shader!)
+	first_index:    u32         // +8
+	vertex_offset:  u32         // +12
+	first_instance: u32         // +16
 end
 assert AmdDrawIndexedIndirectCmd.SIZE == 20
 
