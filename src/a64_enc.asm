@@ -521,6 +521,8 @@ parse_cond:
 			addr.near @tbl, .cond_tbl
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
+				addr.near @a0, .cond_tbl
+				a1 += a0
 				a0 = name
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
@@ -556,9 +558,9 @@ parse_cond:
 .c_nv: byte "nv", 0
 align 8
 .cond_tbl:
-	qword .c_eq, 0, .c_ne, 1, .c_cs, 2, .c_hs, 2, .c_cc, 3, .c_lo, 3
-	qword .c_mi, 4, .c_pl, 5, .c_vs, 6, .c_vc, 7, .c_hi, 8, .c_ls, 9
-	qword .c_ge, 10, .c_lt, 11, .c_gt, 12, .c_le, 13, .c_al, 14, .c_nv, 15, 0, 0
+	qword .c_eq - .cond_tbl, 0, .c_ne - .cond_tbl, 1, .c_cs - .cond_tbl, 2, .c_hs - .cond_tbl, 2, .c_cc - .cond_tbl, 3, .c_lo - .cond_tbl, 3
+	qword .c_mi - .cond_tbl, 4, .c_pl - .cond_tbl, 5, .c_vs - .cond_tbl, 6, .c_vc - .cond_tbl, 7, .c_hi - .cond_tbl, 8, .c_ls - .cond_tbl, 9
+	qword .c_ge - .cond_tbl, 10, .c_lt - .cond_tbl, 11, .c_gt - .cond_tbl, 12, .c_le - .cond_tbl, 13, .c_al - .cond_tbl, 14, .c_nv - .cond_tbl, 15, 0, 0
 
 align 4
 // parse_mod(arg0=s) -> ret0=AMOD_*
@@ -571,6 +573,8 @@ parse_mod:
 			addr.near @tbl, .mod_tbl
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
+				addr.near @a0, .mod_tbl
+				a1 += a0
 				a0 = name
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
@@ -601,10 +605,10 @@ parse_mod:
 .m_msl:  byte "msl", 0
 align 8
 .mod_tbl:
-	qword .m_lsl, AMOD_LSL, .m_lsr, AMOD_LSR, .m_asr, AMOD_ASR, .m_ror, AMOD_ROR
-	qword .m_uxtb, AMOD_UXTB, .m_uxth, AMOD_UXTH, .m_uxtw, AMOD_UXTW, .m_uxtx, AMOD_UXTX
-	qword .m_sxtb, AMOD_SXTB, .m_sxth, AMOD_SXTH, .m_sxtw, AMOD_SXTW, .m_sxtx, AMOD_SXTX
-	qword .m_msl, AMOD_MSL, 0, 0
+	qword .m_lsl - .mod_tbl, AMOD_LSL, .m_lsr - .mod_tbl, AMOD_LSR, .m_asr - .mod_tbl, AMOD_ASR, .m_ror - .mod_tbl, AMOD_ROR
+	qword .m_uxtb - .mod_tbl, AMOD_UXTB, .m_uxth - .mod_tbl, AMOD_UXTH, .m_uxtw - .mod_tbl, AMOD_UXTW, .m_uxtx - .mod_tbl, AMOD_UXTX
+	qword .m_sxtb - .mod_tbl, AMOD_SXTB, .m_sxth - .mod_tbl, AMOD_SXTH, .m_sxtw - .mod_tbl, AMOD_SXTW, .m_sxtx - .mod_tbl, AMOD_SXTX
+	qword .m_msl - .mod_tbl, AMOD_MSL, 0, 0
 
 align 4
 // parse_u_dec(arg0=p, arg1=max_val) -> ret0=val or -1, ret1=end_ptr (1-2 decimal digits, no leading zero if >0)
@@ -686,6 +690,8 @@ parse_sysreg:
 			addr.near @tbl, a64_sys_tbl
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
+				addr.near @a0, a64_sys_tbl
+				a1 += a0
 				a0 = s
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
@@ -701,6 +707,8 @@ parse_sysreg:
 			addr.near @tbl, .dbg_pfx_tbl
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
+				addr.near @a0, .dbg_pfx_tbl
+				a1 += a0
 				a0 = s
 				invoke match_prefix_ci
 				if r0 ~= 0 then
@@ -872,120 +880,120 @@ parse_sysreg:
 .sfx_el0:       byte "_el0", 0
 align 8
 .dbg_pfx_tbl:
-	qword .pfx_dbgbvr, 4
-	qword .pfx_dbgbcr, 5
-	qword .pfx_dbgwvr, 6
-	qword .pfx_dbgwcr, 7
+	qword .pfx_dbgbvr - .dbg_pfx_tbl, 4
+	qword .pfx_dbgbcr - .dbg_pfx_tbl, 5
+	qword .pfx_dbgwvr - .dbg_pfx_tbl, 6
+	qword .pfx_dbgwcr - .dbg_pfx_tbl, 7
 	qword 0, 0
 
 align 8
 a64_sys_tbl:
-	qword .sr_nzcv,         0x5a10
-	qword .sr_daif,         0x5a11
-	qword .sr_cur,          0x4212
-	qword .sr_spsel,        0x4210
-	qword .sr_fpcr,         0x5a20
-	qword .sr_fpsr,         0x5a21
-	qword .sr_elr1,         0x4201
-	qword .sr_elr2,         0x6201
-	qword .sr_elr3,         0x7201
-	qword .sr_spsr1,        0x4200
-	qword .sr_spsr2,        0x6200
-	qword .sr_spsr3,        0x7200
-	qword .sr_sp0,          0x4208
-	qword .sr_sp1,          0x6208
-	qword .sr_sp2,          0x7208
-	qword .sr_sctlr1,       0x4080
-	qword .sr_sctlr2,       0x6080
-	qword .sr_sctlr3,       0x7080
-	qword .sr_ttbr0,        0x4100
-	qword .sr_ttbr1,        0x4101
-	qword .sr_ttbr0_2,      0x6100
-	qword .sr_ttbr1_2,      0x6101
-	qword .sr_ttbr0_3,      0x7100
-	qword .sr_tcr1,         0x4102
-	qword .sr_tcr2,         0x6102
-	qword .sr_tcr3,         0x7102
-	qword .sr_mair1,        0x4510
-	qword .sr_mair2,        0x6510
-	qword .sr_mair3,        0x7510
-	qword .sr_esr1,         0x4290
-	qword .sr_esr2,         0x6290
-	qword .sr_esr3,         0x7290
-	qword .sr_far1,         0x4300
-	qword .sr_far2,         0x6300
-	qword .sr_far3,         0x7300
-	qword .sr_vbar1,        0x4600
-	qword .sr_vbar2,        0x6600
-	qword .sr_vbar3,        0x7600
-	qword .sr_hcr2,         0x6088
-	qword .sr_mdcr2,        0x6089
-	qword .sr_mdcr3,        0x7099
-	qword .sr_scr3,         0x7088
-	qword .sr_midr1,        0x4000
-	qword .sr_mpidr1,       0x4005
-	qword .sr_revidr1,      0x4006
-	qword .sr_ctr0,         0x5801
-	qword .sr_tpidr0,       0x5e82
-	qword .sr_tpidr1,       0x4684
-	qword .sr_tpidr2,       0x6682
-	qword .sr_tpidr3,       0x7682
-	qword .sr_tpidrro0,     0x5e83
-	qword .sr_cntfrq,       0x5f00
-	qword .sr_cntpct,       0x5f01
-	qword .sr_cntvct,       0x5f02
-	qword .sr_mdscr1,       0x0012
-	qword .sr_oslar1,       0x0084
-	qword .sr_oslsr1,       0x008c
-	qword .sr_osdlr1,       0x009c
-	qword .sr_mdccsr0,      0x1808
-	qword .sr_dbgdtr0,      0x1820
-	qword .sr_dbgdtrrx0,    0x1828
-	qword .sr_dbgdtrtx0,    0x1828
-	qword .sr_dbgprcr1,     0x00a4
-	qword .sr_dbgclaimset1, 0x03c6
-	qword .sr_dbgclaimclr1, 0x03ce
-	qword .sr_dbgauthstat1, 0x03f6
-	qword .sr_id_dfr0,      0x4028
-	qword .sr_id_dfr1,      0x4029
-	qword .sr_id_pfr0,      0x4020
-	qword .sr_id_pfr1,      0x4021
-	qword .sr_id_isar0,     0x4030
-	qword .sr_id_isar1,     0x4031
-	qword .sr_id_isar2,     0x4032
-	qword .sr_id_mmfr0,     0x4038
-	qword .sr_id_mmfr1,     0x4039
-	qword .sr_id_mmfr2,     0x403a
-	qword .sr_pmcr0,        0x5ce0
-	qword .sr_pmcntenset0,  0x5ce1
-	qword .sr_pmcntenclr0,  0x5ce2
-	qword .sr_pmccntr0,     0x5ce8
-	qword .sr_pmselr0,      0x5ce5
-	qword .sr_pmxevcntr0,   0x5cea
-	qword .sr_pmxevtyper0,  0x5ce9
-	qword .sr_pmuserenr0,   0x5cf0
-	qword .sr_pmovsclr0,    0x5ce3
-	qword .sr_pmovsset0,    0x5cf3
+	qword .sr_nzcv - a64_sys_tbl,         0x5a10
+	qword .sr_daif - a64_sys_tbl,         0x5a11
+	qword .sr_cur - a64_sys_tbl,          0x4212
+	qword .sr_spsel - a64_sys_tbl,        0x4210
+	qword .sr_fpcr - a64_sys_tbl,         0x5a20
+	qword .sr_fpsr - a64_sys_tbl,         0x5a21
+	qword .sr_elr1 - a64_sys_tbl,         0x4201
+	qword .sr_elr2 - a64_sys_tbl,         0x6201
+	qword .sr_elr3 - a64_sys_tbl,         0x7201
+	qword .sr_spsr1 - a64_sys_tbl,        0x4200
+	qword .sr_spsr2 - a64_sys_tbl,        0x6200
+	qword .sr_spsr3 - a64_sys_tbl,        0x7200
+	qword .sr_sp0 - a64_sys_tbl,          0x4208
+	qword .sr_sp1 - a64_sys_tbl,          0x6208
+	qword .sr_sp2 - a64_sys_tbl,          0x7208
+	qword .sr_sctlr1 - a64_sys_tbl,       0x4080
+	qword .sr_sctlr2 - a64_sys_tbl,       0x6080
+	qword .sr_sctlr3 - a64_sys_tbl,       0x7080
+	qword .sr_ttbr0 - a64_sys_tbl,        0x4100
+	qword .sr_ttbr1 - a64_sys_tbl,        0x4101
+	qword .sr_ttbr0_2 - a64_sys_tbl,      0x6100
+	qword .sr_ttbr1_2 - a64_sys_tbl,      0x6101
+	qword .sr_ttbr0_3 - a64_sys_tbl,      0x7100
+	qword .sr_tcr1 - a64_sys_tbl,         0x4102
+	qword .sr_tcr2 - a64_sys_tbl,         0x6102
+	qword .sr_tcr3 - a64_sys_tbl,         0x7102
+	qword .sr_mair1 - a64_sys_tbl,        0x4510
+	qword .sr_mair2 - a64_sys_tbl,        0x6510
+	qword .sr_mair3 - a64_sys_tbl,        0x7510
+	qword .sr_esr1 - a64_sys_tbl,         0x4290
+	qword .sr_esr2 - a64_sys_tbl,         0x6290
+	qword .sr_esr3 - a64_sys_tbl,         0x7290
+	qword .sr_far1 - a64_sys_tbl,         0x4300
+	qword .sr_far2 - a64_sys_tbl,         0x6300
+	qword .sr_far3 - a64_sys_tbl,         0x7300
+	qword .sr_vbar1 - a64_sys_tbl,        0x4600
+	qword .sr_vbar2 - a64_sys_tbl,        0x6600
+	qword .sr_vbar3 - a64_sys_tbl,        0x7600
+	qword .sr_hcr2 - a64_sys_tbl,         0x6088
+	qword .sr_mdcr2 - a64_sys_tbl,        0x6089
+	qword .sr_mdcr3 - a64_sys_tbl,        0x7099
+	qword .sr_scr3 - a64_sys_tbl,         0x7088
+	qword .sr_midr1 - a64_sys_tbl,        0x4000
+	qword .sr_mpidr1 - a64_sys_tbl,       0x4005
+	qword .sr_revidr1 - a64_sys_tbl,      0x4006
+	qword .sr_ctr0 - a64_sys_tbl,         0x5801
+	qword .sr_tpidr0 - a64_sys_tbl,       0x5e82
+	qword .sr_tpidr1 - a64_sys_tbl,       0x4684
+	qword .sr_tpidr2 - a64_sys_tbl,       0x6682
+	qword .sr_tpidr3 - a64_sys_tbl,       0x7682
+	qword .sr_tpidrro0 - a64_sys_tbl,     0x5e83
+	qword .sr_cntfrq - a64_sys_tbl,       0x5f00
+	qword .sr_cntpct - a64_sys_tbl,       0x5f01
+	qword .sr_cntvct - a64_sys_tbl,       0x5f02
+	qword .sr_mdscr1 - a64_sys_tbl,       0x0012
+	qword .sr_oslar1 - a64_sys_tbl,       0x0084
+	qword .sr_oslsr1 - a64_sys_tbl,       0x008c
+	qword .sr_osdlr1 - a64_sys_tbl,       0x009c
+	qword .sr_mdccsr0 - a64_sys_tbl,      0x1808
+	qword .sr_dbgdtr0 - a64_sys_tbl,      0x1820
+	qword .sr_dbgdtrrx0 - a64_sys_tbl,    0x1828
+	qword .sr_dbgdtrtx0 - a64_sys_tbl,    0x1828
+	qword .sr_dbgprcr1 - a64_sys_tbl,     0x00a4
+	qword .sr_dbgclaimset1 - a64_sys_tbl, 0x03c6
+	qword .sr_dbgclaimclr1 - a64_sys_tbl, 0x03ce
+	qword .sr_dbgauthstat1 - a64_sys_tbl, 0x03f6
+	qword .sr_id_dfr0 - a64_sys_tbl,      0x4028
+	qword .sr_id_dfr1 - a64_sys_tbl,      0x4029
+	qword .sr_id_pfr0 - a64_sys_tbl,      0x4020
+	qword .sr_id_pfr1 - a64_sys_tbl,      0x4021
+	qword .sr_id_isar0 - a64_sys_tbl,     0x4030
+	qword .sr_id_isar1 - a64_sys_tbl,     0x4031
+	qword .sr_id_isar2 - a64_sys_tbl,     0x4032
+	qword .sr_id_mmfr0 - a64_sys_tbl,     0x4038
+	qword .sr_id_mmfr1 - a64_sys_tbl,     0x4039
+	qword .sr_id_mmfr2 - a64_sys_tbl,     0x403a
+	qword .sr_pmcr0 - a64_sys_tbl,        0x5ce0
+	qword .sr_pmcntenset0 - a64_sys_tbl,  0x5ce1
+	qword .sr_pmcntenclr0 - a64_sys_tbl,  0x5ce2
+	qword .sr_pmccntr0 - a64_sys_tbl,     0x5ce8
+	qword .sr_pmselr0 - a64_sys_tbl,      0x5ce5
+	qword .sr_pmxevcntr0 - a64_sys_tbl,   0x5cea
+	qword .sr_pmxevtyper0 - a64_sys_tbl,  0x5ce9
+	qword .sr_pmuserenr0 - a64_sys_tbl,   0x5cf0
+	qword .sr_pmovsclr0 - a64_sys_tbl,    0x5ce3
+	qword .sr_pmovsset0 - a64_sys_tbl,    0x5cf3
 	// EL2 timer/hypervisor, EL1 timer/FP/PAN, EL0 generic timers & GICv3 ICC_*_EL1 (#32)
-	qword .sr_cnthctl_el2,  0x6708
-	qword .sr_cntvoff_el2,  0x6703
-	qword .sr_cptr_el2,     0x608a
-	qword .sr_cntkctl_el1,  0x4708
-	qword .sr_cpacr_el1,    0x4082
-	qword .sr_pan,          0x4213
-	qword .sr_cntv_ctl0,    0x5f19
-	qword .sr_cntv_cval0,   0x5f1a
-	qword .sr_cntv_tval0,   0x5f18
-	qword .sr_cntp_ctl0,    0x5f11
-	qword .sr_cntp_cval0,   0x5f12
-	qword .sr_cntp_tval0,   0x5f10
-	qword .sr_icc_sre1,     0x4665
-	qword .sr_icc_pmr1,     0x4230
-	qword .sr_icc_bpr1,     0x4663
-	qword .sr_icc_igrpen1,  0x4667
-	qword .sr_icc_iar1,     0x4660
-	qword .sr_icc_eoir1,    0x4661
-	qword .sr_icc_sgi1r,    0x465d
+	qword .sr_cnthctl_el2 - a64_sys_tbl,  0x6708
+	qword .sr_cntvoff_el2 - a64_sys_tbl,  0x6703
+	qword .sr_cptr_el2 - a64_sys_tbl,     0x608a
+	qword .sr_cntkctl_el1 - a64_sys_tbl,  0x4708
+	qword .sr_cpacr_el1 - a64_sys_tbl,    0x4082
+	qword .sr_pan - a64_sys_tbl,          0x4213
+	qword .sr_cntv_ctl0 - a64_sys_tbl,    0x5f19
+	qword .sr_cntv_cval0 - a64_sys_tbl,   0x5f1a
+	qword .sr_cntv_tval0 - a64_sys_tbl,   0x5f18
+	qword .sr_cntp_ctl0 - a64_sys_tbl,    0x5f11
+	qword .sr_cntp_cval0 - a64_sys_tbl,   0x5f12
+	qword .sr_cntp_tval0 - a64_sys_tbl,   0x5f10
+	qword .sr_icc_sre1 - a64_sys_tbl,     0x4665
+	qword .sr_icc_pmr1 - a64_sys_tbl,     0x4230
+	qword .sr_icc_bpr1 - a64_sys_tbl,     0x4663
+	qword .sr_icc_igrpen1 - a64_sys_tbl,  0x4667
+	qword .sr_icc_iar1 - a64_sys_tbl,     0x4660
+	qword .sr_icc_eoir1 - a64_sys_tbl,    0x4661
+	qword .sr_icc_sgi1r - a64_sys_tbl,    0x465d
 	qword 0, 0
 .sr_nzcv:          byte "nzcv", 0
 .sr_daif:          byte "daif", 0
@@ -1104,6 +1112,8 @@ parse_barrier:
 			addr.near @tbl, .bar_tbl
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
+				addr.near @a0, .bar_tbl
+				a1 += a0
 				a0 = name
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
@@ -1133,10 +1143,10 @@ parse_barrier:
 .b_sy:    byte "sy", 0
 align 8
 .bar_tbl:
-	qword .b_oshld, 1, .b_oshst, 2, .b_osh, 3
-	qword .b_nshld, 5, .b_nshst, 6, .b_nsh, 7
-	qword .b_ishld, 9, .b_ishst, 10, .b_ish, 11
-	qword .b_ld, 13, .b_st, 14, .b_sy, 15, 0, 0
+	qword .b_oshld - .bar_tbl, 1, .b_oshst - .bar_tbl, 2, .b_osh - .bar_tbl, 3
+	qword .b_nshld - .bar_tbl, 5, .b_nshst - .bar_tbl, 6, .b_nsh - .bar_tbl, 7
+	qword .b_ishld - .bar_tbl, 9, .b_ishst - .bar_tbl, 10, .b_ish - .bar_tbl, 11
+	qword .b_ld - .bar_tbl, 13, .b_st - .bar_tbl, 14, .b_sy - .bar_tbl, 15, 0, 0
 
 align 4
 // parse_prfop(arg0=name) -> ret0=0..31 or -1
@@ -1149,6 +1159,8 @@ parse_prfop:
 			addr.near @tbl, .prf_tbl
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
+				addr.near @a0, .prf_tbl
+				a1 += a0
 				a0 = name
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
@@ -1191,10 +1203,10 @@ parse_prfop:
 .pf_24: byte "ir", 0
 align 8
 .prf_tbl:
-	qword .pf_0, 0, .pf_1, 1, .pf_2, 2, .pf_3, 3, .pf_4, 4, .pf_5, 5, .pf_6, 6, .pf_7, 7
-	qword .pf_8, 8, .pf_9, 9, .pf_10, 10, .pf_11, 11, .pf_12, 12, .pf_13, 13, .pf_14, 14, .pf_15, 15
-	qword .pf_16, 16, .pf_17, 17, .pf_18, 18, .pf_19, 19, .pf_20, 20, .pf_21, 21, .pf_22, 22, .pf_23, 23
-	qword .pf_24, 24
+	qword .pf_0 - .prf_tbl, 0, .pf_1 - .prf_tbl, 1, .pf_2 - .prf_tbl, 2, .pf_3 - .prf_tbl, 3, .pf_4 - .prf_tbl, 4, .pf_5 - .prf_tbl, 5, .pf_6 - .prf_tbl, 6, .pf_7 - .prf_tbl, 7
+	qword .pf_8 - .prf_tbl, 8, .pf_9 - .prf_tbl, 9, .pf_10 - .prf_tbl, 10, .pf_11 - .prf_tbl, 11, .pf_12 - .prf_tbl, 12, .pf_13 - .prf_tbl, 13, .pf_14 - .prf_tbl, 14, .pf_15 - .prf_tbl, 15
+	qword .pf_16 - .prf_tbl, 16, .pf_17 - .prf_tbl, 17, .pf_18 - .prf_tbl, 18, .pf_19 - .prf_tbl, 19, .pf_20 - .prf_tbl, 20, .pf_21 - .prf_tbl, 21, .pf_22 - .prf_tbl, 22, .pf_23 - .prf_tbl, 23
+	qword .pf_24 - .prf_tbl, 24
 	qword 0, 0
 
 align 4
@@ -1262,6 +1274,8 @@ parse_lse_mnem:
 			addr.near @tbl, .lse_pfx_tbl
 			ptr = mem64[tbl]
 			while ptr ~= 0 do
+				addr.near @a0, .lse_pfx_tbl
+				ptr += a0
 				a0 = mnem
 				repeat
 					c1:32 = mem8[ptr]
@@ -1351,25 +1365,25 @@ parse_lse_mnem:
 .lp_stumin: byte "stumin", 0
 align 8
 .lse_pfx_tbl:
-	qword .lp_casp,   2, 0
-	qword .lp_cas,    1, 0
-	qword .lp_swp,    5, 0
-	qword .lp_ldadd,  3, 0
-	qword .lp_ldclr,  3, 1
-	qword .lp_ldeor,  3, 2
-	qword .lp_ldset,  3, 3
-	qword .lp_ldsmax, 3, 4
-	qword .lp_ldsmin, 3, 5
-	qword .lp_ldumax, 3, 6
-	qword .lp_ldumin, 3, 7
-	qword .lp_stadd,  4, 0
-	qword .lp_stclr,  4, 1
-	qword .lp_steor,  4, 2
-	qword .lp_stset,  4, 3
-	qword .lp_stsmax, 4, 4
-	qword .lp_stsmin, 4, 5
-	qword .lp_stumax, 4, 6
-	qword .lp_stumin, 4, 7
+	qword .lp_casp - .lse_pfx_tbl,   2, 0
+	qword .lp_cas - .lse_pfx_tbl,    1, 0
+	qword .lp_swp - .lse_pfx_tbl,    5, 0
+	qword .lp_ldadd - .lse_pfx_tbl,  3, 0
+	qword .lp_ldclr - .lse_pfx_tbl,  3, 1
+	qword .lp_ldeor - .lse_pfx_tbl,  3, 2
+	qword .lp_ldset - .lse_pfx_tbl,  3, 3
+	qword .lp_ldsmax - .lse_pfx_tbl, 3, 4
+	qword .lp_ldsmin - .lse_pfx_tbl, 3, 5
+	qword .lp_ldumax - .lse_pfx_tbl, 3, 6
+	qword .lp_ldumin - .lse_pfx_tbl, 3, 7
+	qword .lp_stadd - .lse_pfx_tbl,  4, 0
+	qword .lp_stclr - .lse_pfx_tbl,  4, 1
+	qword .lp_steor - .lse_pfx_tbl,  4, 2
+	qword .lp_stset - .lse_pfx_tbl,  4, 3
+	qword .lp_stsmax - .lse_pfx_tbl, 4, 4
+	qword .lp_stsmin - .lse_pfx_tbl, 4, 5
+	qword .lp_stumax - .lse_pfx_tbl, 4, 6
+	qword .lp_stumin - .lse_pfx_tbl, 4, 7
 	qword 0, 0, 0
 
 align 4
@@ -1713,6 +1727,8 @@ is_cond_mnem:
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
 				tbl += 8
+				addr.near @a0, .cm_tbl
+				a1 += a0
 				a0 = mnem
 				invoke sys.streq
 				if r0 ~= 0 then
@@ -1742,9 +1758,9 @@ is_cond_mnem:
 .cm_fccmpe: byte "fccmpe", 0
 align 8
 .cm_tbl:
-	qword .cm_csel, .cm_csinc, .cm_csinv, .cm_csneg, .cm_cset, .cm_csetm
-	qword .cm_cinc, .cm_cinv, .cm_cneg, .cm_ccmp, .cm_ccmn, .cm_fcsel
-	qword .cm_fccmp, .cm_fccmpe, 0
+	qword .cm_csel - .cm_tbl, .cm_csinc - .cm_tbl, .cm_csinv - .cm_tbl, .cm_csneg - .cm_tbl, .cm_cset - .cm_tbl, .cm_csetm - .cm_tbl
+	qword .cm_cinc - .cm_tbl, .cm_cinv - .cm_tbl, .cm_cneg - .cm_tbl, .cm_ccmp - .cm_tbl, .cm_ccmn - .cm_tbl, .cm_fcsel - .cm_tbl
+	qword .cm_fccmp - .cm_tbl, .cm_fccmpe - .cm_tbl, 0
 
 align 4
 // parse_mem(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=A64Op*) -> ret0=ok(1/0)
@@ -2828,17 +2844,19 @@ mod_to_ext:
 	end
 
 // lookup_tbl(arg0=key, arg1=tbl) -> ret0=found(1/0), ret1=val
-// Searches null-terminated (qword str_ptr, qword val) table via sys.streq.
+// Searches null-terminated (qword str_off, qword val) table via sys.streq.
 lookup_tbl:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let key @ abi.s0, tbl @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		let key @ abi.s0, tbl @ abi.s1, base @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			key = a0
 			tbl = a1
+			base = a1
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
+				a1 += base
 				a0 = key
 				invoke sys.streq
 				if r0 ~= 0 then
@@ -2857,17 +2875,19 @@ lookup_tbl:
 	end
 
 // lookup_tbl_ci(arg0=key, arg1=tbl) -> ret0=found(1/0), ret1=val
-// Searches null-terminated (qword str_ptr, qword val) table via sys.strcaseeq.
+// Searches null-terminated (qword str_off, qword val) table via sys.strcaseeq.
 lookup_tbl_ci:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let key @ abi.s0, tbl @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		let key @ abi.s0, tbl @ abi.s1, base @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			key = a0
 			tbl = a1
+			base = a1
 			a1 = mem64[tbl]
 			while a1 ~= 0 do
+				a1 += base
 				a0 = key
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
@@ -4035,12 +4055,16 @@ enc_sys_misc:
 					mem64[stack + frame.tbl] = t0
 					a1 = mem64[t0]
 					while a1 ~= 0 do
+						addr.near @a0, a64_sysop_tbl
+						a1 += a0
 						a0 = mnem
 						invoke sys.streq
 						if r0 ~= 0 then
 							t0 = mem64[stack + frame.tbl]
 							a0 = mem64[o0 + AO_B]
 							a1 = mem64[t0 + 8]
+							addr.near @t1, a64_sysop_tbl
+							a1 += t1
 							invoke sys.strcaseeq
 							if r0 ~= 0 then
 								t0 = mem64[stack + frame.tbl]
@@ -8742,365 +8766,365 @@ _m_unsup:   byte "unknown or unsupported AArch64 instruction/operand form", 0
 
 align 8
 _zero_tbl:
-	qword _k_nop,   0xd503201f
-	qword _k_yield, 0xd503203f
-	qword _k_wfe,   0xd503205f
-	qword _k_wfi,   0xd503207f
-	qword _k_sev,   0xd503209f
-	qword _k_sevl,  0xd50320bf
-	qword _k_ret,   0xd65f03c0
-	qword _k_eret,  0xd69f03e0
-	qword _k_drps,  0xd6bf03e0
-	qword _k_dcps1, 0xd4a00001
-	qword _k_dcps2, 0xd4a00002
-	qword _k_dcps3, 0xd4a00003
-	qword _k_isb,   0xd5033fdf
-	qword _k_clrex, 0xd5033f5f
-	qword _k_ssbb,  0xd503309f
-	qword _k_pssbb, 0xd503349f
-	qword _k_xpaclri,   0xd50320ff
-	qword _k_pacia1716, 0xd503211f
-	qword _k_pacib1716, 0xd503215f
-	qword _k_autia1716, 0xd503219f
-	qword _k_autib1716, 0xd50321df
-	qword _k_paciaz,    0xd503231f
-	qword _k_paciasp,   0xd503233f
-	qword _k_pacibz,    0xd503235f
-	qword _k_pacibsp,   0xd503237f
-	qword _k_autiaz,    0xd503239f
-	qword _k_autiasp,   0xd50323bf
-	qword _k_autibz,    0xd50323df
-	qword _k_autibsp,   0xd50323ff
-	qword _k_retaa,     0xd65f0bff
-	qword _k_retab,     0xd65f0fff
-	qword _k_eretaa,    0xd69f0bff
-	qword _k_eretab,    0xd69f0fff
-	qword _k_bti,       0xd503241f
-	qword _k_sb,        0xd50330ff
-	qword _k_csdb,      0xd503229f
-	qword _k_esb,       0xd503221f
-	qword _k_dgh,       0xd50320df
-	qword _k_cfinv,     0xd500401f
-	qword _k_axflag,    0xd500405f
-	qword _k_xaflag,    0xd500403f
+	qword _k_nop - _zero_tbl,   0xd503201f
+	qword _k_yield - _zero_tbl, 0xd503203f
+	qword _k_wfe - _zero_tbl,   0xd503205f
+	qword _k_wfi - _zero_tbl,   0xd503207f
+	qword _k_sev - _zero_tbl,   0xd503209f
+	qword _k_sevl - _zero_tbl,  0xd50320bf
+	qword _k_ret - _zero_tbl,   0xd65f03c0
+	qword _k_eret - _zero_tbl,  0xd69f03e0
+	qword _k_drps - _zero_tbl,  0xd6bf03e0
+	qword _k_dcps1 - _zero_tbl, 0xd4a00001
+	qword _k_dcps2 - _zero_tbl, 0xd4a00002
+	qword _k_dcps3 - _zero_tbl, 0xd4a00003
+	qword _k_isb - _zero_tbl,   0xd5033fdf
+	qword _k_clrex - _zero_tbl, 0xd5033f5f
+	qword _k_ssbb - _zero_tbl,  0xd503309f
+	qword _k_pssbb - _zero_tbl, 0xd503349f
+	qword _k_xpaclri - _zero_tbl,   0xd50320ff
+	qword _k_pacia1716 - _zero_tbl, 0xd503211f
+	qword _k_pacib1716 - _zero_tbl, 0xd503215f
+	qword _k_autia1716 - _zero_tbl, 0xd503219f
+	qword _k_autib1716 - _zero_tbl, 0xd50321df
+	qword _k_paciaz - _zero_tbl,    0xd503231f
+	qword _k_paciasp - _zero_tbl,   0xd503233f
+	qword _k_pacibz - _zero_tbl,    0xd503235f
+	qword _k_pacibsp - _zero_tbl,   0xd503237f
+	qword _k_autiaz - _zero_tbl,    0xd503239f
+	qword _k_autiasp - _zero_tbl,   0xd50323bf
+	qword _k_autibz - _zero_tbl,    0xd50323df
+	qword _k_autibsp - _zero_tbl,   0xd50323ff
+	qword _k_retaa - _zero_tbl,     0xd65f0bff
+	qword _k_retab - _zero_tbl,     0xd65f0fff
+	qword _k_eretaa - _zero_tbl,    0xd69f0bff
+	qword _k_eretab - _zero_tbl,    0xd69f0fff
+	qword _k_bti - _zero_tbl,       0xd503241f
+	qword _k_sb - _zero_tbl,        0xd50330ff
+	qword _k_csdb - _zero_tbl,      0xd503229f
+	qword _k_esb - _zero_tbl,       0xd503221f
+	qword _k_dgh - _zero_tbl,       0xd50320df
+	qword _k_cfinv - _zero_tbl,     0xd500401f
+	qword _k_axflag - _zero_tbl,    0xd500405f
+	qword _k_xaflag - _zero_tbl,    0xd500403f
 	qword 0, 0
 
 _bar_tbl:
-	qword _k_dmb, 0xd50330bf
-	qword _k_dsb, 0xd503309f
-	qword _k_isb, 0xd50330df
+	qword _k_dmb - _bar_tbl, 0xd50330bf
+	qword _k_dsb - _bar_tbl, 0xd503309f
+	qword _k_isb - _bar_tbl, 0xd50330df
 	qword 0, 0
 
 _bti_tbl:
-	qword _k_bti_r,  0xd503241f
-	qword _k_bti_c,  0xd503245f
-	qword _k_bti_j,  0xd503249f
-	qword _k_bti_jc, 0xd50324df
+	qword _k_bti_r - _bti_tbl,  0xd503241f
+	qword _k_bti_c - _bti_tbl,  0xd503245f
+	qword _k_bti_j - _bti_tbl,  0xd503249f
+	qword _k_bti_jc - _bti_tbl, 0xd50324df
 	qword 0, 0
 
 _csync_tbl:
-	qword _k_psb, 0xd503223f
-	qword _k_tsb, 0xd503225f
+	qword _k_psb - _csync_tbl, 0xd503223f
+	qword _k_tsb - _csync_tbl, 0xd503225f
 	qword 0, 0
 
 _pstate_tbl:
-	qword _k_spsel,   0xd500401f | (0<<16) | (5<<5)
-	qword _k_pan,     0xd500401f | (0<<16) | (4<<5)
-	qword _k_daifset, 0xd500401f | (3<<16) | (6<<5)
-	qword _k_daifclr, 0xd500401f | (3<<16) | (7<<5)
+	qword _k_spsel - _pstate_tbl,   0xd500401f | (0<<16) | (5<<5)
+	qword _k_pan - _pstate_tbl,     0xd500401f | (0<<16) | (4<<5)
+	qword _k_daifset - _pstate_tbl, 0xd500401f | (3<<16) | (6<<5)
+	qword _k_daifclr - _pstate_tbl, 0xd500401f | (3<<16) | (7<<5)
 	qword 0, 0
 
 _pauth1_tbl:
-	qword _k_br,     0xd61f0000 | (5<<32)
-	qword _k_blr,    0xd63f0000 | (5<<32)
-	qword _k_ret,    0xd65f0000 | (5<<32)
-	qword _k_braaz,  0xd61f081f | (5<<32)
-	qword _k_brabz,  0xd61f0c1f | (5<<32)
-	qword _k_blraaz, 0xd63f081f | (5<<32)
-	qword _k_blrabz, 0xd63f0c1f | (5<<32)
-	qword _k_paciza, 0xdac123e0
-	qword _k_pacizb, 0xdac127e0
-	qword _k_pacdza, 0xdac12be0
-	qword _k_pacdzb, 0xdac12fe0
-	qword _k_autiza, 0xdac133e0
-	qword _k_autizb, 0xdac137e0
-	qword _k_autdza, 0xdac13be0
-	qword _k_autdzb, 0xdac13fe0
-	qword _k_xpaci,  0xdac143e0
-	qword _k_xpacd,  0xdac147e0
-	qword _k_wfet,   0xd5031000
-	qword _k_wfit,   0xd5031020
+	qword _k_br - _pauth1_tbl,     0xd61f0000 | (5<<32)
+	qword _k_blr - _pauth1_tbl,    0xd63f0000 | (5<<32)
+	qword _k_ret - _pauth1_tbl,    0xd65f0000 | (5<<32)
+	qword _k_braaz - _pauth1_tbl,  0xd61f081f | (5<<32)
+	qword _k_brabz - _pauth1_tbl,  0xd61f0c1f | (5<<32)
+	qword _k_blraaz - _pauth1_tbl, 0xd63f081f | (5<<32)
+	qword _k_blrabz - _pauth1_tbl, 0xd63f0c1f | (5<<32)
+	qword _k_paciza - _pauth1_tbl, 0xdac123e0
+	qword _k_pacizb - _pauth1_tbl, 0xdac127e0
+	qword _k_pacdza - _pauth1_tbl, 0xdac12be0
+	qword _k_pacdzb - _pauth1_tbl, 0xdac12fe0
+	qword _k_autiza - _pauth1_tbl, 0xdac133e0
+	qword _k_autizb - _pauth1_tbl, 0xdac137e0
+	qword _k_autdza - _pauth1_tbl, 0xdac13be0
+	qword _k_autdzb - _pauth1_tbl, 0xdac13fe0
+	qword _k_xpaci - _pauth1_tbl,  0xdac143e0
+	qword _k_xpacd - _pauth1_tbl,  0xdac147e0
+	qword _k_wfet - _pauth1_tbl,   0xd5031000
+	qword _k_wfit - _pauth1_tbl,   0xd5031020
 	qword 0, 0
 
 _pauth2_tbl:
-	qword _k_pacia, 0xdac10000
-	qword _k_pacib, 0xdac10400
-	qword _k_pacda, 0xdac10800
-	qword _k_pacdb, 0xdac10c00
-	qword _k_autia, 0xdac11000
-	qword _k_autib, 0xdac11400
-	qword _k_autda, 0xdac11800
-	qword _k_autdb, 0xdac11c00
-	qword _k_braa,  0xd71f0800 | (1<<32)
-	qword _k_brab,  0xd71f0c00 | (1<<32)
-	qword _k_blraa, 0xd73f0800 | (1<<32)
-	qword _k_blrab, 0xd73f0c00 | (1<<32)
+	qword _k_pacia - _pauth2_tbl, 0xdac10000
+	qword _k_pacib - _pauth2_tbl, 0xdac10400
+	qword _k_pacda - _pauth2_tbl, 0xdac10800
+	qword _k_pacdb - _pauth2_tbl, 0xdac10c00
+	qword _k_autia - _pauth2_tbl, 0xdac11000
+	qword _k_autib - _pauth2_tbl, 0xdac11400
+	qword _k_autda - _pauth2_tbl, 0xdac11800
+	qword _k_autdb - _pauth2_tbl, 0xdac11c00
+	qword _k_braa - _pauth2_tbl,  0xd71f0800 | (1<<32)
+	qword _k_brab - _pauth2_tbl,  0xd71f0c00 | (1<<32)
+	qword _k_blraa - _pauth2_tbl, 0xd73f0800 | (1<<32)
+	qword _k_blrab - _pauth2_tbl, 0xd73f0c00 | (1<<32)
 	qword 0, 0
 
 _movw_tbl:
-	qword _k_movn, 0
-	qword _k_movz, 2
-	qword _k_movk, 3
+	qword _k_movn - _movw_tbl, 0
+	qword _k_movz - _movw_tbl, 2
+	qword _k_movk - _movw_tbl, 3
 	qword 0, 0
 
 _addsub_tbl:
-	qword _k_add,  (0<<16)|(0<<8)|0
-	qword _k_adds, (0<<16)|(1<<8)|0
-	qword _k_sub,  (1<<16)|(0<<8)|0
-	qword _k_subs, (1<<16)|(1<<8)|0
-	qword _k_cmp,  (1<<16)|(1<<8)|1
-	qword _k_cmn,  (0<<16)|(1<<8)|1
+	qword _k_add - _addsub_tbl,  (0<<16)|(0<<8)|0
+	qword _k_adds - _addsub_tbl, (0<<16)|(1<<8)|0
+	qword _k_sub - _addsub_tbl,  (1<<16)|(0<<8)|0
+	qword _k_subs - _addsub_tbl, (1<<16)|(1<<8)|0
+	qword _k_cmp - _addsub_tbl,  (1<<16)|(1<<8)|1
+	qword _k_cmn - _addsub_tbl,  (0<<16)|(1<<8)|1
 	qword 0, 0
 
 _adcsbc_tbl:
-	qword _k_adc,  0x1a000000
-	qword _k_adcs, 0x3a000000
-	qword _k_sbc,  0x5a000000
-	qword _k_sbcs, 0x7a000000
+	qword _k_adc - _adcsbc_tbl,  0x1a000000
+	qword _k_adcs - _adcsbc_tbl, 0x3a000000
+	qword _k_sbc - _adcsbc_tbl,  0x5a000000
+	qword _k_sbcs - _adcsbc_tbl, 0x7a000000
 	qword 0, 0
 
 _shift_tbl:
-	qword _k_lsl, 0
-	qword _k_lsr, 1
-	qword _k_asr, 2
-	qword _k_ror, 3
+	qword _k_lsl - _shift_tbl, 0
+	qword _k_lsr - _shift_tbl, 1
+	qword _k_asr - _shift_tbl, 2
+	qword _k_ror - _shift_tbl, 3
 	qword 0, 0
 
 // 3-reg DP2 / mul / mulh / mull / crc32 / pacga: base_op | (form << 32)
 // form: 0=same zr_gp + sf<<31, 1=(X,X,X), 2=(X,W,W), 3=(W,W,W), 4=(W,W,X), 5=pacga
 _dp3_tbl:
-	qword _k_lslv,    0x1ac02000 | (0<<32)
-	qword _k_lsrv,    0x1ac02400 | (0<<32)
-	qword _k_asrv,    0x1ac02800 | (0<<32)
-	qword _k_rorv,    0x1ac02c00 | (0<<32)
-	qword _k_udiv,    0x1ac00800 | (0<<32)
-	qword _k_sdiv,    0x1ac00c00 | (0<<32)
-	qword _k_mul,     0x1b007c00 | (0<<32)
-	qword _k_mneg,    0x1b00fc00 | (0<<32)
-	qword _k_umulh,   0x9bc07c00 | (1<<32)
-	qword _k_smulh,   0x9b407c00 | (1<<32)
-	qword _k_smull,   0x9b207c00 | (2<<32)
-	qword _k_umull,   0x9ba07c00 | (2<<32)
-	qword _k_smnegl,  0x9b20fc00 | (2<<32)
-	qword _k_umnegl,  0x9ba0fc00 | (2<<32)
-	qword _k_crc32b,  0x1ac04000 | (3<<32)
-	qword _k_crc32h,  0x1ac04400 | (3<<32)
-	qword _k_crc32w,  0x1ac04800 | (3<<32)
-	qword _k_crc32cb, 0x1ac05000 | (3<<32)
-	qword _k_crc32ch, 0x1ac05400 | (3<<32)
-	qword _k_crc32cw, 0x1ac05800 | (3<<32)
-	qword _k_crc32x,  0x9ac04c00 | (4<<32)
-	qword _k_crc32cx, 0x9ac05c00 | (4<<32)
-	qword _k_pacga,   0x9ac03000 | (5<<32)
+	qword _k_lslv - _dp3_tbl,    0x1ac02000 | (0<<32)
+	qword _k_lsrv - _dp3_tbl,    0x1ac02400 | (0<<32)
+	qword _k_asrv - _dp3_tbl,    0x1ac02800 | (0<<32)
+	qword _k_rorv - _dp3_tbl,    0x1ac02c00 | (0<<32)
+	qword _k_udiv - _dp3_tbl,    0x1ac00800 | (0<<32)
+	qword _k_sdiv - _dp3_tbl,    0x1ac00c00 | (0<<32)
+	qword _k_mul - _dp3_tbl,     0x1b007c00 | (0<<32)
+	qword _k_mneg - _dp3_tbl,    0x1b00fc00 | (0<<32)
+	qword _k_umulh - _dp3_tbl,   0x9bc07c00 | (1<<32)
+	qword _k_smulh - _dp3_tbl,   0x9b407c00 | (1<<32)
+	qword _k_smull - _dp3_tbl,   0x9b207c00 | (2<<32)
+	qword _k_umull - _dp3_tbl,   0x9ba07c00 | (2<<32)
+	qword _k_smnegl - _dp3_tbl,  0x9b20fc00 | (2<<32)
+	qword _k_umnegl - _dp3_tbl,  0x9ba0fc00 | (2<<32)
+	qword _k_crc32b - _dp3_tbl,  0x1ac04000 | (3<<32)
+	qword _k_crc32h - _dp3_tbl,  0x1ac04400 | (3<<32)
+	qword _k_crc32w - _dp3_tbl,  0x1ac04800 | (3<<32)
+	qword _k_crc32cb - _dp3_tbl, 0x1ac05000 | (3<<32)
+	qword _k_crc32ch - _dp3_tbl, 0x1ac05400 | (3<<32)
+	qword _k_crc32cw - _dp3_tbl, 0x1ac05800 | (3<<32)
+	qword _k_crc32x - _dp3_tbl,  0x9ac04c00 | (4<<32)
+	qword _k_crc32cx - _dp3_tbl, 0x9ac05c00 | (4<<32)
+	qword _k_pacga - _dp3_tbl,   0x9ac03000 | (5<<32)
 	qword 0, 0
 
 _madd4_tbl:
-	qword _k_madd,   0x1b000000 | (0<<32)
-	qword _k_msub,   0x1b008000 | (0<<32)
-	qword _k_smaddl, 0x9b200000 | (1<<32)
-	qword _k_smsubl, 0x9b208000 | (1<<32)
-	qword _k_umaddl, 0x9ba00000 | (1<<32)
-	qword _k_umsubl, 0x9ba08000 | (1<<32)
+	qword _k_madd - _madd4_tbl,   0x1b000000 | (0<<32)
+	qword _k_msub - _madd4_tbl,   0x1b008000 | (0<<32)
+	qword _k_smaddl - _madd4_tbl, 0x9b200000 | (1<<32)
+	qword _k_smsubl - _madd4_tbl, 0x9b208000 | (1<<32)
+	qword _k_umaddl - _madd4_tbl, 0x9ba00000 | (1<<32)
+	qword _k_umsubl - _madd4_tbl, 0x9ba08000 | (1<<32)
 	qword 0, 0
 
 _dp1_tbl:
-	qword _k_rbit,  0
-	qword _k_rev16, 1
-	qword _k_rev32, 2 | (1<<8)
-	qword _k_rev,   2 | (2<<8)
-	qword _k_clz,   4
-	qword _k_cls,   5
+	qword _k_rbit - _dp1_tbl,  0
+	qword _k_rev16 - _dp1_tbl, 1
+	qword _k_rev32 - _dp1_tbl, 2 | (1<<8)
+	qword _k_rev - _dp1_tbl,   2 | (2<<8)
+	qword _k_clz - _dp1_tbl,   4
+	qword _k_cls - _dp1_tbl,   5
 	qword 0, 0
 
 _ext2_tbl:
-	qword _k_sxtb, (0<<8)|7
-	qword _k_sxth, (0<<8)|15
-	qword _k_sxtw, (0<<8)|31
-	qword _k_uxtb, (2<<8)|7
-	qword _k_uxth, (2<<8)|15
+	qword _k_sxtb - _ext2_tbl, (0<<8)|7
+	qword _k_sxth - _ext2_tbl, (0<<8)|15
+	qword _k_sxtw - _ext2_tbl, (0<<8)|31
+	qword _k_uxtb - _ext2_tbl, (2<<8)|7
+	qword _k_uxth - _ext2_tbl, (2<<8)|15
 	qword 0, 0
 
 _csel_tbl:
-	qword _k_cset,  0x1a9f07e0 | (0<<32)
-	qword _k_csetm, 0x5a9f03e0 | (0<<32)
-	qword _k_cinc,  0x1a800400 | (1<<32)
-	qword _k_cinv,  0x5a800000 | (1<<32)
-	qword _k_cneg,  0x5a800400 | (1<<32)
-	qword _k_csel,  0x1a800000 | (2<<32)
-	qword _k_csinc, 0x1a800400 | (2<<32)
-	qword _k_csinv, 0x5a800000 | (2<<32)
-	qword _k_csneg, 0x5a800400 | (2<<32)
+	qword _k_cset - _csel_tbl,  0x1a9f07e0 | (0<<32)
+	qword _k_csetm - _csel_tbl, 0x5a9f03e0 | (0<<32)
+	qword _k_cinc - _csel_tbl,  0x1a800400 | (1<<32)
+	qword _k_cinv - _csel_tbl,  0x5a800000 | (1<<32)
+	qword _k_cneg - _csel_tbl,  0x5a800400 | (1<<32)
+	qword _k_csel - _csel_tbl,  0x1a800000 | (2<<32)
+	qword _k_csinc - _csel_tbl, 0x1a800400 | (2<<32)
+	qword _k_csinv - _csel_tbl, 0x5a800000 | (2<<32)
+	qword _k_csneg - _csel_tbl, 0x5a800400 | (2<<32)
 	qword 0, 0
 
 _pair_tbl:
-	qword _k_ldp,   (0<<8)|1
-	qword _k_stp,   (0<<8)|0
-	qword _k_ldpsw, (2<<8)|1
-	qword _k_ldnp,  (1<<8)|1
-	qword _k_stnp,  (1<<8)|0
+	qword _k_ldp - _pair_tbl,   (0<<8)|1
+	qword _k_stp - _pair_tbl,   (0<<8)|0
+	qword _k_ldpsw - _pair_tbl, (2<<8)|1
+	qword _k_ldnp - _pair_tbl,  (1<<8)|1
+	qword _k_stnp - _pair_tbl,  (1<<8)|0
 	qword 0, 0
 
 _stxr_tbl:
-	qword _k_stxr,   (0<<8)|9
-	qword _k_stlxr,  (1<<8)|9
-	qword _k_stxrb,  (0<<8)|0
-	qword _k_stxrh,  (0<<8)|1
-	qword _k_stlxrb, (1<<8)|0
-	qword _k_stlxrh, (1<<8)|1
+	qword _k_stxr - _stxr_tbl,   (0<<8)|9
+	qword _k_stlxr - _stxr_tbl,  (1<<8)|9
+	qword _k_stxrb - _stxr_tbl,  (0<<8)|0
+	qword _k_stxrh - _stxr_tbl,  (0<<8)|1
+	qword _k_stlxrb - _stxr_tbl, (1<<8)|0
+	qword _k_stlxrh - _stxr_tbl, (1<<8)|1
 	qword 0, 0
 
 _ex2_tbl:
-	qword _k_ldxr,   0x085f7c00 | (9<<32)
-	qword _k_ldaxr,  0x085ffc00 | (9<<32)
-	qword _k_ldar,   0x08dffc00 | (9<<32)
-	qword _k_stlr,   0x089ffc00 | (9<<32)
-	qword _k_ldxrb,  0x085f7c00 | (0<<32)
-	qword _k_ldxrh,  0x085f7c00 | (1<<32)
-	qword _k_ldaxrb, 0x085ffc00 | (0<<32)
-	qword _k_ldaxrh, 0x085ffc00 | (1<<32)
-	qword _k_ldarb,  0x08dffc00 | (0<<32)
-	qword _k_ldarh,  0x08dffc00 | (1<<32)
-	qword _k_stlrb,  0x089ffc00 | (0<<32)
-	qword _k_stlrh,  0x089ffc00 | (1<<32)
-	qword _k_ldapr,  0x38bfc000 | (9<<32)
-	qword _k_ldaprb, 0x38bfc000 | (0<<32)
-	qword _k_ldaprh, 0x38bfc000 | (1<<32)
+	qword _k_ldxr - _ex2_tbl,   0x085f7c00 | (9<<32)
+	qword _k_ldaxr - _ex2_tbl,  0x085ffc00 | (9<<32)
+	qword _k_ldar - _ex2_tbl,   0x08dffc00 | (9<<32)
+	qword _k_stlr - _ex2_tbl,   0x089ffc00 | (9<<32)
+	qword _k_ldxrb - _ex2_tbl,  0x085f7c00 | (0<<32)
+	qword _k_ldxrh - _ex2_tbl,  0x085f7c00 | (1<<32)
+	qword _k_ldaxrb - _ex2_tbl, 0x085ffc00 | (0<<32)
+	qword _k_ldaxrh - _ex2_tbl, 0x085ffc00 | (1<<32)
+	qword _k_ldarb - _ex2_tbl,  0x08dffc00 | (0<<32)
+	qword _k_ldarh - _ex2_tbl,  0x08dffc00 | (1<<32)
+	qword _k_stlrb - _ex2_tbl,  0x089ffc00 | (0<<32)
+	qword _k_stlrh - _ex2_tbl,  0x089ffc00 | (1<<32)
+	qword _k_ldapr - _ex2_tbl,  0x38bfc000 | (9<<32)
+	qword _k_ldaprb - _ex2_tbl, 0x38bfc000 | (0<<32)
+	qword _k_ldaprh - _ex2_tbl, 0x38bfc000 | (1<<32)
 	qword 0, 0
 
 _exc_tbl:
-	qword _k_svc,   0xd4000001
-	qword _k_hvc,   0xd4000002
-	qword _k_smc,   0xd4000003
-	qword _k_brk,   0xd4200000
-	qword _k_hlt,   0xd4400000
-	qword _k_dcps1, 0xd4a00001
-	qword _k_dcps2, 0xd4a00002
-	qword _k_dcps3, 0xd4a00003
+	qword _k_svc - _exc_tbl,   0xd4000001
+	qword _k_hvc - _exc_tbl,   0xd4000002
+	qword _k_smc - _exc_tbl,   0xd4000003
+	qword _k_brk - _exc_tbl,   0xd4200000
+	qword _k_hlt - _exc_tbl,   0xd4400000
+	qword _k_dcps1 - _exc_tbl, 0xd4a00001
+	qword _k_dcps2 - _exc_tbl, 0xd4a00002
+	qword _k_dcps3 - _exc_tbl, 0xd4a00003
 	qword 0, 0
 
 _log_tbl:
-	qword _k_and,  0 | (0<<8)
-	qword _k_bic,  0 | (1<<8)
-	qword _k_orr,  1 | (0<<8)
-	qword _k_orn,  1 | (1<<8)
-	qword _k_eor,  2 | (0<<8)
-	qword _k_eon,  2 | (1<<8)
-	qword _k_ands, 3 | (0<<8)
-	qword _k_bics, 3 | (1<<8)
-	qword _k_tst,  3 | (2<<8)
+	qword _k_and - _log_tbl,  0 | (0<<8)
+	qword _k_bic - _log_tbl,  0 | (1<<8)
+	qword _k_orr - _log_tbl,  1 | (0<<8)
+	qword _k_orn - _log_tbl,  1 | (1<<8)
+	qword _k_eor - _log_tbl,  2 | (0<<8)
+	qword _k_eon - _log_tbl,  2 | (1<<8)
+	qword _k_ands - _log_tbl, 3 | (0<<8)
+	qword _k_bics - _log_tbl, 3 | (1<<8)
+	qword _k_tst - _log_tbl,  3 | (2<<8)
 	qword 0, 0
 
 // sz | (opc << 8) | (unsc << 16)
 _ls_tbl:
-	qword _k_strb,   0 | (0<<8) | (0<<16)
-	qword _k_ldrb,   0 | (1<<8) | (0<<16)
-	qword _k_ldrsb,  0 | (9<<8) | (0<<16)
-	qword _k_strh,   1 | (0<<8) | (0<<16)
-	qword _k_ldrh,   1 | (1<<8) | (0<<16)
-	qword _k_ldrsh,  1 | (9<<8) | (0<<16)
-	qword _k_str,    9 | (0<<8) | (0<<16)
-	qword _k_ldr,    9 | (1<<8) | (0<<16)
-	qword _k_ldrsw,  2 | (2<<8) | (0<<16)
-	qword _k_sturb,  0 | (0<<8) | (1<<16)
-	qword _k_ldurb,  0 | (1<<8) | (1<<16)
-	qword _k_ldursb, 0 | (9<<8) | (1<<16)
-	qword _k_sturh,  1 | (0<<8) | (1<<16)
-	qword _k_ldurh,  1 | (1<<8) | (1<<16)
-	qword _k_ldursh, 1 | (9<<8) | (1<<16)
-	qword _k_stur,   9 | (0<<8) | (1<<16)
-	qword _k_ldur,   9 | (1<<8) | (1<<16)
-	qword _k_ldursw, 2 | (2<<8) | (1<<16)
-	qword _k_sttrb,  0 | (0<<8) | (2<<16)
-	qword _k_ldtrb,  0 | (1<<8) | (2<<16)
-	qword _k_ldtrsb, 0 | (9<<8) | (2<<16)
-	qword _k_sttrh,  1 | (0<<8) | (2<<16)
-	qword _k_ldtrh,  1 | (1<<8) | (2<<16)
-	qword _k_ldtrsh, 1 | (9<<8) | (2<<16)
-	qword _k_sttr,   9 | (0<<8) | (2<<16)
-	qword _k_ldtr,   9 | (1<<8) | (2<<16)
-	qword _k_ldtrsw, 2 | (2<<8) | (2<<16)
+	qword _k_strb - _ls_tbl,   0 | (0<<8) | (0<<16)
+	qword _k_ldrb - _ls_tbl,   0 | (1<<8) | (0<<16)
+	qword _k_ldrsb - _ls_tbl,  0 | (9<<8) | (0<<16)
+	qword _k_strh - _ls_tbl,   1 | (0<<8) | (0<<16)
+	qword _k_ldrh - _ls_tbl,   1 | (1<<8) | (0<<16)
+	qword _k_ldrsh - _ls_tbl,  1 | (9<<8) | (0<<16)
+	qword _k_str - _ls_tbl,    9 | (0<<8) | (0<<16)
+	qword _k_ldr - _ls_tbl,    9 | (1<<8) | (0<<16)
+	qword _k_ldrsw - _ls_tbl,  2 | (2<<8) | (0<<16)
+	qword _k_sturb - _ls_tbl,  0 | (0<<8) | (1<<16)
+	qword _k_ldurb - _ls_tbl,  0 | (1<<8) | (1<<16)
+	qword _k_ldursb - _ls_tbl, 0 | (9<<8) | (1<<16)
+	qword _k_sturh - _ls_tbl,  1 | (0<<8) | (1<<16)
+	qword _k_ldurh - _ls_tbl,  1 | (1<<8) | (1<<16)
+	qword _k_ldursh - _ls_tbl, 1 | (9<<8) | (1<<16)
+	qword _k_stur - _ls_tbl,   9 | (0<<8) | (1<<16)
+	qword _k_ldur - _ls_tbl,   9 | (1<<8) | (1<<16)
+	qword _k_ldursw - _ls_tbl, 2 | (2<<8) | (1<<16)
+	qword _k_sttrb - _ls_tbl,  0 | (0<<8) | (2<<16)
+	qword _k_ldtrb - _ls_tbl,  0 | (1<<8) | (2<<16)
+	qword _k_ldtrsb - _ls_tbl, 0 | (9<<8) | (2<<16)
+	qword _k_sttrh - _ls_tbl,  1 | (0<<8) | (2<<16)
+	qword _k_ldtrh - _ls_tbl,  1 | (1<<8) | (2<<16)
+	qword _k_ldtrsh - _ls_tbl, 1 | (9<<8) | (2<<16)
+	qword _k_sttr - _ls_tbl,   9 | (0<<8) | (2<<16)
+	qword _k_ldtr - _ls_tbl,   9 | (1<<8) | (2<<16)
+	qword _k_ldtrsw - _ls_tbl, 2 | (2<<8) | (2<<16)
 	qword 0, 0
 
 _bf_tbl:
-	qword _k_sbfm,  (0<<8)|0
-	qword _k_bfm,   (0<<8)|1
-	qword _k_ubfm,  (0<<8)|2
-	qword _k_sbfx,  (1<<8)|0
-	qword _k_bfxil, (1<<8)|1
-	qword _k_ubfx,  (1<<8)|2
-	qword _k_sbfiz, (2<<8)|0
-	qword _k_bfi,   (2<<8)|1
-	qword _k_ubfiz, (2<<8)|2
+	qword _k_sbfm - _bf_tbl,  (0<<8)|0
+	qword _k_bfm - _bf_tbl,   (0<<8)|1
+	qword _k_ubfm - _bf_tbl,  (0<<8)|2
+	qword _k_sbfx - _bf_tbl,  (1<<8)|0
+	qword _k_bfxil - _bf_tbl, (1<<8)|1
+	qword _k_ubfx - _bf_tbl,  (1<<8)|2
+	qword _k_sbfiz - _bf_tbl, (2<<8)|0
+	qword _k_bfi - _bf_tbl,   (2<<8)|1
+	qword _k_ubfiz - _bf_tbl, (2<<8)|2
 	qword 0, 0
 
 align 8
 a64_sysop_tbl:
-	qword .k_ic,   .so_ialluis,    0xd508711f, 0
-	qword .k_ic,   .so_iallu,      0xd508751f, 0
-	qword .k_ic,   .so_ivau,       0xd50b7520, 1
-	qword .k_dc,   .so_zva,        0xd50b7420, 1
-	qword .k_dc,   .so_ivac,       0xd5087620, 1
-	qword .k_dc,   .so_isw,        0xd5087640, 1
-	qword .k_dc,   .so_cvac,       0xd50b7a20, 1
-	qword .k_dc,   .so_csw,        0xd5087a40, 1
-	qword .k_dc,   .so_cvau,       0xd50b7b20, 1
-	qword .k_dc,   .so_civac,      0xd50b7e20, 1
-	qword .k_dc,   .so_cisw,       0xd5087e40, 1
-	qword .k_tlbi, .so_vmalle1,    0xd508871f, 0
-	qword .k_tlbi, .so_vmalle1is,  0xd508831f, 0
-	qword .k_tlbi, .so_vmalle1os,  0xd508811f, 0
-	qword .k_tlbi, .so_alle1,      0xd50c879f, 0
-	qword .k_tlbi, .so_alle1is,    0xd50c839f, 0
-	qword .k_tlbi, .so_alle2,      0xd50c871f, 0
-	qword .k_tlbi, .so_alle2is,    0xd50c831f, 0
-	qword .k_tlbi, .so_alle3,      0xd50e871f, 0
-	qword .k_tlbi, .so_alle3is,    0xd50e831f, 0
-	qword .k_tlbi, .so_vmalls12e1,   0xd50c87df, 0
-	qword .k_tlbi, .so_vmalls12e1is, 0xd50c83df, 0
-	qword .k_tlbi, .so_vae1,       0xd5088720, 1
-	qword .k_tlbi, .so_vae1is,     0xd5088320, 1
-	qword .k_tlbi, .so_aside1,     0xd5088740, 1
-	qword .k_tlbi, .so_aside1is,   0xd5088340, 1
-	qword .k_tlbi, .so_vaae1,      0xd5088760, 1
-	qword .k_tlbi, .so_vaae1is,    0xd5088360, 1
-	qword .k_tlbi, .so_vale1,      0xd50887a0, 1
-	qword .k_tlbi, .so_vale1is,    0xd50883a0, 1
-	qword .k_tlbi, .so_vaale1,     0xd50887e0, 1
-	qword .k_tlbi, .so_vaale1is,   0xd50883e0, 1
-	qword .k_tlbi, .so_vae2,       0xd50c8720, 1
-	qword .k_tlbi, .so_vae2is,     0xd50c8320, 1
-	qword .k_tlbi, .so_vale2,      0xd50c87a0, 1
-	qword .k_tlbi, .so_vale2is,    0xd50c83a0, 1
-	qword .k_tlbi, .so_vae3,       0xd50e8720, 1
-	qword .k_tlbi, .so_vae3is,     0xd50e8320, 1
-	qword .k_tlbi, .so_vale3,      0xd50e87a0, 1
-	qword .k_tlbi, .so_vale3is,    0xd50e83a0, 1
-	qword .k_tlbi, .so_ipas2e1,    0xd50c8420, 1
-	qword .k_tlbi, .so_ipas2e1is,  0xd50c8020, 1
-	qword .k_tlbi, .so_ipas2le1,   0xd50c84a0, 1
-	qword .k_tlbi, .so_ipas2le1is, 0xd50c80a0, 1
-	qword .k_at,   .so_s1e1r,      0xd5087800, 1
-	qword .k_at,   .so_s1e1w,      0xd5087820, 1
-	qword .k_at,   .so_s1e0r,      0xd5087840, 1
-	qword .k_at,   .so_s1e0w,      0xd5087860, 1
-	qword .k_at,   .so_s1e2r,      0xd50c7800, 1
-	qword .k_at,   .so_s1e2w,      0xd50c7820, 1
-	qword .k_at,   .so_s12e1r,     0xd50c7880, 1
-	qword .k_at,   .so_s12e1w,     0xd50c78a0, 1
-	qword .k_at,   .so_s12e0r,     0xd50c78c0, 1
-	qword .k_at,   .so_s12e0w,     0xd50c78e0, 1
-	qword .k_at,   .so_s1e3r,      0xd50e7800, 1
-	qword .k_at,   .so_s1e3w,      0xd50e7820, 1
+	qword .k_ic - a64_sysop_tbl,   .so_ialluis - a64_sysop_tbl,    0xd508711f, 0
+	qword .k_ic - a64_sysop_tbl,   .so_iallu - a64_sysop_tbl,      0xd508751f, 0
+	qword .k_ic - a64_sysop_tbl,   .so_ivau - a64_sysop_tbl,       0xd50b7520, 1
+	qword .k_dc - a64_sysop_tbl,   .so_zva - a64_sysop_tbl,        0xd50b7420, 1
+	qword .k_dc - a64_sysop_tbl,   .so_ivac - a64_sysop_tbl,       0xd5087620, 1
+	qword .k_dc - a64_sysop_tbl,   .so_isw - a64_sysop_tbl,        0xd5087640, 1
+	qword .k_dc - a64_sysop_tbl,   .so_cvac - a64_sysop_tbl,       0xd50b7a20, 1
+	qword .k_dc - a64_sysop_tbl,   .so_csw - a64_sysop_tbl,        0xd5087a40, 1
+	qword .k_dc - a64_sysop_tbl,   .so_cvau - a64_sysop_tbl,       0xd50b7b20, 1
+	qword .k_dc - a64_sysop_tbl,   .so_civac - a64_sysop_tbl,      0xd50b7e20, 1
+	qword .k_dc - a64_sysop_tbl,   .so_cisw - a64_sysop_tbl,       0xd5087e40, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vmalle1 - a64_sysop_tbl,    0xd508871f, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_vmalle1is - a64_sysop_tbl,  0xd508831f, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_vmalle1os - a64_sysop_tbl,  0xd508811f, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_alle1 - a64_sysop_tbl,      0xd50c879f, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_alle1is - a64_sysop_tbl,    0xd50c839f, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_alle2 - a64_sysop_tbl,      0xd50c871f, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_alle2is - a64_sysop_tbl,    0xd50c831f, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_alle3 - a64_sysop_tbl,      0xd50e871f, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_alle3is - a64_sysop_tbl,    0xd50e831f, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_vmalls12e1 - a64_sysop_tbl,   0xd50c87df, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_vmalls12e1is - a64_sysop_tbl, 0xd50c83df, 0
+	qword .k_tlbi - a64_sysop_tbl, .so_vae1 - a64_sysop_tbl,       0xd5088720, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vae1is - a64_sysop_tbl,     0xd5088320, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_aside1 - a64_sysop_tbl,     0xd5088740, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_aside1is - a64_sysop_tbl,   0xd5088340, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vaae1 - a64_sysop_tbl,      0xd5088760, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vaae1is - a64_sysop_tbl,    0xd5088360, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vale1 - a64_sysop_tbl,      0xd50887a0, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vale1is - a64_sysop_tbl,    0xd50883a0, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vaale1 - a64_sysop_tbl,     0xd50887e0, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vaale1is - a64_sysop_tbl,   0xd50883e0, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vae2 - a64_sysop_tbl,       0xd50c8720, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vae2is - a64_sysop_tbl,     0xd50c8320, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vale2 - a64_sysop_tbl,      0xd50c87a0, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vale2is - a64_sysop_tbl,    0xd50c83a0, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vae3 - a64_sysop_tbl,       0xd50e8720, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vae3is - a64_sysop_tbl,     0xd50e8320, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vale3 - a64_sysop_tbl,      0xd50e87a0, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_vale3is - a64_sysop_tbl,    0xd50e83a0, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_ipas2e1 - a64_sysop_tbl,    0xd50c8420, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_ipas2e1is - a64_sysop_tbl,  0xd50c8020, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_ipas2le1 - a64_sysop_tbl,   0xd50c84a0, 1
+	qword .k_tlbi - a64_sysop_tbl, .so_ipas2le1is - a64_sysop_tbl, 0xd50c80a0, 1
+	qword .k_at - a64_sysop_tbl,   .so_s1e1r - a64_sysop_tbl,      0xd5087800, 1
+	qword .k_at - a64_sysop_tbl,   .so_s1e1w - a64_sysop_tbl,      0xd5087820, 1
+	qword .k_at - a64_sysop_tbl,   .so_s1e0r - a64_sysop_tbl,      0xd5087840, 1
+	qword .k_at - a64_sysop_tbl,   .so_s1e0w - a64_sysop_tbl,      0xd5087860, 1
+	qword .k_at - a64_sysop_tbl,   .so_s1e2r - a64_sysop_tbl,      0xd50c7800, 1
+	qword .k_at - a64_sysop_tbl,   .so_s1e2w - a64_sysop_tbl,      0xd50c7820, 1
+	qword .k_at - a64_sysop_tbl,   .so_s12e1r - a64_sysop_tbl,     0xd50c7880, 1
+	qword .k_at - a64_sysop_tbl,   .so_s12e1w - a64_sysop_tbl,     0xd50c78a0, 1
+	qword .k_at - a64_sysop_tbl,   .so_s12e0r - a64_sysop_tbl,     0xd50c78c0, 1
+	qword .k_at - a64_sysop_tbl,   .so_s12e0w - a64_sysop_tbl,     0xd50c78e0, 1
+	qword .k_at - a64_sysop_tbl,   .so_s1e3r - a64_sysop_tbl,      0xd50e7800, 1
+	qword .k_at - a64_sysop_tbl,   .so_s1e3w - a64_sysop_tbl,      0xd50e7820, 1
 	qword 0, 0, 0, 0
 .k_ic:      byte "ic", 0
 .k_dc:      byte "dc", 0

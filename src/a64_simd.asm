@@ -260,8 +260,8 @@ s_d:    byte "d", 0
 
 align 8
 t_arr_names:
-	qword s_8b, s_4h, s_2s, s_1d
-	qword s_16b, s_8h, s_4s, s_2d
+	qword s_8b - t_arr_names, s_4h - t_arr_names, s_2s - t_arr_names, s_1d - t_arr_names
+	qword s_16b - t_arr_names, s_8h - t_arr_names, s_4s - t_arr_names, s_2d - t_arr_names
 
 // Mnemonic strings
 m_ldr:    byte "ldr", 0
@@ -608,219 +608,219 @@ s_msl_sp: byte ", msl ", 0
 align 8
 // Bitwise 3-same table: {name, (u<<2)|sz}
 t_bw3:
-	qword m_and, 0, m_bic, 1, m_orr, 2, m_orn, 3
-	qword m_eor, 4, m_bsl, 5, m_bit, 6, m_bif, 7, 0, 0
+	qword m_and - t_bw3, 0, m_bic - t_bw3, 1, m_orr - t_bw3, 2, m_orn - t_bw3, 3
+	qword m_eor - t_bw3, 4, m_bsl - t_bw3, 5, m_bit - t_bw3, 6, m_bif - t_bw3, 7, 0, 0
 
 // Int 3-same table: {name, (sz_mask<<16) | (u<<8) | op5}
 // sz_mask bit i = 1 means sz=i is allowed (0=B, 1=H, 2=S, 3=D)
 t_i3:
-	qword m_shadd,   (0x7<<16)|(0<<8)|0x00
-	qword m_uhadd,   (0x7<<16)|(1<<8)|0x00
-	qword m_sqadd,   (0xf<<16)|(0<<8)|0x01
-	qword m_uqadd,   (0xf<<16)|(1<<8)|0x01
-	qword m_srhadd,  (0x7<<16)|(0<<8)|0x02
-	qword m_urhadd,  (0x7<<16)|(1<<8)|0x02
-	qword m_shsub,   (0x7<<16)|(0<<8)|0x04
-	qword m_uhsub,   (0x7<<16)|(1<<8)|0x04
-	qword m_sqsub,   (0xf<<16)|(0<<8)|0x05
-	qword m_uqsub,   (0xf<<16)|(1<<8)|0x05
-	qword m_cmgt,    (0xf<<16)|(0<<8)|0x06
-	qword m_cmhi,    (0xf<<16)|(1<<8)|0x06
-	qword m_cmge,    (0xf<<16)|(0<<8)|0x07
-	qword m_cmhs,    (0xf<<16)|(1<<8)|0x07
-	qword m_sshl,    (0xf<<16)|(0<<8)|0x08
-	qword m_ushl,    (0xf<<16)|(1<<8)|0x08
-	qword m_sqshl,   (0xf<<16)|(0<<8)|0x09
-	qword m_uqshl,   (0xf<<16)|(1<<8)|0x09
-	qword m_srshl,   (0xf<<16)|(0<<8)|0x0a
-	qword m_urshl,   (0xf<<16)|(1<<8)|0x0a
-	qword m_sqrshl,  (0xf<<16)|(0<<8)|0x0b
-	qword m_uqrshl,  (0xf<<16)|(1<<8)|0x0b
-	qword m_smax,    (0x7<<16)|(0<<8)|0x0c
-	qword m_umax,    (0x7<<16)|(1<<8)|0x0c
-	qword m_smin,    (0x7<<16)|(0<<8)|0x0d
-	qword m_umin,    (0x7<<16)|(1<<8)|0x0d
-	qword m_sabd,    (0x7<<16)|(0<<8)|0x0e
-	qword m_uabd,    (0x7<<16)|(1<<8)|0x0e
-	qword m_saba,    (0x7<<16)|(0<<8)|0x0f
-	qword m_uaba,    (0x7<<16)|(1<<8)|0x0f
-	qword m_add,     (0xf<<16)|(0<<8)|0x10
-	qword m_sub,     (0xf<<16)|(1<<8)|0x10
-	qword m_cmtst,   (0xf<<16)|(0<<8)|0x11
-	qword m_cmeq,    (0xf<<16)|(1<<8)|0x11
-	qword m_mla,     (0x7<<16)|(0<<8)|0x12
-	qword m_mls,     (0x7<<16)|(1<<8)|0x12
-	qword m_mul,     (0x7<<16)|(0<<8)|0x13
-	qword m_pmul,    (0x1<<16)|(1<<8)|0x13
-	qword m_smaxp,   (0x7<<16)|(0<<8)|0x14
-	qword m_umaxp,   (0x7<<16)|(1<<8)|0x14
-	qword m_sminp,   (0x7<<16)|(0<<8)|0x15
-	qword m_uminp,   (0x7<<16)|(1<<8)|0x15
-	qword m_sqdmulh, (0x6<<16)|(0<<8)|0x16
-	qword m_sqrdmulh,(0x6<<16)|(1<<8)|0x16
-	qword m_addp,    (0xf<<16)|(0<<8)|0x17
+	qword m_shadd - t_i3,   (0x7<<16)|(0<<8)|0x00
+	qword m_uhadd - t_i3,   (0x7<<16)|(1<<8)|0x00
+	qword m_sqadd - t_i3,   (0xf<<16)|(0<<8)|0x01
+	qword m_uqadd - t_i3,   (0xf<<16)|(1<<8)|0x01
+	qword m_srhadd - t_i3,  (0x7<<16)|(0<<8)|0x02
+	qword m_urhadd - t_i3,  (0x7<<16)|(1<<8)|0x02
+	qword m_shsub - t_i3,   (0x7<<16)|(0<<8)|0x04
+	qword m_uhsub - t_i3,   (0x7<<16)|(1<<8)|0x04
+	qword m_sqsub - t_i3,   (0xf<<16)|(0<<8)|0x05
+	qword m_uqsub - t_i3,   (0xf<<16)|(1<<8)|0x05
+	qword m_cmgt - t_i3,    (0xf<<16)|(0<<8)|0x06
+	qword m_cmhi - t_i3,    (0xf<<16)|(1<<8)|0x06
+	qword m_cmge - t_i3,    (0xf<<16)|(0<<8)|0x07
+	qword m_cmhs - t_i3,    (0xf<<16)|(1<<8)|0x07
+	qword m_sshl - t_i3,    (0xf<<16)|(0<<8)|0x08
+	qword m_ushl - t_i3,    (0xf<<16)|(1<<8)|0x08
+	qword m_sqshl - t_i3,   (0xf<<16)|(0<<8)|0x09
+	qword m_uqshl - t_i3,   (0xf<<16)|(1<<8)|0x09
+	qword m_srshl - t_i3,   (0xf<<16)|(0<<8)|0x0a
+	qword m_urshl - t_i3,   (0xf<<16)|(1<<8)|0x0a
+	qword m_sqrshl - t_i3,  (0xf<<16)|(0<<8)|0x0b
+	qword m_uqrshl - t_i3,  (0xf<<16)|(1<<8)|0x0b
+	qword m_smax - t_i3,    (0x7<<16)|(0<<8)|0x0c
+	qword m_umax - t_i3,    (0x7<<16)|(1<<8)|0x0c
+	qword m_smin - t_i3,    (0x7<<16)|(0<<8)|0x0d
+	qword m_umin - t_i3,    (0x7<<16)|(1<<8)|0x0d
+	qword m_sabd - t_i3,    (0x7<<16)|(0<<8)|0x0e
+	qword m_uabd - t_i3,    (0x7<<16)|(1<<8)|0x0e
+	qword m_saba - t_i3,    (0x7<<16)|(0<<8)|0x0f
+	qword m_uaba - t_i3,    (0x7<<16)|(1<<8)|0x0f
+	qword m_add - t_i3,     (0xf<<16)|(0<<8)|0x10
+	qword m_sub - t_i3,     (0xf<<16)|(1<<8)|0x10
+	qword m_cmtst - t_i3,   (0xf<<16)|(0<<8)|0x11
+	qword m_cmeq - t_i3,    (0xf<<16)|(1<<8)|0x11
+	qword m_mla - t_i3,     (0x7<<16)|(0<<8)|0x12
+	qword m_mls - t_i3,     (0x7<<16)|(1<<8)|0x12
+	qword m_mul - t_i3,     (0x7<<16)|(0<<8)|0x13
+	qword m_pmul - t_i3,    (0x1<<16)|(1<<8)|0x13
+	qword m_smaxp - t_i3,   (0x7<<16)|(0<<8)|0x14
+	qword m_umaxp - t_i3,   (0x7<<16)|(1<<8)|0x14
+	qword m_sminp - t_i3,   (0x7<<16)|(0<<8)|0x15
+	qword m_uminp - t_i3,   (0x7<<16)|(1<<8)|0x15
+	qword m_sqdmulh - t_i3, (0x6<<16)|(0<<8)|0x16
+	qword m_sqrdmulh - t_i3,(0x6<<16)|(1<<8)|0x16
+	qword m_addp - t_i3,    (0xf<<16)|(0<<8)|0x17
 	qword 0, 0
 
 // FP 3-same table: {name, (u<<16) | (sz_hi<<8) | op5}
 t_f3:
-	qword m_fmaxnm,  (0<<16)|(0<<8)|0x18
-	qword m_fminnm,  (0<<16)|(1<<8)|0x18
-	qword m_fmaxnmp, (1<<16)|(0<<8)|0x18
-	qword m_fminnmp, (1<<16)|(1<<8)|0x18
-	qword m_fmla,    (0<<16)|(0<<8)|0x19
-	qword m_fmls,    (0<<16)|(1<<8)|0x19
-	qword m_fadd,    (0<<16)|(0<<8)|0x1a
-	qword m_fsub,    (0<<16)|(1<<8)|0x1a
-	qword m_faddp,   (1<<16)|(0<<8)|0x1a
-	qword m_fabd,    (1<<16)|(1<<8)|0x1a
-	qword m_fmulx,   (0<<16)|(0<<8)|0x1b
-	qword m_fmul,    (1<<16)|(0<<8)|0x1b
-	qword m_fcmeq,   (0<<16)|(0<<8)|0x1c
-	qword m_fcmge,   (1<<16)|(0<<8)|0x1c
-	qword m_fcmgt,   (1<<16)|(1<<8)|0x1c
-	qword m_facge,   (1<<16)|(0<<8)|0x1d
-	qword m_facgt,   (1<<16)|(1<<8)|0x1d
-	qword m_fmax,    (0<<16)|(0<<8)|0x1e
-	qword m_fmin,    (0<<16)|(1<<8)|0x1e
-	qword m_fmaxp,   (1<<16)|(0<<8)|0x1e
-	qword m_fminp,   (1<<16)|(1<<8)|0x1e
-	qword m_frecps,  (0<<16)|(0<<8)|0x1f
-	qword m_frsqrts, (0<<16)|(1<<8)|0x1f
-	qword m_fdiv,    (1<<16)|(0<<8)|0x1f
+	qword m_fmaxnm - t_f3,  (0<<16)|(0<<8)|0x18
+	qword m_fminnm - t_f3,  (0<<16)|(1<<8)|0x18
+	qword m_fmaxnmp - t_f3, (1<<16)|(0<<8)|0x18
+	qword m_fminnmp - t_f3, (1<<16)|(1<<8)|0x18
+	qword m_fmla - t_f3,    (0<<16)|(0<<8)|0x19
+	qword m_fmls - t_f3,    (0<<16)|(1<<8)|0x19
+	qword m_fadd - t_f3,    (0<<16)|(0<<8)|0x1a
+	qword m_fsub - t_f3,    (0<<16)|(1<<8)|0x1a
+	qword m_faddp - t_f3,   (1<<16)|(0<<8)|0x1a
+	qword m_fabd - t_f3,    (1<<16)|(1<<8)|0x1a
+	qword m_fmulx - t_f3,   (0<<16)|(0<<8)|0x1b
+	qword m_fmul - t_f3,    (1<<16)|(0<<8)|0x1b
+	qword m_fcmeq - t_f3,   (0<<16)|(0<<8)|0x1c
+	qword m_fcmge - t_f3,   (1<<16)|(0<<8)|0x1c
+	qword m_fcmgt - t_f3,   (1<<16)|(1<<8)|0x1c
+	qword m_facge - t_f3,   (1<<16)|(0<<8)|0x1d
+	qword m_facgt - t_f3,   (1<<16)|(1<<8)|0x1d
+	qword m_fmax - t_f3,    (0<<16)|(0<<8)|0x1e
+	qword m_fmin - t_f3,    (0<<16)|(1<<8)|0x1e
+	qword m_fmaxp - t_f3,   (1<<16)|(0<<8)|0x1e
+	qword m_fminp - t_f3,   (1<<16)|(1<<8)|0x1e
+	qword m_frecps - t_f3,  (0<<16)|(0<<8)|0x1f
+	qword m_frsqrts - t_f3, (0<<16)|(1<<8)|0x1f
+	qword m_fdiv - t_f3,    (1<<16)|(0<<8)|0x1f
 	qword 0, 0
 
 // Permute table: {name, pop}
 t_perm:
-	qword m_uzp1, 1, m_trn1, 2, m_zip1, 3
-	qword m_uzp2, 5, m_trn2, 6, m_zip2, 7, 0, 0
+	qword m_uzp1 - t_perm, 1, m_trn1 - t_perm, 2, m_zip1 - t_perm, 3
+	qword m_uzp2 - t_perm, 5, m_trn2 - t_perm, 6, m_zip2 - t_perm, 7, 0, 0
 
 // Scalar FP 2-source table: {name, op4}
 t_sf2:
-	qword m_fmul, 0, m_fdiv, 1, m_fadd, 2, m_fsub, 3
-	qword m_fmax, 4, m_fmin, 5, m_fmaxnm, 6, m_fminnm, 7, m_fnmul, 8, 0, 0
+	qword m_fmul - t_sf2, 0, m_fdiv - t_sf2, 1, m_fadd - t_sf2, 2, m_fsub - t_sf2, 3
+	qword m_fmax - t_sf2, 4, m_fmin - t_sf2, 5, m_fmaxnm - t_sf2, 6, m_fminnm - t_sf2, 7, m_fnmul - t_sf2, 8, 0, 0
 
 // Scalar FP 1-source table: {name, opc}
 t_sf1:
-	qword m_fmov, 0, m_fabs, 1, m_fneg, 2, m_fsqrt, 3
-	qword m_frintn, 8, m_frintp, 9, m_frintm, 10, m_frintz, 11
-	qword m_frinta, 12, m_frintx, 14, m_frinti, 15
-	qword m_frint32z, 16, m_frint32x, 17, m_frint64z, 18, m_frint64x, 19, 0, 0
+	qword m_fmov - t_sf1, 0, m_fabs - t_sf1, 1, m_fneg - t_sf1, 2, m_fsqrt - t_sf1, 3
+	qword m_frintn - t_sf1, 8, m_frintp - t_sf1, 9, m_frintm - t_sf1, 10, m_frintz - t_sf1, 11
+	qword m_frinta - t_sf1, 12, m_frintx - t_sf1, 14, m_frinti - t_sf1, 15
+	qword m_frint32z - t_sf1, 16, m_frint32x - t_sf1, 17, m_frint64z - t_sf1, 18, m_frint64x - t_sf1, 19, 0, 0
 
 // Scalar FP->GP int conversion table: {name, (rmode<<3) | opc}
 t_f2i:
-	qword m_fcvtns, (0<<3)|0, m_fcvtnu, (0<<3)|1
-	qword m_fcvtps, (1<<3)|0, m_fcvtpu, (1<<3)|1
-	qword m_fcvtms, (2<<3)|0, m_fcvtmu, (2<<3)|1
-	qword m_fcvtzs, (3<<3)|0, m_fcvtzu, (3<<3)|1
-	qword m_fcvtas, (0<<3)|4, m_fcvtau, (0<<3)|5, 0, 0
+	qword m_fcvtns - t_f2i, (0<<3)|0, m_fcvtnu - t_f2i, (0<<3)|1
+	qword m_fcvtps - t_f2i, (1<<3)|0, m_fcvtpu - t_f2i, (1<<3)|1
+	qword m_fcvtms - t_f2i, (2<<3)|0, m_fcvtmu - t_f2i, (2<<3)|1
+	qword m_fcvtzs - t_f2i, (3<<3)|0, m_fcvtzu - t_f2i, (3<<3)|1
+	qword m_fcvtas - t_f2i, (0<<3)|4, m_fcvtau - t_f2i, (0<<3)|5, 0, 0
 
 // Scalar SIMD-register FP 2-reg misc table: {name, (u<<16) | (sz_hi<<8) | op5}
 t_scvt:
-	qword m_scvtf,   (0<<16)|(0<<8)|0x1d
-	qword m_ucvtf,   (1<<16)|(0<<8)|0x1d
-	qword m_fcvtns,  (0<<16)|(0<<8)|0x1a
-	qword m_fcvtnu,  (1<<16)|(0<<8)|0x1a
-	qword m_fcvtps,  (0<<16)|(1<<8)|0x1a
-	qword m_fcvtpu,  (1<<16)|(1<<8)|0x1a
-	qword m_fcvtms,  (0<<16)|(0<<8)|0x1b
-	qword m_fcvtmu,  (1<<16)|(0<<8)|0x1b
-	qword m_fcvtzs,  (0<<16)|(1<<8)|0x1b
-	qword m_fcvtzu,  (1<<16)|(1<<8)|0x1b
-	qword m_fcvtas,  (0<<16)|(0<<8)|0x1c
-	qword m_fcvtau,  (1<<16)|(0<<8)|0x1c
-	qword m_frecpe,  (0<<16)|(1<<8)|0x1d
-	qword m_frsqrte, (1<<16)|(1<<8)|0x1d
-	qword m_frecpx,  (0<<16)|(1<<8)|0x1f
+	qword m_scvtf - t_scvt,   (0<<16)|(0<<8)|0x1d
+	qword m_ucvtf - t_scvt,   (1<<16)|(0<<8)|0x1d
+	qword m_fcvtns - t_scvt,  (0<<16)|(0<<8)|0x1a
+	qword m_fcvtnu - t_scvt,  (1<<16)|(0<<8)|0x1a
+	qword m_fcvtps - t_scvt,  (0<<16)|(1<<8)|0x1a
+	qword m_fcvtpu - t_scvt,  (1<<16)|(1<<8)|0x1a
+	qword m_fcvtms - t_scvt,  (0<<16)|(0<<8)|0x1b
+	qword m_fcvtmu - t_scvt,  (1<<16)|(0<<8)|0x1b
+	qword m_fcvtzs - t_scvt,  (0<<16)|(1<<8)|0x1b
+	qword m_fcvtzu - t_scvt,  (1<<16)|(1<<8)|0x1b
+	qword m_fcvtas - t_scvt,  (0<<16)|(0<<8)|0x1c
+	qword m_fcvtau - t_scvt,  (1<<16)|(0<<8)|0x1c
+	qword m_frecpe - t_scvt,  (0<<16)|(1<<8)|0x1d
+	qword m_frsqrte - t_scvt, (1<<16)|(1<<8)|0x1d
+	qword m_frecpx - t_scvt,  (0<<16)|(1<<8)|0x1f
 	qword 0, 0
 
 // Scalar AdvSIMD 3-same integer table: {name, (sz_mask<<16) | (u<<8) | op5}
 t_si3:
-	qword m_sqadd,   (0xf<<16)|(0<<8)|0x01
-	qword m_uqadd,   (0xf<<16)|(1<<8)|0x01
-	qword m_sqsub,   (0xf<<16)|(0<<8)|0x05
-	qword m_uqsub,   (0xf<<16)|(1<<8)|0x05
-	qword m_cmgt,    (0x8<<16)|(0<<8)|0x06
-	qword m_cmhi,    (0x8<<16)|(1<<8)|0x06
-	qword m_cmge,    (0x8<<16)|(0<<8)|0x07
-	qword m_cmhs,    (0x8<<16)|(1<<8)|0x07
-	qword m_sshl,    (0x8<<16)|(0<<8)|0x08
-	qword m_ushl,    (0x8<<16)|(1<<8)|0x08
-	qword m_sqshl,   (0xf<<16)|(0<<8)|0x09
-	qword m_uqshl,   (0xf<<16)|(1<<8)|0x09
-	qword m_srshl,   (0x8<<16)|(0<<8)|0x0a
-	qword m_urshl,   (0x8<<16)|(1<<8)|0x0a
-	qword m_sqrshl,  (0xf<<16)|(0<<8)|0x0b
-	qword m_uqrshl,  (0xf<<16)|(1<<8)|0x0b
-	qword m_add,     (0x8<<16)|(0<<8)|0x10
-	qword m_sub,     (0x8<<16)|(1<<8)|0x10
-	qword m_cmtst,   (0x8<<16)|(0<<8)|0x11
-	qword m_cmeq,    (0x8<<16)|(1<<8)|0x11
-	qword m_sqdmulh, (0x6<<16)|(0<<8)|0x16
-	qword m_sqrdmulh,(0x6<<16)|(1<<8)|0x16
+	qword m_sqadd - t_si3,   (0xf<<16)|(0<<8)|0x01
+	qword m_uqadd - t_si3,   (0xf<<16)|(1<<8)|0x01
+	qword m_sqsub - t_si3,   (0xf<<16)|(0<<8)|0x05
+	qword m_uqsub - t_si3,   (0xf<<16)|(1<<8)|0x05
+	qword m_cmgt - t_si3,    (0x8<<16)|(0<<8)|0x06
+	qword m_cmhi - t_si3,    (0x8<<16)|(1<<8)|0x06
+	qword m_cmge - t_si3,    (0x8<<16)|(0<<8)|0x07
+	qword m_cmhs - t_si3,    (0x8<<16)|(1<<8)|0x07
+	qword m_sshl - t_si3,    (0x8<<16)|(0<<8)|0x08
+	qword m_ushl - t_si3,    (0x8<<16)|(1<<8)|0x08
+	qword m_sqshl - t_si3,   (0xf<<16)|(0<<8)|0x09
+	qword m_uqshl - t_si3,   (0xf<<16)|(1<<8)|0x09
+	qword m_srshl - t_si3,   (0x8<<16)|(0<<8)|0x0a
+	qword m_urshl - t_si3,   (0x8<<16)|(1<<8)|0x0a
+	qword m_sqrshl - t_si3,  (0xf<<16)|(0<<8)|0x0b
+	qword m_uqrshl - t_si3,  (0xf<<16)|(1<<8)|0x0b
+	qword m_add - t_si3,     (0x8<<16)|(0<<8)|0x10
+	qword m_sub - t_si3,     (0x8<<16)|(1<<8)|0x10
+	qword m_cmtst - t_si3,   (0x8<<16)|(0<<8)|0x11
+	qword m_cmeq - t_si3,    (0x8<<16)|(1<<8)|0x11
+	qword m_sqdmulh - t_si3, (0x6<<16)|(0<<8)|0x16
+	qword m_sqrdmulh - t_si3,(0x6<<16)|(1<<8)|0x16
 	qword 0, 0
 
 // Scalar AdvSIMD 3-same FP table: {name, (u<<16) | (sz_hi<<8) | op5}
 t_sf3:
-	qword m_fabd,    (1<<16)|(1<<8)|0x1a
-	qword m_fmulx,   (0<<16)|(0<<8)|0x1b
-	qword m_fcmeq,   (0<<16)|(0<<8)|0x1c
-	qword m_fcmge,   (1<<16)|(0<<8)|0x1c
-	qword m_fcmgt,   (1<<16)|(1<<8)|0x1c
-	qword m_facge,   (1<<16)|(0<<8)|0x1d
-	qword m_facgt,   (1<<16)|(1<<8)|0x1d
-	qword m_frecps,  (0<<16)|(0<<8)|0x1f
-	qword m_frsqrts, (0<<16)|(1<<8)|0x1f
+	qword m_fabd - t_sf3,    (1<<16)|(1<<8)|0x1a
+	qword m_fmulx - t_sf3,   (0<<16)|(0<<8)|0x1b
+	qword m_fcmeq - t_sf3,   (0<<16)|(0<<8)|0x1c
+	qword m_fcmge - t_sf3,   (1<<16)|(0<<8)|0x1c
+	qword m_fcmgt - t_sf3,   (1<<16)|(1<<8)|0x1c
+	qword m_facge - t_sf3,   (1<<16)|(0<<8)|0x1d
+	qword m_facgt - t_sf3,   (1<<16)|(1<<8)|0x1d
+	qword m_frecps - t_sf3,  (0<<16)|(0<<8)|0x1f
+	qword m_frsqrts - t_sf3, (0<<16)|(1<<8)|0x1f
 	qword 0, 0
 
 // Vector Int 2-reg misc table (same arr): {name, (sz_mask<<16) | (u<<8) | op5}
 t_vi2:
-	qword m_rev64,  (0x7<<16)|(0<<8)|0x00
-	qword m_rev32,  (0x3<<16)|(1<<8)|0x00
-	qword m_rev16,  (0x1<<16)|(0<<8)|0x01
-	qword m_suqadd, (0xf<<16)|(0<<8)|0x03
-	qword m_usqadd, (0xf<<16)|(1<<8)|0x03
-	qword m_cls,    (0x7<<16)|(0<<8)|0x04
-	qword m_clz,    (0x7<<16)|(1<<8)|0x04
-	qword m_cnt,    (0x1<<16)|(0<<8)|0x05
-	qword m_mvn,    (0x1<<16)|(1<<8)|0x05
-	qword m_sqabs,  (0xf<<16)|(0<<8)|0x07
-	qword m_sqneg,  (0xf<<16)|(1<<8)|0x07
-	qword m_abs,    (0xf<<16)|(0<<8)|0x0b
-	qword m_neg,    (0xf<<16)|(1<<8)|0x0b
-	qword m_urecpe, (0x4<<16)|(0<<8)|0x1c
-	qword m_ursqrte,(0x4<<16)|(1<<8)|0x1c
+	qword m_rev64 - t_vi2,  (0x7<<16)|(0<<8)|0x00
+	qword m_rev32 - t_vi2,  (0x3<<16)|(1<<8)|0x00
+	qword m_rev16 - t_vi2,  (0x1<<16)|(0<<8)|0x01
+	qword m_suqadd - t_vi2, (0xf<<16)|(0<<8)|0x03
+	qword m_usqadd - t_vi2, (0xf<<16)|(1<<8)|0x03
+	qword m_cls - t_vi2,    (0x7<<16)|(0<<8)|0x04
+	qword m_clz - t_vi2,    (0x7<<16)|(1<<8)|0x04
+	qword m_cnt - t_vi2,    (0x1<<16)|(0<<8)|0x05
+	qword m_mvn - t_vi2,    (0x1<<16)|(1<<8)|0x05
+	qword m_sqabs - t_vi2,  (0xf<<16)|(0<<8)|0x07
+	qword m_sqneg - t_vi2,  (0xf<<16)|(1<<8)|0x07
+	qword m_abs - t_vi2,    (0xf<<16)|(0<<8)|0x0b
+	qword m_neg - t_vi2,    (0xf<<16)|(1<<8)|0x0b
+	qword m_urecpe - t_vi2, (0x4<<16)|(0<<8)|0x1c
+	qword m_ursqrte - t_vi2,(0x4<<16)|(1<<8)|0x1c
 	qword 0, 0
 
 // Vector FP 2-reg misc table: {name, (u<<16) | (sz_hi<<8) | op5}
 t_vf2:
-	qword m_fabs,    (0<<16)|(1<<8)|0x0f
-	qword m_fneg,    (1<<16)|(1<<8)|0x0f
-	qword m_frintn,  (0<<16)|(0<<8)|0x18
-	qword m_frintp,  (0<<16)|(1<<8)|0x18
-	qword m_frinta,  (1<<16)|(0<<8)|0x18
-	qword m_frintm,  (0<<16)|(0<<8)|0x19
-	qword m_frintz,  (0<<16)|(1<<8)|0x19
-	qword m_frintx,  (1<<16)|(0<<8)|0x19
-	qword m_frinti,  (1<<16)|(1<<8)|0x19
-	qword m_fcvtns,  (0<<16)|(0<<8)|0x1a
-	qword m_fcvtnu,  (1<<16)|(0<<8)|0x1a
-	qword m_fcvtps,  (0<<16)|(1<<8)|0x1a
-	qword m_fcvtpu,  (1<<16)|(1<<8)|0x1a
-	qword m_fcvtms,  (0<<16)|(0<<8)|0x1b
-	qword m_fcvtmu,  (1<<16)|(0<<8)|0x1b
-	qword m_fcvtzs,  (0<<16)|(1<<8)|0x1b
-	qword m_fcvtzu,  (1<<16)|(1<<8)|0x1b
-	qword m_fcvtas,  (0<<16)|(0<<8)|0x1c
-	qword m_fcvtau,  (1<<16)|(0<<8)|0x1c
-	qword m_scvtf,   (0<<16)|(0<<8)|0x1d
-	qword m_ucvtf,   (1<<16)|(0<<8)|0x1d
-	qword m_frecpe,  (0<<16)|(1<<8)|0x1d
-	qword m_frsqrte, (1<<16)|(1<<8)|0x1d
-	qword m_frint32z,(0<<16)|(0<<8)|0x1e
-	qword m_frint32x,(1<<16)|(0<<8)|0x1e
-	qword m_frint64z,(0<<16)|(0<<8)|0x1f
-	qword m_frint64x,(1<<16)|(0<<8)|0x1f
-	qword m_fsqrt,   (1<<16)|(1<<8)|0x1f
+	qword m_fabs - t_vf2,    (0<<16)|(1<<8)|0x0f
+	qword m_fneg - t_vf2,    (1<<16)|(1<<8)|0x0f
+	qword m_frintn - t_vf2,  (0<<16)|(0<<8)|0x18
+	qword m_frintp - t_vf2,  (0<<16)|(1<<8)|0x18
+	qword m_frinta - t_vf2,  (1<<16)|(0<<8)|0x18
+	qword m_frintm - t_vf2,  (0<<16)|(0<<8)|0x19
+	qword m_frintz - t_vf2,  (0<<16)|(1<<8)|0x19
+	qword m_frintx - t_vf2,  (1<<16)|(0<<8)|0x19
+	qword m_frinti - t_vf2,  (1<<16)|(1<<8)|0x19
+	qword m_fcvtns - t_vf2,  (0<<16)|(0<<8)|0x1a
+	qword m_fcvtnu - t_vf2,  (1<<16)|(0<<8)|0x1a
+	qword m_fcvtps - t_vf2,  (0<<16)|(1<<8)|0x1a
+	qword m_fcvtpu - t_vf2,  (1<<16)|(1<<8)|0x1a
+	qword m_fcvtms - t_vf2,  (0<<16)|(0<<8)|0x1b
+	qword m_fcvtmu - t_vf2,  (1<<16)|(0<<8)|0x1b
+	qword m_fcvtzs - t_vf2,  (0<<16)|(1<<8)|0x1b
+	qword m_fcvtzu - t_vf2,  (1<<16)|(1<<8)|0x1b
+	qword m_fcvtas - t_vf2,  (0<<16)|(0<<8)|0x1c
+	qword m_fcvtau - t_vf2,  (1<<16)|(0<<8)|0x1c
+	qword m_scvtf - t_vf2,   (0<<16)|(0<<8)|0x1d
+	qword m_ucvtf - t_vf2,   (1<<16)|(0<<8)|0x1d
+	qword m_frecpe - t_vf2,  (0<<16)|(1<<8)|0x1d
+	qword m_frsqrte - t_vf2, (1<<16)|(1<<8)|0x1d
+	qword m_frint32z - t_vf2,(0<<16)|(0<<8)|0x1e
+	qword m_frint32x - t_vf2,(1<<16)|(0<<8)|0x1e
+	qword m_frint64z - t_vf2,(0<<16)|(0<<8)|0x1f
+	qword m_frint64x - t_vf2,(1<<16)|(0<<8)|0x1f
+	qword m_fsqrt - t_vf2,   (1<<16)|(1<<8)|0x1f
 	qword 0, 0
 
 // Disassembler name lookup tables
@@ -835,258 +835,258 @@ t_vfix_names:   qword m_scvtf, m_ucvtf, m_fcvtzs, m_fcvtzu
 // Three-different table: {base_name, name2, (kind<<24)|(sz_mask<<16)|(u<<8)|op4}
 // kind: 0=long, 1=wide, 2=narrow
 t_3diff:
-	qword m_saddl,   m_saddl2,   (0<<24)|(0x7<<16)|(0<<8)|0x0
-	qword m_uaddl,   m_uaddl2,   (0<<24)|(0x7<<16)|(1<<8)|0x0
-	qword m_saddw,   m_saddw2,   (1<<24)|(0x7<<16)|(0<<8)|0x1
-	qword m_uaddw,   m_uaddw2,   (1<<24)|(0x7<<16)|(1<<8)|0x1
-	qword m_ssubl,   m_ssubl2,   (0<<24)|(0x7<<16)|(0<<8)|0x2
-	qword m_usubl,   m_usubl2,   (0<<24)|(0x7<<16)|(1<<8)|0x2
-	qword m_ssubw,   m_ssubw2,   (1<<24)|(0x7<<16)|(0<<8)|0x3
-	qword m_usubw,   m_usubw2,   (1<<24)|(0x7<<16)|(1<<8)|0x3
-	qword m_addhn,   m_addhn2,   (2<<24)|(0x7<<16)|(0<<8)|0x4
-	qword m_raddhn,  m_raddhn2,  (2<<24)|(0x7<<16)|(1<<8)|0x4
-	qword m_sabal,   m_sabal2,   (0<<24)|(0x7<<16)|(0<<8)|0x5
-	qword m_uabal,   m_uabal2,   (0<<24)|(0x7<<16)|(1<<8)|0x5
-	qword m_subhn,   m_subhn2,   (2<<24)|(0x7<<16)|(0<<8)|0x6
-	qword m_rsubhn,  m_rsubhn2,  (2<<24)|(0x7<<16)|(1<<8)|0x6
-	qword m_sabdl,   m_sabdl2,   (0<<24)|(0x7<<16)|(0<<8)|0x7
-	qword m_uabdl,   m_uabdl2,   (0<<24)|(0x7<<16)|(1<<8)|0x7
-	qword m_smlal,   m_smlal2,   (0<<24)|(0x7<<16)|(0<<8)|0x8
-	qword m_umlal,   m_umlal2,   (0<<24)|(0x7<<16)|(1<<8)|0x8
-	qword m_sqdmlal, m_sqdmlal2, (0<<24)|(0x6<<16)|(0<<8)|0x9
-	qword m_smlsl,   m_smlsl2,   (0<<24)|(0x7<<16)|(0<<8)|0xa
-	qword m_umlsl,   m_umlsl2,   (0<<24)|(0x7<<16)|(1<<8)|0xa
-	qword m_sqdmlsl, m_sqdmlsl2, (0<<24)|(0x6<<16)|(0<<8)|0xb
-	qword m_smull,   m_smull2,   (0<<24)|(0x7<<16)|(0<<8)|0xc
-	qword m_umull,   m_umull2,   (0<<24)|(0x7<<16)|(1<<8)|0xc
-	qword m_sqdmull, m_sqdmull2, (0<<24)|(0x6<<16)|(0<<8)|0xd
-	qword m_pmull,   m_pmull2,   (0<<24)|(0x1<<16)|(0<<8)|0xe
+	qword m_saddl - t_3diff,   m_saddl2 - t_3diff,   (0<<24)|(0x7<<16)|(0<<8)|0x0
+	qword m_uaddl - t_3diff,   m_uaddl2 - t_3diff,   (0<<24)|(0x7<<16)|(1<<8)|0x0
+	qword m_saddw - t_3diff,   m_saddw2 - t_3diff,   (1<<24)|(0x7<<16)|(0<<8)|0x1
+	qword m_uaddw - t_3diff,   m_uaddw2 - t_3diff,   (1<<24)|(0x7<<16)|(1<<8)|0x1
+	qword m_ssubl - t_3diff,   m_ssubl2 - t_3diff,   (0<<24)|(0x7<<16)|(0<<8)|0x2
+	qword m_usubl - t_3diff,   m_usubl2 - t_3diff,   (0<<24)|(0x7<<16)|(1<<8)|0x2
+	qword m_ssubw - t_3diff,   m_ssubw2 - t_3diff,   (1<<24)|(0x7<<16)|(0<<8)|0x3
+	qword m_usubw - t_3diff,   m_usubw2 - t_3diff,   (1<<24)|(0x7<<16)|(1<<8)|0x3
+	qword m_addhn - t_3diff,   m_addhn2 - t_3diff,   (2<<24)|(0x7<<16)|(0<<8)|0x4
+	qword m_raddhn - t_3diff,  m_raddhn2 - t_3diff,  (2<<24)|(0x7<<16)|(1<<8)|0x4
+	qword m_sabal - t_3diff,   m_sabal2 - t_3diff,   (0<<24)|(0x7<<16)|(0<<8)|0x5
+	qword m_uabal - t_3diff,   m_uabal2 - t_3diff,   (0<<24)|(0x7<<16)|(1<<8)|0x5
+	qword m_subhn - t_3diff,   m_subhn2 - t_3diff,   (2<<24)|(0x7<<16)|(0<<8)|0x6
+	qword m_rsubhn - t_3diff,  m_rsubhn2 - t_3diff,  (2<<24)|(0x7<<16)|(1<<8)|0x6
+	qword m_sabdl - t_3diff,   m_sabdl2 - t_3diff,   (0<<24)|(0x7<<16)|(0<<8)|0x7
+	qword m_uabdl - t_3diff,   m_uabdl2 - t_3diff,   (0<<24)|(0x7<<16)|(1<<8)|0x7
+	qword m_smlal - t_3diff,   m_smlal2 - t_3diff,   (0<<24)|(0x7<<16)|(0<<8)|0x8
+	qword m_umlal - t_3diff,   m_umlal2 - t_3diff,   (0<<24)|(0x7<<16)|(1<<8)|0x8
+	qword m_sqdmlal - t_3diff, m_sqdmlal2 - t_3diff, (0<<24)|(0x6<<16)|(0<<8)|0x9
+	qword m_smlsl - t_3diff,   m_smlsl2 - t_3diff,   (0<<24)|(0x7<<16)|(0<<8)|0xa
+	qword m_umlsl - t_3diff,   m_umlsl2 - t_3diff,   (0<<24)|(0x7<<16)|(1<<8)|0xa
+	qword m_sqdmlsl - t_3diff, m_sqdmlsl2 - t_3diff, (0<<24)|(0x6<<16)|(0<<8)|0xb
+	qword m_smull - t_3diff,   m_smull2 - t_3diff,   (0<<24)|(0x7<<16)|(0<<8)|0xc
+	qword m_umull - t_3diff,   m_umull2 - t_3diff,   (0<<24)|(0x7<<16)|(1<<8)|0xc
+	qword m_sqdmull - t_3diff, m_sqdmull2 - t_3diff, (0<<24)|(0x6<<16)|(0<<8)|0xd
+	qword m_pmull - t_3diff,   m_pmull2 - t_3diff,   (0<<24)|(0x1<<16)|(0<<8)|0xe
 	qword 0, 0, 0
 
 // Vector same-size shift-by-imm table: {name, (is_left<<12)|(u<<8)|op5}
 t_vsh:
-	qword m_sshr,   (0<<12)|(0<<8)|0x00
-	qword m_ushr,   (0<<12)|(1<<8)|0x00
-	qword m_ssra,   (0<<12)|(0<<8)|0x02
-	qword m_usra,   (0<<12)|(1<<8)|0x02
-	qword m_srshr,  (0<<12)|(0<<8)|0x04
-	qword m_urshr,  (0<<12)|(1<<8)|0x04
-	qword m_srsra,  (0<<12)|(0<<8)|0x06
-	qword m_ursra,  (0<<12)|(1<<8)|0x06
-	qword m_sri,    (0<<12)|(1<<8)|0x08
-	qword m_shl,    (1<<12)|(0<<8)|0x0a
-	qword m_sli,    (1<<12)|(1<<8)|0x0a
-	qword m_sqshlu, (1<<12)|(1<<8)|0x0c
-	qword m_sqshl,  (1<<12)|(0<<8)|0x0e
-	qword m_uqshl,  (1<<12)|(1<<8)|0x0e
+	qword m_sshr - t_vsh,   (0<<12)|(0<<8)|0x00
+	qword m_ushr - t_vsh,   (0<<12)|(1<<8)|0x00
+	qword m_ssra - t_vsh,   (0<<12)|(0<<8)|0x02
+	qword m_usra - t_vsh,   (0<<12)|(1<<8)|0x02
+	qword m_srshr - t_vsh,  (0<<12)|(0<<8)|0x04
+	qword m_urshr - t_vsh,  (0<<12)|(1<<8)|0x04
+	qword m_srsra - t_vsh,  (0<<12)|(0<<8)|0x06
+	qword m_ursra - t_vsh,  (0<<12)|(1<<8)|0x06
+	qword m_sri - t_vsh,    (0<<12)|(1<<8)|0x08
+	qword m_shl - t_vsh,    (1<<12)|(0<<8)|0x0a
+	qword m_sli - t_vsh,    (1<<12)|(1<<8)|0x0a
+	qword m_sqshlu - t_vsh, (1<<12)|(1<<8)|0x0c
+	qword m_sqshl - t_vsh,  (1<<12)|(0<<8)|0x0e
+	qword m_uqshl - t_vsh,  (1<<12)|(1<<8)|0x0e
 	qword 0, 0
 
 // Narrowing shift-by-imm table: {base_name, name2, (u<<8)|op5}
 t_shnar:
-	qword m_shrn,     m_shrn2,     (0<<8)|0x10
-	qword m_rshrn,    m_rshrn2,    (0<<8)|0x11
-	qword m_sqshrun,  m_sqshrun2,  (1<<8)|0x10
-	qword m_sqrshrun, m_sqrshrun2, (1<<8)|0x11
-	qword m_sqshrn,   m_sqshrn2,   (0<<8)|0x12
-	qword m_sqrshrn,  m_sqrshrn2,  (0<<8)|0x13
-	qword m_uqshrn,   m_uqshrn2,   (1<<8)|0x12
-	qword m_uqrshrn,  m_uqrshrn2,  (1<<8)|0x13
+	qword m_shrn - t_shnar,     m_shrn2 - t_shnar,     (0<<8)|0x10
+	qword m_rshrn - t_shnar,    m_rshrn2 - t_shnar,    (0<<8)|0x11
+	qword m_sqshrun - t_shnar,  m_sqshrun2 - t_shnar,  (1<<8)|0x10
+	qword m_sqrshrun - t_shnar, m_sqrshrun2 - t_shnar, (1<<8)|0x11
+	qword m_sqshrn - t_shnar,   m_sqshrn2 - t_shnar,   (0<<8)|0x12
+	qword m_sqrshrn - t_shnar,  m_sqrshrn2 - t_shnar,  (0<<8)|0x13
+	qword m_uqshrn - t_shnar,   m_uqshrn2 - t_shnar,   (1<<8)|0x12
+	qword m_uqrshrn - t_shnar,  m_uqrshrn2 - t_shnar,  (1<<8)|0x13
 	qword 0, 0, 0
 
 // Indexed long int table: {base_name, name2, (u<<8)|op4}
 t_el_long:
-	qword m_smlal,   m_smlal2,   (0<<8)|0x2
-	qword m_umlal,   m_umlal2,   (1<<8)|0x2
-	qword m_sqdmlal, m_sqdmlal2, (0<<8)|0x3
-	qword m_smlsl,   m_smlsl2,   (0<<8)|0x6
-	qword m_umlsl,   m_umlsl2,   (1<<8)|0x6
-	qword m_sqdmlsl, m_sqdmlsl2, (0<<8)|0x7
-	qword m_smull,   m_smull2,   (0<<8)|0xa
-	qword m_umull,   m_umull2,   (1<<8)|0xa
-	qword m_sqdmull, m_sqdmull2, (0<<8)|0xb
+	qword m_smlal - t_el_long,   m_smlal2 - t_el_long,   (0<<8)|0x2
+	qword m_umlal - t_el_long,   m_umlal2 - t_el_long,   (1<<8)|0x2
+	qword m_sqdmlal - t_el_long, m_sqdmlal2 - t_el_long, (0<<8)|0x3
+	qword m_smlsl - t_el_long,   m_smlsl2 - t_el_long,   (0<<8)|0x6
+	qword m_umlsl - t_el_long,   m_umlsl2 - t_el_long,   (1<<8)|0x6
+	qword m_sqdmlsl - t_el_long, m_sqdmlsl2 - t_el_long, (0<<8)|0x7
+	qword m_smull - t_el_long,   m_smull2 - t_el_long,   (0<<8)|0xa
+	qword m_umull - t_el_long,   m_umull2 - t_el_long,   (1<<8)|0xa
+	qword m_sqdmull - t_el_long, m_sqdmull2 - t_el_long, (0<<8)|0xb
 	qword 0, 0, 0
 
 // RDM vector 3-same: {mnem, op5}
 t_v3_rdm:
-	qword m_sqrdmlah, 0x10
-	qword m_sqrdmlsh, 0x11
+	qword m_sqrdmlah - t_v3_rdm, 0x10
+	qword m_sqrdmlsh - t_v3_rdm, 0x11
 	qword 0, 0
 
 // Same-arrangement 3-op crypto/SHA3: {mnem, base_op | (arr << 32)}
 t_v3_ext_same:
-	qword m_rax1,      0xce608c00 | (a64_enc.ARR_2D << 32)
-	qword m_sha512su1, 0xce608800 | (a64_enc.ARR_2D << 32)
-	qword m_sha1su0,   0x5e003000 | (a64_enc.ARR_4S << 32)
-	qword m_sha256su1, 0x5e006000 | (a64_enc.ARR_4S << 32)
+	qword m_rax1 - t_v3_ext_same,      0xce608c00 | (a64_enc.ARR_2D << 32)
+	qword m_sha512su1 - t_v3_ext_same, 0xce608800 | (a64_enc.ARR_2D << 32)
+	qword m_sha1su0 - t_v3_ext_same,   0x5e003000 | (a64_enc.ARR_4S << 32)
+	qword m_sha256su1 - t_v3_ext_same, 0x5e006000 | (a64_enc.ARR_4S << 32)
 	qword 0, 0
 
 // Diff-arrangement 3-op extensions (o1.arr == o2.arr):
 // {mnem, base_op | (arr_d0<<32) | (arr_n0<<40) | (arr_d1<<48) | (arr_n1<<56)}
 // If arr_d1 != 0 and (d,n)==(arr_d1,arr_n1), ORs (1<<30) into base_op.
 t_v3_ext_diff:
-	qword m_pmull,   0x0ee0e000 | (a64_enc.ARR_1Q << 32) | (a64_enc.ARR_1D << 40)
-	qword m_pmull2,  0x4ee0e000 | (a64_enc.ARR_1Q << 32) | (a64_enc.ARR_2D << 40)
-	qword m_fmlal,   0x0e20ec00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
-	qword m_fmlal2,  0x2e20cc00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
-	qword m_fmlsl,   0x0ea0ec00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
-	qword m_fmlsl2,  0x2ea0cc00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
-	qword m_smmla,   0x4e80a400 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_16B << 40)
-	qword m_ummla,   0x6e80a400 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_16B << 40)
-	qword m_usmmla,  0x4e80ac00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_16B << 40)
-	qword m_sdot,    0x0e809400 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_8B << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_16B << 56)
-	qword m_udot,    0x2e809400 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_8B << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_16B << 56)
-	qword m_usdot,   0x0e809c00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_8B << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_16B << 56)
-	qword m_bfmmla,  0x6e40ec00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_8H << 40)
-	qword m_bfmlalb, 0x2ec0fc00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_8H << 40)
-	qword m_bfmlalt, 0x6ec0fc00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_8H << 40)
-	qword m_bfdot,   0x2e40fc00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_4H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_8H << 56)
+	qword m_pmull - t_v3_ext_diff,   0x0ee0e000 | (a64_enc.ARR_1Q << 32) | (a64_enc.ARR_1D << 40)
+	qword m_pmull2 - t_v3_ext_diff,  0x4ee0e000 | (a64_enc.ARR_1Q << 32) | (a64_enc.ARR_2D << 40)
+	qword m_fmlal - t_v3_ext_diff,   0x0e20ec00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
+	qword m_fmlal2 - t_v3_ext_diff,  0x2e20cc00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
+	qword m_fmlsl - t_v3_ext_diff,   0x0ea0ec00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
+	qword m_fmlsl2 - t_v3_ext_diff,  0x2ea0cc00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
+	qword m_smmla - t_v3_ext_diff,   0x4e80a400 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_16B << 40)
+	qword m_ummla - t_v3_ext_diff,   0x6e80a400 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_16B << 40)
+	qword m_usmmla - t_v3_ext_diff,  0x4e80ac00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_16B << 40)
+	qword m_sdot - t_v3_ext_diff,    0x0e809400 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_8B << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_16B << 56)
+	qword m_udot - t_v3_ext_diff,    0x2e809400 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_8B << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_16B << 56)
+	qword m_usdot - t_v3_ext_diff,   0x0e809c00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_8B << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_16B << 56)
+	qword m_bfmmla - t_v3_ext_diff,  0x6e40ec00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_8H << 40)
+	qword m_bfmlalb - t_v3_ext_diff, 0x2ec0fc00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_8H << 40)
+	qword m_bfmlalt - t_v3_ext_diff, 0x6ec0fc00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_8H << 40)
+	qword m_bfdot - t_v3_ext_diff,   0x2e40fc00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_4H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_8H << 56)
 	qword 0, 0
 
 // Crypto 3-op scalar: {mnem, base_op | (o1_rcls<<32) | (o2_arr<<40)} (o0 is always RCLS_Q)
 t_c3s_crypto:
-	qword m_sha512h,  0xce608000 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_2D << 40)
-	qword m_sha512h2, 0xce608400 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_2D << 40)
-	qword m_sha256h,  0x5e004000 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_4S << 40)
-	qword m_sha256h2, 0x5e005000 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_4S << 40)
-	qword m_sha1c,    0x5e000000 | (a64_enc.RCLS_S << 32) | (a64_enc.ARR_4S << 40)
-	qword m_sha1p,    0x5e001000 | (a64_enc.RCLS_S << 32) | (a64_enc.ARR_4S << 40)
-	qword m_sha1m,    0x5e002000 | (a64_enc.RCLS_S << 32) | (a64_enc.ARR_4S << 40)
+	qword m_sha512h - t_c3s_crypto,  0xce608000 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_2D << 40)
+	qword m_sha512h2 - t_c3s_crypto, 0xce608400 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_2D << 40)
+	qword m_sha256h - t_c3s_crypto,  0x5e004000 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_4S << 40)
+	qword m_sha256h2 - t_c3s_crypto, 0x5e005000 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_4S << 40)
+	qword m_sha1c - t_c3s_crypto,    0x5e000000 | (a64_enc.RCLS_S << 32) | (a64_enc.ARR_4S << 40)
+	qword m_sha1p - t_c3s_crypto,    0x5e001000 | (a64_enc.RCLS_S << 32) | (a64_enc.ARR_4S << 40)
+	qword m_sha1m - t_c3s_crypto,    0x5e002000 | (a64_enc.RCLS_S << 32) | (a64_enc.ARR_4S << 40)
 	qword 0, 0
 
 // Scalar by-element tables: {mnem, (u<<8)|op4}
 t_c3s_fp:
-	qword m_fmla,  (0<<8)|0x1
-	qword m_fmls,  (0<<8)|0x5
-	qword m_fmul,  (0<<8)|0x9
-	qword m_fmulx, (1<<8)|0x9
+	qword m_fmla - t_c3s_fp,  (0<<8)|0x1
+	qword m_fmls - t_c3s_fp,  (0<<8)|0x5
+	qword m_fmul - t_c3s_fp,  (0<<8)|0x9
+	qword m_fmulx - t_c3s_fp, (1<<8)|0x9
 	qword 0, 0
 
 t_c3s_int:
-	qword m_sqdmulh,  (0<<8)|0xc
-	qword m_sqrdmulh, (0<<8)|0xd
-	qword m_sqrdmlah, (1<<8)|0xd
-	qword m_sqrdmlsh, (1<<8)|0xf
+	qword m_sqdmulh - t_c3s_int,  (0<<8)|0xc
+	qword m_sqrdmulh - t_c3s_int, (0<<8)|0xd
+	qword m_sqrdmlah - t_c3s_int, (1<<8)|0xd
+	qword m_sqrdmlsh - t_c3s_int, (1<<8)|0xf
 	qword 0, 0
 
 t_c3s_long:
-	qword m_sqdmlal, (0<<8)|0x3
-	qword m_sqdmlsl, (0<<8)|0x7
-	qword m_sqdmull, (0<<8)|0xb
+	qword m_sqdmlal - t_c3s_long, (0<<8)|0x3
+	qword m_sqdmlsl - t_c3s_long, (0<<8)|0x7
+	qword m_sqdmull - t_c3s_long, (0<<8)|0xb
 	qword 0, 0
 
 // Vector 2-op pairwise long: {mnem, (u<<8)|op5}
 t_v2_pair_long:
-	qword m_saddlp, (0<<8)|0x02
-	qword m_uaddlp, (1<<8)|0x02
-	qword m_sadalp, (0<<8)|0x06
-	qword m_uadalp, (1<<8)|0x06
+	qword m_saddlp - t_v2_pair_long, (0<<8)|0x02
+	qword m_uaddlp - t_v2_pair_long, (1<<8)|0x02
+	qword m_sadalp - t_v2_pair_long, (0<<8)|0x06
+	qword m_uadalp - t_v2_pair_long, (1<<8)|0x06
 	qword 0, 0
 
 // Vector 2-op int narrowing: {mnem, (u<<8)|op5 | (is2<<16)}
 t_v2_narrow:
-	qword m_xtn,     (0<<16)|(0<<8)|0x12
-	qword m_xtn2,    (1<<16)|(0<<8)|0x12
-	qword m_sqxtun,  (0<<16)|(1<<8)|0x12
-	qword m_sqxtun2, (1<<16)|(1<<8)|0x12
-	qword m_sqxtn,   (0<<16)|(0<<8)|0x14
-	qword m_sqxtn2,  (1<<16)|(0<<8)|0x14
-	qword m_uqxtn,   (0<<16)|(1<<8)|0x14
-	qword m_uqxtn2,  (1<<16)|(1<<8)|0x14
+	qword m_xtn - t_v2_narrow,     (0<<16)|(0<<8)|0x12
+	qword m_xtn2 - t_v2_narrow,    (1<<16)|(0<<8)|0x12
+	qword m_sqxtun - t_v2_narrow,  (0<<16)|(1<<8)|0x12
+	qword m_sqxtun2 - t_v2_narrow, (1<<16)|(1<<8)|0x12
+	qword m_sqxtn - t_v2_narrow,   (0<<16)|(0<<8)|0x14
+	qword m_sqxtn2 - t_v2_narrow,  (1<<16)|(0<<8)|0x14
+	qword m_uqxtn - t_v2_narrow,   (0<<16)|(1<<8)|0x14
+	qword m_uqxtn2 - t_v2_narrow,  (1<<16)|(1<<8)|0x14
 	qword 0, 0
 
 // Vector 2-op crypto (AES/SHA): {mnem, base_op | (arr<<32)}
 t_v2_crypto:
-	qword m_aese,      0x4e284800 | (a64_enc.ARR_16B << 32)
-	qword m_aesd,      0x4e285800 | (a64_enc.ARR_16B << 32)
-	qword m_aesmc,     0x4e286800 | (a64_enc.ARR_16B << 32)
-	qword m_aesimc,    0x4e287800 | (a64_enc.ARR_16B << 32)
-	qword m_sha1su1,   0x5e281800 | (a64_enc.ARR_4S << 32)
-	qword m_sha256su0, 0x5e282800 | (a64_enc.ARR_4S << 32)
-	qword m_sha512su0, 0xcec08000 | (a64_enc.ARR_2D << 32)
+	qword m_aese - t_v2_crypto,      0x4e284800 | (a64_enc.ARR_16B << 32)
+	qword m_aesd - t_v2_crypto,      0x4e285800 | (a64_enc.ARR_16B << 32)
+	qword m_aesmc - t_v2_crypto,     0x4e286800 | (a64_enc.ARR_16B << 32)
+	qword m_aesimc - t_v2_crypto,    0x4e287800 | (a64_enc.ARR_16B << 32)
+	qword m_sha1su1 - t_v2_crypto,   0x5e281800 | (a64_enc.ARR_4S << 32)
+	qword m_sha256su0 - t_v2_crypto, 0x5e282800 | (a64_enc.ARR_4S << 32)
+	qword m_sha512su0 - t_v2_crypto, 0xcec08000 | (a64_enc.ARR_2D << 32)
 	qword 0, 0
 
 // Scalar pairwise FP: {mnem, (sz_hi<<8)|op5}
 t_v2_sp_fp:
-	qword m_faddp,   (0<<8)|0x0d
-	qword m_fmaxp,   (0<<8)|0x0f
-	qword m_fminp,   (1<<8)|0x0f
-	qword m_fmaxnmp, (0<<8)|0x0c
-	qword m_fminnmp, (1<<8)|0x0c
+	qword m_faddp - t_v2_sp_fp,   (0<<8)|0x0d
+	qword m_fmaxp - t_v2_sp_fp,   (0<<8)|0x0f
+	qword m_fminp - t_v2_sp_fp,   (1<<8)|0x0f
+	qword m_fmaxnmp - t_v2_sp_fp, (0<<8)|0x0c
+	qword m_fminnmp - t_v2_sp_fp, (1<<8)|0x0c
 	qword 0, 0
 
 // Across-lanes FP: {mnem, (sz_hi<<8)|op5}
 t_v2_acr_fp:
-	qword m_fmaxnmv, (0<<8)|0x0c
-	qword m_fmaxv,   (0<<8)|0x0f
-	qword m_fminnmv, (1<<8)|0x0c
-	qword m_fminv,   (1<<8)|0x0f
+	qword m_fmaxnmv - t_v2_acr_fp, (0<<8)|0x0c
+	qword m_fmaxv - t_v2_acr_fp,   (0<<8)|0x0f
+	qword m_fminnmv - t_v2_acr_fp, (1<<8)|0x0c
+	qword m_fminv - t_v2_acr_fp,   (1<<8)|0x0f
 	qword 0, 0
 
 // Across-lanes Int: {mnem, (u<<8)|op5}
 t_v2_acr_int:
-	qword m_addv,  0x1b
-	qword m_smaxv, 0x0a
-	qword m_umaxv, (1<<8)|0x0a
-	qword m_sminv, 0x1a
-	qword m_uminv, (1<<8)|0x1a
+	qword m_addv - t_v2_acr_int,  0x1b
+	qword m_smaxv - t_v2_acr_int, 0x0a
+	qword m_umaxv - t_v2_acr_int, (1<<8)|0x0a
+	qword m_sminv - t_v2_acr_int, 0x1a
+	qword m_uminv - t_v2_acr_int, (1<<8)|0x1a
 	qword 0, 0
 
 // Element-to-GP move: {mnem, kind (0=umov, 1=smov, 2=mov)}
 t_v2_c10_mv:
-	qword m_umov, 0
-	qword m_smov, 1
-	qword m_mov,  2
+	qword m_umov - t_v2_c10_mv, 0
+	qword m_smov - t_v2_c10_mv, 1
+	qword m_mov - t_v2_c10_mv,  2
 	qword 0, 0
 
 // Int compare-zero (vector & scalar D): {mnem, (u<<8)|op5}
 t_cm0:
-	qword m_cmgt, 0x08
-	qword m_cmge, (1<<8)|0x08
-	qword m_cmeq, 0x09
-	qword m_cmle, (1<<8)|0x09
-	qword m_cmlt, 0x0a
+	qword m_cmgt - t_cm0, 0x08
+	qword m_cmge - t_cm0, (1<<8)|0x08
+	qword m_cmeq - t_cm0, 0x09
+	qword m_cmle - t_cm0, (1<<8)|0x09
+	qword m_cmlt - t_cm0, 0x0a
 	qword 0, 0
 
 // FP compare-zero (vector & scalar): {mnem, (u<<8)|op5}
 t_fcm0:
-	qword m_fcmgt, (0<<8)|0x0c
-	qword m_fcmge, (1<<8)|0x0c
-	qword m_fcmeq, (0<<8)|0x0d
-	qword m_fcmle, (1<<8)|0x0d
-	qword m_fcmlt, (0<<8)|0x0e
+	qword m_fcmgt - t_fcm0, (0<<8)|0x0c
+	qword m_fcmge - t_fcm0, (1<<8)|0x0c
+	qword m_fcmeq - t_fcm0, (0<<8)|0x0d
+	qword m_fcmle - t_fcm0, (1<<8)|0x0d
+	qword m_fcmlt - t_fcm0, (0<<8)|0x0e
 	qword 0, 0
 
 // Widening shifts: {mnem, (u<<8)|q}
 t_wsh:
-	qword m_sshll,  (0<<8)|0
-	qword m_sshll2, (0<<8)|1
-	qword m_ushll,  (1<<8)|0
-	qword m_ushll2, (1<<8)|1
+	qword m_sshll - t_wsh,  (0<<8)|0
+	qword m_sshll2 - t_wsh, (0<<8)|1
+	qword m_ushll - t_wsh,  (1<<8)|0
+	qword m_ushll2 - t_wsh, (1<<8)|1
 	qword 0, 0
 
 // Fixed-point conversions (vector & scalar): {mnem, kind (0=scvtf, 1=ucvtf, 2=fcvtzs, 3=fcvtzu)}
 t_fix_cvt:
-	qword m_scvtf,  0
-	qword m_ucvtf,  1
-	qword m_fcvtzs, 2
-	qword m_fcvtzu, 3
+	qword m_scvtf - t_fix_cvt,  0
+	qword m_ucvtf - t_fix_cvt,  1
+	qword m_fcvtzs - t_fix_cvt, 2
+	qword m_fcvtzu - t_fix_cvt, 3
 	qword 0, 0
 
 // Scalar shifts valid for all sizes (B/H/S/D): {mnem, (1<<12)|(u<<8)|op5}
 t_ssh_all:
-	qword m_sqshl,  (1<<12)|(0<<8)|0x0e
-	qword m_uqshl,  (1<<12)|(1<<8)|0x0e
-	qword m_sqshlu, (1<<12)|(1<<8)|0x0c
+	qword m_sqshl - t_ssh_all,  (1<<12)|(0<<8)|0x0e
+	qword m_uqshl - t_ssh_all,  (1<<12)|(1<<8)|0x0e
+	qword m_sqshlu - t_ssh_all, (1<<12)|(1<<8)|0x0c
 	qword 0, 0
 
 // Scalar narrowing shifts: {mnem, (u<<8)|op5}
 t_snar_sh:
-	qword m_sqshrun,  (1<<8)|0x10
-	qword m_sqrshrun, (1<<8)|0x11
-	qword m_sqshrn,   (0<<8)|0x12
-	qword m_sqrshrn,  (0<<8)|0x13
-	qword m_uqshrn,   (1<<8)|0x12
-	qword m_uqrshrn,  (1<<8)|0x13
+	qword m_sqshrun - t_snar_sh,  (1<<8)|0x10
+	qword m_sqrshrun - t_snar_sh, (1<<8)|0x11
+	qword m_sqshrn - t_snar_sh,   (0<<8)|0x12
+	qword m_sqrshrn - t_snar_sh,  (0<<8)|0x13
+	qword m_uqshrn - t_snar_sh,   (1<<8)|0x12
+	qword m_uqrshrn - t_snar_sh,  (1<<8)|0x13
 	qword 0, 0
 
 // ============================================================
@@ -1098,15 +1098,17 @@ lookup_tbl:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let key @ abi.s0, tbl @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		let key @ abi.s0, tbl @ abi.s1, base @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			key = a0
 			tbl = a1
+			base = a1
 			.lt_lp:
 			a1 = mem64[tbl]
 			if a1 == 0 then
 				goto .lt_no
 			end
+			a1 += base
 			a0 = key
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -1132,18 +1134,22 @@ rev_lookup_tbl:
 		let val @ abi.arg0, tbl @ abi.arg1
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
+		t0 = 0
 		.rlt_lp:
-		t0 = mem64[tbl]
-		if t0 == 0 then
+		t1 = mem64[tbl + t0]
+		if t1 == 0 then
 			r0 = 0
 			ret
 		end
-		t1 = mem64[tbl + 8]
+		t0 += 8
+		t1 = mem64[tbl + t0]
 		if t1 == val then
-			r0 = t0
+			t0 -= 8
+			r0 = mem64[tbl + t0]
+			r0 += tbl
 			ret
 		end
-		tbl += 16
+		t0 += 8
 		goto .rlt_lp
 	end
 
@@ -1161,6 +1167,8 @@ parse_vec_arr:
 			if a1 == 0 then
 				goto .va_no
 			end
+			addr.near @a0, _va_tbl
+			a1 += a0
 			a0 = str
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -1179,11 +1187,11 @@ parse_vec_arr:
 	end
 align 8
 _va_tbl:
-	qword s_8b, a64_enc.ARR_8B, s_16b, a64_enc.ARR_16B
-	qword s_4h, a64_enc.ARR_4H, s_8h, a64_enc.ARR_8H
-	qword s_2s, a64_enc.ARR_2S, s_4s, a64_enc.ARR_4S
-	qword s_1d, a64_enc.ARR_1D, s_2d, a64_enc.ARR_2D
-	qword s_2h, a64_enc.ARR_2H, s_1q, a64_enc.ARR_1Q, 0, 0
+	qword s_8b - _va_tbl, a64_enc.ARR_8B, s_16b - _va_tbl, a64_enc.ARR_16B
+	qword s_4h - _va_tbl, a64_enc.ARR_4H, s_8h - _va_tbl, a64_enc.ARR_8H
+	qword s_2s - _va_tbl, a64_enc.ARR_2S, s_4s - _va_tbl, a64_enc.ARR_4S
+	qword s_1d - _va_tbl, a64_enc.ARR_1D, s_2d - _va_tbl, a64_enc.ARR_2D
+	qword s_2h - _va_tbl, a64_enc.ARR_2H, s_1q - _va_tbl, a64_enc.ARR_1Q, 0, 0
 
 align 4
 // parse_vec_lane_sz(abi.arg0=s) -> abi.ret0=0..3 or -1
@@ -3239,12 +3247,12 @@ _ld1_op4: byte 0, 0x7, 0xa, 0x6, 0x2, 0, 0, 0
 _ldn_op4: byte 0, 0, 0x8, 0x4, 0x0, 0, 0, 0
 align 8
 _t_ldst_s:
-	qword m_ld1,  (0<<8)|(1<<4)|1, m_st1,  (0<<8)|(0<<4)|1
-	qword m_ld2,  (0<<8)|(1<<4)|2, m_st2,  (0<<8)|(0<<4)|2
-	qword m_ld3,  (0<<8)|(1<<4)|3, m_st3,  (0<<8)|(0<<4)|3
-	qword m_ld4,  (0<<8)|(1<<4)|4, m_st4,  (0<<8)|(0<<4)|4
-	qword m_ld1r, (1<<8)|(1<<4)|1, m_ld2r, (1<<8)|(1<<4)|2
-	qword m_ld3r, (1<<8)|(1<<4)|3, m_ld4r, (1<<8)|(1<<4)|4, 0, 0
+	qword m_ld1 - _t_ldst_s,  (0<<8)|(1<<4)|1, m_st1 - _t_ldst_s,  (0<<8)|(0<<4)|1
+	qword m_ld2 - _t_ldst_s,  (0<<8)|(1<<4)|2, m_st2 - _t_ldst_s,  (0<<8)|(0<<4)|2
+	qword m_ld3 - _t_ldst_s,  (0<<8)|(1<<4)|3, m_st3 - _t_ldst_s,  (0<<8)|(0<<4)|3
+	qword m_ld4 - _t_ldst_s,  (0<<8)|(1<<4)|4, m_st4 - _t_ldst_s,  (0<<8)|(0<<4)|4
+	qword m_ld1r - _t_ldst_s, (1<<8)|(1<<4)|1, m_ld2r - _t_ldst_s, (1<<8)|(1<<4)|2
+	qword m_ld3r - _t_ldst_s, (1<<8)|(1<<4)|3, m_ld4r - _t_ldst_s, (1<<8)|(1<<4)|4, 0, 0
 	align 4
 
 enc_scalar_fp3:
@@ -5250,6 +5258,8 @@ enc_vec_3same:
 			if a1 == 0 then
 				goto .h_unsup
 			end
+			addr.near @a0, t_3diff
+			a1 += a0
 			a0 = mnem
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -5259,6 +5269,8 @@ enc_vec_3same:
 			end
 			t0 = mem64[stack + frame.tbl]
 			a1 = mem64[t0 + 8]
+			addr.near @a0, t_3diff
+			a1 += a0
 			a0 = mnem
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -6274,6 +6286,8 @@ enc_vec_elem:
 			if a1 == 0 then
 				goto .h_unsup
 			end
+			addr.near @a0, t_el_long
+			a1 += a0
 			a0 = mnem
 			invoke sys.streq
 			a0 := r0
@@ -6285,6 +6299,8 @@ enc_vec_elem:
 			t0 = mem64[stack + frame.r27]
 			t0 = mem64[t0 + 8]
 			a1 = t0
+			addr.near @a0, t_el_long
+			a1 += a0
 			a0 = mnem
 			invoke sys.streq
 			a0 := r0
@@ -6599,6 +6615,8 @@ enc_vec_shift_cmp:
 			if a1 == 0 then
 				goto .h_unsup
 			end
+			addr.near @a0, t_shnar
+			a1 += a0
 			a0 = mnem
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -6608,6 +6626,8 @@ enc_vec_shift_cmp:
 			end
 			t0 = mem64[stack + frame.tbl]
 			a1 = mem64[t0 + 8]
+			addr.near @a0, t_shnar
+			a1 += a0
 			a0 = mnem
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -9926,6 +9946,7 @@ out_vreg:
 			t0 |= sz
 			addr.near @t1, t_arr_names
 			a0 = mem64[t1 + t0 * 8]
+			a0 += t1
 			invoke sys.out_cstr
 		end
 		ret
@@ -10499,6 +10520,7 @@ disasm_ldst_fp:
 			t0 = a4
 			t1 = mem64[stack + frame.r26]
 			t0 = mem64[t0 + t1 * 8]
+			t0 += a4
 			a0 = t0
 			invoke sys.out_cstr
 			t0 = mem64[stack + frame.r27]
@@ -11494,6 +11516,7 @@ disasm_scalar_fp:
 			if a0 == 0 then
 				goto .d6_gp
 			end
+			a0 += a4
 			invoke sys.out_cstr
 			a0:32 = ' '
 			invoke sys.out_push_byte
@@ -11616,6 +11639,8 @@ disasm_scalar_fp:
 			a5 = mem64[a4 + 8]
 			t1 = mem64[stack + frame.r9]
 			if a5 == t1 then
+				addr.near @a4, t_f2i
+				a0 += a4
 				goto .d6_gf_emit
 			end
 			a4 += 16
@@ -12051,6 +12076,8 @@ disasm_crypto_scalar:
 					if t0 == 0 then
 						goto .d7_s3_fp
 					end
+					addr.near @a4, t_si3
+					a0 += a4
 					addr.near @a4, _bhsdq_ch
 					t0 = mem8[a4 + t1]
 					mem64[stack + frame.ch0] = t0
@@ -12579,6 +12606,8 @@ disasm_crypto_scalar:
 				t0 &= 1
 				t1 = mem64[stack + frame.u]
 				if t0 == t1 then
+					addr.near @a4, t_vsh
+					a0 += a4
 					t0 = a5
 					t0 &= 0x1000
 					if t0 ~= 0 then
@@ -13421,6 +13450,8 @@ disasm_vec_misc:
 			if q ~= 0 then
 				a0 = a1
 			end
+			addr.near @a4, t_shnar
+			a0 += a4
 			t0 = mem64[stack + frame.ebits]
 			t0 <<= 1
 			t1 = mem64[stack + frame.imm8]
@@ -13536,6 +13567,8 @@ disasm_vec_misc:
 			a4 += 16
 			goto .d7f_slp
 			.d7f_shit:
+			addr.near @a4, t_vsh
+			a0 += a4
 			t0 = a5
 			t0 &= 0x1000
 			if t0 == 0 then
@@ -14060,6 +14093,8 @@ disasm_vec_elem_red:
 				a0 = a1
 			else
 			end
+			addr.near @a4, t_el_long
+			a0 += a4
 			invoke sys.out_cstr
 			a0:32 = ' '
 			invoke sys.out_push_byte
@@ -14634,6 +14669,8 @@ disasm_vec_2reg:
 					if t0 == 0 then
 						goto .d7i_cmp0
 					end
+					addr.near @a4, t_vi2
+					a0 += a4
 					a1 = rd
 					a2 = rn
 					a3 = q
@@ -15148,6 +15185,8 @@ disasm_vec_3op:
 			mem64[stack + frame.r8] = t0
 			goto .d7j_fph_lp
 			.d7j_fph_hit:
+			addr.near @t0, t_f3
+			a0 += t0
 			a1 = rd
 			a2 = rn
 			a3 = rm
@@ -15243,6 +15282,8 @@ disasm_vec_3op:
 			mem64[stack + frame.r8] = t0
 			goto .d7j_ilp
 			.d7j_ihit:
+			addr.near @t0, t_i3
+			a0 += t0
 			t0 = mem64[stack + frame.r27]
 			if t0 ~= 3 then
 				goto .d7j_imsk
@@ -15400,6 +15441,8 @@ disasm_vec_3op:
 			invoke out_vreg
 			goto .h_yes
 			.d7j_fhit:
+			addr.near @t0, t_f3
+			a0 += t0
 			t0 = mem64[stack + frame.r13]
 			if t0 ~= 3 then
 				goto .d7j_fok
@@ -15532,6 +15575,8 @@ disasm_vec_3op:
 				a0 = a1
 			else
 			end
+			addr.near @t0, t_3diff
+			a0 += t0
 			t0 = mem64[stack + frame.r9]
 			t0 >>= 24
 			t0 &= 0x3
@@ -15670,7 +15715,7 @@ _d4_ldr_names: qword m_ld1r, m_ld2r, m_ld3r, m_ld4r
 _d7_aes_names: qword m_aese, m_aesd, m_aesmc, m_aesimc
 _d7_sha3_names: qword m_sha1c, m_sha1p, m_sha1m, 0, m_sha256h, m_sha256h2
 _sf1_names:
-	qword m_fmov, m_fabs, m_fneg, m_fsqrt, 0, 0, 0, 0
-	qword m_frintn, m_frintp, m_frintm, m_frintz, m_frinta, 0, m_frintx, m_frinti
-	qword m_frint32z, m_frint32x, m_frint64z, m_frint64x
+	qword m_fmov - _sf1_names, m_fabs - _sf1_names, m_fneg - _sf1_names, m_fsqrt - _sf1_names, 0, 0, 0, 0
+	qword m_frintn - _sf1_names, m_frintp - _sf1_names, m_frintm - _sf1_names, m_frintz - _sf1_names, m_frinta - _sf1_names, 0, m_frintx - _sf1_names, m_frinti - _sf1_names
+	qword m_frint32z - _sf1_names, m_frint32x - _sf1_names, m_frint64z - _sf1_names, m_frint64x - _sf1_names
 

@@ -171,6 +171,7 @@ out_cond:
 		a0 &= 15
 		addr.near @tbl, .cond_names
 		a0 = mem64[tbl + a0 * 8]
+		a0 += tbl
 		tail_invoke sys.out_cstr
 	end
 
@@ -192,8 +193,8 @@ out_cond:
 .cn15: byte "nv", 0
 align 8
 .cond_names:
-	qword .cn0, .cn1, .cn2, .cn3, .cn4, .cn5, .cn6, .cn7
-	qword .cn8, .cn9, .cn10, .cn11, .cn12, .cn13, .cn14, .cn15
+	qword .cn0 - .cond_names, .cn1 - .cond_names, .cn2 - .cond_names, .cn3 - .cond_names, .cn4 - .cond_names, .cn5 - .cond_names, .cn6 - .cond_names, .cn7 - .cond_names
+	qword .cn8 - .cond_names, .cn9 - .cond_names, .cn10 - .cond_names, .cn11 - .cond_names, .cn12 - .cond_names, .cn13 - .cond_names, .cn14 - .cond_names, .cn15 - .cond_names
 
 t_sh0: byte "lsl", 0
 t_sh1: byte "lsr", 0
@@ -201,7 +202,7 @@ t_sh2: byte "asr", 0
 t_sh3: byte "ror", 0
 align 8
 t_sh_names:
-	qword t_sh0, t_sh1, t_sh2, t_sh3
+	qword t_sh0 - t_sh_names, t_sh1 - t_sh_names, t_sh2 - t_sh_names, t_sh3 - t_sh_names
 
 t_ex0: byte "uxtb", 0
 t_ex1: byte "uxth", 0
@@ -213,7 +214,7 @@ t_ex6: byte "sxtw", 0
 t_ex7: byte "sxtx", 0
 align 8
 t_ext_names:
-	qword t_ex0, t_ex1, t_ex2, t_ex3, t_ex4, t_ex5, t_ex6, t_ex7
+	qword t_ex0 - t_ext_names, t_ex1 - t_ext_names, t_ex2 - t_ext_names, t_ex3 - t_ext_names, t_ex4 - t_ext_names, t_ex5 - t_ext_names, t_ex6 - t_ext_names, t_ex7 - t_ext_names
 
 align 4
 // out_unknown(arg0=word) — emits "dword 0xXXXXXXXX"
@@ -343,6 +344,8 @@ disasm_sys_br:
 			while tmp ~= 0 do
 				if insn == tmp then
 					a0 = mem64[aux + 8]
+					addr.near @tmp2, t_pauth_fixed_tbl
+					a0 += tmp2
 					invoke sys.out_cstr
 					r0 = 1
 					goto .ret
@@ -441,6 +444,7 @@ disasm_sys_br:
 				a2 = mem64[a1 + a0 * 8]
 				if a2 ~= 0 then
 					a0 = a2
+					a0 += a1
 					invoke sys.out_cstr
 				else
 					invoke sys.out_hex
@@ -500,11 +504,15 @@ disasm_sys_br:
 					t0 = mem64[aux + 24]
 					if t0 == 0 then
 						if insn == tmp2 then
+							addr.near @a1, a64_enc.a64_sysop_tbl
 							a0 = tmp
+							a0 += a1
 							invoke sys.out_cstr
 							a0:32 = ' '
 							invoke sys.out_push_byte
+							addr.near @a1, a64_enc.a64_sysop_tbl
 							a0 = mem64[aux + 8]
+							a0 += a1
 							invoke sys.out_cstr
 							r0 = 1
 							goto .ret
@@ -513,11 +521,15 @@ disasm_sys_br:
 						t1 = insn
 						t1 &= ~31
 						if t1 == tmp2 then
+							addr.near @a1, a64_enc.a64_sysop_tbl
 							a0 = tmp
+							a0 += a1
 							invoke sys.out_cstr
 							a0:32 = ' '
 							invoke sys.out_push_byte
+							addr.near @a1, a64_enc.a64_sysop_tbl
 							a0 = mem64[aux + 8]
+							a0 += a1
 							invoke sys.out_cstr
 							invoke out_comma
 							a0 = rd
@@ -1683,6 +1695,7 @@ disasm_dp_reg:
 					t0 = mem64[stack + frame.sp0]
 					addr.near @t1, t_sh_names
 					a0 = mem64[t1 + t0 * 8]
+					a0 += t1
 					invoke sys.out_cstr
 					a0:32 = ' '
 					invoke sys.out_push_byte
@@ -1883,6 +1896,7 @@ disasm_dp_reg:
 				t1 = mem64[stack + frame.sp1]
 				addr.near @t0, t_ext_names
 				a0 = mem64[t0 + t1 * 8]
+				a0 += t0
 				invoke sys.out_cstr
 				t0 = mem64[stack + frame.sp0]
 				if t0 ~= 0 then
@@ -2283,6 +2297,7 @@ disasm_dp_reg:
 				t0 -= 8
 				addr.near @t1, t_pa1_names
 				a0 = mem64[t1 + t0 * 8]
+				a0 += t1
 				invoke sys.out_cstr
 				a0 = rd
 				a1 = 1
@@ -3148,6 +3163,7 @@ disasm_ldst:
 						t1 = mem64[stack + frame.sp1]
 						addr.near @t0, t_ext_names
 						a0 = mem64[t0 + t1 * 8]
+						a0 += t0
 						invoke sys.out_cstr
 						t0 = mem64[stack + frame.sp0]
 						if t0 ~= 0 then
@@ -3644,7 +3660,8 @@ out_sysreg:
 			while a1 ~= 0 do
 				a2 = mem64[aux + 8]
 				if a2 == enc then
-					a0 = a1
+					addr.near @a0, a64_enc.a64_sys_tbl
+					a0 += a1
 					invoke sys.out_cstr
 					goto .ret
 				end
@@ -3663,6 +3680,7 @@ out_sysreg:
 					tmp &= 3
 					addr.near @tmp2, .dbg_names
 					a0 = mem64[tmp2 + tmp * 8]
+					a0 += tmp2
 					invoke sys.out_cstr
 					a0 = enc
 					a0 >>= 3
@@ -3757,7 +3775,7 @@ out_sysreg:
 .s_uc:        byte "_c", 0
 align 8
 .dbg_names:
-	qword .s_dbgbvr, .s_dbgbcr, .s_dbgwvr, .s_dbgwcr
+	qword .s_dbgbvr - .dbg_names, .s_dbgbcr - .dbg_names, .s_dbgwvr - .dbg_names, .s_dbgwcr - .dbg_names
 
 align 4
 // is_movwide(arg0=val, arg1=sf) -> ret0=1 if val is encodable as a single MOVZ or MOVN
@@ -3845,6 +3863,7 @@ out_prfop:
 		name = mem64[tbl + a0 * 8]
 		if name ~= 0 then
 			a0 = name
+			a0 += tbl
 			tail_invoke sys.out_cstr
 		end
 		tail_invoke sys.out_hex
@@ -3997,10 +4016,10 @@ t_bn_st:     byte "st", 0
 t_bn_sy:     byte "sy", 0
 align 8
 t_bar_names:
-	qword 0, t_bn_oshld, t_bn_oshst, t_bn_osh
-	qword 0, t_bn_nshld, t_bn_nshst, t_bn_nsh
-	qword 0, t_bn_ishld, t_bn_ishst, t_bn_ish
-	qword 0, t_bn_ld, t_bn_st, t_bn_sy
+	qword 0, t_bn_oshld - t_bar_names, t_bn_oshst - t_bar_names, t_bn_osh - t_bar_names
+	qword 0, t_bn_nshld - t_bar_names, t_bn_nshst - t_bar_names, t_bn_nsh - t_bar_names
+	qword 0, t_bn_ishld - t_bar_names, t_bn_ishst - t_bar_names, t_bn_ish - t_bar_names
+	qword 0, t_bn_ld - t_bar_names, t_bn_st - t_bar_names, t_bn_sy - t_bar_names
 t_s_br_sp:   byte "br ", 0
 t_s_blr_sp:  byte "blr ", 0
 t_s_ret_sp:  byte "ret ", 0
@@ -4192,10 +4211,10 @@ t_pf23: byte "pstslcstrm", 0
 t_pf24: byte "ir", 0
 align 8
 t_prfop_names:
-	qword t_pf0, t_pf1, t_pf2, t_pf3, t_pf4, t_pf5, t_pf6, t_pf7
-	qword t_pf8, t_pf9, t_pf10, t_pf11, t_pf12, t_pf13, t_pf14, t_pf15
-	qword t_pf16, t_pf17, t_pf18, t_pf19, t_pf20, t_pf21, t_pf22, t_pf23
-	qword t_pf24, 0, 0, 0, 0, 0, 0, 0
+	qword t_pf0 - t_prfop_names, t_pf1 - t_prfop_names, t_pf2 - t_prfop_names, t_pf3 - t_prfop_names, t_pf4 - t_prfop_names, t_pf5 - t_prfop_names, t_pf6 - t_prfop_names, t_pf7 - t_prfop_names
+	qword t_pf8 - t_prfop_names, t_pf9 - t_prfop_names, t_pf10 - t_prfop_names, t_pf11 - t_prfop_names, t_pf12 - t_prfop_names, t_pf13 - t_prfop_names, t_pf14 - t_prfop_names, t_pf15 - t_prfop_names
+	qword t_pf16 - t_prfop_names, t_pf17 - t_prfop_names, t_pf18 - t_prfop_names, t_pf19 - t_prfop_names, t_pf20 - t_prfop_names, t_pf21 - t_prfop_names, t_pf22 - t_prfop_names, t_pf23 - t_prfop_names
+	qword t_pf24 - t_prfop_names, 0, 0, 0, 0, 0, 0, 0
 
 t_s_bfc_op:     byte "bfc ", 0
 t_s_pacga_op:   byte "pacga ", 0
@@ -4276,8 +4295,8 @@ t_pa1_8: byte "xpaci ", 0
 t_pa1_9: byte "xpacd ", 0
 align 8
 t_pa1_names:
-	qword t_pa1_0, t_pa1_1, t_pa1_2, t_pa1_3, t_pa1_4
-	qword t_pa1_5, t_pa1_6, t_pa1_7, t_pa1_8, t_pa1_9
+	qword t_pa1_0 - t_pa1_names, t_pa1_1 - t_pa1_names, t_pa1_2 - t_pa1_names, t_pa1_3 - t_pa1_names, t_pa1_4 - t_pa1_names
+	qword t_pa1_5 - t_pa1_names, t_pa1_6 - t_pa1_names, t_pa1_7 - t_pa1_names, t_pa1_8 - t_pa1_names, t_pa1_9 - t_pa1_names
 
 t_pf_xpaclri:   byte "xpaclri", 0
 t_pf_pacia1716: byte "pacia1716", 0
@@ -4311,34 +4330,34 @@ t_pf_axflag:    byte "axflag", 0
 t_pf_xaflag:    byte "xaflag", 0
 align 8
 t_pauth_fixed_tbl:
-	qword 0xd50320ff, t_pf_xpaclri
-	qword 0xd503211f, t_pf_pacia1716
-	qword 0xd503215f, t_pf_pacib1716
-	qword 0xd503219f, t_pf_autia1716
-	qword 0xd50321df, t_pf_autib1716
-	qword 0xd503231f, t_pf_paciaz
-	qword 0xd503233f, t_pf_paciasp
-	qword 0xd503235f, t_pf_pacibz
-	qword 0xd503237f, t_pf_pacibsp
-	qword 0xd503239f, t_pf_autiaz
-	qword 0xd50323bf, t_pf_autiasp
-	qword 0xd50323df, t_pf_autibz
-	qword 0xd50323ff, t_pf_autibsp
-	qword 0xd65f0bff, t_pf_retaa
-	qword 0xd65f0fff, t_pf_retab
-	qword 0xd69f0bff, t_pf_eretaa
-	qword 0xd69f0fff, t_pf_eretab
-	qword 0xd503241f, t_pf_bti_r
-	qword 0xd503245f, t_pf_bti_c
-	qword 0xd503249f, t_pf_bti_j
-	qword 0xd50324df, t_pf_bti_jc
-	qword 0xd50330ff, t_pf_sb
-	qword 0xd503229f, t_pf_csdb
-	qword 0xd503221f, t_pf_esb
-	qword 0xd503223f, t_pf_psb
-	qword 0xd503225f, t_pf_tsb
-	qword 0xd50320df, t_pf_dgh
-	qword 0xd500401f, t_pf_cfinv
-	qword 0xd500405f, t_pf_axflag
-	qword 0xd500403f, t_pf_xaflag
+	qword 0xd50320ff, t_pf_xpaclri - t_pauth_fixed_tbl
+	qword 0xd503211f, t_pf_pacia1716 - t_pauth_fixed_tbl
+	qword 0xd503215f, t_pf_pacib1716 - t_pauth_fixed_tbl
+	qword 0xd503219f, t_pf_autia1716 - t_pauth_fixed_tbl
+	qword 0xd50321df, t_pf_autib1716 - t_pauth_fixed_tbl
+	qword 0xd503231f, t_pf_paciaz - t_pauth_fixed_tbl
+	qword 0xd503233f, t_pf_paciasp - t_pauth_fixed_tbl
+	qword 0xd503235f, t_pf_pacibz - t_pauth_fixed_tbl
+	qword 0xd503237f, t_pf_pacibsp - t_pauth_fixed_tbl
+	qword 0xd503239f, t_pf_autiaz - t_pauth_fixed_tbl
+	qword 0xd50323bf, t_pf_autiasp - t_pauth_fixed_tbl
+	qword 0xd50323df, t_pf_autibz - t_pauth_fixed_tbl
+	qword 0xd50323ff, t_pf_autibsp - t_pauth_fixed_tbl
+	qword 0xd65f0bff, t_pf_retaa - t_pauth_fixed_tbl
+	qword 0xd65f0fff, t_pf_retab - t_pauth_fixed_tbl
+	qword 0xd69f0bff, t_pf_eretaa - t_pauth_fixed_tbl
+	qword 0xd69f0fff, t_pf_eretab - t_pauth_fixed_tbl
+	qword 0xd503241f, t_pf_bti_r - t_pauth_fixed_tbl
+	qword 0xd503245f, t_pf_bti_c - t_pauth_fixed_tbl
+	qword 0xd503249f, t_pf_bti_j - t_pauth_fixed_tbl
+	qword 0xd50324df, t_pf_bti_jc - t_pauth_fixed_tbl
+	qword 0xd50330ff, t_pf_sb - t_pauth_fixed_tbl
+	qword 0xd503229f, t_pf_csdb - t_pauth_fixed_tbl
+	qword 0xd503221f, t_pf_esb - t_pauth_fixed_tbl
+	qword 0xd503223f, t_pf_psb - t_pauth_fixed_tbl
+	qword 0xd503225f, t_pf_tsb - t_pauth_fixed_tbl
+	qword 0xd50320df, t_pf_dgh - t_pauth_fixed_tbl
+	qword 0xd500401f, t_pf_cfinv - t_pauth_fixed_tbl
+	qword 0xd500405f, t_pf_axflag - t_pauth_fixed_tbl
+	qword 0xd500403f, t_pf_xaflag - t_pauth_fixed_tbl
 	qword 0, 0
