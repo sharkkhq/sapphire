@@ -1,427 +1,383 @@
-// std/cli.asm — Layer 1: Freestanding Command-Line Flag Parser (AArch64)
+// std/cli.asm — Layer 1: Freestanding Command-Line & Environment Parser
 // Dependencies: none (genuinely freestanding, OS-independent)
-// Regions: text (0 bytes on import)
+// Regions: text (0 bytes emitted on import)
 
-if_arch aarch64
+// ---- Routine Contracts ----
 
-	contract find_flag_value
-		inputs    x0, x1, x2, x3
-		outputs   x0
-		clobbers  x1..x7, flags
-		stack_max 0
-		stack_net 0
-	end
-
-	contract has_flag
-		inputs    x0, x1
-		outputs   x0
-		clobbers  x2..x5, flags
-		stack_max 0
-		stack_net 0
-	end
-
-	region text, align=16
-
-	// find_flag_value(x0=cmdline_cstr, x1=flag_cstr, x2=out_buf, x3=out_cap) -> x0=out_buf or 0
-	// Scans cmdline_cstr for flag_cstr followed by whitespace (or '='), then copies the next
-	// token (supports double-quoted paths with spaces) into out_buf (NUL-terminated, bounded by out_cap).
-	// Returns out_buf on match, 0 if flag not found or value missing or out_cap < 2.
-	align 4
-	find_flag_value:
-		cmp x3, 2
-		b.lo .ffv_none
-		ldrb w4, [x1]
-		cbz w4, .ffv_none
-	.ffv_scan:
-		ldrb w4, [x0]
-		cbz w4, .ffv_none
-		mov x5, 0
-	.ffv_cmp:
-		ldrb w6, [x1, x5]
-		cbz w6, .ffv_hit
-		ldrb w7, [x0, x5]
-		cmp w6, w7
-		b.ne .ffv_nx
-		add x5, x5, 1
-		b .ffv_cmp
-	.ffv_nx:
-		add x0, x0, 1
-		b .ffv_scan
-	.ffv_hit:
-		add x0, x0, x5
-		// Require delimiter (' ', '\t', or '=') right after flag
-		ldrb w4, [x0]
-		cmp w4, ' '
-		b.eq .ffv_ws
-		cmp w4, 9
-		b.eq .ffv_ws
-		cmp w4, '='
-		b.ne .ffv_scan
-		add x0, x0, 1
-	.ffv_ws:
-		ldrb w4, [x0]
-		cbz w4, .ffv_none
-		cmp w4, ' '
-		b.eq .ffv_skip_ws
-		cmp w4, 9
-		b.ne .ffv_copy
-	.ffv_skip_ws:
-		add x0, x0, 1
-		b .ffv_ws
-	.ffv_copy:
-		mov x5, x2                  // dst cursor
-		sub x6, x3, 1               // max payload bytes (reserve 1 for NUL)
-		cmp w4, '"'
-		b.ne .ffv_uq
-		add x0, x0, 1
-	.ffv_q:
-		ldrb w4, [x0], 1
-		cbz w4, .ffv_done
-		cmp w4, '"'
-		b.eq .ffv_done
-		cbz x6, .ffv_done
-		strb w4, [x5], 1
-		sub x6, x6, 1
-		b .ffv_q
-	.ffv_uq:
-		ldrb w4, [x0], 1
-		cbz w4, .ffv_done
-		cmp w4, ' '
-		b.le .ffv_done
-		cbz x6, .ffv_done
-		strb w4, [x5], 1
-		sub x6, x6, 1
-		b .ffv_uq
-	.ffv_done:
-		strb wzr, [x5]
-		cmp x5, x2
-		b.eq .ffv_none
-		mov x0, x2
-		ret
-	.ffv_none:
-		mov x0, 0
-		ret
-
-		// has_flag(x0=cmdline_cstr, x1=flag_cstr) -> x0=1 if found as whole token, else 0
-		align 4
-	has_flag:
-		ldrb w2, [x1]
-		cbz w2, .hf_no
-	.hf_scan:
-		ldrb w2, [x0]
-		cbz w2, .hf_no
-		mov x3, 0
-	.hf_cmp:
-		ldrb w4, [x1, x3]
-		cbz w4, .hf_end
-		ldrb w5, [x0, x3]
-		cmp w4, w5
-		b.ne .hf_nx
-		add x3, x3, 1
-		b .hf_cmp
-	.hf_end:
-		ldrb w5, [x0, x3]
-		cbz w5, .hf_yes
-		cmp w5, ' '
-		b.le .hf_yes
-	.hf_nx:
-		add x0, x0, 1
-		b .hf_scan
-	.hf_yes:
-		mov x0, 1
-		ret
-	.hf_no:
-		mov x0, 0
-		ret
-
-	end
-
+// hydro: function has_flag(argc: u64, argv: **const u8, flag: *const u8): u64
+contract has_flag
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.t0, abi.t1, flags
+	stack_max 24
+	stack_net 0
 end
 
-if_arch x86_64
-	bits 64
+// hydro: function find_flag(argc: u64, argv: **const u8, flag: *const u8): *const u8
+contract find_flag
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.t0, abi.t1, flags
+	stack_max 24
+	stack_net 0
+end
 
-	if_abi win64_x64
+// hydro: function cmdline_has_flag(cmdline: *const u8, flag: *const u8): u64
+contract cmdline_has_flag
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg2, abi.arg3, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
 
-		contract find_flag_value
-			inputs    rcx, rdx, r8, r9
-			outputs   rax
-			clobbers  rcx, rdx, r8..r11, flags
-			stack_max 0
-			stack_net 0
+// hydro: function cmdline_find_flag(cmdline: *const u8, flag: *const u8, out_buf: *mut u8, out_cap: u64): *const u8
+contract cmdline_find_flag
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.t0, abi.t1, flags
+	stack_max 16
+	stack_net 0
+end
+
+// hydro: function env_get(envp: **const u8, key: *const u8): *const u8
+contract env_get
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+region text, align=16
+
+// has_flag(arg0=argc, arg1=argv, arg2=flag) -> ret0=1 if found in argv[1..argc-1] before "--", else 0
+align 4
+has_flag:
+	frame save abi.s0, abi.s1 align 16
+		do native
+			let argc @ abi.arg0, argv @ abi.arg1, flag @ abi.arg2
+			let i @ abi.arg3, s @ abi.t0, j @ abi.t1
+			let c1 @ abi.s0, c2 @ abi.s1, res @ abi.ret0
+			i = 1
+			while i <u argc do
+				s = mem64[argv + i * 8]
+				if s == 0 then
+					break
+				end
+				// Stop at end-of-options sentinel "--"
+				c1 = mem8[s]
+				if c1 == '-' then
+					c1 = mem8[s + 1]
+					if c1 == '-' then
+						c1 = mem8[s + 2]
+						if c1 == 0 then
+							break
+						end
+					end
+				end
+				// Exact C-string compare s == flag
+				j = 0
+				repeat
+					c1 = mem8[s + j]
+					c2 = mem8[flag + j]
+					if c1 ~= c2 then
+						break
+					end
+					if c1 == 0 then
+						res = 1
+						goto .done
+					end
+					j += 1
+				until j <s 0
+				i += 1
+			end
+			res = 0
+			.done:
 		end
+	end
+	ret
 
-		contract has_flag
-			inputs    rcx, rdx
-			outputs   rax
-			clobbers  rcx, r8..r11, flags
-			stack_max 0
-			stack_net 0
+	// find_flag(arg0=argc, arg1=argv, arg2=flag) -> ret0=value cstr ptr or 0
+	// Supports "--flag val" and "--flag=val"; stops at "--".
+	align 4
+find_flag:
+	frame save abi.s0, abi.s1 align 16
+		do native
+			let argc @ abi.arg0, argv @ abi.arg1, flag @ abi.arg2
+			let i @ abi.arg3, s @ abi.t0, j @ abi.t1
+			let c1 @ abi.s0, c2 @ abi.s1, res @ abi.ret0
+			i = 1
+			while i <u argc do
+				s = mem64[argv + i * 8]
+				if s == 0 then
+					break
+				end
+				// Stop at end-of-options sentinel "--"
+				c1 = mem8[s]
+				if c1 == '-' then
+					c1 = mem8[s + 1]
+					if c1 == '-' then
+						c1 = mem8[s + 2]
+						if c1 == 0 then
+							break
+						end
+					end
+				end
+				// Match flag prefix against s
+				j = 0
+				repeat
+					c2 = mem8[flag + j]
+					if c2 == 0 then
+						c1 = mem8[s + j]
+						if c1 == '=' then
+							s += j
+							s += 1
+							res = s
+							goto .done
+						end
+						if c1 == 0 then
+							i += 1
+							if i <u argc then
+								res = mem64[argv + i * 8]
+								goto .done
+							end
+							res = 0
+							goto .done
+						end
+						break
+					end
+					c1 = mem8[s + j]
+					if c1 ~= c2 then
+						break
+					end
+					j += 1
+				until j <s 0
+				i += 1
+			end
+			res = 0
+			.done:
 		end
+	end
+	ret
 
-		region text, align=16
-
-		// Win64 x64: find_flag_value(rcx=cmdline_cstr, rdx=flag_cstr, r8=out_buf, r9=out_cap) -> rax=out_buf or 0
-		// Preserves rdi and rsi (Win64 non-volatile)!
-		find_flag_value:
-			cmp r9, 2
-			jb .ffv_none
-			cmp byte [rdx], 0
-			je .ffv_none
-		.ffv_scan:
-			movzx eax, byte [rcx]
-			test eax, eax
-			jz .ffv_none
-			xor r10d, r10d
-		.ffv_cmp:
-			movzx r11d, byte [rdx + r10]
-			test r11d, r11d
-			jz .ffv_hit
-			movzx eax, byte [rcx + r10]
-			cmp r11d, eax
-			jne .ffv_nx
-			add r10, 1
-			jmp .ffv_cmp
-		.ffv_nx:
-			add rcx, 1
-			jmp .ffv_scan
-		.ffv_hit:
-			add rcx, r10
-			movzx eax, byte [rcx]
-			cmp eax, ' '
-			je .ffv_ws
-			cmp eax, 9
-			je .ffv_ws
-			cmp eax, '='
-			jne .ffv_scan
-			add rcx, 1
-		.ffv_ws:
-			movzx eax, byte [rcx]
-			test eax, eax
-			jz .ffv_none
-			cmp eax, ' '
-			je .ffv_skip_ws
-			cmp eax, 9
-			jne .ffv_copy
-		.ffv_skip_ws:
-			add rcx, 1
-			jmp .ffv_ws
-		.ffv_copy:
-			mov r10, r8                 // dst cursor
-			lea r11, [r9 - 1]           // max payload bytes (reserve 1 for NUL)
-			cmp eax, '"'
-			jne .ffv_uq
-			add rcx, 1
-		.ffv_q:
-			movzx eax, byte [rcx]
-			add rcx, 1
-			test eax, eax
-			jz .ffv_done
-			cmp eax, '"'
-			je .ffv_done
-			test r11, r11
-			jz .ffv_done
-			mov [r10], al
-			add r10, 1
-			sub r11, 1
-			jmp .ffv_q
-		.ffv_uq:
-			movzx eax, byte [rcx]
-			add rcx, 1
-			test eax, eax
-			jz .ffv_done
-			cmp eax, ' '
-			jle .ffv_done
-			test r11, r11
-			jz .ffv_done
-			mov [r10], al
-			add r10, 1
-			sub r11, 1
-			jmp .ffv_uq
-		.ffv_done:
-			mov byte [r10], 0
-			cmp r10, r8
-			je .ffv_none
-			mov rax, r8
+	// cmdline_has_flag(arg0=cmdline_cstr, arg1=flag_cstr) -> ret0=1 if found as whole token, else 0
+	align 4
+cmdline_has_flag:
+	do native
+		let cmdline @ abi.arg0, flag @ abi.arg1
+		let j @ abi.arg2, c1 @ abi.arg3, c2 @ abi.t0
+		let res @ abi.ret0
+		if cmdline == 0 then
+			res = 0
 			ret
-		.ffv_none:
-			xor eax, eax
-			ret
-
-			// Win64 x64: has_flag(rcx=cmdline_cstr, rdx=flag_cstr) -> rax=1 if found as whole token, else 0
-		has_flag:
-			cmp byte [rdx], 0
-			je .hf_no
-		.hf_scan:
-			movzx eax, byte [rcx]
-			test eax, eax
-			jz .hf_no
-			xor r8d, r8d
-		.hf_cmp:
-			movzx r9d, byte [rdx + r8]
-			test r9d, r9d
-			jz .hf_end
-			movzx r10d, byte [rcx + r8]
-			cmp r9d, r10d
-			jne .hf_nx
-			add r8, 1
-			jmp .hf_cmp
-		.hf_end:
-			movzx r10d, byte [rcx + r8]
-			test r10d, r10d
-			jz .hf_yes
-			cmp r10d, ' '
-			jle .hf_yes
-		.hf_nx:
-			add rcx, 1
-			jmp .hf_scan
-		.hf_yes:
-			mov eax, 1
-			ret
-		.hf_no:
-			xor eax, eax
-			ret
-
 		end
-
-	else
-
-		contract find_flag_value
-			inputs    rdi, rsi, rdx, rcx
-			outputs   rax
-			clobbers  rcx, rdx, rdi, r8..r11, flags
-			stack_max 0
-			stack_net 0
+		if flag == 0 then
+			res = 0
+			ret
 		end
-
-		contract has_flag
-			inputs    rdi, rsi
-			outputs   rax
-			clobbers  rcx, rdx, rdi, r8, flags
-			stack_max 0
-			stack_net 0
+		c2 = mem8[flag]
+		if c2 == 0 then
+			res = 0
+			ret
 		end
-
-		region text, align=16
-
-		// find_flag_value(rdi=cmdline_cstr, rsi=flag_cstr, rdx=out_buf, rcx=out_cap) -> rax=out_buf or 0
-		find_flag_value:
-			cmp rcx, 2
-			jb .ffv_none
-		.ffv_scan:
-			movzx eax, byte [rdi]
-			test eax, eax
-			jz .ffv_none
-			xor r8d, r8d
-		.ffv_cmp:
-			movzx r9d, byte [rsi + r8]
-			test r9d, r9d
-			jz .ffv_hit
-			movzx r10d, byte [rdi + r8]
-			cmp r9d, r10d
-			jne .ffv_nx
-			add r8, 1
-			jmp .ffv_cmp
-		.ffv_nx:
-			add rdi, 1
-			jmp .ffv_scan
-		.ffv_hit:
-			add rdi, r8
-			movzx eax, byte [rdi]
-			cmp eax, ' '
-			je .ffv_ws
-			cmp eax, 9
-			je .ffv_ws
-			cmp eax, '='
-			jne .ffv_scan
-			add rdi, 1
-		.ffv_ws:
-			movzx eax, byte [rdi]
-			test eax, eax
-			jz .ffv_none
-			cmp eax, ' '
-			je .ffv_skip_ws
-			cmp eax, 9
-			jne .ffv_copy
-		.ffv_skip_ws:
-			add rdi, 1
-			jmp .ffv_ws
-		.ffv_copy:
-			mov r8, rdx                 // dst cursor
-			lea r9, [rcx - 1]           // max payload bytes (reserve 1 for NUL)
-			cmp eax, '"'
-			jne .ffv_uq
-			add rdi, 1
-		.ffv_q:
-			movzx eax, byte [rdi]
-			add rdi, 1
-			test eax, eax
-			jz .ffv_done
-			cmp eax, '"'
-			je .ffv_done
-			test r9, r9
-			jz .ffv_done
-			mov [r8], al
-			add r8, 1
-			sub r9, 1
-			jmp .ffv_q
-		.ffv_uq:
-			movzx eax, byte [rdi]
-			add rdi, 1
-			test eax, eax
-			jz .ffv_done
-			cmp eax, ' '
-			jle .ffv_done
-			test r9, r9
-			jz .ffv_done
-			mov [r8], al
-			add r8, 1
-			sub r9, 1
-			jmp .ffv_uq
-		.ffv_done:
-			mov byte [r8], 0
-			cmp r8, rdx
-			je .ffv_none
-			mov rax, rdx
-			ret
-		.ffv_none:
-			xor eax, eax
-			ret
-
-			// has_flag(rdi=cmdline_cstr, rsi=flag_cstr) -> rax=1 if found as whole token, else 0
-		has_flag:
-		.hf_scan:
-			movzx eax, byte [rdi]
-			test eax, eax
-			jz .hf_no
-			xor rcx, rcx
-		.hf_cmp:
-			movzx edx, byte [rsi + rcx]
-			test edx, edx
-			jz .hf_end
-			movzx r8d, byte [rdi + rcx]
-			cmp edx, r8d
-			jne .hf_nx
-			add rcx, 1
-			jmp .hf_cmp
-		.hf_end:
-			movzx r8d, byte [rdi + rcx]
-			test r8d, r8d
-			jz .hf_yes
-			cmp r8d, ' '
-			jle .hf_yes
-		.hf_nx:
-			add rdi, 1
-			jmp .hf_scan
-		.hf_yes:
-			mov eax, 1
-			ret
-		.hf_no:
-			xor eax, eax
-			ret
-
+		c1 = mem8[cmdline]
+		while c1 ~= 0 do
+			j = 0
+			repeat
+				c2 = mem8[flag + j]
+				if c2 == 0 then
+					c1 = mem8[cmdline + j]
+					if c1 <=u ' ' then
+						res = 1
+						ret
+					end
+					break
+				end
+				c1 = mem8[cmdline + j]
+				if c1 ~= c2 then
+					break
+				end
+				j += 1
+			until j <s 0
+			cmdline += 1
+			c1 = mem8[cmdline]
 		end
+		res = 0
+		ret
+	end
 
+// cmdline_find_flag(arg0=cmdline_cstr, arg1=flag_cstr, arg2=out_buf, arg3=out_cap) -> ret0=out_buf or 0
+// Scans cmdline_cstr for flag_cstr followed by whitespace (or '='), then copies the next
+// token (supports double-quoted paths with spaces) into out_buf (NUL-terminated, bounded by out_cap).
+// Returns out_buf on match, 0 if flag not found or value missing or out_cap < 2.
+align 4
+cmdline_find_flag:
+	frame save abi.s0 align 16
+		do native
+			let cmdline @ abi.arg0, flag @ abi.arg1, out_buf @ abi.arg2, out_cap @ abi.arg3
+			let j @ abi.t0, c2 @ abi.t1, c1 @ abi.s0
+			let dst @ abi.t0, rem @ abi.t1
+			let res @ abi.ret0
+			if out_cap <u 2 then
+				goto .none
+			end
+			if cmdline == 0 then
+				goto .none
+			end
+			if flag == 0 then
+				goto .none
+			end
+			if out_buf == 0 then
+				goto .none
+			end
+			c1 = mem8[flag]
+			if c1 == 0 then
+				goto .none
+			end
+			.scan:
+			c1 = mem8[cmdline]
+			if c1 == 0 then
+				goto .none
+			end
+			j = 0
+			repeat
+				c2 = mem8[flag + j]
+				if c2 == 0 then
+					cmdline += j
+					c1 = mem8[cmdline]
+					if c1 == ' ' then
+						goto .ws
+					end
+					if c1 == 9 then
+						goto .ws
+					end
+					if c1 == '=' then
+						cmdline += 1
+						goto .ws
+					end
+					goto .scan
+				end
+				c1 = mem8[cmdline + j]
+				if c1 ~= c2 then
+					break
+				end
+				j += 1
+			until j <s 0
+			cmdline += 1
+			goto .scan
+
+			.ws:
+			c1 = mem8[cmdline]
+			while c1 ~= 0 do
+				if c1 ~= ' ' then
+					if c1 ~= 9 then
+						goto .copy
+					end
+				end
+				cmdline += 1
+				c1 = mem8[cmdline]
+			end
+			goto .none
+
+			.copy:
+			dst = out_buf
+			rem = out_cap
+			rem -= 1
+			if c1 == '"' then
+				cmdline += 1
+				repeat
+					c1 = mem8[cmdline]
+					cmdline += 1
+					if c1 == 0 then
+						break
+					end
+					if c1 == '"' then
+						break
+					end
+					if rem == 0 then
+						break
+					end
+					mem8[dst] = c1
+					dst += 1
+					rem -= 1
+				until rem <s 0
+			else
+				repeat
+					c1 = mem8[cmdline]
+					cmdline += 1
+					if c1 <=u ' ' then
+						break
+					end
+					if rem == 0 then
+						break
+					end
+					mem8[dst] = c1
+					dst += 1
+					rem -= 1
+				until rem <s 0
+			end
+			c1 = 0
+			mem8[dst] = c1
+			if dst == out_buf then
+				goto .none
+			end
+			res = out_buf
+			goto .done
+
+			.none:
+			res = 0
+			.done:
+		end
+	end
+	ret
+
+	// env_get(arg0=envp, arg1=key) -> ret0=pointer to VALUE in "KEY=VALUE" or 0
+	align 4
+env_get:
+	do native
+		let envp @ abi.arg0, key @ abi.arg1
+		let entry @ abi.arg2, j @ abi.arg3, c1 @ abi.t0, c2 @ abi.t1
+		let res @ abi.ret0
+		if envp == 0 then
+			res = 0
+			ret
+		end
+		if key == 0 then
+			res = 0
+			ret
+		end
+		c2 = mem8[key]
+		if c2 == 0 then
+			res = 0
+			ret
+		end
+		entry = mem64[envp]
+		while entry ~= 0 do
+			j = 0
+			repeat
+				c2 = mem8[key + j]
+				if c2 == 0 then
+					c1 = mem8[entry + j]
+					if c1 == '=' then
+						entry += j
+						entry += 1
+						res = entry
+						ret
+					end
+					break
+				end
+				c1 = mem8[entry + j]
+				if c1 ~= c2 then
+					break
+				end
+				j += 1
+			until j <s 0
+			envp += 8
+			entry = mem64[envp]
+		end
+		res = 0
+		ret
 	end
 
 end

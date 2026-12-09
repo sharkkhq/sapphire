@@ -677,7 +677,7 @@ main_entry:
         addr x1, s_flag_snap
         addr x2, g_snap_buf
         mov x3, 256
-        bl cli.find_flag_value
+        bl cli.cmdline_find_flag
         str x0, [x19, ViewerApp.snap_path]
 
         // 2. Allocate 64 KiB CPU scratch (GltfAsset + vtmp + raw_tex + qoi_buf) & parse embedded GLB 2.0

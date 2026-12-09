@@ -658,7 +658,7 @@ main_entry:
         addr x1, s_flag_snap
         addr x2, g_snap_buf
         mov x3, 256
-        bl cli.find_flag_value
+        bl cli.cmdline_find_flag
         str x0, [x19, WinApp.snap_path]
 
         // 2. Open Adreno X1-85 GPU via zero-cost std/gpu/backend/adreno_win32

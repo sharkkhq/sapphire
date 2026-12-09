@@ -258,7 +258,7 @@ if_arch aarch64
             mov x20, x0
             mov x0, x20
             addr x1, s_flag_ok
-            bl cli.has_flag
+            bl cli.cmdline_has_flag
             cmp x0, 1
             b.eq .ok_hasflag
             mov w0, 17
@@ -268,7 +268,7 @@ if_arch aarch64
             addr x1, s_flag_dll
             add x2, sp, frame.dll_path
             mov x3, 260
-            bl cli.find_flag_value
+            bl cli.cmdline_find_flag
             cbnz x0, .ok_dllflag
             mov w0, 18
             bl fail_code
@@ -468,7 +468,7 @@ elseif_arch x86_64
             mov r13, rax
             mov rcx, r13
             lea rdx, [rel s_flag_ok]
-            call cli.has_flag
+            call cli.cmdline_has_flag
             cmp rax, 1
             je .ok_hasflag
             mov ecx, 17
@@ -478,7 +478,7 @@ elseif_arch x86_64
             lea rdx, [rel s_flag_dll]
             lea r8, [rsp + frame.dll_path]
             mov r9d, 260
-            call cli.find_flag_value
+            call cli.cmdline_find_flag
             test rax, rax
             jnz .ok_dllflag
             mov ecx, 18

@@ -356,7 +356,7 @@ cat > "$TMP/test_sysfont.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/str.asm" as str
-import "std/cli_posix.asm" as cli
+import "std/cli.asm" as cli
 import "std/unicode.asm" as uni
 import "std/os/linux_fs.asm" as lfs
 import "std/os/linux_proc.asm" as proc

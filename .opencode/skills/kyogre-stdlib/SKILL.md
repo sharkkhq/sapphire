@@ -28,7 +28,7 @@ Every module in `std/` is **zero bytes on import**, **prefix-free**, and **expli
 	- `std/parse/{asn1,pem}.asm`: `asn1.{next,expect_tag,read_u64,oid_equal,parse_time}`, `pem.decode_next`
 	- `std/json.asm`: `parse`, `validate`, `object_{begin,key,step,get}`, `array_{begin,step,get}`, `as_{bool,u32,i64,f32,f64,f32_bits,f64_bits}`, `read_{bool,u32,i64,f32,f64,f32_bits,f64_bits}`, `writer_{init,raw,string,u64,i64,bool,null,f64_bits,f32_bits}`
 	- `std/toml.asm`: `init`, `next`, `unescape`
-	- `std/cli.asm`, `std/cli_posix.asm`
+	- `std/cli.asm`: `has_flag`, `find_flag`, `cmdline_has_flag`, `cmdline_find_flag`, `env_get`
 - **Data structures, allocators, atomics, algorithms:**
 	- `std/arena.asm`: `init`, `reset`, `remaining`, `alloc`
 	- `std/slab.asm`: `buffer_size`, `init_buffer`, `alloc`, `free`, `capacity`, `in_use`, `stride` (+ `region linux` mmap helpers)

@@ -224,7 +224,7 @@ if_arch aarch64
             addr x1, s_fl1
             add x2, sp, frame.path1
             mov x3, 260
-            bl cli.find_flag_value
+            bl cli.cmdline_find_flag
             cbnz x0, .ok_p1
             mov w0, 13
             bl fail
@@ -233,7 +233,7 @@ if_arch aarch64
             addr x1, s_fl2
             add x2, sp, frame.path2
             mov x3, 260
-            bl cli.find_flag_value
+            bl cli.cmdline_find_flag
             cbnz x0, .ok_p2
             mov w0, 14
             bl fail
@@ -606,7 +606,7 @@ elseif_arch x86_64
             lea rdx, [rel s_fl1]
             lea r8, [rsp + frame.path1]
             mov r9d, 260
-            call cli.find_flag_value
+            call cli.cmdline_find_flag
             test rax, rax
             jnz .ok_p1
             mov ecx, 13
@@ -616,7 +616,7 @@ elseif_arch x86_64
             lea rdx, [rel s_fl2]
             lea r8, [rsp + frame.path2]
             mov r9d, 260
-            call cli.find_flag_value
+            call cli.cmdline_find_flag
             test rax, rax
             jnz .ok_p2
             mov ecx, 14

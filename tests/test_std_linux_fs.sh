@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Import-Only 0-Byte Guarantee (aapcs64 & sysv_x64 + std/os/fs.asm across all OS ABIs) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/os/linux_fs.asm" as lfs
-import "std/cli_posix.asm" as cli
+import "std/cli.asm" as cli
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -44,7 +44,7 @@ cat > "$TMP/test_linux_fs_cli.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux_fs.asm" as lfs
-import "std/cli_posix.asm" as cli
+import "std/cli.asm" as cli
 
 org 0x400000
 
@@ -728,12 +728,12 @@ _start:
                 invoke fail_code
             end
 
-            // 16. std/cli_posix.asm tests: argv_has_flag
+            // 16. std/cli.asm tests: has_flag
             // argv = ["prog", "-v", "--out-dir=nope", "--out", "a.bin", "--mode=fast", "--", "--after", "--k=v"]
             a0 = 9
             addr.near @a1, test_argv
             addr.near @a2, s_flag_v
-            invoke cli.argv_has_flag
+            invoke cli.has_flag
             if res ~= 1 then
                 a0 = 40
                 invoke fail_code
@@ -742,7 +742,7 @@ _start:
             a0 = 9
             addr.near @a1, test_argv
             addr.near @a2, s_flag_missing
-            invoke cli.argv_has_flag
+            invoke cli.has_flag
             if res ~= 0 then
                 a0 = 41
                 invoke fail_code
@@ -752,17 +752,17 @@ _start:
             a0 = 9
             addr.near @a1, test_argv
             addr.near @a2, s_flag_after
-            invoke cli.argv_has_flag
+            invoke cli.has_flag
             if res ~= 0 then
                 a0 = 42
                 invoke fail_code
             end
 
-            // 17. argv_find_flag: "--out a.bin" (skips "--out-dir=nope" prefix collision)
+            // 17. find_flag: "--out a.bin" (skips "--out-dir=nope" prefix collision)
             a0 = 9
             addr.near @a1, test_argv
             addr.near @a2, s_flag_out
-            invoke cli.argv_find_flag
+            invoke cli.find_flag
             if res == 0 then
                 a0 = 43
                 invoke fail_code
@@ -775,11 +775,11 @@ _start:
                 invoke fail_code
             end
 
-            // argv_find_flag: "--mode=fast"
+            // find_flag: "--mode=fast"
             a0 = 9
             addr.near @a1, test_argv
             addr.near @a2, s_flag_mode
-            invoke cli.argv_find_flag
+            invoke cli.find_flag
             if res == 0 then
                 a0 = 45
                 invoke fail_code
@@ -792,21 +792,21 @@ _start:
                 invoke fail_code
             end
 
-            // argv_find_flag: missing
+            // find_flag: missing
             a0 = 9
             addr.near @a1, test_argv
             addr.near @a2, s_flag_missing
-            invoke cli.argv_find_flag
+            invoke cli.find_flag
             if res ~= 0 then
                 a0 = 47
                 invoke fail_code
             end
 
-            // argv_find_flag: after "--" must NOT match
+            // find_flag: after "--" must NOT match
             a0 = 9
             addr.near @a1, test_argv
             addr.near @a2, s_flag_k
-            invoke cli.argv_find_flag
+            invoke cli.find_flag
             if res ~= 0 then
                 a0 = 48
                 invoke fail_code
@@ -843,6 +843,81 @@ _start:
             invoke cli.env_get
             if res ~= 0 then
                 a0 = 52
+                invoke fail_code
+            end
+
+            // 18b. cmdline_has_flag & cmdline_find_flag (single-string cmdline)
+            addr.near @a0, s_cmdline_test
+            addr.near @a1, s_flag_vsync
+            invoke cli.cmdline_has_flag
+            if res ~= 1 then
+                a0 = 240
+                invoke fail_code
+            end
+
+            addr.near @a0, s_cmdline_test
+            addr.near @a1, s_flag_missing
+            invoke cli.cmdline_has_flag
+            if res ~= 0 then
+                a0 = 241
+                invoke fail_code
+            end
+
+            // Quoted value with spaces: --out "a b/c.ppm"
+            addr.near @a0, s_cmdline_test
+            addr.near @a1, s_flag_out
+            addr.near @a2, rw_buf
+            a3 = 64
+            invoke cli.cmdline_find_flag
+            if res == 0 then
+                a0 = 242
+                invoke fail_code
+            end
+            a0 := res
+            addr.near @a1, s_val_quoted
+            invoke cstr_eq
+            if res ~= 1 then
+                a0 = 243
+                invoke fail_code
+            end
+
+            // '=' delimiter: --mode=fast
+            addr.near @a0, s_cmdline_test
+            addr.near @a1, s_flag_mode
+            addr.near @a2, rw_buf
+            a3 = 64
+            invoke cli.cmdline_find_flag
+            if res == 0 then
+                a0 = 244
+                invoke fail_code
+            end
+            a0 := res
+            addr.near @a1, s_val_fast
+            invoke cstr_eq
+            if res ~= 1 then
+                a0 = 245
+                invoke fail_code
+            end
+
+            // Missing flag -> 0
+            addr.near @a0, s_cmdline_test
+            addr.near @a1, s_flag_missing
+            addr.near @a2, rw_buf
+            a3 = 64
+            invoke cli.cmdline_find_flag
+            if res ~= 0 then
+                a0 = 246
+                invoke fail_code
+            end
+
+            // out_cap < 2 -> 0
+            addr.near @a0, s_cmdline_test
+            addr.near @a1, s_flag_mode
+            addr.near @a2, rw_buf
+            a3 = 1
+            invoke cli.cmdline_find_flag
+            if res ~= 0 then
+                a0 = 247
                 invoke fail_code
             end
 
@@ -1798,6 +1873,9 @@ s_key_foo:      byte "FOO", 0
 s_val_real:     byte "real_val", 0
 s_key_bar:      byte "BAR", 0
 s_key_missing:  byte "NOPE", 0
+s_cmdline_test: byte "demo.exe --out \"a b/c.ppm\" --mode=fast --vsync", 0
+s_flag_vsync:   byte "--vsync", 0
+s_val_quoted:   byte "a b/c.ppm", 0
 s_oa2_sub:      byte "oa2/sub", 0
 s_oa2_ok:       byte "ok.txt", 0
 s_oa2_ok_full:  byte "oa2/sub/ok.txt", 0

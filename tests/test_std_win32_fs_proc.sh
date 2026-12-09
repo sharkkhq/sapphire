@@ -97,7 +97,7 @@ if_arch aarch64
             addr x1, s_f_dir
             add x2, sp, frame.dirp
             mov x3, 260
-            bl cli.find_flag_value
+            bl cli.cmdline_find_flag
             cbnz x0, .ok1
             mov w0, 1
             bl fail
@@ -106,7 +106,7 @@ if_arch aarch64
             addr x1, s_f_f1
             add x2, sp, frame.f1
             mov x3, 260
-            bl cli.find_flag_value
+            bl cli.cmdline_find_flag
             cbnz x0, .ok2
             mov w0, 2
             bl fail
@@ -115,7 +115,7 @@ if_arch aarch64
             addr x1, s_f_f2
             add x2, sp, frame.f2
             mov x3, 260
-            bl cli.find_flag_value
+            bl cli.cmdline_find_flag
             cbnz x0, .ok3
             mov w0, 3
             bl fail
@@ -124,7 +124,7 @@ if_arch aarch64
             addr x1, s_f_pat
             add x2, sp, frame.pat
             mov x3, 260
-            bl cli.find_flag_value
+            bl cli.cmdline_find_flag
             cbnz x0, .ok4
             mov w0, 4
             bl fail
@@ -612,7 +612,7 @@ elseif_arch x86_64
             lea rdx, [rel s_f_dir]
             lea r8, [rsp + frame.dirp]
             mov r9d, 260
-            call cli.find_flag_value
+            call cli.cmdline_find_flag
             test rax, rax
             jnz .ok1
             mov ecx, 1
@@ -622,7 +622,7 @@ elseif_arch x86_64
             lea rdx, [rel s_f_f1]
             lea r8, [rsp + frame.f1]
             mov r9d, 260
-            call cli.find_flag_value
+            call cli.cmdline_find_flag
             test rax, rax
             jnz .ok2
             mov ecx, 2
@@ -632,7 +632,7 @@ elseif_arch x86_64
             lea rdx, [rel s_f_f2]
             lea r8, [rsp + frame.f2]
             mov r9d, 260
-            call cli.find_flag_value
+            call cli.cmdline_find_flag
             test rax, rax
             jnz .ok3
             mov ecx, 3
@@ -642,7 +642,7 @@ elseif_arch x86_64
             lea rdx, [rel s_f_pat]
             lea r8, [rsp + frame.pat]
             mov r9d, 260
-            call cli.find_flag_value
+            call cli.cmdline_find_flag
             test rax, rax
             jnz .ok4
             mov ecx, 4

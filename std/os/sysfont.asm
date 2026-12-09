@@ -1,7 +1,7 @@
 // std/os/sysfont.asm — Layer 2: Cross-Platform System Font Discovery, Enumeration & SFNT Metadata
 // Targets: Linux (`sysv_x64`, `aapcs64`) and Windows (`win64_x64`, `win64_a64`).
 // Dependencies:
-//   - Linux:   std/abi/linux.asm, std/str.asm, std/cli_posix.asm, std/unicode.asm,
+//   - Linux:   std/abi/linux.asm, std/str.asm, std/cli.asm, std/unicode.asm,
 //              std/os/linux_fs.asm, std/os/linux_proc.asm
 //   - Windows: std/abi/win32.asm, std/os/win32_fs.asm, std/os/win32_proc.asm
 // Regions: text (0 bytes emitted on import; zero writable globals; strict W^X)
@@ -65,7 +65,7 @@ elseif_abi none
 else
 	import "../abi/linux.asm" as sys
 	import "../str.asm" as str
-	import "../cli_posix.asm" as cli
+	import "../cli.asm" as cli
 	import "../unicode.asm" as uni
 	import "linux_fs.asm" as lfs
 	import "linux_proc.asm" as proc

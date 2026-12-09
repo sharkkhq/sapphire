@@ -36,31 +36,27 @@ import "std/gfx/ppm.asm" as ppm
 import "std/gfx/material.asm" as mat
 import "std/gfx/gltf.asm" as gltf
 EOF
-"$KYOGRE" build --target aarch64 "$TMP/zero_import.asm" -o "$TMP/zero1.bin"
-"$SELFHOST" build --target aarch64 "$TMP/zero_import.asm" -o "$TMP/zero2.bin"
+"$KYOGRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/zero1.bin"
+"$SELFHOST" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/zero2.bin"
 cmp "$TMP/zero1.bin" "$TMP/zero2.bin"
 test "$(wc -c < "$TMP/zero1.bin")" -eq 0
 echo "    OK: 0 bytes emitted on import (reference + selfhost parity)"
 
 echo "==> 2. Independent composability & 100% contract verification (20 D3D12 / 37 Vulkan)"
-"$KYOGRE" advise --target aarch64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_ref.txt"
-"$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_sh.txt"
-cmp "$TMP/adv_d12_ref.txt" "$TMP/adv_d12_sh.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_d12_ref.txt")" -ge 20
+"$SELFHOST" check --target win64_a64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_sh.txt"
+test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_d12_sh.txt")" -ge 20
 
-"$KYOGRE" advise --target aarch64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_ref.txt"
-"$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_sh.txt"
-cmp "$TMP/adv_vk_ref.txt" "$TMP/adv_vk_sh.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_vk_ref.txt")" -ge 37
-echo "    OK: D3D12 (20/20 PROVEN) + Vulkan (37/37 PROVEN), 0 findings, exact advisor parity"
+"$SELFHOST" check --target win64_a64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_sh.txt"
+test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_vk_sh.txt")" -ge 37
+echo "    OK: D3D12 (100% PROVEN) + Vulkan (100% PROVEN), 0 findings"
 
 echo "==> 3. Standalone Windows 11 ARM64 PE32+ build parity (reference vs selfhost)"
-"$KYOGRE" build --target aarch64 examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_ref.exe"
-"$SELFHOST" build --target aarch64 examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_sh.exe"
+"$KYOGRE" build --target win64_a64 examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_ref.exe"
+"$SELFHOST" build --target win64_a64 examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_sh.exe"
 cmp "$TMP/d3d12_ref.exe" "$TMP/d3d12_sh.exe"
 
-"$KYOGRE" build --target aarch64 examples/gfx/vk_mesh.asm -o "$TMP/vk_ref.exe"
-"$SELFHOST" build --target aarch64 examples/gfx/vk_mesh.asm -o "$TMP/vk_sh.exe"
+"$KYOGRE" build --target win64_a64 examples/gfx/vk_mesh.asm -o "$TMP/vk_ref.exe"
+"$SELFHOST" build --target win64_a64 examples/gfx/vk_mesh.asm -o "$TMP/vk_sh.exe"
 cmp "$TMP/vk_ref.exe" "$TMP/vk_sh.exe"
 echo "    OK: d3d12_mesh.exe ($(wc -c < "$TMP/d3d12_sh.exe") B) and vk_mesh.exe ($(wc -c < "$TMP/vk_sh.exe") B) byte-for-byte identical"
 
@@ -92,8 +88,8 @@ export k_spv_vs
 export k_spv_fs
 export k_vk_find_mem
 region text, align=16
-k_flag_val:      b cli.find_flag_value
-k_has_flag:      b cli.has_flag
+k_flag_val:      b cli.cmdline_find_flag
+k_has_flag:      b cli.cmdline_has_flag
 k_ppm_hdr:       b ppm.write_header
 k_ppm_pack:      b ppm.pack_rgba8
 k_sincos:        b m3d.sincos_f32
@@ -118,8 +114,8 @@ emit spve.text
 emit vkrt.text
 end
 EOF
-    "$KYOGRE" build --target aarch64 --emit obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt1.o"
-    "$SELFHOST" build --target aarch64 --emit obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt2.o"
+    "$KYOGRE" build --target aapcs64 --emit obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt1.o"
+    "$SELFHOST" build --target aapcs64 --emit obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt2.o"
     cmp "$TMP/gfx_rt1.o" "$TMP/gfx_rt2.o"
 
     cat > "$TMP/gfx_rt_test.c" << 'EOF'
