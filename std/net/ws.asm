@@ -45,6 +45,18 @@ assert WsFrame.mask_key == 4
 assert WsFrame.hdr_len == 8
 assert WsFrame.payload_len == 16
 
+struct TxQueue, layout=c
+    buf:  u64               // +0  (*u8 caller-owned backing storage)
+    cap:  u64               // +8  (backing capacity in bytes)
+    head: u64               // +16 (read/drain offset, 0 <= head <= tail <= cap)
+    tail: u64               // +24 (write offset)
+end
+assert TxQueue.SIZE == 32
+assert TxQueue.buf == 0
+assert TxQueue.cap == 8
+assert TxQueue.head == 16
+assert TxQueue.tail == 24
+
 // ============================================================================
 // Contracts (Unified Portable ABI)
 // ============================================================================
@@ -102,6 +114,51 @@ contract encode_frame
     stack_net 0
 end
 
+// hydro: function rx_shift(buf: *u8, len: usize, consumed: usize): usize
+contract rx_shift
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function tx_init(q: *TxQueue, buf: *u8, cap: usize)
+contract tx_init
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function tx_append(q: *TxQueue, src: *const u8, len: usize): bool
+contract tx_append
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+// hydro: function tx_advance(q: *TxQueue, sent: usize)
+contract tx_advance
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.arg2, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function tx_pending(q: *const TxQueue): (*const u8, usize)
+contract tx_pending
+    inputs    abi.arg0
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.ret0, abi.ret1, abi.arg2, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
 // ============================================================================
 // Read-Only Constants
 // ============================================================================
@@ -137,13 +194,14 @@ region text, align=16
 _ws_sha1_compress:
     do
         let st_in @ abi.arg0, blk_in @ abi.arg1
-        let a @ abi.s0, b @ abi.s1, c @ abi.s2, d @ abi.s3, e @ abi.s4, w_ptr @ abi.s5
+        let a @ abi.s0, b @ abi.s1, c @ abi.s2, d @ abi.s3, e @ abi.s4
         let i @ abi.arg0, f @ abi.arg1, k @ abi.arg2, tmp @ abi.arg3, rot @ abi.arg4, ktbl @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(w: u8[320], st_s: u64)
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w: u8[320], st_s: u64)
             mem64[stack + frame.st_s] = st_in
-            addr_stack @w_ptr, frame.w
+            // Reuse `a` (abi.s0) as w_ptr during W[0..79] schedule initialization
+            addr_stack @a, frame.w
 
             // Load W[0..15] big-endian from blk_in (currently in f = abi.arg1)
             i = 0
@@ -163,7 +221,7 @@ _ws_sha1_compress:
                 tmp += 1
                 t1 = mem8[f + tmp]
                 t0:32 |= t1:32
-                mem32[w_ptr + i * 4] = t0:32
+                mem32[a + i * 4] = t0:32
                 i += 1
             end
 
@@ -172,24 +230,24 @@ _ws_sha1_compress:
             while i <u 80 do
                 tmp = i
                 tmp -= 3
-                t0 = mem32[w_ptr + tmp * 4]
+                t0 = mem32[a + tmp * 4]
                 tmp = i
                 tmp -= 8
-                t1 = mem32[w_ptr + tmp * 4]
+                t1 = mem32[a + tmp * 4]
                 t0:32 ~= t1:32
                 tmp = i
                 tmp -= 14
-                t1 = mem32[w_ptr + tmp * 4]
+                t1 = mem32[a + tmp * 4]
                 t0:32 ~= t1:32
                 tmp = i
                 tmp -= 16
-                t1 = mem32[w_ptr + tmp * 4]
+                t1 = mem32[a + tmp * 4]
                 t0:32 ~= t1:32
                 t1:32 = t0:32
                 t0:32 <<= 1
                 t1:32 >>= 31
                 t0:32 |= t1:32
-                mem32[w_ptr + i * 4] = t0:32
+                mem32[a + i * 4] = t0:32
                 i += 1
             end
 
@@ -244,7 +302,8 @@ _ws_sha1_compress:
                 t0:32 = a:32
                 t0:32 >>= 27
                 rot:32 |= t0:32
-                t0 = mem32[w_ptr + i * 4]
+                addr_stack @t1, frame.w
+                t0 = mem32[t1 + i * 4]
                 rot:32 += f:32
                 rot:32 += e:32
                 rot:32 += k:32
@@ -288,17 +347,16 @@ _ws_sha1_compress:
 ws_sha1_hash:
     do
         let src_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2
-        let cur @ abi.s0, rem @ abi.s1, out @ abi.s2, orig_len @ abi.s3, st_p @ abi.s4, blk_p @ abi.s5
+        let cur @ abi.s0, rem @ abi.s1, out @ abi.s2, orig_len @ abi.s3, st_p @ abi.s4
         let a0 @ abi.arg0, a1 @ abi.arg1, idx @ abi.arg2, v @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(st: u8[24], blk: u8[64]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[24], blk: u8[64]), align 16
             cur = src_in
             rem = len_in
             orig_len = len_in
             out = out_in
             addr_stack @st_p, frame.st
-            addr_stack @blk_p, frame.blk
 
             // Initialize SHA-1 IV from rodata
             addr.near @t0, ws_sha1_iv
@@ -322,11 +380,12 @@ ws_sha1_hash:
                 rem -= 64
             end
 
-            // Zero 64-byte tail block
+            // Zero 64-byte tail block (a1 holds &blk while cur is still needed)
+            addr_stack @a1, frame.blk
             t0 = 0
             idx = 0
             while idx <u 64 do
-                mem64[blk_p + idx] = t0
+                mem64[a1 + idx] = t0
                 idx += 8
             end
 
@@ -334,21 +393,24 @@ ws_sha1_hash:
             idx = 0
             while idx <u rem do
                 t0 = mem8[cur + idx]
-                mem8[blk_p + idx] = t0
+                mem8[a1 + idx] = t0
                 idx += 1
             end
             t0 = 0x80
-            mem8[blk_p + rem] = t0
+            mem8[a1 + rem] = t0
+
+            // cur is dead now; reuse cur (abi.s0) to hold &blk across calls
+            cur = a1
 
             // If rem >= 56, compress this block and zero for length block
             if rem >=u 56 then
                 a0 = st_p
-                a1 = blk_p
+                a1 = cur
                 invoke _ws_sha1_compress
                 t0 = 0
                 idx = 0
                 while idx <u 64 do
-                    mem64[blk_p + idx] = t0
+                    mem64[cur + idx] = t0
                     idx += 8
                 end
             end
@@ -358,30 +420,30 @@ ws_sha1_hash:
             v <<= 3
             t0 = v
             t0 >>= 56
-            mem8[blk_p + 56] = t0
+            mem8[cur + 56] = t0
             t0 = v
             t0 >>= 48
-            mem8[blk_p + 57] = t0
+            mem8[cur + 57] = t0
             t0 = v
             t0 >>= 40
-            mem8[blk_p + 58] = t0
+            mem8[cur + 58] = t0
             t0 = v
             t0 >>= 32
-            mem8[blk_p + 59] = t0
+            mem8[cur + 59] = t0
             t0 = v
             t0 >>= 24
-            mem8[blk_p + 60] = t0
+            mem8[cur + 60] = t0
             t0 = v
             t0 >>= 16
-            mem8[blk_p + 61] = t0
+            mem8[cur + 61] = t0
             t0 = v
             t0 >>= 8
-            mem8[blk_p + 62] = t0
-            mem8[blk_p + 63] = v
+            mem8[cur + 62] = t0
+            mem8[cur + 63] = v
 
             // Final block compression
             a0 = st_p
-            a1 = blk_p
+            a1 = cur
             invoke _ws_sha1_compress
 
             // Serialize state[0..4] big-endian to out20[0..19]
@@ -688,24 +750,25 @@ encode_frame:
     do
         let flg_in @ abi.arg0, mkey_in @ abi.arg1, pay_in @ abi.arg2
         let plen_in @ abi.arg3, dst_in @ abi.arg4, cap_in @ abi.arg5
-        let pay @ abi.s0, plen @ abi.s1, dst @ abi.s2, cap @ abi.s3, mkey @ abi.s4, umask @ abi.s5
+        let pay @ abi.s0, plen @ abi.s1, dst @ abi.s2, cap @ abi.s3, mkey @ abi.s4
         let pos @ abi.arg0, hdr0 @ abi.arg1, hdr1 @ abi.arg2, hlen @ abi.arg3
         let idx @ abi.arg4, v @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
 
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(umask: u64)
             mkey = mkey_in
             pay = pay_in
             plen = plen_in
             dst = dst_in
             cap = cap_in
-            umask = flg_in
+            t1 = flg_in
             hdr0 = flg_in
             t0 = 0x8F
             hdr0 &= t0
-            umask >>= 8
-            umask &= 1
+            t1 >>= 8
+            t1 &= 1
+            mem64[stack + frame.umask] = t1
 
             // Compute compact header length
             if plen <u 126 then
@@ -722,7 +785,8 @@ encode_frame:
                     hlen = 10
                 end
             end
-            if umask ~= 0 then
+            t0 = mem64[stack + frame.umask]
+            if t0 ~= 0 then
                 hdr1 |= 0x80
                 hlen += 4
             end
@@ -781,14 +845,16 @@ encode_frame:
                     end
 
                     // Write 4-byte mask key if masked
-                    if umask ~= 0 then
+                    t0 = mem64[stack + frame.umask]
+                    if t0 ~= 0 then
                         mem32[dst + pos] = mkey:32
                         pos += 4
                     end
 
                     // Copy (and optionally mask) payload
                     idx = 0
-                    if umask ~= 0 then
+                    t0 = mem64[stack + frame.umask]
+                    if t0 ~= 0 then
                         while idx <u plen do
                             v = mem8[pay + idx]
                             t0 = mkey
@@ -819,6 +885,224 @@ encode_frame:
                 end
             end
         end
+        ret
+    end
+
+// Overlap-safe RX buffer compaction: moves buf[consumed..len) down to buf[0..len-consumed).
+// Returns remaining length (0 if buf == NULL or consumed >= len; len if consumed == 0).
+rx_shift:
+    do
+        let buf @ abi.arg0, len @ abi.arg1, consumed @ abi.arg2
+        let rem @ abi.arg3, src @ abi.arg4, idx @ abi.arg5
+        let t0 @ abi.t0, r0 @ abi.ret0
+
+        if buf == 0 then
+            r0 = 0
+            ret
+        end
+        if consumed >=u len then
+            r0 = 0
+            ret
+        end
+        if consumed == 0 then
+            r0 = len
+            ret
+        end
+
+        rem = len
+        rem -= consumed
+        src = buf
+        src += consumed
+        idx = 0
+        while idx <u rem do
+            t0 = mem8[src + idx]
+            mem8[buf + idx] = t0
+            idx += 1
+        end
+        r0 = rem
+        ret
+    end
+
+// Initialize bounded non-blocking TX queue over caller-owned backing storage.
+tx_init:
+    do
+        let q @ abi.arg0, buf @ abi.arg1, cap @ abi.arg2
+        let t0 @ abi.t0
+
+        if q == 0 then
+            ret
+        end
+        t0 = 0
+        if buf == 0 then
+            mem64[q + TxQueue.buf] = t0
+            mem64[q + TxQueue.cap] = t0
+        else
+            mem64[q + TxQueue.buf] = buf
+            mem64[q + TxQueue.cap] = cap
+        end
+        mem64[q + TxQueue.head] = t0
+        mem64[q + TxQueue.tail] = t0
+        ret
+    end
+
+// Append src[0..len) into bounded TX queue; auto-compacts head..tail down to 0 if needed.
+// Returns 1 on success, 0 if queue is full or arguments/state are invalid.
+tx_append:
+    do
+        let q @ abi.arg0, src @ abi.arg1, len @ abi.arg2
+        let buf @ abi.s0, cap @ abi.s1, tail @ abi.s2
+        let head @ abi.arg3, idx @ abi.arg4, used @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0
+
+        if q == 0 then
+            r0 = 0
+            ret
+        end
+
+        frame save abi.s0, abi.s1, abi.s2
+            buf = mem64[q + TxQueue.buf]
+            cap = mem64[q + TxQueue.cap]
+            head = mem64[q + TxQueue.head]
+            tail = mem64[q + TxQueue.tail]
+
+            if buf == 0 then
+                r0 = 0
+            else
+                if head >u tail then
+                    r0 = 0
+                else
+                    if tail >u cap then
+                        r0 = 0
+                    else
+                        if len == 0 then
+                            r0 = 1
+                        else
+                            if src == 0 then
+                                r0 = 0
+                            else
+                                // Check free tail space: avail = cap - tail
+                                t0 = cap
+                                t0 -= tail
+                                if t0 <u len then
+                                    // Check total free space after compaction: cap - (tail - head) >= len
+                                    used = tail
+                                    used -= head
+                                    t1 = cap
+                                    t1 -= used
+                                    if t1 <u len then
+                                        r0 = 0
+                                    else
+                                        // Auto-compact buf[head..tail) -> buf[0..used)
+                                        if head >u 0 then
+                                            idx = 0
+                                            while idx <u used do
+                                                t0 = head
+                                                t0 += idx
+                                                t1 = mem8[buf + t0]
+                                                mem8[buf + idx] = t1
+                                                idx += 1
+                                            end
+                                            head = 0
+                                            tail = used
+                                            mem64[q + TxQueue.head] = head
+                                            mem64[q + TxQueue.tail] = tail
+                                        end
+                                        // Copy src[0..len) -> buf[tail..tail+len)
+                                        idx = 0
+                                        while idx <u len do
+                                            t0 = mem8[src + idx]
+                                            t1 = tail
+                                            t1 += idx
+                                            mem8[buf + t1] = t0
+                                            idx += 1
+                                        end
+                                        tail += len
+                                        mem64[q + TxQueue.tail] = tail
+                                        r0 = 1
+                                    end
+                                else
+                                    // Fast path: fits at tail without compaction
+                                    idx = 0
+                                    while idx <u len do
+                                        t0 = mem8[src + idx]
+                                        t1 = tail
+                                        t1 += idx
+                                        mem8[buf + t1] = t0
+                                        idx += 1
+                                    end
+                                    tail += len
+                                    mem64[q + TxQueue.tail] = tail
+                                    r0 = 1
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
+
+// Advance TX queue head by min(sent, tail - head); resets head = tail = 0 when drained.
+tx_advance:
+    do
+        let q @ abi.arg0, sent @ abi.arg1
+        let pend @ abi.arg2, head @ abi.t0, tail @ abi.t1
+
+        if q == 0 then
+            ret
+        end
+        head = mem64[q + TxQueue.head]
+        tail = mem64[q + TxQueue.tail]
+        if head >=u tail then
+            head = 0
+            mem64[q + TxQueue.head] = head
+            mem64[q + TxQueue.tail] = head
+            ret
+        end
+        pend = tail
+        pend -= head
+        if sent >=u pend then
+            head = 0
+            mem64[q + TxQueue.head] = head
+            mem64[q + TxQueue.tail] = head
+        else
+            head += sent
+            mem64[q + TxQueue.head] = head
+        end
+        ret
+    end
+
+// Return contiguous pending TX slice (ptr = buf + head, len = tail - head) or (0, 0) when empty.
+tx_pending:
+    do
+        let q @ abi.arg0, tail @ abi.arg2
+        let buf @ abi.t0, head @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+
+        if q == 0 then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        buf = mem64[q + TxQueue.buf]
+        head = mem64[q + TxQueue.head]
+        tail = mem64[q + TxQueue.tail]
+        if buf == 0 then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        if head >=u tail then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        buf += head
+        tail -= head
+        r0 = buf
+        r1 := tail
         ret
     end
 

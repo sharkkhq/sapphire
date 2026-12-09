@@ -56,8 +56,8 @@ check_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_all
 echo "$check_out"
 proven_x64=$(printf '%s\n' "$check_out" | awk '/^# target: sysv_x64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
 proven_a64=$(printf '%s\n' "$check_out" | awk '/^# target: aapcs64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
-if [ "$proven_x64" -ne 29 ] || [ "$proven_a64" -ne 29 ]; then
-    echo "FAIL: expected 29 PROVEN contracts on both targets (got sysv_x64=$proven_x64, aapcs64=$proven_a64)"
+if [ "$proven_x64" -ne 36 ] || [ "$proven_a64" -ne 36 ]; then
+    echo "FAIL: expected 36 PROVEN contracts on both targets (got sysv_x64=$proven_x64, aapcs64=$proven_a64)"
     exit 1
 fi
 if printf '%s\n' "$check_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
@@ -68,7 +68,27 @@ if [ "$(printf '%s\n' "$check_out" | grep -c '0 violated, 0 unproven, 0 findings
     echo "FAIL: expected '0 violated, 0 unproven, 0 findings' on BOTH targets"
     exit 1
 fi
-echo "PASS: 29/29 contracts PROVEN with 0 violations, 0 unproven, 0 findings on BOTH targets!"
+echo "PASS: 36/36 contracts PROVEN with 0 violations, 0 unproven, 0 findings on BOTH targets!"
+
+echo "=== 2b. Pin-Safety Check (pin rt @ sysv_x64:r15, aapcs64:x28) ==="
+cat > "$TMP/check_http_pin.asm" <<'EOF'
+pin rt @ sysv_x64:r15, aapcs64:x28
+import "std/net/http.asm" as http
+
+org 0x400000
+emit http.text
+EOF
+pin_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_http_pin.asm")
+if [ "$(printf '%s\n' "$pin_out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
+    echo "$pin_out"
+    echo "FAIL: std/net/http.asm failed pin-safety check under r15/x28"
+    exit 1
+fi
+if grep -rn 'abi\.s5' std/net/http.asm std/net/ws.asm; then
+    echo "FAIL: abi.s5 found in std/net/http.asm or std/net/ws.asm"
+    exit 1
+fi
+echo "PASS: std/net/http.asm passed pin-safety check (0 errors, 0 findings) and neither http.asm nor ws.asm references abi.s5!"
 
 echo "=== 3. Freestanding W^X ELF64 Dual-Arch Runtime Test Suite ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
@@ -232,6 +252,49 @@ s_hdr_after:    byte "X-After"
 s_ws_akey_cr:   byte "s3pPLMBiTxaQ9k", 13, "GzzhZRbK+xOo="
 s_ws_akey_lf:   byte "s3pPLMBiTxaQ9k", 10, "GzzhZRbK+xOo="
 s_ws_akey_nul:  byte "s3pPLMBiTxaQ9k", 0,  "GzzhZRbK+xOo="
+
+// ---- Loopback Host/Origin & WS Buffer Test Vectors ----
+s_lh_lc:        byte "localhost"
+s_lh_uc:        byte "LOCALHOST"
+s_lh_p8080:     byte "localhost:8080"
+s_lh_p9000:     byte "localhost:9000"
+s_lh_p0:        byte "localhost:0"
+s_lh_p65535:    byte "localhost:65535"
+s_lh_p65536:    byte "localhost:65536"
+s_lh_pslash:    byte "localhost:8080/a"
+s_lh_pempty:    byte "localhost:"
+s_lh_pplus:     byte "localhost:+80"
+s_lh_space:     byte "localhost "
+s_lh_evil:      byte "localhost.evil.com"
+s_lh_dom:       byte "evil.com"
+s_lh_user:      byte "user@localhost"
+s_lh_v4:        byte "127.0.0.1"
+s_lh_v4_3000:   byte "127.0.0.1:3000"
+s_lh_v4_bad:    byte "127.0.0.2"
+s_lh_v4_evil:   byte "127.0.0.1.evil.com"
+s_lh_v6:        byte "[::1]"
+s_lh_v6_8080:   byte "[::1]:8080"
+
+s_lo_http:      byte "http://localhost:8080"
+s_lo_https:     byte "https://127.0.0.1:443"
+s_lo_v6_uc:     byte "HTTP://[::1]:3000"
+s_lo_https_uc:  byte "HTTPS://LOCALHOST"
+s_lo_slash:     byte "http://localhost:8080/"
+s_lo_ftp:       byte "ftp://localhost:8080"
+s_lo_evil:      byte "http://localhost.evil.com"
+s_lo_user:      byte "http://user@localhost"
+s_lo_p9000:     byte "http://localhost:9000"
+s_lo_noport:    byte "http://localhost"
+s_lo_empty:     byte "http://"
+
+s_rx_init:      byte "0123456789"
+s_rx_after:     byte "3456789"
+s_tx_a:         byte "abcdefghij"
+s_tx_b:         byte "0123456789"
+s_tx_mid:       byte "ghij"
+s_tx_merged:    byte "ghij0123456789"
+s_tx_xy:        byte "XY"
+s_tx_xyz:       byte "XYZ"
 
 emit codec.text
 emit url.text
@@ -1400,6 +1463,616 @@ test_http_ws:
         ret
     end
 
+// ---- Test 5: HTTP Loopback Host & Origin Validator (Issue #78) ----
+contract test_loopback
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+test_loopback:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+
+        frame save abi.lr, align 16
+            // 5a. Valid loopback hosts
+            addr.near @a0, s_lh_lc
+            a1 = 9
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 1 then
+                a0 = 140
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_uc
+            a1 = 9
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 1 then
+                a0 = 141
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_p8080
+            a1 = 14
+            movi @a2, 8080
+            invoke http.is_loopback_host
+            if r0 ~= 1 then
+                a0 = 142
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_p8080
+            a1 = 14
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 1 then
+                a0 = 143
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_v4
+            a1 = 9
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 1 then
+                a0 = 144
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_v4_3000
+            a1 = 14
+            movi @a2, 3000
+            invoke http.is_loopback_host
+            if r0 ~= 1 then
+                a0 = 145
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_v6
+            a1 = 5
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 1 then
+                a0 = 146
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_v6_8080
+            a1 = 10
+            movi @a2, 8080
+            invoke http.is_loopback_host
+            if r0 ~= 1 then
+                a0 = 147
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_p65535
+            a1 = 15
+            movi @a2, 65535
+            invoke http.is_loopback_host
+            if r0 ~= 1 then
+                a0 = 148
+                invoke fail
+            end
+
+            // 5b. Rejected hosts
+            addr.near @a0, s_lh_evil
+            a1 = 18
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 149
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_dom
+            a1 = 8
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 150
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_v4_bad
+            a1 = 9
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 151
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_v4_evil
+            a1 = 18
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 152
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_p0
+            a1 = 11
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 153
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_p65536
+            a1 = 15
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 154
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_pslash
+            a1 = 16
+            movi @a2, 8080
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 155
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_user
+            a1 = 14
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 156
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_p9000
+            a1 = 14
+            movi @a2, 8080
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 157
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_lc
+            a1 = 9
+            movi @a2, 8080
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 158
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_space
+            a1 = 10
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 159
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_pempty
+            a1 = 10
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 160
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_pplus
+            a1 = 13
+            a2 = 80
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 161
+                invoke fail
+            end
+
+            addr.near @a0, s_lh_lc
+            a1 = 0
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 162
+                invoke fail
+            end
+
+            a0 = 0
+            a1 = 9
+            a2 = 0
+            invoke http.is_loopback_host
+            if r0 ~= 0 then
+                a0 = 163
+                invoke fail
+            end
+
+            // 5c. Valid loopback origins
+            addr.near @a0, s_lo_http
+            a1 = 21
+            movi @a2, 8080
+            invoke http.is_loopback_origin
+            if r0 ~= 1 then
+                a0 = 164
+                invoke fail
+            end
+
+            addr.near @a0, s_lo_https
+            a1 = 21
+            a2 = 443
+            invoke http.is_loopback_origin
+            if r0 ~= 1 then
+                a0 = 165
+                invoke fail
+            end
+
+            addr.near @a0, s_lo_v6_uc
+            a1 = 17
+            movi @a2, 3000
+            invoke http.is_loopback_origin
+            if r0 ~= 1 then
+                a0 = 166
+                invoke fail
+            end
+
+            addr.near @a0, s_lo_https_uc
+            a1 = 17
+            a2 = 0
+            invoke http.is_loopback_origin
+            if r0 ~= 1 then
+                a0 = 167
+                invoke fail
+            end
+
+            // 5d. Rejected origins
+            addr.near @a0, s_lo_slash
+            a1 = 22
+            movi @a2, 8080
+            invoke http.is_loopback_origin
+            if r0 ~= 0 then
+                a0 = 168
+                invoke fail
+            end
+
+            addr.near @a0, s_lo_ftp
+            a1 = 20
+            movi @a2, 8080
+            invoke http.is_loopback_origin
+            if r0 ~= 0 then
+                a0 = 169
+                invoke fail
+            end
+
+            addr.near @a0, s_lo_evil
+            a1 = 25
+            a2 = 0
+            invoke http.is_loopback_origin
+            if r0 ~= 0 then
+                a0 = 170
+                invoke fail
+            end
+
+            addr.near @a0, s_lo_user
+            a1 = 21
+            a2 = 0
+            invoke http.is_loopback_origin
+            if r0 ~= 0 then
+                a0 = 171
+                invoke fail
+            end
+
+            addr.near @a0, s_lo_p9000
+            a1 = 21
+            movi @a2, 8080
+            invoke http.is_loopback_origin
+            if r0 ~= 0 then
+                a0 = 172
+                invoke fail
+            end
+
+            addr.near @a0, s_lo_noport
+            a1 = 16
+            movi @a2, 8080
+            invoke http.is_loopback_origin
+            if r0 ~= 0 then
+                a0 = 173
+                invoke fail
+            end
+
+            addr.near @a0, s_lo_empty
+            a1 = 7
+            a2 = 0
+            invoke http.is_loopback_origin
+            if r0 ~= 0 then
+                a0 = 174
+                invoke fail
+            end
+
+            a0 = 0
+            a1 = 21
+            movi @a2, 8080
+            invoke http.is_loopback_origin
+            if r0 ~= 0 then
+                a0 = 175
+                invoke fail
+            end
+
+            r0 = 0
+        end
+        ret
+    end
+
+// ---- Test 6: WS rx_shift & Bounded Non-Blocking TxQueue (Issue #78) ----
+contract test_ws_buffers
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+test_ws_buffers:
+    do
+        let buf1 @ abi.s0, txq @ abi.s1, i @ abi.s2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            addr.near @buf1, work_buf1
+            addr.near @txq, ws_txq_slot
+
+            // 6a. rx_shift: overlap compaction (consumed=3 < len/2=5)
+            addr.near @a0, s_rx_init
+            i = 0
+            while i <u 10 do
+                t0 = mem8[a0 + i]
+                mem8[buf1 + i] = t0
+                i += 1
+            end
+            a0 = buf1
+            a1 = 10
+            a2 = 3
+            invoke ws.rx_shift
+            if r0 ~= 7 then
+                a0 = 180
+                invoke fail
+            end
+            a0 = buf1
+            addr.near @a1, s_rx_after
+            a2 = 7
+            invoke memeq
+            if r0 ~= 1 then
+                a0 = 181
+                invoke fail
+            end
+
+            // consumed == 0 -> unchanged len
+            a0 = buf1
+            a1 = 7
+            a2 = 0
+            invoke ws.rx_shift
+            if r0 ~= 7 then
+                a0 = 182
+                invoke fail
+            end
+
+            // exact drain (consumed == len) -> 0
+            a0 = buf1
+            a1 = 7
+            a2 = 7
+            invoke ws.rx_shift
+            if r0 ~= 0 then
+                a0 = 183
+                invoke fail
+            end
+
+            // over-drain (consumed > len) -> 0
+            a0 = buf1
+            a1 = 7
+            a2 = 12
+            invoke ws.rx_shift
+            if r0 ~= 0 then
+                a0 = 184
+                invoke fail
+            end
+
+            // NULL buf -> 0
+            a0 = 0
+            a1 = 10
+            a2 = 3
+            invoke ws.rx_shift
+            if r0 ~= 0 then
+                a0 = 185
+                invoke fail
+            end
+
+            // 6b. TxQueue: init, append, partial advance, auto-compact, overflow, full drain
+            a0 = txq
+            a1 = buf1
+            a2 = 16
+            invoke ws.tx_init
+
+            a0 = txq
+            invoke ws.tx_pending
+            if r0 ~= 0 then
+                a0 = 186
+                invoke fail
+            end
+            if r1 ~= 0 then
+                a0 = 187
+                invoke fail
+            end
+
+            // Append 10 bytes ("abcdefghij")
+            a0 = txq
+            addr.near @a1, s_tx_a
+            a2 = 10
+            invoke ws.tx_append
+            if r0 ~= 1 then
+                a0 = 188
+                invoke fail
+            end
+
+            a0 = txq
+            invoke ws.tx_pending
+            if r0 ~= buf1 then
+                a0 = 189
+                invoke fail
+            end
+            if r1 ~= 10 then
+                a0 = 190
+                invoke fail
+            end
+            a0 := r0
+            addr.near @a1, s_tx_a
+            a2 = 10
+            invoke memeq
+            if r0 ~= 1 then
+                a0 = 191
+                invoke fail
+            end
+
+            // Partial advance by 6 -> 4 bytes left ("ghij") at buf1 + 6
+            a0 = txq
+            a1 = 6
+            invoke ws.tx_advance
+
+            a0 = txq
+            invoke ws.tx_pending
+            t0 = buf1
+            t0 += 6
+            if r0 ~= t0 then
+                a0 = 192
+                invoke fail
+            end
+            if r1 ~= 4 then
+                a0 = 193
+                invoke fail
+            end
+            a0 := r0
+            addr.near @a1, s_tx_mid
+            a2 = 4
+            invoke memeq
+            if r0 ~= 1 then
+                a0 = 194
+                invoke fail
+            end
+
+            // Append 10 more bytes ("0123456789"): tail=10, cap-tail=6 < 10, but cap-4=12 >= 10 -> auto-compacts!
+            a0 = txq
+            addr.near @a1, s_tx_b
+            a2 = 10
+            invoke ws.tx_append
+            if r0 ~= 1 then
+                a0 = 195
+                invoke fail
+            end
+
+            a0 = txq
+            invoke ws.tx_pending
+            if r0 ~= buf1 then
+                a0 = 196
+                invoke fail
+            end
+            if r1 ~= 14 then
+                a0 = 197
+                invoke fail
+            end
+            a0 := r0
+            addr.near @a1, s_tx_merged
+            a2 = 14
+            invoke memeq
+            if r0 ~= 1 then
+                a0 = 198
+                invoke fail
+            end
+
+            // Overflow rejection when genuinely full (only 2 bytes free, try 3)
+            a0 = txq
+            addr.near @a1, s_tx_xyz
+            a2 = 3
+            invoke ws.tx_append
+            if r0 ~= 0 then
+                a0 = 199
+                invoke fail
+            end
+            a0 = txq
+            invoke ws.tx_pending
+            if r1 ~= 14 then
+                a0 = 200
+                invoke fail
+            end
+
+            // Exact fill of remaining 2 bytes ("XY") -> 16/16
+            a0 = txq
+            addr.near @a1, s_tx_xy
+            a2 = 2
+            invoke ws.tx_append
+            if r0 ~= 1 then
+                a0 = 201
+                invoke fail
+            end
+            a0 = txq
+            invoke ws.tx_pending
+            if r1 ~= 16 then
+                a0 = 202
+                invoke fail
+            end
+
+            // Full drain resets head = tail = 0
+            a0 = txq
+            a1 = 16
+            invoke ws.tx_advance
+            a0 = txq
+            invoke ws.tx_pending
+            if r0 ~= 0 then
+                a0 = 203
+                invoke fail
+            end
+            if r1 ~= 0 then
+                a0 = 204
+                invoke fail
+            end
+            t0 = mem64[txq + ws.TxQueue.head]
+            t1 = mem64[txq + ws.TxQueue.tail]
+            t0 |= t1
+            if t0 ~= 0 then
+                a0 = 205
+                invoke fail
+            end
+
+            // Invalid args rejected cleanly
+            a0 = 0
+            addr.near @a1, s_tx_xy
+            a2 = 2
+            invoke ws.tx_append
+            if r0 ~= 0 then
+                a0 = 206
+                invoke fail
+            end
+
+            a0 = txq
+            a1 = 0
+            a2 = 2
+            invoke ws.tx_append
+            if r0 ~= 0 then
+                a0 = 207
+                invoke fail
+            end
+
+            r0 = 0
+        end
+        ret
+    end
+
 // Entry point
 _start:
     do
@@ -1430,6 +2103,18 @@ _start:
                 invoke fail
             end
 
+            invoke test_loopback
+            if r0 ~= 0 then
+                a0 := r0
+                invoke fail
+            end
+
+            invoke test_ws_buffers
+            if r0 ~= 0 then
+                a0 := r0
+                invoke fail
+            end
+
             a0 = 0
             invoke fail
         end
@@ -1445,6 +2130,7 @@ align 16
 url_out:        fill 48, 0
 chunk_dec:      fill 24, 0
 ws_frame:       fill 24, 0
+ws_txq_slot:    fill 32, 0
 http_req_slot:  fill 80, 0
 http_resp_slot: fill 40, 0
 consumed_slot:  fill 8, 0

@@ -159,6 +159,24 @@ contract build_ws_upgrade
     stack_net 0
 end
 
+// hydro: function is_loopback_host(val: *const u8, len: usize, expected_port: u32): bool
+contract is_loopback_host
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function is_loopback_origin(val: *const u8, len: usize, expected_port: u32): bool
+contract is_loopback_origin
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
+
 // ============================================================================
 // Portable Implementation (region text)
 // ============================================================================
@@ -397,9 +415,9 @@ parse_request:
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
         let buf @ abi.s0, blen @ abi.s1, req @ abi.s2
-        let hdr_end @ abi.s3, cur @ abi.s4, nstart @ abi.s5
+        let hdr_end @ abi.s3, cur @ abi.s4
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(vstart: u64, nlen: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vstart: u64, nlen: u64, nstart: u64), align 16
             buf = buf_in
             blen = len_in
             req = req_in
@@ -514,7 +532,7 @@ parse_request:
             // Parse request target (path[?query])
             cur += 1                        // skip ' '
             mem32[req + HttpRequest.path_off] = cur
-            nstart = cur                    // path_start
+            mem64[stack + frame.nstart] = cur  // path_start
             a5 = 0                          // found_q = 0
             while cur <u hdr_end do
                 t0 = mem8[buf + cur]
@@ -533,7 +551,8 @@ parse_request:
                     if a5 == 0 then
                         a5 = 1
                         a3 = cur
-                        a3 -= nstart
+                        t1 = mem64[stack + frame.nstart]
+                        a3 -= t1
                         mem32[req + HttpRequest.path_len] = a3
                         a3 = cur
                         a3 += 1
@@ -548,7 +567,8 @@ parse_request:
             end
             if a5 == 0 then
                 a3 = cur
-                a3 -= nstart
+                t1 = mem64[stack + frame.nstart]
+                a3 -= t1
                 if a3 == 0 then
                     retv = HTTP_ERR
                     goto .done
@@ -611,7 +631,7 @@ parse_request:
                 if cur >=u a3 then
                     break
                 end
-                nstart = cur
+                mem64[stack + frame.nstart] = cur
                 a5 = -1                     // colon_pos
                 movi @t1, 0x0a0d
                 while cur <u hdr_end do
@@ -641,7 +661,8 @@ parse_request:
 
                 // name = [nstart, colon), val_start = colon + 1 (skip leading SP/HTAB), val_end = cur
                 a3 = a5
-                a3 -= nstart
+                t0 = mem64[stack + frame.nstart]
+                a3 -= t0
                 mem64[stack + frame.nlen] = a3
                 a4 = a5
                 a4 += 1
@@ -660,7 +681,8 @@ parse_request:
                 when 4 then
                     // Host
                     a0 = buf
-                    a0 += nstart
+                    t0 = mem64[stack + frame.nstart]
+                    a0 += t0
                     if_arch aarch64
                         addr @a1, _s_host
                     elseif_arch x86
@@ -678,7 +700,8 @@ parse_request:
                 when 14 then
                     // Content-Length
                     a0 = buf
-                    a0 += nstart
+                    t0 = mem64[stack + frame.nstart]
+                    a0 += t0
                     if_arch aarch64
                         addr @a1, _s_clen
                     elseif_arch x86
@@ -720,7 +743,8 @@ parse_request:
                 when 12 then
                     // Content-Type
                     a0 = buf
-                    a0 += nstart
+                    t0 = mem64[stack + frame.nstart]
+                    a0 += t0
                     if_arch aarch64
                         addr @a1, _s_ctype
                     elseif_arch x86
@@ -738,7 +762,8 @@ parse_request:
                 when 10 then
                     // Connection
                     a0 = buf
-                    a0 += nstart
+                    t0 = mem64[stack + frame.nstart]
+                    a0 += t0
                     if_arch aarch64
                         addr @a1, _s_conn
                     elseif_arch x86
@@ -797,9 +822,9 @@ parse_response:
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
         let buf @ abi.s0, blen @ abi.s1, resp @ abi.s2
-        let hdr_end @ abi.s3, cur @ abi.s4, nstart @ abi.s5
+        let hdr_end @ abi.s3, cur @ abi.s4
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(vstart: u64, pad0: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vstart: u64, nstart: u64), align 16
             buf = buf_in
             blen = len_in
             resp = rsp_in
@@ -907,7 +932,7 @@ parse_response:
                 if cur >=u a3 then
                     break
                 end
-                nstart = cur
+                mem64[stack + frame.nstart] = cur
                 a5 = -1
                 movi @t1, 0x0a0d
                 while cur <u hdr_end do
@@ -933,7 +958,8 @@ parse_response:
                 end
 
                 a3 = a5
-                a3 -= nstart
+                t0 = mem64[stack + frame.nstart]
+                a3 -= t0
                 a4 = a5
                 a4 += 1
                 while a4 <u cur do
@@ -948,7 +974,8 @@ parse_response:
                 match a3
                 when 14 then
                     a0 = buf
-                    a0 += nstart
+                    t0 = mem64[stack + frame.nstart]
+                    a0 += t0
                     if_arch aarch64
                         addr @a1, _s_clen
                     elseif_arch x86
@@ -986,7 +1013,8 @@ parse_response:
                     end
                 when 17 then
                     a0 = buf
-                    a0 += nstart
+                    t0 = mem64[stack + frame.nstart]
+                    a0 += t0
                     if_arch aarch64
                         addr @a1, _s_te
                     elseif_arch x86
@@ -1600,8 +1628,241 @@ build_ws_upgrade:
         ret
     end
 
+// is_loopback_host(arg0=val, arg1=len, arg2=expected_port) -> ret0 = 1 if valid loopback host, else 0
+// Accepts "localhost" (ASCII case-insensitive), "127.0.0.1", or "[::1]", optionally followed
+// by ":<port>" (1..5 decimal digits, 1..65535).
+// When expected_port != 0, requires explicit ":<port>" with port == expected_port (omitted port
+// is rejected when expected_port != 0). Rejects any other host, whitespace, userinfo, or suffix.
+align 16
+is_loopback_host:
+    do
+        let retv @ abi.ret0
+        let val @ abi.arg0, len @ abi.arg1, exp @ abi.arg2
+        let pos @ abi.arg3, port @ abi.arg4, digs @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        if val == 0 then
+            retv = 0
+            ret
+        end
+        if len <u 5 then
+            retv = 0
+            ret
+        end
+
+        // Zero-extend u32 expected_port in case upper 32 bits are non-zero
+        exp:32 = exp:32
+
+        pos = 0
+        t0 = mem8[val + 0]
+        if t0 == '[' then
+            // Match "[::1]" (5 bytes)
+            t0 = mem32[val + 0]
+            movi @t1, 0x313a3a5b            // "[::1"
+            if t0 ~= t1 then
+                retv = 0
+                ret
+            end
+            t0 = mem8[val + 4]
+            if t0 ~= ']' then
+                retv = 0
+                ret
+            end
+            pos = 5
+        elseif t0 == '1' then
+            // Match "127.0.0.1" (9 bytes)
+            if len <u 9 then
+                retv = 0
+                ret
+            end
+            t0 = mem32[val + 0]
+            movi @t1, 0x2e373231            // "127."
+            if t0 ~= t1 then
+                retv = 0
+                ret
+            end
+            t0 = mem32[val + 4]
+            movi @t1, 0x2e302e30            // "0.0."
+            if t0 ~= t1 then
+                retv = 0
+                ret
+            end
+            t0 = mem8[val + 8]
+            if t0 ~= '1' then
+                retv = 0
+                ret
+            end
+            pos = 9
+        else
+            // Match "localhost" (9 bytes, ASCII case-insensitive)
+            if len <u 9 then
+                retv = 0
+                ret
+            end
+            if_arch aarch64
+                addr @port, _s_localhost
+            elseif_arch x86
+                lea @port, [rel _s_localhost]
+            end
+            digs = 0
+            while digs <u 9 do
+                t0 = mem8[val + digs]
+                if t0 >=u 'A' then
+                    if t0 <=u 'Z' then
+                        t0 |= 0x20
+                    end
+                end
+                t1 = mem8[port + digs]
+                if t0 ~= t1 then
+                    retv = 0
+                    ret
+                end
+                digs += 1
+            end
+            pos = 9
+        end
+
+        // End of host: either end-of-string or ":<port>"
+        if pos == len then
+            if exp ~= 0 then
+                retv = 0
+                ret
+            end
+            retv = 1
+            ret
+        end
+
+        t0 = mem8[val + pos]
+        if t0 ~= ':' then
+            retv = 0
+            ret
+        end
+        pos += 1
+
+        port = 0
+        digs = 0
+        while pos <u len do
+            t0 = mem8[val + pos]
+            if t0 <u '0' then
+                retv = 0
+                ret
+            end
+            t0 -= '0'
+            if t0 >u 9 then
+                retv = 0
+                ret
+            end
+            // port = port * 10 + t0
+            port <<= 1
+            t0 += port
+            port <<= 2
+            port += t0
+            digs += 1
+            if digs >u 5 then
+                retv = 0
+                ret
+            end
+            pos += 1
+        end
+
+        if digs == 0 then
+            retv = 0
+            ret
+        end
+        if port == 0 then
+            retv = 0
+            ret
+        end
+        t0 = port
+        t0 >>= 16
+        if t0 ~= 0 then
+            retv = 0
+            ret
+        end
+        if exp ~= 0 then
+            if port ~= exp then
+                retv = 0
+                ret
+            end
+        end
+        retv = 1
+        ret
+    end
+
+// is_loopback_origin(arg0=val, arg1=len, arg2=expected_port) -> ret0 = 1 if valid loopback origin, else 0
+// Accepts "http://" or "https://" (ASCII case-insensitive scheme) followed immediately by a valid
+// loopback host (delegating to is_loopback_host), with no path, query, fragment, userinfo, or suffix.
+align 16
+is_loopback_origin:
+    do
+        let retv @ abi.ret0
+        let val @ abi.arg0, len @ abi.arg1, exp @ abi.arg2
+        let skip @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1
+
+        if val == 0 then
+            retv = 0
+            ret
+        end
+        if len <u 12 then
+            // Minimum valid origin is "http://[::1]" (7 + 5 = 12 bytes)
+            retv = 0
+            ret
+        end
+
+        // Check ASCII case-insensitive "http" prefix
+        t0 = mem32[val + 0]
+        movi @t1, 0x20202020
+        t0:32 |= t1:32
+        movi @t1, 0x70747468                // "http"
+        if t0 ~= t1 then
+            retv = 0
+            ret
+        end
+
+        // Check "://" (http://) or "s://" / "S://" (https://)
+        t0 = mem8[val + 4]
+        if t0 == ':' then
+            skip = 7
+        else
+            t0 |= 0x20
+            if t0 ~= 's' then
+                retv = 0
+                ret
+            end
+            if len <u 13 then
+                // Minimum valid https origin is "https://[::1]" (8 + 5 = 13 bytes)
+                retv = 0
+                ret
+            end
+            t0 = mem8[val + 5]
+            if t0 ~= ':' then
+                retv = 0
+                ret
+            end
+            skip = 8
+        end
+
+        // Verify "//" immediately after ':'
+        t1 = skip
+        t1 -= 2
+        t0 = mem16[val + t1]
+        movi @t1, 0x2f2f                    // "//"
+        if t0 ~= t1 then
+            retv = 0
+            ret
+        end
+
+        frame save abi.lr, align 16
+            val += skip
+            len -= skip
+            invoke is_loopback_host
+        end
+        ret
+    end
+
 // Shared read-only protocol string constants
 align 4
+_s_localhost: byte "localhost"
 _s_host:    byte "host"
 _s_clen:    byte "content-length"
 _s_ctype:   byte "content-type"
