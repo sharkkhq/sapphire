@@ -361,7 +361,7 @@ base64_encode:
 base64_decode:
     do
         let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
-        let src @ abi.s0, dst @ abi.s1, rem @ abi.s2, rem_cap @ abi.s3, out @ abi.s4, tbl @ abi.s5
+        let src @ abi.s0, dst @ abi.s1, rem @ abi.s2, rem_cap @ abi.s3, tbl @ abi.s4
         let c0 @ abi.arg0, c1 @ abi.arg1, c2 @ abi.arg2, c3 @ abi.arg3
         let dv0 @ abi.arg4, dv1 @ abi.arg5
         let dv2 @ abi.t0, dv3 @ abi.t1
@@ -382,12 +382,13 @@ base64_decode:
             ret
         end
 
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_v: u64)
             src = src_in
             dst = dst_in
             rem = len_in
             rem_cap = cap_in
-            out = 0
+            dv2 = 0
+            mem64[stack + frame.out_v] = dv2
             addr.near @tbl, b64_dec_tbl
 
             while rem ~= 0 do
@@ -399,63 +400,55 @@ base64_decode:
                 dv0 = mem8[tbl + c0]
                 dv1 = mem8[tbl + c1]
                 if dv0 >=u 64 then
-                    out = 0
                     break
                 end
                 if dv1 >=u 64 then
-                    out = 0
                     break
                 end
 
                 if c2 == '=' then
                     // Must be final quartet and c3 must also be '='
                     if rem ~= 4 then
-                        out = 0
                         break
                     end
                     if c3 ~= '=' then
-                        out = 0
                         break
                     end
                     // Trailing 4 pad bits of dv1 must be zero
                     dv2 = dv1
                     dv2 &= 15
                     if dv2 ~= 0 then
-                        out = 0
                         break
                     end
                     if rem_cap <u 1 then
-                        out = 0
                         break
                     end
                     dv0 <<= 2
                     dv1 >>= 4
                     dv0 |= dv1
                     mem8[dst] = dv0
-                    out += 1
+                    dv2 = mem64[stack + frame.out_v]
+                    dv2 += 1
+                    mem64[stack + frame.out_v] = dv2
                     rem -= 4
                     break
                 else
                     dv2 = mem8[tbl + c2]
                     if dv2 >=u 64 then
-                        out = 0
                         break
                     end
                     if c3 == '=' then
                         // Must be final quartet
                         if rem ~= 4 then
-                            out = 0
                             break
                         end
                         // Trailing 2 pad bits of dv2 must be zero
                         dv3 = dv2
                         dv3 &= 3
                         if dv3 ~= 0 then
-                            out = 0
                             break
                         end
                         if rem_cap <u 2 then
-                            out = 0
                             break
                         end
                         dv0 <<= 2
@@ -470,17 +463,17 @@ base64_decode:
                         dv1 |= dv2
                         mem8[dst + 1] = dv1
 
-                        out += 2
+                        dv2 = mem64[stack + frame.out_v]
+                        dv2 += 2
+                        mem64[stack + frame.out_v] = dv2
                         rem -= 4
                         break
                     else
                         dv3 = mem8[tbl + c3]
                         if dv3 >=u 64 then
-                            out = 0
                             break
                         end
                         if rem_cap <u 3 then
-                            out = 0
                             break
                         end
                         dv0 <<= 2
@@ -505,7 +498,9 @@ base64_decode:
 
                         src += 4
                         dst += 3
-                        out += 3
+                        dv2 = mem64[stack + frame.out_v]
+                        dv2 += 3
+                        mem64[stack + frame.out_v] = dv2
                         rem -= 4
                         rem_cap -= 3
                     end
@@ -516,7 +511,7 @@ base64_decode:
                 r0 = 0
                 r1 = 0
             else
-                r0 = out
+                r0 = mem64[stack + frame.out_v]
                 r1 = 1
             end
         end
