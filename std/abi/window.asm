@@ -100,6 +100,7 @@ WIN_CFG_SSD          = 1 << 0   // prefer server-side decorations instead of CSD
 WIN_CFG_HIDDEN       = 1 << 1   // create initially hidden
 WIN_CFG_DARK_MODE    = 1 << 2   // request dark chrome / titlebar
 WIN_CFG_ALLOW_LEGACY = 1 << 3   // Linux x64: allow degraded fallback over legacy linux_window.asm
+WIN_CFG_NO_ESC_QUIT  = 1 << 4   // deliver Escape as a normal key event (do not trigger close)
 
 // ---- Present Flags (win_present flags arg) ----
 WIN_PRESENT_DEFAULT  = 0

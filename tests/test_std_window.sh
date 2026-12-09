@@ -28,10 +28,11 @@ for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
 done
 echo "PASS: All 6 targets emit 0 bytes on import for std/abi/{window,darwin,win32} & std/os/{win32_csd,macos_window,window}."
 
-echo "=== 2. 6-Target Static Contract Verification ==="
+echo "=== 2. 6-Target Static Contract & Pin-Safety Verification ==="
 cat > "$TMP/chk_all6.asm" <<'EOF'
 import "std/os/window.asm" as win
 if_abi linux
+    pin rt @ sysv_x64:r15, aapcs64:x28
     import "std/mem.asm" as mem
     import "std/os/linux.asm" as sys
     import "std/os/wayland.asm" as wl
@@ -87,6 +88,7 @@ import "std/abi/linux.asm" as lsys
 import "std/abi/window.asm" as wabi
 import "std/os/window.asm" as win
 if_abi linux
+    import "std/abi/wayland.asm" as wl_abi
     import "std/mem.asm" as mem
     import "std/os/linux.asm" as sys
     import "std/os/wayland.asm" as wl
@@ -495,14 +497,272 @@ _start:
                 invoke fail_at
             end
 
+            // ---- Test 6: WIN_CFG_NO_ESC_QUIT, app_id_utf8_z, set_config, check_resize & EV_RESIZE (Issue #85) ----
+            // 6a: open forwards WIN_CFG_NO_ESC_QUIT and app_id_utf8_z to LinuxWindow
+            t0 = wabi.WIN_CFG_ALLOW_LEGACY | wabi.WIN_CFG_NO_ESC_QUIT
+            mem32[stack + frame.cfg + wabi.WinConfig.flags] = t0:32
+            addr.near @t0, str_test_app_id
+            mem64[stack + frame.cfg + wabi.WinConfig.app_id_utf8_z] = t0
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.cfg
+            addr.near @a2, rw_evq
+            invoke win.open
+            movi @t0, wabi.WIN_EIO
+            if r0 ~= t0 then
+                a0 = 50
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.w + wabi.Window.cfg_flags]
+            if t0:32 ~= wabi.WIN_CFG_ALLOW_LEGACY | wabi.WIN_CFG_NO_ESC_QUIT then
+                a0 = 51
+                invoke fail_at
+            end
+            addr.near @sv1, rw_backend
+            t0:32 = mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.cfg_flags]
+            if t0:32 ~= wl_abi.WIN_CFG_NO_ESC_QUIT then
+                a0 = 52
+                invoke fail_at
+            end
+            addr.near @sv2, str_test_app_id
+            t0 = sv1
+            t0 += win.LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.app_id_ptr
+            t0 = mem64[t0]
+            if t0 ~= sv2 then
+                a0 = 54
+                invoke fail_at
+            end
+
+            // 6b: set_config null guard + live toggle of WIN_CFG_NO_ESC_QUIT
+            a0 = 0
+            a1 = 0
+            invoke win.set_config
+            movi @t0, wabi.WIN_EINVAL
+            if r0 ~= t0 then
+                a0 = 55
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            a1 = wabi.WIN_CFG_ALLOW_LEGACY
+            invoke win.set_config
+            if r0 ~= 0 then
+                a0 = 56
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.w + wabi.Window.cfg_flags]
+            if t0:32 ~= wabi.WIN_CFG_ALLOW_LEGACY then
+                a0 = 57
+                invoke fail_at
+            end
+            t0:32 = mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.cfg_flags]
+            if t0:32 ~= 0 then
+                a0 = 58
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            a1 = wabi.WIN_CFG_NO_ESC_QUIT
+            invoke win.set_config
+            if r0 ~= 0 then
+                a0 = 59
+                invoke fail_at
+            end
+            t0:32 = mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.cfg_flags]
+            if t0:32 ~= wl_abi.WIN_CFG_NO_ESC_QUIT then
+                a0 = 60
+                invoke fail_at
+            end
+
+            // 6c: check_resize guards + resize + clamp + no-op
+            a0 = 0
+            a1 = 1920
+            a2 = 1080
+            invoke win.check_resize
+            movi @t0, wabi.WIN_EINVAL
+            if r0 ~= t0 then
+                a0 = 61
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            a1 = 1920
+            a2 = 1080
+            invoke win.check_resize
+            movi @t0, wabi.WIN_ECLOSED
+            if r0 ~= t0 then
+                a0 = 62
+                invoke fail_at
+            end
+
+            // Simulate an open X11 window (fd=-1 so x11c.poll returns immediately without I/O)
+            t0 = wabi.WIN_BACKEND_X11
+            mem32[stack + frame.w + wabi.Window.backend_id] = t0:32
+            t0 = 640
+            mem32[stack + frame.w + wabi.Window.client_w] = t0:32
+            mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.width] = t0:32
+            t0 = 480
+            mem32[stack + frame.w + wabi.Window.client_h] = t0:32
+            mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.height] = t0:32
+            t0 = lwin.LINUX_WIN_X11
+            mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.backend] = t0:32
+            movi @t0, -1
+            mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.fd] = t0:32
+
+            // max_w == 0 -> WIN_EINVAL
+            addr_stack @a0, frame.w
+            a1 = 0
+            a2 = 1080
+            invoke win.check_resize
+            movi @t0, wabi.WIN_EINVAL
+            if r0 ~= t0 then
+                a0 = 63
+                invoke fail_at
+            end
+
+            // No resize pending -> returns 0
+            movi @t1, win.LinuxWinAdapter.inp
+            t1 += sv1
+            t0 = 0
+            mem32[t1 + wl_abi.LinuxInput.resized] = t0:32
+            mem32[t1 + wl_abi.LinuxInput.quit_req] = t0:32
+            addr_stack @a0, frame.w
+            a1 = 1920
+            a2 = 1080
+            invoke win.check_resize
+            if r0 ~= 0 then
+                a0 = 64
+                invoke fail_at
+            end
+
+            // Pending resize 1024x768 -> check_resize returns 1 and updates Window.client_w/client_h
+            movi @t1, win.LinuxWinAdapter.inp
+            t1 += sv1
+            t0 = 1
+            mem32[t1 + wl_abi.LinuxInput.resized] = t0:32
+            t0 = 1024
+            mem32[t1 + wl_abi.LinuxInput.client_w] = t0:32
+            t0 = 768
+            mem32[t1 + wl_abi.LinuxInput.client_h] = t0:32
+            addr_stack @a0, frame.w
+            a1 = 1920
+            a2 = 1080
+            invoke win.check_resize
+            if r0 ~= 1 then
+                a0 = 65
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.w + wabi.Window.client_w]
+            if t0:32 ~= 1024 then
+                a0 = 66
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.w + wabi.Window.client_h]
+            if t0:32 ~= 768 then
+                a0 = 67
+                invoke fail_at
+            end
+
+            // Second call with no new resize -> returns 0
+            addr_stack @a0, frame.w
+            a1 = 1920
+            a2 = 1080
+            invoke win.check_resize
+            if r0 ~= 0 then
+                a0 = 68
+                invoke fail_at
+            end
+
+            // Pending resize 3000x2000 clamped to max 1280x720 -> returns 1
+            movi @t1, win.LinuxWinAdapter.inp
+            t1 += sv1
+            t0 = 1
+            mem32[t1 + wl_abi.LinuxInput.resized] = t0:32
+            t0 = 3000
+            mem32[t1 + wl_abi.LinuxInput.client_w] = t0:32
+            t0 = 2000
+            mem32[t1 + wl_abi.LinuxInput.client_h] = t0:32
+            addr_stack @a0, frame.w
+            a1 = 1280
+            a2 = 720
+            invoke win.check_resize
+            if r0 ~= 1 then
+                a0 = 69
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.w + wabi.Window.client_w]
+            if t0:32 ~= 1280 then
+                a0 = 70
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.w + wabi.Window.client_h]
+            if t0:32 ~= 720 then
+                a0 = 71
+                invoke fail_at
+            end
+
+            // 6d: pump handles pending resize 960x540, updates client_w/client_h, and emits EV_RESIZE
+            addr.near @a0, rw_evq
+            invoke win.evq_init
+            movi @t1, win.LinuxWinAdapter.inp
+            t1 += sv1
+            t0 = 1
+            mem32[t1 + wl_abi.LinuxInput.resized] = t0:32
+            t0 = 960
+            mem32[t1 + wl_abi.LinuxInput.client_w] = t0:32
+            t0 = 540
+            mem32[t1 + wl_abi.LinuxInput.client_h] = t0:32
+            addr_stack @a0, frame.w
+            invoke win.pump
+            if r0 ~= 0 then
+                a0 = 72
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.w + wabi.Window.client_w]
+            if t0:32 ~= 960 then
+                a0 = 73
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.w + wabi.Window.client_h]
+            if t0:32 ~= 540 then
+                a0 = 74
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.ev_out
+            invoke win.next_event
+            if r0 ~= 1 then
+                a0 = 75
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.ev_out + wabi.InputEvent.kind]
+            if t0:32 ~= wabi.EV_RESIZE then
+                a0 = 76
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.ev_out + wabi.InputEvent.a]
+            if t0:32 ~= 960 then
+                a0 = 77
+                invoke fail_at
+            end
+            t0:32 = mem32[stack + frame.ev_out + wabi.InputEvent.b]
+            if t0:32 ~= 540 then
+                a0 = 78
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.ev_out
+            invoke win.next_event
+            if r0 ~= 0 then
+                a0 = 79
+                invoke fail_at
+            end
+
             a0 = 0
             invoke sys_exit_group
         end
     end
 
 align 8
-empty_envp:     qword 0
-str_test_title: byte "Win64Test", 0
+empty_envp:      qword 0
+str_test_title:  byte "Win64Test", 0
+str_test_app_id: byte "org.kyogre.WindowTest", 0
 
 align 0x1000
 text_end:

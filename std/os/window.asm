@@ -14,8 +14,10 @@
 //   surface_validate(surface)               -> WIN_OK / WIN_EINVAL
 //   csd_hit_test(win, x, y, border_px)      -> WIN_HIT_NONE | EDGE_* (1..10) | WIN_HIT_CLIENT | WIN_HIT_CAPTION
 //   open(win, cfg, queue)                   -> WIN_OK / negative WIN_E*
+//   set_config(win, cfg_flags)              -> WIN_OK / negative WIN_E*
 //   poll_fd(win)                            -> fd >= 0 (Linux) / WIN_EUNSUPPORTED (Win32/macOS)
 //   pump(win)                               -> WIN_OK / negative WIN_E*
+//   check_resize(win, max_w, max_h)         -> 1 resized / 0 unchanged / negative WIN_E*
 //   next_event(win, out_ev)                 -> 1 popped / 0 empty / negative WIN_E*
 //   present(win, surface, damage, flags)    -> WIN_OK / negative WIN_E*
 //   set_title(win, title_utf8_z)            -> WIN_OK / negative WIN_E*
@@ -137,26 +139,32 @@ else
 	end
 
 	if_abi sysv_x64
-		_WIN_OPEN_STK  = 17328
-		_WIN_PUMP_STK  = 640
-		_WIN_PRES_STK  = 416
-		_WIN_TITLE_STK = 64
-		_WIN_OP_STK    = 352
-		_WIN_CLOSE_STK = 416
+		_WIN_OPEN_STK   = 17328
+		_WIN_CFG_STK    = 64
+		_WIN_PUMP_STK   = 640
+		_WIN_CHKRES_STK = 512
+		_WIN_PRES_STK   = 416
+		_WIN_TITLE_STK  = 64
+		_WIN_OP_STK     = 352
+		_WIN_CLOSE_STK  = 416
 	elseif_abi aapcs64
-		_WIN_OPEN_STK  = 3024
-		_WIN_PUMP_STK  = 864
-		_WIN_PRES_STK  = 480
-		_WIN_TITLE_STK = 64
-		_WIN_OP_STK    = 384
-		_WIN_CLOSE_STK = 128
+		_WIN_OPEN_STK   = 3024
+		_WIN_CFG_STK    = 64
+		_WIN_PUMP_STK   = 864
+		_WIN_CHKRES_STK = 672
+		_WIN_PRES_STK   = 480
+		_WIN_TITLE_STK  = 64
+		_WIN_OP_STK     = 384
+		_WIN_CLOSE_STK  = 128
 	else
-		_WIN_OPEN_STK  = 352
-		_WIN_PUMP_STK  = 288
-		_WIN_PRES_STK  = 352
-		_WIN_TITLE_STK = 208
-		_WIN_OP_STK    = 208
-		_WIN_CLOSE_STK = 208
+		_WIN_OPEN_STK   = 352
+		_WIN_CFG_STK    = 64
+		_WIN_PUMP_STK   = 288
+		_WIN_CHKRES_STK = 64
+		_WIN_PRES_STK   = 352
+		_WIN_TITLE_STK  = 208
+		_WIN_OP_STK     = 208
+		_WIN_CLOSE_STK  = 208
 	end
 
 	contract open
@@ -167,11 +175,29 @@ else
 		stack_net 0
 	end
 
+	// hydro: function set_config(win: *wabi.Window, cfg_flags: u32): i64
+	contract set_config
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max _WIN_CFG_STK
+		stack_net 0
+	end
+
 	contract pump
 		inputs    abi.arg0
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max _WIN_PUMP_STK
+		stack_net 0
+	end
+
+	// hydro: function check_resize(win: *wabi.Window, max_w: u32, max_h: u32): i64
+	contract check_resize
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max _WIN_CHKRES_STK
 		stack_net 0
 	end
 
@@ -831,6 +857,24 @@ else
 					t0:32 = mem32[cfg + wabi.WinConfig.flags]
 					mem32[win + wabi.Window.cfg_flags] = t0:32
 
+					// Forward WIN_CFG_NO_ESC_QUIT to LinuxWindow before lwin.open
+					a1 = 0
+					t0:32 &= wabi.WIN_CFG_NO_ESC_QUIT
+					if t0:32 ~= 0 then
+						a1 = wl_abi.WIN_CFG_NO_ESC_QUIT
+					end
+					a0 = adp
+					a0 += LinuxWinAdapter.lw
+					invoke lwin.set_config
+
+					// Forward WinConfig.app_id_utf8_z to LinuxWindow before lwin.open
+					a1 = mem64[cfg + wabi.WinConfig.app_id_utf8_z]
+					if a1 ~= 0 then
+						a0 = adp
+						a0 += LinuxWinAdapter.lw
+						invoke lwin.set_app_id
+					end
+
 					// lwin.open(arg0=&adapter.lw, arg1=&adapter.inp, arg2=envp, arg3=width, arg4=height, arg5=title)
 					a0 = adp
 					a0 += LinuxWinAdapter.lw
@@ -868,10 +912,39 @@ else
 				ret
 			end
 
+		// set_config(arg0=Window*, arg1=cfg_flags:u32) -> WIN_OK / WIN_EINVAL
+		set_config:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+				frame save abi.lr, align 16
+					if a0 == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wsc_done
+					end
+					mem32[a0 + wabi.Window.cfg_flags] = a1:32
+					t0 = mem64[a0 + wabi.Window.backend_storage]
+					if t0 ~= 0 then
+						a0 = t0
+						a0 += LinuxWinAdapter.lw
+						t0:32 = a1:32
+						t0:32 &= wabi.WIN_CFG_NO_ESC_QUIT
+						a1 = 0
+						if t0:32 ~= 0 then
+							a1 = wl_abi.WIN_CFG_NO_ESC_QUIT
+						end
+						invoke lwin.set_config
+					end
+					r0 = 0
+					.wsc_done:
+				end
+				ret
+			end
+
 		// pump(arg0=Window*) -> WIN_OK / negative err
 		pump:
 			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, t0 @ abi.t0
 				let win @ abi.s0, adp @ abi.s1
 				frame save abi.lr, abi.s0, abi.s1, locals(ev: wabi.InputEvent), align 16
 					win = a0
@@ -889,6 +962,32 @@ else
 					a0 += LinuxWinAdapter.lw
 					a1 = 0                              // timeout_ms = 0 (non-blocking)
 					invoke lwin.poll
+
+					// Handle pending compositor resize via lwin.check_resize and emit EV_RESIZE
+					a0 = adp
+					a0 += LinuxWinAdapter.lw
+					movi @a1, LinuxWinAdapter.inp
+					a1 += adp
+					movi @a2, 4096
+					movi @a3, 4096
+					invoke lwin.check_resize
+					if r0 >s 0 then
+						t0:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.width]
+						mem32[win + wabi.Window.client_w] = t0:32
+						mem32[stack + frame.ev + wabi.InputEvent.a] = t0:32
+						t0:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.height]
+						mem32[win + wabi.Window.client_h] = t0:32
+						mem32[stack + frame.ev + wabi.InputEvent.b] = t0:32
+						t0 = wabi.EV_RESIZE
+						mem32[stack + frame.ev + wabi.InputEvent.kind] = t0:32
+						t0 = 0
+						mem32[stack + frame.ev + wabi.InputEvent.flags] = t0:32
+						mem64[stack + frame.ev + wabi.InputEvent.c] = t0
+						mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t0
+						a0 = mem64[win + wabi.Window.queue_ptr]
+						addr_stack @a1, frame.ev
+						invoke evq_push
+					end
 
 					// Synthesize EV_CLOSE if legacy quit_req was triggered
 					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
@@ -911,6 +1010,59 @@ else
 					end
 					r0 = 0
 					.wp_done:
+				end
+				ret
+			end
+
+		// check_resize(arg0=Window*, arg1=max_w:u32, arg2=max_h:u32) -> 1 resized / 0 unchanged / negative err
+		check_resize:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, t0 @ abi.t0
+				let win @ abi.s0, adp @ abi.s1
+				frame save abi.lr, abi.s0, abi.s1, align 16
+					win = a0
+					if win == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wcr_done
+					end
+					t0:32 = mem32[win + wabi.Window.backend_id]
+					if t0 == wabi.WIN_BACKEND_NONE then
+						r0 = wabi.WIN_ECLOSED
+						goto .wcr_done
+					end
+					if a1:32 == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wcr_done
+					end
+					if a2:32 == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wcr_done
+					end
+					adp = mem64[win + wabi.Window.backend_storage]
+					if adp == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wcr_done
+					end
+					a3:32 = a2:32
+					a2:32 = a1:32
+					a0 = adp
+					a0 += LinuxWinAdapter.lw
+					movi @a1, LinuxWinAdapter.inp
+					a1 += adp
+					invoke lwin.check_resize
+					if r0 <s 0 then
+						r0 = wabi.WIN_EIO
+						goto .wcr_done
+					end
+					if r0 >s 0 then
+						t0:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.width]
+						mem32[win + wabi.Window.client_w] = t0:32
+						t0:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.height]
+						mem32[win + wabi.Window.client_h] = t0:32
+						r0 = 1
+					end
+					.wcr_done:
 				end
 				ret
 			end
@@ -1212,6 +1364,66 @@ else
 				ret
 			end
 
+		set_config:
+			if_arch x86_64
+				mov rax, wabi.WIN_EINVAL
+				test rcx, rcx
+				jz .w64sc_done
+				mov [rcx + wabi.Window.cfg_flags], edx
+				mov r10, [rcx + wabi.Window.backend_storage]
+				test r10, r10
+				jz .w64sc_ok
+				mov [r10 + wcsd.Win32CsdState.cfg_flags], edx
+			.w64sc_ok:
+				xor eax, eax
+			.w64sc_done:
+				ret
+			elseif_arch aarch64
+				cbz x0, .wa64sc_bad
+				str w1, [x0, wabi.Window.cfg_flags]
+				ldr x9, [x0, wabi.Window.backend_storage]
+				cbz x9, .wa64sc_ok
+				str w1, [x9, wcsd.Win32CsdState.cfg_flags]
+			.wa64sc_ok:
+				mov x0, 0
+				ret
+			.wa64sc_bad:
+				mov x0, wabi.WIN_EINVAL
+				ret
+			end
+
+		check_resize:
+			if_arch x86_64
+				mov rax, wabi.WIN_EINVAL
+				test rcx, rcx
+				jz .w64cr_done
+				mov rax, wabi.WIN_ECLOSED
+				cmp dword [rcx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+				je .w64cr_done
+				mov rax, wabi.WIN_EINVAL
+				test edx, edx
+				jz .w64cr_done
+				test r8d, r8d
+				jz .w64cr_done
+				xor eax, eax
+			.w64cr_done:
+				ret
+			elseif_arch aarch64
+				cbz x0, .wa64cr_bad
+				ldr w9, [x0, wabi.Window.backend_id]
+				cbz w9, .wa64cr_closed
+				cbz w1, .wa64cr_bad
+				cbz w2, .wa64cr_bad
+				mov x0, 0
+				ret
+			.wa64cr_closed:
+				mov x0, wabi.WIN_ECLOSED
+				ret
+			.wa64cr_bad:
+				mov x0, wabi.WIN_EINVAL
+				ret
+			end
+
 		pump:
 			if_arch x86_64
 				frame outargs 32, align 16
@@ -1495,6 +1707,66 @@ else
 					mov x0, 0
 				.do_done_a64:
 				end
+				ret
+			end
+
+		set_config:
+			if_arch x86_64
+				mov rax, wabi.WIN_EINVAL
+				test rdi, rdi
+				jz .dsc_done_x64
+				mov [rdi + wabi.Window.cfg_flags], esi
+				mov r10, [rdi + wabi.Window.backend_storage]
+				test r10, r10
+				jz .dsc_ok_x64
+				mov [r10 + mac.MacWindowState.cfg_flags], esi
+			.dsc_ok_x64:
+				xor eax, eax
+			.dsc_done_x64:
+				ret
+			elseif_arch aarch64
+				cbz x0, .dsc_bad_a64
+				str w1, [x0, wabi.Window.cfg_flags]
+				ldr x9, [x0, wabi.Window.backend_storage]
+				cbz x9, .dsc_ok_a64
+				str w1, [x9, mac.MacWindowState.cfg_flags]
+			.dsc_ok_a64:
+				mov x0, 0
+				ret
+			.dsc_bad_a64:
+				mov x0, wabi.WIN_EINVAL
+				ret
+			end
+
+		check_resize:
+			if_arch x86_64
+				mov rax, wabi.WIN_EINVAL
+				test rdi, rdi
+				jz .dcr_done_x64
+				mov rax, wabi.WIN_ECLOSED
+				cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+				je .dcr_done_x64
+				mov rax, wabi.WIN_EINVAL
+				test esi, esi
+				jz .dcr_done_x64
+				test edx, edx
+				jz .dcr_done_x64
+				xor eax, eax
+			.dcr_done_x64:
+				ret
+			elseif_arch aarch64
+				cbz x0, .dcr_bad_a64
+				ldr w9, [x0, wabi.Window.backend_id]
+				cbz w9, .dcr_closed_a64
+				cbz w1, .dcr_bad_a64
+				cbz w2, .dcr_bad_a64
+				mov x0, 0
+				ret
+			.dcr_closed_a64:
+				mov x0, wabi.WIN_ECLOSED
+				ret
+			.dcr_bad_a64:
+				mov x0, wabi.WIN_EINVAL
 				ret
 			end
 
