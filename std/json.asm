@@ -371,6 +371,45 @@ contract as_f32_array
     stack_net 0
 end
 
+if_abi none
+else
+// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
+contract read_f64_bits
+    inputs    x0, x1
+    outputs   x0, x1
+    clobbers  x2..x7, x9..x15, v0..v2, flags
+    stack_max 64
+    stack_net 0
+end
+
+// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
+contract read_f32_bits
+    inputs    x0, x1
+    outputs   x0, x1
+    clobbers  x2..x7, x9..x15, v0..v2, flags
+    stack_max 80
+    stack_net 0
+end
+
+// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
+contract as_f64_bits
+    inputs    x0, x1
+    outputs   x0, x1
+    clobbers  x2..x7, x9..x15, v0..v2, flags
+    stack_max 80
+    stack_net 0
+end
+
+// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
+contract as_f32_bits
+    inputs    x0, x1
+    outputs   x0, x1
+    clobbers  x2..x7, x9..x15, v0..v2, flags
+    stack_max 96
+    stack_net 0
+end
+end
+
 // ============================================================================
 // Region `text` — Pure Scalar RFC 8259 JSON Engine (Zero FP/SIMD)
 // ============================================================================
@@ -1410,7 +1449,7 @@ array_step:
 // Iterative RFC 8259 DOM builder. Stack frame (16B * 64 = 1024B):
 //   [+0] container_idx (i32), [+4] last_chain_idx (i32), [+8] kind (0=ARRAY, 1=OBJECT), [+9] in_val (u8)
 parse:
-    frame save x30, x19..x28, locals(stk: u8[1024]) align 16
+    frame save x30, x19..x27, locals(stk: u8[1024]) align 16
         cbz x0, .fail
         cbz x1, .fail
         cbz x2, .fail
@@ -1442,12 +1481,11 @@ parse:
         b.hs .fail
         ldrb w2, [x21]
 
-        // Allocate next token index (w28 = new_idx), verify count < cap
+        // Allocate next token index (x24 = new_idx), verify count < cap
         cmp x24, x23
         b.hs .fail
-        mov x28, x24
         mov x9, JsonToken.SIZE
-        madd x10, x28, x9, x22          // x10 = &tokens[new_idx]
+        madd x10, x24, x9, x22          // x10 = &tokens[new_idx]
 
         // Parent = (depth == 0 ? -1 : stk[depth-1].container_idx)
         mov w11, -1
@@ -1462,9 +1500,9 @@ parse:
         cmp w15, -1
         b.eq .arr_first_link
         madd x9, x15, x9, x22           // x9 = &tokens[last_elem_idx]
-        str w28, [x9, JsonToken.next_sibling]
+        str w24, [x9, JsonToken.next_sibling]
     .arr_first_link:
-        str w28, [x13, 4]               // update last_chain_idx = new_idx
+        str w24, [x13, 4]               // update last_chain_idx = new_idx
         mov x9, JsonToken.SIZE
         madd x9, x11, x9, x22
         ldr w15, [x9, JsonToken.size]
@@ -1496,7 +1534,7 @@ parse:
         bl scan_number
         cbz x0, .fail
         mov x9, JsonToken.SIZE
-        madd x10, x28, x9, x22
+        madd x10, x24, x9, x22
         mov w12, JSON_NUMBER
         strb w12, [x10, JsonToken.kind]
         sub x13, x21, x19
@@ -1513,7 +1551,7 @@ parse:
         bl scan_string
         cbz x0, .fail
         mov x9, JsonToken.SIZE
-        madd x10, x28, x9, x22
+        madd x10, x24, x9, x22
         mov w12, JSON_STRING
         strb w12, [x10, JsonToken.kind]
         cbz x3, .p_str_nf
@@ -1607,10 +1645,10 @@ parse:
         strb w12, [x10, JsonToken.kind]
         sub x13, x21, x19
         str w13, [x10, JsonToken.start]
-        add x24, x24, 1
         // Push ARRAY frame onto stk
         add x13, x27, x25, lsl 4
-        str w28, [x13, 0]               // container_idx
+        str w24, [x13, 0]               // container_idx
+        add x24, x24, 1
         mov w12, -1
         str w12, [x13, 4]               // last_chain_idx = -1
         strb wzr, [x13, 8]              // kind = 0 (ARRAY)
@@ -1628,8 +1666,9 @@ parse:
         add x21, x21, 1
         sub w25, w25, 1
         sub x14, x21, x19
+        sub x12, x24, 1
         mov x9, JsonToken.SIZE
-        madd x10, x28, x9, x22
+        madd x10, x12, x9, x22
         str w14, [x10, JsonToken.end_off]
         b .after_val
 
@@ -1640,10 +1679,10 @@ parse:
         strb w12, [x10, JsonToken.kind]
         sub x13, x21, x19
         str w13, [x10, JsonToken.start]
-        add x24, x24, 1
         // Push OBJECT frame onto stk
         add x13, x27, x25, lsl 4
-        str w28, [x13, 0]               // container_idx
+        str w24, [x13, 0]               // container_idx
+        add x24, x24, 1
         mov w12, -1
         str w12, [x13, 4]               // last_key_idx = -1
         mov w12, 1
@@ -1662,22 +1701,22 @@ parse:
         add x21, x21, 1
         sub w25, w25, 1
         sub x14, x21, x19
+        sub x12, x24, 1
         mov x9, JsonToken.SIZE
-        madd x10, x28, x9, x22
+        madd x10, x12, x9, x22
         str w14, [x10, JsonToken.end_off]
         b .after_val
 
     .expect_key:
         cmp x24, x23
         b.hs .fail
-        mov x28, x24                    // key_idx
         mov x0, x21
         mov x1, x20
         bl scan_string
         cbz x0, .fail
         mov x21, x0
         mov x9, JsonToken.SIZE
-        madd x10, x28, x9, x22          // &tokens[key_idx]
+        madd x10, x24, x9, x22          // &tokens[key_idx]
         str wzr, [x10, 0]
         mov w12, JSON_STRING
         strb w12, [x10, JsonToken.kind]
@@ -1702,9 +1741,9 @@ parse:
         cmp w15, -1
         b.eq .ek_first
         madd x9, x15, x9, x22
-        str w28, [x9, JsonToken.next_sibling]
+        str w24, [x9, JsonToken.next_sibling]
     .ek_first:
-        str w28, [x13, 4]               // last_key_idx = key_idx
+        str w24, [x13, 4]               // last_key_idx = key_idx
         mov x9, JsonToken.SIZE
         madd x9, x11, x9, x22
         ldr w15, [x9, JsonToken.size]
@@ -2486,6 +2525,65 @@ as_f32_array:
     end
     ret
 
+if_abi none
+else
+// read_f64_bits(x0=cur, x1=end) -> x0=next (0 on fail), x1=f64_bits (0 on fail)
+read_f64_bits:
+    frame save x30 align 16
+        bl read_f64
+        cbz x0, .fail
+        fmov x1, d0
+        b .done
+    .fail:
+        mov x1, 0
+    .done:
+    end
+    ret
+
+// read_f32_bits(x0=cur, x1=end) -> x0=next (0 on fail), x1=f32_bits (zero-extended, 0 on fail)
+read_f32_bits:
+    frame save x30 align 16
+        bl read_f32
+        cbz x0, .fail
+        fmov w1, s0
+        b .done
+    .fail:
+        mov x1, 0
+    .done:
+    end
+    ret
+
+// as_f64_bits(x0=JsonDoc*, w1=tok_idx) -> x0=f64_bits (0 on fail), x1=1 ok / 0 fail
+as_f64_bits:
+    frame save x30 align 16
+        bl as_f64
+        cbz x0, .fail
+        fmov x0, d0
+        mov x1, 1
+        b .done
+    .fail:
+        mov x0, 0
+        mov x1, 0
+    .done:
+    end
+    ret
+
+// as_f32_bits(x0=JsonDoc*, w1=tok_idx) -> x0=f32_bits (zero-extended, 0 on fail), x1=1 ok / 0 fail
+as_f32_bits:
+    frame save x30 align 16
+        bl as_f32
+        cbz x0, .fail
+        fmov w0, s0
+        mov x1, 1
+        b .done
+    .fail:
+        mov x0, 0
+        mov x1, 0
+    .done:
+    end
+    ret
+end
+
 end
 end
 
@@ -2796,6 +2894,45 @@ contract as_f32_array
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm2, flags
     stack_max 224
     stack_net 0
+end
+
+if_abi none
+else
+// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
+contract read_f64_bits
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+    stack_max 128
+    stack_net 0
+end
+
+// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
+contract read_f32_bits
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+    stack_max 144
+    stack_net 0
+end
+
+// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
+contract as_f64_bits
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+    stack_max 160
+    stack_net 0
+end
+
+// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
+contract as_f32_bits
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+    stack_max 176
+    stack_net 0
+end
 end
 
 region text, align=16
@@ -3385,7 +3522,7 @@ validate:
 // Decodes RFC 8259 string content (including UTF-16 surrogate pairs -> 4-byte UTF-8; rejects lone surrogates).
 // NUL-terminates dst if cap > decoded_len.
 unescape_span:
-    frame save rbx, r12, r13, r14, r15, align 16
+    frame save rbx, rbp, r12, r13, r14, align 16
         cmp rdi, rsi
         ja .fail
         test rdx, rdx
@@ -3397,7 +3534,7 @@ unescape_span:
         mov r13, rsi                // end
         mov rbx, rdx                // dst base
         mov r14, rcx                // cap
-        xor r15, r15                // out_len
+        xor ebp, ebp                // out_len
     .lp:
         cmp r12, r13
         jae .done_ok
@@ -3491,80 +3628,80 @@ unescape_span:
         cmp r10d, 0x800
         jae .u3
         mov r9, r14
-        sub r9, r15
+        sub r9, rbp
         cmp r9, 2
         jb .fail
         mov eax, r10d
         shr eax, 6
         or eax, 0xc0
-        mov [rbx + r15], al
+        mov [rbx + rbp], al
         mov eax, r10d
         and eax, 0x3f
         or eax, 0x80
-        mov [rbx + r15 + 1], al
-        add r15, 2
+        mov [rbx + rbp + 1], al
+        add rbp, 2
         jmp .lp
     .u3:
         cmp r10d, 0x10000
         jae .u4
         mov r9, r14
-        sub r9, r15
+        sub r9, rbp
         cmp r9, 3
         jb .fail
         mov eax, r10d
         shr eax, 12
         or eax, 0xe0
-        mov [rbx + r15], al
+        mov [rbx + rbp], al
         mov eax, r10d
         shr eax, 6
         and eax, 0x3f
         or eax, 0x80
-        mov [rbx + r15 + 1], al
+        mov [rbx + rbp + 1], al
         mov eax, r10d
         and eax, 0x3f
         or eax, 0x80
-        mov [rbx + r15 + 2], al
-        add r15, 3
+        mov [rbx + rbp + 2], al
+        add rbp, 3
         jmp .lp
     .u4:
         mov r9, r14
-        sub r9, r15
+        sub r9, rbp
         cmp r9, 4
         jb .fail
         mov eax, r10d
         shr eax, 18
         or eax, 0xf0
-        mov [rbx + r15], al
+        mov [rbx + rbp], al
         mov eax, r10d
         shr eax, 12
         and eax, 0x3f
         or eax, 0x80
-        mov [rbx + r15 + 1], al
+        mov [rbx + rbp + 1], al
         mov eax, r10d
         shr eax, 6
         and eax, 0x3f
         or eax, 0x80
-        mov [rbx + r15 + 2], al
+        mov [rbx + rbp + 2], al
         mov eax, r10d
         and eax, 0x3f
         or eax, 0x80
-        mov [rbx + r15 + 3], al
-        add r15, 4
+        mov [rbx + rbp + 3], al
+        add rbp, 4
         jmp .lp
 
     .emit_b:
-        cmp r15, r14
+        cmp rbp, r14
         jae .fail
-        mov [rbx + r15], al
-        add r15, 1
+        mov [rbx + rbp], al
+        add rbp, 1
         jmp .lp
 
     .done_ok:
-        cmp r15, r14
+        cmp rbp, r14
         jae .ret_len
-        mov byte [rbx + r15], 0
+        mov byte [rbx + rbp], 0
     .ret_len:
-        mov rax, r15
+        mov rax, rbp
         jmp .done
     .fail:
         mov rax, -1
@@ -3576,7 +3713,7 @@ unescape_span:
 // Fast path (has_esc==0): direct prs.tok_eq. Escaped path: streaming unescape compare (O(1) stack,
 // arbitrary key length, full surrogate pairs, rejects embedded \u0000 cleanly).
 string_equals_cstr:
-    frame save rbx, r12, r13, r14, r15, locals(u8tmp: u8[8]), align 16
+    frame save rbx, r12, r13, r14, locals(u8tmp: u8[8]), align 16
         test rcx, rcx
         jz .no
         cmp rdi, rsi
@@ -3633,10 +3770,10 @@ string_equals_cstr:
         call unescape_span
         cmp rax, 1
         jl .no
-        mov r15, rax                // 1..4 decoded UTF-8 bytes
+        mov r9, rax                 // 1..4 decoded UTF-8 bytes
         xor r8, r8
     .cmp_dec:
-        cmp r8, r15
+        cmp r8, r9
         jae .piece_ok
         movzx eax, byte [rsp + frame.u8tmp + r8]
         test eax, eax
@@ -3794,7 +3931,7 @@ object_begin:
 
 // object_key(rdi=cur, rsi=end) -> rax=val_cur (0 on fail), rdx=k_start, rcx=k_end, r8=k_has_esc (0|1)
 object_key:
-    frame save rbx, r12, r13, r14, r15, align 16
+    frame save rbx, rbp, r12, r13, r14, align 16
         mov rbx, rsi                // end
         call prs.skip_ws
         mov r12, rax                // opening '"' ptr
@@ -3805,9 +3942,9 @@ object_key:
         jz .fail
         lea r13, [r12 + 1]          // k_start
         mov r14, rdx                // k_end
-        mov r15d, ecx
-        shr r15d, 1
-        and r15d, 1                 // k_has_esc (0 or 1)
+        mov ebp, ecx
+        shr ebp, 1
+        and ebp, 1                  // k_has_esc (0 or 1)
         mov rdi, rax
         mov rsi, rbx
         call prs.skip_ws
@@ -3820,7 +3957,7 @@ object_key:
         call prs.skip_ws
         mov rdx, r13
         mov rcx, r14
-        mov r8, r15
+        mov r8, rbp
         jmp .done
     .fail:
         xor eax, eax
@@ -3914,7 +4051,7 @@ array_step:
 // parse(rdi=src, rsi=len, rdx=JsonToken* toks, rcx=cap, r8=JsonDoc* out) -> rax=1 ok / 0 fail
 // Iterative RFC 8259 flat DOM parser with O(1) next_sibling links (matches AArch64 ABI).
 parse:
-    frame save rbx, r12, r13, r14, r15, locals(doc: u64, src: u64, end_p: u64, toks: u64, cap: u32, cnt: u32, depth: u32, pad0: u32, p_idx: i32[64], last_c: i32[64], kind_s: u8[64]), align 16
+    frame save rbx, rbp, r12, r13, r14, locals(doc: u64, src: u64, end_p: u64, toks: u64, cap: u32, cnt: u32, depth: u32, pad0: u32, p_idx: i32[64], last_c: i32[64], kind_s: u8[64]), align 16
         test rdi, rdi
         jz .fail
         test rsi, rsi
@@ -3959,25 +4096,25 @@ parse:
         cmp rbx, r12
         jae .fail
 
-        // Allocate next JsonToken index in r14d, pointer in r15
+        // Allocate next JsonToken index in r14d, pointer in rbp
         mov r14d, [rsp + frame.cnt]
         cmp r14d, [rsp + frame.cap]
         jae .fail
         imul eax, r14d, JsonToken.SIZE
-        lea r15, [r13 + rax]
+        lea rbp, [r13 + rax]
         add dword [rsp + frame.cnt], 1
 
         // Default fields: parent = top of stack (or -1), size = 0, next_sibling = -1
-        mov byte [r15 + JsonToken.flags], 0
-        mov word [r15 + JsonToken.pad0], 0
-        mov dword [r15 + JsonToken.size], 0
-        mov dword [r15 + JsonToken.next_sibling], -1
+        mov byte [rbp + JsonToken.flags], 0
+        mov word [rbp + JsonToken.pad0], 0
+        mov dword [rbp + JsonToken.size], 0
+        mov dword [rbp + JsonToken.next_sibling], -1
         mov ecx, [rsp + frame.depth]
         test ecx, ecx
         jz .root_p
         sub ecx, 1
         mov eax, [rsp + frame.p_idx + rcx * 4]
-        mov [r15 + JsonToken.parent], eax
+        mov [rbp + JsonToken.parent], eax
         // Link into parent if array (kind_s == 0); object values are implicitly key_idx + 1!
         cmp byte [rsp + frame.kind_s + rcx], 0
         jne .set_start
@@ -3993,12 +4130,12 @@ parse:
         mov [rsp + frame.last_c + rcx * 4], r14d
         jmp .set_start
     .root_p:
-        mov dword [r15 + JsonToken.parent], -1
+        mov dword [rbp + JsonToken.parent], -1
 
     .set_start:
         mov rax, rbx
         sub rax, [rsp + frame.src]
-        mov [r15 + JsonToken.start], eax
+        mov [rbp + JsonToken.start], eax
 
         movzx eax, byte [rbx]
         cmp eax, '{'
@@ -4015,7 +4152,7 @@ parse:
         je .do_null
 
         // Number
-        mov byte [r15 + JsonToken.kind], JSON_NUMBER
+        mov byte [rbp + JsonToken.kind], JSON_NUMBER
         mov rdi, rbx
         mov rsi, r12
         call scan_number
@@ -4023,21 +4160,21 @@ parse:
         jz .fail
         mov rbx, rax
         sub rax, [rsp + frame.src]
-        mov [r15 + JsonToken.end_off], eax
+        mov [rbp + JsonToken.end_off], eax
         jmp .after_val
 
     .do_str:
-        mov byte [r15 + JsonToken.kind], JSON_STRING
+        mov byte [rbp + JsonToken.kind], JSON_STRING
         mov rdi, rbx
         mov rsi, r12
         call scan_string
         test rax, rax
         jz .fail
         mov rbx, rax
-        mov [r15 + JsonToken.flags], cl
-        add dword [r15 + JsonToken.start], 1 // content starts after '"'
+        mov [rbp + JsonToken.flags], cl
+        add dword [rbp + JsonToken.start], 1 // content starts after '"'
         sub rdx, [rsp + frame.src]
-        mov [r15 + JsonToken.end_off], edx
+        mov [rbp + JsonToken.end_off], edx
         jmp .after_val
 
     .do_true:
@@ -4046,10 +4183,10 @@ parse:
         ja .fail
         cmp dword [rbx], 0x65757274
         jne .fail
-        mov byte [r15 + JsonToken.kind], JSON_BOOL
+        mov byte [rbp + JsonToken.kind], JSON_BOOL
         mov rbx, rax
         sub rax, [rsp + frame.src]
-        mov [r15 + JsonToken.end_off], eax
+        mov [rbp + JsonToken.end_off], eax
         jmp .after_val
 
     .do_false:
@@ -4060,10 +4197,10 @@ parse:
         jne .fail
         cmp byte [rbx + 4], 'e'
         jne .fail
-        mov byte [r15 + JsonToken.kind], JSON_BOOL
+        mov byte [rbp + JsonToken.kind], JSON_BOOL
         mov rbx, rax
         sub rax, [rsp + frame.src]
-        mov [r15 + JsonToken.end_off], eax
+        mov [rbp + JsonToken.end_off], eax
         jmp .after_val
 
     .do_null:
@@ -4072,14 +4209,14 @@ parse:
         ja .fail
         cmp dword [rbx], 0x6c6c756e
         jne .fail
-        mov byte [r15 + JsonToken.kind], JSON_NULL
+        mov byte [rbp + JsonToken.kind], JSON_NULL
         mov rbx, rax
         sub rax, [rsp + frame.src]
-        mov [r15 + JsonToken.end_off], eax
+        mov [rbp + JsonToken.end_off], eax
         jmp .after_val
 
     .do_arr:
-        mov byte [r15 + JsonToken.kind], JSON_ARRAY
+        mov byte [rbp + JsonToken.kind], JSON_ARRAY
         add rbx, 1
         mov rdi, rbx
         mov rsi, r12
@@ -4092,7 +4229,7 @@ parse:
         add rbx, 1
         mov rax, rbx
         sub rax, [rsp + frame.src]
-        mov [r15 + JsonToken.end_off], eax
+        mov [rbp + JsonToken.end_off], eax
         jmp .after_val
     .push_arr:
         mov ecx, [rsp + frame.depth]
@@ -4106,7 +4243,7 @@ parse:
         jmp .parse_val
 
     .do_obj:
-        mov byte [r15 + JsonToken.kind], JSON_OBJECT
+        mov byte [rbp + JsonToken.kind], JSON_OBJECT
         add rbx, 1
         mov rdi, rbx
         mov rsi, r12
@@ -4119,7 +4256,7 @@ parse:
         add rbx, 1
         mov rax, rbx
         sub rax, [rsp + frame.src]
-        mov [r15 + JsonToken.end_off], eax
+        mov [rbp + JsonToken.end_off], eax
         jmp .after_val
     .push_obj:
         mov ecx, [rsp + frame.depth]
@@ -4140,7 +4277,7 @@ parse:
         cmp r14d, [rsp + frame.cap]
         jae .fail
         imul eax, r14d, JsonToken.SIZE
-        lea r15, [r13 + rax]
+        lea rbp, [r13 + rax]
         add dword [rsp + frame.cnt], 1
 
         mov rdi, rbx
@@ -4148,24 +4285,24 @@ parse:
         call scan_string
         test rax, rax
         jz .fail
-        mov byte [r15 + JsonToken.kind], JSON_STRING
+        mov byte [rbp + JsonToken.kind], JSON_STRING
         or ecx, JSON_FLAG_KEY
-        mov [r15 + JsonToken.flags], cl
-        mov word [r15 + JsonToken.pad0], 0
-        mov dword [r15 + JsonToken.size], 0
-        mov dword [r15 + JsonToken.next_sibling], -1
+        mov [rbp + JsonToken.flags], cl
+        mov word [rbp + JsonToken.pad0], 0
+        mov dword [rbp + JsonToken.size], 0
+        mov dword [rbp + JsonToken.next_sibling], -1
         lea r8, [rbx + 1]
         sub r8, [rsp + frame.src]
-        mov [r15 + JsonToken.start], r8d
+        mov [rbp + JsonToken.start], r8d
         sub rdx, [rsp + frame.src]
-        mov [r15 + JsonToken.end_off], edx
+        mov [rbp + JsonToken.end_off], edx
         mov rbx, rax
 
         // Link key into parent object
         mov ecx, [rsp + frame.depth]
         sub ecx, 1
         mov eax, [rsp + frame.p_idx + rcx * 4]
-        mov [r15 + JsonToken.parent], eax
+        mov [rbp + JsonToken.parent], eax
         imul edx, eax, JsonToken.SIZE
         add dword [r13 + rdx + JsonToken.size], 1
         mov edx, [rsp + frame.last_c + rcx * 4]
@@ -4790,7 +4927,7 @@ read_f64:
 
 // read_f32_array(rdi=cur, rsi=end, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=next (0 on fail), rdx=cnt
 read_f32_array:
-    frame save rbx, r12, r13, r14, r15, locals(min_c: u64), align 16
+    frame save rbx, rbp, r12, r13, r14, locals(min_c: u64), align 16
         cmp rcx, r8
         ja .fail
         mov [rsp + frame.min_c], rcx
@@ -4798,7 +4935,7 @@ read_f32_array:
         mov r12, rsi                // end
         mov r13, rdx                // dst_f32*
         mov r14, r8                 // max_cnt
-        xor r15, r15                // cnt = 0
+        xor ebp, ebp                // cnt = 0
 
         mov rdi, rbx
         mov rsi, r12
@@ -4811,15 +4948,15 @@ read_f32_array:
         test r13, r13
         jz .fail                    // non-empty array requires non-NULL dst
     .lp:
-        cmp r15, r14
+        cmp rbp, r14
         jae .fail
         mov rdi, rbx
         mov rsi, r12
         call read_f32
         test rax, rax
         jz .fail
-        movss dword [r13 + r15 * 4], xmm0
-        add r15, 1
+        movss dword [r13 + rbp * 4], xmm0
+        add rbp, 1
         mov rdi, rax
         mov rsi, r12
         call array_step
@@ -4829,10 +4966,10 @@ read_f32_array:
         test rdx, rdx
         jnz .lp
     .check_min:
-        cmp r15, [rsp + frame.min_c]
+        cmp rbp, [rsp + frame.min_c]
         jb .fail
         mov rax, rbx
-        mov rdx, r15
+        mov rdx, rbp
         jmp .done
     .fail:
         xor eax, eax
@@ -4903,7 +5040,7 @@ as_f64:
 
 // as_f32_array(rdi=JsonDoc*, esi=arr_tok_idx, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=cnt (>=0) or -1
 as_f32_array:
-    frame save rbx, r12, r13, r14, r15, align 16
+    frame save rbx, rbp, r12, r13, r14, align 16
         test rdi, rdi
         jz .fail
         test rdx, rdx
@@ -4917,10 +5054,10 @@ as_f32_array:
         imul rax, rax, JsonToken.SIZE
         cmp byte [r9 + rax + JsonToken.kind], JSON_ARRAY
         jne .fail
-        mov r15d, [r9 + rax + JsonToken.size] // zero-extended array size in r15
-        cmp r15, rcx
+        mov ebp, [r9 + rax + JsonToken.size] // zero-extended array size in rbp
+        cmp rbp, rcx
         jb .fail
-        cmp r15, r8
+        cmp rbp, r8
         ja .fail
 
         mov rbx, rdi                // JsonDoc*
@@ -4928,7 +5065,7 @@ as_f32_array:
         xor r13, r13                // i = 0
         lea r14d, [esi + 1]         // cur_elem = arr_idx + 1
     .lp:
-        cmp r13, r15
+        cmp r13, rbp
         jae .ok
         mov rdi, rbx
         mov esi, r14d
@@ -4943,13 +5080,76 @@ as_f32_array:
         add r13, 1
         jmp .lp
     .ok:
-        mov rax, r15
+        mov rax, rbp
         jmp .done
     .fail:
         mov rax, -1
     .done:
     end
     ret
+
+if_abi none
+else
+// read_f64_bits(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=f64_bits (0 on fail)
+read_f64_bits:
+    frame align 16
+        call read_f64
+        test rax, rax
+        jz .fail
+        movq rdx, xmm0
+        jmp .done
+    .fail:
+        xor edx, edx
+    .done:
+    end
+    ret
+
+// read_f32_bits(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=f32_bits (zero-extended, 0 on fail)
+read_f32_bits:
+    frame align 16
+        call read_f32
+        test rax, rax
+        jz .fail
+        movd edx, xmm0
+        jmp .done
+    .fail:
+        xor edx, edx
+    .done:
+    end
+    ret
+
+// as_f64_bits(rdi=JsonDoc*, esi=tok_idx) -> rax=f64_bits (0 on fail), rdx=1 ok / 0 fail
+as_f64_bits:
+    frame align 16
+        call as_f64
+        test rax, rax
+        jz .fail
+        movq rax, xmm0
+        mov edx, 1
+        jmp .done
+    .fail:
+        xor eax, eax
+        xor edx, edx
+    .done:
+    end
+    ret
+
+// as_f32_bits(rdi=JsonDoc*, esi=tok_idx) -> rax=f32_bits (zero-extended, 0 on fail), rdx=1 ok / 0 fail
+as_f32_bits:
+    frame align 16
+        call as_f32
+        test rax, rax
+        jz .fail
+        movd eax, xmm0
+        mov edx, 1
+        jmp .done
+    .fail:
+        xor eax, eax
+        xor edx, edx
+    .done:
+    end
+    ret
+end
 
 end
 end

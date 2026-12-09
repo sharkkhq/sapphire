@@ -78,7 +78,7 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
     exit 1
 fi
-for sym in json.writer_f64_bits json.writer_f32_bits; do
+for sym in prs.scan_f64_bits prs.scan_f32_bits json.read_f64_bits json.read_f32_bits json.as_f64_bits json.as_f32_bits json.writer_f64_bits json.writer_f32_bits; do
     CNT=$(printf '%s\n' "$OUT" | grep -c "^\[PROVEN  \] ${sym} " || true)
     if [ "$CNT" -ne 2 ]; then
         printf '%s\n' "$OUT"
@@ -93,6 +93,25 @@ if [ "$SUMMARY_OK" -ne 2 ]; then
     exit 1
 fi
 echo "PASS: Full dual-arch check -> 100% PROVEN, 0 findings on BOTH sysv_x64 and aapcs64."
+
+cat > "$TMP/pin_check.asm" <<'EOF'
+import "std/parse.asm" as prs
+import "std/json.asm" as json
+pin rt @ sysv_x64:r15, aapcs64:x28
+org 0x400000
+emit prs.text
+emit prs.text_fp
+emit json.text
+emit json.text_fp
+EOF
+PIN_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_check.asm" 2>&1)
+PIN_OK=$(printf '%s\n' "$PIN_OUT" | grep -c '54 proven, 0 violated, 0 unproven, 0 findings' || true)
+if [ "$PIN_OK" -ne 2 ] || printf '%s\n' "$PIN_OUT" | grep -q 'pin-clobber'; then
+    printf '%s\n' "$PIN_OUT"
+    echo "FAIL: pin-safety check failed under pin rt @ sysv_x64:r15, aapcs64:x28"
+    exit 1
+fi
+echo "PASS: Pin-safety check (pin rt @ sysv_x64:r15, aapcs64:x28) -> 54 proven, 0 [pin-clobber] on BOTH arches."
 
 echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Test Fixture ==="
 cat > "$TMP/test_json_fp.asm" <<'EOF'
@@ -929,6 +948,424 @@ _start:
             invoke fail_code
         end
 
+        // ====================================================================
+        // PART E: Portable GP-Bit Float Scanners (Issue #77, zero if_arch!)
+        // ====================================================================
+
+        // E1: prs.scan_f64_bits & prs.scan_f32_bits on "0.0" -> 0x0, 0x0
+        addr.near @a0, str_f_zero
+        addr.near @a1, str_f_zero_end
+        invoke prs.scan_f64_bits
+        addr.near @t0, str_f_zero_end
+        if r0 ~= t0 then
+            a0 = 90
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 91
+            invoke fail_code
+        end
+
+        addr.near @a0, str_f_zero
+        addr.near @a1, str_f_zero_end
+        invoke prs.scan_f32_bits
+        addr.near @t0, str_f_zero_end
+        if r0 ~= t0 then
+            a0 = 92
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 93
+            invoke fail_code
+        end
+
+        // E2: "-0.0" -> f64 0x8000000000000000, f32 0x80000000
+        addr.near @a0, str_f_neg0
+        addr.near @a1, str_f_neg0_end
+        invoke prs.scan_f64_bits
+        addr.near @t0, str_f_neg0_end
+        if r0 ~= t0 then
+            a0 = 94
+            invoke fail_code
+        end
+        movi @t1, 0x8000000000000000
+        if r1 ~= t1 then
+            a0 = 95
+            invoke fail_code
+        end
+
+        addr.near @a0, str_f_neg0
+        addr.near @a1, str_f_neg0_end
+        invoke prs.scan_f32_bits
+        addr.near @t0, str_f_neg0_end
+        if r0 ~= t0 then
+            a0 = 96
+            invoke fail_code
+        end
+        movi @t1, 0x80000000
+        if r1 ~= t1 then
+            a0 = 97
+            invoke fail_code
+        end
+
+        // E3: "3.141592653589793" -> f64 0x400921fb54442d17 (scan_f64 binary-pow10 exact, -1 ULP), f32 0x40490fdb
+        addr.near @a0, str_f_pi
+        addr.near @a1, str_f_pi_end
+        invoke prs.scan_f64_bits
+        addr.near @t0, str_f_pi_end
+        if r0 ~= t0 then
+            a0 = 98
+            invoke fail_code
+        end
+        movi @t1, 0x400921fb54442d17
+        if r1 ~= t1 then
+            a0 = 99
+            invoke fail_code
+        end
+
+        addr.near @a0, str_f_pi
+        addr.near @a1, str_f_pi_end
+        invoke prs.scan_f32_bits
+        addr.near @t0, str_f_pi_end
+        if r0 ~= t0 then
+            a0 = 100
+            invoke fail_code
+        end
+        movi @t1, 0x40490fdb
+        if r1 ~= t1 then
+            a0 = 101
+            invoke fail_code
+        end
+
+        // E4: "-1.5e-10" -> f64 0xbde49da7e361ce4c, f32 0xaf24ed3f
+        addr.near @a0, str_f_small
+        addr.near @a1, str_f_small_end
+        invoke prs.scan_f64_bits
+        addr.near @t0, str_f_small_end
+        if r0 ~= t0 then
+            a0 = 102
+            invoke fail_code
+        end
+        movi @t1, 0xbde49da7e361ce4c
+        if r1 ~= t1 then
+            a0 = 103
+            invoke fail_code
+        end
+
+        addr.near @a0, str_f_small
+        addr.near @a1, str_f_small_end
+        invoke prs.scan_f32_bits
+        addr.near @t0, str_f_small_end
+        if r0 ~= t0 then
+            a0 = 104
+            invoke fail_code
+        end
+        movi @t1, 0xaf24ed3f
+        if r1 ~= t1 then
+            a0 = 105
+            invoke fail_code
+        end
+
+        // E5: "1e300" -> f64 0x7e37e43c8800759c; f32 overflows -> (0, 0)
+        addr.near @a0, str_f_huge
+        addr.near @a1, str_f_huge_end
+        invoke prs.scan_f64_bits
+        addr.near @t0, str_f_huge_end
+        if r0 ~= t0 then
+            a0 = 106
+            invoke fail_code
+        end
+        movi @t1, 0x7e37e43c8800759c
+        if r1 ~= t1 then
+            a0 = 107
+            invoke fail_code
+        end
+
+        addr.near @a0, str_f_huge
+        addr.near @a1, str_f_huge_end
+        invoke prs.scan_f32_bits
+        if r0 ~= 0 then
+            a0 = 108
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 109
+            invoke fail_code
+        end
+
+        // E6: Invalid inputs to prs.scan_f64_bits / prs.scan_f32_bits -> (0, 0)
+        addr.near @a0, str_f_bad
+        addr.near @a1, str_f_bad_end
+        invoke prs.scan_f64_bits
+        if r0 ~= 0 then
+            a0 = 110
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 111
+            invoke fail_code
+        end
+
+        addr.near @a0, str_f_bad
+        addr.near @a1, str_f_bad_end
+        invoke prs.scan_f32_bits
+        if r0 ~= 0 then
+            a0 = 112
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 113
+            invoke fail_code
+        end
+
+        // E7: json.read_f64_bits & json.read_f32_bits (with leading ws, strict RFC 8259)
+        addr.near @a0, str_j_ws_pi
+        addr.near @a1, str_j_ws_pi_end
+        invoke json.read_f64_bits
+        addr.near @t0, str_j_ws_pi_end
+        if r0 ~= t0 then
+            a0 = 114
+            invoke fail_code
+        end
+        movi @t1, 0x400921fb54442d17
+        if r1 ~= t1 then
+            a0 = 115
+            invoke fail_code
+        end
+
+        addr.near @a0, str_j_ws_neg0
+        addr.near @a1, str_j_ws_neg0_end
+        invoke json.read_f32_bits
+        addr.near @t0, str_j_ws_neg0_end
+        if r0 ~= t0 then
+            a0 = 116
+            invoke fail_code
+        end
+        movi @t1, 0x80000000
+        if r1 ~= t1 then
+            a0 = 117
+            invoke fail_code
+        end
+
+        // Strict JSON leading-zero rejection ("01") -> (0, 0)
+        addr.near @a0, str_lead0
+        addr.near @a1, str_lead0_end
+        invoke json.read_f64_bits
+        if r0 ~= 0 then
+            a0 = 118
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 119
+            invoke fail_code
+        end
+
+        addr.near @a0, str_f_huge
+        addr.near @a1, str_f_huge_end
+        invoke json.read_f32_bits
+        if r0 ~= 0 then
+            a0 = 120
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 121
+            invoke fail_code
+        end
+
+        // E8: json.as_f64_bits & json.as_f32_bits on parsed DOM
+        // str_bits_doc = {"z":0.0,"nz":-0.0,"pi":3.141592653589793,"sm":-1.5e-10,"hg":1e300,"s":"hi"}
+        addr.near @a0, str_bits_doc
+        movi @a1, str_bits_doc_end - str_bits_doc
+        addr.near @a2, rw_toks
+        a3 = 64
+        addr.near @a4, rw_doc
+        invoke json.parse
+        if r0 ~= 1 then
+            a0 = 122
+            invoke fail_code
+        end
+
+        // "z": 0.0 -> (0x0, ok=1) for both f64 and f32
+        addr.near @a0, rw_doc
+        a1 = 0
+        addr.near @a2, cstr_z
+        invoke json.object_get
+        sv0 = r0
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f64_bits
+        if r1 ~= 1 then
+            a0 = 123
+            invoke fail_code
+        end
+        if r0 ~= 0 then
+            a0 = 124
+            invoke fail_code
+        end
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f32_bits
+        if r1 ~= 1 then
+            a0 = 125
+            invoke fail_code
+        end
+        if r0 ~= 0 then
+            a0 = 126
+            invoke fail_code
+        end
+
+        // "nz": -0.0 -> f64 (0x8000000000000000, 1), f32 (0x80000000, 1)
+        addr.near @a0, rw_doc
+        a1 = 0
+        addr.near @a2, cstr_nz
+        invoke json.object_get
+        sv0 = r0
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f64_bits
+        if r1 ~= 1 then
+            a0 = 127
+            invoke fail_code
+        end
+        movi @t1, 0x8000000000000000
+        if r0 ~= t1 then
+            a0 = 128
+            invoke fail_code
+        end
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f32_bits
+        if r1 ~= 1 then
+            a0 = 129
+            invoke fail_code
+        end
+        movi @t1, 0x80000000
+        if r0 ~= t1 then
+            a0 = 130
+            invoke fail_code
+        end
+
+        // "pi": 3.141592653589793 -> f64 (0x400921fb54442d17, 1), f32 (0x40490fdb, 1)
+        addr.near @a0, rw_doc
+        a1 = 0
+        addr.near @a2, cstr_pi
+        invoke json.object_get
+        sv0 = r0
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f64_bits
+        if r1 ~= 1 then
+            a0 = 131
+            invoke fail_code
+        end
+        movi @t1, 0x400921fb54442d17
+        if r0 ~= t1 then
+            a0 = 132
+            invoke fail_code
+        end
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f32_bits
+        if r1 ~= 1 then
+            a0 = 133
+            invoke fail_code
+        end
+        movi @t1, 0x40490fdb
+        if r0 ~= t1 then
+            a0 = 134
+            invoke fail_code
+        end
+
+        // "sm": -1.5e-10 -> f64 (0xbde49da7e361ce4c, 1), f32 (0xaf24ed3f, 1)
+        addr.near @a0, rw_doc
+        a1 = 0
+        addr.near @a2, cstr_sm
+        invoke json.object_get
+        sv0 = r0
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f64_bits
+        if r1 ~= 1 then
+            a0 = 135
+            invoke fail_code
+        end
+        movi @t1, 0xbde49da7e361ce4c
+        if r0 ~= t1 then
+            a0 = 136
+            invoke fail_code
+        end
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f32_bits
+        if r1 ~= 1 then
+            a0 = 137
+            invoke fail_code
+        end
+        movi @t1, 0xaf24ed3f
+        if r0 ~= t1 then
+            a0 = 138
+            invoke fail_code
+        end
+
+        // "hg": 1e300 -> f64 (0x7e37e43c8800759c, 1), f32 overflow -> (0, 0)
+        addr.near @a0, rw_doc
+        a1 = 0
+        addr.near @a2, cstr_hg
+        invoke json.object_get
+        sv0 = r0
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f64_bits
+        if r1 ~= 1 then
+            a0 = 139
+            invoke fail_code
+        end
+        movi @t1, 0x7e37e43c8800759c
+        if r0 ~= t1 then
+            a0 = 140
+            invoke fail_code
+        end
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f32_bits
+        if r0 ~= 0 then
+            a0 = 141
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 142
+            invoke fail_code
+        end
+
+        // "s": "hi" (string token, not number) -> as_f64_bits & as_f32_bits return (0, 0)
+        addr.near @a0, rw_doc
+        a1 = 0
+        addr.near @a2, cstr_s
+        invoke json.object_get
+        sv0 = r0
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f64_bits
+        if r0 ~= 0 then
+            a0 = 143
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 144
+            invoke fail_code
+        end
+        addr.near @a0, rw_doc
+        a1 = sv0
+        invoke json.as_f32_bits
+        if r0 ~= 0 then
+            a0 = 145
+            invoke fail_code
+        end
+        if r1 ~= 0 then
+            a0 = 146
+            invoke fail_code
+        end
+
         // All checks passed!
         a0 = 0
         invoke sys_exit
@@ -972,6 +1409,34 @@ str_surr_ok:     byte "\\uD83D\\uDE00"
 str_surr_ok_end:
 str_surr_bad:    byte "\\uD83D"
 str_surr_bad_end:
+
+str_f_zero:      byte "0.0"
+str_f_zero_end:
+str_f_neg0:      byte "-0.0"
+str_f_neg0_end:
+str_f_pi:        byte "3.141592653589793"
+str_f_pi_end:
+str_f_small:     byte "-1.5e-10"
+str_f_small_end:
+str_f_huge:      byte "1e300"
+str_f_huge_end:
+str_f_bad:       byte "abc"
+str_f_bad_end:
+
+str_j_ws_pi:     byte "  \t3.141592653589793"
+str_j_ws_pi_end:
+str_j_ws_neg0:   byte " -0.0"
+str_j_ws_neg0_end:
+
+str_bits_doc:     byte "{\"z\":0.0,\"nz\":-0.0,\"pi\":3.141592653589793,\"sm\":-1.5e-10,\"hg\":1e300,\"s\":\"hi\"}"
+str_bits_doc_end:
+
+cstr_z:   byte "z", 0
+cstr_nz:  byte "nz", 0
+cstr_pi:  byte "pi", 0
+cstr_sm:  byte "sm", 0
+cstr_hg:  byte "hg", 0
+cstr_s:   byte "s", 0
 
 align 0x1000
 text_end:

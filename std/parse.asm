@@ -94,6 +94,27 @@ contract scan_f32
     stack_net 0
 end
 
+if_abi none
+else
+// hydro: function scan_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
+contract scan_f64_bits
+    inputs    x0, x1
+    outputs   x0, x1
+    clobbers  x2..x7, x9..x15, v0..v2, flags
+    stack_max 16
+    stack_net 0
+end
+
+// hydro: function scan_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
+contract scan_f32_bits
+    inputs    x0, x1
+    outputs   x0, x1
+    clobbers  x2..x7, x9..x15, v0..v2, flags
+    stack_max 32
+    stack_net 0
+end
+end
+
 // ============================================================================
 // Region `text` — Pure Scalar/Integer Scanners (Zero FP/SIMD)
 // ============================================================================
@@ -575,6 +596,35 @@ scan_f32:
     end
     ret
 
+if_abi none
+else
+// scan_f64_bits(x0=cur, x1=end) -> x0=next_ptr (0 on fail), x1=f64_bits (0 on fail)
+scan_f64_bits:
+    frame save x30 align 16
+        bl scan_f64
+        cbz x0, .fail
+        fmov x1, d0
+        b .done
+    .fail:
+        mov x1, 0
+    .done:
+    end
+    ret
+
+// scan_f32_bits(x0=cur, x1=end) -> x0=next_ptr (0 on fail), x1=f32_bits (zero-extended, 0 on fail)
+scan_f32_bits:
+    frame save x30 align 16
+        bl scan_f32
+        cbz x0, .fail
+        fmov w1, s0
+        b .done
+    .fail:
+        mov x1, 0
+    .done:
+    end
+    ret
+end
+
 end
 end
 
@@ -663,6 +713,27 @@ contract scan_f32
     clobbers  rcx, rdx, rdi, r8..r11, xmm1, xmm2, flags
     stack_max 80
     stack_net 0
+end
+
+if_abi none
+else
+// hydro: function scan_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
+contract scan_f64_bits
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rdi, r8..r11, xmm0..xmm2, flags
+    stack_max 80
+    stack_net 0
+end
+
+// hydro: function scan_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
+contract scan_f32_bits
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rdi, r8..r11, xmm0..xmm2, flags
+    stack_max 96
+    stack_net 0
+end
 end
 
 // ============================================================================
@@ -943,7 +1014,7 @@ parse_f64_2p63: f64 9223372036854775808.0
 // scan_f64(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), xmm0=f64_val
 align 16
 scan_f64:
-    frame save rbx, r12, r13, r14, r15, align 16
+    frame save rbx, rbp, r12, r13, r14, align 16
         mov rax, rdi
         cmp rax, rsi
         jae .fail
@@ -962,7 +1033,7 @@ scan_f64:
         xor r12, r12                    // mant (u64, up to 19 sig digits)
         xor r13d, r13d                  // sig_digits (0..19)
         xor r14d, r14d                  // dec_exp (i32)
-        xor r15d, r15d                  // saw_digit = 0
+        xor ebp, ebp                    // saw_digit = 0
     .int_lp:
         cmp rax, rsi
         jae .chk_seen
@@ -971,7 +1042,7 @@ scan_f64:
         sub edx, '0'
         cmp edx, 9
         ja .chk_dot
-        mov r15d, 1
+        mov ebp, 1
         test r13d, r13d
         jnz .int_sig
         test edx, edx
@@ -1003,7 +1074,7 @@ scan_f64:
         sub edx, '0'
         cmp edx, 9
         ja .chk_seen
-        mov r15d, 1
+        mov ebp, 1
         test r13d, r13d
         jnz .frac_sig
         test edx, edx
@@ -1024,7 +1095,7 @@ scan_f64:
         jmp .frac_lp
 
     .chk_seen:
-        test r15d, r15d
+        test ebp, ebp
         jz .fail
         xor r8d, r8d                    // exp_val = 0
         cmp rax, rsi
@@ -1177,6 +1248,39 @@ scan_f32:
     .ok:
     end
     ret
+
+if_abi none
+else
+// scan_f64_bits(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=f64_bits (0 on fail)
+align 16
+scan_f64_bits:
+    frame align 16
+        call scan_f64
+        test rax, rax
+        jz .fail
+        movq rdx, xmm0
+        jmp .done
+    .fail:
+        xor edx, edx
+    .done:
+    end
+    ret
+
+// scan_f32_bits(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=f32_bits (zero-extended, 0 on fail)
+align 16
+scan_f32_bits:
+    frame align 16
+        call scan_f32
+        test rax, rax
+        jz .fail
+        movd edx, xmm0
+        jmp .done
+    .fail:
+        xor edx, edx
+    .done:
+    end
+    ret
+end
 
 end
 end
