@@ -1186,7 +1186,7 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
-			movi @t1, cli.VERB_UPDATE
+			t1 = cli.VERB_UPDATE
 			if verb == t1 then
 				a0 = in_path
 				a1 = mem64[t0 + cli.CFG_FLAGS]

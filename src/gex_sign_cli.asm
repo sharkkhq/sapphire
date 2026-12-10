@@ -103,6 +103,7 @@ parse_key32:
 
 		// Decode 64 ASCII hex characters into 32 bytes
 		idx = 0
+		hi = 0
 		while idx <u 64 do
 			t0 = mem8[buf + idx]
 			if t0 >=u '0' then

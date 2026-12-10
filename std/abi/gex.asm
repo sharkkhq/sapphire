@@ -1,12 +1,10 @@
 // std/abi/gex.asm — Layer 0: GEX1 (Groudon Executable) Wire Format Constants & Structs
 // Normative specification: sharkkhq/groudon docs/spec/11-gex-executable-format.md
 // Targets: all 6 profiles (sysv_x64, aapcs64, win64_x64, win64_a64, darwin_x64, darwin_a64).
-// Dependencies: std/abi/version.asm (strictly freestanding, 0 bytes emitted on import).
+// Dependencies: none (strictly Layer 0 freestanding, 0 bytes emitted on import).
+// Wire SemVer layout (see std/abi/version.asm): { major: u16, minor: u16, patch: u16, pre: u16 } (8 bytes).
 
 module_version 1, 0, 0
-
-import "version.asm" as ver
-assert ver.SemVer.SIZE == 8
 
 // ---- Magic & Structural Bounds ----
 GEX_MAGIC               = 0x31584547    // "GEX1" (bytes: 'G', 'E', 'X', '1')
@@ -261,8 +259,8 @@ struct Dep0Header, layout=c
 	arch:            u8         // +0x02  GEX_ARCH_*
 	abi_id:          u8         // +0x03  target ABI identifier
 	flags:           u32        // +0x04  DEP0_F_*
-	kyogre_ver:      ver.SemVer // +0x08  wire SemVer (8 B)
-	hydro_ver:       ver.SemVer // +0x10  wire SemVer (8 B)
+	kyogre_ver:      u8[8] // +0x08  wire SemVer (8 B)
+	hydro_ver:       u8[8] // +0x10  wire SemVer (8 B)
 	kyogre_commit:   u8[16]     // +0x18  NUL-padded short commit ASCII
 	hydro_commit:    u8[16]     // +0x28  NUL-padded short commit ASCII
 	kyogre_blake3:   u8[32]     // +0x38
@@ -298,7 +296,7 @@ struct Dep0Input, layout=c
 	path_len: u16               // +0x04  non-empty logical path byte length
 	kind:     u8                // +0x06  DEP0_KIND_* (1..5)
 	flags:    u8                // +0x07  DEP0_IN_F_*
-	ver:      ver.SemVer        // +0x08  wire SemVer (8 B)
+	ver:      u8[8]        // +0x08  wire SemVer (8 B)
 	blake3:   u8[32]            // +0x10
 end
 assert Dep0Input.SIZE == 48
@@ -339,7 +337,7 @@ struct Sym0Header, layout=c
 	lib_id_off:   u32           // +0x04
 	lib_id_len:   u16           // +0x08
 	_pad0:        u16           // +0x0A  must be 0
-	lib_ver:      ver.SemVer    // +0x0C  wire SemVer (8 B)
+	lib_ver:      u8[8]    // +0x0C  wire SemVer (8 B)
 	export_count: u32           // +0x14
 	import_count: u32           // +0x18
 	exports_off:  u32           // +0x1C
@@ -371,7 +369,7 @@ struct Sym0Import, layout=c
 	lib_len:       u16          // +0x08
 	name_len:      u16          // +0x0A
 	_pad:          u32          // +0x0C  must be 0
-	req_ver:       ver.SemVer   // +0x10  wire SemVer (8 B)
+	req_ver:       u8[8]   // +0x10  wire SemVer (8 B)
 	slot_rva:      u64          // +0x18
 	contract_hash: u64          // +0x20
 end

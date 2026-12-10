@@ -678,8 +678,8 @@ alloc:
 			t0 = endp
 			t0 -= cur
 			t1 = mem64[state + kyogre.ST_ARENA_END]
-			sz = mem64[state + kyogre.ST_ARENA_CUR]
-			t1 -= sz
+			next = mem64[state + kyogre.ST_ARENA_CUR]
+			t1 -= next
 			if t0 >u t1 then
 				mem64[state + kyogre.ST_ARENA_CUR] = cur
 				mem64[state + kyogre.ST_ARENA_END] = endp

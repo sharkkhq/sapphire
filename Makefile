@@ -28,7 +28,7 @@ bootstrap/kyogre: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/src/
 
 bootstrap: bootstrap/kyogre
 
-kyogre: bootstrap/kyogre src/*.asm std/abi/*.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/amd/rdna.asm std/gpu/spirv.asm std/gpu/apple/msl.asm std/gfx/spirv.asm
+kyogre: bootstrap/kyogre src/*.asm std/abi/*.asm std/gex*.asm std/crypto/blake3.asm std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/hash/crc32c.asm std/compress/lz4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/amd/rdna.asm std/gpu/spirv.asm std/gpu/apple/msl.asm std/gfx/spirv.asm
 ifeq ($(HOST_ABI),darwin_a64)
 	./bootstrap/kyogre build --target $(HOST_ABI) src/kyogre.asm -o kyogre.s1
 	cp kyogre.s1 kyogre.s1.run
