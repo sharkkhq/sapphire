@@ -34,7 +34,24 @@ contract read_file
 	inputs    abi.arg0, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 320
+	stack_net 0
+end
+contract mmap_anon
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 160
+	stack_net 0
+end
+contract munmap_anon
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 48
+	stack_net 0
+end
+contract out_ensure
+	inputs    abi.arg0, state
+	clobbers  flags
 	stack_net 0
 end
 contract write_file
@@ -82,7 +99,6 @@ contract alloc
 	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-	stack_max 112
 	stack_net 0
 end
 contract strlen
@@ -101,37 +117,31 @@ end
 contract out_push_byte
 	inputs    abi.arg0, state
 	clobbers  abi.arg1, abi.arg2, abi.arg3, flags
-	stack_max 0
 	stack_net 0
 end
 contract out_push_u16
 	inputs    abi.arg0, state
 	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
-	stack_max 0
 	stack_net 0
 end
 contract out_push_u32
 	inputs    abi.arg0, state
 	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
-	stack_max 0
 	stack_net 0
 end
 contract out_push_u64
 	inputs    abi.arg0, state
 	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
-	stack_max 0
 	stack_net 0
 end
 contract out_bytes
 	inputs    abi.arg0, abi.arg1, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
-	stack_max 0
 	stack_net 0
 end
 contract out_fill
 	inputs    abi.arg0, abi.arg1, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
-	stack_max 0
 	stack_net 0
 end
 contract out_cstr
@@ -328,11 +338,142 @@ exit:
 		end
 	end
 
-// alloc(arg0=size) -> ret0=zeroed 8-byte aligned pointer
+// mmap_anon(arg0=bytes) -> ret0=zeroed 16KiB-aligned anonymous RW mapping (fatals on failure)
+align 4
+mmap_anon:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		let t0 @ abi.t0
+		let s_sz @ abi.s0
+		frame save abi.lr, abi.s0, locals(saved_sys: u64), align 16
+			if_abi darwin_a64
+				str x16, [sp, frame.saved_sys]
+			elseif_arch aarch64
+				str x8, [sp, frame.saved_sys]
+			elseif_arch x86
+			end
+			s_sz := a0
+			if s_sz == 0 then
+				movi @s_sz, 0x4000
+			else
+				movi @t0, 0x3fff
+				t0 += s_sz
+				if t0 <u s_sz then
+					goto .oom
+				end
+				s_sz := t0
+				movi @t0, ~0x3fff
+				s_sz &= t0
+			end
+			if_abi darwin_a64
+				mov x0, 0
+				mov x1, @s_sz
+				mov x2, kyogre.PROT_RW
+				mov x3, kyogre.MAP_PRIV_ANON
+				mov x4, -1
+				mov x5, 0
+				mov x16, kyogre.SYS_MMAP
+				svc 0x80
+				b.cs .oom
+			elseif_arch aarch64
+				mov x0, 0
+				mov x1, @s_sz
+				mov x2, kyogre.PROT_RW
+				mov x3, kyogre.MAP_PRIV_ANON
+				mov x4, -1
+				mov x5, 0
+				mov x8, kyogre.SYS_MMAP
+				svc 0
+				cmn x0, 4096
+				b.hi .oom
+			elseif_arch x86
+				xor edi, edi
+				mov rsi, @s_sz
+				mov edx, kyogre.PROT_RW
+				mov r10d, kyogre.MAP_PRIV_ANON
+				mov r8, -1
+				xor r9d, r9d
+				mov eax, kyogre.SYS_MMAP
+				syscall
+				cmp rax, -4096
+				ja .oom
+			end
+			if_abi darwin_a64
+				ldr x16, [sp, frame.saved_sys]
+			elseif_arch aarch64
+				ldr x8, [sp, frame.saved_sys]
+			elseif_arch x86
+			end
+			goto .ret
+		.oom:
+			a0 = 2
+			addr.near @a1, .s_mmap_oom
+			invoke write_cstr
+			a0 = 2
+			invoke exit
+		.ret:
+		end
+		ret
+	end
+.s_mmap_oom: byte "fatal: out of memory (mmap failed)\n", 0
+
+align 4
+// munmap_anon(arg0=ptr, arg1=bytes)
+munmap_anon:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+		let s_p @ abi.s0, s_sz @ abi.s1
+		frame save abi.s0, abi.s1, locals(saved_sys: u64), align 16
+			if_abi darwin_a64
+				str x16, [sp, frame.saved_sys]
+			elseif_arch aarch64
+				str x8, [sp, frame.saved_sys]
+			elseif_arch x86
+			end
+			s_p := a0
+			s_sz := a1
+			if s_p ~= 0 then
+				if s_sz ~= 0 then
+					movi @t0, 0x3fff
+					s_sz += t0
+					movi @t0, ~0x3fff
+					s_sz &= t0
+					if_abi darwin_a64
+						mov x0, @s_p
+						mov x1, @s_sz
+						mov x16, kyogre.SYS_MUNMAP
+						svc 0x80
+					elseif_arch aarch64
+						mov x0, @s_p
+						mov x1, @s_sz
+						mov x8, kyogre.SYS_MUNMAP
+						svc 0
+					elseif_arch x86
+						mov rdi, @s_p
+						mov rsi, @s_sz
+						mov eax, kyogre.SYS_MUNMAP
+						syscall
+					end
+				end
+			end
+			if_abi darwin_a64
+				ldr x16, [sp, frame.saved_sys]
+			elseif_arch aarch64
+				ldr x8, [sp, frame.saved_sys]
+			elseif_arch x86
+			end
+		end
+		ret
+	end
+
+align 4
+// alloc(arg0=size) -> ret0=zeroed 8-byte aligned pointer (chains mmap slabs on demand)
 alloc:
 	do
 		let sz @ abi.arg0, cur @ abi.arg1, next @ abi.arg2, endp @ abi.arg3
+		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
 		let res @ abi.ret0
+		let s_sz @ abi.s0, s_slab @ abi.s1
 		sz += 7
 		sz &= ~7
 		if sz == 0 then
@@ -342,15 +483,94 @@ alloc:
 		next = cur
 		next += sz
 		endp = mem64[state + kyogre.ST_ARENA_END]
-		if next >s endp then
-			sz = 2
-			addr.near @cur, .s_oom
-			invoke write_cstr
-			sz = 2
-			tail_invoke exit
+		if next >=u cur then
+			if next <=u endp then
+				mem64[state + kyogre.ST_ARENA_CUR] = next
+				res = cur
+				ret
+			end
 		end
-		mem64[state + kyogre.ST_ARENA_CUR] = next
-		res = cur
+		// Slow path: allocate a fresh anonymous RW slab via mmap_anon and link into ST_SLAB_HEAD
+		frame save abi.lr, abi.s0, abi.s1, locals(sv_a4: u64, sv_a5: u64, sv_t0: u64, sv_t1: u64), align 16
+			if_arch x86
+				push r8
+				push r9
+				push r10
+				push r11
+			elseif_arch aarch64
+				str x4, [sp, frame.sv_a4]
+				str x5, [sp, frame.sv_a5]
+				str x9, [sp, frame.sv_t0]
+				str x10, [sp, frame.sv_t1]
+			end
+			s_sz := sz
+			movi @t0, 0x7fffffffffffffff
+			if s_sz >=u t0 then
+				sz = 2
+				addr.near @cur, .s_oom
+				invoke write_cstr
+				sz = 2
+				invoke exit
+			end
+			movi @s_slab, kyogre.ARENA_SLAB_MIN
+			t0 = kyogre.SLAB_HDR_SIZE
+			t0 += s_sz
+			if t0 <u s_sz then
+				sz = 2
+				addr.near @cur, .s_oom
+				invoke write_cstr
+				sz = 2
+				invoke exit
+			end
+			if t0 >u s_slab then
+				s_slab := t0
+			end
+			movi @t0, 0x3fff
+			t0 += s_slab
+			if t0 <u s_slab then
+				sz = 2
+				addr.near @cur, .s_oom
+				invoke write_cstr
+				sz = 2
+				invoke exit
+			end
+			s_slab := t0
+			movi @t0, ~0x3fff
+			s_slab &= t0
+			sz := s_slab
+			invoke mmap_anon
+			// Link 24-byte slab header (next_slab, slab_size, _pad) into ST_SLAB_HEAD
+			t0 = mem64[state + kyogre.ST_SLAB_HEAD]
+			mem64[res] = t0
+			mem64[res + 8] = s_slab
+			mem64[state + kyogre.ST_SLAB_HEAD] = res
+			// Return slab + SLAB_HDR_SIZE; only replace active bump slab if new tail is larger than old remaining space
+			endp := res
+			endp += s_slab
+			res += kyogre.SLAB_HDR_SIZE
+			cur := res
+			cur += s_sz
+			t0 = endp
+			t0 -= cur
+			t1 = mem64[state + kyogre.ST_ARENA_END]
+			sz = mem64[state + kyogre.ST_ARENA_CUR]
+			t1 -= sz
+			if t0 >u t1 then
+				mem64[state + kyogre.ST_ARENA_CUR] = cur
+				mem64[state + kyogre.ST_ARENA_END] = endp
+			end
+			if_arch x86
+				pop r11
+				pop r10
+				pop r9
+				pop r8
+			elseif_arch aarch64
+				ldr x10, [sp, frame.sv_t1]
+				ldr x9, [sp, frame.sv_t0]
+				ldr x5, [sp, frame.sv_a5]
+				ldr x4, [sp, frame.sv_a4]
+			end
+		end
 		ret
 	end
 .s_oom: byte "fatal: out of arena memory\n", 0
@@ -547,9 +767,10 @@ dep_record:
 read_file:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
 		let res0 @ abi.ret0, res1 @ abi.ret1
-		let fd @ abi.s0, max_sz @ abi.s1, buf @ abi.s2, total @ abi.s3, path @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		let fd @ abi.s0, buf @ abi.s1, cap @ abi.s2, total @ abi.s3, path @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sbuf: u8[3584], sv_buf: u64, sv_cap: u64, sv_own: u64), align 16
 			path = a0
 			if_abi darwin_a64
 				mov x1, @path
@@ -579,113 +800,275 @@ read_file:
 			if res0 <s 0 then
 				res0 = 0
 				res1 = 0
-			else
-				fd = res0
-				movi @max_sz, 16 * 1024 * 1024
-				buf = mem64[state + kyogre.ST_ARENA_CUR]
-				a3 = mem64[state + kyogre.ST_ARENA_END]
-				a2 = buf
-				a2 += max_sz
-				if a2 >s a3 then
-					if_abi darwin_a64
-						mov x0, @fd
-						mov x16, kyogre.SYS_CLOSE
-						svc 0x80
-					elseif_arch aarch64
-						mov x0, @fd
-						mov x8, kyogre.SYS_CLOSE
-						svc 0
-					elseif_arch x86
-						mov rdi, @fd
-						mov eax, kyogre.SYS_CLOSE
-						syscall
+				goto .rf_ret
+			end
+			fd = res0
+
+			// Fast path: read up to 3584 B into stack buffer (zero mmap for small files)
+			addr_stack @buf, frame.sbuf
+			movi @cap, 3584
+			total = 0
+			while total <u cap do
+				a2 = cap
+				a2 -= total
+				a1 = buf
+				a1 += total
+				if_abi darwin_a64
+					mov x0, @fd
+					mov x16, kyogre.SYS_READ
+					svc 0x80
+					b.cc .rf_r1_ok
+					neg x0, x0
+					.rf_r1_ok:
+				elseif_arch aarch64
+					mov x0, @fd
+					mov x8, kyogre.SYS_READ
+					svc 0
+				elseif_arch x86
+					mov rdi, @fd
+					mov eax, kyogre.SYS_READ
+					syscall
+				end
+				if res0 == 0 then
+					break
+				end
+				if res0 <s 0 then
+					a3 = -4
+					if res0 == a3 then
+						continue
 					end
-					res0 = 0
-					res1 = 0
-				else
-					total = 0
-					while total <s max_sz do
-						a2 = max_sz
-						a2 -= total
-						a1 = buf
-						a1 += total
-						if_abi darwin_a64
-							mov x0, @fd
-							mov x16, kyogre.SYS_READ
-							svc 0x80
-							b.cc .rf_r_ok
-							neg x0, x0
-							.rf_r_ok:
-						elseif_arch aarch64
-							mov x0, @fd
-							mov x8, kyogre.SYS_READ
-							svc 0
-						elseif_arch x86
-							mov rdi, @fd
-							mov eax, kyogre.SYS_READ
-							syscall
-						end
-						if res0 == 0 then
-							break
-						end
-						if res0 <s 0 then
-							a3 = -4
-							if res0 == a3 then
-								continue
-							end
-							total = max_sz
-							break
-						end
-						total += res0
-					end
-					if total >=s max_sz then
-						if_abi darwin_a64
-							mov x0, @fd
-							mov x16, kyogre.SYS_CLOSE
-							svc 0x80
-						elseif_arch aarch64
-							mov x0, @fd
-							mov x8, kyogre.SYS_CLOSE
-							svc 0
-						elseif_arch x86
-							mov rdi, @fd
-							mov eax, kyogre.SYS_CLOSE
-							syscall
-						end
-						res0 = 0
-						res1 = 0
-					else
-						a0 = 0
-						mem8[buf + total] = a0
-						// Advance arena by (total + 1) aligned to 8
-						a0 = total
-						a0 += 8
-						a0 &= ~7
-						a0 += buf
-						mem64[state + kyogre.ST_ARENA_CUR] = a0
-						if_abi darwin_a64
-							mov x0, @fd
-							mov x16, kyogre.SYS_CLOSE
-							svc 0x80
-						elseif_arch aarch64
-							mov x0, @fd
-							mov x8, kyogre.SYS_CLOSE
-							svc 0
-						elseif_arch x86
-							mov rdi, @fd
-							mov eax, kyogre.SYS_CLOSE
-							syscall
-						end
-						a0 = mem64[state + kyogre.ST_DEP_PATH]
-						if a0 ~= 0 then
-							a0 = path
-							invoke dep_record
-						end
-						res0 = buf
-						res1 = total
+					goto .rf_err_close
+				end
+				total += res0
+			end
+
+			if total <u cap then
+				// Small file (< 16 KiB): close fd, allocate exact total + 1 bytes, copy from stack
+				if_abi darwin_a64
+					mov x0, @fd
+					mov x16, kyogre.SYS_CLOSE
+					svc 0x80
+				elseif_arch aarch64
+					mov x0, @fd
+					mov x8, kyogre.SYS_CLOSE
+					svc 0
+				elseif_arch x86
+					mov rdi, @fd
+					mov eax, kyogre.SYS_CLOSE
+					syscall
+				end
+				a0 = total
+				a0 += 1
+				invoke alloc
+				a1 = buf
+				a2 = res0
+				buf = res0
+				a3 = total
+				while a3 >=u 8 do
+					t0 = mem64[a1]
+					mem64[a2] = t0
+					a1 += 8
+					a2 += 8
+					a3 -= 8
+				end
+				while a3 ~= 0 do
+					t0 = mem8[a1]
+					mem8[a2] = t0
+					a1 += 1
+					a2 += 1
+					a3 -= 1
+				end
+				t0 = 0
+				mem8[a2] = t0
+				goto .rf_done
+			end
+
+			// Large file (>= 3584 B): reuse cached ST_LEX_SCRATCH if available, else temporary mmap_anon (256 KiB, doubling)
+			t0 = mem64[state + kyogre.ST_OUT_BUF]
+			if t0 ~= 0 then
+				t0 = mem64[state + kyogre.ST_LEX_SCRATCH]
+				if t0 ~= 0 then
+					t1 = mem64[state + kyogre.ST_LEX_SCRATCH_CAP]
+					movi @a0, 262144
+					if t1 >=u a0 then
+						cap = t1
+						res0 = t0
+						t0 = 0
+						mem64[stack + frame.sv_own] = t0
+						goto .rf_big_copy
 					end
 				end
 			end
+			movi @cap, 262144
+			a0 = cap
+			invoke mmap_anon
+			t0 = 1
+			mem64[stack + frame.sv_own] = t0
+			.rf_big_copy:
+			a1 = buf
+			a2 = res0
+			buf = res0
+			movi @a3, 3584
+			while a3 ~= 0 do
+				t0 = mem64[a1]
+				mem64[a2] = t0
+				a1 += 8
+				a2 += 8
+				a3 -= 8
+			end
+
+			.rf_big_lp:
+			if total >=u cap then
+				t0 = cap
+				movi @t1, 0x4000000000000000
+				if t0 >=u t1 then
+					goto .rf_err_unmap
+				end
+				t0 <<= 1
+				mem64[stack + frame.sv_cap] = t0
+				a0 = t0
+				invoke mmap_anon
+				mem64[stack + frame.sv_buf] = res0
+				a1 = buf
+				a2 = res0
+				a3 = total
+				while a3 >=u 8 do
+					t0 = mem64[a1]
+					mem64[a2] = t0
+					a1 += 8
+					a2 += 8
+					a3 -= 8
+				end
+				while a3 ~= 0 do
+					t0 = mem8[a1]
+					mem8[a2] = t0
+					a1 += 1
+					a2 += 1
+					a3 -= 1
+				end
+				t0 = mem64[stack + frame.sv_own]
+				if t0 ~= 0 then
+					a0 = buf
+					a1 = cap
+					invoke munmap_anon
+				end
+				t0 = 1
+				mem64[stack + frame.sv_own] = t0
+				buf = mem64[stack + frame.sv_buf]
+				cap = mem64[stack + frame.sv_cap]
+			end
+			a2 = cap
+			a2 -= total
+			a1 = buf
+			a1 += total
+			if_abi darwin_a64
+				mov x0, @fd
+				mov x16, kyogre.SYS_READ
+				svc 0x80
+				b.cc .rf_r2_ok
+				neg x0, x0
+				.rf_r2_ok:
+			elseif_arch aarch64
+				mov x0, @fd
+				mov x8, kyogre.SYS_READ
+				svc 0
+			elseif_arch x86
+				mov rdi, @fd
+				mov eax, kyogre.SYS_READ
+				syscall
+			end
+			if res0 == 0 then
+				goto .rf_big_eof
+			end
+			if res0 <s 0 then
+				a3 = -4
+				if res0 == a3 then
+					goto .rf_big_lp
+				end
+				goto .rf_err_unmap
+			end
+			total += res0
+			goto .rf_big_lp
+
+			.rf_big_eof:
+			if_abi darwin_a64
+				mov x0, @fd
+				mov x16, kyogre.SYS_CLOSE
+				svc 0x80
+			elseif_arch aarch64
+				mov x0, @fd
+				mov x8, kyogre.SYS_CLOSE
+				svc 0
+			elseif_arch x86
+				mov rdi, @fd
+				mov eax, kyogre.SYS_CLOSE
+				syscall
+			end
+			a0 = total
+			a0 += 1
+			invoke alloc
+			mem64[stack + frame.sv_buf] = res0
+			a1 = buf
+			a2 = res0
+			a3 = total
+			while a3 >=u 8 do
+				t0 = mem64[a1]
+				mem64[a2] = t0
+				a1 += 8
+				a2 += 8
+				a3 -= 8
+			end
+			while a3 ~= 0 do
+				t0 = mem8[a1]
+				mem8[a2] = t0
+				a1 += 1
+				a2 += 1
+				a3 -= 1
+			end
+			t0 = 0
+			mem8[a2] = t0
+			t0 = mem64[stack + frame.sv_own]
+			if t0 ~= 0 then
+				a0 = buf
+				a1 = cap
+				invoke munmap_anon
+			end
+			buf = mem64[stack + frame.sv_buf]
+
+			.rf_done:
+			a0 = mem64[state + kyogre.ST_DEP_PATH]
+			if a0 ~= 0 then
+				a0 = path
+				invoke dep_record
+			end
+			res0 = buf
+			res1 = total
+			goto .rf_ret
+
+			.rf_err_unmap:
+			t0 = mem64[stack + frame.sv_own]
+			if t0 ~= 0 then
+				a0 = buf
+				a1 = cap
+				invoke munmap_anon
+			end
+			.rf_err_close:
+			if_abi darwin_a64
+				mov x0, @fd
+				mov x16, kyogre.SYS_CLOSE
+				svc 0x80
+			elseif_arch aarch64
+				mov x0, @fd
+				mov x8, kyogre.SYS_CLOSE
+				svc 0
+			elseif_arch x86
+				mov rdi, @fd
+				mov eax, kyogre.SYS_CLOSE
+				syscall
+			end
+			res0 = 0
+			res1 = 0
+			.rf_ret:
 		end
 		ret
 	end
@@ -797,9 +1180,14 @@ file_exists:
 		ret
 	end
 
-// getcwd() -> ret0=arena C string of CWD, or 0 on error
+// getcwd() -> ret0=arena C string of CWD (cached in ST_CWD_CACHE), or 0 on error
 getcwd:
 	if_abi darwin_a64
+		ldr x1, [x28, kyogre.ST_OUT_BUF]
+		cbz x1, .gcwd_miss
+		ldr x0, [x28, kyogre.ST_CWD_CACHE]
+		cbnz x0, .gcwd_cached
+	.gcwd_miss:
 		ldr x9, [x28, kyogre.ST_ARENA_CUR]
 		ldr x2, [x28, kyogre.ST_ARENA_END]
 		add x1, x9, 4096
@@ -831,7 +1219,12 @@ getcwd:
 		and x1, x1, ~7
 		add x1, x9, x1
 		str x1, [x28, kyogre.ST_ARENA_CUR]
+		ldr x2, [x28, kyogre.ST_OUT_BUF]
+		cbz x2, .gcwd_nocache
+		str x9, [x28, kyogre.ST_CWD_CACHE]
+	.gcwd_nocache:
 		mov x0, x9
+	.gcwd_cached:
 		ret
 	.gcwd_fail:
 		mov x0, 0
@@ -840,7 +1233,14 @@ getcwd:
 	align 4
 else
 	do
-		let buf @ abi.arg0, sz @ abi.arg1, end_p @ abi.arg2, res @ abi.ret0
+		let buf @ abi.arg0, sz @ abi.arg1, end_p @ abi.arg2, t0 @ abi.t0, res @ abi.ret0
+		t0 = mem64[state + kyogre.ST_OUT_BUF]
+		if t0 ~= 0 then
+			res = mem64[state + kyogre.ST_CWD_CACHE]
+			if res ~= 0 then
+				ret
+			end
+		end
 		buf = mem64[state + kyogre.ST_ARENA_CUR]
 		end_p = mem64[state + kyogre.ST_ARENA_END]
 		movi @sz, 4096
@@ -868,6 +1268,10 @@ else
 		sz &= ~7
 		sz += end_p
 		mem64[state + kyogre.ST_ARENA_CUR] = sz
+		t0 = mem64[state + kyogre.ST_OUT_BUF]
+		if t0 ~= 0 then
+			mem64[state + kyogre.ST_CWD_CACHE] = end_p
+		end
 		res = end_p
 		ret
 	end
@@ -1039,6 +1443,110 @@ out_overflow_fatal:
 .s_out_ovf: byte "fatal: output buffer capacity exceeded\n", 0
 
 align 4
+// out_ensure(arg0=needed_len) — grows ST_OUT_BUF via mmap_anon (preserving all GP regs)
+out_ensure:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+		let s_need @ abi.s0, s_obuf @ abi.s1, s_ocap @ abi.s2, s_olen @ abi.s3, s_ncap @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sv_a0: u64, sv_a1: u64, sv_a2: u64, sv_a3: u64, sv_a4: u64, sv_a5: u64, sv_t0: u64, sv_t1: u64, sv_nbuf: u64), align 16
+			mem64[stack + frame.sv_a0] = a0
+			if_arch x86
+				push rsi
+				push rdx
+				push rcx
+				push r8
+				push r9
+				push r10
+				push r11
+				push rax
+			elseif_arch aarch64
+				str x1, [sp, frame.sv_a1]
+				str x2, [sp, frame.sv_a2]
+				str x3, [sp, frame.sv_a3]
+				str x4, [sp, frame.sv_a4]
+				str x5, [sp, frame.sv_a5]
+				str x9, [sp, frame.sv_t0]
+				str x10, [sp, frame.sv_t1]
+			end
+
+			s_need := a0
+			s_obuf = mem64[state + kyogre.ST_OUT_BUF]
+			s_ocap = mem64[state + kyogre.ST_OUT_CAP]
+			s_olen = mem64[state + kyogre.ST_OUT_LEN]
+			if s_need >u s_ocap then
+				s_ncap = s_ocap
+				movi @t0, kyogre.OUT_INIT_CAP
+				if s_ncap <u t0 then
+					s_ncap = t0
+				end
+				movi @t1, 0x4000000000000000
+				while s_ncap <u s_need do
+					if s_ncap >=u t1 then
+						invoke out_overflow_fatal
+					end
+					s_ncap <<= 1
+				end
+				a0 = s_ncap
+				invoke mmap_anon
+				a1 = s_obuf
+				a2 = r0
+				a3 = s_olen
+				s_olen = r0
+				while a3 >=u 8 do
+					a4 = mem64[a1]
+					mem64[a2] = a4
+					a1 += 8
+					a2 += 8
+					a3 -= 8
+				end
+				while a3 ~= 0 do
+					a4 = mem8[a1]
+					mem8[a2] = a4
+					a1 += 1
+					a2 += 1
+					a3 -= 1
+				end
+				t1 = mem64[state + kyogre.ST_OUT_MMAP]
+				if t1 ~= 0 then
+					if t1 == s_obuf then
+						a0 = s_obuf
+						a1 = s_ocap
+						invoke munmap_anon
+						mem64[state + kyogre.ST_OUT_MMAP] = s_olen
+					end
+				else
+					mem64[state + kyogre.ST_OUT_MMAP] = s_olen
+				end
+				mem64[state + kyogre.ST_OUT_BUF] = s_olen
+				mem64[state + kyogre.ST_OUT_CAP] = s_ncap
+			end
+
+			if_arch x86
+				pop rax
+				pop r11
+				pop r10
+				pop r9
+				pop r8
+				pop rcx
+				pop rdx
+				pop rsi
+			elseif_arch aarch64
+				ldr x10, [sp, frame.sv_t1]
+				ldr x9, [sp, frame.sv_t0]
+				ldr x5, [sp, frame.sv_a5]
+				ldr x4, [sp, frame.sv_a4]
+				ldr x3, [sp, frame.sv_a3]
+				ldr x2, [sp, frame.sv_a2]
+				ldr x1, [sp, frame.sv_a1]
+			end
+			a0 = mem64[stack + frame.sv_a0]
+		end
+		ret
+	end
+
+align 4
 // out_push_byte(arg0=byte)
 out_push_byte:
 	do
@@ -1046,8 +1554,15 @@ out_push_byte:
 		buf = mem64[state + kyogre.ST_OUT_BUF]
 		len = mem64[state + kyogre.ST_OUT_LEN]
 		cap = mem64[state + kyogre.ST_OUT_CAP]
-		if len >=s cap then
-			tail_invoke out_overflow_fatal
+		if len >=u cap then
+			frame save abi.lr, locals(sv_val: u64), align 16
+				mem64[stack + frame.sv_val] = val
+				val = len
+				val += 1
+				invoke out_ensure
+				val = mem64[stack + frame.sv_val]
+			end
+			buf = mem64[state + kyogre.ST_OUT_BUF]
 		end
 		mem8[buf + len] = val
 		len += 1
@@ -1064,8 +1579,14 @@ out_push_u16:
 		cap = mem64[state + kyogre.ST_OUT_CAP]
 		next = len
 		next += 2
-		if next >s cap then
-			tail_invoke out_overflow_fatal
+		if next >u cap then
+			frame save abi.lr, locals(sv_val: u64), align 16
+				mem64[stack + frame.sv_val] = val
+				val = next
+				invoke out_ensure
+				val = mem64[stack + frame.sv_val]
+			end
+			buf = mem64[state + kyogre.ST_OUT_BUF]
 		end
 		mem16[buf + len] = val:32
 		mem64[state + kyogre.ST_OUT_LEN] = next
@@ -1081,8 +1602,14 @@ out_push_u32:
 		cap = mem64[state + kyogre.ST_OUT_CAP]
 		next = len
 		next += 4
-		if next >s cap then
-			tail_invoke out_overflow_fatal
+		if next >u cap then
+			frame save abi.lr, locals(sv_val: u64), align 16
+				mem64[stack + frame.sv_val] = val
+				val = next
+				invoke out_ensure
+				val = mem64[stack + frame.sv_val]
+			end
+			buf = mem64[state + kyogre.ST_OUT_BUF]
 		end
 		mem32[buf + len] = val:32
 		mem64[state + kyogre.ST_OUT_LEN] = next
@@ -1098,8 +1625,14 @@ out_push_u64:
 		cap = mem64[state + kyogre.ST_OUT_CAP]
 		next = len
 		next += 8
-		if next >s cap then
-			tail_invoke out_overflow_fatal
+		if next >u cap then
+			frame save abi.lr, locals(sv_val: u64), align 16
+				mem64[stack + frame.sv_val] = val
+				val = next
+				invoke out_ensure
+				val = mem64[stack + frame.sv_val]
+			end
+			buf = mem64[state + kyogre.ST_OUT_BUF]
 		end
 		mem64[buf + len] = val
 		mem64[state + kyogre.ST_OUT_LEN] = next
@@ -1116,8 +1649,17 @@ out_bytes:
 		cap = mem64[state + kyogre.ST_OUT_CAP]
 		end_len = cur
 		end_len += cnt
-		if end_len >s cap then
+		if end_len <u cur then
 			tail_invoke out_overflow_fatal
+		end
+		if end_len >u cap then
+			frame save abi.lr, locals(sv_src: u64), align 16
+				mem64[stack + frame.sv_src] = src
+				src = end_len
+				invoke out_ensure
+				src = mem64[stack + frame.sv_src]
+			end
+			dst = mem64[state + kyogre.ST_OUT_BUF]
 		end
 		dst += cur
 		while cnt >=u 8 do
@@ -1148,8 +1690,17 @@ out_fill:
 		wfill = mem64[state + kyogre.ST_OUT_CAP]
 		end_len = cur
 		end_len += cnt
-		if end_len >s wfill then
+		if end_len <u cur then
 			tail_invoke out_overflow_fatal
+		end
+		if end_len >u wfill then
+			frame save abi.lr, locals(sv_b: u64), align 16
+				mem64[stack + frame.sv_b] = b
+				b = end_len
+				invoke out_ensure
+				b = mem64[stack + frame.sv_b]
+			end
+			dst = mem64[state + kyogre.ST_OUT_BUF]
 		end
 		dst += cur
 		b &= 0xff
@@ -1338,6 +1889,7 @@ align 4
 // ---- String Helpers ----
 
 // streq(arg0=a, arg1=b) -> ret0=1 if equal, 0 otherwise
+// Guard-page safe: never reads past NUL terminator.
 streq:
 	do
 		let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
@@ -1356,18 +1908,50 @@ streq:
 			result = 1
 			ret
 		end
-		b -= a
-		repeat
-			a += 1
-			ca = mem8[a]
-			cb = mem8[a + b]
-			if ca:32 ~= cb:32 then
-				result = 0
-				ret
-			end
-		until ca:32 == 0
-		result = 1
-		ret
+		.lp:
+		ca = mem8[a + 1]
+		cb = mem8[b + 1]
+		if ca:32 ~= cb:32 then
+			result = 0
+			ret
+		end
+		if ca:32 == 0 then
+			result = 1
+			ret
+		end
+		ca = mem8[a + 2]
+		cb = mem8[b + 2]
+		if ca:32 ~= cb:32 then
+			result = 0
+			ret
+		end
+		if ca:32 == 0 then
+			result = 1
+			ret
+		end
+		ca = mem8[a + 3]
+		cb = mem8[b + 3]
+		if ca:32 ~= cb:32 then
+			result = 0
+			ret
+		end
+		if ca:32 == 0 then
+			result = 1
+			ret
+		end
+		ca = mem8[a + 4]
+		cb = mem8[b + 4]
+		if ca:32 ~= cb:32 then
+			result = 0
+			ret
+		end
+		if ca:32 == 0 then
+			result = 1
+			ret
+		end
+		a += 4
+		b += 4
+		goto .lp
 	end
 
 // tolower_char(arg0=c) -> ret0=c
@@ -1384,6 +1968,7 @@ tolower_char:
 	end
 
 // strcaseeq(arg0=a, arg1=b) -> ret0=1 if ASCII case-insensitive equal, 0 otherwise
+// Guard-page safe: never reads past NUL terminator.
 strcaseeq:
 	do
 		let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
@@ -1392,27 +1977,64 @@ strcaseeq:
 			res = 1
 			ret
 		end
-		b -= a
-		repeat
-			ca = mem8[a]
-			cb = mem8[a + b]
-			if ca:32 ~= cb:32 then
-				cb:32 ~= ca:32
-				if cb:32 ~= 0x20 then
-					res = 0
-					ret
-				end
-				cb:32 |= ca:32
-				cb:32 -= 'a'
-				if cb:32 >=u 26 then
-					res = 0
-					ret
-				end
+		ca = mem8[a]
+		cb = mem8[b]
+		if ca:32 ~= cb:32 then
+			cb:32 ~= ca:32
+			if cb:32 ~= 0x20 then
+				res = 0
+				ret
 			end
-			a += 1
-		until ca:32 == 0
-		res = 1
-		ret
+			cb:32 |= ca:32
+			cb:32 -= 'a'
+			if cb:32 >=u 26 then
+				res = 0
+				ret
+			end
+		elseif ca:32 == 0 then
+			res = 1
+			ret
+		end
+		.lp:
+		ca = mem8[a + 1]
+		cb = mem8[b + 1]
+		if ca:32 ~= cb:32 then
+			cb:32 ~= ca:32
+			if cb:32 ~= 0x20 then
+				res = 0
+				ret
+			end
+			cb:32 |= ca:32
+			cb:32 -= 'a'
+			if cb:32 >=u 26 then
+				res = 0
+				ret
+			end
+		elseif ca:32 == 0 then
+			res = 1
+			ret
+		end
+		ca = mem8[a + 2]
+		cb = mem8[b + 2]
+		if ca:32 ~= cb:32 then
+			cb:32 ~= ca:32
+			if cb:32 ~= 0x20 then
+				res = 0
+				ret
+			end
+			cb:32 |= ca:32
+			cb:32 -= 'a'
+			if cb:32 >=u 26 then
+				res = 0
+				ret
+			end
+		elseif ca:32 == 0 then
+			res = 1
+			ret
+		end
+		a += 2
+		b += 2
+		goto .lp
 	end
 
 // strndup(arg0=src, arg1=len) -> ret0=new NUL-terminated string (8-byte word-wide copy)
@@ -1447,11 +2069,24 @@ strndup:
 		ret
 	end
 
-// strdup_lower(arg0=src) -> ret0=new lowercased NUL-terminated string
+// strdup_lower(arg0=src) -> ret0=lowercased NUL-terminated string (zero-alloc if already lowercase)
 strdup_lower:
 	do
 		let a0 @ abi.arg0, p @ abi.arg1, c @ abi.arg2, res @ abi.ret0
 		let src @ abi.s0, len @ abi.s1
+		p = a0
+		c = mem8[p]
+		while c:32 ~= 0 do
+			c:32 -= 'A'
+			if c:32 <u 26 then
+				goto .need_copy
+			end
+			p += 1
+			c = mem8[p]
+		end
+		res := a0
+		ret
+		.need_copy:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			src = a0
 			invoke strlen

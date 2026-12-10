@@ -104,23 +104,34 @@ SYS_READ       = lsys.SYS_READ
 SYS_WRITE      = lsys.SYS_WRITE
 SYS_EXIT       = lsys.SYS_EXIT
 SYS_MMAP       = lsys.SYS_MMAP
+SYS_MUNMAP     = lsys.SYS_MUNMAP
 SYS_GETCWD     = lsys.SYS_GETCWD
 SYS_READLINKAT = lsys.SYS_READLINKAT
 SYS_FACCESSAT  = lsys.SYS_FACCESSAT
-AT_FDCWD   = lsys.AT_FDCWD
-O_RDONLY   = lsys.O_RDONLY
-O_WRCREAT  = lsys.O_WRCREAT
-ST_ARENA_CUR  = 0
-ST_ARENA_END  = 8
-ST_ERR_COUNT  = 48
-ST_OUT_BUF    = 56
-ST_OUT_LEN    = 64
-ST_OUT_CAP    = 72
-ST_DEP_PATH   = 80
-ST_DEP_LIST   = 88
-ST_DEP_LEN    = 96
-ST_DEP_CAP    = 104
-ST_DIAG_QUIET = 112
+AT_FDCWD       = lsys.AT_FDCWD
+O_RDONLY       = lsys.O_RDONLY
+O_WRCREAT      = lsys.O_WRCREAT
+PROT_RW        = 3
+MAP_PRIV_ANON  = 0x22
+ARENA_SLAB_MIN = 8 * 1024 * 1024
+SLAB_HDR_SIZE  = 24
+OUT_INIT_CAP   = 512 * 1024
+ST_ARENA_CUR       = 0
+ST_ARENA_END       = 8
+ST_ERR_COUNT       = 48
+ST_OUT_BUF         = 56
+ST_OUT_LEN         = 64
+ST_OUT_CAP         = 72
+ST_DEP_PATH        = 80
+ST_DEP_LIST        = 88
+ST_DEP_LEN         = 96
+ST_DEP_CAP         = 104
+ST_DIAG_QUIET      = 112
+ST_SLAB_HEAD       = 120
+ST_OUT_MMAP        = 128
+ST_CWD_CACHE       = 136
+ST_LEX_SCRATCH     = 144
+ST_LEX_SCRATCH_CAP = 152
 EOF
 cat > "$TMP/check_sys.asm" << EOF
 pin state @ sysv_x64:r15, aapcs64:x28
@@ -131,7 +142,7 @@ EOF
 for abi in aapcs64 sysv_x64; do
     out="$("$KY" check --target "$abi" --contracts "$TMP/check_sys.asm")"
     summary="$(printf '%s\n' "$out" | grep '^# check summary:' || true)"
-    if ! printf '%s\n' "$summary" | grep -q '47 proven, 0 violated, 0 unproven, 0 findings'; then
+    if ! printf '%s\n' "$summary" | grep -q '50 proven, 0 violated, 0 unproven, 0 findings'; then
         echo "FAIL [check $abi src/sys.asm]: unexpected summary: $summary"
         printf '%s\n' "$out" | tail -n 30
         exit 1

@@ -67,9 +67,9 @@ _start:
 		mov x19, x0
 		mov x20, x1
 
-		// Allocate the bump arena via mmap(NULL, ARENA_SIZE, PROT_RW, MAP_PRIV_ANON, -1, 0)
+		// Allocate initial bump slab via mmap(NULL, ARENA_SLAB_INIT, PROT_RW, MAP_PRIV_ANON, -1, 0)
 		mov x0, 0
-		mov x1, kyogre.ARENA_SIZE
+		mov x1, kyogre.ARENA_SLAB_INIT
 		mov x2, dsys.PROT_READ | dsys.PROT_WRITE
 		mov x3, dsys.MAP_PRIV_ANON
 		mov x4, -1
@@ -82,17 +82,18 @@ _start:
 		mov x28, x0                 // advise:ignore pin-clobber
 		add x1, x0, kyogre.ST_SIZE
 		str x1, [x28, kyogre.ST_ARENA_CUR]
-		mov x2, kyogre.ARENA_SIZE
+		mov x2, kyogre.ARENA_SLAB_INIT
 		add x2, x0, x2
 		str x2, [x28, kyogre.ST_ARENA_END]
 		mov x2, -1
 		str x2, [x28, kyogre.ST_EVAL_REGION]
 
-		// Allocate output buffer and tmp buffer
-		mov x0, kyogre.OUT_CAP
-		bl sys.alloc
+		// Allocate growable output buffer via dedicated mmap and tmp buffer from arena
+		mov x0, kyogre.OUT_INIT_CAP
+		bl sys.mmap_anon
 		str x0, [x28, kyogre.ST_OUT_BUF]
-		mov x0, kyogre.OUT_CAP
+		str x0, [x28, kyogre.ST_OUT_MMAP]
+		mov x0, kyogre.OUT_INIT_CAP
 		str x0, [x28, kyogre.ST_OUT_CAP]
 		mov x0, 4096
 		bl sys.alloc
@@ -108,9 +109,9 @@ _start:
 		ldr x19, [sp]               // x19 = argc
 		add x20, sp, 8              // x20 = argv
 
-		// Allocate the bump arena via mmap(NULL, ARENA_SIZE, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
+		// Allocate initial bump slab via mmap(NULL, ARENA_SLAB_INIT, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
 		mov x0, 0
-		mov x1, kyogre.ARENA_SIZE
+		mov x1, kyogre.ARENA_SLAB_INIT
 		mov x2, 3
 		mov x3, 0x22
 		mov x4, -1
@@ -124,17 +125,18 @@ _start:
 		mov x28, x0                 // advise:ignore pin-clobber
 		add x1, x0, kyogre.ST_SIZE
 		str x1, [x28, kyogre.ST_ARENA_CUR]
-		mov x2, kyogre.ARENA_SIZE
+		mov x2, kyogre.ARENA_SLAB_INIT
 		add x2, x0, x2
 		str x2, [x28, kyogre.ST_ARENA_END]
 		mov x2, -1
 		str x2, [x28, kyogre.ST_EVAL_REGION]
 
-		// Allocate output buffer and tmp buffer
-		mov x0, kyogre.OUT_CAP
-		bl sys.alloc
+		// Allocate growable output buffer via dedicated mmap and tmp buffer from arena
+		mov x0, kyogre.OUT_INIT_CAP
+		bl sys.mmap_anon
 		str x0, [x28, kyogre.ST_OUT_BUF]
-		mov x0, kyogre.OUT_CAP
+		str x0, [x28, kyogre.ST_OUT_MMAP]
+		mov x0, kyogre.OUT_INIT_CAP
 		str x0, [x28, kyogre.ST_OUT_CAP]
 		mov x0, 4096
 		bl sys.alloc
@@ -151,9 +153,9 @@ _start:
 		lea rbp, [rsp + 8]          // rbp = argv
 		and rsp, -16                // align rsp to 16 bytes before first call
 
-		// Allocate the bump arena via mmap(NULL, ARENA_SIZE, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
+		// Allocate initial bump slab via mmap(NULL, ARENA_SLAB_INIT, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
 		xor edi, edi
-		mov esi, kyogre.ARENA_SIZE
+		mov esi, kyogre.ARENA_SLAB_INIT
 		mov edx, 3
 		mov r10d, 0x22              // arg3 is r10 on Linux x86-64 syscall
 		mov r8, -1
@@ -167,16 +169,17 @@ _start:
 		mov r15, rax                // advise:ignore pin-clobber
 		lea rdx, [rax + kyogre.ST_SIZE]
 		mov qword [r15 + kyogre.ST_ARENA_CUR], rdx
-		mov edx, kyogre.ARENA_SIZE
+		mov edx, kyogre.ARENA_SLAB_INIT
 		add rdx, rax
 		mov qword [r15 + kyogre.ST_ARENA_END], rdx
 		mov qword [r15 + kyogre.ST_EVAL_REGION], -1
 
-		// Allocate output buffer and tmp buffer
-		mov edi, kyogre.OUT_CAP
-		call sys.alloc
+		// Allocate growable output buffer via dedicated mmap and tmp buffer from arena
+		mov edi, kyogre.OUT_INIT_CAP
+		call sys.mmap_anon
 		mov qword [r15 + kyogre.ST_OUT_BUF], rax
-		mov eax, kyogre.OUT_CAP
+		mov qword [r15 + kyogre.ST_OUT_MMAP], rax
+		mov eax, kyogre.OUT_INIT_CAP
 		mov qword [r15 + kyogre.ST_OUT_CAP], rax
 		mov edi, 4096
 		call sys.alloc

@@ -12,46 +12,63 @@ SYS_READ       = lsys.SYS_READ
 SYS_WRITE      = lsys.SYS_WRITE
 SYS_EXIT       = lsys.SYS_EXIT
 SYS_MMAP       = lsys.SYS_MMAP
+SYS_MUNMAP     = lsys.SYS_MUNMAP
 SYS_GETCWD     = lsys.SYS_GETCWD
 SYS_READLINKAT = lsys.SYS_READLINKAT
 SYS_FACCESSAT  = lsys.SYS_FACCESSAT
 
-AT_FDCWD   = lsys.AT_FDCWD
-O_RDONLY   = lsys.O_RDONLY
-O_WRCREAT  = lsys.O_WRCREAT
-ARENA_SIZE = 32 * 1024 * 1024
-OUT_CAP    = 64 * 1024
+AT_FDCWD        = lsys.AT_FDCWD
+O_RDONLY        = lsys.O_RDONLY
+O_WRCREAT       = lsys.O_WRCREAT
+PROT_RW         = 3
+MAP_PRIV_ANON   = 0x22
+ARENA_SLAB_INIT = 4 * 1024 * 1024
+ARENA_SLAB_MIN  = 8 * 1024 * 1024
+SLAB_HDR_SIZE   = 24
+OUT_INIT_CAP    = 64 * 1024
 
 struct State
-    arena_cur:   u64
-    arena_end:   u64
-    err_count:   u64
-    out_buf:     u64
-    out_len:     u64
-    out_cap:     u64
-    tmp_buf:     u64
-    eval_region: u64
-    dep_path:    u64
-    dep_list:    u64
-    dep_len:     u64
-    dep_cap:     u64
-    diag_quiet:  u64
+	arena_cur:       u64
+	arena_end:       u64
+	err_count:       u64
+	out_buf:         u64
+	out_len:         u64
+	out_cap:         u64
+	tmp_buf:         u64
+	eval_region:     u64
+	dep_path:        u64
+	dep_list:        u64
+	dep_len:         u64
+	dep_cap:         u64
+	diag_quiet:      u64
+	slab_head:       u64
+	out_mmap:        u64
+	cwd_cache:       u64
+	intern_tbl:      u64
+	lex_scratch:     u64
+	lex_scratch_cap: u64
 end
 
-ST_ARENA_CUR   = State.arena_cur
-ST_ARENA_END   = State.arena_end
-ST_ERR_COUNT   = State.err_count
-ST_OUT_BUF     = State.out_buf
-ST_OUT_LEN     = State.out_len
-ST_OUT_CAP     = State.out_cap
-ST_TMP_BUF     = State.tmp_buf
-ST_EVAL_REGION = State.eval_region
-ST_DEP_PATH    = State.dep_path
-ST_DEP_LIST    = State.dep_list
-ST_DEP_LEN     = State.dep_len
-ST_DEP_CAP     = State.dep_cap
-ST_DIAG_QUIET  = State.diag_quiet
-ST_SIZE        = State.SIZE
+ST_ARENA_CUR       = State.arena_cur
+ST_ARENA_END       = State.arena_end
+ST_ERR_COUNT       = State.err_count
+ST_OUT_BUF         = State.out_buf
+ST_OUT_LEN         = State.out_len
+ST_OUT_CAP         = State.out_cap
+ST_TMP_BUF         = State.tmp_buf
+ST_EVAL_REGION     = State.eval_region
+ST_DEP_PATH        = State.dep_path
+ST_DEP_LIST        = State.dep_list
+ST_DEP_LEN         = State.dep_len
+ST_DEP_CAP         = State.dep_cap
+ST_DIAG_QUIET      = State.diag_quiet
+ST_SLAB_HEAD       = State.slab_head
+ST_OUT_MMAP        = State.out_mmap
+ST_CWD_CACHE       = State.cwd_cache
+ST_INTERN_TBL      = State.intern_tbl
+ST_LEX_SCRATCH     = State.lex_scratch
+ST_LEX_SCRATCH_CAP = State.lex_scratch_cap
+ST_SIZE            = State.SIZE
 
 align 4
 host_main:

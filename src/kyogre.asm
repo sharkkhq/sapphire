@@ -115,6 +115,7 @@ if_abi darwin_a64
 	SYS_WRITE      = dsys.SYS_WRITE
 	SYS_EXIT       = dsys.SYS_EXIT
 	SYS_MMAP       = dsys.SYS_MMAP
+	SYS_MUNMAP     = dsys.SYS_MUNMAP
 	SYS_MPROTECT   = dsys.SYS_MPROTECT
 	SYS_FCNTL      = dsys.SYS_FCNTL
 	SYS_GETPID     = dsys.SYS_GETPID
@@ -124,6 +125,8 @@ if_abi darwin_a64
 	AT_FDCWD       = dsys.AT_FDCWD
 	O_RDONLY       = dsys.O_RDONLY
 	O_WRCREAT      = dsys.O_WRCREAT
+	PROT_RW        = dsys.PROT_READ | dsys.PROT_WRITE
+	MAP_PRIV_ANON  = dsys.MAP_PRIV_ANON
 	F_GETPATH      = dsys.F_GETPATH
 	PROC_INFO_CALL_PIDINFO = dsys.PROC_INFO_CALL_PIDINFO
 	PROC_PIDPATHINFO       = dsys.PROC_PIDPATHINFO
@@ -134,6 +137,7 @@ else
 	SYS_WRITE      = lsys.SYS_WRITE
 	SYS_EXIT       = lsys.SYS_EXIT
 	SYS_MMAP       = lsys.SYS_MMAP
+	SYS_MUNMAP     = lsys.SYS_MUNMAP
 	SYS_GETCWD     = lsys.SYS_GETCWD
 	SYS_READLINKAT = lsys.SYS_READLINKAT
 	SYS_FACCESSAT  = lsys.SYS_FACCESSAT
@@ -141,9 +145,13 @@ else
 	AT_FDCWD       = lsys.AT_FDCWD
 	O_RDONLY       = lsys.O_RDONLY
 	O_WRCREAT      = lsys.O_WRCREAT     // O_WRONLY | O_CREAT | O_TRUNC
+	PROT_RW        = 3
+	MAP_PRIV_ANON  = 0x22
 end
-ARENA_SIZE = 2 * 1024 * 1024 * 1024 // 2 GiB virtual bump arena (lazy-paged, 0 RSS until touched)
-OUT_CAP    = 96 * 1024 * 1024   // 96 MiB output buffer (lazy virtual mmap)
+ARENA_SLAB_INIT = 4 * 1024 * 1024   // 4 MiB initial bump slab (holds State + CLI/early allocs)
+ARENA_SLAB_MIN  = 8 * 1024 * 1024   // 8 MiB minimum chained slab size
+SLAB_HDR_SIZE   = 24                // 24-byte slab header: (next_slab, slab_size, _pad)
+OUT_INIT_CAP    = 512 * 1024        // 512 KiB initial output buffer (dedicated mmap, doubles on demand)
 
 // ---- Global State Struct (pointed to by x28) ----
 struct State
@@ -284,8 +292,14 @@ struct State
 	gex_ctx:         u64
 	al_clobs:        u64
 	al_clob_len:     u64
+	slab_head:       u64
+	out_mmap:        u64
+	cwd_cache:       u64
+	intern_tbl:      u64
+	lex_scratch:     u64
+	lex_scratch_cap: u64
 end
-assert State.SIZE == 1096
+assert State.SIZE == 1144
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0
@@ -433,6 +447,12 @@ ST_EXPAND_OUT      = State.expand_out
 ST_GEX_CTX         = State.gex_ctx
 ST_AL_CLOBS        = State.al_clobs
 ST_AL_CLOB_LEN     = State.al_clob_len
+ST_SLAB_HEAD       = State.slab_head
+ST_OUT_MMAP        = State.out_mmap
+ST_CWD_CACHE       = State.cwd_cache
+ST_INTERN_TBL      = State.intern_tbl
+ST_LEX_SCRATCH     = State.lex_scratch
+ST_LEX_SCRATCH_CAP = State.lex_scratch_cap
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1000,7 +1020,7 @@ host_main:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_argc @ abi.s0, s_argv @ abi.s1, verb @ abi.s2, in_path @ abi.s3, out_path @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, slab_next: u64), align 16
 			s_argc = a0
 			s_argv = a1
 
@@ -1073,10 +1093,12 @@ host_main:
 				t1 = mem64[t0 + cli.CFG_NTARGETS]
 				if t1 >s 1 then
 					mem64[stack + frame.ntgts] = t1
+					// Warm CWD cache in base slab before snapshotting
+					invoke sys.getcwd
 					a0 = ST_SIZE
 					invoke sys.alloc
 					mem64[stack + frame.snap] = r0
-					// Snapshot State AFTER snap allocation (preserves CLI/TOML/cfg, rewinds per-target arena)
+					// Snapshot State AFTER snap allocation (preserves CLI/TOML/cfg/CWD in base slab)
 					t0 = 0
 					while t0 <u ST_SIZE do
 						t1 = mem64[state + t0]
@@ -1093,16 +1115,32 @@ host_main:
 						a0 = mem64[stack + frame.overall_rc]
 						invoke sys.exit
 					end
-					// Restore clean State snapshot (keep ST_ARENA_CUR monotonic so arena stays zero-filled)
+					// Preserve live growable OUT_BUF across State snapshot restore
+					t0 = mem64[state + ST_OUT_BUF]
+					mem64[stack + frame.sv_obuf] = t0
+					t0 = mem64[state + ST_OUT_CAP]
+					mem64[stack + frame.sv_ocap] = t0
+					t0 = mem64[state + ST_OUT_MMAP]
+					mem64[stack + frame.sv_ommap] = t0
 					a1 = mem64[stack + frame.snap]
-					a2 = mem64[state + ST_ARENA_CUR]
 					t0 = 0
 					while t0 <u ST_SIZE do
 						t1 = mem64[a1 + t0]
 						mem64[state + t0] = t1
 						t0 += 8
 					end
-					mem64[state + ST_ARENA_CUR] = a2
+					t0 = mem64[stack + frame.sv_obuf]
+					mem64[state + ST_OUT_BUF] = t0
+					t0 = mem64[stack + frame.sv_ocap]
+					mem64[state + ST_OUT_CAP] = t0
+					t0 = mem64[stack + frame.sv_ommap]
+					mem64[state + ST_OUT_MMAP] = t0
+					// Start a fresh per-target slab chain & reset output length
+					t0 = 0
+					mem64[state + ST_OUT_LEN] = t0
+					mem64[state + ST_SLAB_HEAD] = t0
+					mem64[state + ST_ARENA_CUR] = t0
+					mem64[state + ST_ARENA_END] = t0
 					// Select target[ti] and print `# target: <canonical>\n`
 					t0 = mem64[stack + frame.ti]
 					t0 <<= 3
@@ -1140,6 +1178,24 @@ host_main:
 							a1 = mem64[state + ST_OUT_BUF]
 							invoke sys.write_fd
 						end
+					end
+					// Reclaim cached lexer scratch buffer & every slab allocated for this target
+					a0 = mem64[state + ST_LEX_SCRATCH]
+					if a0 ~= 0 then
+						a1 = mem64[state + ST_LEX_SCRATCH_CAP]
+						invoke sys.munmap_anon
+						t0 = 0
+						mem64[state + ST_LEX_SCRATCH] = t0
+						mem64[state + ST_LEX_SCRATCH_CAP] = t0
+					end
+					t0 = mem64[state + ST_SLAB_HEAD]
+					while t0 ~= 0 do
+						t1 = mem64[t0]
+						mem64[stack + frame.slab_next] = t1
+						a0 = t0
+						a1 = mem64[t0 + 8]
+						invoke sys.munmap_anon
+						t0 = mem64[stack + frame.slab_next]
 					end
 					t0 = mem64[stack + frame.ti]
 					t0 += 1
