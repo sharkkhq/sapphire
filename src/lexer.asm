@@ -21,9 +21,30 @@ contract parse_escape
 	stack_max 256
 	stack_net 0
 end
+contract _intern_ident
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 224
+	stack_net 0
+end
+contract _lex_core
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0, abi.ret1, abi.arg3
+	clobbers  abi.volatile_gp, flags
+	stack_max 832
+	stack_net 0
+end
 contract lex_source
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 832
+	stack_net 0
+end
+contract lex_source_mmap
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0, abi.ret1, abi.arg3
 	clobbers  abi.volatile_gp, flags
 	stack_max 832
 	stack_net 0
@@ -172,25 +193,152 @@ parse_escape:
 .m_unterm: byte "unterminated escape sequence", 0
 
 align 4
+// _intern_ident(arg0=src, arg1=len) -> ret0=interned NUL-terminated cstr in arena
+_intern_ident:
+	do
+		let src @ abi.arg0, len @ abi.arg1, h @ abi.arg2, i @ abi.arg3
+		let c @ abi.arg4, tbl @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		let res @ abi.ret0
+		let s_ent @ abi.s0, s_len @ abi.s1
+		tbl = mem64[state + kyogre.ST_INTERN_TBL]
+		if tbl == 0 then
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				s_ent = src
+				s_len = len
+				movi @src, 16384 * 16
+				invoke sys.alloc
+				mem64[state + kyogre.ST_INTERN_TBL] = res
+				tbl = res
+				src = s_ent
+				len = s_len
+			end
+		end
+		// FNV-1a 32-bit hash over src[0..len)
+		movi @h, 2166136261
+		movi @t0, 16777619
+		i = 0
+		while i <u len do
+			c = mem8[src + i]
+			h ~= c
+			h *= t0
+			i += 1
+		end
+		movi @t0, 16383
+		h &= t0
+		h <<= 4
+		tbl += h
+		t0 = mem64[tbl]
+		if t0 ~= 0 then
+			t1 = mem64[tbl + 8]
+			if t1 == len then
+				i = 0
+				while i <u len do
+					c = mem8[src + i]
+					h = mem8[t0 + i]
+					if c:32 ~= h:32 then
+						goto .miss
+					end
+					i += 1
+				end
+				res := t0
+				ret
+			end
+		end
+		.miss:
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			s_ent = tbl
+			s_len = len
+			invoke sys.strndup
+			mem64[s_ent] = res
+			mem64[s_ent + 8] = s_len
+		end
+		ret
+	end
+
+align 4
 // lex_source(arg0=filename, arg1=src, arg2=src_len) -> ret0=toks_ptr, ret1=ntoks
 lex_source:
+	do
+		let a3 @ abi.arg3
+		a3 = 0
+		tail_invoke _lex_core
+	end
+
+align 4
+// lex_source_mmap(arg0=filename, arg1=src, arg2=src_len) -> ret0=toks_mmap, ret1=ntoks, arg3=mmap_cap
+lex_source_mmap:
+	do
+		let a3 @ abi.arg3
+		a3 = 1
+		tail_invoke _lex_core
+	end
+
+align 4
+// _lex_core(arg0=filename, arg1=src, arg2=src_len, arg3=mode(0=arena, 1=keep_mmap+intern)) -> ret0=toks, ret1=ntoks, arg3=mmap_cap
+_lex_core:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let src @ abi.s0, slen @ abi.s1, pos @ abi.s2, cur_tok @ abi.s3, ntoks @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_file: u64, sp_line: u64, sp_prev_end: u64, sp_prev_kind: u64, sp_esc_pos: u64, sp_t0: u64, sp_t1: u64, sp_toks: u64), align 16
+		assert_distinct r0, r1
+		assert_distinct r0, a3
+		assert_distinct r1, a3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_file: u64, sp_line: u64, sp_prev_end: u64, sp_prev_kind: u64, sp_esc_pos: u64, sp_t0: u64, sp_t1: u64, sp_toks: u64, sp_mmap_cap: u64, sp_mode: u64), align 16
 			mem64[stack + frame.sp_file] = a0
+			mem64[stack + frame.sp_mode] = a3
 			src = a1
 			slen = a2
 
-			// Allocate token array: (src_len + 16) * TK_SIZE
+			// mode==1: caller owns temporary mmap_anon buffer (zero arena copy, munmap after parse).
+			// mode==0, slen<=64: tight direct arena allocation ((slen + 2) * TK_SIZE).
+			// mode==0, slen>64: temporary mmap_anon scratch buffer, shrunk to exact ntoks * TK_SIZE at EOF.
+			if a3 == 0 then
+				if slen <=s 64 then
+					a0 = slen
+					a0 += 2
+					a1 = kyogre.TK_SIZE
+					a0 *= a1
+					invoke sys.alloc
+					mem64[stack + frame.sp_toks] = r0
+					t0 = 0
+					mem64[stack + frame.sp_mmap_cap] = t0
+					goto .alloc_done
+				end
+			end
 			a0 = slen
 			a0 += 16
 			a1 = kyogre.TK_SIZE
 			a0 *= a1
-			invoke sys.alloc
+			// In mode==1, reuse cached ST_LEX_SCRATCH buffer when large enough (eliminates per-file mmap/page-faults)
+			t0 = mem64[stack + frame.sp_mode]
+			if t0 ~= 0 then
+				t1 = mem64[state + kyogre.ST_LEX_SCRATCH]
+				if t1 ~= 0 then
+					a1 = mem64[state + kyogre.ST_LEX_SCRATCH_CAP]
+					if a1 >=u a0 then
+						t0 = 0
+						mem64[state + kyogre.ST_LEX_SCRATCH] = t0
+						mem64[state + kyogre.ST_LEX_SCRATCH_CAP] = t0
+						mem64[stack + frame.sp_mmap_cap] = a1
+						mem64[stack + frame.sp_toks] = t1
+						r0 = t1
+						goto .alloc_done
+					end
+					// Cached buffer too small: release it before mapping a larger one
+					mem64[stack + frame.sp_mmap_cap] = a0
+					t0 = 0
+					mem64[state + kyogre.ST_LEX_SCRATCH] = t0
+					mem64[state + kyogre.ST_LEX_SCRATCH_CAP] = t0
+					a0 = t1
+					invoke sys.munmap_anon
+					a0 = mem64[stack + frame.sp_mmap_cap]
+				end
+			end
+			mem64[stack + frame.sp_mmap_cap] = a0
+			invoke sys.mmap_anon
 			mem64[stack + frame.sp_toks] = r0
+			.alloc_done:
 			cur_tok = r0
 			ntoks = 0
 			pos = 0
@@ -1389,7 +1537,12 @@ lex_source:
 			a0 += t0
 			a1 = pos
 			a1 -= t0
-			invoke sys.strndup
+			t0 = mem64[stack + frame.sp_mode]
+			if t0 ~= 0 then
+				invoke _intern_ident
+			else
+				invoke sys.strndup
+			end
 			a1 = r0
 			a0 = kyogre.TOK_IDENT
 			a2 = 0
@@ -1431,7 +1584,12 @@ lex_source:
 			a0 += t0
 			a1 = pos
 			a1 -= t0
-			invoke sys.strndup
+			t0 = mem64[stack + frame.sp_mode]
+			if t0 ~= 0 then
+				invoke _intern_ident
+			else
+				invoke sys.strndup
+			end
 			a1 = r0
 			a0 = kyogre.TOK_DOT_IDENT
 			a2 = 0
@@ -1498,8 +1656,42 @@ lex_source:
 			mem64[cur_tok + kyogre.TK_HI] = t0
 			cur_tok += kyogre.TK_SIZE
 			ntoks += 1
-			r0 = mem64[stack + frame.sp_toks]
-			r1 = ntoks
+			t0 = mem64[stack + frame.sp_mode]
+			if t0 ~= 0 then
+				r0 = mem64[stack + frame.sp_toks]
+				r1 = ntoks
+				a3 = mem64[stack + frame.sp_mmap_cap]
+			else
+				t1 = mem64[stack + frame.sp_mmap_cap]
+				if t1 ~= 0 then
+					a0 = ntoks
+					a1 = kyogre.TK_SIZE
+					a0 *= a1
+					mem64[stack + frame.sp_t0] = a0
+					invoke sys.alloc
+					mem64[stack + frame.sp_t1] = r0
+					a1 = mem64[stack + frame.sp_toks]
+					a2 = r0
+					a3 = mem64[stack + frame.sp_t0]
+					while a3 ~= 0 do
+						t0 = mem64[a1]
+						mem64[a2] = t0
+						a1 += 8
+						a2 += 8
+						a3 -= 8
+					end
+					a0 = mem64[stack + frame.sp_toks]
+					a1 = mem64[stack + frame.sp_mmap_cap]
+					invoke sys.munmap_anon
+					r0 = mem64[stack + frame.sp_t1]
+					r1 = ntoks
+					a3 = 0
+				else
+					r0 = mem64[stack + frame.sp_toks]
+					r1 = ntoks
+					a3 = 0
+				end
+			end
 		end
 		ret
 	end

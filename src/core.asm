@@ -1147,12 +1147,16 @@ find_ordinary_sym:
 			ret
 		end
 		sid -= 1
-		cur = kyogre.SM_SIZE
-		cur *= sid
+		cur = sid
+		cur <<= 7
 		cur += syms
 		tmp = mem64[cur + kyogre.SM_MOD]
 		if tmp == mod then
 			cur = mem64[cur + kyogre.SM_NAME]
+			if cur == name then
+				res = sid
+				ret
+			end
 			syms = name
 			.fos_eq:
 			ht:32 = mem8[cur]
@@ -1206,12 +1210,16 @@ find_local_sym:
 			ret
 		end
 		sid -= 1
-		cur = kyogre.SM_SIZE
-		cur *= sid
+		cur = sid
+		cur <<= 7
 		cur += syms
 		tmp = mem64[cur + kyogre.SM_PARENT]
 		if tmp == par then
 			cur = mem64[cur + kyogre.SM_NAME]
+			if cur == name then
+				res = sid
+				ret
+			end
 			syms = name
 			.fls_eq:
 			ht:32 = mem8[cur]
@@ -2346,7 +2354,7 @@ parse_include_ex:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_args @ abi.s0, s_norm @ abi.s1, s_bname @ abi.s2, s_mid @ abi.s3, s_tmp @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(caller_mid: u64, src_ptr: u64, src_len: u64, err0: u64, sv_reg: u64, sv_exp: u64, toks: u64, ntoks: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(caller_mid: u64, src_ptr: u64, src_len: u64, err0: u64, sv_reg: u64, sv_exp: u64, toks: u64, ntoks: u64, tok_cap: u64), align 16
 			s_args = a0
 			t0 = mem64[state + kyogre.ST_CUR_MOD]
 			mem64[stack + frame.caller_mid] = t0
@@ -2505,18 +2513,33 @@ parse_include_ex:
 				invoke bind_mod_alias
 			end
 
-			// Lex source
+			// Lex source into temporary mmap buffer (freed/cached immediately after parse_file_tokens)
 			t0 = mem64[state + kyogre.ST_ERR_COUNT]
 			mem64[stack + frame.err0] = t0
 			a0 = mem64[s_args + PIA_PATH]
 			a1 = mem64[stack + frame.src_ptr]
 			a2 = mem64[stack + frame.src_len]
-			invoke lexer.lex_source
-			mem64[stack + frame.toks] = r0
-			mem64[stack + frame.ntoks] = r1
+			t0 = mem64[state + kyogre.ST_OUT_BUF]
+			if t0 ~= 0 then
+				invoke lexer.lex_source_mmap
+				mem64[stack + frame.toks] = r0
+				mem64[stack + frame.ntoks] = r1
+				mem64[stack + frame.tok_cap] = a3
+			else
+				invoke lexer.lex_source
+				mem64[stack + frame.toks] = r0
+				mem64[stack + frame.ntoks] = r1
+				t0 = 0
+				mem64[stack + frame.tok_cap] = t0
+			end
 			t0 = mem64[state + kyogre.ST_ERR_COUNT]
 			t1 = mem64[stack + frame.err0]
 			if t0 ~= t1 then
+				a1 = mem64[stack + frame.tok_cap]
+				if a1 ~= 0 then
+					a0 = mem64[stack + frame.toks]
+					invoke sys.munmap_anon
+				end
 				a0 = s_mid
 				invoke mod_ptr
 				t0 = 0
@@ -2554,6 +2577,19 @@ parse_include_ex:
 			a4 = mem64[s_args + PIA_IS_ROOT]
 			a5 = mem64[s_args + PIA_IS_IMP]
 			invoke parse_file_tokens
+			t1 = mem64[stack + frame.tok_cap]
+			if t1 ~= 0 then
+				t0 = mem64[state + kyogre.ST_LEX_SCRATCH]
+				if t0 == 0 then
+					t0 = mem64[stack + frame.toks]
+					mem64[state + kyogre.ST_LEX_SCRATCH] = t0
+					mem64[state + kyogre.ST_LEX_SCRATCH_CAP] = t1
+				else
+					a0 = mem64[stack + frame.toks]
+					a1 = t1
+					invoke sys.munmap_anon
+				end
+			end
 			a0 = mem64[stack + frame.sv_exp]
 			invoke debug_info.pop_exp
 			t0 = mem64[stack + frame.sv_reg]
@@ -5794,12 +5830,14 @@ parse_data_stmt:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_args @ abi.s0, s_items @ abi.s1, s_cnt @ abi.s2, s_w @ abi.s3, s_tok @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(item_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(item_p: u64, cap: u64, on_stack: u64, items_buf: u8[3584]), align 16
 			s_args = a0
 			s_w = mem64[s_args + PDA_WIDTH]
-			movi @a0, 256 * kyogre.DI_SIZE
-			invoke sys.alloc
-			s_items = r0
+			addr_stack @s_items, frame.items_buf
+			t0 = 112
+			mem64[stack + frame.cap] = t0
+			t0 = 1
+			mem64[stack + frame.on_stack] = t0
 			s_cnt = 0
 
 			t0 = mem64[s_args + PDA_POS_PTR]
@@ -5820,6 +5858,31 @@ parse_data_stmt:
 			end
 
 			.pds_item_lp:
+			t0 = mem64[stack + frame.cap]
+			if s_cnt >=u t0 then
+				t0 <<= 1
+				if t0 <u 256 then
+					t0 = 256
+				end
+				mem64[stack + frame.cap] = t0
+				a0 = t0
+				a0 <<= 5
+				invoke sys.alloc
+				a1 = s_items
+				a2 = r0
+				s_items = r0
+				a3 = s_cnt
+				a3 <<= 5
+				while a3 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a2] = t0
+					a1 += 8
+					a2 += 8
+					a3 -= 8
+				end
+				t0 = 0
+				mem64[stack + frame.on_stack] = t0
+			end
 			t0 = mem64[s_args + PDA_POS_PTR]
 			a1 = mem64[t0]
 			a0 = mem64[s_args + PDA_TOKS]
@@ -5888,6 +5951,31 @@ parse_data_stmt:
 
 			// If width == 0 (cstr), append trailing NUL byte and set width = 1
 			if s_w == 0 then
+				t0 = mem64[stack + frame.cap]
+				if s_cnt >=u t0 then
+					t0 <<= 1
+					if t0 <u 256 then
+						t0 = 256
+					end
+					mem64[stack + frame.cap] = t0
+					a0 = t0
+					a0 <<= 5
+					invoke sys.alloc
+					a1 = s_items
+					a2 = r0
+					s_items = r0
+					a3 = s_cnt
+					a3 <<= 5
+					while a3 ~= 0 do
+						t0 = mem64[a1]
+						mem64[a2] = t0
+						a1 += 8
+						a2 += 8
+						a3 -= 8
+					end
+					t0 = 0
+					mem64[stack + frame.on_stack] = t0
+				end
 				t0 = kyogre.DI_SIZE
 				t0 *= s_cnt
 				t0 += s_items
@@ -5907,6 +5995,24 @@ parse_data_stmt:
 			a3 = mem64[s_args + PDA_FILE]
 			invoke expect_eol
 			invoke mark_org_blocked
+			t0 = mem64[stack + frame.on_stack]
+			if t0 ~= 0 then
+				a0 = s_cnt
+				a0 <<= 5
+				invoke sys.alloc
+				a1 = s_items
+				a2 = r0
+				s_items = r0
+				a3 = s_cnt
+				a3 <<= 5
+				while a3 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a2] = t0
+					a1 += 8
+					a2 += 8
+					a3 -= 8
+				end
+			end
 			a0 = kyogre.STMT_DATA
 			a1 = mem64[s_args + PDA_FILE]
 			a2 = mem64[s_args + PDA_LINE]
@@ -5945,12 +6051,14 @@ parse_float_data_stmt:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_args @ abi.s0, s_items @ abi.s1, s_cnt @ abi.s2, s_w @ abi.s3, s_neg @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tok_p: u64, bits_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tok_p: u64, bits_v: u64, cap: u64, on_stack: u64, items_buf: u8[3584]), align 16
 			s_args = a0
 			s_w = mem64[s_args + PDA_WIDTH]
-			movi @a0, 256 * kyogre.DI_SIZE
-			invoke sys.alloc
-			s_items = r0
+			addr_stack @s_items, frame.items_buf
+			t0 = 112
+			mem64[stack + frame.cap] = t0
+			t0 = 1
+			mem64[stack + frame.on_stack] = t0
 			s_cnt = 0
 
 			t0 = mem64[s_args + PDA_POS_PTR]
@@ -5971,6 +6079,31 @@ parse_float_data_stmt:
 			end
 
 			.pf_lp:
+			t0 = mem64[stack + frame.cap]
+			if s_cnt >=u t0 then
+				t0 <<= 1
+				if t0 <u 256 then
+					t0 = 256
+				end
+				mem64[stack + frame.cap] = t0
+				a0 = t0
+				a0 <<= 5
+				invoke sys.alloc
+				a1 = s_items
+				a2 = r0
+				s_items = r0
+				a3 = s_cnt
+				a3 <<= 5
+				while a3 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a2] = t0
+					a1 += 8
+					a2 += 8
+					a3 -= 8
+				end
+				t0 = 0
+				mem64[stack + frame.on_stack] = t0
+			end
 			s_neg = 0
 			t0 = mem64[s_args + PDA_POS_PTR]
 			t0 = mem64[t0]
@@ -6114,6 +6247,24 @@ parse_float_data_stmt:
 			a3 = mem64[s_args + PDA_FILE]
 			invoke expect_eol
 			invoke mark_org_blocked
+			t0 = mem64[stack + frame.on_stack]
+			if t0 ~= 0 then
+				a0 = s_cnt
+				a0 <<= 5
+				invoke sys.alloc
+				a1 = s_items
+				a2 = r0
+				s_items = r0
+				a3 = s_cnt
+				a3 <<= 5
+				while a3 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a2] = t0
+					a1 += 8
+					a2 += 8
+					a3 -= 8
+				end
+			end
 			a0 = kyogre.STMT_DATA
 			a1 = mem64[s_args + PDA_FILE]
 			a2 = mem64[s_args + PDA_LINE]

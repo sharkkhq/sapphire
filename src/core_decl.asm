@@ -770,7 +770,7 @@ probe_dir_variants:
 						cand = a1
 					end
 					a0 = cand
-					invoke sys.read_file
+					invoke sys.file_exists
 					if r0 ~= 0 then
 						r0 = cand
 						if idx <s 3 then
