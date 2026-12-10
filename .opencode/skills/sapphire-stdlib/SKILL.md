@@ -55,7 +55,7 @@ Every module in `std/` is **zero bytes on import**, **prefix-free**, and **expli
 - **Graphics, TUI, Executable Templates:**
 	- `std/gfx/{ppm,png,qoi,font5x7,icon,blit,boxdraw,geom,sdf,ttf,image,material,gltf,math3d,math3d_f64,mesh,spirv_emit,vk_rt,d3d12_rt}.asm`
 	- `std/tui/{ansi,term,vt}.asm` (`term.rgb_to_256` included)
-	- `std/elf64_exe.asm` (`wx`, `wx_data`, `wx3`), `std/macho64_exe.asm` (`hdr_minimal`, `hdr_libsystem`, `hdr_metal`, `hdr_metal_cocoa`), `std/pe64.asm`, `std/pe64_exe.asm`, `std/exe.asm`
+	- `std/elf64_exe.asm` (`wx`, `wx_data`, `wx3`), `std/macho64_exe.asm` (`hdr_minimal`, `hdr_libsystem`, `hdr_metal`, `hdr_metal_cocoa`), `std/pe64.asm`, `std/pe64_exe.asm`, `exe/exe.asm`
 
 ### Layer 2 — OS Interfaces, Unified Cross-OS Façades & GPU Runtimes
 - **Prefer unified zero-byte `alias` cross-OS façades** (auto-dispatch via `if_abi linux/darwin/win64`):

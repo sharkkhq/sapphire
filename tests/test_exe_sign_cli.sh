@@ -27,9 +27,9 @@ if_abi darwin_a64
 else
 	import "std/abi/linux.asm" as lsys
 end
-import "std/abi/exe.asm" as exe
-import "std/exe.asm" as exefmt
-import "std/exe_sign.asm" as exe_sign
+import "exe/abi/exe.asm" as exe
+import "exe/exe.asm" as exefmt
+import "exe/signer.asm" as exe_sign
 import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/fe25519.asm" as fe25519
@@ -358,9 +358,9 @@ done
 # (src/exe_sign_cli.asm is an include-unit relying on spine.asm's `pin state` and sapphire.asm's imports)
 cat > "$TMP/fmt_root.asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
-import "std/abi/exe.asm" as exe
-import "std/exe.asm" as exefmt
-import "std/exe_sign.asm" as exe_sign
+import "exe/abi/exe.asm" as exe
+import "exe/exe.asm" as exefmt
+import "exe/signer.asm" as exe_sign
 import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/fe25519.asm" as fe25519

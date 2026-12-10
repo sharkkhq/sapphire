@@ -2,7 +2,7 @@
 // Normative specification: sharkkhq/groudon docs/spec/11-exe-executable-format.md
 // Preserves whole-program --contracts, --no-simd, --prune, --map, and --defogger compatibility.
 
-// ---- EXE1 Wire Constants (mirrors std/abi/exe.asm) ----
+// ---- EXE1 Wire Constants (mirrors exe/abi/exe.asm) ----
 EXE_MAGIC         = 0x31455845
 EXE_ABI_V1        = 0x00010000
 EXE_PAGE_SHIFT    = 12

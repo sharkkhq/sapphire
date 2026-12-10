@@ -19,9 +19,9 @@ import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
 import "std/gpu/apple/msl.asm" as gpu_msl
 import "std/crypto/blake3.asm" as blake3
-import "std/abi/exe.asm" as exe
-import "std/exe.asm" as exefmt
-import "std/exe_sign.asm" as exe_sign
+import "exe/abi/exe.asm" as exe
+import "exe/exe.asm" as exefmt
+import "exe/signer.asm" as exe_sign
 import "std/hash/crc32c.asm" as crc
 import "std/crypto/fe25519.asm" as fe
 import "std/crypto/sha512.asm" as s512
