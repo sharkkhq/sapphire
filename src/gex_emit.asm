@@ -18,6 +18,7 @@ GEX_ARCH_X64      = 1
 GEX_ARCH_ARM64    = 2
 GEX_KIND_KERNEL   = 1
 GEX_KIND_USER     = 2
+GEX_KIND_LIB      = 3
 GEX_F_FIXED       = 1
 GEX_F_PIC         = 2
 
@@ -26,13 +27,35 @@ GEX_SEG_RO        = 2
 GEX_SEG_RO_REL    = 3
 GEX_SEG_RW        = 4
 
-// Raw u32 LE ascending extension tag order: ISA0 < DBG0 < REL0 < DEP0
+// Raw u32 LE ascending extension tag order: ISA0 < DBG0 < REL0 < SYM0 < DEP0
 GEX_TAG_ISA0      = 0x30415349
 GEX_TAG_DBG0      = 0x30474244
 GEX_TAG_REL0      = 0x304C4552
+GEX_TAG_SYM0      = gex.GEX_EXT_SYM0
 GEX_TAG_DEP0      = gex.GEX_EXT_DEP0
 
 GEX_REL0_MAX      = 65536
+
+// Internal SYM0 builder structs (arena-allocated during finalize_image)
+struct Sym0BuildExp
+	name:          u64
+	name_len:      u64
+	seg_kind:      u64
+	vaddr_rva:     u64
+	contract_hash: u64
+end
+assert Sym0BuildExp.SIZE == 40
+
+struct Sym0BuildImp
+	lib_id:        u64
+	lib_len:       u64
+	name:          u64
+	name_len:      u64
+	req_ver:       u64
+	slot_rva:      u64
+	contract_hash: u64
+end
+assert Sym0BuildImp.SIZE == 56
 
 // Internal DEP0 builder structs (arena-allocated during finalize_image)
 struct Dep0BuildInput
@@ -187,6 +210,34 @@ end
 
 contract build_dep0_payload
 	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _sym0_find_contract
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _sym0_contract_hash
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _sym0_resolve_lib_id
+	inputs    state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract build_sym0_payload
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
@@ -383,6 +434,15 @@ prepare_stmts:
 			// Validate image_base alignment if `org` was specified
 			t0 = mem64[state + kyogre.ST_HAS_ORG]
 			if t0 ~= 0 then
+				t1 = mem64[state + kyogre.ST_GEX_IS_LIB]
+				if t1 ~= 0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, .m_lib_pic
+					invoke sys.diag_err
+					r0 = 0
+					goto .pg_ret
+				end
 				t1 = mem64[state + kyogre.ST_ORG]
 				movi @a0, GEX_PAGE_SIZE - 1
 				t1 &= a0
@@ -401,6 +461,32 @@ prepare_stmts:
 				mem64[state + kyogre.ST_ORG] = t0
 				t0 = 1
 				mem64[gctx + GC_IS_PIC] = t0
+			end
+
+			// GEX_KIND_LIB requires a declared root module_version
+			t0 = mem64[state + kyogre.ST_GEX_IS_LIB]
+			if t0 ~= 0 then
+				t1 = mem64[state + kyogre.ST_MOD_LEN]
+				if t1 == 0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, .m_lib_ver
+					invoke sys.diag_err
+					r0 = 0
+					goto .pg_ret
+				end
+				a0 = 0
+				invoke core.mod_ptr
+				t0 = mem64[r0 + kyogre.MOD_FLAGS]
+				t0 &= kyogre.MODF_HAS_VER
+				if t0 == 0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, .m_lib_ver
+					invoke sys.diag_err
+					r0 = 0
+					goto .pg_ret
+				end
 			end
 
 			invoke core_emit.apply_exports
@@ -624,6 +710,8 @@ prepare_stmts:
 	end
 .m_gex_org_al: byte "GEX1 'org' image_base must be 4096-byte page-aligned", 0
 .m_gex_noreg:  byte "GEX1 requires at least one non-empty region to emit", 0
+.m_lib_pic:    byte "GEX_KIND_LIB requires PIC mode (remove 'org' directive)", 0
+.m_lib_ver:    byte "GEX_KIND_LIB requires a 'module_version <major>, <minor>, <patch>' declaration", 0
 
 align 4
 // record_pic_reloc(a0=cur_rva, a1=width, a2=stmt_idx, a3=Stmt*)
@@ -2345,6 +2433,66 @@ build_dep0_payload:
 				s_i += 1
 			end
 
+			// 3b. Collect dynamic library dependencies (import_lib -> DEP0_KIND_GEX_LIB)
+			s_cnt = mem64[state + kyogre.ST_LIB_IMP_LEN]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = core.LI_SIZE
+				t0 *= t1
+				s_ptr = mem64[state + kyogre.ST_LIB_IMPS]
+				s_ptr += t0
+
+				addr_stack @a0, frame.tmp_in
+				t0 = 0
+				t1 = 0
+				while t0 <u Dep0BuildInput.SIZE do
+					mem64[a0 + t0] = t1
+					t0 += 8
+				end
+
+				a0 = mem64[s_ptr + core.LI_LEN]
+				a0 += 5
+				invoke sys.alloc
+				s_buf = r0
+				t0 = 'l'
+				mem8[s_buf + 0] = t0
+				t0 = 'i'
+				mem8[s_buf + 1] = t0
+				t0 = 'b'
+				mem8[s_buf + 2] = t0
+				t0 = ':'
+				mem8[s_buf + 3] = t0
+				a1 = mem64[s_ptr + core.LI_ID]
+				a2 = mem64[s_ptr + core.LI_LEN]
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem8[a1 + t0]
+					a0 = t0
+					a0 += 4
+					mem8[s_buf + a0] = t1
+					t0 += 1
+				end
+				a0 = a2
+				a0 += 4
+				t0 = 0
+				mem8[s_buf + a0] = t0
+
+				mem64[stack + frame.tmp_in + Dep0BuildInput.path] = s_buf
+				mem64[stack + frame.tmp_in + Dep0BuildInput.path_len] = a0
+				t0 = gex.DEP0_KIND_GEX_LIB
+				mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
+				t0 = gex.DEP0_IN_F_SURVIVED_PRUNE
+				mem64[stack + frame.tmp_in + Dep0BuildInput.flags] = t0
+				t0 = mem64[s_ptr + core.LI_REQ_VER]
+				mem64[stack + frame.tmp_in + Dep0BuildInput.ver] = t0
+
+				addr_stack @a0, frame.bstate
+				addr_stack @a1, frame.tmp_in
+				invoke _dep0_add_input
+				s_i += 1
+			end
+
 			// 4. Sort inputs strictly ascending by canonical logical path
 			a0 = mem64[stack + frame.bstate + Dep0BuildState.items]
 			a1 = mem64[stack + frame.bstate + Dep0BuildState.count]
@@ -3009,14 +3157,840 @@ build_dep0_payload:
 		ret
 	end
 
+// ============================================================================
+// SYM0 Symbol Table & Contract Fingerprint Builder (Issue #95)
+// ============================================================================
+
+align 4
+// _sym0_find_contract(a0=mod_idx, a1=sym_name) -> r0=ContractDecl*_or_0
+_sym0_find_contract:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_mod @ abi.s0, s_name @ abi.s1, s_i @ abi.s2, s_cnt @ abi.s3, s_cur @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_mod = a0
+			s_name = a1
+			s_cnt = mem64[state + kyogre.ST_CONTRACT_LEN]
+			if s_name == 0 then
+				r0 = 0
+				goto .sfc_ret
+			end
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = kyogre.CT_SIZE
+				t0 *= t1
+				s_cur = mem64[state + kyogre.ST_CONTRACTS]
+				s_cur += t0
+				t0 = mem64[s_cur + kyogre.CT_MOD]
+				if t0 == s_mod then
+					a0 = mem64[s_cur + kyogre.CT_NAME]
+					a1 = s_name
+					invoke sys.streq
+					if r0 ~= 0 then
+						r0 = s_cur
+						goto .sfc_ret
+					end
+				end
+				s_i += 1
+			end
+			r0 = 0
+			.sfc_ret:
+		end
+		ret
+	end
+
+align 4
+// _sym0_contract_hash(a0=ContractDecl*_or_0) -> r0=u64 (BLAKE3-64 over canonical ABI+contract tuple)
+_sym0_contract_hash:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_ct @ abi.s0
+		frame save abi.lr, abi.s0, locals(tuple: u8[88], out8: u8[8]), align 16
+			s_ct = a0
+			addr_stack @a1, frame.tuple
+			t0 = 0
+			t1 = 0
+			while t0 <u 88 do
+				mem64[a1 + t0] = t1
+				t0 += 8
+			end
+			// Domain tag "SYM0CTV1" + target ST_ABI
+			movi @t0, 0x31565443304d5953
+			mem64[a1 + 0] = t0
+			t0 = mem64[state + kyogre.ST_ABI]
+			mem64[a1 + 8] = t0
+			if s_ct ~= 0 then
+				t0 = 1
+				mem64[a1 + 16] = t0
+				t0 = mem64[s_ct + kyogre.CT_IN_MASK]
+				mem64[a1 + 24] = t0
+				t0 = mem64[s_ct + kyogre.CT_IN_VEC]
+				mem64[a1 + 32] = t0
+				t0 = mem64[s_ct + kyogre.CT_OUT_MASK]
+				mem64[a1 + 40] = t0
+				t0 = mem64[s_ct + kyogre.CT_OUT_VEC]
+				mem64[a1 + 48] = t0
+				t0 = mem64[s_ct + kyogre.CT_CLOB_MASK]
+				mem64[a1 + 56] = t0
+				t0 = mem64[s_ct + kyogre.CT_CLOB_VEC]
+				mem64[a1 + 64] = t0
+				// Mask off stack_max presence and abstract callback marker so library & consumer signatures match identically
+				t0 = mem64[s_ct + kyogre.CT_FLAGS]
+				movi @t1, ~(kyogre.CT_FLG_HAS_SMAX | kyogre.CT_FLG_CALLBACK)
+				t0 &= t1
+				mem64[a1 + 72] = t0
+				t0 = mem64[s_ct + kyogre.CT_STACK_NET]
+				mem64[a1 + 80] = t0
+			end
+			addr_stack @a0, frame.tuple
+			a1 = 88
+			addr_stack @a2, frame.out8
+			a3 = 8
+			invoke blake3.hash
+			r0 = mem64[stack + frame.out8]
+		end
+		ret
+	end
+
+align 4
+// _sym0_resolve_lib_id() -> (r0=ptr, r1=len)
+_sym0_resolve_lib_id:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_p @ abi.s0, s_base @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			s_p = mem64[state + kyogre.ST_GEX_LIB_ID]
+			if s_p ~= 0 then
+				a0 = s_p
+				invoke sys.strlen
+				r1 := r0
+				r0 = s_p
+				goto .srl_ret
+			end
+			t0 = mem64[state + kyogre.ST_MOD_LEN]
+			if t0 == 0 then
+				r0 = 0
+				r1 = 0
+				goto .srl_ret
+			end
+			a0 = 0
+			invoke core.mod_ptr
+			s_p = mem64[r0 + kyogre.MOD_PATH]
+			if s_p == 0 then
+				r0 = 0
+				r1 = 0
+				goto .srl_ret
+			end
+			// Basename after last '/'
+			s_base = s_p
+			a0 = s_p
+			t0 = mem8[a0]
+			while t0 ~= 0 do
+				if t0 == '/' then
+					s_base = a0
+					s_base += 1
+				end
+				a0 += 1
+				t0 = mem8[a0]
+			end
+			a0 = s_base
+			invoke sys.strlen
+			// Strip trailing ".asm" (case-insensitive) if len > 4
+			if r0 >u 4 then
+				t0 = s_base
+				t0 += r0
+				t0 -= 4
+				t1 = mem8[t0 + 0]
+				if t1 == '.' then
+					t1 = mem8[t0 + 1]
+					t1 |= 0x20
+					if t1 == 'a' then
+						t1 = mem8[t0 + 2]
+						t1 |= 0x20
+						if t1 == 's' then
+							t1 = mem8[t0 + 3]
+							t1 |= 0x20
+							if t1 == 'm' then
+								r0 -= 4
+							end
+						end
+					end
+				end
+			end
+			r1 := r0
+			r0 = s_base
+			.srl_ret:
+		end
+		ret
+	end
+
+align 4
+// build_sym0_payload(a0=gctx, a1=seg_va_ptr, a2=seg_msz_ptr, a3=seg_fsz_ptr, a4=img_base) -> (r0=sym0_buf_or_0, r1=sym0_len)
+build_sym0_payload:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_gctx @ abi.s0, s_i @ abi.s1, s_cnt @ abi.s2, s_ptr @ abi.s3, s_buf @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_va: u64, seg_msz: u64, seg_fsz: u64, img_base: u64, is_lib: u64, lib_ptr: u64, lib_len: u64, lib_ver: u64, exp_buf: u64, exp_cnt: u64, imp_buf: u64, imp_cnt: u64, str_len: u64, exp_off: u64, imp_off: u64, str_off: u64, total_sz: u64, cur_str: u64, sym_p: u64, rva_v: u64, seg_k: u64, j_idx: u64, ct_p: u64), align 16
+			s_gctx = a0
+			mem64[stack + frame.seg_va] = a1
+			mem64[stack + frame.seg_msz] = a2
+			mem64[stack + frame.seg_fsz] = a3
+			mem64[stack + frame.img_base] = a4
+
+			t0 = mem64[state + kyogre.ST_GEX_IS_LIB]
+			mem64[stack + frame.is_lib] = t0
+			t1 = mem64[state + kyogre.ST_LIB_SLOT_LEN]
+			if t0 == 0 then
+				if t1 == 0 then
+					r0 = 0
+					r1 = 0
+					goto .bs0_ret
+				end
+			end
+
+			t0 = 0
+			mem64[stack + frame.lib_ptr] = t0
+			mem64[stack + frame.lib_len] = t0
+			mem64[stack + frame.lib_ver] = t0
+			mem64[stack + frame.exp_buf] = t0
+			mem64[stack + frame.exp_cnt] = t0
+			mem64[stack + frame.imp_buf] = t0
+			mem64[stack + frame.imp_cnt] = t0
+			mem64[stack + frame.str_len] = t0
+
+			// 1. Collect library identity, version, and validated Sym0Export entries (when GEX_KIND_LIB)
+			t0 = mem64[stack + frame.is_lib]
+			if t0 ~= 0 then
+				invoke _sym0_resolve_lib_id
+				if r0 == 0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, .m_s0_libid
+					invoke sys.diag_err
+					r0 = 0
+					r1 = 0
+					goto .bs0_ret
+				end
+				if r1 == 0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, .m_s0_libid
+					invoke sys.diag_err
+					r0 = 0
+					r1 = 0
+					goto .bs0_ret
+				end
+				movi @t0, 65535
+				if r1 >u t0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, .m_s0_libid
+					invoke sys.diag_err
+					r0 = 0
+					r1 = 0
+					goto .bs0_ret
+				end
+				mem64[stack + frame.lib_ptr] = r0
+				mem64[stack + frame.lib_len] = r1
+				mem64[stack + frame.str_len] = r1
+
+				a0 = 0
+				invoke core.mod_ptr
+				t0 = mem64[r0 + kyogre.MOD_FLAGS]
+				t0 >>= 16
+				mem64[stack + frame.lib_ver] = t0
+
+				s_cnt = mem64[state + kyogre.ST_EXPORT_LEN]
+				if s_cnt >u 0 then
+					a0 = s_cnt
+					t1 = Sym0BuildExp.SIZE
+					a0 *= t1
+					invoke sys.alloc
+					mem64[stack + frame.exp_buf] = r0
+
+					s_i = 0
+					while s_i <u s_cnt do
+						t0 = s_i
+						t1 = kyogre.ED_SIZE
+						t0 *= t1
+						s_ptr = mem64[state + kyogre.ST_EXPORTS]
+						s_ptr += t0
+
+						// Deduplicate repeated export declarations of the same symbol name
+						t0 = 0
+						mem64[stack + frame.j_idx] = t0
+						a4 = 0
+						t1 = mem64[stack + frame.exp_cnt]
+						while t0 <u t1 do
+							a0 = t0
+							a1 = Sym0BuildExp.SIZE
+							a0 *= a1
+							a1 = mem64[stack + frame.exp_buf]
+							a0 += a1
+							a0 = mem64[a0 + Sym0BuildExp.name]
+							a1 = mem64[s_ptr + kyogre.ED_NAME]
+							invoke sys.streq
+							if r0 ~= 0 then
+								a4 = 1
+								break
+							end
+							t0 = mem64[stack + frame.j_idx]
+							t0 += 1
+							mem64[stack + frame.j_idx] = t0
+							t1 = mem64[stack + frame.exp_cnt]
+						end
+						if a4 ~= 0 then
+							s_i += 1
+							continue
+						end
+
+						a0 = mem64[s_ptr + kyogre.ED_MOD]
+						a1 = mem64[s_ptr + kyogre.ED_NAME]
+						invoke core.find_ordinary_sym
+						if r0 <s 0 then
+							a0 = mem64[s_ptr + kyogre.ED_FILE]
+							a1 = mem64[s_ptr + kyogre.ED_LINE]
+							addr.near @a2, .m_s0_exp_undef
+							invoke sys.diag_err
+							r0 = 0
+							r1 = 0
+							goto .bs0_ret
+						end
+						a0 := r0
+						invoke core.resolve_alias_sym
+						if r0 <s 0 then
+							a0 = mem64[s_ptr + kyogre.ED_FILE]
+							a1 = mem64[s_ptr + kyogre.ED_LINE]
+							addr.near @a2, .m_s0_exp_undef
+							invoke sys.diag_err
+							r0 = 0
+							r1 = 0
+							goto .bs0_ret
+						end
+						a0 := r0
+						invoke core.sym_ptr
+						mem64[stack + frame.sym_p] = r0
+						t0 = mem64[r0 + kyogre.SM_ADDR_DEF]
+						if t0 == 0 then
+							a0 = mem64[s_ptr + kyogre.ED_FILE]
+							a1 = mem64[s_ptr + kyogre.ED_LINE]
+							addr.near @a2, .m_s0_exp_undef
+							invoke sys.diag_err
+							r0 = 0
+							r1 = 0
+							goto .bs0_ret
+						end
+
+						t0 = mem64[r0 + kyogre.SM_ADDR]
+						t1 = mem64[stack + frame.img_base]
+						t0 -= t1
+						mem64[stack + frame.rva_v] = t0
+
+						// Verify vaddr_rva lies strictly inside SEG_RX or SEG_RO
+						t1 = 0
+						mem64[stack + frame.seg_k] = t1
+						a0 = 0
+						a1 = mem64[s_gctx + GC_SEG_CNT]
+						while a0 <u a1 do
+							a2 = s_gctx
+							a2 += GC_SEG_KIND
+							a2 = mem64[a2 + a0 * 8]
+							if a2 == GEX_SEG_RX then
+								goto .bs0_chk_eb
+							end
+							if a2 == GEX_SEG_RO then
+								.bs0_chk_eb:
+								a3 = mem64[stack + frame.seg_va]
+								a3 = mem64[a3 + a0 * 8]
+								if t0 >=u a3 then
+									a4 = mem64[stack + frame.seg_msz]
+									a4 = mem64[a4 + a0 * 8]
+									t1 = mem64[stack + frame.seg_fsz]
+									t1 = mem64[t1 + a0 * 8]
+									if t1 <u a4 then
+										a4 = t1
+									end
+									a4 += a3
+									if t0 <u a4 then
+										mem64[stack + frame.seg_k] = a2
+										break
+									end
+								end
+							end
+							a0 += 1
+						end
+						t0 = mem64[stack + frame.seg_k]
+						if t0 == 0 then
+							a0 = mem64[s_ptr + kyogre.ED_FILE]
+							a1 = mem64[s_ptr + kyogre.ED_LINE]
+							addr.near @a2, .m_s0_exp_seg
+							invoke sys.diag_err
+							r0 = 0
+							r1 = 0
+							goto .bs0_ret
+						end
+
+						// Resolve contract and compute 64-bit fingerprint
+						a0 = mem64[s_ptr + kyogre.ED_MOD]
+						a1 = mem64[s_ptr + kyogre.ED_NAME]
+						invoke _sym0_find_contract
+						if r0 == 0 then
+							t0 = mem64[stack + frame.sym_p]
+							a0 = mem64[t0 + kyogre.SM_MOD]
+							a1 = mem64[t0 + kyogre.SM_NAME]
+							invoke _sym0_find_contract
+						end
+						a0 := r0
+						invoke _sym0_contract_hash
+						mem64[stack + frame.ct_p] = r0
+
+						a0 = mem64[s_ptr + kyogre.ED_NAME]
+						invoke sys.strlen
+						if r0 == 0 then
+							a0 = mem64[s_ptr + kyogre.ED_FILE]
+							a1 = mem64[s_ptr + kyogre.ED_LINE]
+							addr.near @a2, .m_s0_exp_undef
+							invoke sys.diag_err
+							r0 = 0
+							r1 = 0
+							goto .bs0_ret
+						end
+						movi @t0, 65535
+						if r0 >u t0 then
+							a0 = mem64[s_ptr + kyogre.ED_FILE]
+							a1 = mem64[s_ptr + kyogre.ED_LINE]
+							addr.near @a2, .m_s0_exp_undef
+							invoke sys.diag_err
+							r0 = 0
+							r1 = 0
+							goto .bs0_ret
+						end
+
+						t0 = mem64[stack + frame.exp_cnt]
+						t1 = Sym0BuildExp.SIZE
+						a1 = t0
+						a1 *= t1
+						a2 = mem64[stack + frame.exp_buf]
+						a1 += a2
+						t1 = mem64[s_ptr + kyogre.ED_NAME]
+						mem64[a1 + Sym0BuildExp.name] = t1
+						mem64[a1 + Sym0BuildExp.name_len] = r0
+						t1 = mem64[stack + frame.seg_k]
+						mem64[a1 + Sym0BuildExp.seg_kind] = t1
+						t1 = mem64[stack + frame.rva_v]
+						mem64[a1 + Sym0BuildExp.vaddr_rva] = t1
+						t1 = mem64[stack + frame.ct_p]
+						mem64[a1 + Sym0BuildExp.contract_hash] = t1
+
+						t0 += 1
+						mem64[stack + frame.exp_cnt] = t0
+						t1 = mem64[stack + frame.str_len]
+						t1 += r0
+						mem64[stack + frame.str_len] = t1
+						s_i += 1
+					end
+				end
+			end
+
+			// 2. Collect validated Sym0Import entries (when ST_LIB_SLOT_LEN > 0)
+			s_cnt = mem64[state + kyogre.ST_LIB_SLOT_LEN]
+			if s_cnt >u 0 then
+				a0 = s_cnt
+				t1 = Sym0BuildImp.SIZE
+				a0 *= t1
+				invoke sys.alloc
+				mem64[stack + frame.imp_buf] = r0
+
+				s_i = 0
+				while s_i <u s_cnt do
+					t0 = s_i
+					t0 <<= 6
+					s_ptr = mem64[state + kyogre.ST_LIB_SLOTS]
+					s_ptr += t0
+
+					a0 = mem64[s_ptr + core.LS_SLOT_SID]
+					invoke core.sym_ptr
+					mem64[stack + frame.sym_p] = r0
+					t0 = mem64[r0 + kyogre.SM_ADDR_DEF]
+					if t0 == 0 then
+						t1 = mem64[state + kyogre.ST_GC_ENABLED]
+						if t1 ~= 0 then
+							s_i += 1
+							continue
+						end
+						a0 = mem64[s_ptr + core.LS_FILE]
+						a1 = mem64[s_ptr + core.LS_LINE]
+						addr.near @a2, .m_s0_slot_undef
+						invoke sys.diag_err
+						r0 = 0
+						r1 = 0
+						goto .bs0_ret
+					end
+
+					t0 = mem64[r0 + kyogre.SM_ADDR]
+					t1 = mem64[stack + frame.img_base]
+					t0 -= t1
+					mem64[stack + frame.rva_v] = t0
+
+					// Verify 8-byte alignment and [slot_rva, slot_rva + 8) inside SEG_RO_REL
+					t1 = t0
+					t1 &= 7
+					if t1 ~= 0 then
+						a0 = mem64[s_ptr + core.LS_FILE]
+						a1 = mem64[s_ptr + core.LS_LINE]
+						addr.near @a2, .m_s0_slot_seg
+						invoke sys.diag_err
+						r0 = 0
+						r1 = 0
+						goto .bs0_ret
+					end
+					t1 = 0
+					mem64[stack + frame.seg_k] = t1
+					a0 = 0
+					a1 = mem64[s_gctx + GC_SEG_CNT]
+					while a0 <u a1 do
+						a2 = s_gctx
+						a2 += GC_SEG_KIND
+						a2 = mem64[a2 + a0 * 8]
+						if a2 == GEX_SEG_RO_REL then
+							a3 = mem64[stack + frame.seg_va]
+							a3 = mem64[a3 + a0 * 8]
+							if t0 >=u a3 then
+								a4 = mem64[stack + frame.seg_msz]
+								a4 = mem64[a4 + a0 * 8]
+								a4 += a3
+								t1 = t0
+								t1 += 8
+								if t1 <=u a4 then
+									mem64[stack + frame.seg_k] = a2
+									break
+								end
+							end
+						end
+						a0 += 1
+					end
+					t0 = mem64[stack + frame.seg_k]
+					if t0 == 0 then
+						a0 = mem64[s_ptr + core.LS_FILE]
+						a1 = mem64[s_ptr + core.LS_LINE]
+						addr.near @a2, .m_s0_slot_seg
+						invoke sys.diag_err
+						r0 = 0
+						r1 = 0
+						goto .bs0_ret
+					end
+
+					// Resolve declared contract (explicit contract=<name> or default slot_label)
+					a1 = mem64[s_ptr + core.LS_CT_NAME]
+					if a1 ~= 0 then
+						a0 = mem64[s_ptr + core.LS_MOD]
+						invoke _sym0_find_contract
+						if r0 == 0 then
+							a0 = mem64[s_ptr + core.LS_FILE]
+							a1 = mem64[s_ptr + core.LS_LINE]
+							addr.near @a2, .m_s0_bad_ct
+							invoke sys.diag_err
+							r0 = 0
+							r1 = 0
+							goto .bs0_ret
+						end
+					else
+						t0 = mem64[stack + frame.sym_p]
+						a0 = mem64[s_ptr + core.LS_MOD]
+						a1 = mem64[t0 + kyogre.SM_NAME]
+						invoke _sym0_find_contract
+					end
+					a0 := r0
+					invoke _sym0_contract_hash
+					mem64[stack + frame.ct_p] = r0
+
+					t0 = mem64[s_ptr + core.LS_LIB_IDX]
+					t1 = core.LI_SIZE
+					t0 *= t1
+					a2 = mem64[state + kyogre.ST_LIB_IMPS]
+					a2 += t0
+
+					t0 = mem64[stack + frame.imp_cnt]
+					t1 = Sym0BuildImp.SIZE
+					a1 = t0
+					a1 *= t1
+					a3 = mem64[stack + frame.imp_buf]
+					a1 += a3
+
+					t1 = mem64[a2 + core.LI_ID]
+					mem64[a1 + Sym0BuildImp.lib_id] = t1
+					a3 = mem64[a2 + core.LI_LEN]
+					mem64[a1 + Sym0BuildImp.lib_len] = a3
+					t1 = mem64[s_ptr + core.LS_SYM_NAME]
+					mem64[a1 + Sym0BuildImp.name] = t1
+					a4 = mem64[s_ptr + core.LS_SYM_LEN]
+					mem64[a1 + Sym0BuildImp.name_len] = a4
+					t1 = mem64[a2 + core.LI_REQ_VER]
+					mem64[a1 + Sym0BuildImp.req_ver] = t1
+					t1 = mem64[stack + frame.rva_v]
+					mem64[a1 + Sym0BuildImp.slot_rva] = t1
+					t1 = mem64[stack + frame.ct_p]
+					mem64[a1 + Sym0BuildImp.contract_hash] = t1
+
+					t0 += 1
+					mem64[stack + frame.imp_cnt] = t0
+					t1 = mem64[stack + frame.str_len]
+					t1 += a3
+					t1 += a4
+					mem64[stack + frame.str_len] = t1
+					s_i += 1
+				end
+			end
+
+			t0 = mem64[stack + frame.is_lib]
+			t1 = mem64[stack + frame.imp_cnt]
+			if t0 == 0 then
+				if t1 == 0 then
+					r0 = 0
+					r1 = 0
+					goto .bs0_ret
+				end
+			end
+
+			// 3. Compute 8-byte-aligned SYM0 section offsets and total byte size
+			movi @t0, gex.Sym0Header.SIZE
+			s_cnt = mem64[stack + frame.exp_cnt]
+			if s_cnt ~= 0 then
+				mem64[stack + frame.exp_off] = t0
+				t1 = s_cnt
+				t1 <<= 4
+				a0 = s_cnt
+				a0 <<= 3
+				t1 += a0                            // exp_cnt * 24
+				t0 += t1
+			else
+				t1 = 0
+				mem64[stack + frame.exp_off] = t1
+			end
+			s_cnt = mem64[stack + frame.imp_cnt]
+			if s_cnt ~= 0 then
+				mem64[stack + frame.imp_off] = t0
+				t1 = s_cnt
+				t1 <<= 5
+				a0 = s_cnt
+				a0 <<= 3
+				t1 += a0                            // imp_cnt * 40
+				t0 += t1
+			else
+				t1 = 0
+				mem64[stack + frame.imp_off] = t1
+			end
+			t1 = mem64[stack + frame.str_len]
+			if t1 ~= 0 then
+				mem64[stack + frame.str_off] = t0
+				t0 += t1
+			else
+				t1 = 0
+				mem64[stack + frame.str_off] = t1
+			end
+			movi @t1, gex.GEX_CAP_SYM0
+			if t0 >u t1 then
+				a0 = 0
+				a1 = 0
+				addr.near @a2, .m_s0_cap
+				invoke sys.diag_err
+				r0 = 0
+				r1 = 0
+				goto .bs0_ret
+			end
+			mem64[stack + frame.total_sz] = t0
+
+			// 4. Allocate zero-initialized SYM0 buffer
+			a0 = t0
+			invoke sys.alloc
+			s_buf = r0
+			a1 = mem64[stack + frame.total_sz]
+			t0 = 0
+			t1 = 0
+			while t0 <u a1 do
+				mem8[s_buf + t0] = t1
+				t0 += 1
+			end
+
+			// 5. Populate Sym0Header (48 bytes)
+			t0 = gex.SYM0_VERSION
+			mem16[s_buf + gex.Sym0Header.version] = t0:32
+			t0 = 0
+			mem64[stack + frame.cur_str] = t0
+			t1 = mem64[stack + frame.lib_len]
+			if t1 ~= 0 then
+				mem32[s_buf + gex.Sym0Header.lib_id_off] = t0:32
+				mem16[s_buf + gex.Sym0Header.lib_id_len] = t1:32
+				a0 = mem64[stack + frame.str_off]
+				a0 += s_buf
+				a1 = mem64[stack + frame.lib_ptr]
+				a2 = 0
+				while a2 <u t1 do
+					a3 = mem8[a1 + a2]
+					mem8[a0 + a2] = a3
+					a2 += 1
+				end
+				mem64[stack + frame.cur_str] = t1
+			end
+			// Write lib_ver (8B at offset +0x0C) as 4 u16s for strict natural alignment
+			t0 = mem64[stack + frame.lib_ver]
+			mem16[s_buf + gex.Sym0Header.lib_ver + 0] = t0:32
+			t0 >>= 16
+			mem16[s_buf + gex.Sym0Header.lib_ver + 2] = t0:32
+			t0 >>= 16
+			mem16[s_buf + gex.Sym0Header.lib_ver + 4] = t0:32
+			t0 = 0
+			mem16[s_buf + gex.Sym0Header.lib_ver + 6] = t0:32
+
+			t0 = mem64[stack + frame.exp_cnt]
+			mem32[s_buf + gex.Sym0Header.export_count] = t0:32
+			t0 = mem64[stack + frame.imp_cnt]
+			mem32[s_buf + gex.Sym0Header.import_count] = t0:32
+			t0 = mem64[stack + frame.exp_off]
+			mem32[s_buf + gex.Sym0Header.exports_off] = t0:32
+			t0 = mem64[stack + frame.imp_off]
+			mem32[s_buf + gex.Sym0Header.imports_off] = t0:32
+			t0 = mem64[stack + frame.str_off]
+			mem32[s_buf + gex.Sym0Header.strings_off] = t0:32
+			t0 = mem64[stack + frame.str_len]
+			mem32[s_buf + gex.Sym0Header.strings_len] = t0:32
+
+			// 6. Emit Sym0Export[] + export name strings
+			s_cnt = mem64[stack + frame.exp_cnt]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = Sym0BuildExp.SIZE
+				t0 *= t1
+				s_ptr = mem64[stack + frame.exp_buf]
+				s_ptr += t0
+
+				a0 = s_i
+				a0 <<= 4
+				a1 = s_i
+				a1 <<= 3
+				a0 += a1
+				t0 = mem64[stack + frame.exp_off]
+				a0 += t0
+				a0 += s_buf
+
+				a1 = mem64[stack + frame.cur_str]
+				a2 = mem64[s_ptr + Sym0BuildExp.name_len]
+				mem32[a0 + gex.Sym0Export.name_off] = a1:32
+				mem16[a0 + gex.Sym0Export.name_len] = a2:32
+				t0 = mem64[s_ptr + Sym0BuildExp.seg_kind]
+				mem8[a0 + gex.Sym0Export.seg_kind] = t0
+				t0 = 0
+				mem8[a0 + gex.Sym0Export._pad] = t0
+				t0 = mem64[s_ptr + Sym0BuildExp.vaddr_rva]
+				mem64[a0 + gex.Sym0Export.vaddr_rva] = t0
+				t0 = mem64[s_ptr + Sym0BuildExp.contract_hash]
+				mem64[a0 + gex.Sym0Export.contract_hash] = t0
+
+				a3 = mem64[stack + frame.str_off]
+				a3 += a1
+				a3 += s_buf
+				a4 = mem64[s_ptr + Sym0BuildExp.name]
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem8[a4 + t0]
+					mem8[a3 + t0] = t1
+					t0 += 1
+				end
+				a1 += a2
+				mem64[stack + frame.cur_str] = a1
+				s_i += 1
+			end
+
+			// 7. Emit Sym0Import[] + (lib_id, sym_name) strings
+			s_cnt = mem64[stack + frame.imp_cnt]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = Sym0BuildImp.SIZE
+				t0 *= t1
+				s_ptr = mem64[stack + frame.imp_buf]
+				s_ptr += t0
+
+				a0 = s_i
+				a0 <<= 5
+				a1 = s_i
+				a1 <<= 3
+				a0 += a1
+				t0 = mem64[stack + frame.imp_off]
+				a0 += t0
+				a0 += s_buf
+
+				// Copy lib_id string
+				a1 = mem64[stack + frame.cur_str]
+				a2 = mem64[s_ptr + Sym0BuildImp.lib_len]
+				mem32[a0 + gex.Sym0Import.lib_off] = a1:32
+				mem16[a0 + gex.Sym0Import.lib_len] = a2:32
+				a3 = mem64[stack + frame.str_off]
+				a3 += a1
+				a3 += s_buf
+				a4 = mem64[s_ptr + Sym0BuildImp.lib_id]
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem8[a4 + t0]
+					mem8[a3 + t0] = t1
+					t0 += 1
+				end
+				a1 += a2
+
+				// Copy symbol name string
+				a2 = mem64[s_ptr + Sym0BuildImp.name_len]
+				mem32[a0 + gex.Sym0Import.name_off] = a1:32
+				mem16[a0 + gex.Sym0Import.name_len] = a2:32
+				a3 = mem64[stack + frame.str_off]
+				a3 += a1
+				a3 += s_buf
+				a4 = mem64[s_ptr + Sym0BuildImp.name]
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem8[a4 + t0]
+					mem8[a3 + t0] = t1
+					t0 += 1
+				end
+				a1 += a2
+				mem64[stack + frame.cur_str] = a1
+
+				t0 = 0
+				mem32[a0 + gex.Sym0Import._pad] = t0:32
+				t0 = mem64[s_ptr + Sym0BuildImp.req_ver]
+				mem64[a0 + gex.Sym0Import.req_ver] = t0
+				t0 = mem64[s_ptr + Sym0BuildImp.slot_rva]
+				mem64[a0 + gex.Sym0Import.slot_rva] = t0
+				t0 = mem64[s_ptr + Sym0BuildImp.contract_hash]
+				mem64[a0 + gex.Sym0Import.contract_hash] = t0
+				s_i += 1
+			end
+
+			r0 = s_buf
+			r1 = mem64[stack + frame.total_sz]
+			.bs0_ret:
+		end
+		ret
+	end
+.m_s0_libid:      byte "GEX_KIND_LIB requires a valid non-empty library_id", 0
+.m_s0_exp_undef:  byte "GEX_KIND_LIB 'export' symbol is undefined or not placed", 0
+.m_s0_exp_seg:    byte "GEX_KIND_LIB 'export' symbol must reside in SEG_RX or SEG_RO (exports in SEG_RW or SEG_RO_REL are forbidden)", 0
+.m_s0_slot_undef: byte "'import_sym' slot label was not placed in an emitted relro region", 0
+.m_s0_slot_seg:   byte "'import_sym' slot must be 8-byte aligned inside a SEG_RO_REL (relro) segment", 0
+.m_s0_bad_ct:     byte "unknown contract name referenced in 'import_sym'", 0
+.m_s0_cap:        byte "GEX1 SYM0 payload exceeds 1 MiB maximum size cap", 0
+
 align 4
 // finalize_image()
 finalize_image:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let gctx @ abi.s0, old_buf @ abi.s1, old_len @ abi.s2, new_buf @ abi.s3, cur_fo @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_va: u64[4], seg_msz: u64[4], seg_fo: u64[4], seg_fsz: u64[4], seg_cnt: u64, img_base: u64, img_span: u64, entry_rva: u64, isa_mask: u64, ext_cnt: u64, ext_tags: u64[8], ext_fo: u64[8], ext_sz: u64[8], dbg_id: u8[32], seg_end_fo: u64, total_va: u64, dbg_name: u64, dbg_nlen: u64, idx: u64, dep0_buf: u64, dep0_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_va: u64[4], seg_msz: u64[4], seg_fo: u64[4], seg_fsz: u64[4], seg_cnt: u64, img_base: u64, img_span: u64, entry_rva: u64, isa_mask: u64, ext_cnt: u64, ext_tags: u64[8], ext_fo: u64[8], ext_sz: u64[8], dbg_id: u8[32], seg_end_fo: u64, total_va: u64, dbg_name: u64, dbg_nlen: u64, idx: u64, dep0_buf: u64, dep0_len: u64, sym0_buf: u64, sym0_len: u64), align 16
 			gctx = mem64[state + kyogre.ST_GEX_CTX]
 			if gctx == 0 then
 				goto .fg_ret
@@ -3148,63 +4122,69 @@ finalize_image:
 			end
 			mem64[stack + frame.seg_end_fo] = cur_fo
 
-			// 2. Resolve entry point (_start) inside SEG_RX
-			a0 = 0
-			addr.near @a1, .kn_start
-			invoke core.find_ordinary_sym
-			if r0 <s 0 then
+			// 2. Resolve entry point (_start) inside SEG_RX (GEX_KIND_LIB uses entry_rva = 0)
+			t0 = mem64[state + kyogre.ST_GEX_IS_LIB]
+			if t0 ~= 0 then
+				t0 = 0
+				mem64[stack + frame.entry_rva] = t0
+			else
 				a0 = 0
-				a1 = 0
-				addr.near @a2, .m_gex_noent
-				invoke sys.diag_err
-				goto .fg_ret
-			end
-			a0 := r0
-			invoke core.sym_ptr
-			t0 = mem64[r0 + kyogre.SM_ADDR_DEF]
-			if t0 == 0 then
-				a0 = 0
-				a1 = 0
-				addr.near @a2, .m_gex_noent
-				invoke sys.diag_err
-				goto .fg_ret
-			end
-			a2 = mem64[r0 + kyogre.SM_ADDR]
-			t1 = mem64[stack + frame.img_base]
-			a2 -= t1
-			mem64[stack + frame.entry_rva] = a2
-
-			a1 = 0
-			t0 = 0
-			while a1 <u 8 do
-				a0 = mem64[stack + frame.seg_cnt]
-				if a1 >=u a0 then
-					break
+				addr.near @a1, .kn_start
+				invoke core.find_ordinary_sym
+				if r0 <s 0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, .m_gex_noent
+					invoke sys.diag_err
+					goto .fg_ret
 				end
-				a0 = gctx
-				a0 += GC_SEG_KIND
-				t1 = mem64[a0 + a1 * 8]
-				if t1 == GEX_SEG_RX then
-					addr_stack @a0, frame.seg_va
-					a0 = mem64[a0 + a1 * 8]
-					addr_stack @a3, frame.seg_fsz
-					a3 = mem64[a3 + a1 * 8]
-					a3 += a0
-					if a2 >=u a0 then
-						if a2 <u a3 then
-							t0 = 1
-							break
+				a0 := r0
+				invoke core.sym_ptr
+				t0 = mem64[r0 + kyogre.SM_ADDR_DEF]
+				if t0 == 0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, .m_gex_noent
+					invoke sys.diag_err
+					goto .fg_ret
+				end
+				a2 = mem64[r0 + kyogre.SM_ADDR]
+				t1 = mem64[stack + frame.img_base]
+				a2 -= t1
+				mem64[stack + frame.entry_rva] = a2
+
+				a1 = 0
+				t0 = 0
+				while a1 <u 8 do
+					a0 = mem64[stack + frame.seg_cnt]
+					if a1 >=u a0 then
+						break
+					end
+					a0 = gctx
+					a0 += GC_SEG_KIND
+					t1 = mem64[a0 + a1 * 8]
+					if t1 == GEX_SEG_RX then
+						addr_stack @a0, frame.seg_va
+						a0 = mem64[a0 + a1 * 8]
+						addr_stack @a3, frame.seg_fsz
+						a3 = mem64[a3 + a1 * 8]
+						a3 += a0
+						if a2 >=u a0 then
+							if a2 <u a3 then
+								t0 = 1
+								break
+							end
 						end
 					end
+					a1 += 1
 				end
-				a1 += 1
-			end
-			if t0 == 0 then
-				a0 = 0
-				a1 = 0
-				addr.near @a2, .m_gex_ent_rx
-				invoke sys.diag_err
-				goto .fg_ret
+				if t0 == 0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, .m_gex_ent_rx
+					invoke sys.diag_err
+					goto .fg_ret
+				end
 			end
 
 			// 3. Translate surviving RG_REQS into GEX ISA0 required_mask
@@ -3280,6 +4260,20 @@ finalize_image:
 				mem64[stack + frame.dbg_nlen] = a2
 			end
 
+			// Build unmapped SYM0 payload (when GEX_KIND_LIB or ST_LIB_SLOT_LEN > 0)
+			a0 = gctx
+			addr_stack @a1, frame.seg_va
+			addr_stack @a2, frame.seg_msz
+			addr_stack @a3, frame.seg_fsz
+			a4 = mem64[stack + frame.img_base]
+			invoke build_sym0_payload
+			mem64[stack + frame.sym0_buf] = r0
+			mem64[stack + frame.sym0_len] = r1
+			t0 = mem64[state + kyogre.ST_ERR_COUNT]
+			if t0 ~= 0 then
+				goto .fg_ret
+			end
+
 			// Build unmapped DEP0 provenance payload (and optional --embed-source GRD1 capsule)
 			a0 = gctx
 			a1 = mem64[stack + frame.isa_mask]
@@ -3287,7 +4281,7 @@ finalize_image:
 			mem64[stack + frame.dep0_buf] = r0
 			mem64[stack + frame.dep0_len] = r1
 
-			// 4. Plan extension table in ascending raw u32 LE order: ISA0 < DBG0 < REL0 < DEP0
+			// 4. Plan extension table in ascending raw u32 LE order: ISA0 < DBG0 < REL0 < SYM0 < DEP0
 			a1 = 0
 			a2 = mem64[stack + frame.isa_mask]
 			if a2 ~= 0 then
@@ -3326,6 +4320,21 @@ finalize_image:
 				addr_stack @a0, frame.ext_fo
 				mem64[a0 + a1 * 8] = cur_fo
 				t0 <<= 3
+				addr_stack @a0, frame.ext_sz
+				mem64[a0 + a1 * 8] = t0
+				cur_fo += t0
+				a1 += 1
+			end
+
+			t0 = mem64[stack + frame.sym0_len]
+			if t0 ~= 0 then
+				cur_fo += 7
+				cur_fo &= ~7
+				movi @t1, GEX_TAG_SYM0
+				addr_stack @a0, frame.ext_tags
+				mem64[a0 + a1 * 8] = t1
+				addr_stack @a0, frame.ext_fo
+				mem64[a0 + a1 * 8] = cur_fo
 				addr_stack @a0, frame.ext_sz
 				mem64[a0 + a1 * 8] = t0
 				cur_fo += t0
@@ -3498,15 +4507,27 @@ finalize_image:
 								t1 += 1
 							end
 						else
-							movi @t0, GEX_TAG_DEP0
+							movi @t0, GEX_TAG_SYM0
 							if a2 == t0 then
-								a0 = mem64[stack + frame.dep0_buf]
-								t0 = mem64[stack + frame.dep0_len]
+								a0 = mem64[stack + frame.sym0_buf]
+								t0 = mem64[stack + frame.sym0_len]
 								t1 = 0
 								while t1 <u t0 do
 									a2 = mem8[a0 + t1]
 									mem8[a3 + t1] = a2
 									t1 += 1
+								end
+							else
+								movi @t0, GEX_TAG_DEP0
+								if a2 == t0 then
+									a0 = mem64[stack + frame.dep0_buf]
+									t0 = mem64[stack + frame.dep0_len]
+									t1 = 0
+									while t1 <u t0 do
+										a2 = mem8[a0 + t1]
+										mem8[a3 + t1] = a2
+										t1 += 1
+									end
 								end
 							end
 						end
@@ -3525,13 +4546,19 @@ finalize_image:
 				t1 = GEX_ARCH_X64
 			end
 			mem8[new_buf + 4] = t1
-			t0 = mem64[gctx + GC_IS_PIC]
+			t0 = mem64[state + kyogre.ST_GEX_IS_LIB]
 			if t0 ~= 0 then
-				t1 = GEX_KIND_USER
+				t1 = GEX_KIND_LIB
 				a0:32 = GEX_F_PIC
 			else
-				t1 = GEX_KIND_KERNEL
-				a0:32 = GEX_F_FIXED
+				t0 = mem64[gctx + GC_IS_PIC]
+				if t0 ~= 0 then
+					t1 = GEX_KIND_USER
+					a0:32 = GEX_F_PIC
+				else
+					t1 = GEX_KIND_KERNEL
+					a0:32 = GEX_F_FIXED
+				end
 			end
 			mem8[new_buf + 5] = t1
 			t0 = GEX_PAGE_SHIFT

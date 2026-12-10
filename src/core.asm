@@ -135,6 +135,45 @@ PC_KW_TOK     = PftCtx.kw_tok
 PC_KW_TEXT    = PftCtx.kw_text
 PC_SIZE       = PftCtx.SIZE
 
+// Dynamic GEX library import & slot records (stored in ST_LIB_IMPS / ST_LIB_SLOTS)
+struct LibImp
+	mod_idx: u64
+	lib_id:  u64
+	lib_len: u64
+	alias:   u64
+	req_ver: u64
+	line:    u64
+end
+assert LibImp.SIZE == 48
+LI_MOD     = LibImp.mod_idx
+LI_ID      = LibImp.lib_id
+LI_LEN     = LibImp.lib_len
+LI_ALIAS   = LibImp.alias
+LI_REQ_VER = LibImp.req_ver
+LI_LINE    = LibImp.line
+LI_SIZE    = LibImp.SIZE
+
+struct LibSlot
+	lib_idx:       u64
+	sym_name:      u64
+	sym_len:       u64
+	slot_sid:      u64
+	contract_name: u64
+	mod_idx:       u64
+	file:          u64
+	line:          u64
+end
+assert LibSlot.SIZE == 64
+LS_LIB_IDX  = LibSlot.lib_idx
+LS_SYM_NAME = LibSlot.sym_name
+LS_SYM_LEN  = LibSlot.sym_len
+LS_SLOT_SID = LibSlot.slot_sid
+LS_CT_NAME  = LibSlot.contract_name
+LS_MOD      = LibSlot.mod_idx
+LS_FILE     = LibSlot.file
+LS_LINE     = LibSlot.line
+LS_SIZE     = LibSlot.SIZE
+
 // ============================================================================
 // Portable Contracts (54/54 in src/core.asm)
 // ============================================================================
@@ -781,6 +820,10 @@ _d_alias:    byte "alias", 0
 _d_dll_imp:  byte "dll_import", 0
 _d_pin:      byte "pin", 0
 _d_mod_ver:  byte "module_version", 0
+_d_gex_kind: byte "gex_kind", 0
+_d_lib_id:   byte "library_id", 0
+_d_imp_lib:  byte "import_lib", 0
+_d_imp_sym:  byte "import_sym", 0
 align 8
 _core_dir_tbl:
 	qword _d_bits - _core_dir_tbl, _d_org - _core_dir_tbl, _d_byte - _core_dir_tbl, _d_cstr - _core_dir_tbl, _d_word - _core_dir_tbl, _d_dword - _core_dir_tbl
@@ -788,7 +831,8 @@ _core_dir_tbl:
 	qword _d_import - _core_dir_tbl, _d_region - _core_dir_tbl, _d_emit - _core_dir_tbl
 	qword _d_struct - _core_dir_tbl, _d_enum - _core_dir_tbl, _d_assert - _core_dir_tbl, _d_contract - _core_dir_tbl, _d_frame - _core_dir_tbl, _d_shader - _core_dir_tbl
 	qword _d_if_arch - _core_dir_tbl, _d_eif_arch - _core_dir_tbl, _d_if_abi - _core_dir_tbl, _d_eif_abi - _core_dir_tbl, _d_if_gpu - _core_dir_tbl, _d_eif_gpu - _core_dir_tbl, _d_if_const - _core_dir_tbl, _d_eif_const - _core_dir_tbl
-	qword _d_export - _core_dir_tbl, _d_extern - _core_dir_tbl, _d_alias - _core_dir_tbl, _d_dll_imp - _core_dir_tbl, _d_pin - _core_dir_tbl, _d_mod_ver - _core_dir_tbl, 0
+	qword _d_export - _core_dir_tbl, _d_extern - _core_dir_tbl, _d_alias - _core_dir_tbl, _d_dll_imp - _core_dir_tbl, _d_pin - _core_dir_tbl, _d_mod_ver - _core_dir_tbl
+	qword _d_gex_kind - _core_dir_tbl, _d_lib_id - _core_dir_tbl, _d_imp_lib - _core_dir_tbl, _d_imp_sym - _core_dir_tbl, 0
 
 align 4
 // is_reserved(name) -> 1/0
@@ -3834,7 +3878,7 @@ dir_layout:
 		ret
 	end
 
-// dir_inc_imp(ctx, mode: 0=include, 1=import, 2=module_version)
+// dir_inc_imp(ctx, mode: 0=include, 1=import, 2=module_version, 3=gex_kind, 4=library_id, 5=import_lib, 6=import_sym)
 dir_inc_imp:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -3969,6 +4013,694 @@ dir_inc_imp:
 				end
 				goto .pii_ret
 			end
+
+			// mode == 3: gex_kind lib[, "<library_id>"]
+			// mode == 4: library_id "<library_id>"
+			if s_imp == 3 then
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+				t0 = mem64[state + kyogre.ST_OUT_FMT]
+				if t0 ~= kyogre.FMT_GEX then
+					addr.near @a2, _m_gex_dir_fmt
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_CUR_REG]
+				if t0 >=s 0 then
+					addr.near @a2, _m_gex_in_reg
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_gk_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_IDENT then
+					addr.near @a2, _m_gk_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[r0 + kyogre.TK_TEXT]
+				addr.near @a1, _kw_lib
+				invoke sys.strcaseeq
+				if r0 == 0 then
+					addr.near @a2, _m_gk_syn
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+				t1 = 1
+				mem64[state + kyogre.ST_GEX_IS_LIB] = t1
+
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 <s t1 then
+					a0 = mem64[s_ctx + PC_TOKS]
+					a1 = t0
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + kyogre.TK_KIND]
+					if t0 == kyogre.TOK_COMMA then
+						t0 = mem64[s_ctx + PC_POS]
+						t0 += 1
+						mem64[s_ctx + PC_POS] = t0
+						goto .pii_parse_lib_id
+					end
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = mem64[s_ctx + PC_NTOKS]
+				a2 = s_ctx
+				a2 += PC_POS
+				a3 = mem64[s_ctx + PC_FILE]
+				invoke expect_eol
+				goto .pii_ret
+			end
+			if s_imp == 4 then
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+				t0 = mem64[state + kyogre.ST_OUT_FMT]
+				if t0 ~= kyogre.FMT_GEX then
+					addr.near @a2, _m_gex_dir_fmt
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_CUR_REG]
+				if t0 >=s 0 then
+					addr.near @a2, _m_gex_in_reg
+					goto .pii_err_skip
+				end
+				t1 = 1
+				mem64[state + kyogre.ST_GEX_IS_LIB] = t1
+				.pii_parse_lib_id:
+				t0 = mem64[s_ctx + PC_POS]
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_lib_id_bad
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_STRING then
+					addr.near @a2, _m_lib_id_bad
+					goto .pii_err_skip
+				end
+				s_rel = mem64[r0 + kyogre.TK_TEXT]
+				t1 = mem64[r0 + kyogre.TK_LO]
+				if t1 == 0 then
+					addr.near @a2, _m_lib_id_bad
+					goto .pii_err_skip
+				end
+				movi @a0, 65535
+				if t1 >u a0 then
+					addr.near @a2, _m_lib_id_bad
+					goto .pii_err_skip
+				end
+				a0 = 0
+				while a0 <u t1 do
+					a1 = mem8[s_rel + a0]
+					if a1 == 0 then
+						addr.near @a2, _m_lib_id_bad
+						goto .pii_err_skip
+					end
+					a0 += 1
+				end
+				mem64[state + kyogre.ST_GEX_LIB_ID] = s_rel
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = mem64[s_ctx + PC_NTOKS]
+				a2 = s_ctx
+				a2 += PC_POS
+				a3 = mem64[s_ctx + PC_FILE]
+				invoke expect_eol
+				goto .pii_ret
+			end
+
+			// mode == 5: import_lib "<library_id>" as <alias> require ^<major>.<minor>[.<patch>]
+			if s_imp == 5 then
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+				t0 = mem64[state + kyogre.ST_OUT_FMT]
+				if t0 ~= kyogre.FMT_GEX then
+					addr.near @a2, _m_gex_dir_fmt
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_CUR_REG]
+				if t0 >=s 0 then
+					addr.near @a2, _m_gex_in_reg
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_il_id
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_STRING then
+					addr.near @a2, _m_il_id
+					goto .pii_err_skip
+				end
+				s_rel = mem64[r0 + kyogre.TK_TEXT]
+				t1 = mem64[r0 + kyogre.TK_LO]
+				if t1 == 0 then
+					addr.near @a2, _m_il_id
+					goto .pii_err_skip
+				end
+				movi @a0, 65535
+				if t1 >u a0 then
+					addr.near @a2, _m_il_id
+					goto .pii_err_skip
+				end
+				a0 = 0
+				while a0 <u t1 do
+					a1 = mem8[s_rel + a0]
+					if a1 == 0 then
+						addr.near @a2, _m_il_id
+						goto .pii_err_skip
+					end
+					a0 += 1
+				end
+				mem64[stack + frame.mv_vals] = t1
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+
+				// Expect 'as'
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_il_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_IDENT then
+					addr.near @a2, _m_il_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[r0 + kyogre.TK_TEXT]
+				addr.near @a1, _kw_as
+				invoke sys.strcaseeq
+				if r0 == 0 then
+					addr.near @a2, _m_il_syn
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+
+				// Expect <alias>
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_il_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_IDENT then
+					addr.near @a2, _m_il_syn
+					goto .pii_err_skip
+				end
+				s_alias = mem64[r0 + kyogre.TK_TEXT]
+				a0 = s_alias
+				invoke is_reserved
+				if r0 ~= 0 then
+					addr.near @a2, _m_res_name
+					goto .pii_err_skip
+				end
+				// Reject duplicate import_lib alias in current module
+				s_once = 0
+				t1 = mem64[state + kyogre.ST_LIB_IMP_LEN]
+				while s_once <u t1 do
+					a0 = s_once
+					t0 = LI_SIZE
+					a0 *= t0
+					t0 = mem64[state + kyogre.ST_LIB_IMPS]
+					a0 += t0
+					t0 = mem64[a0 + LI_MOD]
+					a1 = mem64[s_ctx + PC_MID]
+					if t0 == a1 then
+						a0 = mem64[a0 + LI_ALIAS]
+						a1 = s_alias
+						invoke sys.streq
+						if r0 ~= 0 then
+							addr.near @a2, _m_il_dup
+							goto .pii_err_skip
+						end
+					end
+					s_once += 1
+					t1 = mem64[state + kyogre.ST_LIB_IMP_LEN]
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+
+				// Expect 'require'
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_il_req
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_IDENT then
+					addr.near @a2, _m_il_req
+					goto .pii_err_skip
+				end
+				a0 = mem64[r0 + kyogre.TK_TEXT]
+				addr.near @a1, _kw_require
+				invoke sys.strcaseeq
+				if r0 == 0 then
+					addr.near @a2, _m_il_req
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+				goto .pii_parse_caret
+			end
+
+			// mode == 6: import_sym <slot_label> = <alias>.<symbol_name>[, contract=<contract_sym>]
+			if s_imp == 6 then
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+				t0 = mem64[state + kyogre.ST_OUT_FMT]
+				if t0 ~= kyogre.FMT_GEX then
+					addr.near @a2, _m_gex_dir_fmt
+					goto .pii_err_skip
+				end
+				// Strict Anti-ELF Guardrail: must be placed inside a relro (SEG_RO_REL) region
+				a0 = mem64[s_ctx + PC_CUR_REG]
+				if a0 <s 0 then
+					addr.near @a2, _m_is_relro
+					goto .pii_err_skip
+				end
+				invoke reg_ptr
+				t0 = mem64[r0 + kyogre.RG_ATTRS]
+				t1 = t0
+				t1 &= kyogre.REG_ATTR_RELRO
+				if t1 ~= 0 then
+					movi @a1, kyogre.REG_ATTR_EXEC | kyogre.REG_ATTR_WRITE | kyogre.REG_ATTR_NOBITS
+					t1 = t0
+					t1 &= a1
+					if t1 ~= 0 then
+						addr.near @a2, _m_is_relro
+						goto .pii_err_skip
+					end
+				else
+					movi @a1, kyogre.REG_ATTR_EXEC | kyogre.REG_ATTR_WRITE | kyogre.REG_ATTR_NOBITS | kyogre.REG_ATTR_ALLOC
+					t1 = t0
+					t1 &= a1
+					if t1 ~= 0 then
+						addr.near @a2, _m_is_relro
+						goto .pii_err_skip
+					end
+					s_rel = mem64[r0 + kyogre.RG_NAME]
+					t0 = mem8[s_rel]
+					if t0 == '.' then
+						s_rel += 1
+					end
+					a0 = s_rel
+					addr.near @a1, _kw_relro
+					invoke sys.strcaseeq
+					if r0 == 0 then
+						a0 = s_rel
+						addr.near @a1, _kw_ro_rel
+						invoke sys.strcaseeq
+					end
+					if r0 == 0 then
+						addr.near @a2, _m_is_relro
+						goto .pii_err_skip
+					end
+				end
+
+				// Parse <slot_label>
+				t0 = mem64[s_ctx + PC_POS]
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_IDENT then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				s_rel = mem64[r0 + kyogre.TK_TEXT]
+				a0 = s_rel
+				invoke is_reserved
+				if r0 ~= 0 then
+					addr.near @a2, _m_res_name
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_MID]
+				a1 = s_rel
+				invoke find_ordinary_sym
+				if r0 >=s 0 then
+					addr.near @a2, _m_dup_name
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+
+				// Expect '='
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_EQ then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+
+				// Parse <alias> and look up in ST_LIB_IMPS
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_IDENT then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				s_alias = mem64[r0 + kyogre.TK_TEXT]
+				t0 = -1
+				mem64[stack + frame.mv_vals] = t0
+				s_once = 0
+				t1 = mem64[state + kyogre.ST_LIB_IMP_LEN]
+				while s_once <u t1 do
+					a0 = s_once
+					t0 = LI_SIZE
+					a0 *= t0
+					t0 = mem64[state + kyogre.ST_LIB_IMPS]
+					a0 += t0
+					t0 = mem64[a0 + LI_MOD]
+					a1 = mem64[s_ctx + PC_MID]
+					if t0 == a1 then
+						a0 = mem64[a0 + LI_ALIAS]
+						a1 = s_alias
+						invoke sys.streq
+						if r0 ~= 0 then
+							mem64[stack + frame.mv_vals] = s_once
+							break
+						end
+					end
+					s_once += 1
+					t1 = mem64[state + kyogre.ST_LIB_IMP_LEN]
+				end
+				t0 = mem64[stack + frame.mv_vals]
+				if t0 <s 0 then
+					addr.near @a2, _m_is_alias
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+
+				// Expect '.'
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_DOT then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+
+				// Parse <symbol_name>
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				if t0 ~= kyogre.TOK_IDENT then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				a0 = mem64[r0 + kyogre.TK_TEXT]
+				mem64[stack + frame.mv_vals + 8] = a0
+				invoke sys.strlen
+				if r0 == 0 then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				movi @t0, 65535
+				if r0 >u t0 then
+					addr.near @a2, _m_is_syn
+					goto .pii_err_skip
+				end
+				mem64[stack + frame.mv_vals + 16] = r0
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+
+				// Optional `, contract=<contract_sym>`
+				s_alias = 0
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 <s t1 then
+					a0 = mem64[s_ctx + PC_TOKS]
+					a1 = t0
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + kyogre.TK_KIND]
+					if t0 == kyogre.TOK_COMMA then
+						t0 = mem64[s_ctx + PC_POS]
+						t0 += 1
+						mem64[s_ctx + PC_POS] = t0
+						t1 = mem64[s_ctx + PC_NTOKS]
+						if t0 >=s t1 then
+							addr.near @a2, _m_is_syn
+							goto .pii_err_skip
+						end
+						a0 = mem64[s_ctx + PC_TOKS]
+						a1 = t0
+						invoke lexer.tok_ptr
+						t0 = mem64[r0 + kyogre.TK_KIND]
+						if t0 ~= kyogre.TOK_IDENT then
+							addr.near @a2, _m_is_syn
+							goto .pii_err_skip
+						end
+						a0 = mem64[r0 + kyogre.TK_TEXT]
+						addr.near @a1, _kw_contract
+						invoke sys.strcaseeq
+						if r0 == 0 then
+							addr.near @a2, _m_is_syn
+							goto .pii_err_skip
+						end
+						t0 = mem64[s_ctx + PC_POS]
+						t0 += 1
+						mem64[s_ctx + PC_POS] = t0
+						t1 = mem64[s_ctx + PC_NTOKS]
+						if t0 >=s t1 then
+							addr.near @a2, _m_is_syn
+							goto .pii_err_skip
+						end
+						a0 = mem64[s_ctx + PC_TOKS]
+						a1 = t0
+						invoke lexer.tok_ptr
+						t0 = mem64[r0 + kyogre.TK_KIND]
+						if t0 ~= kyogre.TOK_EQ then
+							addr.near @a2, _m_is_syn
+							goto .pii_err_skip
+						end
+						t0 = mem64[s_ctx + PC_POS]
+						t0 += 1
+						mem64[s_ctx + PC_POS] = t0
+						t1 = mem64[s_ctx + PC_NTOKS]
+						if t0 >=s t1 then
+							addr.near @a2, _m_is_syn
+							goto .pii_err_skip
+						end
+						a0 = mem64[s_ctx + PC_TOKS]
+						a1 = t0
+						invoke lexer.tok_ptr
+						t0 = mem64[r0 + kyogre.TK_KIND]
+						if t0 ~= kyogre.TOK_IDENT then
+							addr.near @a2, _m_is_syn
+							goto .pii_err_skip
+						end
+						s_alias = mem64[r0 + kyogre.TK_TEXT]
+						t0 = mem64[s_ctx + PC_POS]
+						t0 += 1
+						mem64[s_ctx + PC_POS] = t0
+					end
+				end
+
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = mem64[s_ctx + PC_NTOKS]
+				a2 = s_ctx
+				a2 += PC_POS
+				a3 = mem64[s_ctx + PC_FILE]
+				invoke expect_eol
+
+				// Emit 8-byte align + slot label + zero-initialized qword 0 into active SEG_RO_REL region
+				t0 = mem64[s_ctx + PC_KW_TOK]
+				t0 = mem64[t0 + kyogre.TK_LINE]
+				mem64[stack + frame.req_line] = t0
+				invoke mark_org_blocked
+
+				a0 = kyogre.STMT_ALIGN
+				a1 = mem64[s_ctx + PC_FILE]
+				a2 = mem64[stack + frame.req_line]
+				a3 = mem64[s_ctx + PC_MID]
+				a4 = mem64[s_ctx + PC_SCOPE]
+				a5 = mem64[s_ctx + PC_BITS]
+				invoke add_stmt
+				t0 = 8
+				mem64[r0 + kyogre.SN_ARG1] = t0
+				t0 = 0
+				mem64[r0 + kyogre.SN_ARG2] = t0
+
+				a0 = kyogre.SYM_LABEL
+				a1 = s_rel
+				a2 = mem64[s_ctx + PC_MID]
+				a3 = -1
+				a4 = mem64[s_ctx + PC_FILE]
+				a5 = mem64[stack + frame.req_line]
+				invoke add_sym
+				s_once = r0
+				mem64[s_ctx + PC_SCOPE] = s_once
+				mem64[s_ctx + PC_PREV_LBL] = s_once
+
+				a0 = kyogre.STMT_LABEL
+				a1 = mem64[s_ctx + PC_FILE]
+				a2 = mem64[stack + frame.req_line]
+				a3 = mem64[s_ctx + PC_MID]
+				a4 = s_once
+				a5 = mem64[s_ctx + PC_BITS]
+				invoke add_stmt
+				mem64[r0 + kyogre.SN_ARG1] = s_once
+
+				a0 = kyogre.EX_SIZE
+				invoke sys.alloc
+				s_rel = r0
+				t0 = 0
+				t1 = 0
+				while t0 <u kyogre.EX_SIZE do
+					mem64[s_rel + t0] = t1
+					t0 += 8
+				end
+				t0 = kyogre.EXPR_INT
+				mem64[s_rel + kyogre.EX_KIND] = t0
+				t0 = mem64[stack + frame.req_line]
+				mem64[s_rel + kyogre.EX_LINE] = t0
+				t0 = mem64[s_ctx + PC_FILE]
+				mem64[s_rel + kyogre.EX_FILE] = t0
+
+				a0 = kyogre.DI_SIZE
+				invoke sys.alloc
+				t0 = 0
+				mem64[r0 + kyogre.DI_KIND] = t0
+				mem64[r0 + kyogre.DI_LEN] = t0
+				t0 = mem64[stack + frame.req_line]
+				mem64[r0 + kyogre.DI_LINE] = t0
+				mem64[r0 + kyogre.DI_PTR] = s_rel
+				s_rel = r0
+
+				a0 = kyogre.STMT_DATA
+				a1 = mem64[s_ctx + PC_FILE]
+				a2 = mem64[stack + frame.req_line]
+				a3 = mem64[s_ctx + PC_MID]
+				a4 = s_once
+				a5 = 64
+				invoke add_stmt
+				t0 = 8
+				mem64[r0 + kyogre.SN_ARG1] = t0
+				mem64[r0 + kyogre.SN_ARG2] = s_rel
+				t0 = 1
+				mem64[r0 + kyogre.SN_ARG3] = t0
+
+				// Record LibSlot entry in ST_LIB_SLOTS
+				t0 = mem64[state + kyogre.ST_LIB_SLOT_LEN]
+				t1 = mem64[state + kyogre.ST_LIB_SLOT_CAP]
+				if t0 >=u t1 then
+					if t1 == 0 then
+						t1 = 16
+					else
+						t1 <<= 1
+					end
+					mem64[state + kyogre.ST_LIB_SLOT_CAP] = t1
+					a0 = t1
+					a0 <<= 6
+					invoke sys.alloc
+					a1 = mem64[state + kyogre.ST_LIB_SLOTS]
+					a2 = mem64[state + kyogre.ST_LIB_SLOT_LEN]
+					a2 <<= 6
+					t0 = 0
+					while t0 <u a2 do
+						t1 = mem64[a1 + t0]
+						mem64[r0 + t0] = t1
+						t0 += 8
+					end
+					mem64[state + kyogre.ST_LIB_SLOTS] = r0
+				end
+				t0 = mem64[state + kyogre.ST_LIB_SLOT_LEN]
+				t1 = t0
+				t1 <<= 6
+				a0 = mem64[state + kyogre.ST_LIB_SLOTS]
+				a0 += t1
+				t1 = mem64[stack + frame.mv_vals]
+				mem64[a0 + LS_LIB_IDX] = t1
+				t1 = mem64[stack + frame.mv_vals + 8]
+				mem64[a0 + LS_SYM_NAME] = t1
+				t1 = mem64[stack + frame.mv_vals + 16]
+				mem64[a0 + LS_SYM_LEN] = t1
+				mem64[a0 + LS_SLOT_SID] = s_once
+				mem64[a0 + LS_CT_NAME] = s_alias
+				t1 = mem64[s_ctx + PC_MID]
+				mem64[a0 + LS_MOD] = t1
+				t1 = mem64[s_ctx + PC_FILE]
+				mem64[a0 + LS_FILE] = t1
+				t1 = mem64[stack + frame.req_line]
+				mem64[a0 + LS_LINE] = t1
+				t0 += 1
+				mem64[state + kyogre.ST_LIB_SLOT_LEN] = t0
+				goto .pii_ret
+			end
 			if s_imp ~= 0 then
 				s_once = 1
 				t0 = mem64[s_ctx + PC_CUR_REG]
@@ -4079,6 +4811,7 @@ dir_inc_imp:
 							t0 = mem64[s_ctx + PC_POS]
 							t0 += 1
 							mem64[s_ctx + PC_POS] = t0
+							.pii_parse_caret:
 							t0 = 0
 							mem64[stack + frame.req_ver] = t0
 							mem64[stack + frame.req_ver + 8] = t0
@@ -4260,6 +4993,69 @@ dir_inc_imp:
 									t0 += 1
 									mem64[s_ctx + PC_POS] = t0
 								end
+							end
+							if s_imp == 5 then
+								a0 = mem64[s_ctx + PC_TOKS]
+								a1 = mem64[s_ctx + PC_NTOKS]
+								a2 = s_ctx
+								a2 += PC_POS
+								a3 = mem64[s_ctx + PC_FILE]
+								invoke expect_eol
+
+								// Grow ST_LIB_IMPS if needed (LI_SIZE = 48)
+								t0 = mem64[state + kyogre.ST_LIB_IMP_LEN]
+								t1 = mem64[state + kyogre.ST_LIB_IMP_CAP]
+								if t0 >=u t1 then
+									if t1 == 0 then
+										t1 = 16
+									else
+										t1 <<= 1
+									end
+									mem64[state + kyogre.ST_LIB_IMP_CAP] = t1
+									a0 = t1
+									a1 = LI_SIZE
+									a0 *= a1
+									invoke sys.alloc
+									a1 = mem64[state + kyogre.ST_LIB_IMPS]
+									a2 = mem64[state + kyogre.ST_LIB_IMP_LEN]
+									t1 = LI_SIZE
+									a2 *= t1
+									t0 = 0
+									while t0 <u a2 do
+										t1 = mem64[a1 + t0]
+										mem64[r0 + t0] = t1
+										t0 += 8
+									end
+									mem64[state + kyogre.ST_LIB_IMPS] = r0
+								end
+
+								t0 = mem64[state + kyogre.ST_LIB_IMP_LEN]
+								t1 = t0
+								a0 = LI_SIZE
+								t1 *= a0
+								a0 = mem64[state + kyogre.ST_LIB_IMPS]
+								a0 += t1
+								t1 = mem64[s_ctx + PC_MID]
+								mem64[a0 + LI_MOD] = t1
+								mem64[a0 + LI_ID] = s_rel
+								t1 = mem64[stack + frame.mv_vals]
+								mem64[a0 + LI_LEN] = t1
+								mem64[a0 + LI_ALIAS] = s_alias
+								// Pack wire SemVer u64: major | (minor << 16) | (patch << 32)
+								a1 = mem64[stack + frame.req_ver]
+								t1 = mem64[stack + frame.req_ver + 8]
+								t1 <<= 16
+								a1 |= t1
+								t1 = mem64[stack + frame.req_ver + 16]
+								t1 <<= 32
+								a1 |= t1
+								mem64[a0 + LI_REQ_VER] = a1
+								t1 = mem64[s_ctx + PC_KW_TOK]
+								t1 = mem64[t1 + kyogre.TK_LINE]
+								mem64[a0 + LI_LINE] = t1
+								t0 += 1
+								mem64[state + kyogre.ST_LIB_IMP_LEN] = t0
+								goto .pii_ret
 							end
 							t0 = 1
 							mem64[stack + frame.has_req] = t0
@@ -5885,6 +6681,42 @@ parse_file_tokens:
 				goto .pft_loop
 			end
 			a0 = s_txt
+			addr.near @a1, _kw_gex_kind
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = s_ctx
+				a1 = 3
+				invoke dir_inc_imp
+				goto .pft_loop
+			end
+			a0 = s_txt
+			addr.near @a1, _kw_lib_id
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = s_ctx
+				a1 = 4
+				invoke dir_inc_imp
+				goto .pft_loop
+			end
+			a0 = s_txt
+			addr.near @a1, _kw_imp_lib
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = s_ctx
+				a1 = 5
+				invoke dir_inc_imp
+				goto .pft_loop
+			end
+			a0 = s_txt
+			addr.near @a1, _kw_imp_sym
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = s_ctx
+				a1 = 6
+				invoke dir_inc_imp
+				goto .pft_loop
+			end
+			a0 = s_txt
 			addr.near @a1, _kw_include
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -6901,6 +7733,13 @@ _kw_reserve:    byte "reserve", 0
 _kw_include:    byte "include", 0
 _kw_import:     byte "import", 0
 _kw_mod_ver:    byte "module_version", 0
+_kw_gex_kind:   byte "gex_kind", 0
+_kw_lib_id:     byte "library_id", 0
+_kw_imp_lib:    byte "import_lib", 0
+_kw_imp_sym:    byte "import_sym", 0
+_kw_lib:        byte "lib", 0
+_kw_relro:      byte "relro", 0
+_kw_ro_rel:     byte "ro_rel", 0
 _kw_require:    byte "require", 0
 _kw_region:     byte "region", 0
 _kw_emit:       byte "emit", 0
@@ -6960,6 +7799,17 @@ _m_req_caret:   byte "expected '^<major>.<minor>[.<patch>]' after 'require' in '
 _m_req_ver:     byte "invalid version in 'import ... require' (expected ^<major>.<minor>[.<patch>] with components in 0..65535)", 0
 _m_req_pat:     byte "expected patch version integer (0..65535) after '.' in 'import ... require'", 0
 _m_req_rng:     byte "version component out of u16 range [0, 65535] in 'import ... require'", 0
+_m_gex_dir_fmt: byte "'gex_kind'/'library_id'/'import_lib'/'import_sym' requires '--emit gex' or '--emit gex-lib'", 0
+_m_gex_in_reg:  byte "'gex_kind'/'library_id'/'import_lib' is not allowed inside a 'region' block", 0
+_m_gk_syn:      byte "expected 'gex_kind lib[, \"<library_id>\"]'", 0
+_m_lib_id_bad:  byte "library_id must be a non-empty string with no embedded NUL bytes", 0
+_m_il_id:       byte "'import_lib' requires a non-empty library_id string with no embedded NUL bytes", 0
+_m_il_syn:      byte "expected 'import_lib \"<library_id>\" as <alias> require ^<major>.<minor>[.<patch>]'", 0
+_m_il_dup:      byte "duplicate 'import_lib' alias in module", 0
+_m_il_req:      byte "'import_lib' requires 'require ^<major>.<minor>[.<patch>]'", 0
+_m_is_relro:    byte "'import_sym' is only allowed inside a 'relro' region (SEG_RO_REL)", 0
+_m_is_syn:      byte "expected 'import_sym <slot_label> = <alias>.<symbol>[, contract=<name>]'", 0
+_m_is_alias:    byte "unknown library alias in 'import_sym' (declare with 'import_lib' first)", 0
 _m_reg_nest:    byte "nested 'region' blocks are not allowed", 0
 _m_reg_name:    byte "expected valid region name after 'region'", 0
 _m_reg_reopen:  byte "cannot reopen region after it has already been emitted", 0
