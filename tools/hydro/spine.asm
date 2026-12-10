@@ -43,7 +43,6 @@ end
     word 1                      // e_phnum
     word 0, 0, 0
 
-assert ehdr == 0x400000
 assert $ - ehdr == elf.Elf64Ehdr.SIZE
 
 phdr:
@@ -65,35 +64,6 @@ _start:
 if_abi darwin_a64
     mov x19, x0
     mov x20, x1
-
-    // Mirror __TEXT to fixed org (0x200000000) for read-only qword pointer tables under MH_PIE
-    movz x0, 0x2, lsl 32
-    movz x1, (hydro.file_end - ehdr) & 0xffff
-    movk x1, ((hydro.file_end - ehdr) >> 16) & 0xffff, lsl 16
-    mov x2, dsys.PROT_READ | dsys.PROT_WRITE
-    mov x3, dsys.MAP_PRIVATE | dsys.MAP_FIXED | dsys.MAP_ANON
-    mov x4, -1
-    mov x5, 0
-    mov x16, dsys.SYS_MMAP
-    svc 0x80
-    b.cs .oom
-
-    adrp x9, ehdr
-    mov x10, x0
-    movz x11, (hydro.file_end - ehdr) & 0xffff
-    movk x11, ((hydro.file_end - ehdr) >> 16) & 0xffff, lsl 16
-.hdar_cpy:
-    ldr x12, [x9], 8
-    str x12, [x10], 8
-    subs x11, x11, 8
-    b.gt .hdar_cpy
-
-    movz x0, 0x2, lsl 32
-    movz x1, (hydro.file_end - ehdr) & 0xffff
-    movk x1, ((hydro.file_end - ehdr) >> 16) & 0xffff, lsl 16
-    mov x2, dsys.PROT_READ
-    mov x16, dsys.SYS_MPROTECT
-    svc 0x80
 
     mov x0, 0
     mov x1, defs.ARENA_SLAB_INIT
