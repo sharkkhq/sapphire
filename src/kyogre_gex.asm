@@ -11,7 +11,7 @@ import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
 import "std/gpu/apple/msl.asm" as gpu_msl
 import "std/crypto/blake3.asm" as blake3
-import "std/abi/gex.asm" as gex_abi
+import "std/abi/gex.asm" as gex
 import "std/compress/lz4.asm" as lz4
 
 region text, exec, align=16

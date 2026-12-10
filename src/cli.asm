@@ -10,12 +10,14 @@ VERB_EXPAND       = 16
 VERB_HELP         = 32
 VERB_VERSION      = 64
 VERB_STD_MANIFEST = 128
+VERB_SIGN         = 256
+VERB_VERIFY       = 512
 
 VB_ALL      = 31    // BUILD | CHECK | ADVISE | DISASM | EXPAND
-VB_HELP     = 223   // BUILD | CHECK | ADVISE | DISASM | EXPAND | VERSION | STD_MANIFEST
+VB_HELP     = 991   // BUILD | CHECK | ADVISE | DISASM | EXPAND | VERSION | STD_MANIFEST | SIGN | VERIFY
 VB_STD      = 215   // BUILD | CHECK | ADVISE | EXPAND | VERSION | STD_MANIFEST
 VB_ASM      = 23    // BUILD | CHECK | ADVISE | EXPAND
-VB_OUT      = 25    // BUILD | DISASM | EXPAND
+VB_OUT      = 281   // BUILD | DISASM | EXPAND | SIGN
 VB_REMAP    = 17    // BUILD | EXPAND
 VB_ADV      = 6     // CHECK | ADVISE
 
@@ -63,6 +65,10 @@ OPT_HIDE      = 33
 OPT_FORMAT    = 34
 OPT_BITS      = 35
 OPT_ORG       = 36
+OPT_KEY       = 37
+OPT_TRUST     = 38
+OPT_PUBKEY    = 39
+OPT_REQ_TRUST = 40
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -73,7 +79,7 @@ CFGF_TOML  = 1
 CFGF_WRITE = 2
 CFGF_CHECK = 4
 
-// Parsed CLI configuration (112 bytes)
+// Parsed CLI configuration (128 bytes)
 struct CliCfg
 	in_path:       u64
 	out_path:      u64
@@ -82,8 +88,10 @@ struct CliCfg
 	ntargets:      u64
 	targets:       u64[8]
 	flags:         u64
+	key_path:      u64
+	trust_str:     u64
 end
-assert CliCfg.SIZE == 112
+assert CliCfg.SIZE == 128
 
 CFG_IN       = CliCfg.in_path
 CFG_OUT      = CliCfg.out_path
@@ -92,6 +100,8 @@ CFG_VERB     = CliCfg.verb
 CFG_NTARGETS = CliCfg.ntargets
 CFG_TARGETS  = CliCfg.targets
 CFG_FLAGS    = CliCfg.flags
+CFG_KEY      = CliCfg.key_path
+CFG_TRUST    = CliCfg.trust_str
 CFG_SIZE     = CliCfg.SIZE
 
 // ============================================================================
@@ -705,8 +715,7 @@ apply_extra_val_opt:
 								r0 = PARSE_ERR
 						end
 					end
-				else
-					// OPT_ORG
+				when OPT_ORG then
 					a0 = val
 					invoke sys.parse_u64
 					if r1 == 0 then
@@ -718,6 +727,14 @@ apply_extra_val_opt:
 						mem64[state + kyogre.ST_ORG] = r0
 						r0 = PARSE_OK
 					end
+				when OPT_KEY, OPT_PUBKEY then
+					mem64[cfg + CFG_KEY] = val
+					r0 = PARSE_OK
+				when OPT_TRUST, OPT_REQ_TRUST then
+					mem64[cfg + CFG_TRUST] = val
+					r0 = PARSE_OK
+				else
+					r0 = PARSE_ERR
 			end
 		end
 		ret
@@ -741,6 +758,8 @@ parse_verb_args:
 			mem64[cfg + CFG_OUT] = t0
 			mem64[cfg + CFG_BITS_EXP] = t0
 			mem64[cfg + CFG_FLAGS] = t0
+			mem64[cfg + CFG_KEY] = t0
+			mem64[cfg + CFG_TRUST] = t0
 			mem64[cfg + CFG_VERB] = vbit
 			mem64[stack + frame.after_dd] = t0
 
@@ -1000,6 +1019,8 @@ str_v_version:  byte "version", 0
 str_v_ver_l:    byte "--version", 0
 str_v_ver_s:    byte "-V", 0
 str_v_stdman:   byte "std-manifest", 0
+str_v_sign:     byte "sign", 0
+str_v_verify:   byte "verify", 0
 str_v_h:        byte "-h", 0
 str_v_help:     byte "--help", 0
 
@@ -1039,6 +1060,10 @@ str_o_hide:      byte "--hide", 0
 str_o_format:   byte "--format", 0
 str_o_bits:     byte "--bits", 0
 str_o_org:      byte "--org", 0
+str_o_key:      byte "--key", 0
+str_o_trust:    byte "--trust", 0
+str_o_pubkey:   byte "--pubkey", 0
+str_o_req_trust: byte "--require-trust", 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
@@ -1072,6 +1097,8 @@ msg_usage:
 	byte "  kyogre expand [options] <input.asm>\n"
 	byte "  kyogre version [--toml] [-S <DIR>]\n"
 	byte "  kyogre std-manifest [--write | --check] [-S <DIR>]\n"
+	byte "  kyogre sign <in.gex> -o <out.gex> --key <FILE> --trust <vendor|local>\n"
+	byte "  kyogre verify <file.gex> --pubkey <FILE> [--require-trust <vendor|local>]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
@@ -1136,6 +1163,8 @@ verb_tbl:
 	qword str_v_ver_l - verb_tbl,   VERB_VERSION
 	qword str_v_ver_s - verb_tbl,   VERB_VERSION
 	qword str_v_stdman - verb_tbl,  VERB_STD_MANIFEST
+	qword str_v_sign - verb_tbl,    VERB_SIGN
+	qword str_v_verify - verb_tbl,  VERB_VERIFY
 	qword str_v_h - verb_tbl,       VERB_HELP
 	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
@@ -1198,6 +1227,10 @@ opt_tbl:
 	qword OPT_TOML,      0,   str_o_toml - opt_tbl,      0,               VERB_VERSION
 	qword OPT_WRITE,     0,   str_o_write - opt_tbl,     0,               VERB_STD_MANIFEST
 	qword OPT_CHK_MAN,   0,   str_o_check - opt_tbl,     0,               VERB_STD_MANIFEST
+	qword OPT_KEY,       0,   str_o_key - opt_tbl,       OF_VAL,          VERB_SIGN
+	qword OPT_TRUST,     0,   str_o_trust - opt_tbl,     OF_VAL,          VERB_SIGN
+	qword OPT_PUBKEY,    0,   str_o_pubkey - opt_tbl,    OF_VAL,          VERB_VERIFY
+	qword OPT_REQ_TRUST, 0,   str_o_req_trust - opt_tbl, OF_VAL,          VERB_VERIFY
 	qword 0, 0, 0, 0, 0
 
 align 4

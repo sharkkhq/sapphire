@@ -72,7 +72,7 @@ update:
 		crc:32 := in_crc:32
 		crc:32 = ~crc:32
 		if len ~= 0 then
-			addr @tbl, crc32c_tbl
+			addr.near @tbl, crc32c_tbl
 			repeat
 				idx = mem8[src]
 				idx:32 ~= crc:32

@@ -27,7 +27,7 @@ if_abi darwin_a64
 else
 	import "std/abi/linux.asm" as lsys
 end
-import "std/abi/gex.asm" as gex_abi
+import "std/abi/gex.asm" as gex
 import "std/gex.asm" as sgex
 import "std/gex_sign.asm" as gex_sign
 import "std/hash/crc32c.asm" as crc32c
@@ -358,7 +358,7 @@ done
 # (src/gex_sign_cli.asm is an include-unit relying on spine.asm's `pin state` and kyogre.asm's imports)
 cat > "$TMP/fmt_root.asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
-import "std/abi/gex.asm" as gex_abi
+import "std/abi/gex.asm" as gex
 import "std/gex.asm" as sgex
 import "std/gex_sign.asm" as gex_sign
 import "std/hash/crc32c.asm" as crc32c
@@ -837,7 +837,7 @@ if "$KY" --help 2>&1 | grep -qE '(^|[[:space:]])sign([[:space:]]|$)' && "$KY" --
 		echo "FAIL: kyogre verify accepted wrong --pubkey!"
 		exit 1
 	fi
-	python3 -c 'b=bytearray(open(sys.argv[1],"rb").read()); b[4096]^=1; open(sys.argv[2],"wb").write(b)' \
+	python3 -c 'import sys; b=bytearray(open(sys.argv[1],"rb").read()); b[4096]^=1; open(sys.argv[2],"wb").write(b)' \
 		"$CLI_DIR/vendor.gex" "$CLI_DIR/tampered.gex"
 	if "$KY" verify --pubkey "$PUB_V" "$CLI_DIR/tampered.gex" >/dev/null 2>&1; then
 		echo "FAIL: kyogre verify accepted tampered binary!"

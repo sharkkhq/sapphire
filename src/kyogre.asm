@@ -19,7 +19,13 @@ import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
 import "std/gpu/apple/msl.asm" as gpu_msl
 import "std/crypto/blake3.asm" as blake3
-import "std/abi/gex.asm" as gex_abi
+import "std/abi/gex.asm" as gex
+import "std/gex.asm" as sgex
+import "std/gex_sign.asm" as gex_sign
+import "std/hash/crc32c.asm" as crc
+import "std/crypto/fe25519.asm" as fe
+import "std/crypto/sha512.asm" as s512
+import "std/crypto/ed25519.asm" as ed25519
 import "std/compress/lz4.asm" as lz4
 
 // ---- Toolchain Version Constants (matches root version.toml) ----
@@ -1129,6 +1135,23 @@ host_main:
 			if verb == cli.VERB_STD_MANIFEST then
 				a0 = mem64[t0 + cli.CFG_FLAGS]
 				invoke run_std_manifest
+				a0 := r0
+				invoke sys.exit
+			end
+			if verb == cli.VERB_SIGN then
+				a0 = in_path
+				a1 = out_path
+				a2 = mem64[t0 + cli.CFG_KEY]
+				a3 = mem64[t0 + cli.CFG_TRUST]
+				invoke gex_sign_cli.run_sign
+				a0 := r0
+				invoke sys.exit
+			end
+			if verb == cli.VERB_VERIFY then
+				a0 = in_path
+				a1 = mem64[t0 + cli.CFG_KEY]
+				a2 = mem64[t0 + cli.CFG_TRUST]
+				invoke gex_sign_cli.run_verify
 				a0 := r0
 				invoke sys.exit
 			end
@@ -3376,7 +3399,7 @@ msg_oom:          byte "fatal: mmap failed\n", 0
 msg_missing_verb: byte "error: missing command\n", 0
 msg_mat_hdr:      byte "# target: ", 0
 msg_mat_nl:       byte "\n", 0
-msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', or 'std-manifest')\n", 0
+msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', 'std-manifest', 'sign', or 'verify')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:    byte "error: cannot write output file\n", 0
 
@@ -3408,6 +3431,18 @@ emit gpu_rdna.text
 emit gpu_msl.text
 emit blake3.text
 emit lz4.text
+emit crc.rodata
+emit crc.text
+emit fe.text
+emit s512.rodata
+emit s512.text
+emit ed25519.rodata
+emit ed25519.text
+emit sgex.text
+emit sgex.text_sig0
+emit gex_sign.text
+align 4
+include once "gex_sign_cli.asm"
 include once "ext.asm"
 align 4
 include once "frames.asm"

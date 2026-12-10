@@ -1,6 +1,6 @@
 // src/gex_sign_cli.asm — Decoupled `kyogre sign` and `kyogre verify` Host CLI Module (Issue #94)
 // Privilege separation: ONLY invoked by VERB_SIGN and VERB_VERIFY; zero key access in build/update.
-// References only gex_abi.*, sgex.*, gex_sign.*, and sys.* (plus pinned `state` from spine.asm).
+// References only gex.*, sgex.*, gex_sign.*, and sys.* (plus pinned `state` from spine.asm).
 
 // ============================================================================
 // Contracts
@@ -198,14 +198,14 @@ _parse_trust_tier:
 			addr.near @a1, s_trust_vendor
 			invoke sys.streq
 			if r0 ~= 0 then
-				r0 = gex_abi.SIG0_TRUST_VENDOR
+				r0 = gex.SIG0_TRUST_VENDOR
 				goto .ptt_done
 			end
 			a0 = s_str
 			addr.near @a1, s_trust_local
 			invoke sys.streq
 			if r0 ~= 0 then
-				r0 = gex_abi.SIG0_TRUST_LOCAL_REBUILD
+				r0 = gex.SIG0_TRUST_LOCAL_REBUILD
 				goto .ptt_done
 			end
 			r0 = -1
@@ -234,7 +234,7 @@ _print_verify_err:
 			addr_stack @a3, frame.info
 			invoke sgex.validate
 			if r0 ~= 0 then
-				movi @t0, gex_abi.GEX_ERR_UNSUPPORTED
+				movi @t0, gex.GEX_ERR_UNSUPPORTED
 				if r0 == t0 then
 					addr.near @a1, msg_v_unsup_gex
 				else
@@ -255,7 +255,7 @@ _print_verify_err:
 				goto .pve_done
 			end
 			t1:32 = mem32[a0 + sgex.GexInfo.sig0_size]
-			if t1:32 ~= gex_abi.Sig0Payload.SIZE then
+			if t1:32 ~= gex.Sig0Payload.SIZE then
 				a0 = 2
 				addr.near @a1, msg_v_bad_sig0
 				invoke sys.write_cstr
@@ -266,30 +266,30 @@ _print_verify_err:
 			s_sig += t0
 
 			// 3. Check SIG0 version, algorithm, padding, and trust tier
-			t0 = mem16[s_sig + gex_abi.Sig0Payload.version]
-			if t0 ~= gex_abi.SIG0_VERSION then
+			t0 = mem16[s_sig + gex.Sig0Payload.version]
+			if t0 ~= gex.SIG0_VERSION then
 				a0 = 2
 				addr.near @a1, msg_v_unsup_sig0
 				invoke sys.write_cstr
 				goto .pve_done
 			end
-			t0 = mem16[s_sig + gex_abi.Sig0Payload.alg_id]
-			if t0 ~= gex_abi.SIG0_ALG_BLAKE3_ED25519 then
+			t0 = mem16[s_sig + gex.Sig0Payload.alg_id]
+			if t0 ~= gex.SIG0_ALG_BLAKE3_ED25519 then
 				a0 = 2
 				addr.near @a1, msg_v_unsup_sig0
 				invoke sys.write_cstr
 				goto .pve_done
 			end
-			t0 = mem16[s_sig + gex_abi.Sig0Payload._pad]
+			t0 = mem16[s_sig + gex.Sig0Payload._pad]
 			if t0 ~= 0 then
 				a0 = 2
 				addr.near @a1, msg_v_bad_sig0
 				invoke sys.write_cstr
 				goto .pve_done
 			end
-			t0 = mem16[s_sig + gex_abi.Sig0Payload.trust_tier]
-			if t0 ~= gex_abi.SIG0_TRUST_VENDOR then
-				if t0 ~= gex_abi.SIG0_TRUST_LOCAL_REBUILD then
+			t0 = mem16[s_sig + gex.Sig0Payload.trust_tier]
+			if t0 ~= gex.SIG0_TRUST_VENDOR then
+				if t0 ~= gex.SIG0_TRUST_LOCAL_REBUILD then
 					a0 = 2
 					addr.near @a1, msg_v_bad_sig0
 					invoke sys.write_cstr
@@ -318,7 +318,7 @@ _print_verify_err:
 			end
 			addr_stack @a0, frame.digest
 			a1 = s_sig
-			a1 += gex_abi.Sig0Payload.content_digest
+			a1 += gex.Sig0Payload.content_digest
 			a2 = 0
 			a3 = 0
 			while a3 <u 32 do
@@ -469,7 +469,7 @@ run_sign:
 			a1 = mem64[stack + frame.in_len]
 			invoke gex_sign.sign_size
 			if r1 ~= 0 then
-				movi @t0, gex_abi.GEX_ERR_UNSUPPORTED
+				movi @t0, gex.GEX_ERR_UNSUPPORTED
 				if r1 == t0 then
 					addr.near @a1, msg_s_unsup_gex
 				else
@@ -529,7 +529,7 @@ run_sign:
 			addr.near @a1, msg_ok_trust
 			invoke sys.write_cstr
 			a0 = 1
-			if s_tier == gex_abi.SIG0_TRUST_VENDOR then
+			if s_tier == gex.SIG0_TRUST_VENDOR then
 				addr.near @a1, s_trust_vendor
 			else
 				addr.near @a1, s_trust_local
@@ -672,7 +672,7 @@ run_verify:
 			invoke sys.write_cstr
 			a0 = 1
 			t0 = mem64[stack + frame.tier]
-			if t0 == gex_abi.SIG0_TRUST_VENDOR then
+			if t0 == gex.SIG0_TRUST_VENDOR then
 				addr.near @a1, s_trust_vendor
 			else
 				addr.near @a1, s_trust_local

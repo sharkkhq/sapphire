@@ -30,7 +30,7 @@ GEX_SEG_RW        = 4
 GEX_TAG_ISA0      = 0x30415349
 GEX_TAG_DBG0      = 0x30474244
 GEX_TAG_REL0      = 0x304C4552
-GEX_TAG_DEP0      = gex_abi.GEX_EXT_DEP0
+GEX_TAG_DEP0      = gex.GEX_EXT_DEP0
 
 GEX_REL0_MAX      = 65536
 
@@ -1048,7 +1048,7 @@ _dep0_canon_logical:
 					addr.near @a0, .s_dep0_std
 					a1 = s_tmp
 					invoke sys.path_join
-					r1 = gex_abi.DEP0_KIND_STD
+					r1 = gex.DEP0_KIND_STD
 					goto .dcl_ret
 				end
 			end
@@ -1064,7 +1064,7 @@ _dep0_canon_logical:
 							t0 = mem8[s_fs + 4]
 							if t0 ~= 0 then
 								r0 = s_fs
-								r1 = gex_abi.DEP0_KIND_STD
+								r1 = gex.DEP0_KIND_STD
 								goto .dcl_ret
 							end
 						end
@@ -1138,7 +1138,7 @@ _dep0_canon_logical:
 					t0 = 0
 					mem8[s_abs + a0] = t0
 					r0 = s_abs
-					r1 = gex_abi.DEP0_KIND_PKG
+					r1 = gex.DEP0_KIND_PKG
 					goto .dcl_ret
 				end
 				s_i += 1
@@ -1150,7 +1150,7 @@ _dep0_canon_logical:
 				a0 = s_abs
 				invoke _dep0_strip_dir_prefix
 				if r0 ~= 0 then
-					r1 = gex_abi.DEP0_KIND_LOCAL
+					r1 = gex.DEP0_KIND_LOCAL
 					goto .dcl_ret
 				end
 			end
@@ -1161,7 +1161,7 @@ _dep0_canon_logical:
 				a0 = s_abs
 				invoke _dep0_strip_dir_prefix
 				if r0 ~= 0 then
-					r1 = gex_abi.DEP0_KIND_LOCAL
+					r1 = gex.DEP0_KIND_LOCAL
 					goto .dcl_ret
 				end
 			end
@@ -1266,7 +1266,7 @@ _dep0_canon_logical:
 							t0 = 0
 							mem8[s_abs + a0] = t0
 							r0 = s_abs
-							r1 = gex_abi.DEP0_KIND_LOCAL
+							r1 = gex.DEP0_KIND_LOCAL
 							goto .dcl_ret
 						end
 					end
@@ -1288,7 +1288,7 @@ _dep0_canon_logical:
 					addr.near @s_tmp, .s_dep0_fallback
 				end
 				r0 = s_tmp
-				r1 = gex_abi.DEP0_KIND_LOCAL
+				r1 = gex.DEP0_KIND_LOCAL
 				goto .dcl_ret
 			end
 
@@ -1305,7 +1305,7 @@ _dep0_canon_logical:
 				addr.near @s_abs, .s_dep0_fallback
 			end
 			r0 = s_abs
-			r1 = gex_abi.DEP0_KIND_LOCAL
+			r1 = gex.DEP0_KIND_LOCAL
 			.dcl_ret:
 		end
 		ret
@@ -1680,7 +1680,7 @@ _dep0_scan_hydro_prov:
 						mem64[a0 + t0] = t1
 						t0 += 8
 					end
-					t0 = gex_abi.DEP0_KIND_LOCAL
+					t0 = gex.DEP0_KIND_LOCAL
 					mem64[a0 + Dep0BuildInput.kind] = t0
 					t0 = mem64[stack + frame.surv]
 					mem64[a0 + Dep0BuildInput.flags] = t0
@@ -1714,7 +1714,7 @@ _dep0_scan_hydro_prov:
 							t0 = mem64[stack + frame.is_asm]
 							if t0 ~= 0 then
 								// kind=asm: DEP0_KIND_STD if std/..., DEP0_KIND_PKG if pkg:..., else DEP0_KIND_LOCAL
-								t1 = gex_abi.DEP0_KIND_LOCAL
+								t1 = gex.DEP0_KIND_LOCAL
 								a3 = mem8[a0]
 								if a3 == 's' then
 									a3 = mem8[a0 + 1]
@@ -1723,7 +1723,7 @@ _dep0_scan_hydro_prov:
 										if a3 == 'd' then
 											a3 = mem8[a0 + 3]
 											if a3 == '/' then
-												t1 = gex_abi.DEP0_KIND_STD
+												t1 = gex.DEP0_KIND_STD
 											end
 										end
 									end
@@ -1734,7 +1734,7 @@ _dep0_scan_hydro_prov:
 										if a3 == 'g' then
 											a3 = mem8[a0 + 3]
 											if a3 == ':' then
-												t1 = gex_abi.DEP0_KIND_PKG
+												t1 = gex.DEP0_KIND_PKG
 											end
 										end
 									end
@@ -1770,19 +1770,19 @@ _dep0_scan_hydro_prov:
 								a1 += 5
 								t1 = mem8[a1]
 								if t1 == 'h' then
-									t0 = gex_abi.DEP0_KIND_HYDRO
+									t0 = gex.DEP0_KIND_HYDRO
 									mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
 								elseif t1 == 'a' then
 									t0 = 1
 									mem64[stack + frame.is_asm] = t0
 								elseif t1 == 's' then
-									t0 = gex_abi.DEP0_KIND_STD
+									t0 = gex.DEP0_KIND_STD
 									mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
 								elseif t1 == 'p' then
-									t0 = gex_abi.DEP0_KIND_PKG
+									t0 = gex.DEP0_KIND_PKG
 									mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
 								elseif t1 == 'i' then
-									t0 = gex_abi.DEP0_KIND_INCBIN
+									t0 = gex.DEP0_KIND_INCBIN
 									mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
 								end
 								goto .shp_in_nx
@@ -2237,7 +2237,7 @@ build_dep0_payload:
 				a0 = mem64[stack + frame.surv_mods]
 				t0 = mem8[a0 + s_i]
 				if t0 ~= 0 then
-					t0 = gex_abi.DEP0_IN_F_SURVIVED_PRUNE
+					t0 = gex.DEP0_IN_F_SURVIVED_PRUNE
 					mem64[stack + frame.tmp_in + Dep0BuildInput.flags] = t0
 				end
 
@@ -2258,7 +2258,7 @@ build_dep0_payload:
 				t0 = mem8[a0 + s_i]
 				a2 = 0
 				if t0 ~= 0 then
-					a2 = gex_abi.DEP0_IN_F_SURVIVED_PRUNE
+					a2 = gex.DEP0_IN_F_SURVIVED_PRUNE
 				end
 				addr_stack @a0, frame.bstate
 				invoke _dep0_scan_hydro_prov
@@ -2286,7 +2286,7 @@ build_dep0_payload:
 				addr_stack @a1, frame.bstate
 				invoke _dep0_canon_logical
 				mem64[stack + frame.tmp_in + Dep0BuildInput.path] = r0
-				t0 = gex_abi.DEP0_KIND_INCBIN
+				t0 = gex.DEP0_KIND_INCBIN
 				mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
 				a0 := r0
 				invoke sys.strlen
@@ -2307,7 +2307,7 @@ build_dep0_payload:
 				// Determine SURVIVED_PRUNE for this incbin
 				t0 = mem64[state + kyogre.ST_GC_ENABLED]
 				if t0 == 0 then
-					t0 = gex_abi.DEP0_IN_F_SURVIVED_PRUNE
+					t0 = gex.DEP0_IN_F_SURVIVED_PRUNE
 					mem64[stack + frame.tmp_in + Dep0BuildInput.flags] = t0
 				else
 					// Check if any surviving STMT_DATA references IB_DATA
@@ -2326,7 +2326,7 @@ build_dep0_payload:
 									t0 = mem64[a0 + kyogre.DI_PTR]
 									t1 = mem64[s_ptr + kyogre.IB_DATA]
 									if t0 == t1 then
-										t0 = gex_abi.DEP0_IN_F_SURVIVED_PRUNE
+										t0 = gex.DEP0_IN_F_SURVIVED_PRUNE
 										mem64[stack + frame.tmp_in + Dep0BuildInput.flags] = t0
 										break
 									end
@@ -2415,7 +2415,7 @@ build_dep0_payload:
 				s_i += 1
 			end
 
-			movi @t0, gex_abi.Dep0Header.SIZE
+			movi @t0, gex.Dep0Header.SIZE
 			s_cnt = mem64[stack + frame.bstate + Dep0BuildState.count]
 			if s_cnt ~= 0 then
 				mem64[stack + frame.in_off] = t0
@@ -2455,20 +2455,20 @@ build_dep0_payload:
 			a0 = 0
 			t0 = mem64[state + kyogre.ST_GC_ENABLED]
 			if t0 ~= 0 then
-				a0 |= gex_abi.DEP0_F_PRUNED
+				a0 |= gex.DEP0_F_PRUNED
 			end
 			t0 = mem64[state + kyogre.ST_ADV_FLAGS]
 			t0 &= kyogre.ADVF_NO_SIMD
 			if t0 ~= 0 then
-				a0 |= gex_abi.DEP0_F_NO_SIMD
+				a0 |= gex.DEP0_F_NO_SIMD
 			end
 			t0 = mem64[s_gctx + GC_IS_PIC]
 			if t0 ~= 0 then
-				a0 |= gex_abi.DEP0_F_PIC
+				a0 |= gex.DEP0_F_PIC
 			end
 			t0 = mem64[stack + frame.bstate + Dep0BuildState.has_hydro]
 			if t0 ~= 0 then
-				a0 |= gex_abi.DEP0_F_HAS_HYDRO
+				a0 |= gex.DEP0_F_HAS_HYDRO
 			end
 			mem64[stack + frame.flags] = a0
 
@@ -2493,10 +2493,10 @@ build_dep0_payload:
 					s_ptr = mem64[stack + frame.bstate + Dep0BuildState.items]
 					s_ptr += t0
 					t0 = mem64[s_ptr + Dep0BuildInput.kind]
-					if t0 ~= gex_abi.DEP0_KIND_STD then
+					if t0 ~= gex.DEP0_KIND_STD then
 						t1 = mem64[s_ptr + Dep0BuildInput.data]
 						if t1 == 0 then
-							if t0 == gex_abi.DEP0_KIND_HYDRO then
+							if t0 == gex.DEP0_KIND_HYDRO then
 								a0 = mem64[stack + frame.bstate + Dep0BuildState.root_fs]
 								if a0 ~= 0 then
 									a1 = mem64[s_ptr + Dep0BuildInput.path]
@@ -2562,7 +2562,7 @@ build_dep0_payload:
 					s_ptr = mem64[stack + frame.bstate + Dep0BuildState.items]
 					s_ptr += t0
 					t0 = mem64[s_ptr + Dep0BuildInput.kind]
-					if t0 ~= gex_abi.DEP0_KIND_STD then
+					if t0 ~= gex.DEP0_KIND_STD then
 						a2 = mem64[s_ptr + Dep0BuildInput.data]
 						if a2 ~= 0 then
 							a0 = mem64[stack + frame.raw_buf]
@@ -2617,16 +2617,16 @@ build_dep0_payload:
 					t0 += 7
 					t0 &= ~7                        // 8-byte aligned src_capsule_off
 					t1 = r0
-					t1 += gex_abi.Dep0CapsuleHeader.SIZE
+					t1 += gex.Dep0CapsuleHeader.SIZE
 					a0 = t0
 					a0 += t1
-					movi @a1, gex_abi.GEX_MAX_DEP0_BYTES
+					movi @a1, gex.GEX_MAX_DEP0_BYTES
 					if a0 <=u a1 then
 						mem64[stack + frame.cap_off] = t0
 						mem64[stack + frame.cap_len] = t1
 						mem64[stack + frame.total_sz] = a0
 						t0 = mem64[stack + frame.flags]
-						t0 |= gex_abi.DEP0_F_HAS_SRC_CAPSULE
+						t0 |= gex.DEP0_F_HAS_SRC_CAPSULE
 						mem64[stack + frame.flags] = t0
 					end
 				end
@@ -2645,35 +2645,35 @@ build_dep0_payload:
 			end
 
 			// 10. Populate Dep0Header (272 bytes)
-			t0 = gex_abi.DEP0_VERSION
-			mem16[s_buf + gex_abi.Dep0Header.version] = t0:32
+			t0 = gex.DEP0_VERSION
+			mem16[s_buf + gex.Dep0Header.version] = t0:32
 			t0 = mem64[state + kyogre.ST_ARCH]
 			if t0 == kyogre.ARCH_AARCH64 then
 				t1 = GEX_ARCH_ARM64
 			else
 				t1 = GEX_ARCH_X64
 			end
-			mem8[s_buf + gex_abi.Dep0Header.arch] = t1
+			mem8[s_buf + gex.Dep0Header.arch] = t1
 			t0 = mem64[state + kyogre.ST_ABI]
-			mem8[s_buf + gex_abi.Dep0Header.abi_id] = t0
+			mem8[s_buf + gex.Dep0Header.abi_id] = t0
 			t0 = mem64[stack + frame.flags]
-			mem32[s_buf + gex_abi.Dep0Header.flags] = t0:32
+			mem32[s_buf + gex.Dep0Header.flags] = t0:32
 
 			// kyogre_ver (0, 1, 0, 0) & kyogre_commit ("dev")
 			t0 = kyogre.KYOGRE_VER_MAJOR
-			mem16[s_buf + gex_abi.Dep0Header.kyogre_ver + 0] = t0:32
+			mem16[s_buf + gex.Dep0Header.kyogre_ver + 0] = t0:32
 			t0 = kyogre.KYOGRE_VER_MINOR
-			mem16[s_buf + gex_abi.Dep0Header.kyogre_ver + 2] = t0:32
+			mem16[s_buf + gex.Dep0Header.kyogre_ver + 2] = t0:32
 			t0 = kyogre.KYOGRE_VER_PATCH
-			mem16[s_buf + gex_abi.Dep0Header.kyogre_ver + 4] = t0:32
+			mem16[s_buf + gex.Dep0Header.kyogre_ver + 4] = t0:32
 			t0 = 0
-			mem16[s_buf + gex_abi.Dep0Header.kyogre_ver + 6] = t0:32
+			mem16[s_buf + gex.Dep0Header.kyogre_ver + 6] = t0:32
 			t0 = 'd'
-			mem8[s_buf + gex_abi.Dep0Header.kyogre_commit + 0] = t0
+			mem8[s_buf + gex.Dep0Header.kyogre_commit + 0] = t0
 			t0 = 'e'
-			mem8[s_buf + gex_abi.Dep0Header.kyogre_commit + 1] = t0
+			mem8[s_buf + gex.Dep0Header.kyogre_commit + 1] = t0
 			t0 = 'v'
-			mem8[s_buf + gex_abi.Dep0Header.kyogre_commit + 2] = t0
+			mem8[s_buf + gex.Dep0Header.kyogre_commit + 2] = t0
 
 			// kyogre_blake3 (hash executing binary if readlink_exe available, else zeros)
 			invoke sys.readlink_exe
@@ -2684,7 +2684,7 @@ build_dep0_payload:
 					a0 := r0
 					a1 := r1
 					a2 = s_buf
-					a2 += gex_abi.Dep0Header.kyogre_blake3
+					a2 += gex.Dep0Header.kyogre_blake3
 					a3 = 32
 					invoke blake3.hash
 				end
@@ -2692,11 +2692,11 @@ build_dep0_payload:
 
 			// hydro_ver, hydro_commit, hydro_blake3
 			t0 = mem64[stack + frame.bstate + Dep0BuildState.hydro_ver]
-			mem64[s_buf + gex_abi.Dep0Header.hydro_ver] = t0
+			mem64[s_buf + gex.Dep0Header.hydro_ver] = t0
 			addr_stack @a0, frame.bstate
 			a0 += Dep0BuildState.hydro_commit
 			a1 = s_buf
-			a1 += gex_abi.Dep0Header.hydro_commit
+			a1 += gex.Dep0Header.hydro_commit
 			t0 = 0
 			while t0 <u 16 do
 				t1 = mem8[a0 + t0]
@@ -2706,7 +2706,7 @@ build_dep0_payload:
 			addr_stack @a0, frame.bstate
 			a0 += Dep0BuildState.hydro_blake3
 			a1 = s_buf
-			a1 += gex_abi.Dep0Header.hydro_blake3
+			a1 += gex.Dep0Header.hydro_blake3
 			t0 = 0
 			while t0 <u 32 do
 				t1 = mem8[a0 + t0]
@@ -2721,36 +2721,36 @@ build_dep0_payload:
 			else
 				t1 = 0
 			end
-			mem64[s_buf + gex_abi.Dep0Header.org] = t1
+			mem64[s_buf + gex.Dep0Header.org] = t1
 			t0 = 0
-			mem32[s_buf + gex_abi.Dep0Header.stack_bytes] = t0:32
+			mem32[s_buf + gex.Dep0Header.stack_bytes] = t0:32
 			t0 = mem64[stack + frame.isa_mask]
-			mem32[s_buf + gex_abi.Dep0Header.isa_mask_lo] = t0:32
+			mem32[s_buf + gex.Dep0Header.isa_mask_lo] = t0:32
 			t0 >>= 32
-			mem64[s_buf + gex_abi.Dep0Header.isa_mask_hi] = t0
+			mem64[s_buf + gex.Dep0Header.isa_mask_hi] = t0
 
 			// stdlib_merkle from std/manifest.toml
 			a0 = s_buf
-			a0 += gex_abi.Dep0Header.stdlib_merkle
+			a0 += gex.Dep0Header.stdlib_merkle
 			invoke _dep0_read_stdlib_merkle
 
 			// Table counts & offsets
 			t0 = mem64[stack + frame.bstate + Dep0BuildState.count]
-			mem32[s_buf + gex_abi.Dep0Header.input_count] = t0:32
+			mem32[s_buf + gex.Dep0Header.input_count] = t0:32
 			t0 = mem64[stack + frame.def_cnt]
-			mem32[s_buf + gex_abi.Dep0Header.define_count] = t0:32
+			mem32[s_buf + gex.Dep0Header.define_count] = t0:32
 			t0 = mem64[stack + frame.in_off]
-			mem32[s_buf + gex_abi.Dep0Header.inputs_off] = t0:32
+			mem32[s_buf + gex.Dep0Header.inputs_off] = t0:32
 			t0 = mem64[stack + frame.def_off]
-			mem32[s_buf + gex_abi.Dep0Header.defines_off] = t0:32
+			mem32[s_buf + gex.Dep0Header.defines_off] = t0:32
 			t0 = mem64[stack + frame.str_off]
-			mem32[s_buf + gex_abi.Dep0Header.strings_off] = t0:32
+			mem32[s_buf + gex.Dep0Header.strings_off] = t0:32
 			t0 = mem64[stack + frame.str_len]
-			mem32[s_buf + gex_abi.Dep0Header.strings_len] = t0:32
+			mem32[s_buf + gex.Dep0Header.strings_len] = t0:32
 			t0 = mem64[stack + frame.cap_off]
-			mem32[s_buf + gex_abi.Dep0Header.src_capsule_off] = t0:32
+			mem32[s_buf + gex.Dep0Header.src_capsule_off] = t0:32
 			t0 = mem64[stack + frame.cap_len]
-			mem32[s_buf + gex_abi.Dep0Header.src_capsule_len] = t0:32
+			mem32[s_buf + gex.Dep0Header.src_capsule_len] = t0:32
 
 			// 11. Emit Dep0Input[] + string pool entries
 			t0 = 0
@@ -2776,18 +2776,18 @@ build_dep0_payload:
 
 				a1 = mem64[stack + frame.cur_str]
 				a2 = mem64[s_ptr + Dep0BuildInput.path_len]
-				mem32[a0 + gex_abi.Dep0Input.path_off] = a1:32
-				mem16[a0 + gex_abi.Dep0Input.path_len] = a2:32
+				mem32[a0 + gex.Dep0Input.path_off] = a1:32
+				mem16[a0 + gex.Dep0Input.path_len] = a2:32
 				t0 = mem64[s_ptr + Dep0BuildInput.kind]
-				mem8[a0 + gex_abi.Dep0Input.kind] = t0
+				mem8[a0 + gex.Dep0Input.kind] = t0
 				t0 = mem64[s_ptr + Dep0BuildInput.flags]
-				mem8[a0 + gex_abi.Dep0Input.flags] = t0
+				mem8[a0 + gex.Dep0Input.flags] = t0
 				t0 = mem64[s_ptr + Dep0BuildInput.ver]
-				mem64[a0 + gex_abi.Dep0Input.ver] = t0
+				mem64[a0 + gex.Dep0Input.ver] = t0
 				a3 = s_ptr
 				a3 += Dep0BuildInput.blake3
 				a4 = a0
-				a4 += gex_abi.Dep0Input.blake3
+				a4 += gex.Dep0Input.blake3
 				t0 = 0
 				while t0 <u 32 do
 					t1 = mem8[a3 + t0]
@@ -2829,12 +2829,12 @@ build_dep0_payload:
 
 				a1 = mem64[stack + frame.cur_str]
 				a2 = mem64[s_ptr + Dep0BuildDef.name_len]
-				mem32[a0 + gex_abi.Dep0Define.name_off] = a1:32
-				mem16[a0 + gex_abi.Dep0Define.name_len] = a2:32
+				mem32[a0 + gex.Dep0Define.name_off] = a1:32
+				mem16[a0 + gex.Dep0Define.name_len] = a2:32
 				t0 = 1
-				mem16[a0 + gex_abi.Dep0Define.has_val] = t0:32
+				mem16[a0 + gex.Dep0Define.has_val] = t0:32
 				t0 = mem64[s_ptr + Dep0BuildDef.val]
-				mem64[a0 + gex_abi.Dep0Define.val] = t0
+				mem64[a0 + gex.Dep0Define.val] = t0
 
 				a3 = mem64[stack + frame.str_off]
 				a3 += a1
@@ -2856,15 +2856,15 @@ build_dep0_payload:
 			if t0 ~= 0 then
 				a0 = mem64[stack + frame.cap_off]
 				a0 += s_buf
-				movi @t0:32, gex_abi.DEP0_CAPSULE_MAGIC
-				mem32[a0 + gex_abi.Dep0CapsuleHeader.magic] = t0:32
+				movi @t0:32, gex.DEP0_CAPSULE_MAGIC
+				mem32[a0 + gex.Dep0CapsuleHeader.magic] = t0:32
 				t0 = mem64[stack + frame.cap_files]
-				mem32[a0 + gex_abi.Dep0CapsuleHeader.file_count] = t0:32
+				mem32[a0 + gex.Dep0CapsuleHeader.file_count] = t0:32
 				t0 = mem64[stack + frame.cap_raw_sz]
-				mem32[a0 + gex_abi.Dep0CapsuleHeader.raw_bytes] = t0:32
+				mem32[a0 + gex.Dep0CapsuleHeader.raw_bytes] = t0:32
 				t0 = mem64[stack + frame.cap_comp_sz]
-				mem32[a0 + gex_abi.Dep0CapsuleHeader.comp_bytes] = t0:32
-				a0 += gex_abi.Dep0CapsuleHeader.SIZE
+				mem32[a0 + gex.Dep0CapsuleHeader.comp_bytes] = t0:32
+				a0 += gex.Dep0CapsuleHeader.SIZE
 				a1 = mem64[stack + frame.cap_comp_buf]
 				a2 = 0
 				while a2 <u t0 do
@@ -2884,21 +2884,21 @@ build_dep0_payload:
 			mem64[a1 + 8] = t0
 			mem64[a1 + 16] = t0
 			mem64[a1 + 24] = t0
-			t0 = mem8[s_buf + gex_abi.Dep0Header.arch]
+			t0 = mem8[s_buf + gex.Dep0Header.arch]
 			mem8[a1 + 0] = t0
-			t0 = mem8[s_buf + gex_abi.Dep0Header.abi_id]
+			t0 = mem8[s_buf + gex.Dep0Header.abi_id]
 			mem8[a1 + 1] = t0
-			t0:32 = mem32[s_buf + gex_abi.Dep0Header.flags]
-			t1:32 = ~gex_abi.DEP0_F_HAS_SRC_CAPSULE
+			t0:32 = mem32[s_buf + gex.Dep0Header.flags]
+			t1:32 = ~gex.DEP0_F_HAS_SRC_CAPSULE
 			t0:32 &= t1:32
 			mem32[a1 + 4] = t0:32
-			t0 = mem64[s_buf + gex_abi.Dep0Header.org]
+			t0 = mem64[s_buf + gex.Dep0Header.org]
 			mem64[a1 + 8] = t0
-			t0:32 = mem32[s_buf + gex_abi.Dep0Header.stack_bytes]
+			t0:32 = mem32[s_buf + gex.Dep0Header.stack_bytes]
 			mem32[a1 + 16] = t0:32
-			t0:32 = mem32[s_buf + gex_abi.Dep0Header.isa_mask_lo]
+			t0:32 = mem32[s_buf + gex.Dep0Header.isa_mask_lo]
 			mem32[a1 + 20] = t0:32
-			t0 = mem64[s_buf + gex_abi.Dep0Header.isa_mask_hi]
+			t0 = mem64[s_buf + gex.Dep0Header.isa_mask_hi]
 			mem64[a1 + 24] = t0
 			addr_stack @a0, frame.b3ctx
 			a2 = 32
@@ -2933,7 +2933,7 @@ build_dep0_payload:
 
 			addr_stack @a0, frame.b3ctx
 			a1 = s_buf
-			a1 += gex_abi.Dep0Header.recipe_digest
+			a1 += gex.Dep0Header.recipe_digest
 			a2 = 32
 			invoke blake3.finish
 
@@ -2943,31 +2943,31 @@ build_dep0_payload:
 
 			addr_stack @a0, frame.b3ctx
 			a1 = s_buf
-			a1 += gex_abi.Dep0Header.kyogre_ver
+			a1 += gex.Dep0Header.kyogre_ver
 			a2 = 8
 			invoke blake3.update
 
 			addr_stack @a0, frame.b3ctx
 			a1 = s_buf
-			a1 += gex_abi.Dep0Header.kyogre_blake3
+			a1 += gex.Dep0Header.kyogre_blake3
 			a2 = 32
 			invoke blake3.update
 
 			addr_stack @a0, frame.b3ctx
 			a1 = s_buf
-			a1 += gex_abi.Dep0Header.hydro_ver
+			a1 += gex.Dep0Header.hydro_ver
 			a2 = 8
 			invoke blake3.update
 
 			addr_stack @a0, frame.b3ctx
 			a1 = s_buf
-			a1 += gex_abi.Dep0Header.hydro_blake3
+			a1 += gex.Dep0Header.hydro_blake3
 			a2 = 32
 			invoke blake3.update
 
 			addr_stack @a0, frame.b3ctx
 			a1 = s_buf
-			a1 += gex_abi.Dep0Header.recipe_digest
+			a1 += gex.Dep0Header.recipe_digest
 			a2 = 32
 			invoke blake3.update
 
@@ -2984,22 +2984,22 @@ build_dep0_payload:
 				a1 += s_buf
 				s_ptr = a1
 				addr_stack @a0, frame.b3ctx
-				a2 = gex_abi.Dep0Input.SIZE
+				a2 = gex.Dep0Input.SIZE
 				invoke blake3.update
 
 				addr_stack @a0, frame.b3ctx
-				a1:32 = mem32[s_ptr + gex_abi.Dep0Input.path_off]
+				a1:32 = mem32[s_ptr + gex.Dep0Input.path_off]
 				t0 = mem64[stack + frame.str_off]
 				a1 += t0
 				a1 += s_buf
-				a2 = mem16[s_ptr + gex_abi.Dep0Input.path_len]
+				a2 = mem16[s_ptr + gex.Dep0Input.path_len]
 				invoke blake3.update
 				s_i += 1
 			end
 
 			addr_stack @a0, frame.b3ctx
 			a1 = s_buf
-			a1 += gex_abi.Dep0Header.inputs_merkle
+			a1 += gex.Dep0Header.inputs_merkle
 			a2 = 32
 			invoke blake3.finish
 
