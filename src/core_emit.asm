@@ -14,6 +14,9 @@ RMC_LINE    = kyogre.MC_LINE
 RMC_FILE    = kyogre.MC_FILE
 RMC_SIZE    = 56
 
+// Shared ST_TMP_BUF offset where x86_enc.encode_stmt stages fixed-insn bytes (matches x86_enc.XR_CACHE_OFF)
+X86_CACHE_TMP_OFF = 3104
+
 // ============================================================================
 // Contracts (16/16 in src/core_emit.asm)
 // ============================================================================
@@ -159,7 +162,7 @@ assemble_file:
 		assert_distinct a1, a3
 		assert_distinct a2, a3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, seen_nb: u64, off_bef: u64, d_width: u64, d_items: u64, d_cnt: u64, d_lo: u64, d_hi: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, seen_nb: u64, off_bef: u64, d_width: u64, d_items: u64, d_cnt: u64, d_lo: u64, d_hi: u64, x86_cache: u64, rel_list: u64, rel_len: u64), align 16
 			p0 = a0                     // root_path
 
 			// Allocate core tables
@@ -237,6 +240,24 @@ assemble_file:
 
 			// ---- Layout & Relaxation Passes ----
 			t0 = 0
+			mem64[stack + frame.x86_cache] = t0
+			mem64[stack + frame.rel_list] = t0
+			mem64[stack + frame.rel_len] = t0
+			t1 = mem64[state + kyogre.ST_ARCH]
+			if t1 ~= kyogre.ARCH_AARCH64 then
+				p2 = mem64[state + kyogre.ST_STMT_LEN]
+				if p2 >s 0 then
+					a0 = p2
+					a0 <<= 4                // 16 B/stmt: [0..14]=bytes, [15]=len(1..15, 0=uncached)
+					invoke sys.alloc
+					mem64[stack + frame.x86_cache] = r0
+					a0 = p2
+					a0 <<= 2                // 4 B/stmt max: u32 stmt indices of relaxable branches
+					invoke sys.alloc
+					mem64[stack + frame.rel_list] = r0
+				end
+			end
+			t0 = 0
 			mem64[stack + frame.pass] = t0
 			.pass_loop:
 			t0 = mem64[stack + frame.pass]
@@ -256,13 +277,11 @@ assemble_file:
 			mem64[stack + frame.any_chg] = t0
 			p1 = 0                      // i = 0
 			p2 = mem64[state + kyogre.ST_STMT_LEN]
+			p3 = mem64[state + kyogre.ST_STMTS]
 			.lay_stmt:
 			if p1 >=s p2 then
 				goto .lay_after
 			end
-			a0 = p1
-			invoke core.stmt_ptr
-			p3 = r0                     // Stmt*
 			t0 = mem64[p3 + kyogre.SN_SRC_REG]
 			mem64[state + kyogre.ST_EVAL_REGION] = t0
 			t0 = mem64[p3 + kyogre.SN_KIND]
@@ -270,10 +289,11 @@ assemble_file:
 				a0 = p1
 				a0 += 1
 				if a0 <s p2 then
-					invoke core.stmt_ptr
-					t0 = mem64[r0 + kyogre.SN_KIND]
+					a1 = p3
+					a1 += kyogre.SN_SIZE
+					t0 = mem64[a1 + kyogre.SN_KIND]
 					if t0 == kyogre.STMT_RESERVE then
-						t0 = mem64[r0 + kyogre.SN_ARG2]
+						t0 = mem64[a1 + kyogre.SN_ARG2]
 						t1 = mem64[state + kyogre.ST_ORG]
 						t1 += p0
 						a1 = t0
@@ -296,32 +316,46 @@ assemble_file:
 
 			t0 = mem64[p3 + kyogre.SN_KIND]
 			p4 = 0                      // sz
-			if t0 == kyogre.STMT_LABEL then
-				goto .l_label
-			end
-			if t0 == kyogre.STMT_ANCHOR then
-				goto .l_sz_done
-			end
-			if t0 == kyogre.STMT_DATA then
-				goto .l_data
-			end
-			if t0 == kyogre.STMT_FILL then
-				goto .l_fill
-			end
-			if t0 == kyogre.STMT_ALIGN then
-				goto .l_align
-			end
-			if t0 == kyogre.STMT_PADTO then
-				goto .l_padto
-			end
-			if t0 == kyogre.STMT_RESERVE then
-				goto .l_reserve
+			if t0 ~= kyogre.STMT_INSN then
+				if t0 == kyogre.STMT_LABEL then
+					goto .l_label
+				end
+				if t0 == kyogre.STMT_ANCHOR then
+					goto .l_sz_done
+				end
+				if t0 == kyogre.STMT_DATA then
+					goto .l_data
+				end
+				if t0 == kyogre.STMT_FILL then
+					goto .l_fill
+				end
+				if t0 == kyogre.STMT_ALIGN then
+					goto .l_align
+				end
+				if t0 == kyogre.STMT_PADTO then
+					goto .l_padto
+				end
+				if t0 == kyogre.STMT_RESERVE then
+					goto .l_reserve
+				end
 			end
 			// STMT_INSN
 			t0 = mem64[state + kyogre.ST_ARCH]
 			if t0 == kyogre.ARCH_AARCH64 then
 				p4 = 4
 				goto .l_sz_done
+			end
+			t0 = mem64[stack + frame.pass]
+			if t0 ~= 0 then
+				a0 = p1
+				a0 <<= 4
+				t1 = mem64[stack + frame.x86_cache]
+				a0 += t1
+				t0:32 = mem8[a0 + 15]
+				if t0:32 ~= 0 then
+					p4 = t0
+					goto .l_sz_done
+				end
 			end
 			t0 = mem64[p3 + kyogre.SN_FRAME_ID]
 			mem64[state + kyogre.ST_EVAL_FRAME] = t0
@@ -334,6 +368,32 @@ assemble_file:
 				goto .fail
 			end
 			p4 = r0
+			t0 = mem64[stack + frame.pass]
+			if t0 == 0 then
+				t1 = a2
+				t1 &= 2                 // bit1 = potentially relaxable short branch
+				if t1 ~= 0 then
+					a0 = mem64[stack + frame.rel_list]
+					t1 = mem64[stack + frame.rel_len]
+					mem32[a0 + t1 * 4] = p1:32
+					t1 += 1
+					mem64[stack + frame.rel_len] = t1
+				end
+				t1 = a2
+				t1 &= 4                 // bit2 = fixed cacheable instruction (1..15 bytes)
+				if t1 ~= 0 then
+					a0 = p1
+					a0 <<= 4
+					t1 = mem64[stack + frame.x86_cache]
+					a0 += t1
+					a1 = mem64[state + kyogre.ST_TMP_BUF]
+					t0 = mem64[a1 + X86_CACHE_TMP_OFF]
+					mem64[a0] = t0
+					t0 = mem64[a1 + X86_CACHE_TMP_OFF + 8]
+					mem64[a0 + 8] = t0
+					mem8[a0 + 15] = p4:32
+				end
+			end
 			goto .l_sz_done
 
 			.l_label:
@@ -425,6 +485,7 @@ assemble_file:
 			end
 			p0 += p4
 			p1 += 1
+			p3 += kyogre.SN_SIZE
 			goto .lay_stmt
 
 			.lay_after:
@@ -443,23 +504,21 @@ assemble_file:
 				goto .emit_pass
 			end
 
-			// For x86: check ALL automatic short branches against THIS SAME layout and widen overflowing ones
+			// For x86: check ONLY collected automatic short branches against THIS SAME layout
 			invoke core.reset_const_caches
 			t0 = 0
 			mem64[state + kyogre.ST_ALLOW_UNRES] = t0
 			mem64[stack + frame.any_wid] = t0
 			p1 = 0
+			p2 = mem64[stack + frame.rel_len]
 			.widen_loop:
 			if p1 >=s p2 then
 				goto .widen_done
 			end
-			a0 = p1
+			t0 = mem64[stack + frame.rel_list]
+			a0:32 = mem32[t0 + p1 * 4]
 			invoke core.stmt_ptr
 			p3 = r0
-			t0 = mem64[p3 + kyogre.SN_KIND]
-			if t0 ~= kyogre.STMT_INSN then
-				goto .w_nx
-			end
 			t0 = mem64[p3 + kyogre.SN_ARG2] // relaxed_wide
 			if t0 ~= 0 then
 				goto .w_nx
@@ -471,10 +530,11 @@ assemble_file:
 			invoke x86_enc.encode_stmt
 			t0 = 0
 			mem64[state + kyogre.ST_EVAL_FRAME] = t0
-			// returns r0=size, a1=ok, a2=needs_widen
+			// returns r0=size, a1=ok, a2=flags (bit0=needs_widen)
 			if a1 == 0 then
 				goto .fail
 			end
+			a2 &= 1
 			if a2 ~= 0 then
 				t0 = 1
 				mem64[p3 + kyogre.SN_ARG2] = t0
@@ -514,13 +574,11 @@ assemble_file:
 			mem64[stack + frame.seen_nb] = t0
 			p1 = 0
 			p2 = mem64[state + kyogre.ST_STMT_LEN]
+			p3 = mem64[state + kyogre.ST_STMTS]
 			.em_loop:
 			if p1 >=s p2 then
 				goto .em_check_consts
 			end
-			a0 = p1
-			invoke core.stmt_ptr
-			p3 = r0
 			t0 = mem64[state + kyogre.ST_OUT_LEN]
 			mem64[stack + frame.off_bef] = t0
 			t0 = mem64[p3 + kyogre.SN_SRC_REG]
@@ -554,32 +612,43 @@ assemble_file:
 			end
 
 			t0 = mem64[p3 + kyogre.SN_KIND]
-			if t0 == 0 then
-				goto .em_nx
-			end
-			if t0 == kyogre.STMT_ANCHOR then
-				goto .em_nx
-			end
-			if t0 == kyogre.STMT_DATA then
-				goto .em_data
-			end
-			if t0 == kyogre.STMT_FILL then
-				goto .em_fill
-			end
-			if t0 == kyogre.STMT_ALIGN then
-				goto .em_align
-			end
-			if t0 == kyogre.STMT_PADTO then
-				goto .em_padto
-			end
-			if t0 == kyogre.STMT_RESERVE then
-				goto .em_nx
+			if t0 ~= kyogre.STMT_INSN then
+				if t0 == 0 then
+					goto .em_nx
+				end
+				if t0 == kyogre.STMT_ANCHOR then
+					goto .em_nx
+				end
+				if t0 == kyogre.STMT_DATA then
+					goto .em_data
+				end
+				if t0 == kyogre.STMT_FILL then
+					goto .em_fill
+				end
+				if t0 == kyogre.STMT_ALIGN then
+					goto .em_align
+				end
+				if t0 == kyogre.STMT_PADTO then
+					goto .em_padto
+				end
+				if t0 == kyogre.STMT_RESERVE then
+					goto .em_nx
+				end
 			end
 			// STMT_INSN
 			t0 = mem64[state + kyogre.ST_ARCH]
 			if t0 == kyogre.ARCH_AARCH64 then
 				a0 = p3
 				invoke a64_enc.encode_stmt
+				goto .em_nx
+			end
+			a0 = p1
+			a0 <<= 4
+			t1 = mem64[stack + frame.x86_cache]
+			a0 += t1
+			a1:32 = mem8[a0 + 15]
+			if a1:32 ~= 0 then
+				invoke sys.out_bytes
 				goto .em_nx
 			end
 			a0 = p3
@@ -714,6 +783,7 @@ assemble_file:
 			t0 = 0
 			mem64[state + kyogre.ST_EVAL_FRAME] = t0
 			p1 += 1
+			p3 += kyogre.SN_SIZE
 			goto .em_loop
 
 			.em_check_consts:
@@ -964,7 +1034,7 @@ layout_and_emit_obj:
 		assert_distinct a1, a3
 		assert_distinct a2, a3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, cur_off: u64, reg_len: u64, stmt_len: u64, d_width: u64, d_items: u64, d_cnt: u64, d_idx: u64, d_item: u64, d_lo: u64, d_hi: u64, pad_n: u64, ss_j: u64, ss_next: u64, ss_st: u64, ss_sym: u64, ss_off: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, cur_off: u64, reg_len: u64, stmt_len: u64, d_width: u64, d_items: u64, d_cnt: u64, d_idx: u64, d_item: u64, d_lo: u64, d_hi: u64, pad_n: u64, ss_j: u64, ss_next: u64, ss_st: u64, ss_sym: u64, ss_off: u64, x86_cache: u64, rel_list: u64, rel_len: u64, g_idx: u64), align 16
 			invoke apply_exports
 			if r0 == 0 then
 				goto .lo_fail
@@ -1090,6 +1160,42 @@ layout_and_emit_obj:
 
 			// ---- Multi-pass layout across emitted regions ----
 			t0 = 0
+			mem64[stack + frame.x86_cache] = t0
+			mem64[stack + frame.rel_list] = t0
+			mem64[stack + frame.rel_len] = t0
+			t1 = mem64[state + kyogre.ST_ARCH]
+			if t1 ~= kyogre.ARCH_AARCH64 then
+				p0 = 0
+				p1 = 0                  // total emitted stmts
+				t0 = mem64[state + kyogre.ST_REG_LEN]
+				mem64[stack + frame.reg_len] = t0
+				.lo_cnt_r:
+				t0 = mem64[stack + frame.reg_len]
+				if p0 >=s t0 then
+					goto .lo_cnt_done
+				end
+				a0 = p0
+				invoke core.reg_ptr
+				t0 = mem64[r0 + kyogre.RG_EMITTED]
+				if t0 ~= 0 then
+					t0 = mem64[r0 + kyogre.RG_STMT_LEN]
+					p1 += t0
+				end
+				p0 += 1
+				goto .lo_cnt_r
+				.lo_cnt_done:
+				if p1 >s 0 then
+					a0 = p1
+					a0 <<= 4            // 16 B/stmt fixed-insn cache
+					invoke sys.alloc
+					mem64[stack + frame.x86_cache] = r0
+					a0 = p1
+					a0 <<= 4            // 16 B/entry: (reg_idx, Stmt*)
+					invoke sys.alloc
+					mem64[stack + frame.rel_list] = r0
+				end
+			end
+			t0 = 0
 			mem64[stack + frame.pass] = t0
 			.lo_pass:
 			t0 = mem64[stack + frame.pass]
@@ -1105,6 +1211,7 @@ layout_and_emit_obj:
 			mem64[state + kyogre.ST_ALLOW_UNRES] = t1
 			t0 = 0
 			mem64[stack + frame.any_chg] = t0
+			mem64[stack + frame.g_idx] = t0
 
 			p0 = 0                      // ri
 			t0 = mem64[state + kyogre.ST_REG_LEN]
@@ -1200,6 +1307,18 @@ layout_and_emit_obj:
 				p4 = 4
 				goto .lo_szd
 			end
+			t1 = mem64[stack + frame.pass]
+			if t1 ~= 0 then
+				a0 = mem64[stack + frame.g_idx]
+				a0 <<= 4
+				t1 = mem64[stack + frame.x86_cache]
+				a0 += t1
+				t0:32 = mem8[a0 + 15]
+				if t0:32 ~= 0 then
+					p4 = t0
+					goto .lo_szd
+				end
+			end
 			t1 = mem64[p3 + kyogre.SN_FRAME_ID]
 			mem64[state + kyogre.ST_EVAL_FRAME] = t1
 			a0 = p3
@@ -1211,6 +1330,36 @@ layout_and_emit_obj:
 				goto .lo_fail_clr
 			end
 			p4 = r0
+			t0 = mem64[stack + frame.pass]
+			if t0 == 0 then
+				t1 = a2
+				t1 &= 2
+				if t1 ~= 0 then
+					a0 = mem64[stack + frame.rel_len]
+					a0 <<= 4
+					t1 = mem64[stack + frame.rel_list]
+					a0 += t1
+					mem64[a0] = p0      // reg_idx
+					mem64[a0 + 8] = p3  // Stmt*
+					t1 = mem64[stack + frame.rel_len]
+					t1 += 1
+					mem64[stack + frame.rel_len] = t1
+				end
+				t1 = a2
+				t1 &= 4
+				if t1 ~= 0 then
+					a0 = mem64[stack + frame.g_idx]
+					a0 <<= 4
+					t1 = mem64[stack + frame.x86_cache]
+					a0 += t1
+					a1 = mem64[state + kyogre.ST_TMP_BUF]
+					t0 = mem64[a1 + X86_CACHE_TMP_OFF]
+					mem64[a0] = t0
+					t0 = mem64[a1 + X86_CACHE_TMP_OFF + 8]
+					mem64[a0 + 8] = t0
+					mem8[a0 + 15] = p4:32
+				end
+			end
 			goto .lo_szd
 
 			.lo_slbl:
@@ -1337,6 +1486,9 @@ layout_and_emit_obj:
 			t0 = mem64[stack + frame.cur_off]
 			t0 += p4
 			mem64[stack + frame.cur_off] = t0
+			t0 = mem64[stack + frame.g_idx]
+			t0 += 1
+			mem64[stack + frame.g_idx] = t0
 			p2 += 1
 			goto .lo_slp
 
@@ -1362,46 +1514,28 @@ layout_and_emit_obj:
 				goto .lo_emit
 			end
 
-			// x86 branch relaxation across emitted regions
+			// x86 branch relaxation across emitted regions (only collected relaxable branches)
 			invoke core.reset_const_caches
 			t0 = 0
 			mem64[state + kyogre.ST_ALLOW_UNRES] = t0
 			mem64[stack + frame.any_wid] = t0
-			p0 = 0
-			t0 = mem64[state + kyogre.ST_REG_LEN]
-			mem64[stack + frame.reg_len] = t0
-			.lo_wr:
-			t0 = mem64[stack + frame.reg_len]
-			if p0 >=s t0 then
-				goto .lo_wdone
-			end
-			a0 = p0
-			invoke core.reg_ptr
-			p1 = r0
-			t0 = mem64[p1 + kyogre.RG_EMITTED]
-			if t0 == 0 then
-				goto .lo_wr_nx
-			end
-			mem64[state + kyogre.ST_EMIT_REG] = p0
 			p2 = 0
-			p4 = mem64[p1 + kyogre.RG_STMT_LEN]
+			p4 = mem64[stack + frame.rel_len]
 			.lo_ws:
 			if p2 >=s p4 then
-				goto .lo_wr_nx
+				goto .lo_wdone
 			end
-			t0 = kyogre.SN_SIZE
-			p3 = p2
-			p3 *= t0
-			t1 = mem64[p1 + kyogre.RG_STMTS]
-			p3 += t1
-			t0 = mem64[p3 + kyogre.SN_KIND]
-			if t0 ~= kyogre.STMT_INSN then
-				goto .lo_ws_nx
-			end
+			t0 = p2
+			t0 <<= 4
+			t1 = mem64[stack + frame.rel_list]
+			t0 += t1
+			t1 = mem64[t0]              // reg_idx
+			p3 = mem64[t0 + 8]          // Stmt*
 			t0 = mem64[p3 + kyogre.SN_ARG2]
 			if t0 ~= 0 then
 				goto .lo_ws_nx
 			end
+			mem64[state + kyogre.ST_EMIT_REG] = t1
 			t0 = mem64[p3 + kyogre.SN_FRAME_ID]
 			mem64[state + kyogre.ST_EVAL_FRAME] = t0
 			a0 = p3
@@ -1412,6 +1546,7 @@ layout_and_emit_obj:
 			if a1 == 0 then
 				goto .lo_fail_clr
 			end
+			a2 &= 1
 			if a2 ~= 0 then
 				t0 = 1
 				mem64[p3 + kyogre.SN_ARG2] = t0
@@ -1420,9 +1555,6 @@ layout_and_emit_obj:
 			.lo_ws_nx:
 			p2 += 1
 			goto .lo_ws
-			.lo_wr_nx:
-			p0 += 1
-			goto .lo_wr
 
 			.lo_wdone:
 			t0 = -1
@@ -1452,6 +1584,7 @@ layout_and_emit_obj:
 			invoke core.reset_const_caches
 			t0 = 0
 			mem64[state + kyogre.ST_ALLOW_UNRES] = t0
+			mem64[stack + frame.g_idx] = t0
 			p0 = 0                      // ri
 			t0 = mem64[state + kyogre.ST_REG_LEN]
 			mem64[stack + frame.reg_len] = t0
@@ -1520,6 +1653,16 @@ layout_and_emit_obj:
 				a0 = p4
 				invoke a64_enc.encode_stmt
 				p2 += 4
+				goto .lo_es_nx
+			end
+			a0 = mem64[stack + frame.g_idx]
+			a0 <<= 4
+			t1 = mem64[stack + frame.x86_cache]
+			a0 += t1
+			a1:32 = mem8[a0 + 15]
+			if a1:32 ~= 0 then
+				p2 += a1
+				invoke sys.out_bytes
 				goto .lo_es_nx
 			end
 			a0 = p4
@@ -1730,6 +1873,9 @@ layout_and_emit_obj:
 			invoke debug_info.record_obj_stmt
 			t0 = 0
 			mem64[state + kyogre.ST_EVAL_FRAME] = t0
+			t0 = mem64[stack + frame.g_idx]
+			t0 += 1
+			mem64[stack + frame.g_idx] = t0
 			p3 += 1
 			goto .lo_es
 

@@ -107,15 +107,19 @@ XC_RL_S  = 6
 XC_BYTES = 8
 XC_SIZE  = 24
 
-// Scratch relocation slots inside ST_TMP_BUF (+3072..3103):
+// Scratch relocation & pass-cache slots inside ST_TMP_BUF (+3072..3127):
 //   +3072 = base_addend (i64)
 //   +3080 = em_rel  (bit0=has, bit1=pcrel, bits8..15=rtype, bits16..31=sym_idx)
 //   +3088 = es_drel (same)
 //   +3096 = es_irel (same)
-XR_ADD_OFF  = 3072
-XR_EM_OFF   = 3080
-XR_DREL_OFF = 3088
-XR_IREL_OFF = 3096
+//   +3104 = fixed-insn cached bytes (16 B, written when encode_stmt returns a2 bit 2)
+//   +3120 = dynamic-insn flag (non-zero if encoding depends on layout/symbol/reloc/branch/SIMD)
+XR_ADD_OFF   = 3072
+XR_EM_OFF    = 3080
+XR_DREL_OFF  = 3088
+XR_IREL_OFF  = 3096
+XR_CACHE_OFF = 3104
+XR_DYN_OFF   = 3120
 
 // XEncCtx layout (336 bytes): shared stack context for encode_stmt category helpers
 XEC_BEST      = 0               // X86Cand (24 B)
@@ -131,6 +135,7 @@ XEC_MNEM      = 296             // mnem cstr*
 XEC_MBITS     = 304             // mode_bits
 XEC_NOPS      = 312             // nops
 XEC_EMIT_MODE = 320             // emit_mode (0|1)
+XEC_RELAX     = 328             // 1 if potentially relaxable short branch (jmp/jcc AUTO)
 XEC_SIZE      = 336
 
 // Category helper return status codes
@@ -583,9 +588,22 @@ parse_reg:
 			r1 = 0
 			ret
 		end
-		a2:32 = t0:32
-		a2:32 -= 'a'
-		if a2:32 >u 25 then
+		// Fast-reject first chars outside {a,b,c,d,f,g,k,m,s,x,y,z} (r,e handled above)
+		a3:32 = t0:32
+		a3:32 -= 'a'
+		if a3:32 >u 25 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		movi @a4, 0x0384146f
+		if_arch aarch64
+			lsr @a4, @a4, @a3
+		elseif_arch x86
+			shr @a4, cl
+		end
+		a4 &= 1
+		if a4 == 0 then
 			r0 = 0
 			r1 = 0
 			ret
@@ -596,18 +614,211 @@ parse_reg:
 			r1 = 0
 			ret
 		end
-		t1:32 = mem8[a0 + 2]
-		if t1:32 ~= 0 then
-			t1:32 = mem8[a0 + 3]
-			if t1:32 ~= 0 then
-				t1:32 = mem8[a0 + 4]
-				if t1:32 ~= 0 then
-					t1:32 = mem8[a0 + 5]
-					if t1:32 ~= 0 then
-						r0 = 0
-						r1 = 0
+		// Zero-frame inline paths for a/f/g/k/m/z (never need reg_tbl)
+		if t0:32 == 'a' then
+			a2:32 = mem8[a0 + 2]
+			if a2:32 == 0 then
+				t1:32 |= 0x20
+				if t1:32 == 'l' then
+					r0 = XR_GP8
+					r1 = 0
+					ret
+				end
+				if t1:32 == 'h' then
+					r0 = XR_GP8H
+					r1 = 4
+					ret
+				end
+				if t1:32 == 'x' then
+					r0 = XR_GP16
+					r1 = 0
+					ret
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if t0:32 == 'f' then
+			a2:32 = mem8[a0 + 2]
+			if a2:32 == 0 then
+				t1:32 |= 0x20
+				if t1:32 == 's' then
+					r0 = XR_SEG
+					r1 = 4
+					ret
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if t0:32 == 'g' then
+			a2:32 = mem8[a0 + 2]
+			if a2:32 == 0 then
+				t1:32 |= 0x20
+				if t1:32 == 's' then
+					r0 = XR_SEG
+					r1 = 5
+					ret
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if t0:32 == 'k' then
+			t1:32 -= '0'
+			if t1:32 <=u 7 then
+				a2:32 = mem8[a0 + 2]
+				if a2:32 == 0 then
+					r0 = XR_K
+					r1 = t1
+					ret
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if t0:32 == 'm' then
+			t1:32 |= 0x20
+			if t1:32 == 'm' then
+				a2:32 = mem8[a0 + 2]
+				a2:32 -= '0'
+				if a2:32 <=u 7 then
+					a3:32 = mem8[a0 + 3]
+					if a3:32 == 0 then
+						r0 = XR_MM
+						r1 := a2
 						ret
 					end
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if t0:32 == 'z' then
+			t1:32 |= 0x20
+			if t1:32 == 'm' then
+				a2:32 = mem8[a0 + 2]
+				a2:32 |= 0x20
+				if a2:32 == 'm' then
+					a2:32 = mem8[a0 + 3]
+					a2:32 -= '0'
+					if a2:32 <=u 9 then
+						a3:32 = mem8[a0 + 4]
+						if a3:32 == 0 then
+							r0 = XR_ZMM
+							r1 := a2
+							ret
+						end
+						if a2:32 ~= 0 then
+							a3:32 -= '0'
+							if a3:32 <=u 9 then
+								a4:32 = mem8[a0 + 5]
+								if a4:32 == 0 then
+									a5:32 = a2:32
+									a2:32 <<= 3
+									a2:32 += a5:32
+									a2:32 += a5:32
+									a2:32 += a3:32
+									if a2:32 <=u 31 then
+										r0 = XR_ZMM
+										r1 := a2
+										ret
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		// Remaining letters: b, c, d, s (len 2..3), x, y (xm*/ym*, len 4..5)
+		// None of them can have a digit as 2nd char (fast-rejects s0..s7, x0..x30, d0..d7, b0..b7)
+		a2:32 = t1:32
+		a2:32 -= '0'
+		if a2:32 <=u 9 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if t0:32 == 'x' then
+			goto .chk_xy
+		end
+		if t0:32 == 'y' then
+			.chk_xy:
+			t1:32 |= 0x20
+			if t1:32 ~= 'm' then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			a2:32 = mem8[a0 + 2]
+			a2:32 |= 0x20
+			if a2:32 ~= 'm' then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			a2:32 = mem8[a0 + 3]
+			a2:32 -= '0'
+			if a2:32 <=u 9 then
+				a3:32 = mem8[a0 + 4]
+				if a3:32 == 0 then
+					r0 = XR_XMM
+					if t0:32 == 'y' then
+						r0 = XR_YMM
+					end
+					r1 := a2
+					ret
+				end
+				if a2:32 == 1 then
+					a3:32 -= '0'
+					if a3:32 <=u 5 then
+						a4:32 = mem8[a0 + 5]
+						if a4:32 == 0 then
+							a3 += 10
+							r0 = XR_XMM
+							if t0:32 == 'y' then
+								r0 = XR_YMM
+							end
+							r1 = a3
+							ret
+						end
+					end
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		// b, c, d, s: max length is 3 chars
+		a2:32 = mem8[a0 + 2]
+		if a2:32 ~= 0 then
+			a3:32 = mem8[a0 + 3]
+			if a3:32 ~= 0 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			if t0:32 == 's' then
+				t1:32 |= 0x20
+				if t1:32 == 't' then
+					a2:32 -= '0'
+					if a2:32 <=u 7 then
+						r0 = XR_ST
+						r1 := a2
+						ret
+					end
+					r0 = 0
+					r1 = 0
+					ret
 				end
 			end
 		end
@@ -633,102 +844,6 @@ parse_reg:
 					a1 = mem64[p1]
 				until a1 == 0
 			end
-
-			// Dynamic check for zmm0..zmm31, k0..k7, mm0..mm7, st0..st7
-			t0:32 = mem8[p0]
-			t0:32 |= 0x20
-			if t0:32 == 'k' then
-				t1:32 = mem8[p0 + 1]
-				t1:32 -= '0'
-				if t1:32 <=u 7 then
-					a3:32 = mem8[p0 + 2]
-					if a3:32 == 0 then
-						r0 = XR_K
-						r1 = t1
-						goto .done
-					end
-				end
-				goto .not_found
-			end
-			if t0:32 == 'm' then
-				t1:32 = mem8[p0 + 1]
-				t1:32 |= 0x20
-				if t1:32 == 'm' then
-					t1:32 = mem8[p0 + 2]
-					t1:32 -= '0'
-					if t1:32 <=u 7 then
-						a3:32 = mem8[p0 + 3]
-						if a3:32 == 0 then
-							r0 = XR_MM
-							r1 = t1
-							goto .done
-						end
-					end
-				end
-				goto .not_found
-			end
-			if t0:32 == 's' then
-				t1:32 = mem8[p0 + 1]
-				t1:32 |= 0x20
-				if t1:32 == 't' then
-					t1:32 = mem8[p0 + 2]
-					t1:32 -= '0'
-					if t1:32 <=u 7 then
-						a3:32 = mem8[p0 + 3]
-						if a3:32 == 0 then
-							r0 = XR_ST
-							r1 = t1
-							goto .done
-						end
-					end
-				end
-				goto .not_found
-			end
-			if t0:32 == 'z' then
-				t1:32 = mem8[p0 + 1]
-				t1:32 |= 0x20
-				if t1:32 ~= 'm' then
-					goto .not_found
-				end
-				t1:32 = mem8[p0 + 2]
-				t1:32 |= 0x20
-				if t1:32 ~= 'm' then
-					goto .not_found
-				end
-				t1:32 = mem8[p0 + 3]
-				t1:32 -= '0'
-				if t1:32 >u 9 then
-					goto .not_found
-				end
-				a3:32 = mem8[p0 + 4]
-				if a3:32 == 0 then
-					r0 = XR_ZMM
-					r1 = t1
-					goto .done
-				end
-				if t1:32 == 0 then
-					goto .not_found         // reject zmm01
-				end
-				a3:32 -= '0'
-				if a3:32 >u 9 then
-					goto .not_found
-				end
-				a4:32 = mem8[p0 + 5]
-				if a4:32 ~= 0 then
-					goto .not_found
-				end
-				a5:32 = t1:32
-				t1:32 <<= 3
-				t1:32 += a5:32
-				t1:32 += a5:32
-				t1:32 += a3:32
-				if t1:32 <=u 31 then
-					r0 = XR_ZMM
-					r1 = t1
-					goto .done
-				end
-			end
-			.not_found:
 			r0 = 0
 			r1 = 0
 			.done:
@@ -987,68 +1102,114 @@ is_gp:
 
 parse_cc:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
-		let p0 @ abi.s0, p1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			p0 = a0
-			addr.near @p1, .cc_tbl
-			a1 = mem64[p1]
-			if a1 ~= 0 then
-				repeat
-					addr.near @t0, .cc_tbl
-					a1 += t0
-					a0 = p0
-					invoke sys.streq
-					if r0 ~= 0 then
-						r0 = mem64[p1 + 8]
-						goto .done
-					end
-					p1 += 16
-					a1 = mem64[p1]
-				until a1 == 0
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		let c0 @ abi.t0, c1 @ abi.t1, c2 @ abi.arg1, c3 @ abi.arg2
+		c0:32 = mem8[a0]
+		if c0:32 == 0 then
+			r0 = -1
+			ret
+		end
+		c1:32 = mem8[a0 + 1]
+		if c1:32 == 0 then
+			// 1-char condition codes (hot: e, l, g, a, b, z, s, c, o, p)
+			match c0
+				when 'e', 'z' then
+					r0 = 4
+				when 'l' then
+					r0 = 12
+				when 'g' then
+					r0 = 15
+				when 'b', 'c' then
+					r0 = 2
+				when 'a' then
+					r0 = 7
+				when 's' then
+					r0 = 8
+				when 'o' then
+					r0 = 0
+				when 'p' then
+					r0 = 10
+				else
+					r0 = -1
+			end
+			ret
+		end
+		c2:32 = mem8[a0 + 2]
+		if c2:32 == 0 then
+			// 2-char condition codes
+			if c0:32 == 'n' then
+				match c1
+					when 'e', 'z' then
+						r0 = 5
+					when 'b', 'c' then
+						r0 = 3
+					when 'a' then
+						r0 = 6
+					when 'l' then
+						r0 = 13
+					when 'g' then
+						r0 = 14
+					when 's' then
+						r0 = 9
+					when 'o' then
+						r0 = 1
+					when 'p' then
+						r0 = 11
+					else
+						r0 = -1
+				end
+				ret
+			end
+			if c1:32 == 'e' then
+				match c0
+					when 'g' then
+						r0 = 13
+					when 'l' then
+						r0 = 14
+					when 'a' then
+						r0 = 3
+					when 'b' then
+						r0 = 6
+					when 'p' then
+						r0 = 10
+					else
+						r0 = -1
+				end
+				ret
+			end
+			if c0:32 == 'p' then
+				if c1:32 == 'o' then
+					r0 = 11
+					ret
+				end
 			end
 			r0 = -1
-			.done:
+			ret
 		end
+		// 3-char condition codes: nae(2), nbe(7), nge(12), nle(15)
+		c3:32 = mem8[a0 + 3]
+		if c3:32 == 0 then
+			if c0:32 == 'n' then
+				if c2:32 == 'e' then
+					match c1
+						when 'a' then
+							r0 = 2
+						when 'b' then
+							r0 = 7
+						when 'g' then
+							r0 = 12
+						when 'l' then
+							r0 = 15
+						else
+							r0 = -1
+					end
+					ret
+				end
+			end
+		end
+		r0 = -1
 		ret
 	end
-
-.cc_o: byte "o",0
-.cc_no: byte "no",0
-.cc_b: byte "b",0
-.cc_nae: byte "nae",0
-.cc_c: byte "c",0
-.cc_ae: byte "ae",0
-.cc_nb: byte "nb",0
-.cc_nc: byte "nc",0
-.cc_e: byte "e",0
-.cc_z: byte "z",0
-.cc_ne: byte "ne",0
-.cc_nz: byte "nz",0
-.cc_be: byte "be",0
-.cc_na: byte "na",0
-.cc_a: byte "a",0
-.cc_nbe: byte "nbe",0
-.cc_s: byte "s",0
-.cc_ns: byte "ns",0
-.cc_p: byte "p",0
-.cc_pe: byte "pe",0
-.cc_np: byte "np",0
-.cc_po: byte "po",0
-.cc_l: byte "l",0
-.cc_nge: byte "nge",0
-.cc_ge: byte "ge",0
-.cc_nl: byte "nl",0
-.cc_le: byte "le",0
-.cc_ng: byte "ng",0
-.cc_g: byte "g",0
-.cc_nle: byte "nle",0
-align 8
-.cc_tbl:
-	qword .cc_o - .cc_tbl,0, .cc_no - .cc_tbl,1, .cc_b - .cc_tbl,2, .cc_nae - .cc_tbl,2, .cc_c - .cc_tbl,2, .cc_ae - .cc_tbl,3, .cc_nb - .cc_tbl,3, .cc_nc - .cc_tbl,3
-	qword .cc_e - .cc_tbl,4, .cc_z - .cc_tbl,4, .cc_ne - .cc_tbl,5, .cc_nz - .cc_tbl,5, .cc_be - .cc_tbl,6, .cc_na - .cc_tbl,6, .cc_a - .cc_tbl,7, .cc_nbe - .cc_tbl,7
-	qword .cc_s - .cc_tbl,8, .cc_ns - .cc_tbl,9, .cc_p - .cc_tbl,10, .cc_pe - .cc_tbl,10, .cc_np - .cc_tbl,11, .cc_po - .cc_tbl,11
-	qword .cc_l - .cc_tbl,12, .cc_nge - .cc_tbl,12, .cc_ge - .cc_tbl,13, .cc_nl - .cc_tbl,13, .cc_le - .cc_tbl,14, .cc_ng - .cc_tbl,14, .cc_g - .cc_tbl,15, .cc_nle - .cc_tbl,15, 0, 0
 
 align 4
 // lookup_tbl(arg0=key, arg1=tbl) -> ret0=found(1/0), ret1=val
@@ -2806,6 +2967,10 @@ resolve_mem:
 				if a3 == 0 then
 					goto .fail
 				end
+				if a2 ~= 0 then
+					t0 = mem64[state + kyogre.ST_TMP_BUF]
+					mem64[t0 + XR_DYN_OFF] = a2
+				end
 				mem64[stack + frame.dlo] = r0
 				mem64[stack + frame.dhi] = a1
 				mem64[stack + frame.dflg] = a2
@@ -2881,6 +3046,9 @@ resolve_mem:
 			// Handle explicit [rip + disp] in 64-bit mode
 			a4 = mem64[stack + frame.bcls]
 			if a4 == XR_RIP then
+				t0 = mem64[state + kyogre.ST_TMP_BUF]
+				t1 = 1
+				mem64[t0 + XR_DYN_OFF] = t1
 				if p2 ~= 64 then
 					goto .fail
 				end
@@ -2955,6 +3123,9 @@ resolve_mem:
 				mem64[a0 + XR_EM_OFF] = a4
 			end
 			.is_rip_raw:
+			t0 = mem64[state + kyogre.ST_TMP_BUF]
+			t1 = 1
+			mem64[t0 + XR_DYN_OFF] = t1
 			t0 = 1
 			mem64[p3 + EM_RIPREL] = t0
 			t1 = mem64[stack + frame.dlo]
@@ -3498,7 +3669,61 @@ enc_branches:
 			p4 = p3
 			p4 += XI_OPS                // o0
 
+			// Fast first-char dispatch: hot 'j' (jmp/jcc/j*cxz) & 'c' (call) skip int/ret/ljmp tables
+			t0:32 = mem8[p1]
+			if t0:32 == 'j' then
+				t1:32 = mem8[p1 + 1]
+				if t1:32 == 'm' then
+					a0:32 = mem8[p1 + 2]
+					if a0:32 == 'p' then
+						a0:32 = mem8[p1 + 3]
+						if a0:32 == 0 then
+							t0 = 0
+							mem64[stack + frame.v0] = t0
+							goto .do_jc
+						end
+					end
+				end
+				goto .chk_jcc
+			end
+			if t0:32 == 'c' then
+				t1:32 = mem8[p1 + 1]
+				if t1:32 == 'a' then
+					a0:32 = mem8[p1 + 2]
+					if a0:32 == 'l' then
+						a0:32 = mem8[p1 + 3]
+						if a0:32 == 'l' then
+							a0:32 = mem8[p1 + 4]
+							if a0:32 == 0 then
+								t0 = 1
+								mem64[stack + frame.v0] = t0
+								goto .do_jc
+							end
+						end
+					end
+				end
+				r0 = XRES_NEXT
+				r1 = 0
+				goto .ret
+			end
+			if t0:32 == 'i' then
+				goto .chk_int
+			end
+			if t0:32 == 'r' then
+				goto .chk_ret16
+			end
+			if t0:32 == 'l' then
+				goto .chk_jmp_call
+			end
+			if t0:32 == 'x' then
+				goto .chk_xbegin
+			end
+			r0 = XRES_NEXT
+			r1 = 0
+			goto .ret
+
 			// int imm8
+			.chk_int:
 			a0 = p1
 			addr.near @a1, _k_int
 			invoke sys.streq
@@ -3534,8 +3759,12 @@ enc_branches:
 				mem64[p0 + XEC_ES + ES_IVAL] = t0
 				goto .build
 			end
+			r0 = XRES_NEXT
+			r1 = 0
+			goto .ret
 
 			// ret/retn/retf imm16
+			.chk_ret16:
 			a0 = p1
 			addr.near @a1, _ret16_tbl
 			invoke lookup_tbl
@@ -3573,6 +3802,9 @@ enc_branches:
 				mem64[p0 + XEC_ES + ES_IVAL] = t0
 				goto .build
 			end
+			r0 = XRES_NEXT
+			r1 = 0
+			goto .ret
 
 			.chk_jmp_call:
 			// v0 = bit0=is_call, bit1=force_far
@@ -3855,6 +4087,17 @@ enc_branches:
 			end
 			mem64[stack + frame.v1] = r0 // target
 			mem64[stack + frame.v2] = a2 // flags
+			t0 = mem64[stack + frame.v0]
+			if t0 == 0 then
+				t0 = mem64[p4 + XO_BRHINT]
+				if t0 == XBR_AUTO then
+					t0 = mem64[p0 + XEC_RWIDE]
+					if t0 == 0 then
+						t0 = 1
+						mem64[p0 + XEC_RELAX] = t0
+					end
+				end
+			end
 			t0 = mem64[state + kyogre.ST_EV_ROP]
 			if t0 ~= 0 then
 				if t0 ~= kyogre.RELOC_OP_PLT then
@@ -4023,6 +4266,14 @@ enc_branches:
 			end
 			mem64[stack + frame.v1] = r0 // target
 			mem64[stack + frame.v2] = a2 // flags
+			t0 = mem64[p4 + XO_BRHINT]
+			if t0 == XBR_AUTO then
+				t0 = mem64[p0 + XEC_RWIDE]
+				if t0 == 0 then
+					t0 = 1
+					mem64[p0 + XEC_RELAX] = t0
+				end
+			end
 			t0 = mem64[state + kyogre.ST_EV_ROP]
 			if t0 ~= 0 then
 				if t0 ~= kyogre.RELOC_OP_PLT then
@@ -4182,6 +4433,7 @@ enc_branches:
 				goto .lp_go
 			end
 			// xbegin rel16/rel32 (C7 F8 rel16/32)
+			.chk_xbegin:
 			a0 = p1
 			addr.near @a1, _k_xbegin
 			invoke sys.streq
@@ -4373,6 +4625,10 @@ enc_mov:
 				if a3 == 0 then
 					goto .fail
 				end
+				if a2 ~= 0 then
+					t0 = mem64[state + kyogre.ST_TMP_BUF]
+					mem64[t0 + XR_DYN_OFF] = a2
+				end
 				mem64[stack + frame.v0] = r0
 				a0 = p0
 				a0 += XEC_ES
@@ -4445,6 +4701,10 @@ enc_mov:
 			invoke expr.eval
 			if a3 == 0 then
 				goto .fail
+			end
+			if a2 ~= 0 then
+				t0 = mem64[state + kyogre.ST_TMP_BUF]
+				mem64[t0 + XR_DYN_OFF] = a2
 			end
 			mem64[stack + frame.v3] = r0 // moffs
 			a2 = mem64[stack + frame.v1]
@@ -4793,6 +5053,10 @@ enc_mov:
 			if a3 == 0 then
 				goto .fail
 			end
+			if a2 ~= 0 then
+				t0 = mem64[state + kyogre.ST_TMP_BUF]
+				mem64[t0 + XR_DYN_OFF] = a2
+			end
 			mem64[stack + frame.v1] = r0 // lo
 			mem64[stack + frame.v2] = a1 // hi
 			mem64[stack + frame.v3] = a2 // flags
@@ -4977,6 +5241,10 @@ enc_mov:
 			invoke expr.eval
 			if a3 == 0 then
 				goto .fail
+			end
+			if a2 ~= 0 then
+				t0 = mem64[state + kyogre.ST_TMP_BUF]
+				mem64[t0 + XR_DYN_OFF] = a2
 			end
 			mem64[stack + frame.v1] = r0
 			a0 := r0
@@ -5440,6 +5708,10 @@ enc_alu_grp1:
 			if a3 == 0 then
 				goto .fail
 			end
+			if a2 ~= 0 then
+				t0 = mem64[state + kyogre.ST_TMP_BUF]
+				mem64[t0 + XR_DYN_OFF] = a2
+			end
 			mem64[stack + frame.lo] = r0
 			mem64[stack + frame.hi] = a1
 			mem64[stack + frame.flg] = a2
@@ -5841,6 +6113,10 @@ enc_test_lea_shift:
 			invoke expr.eval
 			if a3 == 0 then
 				goto .fail
+			end
+			if a2 ~= 0 then
+				t0 = mem64[state + kyogre.ST_TMP_BUF]
+				mem64[t0 + XR_DYN_OFF] = a2
 			end
 			mem64[stack + frame.v1] = r0 // imm
 			a0 := r0
@@ -6395,6 +6671,10 @@ enc_test_lea_shift:
 			if a3 == 0 then
 				goto .fail
 			end
+			if a2 ~= 0 then
+				t0 = mem64[state + kyogre.ST_TMP_BUF]
+				mem64[t0 + XR_DYN_OFF] = a2
+			end
 			mem64[stack + frame.v1] = r0
 			a0 := r0
 			a3 = 1
@@ -6676,6 +6956,10 @@ enc_3op_1op_gp:
 			if a3 == 0 then
 				goto .fail
 			end
+			if a2 ~= 0 then
+				t0 = mem64[state + kyogre.ST_TMP_BUF]
+				mem64[t0 + XR_DYN_OFF] = a2
+			end
 			mem64[stack + frame.v3] = r0
 			a0 := r0
 			a3 = 1
@@ -6809,6 +7093,10 @@ enc_3op_1op_gp:
 				if a3 == 0 then
 					goto .fail
 				end
+				if a2 ~= 0 then
+					t0 = mem64[state + kyogre.ST_TMP_BUF]
+					mem64[t0 + XR_DYN_OFF] = a2
+				end
 				mem64[stack + frame.v2] = r0
 				a0 := r0
 				a3 = 1
@@ -6914,6 +7202,10 @@ enc_3op_1op_gp:
 			invoke expr.eval
 			if a3 == 0 then
 				goto .fail
+			end
+			if a2 ~= 0 then
+				t0 = mem64[state + kyogre.ST_TMP_BUF]
+				mem64[t0 + XR_DYN_OFF] = a2
 			end
 			mem64[stack + frame.v1] = r0 // lo
 			mem64[stack + frame.v2] = a2 // flags
@@ -7292,6 +7584,10 @@ enc_3op_1op_gp:
 				if a3 == 0 then
 					goto .fail
 				end
+				if a2 ~= 0 then
+					t0 = mem64[state + kyogre.ST_TMP_BUF]
+					mem64[t0 + XR_DYN_OFF] = a2
+				end
 				mem64[stack + frame.v1] = r0 // lo
 				mem64[stack + frame.v2] = a2 // flags
 				a0 := r0
@@ -7653,6 +7949,10 @@ enc_ext2_gp:
 				if a3 == 0 then
 					goto .fail
 				end
+				if a2 ~= 0 then
+					t0 = mem64[state + kyogre.ST_TMP_BUF]
+					mem64[t0 + XR_DYN_OFF] = a2
+				end
 				mem64[stack + frame.v0] = r0
 				a0 := r0
 				a3 = 2
@@ -7665,6 +7965,10 @@ enc_ext2_gp:
 				invoke expr.eval
 				if a3 == 0 then
 					goto .fail
+				end
+				if a2 ~= 0 then
+					t0 = mem64[state + kyogre.ST_TMP_BUF]
+					mem64[t0 + XR_DYN_OFF] = a2
 				end
 				mem64[stack + frame.v1] = r0
 				a0 := r0
@@ -8631,6 +8935,10 @@ enc_io_imul_bt_avx512:
 				if a3 == 0 then
 					goto .fail
 				end
+				if a2 ~= 0 then
+					t0 = mem64[state + kyogre.ST_TMP_BUF]
+					mem64[t0 + XR_DYN_OFF] = a2
+				end
 				mem64[stack + frame.v3] = r0 // imm8 val
 				a0 := r0
 				a3 = 1
@@ -8821,6 +9129,10 @@ enc_io_imul_bt_avx512:
 					if a3 == 0 then
 						goto .fail
 					end
+					if a2 ~= 0 then
+						t0 = mem64[state + kyogre.ST_TMP_BUF]
+						mem64[t0 + XR_DYN_OFF] = a2
+					end
 					mem64[stack + frame.v1] = r0
 					mem64[stack + frame.v2] = a2
 					a0 := r0
@@ -8999,6 +9311,10 @@ enc_io_imul_bt_avx512:
 					invoke expr.eval
 					if a3 == 0 then
 						goto .fail
+					end
+					if a2 ~= 0 then
+						t0 = mem64[state + kyogre.ST_TMP_BUF]
+						mem64[t0 + XR_DYN_OFF] = a2
 					end
 					mem64[stack + frame.v2] = r0
 					a0 := r0
@@ -10238,6 +10554,10 @@ enc_sys_1op:
 				if a3 == 0 then
 					goto .fail
 				end
+				if a2 ~= 0 then
+					t0 = mem64[state + kyogre.ST_TMP_BUF]
+					mem64[t0 + XR_DYN_OFF] = a2
+				end
 				mem64[stack + frame.v0] = r0
 				a0 := r0
 				a3 = 1
@@ -10409,10 +10729,13 @@ encode_stmt:
 			t0 = mem64[a0 + kyogre.SN_ARG2] // relaxed_wide
 			mem64[p0 + XEC_RWIDE] = t0
 
-			// Init best = invalid, lock_ok = 0
+			// Init best = invalid, lock_ok = 0, relax = 0, dyn = 0
 			t0 = 0
 			mem64[p0 + XEC_BEST] = t0
 			mem64[p0 + XEC_LOCK_OK] = t0
+			mem64[p0 + XEC_RELAX] = t0
+			t1 = mem64[state + kyogre.ST_TMP_BUF]
+			mem64[t1 + XR_DYN_OFF] = t0
 
 			// Dispatch by operand count; GP 2-op encoders run before x86_simd.try_encode
 			t0 = mem64[p0 + XEC_NOPS]
@@ -10450,10 +10773,13 @@ encode_stmt:
 				if r0 == XRES_WIDEN then
 					r0 = r1
 					a1 = 1
-					a2 = 1
+					a2 = 3                  // bit0=needs_widen | bit1=is_relaxable
 					goto .ret_direct
 				end
 				if r0 ~= XRES_NEXT then
+					t1 = mem64[state + kyogre.ST_TMP_BUF]
+					t0 = 1
+					mem64[t1 + XR_DYN_OFF] = t0
 					goto .dispatch_res
 				end
 				a0 = p0
@@ -10493,6 +10819,9 @@ encode_stmt:
 				if r1 == 0 then
 					goto .fail
 				end
+				t1 = mem64[state + kyogre.ST_TMP_BUF]
+				t0 = 1
+				mem64[t1 + XR_DYN_OFF] = t0
 				goto .finish
 			end
 
@@ -10566,10 +10895,35 @@ encode_stmt:
 				a0 += XC_BYTES
 				a1 = p2
 				invoke sys.out_bytes
+				r0 = p2
+				a1 = 1
+				a2 = 0
+				goto .ret_direct
+			end
+			// Size-only mode: report bit1=is_relaxable, bit2=is_fixed_cacheable (bytes in ST_TMP_BUF+3104)
+			a2 = 0
+			t0 = mem64[p0 + XEC_RELAX]
+			if t0 ~= 0 then
+				a2 = 2
+			end
+			t0:32 = mem8[p0 + XC_RL_H]
+			if t0:32 == 0 then
+				if p2 >=u 1 then
+					if p2 <=u 15 then
+						t1 = mem64[state + kyogre.ST_TMP_BUF]
+						t0 = mem64[t1 + XR_DYN_OFF]
+						if t0 == 0 then
+							t0 = mem64[p0 + XC_BYTES]
+							mem64[t1 + XR_CACHE_OFF] = t0
+							t0 = mem64[p0 + XC_BYTES + 8]
+							mem64[t1 + XR_CACHE_OFF + 8] = t0
+							a2 |= 4
+						end
+					end
+				end
 			end
 			r0 = p2
 			a1 = 1
-			a2 = 0
 			goto .ret_direct
 
 			.unsup:

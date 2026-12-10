@@ -8808,6 +8808,50 @@ parse_block:
 			kw = mem64[tok + kyogre.TK_TEXT]
 			line = mem64[tok + kyogre.TK_LINE]
 
+			// Fast-path assignment/store/w32 peek BEFORE the 33-keyword streq ladder
+			a0 = ctx
+			a1 = 1
+			invoke peek_tok
+			if r0 ~= 0 then
+				t0 = mem64[r0 + kyogre.TK_KIND]
+				match t0
+					when kyogre.TOK_EQ then
+						a0 = ctx
+						a1 = kw
+						a2 = line
+						invoke parse_assign
+						goto .stmt_loop
+					when kyogre.TOK_COLONEQ then
+						a0 = ctx
+						a1 = kw
+						a2 = line
+						invoke parse_elide_copy
+						goto .stmt_loop
+					when kyogre.TOK_LBRACKET then
+						a0 = kw
+						invoke mem_width
+						if r0 ~= 0 then
+							if r1 == 0 then
+								a1 = r0
+								a0 = ctx
+								a2 = line
+								invoke parse_store
+								goto .stmt_loop
+							end
+						end
+					when kyogre.TOK_COLON goto .chk_colon_w32
+					when kyogre.TOK_PLUSEQ, kyogre.TOK_MINUSEQ, kyogre.TOK_STAREQ, kyogre.TOK_AMPEQ, kyogre.TOK_PIPEEQ, kyogre.TOK_NEQ, kyogre.TOK_CARETEQ, kyogre.TOK_SHLEQ, kyogre.TOK_SHREQ, kyogre.TOK_ASHREQ then
+						a0 = t0
+						invoke compound_to_binop
+						a2 = r0
+						a0 = ctx
+						a1 = kw
+						a3 = line
+						invoke parse_compound
+						goto .stmt_loop
+				end
+			end
+
 			// Check terminators: end, else, elseif, until, when
 			a0 = kw
 			addr.near @a1, ext_kw_end
@@ -9356,7 +9400,7 @@ parse_block:
 				end
 			end
 
-			// Memory store `memW[p] = s` (reject smemW on store)
+			// Memory store fallback (for malformed `memW ...` without `[`)
 			a0 = kw
 			invoke mem_width
 			if r0 ~= 0 then
@@ -9368,112 +9412,77 @@ parse_block:
 					goto .stmt_loop
 				end
 			end
+			goto .after_assign
 
-			// Assignment `d = ...` / `d:32 = ...` or compound update `d += ...` / `d:32 += ...`?
-			a0 = ctx
-			a1 = 1
-			invoke peek_tok
-			if r0 ~= 0 then
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 == kyogre.TOK_EQ then
-					a0 = ctx
-					a1 = kw
-					a2 = line
-					invoke parse_assign
-					goto .stmt_loop
-				end
-				if t0 == kyogre.TOK_COLONEQ then
-					a0 = ctx
-					a1 = kw
-					a2 = line
-					invoke parse_elide_copy
-					goto .stmt_loop
-				end
-				a0 = t0
-				invoke compound_to_binop
-				if r0 ~= 0 then
-					a2 = r0
-					a0 = ctx
-					a1 = kw
-					a3 = line
-					invoke parse_compound
-					goto .stmt_loop
-				end
-				// Check `d:32 = ...` / `d:32 := ...` / `d:32 <op>= ...`
+			// Check `d:32 = ...` / `d:32 := ...` / `d:32 <op>= ...`
+			.chk_colon_w32:
+			t1 = mem64[ctx + EC_PORTABLE]
+			if t1 ~= 0 then
 				a0 = ctx
 				a1 = 1
-				invoke peek_tok
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 == kyogre.TOK_COLON then
-					t1 = mem64[ctx + EC_PORTABLE]
-					if t1 ~= 0 then
-						a0 = ctx
-						a1 = 1
-						invoke check_w32
-						if r0 == 1 then
+				invoke check_w32
+				if r0 == 1 then
+					a0 = ctx
+					a1 = 3
+					invoke peek_tok
+					if r0 ~= 0 then
+						t0 = mem64[r0 + kyogre.TK_KIND]
+						if t0 == kyogre.TOK_COLONEQ then
+							t1 = 1
+							mem64[ctx + EC_W32] = t1
 							a0 = ctx
-							a1 = 3
-							invoke peek_tok
-							if r0 ~= 0 then
-								t0 = mem64[r0 + kyogre.TK_KIND]
-								if t0 == kyogre.TOK_COLONEQ then
-									t1 = 1
-									mem64[ctx + EC_W32] = t1
-									a0 = ctx
-									a1 = kw
-									a2 = line
-									invoke parse_elide_copy
-									goto .stmt_loop
-								end
-								if t0 == kyogre.TOK_EQ then
-									t1 = 1
-									mem64[ctx + EC_W32] = t1
-									a0 = ctx
-									a1 = kw
-									a2 = line
-									invoke parse_assign
-									goto .stmt_loop
-								end
-								a0 = t0
-								invoke compound_to_binop
-								if r0 ~= 0 then
-									t1 = 1
-									mem64[ctx + EC_W32] = t1
-									a2 = r0
-									a0 = ctx
-									a1 = kw
-									a3 = line
-									invoke parse_compound
-									goto .stmt_loop
-								end
-							end
+							a1 = kw
+							a2 = line
+							invoke parse_elide_copy
+							goto .stmt_loop
 						end
-					else
-						a0 = ctx
-						a1 = 2
-						invoke peek_tok
+						if t0 == kyogre.TOK_EQ then
+							t1 = 1
+							mem64[ctx + EC_W32] = t1
+							a0 = ctx
+							a1 = kw
+							a2 = line
+							invoke parse_assign
+							goto .stmt_loop
+						end
+						a0 = t0
+						invoke compound_to_binop
 						if r0 ~= 0 then
-							t0 = mem64[r0 + kyogre.TK_KIND]
-							if t0 == kyogre.TOK_INT then
-								t0 = mem64[r0 + kyogre.TK_HI]
-								if t0 == 0 then
-									t0 = mem64[r0 + kyogre.TK_LO]
-									if t0 == 32 then
+							t1 = 1
+							mem64[ctx + EC_W32] = t1
+							a2 = r0
+							a0 = ctx
+							a1 = kw
+							a3 = line
+							invoke parse_compound
+							goto .stmt_loop
+						end
+					end
+				end
+			else
+				a0 = ctx
+				a1 = 2
+				invoke peek_tok
+				if r0 ~= 0 then
+					t0 = mem64[r0 + kyogre.TK_KIND]
+					if t0 == kyogre.TOK_INT then
+						t0 = mem64[r0 + kyogre.TK_HI]
+						if t0 == 0 then
+							t0 = mem64[r0 + kyogre.TK_LO]
+							if t0 == 32 then
+								a0 = ctx
+								a1 = 3
+								invoke peek_tok
+								if r0 ~= 0 then
+									t0 = mem64[r0 + kyogre.TK_KIND]
+									if t0 == kyogre.TOK_COLONEQ then
+										t1 = 1
+										mem64[ctx + EC_W32] = t1
 										a0 = ctx
-										a1 = 3
-										invoke peek_tok
-										if r0 ~= 0 then
-											t0 = mem64[r0 + kyogre.TK_KIND]
-											if t0 == kyogre.TOK_COLONEQ then
-												t1 = 1
-												mem64[ctx + EC_W32] = t1
-												a0 = ctx
-												a1 = kw
-												a2 = line
-												invoke parse_elide_copy
-												goto .stmt_loop
-											end
-										end
+										a1 = kw
+										a2 = line
+										invoke parse_elide_copy
+										goto .stmt_loop
 									end
 								end
 							end
@@ -9482,6 +9491,7 @@ parse_block:
 				end
 			end
 
+			.after_assign:
 			// Reject directives inside do ... end
 			a0 = kw
 			invoke core.is_directive

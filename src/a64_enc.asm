@@ -349,151 +349,165 @@ align 4
 parse_reg:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let chr @ abi.arg2, dg @ abi.arg3, ptr @ abi.arg4, max_n @ abi.arg5
+		let c0 @ abi.arg2, c1 @ abi.arg3, c2 @ abi.arg4, max_n @ abi.arg5
 		let cls @ abi.t0, val @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let name @ abi.s0
-		frame save abi.lr, abi.s0, align 16
-			name = a0
+		c0:32 = mem8[a0]
+		if c0:32 == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		c0:32 |= 32
+		c1:32 = mem8[a0 + 1]
+		if c1:32 == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
 
-			addr.near @a1, .r_sp
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				r0 = RCLS_SP
-				r1 = 31
-				goto .ret
-			end
-			a0 = name
-			addr.near @a1, .r_wsp
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				r0 = RCLS_WSP
-				r1 = 31
-				goto .ret
-			end
-			a0 = name
-			addr.near @a1, .r_xzr
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				r0 = RCLS_X
-				r1 = 31
-				goto .ret
-			end
-			a0 = name
-			addr.near @a1, .r_wzr
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				r0 = RCLS_W
-				r1 = 31
-				goto .ret
-			end
-			a0 = name
-			addr.near @a1, .r_lr
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				r0 = RCLS_X
-				r1 = 30
-				goto .ret
-			end
-			a0 = name
-			addr.near @a1, .r_fp
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				r0 = RCLS_X
-				r1 = 29
-				goto .ret
-			end
-
-			chr:32 = mem8[name]
-			chr:32 |= 32
+		// Fast path: <letter><digit>[<digit>] (x0..x30, w0..w30, v/d/s/h/b/q 0..31)
+		val:32 = c1:32
+		val:32 -= '0'
+		if val:32 <=u 9 then
 			max_n = 30
-			if chr:32 == 'x' then
+			if c0:32 == 'x' then
 				cls = RCLS_X
-				goto .parse_digits
+				goto .got_cls
 			end
-			if chr:32 == 'w' then
+			if c0:32 == 'w' then
 				cls = RCLS_W
-				goto .parse_digits
+				goto .got_cls
 			end
 			max_n = 31
-			if chr:32 == 'b' then
-				cls = RCLS_B
-				goto .parse_digits
-			end
-			if chr:32 == 'h' then
-				cls = RCLS_H
-				goto .parse_digits
-			end
-			if chr:32 == 's' then
-				cls = RCLS_S
-				goto .parse_digits
-			end
-			if chr:32 == 'd' then
-				cls = RCLS_D
-				goto .parse_digits
-			end
-			if chr:32 == 'q' then
-				cls = RCLS_Q
-				goto .parse_digits
-			end
-			if chr:32 == 'v' then
+			if c0:32 == 'v' then
 				cls = RCLS_V
-				goto .parse_digits
+				goto .got_cls
 			end
-			goto .none
+			if c0:32 == 'd' then
+				cls = RCLS_D
+				goto .got_cls
+			end
+			if c0:32 == 's' then
+				cls = RCLS_S
+				goto .got_cls
+			end
+			if c0:32 == 'h' then
+				cls = RCLS_H
+				goto .got_cls
+			end
+			if c0:32 == 'b' then
+				cls = RCLS_B
+				goto .got_cls
+			end
+			if c0:32 == 'q' then
+				cls = RCLS_Q
+				goto .got_cls
+			end
+			r0 = 0
+			r1 = 0
+			ret
 
-			.parse_digits:
-			dg:32 = mem8[name + 1]
-			if dg:32 <s '0' then
-				goto .none
+			.got_cls:
+			c2:32 = mem8[a0 + 2]
+			if c2:32 == 0 then
+				r0 = cls
+				r1 = val
+				ret
 			end
-			if dg:32 >s '9' then
-				goto .none
+			if val:32 == 0 then
+				r0 = 0
+				r1 = 0
+				ret
 			end
-			if dg:32 == '0' then
-				val:32 = mem8[name + 2]
-				if val:32 ~= 0 then
-					goto .none
-				end
+			c2:32 -= '0'
+			if c2:32 >u 9 then
+				r0 = 0
+				r1 = 0
+				ret
 			end
-			val = 0
-			ptr = name
-			ptr += 1
-			while ptr ~= 0 do
-				dg:32 = mem8[ptr]
-				if dg:32 == 0 then
-					break
-				end
-				ptr += 1
-				dg:32 -= '0'
-				if dg:32 >u 9 then
-					goto .none
-				end
-				chr = 10
-				val *= chr
-				val += dg
-				if val >s max_n then
-					goto .none
-				end
+			a1:32 = mem8[a0 + 3]
+			if a1:32 ~= 0 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			a1 = val
+			val <<= 3
+			val += a1
+			val += a1
+			val += c2
+			if val >u max_n then
+				r0 = 0
+				r1 = 0
+				ret
 			end
 			r0 = cls
 			r1 = val
-			goto .ret
+			ret
+		end
 
-			.none:
+		// Special register aliases: sp, lr, fp, wsp, xzr, wzr (case-insensitive)
+		c1:32 |= 32
+		c2:32 = mem8[a0 + 2]
+		if c2:32 == 0 then
+			if c0:32 == 's' then
+				if c1:32 == 'p' then
+					r0 = RCLS_SP
+					r1 = 31
+					ret
+				end
+			elseif c0:32 == 'l' then
+				if c1:32 == 'r' then
+					r0 = RCLS_X
+					r1 = 30
+					ret
+				end
+			elseif c0:32 == 'f' then
+				if c1:32 == 'p' then
+					r0 = RCLS_X
+					r1 = 29
+					ret
+				end
+			end
 			r0 = 0
 			r1 = 0
-			.ret:
+			ret
 		end
+		a1:32 = mem8[a0 + 3]
+		if a1:32 ~= 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		c2:32 |= 32
+		if c0:32 == 'w' then
+			if c1:32 == 's' then
+				if c2:32 == 'p' then
+					r0 = RCLS_WSP
+					r1 = 31
+					ret
+				end
+			elseif c1:32 == 'z' then
+				if c2:32 == 'r' then
+					r0 = RCLS_W
+					r1 = 31
+					ret
+				end
+			end
+		elseif c0:32 == 'x' then
+			if c1:32 == 'z' then
+				if c2:32 == 'r' then
+					r0 = RCLS_X
+					r1 = 31
+					ret
+				end
+			end
+		end
+		r0 = 0
+		r1 = 0
 		ret
 	end
-
-.r_sp:  byte "sp", 0
-.r_wsp: byte "wsp", 0
-.r_xzr: byte "xzr", 0
-.r_wzr: byte "wzr", 0
-.r_lr:  byte "lr", 0
-.r_fp:  byte "fp", 0
 
 align 4
 // is_reg(arg0=name) -> ret0=1/0
@@ -7055,7 +7069,7 @@ enc_ldst_pair_excl:
 				mem64[stack + frame.o4] = r0
 				t0 = mem64[r0 + AO_KIND]
 				if t0 ~= AOP_MEM then
-					goto .unsup
+					goto .unmatched
 				end
 				t0 = mem64[r0 + AO_A]
 				if t0 ~= 0 then
@@ -7593,6 +7607,29 @@ enc_ldst_single:
 				goto .unmatched
 			end
 
+			t0 = mem64[o1 + AO_KIND]
+			if t0 == AOP_MEM then
+				t1:32 = mem8[mnem]
+				if t1:32 ~= 'p' then
+					// Hot path: single ldr/str/ldrb/strb/etc. (_ls_tbl) before rare excl/pauth/LSE
+					a0 = mnem
+					addr.near @a1, _ls_tbl
+					invoke lookup_tbl
+					if r0 ~= 0 then
+						goto .ls_matched
+					end
+					goto .chk_mem_rare
+				end
+			else
+				if t0 ~= AOP_IMM then
+					goto .unmatched
+				end
+				t1:32 = mem8[mnem]
+				if t1:32 ~= 'p' then
+					goto .chk_lit
+				end
+			end
+
 			// ==== PRFM / PRFUM ====
 			a0 = mnem
 			addr.near @a1, _k_prfm
@@ -7760,6 +7797,7 @@ enc_ldst_single:
 			end
 
 			// ==== Load literal: ldr/ldrsw reg, label (o1=IMM) ====
+			.chk_lit:
 			t0 = mem64[o1 + AO_KIND]
 			if t0 == AOP_IMM then
 				a0 = mnem
@@ -7780,7 +7818,7 @@ enc_ldst_single:
 				addr.near @a1, _k_ldrsw
 				invoke sys.streq
 				if r0 == 0 then
-					goto .unsup
+					goto .unmatched
 				end
 				t0 = mem64[o0 + AO_A]
 				if t0 ~= RCLS_X then
@@ -7818,6 +7856,7 @@ enc_ldst_single:
 			end
 
 			// ==== 2-op exclusive / acquire / release / ldapr* (_ex2_tbl) ====
+			.chk_mem_rare:
 			a0 = mnem
 			addr.near @a1, _ex2_tbl
 			invoke lookup_tbl
@@ -8015,14 +8054,10 @@ enc_ldst_single:
 				r0 = 1
 				goto .ret
 			end
+			goto .unmatched
 
 			// ==== Single Loads & Stores (_ls_tbl) ====
-			a0 = mnem
-			addr.near @a1, _ls_tbl
-			invoke lookup_tbl
-			if r0 == 0 then
-				goto .unmatched
-			end
+			.ls_matched:
 			mem64[stack + frame.aux] = r1                   // sz | (opc<<8) | (unsc<<16)
 			t0 = mem64[o0 + AO_A]
 			if t0 ~= RCLS_X then
@@ -8424,58 +8459,58 @@ encode_stmt:
 				goto .done
 			end
 
-			// ==== 1..4c. Zero-op, barriers, hint/sync, exceptions, mrs/msr, sysop, sys/sysl ====
+			// ==== 1. Single LDR/STR / Literal / PRFM / 2-op Excl+LSE (hot!) ====
 			a0 = insn
-			invoke enc_sys_misc
+			invoke enc_ldst_single
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 5..6. Branches, setf8/16, 1-op PAuth, adr/adrp ====
-			a0 = insn
-			invoke enc_branch_adr
-			if r0 ~= 0 then
-				goto .dispatch_res
-			end
-
-			// ==== 7. MOV / MOVZ / MOVN / MOVK / MVN ====
+			// ==== 2. MOV / MOVZ / MOVN / MOVK / MVN ====
 			a0 = insn
 			invoke enc_mov
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 8..9. ADD/SUB/CMP/NEG/ADC/SBC & Logical ====
+			// ==== 3. ADD/SUB/CMP/NEG/ADC/SBC & Logical ====
 			a0 = insn
 			invoke enc_addsub_logic
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 10..10b. Shifts, div/mul/madd/crc/pacga/bfc/rmif/extr, 1-src, bitfield ====
+			// ==== 4. Branches, setf8/16, 1-op PAuth, adr/adrp ====
+			a0 = insn
+			invoke enc_branch_adr
+			if r0 ~= 0 then
+				goto .dispatch_res
+			end
+
+			// ==== 5. Shifts, div/mul/madd/crc/pacga/bfc/rmif/extr, 1-src, bitfield ====
 			a0 = insn
 			invoke enc_shift_dp
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 11. Conditional select / cset / ccmp ====
+			// ==== 6. Conditional select / cset / ccmp ====
 			a0 = insn
 			invoke enc_cond_sel
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 12a. Pair / Exclusive / LSE 3-op & 5-op ====
+			// ==== 7. Zero-op, barriers, hint/sync, exceptions, mrs/msr, sysop, sys/sysl ====
 			a0 = insn
-			invoke enc_ldst_pair_excl
+			invoke enc_sys_misc
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 12b. PRFM / Literal / 2-op Excl+LSE / Single LDR/STR ====
+			// ==== 8. Pair / Exclusive / LSE 3-op & 5-op ====
 			a0 = insn
-			invoke enc_ldst_single
+			invoke enc_ldst_pair_excl
 			if r0 == 0 then
 				goto .unsup
 			end
@@ -9026,15 +9061,15 @@ _log_tbl:
 
 // sz | (opc << 8) | (unsc << 16)
 _ls_tbl:
-	qword _k_strb - _ls_tbl,   0 | (0<<8) | (0<<16)
-	qword _k_ldrb - _ls_tbl,   0 | (1<<8) | (0<<16)
-	qword _k_ldrsb - _ls_tbl,  0 | (9<<8) | (0<<16)
-	qword _k_strh - _ls_tbl,   1 | (0<<8) | (0<<16)
-	qword _k_ldrh - _ls_tbl,   1 | (1<<8) | (0<<16)
-	qword _k_ldrsh - _ls_tbl,  1 | (9<<8) | (0<<16)
-	qword _k_str - _ls_tbl,    9 | (0<<8) | (0<<16)
 	qword _k_ldr - _ls_tbl,    9 | (1<<8) | (0<<16)
+	qword _k_str - _ls_tbl,    9 | (0<<8) | (0<<16)
+	qword _k_ldrb - _ls_tbl,   0 | (1<<8) | (0<<16)
+	qword _k_strb - _ls_tbl,   0 | (0<<8) | (0<<16)
+	qword _k_ldrh - _ls_tbl,   1 | (1<<8) | (0<<16)
+	qword _k_strh - _ls_tbl,   1 | (0<<8) | (0<<16)
 	qword _k_ldrsw - _ls_tbl,  2 | (2<<8) | (0<<16)
+	qword _k_ldrsb - _ls_tbl,  0 | (9<<8) | (0<<16)
+	qword _k_ldrsh - _ls_tbl,  1 | (9<<8) | (0<<16)
 	qword _k_sturb - _ls_tbl,  0 | (0<<8) | (1<<16)
 	qword _k_ldurb - _ls_tbl,  0 | (1<<8) | (1<<16)
 	qword _k_ldursb - _ls_tbl, 0 | (9<<8) | (1<<16)
