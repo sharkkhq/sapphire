@@ -259,9 +259,9 @@ sc_reduce:
 		let mask @ abi.arg4, lp @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.s0, r1 @ abi.s1, r2 @ abi.s2, r3 @ abi.s3
-		let cur_w @ abi.s4, bit_cnt @ abi.s5
+		let cur_w @ abi.s4
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(out_s: u64, in_s: u64, l_ptr: u64, widx: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_s: u64, in_s: u64, l_ptr: u64, widx: u64, bit_cnt: u64), align 16
 			mem64[stack + frame.out_s] = a0
 			mem64[stack + frame.in_s] = a1
 
@@ -288,8 +288,12 @@ sc_reduce:
 				cur_w = mem64[t1 + t0 * 8]
 				lp = mem64[stack + frame.l_ptr]
 
-				bit_cnt = 64
-				while bit_cnt ~= 0 do
+				t0 = 64
+				mem64[stack + frame.bit_cnt] = t0
+				while t0 ~= 0 do
+					t0 -= 1
+					mem64[stack + frame.bit_cnt] = t0
+
 					// Extract MSB of cur_w and shift cur_w left
 					t0 = cur_w
 					t0 >>= 63
@@ -360,7 +364,7 @@ sc_reduce:
 					df3 &= mask
 					r3 ~= df3
 
-					bit_cnt -= 1
+					t0 = mem64[stack + frame.bit_cnt]
 				end
 
 				t0 = mem64[stack + frame.widx]
@@ -390,11 +394,11 @@ sc_muladd:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let p_cur @ abi.arg3, carry @ abi.arg4, lo @ abi.arg5, hi @ abi.arg1
 		let x @ abi.t0, y @ abi.t1
-		let out_s @ abi.s0, a_s @ abi.s1, b_s @ abi.s2
-		let prod_p @ abi.s3, i_idx @ abi.s4, j_idx @ abi.s5
+		let a_s @ abi.s0, b_s @ abi.s1, prod_p @ abi.s2
+		let i_idx @ abi.s3, j_idx @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(prod: u64[8]), align 16
-			out_s = a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(prod: u64[8], out_s: u64), align 16
+			mem64[stack + frame.out_s] = a0
 			a_s = a1
 			b_s = a2
 
@@ -455,7 +459,7 @@ sc_muladd:
 			end
 
 			// Reduce 64-byte prod mod L into out_s
-			a0 = out_s
+			a0 = mem64[stack + frame.out_s]
 			a1 = prod_p
 			invoke sc_reduce
 
@@ -725,11 +729,11 @@ ge_scalarmult:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let t0 @ abi.t0
-		let out_s @ abi.s0, sc_s @ abi.s1, rem_b @ abi.s2
-		let cur_b @ abi.s3, bit_cnt @ abi.s4, bit_v @ abi.s5
+		let sc_s @ abi.s0, rem_b @ abi.s1, cur_b @ abi.s2
+		let bit_cnt @ abi.s3, bit_v @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(r0: GeExt, r1: GeExt), align 16
-			out_s = a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r0: GeExt, r1: GeExt, out_s: u64), align 16
+			mem64[stack + frame.out_s] = a0
 			sc_s = a1
 
 			// r1 = p
@@ -782,7 +786,7 @@ ge_scalarmult:
 			end
 
 			// Copy result r0 -> out
-			a0 = out_s
+			a0 = mem64[stack + frame.out_s]
 			addr_stack @a1, frame.r0
 			invoke ge_copy
 

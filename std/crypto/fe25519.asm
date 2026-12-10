@@ -311,10 +311,10 @@ align 4
 to_bytes:
 	do
 		let out32 @ abi.arg0, a @ abi.arg1
-		let c @ abi.arg2, q @ abi.arg3, t2 @ abi.arg4, c19 @ abi.arg5
+		let c @ abi.arg2, q @ abi.arg3, mask @ abi.arg4, c19 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
-		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4, mask @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			movi @mask, FE25519_MASK51
 			c19 = 19
 
@@ -457,10 +457,10 @@ align 4
 add:
 	do
 		let out @ abi.arg0, a @ abi.arg1, b @ abi.arg2
-		let c @ abi.arg3, c19 @ abi.arg4
+		let c @ abi.arg3, c19 @ abi.arg4, mask @ abi.arg5
 		let t0 @ abi.t0
-		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4, mask @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			movi @mask, FE25519_MASK51
 			c19 = 19
 
@@ -527,10 +527,9 @@ sub:
 	do
 		let out @ abi.arg0, a @ abi.arg1, b @ abi.arg2
 		let c @ abi.arg3, c19 @ abi.arg4, bias1 @ abi.arg5
-		let t0 @ abi.t0, t1 @ abi.t1
-		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4, mask @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
-			movi @mask, FE25519_MASK51
+		let t0 @ abi.t0, t1 @ abi.t1, mask @ abi.t1
+		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			movi @bias1, FE25519_BIAS1
 			c19 = 19
 
@@ -561,6 +560,7 @@ sub:
 			fh4 -= t0
 
 			// Single carry pass
+			movi @mask, FE25519_MASK51
 			c = fh0
 			c >>= 51
 			fh0 &= mask
@@ -602,10 +602,10 @@ align 4
 neg:
 	do
 		let out @ abi.arg0, a @ abi.arg1
-		let c @ abi.arg2, c19 @ abi.arg3, bias1 @ abi.arg4
+		let c @ abi.arg2, c19 @ abi.arg3, bias1 @ abi.arg4, mask @ abi.arg5
 		let t0 @ abi.t0
-		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4, mask @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		let fh0 @ abi.s0, fh1 @ abi.s1, fh2 @ abi.s2, fh3 @ abi.s3, fh4 @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			movi @mask, FE25519_MASK51
 			movi @bias1, FE25519_BIAS1
 			c19 = 19
@@ -672,12 +672,12 @@ neg:
 align 4
 mul:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, k_off @ abi.arg0
 		let p_lo @ abi.arg3, p_hi @ abi.arg4, carry @ abi.arg5
 		let x @ abi.t0, y @ abi.t1
 		let acc_lo @ abi.s0, acc_hi @ abi.s1, a_ptr @ abi.s2
-		let w_cur @ abi.s3, i_off @ abi.s4, k_off @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(a_loc: u64[5], w_loc: u64[9], r_loc: u64[5], out_s: u64), align 16
+		let w_cur @ abi.s3, i_off @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(a_loc: u64[5], w_loc: u64[9], r_loc: u64[5], out_s: u64), align 16
 			mem64[stack + frame.out_s] = a0
 
 			// Copy a[0..4] to a_loc[0..4]
