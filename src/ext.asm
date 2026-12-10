@@ -69,6 +69,18 @@ ALF_SIZE     = 128
 EXT_MAX_ALIASES = 256
 EXT_MAX_DEPTH   = 128
 
+// Single scratch-mmap layout for parse_do_block (freed on exit via munmap_anon)
+EXT_DO_OFF_ALIASES = EC_SIZE
+EXT_DO_OFF_MARKS   = EXT_DO_OFF_ALIASES + EXT_MAX_ALIASES * 32
+EXT_DO_OFF_LOOPS   = EXT_DO_OFF_MARKS + EXT_MAX_DEPTH * 8
+EXT_DO_OFF_WNAME   = EXT_DO_OFF_LOOPS + EXT_MAX_DEPTH * 16
+EXT_DO_OFF_WLINE   = EXT_DO_OFF_WNAME + 6 * 8
+EXT_DO_OFF_ALLOOPS = EXT_DO_OFF_WLINE + 6 * 8
+EXT_DO_BUF_BASE    = 16384
+EXT_DO_BUF_ADV     = 32768
+assert EXT_DO_OFF_WNAME <= EXT_DO_BUF_BASE
+assert EXT_DO_OFF_ALLOOPS + EXT_MAX_DEPTH * ALF_SIZE <= EXT_DO_BUF_ADV
+
 // Portable profile mask: {aapcs64, sysv_x64}
 EXT_PORT_MASK = (1 << kyogre.ABI_AAPCS64) | (1 << kyogre.ABI_SYSV_X64)
 
@@ -765,7 +777,7 @@ end
 contract parse_assert_distinct
 	inputs    abi.arg0, abi.arg1, state
 	clobbers  abi.volatile_gp, flags
-	stack_max 1024
+	stack_max 2560
 	stack_net 0
 end
 contract validate_port_checks
@@ -7389,7 +7401,7 @@ parse_match:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let ctx @ abi.s0, line @ abi.s1, mreg @ abi.s2, exit_lbl @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, rmc: u64[7], rmaa: RecordMatchArmArgs, pca: PortCheckArgs, vals_buf: u64, nvals: u64, vi: u64, had_multi: u64, body_lbl: u64, next_lbl: u64, match_id: u64, cmp_start: u64, body_start: u64, body_end: u64, when_line: u64, next_wline: u64, al_entry: u64, al_exit: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, rmc: u64[7], rmaa: RecordMatchArmArgs, pca: PortCheckArgs, nvals: u64, vi: u64, had_multi: u64, body_lbl: u64, next_lbl: u64, match_id: u64, cmp_start: u64, body_start: u64, body_end: u64, when_line: u64, next_wline: u64, al_entry: u64, al_exit: u64, vals_buf: u8[1024]), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -7443,9 +7455,6 @@ parse_match:
 			mem64[stack + frame.match_id] = r0
 			t0 = 0
 			mem64[stack + frame.had_multi] = t0
-			a0 = 1024
-			invoke sys.alloc
-			mem64[stack + frame.vals_buf] = r0
 
 			// Skip blank lines and require first 'when'
 			.skip_nl:
@@ -7539,7 +7548,7 @@ parse_match:
 			end
 			t0 = mem64[stack + frame.nvals]
 			t0 <<= 4
-			t1 = mem64[stack + frame.vals_buf]
+			addr_stack @t1, frame.vals_buf
 			t1 += t0
 			t0 = 0
 			mem64[t1] = t0
@@ -7552,7 +7561,7 @@ parse_match:
 			invoke adv
 			t0 = mem64[stack + frame.nvals]
 			t0 <<= 4
-			t1 = mem64[stack + frame.vals_buf]
+			addr_stack @t1, frame.vals_buf
 			t1 += t0
 			t0 = 1
 			mem64[t1] = t0
@@ -7622,7 +7631,7 @@ parse_match:
 				goto .after_goto_arm
 			end
 			t0 <<= 4
-			a1 = mem64[stack + frame.vals_buf]
+			addr_stack @a1, frame.vals_buf
 			a1 += t0
 			addr_stack @a0, frame.rmc
 			t0 = mem64[stack + frame.match_id]
@@ -7645,7 +7654,7 @@ parse_match:
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.vi]
 				t0 <<= 4
-				t1 = mem64[stack + frame.vals_buf]
+				addr_stack @t1, frame.vals_buf
 				t1 += t0
 				t0 = mem64[t1]
 				if t0 == 0 then
@@ -7668,7 +7677,7 @@ parse_match:
 
 			t0 = mem64[stack + frame.vi]
 			t0 <<= 4
-			t1 = mem64[stack + frame.vals_buf]
+			addr_stack @t1, frame.vals_buf
 			t1 += t0
 			a0 = ctx
 			a1 = mreg
@@ -7768,7 +7777,7 @@ parse_match:
 				goto .after_vals
 			end
 			t0 <<= 4
-			a1 = mem64[stack + frame.vals_buf]
+			addr_stack @a1, frame.vals_buf
 			a1 += t0
 			addr_stack @a0, frame.rmc
 			t0 = mem64[stack + frame.match_id]
@@ -7791,7 +7800,7 @@ parse_match:
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.vi]
 				t0 <<= 4
-				t1 = mem64[stack + frame.vals_buf]
+				addr_stack @t1, frame.vals_buf
 				t1 += t0
 				t0 = mem64[t1]
 				if t0 == 0 then
@@ -7817,7 +7826,7 @@ parse_match:
 			a2 += 1
 			a3 = mem64[stack + frame.nvals]
 			t0 <<= 4
-			t1 = mem64[stack + frame.vals_buf]
+			addr_stack @t1, frame.vals_buf
 			t1 += t0
 			a4 = mem64[t1]
 			a5 = mem64[t1 + 8]
@@ -8216,15 +8225,13 @@ parse_assert_distinct:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let ctx @ abi.s0, line @ abi.s1, entries @ abi.s2, cnt @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(disp: u64, rnum: u64, rother: u64, col_abi: u64, msg_s: u64, msg_e: u64, fmt_buf: u64, idx_i: u64, idx_j: u64, msg_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(disp: u64, rnum: u64, rother: u64, col_abi: u64, msg_s: u64, msg_e: u64, fmt_buf: u64, idx_i: u64, idx_j: u64, msg_p: u64, entries_buf: u8[1536]), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
 			invoke adv
 
-			a0 = 64 * 24
-			invoke sys.alloc
-			entries = r0
+			addr_stack @entries, frame.entries_buf
 			cnt = 0
 
 			.ad_op:
@@ -9619,7 +9626,7 @@ parse_do_block:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let args @ abi.s0, do_line @ abi.s1, is_port @ abi.s2, ctx @ abi.s3, exp_id @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_sz: u64), align 16
 			args = a0
 
 			// Consume `do` and EOL
@@ -9694,9 +9701,16 @@ parse_do_block:
 			a3 = mem64[args + PDOA_FILE]
 			invoke core.expect_eol
 
-			// Allocate ExtCtx and stacks
-			a0 = EC_SIZE
-			invoke sys.alloc
+			// Allocate single zeroed scratch mmap for ExtCtx and stacks (freed on exit)
+			movi @a0, EXT_DO_BUF_BASE
+			if is_port ~= 0 then
+				t0 = mem64[state + kyogre.ST_COLLECT_ADV]
+				if t0 ~= 0 then
+					movi @a0, EXT_DO_BUF_ADV
+				end
+			end
+			mem64[stack + frame.buf_sz] = a0
+			invoke sys.mmap_anon
 			ctx = r0
 			t0 = mem64[args + PDOA_TOKS]
 			mem64[ctx + EC_TOKS] = t0
@@ -9714,35 +9728,29 @@ parse_do_block:
 			mem64[ctx + EC_FILE] = t0
 			mem64[ctx + EC_PORTABLE] = is_port
 
-			a0 = EXT_MAX_ALIASES * 32
-			invoke sys.alloc
-			mem64[ctx + EC_ALIASES] = r0
-			a0 = EXT_MAX_DEPTH * 8
-			invoke sys.alloc
-			mem64[ctx + EC_MARKS] = r0
-			a0 = EXT_MAX_DEPTH * 16
-			invoke sys.alloc
-			mem64[ctx + EC_LOOPS] = r0
+			t0 = ctx
+			t0 += EXT_DO_OFF_ALIASES
+			mem64[ctx + EC_ALIASES] = t0
+			movi @t0, EXT_DO_OFF_MARKS
+			t0 += ctx
+			mem64[ctx + EC_MARKS] = t0
+			movi @t0, EXT_DO_OFF_LOOPS
+			t0 += ctx
+			mem64[ctx + EC_LOOPS] = t0
 
 			// Enable cross-target `let` alias clobber tracking when collecting advise in portable `do`
-			t0 = 0
-			mem64[ctx + EC_AL_MASK] = t0
-			mem64[ctx + EC_AL_WNAME] = t0
-			mem64[ctx + EC_AL_WLINE] = t0
-			mem64[ctx + EC_AL_LOOPS] = t0
-			mem64[ctx + EC_LAST_AT] = t0
 			if is_port ~= 0 then
 				t0 = mem64[state + kyogre.ST_COLLECT_ADV]
 				if t0 ~= 0 then
-					a0 = 6 * 8
-					invoke sys.alloc
-					mem64[ctx + EC_AL_WNAME] = r0
-					a0 = 6 * 8
-					invoke sys.alloc
-					mem64[ctx + EC_AL_WLINE] = r0
-					movi @a0, EXT_MAX_DEPTH * ALF_SIZE
-					invoke sys.alloc
-					mem64[ctx + EC_AL_LOOPS] = r0
+					movi @t0, EXT_DO_OFF_WNAME
+					t0 += ctx
+					mem64[ctx + EC_AL_WNAME] = t0
+					movi @t0, EXT_DO_OFF_WLINE
+					t0 += ctx
+					mem64[ctx + EC_AL_WLINE] = t0
+					movi @t0, EXT_DO_OFF_ALLOOPS
+					t0 += ctx
+					mem64[ctx + EC_AL_LOOPS] = t0
 				end
 			end
 
@@ -9762,6 +9770,9 @@ parse_do_block:
 			invoke pop_scope
 			a0 = exp_id
 			invoke debug_info.pop_exp
+			a0 = ctx
+			a1 = mem64[stack + frame.buf_sz]
+			invoke sys.munmap_anon
 			.ret:
 		end
 		ret
@@ -9932,37 +9943,99 @@ record_port_check:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		let args @ abi.s0, ncap @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		let args @ abi.s0, ncap @ abi.s1, old_ptr @ abi.s2, old_cap @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			args = a0
+
+			// Fast-path: immediately validate literal EXPR_INT checks without recording.
+			// Invalid literals still fall through so validate_port_checks reports identical diagnostics.
+			a1 = mem64[args + PCA_EXPR]
+			if a1 ~= 0 then
+				t0 = mem64[a1 + kyogre.EX_KIND]
+				if t0 == kyogre.EXPR_INT then
+					a0 = mem64[a1 + kyogre.EX_LO]
+					a1 = mem64[a1 + kyogre.EX_HI]
+					t0 = mem64[args + PCA_KIND]
+					if t0 == PCHK_K_ALU then
+						if a1 == 0 then
+							if a0 <=u 4095 then
+								goto .rpc_ret
+							end
+						end
+					elseif t0 == PCHK_K_MOV then
+						if a1 == 0 then
+							movi @t1, 65535
+							if a0 <=u t1 then
+								goto .rpc_ret
+							end
+						else
+							t1 = -1
+							if a1 == t1 then
+								t1 = -65536
+								if a0 >=u t1 then
+									goto .rpc_ret
+								end
+							end
+						end
+					elseif t0 == PCHK_K_SHIFT then
+						if a1 == 0 then
+							if a0 ~= 0 then
+								t1 = mem64[args + PCA_AUX1]
+								if t1 ~= 0 then
+									t1 = 31
+								else
+									t1 = 63
+								end
+								if a0 <=u t1 then
+									goto .rpc_ret
+								end
+							end
+						end
+					elseif t0 == PCHK_K_MDISP then
+						a2 = mem64[args + PCA_AUX1]
+						invoke a64_mem_disp_ok
+						if r0 ~= 0 then
+							goto .rpc_ret
+						end
+					end
+				end
+			end
+
 			t0 = mem64[state + kyogre.ST_PCHK_LEN]
-			t1 = mem64[state + kyogre.ST_PCHK_CAP]
-			if t0 >=s t1 then
-				if t1 == 0 then
-					ncap = 64
+			old_cap = mem64[state + kyogre.ST_PCHK_CAP]
+			if t0 >=s old_cap then
+				if old_cap == 0 then
+					ncap = 1024
 				else
-					ncap = t1
+					ncap = old_cap
 					ncap <<= 1
 				end
+				old_ptr = mem64[state + kyogre.ST_PCHKS]
 				a0 = ncap
 				t0 = PCHK_SIZE
 				a0 *= t0
-				invoke sys.alloc
+				invoke sys.mmap_anon
 				t0 = mem64[state + kyogre.ST_PCHK_LEN]
 				if t0 ~= 0 then
-					a1 = mem64[state + kyogre.ST_PCHKS]
 					a2 = t0
 					t1 = PCHK_SIZE
 					a2 *= t1
 					a3 = 0
 					while a3 <s a2 do
-						a4 = mem64[a1 + a3]
+						a4 = mem64[old_ptr + a3]
 						mem64[r0 + a3] = a4
 						a3 += 8
 					end
 				end
 				mem64[state + kyogre.ST_PCHKS] = r0
 				mem64[state + kyogre.ST_PCHK_CAP] = ncap
+				if old_ptr ~= 0 then
+					a0 = old_ptr
+					a1 = old_cap
+					t0 = PCHK_SIZE
+					a1 *= t0
+					invoke sys.munmap_anon
+				end
 			end
 			t0 = mem64[state + kyogre.ST_PCHK_LEN]
 			a1 = mem64[state + kyogre.ST_PCHKS]
@@ -9999,6 +10072,7 @@ record_port_check:
 			mem64[a1 + PCHK_LINE] = t0
 			t0 = mem64[a2 + EC_FILE]
 			mem64[a1 + PCHK_FILE] = t0
+			.rpc_ret:
 		end
 		ret
 	end
@@ -10268,6 +10342,17 @@ validate_port_checks:
 			i += 1
 			goto .vpc_loop
 			.vpc_ret:
+			a0 = mem64[state + kyogre.ST_PCHKS]
+			if a0 ~= 0 then
+				a1 = mem64[state + kyogre.ST_PCHK_CAP]
+				t0 = PCHK_SIZE
+				a1 *= t0
+				invoke sys.munmap_anon
+				t0 = 0
+				mem64[state + kyogre.ST_PCHKS] = t0
+				mem64[state + kyogre.ST_PCHK_LEN] = t0
+				mem64[state + kyogre.ST_PCHK_CAP] = t0
+			end
 		end
 		ret
 	end
@@ -10556,7 +10641,7 @@ parse_port_movi:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, lbuf @ abi.s2, lntoks @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ma: u64[7], lpos: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ma: u64[7], lpos: u64, lbuf_arr: u8[2560]), align 16
 			ctx = a0
 			line = a1
 			t0 = 0
@@ -10571,9 +10656,7 @@ parse_port_movi:
 					mem64[ctx + EC_LAST_AT] = t0
 				end
 			end
-			a0 = 64 * kyogre.TK_SIZE
-			invoke sys.alloc
-			lbuf = r0
+			addr_stack @lbuf, frame.lbuf_arr
 			a0 = ctx
 			a1 = lbuf
 			a2 = 64
@@ -10768,7 +10851,7 @@ dry_run_native_line:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, r0 @ abi.ret0
 		let ctx @ abi.s0, tabi @ abi.s1, line @ abi.s2, lbuf @ abi.s3, lntoks @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lpos: u64, saved_at: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lpos: u64, saved_at: u64, lbuf_arr: u8[2560]), align 16
 			ctx = a0
 			tabi = a1
 			line = a2
@@ -10776,9 +10859,7 @@ dry_run_native_line:
 			mem64[stack + frame.saved_at] = t0
 			mem64[ctx + EC_AT_ABI] = tabi
 
-			a0 = 64 * kyogre.TK_SIZE
-			invoke sys.alloc
-			lbuf = r0
+			addr_stack @lbuf, frame.lbuf_arr
 			a0 = ctx
 			a1 = lbuf
 			a2 = 64
@@ -10837,7 +10918,7 @@ parse_native_arm:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, avail @ abi.s2, covered @ abi.s3, cur_mask @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dula: u64[7], ma: u64[7], prev_nat: u64, is_abi: u64, seen_else: u64, act_bit: u64, other_abi: u64, emit_act: u64, chk_oth: u64, line_pos: u64, tok_p: u64, kw_txt: u64, kw_line: u64, lbuf: u64, lntoks: u64, lpos: u64, depth: u64, next_eol: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dula: u64[7], ma: u64[7], prev_nat: u64, is_abi: u64, seen_else: u64, act_bit: u64, other_abi: u64, emit_act: u64, chk_oth: u64, line_pos: u64, tok_p: u64, kw_txt: u64, kw_line: u64, lntoks: u64, lpos: u64, depth: u64, next_eol: u64, lbuf_arr: u8[2560]), align 16
 			ctx = a0
 			mem64[stack + frame.is_abi] = a1
 			line = a2
@@ -11085,10 +11166,7 @@ parse_native_arm:
 			t0 = mem64[ctx + EC_POS_PTR]
 			t1 = mem64[t0]
 			mem64[stack + frame.line_pos] = t1
-			a0 = 64 * kyogre.TK_SIZE
-			invoke sys.alloc
-			mem64[stack + frame.lbuf] = r0
-			a1 = r0
+			addr_stack @a1, frame.lbuf_arr
 			a0 = ctx
 			a2 = 64
 			a3 = mem64[stack + frame.kw_line]
@@ -11102,7 +11180,7 @@ parse_native_arm:
 			t0 = 0
 			mem64[stack + frame.lpos] = t0
 			addr_stack @a0, frame.ma
-			t0 = mem64[stack + frame.lbuf]
+			addr_stack @t0, frame.lbuf_arr
 			mem64[a0 + frames.MA_TOKS] = t0
 			t0 = mem64[stack + frame.lntoks]
 			mem64[a0 + frames.MA_NTOKS] = t0
@@ -11125,14 +11203,14 @@ parse_native_arm:
 			// Parse native x86-64 or AArch64 instruction
 			t0 = mem64[state + kyogre.ST_ARCH]
 			if t0 ~= kyogre.ARCH_AARCH64 then
-				a0 = mem64[stack + frame.lbuf]
+				addr_stack @a0, frame.lbuf_arr
 				a1 = mem64[stack + frame.lntoks]
 				addr_stack @a2, frame.lpos
 				a3 = mem64[ctx + EC_FILE]
 				a4 = mem64[ctx + EC_BITS]
 				invoke x86_enc.parse_insn
 			else
-				a0 = mem64[stack + frame.lbuf]
+				addr_stack @a0, frame.lbuf_arr
 				a1 = mem64[stack + frame.lntoks]
 				addr_stack @a2, frame.lpos
 				a3 = mem64[ctx + EC_FILE]
@@ -11142,7 +11220,7 @@ parse_native_arm:
 				goto .na_after_emit
 			end
 			mem64[stack + frame.tok_p] = r0
-			a0 = mem64[stack + frame.lbuf]
+			addr_stack @a0, frame.lbuf_arr
 			a1 = mem64[stack + frame.lntoks]
 			addr_stack @a2, frame.lpos
 			a3 = mem64[ctx + EC_FILE]
