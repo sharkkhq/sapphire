@@ -3120,13 +3120,18 @@ handle_cond:
 			end
 			t1 = mem64[s_ctx + PC_CUR_REG]
 			if t1 >=s 0 then
-				t1 = mem64[s_ctx + PC_REG_CDEPTH]
-				if t0 == t1 then
-					t0 = -1
-					mem64[s_ctx + PC_CUR_REG] = t0
-					mem64[state + kyogre.ST_ACT_REG] = t0
-					mem64[s_ctx + PC_SCOPE] = t0
-					goto .phc_skip_1
+				t1 = mem64[s_ctx + PC_REG_LINE]
+				if t1 ~= 0 then
+					t1 = mem64[s_ctx + PC_REG_CDEPTH]
+					if t0 == t1 then
+						t0 = -1
+						mem64[s_ctx + PC_CUR_REG] = t0
+						mem64[state + kyogre.ST_ACT_REG] = t0
+						mem64[s_ctx + PC_SCOPE] = t0
+						t0 = 0
+						mem64[s_ctx + PC_REG_LINE] = t0
+						goto .phc_skip_1
+					end
 				end
 			end
 			if t0 == 0 then
@@ -4941,7 +4946,12 @@ parse_file_tokens:
 			mem64[s_ctx + PC_IS_IMP] = a5
 			t0 = -1
 			mem64[s_ctx + PC_SCOPE] = t0
-			mem64[s_ctx + PC_CUR_REG] = t0
+			if a5 == 0 then
+				t1 = mem64[state + kyogre.ST_ACT_REG]
+				mem64[s_ctx + PC_CUR_REG] = t1
+			else
+				mem64[s_ctx + PC_CUR_REG] = t0
+			end
 			mem64[s_ctx + PC_PREV_LBL] = t0
 			mem64[s_ctx + PC_STMT_LBL] = t0
 			t0 = 0
@@ -5796,12 +5806,15 @@ parse_file_tokens:
 			end
 			t0 = mem64[s_ctx + PC_CUR_REG]
 			if t0 >=s 0 then
-				a0 = mem64[s_ctx + PC_FILE]
-				a1 = mem64[s_ctx + PC_REG_LINE]
-				addr.near @a2, _m_reg_eof
-				invoke sys.diag_err
-				t0 = -1
-				mem64[state + kyogre.ST_ACT_REG] = t0
+				t1 = mem64[s_ctx + PC_REG_LINE]
+				if t1 ~= 0 then
+					a0 = mem64[s_ctx + PC_FILE]
+					a1 = t1
+					addr.near @a2, _m_reg_eof
+					invoke sys.diag_err
+					t0 = -1
+					mem64[state + kyogre.ST_ACT_REG] = t0
+				end
 			end
 			t0 = mem64[s_ctx + PC_COND_LEN]
 			if t0 ~= 0 then
