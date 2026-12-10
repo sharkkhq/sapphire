@@ -2265,7 +2265,9 @@ alloc_x86:
 			mnem = a1
 			nops = a2
 			line = a3
-			a0 = x86_enc.XI_SIZE
+			a0 = x86_enc.XO_SIZE
+			a0 *= nops
+			a0 += x86_enc.XI_OPS
 			invoke sys.alloc
 			mem64[r0 + x86_enc.XI_MNEM] = mnem
 			t0 = mem64[ctx + EC_FILE]
@@ -2287,7 +2289,9 @@ alloc_a64:
 			mnem = a1
 			nops = a2
 			line = a3
-			a0 = a64_enc.AI_SIZE
+			a0 = a64_enc.AO_SIZE
+			a0 *= nops
+			a0 += a64_enc.AI_OPS
 			invoke sys.alloc
 			mem64[r0 + a64_enc.AI_MNEM] = mnem
 			t0 = mem64[ctx + EC_FILE]
