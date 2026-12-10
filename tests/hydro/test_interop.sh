@@ -74,7 +74,7 @@ chmod +x "$HYDRO_A64" "$HYDRO_X64"
 
 run_a64 "$HYDRO_A64" compile "$FIX/interop.hydro" -o "$TMP/interop_a64.asm"
 run_x64 "$HYDRO_X64" compile "$FIX/interop.hydro" -o "$TMP/interop_x64.asm"
-cmp "$TMP/interop_a64.asm" "$TMP/interop_x64.asm"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/interop_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/interop_x64.asm")
 echo "  PASS: hydro_a64 ($A64_MODE) and hydro_x64 ($X64_MODE) emitted byte-identical interop.asm"
 
 if [ "$HOST_ARCH" = "aarch64" ]; then
@@ -220,7 +220,7 @@ EOF
 
 run_a64 "$HYDRO_A64" compile "$TMP/region_str.hydro" -o "$TMP/region_str_a64.asm"
 run_x64 "$HYDRO_X64" compile "$TMP/region_str.hydro" -o "$TMP/region_str_x64.asm"
-cmp "$TMP/region_str_a64.asm" "$TMP/region_str_x64.asm"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/region_str_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/region_str_x64.asm")
 cp "$TMP/region_str_x64.asm" "$TMP/region_str_mod.asm"
 
 grep -q '^region rodata$' "$TMP/region_str_mod.asm"

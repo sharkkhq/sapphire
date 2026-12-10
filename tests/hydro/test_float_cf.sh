@@ -74,7 +74,7 @@ chmod +x "$HYDRO_A64" "$HYDRO_X64"
 
 run_a64 "$HYDRO_A64" compile "$FIX/float_cf.hydro" -o "$TMP/float_cf_a64.asm"
 run_x64 "$HYDRO_X64" compile "$FIX/float_cf.hydro" -o "$TMP/float_cf_x64.asm"
-cmp "$TMP/float_cf_a64.asm" "$TMP/float_cf_x64.asm"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/float_cf_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/float_cf_x64.asm")
 echo "  PASS: hydro_a64 ($A64_MODE) and hydro_x64 ($X64_MODE) emitted byte-identical float_cf.asm"
 
 if [ "$HOST_ARCH" = "aarch64" ]; then

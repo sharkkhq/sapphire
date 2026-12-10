@@ -6656,6 +6656,730 @@ top_list:
         ret
     end
 
+// ---- Structured Provenance Block Emission (Issue #91) ----
+
+contract prov_hex32
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+prov_hex32:
+	do
+		let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
+		let s_p @ abi.s0, s_i @ abi.s1, s_tbl @ abi.s2, s_b @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_p := a0
+			s_i = 0
+			if s_p == 0 then
+				while s_i <u 64 do
+					a0 = '0'
+					invoke sys.out_ch
+					s_i += 1
+				end
+				goto .ret
+			end
+			addr.near @s_tbl, s_prov_hex
+			while s_i <u 32 do
+				s_b = mem8[s_p + s_i]
+				t0 := s_b
+				t0 >>= 4
+				t0 &= 15
+				a0 = mem8[s_tbl + t0]
+				invoke sys.out_ch
+				t1 := s_b
+				t1 &= 15
+				a0 = mem8[s_tbl + t1]
+				invoke sys.out_ch
+				s_i += 1
+			end
+		.ret:
+		end
+		ret
+	end
+
+contract prov_slice_gt
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+prov_slice_gt:
+	do
+		let p1 @ abi.arg0, l1 @ abi.arg1, p2 @ abi.arg2, l2 @ abi.arg3
+		let idx @ abi.arg4, min_l @ abi.arg5, ch1 @ abi.t0, ch2 @ abi.t1
+		let r0 @ abi.ret0
+		min_l := l1
+		if l2 <u min_l then
+			min_l := l2
+		end
+		idx = 0
+		while idx <u min_l do
+			ch1 = mem8[p1 + idx]
+			ch2 = mem8[p2 + idx]
+			if ch1 ~= ch2 then
+				if ch1 >u ch2 then
+					r0 = 1
+					ret
+				end
+				r0 = 0
+				ret
+			end
+			idx += 1
+		end
+		if l1 >u l2 then
+			r0 = 1
+			ret
+		end
+		r0 = 0
+		ret
+	end
+
+contract prov_prefix_dir_match
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg4, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+prov_prefix_dir_match:
+	do
+		let p @ abi.arg0, plen @ abi.arg1, d @ abi.arg2, dlen @ abi.arg3
+		let idx @ abi.arg4, ch1 @ abi.t0, ch2 @ abi.t1, r0 @ abi.ret0
+		if d == 0 then
+			r0 = 0
+			ret
+		end
+		if dlen == 0 then
+			r0 = 0
+			ret
+		end
+		if dlen == 1 then
+			ch1 = mem8[d]
+			if ch1 == '.' then
+				r0 = 0
+				ret
+			end
+			if ch1 == '/' then
+				r0 = 0
+				ret
+			end
+		end
+		if plen <=u dlen then
+			r0 = 0
+			ret
+		end
+		ch1 = mem8[p + dlen]
+		if ch1 ~= '/' then
+			r0 = 0
+			ret
+		end
+		idx = 0
+		while idx <u dlen do
+			ch1 = mem8[p + idx]
+			ch2 = mem8[d + idx]
+			if ch1 ~= ch2 then
+				r0 = 0
+				ret
+			end
+			idx += 1
+		end
+		r0 = 1
+		ret
+	end
+
+contract prov_canon_path
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+// prov_canon_path(raw_cstr, std_dir, std_len, root_dir, root_dlen, scratch_8k) -> (out_ptr, out_len)
+prov_canon_path:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_nbuf @ abi.s0, s_nlen @ abi.s1, s_src @ abi.s2, s_len @ abi.s3, s_i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(std_dir: u64, std_len: u64, root_dir: u64, root_dlen: u64, scratch: u64, add_std: u64), align 16
+			mem64[stack + frame.std_dir] = a1
+			mem64[stack + frame.std_len] = a2
+			mem64[stack + frame.root_dir] = a3
+			mem64[stack + frame.root_dlen] = a4
+			mem64[stack + frame.scratch] = a5
+			t0 = 0
+			mem64[stack + frame.add_std] = t0
+
+			s_nbuf := a5
+			a1 := a0
+			a0 := s_nbuf
+			invoke interop.normalize_path
+			s_nlen := r0
+
+			// 1a. Under std_dir -> "std/<rel>"
+			a0 := s_nbuf
+			a1 := s_nlen
+			a2 = mem64[stack + frame.std_dir]
+			a3 = mem64[stack + frame.std_len]
+			invoke prov_prefix_dir_match
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.std_len]
+				t0 += 1
+				s_src := s_nbuf
+				s_src += t0
+				s_len := s_nlen
+				s_len -= t0
+				t1 = 1
+				mem64[stack + frame.add_std] = t1
+				goto .copy_out
+			end
+
+			// 1b. Already starts with "std/"
+			if s_nlen >=u 4 then
+				t0 = mem8[s_nbuf]
+				if t0 == 's' then
+					t0 = mem8[s_nbuf + 1]
+					if t0 == 't' then
+						t0 = mem8[s_nbuf + 2]
+						if t0 == 'd' then
+							t0 = mem8[s_nbuf + 3]
+							if t0 == '/' then
+								s_src := s_nbuf
+								s_len := s_nlen
+								goto .copy_out
+							end
+						end
+					end
+				end
+			end
+
+			// 2. Under root file's directory -> "<rel>"
+			a0 := s_nbuf
+			a1 := s_nlen
+			a2 = mem64[stack + frame.root_dir]
+			a3 = mem64[stack + frame.root_dlen]
+			invoke prov_prefix_dir_match
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.root_dlen]
+				t0 += 1
+				s_src := s_nbuf
+				s_src += t0
+				s_len := s_nlen
+				s_len -= t0
+				goto .copy_out
+			end
+
+			// 3. Under an explicit -I/--include directory -> "<rel>"
+			s_i = 0
+		.inc_loop:
+			t0 = mem64[state + defs.State.inc_len]
+			if s_i >=u t0 then
+				goto .fallback
+			end
+			t0 = mem64[state + defs.State.inc_dirs]
+			if t0 == 0 then
+				goto .fallback
+			end
+			t1 := s_i
+			t1 <<= 3
+			a1 = mem64[t0 + t1]
+			if a1 ~= 0 then
+				a0 = mem64[stack + frame.scratch]
+				movi @t0, 4096
+				a0 += t0
+				invoke interop.normalize_path
+				s_len := r0
+				a0 := s_nbuf
+				a1 := s_nlen
+				a2 = mem64[stack + frame.scratch]
+				movi @t0, 4096
+				a2 += t0
+				a3 := s_len
+				invoke prov_prefix_dir_match
+				if r0 ~= 0 then
+					t0 := s_len
+					t0 += 1
+					s_src := s_nbuf
+					s_src += t0
+					s_len := s_nlen
+					s_len -= t0
+					goto .copy_out
+				end
+			end
+			s_i += 1
+			goto .inc_loop
+
+			// 4. Fallback: guarantee zero leading '/' and zero '..'
+		.fallback:
+			t0 = mem8[s_nbuf]
+			if t0 == '/' then
+				// 4a. Contains "/std/" (e.g. resolved via ancestor search without -S)
+				s_i = 0
+			.scan_std_loop:
+				t0 := s_i
+				t0 += 5
+				if t0 >u s_nlen then
+					goto .scan_std_done
+				end
+				t1 := s_nbuf
+				t1 += s_i
+				t0 = mem8[t1]
+				if t0 == '/' then
+					t0 = mem8[t1 + 1]
+					if t0 == 's' then
+						t0 = mem8[t1 + 2]
+						if t0 == 't' then
+							t0 = mem8[t1 + 3]
+							if t0 == 'd' then
+								t0 = mem8[t1 + 4]
+								if t0 == '/' then
+									t1 := s_i
+									t1 += 1
+									s_src := s_nbuf
+									s_src += t1
+									s_len := s_nlen
+									s_len -= t1
+									goto .copy_out
+								end
+							end
+						end
+					end
+				end
+				s_i += 1
+				goto .scan_std_loop
+			.scan_std_done:
+
+				// 4b. Common directory prefix with absolute root_dir (depth > 0)
+				a3 = mem64[stack + frame.root_dlen]
+				if a3 >u 0 then
+					a2 = mem64[stack + frame.root_dir]
+					t0 = mem8[a2]
+					if t0 == '/' then
+						s_i = 0
+						s_len = 0
+						while s_i <u s_nlen do
+							if s_i >=u a3 then
+								break
+							end
+							t0 = mem8[s_nbuf + s_i]
+							t1 = mem8[a2 + s_i]
+							if t0 ~= t1 then
+								break
+							end
+							if t0 == '/' then
+								s_len := s_i
+							end
+							s_i += 1
+						end
+						if s_len >u 0 then
+							t0 := s_len
+							t0 += 1
+							if t0 <u s_nlen then
+								s_src := s_nbuf
+								s_src += t0
+								s_len := s_nlen
+								s_len -= t0
+								goto .copy_out
+							end
+						end
+					end
+				end
+
+				// 4c. Basename after last '/'
+				s_i := s_nlen
+				while s_i >u 0 do
+					s_i -= 1
+					t0 = mem8[s_nbuf + s_i]
+					if t0 == '/' then
+						t0 := s_i
+						t0 += 1
+						if t0 <u s_nlen then
+							s_src := s_nbuf
+							s_src += t0
+							s_len := s_nlen
+							s_len -= t0
+							goto .copy_out
+						end
+						break
+					end
+				end
+				s_src := s_nbuf
+				s_len := s_nlen
+				goto .copy_out
+			end
+
+			// 4d. Relative path: strip any leading "../" or "./"
+			s_i = 0
+		.strip_rel:
+			t0 := s_i
+			t0 += 3
+			if t0 <u s_nlen then
+				t0 := s_nbuf
+				t0 += s_i
+				t1 = mem8[t0]
+				if t1 == '.' then
+					t1 = mem8[t0 + 1]
+					if t1 == '.' then
+						t1 = mem8[t0 + 2]
+						if t1 == '/' then
+							s_i += 3
+							goto .strip_rel
+						end
+					end
+				end
+			end
+			t0 := s_i
+			t0 += 2
+			if t0 <u s_nlen then
+				t0 := s_nbuf
+				t0 += s_i
+				t1 = mem8[t0]
+				if t1 == '.' then
+					t1 = mem8[t0 + 1]
+					if t1 == '/' then
+						s_i += 2
+						goto .strip_rel
+					end
+				end
+			end
+			s_src := s_nbuf
+			s_src += s_i
+			s_len := s_nlen
+			s_len -= s_i
+
+		.copy_out:
+			t0 = mem64[stack + frame.add_std]
+			a0 := s_len
+			if t0 ~= 0 then
+				a0 += 4
+			end
+			a0 += 1
+			invoke sys.alloc
+			s_i := r0
+			a0 := s_i
+			t0 = mem64[stack + frame.add_std]
+			if t0 ~= 0 then
+				addr.near @a1, s_prov_std_pfx
+				a2 = 4
+				invoke interop.copy_bytes
+				a0 := r0
+				s_len += 4
+				a2 := s_len
+				a2 -= 4
+			else
+				a2 := s_len
+			end
+			a1 := s_src
+			invoke interop.copy_bytes
+			t0 = 0
+			mem8[r0] = t0
+			r0 := s_i
+			r1 := s_len
+		end
+		ret
+	end
+
+contract emit_provenance
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+// emit_provenance(root_node: arg0) — emit deterministic zero-byte provenance trailer
+emit_provenance:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_i @ abi.s0, s_j @ abi.s1, s_arr @ abi.s2, s_cnt @ abi.s3, s_cur @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ebuf: u8[512], tool_dig: u8[32], root_dig: u8[32], root_node: u64, std_buf: u64, std_len: u64, root_buf: u64, root_dlen: u64, scratch: u64), align 16
+			mem64[stack + frame.root_node] = a0
+
+			// Zero-initialize 32-byte digests (fallback = 64 zeros when readlink_exe == 0)
+			t0 = 0
+			addr_stack @a0, frame.tool_dig
+			mem64[a0] = t0
+			mem64[a0 + 8] = t0
+			mem64[a0 + 16] = t0
+			mem64[a0 + 24] = t0
+			addr_stack @a0, frame.root_dig
+			mem64[a0] = t0
+			mem64[a0 + 8] = t0
+			mem64[a0 + 16] = t0
+			mem64[a0 + 24] = t0
+
+			// Hash executing hydro binary (self-fingerprint)
+			addr_stack @a0, frame.ebuf
+			a1 = 512
+			invoke sys.readlink_exe
+			if r0 ~= 0 then
+				addr_stack @a0, frame.ebuf
+				invoke sys.read_file
+				if r0 ~= 0 then
+					a0 := r0
+					a1 := r1
+					addr_stack @a2, frame.tool_dig
+					a3 = 32
+					invoke blake3.hash
+				end
+			end
+
+			// Line 1: // @hydro-provenance v1
+			addr.near @a0, s_prov_hdr
+			invoke sys.out_cstr
+
+			// Line 2: // @hydro-tool ver=M.m.p commit=dev blake3=<64hex> target=<abi>
+			addr.near @a0, s_prov_tool
+			invoke sys.out_cstr
+			a0 = defs.HYDRO_VER_MAJOR
+			invoke sys.out_u64
+			a0 = '.'
+			invoke sys.out_ch
+			a0 = defs.HYDRO_VER_MINOR
+			invoke sys.out_u64
+			a0 = '.'
+			invoke sys.out_ch
+			a0 = defs.HYDRO_VER_PATCH
+			invoke sys.out_u64
+			addr.near @a0, s_prov_tool_mid
+			invoke sys.out_cstr
+			addr_stack @a0, frame.tool_dig
+			invoke prov_hex32
+			addr.near @a0, s_prov_target
+			invoke sys.out_cstr
+			t0 = mem64[state + defs.State.target_abi]
+			match t0
+			when defs.ABI_AAPCS64 then
+				addr.near @a0, s_prov_aapcs64
+			when defs.ABI_SYSV_X64 then
+				addr.near @a0, s_prov_sysv_x64
+			else
+				addr.near @a0, s_prov_portable
+			end
+			invoke sys.out_cstr
+			invoke sys.out_nl
+
+			// Prepare normalized std_dir, root_dir, and 8 KiB path scratch in arena
+			movi @a0, 4096
+			invoke sys.alloc
+			mem64[stack + frame.std_buf] = r0
+			t0 = 0
+			mem64[stack + frame.std_len] = t0
+			a1 = mem64[state + defs.State.std_dir]
+			if a1 ~= 0 then
+				a0 = mem64[stack + frame.std_buf]
+				invoke interop.normalize_path
+				mem64[stack + frame.std_len] = r0
+			end
+
+			movi @a0, 4096
+			invoke sys.alloc
+			mem64[stack + frame.root_buf] = r0
+			t0 = 0
+			mem64[stack + frame.root_dlen] = t0
+			a1 = mem64[state + defs.State.src_path]
+			if a1 ~= 0 then
+				a0 = mem64[stack + frame.root_buf]
+				invoke interop.normalize_path
+				s_i := r0
+				s_cur = mem64[stack + frame.root_buf]
+				while s_i >u 0 do
+					s_i -= 1
+					t0 = mem8[s_cur + s_i]
+					if t0 == '/' then
+						mem64[stack + frame.root_dlen] = s_i
+						break
+					end
+				end
+			end
+
+			movi @a0, 8192
+			invoke sys.alloc
+			mem64[stack + frame.scratch] = r0
+
+			// Hash root .hydro source bytes
+			a0 = mem64[state + defs.State.src_ptr]
+			a1 = mem64[state + defs.State.src_len]
+			if a0 ~= 0 then
+				addr_stack @a2, frame.root_dig
+				a3 = 32
+				invoke blake3.hash
+			end
+
+			// Collect root .hydro + all mod_cache entries into ProvEntry[1 + mod_cache_cnt]
+			s_cnt = mem64[state + defs.State.mod_cache_cnt]
+			s_cnt += 1
+			a0 := s_cnt
+			a0 <<= 5
+			invoke sys.alloc
+			s_arr := r0
+
+			// Entry 0: root .hydro file
+			a0 = mem64[state + defs.State.src_path]
+			a1 = mem64[stack + frame.std_buf]
+			a2 = mem64[stack + frame.std_len]
+			a3 = mem64[stack + frame.root_buf]
+			a4 = mem64[stack + frame.root_dlen]
+			a5 = mem64[stack + frame.scratch]
+			invoke prov_canon_path
+			mem64[s_arr + defs.ProvEntry.path_ptr] = r0
+			mem32[s_arr + defs.ProvEntry.path_len] = r1:32
+			t0 = defs.MOD_KIND_HYDRO
+			mem32[s_arr + defs.ProvEntry.kind] = t0:32
+			a0 = mem64[stack + frame.root_node]
+			invoke parser.node_ptr
+			t0 = mem64[r0 + defs.AstNode.val]
+			mem64[s_arr + defs.ProvEntry.packed_ver] = t0
+			addr_stack @t0, frame.root_dig
+			mem64[s_arr + defs.ProvEntry.hash_ptr] = t0
+
+			// Entries 1..mod_cache_cnt: transitive .hydro and .asm imports
+			s_i = 0
+			s_j = mem64[state + defs.State.mod_cache_cnt]
+			while s_i <u s_j do
+				t0 := s_i
+				t0 <<= 6
+				s_cur = mem64[state + defs.State.mod_cache]
+				s_cur += t0
+				a0 = mem64[s_cur + defs.ModCacheEntry.path_ptr]
+				a1 = mem64[stack + frame.std_buf]
+				a2 = mem64[stack + frame.std_len]
+				a3 = mem64[stack + frame.root_buf]
+				a4 = mem64[stack + frame.root_dlen]
+				a5 = mem64[stack + frame.scratch]
+				invoke prov_canon_path
+				t0 := s_i
+				t0 += 1
+				t0 <<= 5
+				t0 += s_arr
+				mem64[t0 + defs.ProvEntry.path_ptr] = r0
+				mem32[t0 + defs.ProvEntry.path_len] = r1:32
+				t1 = mem64[s_cur + defs.ModCacheEntry.kind]
+				mem32[t0 + defs.ProvEntry.kind] = t1:32
+				t1 = mem64[s_cur + defs.ModCacheEntry.packed_ver]
+				mem64[t0 + defs.ProvEntry.packed_ver] = t1
+				t1 = mem64[s_cur + defs.ModCacheEntry.hash_ptr]
+				mem64[t0 + defs.ProvEntry.hash_ptr] = t1
+				s_i += 1
+			end
+
+			// Insertion-sort ProvEntry[0..s_cnt-1] ascending by ASCII path
+			s_i = 1
+			while s_i <u s_cnt do
+				s_j := s_i
+				while s_j >u 0 do
+					t0 := s_j
+					t0 -= 1
+					t0 <<= 5
+					t0 += s_arr
+					s_cur := t0
+					s_cur += 32
+					a0 = mem64[t0 + defs.ProvEntry.path_ptr]
+					a1:32 = mem32[t0 + defs.ProvEntry.path_len]
+					a2 = mem64[s_cur + defs.ProvEntry.path_ptr]
+					a3:32 = mem32[s_cur + defs.ProvEntry.path_len]
+					invoke prov_slice_gt
+					if r0 == 0 then
+						break
+					end
+					// Swap 32-byte entries at (s_cur - 32) and s_cur
+					a0 := s_cur
+					a0 -= 32
+					t0 = mem64[a0]
+					t1 = mem64[s_cur]
+					mem64[a0] = t1
+					mem64[s_cur] = t0
+					t0 = mem64[a0 + 8]
+					t1 = mem64[s_cur + 8]
+					mem64[a0 + 8] = t1
+					mem64[s_cur + 8] = t0
+					t0 = mem64[a0 + 16]
+					t1 = mem64[s_cur + 16]
+					mem64[a0 + 16] = t1
+					mem64[s_cur + 16] = t0
+					t0 = mem64[a0 + 24]
+					t1 = mem64[s_cur + 24]
+					mem64[a0 + 24] = t1
+					mem64[s_cur + 24] = t0
+					s_j -= 1
+				end
+				s_i += 1
+			end
+
+			// Emit deduplicated @hydro-input lines
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 := s_i
+				t0 <<= 5
+				s_cur := s_arr
+				s_cur += t0
+				if s_i >u 0 then
+					t1 := s_cur
+					t1 -= 32
+					a0 = mem64[t1 + defs.ProvEntry.path_ptr]
+					a1:32 = mem32[t1 + defs.ProvEntry.path_len]
+					a2 = mem64[s_cur + defs.ProvEntry.path_ptr]
+					a3:32 = mem32[s_cur + defs.ProvEntry.path_len]
+					invoke sys.streq_slice
+					if r0 ~= 0 then
+						s_i += 1
+						continue
+					end
+				end
+
+				addr.near @a0, s_prov_input
+				invoke sys.out_cstr
+				t0:32 = mem32[s_cur + defs.ProvEntry.kind]
+				if t0 == defs.MOD_KIND_HYDRO then
+					addr.near @a0, s_prov_hydro
+				else
+					addr.near @a0, s_prov_asm
+				end
+				invoke sys.out_cstr
+				addr.near @a0, s_prov_path
+				invoke sys.out_cstr
+				a0 = mem64[s_cur + defs.ProvEntry.path_ptr]
+				a1:32 = mem32[s_cur + defs.ProvEntry.path_len]
+				invoke sys.out_bytes
+				addr.near @a0, s_prov_ver
+				invoke sys.out_cstr
+				s_j = mem64[s_cur + defs.ProvEntry.packed_ver]
+				a0 := s_j
+				a0 >>= 32
+				a0 &= 0xffff
+				invoke sys.out_u64
+				a0 = '.'
+				invoke sys.out_ch
+				a0 := s_j
+				a0 >>= 16
+				a0 &= 0xffff
+				invoke sys.out_u64
+				a0 = '.'
+				invoke sys.out_ch
+				a0 := s_j
+				a0 &= 0xffff
+				invoke sys.out_u64
+				addr.near @a0, s_prov_blake3
+				invoke sys.out_cstr
+				a0 = mem64[s_cur + defs.ProvEntry.hash_ptr]
+				invoke prov_hex32
+				invoke sys.out_nl
+				s_i += 1
+			end
+
+			// Footer line: // @hydro-provenance-end
+			addr.near @a0, s_prov_end
+			invoke sys.out_cstr
+		end
+		ret
+	end
+
 contract module
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -6666,8 +7390,9 @@ align 4
 module:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
-        let s_head @ abi.s0, kind @ abi.t0
-        frame save abi.lr, abi.s0, align 16
+        let s_root @ abi.s0, s_head @ abi.s1, kind @ abi.t0
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_root := a0
             invoke parser.node_ptr
             s_head = mem32[r0 + defs.AstNode.a]
 
@@ -6686,6 +7411,8 @@ module:
 
             kind = mem64[state + defs.State.err_cnt]
             if kind == 0 then
+                a0 := s_root
+                invoke emit_provenance
                 r0 = 1
             else
                 r0 = 0
@@ -6959,3 +7686,20 @@ s_cf32_u64_3:     byte ":", 10, "                subss xmm0, xmm1", 10, "       
 s_cf64_u64_1:     byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fcvtzu @t0, d0", 10, "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                mov @t1, 4890909195324358656", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm0, xmm1", 10, "                jae .L", 0
 s_cf64_u64_2:     byte 10, "                cvttsd2si @t0, xmm0", 10, "                jmp .L", 0
 s_cf64_u64_3:     byte ":", 10, "                subsd xmm0, xmm1", 10, "                cvttsd2si @t0, xmm0", 10, "                mov @t1, 1", 10, "                shl @t1, 63", 10, "                or @t0, @t1", 10, "            .L", 0
+
+s_prov_hex:       byte "0123456789abcdef"
+s_prov_std_pfx:   byte "std/", 0
+s_prov_hdr:       byte "// @hydro-provenance v1", 10, 0
+s_prov_tool:      byte "// @hydro-tool ver=", 0
+s_prov_tool_mid:  byte " commit=dev blake3=", 0
+s_prov_target:    byte " target=", 0
+s_prov_portable:  byte "portable", 0
+s_prov_aapcs64:   byte "aapcs64", 0
+s_prov_sysv_x64:  byte "sysv_x64", 0
+s_prov_input:     byte "// @hydro-input kind=", 0
+s_prov_hydro:     byte "hydro", 0
+s_prov_asm:       byte "asm", 0
+s_prov_path:      byte " path=", 0
+s_prov_ver:       byte " ver=", 0
+s_prov_blake3:    byte " blake3=", 0
+s_prov_end:       byte "// @hydro-provenance-end", 10, 0

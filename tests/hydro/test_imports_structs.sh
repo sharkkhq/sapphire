@@ -160,7 +160,7 @@ EOF
     run_a64 "$HYDRO_A64" compile "$TMP/out_of_repo/vt_app.hydro" -o "$TMP/out_of_repo/vt_app_a64.asm"
     run_x64 "$HYDRO_X64" compile "$TMP/out_of_repo/vt_app.hydro" -o "$TMP/out_of_repo/vt_app_x64.asm"
 )
-cmp "$TMP/out_of_repo/vt_app_a64.asm" "$TMP/out_of_repo/vt_app_x64.asm"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/out_of_repo/vt_app_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/out_of_repo/vt_app_x64.asm")
 echo "  PASS: out-of-repo hydro_a64 ($A64_MODE) and hydro_x64 ($X64_MODE) auto-resolved std/ and emitted byte-identical vt_app.asm"
 
 # Also verify repo-root ./hydro binary (testing <exe_dir>/std) from outside the repo!
@@ -489,7 +489,7 @@ EOF
     cd "$TMP/out_of_repo"
     "${X64_RUNNER[@]}" "$HYDRO_X64" compile -I "$TMP/inc_a" "$TMP/out_of_repo/mod_const_app.hydro" -o "$TMP/out_of_repo/mod_const_app.asm"
     "${A64_RUNNER[@]}" "$HYDRO_A64" compile -I "$TMP/inc_a" "$TMP/out_of_repo/mod_const_app.hydro" -o "$TMP/out_of_repo/mod_const_app_a64.asm"
-    cmp "$TMP/out_of_repo/mod_const_app.asm" "$TMP/out_of_repo/mod_const_app_a64.asm"
+    cmp <(grep -v '^// @hydro-tool ' "$TMP/out_of_repo/mod_const_app.asm") <(grep -v '^// @hydro-tool ' "$TMP/out_of_repo/mod_const_app_a64.asm")
 )
 "$KY" check --target sysv_x64,aapcs64 --contracts -I "$TMP/inc_a" "$TMP/out_of_repo/mod_const_app.asm" >/dev/null
 echo "  PASS: mod.CONST verified in expressions, shifts, array bounds, const assert, match/when (byte-identical & contract-proven)"

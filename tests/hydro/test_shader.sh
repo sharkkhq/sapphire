@@ -74,7 +74,7 @@ chmod +x "$HYDRO_A64" "$HYDRO_X64"
 
 run_a64 "$HYDRO_A64" compile "$FIX/shader_compute.hydro" -o "$TMP/shader_a64.asm"
 run_x64 "$HYDRO_X64" compile "$FIX/shader_compute.hydro" -o "$TMP/shader_x64.asm"
-cmp "$TMP/shader_a64.asm" "$TMP/shader_x64.asm"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/shader_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/shader_x64.asm")
 echo "  PASS: hydro_a64 ($A64_MODE) and hydro_x64 ($X64_MODE) emitted byte-identical shader_compute.asm"
 
 if [ "$HOST_ARCH" = "aarch64" ]; then

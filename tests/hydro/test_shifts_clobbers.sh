@@ -220,7 +220,7 @@ EOF
 
 run_a64 "$HYDRO_A64" compile "$TMP/shifts.hydro" -o "$TMP/shifts_a64.asm"
 run_x64 "$HYDRO_X64" compile "$TMP/shifts.hydro" -o "$TMP/shifts_x64.asm"
-cmp "$TMP/shifts_a64.asm" "$TMP/shifts_x64.asm"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/shifts_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/shifts_x64.asm")
 cp "$TMP/shifts_x64.asm" "$TMP/shifts_prog.asm"
 
 # Build ELF64 harness and verify strict contracts + dual-arch execution

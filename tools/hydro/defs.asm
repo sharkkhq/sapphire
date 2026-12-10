@@ -47,6 +47,31 @@ ABI_PORTABLE    = 0
 ABI_AAPCS64     = 1
 ABI_SYSV_X64    = 2
 
+// ---- Module Cache Entry Kinds & Provenance Records ----
+MOD_KIND_ASM    = 0
+MOD_KIND_HYDRO  = 1
+
+struct ModCacheEntry, layout=c
+	path_ptr:   u64     // +0   normalized resolved path (NUL-terminated)
+	path_len:   u64     // +8   byte length of path_ptr
+	mod_sym:    u64     // +16  canonical SYMK_MODULE Sym ID
+	in_prog:    u64     // +24  1 while loading (cycle guard), 0 when ready
+	packed_ver: u64     // +32  (1<<48)|(maj<<32)|(min<<16)|pat, or 0 if unversioned
+	kind:       u64     // +40  MOD_KIND_ASM (0) or MOD_KIND_HYDRO (1)
+	hash_ptr:   u64     // +48  pointer to 32-byte BLAKE3-256 digest of raw file bytes
+	_pad:       u64     // +56
+end
+assert ModCacheEntry.SIZE == 64
+
+struct ProvEntry, layout=c
+	path_ptr:   u64     // +0   canonical logical path pointer
+	path_len:   u32     // +8   canonical logical path length
+	kind:       u32     // +12  MOD_KIND_ASM (0) or MOD_KIND_HYDRO (1)
+	packed_ver: u64     // +16  packed M.m.p (0 = 0.0.0)
+	hash_ptr:   u64     // +24  pointer to 32-byte BLAKE3-256 digest
+end
+assert ProvEntry.SIZE == 32
+
 // ---- Global Compiler State (pinned in `state` @ sysv_x64:r15, aapcs64:x28) ----
 struct State, layout=c
     arena_cur:       u64

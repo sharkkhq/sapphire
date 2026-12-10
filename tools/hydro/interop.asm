@@ -5452,7 +5452,7 @@ load_hydro_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_buf @ abi.s0, s_len @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_ent @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sub_head: u64, cidx: u64, sub_ver: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sub_head: u64, cidx: u64, sub_ver: u64, hptr: u64), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
@@ -5512,7 +5512,17 @@ load_hydro_import:
 			s_buf := r0
 			s_len := r1
 
-			// Ensure mod_cache table is allocated (entry = 64 bytes: path_ptr, path_len, mod_sym, in_prog, packed_ver)
+			// Compute BLAKE3-256 digest of exact raw bytes for provenance
+			a0 = 32
+			invoke sys.alloc
+			mem64[stack + frame.hptr] = r0
+			a0 := s_buf
+			a1 := s_len
+			a2 = mem64[stack + frame.hptr]
+			a3 = 32
+			invoke blake3.hash
+
+			// Ensure mod_cache table is allocated (entry = 64 bytes: defs.ModCacheEntry)
 			t0 = mem64[state + defs.State.mod_cache]
 			if t0 == 0 then
 				movi @a0, MOD_CACHE_INIT * 64
@@ -5551,14 +5561,20 @@ load_hydro_import:
 			a0 = mem64[state + defs.State.mod_cache]
 			t0 += a0
 			a0 = mem64[stack + frame.rpath]
-			mem64[t0] = a0
+			mem64[t0 + defs.ModCacheEntry.path_ptr] = a0
 			a0 = mem64[stack + frame.rlen]
-			mem64[t0 + 8] = a0
-			mem64[t0 + 16] = s_mod
+			mem64[t0 + defs.ModCacheEntry.path_len] = a0
+			mem64[t0 + defs.ModCacheEntry.mod_sym] = s_mod
 			a0 = 1
-			mem64[t0 + 24] = a0
+			mem64[t0 + defs.ModCacheEntry.in_prog] = a0
 			a0 = 0
-			mem64[t0 + 32] = a0
+			mem64[t0 + defs.ModCacheEntry.packed_ver] = a0
+			a0 = defs.MOD_KIND_HYDRO
+			mem64[t0 + defs.ModCacheEntry.kind] = a0
+			a0 = mem64[stack + frame.hptr]
+			mem64[t0 + defs.ModCacheEntry.hash_ptr] = a0
+			a0 = 0
+			mem64[t0 + defs.ModCacheEntry._pad] = a0
 			t1 += 1
 			mem64[state + defs.State.mod_cache_cnt] = t1
 			mem64[stack + frame.cidx] = t1
@@ -5754,7 +5770,7 @@ load_asm_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_lstart @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64, hptr: u64), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
@@ -5819,6 +5835,17 @@ load_asm_import:
 			s_end := r0
 			s_end += r1
 
+			// Compute BLAKE3-256 digest of exact raw bytes for provenance
+			a0 = 32
+			invoke sys.alloc
+			mem64[stack + frame.hptr] = r0
+			a0 = mem64[stack + frame.buf_start]
+			a1 := s_end
+			a1 -= a0
+			a2 = mem64[stack + frame.hptr]
+			a3 = 32
+			invoke blake3.hash
+
 			// Ensure unified mod_cache is allocated
 			t0 = mem64[state + defs.State.mod_cache]
 			if t0 == 0 then
@@ -5858,14 +5885,20 @@ load_asm_import:
 			a0 = mem64[state + defs.State.mod_cache]
 			t0 += a0
 			a0 = mem64[stack + frame.rpath]
-			mem64[t0] = a0
+			mem64[t0 + defs.ModCacheEntry.path_ptr] = a0
 			a0 = mem64[stack + frame.rlen]
-			mem64[t0 + 8] = a0
-			mem64[t0 + 16] = s_mod
+			mem64[t0 + defs.ModCacheEntry.path_len] = a0
+			mem64[t0 + defs.ModCacheEntry.mod_sym] = s_mod
 			a0 = 1
-			mem64[t0 + 24] = a0
+			mem64[t0 + defs.ModCacheEntry.in_prog] = a0
 			a0 = 0
-			mem64[t0 + 32] = a0
+			mem64[t0 + defs.ModCacheEntry.packed_ver] = a0
+			a0 = defs.MOD_KIND_ASM
+			mem64[t0 + defs.ModCacheEntry.kind] = a0
+			a0 = mem64[stack + frame.hptr]
+			mem64[t0 + defs.ModCacheEntry.hash_ptr] = a0
+			a0 = 0
+			mem64[t0 + defs.ModCacheEntry._pad] = a0
 			t1 += 1
 			mem64[state + defs.State.mod_cache_cnt] = t1
 			mem64[stack + frame.cidx] = t1

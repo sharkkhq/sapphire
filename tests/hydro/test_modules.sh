@@ -56,7 +56,7 @@ run_hydro_both() {
     if [ -n "$A64_MODE" ]; then
         "${A64_RUNNER[@]}" "$TMP/hydro_a64" compile "$@" "$in_file" -o "${out_file}.a64"
         if [ -n "$X64_MODE" ]; then
-            cmp "$out_file" "${out_file}.a64"
+            cmp <(grep -v '^// @hydro-tool ' "$out_file") <(grep -v '^// @hydro-tool ' "${out_file}.a64")
         else
             mv "${out_file}.a64" "$out_file"
         fi

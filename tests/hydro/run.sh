@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="./kyogre"
+KY="${KYOGRE:-./kyogre}"
 FIX="$SCRIPT_DIR/fixtures"
 HOST_ARCH="$(uname -m)"
 
@@ -74,8 +74,8 @@ fi
 
 run_a64 "$HYDRO_A64" compile "$FIX/e2e_suite.hydro" -o "$TMP/e2e_from_a64.asm"
 run_x64 "$HYDRO_X64" compile "$FIX/e2e_suite.hydro" -o "$TMP/e2e_from_x64.asm"
-cmp "$TMP/e2e_from_a64.asm" "$TMP/e2e_from_x64.asm"
-echo "  PASS: hydro_a64 ($A64_MODE) and hydro_x64 ($X64_MODE) emitted byte-identical .asm"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/e2e_from_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/e2e_from_x64.asm")
+echo "  PASS: hydro_a64 ($A64_MODE) and hydro_x64 ($X64_MODE) emitted byte-identical .asm (excluding host tool fingerprint)"
 
 # Pick native hydro binary for Phase 0 checks
 if [ "$HOST_ARCH" = "aarch64" ]; then
@@ -151,8 +151,8 @@ echo "  PASS: e2e_x64 ($X64_MODE) exited with 42"
 echo "=== 5. Dual-ABI Regressions Suite (regressions.hydro) ==="
 run_a64 "$HYDRO_A64" compile "$FIX/regressions.hydro" -o "$TMP/reg_from_a64.asm"
 run_x64 "$HYDRO_X64" compile "$FIX/regressions.hydro" -o "$TMP/reg_from_x64.asm"
-cmp "$TMP/reg_from_a64.asm" "$TMP/reg_from_x64.asm"
-echo "  PASS: regressions.hydro emitted byte-identical .asm on aarch64 and x86_64"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/reg_from_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/reg_from_x64.asm")
+echo "  PASS: regressions.hydro emitted byte-identical .asm on aarch64 and x86_64 (excluding host tool fingerprint)"
 
 cp "$TMP/reg_from_a64.asm" "$TMP/prog.asm"
 

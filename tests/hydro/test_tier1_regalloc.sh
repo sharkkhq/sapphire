@@ -74,7 +74,7 @@ chmod +x "$HYDRO_A64" "$HYDRO_X64"
 
 run_a64 "$HYDRO_A64" compile "$FIX/tier1_regalloc.hydro" -o "$TMP/tier1_a64.asm"
 run_x64 "$HYDRO_X64" compile "$FIX/tier1_regalloc.hydro" -o "$TMP/tier1_x64.asm"
-cmp "$TMP/tier1_a64.asm" "$TMP/tier1_x64.asm"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/tier1_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/tier1_x64.asm")
 echo "  PASS: hydro_a64 ($A64_MODE) and hydro_x64 ($X64_MODE) emitted byte-identical tier1_regalloc.asm"
 
 echo "=== 2. Verify Tier-1 Register Promotion & Zero Stack-Local Traffic in Hot Loops ==="

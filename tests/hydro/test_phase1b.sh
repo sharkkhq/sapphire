@@ -74,7 +74,7 @@ chmod +x "$HYDRO_A64" "$HYDRO_X64"
 
 run_a64 "$HYDRO_A64" compile "$FIX/phase1b.hydro" -o "$TMP/phase1b_a64.asm"
 run_x64 "$HYDRO_X64" compile "$FIX/phase1b.hydro" -o "$TMP/phase1b_x64.asm"
-cmp "$TMP/phase1b_a64.asm" "$TMP/phase1b_x64.asm"
+cmp <(grep -v '^// @hydro-tool ' "$TMP/phase1b_a64.asm") <(grep -v '^// @hydro-tool ' "$TMP/phase1b_x64.asm")
 echo "  PASS: hydro_a64 ($A64_MODE) and hydro_x64 ($X64_MODE) emitted byte-identical phase1b.asm"
 
 if [ "$HOST_ARCH" = "aarch64" ]; then
