@@ -1236,13 +1236,21 @@ host_main:
 						a0 = mem64[stack + frame.overall_rc]
 						invoke sys.exit
 					end
-					// Preserve live growable OUT_BUF across State snapshot restore
+					// Preserve live growable OUT_BUF across State snapshot restore.
+					// If --emit exe replaced ST_OUT_BUF with a per-target arena buffer (now unmapped),
+					// reset ST_OUT_BUF back to the still-valid ST_OUT_MMAP mapping.
 					t0 = mem64[state + ST_OUT_BUF]
-					mem64[stack + frame.sv_obuf] = t0
-					t0 = mem64[state + ST_OUT_CAP]
-					mem64[stack + frame.sv_ocap] = t0
-					t0 = mem64[state + ST_OUT_MMAP]
-					mem64[stack + frame.sv_ommap] = t0
+					t1 = mem64[state + ST_OUT_MMAP]
+					if t0 == t1 then
+						mem64[stack + frame.sv_obuf] = t0
+						t0 = mem64[state + ST_OUT_CAP]
+						mem64[stack + frame.sv_ocap] = t0
+					else
+						mem64[stack + frame.sv_obuf] = t1
+						t0 = 0
+						mem64[stack + frame.sv_ocap] = t0
+					end
+					mem64[stack + frame.sv_ommap] = t1
 					a1 = mem64[stack + frame.snap]
 					t0 = 0
 					while t0 <u ST_SIZE do
@@ -1253,7 +1261,9 @@ host_main:
 					t0 = mem64[stack + frame.sv_obuf]
 					mem64[state + ST_OUT_BUF] = t0
 					t0 = mem64[stack + frame.sv_ocap]
-					mem64[state + ST_OUT_CAP] = t0
+					if t0 ~= 0 then
+						mem64[state + ST_OUT_CAP] = t0
+					end
 					t0 = mem64[stack + frame.sv_ommap]
 					mem64[state + ST_OUT_MMAP] = t0
 					// Start a fresh per-target slab chain & reset output length
