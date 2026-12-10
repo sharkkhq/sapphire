@@ -6403,87 +6403,126 @@ compute_wide_clobbers:
         ret
     end
 
+STR_CHUNK_MAX = 256
+
 contract strings
-    inputs    abi.arg0, state
-    outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
 end
 align 4
 strings:
-    do
-        let a0 @ abi.arg0, r0 @ abi.ret0
-        let s_id @ abi.s0, s_cnt @ abi.s1, s_ptr @ abi.s2, s_len @ abi.s3, s_i @ abi.s4
-        let cbyte @ abi.t0, nxt @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wrap: u64), align 16
-            mem64[stack + frame.wrap] = a0
-            s_cnt = mem64[state + defs.State.node_cnt]
-            s_id = 1
-            while s_id <u s_cnt do
-                a0 := s_id
-                invoke parser.node_ptr
-                cbyte = mem32[r0 + defs.AstNode.kind]
-                if cbyte == defs.NK_STR_LIT then
-                    nxt = mem32[r0 + defs.AstNode.type_id]
-                    if nxt ~= 0 then
-                        s_ptr = mem64[r0 + defs.AstNode.ptr]
-                        s_len = mem64[r0 + defs.AstNode.len]
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let s_id @ abi.s0, s_cnt @ abi.s1, s_ptr @ abi.s2, s_len @ abi.s3, s_i @ abi.s4
+		let cbyte @ abi.t0, nxt @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wrap: u64, run_end: u64), align 16
+			mem64[stack + frame.wrap] = a0
+			s_cnt = mem64[state + defs.State.node_cnt]
+			s_id = 1
+			while s_id <u s_cnt do
+				a0 := s_id
+				invoke parser.node_ptr
+				cbyte = mem32[r0 + defs.AstNode.kind]
+				if cbyte == defs.NK_STR_LIT then
+					nxt = mem32[r0 + defs.AstNode.type_id]
+					if nxt ~= 0 then
+						s_ptr = mem64[r0 + defs.AstNode.ptr]
+						s_len = mem64[r0 + defs.AstNode.len]
 
-                        cbyte = mem64[stack + frame.wrap]
-                        if cbyte == 1 then
-                            addr.near @a0, s_region_rodata
-                            invoke sys.out_cstr
-                            cbyte = 2
-                            mem64[stack + frame.wrap] = cbyte
-                        end
+						cbyte = mem64[stack + frame.wrap]
+						if cbyte == 1 then
+							addr.near @a0, s_region_rodata
+							invoke sys.out_cstr
+							cbyte = 2
+							mem64[stack + frame.wrap] = cbyte
+						end
 
-                        addr.near @a0, s_hstr_lbl
-                        invoke sys.out_cstr
-                        a0 := s_id
-                        invoke sys.out_u64
-                        addr.near @a0, s_hstr_byte
-                        invoke sys.out_cstr
+						addr.near @a0, s_hstr_lbl
+						invoke sys.out_cstr
+						a0 := s_id
+						invoke sys.out_u64
+						addr.near @a0, s_hstr_byte
+						invoke sys.out_cstr
 
-                        s_i = 0
-                        while s_i <u s_len do
-                            cbyte = mem8[s_ptr + s_i]
-                            if cbyte == 92 then // '\'
-                                s_i += 1
-                                if s_i <u s_len then
-                                    nxt = mem8[s_ptr + s_i]
-                                    if nxt == 110 then // 'n'
-                                        cbyte = 10
-                                    elseif nxt == 114 then // 'r'
-                                        cbyte = 13
-                                    elseif nxt == 116 then // 't'
-                                        cbyte = 9
-                                    elseif nxt == 48 then // '0'
-                                        cbyte = 0
-                                    else
-                                        cbyte := nxt
-                                    end
-                                end
-                            end
-                            a0 := cbyte
-                            invoke sys.out_u64
-                            addr.near @a0, s_comma_sp
-                            invoke sys.out_cstr
-                            s_i += 1
-                        end
-                        addr.near @a0, s_zero_nl
-                        invoke sys.out_cstr
-                    end
-                end
-                s_id += 1
-            end
-            cbyte = mem64[stack + frame.wrap]
-            if cbyte == 2 then
-                addr.near @a0, s_end_top
-                invoke sys.out_cstr
-            end
-        end
-        ret
-    end
+						s_i = 0
+						while s_i <u s_len do
+							// Emit printable ASCII runs as quoted "..." byte literals (split on '"', '\', <32, >=127)
+							a1 := s_i
+							a2 := s_i
+							a2 += STR_CHUNK_MAX
+							if a2 >u s_len then
+								a2 := s_len
+							end
+							while a1 <u a2 do
+								cbyte = mem8[s_ptr + a1]
+								if cbyte <u 32 then
+									break
+								end
+								if cbyte >=u 127 then
+									break
+								end
+								if cbyte == 34 then // '"'
+									break
+								end
+								if cbyte == 92 then // '\'
+									break
+								end
+								a1 += 1
+							end
+							if a1 >u s_i then
+								mem64[stack + frame.run_end] = a1
+								a0 = 34 // '"'
+								invoke sys.out_ch
+								a0 := s_ptr
+								a0 += s_i
+								a1 = mem64[stack + frame.run_end]
+								a1 -= s_i
+								invoke sys.out_bytes
+								addr.near @a0, s_quote_comma
+								invoke sys.out_cstr
+								s_i = mem64[stack + frame.run_end]
+							else
+								cbyte = mem8[s_ptr + s_i]
+								if cbyte == 92 then // '\'
+									s_i += 1
+									if s_i <u s_len then
+										nxt = mem8[s_ptr + s_i]
+										if nxt == 110 then // 'n'
+											cbyte = 10
+										elseif nxt == 114 then // 'r'
+											cbyte = 13
+										elseif nxt == 116 then // 't'
+											cbyte = 9
+										elseif nxt == 48 then // '0'
+											cbyte = 0
+										else
+											cbyte := nxt
+										end
+									end
+								end
+								a0 := cbyte
+								invoke sys.out_u64
+								addr.near @a0, s_comma_sp
+								invoke sys.out_cstr
+								s_i += 1
+							end
+						end
+						addr.near @a0, s_zero_nl
+						invoke sys.out_cstr
+					end
+				end
+				s_id += 1
+			end
+			cbyte = mem64[stack + frame.wrap]
+			if cbyte == 2 then
+				addr.near @a0, s_end_top
+				invoke sys.out_cstr
+			end
+		end
+		ret
+	end
 
 // ---- Exported Entry Point: emit.module(root_node) -> ok ----
 
@@ -6813,6 +6852,7 @@ s_goto_ret:       byte "            goto .ret", 10, 0
 s_lbl_def:        byte "            .L", 0
 s_hstr_lbl:       byte "_hstr_", 0
 s_hstr_byte:      byte ":", 10, "    byte ", 0
+s_quote_comma:    byte 34, ", ", 0
 s_zero_nl:        byte "0", 10, 0
 s_dunder:         byte "__", 0
 s_st64_off:       byte "            mem64[t1 + ", 0

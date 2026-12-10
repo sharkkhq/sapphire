@@ -68,11 +68,11 @@ contract write_u64_fd
 end
 
 contract read_file
-    inputs    abi.arg0, state
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 320
-    stack_net 0
+	inputs    abi.arg0, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 16896
+	stack_net 0
 end
 
 contract write_file
@@ -100,27 +100,27 @@ contract readlink_exe
 end
 
 contract strlen
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg1, abi.arg2, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t1, flags
+	stack_max 0
+	stack_net 0
 end
 
 contract streq_slice
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg4, abi.arg5, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg4, abi.arg5, flags
+	stack_max 0
+	stack_net 0
 end
 
 contract streq_cstr
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
+	stack_max 0
+	stack_net 0
 end
 
 contract diag_err
@@ -530,23 +530,48 @@ write_fd:
         ret
     end
 
-// strlen(arg0=cstr) -> ret0=len
+// strlen(arg0=cstr) -> ret0=len (aligned 64-bit SWAR word-at-a-time scan)
 strlen:
-    do
-        let start @ abi.arg0, cursor @ abi.arg1, bval @ abi.arg2
-        let res @ abi.ret0
-        cursor = start
-        bval = mem8[cursor]
-        if bval ~= 0 then
-            repeat
-                cursor += 1
-                bval = mem8[cursor]
-            until bval == 0
-        end
-        cursor -= start
-        res = cursor
-        ret
-    end
+	do
+		let start @ abi.arg0, cursor @ abi.arg1, chunk @ abi.arg2, tmp @ abi.arg3
+		let mask @ abi.t1, res @ abi.ret0
+		cursor := start
+		tmp := cursor
+		tmp &= 7
+		while tmp ~= 0 do
+			chunk = mem8[cursor]
+			if chunk:32 == 0 then
+				cursor -= start
+				res := cursor
+				ret
+			end
+			cursor += 1
+			tmp := cursor
+			tmp &= 7
+		end
+		movi @mask, 0x0101010101010101
+	.word_loop:
+		chunk = mem64[cursor]
+		tmp := chunk
+		tmp -= mask
+		chunk = ~chunk
+		tmp &= chunk
+		chunk := mask
+		chunk <<= 7
+		tmp &= chunk
+		if tmp == 0 then
+			cursor += 8
+			goto .word_loop
+		end
+		chunk = mem8[cursor]
+		while chunk:32 ~= 0 do
+			cursor += 1
+			chunk = mem8[cursor]
+		end
+		cursor -= start
+		res := cursor
+		ret
+	end
 
 // write_cstr(arg0=fd, arg1=cstr)
 write_cstr:
@@ -609,201 +634,313 @@ write_u64_fd:
         ret
     end
 
+READ_STACK_CAP = 16360  // 24B scalars + 16360B sbuf = exact 16KiB (0x4000) AArch64 split frame
+
 // read_file(arg0=path) -> ret0=buf (NUL-terminated, 0 on error), ret1=len
-// Reads arbitrarily large files via growable mmap_anon; small files (<64KiB) are compacted into sys.alloc.
+// Reads small files (<READ_STACK_CAP) into a stack buffer and copies straight into sys.alloc (zero mmap/munmap).
+// Larger files (>=READ_STACK_CAP) promote to growable mmap_anon; files <64KiB compact into sys.alloc.
 read_file:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let res0 @ abi.ret0, res1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let fd @ abi.s0, cap @ abi.s1, buf @ abi.s2, total @ abi.s3, had_err @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved_x8: u64, nbuf: u64, ncap: u64), align 16
-            if_abi darwin_a64
-                str x16, [sp, frame.saved_x8]
-            elseif_arch aarch64
-                str x8, [sp, frame.saved_x8]
-            elseif_arch x86
-            end
-            if_abi darwin_a64
-                mov x1, x0
-                mov x0, dsys.AT_FDCWD
-                mov x2, dsys.O_RDONLY
-                mov x3, 0
-                mov x16, dsys.SYS_OPENAT
-                svc 0x80
-                b.cc .hrf_o_ok
-                neg x0, x0
-            .hrf_o_ok:
-            elseif_arch aarch64
-                mov x1, x0
-                mov x0, lsys.AT_FDCWD
-                mov x2, lsys.O_RDONLY
-                mov x3, 0
-                mov x8, lsys.SYS_OPENAT
-                svc 0
-            elseif_arch x86
-                mov rsi, rdi
-                mov rdi, lsys.AT_FDCWD
-                mov edx, lsys.O_RDONLY
-                xor r10d, r10d
-                mov eax, lsys.SYS_OPENAT
-                syscall
-            end
-            if res0 <s 0 then
-                res0 = 0
-                res1 = 0
-            else
-                fd := res0
-                movi @cap, 65536
-                a0 := cap
-                invoke mmap_anon
-                buf := res0
-                total = 0
-                had_err = 0
-                .rd_loop:
-                    // Ensure room for at least 1 read byte + NUL terminator
-                    t0 := total
-                    t0 += 1
-                    if t0 >=u cap then
-                        t1 := cap
-                        t1 <<= 1
-                        if t1 <=u cap then
-                            had_err = 1
-                            goto .rd_done
-                        end
-                        mem64[stack + frame.ncap] = t1
-                        a0 := t1
-                        invoke mmap_anon
-                        mem64[stack + frame.nbuf] = res0
-                        // Copy total bytes from buf to nbuf
-                        a0 := res0
-                        a1 := buf
-                        a2 := total
-                        while a2 >=u 8 do
-                            t0 = mem64[a1]
-                            mem64[a0] = t0
-                            a0 += 8
-                            a1 += 8
-                            a2 -= 8
-                        end
-                        while a2 ~= 0 do
-                            t0 = mem8[a1]
-                            mem8[a0] = t0
-                            a0 += 1
-                            a1 += 1
-                            a2 -= 1
-                        end
-                        a0 := buf
-                        a1 := cap
-                        invoke munmap_anon
-                        buf = mem64[stack + frame.nbuf]
-                        cap = mem64[stack + frame.ncap]
-                    end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let res0 @ abi.ret0, res1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let fd @ abi.s0, cap @ abi.s1, buf @ abi.s2, total @ abi.s3, had_err @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved_x8: u64, nbuf: u64, ncap: u64, sbuf: u8[READ_STACK_CAP]), align 16
+			if_abi darwin_a64
+				str x16, [sp, frame.saved_x8]
+			elseif_arch aarch64
+				str x8, [sp, frame.saved_x8]
+			elseif_arch x86
+			end
+			if_abi darwin_a64
+				mov x1, x0
+				mov x0, dsys.AT_FDCWD
+				mov x2, dsys.O_RDONLY
+				mov x3, 0
+				mov x16, dsys.SYS_OPENAT
+				svc 0x80
+				b.cc .hrf_o_ok
+				neg x0, x0
+			.hrf_o_ok:
+			elseif_arch aarch64
+				mov x1, x0
+				mov x0, lsys.AT_FDCWD
+				mov x2, lsys.O_RDONLY
+				mov x3, 0
+				mov x8, lsys.SYS_OPENAT
+				svc 0
+			elseif_arch x86
+				mov rsi, rdi
+				mov rdi, lsys.AT_FDCWD
+				mov edx, lsys.O_RDONLY
+				xor r10d, r10d
+				mov eax, lsys.SYS_OPENAT
+				syscall
+			end
+			if res0 <s 0 then
+				res0 = 0
+				res1 = 0
+				goto .restore_x8
+			end
+			fd := res0
+			addr_stack @buf, frame.sbuf
+			movi @cap, READ_STACK_CAP
+			total = 0
+			had_err = 0
 
-                    a2 := cap
-                    a2 -= 1
-                    a2 -= total
-                    a1 := buf
-                    a1 += total
-                    if_abi darwin_a64
-                        mov x0, @fd
-                        mov x16, dsys.SYS_READ
-                        svc 0x80
-                        b.cc .hrf_r_ok
-                        neg x0, x0
-                    .hrf_r_ok:
-                    elseif_arch aarch64
-                        mov x0, @fd
-                        mov x8, lsys.SYS_READ
-                        svc 0
-                    elseif_arch x86
-                        mov rdi, @fd
-                        mov eax, lsys.SYS_READ
-                        syscall
-                    end
-                    if res0 <s 0 then
-                        a1 = -4
-                        if res0 == a1 then
-                            goto .rd_loop
-                        end
-                        had_err = 1
-                        goto .rd_done
-                    end
-                    if res0 == 0 then
-                        goto .rd_done
-                    end
-                    total += res0
-                    goto .rd_loop
+			// Fast path: read up to 16KiB into stack buffer (zero mmap/munmap syscalls)
+		.rd_stack_loop:
+			if total >=u cap then
+				goto .promote_mmap
+			end
+			a2 := cap
+			a2 -= total
+			a1 := buf
+			a1 += total
+			if_abi darwin_a64
+				mov x0, @fd
+				mov x16, dsys.SYS_READ
+				svc 0x80
+				b.cc .hrf_sr_ok
+				neg x0, x0
+			.hrf_sr_ok:
+			elseif_arch aarch64
+				mov x0, @fd
+				mov x8, lsys.SYS_READ
+				svc 0
+			elseif_arch x86
+				mov rdi, @fd
+				mov eax, lsys.SYS_READ
+				syscall
+			end
+			if res0 <s 0 then
+				a1 = -4
+				if res0 == a1 then
+					goto .rd_stack_loop
+				end
+				had_err = 1
+				goto .rd_stack_done
+			end
+			if res0 == 0 then
+				goto .rd_stack_done
+			end
+			total += res0
+			goto .rd_stack_loop
 
-                .rd_done:
-                if_abi darwin_a64
-                    mov x0, @fd
-                    mov x16, dsys.SYS_CLOSE
-                    svc 0x80
-                elseif_arch aarch64
-                    mov x0, @fd
-                    mov x8, lsys.SYS_CLOSE
-                    svc 0
-                elseif_arch x86
-                    mov rdi, @fd
-                    mov eax, lsys.SYS_CLOSE
-                    syscall
-                end
-                if had_err ~= 0 then
-                    a0 := buf
-                    a1 := cap
-                    invoke munmap_anon
-                    res0 = 0
-                    res1 = 0
-                else
-                    t0 = 0
-                    mem8[buf + total] = t0
-                    // Compact small files (<64KiB) into bump arena to avoid VMA proliferation
-                    t0 := total
-                    t0 += 1
-                    movi @t1, 65536
-                    if t0 <u t1 then
-                        a0 := t0
-                        invoke alloc
-                        mem64[stack + frame.nbuf] = res0
-                        a0 := res0
-                        a1 := buf
-                        a2 := total
-                        a2 += 1
-                        while a2 >=u 8 do
-                            t0 = mem64[a1]
-                            mem64[a0] = t0
-                            a0 += 8
-                            a1 += 8
-                            a2 -= 8
-                        end
-                        while a2 ~= 0 do
-                            t0 = mem8[a1]
-                            mem8[a0] = t0
-                            a0 += 1
-                            a1 += 1
-                            a2 -= 1
-                        end
-                        a0 := buf
-                        a1 := cap
-                        invoke munmap_anon
-                        res0 = mem64[stack + frame.nbuf]
-                        res1 := total
-                    else
-                        res0 := buf
-                        res1 := total
-                    end
-                end
-            end
-            if_abi darwin_a64
-                ldr x16, [sp, frame.saved_x8]
-            elseif_arch aarch64
-                ldr x8, [sp, frame.saved_x8]
-            elseif_arch x86
-            end
-        end
-        ret
-    end
+		.rd_stack_done:
+			if_abi darwin_a64
+				mov x0, @fd
+				mov x16, dsys.SYS_CLOSE
+				svc 0x80
+			elseif_arch aarch64
+				mov x0, @fd
+				mov x8, lsys.SYS_CLOSE
+				svc 0
+			elseif_arch x86
+				mov rdi, @fd
+				mov eax, lsys.SYS_CLOSE
+				syscall
+			end
+			if had_err ~= 0 then
+				res0 = 0
+				res1 = 0
+				goto .restore_x8
+			end
+			a0 := total
+			a0 += 1
+			invoke alloc
+			mem64[stack + frame.nbuf] = res0
+			a0 := res0
+			a1 := buf
+			a2 := total
+			while a2 >=u 8 do
+				t0 = mem64[a1]
+				mem64[a0] = t0
+				a0 += 8
+				a1 += 8
+				a2 -= 8
+			end
+			while a2 ~= 0 do
+				t0 = mem8[a1]
+				mem8[a0] = t0
+				a0 += 1
+				a1 += 1
+				a2 -= 1
+			end
+			t0 = 0
+			mem8[a0] = t0
+			res0 = mem64[stack + frame.nbuf]
+			res1 := total
+			goto .restore_x8
+
+			// Slow path (>= 16KiB): promote stack buffer into growable mmap_anon
+		.promote_mmap:
+			movi @cap, 65536
+			a0 := cap
+			invoke mmap_anon
+			a0 := res0
+			a1 := buf
+			a2 := total
+			buf := res0
+			while a2 >=u 8 do
+				t0 = mem64[a1]
+				mem64[a0] = t0
+				a0 += 8
+				a1 += 8
+				a2 -= 8
+			end
+			while a2 ~= 0 do
+				t0 = mem8[a1]
+				mem8[a0] = t0
+				a0 += 1
+				a1 += 1
+				a2 -= 1
+			end
+
+		.rd_loop:
+			// Ensure room for at least 1 read byte + NUL terminator
+			t0 := total
+			t0 += 1
+			if t0 >=u cap then
+				t1 := cap
+				t1 <<= 1
+				if t1 <=u cap then
+					had_err = 1
+					goto .rd_done
+				end
+				mem64[stack + frame.ncap] = t1
+				a0 := t1
+				invoke mmap_anon
+				mem64[stack + frame.nbuf] = res0
+				// Copy total bytes from buf to nbuf
+				a0 := res0
+				a1 := buf
+				a2 := total
+				while a2 >=u 8 do
+					t0 = mem64[a1]
+					mem64[a0] = t0
+					a0 += 8
+					a1 += 8
+					a2 -= 8
+				end
+				while a2 ~= 0 do
+					t0 = mem8[a1]
+					mem8[a0] = t0
+					a0 += 1
+					a1 += 1
+					a2 -= 1
+				end
+				a0 := buf
+				a1 := cap
+				invoke munmap_anon
+				buf = mem64[stack + frame.nbuf]
+				cap = mem64[stack + frame.ncap]
+			end
+
+			a2 := cap
+			a2 -= 1
+			a2 -= total
+			a1 := buf
+			a1 += total
+			if_abi darwin_a64
+				mov x0, @fd
+				mov x16, dsys.SYS_READ
+				svc 0x80
+				b.cc .hrf_r_ok
+				neg x0, x0
+			.hrf_r_ok:
+			elseif_arch aarch64
+				mov x0, @fd
+				mov x8, lsys.SYS_READ
+				svc 0
+			elseif_arch x86
+				mov rdi, @fd
+				mov eax, lsys.SYS_READ
+				syscall
+			end
+			if res0 <s 0 then
+				a1 = -4
+				if res0 == a1 then
+					goto .rd_loop
+				end
+				had_err = 1
+				goto .rd_done
+			end
+			if res0 == 0 then
+				goto .rd_done
+			end
+			total += res0
+			goto .rd_loop
+
+		.rd_done:
+			if_abi darwin_a64
+				mov x0, @fd
+				mov x16, dsys.SYS_CLOSE
+				svc 0x80
+			elseif_arch aarch64
+				mov x0, @fd
+				mov x8, lsys.SYS_CLOSE
+				svc 0
+			elseif_arch x86
+				mov rdi, @fd
+				mov eax, lsys.SYS_CLOSE
+				syscall
+			end
+			if had_err ~= 0 then
+				a0 := buf
+				a1 := cap
+				invoke munmap_anon
+				res0 = 0
+				res1 = 0
+			else
+				t0 = 0
+				mem8[buf + total] = t0
+				// Compact small files (<64KiB) into bump arena to avoid VMA proliferation
+				t0 := total
+				t0 += 1
+				movi @t1, 65536
+				if t0 <u t1 then
+					a0 := t0
+					invoke alloc
+					mem64[stack + frame.nbuf] = res0
+					a0 := res0
+					a1 := buf
+					a2 := total
+					a2 += 1
+					while a2 >=u 8 do
+						t0 = mem64[a1]
+						mem64[a0] = t0
+						a0 += 8
+						a1 += 8
+						a2 -= 8
+					end
+					while a2 ~= 0 do
+						t0 = mem8[a1]
+						mem8[a0] = t0
+						a0 += 1
+						a1 += 1
+						a2 -= 1
+					end
+					a0 := buf
+					a1 := cap
+					invoke munmap_anon
+					res0 = mem64[stack + frame.nbuf]
+					res1 := total
+				else
+					res0 := buf
+					res1 := total
+				end
+			end
+		.restore_x8:
+			if_abi darwin_a64
+				ldr x16, [sp, frame.saved_x8]
+			elseif_arch aarch64
+				ldr x8, [sp, frame.saved_x8]
+			elseif_arch x86
+			end
+		end
+		ret
+	end
 
 // write_file(arg0=path, arg1=buf, arg2=len) -> ret0=1 on success, 0 on failure
 write_file:
@@ -1006,88 +1143,133 @@ align 4
 
 // streq_slice(arg0=p1, arg1=l1, arg2=p2, arg3=l2) -> ret0=1 if equal, 0 otherwise
 streq_slice:
-    do
-        let p1 @ abi.arg0, l1 @ abi.arg1, p2 @ abi.arg2, l2 @ abi.arg3
-        let c1 @ abi.arg4, c2 @ abi.arg5, res @ abi.ret0
-        if l1 ~= l2 then
-            res = 0
-            ret
-        end
-        if l1 == 0 then
-            res = 1
-            ret
-        end
-        if p1 == p2 then
-            res = 1
-            ret
-        end
-        c1 = mem8[p1]
-        c2 = mem8[p2]
-        if c1:32 ~= c2:32 then
-            res = 0
-            ret
-        end
-        p1 += 1
-        p2 += 1
-        l1 -= 1
-        while l1 ~= 0 do
-            c1 = mem8[p1]
-            c2 = mem8[p2]
-            if c1:32 ~= c2:32 then
-                res = 0
-                ret
-            end
-            p1 += 1
-            p2 += 1
-            l1 -= 1
-        end
-        res = 1
-        ret
-    end
+	do
+		let p1 @ abi.arg0, l1 @ abi.arg1, p2 @ abi.arg2, l2 @ abi.arg3
+		let lhs @ abi.arg4, rhs @ abi.arg5, res @ abi.ret0
+		if l1 ~= l2 then
+			res = 0
+			ret
+		end
+		if l1 == 0 then
+			res = 1
+			ret
+		end
+		if p1 == p2 then
+			res = 1
+			ret
+		end
+		while l1 >=u 8 do
+			lhs = mem64[p1]
+			rhs = mem64[p2]
+			if lhs ~= rhs then
+				res = 0
+				ret
+			end
+			p1 += 8
+			p2 += 8
+			l1 -= 8
+		end
+		if l1 >=u 4 then
+			lhs:32 = mem32[p1]
+			rhs:32 = mem32[p2]
+			if lhs:32 ~= rhs:32 then
+				res = 0
+				ret
+			end
+			p1 += 4
+			p2 += 4
+			l1 -= 4
+		end
+		while l1 ~= 0 do
+			lhs = mem8[p1]
+			rhs = mem8[p2]
+			if lhs:32 ~= rhs:32 then
+				res = 0
+				ret
+			end
+			p1 += 1
+			p2 += 1
+			l1 -= 1
+		end
+		res = 1
+		ret
+	end
 
 // streq_cstr(arg0=p1, arg1=l1, arg2=cstr) -> ret0=1 if equal, 0 otherwise
+// Uses aligned 64-bit SWAR word comparison on cstr (never crosses page boundaries).
 streq_cstr:
-    do
-        let p1 @ abi.arg0, l1 @ abi.arg1, cstr_p @ abi.arg2
-        let c1 @ abi.arg3, c2 @ abi.arg4, res @ abi.ret0
-        if l1 ~= 0 then
-            c1 = mem8[p1]
-            c2 = mem8[cstr_p]
-            if c1:32 ~= c2:32 then
-                res = 0
-                ret
-            end
-            if c2:32 == 0 then
-                res = 0
-                ret
-            end
-            p1 += 1
-            cstr_p += 1
-            l1 -= 1
-            while l1 ~= 0 do
-                c1 = mem8[p1]
-                c2 = mem8[cstr_p]
-                if c1:32 ~= c2:32 then
-                    res = 0
-                    ret
-                end
-                if c2:32 == 0 then
-                    res = 0
-                    ret
-                end
-                p1 += 1
-                cstr_p += 1
-                l1 -= 1
-            end
-        end
-        c2 = mem8[cstr_p]
-        if c2:32 == 0 then
-            res = 1
-        else
-            res = 0
-        end
-        ret
-    end
+	do
+		let p1 @ abi.arg0, l1 @ abi.arg1, cstr_p @ abi.arg2
+		let lhs @ abi.arg3, rhs @ abi.arg4, tmp @ abi.t0, res @ abi.ret0
+		if l1 >=u 8 then
+			tmp := cstr_p
+			tmp &= 7
+			while tmp ~= 0 do
+				lhs = mem8[p1]
+				rhs = mem8[cstr_p]
+				if lhs:32 ~= rhs:32 then
+					res = 0
+					ret
+				end
+				if rhs:32 == 0 then
+					res = 0
+					ret
+				end
+				p1 += 1
+				cstr_p += 1
+				l1 -= 1
+				if l1 <u 8 then
+					break
+				end
+				tmp := cstr_p
+				tmp &= 7
+			end
+			while l1 >=u 8 do
+				lhs = mem64[p1]
+				rhs = mem64[cstr_p]
+				if lhs ~= rhs then
+					res = 0
+					ret
+				end
+				// Reject embedded NUL in matched 8-byte word: ((rhs - 0x0101...) & ~rhs & 0x8080...) != 0
+				movi @tmp, 0x0101010101010101
+				lhs -= tmp
+				rhs = ~rhs
+				lhs &= rhs
+				tmp <<= 7
+				lhs &= tmp
+				if lhs ~= 0 then
+					res = 0
+					ret
+				end
+				p1 += 8
+				cstr_p += 8
+				l1 -= 8
+			end
+		end
+		while l1 ~= 0 do
+			lhs = mem8[p1]
+			rhs = mem8[cstr_p]
+			if lhs:32 ~= rhs:32 then
+				res = 0
+				ret
+			end
+			if rhs:32 == 0 then
+				res = 0
+				ret
+			end
+			p1 += 1
+			cstr_p += 1
+			l1 -= 1
+		end
+		rhs = mem8[cstr_p]
+		if rhs:32 == 0 then
+			res = 1
+		else
+			res = 0
+		end
+		ret
+	end
 
 // ---- Diagnostics ----
 

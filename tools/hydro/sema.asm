@@ -1187,111 +1187,145 @@ alloc_type:
 
 // intern_ptr_type(elem_tid: arg0, is_const: arg1, line: arg2) -> tid: ret0
 intern_ptr_type:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-        let s_elem @ abi.s0, s_kind @ abi.s1, s_line @ abi.s2, s_i @ abi.s3, s_cnt @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-            s_elem := a0
-            if a1 ~= 0 then
-                s_kind = defs.TY_CONST_PTR
-            else
-                s_kind = defs.TY_PTR
-            end
-            s_line := a2
-            s_cnt = mem64[state + defs.State.type_cnt]
-            s_i = defs.TY_FIRST_USER
-        .loop:
-            if s_i >=u s_cnt then
-                goto .make
-            end
-            a0 := s_i
-            invoke type_ptr
-            t0:32 = mem32[r0 + defs.TypeDesc.kind]
-            if t0 == s_kind then
-                t1:32 = mem32[r0 + defs.TypeDesc.elem]
-                if t1 == s_elem then
-                    r0 := s_i
-                    goto .ret
-                end
-            end
-            s_i += 1
-            goto .loop
-        .make:
-            a0 := s_kind
-            a1 = 8
-            a2 = 8
-            a3 := s_line
-            invoke alloc_type
-            s_i := r0
-            if s_i ~= 0 then
-                a0 := s_i
-                invoke type_ptr
-                mem32[r0 + defs.TypeDesc.elem] = s_elem:32
-            end
-            r0 := s_i
-        .ret:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_elem @ abi.s0, s_kind @ abi.s1, s_line @ abi.s2, s_i @ abi.s3, s_cnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_elem := a0
+			if a1 ~= 0 then
+				s_kind = defs.TY_CONST_PTR
+				if s_elem == defs.TY_ID_U8 then
+					r0 = mem64[state + defs.State.ty_const_u8_ptr]
+					if r0 ~= 0 then
+						goto .ret
+					end
+				end
+			else
+				s_kind = defs.TY_PTR
+			end
+			s_line := a2
+			s_cnt = mem64[state + defs.State.type_cnt]
+			s_i = defs.TY_FIRST_USER
+			a3 = mem64[state + defs.State.types]
+			while s_i <u s_cnt do
+				a1 := s_i
+				a1 >>= defs.TYPE_PAGE_SHIFT
+				a1 <<= 3
+				a0 = mem64[a3 + a1]
+				a2 := s_i
+				a2 &= defs.TYPE_PAGE_MASK
+				a4 = defs.TYPE_PAGE_CNT
+				a4 -= a2
+				a5 := s_cnt
+				a5 -= s_i
+				if a5 <u a4 then
+					a4 := a5
+				end
+				a2 <<= 5
+				a0 += a2
+				while a4 ~= 0 do
+					t0:32 = mem32[a0 + defs.TypeDesc.kind]
+					if t0 == s_kind then
+						t1:32 = mem32[a0 + defs.TypeDesc.elem]
+						if t1 == s_elem then
+							r0 := s_i
+							goto .ret
+						end
+					end
+					a0 += defs.TypeDesc.SIZE
+					s_i += 1
+					a4 -= 1
+				end
+			end
+			a0 := s_kind
+			a1 = 8
+			a2 = 8
+			a3 := s_line
+			invoke alloc_type
+			s_i := r0
+			if s_i ~= 0 then
+				a0 := s_i
+				invoke type_ptr
+				mem32[r0 + defs.TypeDesc.elem] = s_elem:32
+			end
+			r0 := s_i
+		.ret:
+		end
+		ret
+	end
 
 // intern_array_type(elem_tid: arg0, count: arg1, line: arg2) -> tid: ret0
 intern_array_type:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-        let s_elem @ abi.s0, s_cnt @ abi.s1, s_line @ abi.s2, s_i @ abi.s3, s_tcnt @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-            s_elem := a0
-            s_cnt := a1
-            s_line := a2
-            s_tcnt = mem64[state + defs.State.type_cnt]
-            s_i = defs.TY_FIRST_USER
-        .loop:
-            if s_i >=u s_tcnt then
-                goto .make
-            end
-            a0 := s_i
-            invoke type_ptr
-            t0:32 = mem32[r0 + defs.TypeDesc.kind]
-            if t0 == defs.TY_ARRAY then
-                t1:32 = mem32[r0 + defs.TypeDesc.elem]
-                if t1 == s_elem then
-                    t1:32 = mem32[r0 + defs.TypeDesc.count]
-                    if t1 == s_cnt then
-                        r0 := s_i
-                        goto .ret
-                    end
-                end
-            end
-            s_i += 1
-            goto .loop
-        .make:
-            a0 := s_elem
-            invoke type_ptr
-            t0:32 = mem32[r0 + defs.TypeDesc.size]
-            t1:32 = mem32[r0 + defs.TypeDesc.align]
-            if t1 == 0 then
-                t1 = 1
-            end
-            t0 *= s_cnt
-            a0 = defs.TY_ARRAY
-            a1 := t0
-            a2 := t1
-            a3 := s_line
-            invoke alloc_type
-            s_i := r0
-            if s_i ~= 0 then
-                a0 := s_i
-                invoke type_ptr
-                mem32[r0 + defs.TypeDesc.elem] = s_elem:32
-                mem32[r0 + defs.TypeDesc.count] = s_cnt:32
-            end
-            r0 := s_i
-        .ret:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_elem @ abi.s0, s_cnt @ abi.s1, s_line @ abi.s2, s_i @ abi.s3, s_tcnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_elem := a0
+			s_cnt := a1
+			s_line := a2
+			s_tcnt = mem64[state + defs.State.type_cnt]
+			s_i = defs.TY_FIRST_USER
+			a3 = mem64[state + defs.State.types]
+			while s_i <u s_tcnt do
+				a1 := s_i
+				a1 >>= defs.TYPE_PAGE_SHIFT
+				a1 <<= 3
+				a0 = mem64[a3 + a1]
+				a2 := s_i
+				a2 &= defs.TYPE_PAGE_MASK
+				a4 = defs.TYPE_PAGE_CNT
+				a4 -= a2
+				a5 := s_tcnt
+				a5 -= s_i
+				if a5 <u a4 then
+					a4 := a5
+				end
+				a2 <<= 5
+				a0 += a2
+				while a4 ~= 0 do
+					t0:32 = mem32[a0 + defs.TypeDesc.kind]
+					if t0 == defs.TY_ARRAY then
+						t1:32 = mem32[a0 + defs.TypeDesc.elem]
+						if t1 == s_elem then
+							t1:32 = mem32[a0 + defs.TypeDesc.count]
+							if t1 == s_cnt then
+								r0 := s_i
+								goto .ret
+							end
+						end
+					end
+					a0 += defs.TypeDesc.SIZE
+					s_i += 1
+					a4 -= 1
+				end
+			end
+			a0 := s_elem
+			invoke type_ptr
+			t0:32 = mem32[r0 + defs.TypeDesc.size]
+			t1:32 = mem32[r0 + defs.TypeDesc.align]
+			if t1 == 0 then
+				t1 = 1
+			end
+			t0 *= s_cnt
+			a0 = defs.TY_ARRAY
+			a1 := t0
+			a2 := t1
+			a3 := s_line
+			invoke alloc_type
+			s_i := r0
+			if s_i ~= 0 then
+				a0 := s_i
+				invoke type_ptr
+				mem32[r0 + defs.TypeDesc.elem] = s_elem:32
+				mem32[r0 + defs.TypeDesc.count] = s_cnt:32
+			end
+			r0 := s_i
+		.ret:
+		end
+		ret
+	end
 
 // alloc_sym(kind: arg0, scope: arg1, name_ptr: arg2, name_len: arg3, line: arg4) -> sym_id: ret0
 alloc_sym:

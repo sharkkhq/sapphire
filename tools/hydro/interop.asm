@@ -44,11 +44,18 @@ contract normalize_path
     stack_net 0
 end
 
-contract try_open_import
-    inputs    abi.arg0, abi.arg1, state
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_net 0
+contract lookup_mod_cache
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
+contract resolve_import_path
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_net 0
 end
 
 contract lookup_mod_member
@@ -78,9 +85,10 @@ contract load_asm_sub_import
 end
 
 contract load_asm_import
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
 end
 
 contract lookup_mod_method_mangled
@@ -253,9 +261,10 @@ contract clone_cached_members
 end
 
 contract load_hydro_import
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
 end
 
 // ---- String Constants ----
@@ -527,342 +536,403 @@ normalize_path:
         ret
     end
 
-// ---- Deterministic Path Resolution ----
+// ---- Module Cache Lookup & Deterministic Path Resolution ----
 
-// try_open_import(path_ptr: arg0, path_len: arg1) -> (buf: ret0, len: ret1)
+// lookup_mod_cache(rpath: arg0, rlen: arg1) -> entry_ptr: ret0 (0 if not cached)
+// Entry layout (32B): [0]=path_ptr, [8]=path_len, [16]=mod_sym, [24]=in_prog
+align 4
+lookup_mod_cache:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let t0 @ abi.t0
+		let s_path @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2, s_end @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_path := a0
+			s_len := a1
+			s_cur = mem64[state + defs.State.mod_cache]
+			if s_cur == 0 then
+				r0 = 0
+				goto .ret
+			end
+			t0 = mem64[state + defs.State.mod_cache_cnt]
+			t0 <<= 5
+			s_end := s_cur
+			s_end += t0
+			while s_cur <u s_end do
+				a0 = mem64[s_cur]
+				a1 = mem64[s_cur + 8]
+				a2 := s_path
+				a3 := s_len
+				invoke sys.streq_slice
+				if r0 ~= 0 then
+					r0 := s_cur
+					goto .ret
+				end
+				s_cur += 32
+			end
+			r0 = 0
+		.ret:
+		end
+		ret
+	end
+
+// resolve_import_path(path_ptr: arg0, path_len: arg1) -> (rpath: ret0, rlen: ret1)
+// Resolves candidate path via sys.file_exists (no disk read) and normalizes it.
+// Reuses existing mod_cache path pointer on hit (0 arena bytes allocated).
 // Deterministic precedence:
 //   1. Exact absolute path (starts with '/')
 //   2. If path starts with "std/" (rejecting '..' traversal): <std_dir>/<rest>
 //   3. Input source file directory (<src_dir>/<path>)
 //   4. Explicit -I/--include directories in CLI order (<inc_dirs[i]>/<path>)
 //   5. Literal CWD (<path>) + ancestor fallback (src_path parents, ../.. from CWD)
-try_open_import:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let s_ptr @ abi.s0, s_len @ abi.s1, s_buf @ abi.s2, s_src @ abi.s3, s_idx @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pbuf: u8[3968], src_slash: u64, inc_cnt: u64), align 16
-            s_ptr := a0
-            s_len := a1
-            addr_stack @s_buf, frame.pbuf
+resolve_import_path:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_ptr @ abi.s0, s_len @ abi.s1, s_buf @ abi.s2, s_src @ abi.s3, s_idx @ abi.s4
+		// Locals = 8 + 8 + 4080 + 4096 = 8192 (0x2000) and nbuf at 4096 (0x1000) for AArch64 imm encoding
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_slash: u64, inc_cnt: u64, pbuf: u8[4080], nbuf: u8[4096]), align 16
+			s_ptr := a0
+			s_len := a1
+			addr_stack @s_buf, frame.pbuf
 
-            if s_len == 0 then
-                r0 = 0
-                r1 = 0
-                goto .ret
-            end
-            if s_len >=u 3900 then
-                r0 = 0
-                r1 = 0
-                goto .ret
-            end
+			if s_len == 0 then
+				r0 = 0
+				r1 = 0
+				goto .ret
+			end
+			if s_len >=u 3900 then
+				r0 = 0
+				r1 = 0
+				goto .ret
+			end
 
-            // 1. Exact absolute path (starts with '/')
-            t0 = mem8[s_ptr]
-            if t0 == '/' then
-                a0 := s_buf
-                a1 := s_ptr
-                a2 := s_len
-                invoke copy_bytes
-                t0 = 0
-                mem8[r0] = t0
-                a0 := s_buf
-                invoke sys.read_file
-                goto .ret
-            end
+			// 1. Exact absolute path (starts with '/')
+			t0 = mem8[s_ptr]
+			if t0 == '/' then
+				a0 := s_buf
+				a1 := s_ptr
+				a2 := s_len
+				invoke copy_bytes
+				t0 = 0
+				mem8[r0] = t0
+				a0 := s_buf
+				invoke sys.file_exists
+				if r0 ~= 0 then
+					goto .found
+				end
+				r0 = 0
+				r1 = 0
+				goto .ret
+			end
 
-            // 2. If path starts with "std/", reject '..' traversal and probe <std_dir>/<rest>
-            if s_len >=u 4 then
-                a0 := s_ptr
-                a1 = 4
-                addr.near @a2, s_std_pfx
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    // Reject any '..' path component after "std/"
-                    s_idx = 4
-                .chk_dotdot:
-                    if s_idx >=u s_len then
-                        goto .std_ok
-                    end
-                    t0 = mem8[s_ptr + s_idx]
-                    if t0 == '.' then
-                        t1 := s_idx
-                        t1 += 1
-                        if t1 <u s_len then
-                            t0 = mem8[s_ptr + t1]
-                            if t0 == '.' then
-                                t1 += 1
-                                if t1 == s_len then
-                                    r0 = 0
-                                    r1 = 0
-                                    goto .ret
-                                end
-                                t0 = mem8[s_ptr + t1]
-                                if t0 == '/' then
-                                    r0 = 0
-                                    r1 = 0
-                                    goto .ret
-                                end
-                            end
-                        end
-                    end
-                    // Advance to next '/' component
-                    while s_idx <u s_len do
-                        t0 = mem8[s_ptr + s_idx]
-                        s_idx += 1
-                        if t0 == '/' then
-                            break
-                        end
-                    end
-                    goto .chk_dotdot
+			// 2. If path starts with "std/", reject '..' traversal and probe <std_dir>/<rest>
+			if s_len >=u 4 then
+				a0 := s_ptr
+				a1 = 4
+				addr.near @a2, s_std_pfx
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					// Reject any '..' path component after "std/"
+					s_idx = 4
+				.chk_dotdot:
+					if s_idx >=u s_len then
+						goto .std_ok
+					end
+					t0 = mem8[s_ptr + s_idx]
+					if t0 == '.' then
+						t1 := s_idx
+						t1 += 1
+						if t1 <u s_len then
+							t0 = mem8[s_ptr + t1]
+							if t0 == '.' then
+								t1 += 1
+								if t1 == s_len then
+									r0 = 0
+									r1 = 0
+									goto .ret
+								end
+								t0 = mem8[s_ptr + t1]
+								if t0 == '/' then
+									r0 = 0
+									r1 = 0
+									goto .ret
+								end
+							end
+						end
+					end
+					// Advance to next '/' component
+					while s_idx <u s_len do
+						t0 = mem8[s_ptr + s_idx]
+						s_idx += 1
+						if t0 == '/' then
+							break
+						end
+					end
+					goto .chk_dotdot
 
-                .std_ok:
-                    s_src = mem64[state + defs.State.std_dir]
-                    if s_src ~= 0 then
-                        a0 := s_src
-                        invoke sys.strlen
-                        s_idx := r0
-                        t0 := s_idx
-                        t0 += s_len
-                        if t0 <u 3960 then
-                            a0 := s_buf
-                            a1 := s_src
-                            a2 := s_idx
-                            invoke copy_bytes
-                            s_src := r0
-                            if s_idx ~= 0 then
-                                t0 = mem8[s_src - 1]
-                                if t0 ~= '/' then
-                                    t0 = '/'
-                                    mem8[s_src] = t0
-                                    s_src += 1
-                                end
-                            end
-                            a0 := s_src
-                            a1 := s_ptr
-                            a1 += 4
-                            a2 := s_len
-                            a2 -= 4
-                            invoke copy_bytes
-                            t0 = 0
-                            mem8[r0] = t0
-                            a0 := s_buf
-                            invoke sys.read_file
-                            if r0 ~= 0 then
-                                goto .ret
-                            end
-                        end
-                    end
-                end
-            end
+				.std_ok:
+					s_src = mem64[state + defs.State.std_dir]
+					if s_src ~= 0 then
+						a0 := s_src
+						invoke sys.strlen
+						s_idx := r0
+						t0 := s_idx
+						t0 += s_len
+						if t0 <u 3960 then
+							a0 := s_buf
+							a1 := s_src
+							a2 := s_idx
+							invoke copy_bytes
+							s_src := r0
+							if s_idx ~= 0 then
+								t0 = mem8[s_src - 1]
+								if t0 ~= '/' then
+									t0 = '/'
+									mem8[s_src] = t0
+									s_src += 1
+								end
+							end
+							a0 := s_src
+							a1 := s_ptr
+							a1 += 4
+							a2 := s_len
+							a2 -= 4
+							invoke copy_bytes
+							t0 = 0
+							mem8[r0] = t0
+							a0 := s_buf
+							invoke sys.file_exists
+							if r0 ~= 0 then
+								goto .found
+							end
+						end
+					end
+				end
+			end
 
-            // 3. Input source file directory (<src_dir>/<path>)
-            t0 = 0
-            mem64[stack + frame.src_slash] = t0
-            s_src = mem64[state + defs.State.src_path]
-            if s_src ~= 0 then
-                a0 := s_src
-                invoke sys.strlen
-                s_idx := r0
-            .find_src_dir:
-                if s_idx == 0 then
-                    goto .try_inc
-                end
-                s_idx -= 1
-                t0 = mem8[s_src + s_idx]
-                if t0 == '/' then
-                    mem64[stack + frame.src_slash] = s_idx
-                    t1 := s_idx
-                    t1 += 1
-                    t1 += s_len
-                    if t1 <u 3965 then
-                        a0 := s_buf
-                        a1 := s_src
-                        a2 := s_idx
-                        a2 += 1
-                        invoke copy_bytes
-                        a0 := r0
-                        a1 := s_ptr
-                        a2 := s_len
-                        invoke copy_bytes
-                        t0 = 0
-                        mem8[r0] = t0
-                        a0 := s_buf
-                        invoke sys.read_file
-                        if r0 ~= 0 then
-                            goto .ret
-                        end
-                    end
-                    goto .try_inc
-                end
-                goto .find_src_dir
-            end
+			// 3. Input source file directory (<src_dir>/<path>)
+			t0 = 0
+			mem64[stack + frame.src_slash] = t0
+			s_src = mem64[state + defs.State.src_path]
+			if s_src ~= 0 then
+				a0 := s_src
+				invoke sys.strlen
+				s_idx := r0
+			.find_src_dir:
+				if s_idx == 0 then
+					goto .try_inc
+				end
+				s_idx -= 1
+				t0 = mem8[s_src + s_idx]
+				if t0 == '/' then
+					mem64[stack + frame.src_slash] = s_idx
+					t1 := s_idx
+					t1 += 1
+					t1 += s_len
+					if t1 <u 3965 then
+						a0 := s_buf
+						a1 := s_src
+						a2 := s_idx
+						a2 += 1
+						invoke copy_bytes
+						a0 := r0
+						a1 := s_ptr
+						a2 := s_len
+						invoke copy_bytes
+						t0 = 0
+						mem8[r0] = t0
+						a0 := s_buf
+						invoke sys.file_exists
+						if r0 ~= 0 then
+							goto .found
+						end
+					end
+					goto .try_inc
+				end
+				goto .find_src_dir
+			end
 
-            // 4. Explicit -I/--include directories in CLI order
-        .try_inc:
-            t0 = mem64[state + defs.State.inc_len]
-            mem64[stack + frame.inc_cnt] = t0
-            s_idx = 0
-        .inc_loop:
-            t0 = mem64[stack + frame.inc_cnt]
-            if s_idx >=u t0 then
-                goto .try_cwd
-            end
-            t0 = mem64[state + defs.State.inc_dirs]
-            if t0 == 0 then
-                goto .try_cwd
-            end
-            t1 := s_idx
-            t1 <<= 3
-            s_src = mem64[t0 + t1]
-            if s_src ~= 0 then
-                a0 := s_src
-                invoke sys.strlen
-                t0 := r0
-                t1 := t0
-                t1 += s_len
-                if t1 <u 3960 then
-                    a0 := s_buf
-                    a1 := s_src
-                    a2 := t0
-                    invoke copy_bytes
-                    s_src := r0
-                    if s_src >u s_buf then
-                        t1 = mem8[s_src - 1]
-                        if t1 ~= '/' then
-                            t1 = '/'
-                            mem8[s_src] = t1
-                            s_src += 1
-                        end
-                    end
-                    a0 := s_src
-                    a1 := s_ptr
-                    a2 := s_len
-                    invoke copy_bytes
-                    t0 = 0
-                    mem8[r0] = t0
-                    a0 := s_buf
-                    invoke sys.read_file
-                    if r0 ~= 0 then
-                        goto .ret
-                    end
-                end
-            end
-            s_idx += 1
-            goto .inc_loop
+			// 4. Explicit -I/--include directories in CLI order
+		.try_inc:
+			t0 = mem64[state + defs.State.inc_len]
+			mem64[stack + frame.inc_cnt] = t0
+			s_idx = 0
+		.inc_loop:
+			t0 = mem64[stack + frame.inc_cnt]
+			if s_idx >=u t0 then
+				goto .try_cwd
+			end
+			t0 = mem64[state + defs.State.inc_dirs]
+			if t0 == 0 then
+				goto .try_cwd
+			end
+			t1 := s_idx
+			t1 <<= 3
+			s_src = mem64[t0 + t1]
+			if s_src ~= 0 then
+				a0 := s_src
+				invoke sys.strlen
+				t0 := r0
+				t1 := t0
+				t1 += s_len
+				if t1 <u 3960 then
+					a0 := s_buf
+					a1 := s_src
+					a2 := t0
+					invoke copy_bytes
+					s_src := r0
+					if s_src >u s_buf then
+						t1 = mem8[s_src - 1]
+						if t1 ~= '/' then
+							t1 = '/'
+							mem8[s_src] = t1
+							s_src += 1
+						end
+					end
+					a0 := s_src
+					a1 := s_ptr
+					a2 := s_len
+					invoke copy_bytes
+					t0 = 0
+					mem8[r0] = t0
+					a0 := s_buf
+					invoke sys.file_exists
+					if r0 ~= 0 then
+						goto .found
+					end
+				end
+			end
+			s_idx += 1
+			goto .inc_loop
 
-            // 5a. Literal CWD (<path>)
-        .try_cwd:
-            a0 := s_buf
-            a1 := s_ptr
-            a2 := s_len
-            invoke copy_bytes
-            t0 = 0
-            mem8[r0] = t0
-            a0 := s_buf
-            invoke sys.read_file
-            if r0 ~= 0 then
-                goto .ret
-            end
+			// 5a. Literal CWD (<path>)
+		.try_cwd:
+			a0 := s_buf
+			a1 := s_ptr
+			a2 := s_len
+			invoke copy_bytes
+			t0 = 0
+			mem8[r0] = t0
+			a0 := s_buf
+			invoke sys.file_exists
+			if r0 ~= 0 then
+				goto .found
+			end
 
-            // 5b. Ancestor directories of src_path (above immediate dir)
-            s_src = mem64[state + defs.State.src_path]
-            s_idx = mem64[stack + frame.src_slash]
-            if s_src ~= 0 then
-            .dir_loop:
-                if s_idx == 0 then
-                    goto .try_up
-                end
-                s_idx -= 1
-                t0 = mem8[s_src + s_idx]
-                if t0 == '/' then
-                    t1 := s_idx
-                    t1 += 1
-                    t1 += s_len
-                    if t1 <u 3965 then
-                        a0 := s_buf
-                        a1 := s_src
-                        a2 := s_idx
-                        a2 += 1
-                        invoke copy_bytes
-                        a0 := r0
-                        a1 := s_ptr
-                        a2 := s_len
-                        invoke copy_bytes
-                        t0 = 0
-                        mem8[r0] = t0
-                        a0 := s_buf
-                        invoke sys.read_file
-                        if r0 ~= 0 then
-                            goto .ret
-                        end
-                    end
-                end
-                goto .dir_loop
-            end
+			// 5b. Ancestor directories of src_path (above immediate dir)
+			s_src = mem64[state + defs.State.src_path]
+			s_idx = mem64[stack + frame.src_slash]
+			if s_src ~= 0 then
+			.dir_loop:
+				if s_idx == 0 then
+					goto .try_up
+				end
+				s_idx -= 1
+				t0 = mem8[s_src + s_idx]
+				if t0 == '/' then
+					t1 := s_idx
+					t1 += 1
+					t1 += s_len
+					if t1 <u 3965 then
+						a0 := s_buf
+						a1 := s_src
+						a2 := s_idx
+						a2 += 1
+						invoke copy_bytes
+						a0 := r0
+						a1 := s_ptr
+						a2 := s_len
+						invoke copy_bytes
+						t0 = 0
+						mem8[r0] = t0
+						a0 := s_buf
+						invoke sys.file_exists
+						if r0 ~= 0 then
+							goto .found
+						end
+					end
+				end
+				goto .dir_loop
+			end
 
-            // 5c. Try ../, ../../, ../../../ from CWD
-        .try_up:
-            s_idx = 1
-        .up_loop:
-            if s_idx >u 3 then
-                r0 = 0
-                r1 = 0
-                goto .ret
-            end
-            t0 := s_idx
-            t0 <<= 1
-            t0 += s_idx
-            t0 += s_len
-            if t0 <u 3965 then
-                s_src := s_buf
-                t1 := s_idx
-                while t1 ~= 0 do
-                    a0 := s_src
-                    addr.near @a1, s_dotdot
-                    a2 = 3
-                    invoke copy_bytes
-                    s_src := r0
-                    t1 -= 1
-                end
-                a0 := s_src
-                a1 := s_ptr
-                a2 := s_len
-                invoke copy_bytes
-                t0 = 0
-                mem8[r0] = t0
-                a0 := s_buf
-                invoke sys.read_file
-                if r0 ~= 0 then
-                    goto .ret
-                end
-            end
-            s_idx += 1
-            goto .up_loop
+			// 5c. Try ../, ../../, ../../../ from CWD
+		.try_up:
+			s_idx = 1
+		.up_loop:
+			if s_idx >u 3 then
+				r0 = 0
+				r1 = 0
+				goto .ret
+			end
+			t0 := s_idx
+			t0 <<= 1
+			t0 += s_idx
+			t0 += s_len
+			if t0 <u 3965 then
+				s_src := s_buf
+				t1 := s_idx
+				while t1 ~= 0 do
+					a0 := s_src
+					addr.near @a1, s_dotdot
+					a2 = 3
+					invoke copy_bytes
+					s_src := r0
+					t1 -= 1
+				end
+				a0 := s_src
+				a1 := s_ptr
+				a2 := s_len
+				invoke copy_bytes
+				t0 = 0
+				mem8[r0] = t0
+				a0 := s_buf
+				invoke sys.file_exists
+				if r0 ~= 0 then
+					goto .found
+				end
+			end
+			s_idx += 1
+			goto .up_loop
 
-        .ret:
-            if r0 ~= 0 then
-                // Persist normalized NUL-terminated resolved path in state.last_import_path
-                s_ptr := r0
-                s_len := r1
-                a0 := s_buf
-                invoke sys.strlen
-                s_idx := r0
-                a0 := s_idx
-                a0 += 4
-                invoke sys.alloc
-                if r0 ~= 0 then
-                    mem64[state + defs.State.last_import_path] = r0
-                    a0 := r0
-                    a1 := s_buf
-                    invoke normalize_path
-                end
-                r0 := s_ptr
-                r1 := s_len
-            end
-        end
-        ret
-    end
+		.found:
+			// Normalize into nbuf, then check mod_cache before allocating in arena
+			addr_stack @s_src, frame.nbuf
+			a0 := s_src
+			a1 := s_buf
+			invoke normalize_path
+			s_len := r0
+			a0 := s_src
+			a1 := s_len
+			invoke lookup_mod_cache
+			if r0 ~= 0 then
+				r1 = mem64[r0 + 8]
+				r0 = mem64[r0]
+				mem64[state + defs.State.last_import_path] = r0
+				goto .ret
+			end
+			a0 := s_len
+			a0 += 1
+			invoke sys.alloc
+			s_ptr := r0
+			if s_ptr == 0 then
+				r0 = 0
+				r1 = 0
+				goto .ret
+			end
+			a0 := s_ptr
+			a1 := s_src
+			a2 := s_len
+			a2 += 1
+			invoke copy_bytes
+			mem64[state + defs.State.last_import_path] = s_ptr
+			r0 := s_ptr
+			r1 := s_len
+
+		.ret:
+		end
+		ret
+	end
 
 // ---- Module Member Lookup ----
 
@@ -5323,558 +5393,559 @@ clone_cached_members:
         ret
     end
 
-// load_hydro_import(buf: arg0, len: arg1, mod_sym_id: arg2, import_line: arg3)
+// load_hydro_import(rpath: arg0, rlen: arg1, mod_sym_id: arg2, import_line: arg3) -> ok: ret0
+// Checks mod_cache BEFORE calling sys.read_file (zero disk I/O or buffer allocation on cache hits).
 load_hydro_import:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let s_buf @ abi.s0, s_len @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_ent @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sub_head: u64, cidx: u64), align 16
-            s_buf := a0
-            s_len := a1
-            s_mod := a2
-            s_line := a3
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_buf @ abi.s0, s_len @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_ent @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sub_head: u64, cidx: u64), align 16
+			mem64[stack + frame.rpath] = a0
+			mem64[stack + frame.rlen] = a1
+			s_mod := a2
+			s_line := a3
 
-            t0 = mem64[state + defs.State.import_depth]
-            if t0 >=u defs.MAX_IMPORT_DEPTH then
-                a0 := s_line
-                addr.near @a1, m_cyclic_import
-                invoke sys.diag_err
-                goto .ret
-            end
+			t0 = mem64[state + defs.State.import_depth]
+			if t0 >=u defs.MAX_IMPORT_DEPTH then
+				a0 := s_line
+				addr.near @a1, m_cyclic_import
+				invoke sys.diag_err
+				r0 = 1
+				goto .ret
+			end
 
-            a0 = mem64[state + defs.State.last_import_path]
-            mem64[stack + frame.rpath] = a0
-            if a0 == 0 then
-                goto .ret
-            end
-            invoke sys.strlen
-            mem64[stack + frame.rlen] = r0
+			a0 = mem64[stack + frame.rpath]
+			if a0 == 0 then
+				r0 = 0
+				goto .ret
+			end
 
-            // Ensure mod_cache table is allocated (entry = 32 bytes: path_ptr, path_len, mod_sym, in_prog)
-            t0 = mem64[state + defs.State.mod_cache]
-            if t0 == 0 then
-                movi @a0, MOD_CACHE_INIT * 32
-                invoke sys.alloc
-                mem64[state + defs.State.mod_cache] = r0
-                movi @t0, MOD_CACHE_INIT
-                mem64[state + defs.State.mod_cache_cap] = t0
-            end
+			// Check cache BEFORE reading file from disk (cycle detection + diamond reuse)
+			a1 = mem64[stack + frame.rlen]
+			invoke lookup_mod_cache
+			if r0 ~= 0 then
+				t1 = mem64[r0 + 24]
+				if t1 ~= 0 then
+					a0 := s_line
+					addr.near @a1, m_cyclic_import
+					invoke sys.diag_err
+					r0 = 1
+					goto .ret
+				end
+				// Cache hit: clone Sym headers with shared canonical TypeDesc IDs
+				a0 = mem64[r0 + 16]
+				a1 := s_mod
+				t0 = mem64[state + defs.State.import_depth]
+				if t0 == 0 then
+					a2 = 1
+				else
+					a2 = 0
+				end
+				a3 := s_line
+				invoke clone_cached_members
+				r0 = 1
+				goto .ret
+			end
 
-            // Search cache for resolved path (cycle detection + diamond reuse)
-            s_ent = 0
-            t1 = mem64[state + defs.State.mod_cache_cnt]
-            while s_ent <u t1 do
-                t0 := s_ent
-                t0 <<= 5
-                a0 = mem64[state + defs.State.mod_cache]
-                t0 += a0
-                a0 = mem64[t0]
-                a1 = mem64[t0 + 8]
-                a2 = mem64[stack + frame.rpath]
-                a3 = mem64[stack + frame.rlen]
-                invoke sys.streq_slice
-                if r0 ~= 0 then
-                    t0 := s_ent
-                    t0 <<= 5
-                    a0 = mem64[state + defs.State.mod_cache]
-                    t0 += a0
-                    t1 = mem64[t0 + 24]
-                    if t1 ~= 0 then
-                        a0 := s_line
-                        addr.near @a1, m_cyclic_import
-                        invoke sys.diag_err
-                        goto .ret
-                    end
-                    // Cache hit: clone Sym headers with shared canonical TypeDesc IDs
-                    a0 = mem64[t0 + 16]
-                    a1 := s_mod
-                    t0 = mem64[state + defs.State.import_depth]
-                    if t0 == 0 then
-                        a2 = 1
-                    else
-                        a2 = 0
-                    end
-                    a3 := s_line
-                    invoke clone_cached_members
-                    goto .ret
-                end
-                s_ent += 1
-                t1 = mem64[state + defs.State.mod_cache_cnt]
-            end
+			// Cache miss: read source file from disk now
+			a0 = mem64[stack + frame.rpath]
+			invoke sys.read_file
+			if r0 == 0 then
+				r0 = 0
+				goto .ret
+			end
+			s_buf := r0
+			s_len := r1
 
-            // Grow mod_cache geometrically if full (no 64-module cap!)
-            t1 = mem64[state + defs.State.mod_cache_cnt]
-            t0 = mem64[state + defs.State.mod_cache_cap]
-            if t1 >=u t0 then
-                t0 <<= 1
-                mem64[state + defs.State.mod_cache_cap] = t0
-                a0 := t0
-                a0 <<= 5
-                invoke sys.alloc
-                s_ent := r0
-                a0 = mem64[state + defs.State.mod_cache]
-                a1 = mem64[state + defs.State.mod_cache_cnt]
-                a1 <<= 5
-                a2 = 0
-                while a2 <u a1 do
-                    t0 = mem64[a0 + a2]
-                    mem64[s_ent + a2] = t0
-                    a2 += 8
-                end
-                mem64[state + defs.State.mod_cache] = s_ent
-            end
+			// Ensure mod_cache table is allocated (entry = 32 bytes: path_ptr, path_len, mod_sym, in_prog)
+			t0 = mem64[state + defs.State.mod_cache]
+			if t0 == 0 then
+				movi @a0, MOD_CACHE_INIT * 32
+				invoke sys.alloc
+				mem64[state + defs.State.mod_cache] = r0
+				movi @t0, MOD_CACHE_INIT
+				mem64[state + defs.State.mod_cache_cap] = t0
+			end
 
-            // Register new in-progress cache entry (store 1-based index, NEVER raw pointer across recursion!)
-            t1 = mem64[state + defs.State.mod_cache_cnt]
-            t0 := t1
-            t0 <<= 5
-            a0 = mem64[state + defs.State.mod_cache]
-            t0 += a0
-            a0 = mem64[stack + frame.rpath]
-            mem64[t0] = a0
-            a0 = mem64[stack + frame.rlen]
-            mem64[t0 + 8] = a0
-            mem64[t0 + 16] = s_mod
-            a0 = 1
-            mem64[t0 + 24] = a0
-            t1 += 1
-            mem64[state + defs.State.mod_cache_cnt] = t1
-            mem64[stack + frame.cidx] = t1
+			// Grow mod_cache geometrically if full (no 64-module cap!)
+			t1 = mem64[state + defs.State.mod_cache_cnt]
+			t0 = mem64[state + defs.State.mod_cache_cap]
+			if t1 >=u t0 then
+				t0 <<= 1
+				mem64[state + defs.State.mod_cache_cap] = t0
+				a0 := t0
+				a0 <<= 5
+				invoke sys.alloc
+				s_ent := r0
+				a0 = mem64[state + defs.State.mod_cache]
+				a1 = mem64[state + defs.State.mod_cache_cnt]
+				a1 <<= 5
+				a2 = 0
+				while a2 <u a1 do
+					t0 = mem64[a0 + a2]
+					mem64[s_ent + a2] = t0
+					a2 += 8
+				end
+				mem64[state + defs.State.mod_cache] = s_ent
+			end
 
-            // Save importer frontend/scope state
-            t0 = mem64[state + defs.State.src_path]
-            mem64[stack + frame.sv_spath] = t0
-            t0 = mem64[state + defs.State.src_ptr]
-            mem64[stack + frame.sv_sptr] = t0
-            t0 = mem64[state + defs.State.src_len]
-            mem64[stack + frame.sv_slen] = t0
-            t0 = mem64[state + defs.State.tok_cnt]
-            mem64[stack + frame.sv_tcnt] = t0
-            t0 = mem64[state + defs.State.tok_pos]
-            mem64[stack + frame.sv_tpos] = t0
-            t0 = mem64[state + defs.State.sym_ht]
-            mem64[stack + frame.sv_ht] = t0
-            t0 = mem64[state + defs.State.scope_starts]
-            mem64[stack + frame.sv_sc] = t0
-            t0 = mem64[state + defs.State.scope_cap]
-            mem64[stack + frame.sv_scap] = t0
-            t0 = mem64[state + defs.State.cur_scope]
-            mem64[stack + frame.sv_cursc] = t0
-            t0 = mem64[state + defs.State.parse_depth]
-            mem64[stack + frame.sv_pdep] = t0
-            t0 = mem64[state + defs.State.root_node]
-            mem64[stack + frame.sv_root] = t0
+			// Register new in-progress cache entry (store 1-based index, NEVER raw pointer across recursion!)
+			t1 = mem64[state + defs.State.mod_cache_cnt]
+			t0 := t1
+			t0 <<= 5
+			a0 = mem64[state + defs.State.mod_cache]
+			t0 += a0
+			a0 = mem64[stack + frame.rpath]
+			mem64[t0] = a0
+			a0 = mem64[stack + frame.rlen]
+			mem64[t0 + 8] = a0
+			mem64[t0 + 16] = s_mod
+			a0 = 1
+			mem64[t0 + 24] = a0
+			t1 += 1
+			mem64[state + defs.State.mod_cache_cnt] = t1
+			mem64[stack + frame.cidx] = t1
 
-            // Install fresh isolated scope/lex state for the imported .hydro module
-            t0 = mem64[state + defs.State.import_depth]
-            t0 += 1
-            mem64[state + defs.State.import_depth] = t0
-            t0 = mem64[stack + frame.rpath]
-            mem64[state + defs.State.src_path] = t0
-            mem64[state + defs.State.src_ptr] = s_buf
-            mem64[state + defs.State.src_len] = s_len
-            t0 = 0
-            mem64[state + defs.State.tok_cnt] = t0
-            mem64[state + defs.State.tok_pos] = t0
-            mem64[state + defs.State.cur_scope] = t0
-            mem64[state + defs.State.parse_depth] = t0
+			// Save importer frontend/scope state
+			t0 = mem64[state + defs.State.src_path]
+			mem64[stack + frame.sv_spath] = t0
+			t0 = mem64[state + defs.State.src_ptr]
+			mem64[stack + frame.sv_sptr] = t0
+			t0 = mem64[state + defs.State.src_len]
+			mem64[stack + frame.sv_slen] = t0
+			t0 = mem64[state + defs.State.tok_cnt]
+			mem64[stack + frame.sv_tcnt] = t0
+			t0 = mem64[state + defs.State.tok_pos]
+			mem64[stack + frame.sv_tpos] = t0
+			t0 = mem64[state + defs.State.sym_ht]
+			mem64[stack + frame.sv_ht] = t0
+			t0 = mem64[state + defs.State.scope_starts]
+			mem64[stack + frame.sv_sc] = t0
+			t0 = mem64[state + defs.State.scope_cap]
+			mem64[stack + frame.sv_scap] = t0
+			t0 = mem64[state + defs.State.cur_scope]
+			mem64[stack + frame.sv_cursc] = t0
+			t0 = mem64[state + defs.State.parse_depth]
+			mem64[stack + frame.sv_pdep] = t0
+			t0 = mem64[state + defs.State.root_node]
+			mem64[stack + frame.sv_root] = t0
 
-            movi @a0, defs.SYM_HT_BUCKETS * 8
-            invoke sys.alloc
-            mem64[state + defs.State.sym_ht] = r0
-            movi @a0, defs.SCOPE_INIT_CAP * 8
-            invoke sys.alloc
-            mem64[state + defs.State.scope_starts] = r0
-            movi @t0, defs.SCOPE_INIT_CAP
-            mem64[state + defs.State.scope_cap] = t0
-            t0 = mem64[state + defs.State.sym_cnt]
-            mem64[r0] = t0
+			// Install fresh isolated scope/lex state for the imported .hydro module
+			t0 = mem64[state + defs.State.import_depth]
+			t0 += 1
+			mem64[state + defs.State.import_depth] = t0
+			t0 = mem64[stack + frame.rpath]
+			mem64[state + defs.State.src_path] = t0
+			mem64[state + defs.State.src_ptr] = s_buf
+			mem64[state + defs.State.src_len] = s_len
+			t0 = 0
+			mem64[state + defs.State.tok_cnt] = t0
+			mem64[state + defs.State.tok_pos] = t0
+			mem64[state + defs.State.cur_scope] = t0
+			mem64[state + defs.State.parse_depth] = t0
 
-            // Lex, parse (with body reclamation), and run interface passes (p1a -> p1_imports -> p1b -> p1c)
-            invoke lexer.tokenize
-            if r0 ~= 0 then
-                invoke parser.module
-                if r0 ~= 0 then
-                    a0 := r0
-                    invoke parser.node_ptr
-                    t0:32 = mem32[r0 + defs.AstNode.a]
-                    mem64[stack + frame.sub_head] = t0
-                    a0 := t0
-                    invoke sema.collect_types
-                    a0 = mem64[stack + frame.sub_head]
-                    invoke sema.resolve_imports
-                    a0 = mem64[stack + frame.sub_head]
-                    invoke sema.collect_decls
-                    a0 = mem64[stack + frame.sub_head]
-                    invoke sema.layout_structs
-                    a0 = mem64[stack + frame.sub_head]
-                    a1 := s_mod
-                    a2 := s_line
-                    invoke collect_hydro_exports
-                end
-            end
+			movi @a0, defs.SYM_HT_BUCKETS * 8
+			invoke sys.alloc
+			mem64[state + defs.State.sym_ht] = r0
+			movi @a0, defs.SCOPE_INIT_CAP * 8
+			invoke sys.alloc
+			mem64[state + defs.State.scope_starts] = r0
+			movi @t0, defs.SCOPE_INIT_CAP
+			mem64[state + defs.State.scope_cap] = t0
+			t0 = mem64[state + defs.State.sym_cnt]
+			mem64[r0] = t0
 
-            // Re-index cache entry safely by 1-based cidx (in case recursive import grew mod_cache!)
-            t1 = mem64[stack + frame.cidx]
-            if t1 ~= 0 then
-                t1 -= 1
-                t1 <<= 5
-                t0 = mem64[state + defs.State.mod_cache]
-                t0 += t1
-                a0 = 0
-                mem64[t0 + 24] = a0
-            end
-            t0 = mem64[state + defs.State.import_depth]
-            t0 -= 1
-            mem64[state + defs.State.import_depth] = t0
-            t0 = mem64[stack + frame.sv_spath]
-            mem64[state + defs.State.src_path] = t0
-            t0 = mem64[stack + frame.sv_sptr]
-            mem64[state + defs.State.src_ptr] = t0
-            t0 = mem64[stack + frame.sv_slen]
-            mem64[state + defs.State.src_len] = t0
-            t0 = mem64[stack + frame.sv_tcnt]
-            mem64[state + defs.State.tok_cnt] = t0
-            t0 = mem64[stack + frame.sv_tpos]
-            mem64[state + defs.State.tok_pos] = t0
-            t0 = mem64[stack + frame.sv_ht]
-            mem64[state + defs.State.sym_ht] = t0
-            t0 = mem64[stack + frame.sv_sc]
-            mem64[state + defs.State.scope_starts] = t0
-            t0 = mem64[stack + frame.sv_scap]
-            mem64[state + defs.State.scope_cap] = t0
-            t0 = mem64[stack + frame.sv_cursc]
-            mem64[state + defs.State.cur_scope] = t0
-            t0 = mem64[stack + frame.sv_pdep]
-            mem64[state + defs.State.parse_depth] = t0
-            t0 = mem64[stack + frame.sv_root]
-            mem64[state + defs.State.root_node] = t0
-        .ret:
-        end
-        ret
-    end
+			// Lex, parse (with body reclamation), and run interface passes (p1a -> p1_imports -> p1b -> p1c)
+			invoke lexer.tokenize
+			if r0 ~= 0 then
+				invoke parser.module
+				if r0 ~= 0 then
+					a0 := r0
+					invoke parser.node_ptr
+					t0:32 = mem32[r0 + defs.AstNode.a]
+					mem64[stack + frame.sub_head] = t0
+					a0 := t0
+					invoke sema.collect_types
+					a0 = mem64[stack + frame.sub_head]
+					invoke sema.resolve_imports
+					a0 = mem64[stack + frame.sub_head]
+					invoke sema.collect_decls
+					a0 = mem64[stack + frame.sub_head]
+					invoke sema.layout_structs
+					a0 = mem64[stack + frame.sub_head]
+					a1 := s_mod
+					a2 := s_line
+					invoke collect_hydro_exports
+				end
+			end
+
+			// Re-index cache entry safely by 1-based cidx (in case recursive import grew mod_cache!)
+			t1 = mem64[stack + frame.cidx]
+			if t1 ~= 0 then
+				t1 -= 1
+				t1 <<= 5
+				t0 = mem64[state + defs.State.mod_cache]
+				t0 += t1
+				a0 = 0
+				mem64[t0 + 24] = a0
+			end
+			t0 = mem64[state + defs.State.import_depth]
+			t0 -= 1
+			mem64[state + defs.State.import_depth] = t0
+			t0 = mem64[stack + frame.sv_spath]
+			mem64[state + defs.State.src_path] = t0
+			t0 = mem64[stack + frame.sv_sptr]
+			mem64[state + defs.State.src_ptr] = t0
+			t0 = mem64[stack + frame.sv_slen]
+			mem64[state + defs.State.src_len] = t0
+			t0 = mem64[stack + frame.sv_tcnt]
+			mem64[state + defs.State.tok_cnt] = t0
+			t0 = mem64[stack + frame.sv_tpos]
+			mem64[state + defs.State.tok_pos] = t0
+			t0 = mem64[stack + frame.sv_ht]
+			mem64[state + defs.State.sym_ht] = t0
+			t0 = mem64[stack + frame.sv_sc]
+			mem64[state + defs.State.scope_starts] = t0
+			t0 = mem64[stack + frame.sv_scap]
+			mem64[state + defs.State.scope_cap] = t0
+			t0 = mem64[stack + frame.sv_cursc]
+			mem64[state + defs.State.cur_scope] = t0
+			t0 = mem64[stack + frame.sv_pdep]
+			mem64[state + defs.State.parse_depth] = t0
+			t0 = mem64[stack + frame.sv_root]
+			mem64[state + defs.State.root_node] = t0
+			r0 = 1
+		.ret:
+		end
+		ret
+	end
 
 // load_asm_sub_import(owner_mod: arg0, path_ptr: arg1, path_len: arg2, alias_ptr: arg3, alias_len: arg4, line: arg5)
-// Opens and loads a sub-imported .asm module in the declaring .asm file's context,
+// Resolves and loads a sub-imported .asm module in the declaring .asm file's context,
 // binding (alias -> sub_mod_sym) onto owner_mod's private sub-import list.
 align 4
 load_asm_sub_import:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0
-        let s_own @ abi.s0, s_aptr @ abi.s1, s_alen @ abi.s2, s_line @ abi.s3, s_sub @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u64, blen: u64), align 16
-            s_own := a0
-            s_aptr := a3
-            s_alen := a4
-            s_line := a5
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0
+		let s_own @ abi.s0, s_aptr @ abi.s1, s_alen @ abi.s2, s_line @ abi.s3, s_sub @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64), align 16
+			s_own := a0
+			s_aptr := a3
+			s_alen := a4
+			s_line := a5
 
-            t0 = mem64[state + defs.State.import_depth]
-            if t0 >=u defs.MAX_IMPORT_DEPTH then
-                goto .ret
-            end
+			t0 = mem64[state + defs.State.import_depth]
+			if t0 >=u defs.MAX_IMPORT_DEPTH then
+				goto .ret
+			end
 
-            // Open relative to current State.src_path (already set to owner .asm file!)
-            a0 := a1
-            a1 := a2
-            invoke try_open_import
-            if r0 == 0 then
-                goto .ret
-            end
-            mem64[stack + frame.buf] = r0
-            mem64[stack + frame.blen] = r1
+			// Resolve relative to current State.src_path (already set to owner .asm file!) without disk read
+			a0 := a1
+			a1 := a2
+			invoke resolve_import_path
+			if r0 == 0 then
+				goto .ret
+			end
+			mem64[stack + frame.rpath] = r0
+			mem64[stack + frame.rlen] = r1
 
-            // Allocate closed private SYMK_MODULE for the sub-import (never pollutes consumer sym_ht!)
-            a0 = defs.SYMK_MODULE
-            movi @a1, INTEROP_SCOPE_CLOSED
-            a2 := s_aptr
-            a3 := s_alen
-            a4 := s_line
-            invoke sema.alloc_sym
-            s_sub := r0
-            if s_sub == 0 then
-                goto .ret
-            end
+			// Allocate closed private SYMK_MODULE for the sub-import (never pollutes consumer sym_ht!)
+			a0 = defs.SYMK_MODULE
+			movi @a1, INTEROP_SCOPE_CLOSED
+			a2 := s_aptr
+			a3 := s_alen
+			a4 := s_line
+			invoke sema.alloc_sym
+			s_sub := r0
+			if s_sub == 0 then
+				goto .ret
+			end
 
-            // Bind alias BEFORE loading so self/mutual sub-imports see the alias
-            a0 := s_own
-            a1 := s_aptr
-            a2 := s_alen
-            a3 := s_sub
-            invoke add_sub_import
+			// Bind alias BEFORE loading so self/mutual sub-imports see the alias
+			a0 := s_own
+			a1 := s_aptr
+			a2 := s_alen
+			a3 := s_sub
+			invoke add_sub_import
 
-            // Load sub-imported .asm through unified canonical module cache
-            a0 = mem64[stack + frame.buf]
-            a1 = mem64[stack + frame.blen]
-            a2 := s_sub
-            a3 := s_line
-            invoke load_asm_import
-        .ret:
-        end
-        ret
-    end
+			// Load sub-imported .asm through unified canonical module cache (reads disk only on cache miss!)
+			a0 = mem64[stack + frame.rpath]
+			a1 = mem64[stack + frame.rlen]
+			a2 := s_sub
+			a3 := s_line
+			invoke load_asm_import
+		.ret:
+		end
+		ret
+	end
 
-// load_asm_import(buf: arg0, len: arg1, mod_sym_id: arg2, import_line: arg3)
+// load_asm_import(rpath: arg0, rlen: arg1, mod_sym_id: arg2, import_line: arg3) -> ok: ret0
 // Canonical cached loader for .asm imports (shares State.mod_cache with .hydro imports).
+// Checks mod_cache BEFORE calling sys.read_file (zero disk I/O or buffer allocation on cache hits).
 // Preserves diamond TypeDesc identity across differing aliases and sets State.src_path
 // to the .asm file's resolved path so relative sub-imports resolve in its own directory.
 align 4
 load_asm_import:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_lstart @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64), align 16
-            mem64[stack + frame.buf_start] = a0
-            s_cur := a0
-            s_end := a0
-            s_end += a1
-            s_mod := a2
-            s_line := a3
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_lstart @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64), align 16
+			mem64[stack + frame.rpath] = a0
+			mem64[stack + frame.rlen] = a1
+			s_mod := a2
+			s_line := a3
 
-            t0 = mem64[state + defs.State.import_depth]
-            if t0 >=u defs.MAX_IMPORT_DEPTH then
-                goto .ret
-            end
+			t0 = mem64[state + defs.State.import_depth]
+			if t0 >=u defs.MAX_IMPORT_DEPTH then
+				r0 = 1
+				goto .ret
+			end
 
-            t0 = 0
-            mem64[stack + frame.cidx] = t0
-            a0 = mem64[state + defs.State.last_import_path]
-            mem64[stack + frame.rpath] = a0
-            if a0 ~= 0 then
-                invoke sys.strlen
-                mem64[stack + frame.rlen] = r0
+			t0 = 0
+			mem64[stack + frame.cidx] = t0
+			a0 = mem64[stack + frame.rpath]
+			if a0 == 0 then
+				r0 = 0
+				goto .ret
+			end
 
-                // Ensure unified mod_cache is allocated
-                t0 = mem64[state + defs.State.mod_cache]
-                if t0 == 0 then
-                    movi @a0, MOD_CACHE_INIT * 32
-                    invoke sys.alloc
-                    mem64[state + defs.State.mod_cache] = r0
-                    movi @t0, MOD_CACHE_INIT
-                    mem64[state + defs.State.mod_cache_cap] = t0
-                end
+			// Check canonical cache BEFORE reading file from disk
+			a1 = mem64[stack + frame.rlen]
+			invoke lookup_mod_cache
+			if r0 ~= 0 then
+				t1 = mem64[r0 + 24]
+				if t1 ~= 0 then
+					// Already in progress (cyclic .asm import): skip re-scanning
+					r0 = 1
+					goto .ret
+				end
+				// Cache hit: clone canonical Sym headers & share TypeDesc IDs (diamond identity!)
+				a0 = mem64[r0 + 16]
+				mem64[stack + frame.cached_mod] = a0
+				a1 := s_mod
+				t0 = mem64[state + defs.State.import_depth]
+				if t0 == 0 then
+					a2 = 1
+				else
+					a2 = 0
+				end
+				a3 := s_line
+				invoke clone_cached_members
+				// Also copy sub-import alias list onto s_mod.aux
+				a0 = mem64[stack + frame.cached_mod]
+				invoke sema.sym_ptr
+				a1 = mem64[r0 + defs.Sym.aux]
+				a0 := s_mod
+				invoke sema.sym_ptr
+				mem64[r0 + defs.Sym.aux] = a1
+				r0 = 1
+				goto .ret
+			end
 
-                // Search canonical cache for this .asm file
-                s_lstart = 0
-                t1 = mem64[state + defs.State.mod_cache_cnt]
-                while s_lstart <u t1 do
-                    t0 := s_lstart
-                    t0 <<= 5
-                    a0 = mem64[state + defs.State.mod_cache]
-                    t0 += a0
-                    a0 = mem64[t0]
-                    a1 = mem64[t0 + 8]
-                    a2 = mem64[stack + frame.rpath]
-                    a3 = mem64[stack + frame.rlen]
-                    invoke sys.streq_slice
-                    if r0 ~= 0 then
-                        t0 := s_lstart
-                        t0 <<= 5
-                        a0 = mem64[state + defs.State.mod_cache]
-                        t0 += a0
-                        a0 = mem64[t0 + 16]
-                        mem64[stack + frame.cached_mod] = a0
-                        t1 = mem64[t0 + 24]
-                        if t1 ~= 0 then
-                            // Already in progress (cyclic .asm import): skip re-scanning
-                            goto .ret
-                        end
-                        // Cache hit: clone canonical Sym headers & share TypeDesc IDs (diamond identity!)
-                        a1 := s_mod
-                        t0 = mem64[state + defs.State.import_depth]
-                        if t0 == 0 then
-                            a2 = 1
-                        else
-                            a2 = 0
-                        end
-                        a3 := s_line
-                        invoke clone_cached_members
-                        // Also copy sub-import alias list onto s_mod.aux
-                        a0 = mem64[stack + frame.cached_mod]
-                        invoke sema.sym_ptr
-                        a1 = mem64[r0 + defs.Sym.aux]
-                        a0 := s_mod
-                        invoke sema.sym_ptr
-                        mem64[r0 + defs.Sym.aux] = a1
-                        goto .ret
-                    end
-                    s_lstart += 1
-                    t1 = mem64[state + defs.State.mod_cache_cnt]
-                end
+			// Cache miss: read .asm file from disk now
+			a0 = mem64[stack + frame.rpath]
+			invoke sys.read_file
+			if r0 == 0 then
+				r0 = 0
+				goto .ret
+			end
+			mem64[stack + frame.buf_start] = r0
+			s_cur := r0
+			s_end := r0
+			s_end += r1
 
-                // Grow mod_cache geometrically if full
-                t1 = mem64[state + defs.State.mod_cache_cnt]
-                t0 = mem64[state + defs.State.mod_cache_cap]
-                if t1 >=u t0 then
-                    t0 <<= 1
-                    mem64[state + defs.State.mod_cache_cap] = t0
-                    a0 := t0
-                    a0 <<= 5
-                    invoke sys.alloc
-                    s_lstart := r0
-                    a0 = mem64[state + defs.State.mod_cache]
-                    a1 = mem64[state + defs.State.mod_cache_cnt]
-                    a1 <<= 5
-                    a2 = 0
-                    while a2 <u a1 do
-                        t0 = mem64[a0 + a2]
-                        mem64[s_lstart + a2] = t0
-                        a2 += 8
-                    end
-                    mem64[state + defs.State.mod_cache] = s_lstart
-                end
+			// Ensure unified mod_cache is allocated
+			t0 = mem64[state + defs.State.mod_cache]
+			if t0 == 0 then
+				movi @a0, MOD_CACHE_INIT * 32
+				invoke sys.alloc
+				mem64[state + defs.State.mod_cache] = r0
+				movi @t0, MOD_CACHE_INIT
+				mem64[state + defs.State.mod_cache_cap] = t0
+			end
 
-                // Register in-progress cache entry (store 1-based cidx!)
-                t1 = mem64[state + defs.State.mod_cache_cnt]
-                t0 := t1
-                t0 <<= 5
-                a0 = mem64[state + defs.State.mod_cache]
-                t0 += a0
-                a0 = mem64[stack + frame.rpath]
-                mem64[t0] = a0
-                a0 = mem64[stack + frame.rlen]
-                mem64[t0 + 8] = a0
-                mem64[t0 + 16] = s_mod
-                a0 = 1
-                mem64[t0 + 24] = a0
-                t1 += 1
-                mem64[state + defs.State.mod_cache_cnt] = t1
-                mem64[stack + frame.cidx] = t1
-            end
+			// Grow mod_cache geometrically if full
+			t1 = mem64[state + defs.State.mod_cache_cnt]
+			t0 = mem64[state + defs.State.mod_cache_cap]
+			if t1 >=u t0 then
+				t0 <<= 1
+				mem64[state + defs.State.mod_cache_cap] = t0
+				a0 := t0
+				a0 <<= 5
+				invoke sys.alloc
+				s_lstart := r0
+				a0 = mem64[state + defs.State.mod_cache]
+				a1 = mem64[state + defs.State.mod_cache_cnt]
+				a1 <<= 5
+				a2 = 0
+				while a2 <u a1 do
+					t0 = mem64[a0 + a2]
+					mem64[s_lstart + a2] = t0
+					a2 += 8
+				end
+				mem64[state + defs.State.mod_cache] = s_lstart
+			end
 
-            // Save importer src_path & enter .asm file's directory context
-            t0 = mem64[state + defs.State.src_path]
-            mem64[stack + frame.sv_spath] = t0
-            t0 = mem64[state + defs.State.import_depth]
-            t0 += 1
-            mem64[state + defs.State.import_depth] = t0
-            t0 = mem64[stack + frame.rpath]
-            if t0 ~= 0 then
-                mem64[state + defs.State.src_path] = t0
-            end
+			// Register in-progress cache entry (store 1-based cidx!)
+			t1 = mem64[state + defs.State.mod_cache_cnt]
+			t0 := t1
+			t0 <<= 5
+			a0 = mem64[state + defs.State.mod_cache]
+			t0 += a0
+			a0 = mem64[stack + frame.rpath]
+			mem64[t0] = a0
+			a0 = mem64[stack + frame.rlen]
+			mem64[t0 + 8] = a0
+			mem64[t0 + 16] = s_mod
+			a0 = 1
+			mem64[t0 + 24] = a0
+			t1 += 1
+			mem64[state + defs.State.mod_cache_cnt] = t1
+			mem64[stack + frame.cidx] = t1
 
-            // Pass 1: Scan top-level sub-imports, constants, enums, and C-layout struct declarations
-            a0 := s_cur
-            a1 := s_end
-            a2 := s_mod
-            a3 := s_line
-            invoke scan_asm_structs
+			// Save importer src_path & enter .asm file's directory context
+			t0 = mem64[state + defs.State.src_path]
+			mem64[stack + frame.sv_spath] = t0
+			t0 = mem64[state + defs.State.import_depth]
+			t0 += 1
+			mem64[state + defs.State.import_depth] = t0
+			t0 = mem64[stack + frame.rpath]
+			mem64[state + defs.State.src_path] = t0
 
-            // Pass 2: Scan `// hydro: function` signatures (resolves both local & sub-imported structs!)
-        .line_loop:
-            if s_cur >=u s_end then
-                goto .scan_contracts
-            end
-            s_lstart := s_cur
-            while s_cur <u s_end do
-                t0 = mem8[s_cur]
-                if t0 == 10 then
-                    break
-                end
-                s_cur += 1
-            end
-            a1 := s_cur
-            if a1 >u s_lstart then
-                t0 = mem8[a1 - 1]
-                if t0 == 13 then
-                    a1 -= 1
-                end
-            end
-            a0 := s_lstart
-            a2 := s_mod
-            a3 := s_line
-            invoke parse_hydro_line
+			// Pass 1: Scan top-level sub-imports, constants, enums, and C-layout struct declarations
+			a0 := s_cur
+			a1 := s_end
+			a2 := s_mod
+			a3 := s_line
+			invoke scan_asm_structs
 
-            if s_cur <u s_end then
-                s_cur += 1
-            end
-            goto .line_loop
+			// Pass 2: Scan `// hydro: function` signatures (resolves both local & sub-imported structs!)
+		.line_loop:
+			if s_cur >=u s_end then
+				goto .scan_contracts
+			end
+			s_lstart := s_cur
+			while s_cur <u s_end do
+				t0 = mem8[s_cur]
+				if t0 == 10 then
+					break
+				end
+				s_cur += 1
+			end
+			a1 := s_cur
+			if a1 >u s_lstart then
+				t0 = mem8[a1 - 1]
+				if t0 == 13 then
+					a1 -= 1
+				end
+			end
+			a0 := s_lstart
+			a2 := s_mod
+			a3 := s_line
+			invoke parse_hydro_line
 
-        .scan_contracts:
-            a0 = mem64[stack + frame.buf_start]
-            a1 := s_end
-            a2 := s_mod
-            invoke scan_contract_clobbers
+			if s_cur <u s_end then
+				s_cur += 1
+			end
+			goto .line_loop
 
-            // Restore src_path, import_depth, and mark cache entry ready (re-indexed by cidx!)
-            t1 = mem64[stack + frame.cidx]
-            if t1 ~= 0 then
-                t1 -= 1
-                t1 <<= 5
-                t0 = mem64[state + defs.State.mod_cache]
-                t0 += t1
-                a0 = 0
-                mem64[t0 + 24] = a0
-            end
-            t0 = mem64[state + defs.State.import_depth]
-            t0 -= 1
-            mem64[state + defs.State.import_depth] = t0
-            t0 = mem64[stack + frame.sv_spath]
-            mem64[state + defs.State.src_path] = t0
-        .ret:
-        end
-        ret
-    end
+		.scan_contracts:
+			a0 = mem64[stack + frame.buf_start]
+			a1 := s_end
+			a2 := s_mod
+			invoke scan_contract_clobbers
+
+			// Restore src_path, import_depth, and mark cache entry ready (re-indexed by cidx!)
+			t1 = mem64[stack + frame.cidx]
+			if t1 ~= 0 then
+				t1 -= 1
+				t1 <<= 5
+				t0 = mem64[state + defs.State.mod_cache]
+				t0 += t1
+				a0 = 0
+				mem64[t0 + 24] = a0
+			end
+			t0 = mem64[state + defs.State.import_depth]
+			t0 -= 1
+			mem64[state + defs.State.import_depth] = t0
+			t0 = mem64[stack + frame.sv_spath]
+			mem64[state + defs.State.src_path] = t0
+			r0 = 1
+		.ret:
+		end
+		ret
+	end
 
 // ---- Exported Entry Point ----
 
 // load_import(import_node_id: arg0, mod_sym_id: arg1)
 load_import:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0
-        let s_mod @ abi.s0, s_line @ abi.s1, s_buf @ abi.s2, s_blen @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(path_ptr: u64, path_len: u64), align 16
-            s_mod := a1
-            invoke parser.node_ptr
-            s_line:32 = mem32[r0 + defs.AstNode.line]
-            a1 = mem64[r0 + defs.AstNode.len]
-            a0 = mem64[r0 + defs.AstNode.ptr]
-            mem64[stack + frame.path_ptr] = a0
-            mem64[stack + frame.path_len] = a1
-            invoke try_open_import
-            if r0 == 0 then
-                a0 := s_line
-                addr.near @a1, m_import_open
-                invoke sys.diag_err
-                goto .ret
-            end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0
+		let s_mod @ abi.s0, s_line @ abi.s1, s_rpath @ abi.s2, s_rlen @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(path_ptr: u64, path_len: u64), align 16
+			s_mod := a1
+			invoke parser.node_ptr
+			s_line:32 = mem32[r0 + defs.AstNode.line]
+			a1 = mem64[r0 + defs.AstNode.len]
+			a0 = mem64[r0 + defs.AstNode.ptr]
+			mem64[stack + frame.path_ptr] = a0
+			mem64[stack + frame.path_len] = a1
+			invoke resolve_import_path
+			if r0 == 0 then
+				a0 := s_line
+				addr.near @a1, m_import_open
+				invoke sys.diag_err
+				goto .ret
+			end
 
-            s_buf := r0
-            s_blen := r1
+			s_rpath := r0
+			s_rlen := r1
 
-            // Direct .hydro module import if path ends with ".hydro"
-            t0 = mem64[stack + frame.path_len]
-            if t0 >=u 6 then
-                a0 = mem64[stack + frame.path_ptr]
-                a0 += t0
-                a0 -= 6
-                a1 = 6
-                addr.near @a2, s_hydro_ext
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    a0 := s_buf
-                    a1 := s_blen
-                    a2 := s_mod
-                    a3 := s_line
-                    invoke load_hydro_import
-                    goto .ret
-                end
-            end
+			// Direct .hydro module import if path ends with ".hydro"
+			t0 = mem64[stack + frame.path_len]
+			if t0 >=u 6 then
+				a0 = mem64[stack + frame.path_ptr]
+				a0 += t0
+				a0 -= 6
+				a1 = 6
+				addr.near @a2, s_hydro_ext
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					a0 := s_rpath
+					a1 := s_rlen
+					a2 := s_mod
+					a3 := s_line
+					invoke load_hydro_import
+					if r0 == 0 then
+						a0 := s_line
+						addr.near @a1, m_import_open
+						invoke sys.diag_err
+					end
+					goto .ret
+				end
+			end
 
-            // Canonical cached .asm module import
-            a0 := s_buf
-            a1 := s_blen
-            a2 := s_mod
-            a3 := s_line
-            invoke load_asm_import
-        .ret:
-        end
-        ret
-    end
+			// Canonical cached .asm module import
+			a0 := s_rpath
+			a1 := s_rlen
+			a2 := s_mod
+			a3 := s_line
+			invoke load_asm_import
+			if r0 == 0 then
+				a0 := s_line
+				addr.near @a1, m_import_open
+				invoke sys.diag_err
+			end
+		.ret:
+		end
+		ret
+	end
