@@ -2368,30 +2368,80 @@ if_arch x86_64
 
         xor r13d, r13d                  // lo = 0
         mov r14, r12                    // hi = chunk_count
-    .kpst_bs:
-        cmp r13, r14
-        jae .kpst_scan
-        mov r15, r13
-        add r15, r14
-        shr r15, 1                      // mid
-        mov rsi, r15
-        shl rsi, 6
-        add rsi, qword [rbx + KidxPager.chunk_dir_off]
-        mov rdi, rbx
-        mov edx, fmt.KidxChunkEntry.SIZE
-        call pager_read
-        test rax, rax
-        jz .kpst_nf
-        cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
-        jne .kpst_scan
-        mov rcx, qword [rsp + 8]
-        cmp qword [rax + fmt.KidxChunkEntry.tick_max], rcx
-        jb .kpst_bs_r
-        mov r14, r15
-        jmp .kpst_bs
-    .kpst_bs_r:
-        lea r13, [r15 + 1]
-        jmp .kpst_bs
+	.kpst_bs:
+		cmp r13, r14
+		jae .kpst_scan
+		mov r15, r13
+		add r15, r14
+		shr r15, 1                      // mid
+		mov qword [rsp + 24], r15       // save mid
+		mov rsi, r15
+		shl rsi, 6
+		add rsi, qword [rbx + KidxPager.chunk_dir_off]
+		mov rdi, rbx
+		mov edx, fmt.KidxChunkEntry.SIZE
+		call pager_read
+		test rax, rax
+		jz .kpst_nf
+		cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+		je .kpst_bs_cmp
+
+		// Non-event chunk at mid: probe right (mid+1..hi-1), then left (mid-1..lo)
+	.kpst_probe_r:
+		inc r15
+		cmp r15, r14
+		jae .kpst_probe_l_init
+		mov rsi, r15
+		shl rsi, 6
+		add rsi, qword [rbx + KidxPager.chunk_dir_off]
+		mov rdi, rbx
+		mov edx, fmt.KidxChunkEntry.SIZE
+		call pager_read
+		test rax, rax
+		jz .kpst_nf
+		cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+		jne .kpst_probe_r
+		mov rcx, qword [rsp + 8]
+		cmp qword [rax + fmt.KidxChunkEntry.tick_max], rcx
+		jb .kpst_bs_r
+		mov r14, qword [rsp + 24]       // [mid, probe) are all non-event
+		jmp .kpst_bs
+
+	.kpst_probe_l_init:
+		mov r15, qword [rsp + 24]
+	.kpst_probe_l:
+		cmp r15, r13
+		jbe .kpst_no_ev                 // no event chunk in [lo, hi)
+		dec r15
+		mov rsi, r15
+		shl rsi, 6
+		add rsi, qword [rbx + KidxPager.chunk_dir_off]
+		mov rdi, rbx
+		mov edx, fmt.KidxChunkEntry.SIZE
+		call pager_read
+		test rax, rax
+		jz .kpst_nf
+		cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+		jne .kpst_probe_l
+		mov rcx, qword [rsp + 8]
+		cmp qword [rax + fmt.KidxChunkEntry.tick_max], rcx
+		jb .kpst_no_ev                  // [lo..probe] < target and (probe..hi) non-event
+		mov r14, r15
+		jmp .kpst_bs
+
+	.kpst_no_ev:
+		mov r13, r14
+		jmp .kpst_scan
+
+	.kpst_bs_cmp:
+		mov rcx, qword [rsp + 8]
+		cmp qword [rax + fmt.KidxChunkEntry.tick_max], rcx
+		jb .kpst_bs_r
+		mov r14, r15
+		jmp .kpst_bs
+	.kpst_bs_r:
+		lea r13, [r15 + 1]
+		jmp .kpst_bs
 
     .kpst_scan:
         cmp r13, r12
@@ -2464,30 +2514,80 @@ if_arch x86_64
 
         xor r13d, r13d                  // lo = 0
         mov r14, r12                    // hi = chunk_count
-    .kpsp_bs:
-        cmp r13, r14
-        jae .kpsp_scan
-        mov r15, r13
-        add r15, r14
-        shr r15, 1
-        mov rsi, r15
-        shl rsi, 6
-        add rsi, qword [rbx + KidxPager.chunk_dir_off]
-        mov rdi, rbx
-        mov edx, fmt.KidxChunkEntry.SIZE
-        call pager_read
-        test rax, rax
-        jz .kpsp_nf
-        cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
-        jne .kpsp_scan
-        mov rcx, qword [rsp + 8]
-        cmp qword [rax + fmt.KidxChunkEntry.last_seq], rcx
-        jb .kpsp_bs_r
-        mov r14, r15
-        jmp .kpsp_bs
-    .kpsp_bs_r:
-        lea r13, [r15 + 1]
-        jmp .kpsp_bs
+	.kpsp_bs:
+		cmp r13, r14
+		jae .kpsp_scan
+		mov r15, r13
+		add r15, r14
+		shr r15, 1                      // mid
+		mov qword [rsp + 24], r15       // save mid
+		mov rsi, r15
+		shl rsi, 6
+		add rsi, qword [rbx + KidxPager.chunk_dir_off]
+		mov rdi, rbx
+		mov edx, fmt.KidxChunkEntry.SIZE
+		call pager_read
+		test rax, rax
+		jz .kpsp_nf
+		cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+		je .kpsp_bs_cmp
+
+		// Non-event chunk at mid: probe right (mid+1..hi-1), then left (mid-1..lo)
+	.kpsp_probe_r:
+		inc r15
+		cmp r15, r14
+		jae .kpsp_probe_l_init
+		mov rsi, r15
+		shl rsi, 6
+		add rsi, qword [rbx + KidxPager.chunk_dir_off]
+		mov rdi, rbx
+		mov edx, fmt.KidxChunkEntry.SIZE
+		call pager_read
+		test rax, rax
+		jz .kpsp_nf
+		cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+		jne .kpsp_probe_r
+		mov rcx, qword [rsp + 8]
+		cmp qword [rax + fmt.KidxChunkEntry.last_seq], rcx
+		jb .kpsp_bs_r
+		mov r14, qword [rsp + 24]       // [mid, probe) are all non-event
+		jmp .kpsp_bs
+
+	.kpsp_probe_l_init:
+		mov r15, qword [rsp + 24]
+	.kpsp_probe_l:
+		cmp r15, r13
+		jbe .kpsp_no_ev                 // no event chunk in [lo, hi)
+		dec r15
+		mov rsi, r15
+		shl rsi, 6
+		add rsi, qword [rbx + KidxPager.chunk_dir_off]
+		mov rdi, rbx
+		mov edx, fmt.KidxChunkEntry.SIZE
+		call pager_read
+		test rax, rax
+		jz .kpsp_nf
+		cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+		jne .kpsp_probe_l
+		mov rcx, qword [rsp + 8]
+		cmp qword [rax + fmt.KidxChunkEntry.last_seq], rcx
+		jb .kpsp_no_ev                  // [lo..probe] < target and (probe..hi) non-event
+		mov r14, r15
+		jmp .kpsp_bs
+
+	.kpsp_no_ev:
+		mov r13, r14
+		jmp .kpsp_scan
+
+	.kpsp_bs_cmp:
+		mov rcx, qword [rsp + 8]
+		cmp qword [rax + fmt.KidxChunkEntry.last_seq], rcx
+		jb .kpsp_bs_r
+		mov r14, r15
+		jmp .kpsp_bs
+	.kpsp_bs_r:
+		lea r13, [r15 + 1]
+		jmp .kpsp_bs
 
     .kpsp_scan:
         cmp r13, r12

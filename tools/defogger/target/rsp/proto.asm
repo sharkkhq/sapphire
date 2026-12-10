@@ -141,173 +141,149 @@ if_arch x86_64
         mov eax, -1
         ret
 
-    // hex_encode(dst=rdi, src=rsi, len=rdx) -> rax = 2*len
-    hex_encode:
-        xor ecx, ecx
-    .lp:
-        cmp rcx, rdx
-        jae .done
-        movzx eax, byte [rsi + rcx]
-        mov r8d, eax
-        shr r8d, 4
-        cmp r8d, 10
-        jb .hi_dig
-        add r8d, 'a' - 10
-        jmp .hi_st
-    .hi_dig:
-        add r8d, '0'
-    .hi_st:
-        mov byte [rdi + rcx * 2], r8b
-        and eax, 0x0F
-        cmp eax, 10
-        jb .lo_dig
-        add eax, 'a' - 10
-        jmp .lo_st
-    .lo_dig:
-        add eax, '0'
-    .lo_st:
-        mov byte [rdi + rcx * 2 + 1], al
-        inc rcx
-        jmp .lp
-    .done:
-        lea rax, [rdx * 2]
-        ret
+	// hex_encode(dst=rdi, src=rsi, len=rdx) -> rax = 2*len
+	hex_encode:
+		xor ecx, ecx
+		lea r8, [rel _hex_enc_lut]
+	.lp:
+		cmp rcx, rdx
+		jae .done
+		movzx eax, byte [rsi + rcx]
+		and eax, 0x0F
+		mov al, byte [r8 + rax]
+		mov byte [rdi + rcx * 2 + 1], al
+		movzx eax, byte [rsi + rcx]
+		shr eax, 4
+		mov al, byte [r8 + rax]
+		mov byte [rdi + rcx * 2], al
+		inc rcx
+		jmp .lp
+	.done:
+		lea rax, [rdx * 2]
+		ret
 
-    // hex_decode(dst=rdi, src=rsi, hex_len=rdx) -> rax = decoded_len or RSP_ERR_PROTO
-    hex_decode:
-        test rdx, 1
-        jnz .err
-        push rbx
-        mov r8, rdi             // dst
-        mov r9, rsi             // src
-        mov rbx, rdx
-        shr rbx, 1              // byte_len
-        xor ecx, ecx
-    .lp:
-        cmp rcx, rbx
-        jae .ok
-        movzx edi, byte [r9 + rcx * 2]
-        call hex_val
-        cmp eax, 0
-        jl .err_pop
-        shl eax, 4
-        mov edx, eax
-        movzx edi, byte [r9 + rcx * 2 + 1]
-        call hex_val
-        cmp eax, 0
-        jl .err_pop
-        or eax, edx
-        mov byte [r8 + rcx], al
-        inc rcx
-        jmp .lp
-    .ok:
-        mov rax, rbx
-        pop rbx
-        ret
-    .err_pop:
-        pop rbx
-    .err:
-        mov rax, t.RSP_ERR_PROTO
-        ret
+	// hex_decode(dst=rdi, src=rsi, hex_len=rdx) -> rax = decoded_len or RSP_ERR_PROTO
+	hex_decode:
+		test rdx, 1
+		jnz .err
+		shr rdx, 1              // byte_len
+		xor ecx, ecx
+		lea r8, [rel _hex_dec_lut]
+	.lp:
+		cmp rcx, rdx
+		jae .ok
+		movzx eax, byte [rsi + rcx * 2]
+		movzx eax, byte [r8 + rax]
+		movzx r9d, byte [rsi + rcx * 2 + 1]
+		movzx r9d, byte [r8 + r9]
+		cmp eax, 16
+		jae .err
+		cmp r9d, 16
+		jae .err
+		shl eax, 4
+		or eax, r9d
+		mov byte [rdi + rcx], al
+		inc rcx
+		jmp .lp
+	.ok:
+		mov rax, rdx
+		ret
+	.err:
+		mov rax, t.RSP_ERR_PROTO
+		ret
 
-    // hex_decode_avail(dst=rdi, avail_bits=rsi, src=rdx, hex_len=rcx)
-    //   -> rax = decoded_bytes (>=0) or RSP_ERR_PROTO
-    //   -> rdx = unavailable_byte_count (0 if all bytes valid hex, >0 if any 'xx')
-    // Unknown stays unknown: 'xx' / 'XX' sets dst[i]=0, clears bit i in avail_bits (if non-null), increments rdx.
-    hex_decode_avail:
-        test rcx, 1
-        jnz .bad_early
-        push rbx
-        push r12
-        push r13
-        push r14
-        push r15
-        mov r12, rdi            // dst
-        mov r13, rsi            // avail_bits (may be 0)
-        mov r14, rdx            // src
-        mov r15, rcx
-        shr r15, 1              // byte_len
-        xor ebx, ebx            // i = 0
-        xor r11d, r11d          // unavail_cnt = 0
-    .lp:
-        cmp rbx, r15
-        jae .done
-        movzx r8d, byte [r14 + rbx * 2]
-        movzx r9d, byte [r14 + rbx * 2 + 1]
-        // Check for 'x'/'X' unavailable marker
-        cmp r8d, 'x'
-        je .unavail
-        cmp r8d, 'X'
-        je .unavail
-        cmp r9d, 'x'
-        je .unavail
-        cmp r9d, 'X'
-        je .unavail
-        mov edi, r8d
-        call hex_val
-        cmp eax, 0
-        jl .bad
-        shl eax, 4
-        mov r10d, eax
-        mov edi, r9d
-        call hex_val
-        test eax, eax
-        jl .bad
-        or eax, r10d
-        mov byte [r12 + rbx], al
-        test r13, r13
-        jz .next
-        // Set bit rbx in avail_bits
-        mov rcx, rbx
-        shr rcx, 3
-        mov eax, ebx
-        and eax, 7
-        mov edx, 1
-        push rcx
-        mov ecx, eax
-        shl edx, cl
-        pop rcx
-        or byte [r13 + rcx], dl
-        jmp .next
-    .unavail:
-        mov byte [r12 + rbx], 0
-        inc r11
-        test r13, r13
-        jz .next
-        // Clear bit rbx in avail_bits
-        mov rcx, rbx
-        shr rcx, 3
-        mov eax, ebx
-        and eax, 7
-        mov edx, 1
-        push rcx
-        mov ecx, eax
-        shl edx, cl
-        pop rcx
-        not edx
-        and byte [r13 + rcx], dl
-    .next:
-        inc rbx
-        jmp .lp
-    .done:
-        mov rax, r15
-        mov rdx, r11
-        pop r15
-        pop r14
-        pop r13
-        pop r12
-        pop rbx
-        ret
-    .bad:
-        pop r15
-        pop r14
-        pop r13
-        pop r12
-        pop rbx
-    .bad_early:
-        mov rax, t.RSP_ERR_PROTO
-        xor edx, edx
-        ret
+	// hex_decode_avail(dst=rdi, avail_bits=rsi, src=rdx, hex_len=rcx)
+	//   -> rax = decoded_bytes (>=0) or RSP_ERR_PROTO
+	//   -> rdx = unavailable_byte_count (0 if all bytes valid hex, >0 if any 'xx')
+	// Unknown stays unknown: 'xx' / 'XX' sets dst[i]=0, clears bit i in avail_bits (if non-null), increments rdx.
+	hex_decode_avail:
+		test rcx, 1
+		jnz .bad_early
+		push rbx
+		push r12
+		push r13
+		push r14
+		push r15
+		mov r12, rdi            // dst
+		mov r13, rsi            // avail_bits (may be 0)
+		mov r14, rdx            // src
+		mov r15, rcx
+		shr r15, 1              // byte_len
+		xor ebx, ebx            // i = 0
+		xor r11d, r11d          // unavail_cnt = 0
+		lea r10, [rel _hex_dec_lut]
+	.lp:
+		cmp rbx, r15
+		jae .done
+		movzx r8d, byte [r14 + rbx * 2]
+		movzx r9d, byte [r14 + rbx * 2 + 1]
+		movzx eax, byte [r10 + r8]
+		movzx edi, byte [r10 + r9]
+		mov edx, eax
+		or edx, edi
+		test edx, 0xF0
+		jnz .chk_unavail
+		shl eax, 4
+		or eax, edi
+		mov byte [r12 + rbx], al
+		test r13, r13
+		jz .next
+		// Set bit rbx in avail_bits
+		mov rsi, rbx
+		shr rsi, 3
+		mov ecx, ebx
+		and ecx, 7
+		mov edx, 1
+		shl edx, cl
+		or byte [r13 + rsi], dl
+		jmp .next
+	.chk_unavail:
+		// Check for 'x'/'X' unavailable marker
+		cmp r8d, 'x'
+		je .unavail
+		cmp r8d, 'X'
+		je .unavail
+		cmp r9d, 'x'
+		je .unavail
+		cmp r9d, 'X'
+		je .unavail
+		jmp .bad
+	.unavail:
+		mov byte [r12 + rbx], 0
+		inc r11
+		test r13, r13
+		jz .next
+		// Clear bit rbx in avail_bits
+		mov rsi, rbx
+		shr rsi, 3
+		mov ecx, ebx
+		and ecx, 7
+		mov edx, 1
+		shl edx, cl
+		not edx
+		and byte [r13 + rsi], dl
+	.next:
+		inc rbx
+		jmp .lp
+	.done:
+		mov rax, r15
+		mov rdx, r11
+		pop r15
+		pop r14
+		pop r13
+		pop r12
+		pop rbx
+		ret
+	.bad:
+		pop r15
+		pop r14
+		pop r13
+		pop r12
+		pop rbx
+	.bad_early:
+		mov rax, t.RSP_ERR_PROTO
+		xor edx, edx
+		ret
 
     // hex_fmt_u64(dst=rdi, val=rsi) -> rax = length (1..16, lowercase, no leading zeros)
     hex_fmt_u64:
@@ -873,5 +849,21 @@ if_arch x86_64
         call write_all
         add rsp, 16
         ret
+
+	align 16
+	_hex_enc_lut:
+		byte "0123456789abcdef"
+		assert $ - _hex_enc_lut == 16
+
+	align 16
+	_hex_dec_lut:
+		fill 48, 0xFF
+		byte 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
+		fill 7, 0xFF
+		byte 10, 11, 12, 13, 14, 15
+		fill 26, 0xFF
+		byte 10, 11, 12, 13, 14, 15
+		fill 153, 0xFF
+		assert $ - _hex_dec_lut == 256
 end
 end

@@ -35,6 +35,9 @@ DFG_FLG_HAS_FRAMES    = 8
 DFG_FLG_HAS_RELOCS    = 16
 DFG_FLG_HAS_SHADERS   = 32
 
+// Internal DefoggerView.flags bit (masked off raw header flags in parse)
+DFG_VFLG_SYMS_SORTED  = 0x80000000
+
 // Table kind IDs
 DFG_TBL_STRINGS        = 1
 DFG_TBL_FILES          = 2
@@ -503,8 +506,9 @@ parse:
     // Store header metadata into view
     mov qword [r12 + DefoggerView.base], r13
     mov qword [r12 + DefoggerView.len], r15
-    mov eax, dword [r13 + HDR_FLAGS]
-    mov dword [r12 + DefoggerView.flags], eax
+	mov eax, dword [r13 + HDR_FLAGS]
+	and eax, 0x7FFFFFFF
+	mov dword [r12 + DefoggerView.flags], eax
     mov al, byte [r13 + HDR_ARCH]
     mov byte [r12 + DefoggerView.arch], al
     mov al, byte [r13 + HDR_BITS]
@@ -876,8 +880,28 @@ parse:
     or rax, qword [r12 + DefoggerView.sh_regs_cnt]
     jnz .err_shaders
 .sh_ok:
-    xor eax, eax                // DFG_OK
-    jmp .p_ret
+	// Check whether SYMBOLS is non-decreasing by SYM_ADDR for O(log S) lookup
+	mov rcx, qword [r12 + DefoggerView.syms_cnt]
+	test rcx, rcx
+	jz .syms_sort_done
+	mov rdx, qword [r12 + DefoggerView.syms_ptr]
+	mov r8, qword [rdx + SYM_ADDR]
+	mov r9d, 1
+.syms_sort_lp:
+	cmp r9, rcx
+	jae .syms_is_sorted
+	add rdx, DFG_SYM_SZ
+	mov r10, qword [rdx + SYM_ADDR]
+	cmp r10, r8
+	jb .syms_sort_done
+	mov r8, r10
+	inc r9
+	jmp .syms_sort_lp
+.syms_is_sorted:
+	or dword [r12 + DefoggerView.flags], DFG_VFLG_SYMS_SORTED
+.syms_sort_done:
+	xor eax, eax                // DFG_OK
+	jmp .p_ret
 
 .err_trunc:
     mov eax, DFG_ERR_TRUNC
@@ -1080,55 +1104,120 @@ find_sym_by_name:
 // ============================================================================
 // find_sym_by_addr(rdi=DefoggerView*, rsi=section_id, rdx=addr) -> rax=Symbol* or 0
 // Returns symbol in section_id with largest sym.addr <= addr (within size if nonzero).
+// Uses O(log S) upper-bound binary search when SYMBOLS is sorted by addr;
+// falls back to linear scan with identical tie/range semantics when unsorted.
 // ============================================================================
 find_sym_by_addr:
-    push rbx
-    mov r8, qword [rdi + DefoggerView.syms_cnt]
-    mov r9, qword [rdi + DefoggerView.syms_ptr]
-    xor eax, eax                // best* = 0
-    xor r10d, r10d              // best_addr = 0
-    xor ebx, ebx                // i = 0
+	push rbx
+	mov r8, qword [rdi + DefoggerView.syms_cnt]
+	test r8, r8
+	jz .fsa_nf
+	mov r9, qword [rdi + DefoggerView.syms_ptr]
+	test dword [rdi + DefoggerView.flags], DFG_VFLG_SYMS_SORTED
+	jz .fsa_linear
+
+	// Sorted fast path: upper-bound binary search (first index with sym.addr > addr)
+	xor r10d, r10d
+	mov r11, r8
+.fsa_bs:
+	cmp r10, r11
+	jae .fsa_bs_done
+	mov rcx, r11
+	sub rcx, r10
+	shr rcx, 1
+	add rcx, r10
+	imul rax, rcx, DFG_SYM_SZ
+	add rax, r9
+	cmp qword [rax + SYM_ADDR], rdx
+	ja .fsa_bs_left
+	lea r10, [rcx + 1]
+	jmp .fsa_bs
+.fsa_bs_left:
+	mov r11, rcx
+	jmp .fsa_bs
+
+.fsa_bs_done:
+	// Walk backward from ub - 1; first match has max sym.addr <= addr and max index on ties
+	test r10, r10
+	jz .fsa_nf
+	lea rbx, [r10 - 1]
+	imul r8, rbx, DFG_SYM_SZ
+	add r8, r9
+.fsa_bk:
+	movzx ecx, byte [r8 + SYM_KIND]
+	cmp ecx, 2                  // skip CONST
+	je .fsa_bk_nx
+	cmp ecx, 4                  // skip EXTERN
+	je .fsa_bk_nx
+	mov ecx, dword [r8 + SYM_SEC_ID]
+	cmp rcx, rsi
+	jne .fsa_bk_nx
+	mov r11, qword [r8 + SYM_ADDR]
+	mov rcx, qword [r8 + SYM_SIZE]
+	test rcx, rcx
+	jz .fsa_bk_eq
+	add rcx, r11
+	cmp rdx, rcx
+	jae .fsa_bk_nx
+	jmp .fsa_bk_hit
+.fsa_bk_eq:
+	cmp r11, rdx
+	jne .fsa_bk_nx
+.fsa_bk_hit:
+	mov rax, r8
+	pop rbx
+	ret
+.fsa_bk_nx:
+	test rbx, rbx
+	jz .fsa_nf
+	dec rbx
+	sub r8, DFG_SYM_SZ
+	jmp .fsa_bk
+
+.fsa_linear:
+	xor eax, eax                // best* = 0
+	xor r10d, r10d              // best_addr = 0
+	xor ebx, ebx                // i = 0
 .fsa_lp:
-    cmp rbx, r8
-    jae .fsa_ret
-    // Only labels (kind 0, 1, 3, 5)
-    movzx ecx, byte [r9 + SYM_KIND]
-    cmp ecx, 2                  // skip CONST
-    je .fsa_nx
-    cmp ecx, 4                  // skip EXTERN
-    je .fsa_nx
-    mov ecx, dword [r9 + SYM_SEC_ID]
-    cmp rcx, rsi
-    jne .fsa_nx
-    mov r11, qword [r9 + SYM_ADDR]
-    cmp r11, rdx
-    ja .fsa_nx
-    // If sym.size > 0, require addr < sym.addr + sym.size
-    mov rcx, qword [r9 + SYM_SIZE]
-    test rcx, rcx
-    jz .fsa_chk_eq
-    add rcx, r11
-    cmp rdx, rcx
-    jae .fsa_nx
-    jmp .fsa_cand
+	cmp rbx, r8
+	jae .fsa_ret
+	mov r11, qword [r9 + SYM_ADDR]
+	cmp r11, rdx
+	ja .fsa_nx
+	cmp r11, r10
+	jb .fsa_nx
+	// Only labels (kind 0, 1, 3, 5)
+	movzx ecx, byte [r9 + SYM_KIND]
+	cmp ecx, 2                  // skip CONST
+	je .fsa_nx
+	cmp ecx, 4                  // skip EXTERN
+	je .fsa_nx
+	mov ecx, dword [r9 + SYM_SEC_ID]
+	cmp rcx, rsi
+	jne .fsa_nx
+	// If sym.size > 0, require addr < sym.addr + sym.size
+	mov rcx, qword [r9 + SYM_SIZE]
+	test rcx, rcx
+	jz .fsa_chk_eq
+	add rcx, r11
+	cmp rdx, rcx
+	jae .fsa_nx
+	jmp .fsa_take
 .fsa_chk_eq:
-    cmp r11, rdx
-    jne .fsa_nx
-.fsa_cand:
-    test rax, rax
-    jz .fsa_take
-    cmp r11, r10
-    jb .fsa_nx
+	cmp r11, rdx
+	jne .fsa_nx
 .fsa_take:
-    mov rax, r9
-    mov r10, r11
+	mov rax, r9
+	mov r10, r11
 .fsa_nx:
-    add r9, DFG_SYM_SZ
-    inc rbx
-    jmp .fsa_lp
+	add r9, DFG_SYM_SZ
+	inc rbx
+	jmp .fsa_lp
+.fsa_nf:
+	xor eax, eax
 .fsa_ret:
-    pop rbx
-    ret
+	pop rbx
+	ret
 
 // ============================================================================
 // contract_by_sym(rdi=DefoggerView*, rsi=Symbol*) -> rax=Contract* or 0

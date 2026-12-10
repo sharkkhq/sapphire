@@ -573,21 +573,15 @@ if_arch x86_64
         cmp r9, r14
         jbe .wm_copy
         mov r9, r14
-    .wm_copy:
-        lea r10, [rax + r8]
-        xor r11d, r11d
-    .wm_b:
-        cmp r11, r9
-        jae .wm_adv
-        mov al, byte [r13 + r11]
-        mov byte [r10 + r11], al
-        inc r11
-        jmp .wm_b
-    .wm_adv:
-        add r12, r9
-        add r13, r9
-        sub r14, r9
-        jmp .wm_loop
+	.wm_copy:
+		lea rdi, [rax + r8]
+		mov rsi, r13
+		mov rdx, r9
+		call mem.copy
+		add r12, r9
+		add r13, r9
+		sub r14, r9
+		jmp .wm_loop
     .wm_done:
         pop r14
         pop r13
@@ -1249,21 +1243,29 @@ if_arch x86_64
         cmp r12, qword [rbx + RevCtx.cur_step]
         je .gt_ok
 
-        // Find nearest keyframe with kf.step_idx <= target_step
-        xor r13d, r13d                  // best_kf_idx = 0
-        xor ecx, ecx
-        mov edx, dword [rbx + RevCtx.kf_count]
-        mov r8, qword [rbx + RevCtx.kf_table]
-    .gt_find_kf:
-        cmp ecx, edx
-        jae .gt_kf_found
-        mov rax, rcx
-        shl rax, 5
-        cmp qword [r8 + rax + RevKeyframe.step_idx], r12
-        ja .gt_kf_found
-        mov r13d, ecx
-        inc ecx
-        jmp .gt_find_kf
+		// Binary search kf_table[0..kf_count) for last keyframe with step_idx <= target_step
+		xor ecx, ecx                    // lo = 0
+		mov edx, dword [rbx + RevCtx.kf_count]  // hi = kf_count
+		mov r8, qword [rbx + RevCtx.kf_table]
+	.gt_find_kf:
+		cmp ecx, edx
+		jae .gt_kf_bs_done
+		lea eax, [ecx + edx]
+		shr eax, 1                      // mid
+		mov r9, rax
+		shl r9, 5
+		cmp qword [r8 + r9 + RevKeyframe.step_idx], r12
+		ja .gt_kf_left
+		lea ecx, [eax + 1]
+		jmp .gt_find_kf
+	.gt_kf_left:
+		mov edx, eax
+		jmp .gt_find_kf
+	.gt_kf_bs_done:
+		xor r13d, r13d
+		test ecx, ecx
+		jz .gt_kf_found
+		lea r13d, [ecx - 1]
 
     .gt_kf_found:
         mov rax, r13
@@ -1410,21 +1412,15 @@ if_arch x86_64
         cmp r9, r14
         jbe .rm_cpy
         mov r9, r14
-    .rm_cpy:
-        lea r10, [rax + r8]
-        xor r11d, r11d
-    .rm_b:
-        cmp r11, r9
-        jae .rm_adv
-        mov al, byte [r10 + r11]
-        mov byte [r13 + r11], al
-        inc r11
-        jmp .rm_b
-    .rm_adv:
-        add r12, r9
-        add r13, r9
-        sub r14, r9
-        jmp .rm_read_loop
+	.rm_cpy:
+		mov rdi, r13
+		lea rsi, [rax + r8]
+		mov rdx, r9
+		call mem.copy
+		add r12, r9
+		add r13, r9
+		sub r14, r9
+		jmp .rm_read_loop
 
     .rm_ok:
         xor eax, eax
