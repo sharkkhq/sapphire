@@ -40,6 +40,26 @@ contract discover_std
     stack_net 0
 end
 
+contract out_hex_bytes
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract parse_manifest_key
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract run_version
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
 contract host_main
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
@@ -255,6 +275,333 @@ discover_std:
 .s_suf_up_std:    byte "/../std", 0
 .s_suf_share_std: byte "/../share/kyogre/std", 0
 
+align 4
+// out_hex_bytes(ptr: arg0, len: arg1)
+out_hex_bytes:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+        let s_p @ abi.s0, s_n @ abi.s1, s_i @ abi.s2, s_tbl @ abi.s3, s_b @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_p := a0
+            s_n := a1
+            s_i = 0
+            addr.near @s_tbl, .hex_digits
+            while s_i <u s_n do
+                s_b = mem8[s_p + s_i]
+                t0 := s_b
+                t0 >>= 4
+                t0 &= 15
+                a0 = mem8[s_tbl + t0]
+                invoke sys.out_ch
+                t1 := s_b
+                t1 &= 15
+                a0 = mem8[s_tbl + t1]
+                invoke sys.out_ch
+                s_i += 1
+            end
+        end
+        ret
+    end
+.hex_digits: byte "0123456789abcdef"
+
+align 4
+// parse_manifest_key(buf: arg0, len: arg1, key_cstr: arg2) -> (val_ptr: ret0, val_len: ret1)
+parse_manifest_key:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_cur @ abi.s0, s_end @ abi.s1, s_key @ abi.s2, s_klen @ abi.s3, s_vs @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_cur := a0
+            s_end := a0
+            s_end += a1
+            s_key := a2
+            a0 := s_key
+            invoke sys.strlen
+            s_klen := r0
+
+        .line:
+            if s_cur >=u s_end then
+                r0 = 0
+                r1 = 0
+                goto .ret
+            end
+            while s_cur <u s_end do
+                t0 = mem8[s_cur]
+                if t0 ~= ' ' then
+                    if t0 ~= 9 then
+                        break
+                    end
+                end
+                s_cur += 1
+            end
+            t0 := s_end
+            t0 -= s_cur
+            if t0 >=u s_klen then
+                t1 = 0
+                while t1 <u s_klen do
+                    a0 = mem8[s_cur + t1]
+                    a1 = mem8[s_key + t1]
+                    if a0 ~= a1 then
+                        break
+                    end
+                    t1 += 1
+                end
+                if t1 == s_klen then
+                    s_vs := s_cur
+                    s_vs += s_klen
+                    while s_vs <u s_end do
+                        t0 = mem8[s_vs]
+                        if t0 ~= ' ' then
+                            if t0 ~= 9 then
+                                break
+                            end
+                        end
+                        s_vs += 1
+                    end
+                    if s_vs <u s_end then
+                        t0 = mem8[s_vs]
+                        if t0 == '=' then
+                            s_vs += 1
+                            while s_vs <u s_end do
+                                t0 = mem8[s_vs]
+                                if t0 ~= ' ' then
+                                    if t0 ~= 9 then
+                                        break
+                                    end
+                                end
+                                s_vs += 1
+                            end
+                            if s_vs <u s_end then
+                                t0 = mem8[s_vs]
+                                if t0 == '"' then
+                                    s_vs += 1
+                                    a0 := s_vs
+                                    while a0 <u s_end do
+                                        t0 = mem8[a0]
+                                        if t0 == '"' then
+                                            r1 := a0
+                                            r1 -= s_vs
+                                            r0 := s_vs
+                                            goto .ret
+                                        end
+                                        if t0 == 10 then
+                                            break
+                                        end
+                                        a0 += 1
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            while s_cur <u s_end do
+                t0 = mem8[s_cur]
+                s_cur += 1
+                if t0 == 10 then
+                    break
+                end
+            end
+            goto .line
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// run_version(is_toml: arg0) -> exit_code: ret0
+run_version:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+        let s_toml @ abi.s0, s_has_h @ abi.s1, s_mbuf @ abi.s2, s_mlen @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ebuf: u8[512], pbuf: u8[1024], dig: u8[32], sv_p: u64, sv_l: u64, sm_p: u64, sm_l: u64), align 16
+            s_toml := a0
+            s_has_h = 0
+            s_mbuf = 0
+            s_mlen = 0
+            t0 = 0
+            mem64[stack + frame.sv_p] = t0
+            mem64[stack + frame.sv_l] = t0
+            mem64[stack + frame.sm_p] = t0
+            mem64[stack + frame.sm_l] = t0
+
+            invoke discover_std
+
+            // Compute self-binary BLAKE3-256
+            addr_stack @a0, frame.ebuf
+            a1 = 512
+            invoke sys.readlink_exe
+            if r0 ~= 0 then
+                addr_stack @a0, frame.ebuf
+                invoke sys.read_file
+                if r0 ~= 0 then
+                    a0 := r0
+                    a1 := r1
+                    addr_stack @a2, frame.dig
+                    a3 = 32
+                    invoke blake3.hash
+                    s_has_h = 1
+                end
+            end
+
+            // Optional <std_dir>/manifest.toml
+            s_tmp = mem64[state + defs.State.std_dir]
+            if s_tmp ~= 0 then
+                a0 := s_tmp
+                invoke sys.strlen
+                if r0 <u 1000 then
+                    s_mlen := r0
+                    addr_stack @a0, frame.pbuf
+                    a1 := s_tmp
+                    a2 := s_mlen
+                    invoke interop.copy_bytes
+                    a0 := r0
+                    addr.near @a1, .s_man_suf
+                    a2 = 14
+                    invoke interop.copy_bytes
+                    t0 = 0
+                    mem8[r0] = t0
+                    addr_stack @a0, frame.pbuf
+                    invoke sys.read_file
+                    if r0 ~= 0 then
+                        s_mbuf := r0
+                        s_mlen := r1
+                        a0 := s_mbuf
+                        a1 := s_mlen
+                        addr.near @a2, .s_k_sver
+                        invoke parse_manifest_key
+                        mem64[stack + frame.sv_p] = r0
+                        mem64[stack + frame.sv_l] = r1
+                        a0 := s_mbuf
+                        a1 := s_mlen
+                        addr.near @a2, .s_k_smerk
+                        invoke parse_manifest_key
+                        mem64[stack + frame.sm_p] = r0
+                        mem64[stack + frame.sm_l] = r1
+                    end
+                end
+            end
+
+            t0 = 0
+            mem64[state + defs.State.out_len] = t0
+
+            if s_toml ~= 0 then
+                addr.near @a0, .s_vt1
+                invoke sys.out_cstr
+                a0 = defs.HYDRO_VER_MAJOR
+                invoke sys.out_u64
+                a0 = '.'
+                invoke sys.out_ch
+                a0 = defs.HYDRO_VER_MINOR
+                invoke sys.out_u64
+                a0 = '.'
+                invoke sys.out_ch
+                a0 = defs.HYDRO_VER_PATCH
+                invoke sys.out_u64
+                addr.near @a0, .s_vt2
+                invoke sys.out_cstr
+                if s_has_h ~= 0 then
+                    addr_stack @a0, frame.dig
+                    a1 = 32
+                    invoke out_hex_bytes
+                else
+                    addr.near @a0, .s_unk
+                    invoke sys.out_cstr
+                end
+                addr.near @a0, .s_vt3
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.sv_p]
+                if a0 ~= 0 then
+                    addr.near @a0, .s_vt_sv
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.sv_p]
+                    a1 = mem64[stack + frame.sv_l]
+                    invoke sys.out_bytes
+                    addr.near @a0, .s_qnl
+                    invoke sys.out_cstr
+                end
+                a0 = mem64[stack + frame.sm_p]
+                if a0 ~= 0 then
+                    addr.near @a0, .s_vt_sm
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.sm_p]
+                    a1 = mem64[stack + frame.sm_l]
+                    invoke sys.out_bytes
+                    addr.near @a0, .s_qnl
+                    invoke sys.out_cstr
+                end
+            else
+                addr.near @a0, .s_vh1
+                invoke sys.out_cstr
+                a0 = defs.HYDRO_VER_MAJOR
+                invoke sys.out_u64
+                a0 = '.'
+                invoke sys.out_ch
+                a0 = defs.HYDRO_VER_MINOR
+                invoke sys.out_u64
+                a0 = '.'
+                invoke sys.out_ch
+                a0 = defs.HYDRO_VER_PATCH
+                invoke sys.out_u64
+                addr.near @a0, .s_vh2
+                invoke sys.out_cstr
+                if s_has_h ~= 0 then
+                    addr_stack @a0, frame.dig
+                    a1 = 32
+                    invoke out_hex_bytes
+                else
+                    addr.near @a0, .s_unk
+                    invoke sys.out_cstr
+                end
+                addr.near @a0, .s_vh3
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.sv_p]
+                if a0 ~= 0 then
+                    addr.near @a0, .s_vh_std
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.sv_p]
+                    a1 = mem64[stack + frame.sv_l]
+                    invoke sys.out_bytes
+                    a0 = mem64[stack + frame.sm_p]
+                    if a0 ~= 0 then
+                        addr.near @a0, .s_vh_mk
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.sm_p]
+                        a1 = mem64[stack + frame.sm_l]
+                        invoke sys.out_bytes
+                        a0 = ')'
+                        invoke sys.out_ch
+                    end
+                    invoke sys.out_nl
+                end
+            end
+
+            a0 = 1
+            a1 = mem64[state + defs.State.out_buf]
+            a2 = mem64[state + defs.State.out_len]
+            invoke sys.write_fd
+            r0 = 0
+        end
+        ret
+    end
+.s_man_suf: byte "/manifest.toml", 0
+.s_k_sver:  byte "stdlib_version", 0
+.s_k_smerk: byte "stdlib_merkle", 0
+.s_unk:     byte "unknown", 0
+.s_qnl:     byte "\"\n", 0
+.s_vt1:     byte "hydro_version = \"", 0
+.s_vt2:     byte "\"\ncommit = \"dev\"\nbinary_blake3 = \"", 0
+.s_vt3:     byte "\"\ntargets = [\"portable\", \"aapcs64\", \"sysv_x64\"]\n", 0
+.s_vt_sv:   byte "stdlib_version = \"", 0
+.s_vt_sm:   byte "stdlib_merkle = \"", 0
+.s_vh1:     byte "hydro ", 0
+.s_vh2:     byte " (dev)\nbinary_blake3: ", 0
+.s_vh3:     byte "\ntargets: portable, aapcs64, sysv_x64\n", 0
+.s_vh_std:  byte "stdlib: ", 0
+.s_vh_mk:   byte " (merkle ", 0
+
 // ---- CLI Entry ----
 
 align 4
@@ -265,7 +612,7 @@ host_main:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, idx @ abi.s2, cur_arg @ abi.s3, root @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64, ver_toml: u64), align 16
             s_argc = a0
             s_argv = a1
 
@@ -275,6 +622,7 @@ host_main:
             mem64[stack + frame.out_p] = a0
             mem64[stack + frame.abi_mode] = a0
             mem64[stack + frame.cmd_mode] = a0
+            mem64[stack + frame.ver_toml] = a0
 
             // Require at least 1 argument after program name
             if s_argc <s 2 then
@@ -336,14 +684,32 @@ host_main:
                             a0 = defs.CMD_CHECK
                             mem64[stack + frame.cmd_mode] = a0
                         else
-                            a0 = 2
-                            addr.near @a1, .s_err_cmd
-                            invoke sys.write_cstr
-                            a0 = 2
-                            addr.near @a1, .s_usage
-                            invoke sys.write_cstr
-                            r0 = 1
-                            goto .done
+                            a0 = cur_arg
+                            addr.near @a1, .s_cmd_version
+                            invoke cstr_eq
+                            if r0 == 0 then
+                                a0 = cur_arg
+                                addr.near @a1, .s_flag_version
+                                invoke cstr_eq
+                            end
+                            if r0 == 0 then
+                                a0 = cur_arg
+                                addr.near @a1, .s_flag_V
+                                invoke cstr_eq
+                            end
+                            if r0 ~= 0 then
+                                a0 = defs.CMD_VERSION
+                                mem64[stack + frame.cmd_mode] = a0
+                            else
+                                a0 = 2
+                                addr.near @a1, .s_err_cmd
+                                invoke sys.write_cstr
+                                a0 = 2
+                                addr.near @a1, .s_usage
+                                invoke sys.write_cstr
+                                r0 = 1
+                                goto .done
+                            end
                         end
                     end
                 end
@@ -614,6 +980,25 @@ host_main:
                     continue
                 end
 
+                // --toml (valid for version)
+                a0 = cur_arg
+                addr.near @a1, .s_flag_toml
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.cmd_mode]
+                    if a0 ~= defs.CMD_VERSION then
+                        a0 = 2
+                        addr.near @a1, .s_err_opt
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
+                    a0 = 1
+                    mem64[stack + frame.ver_toml] = a0
+                    idx += 1
+                    continue
+                end
+
                 // Reject unknown options starting with '-'
                 a0 = mem8[cur_arg]
                 if a0:32 == 45 then
@@ -624,7 +1009,15 @@ host_main:
                     goto .done
                 end
 
-                // Positional input file
+                // Positional input file (disallowed for version)
+                a0 = mem64[stack + frame.cmd_mode]
+                if a0 == defs.CMD_VERSION then
+                    a0 = 2
+                    addr.near @a1, .s_err_extra
+                    invoke sys.write_cstr
+                    r0 = 1
+                    goto .done
+                end
                 a0 = mem64[stack + frame.src_p]
                 if a0 ~= 0 then
                     a0 = 2
@@ -635,6 +1028,14 @@ host_main:
                 end
                 mem64[stack + frame.src_p] = cur_arg
                 idx += 1
+            end
+
+            // Dispatch 0-input version subcommand
+            a0 = mem64[stack + frame.cmd_mode]
+            if a0 == defs.CMD_VERSION then
+                a0 = mem64[stack + frame.ver_toml]
+                invoke run_version
+                goto .done
             end
 
             // Require input file
@@ -771,10 +1172,14 @@ host_main:
 .s_flag_S:         byte "-S", 0
 .s_flag_std:       byte "--std", 0
 .s_flag_std_eq:    byte "--std=", 0
+.s_flag_toml:      byte "--toml", 0
+.s_flag_version:   byte "--version", 0
+.s_flag_V:         byte "-V", 0
 .s_cmd_compile:    byte "compile", 0
 .s_cmd_lex:        byte "lex", 0
 .s_cmd_parse:      byte "parse", 0
 .s_cmd_check:      byte "check", 0
+.s_cmd_version:    byte "version", 0
 .s_abi_aapcs64:    byte "aapcs64", 0
 .s_abi_sysv_x64:   byte "sysv_x64", 0
 .s_abi_portable:   byte "portable", 0
@@ -798,4 +1203,5 @@ host_main:
     byte "  hydro lex     <in.hydro> [-o, --output <out>]\n"
     byte "  hydro parse   <in.hydro> [-o, --output <out>]\n"
     byte "  hydro check   <in.hydro> [-I, --include <dir>] [-S, --std <dir>]\n"
+    byte "  hydro version [--toml] [-S, --std <dir>]\n"
     byte "  hydro -h, --help\n", 0

@@ -6,6 +6,7 @@ pin state @ sysv_x64:r15, aapcs64:x28
 export _start
 
 include once "defs.asm"
+import "std/crypto/blake3.asm" as blake3
 
 region text, exec, align=16
 _start:
@@ -60,6 +61,7 @@ align 4
 include once "emit.asm" as codegen
 align 4
 include once "main.asm"
+emit blake3.text
 end
 
 region bss, write, nobits, align=16

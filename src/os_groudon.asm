@@ -838,6 +838,7 @@ MOD_FLAGS    = Module.flags
 MOD_SIZE     = Module.SIZE
 
 MODF_UNIT    = 1
+MODF_HAS_VER = 2
 
 // ---- Per-Module Lexical Alias Entry ----
 struct ModAlias
@@ -2068,6 +2069,39 @@ contract parse_i64
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
 	stack_max 48
+	stack_net 0
+end
+contract parse_u16_dec_slice
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+contract semver_caret_matches
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+contract buf_append_cstr
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.arg4, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+contract buf_append_u64
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+contract format_semver_err
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 
@@ -4387,3 +4421,340 @@ parse_i64:
 		end
 		ret
 	end
+
+align 4
+parse_u16_dec_slice:
+	do
+		let ptr_in @ abi.arg0, len_in @ abi.arg1
+		let p @ abi.arg2, n @ abi.arg3, idx @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		p := ptr_in
+		n := len_in
+		if n == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		r0 = 0
+		idx = 0
+		while idx <u n do
+			t0:32 = mem8[p + idx]
+			if t0 <u '0' then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			if t0 >u '9' then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			t0 -= '0'
+			t1 := r0
+			t1 <<= 3
+			r0 <<= 1
+			r0 += t1
+			r0 += t0
+			movi @t1, 65535
+			if r0 >u t1 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			idx += 1
+		end
+		r1 = 1
+		ret
+	end
+
+align 4
+semver_caret_matches:
+	do
+		let mmaj @ abi.arg0, mmin @ abi.arg1, mpat @ abi.arg2
+		let rmaj @ abi.arg3, rmin @ abi.arg4, rpat @ abi.arg5
+		let r0 @ abi.ret0, t0 @ abi.t0
+		t0 := mmaj
+		if rmaj >u 0 then
+			if t0 ~= rmaj then
+				r0 = 0
+				ret
+			end
+			if mmin >u rmin then
+				r0 = 1
+				ret
+			end
+			if mmin == rmin then
+				if mpat >=u rpat then
+					r0 = 1
+					ret
+				end
+			end
+			r0 = 0
+			ret
+		end
+		if rmin >u 0 then
+			if t0 ~= 0 then
+				r0 = 0
+				ret
+			end
+			if mmin == rmin then
+				if mpat >=u rpat then
+					r0 = 1
+					ret
+				end
+			end
+			r0 = 0
+			ret
+		end
+		if t0 == 0 then
+			if mmin == 0 then
+				if mpat == rpat then
+					r0 = 1
+					ret
+				end
+			end
+		end
+		r0 = 0
+		ret
+	end
+
+align 4
+buf_append_cstr:
+	do
+		let buf_in @ abi.arg0, pos_in @ abi.arg1, cap @ abi.arg2, src @ abi.arg3
+		let buf @ abi.arg4, t0 @ abi.t0, r0 @ abi.ret0
+		buf := buf_in
+		r0 := pos_in
+		repeat
+			t0:32 = mem8[src]
+			if t0:32 == 0 then
+				break
+			end
+			if r0 >=u cap then
+				break
+			end
+			mem8[buf + r0] = t0
+			r0 += 1
+			src += 1
+		until t0:32 == 0
+		t0 = 0
+		mem8[buf + r0] = t0
+		ret
+	end
+
+align 4
+buf_append_u64:
+	do
+		let buf_in @ abi.arg0, pos_in @ abi.arg1, cap @ abi.arg2, val @ abi.arg3
+		let buf @ abi.arg4, started @ abi.arg5, dig @ abi.t0, p10 @ abi.t1
+		let r0 @ abi.ret0
+		buf := buf_in
+		r0 := pos_in
+		started = 0
+		movi @p10, 10000
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		p10 = 1000
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+		end
+		if started ~= 0 then
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		p10 = 100
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+		end
+		if started ~= 0 then
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		p10 = 10
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+		end
+		if started ~= 0 then
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		if r0 <u cap then
+			val += '0'
+			mem8[buf + r0] = val
+			r0 += 1
+		end
+		dig = 0
+		mem8[buf + r0] = dig
+		ret
+	end
+
+align 4
+format_semver_err:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let s_buf @ abi.s0, s_rel @ abi.s1, s_mod @ abi.s2, s_req @ abi.s3, s_pos @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_buf = a0
+			s_rel = a1
+			s_mod = a2
+			s_req = a3
+			s_pos = 0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			addr.near @a3, .sv_pfx
+			invoke buf_append_cstr
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			a3 = s_rel
+			invoke buf_append_cstr
+			s_pos = r0
+
+			t0 = mem64[s_mod + MOD_FLAGS]
+			t0 &= MODF_HAS_VER
+			if t0 == 0 then
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_nover
+				invoke buf_append_cstr
+				s_pos = r0
+			else
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_ver
+				invoke buf_append_cstr
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				a3 = mem64[s_mod + MOD_FLAGS]
+				a3 >>= 16
+				a3 &= 0xffff
+				invoke buf_append_u64
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_dot
+				invoke buf_append_cstr
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				a3 = mem64[s_mod + MOD_FLAGS]
+				a3 >>= 32
+				a3 &= 0xffff
+				invoke buf_append_u64
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_dot
+				invoke buf_append_cstr
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				a3 = mem64[s_mod + MOD_FLAGS]
+				a3 >>= 48
+				a3 &= 0xffff
+				invoke buf_append_u64
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_unsat
+				invoke buf_append_cstr
+				s_pos = r0
+			end
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			a3 = mem64[s_req]
+			invoke buf_append_u64
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			addr.near @a3, .sv_dot
+			invoke buf_append_cstr
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			a3 = mem64[s_req + 8]
+			invoke buf_append_u64
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			addr.near @a3, .sv_dot
+			invoke buf_append_cstr
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			a3 = mem64[s_req + 16]
+			invoke buf_append_u64
+		end
+		ret
+	end
+.sv_pfx:   byte "module '", 0
+.sv_nover: byte "' declares no 'module_version', but import requires ^", 0
+.sv_ver:   byte "' version ", 0
+.sv_unsat: byte " does not satisfy required ^", 0
+.sv_dot:   byte ".", 0

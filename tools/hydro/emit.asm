@@ -5741,6 +5741,26 @@ import_decl:
                 a0 = mem64[r0 + defs.AstNode.ptr]
                 invoke sys.out_bytes
             end
+            s_ptr = mem64[s_np + defs.AstNode.val]
+            if s_ptr ~= 0 then
+                addr.near @a0, s_import_req
+                invoke sys.out_cstr
+                a0 := s_ptr
+                a0 >>= 32
+                a0 &= 0xffff
+                invoke sys.out_u64
+                a0 = '.'
+                invoke sys.out_ch
+                a0 := s_ptr
+                a0 >>= 16
+                a0 &= 0xffff
+                invoke sys.out_u64
+                a0 = '.'
+                invoke sys.out_ch
+                a0 := s_ptr
+                a0 &= 0xffff
+                invoke sys.out_u64
+            end
             invoke sys.out_nl
         end
         ret
@@ -6549,6 +6569,26 @@ top_list:
                 if kind == defs.NK_IMPORT_DECL then
                     a0 := s_cur
                     invoke import_decl
+                elseif kind == defs.NK_MOD_VERSION then
+                    s_sym = mem64[s_np + defs.AstNode.val]
+                    addr.near @a0, s_mod_ver_pfx
+                    invoke sys.out_cstr
+                    a0 := s_sym
+                    a0 >>= 32
+                    a0 &= 0xffff
+                    invoke sys.out_u64
+                    addr.near @a0, s_comma_sp
+                    invoke sys.out_cstr
+                    a0 := s_sym
+                    a0 >>= 16
+                    a0 &= 0xffff
+                    invoke sys.out_u64
+                    addr.near @a0, s_comma_sp
+                    invoke sys.out_cstr
+                    a0 := s_sym
+                    a0 &= 0xffff
+                    invoke sys.out_u64
+                    invoke sys.out_nl
                 elseif kind == defs.NK_EMIT_DECL then
                     a0 := s_cur
                     invoke shader_emit_decl
@@ -6675,6 +6715,8 @@ s_hty_f64:        byte "f64", 0
 s_struct_pfx:     byte "struct ", 0
 s_import_pfx:     byte "import \"", 0
 s_import_as:      byte "\" as ", 0
+s_import_req:     byte " require ^", 0
+s_mod_ver_pfx:    byte "module_version ", 0
 s_hydro_ext:      byte ".hydro", 0
 s_asm_ext:        byte ".asm", 0
 s_emit_pfx:       byte "emit ", 0

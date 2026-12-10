@@ -16,10 +16,14 @@ SYS_MUNMAP     = lsys.SYS_MUNMAP
 SYS_GETCWD     = lsys.SYS_GETCWD
 SYS_READLINKAT = lsys.SYS_READLINKAT
 SYS_FACCESSAT  = lsys.SYS_FACCESSAT
+SYS_GETDENTS64 = lsys.SYS_GETDENTS64
 
-AT_FDCWD        = lsys.AT_FDCWD
-O_RDONLY        = lsys.O_RDONLY
-O_WRCREAT       = lsys.O_WRCREAT
+AT_FDCWD         = lsys.AT_FDCWD
+O_RDONLY         = lsys.O_RDONLY
+O_DIRECTORY      = lsys.O_DIRECTORY
+DIRENT_DTYPE_OFF = 18
+DIRENT_NAME_OFF  = 19
+O_WRCREAT        = lsys.O_WRCREAT
 PROT_RW         = 3
 MAP_PRIV_ANON   = 0x22
 ARENA_SLAB_INIT = 4 * 1024 * 1024
@@ -69,6 +73,8 @@ ST_INTERN_TBL      = State.intern_tbl
 ST_LEX_SCRATCH     = State.lex_scratch
 ST_LEX_SCRATCH_CAP = State.lex_scratch_cap
 ST_SIZE            = State.SIZE
+MOD_FLAGS          = 48
+MODF_HAS_VER       = 2
 
 align 4
 host_main:

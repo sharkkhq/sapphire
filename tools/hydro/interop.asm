@@ -267,6 +267,51 @@ contract load_hydro_import
 	stack_net 0
 end
 
+contract scan_asm_mod_ver
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
+contract semver_caret_matches
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract buf_app_cstr
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.arg4, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract buf_app_slice
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract buf_app_u16
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract format_ver_err
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
 // ---- String Constants ----
 
 s_hydro_pfx:      byte "hydro:", 0
@@ -289,6 +334,7 @@ s_while_kw:       byte "while", 0
 s_match_kw:       byte "match", 0
 s_enum_kw:        byte "enum", 0
 s_import_kw:      byte "import", 0
+s_mod_ver_kw:     byte "module_version", 0
 s_include_kw:     byte "include", 0
 s_once_kw:        byte "once", 0
 s_as_kw:          byte "as", 0
@@ -321,6 +367,11 @@ m_dup_import_sym: byte "duplicate imported function in module", 0
 m_bad_sig:        byte "malformed '// hydro: function' signature", 0
 m_sig_too_many:   byte "imported function exceeds maximum of 6 parameters", 0
 m_sig_unk_type:   byte "unknown type in '// hydro: function' signature", 0
+s_sv_pfx:         byte "module '", 0
+s_sv_nover:       byte "' declares no 'module_version', but import requires ^", 0
+s_sv_ver:         byte "' version ", 0
+s_sv_unsat:       byte " does not satisfy required ^", 0
+s_sv_dot:         byte ".", 0
 
 align 4
 
@@ -539,7 +590,7 @@ normalize_path:
 // ---- Module Cache Lookup & Deterministic Path Resolution ----
 
 // lookup_mod_cache(rpath: arg0, rlen: arg1) -> entry_ptr: ret0 (0 if not cached)
-// Entry layout (32B): [0]=path_ptr, [8]=path_len, [16]=mod_sym, [24]=in_prog
+// Entry layout (64B): [0]=path_ptr, [8]=path_len, [16]=mod_sym, [24]=in_prog, [32]=packed_ver
 align 4
 lookup_mod_cache:
 	do
@@ -555,7 +606,7 @@ lookup_mod_cache:
 				goto .ret
 			end
 			t0 = mem64[state + defs.State.mod_cache_cnt]
-			t0 <<= 5
+			t0 <<= 6
 			s_end := s_cur
 			s_end += t0
 			while s_cur <u s_end do
@@ -568,7 +619,7 @@ lookup_mod_cache:
 					r0 := s_cur
 					goto .ret
 				end
-				s_cur += 32
+				s_cur += 64
 			end
 			r0 = 0
 		.ret:
@@ -5401,11 +5452,13 @@ load_hydro_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_buf @ abi.s0, s_len @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_ent @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sub_head: u64, cidx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sub_head: u64, cidx: u64, sub_ver: u64), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
 			s_line := a3
+			t0 = 0
+			mem64[stack + frame.sub_ver] = t0
 
 			t0 = mem64[state + defs.State.import_depth]
 			if t0 >=u defs.MAX_IMPORT_DEPTH then
@@ -5459,10 +5512,10 @@ load_hydro_import:
 			s_buf := r0
 			s_len := r1
 
-			// Ensure mod_cache table is allocated (entry = 32 bytes: path_ptr, path_len, mod_sym, in_prog)
+			// Ensure mod_cache table is allocated (entry = 64 bytes: path_ptr, path_len, mod_sym, in_prog, packed_ver)
 			t0 = mem64[state + defs.State.mod_cache]
 			if t0 == 0 then
-				movi @a0, MOD_CACHE_INIT * 32
+				movi @a0, MOD_CACHE_INIT * 64
 				invoke sys.alloc
 				mem64[state + defs.State.mod_cache] = r0
 				movi @t0, MOD_CACHE_INIT
@@ -5476,12 +5529,12 @@ load_hydro_import:
 				t0 <<= 1
 				mem64[state + defs.State.mod_cache_cap] = t0
 				a0 := t0
-				a0 <<= 5
+				a0 <<= 6
 				invoke sys.alloc
 				s_ent := r0
 				a0 = mem64[state + defs.State.mod_cache]
 				a1 = mem64[state + defs.State.mod_cache_cnt]
-				a1 <<= 5
+				a1 <<= 6
 				a2 = 0
 				while a2 <u a1 do
 					t0 = mem64[a0 + a2]
@@ -5494,7 +5547,7 @@ load_hydro_import:
 			// Register new in-progress cache entry (store 1-based index, NEVER raw pointer across recursion!)
 			t1 = mem64[state + defs.State.mod_cache_cnt]
 			t0 := t1
-			t0 <<= 5
+			t0 <<= 6
 			a0 = mem64[state + defs.State.mod_cache]
 			t0 += a0
 			a0 = mem64[stack + frame.rpath]
@@ -5504,6 +5557,8 @@ load_hydro_import:
 			mem64[t0 + 16] = s_mod
 			a0 = 1
 			mem64[t0 + 24] = a0
+			a0 = 0
+			mem64[t0 + 32] = a0
 			t1 += 1
 			mem64[state + defs.State.mod_cache_cnt] = t1
 			mem64[stack + frame.cidx] = t1
@@ -5564,6 +5619,8 @@ load_hydro_import:
 				if r0 ~= 0 then
 					a0 := r0
 					invoke parser.node_ptr
+					t1 = mem64[r0 + defs.AstNode.val]
+					mem64[stack + frame.sub_ver] = t1
 					t0:32 = mem32[r0 + defs.AstNode.a]
 					mem64[stack + frame.sub_head] = t0
 					a0 := t0
@@ -5585,11 +5642,13 @@ load_hydro_import:
 			t1 = mem64[stack + frame.cidx]
 			if t1 ~= 0 then
 				t1 -= 1
-				t1 <<= 5
+				t1 <<= 6
 				t0 = mem64[state + defs.State.mod_cache]
 				t0 += t1
 				a0 = 0
 				mem64[t0 + 24] = a0
+				a0 = mem64[stack + frame.sub_ver]
+				mem64[t0 + 32] = a0
 			end
 			t0 = mem64[state + defs.State.import_depth]
 			t0 -= 1
@@ -5763,7 +5822,7 @@ load_asm_import:
 			// Ensure unified mod_cache is allocated
 			t0 = mem64[state + defs.State.mod_cache]
 			if t0 == 0 then
-				movi @a0, MOD_CACHE_INIT * 32
+				movi @a0, MOD_CACHE_INIT * 64
 				invoke sys.alloc
 				mem64[state + defs.State.mod_cache] = r0
 				movi @t0, MOD_CACHE_INIT
@@ -5777,12 +5836,12 @@ load_asm_import:
 				t0 <<= 1
 				mem64[state + defs.State.mod_cache_cap] = t0
 				a0 := t0
-				a0 <<= 5
+				a0 <<= 6
 				invoke sys.alloc
 				s_lstart := r0
 				a0 = mem64[state + defs.State.mod_cache]
 				a1 = mem64[state + defs.State.mod_cache_cnt]
-				a1 <<= 5
+				a1 <<= 6
 				a2 = 0
 				while a2 <u a1 do
 					t0 = mem64[a0 + a2]
@@ -5795,7 +5854,7 @@ load_asm_import:
 			// Register in-progress cache entry (store 1-based cidx!)
 			t1 = mem64[state + defs.State.mod_cache_cnt]
 			t0 := t1
-			t0 <<= 5
+			t0 <<= 6
 			a0 = mem64[state + defs.State.mod_cache]
 			t0 += a0
 			a0 = mem64[stack + frame.rpath]
@@ -5805,6 +5864,8 @@ load_asm_import:
 			mem64[t0 + 16] = s_mod
 			a0 = 1
 			mem64[t0 + 24] = a0
+			a0 = 0
+			mem64[t0 + 32] = a0
 			t1 += 1
 			mem64[state + defs.State.mod_cache_cnt] = t1
 			mem64[stack + frame.cidx] = t1
@@ -5861,15 +5922,21 @@ load_asm_import:
 			a2 := s_mod
 			invoke scan_contract_clobbers
 
+			a0 = mem64[stack + frame.buf_start]
+			a1 := s_end
+			invoke scan_asm_mod_ver
+			s_lstart := r0
+
 			// Restore src_path, import_depth, and mark cache entry ready (re-indexed by cidx!)
 			t1 = mem64[stack + frame.cidx]
 			if t1 ~= 0 then
 				t1 -= 1
-				t1 <<= 5
+				t1 <<= 6
 				t0 = mem64[state + defs.State.mod_cache]
 				t0 += t1
 				a0 = 0
 				mem64[t0 + 24] = a0
+				mem64[t0 + 32] = s_lstart
 			end
 			t0 = mem64[state + defs.State.import_depth]
 			t0 -= 1
@@ -5882,19 +5949,487 @@ load_asm_import:
 		ret
 	end
 
+// ---- SemVer Module Version Scanning & Caret Validation ----
+
+// scan_asm_mod_ver(buf_start: arg0, buf_end: arg1) -> packed_ver: ret0 (0 if absent)
+align 4
+scan_asm_mod_ver:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_end @ abi.s1, s_lend @ abi.s2, s_acc @ abi.s3, s_pi @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ds: u64), align 16
+			s_cur := a0
+			s_end := a1
+			.samv_line:
+			if s_cur >=u s_end then
+				r0 = 0
+				goto .samv_ret
+			end
+			s_lend := s_cur
+			while s_lend <u s_end do
+				t0 = mem8[s_lend]
+				if t0 == 10 then
+					break
+				end
+				s_lend += 1
+			end
+			// Skip leading spaces/tabs
+			while s_cur <u s_lend do
+				t0 = mem8[s_cur]
+				if t0 ~= ' ' then
+					if t0 ~= 9 then
+						break
+					end
+				end
+				s_cur += 1
+			end
+			t0 := s_lend
+			t0 -= s_cur
+			if t0 >=u 15 then
+				addr.near @a1, s_mod_ver_kw
+				t1 = 0
+				while t1 <u 14 do
+					t0 = mem8[s_cur + t1]
+					if t0 >=u 'A' then
+						if t0 <=u 'Z' then
+							t0 += 32
+						end
+					end
+					r0 = mem8[a1 + t1]
+					if t0 ~= r0 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == 14 then
+					t0 = mem8[s_cur + 14]
+					if t0 == ' ' then
+						goto .samv_parse
+					end
+					if t0 == 9 then
+						.samv_parse:
+						s_cur += 15
+						s_acc = 1
+						s_acc <<= 48
+						s_pi = 0
+						while s_pi <u 3 do
+							while s_cur <u s_lend do
+								t0 = mem8[s_cur]
+								if t0 ~= ' ' then
+									if t0 ~= 9 then
+										break
+									end
+								end
+								s_cur += 1
+							end
+							if s_pi >u 0 then
+								if s_cur >=u s_lend then
+									goto .samv_next
+								end
+								t0 = mem8[s_cur]
+								if t0 ~= ',' then
+									goto .samv_next
+								end
+								s_cur += 1
+								while s_cur <u s_lend do
+									t0 = mem8[s_cur]
+									if t0 ~= ' ' then
+										if t0 ~= 9 then
+											break
+										end
+									end
+									s_cur += 1
+								end
+							end
+							mem64[stack + frame.ds] = s_cur
+							while s_cur <u s_lend do
+								t0 = mem8[s_cur]
+								if t0 <u '0' then
+									break
+								end
+								if t0 >u '9' then
+									break
+								end
+								s_cur += 1
+							end
+							a0 = mem64[stack + frame.ds]
+							a1 := s_cur
+							a1 -= a0
+							invoke parser.parse_u16_dec
+							if r1 == 0 then
+								goto .samv_next
+							end
+							if s_pi == 0 then
+								r0 <<= 32
+							elseif s_pi == 1 then
+								r0 <<= 16
+							end
+							s_acc |= r0
+							s_pi += 1
+						end
+						r0 := s_acc
+						goto .samv_ret
+					end
+				end
+			end
+			.samv_next:
+			s_cur := s_lend
+			if s_cur <u s_end then
+				s_cur += 1
+			end
+			goto .samv_line
+			.samv_ret:
+		end
+		ret
+	end
+
+// semver_caret_matches(mod_ver: arg0, req_ver: arg1) -> ok: ret0 (1/0)
+align 4
+semver_caret_matches:
+	do
+		let mv @ abi.arg0, rv @ abi.arg1
+		let mmaj @ abi.arg2, mmin @ abi.arg3, mpat @ abi.arg4
+		let rmaj @ abi.arg5, rmin @ abi.t0, rpat @ abi.t1
+		let r0 @ abi.ret0
+		mmaj := mv
+		mmaj >>= 32
+		mmaj &= 0xffff
+		mmin := mv
+		mmin >>= 16
+		mmin &= 0xffff
+		mpat := mv
+		mpat &= 0xffff
+		rmaj := rv
+		rmaj >>= 32
+		rmaj &= 0xffff
+		rmin := rv
+		rmin >>= 16
+		rmin &= 0xffff
+		rpat := rv
+		rpat &= 0xffff
+		if rmaj >u 0 then
+			if mmaj ~= rmaj then
+				r0 = 0
+				ret
+			end
+			if mmin >u rmin then
+				r0 = 1
+				ret
+			end
+			if mmin == rmin then
+				if mpat >=u rpat then
+					r0 = 1
+					ret
+				end
+			end
+			r0 = 0
+			ret
+		end
+		if rmin >u 0 then
+			if mmaj ~= 0 then
+				r0 = 0
+				ret
+			end
+			if mmin == rmin then
+				if mpat >=u rpat then
+					r0 = 1
+					ret
+				end
+			end
+			r0 = 0
+			ret
+		end
+		if mmaj == 0 then
+			if mmin == 0 then
+				if mpat == rpat then
+					r0 = 1
+					ret
+				end
+			end
+		end
+		r0 = 0
+		ret
+	end
+
+// buf_app_cstr(buf: arg0, pos: arg1, cap: arg2, cstr: arg3) -> new_pos: ret0
+align 4
+buf_app_cstr:
+	do
+		let buf_in @ abi.arg0, pos_in @ abi.arg1, cap @ abi.arg2, src @ abi.arg3
+		let buf @ abi.arg4, t0 @ abi.t0, r0 @ abi.ret0
+		buf := buf_in
+		r0 := pos_in
+		repeat
+			t0:32 = mem8[src]
+			if t0:32 == 0 then
+				break
+			end
+			if r0 >=u cap then
+				break
+			end
+			mem8[buf + r0] = t0
+			r0 += 1
+			src += 1
+		until t0:32 == 0
+		t0 = 0
+		mem8[buf + r0] = t0
+		ret
+	end
+
+// buf_app_slice(buf: arg0, pos: arg1, cap: arg2, ptr: arg3, len: arg4) -> new_pos: ret0
+align 4
+buf_app_slice:
+	do
+		let buf_in @ abi.arg0, pos_in @ abi.arg1, cap @ abi.arg2, ptr @ abi.arg3, len @ abi.arg4
+		let buf @ abi.arg5, idx @ abi.t0, bval @ abi.t1, r0 @ abi.ret0
+		buf := buf_in
+		r0 := pos_in
+		idx = 0
+		while idx <u len do
+			if r0 >=u cap then
+				break
+			end
+			bval:32 = mem8[ptr + idx]
+			mem8[buf + r0] = bval
+			r0 += 1
+			idx += 1
+		end
+		bval = 0
+		mem8[buf + r0] = bval
+		ret
+	end
+
+// buf_app_u16(buf: arg0, pos: arg1, cap: arg2, val: arg3) -> new_pos: ret0
+align 4
+buf_app_u16:
+	do
+		let buf_in @ abi.arg0, pos_in @ abi.arg1, cap @ abi.arg2, val @ abi.arg3
+		let buf @ abi.arg4, started @ abi.arg5, dig @ abi.t0, p10 @ abi.t1
+		let r0 @ abi.ret0
+		buf := buf_in
+		r0 := pos_in
+		started = 0
+		movi @p10, 10000
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		p10 = 1000
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+		end
+		if started ~= 0 then
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		p10 = 100
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+		end
+		if started ~= 0 then
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		p10 = 10
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+		end
+		if started ~= 0 then
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		if r0 <u cap then
+			val += '0'
+			mem8[buf + r0] = val
+			r0 += 1
+		end
+		dig = 0
+		mem8[buf + r0] = dig
+		ret
+	end
+
+// format_ver_err(buf_384: arg0, path_ptr: arg1, path_len: arg2, mod_ver: arg3, req_ver: arg4)
+align 4
+format_ver_err:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let s_buf @ abi.s0, s_pp @ abi.s1, s_pl @ abi.s2, s_mv @ abi.s3, s_rv @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pos: u64), align 16
+			s_buf := a0
+			s_pp := a1
+			s_pl := a2
+			s_mv := a3
+			s_rv := a4
+
+			a0 := s_buf
+			a1 = 0
+			a2 = 380
+			addr.near @a3, s_sv_pfx
+			invoke buf_app_cstr
+			mem64[stack + frame.pos] = r0
+
+			a0 := s_buf
+			a1 = mem64[stack + frame.pos]
+			a2 = 380
+			a3 := s_pp
+			a4 := s_pl
+			invoke buf_app_slice
+			mem64[stack + frame.pos] = r0
+
+			if s_mv == 0 then
+				a0 := s_buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 380
+				addr.near @a3, s_sv_nover
+				invoke buf_app_cstr
+				mem64[stack + frame.pos] = r0
+			else
+				a0 := s_buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 380
+				addr.near @a3, s_sv_ver
+				invoke buf_app_cstr
+				mem64[stack + frame.pos] = r0
+
+				a0 := s_buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 380
+				a3 := s_mv
+				a3 >>= 32
+				a3 &= 0xffff
+				invoke buf_app_u16
+				mem64[stack + frame.pos] = r0
+
+				a0 := s_buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 380
+				addr.near @a3, s_sv_dot
+				invoke buf_app_cstr
+				mem64[stack + frame.pos] = r0
+
+				a0 := s_buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 380
+				a3 := s_mv
+				a3 >>= 16
+				a3 &= 0xffff
+				invoke buf_app_u16
+				mem64[stack + frame.pos] = r0
+
+				a0 := s_buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 380
+				addr.near @a3, s_sv_dot
+				invoke buf_app_cstr
+				mem64[stack + frame.pos] = r0
+
+				a0 := s_buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 380
+				a3 := s_mv
+				a3 &= 0xffff
+				invoke buf_app_u16
+				mem64[stack + frame.pos] = r0
+
+				a0 := s_buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 380
+				addr.near @a3, s_sv_unsat
+				invoke buf_app_cstr
+				mem64[stack + frame.pos] = r0
+			end
+
+			a0 := s_buf
+			a1 = mem64[stack + frame.pos]
+			a2 = 380
+			a3 := s_rv
+			a3 >>= 32
+			a3 &= 0xffff
+			invoke buf_app_u16
+			mem64[stack + frame.pos] = r0
+
+			a0 := s_buf
+			a1 = mem64[stack + frame.pos]
+			a2 = 380
+			addr.near @a3, s_sv_dot
+			invoke buf_app_cstr
+			mem64[stack + frame.pos] = r0
+
+			a0 := s_buf
+			a1 = mem64[stack + frame.pos]
+			a2 = 380
+			a3 := s_rv
+			a3 >>= 16
+			a3 &= 0xffff
+			invoke buf_app_u16
+			mem64[stack + frame.pos] = r0
+
+			a0 := s_buf
+			a1 = mem64[stack + frame.pos]
+			a2 = 380
+			addr.near @a3, s_sv_dot
+			invoke buf_app_cstr
+			mem64[stack + frame.pos] = r0
+
+			a0 := s_buf
+			a1 = mem64[stack + frame.pos]
+			a2 = 380
+			a3 := s_rv
+			a3 &= 0xffff
+			invoke buf_app_u16
+		end
+		ret
+	end
+
 // ---- Exported Entry Point ----
 
 // load_import(import_node_id: arg0, mod_sym_id: arg1)
 load_import:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0
-		let s_mod @ abi.s0, s_line @ abi.s1, s_rpath @ abi.s2, s_rlen @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(path_ptr: u64, path_len: u64), align 16
+		let s_mod @ abi.s0, s_line @ abi.s1, s_rpath @ abi.s2, s_rlen @ abi.s3, s_req @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path_ptr: u64, path_len: u64, mod_ver: u64, err_buf: u8[384]), align 16
 			s_mod := a1
 			invoke parser.node_ptr
 			s_line:32 = mem32[r0 + defs.AstNode.line]
+			s_req = mem64[r0 + defs.AstNode.val]
 			a1 = mem64[r0 + defs.AstNode.len]
 			a0 = mem64[r0 + defs.AstNode.ptr]
 			mem64[stack + frame.path_ptr] = a0
@@ -5929,8 +6464,9 @@ load_import:
 						a0 := s_line
 						addr.near @a1, m_import_open
 						invoke sys.diag_err
+						goto .ret
 					end
-					goto .ret
+					goto .chk_ver
 				end
 			end
 
@@ -5944,6 +6480,37 @@ load_import:
 				a0 := s_line
 				addr.near @a1, m_import_open
 				invoke sys.diag_err
+				goto .ret
+			end
+
+		.chk_ver:
+			if s_req ~= 0 then
+				a0 := s_rpath
+				a1 := s_rlen
+				invoke lookup_mod_cache
+				t0 = 0
+				if r0 ~= 0 then
+					t0 = mem64[r0 + 32]
+				end
+				mem64[stack + frame.mod_ver] = t0
+				if t0 == 0 then
+					goto .ver_err
+				end
+				a0 := t0
+				a1 := s_req
+				invoke semver_caret_matches
+				if r0 == 0 then
+				.ver_err:
+					addr_stack @a0, frame.err_buf
+					a1 = mem64[stack + frame.path_ptr]
+					a2 = mem64[stack + frame.path_len]
+					a3 = mem64[stack + frame.mod_ver]
+					a4 := s_req
+					invoke format_ver_err
+					a0 := s_line
+					addr_stack @a1, frame.err_buf
+					invoke sys.diag_err
+				end
 			end
 		.ret:
 		end

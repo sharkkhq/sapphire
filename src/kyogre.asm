@@ -18,6 +18,15 @@ import "std/gpu/adreno/ir3.asm" as gpu_ir3
 import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
 import "std/gpu/apple/msl.asm" as gpu_msl
+import "std/crypto/blake3.asm" as blake3
+
+// ---- Toolchain Version Constants (matches root version.toml) ----
+KYOGRE_VER_MAJOR = 0
+KYOGRE_VER_MINOR = 1
+KYOGRE_VER_PATCH = 0
+STDLIB_VER_MAJOR = 1
+STDLIB_VER_MINOR = 0
+STDLIB_VER_PATCH = 0
 
 // ---- Architecture & Mode Constants ----
 ARCH_X86     = 0
@@ -121,9 +130,13 @@ if_abi darwin_a64
 	SYS_GETPID     = dsys.SYS_GETPID
 	SYS_PROC_INFO  = dsys.SYS_PROC_INFO
 	SYS_FACCESSAT  = dsys.SYS_FACCESSAT
+	SYS_GETDIRENTRIES64 = dsys.SYS_GETDIRENTRIES64
 
 	AT_FDCWD       = dsys.AT_FDCWD
 	O_RDONLY       = dsys.O_RDONLY
+	O_DIRECTORY    = 0x100000
+	DIRENT_DTYPE_OFF = 20
+	DIRENT_NAME_OFF  = 21
 	O_WRCREAT      = dsys.O_WRCREAT
 	PROT_RW        = dsys.PROT_READ | dsys.PROT_WRITE
 	MAP_PRIV_ANON  = dsys.MAP_PRIV_ANON
@@ -141,9 +154,13 @@ else
 	SYS_GETCWD     = lsys.SYS_GETCWD
 	SYS_READLINKAT = lsys.SYS_READLINKAT
 	SYS_FACCESSAT  = lsys.SYS_FACCESSAT
+	SYS_GETDENTS64 = lsys.SYS_GETDENTS64
 
 	AT_FDCWD       = lsys.AT_FDCWD
 	O_RDONLY       = lsys.O_RDONLY
+	O_DIRECTORY    = lsys.O_DIRECTORY
+	DIRENT_DTYPE_OFF = 18
+	DIRENT_NAME_OFF  = 19
 	O_WRCREAT      = lsys.O_WRCREAT     // O_WRONLY | O_CREAT | O_TRUNC
 	PROT_RW        = 3
 	MAP_PRIV_ANON  = 0x22
@@ -847,6 +864,8 @@ EVF_LABEL_DEP = 2
 EVF_UNRES     = 4
 
 // ---- Module Struct ----
+// Module.flags packs MODF_UNIT (bit 0), MODF_HAS_VER (bit 1), and SemVer u16s:
+// bits 16..31 = ver_major, bits 32..47 = ver_minor, bits 48..63 = ver_patch.
 struct Module
 	path:     u64
 	norm:     u64
@@ -868,6 +887,7 @@ MOD_FLAGS    = Module.flags
 MOD_SIZE     = Module.SIZE
 
 MODF_UNIT    = 1
+MODF_HAS_VER = 2
 
 // ---- Per-Module Lexical Alias Entry ----
 struct ModAlias
@@ -1075,6 +1095,19 @@ host_main:
 			t0 = mem64[stack + frame.cfg]
 			in_path = mem64[t0 + cli.CFG_IN]
 			out_path = mem64[t0 + cli.CFG_OUT]
+
+			if verb == cli.VERB_VERSION then
+				a0 = mem64[t0 + cli.CFG_FLAGS]
+				invoke run_version
+				a0 := r0
+				invoke sys.exit
+			end
+			if verb == cli.VERB_STD_MANIFEST then
+				a0 = mem64[t0 + cli.CFG_FLAGS]
+				invoke run_std_manifest
+				a0 := r0
+				invoke sys.exit
+			end
 
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
@@ -1652,6 +1685,1558 @@ finalize_gpu_opt:
 		ret
 	end
 
+// ============================================================================
+// Toolchain Version & Deterministic Stdlib Manifest (`version`, `std-manifest`)
+// ============================================================================
+
+struct ManifestMod
+	fs_path:  u64
+	log_path: u64
+	major:    u64
+	minor:    u64
+	patch:    u64
+	_pad:     u64
+	blake3:   u8[32]
+end
+assert ManifestMod.SIZE == 80
+
+struct ManifestList
+	items: u64
+	count: u64
+	cap:   u64
+end
+assert ManifestList.SIZE == 24
+
+struct OldManMod
+	path:    u64
+	version: u64
+	blake3:  u64
+end
+assert OldManMod.SIZE == 24
+
+contract parse_toml_quoted_key
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract run_version
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract extract_asm_module_version
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract ends_with_asm
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
+	stack_max 48
+	stack_net 0
+end
+
+contract manifest_collect_dir
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract manifest_sort
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract bytes_eq
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract manifest_check_diff
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract run_std_manifest
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+// parse_toml_quoted_key(arg0=buf, arg1=len, arg2=key_cstr) -> ret0=arena_cstr_or_0
+align 4
+parse_toml_quoted_key:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_end @ abi.s1, s_key @ abi.s2, s_klen @ abi.s3, s_vs @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_cur = a0
+			s_end = a0
+			s_end += a1
+			s_key = a2
+			a0 = s_key
+			invoke sys.strlen
+			s_klen = r0
+
+			.ptqk_line:
+			if s_cur >=u s_end then
+				r0 = 0
+				goto .ptqk_ret
+			end
+			// Skip leading spaces/tabs
+			while s_cur <u s_end do
+				t0 = mem8[s_cur]
+				if t0 ~= ' ' then
+					if t0 ~= 9 then
+						break
+					end
+				end
+				s_cur += 1
+			end
+			// Check key prefix
+			t0 = s_end
+			t0 -= s_cur
+			if t0 >=u s_klen then
+				t1 = 0
+				while t1 <u s_klen do
+					a0 = mem8[s_cur + t1]
+					a1 = mem8[s_key + t1]
+					if a0 ~= a1 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == s_klen then
+					s_vs = s_cur
+					s_vs += s_klen
+					while s_vs <u s_end do
+						t0 = mem8[s_vs]
+						if t0 ~= ' ' then
+							if t0 ~= 9 then
+								break
+							end
+						end
+						s_vs += 1
+					end
+					if s_vs <u s_end then
+						t0 = mem8[s_vs]
+						if t0 == '=' then
+							s_vs += 1
+							while s_vs <u s_end do
+								t0 = mem8[s_vs]
+								if t0 ~= ' ' then
+									if t0 ~= 9 then
+										break
+									end
+								end
+								s_vs += 1
+							end
+							if s_vs <u s_end then
+								t0 = mem8[s_vs]
+								if t0 == '"' then
+									s_vs += 1
+									a0 = s_vs
+									while a0 <u s_end do
+										t0 = mem8[a0]
+										if t0 == '"' then
+											a1 = a0
+											a1 -= s_vs
+											a0 = s_vs
+											invoke sys.strndup
+											goto .ptqk_ret
+										end
+										if t0 == 10 then
+											break
+										end
+										a0 += 1
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			// Advance to next line
+			while s_cur <u s_end do
+				t0 = mem8[s_cur]
+				s_cur += 1
+				if t0 == 10 then
+					break
+				end
+			end
+			goto .ptqk_line
+			.ptqk_ret:
+		end
+		ret
+	end
+
+// run_version(arg0=cfg_flags) -> ret0=0
+align 4
+run_version:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let s_flgs @ abi.s0, s_has_h @ abi.s1, s_sver @ abi.s2, s_smerk @ abi.s3, s_tmp @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dig: u8[32]), align 16
+			s_flgs = a0
+			s_has_h = 0
+			s_sver = 0
+			s_smerk = 0
+
+			invoke toml.discover_std
+
+			// Compute BLAKE3-256 of executing binary
+			invoke sys.readlink_exe
+			if r0 ~= 0 then
+				a0 := r0
+				invoke sys.read_file
+				if r0 ~= 0 then
+					a0 := r0
+					a1 := r1
+					addr_stack @a2, frame.dig
+					a3 = 32
+					invoke blake3.hash
+					s_has_h = 1
+				end
+			end
+
+			// Optional std/manifest.toml lookup
+			a0 = mem64[state + ST_STD_DIR]
+			if a0 ~= 0 then
+				addr.near @a1, s_manifest_toml_rel
+				invoke sys.path_join
+				a0 := r0
+				invoke sys.read_file
+				if r0 ~= 0 then
+					s_tmp = r0
+					a1 := r1
+					a0 = s_tmp
+					addr.near @a2, s_key_std_ver
+					invoke parse_toml_quoted_key
+					s_sver = r0
+
+					a0 = mem64[state + ST_STD_DIR]
+					addr.near @a1, s_manifest_toml_rel
+					invoke sys.path_join
+					a0 := r0
+					invoke sys.read_file
+					if r0 ~= 0 then
+						a0 := r0
+						a1 := r1
+						addr.near @a2, s_key_std_merkle
+						invoke parse_toml_quoted_key
+						s_smerk = r0
+					end
+				end
+			end
+
+			t0 = 0
+			mem64[state + ST_OUT_LEN] = t0
+
+			t0 = s_flgs
+			t0 &= cli.CFGF_TOML
+			if t0 ~= 0 then
+				addr.near @a0, s_ver_toml_1
+				invoke sys.out_cstr
+				a0 = KYOGRE_VER_MAJOR
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = KYOGRE_VER_MINOR
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = KYOGRE_VER_PATCH
+				invoke sys.out_dec
+				addr.near @a0, s_ver_toml_2
+				invoke sys.out_cstr
+				if s_has_h ~= 0 then
+					addr_stack @a0, frame.dig
+					a1 = 32
+					invoke sys.out_hex_bytes
+				else
+					addr.near @a0, s_unknown
+					invoke sys.out_cstr
+				end
+				addr.near @a0, s_ver_toml_3
+				invoke sys.out_cstr
+				if s_sver ~= 0 then
+					addr.near @a0, s_ver_toml_sv
+					invoke sys.out_cstr
+					a0 = s_sver
+					invoke sys.out_cstr
+					addr.near @a0, s_q_nl
+					invoke sys.out_cstr
+				end
+				if s_smerk ~= 0 then
+					addr.near @a0, s_ver_toml_sm
+					invoke sys.out_cstr
+					a0 = s_smerk
+					invoke sys.out_cstr
+					addr.near @a0, s_q_nl
+					invoke sys.out_cstr
+				end
+			else
+				addr.near @a0, s_ver_hum_1
+				invoke sys.out_cstr
+				a0 = KYOGRE_VER_MAJOR
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = KYOGRE_VER_MINOR
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = KYOGRE_VER_PATCH
+				invoke sys.out_dec
+				addr.near @a0, s_ver_hum_2
+				invoke sys.out_cstr
+				if s_has_h ~= 0 then
+					addr_stack @a0, frame.dig
+					a1 = 32
+					invoke sys.out_hex_bytes
+				else
+					addr.near @a0, s_unknown
+					invoke sys.out_cstr
+				end
+				addr.near @a0, s_ver_hum_3
+				invoke sys.out_cstr
+				if s_sver ~= 0 then
+					addr.near @a0, s_ver_hum_std
+					invoke sys.out_cstr
+					a0 = s_sver
+					invoke sys.out_cstr
+					if s_smerk ~= 0 then
+						addr.near @a0, s_ver_hum_merk
+						invoke sys.out_cstr
+						a0 = s_smerk
+						invoke sys.out_cstr
+						a0 = ')'
+						invoke sys.out_push_byte
+					end
+					a0 = 10
+					invoke sys.out_push_byte
+				end
+			end
+
+			a0 = 1
+			a1 = mem64[state + ST_OUT_BUF]
+			a2 = mem64[state + ST_OUT_LEN]
+			invoke sys.write_fd
+			r0 = 0
+		end
+		ret
+	end
+
+// extract_asm_module_version(arg0=buf, arg1=len, arg2=out_3xu64_ptr) -> ret0=1(ok)/0(missing)/2(invalid_or_dup)
+align 4
+extract_asm_module_version:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_end @ abi.s1, s_out @ abi.s2, s_found @ abi.s3, s_pi @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ds: u64, lend: u64), align 16
+			s_cur = a0
+			s_end = a0
+			s_end += a1
+			s_out = a2
+			s_found = 0
+
+			.eamv_line:
+			if s_cur >=u s_end then
+				r0 = s_found
+				goto .eamv_ret
+			end
+			// Locate end of current line
+			a0 = s_cur
+			while a0 <u s_end do
+				t0 = mem8[a0]
+				if t0 == 10 then
+					break
+				end
+				a0 += 1
+			end
+			mem64[stack + frame.lend] = a0
+
+			// Skip leading spaces/tabs
+			while s_cur <u a0 do
+				t0 = mem8[s_cur]
+				if t0 ~= ' ' then
+					if t0 ~= 9 then
+						break
+					end
+				end
+				s_cur += 1
+			end
+
+			// Match "module_version" (14 bytes) followed by space or tab
+			t0 = a0
+			t0 -= s_cur
+			if t0 >=u 15 then
+				addr.near @a1, s_kw_mod_ver
+				t1 = 0
+				while t1 <u 14 do
+					t0 = mem8[s_cur + t1]
+					// ASCII tolower for case-insensitive directive match
+					if t0 >=u 'A' then
+						if t0 <=u 'Z' then
+							t0 += 32
+						end
+					end
+					r0 = mem8[a1 + t1]
+					if t0 ~= r0 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == 14 then
+					t0 = mem8[s_cur + 14]
+					if t0 == ' ' then
+						goto .eamv_parse
+					end
+					if t0 == 9 then
+						.eamv_parse:
+						if s_found ~= 0 then
+							r0 = 2
+							goto .eamv_ret
+						end
+						s_cur += 15
+						s_pi = 0
+						while s_pi <u 3 do
+							a0 = mem64[stack + frame.lend]
+							while s_cur <u a0 do
+								t0 = mem8[s_cur]
+								if t0 ~= ' ' then
+									if t0 ~= 9 then
+										break
+									end
+								end
+								s_cur += 1
+							end
+							if s_pi >u 0 then
+								if s_cur >=u a0 then
+									r0 = 2
+									goto .eamv_ret
+								end
+								t0 = mem8[s_cur]
+								if t0 ~= ',' then
+									r0 = 2
+									goto .eamv_ret
+								end
+								s_cur += 1
+								while s_cur <u a0 do
+									t0 = mem8[s_cur]
+									if t0 ~= ' ' then
+										if t0 ~= 9 then
+											break
+										end
+									end
+									s_cur += 1
+								end
+							end
+							mem64[stack + frame.ds] = s_cur
+							while s_cur <u a0 do
+								t0 = mem8[s_cur]
+								if t0 <u '0' then
+									break
+								end
+								if t0 >u '9' then
+									break
+								end
+								s_cur += 1
+							end
+							a0 = mem64[stack + frame.ds]
+							a1 = s_cur
+							a1 -= a0
+							invoke sys.parse_u16_dec_slice
+							if r1 == 0 then
+								r0 = 2
+								goto .eamv_ret
+							end
+							mem64[s_out + s_pi * 8] = r0
+							s_pi += 1
+						end
+						// Verify trailing characters on line are whitespace, '\r', or '//' comment
+						a0 = mem64[stack + frame.lend]
+						while s_cur <u a0 do
+							t0 = mem8[s_cur]
+							if t0 == ' ' then
+								s_cur += 1
+								continue
+							end
+							if t0 == 9 then
+								s_cur += 1
+								continue
+							end
+							if t0 == 13 then
+								s_cur += 1
+								continue
+							end
+							if t0 == '/' then
+								t1 = s_cur
+								t1 += 1
+								if t1 <u a0 then
+									t0 = mem8[t1]
+									if t0 == '/' then
+										break
+									end
+								end
+							end
+							r0 = 2
+							goto .eamv_ret
+						end
+						s_found = 1
+					end
+				end
+			end
+
+			s_cur = mem64[stack + frame.lend]
+			if s_cur <u s_end then
+				s_cur += 1
+			end
+			goto .eamv_line
+			.eamv_ret:
+		end
+		ret
+	end
+
+// ends_with_asm(arg0=cstr) -> ret0=1/0
+align 4
+ends_with_asm:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		let s_str @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			s_str = a0
+			invoke sys.strlen
+			if r0 <u 5 then
+				r0 = 0
+				goto .ewa_ret
+			end
+			t0 := r0
+			a0 = s_str
+			a0 += t0
+			a0 -= 4
+			t0 = mem8[a0]
+			if t0 ~= '.' then
+				r0 = 0
+				goto .ewa_ret
+			end
+			t0 = mem8[a0 + 1]
+			if t0 ~= 'a' then
+				r0 = 0
+				goto .ewa_ret
+			end
+			t0 = mem8[a0 + 2]
+			if t0 ~= 's' then
+				r0 = 0
+				goto .ewa_ret
+			end
+			t0 = mem8[a0 + 3]
+			if t0 ~= 'm' then
+				r0 = 0
+				goto .ewa_ret
+			end
+			r0 = 1
+			.ewa_ret:
+		end
+		ret
+	end
+
+// manifest_collect_dir(arg0=fs_dir, arg1=log_prefix, arg2=list_ptr) -> ret0=1(ok)/0(err)
+align 4
+manifest_collect_dir:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_fs @ abi.s0, s_log @ abi.s1, s_list @ abi.s2, s_ents @ abi.s3, s_idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt: u64, c_fs: u64, c_log: u64), align 16
+			s_fs = a0
+			s_log = a1
+			s_list = a2
+			a0 = s_fs
+			invoke sys.list_dir
+			if r0 == 0 then
+				r0 = 0
+				goto .mcd_ret
+			end
+			s_ents = r0
+			mem64[stack + frame.cnt] = r1
+			s_idx = 0
+
+			.mcd_lp:
+			t0 = mem64[stack + frame.cnt]
+			if s_idx >=u t0 then
+				r0 = 1
+				goto .mcd_ret
+			end
+			t1 = s_idx
+			t1 <<= 4
+			a1 = mem64[s_ents + t1]        // name_cstr
+			a0 = s_fs
+			invoke sys.path_join
+			mem64[stack + frame.c_fs] = r0
+
+			t1 = s_idx
+			t1 <<= 4
+			a1 = mem64[s_ents + t1]        // name_cstr
+			a0 = s_log
+			invoke sys.path_join
+			mem64[stack + frame.c_log] = r0
+
+			t1 = s_idx
+			t1 <<= 4
+			t1 += 8
+			t0 = mem64[s_ents + t1]        // is_dir
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.c_fs]
+				a1 = mem64[stack + frame.c_log]
+				a2 = s_list
+				invoke manifest_collect_dir
+				if r0 == 0 then
+					goto .mcd_ret
+				end
+			else
+				t1 = s_idx
+				t1 <<= 4
+				a0 = mem64[s_ents + t1]
+				invoke ends_with_asm
+				if r0 ~= 0 then
+					// Append to ManifestList
+					t0 = mem64[s_list + ManifestList.count]
+					t1 = mem64[s_list + ManifestList.cap]
+					if t0 >=u t1 then
+						if t1 == 0 then
+							t1 = 64
+						else
+							t1 <<= 1
+						end
+						mem64[s_list + ManifestList.cap] = t1
+						a0 = t1
+						a1 = ManifestMod.SIZE
+						a0 *= a1
+						invoke sys.alloc
+						a1 = mem64[s_list + ManifestList.items]
+						a2 = mem64[s_list + ManifestList.count]
+						t0 = ManifestMod.SIZE
+						a2 *= t0
+						t0 = 0
+						while t0 <u a2 do
+							t1 = mem64[a1 + t0]
+							mem64[r0 + t0] = t1
+							t0 += 8
+						end
+						mem64[s_list + ManifestList.items] = r0
+					end
+					t0 = mem64[s_list + ManifestList.count]
+					t1 = ManifestMod.SIZE
+					a0 = t0
+					a0 *= t1
+					a1 = mem64[s_list + ManifestList.items]
+					a0 += a1
+					t1 = mem64[stack + frame.c_fs]
+					mem64[a0 + ManifestMod.fs_path] = t1
+					t1 = mem64[stack + frame.c_log]
+					mem64[a0 + ManifestMod.log_path] = t1
+					t0 += 1
+					mem64[s_list + ManifestList.count] = t0
+				end
+			end
+			s_idx += 1
+			goto .mcd_lp
+			.mcd_ret:
+		end
+		ret
+	end
+
+// manifest_sort(arg0=items, arg1=count) — canonical ASCII sort by ManifestMod.log_path
+align 4
+manifest_sort:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_arr @ abi.s0, s_cnt @ abi.s1, s_i @ abi.s2, s_j @ abi.s3, s_pa @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_arr = a0
+			s_cnt = a1
+			s_i = 1
+			while s_i <u s_cnt do
+				s_j = s_i
+				while s_j >u 0 do
+					t0 = s_j
+					t0 -= 1
+					t1 = ManifestMod.SIZE
+					t0 *= t1
+					s_pa = s_arr
+					s_pa += t0
+					a0 = mem64[s_pa + ManifestMod.log_path]
+					a1 = mem64[s_pa + ManifestMod.SIZE + ManifestMod.log_path]
+					invoke sys.strcmp
+					if r0 <=s 0 then
+						break
+					end
+					// Swap 10 qwords (80 bytes) between s_pa and s_pa + 80
+					a0 = 0
+					while a0 <u ManifestMod.SIZE do
+						t0 = mem64[s_pa + a0]
+						a1 = a0
+						a1 += ManifestMod.SIZE
+						t1 = mem64[s_pa + a1]
+						mem64[s_pa + a0] = t1
+						mem64[s_pa + a1] = t0
+						a0 += 8
+					end
+					s_j -= 1
+				end
+				s_i += 1
+			end
+		end
+		ret
+	end
+
+// bytes_eq(arg0=a, arg1=alen, arg2=b, arg3=blen) -> ret0=1/0
+align 4
+bytes_eq:
+	do
+		let a @ abi.arg0, alen @ abi.arg1, b @ abi.arg2, blen @ abi.arg3
+		let idx @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		if alen ~= blen then
+			r0 = 0
+			ret
+		end
+		idx = 0
+		while idx <u alen do
+			t0 = mem8[a + idx]
+			t1 = mem8[b + idx]
+			if t0 ~= t1 then
+				r0 = 0
+				ret
+			end
+			idx += 1
+		end
+		r0 = 1
+		ret
+	end
+
+// manifest_check_diff(arg0=old_buf, arg1=old_len, arg2=items, arg3=count)
+// Parses old [[module]] entries and reports added/removed/modified modules to stderr.
+align 4
+manifest_check_diff:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_end @ abi.s1, s_olds @ abi.s2, s_ocnt @ abi.s3, s_ocap @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(items: u64, ncnt: u64, oi: u64, ni: u64, diffs: u64, sv_obuf: u64, sv_olen: u64, sv_new_ver: u64, sv_new_hex: u64), align 16
+			s_cur = a0
+			s_end = a0
+			s_end += a1
+			mem64[stack + frame.items] = a2
+			mem64[stack + frame.ncnt] = a3
+			s_ocnt = 0
+			s_ocap = 64
+			a0 = 64 * OldManMod.SIZE
+			invoke sys.alloc
+			s_olds = r0
+
+			// Parse [[module]] blocks from old_buf
+			.mcdiff_scan:
+			if s_cur >=u s_end then
+				goto .mcdiff_cmp
+			end
+			// Find end of line
+			a0 = s_cur
+			while a0 <u s_end do
+				t0 = mem8[a0]
+				if t0 == 10 then
+					break
+				end
+				a0 += 1
+			end
+			a1 = a0
+			a1 -= s_cur
+			// Check "[[module]]" (10 bytes)
+			if a1 >=u 10 then
+				a2 = s_cur
+				t0 = mem8[a2]
+				if t0 == '[' then
+					t0 = mem8[a2 + 1]
+					if t0 == '[' then
+						// Start new OldManMod
+						if s_ocnt >=u s_ocap then
+							t0 = s_ocap
+							t0 <<= 1
+							s_ocap = t0
+							a0 = t0
+							a1 = OldManMod.SIZE
+							a0 *= a1
+							invoke sys.alloc
+							a1 = s_ocnt
+							t0 = OldManMod.SIZE
+							a1 *= t0
+							t0 = 0
+							while t0 <u a1 do
+								t1 = mem64[s_olds + t0]
+								mem64[r0 + t0] = t1
+								t0 += 8
+							end
+							s_olds = r0
+						end
+						s_ocnt += 1
+						goto .mcdiff_nextline
+					end
+				end
+			end
+			if s_ocnt >u 0 then
+				// Match path = "...", version = "...", blake3 = "..."
+				a2 = s_cur
+				a3 = a0
+				a3 -= s_cur
+				a0 = a2
+				a1 = a3
+				addr.near @a2, s_key_path
+				invoke parse_toml_quoted_key
+				if r0 ~= 0 then
+					t0 = s_ocnt
+					t0 -= 1
+					t1 = OldManMod.SIZE
+					t0 *= t1
+					t0 += s_olds
+					mem64[t0 + OldManMod.path] = r0
+					goto .mcdiff_nextline
+				end
+				// Recompute line len
+				a0 = s_cur
+				while a0 <u s_end do
+					t0 = mem8[a0]
+					if t0 == 10 then
+						break
+					end
+					a0 += 1
+				end
+				a1 = a0
+				a1 -= s_cur
+				a0 = s_cur
+				addr.near @a2, s_key_version
+				invoke parse_toml_quoted_key
+				if r0 ~= 0 then
+					t0 = s_ocnt
+					t0 -= 1
+					t1 = OldManMod.SIZE
+					t0 *= t1
+					t0 += s_olds
+					mem64[t0 + OldManMod.version] = r0
+					goto .mcdiff_nextline
+				end
+				a0 = s_cur
+				while a0 <u s_end do
+					t0 = mem8[a0]
+					if t0 == 10 then
+						break
+					end
+					a0 += 1
+				end
+				a1 = a0
+				a1 -= s_cur
+				a0 = s_cur
+				addr.near @a2, s_key_blake3
+				invoke parse_toml_quoted_key
+				if r0 ~= 0 then
+					t0 = s_ocnt
+					t0 -= 1
+					t1 = OldManMod.SIZE
+					t0 *= t1
+					t0 += s_olds
+					mem64[t0 + OldManMod.blake3] = r0
+				end
+			end
+
+			.mcdiff_nextline:
+			while s_cur <u s_end do
+				t0 = mem8[s_cur]
+				s_cur += 1
+				if t0 == 10 then
+					break
+				end
+			end
+			goto .mcdiff_scan
+
+			.mcdiff_cmp:
+			t0 = 0
+			mem64[stack + frame.oi] = t0
+			mem64[stack + frame.ni] = t0
+			mem64[stack + frame.diffs] = t0
+
+			.mcdiff_merge:
+			t0 = mem64[stack + frame.oi]
+			t1 = mem64[stack + frame.ni]
+			a0 = mem64[stack + frame.ncnt]
+			if t0 >=u s_ocnt then
+				if t1 >=u a0 then
+					goto .mcdiff_fin
+				end
+				// Remaining new entries -> added
+				a1 = ManifestMod.SIZE
+				t1 *= a1
+				a2 = mem64[stack + frame.items]
+				a2 += t1
+				s_cur = mem64[a2 + ManifestMod.log_path]
+				a0 = 2
+				addr.near @a1, s_err_man_added
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = s_cur
+				invoke sys.write_cstr
+				a0 = 2
+				addr.near @a1, msg_mat_nl
+				invoke sys.write_cstr
+				t0 = mem64[stack + frame.diffs]
+				t0 += 1
+				mem64[stack + frame.diffs] = t0
+				t1 = mem64[stack + frame.ni]
+				t1 += 1
+				mem64[stack + frame.ni] = t1
+				goto .mcdiff_merge
+			end
+			if t1 >=u a0 then
+				// Remaining old entries -> removed
+				a1 = OldManMod.SIZE
+				t0 *= a1
+				t0 += s_olds
+				s_cur = mem64[t0 + OldManMod.path]
+				if s_cur ~= 0 then
+					a0 = 2
+					addr.near @a1, s_err_man_removed
+					invoke sys.write_cstr
+					a0 = 2
+					a1 = s_cur
+					invoke sys.write_cstr
+					a0 = 2
+					addr.near @a1, msg_mat_nl
+					invoke sys.write_cstr
+					t0 = mem64[stack + frame.diffs]
+					t0 += 1
+					mem64[stack + frame.diffs] = t0
+				end
+				t0 = mem64[stack + frame.oi]
+				t0 += 1
+				mem64[stack + frame.oi] = t0
+				goto .mcdiff_merge
+			end
+
+			a1 = OldManMod.SIZE
+			t0 *= a1
+			t0 += s_olds
+			s_cur = mem64[t0 + OldManMod.path]
+			a1 = ManifestMod.SIZE
+			t1 *= a1
+			a2 = mem64[stack + frame.items]
+			a2 += t1
+			s_end = mem64[a2 + ManifestMod.log_path]
+			if s_cur == 0 then
+				t0 = mem64[stack + frame.oi]
+				t0 += 1
+				mem64[stack + frame.oi] = t0
+				goto .mcdiff_merge
+			end
+			a0 = s_cur
+			a1 = s_end
+			invoke sys.strcmp
+			if r0 <s 0 then
+				a0 = 2
+				addr.near @a1, s_err_man_removed
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = s_cur
+				invoke sys.write_cstr
+				a0 = 2
+				addr.near @a1, msg_mat_nl
+				invoke sys.write_cstr
+				t0 = mem64[stack + frame.diffs]
+				t0 += 1
+				mem64[stack + frame.diffs] = t0
+				t0 = mem64[stack + frame.oi]
+				t0 += 1
+				mem64[stack + frame.oi] = t0
+			elseif r0 >s 0 then
+				a0 = 2
+				addr.near @a1, s_err_man_added
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = s_end
+				invoke sys.write_cstr
+				a0 = 2
+				addr.near @a1, msg_mat_nl
+				invoke sys.write_cstr
+				t0 = mem64[stack + frame.diffs]
+				t0 += 1
+				mem64[stack + frame.diffs] = t0
+				t1 = mem64[stack + frame.ni]
+				t1 += 1
+				mem64[stack + frame.ni] = t1
+			else
+				// Same path: compare version & blake3 hex
+				t0 = mem64[state + ST_OUT_LEN]
+				mem64[stack + frame.sv_olen] = t0
+				t0 = 0
+				mem64[state + ST_OUT_LEN] = t0
+				t1 = mem64[stack + frame.ni]
+				a1 = ManifestMod.SIZE
+				t1 *= a1
+				a2 = mem64[stack + frame.items]
+				s_cur = a2
+				s_cur += t1
+				a0 = mem64[s_cur + ManifestMod.major]
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = mem64[s_cur + ManifestMod.minor]
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = mem64[s_cur + ManifestMod.patch]
+				invoke sys.out_dec
+				a0 = mem64[state + ST_OUT_BUF]
+				a1 = mem64[state + ST_OUT_LEN]
+				invoke sys.strndup
+				mem64[stack + frame.sv_new_ver] = r0
+
+				t0 = 0
+				mem64[state + ST_OUT_LEN] = t0
+				a0 = s_cur
+				a0 += ManifestMod.blake3
+				a1 = 32
+				invoke sys.out_hex_bytes
+				a0 = mem64[state + ST_OUT_BUF]
+				a1 = mem64[state + ST_OUT_LEN]
+				invoke sys.strndup
+				mem64[stack + frame.sv_new_hex] = r0
+
+				t0 = mem64[stack + frame.sv_olen]
+				mem64[state + ST_OUT_LEN] = t0
+
+				t0 = mem64[stack + frame.oi]
+				a1 = OldManMod.SIZE
+				t0 *= a1
+				t0 += s_olds
+				a0 = mem64[t0 + OldManMod.version]
+				if a0 == 0 then
+					goto .mcdiff_mod
+				end
+				a1 = mem64[stack + frame.sv_new_ver]
+				invoke sys.streq
+				if r0 == 0 then
+					goto .mcdiff_mod
+				end
+				t0 = mem64[stack + frame.oi]
+				a1 = OldManMod.SIZE
+				t0 *= a1
+				t0 += s_olds
+				a0 = mem64[t0 + OldManMod.blake3]
+				if a0 == 0 then
+					goto .mcdiff_mod
+				end
+				a1 = mem64[stack + frame.sv_new_hex]
+				invoke sys.streq
+				if r0 == 0 then
+					.mcdiff_mod:
+					a0 = 2
+					addr.near @a1, s_err_man_mod
+					invoke sys.write_cstr
+					a0 = 2
+					a1 = s_end
+					invoke sys.write_cstr
+					a0 = 2
+					addr.near @a1, msg_mat_nl
+					invoke sys.write_cstr
+					t0 = mem64[stack + frame.diffs]
+					t0 += 1
+					mem64[stack + frame.diffs] = t0
+				end
+				t0 = mem64[stack + frame.oi]
+				t0 += 1
+				mem64[stack + frame.oi] = t0
+				t1 = mem64[stack + frame.ni]
+				t1 += 1
+				mem64[stack + frame.ni] = t1
+			end
+			goto .mcdiff_merge
+
+			.mcdiff_fin:
+			t0 = mem64[stack + frame.diffs]
+			if t0 == 0 then
+				a0 = 2
+				addr.near @a1, s_err_man_hdr
+				invoke sys.write_cstr
+			end
+		end
+		ret
+	end
+
+// run_std_manifest(arg0=cfg_flags) -> ret0=0(ok)/1(err)
+align 4
+run_std_manifest:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_flgs @ abi.s0, s_std @ abi.s1, s_idx @ abi.s2, s_cnt @ abi.s3, s_mod @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(list: u8[ManifestList.SIZE], mctx: u8[blake3.Blake3Ctx.SIZE], merkle: u8[32], ver3: u64[3], ver8: u8[8], toml_p: u64, toml_l: u64, str_pool: u64, cur_off: u64, kidx_p: u64, kidx_l: u64), align 16
+			s_flgs = a0
+			invoke toml.discover_std
+			s_std = mem64[state + ST_STD_DIR]
+			if s_std == 0 then
+				a0 = 2
+				addr.near @a1, s_err_no_std
+				invoke sys.write_cstr
+				r0 = 1
+				goto .rsm_ret
+			end
+
+			// Initialize ManifestList
+			t0 = 0
+			mem64[stack + frame.list + ManifestList.items] = t0
+			mem64[stack + frame.list + ManifestList.count] = t0
+			mem64[stack + frame.list + ManifestList.cap] = t0
+
+			a0 = s_std
+			addr.near @a1, s_std_prefix
+			addr_stack @a2, frame.list
+			invoke manifest_collect_dir
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, s_err_walk_std
+				invoke sys.write_cstr
+				r0 = 1
+				goto .rsm_ret
+			end
+
+			s_cnt = mem64[stack + frame.list + ManifestList.count]
+			a0 = mem64[stack + frame.list + ManifestList.items]
+			a1 = s_cnt
+			invoke manifest_sort
+
+			// Hash each module & stream stdlib_merkle
+			addr_stack @a0, frame.mctx
+			invoke blake3.init
+
+			s_idx = 0
+			while s_idx <u s_cnt do
+				t0 = ManifestMod.SIZE
+				t1 = s_idx
+				t1 *= t0
+				s_mod = mem64[stack + frame.list + ManifestList.items]
+				s_mod += t1
+
+				a0 = mem64[s_mod + ManifestMod.fs_path]
+				invoke sys.read_file
+				if r0 == 0 then
+					a0 = 2
+					addr.near @a1, msg_read_err
+					invoke sys.write_cstr
+					r0 = 1
+					goto .rsm_ret
+				end
+				// Save (data, len) in ver3[0..1] temporarily before version extract
+				mem64[stack + frame.toml_p] = r0
+				mem64[stack + frame.toml_l] = r1
+
+				a0 := r0
+				a1 := r1
+				a2 = s_mod
+				a2 += ManifestMod.blake3
+				a3 = 32
+				invoke blake3.hash
+
+				a0 = mem64[stack + frame.toml_p]
+				a1 = mem64[stack + frame.toml_l]
+				addr_stack @a2, frame.ver3
+				invoke extract_asm_module_version
+				if r0 ~= 1 then
+					if r0 == 0 then
+						a0 = 2
+						addr.near @a1, s_err_no_mver
+						invoke sys.write_cstr
+					else
+						a0 = 2
+						addr.near @a1, s_err_bad_mver
+						invoke sys.write_cstr
+					end
+					a0 = 2
+					a1 = mem64[s_mod + ManifestMod.log_path]
+					invoke sys.write_cstr
+					a0 = 2
+					addr.near @a1, msg_mat_nl
+					invoke sys.write_cstr
+					r0 = 1
+					goto .rsm_ret
+				end
+				t0 = mem64[stack + frame.ver3]
+				mem64[s_mod + ManifestMod.major] = t0
+				t0 = mem64[stack + frame.ver3 + 8]
+				mem64[s_mod + ManifestMod.minor] = t0
+				t0 = mem64[stack + frame.ver3 + 16]
+				mem64[s_mod + ManifestMod.patch] = t0
+
+				// Feed merkle: logical_path || 0x00 || major:u16 || minor:u16 || patch:u16 || pre:u16(0) || blake3[32]
+				a0 = mem64[s_mod + ManifestMod.log_path]
+				invoke sys.strlen
+				a2 := r0
+				a2 += 1
+				a1 = mem64[s_mod + ManifestMod.log_path]
+				addr_stack @a0, frame.mctx
+				invoke blake3.update
+
+				addr_stack @a1, frame.ver8
+				t0 = mem64[s_mod + ManifestMod.major]
+				mem16[a1] = t0
+				t0 = mem64[s_mod + ManifestMod.minor]
+				mem16[a1 + 2] = t0
+				t0 = mem64[s_mod + ManifestMod.patch]
+				mem16[a1 + 4] = t0
+				t0 = 0
+				mem16[a1 + 6] = t0
+				addr_stack @a0, frame.mctx
+				a2 = 8
+				invoke blake3.update
+
+				addr_stack @a0, frame.mctx
+				a1 = s_mod
+				a1 += ManifestMod.blake3
+				a2 = 32
+				invoke blake3.update
+
+				s_idx += 1
+			end
+
+			addr_stack @a0, frame.mctx
+			addr_stack @a1, frame.merkle
+			a2 = 32
+			invoke blake3.finish
+
+			// Build deterministic manifest.toml in ST_OUT_BUF
+			t0 = 0
+			mem64[state + ST_OUT_LEN] = t0
+			addr.near @a0, s_man_hdr_1
+			invoke sys.out_cstr
+			a0 = STDLIB_VER_MAJOR
+			invoke sys.out_dec
+			a0 = '.'
+			invoke sys.out_push_byte
+			a0 = STDLIB_VER_MINOR
+			invoke sys.out_dec
+			a0 = '.'
+			invoke sys.out_push_byte
+			a0 = STDLIB_VER_PATCH
+			invoke sys.out_dec
+			addr.near @a0, s_man_hdr_2
+			invoke sys.out_cstr
+			addr_stack @a0, frame.merkle
+			a1 = 32
+			invoke sys.out_hex_bytes
+			addr.near @a0, s_q_nl
+			invoke sys.out_cstr
+
+			s_idx = 0
+			while s_idx <u s_cnt do
+				t0 = ManifestMod.SIZE
+				t1 = s_idx
+				t1 *= t0
+				s_mod = mem64[stack + frame.list + ManifestList.items]
+				s_mod += t1
+
+				addr.near @a0, s_man_mod_1
+				invoke sys.out_cstr
+				a0 = mem64[s_mod + ManifestMod.log_path]
+				invoke sys.out_cstr
+				addr.near @a0, s_man_mod_2
+				invoke sys.out_cstr
+				a0 = mem64[s_mod + ManifestMod.major]
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = mem64[s_mod + ManifestMod.minor]
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = mem64[s_mod + ManifestMod.patch]
+				invoke sys.out_dec
+				addr.near @a0, s_man_mod_3
+				invoke sys.out_cstr
+				a0 = s_mod
+				a0 += ManifestMod.blake3
+				a1 = 32
+				invoke sys.out_hex_bytes
+				addr.near @a0, s_q_nl
+				invoke sys.out_cstr
+
+				s_idx += 1
+			end
+
+			// Snapshot TOML buffer into arena
+			a0 = mem64[state + ST_OUT_BUF]
+			a1 = mem64[state + ST_OUT_LEN]
+			mem64[stack + frame.toml_l] = a1
+			invoke sys.strndup
+			mem64[stack + frame.toml_p] = r0
+
+			// Default (neither --write nor --check): print manifest TOML to stdout
+			t0 = s_flgs
+			t0 &= cli.CFGF_WRITE | cli.CFGF_CHECK
+			if t0 == 0 then
+				a0 = 1
+				a1 = mem64[stack + frame.toml_p]
+				a2 = mem64[stack + frame.toml_l]
+				invoke sys.write_fd
+				r0 = 0
+				goto .rsm_ret
+			end
+
+			// Build compact binary manifest.kidx in ST_OUT_BUF
+			t0 = 0
+			mem64[stack + frame.str_pool] = t0
+			s_idx = 0
+			while s_idx <u s_cnt do
+				t0 = ManifestMod.SIZE
+				t1 = s_idx
+				t1 *= t0
+				s_mod = mem64[stack + frame.list + ManifestList.items]
+				s_mod += t1
+				a0 = mem64[s_mod + ManifestMod.log_path]
+				invoke sys.strlen
+				t0 = mem64[stack + frame.str_pool]
+				t0 += r0
+				t0 += 1
+				mem64[stack + frame.str_pool] = t0
+				s_idx += 1
+			end
+
+			t0 = 0
+			mem64[state + ST_OUT_LEN] = t0
+			// KIDX 56-byte header
+			addr.near @a0, s_kidx_magic
+			a1 = 4
+			invoke sys.out_bytes
+			a0 = 1
+			invoke sys.out_push_u32
+			a0 = s_cnt
+			invoke sys.out_push_u32
+			a0 = mem64[stack + frame.str_pool]
+			invoke sys.out_push_u32
+			a0 = STDLIB_VER_MAJOR
+			invoke sys.out_push_u16
+			a0 = STDLIB_VER_MINOR
+			invoke sys.out_push_u16
+			a0 = STDLIB_VER_PATCH
+			invoke sys.out_push_u16
+			a0 = 0
+			invoke sys.out_push_u16
+			addr_stack @a0, frame.merkle
+			a1 = 32
+			invoke sys.out_bytes
+
+			// KIDX sorted 48-byte records
+			t0 = 0
+			mem64[stack + frame.cur_off] = t0
+			s_idx = 0
+			while s_idx <u s_cnt do
+				t0 = ManifestMod.SIZE
+				t1 = s_idx
+				t1 *= t0
+				s_mod = mem64[stack + frame.list + ManifestList.items]
+				s_mod += t1
+				a0 = mem64[s_mod + ManifestMod.log_path]
+				invoke sys.strlen
+				mem64[stack + frame.ver3] = r0     // path_len
+
+				a0 = mem64[stack + frame.cur_off]
+				invoke sys.out_push_u32
+				a0 = mem64[stack + frame.ver3]
+				invoke sys.out_push_u32
+				a0 = mem64[s_mod + ManifestMod.major]
+				invoke sys.out_push_u16
+				a0 = mem64[s_mod + ManifestMod.minor]
+				invoke sys.out_push_u16
+				a0 = mem64[s_mod + ManifestMod.patch]
+				invoke sys.out_push_u16
+				a0 = 0
+				invoke sys.out_push_u16
+				a0 = s_mod
+				a0 += ManifestMod.blake3
+				a1 = 32
+				invoke sys.out_bytes
+
+				t0 = mem64[stack + frame.cur_off]
+				t1 = mem64[stack + frame.ver3]
+				t0 += t1
+				t0 += 1
+				mem64[stack + frame.cur_off] = t0
+				s_idx += 1
+			end
+
+			// KIDX NUL-terminated string pool
+			s_idx = 0
+			while s_idx <u s_cnt do
+				t0 = ManifestMod.SIZE
+				t1 = s_idx
+				t1 *= t0
+				s_mod = mem64[stack + frame.list + ManifestList.items]
+				s_mod += t1
+				a0 = mem64[s_mod + ManifestMod.log_path]
+				invoke sys.strlen
+				a1 := r0
+				a1 += 1
+				a0 = mem64[s_mod + ManifestMod.log_path]
+				invoke sys.out_bytes
+				s_idx += 1
+			end
+
+			t0 = mem64[state + ST_OUT_BUF]
+			mem64[stack + frame.kidx_p] = t0
+			t0 = mem64[state + ST_OUT_LEN]
+			mem64[stack + frame.kidx_l] = t0
+
+			// Dispatch --write vs --check
+			t0 = s_flgs
+			t0 &= cli.CFGF_WRITE
+			if t0 ~= 0 then
+				a0 = s_std
+				addr.near @a1, s_manifest_toml_rel
+				invoke sys.path_join
+				a0 := r0
+				a1 = mem64[stack + frame.toml_p]
+				a2 = mem64[stack + frame.toml_l]
+				invoke sys.write_file
+				if r0 ~= 0 then
+					a0 = 2
+					addr.near @a1, msg_write_err
+					invoke sys.write_cstr
+					r0 = 1
+					goto .rsm_ret
+				end
+				a0 = s_std
+				addr.near @a1, s_manifest_kidx_rel
+				invoke sys.path_join
+				a0 := r0
+				a1 = mem64[stack + frame.kidx_p]
+				a2 = mem64[stack + frame.kidx_l]
+				invoke sys.write_file
+				if r0 ~= 0 then
+					a0 = 2
+					addr.near @a1, msg_write_err
+					invoke sys.write_cstr
+					r0 = 1
+					goto .rsm_ret
+				end
+				r0 = 0
+				goto .rsm_ret
+			end
+
+			// --check: verify exact byte-match against std/manifest.toml and std/manifest.kidx
+			a0 = s_std
+			addr.near @a1, s_manifest_toml_rel
+			invoke sys.path_join
+			a0 := r0
+			invoke sys.read_file
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, s_err_man_miss
+				invoke sys.write_cstr
+				r0 = 1
+				goto .rsm_ret
+			end
+			s_mod = r0
+			mem64[stack + frame.ver3] = r1
+			a0 = s_mod
+			a1 := r1
+			a2 = mem64[stack + frame.toml_p]
+			a3 = mem64[stack + frame.toml_l]
+			invoke bytes_eq
+			if r0 == 0 then
+				a0 = s_mod
+				a1 = mem64[stack + frame.ver3]
+				a2 = mem64[stack + frame.list + ManifestList.items]
+				a3 = s_cnt
+				invoke manifest_check_diff
+				r0 = 1
+				goto .rsm_ret
+			end
+
+			a0 = s_std
+			addr.near @a1, s_manifest_kidx_rel
+			invoke sys.path_join
+			a0 := r0
+			invoke sys.read_file
+			if r0 ~= 0 then
+				a0 := r0
+				a1 := r1
+				a2 = mem64[stack + frame.kidx_p]
+				a3 = mem64[stack + frame.kidx_l]
+				invoke bytes_eq
+				if r0 == 0 then
+					a0 = 2
+					addr.near @a1, s_err_kidx_diff
+					invoke sys.write_cstr
+					r0 = 1
+					goto .rsm_ret
+				end
+			end
+			r0 = 0
+			.rsm_ret:
+		end
+		ret
+	end
+
+s_manifest_toml_rel: byte "manifest.toml", 0
+s_manifest_kidx_rel: byte "manifest.kidx", 0
+s_std_prefix:        byte "std", 0
+s_kw_mod_ver:        byte "module_version", 0
+s_kidx_magic:        byte "KIDX"
+s_unknown:           byte "unknown", 0
+s_q_nl:              byte "\"\n", 0
+s_key_std_ver:       byte "stdlib_version", 0
+s_key_std_merkle:    byte "stdlib_merkle", 0
+s_key_path:          byte "path", 0
+s_key_version:       byte "version", 0
+s_key_blake3:        byte "blake3", 0
+s_ver_toml_1:        byte "kyogre_version = \"", 0
+s_ver_toml_2:        byte "\"\ncommit = \"dev\"\nbinary_blake3 = \"", 0
+s_ver_toml_3:        byte "\"\ntargets = [\"x86\", \"aarch64\", \"sysv_x64\", \"win64_x64\", \"darwin_x64\", \"aapcs64\", \"win64_a64\", \"darwin_a64\"]\n", 0
+s_ver_toml_sv:       byte "stdlib_version = \"", 0
+s_ver_toml_sm:       byte "stdlib_merkle = \"", 0
+s_ver_hum_1:         byte "kyogre ", 0
+s_ver_hum_2:         byte " (dev)\nbinary_blake3: ", 0
+s_ver_hum_3:         byte "\ntargets: x86, aarch64, sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64\n", 0
+s_ver_hum_std:       byte "stdlib: ", 0
+s_ver_hum_merk:      byte " (merkle ", 0
+s_man_hdr_1:         byte "# Generated by `kyogre std-manifest --write` — do not edit by hand.\nstdlib_version = \"", 0
+s_man_hdr_2:         byte "\"\nstdlib_merkle = \"", 0
+s_man_mod_1:         byte "\n[[module]]\npath = \"", 0
+s_man_mod_2:         byte "\"\nversion = \"", 0
+s_man_mod_3:         byte "\"\nblake3 = \"", 0
+s_err_no_std:        byte "error: cannot locate std/ directory (pass -S <dir>)\n", 0
+s_err_walk_std:      byte "error: failed to read std/ directory\n", 0
+s_err_no_mver:       byte "error: missing 'module_version' in ", 0
+s_err_bad_mver:      byte "error: invalid or duplicate 'module_version' in ", 0
+s_err_man_miss:      byte "error: std/manifest.toml is missing (run 'kyogre std-manifest --write')\n", 0
+s_err_man_added:     byte "error: std-manifest mismatch: added ", 0
+s_err_man_removed:   byte "error: std-manifest mismatch: removed ", 0
+s_err_man_mod:       byte "error: std-manifest mismatch: modified ", 0
+s_err_man_hdr:       byte "error: std-manifest mismatch: std/manifest.toml differs from computed manifest\n", 0
+s_err_kidx_diff:     byte "error: std/manifest.kidx is out of date (run 'kyogre std-manifest --write')\n", 0
+
 // ---- Language Tag Tables & Host Messages ----
 str_gpu_a7xx:    byte "adreno_a7xx", 0
 str_gpu_adreno:  byte "adreno", 0
@@ -1767,7 +3352,7 @@ msg_oom:          byte "fatal: mmap failed\n", 0
 msg_missing_verb: byte "error: missing command\n", 0
 msg_mat_hdr:      byte "# target: ", 0
 msg_mat_nl:       byte "\n", 0
-msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', or 'expand')\n", 0
+msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', or 'std-manifest')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:    byte "error: cannot write output file\n", 0
 
@@ -1797,6 +3382,7 @@ emit gpu_ir3.text
 emit gpu_spv.text
 emit gpu_rdna.text
 emit gpu_msl.text
+emit blake3.text
 include once "ext.asm"
 align 4
 include once "frames.asm"

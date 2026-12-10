@@ -320,6 +320,71 @@ contract parse_i64
 	stack_max 48
 	stack_net 0
 end
+contract strcmp
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+	stack_max 0
+	stack_net 0
+end
+contract out_hex_bytes
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+contract open_dir
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract close_fd
+	inputs    abi.arg0
+	clobbers  abi.arg0, abi.ret0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract list_dir
+	inputs    abi.arg0, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract parse_u16_dec_slice
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+contract semver_caret_matches
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+contract buf_append_cstr
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.arg4, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+contract buf_append_u64
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+contract format_semver_err
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 
 align 4
 // exit(arg0=code)
@@ -2864,3 +2929,621 @@ parse_i64:
 		end
 		ret
 	end
+
+// strcmp(arg0=a, arg1=b) -> ret0 = -1 (a < b), 0 (a == b), 1 (a > b)
+align 4
+strcmp:
+	do
+		let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3, res @ abi.ret0
+		repeat
+			ca = mem8[a]
+			cb = mem8[b]
+			if ca:32 ~= cb:32 then
+				if ca:32 <u cb:32 then
+					res = -1
+				else
+					res = 1
+				end
+				ret
+			end
+			if ca:32 == 0 then
+				res = 0
+				ret
+			end
+			a += 1
+			b += 1
+		until ca:32 == 0
+		res = 0
+		ret
+	end
+
+// out_hex_bytes(arg0=ptr, arg1=len) -> appends 2*len lowercase hex chars to ST_OUT_BUF
+align 4
+out_hex_bytes:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+		let s_p @ abi.s0, s_n @ abi.s1, s_i @ abi.s2, s_tbl @ abi.s3, s_b @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_p = a0
+			s_n = a1
+			s_i = 0
+			addr.near @s_tbl, hex_digits
+			while s_i <u s_n do
+				s_b = mem8[s_p + s_i]
+				t0 := s_b
+				t0 >>= 4
+				t0 &= 15
+				a0 = mem8[s_tbl + t0]
+				invoke out_push_byte
+				t1 := s_b
+				t1 &= 15
+				a0 = mem8[s_tbl + t1]
+				invoke out_push_byte
+				s_i += 1
+			end
+		end
+		ret
+	end
+
+// open_dir(arg0=path) -> ret0 = fd (>=0) or -1
+align 4
+open_dir:
+	do
+		let path @ abi.arg0, res @ abi.ret0
+		if_abi darwin_a64
+			mov x1, @path
+			mov x0, kyogre.AT_FDCWD
+			mov x2, kyogre.O_RDONLY | kyogre.O_DIRECTORY
+			mov x3, 0
+			mov x16, kyogre.SYS_OPENAT
+			svc 0x80
+			b.cc .od_ok
+			mov x0, -1
+			.od_ok:
+		elseif_arch aarch64
+			mov x1, @path
+			mov x0, kyogre.AT_FDCWD
+			mov x2, kyogre.O_RDONLY | kyogre.O_DIRECTORY
+			mov x3, 0
+			mov x8, kyogre.SYS_OPENAT
+			svc 0
+			cmp x0, 0
+			b.ge .od_ok
+			mov x0, -1
+			.od_ok:
+		elseif_arch x86
+			mov rsi, @path
+			mov rdi, kyogre.AT_FDCWD
+			mov edx, kyogre.O_RDONLY | kyogre.O_DIRECTORY
+			xor r10d, r10d
+			mov eax, kyogre.SYS_OPENAT
+			syscall
+			test rax, rax
+			jns .od_ok
+			mov rax, -1
+			.od_ok:
+		end
+		ret
+	end
+
+// close_fd(arg0=fd)
+align 4
+close_fd:
+	do
+		let fd @ abi.arg0
+		if_abi darwin_a64
+			mov x16, kyogre.SYS_CLOSE
+			svc 0x80
+		elseif_arch aarch64
+			mov x8, kyogre.SYS_CLOSE
+			svc 0
+		elseif_arch x86
+			mov eax, kyogre.SYS_CLOSE
+			syscall
+		end
+		ret
+	end
+
+// list_dir(arg0=dir_path) -> ret0=DirEntry* (16B: name_cstr, is_dir; 0 on error), ret1=count
+align 4
+list_dir:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_dir @ abi.s0, s_fd @ abi.s1, s_arr @ abi.s2, s_cnt @ abi.s3, s_cap @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dbuf: u8[3584], basep: u64, off: u64, nread: u64, reclen: u64, dtype: u64, namep: u64, isdir: u64), align 16
+			s_dir = a0
+			invoke open_dir
+			if r0 <s 0 then
+				r0 = 0
+				r1 = 0
+				goto .ld_ret
+			end
+			s_fd = r0
+			s_cnt = 0
+			s_cap = 32
+			a0 = 32 * 16
+			invoke alloc
+			s_arr = r0
+			t0 = 0
+			mem64[stack + frame.basep] = t0
+
+			.ld_read_lp:
+			addr_stack @a1, frame.dbuf
+			movi @a2, 3584
+			addr_stack @a3, frame.basep
+			if_abi darwin_a64
+				mov x0, @s_fd
+				mov x16, kyogre.SYS_GETDIRENTRIES64
+				svc 0x80
+				b.cc .ld_rd_ok
+				neg x0, x0
+				.ld_rd_ok:
+			elseif_arch aarch64
+				mov x0, @s_fd
+				mov x8, kyogre.SYS_GETDENTS64
+				svc 0
+			elseif_arch x86
+				mov rdi, @s_fd
+				mov eax, kyogre.SYS_GETDENTS64
+				syscall
+			end
+			if r0 <=s 0 then
+				goto .ld_done
+			end
+			mem64[stack + frame.nread] = r0
+			t0 = 0
+			mem64[stack + frame.off] = t0
+
+			.ld_ent_lp:
+			t0 = mem64[stack + frame.off]
+			t1 = mem64[stack + frame.nread]
+			if t0 >=u t1 then
+				goto .ld_read_lp
+			end
+			addr_stack @a0, frame.dbuf
+			a0 += t0
+			t1 = mem16[a0 + 16]
+			if t1 == 0 then
+				goto .ld_done
+			end
+			mem64[stack + frame.reclen] = t1
+			t1 = mem8[a0 + kyogre.DIRENT_DTYPE_OFF]
+			mem64[stack + frame.dtype] = t1
+			a0 += kyogre.DIRENT_NAME_OFF
+			mem64[stack + frame.namep] = a0
+
+			// Skip "." and ".."
+			t0:32 = mem8[a0]
+			if t0:32 == '.' then
+				t0:32 = mem8[a0 + 1]
+				if t0:32 == 0 then
+					goto .ld_next
+				end
+				if t0:32 == '.' then
+					t0:32 = mem8[a0 + 2]
+					if t0:32 == 0 then
+						goto .ld_next
+					end
+				end
+			end
+
+			// Determine is_dir (DT_DIR == 4; DT_UNKNOWN == 0 -> probe open_dir)
+			t0 = mem64[stack + frame.dtype]
+			if t0 == 4 then
+				t1 = 1
+				mem64[stack + frame.isdir] = t1
+			elseif t0 == 0 then
+				a0 = s_dir
+				a1 = mem64[stack + frame.namep]
+				invoke path_join
+				a0 := r0
+				invoke open_dir
+				if r0 >=s 0 then
+					a0 := r0
+					invoke close_fd
+					t1 = 1
+					mem64[stack + frame.isdir] = t1
+				else
+					t1 = 0
+					mem64[stack + frame.isdir] = t1
+				end
+			else
+				t1 = 0
+				mem64[stack + frame.isdir] = t1
+			end
+
+			// Grow array if full
+			if s_cnt >=u s_cap then
+				a0 = s_cap
+				a0 <<= 1
+				s_cap = a0
+				a0 <<= 4
+				invoke alloc
+				a1 = r0
+				a2 = 0
+				while a2 <u s_cnt do
+					t0 = a2
+					t0 <<= 4
+					t1 = mem64[s_arr + t0]
+					mem64[a1 + t0] = t1
+					t0 += 8
+					t1 = mem64[s_arr + t0]
+					mem64[a1 + t0] = t1
+					a2 += 1
+				end
+				s_arr = a1
+			end
+
+			// Copy entry name into arena
+			a0 = mem64[stack + frame.namep]
+			invoke strlen
+			a1 := r0
+			a0 = mem64[stack + frame.namep]
+			invoke strndup
+			t0 = s_cnt
+			t0 <<= 4
+			mem64[s_arr + t0] = r0
+			t0 += 8
+			t1 = mem64[stack + frame.isdir]
+			mem64[s_arr + t0] = t1
+			s_cnt += 1
+
+			.ld_next:
+			t0 = mem64[stack + frame.off]
+			t1 = mem64[stack + frame.reclen]
+			t0 += t1
+			mem64[stack + frame.off] = t0
+			goto .ld_ent_lp
+
+			.ld_done:
+			a0 = s_fd
+			invoke close_fd
+			r0 = s_arr
+			r1 = s_cnt
+			.ld_ret:
+		end
+		ret
+	end
+
+// parse_u16_dec_slice(arg0=ptr, arg1=len) -> ret0=val, ret1=ok(1/0)
+align 4
+parse_u16_dec_slice:
+	do
+		let ptr_in @ abi.arg0, len_in @ abi.arg1
+		let p @ abi.arg2, n @ abi.arg3, idx @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		p := ptr_in
+		n := len_in
+		if n == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		r0 = 0
+		idx = 0
+		while idx <u n do
+			t0:32 = mem8[p + idx]
+			if t0 <u '0' then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			if t0 >u '9' then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			t0 -= '0'
+			t1 := r0
+			t1 <<= 3
+			r0 <<= 1
+			r0 += t1
+			r0 += t0
+			movi @t1, 65535
+			if r0 >u t1 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			idx += 1
+		end
+		r1 = 1
+		ret
+	end
+
+// semver_caret_matches(arg0=mod_maj, arg1=mod_min, arg2=mod_pat, arg3=req_maj, arg4=req_min, arg5=req_pat) -> ret0=1/0
+align 4
+semver_caret_matches:
+	do
+		let mmaj @ abi.arg0, mmin @ abi.arg1, mpat @ abi.arg2
+		let rmaj @ abi.arg3, rmin @ abi.arg4, rpat @ abi.arg5
+		let r0 @ abi.ret0, t0 @ abi.t0
+		t0 := mmaj
+		if rmaj >u 0 then
+			if t0 ~= rmaj then
+				r0 = 0
+				ret
+			end
+			if mmin >u rmin then
+				r0 = 1
+				ret
+			end
+			if mmin == rmin then
+				if mpat >=u rpat then
+					r0 = 1
+					ret
+				end
+			end
+			r0 = 0
+			ret
+		end
+		if rmin >u 0 then
+			if t0 ~= 0 then
+				r0 = 0
+				ret
+			end
+			if mmin == rmin then
+				if mpat >=u rpat then
+					r0 = 1
+					ret
+				end
+			end
+			r0 = 0
+			ret
+		end
+		if t0 == 0 then
+			if mmin == 0 then
+				if mpat == rpat then
+					r0 = 1
+					ret
+				end
+			end
+		end
+		r0 = 0
+		ret
+	end
+
+// buf_append_cstr(arg0=buf, arg1=pos, arg2=cap, arg3=cstr) -> ret0=new_pos
+align 4
+buf_append_cstr:
+	do
+		let buf_in @ abi.arg0, pos_in @ abi.arg1, cap @ abi.arg2, src @ abi.arg3
+		let buf @ abi.arg4, t0 @ abi.t0, r0 @ abi.ret0
+		buf := buf_in
+		r0 := pos_in
+		repeat
+			t0:32 = mem8[src]
+			if t0:32 == 0 then
+				break
+			end
+			if r0 >=u cap then
+				break
+			end
+			mem8[buf + r0] = t0
+			r0 += 1
+			src += 1
+		until t0:32 == 0
+		t0 = 0
+		mem8[buf + r0] = t0
+		ret
+	end
+
+// buf_append_u64(arg0=buf, arg1=pos, arg2=cap, arg3=u16_val) -> ret0=new_pos
+align 4
+buf_append_u64:
+	do
+		let buf_in @ abi.arg0, pos_in @ abi.arg1, cap @ abi.arg2, val @ abi.arg3
+		let buf @ abi.arg4, started @ abi.arg5, dig @ abi.t0, p10 @ abi.t1
+		let r0 @ abi.ret0
+		buf := buf_in
+		r0 := pos_in
+		started = 0
+		movi @p10, 10000
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		p10 = 1000
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+		end
+		if started ~= 0 then
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		p10 = 100
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+		end
+		if started ~= 0 then
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		p10 = 10
+		dig = 0
+		while val >=u p10 do
+			val -= p10
+			dig += 1
+		end
+		if dig ~= 0 then
+			started = 1
+		end
+		if started ~= 0 then
+			if r0 <u cap then
+				dig += '0'
+				mem8[buf + r0] = dig
+				r0 += 1
+			end
+		end
+		if r0 <u cap then
+			val += '0'
+			mem8[buf + r0] = val
+			r0 += 1
+		end
+		dig = 0
+		mem8[buf + r0] = dig
+		ret
+	end
+
+// format_semver_err(arg0=buf_384, arg1=rel_cstr, arg2=mod_ptr, arg3=req_3xu64_ptr)
+align 4
+format_semver_err:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let s_buf @ abi.s0, s_rel @ abi.s1, s_mod @ abi.s2, s_req @ abi.s3, s_pos @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_buf = a0
+			s_rel = a1
+			s_mod = a2
+			s_req = a3
+			s_pos = 0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			addr.near @a3, .sv_pfx
+			invoke buf_append_cstr
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			a3 = s_rel
+			invoke buf_append_cstr
+			s_pos = r0
+
+			t0 = mem64[s_mod + kyogre.MOD_FLAGS]
+			t0 &= kyogre.MODF_HAS_VER
+			if t0 == 0 then
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_nover
+				invoke buf_append_cstr
+				s_pos = r0
+			else
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_ver
+				invoke buf_append_cstr
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				a3 = mem64[s_mod + kyogre.MOD_FLAGS]
+				a3 >>= 16
+				a3 &= 0xffff
+				invoke buf_append_u64
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_dot
+				invoke buf_append_cstr
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				a3 = mem64[s_mod + kyogre.MOD_FLAGS]
+				a3 >>= 32
+				a3 &= 0xffff
+				invoke buf_append_u64
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_dot
+				invoke buf_append_cstr
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				a3 = mem64[s_mod + kyogre.MOD_FLAGS]
+				a3 >>= 48
+				a3 &= 0xffff
+				invoke buf_append_u64
+				s_pos = r0
+
+				a0 = s_buf
+				a1 = s_pos
+				a2 = 380
+				addr.near @a3, .sv_unsat
+				invoke buf_append_cstr
+				s_pos = r0
+			end
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			a3 = mem64[s_req]
+			invoke buf_append_u64
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			addr.near @a3, .sv_dot
+			invoke buf_append_cstr
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			a3 = mem64[s_req + 8]
+			invoke buf_append_u64
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			addr.near @a3, .sv_dot
+			invoke buf_append_cstr
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = 380
+			a3 = mem64[s_req + 16]
+			invoke buf_append_u64
+		end
+		ret
+	end
+.sv_pfx:   byte "module '", 0
+.sv_nover: byte "' declares no 'module_version', but import requires ^", 0
+.sv_ver:   byte "' version ", 0
+.sv_unsat: byte " does not satisfy required ^", 0
+.sv_dot:   byte ".", 0

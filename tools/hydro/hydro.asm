@@ -9,6 +9,7 @@ end
 
 include once "defs.asm"
 include once "spine.asm"
+import "std/crypto/blake3.asm" as blake3
 include once "sys.asm"
 include once "lexer.asm"
 include once "parser.asm"
@@ -17,6 +18,7 @@ include once "interop.asm"
 include once "shader.asm" as sh
 include once "emit.asm" as codegen
 include once "main.asm"
+emit blake3.text
 
 if_abi darwin_a64
     align 0x4000

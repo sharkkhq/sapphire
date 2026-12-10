@@ -108,9 +108,13 @@ SYS_MUNMAP     = lsys.SYS_MUNMAP
 SYS_GETCWD     = lsys.SYS_GETCWD
 SYS_READLINKAT = lsys.SYS_READLINKAT
 SYS_FACCESSAT  = lsys.SYS_FACCESSAT
-AT_FDCWD       = lsys.AT_FDCWD
-O_RDONLY       = lsys.O_RDONLY
-O_WRCREAT      = lsys.O_WRCREAT
+SYS_GETDENTS64 = lsys.SYS_GETDENTS64
+AT_FDCWD         = lsys.AT_FDCWD
+O_RDONLY         = lsys.O_RDONLY
+O_DIRECTORY      = lsys.O_DIRECTORY
+DIRENT_DTYPE_OFF = 18
+DIRENT_NAME_OFF  = 19
+O_WRCREAT        = lsys.O_WRCREAT
 PROT_RW        = 3
 MAP_PRIV_ANON  = 0x22
 ARENA_SLAB_MIN = 8 * 1024 * 1024
@@ -132,6 +136,8 @@ ST_OUT_MMAP        = 128
 ST_CWD_CACHE       = 136
 ST_LEX_SCRATCH     = 144
 ST_LEX_SCRATCH_CAP = 152
+MOD_FLAGS          = 48
+MODF_HAS_VER       = 2
 EOF
 cat > "$TMP/check_sys.asm" << EOF
 pin state @ sysv_x64:r15, aapcs64:x28
@@ -142,7 +148,7 @@ EOF
 for abi in aapcs64 sysv_x64; do
     out="$("$KY" check --target "$abi" --contracts "$TMP/check_sys.asm")"
     summary="$(printf '%s\n' "$out" | grep '^# check summary:' || true)"
-    if ! printf '%s\n' "$summary" | grep -q '50 proven, 0 violated, 0 unproven, 0 findings'; then
+    if ! printf '%s\n' "$summary" | grep -q '60 proven, 0 violated, 0 unproven, 0 findings'; then
         echo "FAIL [check $abi src/sys.asm]: unexpected summary: $summary"
         printf '%s\n' "$out" | tail -n 30
         exit 1

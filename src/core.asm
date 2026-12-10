@@ -31,7 +31,7 @@ DULA_FILE      = DefineUserLabelArgs.file
 DULA_LINE      = DefineUserLabelArgs.line
 DULA_SIZE      = DefineUserLabelArgs.SIZE
 
-// parse_include_ex(args: ParseIncludeArgs*) -> ok(1/0)
+// parse_include_ex(args: ParseIncludeArgs*) -> ret0=ok(1/0), ret1=loaded_mid(-1 on err)
 struct ParseIncludeArgs
 	path:           u64
 	inc_file:       u64
@@ -479,7 +479,7 @@ contract parse_include
 end
 contract parse_include_ex
 	inputs    abi.arg0, state
-	outputs   abi.ret0
+	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -780,6 +780,7 @@ _d_extern:   byte "extern", 0
 _d_alias:    byte "alias", 0
 _d_dll_imp:  byte "dll_import", 0
 _d_pin:      byte "pin", 0
+_d_mod_ver:  byte "module_version", 0
 align 8
 _core_dir_tbl:
 	qword _d_bits - _core_dir_tbl, _d_org - _core_dir_tbl, _d_byte - _core_dir_tbl, _d_cstr - _core_dir_tbl, _d_word - _core_dir_tbl, _d_dword - _core_dir_tbl
@@ -787,7 +788,7 @@ _core_dir_tbl:
 	qword _d_import - _core_dir_tbl, _d_region - _core_dir_tbl, _d_emit - _core_dir_tbl
 	qword _d_struct - _core_dir_tbl, _d_enum - _core_dir_tbl, _d_assert - _core_dir_tbl, _d_contract - _core_dir_tbl, _d_frame - _core_dir_tbl, _d_shader - _core_dir_tbl
 	qword _d_if_arch - _core_dir_tbl, _d_eif_arch - _core_dir_tbl, _d_if_abi - _core_dir_tbl, _d_eif_abi - _core_dir_tbl, _d_if_gpu - _core_dir_tbl, _d_eif_gpu - _core_dir_tbl, _d_if_const - _core_dir_tbl, _d_eif_const - _core_dir_tbl
-	qword _d_export - _core_dir_tbl, _d_extern - _core_dir_tbl, _d_alias - _core_dir_tbl, _d_dll_imp - _core_dir_tbl, _d_pin - _core_dir_tbl, 0
+	qword _d_export - _core_dir_tbl, _d_extern - _core_dir_tbl, _d_alias - _core_dir_tbl, _d_dll_imp - _core_dir_tbl, _d_pin - _core_dir_tbl, _d_mod_ver - _core_dir_tbl, 0
 
 align 4
 // is_reserved(name) -> 1/0
@@ -2451,6 +2452,7 @@ parse_include_ex:
 						end
 					end
 					r0 = 1
+					r1 = s_mid
 					goto .pi_ret
 				end
 				s_mid += 1
@@ -2545,6 +2547,7 @@ parse_include_ex:
 				t0 = 0
 				mem64[r0 + kyogre.MOD_IN_STACK] = t0
 				r0 = 0
+				r1 = -1
 				goto .pi_ret
 			end
 
@@ -2606,8 +2609,10 @@ parse_include_ex:
 			t1 = mem64[stack + frame.err0]
 			if t0 == t1 then
 				r0 = 1
+				r1 = s_mid
 			else
 				r0 = 0
+				r1 = -1
 			end
 			goto .pi_ret
 
@@ -2616,6 +2621,7 @@ parse_include_ex:
 			a1 = mem64[s_args + PIA_INC_LINE]
 			invoke sys.diag_err
 			r0 = 0
+			r1 = -1
 			.pi_ret:
 		end
 		ret
@@ -3790,17 +3796,141 @@ dir_layout:
 		ret
 	end
 
-// dir_inc_imp(ctx, is_import)
+// dir_inc_imp(ctx, mode: 0=include, 1=import, 2=module_version)
 dir_inc_imp:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_ctx @ abi.s0, s_imp @ abi.s1, s_once @ abi.s2, s_rel @ abi.s3, s_alias @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pia: u8[PIA_SIZE]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pia: u8[PIA_SIZE], has_req: u64, req_line: u64, req_ver: u64[3], mv_parts: u64[3], mv_vals: u64[3], err_buf: u8[384]), align 16
 			s_ctx = a0
 			s_imp = a1
 			s_once = 0
 			s_alias = 0
+			t0 = 0
+			mem64[stack + frame.has_req] = t0
+			mem64[stack + frame.req_line] = t0
+
+			// mode == 2: module_version <major>, <minor>, <patch>
+			if s_imp == 2 then
+				t0 = mem64[s_ctx + PC_KW_TOK]
+				t0 = mem64[t0 + kyogre.TK_LINE]
+				mem64[stack + frame.req_line] = t0
+				t0 = mem64[s_ctx + PC_POS]
+				t0 += 1
+				mem64[s_ctx + PC_POS] = t0
+
+				t0 = mem64[s_ctx + PC_CUR_REG]
+				if t0 >=s 0 then
+					addr.near @a2, _m_mv_in_reg
+					goto .pii_err_skip
+				end
+				a0 = mem64[s_ctx + PC_MID]
+				invoke mod_ptr
+				s_rel = r0
+				t0 = mem64[s_rel + kyogre.MOD_FLAGS]
+				t0 &= kyogre.MODF_HAS_VER
+				if t0 ~= 0 then
+					addr.near @a2, _m_mv_dup
+					goto .pii_err_skip
+				end
+				s_once = 1
+				s_alias = 0
+				while s_alias <u 3 do
+					if s_alias >u 0 then
+						t0 = mem64[s_ctx + PC_POS]
+						t1 = mem64[s_ctx + PC_NTOKS]
+						if t0 >=s t1 then
+							addr.near @a2, _m_mv_comma
+							goto .pii_err_skip
+						end
+						a0 = mem64[s_ctx + PC_TOKS]
+						a1 = t0
+						invoke lexer.tok_ptr
+						t0 = mem64[r0 + kyogre.TK_KIND]
+						if t0 ~= kyogre.TOK_COMMA then
+							addr.near @a2, _m_mv_comma
+							goto .pii_err_skip
+						end
+						t0 = mem64[s_ctx + PC_POS]
+						t0 += 1
+						mem64[s_ctx + PC_POS] = t0
+					end
+					a0 = mem64[s_ctx + PC_TOKS]
+					a1 = mem64[s_ctx + PC_NTOKS]
+					a2 = s_ctx
+					a2 += PC_POS
+					a3 = mem64[s_ctx + PC_FILE]
+					invoke expr.parse
+					if r0 == 0 then
+						a0 = mem64[s_ctx + PC_TOKS]
+						a1 = mem64[s_ctx + PC_NTOKS]
+						a2 = s_ctx
+						a2 += PC_POS
+						invoke skip_eol
+						goto .pii_ret
+					end
+					addr_stack @t0, frame.mv_parts
+					mem64[t0 + s_alias * 8] = r0
+					s_alias += 1
+				end
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = mem64[s_ctx + PC_NTOKS]
+				a2 = s_ctx
+				a2 += PC_POS
+				a3 = mem64[s_ctx + PC_FILE]
+				invoke expect_eol
+				s_alias = 0
+				while s_alias <u 3 do
+					addr_stack @a0, frame.mv_parts
+					a0 = mem64[a0 + s_alias * 8]
+					a1 = mem64[s_ctx + PC_MID]
+					a2 = mem64[s_ctx + PC_SCOPE]
+					invoke eval_layout_int
+					if a2 == 0 then
+						s_once = 0
+						break
+					end
+					if a1 ~= 0 then
+						a0 = mem64[s_ctx + PC_FILE]
+						a1 = mem64[stack + frame.req_line]
+						addr.near @a2, _m_mv_rng
+						invoke sys.diag_err
+						s_once = 0
+						break
+					end
+					movi @t0, 65535
+					if r0 >u t0 then
+						a0 = mem64[s_ctx + PC_FILE]
+						a1 = mem64[stack + frame.req_line]
+						addr.near @a2, _m_mv_rng
+						invoke sys.diag_err
+						s_once = 0
+						break
+					end
+					addr_stack @t0, frame.mv_vals
+					mem64[t0 + s_alias * 8] = r0
+					s_alias += 1
+				end
+				if s_once ~= 0 then
+					a1 = mem64[s_rel + kyogre.MOD_FLAGS]
+					a1 &= kyogre.MODF_UNIT
+					a1 |= kyogre.MODF_HAS_VER
+					addr_stack @a0, frame.mv_vals
+					t0 = mem64[a0]
+					t0 <<= 16
+					a1 |= t0
+					t0 = mem64[a0 + 8]
+					t0 <<= 32
+					a1 |= t0
+					t0 = mem64[a0 + 16]
+					t0 <<= 48
+					a1 |= t0
+					mem64[s_rel + kyogre.MOD_FLAGS] = a1
+				end
+				goto .pii_ret
+			end
 			if s_imp ~= 0 then
 				s_once = 1
 				t0 = mem64[s_ctx + PC_CUR_REG]
@@ -3892,6 +4022,214 @@ dir_inc_imp:
 				end
 			end
 
+			// Optional `require ^<major>.<minor>[.<patch>]` (import only)
+			if s_imp ~= 0 then
+				t0 = mem64[s_ctx + PC_POS]
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 <s t1 then
+					a0 = mem64[s_ctx + PC_TOKS]
+					a1 = t0
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + kyogre.TK_KIND]
+					if t0 == kyogre.TOK_IDENT then
+						t0 = mem64[r0 + kyogre.TK_LINE]
+						mem64[stack + frame.req_line] = t0
+						a0 = mem64[r0 + kyogre.TK_TEXT]
+						addr.near @a1, _kw_require
+						invoke sys.strcaseeq
+						if r0 ~= 0 then
+							t0 = mem64[s_ctx + PC_POS]
+							t0 += 1
+							mem64[s_ctx + PC_POS] = t0
+							t0 = 0
+							mem64[stack + frame.req_ver] = t0
+							mem64[stack + frame.req_ver + 8] = t0
+							mem64[stack + frame.req_ver + 16] = t0
+
+							// Expect '^'
+							t0 = mem64[s_ctx + PC_POS]
+							t1 = mem64[s_ctx + PC_NTOKS]
+							if t0 >=s t1 then
+								addr.near @a2, _m_req_caret
+								goto .pii_err_skip
+							end
+							a0 = mem64[s_ctx + PC_TOKS]
+							a1 = t0
+							invoke lexer.tok_ptr
+							t0 = mem64[r0 + kyogre.TK_KIND]
+							if t0 ~= kyogre.TOK_CARET then
+								addr.near @a2, _m_req_caret
+								goto .pii_err_skip
+							end
+							t0 = mem64[s_ctx + PC_POS]
+							t0 += 1
+							mem64[s_ctx + PC_POS] = t0
+							t1 = mem64[s_ctx + PC_NTOKS]
+							if t0 >=s t1 then
+								addr.near @a2, _m_req_ver
+								goto .pii_err_skip
+							end
+							a0 = mem64[s_ctx + PC_TOKS]
+							a1 = t0
+							invoke lexer.tok_ptr
+							t0 = mem64[r0 + kyogre.TK_KIND]
+							if t0 == kyogre.TOK_FLOAT then
+								a0 = mem64[r0 + kyogre.TK_TEXT]
+								if a0 == 0 then
+									addr.near @a2, _m_req_ver
+									goto .pii_err_skip
+								end
+								mem64[stack + frame.mv_parts] = a0
+								a1 = 0
+								repeat
+									t0:32 = mem8[a0 + a1]
+									if t0:32 == 0 then
+										addr.near @a2, _m_req_ver
+										goto .pii_err_skip
+									end
+									if t0:32 == '.' then
+										break
+									end
+									a1 += 1
+								until t0:32 == 0
+								mem64[stack + frame.mv_parts + 8] = a1
+								invoke sys.parse_u16_dec_slice
+								if r1 == 0 then
+									addr.near @a2, _m_req_ver
+									goto .pii_err_skip
+								end
+								mem64[stack + frame.req_ver] = r0
+								a0 = mem64[stack + frame.mv_parts]
+								t0 = mem64[stack + frame.mv_parts + 8]
+								a0 += t0
+								a0 += 1
+								mem64[stack + frame.mv_parts] = a0
+								invoke sys.strlen
+								a1 := r0
+								a0 = mem64[stack + frame.mv_parts]
+								invoke sys.parse_u16_dec_slice
+								if r1 == 0 then
+									addr.near @a2, _m_req_ver
+									goto .pii_err_skip
+								end
+								mem64[stack + frame.req_ver + 8] = r0
+								t0 = mem64[s_ctx + PC_POS]
+								t0 += 1
+								mem64[s_ctx + PC_POS] = t0
+							elseif t0 == kyogre.TOK_INT then
+								t0 = mem64[r0 + kyogre.TK_HI]
+								t1 = mem64[r0 + kyogre.TK_LO]
+								if t0 ~= 0 then
+									addr.near @a2, _m_req_rng
+									goto .pii_err_skip
+								end
+								movi @t0, 65535
+								if t1 >u t0 then
+									addr.near @a2, _m_req_rng
+									goto .pii_err_skip
+								end
+								mem64[stack + frame.req_ver] = t1
+								t0 = mem64[s_ctx + PC_POS]
+								t0 += 1
+								mem64[s_ctx + PC_POS] = t0
+								t1 = mem64[s_ctx + PC_NTOKS]
+								if t0 >=s t1 then
+									addr.near @a2, _m_req_ver
+									goto .pii_err_skip
+								end
+								a0 = mem64[s_ctx + PC_TOKS]
+								a1 = t0
+								invoke lexer.tok_ptr
+								t0 = mem64[r0 + kyogre.TK_KIND]
+								if t0 ~= kyogre.TOK_DOT then
+									addr.near @a2, _m_req_ver
+									goto .pii_err_skip
+								end
+								t0 = mem64[s_ctx + PC_POS]
+								t0 += 1
+								mem64[s_ctx + PC_POS] = t0
+								t1 = mem64[s_ctx + PC_NTOKS]
+								if t0 >=s t1 then
+									addr.near @a2, _m_req_ver
+									goto .pii_err_skip
+								end
+								a0 = mem64[s_ctx + PC_TOKS]
+								a1 = t0
+								invoke lexer.tok_ptr
+								t0 = mem64[r0 + kyogre.TK_KIND]
+								if t0 ~= kyogre.TOK_INT then
+									addr.near @a2, _m_req_ver
+									goto .pii_err_skip
+								end
+								t0 = mem64[r0 + kyogre.TK_HI]
+								t1 = mem64[r0 + kyogre.TK_LO]
+								if t0 ~= 0 then
+									addr.near @a2, _m_req_rng
+									goto .pii_err_skip
+								end
+								movi @t0, 65535
+								if t1 >u t0 then
+									addr.near @a2, _m_req_rng
+									goto .pii_err_skip
+								end
+								mem64[stack + frame.req_ver + 8] = t1
+								t0 = mem64[s_ctx + PC_POS]
+								t0 += 1
+								mem64[s_ctx + PC_POS] = t0
+							else
+								addr.near @a2, _m_req_ver
+								goto .pii_err_skip
+							end
+
+							// Optional `.<patch>`
+							t0 = mem64[s_ctx + PC_POS]
+							t1 = mem64[s_ctx + PC_NTOKS]
+							if t0 <s t1 then
+								a0 = mem64[s_ctx + PC_TOKS]
+								a1 = t0
+								invoke lexer.tok_ptr
+								t0 = mem64[r0 + kyogre.TK_KIND]
+								if t0 == kyogre.TOK_DOT then
+									t0 = mem64[s_ctx + PC_POS]
+									t0 += 1
+									mem64[s_ctx + PC_POS] = t0
+									t1 = mem64[s_ctx + PC_NTOKS]
+									if t0 >=s t1 then
+										addr.near @a2, _m_req_pat
+										goto .pii_err_skip
+									end
+									a0 = mem64[s_ctx + PC_TOKS]
+									a1 = t0
+									invoke lexer.tok_ptr
+									t0 = mem64[r0 + kyogre.TK_KIND]
+									if t0 ~= kyogre.TOK_INT then
+										addr.near @a2, _m_req_pat
+										goto .pii_err_skip
+									end
+									t0 = mem64[r0 + kyogre.TK_HI]
+									t1 = mem64[r0 + kyogre.TK_LO]
+									if t0 ~= 0 then
+										addr.near @a2, _m_req_rng
+										goto .pii_err_skip
+									end
+									movi @t0, 65535
+									if t1 >u t0 then
+										addr.near @a2, _m_req_rng
+										goto .pii_err_skip
+									end
+									mem64[stack + frame.req_ver + 16] = t1
+									t0 = mem64[s_ctx + PC_POS]
+									t0 += 1
+									mem64[s_ctx + PC_POS] = t0
+								end
+							end
+							t0 = 1
+							mem64[stack + frame.has_req] = t0
+						end
+					end
+				end
+			end
+
 			a0 = mem64[s_ctx + PC_TOKS]
 			a1 = mem64[s_ctx + PC_NTOKS]
 			a2 = s_ctx
@@ -3923,6 +4261,48 @@ dir_inc_imp:
 			mem64[state + kyogre.ST_CUR_MOD] = t0
 			addr_stack @a0, frame.pia
 			invoke parse_include_ex
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.has_req]
+				if t0 ~= 0 then
+					a0 = r1
+					if a0 >=s 0 then
+						invoke mod_ptr
+						s_once = r0
+						t1 = mem64[s_once + kyogre.MOD_FLAGS]
+						t0 := t1
+						t0 &= kyogre.MODF_HAS_VER
+						if t0 == 0 then
+							goto .pii_ver_err
+						end
+						a0 := t1
+						a0 >>= 16
+						a0 &= 0xffff
+						a1 := t1
+						a1 >>= 32
+						a1 &= 0xffff
+						a2 := t1
+						a2 >>= 48
+						a2 &= 0xffff
+						addr_stack @t0, frame.req_ver
+						a3 = mem64[t0]
+						a4 = mem64[t0 + 8]
+						a5 = mem64[t0 + 16]
+						invoke sys.semver_caret_matches
+						if r0 == 0 then
+							.pii_ver_err:
+							addr_stack @a0, frame.err_buf
+							a1 = s_rel
+							a2 = s_once
+							addr_stack @a3, frame.req_ver
+							invoke sys.format_semver_err
+							a0 = mem64[s_ctx + PC_FILE]
+							a1 = mem64[stack + frame.req_line]
+							addr_stack @a2, frame.err_buf
+							invoke sys.diag_err
+						end
+					end
+				end
+			end
 			goto .pii_ret
 
 			.pii_bad:
@@ -5456,7 +5836,16 @@ parse_file_tokens:
 				goto .pft_loop
 			end
 
-			// include / import / region / emit / struct / enum / assert / contract / pin / frame / shader / export / alias / dll_import / extern
+			// module_version / include / import / region / emit / struct / enum / assert / contract / pin / frame / shader / export / alias / dll_import / extern
+			a0 = s_txt
+			addr.near @a1, _kw_mod_ver
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = s_ctx
+				a1 = 2
+				invoke dir_inc_imp
+				goto .pft_loop
+			end
 			a0 = s_txt
 			addr.near @a1, _kw_include
 			invoke sys.strcaseeq
@@ -6473,6 +6862,8 @@ _kw_padto:      byte "padto", 0
 _kw_reserve:    byte "reserve", 0
 _kw_include:    byte "include", 0
 _kw_import:     byte "import", 0
+_kw_mod_ver:    byte "module_version", 0
+_kw_require:    byte "require", 0
 _kw_region:     byte "region", 0
 _kw_emit:       byte "emit", 0
 _kw_once:       byte "once", 0
@@ -6523,6 +6914,14 @@ _m_cond_eof:    byte "unterminated conditional block before EOF", 0
 _m_imp_placed:  byte "placed statement or label is not allowed outside a 'region' in an imported module", 0
 _m_imp_str:     byte "'import' expects a quoted file path", 0
 _m_imp_in_reg:  byte "'import' is not allowed inside a 'region' block", 0
+_m_mv_in_reg:   byte "'module_version' is not allowed inside a 'region' block", 0
+_m_mv_dup:      byte "duplicate 'module_version' declaration in module", 0
+_m_mv_comma:    byte "expected ',' in 'module_version <major>, <minor>, <patch>'", 0
+_m_mv_rng:      byte "'module_version' component out of u16 range [0, 65535]", 0
+_m_req_caret:   byte "expected '^<major>.<minor>[.<patch>]' after 'require' in 'import'", 0
+_m_req_ver:     byte "invalid version in 'import ... require' (expected ^<major>.<minor>[.<patch>] with components in 0..65535)", 0
+_m_req_pat:     byte "expected patch version integer (0..65535) after '.' in 'import ... require'", 0
+_m_req_rng:     byte "version component out of u16 range [0, 65535] in 'import ... require'", 0
 _m_reg_nest:    byte "nested 'region' blocks are not allowed", 0
 _m_reg_name:    byte "expected valid region name after 'region'", 0
 _m_reg_reopen:  byte "cannot reopen region after it has already been emitted", 0

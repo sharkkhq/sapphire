@@ -27,11 +27,20 @@ SCOPE_CLOSED    = 0xffffffff            // u32 sentinel for closed/module-member
 MAX_PARSE_DEPTH = 128                   // stack-safety recursion guard for pathological nesting
 MAX_IMPORT_DEPTH = 64                   // stack-safety guard for pathological import chains
 
+// ---- Toolchain Version Constants (matches root version.toml) ----
+HYDRO_VER_MAJOR  = 0
+HYDRO_VER_MINOR  = 1
+HYDRO_VER_PATCH  = 0
+STDLIB_VER_MAJOR = 1
+STDLIB_VER_MINOR = 0
+STDLIB_VER_PATCH = 0
+
 // ---- Command Modes ----
 CMD_COMPILE     = 0
 CMD_LEX         = 1
 CMD_PARSE       = 2
 CMD_CHECK       = 3
+CMD_VERSION     = 4
 
 // ---- Target ABI Modes (for emitted .asm metadata / const if target.abi) ----
 ABI_PORTABLE    = 0
@@ -263,6 +272,7 @@ NK_SHADER_META  = 19    // a = lx, b = ly, c = lz, d = max_vregs, op = shared_by
 NK_SHADER_EMIT  = 20    // ptr/len = opt label, a = shader NK_IDENT, b = target NK_IDENT, d = shader sym_id, op = 1 if gpu.target
 NK_TYPE_ALIAS   = 21    // ptr/len = alias name, a = target type node, d = sym_id
 NK_NAMESPACE    = 22    // ptr/len = ns name, a = first child decl (linked via .next), d = sym_id
+NK_MOD_VERSION  = 23    // val = (1<<48) | (maj<<32) | (min<<16) | pat
 
 SHB_UNIFORM     = 1
 SHB_BUFFER      = 2

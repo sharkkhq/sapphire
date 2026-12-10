@@ -1,15 +1,19 @@
 // Clean-cut verb-first CLI parser for Kyogre
 
 // Verb IDs (also bitmasks for option-verb compatibility)
-VERB_NONE   = 0
-VERB_BUILD  = 1
-VERB_CHECK  = 2
-VERB_ADVISE = 4
-VERB_DISASM = 8
-VERB_EXPAND = 16
-VERB_HELP   = 32
+VERB_NONE         = 0
+VERB_BUILD        = 1
+VERB_CHECK        = 2
+VERB_ADVISE       = 4
+VERB_DISASM       = 8
+VERB_EXPAND       = 16
+VERB_HELP         = 32
+VERB_VERSION      = 64
+VERB_STD_MANIFEST = 128
 
 VB_ALL      = 31    // BUILD | CHECK | ADVISE | DISASM | EXPAND
+VB_HELP     = 223   // BUILD | CHECK | ADVISE | DISASM | EXPAND | VERSION | STD_MANIFEST
+VB_STD      = 215   // BUILD | CHECK | ADVISE | EXPAND | VERSION | STD_MANIFEST
 VB_ASM      = 23    // BUILD | CHECK | ADVISE | EXPAND
 VB_OUT      = 25    // BUILD | DISASM | EXPAND
 VB_REMAP    = 17    // BUILD | EXPAND
@@ -20,7 +24,7 @@ PARSE_OK    = 0
 PARSE_HELP  = 1
 PARSE_ERR   = 2
 
-// Option IDs: 1..16 are boolean flags; 17..32 take a value
+// Option IDs: 1..19 are boolean flags; 20..35 take a value
 OPT_NONE      = 0
 OPT_HELP      = 1
 OPT_PRUNE     = 2
@@ -38,29 +42,37 @@ OPT_ALL_FILES = 13
 OPT_PIN_SAFE  = 14
 OPT_NO_LINT   = 15
 OPT_NO_FMT    = 16
-OPT_FIRST_VAL = 17
-OPT_TARGET    = 17
-OPT_GPU       = 18
-OPT_EMIT      = 19
-OPT_STD       = 20
-OPT_INCLUDE   = 21
-OPT_DEFINE    = 22
-OPT_OUTPUT    = 23
-OPT_DEFOGGER  = 24
-OPT_MAP       = 25
-OPT_LIST      = 26
-OPT_DEPS      = 27
-OPT_REMAP     = 28
-OPT_HIDE      = 29
-OPT_FORMAT    = 30
-OPT_BITS      = 31
-OPT_ORG       = 32
+OPT_TOML      = 17
+OPT_WRITE     = 18
+OPT_CHK_MAN   = 19
+OPT_FIRST_VAL = 20
+OPT_TARGET    = 20
+OPT_GPU       = 21
+OPT_EMIT      = 22
+OPT_STD       = 23
+OPT_INCLUDE   = 24
+OPT_DEFINE    = 25
+OPT_OUTPUT    = 26
+OPT_DEFOGGER  = 27
+OPT_MAP       = 28
+OPT_LIST      = 29
+OPT_DEPS      = 30
+OPT_REMAP     = 31
+OPT_HIDE      = 32
+OPT_FORMAT    = 33
+OPT_BITS      = 34
+OPT_ORG       = 35
 
 // Option descriptor flags
 OF_VAL   = 1
 OF_GLUED = 2
 
-// Parsed CLI configuration (104 bytes)
+// CliCfg.flags bits
+CFGF_TOML  = 1
+CFGF_WRITE = 2
+CFGF_CHECK = 4
+
+// Parsed CLI configuration (112 bytes)
 struct CliCfg
 	in_path:       u64
 	out_path:      u64
@@ -68,8 +80,9 @@ struct CliCfg
 	verb:          u64
 	ntargets:      u64
 	targets:       u64[8]
+	flags:         u64
 end
-assert CliCfg.SIZE == 104
+assert CliCfg.SIZE == 112
 
 CFG_IN       = CliCfg.in_path
 CFG_OUT      = CliCfg.out_path
@@ -77,6 +90,7 @@ CFG_BITS_EXP = CliCfg.bits_explicit
 CFG_VERB     = CliCfg.verb
 CFG_NTARGETS = CliCfg.ntargets
 CFG_TARGETS  = CliCfg.targets
+CFG_FLAGS    = CliCfg.flags
 CFG_SIZE     = CliCfg.SIZE
 
 // ============================================================================
@@ -725,6 +739,7 @@ parse_verb_args:
 			mem64[cfg + CFG_IN] = t0
 			mem64[cfg + CFG_OUT] = t0
 			mem64[cfg + CFG_BITS_EXP] = t0
+			mem64[cfg + CFG_FLAGS] = t0
 			mem64[cfg + CFG_VERB] = vbit
 			mem64[stack + frame.after_dd] = t0
 
@@ -840,6 +855,18 @@ parse_verb_args:
 								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
 								t0 |= kyogre.ADVF_NO_FMT
 								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+							when OPT_TOML then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_TOML
+								mem64[cfg + CFG_FLAGS] = t0
+							when OPT_WRITE then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_WRITE
+								mem64[cfg + CFG_FLAGS] = t0
+							when OPT_CHK_MAN then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_CHECK
+								mem64[cfg + CFG_FLAGS] = t0
 							else
 								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
 								t0 |= kyogre.ADVF_INTENT
@@ -876,7 +903,21 @@ parse_verb_args:
 				end
 			end
 
-			// Positional input argument
+			// Positional input argument (disallowed for 0-input verbs)
+			if vbit == VERB_VERSION then
+				a0 = 2
+				addr.near @a1, msg_extra_pos
+				invoke sys.write_cstr
+				r0 = PARSE_ERR
+				goto .pva_ret
+			end
+			if vbit == VERB_STD_MANIFEST then
+				a0 = 2
+				addr.near @a1, msg_extra_pos
+				invoke sys.write_cstr
+				r0 = PARSE_ERR
+				goto .pva_ret
+			end
 			t1 = mem64[cfg + CFG_IN]
 			if t1 ~= 0 then
 				a0 = 2
@@ -891,6 +932,24 @@ parse_verb_args:
 			goto .pva_loop
 
 			.pva_done:
+			if vbit == VERB_VERSION then
+				r0 = PARSE_OK
+				goto .pva_ret
+			end
+			if vbit == VERB_STD_MANIFEST then
+				t0 = mem64[cfg + CFG_FLAGS]
+				t1 = t0
+				t1 &= CFGF_WRITE | CFGF_CHECK
+				if t1 == CFGF_WRITE | CFGF_CHECK then
+					a0 = 2
+					addr.near @a1, msg_man_both
+					invoke sys.write_cstr
+					r0 = PARSE_ERR
+					goto .pva_ret
+				end
+				r0 = PARSE_OK
+				goto .pva_ret
+			end
 			t0 = mem64[cfg + CFG_IN]
 			if t0 == 0 then
 				a0 = 2
@@ -933,6 +992,10 @@ str_v_advise:   byte "advise", 0
 str_v_disasm1:  byte "disassemble", 0
 str_v_disasm2:  byte "disasm", 0
 str_v_expand:   byte "expand", 0
+str_v_version:  byte "version", 0
+str_v_ver_l:    byte "--version", 0
+str_v_ver_s:    byte "-V", 0
+str_v_stdman:   byte "std-manifest", 0
 str_v_h:        byte "-h", 0
 str_v_help:     byte "--help", 0
 
@@ -964,6 +1027,9 @@ str_o_all_files: byte "--all-files", 0
 str_o_pin_safe:  byte "--pin-safe", 0
 str_o_no_lint:   byte "--no-lint", 0
 str_o_no_fmt:    byte "--no-fmt", 0
+str_o_toml:      byte "--toml", 0
+str_o_write:     byte "--write", 0
+str_o_check:     byte "--check", 0
 str_o_hide:      byte "--hide", 0
 str_o_format:   byte "--format", 0
 str_o_bits:     byte "--bits", 0
@@ -999,6 +1065,8 @@ msg_usage:
 	byte "  kyogre advise [options] <input.asm>\n"
 	byte "  kyogre disassemble|disasm [options] <input.bin>\n"
 	byte "  kyogre expand [options] <input.asm>\n"
+	byte "  kyogre version [--toml] [-S <DIR>]\n"
+	byte "  kyogre std-manifest [--write | --check] [-S <DIR>]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
@@ -1048,6 +1116,7 @@ msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', or 'gex
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
 msg_bits_a64:   byte "error: --bits is only valid for x86 targets\n", 0
+msg_man_both:   byte "error: --write and --check cannot be used together\n", 0
 
 align 8
 verb_tbl:
@@ -1057,6 +1126,10 @@ verb_tbl:
 	qword str_v_disasm1 - verb_tbl, VERB_DISASM
 	qword str_v_disasm2 - verb_tbl, VERB_DISASM
 	qword str_v_expand - verb_tbl,  VERB_EXPAND
+	qword str_v_version - verb_tbl, VERB_VERSION
+	qword str_v_ver_l - verb_tbl,   VERB_VERSION
+	qword str_v_ver_s - verb_tbl,   VERB_VERSION
+	qword str_v_stdman - verb_tbl,  VERB_STD_MANIFEST
 	qword str_v_h - verb_tbl,       VERB_HELP
 	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
@@ -1083,13 +1156,13 @@ gpu_tbl:
 
 // Option table: (opt_id, short_ch, long_off, flags, verbs_mask) - 40 bytes per entry
 opt_tbl:
-	qword OPT_HELP,      'h', str_o_help - opt_tbl,      0,               VB_ALL
+	qword OPT_HELP,      'h', str_o_help - opt_tbl,      0,               VB_HELP
 	qword OPT_TARGET,    't', str_o_target - opt_tbl,    OF_VAL,          VB_ALL
 	qword OPT_GPU,       'G', str_o_gpu - opt_tbl,       OF_VAL,          VB_ASM
 	qword OPT_EMIT,      'e', str_o_emit - opt_tbl,      OF_VAL,          VB_ASM
 	qword OPT_PRUNE,     'p', str_o_prune - opt_tbl,     0,               VB_ASM
 	qword OPT_NO_PRUNE,  'P', str_o_noprune - opt_tbl,   0,               VB_ASM
-	qword OPT_STD,       'S', str_o_std - opt_tbl,       OF_VAL,          VB_ASM
+	qword OPT_STD,       'S', str_o_std - opt_tbl,       OF_VAL,          VB_STD
 	qword OPT_INCLUDE,   'I', str_o_include - opt_tbl,   OF_VAL|OF_GLUED, VB_ASM
 	qword OPT_DEFINE,    'D', str_o_define - opt_tbl,    OF_VAL|OF_GLUED, VB_ASM
 	qword OPT_OUTPUT,    'o', str_o_output - opt_tbl,    OF_VAL,          VB_OUT
@@ -1115,6 +1188,9 @@ opt_tbl:
 	qword OPT_FORMAT,    'f', str_o_format - opt_tbl,    OF_VAL,          VERB_DISASM
 	qword OPT_BITS,      'b', str_o_bits - opt_tbl,      OF_VAL,          VERB_DISASM
 	qword OPT_ORG,       'O', str_o_org - opt_tbl,       OF_VAL,          VERB_DISASM
+	qword OPT_TOML,      0,   str_o_toml - opt_tbl,      0,               VERB_VERSION
+	qword OPT_WRITE,     0,   str_o_write - opt_tbl,     0,               VERB_STD_MANIFEST
+	qword OPT_CHK_MAN,   0,   str_o_check - opt_tbl,     0,               VERB_STD_MANIFEST
 	qword 0, 0, 0, 0, 0
 
 align 4
