@@ -280,8 +280,16 @@ struct State
 	incbins:         u64
 	incbin_len:      u64
 	incbin_cap:      u64
+	gex_is_lib:      u64
+	gex_lib_id:      u64
+	lib_imps:        u64
+	lib_imp_len:     u64
+	lib_imp_cap:     u64
+	lib_slots:       u64
+	lib_slot_len:    u64
+	lib_slot_cap:    u64
 end
-assert State.SIZE == 1176
+assert State.SIZE == 1240
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0
@@ -439,6 +447,14 @@ ST_EMBED_SRC       = State.embed_src
 ST_INCBINS         = State.incbins
 ST_INCBIN_LEN      = State.incbin_len
 ST_INCBIN_CAP      = State.incbin_cap
+ST_GEX_IS_LIB      = State.gex_is_lib
+ST_GEX_LIB_ID      = State.gex_lib_id
+ST_LIB_IMPS        = State.lib_imps
+ST_LIB_IMP_LEN     = State.lib_imp_len
+ST_LIB_IMP_CAP     = State.lib_imp_cap
+ST_LIB_SLOTS       = State.lib_slots
+ST_LIB_SLOT_LEN    = State.lib_slot_len
+ST_LIB_SLOT_CAP    = State.lib_slot_cap
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

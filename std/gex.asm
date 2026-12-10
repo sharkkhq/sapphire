@@ -1661,7 +1661,7 @@ else
 							movi @r0, gex.GEX_ERR_INVAL
 							goto .vd_done
 						end
-						if t0 >u gex.DEP0_KIND_INCBIN then
+						if t0 >u gex.DEP0_KIND_GEX_LIB then
 							movi @r0, gex.GEX_ERR_INVAL
 							goto .vd_done
 						end
