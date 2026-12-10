@@ -8,6 +8,8 @@
 //     handling both bottom-up (default) and top-down (descriptor bit 5) origins
 //   - Procedural RGBA8 texture generators: checkerboard (`generate_checker`) & brushed metal/tile (`img_gen_marble_tile`)
 
+module_version 1, 0, 0
+
 // ============================================================================
 // Layer 0: Portable Image Constants & Structs (dual-arch aarch64/x86)
 // ============================================================================

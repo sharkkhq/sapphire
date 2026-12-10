@@ -3,6 +3,8 @@
 // Emits 0 bytes on import. 100% pure portable `do ... end` (`aapcs64`, `sysv_x64`).
 // Regions: text
 
+module_version 1, 0, 0
+
 import "std/net/tls13.asm" as tls
 import "std/os/net_linux.asm" as net
 

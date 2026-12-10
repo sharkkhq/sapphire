@@ -1,6 +1,8 @@
 // std/abi/drm.asm — Layer 0: Linux DRM + MSM (Adreno) / AMDGPU / Intel Xe uAPI (0 bytes emitted)
 // Dependencies: none (strictly Layer 0, verified against /usr/include/drm/*.h)
 
+module_version 1, 0, 0
+
 // ---- Linux Generic ioctl Constants (self-contained Layer 0) ----
 IOC_WRITE     = 1
 IOC_READ      = 2

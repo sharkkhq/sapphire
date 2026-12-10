@@ -9,6 +9,8 @@
 // vertical supersampled analytic scanline coverage AA (nonzero winding rule) into a 512-slot
 // caller-owned workspace cache. Missing glyphs (gid == 0) render as a crisp tofu box.
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

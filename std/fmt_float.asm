@@ -5,6 +5,8 @@
 //   - All routines are pure portable `do ... end` using integer bit-patterns (u64/u32)
 //   - NO trailing NUL written; returns (written, 1) on success or (0, 0) on insufficient cap or prec > 15
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

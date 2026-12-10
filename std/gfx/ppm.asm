@@ -2,6 +2,8 @@
 // Dependencies: none (genuinely freestanding, OS-independent)
 // Regions: text (0 bytes on import)
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	contract write_header

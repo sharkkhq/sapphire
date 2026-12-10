@@ -3,6 +3,8 @@
 // Portable 4-ABI support: `aapcs64`, `sysv_x64`, `win64_a64`, `win64_x64`.
 // Regions: text
 
+module_version 1, 0, 0
+
 import "abi/pe64.asm" as pe
 
 if_arch x86

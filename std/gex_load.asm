@@ -6,6 +6,8 @@
 // 100% --no-simd + --contracts PROVEN + pin-safe (r15/x28) on both sysv_x64 and aapcs64.
 // Callers emitting gex_load.text must also emit crc.rodata, crc.text, sgex.text.
 
+module_version 1, 0, 0
+
 import "abi/gex.asm" as gex
 import "abi/version.asm" as ver
 import "gex.asm" as sgex

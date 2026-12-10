@@ -5,6 +5,8 @@
 // Callers emitting gex_sign.text must also emit sgex.text, sgex.text_sig0, crc.rodata, crc.text,
 // blake3.text, fe.text, s512.rodata, s512.text, ed25519.rodata, ed25519.text.
 
+module_version 1, 0, 0
+
 import "abi/gex.asm" as gex
 import "crypto/blake3.asm" as blake3
 import "crypto/ed25519.asm" as ed25519

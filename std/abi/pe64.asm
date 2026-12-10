@@ -1,6 +1,8 @@
 // Kyogre Standard Library — Layer 0: Windows PE32+ (ARM64 / x86-64) Binary Format Spec
 // Emits 0 bytes on import. Zero dependencies.
 
+module_version 1, 0, 0
+
 // ---- Magic & Machine Constants ----
 IMAGE_DOS_SIGNATURE     = 0x5A4D       // "MZ"
 IMAGE_NT_SIGNATURE      = 0x00004550   // "PE\0\0"

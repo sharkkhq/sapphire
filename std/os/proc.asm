@@ -10,6 +10,8 @@
 //   find_on_path (all 5 targets), pipe_create (darwin, win64)
 // Plus OS-native process/descriptor exports forwarded directly without thunks.
 
+module_version 1, 0, 0
+
 if_abi linux
 	import "linux_proc.asm" as impl
 

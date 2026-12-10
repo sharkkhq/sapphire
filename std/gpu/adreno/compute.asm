@@ -2,6 +2,8 @@
 // Dependencies: Layer 0 (pm4_regs.asm, a7xx_cs_regs.asm), Layer 1 (pm4.asm, shader_ir.asm).
 // Zero OS/kernel dependencies, 0 bytes emitted on import. All routines contract-verified.
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "pm4_regs.asm" as pm4r

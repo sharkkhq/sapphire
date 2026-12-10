@@ -15,6 +15,8 @@
 //   - Child threads terminate via raw SYS_EXIT(0) (never SYS_EXIT_GROUP).
 //   - Single-joiner contract (matches pthread_join; kernel wakes 1 waiter).
 
+module_version 1, 0, 0
+
 import "../abi/linux.asm" as sys
 import "../atomic.asm" as atom
 import "sync_linux.asm" as sync

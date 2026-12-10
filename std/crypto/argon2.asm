@@ -4,6 +4,8 @@
 // Supports both x86-64 (SysV AMD64) and AArch64 (AAPCS64, preserves x18).
 // All routines are contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 // ============================================================================
 // Layer 0: Shared RFC 9106 Constants & Parameter Struct (dual-arch)
 // ============================================================================

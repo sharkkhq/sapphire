@@ -9,6 +9,8 @@
 //   mutex_init / mutex_trylock / mutex_lock / mutex_unlock
 //   sem_init / sem_post / sem_wait / once_init
 
+module_version 1, 0, 0
+
 import "../abi/darwin.asm" as dar
 import "../atomic.asm" as atom
 

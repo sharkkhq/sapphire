@@ -5,6 +5,8 @@
 //   text — requires=asimd (AArch64: NEON fcvtl/fcvtl2/fcvtn/fcvtn2 + scalar fcvt)
 //        | requires=sse2  (x86-64: baseline SSE2 4-wide + exact IEEE-754 RNE scalar tail)
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

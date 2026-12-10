@@ -8,6 +8,8 @@
 //   text_dep0  — DEP0 provenance validator (pure integer, no extra regions required)
 //   text_sig0  — SIG0 canonical digest & Ed25519 verifier (callers must also emit text, crc.*, blake3.text, fe.text, s512.*, ed25519.*)
 
+module_version 1, 0, 0
+
 import "abi/gex.asm" as gex
 import "hash/crc32c.asm" as crc
 import "crypto/blake3.asm" as blake3

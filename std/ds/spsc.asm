@@ -11,6 +11,8 @@
 //   - Arbitrary byte stride (`elem_size >= 1`) copied bytewise to handle odd
 //     strides and unaligned caller pointers cleanly.
 
+module_version 1, 0, 0
+
 import "../atomic.asm" as atom
 
 if_arch x86

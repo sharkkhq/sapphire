@@ -9,6 +9,8 @@
 //   - Colors (`*_premul` / `premul_argb`): little-endian u32 = 0xAARRGGBB premultiplied (R,G,B <= A).
 //   - Single-pass disjoint coverage compositing eliminates double-blend halos on borders/rims/shadows.
 
+module_version 1, 0, 0
+
 import "std/gfx/blit.asm" as blit
 
 if_arch x86

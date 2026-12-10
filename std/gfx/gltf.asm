@@ -5,6 +5,8 @@
 // All 3D TRS & inverse-transpose normal matrix math delegates to std/gfx/math3d.asm.
 // All routines are contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 // ============================================================================
 // Layer 0: glTF 2.0 & GLB 2.0 Constants and Structs (dual-arch aarch64/x86)
 // ============================================================================

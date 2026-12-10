@@ -5,6 +5,8 @@
 // (`EM_X86_64` vs `EM_AARCH64` via `elf.ELF_HOST_MACHINE`), and automatic page-aligned segment math so
 // ELF `p_offset % page_align == p_vaddr % page_align` always holds.
 
+module_version 1, 0, 0
+
 import "abi/elf64.asm" as elf
 
 // Re-export header sizes for caller assertions

@@ -5,6 +5,8 @@
 // Emits 0 bytes on import. 100% pure portable `do ... end` (`aapcs64`, `sysv_x64`).
 // Regions: rodata, text
 
+module_version 1, 0, 0
+
 import "std/parse/asn1.asm" as asn1
 import "std/crypto/sha256.asm" as sha256
 import "std/crypto/sha512.asm" as sha512

@@ -6,6 +6,8 @@
 //   - Aurora Silicon T8132 / J713 (Apple M4 G16G B0) bringup notes
 //   - Direct empirical probing on MacBook Air M4 (macOS 27.2.1, AGXAcceleratorG16G, IOSourceVersion 362.5.1)
 
+module_version 1, 0, 0
+
 // ============================================================================
 // Apple Silicon GPU Family & M4 (t8132 / G16G) Hardware Identity
 // ============================================================================

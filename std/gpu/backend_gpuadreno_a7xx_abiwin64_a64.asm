@@ -1,6 +1,8 @@
 // std/gpu/backend_gpuadreno_a7xx_abiwin64_a64.asm — Static Zero-Cost GPU Backend Selector (Adreno A7xx Windows 11 ARM64)
 // Selected automatically by: import "std/gpu/backend.asm" as gpu (with --abi win64_a64 --gpu adreno_a7xx)
 
+module_version 1, 0, 0
+
 import "adreno/pm4.asm" as pm4
 import "adreno/compute.asm" as adcs
 import "adreno/cmd.asm" as acmd

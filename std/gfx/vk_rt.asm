@@ -2,6 +2,8 @@
 // Zero OS, Win32, or PE dependencies (composes only with std/gfx/vulkan.asm).
 // Emits 0 bytes on import. All helpers are contract-proven and platform-neutral.
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "vulkan.asm" as vk

@@ -1,6 +1,8 @@
 // Kyogre Standard Library — Layer 0: Windows Win32 API Constants & Structs (64-bit)
 // Emits 0 bytes on import. Zero dependencies.
 
+module_version 1, 0, 0
+
 // ---- Standard Handles ----
 STD_INPUT_HANDLE  = -10
 STD_OUTPUT_HANDLE = -11

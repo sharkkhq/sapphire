@@ -10,6 +10,8 @@
 //   add_timer_ms(kq_fd, timer_id, ms, udata)       -> 0 or -errno (oneshot ms timer)
 //   wait_ms(kq_fd, events_out, max_events, ms)     -> ready_count or -errno (-1 ms = block forever)
 
+module_version 1, 0, 0
+
 import "../abi/darwin.asm" as dar
 
 if_abi darwin_a64

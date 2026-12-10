@@ -2,6 +2,8 @@
 // Targets: `darwin_a64` (Apple Silicon ARM64) & `darwin_x64` (macOS x86-64).
 // Dependencies: none (strictly freestanding, 0 bytes emitted on import).
 
+module_version 1, 0, 0
+
 // ---- Mach-O 64-bit Magic & CPU Types ----
 MH_MAGIC_64          = 0xfeedfacf
 CPU_ARCH_ABI64       = 0x01000000

@@ -7,6 +7,8 @@
 //   IDT    -> emit vkw.idt
 //   .rdata -> emit vkw.rdata
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "vulkan.asm" as vk

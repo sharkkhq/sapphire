@@ -8,6 +8,8 @@
 //   - Human-readable text `.kmat` parser (`key = value`, `#` comments, CRLF/LF safe) via std/parse.asm
 //   - GGX microfacet + Schlick Fresnel PBR surface shader (`shade_lit`) with zero powf/expf
 
+module_version 1, 0, 0
+
 // ============================================================================
 // Layer 0: Portable Constants & Structs (dual-arch aarch64/x86)
 // ============================================================================

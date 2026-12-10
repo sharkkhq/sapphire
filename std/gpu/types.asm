@@ -2,6 +2,8 @@
 // Dependencies: none (strictly freestanding, dual-arch aarch64/x86, 0 bytes emitted on import).
 // All struct padding is explicit and statically asserted.
 
+module_version 1, 0, 0
+
 // ============================================================================
 // Status / Error Codes (0 = success, negative = failure)
 // ============================================================================

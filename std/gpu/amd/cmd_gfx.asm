@@ -4,6 +4,8 @@
 // and GpuViewport match AmdGfxDrawDesc and AmdGfxViewport byte-for-byte!).
 // All routines are 100% contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 if_arch x86_64
 	bits 64
 

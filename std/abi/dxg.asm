@@ -2,6 +2,8 @@
 // Dependencies: none (strictly Layer 0, verified against Linux 6.18 <misc/d3dkmthk.h>)
 // All structs carry explicit interior and tail padding matching LP64 C ABI.
 
+module_version 1, 0, 0
+
 // ---- Linux Generic ioctl Constants (self-contained Layer 0) ----
 IOC_READWRITE = 3
 IOC_TYPESHIFT = 8

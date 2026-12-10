@@ -3,6 +3,8 @@
 // Portable dual-arch (`aapcs64`, `sysv_x64`), 100% pure portable `do ... end`.
 // Regions: rodata, text
 
+module_version 1, 0, 0
+
 import "std/enc/codec.asm" as codec
 
 if_arch x86

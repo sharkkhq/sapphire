@@ -3,6 +3,8 @@
 // Portable dual-arch (`aapcs64`, `sysv_x64`), explicit caller-owned buffers, 0 bytes on import.
 // Regions: text
 
+module_version 1, 0, 0
+
 import "abi/linux.asm" as lsys
 
 struct BufWriter, layout=c

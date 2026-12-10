@@ -5,6 +5,8 @@
 // Canonical layouts shared across Linux (Wayland/X11), Windows (Win32/DWM), and macOS (AppKit/Cocoa).
 // Every public API taking these types fits <= 4 GP arguments for portable win64_x64 compatibility.
 
+module_version 1, 0, 0
+
 // ---- Return Status Codes (i64) ----
 WIN_OK           = 0
 WIN_EINVAL       = -1           // null pointer, bad dimensions/stride, unknown op

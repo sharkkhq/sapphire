@@ -6,6 +6,8 @@
 // Pure portable `do ... end` — ZERO `if_arch`, pin-safe (never uses abi.s5 / r15 / x28).
 // Emits 0 bytes on import.
 
+module_version 1, 0, 0
+
 import "../math_f64_bits.asm" as fb
 
 // ---- Structs ----

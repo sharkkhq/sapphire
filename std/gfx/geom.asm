@@ -9,6 +9,8 @@
 //   - DamageRegion: caller-owned RectI32 array of arbitrary capacity (cap >= 1), deterministic O(N)
 //     non-overlapping coalescer (falls back to single overall bounds rect on overflow or cascade).
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

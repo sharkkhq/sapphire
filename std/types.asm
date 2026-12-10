@@ -1,6 +1,8 @@
 // std/types.asm — Layer 0: Freestanding foundational data layouts (0 bytes emitted)
 // Dependencies: none (genuinely freestanding)
 
+module_version 1, 0, 0
+
 // Contiguous byte slice (non-owning)
 struct Span
 	ptr: u64

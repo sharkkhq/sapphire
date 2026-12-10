@@ -2,6 +2,8 @@
 // Dependencies: none (genuinely freestanding, zero OS imports, zero global state)
 // Regions: text
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

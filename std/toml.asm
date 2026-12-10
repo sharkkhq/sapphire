@@ -2,6 +2,8 @@
 // Dependencies: none (genuinely freestanding; 0 bytes emitted on import)
 // Regions: text
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

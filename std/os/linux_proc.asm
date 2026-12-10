@@ -2,6 +2,8 @@
 // Dependencies: Layer 0 (std/abi/linux.asm)
 // Regions: text (0 bytes emitted on import)
 
+module_version 1, 0, 0
+
 import "../abi/linux.asm" as sys
 
 if_arch x86

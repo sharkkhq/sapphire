@@ -14,6 +14,8 @@
 //       * `read_retry`: `fence_acquire` (`dmb ishld`) BEFORE reloading
 //         `seq` so earlier payload reads cannot sink past the reload.
 
+module_version 1, 0, 0
+
 import "../atomic.asm" as atom
 
 if_arch x86

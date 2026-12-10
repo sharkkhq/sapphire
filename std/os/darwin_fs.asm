@@ -7,6 +7,8 @@
 //   pread64 / pwrite64 / lseek / ftruncate / fsync / stat64 / fstat64 /
 //   file_size / mkdir / rmdir / unlink / rename / getdirentries64
 
+module_version 1, 0, 0
+
 import "../abi/darwin.asm" as dar
 
 if_abi darwin_a64

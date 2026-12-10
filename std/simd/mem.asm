@@ -5,6 +5,8 @@
 //   text       — requires=asimd (AArch64) | requires=sse2 (x86-64)
 //   text_avx2  — requires=avx2  (x86-64 only; AVX2 without FMA3; gate via std/simd/cpu.asm)
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

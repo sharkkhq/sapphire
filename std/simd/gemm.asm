@@ -3,6 +3,8 @@
 // Regions:
 //   text — requires=asimd (AArch64 NEON) | requires=sse2 (x86-64 SSE2)
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

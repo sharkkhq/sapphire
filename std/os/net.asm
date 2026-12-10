@@ -10,6 +10,8 @@
 // Common Cross-OS Aliases (all 5 targets):
 //   tcp_listen, tcp_accept, tcp_connect, send_all, recv_some, resolve_ipv4
 
+module_version 1, 0, 0
+
 if_abi linux
 	import "net_linux.asm" as impl
 

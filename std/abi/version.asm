@@ -2,6 +2,8 @@
 // Targets: all 6 profiles (sysv_x64, aapcs64, win64_x64, win64_a64, darwin_x64, darwin_a64).
 // Dependencies: none (strictly freestanding, 0 bytes emitted on import).
 
+module_version 1, 0, 0
+
 SEMVER_PRE_NONE = 0
 
 struct SemVer, layout=c

@@ -5,6 +5,8 @@
 // Point arithmetic: Renes-Costello-Batina (2015) complete projective formulas for a = -3.
 // Supports both AArch64 (--target aapcs64) and x86-64 (--target sysv_x64).
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

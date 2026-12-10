@@ -4,6 +4,8 @@
 // Strictly bounds-checked against hostile X.509 certificates (ITU-T X.690 DER).
 // Regions: text
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

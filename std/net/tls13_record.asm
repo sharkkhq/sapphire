@@ -5,6 +5,8 @@
 // Supports both AArch64 (--target aapcs64) and x86-64 (--target sysv_x64).
 // Regions: rodata, text
 
+module_version 1, 0, 0
+
 import "std/crypto/sha256.asm" as sha
 import "std/crypto/aes_gcm.asm" as aes
 import "std/crypto/chacha20_poly1305.asm" as cc

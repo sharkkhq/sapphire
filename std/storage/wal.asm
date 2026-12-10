@@ -3,6 +3,8 @@
 // Regions: text (0 bytes emitted on import)
 // Zero hidden globals, zero heap — caller-owned Wal state struct & scratch buffers.
 
+module_version 1, 0, 0
+
 import "../abi/linux.asm" as sys
 import "../os/linux_fs.asm" as lfs
 import "../hash/crc32c.asm" as crc32c

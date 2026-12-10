@@ -8,6 +8,8 @@
 //   -> CB MRT0 (256B-aligned linear RGBA8/BGRA8) + optional DB Z32_FLOAT (64KB_Z) depth test!
 // All routines are contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 import "pm4_regs.asm" as apm4r
 import "gfx10_regs.asm" as ag10r
 import "gfx10_3d_regs.asm" as ag3d

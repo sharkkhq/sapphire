@@ -1,6 +1,8 @@
 // std/abi/elf64.asm — Layer 0: ELF64 ABI structures and constants (0 bytes emitted)
 // Dependencies: none (genuinely freestanding)
 
+module_version 1, 0, 0
+
 // ---- ELF Identification ----
 ELF_MAG0    = 0x7f
 ELF_MAG1    = 'E'

@@ -19,6 +19,8 @@
 //   - Never returns (consumed == 0 && ev.kind == VT_EV_NONE) when len > 0.
 //   - UTF-8 mode by default: bytes 0x80..0xFF in GROUND decode as RFC 3629 UTF-8 (never 8-bit C1).
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

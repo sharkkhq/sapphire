@@ -2,6 +2,8 @@
 // Derived & verified against Mesa 25.1 freedreno/registers/adreno/{a6xx,adreno_pm4,adreno_common}.xml (variant=A7XX).
 // Zero dependencies, dual-arch aarch64/x86, 0 bytes emitted on import.
 
+module_version 1, 0, 0
+
 // ---- Surface / Vertex Formats (a6xx_format) ----
 FMT6_8_8_8_8_UNORM      = 0x30
 FMT6_32_32_FLOAT        = 0x67

@@ -12,6 +12,8 @@
 //   resolve_ipv4(host_cstr)                          -> net-order IPv4 u32 or -1
 //     (handles "localhost", dotted-quad IPv4 directly, or live UDP DNS A-record query to 1.1.1.1:53)
 
+module_version 1, 0, 0
+
 import "../abi/linux.asm" as sys
 import "../net/http.asm" as http
 import "../net/dns.asm" as dns

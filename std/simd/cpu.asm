@@ -3,6 +3,8 @@
 // Dependencies: none (genuinely freestanding; uses only integer GP + CPUID/XGETBV)
 // Regions: text (baseline integer — no SIMD instructions executed)
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

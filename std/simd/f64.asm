@@ -7,6 +7,8 @@
 //   text_avx2     — requires=avx2      (x86-64: non-fused AVX2 without FMA3)
 //   text_avx2_fma — requires=avx2+fma3 (x86-64: fused AVX2+FMA3)
 
+module_version 1, 0, 0
+
 if_arch x86
     bits 64
 end

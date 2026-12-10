@@ -10,6 +10,8 @@
 //   HTTP_INCOMPLETE  =  1  (need more bytes from socket)
 //   HTTP_ERR         = -1  (malformed HTTP syntax / overflow)
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

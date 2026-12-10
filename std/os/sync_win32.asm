@@ -8,6 +8,8 @@
 //       WaitOnAddress, WakeByAddressSingle, WakeByAddressAll
 // Emits 0 bytes on import.
 
+module_version 1, 0, 0
+
 import "../abi/win32.asm" as w32
 
 if_arch x86

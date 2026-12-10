@@ -26,6 +26,8 @@
 //   op(win, op, arg)                        -> WIN_OK / negative WIN_E*
 //   close(win)                              -> WIN_OK (idempotent)
 
+module_version 1, 0, 0
+
 import "../abi/window.asm" as wabi
 
 if_arch x86

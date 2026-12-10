@@ -10,6 +10,8 @@
 //   - Linux:   str.text, cli.text, uni.rodata, uni.text, lfs.text, proc.text, sf.text
 //   - Windows: wfs.text, wproc.text, sf.text (plus wfs/wproc iat/idt/rdata)
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

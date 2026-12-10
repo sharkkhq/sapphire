@@ -10,6 +10,8 @@
 //   fill_bytes(dst: *u8, len: usize) -> isize (0 on success, negative on failure)
 //   u64()                            -> (val: u64, ok: bool) in (rax, rdx) / (x0, x1)
 
+module_version 1, 0, 0
+
 if_abi linux
 	import "random_linux.asm" as impl
 

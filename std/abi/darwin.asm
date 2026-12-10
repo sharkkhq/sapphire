@@ -2,6 +2,8 @@
 // Targets: `darwin_a64` (Apple Silicon ARM64) & `darwin_x64` (macOS x86-64).
 // Dependencies: none (strictly freestanding, 0 bytes emitted on import).
 
+module_version 1, 0, 0
+
 // ---- CoreGraphics Geometry (C ABI layout; CGFloat = f64 on 64-bit Darwin) ----
 struct CGPoint, layout=c
 	x: f64

@@ -9,6 +9,8 @@
 //   - Structured CF:              OpSelectionMerge (if/else/endif) & OpLoopMerge (while)
 // All routines are contract-verified by kyogre advise --contracts on both aapcs64 and sysv_x64.
 
+module_version 1, 0, 0
+
 import "../gfx/spirv.asm" as spv
 import "shader_ir.asm" as shir
 

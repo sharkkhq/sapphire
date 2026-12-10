@@ -3,6 +3,8 @@
 // Zero OS/kernel dependencies, zero hidden allocations, 0 bytes emitted on import.
 // All routines are contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 import "pm4_regs.asm" as apm4r
 import "gfx10_regs.asm" as ag10r
 import "pm4.asm" as apm4

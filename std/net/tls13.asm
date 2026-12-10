@@ -5,6 +5,8 @@
 // Caller-owned state (`Tls13Conn`) and caller-owned I/O buffers (`Tls13Io`) — sans-IO state machine.
 // Regions: rodata, text
 
+module_version 1, 0, 0
+
 import "std/net/tls13_record.asm" as rec
 import "std/crypto/sha256.asm" as sha
 import "std/crypto/sha512.asm" as sha512

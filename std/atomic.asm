@@ -4,6 +4,8 @@
 // AArch64: baseline ARMv8.0 LL/SC (ldaxr/stlxr) + ldar/stlr/dmb/yield.
 // x86-64:  TSO mov + lock cmpxchg / lock xadd / xchg / mfence / pause.
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

@@ -7,6 +7,8 @@
 // 16-byte `DarwinThreadProcs` table (typically populated via LC_DYLD_CHAINED_FIXUPS GOT), while Condvar and
 // Barrier run directly on XNU's raw `SYS_ULOCK_WAIT` / `SYS_ULOCK_WAKE` via `std/os/sync_darwin.asm`.
 
+module_version 1, 0, 0
+
 import "../abi/darwin.asm" as dar
 import "../atomic.asm" as atom
 import "sync_darwin.asm" as sync

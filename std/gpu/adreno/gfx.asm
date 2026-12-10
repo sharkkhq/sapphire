@@ -9,6 +9,8 @@
 //   -> RB MRT0 (linear FMT6_8_8_8_8_UNORM RGBA8) + optional TILE6_3 macrotiled Z32_FLOAT depth!
 // All routines are contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "pm4_regs.asm" as pm4r

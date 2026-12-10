@@ -4,6 +4,8 @@
 // Mirrors std/pe64_exe.asm's compile-time byte template philosophy: zero linker, zero C runtime, deterministic UUIDs,
 // and 64-byte headerpad room so `codesign -s -` appends LC_CODE_SIGNATURE cleanly without shifting `_start`.
 
+module_version 1, 0, 0
+
 import "abi/macho64.asm" as mo
 
 // ---- 1. Minimal Zero-Libc macOS ARM64 Mach-O Header (8 load commands: libSystem + dyld + LC_MAIN) ----

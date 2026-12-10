@@ -3,6 +3,8 @@
 // Zero OS/kernel dependencies; 0 bytes emitted on import. All routines contract-verified.
 // Exact API parity with std/gpu/adreno/cmd.asm.
 
+module_version 1, 0, 0
+
 if_arch x86_64
 	bits 64
 

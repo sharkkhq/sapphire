@@ -2,6 +2,8 @@
 // Dependencies: std/tui/ansi.asm ONLY (genuinely freestanding; 0 bytes emitted on import)
 // Regions: text
 
+module_version 1, 0, 0
+
 import "std/tui/ansi.asm" as ansi
 
 if_arch x86

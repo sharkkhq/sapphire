@@ -10,6 +10,8 @@
 //   pread, pwrite, seek, flush
 // Plus OS-native exports forwarded directly without thunks.
 
+module_version 1, 0, 0
+
 if_abi linux
 	import "linux_fs.asm" as impl
 

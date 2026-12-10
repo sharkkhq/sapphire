@@ -1,6 +1,8 @@
 // std/gpu/backend_gpuapple_msl_abidarwin_a64.asm — Static Zero-Cost GPU Backend Selector (Apple Silicon Metal)
 // Selected automatically by: import "std/gpu/backend.asm" as gpu (with --target darwin_a64 --gpu apple_msl)
 
+module_version 1, 0, 0
+
 import "../mem.asm" as mem
 import "apple/metal_rt.asm" as mtl
 import "apple/metal_gfx.asm" as mgfx

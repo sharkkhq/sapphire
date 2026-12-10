@@ -3,6 +3,8 @@
 // Regions: text (0 bytes on import)
 // Pin-safe: never touches abi.s5 (r15 on sysv_x64 / x28 on aapcs64)
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

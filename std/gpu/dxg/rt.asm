@@ -3,6 +3,8 @@
 // Emits 0 bytes on import. Zero libc, zero libdxcore.so — raw Linux SYS_OPENAT / SYS_IOCTL.
 // All routines are contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "../../abi/linux.asm" as sys

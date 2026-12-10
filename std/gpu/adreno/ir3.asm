@@ -11,6 +11,8 @@
 //
 // Encodings verified against Mesa src/freedreno/isa/ir3-cat{0,1,2,6}.xml and live Adreno X1-85 silicon.
 
+module_version 1, 0, 0
+
 import "../shader_ir.asm" as shir
 
 // ---- Hardware Register IDs & Constants ----

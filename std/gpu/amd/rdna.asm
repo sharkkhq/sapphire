@@ -13,6 +13,8 @@
 // All instruction encodings are verified bit-for-bit against `llvm-mc -triple=amdgcn-amd-amdhsa -mcpu=gfx1030` and `-mcpu=gfx1100`.
 // All routines are contract-verified by kyogre advise --contracts on both aapcs64 and sysv_x64.
 
+module_version 1, 0, 0
+
 import "../shader_ir.asm" as shir
 
 // ---- Target Generations ----

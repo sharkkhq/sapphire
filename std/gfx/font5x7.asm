@@ -3,6 +3,8 @@
 // Draws crisp 1x or 2x scaled ASCII HUD text, decimal numbers, fixed-point 1-decimal values,
 // and solid rectangles directly into any linear XRGB8888 / ARGB8888 framebuffer.
 
+module_version 1, 0, 0
+
 // Pack (color_xrgb, scale) into a single 64-bit register:
 //   low 32 bits  = 0xFFRRGGBB color
 //   high 32 bits = pixel scale (0 or 1 -> 1x [6px advance], 2 -> 2x [12px advance])

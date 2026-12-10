@@ -3,6 +3,8 @@
 // Emits 0 bytes on import.
 // Regions: text
 
+module_version 1, 0, 0
+
 import "../abi/linux.asm" as sys
 
 if_arch x86

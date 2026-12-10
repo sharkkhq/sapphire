@@ -6,6 +6,8 @@
 // Lower the resulting ShaderIr stream through any GPU ISA backend (e.g. std/gpu/adreno/ir3.asm,
 // or future AMD RDNA3 / Intel Xe / SPIR-V backends).
 
+module_version 1, 0, 0
+
 // ---- Portable Virtual Registers (v0..v127; Adreno ir3 caps at 32) ----
 VREG_MAX = 128
 BUF_MAX  = 4

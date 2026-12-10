@@ -8,6 +8,8 @@
 //   call gpu.dev_open / gpu.slab_alloc / gpu.pipeline_create / gpu.cmd_begin / gpu.cmd_dispatch / gpu.cmd_barrier / gpu.submit / gpu.wait
 // Optional runtime dispatch: call `gpu.fill_ops(&ops)` to populate a GpuBackendOps vtable.
 
+module_version 1, 0, 0
+
 if_arch x86_64
 	bits 64
 

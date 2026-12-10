@@ -8,6 +8,8 @@
 // distinct from std/fmt.asm's whole-span (ptr, len) -> (val, ok) parsers.
 // All routines are contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	// ============================================================================

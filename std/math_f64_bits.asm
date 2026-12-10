@@ -7,6 +7,8 @@
 //   Pin-safe: never touches abi.s0..s5 (including r15 / x28).
 //   Emits 0 bytes on import; emit `f64.text` to place code and constants.
 
+module_version 1, 0, 0
+
 import "math_f64.asm" as mf
 
 // ---- Constants (IEEE-754 f64 bit patterns) ----

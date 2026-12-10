@@ -3,6 +3,8 @@
 // Portable dual-arch (`aapcs64`, `sysv_x64`), 100% pure portable `do ... end`.
 // Regions: text
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

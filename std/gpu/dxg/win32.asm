@@ -7,6 +7,8 @@
 //   IDT    -> emit dxgw.idt
 //   .rdata -> emit dxgw.rdata
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "../../abi/dxg.asm" as dxg

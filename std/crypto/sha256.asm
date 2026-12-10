@@ -3,6 +3,8 @@
 // Supports both x86-64 (--target sysv_x64) and AArch64 (--target aapcs64 / darwin_a64).
 // All routines are contract-verified by kyogre check --contracts.
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

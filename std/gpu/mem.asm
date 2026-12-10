@@ -3,6 +3,8 @@
 // Zero OS/vendor dependencies, zero hidden allocations, 0 bytes emitted on import.
 // Preserves x18 (Windows ARM64 TEB). All routines contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 import "types.asm" as gt
 import "../mem.asm" as mem
 

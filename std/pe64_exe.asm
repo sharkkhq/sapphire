@@ -4,6 +4,8 @@
 // Uses identity layout (RVA == FileOffset across sections aligned to 0x1000) so flat Kyogre labels
 // work directly in RIP-relative / ADRP / IAT / IDT / Export / Reloc / PDATA references.
 
+module_version 1, 0, 0
+
 import "abi/pe64.asm" as pe
 
 // Parameterized, deterministic 3-section (.text/.rdata/.data) PE32+ EXE header.

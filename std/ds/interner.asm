@@ -3,6 +3,8 @@
 // Portable dual-arch (`aapcs64`, `sysv_x64`), explicit caller-owned scratch storage.
 // Regions: text
 
+module_version 1, 0, 0
+
 struct InternEntry, layout=c
 	hash:   u64     // +0  64-bit FNV-1a hash
 	offset: u64     // +8  byte offset in arena

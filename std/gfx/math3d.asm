@@ -3,6 +3,8 @@
 // Convention: Column-major 4x4 f32 matrices (64 bytes, 4 x vec4 columns),
 // right-handed coordinates, [0, 1] clip-space depth (matches Direct3D 12 & Vulkan).
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	struct Vec3

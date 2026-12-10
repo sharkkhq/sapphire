@@ -2,6 +2,8 @@
 // Zero OS or graphics-API dependencies. Emits 0 bytes on import.
 // Caller supplies vertex and index output buffers.
 
+module_version 1, 0, 0
+
 // Standard GPU-ready 32-byte lit+textured vertex:
 //   in_pos = (px, py, pz, u), in_col = (nx, ny, nz, v)
 struct VertexPNUV

@@ -5,6 +5,8 @@
 // Uses caller-provided Win32CsdProcs* function table (runtime-resolved or statically populated)
 // so dwmapi.dll is gracefully optional on Win10/Wine and all call boundaries are statically contract-proven.
 
+module_version 1, 0, 0
+
 import "../abi/win32.asm" as w32
 import "../abi/window.asm" as wabi
 

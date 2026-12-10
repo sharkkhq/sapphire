@@ -2,6 +2,8 @@
 // Emits 0 bytes on import. Zero dependencies.
 // Verified byte-for-byte against Windows 11 SDK 10.0.26100.0 (AArch64 / x86-64).
 
+module_version 1, 0, 0
+
 // ---- Feature Levels ----
 D3D_FEATURE_LEVEL_11_0 = 0xB000
 D3D_FEATURE_LEVEL_12_0 = 0xC000

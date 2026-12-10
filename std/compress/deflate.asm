@@ -2,6 +2,8 @@
 // Dependencies: none (genuinely freestanding, caller-owned 8 KiB scratch, zero global state)
 // Regions: rodata, text
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

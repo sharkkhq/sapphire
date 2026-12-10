@@ -1,6 +1,8 @@
 // std/abi/linux.asm — Layer 0: Linux ABI syscall numbers, flags, errno, structs (0 bytes emitted)
 // Dependencies: none
 
+module_version 1, 0, 0
+
 // ---- Standard File Descriptors ----
 STDIN  = 0
 STDOUT = 1

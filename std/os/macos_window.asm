@@ -5,6 +5,8 @@
 // Calls AppKit/CoreGraphics/libobjc via caller-provided DarwinProcs* table (WinConfig.platform_ctx),
 // statically contract-verified across both darwin_a64 and darwin_x64.
 
+module_version 1, 0, 0
+
 import "../abi/darwin.asm" as dar
 import "../abi/window.asm" as wabi
 

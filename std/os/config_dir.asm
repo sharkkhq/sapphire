@@ -26,6 +26,8 @@
 // app_name Validation (all platforms):
 //   Must be a single safe path component: non-empty, no '/', no '\', not ".", not "..".
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

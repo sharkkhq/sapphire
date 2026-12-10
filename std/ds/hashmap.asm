@@ -3,6 +3,8 @@
 // Portable dual-arch (`aapcs64`, `sysv_x64`), explicit caller-owned storage.
 // Regions: text
 
+module_version 1, 0, 0
+
 EMPTY = 0
 USED  = 1
 TOMBSTONE  = 2

@@ -11,6 +11,8 @@
 //   mutex_init, mutex_lock, mutex_trylock, mutex_unlock,
 //   sem_wait, sem_post, once_init
 
+module_version 1, 0, 0
+
 if_abi linux
 	import "sync_linux.asm" as impl
 

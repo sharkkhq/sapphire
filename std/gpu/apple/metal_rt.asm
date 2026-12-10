@@ -6,6 +6,8 @@
 // via caller-provided MetalProcs* (MTLCreateSystemDefaultDevice + libobjc),
 // statically contract-verified by `kyogre check --target darwin_a64 --contracts`.
 
+module_version 1, 0, 0
+
 import "../shader_ir.asm" as shir
 import "msl.asm" as msl
 

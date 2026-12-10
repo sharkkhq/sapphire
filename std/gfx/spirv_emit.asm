@@ -3,6 +3,8 @@
 // Emits 0 bytes on import. Writes spec-compliant SPIR-V 1.0 binary modules directly
 // into caller-supplied u32[] buffers — zero glslc/shaderc required!
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "spirv.asm" as spv

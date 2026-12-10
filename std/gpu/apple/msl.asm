@@ -13,6 +13,8 @@
 //
 // All routines are statically contract-verified across darwin_a64, aapcs64, and sysv_x64.
 
+module_version 1, 0, 0
+
 import "../shader_ir.asm" as shir
 
 // Internal MSL emitter state (caller-independent, lives on stack in lower)

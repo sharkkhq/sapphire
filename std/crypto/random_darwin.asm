@@ -4,6 +4,8 @@
 // Matches std/crypto/random_linux.asm symbol surface (fill_bytes, u64).
 // Automatically chunks requests > 256 bytes to honor XNU getentropy(2)'s 256-byte limit.
 
+module_version 1, 0, 0
+
 import "../abi/darwin.asm" as dar
 
 if_abi darwin_a64

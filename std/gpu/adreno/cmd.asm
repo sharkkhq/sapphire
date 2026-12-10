@@ -3,6 +3,8 @@
 // Zero OS/kernel dependencies; shared identically by Linux /dev/dxg and Windows 11 D3DKMT backends.
 // Emits 0 bytes on import. Preserves x18 (Windows ARM64 TEB). All routines contract-verified.
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "../types.asm" as gt

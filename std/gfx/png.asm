@@ -2,6 +2,8 @@
 // Dependencies: std/compress/deflate.asm ONLY (zero OS imports, zero global state)
 // Regions: rodata, text
 
+module_version 1, 0, 0
+
 import "../compress/deflate.asm" as deflate
 
 if_arch x86

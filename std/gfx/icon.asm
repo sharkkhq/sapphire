@@ -10,6 +10,8 @@
 //     top-down u8[width * height] 8-bit coverage mask (0..255, stride == width).
 //   - Zero absolute pointers -> zero ELF relocations, 100% PIC-safe.
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

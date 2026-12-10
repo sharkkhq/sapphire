@@ -3,6 +3,8 @@
 // Targets: all 6 profiles (sysv_x64, aapcs64, win64_x64, win64_a64, darwin_x64, darwin_a64).
 // Dependencies: std/abi/version.asm (strictly freestanding, 0 bytes emitted on import).
 
+module_version 1, 0, 0
+
 import "version.asm" as ver
 assert ver.SemVer.SIZE == 8
 

@@ -7,6 +7,8 @@
 //               UTF-8/surrogate-pair string unescaper, integer/bool queries, and escaped JSON writer (zero SIMD)
 //   - text_fp : IEEE-754 f32/f64 & f32-array readers/extractors (requires=asimd)
 
+module_version 1, 0, 0
+
 // ============================================================================
 // Layer 0: Portable JSON Constants & Structs (dual-arch aarch64/x86)
 // ============================================================================

@@ -1,6 +1,8 @@
 // std/arch/x86_64.asm — Layer 0: x86-64 architecture constants (0 bytes emitted)
 // Dependencies: none (genuinely freestanding)
 
+module_version 1, 0, 0
+
 PAGE_SIZE   = 4096
 PAGE_SHIFT  = 12
 PAGE_MASK   = ~(PAGE_SIZE - 1)

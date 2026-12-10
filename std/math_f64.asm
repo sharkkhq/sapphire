@@ -9,6 +9,8 @@
 //     aapcs64  : input x0 (f64 bits), output x0 (f64 bits)
 //     sysv_x64 : input rdi (f64 bits), output rax (f64 bits)
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

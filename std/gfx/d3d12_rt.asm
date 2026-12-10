@@ -2,6 +2,8 @@
 // Zero Win32/PE hard dependencies: imports only Layer 0 d3d12.asm & dxgi.asm.
 // Emits 0 bytes on import. Caller owns all COM objects and synchronization handles.
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "d3d12.asm" as d3d

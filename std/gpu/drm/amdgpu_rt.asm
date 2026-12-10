@@ -4,6 +4,8 @@
 // Drives AMD RDNA GPUs directly via /dev/dri/renderD* ioctls (INFO, CTX, GEM, VA, CS, WAIT_CS).
 // All routines are contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 import "../../abi/linux.asm" as sys
 import "../../abi/drm.asm" as drm
 import "../../mem.asm" as mem

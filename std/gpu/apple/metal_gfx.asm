@@ -5,6 +5,8 @@
 // Provides 2D textures (Shared/Private), CPU upload/readback, RenderPipelineState + DepthStencilState + SamplerState,
 // and synchronous 3D render-pass submission via objc_msgSend, 100% contract-verified on darwin_a64.
 
+module_version 1, 0, 0
+
 import "metal_rt.asm" as mtl
 
 // ---- Metal Pixel Formats, Storage Modes, Usage & Enum Constants ----

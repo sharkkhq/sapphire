@@ -8,6 +8,8 @@
 //   - Canonical premultiplied paint invariant: R <= A, G <= A, B <= A.
 //   - All 2D draw operations use 64-bit signed coordinate clipping against BlitSurface clip bounds.
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

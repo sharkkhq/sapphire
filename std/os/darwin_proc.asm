@@ -7,6 +7,8 @@
 //   fork (normalizes Darwin x1!=0 child flag -> x0=0), execve, wait4, kill,
 //   getppid, dup2, fcntl, pipe_create (stores Darwin (x0,x1) fd pair into fds[2]).
 
+module_version 1, 0, 0
+
 import "../abi/darwin.asm" as dar
 
 if_abi darwin_a64

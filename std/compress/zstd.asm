@@ -15,6 +15,8 @@
 //     * XXH64(seed=0) low-32-bit Content_Checksum verification
 //   - Metadata & sizing helpers: `content_size`, `compress_bound`
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

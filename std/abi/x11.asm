@@ -1,6 +1,8 @@
 // std/abi/x11.asm — Layer 0: X11 Core Binary Wire Protocol Constants (0 bytes emitted)
 // Dependencies: none (dual-arch, X11R6 Core Protocol Specification)
 
+module_version 1, 0, 0
+
 // ---- X11 Core Request Opcodes ----
 X11_REQ_CREATE_WINDOW            = 1
 X11_REQ_CHANGE_WINDOW_ATTRIBUTES = 2

@@ -12,6 +12,8 @@
 // Output: 8-bit coverage mask (0..255) in caller-supplied u8[cell_h * stride], pairing directly with
 // `std/gfx/blit.asm` (`alpha_mask` / `alpha_mask_strided`). Never touches row padding.
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

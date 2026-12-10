@@ -1,6 +1,8 @@
 // std/gpu/amd/pm4_regs.asm — Layer 0: AMD GFX10+ PM4 Type-3 Packet Opcodes & Fields
 // Source: Mesa src/amd/common/sid.h & src/amd/registers/pkt3.json (0 bytes emitted, zero dependencies)
 
+module_version 1, 0, 0
+
 // ---- PM4 Packet Header Layout ----
 // Type-3 header: (3 << 30) | ((count & 0x3fff) << 16) | ((op & 0xff) << 8) | (shader_type << 1) | predicate
 // Note: `count` is (payload_dwords - 1); special header-only NOP uses count = 0x3fff.

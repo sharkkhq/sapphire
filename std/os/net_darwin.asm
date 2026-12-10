@@ -12,6 +12,8 @@
 //   local_port(fd)                             -> host-order u16 port or -errno
 //   set_nonblock(fd)                                 -> 0 or -errno
 
+module_version 1, 0, 0
+
 import "../abi/darwin.asm" as dar
 import "../net/http.asm" as http
 import "../net/dns.asm" as dns

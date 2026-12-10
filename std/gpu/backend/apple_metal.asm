@@ -6,6 +6,8 @@
 //   cmd_marker32 / cmd_end / submit / wait / poll / exec_state / fill_ops.
 // Zero hidden mutable globals; 100% PIC; 0 bytes emitted on import; all routines contract-verified.
 
+module_version 1, 0, 0
+
 if_abi darwin_a64
 
 	import "../../mem.asm" as mem

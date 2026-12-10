@@ -4,6 +4,8 @@
 // Regions: text (0 bytes emitted on import)
 // Zero hidden globals, zero heap — caller-owned Kkv state, HashMap entries, and scratch buffers.
 
+module_version 1, 0, 0
+
 import "wal.asm" as wal
 import "../ds/hashmap.asm" as hm
 import "../compress/lz4.asm" as lz4

@@ -16,6 +16,8 @@
 //     alloc_rw + copy min(old_size, new_size) + free fallback on Darwin & Win64).
 //     Returns new pointer on success, or 0 on failure / zero size / null ptr.
 
+module_version 1, 0, 0
+
 // ---- Portable Page Protection Flags ----
 PROT_NONE  = 0
 PROT_READ  = 1

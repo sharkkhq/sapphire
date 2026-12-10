@@ -9,6 +9,8 @@
 // Common Cross-OS Aliases (all 5 targets):
 //   spawn, join
 
+module_version 1, 0, 0
+
 if_abi linux
 	import "thread_linux.asm" as impl
 

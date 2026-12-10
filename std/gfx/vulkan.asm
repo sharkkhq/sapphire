@@ -2,6 +2,8 @@
 // Emits 0 bytes on import. Zero dependencies.
 // Verified against Khronos Vulkan 1.0/1.1 C ABI (64-bit LP64 / LLP64).
 
+module_version 1, 0, 0
+
 // ---- API Versions & Results ----
 VK_API_VERSION_1_0 = 1 << 22
 VK_API_VERSION_1_1 = (1 << 22) | (1 << 12)

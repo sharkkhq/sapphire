@@ -4,6 +4,8 @@
 // Portable dual-arch (`aapcs64`, `sysv_x64`), 0 bytes emitted on import.
 // Regions: text (Layer 1 freestanding), text_fmt (optional shortest float helpers), linux (optional mremap-growable helpers)
 
+module_version 1, 0, 0
+
 import "../abi/linux.asm" as sys
 import "../fmt_float.asm" as ff
 

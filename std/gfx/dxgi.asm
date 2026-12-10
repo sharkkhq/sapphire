@@ -2,6 +2,8 @@
 // Emits 0 bytes on import. Zero dependencies.
 // Verified against Windows 11 SDK 10.0.26100.0 (AArch64 / x86-64).
 
+module_version 1, 0, 0
+
 // ---- DXGI Formats ----
 DXGI_FORMAT_UNKNOWN             = 0
 DXGI_FORMAT_R32G32B32_FLOAT     = 6

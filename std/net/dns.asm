@@ -6,6 +6,8 @@
 // Encodes standard recursion-desired (RD=1) IN/A queries and decodes A-record
 // answers including RFC 1035 §4.1.4 name compression pointers (0xC0xx).
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

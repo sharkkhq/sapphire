@@ -2,6 +2,8 @@
 // Dependencies: Layer 0 (std/types.asm)
 // Regions: text
 
+module_version 1, 0, 0
+
 import "types.asm" as types
 
 if_arch x86

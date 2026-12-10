@@ -14,6 +14,8 @@
 //   - resize (updates cached dims only on ioctl success), read (translates Linux
 //     slave-closed -EIO to 0 EOF), get_cwd (/proc/<pid>/cwd), try_wait, idempotent close.
 
+module_version 1, 0, 0
+
 import "../abi/linux.asm" as sys
 
 if_arch x86

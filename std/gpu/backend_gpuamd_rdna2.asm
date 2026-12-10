@@ -5,6 +5,8 @@
 //   emit gpu.compute (optional compute pipelines, dispatch, barriers, compute ring)
 //   emit gpu.gfx     (optional 3D rasterizer pass/draw/indirect/viewport/multi-queue)
 
+module_version 1, 0, 0
+
 import "amd/pm4.asm" as apm4
 import "amd/compute.asm" as acs
 import "amd/cmd.asm" as acmd

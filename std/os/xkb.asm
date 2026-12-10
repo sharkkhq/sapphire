@@ -10,6 +10,8 @@
 //                    and `modifier_map <Mod> { <TAG>, ... };`
 // Stores standard raw X11 keysyms (u32) across 256 evdev keys x 4 groups x 4 shift levels.
 
+module_version 1, 0, 0
+
 if_arch x86
 	bits 64
 end

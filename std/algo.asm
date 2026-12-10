@@ -4,6 +4,8 @@
 // All routines are pure leaf (0 stack), zero-heap, and contract-verified.
 // Regions: text
 
+module_version 1, 0, 0
+
 // ============================================================================
 // Layer 0: Shared Caller-Owned Struct Layouts (dual-arch, 0 bytes emitted)
 // ============================================================================

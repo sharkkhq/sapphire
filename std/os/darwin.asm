@@ -4,6 +4,8 @@
 // Emits 0 bytes on import. Every wrapper normalizes XNU's Carry-flag (C=1 -> positive errno)
 // return convention into negative -errno (matching std/os/linux.asm), with 100% proven contracts.
 
+module_version 1, 0, 0
+
 import "../abi/darwin.asm" as dar
 
 if_abi darwin_a64

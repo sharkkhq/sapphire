@@ -8,6 +8,8 @@
 //   PKT7: 0x70000000 | (cnt & 0x3fff) | (odd_parity(cnt) << 15)
 //                    | ((op & 0x7f) << 16) | (odd_parity(op) << 23)
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "pm4_regs.asm" as pm4r

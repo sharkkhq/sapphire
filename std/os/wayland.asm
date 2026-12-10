@@ -6,6 +6,8 @@
 // + xdg_wm_base toplevel + zxdg_decoration_v1 + wp_cursor_shape_v1 + org_kde_kwin_blur + dmabuf
 // + wl_seat hot-plug + wl_keyboard/wl_pointer/keymap + 64-entry InputEvent FIFO. All routines contract-verified!
 
+module_version 1, 0, 0
+
 import "../abi/linux.asm" as sys
 import "../abi/wayland.asm" as wl
 import "../mem.asm" as mem

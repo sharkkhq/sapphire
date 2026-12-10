@@ -9,6 +9,8 @@
 //   IDT    -> emit gpu.idt    (re-exports dxgw.idt)
 //   .rdata -> emit gpu.rdata  (re-exports dxgw.rdata)
 
+module_version 1, 0, 0
+
 if_arch aarch64
 
 	import "../../abi/dxg.asm" as dxg

@@ -2,6 +2,8 @@
 // Dependencies: none (genuinely freestanding, OS-independent)
 // Regions: text (0 bytes emitted on import)
 
+module_version 1, 0, 0
+
 // ---- Routine Contracts ----
 
 // hydro: function has_flag(argc: u64, argv: **const u8, flag: *const u8): u64

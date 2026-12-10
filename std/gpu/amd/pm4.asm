@@ -4,6 +4,8 @@
 // All emitters validate capacity atomically before writing (never emit partial packets).
 // All routines are contract-verified by kyogre advise --contracts.
 
+module_version 1, 0, 0
+
 import "pm4_regs.asm" as apm4r
 import "gfx10_regs.asm" as ag10r
 

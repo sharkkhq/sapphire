@@ -1,6 +1,8 @@
 // std/abi/wayland.asm — Layer 0: Wayland 1.x & xdg-shell Binary Wire Protocol Constants (0 bytes emitted)
 // Dependencies: none (dual-arch, verified against /usr/share/wayland/wayland.xml & xdg-shell.xml)
 
+module_version 1, 0, 0
+
 // ---- Wayland Wire Message Header (8 bytes, little-endian) ----
 // word0 = object_id (u32)
 // word1 = (size_bytes << 16) | opcode  (size_bytes includes 8B header, always 4B aligned)

@@ -11,6 +11,8 @@
 //     OUTSIDE user payload bytes (SlabPool.next_table), eliminating the
 //     paused-popper vs payload-writer data race.
 
+module_version 1, 0, 0
+
 import "atomic.asm" as atom
 import "abi/linux.asm" as sys
 

@@ -9,6 +9,8 @@
 //     handling both bottom-up (default) and top-down (descriptor bit 5) origins
 //   - Procedural RGBA8 texture generators: checkerboard (`generate_checker`) & PBR tile (`generate_pbr_tile`)
 
+module_version 1, 0, 0
+
 bits 64
 
 // ============================================================================

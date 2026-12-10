@@ -2,6 +2,8 @@
 // Dependencies: none (genuinely freestanding)
 // Regions: text
 
+module_version 1, 0, 0
+
 U64_MAX_DIV10 = 1844674407370955161
 U64_MAX_MOD10 = 5
 I64_MAX_U64   = 0x7fffffffffffffff

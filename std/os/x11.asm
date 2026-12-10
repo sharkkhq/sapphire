@@ -8,6 +8,8 @@
 // tiled PutImage ZPixmap (XRGB32/ARGB32/RGBA32 at any width), and ordered 64-entry InputEvent FIFO.
 // All routines are contract-verified by kyogre check/advise --contracts on both sysv_x64 and aapcs64.
 
+module_version 1, 0, 0
+
 import "../abi/linux.asm" as sys
 import "../abi/wayland.asm" as wl
 import "../abi/x11.asm" as x11p
