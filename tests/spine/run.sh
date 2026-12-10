@@ -5,8 +5,14 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="./kyogre"
-SEED="./bootstrap/kyogre"
+KY="${KYOGRE:-./kyogre}"
+SEED="${KYOGRE_SEED:-./bootstrap/kyogre}"
+if [ ! -x "$SEED" ]; then
+    MAIN_REPO="$(cd "$(git rev-parse --git-common-dir 2>/dev/null)/.." 2>/dev/null && pwd || true)"
+    if [ -n "$MAIN_REPO" ] && [ -x "$MAIN_REPO/bootstrap/kyogre" ]; then
+        SEED="$MAIN_REPO/bootstrap/kyogre"
+    fi
+fi
 
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
@@ -148,7 +154,7 @@ EOF
 for abi in aapcs64 sysv_x64; do
     out="$("$KY" check --target "$abi" --contracts "$TMP/check_sys.asm")"
     summary="$(printf '%s\n' "$out" | grep '^# check summary:' || true)"
-    if ! printf '%s\n' "$summary" | grep -q '60 proven, 0 violated, 0 unproven, 0 findings'; then
+    if ! printf '%s\n' "$summary" | grep -q '68 proven, 0 violated, 0 unproven, 0 findings'; then
         echo "FAIL [check $abi src/sys.asm]: unexpected summary: $summary"
         printf '%s\n' "$out" | tail -n 30
         exit 1

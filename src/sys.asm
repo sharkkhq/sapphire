@@ -1,5 +1,11 @@
 // System runtime, bump allocator, I/O, formatting, strings, paths, diagnostics
 
+if_abi darwin_a64
+	import "std/abi/darwin.asm" as dsys
+else
+	import "std/abi/linux.asm" as lsys
+end
+
 contract exit
 	inputs    abi.arg0
 	clobbers  abi.syscall_clobbers
@@ -382,6 +388,60 @@ contract buf_append_u64
 end
 contract format_semver_err
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract is_dir
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
+	stack_net 0
+end
+contract mkdir_one
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract mkdir_p
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract rename_file
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract unlink_file
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract rmdir_one
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract getpid
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract spawn_wait
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -3547,3 +3607,354 @@ format_semver_err:
 .sv_ver:   byte "' version ", 0
 .sv_unsat: byte " does not satisfy required ^", 0
 .sv_dot:   byte ".", 0
+
+// ---- Directory, Atomic File & Subprocess Helpers ----
+
+// is_dir(arg0=path) -> ret0=1 if directory, 0 otherwise
+align 4
+is_dir:
+	do
+		let a0 @ abi.arg0, res @ abi.ret0
+		frame save abi.lr, align 16
+			invoke open_dir
+			if res >=s 0 then
+				a0 := res
+				invoke close_fd
+				res = 1
+			else
+				res = 0
+			end
+		end
+		ret
+	end
+
+// mkdir_one(arg0=path) -> ret0=0 on success, -errno on error
+align 4
+mkdir_one:
+	do
+		let path @ abi.arg0, res @ abi.ret0
+		if_abi darwin_a64
+			mov x1, 0x1ed
+			mov x16, dsys.SYS_MKDIR
+			svc 0x80
+			b.cc .mo_ok
+			neg x0, x0
+			.mo_ok:
+		elseif_arch aarch64
+			mov x1, @path
+			mov x0, lsys.AT_FDCWD
+			mov x2, 0x1ed
+			mov x8, lsys.SYS_MKDIRAT
+			svc 0
+		elseif_arch x86
+			mov rsi, @path
+			mov rdi, lsys.AT_FDCWD
+			mov edx, 0x1ed
+			mov eax, lsys.SYS_MKDIRAT
+			syscall
+		end
+		ret
+	end
+
+// mkdir_p(arg0=path) -> ret0=0 on success, -1 on error
+align 4
+mkdir_p:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_path @ abi.s0, s_len @ abi.s1, s_buf @ abi.s2, s_idx @ abi.s3, s_ch @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u8[2048]), align 16
+			s_path = a0
+			if s_path == 0 then
+				r0 = 0
+				goto .mp_ret
+			end
+			invoke strlen
+			s_len = r0
+			if s_len == 0 then
+				r0 = 0
+				goto .mp_ret
+			end
+			movi @t0, 2047
+			if s_len >u t0 then
+				r0 = -1
+				goto .mp_ret
+			end
+			addr_stack @s_buf, frame.buf
+			t0 = 0
+			while t0 <=u s_len do
+				t1 = mem8[s_path + t0]
+				mem8[s_buf + t0] = t1
+				t0 += 1
+			end
+			// Trim trailing slashes except root "/"
+			while s_len >u 1 do
+				t0 = s_len
+				t0 -= 1
+				t1 = mem8[s_buf + t0]
+				if t1 ~= '/' then
+					break
+				end
+				t1 = 0
+				mem8[s_buf + t0] = t1
+				s_len = t0
+			end
+			// Root "/" already exists
+			if s_len == 1 then
+				t0 = mem8[s_buf]
+				if t0 == '/' then
+					r0 = 0
+					goto .mp_ret
+				end
+			end
+			s_idx = 1
+			while s_idx <=u s_len do
+				s_ch = mem8[s_buf + s_idx]
+				if s_ch == '/' then
+					goto .mp_step
+				end
+				if s_ch == 0 then
+					.mp_step:
+					t0 = 0
+					mem8[s_buf + s_idx] = t0
+					a0 = s_buf
+					invoke mkdir_one
+					if r0 <s 0 then
+						a0 = s_buf
+						invoke is_dir
+						if r0 == 0 then
+							r0 = -1
+							goto .mp_ret
+						end
+					end
+					mem8[s_buf + s_idx] = s_ch
+					while s_idx <u s_len do
+						t0 = s_idx
+						t0 += 1
+						t1 = mem8[s_buf + t0]
+						if t1 ~= '/' then
+							break
+						end
+						s_idx = t0
+					end
+				end
+				s_idx += 1
+			end
+			r0 = 0
+			.mp_ret:
+		end
+		ret
+	end
+
+// rename_file(arg0=old_path, arg1=new_path) -> ret0=0 on success, -errno on error
+align 4
+rename_file:
+	do
+		if_abi darwin_a64
+			mov x16, dsys.SYS_RENAME
+			svc 0x80
+			b.cc .rn_ok
+			neg x0, x0
+			.rn_ok:
+		elseif_arch aarch64
+			mov x3, x1
+			mov x1, x0
+			mov x0, lsys.AT_FDCWD
+			mov x2, lsys.AT_FDCWD
+			mov x4, 0
+			mov x8, lsys.SYS_RENAMEAT2
+			svc 0
+		elseif_arch x86
+			mov r10, rsi
+			mov rsi, rdi
+			mov rdi, lsys.AT_FDCWD
+			mov rdx, lsys.AT_FDCWD
+			xor r8d, r8d
+			mov eax, lsys.SYS_RENAMEAT2
+			syscall
+		end
+		ret
+	end
+
+// unlink_file(arg0=path) -> ret0=0 on success, -errno on error
+align 4
+unlink_file:
+	do
+		let path @ abi.arg0
+		if_abi darwin_a64
+			mov x16, dsys.SYS_UNLINK
+			svc 0x80
+			b.cc .ul_ok
+			neg x0, x0
+			.ul_ok:
+		elseif_arch aarch64
+			mov x1, @path
+			mov x0, lsys.AT_FDCWD
+			mov x2, 0
+			mov x8, lsys.SYS_UNLINKAT
+			svc 0
+		elseif_arch x86
+			mov rsi, @path
+			mov rdi, lsys.AT_FDCWD
+			xor edx, edx
+			mov eax, lsys.SYS_UNLINKAT
+			syscall
+		end
+		ret
+	end
+
+// rmdir_one(arg0=path) -> ret0=0 on success, -errno on error
+align 4
+rmdir_one:
+	do
+		let path @ abi.arg0
+		if_abi darwin_a64
+			mov x16, dsys.SYS_RMDIR
+			svc 0x80
+			b.cc .rd_ok
+			neg x0, x0
+			.rd_ok:
+		elseif_arch aarch64
+			mov x1, @path
+			mov x0, lsys.AT_FDCWD
+			mov x2, lsys.AT_REMOVEDIR
+			mov x8, lsys.SYS_UNLINKAT
+			svc 0
+		elseif_arch x86
+			mov rsi, @path
+			mov rdi, lsys.AT_FDCWD
+			mov edx, lsys.AT_REMOVEDIR
+			mov eax, lsys.SYS_UNLINKAT
+			syscall
+		end
+		ret
+	end
+
+// getpid() -> ret0=pid
+align 4
+getpid:
+	do
+		if_abi darwin_a64
+			mov x16, dsys.SYS_GETPID
+			svc 0x80
+		elseif_arch aarch64
+			mov x8, lsys.SYS_GETPID
+			svc 0
+		elseif_arch x86
+			mov eax, lsys.SYS_GETPID
+			syscall
+		end
+		ret
+	end
+
+// spawn_wait(arg0=exe_path, arg1=argv_ptr) -> ret0=child_exit_code (or -1 on fork/wait error)
+align 4
+spawn_wait:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_exe @ abi.s0, s_argv @ abi.s1, s_pid @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(wstat: i32, empty_env: u64), align 16
+			s_exe = a0
+			s_argv = a1
+			t0 = 0
+			mem64[stack + frame.empty_env] = t0
+			mem32[stack + frame.wstat] = t0:32
+
+			if_abi darwin_a64
+				mov x16, dsys.SYS_FORK
+				svc 0x80
+				b.cc .sw_fork_ok
+				mov x0, -1
+				b .sw_fork_done
+				.sw_fork_ok:
+				cbz x1, .sw_fork_done
+				mov x0, 0
+				.sw_fork_done:
+			elseif_arch aarch64
+				mov x0, lsys.SIGCHLD
+				mov x1, 0
+				mov x2, 0
+				mov x3, 0
+				mov x4, 0
+				mov x8, lsys.SYS_CLONE
+				svc 0
+			elseif_arch x86
+				mov edi, lsys.SIGCHLD
+				xor esi, esi
+				xor edx, edx
+				xor r10d, r10d
+				xor r8d, r8d
+				mov eax, lsys.SYS_CLONE
+				syscall
+			end
+
+			if r0 <s 0 then
+				r0 = -1
+				goto .sw_ret
+			end
+			if r0 == 0 then
+				// Child process: execve(exe_path, argv_ptr, {0})
+				a0 = s_exe
+				a1 = s_argv
+				addr_stack @a2, frame.empty_env
+				if_abi darwin_a64
+					mov x16, dsys.SYS_EXECVE
+					svc 0x80
+				elseif_arch aarch64
+					mov x8, lsys.SYS_EXECVE
+					svc 0
+				elseif_arch x86
+					mov eax, lsys.SYS_EXECVE
+					syscall
+				end
+				a0 = 127
+				invoke exit
+			end
+
+			// Parent process: reap child with wait4, retrying on -EINTR (-4)
+			s_pid = r0
+			.sw_wait:
+			a0 = s_pid
+			addr_stack @a1, frame.wstat
+			if_abi darwin_a64
+				mov x2, 0
+				mov x3, 0
+				mov x16, dsys.SYS_WAIT4
+				svc 0x80
+				b.cc .sw_w_ok
+				neg x0, x0
+				.sw_w_ok:
+			elseif_arch aarch64
+				mov x2, 0
+				mov x3, 0
+				mov x8, lsys.SYS_WAIT4
+				svc 0
+			elseif_arch x86
+				xor edx, edx
+				xor r10d, r10d
+				mov eax, lsys.SYS_WAIT4
+				syscall
+			end
+			if r0 <s 0 then
+				t0 = -4
+				if r0 == t0 then
+					goto .sw_wait
+				end
+				r0 = -1
+				goto .sw_ret
+			end
+			t0:32 = mem32[stack + frame.wstat]
+			t1:32 = t0:32
+			t1:32 &= 0x7f
+			if t1:32 == 0 then
+				r0:32 = t0:32
+				r0:32 >>= 8
+				r0:32 &= 0xff
+			else
+				r0:32 = t1:32
+				r0:32 += 128
+			end
+			.sw_ret:
+		end
+		ret
+	end

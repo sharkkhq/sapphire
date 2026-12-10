@@ -1171,6 +1171,31 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			if verb == cli.VERB_INSPECT then
+				a0 = in_path
+				a1 = mem64[t0 + cli.CFG_FLAGS]
+				invoke gex_ops.run_inspect
+				a0 := r0
+				invoke sys.exit
+			end
+			if verb == cli.VERB_STATUS then
+				a0 = in_path
+				a1 = mem64[t0 + cli.CFG_FLAGS]
+				a2 = mem64[t0 + cli.CFG_SOURCE_ROOT]
+				invoke gex_ops.run_status
+				a0 := r0
+				invoke sys.exit
+			end
+			movi @t1, cli.VERB_UPDATE
+			if verb == t1 then
+				a0 = in_path
+				a1 = mem64[t0 + cli.CFG_FLAGS]
+				a2 = mem64[t0 + cli.CFG_SOURCE_ROOT]
+				a3 = mem64[t0 + cli.CFG_OUT_DIR]
+				invoke gex_ops.run_update
+				a0 := r0
+				invoke sys.exit
+			end
 
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
@@ -3415,7 +3440,7 @@ msg_oom:          byte "fatal: mmap failed\n", 0
 msg_missing_verb: byte "error: missing command\n", 0
 msg_mat_hdr:      byte "# target: ", 0
 msg_mat_nl:       byte "\n", 0
-msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', 'std-manifest', 'sign', or 'verify')\n", 0
+msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', 'std-manifest', 'sign', 'verify', 'inspect', 'status', or 'update')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:    byte "error: cannot write output file\n", 0
 
@@ -3455,10 +3480,13 @@ emit s512.text
 emit ed25519.rodata
 emit ed25519.text
 emit sgex.text
+emit sgex.text_dep0
 emit sgex.text_sig0
 emit gex_sign.text
 align 4
 include once "gex_sign_cli.asm"
+align 4
+include once "gex_ops.asm"
 include once "ext.asm"
 align 4
 include once "frames.asm"

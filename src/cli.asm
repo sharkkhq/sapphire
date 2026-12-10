@@ -12,74 +12,87 @@ VERB_VERSION      = 64
 VERB_STD_MANIFEST = 128
 VERB_SIGN         = 256
 VERB_VERIFY       = 512
+VERB_INSPECT      = 1024
+VERB_STATUS       = 2048
+VERB_UPDATE       = 4096
 
 VB_ALL      = 31    // BUILD | CHECK | ADVISE | DISASM | EXPAND
-VB_HELP     = 991   // BUILD | CHECK | ADVISE | DISASM | EXPAND | VERSION | STD_MANIFEST | SIGN | VERIFY
-VB_STD      = 215   // BUILD | CHECK | ADVISE | EXPAND | VERSION | STD_MANIFEST
+VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE
+VB_STD      = 215 | VERB_STATUS | VERB_UPDATE
 VB_ASM      = 23    // BUILD | CHECK | ADVISE | EXPAND
 VB_OUT      = 281   // BUILD | DISASM | EXPAND | SIGN
 VB_REMAP    = 17    // BUILD | EXPAND
 VB_ADV      = 6     // CHECK | ADVISE
+VB_TOML     = VERB_VERSION | VERB_INSPECT | VERB_STATUS
+VB_SRCROOT  = VERB_STATUS | VERB_UPDATE
 
 // Parse result codes
 PARSE_OK    = 0
 PARSE_HELP  = 1
 PARSE_ERR   = 2
 
-// Option IDs: 1..20 are boolean flags; 21..36 take a value
-OPT_NONE      = 0
-OPT_HELP      = 1
-OPT_PRUNE     = 2
-OPT_NO_PRUNE  = 3
-OPT_CONTRACTS = 4
-OPT_EXPLAIN   = 5
-OPT_INTENT    = 6
-OPT_NO_SIMD   = 7
-OPT_LINT      = 8
-OPT_FMT       = 9
-OPT_FIX       = 10
-OPT_UNSAFE    = 11
-OPT_DIFF      = 12
-OPT_ALL_FILES = 13
-OPT_PIN_SAFE  = 14
-OPT_NO_LINT   = 15
-OPT_NO_FMT    = 16
-OPT_TOML      = 17
-OPT_WRITE     = 18
-OPT_CHK_MAN   = 19
-OPT_EMBED_SRC = 20
-OPT_FIRST_VAL = 21
-OPT_TARGET    = 21
-OPT_GPU       = 22
-OPT_EMIT      = 23
-OPT_STD       = 24
-OPT_INCLUDE   = 25
-OPT_DEFINE    = 26
-OPT_OUTPUT    = 27
-OPT_DEFOGGER  = 28
-OPT_MAP       = 29
-OPT_LIST      = 30
-OPT_DEPS      = 31
-OPT_REMAP     = 32
-OPT_HIDE      = 33
-OPT_FORMAT    = 34
-OPT_BITS      = 35
-OPT_ORG       = 36
-OPT_KEY       = 37
-OPT_TRUST     = 38
-OPT_PUBKEY    = 39
-OPT_REQ_TRUST = 40
+// Option IDs: 1..23 are boolean flags; 24..45 take a value
+OPT_NONE             = 0
+OPT_HELP             = 1
+OPT_PRUNE            = 2
+OPT_NO_PRUNE         = 3
+OPT_CONTRACTS        = 4
+OPT_EXPLAIN          = 5
+OPT_INTENT           = 6
+OPT_NO_SIMD          = 7
+OPT_LINT             = 8
+OPT_FMT              = 9
+OPT_FIX              = 10
+OPT_UNSAFE           = 11
+OPT_DIFF             = 12
+OPT_ALL_FILES        = 13
+OPT_PIN_SAFE         = 14
+OPT_NO_LINT          = 15
+OPT_NO_FMT           = 16
+OPT_TOML             = 17
+OPT_WRITE            = 18
+OPT_CHK_MAN          = 19
+OPT_EMBED_SRC        = 20
+OPT_DRY_RUN          = 21
+OPT_VERIFY_CONTRACTS = 22
+OPT_ALLOW_MAJOR      = 23
+OPT_FIRST_VAL        = 24
+OPT_TARGET           = 24
+OPT_GPU              = 25
+OPT_EMIT             = 26
+OPT_STD              = 27
+OPT_INCLUDE          = 28
+OPT_DEFINE           = 29
+OPT_OUTPUT           = 30
+OPT_DEFOGGER         = 31
+OPT_MAP              = 32
+OPT_LIST             = 33
+OPT_DEPS             = 34
+OPT_REMAP            = 35
+OPT_HIDE             = 36
+OPT_FORMAT           = 37
+OPT_BITS             = 38
+OPT_ORG              = 39
+OPT_KEY              = 40
+OPT_TRUST            = 41
+OPT_PUBKEY           = 42
+OPT_REQ_TRUST        = 43
+OPT_SOURCE_ROOT      = 44
+OPT_OUT_DIR          = 45
 
 // Option descriptor flags
 OF_VAL   = 1
 OF_GLUED = 2
 
 // CliCfg.flags bits
-CFGF_TOML  = 1
-CFGF_WRITE = 2
-CFGF_CHECK = 4
+CFGF_TOML             = 1
+CFGF_WRITE            = 2
+CFGF_CHECK            = 4
+CFGF_DRY_RUN          = 8
+CFGF_VERIFY_CONTRACTS = 16
+CFGF_ALLOW_MAJOR      = 32
 
-// Parsed CLI configuration (128 bytes)
+// Parsed CLI configuration (144 bytes)
 struct CliCfg
 	in_path:       u64
 	out_path:      u64
@@ -90,19 +103,23 @@ struct CliCfg
 	flags:         u64
 	key_path:      u64
 	trust_str:     u64
+	source_root:   u64
+	out_dir:       u64
 end
-assert CliCfg.SIZE == 128
+assert CliCfg.SIZE == 144
 
-CFG_IN       = CliCfg.in_path
-CFG_OUT      = CliCfg.out_path
-CFG_BITS_EXP = CliCfg.bits_explicit
-CFG_VERB     = CliCfg.verb
-CFG_NTARGETS = CliCfg.ntargets
-CFG_TARGETS  = CliCfg.targets
-CFG_FLAGS    = CliCfg.flags
-CFG_KEY      = CliCfg.key_path
-CFG_TRUST    = CliCfg.trust_str
-CFG_SIZE     = CliCfg.SIZE
+CFG_IN          = CliCfg.in_path
+CFG_OUT         = CliCfg.out_path
+CFG_BITS_EXP    = CliCfg.bits_explicit
+CFG_VERB        = CliCfg.verb
+CFG_NTARGETS    = CliCfg.ntargets
+CFG_TARGETS     = CliCfg.targets
+CFG_FLAGS       = CliCfg.flags
+CFG_KEY         = CliCfg.key_path
+CFG_TRUST       = CliCfg.trust_str
+CFG_SOURCE_ROOT = CliCfg.source_root
+CFG_OUT_DIR     = CliCfg.out_dir
+CFG_SIZE        = CliCfg.SIZE
 
 // ============================================================================
 // Contracts
@@ -746,6 +763,12 @@ apply_extra_val_opt:
 				when OPT_TRUST, OPT_REQ_TRUST then
 					mem64[cfg + CFG_TRUST] = val
 					r0 = PARSE_OK
+				when OPT_SOURCE_ROOT then
+					mem64[cfg + CFG_SOURCE_ROOT] = val
+					r0 = PARSE_OK
+				when OPT_OUT_DIR then
+					mem64[cfg + CFG_OUT_DIR] = val
+					r0 = PARSE_OK
 				else
 					r0 = PARSE_ERR
 			end
@@ -773,6 +796,8 @@ parse_verb_args:
 			mem64[cfg + CFG_FLAGS] = t0
 			mem64[cfg + CFG_KEY] = t0
 			mem64[cfg + CFG_TRUST] = t0
+			mem64[cfg + CFG_SOURCE_ROOT] = t0
+			mem64[cfg + CFG_OUT_DIR] = t0
 			mem64[cfg + CFG_VERB] = vbit
 			mem64[stack + frame.after_dd] = t0
 
@@ -903,6 +928,18 @@ parse_verb_args:
 							when OPT_EMBED_SRC then
 								t0 = 1
 								mem64[state + kyogre.ST_EMBED_SRC] = t0
+							when OPT_DRY_RUN then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_DRY_RUN
+								mem64[cfg + CFG_FLAGS] = t0
+							when OPT_VERIFY_CONTRACTS then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_VERIFY_CONTRACTS
+								mem64[cfg + CFG_FLAGS] = t0
+							when OPT_ALLOW_MAJOR then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_ALLOW_MAJOR
+								mem64[cfg + CFG_FLAGS] = t0
 							else
 								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
 								t0 |= kyogre.ADVF_INTENT
@@ -1034,6 +1071,9 @@ str_v_ver_s:    byte "-V", 0
 str_v_stdman:   byte "std-manifest", 0
 str_v_sign:     byte "sign", 0
 str_v_verify:   byte "verify", 0
+str_v_inspect:  byte "inspect", 0
+str_v_status:   byte "status", 0
+str_v_update:   byte "update", 0
 str_v_h:        byte "-h", 0
 str_v_help:     byte "--help", 0
 
@@ -1077,6 +1117,11 @@ str_o_key:      byte "--key", 0
 str_o_trust:    byte "--trust", 0
 str_o_pubkey:   byte "--pubkey", 0
 str_o_req_trust: byte "--require-trust", 0
+str_o_dry_run:      byte "--dry-run", 0
+str_o_verify_ctr:   byte "--verify-contracts", 0
+str_o_allow_major:  byte "--allow-major", 0
+str_o_source_root:  byte "--source-root", 0
+str_o_out_dir:      byte "--out-dir", 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
@@ -1113,6 +1158,9 @@ msg_usage:
 	byte "  kyogre std-manifest [--write | --check] [-S <DIR>]\n"
 	byte "  kyogre sign <in.gex> -o <out.gex> --key <FILE> --trust <vendor|local>\n"
 	byte "  kyogre verify <file.gex> --pubkey <FILE> [--require-trust <vendor|local>]\n"
+	byte "  kyogre inspect <file.gex> [--toml]\n"
+	byte "  kyogre status <file-or-dir> [--toml] [--source-root <DIR>] [-S <DIR>]\n"
+	byte "  kyogre update <file-or-dir> [--dry-run] [--verify-contracts] [--out-dir <DIR>] [--source-root <DIR>] [--allow-major] [-S <DIR>]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
@@ -1179,6 +1227,9 @@ verb_tbl:
 	qword str_v_stdman - verb_tbl,  VERB_STD_MANIFEST
 	qword str_v_sign - verb_tbl,    VERB_SIGN
 	qword str_v_verify - verb_tbl,  VERB_VERIFY
+	qword str_v_inspect - verb_tbl, VERB_INSPECT
+	qword str_v_status - verb_tbl,  VERB_STATUS
+	qword str_v_update - verb_tbl,  VERB_UPDATE
 	qword str_v_h - verb_tbl,       VERB_HELP
 	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
@@ -1238,13 +1289,18 @@ opt_tbl:
 	qword OPT_FORMAT,    'f', str_o_format - opt_tbl,    OF_VAL,          VERB_DISASM
 	qword OPT_BITS,      'b', str_o_bits - opt_tbl,      OF_VAL,          VERB_DISASM
 	qword OPT_ORG,       'O', str_o_org - opt_tbl,       OF_VAL,          VERB_DISASM
-	qword OPT_TOML,      0,   str_o_toml - opt_tbl,      0,               VERB_VERSION
-	qword OPT_WRITE,     0,   str_o_write - opt_tbl,     0,               VERB_STD_MANIFEST
-	qword OPT_CHK_MAN,   0,   str_o_check - opt_tbl,     0,               VERB_STD_MANIFEST
-	qword OPT_KEY,       0,   str_o_key - opt_tbl,       OF_VAL,          VERB_SIGN
-	qword OPT_TRUST,     0,   str_o_trust - opt_tbl,     OF_VAL,          VERB_SIGN
-	qword OPT_PUBKEY,    0,   str_o_pubkey - opt_tbl,    OF_VAL,          VERB_VERIFY
-	qword OPT_REQ_TRUST, 0,   str_o_req_trust - opt_tbl, OF_VAL,          VERB_VERIFY
+	qword OPT_TOML,             0,   str_o_toml - opt_tbl,       0,               VB_TOML
+	qword OPT_WRITE,            0,   str_o_write - opt_tbl,      0,               VERB_STD_MANIFEST
+	qword OPT_CHK_MAN,          0,   str_o_check - opt_tbl,      0,               VERB_STD_MANIFEST
+	qword OPT_KEY,              0,   str_o_key - opt_tbl,        OF_VAL,          VERB_SIGN
+	qword OPT_TRUST,            0,   str_o_trust - opt_tbl,      OF_VAL,          VERB_SIGN
+	qword OPT_PUBKEY,           0,   str_o_pubkey - opt_tbl,     OF_VAL,          VERB_VERIFY
+	qword OPT_REQ_TRUST,        0,   str_o_req_trust - opt_tbl,  OF_VAL,          VERB_VERIFY
+	qword OPT_DRY_RUN,          0,   str_o_dry_run - opt_tbl,    0,               VERB_UPDATE
+	qword OPT_VERIFY_CONTRACTS, 0,   str_o_verify_ctr - opt_tbl, 0,               VERB_UPDATE
+	qword OPT_ALLOW_MAJOR,      0,   str_o_allow_major - opt_tbl, 0,              VERB_UPDATE
+	qword OPT_SOURCE_ROOT,      0,   str_o_source_root - opt_tbl, OF_VAL,         VB_SRCROOT
+	qword OPT_OUT_DIR,          0,   str_o_out_dir - opt_tbl,    OF_VAL,          VERB_UPDATE
 	qword 0, 0, 0, 0, 0
 
 align 4
