@@ -1,5 +1,5 @@
 // tools/hydro/parser.asm — LL(1) decl/stmt parser + Pratt expression parser + AST dumper
-// Pure portable Kyogre assembly (do portable, frame, contract; never uses abi.s5).
+// Pure portable Sapphire assembly (do portable, frame, contract; never uses abi.s5).
 
 // ---- Contracts ----
 

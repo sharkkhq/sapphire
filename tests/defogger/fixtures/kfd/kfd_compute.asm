@@ -1,10 +1,10 @@
-// tests/defogger/fixtures/kfd/kfd_compute.asm — Minimal Pure-Kyogre AMDKFD Compute Inferior
+// tests/defogger/fixtures/kfd/kfd_compute.asm — Minimal Pure-Sapphire AMDKFD Compute Inferior
 // Tests gpu-live.md §6.B step 8 independently on gfx1032 (node 1, renderD128) or gfx1036 (node 2, renderD129).
 // Usage:
 //   kfd_compute 1 [--wait-dispatch]   (node 1: gpu_id=57311, renderD128, gfx1032/100301)
 //   kfd_compute 2 [--wait-dispatch]   (node 2: gpu_id=6471,  renderD129, gfx1036/100306)
 //
-// Zero libc, pure Kyogre assembly, compiles its own RDNA2 compute shader via `emit ... as amd_rdna2`.
+// Zero libc, pure Sapphire assembly, compiles its own RDNA2 compute shader via `emit ... as amd_rdna2`.
 // Every hardware wait is strictly bounded by CLOCK_MONOTONIC timeout (2s normal, 5s --wait-dispatch).
 // Mandatory cleanup on every exit path: DESTROY_QUEUE, UNMAP, FREE, RUNTIME_ENABLE(0), close.
 
@@ -27,7 +27,7 @@ import "tools/defogger/platform/linux/io.asm" as io
 import "tools/defogger/target/kfd/abi.asm" as kabi
 import "tools/defogger/target/kfd/sys.asm" as ksys
 
-// ---- Portable Kyogre RDNA2 Compute Shader (1x1x1 workgroup, writes known magic words) ----
+// ---- Portable Sapphire RDNA2 Compute Shader (1x1x1 workgroup, writes known magic words) ----
 shader compute kfd_stamp, local=(1, 1, 1)
     buffer  out @ 0
     uniform m0  @ 0

@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="./kyogre"
+KY="./sapphire"
 FIX="$SCRIPT_DIR/fixtures"
 HOST_ARCH="$(uname -m)"
 
@@ -202,18 +202,18 @@ echo "=== 6. Issue #57: Region Module with String Literals -> region rodata ==="
 cat > "$TMP/region_str.hydro" << 'EOF'
 region text
     function str_check(): u64
-        local s1: *const u8 = "Kyogre"
+        local s1: *const u8 = "Sapphire"
         local s2: *const u8 = "Hi\n"
-        // 'K'(75) + 'y'(121) + 'e'(101) + 'H'(72) + '\n'(10) = 379; 379 - 337 = 42
-        local acc: u64 = (s1[0] as u64) + (s1[1] as u64) + (s1[5] as u64)
+        // 'S'(83) + 'a'(97) + 'e'(101) + 'H'(72) + '\n'(10) = 363; 363 - 321 = 42
+        local acc: u64 = (s1[0] as u64) + (s1[1] as u64) + (s1[7] as u64)
         acc += (s2[0] as u64) + (s2[2] as u64)
-        if s1[6] ~= 0 then
+        if s1[8] ~= 0 then
             return 1
         end
         if s2[3] ~= 0 then
             return 2
         end
-        return acc - 337
+        return acc - 321
     end
 end
 EOF

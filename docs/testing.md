@@ -1,8 +1,8 @@
-# Kyogre Testing & Proving Loop
+# Sapphire Testing & Proving Loop
 
-Kyogre's verification is organized into two parallel tiers (`make check` and `make check-full`), standalone tool suites (`make test-defogger`, `make advise-defogger`, `make test-hydro`, `make advise-hydro`), and a cached byte-identity sweep (`make identity OLD=<bin>`).
+Sapphire's verification is organized into two parallel tiers (`make check` and `make check-full`), standalone tool suites (`make test-defogger`, `make advise-defogger`, `make test-hydro`, `make advise-hydro`), and a cached byte-identity sweep (`make identity OLD=<bin>`).
 
-`Makefile` auto-detects `HOST_ABI` from `uname -m` (`sysv_x64` on `x86_64`, `aapcs64` on `aarch64`/`arm64`) and builds the self-hosted `./kyogre` binary natively for the host.
+`Makefile` auto-detects `HOST_ABI` from `uname -m` (`sysv_x64` on `x86_64`, `aapcs64` on `aarch64`/`arm64`) and builds the self-hosted `./sapphire` binary natively for the host.
 
 ## Agent Verification Recipe
 
@@ -10,16 +10,16 @@ For routine work packages and code changes, run:
 
 ```bash
 # 1. Save baseline binary before editing (once per branch/WP)
-cp ./kyogre /tmp/opencode/kyogre.old
+cp ./sapphire /tmp/opencode/sapphire.old
 
 # 2. After building your changes: run the default per-change gate (22 suites, ~45s wall)
 make check
 
 # 3. Byte-identity sweep against baseline (default 49-entry sample)
-make identity OLD=/tmp/opencode/kyogre.old
+make identity OLD=/tmp/opencode/sapphire.old
 
 # 4. Full corpus identity sweep (127 entries) — optional / milestone
-make identity OLD=/tmp/opencode/kyogre.old IDENTITY_ARGS="--all"
+make identity OLD=/tmp/opencode/sapphire.old IDENTITY_ARGS="--all"
 
 # 5. Full pre-push milestone gate (56 suites, ~3 min wall) — run only when asked or before push
 make check-full
@@ -33,11 +33,11 @@ Per-suite logs are written to `.cache/test_logs/<tier>_<timestamp>/`. On failure
 
 ### `make check` — Default Per-Change Gate (22 suites, ~45s wall)
 
-Builds `kyogre` and `bootstrap/kyogre` once up front (preventing concurrent rebuilds), then runs 22 independent suites concurrently via `tools/run_suites.py --tier check`.
+Builds `sapphire` and `bootstrap/sapphire` once up front (preventing concurrent rebuilds), then runs 22 independent suites concurrently via `tools/run_suites.py --tier check`.
 
 | Suite | Serial (s) | Rationale (Cost × Bug-Finding Value) |
 |---|---:|---|
-| `test-selfhost` | 30.5 | Mandatory fixed point (`s1 == s2 == s3`) for every runnable host ABI profile (`sysv_x64`/`aapcs64`) + cross-host identity, 720/720 strict contracts on `src/kyogre.asm`, seed parity. |
+| `test-selfhost` | 30.5 | Mandatory fixed point (`s1 == s2 == s3`) for every runnable host ABI profile (`sysv_x64`/`aapcs64`) + cross-host identity, 720/720 strict contracts on `src/sapphire.asm`, seed parity. |
 | `test-difftest` | 16.8 (parallel) | All 370 portable+reference differential specs, `streq` golden, harness self-tests, all 10 consolidated WP strict contract proofs (`run_wp_contracts.py`), and all 9 cross-host identity scripts (`test_wp*.sh`). Hidden behind `test-selfhost` / `test-isa-x86-gp` in wall time. |
 | `test-bootstrap-oracle` (`make test`) | 7.5 | C17 seed unit tests + clang/objdump encoding & disassembly oracle for x86 and AArch64. |
 | `test-portable`, `test-seed-portable`, `test-spine` | 4.1 / 2.8 / 0.7 | Portable assembly codegen, C17 seed parity on portable syntax, and x86-64/AArch64 host spine (`src/spine.asm` + `src/sys.asm` strict contracts). |
@@ -48,7 +48,7 @@ Builds `kyogre` and `bootstrap/kyogre` once up front (preventing concurrent rebu
 
 ### `make check-full` — Pre-Push / Milestone Gate (56 suites, ~3m08s wall)
 
-Builds `kyogre`, `bootstrap/kyogre`, `kyogre_fuzz`, `aquarium`, and `defogger` once up front, upgrades the 4 ISA audits from `--quick` to `--full`, and adds:
+Builds `sapphire`, `bootstrap/sapphire`, `sapphire_fuzz`, `aquarium`, and `defogger` once up front, upgrades the 4 ISA audits from `--quick` to `--full`, and adds:
 - `test-gpu` (37.1s), `test-gfx` (2.1s), `test-asan` (24.5s), `fuzz` (4.1s), `advise-defogger` (12.3s)
 - All 29 `tests/defogger/test_*.sh` suites in parallel (with `defogger/test_gui`, `defogger/test_record`, and `defogger/test_bare` scheduled in a 2-worker **quiet tail** after the main parallel wave so CPU latency budgets, QEMU icount timing, and QEMU SMP stop-all timing are not starved by 16-way contention).
 
@@ -60,9 +60,9 @@ Included in the root `Makefile` via `tools/defogger/build.mk` and `tools/hydro/b
 
 ### `make identity OLD=<bin>` — Shared Byte-Identity Sweep
 
-`tools/identity_sweep.py` compares `OLD` vs `NEW` (`./kyogre`) in parallel over the fixed corpus in `tools/identity_corpus.json`:
-- **Default sample (49 entries):** `src/kyogre.asm` (`--map`/`--list`/`--deps`, `expand`, `check --contracts`, `disasm`), `tests/spine/kyogre.asm` (both ABIs), `tools/defogger/main.asm` (`--map`/`--list`/`--defogger`/`--deps`, `advise`), `tools/defogger/ui/gui_driver.asm` (`--prune`/`--defogger`), `tools/defogger/adapters/qemu/plugin.asm` (`--emit obj`/`--defogger`/`advise`), `tools/hydro/hydro.asm` (both ABIs assemble + `check --contracts`), `tools/kyogre_fuzz/main.asm`, `examples/gpu/aquarium.asm` (`--map`/`--list`/`--deps`), representative Adreno/AMD/GFX/crypto examples, `tests/fixtures/boot.asm` (`--emit bin` + 16-bit `disasm`), `addr_near_obj.asm` (`--emit obj` both ABIs), portable fixtures, negative diagnostic fixtures, and CLI option-parsing/error vectors (`cli/*`).
-- **`--all` (127 entries):** every assemblable entry point in `src/`, `tools/` (Defogger, Hydro, `kyogre_fuzz`), `examples/`, `tests/fixtures/`, `tests/defogger/fixtures/bare/`, plus `disasm`, `advise`, `check`, negative diagnostic fixtures, and all 24 `cli/*` option-parsing vectors.
+`tools/identity_sweep.py` compares `OLD` vs `NEW` (`./sapphire`) in parallel over the fixed corpus in `tools/identity_corpus.json`:
+- **Default sample (49 entries):** `src/sapphire.asm` (`--map`/`--list`/`--deps`, `expand`, `check --contracts`, `disasm`), `tests/spine/sapphire.asm` (both ABIs), `tools/defogger/main.asm` (`--map`/`--list`/`--defogger`/`--deps`, `advise`), `tools/defogger/ui/gui_driver.asm` (`--prune`/`--defogger`), `tools/defogger/adapters/qemu/plugin.asm` (`--emit obj`/`--defogger`/`advise`), `tools/hydro/hydro.asm` (both ABIs assemble + `check --contracts`), `tools/sapphire_fuzz/main.asm`, `examples/gpu/aquarium.asm` (`--map`/`--list`/`--deps`), representative Adreno/AMD/GFX/crypto examples, `tests/fixtures/boot.asm` (`--emit bin` + 16-bit `disasm`), `addr_near_obj.asm` (`--emit obj` both ABIs), portable fixtures, negative diagnostic fixtures, and CLI option-parsing/error vectors (`cli/*`).
+- **`--all` (127 entries):** every assemblable entry point in `src/`, `tools/` (Defogger, Hydro, `sapphire_fuzz`), `examples/`, `tests/fixtures/`, `tests/defogger/fixtures/bare/`, plus `disasm`, `advise`, `check`, negative diagnostic fixtures, and all 24 `cli/*` option-parsing vectors.
 - **Caching:** OLD outputs are cached under `.cache/identity_sweep/` keyed by `(sha256(old_bin), sha256(transitive input files), flags)`. Repeat runs only execute `NEW`.
 
 | Mode | Current Entries | Cold Cache (baseline) | Warm Cache (baseline) |
@@ -89,7 +89,7 @@ Measured on a 32-core Linux x86-64 host (`aarch64` binaries run under `qemu-aarc
 
 | Target / Script | Wall (s) | Load (1m) | Notes |
 |---|---:|---:|---|
-| `make kyogre` (clean rebuild) | 1.93 | 36.5 | `bootstrap/kyogre` → `s1` → `kyogre` (`cmp`) |
+| `make sapphire` (clean rebuild) | 1.93 | 36.5 | `bootstrap/sapphire` → `s1` → `sapphire` (`cmp`) |
 | `make test` (`bootstrap test` + `verify_oracle.sh`) | 7.50 | 36.6 | |
 | `make test-selfhost` | 30.47 | 37.1 | 3-stage fixed point + strict contracts + seed parity |
 | `make test-std` | 2.23 | 37.0 | |
@@ -113,7 +113,7 @@ Measured on a 32-core Linux x86-64 host (`aarch64` binaries run under `qemu-aarc
 | `make test-portable` | 4.11 | 39.8 | |
 | `make test-spine` | 0.66 | 39.8 | |
 | `make test-asan` | 24.51 | 39.0 | |
-| `make fuzz` | 4.05 | 38.8 | Includes `kyogre_fuzz` build |
+| `make fuzz` | 4.05 | 38.8 | Includes `sapphire_fuzz` build |
 | `make aquarium` | 1.62 | 38.8 | |
 | `make defogger` | 2.45 | 38.6 | |
 | `make advise-defogger` | 12.34 | 35.6 | |
@@ -132,7 +132,7 @@ Measured on a 32-core Linux x86-64 host (`aarch64` binaries run under `qemu-aarc
 - **`tests/difftest/difftest.py`:** Added multi-spec parallel batch execution (`--jobs N --quiet`), single shared `gen_env.materialize_all()` per run (previously regenerated per spec × 2 modes), and per-run isolation of `/tmp/opencode/ky_difftest_wf.tmp` (previously shared by `sys_write_file.spec`, `wp10_write_map_file.spec`, `wp10_write_depfile.spec`, and `wp10_write_list_file.spec`). The corpus now contains **370** `.spec` files under `tests/difftest/specs/`.
   - Baseline speedup (measured at 350 specs) `--mode portable`: **109.7s → 6.5s** (16.9× faster).
   - Baseline speedup (measured at 350 specs) `--mode both`: **~209s → 12.1s** (17.2× faster).
-- **`tests/difftest/run_wp_contracts.py` + `tests/difftest/wp_contracts.json`:** Consolidated **10** pure contract-proof suites (`wp9`, `wp10`, `wp11`, `wp12`, `wp13`, `wp14`, `wp15`, `wp20a`, `wp20b`, `wp20c`) into one data-driven parallel runner with extracted stub/deferred-contract fixtures under `tests/difftest/fixtures/wp_contracts/` (**4.6s → 0.96s** at 8 suites). Every routine count, `kyogre check` gate, and C17 seed parity check was preserved verbatim.
+- **`tests/difftest/run_wp_contracts.py` + `tests/difftest/wp_contracts.json`:** Consolidated **10** pure contract-proof suites (`wp9`, `wp10`, `wp11`, `wp12`, `wp13`, `wp14`, `wp15`, `wp20a`, `wp20b`, `wp20c`) into one data-driven parallel runner with extracted stub/deferred-contract fixtures under `tests/difftest/fixtures/wp_contracts/` (**4.6s → 0.96s** at 8 suites). Every routine count, `sapphire check` gate, and C17 seed parity check was preserved verbatim.
 - **Cross-host identity scripts:** The **9** cross-host identity scripts (`test_wp4_gpu_ir3.sh`, `test_wp5_gpu_rdna.sh`, `test_wp6_gpu_spirv.sh`, `test_wp8_sha256.sh`, `test_wp16_x86_enc.sh`, `test_wp17_x86_simd.sh`, `test_wp18a_a64_dis.sh`, `test_wp18b_a64_enc.sh`, `test_wp19_a64_simd.sh`) remain standalone and are auto-discovered (`test_wp*.sh`) and run in parallel by `tests/difftest/run.sh`.
 
 ---

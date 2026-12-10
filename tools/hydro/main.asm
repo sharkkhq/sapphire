@@ -262,7 +262,7 @@ discover_std:
                 goto .ret
             end
 
-            // 3. <exe_dir>/../share/kyogre/std
+            // 3. <exe_dir>/../share/sapphire/std
             a0 := s_buf
             a1 := s_dlen
             addr.near @a2, .s_suf_share_std
@@ -273,7 +273,7 @@ discover_std:
     end
 .s_suf_std:       byte "/std", 0
 .s_suf_up_std:    byte "/../std", 0
-.s_suf_share_std: byte "/../share/kyogre/std", 0
+.s_suf_share_std: byte "/../share/sapphire/std", 0
 
 align 4
 // out_hex_bytes(ptr: arg0, len: arg1)
@@ -1137,7 +1137,7 @@ host_main:
                 goto .done
             end
 
-            // Stage 4: Code Generation (Kyogre portable assembly)
+            // Stage 4: Code Generation (Sapphire portable assembly)
             a0 = root
             invoke codegen.module
             if r0 == 0 then

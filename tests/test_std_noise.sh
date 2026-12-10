@@ -5,8 +5,8 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
-TMP=$(mktemp -d /tmp/opencode/kyogre_noise_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_noise_XXXXXX)
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+TMP=$(mktemp -d /tmp/opencode/sapphire_noise_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_noise_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -16,7 +16,7 @@ import "std/crypto/noise.asm" as noise
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -46,7 +46,7 @@ emit sha.text
 emit noise.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
     echo "FAIL: contract violation or unproven routine detected"
@@ -236,7 +236,7 @@ resp_s_pub  = pubkey(resp_s_priv)
 resp_e_priv = bytes.fromhex("bbdb4cdbd309f1a1f2e1456967fe288cadd6f712d65dc7b7793d5e63da6b375b")
 resp_e_pub  = pubkey(resp_e_priv)
 
-prologue = b"Kyogre-Noise-Rev34-Prologue"
+prologue = b"Sapphire-Noise-Rev34-Prologue"
 
 # ---- Run Noise_XX_25519_ChaChaPoly_SHA256 ----
 xx_i = SymmetricState(b"Noise_XX_25519_ChaChaPoly_SHA256")
@@ -1402,12 +1402,12 @@ file_end:
 mem_end:
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/test_noise_rt.asm" -o "$TMP/test_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/test_noise_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
 "$TMP/test_a64"
 echo "PASS: aapcs64 native W^X ELF64 runtime (Noise_XX + Noise_IK + Python Rev 34 cross-check + rekey + tamper/exhaustion)"
 
-"$KYOGRE" build --target sysv_x64 "$TMP/test_noise_rt.asm" -o "$TMP/test_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/test_noise_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
 run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 qemu-x86_64 W^X ELF64 runtime (Noise_XX + Noise_IK + Python Rev 34 cross-check + rekey + tamper/exhaustion)"

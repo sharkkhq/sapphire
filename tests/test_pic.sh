@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# PIC / ASLR Invariance Proof for src/kyogre.asm (#45) and tools/hydro/hydro.asm (#92)
+# PIC / ASLR Invariance Proof for src/sapphire.asm (#45) and tools/hydro/hydro.asm (#92)
 # Builds each root binary at two different org load addresses across sysv_x64,
 # aapcs64, and darwin_a64 and asserts that EVERY byte after the executable
 # header is 100% bit-for-bit identical (zero absolute pointer tables or
 # load-address-dependent code/data anywhere in the self-hosted toolchain).
 set -euo pipefail
 
-KYOGRE="$(realpath "${KYOGRE:-./kyogre}")"
-TMP="${TMPDIR:-/tmp/opencode}/kyogre_pic_test_$$"
+SAPPHIRE="$(realpath "${SAPPHIRE:-./sapphire}")"
+TMP="${TMPDIR:-/tmp/opencode}/sapphire_pic_test_$$"
 mkdir -p "$TMP"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== Kyogre Self-Hosted Toolchain PIC / ASLR Invariance Proof (#45, #92) ==="
+echo "=== Sapphire Self-Hosted Toolchain PIC / ASLR Invariance Proof (#45, #92) ==="
 
-python3 - "$KYOGRE" "$TMP" <<'PY'
+python3 - "$SAPPHIRE" "$TMP" <<'PY'
 import os, subprocess, sys
 
-kyogre, tmp = sys.argv[1], sys.argv[2]
+sapphire, tmp = sys.argv[1], sys.argv[2]
 
 BINARIES = [
-    ("kyogre", "src/kyogre.asm", "src", "src/spine.asm", "org 0x100000000", "org 0x300000000", "org 0x400000", "org 0x1200000"),
+    ("sapphire", "src/sapphire.asm", "src", "src/spine.asm", "org 0x100000000", "org 0x300000000", "org 0x400000", "org 0x1200000"),
     ("hydro", "tools/hydro/hydro.asm", "tools/hydro", "tools/hydro/spine.asm", "org 0x200000000", "org 0x300000000", "org 0x400000", "org 0x1200000"),
 ]
 
@@ -41,7 +41,7 @@ for name, root_path, inc_dir, spine_path, dar_org, dar_shift, elf_org, elf_shift
         b_base = os.path.join(sh_dir, f"{target}_base.bin")
         b_shift = os.path.join(sh_dir, f"{target}_shift.bin")
         for src, out in [(root_path, b_base), (sh_src, b_shift)]:
-            r = subprocess.run([kyogre, "build", "--target", target, "-I", inc_dir, src, "-o", out],
+            r = subprocess.run([sapphire, "build", "--target", target, "-I", inc_dir, src, "-o", out],
                                capture_output=True, text=True)
             if r.returncode != 0:
                 sys.stderr.write(f"FAIL: {name} build {target} ({src}) failed:\n{r.stderr}\n")

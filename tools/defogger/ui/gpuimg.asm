@@ -9,7 +9,7 @@
 //
 // DCC-compressed surfaces are explicitly marked GPUIMG_ST_DCC_UNAVAIL (never fabricated).
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
-// All routines carry machine-checked contracts (`kyogre advise --abi sysv_x64 --contracts`).
+// All routines carry machine-checked contracts (`sapphire advise --abi sysv_x64 --contracts`).
 
 if_arch x86_64
 bits 64

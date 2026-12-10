@@ -16,13 +16,13 @@ align 4
 mod_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = kyogre.MOD_SIZE
+        t0 = sapphire.MOD_SIZE
         if_abi sysv_x64
             mov @r0, @a0
         elseif_abi aapcs64
         end
         r0 *= t0
-        t0 = mem64[state + kyogre.ST_MODS]
+        t0 = mem64[state + sapphire.ST_MODS]
         r0 += t0
         ret
     end
@@ -38,13 +38,13 @@ align 4
 sym_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = kyogre.SM_SIZE
+        t0 = sapphire.SM_SIZE
         if_abi sysv_x64
             mov @r0, @a0
         elseif_abi aapcs64
         end
         r0 *= t0
-        t0 = mem64[state + kyogre.ST_SYMS]
+        t0 = mem64[state + sapphire.ST_SYMS]
         r0 += t0
         ret
     end
@@ -60,13 +60,13 @@ align 4
 stmt_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = kyogre.SN_SIZE
+        t0 = sapphire.SN_SIZE
         if_abi sysv_x64
             mov @r0, @a0
         elseif_abi aapcs64
         end
         r0 *= t0
-        t0 = mem64[state + kyogre.ST_STMTS]
+        t0 = mem64[state + sapphire.ST_STMTS]
         r0 += t0
         ret
     end
@@ -82,13 +82,13 @@ align 4
 reg_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = kyogre.RG_SIZE
+        t0 = sapphire.RG_SIZE
         if_abi sysv_x64
             mov @r0, @a0
         elseif_abi aapcs64
         end
         r0 *= t0
-        t0 = mem64[state + kyogre.ST_REGIONS]
+        t0 = mem64[state + sapphire.ST_REGIONS]
         r0 += t0
         ret
     end
@@ -110,7 +110,7 @@ find_ordinary_sym:
             mod_v = a0
             name_v = a1
             idx = 0
-            len = mem64[state + kyogre.ST_SYM_LEN]
+            len = mem64[state + sapphire.ST_SYM_LEN]
         .fos_lp:
             if idx >=s len then
                 r0 = -1
@@ -118,9 +118,9 @@ find_ordinary_sym:
             end
             a0 = idx
             invoke sym_ptr
-            t0 = mem64[r0 + kyogre.SM_MOD]
+            t0 = mem64[r0 + sapphire.SM_MOD]
             if t0 == mod_v then
-                a0 = mem64[r0 + kyogre.SM_NAME]
+                a0 = mem64[r0 + sapphire.SM_NAME]
                 a1 = name_v
                 invoke sys.streq
                 if r0 ~= 0 then
@@ -148,7 +148,7 @@ resolve_alias_sym:
         let a0 @ abi.arg0, r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke sym_ptr
-            r0 = mem64[r0 + kyogre.SM_ADDR]
+            r0 = mem64[r0 + sapphire.SM_ADDR]
         end
         ret
     end
@@ -192,28 +192,28 @@ parse_include:
     do
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         // Populate 2 simple statements (LABEL + FILL 4 bytes of 0xAA) if ST_STMT_LEN == 0
-        t0 = mem64[state + kyogre.ST_STMTS]
+        t0 = mem64[state + sapphire.ST_STMTS]
         // Stmt 0: STMT_LABEL (sym 0)
-        t1 = kyogre.STMT_LABEL
-        mem64[t0 + kyogre.SN_KIND] = t1
+        t1 = sapphire.STMT_LABEL
+        mem64[t0 + sapphire.SN_KIND] = t1
         t1 = 0
-        mem64[t0 + kyogre.SN_ARG1] = t1
+        mem64[t0 + sapphire.SN_ARG1] = t1
         t1 = -1
-        mem64[t0 + kyogre.SN_SRC_REG] = t1
+        mem64[t0 + sapphire.SN_SRC_REG] = t1
         // Stmt 1: STMT_FILL (count=4, byte=0xaa)
-        t0 += kyogre.SN_SIZE
-        t1 = kyogre.STMT_FILL
-        mem64[t0 + kyogre.SN_KIND] = t1
+        t0 += sapphire.SN_SIZE
+        t1 = sapphire.STMT_FILL
+        mem64[t0 + sapphire.SN_KIND] = t1
         t1 = 4
-        mem64[t0 + kyogre.SN_ARG1] = t1
+        mem64[t0 + sapphire.SN_ARG1] = t1
         t1 = 0xaa
-        mem64[t0 + kyogre.SN_ARG2] = t1
+        mem64[t0 + sapphire.SN_ARG2] = t1
         t1 = -1
-        mem64[t0 + kyogre.SN_SRC_REG] = t1
+        mem64[t0 + sapphire.SN_SRC_REG] = t1
         t1 = 2
-        mem64[state + kyogre.ST_STMT_LEN] = t1
+        mem64[state + sapphire.ST_STMT_LEN] = t1
         t1 = 1
-        mem64[state + kyogre.ST_SYM_LEN] = t1
+        mem64[state + sapphire.ST_SYM_LEN] = t1
         r0 = 1
         ret
     end
@@ -228,8 +228,8 @@ align 4
 emit_obj_reloc:
     do
         let t0 @ abi.t0
-        t0 = mem64[state + kyogre.ST_TST_CALLS]
+        t0 = mem64[state + sapphire.ST_TST_CALLS]
         t0 += 1
-        mem64[state + kyogre.ST_TST_CALLS] = t0
+        mem64[state + sapphire.ST_TST_CALLS] = t0
         ret
     end

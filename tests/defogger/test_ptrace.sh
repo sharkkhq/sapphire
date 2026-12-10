@@ -2,7 +2,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-${ROOT}/kyogre}"
+SAPPHIRE="${SAPPHIRE:-${ROOT}/sapphire}"
 DEFOGGER="${DEFOGGER:-${ROOT}/defogger}"
 
 SCRATCH="$(mktemp -d "${ROOT}/.defogger-test.XXXXXX")"
@@ -48,7 +48,7 @@ assert_not_contains() {
 
 # Build defogger if not already present
 if [[ ! -x "${DEFOGGER}" ]]; then
-    nice -n 10 "${KYOGRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
     chmod +x "${DEFOGGER}"
 fi
 
@@ -64,18 +64,18 @@ assert_contains "${PHDRS}" "GNU_STACK" "defogger must have PT_GNU_STACK"
 echo "PASS: ELF freestanding W^X verified (${DEFOGGER_SIZE} bytes)"
 
 echo "== 2. Contract verification =="
-ADVISE_OUT="$(nice -n 10 "${KYOGRE}" advise --no-lint --no-fmt --target sysv_x64 --contracts "${ROOT}/tools/defogger/main.asm")"
+ADVISE_OUT="$(nice -n 10 "${SAPPHIRE}" advise --no-lint --no-fmt --target sysv_x64 --contracts "${ROOT}/tools/defogger/main.asm")"
 # Verify 0 findings and 0 UNPROVEN on all lane-owned files (main.asm, core/, target/common/, target/linux/, platform/linux/)
 OWNED_FINDINGS="$(grep -E "tools/defogger/(main\.asm|core/|target/common/|target/linux/|platform/linux/)" <<< "${ADVISE_OUT}" | grep -v '^\[PROVEN' || true)"
 if [[ -n "${OWNED_FINDINGS}" ]]; then
     echo "${OWNED_FINDINGS}" >&2
-    fail "kyogre advise --contracts reported violations or findings on owned files"
+    fail "sapphire advise --contracts reported violations or findings on owned files"
 fi
-echo "PASS: kyogre advise --contracts clean (0 findings, 0 UNPROVEN on owned files)"
+echo "PASS: sapphire advise --contracts clean (0 findings, 0 UNPROVEN on owned files)"
 
 echo "== 3. Assemble CPU fixtures =="
 for f in basic sigtrap pagebuf avx sleepy; do
-    nice -n 10 "${KYOGRE}" build --target sysv_x64 \
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 \
         --map "${SCRATCH}/${f}.map" --list "${SCRATCH}/${f}.list" \
         "${ROOT}/tests/defogger/fixtures/cpu/${f}.asm" -o "${SCRATCH}/${f}"
     chmod +x "${SCRATCH}/${f}"

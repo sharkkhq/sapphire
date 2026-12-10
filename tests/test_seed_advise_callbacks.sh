@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SEED="$ROOT/bootstrap/kyogre"
-SELFHOST="$ROOT/kyogre"
+SEED="$ROOT/bootstrap/sapphire"
+SELFHOST="$ROOT/sapphire"
 SCRATCH="$ROOT/build/test_seed_advise_cb_$$"
 
 cleanup() {

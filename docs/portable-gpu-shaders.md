@@ -1,8 +1,8 @@
-# Kyogre Portable GPU Shaders (`shader ... end`)
+# Sapphire Portable GPU Shaders (`shader ... end`)
 
-This specification defines Kyogre's backend-agnostic GPU shader language extension — elevating the freestanding portable IR (`std/gpu/shader_ir.asm`) into a first-class, zero-overhead assembly construct that lowers to multiple GPU ISAs from a single source definition.
+This specification defines Sapphire's backend-agnostic GPU shader language extension — elevating the freestanding portable IR (`std/gpu/shader_ir.asm`) into a first-class, zero-overhead assembly construct that lowers to multiple GPU ISAs from a single source definition.
 
-> **Core Invariant:** *Abstract notation, never machine behavior.* A `shader` block declares explicit virtual registers, explicit buffer/texture bindings, explicit scalar uniforms, and deterministic operations. It emits **0 bytes** on declaration or `import`, and lowers 1:1 to inspectable GPU machine code (`kyogre expand`, `--list`, `--map`) only where explicitly emitted via `emit`.
+> **Core Invariant:** *Abstract notation, never machine behavior.* A `shader` block declares explicit virtual registers, explicit buffer/texture bindings, explicit scalar uniforms, and deterministic operations. It emits **0 bytes** on declaration or `import`, and lowers 1:1 to inspectable GPU machine code (`sapphire expand`, `--list`, `--map`) only where explicitly emitted via `emit`.
 
 ---
 
@@ -38,7 +38,7 @@ shader compute xor_rgba, local=(8, 8, 1)
     idx = idx + gx
     off = idx << 2
 
-    b   = gx ^ gy              // bitwise XOR uses `^` (matching Kyogre expressions)
+    b   = gx ^ gy              // bitwise XOR uses `^` (matching Sapphire expressions)
     g8  = gy << 8
     b16 = b << 16
     px  = gx | g8
@@ -76,7 +76,7 @@ end
 
 ## 3. Target-Explicit Emission (`emit ... as <target>`)
 
-Emitting a shader selects its exact target binary format at the emission site — either explicitly or via `gpu.target` when `--gpu <target>` is passed to `kyogre build`:
+Emitting a shader selects its exact target binary format at the emission site — either explicitly or via `gpu.target` when `--gpu <target>` is passed to `sapphire build`:
 
 ```asm
 align 128
@@ -132,7 +132,7 @@ This eliminates manual synchronization between shader code and host dispatch des
 
 - **Self-hosted assembler & parity**: `src/shader.asm` parses `shader ... end` into `ShaderIrOp[]` and invokes `std/gpu/adreno/ir3.asm`, `std/gpu/amd/rdna.asm`, or `std/gpu/spirv.asm` directly, built via `make` with self-hosted fixed-point parity (`make check` / `make test-gpu` / `tests/test_gpu.sh`).
 - **Debugger provenance (`defogger`)**: `emit ... as ...` records shader provenance metadata (`ShaderProvRec`, `ShaderRegRec` in `std/gpu/shader_ir.asm`) into the Defogger v1 (`DFGR`) `SHADERS` table for inspection in `defogger`.
-- **GLSL ES 3.00 & VFX.LAB frontend (`tools/glsl2kyogre.py`)**: Optional offline translator lowering GLSL ES 3.00 shaders and VFX.LAB presets into portable `shader compute ... end` assembly (`emit ... as gpu.target`).
+- **GLSL ES 3.00 & VFX.LAB frontend (`tools/glsl2sapphire.py`)**: Optional offline translator lowering GLSL ES 3.00 shaders and VFX.LAB presets into portable `shader compute ... end` assembly (`emit ... as gpu.target`).
 - **Showcase & silicon-proven examples (`examples/gpu/`)**:
   - **The Aquarium (`examples/gpu/aquarium.asm`, `make aquarium`)**: Bare-metal multi-exhibit procedural shader showcase combining GLSL-Studies exhibits (`examples/gpu/aquarium_shaders/`) with the **VFX.LAB** bare-metal HDR 3D rasterizer + Dual-Kawase bloom engine (`examples/gpu/vfxlab_engine.asm`), zero libc/Mesa/Vulkan/OpenGL, over zero-copy Wayland DMA-BUF / X11-SHM (`std/gpu/swapchain.asm`).
   - **GPU-driven rendering (`examples/gpu/amd_gpu_driven.asm`)**: Compute frustum culling + `PKT3_DRAW_INDEX_INDIRECT` + `instance_id` on AMD RDNA 2.

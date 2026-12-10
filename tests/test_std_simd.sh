@@ -20,7 +20,7 @@ import "std/simd/f64.asm" as sf64
 EOF
 
 for arch in aarch64 x86; do
-    ./kyogre build --target "$arch" "$TMP/import_only.asm" -o "$TMP/imp_${arch}.bin"
+    ./sapphire build --target "$arch" "$TMP/import_only.asm" -o "$TMP/imp_${arch}.bin"
     sz=$(wc -c < "$TMP/imp_${arch}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: importing std/simd/* emitted $sz bytes on $arch (expected 0)"; exit 1
@@ -76,34 +76,34 @@ emit sf64.text_avx2_fma
 EOF
 
 # Verify --map exposes explicit CPU feature requirements (and AVX2 memory/non-fused FP do NOT pull in fma3)
-./kyogre build --target aarch64 --map "$TMP/a64.map" "$TMP/emit_all_a64.asm" -o "$TMP/all_a64.bin"
+./sapphire build --target aarch64 --map "$TMP/a64.map" "$TMP/emit_all_a64.asm" -o "$TMP/all_a64.bin"
 grep -q '^requires:   asimd$' "$TMP/a64.map"
 
-./kyogre build --target x86 --map "$TMP/x64_avx2.map" "$TMP/emit_mem_avx2_only.asm" -o "$TMP/x64_avx2.bin"
+./sapphire build --target x86 --map "$TMP/x64_avx2.map" "$TMP/emit_mem_avx2_only.asm" -o "$TMP/x64_avx2.bin"
 grep -q '^requires:   sse2+avx2$' "$TMP/x64_avx2.map"
 if grep '\[emitted\]' "$TMP/x64_avx2.map" | grep -q 'fma3'; then
     echo "FAIL: emitted AVX2-only memory/FP region unexpectedly required fma3!"; exit 1
 fi
 
-./kyogre build --target x86 --map "$TMP/x64_all.map" "$TMP/emit_all_x64.asm" -o "$TMP/all_x64.bin"
+./sapphire build --target x86 --map "$TMP/x64_all.map" "$TMP/emit_all_x64.asm" -o "$TMP/all_x64.bin"
 grep -q '^requires:   sse2+avx2+fma3$' "$TMP/x64_all.map"
 grep -q 'requires=avx2+fma3' "$TMP/x64_all.map"
 
 # Clean disassembly on both architectures
-./kyogre disasm --target aarch64 --org 0x400000 "$TMP/all_a64.bin" > "$TMP/all_a64.dis"
+./sapphire disasm --target aarch64 --org 0x400000 "$TMP/all_a64.bin" > "$TMP/all_a64.dis"
 if grep -q '\.word ' "$TMP/all_a64.dis"; then
     echo "FAIL: AArch64 std/simd/ disassembly had undecoded words"; exit 1
 fi
-./kyogre disasm --target x86 --bits 64 --org 0x400000 "$TMP/all_x64.bin" > "$TMP/all_x64.dis"
+./sapphire disasm --target x86 --bits 64 --org 0x400000 "$TMP/all_x64.bin" > "$TMP/all_x64.dis"
 if grep -q 'db 0x' "$TMP/all_x64.dis"; then
     echo "FAIL: x86-64 std/simd/ disassembly had undecoded bytes"; exit 1
 fi
 
 # Zero advise findings (including cpu-feature-mismatch) and 100% contract proofs
 # AArch64: 6 (cpu) + 7 (mem) + 12 (f32) + 10 (f64) = 35 contracts
-adv_a64=$(./kyogre advise --no-lint --no-fmt --target aarch64 "$TMP/emit_all_a64.asm")
+adv_a64=$(./sapphire advise --no-lint --no-fmt --target aarch64 "$TMP/emit_all_a64.asm")
 if [ -n "$adv_a64" ]; then echo "FAIL: aarch64 advise findings:\n$adv_a64"; exit 1; fi
-ct_a64=$(./kyogre advise --target aarch64 --contracts "$TMP/emit_all_a64.asm")
+ct_a64=$(./sapphire advise --target aarch64 --contracts "$TMP/emit_all_a64.asm")
 p_a64=$(printf '%s\n' "$ct_a64" | grep -c '^\[PROVEN' || true)
 if [ "$p_a64" -ne 35 ] || printf '%s\n' "$ct_a64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: expected 35/35 AArch64 contracts PROVEN (got $p_a64):"
@@ -111,9 +111,9 @@ if [ "$p_a64" -ne 35 ] || printf '%s\n' "$ct_a64" | grep -qE '^\[(VIOLATED|UNPRO
 fi
 
 # x86-64: 6 (cpu) + 14 (mem) + 19 (f32) + 17 (f64) = 56 contracts
-adv_x64=$(./kyogre advise --no-lint --no-fmt --target x86 "$TMP/emit_all_x64.asm")
+adv_x64=$(./sapphire advise --no-lint --no-fmt --target x86 "$TMP/emit_all_x64.asm")
 if [ -n "$adv_x64" ]; then echo "FAIL: x86-64 advise findings:\n$adv_x64"; exit 1; fi
-ct_x64=$(./kyogre advise --target x86 --contracts "$TMP/emit_all_x64.asm")
+ct_x64=$(./sapphire advise --target x86 --contracts "$TMP/emit_all_x64.asm")
 p_x64=$(printf '%s\n' "$ct_x64" | grep -c '^\[PROVEN' || true)
 if [ "$p_x64" -ne 56 ] || printf '%s\n' "$ct_x64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: expected 56/56 x86-64 contracts PROVEN (got $p_x64):"
@@ -129,7 +129,7 @@ import "$TMP/mem_mut_a64.asm" as smem
 org 0x400000
 emit smem.text
 EOF
-mut_out_a64=$(./kyogre advise --target aarch64 --contracts "$TMP/mut_a64.asm" || true)
+mut_out_a64=$(./sapphire advise --target aarch64 --contracts "$TMP/mut_a64.asm" || true)
 if ! printf '%s\n' "$mut_out_a64" | grep -q '^\[VIOLATED\] smem\.copy'; then
     echo "FAIL: AArch64 vector-clobber mutation was not caught by advisor!"; echo "$mut_out_a64"; exit 1
 fi
@@ -142,7 +142,7 @@ bits 64
 org 0x400000
 emit smem.text_avx2
 EOF
-mut_out_x64=$(./kyogre advise --target x86 --contracts "$TMP/mut_x64.asm" || true)
+mut_out_x64=$(./sapphire advise --target x86 --contracts "$TMP/mut_x64.asm" || true)
 if ! printf '%s\n' "$mut_out_x64" | grep -q '^\[VIOLATED\] smem\.copy_avx2'; then
     echo "FAIL: x86-64 YMM vector-clobber mutation was not caught by advisor!"; echo "$mut_out_x64"; exit 1
 fi
@@ -157,7 +157,7 @@ region avx2_only, requires=avx2
 end
 emit avx2_only
 EOF
-mut_feat_out=$(./kyogre advise --target x86 "$TMP/mut_feat.asm" || true)
+mut_feat_out=$(./sapphire advise --target x86 "$TMP/mut_feat.asm" || true)
 if ! printf '%s\n' "$mut_feat_out" | grep -q '\[cpu-feature-mismatch\]'; then
     echo "FAIL: FMA3 inside AVX2-only region was not caught by advisor!"; echo "$mut_feat_out"; exit 1
 fi
@@ -184,7 +184,7 @@ emit base_sse2
 emit mid_reg
 emit hi_reg
 EOF
-mut_trans_out=$(./kyogre advise --target x86 "$TMP/mut_trans.asm" || true)
+mut_trans_out=$(./sapphire advise --target x86 "$TMP/mut_trans.asm" || true)
 if ! printf '%s\n' "$mut_trans_out" | grep -q '\[cpu-feature-mismatch\]'; then
     echo "FAIL: transitive call from requires=sse2 into AVX2 region was not caught!"; echo "$mut_trans_out"; exit 1
 fi
@@ -208,7 +208,7 @@ vpsadbw ymm2, ymm2, ymm7
 vextractf128 xmm4, ymm0, 1
 vextractf128 xmmword ptr [rdi + 16], ymm15, 0
 EOF
-./kyogre build --target x86 "$TMP/x64_extra.asm" -o "$TMP/x64_extra_k.bin"
+./sapphire build --target x86 "$TMP/x64_extra.asm" -o "$TMP/x64_extra_k.bin"
 clang $CLANG_FLAGS --target=x86_64-linux-gnu -c "$TMP/x64_extra.s" -o "$TMP/x64_extra_c.o"
 objcopy -O binary --only-section=.text "$TMP/x64_extra_c.o" "$TMP/x64_extra_c.bin"
 cmp "$TMP/x64_extra_k.bin" "$TMP/x64_extra_c.bin"
@@ -391,7 +391,7 @@ emit sf64.text
 end
 EOF
 
-./kyogre build --target aarch64 --emit obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib.o"
+./sapphire build --target aarch64 --emit obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib.o"
 
 # Compile separate Clang -O3 -ffast-math baselines for apples-to-apples benchmarking
 cat > "$TMP/clang_fast.c" <<'EOF'
@@ -437,7 +437,7 @@ cat > "$TMP/test_main.c" <<'EOF'
 #include <time.h>
 #include <unistd.h>
 
-typedef struct { uint64_t index; uint64_t ok; } KyogreFindResult;
+typedef struct { uint64_t index; uint64_t ok; } SapphireFindResult;
 
 extern uint64_t k_cpu_features(void);
 extern uint64_t k_cpu_has_avx2(void);
@@ -448,7 +448,7 @@ extern void *k_mem_copy(void *dst, const void *src, size_t n);
 extern void *k_mem_set(void *dst, int byte_val, size_t n);
 extern void *k_mem_zero(void *dst, size_t n);
 extern uint64_t k_mem_eq(const void *a, const void *b, size_t n);
-extern KyogreFindResult k_mem_find_byte(const void *ptr, size_t n, int byte_val);
+extern SapphireFindResult k_mem_find_byte(const void *ptr, size_t n, int byte_val);
 extern uint64_t k_mem_count_byte(const void *ptr, size_t n, int byte_val);
 extern void *k_mem_xor_buf(void *dst, const void *src, size_t n);
 
@@ -772,7 +772,7 @@ static void test_randomized_differential(void) {
             CHECK(k_mem_eq(dst, src, len) == 0, "rand eq=0 trial=%d", trial);
             dst[flip] ^= 0x80;
         }
-        KyogreFindResult fr = k_mem_find_byte(src, len, needle);
+        SapphireFindResult fr = k_mem_find_byte(src, len, needle);
         const uint8_t *ref_f = memchr(src, needle, len);
         if (ref_f) CHECK(fr.ok == 1 && fr.index == (uint64_t)(ref_f - src), "rand find hit trial=%d", trial);
         else       CHECK(fr.ok == 0 && fr.index == 0, "rand find miss trial=%d", trial);
@@ -1040,9 +1040,9 @@ static void run_benchmarks(void) {
         size_t nf32 = sizes[ti] / sizeof(float), nf64 = sizes[ti] / sizeof(double), it = iters[ti];
         double t;
         t = TIME_MEDIAN_NS(it, { BENCH_CLOBBER(fa); sink_f32 = k_f32_dot(fa, fb, nf32); });
-        printf("%-24s %-21s %7.2f GF/s %10.3f\n", "Kyogre f32.dot (non-fma)", tiers[ti], 2.0 * nf32 / t, (t / nf32) * ghz);
+        printf("%-24s %-21s %7.2f GF/s %10.3f\n", "Sapphire f32.dot (non-fma)", tiers[ti], 2.0 * nf32 / t, (t / nf32) * ghz);
         t = TIME_MEDIAN_NS(it, { BENCH_CLOBBER(fa); sink_f32 = k_f32_dot_fma(fa, fb, nf32); });
-        printf("%-24s %-21s %7.2f GF/s %10.3f\n", "Kyogre f32.dot_fma", tiers[ti], 2.0 * nf32 / t, (t / nf32) * ghz);
+        printf("%-24s %-21s %7.2f GF/s %10.3f\n", "Sapphire f32.dot_fma", tiers[ti], 2.0 * nf32 / t, (t / nf32) * ghz);
         t = TIME_MEDIAN_NS(it, { BENCH_CLOBBER(fa); sink_f32 = c_strict_f32_dot(fa, fb, nf32); });
         printf("%-24s %-21s %7.2f GF/s %10.3f\n", "GCC -O3 strict f32", tiers[ti], 2.0 * nf32 / t, (t / nf32) * ghz);
         t = TIME_MEDIAN_NS(it, { BENCH_CLOBBER(fa); sink_f32 = c_4acc_f32_dot(fa, fb, nf32); });
@@ -1053,9 +1053,9 @@ static void run_benchmarks(void) {
         printf("%-24s %-21s %7.2f GF/s %10.3f\n", "Clang -O3 -ffast-math", tiers[ti], 2.0 * nf32 / t, (t / nf32) * ghz);
 
         t = TIME_MEDIAN_NS(it, { BENCH_CLOBBER(da); sink_f64 = k_f64_dot(da, db, nf64); });
-        printf("%-24s %-21s %7.2f GF/s %10.3f\n", "Kyogre f64.dot (non-fma)", tiers[ti], 2.0 * nf64 / t, (t / nf64) * ghz);
+        printf("%-24s %-21s %7.2f GF/s %10.3f\n", "Sapphire f64.dot (non-fma)", tiers[ti], 2.0 * nf64 / t, (t / nf64) * ghz);
         t = TIME_MEDIAN_NS(it, { BENCH_CLOBBER(da); sink_f64 = k_f64_dot_fma(da, db, nf64); });
-        printf("%-24s %-21s %7.2f GF/s %10.3f\n", "Kyogre f64.dot_fma", tiers[ti], 2.0 * nf64 / t, (t / nf64) * ghz);
+        printf("%-24s %-21s %7.2f GF/s %10.3f\n", "Sapphire f64.dot_fma", tiers[ti], 2.0 * nf64 / t, (t / nf64) * ghz);
         t = TIME_MEDIAN_NS(it, { BENCH_CLOBBER(da); sink_f64 = c_strict_f64_dot(da, db, nf64); });
         printf("%-24s %-21s %7.2f GF/s %10.3f\n", "GCC -O3 strict f64", tiers[ti], 2.0 * nf64 / t, (t / nf64) * ghz);
         t = TIME_MEDIAN_NS(it, { BENCH_CLOBBER(da); sink_f64 = c_4acc_f64_dot(da, db, nf64); });

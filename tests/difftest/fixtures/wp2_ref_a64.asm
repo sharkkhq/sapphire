@@ -1,5 +1,5 @@
 // Shared WP2 AArch64 reference harness (exposes all 18 original ref/ieee_a64.asm + ref/lexer_a64.asm routines)
-include once "tests/difftest/fixtures/wp2_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp2_env.asm" as sapphire
 include once "tests/difftest/ref/sys_a64.asm" as sys
 include once "tests/difftest/ref/lexer_a64.asm" as lexer
 include once "tests/difftest/ref/ieee_a64.asm" as ieee

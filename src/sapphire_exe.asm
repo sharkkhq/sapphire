@@ -1,0 +1,150 @@
+// src/sapphire_exe.asm — Native Groudon EXE1 Self-Hosted Sapphire Compiler Entrypoint
+// Assembles into a 100% PIC, 0-RWX EXE1 executable (--emit exe) on sysv_x64 and aapcs64.
+// Entry receives GroudonSandboxCaps* in abi.arg0; zero ambient filesystem traversal.
+
+pin state @ sysv_x64:r15, aapcs64:x28
+export _start
+
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/adreno/ir3.asm" as gpu_ir3
+import "std/gpu/spirv.asm" as gpu_spv
+import "std/gpu/amd/rdna.asm" as gpu_rdna
+import "std/gpu/apple/msl.asm" as gpu_msl
+import "std/crypto/blake3.asm" as blake3
+import "std/abi/exe.asm" as exe
+import "std/compress/lz4.asm" as lz4
+
+region text, exec, align=16
+_start:
+	do
+		let caps @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_caps @ abi.s0
+		s_caps := caps
+		addr @t0, g_groudon_caps
+		mem64[t0] = s_caps
+
+		// Allocate initial zeroed bump slab via Groudon VM_MAP capability
+		movi @a0, sapphire.ARENA_SLAB_INIT
+		invoke sys.mmap_anon
+
+		// Pin State at base of initial slab
+		if_arch aarch64
+			mov x28, @r0		// advise:ignore pin-clobber
+		elseif_arch x86
+			mov r15, @r0		// advise:ignore pin-clobber
+		end
+		movi @t0, sapphire.ST_SIZE
+		t0 += r0
+		mem64[state + sapphire.ST_ARENA_CUR] = t0
+		movi @t1, sapphire.ARENA_SLAB_INIT
+		t1 += r0
+		mem64[state + sapphire.ST_ARENA_END] = t1
+		t0 = -1
+		mem64[state + sapphire.ST_EVAL_REGION] = t0
+
+		// Allocate growable output buffer via Groudon VM_MAP and tmp buffer from arena
+		movi @a0, sapphire.OUT_INIT_CAP
+		invoke sys.mmap_anon
+		mem64[state + sapphire.ST_OUT_BUF] = r0
+		mem64[state + sapphire.ST_OUT_MMAP] = r0
+		movi @t0, sapphire.OUT_INIT_CAP
+		mem64[state + sapphire.ST_OUT_CAP] = t0
+		movi @a0, 4096
+		invoke sys.alloc
+		mem64[state + sapphire.ST_TMP_BUF] = r0
+
+		// Dispatch host_main(caps->argc, caps->argv_ptr)
+		a0 = mem64[s_caps + sys.GroudonSandboxCaps.argc]
+		a1 = mem64[s_caps + sys.GroudonSandboxCaps.argv_ptr]
+		invoke sapphire.host_main
+		a0 = 0
+		tail_invoke sys.exit
+	end
+
+align 4
+include once "os_groudon.asm" as sys
+include once "os_groudon.asm" as sapphire
+align 4
+include once "cli.asm"
+align 4
+include once "toml.asm"
+align 4
+include once "lexer.asm"
+align 4
+include once "expr.asm"
+align 4
+include once "core.asm"
+align 4
+include once "core_emit.asm"
+align 4
+include once "core_gc.asm"
+align 4
+include once "core_decl.asm"
+align 4
+include once "core_abi.asm"
+align 4
+include once "shader.asm" as shdr
+emit gpu_ir3.text
+emit gpu_spv.text
+emit gpu_rdna.text
+emit gpu_msl.text
+emit blake3.text
+emit lz4.text
+include once "ext.asm"
+align 4
+include once "frames.asm"
+align 4
+include once "ieee.asm"
+align 4
+include once "a64_enc.asm"
+align 4
+include once "a64_simd.asm"
+align 4
+include once "a64_dis.asm"
+align 4
+include once "x86_enc.asm"
+align 4
+include once "x86_simd.asm"
+align 4
+include once "x86_x87.asm"
+align 4
+include once "x86_dis.asm"
+align 4
+include once "elf64_obj.asm"
+align 4
+include once "exe_emit.asm"
+align 4
+include once "debug_info.asm"
+align 4
+include once "advise.asm"
+align 4
+include once "advise_contracts.asm"
+align 4
+include once "advise_rules.asm"
+align 4
+include once "advise_intent.asm"
+align 4
+include once "advise_fix.asm"
+align 4
+include once "advise_fmt.asm"
+align 4
+include once "advise_lint.asm"
+end
+
+region bss, write, nobits, align=16
+g_groudon_caps:
+	reserve u64[1], align=8
+end
+
+if_arch x86
+region isa_tag, exec, requires=sse2, align=4
+_groudon_isa_anchor:
+	nop
+end
+elseif_arch aarch64
+region isa_tag, exec, requires=asimd, align=4
+_groudon_isa_anchor:
+	nop
+end
+end

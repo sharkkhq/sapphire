@@ -1241,7 +1241,7 @@ if_arch aarch64
 
 	region rdata, align=8
 		emit vk_rdata
-	s_vk_app:       cstr "KyogreVulkan"
+	s_vk_app:       cstr "SapphireVulkan"
 	s_vk_main:      cstr "main"
 	s_vk_ext_surf:  cstr "VK_KHR_surface"
 	s_vk_ext_win32: cstr "VK_KHR_win32_surface"

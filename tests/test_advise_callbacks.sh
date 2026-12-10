@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 SCRATCH="$ROOT/build/test_advise_cb_$$"
 
 cleanup() {
@@ -11,8 +11,8 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-if [ ! -x "$KYOGRE" ]; then
-    echo "ERROR: kyogre not found at $KYOGRE" >&2
+if [ ! -x "$SAPPHIRE" ]; then
+    echo "ERROR: sapphire not found at $SAPPHIRE" >&2
     exit 1
 fi
 
@@ -277,7 +277,7 @@ emit text
 emit rodata
 EOF
 
-OUT1="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$SCRATCH/cb_slots_x64.asm" 2>&1 || true)"
+OUT1="$(nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --contracts "$SCRATCH/cb_slots_x64.asm" 2>&1 || true)"
 expect_grep "pop_good PROVEN"          '^\[PROVEN  \] cb_slots_x64\.pop_good ' "$OUT1"
 expect_grep "pop_null PROVEN"          '^\[PROVEN  \] cb_slots_x64\.pop_null ' "$OUT1"
 expect_grep "pop_bad_in VIOLATED"      '^\[VIOLATED\] cb_slots_x64\.pop_bad_in ' "$OUT1"
@@ -366,7 +366,7 @@ a64_pop_unp:
     ret
 EOF
 
-OUT2="$(nice -n 10 "$KYOGRE" advise --target aarch64 --contracts "$SCRATCH/cb_slots_a64.asm" 2>&1 || true)"
+OUT2="$(nice -n 10 "$SAPPHIRE" advise --target aarch64 --contracts "$SCRATCH/cb_slots_a64.asm" 2>&1 || true)"
 expect_grep "a64_pop_ok PROVEN"     '^\[PROVEN  \] cb_slots_a64\.a64_pop_ok ' "$OUT2"
 expect_grep "a64_pop_viol VIOLATED" '^\[VIOLATED\] cb_slots_a64\.a64_pop_viol ' "$OUT2"
 expect_grep "a64_pop_unp UNPROVEN"  '^\[UNPROVEN\] cb_slots_a64\.a64_pop_unp ' "$OUT2"
@@ -480,7 +480,7 @@ emit rodata
 emit data
 EOF
 
-OUT3="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$SCRATCH/jt_x64.asm" 2>&1 || true)"
+OUT3="$(nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --contracts "$SCRATCH/jt_x64.asm" 2>&1 || true)"
 expect_grep "dispatch_ok PROVEN"         '^\[PROVEN  \] jt_x64\.dispatch_ok ' "$OUT3"
 expect_grep "dispatch_viol VIOLATED"     '^\[VIOLATED\] jt_x64\.dispatch_viol ' "$OUT3"
 expect_grep "dispatch_writable UNPROVEN" '^\[UNPROVEN\] jt_x64\.dispatch_writable ' "$OUT3"
@@ -519,15 +519,15 @@ emit text
 emit rodata
 EOF
 
-OUT4="$(nice -n 10 "$KYOGRE" advise --target aarch64 --contracts "$SCRATCH/jt_a64.asm" 2>&1 || true)"
+OUT4="$(nice -n 10 "$SAPPHIRE" advise --target aarch64 --contracts "$SCRATCH/jt_a64.asm" 2>&1 || true)"
 expect_grep "a64_jt_ok PROVEN" '^\[PROVEN  \] jt_a64\.a64_jt_ok ' "$OUT4"
 
 echo "==> Test 4: check command (strict exit status & summary counts)..."
-OUT5="$(nice -n 10 "$KYOGRE" check --target aarch64 --contracts "$SCRATCH/jt_a64.asm" 2>&1)"
+OUT5="$(nice -n 10 "$SAPPHIRE" check --target aarch64 --contracts "$SCRATCH/jt_a64.asm" 2>&1)"
 expect_grep "check clean summary" '^# check summary: 1 proven, 0 violated, 0 unproven, 0 findings$' "$OUT5"
 
 set +e
-OUT6="$(nice -n 10 "$KYOGRE" check --target sysv_x64 --contracts "$SCRATCH/jt_x64.asm" 2>&1)"
+OUT6="$(nice -n 10 "$SAPPHIRE" check --target sysv_x64 --contracts "$SCRATCH/jt_x64.asm" 2>&1)"
 RC6=$?
 set -e
 if [ "$RC6" -ne 0 ]; then
@@ -545,7 +545,7 @@ f:
     ret
 EOF
 set +e
-OUT7="$(nice -n 10 "$KYOGRE" check --target x86 "$SCRATCH/strict_finding.asm" 2>&1)"
+OUT7="$(nice -n 10 "$SAPPHIRE" check --target x86 "$SCRATCH/strict_finding.asm" 2>&1)"
 RC7=$?
 set -e
 if [ "$RC7" -ne 0 ]; then
@@ -570,7 +570,7 @@ u:
     ret
 EOF
 set +e
-OUT8="$(nice -n 10 "$KYOGRE" check --target x86 "$SCRATCH/strict_unp_only.asm" 2>&1)"
+OUT8="$(nice -n 10 "$SAPPHIRE" check --target x86 "$SCRATCH/strict_unp_only.asm" 2>&1)"
 RC8=$?
 set -e
 if [ "$RC8" -ne 0 ]; then

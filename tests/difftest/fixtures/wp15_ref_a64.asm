@@ -1,6 +1,6 @@
 // AArch64 reference harness for WP15 (preserves original native AArch64 x86_x87 + x86_dis)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp15_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp15_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "tests/difftest/fixtures/wp15_mock_x86_enc.asm" as x86_enc
 include once "tests/difftest/fixtures/wp15_mock_x86_simd_ref.asm" as x86_simd

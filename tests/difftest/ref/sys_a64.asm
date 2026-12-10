@@ -99,7 +99,7 @@ end
 align 4
 // exit(x0=code)
 exit:
-    mov x8, kyogre.SYS_EXIT
+    mov x8, sapphire.SYS_EXIT
     svc 0
 
 // alloc(x0=size) -> x0=zeroed 8-byte aligned pointer
@@ -109,12 +109,12 @@ alloc:
     cbnz x0, .nonz
     mov x0, 8
 .nonz:
-    ldr x1, [x28, kyogre.ST_ARENA_CUR]
+    ldr x1, [x28, sapphire.ST_ARENA_CUR]
     add x2, x1, x0
-    ldr x3, [x28, kyogre.ST_ARENA_END]
+    ldr x3, [x28, sapphire.ST_ARENA_END]
     cmp x2, x3
     b.gt .oom
-    str x2, [x28, kyogre.ST_ARENA_CUR]
+    str x2, [x28, sapphire.ST_ARENA_CUR]
     mov x0, x1
     ret
 .oom:
@@ -141,7 +141,7 @@ write_fd:
             a0 = fd
             a1 = buf
             a2 = rem
-            mov x8, kyogre.SYS_WRITE
+            mov x8, sapphire.SYS_WRITE
             svc 0
             cmp x0, 0
             if flags.n then
@@ -238,8 +238,8 @@ dep_record:
 
     bl path_normalize
     mov x19, x0                 // normalized path (arena-allocated)
-    ldr x20, [x28, kyogre.ST_DEP_LIST]
-    ldr x21, [x28, kyogre.ST_DEP_LEN]
+    ldr x20, [x28, sapphire.ST_DEP_LIST]
+    ldr x21, [x28, sapphire.ST_DEP_LEN]
     mov x22, 0
 .dr_chk:
     cmp x22, x21
@@ -251,7 +251,7 @@ dep_record:
     add x22, x22, 1
     b .dr_chk
 .dr_add:
-    ldr x23, [x28, kyogre.ST_DEP_CAP]
+    ldr x23, [x28, sapphire.ST_DEP_CAP]
     cmp x21, x23
     b.lt .dr_have
     lsl x9, x23, 1
@@ -271,12 +271,12 @@ dep_record:
     b .dr_cpy
 .dr_cpy_done:
     mov x20, x11
-    str x20, [x28, kyogre.ST_DEP_LIST]
-    str x23, [x28, kyogre.ST_DEP_CAP]
+    str x20, [x28, sapphire.ST_DEP_LIST]
+    str x23, [x28, sapphire.ST_DEP_CAP]
 .dr_have:
     str x19, [x20, x21, lsl 3]
     add x21, x21, 1
-    str x21, [x28, kyogre.ST_DEP_LEN]
+    str x21, [x28, sapphire.ST_DEP_LEN]
 .dr_ret:
     ldr x23, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -292,10 +292,10 @@ read_file:
     str x23, [sp, 48]
     mov x23, x0                 // save path for --depfile
     mov x1, x0
-    mov x0, kyogre.AT_FDCWD
-    mov x2, kyogre.O_RDONLY
+    mov x0, sapphire.AT_FDCWD
+    mov x2, sapphire.O_RDONLY
     mov x3, 0
-    mov x8, kyogre.SYS_OPENAT
+    mov x8, sapphire.SYS_OPENAT
     svc 0
     cmp x0, 0
     b.lt .fail
@@ -303,7 +303,7 @@ read_file:
 
     // Allocate up to 16 MiB chunk from arena; shrink arena back to actual size after reading
     mov x20, 16 * 1024 * 1024
-    ldp x21, x3, [x28, kyogre.ST_ARENA_CUR]
+    ldp x21, x3, [x28, sapphire.ST_ARENA_CUR]
     add x2, x21, x20
     cmp x2, x3
     b.gt .fail_close
@@ -314,7 +314,7 @@ read_file:
     cbz x2, .fail_close         // reject files >= 16 MiB instead of silent truncation
     mov x0, x19
     add x1, x21, x22
-    mov x8, kyogre.SYS_READ
+    mov x8, sapphire.SYS_READ
     svc 0
     cmp x0, 0
     b.le .rdone
@@ -326,13 +326,13 @@ read_file:
     add x0, x22, 8
     and x0, x0, ~7
     add x0, x21, x0
-    str x0, [x28, kyogre.ST_ARENA_CUR]
+    str x0, [x28, sapphire.ST_ARENA_CUR]
 
     mov x0, x19
-    mov x8, kyogre.SYS_CLOSE
+    mov x8, sapphire.SYS_CLOSE
     svc 0
 
-    ldr x0, [x28, kyogre.ST_DEP_PATH]
+    ldr x0, [x28, sapphire.ST_DEP_PATH]
     cbz x0, .rf_nodep
     mov x0, x23
     bl dep_record
@@ -342,7 +342,7 @@ read_file:
     b .ret
 .fail_close:
     mov x0, x19
-    mov x8, kyogre.SYS_CLOSE
+    mov x8, sapphire.SYS_CLOSE
     svc 0
 .fail:
     mov x0, 0
@@ -363,10 +363,10 @@ write_file:
     mov x21, x2
 
     mov x1, x0
-    mov x0, kyogre.AT_FDCWD
-    mov x2, kyogre.O_WRCREAT
+    mov x0, sapphire.AT_FDCWD
+    mov x2, sapphire.O_WRCREAT
     mov x3, 0x1a4               // 0644
-    mov x8, kyogre.SYS_OPENAT
+    mov x8, sapphire.SYS_OPENAT
     svc 0
     cmp x0, 0
     b.lt .fail
@@ -378,7 +378,7 @@ write_file:
     bl write_fd
 
     mov x0, x19
-    mov x8, kyogre.SYS_CLOSE
+    mov x8, sapphire.SYS_CLOSE
     svc 0
     mov x0, 0
     b .ret
@@ -396,7 +396,7 @@ out_overflow_fatal:
     mov x0, 2
     adr x1, .s_out_ovf
     mov x2, 39
-    mov x8, kyogre.SYS_WRITE
+    mov x8, sapphire.SYS_WRITE
     svc 0
     mov x0, 2
     b exit
@@ -405,52 +405,52 @@ out_overflow_fatal:
 align 4
 // out_push_byte(w0=byte)
 out_push_byte:
-    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
-    ldr x3, [x28, kyogre.ST_OUT_CAP]
+    ldp x1, x2, [x28, sapphire.ST_OUT_BUF]
+    ldr x3, [x28, sapphire.ST_OUT_CAP]
     cmp x2, x3
     b.ge out_overflow_fatal
     strb w0, [x1, x2]
     add x2, x2, 1
-    str x2, [x28, kyogre.ST_OUT_LEN]
+    str x2, [x28, sapphire.ST_OUT_LEN]
     ret
 
 // out_push_u16(w0=val) — direct little-endian 16-bit leaf store
 out_push_u16:
-    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
-    ldr x3, [x28, kyogre.ST_OUT_CAP]
+    ldp x1, x2, [x28, sapphire.ST_OUT_BUF]
+    ldr x3, [x28, sapphire.ST_OUT_CAP]
     add x4, x2, 2
     cmp x4, x3
     b.gt out_overflow_fatal
     strh w0, [x1, x2]
-    str x4, [x28, kyogre.ST_OUT_LEN]
+    str x4, [x28, sapphire.ST_OUT_LEN]
     ret
 
 // out_push_u32(w0=val) — direct little-endian 32-bit leaf store
 out_push_u32:
-    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
-    ldr x3, [x28, kyogre.ST_OUT_CAP]
+    ldp x1, x2, [x28, sapphire.ST_OUT_BUF]
+    ldr x3, [x28, sapphire.ST_OUT_CAP]
     add x4, x2, 4
     cmp x4, x3
     b.gt out_overflow_fatal
     str w0, [x1, x2]
-    str x4, [x28, kyogre.ST_OUT_LEN]
+    str x4, [x28, sapphire.ST_OUT_LEN]
     ret
 
 // out_push_u64(x0=val) — direct little-endian 64-bit leaf store
 out_push_u64:
-    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
-    ldr x3, [x28, kyogre.ST_OUT_CAP]
+    ldp x1, x2, [x28, sapphire.ST_OUT_BUF]
+    ldr x3, [x28, sapphire.ST_OUT_CAP]
     add x4, x2, 8
     cmp x4, x3
     b.gt out_overflow_fatal
     str x0, [x1, x2]
-    str x4, [x28, kyogre.ST_OUT_LEN]
+    str x4, [x28, sapphire.ST_OUT_LEN]
     ret
 
 // out_bytes(x0=ptr, x1=len) — 8-byte word-wide copy + byte tail
 out_bytes:
-    ldp x2, x3, [x28, kyogre.ST_OUT_BUF]
-    ldr x4, [x28, kyogre.ST_OUT_CAP]
+    ldp x2, x3, [x28, sapphire.ST_OUT_BUF]
+    ldr x4, [x28, sapphire.ST_OUT_CAP]
     add x5, x3, x1
     cmp x5, x4
     b.gt out_overflow_fatal
@@ -469,13 +469,13 @@ out_bytes:
     sub x1, x1, 1
     b .b1
 .done:
-    str x5, [x28, kyogre.ST_OUT_LEN]
+    str x5, [x28, sapphire.ST_OUT_LEN]
     ret
 
 // out_fill(w0=byte, x1=count) — 8-byte word-wide fill + byte tail
 out_fill:
-    ldp x2, x3, [x28, kyogre.ST_OUT_BUF]
-    ldr x4, [x28, kyogre.ST_OUT_CAP]
+    ldp x2, x3, [x28, sapphire.ST_OUT_BUF]
+    ldr x4, [x28, sapphire.ST_OUT_CAP]
     add x5, x3, x1
     cmp x5, x4
     b.gt out_overflow_fatal
@@ -496,7 +496,7 @@ out_fill:
     sub x1, x1, 1
     b .b1
 .done:
-    str x5, [x28, kyogre.ST_OUT_LEN]
+    str x5, [x28, sapphire.ST_OUT_LEN]
     ret
 
 // out_cstr(x0=cstr)
@@ -1152,11 +1152,11 @@ diag_err:
         line = a1
         msg = a2
 
-        ldr x3, [x28, kyogre.ST_ERR_COUNT]
+        ldr x3, [x28, sapphire.ST_ERR_COUNT]
         errs = errs + 1
-        str x3, [x28, kyogre.ST_ERR_COUNT]
+        str x3, [x28, sapphire.ST_ERR_COUNT]
 
-        ldr x4, [x28, kyogre.ST_DIAG_QUIET]
+        ldr x4, [x28, sapphire.ST_DIAG_QUIET]
         cbnz x4, .de_ret
 
         if file ~= 0 then

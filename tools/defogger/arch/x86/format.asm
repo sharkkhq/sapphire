@@ -1,4 +1,4 @@
-// tools/defogger/arch/x86/format.asm — Native x86-64 Intel/Kyogre instruction formatter
+// tools/defogger/arch/x86/format.asm — Native x86-64 Intel/Sapphire instruction formatter
 // Dependencies: tools/defogger/arch/x86/types.asm, tools/defogger/arch/x86/tables.asm
 // Regions: text, rodata
 // Host ISA: x86-64 (SysV AMD64 ABI, freestanding, zero OS calls, caller-owned buffers)
@@ -276,7 +276,7 @@ if_arch x86_64
         ret
 
     // =========================================================================
-    // x86_format — Format X86Insn into caller-owned buffer (Intel/Kyogre syntax)
+    // x86_format — Format X86Insn into caller-owned buffer (Intel/Sapphire syntax)
     //   Convention : Single value (rax = written_len, excluding NUL)
     //   Inputs     : rdi = X86Insn*, rsi = syntax (0=intel), rdx = out_buf*, rcx = out_cap
     //   Outputs    : rax = bytes written (NUL-terminated if out_cap > 0)

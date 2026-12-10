@@ -6,14 +6,14 @@
 - **Oracles:**
   - GNU Binutils 2.47: `aarch64-linux-gnu-as -march=armv8.6-a+fp16+dotprod+crypto+sha3+rdma+fcma+jscvt+fp16fml+bf16+i8mm+frintts` and `aarch64-linux-gnu-objdump -D -b binary -m aarch64`
   - LLVM 23.1.3: `llvm-mc -triple=aarch64 -mattr=+neon,+fullfp16,+dotprod,+aes,+sha2,+sha3,+rdm,+complxnum,+jsconv,+fp16fml,+bf16,+i8mm,+fptoint` (`-filetype=obj` and `--disassemble`)
-- **Feature-tier policy:** Kyogre's AArch64 `requires=` / `kyogre advise` tiering currently defines only `asimd` (no per-extension AArch64 feature flags). All ARMv8.0 FP/NEON and hardware extensions below are accepted unconditionally by the assembler and disassembler.
+- **Feature-tier policy:** Sapphire's AArch64 `requires=` / `sapphire advise` tiering currently defines only `asimd` (no per-extension AArch64 feature flags). All ARMv8.0 FP/NEON and hardware extensions below are accepted unconditionally by the assembler and disassembler.
 - **Summary (full matrix, `--full`):**
   - Valid forms tested: **4,575** (4,374 default)
   - Encoding parity (byte-identical vs both oracles): **4,575 / 4,575** (0 mismatches, 0 oracle disagreements)
   - Decoding **text** parity (vs GNU `objdump` & `llvm-mc --disassemble`): **4,575 / 4,575** (0 unknowns, 0 text mismatches)
-  - Decoding round-trip parity (`kyogre disasm` → `kyogre build`): **4,575 / 4,575** (0 failures)
+  - Decoding round-trip parity (`sapphire disasm` → `sapphire build`): **4,575 / 4,575** (0 failures)
   - Structured + randomized encoding-space sweep (**200,000** words; **25,000** default):
-    - Decoded by Kyogre: **92,593** (**0** wrong / unallocated / text-mismatch)
+    - Decoded by Sapphire: **92,593** (**0** wrong / unallocated / text-mismatch)
     - Unknown (`dword`) classification: `oracle_unallocated=101,738`, `base_isa_lane3=234`, `deferred_with_reason=5,435`, **`MISSING=0`**
   - Invalid forms rejected with diagnostic + non-zero exit: **94 / 94**
   - Differential operand acceptance (vs `llvm-mc`, cross-checked w/ GNU `as`):
@@ -22,23 +22,23 @@
 
 ## Disassembly Text-Parity Normalization Rules
 
-Every valid form and every Kyogre-decoded word in the sweep is compared textually against `aarch64-linux-gnu-objdump` and `llvm-mc --disassemble` under these explicit, purely syntactic normalizations (implemented in `norm_dis()` in `tools/isa_audit/a64_fpsimd.py`):
+Every valid form and every Sapphire-decoded word in the sweep is compared textually against `aarch64-linux-gnu-objdump` and `llvm-mc --disassemble` under these explicit, purely syntactic normalizations (implemented in `norm_dis()` in `tools/isa_audit/a64_fpsimd.py`):
 1. Lowercase, collapse tabs/whitespace, normalize comma and `{`/`}` spacing.
-2. Strip optional `#` immediate prefix (Kyogre emits immediates without `#`; both oracles accept/emit `#`).
+2. Strip optional `#` immediate prefix (Sapphire emits immediates without `#`; both oracles accept/emit `#`).
 3. Normalize hexadecimal integer immediates to decimal.
 4. Normalize floating-point immediate decimal vs scientific formatting (e.g. `1.5` vs `1.500000000000000000e+00`, `0.0`).
-5. Expand GNU `objdump` register-list range shorthand `{vA.<suf>-vB.<suf>}` to explicit comma form `{vA.<suf>, ..., vB.<suf>}` (matching `llvm-mc` and Kyogre).
+5. Expand GNU `objdump` register-list range shorthand `{vA.<suf>-vB.<suf>}` to explicit comma form `{vA.<suf>, ..., vB.<suf>}` (matching `llvm-mc` and Sapphire).
 6. Normalize optional trailing `, lsl 0` on modified-immediate `movi`/`mvni`/`orr`/`bic`, and optional `, 0` on non-pre-index `[xn, 0]`.
-7. **No alias hiding:** Kyogre's disassembler emits ARMv8 preferred aliases directly (`mvn` for `not`, `mov` for `ins` / `umov .s,.d` / scalar `dup`, `sxtl`/`uxtl` for `sshll`/`ushll #0`), matching both oracles with zero alias relaxation.
+7. **No alias hiding:** Sapphire's disassembler emits ARMv8 preferred aliases directly (`mvn` for `not`, `mov` for `ins` / `umov .s,.d` / scalar `dup`, `sxtl`/`uxtl` for `sshll`/`ushll #0`), matching both oracles with zero alias relaxation.
 
 ## Oracle Disagreements & Adjudications
 
-- **GNU `objdump` 2.47 lax `FMLAL`/`FMLSL` bit 22 (`sz_lo`):** GNU `objdump` decodes `0x4e6ceed3` / `0x6e61cd50` (bit 22 = 1) as `fmlal`/`fmlal2`, whereas `llvm-mc --disassemble` rejects them as invalid. Per Arm ARM (DDI 0487 C7.2.104), bit 22 is fixed `0`. Kyogre follows the Arm ARM and LLVM (emits `dword`).
-- **Don't-care bits on decode:** Per Arm ARM, `DUP (general)` upper `imm5` bits, `INS (element)` low `imm4` bits, and `FCMP/FCMPE #0.0` `Rm` bits (`(0)(0)(0)(0)(0)`) are ignored on decode and encoded as `0`. Kyogre matches both GNU `objdump` and `llvm-mc`.
-- **LLVM `fmov h/s/d, #0.0` pseudo-alias:** Per Arm ARM (C7.2.109), `0.0` is not an encodable FP8 immediate (`VFPExpandImm` has no zero). GNU `as` and Kyogre reject it; `llvm-mc` rewrites it to `fmov h/s/d, wzr/xzr`.
-- **LLVM `scvtf`/`ucvtf` scalar GP fixed-point `fbits` silent truncation:** Per Arm ARM (C7.2.257), `fbits` must be `1..32` (`W`) or `1..64` (`X`). GNU `as` and Kyogre reject out-of-range values (`-1`, `0`, `33`, `64`, `65`); `llvm-mc` 23.1.3 silently masks `64 - fbits` to 6 bits.
-- **LLVM `ext` immediate silent wrap:** Per Arm ARM (C7.2.46), `EXT` index must be `0..7` (`.8b`) or `0..15` (`.16b`). GNU `as` and Kyogre reject `-1`/`8`/`16`; `llvm-mc` 23.1.3 silently wraps `imm4`.
-- **LLVM `ld1..4`/`st1..4`/`ld1r..4r` post-index `xzr`:** Per Arm ARM (C7.2.126), `Rm = 31` encodes the immediate-offset form, not `xzr` (`Xm` is `X0..X30` only). GNU `as` and Kyogre reject `xzr`; `llvm-mc` silently encodes it as the immediate post-index form.
+- **GNU `objdump` 2.47 lax `FMLAL`/`FMLSL` bit 22 (`sz_lo`):** GNU `objdump` decodes `0x4e6ceed3` / `0x6e61cd50` (bit 22 = 1) as `fmlal`/`fmlal2`, whereas `llvm-mc --disassemble` rejects them as invalid. Per Arm ARM (DDI 0487 C7.2.104), bit 22 is fixed `0`. Sapphire follows the Arm ARM and LLVM (emits `dword`).
+- **Don't-care bits on decode:** Per Arm ARM, `DUP (general)` upper `imm5` bits, `INS (element)` low `imm4` bits, and `FCMP/FCMPE #0.0` `Rm` bits (`(0)(0)(0)(0)(0)`) are ignored on decode and encoded as `0`. Sapphire matches both GNU `objdump` and `llvm-mc`.
+- **LLVM `fmov h/s/d, #0.0` pseudo-alias:** Per Arm ARM (C7.2.109), `0.0` is not an encodable FP8 immediate (`VFPExpandImm` has no zero). GNU `as` and Sapphire reject it; `llvm-mc` rewrites it to `fmov h/s/d, wzr/xzr`.
+- **LLVM `scvtf`/`ucvtf` scalar GP fixed-point `fbits` silent truncation:** Per Arm ARM (C7.2.257), `fbits` must be `1..32` (`W`) or `1..64` (`X`). GNU `as` and Sapphire reject out-of-range values (`-1`, `0`, `33`, `64`, `65`); `llvm-mc` 23.1.3 silently masks `64 - fbits` to 6 bits.
+- **LLVM `ext` immediate silent wrap:** Per Arm ARM (C7.2.46), `EXT` index must be `0..7` (`.8b`) or `0..15` (`.16b`). GNU `as` and Sapphire reject `-1`/`8`/`16`; `llvm-mc` 23.1.3 silently wraps `imm4`.
+- **LLVM `ld1..4`/`st1..4`/`ld1r..4r` post-index `xzr`:** Per Arm ARM (C7.2.126), `Rm = 31` encodes the immediate-offset form, not `xzr` (`Xm` is `X0..X30` only). GNU `as` and Sapphire reject `xzr`; `llvm-mc` silently encodes it as the immediate post-index form.
 
 ---
 

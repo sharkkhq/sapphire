@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRATCH="$REPO_ROOT/.x86dec_test_scratch_$$"
 mkdir -p "$SCRATCH"
@@ -16,7 +16,7 @@ import "tools/defogger/arch/x86/tables.asm" as tbl
 import "tools/defogger/arch/x86/decode.asm" as x86d
 import "tools/defogger/arch/x86/format.asm" as x86f
 EOF
-nice -n 10 "$KYOGRE" build --target x86 "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
+nice -n 10 "$SAPPHIRE" build --target x86 "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
 imp_sz=$(wc -c < "$SCRATCH/imp_only.bin")
 if [ "$imp_sz" -ne 0 ]; then
     echo "FAIL: import-only emitted $imp_sz bytes (expected 0)"
@@ -24,7 +24,7 @@ if [ "$imp_sz" -ne 0 ]; then
 fi
 echo "PASS: import-only emits 0 bytes"
 
-echo "=== 2. Contract Verification (kyogre advise --contracts) ==="
+echo "=== 2. Contract Verification (sapphire advise --contracts) ==="
 cat > "$SCRATCH/adv_check.asm" <<'EOF'
 import "tools/defogger/arch/x86/tables.asm" as tbl
 import "tools/defogger/arch/x86/decode.asm" as x86d
@@ -36,9 +36,9 @@ emit x86f.text
 emit x86f.rodata
 emit tbl.rodata
 EOF
-adv_out=$(nice -n 10 "$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$SCRATCH/adv_check.asm")
+adv_out=$(nice -n 10 "$SAPPHIRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$SCRATCH/adv_check.asm")
 if echo "$adv_out" | grep -qE '\[(VIOLATED|UNPROVEN)\]|\[[a-z0-9-]+\]$'; then
-    echo "FAIL: kyogre advise reported findings:"
+    echo "FAIL: sapphire advise reported findings:"
     echo "$adv_out"
     exit 1
 fi
@@ -46,7 +46,7 @@ proven_cnt=$(echo "$adv_out" | grep -c '^\[PROVEN' || true)
 echo "PASS: $proven_cnt/$proven_cnt contracts [PROVEN], 0 advise findings"
 
 echo "=== 3. Build Native x86-64 Harness & Run Structured Unit Tests ==="
-nice -n 10 "$KYOGRE" build --target x86 tests/defogger/fixtures/x86dec/harness.asm -o "$SCRATCH/harness"
+nice -n 10 "$SAPPHIRE" build --target x86 tests/defogger/fixtures/x86dec/harness.asm -o "$SCRATCH/harness"
 chmod +x "$SCRATCH/harness"
 unit_out=$("$SCRATCH/harness" unit)
 if [ "$unit_out" != "UNIT_PASS" ]; then
@@ -70,7 +70,7 @@ def norm(s):
             s = s[len(pfx):].strip()
     s = re.sub(r"\b(byte|word|dword|qword|tbyte|xmmword|ymmword|zmmword|oword|yword|zword)\s+ptr\b", r"\1", s)
     s = s.replace("xmmword", "oword").replace("ymmword", "yword").replace("zmmword", "zword")
-    # Normalize EVEX broadcast: objdump "dword bcst [mem]" vs Intel/Kyogre "dword [mem]{1toN}"
+    # Normalize EVEX broadcast: objdump "dword bcst [mem]" vs Intel/Sapphire "dword [mem]{1toN}"
     s = re.sub(r"\b(word|dword|qword)\s+bcst\s+(\[[^\]]+\])", r"bcst \2", s)
     s = re.sub(r"\b(?:word|dword|qword)\s+(\[[^\]]+\])\{1to\d+\}", r"bcst \1", s)
     # Handle rep/repne/lock prefix before string ops
@@ -85,7 +85,7 @@ def norm(s):
         parts2 = ops.split(" ", 1)
         m = parts2[0]
         ops = parts2[1] if len(parts2) > 1 else ""
-    # Objdump string-op expansion -> compact Intel/Kyogre mnemonic
+    # Objdump string-op expansion -> compact Intel/Sapphire mnemonic
     if m in ("movs", "stos", "lods", "scas", "cmps", "ins", "outs") and ops:
         sz_m = re.search(r"\b(byte|word|dword|qword)\b", ops)
         if sz_m:
@@ -226,7 +226,7 @@ if norm_pct < min_norm_pct:
     sys.exit(1)
 PYEOF
 
-echo "=== 4. Oracle 1: Kyogre std/ x86-64 Code (GP + SSE2 + AVX2 + FMA3) ==="
+echo "=== 4. Oracle 1: Sapphire std/ x86-64 Code (GP + SSE2 + AVX2 + FMA3) ==="
 cat > "$SCRATCH/std_corpus.asm" <<'EOF'
 import "std/mem.asm" as mem
 import "std/str.asm" as str
@@ -243,10 +243,10 @@ emit sf32.text
 emit sf32.text_avx2
 emit sf32.text_avx2_fma
 EOF
-nice -n 10 "$KYOGRE" build --target x86 "$SCRATCH/std_corpus.asm" -o "$SCRATCH/std_corpus.bin"
+nice -n 10 "$SAPPHIRE" build --target x86 "$SCRATCH/std_corpus.asm" -o "$SCRATCH/std_corpus.bin"
 "$SCRATCH/harness" 64 "$SCRATCH/std_corpus.bin" > "$SCRATCH/std_ours.txt"
 nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/std_corpus.bin" > "$SCRATCH/std_obj.txt"
-python3 "$SCRATCH/oracle_cmp.py" "kyogre-std-x64" "$SCRATCH/std_ours.txt" "$SCRATCH/std_obj.txt" 99.9
+python3 "$SCRATCH/oracle_cmp.py" "sapphire-std-x64" "$SCRATCH/std_ours.txt" "$SCRATCH/std_obj.txt" 99.9
 
 echo "=== 5. Oracle 2: 16-bit, 32-bit, and 64-bit Extended ISA (x87, SSE-SSE4.2, AVX/AVX2/FMA3, BMI1/2, System, EVEX) ==="
 python3 - "$SCRATCH" <<'PYEOF'

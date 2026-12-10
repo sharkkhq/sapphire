@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="./kyogre"
+SAPPHIRE="./sapphire"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -200,11 +200,11 @@ int main(void) {
 EOF
 
 # Assemble relocatable ELF64 objects with `build --emit obj`
-"$KYOGRE" build --target aarch64 --emit obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib.o"
-"$KYOGRE" build --target aarch64 --emit obj "$TMP/a64_extra.asm" -o "$TMP/a64_extra.o"
+"$SAPPHIRE" build --target aarch64 --emit obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib.o"
+"$SAPPHIRE" build --target aarch64 --emit obj "$TMP/a64_extra.asm" -o "$TMP/a64_extra.o"
 
 # Verify deterministic/reproducible byte-identical object generation
-"$KYOGRE" build --target aarch64 --emit obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib_2.o"
+"$SAPPHIRE" build --target aarch64 --emit obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib_2.o"
 cmp "$TMP/a64_lib.o" "$TMP/a64_lib_2.o"
 echo "PASS: AArch64 .o generation is byte-identical reproducible!"
 
@@ -240,19 +240,19 @@ OUT=$(run_a64 "$TMP/app_clang_lld")
 echo "PASS: AArch64 Clang + LLVM LLD (PIE) linked & executed: $OUT"
 
 # Test 1E: Shared Library (.so) built with GCC and Clang+LLD, linked and executed!
-$A64_CC -shared "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/libkyogre_gcc.so"
+$A64_CC -shared "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/libsapphire_gcc.so"
 # Verify hidden symbol is NOT dynamically exported in .dynsym
-if readelf --dyn-syms -W "$TMP/libkyogre_gcc.so" | grep -q "asm_hidden_helper"; then
+if readelf --dyn-syms -W "$TMP/libsapphire_gcc.so" | grep -q "asm_hidden_helper"; then
     echo "FAIL: hidden symbol leaked into .dynsym!" >&2
     exit 1
 fi
-$A64_CC -O2 "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libkyogre_gcc.so" -o "$TMP/app_so_gcc"
+$A64_CC -O2 "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libsapphire_gcc.so" -o "$TMP/app_so_gcc"
 OUT=$(run_a64 "$TMP/app_so_gcc")
 [ "$OUT" = "ALL_OK:37,47,75,400,42,222,320" ]
 echo "PASS: AArch64 Shared Library (.so) via GCC + GNU ld linked & executed (hidden symbol stripped from .dynsym)!"
 
-$A64_CLANG -shared -fuse-ld=lld "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/libkyogre_lld.so"
-$A64_CLANG -O2 -fuse-ld=lld "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libkyogre_lld.so" -o "$TMP/app_so_lld"
+$A64_CLANG -shared -fuse-ld=lld "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/libsapphire_lld.so"
+$A64_CLANG -O2 -fuse-ld=lld "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libsapphire_lld.so" -o "$TMP/app_so_lld"
 OUT=$(run_a64 "$TMP/app_so_lld")
 [ "$OUT" = "ALL_OK:37,47,75,400,42,222,320" ]
 echo "PASS: AArch64 Shared Library (.so) via Clang + LLVM LLD linked & executed!"
@@ -284,7 +284,7 @@ extern void *ky_mem_copy(void *dst, const void *src, size_t n);
 extern uint64_t ky_mem_eq(const void *a, const void *b, size_t n);
 
 int main(void) {
-    char src[32] = "Kyogre-ELF64-Stdlib-Interop!";
+    char src[32] = "Sapphire-ELF64-Stdlib-Interop!";
     char dst[32] = {0};
     ky_mem_copy(dst, src, sizeof(src));
     if (ky_mem_eq(dst, src, sizeof(src)) != 1) return 1;
@@ -294,7 +294,7 @@ int main(void) {
 }
 EOF
 
-"$KYOGRE" build --target aarch64 --emit obj "$TMP/std_mem_lib.asm" -o "$TMP/std_mem_lib.o"
+"$SAPPHIRE" build --target aarch64 --emit obj "$TMP/std_mem_lib.asm" -o "$TMP/std_mem_lib.o"
 $A64_CC -O2 "$TMP/test_std_c.c" "$TMP/std_mem_lib.o" -o "$TMP/app_std_c"
 run_a64 "$TMP/app_std_c"
 echo "PASS: Freestanding std/mem.asm packaged into ELF64 .o and called from C!"
@@ -313,7 +313,7 @@ custom_fn:
 	ret
 end
 EOF
-"$KYOGRE" build --target aarch64 --emit obj "$TMP/no_infer.asm" -o "$TMP/no_infer.o"
+"$SAPPHIRE" build --target aarch64 --emit obj "$TMP/no_infer.asm" -o "$TMP/no_infer.o"
 # .text with no attributes must have NO flags (flags column empty, not AX)
 TEXT_LINE=$(readelf -SW "$TMP/no_infer.o" | grep ' \.text ')
 if echo "$TEXT_LINE" | grep -q ' AX '; then
@@ -386,7 +386,7 @@ int main(void) {
 }
 EOF
 
-"$KYOGRE" build --target aarch64 --emit obj "$TMP/implicit_alloc.asm" -o "$TMP/implicit_alloc.o"
+"$SAPPHIRE" build --target aarch64 --emit obj "$TMP/implicit_alloc.asm" -o "$TMP/implicit_alloc.o"
 IMPL_EXEC_LINE=$(readelf -SW "$TMP/implicit_alloc.o" | grep ' \.custom_exec ')
 echo "$IMPL_EXEC_LINE" | grep -q ' PROGBITS '
 echo "$IMPL_EXEC_LINE" | grep -q ' AX '
@@ -462,7 +462,7 @@ ptr_slot:
 	.quad ext_var+16
 EOF
 
-"$KYOGRE" build --target aarch64 --emit obj "$TMP/a64_reloc_ky.asm" -o "$TMP/a64_reloc_ky.o"
+"$SAPPHIRE" build --target aarch64 --emit obj "$TMP/a64_reloc_ky.asm" -o "$TMP/a64_reloc_ky.o"
 $A64_AS "$TMP/a64_reloc_gas.s" -o "$TMP/a64_reloc_gas.o"
 $A64_CLANG -c "$TMP/a64_reloc_gas.s" -o "$TMP/a64_reloc_clang.o"
 
@@ -520,13 +520,13 @@ x64_ptr:
 	.quad ext_var + 24
 EOF
 
-"$KYOGRE" build --target x86 --emit obj "$TMP/x64_reloc_ky.asm" -o "$TMP/x64_reloc_ky.o"
-"$KYOGRE" build --target x86 --emit obj "$TMP/x64_reloc_ky.asm" -o "$TMP/x64_reloc_ky_2.o"
+"$SAPPHIRE" build --target x86 --emit obj "$TMP/x64_reloc_ky.asm" -o "$TMP/x64_reloc_ky.o"
+"$SAPPHIRE" build --target x86 --emit obj "$TMP/x64_reloc_ky.asm" -o "$TMP/x64_reloc_ky_2.o"
 cmp "$TMP/x64_reloc_ky.o" "$TMP/x64_reloc_ky_2.o"
 echo "PASS: x86-64 .o generation is byte-identical reproducible!"
 
 $CLANG --target=x86_64-linux-gnu -c "$TMP/x64_reloc_clang.s" -o "$TMP/x64_reloc_clang.o"
-# Normalize clang's R_X86_64_REX_GOTPCRELX -> R_X86_64_GOTPCREL (Kyogre intentionally emits
+# Normalize clang's R_X86_64_REX_GOTPCRELX -> R_X86_64_GOTPCREL (Sapphire intentionally emits
 # non-relaxable R_X86_64_GOTPCREL so linkers never silently substitute instructions).
 diff -u <(extract_relocs "$TMP/x64_reloc_clang.o" | sed 's/R_X86_64_REX_GOTPCRELX/R_X86_64_GOTPCREL/') \
         <(extract_relocs "$TMP/x64_reloc_ky.o")
@@ -589,7 +589,7 @@ uint64_t c_helper(uint64_t x) { return x * 2; }
 uint64_t entry_from_c(uint64_t x) { return x64_compute(x) + x64_global; }
 EOF
 
-"$KYOGRE" build --target x86 --emit obj "$TMP/x64_lib.asm" -o "$TMP/x64_lib.o"
+"$SAPPHIRE" build --target x86 --emit obj "$TMP/x64_lib.asm" -o "$TMP/x64_lib.o"
 $CLANG --target=x86_64-linux-gnu -O2 -fPIC -c "$TMP/x64_c.c" -o "$TMP/x64_c.o"
 ld.lld -shared "$TMP/x64_lib.o" "$TMP/x64_c.o" -o "$TMP/libx64_test.so"
 readelf --dyn-syms -W "$TMP/libx64_test.so" | grep -q "FUNC.*GLOBAL.*x64_compute"
@@ -598,6 +598,6 @@ if readelf --dyn-syms -W "$TMP/libx64_test.so" | grep -q "x64_hidden_fn"; then
     echo "FAIL: x86-64 hidden symbol leaked into .dynsym!" >&2
     exit 1
 fi
-echo "PASS: x86-64 C + Kyogre .o linked into PIC shared library (.so) via Clang + LLVM LLD cleanly!"
+echo "PASS: x86-64 C + Sapphire .o linked into PIC shared library (.so) via Clang + LLVM LLD cleanly!"
 
 echo "=== ALL PRIORITY 4 ELF64 OBJECT TESTS PASSED ==="

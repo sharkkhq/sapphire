@@ -1,4 +1,4 @@
-// Difftest kyogre overlay for WP14 (src/shader.asm; canonical constants derived from src/kyogre.asm)
+// Difftest sapphire overlay for WP14 (src/shader.asm; canonical constants derived from src/sapphire.asm)
 // @extends wp3_env.asm
 
 // Compact State layout (640 bytes; extends wp3_env.asm)

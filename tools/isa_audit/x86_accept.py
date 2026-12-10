@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Differential operand-acceptance audit engine for Kyogre x86 (GP & FP/SIMD).
+"""Differential operand-acceptance audit engine for Sapphire x86 (GP & FP/SIMD).
 
 Given the valid instruction-form matrix from x86_gp.py or x86_simd.py, generates
 systematic operand perturbations across 5 classes:
@@ -9,8 +9,8 @@ systematic operand perturbations across 5 classes:
   4. mem_addr_perturb: displacement boundaries, invalid scales, invalid base/index combos
   5. op_kind_swap    : register <-> memory <-> immediate operand-kind swaps
 
-Requires Kyogre to accept iff the oracle (llvm-mc, cross-checked against GNU as
-and adjudicated per Intel SDM / documented Kyogre rules) accepts, with byte-identical
+Requires Sapphire to accept iff the oracle (llvm-mc, cross-checked against GNU as
+and adjudicated per Intel SDM / documented Sapphire rules) accepts, with byte-identical
 output when both accept.
 """
 
@@ -24,7 +24,7 @@ import tempfile
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-KYOGRE_BIN = "./kyogre"
+SAPPHIRE_BIN = "./sapphire"
 
 LLVM_TRIPLE = {
     16: "i386-unknown-unknown-code16",
@@ -169,7 +169,7 @@ class AcceptStats:
 # ---------------------------------------------------------------------------
 
 def ky_to_oracle_intel(asm: str) -> str:
-    """Translate a Kyogre NASM-style instruction to llvm-mc/gas Intel syntax."""
+    """Translate a Sapphire NASM-style instruction to llvm-mc/gas Intel syntax."""
     s = asm
     # Handle [seg:expr] -> seg:[expr]
     s = re.sub(r"\[(es|cs|ss|ds|fs|gs):([^\]]+)\]", r"\1:[\2]", s, flags=re.I)
@@ -561,7 +561,7 @@ def generate_perturbations(
 
 
 # ---------------------------------------------------------------------------
-# Batched Oracle & Kyogre Runners
+# Batched Oracle & Sapphire Runners
 # ---------------------------------------------------------------------------
 
 def _llvm_mc_chunk(bits: int, insns: List[str]) -> Dict[int, Optional[bytes]]:
@@ -666,7 +666,7 @@ def gas_check_one(bits: int, oracle_asm: str, fatal_warnings: bool = True) -> Tu
         return open(bfile, "rb").read(), ""
 
 
-def _kyogre_batch_list(bits: int, insns: List[str], tmpdir: str, tag: str) -> Tuple[bool, Dict[int, bytes], str, Optional[int]]:
+def _sapphire_batch_list(bits: int, insns: List[str], tmpdir: str, tag: str) -> Tuple[bool, Dict[int, bytes], str, Optional[int]]:
     asm = os.path.join(tmpdir, f"{tag}.asm")
     out = os.path.join(tmpdir, f"{tag}.bin")
     lst = os.path.join(tmpdir, f"{tag}.lst")
@@ -675,7 +675,7 @@ def _kyogre_batch_list(bits: int, insns: List[str], tmpdir: str, tag: str) -> Tu
         for ins in insns:
             f.write(ins + "\n")
     p = subprocess.run(
-        [KYOGRE_BIN, "build", "--target", "x86", "--list", lst, asm, "-o", out],
+        [SAPPHIRE_BIN, "build", "--target", "x86", "--list", lst, asm, "-o", out],
         text=True,
         capture_output=True,
     )
@@ -702,8 +702,8 @@ def _kyogre_batch_list(bits: int, insns: List[str], tmpdir: str, tag: str) -> Tu
     return True, res, "", None
 
 
-def run_kyogre_accepted_batch(bits: int, insns: List[str]) -> Tuple[Dict[int, bytes], Dict[int, str]]:
-    """Fast batched Kyogre encoder for instructions expected to mostly succeed."""
+def run_sapphire_accepted_batch(bits: int, insns: List[str]) -> Tuple[Dict[int, bytes], Dict[int, str]]:
+    """Fast batched Sapphire encoder for instructions expected to mostly succeed."""
     ok_map: Dict[int, bytes] = {}
     err_map: Dict[int, str] = {}
     if not insns:
@@ -718,7 +718,7 @@ def run_kyogre_accepted_batch(bits: int, insns: List[str]) -> Tuple[Dict[int, by
                 if not idxs:
                     return
                 sub = [insns[i] for i in idxs]
-                ok, bmap, err, err_idx = _kyogre_batch_list(bits, sub, tmpdir, f"c{chunk_id}")
+                ok, bmap, err, err_idx = _sapphire_batch_list(bits, sub, tmpdir, f"c{chunk_id}")
                 if ok:
                     for li, gi in enumerate(idxs):
                         if li in bmap:
@@ -729,7 +729,7 @@ def run_kyogre_accepted_batch(bits: int, insns: List[str]) -> Tuple[Dict[int, by
                 if len(idxs) == 1:
                     lerr[idxs[0]] = err.splitlines()[0] if err else "assemble failed"
                     return
-                # If Kyogre pinpointed the exact failing line, record it and retry the rest!
+                # If Sapphire pinpointed the exact failing line, record it and retry the rest!
                 if err_idx is not None and 0 <= err_idx < len(idxs):
                     lerr[idxs[err_idx]] = err.splitlines()[0] if err else "assemble failed"
                     rem = idxs[:err_idx] + idxs[err_idx + 1:]
@@ -751,8 +751,8 @@ def run_kyogre_accepted_batch(bits: int, insns: List[str]) -> Tuple[Dict[int, by
     return ok_map, err_map
 
 
-def run_kyogre_rejected_parallel(bits: int, insns: List[str]) -> Dict[int, Optional[bytes]]:
-    """Run Kyogre on instructions expected to be rejected. Returns {idx: bytes_if_accepted_else_None}."""
+def run_sapphire_rejected_parallel(bits: int, insns: List[str]) -> Dict[int, Optional[bytes]]:
+    """Run Sapphire on instructions expected to be rejected. Returns {idx: bytes_if_accepted_else_None}."""
     if not insns:
         return {}
     base_dir = "/tmp/opencode" if os.path.isdir("/tmp/opencode") else None
@@ -765,7 +765,7 @@ def run_kyogre_rejected_parallel(bits: int, insns: List[str]) -> Dict[int, Optio
             with open(asm, "w") as f:
                 f.write(f"bits {bits}\n{ins}\n")
             p = subprocess.run(
-                [KYOGRE_BIN, "build", "--target", "x86", asm, "-o", out],
+                [SAPPHIRE_BIN, "build", "--target", "x86", asm, "-o", out],
                 text=True,
                 capture_output=True,
             )
@@ -781,7 +781,7 @@ def run_kyogre_rejected_parallel(bits: int, insns: List[str]) -> Dict[int, Optio
 
 
 # ---------------------------------------------------------------------------
-# Documented SDM / Kyogre Adjudications (narrow, exact predicates)
+# Documented SDM / Sapphire Adjudications (narrow, exact predicates)
 # ---------------------------------------------------------------------------
 
 _UNSIGNED_IMM8_MNEMS = {
@@ -799,7 +799,7 @@ def _parse_int(s: str) -> Optional[int]:
 
 
 def _is_out_of_range_imm(pc: PerturbCase) -> bool:
-    """Return True iff the perturbed immediate in `pc` is strictly outside Kyogre's
+    """Return True iff the perturbed immediate in `pc` is strictly outside Sapphire's
     documented no-silent-truncation range for this instruction."""
     sp = split_insn(pc.ky_asm)
     if sp is None:
@@ -886,7 +886,7 @@ def default_adjudicator(
     gb: Optional[bytes],
     gerr: str,
 ) -> Optional[str]:
-    """Return a short adjudication tag if the disagreement is a documented SDM/Kyogre rule."""
+    """Return a short adjudication tag if the disagreement is a documented SDM/Sapphire rule."""
     sp = split_insn(pc.ky_asm)
     pfx = sp[0] if sp else ""
     mnem = sp[1] if sp else pc.mnemonic
@@ -898,7 +898,7 @@ def default_adjudicator(
         if not (pc.bits == 64 and has_zmm and mnem in _EVEX_IMPLEMENTED_MNEMS):
             return "deferred_evex"
 
-    # 2. Kyogre no-silent-truncation policy for out-of-range immediates (any perturbation class)
+    # 2. Sapphire no-silent-truncation policy for out-of-range immediates (any perturbation class)
     if kb is None and lb is not None and _is_out_of_range_imm(pc):
         return "imm_no_truncation"
 
@@ -911,7 +911,7 @@ def default_adjudicator(
         if _is_out_of_range_disp(pc):
             return "disp_no_truncation"
 
-    # 4. Kyogre matches GNU as exactly where llvm-mc disagrees (SDM-adjudicated)
+    # 4. Sapphire matches GNU as exactly where llvm-mc disagrees (SDM-adjudicated)
     if kb is not None and lb is None and gb is not None and kb == gb:
         if mnem in ("invlpg", "clflush", "clflushopt", "clwb", "rstorssp", "clrssbsy",
                     "bound", "movsxd", "cvtsi2ss", "cvtsi2sd", "vcvtsi2ss", "vcvtsi2sd"):
@@ -921,11 +921,11 @@ def default_adjudicator(
     if kb is not None and lb is not None and gb is not None and kb == gb:
         return "matches_gas_encoding"
 
-    # 5. Kyogre flat-binary direct immediate jmp/call target
+    # 5. Sapphire flat-binary direct immediate jmp/call target
     if mnem in ("jmp", "call") and len(ops) == 1 and _IMM_RE.match(ops[0]) and kb is not None and lb is None:
         return "direct_imm_target"
 
-    # 6. Deliberate Kyogre / SDM rejections where llvm-mc is overly permissive
+    # 6. Deliberate Sapphire / SDM rejections where llvm-mc is overly permissive
     if kb is None and lb is not None:
         # LOCK on register destination is #UD per Intel SDM Vol. 2A
         if pfx == "lock" and ops and classify_operand(ops[0])[0] == "reg":
@@ -947,7 +947,7 @@ def default_adjudicator(
         # Explicit size required on ambiguous memory operands
         if mnem in ("push", "pop", "movzx", "movsx") and any(classify_operand(o) == ("mem", "none") for o in ops):
             return "explicit_mem_size_required"
-        # x87 environment/state structs (m14/m28/m94/m108) reject scalar size keywords in Kyogre
+        # x87 environment/state structs (m14/m28/m94/m108) reject scalar size keywords in Sapphire
         if mnem in ("fldenv", "fnstenv", "frstor", "fnsave") and ops and classify_operand(ops[0])[1] != "none":
             return "x87_env_unsized_only"
         # Invalid memory size keywords accepted by llvm-mc on jmp/call/ljmp/lcall/rstorssp/clrssbsy/bound
@@ -1004,9 +1004,9 @@ def run_differential_acceptance(
         acc_indices = [i for i in range(len(group)) if llvm_res.get(i) is not None]
         rej_indices = [i for i in range(len(group)) if llvm_res.get(i) is None]
 
-        # 1. Batch-check oracle-accepted cases in Kyogre
+        # 1. Batch-check oracle-accepted cases in Sapphire
         acc_ky_insns = [group[i].ky_asm for i in acc_indices]
-        ky_acc_bytes, ky_acc_errs = run_kyogre_accepted_batch(bits, acc_ky_insns)
+        ky_acc_bytes, ky_acc_errs = run_sapphire_accepted_batch(bits, acc_ky_insns)
 
         for li, gi in enumerate(acc_indices):
             pc = group[gi]
@@ -1024,7 +1024,7 @@ def run_differential_acceptance(
                     stats.bump(pc.pclass, "adjudicated", tag=tag)
                     continue
             if kb is None:
-                # Kyogre rejected, llvm-mc accepted
+                # Sapphire rejected, llvm-mc accepted
                 tag = adjudicator(pc, None, lb, gb, gerr) if adjudicator is not None else None
                 if tag is not None:
                     stats.bump(pc.pclass, "adjudicated", tag=tag)
@@ -1053,9 +1053,9 @@ def run_differential_acceptance(
                     f"ky={kb.hex()} != llvm={lb.hex() if lb else '?'} | {ginfo}"
                 ))
 
-        # 2. Parallel-check oracle-rejected cases in Kyogre
+        # 2. Parallel-check oracle-rejected cases in Sapphire
         rej_ky_insns = [group[i].ky_asm for i in rej_indices]
-        ky_rej_res = run_kyogre_rejected_parallel(bits, rej_ky_insns)
+        ky_rej_res = run_sapphire_rejected_parallel(bits, rej_ky_insns)
 
         for li, gi in enumerate(rej_indices):
             pc = group[gi]
@@ -1063,7 +1063,7 @@ def run_differential_acceptance(
             if kb is None:
                 stats.bump(pc.pclass, "rejected_both")
                 continue
-            # Kyogre accepted something llvm-mc rejected! Cross-check GNU as!
+            # Sapphire accepted something llvm-mc rejected! Cross-check GNU as!
             gb, gerr = gas_check_one(bits, pc.oracle_asm, fatal_warnings=True)
             tag = adjudicator(pc, kb, None, gb, gerr) if adjudicator is not None else None
             if tag is not None:

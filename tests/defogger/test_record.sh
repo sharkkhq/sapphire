@@ -2,7 +2,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 SCRATCH="$ROOT/build/defogger/test_record_$$"
 QEMU_PIDS=()
 
@@ -16,8 +16,8 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-if [ ! -x "$KYOGRE" ]; then
-    echo "ERROR: kyogre assembler not found at $KYOGRE" >&2
+if [ ! -x "$SAPPHIRE" ]; then
+    echo "ERROR: sapphire assembler not found at $SAPPHIRE" >&2
     exit 1
 fi
 
@@ -126,8 +126,8 @@ with open(out, "wb") as f:
 PY
 }
 
-echo "==> 1. Checking Kyogre contracts on unified defogger-rec (0 violations, 0 UNPROVEN)..."
-ADV_REC="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$ROOT/tools/defogger/replay/rec_driver.asm" 2>&1)"
+echo "==> 1. Checking Sapphire contracts on unified defogger-rec (0 violations, 0 UNPROVEN)..."
+ADV_REC="$(nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --contracts "$ROOT/tools/defogger/replay/rec_driver.asm" 2>&1)"
 if echo "$ADV_REC" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]'; then
     echo "$ADV_REC" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]' >&2
     echo "ERROR: contract violation/UNPROVEN in rec_driver.asm" >&2
@@ -136,13 +136,13 @@ fi
 echo "[PASS] 0 contract violations, 0 UNPROVEN in unified defogger-rec"
 
 echo "==> 2. Building unified defogger-rec and pure-asm QEMU TCG plugin (libkdb_tcg.so)..."
-nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/replay/rec_driver.asm" -o "$SCRATCH/defogger-rec_1"
-nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/replay/rec_driver.asm" -o "$SCRATCH/defogger-rec_2"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/replay/rec_driver.asm" -o "$SCRATCH/defogger-rec_1"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/replay/rec_driver.asm" -o "$SCRATCH/defogger-rec_2"
 cmp -s "$SCRATCH/defogger-rec_1" "$SCRATCH/defogger-rec_2"
 chmod +x "$SCRATCH/defogger-rec_1"
 DEFOGGER_REC="$SCRATCH/defogger-rec_1"
 
-nice -n 10 "$KYOGRE" build --target sysv_x64 --emit obj \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --emit obj \
     "$ROOT/tools/defogger/adapters/qemu/plugin.asm" -o "$SCRATCH/libkdb_tcg.o"
 ld -shared "$SCRATCH/libkdb_tcg.o" -o "$SCRATCH/libkdb_tcg.so"
 TCG_DYNSYMS="$(readelf --dyn-syms -W "$SCRATCH/libkdb_tcg.so")"
@@ -156,7 +156,7 @@ echo "[PASS] deterministic unified defogger-rec (with qemu-ctl) + zero-libc libk
 
 echo "==> 3. Assembling Tier A record fixtures..."
 for name in stores_loop pipe_mmap fault_demo; do
-    nice -n 10 "$KYOGRE" build --target sysv_x64 \
+    nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
         --map "$SCRATCH/${name}.map" \
         "$ROOT/tests/defogger/fixtures/record/${name}.asm" -o "$SCRATCH/${name}"
     chmod +x "$SCRATCH/${name}"
@@ -294,10 +294,10 @@ set -e
 kdb_assert_grep "$OUT_DROP" "^EXACTNESS_REFUSED"
 echo "[PASS] exactness refusal verified on both 1-byte corruption and dropped delta chunk"
 
-echo "==> 8. QEMU TCG plugin (pure Kyogre asm .so) on x86-64 and AArch64 bare-metal fixtures..."
-nice -n 10 "$KYOGRE" build --target x86 --map "$SCRATCH/x86_boot.map" \
+echo "==> 8. QEMU TCG plugin (pure Sapphire asm .so) on x86-64 and AArch64 bare-metal fixtures..."
+nice -n 10 "$SAPPHIRE" build --target x86 --map "$SCRATCH/x86_boot.map" \
     "$ROOT/tests/defogger/fixtures/bare/x86_boot.asm" -o "$SCRATCH/x86_boot.bin"
-nice -n 10 "$KYOGRE" build --target aarch64 --map "$SCRATCH/a64_bare.map" \
+nice -n 10 "$SAPPHIRE" build --target aarch64 --map "$SCRATCH/a64_bare.map" \
     "$ROOT/tests/defogger/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
 
 # 8a. x86-64 bare-metal guest with TCG plugin
@@ -459,7 +459,7 @@ echo "[PASS] QEMU rr=replay RSP reverse debugging (bs + bc) verified on AArch64"
 fi
 
 echo "==> 10. Tier A streaming (>65,536 steps, no 8 MiB/65536 cap) & delta compression (<64 B/insn)..."
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     tests/defogger/fixtures/record/stream_loop.asm -o "$SCRATCH/stream_loop"
 chmod +x "$SCRATCH/stream_loop"
 REC_STRM="$(nice -n 10 "$DEFOGGER_REC" record --keyframe 8192 -o "$SCRATCH/stream.ktr" -- "$SCRATCH/stream_loop" | grep '^RECORD_OK')"
@@ -486,7 +486,7 @@ R2="$(echo "$REP_STRM" | grep '^REGS ' | sed -n '2p')"
 echo "[PASS] stream_loop: $STEPS_STRM steps (>65536), $BPI_STRM B/insn (<64), exact seek & rsi/si at step 80000"
 
 echo "==> 11. Tier A multi-thread per-thread streams (mt_audit)..."
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     tests/defogger/fixtures/record/mt_audit.asm -o "$SCRATCH/mt_audit"
 chmod +x "$SCRATCH/mt_audit"
 REC_MT="$(nice -n 10 "$DEFOGGER_REC" record --keyframe 64 -o "$SCRATCH/mt_audit.ktr" -- "$SCRATCH/mt_audit" | grep '^RECORD_OK')"

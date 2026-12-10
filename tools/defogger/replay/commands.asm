@@ -1,5 +1,5 @@
 // tools/defogger/replay/commands.asm — Command registration table for lane A (tools/defogger/main.asm)
-// Pure Kyogre x86-64 assembly. Zero OS calls.
+// Pure Sapphire x86-64 assembly. Zero OS calls.
 // Integration hook for lane A:
 //   import "tools/defogger/replay/commands.asm" as rcmd
 //   Iterate rcmd.kdbr_cmd_table[0..rcmd.KDBR_CMD_COUNT) or call rcmd.kdbr_lookup_cmd(name_ptr, name_len)

@@ -1,7 +1,7 @@
 // std/gpu/backend/amd_drm.asm — Layer 2: Unified Zero-Cost AMD RDNA 2 Backend (Linux /dev/dri/renderD*)
 // Dependencies: Layer 0 (abi/drm, gpu/types), Layer 1 (gpu/amd/cmd), Layer 2 (gpu/drm/amdgpu_rt).
 // Emits 0 bytes on import. Exact API parity with std/gpu/backend/adreno_dxg.asm!
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 //
 // Zero-cost static binding:
 //   import "std/gpu/backend/amd_drm.asm" as gpu

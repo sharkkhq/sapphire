@@ -26,25 +26,25 @@ _wp12_init_arena:
             xor r9d, r9d
             syscall
         end
-        mem64[state + kyogre.ST_ARENA_CUR] = r0
+        mem64[state + sapphire.ST_ARENA_CUR] = r0
         t0 = r0
         movi @t1, 0x100000
         t0 += t1
-        mem64[state + kyogre.ST_ARENA_END] = t0
+        mem64[state + sapphire.ST_ARENA_END] = t0
         // Reserve 64 KiB for ST_OUT_BUF at base of arena
-        mem64[state + kyogre.ST_OUT_BUF] = r0
+        mem64[state + sapphire.ST_OUT_BUF] = r0
         t0 = 0
-        mem64[state + kyogre.ST_OUT_LEN] = t0
+        mem64[state + sapphire.ST_OUT_LEN] = t0
         movi @t0, 65536
-        mem64[state + kyogre.ST_OUT_CAP] = t0
+        mem64[state + sapphire.ST_OUT_CAP] = t0
         r0 += t0
-        mem64[state + kyogre.ST_ARENA_CUR] = r0
+        mem64[state + sapphire.ST_ARENA_CUR] = r0
         t0 = 0
-        mem64[state + kyogre.ST_ERR_COUNT] = t0
-        mem64[state + kyogre.ST_FRAME_CONSTS] = t0
-        mem64[state + kyogre.ST_FRAME_CONST_LEN] = t0
-        mem64[state + kyogre.ST_NEXT_FRAME] = t0
-        mem64[state + kyogre.ST_ACT_FRAME] = t0
+        mem64[state + sapphire.ST_ERR_COUNT] = t0
+        mem64[state + sapphire.ST_FRAME_CONSTS] = t0
+        mem64[state + sapphire.ST_FRAME_CONST_LEN] = t0
+        mem64[state + sapphire.ST_NEXT_FRAME] = t0
+        mem64[state + sapphire.ST_ACT_FRAME] = t0
         ret
     end
 
@@ -54,8 +54,8 @@ _wp12_copy_out:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let a2 @ abi.arg2, a3 @ abi.arg3
         assert_distinct a0, a1, a2, a3, t0, t1
-        a2 = mem64[state + kyogre.ST_OUT_BUF]
-        a3 = mem64[state + kyogre.ST_OUT_LEN]
+        a2 = mem64[state + sapphire.ST_OUT_BUF]
+        a3 = mem64[state + sapphire.ST_OUT_LEN]
         if a3 >u a1 then
             a3 = a1
         end
@@ -141,7 +141,7 @@ w_parse_save_reg:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1, s_out @ abi.s0
         frame save abi.lr, abi.s0, align 16
-            mem64[state + kyogre.ST_ARCH] = a0
+            mem64[state + sapphire.ST_ARCH] = a0
             s_out = a2
             a0 = a1
             invoke frames.parse_save_reg
@@ -157,7 +157,7 @@ w_parse_mech_gp_reg:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, s_out @ abi.s0
         frame save abi.lr, abi.s0, align 16
-            mem64[state + kyogre.ST_ARCH] = a0
+            mem64[state + sapphire.ST_ARCH] = a0
             s_out = a2
             a0 = a1
             invoke frames.parse_mech_gp_reg
@@ -247,7 +247,7 @@ w_emit_helpers:
             s_arch = a1
             s_out = a2
             invoke _wp12_init_arena
-            mem64[state + kyogre.ST_ARCH] = s_arch
+            mem64[state + sapphire.ST_ARCH] = s_arch
             addr_stack @s_ctx, frame.ctx
             t0 = 0
             mem64[s_ctx + 0] = t0
@@ -351,7 +351,7 @@ w_proepi:
             s_fr = a2
             s_out = a3
             invoke _wp12_init_arena
-            mem64[state + kyogre.ST_ARCH] = s_arch
+            mem64[state + sapphire.ST_ARCH] = s_arch
             a0 = 0
             a1 = -1
             a2 = 64
@@ -386,11 +386,11 @@ w_parse_open:
             s_out = a5
             invoke _wp12_init_arena
             t0 = mem64[stack + frame.arch_sp]
-            mem64[state + kyogre.ST_ARCH] = t0
+            mem64[state + sapphire.ST_ARCH] = t0
             t0 = mem64[stack + frame.abi_sp]
-            mem64[state + kyogre.ST_ABI] = t0
+            mem64[state + sapphire.ST_ABI] = t0
             t0 = 1
-            mem64[state + kyogre.ST_DIAG_QUIET] = t0
+            mem64[state + sapphire.ST_DIAG_QUIET] = t0
             t0 = 0
             mem64[stack + frame.pos_sp] = t0
 
@@ -455,7 +455,7 @@ w_parse_open:
             invoke sys.out_dec
             a0 = ','
             invoke sys.out_push_byte
-            a0 = mem64[state + kyogre.ST_ERR_COUNT]
+            a0 = mem64[state + sapphire.ST_ERR_COUNT]
             invoke sys.out_dec
 
             a0 = s_out
@@ -481,11 +481,11 @@ w_mech:
             s_out = a4
             invoke _wp12_init_arena
             t0 = mem64[stack + frame.arch_sp]
-            mem64[state + kyogre.ST_ARCH] = t0
+            mem64[state + sapphire.ST_ARCH] = t0
             t0 = mem64[stack + frame.fmt_sp]
-            mem64[state + kyogre.ST_OUT_FMT] = t0
+            mem64[state + sapphire.ST_OUT_FMT] = t0
             t0 = 1
-            mem64[state + kyogre.ST_DIAG_QUIET] = t0
+            mem64[state + sapphire.ST_DIAG_QUIET] = t0
             t0 = 0
             mem64[stack + frame.pos_sp] = t0
 
@@ -514,7 +514,7 @@ w_mech:
 
             a0 = '|'
             invoke sys.out_push_byte
-            a0 = mem64[state + kyogre.ST_ERR_COUNT]
+            a0 = mem64[state + sapphire.ST_ERR_COUNT]
             invoke sys.out_dec
 
             a0 = s_out

@@ -1,6 +1,6 @@
 # Defogger Differential Debugging (`tools/defogger/diff/`, `defogger-diff`)
 
-Differential debugging compares declared semantic observations across two executions (including cross-architecture x86-64 vs AArch64 compiled from the same Kyogre source via `--defogger`) and across AMD GPU PM4 command streams (RDNA2 `gfx10.3` vs RDNA3 `gfx11` via `KHD v1`).
+Differential debugging compares declared semantic observations across two executions (including cross-architecture x86-64 vs AArch64 compiled from the same Sapphire source via `--defogger`) and across AMD GPU PM4 command streams (RDNA2 `gfx10.3` vs RDNA3 `gfx11` via `KHD v1`).
 
 ## Architecture
 

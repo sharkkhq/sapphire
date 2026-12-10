@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parallel tiered test runner for Kyogre.
+"""Parallel tiered test runner for Sapphire.
 
 Runs independent test suites concurrently with Longest-Processing-Time-first
 ordering, captures per-suite logs under .cache/test_logs/<tier>_<ts>/, and
@@ -30,10 +30,10 @@ class Suite:
     quiet_tail: bool = False  # Latency/timing-sensitive; run after main parallel wave
 
 
-def _defogger_suites(kyogre: str, defogger_bin: str, skip_qemu_rr: bool = False) -> List[Suite]:
-    env_ky = {"KYOGRE": kyogre}
-    env_both = {"KYOGRE": kyogre, "DEFOGGER": defogger_bin}
-    env_rec = {"KYOGRE": kyogre, **({"DEFOGGER_SKIP_QEMU_RR": "1"} if skip_qemu_rr else {})}
+def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = False) -> List[Suite]:
+    env_ky = {"SAPPHIRE": sapphire}
+    env_both = {"SAPPHIRE": sapphire, "DEFOGGER": defogger_bin}
+    env_rec = {"SAPPHIRE": sapphire, **({"DEFOGGER_SKIP_QEMU_RR": "1"} if skip_qemu_rr else {})}
     # Ordered longest-first by measured wall time
     return [
         Suite("defogger/test_x86dec", "nice -n 10 bash tests/defogger/test_x86dec.sh", 50.0, env_ky),
@@ -135,15 +135,15 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-window", "bash tests/test_std_window.sh", 2.5),
         Suite("test-std-elf64-wx3", "bash tests/test_std_elf64_wx3.sh", 1.5),
         Suite("test-check-kernel-gates", "bash tests/test_check_kernel_gates.sh", 2.0),
-        Suite("test-gex", "bash tests/test_gex.sh", 3.0),
-        Suite("test-gex-dep0", "bash tests/test_gex_dep0.sh", 3.5),
-        Suite("test-gex-sign-cli", "bash tests/test_gex_sign_cli.sh", 3.5),
-        Suite("test-gex-ops", "bash tests/test_gex_ops.sh", 4.0),
-        Suite("test-gex-lib", "bash tests/test_gex_lib.sh", 3.5),
-        Suite("test-std-gex-sig0", "bash tests/test_std_gex_sig0.sh", 3.0),
-        Suite("test-std-gex-load", "bash tests/test_std_gex_load.sh", 3.0),
-        Suite("test-groudon-gex", "bash tests/test_groudon_gex.sh", 4.0),
-        Suite("test-versioning", "bash tests/test_versioning.sh && ./kyogre std-manifest --check", 4.0),
+        Suite("test-exe", "bash tests/test_exe.sh", 3.0),
+        Suite("test-exe-dep0", "bash tests/test_exe_dep0.sh", 3.5),
+        Suite("test-exe-sign-cli", "bash tests/test_exe_sign_cli.sh", 3.5),
+        Suite("test-exe-ops", "bash tests/test_exe_ops.sh", 4.0),
+        Suite("test-exe-lib", "bash tests/test_exe_lib.sh", 3.5),
+        Suite("test-std-exe-sig0", "bash tests/test_std_exe_sig0.sh", 3.0),
+        Suite("test-std-exe-load", "bash tests/test_std_exe_load.sh", 3.0),
+        Suite("test-groudon-exe", "bash tests/test_groudon_exe.sh", 4.0),
+        Suite("test-versioning", "bash tests/test_versioning.sh && ./sapphire std-manifest --check", 4.0),
         Suite("test-hydro-prov", "bash tests/test_hydro_prov.sh", 2.5),
         Suite("test-std-x509", "bash tests/test_std_x509.sh", 3.0),
         Suite("test-std-tls13-record", "bash tests/test_std_tls13_record.sh", 2.0),
@@ -170,7 +170,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
     ]
 
 
-def _full_suites(kyogre: str, defogger_bin: str, difftest_jobs: int) -> List[Suite]:
+def _full_suites(sapphire: str, defogger_bin: str, difftest_jobs: int) -> List[Suite]:
     # Start from check suites, upgrading the 4 ISA audits to --full
     base = [
         s for s in _check_suites(difftest_jobs)
@@ -183,19 +183,19 @@ def _full_suites(kyogre: str, defogger_bin: str, difftest_jobs: int) -> List[Sui
         Suite("test-gpu-shader-ir-v2", "bash tests/test_gpu_shader_ir_v2.sh", 3.0),
         Suite("test-asan", "make -C bootstrap test-asan", 24.5),
         Suite("test-isa-a64-base-full", "bash tests/test_isa_a64_base.sh --full", 13.5),
-        Suite("advise-defogger", f"nice -n 10 {kyogre} check --target sysv_x64 --contracts tools/defogger/main.asm", 12.3),
+        Suite("advise-defogger", f"nice -n 10 {sapphire} check --target sysv_x64 --contracts tools/defogger/main.asm", 12.3),
         Suite("test-isa-a64-fpsimd-full", "bash tests/test_isa_a64_fpsimd.sh --full", 5.7),
         Suite(
             "fuzz",
-            'h1=$(./kyogre_fuzz --target json --seed 12345 --ops 200); '
-            'h2=$(./kyogre_fuzz --target json --seed 12345 --ops 200); '
+            'h1=$(./sapphire_fuzz --target json --seed 12345 --ops 200); '
+            'h2=$(./sapphire_fuzz --target json --seed 12345 --ops 200); '
             'test "$h1" = "$h2" || { echo "FAIL: fuzz determinism mismatch"; exit 1; }; '
-            './kyogre_fuzz --target all --seed 42',
+            './sapphire_fuzz --target all --seed 42',
             4.1,
         ),
         Suite("test-gfx", "bash tests/test_gfx.sh", 2.1),
     ]
-    return base + extra + _defogger_suites(kyogre, defogger_bin)
+    return base + extra + _defogger_suites(sapphire, defogger_bin)
 
 
 def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
@@ -218,10 +218,10 @@ def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Kyogre parallel tiered test suite runner")
+    ap = argparse.ArgumentParser(description="Sapphire parallel tiered test suite runner")
     ap.add_argument("--tier", choices=["check", "full", "defogger"], required=True)
     ap.add_argument("-j", "--jobs", type=int, default=0, help="Concurrent suite workers (default: min(cpu/2, 16))")
-    ap.add_argument("--kyogre", type=str, default="./kyogre")
+    ap.add_argument("--sapphire", type=str, default="./sapphire")
     ap.add_argument("--defogger", type=str, default=str(ROOT / "defogger"))
     args = ap.parse_args()
 
@@ -232,9 +232,9 @@ def main() -> int:
     if args.tier == "check":
         suites = _check_suites(difftest_jobs)
     elif args.tier == "defogger":
-        suites = _defogger_suites(args.kyogre, args.defogger, skip_qemu_rr=True)
+        suites = _defogger_suites(args.sapphire, args.defogger, skip_qemu_rr=True)
     else:
-        suites = _full_suites(args.kyogre, args.defogger, difftest_jobs)
+        suites = _full_suites(args.sapphire, args.defogger, difftest_jobs)
 
     main_suites = sorted([s for s in suites if not s.quiet_tail], key=lambda s: s.est_s, reverse=True)
     tail_suites = sorted([s for s in suites if s.quiet_tail], key=lambda s: s.est_s, reverse=True)
@@ -244,7 +244,7 @@ def main() -> int:
     log_dir.mkdir(parents=True, exist_ok=True)
 
     print(
-        f"=== Kyogre {args.tier} ({len(suites)} suites, jobs={jobs}, logs={log_dir.relative_to(ROOT)}) ===",
+        f"=== Sapphire {args.tier} ({len(suites)} suites, jobs={jobs}, logs={log_dir.relative_to(ROOT)}) ===",
         flush=True,
     )
     t_all = time.monotonic()

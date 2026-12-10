@@ -1,7 +1,7 @@
 // std/gpu/mem.asm — Layer 1: Freestanding Backend-Agnostic GPU Memory Management & Buffers (AArch64 + x86-64)
 // Dependencies: Layer 0 (std/gpu/types.asm), Layer 1 (std/mem.asm).
 // Zero OS/vendor dependencies, zero hidden allocations, 0 bytes emitted on import.
-// Preserves x18 (Windows ARM64 TEB). All routines contract-verified by kyogre advise --contracts.
+// Preserves x18 (Windows ARM64 TEB). All routines contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

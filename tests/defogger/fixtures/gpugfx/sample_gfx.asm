@@ -1,4 +1,4 @@
-// tests/defogger/fixtures/gpugfx/sample_gfx.asm — Minimal Kyogre VS+FS shader fixture for .defogger content-hash resolution
+// tests/defogger/fixtures/gpugfx/sample_gfx.asm — Minimal Sapphire VS+FS shader fixture for .defogger content-hash resolution
 bits 64
 org 0x400000
 

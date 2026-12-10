@@ -1,6 +1,0 @@
-# Kyogre repository manifest
-[packages]
-defogger = "tools/defogger"
-hydro = "tools/hydro"
-fuzz = "tools/kyogre_fuzz"
-aquarium = "examples/gpu/aquarium_shaders"

@@ -1,9 +1,9 @@
-# KHD v1 — Kyogre Hardware Description Format
+# KHD v1 — Sapphire Hardware Description Format
 
-KHD ("Kyogre Hardware Description") is a declarative, self-relative, read-only binary table format for describing GPU/hardware devices, register files, registers, bitfields, enumerations, command-packet families, packet opcodes/bodies, and command-stream protocols.
+KHD ("Sapphire Hardware Description") is a declarative, self-relative, read-only binary table format for describing GPU/hardware devices, register files, registers, bitfields, enumerations, command-packet families, packet opcodes/bodies, and command-stream protocols.
 
 **Key design invariants:**
-- **Descriptions are Kyogre assembly.** Source descriptions are ordinary `.asm` files (using `struct`, constants, `import`, and data directives) compiled directly by `./kyogre build` into compact `.khd` binary tables. No external runtime parser (XML/YAML/JSON) is ever linked into `defogger`.
+- **Descriptions are Sapphire assembly.** Source descriptions are ordinary `.asm` files (using `struct`, constants, `import`, and data directives) compiled directly by `./sapphire build` into compact `.khd` binary tables. No external runtime parser (XML/YAML/JSON) is ever linked into `defogger`.
 - **Self-relative, zero-pointer ABI.** Every reference inside a `.khd` image is a `u32` byte offset from the start of the image. The binary image is deterministic, position-independent, and safe to inspect in place.
 - **No executable code in descriptions.** Decoders treat `.khd` bytes strictly as read-only structured data.
 - **O(log n) lookup.** Register tables are sorted by `(space_id, offset)`, packet opcode tables by `(family_id, opcode)`, and enumeration slices by `value`.
@@ -205,7 +205,7 @@ Before any lookup or decode, `khd_validate(base, len)` verifies:
 
 ## 4. Generating Register Tables from `std/gpu/`
 
-To keep a single source of truth with Kyogre's existing hardware register definitions, `tools/gpu-specgen` supports emitting deterministic, pre-sorted KHD register/field assembly tables directly from `std/gpu/*/*_regs.asm`:
+To keep a single source of truth with Sapphire's existing hardware register definitions, `tools/gpu-specgen` supports emitting deterministic, pre-sorted KHD register/field assembly tables directly from `std/gpu/*/*_regs.asm`:
 
 ```sh
 # Regenerate AMD GFX10/10.3 register table from std/gpu/amd/
@@ -219,13 +219,13 @@ go run ./tools/gpu-specgen -format khd-adreno-asm \
   -out tools/defogger/descriptions/adreno_regs_gen.asm
 ```
 
-The top-level KHD descriptions (`tools/defogger/descriptions/amd_pm4.asm`, `tools/defogger/descriptions/amd_perf_pm4.asm` for GFX10.3 perf/SQTT/SPM streams, and `tools/defogger/descriptions/adreno_a7xx.asm`) import these generated register tables alongside hand-authored packet family, opcode, field, enum, device, space, and protocol definitions, and compile directly with `./kyogre build`.
+The top-level KHD descriptions (`tools/defogger/descriptions/amd_pm4.asm`, `tools/defogger/descriptions/amd_perf_pm4.asm` for GFX10.3 perf/SQTT/SPM streams, and `tools/defogger/descriptions/adreno_a7xx.asm`) import these generated register tables alongside hand-authored packet family, opcode, field, enum, device, space, and protocol definitions, and compile directly with `./sapphire build`.
 
 ---
 
 ## 5. Offline PM4 Decoder (`tools/defogger/decode/pm4.asm`)
 
-The decoder library is freestanding x86-64 Kyogre assembly (zero OS calls; caller supplies output buffer and optional IB resolver callback); `tools/defogger/decode/gfxstate.asm` also builds on KHD and `pm4.asm` for per-draw AMD GFX10.3 graphics state tracking:
+The decoder library is freestanding x86-64 Sapphire assembly (zero OS calls; caller supplies output buffer and optional IB resolver callback); `tools/defogger/decode/gfxstate.asm` also builds on KHD and `pm4.asm` for per-draw AMD GFX10.3 graphics state tracking:
 - **Views:** `PM4_VIEW_SYMBOLIC` (1), `PM4_VIEW_BITFIELD` (2), `PM4_VIEW_RAW` (4), `PM4_VIEW_PROTOCOL` (8), or any bitwise combination.
 - **Register-field enumerations:** `tools/gpu-specgen` carries explicit, verified register-field → enum associations from `std/gpu/*/*_regs.asm` into `KhdField.enum_off`/`enum_count` and `region enums(base)`; the decoder prints symbolic enum names (e.g. `MODE=CB_NORMAL(0x1)`, `ROP3=ROP3_COPY(0xcc)`, `THREADSIZE=THREAD128(0x1)`), leaving undescribed values as raw hex.
 - **Stateful protocol checking v0:** when `PM4_VIEW_PROTOCOL` is set, `pm4_decode_stream` validates each decoded packet against the `KHD_KIND_PROTOCOL` state-machine edges via `khd_proto_step` (e.g. `CONTEXT_CONTROL`/`CLEAR_STATE` preamble ordering, `ACQUIRE_MEM`/`RELEASE_MEM` pairing, `SET_SH_REG`/`DISPATCH_DIRECT` sequencing, `INDIRECT_BUFFER` chains, and non-idle end-of-stream checks) and emits explicit `PROTOCOL_ERR:` diagnostics while incrementing `Pm4DecodeStats.proto_errs`.

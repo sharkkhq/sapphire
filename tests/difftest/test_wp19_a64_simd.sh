@@ -14,20 +14,20 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="${KY:-./kyogre}"
-SEED="${SEED:-./bootstrap/kyogre}"
+KY="${KY:-./sapphire}"
+SEED="${SEED:-./bootstrap/sapphire}"
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_wp19.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp19_kyogre_env.asm tests/difftest/fixtures/wp18b_kyogre_env.asm >/dev/null
+python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp19_sapphire_env.asm tests/difftest/fixtures/wp18b_sapphire_env.asm >/dev/null
 
 # ---------------------------------------------------------------------------
 # 1. Standalone strict contracts: all 34/34 routines in src/a64_simd.asm
 # ---------------------------------------------------------------------------
 cat > "$TMP/wp19_contracts.asm" <<'EOF'
 pin state @ sysv_x64:r15, aapcs64:x28
-import "tests/difftest/fixtures/wp19_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp19_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp19_elf_consts.asm" as elf64_obj
 include once "src/sys.asm" as sys
 include once "src/ieee.asm" as ieee
@@ -67,7 +67,7 @@ make_enc_driver() {
 pin state @ sysv_x64:r15, aapcs64:x28
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "tests/difftest/fixtures/wp18b_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp18b_elf_consts.asm" as elf64_obj
 
 org 0x400000
@@ -131,19 +131,19 @@ run_enc:
             // Init arena at state + 1024 .. state + 0x00e00000
             t0 = state
             t0 += 1024
-            mem64[state + kyogre.ST_ARENA_CUR] = t0
+            mem64[state + sapphire.ST_ARENA_CUR] = t0
             movi @t1, 0x00e00000
             t1 += state
-            mem64[state + kyogre.ST_ARENA_END] = t1
+            mem64[state + sapphire.ST_ARENA_END] = t1
             // Output buffer at state + 0x00e00000 (1 MiB)
-            mem64[state + kyogre.ST_OUT_BUF] = t1
+            mem64[state + sapphire.ST_OUT_BUF] = t1
             t0 = 0
-            mem64[state + kyogre.ST_OUT_LEN] = t0
+            mem64[state + sapphire.ST_OUT_LEN] = t0
             movi @t0, 0x00100000
-            mem64[state + kyogre.ST_OUT_CAP] = t0
+            mem64[state + sapphire.ST_OUT_CAP] = t0
             movi @t0, 0x00401000
-            mem64[state + kyogre.ST_ORG] = t0
-            mem64[state + kyogre.ST_CUR_DOLLAR] = t0
+            mem64[state + sapphire.ST_ORG] = t0
+            mem64[state + sapphire.ST_CUR_DOLLAR] = t0
             // Input buffer at state + 0x00f00000 (1 MiB)
             movi @inbuf, 0x00f00000
             inbuf += state
@@ -180,11 +180,11 @@ run_enc:
                 a0 = toks
                 a1 = pos
                 invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
-                if t0 == kyogre.TOK_EOF then
+                t0 = mem64[r0 + sapphire.TK_KIND]
+                if t0 == sapphire.TOK_EOF then
                     goto .done
                 end
-                if t0 == kyogre.TOK_NEWLINE then
+                if t0 == sapphire.TOK_NEWLINE then
                     pos += 1
                     goto .next_ln
                 end
@@ -219,8 +219,8 @@ run_enc:
             end
         .done:
             a0 = 1
-            a1 = mem64[state + kyogre.ST_OUT_BUF]
-            a2 = mem64[state + kyogre.ST_OUT_LEN]
+            a1 = mem64[state + sapphire.ST_OUT_BUF]
+            a2 = mem64[state + sapphire.ST_OUT_LEN]
             invoke sys.write_fd
         end
         ret
@@ -508,7 +508,7 @@ make_dis_driver() {
 pin state @ sysv_x64:r15, aapcs64:x28
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "tests/difftest/fixtures/wp19_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp19_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp19_elf_consts.asm" as elf64_obj
 
 org 0x400000
@@ -571,11 +571,11 @@ run_dis:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             movi @t0, 0x00010000
             t0 += state
-            mem64[state + kyogre.ST_OUT_BUF] = t0
+            mem64[state + sapphire.ST_OUT_BUF] = t0
             t1 = 0
-            mem64[state + kyogre.ST_OUT_LEN] = t1
+            mem64[state + sapphire.ST_OUT_LEN] = t1
             movi @t1, 0x00180000
-            mem64[state + kyogre.ST_OUT_CAP] = t1
+            mem64[state + sapphire.ST_OUT_CAP] = t1
             movi @inbuf, 0x00190000
             inbuf += state
             if_arch aarch64
@@ -611,8 +611,8 @@ run_dis:
                 pc += 4
             end
             a0 = 1
-            a1 = mem64[state + kyogre.ST_OUT_BUF]
-            a2 = mem64[state + kyogre.ST_OUT_LEN]
+            a1 = mem64[state + sapphire.ST_OUT_BUF]
+            a2 = mem64[state + sapphire.ST_OUT_LEN]
             invoke sys.write_fd
         end
         ret

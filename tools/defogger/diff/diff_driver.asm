@@ -5,7 +5,7 @@
 //   kdbdiff trace <defogger_a> <trace_a.ktr> <defogger_b> <trace_b.ktr>
 //   kdbdiff gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin>
 // Exit codes: 0=no divergence (or record ok), 1=divergence, 2=transient divergence (reconverged), 3=error
-// Pure freestanding Kyogre x86-64 assembly.
+// Pure freestanding Sapphire x86-64 assembly.
 
 bits 64
 org 0x400000

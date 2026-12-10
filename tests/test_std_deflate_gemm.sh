@@ -12,7 +12,7 @@ import "std/simd/gemm.asm" as gemm
 EOF
 
 for target in aapcs64 sysv_x64; do
-    ./kyogre build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    ./sapphire build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -45,7 +45,7 @@ emit deflate.text
 emit gemm.text
 EOF
 
-check_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
+check_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
 printf '%s\n' "$check_out"
 
 for target in sysv_x64 aapcs64; do
@@ -74,7 +74,7 @@ tmp = sys.argv[1]
 # ---- DEFLATE / zlib test vectors ----
 prose_para = (
     b"The quick brown fox jumps over the lazy dog. "
-    b"Kyogre is a self-hosted dual-architecture portable assembler supporting AArch64 and x86-64. "
+    b"Sapphire is a self-hosted dual-architecture portable assembler supporting AArch64 and x86-64. "
     b"RFC 1951 DEFLATE combines LZ77 sliding-window back-references with canonical Huffman coding, "
     b"while RFC 1950 zlib wraps the stream with a 2-byte header and a big-endian Adler-32 checksum.\n"
 )
@@ -646,7 +646,7 @@ _start:
                 invoke fail_code
             end
 
-            // 6. Compress in Kyogre (zlib_compress + deflate_compress) and dump to stdout for Python verification!
+            // 6. Compress in Sapphire (zlib_compress + deflate_compress) and dump to stdout for Python verification!
             // Chunk 0: zlib_compress(prose)
             addr.near @a0, raw_prose
             a1 = LEN_raw_prose
@@ -737,7 +737,7 @@ mem_end:
 EOF
 
 for target in aapcs64 sysv_x64; do
-    ./kyogre build --target "$target" "$TMP/deflate_rt.asm" -o "$TMP/deflate_rt_${target}"
+    ./sapphire build --target "$target" "$TMP/deflate_rt.asm" -o "$TMP/deflate_rt_${target}"
     chmod +x "$TMP/deflate_rt_${target}"
     if [ "$target" = "aapcs64" ]; then
         "$TMP/deflate_rt_${target}" > "$TMP/deflate_out_${target}.bin"
@@ -1091,7 +1091,7 @@ mem_end:
 EOF
 
 for target in aapcs64 sysv_x64; do
-    ./kyogre build --target "$target" "$TMP/gemm_rt.asm" -o "$TMP/gemm_rt_${target}"
+    ./sapphire build --target "$target" "$TMP/gemm_rt.asm" -o "$TMP/gemm_rt_${target}"
     chmod +x "$TMP/gemm_rt_${target}"
     if [ "$target" = "aapcs64" ]; then
         "$TMP/gemm_rt_${target}" > "$TMP/gemm_out_${target}.bin"

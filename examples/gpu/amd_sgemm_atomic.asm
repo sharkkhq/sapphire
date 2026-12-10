@@ -8,7 +8,7 @@
 // atomically adds 65 into atomic_buf[0] -> exact global sum = 1024 * 65 = 66560!
 //
 // Build & run:
-//   ./kyogre build --target x86 examples/gpu/amd_sgemm_atomic.asm -o /tmp/amd_lds_atom && chmod +x /tmp/amd_lds_atom && /tmp/amd_lds_atom
+//   ./sapphire build --target x86 examples/gpu/amd_sgemm_atomic.asm -o /tmp/amd_lds_atom && chmod +x /tmp/amd_lds_atom && /tmp/amd_lds_atom
 
 bits 64
 org 0x400000

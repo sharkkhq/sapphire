@@ -1157,7 +1157,7 @@ build_response:
 			end
 			pos_s = retv
 
-			// "\r\nContent-Length: " + body_len + "\r\nServer: kyogre/1.0\r\nConnection: keep-alive\r\n\r\n"
+			// "\r\nContent-Length: " + body_len + "\r\nServer: sapphire/1.0\r\nConnection: keep-alive\r\n\r\n"
 			a0 = out_s
 			a1 = pos_s
 			a2 = cap_s
@@ -1878,7 +1878,7 @@ _s_r_nf:    byte " Not Found", 13, 10, 0
 _s_r_err:   byte " Internal Server Error", 13, 10, 0
 _s_h_ct:    byte "Content-Type: ", 0
 _s_h_cl:    byte 13, 10, "Content-Length: ", 0
-_s_h_tail:  byte 13, 10, "Server: kyogre/1.0", 13, 10, "Connection: keep-alive", 13, 10, 13, 10, 0
+_s_h_tail:  byte 13, 10, "Server: sapphire/1.0", 13, 10, "Connection: keep-alive", 13, 10, 13, 10, 0
 _s_sp:      byte " ", 0
 _s_rq_mid:  byte " HTTP/1.1", 13, 10, "Host: ", 0
 _s_rq_post: byte 13, 10, "Content-Type: application/json", 13, 10, "Content-Length: ", 0

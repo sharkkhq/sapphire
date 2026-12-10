@@ -2,7 +2,7 @@
 // Dependencies: Layer 0 (types.asm, pm4_regs.asm), Layer 1 (pm4.asm, compute.asm, gfx.asm).
 // Zero OS/kernel dependencies; 0 bytes emitted on import; 0 runtime struct marshalling (GpuRenderPass
 // and GpuViewport match AmdGfxDrawDesc and AmdGfxViewport byte-for-byte!).
-// All routines are 100% contract-verified by kyogre advise --contracts.
+// All routines are 100% contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

@@ -1,5 +1,5 @@
 // examples/m4_os_stdlib_e2e.asm — Zero-C macOS ARM64 OS Stdlib Parity E2E Proof!
-// Built with ONLY `./kyogre build --target darwin_a64` + `kyogre_sign` (NO C, NO libc headers, NO codesign!).
+// Built with ONLY `./sapphire build --target darwin_a64` + `sapphire_sign` (NO C, NO libc headers, NO codesign!).
 // Exercises LIVE on Apple M4:
 //   1. std/os/darwin_fs.asm   — mkdir, openat, pwrite64, pread64, lseek, fsync, stat64, file_size, ftruncate, rename, getdirentries64, unlink, rmdir
 //   2. std/os/darwin_proc.asm — pipe_create, fork (XNU x1!=0 normalization!), pipe IPC, wait4, exit status 42
@@ -235,7 +235,7 @@ _start:
         mov x0, x19
         bl dos.close
 
-        // Verify pipe message matches "KYOGRE_FORK_OK" (first 8 bytes)
+        // Verify pipe message matches "SAPPHIRE_FORK_OK" (first 8 bytes)
         ldr x9, [sp, frame.rbuf + 0]
         adr x10, s_pipe_msg
         ldr x11, [x10]
@@ -335,10 +335,10 @@ _start:
 align 8
 s_lo8:       byte "HELLO___"
 s_hi8:       byte "WORLD!!!"
-s_pipe_msg:  byte "KYOGRE_FORK_OK"
-s_dir:       byte "/tmp/kyogre_m4_fs_test_dir", 0
-s_f1:        byte "/tmp/kyogre_m4_fs_test_dir/a.bin", 0
-s_f2:        byte "/tmp/kyogre_m4_fs_test_dir/b.bin", 0
+s_pipe_msg:  byte "SAPPHIRE_FORK_OK"
+s_dir:       byte "/tmp/sapphire_m4_fs_test_dir", 0
+s_f1:        byte "/tmp/sapphire_m4_fs_test_dir/a.bin", 0
+s_f2:        byte "/tmp/sapphire_m4_fs_test_dir/b.bin", 0
 s_localhost: byte "localhost", 0
 s_ip4:       byte "192.0.2.42", 0
 s_pass:      byte "PASS: Zero-C M4 darwin_fs + darwin_proc (fork/pipe/wait4) + 4-thread ulock Barrier/Mutex (40,000 exact) + DNS!\n"

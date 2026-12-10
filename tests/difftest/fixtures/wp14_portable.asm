@@ -1,6 +1,6 @@
 // Shared WP14 portable test harness (exposes all 15 routines in src/shader.asm)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp14_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp14_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/lexer.asm" as lexer
 include once "src/ieee.asm" as ieee
@@ -37,7 +37,7 @@ w_sh_ptr:
         let a0 @ abi.arg0, r0 @ abi.ret0, base @ abi.t0
         frame save abi.lr, align 16
             invoke shdr.ptr
-            base = mem64[state + kyogre.ST_SHADERS]
+            base = mem64[state + sapphire.ST_SHADERS]
             r0 -= base
         end
         ret
@@ -322,11 +322,11 @@ w_parse_decl:
             // Init State.shaders
             a0 = 4 * shdr.SD_SIZE
             invoke sys.alloc
-            mem64[state + kyogre.ST_SHADERS] = r0
+            mem64[state + sapphire.ST_SHADERS] = r0
             t0 = 0
-            mem64[state + kyogre.ST_SHADER_LEN] = t0
+            mem64[state + sapphire.ST_SHADER_LEN] = t0
             t0 = 4
-            mem64[state + kyogre.ST_SHADER_CAP] = t0
+            mem64[state + sapphire.ST_SHADER_CAP] = t0
 
             a0 = src
             invoke sys.strlen
@@ -342,9 +342,9 @@ w_parse_decl:
             addr.near @a5, f_test
             invoke shdr.parse_decl
 
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 0] = t0
-            t1 = mem64[state + kyogre.ST_SHADER_LEN]
+            t1 = mem64[state + sapphire.ST_SHADER_LEN]
             mem64[outp + 8] = t1
             if t1 >s 0 then
                 a0 = 0
@@ -378,7 +378,7 @@ w_parse_decl:
                     idx += 1
                 end
             end
-            r0 = mem64[state + kyogre.ST_ERR_COUNT]
+            r0 = mem64[state + sapphire.ST_ERR_COUNT]
         end
         ret
     end
@@ -402,11 +402,11 @@ w_lower_target:
             mem64[stack + frame.sink] = t0
             a0 = 4 * shdr.SD_SIZE
             invoke sys.alloc
-            mem64[state + kyogre.ST_SHADERS] = r0
+            mem64[state + sapphire.ST_SHADERS] = r0
             t0 = 0
-            mem64[state + kyogre.ST_SHADER_LEN] = t0
+            mem64[state + sapphire.ST_SHADER_LEN] = t0
             t0 = 4
-            mem64[state + kyogre.ST_SHADER_CAP] = t0
+            mem64[state + sapphire.ST_SHADER_CAP] = t0
 
             a0 = src
             invoke sys.strlen
@@ -510,22 +510,22 @@ w_emit_as:
             outp = a4
             if a2 ~= 0 then
                 addr.near @t0, f_test
-                mem64[state + kyogre.ST_DEFOGGER_PATH] = t0
+                mem64[state + sapphire.ST_DEFOGGER_PATH] = t0
             end
-            mem64[state + kyogre.ST_GPU_NAME] = a3
+            mem64[state + sapphire.ST_GPU_NAME] = a3
             a0 = 4 * shdr.SD_SIZE
             invoke sys.alloc
-            mem64[state + kyogre.ST_SHADERS] = r0
+            mem64[state + sapphire.ST_SHADERS] = r0
             t0 = 0
-            mem64[state + kyogre.ST_SHADER_LEN] = t0
+            mem64[state + sapphire.ST_SHADER_LEN] = t0
             t0 = 4
-            mem64[state + kyogre.ST_SHADER_CAP] = t0
-            a0 = 4 * kyogre.SN_SIZE
+            mem64[state + sapphire.ST_SHADER_CAP] = t0
+            a0 = 4 * sapphire.SN_SIZE
             invoke sys.alloc
-            mem64[state + kyogre.ST_STMT_ARR] = r0
+            mem64[state + sapphire.ST_STMT_ARR] = r0
             a0 = outp
             a0 += 48
-            mem64[state + kyogre.ST_CONST_OUT] = a0
+            mem64[state + sapphire.ST_CONST_OUT] = a0
 
             // Parse shader decl
             t0 = 0
@@ -576,24 +576,24 @@ w_emit_as:
             addr_stack @a0, frame.eaa
             invoke shdr.emit_as
 
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 0] = t0
-            t0 = mem64[state + kyogre.ST_STMT_LEN]
+            t0 = mem64[state + sapphire.ST_STMT_LEN]
             mem64[outp + 8] = t0
-            t0 = mem64[state + kyogre.ST_ORG_BLOCKED]
+            t0 = mem64[state + sapphire.ST_ORG_BLOCKED]
             mem64[outp + 16] = t0
-            t0 = mem64[state + kyogre.ST_PROV_CALLS]
+            t0 = mem64[state + sapphire.ST_PROV_CALLS]
             mem64[outp + 24] = t0
-            t0 = mem64[state + kyogre.ST_PROV_LAST_TGT]
+            t0 = mem64[state + sapphire.ST_PROV_LAST_TGT]
             mem64[outp + 32] = t0
-            t0 = mem64[state + kyogre.ST_CONST_CALLS]
+            t0 = mem64[state + sapphire.ST_CONST_CALLS]
             mem64[outp + 40] = t0
-            t0 = mem64[state + kyogre.ST_STMT_LEN]
+            t0 = mem64[state + sapphire.ST_STMT_LEN]
             if t0 >s 0 then
-                a1 = mem64[state + kyogre.ST_STMT_ARR]
-                a2 = mem64[a1 + kyogre.SN_ARG2]     // DataItem*
-                bptr = mem64[a2 + kyogre.DI_PTR]
-                blen = mem64[a2 + kyogre.DI_LEN]
+                a1 = mem64[state + sapphire.ST_STMT_ARR]
+                a2 = mem64[a1 + sapphire.SN_ARG2]     // DataItem*
+                bptr = mem64[a2 + sapphire.DI_PTR]
+                blen = mem64[a2 + sapphire.DI_LEN]
                 mem64[outp + 144] = blen
                 a4 = outp
                 a4 += 152
@@ -607,7 +607,7 @@ w_emit_as:
                     t0 += 1
                 end
             end
-            r0 = mem64[state + kyogre.ST_ERR_COUNT]
+            r0 = mem64[state + sapphire.ST_ERR_COUNT]
         end
         ret
     end

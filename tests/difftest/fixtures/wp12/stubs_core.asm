@@ -36,8 +36,8 @@ eval_layout_int:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
         assert_distinct r0, a1, a2, t0
         t0 = a0
-        r0 = mem64[t0 + kyogre.EX_LO]
-        a1 = mem64[t0 + kyogre.EX_HI]
+        r0 = mem64[t0 + sapphire.EX_LO]
+        a1 = mem64[t0 + sapphire.EX_HI]
         a2 = 1
         ret
     end
@@ -55,8 +55,8 @@ expect_eol:
             if a1 <s s_ntoks then
                 a0 = s_toks
                 invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
-                if t0 == kyogre.TOK_NEWLINE then
+                t0 = mem64[r0 + sapphire.TK_KIND]
+                if t0 == sapphire.TOK_NEWLINE then
                     t0 = mem64[s_pos]
                     t0 += 1
                     mem64[s_pos] = t0
@@ -79,11 +79,11 @@ skip_eol:
             while a1 <s s_ntoks do
                 a0 = s_toks
                 invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
+                t0 = mem64[r0 + sapphire.TK_KIND]
                 a1 = mem64[s_pos]
                 a1 += 1
                 mem64[s_pos] = a1
-                if t0 == kyogre.TOK_NEWLINE then
+                if t0 == sapphire.TOK_NEWLINE then
                     goto .se_done
                 end
                 if t0 == 0 then
@@ -108,7 +108,7 @@ resolve_sym:
         // Unresolved symbol -> set EVF_UNRES so try_eval_const_quiet returns ok=0
         r0 = 0
         a1 = 0
-        a2 = kyogre.EVF_UNRES
+        a2 = sapphire.EVF_UNRES
         a3 = 1
         ret
     end

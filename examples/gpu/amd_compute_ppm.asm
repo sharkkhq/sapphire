@@ -4,7 +4,7 @@
 // Verifies EVERY SINGLE ONE of the 65,536 RGBA pixels against the exact formula.
 //
 // Build & run:
-//   ./kyogre build --target x86 examples/gpu/amd_compute_ppm.asm -o /tmp/amd_compute && chmod +x /tmp/amd_compute && /tmp/amd_compute
+//   ./sapphire build --target x86 examples/gpu/amd_compute_ppm.asm -o /tmp/amd_compute && chmod +x /tmp/amd_compute && /tmp/amd_compute
 
 bits 64
 org 0x400000

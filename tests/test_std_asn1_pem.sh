@@ -3,8 +3,8 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
-TMP=$(mktemp -d /tmp/opencode/kyogre_asn1_pem_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_asn1_pem_XXXXXX)
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+TMP=$(mktemp -d /tmp/opencode/sapphire_asn1_pem_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_asn1_pem_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -16,7 +16,7 @@ import "std/parse/pem.asm" as pem
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -47,7 +47,7 @@ emit asn1.text
 emit pem.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: contract violation or unproven routine detected"
@@ -103,7 +103,7 @@ oid_cn         = bytes.fromhex("550403")              # 2.5.4.3
 serial_raw     = bytes.fromhex("8102030405060708090a0b0c0d0e0f10")  # 16 bytes, MSB set
 
 alg_id = der_tlv(0x30, der_tlv(0x06, oid_sha256_rsa) + der_tlv(0x05, b""))
-issuer = der_tlv(0x30, der_tlv(0x31, der_tlv(0x30, der_tlv(0x06, oid_cn) + der_tlv(0x0C, b"Kyogre Root CA"))))
+issuer = der_tlv(0x30, der_tlv(0x31, der_tlv(0x30, der_tlv(0x06, oid_cn) + der_tlv(0x0C, b"Sapphire Root CA"))))
 validity = der_tlv(0x30, der_tlv(0x17, b"240229120000Z") + der_tlv(0x18, b"20500101000000Z"))
 spki = der_tlv(0x30, alg_id + der_tlv(0x03, b"\x00" + bytes(range(32))))
 tbs_cert = der_tlv(0x30,
@@ -175,7 +175,7 @@ def wrap_b64(b: bytes, width: int, eol: bytes) -> bytes:
     return eol.join(s[i:i+width] for i in range(0, len(s), width)) + eol
 
 pem_bundle = (
-    b"# Kyogre Test PEM Bundle\r\n"
+    b"# Sapphire Test PEM Bundle\r\n"
     b"Bag Attributes: test\r\n"
     b"-----BEGIN CERTIFICATE-----\r\n"
     + wrap_b64(cert1_der, 64, b"\r\n")
@@ -1124,9 +1124,9 @@ file_end:
 mem_end:
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$KYOGRE" build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
 
 echo "Running aapcs64 binary natively..."

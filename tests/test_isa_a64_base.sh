@@ -9,8 +9,8 @@ source "$SCRIPT_DIR/test_common.sh"
 
 cd "$ROOT_DIR"
 
-if [ ! -x ./kyogre ]; then
-    echo "FAIL: ./kyogre not found (run 'make kyogre' first)"
+if [ ! -x ./sapphire ]; then
+    echo "FAIL: ./sapphire not found (run 'make sapphire' first)"
     exit 1
 fi
 
@@ -21,5 +21,5 @@ for tool in python3 llvm-mc aarch64-linux-gnu-as aarch64-linux-gnu-objdump; do
     fi
 done
 
-echo "=== Kyogre AArch64 Base ISA Form Audit ==="
-python3 tools/isa_audit/a64_base.py --kyogre ./kyogre "$@"
+echo "=== Sapphire AArch64 Base ISA Form Audit ==="
+python3 tools/isa_audit/a64_base.py --sapphire ./sapphire "$@"

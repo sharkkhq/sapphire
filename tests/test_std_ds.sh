@@ -4,7 +4,7 @@ source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_ds.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -87,12 +87,12 @@ for fixture in core full; do
     set -e
     if [ "$RC" -ne 0 ]; then
         printf '%s\n' "$OUT"
-        echo "FAIL: kyogre check ($fixture) exited with status $RC"
+        echo "FAIL: sapphire check ($fixture) exited with status $RC"
         exit 1
     fi
     if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         printf '%s\n' "$OUT"
-        echo "FAIL: kyogre check ($fixture) had VIOLATED or UNPROVEN entries"
+        echo "FAIL: sapphire check ($fixture) had VIOLATED or UNPROVEN entries"
         exit 1
     fi
     if [ "$fixture" = "core" ]; then
@@ -105,16 +105,16 @@ for fixture in core full; do
     ZERO_CNT=$(printf '%s\n' "$OUT" | grep -c "${PER_TARGET} proven, 0 violated, 0 unproven, 0 findings" || true)
     if [ "$ZERO_CNT" -ne 2 ]; then
         printf '%s\n' "$OUT"
-        echo "FAIL: kyogre check ($fixture) did not report '${PER_TARGET} proven, 0 violated, 0 unproven, 0 findings' on both targets (got $ZERO_CNT)"
+        echo "FAIL: sapphire check ($fixture) did not report '${PER_TARGET} proven, 0 violated, 0 unproven, 0 findings' on both targets (got $ZERO_CNT)"
         exit 1
     fi
     PROVEN_CNT=$(printf '%s\n' "$OUT" | grep -c '^\[PROVEN' || true)
     if [ "$PROVEN_CNT" -ne "$EXPECTED_PROVEN" ]; then
         printf '%s\n' "$OUT"
-        echo "FAIL: kyogre check ($fixture) proven count $PROVEN_CNT != expected $EXPECTED_PROVEN"
+        echo "FAIL: sapphire check ($fixture) proven count $PROVEN_CNT != expected $EXPECTED_PROVEN"
         exit 1
     fi
-    echo "PASS: kyogre check ($fixture, sysv_x64+aapcs64) -> $PROVEN_CNT PROVEN (${PER_TARGET}/target), 0 VIOLATED, 0 UNPROVEN, 0 findings."
+    echo "PASS: sapphire check ($fixture, sysv_x64+aapcs64) -> $PROVEN_CNT PROVEN (${PER_TARGET}/target), 0 VIOLATED, 0 UNPROVEN, 0 findings."
 done
 
 # Pin-safety check for std/ds/bytebuf.asm under `pin rt @ sysv_x64:r15, aapcs64:x28`
@@ -136,16 +136,16 @@ RC=$?
 set -e
 if [ "$RC" -ne 0 ] || printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
-    echo "FAIL: kyogre check (bytebuf pin rt) failed (rc=$RC)"
+    echo "FAIL: sapphire check (bytebuf pin rt) failed (rc=$RC)"
     exit 1
 fi
 PIN_ZERO_CNT=$(printf '%s\n' "$OUT" | grep -c "41 proven, 0 violated, 0 unproven, 0 findings" || true)
 if [ "$PIN_ZERO_CNT" -ne 2 ]; then
     printf '%s\n' "$OUT"
-    echo "FAIL: kyogre check (bytebuf pin rt) expected 41 proven / 0 findings on both targets (got $PIN_ZERO_CNT)"
+    echo "FAIL: sapphire check (bytebuf pin rt) expected 41 proven / 0 findings on both targets (got $PIN_ZERO_CNT)"
     exit 1
 fi
-echo "PASS: kyogre check (bytebuf pin rt @ r15/x28, sysv_x64+aapcs64) -> 82 PROVEN (41/target), 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: sapphire check (bytebuf pin rt @ r15/x28, sysv_x64+aapcs64) -> 82 PROVEN (41/target), 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 3. Build & Run Dual-Arch Freestanding W^X ELF64 Test Fixture ==="
 cat > "$TMP/test_ds.asm" <<'EOF'

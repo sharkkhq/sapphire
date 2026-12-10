@@ -1,9 +1,9 @@
-// Kyogre Hardware Vulkan Demo — Lit 3D Spinning Torus (100% Pure AArch64 Assembly)
-// ZERO C compiler, ZERO linker, ZERO glslc/shaderc — composes Kyogre's zero-cost stdlib:
+// Sapphire Hardware Vulkan Demo — Lit 3D Spinning Torus (100% Pure AArch64 Assembly)
+// ZERO C compiler, ZERO linker, ZERO glslc/shaderc — composes Sapphire's zero-cost stdlib:
 // pe64, win32, cli, ppm, win32_io, win32_window, math3d, mesh, vulkan, spirv_emit, vk_rt, vk_win32.
 //
-// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
-//   ./kyogre build --target aarch64 examples/gfx/vk_mesh.asm -o vk_mesh.exe
+// Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
+//   ./sapphire build --target aarch64 examples/gfx/vk_mesh.asm -o vk_mesh.exe
 // Usage on Windows:
 //   vk_mesh.exe                        (live 1280x720 window; SPACE pauses, ESC exits)
 //   vk_mesh.exe --snapshot out.ppm     (render 1 GPU frame, readback to CPU, save PPM)
@@ -388,10 +388,10 @@ cam_eye: f32 0.0, 1.4, 4.2
 cam_tgt: f32 0.0, 0.0, 0.0
 cam_up:  f32 0.0, 1.0, 0.0
 
-s_win_cls:   cstr "KyogreVulkanWnd"
-s_win_title: cstr "Kyogre Vulkan + SPIR-V — Hardware Adreno ARM64 (100% Pure Assembly)"
+s_win_cls:   cstr "SapphireVulkanWnd"
+s_win_title: cstr "Sapphire Vulkan + SPIR-V — Hardware Adreno ARM64 (100% Pure Assembly)"
 s_flag_snap: cstr "--snapshot"
-s_live_msg:  cstr "Kyogre Vulkan running (SPACE=pause, ESC=exit)...\n"
+s_live_msg:  cstr "Sapphire Vulkan running (SPACE=pause, ESC=exit)...\n"
 s_snap_ok:   cstr "VK_GPU_OK: rendered 1280x720 torus on hardware GPU, lit_pixels="
 s_err_pfx:   cstr "VK_FAIL: "
 s_st_win:    cstr "CreateWindow"

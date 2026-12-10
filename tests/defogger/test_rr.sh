@@ -2,7 +2,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 SCRATCH="$ROOT/build/defogger/test_rr_$$"
 
 cleanup() {
@@ -11,19 +11,19 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-if [ ! -x "$KYOGRE" ]; then
-    echo "ERROR: kyogre assembler not found at $KYOGRE" >&2
+if [ ! -x "$SAPPHIRE" ]; then
+    echo "ERROR: sapphire assembler not found at $SAPPHIRE" >&2
     exit 1
 fi
 
-echo "==> Checking Kyogre contracts on native rr modules..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --prune --contracts "$ROOT/tools/defogger/replay/native.asm" 2>&1)"
+echo "==> Checking Sapphire contracts on native rr modules..."
+ADV_OUT="$(nice -n 10 "$SAPPHIRE" advise --no-lint --no-fmt --target sysv_x64 --prune --contracts "$ROOT/tools/defogger/replay/native.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
     echo "ERROR: contract violation or unproven routine detected" >&2
     exit 1
 fi
-FINDINGS="$(echo "$ADV_OUT" | grep -v '^# Kyogre' | grep -v '^\[PROVEN' | grep -v '^$' || true)"
+FINDINGS="$(echo "$ADV_OUT" | grep -v '^# Sapphire' | grep -v '^\[PROVEN' | grep -v '^$' || true)"
 if [ -n "$FINDINGS" ]; then
     echo "$FINDINGS" >&2
     echo "ERROR: unexpected advise findings detected" >&2
@@ -34,17 +34,17 @@ echo "[PASS] ${PROVEN_CNT}/${PROVEN_CNT} contracts PROVEN, 0 advise findings"
 
 echo "==> Assembling defogger-rr and 24 rr fixtures..."
 DEFOGGER_RR="$SCRATCH/defogger-rr"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/replay/native.asm" -o "$DEFOGGER_RR"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/replay/native.asm" -o "$DEFOGGER_RR"
 chmod +x "$DEFOGGER_RR"
 
 for f in compute fileio pipeio rdtsc getrandom sigalrm unsupported mt_rr vdso_clock xstate_vec big_read map_shared_excl map_shared_refuse more_syscalls rseq_refuse fork_pipe exec_helper vfork_exec clone3_sockpair sigchld_wait map_shared_proc rseq_det iouring_ops iouring_sqpoll_refuse; do
-    nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tests/defogger/fixtures/rr/$f.asm" -o "$SCRATCH/$f"
+    nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tests/defogger/fixtures/rr/$f.asm" -o "$SCRATCH/$f"
     chmod +x "$SCRATCH/$f"
 done
 
 echo "==> Test 1: Record once, check, replay 3x (identical state) across 6 fixtures..."
 # Create an ephemeral input file for fileio, then DELETE it before replay!
-printf "kyogre-fileio-deterministic-input-1234567890\n" > "$SCRATCH/input.txt"
+printf "sapphire-fileio-deterministic-input-1234567890\n" > "$SCRATCH/input.txt"
 
 for f in compute fileio pipeio rdtsc getrandom sigalrm; do
     TR="$SCRATCH/tr_$f"

@@ -2,7 +2,7 @@
 routine emit_dir_entry
 source src/debug_info.asm
 preamble pin state @ sysv_x64:r15, aapcs64:x28
-preamble import "tests/difftest/fixtures/wp8_kyogre_env.asm" as kyogre
+preamble import "tests/difftest/fixtures/wp8_sapphire_env.asm" as sapphire
 preamble import "tests/difftest/fixtures/wp8_frames_consts.asm" as frames
 preamble import "tests/difftest/fixtures/wp8_elf_consts.asm" as elf64_obj
 preamble import "tests/difftest/fixtures/wp8_shdr_consts.asm" as shdr
@@ -11,7 +11,7 @@ preamble include once "tests/difftest/fixtures/wp8_sys_stub.asm" as sys
 preamble include once "tests/difftest/fixtures/wp8_core_stub.asm" as core
 ref_aapcs64 tests/difftest/ref/debug_info_a64.asm
 ref_const pin state @ sysv_x64:r15, aapcs64:x28
-ref_const import "tests/difftest/fixtures/wp8_kyogre_env.asm" as kyogre
+ref_const import "tests/difftest/fixtures/wp8_sapphire_env.asm" as sapphire
 ref_const include once "tests/difftest/fixtures/wp8_frames_ref.asm" as frames
 ref_const import "tests/difftest/fixtures/wp8_elf_consts.asm" as elf64_obj
 ref_const import "tests/difftest/fixtures/wp8_shdr_consts.asm" as shdr

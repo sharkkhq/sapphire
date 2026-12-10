@@ -1,6 +1,6 @@
 # Defogger RSP Client (`tools/defogger/target/rsp/`)
 
-Pure Kyogre x86-64 assembly GDB Remote Serial Protocol (RSP) client, bounded `target.xml` parser, Linux TCP/Unix-domain socket transport, standalone `rspcli` driver, and mock-peer replay test suite.
+Pure Sapphire x86-64 assembly GDB Remote Serial Protocol (RSP) client, bounded `target.xml` parser, Linux TCP/Unix-domain socket transport, standalone `rspcli` driver, and mock-peer replay test suite.
 
 ## Module Layout
 
@@ -46,10 +46,10 @@ bash tests/defogger/test_rsp.sh
 ```
 
 This verifies:
-1. `kyogre check --contracts` reports 0 contract violations, 0 `[UNPROVEN]` routines, and 0 findings on `rspcli.asm` and `mock_test.asm` (indirect transport/console callbacks carry `// advise:contract` annotations).
+1. `sapphire check --contracts` reports 0 contract violations, 0 `[UNPROVEN]` routines, and 0 findings on `rspcli.asm` and `mock_test.asm` (indirect transport/console callbacks carry `// advise:contract` annotations).
 2. Byte-identical deterministic ELF64 assembly of `rspcli`.
 3. Pure-assembly mock-peer replay of `tests/defogger/fixtures/protocols/qemu_a64_golden.rsp` (both normal reads and 1-byte split reads at every boundary), corrupted checksum NAK/retransmit, no-ack mode, RLE + escaping + overflow protection, binary `X`, `O` console packets, unavailable `xx` registers, `qRcmd`, Ctrl-C `0x03`, and bounded XML entity/depth rejections.
-4. Live headless TCG QEMU integration against 4 Kyogre-built guest fixtures in `tests/defogger/fixtures/bare/`:
+4. Live headless TCG QEMU integration against 4 Sapphire-built guest fixtures in `tests/defogger/fixtures/bare/`:
    - `qemu-system-x86_64` (16-bit BIOS boot sector `x86_boot.asm`)
    - `qemu-system-aarch64` (`-M virt -cpu cortex-a76`, `a64_bare.asm`)
    - `qemu-x86_64 -g` (`user_x64.asm` Linux ELF)

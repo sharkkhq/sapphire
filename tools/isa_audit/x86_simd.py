@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Data-driven x86 FP/SIMD instruction-form audit harness for Kyogre.
+"""Data-driven x86 FP/SIMD instruction-form audit harness for Sapphire.
 
 Tests instruction FORMS (mnemonics x operand combinations x widths x addressing
 modes x CPU modes) against llvm-mc and GNU as/objdump oracles:
   1. Encoding parity (byte-identical to oracles)
-  2. Decoding parity (kyogre disasm on oracle bytes matches llvm-mc semantically)
-  3. Round-trip parity (kyogre build on kyogre disasm output reproduces oracle bytes)
+  2. Decoding parity (sapphire disasm on oracle bytes matches llvm-mc semantically)
+  3. Round-trip parity (sapphire build on sapphire disasm output reproduces oracle bytes)
   4. Negative rejection (architecturally invalid forms fail with non-zero exit)
 """
 
@@ -29,10 +29,10 @@ from x86_accept import (
 )
 from x86_simd_norm import normalize_disasm, run_decode_sweep, run_llvm_mc_disasm_batch
 
-KYOGRE = "./kyogre"
+SAPPHIRE = "./sapphire"
 
 # ---------------------------------------------------------------------------
-# Addressing modes per CPU mode (kyogre_syntax, gas_llvm_syntax, tag)
+# Addressing modes per CPU mode (sapphire_syntax, gas_llvm_syntax, tag)
 # ---------------------------------------------------------------------------
 
 ADDR_MODES_64_CORE: List[Tuple[str, str, str]] = [
@@ -991,7 +991,7 @@ def generate_negative_cases() -> List[NegCase]:
 
 
 # ---------------------------------------------------------------------------
-# Oracle & Kyogre Runners
+# Oracle & Sapphire Runners
 # ---------------------------------------------------------------------------
 
 def run_llvm_mc_encode(bits: int, insns: List[str]) -> Dict[int, Optional[bytes]]:
@@ -1059,7 +1059,7 @@ def run_gas_encode(bits: int, insns: List[str]) -> Dict[int, Optional[bytes]]:
         return res
 
 
-def _kyogre_assemble_batch(bits: int, insns: List[str], tmpdir: str) -> Tuple[bool, Dict[int, bytes], str]:
+def _sapphire_assemble_batch(bits: int, insns: List[str], tmpdir: str) -> Tuple[bool, Dict[int, bytes], str]:
     asm = os.path.join(tmpdir, "batch.asm")
     out = os.path.join(tmpdir, "batch.bin")
     lst = os.path.join(tmpdir, "batch.lst")
@@ -1068,7 +1068,7 @@ def _kyogre_assemble_batch(bits: int, insns: List[str], tmpdir: str) -> Tuple[bo
         for ins in insns:
             f.write(ins + "\n")
     p = subprocess.run(
-        [KYOGRE, "build", "--target", "x86", "--list", lst, asm, "-o", out],
+        [SAPPHIRE, "build", "--target", "x86", "--list", lst, asm, "-o", out],
         text=True, capture_output=True,
     )
     if p.returncode != 0:
@@ -1090,7 +1090,7 @@ def _kyogre_assemble_batch(bits: int, insns: List[str], tmpdir: str) -> Tuple[bo
     return True, res, ""
 
 
-def run_kyogre_encode_bisect(bits: int, insns: List[str]) -> Tuple[Dict[int, bytes], Dict[int, str]]:
+def run_sapphire_encode_bisect(bits: int, insns: List[str]) -> Tuple[Dict[int, bytes], Dict[int, str]]:
     ok_map: Dict[int, bytes] = {}
     err_map: Dict[int, str] = {}
     base_dir = "/tmp/opencode" if os.path.isdir("/tmp/opencode") else None
@@ -1099,7 +1099,7 @@ def run_kyogre_encode_bisect(bits: int, insns: List[str]) -> Tuple[Dict[int, byt
             if not indices:
                 return
             sub = [insns[i] for i in indices]
-            ok, bmap, err = _kyogre_assemble_batch(bits, sub, tmpdir)
+            ok, bmap, err = _sapphire_assemble_batch(bits, sub, tmpdir)
             if ok:
                 for local_i, global_i in enumerate(indices):
                     if local_i in bmap:
@@ -1118,7 +1118,7 @@ def run_kyogre_encode_bisect(bits: int, insns: List[str]) -> Tuple[Dict[int, byt
     return ok_map, err_map
 
 
-def run_kyogre_dis_and_rt(bits: int, chunks: List[Tuple[int, bytes]]) -> Tuple[Dict[int, str], Dict[int, bytes], Dict[int, str]]:
+def run_sapphire_dis_and_rt(bits: int, chunks: List[Tuple[int, bytes]]) -> Tuple[Dict[int, str], Dict[int, bytes], Dict[int, str]]:
     base_dir = "/tmp/opencode" if os.path.isdir("/tmp/opencode") else None
     dis_map: Dict[int, str] = {}
     rt_bytes: Dict[int, bytes] = {}
@@ -1137,7 +1137,7 @@ def run_kyogre_dis_and_rt(bits: int, chunks: List[Tuple[int, bytes]]) -> Tuple[D
         with open(binf, "wb") as f:
             f.write(blob)
         p = subprocess.run(
-            [KYOGRE, "disasm", "--target", "x86", "--bits", str(bits), binf],
+            [SAPPHIRE, "disasm", "--target", "x86", "--bits", str(bits), binf],
             text=True, capture_output=True,
         )
         for line in p.stdout.splitlines():
@@ -1158,7 +1158,7 @@ def run_kyogre_dis_and_rt(bits: int, chunks: List[Tuple[int, bytes]]) -> Tuple[D
             rt_insns.append(d)
 
     if rt_insns:
-        ok_m, err_m = run_kyogre_encode_bisect(bits, rt_insns)
+        ok_m, err_m = run_sapphire_encode_bisect(bits, rt_insns)
         for local_i, global_i in enumerate(rt_indices):
             if local_i in ok_m:
                 rt_bytes[global_i] = ok_m[local_i]
@@ -1169,7 +1169,7 @@ def run_kyogre_dis_and_rt(bits: int, chunks: List[Tuple[int, bytes]]) -> Tuple[D
 
 
 def test_riprel_cases() -> Tuple[int, List[str]]:
-    """Test RIP-relative addressing with Kyogre's `[rel target]` syntax vs GNU as."""
+    """Test RIP-relative addressing with Sapphire's `[rel target]` syntax vs GNU as."""
     insns = [
         "movdqu xmm2, [rel tgt]",
         "addps xmm2, [rel tgt]",
@@ -1187,9 +1187,9 @@ def test_riprel_cases() -> Tuple[int, List[str]]:
         k_rt = os.path.join(d, "riprel_rt.bin")
         with open(k_asm, "w") as f:
             f.write("bits 64\n" + "\n".join(insns) + "\ntgt:\n\tnop\n")
-        p = subprocess.run([KYOGRE, "build", "--target", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
+        p = subprocess.run([SAPPHIRE, "build", "--target", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
         if p.returncode != 0:
-            return 0, [f"RIP-rel kyogre assemble failed: {p.stderr.strip()}"]
+            return 0, [f"RIP-rel sapphire assemble failed: {p.stderr.strip()}"]
         g_s = os.path.join(d, "rip.s")
         g_o = os.path.join(d, "rip.o")
         g_bin = os.path.join(d, "rip_gas.bin")
@@ -1204,8 +1204,8 @@ def test_riprel_cases() -> Tuple[int, List[str]]:
         errs: List[str] = []
         if kb != gb:
             errs.append(f"RIP-rel encoding mismatch: ky={kb.hex(' ')} vs gas={gb.hex(' ')}")
-        subprocess.run([KYOGRE, "disasm", "--target", "x86", "--bits", "64", "--format", "asm", k_bin, "-o", k_dis], check=True)
-        p3 = subprocess.run([KYOGRE, "build", "--target", "x86", k_dis, "-o", k_rt], text=True, capture_output=True)
+        subprocess.run([SAPPHIRE, "disasm", "--target", "x86", "--bits", "64", "--format", "asm", k_bin, "-o", k_dis], check=True)
+        p3 = subprocess.run([SAPPHIRE, "build", "--target", "x86", k_dis, "-o", k_rt], text=True, capture_output=True)
         if p3.returncode != 0 or open(k_rt, "rb").read() != kb:
             errs.append(f"RIP-rel round-trip mismatch: {p3.stderr.strip()}")
         return (len(insns) if not errs else 0), errs
@@ -1238,9 +1238,9 @@ def test_x87_wait_prefixed() -> Tuple[int, List[str]]:
             k_rt = os.path.join(d, "x87w_rt.bin")
             with open(k_asm, "w") as f:
                 f.write(f"bits {bits}\n" + "\n".join(ky_insns) + "\n")
-            p = subprocess.run([KYOGRE, "build", "--target", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
+            p = subprocess.run([SAPPHIRE, "build", "--target", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
             if p.returncode != 0:
-                errs.append(f"[bits={bits}] x87 wait-prefixed kyogre build failed: {p.stderr.strip()}")
+                errs.append(f"[bits={bits}] x87 wait-prefixed sapphire build failed: {p.stderr.strip()}")
                 continue
             g_s = os.path.join(d, "x87w.s")
             g_o = os.path.join(d, "x87w.o")
@@ -1257,8 +1257,8 @@ def test_x87_wait_prefixed() -> Tuple[int, List[str]]:
             if kb != gb:
                 errs.append(f"[bits={bits}] x87 wait-prefixed mismatch: ky={kb.hex(' ')} vs gas={gb.hex(' ')}")
                 continue
-            subprocess.run([KYOGRE, "disasm", "--target", "x86", "--bits", str(bits), "--format", "asm", k_bin, "-o", k_dis], check=True)
-            p3 = subprocess.run([KYOGRE, "build", "--target", "x86", k_dis, "-o", k_rt], text=True, capture_output=True)
+            subprocess.run([SAPPHIRE, "disasm", "--target", "x86", "--bits", str(bits), "--format", "asm", k_bin, "-o", k_dis], check=True)
+            p3 = subprocess.run([SAPPHIRE, "build", "--target", "x86", k_dis, "-o", k_rt], text=True, capture_output=True)
             if p3.returncode != 0 or open(k_rt, "rb").read() != kb:
                 errs.append(f"[bits={bits}] x87 wait-prefixed round-trip mismatch: {p3.stderr.strip()}")
                 continue
@@ -1277,7 +1277,7 @@ def check_negative_cases(negs: List[NegCase]) -> Tuple[int, List[Tuple[NegCase, 
             out = os.path.join(d, "neg.bin")
             with open(asm, "w") as f:
                 f.write(f"bits {nc.bits}\n{nc.ky_asm}\n")
-            p = subprocess.run([KYOGRE, "build", "--target", "x86", asm, "-o", out],
+            p = subprocess.run([SAPPHIRE, "build", "--target", "x86", asm, "-o", out],
                                text=True, capture_output=True)
             if p.returncode != 0:
                 return nc, True, ""
@@ -1294,7 +1294,7 @@ def check_negative_cases(negs: List[NegCase]) -> Tuple[int, List[Tuple[NegCase, 
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Kyogre x86 FP/SIMD ISA audit")
+    ap = argparse.ArgumentParser(description="Sapphire x86 FP/SIMD ISA audit")
     ap.add_argument("--full", action="store_true", help="Exhaustive addressing-mode matrix")
     ap.add_argument("--verbose", "-v", action="store_true", help="Print all failures")
     ap.add_argument("--max-show", type=int, default=60, help="Max failures to print")
@@ -1334,7 +1334,7 @@ def main() -> int:
 
             llvm_bytes = run_llvm_mc_encode(bits, or_insns)
             gas_bytes = run_gas_encode(bits, or_insns)
-            ky_bytes, ky_errs = run_kyogre_encode_bisect(bits, ky_insns)
+            ky_bytes, ky_errs = run_sapphire_encode_bisect(bits, ky_insns)
 
             dis_chunks: List[Tuple[int, bytes]] = []
             for local_i, (_, c) in enumerate(group):
@@ -1365,7 +1365,7 @@ def main() -> int:
                 else:
                     enc_pass += 1
 
-            dis_map, rt_bytes, rt_errs = run_kyogre_dis_and_rt(bits, dis_chunks)
+            dis_map, rt_bytes, rt_errs = run_sapphire_dis_and_rt(bits, dis_chunks)
             oracle_dis_list = run_llvm_mc_disasm_batch(bits, [b for _, b in dis_chunks])
             for chunk_k, (local_i, lb) in enumerate(dis_chunks):
                 _, c = group[local_i]
@@ -1442,7 +1442,7 @@ def main() -> int:
         ]
 
     total_pos = 0 if args.accept_only else (len(cases) + rip_pass + x87w_pass)
-    print(f"=== Kyogre x86 FP/SIMD ISA Audit ({'FULL' if args.full else 'DEFAULT'}) ===")
+    print(f"=== Sapphire x86 FP/SIMD ISA Audit ({'FULL' if args.full else 'DEFAULT'}) ===")
     if not args.accept_only:
         print(f"Positive forms tested : {total_pos}")
         print(f"  Encoding parity     : {enc_pass} pass, {enc_fail} fail")

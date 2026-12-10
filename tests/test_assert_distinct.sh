@@ -8,7 +8,7 @@ cd "$ROOT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-KY="./kyogre"
+KY="./sapphire"
 
 expect_fail_diag() {
     local label="$1"

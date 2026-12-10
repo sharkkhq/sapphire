@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-SEED="./bootstrap/kyogre"
-SELF="./kyogre"
+SEED="./bootstrap/sapphire"
+SELF="./sapphire"
 
 if [ ! -x "$SEED" ] || [ ! -x "$SELF" ]; then
     echo "FAIL: both $SEED and $SELF must be built first"

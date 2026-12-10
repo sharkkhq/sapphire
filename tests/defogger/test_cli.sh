@@ -2,7 +2,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-${ROOT}/kyogre}"
+SAPPHIRE="${SAPPHIRE:-${ROOT}/sapphire}"
 DEFOGGER="${DEFOGGER:-${ROOT}/defogger}"
 
 SCRATCH="$(mktemp -d "${ROOT}/.defogger-cli-test.XXXXXX")"
@@ -41,13 +41,13 @@ assert_not_contains() {
 }
 
 if [[ ! -x "${DEFOGGER}" ]]; then
-    nice -n 10 "${KYOGRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
     chmod +x "${DEFOGGER}"
 fi
 
 echo "== 1. Assemble M1 CLI fixtures with --defogger =="
 for f in basic sigtrap contract_demo watch_demo threads_demo exec_demo; do
-    nice -n 10 "${KYOGRE}" build --target sysv_x64 \
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 \
         --defogger "${SCRATCH}/${f}.defogger" \
         "${ROOT}/tests/defogger/fixtures/cpu/${f}.asm" -o "${SCRATCH}/${f}"
     chmod +x "${SCRATCH}/${f}"

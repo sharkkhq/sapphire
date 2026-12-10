@@ -19,7 +19,7 @@ import "std/gfx/qoi.asm" as qoi
 EOF
 
 for target in aapcs64 sysv_x64; do
-    ./kyogre build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    ./sapphire build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -50,7 +50,7 @@ org 0x400000
 emit qoi.text
 EOF
 
-check_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_qoi.asm")
+check_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_qoi.asm")
 printf '%s\n' "$check_out"
 
 for target in sysv_x64 aapcs64; do
@@ -487,7 +487,7 @@ _start:
         a2 = sv0
         invoke linux.write_all
 
-        // Decode Kyogre-encoded comp stream back to RGBA and verify pixel-exact
+        // Decode Sapphire-encoded comp stream back to RGBA and verify pixel-exact
         addr.near @a0, buf_enc
         a1 = sv0
         addr.near @a2, buf_dec
@@ -1005,7 +1005,7 @@ mem_end:
 EOF
 
 for target in sysv_x64 aapcs64; do
-    ./kyogre build --target "$target" "$TMP/driver.asm" -o "$TMP/driver_${target}"
+    ./sapphire build --target "$target" "$TMP/driver.asm" -o "$TMP/driver_${target}"
     chmod +x "$TMP/driver_${target}"
     if [ "$target" = "sysv_x64" ]; then
         run_x64 "$TMP/driver_${target}" > "$TMP/out_${target}.bin"
@@ -1082,7 +1082,7 @@ for target in ("sysv_x64", "aapcs64"):
     assert (w1, h1, c1, s1) == (16, 16, 4, 0) and d1 == exp_comp_rgba
     w2, h2, c2, s2, d2 = qoi_decode_ref(q2)
     assert (w2, h2, c2, s2) == (23, 19, 4, 0) and d2 == exp_mix_rgba
-    print(f"PASS: {target} Kyogre-encoded QOI streams (comp={l1}B, mix={l2}B) are bit-identical to spec & decode pixel-exact in Python!")
+    print(f"PASS: {target} Sapphire-encoded QOI streams (comp={l1}B, mix={l2}B) are bit-identical to spec & decode pixel-exact in Python!")
 PYEOF
 
 echo "ALL QOI TESTS PASSED!"

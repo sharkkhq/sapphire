@@ -1,5 +1,5 @@
 // examples/m4_http_server.asm — Zero-C Apple M4 GPU-Rendered HTTP/1.1 PNG Microserver!
-// Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `kyogre_sign` (NO C, NO libc, NO libpng!).
+// Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `sapphire_sign` (NO C, NO libc, NO libpng!).
 // Combines:
 //   - std/os/net_darwin.asm    (raw XNU BSD TCP listen/accept/send/recv)
 //   - std/os/kqueue_darwin.asm (XNU kqueue(2)/kevent(2) readiness loop)

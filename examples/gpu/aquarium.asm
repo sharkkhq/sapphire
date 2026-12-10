@@ -1,15 +1,15 @@
 // examples/gpu/aquarium.asm — "The Aquarium": Bare-Metal Multi-Exhibit Procedural Shader Showcase
 //
 // Zero libc, zero Vulkan/OpenGL/Mesa/SDL/GLFW, zero vendor GPU imports!
-// Built purely with Kyogre's unified --target / --gpu / --prune stack:
+// Built purely with Sapphire's unified --target / --gpu / --prune stack:
 //   - Portable Shader IR exhibits compiled from glsl-studies-main & vfx.lab-main
-//     via optional frontend tools/glsl2kyogre.py (`examples/gpu/aquarium_shaders/`)
+//     via optional frontend tools/glsl2sapphire.py (`examples/gpu/aquarium_shaders/`)
 //   - Unified zero-cost GPU compute backend (`import "std/gpu/backend.asm" as gpu`)
 //   - Zero-copy double-buffered DMA-BUF Wayland + X11/SHM swapchain (`std/gpu/swapchain.asm`)
 //   - Strict W^X ELF64 binary (RX text/rodata/shaders + non-exec RW BSS + NX GNU_STACK)
 //
 // Build (AMD RDNA 2 / RX 6700 XT, with assembly-time dead-routine --prune):
-//   ./kyogre build --target sysv_x64 --gpu amd_rdna2 --prune -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm -o aquarium
+//   ./sapphire build --target sysv_x64 --gpu amd_rdna2 --prune -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm -o aquarium
 //   chmod +x aquarium && ./aquarium
 //
 // Controls:
@@ -1896,11 +1896,11 @@ f_min_dist:   f32 0.35
 f_max_zoom:   f32 4.0
 f_min_zoom:   f32 0.15
 
-s_app_id:     byte "kyogre-aquarium", 0
+s_app_id:     byte "sapphire-aquarium", 0
 s_err_pfx:    byte "aquarium: runtime error stage=", 0
 s_err_demo:   byte " demo=", 0
 s_err_rc:     byte " rc=-", 0
-s_win_title:  byte "The Aquarium - Kyogre Bare-Metal GPU Shader Showcase", 0
+s_win_title:  byte "The Aquarium - Sapphire Bare-Metal GPU Shader Showcase", 0
 s_mode_3d:    byte "  [3D]", 0
 s_mode_2d:    byte "  [2D]", 0
 s_hud_hint:   byte "   <-/-> +/-1  [/] +/-10  TAB  U  R", 0

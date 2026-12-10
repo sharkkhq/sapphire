@@ -3,7 +3,7 @@
 // CONTEXT_CONTROL / CLEAR_STATE / LOAD_* semantics, decodes RDNA2 V#/T#/S# descriptors,
 // resolves bound shader VAs -> BO -> SHA-256 -> .defogger SHADERS -> source, and emits per-draw snapshots.
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
-// All routines carry machine-checked contracts (`kyogre advise --abi sysv_x64 --contracts`).
+// All routines carry machine-checked contracts (`sapphire advise --abi sysv_x64 --contracts`).
 
 if_arch x86_64
 bits 64
@@ -1197,7 +1197,7 @@ _gfx_emit_draw_snap:
         cmp r15d, 16
         jb .ed_vs_ud
 
-        // Kyogre VS convention: s[0:1]=vb_va, s2=vb_stride, s[4:5]=vs_unif_va
+        // Sapphire VS convention: s[0:1]=vb_va, s2=vb_stride, s[4:5]=vs_unif_va
         mov eax, dword [r13 + GfxDrawSnap.vs + GfxShaderSnap.user_valid]
         test eax, 3
         jz .ed_vs_unif

@@ -1,4 +1,4 @@
-// Kyogre Assembler Core — Contracts, ABI Register Roles/Constants & PE32+ dll_import
+// Sapphire Assembler Core — Contracts, ABI Register Roles/Constants & PE32+ dll_import
 
 // ============================================================================
 // Machine-Checkable Contract Declaration Parser (0-byte advisory directive)
@@ -10,8 +10,8 @@ parse_contract_reg_num:
     stp x29, x30, [sp, -32]!
     str x19, [sp, 16]
     mov x19, x0
-    ldr x3, [x28, kyogre.ST_ARCH]
-    cmp x3, kyogre.ARCH_AARCH64
+    ldr x3, [x28, sapphire.ST_ARCH]
+    cmp x3, sapphire.ARCH_AARCH64
     b.ne .pcr_x86
     bl a64_enc.parse_reg
     cmp x0, a64_enc.RCLS_X
@@ -93,10 +93,10 @@ parse_contract_reg_list:
     mov x0, x20
     mov x1, x25
     bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
+    ldr x4, [x0, sapphire.TK_KIND]
+    cmp x4, sapphire.TOK_IDENT
     b.ne .pcrl_err
-    ldr x26, [x0, kyogre.TK_TEXT]
+    ldr x26, [x0, sapphire.TK_TEXT]
     mov x0, x26
     adr x1, pc_none
     bl sys.strcaseeq
@@ -112,10 +112,10 @@ parse_contract_reg_list:
     mov x0, x20
     mov x1, x25
     bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
+    ldr x4, [x0, sapphire.TK_KIND]
+    cmp x4, sapphire.TOK_IDENT
     b.ne .pcrl_err
-    ldr x26, [x0, kyogre.TK_TEXT]
+    ldr x26, [x0, sapphire.TK_TEXT]
     add x25, x25, 1
     str x25, [x22]
 
@@ -140,16 +140,16 @@ parse_contract_reg_list:
     mov x0, x20
     mov x1, x25
     bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_DOT
+    ldr x5, [x0, sapphire.TK_KIND]
+    cmp x5, sapphire.TOK_DOT
     b.ne .pcrl_phys
     mov x0, x20
     add x1, x25, 1
     bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_IDENT
+    ldr x5, [x0, sapphire.TK_KIND]
+    cmp x5, sapphire.TOK_IDENT
     b.ne .pcrl_err
-    ldr x0, [x0, kyogre.TK_TEXT]
+    ldr x0, [x0, sapphire.TK_TEXT]
     add x25, x25, 2
     str x25, [x22]
     bl abi_resolve_role
@@ -225,16 +225,16 @@ parse_contract_reg_list:
     mov x0, x20
     mov x1, x25
     bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_DOT
+    ldr x5, [x0, sapphire.TK_KIND]
+    cmp x5, sapphire.TOK_DOT
     b.ne .pcrl_single
     mov x0, x20
     add x1, x25, 1
     bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_DOT_IDENT
+    ldr x5, [x0, sapphire.TK_KIND]
+    cmp x5, sapphire.TOK_DOT_IDENT
     b.ne .pcrl_single
-    ldr x0, [x0, kyogre.TK_TEXT]
+    ldr x0, [x0, sapphire.TK_TEXT]
     add x0, x0, 1               // skip leading '.'
     bl parse_contract_reg_num
     cbz x0, .pcrl_err_pop
@@ -292,8 +292,8 @@ parse_contract_reg_list:
     mov x0, x20
     mov x1, x25
     bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
+    ldr x4, [x0, sapphire.TK_KIND]
+    cmp x4, sapphire.TOK_COMMA
     b.ne .pcrl_ret
     add x25, x25, 1
     str x25, [x22]
@@ -340,11 +340,11 @@ parse_contract_decl:
     mov x0, x21
     mov x1, x25
     bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
+    ldr x4, [x0, sapphire.TK_KIND]
+    cmp x4, sapphire.TOK_IDENT
     b.ne .pcd_bad_name
-    ldr x26, [x0, kyogre.TK_TEXT]
-    ldr x4, [x0, kyogre.TK_LINE]
+    ldr x26, [x0, sapphire.TK_TEXT]
+    ldr x4, [x0, sapphire.TK_LINE]
     str x4, [sp, 96]            // contract decl line
     add x25, x25, 1
     str x25, [x23]
@@ -355,24 +355,24 @@ parse_contract_decl:
     bl core.expect_eol
 
     // Allocate ContractDecl slot in ST_CONTRACTS
-    ldr x1, [x28, kyogre.ST_CONTRACTS]
+    ldr x1, [x28, sapphire.ST_CONTRACTS]
     cbnz x1, .pcd_have_arr
-    movz x0, (2048 * kyogre.CT_SIZE) & 0xffff
-    movk x0, ((2048 * kyogre.CT_SIZE) >> 16) & 0xffff, lsl 16
+    movz x0, (2048 * sapphire.CT_SIZE) & 0xffff
+    movk x0, ((2048 * sapphire.CT_SIZE) >> 16) & 0xffff, lsl 16
     bl sys.alloc
     mov x1, x0
-    str x1, [x28, kyogre.ST_CONTRACTS]
+    str x1, [x28, sapphire.ST_CONTRACTS]
 .pcd_have_arr:
-    ldr x2, [x28, kyogre.ST_CONTRACT_LEN]
+    ldr x2, [x28, sapphire.ST_CONTRACT_LEN]
     cmp x2, 2048
     b.ge .pcd_skip_rest
-    mov x3, kyogre.CT_SIZE
+    mov x3, sapphire.CT_SIZE
     madd x27, x2, x3, x1        // x27 = ContractDecl*
-    str x19, [x27, kyogre.CT_MOD]
-    str x26, [x27, kyogre.CT_NAME]
-    str x24, [x27, kyogre.CT_FILE]
+    str x19, [x27, sapphire.CT_MOD]
+    str x26, [x27, sapphire.CT_NAME]
+    str x24, [x27, sapphire.CT_FILE]
     ldr x4, [sp, 96]
-    str x4, [x27, kyogre.CT_LINE]
+    str x4, [x27, sapphire.CT_LINE]
 
 .pcd_lp:
     ldr x25, [x23]
@@ -382,17 +382,17 @@ parse_contract_decl:
     mov x1, x25
     bl lexer.tok_ptr
     mov x26, x0
-    ldr x4, [x26, kyogre.TK_KIND]
+    ldr x4, [x26, sapphire.TK_KIND]
     cbz x4, .pcd_eof
-    cmp x4, kyogre.TOK_NEWLINE
+    cmp x4, sapphire.TOK_NEWLINE
     b.ne .pcd_tok
     add x25, x25, 1
     str x25, [x23]
     b .pcd_lp
 .pcd_tok:
-    cmp x4, kyogre.TOK_IDENT
+    cmp x4, sapphire.TOK_IDENT
     b.ne .pcd_bad_clause
-    ldr x9, [x26, kyogre.TK_TEXT]
+    ldr x9, [x26, sapphire.TK_TEXT]
     // Check 'end'
     mov x0, x9
     adr x1, .pc_end
@@ -440,7 +440,7 @@ parse_contract_decl:
 
 .pcd_bad_clause:
     mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
+    ldr x1, [x26, sapphire.TK_LINE]
     adr x2, .m_pc_clause
     bl sys.diag_err
 .pcd_skip_ln:
@@ -456,9 +456,9 @@ parse_contract_decl:
     mov x2, x22
     mov x3, x23
     mov x4, x24
-    ldr x5, [x26, kyogre.TK_LINE]
-    add x6, x27, kyogre.CT_IN_MASK
-    add x7, x27, kyogre.CT_IN_VEC
+    ldr x5, [x26, sapphire.TK_LINE]
+    add x6, x27, sapphire.CT_IN_MASK
+    add x7, x27, sapphire.CT_IN_VEC
     bl parse_contract_reg_list
     b .pcd_eol
 
@@ -468,9 +468,9 @@ parse_contract_decl:
     mov x2, x22
     mov x3, x23
     mov x4, x24
-    ldr x5, [x26, kyogre.TK_LINE]
-    add x6, x27, kyogre.CT_OUT_MASK
-    add x7, x27, kyogre.CT_OUT_VEC
+    ldr x5, [x26, sapphire.TK_LINE]
+    add x6, x27, sapphire.CT_OUT_MASK
+    add x7, x27, sapphire.CT_OUT_VEC
     bl parse_contract_reg_list
     b .pcd_eol
 
@@ -480,14 +480,14 @@ parse_contract_decl:
     mov x2, x22
     mov x3, x23
     mov x4, x24
-    ldr x5, [x26, kyogre.TK_LINE]
-    add x6, x27, kyogre.CT_CLOB_MASK
-    add x7, x27, kyogre.CT_CLOB_VEC
+    ldr x5, [x26, sapphire.TK_LINE]
+    add x6, x27, sapphire.CT_CLOB_MASK
+    add x7, x27, sapphire.CT_CLOB_VEC
     bl parse_contract_reg_list
     cbz x0, .pcd_eol
-    ldr x4, [x27, kyogre.CT_FLAGS]
-    orr x4, x4, kyogre.CT_FLG_CLOB_FLAGS
-    str x4, [x27, kyogre.CT_FLAGS]
+    ldr x4, [x27, sapphire.CT_FLAGS]
+    orr x4, x4, sapphire.CT_FLG_CLOB_FLAGS
+    str x4, [x27, sapphire.CT_FLAGS]
     b .pcd_eol
 
 .pcd_smax:
@@ -501,10 +501,10 @@ parse_contract_decl:
     mov x2, x20
     bl core.eval_layout_int
     cbz x2, .pcd_eol
-    str x0, [x27, kyogre.CT_STACK_MAX]
-    ldr x4, [x27, kyogre.CT_FLAGS]
-    orr x4, x4, kyogre.CT_FLG_HAS_SMAX
-    str x4, [x27, kyogre.CT_FLAGS]
+    str x0, [x27, sapphire.CT_STACK_MAX]
+    ldr x4, [x27, sapphire.CT_FLAGS]
+    orr x4, x4, sapphire.CT_FLG_HAS_SMAX
+    str x4, [x27, sapphire.CT_FLAGS]
     b .pcd_eol
 
 .pcd_snet:
@@ -518,22 +518,22 @@ parse_contract_decl:
     mov x2, x20
     bl core.eval_layout_int
     cbz x2, .pcd_eol
-    str x0, [x27, kyogre.CT_STACK_NET]
-    ldr x4, [x27, kyogre.CT_FLAGS]
-    orr x4, x4, kyogre.CT_FLG_HAS_SNET
-    str x4, [x27, kyogre.CT_FLAGS]
+    str x0, [x27, sapphire.CT_STACK_NET]
+    ldr x4, [x27, sapphire.CT_FLAGS]
+    orr x4, x4, sapphire.CT_FLG_HAS_SNET
+    str x4, [x27, sapphire.CT_FLAGS]
     b .pcd_eol
 
 .pcd_noret:
-    ldr x4, [x27, kyogre.CT_FLAGS]
-    orr x4, x4, kyogre.CT_FLG_NORETURN
-    str x4, [x27, kyogre.CT_FLAGS]
+    ldr x4, [x27, sapphire.CT_FLAGS]
+    orr x4, x4, sapphire.CT_FLG_NORETURN
+    str x4, [x27, sapphire.CT_FLAGS]
     b .pcd_eol
 
 .pcd_callback:
-    ldr x4, [x27, kyogre.CT_FLAGS]
-    orr x4, x4, kyogre.CT_FLG_CALLBACK
-    str x4, [x27, kyogre.CT_FLAGS]
+    ldr x4, [x27, sapphire.CT_FLAGS]
+    orr x4, x4, sapphire.CT_FLG_CALLBACK
+    str x4, [x27, sapphire.CT_FLAGS]
 
 .pcd_eol:
     mov x0, x21
@@ -551,9 +551,9 @@ parse_contract_decl:
     mov x2, x23
     mov x3, x24
     bl core.expect_eol
-    ldr x2, [x28, kyogre.ST_CONTRACT_LEN]
+    ldr x2, [x28, sapphire.ST_CONTRACT_LEN]
     add x2, x2, 1
-    str x2, [x28, kyogre.ST_CONTRACT_LEN]
+    str x2, [x28, sapphire.ST_CONTRACT_LEN]
     b .pcd_ret
 
 .pcd_skip_rest:
@@ -612,7 +612,7 @@ abi_lookup_const:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
     mov x19, x0                 // member_name
-    ldr x20, [x28, kyogre.ST_ABI]
+    ldr x20, [x28, sapphire.ST_ABI]
     cbz x20, .alc_no
 
     mov x0, x19
@@ -667,7 +667,7 @@ abi_lookup_const:
 
 .alc_shadow:
     mov x0, 0
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     mov x2, 32
     csel x0, x2, x0, eq
     mov x1, 1
@@ -681,9 +681,9 @@ abi_lookup_const:
     mov x1, 1
     b .alc_ret
 .alc_longsz:
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .alc_4
-    cmp x20, kyogre.ABI_WIN64_A64
+    cmp x20, sapphire.ABI_WIN64_A64
     b.eq .alc_4
     mov x0, 8
     mov x1, 1
@@ -693,11 +693,11 @@ abi_lookup_const:
     mov x1, 1
     b .alc_ret
 .alc_intargs:
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .alc_4
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .alc_6
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .alc_6
     mov x0, 8
     mov x1, 1
@@ -707,17 +707,17 @@ abi_lookup_const:
     mov x1, 1
     b .alc_ret
 .alc_fpargs:
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .alc_4
     mov x0, 8
     mov x1, 1
     b .alc_ret
 .alc_redzone:
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .alc_128
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .alc_128
-    cmp x20, kyogre.ABI_DARWIN_A64
+    cmp x20, sapphire.ABI_DARWIN_A64
     b.eq .alc_128
     mov x0, 0
     mov x1, 1
@@ -727,17 +727,17 @@ abi_lookup_const:
     mov x1, 1
     b .alc_ret
 .alc_iswin:
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .alc_1
-    cmp x20, kyogre.ABI_WIN64_A64
+    cmp x20, sapphire.ABI_WIN64_A64
     b.eq .alc_1
     mov x0, 0
     mov x1, 1
     b .alc_ret
 .alc_islp64:
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .alc_0
-    cmp x20, kyogre.ABI_WIN64_A64
+    cmp x20, sapphire.ABI_WIN64_A64
     b.eq .alc_0
 .alc_1:
     mov x0, 1
@@ -767,7 +767,7 @@ gpu_lookup_const:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
     mov x19, x0
-    ldr x20, [x28, kyogre.ST_GPU]
+    ldr x20, [x28, sapphire.ST_GPU]
     cbz x20, .glc_no
     adr x2, .glc_tbl
 .glc_lp:
@@ -788,9 +788,9 @@ gpu_lookup_const:
     b.eq .glc_1024
     // Check family: is_amd = (x20 == 2 || x20 == 3), is_adreno = (x20 == 1)
     mov x4, 0
-    cmp x20, kyogre.GPU_AMD_RDNA2
+    cmp x20, sapphire.GPU_AMD_RDNA2
     b.eq .glc_amd1
-    cmp x20, kyogre.GPU_AMD_RDNA3
+    cmp x20, sapphire.GPU_AMD_RDNA3
     b.ne .glc_chk_k
 .glc_amd1:
     mov x4, 1
@@ -823,12 +823,12 @@ gpu_lookup_const:
     mov x1, 1
     b .glc_ret
 .glc_is_adr:
-    cmp x20, kyogre.GPU_ADRENO_A7XX
+    cmp x20, sapphire.GPU_ADRENO_A7XX
     cset x0, eq
     mov x1, 1
     b .glc_ret
 .glc_is_spv:
-    cmp x20, kyogre.GPU_SPIRV10
+    cmp x20, sapphire.GPU_SPIRV10
     cset x0, eq
     mov x1, 1
     b .glc_ret
@@ -872,7 +872,7 @@ abi_resolve_role:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
     mov x19, x0                 // role_name
-    ldr x20, [x28, kyogre.ST_ABI]
+    ldr x20, [x28, sapphire.ST_ABI]
     cbz x20, .arr_err
 
     // Special named masks / lr
@@ -921,11 +921,11 @@ abi_resolve_role:
     ldrb w4, [x19, 4]
     cbnz w4, .arr_err
     // x3 = idx (0..7)
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_arg_w64
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_arg_sysv
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_arg_sysv
     // AArch64: x0..x7
     mov x0, 1
@@ -970,11 +970,11 @@ abi_resolve_role:
     b.hi .arr_err
     ldrb w4, [x19, 4]
     cbnz w4, .arr_err
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_ret_w64
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_ret_sysv
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_ret_sysv
     // AArch64: x0, x1
     mov x0, 1
@@ -1028,7 +1028,7 @@ abi_resolve_role:
     b.hi .arr_err
     ldrb w4, [x19, 5]
     cbnz w4, .arr_err
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.ne .arr_farg_ok
     cmp x3, 4
     b.hs .arr_err
@@ -1054,7 +1054,7 @@ abi_resolve_role:
     b.hi .arr_err
     ldrb w4, [x19, 5]
     cbnz w4, .arr_err
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.ne .arr_fret_ok
     cbnz x3, .arr_err
 .arr_fret_ok:
@@ -1071,11 +1071,11 @@ abi_resolve_role:
     b.hi .arr_err
     ldrb w4, [x19, 3]
     cbnz w4, .arr_err
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_fs_w64
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_err               // SysV x64 has no callee-saved XMM regs
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_err
     // AArch64: d8..d15 (0..7 -> 8..15)
     cmp x3, 8
@@ -1103,11 +1103,11 @@ abi_resolve_role:
     b.hi .arr_err
     ldrb w4, [x19, 2]
     cbnz w4, .arr_err
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_s_w64
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_s_sysv
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_s_sysv
     // AArch64: x19..x28
     add x1, x3, 19
@@ -1144,11 +1144,11 @@ abi_resolve_role:
     b.hi .arr_err
     ldrb w4, [x19, 2]
     cbnz w4, .arr_err
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_t_x64
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_t_x64
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_t_x64
     // AArch64: x9, x10
     add x1, x3, 9
@@ -1165,11 +1165,11 @@ abi_resolve_role:
     b .arr_ret
 
 .arr_lr:
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_lr_noop
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_lr_noop
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_lr_noop
     mov x0, 1
     mov x1, 30                  // x30
@@ -1185,11 +1185,11 @@ abi_resolve_role:
 
 .arr_vol:
     mov x0, 3
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_vol_w64
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_vol_sysv
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_vol_sysv
     // AArch64: GP x0..x17 (0x3FFFF), Vec v0..v7,v16..v31 (0xFFFF00FF), flags=1
     mov x1, 0x3FFFF
@@ -1212,11 +1212,11 @@ abi_resolve_role:
 
 .arr_vol_gp:
     mov x0, 3
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_vgp_w64
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_vgp_sysv
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_vgp_sysv
     mov x1, 0x3FFFF
     mov x2, 0
@@ -1235,11 +1235,11 @@ abi_resolve_role:
 
 .arr_cs_gp:
     mov x0, 3
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_csgp_w64
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_csgp_sysv
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_csgp_sysv
     // AArch64: x19..x28 = 0x1FF80000
     movz x1, 0x1FF8, lsl 16
@@ -1261,11 +1261,11 @@ abi_resolve_role:
 
 .arr_cs_vec:
     mov x0, 3
-    cmp x20, kyogre.ABI_WIN64_X64
+    cmp x20, sapphire.ABI_WIN64_X64
     b.eq .arr_csvec_w64
-    cmp x20, kyogre.ABI_SYSV_X64
+    cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_csvec_none
-    cmp x20, kyogre.ABI_DARWIN_X64
+    cmp x20, sapphire.ABI_DARWIN_X64
     b.eq .arr_csvec_none
     // AArch64: v8..v15 (0xFF00)
     mov x1, 0
@@ -1328,10 +1328,10 @@ parse_dll_import:
     mov x0, x19
     mov x1, x8
     bl lexer.tok_ptr
-    ldr x9, [x0, kyogre.TK_KIND]
-    cmp x9, kyogre.TOK_IDENT
+    ldr x9, [x0, sapphire.TK_KIND]
+    cmp x9, sapphire.TOK_IDENT
     b.ne .pdi_err_hdr
-    ldr x23, [x0, kyogre.TK_TEXT] // prefix
+    ldr x23, [x0, sapphire.TK_TEXT] // prefix
     add x8, x8, 1
     str x8, [x21]
     cmp x8, x20
@@ -1339,8 +1339,8 @@ parse_dll_import:
     mov x0, x19
     mov x1, x8
     bl lexer.tok_ptr
-    ldr x9, [x0, kyogre.TK_KIND]
-    cmp x9, kyogre.TOK_COMMA
+    ldr x9, [x0, sapphire.TK_KIND]
+    cmp x9, sapphire.TOK_COMMA
     b.ne .pdi_err_hdr
     add x8, x8, 1
     str x8, [x21]
@@ -1349,10 +1349,10 @@ parse_dll_import:
     mov x0, x19
     mov x1, x8
     bl lexer.tok_ptr
-    ldr x9, [x0, kyogre.TK_KIND]
-    cmp x9, kyogre.TOK_STRING
+    ldr x9, [x0, sapphire.TK_KIND]
+    cmp x9, sapphire.TOK_STRING
     b.ne .pdi_err_hdr
-    ldr x24, [x0, kyogre.TK_TEXT] // dll_name
+    ldr x24, [x0, sapphire.TK_TEXT] // dll_name
     add x8, x8, 1
     str x8, [x21]
     mov x0, x19
@@ -1375,17 +1375,17 @@ parse_dll_import:
     mov x1, x8
     bl lexer.tok_ptr
     mov x27, x0
-    ldr x9, [x27, kyogre.TK_KIND]
+    ldr x9, [x27, sapphire.TK_KIND]
     cbz x9, .pdi_err_eof
-    cmp x9, kyogre.TOK_NEWLINE
+    cmp x9, sapphire.TOK_NEWLINE
     b.ne .pdi_item
     add x8, x8, 1
     str x8, [x21]
     b .pdi_lp
 .pdi_item:
-    cmp x9, kyogre.TOK_IDENT
+    cmp x9, sapphire.TOK_IDENT
     b.ne .pdi_err_item
-    ldr x10, [x27, kyogre.TK_TEXT]
+    ldr x10, [x27, sapphire.TK_TEXT]
     mov x0, x10
     adr x1, .pdi_s_end
     str x10, [sp, -16]!
@@ -1584,7 +1584,7 @@ parse_dll_import:
     b .pdi_ret
 .pdi_err_item:
     mov x0, x22
-    ldr x1, [x27, kyogre.TK_LINE]
+    ldr x1, [x27, sapphire.TK_LINE]
     adr x2, .m_pdi_item
     bl sys.diag_err
     mov x0, x19
@@ -1669,11 +1669,11 @@ align 8
 align 4
 // abi_phys_reg_name(x0=abi, x1=reg_num) -> x0=cstr
 abi_phys_reg_name:
-    cmp x0, kyogre.ABI_SYSV_X64
+    cmp x0, sapphire.ABI_SYSV_X64
     b.eq .aprn_x64
-    cmp x0, kyogre.ABI_WIN64_X64
+    cmp x0, sapphire.ABI_WIN64_X64
     b.eq .aprn_x64
-    cmp x0, kyogre.ABI_DARWIN_X64
+    cmp x0, sapphire.ABI_DARWIN_X64
     b.eq .aprn_x64
     cmp x1, 0
     b.lt .aprn_q
@@ -1773,8 +1773,8 @@ pin_find:
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     mov x19, x0
-    ldr x20, [x28, kyogre.ST_PINS]
-    ldr x21, [x28, kyogre.ST_PIN_LEN]
+    ldr x20, [x28, sapphire.ST_PINS]
+    ldr x21, [x28, sapphire.ST_PIN_LEN]
     cbz x20, .pf_none
     mov x22, 0
 .pf_lp:
@@ -1807,8 +1807,8 @@ pin_find_by_reg:
     b.gt .pfbr_none
     cmp x1, 0
     b.lt .pfbr_none
-    ldr x2, [x28, kyogre.ST_PINS]
-    ldr x3, [x28, kyogre.ST_PIN_LEN]
+    ldr x2, [x28, sapphire.ST_PINS]
+    ldr x3, [x28, sapphire.ST_PIN_LEN]
     cbz x2, .pfbr_none
     sub x4, x0, 1
     lsl x4, x4, 3
@@ -1834,7 +1834,7 @@ align 4
 // pin_active_reg(x0=PinRec*) -> x0=reg_num or -1
 pin_active_reg:
     cbz x0, .par_none
-    ldr x1, [x28, kyogre.ST_ABI]
+    ldr x1, [x28, sapphire.ST_ABI]
     cmp x1, 1
     b.lt .par_none
     cmp x1, 6
@@ -1868,7 +1868,7 @@ err_pin_unmapped:
     adr x2, .epu_2
     bl pin_buf_app
     mov x21, x0
-    ldr x0, [x28, kyogre.ST_ABI]
+    ldr x0, [x28, sapphire.ST_ABI]
     bl abi_canon_name
     mov x2, x0
     mov x0, x21
@@ -1906,7 +1906,7 @@ err_pin_reserved:
     adr x2, .epr_1
     bl pin_buf_app
     mov x24, x0
-    ldr x0, [x28, kyogre.ST_ABI]
+    ldr x0, [x28, sapphire.ST_ABI]
     mov x1, x21
     bl abi_phys_reg_name
     mov x2, x0
@@ -1937,7 +1937,7 @@ err_pin_reserved:
     adr x2, .epr_3
     bl pin_buf_app
     mov x24, x0
-    ldr x0, [x28, kyogre.ST_ABI]
+    ldr x0, [x28, sapphire.ST_ABI]
     bl abi_canon_name
     mov x2, x0
     mov x0, x24
@@ -2007,7 +2007,7 @@ parse_pin_decl:
     str x4, [sp, 136]           // kw_line
 
     // Reject inside a region block
-    ldr x5, [x28, kyogre.ST_ACT_REG]
+    ldr x5, [x28, sapphire.ST_ACT_REG]
     cmp x5, 0
     b.ge .ppd_err_reg
 
@@ -2018,11 +2018,11 @@ parse_pin_decl:
     mov x0, x19
     mov x1, x5
     bl lexer.tok_ptr
-    ldr x6, [x0, kyogre.TK_KIND]
-    cmp x6, kyogre.TOK_IDENT
+    ldr x6, [x0, sapphire.TK_KIND]
+    cmp x6, sapphire.TOK_IDENT
     b.ne .ppd_err_name_miss
-    ldr x23, [x0, kyogre.TK_TEXT] // pname
-    ldr x6, [x0, kyogre.TK_LINE]
+    ldr x23, [x0, sapphire.TK_TEXT] // pname
+    ldr x6, [x0, sapphire.TK_LINE]
     str x6, [sp, 144]           // pline
     ldr x5, [x21]
     add x5, x5, 1
@@ -2059,8 +2059,8 @@ parse_pin_decl:
     mov x0, x19
     mov x1, x5
     bl lexer.tok_ptr
-    ldr x6, [x0, kyogre.TK_KIND]
-    cmp x6, kyogre.TOK_AT
+    ldr x6, [x0, sapphire.TK_KIND]
+    cmp x6, sapphire.TOK_AT
     b.ne .ppd_err_at
     ldr x5, [x21]
     add x5, x5, 1
@@ -2083,18 +2083,18 @@ parse_pin_decl:
     mov x0, x19
     mov x1, x5
     bl lexer.tok_ptr
-    ldr x6, [x0, kyogre.TK_KIND]
-    cmp x6, kyogre.TOK_IDENT
+    ldr x6, [x0, sapphire.TK_KIND]
+    cmp x6, sapphire.TOK_IDENT
     b.ne .ppd_err_expect_pair
-    ldr x24, [x0, kyogre.TK_TEXT] // prof_s
-    ldr x25, [x0, kyogre.TK_LINE] // prof_line
+    ldr x24, [x0, sapphire.TK_TEXT] // prof_s
+    ldr x25, [x0, sapphire.TK_LINE] // prof_line
     ldr x5, [x21]
     add x5, x5, 1
     str x5, [x21]
 
     // Lookup concrete ABI profile (1..6)
     mov x0, x24
-    bl kyogre.lookup_abi_tag
+    bl sapphire.lookup_abi_tag
     cmp x0, 1
     b.lt .ppd_err_prof
     cmp x0, 6
@@ -2116,8 +2116,8 @@ parse_pin_decl:
     mov x0, x19
     mov x1, x5
     bl lexer.tok_ptr
-    ldr x6, [x0, kyogre.TK_KIND]
-    cmp x6, kyogre.TOK_COLON
+    ldr x6, [x0, sapphire.TK_KIND]
+    cmp x6, sapphire.TOK_COLON
     b.ne .ppd_err_colon
     ldr x5, [x21]
     add x5, x5, 1
@@ -2130,21 +2130,21 @@ parse_pin_decl:
     mov x0, x19
     mov x1, x5
     bl lexer.tok_ptr
-    ldr x6, [x0, kyogre.TK_KIND]
-    cmp x6, kyogre.TOK_IDENT
+    ldr x6, [x0, sapphire.TK_KIND]
+    cmp x6, sapphire.TOK_IDENT
     b.ne .ppd_err_reg_miss
-    ldr x27, [x0, kyogre.TK_TEXT] // reg_s
-    ldr x25, [x0, kyogre.TK_LINE] // reg_line (reuse x25)
+    ldr x27, [x0, sapphire.TK_TEXT] // reg_s
+    ldr x25, [x0, sapphire.TK_LINE] // reg_line (reuse x25)
     ldr x5, [x21]
     add x5, x5, 1
     str x5, [x21]
 
     // Parse 64-bit GP reg for profile's architecture and check callee_saved_gp mask
-    cmp x26, kyogre.ABI_SYSV_X64
+    cmp x26, sapphire.ABI_SYSV_X64
     b.eq .ppd_reg_x64
-    cmp x26, kyogre.ABI_WIN64_X64
+    cmp x26, sapphire.ABI_WIN64_X64
     b.eq .ppd_reg_x64
-    cmp x26, kyogre.ABI_DARWIN_X64
+    cmp x26, sapphire.ABI_DARWIN_X64
     b.eq .ppd_reg_x64
     // AArch64: x19..x28 (mask 0x1FF80000)
     mov x0, x27
@@ -2160,7 +2160,7 @@ parse_pin_decl:
     bl x86_enc.parse_reg
     cmp x0, x86_enc.XR_GP64
     b.ne .ppd_err_not_pres
-    cmp x26, kyogre.ABI_WIN64_X64
+    cmp x26, sapphire.ABI_WIN64_X64
     b.eq .ppd_mask_w64
     mov x6, 0xF028
     b .ppd_chk_mask
@@ -2196,8 +2196,8 @@ parse_pin_decl:
     mov x0, x19
     mov x1, x5
     bl lexer.tok_ptr
-    ldr x6, [x0, kyogre.TK_KIND]
-    cmp x6, kyogre.TOK_COMMA
+    ldr x6, [x0, sapphire.TK_KIND]
+    cmp x6, sapphire.TOK_COMMA
     b.ne .ppd_commit
     ldr x5, [x21]
     add x5, x5, 1
@@ -2211,14 +2211,14 @@ parse_pin_decl:
     mov x3, x22
     bl core.expect_eol
 
-    ldr x5, [x28, kyogre.ST_PINS]
+    ldr x5, [x28, sapphire.ST_PINS]
     cbnz x5, .ppd_has_buf
     mov x0, MAX_PINS * PIN_SIZE
     bl sys.alloc
     mov x5, x0
-    str x5, [x28, kyogre.ST_PINS]
+    str x5, [x28, sapphire.ST_PINS]
 .ppd_has_buf:
-    ldr x6, [x28, kyogre.ST_PIN_LEN]
+    ldr x6, [x28, sapphire.ST_PIN_LEN]
     cmp x6, MAX_PINS
     b.ge .ppd_ret
     add x7, x5, x6, lsl 6
@@ -2238,7 +2238,7 @@ parse_pin_decl:
     ldr x8, [sp, 144]
     str x8, [x7, PIN_LINE]
     add x6, x6, 1
-    str x6, [x28, kyogre.ST_PIN_LEN]
+    str x6, [x28, sapphire.ST_PIN_LEN]
     b .ppd_ret
 
 .ppd_err_reg:

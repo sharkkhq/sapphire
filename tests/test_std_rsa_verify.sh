@@ -3,7 +3,7 @@
 # Tests RSASSA-PSS (SHA-256, SHA-384 & SHA-512, MGF1, sLen=hLen) and strict RSASSA-PKCS1-v1_5 (SHA-256, SHA-384 & SHA-512).
 set -euo pipefail
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 if [ -z "${QEMU_X64+x}" ]; then
     if [ "$(uname -m)" = "x86_64" ]; then
         QEMU_X64=""
@@ -11,7 +11,7 @@ if [ -z "${QEMU_X64+x}" ]; then
         QEMU_X64="$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)"
     fi
 fi
-TMP=$(mktemp -d /tmp/opencode/kyogre_rsa_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_rsa_XXXXXX)
+TMP=$(mktemp -d /tmp/opencode/sapphire_rsa_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_rsa_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -23,7 +23,7 @@ import "std/crypto/rsa_verify.asm" as rsa
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -51,7 +51,7 @@ emit s512.text
 emit rsa.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
     echo "FAIL: contract violation or unproven routine detected"
@@ -150,7 +150,7 @@ def emit_bytes(name: str, data: bytes) -> str:
         lines.append("    byte " + ", ".join(f"0x{b:02x}" for b in chunk))
     return "\n".join(lines) + "\n"
 
-msg = b"Kyogre Wave 4 Lane 3: RFC 8017 RSA-2048/4096 PSS & PKCS#1 v1.5 test vector!"
+msg = b"Sapphire Wave 4 Lane 3: RFC 8017 RSA-2048/4096 PSS & PKCS#1 v1.5 test vector!"
 msg_flip = bytearray(msg)
 msg_flip[12] ^= 0x01
 msg_flip = bytes(msg_flip)
@@ -778,12 +778,12 @@ file_end:
 mem_end:
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/test_rsa_rt.asm" -o "$TMP/test_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/test_rsa_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
 "$TMP/test_a64"
 echo "PASS: aapcs64 W^X ELF64 runtime (RSA-2048 & RSA-4096 PSS-SHA256/384/512, PKCS1-SHA256/384/512 + all negative security tests)"
 
-"$KYOGRE" build --target sysv_x64 "$TMP/test_rsa_rt.asm" -o "$TMP/test_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/test_rsa_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
 if [ -n "$QEMU_X64" ]; then
     "$QEMU_X64" "$TMP/test_x64"

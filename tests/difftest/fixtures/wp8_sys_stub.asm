@@ -1,5 +1,5 @@
-// Self-contained portable sys stubs for WP8 difftest (uses wp8_kyogre_env.asm directly)
-import "tests/difftest/fixtures/wp8_kyogre_env.asm" as kyogre
+// Self-contained portable sys stubs for WP8 difftest (uses wp8_sapphire_env.asm directly)
+import "tests/difftest/fixtures/wp8_sapphire_env.asm" as sapphire
 
 align 4
 alloc:
@@ -11,7 +11,7 @@ alloc:
             sz = sz_in
             sz += 7
             sz &= -8
-            cur = mem64[state + kyogre.ST_ARENA_CUR]
+            cur = mem64[state + sapphire.ST_ARENA_CUR]
             if cur == 0 then
                 // Lazy 4 MiB anonymous mmap arena when caller passes ST_ARENA_CUR == 0
                 if_arch aarch64
@@ -21,11 +21,11 @@ alloc:
                     mov x3, 0x22
                     mov x4, -1
                     mov x5, 0
-                    mov x8, kyogre.SYS_MMAP
+                    mov x8, sapphire.SYS_MMAP
                     svc 0
                     mov @cur, x0
                 elseif_arch x86
-                    mov eax, kyogre.SYS_MMAP
+                    mov eax, sapphire.SYS_MMAP
                     xor edi, edi
                     mov esi, 0x400000
                     mov edx, 3
@@ -35,11 +35,11 @@ alloc:
                     syscall
                     mov @cur, rax
                 end
-                mem64[state + kyogre.ST_ARENA_CUR] = cur
+                mem64[state + sapphire.ST_ARENA_CUR] = cur
             end
             next_p = cur
             next_p += sz
-            mem64[state + kyogre.ST_ARENA_CUR] = next_p
+            mem64[state + sapphire.ST_ARENA_CUR] = next_p
             endp = cur
             while endp <u next_p do
                 sz = 0
@@ -159,8 +159,8 @@ write_file:
     do
         let path_in @ abi.arg0, buf_in @ abi.arg1, len_in @ abi.arg2
         let dst @ abi.arg3, cap @ abi.arg4, idx @ abi.arg5, bv @ abi.t0, res @ abi.ret0
-        dst = mem64[state + kyogre.ST_OUT_BUF]
-        cap = mem64[state + kyogre.ST_OUT_CAP]
+        dst = mem64[state + sapphire.ST_OUT_BUF]
+        cap = mem64[state + sapphire.ST_OUT_CAP]
         if dst ~= 0 then
             if len_in <=u cap then
                 idx = 0
@@ -169,7 +169,7 @@ write_file:
                     mem8[dst + idx] = bv:32
                     idx += 1
                 end
-                mem64[state + kyogre.ST_OUT_LEN] = len_in
+                mem64[state + sapphire.ST_OUT_LEN] = len_in
             end
         end
         res = 0

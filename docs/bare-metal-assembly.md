@@ -1,8 +1,8 @@
-# Kyogre Bare-Metal Assembly Specification
+# Sapphire Bare-Metal Assembly Specification
 
-**Kyogre Assembly Toolchain · x86 (16/32/64-bit) and AArch64 · raw flat binary (`--emit bin`, default) and relocatable ELF64 object (`--emit obj`) output**
+**Sapphire Assembly Toolchain · x86 (16/32/64-bit) and AArch64 · raw flat binary (`--emit bin`, default) and relocatable ELF64 object (`--emit obj`) output**
 
-> **Overarching Design Invariant**: Kyogre may abstract notation, but never machine behavior. Every instruction, register modification, memory access, allocation, and control transfer must be explicitly requested or follow a documented, deterministic expansion.
+> **Overarching Design Invariant**: Sapphire may abstract notation, but never machine behavior. Every instruction, register modification, memory access, allocation, and control transfer must be explicitly requested or follow a documented, deterministic expansion.
 
 Write the instruction you want the processor to execute. The assembler supplies names for addresses, chooses encodings that preserve your operands, and places bytes in source order. The smallest complete source is `hlt`. It produces one byte, `F4`. A runnable image also needs a machine or loader that enters those bytes in the expected state.
 
@@ -63,12 +63,12 @@ Each source file contributes one namespace, named for its filename without the e
 - Binding the same alias to two distinct files within the same file is an error.
 - Each loaded module keeps a deterministic, unique canonical name for `--map`, `--list`, and `-g`/`--defogger` output (its initial alias if unused, else its filename stem if unused, else `<alias>#<N>`).
 
-### Module resolution, `std/` auto-discovery, and `kyogre.toml`
+### Module resolution, `std/` auto-discovery, and `sapphire.toml`
 
 `import` and `include` paths resolve deterministically without requiring manual `-I .` flags:
 
-1. **`std/` auto-resolution:** Paths starting with `std/` resolve against `--std <dir>` if explicitly passed, or otherwise the auto-discovered standard library directory (`<exe_dir>/std`, `<exe_dir>/../std`, `<exe_dir>/../share/kyogre/std`, or `<project_root>/std`).
-2. **`kyogre.toml` `[packages]`:** Kyogre walks upward from the current working directory to locate `kyogre.toml` (falling back to `.` as the project root if no manifest is present). A `[packages]` section maps package names (excluding reserved `std`, up to 64 packages) to relative paths under the project root:
+1. **`std/` auto-resolution:** Paths starting with `std/` resolve against `--std <dir>` if explicitly passed, or otherwise the auto-discovered standard library directory (`<exe_dir>/std`, `<exe_dir>/../std`, `<exe_dir>/../share/sapphire/std`, or `<project_root>/std`).
+2. **`sapphire.toml` `[packages]`:** Sapphire walks upward from the current working directory to locate `sapphire.toml` (falling back to `.` as the project root if no manifest is present). A `[packages]` section maps package names (excluding reserved `std`, up to 64 packages) to relative paths under the project root:
    ```toml
    [packages]
    mylib = "libs/mylib"
@@ -188,7 +188,7 @@ write:
 	ret
 ```
 
-The visible result is `OK` at the upper left. `lodsb` loads the character into AL. AH already holds its color attribute. `stosw` then writes the complete VGA cell and advances DI. The caller chose the registers consumed by those instructions. Assemble with `kyogre build boot.asm -o boot.bin` (or `kyogre build --target x86 --emit bin boot.asm -o boot.bin`). The output has a 41-byte code and data prefix, 469 zero bytes, then `55 AA` at offsets 510 and 511.
+The visible result is `OK` at the upper left. `lodsb` loads the character into AL. AH already holds its color attribute. `stosw` then writes the complete VGA cell and advances DI. The caller chose the registers consumed by those instructions. Assemble with `sapphire build boot.asm -o boot.bin` (or `sapphire build --target x86 --emit bin boot.asm -o boot.bin`). The output has a 41-byte code and data prefix, 469 zero bytes, then `55 AA` at offsets 510 and 511.
 
 ## Acceptance examples
 
@@ -203,7 +203,7 @@ The visible result is `OK` at the upper left. `lodsb` loads the character into A
 
 ## Privileged, system, and bare-metal ISA support
 
-Kyogre assembles and disassembles (with round-trip parity) the privileged and system instructions needed for 16/32/64-bit x86 and AArch64 bare-metal stubs and debuggers:
+Sapphire assembles and disassembles (with round-trip parity) the privileged and system instructions needed for 16/32/64-bit x86 and AArch64 bare-metal stubs and debuggers:
 
 - **x86 (bits 16/32/64):** `mov` to/from `cr0/2/3/4/8`, `dr0..3/6/7`, and segment registers (reg and `m16`); `lgdt`/`lidt`/`sgdt`/`sidt`/`lldt`/`ltr`/`sldt`/`str`/`lar`/`lsl`/`verr`/`verw`; `rdmsr`/`wrmsr`/`rdtsc`/`rdtscp`/`rdpmc`/`cpuid`; `in`/`out` (`imm8` and `dx`, 8/16/32-bit) and `insb/w/d`/`outsb/w/d`; `cli`/`sti`/`hlt`/`pause`/`invlpg`/`wbinvd`/`invd`/`clts`/`swapgs`/`sysret(q)`/`sysenter`/`sysexit(q)`/`iret(w/d/q)`/`icebp`(`int1`)/`int`/`into`; `rdfsbase`/`rdgsbase`/`wrfsbase`/`wrgsbase`; far `jmp`/`call`/`ljmp`/`lcall` (`seg:off` with `word`/`dword` override, `far [mem]` with `word`/`dword`/`fword`/`qword`/`tword`), `retf`/`retfq`/`retf imm16`; `fxsave(64)`/`fxrstor(64)`/`xsave(64)`/`xrstor(64)`/`xsaveopt(64)`/`xsavec(64)`/`xsaves(64)`/`xrstors(64)`/`xgetbv`/`xsetbv`; AVX-512 EVEX 512-bit ZMM moves (`vmovdqu64`/`vmovdqu32`/`vmovdqa64`/`vmovdqa32`/`vmovups`/`vmovaps` with `zmm0..zmm31` and `disp8*64`) and VEX opmask moves (`kmovw`/`kmovq` with `k0..k7`); plus `inc`/`dec` memory operands, 2/3-operand `imul`, `bt`/`bts`/`btr`/`btc`, `crc32`, `popcnt`/`lzcnt`/`tzcnt`.
 - **AArch64:** `mrs`/`msr` for debug (`mdscr_el1`, `oslar/oslsr/osdlr_el1`, `dbgbvr/dbgbcr/dbgwvr/dbgwcr<0..15>_el1`, `mdccsr_el0`, `dbgdtr/rx/tx_el0`, `dbgprcr/dbgclaimset/dbgclaimclr/dbgauthstatus_el1`), ID (`id_aa64{dfr,pfr,isar,mmfr}*_el1`, `midr/mpidr/revidr_el1`, `ctr_el0`), PMU (`pmcr_el0`, `pmcntenset/clr`, `pmccntr`, `pmevcntr/typer<0..30>_el0`, `pmselr`, `pmxevcntr/typer`, `pmuserenr`, `pmovsclr/set`), timers (`cntfrq/cntpct/cntvct_el0`), EL1/EL2/EL3 control (`spsr/elr/esr/far/vbar/sctlr/tcr/mair/ttbr0/1`, `hcr_el2`, `mdcr_el2/3`, `scr_el3`, `sp_el0..2`, `tpidr*`, `currentel`, `daif`, `spsel`, `nzcv`, `fpcr`, `fpsr`), and generic `S<op0>_<op1>_C<n>_C<m>_<op2>` syntax; `hvc`/`smc`/`eret`/`drps`/`hlt`/`brk`/`dcps1..3`; `dmb`/`dsb`/`isb` domain variants; `ic`/`dc`/`tlbi`/`at` system maintenance ops.
@@ -212,10 +212,10 @@ Kyogre assembles and disassembles (with round-trip parity) the privileged and sy
 
 | Command | Summary |
 |---|---|
-| `kyogre build [OPTIONS] <file.asm> -o <out>` | Assemble to flat binary (`--emit bin`, default) or relocatable ELF64 object (`--emit obj`). Supports `--target <canonical>`, `--gpu <canonical>`, `--std <dir>`, `-I <dir>`, `-D NAME[=VAL]`, `--prune` / `--no-prune` (default `--no-prune`), `-g` / `--defogger <file>`, `--map <file>`, `--list <file>`, `--deps <file>`, and `--remap-path OLD=NEW`. |
-| `kyogre disasm [OPTIONS] <file.bin> [-o <out>]` | Disassemble machine code (`disassemble` is also accepted). Defaults to `--format listing`; pass `--format asm` for re-assemblable source output. Supports `--target <canonical>`, `--org <addr>`, and `--bits 16\|32\|64` (x86 targets only; `--bits` is an error on AArch64 targets). |
-| `kyogre expand [OPTIONS] <file.asm> [-o <out>]` | Print expanded native instructions for scoped/portable/frame constructs with source spans (supports `--target`, `--gpu`, `--std`, `-I`, `-D`, `--emit`, `--prune`/`--no-prune`, `--remap-path`). |
-| `kyogre check [OPTIONS] <file.asm>` | Strict verification gate; prints `# check summary: N proven, M violated, K unproven, F findings` and exits nonzero on any violation, unproven contract, or finding (see [assembly-guidance.md](assembly-guidance.md)). |
-| `kyogre advise [OPTIONS] <file.asm>` | Advisory review; reports proven optimization opportunities, `--contracts`, `--intent`, `--explain`, and `--hide RULE` without failing the build (see [assembly-guidance.md](assembly-guidance.md)). |
+| `sapphire build [OPTIONS] <file.asm> -o <out>` | Assemble to flat binary (`--emit bin`, default) or relocatable ELF64 object (`--emit obj`). Supports `--target <canonical>`, `--gpu <canonical>`, `--std <dir>`, `-I <dir>`, `-D NAME[=VAL]`, `--prune` / `--no-prune` (default `--no-prune`), `-g` / `--defogger <file>`, `--map <file>`, `--list <file>`, `--deps <file>`, and `--remap-path OLD=NEW`. |
+| `sapphire disasm [OPTIONS] <file.bin> [-o <out>]` | Disassemble machine code (`disassemble` is also accepted). Defaults to `--format listing`; pass `--format asm` for re-assemblable source output. Supports `--target <canonical>`, `--org <addr>`, and `--bits 16\|32\|64` (x86 targets only; `--bits` is an error on AArch64 targets). |
+| `sapphire expand [OPTIONS] <file.asm> [-o <out>]` | Print expanded native instructions for scoped/portable/frame constructs with source spans (supports `--target`, `--gpu`, `--std`, `-I`, `-D`, `--emit`, `--prune`/`--no-prune`, `--remap-path`). |
+| `sapphire check [OPTIONS] <file.asm>` | Strict verification gate; prints `# check summary: N proven, M violated, K unproven, F findings` and exits nonzero on any violation, unproven contract, or finding (see [assembly-guidance.md](assembly-guidance.md)). |
+| `sapphire advise [OPTIONS] <file.asm>` | Advisory review; reports proven optimization opportunities, `--contracts`, `--intent`, `--explain`, and `--hide RULE` without failing the build (see [assembly-guidance.md](assembly-guidance.md)). |
 
-Instruction semantics and the boot handoff follow the processor and firmware references. The source grammar, defaults, and CLI options above are implemented by the self-hosted Kyogre toolchain (`src/kyogre.asm`, `src/cli.asm`). [Intel architecture manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) · [SeaBIOS disk boot implementation](https://github.com/coreboot/seabios/blob/master/src/boot.c) · [VGA text memory layout](https://os.itec.kit.edu/downloads/01_08_device_drivers.pdf)
+Instruction semantics and the boot handoff follow the processor and firmware references. The source grammar, defaults, and CLI options above are implemented by the self-hosted Sapphire toolchain (`src/sapphire.asm`, `src/cli.asm`). [Intel architecture manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) · [SeaBIOS disk boot implementation](https://github.com/coreboot/seabios/blob/master/src/boot.c) · [VGA text memory layout](https://os.itec.kit.edu/downloads/01_08_device_drivers.pdf)

@@ -16,8 +16,8 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SELF = os.path.join(ROOT, "kyogre")
-SEED = os.path.join(ROOT, "bootstrap", "kyogre")
+SELF = os.path.join(ROOT, "sapphire")
+SEED = os.path.join(ROOT, "bootstrap", "sapphire")
 LLVM_MC = shutil.which("llvm-mc")
 
 

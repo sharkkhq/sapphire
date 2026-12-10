@@ -1,7 +1,7 @@
 # Defogger Performance Capture, Attribution & Export (`defogger-perf`)
 
 Status: **Implemented (Wave 3, Lane D)**
-Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies, 100% contract-verified (`kyogre check --target sysv_x64 --contracts` reports 0 findings and 0 UNPROVEN).
+Pure Sapphire x86-64 assembly — zero libc, zero external runtime dependencies, 100% contract-verified (`sapphire check --target sysv_x64 --contracts` reports 0 findings and 0 UNPROVEN).
 
 ---
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 HOST_ARCH="$(uname -m)"
 QEMU_X64="${QEMU_X64:-$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)}"
 QEMU_A64="${QEMU_A64:-$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)}"
@@ -413,8 +413,8 @@ _start:
                 invoke fail_code
             end
 
-            // 8. Open "tdir/a.txt" O_RDWR, lseek to 2, pwrite64 at offset 6 ("KYOGRE", 6),
-            //    verify lseek(fd, 0, SEEK_CUR) is STILL 2, pread64 at offset 0 (12 bytes) == "hello KYOGRE",
+            // 8. Open "tdir/a.txt" O_RDWR, lseek to 2, pwrite64 at offset 6 ("SAPPHIRE", 6),
+            //    verify lseek(fd, 0, SEEK_CUR) is STILL 2, pread64 at offset 0 (12 bytes) == "hello SAPPHIRE",
             //    verify lseek(fd, 0, SEEK_CUR) is STILL 2, fsync & fdatasync == 0, close fd.
             a0 = sys.AT_FDCWD
             addr.near @a1, s_file_a
@@ -1847,8 +1847,8 @@ s_file_a:       byte "tdir/a.txt", 0
 s_file_b:       byte "tdir/b.txt", 0
 s_name_a:       byte "a.txt", 0
 s_payload:      byte "hello world!", 0
-s_patch:        byte "KYOGRE", 0
-s_patched:      byte "hello KYOGRE", 0
+s_patch:        byte "SAPPHIRE", 0
+s_patched:      byte "hello SAPPHIRE", 0
 s_proc_exe:     byte "/proc/self/exe", 0
 s_pipe_msg:     byte "PIPE1234", 0
 
@@ -1936,7 +1936,7 @@ CHECK_RC=$?
 set -e
 printf '%s\n' "$CHECK_OUT"
 if [ "$CHECK_RC" -ne 0 ]; then
-    echo "FAIL: kyogre check exited with status $CHECK_RC"
+    echo "FAIL: sapphire check exited with status $CHECK_RC"
     exit 1
 fi
 if printf '%s\n' "$CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
@@ -1948,7 +1948,7 @@ if [ "$PROVEN_CNT" -lt 74 ]; then
     echo "FAIL: expected >= 74 PROVEN entries across both targets (got $PROVEN_CNT)"
     exit 1
 fi
-echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
+echo "PASS: sapphire check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
 
 echo "=== 3b. Pin-Safety Check (pin rt @ sysv_x64:r15, aapcs64:x28) on linux_fs.asm & fs.asm ==="
 cat > "$TMP/pin_check.asm" <<'EOF'
@@ -2397,7 +2397,7 @@ FS_CHECK_RC=$?
 set -e
 printf '%s\n' "$FS_CHECK_OUT"
 if [ "$FS_CHECK_RC" -ne 0 ]; then
-    echo "FAIL: kyogre check on test_fs_facade.asm exited with status $FS_CHECK_RC"
+    echo "FAIL: sapphire check on test_fs_facade.asm exited with status $FS_CHECK_RC"
     exit 1
 fi
 if printf '%s\n' "$FS_CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then

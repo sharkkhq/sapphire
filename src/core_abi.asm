@@ -1,4 +1,4 @@
-// Kyogre Assembler Core — Contracts, ABI Register Roles/Constants & PE32+ dll_import
+// Sapphire Assembler Core — Contracts, ABI Register Roles/Constants & PE32+ dll_import
 
 // ============================================================================
 // Parameter Records (>6-arg internal routines) & Pin Record Layout
@@ -216,8 +216,8 @@ parse_contract_reg_num:
 		assert_distinct out_num, out_vec
 
 		frame save abi.lr, align 16
-			arch = mem64[state + kyogre.ST_ARCH]
-			if arch == kyogre.ARCH_AARCH64 then
+			arch = mem64[state + sapphire.ST_ARCH]
+			if arch == sapphire.ARCH_AARCH64 then
 				invoke a64_enc.parse_reg
 				rcls = ok
 				out_num := rnum_in
@@ -330,11 +330,11 @@ parse_contract_reg_list:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .pcrl_err
 			end
-			tok_txt = mem64[r0 + kyogre.TK_TEXT]
+			tok_txt = mem64[r0 + sapphire.TK_TEXT]
 			a0 = tok_txt
 			addr.near @a1, pc_none
 			invoke sys.strcaseeq
@@ -354,11 +354,11 @@ parse_contract_reg_list:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .pcrl_err
 			end
-			tok_txt = mem64[r0 + kyogre.TK_TEXT]
+			tok_txt = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem64[pos_ptr]
 			t0 += 1
 			mem64[pos_ptr] = t0
@@ -391,8 +391,8 @@ parse_contract_reg_list:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_DOT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_DOT then
 				goto .pcrl_phys
 			end
 			t0 = mem64[pos_ptr]
@@ -400,11 +400,11 @@ parse_contract_reg_list:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .pcrl_err
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem64[pos_ptr]
 			t0 += 2
 			mem64[pos_ptr] = t0
@@ -502,8 +502,8 @@ parse_contract_reg_list:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_DOT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_DOT then
 				goto .pcrl_single
 			end
 			t0 = mem64[pos_ptr]
@@ -511,11 +511,11 @@ parse_contract_reg_list:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_DOT_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_DOT_IDENT then
 				goto .pcrl_single
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			a0 += 1
 			invoke parse_contract_reg_num
 			if r0 == 0 then
@@ -583,8 +583,8 @@ parse_contract_reg_list:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_COMMA then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .pcrl_ret
 			end
 			t0 = mem64[pos_ptr]
@@ -635,13 +635,13 @@ parse_contract_decl:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .pcd_bad_name
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.routine_name] = t0
-			t0 = mem64[r0 + kyogre.TK_LINE]
+			t0 = mem64[r0 + sapphire.TK_LINE]
 			mem64[stack + frame.decl_line] = t0
 			t0 = mem64[pos_ptr]
 			t0 += 1
@@ -653,14 +653,14 @@ parse_contract_decl:
 			invoke core.expect_eol
 
 			// Allocate ContractDecl slot in ST_CONTRACTS
-			t1 = mem64[state + kyogre.ST_CONTRACTS]
+			t1 = mem64[state + sapphire.ST_CONTRACTS]
 			if t1 == 0 then
-				movi @a0, 2048 * kyogre.CT_SIZE
+				movi @a0, 2048 * sapphire.CT_SIZE
 				invoke sys.alloc
 				t1 = r0
-				mem64[state + kyogre.ST_CONTRACTS] = t1
+				mem64[state + sapphire.ST_CONTRACTS] = t1
 			end
-			t0 = mem64[state + kyogre.ST_CONTRACT_LEN]
+			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
 			if t0 >=s 2048 then
 				a0 = toks
 				a1 = mem64[args + CDA_NTOKS]
@@ -668,18 +668,18 @@ parse_contract_decl:
 				invoke core.skip_eol
 				goto .pcd_ret
 			end
-			a0 = kyogre.CT_SIZE
+			a0 = sapphire.CT_SIZE
 			ct = t0
 			ct *= a0
 			ct += t1
 			t0 = mem64[args + CDA_MOD]
-			mem64[ct + kyogre.CT_MOD] = t0
+			mem64[ct + sapphire.CT_MOD] = t0
 			t0 = mem64[stack + frame.routine_name]
-			mem64[ct + kyogre.CT_NAME] = t0
+			mem64[ct + sapphire.CT_NAME] = t0
 			t0 = mem64[args + CDA_FILE]
-			mem64[ct + kyogre.CT_FILE] = t0
+			mem64[ct + sapphire.CT_FILE] = t0
 			t0 = mem64[stack + frame.decl_line]
-			mem64[ct + kyogre.CT_LINE] = t0
+			mem64[ct + sapphire.CT_LINE] = t0
 
 			.pcd_lp:
 			t0 = mem64[pos_ptr]
@@ -691,22 +691,22 @@ parse_contract_decl:
 			a1 = t0
 			invoke lexer.tok_ptr
 			cur_tok = r0
-			t1 = mem64[cur_tok + kyogre.TK_KIND]
+			t1 = mem64[cur_tok + sapphire.TK_KIND]
 			if t1 == 0 then
 				goto .pcd_eof
 			end
-			if t1 == kyogre.TOK_NEWLINE then
+			if t1 == sapphire.TOK_NEWLINE then
 				t0 = mem64[pos_ptr]
 				t0 += 1
 				mem64[pos_ptr] = t0
 				goto .pcd_lp
 			end
-			if t1 ~= kyogre.TOK_IDENT then
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .pcd_bad_clause
 			end
 
 			// Check 'end'
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_end
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -718,9 +718,9 @@ parse_contract_decl:
 				a2 = pos_ptr
 				a3 = mem64[args + CDA_FILE]
 				invoke core.expect_eol
-				t0 = mem64[state + kyogre.ST_CONTRACT_LEN]
+				t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
 				t0 += 1
-				mem64[state + kyogre.ST_CONTRACT_LEN] = t0
+				mem64[state + sapphire.ST_CONTRACT_LEN] = t0
 				goto .pcd_ret
 			end
 
@@ -729,7 +729,7 @@ parse_contract_decl:
 			t0 += 1
 			mem64[pos_ptr] = t0
 
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_inputs
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -741,20 +741,20 @@ parse_contract_decl:
 				mem64[stack + frame.crla + CRLA_POS_PTR] = pos_ptr
 				t0 = mem64[args + CDA_FILE]
 				mem64[stack + frame.crla + CRLA_FILE] = t0
-				t0 = mem64[cur_tok + kyogre.TK_LINE]
+				t0 = mem64[cur_tok + sapphire.TK_LINE]
 				mem64[stack + frame.crla + CRLA_LINE] = t0
 				t0 = ct
-				t0 += kyogre.CT_IN_MASK
+				t0 += sapphire.CT_IN_MASK
 				mem64[stack + frame.crla + CRLA_GP_PTR] = t0
 				t0 = ct
-				t0 += kyogre.CT_IN_VEC
+				t0 += sapphire.CT_IN_VEC
 				mem64[stack + frame.crla + CRLA_VEC_PTR] = t0
 				addr_stack @a0, frame.crla
 				invoke parse_contract_reg_list
 				goto .pcd_eol
 			end
 
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_outputs
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -766,20 +766,20 @@ parse_contract_decl:
 				mem64[stack + frame.crla + CRLA_POS_PTR] = pos_ptr
 				t0 = mem64[args + CDA_FILE]
 				mem64[stack + frame.crla + CRLA_FILE] = t0
-				t0 = mem64[cur_tok + kyogre.TK_LINE]
+				t0 = mem64[cur_tok + sapphire.TK_LINE]
 				mem64[stack + frame.crla + CRLA_LINE] = t0
 				t0 = ct
-				t0 += kyogre.CT_OUT_MASK
+				t0 += sapphire.CT_OUT_MASK
 				mem64[stack + frame.crla + CRLA_GP_PTR] = t0
 				t0 = ct
-				t0 += kyogre.CT_OUT_VEC
+				t0 += sapphire.CT_OUT_VEC
 				mem64[stack + frame.crla + CRLA_VEC_PTR] = t0
 				addr_stack @a0, frame.crla
 				invoke parse_contract_reg_list
 				goto .pcd_eol
 			end
 
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_clobbers
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -791,25 +791,25 @@ parse_contract_decl:
 				mem64[stack + frame.crla + CRLA_POS_PTR] = pos_ptr
 				t0 = mem64[args + CDA_FILE]
 				mem64[stack + frame.crla + CRLA_FILE] = t0
-				t0 = mem64[cur_tok + kyogre.TK_LINE]
+				t0 = mem64[cur_tok + sapphire.TK_LINE]
 				mem64[stack + frame.crla + CRLA_LINE] = t0
 				t0 = ct
-				t0 += kyogre.CT_CLOB_MASK
+				t0 += sapphire.CT_CLOB_MASK
 				mem64[stack + frame.crla + CRLA_GP_PTR] = t0
 				t0 = ct
-				t0 += kyogre.CT_CLOB_VEC
+				t0 += sapphire.CT_CLOB_VEC
 				mem64[stack + frame.crla + CRLA_VEC_PTR] = t0
 				addr_stack @a0, frame.crla
 				invoke parse_contract_reg_list
 				if r0 ~= 0 then
-					t0 = mem64[ct + kyogre.CT_FLAGS]
-					t0 |= kyogre.CT_FLG_CLOB_FLAGS
-					mem64[ct + kyogre.CT_FLAGS] = t0
+					t0 = mem64[ct + sapphire.CT_FLAGS]
+					t0 |= sapphire.CT_FLG_CLOB_FLAGS
+					mem64[ct + sapphire.CT_FLAGS] = t0
 				end
 				goto .pcd_eol
 			end
 
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_stack_max
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -824,16 +824,16 @@ parse_contract_decl:
 					a2 = mem64[args + CDA_SCOPE]
 					invoke core.eval_layout_int
 					if a2 ~= 0 then
-						mem64[ct + kyogre.CT_STACK_MAX] = r0
-						t0 = mem64[ct + kyogre.CT_FLAGS]
-						t0 |= kyogre.CT_FLG_HAS_SMAX
-						mem64[ct + kyogre.CT_FLAGS] = t0
+						mem64[ct + sapphire.CT_STACK_MAX] = r0
+						t0 = mem64[ct + sapphire.CT_FLAGS]
+						t0 |= sapphire.CT_FLG_HAS_SMAX
+						mem64[ct + sapphire.CT_FLAGS] = t0
 					end
 				end
 				goto .pcd_eol
 			end
 
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_stack_net
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -848,63 +848,63 @@ parse_contract_decl:
 					a2 = mem64[args + CDA_SCOPE]
 					invoke core.eval_layout_int
 					if a2 ~= 0 then
-						mem64[ct + kyogre.CT_STACK_NET] = r0
-						t0 = mem64[ct + kyogre.CT_FLAGS]
-						t0 |= kyogre.CT_FLG_HAS_SNET
-						mem64[ct + kyogre.CT_FLAGS] = t0
+						mem64[ct + sapphire.CT_STACK_NET] = r0
+						t0 = mem64[ct + sapphire.CT_FLAGS]
+						t0 |= sapphire.CT_FLG_HAS_SNET
+						mem64[ct + sapphire.CT_FLAGS] = t0
 					end
 				end
 				goto .pcd_eol
 			end
 
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_noreturn
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t0 = mem64[ct + kyogre.CT_FLAGS]
-				t0 |= kyogre.CT_FLG_NORETURN
-				mem64[ct + kyogre.CT_FLAGS] = t0
+				t0 = mem64[ct + sapphire.CT_FLAGS]
+				t0 |= sapphire.CT_FLG_NORETURN
+				mem64[ct + sapphire.CT_FLAGS] = t0
 				goto .pcd_eol
 			end
 
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_callback
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t0 = mem64[ct + kyogre.CT_FLAGS]
+				t0 = mem64[ct + sapphire.CT_FLAGS]
 				t1 = t0
-				t1 &= kyogre.CT_FLG_RAW_ENTRY
+				t1 &= sapphire.CT_FLG_RAW_ENTRY
 				if t1 ~= 0 then
 					goto .pcd_bad_clause
 				end
-				t0 |= kyogre.CT_FLG_CALLBACK
-				mem64[ct + kyogre.CT_FLAGS] = t0
+				t0 |= sapphire.CT_FLG_CALLBACK
+				mem64[ct + sapphire.CT_FLAGS] = t0
 				goto .pcd_eol
 			end
 
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_naked
 			invoke sys.strcaseeq
 			if r0 == 0 then
-				a0 = mem64[cur_tok + kyogre.TK_TEXT]
+				a0 = mem64[cur_tok + sapphire.TK_TEXT]
 				addr.near @a1, .pc_raw_entry
 				invoke sys.strcaseeq
 			end
 			if r0 ~= 0 then
-				t0 = mem64[ct + kyogre.CT_FLAGS]
+				t0 = mem64[ct + sapphire.CT_FLAGS]
 				t1 = t0
-				t1 &= kyogre.CT_FLG_CALLBACK
+				t1 &= sapphire.CT_FLG_CALLBACK
 				if t1 ~= 0 then
 					goto .pcd_bad_clause
 				end
-				t0 |= kyogre.CT_FLG_RAW_ENTRY
-				mem64[ct + kyogre.CT_FLAGS] = t0
+				t0 |= sapphire.CT_FLG_RAW_ENTRY
+				mem64[ct + sapphire.CT_FLAGS] = t0
 				goto .pcd_eol
 			end
 
 			.pcd_bad_clause:
 			a0 = mem64[args + CDA_FILE]
-			a1 = mem64[cur_tok + kyogre.TK_LINE]
+			a1 = mem64[cur_tok + sapphire.TK_LINE]
 			addr.near @a2, .m_pc_clause
 			invoke sys.diag_err
 			a0 = toks
@@ -975,7 +975,7 @@ abi_lookup_const:
 
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			member = a0
-			cur_abi = mem64[state + kyogre.ST_ABI]
+			cur_abi = mem64[state + sapphire.ST_ABI]
 			if cur_abi == 0 then
 				r0 = 0
 				r1 = 0
@@ -986,7 +986,7 @@ abi_lookup_const:
 			addr.near @a1, .ac_shadow
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					r0 = 32
 				else
 					r0 = 0
@@ -1017,10 +1017,10 @@ abi_lookup_const:
 			addr.near @a1, .ac_longsz
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					r0 = 4
 				else
-					if cur_abi == kyogre.ABI_WIN64_A64 then
+					if cur_abi == sapphire.ABI_WIN64_A64 then
 						r0 = 4
 					else
 						r0 = 8
@@ -1034,13 +1034,13 @@ abi_lookup_const:
 			addr.near @a1, .ac_intargs
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					r0 = 4
 				else
-					if cur_abi == kyogre.ABI_SYSV_X64 then
+					if cur_abi == sapphire.ABI_SYSV_X64 then
 						r0 = 6
 					else
-						if cur_abi == kyogre.ABI_DARWIN_X64 then
+						if cur_abi == sapphire.ABI_DARWIN_X64 then
 							r0 = 6
 						else
 							r0 = 8
@@ -1055,7 +1055,7 @@ abi_lookup_const:
 			addr.near @a1, .ac_fpargs
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					r0 = 4
 				else
 					r0 = 8
@@ -1068,13 +1068,13 @@ abi_lookup_const:
 			addr.near @a1, .ac_redzone
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					r0 = 128
 				else
-					if cur_abi == kyogre.ABI_DARWIN_X64 then
+					if cur_abi == sapphire.ABI_DARWIN_X64 then
 						r0 = 128
 					else
-						if cur_abi == kyogre.ABI_DARWIN_A64 then
+						if cur_abi == sapphire.ABI_DARWIN_A64 then
 							r0 = 128
 						else
 							r0 = 0
@@ -1089,10 +1089,10 @@ abi_lookup_const:
 			addr.near @a1, .ac_iswin
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					r0 = 1
 				else
-					if cur_abi == kyogre.ABI_WIN64_A64 then
+					if cur_abi == sapphire.ABI_WIN64_A64 then
 						r0 = 1
 					else
 						r0 = 0
@@ -1106,10 +1106,10 @@ abi_lookup_const:
 			addr.near @a1, .ac_islp64
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					r0 = 0
 				else
-					if cur_abi == kyogre.ABI_WIN64_A64 then
+					if cur_abi == sapphire.ABI_WIN64_A64 then
 						r0 = 0
 					else
 						r0 = 1
@@ -1154,7 +1154,7 @@ gpu_lookup_const:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			member = a0
-			cur_gpu = mem64[state + kyogre.ST_GPU]
+			cur_gpu = mem64[state + sapphire.ST_GPU]
 			if cur_gpu == 0 then
 				goto .glc_no
 			end
@@ -1186,10 +1186,10 @@ gpu_lookup_const:
 				goto .glc_ret
 			end
 			if t0 == 7 then
-				if cur_gpu == kyogre.GPU_AMD_RDNA2 then
+				if cur_gpu == sapphire.GPU_AMD_RDNA2 then
 					r0 = 1
 				else
-					if cur_gpu == kyogre.GPU_AMD_RDNA3 then
+					if cur_gpu == sapphire.GPU_AMD_RDNA3 then
 						r0 = 1
 					else
 						r0 = 0
@@ -1199,7 +1199,7 @@ gpu_lookup_const:
 				goto .glc_ret
 			end
 			if t0 == 8 then
-				if cur_gpu == kyogre.GPU_ADRENO_A7XX then
+				if cur_gpu == sapphire.GPU_ADRENO_A7XX then
 					r0 = 1
 				else
 					r0 = 0
@@ -1208,7 +1208,7 @@ gpu_lookup_const:
 				goto .glc_ret
 			end
 			if t0 == 9 then
-				if cur_gpu == kyogre.GPU_SPIRV10 then
+				if cur_gpu == sapphire.GPU_SPIRV10 then
 					r0 = 1
 				else
 					r0 = 0
@@ -1217,7 +1217,7 @@ gpu_lookup_const:
 				goto .glc_ret
 			end
 			if t0 == 11 then
-				if cur_gpu == kyogre.GPU_APPLE_MSL then
+				if cur_gpu == sapphire.GPU_APPLE_MSL then
 					r0 = 1
 				else
 					r0 = 0
@@ -1276,11 +1276,11 @@ abi_resolve_role_for:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, s_saved @ abi.s0
 		frame save abi.lr, abi.s0, align 16
-			s_saved = mem64[state + kyogre.ST_ABI]
-			mem64[state + kyogre.ST_ABI] = a0
+			s_saved = mem64[state + sapphire.ST_ABI]
+			mem64[state + sapphire.ST_ABI] = a0
 			a0 = a1
 			invoke abi_resolve_role
-			mem64[state + kyogre.ST_ABI] = s_saved
+			mem64[state + sapphire.ST_ABI] = s_saved
 		end
 		ret
 	end
@@ -1308,7 +1308,7 @@ abi_resolve_role:
 
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			role = a0
-			cur_abi = mem64[state + kyogre.ST_ABI]
+			cur_abi = mem64[state + sapphire.ST_ABI]
 			if cur_abi == 0 then
 				goto .arr_err
 			end
@@ -1320,17 +1320,17 @@ abi_resolve_role:
 			if kind ~= 0 then
 				kind = 3
 				flgs = 1
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					val1 = 0x0F07
 					val2 = 0x003F
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					val1 = 0x0FC7
 					val2 = 0xFFFF
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					val1 = 0x0FC7
 					val2 = 0xFFFF
 					goto .arr_ret
@@ -1347,15 +1347,15 @@ abi_resolve_role:
 				kind = 3
 				val2 = 0
 				flgs = 1
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					val1 = 0x0F07
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					val1 = 0x0FC7
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					val1 = 0x0FC7
 					goto .arr_ret
 				end
@@ -1370,15 +1370,15 @@ abi_resolve_role:
 				kind = 3
 				val2 = 0
 				flgs = 0
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					val1 = 0xF0E8
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					val1 = 0xF028
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					val1 = 0xF028
 					goto .arr_ret
 				end
@@ -1393,15 +1393,15 @@ abi_resolve_role:
 				kind = 3
 				val1 = 0
 				flgs = 0
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					val2 = 0xFFC0
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					val2 = 0
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					val2 = 0
 					goto .arr_ret
 				end
@@ -1416,19 +1416,19 @@ abi_resolve_role:
 				kind = 3
 				val2 = 0
 				flgs = 0
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					val1 = 0x0803
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					val1 = 0x0803
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					val1 = 0x0803
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_DARWIN_A64 then
+				if cur_abi == sapphire.ABI_DARWIN_A64 then
 					movi @val1, 1 << 16
 					goto .arr_ret
 				end
@@ -1440,13 +1440,13 @@ abi_resolve_role:
 			addr.near @val1, .ar_lr
 			invoke sys.strcaseeq
 			if kind ~= 0 then
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					goto .arr_lr_noop
 				end
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					goto .arr_lr_noop
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					goto .arr_lr_noop
 				end
 				kind = 1
@@ -1485,7 +1485,7 @@ abi_resolve_role:
 				if chr:32 ~= 0 then
 					goto .arr_err
 				end
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					if idx >=u 4 then
 						goto .arr_err
 					end
@@ -1496,10 +1496,10 @@ abi_resolve_role:
 					flgs = 0
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					goto .arr_arg_sysv
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					goto .arr_arg_sysv
 				end
 				kind = 1
@@ -1540,7 +1540,7 @@ abi_resolve_role:
 				if chr:32 ~= 0 then
 					goto .arr_err
 				end
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					if idx ~= 0 then
 						goto .arr_err
 					end
@@ -1550,10 +1550,10 @@ abi_resolve_role:
 					flgs = 0
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					goto .arr_ret_sysv
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					goto .arr_ret_sysv
 				end
 				kind = 1
@@ -1597,7 +1597,7 @@ abi_resolve_role:
 					if chr:32 ~= 0 then
 						goto .arr_err
 					end
-					if cur_abi == kyogre.ABI_WIN64_X64 then
+					if cur_abi == sapphire.ABI_WIN64_X64 then
 						if idx >=u 4 then
 							goto .arr_err
 						end
@@ -1628,7 +1628,7 @@ abi_resolve_role:
 					if chr:32 ~= 0 then
 						goto .arr_err
 					end
-					if cur_abi == kyogre.ABI_WIN64_X64 then
+					if cur_abi == sapphire.ABI_WIN64_X64 then
 						if idx ~= 0 then
 							goto .arr_err
 						end
@@ -1649,7 +1649,7 @@ abi_resolve_role:
 					if chr:32 ~= 0 then
 						goto .arr_err
 					end
-					if cur_abi == kyogre.ABI_WIN64_X64 then
+					if cur_abi == sapphire.ABI_WIN64_X64 then
 						val1 = idx
 						val1 += 6
 						kind = 2
@@ -1657,10 +1657,10 @@ abi_resolve_role:
 						flgs = 0
 						goto .arr_ret
 					end
-					if cur_abi == kyogre.ABI_SYSV_X64 then
+					if cur_abi == sapphire.ABI_SYSV_X64 then
 						goto .arr_err
 					end
-					if cur_abi == kyogre.ABI_DARWIN_X64 then
+					if cur_abi == sapphire.ABI_DARWIN_X64 then
 						goto .arr_err
 					end
 					if idx >=u 8 then
@@ -1687,7 +1687,7 @@ abi_resolve_role:
 				if chr:32 ~= 0 then
 					goto .arr_err
 				end
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					if idx >=u 8 then
 						goto .arr_err
 					end
@@ -1698,10 +1698,10 @@ abi_resolve_role:
 					flgs = 0
 					goto .arr_ret
 				end
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					goto .arr_s_sysv
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					goto .arr_s_sysv
 				end
 				val1 = idx
@@ -1733,13 +1733,13 @@ abi_resolve_role:
 				if chr:32 ~= 0 then
 					goto .arr_err
 				end
-				if cur_abi == kyogre.ABI_SYSV_X64 then
+				if cur_abi == sapphire.ABI_SYSV_X64 then
 					goto .arr_t_x64
 				end
-				if cur_abi == kyogre.ABI_WIN64_X64 then
+				if cur_abi == sapphire.ABI_WIN64_X64 then
 					goto .arr_t_x64
 				end
-				if cur_abi == kyogre.ABI_DARWIN_X64 then
+				if cur_abi == sapphire.ABI_DARWIN_X64 then
 					goto .arr_t_x64
 				end
 				val1 = idx
@@ -1814,11 +1814,11 @@ parse_dll_import:
 			a0 = mem64[args + DIA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .pdi_err_hdr
 			end
-			prefix = mem64[r0 + kyogre.TK_TEXT]
+			prefix = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem64[cur]
 			t0 += 1
 			mem64[cur] = t0
@@ -1829,8 +1829,8 @@ parse_dll_import:
 			a0 = mem64[args + DIA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_COMMA then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .pdi_err_hdr
 			end
 			t0 = mem64[cur]
@@ -1843,11 +1843,11 @@ parse_dll_import:
 			a0 = mem64[args + DIA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_STRING then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_STRING then
 				goto .pdi_err_hdr
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.dll_name] = t0
 			t0 = mem64[cur]
 			t0 += 1
@@ -1874,20 +1874,20 @@ parse_dll_import:
 			a1 = t0
 			invoke lexer.tok_ptr
 			mem64[stack + frame.cur_tok] = r0
-			t1 = mem64[r0 + kyogre.TK_KIND]
+			t1 = mem64[r0 + sapphire.TK_KIND]
 			if t1 == 0 then
 				goto .pdi_err_eof
 			end
-			if t1 == kyogre.TOK_NEWLINE then
+			if t1 == sapphire.TOK_NEWLINE then
 				t0 = mem64[cur]
 				t0 += 1
 				mem64[cur] = t0
 				goto .pdi_lp
 			end
-			if t1 ~= kyogre.TOK_IDENT then
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .pdi_err_item
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.fn_txt] = t0
 			a0 = t0
 			addr.near @a1, .pdi_s_end
@@ -2129,7 +2129,7 @@ parse_dll_import:
 			.pdi_err_item:
 			a0 = mem64[args + DIA_FILE]
 			t0 = mem64[stack + frame.cur_tok]
-			a1 = mem64[t0 + kyogre.TK_LINE]
+			a1 = mem64[t0 + sapphire.TK_LINE]
 			addr.near @a2, .m_pdi_item
 			invoke sys.diag_err
 			a0 = mem64[args + DIA_TOKS]
@@ -2218,13 +2218,13 @@ abi_phys_reg_name:
 		let rnum @ abi.arg1
 		let tbl @ abi.arg2
 		let res @ abi.ret0
-		if cur_abi == kyogre.ABI_SYSV_X64 then
+		if cur_abi == sapphire.ABI_SYSV_X64 then
 			goto .aprn_x64
 		end
-		if cur_abi == kyogre.ABI_WIN64_X64 then
+		if cur_abi == sapphire.ABI_WIN64_X64 then
 			goto .aprn_x64
 		end
-		if cur_abi == kyogre.ABI_DARWIN_X64 then
+		if cur_abi == sapphire.ABI_DARWIN_X64 then
 			goto .aprn_x64
 		end
 		if rnum >=s 0 then
@@ -2349,8 +2349,8 @@ pin_find:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			name = a0
-			pins = mem64[state + kyogre.ST_PINS]
-			plen = mem64[state + kyogre.ST_PIN_LEN]
+			pins = mem64[state + sapphire.ST_PINS]
+			plen = mem64[state + sapphire.ST_PIN_LEN]
 			if pins == 0 then
 				r0 = 0
 				goto .pf_ret
@@ -2403,8 +2403,8 @@ pin_find_by_reg:
 			res = 0
 			ret
 		end
-		pins = mem64[state + kyogre.ST_PINS]
-		plen = mem64[state + kyogre.ST_PIN_LEN]
+		pins = mem64[state + sapphire.ST_PINS]
+		plen = mem64[state + sapphire.ST_PIN_LEN]
 		if pins == 0 then
 			res = 0
 			ret
@@ -2440,7 +2440,7 @@ pin_active_reg:
 			res = -1
 			ret
 		end
-		cur_abi = mem64[state + kyogre.ST_ABI]
+		cur_abi = mem64[state + sapphire.ST_ABI]
 		if cur_abi <s 1 then
 			res = -1
 			ret
@@ -2485,7 +2485,7 @@ err_pin_unmapped:
 			addr.near @a2, .epu_2
 			invoke pin_buf_app
 			pname = r0
-			a0 = mem64[state + kyogre.ST_ABI]
+			a0 = mem64[state + sapphire.ST_ABI]
 			invoke abi_canon_name
 			a2 = r0
 			a0 = pname
@@ -2518,7 +2518,7 @@ err_pin_unmapped_for:
 			line = a1
 			pname = a2
 			target_abi = a3
-			t0 = mem64[state + kyogre.ST_ABI]
+			t0 = mem64[state + sapphire.ST_ABI]
 			if target_abi == t0 then
 				invoke err_pin_unmapped
 			else
@@ -2584,7 +2584,7 @@ err_pin_reserved:
 			addr.near @a2, .epr_1
 			invoke pin_buf_app
 			mem64[stack + frame.cur_p] = r0
-			a0 = mem64[state + kyogre.ST_ABI]
+			a0 = mem64[state + sapphire.ST_ABI]
 			a1 = rnum
 			invoke abi_phys_reg_name
 			a2 = r0
@@ -2620,7 +2620,7 @@ err_pin_reserved:
 			addr.near @a2, .epr_3
 			invoke pin_buf_app
 			mem64[stack + frame.cur_p] = r0
-			a0 = mem64[state + kyogre.ST_ABI]
+			a0 = mem64[state + sapphire.ST_ABI]
 			invoke abi_canon_name
 			a2 = r0
 			a0 = mem64[stack + frame.cur_p]
@@ -2645,10 +2645,10 @@ err_pin_reserved_for:
 	do
 		let a5 @ abi.arg5, s_saved @ abi.s0
 		frame save abi.lr, abi.s0, align 16
-			s_saved = mem64[state + kyogre.ST_ABI]
-			mem64[state + kyogre.ST_ABI] = a5
+			s_saved = mem64[state + sapphire.ST_ABI]
+			mem64[state + sapphire.ST_ABI] = a5
 			invoke err_pin_reserved
-			mem64[state + kyogre.ST_ABI] = s_saved
+			mem64[state + sapphire.ST_ABI] = s_saved
 		end
 		ret
 	end
@@ -2718,7 +2718,7 @@ parse_pin_decl:
 			mem64[stack + frame.kw_line] = a4
 
 			// Reject inside a region block
-			t0 = mem64[state + kyogre.ST_ACT_REG]
+			t0 = mem64[state + sapphire.ST_ACT_REG]
 			if t0 >=s 0 then
 				goto .ppd_err_reg
 			end
@@ -2731,12 +2731,12 @@ parse_pin_decl:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .ppd_err_name_miss
 			end
-			pname = mem64[r0 + kyogre.TK_TEXT]
-			t1 = mem64[r0 + kyogre.TK_LINE]
+			pname = mem64[r0 + sapphire.TK_TEXT]
+			t1 = mem64[r0 + sapphire.TK_LINE]
 			mem64[stack + frame.pline] = t1
 			t0 = mem64[pos_ptr]
 			t0 += 1
@@ -2786,8 +2786,8 @@ parse_pin_decl:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_AT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_AT then
 				goto .ppd_err_at
 			end
 			t0 = mem64[pos_ptr]
@@ -2813,13 +2813,13 @@ parse_pin_decl:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .ppd_err_expect_pair
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.prof_s] = t0
-			t1 = mem64[r0 + kyogre.TK_LINE]
+			t1 = mem64[r0 + sapphire.TK_LINE]
 			mem64[stack + frame.prof_line] = t1
 			t0 = mem64[pos_ptr]
 			t0 += 1
@@ -2827,7 +2827,7 @@ parse_pin_decl:
 
 			// Lookup concrete ABI profile (1..6)
 			a0 = mem64[stack + frame.prof_s]
-			invoke kyogre.lookup_abi_tag
+			invoke sapphire.lookup_abi_tag
 			if r0 <s 1 then
 				goto .ppd_err_prof
 			end
@@ -2853,8 +2853,8 @@ parse_pin_decl:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_COLON then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COLON then
 				goto .ppd_err_colon
 			end
 			t0 = mem64[pos_ptr]
@@ -2869,13 +2869,13 @@ parse_pin_decl:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .ppd_err_reg_miss
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.reg_s] = t0
-			t1 = mem64[r0 + kyogre.TK_LINE]
+			t1 = mem64[r0 + sapphire.TK_LINE]
 			mem64[stack + frame.prof_line] = t1
 			t0 = mem64[pos_ptr]
 			t0 += 1
@@ -2883,13 +2883,13 @@ parse_pin_decl:
 
 			// Parse 64-bit GP reg for profile's architecture and check callee_saved_gp mask
 			t0 = mem64[stack + frame.prof]
-			if t0 == kyogre.ABI_SYSV_X64 then
+			if t0 == sapphire.ABI_SYSV_X64 then
 				goto .ppd_reg_x64
 			end
-			if t0 == kyogre.ABI_WIN64_X64 then
+			if t0 == sapphire.ABI_WIN64_X64 then
 				goto .ppd_reg_x64
 			end
-			if t0 == kyogre.ABI_DARWIN_X64 then
+			if t0 == sapphire.ABI_DARWIN_X64 then
 				goto .ppd_reg_x64
 			end
 			// AArch64: x19..x28 (mask 0x1FF80000)
@@ -2913,7 +2913,7 @@ parse_pin_decl:
 			end
 			a3 = r1
 			t0 = mem64[stack + frame.prof]
-			if t0 == kyogre.ABI_WIN64_X64 then
+			if t0 == sapphire.ABI_WIN64_X64 then
 				t1 = 0xF0E8
 			else
 				t1 = 0xF028
@@ -2960,8 +2960,8 @@ parse_pin_decl:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_COMMA then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .ppd_commit
 			end
 			t0 = mem64[pos_ptr]
@@ -2976,14 +2976,14 @@ parse_pin_decl:
 			a3 = file
 			invoke core.expect_eol
 
-			t0 = mem64[state + kyogre.ST_PINS]
+			t0 = mem64[state + sapphire.ST_PINS]
 			if t0 == 0 then
 				a0 = MAX_PINS * PIN_SIZE
 				invoke sys.alloc
 				t0 = r0
-				mem64[state + kyogre.ST_PINS] = t0
+				mem64[state + sapphire.ST_PINS] = t0
 			end
-			t1 = mem64[state + kyogre.ST_PIN_LEN]
+			t1 = mem64[state + sapphire.ST_PIN_LEN]
 			if t1 >=s MAX_PINS then
 				goto .ppd_ret
 			end
@@ -3006,7 +3006,7 @@ parse_pin_decl:
 			a1 = mem64[stack + frame.pline]
 			mem64[a0 + PIN_LINE] = a1
 			t1 += 1
-			mem64[state + kyogre.ST_PIN_LEN] = t1
+			mem64[state + sapphire.ST_PIN_LEN] = t1
 			goto .ppd_ret
 
 			.ppd_err_reg:

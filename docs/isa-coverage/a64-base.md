@@ -8,17 +8,17 @@ Sources audited: `src/a64_enc.asm`, `src/a64_dis.asm`.
 
 ## Tier / Extension Gating Policy
 
-Kyogre's `requires=` CPU-feature tracking (`src/kyogre.asm`) currently defines only `CPU_FEAT_ASIMD` for AArch64 (and x86 SIMD tiers). Accordingly, all ARMv8.0 base forms (including unprivileged `ldtr*`/`sttr*` and `prfum`) plus **BFC (v8.2)**, **CRC32/CRC32C (v8.0/v8.1)**, **LSE Atomics (v8.1)**, **LDAPR* (v8.3)**, **Pointer Authentication (v8.3)**, **BTI / SB / CSDB / ESB / PSB / TSB / DGH**, **FlagM / FlagM2**, and **WFxT** are accepted unconditionally by the AArch64 encoder and disassembler.
+Sapphire's `requires=` CPU-feature tracking (`src/sapphire.asm`) currently defines only `CPU_FEAT_ASIMD` for AArch64 (and x86 SIMD tiers). Accordingly, all ARMv8.0 base forms (including unprivileged `ldtr*`/`sttr*` and `prfum`) plus **BFC (v8.2)**, **CRC32/CRC32C (v8.0/v8.1)**, **LSE Atomics (v8.1)**, **LDAPR* (v8.3)**, **Pointer Authentication (v8.3)**, **BTI / SB / CSDB / ESB / PSB / TSB / DGH**, **FlagM / FlagM2**, and **WFxT** are accepted unconditionally by the AArch64 encoder and disassembler.
 
 ## Disassembly Normalization Contract
 
 Phase 1 and Phase 4 enforce **0 text diffs** against `aarch64-linux-gnu-objdump` (any remaining difference is a hard test failure). The explicit normalization (`normalize_dis` in `tools/isa_audit/a64_base.py`) normalizes ONLY syntactic formatting:
 - Case folding and whitespace collapsing (spaces around commas and brackets).
-- Optional `#` prefix before numeric immediates (Kyogre's canonical syntax omits `#`).
+- Optional `#` prefix before numeric immediates (Sapphire's canonical syntax omits `#`).
 - Hexadecimal vs signed decimal numeric literals (`0x2a` ≡ `#42`).
 - Condition-code synonyms (`hs` ≡ `cs`, `lo` ≡ `cc`).
 
-No semantic or alias relaxation is applied: Kyogre's disassembler emits the Arm ARM preferred aliases (`cmp`, `cmn`, `tst`, `neg`, `negs`, `ngc`, `ngcs`, `mov`, `mvn`, `lsl`, `lsr`, `asr`, `ror`, `cset`, `csetm`, `cinc`, `cinv`, `cneg`, `mul`, `mneg`, `smull`, `umull`, `smnegl`, `umnegl`, `sxt*`, `uxt*`, `sbfx`, `ubfx`, `sbfiz`, `ubfiz`, `bfi`, `bfxil`, `bfc`, `st<op>`, `ssbb`, `pssbb`, `prfm` named ops, pre-index `[Xn, 0]!`, `add/sub imm12, lsl 12`, SP extended-register `lsl`/omitted `uxtx`/`uxtw`, and `orr Rd, zr, #imm` vs `mov` respecting `MoveWidePreferred` and `Rd == sp`).
+No semantic or alias relaxation is applied: Sapphire's disassembler emits the Arm ARM preferred aliases (`cmp`, `cmn`, `tst`, `neg`, `negs`, `ngc`, `ngcs`, `mov`, `mvn`, `lsl`, `lsr`, `asr`, `ror`, `cset`, `csetm`, `cinc`, `cinv`, `cneg`, `mul`, `mneg`, `smull`, `umull`, `smnegl`, `umnegl`, `sxt*`, `uxt*`, `sbfx`, `ubfx`, `sbfiz`, `ubfiz`, `bfi`, `bfxil`, `bfc`, `st<op>`, `ssbb`, `pssbb`, `prfm` named ops, pre-index `[Xn, 0]!`, `add/sub imm12, lsl 12`, SP extended-register `lsl`/omitted `uxtx`/`uxtw`, and `orr Rd, zr, #imm` vs `mov` respecting `MoveWidePreferred` and `Rd == sp`).
 
 ## Summary Counts
 
@@ -97,14 +97,14 @@ No semantic or alias relaxation is applied: Kyogre's disassembler emits the Arm 
 
 ## Oracle Disagreements Adjudicated
 
-1. **Constrained Unpredictable register overlaps** (`ldr/str/ldraa/ldrab` writeback `Rt==Rn`, `ldp/ldpsw/ldnp/ldxp` `Rt==Rt2`, `ldp/stp/ldpsw` writeback `Rt/Rt2==Rn`, `stxr/stlxr/stxp/stlxp` status overlap): rejected by Kyogre's encoder (matching `llvm-mc` on `ldp`/`ldpsw`/`ldxp`, and consistent on `ldnp Rt==Rt2`) and load-pair overlaps rejected by Kyogre's disassembler (matching `aarch64-linux-gnu-objdump`).
-2. **Non-RES1 ignored bitfields** (`smulh`/`umulh` `Ra != 31`, `ldxr`/`stxr`/`ldxp`/`cas*`/`casp*` ignored `Rs`/`Rt2 != 31`): `llvm-mc --disassemble` warns `potentially undefined instruction encoding`; Kyogre's disassembler emits `dword 0x...` rather than decoding non-canonical RES1 bits.
+1. **Constrained Unpredictable register overlaps** (`ldr/str/ldraa/ldrab` writeback `Rt==Rn`, `ldp/ldpsw/ldnp/ldxp` `Rt==Rt2`, `ldp/stp/ldpsw` writeback `Rt/Rt2==Rn`, `stxr/stlxr/stxp/stlxp` status overlap): rejected by Sapphire's encoder (matching `llvm-mc` on `ldp`/`ldpsw`/`ldxp`, and consistent on `ldnp Rt==Rt2`) and load-pair overlaps rejected by Sapphire's disassembler (matching `aarch64-linux-gnu-objdump`).
+2. **Non-RES1 ignored bitfields** (`smulh`/`umulh` `Ra != 31`, `ldxr`/`stxr`/`ldxp`/`cas*`/`casp*` ignored `Rs`/`Rt2 != 31`): `llvm-mc --disassemble` warns `potentially undefined instruction encoding`; Sapphire's disassembler emits `dword 0x...` rather than decoding non-canonical RES1 bits.
 3. **Unaligned / negative single-register `ldr`/`str`/`prfm` offsets in `-256..255`**: auto-selects `ldur`/`stur`/`prfum` (matching both oracles).
-4. **Non-canonical 32-bit logical immediates** (`immr >= esize`): both Kyogre and GNU objdump decode identically; re-assembly emits canonical `immr % esize`.
-5. **ARMv8.9 `FEAT_RPRFM` (`rprfm`) & ARMv8.4+ `tlbi` range aliases**: Kyogre decodes them using their ARMv8.0 base forms (`prfm #imm, [Xn, Rm]` and `sys #op1, cN, cM, #op2, Xt`), which round-trip byte-identically.
-6. **64-bit `adds`/`subs`/`cmp`/`cmn` extended register with `Wm, uxtx|sxtx|lsl`**: per Arm ARM (C6.2.7/C6.2.354), 64-bit `UXTX`/`SXTX`/`LSL` require `Xm`, not `Wm`. `llvm-mc` laxly accepts `Wm` on flag-setting forms (while itself rejecting `add`/`sub` with `Wm, uxtx|sxtx|lsl`); Kyogre enforces the Arm ARM rule consistently across `add`/`sub`/`adds`/`subs`/`cmp`/`cmn`.
-7. **`mov wD/wsp, #imm` out-of-32-bit immediate (`> 0xffffffff` or `< -0x80000000`)**: deliberate Kyogre strictness rejecting silent 32-bit truncation (`llvm-mc` truncates `0x100000000` to `0` and both oracles truncate `-0x80000001` to `0x7fffffff`).
-8. **`sxtb`/`sxth`/`sxtw xD, xN`**: per Arm ARM (C6.2.357–359), source register must be `Wn`, not `Xn`. GNU `as` and Kyogre reject `xN`; `llvm-mc` laxly rewrites `xN` to `wN`.
+4. **Non-canonical 32-bit logical immediates** (`immr >= esize`): both Sapphire and GNU objdump decode identically; re-assembly emits canonical `immr % esize`.
+5. **ARMv8.9 `FEAT_RPRFM` (`rprfm`) & ARMv8.4+ `tlbi` range aliases**: Sapphire decodes them using their ARMv8.0 base forms (`prfm #imm, [Xn, Rm]` and `sys #op1, cN, cM, #op2, Xt`), which round-trip byte-identically.
+6. **64-bit `adds`/`subs`/`cmp`/`cmn` extended register with `Wm, uxtx|sxtx|lsl`**: per Arm ARM (C6.2.7/C6.2.354), 64-bit `UXTX`/`SXTX`/`LSL` require `Xm`, not `Wm`. `llvm-mc` laxly accepts `Wm` on flag-setting forms (while itself rejecting `add`/`sub` with `Wm, uxtx|sxtx|lsl`); Sapphire enforces the Arm ARM rule consistently across `add`/`sub`/`adds`/`subs`/`cmp`/`cmn`.
+7. **`mov wD/wsp, #imm` out-of-32-bit immediate (`> 0xffffffff` or `< -0x80000000`)**: deliberate Sapphire strictness rejecting silent 32-bit truncation (`llvm-mc` truncates `0x100000000` to `0` and both oracles truncate `-0x80000001` to `0x7fffffff`).
+8. **`sxtb`/`sxth`/`sxtw xD, xN`**: per Arm ARM (C6.2.357–359), source register must be `Wn`, not `Xn`. GNU `as` and Sapphire reject `xN`; `llvm-mc` laxly rewrites `xN` to `wN`.
 9. **`mrs`/`msr s1_*`**: per Arm ARM (C6.2.209/C6.2.211), ARMv8.0 `MRS`/`MSR` system registers use `op0 ∈ {2, 3}` (bit 20 = 1); `op0 = 1` (`bit 20 = 0`) is `SYS`/`SYSL` space.
 10. **`dsb #16`**: ARMv8.7 `FEAT_XS` (`dsb oshnxs`) is a deferred optional extension outside ARMv8.0 `dsb #imm4 (0..15)`.
 

@@ -1,4 +1,4 @@
-// tests/hydro/fixtures/interop_harness.asm — Pure Kyogre ELF64 harness importing Hydro-generated .asm
+// tests/hydro/fixtures/interop_harness.asm — Pure Sapphire ELF64 harness importing Hydro-generated .asm
 // Demonstrates 0-byte-on-import explicit region layout + strict contract verification on aapcs64 & sysv_x64.
 
 if_arch aarch64

@@ -26,8 +26,8 @@ import "defogger/diff/gpu_diff.asm" as gdiff
 import "defogger/diff/gpu_bufdiff.asm" as gbd
 import "defogger/replay/gpu/schema.asm" as rsch
 import "defogger/replay/gpu/plan.asm" as gplan
-import "defogger/replay/gpu/extract.asm" as gext
-import "defogger/replay/gpu/exec.asm" as gexec
+import "defogger/replay/gpu/extract.asm" as __PROT___PROT_EXET_U____
+import "defogger/replay/gpu/exec.asm" as __PROT___PROT_EXEEC_U____
 
 // Caller-owned runtime context for GPU replay/diff commands (160 bytes)
 struct GpuRepCliCtx
@@ -654,7 +654,7 @@ _gr_cmd_plan:
     mov rcx, r9
     mov r8, rsp                 // GpuDispatchInfo[32]
     mov r9d, 32
-    call gext.scan_dispatches
+    call __PROT___PROT_EXET_U____.scan_dispatches
     mov r14d, eax               // disp_cnt
     xor r12d, r12d
 .pl_disp_lp:
@@ -695,19 +695,19 @@ _gr_cmd_plan:
     mov eax, dword [rsp + 3628]
     cmp eax, -1
     je .pl_ok
-    mov dword [rsp + 3584 + gext.GpuExtractCfg.target_idx], eax
-    mov dword [rsp + 3584 + gext.GpuExtractCfg._pad0], 0
+    mov dword [rsp + 3584 + __PROT___PROT_EXET_U____.GpuExtractCfg.target_idx], eax
+    mov dword [rsp + 3584 + __PROT___PROT_EXET_U____.GpuExtractCfg._pad0], 0
     mov rax, qword [rbx + GpuRepCliCtx.aux_buf_a]
-    mov qword [rsp + 3584 + gext.GpuExtractCfg.out_ib_buf], rax
+    mov qword [rsp + 3584 + __PROT___PROT_EXET_U____.GpuExtractCfg.out_ib_buf], rax
     mov rax, qword [rbx + GpuRepCliCtx.aux_cap]
-    mov qword [rsp + 3584 + gext.GpuExtractCfg.out_ib_cap], rax
-    mov qword [rsp + 3584 + gext.GpuExtractCfg.out_info], rsp
+    mov qword [rsp + 3584 + __PROT___PROT_EXET_U____.GpuExtractCfg.out_ib_cap], rax
+    mov qword [rsp + 3584 + __PROT___PROT_EXET_U____.GpuExtractCfg.out_info], rsp
     mov rdi, qword [rbx + GpuRepCliCtx.khd_buf]
     mov esi, khd.GEN_AMD_GFX103
     mov rdx, qword [rsp + 3640]
     mov rcx, qword [rsp + 3648]
     lea r8, [rsp + 3584]
-    call gext.extract_dispatch
+    call __PROT___PROT_EXET_U____.extract_dispatch
     test rax, rax
     js .pl_ext_err
     mov r14, rax
@@ -936,21 +936,21 @@ _gr_cmd_replay:
     mov r9d, dword [rdx + rsch.GpuReplayIb.pool_len]
 
     mov eax, dword [rsp + 228]
-    mov dword [rsp + 176 + gext.GpuExtractCfg.target_idx], eax
-    mov dword [rsp + 176 + gext.GpuExtractCfg._pad0], 0
+    mov dword [rsp + 176 + __PROT___PROT_EXET_U____.GpuExtractCfg.target_idx], eax
+    mov dword [rsp + 176 + __PROT___PROT_EXET_U____.GpuExtractCfg._pad0], 0
     mov rax, qword [rbx + GpuRepCliCtx.aux_buf_a]
-    mov qword [rsp + 176 + gext.GpuExtractCfg.out_ib_buf], rax
+    mov qword [rsp + 176 + __PROT___PROT_EXET_U____.GpuExtractCfg.out_ib_buf], rax
     mov rax, qword [rbx + GpuRepCliCtx.aux_cap]
-    mov qword [rsp + 176 + gext.GpuExtractCfg.out_ib_cap], rax
+    mov qword [rsp + 176 + __PROT___PROT_EXET_U____.GpuExtractCfg.out_ib_cap], rax
     lea rax, [rsp + 64]
-    mov qword [rsp + 176 + gext.GpuExtractCfg.out_info], rax
+    mov qword [rsp + 176 + __PROT___PROT_EXET_U____.GpuExtractCfg.out_info], rax
 
     mov rdi, qword [rbx + GpuRepCliCtx.khd_buf]
     mov esi, khd.GEN_AMD_GFX103
     mov rdx, r8
     mov rcx, r9
     lea r8, [rsp + 176]
-    call gext.extract_dispatch
+    call __PROT___PROT_EXET_U____.extract_dispatch
     test rax, rax
     js .rp_ext_err
     mov dword [rsp + 252], eax
@@ -967,13 +967,13 @@ _gr_cmd_replay:
     // Open render node & recreate BOs at captured VAs
     mov rdi, rsp
     mov rsi, qword [rsp + 216]
-    call gexec.open
+    call __PROT___PROT_EXEEC_U____.open
     test rax, rax
     jnz .rp_drm_err
 
     mov rdi, rsp
     mov rsi, r15
-    call gexec.recreate_bos
+    call __PROT___PROT_EXEEC_U____.recreate_bos
     test rax, rax
     jnz .rp_close_err
 
@@ -981,7 +981,7 @@ _gr_cmd_replay:
     mov ecx, dword [rsp + 252]
     test ecx, ecx
     jz .rp_runs_init
-    mov rdi, qword [rsp + gexec.GpuReplayDev.scratch_cpu_va]
+    mov rdi, qword [rsp + __PROT___PROT_EXEEC_U____.GpuReplayDev.scratch_cpu_va]
     test rdi, rdi
     jz .rp_close_err
     mov rsi, qword [rbx + GpuRepCliCtx.aux_buf_a]
@@ -1024,21 +1024,21 @@ _gr_cmd_replay:
     mov rdi, rsp
     mov rsi, r15
     mov edx, r14d
-    call gexec.restore_submit
+    call __PROT___PROT_EXEEC_U____.restore_submit
 
     // Submit & wait (either full IB or extracted dispatch scratch IB)
     xor ecx, ecx
     xor r8d, r8d
     cmp dword [rsp + 252], 0
     je .rp_do_sub
-    mov rcx, qword [rsp + gexec.GpuReplayDev.scratch_gpu_va]
+    mov rcx, qword [rsp + __PROT___PROT_EXEEC_U____.GpuReplayDev.scratch_gpu_va]
     mov r8d, dword [rsp + 252]
 .rp_do_sub:
     mov rdi, rsp
     mov rsi, r15
     mov edx, r14d
     lea r9, [rsp + 272]         // elapsed_ns
-    call gexec.submit_wait
+    call __PROT___PROT_EXEEC_U____.submit_wait
     test rax, rax
     jnz .rp_close_err
 
@@ -1049,7 +1049,7 @@ _gr_cmd_replay:
     call io.write_dec64
     lea rdi, [rel s_rep_dev]
     call io.write_cstr
-    mov edi, dword [rsp + gexec.GpuReplayDev.device_id]
+    mov edi, dword [rsp + __PROT___PROT_EXEEC_U____.GpuReplayDev.device_id]
     call io.write_hex64
     lea rdi, [rel s_rep_sub]
     call io.write_cstr
@@ -1072,7 +1072,7 @@ _gr_cmd_replay:
     lea rcx, [rsp + 280]        // checked_bytes
     lea r8, [rsp + 288]         // mismatch_bo
     lea r9, [rsp + 296]         // mismatch_off
-    call gexec.verify_post
+    call __PROT___PROT_EXEEC_U____.verify_post
     test rax, rax
     jnz .rp_vmis
 
@@ -1113,7 +1113,7 @@ _gr_cmd_replay:
 .rp_live_done:
     mov rdi, rsp
     mov rsi, r15
-    call gexec.close
+    call __PROT___PROT_EXEEC_U____.close
     mov eax, dword [rsp + 260]
     jmp .rp_ret
 
@@ -1122,7 +1122,7 @@ _gr_cmd_replay:
     mov rdi, rsp
     add rdi, 8
     mov rsi, r15
-    call gexec.close
+    call __PROT___PROT_EXEEC_U____.close
     pop rax
     mov rdi, r15
     mov rsi, rax
@@ -1262,18 +1262,18 @@ _gr_cmd_goto:
 .gt_live:
     mov rdi, rsp
     mov rsi, qword [rsp + 80]
-    call gexec.open
+    call __PROT___PROT_EXEEC_U____.open
     test rax, rax
     jnz .gt_drm_err
     mov rdi, rsp
     mov rsi, r15
-    call gexec.recreate_bos
+    call __PROT___PROT_EXEEC_U____.recreate_bos
     test rax, rax
     jnz .gt_close_err
     mov rdi, rsp
     mov rsi, r15
     mov edx, dword [rsp + 72]
-    call gexec.goto_submit
+    call __PROT___PROT_EXEEC_U____.goto_submit
     test rax, rax
     jnz .gt_close_err
 
@@ -1283,12 +1283,12 @@ _gr_cmd_goto:
     lea rcx, [rsp + 96]         // checked_bytes
     lea r8, [rsp + 104]
     lea r9, [rsp + 112]
-    call gexec.verify_post
+    call __PROT___PROT_EXEEC_U____.verify_post
     push rax
     mov rdi, rsp
     add rdi, 8
     mov rsi, r15
-    call gexec.close
+    call __PROT___PROT_EXEEC_U____.close
     pop rax
     test rax, rax
     jnz .gt_mis
@@ -1314,7 +1314,7 @@ _gr_cmd_goto:
     mov rdi, rsp
     add rdi, 8
     mov rsi, r15
-    call gexec.close
+    call __PROT___PROT_EXEEC_U____.close
     pop rax
     mov rdi, r15
     mov rsi, rax
@@ -1521,7 +1521,7 @@ _gr_cmd_diff_replay:
     mov rcx, r9
     lea r8, [rsp + 208]
     mov r9d, 32
-    call gext.scan_dispatches
+    call __PROT___PROT_EXET_U____.scan_dispatches
     mov dword [rsp + 3976], eax
 
 .dr_chk_dfg:
@@ -1545,18 +1545,18 @@ _gr_cmd_diff_replay:
     // Run on dev A -> copy writable BOs into aux_buf_a
     mov rdi, rsp
     mov rsi, qword [rsp + 3928]
-    call gexec.open
+    call __PROT___PROT_EXEEC_U____.open
     test rax, rax
     jnz .dr_err
     mov rdi, rsp
     mov rsi, r15
-    call gexec.recreate_bos
+    call __PROT___PROT_EXEEC_U____.recreate_bos
     test rax, rax
     jnz .dr_close_a_err
     mov rdi, rsp
     mov rsi, r15
     mov edx, dword [rsp + 3944]
-    call gexec.goto_submit
+    call __PROT___PROT_EXEEC_U____.goto_submit
     test rax, rax
     jnz .dr_close_a_err
 
@@ -1599,23 +1599,23 @@ _gr_cmd_diff_replay:
     mov qword [rsp + 3992], r13 // total_bytes
     mov rdi, rsp
     mov rsi, r15
-    call gexec.close
+    call __PROT___PROT_EXEEC_U____.close
 
     // Run on dev B -> copy writable BOs into aux_buf_b
     lea rdi, [rsp + 64]
     mov rsi, qword [rsp + 3936]
-    call gexec.open
+    call __PROT___PROT_EXEEC_U____.open
     test rax, rax
     jnz .dr_err
     lea rdi, [rsp + 64]
     mov rsi, r15
-    call gexec.recreate_bos
+    call __PROT___PROT_EXEEC_U____.recreate_bos
     test rax, rax
     jnz .dr_close_b_err
     lea rdi, [rsp + 64]
     mov rsi, r15
     mov edx, dword [rsp + 3944]
-    call gexec.goto_submit
+    call __PROT___PROT_EXEEC_U____.goto_submit
     test rax, rax
     jnz .dr_close_b_err
 
@@ -1654,7 +1654,7 @@ _gr_cmd_diff_replay:
 .dr_cpb_done:
     lea rdi, [rsp + 64]
     mov rsi, r15
-    call gexec.close
+    call __PROT___PROT_EXEEC_U____.close
 
     // Diff aux_buf_a vs aux_buf_b using gpu_buf_diff!
     mov rdi, qword [rbx + GpuRepCliCtx.aux_buf_a]
@@ -1669,11 +1669,11 @@ _gr_cmd_diff_replay:
 
     lea rdi, [rel s_dr_match]
     call io.write_cstr
-    mov edi, dword [rsp + gexec.GpuReplayDev.device_id]
+    mov edi, dword [rsp + __PROT___PROT_EXEEC_U____.GpuReplayDev.device_id]
     call io.write_hex64
     lea rdi, [rel s_dr_devb]
     call io.write_cstr
-    mov edi, dword [rsp + 64 + gexec.GpuReplayDev.device_id]
+    mov edi, dword [rsp + 64 + __PROT___PROT_EXEEC_U____.GpuReplayDev.device_id]
     call io.write_hex64
     lea rdi, [rel s_dr_bos]
     call io.write_cstr
@@ -1781,12 +1781,12 @@ _gr_cmd_diff_replay:
 .dr_close_a_err:
     mov rdi, rsp
     mov rsi, r15
-    call gexec.close
+    call __PROT___PROT_EXEEC_U____.close
     jmp .dr_err
 .dr_close_b_err:
     lea rdi, [rsp + 64]
     mov rsi, r15
-    call gexec.close
+    call __PROT___PROT_EXEEC_U____.close
 .dr_err:
     lea rdi, [rel s_err_drm]
     call io.write_cstr
@@ -1997,7 +1997,7 @@ _gr_cmd_diff_cap:
     mov rcx, r9
     lea r8, [rsp + 80]
     mov r9d, 32
-    call gext.scan_dispatches
+    call __PROT___PROT_EXET_U____.scan_dispatches
     mov dword [rsp + 3840], eax
 
     // Parse IB A -> pkt_buf[0..511], IB B -> pkt_buf[512..1023]

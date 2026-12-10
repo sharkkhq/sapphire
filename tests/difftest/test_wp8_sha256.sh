@@ -5,17 +5,17 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="${KYOGRE:-./kyogre}"
+KY="${SAPPHIRE:-./sapphire}"
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_wp8_sha256.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp8_kyogre_env.asm
+python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp8_sapphire_env.asm
 
 # 1. Cross-ABI strict contract verification for all 35 routines in src/debug_info.asm
 cat > "$TMP/wp8_contracts.asm" <<'EOF'
 pin state @ sysv_x64:r15, aapcs64:x28
-import "tests/difftest/fixtures/wp8_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp8_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp8_frames_consts.asm" as frames
 import "tests/difftest/fixtures/wp8_elf_consts.asm" as elf64_obj
 import "tests/difftest/fixtures/wp8_shdr_consts.asm" as shdr
@@ -41,7 +41,7 @@ cat > "$TMP/sha256_driver.asm" <<'EOF'
 pin state @ sysv_x64:r15, aapcs64:x28
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "tests/difftest/fixtures/wp8_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp8_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp8_frames_consts.asm" as frames
 import "tests/difftest/fixtures/wp8_elf_consts.asm" as elf64_obj
 import "tests/difftest/fixtures/wp8_shdr_consts.asm" as shdr

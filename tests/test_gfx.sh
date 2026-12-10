@@ -8,8 +8,8 @@ cd "$ROOT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-KYOGRE="${KYOGRE:-./bootstrap/kyogre}"
-SELFHOST="${SELFHOST:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./bootstrap/sapphire}"
+SELFHOST="${SELFHOST:-./sapphire}"
 
 echo "==> 1. Zero-byte import guarantee (all 22 ABI/CLI/Parse/JSON/Win32/GFX/Material/glTF modules)"
 cat > "$TMP/zero_import.asm" << 'EOF'
@@ -36,7 +36,7 @@ import "std/gfx/ppm.asm" as ppm
 import "std/gfx/material.asm" as mat
 import "std/gfx/gltf.asm" as gltf
 EOF
-"$KYOGRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/zero1.bin"
+"$SAPPHIRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/zero1.bin"
 "$SELFHOST" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/zero2.bin"
 cmp "$TMP/zero1.bin" "$TMP/zero2.bin"
 test "$(wc -c < "$TMP/zero1.bin")" -eq 0
@@ -51,11 +51,11 @@ test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_vk_sh.txt")" -ge 37
 echo "    OK: D3D12 (100% PROVEN) + Vulkan (100% PROVEN), 0 findings"
 
 echo "==> 3. Standalone Windows 11 ARM64 PE32+ build parity (reference vs selfhost)"
-"$KYOGRE" build --target win64_a64 examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_ref.exe"
+"$SAPPHIRE" build --target win64_a64 examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_ref.exe"
 "$SELFHOST" build --target win64_a64 examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_sh.exe"
 cmp "$TMP/d3d12_ref.exe" "$TMP/d3d12_sh.exe"
 
-"$KYOGRE" build --target win64_a64 examples/gfx/vk_mesh.asm -o "$TMP/vk_ref.exe"
+"$SAPPHIRE" build --target win64_a64 examples/gfx/vk_mesh.asm -o "$TMP/vk_ref.exe"
 "$SELFHOST" build --target win64_a64 examples/gfx/vk_mesh.asm -o "$TMP/vk_sh.exe"
 cmp "$TMP/vk_ref.exe" "$TMP/vk_sh.exe"
 echo "    OK: d3d12_mesh.exe ($(wc -c < "$TMP/d3d12_sh.exe") B) and vk_mesh.exe ($(wc -c < "$TMP/vk_sh.exe") B) byte-for-byte identical"
@@ -114,7 +114,7 @@ emit spve.text
 emit vkrt.text
 end
 EOF
-    "$KYOGRE" build --target aapcs64 --emit obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt1.o"
+    "$SAPPHIRE" build --target aapcs64 --emit obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt1.o"
     "$SELFHOST" build --target aapcs64 --emit obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt2.o"
     cmp "$TMP/gfx_rt1.o" "$TMP/gfx_rt2.o"
 
@@ -276,7 +276,7 @@ emit m3d.text
 emit gltf.text
 EOF
     "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
-    "$KYOGRE"   advise --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
+    "$SAPPHIRE"   advise --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
     cmp "$TMP/mg_adv.txt" "$TMP/mg_adv_c17.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/mg_adv.txt")" -ge 86
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/mg_adv.txt"
@@ -336,7 +336,7 @@ emit gltf.text
 end
 EOF
     "$SELFHOST" build --target aarch64 --emit obj "$TMP/mg_wrap.asm" -o "$TMP/mg.o"
-    "$KYOGRE"   build --target aarch64 --emit obj "$TMP/mg_wrap.asm" -o "$TMP/mg_c17.o"
+    "$SAPPHIRE"   build --target aarch64 --emit obj "$TMP/mg_wrap.asm" -o "$TMP/mg_c17.o"
     cmp "$TMP/mg.o" "$TMP/mg_c17.o"
     cat > "$TMP/mg_test.c" << 'EOF'
 #include <assert.h>
@@ -524,7 +524,7 @@ org 0x400000
 emit img.text
 EOF
     "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/img_adv.asm" > "$TMP/img_adv.txt"
-    "$KYOGRE"   advise --target aarch64 --contracts "$TMP/img_adv.asm" > "$TMP/img_adv_c17.txt"
+    "$SAPPHIRE"   advise --target aarch64 --contracts "$TMP/img_adv.asm" > "$TMP/img_adv_c17.txt"
     cmp "$TMP/img_adv.txt" "$TMP/img_adv_c17.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/img_adv.txt")" -eq 5
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/img_adv.txt"
@@ -549,7 +549,7 @@ emit img.text
 end
 EOF
     "$SELFHOST" build --target aarch64 --emit obj "$TMP/img_wrap.asm" -o "$TMP/img.o"
-    "$KYOGRE"   build --target aarch64 --emit obj "$TMP/img_wrap.asm" -o "$TMP/img_c17.o"
+    "$SAPPHIRE"   build --target aarch64 --emit obj "$TMP/img_wrap.asm" -o "$TMP/img_c17.o"
     cmp "$TMP/img.o" "$TMP/img_c17.o"
     cat > "$TMP/img_test.c" << 'EOF'
 #include <assert.h>

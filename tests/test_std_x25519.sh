@@ -3,8 +3,8 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
-TMP=$(mktemp -d /tmp/opencode/kyogre_x25519_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_x25519_XXXXXX)
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+TMP=$(mktemp -d /tmp/opencode/sapphire_x25519_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_x25519_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -15,7 +15,7 @@ import "std/crypto/x25519.asm" as x25519
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -41,7 +41,7 @@ emit fe.text
 emit x25519.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
     echo "FAIL: contract violation or unproven routine detected"
@@ -608,12 +608,12 @@ file_end:
 mem_end:
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/test_x25519_rt.asm" -o "$TMP/test_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/test_x25519_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
 "$TMP/test_a64"
 echo "PASS: aapcs64 native W^X ELF64 runtime (RFC 7748 §5.2 V1/V2/1+1000-iter + §6.1 ECDH + low-order + fe25519)"
 
-"$KYOGRE" build --target sysv_x64 "$TMP/test_x25519_rt.asm" -o "$TMP/test_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/test_x25519_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
 run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 qemu-x86_64 W^X ELF64 runtime (RFC 7748 §5.2 V1/V2/1+1000-iter + §6.1 ECDH + low-order + fe25519)"

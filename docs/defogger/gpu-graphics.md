@@ -53,7 +53,7 @@ gpu draw <n> [state|shaders|rt|depth]           # Inspect draw N pipeline state,
 gpu image 0x<va> [RGBA8|BGRA8|RGBA16F|R32F|D32F|R10G10B10A2]  # Inspect surface pixels & DCC status (hex VA; non-hex paths index .defogger shader hashes)
 ```
 
-Standalone CPU-rendered Wayland viewer (`defogger-gpuimg`, built via `./kyogre build --target sysv_x64 --prune tools/defogger/ui/gpuimg_gui.asm -o defogger-gpuimg` and tested strictly inside the headless `offscreen` Wayland sandbox):
+Standalone CPU-rendered Wayland viewer (`defogger-gpuimg`, built via `./sapphire build --target sysv_x64 --prune tools/defogger/ui/gpuimg_gui.asm -o defogger-gpuimg` and tested strictly inside the headless `offscreen` Wayland sandbox):
 
 ```text
 defogger-gpuimg [--img FILE] [--diff FILE] [--snap FILE]... [--width W] [--height H] \

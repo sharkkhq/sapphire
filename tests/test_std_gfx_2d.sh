@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_gfx_2d.XXXXXX)"
@@ -53,7 +53,7 @@ if [ "$BLT_OK" -ne 2 ]; then
     echo "FAIL: expected 30 proven, 0 findings for blit.asm on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check blit.asm (sysv_x64+aapcs64) -> 30/30 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: sapphire check blit.asm (sysv_x64+aapcs64) -> 30/30 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 cat > "$TMP/check_gfx2d.asm" <<'EOF'
 import "std/gfx/blit.asm" as blt
@@ -70,7 +70,7 @@ EOF
 OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_gfx2d.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
-    echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
+    echo "FAIL: sapphire check had VIOLATED or UNPROVEN"
     exit 1
 fi
 SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '46 proven, 0 violated, 0 unproven, 0 findings' || true)
@@ -79,7 +79,7 @@ if [ "$SUMMARY_OK" -ne 2 ]; then
     echo "FAIL: expected 46 proven, 0 findings on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check (sysv_x64+aapcs64) -> 46/46 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: sapphire check (sysv_x64+aapcs64) -> 46/46 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 3. Generate Minimal Valid Synthetic TrueType Font Fixture ==="
 python3 - "$TMP/synth_font.inc" <<'PYEOF'

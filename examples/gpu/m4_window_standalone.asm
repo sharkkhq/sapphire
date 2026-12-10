@@ -1,5 +1,5 @@
-// examples/gpu/m4_window_standalone.asm — ZERO-C Pure-Kyogre Live AppKit + Metal M4 GPU Verification!
-// Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
+// examples/gpu/m4_window_standalone.asm — ZERO-C Pure-Sapphire Live AppKit + Metal M4 GPU Verification!
+// Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
 // Exercises BOTH `std/gpu/apple/metal_rt.asm` AND `std/os/macos_window.asm` LIVE on macOS ARM64 silicon:
 //   1. Renders 128x128 `xor_rgba` compute shader on Apple M4 10-core GPU into unified memory
 //   2. Opens a real AppKit NSWindow + NSVisualEffectView + CALayer via `mac.open` (WIN_CFG_HIDDEN)
@@ -188,10 +188,10 @@ _start:
     end
     ret
 
-s_fn_main:    byte "kyogre_main", 0
-s_win_title:  byte "Kyogre M4 Live AppKit Window", 0
-s_win_title2: byte "Kyogre M4 GPU + Cocoa Presenter", 0
-s_pass:       byte "PASS: Zero-C pure-Kyogre Mach-O ran M4 Metal GPU + std/os/macos_window.asm live on macOS!\n"
+s_fn_main:    byte "sapphire_main", 0
+s_win_title:  byte "Sapphire M4 Live AppKit Window", 0
+s_win_title2: byte "Sapphire M4 GPU + Cocoa Presenter", 0
+s_pass:       byte "PASS: Zero-C pure-Sapphire Mach-O ran M4 Metal GPU + std/os/macos_window.asm live on macOS!\n"
 s_pass_end:
 s_fail:       byte "FAIL: M4 macos_window live test failed!\n"
 s_fail_end:

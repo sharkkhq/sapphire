@@ -2,7 +2,7 @@
 routine a64_is_basic_mem_mnem
 source src/advise_intent.asm
 preamble pin state @ sysv_x64:r15, aapcs64:x28
-preamble include once "tests/difftest/fixtures/wp20a_kyogre_env.asm" as kyogre
+preamble include once "tests/difftest/fixtures/wp20a_sapphire_env.asm" as sapphire
 preamble include once "tests/difftest/fixtures/wp20a_x86_consts.asm" as x86_enc
 preamble include once "src/sys.asm" as sys
 preamble include once "tests/difftest/fixtures/wp20a_core_stub.asm" as core
@@ -18,7 +18,7 @@ preamble include once "tests/difftest/fixtures/wp20a_intent_stub.asm" as advise_
 preamble include once "src/advise.asm" as advise
 ref_aapcs64 tests/difftest/ref/advise_intent_a64.asm
 ref_const pin state @ sysv_x64:r15, aapcs64:x28
-ref_const include once "tests/difftest/fixtures/wp20a_kyogre_env.asm" as kyogre
+ref_const include once "tests/difftest/fixtures/wp20a_sapphire_env.asm" as sapphire
 ref_const include once "tests/difftest/fixtures/wp20a_x86_consts.asm" as x86_enc
 ref_const include once "src/sys.asm" as sys
 ref_const include once "tests/difftest/fixtures/wp20a_core_stub.asm" as core

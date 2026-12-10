@@ -1,5 +1,5 @@
 // tools/defogger/script/test_driver.asm — Native x86-64 Kscript Test & Benchmark Driver
-// Freestanding ELF64 built with `./kyogre build --target sysv_x64 --prune tools/defogger/script/test_driver.asm -o kscript_test`.
+// Freestanding ELF64 built with `./sapphire build --target sysv_x64 --prune tools/defogger/script/test_driver.asm -o kscript_test`.
 // Zero GPU/DRM/display access. Deterministic.
 
 bits 64

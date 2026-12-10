@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 source "$ROOT/tests/test_common.sh"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_config_dir.XXXXXX)"
@@ -654,7 +654,7 @@ _start:
 s_mytool:        byte "mytool", 0
 s_noexec:        byte "noexec", 0
 s_cwd_tool:      byte "cwd_tool", 0
-s_missing_bin:   byte "kyogre_no_such_binary_xyz", 0
+s_missing_bin:   byte "sapphire_no_such_binary_xyz", 0
 exp_dot_cwd_tool: byte "./cwd_tool", 0
 s_app:           byte "myapp", 0
 s_bad_empty:     byte 0

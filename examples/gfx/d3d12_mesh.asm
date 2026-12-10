@@ -1,9 +1,9 @@
-// Kyogre Hardware Direct3D 12 Demo — Lit 3D Spinning Torus (100% Pure AArch64 Assembly)
-// Composes Kyogre's zero-cost stdlib: pe64, win32, cli, ppm, win32_io, win32_window,
+// Sapphire Hardware Direct3D 12 Demo — Lit 3D Spinning Torus (100% Pure AArch64 Assembly)
+// Composes Sapphire's zero-cost stdlib: pe64, win32, cli, ppm, win32_io, win32_window,
 // math3d, mesh, dxgi, d3d12, d3d12_rt, d3d12_win32.
 //
-// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
-//   ./kyogre build --target aarch64 examples/gfx/d3d12_mesh.asm -o d3d12_mesh.exe
+// Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
+//   ./sapphire build --target aarch64 examples/gfx/d3d12_mesh.asm -o d3d12_mesh.exe
 // Usage on Windows:
 //   d3d12_mesh.exe                        (live 1280x720 window; SPACE pauses, ESC exits)
 //   d3d12_mesh.exe --snapshot out.ppm     (render 1 GPU frame, readback to CPU, save PPM)
@@ -433,10 +433,10 @@ s_vs_entry:  cstr "VSMain"
 s_vs_tgt:    cstr "vs_5_0"
 s_ps_entry:  cstr "PSMain"
 s_ps_tgt:    cstr "ps_5_0"
-s_win_cls:   cstr "KyogreD3D12Wnd"
-s_win_title: cstr "Kyogre Direct3D 12 — Hardware Adreno ARM64 (100% Pure Assembly)"
+s_win_cls:   cstr "SapphireD3D12Wnd"
+s_win_title: cstr "Sapphire Direct3D 12 — Hardware Adreno ARM64 (100% Pure Assembly)"
 s_flag_snap: cstr "--snapshot"
-s_live_msg:  cstr "Kyogre D3D12 running (SPACE=pause, ESC=exit)...\n"
+s_live_msg:  cstr "Sapphire D3D12 running (SPACE=pause, ESC=exit)...\n"
 s_snap_ok:   cstr "D3D12_GPU_OK: rendered 1280x720 torus on hardware GPU, lit_pixels="
 s_err_pfx:   cstr "D3D12_FAIL: "
 s_st_win:    cstr "CreateWindow"

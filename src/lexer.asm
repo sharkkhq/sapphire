@@ -55,7 +55,7 @@ align 4
 tok_ptr:
 	do
 		let toks @ abi.arg0, idx @ abi.arg1, off @ abi.arg2, res @ abi.ret0
-		off = kyogre.TK_SIZE
+		off = sapphire.TK_SIZE
 		off *= idx
 		off += toks
 		res = off
@@ -200,14 +200,14 @@ _intern_ident:
 		let c @ abi.arg4, tbl @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
 		let res @ abi.ret0
 		let s_ent @ abi.s0, s_len @ abi.s1
-		tbl = mem64[state + kyogre.ST_INTERN_TBL]
+		tbl = mem64[state + sapphire.ST_INTERN_TBL]
 		if tbl == 0 then
 			frame save abi.lr, abi.s0, abi.s1, align 16
 				s_ent = src
 				s_len = len
 				movi @src, 16384 * 16
 				invoke sys.alloc
-				mem64[state + kyogre.ST_INTERN_TBL] = res
+				mem64[state + sapphire.ST_INTERN_TBL] = res
 				tbl = res
 				src = s_ent
 				len = s_len
@@ -297,7 +297,7 @@ _lex_core:
 				if slen <=s 64 then
 					a0 = slen
 					a0 += 2
-					a1 = kyogre.TK_SIZE
+					a1 = sapphire.TK_SIZE
 					a0 *= a1
 					invoke sys.alloc
 					mem64[stack + frame.sp_toks] = r0
@@ -308,18 +308,18 @@ _lex_core:
 			end
 			a0 = slen
 			a0 += 16
-			a1 = kyogre.TK_SIZE
+			a1 = sapphire.TK_SIZE
 			a0 *= a1
 			// In mode==1, reuse cached ST_LEX_SCRATCH buffer when large enough (eliminates per-file mmap/page-faults)
 			t0 = mem64[stack + frame.sp_mode]
 			if t0 ~= 0 then
-				t1 = mem64[state + kyogre.ST_LEX_SCRATCH]
+				t1 = mem64[state + sapphire.ST_LEX_SCRATCH]
 				if t1 ~= 0 then
-					a1 = mem64[state + kyogre.ST_LEX_SCRATCH_CAP]
+					a1 = mem64[state + sapphire.ST_LEX_SCRATCH_CAP]
 					if a1 >=u a0 then
 						t0 = 0
-						mem64[state + kyogre.ST_LEX_SCRATCH] = t0
-						mem64[state + kyogre.ST_LEX_SCRATCH_CAP] = t0
+						mem64[state + sapphire.ST_LEX_SCRATCH] = t0
+						mem64[state + sapphire.ST_LEX_SCRATCH_CAP] = t0
 						mem64[stack + frame.sp_mmap_cap] = a1
 						mem64[stack + frame.sp_toks] = t1
 						r0 = t1
@@ -328,8 +328,8 @@ _lex_core:
 					// Cached buffer too small: release it before mapping a larger one
 					mem64[stack + frame.sp_mmap_cap] = a0
 					t0 = 0
-					mem64[state + kyogre.ST_LEX_SCRATCH] = t0
-					mem64[state + kyogre.ST_LEX_SCRATCH_CAP] = t0
+					mem64[state + sapphire.ST_LEX_SCRATCH] = t0
+					mem64[state + sapphire.ST_LEX_SCRATCH_CAP] = t0
 					a0 = t1
 					invoke sys.munmap_anon
 					a0 = mem64[stack + frame.sp_mmap_cap]
@@ -372,15 +372,15 @@ _lex_core:
 
 			// Newline
 			if a0:32 == 10 then
-				t0 = kyogre.TOK_NEWLINE
-				mem64[cur_tok + kyogre.TK_KIND] = t0
+				t0 = sapphire.TOK_NEWLINE
+				mem64[cur_tok + sapphire.TK_KIND] = t0
 				t1 = mem64[stack + frame.sp_line]
-				mem64[cur_tok + kyogre.TK_LINE] = t1
+				mem64[cur_tok + sapphire.TK_LINE] = t1
 				t0 = 0
-				mem64[cur_tok + kyogre.TK_TEXT] = t0
-				mem64[cur_tok + kyogre.TK_LO] = t0
-				mem64[cur_tok + kyogre.TK_HI] = t0
-				cur_tok += kyogre.TK_SIZE
+				mem64[cur_tok + sapphire.TK_TEXT] = t0
+				mem64[cur_tok + sapphire.TK_LO] = t0
+				mem64[cur_tok + sapphire.TK_HI] = t0
+				cur_tok += sapphire.TK_SIZE
 				ntoks += 1
 				mem64[stack + frame.sp_prev_kind] = t0
 				pos += 1
@@ -391,7 +391,7 @@ _lex_core:
 
 			// Comma (high-frequency single-char punctuation)
 			if a0:32 == ',' then
-				a0 = kyogre.TOK_COMMA
+				a0 = sapphire.TOK_COMMA
 				pos += 1
 				goto .emit_tok_simple
 			end
@@ -450,7 +450,7 @@ _lex_core:
 				a1 = pos
 				a1 += 1
 				if a1 >=s slen then
-					a0 = kyogre.TOK_LT
+					a0 = sapphire.TOK_LT
 					pos += 1
 					goto .emit_tok_simple
 				end
@@ -461,21 +461,21 @@ _lex_core:
 					if a1 <s slen then
 						a2 = mem8[src + a1]
 						if a2:32 == '=' then
-							a0 = kyogre.TOK_SHLEQ
+							a0 = sapphire.TOK_SHLEQ
 							pos += 3
 							goto .emit_tok_simple
 						end
 					end
-					a0 = kyogre.TOK_SHL
+					a0 = sapphire.TOK_SHL
 					pos += 2
 					goto .emit_tok_simple
 				end
 				if a2:32 == '=' then
-					a0 = kyogre.TOK_LE
+					a0 = sapphire.TOK_LE
 					pos += 2
 					goto .emit_tok_simple
 				end
-				a0 = kyogre.TOK_LT
+				a0 = sapphire.TOK_LT
 				pos += 1
 				goto .emit_tok_simple
 			end
@@ -484,7 +484,7 @@ _lex_core:
 				a1 = pos
 				a1 += 1
 				if a1 >=s slen then
-					a0 = kyogre.TOK_GT
+					a0 = sapphire.TOK_GT
 					pos += 1
 					goto .emit_tok_simple
 				end
@@ -500,27 +500,27 @@ _lex_core:
 							if a1 <s slen then
 								a2 = mem8[src + a1]
 								if a2:32 == '=' then
-									a0 = kyogre.TOK_ASHREQ
+									a0 = sapphire.TOK_ASHREQ
 									pos += 4
 									goto .emit_tok_simple
 								end
 							end
 						elseif a2:32 == '=' then
-							a0 = kyogre.TOK_SHREQ
+							a0 = sapphire.TOK_SHREQ
 							pos += 3
 							goto .emit_tok_simple
 						end
 					end
-					a0 = kyogre.TOK_SHR
+					a0 = sapphire.TOK_SHR
 					pos += 2
 					goto .emit_tok_simple
 				end
 				if a2:32 == '=' then
-					a0 = kyogre.TOK_GE
+					a0 = sapphire.TOK_GE
 					pos += 2
 					goto .emit_tok_simple
 				end
-				a0 = kyogre.TOK_GT
+				a0 = sapphire.TOK_GT
 				pos += 1
 				goto .emit_tok_simple
 			end
@@ -531,7 +531,7 @@ _lex_core:
 				if a1 <s slen then
 					a2 = mem8[src + a1]
 					if a2:32 == '=' then
-						a0 = kyogre.TOK_EQEQ
+						a0 = sapphire.TOK_EQEQ
 						pos += 2
 						goto .emit_tok_simple
 					end
@@ -545,7 +545,7 @@ _lex_core:
 				if a1 <s slen then
 					a2 = mem8[src + a1]
 					if a2:32 == '=' then
-						a0 = kyogre.TOK_NEQ
+						a0 = sapphire.TOK_NEQ
 						pos += 2
 						goto .emit_tok_simple
 					end
@@ -561,31 +561,31 @@ _lex_core:
 				if a2:32 == '=' then
 					match a0
 						when '+' then
-							a0 = kyogre.TOK_PLUSEQ
+							a0 = sapphire.TOK_PLUSEQ
 							pos += 2
 							goto .emit_tok_simple
 						when '-' then
-							a0 = kyogre.TOK_MINUSEQ
+							a0 = sapphire.TOK_MINUSEQ
 							pos += 2
 							goto .emit_tok_simple
 						when '*' then
-							a0 = kyogre.TOK_STAREQ
+							a0 = sapphire.TOK_STAREQ
 							pos += 2
 							goto .emit_tok_simple
 						when '&' then
-							a0 = kyogre.TOK_AMPEQ
+							a0 = sapphire.TOK_AMPEQ
 							pos += 2
 							goto .emit_tok_simple
 						when '|' then
-							a0 = kyogre.TOK_PIPEEQ
+							a0 = sapphire.TOK_PIPEEQ
 							pos += 2
 							goto .emit_tok_simple
 						when '^' then
-							a0 = kyogre.TOK_CARETEQ
+							a0 = sapphire.TOK_CARETEQ
 							pos += 2
 							goto .emit_tok_simple
 						when ':' then
-							a0 = kyogre.TOK_COLONEQ
+							a0 = sapphire.TOK_COLONEQ
 							pos += 2
 							goto .emit_tok_simple
 					end
@@ -595,45 +595,45 @@ _lex_core:
 			.chk_punct:
 			match a0
 				when '$' then
-					a0 = kyogre.TOK_DOLLAR
+					a0 = sapphire.TOK_DOLLAR
 				when ':' then
-					a0 = kyogre.TOK_COLON
+					a0 = sapphire.TOK_COLON
 				when ',' then
-					a0 = kyogre.TOK_COMMA
+					a0 = sapphire.TOK_COMMA
 				when '[' then
-					a0 = kyogre.TOK_LBRACKET
+					a0 = sapphire.TOK_LBRACKET
 				when ']' then
-					a0 = kyogre.TOK_RBRACKET
+					a0 = sapphire.TOK_RBRACKET
 				when '(' then
-					a0 = kyogre.TOK_LPAREN
+					a0 = sapphire.TOK_LPAREN
 				when ')' then
-					a0 = kyogre.TOK_RPAREN
+					a0 = sapphire.TOK_RPAREN
 				when '+' then
-					a0 = kyogre.TOK_PLUS
+					a0 = sapphire.TOK_PLUS
 				when '-' then
-					a0 = kyogre.TOK_MINUS
+					a0 = sapphire.TOK_MINUS
 				when '*' then
-					a0 = kyogre.TOK_STAR
+					a0 = sapphire.TOK_STAR
 				when '~' then
-					a0 = kyogre.TOK_TILDE
+					a0 = sapphire.TOK_TILDE
 				when '&' then
-					a0 = kyogre.TOK_AMP
+					a0 = sapphire.TOK_AMP
 				when '^' then
-					a0 = kyogre.TOK_CARET
+					a0 = sapphire.TOK_CARET
 				when '|' then
-					a0 = kyogre.TOK_PIPE
+					a0 = sapphire.TOK_PIPE
 				when '=' then
-					a0 = kyogre.TOK_EQ
+					a0 = sapphire.TOK_EQ
 				when '#' then
-					a0 = kyogre.TOK_HASH
+					a0 = sapphire.TOK_HASH
 				when '!' then
-					a0 = kyogre.TOK_BANG
+					a0 = sapphire.TOK_BANG
 				when '@' then
-					a0 = kyogre.TOK_AT
+					a0 = sapphire.TOK_AT
 				when '{' then
-					a0 = kyogre.TOK_LBRACE
+					a0 = sapphire.TOK_LBRACE
 				when '}' then
-					a0 = kyogre.TOK_RBRACE
+					a0 = sapphire.TOK_RBRACE
 				else
 					goto .bad_char
 			end
@@ -659,7 +659,7 @@ _lex_core:
 				end
 				pos += 1
 			end
-			a0 = mem64[state + kyogre.ST_COLLECT_ADV]
+			a0 = mem64[state + sapphire.ST_COLLECT_ADV]
 			if a0 == 0 then
 				goto .loop
 			end
@@ -719,29 +719,29 @@ _lex_core:
 			a1 -= t0
 			invoke sys.strndup
 			mem64[stack + frame.sp_t0] = r0
-			a1 = mem64[state + kyogre.ST_ADV_IGNORES]
+			a1 = mem64[state + sapphire.ST_ADV_IGNORES]
 			if a1 == 0 then
-				movi @a0, 4096 * kyogre.AI_IGN_SIZE
+				movi @a0, 4096 * sapphire.AI_IGN_SIZE
 				invoke sys.alloc
 				a1 = r0
-				mem64[state + kyogre.ST_ADV_IGNORES] = a1
+				mem64[state + sapphire.ST_ADV_IGNORES] = a1
 			end
-			a2 = mem64[state + kyogre.ST_ADV_IGNORE_LEN]
+			a2 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
 			a3 = 4096
 			if a2 >=s a3 then
 				goto .loop
 			end
-			a4 = kyogre.AI_IGN_SIZE
+			a4 = sapphire.AI_IGN_SIZE
 			a4 *= a2
 			a4 += a1
 			t0 = mem64[stack + frame.sp_file]
-			mem64[a4 + kyogre.AI_IGN_FILE] = t0
+			mem64[a4 + sapphire.AI_IGN_FILE] = t0
 			t0 = mem64[stack + frame.sp_line]
-			mem64[a4 + kyogre.AI_IGN_LINE] = t0
+			mem64[a4 + sapphire.AI_IGN_LINE] = t0
 			t0 = mem64[stack + frame.sp_t0]
-			mem64[a4 + kyogre.AI_IGN_TEXT] = t0
+			mem64[a4 + sapphire.AI_IGN_TEXT] = t0
 			a2 += 1
-			mem64[state + kyogre.ST_ADV_IGNORE_LEN] = a2
+			mem64[state + sapphire.ST_ADV_IGNORE_LEN] = a2
 			goto .loop
 
 			// ---- Block Comment ----
@@ -777,7 +777,7 @@ _lex_core:
 			// ---- String Literal ----
 			.do_string:
 			pos += 1
-			t0 = mem64[state + kyogre.ST_TMP_BUF]
+			t0 = mem64[state + sapphire.ST_TMP_BUF]
 			t1 = 0                  // slen
 			.str_loop:
 			if pos >=s slen then
@@ -793,7 +793,7 @@ _lex_core:
 				a1 = r0
 				a2 = mem64[stack + frame.sp_t1]
 				a3 = 0
-				a0 = kyogre.TOK_STRING
+				a0 = sapphire.TOK_STRING
 				goto .emit_tok
 			end
 			if a0:32 == 10 then
@@ -877,7 +877,7 @@ _lex_core:
 				goto .ch_badlen
 			end
 			pos += 1
-			a0 = kyogre.TOK_INT
+			a0 = sapphire.TOK_INT
 			a1 = 0
 			a2 = t0
 			a3 = 0
@@ -949,7 +949,7 @@ _lex_core:
 							a1 -= a4
 							invoke sys.strndup
 							a1 = r0
-							a0 = kyogre.TOK_IDENT
+							a0 = sapphire.TOK_IDENT
 							a2 = 0
 							a3 = 0
 							goto .emit_tok_ident
@@ -1216,7 +1216,7 @@ _lex_core:
 			end
 			a2 = r0                 // TK_LO = f64_bits
 			a1 = mem64[stack + frame.sp_t0]
-			a0 = kyogre.TOK_FLOAT
+			a0 = sapphire.TOK_FLOAT
 			a3 = 0
 			goto .emit_tok
 
@@ -1438,7 +1438,7 @@ _lex_core:
 			end
 			a2 = r0                 // TK_LO = f64_bits
 			a1 = mem64[stack + frame.sp_t0]
-			a0 = kyogre.TOK_FLOAT
+			a0 = sapphire.TOK_FLOAT
 			a3 = 0
 			goto .emit_tok
 
@@ -1498,7 +1498,7 @@ _lex_core:
 			end
 
 			.num_emit_ok:
-			a0 = kyogre.TOK_INT
+			a0 = sapphire.TOK_INT
 			a1 = 0
 			a2 = a4
 			a3 = a5
@@ -1544,7 +1544,7 @@ _lex_core:
 				invoke sys.strndup
 			end
 			a1 = r0
-			a0 = kyogre.TOK_IDENT
+			a0 = sapphire.TOK_IDENT
 			a2 = 0
 			a3 = 0
 			goto .emit_tok_ident
@@ -1591,21 +1591,21 @@ _lex_core:
 				invoke sys.strndup
 			end
 			a1 = r0
-			a0 = kyogre.TOK_DOT_IDENT
+			a0 = sapphire.TOK_DOT_IDENT
 			a2 = 0
 			a3 = 0
 			goto .emit_tok
 
 			.standalone_dot:
-			t0 = kyogre.TOK_DOT
-			mem64[cur_tok + kyogre.TK_KIND] = t0
+			t0 = sapphire.TOK_DOT
+			mem64[cur_tok + sapphire.TK_KIND] = t0
 			t0 = mem64[stack + frame.sp_line]
-			mem64[cur_tok + kyogre.TK_LINE] = t0
+			mem64[cur_tok + sapphire.TK_LINE] = t0
 			t0 = 0
-			mem64[cur_tok + kyogre.TK_TEXT] = t0
-			mem64[cur_tok + kyogre.TK_LO] = t0
-			mem64[cur_tok + kyogre.TK_HI] = t0
-			cur_tok += kyogre.TK_SIZE
+			mem64[cur_tok + sapphire.TK_TEXT] = t0
+			mem64[cur_tok + sapphire.TK_LO] = t0
+			mem64[cur_tok + sapphire.TK_HI] = t0
+			cur_tok += sapphire.TK_SIZE
 			ntoks += 1
 			pos += 1
 			mem64[stack + frame.sp_prev_end] = pos
@@ -1619,26 +1619,26 @@ _lex_core:
 			a2 = 0
 			a3 = 0
 			.emit_tok:
-			mem64[cur_tok + kyogre.TK_KIND] = a0
+			mem64[cur_tok + sapphire.TK_KIND] = a0
 			t0 = mem64[stack + frame.sp_line]
-			mem64[cur_tok + kyogre.TK_LINE] = t0
-			mem64[cur_tok + kyogre.TK_TEXT] = a1
-			mem64[cur_tok + kyogre.TK_LO] = a2
-			mem64[cur_tok + kyogre.TK_HI] = a3
-			cur_tok += kyogre.TK_SIZE
+			mem64[cur_tok + sapphire.TK_LINE] = t0
+			mem64[cur_tok + sapphire.TK_TEXT] = a1
+			mem64[cur_tok + sapphire.TK_LO] = a2
+			mem64[cur_tok + sapphire.TK_HI] = a3
+			cur_tok += sapphire.TK_SIZE
 			ntoks += 1
 			t0 = 0
 			mem64[stack + frame.sp_prev_kind] = t0
 			goto .loop
 
 			.emit_tok_ident:
-			mem64[cur_tok + kyogre.TK_KIND] = a0
+			mem64[cur_tok + sapphire.TK_KIND] = a0
 			t0 = mem64[stack + frame.sp_line]
-			mem64[cur_tok + kyogre.TK_LINE] = t0
-			mem64[cur_tok + kyogre.TK_TEXT] = a1
-			mem64[cur_tok + kyogre.TK_LO] = a2
-			mem64[cur_tok + kyogre.TK_HI] = a3
-			cur_tok += kyogre.TK_SIZE
+			mem64[cur_tok + sapphire.TK_LINE] = t0
+			mem64[cur_tok + sapphire.TK_TEXT] = a1
+			mem64[cur_tok + sapphire.TK_LO] = a2
+			mem64[cur_tok + sapphire.TK_HI] = a3
+			cur_tok += sapphire.TK_SIZE
 			ntoks += 1
 			mem64[stack + frame.sp_prev_end] = pos
 			t0 = 1
@@ -1646,15 +1646,15 @@ _lex_core:
 			goto .loop
 
 			.eof:
-			t0 = kyogre.TOK_EOF
-			mem64[cur_tok + kyogre.TK_KIND] = t0
+			t0 = sapphire.TOK_EOF
+			mem64[cur_tok + sapphire.TK_KIND] = t0
 			t0 = mem64[stack + frame.sp_line]
-			mem64[cur_tok + kyogre.TK_LINE] = t0
+			mem64[cur_tok + sapphire.TK_LINE] = t0
 			t0 = 0
-			mem64[cur_tok + kyogre.TK_TEXT] = t0
-			mem64[cur_tok + kyogre.TK_LO] = t0
-			mem64[cur_tok + kyogre.TK_HI] = t0
-			cur_tok += kyogre.TK_SIZE
+			mem64[cur_tok + sapphire.TK_TEXT] = t0
+			mem64[cur_tok + sapphire.TK_LO] = t0
+			mem64[cur_tok + sapphire.TK_HI] = t0
+			cur_tok += sapphire.TK_SIZE
 			ntoks += 1
 			t0 = mem64[stack + frame.sp_mode]
 			if t0 ~= 0 then
@@ -1665,7 +1665,7 @@ _lex_core:
 				t1 = mem64[stack + frame.sp_mmap_cap]
 				if t1 ~= 0 then
 					a0 = ntoks
-					a1 = kyogre.TK_SIZE
+					a1 = sapphire.TK_SIZE
 					a0 *= a1
 					mem64[stack + frame.sp_t0] = a0
 					invoke sys.alloc

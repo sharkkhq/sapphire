@@ -181,7 +181,7 @@ aq_render:
     end
     ret
 
-s_fn_main: byte "kyogre_main", 0
+s_fn_main: byte "sapphire_main", 0
 
 align 8
 sh_rel_tbl:

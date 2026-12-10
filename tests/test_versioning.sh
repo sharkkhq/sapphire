@@ -5,9 +5,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 HYDRO="${HYDRO:-./hydro}"
-BOOTSTRAP_KYOGRE="${BOOTSTRAP_KYOGRE:-}"
+BOOTSTRAP_SAPPHIRE="${BOOTSTRAP_SAPPHIRE:-}"
 
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
@@ -183,25 +183,25 @@ elif cmd == "verify-manifest":
     print(f"VERIFIED {cnt} modules, merkle={std_merkle[:16]}..., kidx={len(kidx_raw)}B")
 PY
 
-echo "--- 1. Root version.toml & kyogre/hydro version [--toml] ---"
-grep -q '^kyogre = "0.1.0"$' version.toml
+echo "--- 1. Root version.toml & sapphire/hydro version [--toml] ---"
+grep -q '^sapphire = "0.1.0"$' version.toml
 grep -q '^hydro = "0.1.0"$' version.toml
 grep -q '^stdlib = "1.0.0"$' version.toml
 
-KY_B3_EXP="$(python3 "$TMP/verify_b3.py" hash-file "$KYOGRE")"
+KY_B3_EXP="$(python3 "$TMP/verify_b3.py" hash-file "$SAPPHIRE")"
 HY_B3_EXP="$(python3 "$TMP/verify_b3.py" hash-file "$HYDRO")"
 
-KY_VER_TXT="$("$KYOGRE" version -S "$ROOT/std")"
-KY_VER_TOML="$("$KYOGRE" version --toml -S "$ROOT/std")"
-echo "$KY_VER_TXT" | grep -q "kyogre 0.1.0"
+KY_VER_TXT="$("$SAPPHIRE" version -S "$ROOT/std")"
+KY_VER_TOML="$("$SAPPHIRE" version --toml -S "$ROOT/std")"
+echo "$KY_VER_TXT" | grep -q "sapphire 0.1.0"
 echo "$KY_VER_TXT" | grep -q "binary_blake3: $KY_B3_EXP"
-echo "$KY_VER_TOML" | grep -q '^kyogre_version = "0.1.0"$'
+echo "$KY_VER_TOML" | grep -q '^sapphire_version = "0.1.0"$'
 echo "$KY_VER_TOML" | grep -q '^commit = '
 echo "$KY_VER_TOML" | grep -q "^binary_blake3 = \"$KY_B3_EXP\"$"
 echo "$KY_VER_TOML" | grep -q '^targets = \["x86", "aarch64", "sysv_x64", "win64_x64", "darwin_x64", "aapcs64", "win64_a64", "darwin_a64"\]$'
 echo "$KY_VER_TOML" | grep -q '^stdlib_version = "1.0.0"$'
 echo "$KY_VER_TOML" | grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$'
-echo "  PASS: kyogre version & --toml verified (binary_blake3=${KY_B3_EXP:0:16}...)"
+echo "  PASS: sapphire version & --toml verified (binary_blake3=${KY_B3_EXP:0:16}...)"
 
 HY_VER_TXT="$("$HYDRO" version -S "$ROOT/std")"
 HY_VER_TOML="$("$HYDRO" version --toml -S "$ROOT/std")"
@@ -215,7 +215,7 @@ echo "$HY_VER_TOML" | grep -q '^stdlib_version = "1.0.0"$'
 echo "$HY_VER_TOML" | grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$'
 echo "  PASS: hydro version & --toml verified (binary_blake3=${HY_B3_EXP:0:16}...)"
 
-echo "--- 2. Kyogre module_version (0-byte import, org, errors) ---"
+echo "--- 2. Sapphire module_version (0-byte import, org, errors) ---"
 cat > "$TMP/mod_v120.asm" <<'ASM'
 module_version 1, 2, 0
 VAL = 120
@@ -280,33 +280,33 @@ assert m025.VAL == 25
 assert m003.VAL == 3
 ASM
 
-"$KYOGRE" build --target sysv_x64 -S "$ROOT/std" "$TMP/zero_imp.asm" -o "$TMP/zero_x64.bin"
-"$KYOGRE" build --target aapcs64 -S "$ROOT/std" "$TMP/zero_imp.asm" -o "$TMP/zero_a64.bin"
+"$SAPPHIRE" build --target sysv_x64 -S "$ROOT/std" "$TMP/zero_imp.asm" -o "$TMP/zero_x64.bin"
+"$SAPPHIRE" build --target aapcs64 -S "$ROOT/std" "$TMP/zero_imp.asm" -o "$TMP/zero_a64.bin"
 [ "$(wc -c < "$TMP/zero_x64.bin")" -eq 0 ]
 [ "$(wc -c < "$TMP/zero_a64.bin")" -eq 0 ]
 echo "  PASS: module_version emits 0 bytes on sysv_x64 & aapcs64, does not block org, and valid ^ constraints pass"
 
-# Negative cases on kyogre (and C17 bootstrap parity if BOOTSTRAP_KYOGRE is set)
+# Negative cases on sapphire (and C17 bootstrap parity if BOOTSTRAP_SAPPHIRE is set)
 expect_ky_fail() {
     local label="$1"
     local src="$2"
     local expect_pat="$3"
     local out
-    if out="$("$KYOGRE" build --target sysv_x64 -S "$ROOT/std" "$src" -o "$TMP/fail.bin" 2>&1)"; then
-        echo "  FAIL: expected kyogre to reject $label, but it succeeded!"
+    if out="$("$SAPPHIRE" build --target sysv_x64 -S "$ROOT/std" "$src" -o "$TMP/fail.bin" 2>&1)"; then
+        echo "  FAIL: expected sapphire to reject $label, but it succeeded!"
         exit 1
     fi
     echo "$out" | grep -qiE "$expect_pat" || {
-        echo "  FAIL: kyogre diagnostic for $label did not match /$expect_pat/: $out"
+        echo "  FAIL: sapphire diagnostic for $label did not match /$expect_pat/: $out"
         exit 1
     }
-    if [ -n "$BOOTSTRAP_KYOGRE" ]; then
-        if "$BOOTSTRAP_KYOGRE" build --target sysv_x64 -S "$ROOT/std" "$src" -o "$TMP/fail_c17.bin" >/dev/null 2>&1; then
+    if [ -n "$BOOTSTRAP_SAPPHIRE" ]; then
+        if "$BOOTSTRAP_SAPPHIRE" build --target sysv_x64 -S "$ROOT/std" "$src" -o "$TMP/fail_c17.bin" >/dev/null 2>&1; then
             echo "  FAIL: C17 bootstrap did not reject $label!"
             exit 1
         fi
     fi
-    echo "  PASS: kyogre rejected $label ($out)"
+    echo "  PASS: sapphire rejected $label ($out)"
 }
 
 cat > "$TMP/neg_119.asm" <<'ASM'
@@ -422,8 +422,8 @@ grep -q '^module_version 1, 2, 0$' "$TMP/hlib_120.asm"
 grep -q '^module_version 1, 0, 0$' "$TMP/hmain_ok.asm"
 grep -q 'import "hlib_120.asm" as h120 require \^1\.2\.0' "$TMP/hmain_ok.asm"
 grep -q 'import "std/mem.asm" as mem require \^1\.0\.0' "$TMP/hmain_ok.asm"
-"$KYOGRE" check --target sysv_x64,aapcs64 --contracts -S "$ROOT/std" -I "$TMP" "$TMP/hmain_ok.asm" >/dev/null
-echo "  PASS: hydro module_version emission & valid ^1.2 imports (both .hydro and .asm) pass + kyogre contracts proven"
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts -S "$ROOT/std" -I "$TMP" "$TMP/hmain_ok.asm" >/dev/null
+echo "  PASS: hydro module_version emission & valid ^1.2 imports (both .hydro and .asm) pass + sapphire contracts proven"
 
 expect_hy_fail() {
     local label="$1"
@@ -490,13 +490,13 @@ end
 HYDRO
 expect_hy_fail "duplicate module_version" "$TMP/hneg_dup_mv.hydro" "duplicate"
 
-echo "--- 4. Deterministic kyogre std-manifest [--write | --check] ---"
+echo "--- 4. Deterministic sapphire std-manifest [--write | --check] ---"
 TSTD="$TMP/std_copy"
 cp -a "$ROOT/std" "$TSTD"
 rm -f "$TSTD/manifest.toml" "$TSTD/manifest.kidx"
 
-# Seed module_version 1, 0, 0 into temp copy's gex files if not yet merged
-for gf in "$TSTD/abi/gex.asm" "$TSTD/gex.asm"; do
+# Seed module_version 1, 0, 0 into temp copy's exe files if not yet merged
+for gf in "$TSTD/abi/exe.asm" "$TSTD/exe.asm"; do
     if [ -f "$gf" ] && ! grep -q '^module_version ' "$gf"; then
         python3 -c '
 import pathlib, sys
@@ -512,22 +512,22 @@ p.write_text("".join(lines[:i] + ["module_version 1, 0, 0\n\n"] + lines[i:]), "u
     fi
 done
 
-"$KYOGRE" std-manifest --write -S "$TSTD"
+"$SAPPHIRE" std-manifest --write -S "$TSTD"
 cp "$TSTD/manifest.toml" "$TMP/m1.toml"
 cp "$TSTD/manifest.kidx" "$TMP/m1.kidx"
-"$KYOGRE" std-manifest --write -S "$TSTD"
+"$SAPPHIRE" std-manifest --write -S "$TSTD"
 cmp "$TMP/m1.toml" "$TSTD/manifest.toml"
 cmp "$TMP/m1.kidx" "$TSTD/manifest.kidx"
 echo "  PASS: std-manifest --write is byte-deterministic"
 
 python3 "$TMP/verify_b3.py" verify-manifest "$TSTD"
 
-"$KYOGRE" std-manifest --check -S "$TSTD"
+"$SAPPHIRE" std-manifest --check -S "$TSTD"
 echo "  PASS: std-manifest --check passes on clean tree"
 
 # Mutate a std/ file -> --check MUST fail naming the module
 printf '\n// tamper\n' >> "$TSTD/mem.asm"
-if OUT="$("$KYOGRE" std-manifest --check -S "$TSTD" 2>&1)"; then
+if OUT="$("$SAPPHIRE" std-manifest --check -S "$TSTD" 2>&1)"; then
     echo "  FAIL: std-manifest --check passed after mutating std/mem.asm!"
     exit 1
 fi
@@ -542,7 +542,7 @@ cp "$ROOT/std/mem.asm" "$TSTD/mem.asm"
 cat > "$TSTD/zzz_extra.asm" <<'ASM'
 module_version 1, 0, 0
 ASM
-if OUT="$("$KYOGRE" std-manifest --check -S "$TSTD" 2>&1)"; then
+if OUT="$("$SAPPHIRE" std-manifest --check -S "$TSTD" 2>&1)"; then
     echo "  FAIL: std-manifest --check passed after adding zzz_extra.asm!"
     exit 1
 fi
@@ -556,7 +556,7 @@ echo "  PASS: std-manifest --check caught added module ($OUT)"
 cat > "$TSTD/zzz_extra.asm" <<'ASM'
 FOO = 1
 ASM
-if OUT="$("$KYOGRE" std-manifest --check -S "$TSTD" 2>&1)"; then
+if OUT="$("$SAPPHIRE" std-manifest --check -S "$TSTD" 2>&1)"; then
     echo "  FAIL: std-manifest --check passed with unversioned module!"
     exit 1
 fi
@@ -569,7 +569,7 @@ rm -f "$TSTD/zzz_extra.asm"
 
 # Test removed module detection
 mv "$TSTD/mem.asm" "$TMP/mem_saved.asm"
-if OUT="$("$KYOGRE" std-manifest --check -S "$TSTD" 2>&1)"; then
+if OUT="$("$SAPPHIRE" std-manifest --check -S "$TSTD" 2>&1)"; then
     echo "  FAIL: std-manifest --check passed after removing std/mem.asm!"
     exit 1
 fi
@@ -582,7 +582,7 @@ mv "$TMP/mem_saved.asm" "$TSTD/mem.asm"
 
 # Test corrupted manifest.kidx detection
 printf 'XXXX' >> "$TSTD/manifest.kidx"
-if OUT="$("$KYOGRE" std-manifest --check -S "$TSTD" 2>&1)"; then
+if OUT="$("$SAPPHIRE" std-manifest --check -S "$TSTD" 2>&1)"; then
     echo "  FAIL: std-manifest --check passed after corrupting manifest.kidx!"
     exit 1
 fi

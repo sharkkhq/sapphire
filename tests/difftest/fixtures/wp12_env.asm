@@ -1,4 +1,4 @@
-// Difftest kyogre overlay for WP12/WP13: minimal lookup_abi_tag stub; all constants come from src/kyogre.asm via gen_env.py
+// Difftest sapphire overlay for WP12/WP13: minimal lookup_abi_tag stub; all constants come from src/sapphire.asm via gen_env.py
 contract lookup_abi_tag
     inputs    abi.arg0
     outputs   abi.ret0

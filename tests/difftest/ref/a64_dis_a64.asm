@@ -3250,8 +3250,8 @@ disasm_buffer:
 
     mov x19, x0                 // code
     mov x20, x1                 // len
-    ldr x21, [x28, kyogre.ST_ORG]
-    ldr x22, [x28, kyogre.ST_DIS_SRC]
+    ldr x21, [x28, sapphire.ST_ORG]
+    ldr x22, [x28, sapphire.ST_DIS_SRC]
 
     cbz x22, .loop_start
     adr x0, t_s_hdr64

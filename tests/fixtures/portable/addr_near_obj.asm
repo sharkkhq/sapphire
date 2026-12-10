@@ -21,5 +21,5 @@ end
 
 region rodata, alloc
 local_msg:
-    byte "kyogre", 0
+    byte "sapphire", 0
 end

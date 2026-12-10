@@ -1,5 +1,5 @@
 // tools/defogger/trace/test_driver.asm — Freestanding x86-64 KTR v1 / KIDX test & benchmark driver
-// Built with: ./kyogre build --target sysv_x64 --prune tools/defogger/trace/test_driver.asm -o build/defogger/ktr_test
+// Built with: ./sapphire build --target sysv_x64 --prune tools/defogger/trace/test_driver.asm -o build/defogger/ktr_test
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys

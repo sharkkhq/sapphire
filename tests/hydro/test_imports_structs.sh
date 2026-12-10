@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP_BASE="/tmp/opencode"
@@ -154,7 +154,7 @@ region text
 end
 EOF
 
-# Run from /tmp/opencode/... (OUTSIDE the Kyogre repo, ZERO -I flags!)
+# Run from /tmp/opencode/... (OUTSIDE the Sapphire repo, ZERO -I flags!)
 (
     cd "$TMP/out_of_repo"
     run_a64 "$HYDRO_A64" compile "$TMP/out_of_repo/vt_app.hydro" -o "$TMP/out_of_repo/vt_app_a64.asm"

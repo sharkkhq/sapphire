@@ -1,6 +1,6 @@
 // std/gfx/image.asm — Layer 1: Freestanding Image Codec & Procedural Texture Library (AArch64)
 // Dependencies: none (zero OS, zero heap allocation, 0 bytes emitted on import, preserves x18).
-// All routines machine-verified by `kyogre advise --contracts`.
+// All routines machine-verified by `sapphire advise --contracts`.
 //
 // Supported formats (all decode/generate into caller-owned tightly-packed RGBA8 buffers):
 //   - QOI (Quite OK Image, https://qoiformat.org): exact lossless RGB/RGBA encoder & decoder

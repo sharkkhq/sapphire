@@ -1,4 +1,4 @@
-// Kyogre Assembler Core — Conditionals, Structs, Enums, Asserts, Regions & Includes
+// Sapphire Assembler Core — Conditionals, Structs, Enums, Asserts, Regions & Includes
 
 // ============================================================================
 // Parameter Records (>6-arg routines)
@@ -281,18 +281,18 @@ add_inc_dir:
 
 		frame save abi.lr, abi.s0, align 16
 			dir = a0
-			arr = mem64[state + kyogre.ST_INC_DIRS]
+			arr = mem64[state + sapphire.ST_INC_DIRS]
 			if arr == 0 then
 				a0 = 64 * 8
 				invoke sys.alloc
 				arr = r0
-				mem64[state + kyogre.ST_INC_DIRS] = arr
+				mem64[state + sapphire.ST_INC_DIRS] = arr
 			end
-			cnt = mem64[state + kyogre.ST_INC_LEN]
+			cnt = mem64[state + sapphire.ST_INC_LEN]
 			if cnt <s 64 then
 				mem64[arr + cnt * 8] = dir
 				cnt += 1
-				mem64[state + kyogre.ST_INC_LEN] = cnt
+				mem64[state + sapphire.ST_INC_LEN] = cnt
 			end
 		end
 		ret
@@ -381,15 +381,15 @@ add_cli_define:
 				goto .acd_fail
 			end
 
-			t0 = mem64[state + kyogre.ST_CLI_DEFS]
+			t0 = mem64[state + sapphire.ST_CLI_DEFS]
 			if t0 == 0 then
 				a0 = 128 * 24
 				invoke sys.alloc
 				t0 = r0
-				mem64[state + kyogre.ST_CLI_DEFS] = t0
+				mem64[state + sapphire.ST_CLI_DEFS] = t0
 			end
 			mem64[stack + frame.defs] = t0
-			t1 = mem64[state + kyogre.ST_CLI_DEF_LEN]
+			t1 = mem64[state + sapphire.ST_CLI_DEF_LEN]
 			mem64[stack + frame.dlen] = t1
 			t0 = 0
 			mem64[stack + frame.idx] = t0
@@ -434,7 +434,7 @@ add_cli_define:
 			mem64[t0 + 8] = val_lo
 			mem64[t0 + 16] = val_hi
 			t1 += 1
-			mem64[state + kyogre.ST_CLI_DEF_LEN] = t1
+			mem64[state + sapphire.ST_CLI_DEF_LEN] = t1
 			r0 = 1
 			goto .acd_ret
 
@@ -467,8 +467,8 @@ find_cli_define:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			name = a0
-			defs = mem64[state + kyogre.ST_CLI_DEFS]
-			dlen = mem64[state + kyogre.ST_CLI_DEF_LEN]
+			defs = mem64[state + sapphire.ST_CLI_DEFS]
+			dlen = mem64[state + sapphire.ST_CLI_DEF_LEN]
 			idx = 0
 			while idx <s dlen do
 				t0 = 24
@@ -811,8 +811,8 @@ build_variant_cands:
 			mem64[cands + 16] = t0
 			mem64[cands + 24] = rel
 
-			a1 = mem64[state + kyogre.ST_GPU_NAME]
-			a2 = mem64[state + kyogre.ST_ABI_NAME]
+			a1 = mem64[state + sapphire.ST_GPU_NAME]
+			a2 = mem64[state + sapphire.ST_ABI_NAME]
 			if a1 ~= 0 then
 				if a2 ~= 0 then
 					a0 = rel
@@ -821,11 +821,11 @@ build_variant_cands:
 				end
 				a0 = rel
 				addr.near @a1, s_tag_gpu
-				a2 = mem64[state + kyogre.ST_GPU_NAME]
+				a2 = mem64[state + sapphire.ST_GPU_NAME]
 				invoke make_tag_variant_path
 				mem64[cands + 8] = r0
 			end
-			a2 = mem64[state + kyogre.ST_ABI_NAME]
+			a2 = mem64[state + sapphire.ST_ABI_NAME]
 			if a2 ~= 0 then
 				a0 = rel
 				addr.near @a1, s_tag_abi
@@ -870,7 +870,7 @@ match_ns_prefix:
 								r1 = -1
 								goto .mnp_ret
 							end
-							r0 = mem64[state + kyogre.ST_STD_DIR]
+							r0 = mem64[state + sapphire.ST_STD_DIR]
 							if r0 ~= 0 then
 								r1 = sub
 								goto .mnp_ret
@@ -1016,10 +1016,10 @@ resolve_inc_path:
 			end
 
 			// Search -I dirs
-			inc_len = mem64[state + kyogre.ST_INC_LEN]
+			inc_len = mem64[state + sapphire.ST_INC_LEN]
 			idx = 0
 			while idx <s inc_len do
-				t0 = mem64[state + kyogre.ST_INC_DIRS]
+				t0 = mem64[state + sapphire.ST_INC_DIRS]
 				a0 = mem64[t0 + idx * 8]
 				addr_stack @a1, frame.cands
 				invoke probe_dir_variants
@@ -1030,7 +1030,7 @@ resolve_inc_path:
 			end
 
 			// Fallback: project root (if discovered)
-			a0 = mem64[state + kyogre.ST_PROJ_ROOT]
+			a0 = mem64[state + sapphire.ST_PROJ_ROOT]
 			if a0 ~= 0 then
 				addr_stack @a1, frame.cands
 				invoke probe_dir_variants
@@ -1062,27 +1062,27 @@ is_cmp_op:
 	do
 		let kind @ abi.arg0
 		let res @ abi.ret0
-		if kind == kyogre.TOK_EQEQ then
+		if kind == sapphire.TOK_EQEQ then
 			res = 1
 			ret
 		end
-		if kind == kyogre.TOK_NEQ then
+		if kind == sapphire.TOK_NEQ then
 			res = 1
 			ret
 		end
-		if kind == kyogre.TOK_LT then
+		if kind == sapphire.TOK_LT then
 			res = 1
 			ret
 		end
-		if kind == kyogre.TOK_LE then
+		if kind == sapphire.TOK_LE then
 			res = 1
 			ret
 		end
-		if kind == kyogre.TOK_GT then
+		if kind == sapphire.TOK_GT then
 			res = 1
 			ret
 		end
-		if kind == kyogre.TOK_GE then
+		if kind == sapphire.TOK_GE then
 			res = 1
 			ret
 		end
@@ -1107,7 +1107,7 @@ eval_cmp_i128:
 			a2 = a3
 			a3 = a4
 			invoke sys.i128_cmp
-			if op == kyogre.TOK_EQEQ then
+			if op == sapphire.TOK_EQEQ then
 				if r0 == 0 then
 					r0 = 1
 				else
@@ -1115,7 +1115,7 @@ eval_cmp_i128:
 				end
 				goto .eci_ret
 			end
-			if op == kyogre.TOK_NEQ then
+			if op == sapphire.TOK_NEQ then
 				if r0 ~= 0 then
 					r0 = 1
 				else
@@ -1123,7 +1123,7 @@ eval_cmp_i128:
 				end
 				goto .eci_ret
 			end
-			if op == kyogre.TOK_LT then
+			if op == sapphire.TOK_LT then
 				if r0 <s 0 then
 					r0 = 1
 				else
@@ -1131,7 +1131,7 @@ eval_cmp_i128:
 				end
 				goto .eci_ret
 			end
-			if op == kyogre.TOK_LE then
+			if op == sapphire.TOK_LE then
 				if r0 <=s 0 then
 					r0 = 1
 				else
@@ -1139,7 +1139,7 @@ eval_cmp_i128:
 				end
 				goto .eci_ret
 			end
-			if op == kyogre.TOK_GT then
+			if op == sapphire.TOK_GT then
 				if r0 >s 0 then
 					r0 = 1
 				else
@@ -1187,22 +1187,22 @@ eval_arch_cond:
 			end
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .eac_arch_bad
 			end
-			txt = mem64[r0 + kyogre.TK_TEXT]
+			txt = mem64[r0 + sapphire.TK_TEXT]
 			t1 = mem64[stack + frame.pos_p]
 			t0 = mem64[t1]
 			t0 += 1
 			mem64[t1] = t0
 
-			arch = mem64[state + kyogre.ST_ARCH]
+			arch = mem64[state + sapphire.ST_ARCH]
 			a0 = txt
 			addr.near @a1, .ar_x86
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if arch == kyogre.ARCH_X86 then
+				if arch == sapphire.ARCH_X86 then
 					r0 = 1
 				else
 					r0 = 0
@@ -1213,7 +1213,7 @@ eval_arch_cond:
 			addr.near @a1, .ar_x86_16
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if arch == kyogre.ARCH_X86 then
+				if arch == sapphire.ARCH_X86 then
 					if cur_bits == 16 then
 						r0 = 1
 						goto .eac_arch_ret
@@ -1226,7 +1226,7 @@ eval_arch_cond:
 			addr.near @a1, .ar_x86_32
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if arch == kyogre.ARCH_X86 then
+				if arch == sapphire.ARCH_X86 then
 					if cur_bits == 32 then
 						r0 = 1
 						goto .eac_arch_ret
@@ -1267,7 +1267,7 @@ eval_arch_cond:
 			r0 = 0
 			goto .eac_arch_ret
 			.eac_m_x64:
-			if arch == kyogre.ARCH_X86 then
+			if arch == sapphire.ARCH_X86 then
 				if cur_bits == 64 then
 					r0 = 1
 					goto .eac_arch_ret
@@ -1276,7 +1276,7 @@ eval_arch_cond:
 			r0 = 0
 			goto .eac_arch_ret
 			.eac_m_a64:
-			if arch == kyogre.ARCH_AARCH64 then
+			if arch == sapphire.ARCH_AARCH64 then
 				r0 = 1
 			else
 				r0 = 0
@@ -1321,19 +1321,19 @@ eval_abi_cond:
 			end
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .eac_bad
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem64[pos_p]
 			t0 += 1
 			mem64[pos_p] = t0
-			invoke kyogre.lookup_abi_tag
+			invoke sapphire.lookup_abi_tag
 			if r0 <s 0 then
 				goto .eac_bad
 			end
-			cur_abi = mem64[state + kyogre.ST_ABI]
+			cur_abi = mem64[state + sapphire.ST_ABI]
 			if r0 <=s 6 then
 				if cur_abi == r0 then
 					r0 = 1
@@ -1403,19 +1403,19 @@ eval_gpu_cond:
 			end
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .egc_bad
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem64[pos_p]
 			t0 += 1
 			mem64[pos_p] = t0
-			invoke kyogre.lookup_gpu_tag
+			invoke sapphire.lookup_gpu_tag
 			if r0 <s 0 then
 				goto .egc_bad
 			end
-			cur_gpu = mem64[state + kyogre.ST_GPU]
+			cur_gpu = mem64[state + sapphire.ST_GPU]
 			if r0 <=s 5 then
 				if cur_gpu == r0 then
 					r0 = 1
@@ -1425,11 +1425,11 @@ eval_gpu_cond:
 				goto .egc_ret
 			end
 			// 10 = amd/rdna (GPU_AMD_RDNA2 | GPU_AMD_RDNA3)
-			if cur_gpu == kyogre.GPU_AMD_RDNA2 then
+			if cur_gpu == sapphire.GPU_AMD_RDNA2 then
 				r0 = 1
 				goto .egc_ret
 			end
-			if cur_gpu == kyogre.GPU_AMD_RDNA3 then
+			if cur_gpu == sapphire.GPU_AMD_RDNA3 then
 				r0 = 1
 			else
 				r0 = 0
@@ -1496,7 +1496,7 @@ eval_const_cond:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
+			t0 = mem64[r0 + sapphire.TK_KIND]
 			mem64[stack + frame.cmp_op] = t0
 			a0 = t0
 			invoke is_cmp_op
@@ -1688,7 +1688,7 @@ add_const_int:
 			invoke expr.make_int
 			ex = r0
 
-			a0 = kyogre.SYM_CONST
+			a0 = sapphire.SYM_CONST
 			a1 = mem64[args + ACIA_NAME]
 			a2 = mem64[args + ACIA_MOD]
 			a3 = mem64[args + ACIA_SCOPE]
@@ -1697,9 +1697,9 @@ add_const_int:
 			invoke core.add_sym
 			a0 := r0
 			invoke core.sym_ptr
-			mem64[r0 + kyogre.SM_ADDR] = ex
+			mem64[r0 + sapphire.SM_ADDR] = ex
 			t0 = -1
-			mem64[r0 + kyogre.SM_ADDR_DEF] = t0
+			mem64[r0 + sapphire.SM_ADDR_DEF] = t0
 			.aci_ret:
 		end
 		ret
@@ -1740,12 +1740,12 @@ lookup_prim_type:
 				end
 				if r0 ~= 16 then
 					// 17: c_long / c_ulong -> 4 on LLP64
-					t0 = mem64[state + kyogre.ST_ABI]
-					if t0 == kyogre.ABI_WIN64_X64 then
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 == sapphire.ABI_WIN64_X64 then
 						r0 = 4
 						goto .lpt_ret
 					end
-					if t0 == kyogre.ABI_WIN64_A64 then
+					if t0 == sapphire.ABI_WIN64_A64 then
 						r0 = 4
 						goto .lpt_ret
 					end
@@ -1824,11 +1824,11 @@ parse_struct_decl:
 			a0 = mem64[args + DBA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .psd_err_hdr
 			end
-			sname = mem64[r0 + kyogre.TK_TEXT]
+			sname = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem64[pos_p]
 			t0 += 1
 			mem64[pos_p] = t0
@@ -1851,8 +1851,8 @@ parse_struct_decl:
 				a0 = mem64[args + DBA_TOKS]
 				a1 = t0
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_COMMA then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_COMMA then
 					t0 = mem64[pos_p]
 					t0 += 1
 					mem64[pos_p] = t0
@@ -1863,11 +1863,11 @@ parse_struct_decl:
 					a0 = mem64[args + DBA_TOKS]
 					a1 = t0
 					invoke lexer.tok_ptr
-					t1 = mem64[r0 + kyogre.TK_KIND]
-					if t1 ~= kyogre.TOK_IDENT then
+					t1 = mem64[r0 + sapphire.TK_KIND]
+					if t1 ~= sapphire.TOK_IDENT then
 						goto .psd_err_hdr
 					end
-					t0 = mem64[r0 + kyogre.TK_TEXT]
+					t0 = mem64[r0 + sapphire.TK_TEXT]
 					mem64[stack + frame.tmp_s] = t0
 					t1 = mem64[pos_p]
 					t1 += 1
@@ -1890,8 +1890,8 @@ parse_struct_decl:
 						a0 = mem64[args + DBA_TOKS]
 						a1 = t0
 						invoke lexer.tok_ptr
-						t1 = mem64[r0 + kyogre.TK_KIND]
-						if t1 ~= kyogre.TOK_EQ then
+						t1 = mem64[r0 + sapphire.TK_KIND]
+						if t1 ~= sapphire.TOK_EQ then
 							goto .psd_err_hdr
 						end
 						t0 = mem64[pos_p]
@@ -1904,11 +1904,11 @@ parse_struct_decl:
 						a0 = mem64[args + DBA_TOKS]
 						a1 = t0
 						invoke lexer.tok_ptr
-						t1 = mem64[r0 + kyogre.TK_KIND]
-						if t1 ~= kyogre.TOK_IDENT then
+						t1 = mem64[r0 + sapphire.TK_KIND]
+						if t1 ~= sapphire.TOK_IDENT then
 							goto .psd_err_hdr
 						end
-						t0 = mem64[r0 + kyogre.TK_TEXT]
+						t0 = mem64[r0 + sapphire.TK_TEXT]
 						mem64[stack + frame.tmp_s] = t0
 						t1 = mem64[pos_p]
 						t1 += 1
@@ -1956,22 +1956,22 @@ parse_struct_decl:
 			a1 = t0
 			invoke lexer.tok_ptr
 			cur_tok = r0
-			t1 = mem64[cur_tok + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_EOF then
+			t1 = mem64[cur_tok + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_EOF then
 				goto .psd_err_eof
 			end
-			if t1 == kyogre.TOK_NEWLINE then
+			if t1 == sapphire.TOK_NEWLINE then
 				t0 = mem64[pos_p]
 				t0 += 1
 				mem64[pos_p] = t0
 				goto .st_lp
 			end
-			if t1 ~= kyogre.TOK_IDENT then
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .psd_err_field
 			end
 
 			// Check `end`
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .s_end
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -1986,19 +1986,19 @@ parse_struct_decl:
 				a0 = mem64[args + DBA_TOKS]
 				a1 = t0
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_COLON then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_COLON then
 					goto .st_field
 				end
 			end
 
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .s_pad
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				goto .st_pad
 			end
-			a0 = mem64[cur_tok + kyogre.TK_TEXT]
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .s_align
 			invoke sys.strcaseeq
 			if r0 == 0 then
@@ -2047,7 +2047,7 @@ parse_struct_decl:
 			goto .st_eol
 			.psd_err_al:
 			a0 = mem64[args + DBA_FILE]
-			a1 = mem64[cur_tok + kyogre.TK_LINE]
+			a1 = mem64[cur_tok + sapphire.TK_LINE]
 			addr.near @a2, .m_st_al
 			invoke sys.diag_err
 			goto .st_eol
@@ -2073,7 +2073,7 @@ parse_struct_decl:
 			end
 			if a1 ~= 0 then
 				a0 = mem64[args + DBA_FILE]
-				a1 = mem64[cur_tok + kyogre.TK_LINE]
+				a1 = mem64[cur_tok + sapphire.TK_LINE]
 				addr.near @a2, .m_st_pad
 				invoke sys.diag_err
 				goto .st_eol
@@ -2093,11 +2093,11 @@ parse_struct_decl:
 			a0 = mem64[args + DBA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .psd_err_field
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.tmp_s] = t0
 			t1 = mem64[pos_p]
 			t1 += 1
@@ -2124,16 +2124,16 @@ parse_struct_decl:
 				a0 = mem64[args + DBA_TOKS]
 				a1 = t0
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_DOT then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_DOT then
 					t0 = mem64[pos_p]
 					t0 += 1
 					a0 = mem64[args + DBA_TOKS]
 					a1 = t0
 					invoke lexer.tok_ptr
-					t1 = mem64[r0 + kyogre.TK_KIND]
-					if t1 == kyogre.TOK_IDENT then
-						a4 = mem64[r0 + kyogre.TK_TEXT]
+					t1 = mem64[r0 + sapphire.TK_KIND]
+					if t1 == sapphire.TOK_IDENT then
+						a4 = mem64[r0 + sapphire.TK_TEXT]
 						t0 = mem64[pos_p]
 						t0 += 2
 						mem64[pos_p] = t0
@@ -2160,11 +2160,11 @@ parse_struct_decl:
 			end
 			a0 := r0
 			invoke core.sym_ptr
-			t0 = mem64[r0 + kyogre.SM_KIND]
-			if t0 ~= kyogre.SYM_CONST then
+			t0 = mem64[r0 + sapphire.SM_KIND]
+			if t0 ~= sapphire.SYM_CONST then
 				goto .psd_err_type
 			end
-			a0 = mem64[r0 + kyogre.SM_ADDR]
+			a0 = mem64[r0 + sapphire.SM_ADDR]
 			a1 = mem64[stack + frame.tmod]
 			a2 = -1
 			invoke core.eval_layout_int
@@ -2187,9 +2187,9 @@ parse_struct_decl:
 			if r0 >=s 0 then
 				a0 := r0
 				invoke core.sym_ptr
-				t0 = mem64[r0 + kyogre.SM_KIND]
-				if t0 == kyogre.SYM_CONST then
-					a0 = mem64[r0 + kyogre.SM_ADDR]
+				t0 = mem64[r0 + sapphire.SM_KIND]
+				if t0 == sapphire.SYM_CONST then
+					a0 = mem64[r0 + sapphire.SM_ADDR]
 					a1 = mem64[stack + frame.tmod]
 					a2 = -1
 					invoke core.eval_layout_int
@@ -2212,8 +2212,8 @@ parse_struct_decl:
 				a0 = mem64[args + DBA_TOKS]
 				a1 = t0
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_LBRACKET then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_LBRACKET then
 					t0 = mem64[pos_p]
 					t0 += 1
 					mem64[pos_p] = t0
@@ -2244,8 +2244,8 @@ parse_struct_decl:
 					a0 = mem64[args + DBA_TOKS]
 					a1 = t0
 					invoke lexer.tok_ptr
-					t1 = mem64[r0 + kyogre.TK_KIND]
-					if t1 ~= kyogre.TOK_RBRACKET then
+					t1 = mem64[r0 + sapphire.TK_KIND]
+					if t1 ~= sapphire.TOK_RBRACKET then
 						goto .psd_err_field
 					end
 					t0 = mem64[pos_p]
@@ -2280,7 +2280,7 @@ parse_struct_decl:
 			invoke core.expect_eol
 
 			a0 = sname
-			a1 = mem64[cur_tok + kyogre.TK_TEXT]
+			a1 = mem64[cur_tok + sapphire.TK_TEXT]
 			invoke sys.str_join_dot
 			mem64[stack + frame.tmp_s] = r0
 
@@ -2294,19 +2294,19 @@ parse_struct_decl:
 			mem64[stack + frame.acia + ACIA_HI] = t0
 			t0 = mem64[args + DBA_FILE]
 			mem64[stack + frame.acia + ACIA_FILE] = t0
-			t0 = mem64[cur_tok + kyogre.TK_LINE]
+			t0 = mem64[cur_tok + sapphire.TK_LINE]
 			mem64[stack + frame.acia + ACIA_LINE] = t0
 			addr_stack @a0, frame.acia
 			invoke add_const_int
 
-			t0 = mem64[state + kyogre.ST_COLLECT_ADV]
+			t0 = mem64[state + sapphire.ST_COLLECT_ADV]
 			if t0 ~= 0 then
 				a0 = mem64[args + DBA_MOD]
 				a1 = sname
 				a2 = mem64[stack + frame.tmp_s]
 				a3 = off
 				a4 = mem64[args + DBA_FILE]
-				a5 = mem64[cur_tok + kyogre.TK_LINE]
+				a5 = mem64[cur_tok + sapphire.TK_LINE]
 				invoke advise_contracts.maybe_record_cb_field
 			end
 			t0 = mem64[stack + frame.fld_bytes]
@@ -2381,13 +2381,13 @@ parse_struct_decl:
 
 			.psd_err_type:
 			a0 = mem64[args + DBA_FILE]
-			a1 = mem64[cur_tok + kyogre.TK_LINE]
+			a1 = mem64[cur_tok + sapphire.TK_LINE]
 			addr.near @a2, .m_st_type
 			invoke sys.diag_err
 			goto .st_skip
 			.psd_err_field:
 			a0 = mem64[args + DBA_FILE]
-			a1 = mem64[cur_tok + kyogre.TK_LINE]
+			a1 = mem64[cur_tok + sapphire.TK_LINE]
 			addr.near @a2, .m_st_fld
 			invoke sys.diag_err
 			.st_skip:
@@ -2462,11 +2462,11 @@ parse_enum_decl:
 			a0 = mem64[args + DBA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .ped_err_hdr
 			end
-			ename = mem64[r0 + kyogre.TK_TEXT]
+			ename = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem64[pos_p]
 			t0 += 1
 			mem64[pos_p] = t0
@@ -2501,20 +2501,20 @@ parse_enum_decl:
 			a1 = t0
 			invoke lexer.tok_ptr
 			mem64[stack + frame.cur_tok] = r0
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_EOF then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_EOF then
 				goto .ped_err_eof
 			end
-			if t1 == kyogre.TOK_NEWLINE then
+			if t1 == sapphire.TOK_NEWLINE then
 				t0 = mem64[pos_p]
 				t0 += 1
 				mem64[pos_p] = t0
 				goto .en_lp
 			end
-			if t1 ~= kyogre.TOK_IDENT then
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .ped_err_item
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			addr.near @a1, .e_end
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -2529,8 +2529,8 @@ parse_enum_decl:
 				a0 = mem64[args + DBA_TOKS]
 				a1 = t0
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_EQ then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_EQ then
 					t0 = mem64[pos_p]
 					t0 += 1
 					mem64[pos_p] = t0
@@ -2561,7 +2561,7 @@ parse_enum_decl:
 			invoke core.expect_eol
 			a0 = ename
 			t0 = mem64[stack + frame.cur_tok]
-			a1 = mem64[t0 + kyogre.TK_TEXT]
+			a1 = mem64[t0 + sapphire.TK_TEXT]
 			invoke sys.str_join_dot
 
 			t0 = mem64[args + DBA_MOD]
@@ -2574,7 +2574,7 @@ parse_enum_decl:
 			t0 = mem64[args + DBA_FILE]
 			mem64[stack + frame.acia + ACIA_FILE] = t0
 			t0 = mem64[stack + frame.cur_tok]
-			t1 = mem64[t0 + kyogre.TK_LINE]
+			t1 = mem64[t0 + sapphire.TK_LINE]
 			mem64[stack + frame.acia + ACIA_LINE] = t1
 			addr_stack @a0, frame.acia
 			invoke add_const_int
@@ -2630,7 +2630,7 @@ parse_enum_decl:
 			.ped_err_item:
 			a0 = mem64[args + DBA_FILE]
 			t0 = mem64[stack + frame.cur_tok]
-			a1 = mem64[t0 + kyogre.TK_LINE]
+			a1 = mem64[t0 + sapphire.TK_LINE]
 			addr.near @a2, .m_en_item
 			invoke sys.diag_err
 			.en_skip:
@@ -2683,12 +2683,12 @@ record_assert:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			args = a0
-			a0 = mem64[state + kyogre.ST_ACT_REG]
+			a0 = mem64[state + sapphire.ST_ACT_REG]
 			if a0 >=s 0 then
 				invoke core.reg_ptr
 				reg = r0
-				t0 = mem64[reg + kyogre.RG_ASRT_LEN]
-				t1 = mem64[reg + kyogre.RG_ASRT_CAP]
+				t0 = mem64[reg + sapphire.RG_ASRT_LEN]
+				t1 = mem64[reg + sapphire.RG_ASRT_CAP]
 				if t0 >=s t1 then
 					if t1 == 0 then
 						ncap = 32
@@ -2699,8 +2699,8 @@ record_assert:
 					a0 = ncap
 					a0 <<= 6
 					invoke sys.alloc
-					a1 = mem64[reg + kyogre.RG_ASSERTS]
-					a2 = mem64[reg + kyogre.RG_ASRT_LEN]
+					a1 = mem64[reg + sapphire.RG_ASSERTS]
+					a2 = mem64[reg + sapphire.RG_ASRT_LEN]
 					a2 <<= 6
 					a3 = r0
 					while a2 ~= 0 do
@@ -2710,11 +2710,11 @@ record_assert:
 						a3 += 8
 						a2 -= 8
 					end
-					mem64[reg + kyogre.RG_ASSERTS] = r0
-					mem64[reg + kyogre.RG_ASRT_CAP] = ncap
+					mem64[reg + sapphire.RG_ASSERTS] = r0
+					mem64[reg + sapphire.RG_ASRT_CAP] = ncap
 				end
-				t0 = mem64[reg + kyogre.RG_ASRT_LEN]
-				a4 = mem64[reg + kyogre.RG_ASSERTS]
+				t0 = mem64[reg + sapphire.RG_ASRT_LEN]
+				a4 = mem64[reg + sapphire.RG_ASSERTS]
 				t1 = t0
 				t1 <<= 6
 				a4 += t1
@@ -2722,14 +2722,14 @@ record_assert:
 				if a5 ~= 0 then
 					a5 = -1
 				else
-					a5 = mem64[reg + kyogre.RG_STMT_LEN]
+					a5 = mem64[reg + sapphire.RG_STMT_LEN]
 				end
-				mem64[a4 + kyogre.AS_STMT] = a5
+				mem64[a4 + sapphire.AS_STMT] = a5
 				t0 += 1
-				mem64[reg + kyogre.RG_ASRT_LEN] = t0
+				mem64[reg + sapphire.RG_ASRT_LEN] = t0
 			else
-				t0 = mem64[state + kyogre.ST_ASSERT_LEN]
-				t1 = mem64[state + kyogre.ST_ASSERT_CAP]
+				t0 = mem64[state + sapphire.ST_ASSERT_LEN]
+				t1 = mem64[state + sapphire.ST_ASSERT_CAP]
 				if t0 >=s t1 then
 					if t1 == 0 then
 						ncap = 32
@@ -2740,8 +2740,8 @@ record_assert:
 					a0 = ncap
 					a0 <<= 6
 					invoke sys.alloc
-					a1 = mem64[state + kyogre.ST_ASSERTS]
-					a2 = mem64[state + kyogre.ST_ASSERT_LEN]
+					a1 = mem64[state + sapphire.ST_ASSERTS]
+					a2 = mem64[state + sapphire.ST_ASSERT_LEN]
 					a2 <<= 6
 					a3 = r0
 					while a2 ~= 0 do
@@ -2751,11 +2751,11 @@ record_assert:
 						a3 += 8
 						a2 -= 8
 					end
-					mem64[state + kyogre.ST_ASSERTS] = r0
-					mem64[state + kyogre.ST_ASSERT_CAP] = ncap
+					mem64[state + sapphire.ST_ASSERTS] = r0
+					mem64[state + sapphire.ST_ASSERT_CAP] = ncap
 				end
-				t0 = mem64[state + kyogre.ST_ASSERT_LEN]
-				a4 = mem64[state + kyogre.ST_ASSERTS]
+				t0 = mem64[state + sapphire.ST_ASSERT_LEN]
+				a4 = mem64[state + sapphire.ST_ASSERTS]
 				t1 = t0
 				t1 <<= 6
 				a4 += t1
@@ -2763,27 +2763,27 @@ record_assert:
 				if a5 ~= 0 then
 					a5 = -1
 				else
-					a5 = mem64[state + kyogre.ST_STMT_LEN]
+					a5 = mem64[state + sapphire.ST_STMT_LEN]
 				end
-				mem64[a4 + kyogre.AS_STMT] = a5
+				mem64[a4 + sapphire.AS_STMT] = a5
 				t0 += 1
-				mem64[state + kyogre.ST_ASSERT_LEN] = t0
+				mem64[state + sapphire.ST_ASSERT_LEN] = t0
 			end
 
 			t0 = mem64[args + RAA_MOD]
-			mem64[a4 + kyogre.AS_MOD] = t0
+			mem64[a4 + sapphire.AS_MOD] = t0
 			t0 = mem64[args + RAA_SCOPE]
-			mem64[a4 + kyogre.AS_SCOPE] = t0
+			mem64[a4 + sapphire.AS_SCOPE] = t0
 			t0 = mem64[args + RAA_LHS]
-			mem64[a4 + kyogre.AS_LHS] = t0
+			mem64[a4 + sapphire.AS_LHS] = t0
 			t0 = mem64[args + RAA_OP]
-			mem64[a4 + kyogre.AS_OP] = t0
+			mem64[a4 + sapphire.AS_OP] = t0
 			t0 = mem64[args + RAA_RHS]
-			mem64[a4 + kyogre.AS_RHS] = t0
+			mem64[a4 + sapphire.AS_RHS] = t0
 			t0 = mem64[args + RAA_LINE]
-			mem64[a4 + kyogre.AS_LINE] = t0
+			mem64[a4 + sapphire.AS_LINE] = t0
 			t0 = mem64[args + RAA_FILE]
-			mem64[a4 + kyogre.AS_FILE] = t0
+			mem64[a4 + sapphire.AS_FILE] = t0
 		end
 		ret
 	end
@@ -2809,68 +2809,68 @@ validate_asserts:
 		assert_distinct r0, a3
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lhs_hi: u64, op: u64), align 16
-			alen = mem64[state + kyogre.ST_ASSERT_LEN]
+			alen = mem64[state + sapphire.ST_ASSERT_LEN]
 			if alen == 0 then
 				goto .va_ret
 			end
-			arr = mem64[state + kyogre.ST_ASSERTS]
+			arr = mem64[state + sapphire.ST_ASSERTS]
 			idx = 0
 			while idx <s alen do
 				cur = idx
 				cur <<= 6
 				cur += arr
-				t0 = mem64[cur + kyogre.AS_MOD]
-				mem64[state + kyogre.ST_CUR_MOD] = t0
-				t0 = mem64[cur + kyogre.AS_SCOPE]
-				mem64[state + kyogre.ST_CUR_SCOPE] = t0
-				t0 = mem64[cur + kyogre.AS_FILE]
-				mem64[state + kyogre.ST_CUR_FILE] = t0
-				a0 = mem64[cur + kyogre.AS_STMT]
+				t0 = mem64[cur + sapphire.AS_MOD]
+				mem64[state + sapphire.ST_CUR_MOD] = t0
+				t0 = mem64[cur + sapphire.AS_SCOPE]
+				mem64[state + sapphire.ST_CUR_SCOPE] = t0
+				t0 = mem64[cur + sapphire.AS_FILE]
+				mem64[state + sapphire.ST_CUR_FILE] = t0
+				a0 = mem64[cur + sapphire.AS_STMT]
 				if a0 <s 0 then
 					t0 = 1
-					mem64[state + kyogre.ST_DOLLAR_INV] = t0
+					mem64[state + sapphire.ST_DOLLAR_INV] = t0
 					t0 = 0
-					mem64[state + kyogre.ST_EVAL_FRAME] = t0
+					mem64[state + sapphire.ST_EVAL_FRAME] = t0
 				else
 					t0 = 0
-					mem64[state + kyogre.ST_DOLLAR_INV] = t0
-					t1 = mem64[state + kyogre.ST_STMT_LEN]
+					mem64[state + sapphire.ST_DOLLAR_INV] = t0
+					t1 = mem64[state + sapphire.ST_STMT_LEN]
 					if a0 >=s t1 then
-						t0 = mem64[state + kyogre.ST_ORG]
-						t1 = mem64[state + kyogre.ST_OUT_LEN]
+						t0 = mem64[state + sapphire.ST_ORG]
+						t1 = mem64[state + sapphire.ST_OUT_LEN]
 						t0 += t1
-						mem64[state + kyogre.ST_CUR_DOLLAR] = t0
+						mem64[state + sapphire.ST_CUR_DOLLAR] = t0
 						t0 = 0
-						mem64[state + kyogre.ST_EVAL_FRAME] = t0
+						mem64[state + sapphire.ST_EVAL_FRAME] = t0
 					else
 						invoke core.stmt_ptr
-						t0 = mem64[state + kyogre.ST_ORG]
-						t1 = mem64[r0 + kyogre.SN_OFFSET]
+						t0 = mem64[state + sapphire.ST_ORG]
+						t1 = mem64[r0 + sapphire.SN_OFFSET]
 						t0 += t1
-						mem64[state + kyogre.ST_CUR_DOLLAR] = t0
-						t1 = mem64[r0 + kyogre.SN_FRAME_ID]
-						mem64[state + kyogre.ST_EVAL_FRAME] = t1
+						mem64[state + sapphire.ST_CUR_DOLLAR] = t0
+						t1 = mem64[r0 + sapphire.SN_FRAME_ID]
+						mem64[state + sapphire.ST_EVAL_FRAME] = t1
 					end
 				end
 
-				a0 = mem64[cur + kyogre.AS_LHS]
+				a0 = mem64[cur + sapphire.AS_LHS]
 				invoke expr.eval
 				if a3 ~= 0 then
 					lhs_lo = r0
 					mem64[stack + frame.lhs_hi] = a1
-					t0 = mem64[cur + kyogre.AS_OP]
+					t0 = mem64[cur + sapphire.AS_OP]
 					mem64[stack + frame.op] = t0
 					if t0 == 0 then
 						t1 = lhs_lo
 						t1 |= a1
 						if t1 == 0 then
-							a0 = mem64[cur + kyogre.AS_FILE]
-							a1 = mem64[cur + kyogre.AS_LINE]
+							a0 = mem64[cur + sapphire.AS_FILE]
+							a1 = mem64[cur + sapphire.AS_LINE]
 							addr.near @a2, .m_asrt_fail
 							invoke sys.diag_err
 						end
 					else
-						a0 = mem64[cur + kyogre.AS_RHS]
+						a0 = mem64[cur + sapphire.AS_RHS]
 						invoke expr.eval
 						if a3 ~= 0 then
 							a3 = r0
@@ -2880,8 +2880,8 @@ validate_asserts:
 							a2 = mem64[stack + frame.op]
 							invoke eval_cmp_i128
 							if r0 == 0 then
-								a0 = mem64[cur + kyogre.AS_FILE]
-								a1 = mem64[cur + kyogre.AS_LINE]
+								a0 = mem64[cur + sapphire.AS_FILE]
+								a1 = mem64[cur + sapphire.AS_LINE]
 								addr.near @a2, .m_asrt_fail
 								invoke sys.diag_err
 							end
@@ -2889,7 +2889,7 @@ validate_asserts:
 					end
 				end
 				t0 = 0
-				mem64[state + kyogre.ST_DOLLAR_INV] = t0
+				mem64[state + sapphire.ST_DOLLAR_INV] = t0
 				idx += 1
 			end
 			.va_ret:
@@ -2916,13 +2916,13 @@ find_region:
 			mod_idx = a0
 			name = a1
 			idx = 0
-			rlen = mem64[state + kyogre.ST_REG_LEN]
+			rlen = mem64[state + sapphire.ST_REG_LEN]
 			while idx <s rlen do
 				a0 = idx
 				invoke core.reg_ptr
-				t0 = mem64[r0 + kyogre.RG_MOD]
+				t0 = mem64[r0 + sapphire.RG_MOD]
 				if t0 == mod_idx then
-					a1 = mem64[r0 + kyogre.RG_NAME]
+					a1 = mem64[r0 + sapphire.RG_NAME]
 					a0 = name
 					invoke sys.streq
 					if r0 ~= 0 then
@@ -2957,20 +2957,20 @@ find_or_create_region:
 			if r0 >=s 0 then
 				goto .foc_ret
 			end
-			rid = mem64[state + kyogre.ST_REG_LEN]
+			rid = mem64[state + sapphire.ST_REG_LEN]
 			if rid >=s core.REG_MAX then
 				addr.near @a0, core.s_lim_reg_max
 				invoke core.fatal_limit
 			end
 			t0 = rid
 			t0 += 1
-			mem64[state + kyogre.ST_REG_LEN] = t0
+			mem64[state + sapphire.ST_REG_LEN] = t0
 			a0 = rid
 			invoke core.reg_ptr
-			mem64[r0 + kyogre.RG_MOD] = mod_idx
-			mem64[r0 + kyogre.RG_NAME] = name
+			mem64[r0 + sapphire.RG_MOD] = mod_idx
+			mem64[r0 + sapphire.RG_NAME] = name
 			t0 = 1
-			mem64[r0 + kyogre.RG_ALIGN] = t0
+			mem64[r0 + sapphire.RG_ALIGN] = t0
 			r0 = rid
 			.foc_ret:
 		end
@@ -3002,40 +3002,40 @@ emit_region_into_current:
 			invoke core.reg_ptr
 			reg = r0
 			t0 = 1
-			mem64[reg + kyogre.RG_EMITTED] = t0
+			mem64[reg + sapphire.RG_EMITTED] = t0
 			invoke core.mark_org_blocked
 
 			// Honor region align=N on emit
-			t0 = mem64[reg + kyogre.RG_ALIGN]
+			t0 = mem64[reg + sapphire.RG_ALIGN]
 			if t0 >u 1 then
-				t1 = mem64[reg + kyogre.RG_STMT_LEN]
+				t1 = mem64[reg + sapphire.RG_STMT_LEN]
 				if t1 ~= 0 then
 					mem64[stack + frame.al_val] = t0
-					a0 = mem64[state + kyogre.ST_ACT_REG]
+					a0 = mem64[state + sapphire.ST_ACT_REG]
 					if a0 >=s 0 then
 						invoke core.reg_ptr
 						t0 = mem64[stack + frame.al_val]
-						t1 = mem64[r0 + kyogre.RG_ALIGN]
+						t1 = mem64[r0 + sapphire.RG_ALIGN]
 						if t0 >u t1 then
-							mem64[r0 + kyogre.RG_ALIGN] = t0
+							mem64[r0 + sapphire.RG_ALIGN] = t0
 						end
 					end
-					src = mem64[reg + kyogre.RG_STMTS]
-					a0 = kyogre.STMT_ALIGN
-					a1 = mem64[src + kyogre.SN_FILE]
-					a2 = mem64[src + kyogre.SN_LINE]
-					a3 = mem64[src + kyogre.SN_MOD]
+					src = mem64[reg + sapphire.RG_STMTS]
+					a0 = sapphire.STMT_ALIGN
+					a1 = mem64[src + sapphire.SN_FILE]
+					a2 = mem64[src + sapphire.SN_LINE]
+					a3 = mem64[src + sapphire.SN_MOD]
 					a4 = -1
-					a5 = mem64[src + kyogre.SN_BITS]
+					a5 = mem64[src + sapphire.SN_BITS]
 					invoke core.add_stmt
 					t0 = mem64[stack + frame.al_val]
-					mem64[r0 + kyogre.SN_ARG1] = t0
+					mem64[r0 + sapphire.SN_ARG1] = t0
 					t0 = 0
-					mem64[r0 + kyogre.SN_ARG2] = t0
-					t1 = mem64[state + kyogre.ST_ACT_REG]
+					mem64[r0 + sapphire.SN_ARG2] = t0
+					t1 = mem64[state + sapphire.ST_ACT_REG]
 					if t1 <s 0 then
 						t0 = mem64[stack + frame.rid]
-						mem64[r0 + kyogre.SN_SRC_REG] = t0
+						mem64[r0 + sapphire.SN_SRC_REG] = t0
 					end
 				end
 			end
@@ -3044,8 +3044,8 @@ emit_region_into_current:
 			base_cnt = r0
 
 			// Splice r->stmts[0..stmt_len)
-			arr = mem64[reg + kyogre.RG_STMTS]
-			t0 = mem64[reg + kyogre.RG_STMT_LEN]
+			arr = mem64[reg + sapphire.RG_STMTS]
+			t0 = mem64[reg + sapphire.RG_STMT_LEN]
 			mem64[stack + frame.cnt_len] = t0
 			idx = 0
 			.es_lp:
@@ -3053,50 +3053,50 @@ emit_region_into_current:
 			if idx >=s t0 then
 				goto .es_done
 			end
-			t1 = kyogre.SN_SIZE
+			t1 = sapphire.SN_SIZE
 			src = idx
 			src *= t1
 			src += arr
-			a0 = mem64[src + kyogre.SN_KIND]
-			a1 = mem64[src + kyogre.SN_FILE]
-			a2 = mem64[src + kyogre.SN_LINE]
-			a3 = mem64[src + kyogre.SN_MOD]
-			a4 = mem64[src + kyogre.SN_SCOPE]
-			a5 = mem64[src + kyogre.SN_BITS]
+			a0 = mem64[src + sapphire.SN_KIND]
+			a1 = mem64[src + sapphire.SN_FILE]
+			a2 = mem64[src + sapphire.SN_LINE]
+			a3 = mem64[src + sapphire.SN_MOD]
+			a4 = mem64[src + sapphire.SN_SCOPE]
+			a5 = mem64[src + sapphire.SN_BITS]
 			invoke core.add_stmt
 			mem64[stack + frame.dst_st] = r0
 			mem64[stack + frame.new_idx] = r1
-			t0 = mem64[src + kyogre.SN_OFFSET]
-			mem64[r0 + kyogre.SN_OFFSET] = t0
-			t0 = mem64[src + kyogre.SN_SIZE_B]
-			mem64[r0 + kyogre.SN_SIZE_B] = t0
-			t0 = mem64[src + kyogre.SN_ARG1]
-			mem64[r0 + kyogre.SN_ARG1] = t0
+			t0 = mem64[src + sapphire.SN_OFFSET]
+			mem64[r0 + sapphire.SN_OFFSET] = t0
+			t0 = mem64[src + sapphire.SN_SIZE_B]
+			mem64[r0 + sapphire.SN_SIZE_B] = t0
+			t0 = mem64[src + sapphire.SN_ARG1]
+			mem64[r0 + sapphire.SN_ARG1] = t0
 			mem64[stack + frame.sym_idx] = t0
-			t0 = mem64[src + kyogre.SN_ARG2]
-			mem64[r0 + kyogre.SN_ARG2] = t0
-			t0 = mem64[src + kyogre.SN_ARG3]
-			mem64[r0 + kyogre.SN_ARG3] = t0
-			t0 = mem64[src + kyogre.SN_SRC_REG]
-			mem64[r0 + kyogre.SN_SRC_REG] = t0
-			t0 = mem64[src + kyogre.SN_FRAME_ID]
-			mem64[r0 + kyogre.SN_FRAME_ID] = t0
-			t0 = mem64[src + kyogre.SN_SUGAR]
-			mem64[r0 + kyogre.SN_SUGAR] = t0
-			t0 = mem64[src + kyogre.SN_MECH_CALL]
-			mem64[r0 + kyogre.SN_MECH_CALL] = t0
+			t0 = mem64[src + sapphire.SN_ARG2]
+			mem64[r0 + sapphire.SN_ARG2] = t0
+			t0 = mem64[src + sapphire.SN_ARG3]
+			mem64[r0 + sapphire.SN_ARG3] = t0
+			t0 = mem64[src + sapphire.SN_SRC_REG]
+			mem64[r0 + sapphire.SN_SRC_REG] = t0
+			t0 = mem64[src + sapphire.SN_FRAME_ID]
+			mem64[r0 + sapphire.SN_FRAME_ID] = t0
+			t0 = mem64[src + sapphire.SN_SUGAR]
+			mem64[r0 + sapphire.SN_SUGAR] = t0
+			t0 = mem64[src + sapphire.SN_MECH_CALL]
+			mem64[r0 + sapphire.SN_MECH_CALL] = t0
 
-			a0 = mem64[src + kyogre.SN_EXP_ID]
-			a1 = mem64[state + kyogre.ST_CUR_EXP]
+			a0 = mem64[src + sapphire.SN_EXP_ID]
+			a1 = mem64[state + sapphire.ST_CUR_EXP]
 			invoke debug_info.clone_exp_under
 			t0 = mem64[stack + frame.dst_st]
-			mem64[t0 + kyogre.SN_EXP_ID] = r0
+			mem64[t0 + sapphire.SN_EXP_ID] = r0
 
-			t0 = mem64[src + kyogre.SN_KIND]
+			t0 = mem64[src + sapphire.SN_KIND]
 			if t0 == 0 then
 				goto .es_upd_sym
 			end
-			if t0 ~= kyogre.STMT_ANCHOR then
+			if t0 ~= sapphire.STMT_ANCHOR then
 				goto .es_nx
 			end
 			.es_upd_sym:
@@ -3105,25 +3105,25 @@ emit_region_into_current:
 				goto .es_nx
 			end
 			invoke core.sym_ptr
-			t1 = mem64[state + kyogre.ST_ACT_REG]
+			t1 = mem64[state + sapphire.ST_ACT_REG]
 			if t1 >=s 0 then
-				mem64[r0 + kyogre.SM_REG_IDX] = t1
+				mem64[r0 + sapphire.SM_REG_IDX] = t1
 			end
-			t0 = mem64[src + kyogre.SN_KIND]
-			if t0 == kyogre.STMT_ANCHOR then
+			t0 = mem64[src + sapphire.SN_KIND]
+			if t0 == sapphire.STMT_ANCHOR then
 				t1 = mem64[stack + frame.new_idx]
-				mem64[r0 + kyogre.SM_ADDR_DEF] = t1
+				mem64[r0 + sapphire.SM_ADDR_DEF] = t1
 			end
 			.es_nx:
 			idx += 1
 			goto .es_lp
 			.es_done:
 			t0 = 0
-			mem64[reg + kyogre.RG_STMT_LEN] = t0
+			mem64[reg + sapphire.RG_STMT_LEN] = t0
 
 			// Splice r->asserts[0..asrt_len)
-			arr = mem64[reg + kyogre.RG_ASSERTS]
-			t0 = mem64[reg + kyogre.RG_ASRT_LEN]
+			arr = mem64[reg + sapphire.RG_ASSERTS]
+			t0 = mem64[reg + sapphire.RG_ASRT_LEN]
 			mem64[stack + frame.cnt_len] = t0
 			idx = 0
 			.ea_lp:
@@ -3134,58 +3134,58 @@ emit_region_into_current:
 			src = idx
 			src <<= 6
 			src += arr
-			t0 = mem64[src + kyogre.AS_MOD]
+			t0 = mem64[src + sapphire.AS_MOD]
 			mem64[stack + frame.raa + RAA_MOD] = t0
-			t0 = mem64[src + kyogre.AS_SCOPE]
+			t0 = mem64[src + sapphire.AS_SCOPE]
 			mem64[stack + frame.raa + RAA_SCOPE] = t0
-			t0 = mem64[src + kyogre.AS_LHS]
+			t0 = mem64[src + sapphire.AS_LHS]
 			mem64[stack + frame.raa + RAA_LHS] = t0
-			t0 = mem64[src + kyogre.AS_OP]
+			t0 = mem64[src + sapphire.AS_OP]
 			mem64[stack + frame.raa + RAA_OP] = t0
-			t0 = mem64[src + kyogre.AS_RHS]
+			t0 = mem64[src + sapphire.AS_RHS]
 			mem64[stack + frame.raa + RAA_RHS] = t0
-			t0 = mem64[src + kyogre.AS_LINE]
+			t0 = mem64[src + sapphire.AS_LINE]
 			mem64[stack + frame.raa + RAA_LINE] = t0
-			t0 = mem64[src + kyogre.AS_FILE]
+			t0 = mem64[src + sapphire.AS_FILE]
 			mem64[stack + frame.raa + RAA_FILE] = t0
 			t0 = 0
 			mem64[stack + frame.raa + RAA_NO_DOLLAR] = t0
 			addr_stack @a0, frame.raa
 			invoke record_assert
 
-			t0 = mem64[src + kyogre.AS_STMT]
+			t0 = mem64[src + sapphire.AS_STMT]
 			if t0 >=s 0 then
 				t0 += base_cnt
 			end
 			mem64[stack + frame.al_val] = t0
-			a0 = mem64[state + kyogre.ST_ACT_REG]
+			a0 = mem64[state + sapphire.ST_ACT_REG]
 			if a0 >=s 0 then
 				invoke core.reg_ptr
-				t1 = mem64[r0 + kyogre.RG_ASRT_LEN]
+				t1 = mem64[r0 + sapphire.RG_ASRT_LEN]
 				t1 -= 1
 				t1 <<= 6
-				a1 = mem64[r0 + kyogre.RG_ASSERTS]
+				a1 = mem64[r0 + sapphire.RG_ASSERTS]
 				a1 += t1
 				t0 = mem64[stack + frame.al_val]
-				mem64[a1 + kyogre.AS_STMT] = t0
+				mem64[a1 + sapphire.AS_STMT] = t0
 			else
-				t1 = mem64[state + kyogre.ST_ASSERT_LEN]
+				t1 = mem64[state + sapphire.ST_ASSERT_LEN]
 				t1 -= 1
 				t1 <<= 6
-				a1 = mem64[state + kyogre.ST_ASSERTS]
+				a1 = mem64[state + sapphire.ST_ASSERTS]
 				a1 += t1
 				t0 = mem64[stack + frame.al_val]
-				mem64[a1 + kyogre.AS_STMT] = t0
+				mem64[a1 + sapphire.AS_STMT] = t0
 			end
 			idx += 1
 			goto .ea_lp
 			.ea_done:
 			t0 = 0
-			mem64[reg + kyogre.RG_ASRT_LEN] = t0
+			mem64[reg + sapphire.RG_ASRT_LEN] = t0
 
 			// Splice r->mcases[0..mcase_len)
-			arr = mem64[reg + kyogre.RG_MCASES]
-			t0 = mem64[reg + kyogre.RG_MCASE_LEN]
+			arr = mem64[reg + sapphire.RG_MCASES]
+			t0 = mem64[reg + sapphire.RG_MCASE_LEN]
 			mem64[stack + frame.cnt_len] = t0
 			idx = 0
 			.em_lp:
@@ -3199,37 +3199,37 @@ emit_region_into_current:
 			a0 = src
 			invoke core_emit.record_match_case
 
-			t0 = mem64[src + kyogre.MC_STMT_IDX]
+			t0 = mem64[src + sapphire.MC_STMT_IDX]
 			t0 += base_cnt
 			mem64[stack + frame.al_val] = t0
-			a0 = mem64[state + kyogre.ST_ACT_REG]
+			a0 = mem64[state + sapphire.ST_ACT_REG]
 			if a0 >=s 0 then
 				invoke core.reg_ptr
-				t1 = mem64[r0 + kyogre.RG_MCASE_LEN]
+				t1 = mem64[r0 + sapphire.RG_MCASE_LEN]
 				t1 -= 1
 				t1 <<= 6
-				a1 = mem64[r0 + kyogre.RG_MCASES]
+				a1 = mem64[r0 + sapphire.RG_MCASES]
 				a1 += t1
 				t0 = mem64[stack + frame.al_val]
-				mem64[a1 + kyogre.MC_STMT_IDX] = t0
+				mem64[a1 + sapphire.MC_STMT_IDX] = t0
 			else
-				t1 = mem64[state + kyogre.ST_MCASE_LEN]
+				t1 = mem64[state + sapphire.ST_MCASE_LEN]
 				t1 -= 1
 				t1 <<= 6
-				a1 = mem64[state + kyogre.ST_MCASES]
+				a1 = mem64[state + sapphire.ST_MCASES]
 				a1 += t1
 				t0 = mem64[stack + frame.al_val]
-				mem64[a1 + kyogre.MC_STMT_IDX] = t0
+				mem64[a1 + sapphire.MC_STMT_IDX] = t0
 			end
 			idx += 1
 			goto .em_lp
 			.em_done:
 			t0 = 0
-			mem64[reg + kyogre.RG_MCASE_LEN] = t0
+			mem64[reg + sapphire.RG_MCASE_LEN] = t0
 
 			// Splice r->marms[0..marm_len) with +base_cnt rebasing
-			arr = mem64[reg + kyogre.RG_MARMS]
-			t0 = mem64[reg + kyogre.RG_MARM_LEN]
+			arr = mem64[reg + sapphire.RG_MARMS]
+			t0 = mem64[reg + sapphire.RG_MARM_LEN]
 			mem64[stack + frame.cnt_len] = t0
 			if arr == 0 then
 				goto .em_marm_done
@@ -3246,72 +3246,72 @@ emit_region_into_current:
 			src = idx
 			src <<= 6
 			src += arr
-			a0 = mem64[state + kyogre.ST_ACT_REG]
+			a0 = mem64[state + sapphire.ST_ACT_REG]
 			if a0 >=s 0 then
 				invoke core.reg_ptr
 				mem64[stack + frame.dst_st] = r0
-				t0 = mem64[r0 + kyogre.RG_MARMS]
+				t0 = mem64[r0 + sapphire.RG_MARMS]
 				if t0 == 0 then
-					movi @a0, 1024 * kyogre.MAM_SIZE
+					movi @a0, 1024 * sapphire.MAM_SIZE
 					invoke sys.alloc
 					t1 = mem64[stack + frame.dst_st]
-					mem64[t1 + kyogre.RG_MARMS] = r0
+					mem64[t1 + sapphire.RG_MARMS] = r0
 					t0 = r0
 				end
 				t1 = mem64[stack + frame.dst_st]
-				a1 = mem64[t1 + kyogre.RG_MARM_LEN]
+				a1 = mem64[t1 + sapphire.RG_MARM_LEN]
 				if a1 >=s 1024 then
 					goto .em_marm_nx
 				end
 				a2 = a1
 				a2 += 1
-				mem64[t1 + kyogre.RG_MARM_LEN] = a2
+				mem64[t1 + sapphire.RG_MARM_LEN] = a2
 			else
-				t0 = mem64[state + kyogre.ST_MARMS]
+				t0 = mem64[state + sapphire.ST_MARMS]
 				if t0 == 0 then
-					movi @a0, 1024 * kyogre.MAM_SIZE
+					movi @a0, 1024 * sapphire.MAM_SIZE
 					invoke sys.alloc
-					mem64[state + kyogre.ST_MARMS] = r0
+					mem64[state + sapphire.ST_MARMS] = r0
 					t0 = r0
 				end
-				a1 = mem64[state + kyogre.ST_MARM_LEN]
+				a1 = mem64[state + sapphire.ST_MARM_LEN]
 				if a1 >=s 1024 then
 					goto .em_marm_nx
 				end
 				a2 = a1
 				a2 += 1
-				mem64[state + kyogre.ST_MARM_LEN] = a2
+				mem64[state + sapphire.ST_MARM_LEN] = a2
 			end
 			a1 <<= 6
 			t0 += a1
-			t1 = mem64[src + kyogre.MAM_FILE]
-			mem64[t0 + kyogre.MAM_FILE] = t1
-			t1 = mem64[src + kyogre.MAM_LINE]
-			mem64[t0 + kyogre.MAM_LINE] = t1
-			t1 = mem64[src + kyogre.MAM_CMP_START]
+			t1 = mem64[src + sapphire.MAM_FILE]
+			mem64[t0 + sapphire.MAM_FILE] = t1
+			t1 = mem64[src + sapphire.MAM_LINE]
+			mem64[t0 + sapphire.MAM_LINE] = t1
+			t1 = mem64[src + sapphire.MAM_CMP_START]
 			t1 += base_cnt
-			mem64[t0 + kyogre.MAM_CMP_START] = t1
-			t1 = mem64[src + kyogre.MAM_BODY_START]
+			mem64[t0 + sapphire.MAM_CMP_START] = t1
+			t1 = mem64[src + sapphire.MAM_BODY_START]
 			t1 += base_cnt
-			mem64[t0 + kyogre.MAM_BODY_START] = t1
-			t1 = mem64[src + kyogre.MAM_BODY_END]
+			mem64[t0 + sapphire.MAM_BODY_START] = t1
+			t1 = mem64[src + sapphire.MAM_BODY_END]
 			t1 += base_cnt
-			mem64[t0 + kyogre.MAM_BODY_END] = t1
-			t1 = mem64[src + kyogre.MAM_HAS_EXIT]
-			mem64[t0 + kyogre.MAM_HAS_EXIT] = t1
-			a2 = mem64[src + kyogre.MAM_EXIT_IDX]
+			mem64[t0 + sapphire.MAM_BODY_END] = t1
+			t1 = mem64[src + sapphire.MAM_HAS_EXIT]
+			mem64[t0 + sapphire.MAM_HAS_EXIT] = t1
+			a2 = mem64[src + sapphire.MAM_EXIT_IDX]
 			if t1 ~= 0 then
 				a2 += base_cnt
 			end
-			mem64[t0 + kyogre.MAM_EXIT_IDX] = a2
-			t1 = mem64[src + kyogre.MAM_MOD]
-			mem64[t0 + kyogre.MAM_MOD] = t1
+			mem64[t0 + sapphire.MAM_EXIT_IDX] = a2
+			t1 = mem64[src + sapphire.MAM_MOD]
+			mem64[t0 + sapphire.MAM_MOD] = t1
 			.em_marm_nx:
 			idx += 1
 			goto .em_marm_lp
 			.em_marm_done:
 			t0 = 0
-			mem64[reg + kyogre.RG_MARM_LEN] = t0
+			mem64[reg + sapphire.RG_MARM_LEN] = t0
 		end
 		ret
 	end
@@ -3351,11 +3351,11 @@ parse_reserve_type:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .prt_fail
 			end
-			t1 = mem64[r0 + kyogre.TK_TEXT]
+			t1 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.tname] = t1
 			t0 = mem64[pos_p]
 			t0 += 1
@@ -3379,18 +3379,18 @@ parse_reserve_type:
 				a0 = toks
 				a1 = t0
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_DOT then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_DOT then
 					t0 = mem64[pos_p]
 					t0 += 1
 					a0 = toks
 					a1 = t0
 					invoke lexer.tok_ptr
-					t1 = mem64[r0 + kyogre.TK_KIND]
-					if t1 ~= kyogre.TOK_IDENT then
+					t1 = mem64[r0 + sapphire.TK_KIND]
+					if t1 ~= sapphire.TOK_IDENT then
 						goto .prt_fail
 					end
-					t1 = mem64[r0 + kyogre.TK_TEXT]
+					t1 = mem64[r0 + sapphire.TK_TEXT]
 					a0 = mem64[stack + frame.mod_idx]
 					a1 = mem64[stack + frame.tname]
 					mem64[stack + frame.tname] = t1
@@ -3413,11 +3413,11 @@ parse_reserve_type:
 			end
 			a0 := r0
 			invoke core.sym_ptr
-			t0 = mem64[r0 + kyogre.SM_KIND]
-			if t0 ~= kyogre.SYM_CONST then
+			t0 = mem64[r0 + sapphire.SM_KIND]
+			if t0 ~= sapphire.SYM_CONST then
 				goto .prt_fail
 			end
-			a0 = mem64[r0 + kyogre.SM_ADDR]
+			a0 = mem64[r0 + sapphire.SM_ADDR]
 			invoke expr.eval
 			if a3 == 0 then
 				goto .prt_fail
@@ -3432,8 +3432,8 @@ parse_reserve_type:
 				a0 = toks
 				a1 = t1
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_LBRACKET then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_LBRACKET then
 					t0 = mem64[pos_p]
 					t0 += 1
 					mem64[pos_p] = t0
@@ -3463,8 +3463,8 @@ parse_reserve_type:
 					a0 = toks
 					a1 = t1
 					invoke lexer.tok_ptr
-					t1 = mem64[r0 + kyogre.TK_KIND]
-					if t1 ~= kyogre.TOK_RBRACKET then
+					t1 = mem64[r0 + sapphire.TK_KIND]
+					if t1 ~= sapphire.TOK_RBRACKET then
 						goto .prt_fail
 					end
 					t0 = mem64[pos_p]
@@ -3519,8 +3519,8 @@ bind_region_params:
 			a0 = mem64[args + BRPA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_LPAREN then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_LPAREN then
 				goto .brp_no_args
 			end
 			t0 = mem64[pos_p]
@@ -3536,25 +3536,25 @@ bind_region_params:
 			a0 = mem64[args + BRPA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_RPAREN then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_RPAREN then
 				t0 = mem64[pos_p]
 				t0 += 1
 				mem64[pos_p] = t0
 				goto .brp_no_args
 			end
-			if t1 ~= kyogre.TOK_IDENT then
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .brp_err
 			end
-			pname = mem64[r0 + kyogre.TK_TEXT]
+			pname = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem64[pos_p]
 			t0 += 1
 			mem64[pos_p] = t0
 			a0 = mem64[args + BRPA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_EQ then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_EQ then
 				goto .brp_err
 			end
 			t0 = mem64[pos_p]
@@ -3572,8 +3572,8 @@ bind_region_params:
 
 			a0 = mem64[args + BRPA_RID]
 			invoke core.reg_ptr
-			params = mem64[r0 + kyogre.RG_PARAMS]
-			t0 = mem64[r0 + kyogre.RG_PARAM_LEN]
+			params = mem64[r0 + sapphire.RG_PARAMS]
+			t0 = mem64[r0 + sapphire.RG_PARAM_LEN]
 			mem64[stack + frame.plen] = t0
 			t0 = 0
 			mem64[stack + frame.idx] = t0
@@ -3583,28 +3583,28 @@ bind_region_params:
 			if t0 >=s t1 then
 				goto .brp_err
 			end
-			t1 = kyogre.RP_SIZE
+			t1 = sapphire.RP_SIZE
 			t0 *= t1
 			t0 += params
-			a0 = mem64[t0 + kyogre.RP_NAME]
+			a0 = mem64[t0 + sapphire.RP_NAME]
 			a1 = pname
 			invoke sys.streq
 			if r0 ~= 0 then
 				t0 = mem64[stack + frame.idx]
-				t1 = kyogre.RP_SIZE
+				t1 = sapphire.RP_SIZE
 				t0 *= t1
 				t0 += params
-				t1 = mem64[t0 + kyogre.RP_ARG]
+				t1 = mem64[t0 + sapphire.RP_ARG]
 				if t1 ~= 0 then
 					goto .brp_err
 				end
-				mem64[t0 + kyogre.RP_ARG] = arg_ex
+				mem64[t0 + sapphire.RP_ARG] = arg_ex
 				t1 = mem64[args + BRPA_MOD]
-				mem64[t0 + kyogre.RP_ARG_MOD] = t1
+				mem64[t0 + sapphire.RP_ARG_MOD] = t1
 				t1 = mem64[args + BRPA_SCOPE]
-				mem64[t0 + kyogre.RP_ARG_SCOPE] = t1
-				t1 = mem64[state + kyogre.ST_ACT_REG]
-				mem64[t0 + kyogre.RP_ARG_REGION] = t1
+				mem64[t0 + sapphire.RP_ARG_SCOPE] = t1
+				t1 = mem64[state + sapphire.ST_ACT_REG]
+				mem64[t0 + sapphire.RP_ARG_REGION] = t1
 				goto .brp_next
 			end
 			t0 = mem64[stack + frame.idx]
@@ -3621,11 +3621,11 @@ bind_region_params:
 			a0 = mem64[args + BRPA_TOKS]
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_RPAREN then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_RPAREN then
 				goto .brp_loop
 			end
-			if t1 ~= kyogre.TOK_COMMA then
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .brp_err
 			end
 			t0 = mem64[pos_p]
@@ -3636,17 +3636,17 @@ bind_region_params:
 			.brp_no_args:
 			a0 = mem64[args + BRPA_RID]
 			invoke core.reg_ptr
-			params = mem64[r0 + kyogre.RG_PARAMS]
-			t1 = mem64[r0 + kyogre.RG_PARAM_LEN]
+			params = mem64[r0 + sapphire.RG_PARAMS]
+			t1 = mem64[r0 + sapphire.RG_PARAM_LEN]
 			t0 = 0
 			while t0 <s t1 do
-				a2 = kyogre.RP_SIZE
+				a2 = sapphire.RP_SIZE
 				a3 = t0
 				a3 *= a2
 				a3 += params
-				a0 = mem64[a3 + kyogre.RP_ARG]
+				a0 = mem64[a3 + sapphire.RP_ARG]
 				if a0 == 0 then
-					a0 = mem64[a3 + kyogre.RP_DEFAULT]
+					a0 = mem64[a3 + sapphire.RP_DEFAULT]
 					if a0 == 0 then
 						goto .brp_err
 					end
@@ -3701,8 +3701,8 @@ parse_region_params:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_LPAREN then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_LPAREN then
 				r0 = 0
 				r1 = 0
 				goto .prp_ret
@@ -3723,8 +3723,8 @@ parse_region_params:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_RPAREN then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_RPAREN then
 				t0 = mem64[pos_p]
 				t0 += 1
 				mem64[pos_p] = t0
@@ -3732,10 +3732,10 @@ parse_region_params:
 				r1 = cnt
 				goto .prp_ret
 			end
-			if t1 ~= kyogre.TOK_IDENT then
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .prp_err
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.pname] = t0
 			if cnt >=s 256 then
 				goto .prp_err
@@ -3748,10 +3748,10 @@ parse_region_params:
 			if t0 >=s cnt then
 				goto .prp_dup_done
 			end
-			t1 = kyogre.RP_SIZE
+			t1 = sapphire.RP_SIZE
 			t0 *= t1
 			t0 += params
-			a0 = mem64[t0 + kyogre.RP_NAME]
+			a0 = mem64[t0 + sapphire.RP_NAME]
 			a1 = mem64[stack + frame.pname]
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -3762,20 +3762,20 @@ parse_region_params:
 			mem64[stack + frame.dup_i] = t0
 			goto .prp_dup_lp
 			.prp_dup_done:
-			t1 = kyogre.RP_SIZE
+			t1 = sapphire.RP_SIZE
 			t0 = cnt
 			t0 *= t1
 			t0 += params
 			t1 = mem64[stack + frame.pname]
-			mem64[t0 + kyogre.RP_NAME] = t1
+			mem64[t0 + sapphire.RP_NAME] = t1
 			t1 = 0
-			mem64[t0 + kyogre.RP_DEFAULT] = t1
-			mem64[t0 + kyogre.RP_ARG] = t1
-			mem64[t0 + kyogre.RP_EVAL] = t1
+			mem64[t0 + sapphire.RP_DEFAULT] = t1
+			mem64[t0 + sapphire.RP_ARG] = t1
+			mem64[t0 + sapphire.RP_EVAL] = t1
 			t1 = -1
-			mem64[t0 + kyogre.RP_ARG_MOD] = t1
-			mem64[t0 + kyogre.RP_ARG_SCOPE] = t1
-			mem64[t0 + kyogre.RP_ARG_REGION] = t1
+			mem64[t0 + sapphire.RP_ARG_MOD] = t1
+			mem64[t0 + sapphire.RP_ARG_SCOPE] = t1
+			mem64[t0 + sapphire.RP_ARG_REGION] = t1
 
 			t0 = mem64[pos_p]
 			t0 += 1
@@ -3786,8 +3786,8 @@ parse_region_params:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_EQ then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_EQ then
 				t0 = mem64[pos_p]
 				t0 += 1
 				mem64[pos_p] = t0
@@ -3799,11 +3799,11 @@ parse_region_params:
 				if r0 == 0 then
 					goto .prp_err
 				end
-				t1 = kyogre.RP_SIZE
+				t1 = sapphire.RP_SIZE
 				t0 = cnt
 				t0 *= t1
 				t0 += params
-				mem64[t0 + kyogre.RP_DEFAULT] = r0
+				mem64[t0 + sapphire.RP_DEFAULT] = r0
 			end
 
 			cnt += 1
@@ -3814,11 +3814,11 @@ parse_region_params:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_RPAREN then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_RPAREN then
 				goto .prp_loop
 			end
-			if t1 ~= kyogre.TOK_COMMA then
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .prp_err
 			end
 			t0 = mem64[pos_p]
@@ -3897,8 +3897,8 @@ parse_region_attrs:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_COMMA then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .pra_ok
 			end
 			t0 = mem64[pos_p]
@@ -3910,13 +3910,13 @@ parse_region_attrs:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .pra_err_attr
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.attr_s] = t0
-			t1 = mem64[r0 + kyogre.TK_LINE]
+			t1 = mem64[r0 + sapphire.TK_LINE]
 			mem64[stack + frame.attr_ln] = t1
 			t0 = mem64[pos_p]
 			t0 += 1
@@ -3953,21 +3953,21 @@ parse_region_attrs:
 			addr.near @a1, .ka_alloc
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t1 = kyogre.REG_ATTR_ALLOC
+				t1 = sapphire.REG_ATTR_ALLOC
 				goto .pra_elf_bit
 			end
 			a0 = mem64[stack + frame.attr_s]
 			addr.near @a1, .ka_write
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t1 = kyogre.REG_ATTR_WRITE
+				t1 = sapphire.REG_ATTR_WRITE
 				goto .pra_elf_bit
 			end
 			a0 = mem64[stack + frame.attr_s]
 			addr.near @a1, .ka_exec
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t1 = kyogre.REG_ATTR_EXEC
+				t1 = sapphire.REG_ATTR_EXEC
 				goto .pra_elf_bit
 			end
 			a0 = mem64[stack + frame.attr_s]
@@ -3975,7 +3975,7 @@ parse_region_attrs:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				t0 = mem64[stack + frame.elf_attrs]
-				t0 |= kyogre.REG_ATTR_NOBITS
+				t0 |= sapphire.REG_ATTR_NOBITS
 				mem64[stack + frame.elf_attrs] = t0
 				goto .pra_loop
 			end
@@ -3984,7 +3984,7 @@ parse_region_attrs:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				t0 = mem64[stack + frame.elf_attrs]
-				t0 |= kyogre.REG_ATTR_ALLOW_SIMD
+				t0 |= sapphire.REG_ATTR_ALLOW_SIMD
 				mem64[stack + frame.elf_attrs] = t0
 				goto .pra_loop
 			end
@@ -3992,20 +3992,20 @@ parse_region_attrs:
 			addr.near @a1, .ka_relro
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t0 = mem64[state + kyogre.ST_OUT_FMT]
-				if t0 ~= kyogre.FMT_GEX then
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 ~= sapphire.FMT_EXE then
 					goto .pra_err_attr
 				end
 				t0 = mem64[stack + frame.elf_attrs]
-				t0 |= kyogre.REG_ATTR_RELRO
+				t0 |= sapphire.REG_ATTR_RELRO
 				mem64[stack + frame.elf_attrs] = t0
 				goto .pra_loop
 			end
 			goto .pra_err_attr
 
 			.pra_elf_bit:
-			t0 = mem64[state + kyogre.ST_OUT_FMT]
-			if t0 == kyogre.FMT_RAW then
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 == sapphire.FMT_RAW then
 				a0 = mem64[stack + frame.file]
 				a1 = mem64[stack + frame.attr_ln]
 				addr.near @a2, .m_ra_elf
@@ -4019,7 +4019,7 @@ parse_region_attrs:
 
 			.pra_requires:
 			t0 = mem64[stack + frame.elf_attrs]
-			t0 |= kyogre.REG_ATTR_HAS_REQUIRES
+			t0 |= sapphire.REG_ATTR_HAS_REQUIRES
 			mem64[stack + frame.elf_attrs] = t0
 			t0 = mem64[pos_p]
 			if t0 >=s ntoks then
@@ -4028,8 +4028,8 @@ parse_region_attrs:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_EQ then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_EQ then
 				goto .pra_err_req
 			end
 			t0 = mem64[pos_p]
@@ -4044,13 +4044,13 @@ parse_region_attrs:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .pra_err_req
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.attr_s] = t0
-			t1 = mem64[r0 + kyogre.TK_LINE]
+			t1 = mem64[r0 + sapphire.TK_LINE]
 			mem64[stack + frame.attr_ln] = t1
 			t0 = mem64[pos_p]
 			t0 += 1
@@ -4060,66 +4060,66 @@ parse_region_attrs:
 			addr.near @a1, kf_asimd
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t0 = mem64[state + kyogre.ST_ARCH]
-				if t0 ~= kyogre.ARCH_AARCH64 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 ~= sapphire.ARCH_AARCH64 then
 					goto .pra_err_arch
 				end
-				reqs |= kyogre.CPU_FEAT_ASIMD
+				reqs |= sapphire.CPU_FEAT_ASIMD
 				goto .pra_req_more
 			end
 			a0 = mem64[stack + frame.attr_s]
 			addr.near @a1, kf_sse2
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t0 = mem64[state + kyogre.ST_ARCH]
-				if t0 ~= kyogre.ARCH_X86 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 ~= sapphire.ARCH_X86 then
 					goto .pra_err_arch
 				end
-				reqs |= kyogre.CPU_FEAT_SSE2
+				reqs |= sapphire.CPU_FEAT_SSE2
 				goto .pra_req_more
 			end
 			a0 = mem64[stack + frame.attr_s]
 			addr.near @a1, kf_sse41
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t0 = mem64[state + kyogre.ST_ARCH]
-				if t0 ~= kyogre.ARCH_X86 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 ~= sapphire.ARCH_X86 then
 					goto .pra_err_arch
 				end
-				reqs |= kyogre.CPU_FEAT_SSE41
+				reqs |= sapphire.CPU_FEAT_SSE41
 				goto .pra_req_more
 			end
 			a0 = mem64[stack + frame.attr_s]
 			addr.near @a1, kf_avx
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t0 = mem64[state + kyogre.ST_ARCH]
-				if t0 ~= kyogre.ARCH_X86 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 ~= sapphire.ARCH_X86 then
 					goto .pra_err_arch
 				end
-				reqs |= kyogre.CPU_FEAT_AVX
+				reqs |= sapphire.CPU_FEAT_AVX
 				goto .pra_req_more
 			end
 			a0 = mem64[stack + frame.attr_s]
 			addr.near @a1, kf_avx2
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t0 = mem64[state + kyogre.ST_ARCH]
-				if t0 ~= kyogre.ARCH_X86 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 ~= sapphire.ARCH_X86 then
 					goto .pra_err_arch
 				end
-				reqs |= kyogre.CPU_FEAT_AVX2
+				reqs |= sapphire.CPU_FEAT_AVX2
 				goto .pra_req_more
 			end
 			a0 = mem64[stack + frame.attr_s]
 			addr.near @a1, kf_fma3
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				t0 = mem64[state + kyogre.ST_ARCH]
-				if t0 ~= kyogre.ARCH_X86 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 ~= sapphire.ARCH_X86 then
 					goto .pra_err_arch
 				end
-				reqs |= kyogre.CPU_FEAT_FMA3
+				reqs |= sapphire.CPU_FEAT_FMA3
 				goto .pra_req_more
 			end
 			a0 = mem64[stack + frame.attr_s]
@@ -4132,11 +4132,11 @@ parse_region_attrs:
 				invoke sys.diag_err
 				goto .pra_fail
 			end
-			t0 = mem64[state + kyogre.ST_ARCH]
-			if t0 ~= kyogre.ARCH_X86 then
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 ~= sapphire.ARCH_X86 then
 				goto .pra_err_arch
 			end
-			reqs |= kyogre.CPU_FEAT_SHANI
+			reqs |= sapphire.CPU_FEAT_SHANI
 
 			.pra_req_more:
 			t0 = mem64[pos_p]
@@ -4146,8 +4146,8 @@ parse_region_attrs:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_PLUS then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_PLUS then
 				goto .pra_loop
 			end
 			t0 = mem64[pos_p]
@@ -4163,8 +4163,8 @@ parse_region_attrs:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_EQ then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_EQ then
 				goto .pra_err_align
 			end
 			t0 = mem64[pos_p]
@@ -4202,8 +4202,8 @@ parse_region_attrs:
 			goto .pra_loop
 
 			.pra_address:
-			t0 = mem64[state + kyogre.ST_OUT_FMT]
-			if t0 == kyogre.FMT_ELF64_OBJ then
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 == sapphire.FMT_ELF64_OBJ then
 				a0 = mem64[stack + frame.file]
 				a1 = 1
 				addr.near @a2, .m_ra_addr_obj
@@ -4217,8 +4217,8 @@ parse_region_attrs:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_EQ then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_EQ then
 				goto .pra_err_attr
 			end
 			t0 = mem64[pos_p]
@@ -4234,7 +4234,7 @@ parse_region_attrs:
 			end
 			mem64[stack + frame.addr_ex] = r0
 			t0 = mem64[stack + frame.elf_attrs]
-			t0 |= kyogre.REG_ATTR_ADDRESS
+			t0 |= sapphire.REG_ATTR_ADDRESS
 			mem64[stack + frame.elf_attrs] = t0
 			goto .pra_loop
 

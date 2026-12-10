@@ -27,7 +27,7 @@ prep_run() {
     local src="$1" dst="$2" abi="$3"
     cp "$src" "$dst"
     if [ "$abi" = darwin_a64 ]; then
-        codesign -s - -f -i kyogre "$dst" >/dev/null 2>&1
+        codesign -s - -f -i sapphire "$dst" >/dev/null 2>&1
     fi
     chmod +x "$dst"
 }
@@ -43,51 +43,51 @@ for abi in sysv_x64 aapcs64 darwin_a64; do
         echo "SKIP: $abi image is not executable on this host"
         continue
     fi
-    ./bootstrap/kyogre build --target "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s1"
-    prep_run "$TMP/kyogre_${abi}_s1" "$TMP/kyogre_${abi}_s1.run" "$abi"
-    "$TMP/kyogre_${abi}_s1.run" build --target "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s2"
-    prep_run "$TMP/kyogre_${abi}_s2" "$TMP/kyogre_${abi}_s2.run" "$abi"
-    "$TMP/kyogre_${abi}_s2.run" build --target "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s3"
-    cmp "$TMP/kyogre_${abi}_s1" "$TMP/kyogre_${abi}_s2"
-    cmp "$TMP/kyogre_${abi}_s2" "$TMP/kyogre_${abi}_s3"
-    echo "PASS: $abi kyogre_s1 == kyogre_s2 == kyogre_s3 ($(wc -c < "$TMP/kyogre_${abi}_s2" | tr -d ' ') bytes, sha256=$(sha256_file "$TMP/kyogre_${abi}_s2"))"
+    ./bootstrap/sapphire build --target "$abi" src/sapphire.asm -o "$TMP/sapphire_${abi}_s1"
+    prep_run "$TMP/sapphire_${abi}_s1" "$TMP/sapphire_${abi}_s1.run" "$abi"
+    "$TMP/sapphire_${abi}_s1.run" build --target "$abi" src/sapphire.asm -o "$TMP/sapphire_${abi}_s2"
+    prep_run "$TMP/sapphire_${abi}_s2" "$TMP/sapphire_${abi}_s2.run" "$abi"
+    "$TMP/sapphire_${abi}_s2.run" build --target "$abi" src/sapphire.asm -o "$TMP/sapphire_${abi}_s3"
+    cmp "$TMP/sapphire_${abi}_s1" "$TMP/sapphire_${abi}_s2"
+    cmp "$TMP/sapphire_${abi}_s2" "$TMP/sapphire_${abi}_s3"
+    echo "PASS: $abi sapphire_s1 == sapphire_s2 == sapphire_s3 ($(wc -c < "$TMP/sapphire_${abi}_s2" | tr -d ' ') bytes, sha256=$(sha256_file "$TMP/sapphire_${abi}_s2"))"
 done
 if can_run sysv_x64 && can_run aapcs64; then
     # Cross-host identity: each host's toolchain produces byte-identical images for both targets.
-    "$TMP/kyogre_sysv_x64_s2.run" build --target aapcs64 src/kyogre.asm -o "$TMP/a64_by_x64"
-    "$TMP/kyogre_aapcs64_s2.run" build --target sysv_x64 src/kyogre.asm -o "$TMP/x64_by_a64"
-    cmp "$TMP/a64_by_x64" "$TMP/kyogre_aapcs64_s2"
-    cmp "$TMP/x64_by_a64" "$TMP/kyogre_sysv_x64_s2"
+    "$TMP/sapphire_sysv_x64_s2.run" build --target aapcs64 src/sapphire.asm -o "$TMP/a64_by_x64"
+    "$TMP/sapphire_aapcs64_s2.run" build --target sysv_x64 src/sapphire.asm -o "$TMP/x64_by_a64"
+    cmp "$TMP/a64_by_x64" "$TMP/sapphire_aapcs64_s2"
+    cmp "$TMP/x64_by_a64" "$TMP/sapphire_sysv_x64_s2"
     echo "PASS: x86-64-hosted and AArch64-hosted toolchains build byte-identical images for both targets"
 fi
-cp "$TMP/kyogre_${HOST_ABI}_s1.run" "$TMP/kyogre_s1"
-cp "$TMP/kyogre_${HOST_ABI}_s2.run" "$TMP/kyogre_s2"
-chmod +x "$TMP/kyogre_s1" "$TMP/kyogre_s2"
+cp "$TMP/sapphire_${HOST_ABI}_s1.run" "$TMP/sapphire_s1"
+cp "$TMP/sapphire_${HOST_ABI}_s2.run" "$TMP/sapphire_s2"
+chmod +x "$TMP/sapphire_s1" "$TMP/sapphire_s2"
 
-SH="$TMP/kyogre_s2"
+SH="$TMP/sapphire_s2"
 
 echo "=== 2. Self-Hosted Spec Acceptance Examples ==="
 # 2a. hlt -> F4
 printf 'hlt\n' > "$TMP/hlt.asm"
 "$SH" build --target x86 "$TMP/hlt.asm" -o "$TMP/hlt.bin"
-./bootstrap/kyogre build --target x86 "$TMP/hlt.asm" -o "$TMP/hlt_c.bin"
+./bootstrap/sapphire build --target x86 "$TMP/hlt.asm" -o "$TMP/hlt_c.bin"
 cmp "$TMP/hlt.bin" "$TMP/hlt_c.bin"
 
 # 2b. bitscan.asm -> 0F BC C8 C3
 "$SH" build --target x86 tests/fixtures/bitscan.asm -o "$TMP/bs.bin"
-./bootstrap/kyogre build --target x86 tests/fixtures/bitscan.asm -o "$TMP/bs_c.bin"
+./bootstrap/sapphire build --target x86 tests/fixtures/bitscan.asm -o "$TMP/bs_c.bin"
 cmp "$TMP/bs.bin" "$TMP/bs_c.bin"
 
 # 2c. mov byte [flag], 1 ; flag: byte 0 -> C6 05 00 00 00 00 01 00
 printf 'mov byte [flag], 1\nflag: byte 0\n' > "$TMP/flag.asm"
 "$SH" build --target x86 "$TMP/flag.asm" -o "$TMP/flag.bin"
-./bootstrap/kyogre build --target x86 "$TMP/flag.asm" -o "$TMP/flag_c.bin"
+./bootstrap/sapphire build --target x86 "$TMP/flag.asm" -o "$TMP/flag_c.bin"
 cmp "$TMP/flag.bin" "$TMP/flag_c.bin"
 
 # 2d. jmp short fill 127 / fill 128 err / auto-widening
 printf 'jmp short next\nfill 127\nnext: ret\n' > "$TMP/j127.asm"
 "$SH" build --target x86 "$TMP/j127.asm" -o "$TMP/j127.bin"
-./bootstrap/kyogre build --target x86 "$TMP/j127.asm" -o "$TMP/j127_c.bin"
+./bootstrap/sapphire build --target x86 "$TMP/j127.asm" -o "$TMP/j127_c.bin"
 cmp "$TMP/j127.bin" "$TMP/j127_c.bin"
 
 printf 'jmp short next\nfill 128\nnext: ret\n' > "$TMP/j128_err.asm"
@@ -97,12 +97,12 @@ fi
 
 printf 'jmp next\nfill 128\nnext: ret\n' > "$TMP/j128_ok.asm"
 "$SH" build --target x86 "$TMP/j128_ok.asm" -o "$TMP/j128_ok.bin"
-./bootstrap/kyogre build --target x86 "$TMP/j128_ok.asm" -o "$TMP/j128_ok_c.bin"
+./bootstrap/sapphire build --target x86 "$TMP/j128_ok.asm" -o "$TMP/j128_ok_c.bin"
 cmp "$TMP/j128_ok.bin" "$TMP/j128_ok_c.bin"
 
 # 2e. Complete 512-byte boot sector (boot.asm + console.asm)
 "$SH" build tests/fixtures/boot.asm -o "$TMP/boot.bin"
-./bootstrap/kyogre build tests/fixtures/boot.asm -o "$TMP/boot_c.bin"
+./bootstrap/sapphire build tests/fixtures/boot.asm -o "$TMP/boot_c.bin"
 cmp "$TMP/boot.bin" "$TMP/boot_c.bin"
 echo "PASS: boot.asm (512 bytes) matches C17 assembler byte-for-byte!"
 
@@ -151,7 +151,7 @@ target:
     hlt
 EOF
 "$SH" build --target x86 "$TMP/x64.asm" -o "$TMP/x64_sh.bin"
-./bootstrap/kyogre build --target x86 "$TMP/x64.asm" -o "$TMP/x64_c.bin"
+./bootstrap/sapphire build --target x86 "$TMP/x64.asm" -o "$TMP/x64_c.bin"
 cmp "$TMP/x64_sh.bin" "$TMP/x64_c.bin"
 "$SH" disasm --target x86 --bits 64 --format asm "$TMP/x64_sh.bin" -o "$TMP/x64_rt.asm"
 "$SH" disassemble --target x86 --bits 64 --format asm "$TMP/x64_sh.bin" -o "$TMP/x64_rt_long.asm"
@@ -218,7 +218,7 @@ helper:
     ret
 EOF
 "$SH" build --target aarch64 "$TMP/a64.asm" -o "$TMP/a64_sh.bin"
-./bootstrap/kyogre build --target aarch64 "$TMP/a64.asm" -o "$TMP/a64_c.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/a64.asm" -o "$TMP/a64_c.bin"
 cmp "$TMP/a64_sh.bin" "$TMP/a64_c.bin"
 "$SH" disasm --target aarch64 --format asm "$TMP/a64_sh.bin" -o "$TMP/a64_rt.asm"
 "$SH" build --target aarch64 "$TMP/a64_rt.asm" -o "$TMP/a64_rt.bin"
@@ -248,7 +248,7 @@ add_bytes:
     end
 EOF
 "$SH" build --target x86 "$TMP/add_bytes_x64.asm" -o "$TMP/ab_x64_sh.bin"
-./bootstrap/kyogre build --target x86 "$TMP/add_bytes_x64.asm" -o "$TMP/ab_x64_c.bin"
+./bootstrap/sapphire build --target x86 "$TMP/add_bytes_x64.asm" -o "$TMP/ab_x64_c.bin"
 cmp "$TMP/ab_x64_sh.bin" "$TMP/ab_x64_c.bin"
 test "$(wc -c < "$TMP/ab_x64_sh.bin")" -eq 28
 
@@ -273,7 +273,7 @@ add_bytes:
     end
 EOF
 "$SH" build --target aarch64 "$TMP/add_bytes_a64.asm" -o "$TMP/ab_a64_sh.bin"
-./bootstrap/kyogre build --target aarch64 "$TMP/add_bytes_a64.asm" -o "$TMP/ab_a64_c.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/add_bytes_a64.asm" -o "$TMP/ab_a64_c.bin"
 cmp "$TMP/ab_a64_sh.bin" "$TMP/ab_a64_c.bin"
 test "$(wc -c < "$TMP/ab_a64_sh.bin")" -eq 28
 
@@ -333,7 +333,7 @@ fn:
     end
 EOF
 "$SH" build --target x86 "$TMP/ext_all_x64.asm" -o "$TMP/ext_x64_sh.bin"
-./bootstrap/kyogre build --target x86 "$TMP/ext_all_x64.asm" -o "$TMP/ext_x64_c.bin"
+./bootstrap/sapphire build --target x86 "$TMP/ext_all_x64.asm" -o "$TMP/ext_x64_c.bin"
 cmp "$TMP/ext_x64_sh.bin" "$TMP/ext_x64_c.bin"
 
 cat > "$TMP/ext_all_a64.asm" <<'EOF'
@@ -391,7 +391,7 @@ fn:
     end
 EOF
 "$SH" build --target aarch64 "$TMP/ext_all_a64.asm" -o "$TMP/ext_a64_sh.bin"
-./bootstrap/kyogre build --target aarch64 "$TMP/ext_all_a64.asm" -o "$TMP/ext_a64_c.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/ext_all_a64.asm" -o "$TMP/ext_a64_c.bin"
 cmp "$TMP/ext_a64_sh.bin" "$TMP/ext_a64_c.bin"
 
 # 6e. Features #1-#5 (mem[p +- expr], d = k, compound updates, cmp guards, ~flags.*)
@@ -472,7 +472,7 @@ fn:
     end
 EOF
 "$SH" build --target x86 "$TMP/ext_ergo_x64.asm" -o "$TMP/ext_ergo_x64_sh.bin"
-./bootstrap/kyogre build --target x86 "$TMP/ext_ergo_x64.asm" -o "$TMP/ext_ergo_x64_c.bin"
+./bootstrap/sapphire build --target x86 "$TMP/ext_ergo_x64.asm" -o "$TMP/ext_ergo_x64_c.bin"
 cmp "$TMP/ext_ergo_x64_sh.bin" "$TMP/ext_ergo_x64_c.bin"
 
 cat > "$TMP/ext_ergo_a64.asm" <<'EOF'
@@ -551,7 +551,7 @@ fn:
     end
 EOF
 "$SH" build --target aarch64 "$TMP/ext_ergo_a64.asm" -o "$TMP/ext_ergo_a64_sh.bin"
-./bootstrap/kyogre build --target aarch64 "$TMP/ext_ergo_a64.asm" -o "$TMP/ext_ergo_a64_c.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/ext_ergo_a64.asm" -o "$TMP/ext_ergo_a64_c.bin"
 cmp "$TMP/ext_ergo_a64_sh.bin" "$TMP/ext_ergo_a64_c.bin"
 
 # 6d. Rejection diagnostics on self-hosted binary
@@ -660,7 +660,7 @@ EOF
 
 for arch in aarch64 x86; do
     "$SH" build --target "$arch" -I "$TMP/inc_dir" -D VER=2 "$TMP/p12_main.asm" -o "$TMP/p12_${arch}_sh.bin"
-    ./bootstrap/kyogre build --target "$arch" -I "$TMP/inc_dir" -D VER=2 "$TMP/p12_main.asm" -o "$TMP/p12_${arch}_c.bin"
+    ./bootstrap/sapphire build --target "$arch" -I "$TMP/inc_dir" -D VER=2 "$TMP/p12_main.asm" -o "$TMP/p12_${arch}_c.bin"
     cmp "$TMP/p12_${arch}_sh.bin" "$TMP/p12_${arch}_c.bin"
 done
 
@@ -712,8 +712,8 @@ end
 
 region rodata
     magic_bytes:
-        byte "KYOGRE", 0
-        assert $ - magic_bytes == 7
+        byte "SAPPHIRE", 0
+        assert $ - magic_bytes == 9
 end
 
 region dead_extra
@@ -752,7 +752,7 @@ EOF
 
 for arch in aarch64 x86; do
     "$SH" build --target "$arch" -I "$TMP/reg_lib" "$TMP/reg_main.asm" -o "$TMP/reg_${arch}_sh.bin"
-    ./bootstrap/kyogre build --target "$arch" -I "$TMP/reg_lib" "$TMP/reg_main.asm" -o "$TMP/reg_${arch}_c.bin"
+    ./bootstrap/sapphire build --target "$arch" -I "$TMP/reg_lib" "$TMP/reg_main.asm" -o "$TMP/reg_${arch}_c.bin"
     cmp "$TMP/reg_${arch}_sh.bin" "$TMP/reg_${arch}_c.bin"
 done
 
@@ -782,7 +782,7 @@ X = $
 EOF
 
 for badf in "$TMP/bad_imp_bare.asm" "$TMP/bad_unemit.asm" "$TMP/bad_double_emit.asm" "$TMP/bad_imp_dollar.asm"; do
-    if ./bootstrap/kyogre build --target aarch64 -I "$TMP/reg_lib" "$badf" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+    if ./bootstrap/sapphire build --target aarch64 -I "$TMP/reg_lib" "$badf" -o "$TMP/bad.bin" 2>"$TMP/err"; then
         echo "FAIL: C17 should reject $badf"; exit 1
     fi
     if "$SH" build --target aarch64 -I "$TMP/reg_lib" "$badf" -o "$TMP/bad.bin" 2>"$TMP/err"; then
@@ -809,7 +809,7 @@ emit base_r
 emit fast_r
 EOF
 "$SH" build --target x86 --map "$TMP/sh_feat.map" "$TMP/feat_x64.asm" -o "$TMP/sh_feat.bin"
-./bootstrap/kyogre build --target x86 --map "$TMP/c_feat.map" "$TMP/feat_x64.asm" -o "$TMP/c_feat.bin"
+./bootstrap/sapphire build --target x86 --map "$TMP/c_feat.map" "$TMP/feat_x64.asm" -o "$TMP/c_feat.bin"
 cmp "$TMP/sh_feat.bin" "$TMP/c_feat.bin"
 grep -q '^requires:   sse2+avx2$' "$TMP/sh_feat.map"
 grep -q 'requires=sse2$' "$TMP/sh_feat.map"
@@ -826,13 +826,13 @@ if "$SH" build --target aarch64 "$TMP/bad_elf_raw.asm" -o "$TMP/bad.bin" 2>"$TMP
     echo "FAIL: selfhost should reject alloc/exec attributes in flat-binary mode"; exit 1
 fi
 
-# Verify src/kyogre.asm itself has 0 default advise findings and 793/793 contracts PROVEN
-sh_adv=$(./bootstrap/kyogre advise --target aapcs64 src/kyogre.asm)
+# Verify src/sapphire.asm itself has 0 default advise findings and 793/793 contracts PROVEN
+sh_adv=$(./bootstrap/sapphire advise --target aapcs64 src/sapphire.asm)
 if [ -n "$sh_adv" ]; then
-    echo "FAIL: kyogre advise reported findings on src/kyogre.asm:"
+    echo "FAIL: sapphire advise reported findings on src/sapphire.asm:"
     echo "$sh_adv"; exit 1
 fi
-sh_ct=$(./bootstrap/kyogre advise --target aapcs64 --contracts src/kyogre.asm)
+sh_ct=$(./bootstrap/sapphire advise --target aapcs64 --contracts src/sapphire.asm)
 sh_p=$(printf '%s\n' "$sh_ct" | grep -c '^\[PROVEN' || true)
 if [ "$sh_p" -lt 821 ] || printf '%s\n' "$sh_ct" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: expected >=821 selfhost contracts PROVEN (got $sh_p):"
@@ -881,10 +881,10 @@ end
 emit r_fr
 EOF
 "$SH" build --target aarch64 --list "$TMP/sh_a64.lst" --map "$TMP/sh_a64.map" "$TMP/frame_a64.asm" -o "$TMP/sh_frame_a64.bin"
-./bootstrap/kyogre build --target aarch64 --list "$TMP/c_a64.lst" --map "$TMP/c_a64.map" "$TMP/frame_a64.asm" -o "$TMP/c_frame_a64.bin"
+./bootstrap/sapphire build --target aarch64 --list "$TMP/c_a64.lst" --map "$TMP/c_a64.map" "$TMP/frame_a64.asm" -o "$TMP/c_frame_a64.bin"
 cmp "$TMP/sh_frame_a64.bin" "$TMP/c_frame_a64.bin"
 cmp "$TMP/sh_a64.lst" "$TMP/c_a64.lst"
-grep -q 'Kyogre Expanded Assembly Listing (arch=aarch64' "$TMP/sh_a64.lst"
+grep -q 'Sapphire Expanded Assembly Listing (arch=aarch64' "$TMP/sh_a64.lst"
 grep -q 'stp x29, x30, \[sp, -48\]!' "$TMP/sh_a64.lst"
 grep -q 'ldp x29, x30, \[sp\], 48' "$TMP/sh_a64.lst"
 grep -q '=== emit frame_a64.r_fr' "$TMP/sh_a64.lst"
@@ -912,10 +912,10 @@ fn_x64_loc:
     ret
 EOF
 "$SH" build --target x86 --list "$TMP/sh_x64.lst" "$TMP/frame_x64.asm" -o "$TMP/sh_frame_x64.bin"
-./bootstrap/kyogre build --target x86 --list "$TMP/c_x64.lst" "$TMP/frame_x64.asm" -o "$TMP/c_frame_x64.bin"
+./bootstrap/sapphire build --target x86 --list "$TMP/c_x64.lst" "$TMP/frame_x64.asm" -o "$TMP/c_frame_x64.bin"
 cmp "$TMP/sh_frame_x64.bin" "$TMP/c_frame_x64.bin"
 cmp "$TMP/sh_x64.lst" "$TMP/c_x64.lst"
-grep -q 'Kyogre Expanded Assembly Listing (arch=x86' "$TMP/sh_x64.lst"
+grep -q 'Sapphire Expanded Assembly Listing (arch=x86' "$TMP/sh_x64.lst"
 grep -q 'push rbx' "$TMP/sh_x64.lst"
 grep -q 'sub rsp, 0x28' "$TMP/sh_x64.lst"
 grep -q 'pop rbx' "$TMP/sh_x64.lst"
@@ -941,7 +941,7 @@ f32 0.0, -0.0, 1.0, -1.5, 0.1, 3.14159265, 1e-40, 1.401298464e-45, 3.402823466e+
 f64 0.0, -0.0, 1.0, -2.25, 0.1, 3.14159265358979323846, 1e-308, 1e-320, 4.9406564584124654e-324, 1.7976931348623157e+308, 0x1.8p+1, 0x1.fffffffffffffp+1023, 123456789, -99, inf, -inf, nan
 EOF
 "$SH" build --target aarch64 "$TMP/ieee_data.asm" -o "$TMP/sh_ieee.bin"
-./bootstrap/kyogre build --target aarch64 "$TMP/ieee_data.asm" -o "$TMP/c_ieee.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/ieee_data.asm" -o "$TMP/c_ieee.bin"
 cmp "$TMP/sh_ieee.bin" "$TMP/c_ieee.bin"
 
 # All 128 AArch64 FP/NEON oracle instructions + literal load + frame d-register save
@@ -962,7 +962,7 @@ align 16
 .c128: f32 1.0, 2.0, 3.0, 4.0
 EOF
 "$SH" build --target aarch64 "$TMP/a64_fp_neon.asm" -o "$TMP/sh_a64_simd.bin"
-./bootstrap/kyogre build --target aarch64 "$TMP/a64_fp_neon.asm" -o "$TMP/c_a64_simd.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/a64_fp_neon.asm" -o "$TMP/c_a64_simd.bin"
 cmp "$TMP/sh_a64_simd.bin" "$TMP/c_a64_simd.bin"
 # Disasm round-trip of the 128 instructions (first 512 bytes = 128 * 4)
 head -c 512 "$TMP/sh_a64_simd.bin" > "$TMP/sh_a64_128.bin"
@@ -983,14 +983,14 @@ emit sf32.text
 emit sf64.text
 EOF
 "$SH" build --target aarch64 "$TMP/std_simd_a64.asm" -o "$TMP/sh_std_simd_a64.bin"
-./bootstrap/kyogre build --target aarch64 "$TMP/std_simd_a64.asm" -o "$TMP/c_std_simd_a64.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/std_simd_a64.asm" -o "$TMP/c_std_simd_a64.bin"
 cmp "$TMP/sh_std_simd_a64.bin" "$TMP/c_std_simd_a64.bin"
 echo "PASS: IEEE-754 f32/f64, 128+ AArch64 FP/NEON instructions (+ disasm round-trip), and std/simd AArch64 match C17 byte-for-byte!"
 
 echo "=== 12. Stage 3: x86-64 SSE2..SSE4.1, AVX/AVX2/FMA3 (+ disasm round-trip), and std/simd x86-64 parity ==="
 sed -n '/^cat > "\$TMP\/x64_simd.asm"/,/^EOF$/p' tests/test_simd.sh | sed '1d;$d' > "$TMP/x64_simd.asm"
 "$SH" build --target x86 "$TMP/x64_simd.asm" -o "$TMP/sh_x64_simd.bin"
-./bootstrap/kyogre build --target x86 "$TMP/x64_simd.asm" -o "$TMP/c_x64_simd.bin"
+./bootstrap/sapphire build --target x86 "$TMP/x64_simd.asm" -o "$TMP/c_x64_simd.bin"
 cmp "$TMP/sh_x64_simd.bin" "$TMP/c_x64_simd.bin"
 "$SH" disasm --target x86 --bits 64 --format asm "$TMP/sh_x64_simd.bin" -o "$TMP/sh_x64_simd_dis.asm"
 "$SH" build --target x86 "$TMP/sh_x64_simd_dis.asm" -o "$TMP/sh_x64_simd_rt.bin"
@@ -1014,7 +1014,7 @@ emit sf64.text_avx2
 emit sf64.text_avx2_fma
 EOF
 "$SH" build --target x86 "$TMP/std_simd_x64.asm" -o "$TMP/sh_std_simd_x64.bin"
-./bootstrap/kyogre build --target x86 "$TMP/std_simd_x64.asm" -o "$TMP/c_std_simd_x64.bin"
+./bootstrap/sapphire build --target x86 "$TMP/std_simd_x64.asm" -o "$TMP/c_std_simd_x64.bin"
 cmp "$TMP/sh_std_simd_x64.bin" "$TMP/c_std_simd_x64.bin"
 echo "PASS: 123+ x86-64 SSE2..SSE4.1/AVX/AVX2/FMA3 instructions (+ disasm round-trip) and all std/simd x86-64 regions match C17 byte-for-byte!"
 
@@ -1039,7 +1039,7 @@ for pair in \
     arch="${pair%%:*}"
     fn="${pair#*:}"
     "$SH" build --target "$arch" --emit obj "$TMP/$fn" -o "$TMP/sh_${fn}.o"
-    ./bootstrap/kyogre build --target "$arch" --emit obj "$TMP/$fn" -o "$TMP/c_${fn}.o"
+    ./bootstrap/sapphire build --target "$arch" --emit obj "$TMP/$fn" -o "$TMP/c_${fn}.o"
     cmp "$TMP/sh_${fn}.o" "$TMP/c_${fn}.o"
 done
 
@@ -1073,19 +1073,19 @@ echo "PASS: Self-hosted --emit obj matches C17 .o BYTE-FOR-BYTE on AArch64 + x86
 echo "=== 14. Stage 5: Self-Hosted advise Subcommand (Contracts, CPU Features, Proven Rules) ==="
 
 # 14a. Selfhost toolchain itself: character-for-character parity with C17 (21/21 PROVEN, 0 default findings)
-./bootstrap/kyogre advise --contracts --target aapcs64 src/kyogre.asm > "$TMP/adv_sh_c17.txt"
-"$SH" advise --no-lint --no-fmt --contracts --target aapcs64 src/kyogre.asm > "$TMP/adv_sh_sh.txt"
+./bootstrap/sapphire advise --contracts --target aapcs64 src/sapphire.asm > "$TMP/adv_sh_c17.txt"
+"$SH" advise --no-lint --no-fmt --contracts --target aapcs64 src/sapphire.asm > "$TMP/adv_sh_sh.txt"
 diff -u "$TMP/adv_sh_c17.txt" "$TMP/adv_sh_sh.txt"
 SH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh_sh.txt")
 if [ "$SH_PROV" -lt 821 ]; then
-    echo "FAIL: expected >=821 PROVEN contracts on src/kyogre.asm, got $SH_PROV"
+    echo "FAIL: expected >=821 PROVEN contracts on src/sapphire.asm, got $SH_PROV"
     exit 1
 fi
 if grep '^\[' "$TMP/adv_sh_sh.txt" | grep -qv '^\[PROVEN'; then
-    echo "FAIL: unexpected non-PROVEN contract on src/kyogre.asm"
+    echo "FAIL: unexpected non-PROVEN contract on src/sapphire.asm"
     exit 1
 fi
-echo "PASS: src/kyogre.asm advise matches C17 byte-for-byte ($SH_PROV PROVEN, 0 findings)"
+echo "PASS: src/sapphire.asm advise matches C17 byte-for-byte ($SH_PROV PROVEN, 0 findings)"
 
 # 14b. std/simd/ AArch64 (34/34 PROVEN) & x86-64 (55/55 PROVEN) character-for-character parity with C17
 cat > "$TMP/adv_simd_a64.asm" << 'EOF'
@@ -1099,7 +1099,7 @@ emit smem.text
 emit sf32.text
 emit sf64.text
 EOF
-./bootstrap/kyogre advise --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_c17.txt"
+./bootstrap/sapphire advise --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_c17.txt"
 "$SH" advise --no-lint --no-fmt --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_sh.txt"
 diff -u "$TMP/adv_sa64_c17.txt" "$TMP/adv_sa64_sh.txt"
 SA64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sa64_sh.txt")
@@ -1124,7 +1124,7 @@ emit sf64.text
 emit sf64.text_avx2
 emit sf64.text_avx2_fma
 EOF
-./bootstrap/kyogre advise --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_c17.txt"
+./bootstrap/sapphire advise --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_c17.txt"
 "$SH" advise --no-lint --no-fmt --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_sh.txt"
 diff -u "$TMP/adv_sx64_c17.txt" "$TMP/adv_sx64_sh.txt"
 SX64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sx64_sh.txt")
@@ -1269,7 +1269,7 @@ end
 region rdata, align=8
 g_sym:   qword 0x12345678
 g_u32:   dword 42
-g_str:   cstr "kyogre"
+g_str:   cstr "sapphire"
 end
 contract fn_mech_split
     outputs x0
@@ -1308,10 +1308,10 @@ assert (g_sym & 7) == 0
 end_m:
 EOF
 "$SH" build --target aarch64 "$TMP/mech_a64.asm" -o "$TMP/mech_a64_sh.bin"
-./bootstrap/kyogre build --target aarch64 "$TMP/mech_a64.asm" -o "$TMP/mech_a64_c.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/mech_a64.asm" -o "$TMP/mech_a64_c.bin"
 cmp "$TMP/mech_a64_sh.bin" "$TMP/mech_a64_c.bin"
 "$SH" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_sh.txt"
-./bootstrap/kyogre advise --target aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_c.txt"
+./bootstrap/sapphire advise --target aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_c.txt"
 cmp "$TMP/mech_adv_sh.txt" "$TMP/mech_adv_c.txt"
 grep -q '\[PROVEN  \] mech_a64.fn_mech_split' "$TMP/mech_adv_sh.txt"
 
@@ -1336,7 +1336,7 @@ g_x: qword 0
 g_xs: cstr "ok"
 EOF
 "$SH" build --target x86 "$TMP/mech_x64.asm" -o "$TMP/mech_x64_sh.bin"
-./bootstrap/kyogre build --target x86 "$TMP/mech_x64.asm" -o "$TMP/mech_x64_c.bin"
+./bootstrap/sapphire build --target x86 "$TMP/mech_x64.asm" -o "$TMP/mech_x64_c.bin"
 cmp "$TMP/mech_x64_sh.bin" "$TMP/mech_x64_c.bin"
 echo "PASS: addr/ldsym/movi, call/tail/vcall, cmp -k / bic imm, cstr, region align & split >504B frames verified on AArch64 + x86-64!"
 
@@ -1361,11 +1361,11 @@ addr x0, bytes
 ret
 EOF
 "$SH" build --target aarch64 "$TMP/address_alloc.asm" -o "$TMP/address_alloc_sh.bin"
-./bootstrap/kyogre build --target aarch64 "$TMP/address_alloc.asm" -o "$TMP/address_alloc_c.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/address_alloc.asm" -o "$TMP/address_alloc_c.bin"
 cmp "$TMP/address_alloc_sh.bin" "$TMP/address_alloc_c.bin"
 test "$(wc -c < "$TMP/address_alloc_sh.bin")" -eq 16
 "$SH" build --target aarch64 --map "$TMP/address_alloc_sh.map" "$TMP/address_alloc.asm" -o "$TMP/address_alloc_map_sh.bin"
-./bootstrap/kyogre build --target aarch64 --map "$TMP/address_alloc_c.map" "$TMP/address_alloc.asm" -o "$TMP/address_alloc_map_c.bin"
+./bootstrap/sapphire build --target aarch64 --map "$TMP/address_alloc_c.map" "$TMP/address_alloc.asm" -o "$TMP/address_alloc_map_c.bin"
 grep -q '\[address-only\]' "$TMP/address_alloc_sh.map"
 grep -q '\[address-only\]' "$TMP/address_alloc_c.map"
 grep -q 'address_alloc.first' "$TMP/address_alloc_sh.map"
@@ -1377,7 +1377,7 @@ words: reserve u64[3], align=8
 end
 EOF
 "$SH" build --target x86 --emit obj "$TMP/nobits_reserve.asm" -o "$TMP/nobits_reserve_sh.o"
-./bootstrap/kyogre build --target x86 --emit obj "$TMP/nobits_reserve.asm" -o "$TMP/nobits_reserve_c.o"
+./bootstrap/sapphire build --target x86 --emit obj "$TMP/nobits_reserve.asm" -o "$TMP/nobits_reserve_c.o"
 cmp "$TMP/nobits_reserve_sh.o" "$TMP/nobits_reserve_c.o"
 
 cat > "$TMP/nobits_raw.asm" << 'EOF'
@@ -1428,7 +1428,7 @@ import "parameter_module.asm" as pm
 emit pm.words(a=0x11)
 EOF
 "$SH" build --target x86 -I "$TMP" "$TMP/parameter_use.asm" -o "$TMP/parameter_sh.bin"
-./bootstrap/kyogre build --target x86 -I "$TMP" "$TMP/parameter_use.asm" -o "$TMP/parameter_c.bin"
+./bootstrap/sapphire build --target x86 -I "$TMP" "$TMP/parameter_use.asm" -o "$TMP/parameter_c.bin"
 cmp "$TMP/parameter_sh.bin" "$TMP/parameter_c.bin"
 printf '\x11\x00\x00\x00\x44\x00\x00\x00\x55\x00\x00\x00' > "$TMP/parameter_expected.bin"
 cmp "$TMP/parameter_sh.bin" "$TMP/parameter_expected.bin"
@@ -1486,7 +1486,7 @@ bad_missing_input:
     ret
 EOF
 "$SH" advise --contracts --target aarch64 "$TMP/call_contracts.asm" > "$TMP/call_contracts_sh.txt"
-./bootstrap/kyogre advise --contracts --target aarch64 "$TMP/call_contracts.asm" > "$TMP/call_contracts_c.txt"
+./bootstrap/sapphire advise --contracts --target aarch64 "$TMP/call_contracts.asm" > "$TMP/call_contracts_c.txt"
 grep -q '^\[PROVEN  \].*target' "$TMP/call_contracts_sh.txt"
 grep -q '^\[PROVEN  \].*good_callsite' "$TMP/call_contracts_sh.txt"
 grep -q '^\[PROVEN  \].*mechanical_callsite' "$TMP/call_contracts_sh.txt"
@@ -1496,7 +1496,7 @@ grep -q '^\[PROVEN  \].*good_callsite' "$TMP/call_contracts_c.txt"
 test "$(grep -c '^\[VIOLATED\]' "$TMP/call_contracts_sh.txt")" -eq 2
 test "$(grep -c '^\[VIOLATED\]' "$TMP/call_contracts_c.txt")" -eq 2
 printf 'import "std/pe64_exe.asm" as peexe\n' > "$TMP/peexe_import.asm"
-./bootstrap/kyogre build --target aarch64 "$TMP/peexe_import.asm" -o "$TMP/peexe_import.bin"
+./bootstrap/sapphire build --target aarch64 "$TMP/peexe_import.asm" -o "$TMP/peexe_import.bin"
 test ! -s "$TMP/peexe_import.bin"
 echo "PASS: address reservations, parameterized regions, PE header import, and defined/unspecified/preserved call contracts verified on C17 + selfhost!"
 
@@ -1608,8 +1608,8 @@ EOF
 for r in address-arithmetic constant-materialization tail-call leaf-frame loop-backedge accumulator-chain vectorization; do
     grep -q "\[$r\]" "$TMP/adv_fx64.out" || { echo "FAIL: missing [$r] on x86-64"; cat "$TMP/adv_fx64.out"; exit 1; }
 done
-test -z "$("$SH" advise --no-lint --no-fmt --target aapcs64 src/kyogre.asm)"
-echo "PASS: All 22/22 advise rules verified on selfhost (AArch64 + x86-64) with 0 findings on src/kyogre.asm!"
+test -z "$("$SH" advise --no-lint --no-fmt --target aapcs64 src/sapphire.asm)"
+echo "PASS: All 22/22 advise rules verified on selfhost (AArch64 + x86-64) with 0 findings on src/sapphire.asm!"
 
 echo "=== 19. Regression: expand with region/obj, region-scoped repeat/match, SN_SUGAR==2, range checks ==="
 # 19a. build --emit obj + expand emits concrete expanded instructions without writing a.bin
@@ -1741,7 +1741,7 @@ if grep -q '\[accumulator-chain\]' "$TMP/adv_edge_x64.out"; then
 fi
 echo "PASS: All rubber-duck regression tests (--expand elf64-obj, region repeat/match, SN_SUGAR==2, x86 mov r32/clobber) passed!"
 
-echo "=== 20. Regression: Pure-Kyogre Fuzzer Bug-Hunt Fixes (contract, x86_enc/dis, a64_enc/dis/simd) ==="
+echo "=== 20. Regression: Pure-Sapphire Fuzzer Bug-Hunt Fixes (contract, x86_enc/dis, a64_enc/dis/simd) ==="
 # 20a. Non-identifier junk token inside contract block must be rejected
 cat > "$TMP/ct_junk.asm" << 'EOF'
 contract f
@@ -1816,7 +1816,7 @@ fn:
     sfence
 EOF
 "$SH" build --target x86 "$TMP/x86_ctrl_reg.asm" -o "$TMP/x86_ctrl_reg_sh.bin"
-./bootstrap/kyogre build --target x86 "$TMP/x86_ctrl_reg.asm" -o "$TMP/x86_ctrl_reg_c17.bin"
+./bootstrap/sapphire build --target x86 "$TMP/x86_ctrl_reg.asm" -o "$TMP/x86_ctrl_reg_c17.bin"
 cmp "$TMP/x86_ctrl_reg_sh.bin" "$TMP/x86_ctrl_reg_c17.bin"
 "$SH" disasm --target x86 --bits 64 --format asm "$TMP/x86_ctrl_reg_sh.bin" -o "$TMP/x86_ctrl_reg_dis.asm"
 "$SH" build --target x86 "$TMP/x86_ctrl_reg_dis.asm" -o "$TMP/x86_ctrl_reg_rt.bin"
@@ -1856,4 +1856,4 @@ for bad in "qword 100_" "qword 1__0" "qword 0x_FF" "qword 0xFF_" "qword 0b_10" "
         echo "FAIL: lexer accepted invalid underscore literal: $bad"; exit 1
     fi
 done
-echo "PASS: All 17 pure-Kyogre fuzzer, x86_enc & lexer regression tests passed!"
+echo "PASS: All 17 pure-Sapphire fuzzer, x86_enc & lexer regression tests passed!"

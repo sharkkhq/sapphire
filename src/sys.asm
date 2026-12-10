@@ -452,13 +452,13 @@ exit:
 	do
 		let code @ abi.arg0
 		if_abi darwin_a64
-			mov x16, kyogre.SYS_EXIT
+			mov x16, sapphire.SYS_EXIT
 			svc 0x80
 		elseif_arch aarch64
-			mov x8, kyogre.SYS_EXIT
+			mov x8, sapphire.SYS_EXIT
 			svc 0
 		elseif_arch x86
-			mov eax, kyogre.SYS_EXIT
+			mov eax, sapphire.SYS_EXIT
 			syscall
 		end
 	end
@@ -493,32 +493,32 @@ mmap_anon:
 			if_abi darwin_a64
 				mov x0, 0
 				mov x1, @s_sz
-				mov x2, kyogre.PROT_RW
-				mov x3, kyogre.MAP_PRIV_ANON
+				mov x2, sapphire.PROT_RW
+				mov x3, sapphire.MAP_PRIV_ANON
 				mov x4, -1
 				mov x5, 0
-				mov x16, kyogre.SYS_MMAP
+				mov x16, sapphire.SYS_MMAP
 				svc 0x80
 				b.cs .oom
 			elseif_arch aarch64
 				mov x0, 0
 				mov x1, @s_sz
-				mov x2, kyogre.PROT_RW
-				mov x3, kyogre.MAP_PRIV_ANON
+				mov x2, sapphire.PROT_RW
+				mov x3, sapphire.MAP_PRIV_ANON
 				mov x4, -1
 				mov x5, 0
-				mov x8, kyogre.SYS_MMAP
+				mov x8, sapphire.SYS_MMAP
 				svc 0
 				cmn x0, 4096
 				b.hi .oom
 			elseif_arch x86
 				xor edi, edi
 				mov rsi, @s_sz
-				mov edx, kyogre.PROT_RW
-				mov r10d, kyogre.MAP_PRIV_ANON
+				mov edx, sapphire.PROT_RW
+				mov r10d, sapphire.MAP_PRIV_ANON
 				mov r8, -1
 				xor r9d, r9d
-				mov eax, kyogre.SYS_MMAP
+				mov eax, sapphire.SYS_MMAP
 				syscall
 				cmp rax, -4096
 				ja .oom
@@ -566,17 +566,17 @@ munmap_anon:
 					if_abi darwin_a64
 						mov x0, @s_p
 						mov x1, @s_sz
-						mov x16, kyogre.SYS_MUNMAP
+						mov x16, sapphire.SYS_MUNMAP
 						svc 0x80
 					elseif_arch aarch64
 						mov x0, @s_p
 						mov x1, @s_sz
-						mov x8, kyogre.SYS_MUNMAP
+						mov x8, sapphire.SYS_MUNMAP
 						svc 0
 					elseif_arch x86
 						mov rdi, @s_p
 						mov rsi, @s_sz
-						mov eax, kyogre.SYS_MUNMAP
+						mov eax, sapphire.SYS_MUNMAP
 						syscall
 					end
 				end
@@ -604,13 +604,13 @@ alloc:
 		if sz == 0 then
 			sz = 8
 		end
-		cur = mem64[state + kyogre.ST_ARENA_CUR]
+		cur = mem64[state + sapphire.ST_ARENA_CUR]
 		next = cur
 		next += sz
-		endp = mem64[state + kyogre.ST_ARENA_END]
+		endp = mem64[state + sapphire.ST_ARENA_END]
 		if next >=u cur then
 			if next <=u endp then
-				mem64[state + kyogre.ST_ARENA_CUR] = next
+				mem64[state + sapphire.ST_ARENA_CUR] = next
 				res = cur
 				ret
 			end
@@ -637,8 +637,8 @@ alloc:
 				sz = 2
 				invoke exit
 			end
-			movi @s_slab, kyogre.ARENA_SLAB_MIN
-			t0 = kyogre.SLAB_HDR_SIZE
+			movi @s_slab, sapphire.ARENA_SLAB_MIN
+			t0 = sapphire.SLAB_HDR_SIZE
 			t0 += s_sz
 			if t0 <u s_sz then
 				sz = 2
@@ -665,24 +665,24 @@ alloc:
 			sz := s_slab
 			invoke mmap_anon
 			// Link 24-byte slab header (next_slab, slab_size, _pad) into ST_SLAB_HEAD
-			t0 = mem64[state + kyogre.ST_SLAB_HEAD]
+			t0 = mem64[state + sapphire.ST_SLAB_HEAD]
 			mem64[res] = t0
 			mem64[res + 8] = s_slab
-			mem64[state + kyogre.ST_SLAB_HEAD] = res
+			mem64[state + sapphire.ST_SLAB_HEAD] = res
 			// Return slab + SLAB_HDR_SIZE; only replace active bump slab if new tail is larger than old remaining space
 			endp := res
 			endp += s_slab
-			res += kyogre.SLAB_HDR_SIZE
+			res += sapphire.SLAB_HDR_SIZE
 			cur := res
 			cur += s_sz
 			t0 = endp
 			t0 -= cur
-			t1 = mem64[state + kyogre.ST_ARENA_END]
-			next = mem64[state + kyogre.ST_ARENA_CUR]
+			t1 = mem64[state + sapphire.ST_ARENA_END]
+			next = mem64[state + sapphire.ST_ARENA_CUR]
 			t1 -= next
 			if t0 >u t1 then
-				mem64[state + kyogre.ST_ARENA_CUR] = cur
-				mem64[state + kyogre.ST_ARENA_END] = endp
+				mem64[state + sapphire.ST_ARENA_CUR] = cur
+				mem64[state + sapphire.ST_ARENA_END] = endp
 			end
 			if_arch x86
 				pop r11
@@ -716,16 +716,16 @@ write_fd:
 				a1 = buf
 				a2 = rem
 				if_abi darwin_a64
-					mov x16, kyogre.SYS_WRITE
+					mov x16, sapphire.SYS_WRITE
 					svc 0x80
 					b.cc .wfd_ok
 					neg x0, x0
 					.wfd_ok:
 				elseif_arch aarch64
-					mov x8, kyogre.SYS_WRITE
+					mov x8, sapphire.SYS_WRITE
 					svc 0
 				elseif_arch x86
-					mov eax, kyogre.SYS_WRITE
+					mov eax, sapphire.SYS_WRITE
 					syscall
 				end
 				if nw <=s 0 then
@@ -846,8 +846,8 @@ dep_record:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			invoke path_normalize
 			norm = res
-			list = mem64[state + kyogre.ST_DEP_LIST]
-			len = mem64[state + kyogre.ST_DEP_LEN]
+			list = mem64[state + sapphire.ST_DEP_LIST]
+			len = mem64[state + sapphire.ST_DEP_LEN]
 			i = 0
 			while i <s len do
 				a0 = norm
@@ -859,7 +859,7 @@ dep_record:
 				i += 1
 			end
 			if i >=s len then
-				cap = mem64[state + kyogre.ST_DEP_CAP]
+				cap = mem64[state + sapphire.ST_DEP_CAP]
 				if len >=s cap then
 					if cap == 0 then
 						cap = 256
@@ -877,12 +877,12 @@ dep_record:
 						idx += 1
 					end
 					list = new_list
-					mem64[state + kyogre.ST_DEP_LIST] = list
-					mem64[state + kyogre.ST_DEP_CAP] = cap
+					mem64[state + sapphire.ST_DEP_LIST] = list
+					mem64[state + sapphire.ST_DEP_CAP] = cap
 				end
 				mem64[list + len * 8] = norm
 				len += 1
-				mem64[state + kyogre.ST_DEP_LEN] = len
+				mem64[state + sapphire.ST_DEP_LEN] = len
 			end
 		end
 		ret
@@ -899,27 +899,27 @@ read_file:
 			path = a0
 			if_abi darwin_a64
 				mov x1, @path
-				mov x0, kyogre.AT_FDCWD
-				mov x2, kyogre.O_RDONLY
+				mov x0, sapphire.AT_FDCWD
+				mov x2, sapphire.O_RDONLY
 				mov x3, 0
-				mov x16, kyogre.SYS_OPENAT
+				mov x16, sapphire.SYS_OPENAT
 				svc 0x80
 				b.cc .rf_o_ok
 				neg x0, x0
 				.rf_o_ok:
 			elseif_arch aarch64
 				mov x1, @path
-				mov x0, kyogre.AT_FDCWD
-				mov x2, kyogre.O_RDONLY
+				mov x0, sapphire.AT_FDCWD
+				mov x2, sapphire.O_RDONLY
 				mov x3, 0
-				mov x8, kyogre.SYS_OPENAT
+				mov x8, sapphire.SYS_OPENAT
 				svc 0
 			elseif_arch x86
-				mov rdi, kyogre.AT_FDCWD
+				mov rdi, sapphire.AT_FDCWD
 				mov rsi, @path
-				mov edx, kyogre.O_RDONLY
+				mov edx, sapphire.O_RDONLY
 				xor r10d, r10d
-				mov eax, kyogre.SYS_OPENAT
+				mov eax, sapphire.SYS_OPENAT
 				syscall
 			end
 			if res0 <s 0 then
@@ -940,18 +940,18 @@ read_file:
 				a1 += total
 				if_abi darwin_a64
 					mov x0, @fd
-					mov x16, kyogre.SYS_READ
+					mov x16, sapphire.SYS_READ
 					svc 0x80
 					b.cc .rf_r1_ok
 					neg x0, x0
 					.rf_r1_ok:
 				elseif_arch aarch64
 					mov x0, @fd
-					mov x8, kyogre.SYS_READ
+					mov x8, sapphire.SYS_READ
 					svc 0
 				elseif_arch x86
 					mov rdi, @fd
-					mov eax, kyogre.SYS_READ
+					mov eax, sapphire.SYS_READ
 					syscall
 				end
 				if res0 == 0 then
@@ -971,15 +971,15 @@ read_file:
 				// Small file (< 16 KiB): close fd, allocate exact total + 1 bytes, copy from stack
 				if_abi darwin_a64
 					mov x0, @fd
-					mov x16, kyogre.SYS_CLOSE
+					mov x16, sapphire.SYS_CLOSE
 					svc 0x80
 				elseif_arch aarch64
 					mov x0, @fd
-					mov x8, kyogre.SYS_CLOSE
+					mov x8, sapphire.SYS_CLOSE
 					svc 0
 				elseif_arch x86
 					mov rdi, @fd
-					mov eax, kyogre.SYS_CLOSE
+					mov eax, sapphire.SYS_CLOSE
 					syscall
 				end
 				a0 = total
@@ -1009,11 +1009,11 @@ read_file:
 			end
 
 			// Large file (>= 3584 B): reuse cached ST_LEX_SCRATCH if available, else temporary mmap_anon (256 KiB, doubling)
-			t0 = mem64[state + kyogre.ST_OUT_BUF]
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
 			if t0 ~= 0 then
-				t0 = mem64[state + kyogre.ST_LEX_SCRATCH]
+				t0 = mem64[state + sapphire.ST_LEX_SCRATCH]
 				if t0 ~= 0 then
-					t1 = mem64[state + kyogre.ST_LEX_SCRATCH_CAP]
+					t1 = mem64[state + sapphire.ST_LEX_SCRATCH_CAP]
 					movi @a0, 262144
 					if t1 >=u a0 then
 						cap = t1
@@ -1088,18 +1088,18 @@ read_file:
 			a1 += total
 			if_abi darwin_a64
 				mov x0, @fd
-				mov x16, kyogre.SYS_READ
+				mov x16, sapphire.SYS_READ
 				svc 0x80
 				b.cc .rf_r2_ok
 				neg x0, x0
 				.rf_r2_ok:
 			elseif_arch aarch64
 				mov x0, @fd
-				mov x8, kyogre.SYS_READ
+				mov x8, sapphire.SYS_READ
 				svc 0
 			elseif_arch x86
 				mov rdi, @fd
-				mov eax, kyogre.SYS_READ
+				mov eax, sapphire.SYS_READ
 				syscall
 			end
 			if res0 == 0 then
@@ -1118,15 +1118,15 @@ read_file:
 			.rf_big_eof:
 			if_abi darwin_a64
 				mov x0, @fd
-				mov x16, kyogre.SYS_CLOSE
+				mov x16, sapphire.SYS_CLOSE
 				svc 0x80
 			elseif_arch aarch64
 				mov x0, @fd
-				mov x8, kyogre.SYS_CLOSE
+				mov x8, sapphire.SYS_CLOSE
 				svc 0
 			elseif_arch x86
 				mov rdi, @fd
-				mov eax, kyogre.SYS_CLOSE
+				mov eax, sapphire.SYS_CLOSE
 				syscall
 			end
 			a0 = total
@@ -1161,7 +1161,7 @@ read_file:
 			buf = mem64[stack + frame.sv_buf]
 
 			.rf_done:
-			a0 = mem64[state + kyogre.ST_DEP_PATH]
+			a0 = mem64[state + sapphire.ST_DEP_PATH]
 			if a0 ~= 0 then
 				a0 = path
 				invoke dep_record
@@ -1180,15 +1180,15 @@ read_file:
 			.rf_err_close:
 			if_abi darwin_a64
 				mov x0, @fd
-				mov x16, kyogre.SYS_CLOSE
+				mov x16, sapphire.SYS_CLOSE
 				svc 0x80
 			elseif_arch aarch64
 				mov x0, @fd
-				mov x8, kyogre.SYS_CLOSE
+				mov x8, sapphire.SYS_CLOSE
 				svc 0
 			elseif_arch x86
 				mov rdi, @fd
-				mov eax, kyogre.SYS_CLOSE
+				mov eax, sapphire.SYS_CLOSE
 				syscall
 			end
 			res0 = 0
@@ -1208,27 +1208,27 @@ write_file:
 			len = a2
 			if_abi darwin_a64
 				mov x1, x0
-				mov x0, kyogre.AT_FDCWD
-				mov x2, kyogre.O_WRCREAT
+				mov x0, sapphire.AT_FDCWD
+				mov x2, sapphire.O_WRCREAT
 				mov x3, 0x1a4
-				mov x16, kyogre.SYS_OPENAT
+				mov x16, sapphire.SYS_OPENAT
 				svc 0x80
 				b.cc .wf_o_ok
 				neg x0, x0
 				.wf_o_ok:
 			elseif_arch aarch64
 				mov x1, x0
-				mov x0, kyogre.AT_FDCWD
-				mov x2, kyogre.O_WRCREAT
+				mov x0, sapphire.AT_FDCWD
+				mov x2, sapphire.O_WRCREAT
 				mov x3, 0x1a4
-				mov x8, kyogre.SYS_OPENAT
+				mov x8, sapphire.SYS_OPENAT
 				svc 0
 			elseif_arch x86
 				mov rsi, rdi
-				mov rdi, kyogre.AT_FDCWD
-				mov edx, kyogre.O_WRCREAT
+				mov rdi, sapphire.AT_FDCWD
+				mov edx, sapphire.O_WRCREAT
 				mov r10d, 0x1a4
-				mov eax, kyogre.SYS_OPENAT
+				mov eax, sapphire.SYS_OPENAT
 				syscall
 			end
 			if res <s 0 then
@@ -1242,18 +1242,18 @@ write_file:
 				wrc = res
 				if_abi darwin_a64
 					mov x0, @fd
-					mov x16, kyogre.SYS_CLOSE
+					mov x16, sapphire.SYS_CLOSE
 					svc 0x80
 					b.cc .wf_c_ok
 					neg x0, x0
 					.wf_c_ok:
 				elseif_arch aarch64
 					mov x0, @fd
-					mov x8, kyogre.SYS_CLOSE
+					mov x8, sapphire.SYS_CLOSE
 					svc 0
 				elseif_arch x86
 					mov rdi, @fd
-					mov eax, kyogre.SYS_CLOSE
+					mov eax, sapphire.SYS_CLOSE
 					syscall
 				end
 				if wrc ~= 0 then
@@ -1274,27 +1274,27 @@ file_exists:
 		let res @ abi.ret0
 		if_abi darwin_a64
 			mov x1, x0
-			mov x0, kyogre.AT_FDCWD
+			mov x0, sapphire.AT_FDCWD
 			mov x2, 0
 			mov x3, 0
-			mov x16, kyogre.SYS_FACCESSAT
+			mov x16, sapphire.SYS_FACCESSAT
 			svc 0x80
 			b.cc .fe_ok
 			neg x0, x0
 			.fe_ok:
 		elseif_arch aarch64
 			mov x1, x0
-			mov x0, kyogre.AT_FDCWD
+			mov x0, sapphire.AT_FDCWD
 			mov x2, 0
 			mov x3, 0
-			mov x8, kyogre.SYS_FACCESSAT
+			mov x8, sapphire.SYS_FACCESSAT
 			svc 0
 		elseif_arch x86
 			mov rsi, rdi
-			mov rdi, kyogre.AT_FDCWD
+			mov rdi, sapphire.AT_FDCWD
 			xor edx, edx
 			xor r10d, r10d
-			mov eax, kyogre.SYS_FACCESSAT
+			mov eax, sapphire.SYS_FACCESSAT
 			syscall
 		end
 		if res == 0 then
@@ -1308,31 +1308,31 @@ file_exists:
 // getcwd() -> ret0=arena C string of CWD (cached in ST_CWD_CACHE), or 0 on error
 getcwd:
 	if_abi darwin_a64
-		ldr x1, [x28, kyogre.ST_OUT_BUF]
+		ldr x1, [x28, sapphire.ST_OUT_BUF]
 		cbz x1, .gcwd_miss
-		ldr x0, [x28, kyogre.ST_CWD_CACHE]
+		ldr x0, [x28, sapphire.ST_CWD_CACHE]
 		cbnz x0, .gcwd_cached
 	.gcwd_miss:
-		ldr x9, [x28, kyogre.ST_ARENA_CUR]
-		ldr x2, [x28, kyogre.ST_ARENA_END]
+		ldr x9, [x28, sapphire.ST_ARENA_CUR]
+		ldr x2, [x28, sapphire.ST_ARENA_END]
 		add x1, x9, 4096
 		cmp x1, x2
 		b.gt .gcwd_fail
-		mov x0, kyogre.AT_FDCWD
+		mov x0, sapphire.AT_FDCWD
 		adr x1, .s_dot
-		mov x2, kyogre.O_RDONLY
+		mov x2, sapphire.O_RDONLY
 		mov x3, 0
-		mov x16, kyogre.SYS_OPENAT
+		mov x16, sapphire.SYS_OPENAT
 		svc 0x80
 		b.cs .gcwd_fail
 		mov x10, x0
-		mov x1, kyogre.F_GETPATH
+		mov x1, sapphire.F_GETPATH
 		mov x2, x9
-		mov x16, kyogre.SYS_FCNTL
+		mov x16, sapphire.SYS_FCNTL
 		svc 0x80
 		cset x3, cs
 		mov x0, x10
-		mov x16, kyogre.SYS_CLOSE
+		mov x16, sapphire.SYS_CLOSE
 		svc 0x80
 		cbnz x3, .gcwd_fail
 		mov x1, 0
@@ -1343,10 +1343,10 @@ getcwd:
 		add x1, x1, 7
 		and x1, x1, ~7
 		add x1, x9, x1
-		str x1, [x28, kyogre.ST_ARENA_CUR]
-		ldr x2, [x28, kyogre.ST_OUT_BUF]
+		str x1, [x28, sapphire.ST_ARENA_CUR]
+		ldr x2, [x28, sapphire.ST_OUT_BUF]
 		cbz x2, .gcwd_nocache
-		str x9, [x28, kyogre.ST_CWD_CACHE]
+		str x9, [x28, sapphire.ST_CWD_CACHE]
 	.gcwd_nocache:
 		mov x0, x9
 	.gcwd_cached:
@@ -1359,15 +1359,15 @@ getcwd:
 else
 	do
 		let buf @ abi.arg0, sz @ abi.arg1, end_p @ abi.arg2, t0 @ abi.t0, res @ abi.ret0
-		t0 = mem64[state + kyogre.ST_OUT_BUF]
+		t0 = mem64[state + sapphire.ST_OUT_BUF]
 		if t0 ~= 0 then
-			res = mem64[state + kyogre.ST_CWD_CACHE]
+			res = mem64[state + sapphire.ST_CWD_CACHE]
 			if res ~= 0 then
 				ret
 			end
 		end
-		buf = mem64[state + kyogre.ST_ARENA_CUR]
-		end_p = mem64[state + kyogre.ST_ARENA_END]
+		buf = mem64[state + sapphire.ST_ARENA_CUR]
+		end_p = mem64[state + sapphire.ST_ARENA_END]
 		movi @sz, 4096
 		sz += buf
 		if sz >s end_p then
@@ -1376,26 +1376,26 @@ else
 		end
 		if_arch aarch64
 			mov x1, 4096
-			mov x8, kyogre.SYS_GETCWD
+			mov x8, sapphire.SYS_GETCWD
 			svc 0
 		elseif_arch x86
 			mov esi, 4096
-			mov eax, kyogre.SYS_GETCWD
+			mov eax, sapphire.SYS_GETCWD
 			syscall
 		end
 		if res <=s 0 then
 			res = 0
 			ret
 		end
-		end_p = mem64[state + kyogre.ST_ARENA_CUR]
+		end_p = mem64[state + sapphire.ST_ARENA_CUR]
 		sz = res
 		sz += 7
 		sz &= ~7
 		sz += end_p
-		mem64[state + kyogre.ST_ARENA_CUR] = sz
-		t0 = mem64[state + kyogre.ST_OUT_BUF]
+		mem64[state + sapphire.ST_ARENA_CUR] = sz
+		t0 = mem64[state + sapphire.ST_OUT_BUF]
 		if t0 ~= 0 then
-			mem64[state + kyogre.ST_CWD_CACHE] = end_p
+			mem64[state + sapphire.ST_CWD_CACHE] = end_p
 		end
 		res = end_p
 		ret
@@ -1405,20 +1405,20 @@ else
 // readlink_exe() -> ret0=arena C string of executable path, or 0 on error
 readlink_exe:
 	if_abi darwin_a64
-		ldr x9, [x28, kyogre.ST_ARENA_CUR]
-		ldr x2, [x28, kyogre.ST_ARENA_END]
+		ldr x9, [x28, sapphire.ST_ARENA_CUR]
+		ldr x2, [x28, sapphire.ST_ARENA_END]
 		add x1, x9, 4096
 		cmp x1, x2
 		b.gt .rlexe_fail
-		mov x16, kyogre.SYS_GETPID
+		mov x16, sapphire.SYS_GETPID
 		svc 0x80
 		mov x1, x0
-		mov x0, kyogre.PROC_INFO_CALL_PIDINFO
-		mov x2, kyogre.PROC_PIDPATHINFO
+		mov x0, sapphire.PROC_INFO_CALL_PIDINFO
+		mov x2, sapphire.PROC_PIDPATHINFO
 		mov x3, 0
 		mov x4, x9
 		mov x5, 4096
-		mov x16, kyogre.SYS_PROC_INFO
+		mov x16, sapphire.SYS_PROC_INFO
 		svc 0x80
 		b.cs .rlexe_fail
 		mov x1, 0
@@ -1431,7 +1431,7 @@ readlink_exe:
 		add x1, x1, 7
 		and x1, x1, ~7
 		add x1, x9, x1
-		str x1, [x28, kyogre.ST_ARENA_CUR]
+		str x1, [x28, sapphire.ST_ARENA_CUR]
 		mov x0, x9
 		ret
 	.rlexe_fail:
@@ -1440,8 +1440,8 @@ readlink_exe:
 	else
 		do
 			let p @ abi.arg1, buf @ abi.arg2, end_p @ abi.arg3, res @ abi.ret0
-			buf = mem64[state + kyogre.ST_ARENA_CUR]
-			end_p = mem64[state + kyogre.ST_ARENA_END]
+			buf = mem64[state + sapphire.ST_ARENA_CUR]
+			end_p = mem64[state + sapphire.ST_ARENA_END]
 			movi @p, 4096
 			p += buf
 			if p >s end_p then
@@ -1450,14 +1450,14 @@ readlink_exe:
 			end
 			addr.near @p, .s_proc_self_exe
 			if_arch aarch64
-				mov x0, kyogre.AT_FDCWD
+				mov x0, sapphire.AT_FDCWD
 				mov x3, 4095
-				mov x8, kyogre.SYS_READLINKAT
+				mov x8, sapphire.SYS_READLINKAT
 				svc 0
 			elseif_arch x86
-				mov rdi, kyogre.AT_FDCWD
+				mov rdi, sapphire.AT_FDCWD
 				mov r10d, 4095
-				mov eax, kyogre.SYS_READLINKAT
+				mov eax, sapphire.SYS_READLINKAT
 				syscall
 			end
 			if res <=s 0 then
@@ -1468,14 +1468,14 @@ readlink_exe:
 				res = 0
 				ret
 			end
-			buf = mem64[state + kyogre.ST_ARENA_CUR]
+			buf = mem64[state + sapphire.ST_ARENA_CUR]
 			p = 0
 			mem8[buf + res] = p
 			p = res
 			p += 8
 			p &= ~7
 			p += buf
-			mem64[state + kyogre.ST_ARENA_CUR] = p
+			mem64[state + sapphire.ST_ARENA_CUR] = p
 			res = buf
 			ret
 		end
@@ -1553,13 +1553,13 @@ out_overflow_fatal:
 		addr.near @a1, .s_out_ovf
 		a2 = 39
 		if_abi darwin_a64
-			mov x16, kyogre.SYS_WRITE
+			mov x16, sapphire.SYS_WRITE
 			svc 0x80
 		elseif_arch aarch64
-			mov x8, kyogre.SYS_WRITE
+			mov x8, sapphire.SYS_WRITE
 			svc 0
 		elseif_arch x86
-			mov eax, kyogre.SYS_WRITE
+			mov eax, sapphire.SYS_WRITE
 			syscall
 		end
 		a0 = 2
@@ -1597,12 +1597,12 @@ out_ensure:
 			end
 
 			s_need := a0
-			s_obuf = mem64[state + kyogre.ST_OUT_BUF]
-			s_ocap = mem64[state + kyogre.ST_OUT_CAP]
-			s_olen = mem64[state + kyogre.ST_OUT_LEN]
+			s_obuf = mem64[state + sapphire.ST_OUT_BUF]
+			s_ocap = mem64[state + sapphire.ST_OUT_CAP]
+			s_olen = mem64[state + sapphire.ST_OUT_LEN]
 			if s_need >u s_ocap then
 				s_ncap = s_ocap
-				movi @t0, kyogre.OUT_INIT_CAP
+				movi @t0, sapphire.OUT_INIT_CAP
 				if s_ncap <u t0 then
 					s_ncap = t0
 				end
@@ -1633,19 +1633,19 @@ out_ensure:
 					a2 += 1
 					a3 -= 1
 				end
-				t1 = mem64[state + kyogre.ST_OUT_MMAP]
+				t1 = mem64[state + sapphire.ST_OUT_MMAP]
 				if t1 ~= 0 then
 					if t1 == s_obuf then
 						a0 = s_obuf
 						a1 = s_ocap
 						invoke munmap_anon
-						mem64[state + kyogre.ST_OUT_MMAP] = s_olen
+						mem64[state + sapphire.ST_OUT_MMAP] = s_olen
 					end
 				else
-					mem64[state + kyogre.ST_OUT_MMAP] = s_olen
+					mem64[state + sapphire.ST_OUT_MMAP] = s_olen
 				end
-				mem64[state + kyogre.ST_OUT_BUF] = s_olen
-				mem64[state + kyogre.ST_OUT_CAP] = s_ncap
+				mem64[state + sapphire.ST_OUT_BUF] = s_olen
+				mem64[state + sapphire.ST_OUT_CAP] = s_ncap
 			end
 
 			if_arch x86
@@ -1676,9 +1676,9 @@ align 4
 out_push_byte:
 	do
 		let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3
-		buf = mem64[state + kyogre.ST_OUT_BUF]
-		len = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		buf = mem64[state + sapphire.ST_OUT_BUF]
+		len = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		if len >=u cap then
 			frame save abi.lr, locals(sv_val: u64), align 16
 				mem64[stack + frame.sv_val] = val
@@ -1687,11 +1687,11 @@ out_push_byte:
 				invoke out_ensure
 				val = mem64[stack + frame.sv_val]
 			end
-			buf = mem64[state + kyogre.ST_OUT_BUF]
+			buf = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		mem8[buf + len] = val
 		len += 1
-		mem64[state + kyogre.ST_OUT_LEN] = len
+		mem64[state + sapphire.ST_OUT_LEN] = len
 		ret
 	end
 
@@ -1699,9 +1699,9 @@ out_push_byte:
 out_push_u16:
 	do
 		let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
-		buf = mem64[state + kyogre.ST_OUT_BUF]
-		len = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		buf = mem64[state + sapphire.ST_OUT_BUF]
+		len = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		next = len
 		next += 2
 		if next >u cap then
@@ -1711,10 +1711,10 @@ out_push_u16:
 				invoke out_ensure
 				val = mem64[stack + frame.sv_val]
 			end
-			buf = mem64[state + kyogre.ST_OUT_BUF]
+			buf = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		mem16[buf + len] = val:32
-		mem64[state + kyogre.ST_OUT_LEN] = next
+		mem64[state + sapphire.ST_OUT_LEN] = next
 		ret
 	end
 
@@ -1722,9 +1722,9 @@ out_push_u16:
 out_push_u32:
 	do
 		let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
-		buf = mem64[state + kyogre.ST_OUT_BUF]
-		len = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		buf = mem64[state + sapphire.ST_OUT_BUF]
+		len = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		next = len
 		next += 4
 		if next >u cap then
@@ -1734,10 +1734,10 @@ out_push_u32:
 				invoke out_ensure
 				val = mem64[stack + frame.sv_val]
 			end
-			buf = mem64[state + kyogre.ST_OUT_BUF]
+			buf = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		mem32[buf + len] = val:32
-		mem64[state + kyogre.ST_OUT_LEN] = next
+		mem64[state + sapphire.ST_OUT_LEN] = next
 		ret
 	end
 
@@ -1745,9 +1745,9 @@ out_push_u32:
 out_push_u64:
 	do
 		let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
-		buf = mem64[state + kyogre.ST_OUT_BUF]
-		len = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		buf = mem64[state + sapphire.ST_OUT_BUF]
+		len = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		next = len
 		next += 8
 		if next >u cap then
@@ -1757,10 +1757,10 @@ out_push_u64:
 				invoke out_ensure
 				val = mem64[stack + frame.sv_val]
 			end
-			buf = mem64[state + kyogre.ST_OUT_BUF]
+			buf = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		mem64[buf + len] = val
-		mem64[state + kyogre.ST_OUT_LEN] = next
+		mem64[state + sapphire.ST_OUT_LEN] = next
 		ret
 	end
 
@@ -1769,9 +1769,9 @@ out_bytes:
 	do
 		let src @ abi.arg0, cnt @ abi.arg1, dst @ abi.arg2, cur @ abi.arg3
 		let cap @ abi.arg4, end_len @ abi.arg5
-		dst = mem64[state + kyogre.ST_OUT_BUF]
-		cur = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		dst = mem64[state + sapphire.ST_OUT_BUF]
+		cur = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		end_len = cur
 		end_len += cnt
 		if end_len <u cur then
@@ -1784,7 +1784,7 @@ out_bytes:
 				invoke out_ensure
 				src = mem64[stack + frame.sv_src]
 			end
-			dst = mem64[state + kyogre.ST_OUT_BUF]
+			dst = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		dst += cur
 		while cnt >=u 8 do
@@ -1801,7 +1801,7 @@ out_bytes:
 			dst += 1
 			cnt -= 1
 		end
-		mem64[state + kyogre.ST_OUT_LEN] = end_len
+		mem64[state + sapphire.ST_OUT_LEN] = end_len
 		ret
 	end
 
@@ -1810,9 +1810,9 @@ out_fill:
 	do
 		let b @ abi.arg0, cnt @ abi.arg1, dst @ abi.arg2, cur @ abi.arg3
 		let wfill @ abi.arg4, end_len @ abi.arg5, tmp @ abi.t0
-		dst = mem64[state + kyogre.ST_OUT_BUF]
-		cur = mem64[state + kyogre.ST_OUT_LEN]
-		wfill = mem64[state + kyogre.ST_OUT_CAP]
+		dst = mem64[state + sapphire.ST_OUT_BUF]
+		cur = mem64[state + sapphire.ST_OUT_LEN]
+		wfill = mem64[state + sapphire.ST_OUT_CAP]
 		end_len = cur
 		end_len += cnt
 		if end_len <u cur then
@@ -1825,7 +1825,7 @@ out_fill:
 				invoke out_ensure
 				b = mem64[stack + frame.sv_b]
 			end
-			dst = mem64[state + kyogre.ST_OUT_BUF]
+			dst = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		dst += cur
 		b &= 0xff
@@ -1848,7 +1848,7 @@ out_fill:
 			dst += 1
 			cnt -= 1
 		end
-		mem64[state + kyogre.ST_OUT_LEN] = end_len
+		mem64[state + sapphire.ST_OUT_LEN] = end_len
 		ret
 	end
 
@@ -2680,10 +2680,10 @@ diag_err:
 			file = a0
 			line = a1
 			msg = a2
-			errs = mem64[state + kyogre.ST_ERR_COUNT]
+			errs = mem64[state + sapphire.ST_ERR_COUNT]
 			errs += 1
-			mem64[state + kyogre.ST_ERR_COUNT] = errs
-			errs = mem64[state + kyogre.ST_DIAG_QUIET]
+			mem64[state + sapphire.ST_ERR_COUNT] = errs
+			errs = mem64[state + sapphire.ST_DIAG_QUIET]
 			if errs == 0 then
 				if file ~= 0 then
 					a0 = 2
@@ -3052,20 +3052,20 @@ open_dir:
 		let path @ abi.arg0, res @ abi.ret0
 		if_abi darwin_a64
 			mov x1, @path
-			mov x0, kyogre.AT_FDCWD
-			mov x2, kyogre.O_RDONLY | kyogre.O_DIRECTORY
+			mov x0, sapphire.AT_FDCWD
+			mov x2, sapphire.O_RDONLY | sapphire.O_DIRECTORY
 			mov x3, 0
-			mov x16, kyogre.SYS_OPENAT
+			mov x16, sapphire.SYS_OPENAT
 			svc 0x80
 			b.cc .od_ok
 			mov x0, -1
 			.od_ok:
 		elseif_arch aarch64
 			mov x1, @path
-			mov x0, kyogre.AT_FDCWD
-			mov x2, kyogre.O_RDONLY | kyogre.O_DIRECTORY
+			mov x0, sapphire.AT_FDCWD
+			mov x2, sapphire.O_RDONLY | sapphire.O_DIRECTORY
 			mov x3, 0
-			mov x8, kyogre.SYS_OPENAT
+			mov x8, sapphire.SYS_OPENAT
 			svc 0
 			cmp x0, 0
 			b.ge .od_ok
@@ -3073,10 +3073,10 @@ open_dir:
 			.od_ok:
 		elseif_arch x86
 			mov rsi, @path
-			mov rdi, kyogre.AT_FDCWD
-			mov edx, kyogre.O_RDONLY | kyogre.O_DIRECTORY
+			mov rdi, sapphire.AT_FDCWD
+			mov edx, sapphire.O_RDONLY | sapphire.O_DIRECTORY
 			xor r10d, r10d
-			mov eax, kyogre.SYS_OPENAT
+			mov eax, sapphire.SYS_OPENAT
 			syscall
 			test rax, rax
 			jns .od_ok
@@ -3092,13 +3092,13 @@ close_fd:
 	do
 		let fd @ abi.arg0
 		if_abi darwin_a64
-			mov x16, kyogre.SYS_CLOSE
+			mov x16, sapphire.SYS_CLOSE
 			svc 0x80
 		elseif_arch aarch64
-			mov x8, kyogre.SYS_CLOSE
+			mov x8, sapphire.SYS_CLOSE
 			svc 0
 		elseif_arch x86
-			mov eax, kyogre.SYS_CLOSE
+			mov eax, sapphire.SYS_CLOSE
 			syscall
 		end
 		ret
@@ -3134,18 +3134,18 @@ list_dir:
 			addr_stack @a3, frame.basep
 			if_abi darwin_a64
 				mov x0, @s_fd
-				mov x16, kyogre.SYS_GETDIRENTRIES64
+				mov x16, sapphire.SYS_GETDIRENTRIES64
 				svc 0x80
 				b.cc .ld_rd_ok
 				neg x0, x0
 				.ld_rd_ok:
 			elseif_arch aarch64
 				mov x0, @s_fd
-				mov x8, kyogre.SYS_GETDENTS64
+				mov x8, sapphire.SYS_GETDENTS64
 				svc 0
 			elseif_arch x86
 				mov rdi, @s_fd
-				mov eax, kyogre.SYS_GETDENTS64
+				mov eax, sapphire.SYS_GETDENTS64
 				syscall
 			end
 			if r0 <=s 0 then
@@ -3168,9 +3168,9 @@ list_dir:
 				goto .ld_done
 			end
 			mem64[stack + frame.reclen] = t1
-			t1 = mem8[a0 + kyogre.DIRENT_DTYPE_OFF]
+			t1 = mem8[a0 + sapphire.DIRENT_DTYPE_OFF]
 			mem64[stack + frame.dtype] = t1
-			a0 += kyogre.DIRENT_NAME_OFF
+			a0 += sapphire.DIRENT_NAME_OFF
 			mem64[stack + frame.namep] = a0
 
 			// Skip "." and ".."
@@ -3500,8 +3500,8 @@ format_semver_err:
 			invoke buf_append_cstr
 			s_pos = r0
 
-			t0 = mem64[s_mod + kyogre.MOD_FLAGS]
-			t0 &= kyogre.MODF_HAS_VER
+			t0 = mem64[s_mod + sapphire.MOD_FLAGS]
+			t0 &= sapphire.MODF_HAS_VER
 			if t0 == 0 then
 				a0 = s_buf
 				a1 = s_pos
@@ -3520,7 +3520,7 @@ format_semver_err:
 				a0 = s_buf
 				a1 = s_pos
 				a2 = 380
-				a3 = mem64[s_mod + kyogre.MOD_FLAGS]
+				a3 = mem64[s_mod + sapphire.MOD_FLAGS]
 				a3 >>= 16
 				a3 &= 0xffff
 				invoke buf_append_u64
@@ -3536,7 +3536,7 @@ format_semver_err:
 				a0 = s_buf
 				a1 = s_pos
 				a2 = 380
-				a3 = mem64[s_mod + kyogre.MOD_FLAGS]
+				a3 = mem64[s_mod + sapphire.MOD_FLAGS]
 				a3 >>= 32
 				a3 &= 0xffff
 				invoke buf_append_u64
@@ -3552,7 +3552,7 @@ format_semver_err:
 				a0 = s_buf
 				a1 = s_pos
 				a2 = 380
-				a3 = mem64[s_mod + kyogre.MOD_FLAGS]
+				a3 = mem64[s_mod + sapphire.MOD_FLAGS]
 				a3 >>= 48
 				a3 &= 0xffff
 				invoke buf_append_u64

@@ -1,4 +1,4 @@
-// tools/hydro/os_groudon.asm — Groudon Capability-Handle OS Seam for Hydro (`hydro.gex`)
+// tools/hydro/os_groudon.asm — Groudon Capability-Handle OS Seam for Hydro (`hydro.exe`)
 // Portable across sysv_x64 and aapcs64. Zero POSIX paths, zero `/proc/self/exe`, zero ambient traversal.
 // All OS operations route strictly through the GroudonSandboxCaps handles passed to `_start`.
 
@@ -224,7 +224,7 @@ _resolve_cap_path:
 			res_rel = 0
 			ret
 		end
-		addr @caps, hydro_gex.g_groudon_caps
+		addr @caps, hydro_exe.g_groudon_caps
 		caps = mem64[caps]
 		if caps == 0 then
 			res_cap = 0
@@ -336,7 +336,7 @@ mmap_anon:
 				movi @t0, ~0x3fff
 				s_sz &= t0
 			end
-			addr @t0, hydro_gex.g_groudon_caps
+			addr @t0, hydro_exe.g_groudon_caps
 			t0 = mem64[t0]
 			if t0 == 0 then
 				goto .oom
@@ -387,7 +387,7 @@ munmap_anon:
 					s_sz += t0
 					movi @t0, ~0x3fff
 					s_sz &= t0
-					addr @t0, hydro_gex.g_groudon_caps
+					addr @t0, hydro_exe.g_groudon_caps
 					t0 = mem64[t0]
 					if t0 ~= 0 then
 						a0 = mem64[t0 + GroudonSandboxCaps.vm_space]
@@ -559,14 +559,14 @@ write_fd:
 			buf = a1
 			rem = a2
 			if a0 == 1 then
-				addr @t0, hydro_gex.g_groudon_caps
+				addr @t0, hydro_exe.g_groudon_caps
 				t0 = mem64[t0]
 				if t0 == 0 then
 					goto .done
 				end
 				cap = mem64[t0 + GroudonSandboxCaps.stdout_cap]
 			elseif a0 == 2 then
-				addr @t0, hydro_gex.g_groudon_caps
+				addr @t0, hydro_exe.g_groudon_caps
 				t0 = mem64[t0]
 				if t0 == 0 then
 					goto .done

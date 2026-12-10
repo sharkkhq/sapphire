@@ -3,7 +3,7 @@
 // Adreno A7xx PM4 (Type-4, Type-7 with odd-parity & reserved-bit validation).
 // Dependencies: tools/defogger/desc/schema.asm, tools/defogger/desc/lookup.asm, std/fmt.asm.
 // Zero OS calls, zero global state, zero hidden allocations, 0 bytes emitted on import.
-// All exported routines carry machine-checked contracts (`kyogre advise --abi sysv_x64 --contracts`).
+// All exported routines carry machine-checked contracts (`sapphire advise --abi sysv_x64 --contracts`).
 
 if_arch x86_64
 bits 64

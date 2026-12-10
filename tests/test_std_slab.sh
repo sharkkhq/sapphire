@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 QEMU_X64="/usr/local/bin/qemu-x86_64"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_slab.XXXXXX)"
@@ -66,22 +66,22 @@ for fixture in core full; do
     set -e
     if [ "$RC" -ne 0 ]; then
         printf '%s\n' "$OUT"
-        echo "FAIL: kyogre check ($fixture) exited with status $RC"
+        echo "FAIL: sapphire check ($fixture) exited with status $RC"
         exit 1
     fi
     if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         printf '%s\n' "$OUT"
-        echo "FAIL: kyogre check ($fixture) had VIOLATED or UNPROVEN entries"
+        echo "FAIL: sapphire check ($fixture) had VIOLATED or UNPROVEN entries"
         exit 1
     fi
     OK_CNT=$(printf '%s\n' "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
     if [ "$OK_CNT" -ne 2 ]; then
         printf '%s\n' "$OUT"
-        echo "FAIL: kyogre check ($fixture) did not report 0 findings on BOTH sysv_x64 and aapcs64"
+        echo "FAIL: sapphire check ($fixture) did not report 0 findings on BOTH sysv_x64 and aapcs64"
         exit 1
     fi
     PROVEN_CNT=$(printf '%s\n' "$OUT" | grep -c '^\[PROVEN' || true)
-    echo "PASS: kyogre check ($fixture, pinned r15/x28, --no-simd, sysv_x64+aapcs64) -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+    echo "PASS: sapphire check ($fixture, pinned r15/x28, --no-simd, sysv_x64+aapcs64) -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 done
 
 echo "=== 3. Build & Run Dual-Arch Freestanding W^X ELF64 Test Fixture ==="

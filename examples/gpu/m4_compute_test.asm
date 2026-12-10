@@ -1,6 +1,6 @@
-// examples/gpu/m4_compute_test.asm — Live Apple M4 GPU Compute Proof (Pure Kyogre Assembly)
+// examples/gpu/m4_compute_test.asm — Live Apple M4 GPU Compute Proof (Pure Sapphire Assembly)
 // Target: `darwin_a64` (100% PIC flat payload invoked via examples/gpu/m4_run.c).
-// Compiles portable Kyogre `shader compute ... end` blocks -> ShaderIr -> MSL -> Metal 4 ->
+// Compiles portable Sapphire `shader compute ... end` blocks -> ShaderIr -> MSL -> Metal 4 ->
 // executes natively on Apple M4 AGX G16G (10-core GPU) and verifies exact GPU readback!
 //
 // Entry: m4_run_tests(x0=const MetalProcs*, x1=u64* out_results) -> x0=0 on all checks passed, else error code.
@@ -10,7 +10,7 @@ import "std/gpu/apple/msl.asm" as msl
 import "std/gpu/apple/metal_rt.asm" as mtl
 
 // ============================================================================
-// Portable Kyogre Compute Shader 1: Canonical xor_rgba (256x256 = 65,536 threads)
+// Portable Sapphire Compute Shader 1: Canonical xor_rgba (256x256 = 65,536 threads)
 // ============================================================================
 shader compute xor_rgba, local=(8, 8, 1)
     buffer  fb    @ 0
@@ -38,7 +38,7 @@ shader compute xor_rgba, local=(8, 8, 1)
 end
 
 // ============================================================================
-// Portable Kyogre Compute Shader 2: M4 FP32 + Control Flow + LDS + Barrier + Atomic
+// Portable Sapphire Compute Shader 2: M4 FP32 + Control Flow + LDS + Barrier + Atomic
 // Each thread computes f32(lid.x) * 2.0 + 1.0 -> stores in LDS -> barrier ->
 // thread 0 sums all 64 LDS entries in a while loop and atomic_add32s into out[0].
 // Expected per workgroup: sum_{i=0..63}(2*i + 1) = 64^2 = 4096. Across 4 workgroups = 16384!

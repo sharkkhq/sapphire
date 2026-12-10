@@ -30,7 +30,7 @@ w_fmt_phys_reg:
         let dst @ abi.s0, res @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, locals(buf: u64), align 16
             dst = a0
-            mem64[state + kyogre.ST_ARCH] = a1
+            mem64[state + sapphire.ST_ARCH] = a1
             a0 = a2
             addr_stack @a1, frame.buf
             invoke ext.fmt_phys_reg
@@ -53,7 +53,7 @@ w_phys_reg_name:
         let dst @ abi.s0, res @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
             dst = a0
-            mem64[state + kyogre.ST_ARCH] = a1
+            mem64[state + sapphire.ST_ARCH] = a1
             a0 = a2
             a1 = a3
             invoke ext.phys_reg_name

@@ -2,11 +2,11 @@
 # tests/test_std_x509.sh — Dual-Arch (aapcs64 + sysv_x64) Real OpenSSL 3.5.8 X.509 v3 Verification Suite
 set -euo pipefail
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 HOST_ARCH="$(uname -m)"
 QEMU_X64="${QEMU_X64:-$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)}"
 QEMU_A64="${QEMU_A64:-$(command -v qemu-aarch64 || ([ -x /usr/local/bin/qemu-aarch64 ] && echo /usr/local/bin/qemu-aarch64) || true)}"
-TMP=$(mktemp -d /tmp/opencode/kyogre_x509_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_x509_XXXXXX)
+TMP=$(mktemp -d /tmp/opencode/sapphire_x509_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_x509_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -16,7 +16,7 @@ import "std/crypto/x509.asm" as x509
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -63,7 +63,7 @@ emit rsa.text
 emit x509.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 if echo "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "$OUT"
     echo "FAIL: contract violation or unproven routine detected"
@@ -103,66 +103,66 @@ EOF
 
 cat > ext_leaf_p256.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
-subjectAltName = DNS:api.kyogre.dev, DNS:*.wild.kyogre.dev
+subjectAltName = DNS:api.sapphire.dev, DNS:*.wild.sapphire.dev
 EOF
 
 cat > ext_leaf_ed.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
-subjectAltName = DNS:ed.kyogre.dev
+subjectAltName = DNS:ed.sapphire.dev
 EOF
 
 cat > ext_leaf_rsa.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
-subjectAltName = DNS:rsa.kyogre.dev
+subjectAltName = DNS:rsa.sapphire.dev
 EOF
 
 cat > ext_leaf_pss.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
-subjectAltName = DNS:pss.kyogre.dev
+subjectAltName = DNS:pss.sapphire.dev
 EOF
 
 cat > ext_leaf_p384.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
-subjectAltName = DNS:p384.kyogre.dev
+subjectAltName = DNS:p384.sapphire.dev
 EOF
 
 cat > ext_leaf_mixed.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
-subjectAltName = DNS:mixed.kyogre.dev
+subjectAltName = DNS:mixed.sapphire.dev
 EOF
 
 cat > ext_leaf_rsa384.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
-subjectAltName = DNS:rsa384.kyogre.dev
+subjectAltName = DNS:rsa384.sapphire.dev
 EOF
 
 cat > ext_leaf_rsa512.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
-subjectAltName = DNS:rsa512.kyogre.dev
+subjectAltName = DNS:rsa512.sapphire.dev
 EOF
 
 cat > ext_leaf_pss384.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
-subjectAltName = DNS:pss384.kyogre.dev
+subjectAltName = DNS:pss384.sapphire.dev
 EOF
 
 # --- Chain 1: ECDSA P-256 (Root -> Inter -> Leaf) ---
 openssl ecparam -name prime256v1 -genkey -noout -out p256_root.key 2>/dev/null
 openssl req -x509 -new -key p256_root.key -sha256 -days 3650 \
-    -subj "/CN=Kyogre P256 Root CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
+    -subj "/CN=Sapphire P256 Root CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
     -out p256_root.pem 2>/dev/null
 openssl ecparam -name prime256v1 -genkey -noout -out p256_inter.key 2>/dev/null
-openssl req -new -key p256_inter.key -subj "/CN=Kyogre P256 Inter CA" -out p256_inter.csr 2>/dev/null
+openssl req -new -key p256_inter.key -subj "/CN=Sapphire P256 Inter CA" -out p256_inter.csr 2>/dev/null
 openssl x509 -req -in p256_inter.csr -CA p256_root.pem -CAkey p256_root.key -CAcreateserial \
     -sha256 -days 1825 -extfile ext_inter.cnf -out p256_inter.pem 2>/dev/null
 openssl ecparam -name prime256v1 -genkey -noout -out p256_leaf.key 2>/dev/null
-openssl req -new -key p256_leaf.key -subj "/CN=cn-blocked.kyogre.dev" -out p256_leaf.csr 2>/dev/null
+openssl req -new -key p256_leaf.key -subj "/CN=cn-blocked.sapphire.dev" -out p256_leaf.csr 2>/dev/null
 openssl x509 -req -in p256_leaf.csr -CA p256_inter.pem -CAkey p256_inter.key -CAcreateserial \
     -sha256 -days 365 -extfile ext_leaf_p256.cnf -out p256_leaf.pem 2>/dev/null
 
 # Non-CA intermediate signed by P-256 Root -> signs Leaf (for CA:FALSE rejection test)
 openssl ecparam -name prime256v1 -genkey -noout -out p256_nonca.key 2>/dev/null
-openssl req -new -key p256_nonca.key -subj "/CN=Kyogre Fake NonCA" -out p256_nonca.csr 2>/dev/null
+openssl req -new -key p256_nonca.key -subj "/CN=Sapphire Fake NonCA" -out p256_nonca.csr 2>/dev/null
 openssl x509 -req -in p256_nonca.csr -CA p256_root.pem -CAkey p256_root.key -CAcreateserial \
     -sha256 -days 365 -extfile ext_nonca.cnf -out p256_nonca.pem 2>/dev/null
 openssl x509 -req -in p256_leaf.csr -CA p256_nonca.pem -CAkey p256_nonca.key -CAcreateserial \
@@ -171,39 +171,39 @@ openssl x509 -req -in p256_leaf.csr -CA p256_nonca.pem -CAkey p256_nonca.key -CA
 # --- Chain 2: Ed25519 (Root -> Inter -> Leaf) ---
 openssl genpkey -algorithm ED25519 -out ed_root.key 2>/dev/null
 openssl req -x509 -new -key ed_root.key -days 3650 \
-    -subj "/CN=Kyogre Ed25519 Root CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
+    -subj "/CN=Sapphire Ed25519 Root CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
     -out ed_root.pem 2>/dev/null
 openssl genpkey -algorithm ED25519 -out ed_inter.key 2>/dev/null
-openssl req -new -key ed_inter.key -subj "/CN=Kyogre Ed25519 Inter CA" -out ed_inter.csr 2>/dev/null
+openssl req -new -key ed_inter.key -subj "/CN=Sapphire Ed25519 Inter CA" -out ed_inter.csr 2>/dev/null
 openssl x509 -req -in ed_inter.csr -CA ed_root.pem -CAkey ed_root.key -CAcreateserial \
     -days 1825 -extfile ext_inter.cnf -out ed_inter.pem 2>/dev/null
 openssl genpkey -algorithm ED25519 -out ed_leaf.key 2>/dev/null
-openssl req -new -key ed_leaf.key -subj "/CN=ed.kyogre.dev" -out ed_leaf.csr 2>/dev/null
+openssl req -new -key ed_leaf.key -subj "/CN=ed.sapphire.dev" -out ed_leaf.csr 2>/dev/null
 openssl x509 -req -in ed_leaf.csr -CA ed_inter.pem -CAkey ed_inter.key -CAcreateserial \
     -days 365 -extfile ext_leaf_ed.cnf -out ed_leaf.pem 2>/dev/null
 
 # --- Chain 3: RSA-2048 PKCS#1 v1.5 SHA-256 (Root -> Inter -> Leaf) ---
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa_root.key 2>/dev/null
 openssl req -x509 -new -key rsa_root.key -sha256 -days 3650 \
-    -subj "/CN=Kyogre RSA Root CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
+    -subj "/CN=Sapphire RSA Root CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
     -out rsa_root.pem 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa_inter.key 2>/dev/null
-openssl req -new -key rsa_inter.key -subj "/CN=Kyogre RSA Inter CA" -out rsa_inter.csr 2>/dev/null
+openssl req -new -key rsa_inter.key -subj "/CN=Sapphire RSA Inter CA" -out rsa_inter.csr 2>/dev/null
 openssl x509 -req -in rsa_inter.csr -CA rsa_root.pem -CAkey rsa_root.key -CAcreateserial \
     -sha256 -days 1825 -extfile ext_inter.cnf -out rsa_inter.pem 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa_leaf.key 2>/dev/null
-openssl req -new -key rsa_leaf.key -subj "/CN=rsa.kyogre.dev" -out rsa_leaf.csr 2>/dev/null
+openssl req -new -key rsa_leaf.key -subj "/CN=rsa.sapphire.dev" -out rsa_leaf.csr 2>/dev/null
 openssl x509 -req -in rsa_leaf.csr -CA rsa_inter.pem -CAkey rsa_inter.key -CAcreateserial \
     -sha256 -days 365 -extfile ext_leaf_rsa.cnf -out rsa_leaf.pem 2>/dev/null
 
 # --- Chain 4: RSA-2048 RSASSA-PSS SHA-256 (same RSA Root -> PSS Inter -> PSS Leaf) ---
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out pss_inter.key 2>/dev/null
-openssl req -new -key pss_inter.key -subj "/CN=Kyogre RSA-PSS Inter CA" -out pss_inter.csr 2>/dev/null
+openssl req -new -key pss_inter.key -subj "/CN=Sapphire RSA-PSS Inter CA" -out pss_inter.csr 2>/dev/null
 openssl x509 -req -in pss_inter.csr -CA rsa_root.pem -CAkey rsa_root.key -CAcreateserial \
     -sha256 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 -sigopt rsa_mgf1_md:sha256 \
     -days 1825 -extfile ext_inter.cnf -out pss_inter.pem 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out pss_leaf.key 2>/dev/null
-openssl req -new -key pss_leaf.key -subj "/CN=pss.kyogre.dev" -out pss_leaf.csr 2>/dev/null
+openssl req -new -key pss_leaf.key -subj "/CN=pss.sapphire.dev" -out pss_leaf.csr 2>/dev/null
 openssl x509 -req -in pss_leaf.csr -CA pss_inter.pem -CAkey pss_inter.key -CAcreateserial \
     -sha256 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 -sigopt rsa_mgf1_md:sha256 \
     -days 365 -extfile ext_leaf_pss.cnf -out pss_leaf.pem 2>/dev/null
@@ -211,51 +211,51 @@ openssl x509 -req -in pss_leaf.csr -CA pss_inter.pem -CAkey pss_inter.key -CAcre
 # --- Chain 5: ECDSA P-384 (secp384r1) + SHA-384 (Root -> Inter -> Leaf) ---
 openssl ecparam -name secp384r1 -genkey -noout -out p384_root.key 2>/dev/null
 openssl req -x509 -new -key p384_root.key -sha384 -days 3650 \
-    -subj "/CN=Kyogre P384 Root CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
+    -subj "/CN=Sapphire P384 Root CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
     -out p384_root.pem 2>/dev/null
 openssl ecparam -name secp384r1 -genkey -noout -out p384_inter.key 2>/dev/null
-openssl req -new -key p384_inter.key -subj "/CN=Kyogre P384 Inter CA" -out p384_inter.csr 2>/dev/null
+openssl req -new -key p384_inter.key -subj "/CN=Sapphire P384 Inter CA" -out p384_inter.csr 2>/dev/null
 openssl x509 -req -in p384_inter.csr -CA p384_root.pem -CAkey p384_root.key -CAcreateserial \
     -sha384 -days 1825 -extfile ext_inter.cnf -out p384_inter.pem 2>/dev/null
 openssl ecparam -name secp384r1 -genkey -noout -out p384_leaf.key 2>/dev/null
-openssl req -new -key p384_leaf.key -subj "/CN=p384.kyogre.dev" -out p384_leaf.csr 2>/dev/null
+openssl req -new -key p384_leaf.key -subj "/CN=p384.sapphire.dev" -out p384_leaf.csr 2>/dev/null
 openssl x509 -req -in p384_leaf.csr -CA p384_inter.pem -CAkey p384_inter.key -CAcreateserial \
     -sha384 -days 365 -extfile ext_leaf_p384.cnf -out p384_leaf.pem 2>/dev/null
 
 # --- Chain 6: Mixed-Curve Let's Encrypt-style (P-384 Root -> P-384 Inter -> P-256 Leaf signed with ecdsa-with-SHA384) ---
 openssl ecparam -name prime256v1 -genkey -noout -out mixed_leaf.key 2>/dev/null
-openssl req -new -key mixed_leaf.key -subj "/CN=mixed.kyogre.dev" -out mixed_leaf.csr 2>/dev/null
+openssl req -new -key mixed_leaf.key -subj "/CN=mixed.sapphire.dev" -out mixed_leaf.csr 2>/dev/null
 openssl x509 -req -in mixed_leaf.csr -CA p384_inter.pem -CAkey p384_inter.key -CAcreateserial \
     -sha384 -days 365 -extfile ext_leaf_mixed.cnf -out mixed_leaf.pem 2>/dev/null
 
 # --- Chain 7: RSA-2048 PKCS#1 v1.5 SHA-384 (RSA Root -> RSA384 Inter -> RSA384 Leaf) ---
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa384_inter.key 2>/dev/null
-openssl req -new -key rsa384_inter.key -subj "/CN=Kyogre RSA384 Inter CA" -out rsa384_inter.csr 2>/dev/null
+openssl req -new -key rsa384_inter.key -subj "/CN=Sapphire RSA384 Inter CA" -out rsa384_inter.csr 2>/dev/null
 openssl x509 -req -in rsa384_inter.csr -CA rsa_root.pem -CAkey rsa_root.key -CAcreateserial \
     -sha384 -days 1825 -extfile ext_inter.cnf -out rsa384_inter.pem 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa384_leaf.key 2>/dev/null
-openssl req -new -key rsa384_leaf.key -subj "/CN=rsa384.kyogre.dev" -out rsa384_leaf.csr 2>/dev/null
+openssl req -new -key rsa384_leaf.key -subj "/CN=rsa384.sapphire.dev" -out rsa384_leaf.csr 2>/dev/null
 openssl x509 -req -in rsa384_leaf.csr -CA rsa384_inter.pem -CAkey rsa384_inter.key -CAcreateserial \
     -sha384 -days 365 -extfile ext_leaf_rsa384.cnf -out rsa384_leaf.pem 2>/dev/null
 
 # --- Chain 8: RSA-2048 PKCS#1 v1.5 SHA-512 (RSA Root -> RSA512 Inter -> RSA512 Leaf) ---
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa512_inter.key 2>/dev/null
-openssl req -new -key rsa512_inter.key -subj "/CN=Kyogre RSA512 Inter CA" -out rsa512_inter.csr 2>/dev/null
+openssl req -new -key rsa512_inter.key -subj "/CN=Sapphire RSA512 Inter CA" -out rsa512_inter.csr 2>/dev/null
 openssl x509 -req -in rsa512_inter.csr -CA rsa_root.pem -CAkey rsa_root.key -CAcreateserial \
     -sha512 -days 1825 -extfile ext_inter.cnf -out rsa512_inter.pem 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa512_leaf.key 2>/dev/null
-openssl req -new -key rsa512_leaf.key -subj "/CN=rsa512.kyogre.dev" -out rsa512_leaf.csr 2>/dev/null
+openssl req -new -key rsa512_leaf.key -subj "/CN=rsa512.sapphire.dev" -out rsa512_leaf.csr 2>/dev/null
 openssl x509 -req -in rsa512_leaf.csr -CA rsa512_inter.pem -CAkey rsa512_inter.key -CAcreateserial \
     -sha512 -days 365 -extfile ext_leaf_rsa512.cnf -out rsa512_leaf.pem 2>/dev/null
 
 # --- Chain 9: RSA-2048 RSASSA-PSS SHA-384 (RSA Root -> PSS384 Inter -> PSS384 Leaf) ---
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out pss384_inter.key 2>/dev/null
-openssl req -new -key pss384_inter.key -subj "/CN=Kyogre RSA-PSS-384 Inter CA" -out pss384_inter.csr 2>/dev/null
+openssl req -new -key pss384_inter.key -subj "/CN=Sapphire RSA-PSS-384 Inter CA" -out pss384_inter.csr 2>/dev/null
 openssl x509 -req -in pss384_inter.csr -CA rsa_root.pem -CAkey rsa_root.key -CAcreateserial \
     -sha384 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:48 -sigopt rsa_mgf1_md:sha384 \
     -days 1825 -extfile ext_inter.cnf -out pss384_inter.pem 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out pss384_leaf.key 2>/dev/null
-openssl req -new -key pss384_leaf.key -subj "/CN=pss384.kyogre.dev" -out pss384_leaf.csr 2>/dev/null
+openssl req -new -key pss384_leaf.key -subj "/CN=pss384.sapphire.dev" -out pss384_leaf.csr 2>/dev/null
 openssl x509 -req -in pss384_leaf.csr -CA pss384_inter.pem -CAkey pss384_inter.key -CAcreateserial \
     -sha384 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:48 -sigopt rsa_mgf1_md:sha384 \
     -days 365 -extfile ext_leaf_pss384.cnf -out pss384_leaf.pem 2>/dev/null
@@ -371,36 +371,36 @@ EOF
 cat "$TMP/certs_inc.asm" >> "$TMP/driver.asm"
 
 cat >> "$TMP/driver.asm" <<'EOF'
-HOST_API:       byte "api.kyogre.dev"
-HOST_API_LEN    = 14
-HOST_API_UP:    byte "API.KYOGRE.DEV"
-HOST_API_UP_LEN = 14
-HOST_WILD_OK:   byte "sub.wild.kyogre.dev"
-HOST_WILD_OK_LEN = 19
-HOST_ED:        byte "ed.kyogre.dev"
-HOST_ED_LEN     = 13
-HOST_RSA:       byte "rsa.kyogre.dev"
-HOST_RSA_LEN    = 14
-HOST_PSS:       byte "pss.kyogre.dev"
-HOST_PSS_LEN    = 14
-HOST_EVIL:      byte "evil.kyogre.dev"
-HOST_EVIL_LEN   = 15
-HOST_APEX:      byte "wild.kyogre.dev"
-HOST_APEX_LEN   = 15
-HOST_DBL:       byte "a.b.wild.kyogre.dev"
-HOST_DBL_LEN    = 19
-HOST_CN_BLK:    byte "cn-blocked.kyogre.dev"
-HOST_CN_BLK_LEN = 21
-HOST_P384:      byte "p384.kyogre.dev"
-HOST_P384_LEN   = 15
-HOST_MIXED:     byte "mixed.kyogre.dev"
-HOST_MIXED_LEN  = 16
-HOST_RSA384:    byte "rsa384.kyogre.dev"
-HOST_RSA384_LEN = 17
-HOST_RSA512:    byte "rsa512.kyogre.dev"
-HOST_RSA512_LEN = 17
-HOST_PSS384:    byte "pss384.kyogre.dev"
-HOST_PSS384_LEN = 17
+HOST_API:       byte "api.sapphire.dev"
+HOST_API_LEN    = 16
+HOST_API_UP:    byte "API.SAPPHIRE.DEV"
+HOST_API_UP_LEN = 16
+HOST_WILD_OK:   byte "sub.wild.sapphire.dev"
+HOST_WILD_OK_LEN = 21
+HOST_ED:        byte "ed.sapphire.dev"
+HOST_ED_LEN     = 15
+HOST_RSA:       byte "rsa.sapphire.dev"
+HOST_RSA_LEN    = 16
+HOST_PSS:       byte "pss.sapphire.dev"
+HOST_PSS_LEN    = 16
+HOST_EVIL:      byte "evil.sapphire.dev"
+HOST_EVIL_LEN   = 17
+HOST_APEX:      byte "wild.sapphire.dev"
+HOST_APEX_LEN   = 17
+HOST_DBL:       byte "a.b.wild.sapphire.dev"
+HOST_DBL_LEN    = 21
+HOST_CN_BLK:    byte "cn-blocked.sapphire.dev"
+HOST_CN_BLK_LEN = 23
+HOST_P384:      byte "p384.sapphire.dev"
+HOST_P384_LEN   = 17
+HOST_MIXED:     byte "mixed.sapphire.dev"
+HOST_MIXED_LEN  = 18
+HOST_RSA384:    byte "rsa384.sapphire.dev"
+HOST_RSA384_LEN = 19
+HOST_RSA512:    byte "rsa512.sapphire.dev"
+HOST_RSA512_LEN = 19
+HOST_PSS384:    byte "pss384.sapphire.dev"
+HOST_PSS384_LEN = 19
 
 // Chain & root descriptor tables
 align 8
@@ -473,7 +473,7 @@ _start:
         frame save abi.lr, abi.s0, locals(vreq: x509.X509VerifyReq), align 16
             addr_stack @req, frame.vreq
 
-            // ---- Test 1: ECDSA P-256 3-cert chain + exact SAN "api.kyogre.dev" -> MUST PASS (1) ----
+            // ---- Test 1: ECDSA P-256 3-cert chain + exact SAN "api.sapphire.dev" -> MUST PASS (1) ----
             addr.near @u0, P256_CHAIN_DERS
             mem64[req + x509.X509VerifyReq.chain_ders] = u0
             addr.near @u0, P256_CHAIN_LENS
@@ -501,7 +501,7 @@ _start:
                 invoke sys_exit
             end
 
-            // ---- Test 2: ECDSA P-256 + case-insensitive SAN "API.KYOGRE.DEV" -> MUST PASS (1) ----
+            // ---- Test 2: ECDSA P-256 + case-insensitive SAN "API.SAPPHIRE.DEV" -> MUST PASS (1) ----
             addr.near @u0, HOST_API_UP
             mem64[req + x509.X509VerifyReq.host] = u0
             u0 = HOST_API_UP_LEN
@@ -513,7 +513,7 @@ _start:
                 invoke sys_exit
             end
 
-            // ---- Test 3: ECDSA P-256 + wildcard SAN "sub.wild.kyogre.dev" -> MUST PASS (1) ----
+            // ---- Test 3: ECDSA P-256 + wildcard SAN "sub.wild.sapphire.dev" -> MUST PASS (1) ----
             addr.near @u0, HOST_WILD_OK
             mem64[req + x509.X509VerifyReq.host] = u0
             u0 = HOST_WILD_OK_LEN
@@ -525,7 +525,7 @@ _start:
                 invoke sys_exit
             end
 
-            // ---- Test 4: Ed25519 3-cert chain + SAN "ed.kyogre.dev" -> MUST PASS (1) ----
+            // ---- Test 4: Ed25519 3-cert chain + SAN "ed.sapphire.dev" -> MUST PASS (1) ----
             addr.near @u0, ED_CHAIN_DERS
             mem64[req + x509.X509VerifyReq.chain_ders] = u0
             addr.near @u0, ED_CHAIN_LENS
@@ -617,7 +617,7 @@ _start:
             movi @u0, NOW_VALID
             mem64[req + x509.X509VerifyReq.now_unix] = u0
 
-            // ---- Negative Test 9: Wrong hostname "evil.kyogre.dev" -> MUST FAIL (0) ----
+            // ---- Negative Test 9: Wrong hostname "evil.sapphire.dev" -> MUST FAIL (0) ----
             addr.near @u0, HOST_EVIL
             mem64[req + x509.X509VerifyReq.host] = u0
             u0 = HOST_EVIL_LEN
@@ -629,7 +629,7 @@ _start:
                 invoke sys_exit
             end
 
-            // ---- Negative Test 10: Bare wildcard apex "wild.kyogre.dev" -> MUST FAIL (0) ----
+            // ---- Negative Test 10: Bare wildcard apex "wild.sapphire.dev" -> MUST FAIL (0) ----
             addr.near @u0, HOST_APEX
             mem64[req + x509.X509VerifyReq.host] = u0
             u0 = HOST_APEX_LEN
@@ -641,7 +641,7 @@ _start:
                 invoke sys_exit
             end
 
-            // ---- Negative Test 11: Multi-level wildcard "a.b.wild.kyogre.dev" -> MUST FAIL (0) ----
+            // ---- Negative Test 11: Multi-level wildcard "a.b.wild.sapphire.dev" -> MUST FAIL (0) ----
             addr.near @u0, HOST_DBL
             mem64[req + x509.X509VerifyReq.host] = u0
             u0 = HOST_DBL_LEN
@@ -863,7 +863,7 @@ file_end:
 mem_end:
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/driver.asm" -o "$TMP/test_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/driver.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
 if [ "$HOST_ARCH" = "aarch64" ]; then
     "$TMP/test_a64"
@@ -874,7 +874,7 @@ else
 fi
 echo "PASS: aapcs64 W^X ELF64 binary passed all 23 X.509 v3 tests (P-256, P-384, mixed P-384->P-256, Ed25519, RSA-PKCS1-SHA256/384/512, RSA-PSS-SHA256/384 + 11 negative security tests)"
 
-"$KYOGRE" build --target sysv_x64 "$TMP/driver.asm" -o "$TMP/test_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/driver.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
 if [ "$HOST_ARCH" = "x86_64" ]; then
     "$TMP/test_x64"

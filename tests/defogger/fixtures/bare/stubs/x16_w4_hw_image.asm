@@ -4,7 +4,7 @@
 //   - DR1 hardware write watchpoint on DS:0x0200 (linear 0x10200)
 //   - DR2 hardware read/write watchpoint on DS:0x0204 (linear 0x10204)
 //
-// Build: kyogre build --target x86 tests/defogger/fixtures/bare/stubs/x16_w4_hw_image.asm -o x16_w4_hw.img --map x16_w4_hw.map
+// Build: sapphire build --target x86 tests/defogger/fixtures/bare/stubs/x16_w4_hw_image.asm -o x16_w4_hw.img --map x16_w4_hw.map
 
 org 0x7C00
 

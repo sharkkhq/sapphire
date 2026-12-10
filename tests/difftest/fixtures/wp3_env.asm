@@ -1,4 +1,4 @@
-// Difftest kyogre overlay for src/expr.asm (canonical constants derived from src/kyogre.asm)
+// Difftest sapphire overlay for src/expr.asm (canonical constants derived from src/sapphire.asm)
 // @extends wp2_env.asm
 // Compact State layout (184 bytes; extends wp2_env.asm)
 ST_CUR_DOLLAR  = 120

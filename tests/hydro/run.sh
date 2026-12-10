@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="${KYOGRE:-./kyogre}"
+KY="${SAPPHIRE:-./sapphire}"
 FIX="$SCRIPT_DIR/fixtures"
 HOST_ARCH="$(uname -m)"
 

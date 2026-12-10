@@ -17,7 +17,7 @@
 //   - GpuPool dynamic alloc/free/coalescing + full WDDM slab_free + dev_close lifecycle!
 //
 // Build & run:
-//   ./kyogre build --target aarch64 examples/gpu/adreno_multipass_post.asm -o /tmp/adreno_p4
+//   ./sapphire build --target aarch64 examples/gpu/adreno_multipass_post.asm -o /tmp/adreno_p4
 //   chmod +x /tmp/adreno_p4 && /tmp/adreno_p4 /tmp/gpu_p4_bloom.ppm
 
 import "std/abi/linux.asm" as sys
@@ -1291,7 +1291,7 @@ assert $ - scene_spheres_data == SCENE_BYTES
 // ============================================================================
 // Strings
 // ============================================================================
-s_banner:  cstr "=== Kyogre Phase 4: Zero-Cost std/gpu/ Multi-Pass 3D HDR + Bloom (Adreno X1-85) ===\n"
+s_banner:  cstr "=== Sapphire Phase 4: Zero-Cost std/gpu/ Multi-Pass 3D HDR + Bloom (Adreno X1-85) ===\n"
 s_pipes:   cstr "single_ib1 bytes="
 s_disps:   cstr " dispatches="
 s_ts_p1:   cstr "gpu_alwayson_ticks pass1="

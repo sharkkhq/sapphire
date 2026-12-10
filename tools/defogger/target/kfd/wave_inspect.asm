@@ -1,5 +1,5 @@
 // tools/defogger/target/kfd/wave_inspect.asm — Unified GPU Wave Inspection, Auto Shader Association & Provenance
-// Pure Kyogre x86-64 assembly, caller-owned state, contract-verified.
+// Pure Sapphire x86-64 assembly, caller-owned state, contract-verified.
 // Provides first-class GPU wave views for `info threads`, `thread`, `regs`, `where`, `list`, `disas`, `x`.
 
 import "std/mem.asm" as mem

@@ -3,8 +3,8 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
-TMP=$(mktemp -d /tmp/opencode/kyogre_tls13_rec_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_tls13_rec_XXXXXX)
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+TMP=$(mktemp -d /tmp/opencode/sapphire_tls13_rec_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_tls13_rec_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -14,7 +14,7 @@ import "std/net/tls13_record.asm" as tls
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -44,7 +44,7 @@ emit tls.rodata
 emit tls.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
     echo "FAIL: contract violation or unproven routine detected"
@@ -181,7 +181,7 @@ cc_key = hkdf_expand_label(s_ap, b"key", b"", 32)
 cc_iv  = hkdf_expand_label(s_ap, b"iv", b"", 12)
 
 # Record protection reference vectors:
-pt_hello = b"GET / HTTP/1.1\r\nHost: kyogre.dev\r\n\r\n"  # 36 bytes
+pt_hello = b"GET / HTTP/1.1\r\nHost: example.io\r\n\r\n"  # 36 bytes
 assert len(pt_hello) == 36
 # AES-128-GCM seq=0,1,2 with c_ap
 aes_rec0 = tls13_seal_raw(0x1301, c_ap_key, c_ap_iv, 0, pt_hello + bytes([23]))
@@ -1099,12 +1099,12 @@ align 0x1000
 mem_end:
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/test_tls13_rt.asm" -o "$TMP/test_tls13_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/test_tls13_rt.asm" -o "$TMP/test_tls13_a64"
 chmod +x "$TMP/test_tls13_a64"
 "$TMP/test_tls13_a64"
 echo "PASS: aapcs64 (NATIVE) W^X ELF64 runtime — all 10 TLS 1.3 RFC 8448 §3 + RFC 8446 §5/§7 suites passed!"
 
-"$KYOGRE" build --target sysv_x64 "$TMP/test_tls13_rt.asm" -o "$TMP/test_tls13_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/test_tls13_rt.asm" -o "$TMP/test_tls13_x64"
 chmod +x "$TMP/test_tls13_x64"
 run_x64 "$TMP/test_tls13_x64"
 echo "PASS: sysv_x64 (qemu-x86_64) W^X ELF64 runtime — all 10 TLS 1.3 RFC 8448 §3 + RFC 8446 §5/§7 suites passed!"

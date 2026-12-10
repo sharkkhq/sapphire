@@ -1,6 +1,6 @@
 # Defogger CPU-debugging engineering investigation
 
-**Date:** 2026-11-30. **Target project:** Kyogre; pure-assembly debugger with Linux-hosted and bare-metal/remote backends. **Investigation scope:** CPU facilities only.
+**Date:** 2026-11-30. **Target project:** Sapphire; pure-assembly debugger with Linux-hosted and bare-metal/remote backends. **Investigation scope:** CPU facilities only.
 
 > **Status note (post-implementation):** This document is a pre-implementation engineering investigation preserved for its host measurements, architectural register/exception tables, and Linux UAPI reference details. Many items from §11 have since been implemented in `tools/defogger/`:
 > - **Implemented:** Linux x86-64 ptrace core, INT3/TF stepping, full XSTATE (x87/SSE/AVX/AVX-512/PKRU), DR0–DR3 + AMD BPEXT perf range watchpoints (`tools/defogger/target/linux/`, `tools/defogger/main.asm`); GDB RSP client with `target.xml`, `qXfer:memory-map:read`, `QNonStop`, and `bs`/`bc` (`tools/defogger/target/rsp/`, [`../rsp.md`](../rsp.md)); counting PMCs, Zen 4 LbrExtV2, and IBS Op/Fetch with `swfilt=1` (`tools/defogger/capture/perf/`, [`../perf.md`](../perf.md)); QEMU TCG plugin + icount record/replay (`tools/defogger/adapters/qemu/`, `tools/defogger/replay/`, [`../record-replay.md`](../record-replay.md)); bare-metal serial KDP stubs for x86-64 (16/32/64-bit, COM1) and AArch64 (`virt` PL011) (`tools/defogger/stub/`, [`../kdp.md`](../kdp.md)); and native Zen 4 RCB record/replay (`tools/defogger/replay/native/`, [`../native-replay.md`](../native-replay.md)).
@@ -19,7 +19,7 @@
 
 ### Evidence and non-interference
 
-No Kyogre source files were read or modified; no project builds, GPU-device/debugfs access, display access, module loads, policy changes, MSR writes, or VM launches were performed. The only persistent output is this report. Experiments used short-lived Python/ctypes drivers and anonymous executable mappings containing tiny x86 instruction sequences, plus their own forked children. Each invocation had a 25-second wall timeout; native loops were single-threaded and sub-millisecond. Downloads and PDF conversion were memory-to-memory. **No temporary directories or disk experiment artifacts were created, so none require deletion.**
+No Sapphire source files were read or modified; no project builds, GPU-device/debugfs access, display access, module loads, policy changes, MSR writes, or VM launches were performed. The only persistent output is this report. Experiments used short-lived Python/ctypes drivers and anonymous executable mappings containing tiny x86 instruction sequences, plus their own forked children. Each invocation had a 25-second wall timeout; native loops were single-threaded and sub-millisecond. Downloads and PDF conversion were memory-to-memory. **No temporary directories or disk experiment artifacts were created, so none require deletion.**
 
 `Observed` means tested on this machine; `architectural` means documented, not necessarily available on a target; `estimated` overheads are engineering budgets, not benchmark results. Online Linux `master` and current headers may describe newer interfaces than the running kernel; runtime failures below are intentional evidence of that distinction.
 
@@ -655,7 +655,7 @@ rr documentation also warns about AMD RDRAND behavior. RDTSC/RDTSCP, RDRAND/RDSE
 
 | Approach | Reversal capabilities | Cost / correctness boundary |
 |---|---|---|
-| Full single-step trace | Exact user instruction sequence; save registers and memory deltas/checkpoints for real reverse state | Enormous slowdown/log volume. A PC/register trace alone cannot undo stores. Linux kernel/device effects still need logging/emulation. Good for tiny Kyogre snippets. |
+| Full single-step trace | Exact user instruction sequence; save registers and memory deltas/checkpoints for real reverse state | Enormous slowdown/log volume. A PC/register trace alone cannot undo stores. Linux kernel/device effects still need logging/emulation. Good for tiny Sapphire snippets. |
 | Snapshot + re-execute, controlled program | Restore known memory/GP/xstate and replay deterministic inputs | Useful first native reverse prototype; explicitly restrict threads, I/O, nondeterministic instructions and shared mappings. fork/COW does not capture external device state or every kernel resource. |
 | rr-style Linux recorder | Efficient-ish reverse for a defined syscall/process set, then expand | Feasible in pure assembly in principle; syscall semantics, races, restart, replay validation and checkpointing dwarf the syscall wrappers. |
 | LBR/PT/ETM trace only | Reverse **control-flow inspection** within history | Cannot reconstruct arbitrary old register/memory values without additional state recording/emulation. Expose as “history,” not reverse execution. |
@@ -755,7 +755,7 @@ The XML interface is declarative enough for a small streaming parser with strict
 
 | Order | Deliverable / acceptance test | Current status | Expected overhead | Principal risks |
 |---:|---|---|---|---|
-| 1 | **x86-64 Linux core debugger in assembly:** launch/SEIZE/INTERRUPT/wait state machine, GP regs, maps/bulk memory, signal preservation, ELF/load-bias symbols; debug a short owned Kyogre program | **Implemented** (`tools/defogger/target/linux/`, `tools/defogger/main.asm`) | Near native between stops | Raw syscall/PEEK ABI, TID lifecycle, real signals misclassified as debugger traps |
+| 1 | **x86-64 Linux core debugger in assembly:** launch/SEIZE/INTERRUPT/wait state machine, GP regs, maps/bulk memory, signal preservation, ELF/load-bias symbols; debug a short owned Sapphire program | **Implemented** (`tools/defogger/target/linux/`, `tools/defogger/main.asm`) | Near native between stops | Raw syscall/PEEK ABI, TID lifecycle, real signals misclassified as debugger traps |
 | 2 | **Correct INT3 and TF stepping:** all-stop patch manager, original-byte ownership, temp-step reinsertion, fault/signal/exec cases | **Implemented** (`tools/defogger/target/linux/breakpoints.asm`, `ptrace.asm`) | Stops expensive, no per-instruction cost unless stepping | Thread races, code mutation, wrong PC correction, nested/user INT3 |
 | 3 | **Full register inspection/preservation:** XSTATE CPUID schema and x87/MMX/SSE/YMM/ZMM/K/PKRU, compat-i386 adapter; round-trip unchanged AVX-512 state | **Implemented (x86-64 XSTATE)** (`tools/defogger/target/linux/xstate.asm`); compat-i386 reference only | Bulk/lazy GETREGSET, minimal running cost | Losing upper vectors, bad init-state display, compacted/standard confusion, target-vs-host layout |
 | 4 | **x86 hardware points through ptrace; perf large AMD write ranges:** four-slot allocator, watch stop tests, unaligned/split fallback; expose native AMD page-range advantage | **Implemented** (`tools/defogger/target/linux/breakpoints.asm`) | Usually low until hit | Slot conflicts, post-store semantics, pure-read emulation; perf execute length quirk |

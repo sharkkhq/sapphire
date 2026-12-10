@@ -2,7 +2,7 @@
 routine remap_asserts
 source src/core_gc.asm
 preamble pin state @ sysv_x64:r15, aapcs64:x28
-preamble import "tests/difftest/fixtures/wp7_kyogre_env.asm" as kyogre
+preamble import "tests/difftest/fixtures/wp7_sapphire_env.asm" as sapphire
 preamble include once "tests/difftest/fixtures/wp7_sys_stub.asm" as sys
 preamble include once "tests/difftest/fixtures/wp7_core_stub.asm" as core
 preamble import "tests/difftest/fixtures/wp7_a64_consts.asm" as a64_enc

@@ -5,7 +5,7 @@ source "$(dirname "$0")/test_common.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -24,8 +24,8 @@ import "std/gfx/material.asm" as mat
 import "std/gfx/gltf.asm" as gltf
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/z_a64.bin"
-"$KYOGRE" build --target sysv_x64 "$TMP/zero_import.asm" -o "$TMP/z_x64.bin"
+"$SAPPHIRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/z_a64.bin"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/zero_import.asm" -o "$TMP/z_x64.bin"
 test "$(wc -c < "$TMP/z_a64.bin")" -eq 0
 test "$(wc -c < "$TMP/z_x64.bin")" -eq 0
 echo "    OK: 0 bytes emitted on import for all 5 std/gfx/ modules on both aapcs64 and sysv_x64"
@@ -140,7 +140,7 @@ ppm_src_pixels:
     byte 50,  50,  50, 255,   50,  50,  51, 255,   0, 255,   0, 255,    40,  60,  49, 255,   0xca, 0xfe, 0xba, 0xbe
 
 f57_title:
-    byte "KYOGRE GFX", 0
+    byte "SAPPHIRE GFX", 0
 f57_hud_str:
     byte "FPS:60", 0
 
@@ -962,7 +962,7 @@ EOF
 # Stage 2: Dual-arch contract verification (0 violated, 0 unproven, 0 findings)
 # ----------------------------------------------------------------------------
 echo "==> Stage 2: Dual-arch contract verification (sysv_x64 + aapcs64)"
-"$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/parity_gfx.asm" > "$TMP/contracts.txt"
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/parity_gfx.asm" > "$TMP/contracts.txt"
 python3 - "$TMP/contracts.txt" << 'PY'
 import re, sys
 
@@ -979,8 +979,8 @@ PY
 # Stage 3: Dual-arch W^X ELF64 runtime parity (aapcs64 native vs sysv_x64 QEMU)
 # ----------------------------------------------------------------------------
 echo "==> Stage 3: Building & running freestanding W^X ELF64 parity binaries"
-"$KYOGRE" build --target aapcs64 "$TMP/parity_gfx.asm" -o "$TMP/parity_a64"
-"$KYOGRE" build --target sysv_x64 "$TMP/parity_gfx.asm" -o "$TMP/parity_x64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/parity_gfx.asm" -o "$TMP/parity_a64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/parity_gfx.asm" -o "$TMP/parity_x64"
 chmod +x "$TMP/parity_a64" "$TMP/parity_x64"
 
 run_a64 "$TMP/parity_a64" > "$TMP/out_a64.bin"

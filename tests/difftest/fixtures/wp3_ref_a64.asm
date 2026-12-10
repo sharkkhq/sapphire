@@ -1,6 +1,6 @@
 // Shared WP3 AArch64 reference harness (exposes original ref/expr_a64.asm routines + helpers)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp3_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp3_env.asm" as sapphire
 include once "tests/difftest/ref/sys_a64.asm" as sys
 include once "tests/difftest/ref/lexer_a64.asm" as lexer
 include once "tests/difftest/ref/ieee_a64.asm" as ieee
@@ -35,15 +35,15 @@ eval_wrap:
     str x1, [x19, 8]
     str x2, [x19, 16]
     str x3, [x19, 24]
-    ldr x4, [x28, kyogre.ST_ERR_COUNT]
+    ldr x4, [x28, sapphire.ST_ERR_COUNT]
     str x4, [x19, 32]
-    ldr x4, [x28, kyogre.ST_EV_RSYM]
+    ldr x4, [x28, sapphire.ST_EV_RSYM]
     str x4, [x19, 40]
-    ldr x4, [x28, kyogre.ST_EV_RREG]
+    ldr x4, [x28, sapphire.ST_EV_RREG]
     str x4, [x19, 48]
-    ldr x4, [x28, kyogre.ST_EV_RADD]
+    ldr x4, [x28, sapphire.ST_EV_RADD]
     str x4, [x19, 56]
-    ldr x4, [x28, kyogre.ST_EV_ROP]
+    ldr x4, [x28, sapphire.ST_EV_ROP]
     str x4, [x19, 64]
     mov x0, x3
     ldr x19, [sp, 16]
@@ -67,15 +67,15 @@ lex_parse_eval:
     str xzr, [x19, 8]
     str xzr, [x19, 16]
     str xzr, [x19, 24]
-    ldr x4, [x28, kyogre.ST_ERR_COUNT]
+    ldr x4, [x28, sapphire.ST_ERR_COUNT]
     str x4, [x19, 32]
-    ldr x4, [x28, kyogre.ST_EV_RSYM]
+    ldr x4, [x28, sapphire.ST_EV_RSYM]
     str x4, [x19, 40]
-    ldr x4, [x28, kyogre.ST_EV_RREG]
+    ldr x4, [x28, sapphire.ST_EV_RREG]
     str x4, [x19, 48]
-    ldr x4, [x28, kyogre.ST_EV_RADD]
+    ldr x4, [x28, sapphire.ST_EV_RADD]
     str x4, [x19, 56]
-    ldr x4, [x28, kyogre.ST_EV_ROP]
+    ldr x4, [x28, sapphire.ST_EV_ROP]
     str x4, [x19, 64]
     ldr x4, [sp, 32]
     str x4, [x19, 72]
@@ -88,15 +88,15 @@ lex_parse_eval:
     str x1, [x19, 8]
     str x2, [x19, 16]
     str x3, [x19, 24]
-    ldr x4, [x28, kyogre.ST_ERR_COUNT]
+    ldr x4, [x28, sapphire.ST_ERR_COUNT]
     str x4, [x19, 32]
-    ldr x4, [x28, kyogre.ST_EV_RSYM]
+    ldr x4, [x28, sapphire.ST_EV_RSYM]
     str x4, [x19, 40]
-    ldr x4, [x28, kyogre.ST_EV_RREG]
+    ldr x4, [x28, sapphire.ST_EV_RREG]
     str x4, [x19, 48]
-    ldr x4, [x28, kyogre.ST_EV_RADD]
+    ldr x4, [x28, sapphire.ST_EV_RADD]
     str x4, [x19, 56]
-    ldr x4, [x28, kyogre.ST_EV_ROP]
+    ldr x4, [x28, sapphire.ST_EV_ROP]
     str x4, [x19, 64]
     ldr x4, [sp, 32]
     str x4, [x19, 72]
@@ -114,7 +114,7 @@ test_make_nodes:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
     mov x19, x0
-    mov x0, kyogre.EXPR_DOLLAR
+    mov x0, sapphire.EXPR_DOLLAR
     mov x1, 11
     mov x2, 0x1234
     bl expr.make_node
@@ -155,7 +155,7 @@ test_make_nodes:
     ldr x4, [x0, 56]
     str x4, [x19, 88]
 
-    mov x0, kyogre.TOK_MINUS
+    mov x0, sapphire.TOK_MINUS
     mov x1, x20
     mov x2, 44
     mov x3, 0xdef0

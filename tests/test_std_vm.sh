@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 source "$ROOT/tests/test_common.sh"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_vm.XXXXXX)"
@@ -28,7 +28,7 @@ echo "=== 2. Formatter Check ==="
 FMT_OUT=$("$KY" check --target sysv_x64 --fmt "$ROOT/std/os/vm.asm" 2>&1)
 if ! printf '%s\n' "$FMT_OUT" | grep -q '0 violated, 0 unproven, 0 findings'; then
 	printf '%s\n' "$FMT_OUT"
-	echo "FAIL: kyogre check --fmt reported findings on std/os/vm.asm"
+	echo "FAIL: sapphire check --fmt reported findings on std/os/vm.asm"
 	exit 1
 fi
 echo "PASS: std/os/vm.asm passes canonical single-tab formatter check."

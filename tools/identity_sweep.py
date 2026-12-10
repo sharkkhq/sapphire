@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Byte-identity sweep comparing OLD vs NEW kyogre binaries over a fixed corpus.
+"""Byte-identity sweep comparing OLD vs NEW sapphire binaries over a fixed corpus.
 
 Compares exit codes, stdout/stderr, and all emitted artifacts (-o, --map, --list,
 --defogger, --deps, expand, disasm outputs, check/advise outputs, negative diagnostics)
@@ -302,9 +302,9 @@ def _compare_one(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Kyogre OLD vs NEW byte-identity sweep")
-    ap.add_argument("--old", required=True, type=Path, help="Path to baseline OLD kyogre binary")
-    ap.add_argument("--new", type=Path, default=ROOT / "kyogre", help="Path to candidate NEW kyogre binary")
+    ap = argparse.ArgumentParser(description="Sapphire OLD vs NEW byte-identity sweep")
+    ap.add_argument("--old", required=True, type=Path, help="Path to baseline OLD sapphire binary")
+    ap.add_argument("--new", type=Path, default=ROOT / "sapphire", help="Path to candidate NEW sapphire binary")
     ap.add_argument("--corpus", type=Path, default=DEFAULT_CORPUS, help="Corpus JSON manifest")
     ap.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE, help="Cache directory for OLD outputs")
     ap.add_argument("--no-cache", action="store_true", help="Disable OLD output cache")

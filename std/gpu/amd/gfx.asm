@@ -6,7 +6,7 @@
 //   -> PA/SC (hardware clipping, perspective divide, viewport transform, triangle setup, culling)
 //   -> Wave32 PS (hardware v_interp_p1/p2_f32 perspective barycentrics, exp mrt0 32_ABGR done vm)
 //   -> CB MRT0 (256B-aligned linear RGBA8/BGRA8) + optional DB Z32_FLOAT (64KB_Z) depth test!
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

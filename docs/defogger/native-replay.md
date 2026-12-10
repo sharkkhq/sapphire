@@ -1,10 +1,10 @@
 # Defogger Native Record/Replay (`defogger-rr`) on AMD Zen 4
 
-Pure Kyogre x86-64 assembly implementation of an rr-style deterministic record/replay engine (`defogger-rr`), implementing `docs/defogger/architecture.md` §3.2–§3.3 and `docs/defogger/research/cpu-debug.md` §1.3–§1.4, §5, §8.
+Pure Sapphire x86-64 assembly implementation of an rr-style deterministic record/replay engine (`defogger-rr`), implementing `docs/defogger/architecture.md` §3.2–§3.3 and `docs/defogger/research/cpu-debug.md` §1.3–§1.4, §5, §8.
 
 ## 1. Architecture and Module Layout
 
-All code is pure freestanding x86-64 Kyogre assembly (~32 KiB W^X ELF64 binary, zero libc, 128/128 `advise --contracts` PROVEN, 0 findings):
+All code is pure freestanding x86-64 Sapphire assembly (~32 KiB W^X ELF64 binary, zero libc, 128/128 `advise --contracts` PROVEN, 0 findings):
 
 | File | Role |
 |---|---|
@@ -24,7 +24,7 @@ All code is pure freestanding x86-64 Kyogre assembly (~32 KiB W^X ELF64 binary, 
 
 ```sh
 # Build defogger-rr
-./kyogre build --target sysv_x64 --prune tools/defogger/replay/native.asm -o defogger-rr
+./sapphire build --target sysv_x64 --prune tools/defogger/replay/native.asm -o defogger-rr
 chmod +x defogger-rr
 
 # Record a program (single- or multi-threaded/multi-process) into <trace_dir>
@@ -73,7 +73,7 @@ A trace directory `<trace_dir>/` contains:
   - `FD_KIND_EXCL_MEMFD (2)` / `FD_KIND_EXCL_FILE (1)`: exclusive `memfd_create` (executed on replay with `rec_fd -> live_fd` mapping so `MAP_SHARED` mappings in parent and child share the exact same live kernel pages!) and `openat(O_CREAT|O_EXCL)` files.
   - `FD_KIND_IO_URING (4)`: `io_uring_setup` FDs whose ring `MAP_SHARED` mmaps are backed by private anonymous pages on replay.
 - **Cross-process `MAP_SHARED` & streaming syscall buffers (>256 KiB)**: `MAP_SHARED` is allowed for anonymous mappings (shared across `fork`), exclusive `memfd_create` mappings (shared across processes via live `memfd` re-execution), `openat(O_CREAT|O_EXCL)` files, and `io_uring` rings; because execution is globally serialized, all cross-process loads/stores are deterministic. Non-exclusive external `MAP_SHARED` files and SysV `shmget`/`shmat` remain explicitly refused (`rc=2`). Syscalls writing >256 KiB stream their payloads into following `KTR_CHUNK_BLOB` chunks (`RR_FLAG_MEM_STREAMED`).
-- **Glibc-independent `rseq` emulation & deterministic abort**: because Kyogre targets are static binaries, `defogger-rr` intercepts `SYS_rseq` (334) at syscall entry, skips it in the real kernel (`orig_rax = -1`), and emulates registration (`flags == 0`) with deterministic virtual CPU `0` (`cpu_id_start = 0, cpu_id = 0, mm_cid = 0, node_id = 0`) and unregistration (`RSEQ_FLAG_UNREGISTER = 1`). Because the real kernel never registers `rseq`, asynchronous kernel writes and nondeterministic CPU-migration aborts cannot occur. On `RR_EV_SIGNAL` or `RR_EV_SCHED` while `RIP` lies inside `[rseq_cs.start_ip, start_ip + post_commit_offset)`, both recorder and replayer deterministically clear `rseq.rseq_cs = 0` and redirect `RIP` to `rseq_cs.abort_ip` (`RR_FLAG_RSEQ_ABORT`, `aux1 = pre_abort_rip`). Unsupported `rseq` flags are explicitly refused (`rc=2`).
+- **Glibc-independent `rseq` emulation & deterministic abort**: because Sapphire targets are static binaries, `defogger-rr` intercepts `SYS_rseq` (334) at syscall entry, skips it in the real kernel (`orig_rax = -1`), and emulates registration (`flags == 0`) with deterministic virtual CPU `0` (`cpu_id_start = 0, cpu_id = 0, mm_cid = 0, node_id = 0`) and unregistration (`RSEQ_FLAG_UNREGISTER = 1`). Because the real kernel never registers `rseq`, asynchronous kernel writes and nondeterministic CPU-migration aborts cannot occur. On `RR_EV_SIGNAL` or `RR_EV_SCHED` while `RIP` lies inside `[rseq_cs.start_ip, start_ip + post_commit_offset)`, both recorder and replayer deterministically clear `rseq.rseq_cs = 0` and redirect `RIP` to `rseq_cs.abort_ip` (`RR_FLAG_RSEQ_ABORT`, `aux1 = pre_abort_rip`). Unsupported `rseq` flags are explicitly refused (`rc=2`).
 - **`io_uring` deterministic record & replay**: `io_uring_setup` (425) and `io_uring_enter` (426) are recorded and replayed via `PTRACE_SYSEMU` (`IORING_SETUP_SQPOLL`, `IORING_SETUP_IOPOLL`, and `io_uring_register` are explicitly refused with `rc=2` because kernel polling threads mutate rings asynchronously outside syscalls). On `io_uring_enter` entry, `iouring.asm` walks submitted SQEs and tracks pending `IORING_OP_READ` destination buffers; on exit, it packs exact memory patches (`RR_FLAG_IO_URING_ENTER`) for the updated `sq_head`, every newly produced CQE in exact completion order, every completed `IORING_OP_READ` user buffer, and `cq_tail`. On replay, `io_uring_enter` applies those patches directly into the tracee's mapped SQ/CQ rings without opening a real kernel `io_uring`. Supports `IORING_OP_READ`, `IORING_OP_WRITE`, `IORING_OP_OPENAT`, `IORING_OP_CLOSE`, `IORING_OP_TIMEOUT`, and `IORING_OP_NOP`.
 
 ### 4.2 Whitelisted Syscalls

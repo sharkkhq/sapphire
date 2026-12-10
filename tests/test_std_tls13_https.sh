@@ -2,11 +2,11 @@
 # tests/test_std_tls13_https.sh — Dual-Arch (aapcs64 + sysv_x64) RFC 8446 TLS 1.3 + HTTPS + Live OpenSSL 3.5.8 Interop Suite
 set -euo pipefail
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 HOST_ARCH="$(uname -m)"
 QEMU_X64="${QEMU_X64:-$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)}"
 QEMU_A64="${QEMU_A64:-$(command -v qemu-aarch64 || ([ -x /usr/local/bin/qemu-aarch64 ] && echo /usr/local/bin/qemu-aarch64) || true)}"
-TMP=$(mktemp -d /tmp/opencode/kyogre_tls13_https_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_tls13_https_XXXXXX)
+TMP=$(mktemp -d /tmp/opencode/sapphire_tls13_https_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_tls13_https_XXXXXX)
 BG_PIDS=()
 
 cleanup() {
@@ -33,13 +33,13 @@ import "std/net/https.asm" as https
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only_tls13.asm" -o "$TMP/imp_tls_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only_tls13.asm" -o "$TMP/imp_tls_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_tls_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: tls13.asm import-only emitted $SZ bytes on $tgt (expected 0)"
         exit 1
     fi
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only_https.asm" -o "$TMP/imp_https_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only_https.asm" -o "$TMP/imp_https_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_https_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: https.asm import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -113,7 +113,7 @@ emit net.text
 emit https.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 if echo "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "$OUT"
     echo "FAIL: contract violation or unproven routine detected"
@@ -135,7 +135,7 @@ echo "PASS: contracts 100% PROVEN on sysv_x64 ($PROVEN_X64) and aapcs64 ($PROVEN
 
 echo "=== 3. Generate Real OpenSSL 3.5.8 Test PKI (Root CA, P-256, Ed25519, RSA-2048, Untrusted CA) ==="
 mkdir -p "$TMP/pki" "$TMP/www"
-printf 'KYOGRE_TLS13_OPENSSL_OK\n' > "$TMP/www/index.txt"
+printf 'SAPPHIRE_TLS13_OPENSSL_OK\n' > "$TMP/www/index.txt"
 
 cat > "$TMP/pki/ext_ca.cnf" <<'EOF'
 basicConstraints = critical, CA:TRUE
@@ -146,13 +146,13 @@ cat > "$TMP/pki/ext_leaf.cnf" <<'EOF'
 basicConstraints = critical, CA:FALSE
 keyUsage = critical, digitalSignature
 extendedKeyUsage = serverAuth
-subjectAltName = DNS:localhost, DNS:kyogre.local
+subjectAltName = DNS:localhost, DNS:sapphire.local
 EOF
 
 # Trusted Root CA (ECDSA P-256)
 openssl ecparam -name prime256v1 -genkey -noout -out "$TMP/pki/root.key" 2>/dev/null
 openssl req -new -x509 -sha256 -key "$TMP/pki/root.key" -days 30 \
-    -subj "/CN=Kyogre Test Root CA" -addext "basicConstraints=critical,CA:TRUE" \
+    -subj "/CN=Sapphire Test Root CA" -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$TMP/pki/root.pem" 2>/dev/null
 openssl x509 -in "$TMP/pki/root.pem" -outform DER -out "$TMP/pki/root.der"
 
@@ -187,7 +187,7 @@ openssl x509 -in "$TMP/pki/leaf_rsa.pem" -outform DER -out "$TMP/pki/leaf_rsa.de
 # Trusted Root CA 2 (ECDSA P-384 + SHA-384) & Leaf 4 (ECDSA P-384)
 openssl ecparam -name secp384r1 -genkey -noout -out "$TMP/pki/root_p384.key" 2>/dev/null
 openssl req -new -x509 -sha384 -key "$TMP/pki/root_p384.key" -days 30 \
-    -subj "/CN=Kyogre Test P384 Root CA" -addext "basicConstraints=critical,CA:TRUE" \
+    -subj "/CN=Sapphire Test P384 Root CA" -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$TMP/pki/root_p384.pem" 2>/dev/null
 openssl x509 -in "$TMP/pki/root_p384.pem" -outform DER -out "$TMP/pki/root_p384.der"
 
@@ -200,7 +200,7 @@ openssl x509 -in "$TMP/pki/leaf_p384.pem" -outform DER -out "$TMP/pki/leaf_p384.
 # Trusted Root CA 3 (RSA-2048 + SHA-384) & Leaf 5 (RSA-2048 + SHA-384 with large SAN list > 2048 B DER!)
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$TMP/pki/root_rsa.key" 2>/dev/null
 openssl req -new -x509 -sha384 -key "$TMP/pki/root_rsa.key" -days 30 \
-    -subj "/CN=Kyogre Test RSA384 Root CA" -addext "basicConstraints=critical,CA:TRUE" \
+    -subj "/CN=Sapphire Test RSA384 Root CA" -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$TMP/pki/root_rsa.pem" 2>/dev/null
 openssl x509 -in "$TMP/pki/root_rsa.pem" -outform DER -out "$TMP/pki/root_rsa.der"
 
@@ -210,7 +210,7 @@ openssl x509 -in "$TMP/pki/root_rsa.pem" -outform DER -out "$TMP/pki/root_rsa.de
     echo "extendedKeyUsage = serverAuth"
     printf "subjectAltName = DNS:localhost"
     for i in $(seq -w 1 65); do
-        printf ", DNS:san%s.large-cert-test.kyogre.local" "$i"
+        printf ", DNS:san%s.large-cert-test.sapphire.local" "$i"
     done
     echo ""
 } > "$TMP/pki/ext_leaf_big_san.cnf"
@@ -287,7 +287,7 @@ echo "PASS: Generated OpenSSL 3.5.8 PKI (Root CA, P-256, Ed25519, RSA-2048)"
 # Write Freestanding W^X ELF64 Test Binaries (Dual-Arch Portable!)
 # ============================================================================
 
-# ---- Binary A: Pure-Kyogre Sans-IO Client <-> Server + Negative Security Suite ----
+# ---- Binary A: Pure-Sapphire Sans-IO Client <-> Server + Negative Security Suite ----
 cat > "$TMP/test_sansio.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/parse/asn1.asm" as asn1
@@ -345,11 +345,11 @@ seed_s:
     byte 0xd9, 0xea, 0xfb, 0x0c, 0x1d, 0x2e, 0x3f, 0x40
 
 msg_c2s:
-    byte "Hello from Kyogre TLS 1.3 client!"
+    byte "Hello from Sapphire TLS 1.3 client!"
 MSG_C2S_LEN = 33
 
 msg_s2c:
-    byte "Greetings from Kyogre TLS 1.3 server!"
+    byte "Greetings from Sapphire TLS 1.3 server!"
 MSG_S2C_LEN = 37
 
 align 16
@@ -939,8 +939,8 @@ HTTP_REQ_LEN = 63
 assert $ - http_req == HTTP_REQ_LEN
 
 expect_marker:
-    byte "KYOGRE_TLS13_OPENSSL_OK"
-EXPECT_LEN = 23
+    byte "SAPPHIRE_TLS13_OPENSSL_OK"
+EXPECT_LEN = 25
 assert $ - expect_marker == EXPECT_LEN
 
 align 16
@@ -1280,8 +1280,8 @@ include "pki_data.inc"
 ctype_json:
     byte "application/json", 0
 resp_body:
-    byte "{\"status\":\"ok\",\"tls\":\"1.3\",\"engine\":\"kyogre\"}"
-RESP_BODY_LEN = 45
+    byte "{\"status\":\"ok\",\"tls\":\"1.3\",\"engine\":\"sapphire\"}"
+RESP_BODY_LEN = 47
 assert $ - resp_body == RESP_BODY_LEN
 
 align 16
@@ -1594,16 +1594,16 @@ for tgt in aapcs64 sysv_x64; do
     fi
 
     echo "=== 4 [$tgt]. Build Freestanding W^X ELF64 Binaries ==="
-    "$KYOGRE" build --target "$tgt" "$TMP/test_sansio.asm" -o "$TMP/test_sansio_${tgt}"
-    "$KYOGRE" build --target "$tgt" "$TMP/https_client.asm" -o "$TMP/https_client_${tgt}"
-    "$KYOGRE" build --target "$tgt" "$TMP/https_server.asm" -o "$TMP/https_server_${tgt}"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/test_sansio.asm" -o "$TMP/test_sansio_${tgt}"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/https_client.asm" -o "$TMP/https_client_${tgt}"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/https_server.asm" -o "$TMP/https_server_${tgt}"
     chmod +x "$TMP/test_sansio_${tgt}" "$TMP/https_client_${tgt}" "$TMP/https_server_${tgt}"
 
-    echo "=== 5 [$tgt]. Test 1: Pure-Kyogre Sans-IO Client <-> Server + Negative Security Suite ==="
+    echo "=== 5 [$tgt]. Test 1: Pure-Sapphire Sans-IO Client <-> Server + Negative Security Suite ==="
     timeout 15 $RUN_PFX "$TMP/test_sansio_${tgt}"
-    echo "PASS [$tgt]: Pure-Kyogre sans-IO (0x1301 & 0x1303, Ed25519 & P-256, 6 negative security checks incl. sni_len==0 fail-closed)"
+    echo "PASS [$tgt]: Pure-Sapphire sans-IO (0x1301 & 0x1303, Ed25519 & P-256, 6 negative security checks incl. sni_len==0 fail-closed)"
 
-    echo "=== 6 [$tgt]. Test 2: LIVE OpenSSL 3.5.8 s_server <-> Pure-Kyogre HTTPS Client ==="
+    echo "=== 6 [$tgt]. Test 2: LIVE OpenSSL 3.5.8 s_server <-> Pure-Sapphire HTTPS Client ==="
     for cert_mode in p256 rsa p384 rsa_big_sha384 rsa_pss_sha512; do
         EXTRA_S_ARGS=()
         if [ "$cert_mode" = "p256" ]; then
@@ -1636,7 +1636,7 @@ for tgt in aapcs64 sysv_x64; do
             wait_listen_port "$PORT"
             timeout 15 $RUN_PFX "$TMP/https_client_${tgt}" "$PORT" "$CS_NUM" 0
             stop_bg "$SPID"
-            echo "PASS [$tgt]: Live OpenSSL s_server ($cert_mode, $CS_NAME) <-> Kyogre HTTPS client (200 OK)"
+            echo "PASS [$tgt]: Live OpenSSL s_server ($cert_mode, $CS_NAME) <-> Sapphire HTTPS client (200 OK)"
         done
     done
 
@@ -1649,13 +1649,13 @@ for tgt in aapcs64 sysv_x64; do
     wait_listen_port "$PORT"
     if timeout 15 $RUN_PFX "$TMP/https_client_${tgt}" "$PORT" 4865 1; then
         stop_bg "$SPID"
-        echo "FAIL [$tgt]: Kyogre client accepted wrong hostname against live OpenSSL!"
+        echo "FAIL [$tgt]: Sapphire client accepted wrong hostname against live OpenSSL!"
         exit 1
     fi
     stop_bg "$SPID"
     echo "PASS [$tgt]: Live OpenSSL s_server wrong-hostname negative check rejected"
 
-    echo "=== 7 [$tgt]. Test 3: LIVE OpenSSL 3.5.8 s_client <-> Pure-Kyogre HTTPS Server ==="
+    echo "=== 7 [$tgt]. Test 3: LIVE OpenSSL 3.5.8 s_client <-> Pure-Sapphire HTTPS Server ==="
     for srv_case in "ed25519:3:TLS_AES_128_GCM_SHA256" "ed25519:3:TLS_CHACHA20_POLY1305_SHA256" "p256:2:TLS_AES_128_GCM_SHA256" "p256:2:TLS_CHACHA20_POLY1305_SHA256"; do
         IFS=':' read -r KNAME KNUM CS_NAME <<< "$srv_case"
         PORT=$(pick_port)
@@ -1667,14 +1667,14 @@ for tgt in aapcs64 sysv_x64; do
             timeout 15 openssl s_client -tls1_3 -connect "127.0.0.1:$PORT" -servername localhost \
                 -groups X25519 -ciphersuites "$CS_NAME" \
                 -CAfile "$TMP/pki/root.pem" -verify_return_error -ign_eof -quiet 2>"$TMP/sclient_err.log" || true)
-        wait "$SPID" || { echo "FAIL [$tgt]: Kyogre server exited nonzero ($KNAME, $CS_NAME)"; cat "$TMP/sclient_err.log"; exit 1; }
-        if ! printf '%s' "$RESP" | grep -q '"engine":"kyogre"'; then
-            echo "FAIL [$tgt]: OpenSSL s_client did not receive expected JSON from Kyogre server ($KNAME, $CS_NAME)"
+        wait "$SPID" || { echo "FAIL [$tgt]: Sapphire server exited nonzero ($KNAME, $CS_NAME)"; cat "$TMP/sclient_err.log"; exit 1; }
+        if ! printf '%s' "$RESP" | grep -q '"engine":"sapphire"'; then
+            echo "FAIL [$tgt]: OpenSSL s_client did not receive expected JSON from Sapphire server ($KNAME, $CS_NAME)"
             echo "RESP: $RESP"
             cat "$TMP/sclient_err.log"
             exit 1
         fi
-        echo "PASS [$tgt]: Live OpenSSL s_client ($KNAME, $CS_NAME) <-> Kyogre HTTPS server (200 OK JSON)"
+        echo "PASS [$tgt]: Live OpenSSL s_client ($KNAME, $CS_NAME) <-> Sapphire HTTPS server (200 OK JSON)"
     done
 done
 

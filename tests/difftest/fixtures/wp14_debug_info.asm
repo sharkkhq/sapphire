@@ -20,10 +20,10 @@ end
 record_shader_emit:
     do
         let sea @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
-        t0 = mem64[state + kyogre.ST_PROV_CALLS]
+        t0 = mem64[state + sapphire.ST_PROV_CALLS]
         t0 += 1
-        mem64[state + kyogre.ST_PROV_CALLS] = t0
+        mem64[state + sapphire.ST_PROV_CALLS] = t0
         t1 = mem64[sea + SEA_TARGET]
-        mem64[state + kyogre.ST_PROV_LAST_TGT] = t1
+        mem64[state + sapphire.ST_PROV_LAST_TGT] = t1
         ret
     end

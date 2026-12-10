@@ -1,5 +1,5 @@
 // tools/defogger/stub/gpu/trap_gfx103.asm — kdb GFX10.3 (RDNA2) Second-Level GPU Trap Handler
-// Pure Kyogre assembly (TBA machine code + TMA metadata layout).
+// Pure Sapphire assembly (TBA machine code + TMA metadata layout).
 // Installed via AMDKFD_IOC_SET_TRAP_HANDLER(tba_addr, tma_addr, gpu_id).
 //
 // Sources & ABI Compliance:

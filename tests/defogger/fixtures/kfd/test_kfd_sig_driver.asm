@@ -1,5 +1,5 @@
 // tests/defogger/fixtures/kfd/test_kfd_sig_driver.asm — Offline unit test for KFD signal-handler cleanup
-// Pure Kyogre x86-64 assembly, zero libc, zero /dev/kfd access.
+// Pure Sapphire x86-64 assembly, zero libc, zero /dev/kfd access.
 // Installs real Linux rt_sigaction + sigaltstack handlers, injects a mock KfdOpsVtable that
 // records every ioctl/close call, raises a real SIGTERM (then SIGINT), and verifies the exact
 // cleanup sequence: RESUME_QUEUES -> SET_WAVE_LAUNCH_MODE(NORMAL) -> DBG_TRAP DISABLE -> close fds.

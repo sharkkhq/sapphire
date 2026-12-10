@@ -1,6 +1,6 @@
 // examples/gpu/amd_bench_win.asm — Interactive Visual Bare-Metal AMD RDNA 2 3D Stress Benchmark
 // ZERO Vulkan, ZERO OpenGL, ZERO Mesa, ZERO libwayland-client, ZERO libX11, ZERO libc!
-// 100% pure self-hosted Kyogre x86-64 assembly showcasing:
+// 100% pure self-hosted Sapphire x86-64 assembly showcasing:
 //   - Real procedural 3D PBR meshes from std/gfx/mesh.asm:
 //       Hero Gold Torus (1152 tris) + Orbit Toruses (360 tris) + Smooth UV Spheres (320 tris)
 //       + Faceted Diamond Crystals (12 tris) + Micro-Tiled PBR Cubes (12 tris)
@@ -1095,7 +1095,7 @@ draw_hud_bar:
         mov r9d, r15d
         call f57.fill_rect
 
-        // 3. Row 1 Title: "KYOGRE RDNA2 BENCH" (2x)
+        // 3. Row 1 Title: "SAPPHIRE RDNA2 BENCH" (2x)
         mov rdi, rbx
         mov esi, r12d
         mov edx, 42
@@ -3288,8 +3288,8 @@ mat_palette_rgb:
     f32 0.28, 0.56, 0.98, 0.46      // 6: Cobalt Steel
     f32 0.84, 0.88, 0.96, 0.42      // 7: Pearl Silver
 
-s_title:      byte "Kyogre RDNA2 Visual Bench", 0
-s_hud_title:  byte "KYOGRE RDNA2 BENCH", 0
+s_title:      byte "Sapphire RDNA2 Visual Bench", 0
+s_hud_title:  byte "SAPPHIRE RDNA2 BENCH", 0
 s_hud_objs:   byte "OBJS:", 0
 s_hud_mesh:   byte "MESH:", 0
 s_hud_cs:     byte "CS:", 0

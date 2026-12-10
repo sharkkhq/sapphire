@@ -1,6 +1,6 @@
-# Hydro Compiler (Pure Portable Kyogre Assembly)
+# Hydro Compiler (Pure Portable Sapphire Assembly)
 
-Freestanding, zero-libc compiler for the **Hydro** (`.hydro`) language ([`docs/hydro-language.md`](../../docs/hydro-language.md)), implemented entirely in Kyogre portable CPU assembly (`do`, `pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28`, `frame`, `contract`).
+Freestanding, zero-libc compiler for the **Hydro** (`.hydro`) language ([`docs/hydro-language.md`](../../docs/hydro-language.md)), implemented entirely in Sapphire portable CPU assembly (`do`, `pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28`, `frame`, `contract`).
 
 ## Build & Verify
 
@@ -21,7 +21,7 @@ make clean-hydro    # Remove ./hydro binary, depfile, and build/hydro
 ./hydro --help
 ```
 
-Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to `portable` (emitting portable Kyogre `.asm` accepted by `kyogre build` on `aapcs64`, `darwin_a64`, and `sysv_x64`).
+Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to `portable` (emitting portable Sapphire `.asm` accepted by `sapphire build` on `aapcs64`, `darwin_a64`, and `sysv_x64`).
 
 ## Layout
 
@@ -35,7 +35,7 @@ Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to 
 | `parser.asm` | LL(1) decl/stmt + Pratt expression parser -> flat arena `AstNode[]` |
 | `sema.asm` | 2048-bucket FNV-1a hash-chain active scopes, O(locals) `close_scope`, `layout=c` struct sizing/offsets, `enum`, `match`/`when`, `import ... as ...`, `const if`/`const for`, type, const-eval, & definite-init checker |
 | `shader.asm` | First-class GPU `shader compute` sema, vreg allocation, helper inlining, and `emit <shader> as <target>` lowering |
-| `emit.asm` | Readable Kyogre `.asm` emitter (`struct`, `contract`, `region`, `do`, `frame`, native `match`/`when` codegen, CPU `f32`/`f64`, Tier-1 `abi.s0..s4` promotion) with exact spill sizing, leaf elision, direct branches, and simple RHS fast paths |
+| `emit.asm` | Readable Sapphire `.asm` emitter (`struct`, `contract`, `region`, `do`, `frame`, native `match`/`when` codegen, CPU `f32`/`f64`, Tier-1 `abi.s0..s4` promotion) with exact spill sizing, leaf elision, direct branches, and simple RHS fast paths |
 | `main.asm` | CLI argument parsing and driver orchestration |
 | `build.mk` | Make rules for `hydro`, `advise-hydro`, `test-hydro`, and `clean-hydro` |
 
@@ -47,6 +47,6 @@ Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to 
   - Scalar primitives (`bool`, `u8..u64`, `i8..i64`, `usize`, `isize`, full CPU `f32`/`f64` arithmetic), pointers (`*T`, `*const T`), fixed arrays (`[N]T`), record literals (`{ ..., ..0 }`), `sizeof`/`alignof`/`offsetof`, `&x`, `p.*`, single-level `p.field` auto-deref, `p[i]`, explicit `as` casts, short-circuit `and`/`or`, signed/unsigned comparisons, compound assignments, `if`/`elseif`/`else`, `match`/`when` (native codegen), `while`, `for i in lo ..< hi`, `break`/`continue`, `return` (0, 1, or 2 values) and 2-value destructuring.
   - First-class GPU compute shaders (`shader compute ... end`, `uniform`/`buffer`/`shared`, `barrier()`, shared CPU/GPU helper inlining, `emit <shader> as gpu.target` inside `region`; `shader_compute.hydro`).
   - Tier-1 callee-saved register promotion (`abi.s0..abi.s4`, `tier1_regalloc.hydro`).
-  - Targets `aapcs64`, `sysv_x64`, and `darwin_a64`; byte-identical `.asm` emission from both `hydro_a64` and `hydro_x64`, proven with `kyogre check --contracts` and executed on both `aapcs64` and `sysv_x64` (`e2e_suite.hydro`, `phase1b.hydro`, `float_cf.hydro`, `shader_compute.hydro`, `tier1_regalloc.hydro`, `regressions.hydro`).
+  - Targets `aapcs64`, `sysv_x64`, and `darwin_a64`; byte-identical `.asm` emission from both `hydro_a64` and `hydro_x64`, proven with `sapphire check --contracts` and executed on both `aapcs64` and `sysv_x64` (`e2e_suite.hydro`, `phase1b.hydro`, `float_cf.hydro`, `shader_compute.hydro`, `tier1_regalloc.hydro`, `regressions.hydro`).
 - **Specified for upcoming phases ([`docs/hydro-language.md`](../../docs/hydro-language.md), [`docs/hydro-shaders.md`](../../docs/hydro-shaders.md)):**
   - `pin` declarations, typed inline `asm portable (in(...), out(...), clobber(...)) [=[ ... ]=]`, fixed 32-bit vectors (`u32x2..4`, `i32x2..4`, `f32x2..4`) + swizzles, `shader vertex`/`fragment` lowering, Windows (`win64_x64`/`win64_a64`) profiles, and v1 features (`defer`, function pointers, `, packed` structs, `union`).

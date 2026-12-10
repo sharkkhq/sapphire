@@ -1,4 +1,4 @@
-// Kyogre Advisor — Safe Edit, Unified Diff & File Actuation Engine
+// Sapphire Advisor — Safe Edit, Unified Diff & File Actuation Engine
 // Portable dual-arch (`sysv_x64`, `aapcs64`, `darwin_a64`), single-tab indented.
 
 struct FixEdit, layout=c
@@ -185,7 +185,7 @@ should_touch_mod:
 				goto .stm_ret
 			end
 			t0 = flg
-			t0 &= kyogre.ADVF_ALL_FILES
+			t0 &= sapphire.ADVF_ALL_FILES
 			if t0 == 0 then
 				r0 = 0
 				goto .stm_ret
@@ -193,7 +193,7 @@ should_touch_mod:
 			a0 = midx
 			invoke core.mod_ptr
 			modp = r0
-			a0 = mem64[modp + kyogre.MOD_PATH]
+			a0 = mem64[modp + sapphire.MOD_PATH]
 			if a0 == 0 then
 				r0 = 0
 				goto .stm_ret
@@ -203,7 +203,7 @@ should_touch_mod:
 				r0 = 0
 				goto .stm_ret
 			end
-			a0 = mem64[modp + kyogre.MOD_NORM]
+			a0 = mem64[modp + sapphire.MOD_NORM]
 			if a0 ~= 0 then
 				invoke path_is_std
 				if r0 ~= 0 then
@@ -910,7 +910,7 @@ actuate_file:
 			end
 
 			t0 = mem64[stack + frame.flg]
-			t0 &= kyogre.ADVF_DIFF
+			t0 &= sapphire.ADVF_DIFF
 			if t0 ~= 0 then
 				a0 = file
 				a1 = obuf
@@ -923,7 +923,7 @@ actuate_file:
 			end
 
 			t0 = mem64[stack + frame.flg]
-			t0 &= kyogre.ADVF_FIX
+			t0 &= sapphire.ADVF_FIX
 			if t0 ~= 0 then
 				a0 = file
 				a1 = nbuf
@@ -931,7 +931,7 @@ actuate_file:
 				invoke sys.write_file
 				if r0 == 0 then
 					t0 = mem64[stack + frame.flg]
-					t0 &= kyogre.ADVF_LINT
+					t0 &= sapphire.ADVF_LINT
 					if t0 == 0 then
 						addr.near @a0, s_formatted
 					else

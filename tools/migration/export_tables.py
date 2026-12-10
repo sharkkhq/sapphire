@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Export full per-routine inventory TSV (.cache/migration/routines.tsv)
-and verify edge cases (core_decl->kyogre calls, undocumented >6-arg routines,
+and verify edge cases (core_decl->sapphire calls, undocumented >6-arg routines,
 language gap examples, and exact work-package sizes).
 
 Usage:
@@ -14,7 +14,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-ROOT = Path("/home/sky/Projects/kyogre")
+ROOT = Path("/home/sky/Projects/sapphire")
 DATA = json.loads(Path(".cache/migration/census.json").read_text())
 ALL_ROUTINES = [r for f in DATA["files"] for r in f["routines"]]
 
@@ -76,12 +76,12 @@ def export_tsv():
     print(f"Wrote {len(ALL_ROUTINES)} routines to {out_path}")
 
 
-def check_core_decl_kyogre():
-    print("\n=== core_decl -> kyogre calls ===")
+def check_core_decl_sapphire():
+    print("\n=== core_decl -> sapphire calls ===")
     for r in ALL_ROUTINES:
         if r["file"] == "src/core_decl.asm":
             for c in r["calls_out"]:
-                if c.get("resolved") and c["resolved"][0] == "src/kyogre.asm":
+                if c.get("resolved") and c["resolved"][0] == "src/sapphire.asm":
                     print(f"  {r['file']}:{c['line']} ({r['name']}) -> {c['target']}")
 
 
@@ -144,10 +144,10 @@ def check_undoc_gt6():
         print("   ", h)
 
 
-def check_kyogre_routines():
-    print("\n=== src/kyogre.asm routines ===")
+def check_sapphire_routines():
+    print("\n=== src/sapphire.asm routines ===")
     for f in DATA["files"]:
-        if f["file"] == "src/kyogre.asm":
+        if f["file"] == "src/sapphire.asm":
             for r in f["routines"]:
                 print(f"  {r['name']:25s} L{r['start_line']}-{r['end_line']} insns={r['insn_sites']} cls={r['class']} callers={r['callers_count']}")
 
@@ -163,7 +163,7 @@ def check_gpu_reachability():
 
 if __name__ == "__main__":
     export_tsv()
-    check_core_decl_kyogre()
+    check_core_decl_sapphire()
     check_undoc_gt6()
-    check_kyogre_routines()
+    check_sapphire_routines()
     check_gpu_reachability()

@@ -1,6 +1,6 @@
 // Shared WP12 reference AArch64 test harness (preserved pre-WP12 native AArch64 frames.asm)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp12_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp12_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/ieee.asm" as ieee
 include once "src/lexer.asm" as lexer

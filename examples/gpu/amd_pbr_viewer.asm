@@ -1,9 +1,9 @@
-// examples/gpu/amd_pbr_viewer.asm — Zero-Copy DMA-BUF Bare-Metal PBR Viewer on Unified Kyogre Graphics API
+// examples/gpu/amd_pbr_viewer.asm — Zero-Copy DMA-BUF Bare-Metal PBR Viewer on Unified Sapphire Graphics API
 // ZERO Vulkan, ZERO OpenGL, ZERO Mesa, ZERO libwayland-client, ZERO libX11, ZERO libc, ZERO vendor register headers!
 // Build:
-//   ./kyogre build --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm -o /tmp/amd_pbr_viewer
+//   ./sapphire build --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm -o /tmp/amd_pbr_viewer
 //
-// Showcases the unified zero-overhead Kyogre Graphics API:
+// Showcases the unified zero-overhead Sapphire Graphics API:
 //   - Assembly-time `--target sysv_x64 --gpu amd_rdna2` backend & math selection (`*_gpu*` / `*_abi*`)
 //   - `emit viewer_vs as gpu.target` / `emit viewer_fs as gpu.target` + `gpu.SHADER_ALIGN` / `gpu.DEPTH_ALIGN`
 //   - Unified 3D pass API (`gpu.cmd_begin_pass`, `gpu.cmd_set_viewport`, `gpu.cmd_draw_fast`, `gpu.cmd_end_pass`, `gpu.tex_write_desc`)
@@ -1053,8 +1053,8 @@ cube_idx_36:
     dword 16, 17, 18,  16, 18, 19
     dword 20, 21, 22,  20, 22, 23
 
-s_title:     byte "Kyogre Bare-Metal RDNA 2 PBR Viewer", 0
-s_hud_title: byte "KYOGRE RDNA2 PBR", 0
+s_title:     byte "Sapphire Bare-Metal RDNA 2 PBR Viewer", 0
+s_hud_title: byte "SAPPHIRE RDNA2 PBR", 0
 
 // ============================================================================
 // Page-Separated Strict RW BSS Segment (Non-Executable!)

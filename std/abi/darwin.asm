@@ -96,7 +96,7 @@ NS_MOD_OPTION                          = 1 << 19
 NS_MOD_COMMAND                         = 1 << 20
 
 // ---- CoreGraphics Bitmap & Image Constants ----
-// Canonical Kyogre Surface = little-endian premultiplied 0xAARRGGBB (bytes B,G,R,A).
+// Canonical Sapphire Surface = little-endian premultiplied 0xAARRGGBB (bytes B,G,R,A).
 // Matches kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst with ZERO swizzling!
 CG_IMAGE_ALPHA_PREMULTIPLIED_FIRST     = 2
 CG_IMAGE_ALPHA_NONE_SKIP_FIRST         = 6

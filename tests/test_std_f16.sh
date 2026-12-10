@@ -4,7 +4,7 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/test_std_f16.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_f16.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
@@ -16,7 +16,7 @@ import "std/simd/f16.asm" as sf16
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -58,7 +58,7 @@ emit f16.text
 emit sf16.text
 EOF
 
-CHECK_OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_f16.asm")
+CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_f16.asm")
 printf '%s\n' "$CHECK_OUT"
 
 if printf '%s\n' "$CHECK_OUT" | grep -q 'cpu-feature-mismatch'; then
@@ -895,7 +895,7 @@ EOF
 
 for tgt in aapcs64 sysv_x64; do
     BIN="$TMP/test_f16_${tgt}"
-    "$KYOGRE" build --target "$tgt" "$TMP/test_f16_rt.asm" -o "$BIN"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/test_f16_rt.asm" -o "$BIN"
     chmod +x "$BIN"
     if [ "$tgt" = "aapcs64" ]; then
         run_a64 "$BIN"

@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 1: Composable 3D NEON Math (AArch64)
+// Sapphire Standard Library — Layer 1: Composable 3D NEON Math (AArch64)
 // Zero OS or graphics-API dependencies. Emits 0 bytes on import.
 // Convention: Column-major 4x4 f32 matrices (64 bytes, 4 x vec4 columns),
 // right-handed coordinates, [0, 1] clip-space depth (matches Direct3D 12 & Vulkan).

@@ -11,7 +11,7 @@
 //   - s20..s35           : 16-deep Wave32 exec_lo control-flow save stack (zero memory spills)
 //
 // All instruction encodings are verified bit-for-bit against `llvm-mc -triple=amdgcn-amd-amdhsa -mcpu=gfx1030` and `-mcpu=gfx1100`.
-// All routines are contract-verified by kyogre advise --contracts on both aapcs64 and sysv_x64.
+// All routines are contract-verified by sapphire advise --contracts on both aapcs64 and sysv_x64.
 
 module_version 1, 0, 0
 

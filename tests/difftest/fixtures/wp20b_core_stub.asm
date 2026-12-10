@@ -90,10 +90,10 @@ align 4
 mod_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = kyogre.MOD_SIZE
+        t0 = sapphire.MOD_SIZE
         r0 := a0
         r0 *= t0
-        t0 = mem64[state + kyogre.ST_MODS]
+        t0 = mem64[state + sapphire.ST_MODS]
         r0 += t0
         ret
     end
@@ -102,10 +102,10 @@ align 4
 sym_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = kyogre.SM_SIZE
+        t0 = sapphire.SM_SIZE
         r0 := a0
         r0 *= t0
-        t0 = mem64[state + kyogre.ST_SYMS]
+        t0 = mem64[state + sapphire.ST_SYMS]
         r0 += t0
         ret
     end
@@ -114,10 +114,10 @@ align 4
 stmt_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = kyogre.SN_SIZE
+        t0 = sapphire.SN_SIZE
         r0 := a0
         r0 *= t0
-        t0 = mem64[state + kyogre.ST_STMTS]
+        t0 = mem64[state + sapphire.ST_STMTS]
         r0 += t0
         ret
     end
@@ -126,10 +126,10 @@ align 4
 reg_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = kyogre.RG_SIZE
+        t0 = sapphire.RG_SIZE
         r0 := a0
         r0 *= t0
-        t0 = mem64[state + kyogre.ST_REGIONS]
+        t0 = mem64[state + sapphire.ST_REGIONS]
         r0 += t0
         ret
     end

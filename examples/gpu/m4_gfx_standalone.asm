@@ -1,5 +1,5 @@
-// examples/gpu/m4_gfx_standalone.asm — ZERO-C, Pure-Kyogre Standalone macOS ARM64 3D Hardware Rasterization Test!
-// Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
+// examples/gpu/m4_gfx_standalone.asm — ZERO-C, Pure-Sapphire Standalone macOS ARM64 3D Hardware Rasterization Test!
+// Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
 // Proves LIVE on Apple M4 10-core GPU:
 //   - Portable `shader vertex` + `shader fragment` lowered at assembly time via `--gpu apple_msl`
 //   - Hardware 3D rasterization, perspective `bary` interpolation, 2D `sample2d` texture unit, and `Depth32Float` occlusion!
@@ -12,7 +12,7 @@ import "std/gpu/apple/metal_rt.asm" as mtl
 import "std/gpu/apple/metal_gfx.asm" as gfx
 
 // ============================================================================
-// Portable Kyogre 3D Shaders (Vertex + Fragment with bary + sample2d!)
+// Portable Sapphire 3D Shaders (Vertex + Fragment with bary + sample2d!)
 // ============================================================================
 shader vertex m4_3d_vs
     // Pass clip pos directly (in_pos -> v4..v7), vertex color -> v8..v11, UV -> v12..v13
@@ -218,7 +218,7 @@ verts_data:
     f32  0.6, -0.6, 0.8, 1.0,  0.0, 0.0, 1.0, 1.0,  0.75, 0.75, 0.0, 0.0
     f32  0.0,  0.6, 0.8, 1.0,  0.0, 0.0, 1.0, 1.0,  0.75, 0.75, 0.0, 0.0
 
-s_pass: byte "PASS: Zero-C pure-Kyogre Mach-O ran 3D VS+FS+bary+sample2d+Depth32F on Apple M4 GPU!\n"
+s_pass: byte "PASS: Zero-C pure-Sapphire Mach-O ran 3D VS+FS+bary+sample2d+Depth32F on Apple M4 GPU!\n"
 s_pass_end:
 s_fail: byte "FAIL: M4 3D hardware rasterization test failed!\n"
 s_fail_end:

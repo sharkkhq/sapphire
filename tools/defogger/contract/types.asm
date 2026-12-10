@@ -1,5 +1,5 @@
 // tools/defogger/contract/types.asm — Layer 0: Runtime Contract Engine Types & Constants
-// Pure freestanding Kyogre assembly. Zero OS calls, 0 bytes emitted on import.
+// Pure freestanding Sapphire assembly. Zero OS calls, 0 bytes emitted on import.
 
 if_arch x86
     bits 64
@@ -52,7 +52,7 @@ F_HAS_STACK_MAX = 1 << 1
 F_HAS_STACK_NET = 1 << 2
 F_NORETURN      = 1 << 3
 
-// ---- Kyogre CPU Feature Tier Bits (matches src/kyogre.asm CPU_FEAT_*) ----
+// ---- Sapphire CPU Feature Tier Bits (matches src/sapphire.asm CPU_FEAT_*) ----
 CPU_FEAT_ASIMD   = 1
 CPU_FEAT_SSE2    = 2
 CPU_FEAT_SSE41   = 4

@@ -1,4 +1,4 @@
-// tools/hydro/lexer.asm — Hydro Lexer (Pure Portable Kyogre Assembly)
+// tools/hydro/lexer.asm — Hydro Lexer (Pure Portable Sapphire Assembly)
 // Exports:
 //   lexer.tokenize() -> ok: abi.ret0     (1 if state.err_cnt == 0, else 0)
 //   lexer.dump_tokens()

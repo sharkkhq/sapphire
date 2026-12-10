@@ -1,6 +1,6 @@
 // Shared WP9 reference AArch64 test harness (exposes pre-WP9 native AArch64 core_abi + core_decl)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp9_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp9_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/lexer.asm" as lexer
 include once "src/ieee.asm" as ieee
@@ -56,10 +56,10 @@ probe_dir_variants:
     mov x5, 0
     mov x8, 222
     svc 0
-    str x0, [x28, kyogre.ST_ARENA_CUR]
+    str x0, [x28, sapphire.ST_ARENA_CUR]
     movi x1, 16 * 1024 * 1024 + 65536
     add x0, x0, x1
-    str x0, [x28, kyogre.ST_ARENA_END]
+    str x0, [x28, sapphire.ST_ARENA_END]
     mov x0, x19
     mov x1, x20
     bl core_decl.probe_dir_variants
@@ -125,7 +125,7 @@ w_parse_contract_reg_list:
     str x9, [x21, 0]
     ldr x9, [sp, 64]
     str x9, [x21, 8]
-    ldr x9, [x28, kyogre.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ERR_COUNT]
     str x9, [x21, 16]
     ldr x9, [sp, 48]
     str x9, [x21, 24]
@@ -154,30 +154,30 @@ w_parse_contract_decl:
     adr x5, f_test
     mov x6, 1
     bl core_abi.parse_contract_decl
-    ldr x1, [x28, kyogre.ST_CONTRACT_LEN]
+    ldr x1, [x28, sapphire.ST_CONTRACT_LEN]
     cmp x1, 0
     b.le .wcd_no
-    ldr x2, [x28, kyogre.ST_CONTRACTS]
-    ldr x9, [x2, kyogre.CT_IN_MASK]
+    ldr x2, [x28, sapphire.ST_CONTRACTS]
+    ldr x9, [x2, sapphire.CT_IN_MASK]
     str x9, [x20, 0]
-    ldr x9, [x2, kyogre.CT_IN_VEC]
+    ldr x9, [x2, sapphire.CT_IN_VEC]
     str x9, [x20, 8]
-    ldr x9, [x2, kyogre.CT_OUT_MASK]
+    ldr x9, [x2, sapphire.CT_OUT_MASK]
     str x9, [x20, 16]
-    ldr x9, [x2, kyogre.CT_OUT_VEC]
+    ldr x9, [x2, sapphire.CT_OUT_VEC]
     str x9, [x20, 24]
-    ldr x9, [x2, kyogre.CT_CLOB_MASK]
+    ldr x9, [x2, sapphire.CT_CLOB_MASK]
     str x9, [x20, 32]
-    ldr x9, [x2, kyogre.CT_CLOB_VEC]
+    ldr x9, [x2, sapphire.CT_CLOB_VEC]
     str x9, [x20, 40]
-    ldr x9, [x2, kyogre.CT_STACK_MAX]
+    ldr x9, [x2, sapphire.CT_STACK_MAX]
     str x9, [x20, 48]
-    ldr x9, [x2, kyogre.CT_STACK_NET]
+    ldr x9, [x2, sapphire.CT_STACK_NET]
     str x9, [x20, 56]
-    ldr x9, [x2, kyogre.CT_FLAGS]
+    ldr x9, [x2, sapphire.CT_FLAGS]
     str x9, [x20, 64]
 .wcd_no:
-    ldr x9, [x28, kyogre.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ERR_COUNT]
     str x9, [x20, 72]
     str x1, [x20, 80]
     mov x0, x1
@@ -206,9 +206,9 @@ w_parse_dll_import:
     adr x6, f_test
     mov x7, 1
     bl core_abi.parse_dll_import
-    ldr x0, [x28, kyogre.ST_PFT_CALLS]
+    ldr x0, [x28, sapphire.ST_PFT_CALLS]
     str x0, [x20, 0]
-    ldr x9, [x28, kyogre.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ERR_COUNT]
     str x9, [x20, 8]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 64
@@ -230,13 +230,13 @@ w_parse_pin_decl:
     adr x3, f_test
     mov x4, 1
     bl core_abi.parse_pin_decl
-    ldr x1, [x28, kyogre.ST_PIN_LEN]
+    ldr x1, [x28, sapphire.ST_PIN_LEN]
     str x1, [x20, 0]
-    ldr x9, [x28, kyogre.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ERR_COUNT]
     str x9, [x20, 8]
     cmp x1, 0
     b.le .wpd_no
-    ldr x2, [x28, kyogre.ST_PINS]
+    ldr x2, [x28, sapphire.ST_PINS]
     ldr x9, [x2, core_abi.PIN_REGS + 0]
     str x9, [x20, 16]
     ldr x9, [x2, core_abi.PIN_REGS + 8]
@@ -365,8 +365,8 @@ w_add_const_int:
     adr x6, f_test
     mov x7, 1
     bl core_decl.add_const_int
-    ldr x0, [x28, kyogre.ST_SYM_LEN]
-    ldr x1, [x28, kyogre.ST_ERR_COUNT]
+    ldr x0, [x28, sapphire.ST_SYM_LEN]
+    ldr x1, [x28, sapphire.ST_ERR_COUNT]
     ldp x29, x30, [sp], 16
     ret
 
@@ -392,11 +392,11 @@ w_parse_struct_decl:
     adr x6, f_test
     mov x7, 1
     bl core_decl.parse_struct_decl
-    ldr x21, [x28, kyogre.ST_SYM_LEN]
+    ldr x21, [x28, sapphire.ST_SYM_LEN]
     str x21, [x20, 0]
-    ldr x9, [x28, kyogre.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ERR_COUNT]
     str x9, [x20, 8]
-    ldr x9, [x28, kyogre.ST_CB_CALLS]
+    ldr x9, [x28, sapphire.ST_CB_CALLS]
     str x9, [x20, 16]
     mov x22, 0
 .wsd_lp:
@@ -406,8 +406,8 @@ w_parse_struct_decl:
     b.ge .wsd_dn
     mov x0, x22
     bl core.sym_ptr
-    ldr x9, [x0, kyogre.SM_ADDR]
-    ldr x9, [x9, kyogre.EX_LO]
+    ldr x9, [x0, sapphire.SM_ADDR]
+    ldr x9, [x9, sapphire.EX_LO]
     add x10, x22, 3
     str x9, [x20, x10, lsl 3]
     add x22, x22, 1
@@ -441,9 +441,9 @@ w_parse_enum_decl:
     adr x6, f_test
     mov x7, 1
     bl core_decl.parse_enum_decl
-    ldr x21, [x28, kyogre.ST_SYM_LEN]
+    ldr x21, [x28, sapphire.ST_SYM_LEN]
     str x21, [x20, 0]
-    ldr x9, [x28, kyogre.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ERR_COUNT]
     str x9, [x20, 8]
     mov x22, 0
 .wed_lp:
@@ -453,9 +453,9 @@ w_parse_enum_decl:
     b.ge .wed_dn
     mov x0, x22
     bl core.sym_ptr
-    ldr x9, [x0, kyogre.SM_ADDR]
-    ldr x10, [x9, kyogre.EX_LO]
-    ldr x11, [x9, kyogre.EX_HI]
+    ldr x9, [x0, sapphire.SM_ADDR]
+    ldr x10, [x9, sapphire.EX_LO]
+    ldr x11, [x9, sapphire.EX_HI]
     lsl x12, x22, 1
     add x12, x12, 2
     str x10, [x20, x12, lsl 3]
@@ -503,9 +503,9 @@ w_record_and_validate_assert:
     mov x7, x21
     bl core_decl.record_assert
     bl core_decl.validate_asserts
-    ldr x0, [x28, kyogre.ST_ERR_COUNT]
-    ldr x9, [x28, kyogre.ST_ASSERTS]
-    ldr x1, [x9, kyogre.AS_STMT]
+    ldr x0, [x28, sapphire.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ASSERTS]
+    ldr x1, [x9, sapphire.AS_STMT]
     ldr x23, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
@@ -564,8 +564,8 @@ w_region_params_and_bind:
     mov x11, x1
     mov x0, x22
     bl core.reg_ptr
-    str x10, [x0, kyogre.RG_PARAMS]
-    str x11, [x0, kyogre.RG_PARAM_LEN]
+    str x10, [x0, sapphire.RG_PARAMS]
+    str x11, [x0, sapphire.RG_PARAM_LEN]
 
     str xzr, [sp, 48]
     mov x0, x20
@@ -581,7 +581,7 @@ w_region_params_and_bind:
     mov x6, -1
     bl core_decl.bind_region_params
     str x0, [x21, 8]
-    ldr x9, [x28, kyogre.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ERR_COUNT]
     str x9, [x21, 16]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
@@ -613,7 +613,7 @@ w_parse_region_attrs:
     cmp x5, 0
     cset x9, ne
     str x9, [x20, 40]
-    ldr x9, [x28, kyogre.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ERR_COUNT]
     str x9, [x20, 48]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 48
@@ -625,22 +625,22 @@ w_emit_region:
     str x19, [sp, 16]
     mov x19, x1
     bl core_decl.emit_region_into_current
-    ldr x0, [x28, kyogre.ST_STMT_LEN]
+    ldr x0, [x28, sapphire.ST_STMT_LEN]
     str x0, [x19, 0]
-    ldr x9, [x28, kyogre.ST_ASSERT_LEN]
+    ldr x9, [x28, sapphire.ST_ASSERT_LEN]
     str x9, [x19, 8]
-    ldr x9, [x28, kyogre.ST_MCASE_LEN]
+    ldr x9, [x28, sapphire.ST_MCASE_LEN]
     str x9, [x19, 16]
-    ldr x9, [x28, kyogre.ST_MARM_LEN]
+    ldr x9, [x28, sapphire.ST_MARM_LEN]
     str x9, [x19, 24]
-    ldr x9, [x28, kyogre.ST_RMC_LAST_FILE]
+    ldr x9, [x28, sapphire.ST_RMC_LAST_FILE]
     str x9, [x19, 32]
-    ldr x9, [x28, kyogre.ST_ORG_BLOCKED]
+    ldr x9, [x28, sapphire.ST_ORG_BLOCKED]
     str x9, [x19, 40]
     mov x10, 0
-    ldr x9, [x28, kyogre.ST_MARMS]
+    ldr x9, [x28, sapphire.ST_MARMS]
     cbz x9, .wer_nm
-    ldr x10, [x9, kyogre.MAM_CMP_START]
+    ldr x10, [x9, sapphire.MAM_CMP_START]
 .wer_nm:
     str x10, [x19, 48]
     ldr x19, [sp, 16]

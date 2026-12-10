@@ -239,7 +239,7 @@ out_align:
     stp x29, x30, [sp, -16]!
     cmp x0, 1
     b.le .oa_d
-    ldr x1, [x28, kyogre.ST_OUT_LEN]
+    ldr x1, [x28, sapphire.ST_OUT_LEN]
     sub x2, x0, 1
     and x3, x1, x2
     cbz x3, .oa_d
@@ -318,7 +318,7 @@ write_object:
     str x1, [sp, 80]
 
     // Allocate index maps
-    ldr x19, [x28, kyogre.ST_REG_LEN]
+    ldr x19, [x28, sapphire.ST_REG_LEN]
     add x0, x19, 1
     lsl x0, x0, 3
     bl sys.alloc
@@ -337,7 +337,7 @@ write_object:
     bl sys.alloc
     str x0, [sp, 96]            // reg_sec_sym
 
-    ldr x20, [x28, kyogre.ST_SYM_LEN]
+    ldr x20, [x28, sapphire.ST_SYM_LEN]
     add x0, x20, 1
     lsl x0, x0, 3
     bl sys.alloc
@@ -351,11 +351,11 @@ write_object:
     mov x0, x21
     bl core.reg_ptr
     mov x22, x0                 // RegRec*
-    ldr x4, [x22, kyogre.RG_EMITTED]
+    ldr x4, [x22, sapphire.RG_EMITTED]
     cbz x4, .rsec_nx
 
     // Section name: r->name if starts with '.', else "." + r->name
-    ldr x2, [x22, kyogre.RG_NAME]
+    ldr x2, [x22, sapphire.RG_NAME]
     ldrb w5, [x2]
     cmp w5, '.'
     b.eq .rsec_raw_nm
@@ -371,7 +371,7 @@ write_object:
     mov x23, x0                 // sh_name
 
     // Map explicit region attributes -> sh_flags (never infer from names!)
-    ldr x5, [x22, kyogre.RG_ATTRS]
+    ldr x5, [x22, sapphire.RG_ATTRS]
     mov x24, 0
     tbz x5, 1, .rf_a            // REG_ATTR_WRITE = 2 (bit 1)
     orr x24, x24, SHF_WRITE
@@ -384,7 +384,7 @@ write_object:
 .rf_nb:
     mov x25, SHT_PROGBITS
     mov x6, SHT_NOBITS
-    tst x5, kyogre.REG_ATTR_NOBITS
+    tst x5, sapphire.REG_ATTR_NOBITS
     csel x25, x6, x25, ne
 
     // Append ElfSec
@@ -400,16 +400,16 @@ write_object:
     str x23, [x7, ES_NAME]
     str x25, [x7, ES_TYPE]
     str x24, [x7, ES_FLAGS]
-    ldr x8, [x22, kyogre.RG_DATA_LEN]
+    ldr x8, [x22, sapphire.RG_DATA_LEN]
     str x8,  [x7, ES_SIZE_B]
-    ldr x8, [x22, kyogre.RG_ALIGN]
+    ldr x8, [x22, sapphire.RG_ALIGN]
     mov x9, 1
     cmp x8, 0
     csel x8, x9, x8, eq
     str x8,  [x7, ES_ALIGN]
-    ldr x8, [x22, kyogre.RG_DATA_BUF]
+    ldr x8, [x22, sapphire.RG_DATA_BUF]
     str x8,  [x7, ES_DATA]
-    ldr x8, [x22, kyogre.RG_DATA_LEN]
+    ldr x8, [x22, sapphire.RG_DATA_LEN]
     str x8,  [x7, ES_DLEN]
 .rsec_nx:
     add x21, x21, 1
@@ -477,11 +477,11 @@ write_object:
     mov x0, x21
     bl core.sym_ptr
     mov x22, x0
-    ldr x4, [x22, kyogre.SM_KIND]
+    ldr x4, [x22, sapphire.SM_KIND]
     cbnz x4, .sloc_nx           // SYM_LABEL == 0
-    ldr x4, [x22, kyogre.SM_OBJ_META]
+    ldr x4, [x22, sapphire.SM_OBJ_META]
     tbnz x4, 0, .sloc_nx        // exported -> later
-    ldr x5, [x22, kyogre.SM_REG_IDX]
+    ldr x5, [x22, sapphire.SM_REG_IDX]
     cmp x5, 0
     b.lt .sloc_nx
     ldr x7, [sp, 88]
@@ -489,10 +489,10 @@ write_object:
     cmp x23, 0
     b.lt .sloc_nx
     add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
+    ldr x1, [x22, sapphire.SM_NAME]
     bl strtab_add
     mov x24, x0                 // st_name
-    ldr x0, [x22, kyogre.SM_OBJ_META]
+    ldr x0, [x22, sapphire.SM_OBJ_META]
     mov x1, 1                   // force_local
     bl meta_to_info
     mov x2, x0
@@ -500,8 +500,8 @@ write_object:
     add x0, sp, 48
     mov x1, x24
     mov x4, x23
-    ldr x5, [x22, kyogre.SM_ADDR]
-    ldr x6, [x22, kyogre.SM_SYM_SIZE]
+    ldr x5, [x22, sapphire.SM_ADDR]
+    ldr x6, [x22, sapphire.SM_SYM_SIZE]
     bl push_sym
     ldr x7, [sp, 104]
     str x26, [x7, x21, lsl 3]
@@ -521,20 +521,20 @@ write_object:
     mov x0, x21
     bl core.sym_ptr
     mov x22, x0
-    ldr x4, [x22, kyogre.SM_OBJ_META]
+    ldr x4, [x22, sapphire.SM_OBJ_META]
     tbz x4, 0, .sexp_nx
-    ldr x5, [x22, kyogre.SM_KIND]
-    cmp x5, kyogre.SYM_ALIAS
+    ldr x5, [x22, sapphire.SM_KIND]
+    cmp x5, sapphire.SYM_ALIAS
     b.eq .sexp_alias
     cbz x5, .sexp_lbl           // SYM_LABEL == 0
-    cmp x5, kyogre.SYM_CONST
+    cmp x5, sapphire.SYM_CONST
     b.ne .sexp_nx
     // Exported SYM_CONST -> SHN_ABS
     add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
+    ldr x1, [x22, sapphire.SM_NAME]
     bl strtab_add
     mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
+    ldr x0, [x22, sapphire.SM_OBJ_META]
     mov x1, 0
     bl meta_to_info
     mov x2, x0
@@ -542,7 +542,7 @@ write_object:
     add x0, sp, 48
     mov x1, x24
     mov x4, SHN_ABS
-    ldr x5, [x22, kyogre.SM_CACHE_LO]
+    ldr x5, [x22, sapphire.SM_CACHE_LO]
     mov x6, 0
     bl push_sym
     ldr x7, [sp, 104]
@@ -557,11 +557,11 @@ write_object:
     b.lt .sexp_nx
     bl core.sym_ptr
     mov x25, x0                 // target Symbol*
-    ldr x5, [x25, kyogre.SM_KIND]
-    cmp x5, kyogre.SYM_CONST
+    ldr x5, [x25, sapphire.SM_KIND]
+    cmp x5, sapphire.SYM_CONST
     b.eq .sexp_alias_const
     cbnz x5, .sexp_nx           // must resolve to SYM_LABEL
-    ldr x5, [x25, kyogre.SM_REG_IDX]
+    ldr x5, [x25, sapphire.SM_REG_IDX]
     cmp x5, 0
     b.lt .sexp_nx
     ldr x7, [sp, 88]
@@ -569,10 +569,10 @@ write_object:
     cmp x23, 0
     b.lt .sexp_nx
     add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
+    ldr x1, [x22, sapphire.SM_NAME]
     bl strtab_add
     mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
+    ldr x0, [x22, sapphire.SM_OBJ_META]
     mov x1, 0
     bl meta_to_info
     mov x2, x0
@@ -580,8 +580,8 @@ write_object:
     add x0, sp, 48
     mov x1, x24
     mov x4, x23
-    ldr x5, [x25, kyogre.SM_ADDR]
-    ldr x6, [x25, kyogre.SM_SYM_SIZE]
+    ldr x5, [x25, sapphire.SM_ADDR]
+    ldr x6, [x25, sapphire.SM_SYM_SIZE]
     bl push_sym
     ldr x7, [sp, 104]
     str x26, [x7, x21, lsl 3]
@@ -589,10 +589,10 @@ write_object:
     b .sexp_nx
 .sexp_alias_const:
     add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
+    ldr x1, [x22, sapphire.SM_NAME]
     bl strtab_add
     mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
+    ldr x0, [x22, sapphire.SM_OBJ_META]
     mov x1, 0
     bl meta_to_info
     mov x2, x0
@@ -600,7 +600,7 @@ write_object:
     add x0, sp, 48
     mov x1, x24
     mov x4, SHN_ABS
-    ldr x5, [x25, kyogre.SM_CACHE_LO]
+    ldr x5, [x25, sapphire.SM_CACHE_LO]
     mov x6, 0
     bl push_sym
     ldr x7, [sp, 104]
@@ -608,7 +608,7 @@ write_object:
     add x26, x26, 1
     b .sexp_nx
 .sexp_lbl:
-    ldr x5, [x22, kyogre.SM_REG_IDX]
+    ldr x5, [x22, sapphire.SM_REG_IDX]
     cmp x5, 0
     b.lt .sexp_nx
     ldr x7, [sp, 88]
@@ -616,10 +616,10 @@ write_object:
     cmp x23, 0
     b.lt .sexp_nx
     add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
+    ldr x1, [x22, sapphire.SM_NAME]
     bl strtab_add
     mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
+    ldr x0, [x22, sapphire.SM_OBJ_META]
     mov x1, 0
     bl meta_to_info
     mov x2, x0
@@ -627,8 +627,8 @@ write_object:
     add x0, sp, 48
     mov x1, x24
     mov x4, x23
-    ldr x5, [x22, kyogre.SM_ADDR]
-    ldr x6, [x22, kyogre.SM_SYM_SIZE]
+    ldr x5, [x22, sapphire.SM_ADDR]
+    ldr x6, [x22, sapphire.SM_SYM_SIZE]
     bl push_sym
     ldr x7, [sp, 104]
     str x26, [x7, x21, lsl 3]
@@ -646,14 +646,14 @@ write_object:
     mov x0, x21
     bl core.sym_ptr
     mov x22, x0
-    ldr x4, [x22, kyogre.SM_KIND]
-    cmp x4, kyogre.SYM_EXTERN
+    ldr x4, [x22, sapphire.SM_KIND]
+    cmp x4, sapphire.SYM_EXTERN
     b.ne .sext_nx
     add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
+    ldr x1, [x22, sapphire.SM_NAME]
     bl strtab_add
     mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
+    ldr x0, [x22, sapphire.SM_OBJ_META]
     mov x1, 0
     bl meta_to_info
     mov x2, x0
@@ -726,9 +726,9 @@ write_object:
     mov x0, x21
     bl core.reg_ptr
     mov x22, x0
-    ldr x4, [x22, kyogre.RG_EMITTED]
+    ldr x4, [x22, sapphire.RG_EMITTED]
     cbz x4, .rel_rnx
-    ldr x23, [x22, kyogre.RG_RELOC_LEN]
+    ldr x23, [x22, sapphire.RG_RELOC_LEN]
     cbz x23, .rel_rnx
 
     // Allocate RELA buffer (reloc_len * 24 bytes)
@@ -741,21 +741,21 @@ write_object:
 .rel_kloop:
     cmp x26, x23
     b.ge .rel_kdone
-    ldr x4, [x22, kyogre.RG_RELOCS]
-    mov x5, kyogre.OR_SIZE
+    ldr x4, [x22, sapphire.RG_RELOCS]
+    mov x5, sapphire.OR_SIZE
     madd x27, x26, x5, x4       // ObjReloc*
-    ldr x0, [x27, kyogre.OR_SYM]
+    ldr x0, [x27, sapphire.OR_SYM]
     bl core.sym_ptr
     mov x6, x0                  // Symbol*
-    ldr x7, [x6, kyogre.SM_KIND]
-    ldr x8, [x6, kyogre.SM_OBJ_META]
-    ldr x9, [x27, kyogre.OR_ADDEND]
-    cmp x7, kyogre.SYM_EXTERN
+    ldr x7, [x6, sapphire.SM_KIND]
+    ldr x8, [x6, sapphire.SM_OBJ_META]
+    ldr x9, [x27, sapphire.OR_ADDEND]
+    cmp x7, sapphire.SYM_EXTERN
     b.eq .rel_direct
     tbnz x8, 0, .rel_direct     // exported
-    cmp x7, kyogre.SYM_ALIAS
+    cmp x7, sapphire.SYM_ALIAS
     b.ne .rel_local
-    ldr x0, [x27, kyogre.OR_SYM]
+    ldr x0, [x27, sapphire.OR_SYM]
     bl core.resolve_alias_sym
     cmp x0, 0
     b.lt .rel_err_unpl
@@ -763,23 +763,23 @@ write_object:
     mov x6, x0
 .rel_local:
     // Local symbol -> STT_SECTION + (sym.addr + rel.addend)
-    ldr x10, [x6, kyogre.SM_REG_IDX]
+    ldr x10, [x6, sapphire.SM_REG_IDX]
     cmp x10, 0
     b.lt .rel_err_unpl
     ldr x11, [sp, 96]
     ldr x12, [x11, x10, lsl 3]  // elf_sym = region_sec_sym[ts->region_idx]
     cbz x12, .rel_err_unpl
-    ldr x13, [x6, kyogre.SM_ADDR]
+    ldr x13, [x6, sapphire.SM_ADDR]
     add x9, x9, x13             // adj_addend
     b .rel_emit
 .rel_direct:
-    ldr x10, [x27, kyogre.OR_SYM]
+    ldr x10, [x27, sapphire.OR_SYM]
     ldr x11, [sp, 104]
     ldr x12, [x11, x10, lsl 3]  // sym_to_elf[rel->sym_idx]
 .rel_emit:
     // Write 24-byte Elf64_Rela: r_offset, r_info=(elf_sym<<32)|r_type, r_addend
-    ldr x10, [x27, kyogre.OR_OFFSET]
-    ldr x11, [x27, kyogre.OR_TYPE]
+    ldr x10, [x27, sapphire.OR_OFFSET]
+    ldr x11, [x27, sapphire.OR_TYPE]
     orr x11, x11, x12, lsl 32
     add x13, x24, x25
     str x10, [x13, 0]
@@ -790,8 +790,8 @@ write_object:
     b .rel_kloop
 
 .rel_err_unpl:
-    ldr x0, [x6, kyogre.SM_FILE]
-    ldr x1, [x6, kyogre.SM_LINE]
+    ldr x0, [x6, sapphire.SM_FILE]
+    ldr x1, [x6, sapphire.SM_LINE]
     adr x2, m_unpl_rel
     bl sys.diag_err
     mov x0, 0
@@ -799,7 +799,7 @@ write_object:
 
 .rel_kdone:
     // Section name: ".rela" + name if name[0]=='.', else ".rela." + name
-    ldr x2, [x22, kyogre.RG_NAME]
+    ldr x2, [x22, sapphire.RG_NAME]
     ldrb w5, [x2]
     adr x1, s_rela_dot
     adr x4, s_rela
@@ -857,16 +857,16 @@ write_object:
     str x8,  [x7, ES_ALIGN]
 
     // ==== 6. Emit ELF64 Header (64 bytes) into ST_OUT_BUF ====
-    str xzr, [x28, kyogre.ST_OUT_LEN]
+    str xzr, [x28, sapphire.ST_OUT_LEN]
     adr x0, elf_ident
     mov x1, 16
     bl sys.out_bytes
     mov x0, ET_REL
     bl sys.out_push_u16
-    ldr x4, [x28, kyogre.ST_ARCH]
+    ldr x4, [x28, sapphire.ST_ARCH]
     mov x0, EM_X86_64
     mov x1, EM_AARCH64
-    cmp x4, kyogre.ARCH_AARCH64
+    cmp x4, sapphire.ARCH_AARCH64
     csel x0, x1, x0, eq
     bl sys.out_push_u16
     mov x0, 1                   // e_version
@@ -904,13 +904,13 @@ write_object:
     ldr x4, [x22, ES_TYPE]
     cmp x4, SHT_NOBITS
     b.ne .pay_prog
-    ldr x5, [x28, kyogre.ST_OUT_LEN]
+    ldr x5, [x28, sapphire.ST_OUT_LEN]
     str x5, [x22, ES_OFFSET]
     b .pay_nx
 .pay_prog:
     ldr x0, [x22, ES_ALIGN]
     bl out_align
-    ldr x5, [x28, kyogre.ST_OUT_LEN]
+    ldr x5, [x28, sapphire.ST_OUT_LEN]
     str x5, [x22, ES_OFFSET]
     ldr x1, [x22, ES_DLEN]
     cbz x1, .pay_nx
@@ -924,8 +924,8 @@ write_object:
     // ==== 8. Align & Patch e_shoff, then write Section Header Table ====
     mov x0, 8
     bl out_align
-    ldr x5, [x28, kyogre.ST_OUT_LEN] // shoff
-    ldr x6, [x28, kyogre.ST_OUT_BUF]
+    ldr x5, [x28, sapphire.ST_OUT_LEN] // shoff
+    ldr x6, [x28, sapphire.ST_OUT_BUF]
     str x5, [x6, 40]            // little-endian u64 patch at e_shoff
 
     mov x21, 0
@@ -959,16 +959,16 @@ write_object:
     b .shdr_loop
 
 .shdr_done:
-    ldr x0, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x0, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x0, .shdr_ok
     ldr x0, [sp, 72]            // secs_ptr
     ldr x1, [sp, 80]            // sec_len
     ldr x2, [sp, 88]            // reg_to_shndx
-    ldr x3, [x28, kyogre.ST_REG_LEN]
+    ldr x3, [x28, sapphire.ST_REG_LEN]
     ldr x4, [sp, 0]             // shstrtab.ptr
-    ldr x5, [x28, kyogre.ST_OUT_BUF]
+    ldr x5, [x28, sapphire.ST_OUT_BUF]
     ldr x5, [x5, 40]            // e_shoff
-    ldr x6, [x28, kyogre.ST_OUT_LEN]
+    ldr x6, [x28, sapphire.ST_OUT_LEN]
     bl debug_info.record_elf_layout
 .shdr_ok:
     mov x0, 1

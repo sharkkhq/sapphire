@@ -1,6 +1,6 @@
 // Shared WP2 portable test harness (exposes all 18 src/ieee.asm + src/lexer.asm routines)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp2_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp2_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/lexer.asm" as lexer
 include once "src/ieee.asm" as ieee

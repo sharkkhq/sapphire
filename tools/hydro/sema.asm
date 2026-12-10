@@ -1,5 +1,5 @@
 // tools/hydro/sema.asm — Semantic analysis, layout=c struct sizing, type & definite-init checker
-// Pure portable Kyogre assembly (do portable, frame, contract; never uses abi.s5).
+// Pure portable Sapphire assembly (do portable, frame, contract; never uses abi.s5).
 
 SCOPE_CLOSED = defs.SCOPE_CLOSED
 

@@ -2,7 +2,7 @@
 // Dependencies: Layer 0 (abi/linux, abi/drm, gpu/types), Layer 1 (mem), Layer 2 (os/linux).
 // Zero libc, zero libdrm, zero hidden heap allocations, 0 bytes emitted on import.
 // Drives AMD RDNA GPUs directly via /dev/dri/renderD* ioctls (INFO, CTX, GEM, VA, CS, WAIT_CS).
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

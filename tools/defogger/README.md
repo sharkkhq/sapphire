@@ -1,11 +1,11 @@
-# Defogger — Kyogre debugger (pure assembly)
+# Defogger — Sapphire debugger (pure assembly)
 
 The plan is in [`docs/defogger/ROADMAP.md`](../../docs/defogger/ROADMAP.md) and the design in [`docs/defogger/architecture.md`](../../docs/defogger/architecture.md).
 
 ## Rules
 
-- Everything that ships is Kyogre assembly: no libc, no C runtime, no dynamic loader. Use `std/` through `import` and `emit`.
-- Every exported routine has a `contract` block, and `kyogre check --contracts` must report zero findings.
+- Everything that ships is Sapphire assembly: no libc, no C runtime, no dynamic loader. Use `std/` through `import` and `emit`.
+- Every exported routine has a `contract` block, and `sapphire check --contracts` must report zero findings.
 - Host-architecture code is selected with `if_arch`. Target ISA decoding is selected by data: an x86-64 host decodes every ISA.
 - `core/`, `trace/`, `decode/`, `desc/` and `script/` make no OS calls. The caller supplies buffers and arenas.
 - Unknown stays unknown. A decoder that hits an unsupported encoding reports it as unknown and never guesses.
@@ -17,8 +17,8 @@ The plan is in [`docs/defogger/ROADMAP.md`](../../docs/defogger/ROADMAP.md) and 
 `tools/defogger/build.mk` is included by the root `Makefile`:
 
 ```sh
-make defogger           # Build freestanding x86-64 defogger binary (via ./kyogre build --target sysv_x64)
-make advise-defogger    # Run kyogre check --target sysv_x64 --contracts on tools/defogger/main.asm
+make defogger           # Build freestanding x86-64 defogger binary (via ./sapphire build --target sysv_x64)
+make advise-defogger    # Run sapphire check --target sysv_x64 --contracts on tools/defogger/main.asm
 make test-defogger      # Run all 29 Defogger suites (incl. 37-entry strict check gate)
 make clean-defogger     # Remove defogger binary and depfile
 ```

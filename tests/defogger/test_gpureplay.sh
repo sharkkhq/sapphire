@@ -3,7 +3,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 SCRATCH="$ROOT/build/defogger/gpureplay_test_$$"
 
@@ -13,24 +13,24 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-if [ ! -x "$KYOGRE" ]; then
-    echo "ERROR: kyogre not found at $KYOGRE" >&2
+if [ ! -x "$SAPPHIRE" ]; then
+    echo "ERROR: sapphire not found at $SAPPHIRE" >&2
     exit 1
 fi
 
 echo "==> 1. Build AMD KHD table, standalone defogger-gpurep driver, and shader-provenance .defogger"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/replay/gpu_driver.asm" -o "$SCRATCH/defogger-gpurep"
 chmod +x "$SCRATCH/defogger-gpurep"
 
-nice -n 10 "$KYOGRE" build --target x86 --defogger "$SCRATCH/amd_sgemm_atomic.defogger" \
+nice -n 10 "$SAPPHIRE" build --target x86 --defogger "$SCRATCH/amd_sgemm_atomic.defogger" \
     "$ROOT/examples/gpu/amd_sgemm_atomic.asm" -o "$SCRATCH/amd_sgemm_atomic"
 chmod +x "$SCRATCH/amd_sgemm_atomic"
 
 if [ ! -x "$DEFOGGER" ]; then
-    nice -n 10 "$KYOGRE" build --target sysv_x64 \
+    nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
         "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
     chmod +x "$SCRATCH/defogger"
     DEFOGGER="$SCRATCH/defogger"
@@ -162,7 +162,7 @@ if [ ! -r /dev/dri/renderD128 ] || [ ! -r /dev/dri/renderD129 ]; then
     exit 1
 fi
 
-nice -n 10 "$KYOGRE" build --target x86 \
+nice -n 10 "$SAPPHIRE" build --target x86 \
     "$ROOT/examples/gpu/amd_phase1.asm" -o "$SCRATCH/amd_phase1"
 chmod +x "$SCRATCH/amd_phase1"
 

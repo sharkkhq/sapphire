@@ -15,7 +15,7 @@ import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
-    ./kyogre build --target "$tgt" "$TMP/zero_abi.asm" -o "$TMP/zero.bin"
+    ./sapphire build --target "$tgt" "$TMP/zero_abi.asm" -o "$TMP/zero.bin"
     sz=$(wc -c < "$TMP/zero.bin" | tr -d ' ')
     test "$sz" -eq 0 || { echo "FAIL: $tgt emitted $sz bytes on import"; exit 1; }
 done
@@ -26,17 +26,17 @@ import "std/gpu/apple/metal_rt.asm" as mtl
 import "std/gpu/apple/agx.asm" as agx
 EOF
 for tgt in sysv_x64 aapcs64 darwin_a64; do
-    ./kyogre build --target "$tgt" "$TMP/zero_gpu.asm" -o "$TMP/zero.bin"
+    ./sapphire build --target "$tgt" "$TMP/zero_gpu.asm" -o "$TMP/zero.bin"
     sz=$(wc -c < "$TMP/zero.bin" | tr -d ' ')
     test "$sz" -eq 0 || { echo "FAIL: $tgt emitted $sz bytes on import"; exit 1; }
 done
 echo "PASS: Zero bytes emitted on import."
 
-echo "=== 2. Static Contract Proofs (src/kyogre.asm + std/gpu/apple/*) ==="
-./kyogre check --target darwin_a64 --contracts src/kyogre.asm > "$TMP/ct_self.txt"
+echo "=== 2. Static Contract Proofs (src/sapphire.asm + std/gpu/apple/*) ==="
+./sapphire check --target darwin_a64 --contracts src/sapphire.asm > "$TMP/ct_self.txt"
 PROV=$(grep -c '^\[PROVEN  \]' "$TMP/ct_self.txt")
 test "$PROV" -eq 791 || { echo "FAIL: expected 791 PROVEN contracts on darwin_a64, got $PROV"; exit 1; }
-echo "PASS: src/kyogre.asm darwin_a64 -> 791/791 PROVEN, 0 findings."
+echo "PASS: src/sapphire.asm darwin_a64 -> 791/791 PROVEN, 0 findings."
 
 cat > "$TMP/ct_apple.asm" << 'EOF'
 import "std/gpu/apple/msl.asm" as msl
@@ -44,10 +44,10 @@ import "std/gpu/apple/agx.asm" as agx
 emit msl.text
 emit agx.text
 EOF
-./kyogre check --target darwin_a64,aapcs64,sysv_x64 --contracts "$TMP/ct_apple.asm" >/dev/null
+./sapphire check --target darwin_a64,aapcs64,sysv_x64 --contracts "$TMP/ct_apple.asm" >/dev/null
 echo "PASS: std/gpu/apple/{msl,agx}.asm -> 13/13 PROVEN across darwin_a64, aapcs64, sysv_x64."
 
-./kyogre check --target darwin_a64 --contracts examples/gpu/m4_compute_test.asm >/dev/null
+./sapphire check --target darwin_a64 --contracts examples/gpu/m4_compute_test.asm >/dev/null
 echo "PASS: std/gpu/apple/metal_rt.asm + examples/gpu/m4_compute_test.asm -> 16/16 PROVEN on darwin_a64."
 
 if [ "$(uname -s)" = Darwin ] && { [ "$(uname -m)" = arm64 ] || [ "$(uname -m)" = aarch64 ]; }; then
@@ -60,61 +60,61 @@ end
 EOF
         ./hydro check "$TMP/add.hydro" >/dev/null
         ./hydro compile "$TMP/add.hydro" -o "$TMP/add.asm"
-        ./kyogre check --target darwin_a64 --contracts "$TMP/add.asm" >/dev/null
-        ./kyogre build --target darwin_a64 "$TMP/add.asm" -o "$TMP/add.bin"
-        echo "PASS: Native ./hydro -> ./kyogre darwin_a64 check & build verified."
+        ./sapphire check --target darwin_a64 --contracts "$TMP/add.asm" >/dev/null
+        ./sapphire build --target darwin_a64 "$TMP/add.asm" -o "$TMP/add.bin"
+        echo "PASS: Native ./hydro -> ./sapphire darwin_a64 check & build verified."
     else
         echo "SKIP: ./hydro not built yet (run 'make hydro')."
     fi
 
     echo "=== 4. Live Apple Silicon GPU Compute Verification (Zero-C Mach-O + Metal 4 / AGX) ==="
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_standalone.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_standalone.asm -o "$TMP/m4_standalone"
-    codesign -s - -f --timestamp=none -i org.kyogre.m4standalone "$TMP/m4_standalone" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_standalone.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_standalone.asm -o "$TMP/m4_standalone"
+    codesign -s - -f --timestamp=none -i org.sapphire.m4standalone "$TMP/m4_standalone" >/dev/null 2>&1
     chmod +x "$TMP/m4_standalone"
     "$TMP/m4_standalone"
 
-    ./kyogre build --target darwin_a64 examples/gpu/m4_compute_test.asm -o "$TMP/m4_compute_test.bin"
+    ./sapphire build --target darwin_a64 examples/gpu/m4_compute_test.asm -o "$TMP/m4_compute_test.bin"
     clang -O2 -framework Metal -framework Foundation -lobjc examples/gpu/m4_run.c -o "$TMP/m4_run"
     "$TMP/m4_run" "$TMP/m4_compute_test.bin"
     echo "PASS: Real Apple M4 GPU executed standalone zero-C Mach-O + xor_rgba + FP32/LDS/barrier/atomic_add32!"
 
     echo "=== 5. Live Apple M4 3D Hardware Rasterization + Texture + Depth32F + Verbatim 3D Cube (Zero-C Mach-O) ==="
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_gfx_standalone.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gfx_standalone.asm -o "$TMP/m4_gfx_standalone"
-    codesign -s - -f --timestamp=none -i org.kyogre.m4gfx "$TMP/m4_gfx_standalone" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_gfx_standalone.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gfx_standalone.asm -o "$TMP/m4_gfx_standalone"
+    codesign -s - -f --timestamp=none -i org.sapphire.m4gfx "$TMP/m4_gfx_standalone" >/dev/null 2>&1
     chmod +x "$TMP/m4_gfx_standalone"
     "$TMP/m4_gfx_standalone"
 
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_hw_3d_cube.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_3d_cube.asm -o "$TMP/m4_cube"
-    codesign -s - -f --timestamp=none -i org.kyogre.m4cube "$TMP/m4_cube" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_hw_3d_cube.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_3d_cube.asm -o "$TMP/m4_cube"
+    codesign -s - -f --timestamp=none -i org.sapphire.m4cube "$TMP/m4_cube" >/dev/null 2>&1
     chmod +x "$TMP/m4_cube"
     "$TMP/m4_cube" "$TMP/m4_cube.ppm"
     test "$(wc -c < "$TMP/m4_cube.ppm" | tr -d ' ')" -eq 196623
 
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_hw_tex_pbr.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_tex_pbr.asm -o "$TMP/m4_tex_pbr"
-    codesign -s - -f --timestamp=none -i org.kyogre.m4pbr "$TMP/m4_tex_pbr" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_hw_tex_pbr.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_tex_pbr.asm -o "$TMP/m4_tex_pbr"
+    codesign -s - -f --timestamp=none -i org.sapphire.m4pbr "$TMP/m4_tex_pbr" >/dev/null 2>&1
     chmod +x "$TMP/m4_tex_pbr"
     "$TMP/m4_tex_pbr" "$TMP/m4_tex_pbr.ppm"
     test "$(wc -c < "$TMP/m4_tex_pbr.ppm" | tr -d ' ')" -eq 196623
 
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_gpu_driven.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gpu_driven.asm -o "$TMP/m4_gpu_driven"
-    codesign -s - -f --timestamp=none -i org.kyogre.gpudrv "$TMP/m4_gpu_driven" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_gpu_driven.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gpu_driven.asm -o "$TMP/m4_gpu_driven"
+    codesign -s - -f --timestamp=none -i org.sapphire.gpudrv "$TMP/m4_gpu_driven" >/dev/null 2>&1
     chmod +x "$TMP/m4_gpu_driven"
     "$TMP/m4_gpu_driven"
 
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_mrt_deferred.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_mrt_deferred.asm -o "$TMP/m4_mrt_deferred"
-    codesign -s - -f --timestamp=none -i org.kyogre.mrt "$TMP/m4_mrt_deferred" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_mrt_deferred.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_mrt_deferred.asm -o "$TMP/m4_mrt_deferred"
+    codesign -s - -f --timestamp=none -i org.sapphire.mrt "$TMP/m4_mrt_deferred" >/dev/null 2>&1
     chmod +x "$TMP/m4_mrt_deferred"
     "$TMP/m4_mrt_deferred"
 
     echo "=== 6. Live Apple M4 GPU Aquarium Benchmark (6 Assembly-Time --gpu apple_msl Shaders @ 640x360) ==="
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_aquarium.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium.asm -o "$TMP/m4_aquarium.bin"
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_aquarium.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium.asm -o "$TMP/m4_aquarium.bin"
     clang -O2 -fobjc-arc -framework Cocoa -framework QuartzCore -framework Metal -framework Foundation examples/gpu/m4_aquarium_host.m -o "$TMP/aquarium-m4"
     "$TMP/aquarium-m4" --bin "$TMP/m4_aquarium.bin" --bench
     echo "PASS: All 6 Aquarium procedural shaders (including DDX/DDY) rendered live on Apple M4 10-core GPU!"
@@ -224,29 +224,29 @@ emit macwin.text
 align 0x4000
 file_end:
 EOF
-    ./kyogre check --target darwin_a64 --contracts "$TMP/m4_simd.asm" >/dev/null
-    ./kyogre build --target darwin_a64 "$TMP/m4_simd.asm" -o "$TMP/m4_simd"
-    codesign -s - -f --timestamp=none -i org.kyogre.m4simd "$TMP/m4_simd" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --contracts "$TMP/m4_simd.asm" >/dev/null
+    ./sapphire build --target darwin_a64 "$TMP/m4_simd.asm" -o "$TMP/m4_simd"
+    codesign -s - -f --timestamp=none -i org.sapphire.m4simd "$TMP/m4_simd" >/dev/null 2>&1
     chmod +x "$TMP/m4_simd"
     "$TMP/m4_simd"
     echo "PASS: 47/47 std/simd + macos_window contracts PROVEN & NEON f32/f64/mem kernels verified live on Apple M4!"
 
     echo "=== 8. Live AppKit Cocoa Window + CoreGraphics + M4 Metal GPU (Zero-C Mach-O) ==="
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_window_standalone.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_window_standalone.asm -o "$TMP/m4_window_standalone"
-    codesign -s - -f --timestamp=none -i org.kyogre.m4win "$TMP/m4_window_standalone" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_window_standalone.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_window_standalone.asm -o "$TMP/m4_window_standalone"
+    codesign -s - -f --timestamp=none -i org.sapphire.m4win "$TMP/m4_window_standalone" >/dev/null 2>&1
     chmod +x "$TMP/m4_window_standalone"
     "$TMP/m4_window_standalone"
 
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_aquarium_pure.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium_pure.asm -o "$TMP/aquarium-m4-pure"
-    codesign -s - -f --timestamp=none -i org.kyogre.aquarium "$TMP/aquarium-m4-pure" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_aquarium_pure.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium_pure.asm -o "$TMP/aquarium-m4-pure"
+    codesign -s - -f --timestamp=none -i org.sapphire.aquarium "$TMP/aquarium-m4-pure" >/dev/null 2>&1
     chmod +x "$TMP/aquarium-m4-pure"
     "$TMP/aquarium-m4-pure" --bench
 
     echo "=== 9. Live Direct IOKit -> AGXAcceleratorG16G Kernel Driver Probe (Zero-C, Zero-Metal Mach-O) ==="
-    ./kyogre build --target darwin_a64 examples/gpu/m4_iokit_agx_probe.asm -o "$TMP/m4_iokit_agx"
-    codesign -s - -f --timestamp=none -i org.kyogre.iokit "$TMP/m4_iokit_agx" >/dev/null 2>&1
+    ./sapphire build --target darwin_a64 examples/gpu/m4_iokit_agx_probe.asm -o "$TMP/m4_iokit_agx"
+    codesign -s - -f --timestamp=none -i org.sapphire.iokit "$TMP/m4_iokit_agx" >/dev/null 2>&1
     chmod +x "$TMP/m4_iokit_agx"
     "$TMP/m4_iokit_agx"
 
@@ -392,7 +392,7 @@ _start:
 
 s_abc:   byte "abc", 0
 s_129:   byte "123456789", 0
-s_noent: byte "/nonexistent_kyogre_m4_probe_path", 0
+s_noent: byte "/nonexistent_sapphire_m4_probe_path", 0
 
 emit dos.text
 emit atom.text
@@ -406,60 +406,60 @@ text_end:
 align 0x4000
 file_end:
 EOF
-    ./kyogre check --target darwin_a64 --contracts "$TMP/m4_std.asm" >/dev/null
-    ./kyogre build --target darwin_a64 "$TMP/m4_std.asm" -o "$TMP/m4_std"
-    codesign -s - -f --timestamp=none -i org.kyogre.m4std "$TMP/m4_std" >/dev/null 2>&1
+    ./sapphire check --target darwin_a64 --contracts "$TMP/m4_std.asm" >/dev/null
+    ./sapphire build --target darwin_a64 "$TMP/m4_std.asm" -o "$TMP/m4_std"
+    codesign -s - -f --timestamp=none -i org.sapphire.m4std "$TMP/m4_std" >/dev/null 2>&1
     chmod +x "$TMP/m4_std"
     "$TMP/m4_std"
     echo "PASS: SHA-256 NIST, CRC32C Castagnoli, random_darwin, sync_darwin (XNU ulock), and std/os/darwin verified live on M4!"
 
-    echo "=== 11. Pure-Kyogre Self-Signing (tools/kyogre_sign.asm — Zero /usr/bin/codesign!) & M4 Roofline Bench ==="
-    ./kyogre check --target darwin_a64 --contracts tools/kyogre_sign.asm >/dev/null
-    ./kyogre build --target darwin_a64 tools/kyogre_sign.asm -o "$TMP/kyogre_sign.unsigned"
-    cp "$TMP/kyogre_sign.unsigned" "$TMP/kyogre_sign.boot"
-    codesign -s - -f --timestamp=none -i org.kyogre.sign "$TMP/kyogre_sign.boot" >/dev/null 2>&1
-    chmod +x "$TMP/kyogre_sign.boot"
-    cp "$TMP/kyogre_sign.unsigned" "$TMP/kyogre_sign.self"
-    "$TMP/kyogre_sign.boot" "$TMP/kyogre_sign.self" org.kyogre.sign
-    chmod +x "$TMP/kyogre_sign.self"
-    codesign --verify --strict "$TMP/kyogre_sign.self"
-    # Sign & run the M4 GPU Roofline Benchmark using ONLY pure-Kyogre kyogre_sign.self!
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gpu_bench.asm -o "$TMP/m4_gpu_bench"
-    "$TMP/kyogre_sign.self" "$TMP/m4_gpu_bench" org.kyogre.bench
+    echo "=== 11. Pure-Sapphire Self-Signing (tools/sapphire_sign.asm — Zero /usr/bin/codesign!) & M4 Roofline Bench ==="
+    ./sapphire check --target darwin_a64 --contracts tools/sapphire_sign.asm >/dev/null
+    ./sapphire build --target darwin_a64 tools/sapphire_sign.asm -o "$TMP/sapphire_sign.unsigned"
+    cp "$TMP/sapphire_sign.unsigned" "$TMP/sapphire_sign.boot"
+    codesign -s - -f --timestamp=none -i org.sapphire.sign "$TMP/sapphire_sign.boot" >/dev/null 2>&1
+    chmod +x "$TMP/sapphire_sign.boot"
+    cp "$TMP/sapphire_sign.unsigned" "$TMP/sapphire_sign.self"
+    "$TMP/sapphire_sign.boot" "$TMP/sapphire_sign.self" org.sapphire.sign
+    chmod +x "$TMP/sapphire_sign.self"
+    codesign --verify --strict "$TMP/sapphire_sign.self"
+    # Sign & run the M4 GPU Roofline Benchmark using ONLY pure-Sapphire sapphire_sign.self!
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gpu_bench.asm -o "$TMP/m4_gpu_bench"
+    "$TMP/sapphire_sign.self" "$TMP/m4_gpu_bench" org.sapphire.bench
     chmod +x "$TMP/m4_gpu_bench"
     codesign --verify --strict "$TMP/m4_gpu_bench"
     "$TMP/m4_gpu_bench"
-    echo "PASS: Pure-Kyogre tools/kyogre_sign.asm passed codesign --verify --strict & launched M4 GPU bench with ZERO /usr/bin/codesign!"
+    echo "PASS: Pure-Sapphire tools/sapphire_sign.asm passed codesign --verify --strict & launched M4 GPU bench with ZERO /usr/bin/codesign!"
 
     echo "=== 12. Unified std/gpu/backend.asm Auto-Selection (--target darwin_a64 --gpu apple_msl) ==="
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_unified_backend.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_unified_backend.asm -o "$TMP/m4_unified_backend"
-    "$TMP/kyogre_sign.self" "$TMP/m4_unified_backend" org.kyogre.unified
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_unified_backend.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_unified_backend.asm -o "$TMP/m4_unified_backend"
+    "$TMP/sapphire_sign.self" "$TMP/m4_unified_backend" org.sapphire.unified
     chmod +x "$TMP/m4_unified_backend"
     codesign --verify --strict "$TMP/m4_unified_backend"
     "$TMP/m4_unified_backend"
 
     echo "=== 13. Zero-C macOS ARM64 BSD TCP + kqueue + Fortuna + X25519 + Ed25519 + LZ4 + ChaCha20-Poly1305 + BLAKE3 ==="
-    ./kyogre check --target darwin_a64 --contracts examples/m4_net_crypto_e2e.asm >/dev/null
-    ./kyogre build --target darwin_a64 examples/m4_net_crypto_e2e.asm -o "$TMP/m4_net_crypto_e2e"
-    "$TMP/kyogre_sign.self" "$TMP/m4_net_crypto_e2e" org.kyogre.netcrypto
+    ./sapphire check --target darwin_a64 --contracts examples/m4_net_crypto_e2e.asm >/dev/null
+    ./sapphire build --target darwin_a64 examples/m4_net_crypto_e2e.asm -o "$TMP/m4_net_crypto_e2e"
+    "$TMP/sapphire_sign.self" "$TMP/m4_net_crypto_e2e" org.sapphire.netcrypto
     chmod +x "$TMP/m4_net_crypto_e2e"
     codesign --verify --strict "$TMP/m4_net_crypto_e2e"
     "$TMP/m4_net_crypto_e2e"
 
     echo "=== 14. Zero-C M4 GPU Render -> RFC 2083 PNG Encode & Decode Round-Trip (std/gfx/png + Deflate) ==="
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_gpu_png.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gpu_png.asm -o "$TMP/m4_gpu_png"
-    "$TMP/kyogre_sign.self" "$TMP/m4_gpu_png" org.kyogre.gpupng
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_gpu_png.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gpu_png.asm -o "$TMP/m4_gpu_png"
+    "$TMP/sapphire_sign.self" "$TMP/m4_gpu_png" org.sapphire.gpupng
     chmod +x "$TMP/m4_gpu_png"
     codesign --verify --strict "$TMP/m4_gpu_png"
     "$TMP/m4_gpu_png" "$TMP/m4_gpu_out.png"
     file "$TMP/m4_gpu_out.png" | grep -q "PNG image data, 64 x 64, 8-bit/color RGBA"
 
     echo "=== 15. Zero-C Apple M4 GPU-Rendered HTTP/1.1 PNG Microserver (Live curl + kqueue + Metal + PNG) ==="
-    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/m4_http_server.asm >/dev/null
-    ./kyogre build --target darwin_a64 --gpu apple_msl examples/m4_http_server.asm -o "$TMP/m4_http_server"
-    "$TMP/kyogre_sign.self" "$TMP/m4_http_server" org.kyogre.http
+    ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/m4_http_server.asm >/dev/null
+    ./sapphire build --target darwin_a64 --gpu apple_msl examples/m4_http_server.asm -o "$TMP/m4_http_server"
+    "$TMP/sapphire_sign.self" "$TMP/m4_http_server" org.sapphire.http
     chmod +x "$TMP/m4_http_server"
     codesign --verify --strict "$TMP/m4_http_server"
     "$TMP/m4_http_server" 0 2 > "$TMP/http.port" &
@@ -476,9 +476,9 @@ EOF
     echo "PASS: 49 KiB Zero-C M4 HTTP/1.1 Server served /health JSON & live GPU-rendered /render.png to real curl!"
 
     echo "=== 16. Zero-C macOS ARM64 OS Stdlib Parity (darwin_fs + darwin_proc + 4-thread ulock Barrier/Mutex + DNS) ==="
-    ./kyogre check --target darwin_a64 --contracts examples/m4_os_stdlib_e2e.asm >/dev/null
-    ./kyogre build --target darwin_a64 examples/m4_os_stdlib_e2e.asm -o "$TMP/m4_os_stdlib_e2e"
-    "$TMP/kyogre_sign.self" "$TMP/m4_os_stdlib_e2e" org.kyogre.osstdlib
+    ./sapphire check --target darwin_a64 --contracts examples/m4_os_stdlib_e2e.asm >/dev/null
+    ./sapphire build --target darwin_a64 examples/m4_os_stdlib_e2e.asm -o "$TMP/m4_os_stdlib_e2e"
+    "$TMP/sapphire_sign.self" "$TMP/m4_os_stdlib_e2e" org.sapphire.osstdlib
     chmod +x "$TMP/m4_os_stdlib_e2e"
     codesign --verify --strict "$TMP/m4_os_stdlib_e2e"
     "$TMP/m4_os_stdlib_e2e"

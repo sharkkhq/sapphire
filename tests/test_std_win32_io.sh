@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
-SEED="$ROOT/bootstrap/kyogre"
+KY="$ROOT/sapphire"
+SEED="$ROOT/bootstrap/sapphire"
 source "$ROOT/tests/test_common.sh"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_win32_io.XXXXXX)"
@@ -873,7 +873,7 @@ s_part1:    byte "Hello,"
 s_part1_end:
 s_part2:    byte "World!\n"
 s_part2_end:
-s_missing:  cstr "C:\\__kyogre_definitely_does_not_exist_12345.bin"
+s_missing:  cstr "C:\\__sapphire_definitely_does_not_exist_12345.bin"
 s_line1:    cstr "alpha\n"
 s_line2:    byte "0123456789abcdef_long_line_over_16B\n"
 s_line2_end:
@@ -894,7 +894,7 @@ echo "PASS: Built win64_a64 & win64_x64 test EXEs (C17 vs selfhost byte-identica
 echo "=== 3. Live Windows Native Execution (win64_a64 & win64_x64) ==="
 win64_detect
 if [ "$WIN64_A64_CAN_RUN" -eq 1 ] || [ "$WIN64_X64_CAN_RUN" -eq 1 ]; then
-    WIN_TMP="$(win64_mktemp_dir kyogre_wio)"
+    WIN_TMP="$(win64_mktemp_dir sapphire_wio)"
     for t in win64_a64 win64_x64; do
         if [ "$t" = "win64_a64" ] && [ "$WIN64_A64_CAN_RUN" -ne 1 ]; then continue; fi
         if [ "$t" = "win64_x64" ] && [ "$WIN64_X64_CAN_RUN" -ne 1 ]; then continue; fi

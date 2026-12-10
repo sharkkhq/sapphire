@@ -89,7 +89,7 @@ static void dump_agx_kernel(id<MTLDevice> dev, const char *name, const char *sig
         id<MTLBinaryArchive> bin = [dev newBinaryArchiveWithDescriptor:bdesc error:&err];
         [bin addComputePipelineFunctionsWithDescriptor:desc error:&err];
         NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:
-                         [NSString stringWithFormat:@"kyogre_agx_%s.bin", name]];
+                         [NSString stringWithFormat:@"sapphire_agx_%s.bin", name]];
         [bin serializeToURL:[NSURL fileURLWithPath:tmp] error:&err];
         NSData *d = [NSData dataWithContentsOfFile:tmp];
         [[NSFileManager defaultManager] removeItemAtPath:tmp error:nil];

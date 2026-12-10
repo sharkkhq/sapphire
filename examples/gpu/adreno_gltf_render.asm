@@ -737,7 +737,7 @@ scene_light_dir:
 
 // Reusable human-readable `.kmat` material override for PedestalNode
 emerald_kmat_txt:
-    byte "# Reusable Kyogre PBR material (.kmat)", 10
+    byte "# Reusable Sapphire PBR material (.kmat)", 10
     byte "base_color = 0.14 0.82 0.56 1.0", 10
     byte "emissive = 0.01 0.04 0.03", 10
     byte "metallic = 0.35", 10
@@ -755,7 +755,7 @@ glb_asset:
     dword gltf.GLB_MAGIC, gltf.GLB_VERSION, glb_asset_end - glb_asset
     dword glb_json_end - glb_json, gltf.GLB_CHUNK_JSON
 glb_json:
-    byte "{\"asset\":{\"version\":\"2.0\",\"generator\":\"kyogre\"},\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteL"
+    byte "{\"asset\":{\"version\":\"2.0\",\"generator\":\"sapphire\"},\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteL"
     byte "ength\":576,\"byteStride\":24},{\"buffer\":0,\"byteOffset\":576,\"byteLength\":48},{\"buffer\":0,\"byteOffse"
     byte "t\":624,\"byteLength\":576,\"byteStride\":24},{\"buffer\":0,\"byteOffset\":1200,\"byteLength\":72}],\"access"
     byte "ors\":[{\"bufferView\":0,\"byteOffset\":0,\"componentType\":5126,\"count\":24,\"type\":\"VEC3\"},{\"bufferView"

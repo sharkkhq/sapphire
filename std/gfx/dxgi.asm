@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 0: DXGI 1.4+ Constants, Structs & COM Vtables
+// Sapphire Standard Library — Layer 0: DXGI 1.4+ Constants, Structs & COM Vtables
 // Emits 0 bytes on import. Zero dependencies.
 // Verified against Windows 11 SDK 10.0.26100.0 (AArch64 / x86-64).
 

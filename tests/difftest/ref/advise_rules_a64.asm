@@ -1,4 +1,4 @@
-// Kyogre Advisor — Proven Optimization Rules (AArch64 & x86-64)
+// Sapphire Advisor — Proven Optimization Rules (AArch64 & x86-64)
 
 // ============================================================================
 // Core Proven Optimization Rules
@@ -15,8 +15,8 @@ check_zero_branch:
     str x27, [sp, 80]
 
     mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
+    ldr x1, [x28, sapphire.ST_ARCH]
+    cmp x1, sapphire.ARCH_AARCH64
     b.ne .czb_ret
     ldr x1, [x19, advise.AC_CFG_CONV]
     cbz x1, .czb_ret
@@ -24,7 +24,7 @@ check_zero_branch:
     bl advise.is_rule_hidden
     cbnz x0, .czb_ret
 
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     ldr x21, [x19, advise.AC_CFG]
     ldr x22, [x19, advise.AC_SYM2STMT]
     mov x23, 0
@@ -34,12 +34,12 @@ check_zero_branch:
     mov x0, x23
     bl core.stmt_ptr
     mov x24, x0                 // bs
-    ldr x1, [x24, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x24, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .czb_nx
-    ldr x1, [x24, kyogre.SN_SUGAR]
+    ldr x1, [x24, sapphire.SN_SUGAR]
     cbnz x1, .czb_nx
-    ldr x25, [x24, kyogre.SN_ARG1]
+    ldr x25, [x24, sapphire.SN_ARG1]
     cbz x25, .czb_nx
     ldr x0, [x25, a64_enc.AI_MNEM]
     cbz x0, .czb_nx
@@ -68,9 +68,9 @@ check_zero_branch:
     b.lt .czb_nx
     bl core.stmt_ptr
     mov x27, x0                 // cs_st
-    ldr x1, [x27, kyogre.SN_SUGAR]
+    ldr x1, [x27, sapphire.SN_SUGAR]
     cbnz x1, .czb_nx
-    ldr x9, [x27, kyogre.SN_ARG1]
+    ldr x9, [x27, sapphire.SN_ARG1]
     cbz x9, .czb_nx
     ldr x0, [x9, a64_enc.AI_MNEM]
     adr x1, advise.m_cmp
@@ -128,8 +128,8 @@ check_zero_branch:
     mov x0, x6
     bl core.stmt_ptr
     ldp x4, x5, [sp], 16
-    ldr x7, [x0, kyogre.SN_OFFSET]
-    ldr x8, [x27, kyogre.SN_OFFSET]
+    ldr x7, [x0, sapphire.SN_OFFSET]
+    ldr x8, [x27, sapphire.SN_OFFSET]
     sub x7, x7, x8
     // Check [-1048576, 1048572]
     mov x9, 1 << 20
@@ -140,8 +140,8 @@ check_zero_branch:
     b.lt .czb_nx
     // Check suppression
     stp x4, x5, [sp, -16]!
-    ldr x0, [x27, kyogre.SN_FILE]
-    ldr x1, [x27, kyogre.SN_LINE]
+    ldr x0, [x27, sapphire.SN_FILE]
+    ldr x1, [x27, sapphire.SN_LINE]
     adr x2, d_r_zbr
     bl advise.is_suppressed_at
     ldp x4, x5, [sp], 16
@@ -192,8 +192,8 @@ check_zero_branch:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_zbr
-    ldr x2, [x27, kyogre.SN_FILE]
-    ldr x3, [x27, kyogre.SN_LINE]
+    ldr x2, [x27, sapphire.SN_FILE]
+    ldr x3, [x27, sapphire.SN_LINE]
     adr x5, d_s_zb_act
     adr x6, d_s_zb_can
     adr x7, d_s_zb_evs
@@ -237,10 +237,10 @@ check_branch_to_next:
     adr x0, d_r_b2n
     bl advise.is_rule_hidden
     cbnz x0, .cbn_ret
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     ldr x21, [x19, advise.AC_CFG]
     ldr x22, [x19, advise.AC_SYM2STMT]
-    ldr x26, [x28, kyogre.ST_ARCH]
+    ldr x26, [x28, sapphire.ST_ARCH]
     mov x23, 0
 .cbn_lp:
     cmp x23, x20
@@ -248,15 +248,15 @@ check_branch_to_next:
     mov x0, x23
     bl core.stmt_ptr
     mov x24, x0
-    ldr x1, [x24, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x24, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .cbn_nx
-    ldr x1, [x24, kyogre.SN_BITS]
+    ldr x1, [x24, sapphire.SN_BITS]
     cmp x1, 64
     b.ne .cbn_nx
-    ldr x1, [x24, kyogre.SN_SUGAR]
+    ldr x1, [x24, sapphire.SN_SUGAR]
     cbnz x1, .cbn_nx
-    ldr x1, [x24, kyogre.SN_SIZE_B]
+    ldr x1, [x24, sapphire.SN_SIZE_B]
     cbz x1, .cbn_nx
     mov x2, advise.CF_SIZE
     madd x3, x23, x2, x21
@@ -265,9 +265,9 @@ check_branch_to_next:
     b.eq .cbn_nx
     ldr x25, [x3, advise.CF_BRTGT]
     cbz x25, .cbn_nx
-    cmp x26, kyogre.ARCH_X86
+    cmp x26, sapphire.ARCH_X86
     b.ne .cbn_res
-    ldr x5, [x24, kyogre.SN_ARG1]
+    ldr x5, [x24, sapphire.SN_ARG1]
     ldr x6, [x5, x86_enc.XI_LOCK]
     ldr x7, [x5, x86_enc.XI_REP]
     orr x6, x6, x7
@@ -297,16 +297,16 @@ check_branch_to_next:
     str x9, [sp, -16]!
     bl core.stmt_ptr
     ldr x9, [sp], 16
-    ldr x1, [x0, kyogre.SN_KIND]
+    ldr x1, [x0, sapphire.SN_KIND]
     cbz x1, .cbn_gnx            // STMT_LABEL
-    cmp x1, kyogre.STMT_ANCHOR
+    cmp x1, sapphire.STMT_ANCHOR
     b.ne .cbn_nx
 .cbn_gnx:
     add x9, x9, 1
     b .cbn_gap
 .cbn_match:
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
+    ldr x0, [x24, sapphire.SN_FILE]
+    ldr x1, [x24, sapphire.SN_LINE]
     adr x2, d_r_b2n
     bl advise.is_suppressed_at
     cbnz x0, .cbn_nx
@@ -315,7 +315,7 @@ check_branch_to_next:
     str x0, [sp, -16]!
     mov w0, '`'
     bl advise.sb_ch
-    ldr x5, [x24, kyogre.SN_ARG1]
+    ldr x5, [x24, sapphire.SN_ARG1]
     ldr x0, [x5]                // AI_MNEM == XI_MNEM == 0!
     bl advise.sb_cstr
     mov w0, ' '
@@ -324,7 +324,7 @@ check_branch_to_next:
     bl advise.sb_target_expr
     adr x0, d_s_b2n_m2
     bl advise.sb_cstr
-    ldr x0, [x24, kyogre.SN_SIZE_B]
+    ldr x0, [x24, sapphire.SN_SIZE_B]
     bl advise.sb_u64
     adr x0, s_b2n_m3
     bl advise.sb_cstr
@@ -336,8 +336,8 @@ check_branch_to_next:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_b2n
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
+    ldr x2, [x24, sapphire.SN_FILE]
+    ldr x3, [x24, sapphire.SN_LINE]
     adr x5, d_s_b2n_act
     adr x6, d_s_b2n_can
     adr x7, d_s_b2n_evs
@@ -376,8 +376,8 @@ check_redundant_move:
     adr x0, d_r_rmov
     bl advise.is_rule_hidden
     cbnz x0, .crm_ret
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x28, kyogre.ST_ARCH]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
+    ldr x21, [x28, sapphire.ST_ARCH]
     mov x22, 0
 .crm_lp:
     cmp x22, x20
@@ -385,19 +385,19 @@ check_redundant_move:
     mov x0, x22
     bl core.stmt_ptr
     mov x23, x0
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x23, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .crm_nx
-    ldr x1, [x23, kyogre.SN_BITS]
+    ldr x1, [x23, sapphire.SN_BITS]
     cmp x1, 64
     b.ne .crm_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
+    ldr x24, [x23, sapphire.SN_ARG1]
     cbz x24, .crm_nx
     ldr x0, [x24]               // AI_MNEM == XI_MNEM == 0
     adr x1, advise.m_mov
     bl sys.streq
     cbz x0, .crm_nx
-    cmp x21, kyogre.ARCH_AARCH64
+    cmp x21, sapphire.ARCH_AARCH64
     b.eq .crm_a64
     // x86-64
     ldr x1, [x24, x86_enc.XI_NOPS]
@@ -465,8 +465,8 @@ check_redundant_move:
     cmp x26, 30
     b.hi .crm_nx
 .crm_emit:
-    ldr x0, [x23, kyogre.SN_FILE]
-    ldr x1, [x23, kyogre.SN_LINE]
+    ldr x0, [x23, sapphire.SN_FILE]
+    ldr x1, [x23, sapphire.SN_LINE]
     adr x2, d_r_rmov
     bl advise.is_suppressed_at
     cbnz x0, .crm_nx
@@ -475,7 +475,7 @@ check_redundant_move:
     str x0, [sp, -16]!
     adr x0, s_rm_m1
     bl advise.sb_cstr
-    cmp x21, kyogre.ARCH_AARCH64
+    cmp x21, sapphire.ARCH_AARCH64
     b.ne .crm_xnm
     mov x0, x25
     mov x1, x26
@@ -499,7 +499,7 @@ check_redundant_move:
 .crm_m_tail:
     adr x0, d_s_rm_m2
     bl advise.sb_cstr
-    ldr x0, [x23, kyogre.SN_SIZE_B]
+    ldr x0, [x23, sapphire.SN_SIZE_B]
     bl advise.sb_u64
     adr x0, s_b2n_m3
     bl advise.sb_cstr
@@ -511,8 +511,8 @@ check_redundant_move:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_rmov
-    ldr x2, [x23, kyogre.SN_FILE]
-    ldr x3, [x23, kyogre.SN_LINE]
+    ldr x2, [x23, sapphire.SN_FILE]
+    ldr x3, [x23, sapphire.SN_LINE]
     adr x5, d_s_rm_act
     adr x6, d_s_rm_can
     adr x7, d_s_rm_evs
@@ -547,15 +547,15 @@ check_multiply_add:
     str x27, [sp, 80]
 
     mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
+    ldr x1, [x28, sapphire.ST_ARCH]
+    cmp x1, sapphire.ARCH_AARCH64
     b.ne .cma_ret
     ldr x1, [x19, advise.AC_CFG_CONV]
     cbz x1, .cma_ret
     adr x0, d_r_madd
     bl advise.is_rule_hidden
     cbnz x0, .cma_ret
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     ldr x21, [x19, advise.AC_CFG]
     mov x22, 0
 .cma_lp:
@@ -564,12 +564,12 @@ check_multiply_add:
     mov x0, x22
     bl core.stmt_ptr
     mov x23, x0                 // as
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x23, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .cma_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
+    ldr x1, [x23, sapphire.SN_SUGAR]
     cbnz x1, .cma_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
+    ldr x24, [x23, sapphire.SN_ARG1]
     cbz x24, .cma_nx
     ldr x0, [x24, a64_enc.AI_MNEM]
     adr x1, advise.m_add
@@ -619,9 +619,9 @@ check_multiply_add:
     b.lt .cma_pop_nx
     bl core.stmt_ptr
     mov x25, x0                 // ms
-    ldr x1, [x25, kyogre.SN_SUGAR]
+    ldr x1, [x25, sapphire.SN_SUGAR]
     cbnz x1, .cma_pop_nx
-    ldr x26, [x25, kyogre.SN_ARG1]
+    ldr x26, [x25, sapphire.SN_ARG1]
     cbz x26, .cma_pop_nx
     ldr x0, [x26, a64_enc.AI_MNEM]
     adr x1, advise.m_mul
@@ -677,8 +677,8 @@ check_multiply_add:
     tst x12, x13
     b.ne .cma_pop_nx
 .cma_sup:
-    ldr x0, [x25, kyogre.SN_FILE]
-    ldr x1, [x25, kyogre.SN_LINE]
+    ldr x0, [x25, sapphire.SN_FILE]
+    ldr x1, [x25, sapphire.SN_LINE]
     adr x2, d_r_madd
     bl advise.is_suppressed_at
     cbnz x0, .cma_pop_nx
@@ -717,8 +717,8 @@ check_multiply_add:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_madd
-    ldr x2, [x25, kyogre.SN_FILE]
-    ldr x3, [x25, kyogre.SN_LINE]
+    ldr x2, [x25, sapphire.SN_FILE]
+    ldr x3, [x25, sapphire.SN_LINE]
     adr x5, d_s_ma_act
     adr x6, d_s_ma_can
     adr x7, d_s_ma_evs
@@ -756,10 +756,10 @@ check_x86_proven_rules:
     str x27, [sp, 80]
 
     mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_X86
+    ldr x1, [x28, sapphire.ST_ARCH]
+    cmp x1, sapphire.ARCH_X86
     b.ne .cxp_ret
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     ldr x21, [x19, advise.AC_CFG]
     ldr x22, [x19, advise.AC_CFG_CONV]
     mov x23, 0
@@ -769,15 +769,15 @@ check_x86_proven_rules:
     mov x0, x23
     bl core.stmt_ptr
     mov x24, x0                 // st
-    ldr x1, [x24, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x24, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .cxp_nx
-    ldr x1, [x24, kyogre.SN_BITS]
+    ldr x1, [x24, sapphire.SN_BITS]
     cmp x1, 64
     b.ne .cxp_nx
-    ldr x1, [x24, kyogre.SN_SUGAR]
+    ldr x1, [x24, sapphire.SN_SUGAR]
     cbnz x1, .cxp_nx
-    ldr x25, [x24, kyogre.SN_ARG1]
+    ldr x25, [x24, sapphire.SN_ARG1]
     cbz x25, .cxp_nx
     ldr x1, [x25, x86_enc.XI_NOPS]
     cmp x1, 2
@@ -844,8 +844,8 @@ check_x86_proven_rules:
     adr x0, d_r_zidiom
     bl advise.is_rule_hidden
     cbnz x0, .cxp_zi_skip
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
+    ldr x0, [x24, sapphire.SN_FILE]
+    ldr x1, [x24, sapphire.SN_LINE]
     adr x2, d_r_zidiom
     bl advise.is_suppressed_at
     cbnz x0, .cxp_zi_skip
@@ -855,7 +855,7 @@ check_x86_proven_rules:
     mov x6, 2
     mov x7, 3
     csel x6, x6, x7, lt
-    ldr x8, [x24, kyogre.SN_SIZE_B]
+    ldr x8, [x24, sapphire.SN_SIZE_B]
     cmp x6, x8
     b.ge .cxp_try_simm
     sub x9, x8, x6              // saved
@@ -886,8 +886,8 @@ check_x86_proven_rules:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_zidiom
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
+    ldr x2, [x24, sapphire.SN_FILE]
+    ldr x3, [x24, sapphire.SN_LINE]
     adr x5, d_s_zi_act
     adr x6, d_s_zi_can
     adr x7, d_s_zi_evs
@@ -906,7 +906,7 @@ check_x86_proven_rules:
     mov x6, 5
     mov x7, 6
     csel x6, x6, x7, lt
-    ldr x8, [x24, kyogre.SN_SIZE_B]
+    ldr x8, [x24, sapphire.SN_SIZE_B]
     cmp x6, x8
     b.ge .cxp_nx
     sub x9, x8, x6
@@ -914,8 +914,8 @@ check_x86_proven_rules:
     adr x0, d_r_simm
     bl advise.is_rule_hidden
     cbnz x0, .cxp_si_pop
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
+    ldr x0, [x24, sapphire.SN_FILE]
+    ldr x1, [x24, sapphire.SN_LINE]
     adr x2, d_r_simm
     bl advise.is_suppressed_at
     cbnz x0, .cxp_si_pop
@@ -944,8 +944,8 @@ check_x86_proven_rules:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_simm
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
+    ldr x2, [x24, sapphire.SN_FILE]
+    ldr x3, [x24, sapphire.SN_LINE]
     adr x5, d_s_si_act
     adr x6, d_s_si_can
     adr x7, d_s_si_evs
@@ -988,8 +988,8 @@ check_x86_proven_rules:
     adr x0, d_r_tiz
     bl advise.is_rule_hidden
     cbnz x0, .cxp_si_pop
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
+    ldr x0, [x24, sapphire.SN_FILE]
+    ldr x1, [x24, sapphire.SN_LINE]
     adr x2, d_r_tiz
     bl advise.is_suppressed_at
     cbnz x0, .cxp_si_pop
@@ -1015,8 +1015,8 @@ check_x86_proven_rules:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_tiz
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
+    ldr x2, [x24, sapphire.SN_FILE]
+    ldr x3, [x24, sapphire.SN_LINE]
     adr x5, d_s_ti_act
     adr x6, d_s_ti_can
     adr x7, d_s_ti_evs
@@ -1067,17 +1067,17 @@ next_insn_idx:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
     mov x19, x0
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
 .ni_lp:
     cmp x19, x20
     b.ge .ni_none
     mov x0, x19
     bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x0, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.eq .ni_hit
     cbz x1, .ni_nx
-    cmp x1, kyogre.STMT_ANCHOR
+    cmp x1, sapphire.STMT_ANCHOR
     b.ne .ni_none
 .ni_nx:
     add x19, x19, 1
@@ -1147,8 +1147,8 @@ check_repeat_zero_test:
     str x27, [sp, 80]
 
     mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_X86
+    ldr x1, [x28, sapphire.ST_ARCH]
+    cmp x1, sapphire.ARCH_X86
     b.ne .crz_ret
     ldr x1, [x19, advise.AC_CFG_CONV]
     cbz x1, .crz_ret
@@ -1156,7 +1156,7 @@ check_repeat_zero_test:
     bl advise.is_rule_hidden
     cbnz x0, .crz_ret
 
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     ldr x21, [x19, advise.AC_CFG]
     mov x22, 0
 .crz_lp:
@@ -1170,19 +1170,19 @@ check_repeat_zero_test:
     bl core.stmt_ptr
     mov x24, x0                 // bs (jnz)
 
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x23, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .crz_nx
-    ldr x1, [x24, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x24, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .crz_nx
-    ldr x1, [x23, kyogre.SN_BITS]
+    ldr x1, [x23, sapphire.SN_BITS]
     cmp x1, 64
     b.ne .crz_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
+    ldr x1, [x23, sapphire.SN_SUGAR]
     cmp x1, 2
     b.ne .crz_nx
-    ldr x1, [x24, kyogre.SN_SUGAR]
+    ldr x1, [x24, sapphire.SN_SUGAR]
     cmp x1, 2
     b.ne .crz_nx
 
@@ -1209,7 +1209,7 @@ check_repeat_zero_test:
     b.ne .crz_nx
 
     // ts must be `test r64, r64` (same GP64 reg)
-    ldr x25, [x23, kyogre.SN_ARG1]
+    ldr x25, [x23, sapphire.SN_ARG1]
     cbz x25, .crz_nx
     ldr x0, [x25, x86_enc.XI_MNEM]
     adr x1, advise.xm_test
@@ -1237,13 +1237,13 @@ check_repeat_zero_test:
     b.ne .crz_nx
 
     // bs mnemonic must be jnz or jne
-    ldr x7, [x24, kyogre.SN_ARG1]
+    ldr x7, [x24, sapphire.SN_ARG1]
     cbz x7, .crz_nx
     ldr x0, [x7, x86_enc.XI_MNEM]
     adr x1, d_xm_jnz
     bl sys.streq
     cbnz x0, .crz_chk_prev
-    ldr x7, [x24, kyogre.SN_ARG1]
+    ldr x7, [x24, sapphire.SN_ARG1]
     ldr x0, [x7, x86_enc.XI_MNEM]
     adr x1, d_xm_jne
     bl sys.streq
@@ -1257,10 +1257,10 @@ check_repeat_zero_test:
     b.lt .crz_nx
     bl core.stmt_ptr
     mov x25, x0                 // ps
-    ldr x1, [x25, kyogre.SN_BITS]
+    ldr x1, [x25, sapphire.SN_BITS]
     cmp x1, 64
     b.ne .crz_nx
-    ldr x27, [x25, kyogre.SN_ARG1]
+    ldr x27, [x25, sapphire.SN_ARG1]
     cbz x27, .crz_nx
     ldr x0, [x27, x86_enc.XI_MNEM]
     adr x1, advise.m_sub
@@ -1288,8 +1288,8 @@ check_repeat_zero_test:
     cmp x1, x26
     b.ne .crz_nx
 
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
+    ldr x0, [x24, sapphire.SN_FILE]
+    ldr x1, [x24, sapphire.SN_LINE]
     adr x2, d_r_rzt
     bl advise.is_suppressed_at
     cbnz x0, .crz_nx
@@ -1298,13 +1298,13 @@ check_repeat_zero_test:
     mov x0, x26
     bl advise.x64_reg64_name
     mov x27, x0
-    ldr x8, [x24, kyogre.SN_ARG3]
+    ldr x8, [x24, sapphire.SN_ARG3]
     cbz x8, .crz_mk
     ldr x9, [x8, x26, lsl 3]
     cbz x9, .crz_mk
     mov x27, x9
 .crz_mk:
-    ldr x25, [x23, kyogre.SN_SIZE_B]    // saved bytes (size of `test r, r`)
+    ldr x25, [x23, sapphire.SN_SIZE_B]    // saved bytes (size of `test r, r`)
     bl advise.sb_begin
     str x0, [sp, 88]
     adr x0, d_s_rzt_m1
@@ -1323,8 +1323,8 @@ check_repeat_zero_test:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_rzt
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
+    ldr x2, [x24, sapphire.SN_FILE]
+    ldr x3, [x24, sapphire.SN_LINE]
     ldr x4, [sp, 88 + 16]
     adr x5, d_s_rzt_act
     adr x6, d_s_rzt_can
@@ -1366,17 +1366,17 @@ check_flag_source:
     str x27, [sp, 80]
 
     mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
+    ldr x1, [x28, sapphire.ST_ARCH]
+    cmp x1, sapphire.ARCH_AARCH64
     b.ne .cfs_ret
-    ldr x1, [x28, kyogre.ST_ADV_FLAGS]
-    tst x1, kyogre.ADVF_INTENT
+    ldr x1, [x28, sapphire.ST_ADV_FLAGS]
+    tst x1, sapphire.ADVF_INTENT
     b.eq .cfs_ret
     adr x0, d_r_flgs
     bl advise.is_rule_hidden
     cbnz x0, .cfs_ret
 
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     ldr x21, [x19, advise.AC_CFG]
     mov x22, 0
 .cfs_lp:
@@ -1385,13 +1385,13 @@ check_flag_source:
     mov x0, x22
     bl core.stmt_ptr
     mov x23, x0                 // bs
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x23, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .cfs_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
+    ldr x1, [x23, sapphire.SN_SUGAR]
     cmp x1, 2
     b.ne .cfs_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
+    ldr x24, [x23, sapphire.SN_ARG1]
     cbz x24, .cfs_nx
     ldr x0, [x24, a64_enc.AI_MNEM]
     adr x1, d_m_bne
@@ -1413,7 +1413,7 @@ check_flag_source:
     b.lt .cfs_nx
     bl core.stmt_ptr
     mov x25, x0                 // ps
-    ldr x26, [x25, kyogre.SN_ARG1]
+    ldr x26, [x25, sapphire.SN_ARG1]
     cbz x26, .cfs_nx
     ldr x0, [x26, a64_enc.AI_MNEM]
     adr x1, advise.m_sub
@@ -1433,15 +1433,15 @@ check_flag_source:
     cmp x27, 30
     b.hi .cfs_nx
 
-    ldr x0, [x23, kyogre.SN_FILE]
-    ldr x1, [x23, kyogre.SN_LINE]
+    ldr x0, [x23, sapphire.SN_FILE]
+    ldr x1, [x23, sapphire.SN_LINE]
     adr x2, d_r_flgs
     bl advise.is_suppressed_at
     cbnz x0, .cfs_nx
 
     // Resolve authored alias name from bs->SN_ARG3[rnum], else `x<rnum>`
     mov x25, 0
-    ldr x8, [x23, kyogre.SN_ARG3]
+    ldr x8, [x23, sapphire.SN_ARG3]
     cbz x8, .cfs_mk
     ldr x25, [x8, x27, lsl 3]
 .cfs_mk:
@@ -1467,8 +1467,8 @@ check_flag_source:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_flgs
-    ldr x2, [x23, kyogre.SN_FILE]
-    ldr x3, [x23, kyogre.SN_LINE]
+    ldr x2, [x23, sapphire.SN_FILE]
+    ldr x3, [x23, sapphire.SN_LINE]
     ldr x4, [sp, 88 + 16]
     adr x5, d_s_fs_act
     adr x6, d_s_fs_can
@@ -1507,8 +1507,8 @@ check_address_arithmetic:
     str x27, [sp, 80]
 
     mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_X86
+    ldr x1, [x28, sapphire.ST_ARCH]
+    cmp x1, sapphire.ARCH_X86
     b.ne .caa_ret
     ldr x1, [x19, advise.AC_CFG_CONV]
     cbz x1, .caa_ret
@@ -1516,7 +1516,7 @@ check_address_arithmetic:
     bl advise.is_rule_hidden
     cbnz x0, .caa_ret
 
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     ldr x21, [x19, advise.AC_CFG]
     mov x22, 0
 .caa_lp:
@@ -1525,13 +1525,13 @@ check_address_arithmetic:
     mov x0, x22
     bl core.stmt_ptr
     mov x23, x0                 // st2
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x23, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .caa_nx
-    ldr x1, [x23, kyogre.SN_BITS]
+    ldr x1, [x23, sapphire.SN_BITS]
     cmp x1, 64
     b.ne .caa_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
+    ldr x1, [x23, sapphire.SN_SUGAR]
     cbnz x1, .caa_nx
     // All RFLAGS must be dead after st2
     mov x2, advise.CF_SIZE
@@ -1541,7 +1541,7 @@ check_address_arithmetic:
     tst x4, advise.XF_ALL
     b.ne .caa_nx
 
-    ldr x24, [x23, kyogre.SN_ARG1]
+    ldr x24, [x23, sapphire.SN_ARG1]
     cbz x24, .caa_nx
     ldr x1, [x24, x86_enc.XI_NOPS]
     cmp x1, 2
@@ -1571,18 +1571,18 @@ check_address_arithmetic:
     b.lt .caa_nx
     bl core.stmt_ptr
     mov x26, x0                 // st1
-    ldr x1, [x26, kyogre.SN_BITS]
+    ldr x1, [x26, sapphire.SN_BITS]
     cmp x1, 64
     b.ne .caa_nx
-    ldr x1, [x26, kyogre.SN_SUGAR]
+    ldr x1, [x26, sapphire.SN_SUGAR]
     cbnz x1, .caa_nx
-    ldr x7, [x26, kyogre.SN_ARG1]
+    ldr x7, [x26, sapphire.SN_ARG1]
     cbz x7, .caa_nx
     ldr x0, [x7, x86_enc.XI_MNEM]
     adr x1, advise.m_mov
     bl sys.streq
     cbz x0, .caa_nx
-    ldr x7, [x26, kyogre.SN_ARG1]
+    ldr x7, [x26, sapphire.SN_ARG1]
     ldr x1, [x7, x86_enc.XI_NOPS]
     cmp x1, 2
     b.ne .caa_nx
@@ -1674,15 +1674,15 @@ check_address_arithmetic:
     and x5, x27, 7
     cmp x5, 4
     cinc x3, x3, eq
-    ldr x6, [x26, kyogre.SN_SIZE_B]
-    ldr x7, [x23, kyogre.SN_SIZE_B]
+    ldr x6, [x26, sapphire.SN_SIZE_B]
+    ldr x7, [x23, sapphire.SN_SIZE_B]
     add x6, x6, x7
     cmp x3, x6
     b.ge .caa_nx
     sub x8, x6, x3              // saved
     str x8, [sp, 104]
-    ldr x0, [x26, kyogre.SN_FILE]
-    ldr x1, [x26, kyogre.SN_LINE]
+    ldr x0, [x26, sapphire.SN_FILE]
+    ldr x1, [x26, sapphire.SN_LINE]
     adr x2, d_r_aa
     bl advise.is_suppressed_at
     cbnz x0, .caa_nx
@@ -1741,16 +1741,16 @@ check_address_arithmetic:
     cmp x5, 5
     mov x3, 4
     cinc x3, x3, eq
-    ldr x6, [x26, kyogre.SN_SIZE_B]
-    ldr x7, [x23, kyogre.SN_SIZE_B]
+    ldr x6, [x26, sapphire.SN_SIZE_B]
+    ldr x7, [x23, sapphire.SN_SIZE_B]
     add x6, x6, x7
     cmp x3, x6
     b.ge .caa_nx
     sub x8, x6, x3
     str x8, [sp, 104]
     str x9, [sp, 96]
-    ldr x0, [x26, kyogre.SN_FILE]
-    ldr x1, [x26, kyogre.SN_LINE]
+    ldr x0, [x26, sapphire.SN_FILE]
+    ldr x1, [x26, sapphire.SN_LINE]
     adr x2, d_r_aa
     bl advise.is_suppressed_at
     cbnz x0, .caa_nx
@@ -1784,8 +1784,8 @@ check_address_arithmetic:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_aa
-    ldr x2, [x26, kyogre.SN_FILE]
-    ldr x3, [x26, kyogre.SN_LINE]
+    ldr x2, [x26, sapphire.SN_FILE]
+    ldr x3, [x26, sapphire.SN_LINE]
     ldr x4, [sp, 88 + 16]
     adr x5, d_s_aa_act
     adr x6, d_s_aa_can
@@ -1833,10 +1833,10 @@ check_constant_materialization:
     bl advise.is_rule_hidden
     cbnz x0, .ccm_ret
 
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     ldr x21, [x19, advise.AC_CFG]
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
+    ldr x1, [x28, sapphire.ST_ARCH]
+    cmp x1, sapphire.ARCH_AARCH64
     b.ne .ccm_x86
 
     // ---- AArch64: movz + movk... that fits single 4-byte `mov` ----
@@ -1847,12 +1847,12 @@ check_constant_materialization:
     mov x0, x22
     bl core.stmt_ptr
     mov x23, x0                 // st0
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x23, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .ccm_a_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
+    ldr x1, [x23, sapphire.SN_SUGAR]
     cbnz x1, .ccm_a_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
+    ldr x24, [x23, sapphire.SN_ARG1]
     cbz x24, .ccm_a_nx
     ldr x0, [x24, a64_enc.AI_MNEM]
     adr x1, advise.d_m_movz
@@ -1917,9 +1917,9 @@ check_constant_materialization:
     ldr x0, [sp, 104]
     bl core.stmt_ptr
     str x0, [sp, 112]           // stn
-    ldr x1, [x0, kyogre.SN_SUGAR]
+    ldr x1, [x0, sapphire.SN_SUGAR]
     cbnz x1, .ccm_a_kdone
-    ldr x2, [x0, kyogre.SN_ARG1]
+    ldr x2, [x0, sapphire.SN_ARG1]
     cbz x2, .ccm_a_kdone
     str x2, [sp, 120]           // insn
     ldr x0, [x2, a64_enc.AI_MNEM]
@@ -1981,8 +1981,8 @@ check_constant_materialization:
     mov x0, x25
     bl a64_can_single_mov_imm
     cbz x0, .ccm_a_adv
-    ldr x0, [x23, kyogre.SN_FILE]
-    ldr x1, [x23, kyogre.SN_LINE]
+    ldr x0, [x23, sapphire.SN_FILE]
+    ldr x1, [x23, sapphire.SN_LINE]
     adr x2, d_r_cmat
     bl advise.is_suppressed_at
     cbnz x0, .ccm_a_adv
@@ -2014,8 +2014,8 @@ check_constant_materialization:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_cmat
-    ldr x2, [x23, kyogre.SN_FILE]
-    ldr x3, [x23, kyogre.SN_LINE]
+    ldr x2, [x23, sapphire.SN_FILE]
+    ldr x3, [x23, sapphire.SN_LINE]
     ldr x4, [sp, 104 + 16]
     adr x5, d_s_cm_aact
     adr x6, d_s_cm_acan
@@ -2037,13 +2037,13 @@ check_constant_materialization:
     mov x0, x22
     bl core.stmt_ptr
     mov x23, x0                 // st2
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x23, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .ccm_x_nx
-    ldr x1, [x23, kyogre.SN_BITS]
+    ldr x1, [x23, sapphire.SN_BITS]
     cmp x1, 64
     b.ne .ccm_x_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
+    ldr x1, [x23, sapphire.SN_SUGAR]
     cbnz x1, .ccm_x_nx
     mov x2, advise.CF_SIZE
     madd x3, x22, x2, x21
@@ -2051,7 +2051,7 @@ check_constant_materialization:
     lsr x4, x4, 32
     tst x4, advise.XF_ALL
     b.ne .ccm_x_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
+    ldr x24, [x23, sapphire.SN_ARG1]
     cbz x24, .ccm_x_nx
     ldr x1, [x24, x86_enc.XI_NOPS]
     cmp x1, 2
@@ -2110,12 +2110,12 @@ check_constant_materialization:
     b.lt .ccm_x_nx
     bl core.stmt_ptr
     mov x26, x0                 // st1
-    ldr x1, [x26, kyogre.SN_BITS]
+    ldr x1, [x26, sapphire.SN_BITS]
     cmp x1, 64
     b.ne .ccm_x_nx
-    ldr x1, [x26, kyogre.SN_SUGAR]
+    ldr x1, [x26, sapphire.SN_SUGAR]
     cbnz x1, .ccm_x_nx
-    ldr x27, [x26, kyogre.SN_ARG1]
+    ldr x27, [x26, sapphire.SN_ARG1]
     cbz x27, .ccm_x_nx
     ldr x0, [x27, x86_enc.XI_MNEM]
     adr x1, advise.m_mov
@@ -2194,15 +2194,15 @@ check_constant_materialization:
     mov x4, 10
     csel x3, x3, x4, eq
 .ccm_x_cmp:
-    ldr x5, [x26, kyogre.SN_SIZE_B]
-    ldr x6, [x23, kyogre.SN_SIZE_B]
+    ldr x5, [x26, sapphire.SN_SIZE_B]
+    ldr x6, [x23, sapphire.SN_SIZE_B]
     add x5, x5, x6
     cmp x3, x5
     b.ge .ccm_x_nx
     sub x9, x5, x3
     str x9, [sp, 112]
-    ldr x0, [x26, kyogre.SN_FILE]
-    ldr x1, [x26, kyogre.SN_LINE]
+    ldr x0, [x26, sapphire.SN_FILE]
+    ldr x1, [x26, sapphire.SN_LINE]
     adr x2, d_r_cmat
     bl advise.is_suppressed_at
     cbnz x0, .ccm_x_nx
@@ -2231,8 +2231,8 @@ check_constant_materialization:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_cmat
-    ldr x2, [x26, kyogre.SN_FILE]
-    ldr x3, [x26, kyogre.SN_LINE]
+    ldr x2, [x26, sapphire.SN_FILE]
+    ldr x3, [x26, sapphire.SN_LINE]
     ldr x4, [sp, 104 + 16]
     adr x5, d_s_cm_xact
     adr x6, d_s_cm_xcan
@@ -2278,24 +2278,24 @@ check_direct_match_dispatch:
     adr x0, d_r_dmd
     bl advise.is_rule_hidden
     cbnz x0, .cdm_ret
-    ldr x20, [x28, kyogre.ST_MARMS]
+    ldr x20, [x28, sapphire.ST_MARMS]
     cbz x20, .cdm_ret
-    ldr x21, [x28, kyogre.ST_MARM_LEN]
+    ldr x21, [x28, sapphire.ST_MARM_LEN]
     mov x22, 0
 .cdm_lp:
     cmp x22, x21
     b.ge .cdm_ret
     lsl x1, x22, 6
     add x23, x20, x1            // MatchArmMeta*
-    ldr x0, [x23, kyogre.MAM_FILE]
-    ldr x1, [x23, kyogre.MAM_LINE]
+    ldr x0, [x23, sapphire.MAM_FILE]
+    ldr x1, [x23, sapphire.MAM_LINE]
     adr x2, d_r_dmd
     bl advise.is_suppressed_at
     cbnz x0, .cdm_nx
 
     // Check [body_start, body_end) has NO labels/data and EXACTLY 1 direct jump
-    ldr x24, [x23, kyogre.MAM_BODY_START]
-    ldr x25, [x23, kyogre.MAM_BODY_END]
+    ldr x24, [x23, sapphire.MAM_BODY_START]
+    ldr x25, [x23, sapphire.MAM_BODY_END]
     mov x26, 0                  // insn_count
     mov x27, 0                  // body_idx
 .cdm_blp:
@@ -2303,10 +2303,10 @@ check_direct_match_dispatch:
     b.ge .cdm_bdone
     mov x0, x24
     bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x0, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.eq .cdm_binsn
-    cmp x1, kyogre.STMT_ANCHOR
+    cmp x1, sapphire.STMT_ANCHOR
     b.ne .cdm_nx
     b .cdm_bnx
 .cdm_binsn:
@@ -2324,10 +2324,10 @@ check_direct_match_dispatch:
     mov x0, x27
     bl core.stmt_ptr
     mov x24, x0                 // bst
-    ldr x25, [x24, kyogre.SN_ARG1]
+    ldr x25, [x24, sapphire.SN_ARG1]
     cbz x25, .cdm_nx
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
+    ldr x1, [x28, sapphire.ST_ARCH]
+    cmp x1, sapphire.ARCH_AARCH64
     b.eq .cdm_a64
     // x86: jmp <imm>
     ldr x0, [x25, x86_enc.XI_MNEM]
@@ -2358,12 +2358,12 @@ check_direct_match_dispatch:
     ldr x26, [x6, a64_enc.AO_E] // tgt_expr
 .cdm_tgt:
     cbz x26, .cdm_nx
-    ldr x1, [x26, kyogre.EX_KIND]
-    cmp x1, kyogre.EXPR_SYM
+    ldr x1, [x26, sapphire.EX_KIND]
+    cmp x1, sapphire.EXPR_SYM
     b.eq .cdm_eval
-    cmp x1, kyogre.EXPR_LOCAL
+    cmp x1, sapphire.EXPR_LOCAL
     b.eq .cdm_eval
-    cmp x1, kyogre.EXPR_QUAL
+    cmp x1, sapphire.EXPR_QUAL
     b.ne .cdm_nx
 .cdm_eval:
     // Resolve target label to concrete address (reject unresolved/extern)
@@ -2373,15 +2373,15 @@ check_direct_match_dispatch:
     cmp x0, 0
     b.lt .cdm_nx
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_ADDR_DEF]
+    ldr x1, [x0, sapphire.SM_ADDR_DEF]
     cbz x1, .cdm_nx
-    ldr x25, [x0, kyogre.SM_ADDR]       // target_addr
+    ldr x25, [x0, sapphire.SM_ADDR]       // target_addr
 
     // Compute orig_bytes across [cmp_start, span_end]
-    ldr x6, [x23, kyogre.MAM_CMP_START]
-    ldr x7, [x23, kyogre.MAM_HAS_EXIT]
-    ldr x8, [x23, kyogre.MAM_EXIT_IDX]
-    ldr x9, [x23, kyogre.MAM_BODY_END]
+    ldr x6, [x23, sapphire.MAM_CMP_START]
+    ldr x7, [x23, sapphire.MAM_HAS_EXIT]
+    ldr x8, [x23, sapphire.MAM_EXIT_IDX]
+    ldr x9, [x23, sapphire.MAM_BODY_END]
     sub x9, x9, 1
     cbnz x7, .cdm_se_ok
     mov x8, x9
@@ -2395,7 +2395,7 @@ check_direct_match_dispatch:
     str x11, [sp, 16]
     mov x0, x11
     bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_SIZE_B]
+    ldr x1, [x0, sapphire.SN_SIZE_B]
     ldr x11, [sp, 16]
     ldp x8, x10, [sp], 32
     add x10, x10, x1
@@ -2404,13 +2404,13 @@ check_direct_match_dispatch:
 .cdm_orig_done:
     str x10, [sp, 96]                   // orig_bytes
 
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
+    ldr x1, [x28, sapphire.ST_ARCH]
+    cmp x1, sapphire.ARCH_AARCH64
     b.ne .cdm_chk_x86
 
     // AArch64: verify every conditional branch in [cmp_start, body_start) reaches target_addr within +-1 MiB
-    ldr x11, [x23, kyogre.MAM_CMP_START]
-    ldr x12, [x23, kyogre.MAM_BODY_START]
+    ldr x11, [x23, sapphire.MAM_CMP_START]
+    ldr x12, [x23, sapphire.MAM_BODY_START]
 .cdm_a_lp:
     cmp x11, x12
     b.ge .cdm_a_sz
@@ -2418,33 +2418,33 @@ check_direct_match_dispatch:
     mov x0, x11
     bl core.stmt_ptr
     mov x27, x0
-    ldr x1, [x27, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x27, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .cdm_a_nx
-    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x2, [x27, sapphire.SN_ARG1]
     cbz x2, .cdm_a_nx
     ldr x0, [x2, a64_enc.AI_MNEM]
     adr x1, advise.m_cbz
     bl sys.streq
     cbnz x0, .cdm_a_rng
-    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x2, [x27, sapphire.SN_ARG1]
     ldr x0, [x2, a64_enc.AI_MNEM]
     adr x1, advise.m_cbnz
     bl sys.streq
     cbnz x0, .cdm_a_rng
-    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x2, [x27, sapphire.SN_ARG1]
     ldr x0, [x2, a64_enc.AI_MNEM]
     adr x1, d_m_beq
     bl sys.streq
     cbnz x0, .cdm_a_rng
-    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x2, [x27, sapphire.SN_ARG1]
     ldr x0, [x2, a64_enc.AI_MNEM]
     adr x1, d_m_bne
     bl sys.streq
     cbz x0, .cdm_a_nx
 .cdm_a_rng:
-    ldr x3, [x28, kyogre.ST_ORG]
-    ldr x4, [x27, kyogre.SN_OFFSET]
+    ldr x3, [x28, sapphire.ST_ORG]
+    ldr x4, [x27, sapphire.SN_OFFSET]
     add x3, x3, x4
     sub x5, x25, x3                     // delta = target_addr - cur_addr
     tst x5, 3
@@ -2463,7 +2463,7 @@ check_direct_match_dispatch:
     add sp, sp, 16
     b .cdm_nx
 .cdm_a_sz:
-    ldr x1, [x23, kyogre.MAM_HAS_EXIT]
+    ldr x1, [x23, sapphire.MAM_HAS_EXIT]
     add x1, x1, 1
     lsl x1, x1, 2                       // insns_saved * 4
     ldr x10, [sp, 96]
@@ -2473,15 +2473,15 @@ check_direct_match_dispatch:
 
 .cdm_chk_x86:
     // x86-64: measure cand_bytes across [cmp_start, body_start) (2B rel8 vs 6B rel32 per jz/jnz)
-    ldr x0, [x23, kyogre.MAM_CMP_START]
+    ldr x0, [x23, sapphire.MAM_CMP_START]
     bl core.stmt_ptr
-    ldr x3, [x28, kyogre.ST_ORG]
-    ldr x4, [x0, kyogre.SN_OFFSET]
+    ldr x3, [x28, sapphire.ST_ORG]
+    ldr x4, [x0, sapphire.SN_OFFSET]
     add x3, x3, x4                      // base_addr
     str x3, [sp, 104]
     mov x13, 0                          // cand_bytes
-    ldr x11, [x23, kyogre.MAM_CMP_START]
-    ldr x12, [x23, kyogre.MAM_BODY_START]
+    ldr x11, [x23, sapphire.MAM_CMP_START]
+    ldr x12, [x23, sapphire.MAM_BODY_START]
 .cdm_x_lp:
     cmp x11, x12
     b.ge .cdm_x_done
@@ -2490,26 +2490,26 @@ check_direct_match_dispatch:
     mov x0, x11
     bl core.stmt_ptr
     mov x27, x0
-    ldr x1, [x27, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x27, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .cdm_x_nins
-    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x2, [x27, sapphire.SN_ARG1]
     cbz x2, .cdm_x_addsz
     ldr x0, [x2, x86_enc.XI_MNEM]
     adr x1, d_xm_jnz
     bl sys.streq
     cbnz x0, .cdm_x_jcc
-    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x2, [x27, sapphire.SN_ARG1]
     ldr x0, [x2, x86_enc.XI_MNEM]
     adr x1, d_xm_jz
     bl sys.streq
     cbnz x0, .cdm_x_jcc
-    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x2, [x27, sapphire.SN_ARG1]
     ldr x0, [x2, x86_enc.XI_MNEM]
     adr x1, d_xm_jne
     bl sys.streq
     cbnz x0, .cdm_x_jcc
-    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x2, [x27, sapphire.SN_ARG1]
     ldr x0, [x2, x86_enc.XI_MNEM]
     adr x1, d_xm_je
     bl sys.streq
@@ -2530,7 +2530,7 @@ check_direct_match_dispatch:
     mov x1, 6
     b .cdm_x_acc
 .cdm_x_addsz:
-    ldr x1, [x27, kyogre.SN_SIZE_B]
+    ldr x1, [x27, sapphire.SN_SIZE_B]
 .cdm_x_acc:
     ldr x13, [sp, 16]
     add x13, x13, x1
@@ -2555,7 +2555,7 @@ check_direct_match_dispatch:
     bl advise.sb_target_expr
     adr x0, d_s_dm_m2
     bl advise.sb_cstr
-    ldr x1, [x23, kyogre.MAM_HAS_EXIT]
+    ldr x1, [x23, sapphire.MAM_HAS_EXIT]
     add x0, x1, 1
     bl advise.sb_u64
     adr x0, d_s_dm_m3
@@ -2566,8 +2566,8 @@ check_direct_match_dispatch:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_dmd
-    ldr x2, [x23, kyogre.MAM_FILE]
-    ldr x3, [x23, kyogre.MAM_LINE]
+    ldr x2, [x23, sapphire.MAM_FILE]
+    ldr x3, [x23, sapphire.MAM_LINE]
     ldr x4, [sp, 88 + 16]
     adr x5, d_s_dm_act
     adr x6, d_s_dm_can

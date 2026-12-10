@@ -1,5 +1,5 @@
 // tools/defogger/target/kfd/trap.asm — GFX10.3 Trap Classification, Wave State Control & Watchpoints
-// Pure Kyogre x86-64 assembly, zero libc, zero heap allocation, contract-verified.
+// Pure Sapphire x86-64 assembly, zero libc, zero heap allocation, contract-verified.
 //
 // Sources:
 //   - Linux 7.2.15 include/uapi/linux/kfd_ioctl.h (SET_NODE_ADDRESS_WATCH, WAVE_LAUNCH_OVERRIDE)

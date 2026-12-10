@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Test suite for Kyogre Advisor Idiomatic Linter & Mode Composition (Phase 3 / Milestone B)
+# Test suite for Sapphire Advisor Idiomatic Linter & Mode Composition (Phase 3 / Milestone B)
 set -euo pipefail
 
-KYOGRE="$(realpath "${KYOGRE:-./kyogre}")"
-TMP="${TMPDIR:-/tmp/opencode}/kyogre_test_advise_lint_$$"
+SAPPHIRE="$(realpath "${SAPPHIRE:-./sapphire}")"
+TMP="${TMPDIR:-/tmp/opencode}/sapphire_test_advise_lint_$$"
 mkdir -p "$TMP"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -20,7 +20,7 @@ fail() {
 	echo "  FAIL: $1"
 }
 
-echo "=== Kyogre Advisor Linter Tests (15 Rules + Actuation + Modes) ==="
+echo "=== Sapphire Advisor Linter Tests (15 Rules + Actuation + Modes) ==="
 
 # ----------------------------------------------------------------------------
 # 1. Tier-1: redundant-bits64 + --lint --fix
@@ -39,15 +39,15 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_bits64.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_bits64.asm")"
 if echo "$OUT" | grep -q '\[redundant-bits64\]' && echo "$OUT" | grep -q 'default to 64-bit mode'; then
 	ok "rule 1 [redundant-bits64] fires with plain-English message"
 else
 	fail "rule 1 [redundant-bits64] failed: $OUT"
 fi
 
-"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_bits64.asm" >/dev/null
-if ! grep -q 'bits 64' "$TMP/t_bits64.asm" && "$KYOGRE" check --target sysv_x64 --lint "$TMP/t_bits64.asm" >/dev/null; then
+"$SAPPHIRE" advise --target sysv_x64 --lint --fix "$TMP/t_bits64.asm" >/dev/null
+if ! grep -q 'bits 64' "$TMP/t_bits64.asm" && "$SAPPHIRE" check --target sysv_x64 --lint "$TMP/t_bits64.asm" >/dev/null; then
 	ok "rule 1 [redundant-bits64] --lint --fix removes guard and passes check --lint"
 else
 	fail "rule 1 [redundant-bits64] --fix failed"
@@ -75,15 +75,15 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_systrap.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_systrap.asm")"
 if echo "$OUT" | grep -q '\[redundant-sys-trap-guard\]' && echo "$OUT" | grep -q 'sys_trap works directly'; then
 	ok "rule 2 [redundant-sys-trap-guard] fires"
 else
 	fail "rule 2 [redundant-sys-trap-guard] failed: $OUT"
 fi
 
-"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_systrap.asm" >/dev/null
-if ! grep -q 'if_arch' "$TMP/t_systrap.asm" && grep -q 'sys_trap sys.SYS_EXIT' "$TMP/t_systrap.asm" && "$KYOGRE" build --target sysv_x64 "$TMP/t_systrap.asm" -o "$TMP/t_systrap.bin"; then
+"$SAPPHIRE" advise --target sysv_x64 --lint --fix "$TMP/t_systrap.asm" >/dev/null
+if ! grep -q 'if_arch' "$TMP/t_systrap.asm" && grep -q 'sys_trap sys.SYS_EXIT' "$TMP/t_systrap.asm" && "$SAPPHIRE" build --target sysv_x64 "$TMP/t_systrap.asm" -o "$TMP/t_systrap.bin"; then
 	ok "rule 2 [redundant-sys-trap-guard] --fix collapses wrapper and builds cleanly"
 else
 	fail "rule 2 [redundant-sys-trap-guard] --fix failed"
@@ -112,15 +112,15 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_volgp.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_volgp.asm")"
 if echo "$OUT" | grep -q '\[contract-volatile-gp\]' && echo "$OUT" | grep -q 'abi.volatile_gp'; then
 	ok "rule 3 [contract-volatile-gp] fires"
 else
 	fail "rule 3 [contract-volatile-gp] failed: $OUT"
 fi
 
-"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_volgp.asm" >/dev/null
-if grep -q 'clobbers  abi.volatile_gp, flags' "$TMP/t_volgp.asm" && "$KYOGRE" check --target sysv_x64 --contracts --lint "$TMP/t_volgp.asm" >/dev/null; then
+"$SAPPHIRE" advise --target sysv_x64 --lint --fix "$TMP/t_volgp.asm" >/dev/null
+if grep -q 'clobbers  abi.volatile_gp, flags' "$TMP/t_volgp.asm" && "$SAPPHIRE" check --target sysv_x64 --contracts --lint "$TMP/t_volgp.asm" >/dev/null; then
 	ok "rule 3 [contract-volatile-gp] --fix collapses to abi.volatile_gp, flags and passes check --contracts --lint"
 else
 	fail "rule 3 [contract-volatile-gp] --fix failed: $(cat "$TMP/t_volgp.asm")"
@@ -147,25 +147,25 @@ emit rodata
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_deadimp.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_deadimp.asm")"
 if echo "$OUT" | grep -q '\[dead-import\]' && echo "$OUT" | grep -q "Unused import 'unused_sys'"; then
 	ok "rule 4 [dead-import] fires even when alias appears in comments/strings"
 else
 	fail "rule 4 [dead-import] failed: $OUT"
 fi
 
-"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_deadimp.asm" >/dev/null
-if ! grep -q 'import ' "$TMP/t_deadimp.asm" && "$KYOGRE" check --target sysv_x64 --lint "$TMP/t_deadimp.asm" >/dev/null; then
+"$SAPPHIRE" advise --target sysv_x64 --lint --fix "$TMP/t_deadimp.asm" >/dev/null
+if ! grep -q 'import ' "$TMP/t_deadimp.asm" && "$SAPPHIRE" check --target sysv_x64 --lint "$TMP/t_deadimp.asm" >/dev/null; then
 	ok "rule 4 [dead-import] --fix removes unused import and passes check --lint"
 else
 	fail "rule 4 [dead-import] --fix failed"
 fi
 
 # ----------------------------------------------------------------------------
-# 5. Tier-1: relative-package-import + --lint --fix (using local kyogre.toml)
+# 5. Tier-1: relative-package-import + --lint --fix (using local sapphire.toml)
 # ----------------------------------------------------------------------------
 mkdir -p "$TMP/pkgproj/libs/mylib" "$TMP/pkgproj/app"
-cat > "$TMP/pkgproj/kyogre.toml" <<'EOF'
+cat > "$TMP/pkgproj/sapphire.toml" <<'EOF'
 [packages]
 mylib = "libs/mylib"
 EOF
@@ -186,15 +186,15 @@ end
 emit text
 EOF
 
-OUT="$(cd "$TMP/pkgproj" && "$OLDPWD/$KYOGRE" advise --target sysv_x64 --lint app/main.asm 2>/dev/null || "$KYOGRE" advise --target sysv_x64 --lint "$TMP/pkgproj/app/main.asm")"
+OUT="$(cd "$TMP/pkgproj" && "$OLDPWD/$SAPPHIRE" advise --target sysv_x64 --lint app/main.asm 2>/dev/null || "$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/pkgproj/app/main.asm")"
 if echo "$OUT" | grep -q '\[relative-package-import\]' && echo "$OUT" | grep -q '"mylib/helper.asm"'; then
 	ok "rule 5 [relative-package-import] fires with package path"
 else
 	fail "rule 5 [relative-package-import] failed: $OUT"
 fi
 
-(cd "$TMP/pkgproj" && "$KYOGRE" advise --target sysv_x64 --lint --fix app/main.asm >/dev/null)
-if grep -q 'import "mylib/helper.asm" as h' "$TMP/pkgproj/app/main.asm" && (cd "$TMP/pkgproj" && "$KYOGRE" check --target sysv_x64 --lint app/main.asm >/dev/null); then
+(cd "$TMP/pkgproj" && "$SAPPHIRE" advise --target sysv_x64 --lint --fix app/main.asm >/dev/null)
+if grep -q 'import "mylib/helper.asm" as h' "$TMP/pkgproj/app/main.asm" && (cd "$TMP/pkgproj" && "$SAPPHIRE" check --target sysv_x64 --lint app/main.asm >/dev/null); then
 	ok "rule 5 [relative-package-import] --fix rewrites to package import and passes check --lint"
 else
 	fail "rule 5 [relative-package-import] --fix failed: $(cat "$TMP/pkgproj/app/main.asm")"
@@ -224,15 +224,15 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_hydro.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_hydro.asm")"
 if echo "$OUT" | grep -q '\[hydro-annotation-drift\]' && echo "$OUT" | grep -q "names 'old_name' but the contract below is 'new_name'"; then
 	ok "rule 6 [hydro-annotation-drift] fires"
 else
 	fail "rule 6 [hydro-annotation-drift] failed: $OUT"
 fi
 
-"$KYOGRE" advise --target sysv_x64 --lint --fix "$TMP/t_hydro.asm" >/dev/null
-if grep -q '// hydro: function new_name(x: u64): u64' "$TMP/t_hydro.asm" && "$KYOGRE" check --target sysv_x64 --lint "$TMP/t_hydro.asm" >/dev/null; then
+"$SAPPHIRE" advise --target sysv_x64 --lint --fix "$TMP/t_hydro.asm" >/dev/null
+if grep -q '// hydro: function new_name(x: u64): u64' "$TMP/t_hydro.asm" && "$SAPPHIRE" check --target sysv_x64 --lint "$TMP/t_hydro.asm" >/dev/null; then
 	ok "rule 6 [hydro-annotation-drift] --fix syncs hydro annotation"
 else
 	fail "rule 6 [hydro-annotation-drift] --fix failed"
@@ -258,15 +258,15 @@ exp_tramp:
 end
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --emit obj --lint "$TMP/t_tail.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --emit obj --lint "$TMP/t_tail.asm")"
 if echo "$OUT" | grep -q '\[tail-jump-alias\]' && echo "$OUT" | grep -q "alias my_wrap = real_impl" && ! echo "$OUT" | grep -q "exp_tramp"; then
 	ok "rule 7 [tail-jump-alias] fires on non-exported trampoline and skips exported label"
 else
 	fail "rule 7 [tail-jump-alias] failed: $OUT"
 fi
 
-"$KYOGRE" advise --target sysv_x64 --emit obj --lint --fix "$TMP/t_tail.asm" >/dev/null
-if grep -q 'alias my_wrap = real_impl' "$TMP/t_tail.asm" && "$KYOGRE" build --target sysv_x64 --emit obj "$TMP/t_tail.asm" -o "$TMP/t_tail.o"; then
+"$SAPPHIRE" advise --target sysv_x64 --emit obj --lint --fix "$TMP/t_tail.asm" >/dev/null
+if grep -q 'alias my_wrap = real_impl' "$TMP/t_tail.asm" && "$SAPPHIRE" build --target sysv_x64 --emit obj "$TMP/t_tail.asm" -o "$TMP/t_tail.o"; then
 	ok "rule 7 [tail-jump-alias] --fix replaces jump with alias and builds cleanly"
 else
 	fail "rule 7 [tail-jump-alias] --fix failed: $(cat "$TMP/t_tail.asm")"
@@ -336,7 +336,7 @@ sha256_fill:
 end
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --emit obj --lint "$TMP/sha256.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --emit obj --lint "$TMP/sha256.asm")"
 if echo "$OUT" | grep -q '\[prefix-stutter\]' \
 	&& echo "$OUT" | grep -q "'sha256_update' repeats the 'sha256' module name; prefer 'update'" \
 	&& ! echo "$OUT" | grep -q '_sha256_helper' \
@@ -354,7 +354,7 @@ fi
 
 # Safe `--fix` (without --unsafe) must NOT rename Tier-2 prefix-stutter
 cp "$TMP/sha256.asm" "$TMP/sha256.orig"
-"$KYOGRE" advise --target sysv_x64 --emit obj --lint --fix "$TMP/sha256.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --emit obj --lint --fix "$TMP/sha256.asm" >/dev/null
 if cmp -s "$TMP/sha256.asm" "$TMP/sha256.orig"; then
 	ok "rule 8 [prefix-stutter] is NOT modified by safe --fix without --unsafe"
 else
@@ -362,13 +362,13 @@ else
 fi
 
 # `--lint --fix --unsafe` renames label, contract, hydro comment, and internal invoke AND builds cleanly!
-"$KYOGRE" advise --target sysv_x64 --emit obj --lint --fix --unsafe "$TMP/sha256.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --emit obj --lint --fix --unsafe "$TMP/sha256.asm" >/dev/null
 if grep -q '^// hydro: function update(x: u64): u64$' "$TMP/sha256.asm" \
 	&& grep -q '^contract update$' "$TMP/sha256.asm" \
 	&& grep -q '^update:$' "$TMP/sha256.asm" \
 	&& grep -q 'invoke update' "$TMP/sha256.asm" \
-	&& "$KYOGRE" build --target sysv_x64 --emit obj "$TMP/sha256.asm" -o "$TMP/sha256.o" \
-	&& "$KYOGRE" check --target sysv_x64 --emit obj --lint "$TMP/sha256.asm" >/dev/null; then
+	&& "$SAPPHIRE" build --target sysv_x64 --emit obj "$TMP/sha256.asm" -o "$TMP/sha256.o" \
+	&& "$SAPPHIRE" check --target sysv_x64 --emit obj --lint "$TMP/sha256.asm" >/dev/null; then
 	ok "rule 8 [prefix-stutter] --fix --unsafe renames label+contract+hydro+call and builds/checks cleanly"
 else
 	fail "rule 8 [prefix-stutter] --fix --unsafe failed: $(cat "$TMP/sha256.asm")"
@@ -385,7 +385,7 @@ entry:
 end
 emit text
 EOF
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/gpu_regs.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/gpu_regs.asm")"
 if ! echo "$OUT" | grep -q '\[prefix-stutter\]'; then
 	ok "rule 8 [prefix-stutter] skips *_regs.asm files"
 else
@@ -414,7 +414,7 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_naming.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_naming.asm")"
 if echo "$OUT" | grep -q '\[c-ism-naming\]' \
 	&& echo "$OUT" | grep -q "'foo_t'" \
 	&& echo "$OUT" | grep -q "'NULL'" \
@@ -443,7 +443,7 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint --pin-safe "$TMP/t_pin.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint --pin-safe "$TMP/t_pin.asm")"
 if echo "$OUT" | grep -q '\[std-pin-safety\]' && echo "$OUT" | grep -q 'Avoid abi.s5'; then
 	ok "rule 11 [std-pin-safety] fires under --pin-safe"
 else
@@ -451,11 +451,11 @@ else
 fi
 
 set +e
-"$KYOGRE" check --target sysv_x64 --pin-safe "$TMP/t_pin.asm" >/dev/null 2>&1
+"$SAPPHIRE" check --target sysv_x64 --pin-safe "$TMP/t_pin.asm" >/dev/null 2>&1
 RC=$?
 set -e
 if [ "$RC" -ne 0 ]; then
-	ok "rule 11 [std-pin-safety] fails kyogre check --pin-safe (rc=$RC)"
+	ok "rule 11 [std-pin-safety] fails sapphire check --pin-safe (rc=$RC)"
 else
 	fail "rule 11 [std-pin-safety] check --pin-safe unexpectedly exited 0"
 fi
@@ -485,7 +485,7 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_match.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_match.asm")"
 if echo "$OUT" | grep -q '\[match-opportunity\]' && echo "$OUT" | grep -q "Consider using 'match x' instead of a 4-branch"; then
 	ok "rule 12 [match-opportunity] fires on 4-branch if/elseif chain"
 else
@@ -510,7 +510,7 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_enum.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_enum.asm")"
 if echo "$OUT" | grep -q '\[enum-opportunity\]' && echo "$OUT" | grep -q "4 sequential 'TOK' constants into an 'enum'"; then
 	ok "rule 13 [enum-opportunity] fires on 4 sequential prefixed constants"
 else
@@ -532,7 +532,7 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_pro.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_pro.asm")"
 if echo "$OUT" | grep -q '\[manual-prologue\]' && echo "$OUT" | grep -q "frame save"; then
 	ok "rule 14 [manual-prologue] fires on push rbx + sub rsp"
 else
@@ -558,7 +558,7 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_iat.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_iat.asm")"
 if echo "$OUT" | grep -q '\[manual-iat-table\]' && echo "$OUT" | grep -q "Use 'dll_import'"; then
 	ok "rule 15 [manual-iat-table] fires on hand-written iat + idt regions"
 else
@@ -590,7 +590,7 @@ entry:
 end
 emit text
 EOF
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_iat_facade.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_iat_facade.asm")"
 if ! echo "$OUT" | grep -q '\[manual-iat-table\]'; then
 	ok "rule 15 [manual-iat-table] skips facade re-exports using emit"
 else
@@ -617,14 +617,14 @@ end
 emit text
 EOF
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint "$TMP/t_sup.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_sup.asm")"
 if ! echo "$OUT" | grep -q '\[redundant-bits64\]' && echo "$OUT" | grep -q '\[enum-opportunity\]'; then
 	ok "// advise:ignore <rule> suppresses only the annotated rule"
 else
 	fail "// advise:ignore failed: $OUT"
 fi
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --lint --hide enum-opportunity "$TMP/t_sup.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint --hide enum-opportunity "$TMP/t_sup.asm")"
 if ! echo "$OUT" | grep -q '\[enum-opportunity\]'; then
 	ok "--hide <rule> suppresses the hidden rule"
 else
@@ -649,45 +649,45 @@ emit text
 EOF
 cp "$TMP/t_combo.asm" "$TMP/t_combo.orig"
 
-DIFF_OUT="$("$KYOGRE" advise --target sysv_x64 --lint --diff "$TMP/t_combo.asm")"
+DIFF_OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint --diff "$TMP/t_combo.asm")"
 if echo "$DIFF_OUT" | grep -q '^--- ' && echo "$DIFF_OUT" | grep -q '^-if_arch x86' && cmp -s "$TMP/t_combo.asm" "$TMP/t_combo.orig"; then
 	ok "--lint --diff emits unified diff without modifying file"
 else
 	fail "--lint --diff failed: $DIFF_OUT"
 fi
 
-# Default `kyogre advise` runs proven + lint + fmt together!
-DEF_OUT="$("$KYOGRE" advise --target sysv_x64 "$TMP/t_combo.asm")"
+# Default `sapphire advise` runs proven + lint + fmt together!
+DEF_OUT="$("$SAPPHIRE" advise --target sysv_x64 "$TMP/t_combo.asm")"
 if echo "$DEF_OUT" | grep -q '\[redundant-bits64\]' && echo "$DEF_OUT" | grep -q '\[indent-style\]'; then
-	ok "default kyogre advise runs lint + fmt together"
+	ok "default sapphire advise runs lint + fmt together"
 else
-	fail "default kyogre advise missing lint or fmt: $DEF_OUT"
+	fail "default sapphire advise missing lint or fmt: $DEF_OUT"
 fi
 
 # `--no-lint --no-fmt` suppresses both lint and fmt!
-SUP_OUT="$("$KYOGRE" advise --target sysv_x64 --no-lint --no-fmt "$TMP/t_combo.asm")"
+SUP_OUT="$("$SAPPHIRE" advise --target sysv_x64 --no-lint --no-fmt "$TMP/t_combo.asm")"
 if ! echo "$SUP_OUT" | grep -q '\[redundant-bits64\]' && ! echo "$SUP_OUT" | grep -q '\[indent-style\]'; then
 	ok "--no-lint --no-fmt suppresses both lint and fmt"
 else
 	fail "--no-lint --no-fmt failed: $SUP_OUT"
 fi
 
-# `kyogre check --lint` fails non-zero before --fix
+# `sapphire check --lint` fails non-zero before --fix
 set +e
-"$KYOGRE" check --target sysv_x64 --lint "$TMP/t_combo.asm" >/dev/null 2>&1
+"$SAPPHIRE" check --target sysv_x64 --lint "$TMP/t_combo.asm" >/dev/null 2>&1
 RC=$?
 set -e
 if [ "$RC" -ne 0 ]; then
-	ok "kyogre check --lint fails non-zero on lint findings (rc=$RC)"
+	ok "sapphire check --lint fails non-zero on lint findings (rc=$RC)"
 else
-	fail "kyogre check --lint unexpectedly exited 0"
+	fail "sapphire check --lint unexpectedly exited 0"
 fi
 
 # Combined `--fix` (default advise mode = lint + fmt in ONE pass!)
-"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_combo.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --fix "$TMP/t_combo.asm" >/dev/null
 if ! grep -q 'bits 64' "$TMP/t_combo.asm" \
 	&& grep -q $'^\tdo$' "$TMP/t_combo.asm" \
-	&& "$KYOGRE" check --target sysv_x64 --lint --fmt "$TMP/t_combo.asm" >/dev/null; then
+	&& "$SAPPHIRE" check --target sysv_x64 --lint --fmt "$TMP/t_combo.asm" >/dev/null; then
 	ok "combined --fix applies lint edits AND single-tab fmt cleanly, then passes check --lint --fmt"
 else
 	fail "combined --fix failed: $(cat -A "$TMP/t_combo.asm")"
@@ -722,7 +722,7 @@ emit text
 EOF
 cp "$TMP/t_dmd.asm" "$TMP/t_dmd.orig"
 
-DMD_DIFF="$("$KYOGRE" advise --target sysv_x64 --diff "$TMP/t_dmd.asm")"
+DMD_DIFF="$("$SAPPHIRE" advise --target sysv_x64 --diff "$TMP/t_dmd.asm")"
 if echo "$DMD_DIFF" | grep -q '^+.*when 1 goto \.one$' \
 	&& echo "$DMD_DIFF" | grep -q '^+.*when 2, 3 goto \.two_three // fast path$' \
 	&& cmp -s "$TMP/t_dmd.asm" "$TMP/t_dmd.orig"; then
@@ -731,13 +731,13 @@ else
 	fail "proven [direct-match-dispatch] --diff failed: $DMD_DIFF"
 fi
 
-"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_dmd.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --fix "$TMP/t_dmd.asm" >/dev/null
 if grep -q $'^\t\t\twhen 1 goto \.one$' "$TMP/t_dmd.asm" \
 	&& grep -q $'^\t\t\twhen 2, 3 goto \.two_three // fast path$' "$TMP/t_dmd.asm" \
 	&& ! grep -q 'when .* then' "$TMP/t_dmd.asm" \
-	&& "$KYOGRE" build --target sysv_x64 "$TMP/t_dmd.asm" -o "$TMP/t_dmd.bin" \
-	&& "$KYOGRE" check --target sysv_x64 "$TMP/t_dmd.asm" >/dev/null \
-	&& "$KYOGRE" check --target aapcs64 "$TMP/t_dmd.asm" >/dev/null; then
+	&& "$SAPPHIRE" build --target sysv_x64 "$TMP/t_dmd.asm" -o "$TMP/t_dmd.bin" \
+	&& "$SAPPHIRE" check --target sysv_x64 "$TMP/t_dmd.asm" >/dev/null \
+	&& "$SAPPHIRE" check --target aapcs64 "$TMP/t_dmd.asm" >/dev/null; then
 	ok "proven [direct-match-dispatch] --fix collapses arms, builds, and passes check on x64+a64"
 else
 	fail "proven [direct-match-dispatch] --fix failed: $(cat "$TMP/t_dmd.asm")"
@@ -761,7 +761,7 @@ emit text
 EOF
 cp "$TMP/t_rmov.asm" "$TMP/t_rmov.orig"
 
-RMOV_DIFF="$("$KYOGRE" advise --target sysv_x64 --diff "$TMP/t_rmov.asm")"
+RMOV_DIFF="$("$SAPPHIRE" advise --target sysv_x64 --diff "$TMP/t_rmov.asm")"
 if echo "$RMOV_DIFF" | grep -q '^-.*x = x$' \
 	&& echo "$RMOV_DIFF" | grep -q '^-.*mov rax, rax$' \
 	&& cmp -s "$TMP/t_rmov.asm" "$TMP/t_rmov.orig"; then
@@ -770,11 +770,11 @@ else
 	fail "proven [redundant-move] --diff failed: $RMOV_DIFF"
 fi
 
-"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_rmov.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --fix "$TMP/t_rmov.asm" >/dev/null
 if ! grep -q 'x = x' "$TMP/t_rmov.asm" \
 	&& ! grep -q 'mov rax, rax' "$TMP/t_rmov.asm" \
-	&& "$KYOGRE" build --target sysv_x64 "$TMP/t_rmov.asm" -o "$TMP/t_rmov.bin" \
-	&& "$KYOGRE" check --target sysv_x64 "$TMP/t_rmov.asm" >/dev/null; then
+	&& "$SAPPHIRE" build --target sysv_x64 "$TMP/t_rmov.asm" -o "$TMP/t_rmov.bin" \
+	&& "$SAPPHIRE" check --target sysv_x64 "$TMP/t_rmov.asm" >/dev/null; then
 	ok "proven [redundant-move] --fix deletes self-copies, builds, and passes check"
 else
 	fail "proven [redundant-move] --fix failed: $(cat "$TMP/t_rmov.asm")"
@@ -793,7 +793,7 @@ end
 emit text
 EOF
 cp "$TMP/t_rmov_safe.asm" "$TMP/t_rmov_safe.orig"
-"$KYOGRE" advise --target aapcs64 --fix "$TMP/t_rmov_safe.asm" >/dev/null
+"$SAPPHIRE" advise --target aapcs64 --fix "$TMP/t_rmov_safe.asm" >/dev/null
 if cmp -s "$TMP/t_rmov_safe.asm" "$TMP/t_rmov_safe.orig"; then
 	ok "proven [redundant-move] --fix conservatively preserves cross-alias 'r0 = x' on aapcs64"
 else
@@ -811,7 +811,7 @@ emit text
 EOF
 cp "$TMP/t_b2n.asm" "$TMP/t_b2n.orig"
 
-B2N_DIFF="$("$KYOGRE" advise --target sysv_x64 --diff "$TMP/t_b2n.asm")"
+B2N_DIFF="$("$SAPPHIRE" advise --target sysv_x64 --diff "$TMP/t_b2n.asm")"
 if echo "$B2N_DIFF" | grep -q '^-.*jmp \.done$' \
 	&& cmp -s "$TMP/t_b2n.asm" "$TMP/t_b2n.orig"; then
 	ok "proven [branch-to-next] --diff previews deleting dead jmp without modifying file"
@@ -819,10 +819,10 @@ else
 	fail "proven [branch-to-next] --diff failed: $B2N_DIFF"
 fi
 
-"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_b2n.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --fix "$TMP/t_b2n.asm" >/dev/null
 if ! grep -q 'jmp \.done' "$TMP/t_b2n.asm" \
-	&& "$KYOGRE" build --target sysv_x64 "$TMP/t_b2n.asm" -o "$TMP/t_b2n.bin" \
-	&& "$KYOGRE" check --target sysv_x64 "$TMP/t_b2n.asm" >/dev/null; then
+	&& "$SAPPHIRE" build --target sysv_x64 "$TMP/t_b2n.asm" -o "$TMP/t_b2n.bin" \
+	&& "$SAPPHIRE" check --target sysv_x64 "$TMP/t_b2n.asm" >/dev/null; then
 	ok "proven [branch-to-next] --fix deletes dead jmp, builds, and passes check (x64)"
 else
 	fail "proven [branch-to-next] --fix failed (x64): $(cat "$TMP/t_b2n.asm")"
@@ -837,10 +837,10 @@ b2n_a64:
 end
 emit text
 EOF
-"$KYOGRE" advise --target aapcs64 --fix "$TMP/t_b2n_a64.asm" >/dev/null
+"$SAPPHIRE" advise --target aapcs64 --fix "$TMP/t_b2n_a64.asm" >/dev/null
 if ! grep -q 'b \.done' "$TMP/t_b2n_a64.asm" \
-	&& "$KYOGRE" build --target aapcs64 "$TMP/t_b2n_a64.asm" -o "$TMP/t_b2n_a64.bin" \
-	&& "$KYOGRE" check --target aapcs64 "$TMP/t_b2n_a64.asm" >/dev/null; then
+	&& "$SAPPHIRE" build --target aapcs64 "$TMP/t_b2n_a64.asm" -o "$TMP/t_b2n_a64.bin" \
+	&& "$SAPPHIRE" check --target aapcs64 "$TMP/t_b2n_a64.asm" >/dev/null; then
 	ok "proven [branch-to-next] --fix deletes dead b, builds, and passes check (a64)"
 else
 	fail "proven [branch-to-next] --fix failed (a64): $(cat "$TMP/t_b2n_a64.asm")"
@@ -856,7 +856,7 @@ end
 emit text
 EOF
 cp "$TMP/t_b2n_safe.asm" "$TMP/t_b2n_safe.orig"
-"$KYOGRE" advise --target sysv_x64 --fix "$TMP/t_b2n_safe.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --fix "$TMP/t_b2n_safe.asm" >/dev/null
 if cmp -s "$TMP/t_b2n_safe.asm" "$TMP/t_b2n_safe.orig"; then
 	ok "proven [branch-to-next] --fix conservatively preserves inline-labeled jump line"
 else

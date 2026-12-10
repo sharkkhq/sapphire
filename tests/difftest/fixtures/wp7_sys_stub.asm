@@ -1,5 +1,5 @@
-// Self-contained portable sys stubs for WP7 difftest (uses wp7_kyogre_env.asm directly)
-import "tests/difftest/fixtures/wp7_kyogre_env.asm" as kyogre
+// Self-contained portable sys stubs for WP7 difftest (uses wp7_sapphire_env.asm directly)
+import "tests/difftest/fixtures/wp7_sapphire_env.asm" as sapphire
 
 align 4
 alloc:
@@ -11,7 +11,7 @@ alloc:
             sz = sz_in
             sz += 7
             sz &= -8
-            cur = mem64[state + kyogre.ST_ARENA_CUR]
+            cur = mem64[state + sapphire.ST_ARENA_CUR]
             if cur == 0 then
                 // Lazy 2 MiB anonymous mmap arena when caller passes ST_ARENA_CUR == 0
                 if_arch aarch64
@@ -21,11 +21,11 @@ alloc:
                     mov x3, 0x22
                     mov x4, -1
                     mov x5, 0
-                    mov x8, kyogre.SYS_MMAP
+                    mov x8, sapphire.SYS_MMAP
                     svc 0
                     mov @cur, x0
                 elseif_arch x86
-                    mov eax, kyogre.SYS_MMAP
+                    mov eax, sapphire.SYS_MMAP
                     xor edi, edi
                     mov esi, 0x200000
                     mov edx, 3
@@ -35,11 +35,11 @@ alloc:
                     syscall
                     mov @cur, rax
                 end
-                mem64[state + kyogre.ST_ARENA_CUR] = cur
+                mem64[state + sapphire.ST_ARENA_CUR] = cur
             end
             next_p = cur
             next_p += sz
-            mem64[state + kyogre.ST_ARENA_CUR] = next_p
+            mem64[state + sapphire.ST_ARENA_CUR] = next_p
             endp = cur
             while endp <u next_p do
                 sz = 0
@@ -54,33 +54,33 @@ alloc:
 out_push_byte:
     do
         let bv @ abi.arg0, buf @ abi.arg1, len @ abi.arg2
-        buf = mem64[state + kyogre.ST_OUT_BUF]
-        len = mem64[state + kyogre.ST_OUT_LEN]
+        buf = mem64[state + sapphire.ST_OUT_BUF]
+        len = mem64[state + sapphire.ST_OUT_LEN]
         mem8[buf + len] = bv:32
         len += 1
-        mem64[state + kyogre.ST_OUT_LEN] = len
+        mem64[state + sapphire.ST_OUT_LEN] = len
         ret
     end
 
 out_push_u16:
     do
         let v @ abi.arg0, buf @ abi.arg1, len @ abi.arg2
-        buf = mem64[state + kyogre.ST_OUT_BUF]
-        len = mem64[state + kyogre.ST_OUT_LEN]
+        buf = mem64[state + sapphire.ST_OUT_BUF]
+        len = mem64[state + sapphire.ST_OUT_LEN]
         mem8[buf + len] = v:32
         v >>= 8
         len += 1
         mem8[buf + len] = v:32
         len += 1
-        mem64[state + kyogre.ST_OUT_LEN] = len
+        mem64[state + sapphire.ST_OUT_LEN] = len
         ret
     end
 
 out_push_u32:
     do
         let v @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cnt @ abi.arg3
-        buf = mem64[state + kyogre.ST_OUT_BUF]
-        len = mem64[state + kyogre.ST_OUT_LEN]
+        buf = mem64[state + sapphire.ST_OUT_BUF]
+        len = mem64[state + sapphire.ST_OUT_LEN]
         cnt = 4
         repeat
             mem8[buf + len] = v:32
@@ -88,15 +88,15 @@ out_push_u32:
             len += 1
             cnt -= 1
         until cnt == 0
-        mem64[state + kyogre.ST_OUT_LEN] = len
+        mem64[state + sapphire.ST_OUT_LEN] = len
         ret
     end
 
 out_push_u64:
     do
         let v @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cnt @ abi.arg3
-        buf = mem64[state + kyogre.ST_OUT_BUF]
-        len = mem64[state + kyogre.ST_OUT_LEN]
+        buf = mem64[state + sapphire.ST_OUT_BUF]
+        len = mem64[state + sapphire.ST_OUT_LEN]
         cnt = 8
         repeat
             mem8[buf + len] = v:32
@@ -104,15 +104,15 @@ out_push_u64:
             len += 1
             cnt -= 1
         until cnt == 0
-        mem64[state + kyogre.ST_OUT_LEN] = len
+        mem64[state + sapphire.ST_OUT_LEN] = len
         ret
     end
 
 out_bytes:
     do
         let src @ abi.arg0, n @ abi.arg1, buf @ abi.arg2, len @ abi.arg3, idx @ abi.arg4, bv @ abi.arg5
-        buf = mem64[state + kyogre.ST_OUT_BUF]
-        len = mem64[state + kyogre.ST_OUT_LEN]
+        buf = mem64[state + sapphire.ST_OUT_BUF]
+        len = mem64[state + sapphire.ST_OUT_LEN]
         idx = 0
         while idx <u n do
             bv:32 = mem8[src + idx]
@@ -120,31 +120,31 @@ out_bytes:
             len += 1
             idx += 1
         end
-        mem64[state + kyogre.ST_OUT_LEN] = len
+        mem64[state + sapphire.ST_OUT_LEN] = len
         ret
     end
 
 out_fill:
     do
         let bv @ abi.arg0, n @ abi.arg1, buf @ abi.arg2, len @ abi.arg3, idx @ abi.arg4
-        buf = mem64[state + kyogre.ST_OUT_BUF]
-        len = mem64[state + kyogre.ST_OUT_LEN]
+        buf = mem64[state + sapphire.ST_OUT_BUF]
+        len = mem64[state + sapphire.ST_OUT_LEN]
         idx = 0
         while idx <u n do
             mem8[buf + len] = bv:32
             len += 1
             idx += 1
         end
-        mem64[state + kyogre.ST_OUT_LEN] = len
+        mem64[state + sapphire.ST_OUT_LEN] = len
         ret
     end
 
 diag_err:
     do
         let cnt @ abi.arg3
-        cnt = mem64[state + kyogre.ST_ERR_COUNT]
+        cnt = mem64[state + sapphire.ST_ERR_COUNT]
         cnt += 1
-        mem64[state + kyogre.ST_ERR_COUNT] = cnt
+        mem64[state + sapphire.ST_ERR_COUNT] = cnt
         ret
     end
 

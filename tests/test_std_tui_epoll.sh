@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-KY="./kyogre"
+KY="./sapphire"
 QEMU_X64="/usr/local/bin/qemu-x86_64"
 if [ ! -x "$QEMU_X64" ]; then
     QEMU_X64="$(command -v qemu-x86_64 || true)"

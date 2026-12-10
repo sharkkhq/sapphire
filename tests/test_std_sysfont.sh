@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 if [ "$(uname -m)" = "x86_64" ] || [ "$(uname -m)" = "amd64" ]; then
     RUN_X64=""
     RUN_A64="$(command -v qemu-aarch64 || echo /usr/bin/qemu-aarch64)"
@@ -330,7 +330,7 @@ msg_multi:
     byte "$FONT_DIR/TestMono-Regular.ttf", 10, "$FONT_DIR/TestMono-Bold.ttf", 10
 msg_multi_end:
 msg_missing:
-    byte "/nonexistent_kyogre_sysfont_test.ttf", 10
+    byte "/nonexistent_sapphire_sysfont_test.ttf", 10
 msg_missing_end:
 msg_dir:
     byte "$FONT_DIR/FakeDir.ttf", 10
@@ -1580,7 +1580,7 @@ CHECK_RC=$?
 set -e
 printf '%s\n' "$CHECK_OUT"
 if [ "$CHECK_RC" -ne 0 ]; then
-    echo "FAIL: kyogre check exited with status $CHECK_RC"
+    echo "FAIL: sapphire check exited with status $CHECK_RC"
     exit 1
 fi
 if printf '%s\n' "$CHECK_OUT" | grep -E '^\[(VIOLATED|UNPROVEN)' >/dev/null; then
@@ -1624,7 +1624,7 @@ WIN_CHECK_RC=$?
 set -e
 printf '%s\n' "$WIN_CHECK_OUT"
 if [ "$WIN_CHECK_RC" -ne 0 ]; then
-    echo "FAIL: kyogre check on win64_a64,win64_x64 exited with status $WIN_CHECK_RC"
+    echo "FAIL: sapphire check on win64_a64,win64_x64 exited with status $WIN_CHECK_RC"
     exit 1
 fi
 WIN_SUMMARY_OK=$(printf '%s\n' "$WIN_CHECK_OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)

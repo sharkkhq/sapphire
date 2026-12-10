@@ -4,7 +4,7 @@ These rules apply to every parallel implementation lane.
 
 ## Shared machine
 
-- The main checkout `/home/sky/Projects/kyogre` is shared with live GPU and graphics work. Never edit, build, `make`, check out, stash or commit there.
+- The main checkout `/home/sky/Projects/sapphire` is shared with live GPU and graphics work. Never edit, build, `make`, check out, stash or commit there.
 - Never touch `/dev/dri`, GPU debugfs or amdgpu PMUs. Never run `aquarium`, `tests/test_gpu.sh` or `tests/test_gfx.sh`. Never open windows on the real display; GUI tests go through the offscreen sandbox (the `offscreen` skill) only.
 - QEMU runs headless only: `-display none -net none -nodefaults`, TCG, no passthrough, with a bounded `timeout`. Kill every QEMU you start, by PID.
 - Profile or trace only processes you spawn yourself. Never change system settings.
@@ -39,16 +39,16 @@ Only lanes whose spec explicitly grants GPU access may use `/dev/dri/renderD*`. 
 ## Worktree workflow
 
 - Do not edit the shared main checkout directly while parallel lanes are active; create a dedicated worktree and branch from `main` (or the active integration branch):
-  `git worktree add ../kyogre-wt/<lane> -b defogger-<lane> main`
+  `git worktree add ../sapphire-wt/<lane> -b defogger-<lane> main`
 - Build the native host assembler (`HOST_ABI` auto-detects `sysv_x64` / `aapcs64`):
-  `nice -n 10 make kyogre`
-  Never commit `./kyogre` or build artifacts.
+  `nice -n 10 make sapphire`
+  Never commit `./sapphire` or build artifacts.
 - Commit small and often, with scoped subjects (e.g. `defogger/trace: ...`) and the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
 - Stay inside the files your lane owns. Any exception must be minimal and called out in your report.
 
 ## Engineering invariants
 
-- Ship only pure Kyogre assembly: no C and no libc. Go is allowed only in `tools/gpu-specgen`, and Python only in test harnesses.
+- Ship only pure Sapphire assembly: no C and no libc. Go is allowed only in `tools/gpu-specgen`, and Python only in test harnesses.
 - Never cover up a bug. No sleeps, retries, heuristics or workarounds: investigate to the root and fix it cleanly. If the root cause is an assembler or advisor gap, fix it in `src/` with tests and keep the self-host fixed point (`tests/test_selfhost.sh`).
 - Never widen a contract (`stack_max`, clobbers, outputs) to make the gate pass. Fix the code. A contract may change only if it was genuinely wrong, and then it must be proven as tight as possible.
 - Unknown stays unknown. Keep evidence classes distinct: exact, sampled, inferred and unavailable.
@@ -56,8 +56,8 @@ Only lanes whose spec explicitly grants GPU access may use `/dev/dri/renderD*`. 
 
 ## Done criteria
 
-- Your new suite passes, and so does the full gate: `nice -n 10 make test-defogger` (or `nice -n 10 make -f tools/defogger/build.mk test-defogger`). That target runs all 29 Defogger suites via `tools/run_suites.py --tier defogger`, including `tests/defogger/test_advise_gate.sh` (`kyogre check --contracts` over all 37 entry points). Register any new entry point in the gate.
+- Your new suite passes, and so does the full gate: `nice -n 10 make test-defogger` (or `nice -n 10 make -f tools/defogger/build.mk test-defogger`). That target runs all 29 Defogger suites via `tools/run_suites.py --tier defogger`, including `tests/defogger/test_advise_gate.sh` (`sapphire check --contracts` over all 37 entry points). Register any new entry point in the gate.
 - If you touched `src/`, these also pass: `tests/test_selfhost.sh`, `tests/verify_oracle.sh`, `tests/test_privisa.sh`, `tests/test_std.sh`, `tests/test_obj.sh`, `tests/test_abi.sh`, `tests/test_simd.sh`, `tests/test_advise_callbacks.sh` and `tests/test_imports.sh` (or `make check`).
 - Before finishing, merge the integration branch into your branch, re-run the full gate, and resolve any integration breakage yourself.
-- Clean up: delete every artifact you created (binaries, logs, traces, `/tmp` directories, `./kyogre`) and make sure no processes you started are still running. Then remove your worktree with `git worktree remove ../kyogre-wt/<lane>`; keep the branch.
+- Clean up: delete every artifact you created (binaries, logs, traces, `/tmp` directories, `./sapphire`) and make sure no processes you started are still running. Then remove your worktree with `git worktree remove ../sapphire-wt/<lane>`; keep the branch.
 - Final report: branch, commits, what works (test summary), measured numbers, limitations, out-of-lane changes, and assembler bugs found or fixed.

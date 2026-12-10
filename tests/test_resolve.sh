@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# tests/test_resolve.sh — Verify std/ auto-resolution, kyogre.toml [packages],
+# tests/test_resolve.sh — Verify std/ auto-resolution, sapphire.toml [packages],
 # project-root fallback, .. escape rejection, and negative TOML diagnostics
-# across both self-hosted ./kyogre and C17 ./bootstrap/kyogre.
+# across both self-hosted ./sapphire and C17 ./bootstrap/sapphire.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
-SEED="$ROOT/bootstrap/kyogre"
+KY="$ROOT/sapphire"
+SEED="$ROOT/bootstrap/sapphire"
 
-TMP="$(mktemp -d /tmp/opencode/kyogre_resolve.XXXXXX)"
+TMP="$(mktemp -d /tmp/opencode/sapphire_resolve.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Automatic std/ resolution from outside repo (ZERO -I flags) ==="
@@ -31,9 +31,9 @@ EOF
 )
 echo "PASS: std/ auto-resolves from /tmp with zero -I flags (C17 == selfhost on aapcs64 + sysv_x64)"
 
-echo "=== 2. kyogre.toml upward discovery & [packages] resolution ==="
+echo "=== 2. sapphire.toml upward discovery & [packages] resolution ==="
 mkdir -p "$TMP/proj/vendor/mathlib" "$TMP/proj/src/sub"
-cat > "$TMP/proj/kyogre.toml" <<'EOF'
+cat > "$TMP/proj/sapphire.toml" <<'EOF'
 # Project manifest
 [packages]
 math = "vendor/mathlib"   # inline comment
@@ -54,9 +54,9 @@ EOF
     "$SEED" build --target aapcs64 app.asm -o "$TMP/proj_c17.bin"
     cmp "$TMP/proj_sh.bin" "$TMP/proj_c17.bin"
 )
-echo "PASS: upward kyogre.toml discovery + [packages] resolution matches C17 == selfhost"
+echo "PASS: upward sapphire.toml discovery + [packages] resolution matches C17 == selfhost"
 
-echo "=== 3. Project root fallback (from invocation CWD without kyogre.toml) ==="
+echo "=== 3. Project root fallback (from invocation CWD without sapphire.toml) ==="
 mkdir -p "$TMP/cwdproj/lib" "$TMP/cwdproj/apps"
 cat > "$TMP/cwdproj/lib/val.asm" <<'EOF'
 V = 0xCAFEBABE
@@ -91,19 +91,19 @@ EOF
 )
 echo "PASS: '..' traversal in std/ and [packages] rejected by both selfhost and C17"
 
-echo "=== 5. Negative kyogre.toml syntax & policy checks ==="
+echo "=== 5. Negative sapphire.toml syntax & policy checks ==="
 neg_toml() {
     local name="$1"
     local body="$2"
     local d="$TMP/neg_$name"
     mkdir -p "$d"
-    printf '%s\n' "$body" > "$d/kyogre.toml"
+    printf '%s\n' "$body" > "$d/sapphire.toml"
     printf 'nop\n' > "$d/ok.asm"
     if (cd "$d" && "$KY" build --target sysv_x64 ok.asm -o out.bin 2>/dev/null); then
-        echo "FAIL: selfhost accepted invalid kyogre.toml ($name)"; exit 1
+        echo "FAIL: selfhost accepted invalid sapphire.toml ($name)"; exit 1
     fi
     if (cd "$d" && "$SEED" build --target sysv_x64 ok.asm -o out.bin 2>/dev/null); then
-        echo "FAIL: C17 seed accepted invalid kyogre.toml ($name)"; exit 1
+        echo "FAIL: C17 seed accepted invalid sapphire.toml ($name)"; exit 1
     fi
 }
 
@@ -116,7 +116,7 @@ neg_toml "dup_section" $'[packages]\nfoo = "a"\n[packages]\nbar = "b"'
 neg_toml "unclosed_quote" $'[packages]\nfoo = "bar'
 neg_toml "trailing_garbage" $'[packages]\nfoo = "bar" baz'
 
-echo "PASS: All 8 negative kyogre.toml cases rejected identically by selfhost and C17!"
+echo "PASS: All 8 negative sapphire.toml cases rejected identically by selfhost and C17!"
 
 echo "=== 6. CLI I/O error handling (directory input, -o /dev/full) ==="
 mkdir -p "$TMP/io_dir"

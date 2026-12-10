@@ -1,4 +1,4 @@
-// Difftest kyogre overlay for src/sys.asm (canonical constants derived from src/kyogre.asm)
+// Difftest sapphire overlay for src/sys.asm (canonical constants derived from src/sapphire.asm)
 // Compact State layout (120 bytes; matches field offsets in difftest specs)
 ST_ARENA_CUR  = 0
 ST_ARENA_END  = 8

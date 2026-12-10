@@ -18,7 +18,7 @@ The following are observations from this checkout, not assumptions from the proj
 
 | Evidence inspected | Consequence |
 |---|---|
-| `src/kyogre.asm` builds natively for the host via `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) in the root `Makefile`. (Originally, before the portable toolchain migration, it was AArch64-only.) | The assembler's **implementation host ABI** (`HOST_ABI`) is independent of its output target (`--target`). On x86-64 hosts, `./kyogre` runs natively without QEMU. |
+| `src/sapphire.asm` builds natively for the host via `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) in the root `Makefile`. (Originally, before the portable toolchain migration, it was AArch64-only.) | The assembler's **implementation host ABI** (`HOST_ABI`) is independent of its output target (`--target`). On x86-64 hosts, `./sapphire` runs natively without QEMU. |
 | `src/x86_dis.asm` and `src/a64_dis.asm` are coupled to assembler-side state/output helpers. | Defogger uses standalone native structured decoder libraries in `tools/defogger/arch/{x86,a64,gpu}/` rather than coupling to assembler internals. |
 | `src/debug_info.asm` (`-g`/`--defogger`, `--remap-path`) emits post-layout, post-prune `.defogger` v1 sidecars (with hash-indexed string interning via `str_intern_ht`), read by `tools/defogger/provenance/sidecar.asm`. | Authoritative binary provenance (CPU + GPU shaders) without fragile listing text parsing. |
 | `src/core_emit.asm` limits displayed instruction-byte columns; listings can abbreviate long encodings. | A listing is a source-location hint, not an authoritative source of all instruction bytes. Read actual ELF/raw bytes and verify file identity. |
@@ -33,13 +33,13 @@ The following are observations from this checkout, not assumptions from the proj
 
 ### 0.1 Invariants and explicit meanings
 
-1. **Pure assembly product:** every shipped Defogger executable, stub, decoder compiler, script interpreter, codec, and optional QEMU plugin is Kyogre assembly. No libc, C startup, C/C++ runtime, dlopen-based host extension system, JIT language runtime, or third-party UI runtime. External QEMU/GDB/SSH programs can be test tools or remote peers; they are not embedded Defogger runtime components.
+1. **Pure assembly product:** every shipped Defogger executable, stub, decoder compiler, script interpreter, codec, and optional QEMU plugin is Sapphire assembly. No libc, C startup, C/C++ runtime, dlopen-based host extension system, JIT language runtime, or third-party UI runtime. External QEMU/GDB/SSH programs can be test tools or remote peers; they are not embedded Defogger runtime components.
 2. **Bare-metal capable:** `core/`, `trace/`, `decode/`, and `script/` do not issue OS calls. Platform modules provide memory, storage, time, transport, and input. A remote host can do heavyweight analysis for a tiny bare-metal target.
 3. **Deterministic analysis:** same canonical trace + description/provenance versions + command/script + options gives the same ordered results, independent of worker count. Avoid hash-order output and floating-point-dependent comparisons; use integer/rational time conversion.
 4. **Capture reality is not deterministic:** live timestamps, scheduling, external packets, and loss vary. Deterministic capture/replay is a separately negotiated mode, with an explicit supported execution envelope.
 5. **No silent mutation:** no target function evaluation, inferior-side helper injection, automatic register/memory writes, PM4 submission, counter reprogramming, page protection changes, or device resets. Execution control and break/watchpoint setup are declared inspection mechanisms with a recorded mutation ledger.
 6. **Unknown is a first-class value:** unobserved, unsupported, stale, lost, architecturally undefined, reconstructed, inferred, and measured data are distinct. No fabricated zero registers, fake retire events, or synthetic GPU wave histories presented as observed.
-7. **Universality is schema + backend coverage:** all Kyogre-supported targets get an identity, decoder/provenance path, and capability result. Physical stepping/replay is only offered where an implemented backend and hardware permission support it.
+7. **Universality is schema + backend coverage:** all Sapphire-supported targets get an identity, decoder/provenance path, and capability result. Physical stepping/replay is only offered where an implemented backend and hardware permission support it.
 
 ### 0.2 Inspection policies
 
@@ -449,11 +449,11 @@ Preferred order: static proof display → offline checking from already availabl
 
 An offline violation includes activation ID, offending register bits/stack offset, expected preservation, observed old/new values, evidence coverage, and source-machine instruction if known. No additional target overhead is incurred by post-processing a pre-existing trace; acquiring that trace still has a cost.
 
-## 6. Declarative hardware descriptions: descriptions are Kyogre data
+## 6. Declarative hardware descriptions: descriptions are Sapphire data
 
 ### 6.1 Recommendation
 
-Start with **KHD v1: ordinary Kyogre `.asm` files emitting typed, self-relative records**, with a shared `tools/defogger/desc/schema.asm` and an assembly validator/packer. No new parser in the assembler, no executable device scripts in the decoder, and no XML/YAML runtime dependency. Existing `struct`, `enum`, constants, assertions, imports, parameterized regions, and explicit data emission are sufficient.
+Start with **KHD v1: ordinary Sapphire `.asm` files emitting typed, self-relative records**, with a shared `tools/defogger/desc/schema.asm` and an assembly validator/packer. No new parser in the assembler, no executable device scripts in the decoder, and no XML/YAML runtime dependency. Existing `struct`, `enum`, constants, assertions, imports, parameterized regions, and explicit data emission are sufficient.
 
 Human-friendly `device/register/packet/encoding` sugar can be specified later as mechanical lowering to the same records, but is not required for bootstrap. Keep numeric constants reusable by existing emitter modules; do not create an inconsistent second `PM4_*` universe.
 
@@ -469,7 +469,7 @@ Human-friendly `device/register/packet/encoding` sugar can be specified later as
 
 Expressions are a bounded non-Turing-complete VM: constants, captured-field loads, bit extract, checked arithmetic, variant selection, bounded array lengths, and table references. No unbounded loops, host pointers, target reads, writes, or arbitrary calls. Packet recursion has explicit nesting and byte-count limits.
 
-### 6.3 Concrete ordinary-Kyogre syntax
+### 6.3 Concrete ordinary-Sapphire syntax
 
 The following is an illustrative **table layout using existing source syntax**, with schema-local record sizes. It is not a claim that Defogger modules already exist. Offsets in records are relative to `description`; fields deliberately use fixed integers rather than host pointers.
 
@@ -609,7 +609,7 @@ The synthetic MMIO example does not encourage reading unknown registers. An unkn
 
 ### 6.4 Compilation and lookup
 
-Build a raw descriptor with Kyogre; `defogger desc check/pack` (assembly implementation) validates:
+Build a raw descriptor with Sapphire; `defogger desc check/pack` (assembly implementation) validates:
 
 * Offsets/sizes/count arithmetic, strings, field overlap, enum widths, address units, bank/array bounds, and access-policy completeness.
 * Variant overlap/priority, ambiguous packet masks, deterministic automaton transitions, expression stack/step bounds, and nested-stream cycles.
@@ -626,7 +626,7 @@ Packer produces sorted register interval/radix tables, per-engine opcode dispatc
 * **CMSIS-SVD:** good embedded register/field/enumeration/address-unit model and explicit access side effects [S20].
 * **Kaitai Struct:** borrow dependent lengths, substreams, bitfields, validation, and expression ideas [S21]. Full YAML compiler/runtime or generated C++ classes are contrary to the implementation constraint.
 
-Offline importers can eventually translate well-defined subsets of XML/KSY into ordinary KHD assembly. They must report unsupported semantics, never silently flatten side-effect/variant information. An optional external conversion tool is an authoring aid, not a required shipped dependency; the canonical descriptions must build with Kyogre alone.
+Offline importers can eventually translate well-defined subsets of XML/KSY into ordinary KHD assembly. They must report unsupported semantics, never silently flatten side-effect/variant information. An optional external conversion tool is an authoring aid, not a required shipped dependency; the canonical descriptions must build with Sapphire alone.
 
 ## 7. Scripting and automation
 
@@ -645,7 +645,7 @@ Supported primitives: literals, strings, `dup/drop/swap`, `+ - & | ^ << >>`, `= 
 
 ### 7.2 Proposed syntax samples
 
-These are a proposed Defogger command language, not existing Kyogre directives. Braces contain postfix expressions; multiword commands are parsed by the command dispatcher.
+These are a proposed Defogger command language, not existing Sapphire directives. Braces contain postfix expressions; multiword commands are parsed by the command dispatcher.
 
 ```text
 # Live inspection: no inferior expression evaluation.
@@ -753,7 +753,7 @@ Benchmarks report p50/p95/p99, cold/warm states, trace/index sizes, visible lane
 
 ### 9.1 Proposed layout
 
-Choose **`tools/defogger/`**, consistent with `tools/kyogre_fuzz/`; output binary can remain root `defogger` without colliding with a source directory.
+Choose **`tools/defogger/`**, consistent with `tools/sapphire_fuzz/`; output binary can remain root `defogger` without colliding with a source directory.
 
 ```text
 tools/defogger/
@@ -808,7 +808,7 @@ Not every listed file needs to exist at M0; create modules at their delivery mil
 ### 9.2 Module rules
 
 * `api/` has definitions only; no runtime emissions.
-* Pure modules receive caller-owned arenas/buffers and return value+status or raw platform errors by documented convention. Every exported routine has Kyogre contracts and a maximum scratch/stack bound.
+* Pure modules receive caller-owned arenas/buffers and return value+status or raw platform errors by documented convention. Every exported routine has Sapphire contracts and a maximum scratch/stack bound.
 * Host architecture code is selected with `if_arch` and existing ABI import conventions. Target ISA decoding is **data selection**, not `if_arch`: an x86-64 host must decode AArch64 and GPUs in the same process.
 * Front ends depend on command/view APIs, never ptrace/device internals. Capture does not call UI. Replay never owns a live-device handle by accident.
 * Schemas/IDs are centrally reviewed; descriptions and per-ISA tables are independently implementable. Avoid editing a monolithic `main.asm` for every field/table addition.
@@ -816,17 +816,17 @@ Not every listed file needs to exist at M0; create modules at their delivery mil
 
 ### 9.3 Makefile integration
 
-The root `Makefile` includes `tools/defogger/build.mk` directly (`DEFOGGER_BIN ?= defogger`, `KYOGRE ?= ./kyogre`):
+The root `Makefile` includes `tools/defogger/build.mk` directly (`DEFOGGER_BIN ?= defogger`, `SAPPHIRE ?= ./sapphire`):
 
 ```sh
 make defogger           # Build freestanding x86-64 defogger binary (tools/defogger/main.asm)
-make advise-defogger    # Run kyogre check --target sysv_x64 --contracts on tools/defogger/main.asm
+make advise-defogger    # Run sapphire check --target sysv_x64 --contracts on tools/defogger/main.asm
 make test-defogger      # Run all 29 Defogger suites via tools/run_suites.py --tier defogger (incl. 37-entry check gate)
 make clean-defogger     # Remove defogger binary and build/defogger/defogger.d
 make check-full         # Full repo pre-push gate including advise-defogger and all 29 Defogger suites
 ```
 
-`tools/defogger/build.mk` assembles `tools/defogger/main.asm` with `kyogre build --target sysv_x64 --deps build/defogger/defogger.d -o defogger` using the native self-hosted `./kyogre` (built for `HOST_ABI` by `make kyogre`). Standalone subsystem drivers, stub images, and the QEMU TCG plugin (`--emit obj`) are built and contract-checked by `tests/defogger/test_advise_gate.sh` and their respective `tests/defogger/test_*.sh` suites. The unified `defogger` CLI accepts `-h`/`--help`, `-g`/`--defogger <FILE>`, `-d`/`--source-dir <DIR>`, `-m`/`--map <FILE>`, `-l`/`--list <FILE>`, `-x`/`--script <FILE>`, and `-e`/`--command <CMD>`.
+`tools/defogger/build.mk` assembles `tools/defogger/main.asm` with `sapphire build --target sysv_x64 --deps build/defogger/defogger.d -o defogger` using the native self-hosted `./sapphire` (built for `HOST_ABI` by `make sapphire`). Standalone subsystem drivers, stub images, and the QEMU TCG plugin (`--emit obj`) are built and contract-checked by `tests/defogger/test_advise_gate.sh` and their respective `tests/defogger/test_*.sh` suites. The unified `defogger` CLI accepts `-h`/`--help`, `-g`/`--defogger <FILE>`, `-d`/`--source-dir <DIR>`, `-m`/`--map <FILE>`, `-l`/`--list <FILE>`, `-x`/`--script <FILE>`, and `-e`/`--command <CMD>`.
 
 All shipped executables use direct W^X ELF64 emission (`std/abi/elf64.asm`) with no `PT_INTERP`, no `DT_NEEDED`, and no libc/CRT dependency. Tests write scratch files under `build/defogger/` with EXIT cleanup.
 
@@ -834,7 +834,7 @@ All shipped executables use direct W^X ELF64 emission (`std/abi/elf64.asm`) with
 
 **Unit/golden:** endian/varint/CRC framing, partial frames, escaping/COBS, register aliases, address epochs, loss semantics, unknown values, decoder truncation, packet lengths/indirect cycles, KHD verification, predicates, deterministic sorting, contract stack/clobber checks, alignment normalization. Compare canonical event dumps/state hashes, not unstable wall-clock timestamps.
 
-**Native x86-64 M0 integration:** a Kyogre-built freestanding ELF with named loop/call/store and deterministic exit; launch, stop, breakpoint twice, step original instruction, inspect GP/SIMD as supported, read RAM across a page boundary, verify source location, clear/detach, compare expected bytes/state/output. Test NX/read-only mappings, inaccessible pages, bad PID, attach denied, SIGTRAP vs application signals, code change at breakpoint, and cleanup. No privilege escalation. Do not attach to unrelated running processes.
+**Native x86-64 M0 integration:** a Sapphire-built freestanding ELF with named loop/call/store and deterministic exit; launch, stop, breakpoint twice, step original instruction, inspect GP/SIMD as supported, read RAM across a page boundary, verify source location, clear/detach, compare expected bytes/state/output. Test NX/read-only mappings, inaccessible pages, bad PID, attach denied, SIGTRAP vs application signals, code change at breakpoint, and cleanup. No privilege escalation. Do not attach to unrelated running processes.
 
 **Protocol:** replay recorded RSP/KDP conversations using an assembly mock peer; split every frame at every boundary; unsupported-feature/error replies; malformed/recursive XML; duplicate/stale control requests; stop arriving during a large trace transfer; reconnect with new session generation; UART ring overrun. Optional real GDB/QEMU compatibility tests are external-tool integration, not required runtime dependencies.
 
@@ -850,11 +850,11 @@ All shipped executables use direct W^X ELF64 emission (`std/abi/elf64.asm`) with
 
 ## 10. Phased roadmap and independent implementation lanes
 
-**Sizing convention:** rough new/ported maintained Kyogre assembly KLOC, excluding fixture data/generated tables, plus elapsed time for one experienced full-time implementer including tests. These are planning ranges, not commitments. Shared schemas/tests and integration add overhead; full universal native OS/device replay remains a long-term program.
+**Sizing convention:** rough new/ported maintained Sapphire assembly KLOC, excluding fixture data/generated tables, plus elapsed time for one experienced full-time implementer including tests. These are planning ranges, not commitments. Shared schemas/tests and integration add overhead; full universal native OS/device replay remains a long-term program.
 
 | Milestone | Usable increment / deliverables | Acceptance tests | Dependencies | Rough size |
 |---|---|---|---|---|
-| **M0 — native vertical slice** | Native x86-64 freestanding headless CLI; launch + single-thread attach; stop/continue; explicit SW/HW execution breakpoint; `si`; GP regs; bounded RAM reads; map/load-bias handling; listing-backed source provenance; baseline native x86 decode/verified listing display with safe unknown-byte fallback; effect ledger; `caps`. | Own Kyogre ELF loop/store/call fixture: break→regs→step→memory→source; breakpoint restoration/PC semantics; application SIGTRAP; page-boundary reads; attach denial; detach state/bytes; no interpreter/shared-library runtime; no GPU/display. | Usable assembler execution path and assembly ELF fixture; **no** trace DB or GUI prerequisite. | 5–9 KLOC; 4–7 weeks. |
+| **M0 — native vertical slice** | Native x86-64 freestanding headless CLI; launch + single-thread attach; stop/continue; explicit SW/HW execution breakpoint; `si`; GP regs; bounded RAM reads; map/load-bias handling; listing-backed source provenance; baseline native x86 decode/verified listing display with safe unknown-byte fallback; effect ledger; `caps`. | Own Sapphire ELF loop/store/call fixture: break→regs→step→memory→source; breakpoint restoration/PC semantics; application SIGTRAP; page-boundary reads; attach denial; detach state/bytes; no interpreter/shared-library runtime; no GPU/display. | Usable assembler execution path and assembly ELF fixture; **no** trace DB or GUI prerequisite. | 5–9 KLOC; 4–7 weeks. |
 | **M1 — reliable control + remote** | Task/exec/signal state machine; xstate/SIMD; data watchpoints; first TUI; RSP client + bounded target XML; QEMU x86/A64 and x86 16/32 modes as decoded targets; versioned `.defogger` export/import; register/ABI descriptors. | Multi-thread stop coherence, clone/exec/lifecycle, overlapping BP/watch limits, signals, RSP transcripts + real headless QEMU, source GC/relaxation/template cases, known xstate vectors. | M0 target/API contracts. `.defogger` exporter can start independently once schema agreed. | 8–14 KLOC; 6–10 weeks. |
 | **M2 — scalable history** | KTR append/read/recovery; column batches + raw/RLE/delta codec; metadata/loss; rebuildable KIDX; PC/source/address postings; LOD timeline; offline `seek/find/lastwrite`; packet raw attachment; import/export minimal Perfetto. | Crash-tail recovery at every chunk boundary, malformed files, exact canonical round trip, missing evidence queries, long-interval LOD, worker-count determinism; opt-in 1e9-event warm navigation benchmark. | M0 API/state IDs; capture adapters can remain mocks. M1 helps real captures but is not a trace-format dependency. | 10–18 KLOC; 8–12 weeks. |
 | **M3 — trustworthy reverse reference** | Fixed-private-RAM single-step audit recorder; register/page images/deltas; exact offline reverse for declared coverage; assembly QEMU observation plugin; controlled single-core QEMU record/replay controller and snapshot seeks. | Reverse to each known store and first fault; registers/pages agree with forward oracle; attempted≠retired; missing memory delta rejects exactness; QEMU replay hashes match and output is isolated. | M2 trace/snapshot core; M1 RSP; pinned external QEMU. Plugin and audit recorder can be independent lanes. | 7–12 KLOC; 6–10 weeks. |
@@ -881,7 +881,7 @@ Freeze small schema documents and `api/` records first. Assign ownership boundar
 | G: analysis | `contract/`, `script/`, `diff/` with distinct sub-owners | Snapshot/query/provenance APIs; golden fixtures, not ptrace internals |
 | H: front ends | `ui/tui*`, later `ui/wayland*` and widgets | View model + asynchronous query API; mock models from day one |
 
-Avoid simultaneous edits to root `Makefile`, `src/kyogre.asm`, enum/ID registries, and common KDP/KTR schema files. Use `tools/defogger/build.mk`, separate composition regions, reserved versioned extension namespaces, and a single integration owner for shared hooks. Parallelism is not permission to evolve incompatible trace/provenance schemas independently.
+Avoid simultaneous edits to root `Makefile`, `src/sapphire.asm`, enum/ID registries, and common KDP/KTR schema files. Use `tools/defogger/build.mk`, separate composition regions, reserved versioned extension namespaces, and a single integration owner for shared hooks. Parallelism is not permission to evolve incompatible trace/provenance schemas independently.
 
 ### 10.2 Milestone exit rules
 
@@ -944,4 +944,4 @@ Public sources consulted on 2026-11-30. These references support the architectur
 
 ## Final recommendation
 
-Approve M0 with a narrow, measurable contract: **a native x86-64, no-libc debugger that correctly controls one owned Kyogre-built Linux ELF and explains its instructions with trustworthy source provenance**. Freeze event/position/address/capability semantics before parallel implementation. Develop trace indexing, remote stubs, descriptions, and front ends as independent consumers of those semantics. Make exactness, uncertainty, observer effects, and backend limits visible from the first command; that is the foundation that makes later “universal” debugging credible.
+Approve M0 with a narrow, measurable contract: **a native x86-64, no-libc debugger that correctly controls one owned Sapphire-built Linux ELF and explains its instructions with trustworthy source provenance**. Freeze event/position/address/capability semantics before parallel implementation. Develop trace indexing, remote stubs, descriptions, and front ends as independent consumers of those semantics. Make exactness, uncertainty, observer effects, and backend limits visible from the first command; that is the foundation that makes later “universal” debugging credible.

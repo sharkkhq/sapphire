@@ -3,7 +3,7 @@
 // Full BLAKE3 specification: arbitrary streaming input sizes (0..2^64 bytes via 54-entry CV stack),
 // Merkle-tree parent merging, and arbitrary-length XOF output.
 // Supports both x86-64 (--target sysv_x64) and AArch64 (--target aapcs64 / darwin_a64).
-// All routines are contract-verified by kyogre check --contracts.
+// All routines are contract-verified by sapphire check --contracts.
 
 module_version 1, 0, 0
 

@@ -1,4 +1,4 @@
-# Kyogre Freestanding SIMD Specification (`std/simd/`)
+# Sapphire Freestanding SIMD Specification (`std/simd/`)
 
 This document defines the **observable behavior, memory safety, ABI contracts, CPU feature model, and numerical semantics** for `std/simd/` independently of any architecture-specific implementation.
 
@@ -8,9 +8,9 @@ This document defines the **observable behavior, memory safety, ABI contracts, C
 | :--- | :--- | :--- |
 | **Specification** (`std/simd/SPEC.md`) | Observable behavior, bounds, overlap, ABI, and IEEE-754 numerical guarantees | Guard-page tests, randomized differential tests, ABI register-preservation tests, numerical edge-case tests |
 | **Implementation** (`std/simd/*.asm`) | Architecture-specific instruction sequences (`aarch64` ASIMD; `x86-64` SSE2 / AVX2 / FMA3) | Assembler/disassembler oracle tests, native execution on each target architecture |
-| **Advisor** (`kyogre advise --contracts`) | Machine-state, stack-depth, register-clobber, and declared region CPU-feature verification | Contract proofs + mutation tests verifying dropped clobbers and feature mismatches fail |
+| **Advisor** (`sapphire advise --contracts`) | Machine-state, stack-depth, register-clobber, and declared region CPU-feature verification | Contract proofs + mutation tests verifying dropped clobbers and feature mismatches fail |
 
-> **Verification Boundary**: A `[PROVEN]` register/stack contract from `kyogre advise` verifies machine-state hygiene only. It does **not** establish algorithmic or numerical correctness, which is verified independently against this specification.
+> **Verification Boundary**: A `[PROVEN]` register/stack contract from `sapphire advise` verifies machine-state hygiene only. It does **not** establish algorithmic or numerical correctness, which is verified independently against this specification.
 
 ---
 
@@ -44,7 +44,7 @@ CPU feature requirements are declared explicitly on `region` blocks via `require
   - Fused AVX2+FMA3 floating-point routines (`region text_avx2_fma, requires=avx2+fma3`) explicitly require `avx2+fma3`.
 - **Detection vs Dispatch**: `std/simd/cpu.asm` probes and reports capability bitmasks only. It **never** selects or dispatches an implementation automatically.
 - **Static Feature-Hygiene Checking (`cpu-feature-mismatch`)**:
-  - `kyogre advise` verifies both direct instructions AND transitive direct calls/branches (`call`/`jmp`/`j*`, `bl`/`b`/`cbz`/`tbz`) from any `requires=`-annotated region into another region whose declared or transitively used instructions exceed the caller's declared `requires=` mask.
+  - `sapphire advise` verifies both direct instructions AND transitive direct calls/branches (`call`/`jmp`/`j*`, `bl`/`b`/`cbz`/`tbz`) from any `requires=`-annotated region into another region whose declared or transitively used instructions exceed the caller's declared `requires=` mask.
   - **Verification boundary**: Indirect calls (function pointers, jump tables), `extern` symbols, and deliberate runtime-guarded dispatch sites (placed in unannotated dispatch regions or explicitly annotated with `// advise:ignore cpu-feature-mismatch`) require separate caller-side runtime verification.
 
 ### `std/simd/cpu.asm` Specification
@@ -70,7 +70,7 @@ Every routine in `std/simd/mem.asm` **MUST NOT** read or write any byte outside 
 - **`find_byte(ptr, len, byte_val) -> (index, ok)`**: Returns `(first_index, 1)` for the smallest `0 <= i < len` with `ptr[i] == (byte_val & 0xFF)`, or `(0, 0)` if absent (including `len == 0`).
   - **C ABI Aggregate Return**: Returns `(index, ok)` in `(x0, x1)` on AAPCS64 and `(rax, rdx)` on System V AMD64, corresponding directly to C:
     ```c
-    typedef struct { uint64_t index; uint64_t ok; } KyogreFindResult;
+    typedef struct { uint64_t index; uint64_t ok; } SapphireFindResult;
     ```
     per AAPCS64 §6.8.2 and System V AMD64 ABI §3.2.3 (16-byte integer aggregate returned in two 64-bit integer registers).
 - **`count_byte(ptr, len, byte_val) -> u64`**: Returns exact count of bytes in `[ptr, ptr + len)` equal to `byte_val & 0xFF` without 8-bit lane overflow for arbitrary `len`.
@@ -88,7 +88,7 @@ Every routine in `std/simd/mem.asm` **MUST NOT** read or write any byte outside 
 - Reductions (`dot`, `dot_fma`, `sum`, `min`, `max`, `l2_norm`): Perform zero memory accesses and return `+0.0`.
 
 ### Fused vs Non-Fused Arithmetic
-Fused multiply-add computes `round(a * b + c)` with a **single** rounding, whereas non-fused computes `round(round(a * b) + c)` with **two** roundings. These produce distinct bit results near rounding boundaries and cancellation points. Kyogre keeps them strictly separate:
+Fused multiply-add computes `round(a * b + c)` with a **single** rounding, whereas non-fused computes `round(round(a * b) + c)` with **two** roundings. These produce distinct bit results near rounding boundaries and cancellation points. Sapphire keeps them strictly separate:
 - **Non-fused (`axpy`, `dot`, `axpy_avx2`, `dot_avx2`)**: Always performs separate multiply followed by add (two roundings). Available on AArch64 ASIMD, x86-64 SSE2, and x86-64 AVX2 (without FMA3).
 - **Fused (`axpy_fma`, `dot_fma`)**: Always performs single-rounding FMA (`fmla`/`fmadd` on AArch64 `requires=asimd`; `vfmadd231*` on x86-64 `requires=avx2+fma3`).
 

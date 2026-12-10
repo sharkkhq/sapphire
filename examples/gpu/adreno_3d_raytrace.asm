@@ -1,7 +1,7 @@
 // examples/gpu/adreno_3d_raytrace.asm — Phase 3 Live Silicon Proof: First-Class `f32` + Structured CF 3D Raytracer
 // ZERO libc, ZERO libdxcore.so, ZERO Mesa, ZERO Vulkan, ZERO D3D12, ZERO LLVM, ZERO runtime shader compiler!
-// 100% pure selfhosted Kyogre AArch64 assembly:
-//   1. Declares a portable 3D raytracing compute shader directly in Kyogre (`shader compute raytrace_3d`)
+// 100% pure selfhosted Sapphire AArch64 assembly:
+//   1. Declares a portable 3D raytracing compute shader directly in Sapphire (`shader compute raytrace_3d`)
 //      using Stage 2 IEEE-754 `f32` ALU (`fadd/fsub/fmul/fma/fmin/fmax/fneg/ffloor`), SFU (`frcp/frsq/fsqrt`),
 //      conversions (`u32_to_f32/f32_to_u32/f32_to_s32`), `v0..v31` registers, and nested divergent `if/else/while`
 //   2. Lowers it AT ASSEMBLY TIME via `k_rt: emit raytrace_3d as adreno_a7xx` (with `k_rt.FULLREGS == 10`
@@ -11,8 +11,8 @@
 //   5. Verifies all 65,536 GPU pixels + 6 geometric scene landmarks (sky, sphere highlight, diffuse, shadow,
 //      lit ivory & charcoal checkerboard) and optionally writes a 196,623-byte P6 PPM via `--out <path.ppm>`
 //
-// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
-//   ./kyogre build --target aarch64 examples/gpu/adreno_3d_raytrace.asm -o adreno_3d_raytrace
+// Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
+//   ./sapphire build --target aarch64 examples/gpu/adreno_3d_raytrace.asm -o adreno_3d_raytrace
 //   chmod +x adreno_3d_raytrace && ./adreno_3d_raytrace [--out /tmp/adreno_3d.ppm]
 
 bits 64
@@ -1163,7 +1163,7 @@ assert k_rt.BRANCHSTACK == 8
 // ============================================================================
 // Read-Only Strings
 // ============================================================================
-s_banner:     cstr "=== Kyogre Phase 3: First-Class f32 + CF 3D Raytracer -> Live Adreno X1-85 ===\n"
+s_banner:     cstr "=== Sapphire Phase 3: First-Class f32 + CF 3D Raytracer -> Live Adreno X1-85 ===\n"
 s_flag_out:   cstr "--out"
 s_dev_dxg:    cstr "/dev/dxg"
 s_0x:         cstr "0x"

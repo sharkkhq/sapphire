@@ -1,12 +1,12 @@
-// src/os_groudon.asm — Groudon Capability-Handle OS Seam & Compiler Runtime (`kyogre.gex`)
+// src/os_groudon.asm — Groudon Capability-Handle OS Seam & Compiler Runtime (`sapphire.exe`)
 // Portable across sysv_x64 and aapcs64. Zero POSIX paths, zero `/proc/self/exe`, zero ambient traversal.
-// Included as both `sys` and `kyogre` by `src/kyogre_gex.asm`; all OS calls route through GroudonSandboxCaps.
+// Included as both `sys` and `sapphire` by `src/sapphire_exe.asm`; all OS calls route through GroudonSandboxCaps.
 
 // ---- Groudon Capability Descriptor (passed in abi.arg0 to `_start`) ----
 struct GroudonSandboxCaps, layout=c
 	vm_space:    u64            // +0   VM address-space capability handle
 	std_dir_cap: u64            // +8   Read-only directory capability for `std/`
-	src_dir_cap: u64            // +16  Read-only directory capability for input sources & `kyogre.toml`
+	src_dir_cap: u64            // +16  Read-only directory capability for input sources & `sapphire.toml`
 	out_dir_cap: u64            // +24  Write/create directory capability for compiler outputs
 	stdout_cap:  u64            // +32  Stream capability handle for standard output (fd 1)
 	stderr_cap:  u64            // +40  Stream capability handle for standard error (fd 2)
@@ -30,9 +30,9 @@ GROUDON_OPEN_READ      = 1      // Read-only relative open within dir_cap
 GROUDON_OPEN_WRCREAT   = 2      // Create/truncate relative open within out_dir_cap
 
 // ---- Toolchain Version Constants (matches root version.toml) ----
-KYOGRE_VER_MAJOR = 0
-KYOGRE_VER_MINOR = 1
-KYOGRE_VER_PATCH = 0
+SAPPHIRE_VER_MAJOR = 0
+SAPPHIRE_VER_MINOR = 1
+SAPPHIRE_VER_PATCH = 0
 STDLIB_VER_MAJOR = 1
 STDLIB_VER_MINOR = 0
 STDLIB_VER_PATCH = 0
@@ -61,7 +61,7 @@ GPU_APPLE_MSL   = 6
 
 FMT_RAW       = 0
 FMT_ELF64_OBJ = 1
-FMT_GEX       = 2
+FMT_EXE       = 2
 
 // ---- Relocation Operators (for --format elf64-obj) ----
 RELOC_OP_NONE       = 0
@@ -267,7 +267,7 @@ struct State
 	pkg_paths:       u64
 	pkg_len:         u64
 	expand_out:      u64
-	gex_ctx:         u64
+	exe_ctx:         u64
 	al_clobs:        u64
 	al_clob_len:     u64
 	slab_head:       u64
@@ -280,8 +280,8 @@ struct State
 	incbins:         u64
 	incbin_len:      u64
 	incbin_cap:      u64
-	gex_is_lib:      u64
-	gex_lib_id:      u64
+	exe_is_lib:      u64
+	exe_lib_id:      u64
 	lib_imps:        u64
 	lib_imp_len:     u64
 	lib_imp_cap:     u64
@@ -434,7 +434,7 @@ ST_PKG_NAMES       = State.pkg_names
 ST_PKG_PATHS       = State.pkg_paths
 ST_PKG_LEN         = State.pkg_len
 ST_EXPAND_OUT      = State.expand_out
-ST_GEX_CTX         = State.gex_ctx
+ST_EXE_CTX         = State.exe_ctx
 ST_AL_CLOBS        = State.al_clobs
 ST_AL_CLOB_LEN     = State.al_clob_len
 ST_SLAB_HEAD       = State.slab_head
@@ -447,8 +447,8 @@ ST_EMBED_SRC       = State.embed_src
 ST_INCBINS         = State.incbins
 ST_INCBIN_LEN      = State.incbin_len
 ST_INCBIN_CAP      = State.incbin_cap
-ST_GEX_IS_LIB      = State.gex_is_lib
-ST_GEX_LIB_ID      = State.gex_lib_id
+ST_EXE_IS_LIB      = State.exe_is_lib
+ST_EXE_LIB_ID      = State.exe_lib_id
 ST_LIB_IMPS        = State.lib_imps
 ST_LIB_IMP_LEN     = State.lib_imp_len
 ST_LIB_IMP_CAP     = State.lib_imp_cap
@@ -1104,7 +1104,7 @@ host_main:
 			end
 			invoke toml.discover_std
 
-			// Multi-target matrix verification for `kyogre check --target t1,t2,...`
+			// Multi-target matrix verification for `sapphire check --target t1,t2,...`
 			if verb == cli.VERB_CHECK then
 				t0 = mem64[stack + frame.cfg]
 				t1 = mem64[t0 + cli.CFG_NTARGETS]
@@ -1251,8 +1251,8 @@ host_main:
 				t0 = mem64[state + ST_OUT_FMT]
 				if t0 == FMT_ELF64_OBJ then
 					addr.near @out_path, str_default_obj
-				elseif t0 == FMT_GEX then
-					addr.near @out_path, str_default_gex
+				elseif t0 == FMT_EXE then
+					addr.near @out_path, str_default_exe
 				else
 					addr.near @out_path, str_default_out
 				end
@@ -1329,15 +1329,15 @@ host_main:
 			mem64[state + ST_OUT_LEN] = t0
 			a0 = mem64[stack + frame.dis_buf]
 			a1 = mem64[stack + frame.dis_len]
-			// Auto-detect GEX1 magic (0x31584547 = "GEX1")
+			// Auto-detect EXE1 magic (0x31455845 = "EXE1")
 			if a1 >=u 4 then
 				t0:32 = mem32[a0]
-				movi @t1:32, 0x31584547
+				movi @t1:32, 0x31455845
 				if t0:32 == t1:32 then
-					invoke gex_emit.disassemble
+					invoke exe_emit.disassemble
 					if r0 == 0 then
 						a0 = 2
-						addr.near @a1, msg_bad_gex
+						addr.near @a1, msg_bad_exe
 						invoke sys.write_cstr
 						a0 = 1
 						invoke sys.exit
@@ -1771,8 +1771,8 @@ gpu_canon_tbl:
 	qword str_gpu_a7xx - gpu_canon_tbl, str_gpu_rdna2 - gpu_canon_tbl, str_gpu_rdna3 - gpu_canon_tbl, str_gpu_spv - gpu_canon_tbl, str_gpu_ir - gpu_canon_tbl, str_gpu_msl - gpu_canon_tbl
 str_default_out: byte "a.bin", 0
 str_default_obj: byte "a.o", 0
-str_default_gex: byte "a.gex", 0
-msg_bad_gex:     byte "error: malformed GEX1 executable image\n", 0
+str_default_exe: byte "a.exe", 0
+msg_bad_exe:     byte "error: malformed EXE1 executable image\n", 0
 str_x86:         byte "x86", 0
 str_x86_64:      byte "x86_64", 0
 str_x86d64:      byte "x86-64", 0
@@ -2174,7 +2174,7 @@ _resolve_cap_path:
 			res_rel = 0
 			ret
 		end
-		addr @caps, kyogre_gex.g_groudon_caps
+		addr @caps, sapphire_exe.g_groudon_caps
 		caps = mem64[caps]
 		if caps == 0 then
 			res_cap = 0
@@ -2285,7 +2285,7 @@ mmap_anon:
 				movi @t0, ~0x3fff
 				s_sz &= t0
 			end
-			addr @t0, kyogre_gex.g_groudon_caps
+			addr @t0, sapphire_exe.g_groudon_caps
 			t0 = mem64[t0]
 			if t0 == 0 then
 				goto .oom
@@ -2336,7 +2336,7 @@ munmap_anon:
 					s_sz += t0
 					movi @t0, ~0x3fff
 					s_sz &= t0
-					addr @t0, kyogre_gex.g_groudon_caps
+					addr @t0, sapphire_exe.g_groudon_caps
 					t0 = mem64[t0]
 					if t0 ~= 0 then
 						a0 = mem64[t0 + GroudonSandboxCaps.vm_space]
@@ -2364,7 +2364,7 @@ write_fd:
 			buf = a1
 			rem = a2
 			if a0 == 1 then
-				addr @t1, kyogre_gex.g_groudon_caps
+				addr @t1, sapphire_exe.g_groudon_caps
 				t1 = mem64[t1]
 				if t1 == 0 then
 					nw = -1
@@ -2372,7 +2372,7 @@ write_fd:
 				end
 				cap = mem64[t1 + GroudonSandboxCaps.stdout_cap]
 			elseif a0 == 2 then
-				addr @t1, kyogre_gex.g_groudon_caps
+				addr @t1, sapphire_exe.g_groudon_caps
 				t1 = mem64[t1]
 				if t1 == 0 then
 					nw = -1
@@ -2724,7 +2724,7 @@ align 4
 out_overflow_fatal:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		addr @a0, kyogre_gex.g_groudon_caps
+		addr @a0, sapphire_exe.g_groudon_caps
 		a0 = mem64[a0]
 		if a0 ~= 0 then
 			a0 = mem64[a0 + GroudonSandboxCaps.stderr_cap]
@@ -2751,13 +2751,13 @@ alloc:
 		if sz == 0 then
 			sz = 8
 		end
-		cur = mem64[state + kyogre.ST_ARENA_CUR]
+		cur = mem64[state + sapphire.ST_ARENA_CUR]
 		next = cur
 		next += sz
-		endp = mem64[state + kyogre.ST_ARENA_END]
+		endp = mem64[state + sapphire.ST_ARENA_END]
 		if next >=u cur then
 			if next <=u endp then
-				mem64[state + kyogre.ST_ARENA_CUR] = next
+				mem64[state + sapphire.ST_ARENA_CUR] = next
 				res = cur
 				ret
 			end
@@ -2784,8 +2784,8 @@ alloc:
 				sz = 2
 				invoke exit
 			end
-			movi @s_slab, kyogre.ARENA_SLAB_MIN
-			t0 = kyogre.SLAB_HDR_SIZE
+			movi @s_slab, sapphire.ARENA_SLAB_MIN
+			t0 = sapphire.SLAB_HDR_SIZE
 			t0 += s_sz
 			if t0 <u s_sz then
 				sz = 2
@@ -2812,24 +2812,24 @@ alloc:
 			sz := s_slab
 			invoke mmap_anon
 			// Link 24-byte slab header (next_slab, slab_size, _pad) into ST_SLAB_HEAD
-			t0 = mem64[state + kyogre.ST_SLAB_HEAD]
+			t0 = mem64[state + sapphire.ST_SLAB_HEAD]
 			mem64[res] = t0
 			mem64[res + 8] = s_slab
-			mem64[state + kyogre.ST_SLAB_HEAD] = res
+			mem64[state + sapphire.ST_SLAB_HEAD] = res
 			// Return slab + SLAB_HDR_SIZE; only replace active bump slab if new tail is larger than old remaining space
 			endp := res
 			endp += s_slab
-			res += kyogre.SLAB_HDR_SIZE
+			res += sapphire.SLAB_HDR_SIZE
 			cur := res
 			cur += s_sz
 			t0 = endp
 			t0 -= cur
-			t1 = mem64[state + kyogre.ST_ARENA_END]
-			sz = mem64[state + kyogre.ST_ARENA_CUR]
+			t1 = mem64[state + sapphire.ST_ARENA_END]
+			sz = mem64[state + sapphire.ST_ARENA_CUR]
 			t1 -= sz
 			if t0 >u t1 then
-				mem64[state + kyogre.ST_ARENA_CUR] = cur
-				mem64[state + kyogre.ST_ARENA_END] = endp
+				mem64[state + sapphire.ST_ARENA_CUR] = cur
+				mem64[state + sapphire.ST_ARENA_END] = endp
 			end
 			if_arch x86
 				pop r11
@@ -2948,8 +2948,8 @@ dep_record:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			invoke path_normalize
 			norm = res
-			list = mem64[state + kyogre.ST_DEP_LIST]
-			len = mem64[state + kyogre.ST_DEP_LEN]
+			list = mem64[state + sapphire.ST_DEP_LIST]
+			len = mem64[state + sapphire.ST_DEP_LEN]
 			i = 0
 			while i <s len do
 				a0 = norm
@@ -2961,7 +2961,7 @@ dep_record:
 				i += 1
 			end
 			if i >=s len then
-				cap = mem64[state + kyogre.ST_DEP_CAP]
+				cap = mem64[state + sapphire.ST_DEP_CAP]
 				if len >=s cap then
 					if cap == 0 then
 						cap = 256
@@ -2979,12 +2979,12 @@ dep_record:
 						idx += 1
 					end
 					list = new_list
-					mem64[state + kyogre.ST_DEP_LIST] = list
-					mem64[state + kyogre.ST_DEP_CAP] = cap
+					mem64[state + sapphire.ST_DEP_LIST] = list
+					mem64[state + sapphire.ST_DEP_CAP] = cap
 				end
 				mem64[list + len * 8] = norm
 				len += 1
-				mem64[state + kyogre.ST_DEP_LEN] = len
+				mem64[state + sapphire.ST_DEP_LEN] = len
 			end
 		end
 		ret
@@ -3082,12 +3082,12 @@ out_ensure:
 			end
 
 			s_need := a0
-			s_obuf = mem64[state + kyogre.ST_OUT_BUF]
-			s_ocap = mem64[state + kyogre.ST_OUT_CAP]
-			s_olen = mem64[state + kyogre.ST_OUT_LEN]
+			s_obuf = mem64[state + sapphire.ST_OUT_BUF]
+			s_ocap = mem64[state + sapphire.ST_OUT_CAP]
+			s_olen = mem64[state + sapphire.ST_OUT_LEN]
 			if s_need >u s_ocap then
 				s_ncap = s_ocap
-				movi @t0, kyogre.OUT_INIT_CAP
+				movi @t0, sapphire.OUT_INIT_CAP
 				if s_ncap <u t0 then
 					s_ncap = t0
 				end
@@ -3118,19 +3118,19 @@ out_ensure:
 					a2 += 1
 					a3 -= 1
 				end
-				t1 = mem64[state + kyogre.ST_OUT_MMAP]
+				t1 = mem64[state + sapphire.ST_OUT_MMAP]
 				if t1 ~= 0 then
 					if t1 == s_obuf then
 						a0 = s_obuf
 						a1 = s_ocap
 						invoke munmap_anon
-						mem64[state + kyogre.ST_OUT_MMAP] = s_olen
+						mem64[state + sapphire.ST_OUT_MMAP] = s_olen
 					end
 				else
-					mem64[state + kyogre.ST_OUT_MMAP] = s_olen
+					mem64[state + sapphire.ST_OUT_MMAP] = s_olen
 				end
-				mem64[state + kyogre.ST_OUT_BUF] = s_olen
-				mem64[state + kyogre.ST_OUT_CAP] = s_ncap
+				mem64[state + sapphire.ST_OUT_BUF] = s_olen
+				mem64[state + sapphire.ST_OUT_CAP] = s_ncap
 			end
 
 			if_arch x86
@@ -3161,9 +3161,9 @@ align 4
 out_push_byte:
 	do
 		let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3
-		buf = mem64[state + kyogre.ST_OUT_BUF]
-		len = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		buf = mem64[state + sapphire.ST_OUT_BUF]
+		len = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		if len >=u cap then
 			frame save abi.lr, locals(sv_val: u64), align 16
 				mem64[stack + frame.sv_val] = val
@@ -3172,11 +3172,11 @@ out_push_byte:
 				invoke out_ensure
 				val = mem64[stack + frame.sv_val]
 			end
-			buf = mem64[state + kyogre.ST_OUT_BUF]
+			buf = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		mem8[buf + len] = val
 		len += 1
-		mem64[state + kyogre.ST_OUT_LEN] = len
+		mem64[state + sapphire.ST_OUT_LEN] = len
 		ret
 	end
 
@@ -3184,9 +3184,9 @@ out_push_byte:
 out_push_u16:
 	do
 		let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
-		buf = mem64[state + kyogre.ST_OUT_BUF]
-		len = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		buf = mem64[state + sapphire.ST_OUT_BUF]
+		len = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		next = len
 		next += 2
 		if next >u cap then
@@ -3196,10 +3196,10 @@ out_push_u16:
 				invoke out_ensure
 				val = mem64[stack + frame.sv_val]
 			end
-			buf = mem64[state + kyogre.ST_OUT_BUF]
+			buf = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		mem16[buf + len] = val:32
-		mem64[state + kyogre.ST_OUT_LEN] = next
+		mem64[state + sapphire.ST_OUT_LEN] = next
 		ret
 	end
 
@@ -3207,9 +3207,9 @@ out_push_u16:
 out_push_u32:
 	do
 		let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
-		buf = mem64[state + kyogre.ST_OUT_BUF]
-		len = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		buf = mem64[state + sapphire.ST_OUT_BUF]
+		len = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		next = len
 		next += 4
 		if next >u cap then
@@ -3219,10 +3219,10 @@ out_push_u32:
 				invoke out_ensure
 				val = mem64[stack + frame.sv_val]
 			end
-			buf = mem64[state + kyogre.ST_OUT_BUF]
+			buf = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		mem32[buf + len] = val:32
-		mem64[state + kyogre.ST_OUT_LEN] = next
+		mem64[state + sapphire.ST_OUT_LEN] = next
 		ret
 	end
 
@@ -3230,9 +3230,9 @@ out_push_u32:
 out_push_u64:
 	do
 		let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
-		buf = mem64[state + kyogre.ST_OUT_BUF]
-		len = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		buf = mem64[state + sapphire.ST_OUT_BUF]
+		len = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		next = len
 		next += 8
 		if next >u cap then
@@ -3242,10 +3242,10 @@ out_push_u64:
 				invoke out_ensure
 				val = mem64[stack + frame.sv_val]
 			end
-			buf = mem64[state + kyogre.ST_OUT_BUF]
+			buf = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		mem64[buf + len] = val
-		mem64[state + kyogre.ST_OUT_LEN] = next
+		mem64[state + sapphire.ST_OUT_LEN] = next
 		ret
 	end
 
@@ -3254,9 +3254,9 @@ out_bytes:
 	do
 		let src @ abi.arg0, cnt @ abi.arg1, dst @ abi.arg2, cur @ abi.arg3
 		let cap @ abi.arg4, end_len @ abi.arg5
-		dst = mem64[state + kyogre.ST_OUT_BUF]
-		cur = mem64[state + kyogre.ST_OUT_LEN]
-		cap = mem64[state + kyogre.ST_OUT_CAP]
+		dst = mem64[state + sapphire.ST_OUT_BUF]
+		cur = mem64[state + sapphire.ST_OUT_LEN]
+		cap = mem64[state + sapphire.ST_OUT_CAP]
 		end_len = cur
 		end_len += cnt
 		if end_len <u cur then
@@ -3269,7 +3269,7 @@ out_bytes:
 				invoke out_ensure
 				src = mem64[stack + frame.sv_src]
 			end
-			dst = mem64[state + kyogre.ST_OUT_BUF]
+			dst = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		dst += cur
 		while cnt >=u 8 do
@@ -3286,7 +3286,7 @@ out_bytes:
 			dst += 1
 			cnt -= 1
 		end
-		mem64[state + kyogre.ST_OUT_LEN] = end_len
+		mem64[state + sapphire.ST_OUT_LEN] = end_len
 		ret
 	end
 
@@ -3295,9 +3295,9 @@ out_fill:
 	do
 		let b @ abi.arg0, cnt @ abi.arg1, dst @ abi.arg2, cur @ abi.arg3
 		let wfill @ abi.arg4, end_len @ abi.arg5, tmp @ abi.t0
-		dst = mem64[state + kyogre.ST_OUT_BUF]
-		cur = mem64[state + kyogre.ST_OUT_LEN]
-		wfill = mem64[state + kyogre.ST_OUT_CAP]
+		dst = mem64[state + sapphire.ST_OUT_BUF]
+		cur = mem64[state + sapphire.ST_OUT_LEN]
+		wfill = mem64[state + sapphire.ST_OUT_CAP]
 		end_len = cur
 		end_len += cnt
 		if end_len <u cur then
@@ -3310,7 +3310,7 @@ out_fill:
 				invoke out_ensure
 				b = mem64[stack + frame.sv_b]
 			end
-			dst = mem64[state + kyogre.ST_OUT_BUF]
+			dst = mem64[state + sapphire.ST_OUT_BUF]
 		end
 		dst += cur
 		b &= 0xff
@@ -3333,7 +3333,7 @@ out_fill:
 			dst += 1
 			cnt -= 1
 		end
-		mem64[state + kyogre.ST_OUT_LEN] = end_len
+		mem64[state + sapphire.ST_OUT_LEN] = end_len
 		ret
 	end
 
@@ -4192,10 +4192,10 @@ diag_err:
 			file = a0
 			line = a1
 			msg = a2
-			errs = mem64[state + kyogre.ST_ERR_COUNT]
+			errs = mem64[state + sapphire.ST_ERR_COUNT]
 			errs += 1
-			mem64[state + kyogre.ST_ERR_COUNT] = errs
-			errs = mem64[state + kyogre.ST_DIAG_QUIET]
+			mem64[state + sapphire.ST_ERR_COUNT] = errs
+			errs = mem64[state + sapphire.ST_DIAG_QUIET]
 			if errs == 0 then
 				if file ~= 0 then
 					a0 = 2

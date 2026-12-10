@@ -1,5 +1,5 @@
 // Portable core stubs for WP7 difftest & cross-ABI contract verification
-import "tests/difftest/fixtures/wp7_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp7_sapphire_env.asm" as sapphire
 
 contract reg_ptr
     inputs    abi.arg0, state
@@ -48,8 +48,8 @@ align 4
 reg_ptr:
     do
         let idx @ abi.arg0, base @ abi.arg1, sz @ abi.arg2, res @ abi.ret0
-        base = mem64[state + kyogre.ST_REGS]
-        sz = kyogre.RG_SIZE
+        base = mem64[state + sapphire.ST_REGS]
+        sz = sapphire.RG_SIZE
         sz *= idx
         sz += base
         res = sz
@@ -59,8 +59,8 @@ reg_ptr:
 sym_ptr:
     do
         let idx @ abi.arg0, base @ abi.arg1, sz @ abi.arg2, res @ abi.ret0
-        base = mem64[state + kyogre.ST_SYMS]
-        sz = kyogre.SM_SIZE
+        base = mem64[state + sapphire.ST_SYMS]
+        sz = sapphire.SM_SIZE
         sz *= idx
         sz += base
         res = sz
@@ -71,13 +71,13 @@ sym_ptr:
 resolve_alias_sym:
     do
         let idx @ abi.arg0, base @ abi.arg1, sz @ abi.arg2, res @ abi.ret0
-        base = mem64[state + kyogre.ST_SYMS]
-        sz = kyogre.SM_SIZE
+        base = mem64[state + sapphire.ST_SYMS]
+        sz = sapphire.SM_SIZE
         sz *= idx
         sz += base
-        base = mem64[sz + kyogre.SM_KIND]
-        if base == kyogre.SYM_ALIAS then
-            res = mem64[sz + kyogre.SM_CACHE_LO]
+        base = mem64[sz + sapphire.SM_KIND]
+        if base == sapphire.SYM_ALIAS then
+            res = mem64[sz + sapphire.SM_CACHE_LO]
         else
             base = idx
             res = base
@@ -92,17 +92,17 @@ find_ordinary_sym:
         let syms @ abi.arg2, slen @ abi.arg3, idx @ abi.arg4, cur @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
         let res @ abi.ret0
-        syms = mem64[state + kyogre.ST_SYMS]
-        slen = mem64[state + kyogre.ST_SYM_LEN]
+        syms = mem64[state + sapphire.ST_SYMS]
+        slen = mem64[state + sapphire.ST_SYM_LEN]
         idx = 0
         while idx <s slen do
-            t0 = kyogre.SM_SIZE
+            t0 = sapphire.SM_SIZE
             cur = idx
             cur *= t0
             cur += syms
-            t0 = mem64[cur + kyogre.SM_MOD]
+            t0 = mem64[cur + sapphire.SM_MOD]
             if t0 == mid then
-                t0 = mem64[cur + kyogre.SM_NAME]
+                t0 = mem64[cur + sapphire.SM_NAME]
                 if t0 == name then
                     res = idx
                     ret
@@ -121,17 +121,17 @@ find_local_sym:
         let syms @ abi.arg2, slen @ abi.arg3, idx @ abi.arg4, cur @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
         let res @ abi.ret0
-        syms = mem64[state + kyogre.ST_SYMS]
-        slen = mem64[state + kyogre.ST_SYM_LEN]
+        syms = mem64[state + sapphire.ST_SYMS]
+        slen = mem64[state + sapphire.ST_SYM_LEN]
         idx = 0
         while idx <s slen do
-            t0 = kyogre.SM_SIZE
+            t0 = sapphire.SM_SIZE
             cur = idx
             cur *= t0
             cur += syms
-            t0 = mem64[cur + kyogre.SM_PARENT]
+            t0 = mem64[cur + sapphire.SM_PARENT]
             if t0 == scope then
-                t0 = mem64[cur + kyogre.SM_NAME]
+                t0 = mem64[cur + sapphire.SM_NAME]
                 if t0 == name then
                     res = idx
                     ret

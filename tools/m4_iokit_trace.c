@@ -1,6 +1,6 @@
 // tools/m4_iokit_trace.c — Read-only Asahi-style DYLD_INSERT_LIBRARIES IOKit AGX Tracer for macOS ARM64
 // Safely observes IOKit IOServiceOpen / IOConnectCallMethod / IOConnectCallStructMethod / IOConnectMapMemory64
-// calls made by Apple's AGXMetalG16G driver inside any ad-hoc-signed Kyogre binary (SIP stays enabled!).
+// calls made by Apple's AGXMetalG16G driver inside any ad-hoc-signed Sapphire binary (SIP stays enabled!).
 //
 // Build & run against our zero-C M4 Metal binary:
 //   clang -shared -O2 -framework IOKit tools/m4_iokit_trace.c -o /tmp/libm4_iokit_trace.dylib

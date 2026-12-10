@@ -7,7 +7,7 @@
 // Exposes both legacy framebuffer/DMA-BUF APIs and the unified desktop facade (config, state,
 // ordered InputEvent FIFO, EWMH/xdg-shell ops, ARGB32 transparency, blur, keymap fd).
 // Caller-owned LinuxWindow & wl.LinuxInput (288B, layout-compatible with WinInput).
-// All routines are contract-verified by kyogre check/advise --contracts on both sysv_x64 and aapcs64.
+// All routines are contract-verified by sapphire check/advise --contracts on both sysv_x64 and aapcs64.
 
 module_version 1, 0, 0
 

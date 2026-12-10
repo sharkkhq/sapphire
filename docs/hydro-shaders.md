@@ -1,22 +1,22 @@
 # Hydro Shader Language — Specification
 
-> **Status:** Design specification (**not yet implemented** in `./hydro`). The CPU Tier-0 Hydro compiler is implemented and tested in [`tools/hydro/`](../tools/hydro/README.md) (`make hydro`, `make test-hydro`), and Kyogre's underlying `ShaderIrOp` assembler and GPU backends (`std/gpu/shader_ir.asm`, `adreno_a7xx`, `amd_rdna2/3`, `spirv10`) are already implemented; native `.hydro` `shader ... end` and `emit` lowering are planned for a later phase.  
-> **Companion Docs:** [`hydro-language.md`](hydro-language.md) (unified Hydro spec), [`hydro-vs-assembly.md`](hydro-vs-assembly.md) (CPU/GPU application comparisons), [`hydro-complexity-audit.md`](hydro-complexity-audit.md) (complexity triage & Before/After audit), [`portable-gpu-shaders.md`](portable-gpu-shaders.md) (existing Kyogre `shader` assembly & `ShaderIrOp` backend matrix).  
-> **Inspiration & Review:** Inspired by the leanest GPU-first ergonomic ideas from **Shokado / Bento** (`shokado.org`), tuned to Hydro's bare-metal + Lua aesthetic and mapped directly onto Kyogre's existing 70-opcode `ShaderIrOp` (`std/gpu/shader_ir.asm`). Concepts rubber-ducked against **GPT-6.2 Sol** and **Gemini 4 Neon**.
+> **Status:** Design specification (**not yet implemented** in `./hydro`). The CPU Tier-0 Hydro compiler is implemented and tested in [`tools/hydro/`](../tools/hydro/README.md) (`make hydro`, `make test-hydro`), and Sapphire's underlying `ShaderIrOp` assembler and GPU backends (`std/gpu/shader_ir.asm`, `adreno_a7xx`, `amd_rdna2/3`, `spirv10`) are already implemented; native `.hydro` `shader ... end` and `emit` lowering are planned for a later phase.  
+> **Companion Docs:** [`hydro-language.md`](hydro-language.md) (unified Hydro spec), [`hydro-vs-assembly.md`](hydro-vs-assembly.md) (CPU/GPU application comparisons), [`hydro-complexity-audit.md`](hydro-complexity-audit.md) (complexity triage & Before/After audit), [`portable-gpu-shaders.md`](portable-gpu-shaders.md) (existing Sapphire `shader` assembly & `ShaderIrOp` backend matrix).  
+> **Inspiration & Review:** Inspired by the leanest GPU-first ergonomic ideas from **Shokado / Bento** (`shokado.org`), tuned to Hydro's bare-metal + Lua aesthetic and mapped directly onto Sapphire's existing 70-opcode `ShaderIrOp` (`std/gpu/shader_ir.asm`). Concepts rubber-ducked against **GPT-6.2 Sol** and **Gemini 4 Neon**.
 
 ---
 
 ## 1. Thesis: One Language, Explicit GPU Execution Domain
 
-Kyogre already has a silicon-proven, backend-agnostic GPU IR (`std/gpu/shader_ir.asm`: fixed 8-byte `ShaderIrOp` structs with 70 opcodes) that lowers natively — with zero external drivers or shader compilers — to **Qualcomm Adreno A7xx `ir3`**, **AMD RDNA 2/3**, and **SPIR-V 1.0**.
+Sapphire already has a silicon-proven, backend-agnostic GPU IR (`std/gpu/shader_ir.asm`: fixed 8-byte `ShaderIrOp` structs with 70 opcodes) that lowers natively — with zero external drivers or shader compilers — to **Qualcomm Adreno A7xx `ir3`**, **AMD RDNA 2/3**, and **SPIR-V 1.0**.
 
-Rather than bolting a separate shader language onto the side (or transpiling GLSL externally via `tools/glsl2kyogre.py`), **Hydro Shaders are the GPU execution domain of Hydro itself** (see the five unified-stack principles and Domain Capability Matrix in [`hydro-language.md`](hydro-language.md#owning-the-entire-stack-five-core-principles)):
+Rather than bolting a separate shader language onto the side (or transpiling GLSL externally via `tools/glsl2sapphire.py`), **Hydro Shaders are the GPU execution domain of Hydro itself** (see the five unified-stack principles and Domain Capability Matrix in [`hydro-language.md`](hydro-language.md#owning-the-entire-stack-five-core-principles)):
 
 1. **Same types, expressions, and control flow:** `bool`, `u32`, `i32`, `f32`, `u32x2..4`, `i32x2..4`, `f32x2..4`, `.rgb1`/`.x0z` swizzles, `if`/`elseif`/`else`, `while`, `for ..<`, `match`/`when`, `const if`, and bounded `const for` work identically across CPU and GPU wherever hardware supports them.
 2. **Verified shared struct layouts:** Host CPU code, GPU `uniform` slots, and GPU `buffer` views share one `struct` declaration with 4-byte scalar-aligned vectors and automatic zero-padding verification.
 3. **One `function` spelling across CPU and GPU:** Reachable value-only helpers called from a `shader` are inlined into `ShaderIrOp` and checked against GPU legality; helpers using GPU-only ops (`ddx`, `sample2d`, `barrier`) fail cleanly if called from CPU.
 4. **No hidden abstractions, no silent spills, no fake-homogeneous runtime:** Vectors scalarize purely at compile time onto portable IR virtual registers `v0..v31` (Adreno) / `v0..v127` (RDNA/SPIR-V), `max_vregs=N` enforces portable IR register budgets (distinct from backend hardware register allocation, reported separately in `emit` metadata), `emit` compiles AOT into static bytes, and every upload, dispatch, barrier, fence wait, and cache flush remains explicit.
-5. **Raw escape hatch via `.asm` import:** Hand-allocated `v0..v31` Kyogre shaders remain in `.asm` modules and import into Hydro with the exact same emitted artifact metadata (`k_xor.SIZE`, `FULLREGS`, `USER_CBASE`, etc.).
+5. **Raw escape hatch via `.asm` import:** Hand-allocated `v0..v31` Sapphire shaders remain in `.asm` modules and import into Hydro with the exact same emitted artifact metadata (`k_xor.SIZE`, `FULLREGS`, `USER_CBASE`, etc.).
 
 ---
 
@@ -62,11 +62,11 @@ end
 
 ### 2.2 Verified Shared Struct Layouts (4-Byte Scalar-Aligned Vectors, Zero `std140` Traps)
 
-To guarantee byte-for-byte identity between CPU `layout=c` and Kyogre's dword-addressed `ShaderIrOp` (`LOAD_U32`, `STORE_U32`, `MOV_UNIFORM`) without GLSL's `std140` 16-byte `vec3` padding traps:
+To guarantee byte-for-byte identity between CPU `layout=c` and Sapphire's dword-addressed `ShaderIrOp` (`LOAD_U32`, `STORE_U32`, `MOV_UNIFORM`) without GLSL's `std140` 16-byte `vec3` padding traps:
 - All nine 32-bit vector types (`f32x2/3/4`, `u32x2/3/4`, `i32x2/3/4`) have **size `4 * lanes` (8/12/16 bytes)** and **alignment `4` bytes** (contiguous scalar lane aggregates, array stride `== sizeof`).
 - For example, `struct PondParams { pitch_px: u32, pos: f32x3, phase: f32 }` has exact offsets **`0 / 4 / 16`**, **`sizeof(PondParams) == 20`**, **`alignof(PondParams) == 4`**, zero padding bytes, and occupies 5 consecutive uniform dwords (`u[base + 0..4]`).
 - **Automatic binding verification:** Every `uniform` and `buffer` struct binding is recursively verified at compile time to contain only 32-bit leaves (`u32`, `i32`, `f32`, `u32x2..4`, `i32x2..4`, `f32x2..4`, nested valid structs, and fixed arrays `[N]T`), `sizeof(T) % 4 == 0`, and **zero implicit padding bytes**. Pointers, `usize`, `u64`, and sub-word `u8`/`u16` fields are rejected (use `u32` + explicit mask/shift helpers or `pack_f16`/`unpack_f16`).
-- **Assembler double-check:** Hydro emits Kyogre `assert Name.SIZE == ...` and field-offset assertions into the generated `.asm`, alongside any user-written `const assert(sizeof(PondParams) == 20)` checks.
+- **Assembler double-check:** Hydro emits Sapphire `assert Name.SIZE == ...` and field-offset assertions into the generated `.asm`, alongside any user-written `const assert(sizeof(PondParams) == 20)` checks.
 - `verts[i].pos.y` lowers directly to byte offset `i * sizeof(Vertex) + offsetof(Vertex, pos) + 4` for `SH_OP_LOAD_U32`.
 - `u.pos.y` lowers directly to scalar uniform slot `base + (offsetof(PondParams, pos) + 4) / 4` for `SH_OP_MOV_UNIFORM`.
 
@@ -139,7 +139,7 @@ function rgba8(r: u32, g: u32, b: u32, a: u32): u32
 end
 ```
 
-Half-float packing maps 1:1 to Kyogre's existing IR opcodes:
+Half-float packing maps 1:1 to Sapphire's existing IR opcodes:
 - `pack_f16(a, b)` -> `SH_OP_PACK_F16`
 - `local lo, hi = unpack_f16(word)` -> `SH_OP_F16_LO_TO_F32` + `SH_OP_F16_HI_TO_F32`
 
@@ -211,10 +211,10 @@ Hydro Shader AST
   │  1. Specialize header params / `const if` / `const for` & inline reachable `function`s
   │  2. Fixed-point uniformity check & per-target stage/opcode capability validation
   │  3. Pure compile-time scalarization (`f32x4` -> 4 scalar SSA-ish temps; fold `.rgb1`)
-  │  4. Local peephole isel -> Kyogre fast-path `ShaderIrOp`s
+  │  4. Local peephole isel -> Sapphire fast-path `ShaderIrOp`s
   │  5. Backward liveness over structured `if`/`while` + `live_mask` linear scan
   ▼
-ShaderIrOp[]  ──►  Existing Kyogre GPU backends (adreno_a7xx / amd_rdna2 / amd_rdna3 / spirv10 / shader_ir)
+ShaderIrOp[]  ──►  Existing Sapphire GPU backends (adreno_a7xx / amd_rdna2 / amd_rdna3 / spirv10 / shader_ir)
 ```
 
 #### Portable IR `vregs` vs. Native Hardware Registers
@@ -233,7 +233,7 @@ Hydro explicitly separates two distinct register counts:
 
 ### 5.2 Fast-Path Opcode Selection & Honest FP Policy
 
-A compact bottom-up peephole pass maps directly onto Kyogre's hardware-tuned `ShaderIrOp`s:
+A compact bottom-up peephole pass maps directly onto Sapphire's hardware-tuned `ShaderIrOp`s:
 
 | Hydro Shader Source | Lowered `ShaderIrOp` | Notes |
 |---|---|---|
@@ -268,11 +268,11 @@ Hydro never hides the CPU↔GPU hardware boundary:
 
 ---
 
-## 6. Side-by-Side: Raw Kyogre Shader IR vs. Hydro Shader
+## 6. Side-by-Side: Raw Sapphire Shader IR vs. Hydro Shader
 
 Compare a realistic procedural water shader with a compile-time derivative anti-aliasing variant (modeled on `examples/gpu/aquarium_shaders/gs_liquids_14_rain_rings_on_a_pond.asm`).
 
-### Raw Kyogre `shader` Assembly (Current)
+### Raw Sapphire `shader` Assembly (Current)
 
 ```asm
 shader compute pond_aa, local=(8, 8, 1)
@@ -385,11 +385,11 @@ Notice what happens on lowering:
 | Concept | Decision | Rationale |
 |---|---|---|
 | **Swizzles with `0`/`1` (`rgb.rgb1`, `n.x0z`)** | **Adopted** (GPU/CPU) | Pure compile-time lane routing; zero extra moves and zero parser cost. |
-| **Compile-time shader params, `const if`, bounded `const for`** | **Adopted** (GPU/CPU) | Replaces `#ifdef` uber-shader spaghetti without an extra `feature` keyword; integrates directly with Kyogre's `emit`. |
+| **Compile-time shader params, `const if`, bounded `const for`** | **Adopted** (GPU/CPU) | Replaces `#ifdef` uber-shader spaghetti without an extra `feature` keyword; integrates directly with Sapphire's `emit`. |
 | **Shared varying structs (`QuadLink`)** | **Adopted** (GPU) | Eliminates VS/FS slot drift; enables automatic `bary_last`. |
 | **Static uniformity checking (`barrier`, `ddx`/`ddy`, `sample2d`)** | **Adopted** (GPU, ~60–80 LOC) | Catches real GPU hangs and corrupted quad derivatives at compile time. |
 | **Inlined helper `function`s** | **Adopted** (Unified) | Single `function` spelling across CPU and GPU; zero GPU call stack. |
 | **Bit patterns `<r:8, g:8, b:8, a:8>`** | **Cut in v0** | Angle brackets collide with `>`, `>>`, and `:` in Pratt expression parsing; a 1-line `rgba8` helper works identically across CPU and GPU. *(LL(1)-safe `bits{...}` deferred to v1+ if ever needed.)* |
-| **Generics, interfaces/traits, `const fn` VM** | **Cut** | Heavy compiler machinery; unnecessary to express Kyogre's 70-opcode `ShaderIrOp`. |
+| **Generics, interfaces/traits, `const fn` VM** | **Cut** | Heavy compiler machinery; unnecessary to express Sapphire's 70-opcode `ShaderIrOp`. |
 | **Ambient `with` context parameters** | **Cut** | Explicit `global_id`, `local_id`, `sample2d(tex, uv)`, and `dst[i]` keep hardware resource/address work visible. |
 | **Bindless descriptor heaps, ray tracing, mesh shaders** | **Cut** | Not present in `ShaderIrOp`; do not design ahead of the IR. |

@@ -2,7 +2,7 @@
 # tests/defogger/test_perf.sh — End-to-end tests for defogger-perf (stat, record, report, export, attribution, overhead)
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 OUT_DIR="build/defogger/test_perf_$$"
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
@@ -11,13 +11,13 @@ trap 'rm -rf "$OUT_DIR"' EXIT
 DEFOGGER_PERF="$OUT_DIR/defogger-perf"
 
 echo "=== [1/7] Build defogger-perf & verify contracts (0 findings, 0 UNPROVEN) ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 tools/defogger/capture/perf_driver.asm -o "$DEFOGGER_PERF"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 tools/defogger/capture/perf_driver.asm -o "$DEFOGGER_PERF"
 chmod +x "$DEFOGGER_PERF"
 
-ADVISE_OUT=$(nice -n 10 "$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --contracts tools/defogger/capture/perf_driver.asm 2>&1)
-NON_PROVEN=$(printf '%s\n' "$ADVISE_OUT" | grep -v '^\[PROVEN' | grep -v '^# Kyogre Contract Verification$' || true)
+ADVISE_OUT=$(nice -n 10 "$SAPPHIRE" advise --no-lint --no-fmt --target sysv_x64 --contracts tools/defogger/capture/perf_driver.asm 2>&1)
+NON_PROVEN=$(printf '%s\n' "$ADVISE_OUT" | grep -v '^\[PROVEN' | grep -v '^# Sapphire Contract Verification$' || true)
 if [ -n "$NON_PROVEN" ]; then
-    echo "[FAIL] kyogre advise reported non-PROVEN or findings:"
+    echo "[FAIL] sapphire advise reported non-PROVEN or findings:"
     printf '%s\n' "$NON_PROVEN"
     exit 1
 fi
@@ -25,7 +25,7 @@ echo "[PASS] defogger-perf built and all contracts PROVEN (0 findings, 0 UNPROVE
 
 echo "=== [2/10] Assemble perf fixtures with --defogger ==="
 for f in ptr_chase branch_misp compute_ipc tiny_exact mt_compute pie_compute; do
-    nice -n 10 "$KYOGRE" build --target sysv_x64 --defogger "$OUT_DIR/$f.defogger" \
+    nice -n 10 "$SAPPHIRE" build --target sysv_x64 --defogger "$OUT_DIR/$f.defogger" \
         "tests/defogger/fixtures/perf/$f.asm" -o "$OUT_DIR/$f"
     chmod +x "$OUT_DIR/$f"
 done

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Data-driven AArch64 Scalar FP & Advanced SIMD (NEON) + Extensions ISA audit for Kyogre.
+"""Data-driven AArch64 Scalar FP & Advanced SIMD (NEON) + Extensions ISA audit for Sapphire.
 
-Compares ./kyogre against two independent oracles:
+Compares ./sapphire against two independent oracles:
   1. GNU binutils (aarch64-linux-gnu-as / aarch64-linux-gnu-objdump)
   2. LLVM (llvm-mc)
 
@@ -12,11 +12,11 @@ Scope:
 
 Checks:
   1. Encoding parity (byte-identical vs both GNU as and LLVM mc)
-  2. Decoding text parity (kyogre disasm text vs GNU objdump & llvm-mc --disassemble
-     under explicit documented normalization) + round-trip via kyogre build
+  2. Decoding text parity (sapphire disasm text vs GNU objdump & llvm-mc --disassemble
+     under explicit documented normalization) + round-trip via sapphire build
   3. Large randomized + structured encoding-class sweep (default 25k, --full 200k)
      with strict text-parity check on decoded words and classification of every
-     Kyogre-unknown word (oracle-unallocated / base-ISA / deferred-with-reason / MISSING=FAIL)
+     Sapphire-unknown word (oracle-unallocated / base-ISA / deferred-with-reason / MISSING=FAIL)
   4. Explicit rejection of architecturally invalid instruction forms
 """
 
@@ -876,7 +876,7 @@ def generate_invalid_cases() -> List[InvalidCase]:
 # ---------------------------------------------------------------------------
 # Deferred / Out-of-Scope Mnemonic Classifier for Sweep Unknowns
 # ---------------------------------------------------------------------------
-# Any word decoded by GNU objdump that Kyogre emits as 'dword 0x...' is
+# Any word decoded by GNU objdump that Sapphire emits as 'dword 0x...' is
 # classified as:
 #   - oracle_unallocated: GNU objdump says .inst / undefined
 #   - base_isa_lane3: integer/system/branch/atomic/mem base ISA (lane 3)
@@ -940,7 +940,7 @@ BASE_ISA_MNEMS: Set[str] = {
 
 
 def classify_unknown(word: int, gnu_dis: str) -> str:
-    """Classify a word that Kyogre decoded as 'dword 0x...'."""
+    """Classify a word that Sapphire decoded as 'dword 0x...'."""
     if ".inst" in gnu_dis or "undefined" in gnu_dis or "<missing>" in gnu_dis:
         return "oracle_unallocated"
     op0 = (word >> 25) & 0xf
@@ -1094,13 +1094,13 @@ def _assemble_llvm(lines: List[str], tmpdir: str, tag: str) -> Tuple[bool, List[
     return True, [struct.unpack_from("<I", data, i)[0] for i in range(0, len(data), 4)], ""
 
 
-def _assemble_kyogre(kyogre: str, lines: List[str], tmpdir: str, tag: str) -> Tuple[bool, List[int], str]:
+def _assemble_sapphire(sapphire: str, lines: List[str], tmpdir: str, tag: str) -> Tuple[bool, List[int], str]:
     src = os.path.join(tmpdir, f"{tag}_ky.asm")
     binf = os.path.join(tmpdir, f"{tag}_ky.bin")
     with open(src, "w") as f:
         for ln in lines:
             f.write(ln + "\n")
-    r = subprocess.run([kyogre, "build", "--target", "aarch64", src, "-o", binf],
+    r = subprocess.run([sapphire, "build", "--target", "aarch64", src, "-o", binf],
                        capture_output=True, text=True)
     if r.returncode != 0:
         return False, [], r.stderr
@@ -1108,14 +1108,14 @@ def _assemble_kyogre(kyogre: str, lines: List[str], tmpdir: str, tag: str) -> Tu
     return True, [struct.unpack_from("<I", data, i)[0] for i in range(0, len(data), 4)], ""
 
 
-def _disasm_kyogre(kyogre: str, words: List[int], tmpdir: str, tag: str) -> List[str]:
+def _disasm_sapphire(sapphire: str, words: List[int], tmpdir: str, tag: str) -> List[str]:
     binf = os.path.join(tmpdir, f"{tag}_dis.bin")
     with open(binf, "wb") as f:
         f.write(struct.pack(f"<{len(words)}I", *words))
-    r = subprocess.run([kyogre, "disasm", "--target", "aarch64", "--format", "asm", binf],
+    r = subprocess.run([sapphire, "disasm", "--target", "aarch64", "--format", "asm", binf],
                        capture_output=True, text=True)
     if r.returncode != 0:
-        raise RuntimeError(f"kyogre disasm failed: {r.stderr}")
+        raise RuntimeError(f"sapphire disasm failed: {r.stderr}")
     out = []
     for ln in r.stdout.splitlines():
         s = ln.strip()
@@ -1155,7 +1155,7 @@ def _disasm_llvm_mc(words: List[int]) -> List[str]:
     return out
 
 
-def bisect_kyogre(kyogre: str, cases: List[Case], tmpdir: str, prefix: str = "b") -> Tuple[Dict[int, int], Dict[int, str]]:
+def bisect_sapphire(sapphire: str, cases: List[Case], tmpdir: str, prefix: str = "b") -> Tuple[Dict[int, int], Dict[int, str]]:
     encoded: Dict[int, int] = {}
     errors: Dict[int, str] = {}
     counter = [0]
@@ -1165,7 +1165,7 @@ def bisect_kyogre(kyogre: str, cases: List[Case], tmpdir: str, prefix: str = "b"
             return
         counter[0] += 1
         lines = [cases[i].asm for i in indices]
-        ok, words, err = _assemble_kyogre(kyogre, lines, tmpdir, f"{prefix}_{counter[0]}")
+        ok, words, err = _assemble_sapphire(sapphire, lines, tmpdir, f"{prefix}_{counter[0]}")
         if ok and len(words) == len(indices):
             for idx, w in zip(indices, words):
                 encoded[idx] = w
@@ -1183,17 +1183,17 @@ def bisect_kyogre(kyogre: str, cases: List[Case], tmpdir: str, prefix: str = "b"
     return encoded, errors
 
 
-def check_kyogre_dis_vs_oracle(kyogre_dis: str, gnu_dis: str, llvm_dis: Optional[str] = None) -> Tuple[bool, str]:
+def check_sapphire_dis_vs_oracle(sapphire_dis: str, gnu_dis: str, llvm_dis: Optional[str] = None) -> Tuple[bool, str]:
     """Strict normalized text parity check against GNU objdump and llvm-mc."""
-    if kyogre_dis.startswith("dword "):
-        return False, f"decoded as unknown ({kyogre_dis})"
-    nk = norm_dis(kyogre_dis)
+    if sapphire_dis.startswith("dword "):
+        return False, f"decoded as unknown ({sapphire_dis})"
+    nk = norm_dis(sapphire_dis)
     ng = norm_dis(gnu_dis)
     if nk == ng:
         return True, ""
     if llvm_dis is not None and nk == norm_dis(llvm_dis):
         return True, ""
-    return False, f"text mismatch: ky={kyogre_dis!r} ({nk!r}) vs gnu={gnu_dis!r} ({ng!r})" + (
+    return False, f"text mismatch: ky={sapphire_dis!r} ({nk!r}) vs gnu={gnu_dis!r} ({ng!r})" + (
         f" / llvm={llvm_dis!r}" if llvm_dis is not None else ""
     )
 
@@ -1208,7 +1208,7 @@ class PerturbCase:
     asm: str
 
 
-# Explicit adjudicated disagreements between llvm-mc and Kyogre (Arm ARM DDI 0487).
+# Explicit adjudicated disagreements between llvm-mc and Sapphire (Arm ARM DDI 0487).
 # All rules are documented in docs/isa-coverage/a64-fpsimd.md.
 def _is_adj_fmov_zero(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
     if ky_ok or not llvm_ok or gas_ok:
@@ -1278,9 +1278,9 @@ def _batch_probe_llvm_fpsimd(lines: List[str]) -> Tuple[List[bool], Dict[int, st
     return accepted, errs
 
 
-def _batch_probe_kyogre_fpsimd(kyogre: str, lines: List[str], tmpdir: str) -> Tuple[List[bool], Dict[int, str]]:
+def _batch_probe_sapphire_fpsimd(sapphire: str, lines: List[str], tmpdir: str) -> Tuple[List[bool], Dict[int, str]]:
     """
-    Fast batch acceptance probe using `./kyogre build --target aarch64`.
+    Fast batch acceptance probe using `./sapphire build --target aarch64`.
     Iterates on surviving lines per chunk so pass-2 errors are caught even
     when pass-1 parse errors exist in the same chunk.
     """
@@ -1300,11 +1300,11 @@ def _batch_probe_kyogre_fpsimd(kyogre: str, lines: List[str], tmpdir: str) -> Tu
             with open(sfile, "w") as f:
                 f.write("\n".join(lines[i] for i in active) + "\n")
             r = subprocess.run(
-                [kyogre, "build", "--target", "aarch64", sfile, "-o", binf],
+                [sapphire, "build", "--target", "aarch64", sfile, "-o", binf],
                 capture_output=True, text=True
             )
             if r.returncode < 0 or r.returncode >= 128:
-                raise RuntimeError(f"kyogre CRASHED (rc={r.returncode}) on fpsimd probe batch {run_id}")
+                raise RuntimeError(f"sapphire CRASHED (rc={r.returncode}) on fpsimd probe batch {run_id}")
             if r.returncode == 0:
                 break
             bad_pos: Set[int] = set()
@@ -1320,7 +1320,7 @@ def _batch_probe_kyogre_fpsimd(kyogre: str, lines: List[str], tmpdir: str) -> Tu
                             errs[orig_idx] = m.group(2).strip()
             if not bad_pos:
                 sub_cases = [Case("probe", "", lines[i]) for i in active]
-                _, sub_errs = bisect_kyogre(kyogre, sub_cases, tmpdir, f"acc_b_{run_id}")
+                _, sub_errs = bisect_sapphire(sapphire, sub_cases, tmpdir, f"acc_b_{run_id}")
                 for k, orig_idx in enumerate(active):
                     if k in sub_errs:
                         accepted[orig_idx] = False
@@ -1629,7 +1629,7 @@ def generate_acceptance_perturbations(valid_cases: List[Case], full: bool = Fals
     return out
 
 
-def _run_fp_literal_range_acceptance(kyogre: str, tmpdir: str) -> Tuple[int, Dict[str, int], List[str]]:
+def _run_fp_literal_range_acceptance(sapphire: str, tmpdir: str) -> Tuple[int, Dict[str, int], List[str]]:
     specs = [
         ("ldr s0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
         ("ldr d0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
@@ -1646,7 +1646,7 @@ def _run_fp_literal_range_acceptance(kyogre: str, tmpdir: str) -> Tuple[int, Dic
             ko = os.path.join(tmpdir, f"fplit_{idx}.bin")
             with open(kf, "w") as f:
                 f.write(f"bits 64\norg 0x{base_org:x}\ntgt = 0x{base_org + delta:x}\n{prefix}tgt\n")
-            rk = subprocess.run([kyogre, "build", "--target", "aarch64", kf, "-o", ko],
+            rk = subprocess.run([sapphire, "build", "--target", "aarch64", kf, "-o", ko],
                                 capture_output=True, text=True)
             if rk.returncode < 0 or rk.returncode >= 128:
                 st["ky_only"] += 1
@@ -1689,7 +1689,7 @@ def _run_fp_literal_range_acceptance(kyogre: str, tmpdir: str) -> Tuple[int, Dic
     return st["byte_mm"] + st["ky_only"] + st["ora_only"], st, issues
 
 
-def run_differential_acceptance_fpsimd(kyogre: str, valid_cases: List[Case], tmpdir: str,
+def run_differential_acceptance_fpsimd(sapphire: str, valid_cases: List[Case], tmpdir: str,
                                        full: bool = False, verbose: bool = False) -> Tuple[int, Dict[str, Dict[str, int]], List[str]]:
     perturbs = generate_acceptance_perturbations(valid_cases, full=full)
     if not full and len(perturbs) > 14000:
@@ -1708,7 +1708,7 @@ def run_differential_acceptance_fpsimd(kyogre: str, valid_cases: List[Case], tmp
 
     lines = [p.asm for p in perturbs]
     ora_ok, ora_err = _batch_probe_llvm_fpsimd(lines)
-    ky_ok, ky_err = _batch_probe_kyogre_fpsimd(kyogre, lines, tmpdir)
+    ky_ok, ky_err = _batch_probe_sapphire_fpsimd(sapphire, lines, tmpdir)
 
     class_stats: Dict[str, Dict[str, int]] = {}
     def get_st(cls: str) -> Dict[str, int]:
@@ -1722,7 +1722,7 @@ def run_differential_acceptance_fpsimd(kyogre: str, valid_cases: List[Case], tmp
         sub_i = both_idx[start:start + 2000]
         sub_lines = [perturbs[i].asm for i in sub_i]
         ok_l, lw, _ = _assemble_llvm(sub_lines, tmpdir, f"acc_eq_l_{start}")
-        ok_k, kw, _ = _assemble_kyogre(kyogre, sub_lines, tmpdir, f"acc_eq_k_{start}")
+        ok_k, kw, _ = _assemble_sapphire(sapphire, sub_lines, tmpdir, f"acc_eq_k_{start}")
         if ok_l and ok_k and len(lw) == len(sub_i) and len(kw) == len(sub_i):
             for k, i in enumerate(sub_i):
                 if kw[k] != lw[k]:
@@ -1733,7 +1733,7 @@ def run_differential_acceptance_fpsimd(kyogre: str, valid_cases: List[Case], tmp
         else:
             # Bisect if chunk failed
             sub_cases = [Case(perturbs[i].pclass, "", perturbs[i].asm) for i in sub_i]
-            k_enc, k_err = bisect_kyogre(kyogre, sub_cases, tmpdir, f"acc_eq_bk_{start}")
+            k_enc, k_err = bisect_sapphire(sapphire, sub_cases, tmpdir, f"acc_eq_bk_{start}")
             for k, i in enumerate(sub_i):
                 if k in k_err:
                     ky_ok[i] = False
@@ -1777,7 +1777,7 @@ def run_differential_acceptance_fpsimd(kyogre: str, valid_cases: List[Case], tmp
                 f"KY-REJ   [{p.pclass}] {p.asm:52s} | llvm=ACC gas={'ACC' if gas_ok else 'REJ'} | ky_err={ky_err.get(i, '')[:55]}"
             )
 
-    lit_fails, lit_st, lit_issues = _run_fp_literal_range_acceptance(kyogre, tmpdir)
+    lit_fails, lit_st, lit_issues = _run_fp_literal_range_acceptance(sapphire, tmpdir)
     class_stats["lit_range"] = lit_st
     issues.extend(lit_issues)
 
@@ -1791,7 +1791,7 @@ def run_differential_acceptance_fpsimd(kyogre: str, valid_cases: List[Case], tmp
 
 def run_audit(args) -> int:
     t0 = time.time()
-    kyogre = args.kyogre
+    sapphire = args.sapphire
     cases = generate_valid_cases(full=args.full)
     invalids = generate_invalid_cases()
 
@@ -1802,7 +1802,7 @@ def run_audit(args) -> int:
     try:
         if args.only_accept:
             acc_fails, acc_stats, acc_issues = run_differential_acceptance_fpsimd(
-                kyogre, cases, tmpdir, full=args.full, verbose=args.verbose
+                sapphire, cases, tmpdir, full=args.full, verbose=args.verbose
             )
             elapsed = time.time() - t0
             tot_p = sum(s["acc_both"] + s["rej_both"] + s["byte_mm"] + s["ky_only"] + s["ora_only"] + s["adj"]
@@ -1846,10 +1846,10 @@ def run_audit(args) -> int:
         gas_lbl_w = gas_lbl_w[1:-1]
         llvm_lbl_w = llvm_lbl_w[1:-1]
 
-        # ---- 2. Kyogre Assembly + Encoding Parity ----
-        ky_enc, ky_err = bisect_kyogre(kyogre, plain_cases, tmpdir, "enc")
+        # ---- 2. Sapphire Assembly + Encoding Parity ----
+        ky_enc, ky_err = bisect_sapphire(sapphire, plain_cases, tmpdir, "enc")
 
-        ok_kl, ky_lbl_w, _ = _assemble_kyogre(kyogre, lbl_lines, tmpdir, "lbl")
+        ok_kl, ky_lbl_w, _ = _assemble_sapphire(sapphire, lbl_lines, tmpdir, "lbl")
         ky_lbl_enc: Dict[int, int] = {}
         ky_lbl_err: Dict[int, str] = {}
         if ok_kl and len(ky_lbl_w) == len(label_cases) + 2:
@@ -1857,7 +1857,7 @@ def run_audit(args) -> int:
                 ky_lbl_enc[i] = w
         else:
             for i, c in enumerate(label_cases):
-                ok1, w1, e1 = _assemble_kyogre(kyogre, ["lit_bwd:", "nop", c.asm, "lit_fwd:", "nop"], tmpdir, f"lbl_{i}")
+                ok1, w1, e1 = _assemble_sapphire(sapphire, ["lit_bwd:", "nop", c.asm, "lit_fwd:", "nop"], tmpdir, f"lbl_{i}")
                 if ok1 and len(w1) == 3:
                     ky_lbl_enc[i] = w1[1]
                 else:
@@ -1884,7 +1884,7 @@ def run_audit(args) -> int:
         # ---- 3. Decoding Text Parity & Round-Trip on Oracle Bytes ----
         all_oracle_words = gas_words + gas_lbl_w
         all_cases = plain_cases + label_cases
-        ky_dis_lines = _disasm_kyogre(kyogre, all_oracle_words, tmpdir, "oracle_dis")
+        ky_dis_lines = _disasm_sapphire(sapphire, all_oracle_words, tmpdir, "oracle_dis")
         gnu_dis_lines = _disasm_gnu_objdump(all_oracle_words, tmpdir, "oracle_dis")
         llvm_dis_plain = _disasm_llvm_mc(gas_words)
         if len(ky_dis_lines) != len(all_oracle_words) or len(llvm_dis_plain) != len(gas_words):
@@ -1901,13 +1901,13 @@ def run_audit(args) -> int:
                 continue
             if all_cases[i].has_label:
                 # Literal ldr: compare against GNU objdump (both emit PC-relative hex address)
-                ok_t, msg_t = check_kyogre_dis_vs_oracle(dl, gnu_dis_lines[i], None)
+                ok_t, msg_t = check_sapphire_dis_vs_oracle(dl, gnu_dis_lines[i], None)
                 if ok_t:
                     text_pass += 1
                 else:
                     dis_text_fail.append((all_cases[i], all_oracle_words[i], msg_t))
                 continue
-            ok_t, msg_t = check_kyogre_dis_vs_oracle(dl, gnu_dis_lines[i], llvm_dis_plain[i])
+            ok_t, msg_t = check_sapphire_dis_vs_oracle(dl, gnu_dis_lines[i], llvm_dis_plain[i])
             if ok_t:
                 text_pass += 1
             else:
@@ -1915,17 +1915,17 @@ def run_audit(args) -> int:
             rt_indices.append(i)
 
         rt_cases = [Case(all_cases[i].category, all_cases[i].mnemonic, ky_dis_lines[i]) for i in rt_indices]
-        rt_ky_enc, rt_ky_err = bisect_kyogre(kyogre, rt_cases, tmpdir, "rt_ky")
+        rt_ky_enc, rt_ky_err = bisect_sapphire(sapphire, rt_cases, tmpdir, "rt_ky")
 
         rt_pass = 0
         dis_rt_fail: List[Tuple[Case, int, str, str]] = []
         for j, orig_i in enumerate(rt_indices):
             w = all_oracle_words[orig_i]
             if j in rt_ky_err:
-                dis_rt_fail.append((all_cases[orig_i], w, ky_dis_lines[orig_i], f"kyogre re-asm err: {rt_ky_err[j]}"))
+                dis_rt_fail.append((all_cases[orig_i], w, ky_dis_lines[orig_i], f"sapphire re-asm err: {rt_ky_err[j]}"))
             elif rt_ky_enc[j] != w:
                 dis_rt_fail.append((all_cases[orig_i], w, ky_dis_lines[orig_i],
-                                    f"kyogre re-asm mismatch: got 0x{rt_ky_enc[j]:08x}, exp 0x{w:08x}"))
+                                    f"sapphire re-asm mismatch: got 0x{rt_ky_enc[j]:08x}, exp 0x{w:08x}"))
             else:
                 rt_pass += 1
         rt_pass += len(label_cases) - sum(1 for c, _, _ in dis_unknown if c.has_label)
@@ -1933,7 +1933,7 @@ def run_audit(args) -> int:
         # ---- 4. Large Structured + Randomized Word Sweep ----
         sweep_n = args.sweep
         sweep_words = generate_sweep_words(sweep_n, gas_words)
-        sw_ky_dis = _disasm_kyogre(kyogre, sweep_words, tmpdir, "sw_ky")
+        sw_ky_dis = _disasm_sapphire(sapphire, sweep_words, tmpdir, "sw_ky")
         sw_gnu_dis = _disasm_gnu_objdump(sweep_words, tmpdir, "sw_gnu")
 
         sw_decoded = 0
@@ -1956,9 +1956,9 @@ def run_audit(args) -> int:
                 continue
             sw_decoded += 1
             if ".inst" in gd or "undefined" in gd or "<missing>" in gd:
-                sw_wrong.append((w, kd, gd, "kyogre decoded UNALLOCATED word"))
+                sw_wrong.append((w, kd, gd, "sapphire decoded UNALLOCATED word"))
                 continue
-            ok_t, msg_t = check_kyogre_dis_vs_oracle(kd, gd, None)
+            ok_t, msg_t = check_sapphire_dis_vs_oracle(kd, gd, None)
             if not ok_t:
                 sw_text_mismatch_idx.append(i)
 
@@ -1994,7 +1994,7 @@ def run_audit(args) -> int:
             mm_llvm = _disasm_llvm_mc(mm_words)
             if len(mm_llvm) == len(mm_words):
                 for idx, ld in zip(sw_text_mismatch_idx, mm_llvm):
-                    ok_t, msg_t = check_kyogre_dis_vs_oracle(sw_ky_dis[idx], sw_gnu_dis[idx], ld)
+                    ok_t, msg_t = check_sapphire_dis_vs_oracle(sw_ky_dis[idx], sw_gnu_dis[idx], ld)
                     if not ok_t:
                         sw_wrong.append((sweep_words[idx], sw_ky_dis[idx], sw_gnu_dis[idx], msg_t))
             else:
@@ -2008,7 +2008,7 @@ def run_audit(args) -> int:
             binf = os.path.join(tmpdir, f"inv_{idx}.bin")
             with open(src, "w") as f:
                 f.write(ic.asm + "\n")
-            r = subprocess.run([kyogre, "build", "--target", "aarch64", src, "-o", binf],
+            r = subprocess.run([sapphire, "build", "--target", "aarch64", src, "-o", binf],
                                capture_output=True, text=True)
             if r.returncode != 0 and (r.stderr.strip() or r.stdout.strip()):
                 return idx, True, ""
@@ -2025,7 +2025,7 @@ def run_audit(args) -> int:
 
         # ---- 5b. Differential Operand Acceptance ----
         acc_fails, acc_stats, acc_issues = run_differential_acceptance_fpsimd(
-            kyogre, cases, tmpdir, full=args.full, verbose=args.verbose
+            sapphire, cases, tmpdir, full=args.full, verbose=args.verbose
         )
 
         # ---- 6. Summary & Reporting ----
@@ -2108,8 +2108,8 @@ def run_audit(args) -> int:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="AArch64 FP/SIMD ISA audit for Kyogre")
-    ap.add_argument("--kyogre", default="./kyogre", help="Path to kyogre binary")
+    ap = argparse.ArgumentParser(description="AArch64 FP/SIMD ISA audit for Sapphire")
+    ap.add_argument("--sapphire", default="./sapphire", help="Path to sapphire binary")
     ap.add_argument("--full", action="store_true", help="Exhaustive mode (200k sweep + full diff acceptance)")
     ap.add_argument("--sweep", type=int, default=25000, help="Number of words to sweep (default 25000)")
     ap.add_argument("--only-accept", action="store_true", help="Run only differential operand acceptance phase")

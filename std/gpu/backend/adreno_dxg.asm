@@ -1,6 +1,6 @@
 // std/gpu/backend/adreno_dxg.asm — Layer 2: Unified Zero-Cost Adreno A7xx Backend (Linux WSL2 /dev/dxg)
 // Dependencies: Layer 0 (abi/linux, abi/dxg, gpu/types), Layer 1 (mem, gpu/mem, gpu/adreno/cmd), Layer 2 (os/linux, gpu/dxg/rt).
-// Emits 0 bytes on import. Preserves x18. All routines contract-verified by kyogre advise --contracts.
+// Emits 0 bytes on import. Preserves x18. All routines contract-verified by sapphire advise --contracts.
 //
 // Zero-cost static binding:
 //   import "std/gpu/backend/adreno_dxg.asm" as gpu

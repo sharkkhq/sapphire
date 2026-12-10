@@ -1,6 +1,6 @@
 // std/json.asm — Layer 1: Full Freestanding RFC 8259 JSON Library (AArch64)
 // Dependencies: Layer 1 only (std/parse.asm). Zero OS, zero heap allocation, zero recursion.
-// Emits 0 bytes on import, preserves x18. All routines contract-verified by kyogre advise --contracts.
+// Emits 0 bytes on import, preserves x18. All routines contract-verified by sapphire advise --contracts.
 //
 // Regions:
 //   - text    : strict RFC 8259 scanners, validator, streaming cursor API, token-tape DOM parser,

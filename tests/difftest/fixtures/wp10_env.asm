@@ -1,4 +1,4 @@
-// Difftest kyogre overlay for WP10 (src/core_emit.asm; canonical constants derived from src/kyogre.asm)
+// Difftest sapphire overlay for WP10 (src/core_emit.asm; canonical constants derived from src/sapphire.asm)
 // @extends wp3_env.asm
 
 // Compact State layout (512 bytes; extends wp3_env.asm)

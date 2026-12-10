@@ -1,4 +1,4 @@
-// Kyogre Source Provenance Sidecar Writer (.defogger v1)
+// Sapphire Source Provenance Sidecar Writer (.defogger v1)
 // Portable assembly (aapcs64 + sysv_x64), matching docs/defogger/format.md byte-for-byte.
 // Zero effect on emitted binary bytes or default behavior when --defogger is omitted.
 
@@ -1054,16 +1054,16 @@ align 4
 ensure_exp_init:
 	do
 		let buf @ abi.t0, a0 @ abi.arg0, r0 @ abi.ret0, tmp @ abi.arg1
-		buf = mem64[state + kyogre.ST_EXP_BUF]
+		buf = mem64[state + sapphire.ST_EXP_BUF]
 		if buf == 0 then
 			frame save abi.lr, align 16
 				movi @a0, 16384 * RE_SIZE
 				invoke sys.alloc
-				mem64[state + kyogre.ST_EXP_BUF] = r0
+				mem64[state + sapphire.ST_EXP_BUF] = r0
 				tmp = 1
-				mem64[state + kyogre.ST_EXP_LEN] = tmp
+				mem64[state + sapphire.ST_EXP_LEN] = tmp
 				tmp = 16384
-				mem64[state + kyogre.ST_EXP_CAP] = tmp
+				mem64[state + sapphire.ST_EXP_CAP] = tmp
 			end
 		end
 		ret
@@ -1078,7 +1078,7 @@ push_exp:
 		let res @ abi.ret0
 		let elen @ abi.arg1, ecap @ abi.arg2, old_exp @ abi.arg3
 		let ebuf @ abi.arg4, slot @ abi.arg5, tmp @ abi.t0
-		tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
+		tmp = mem64[state + sapphire.ST_DEFOGGER_PATH]
 		if tmp == 0 then
 			res = 0
 			ret
@@ -1090,11 +1090,11 @@ push_exp:
 			n_s = n_in
 			d_s = d_in
 			invoke ensure_exp_init
-			elen = mem64[state + kyogre.ST_EXP_LEN]
-			ecap = mem64[state + kyogre.ST_EXP_CAP]
-			old_exp = mem64[state + kyogre.ST_CUR_EXP]
+			elen = mem64[state + sapphire.ST_EXP_LEN]
+			ecap = mem64[state + sapphire.ST_EXP_CAP]
+			old_exp = mem64[state + sapphire.ST_CUR_EXP]
 			if elen <s ecap then
-				ebuf = mem64[state + kyogre.ST_EXP_BUF]
+				ebuf = mem64[state + sapphire.ST_EXP_BUF]
 				slot = RE_SIZE
 				slot *= elen
 				slot += ebuf
@@ -1106,8 +1106,8 @@ push_exp:
 				mem64[slot + RE_DETAIL] = d_s
 				tmp = elen
 				tmp += 1
-				mem64[state + kyogre.ST_EXP_LEN] = tmp
-				mem64[state + kyogre.ST_CUR_EXP] = elen
+				mem64[state + sapphire.ST_EXP_LEN] = tmp
+				mem64[state + sapphire.ST_CUR_EXP] = elen
 			end
 			res = old_exp
 		end
@@ -1118,9 +1118,9 @@ push_exp:
 pop_exp:
 	do
 		let old_exp @ abi.arg0, p @ abi.t0
-		p = mem64[state + kyogre.ST_DEFOGGER_PATH]
+		p = mem64[state + sapphire.ST_DEFOGGER_PATH]
 		if p ~= 0 then
-			mem64[state + kyogre.ST_CUR_EXP] = old_exp
+			mem64[state + sapphire.ST_CUR_EXP] = old_exp
 		end
 		ret
 	end
@@ -1130,11 +1130,11 @@ pop_frame_exp:
 	do
 		let p @ abi.t0, cur @ abi.t1, buf @ abi.arg0
 		let slot @ abi.arg1, val @ abi.arg2
-		p = mem64[state + kyogre.ST_DEFOGGER_PATH]
+		p = mem64[state + sapphire.ST_DEFOGGER_PATH]
 		if p ~= 0 then
-			cur = mem64[state + kyogre.ST_CUR_EXP]
+			cur = mem64[state + sapphire.ST_CUR_EXP]
 			if cur ~= 0 then
-				buf = mem64[state + kyogre.ST_EXP_BUF]
+				buf = mem64[state + sapphire.ST_EXP_BUF]
 				if buf ~= 0 then
 					slot = RE_SIZE
 					slot *= cur
@@ -1142,7 +1142,7 @@ pop_frame_exp:
 					val = mem64[slot + RE_KIND]
 					if val == EXP_FRAME then
 						val = mem64[slot + RE_PARENT]
-						mem64[state + kyogre.ST_CUR_EXP] = val
+						mem64[state + sapphire.ST_CUR_EXP] = val
 					end
 				end
 			end
@@ -1158,7 +1158,7 @@ clone_exp_under:
 		let cur_par @ abi.s0, depth @ abi.s1, walk @ abi.s2, ebuf @ abi.s3
 		let ids_p @ abi.arg2, elen @ abi.arg3, ecap @ abi.arg4
 		let src_p @ abi.arg5, dst_p @ abi.t0, tmp @ abi.t1
-		tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
+		tmp = mem64[state + sapphire.ST_DEFOGGER_PATH]
 		if tmp == 0 then
 			res = 0
 			ret
@@ -1171,7 +1171,7 @@ clone_exp_under:
 			cur_par = par_in
 			depth = 0
 			walk = orig_in
-			ebuf = mem64[state + kyogre.ST_EXP_BUF]
+			ebuf = mem64[state + sapphire.ST_EXP_BUF]
 			addr_stack @ids_p, frame.ids
 			while walk ~= 0 do
 				if depth >=s 16 then
@@ -1188,8 +1188,8 @@ clone_exp_under:
 			while depth ~= 0 do
 				depth -= 1
 				walk = mem64[ids_p + depth * 8]
-				elen = mem64[state + kyogre.ST_EXP_LEN]
-				ecap = mem64[state + kyogre.ST_EXP_CAP]
+				elen = mem64[state + sapphire.ST_EXP_LEN]
+				ecap = mem64[state + sapphire.ST_EXP_CAP]
 				if elen >=s ecap then
 					depth = 0
 				else
@@ -1212,7 +1212,7 @@ clone_exp_under:
 					mem64[dst_p + RE_DETAIL] = tmp
 					tmp = elen
 					tmp += 1
-					mem64[state + kyogre.ST_EXP_LEN] = tmp
+					mem64[state + sapphire.ST_EXP_LEN] = tmp
 					cur_par = elen
 				end
 			end
@@ -1230,7 +1230,7 @@ record_frame:
 		let a0 @ abi.arg0, r0 @ abi.ret0
 		let fbuf @ abi.arg1, flen @ abi.arg2, rn @ abi.arg3
 		let dst @ abi.arg4, mask @ abi.arg5, arr @ abi.t0, idx @ abi.t1
-		idx = mem64[state + kyogre.ST_DEFOGGER_PATH]
+		idx = mem64[state + sapphire.ST_DEFOGGER_PATH]
 		if idx == 0 then
 			ret
 		end
@@ -1241,14 +1241,14 @@ record_frame:
 			fil_s = fil_in
 			lin_s = lin_in
 
-			fbuf = mem64[state + kyogre.ST_FRAMES_BUF]
+			fbuf = mem64[state + sapphire.ST_FRAMES_BUF]
 			if fbuf == 0 then
 				movi @a0, 4096 * RF_SIZE
 				invoke sys.alloc
-				mem64[state + kyogre.ST_FRAMES_BUF] = r0
+				mem64[state + sapphire.ST_FRAMES_BUF] = r0
 				fbuf = r0
 			end
-			flen = mem64[state + kyogre.ST_FRAMES_LEN]
+			flen = mem64[state + sapphire.ST_FRAMES_LEN]
 			idx = 4096
 			if flen <s idx then
 				dst = RF_SIZE
@@ -1312,7 +1312,7 @@ record_frame:
 				mem64[dst + RF_VECMASK] = mask
 
 				flen += 1
-				mem64[state + kyogre.ST_FRAMES_LEN] = flen
+				mem64[state + sapphire.ST_FRAMES_LEN] = flen
 			end
 		end
 		ret
@@ -1336,9 +1336,9 @@ push_rec_range:
 			stmt_s = stmt_in
 			mem64[stack + frame.sp_flags] = flg_in
 
-			rbuf = mem64[state + kyogre.ST_DFG_RANGES]
-			rlen = mem64[state + kyogre.ST_DFG_RLEN]
-			rcap = mem64[state + kyogre.ST_DFG_RCAP]
+			rbuf = mem64[state + sapphire.ST_DFG_RANGES]
+			rlen = mem64[state + sapphire.ST_DFG_RLEN]
+			rcap = mem64[state + sapphire.ST_DFG_RCAP]
 			if rlen >=s rcap then
 				if rcap == 0 then
 					ncap = 4096
@@ -1351,8 +1351,8 @@ push_rec_range:
 				a0 *= ncap
 				invoke sys.alloc
 				dst = r0
-				rbuf = mem64[state + kyogre.ST_DFG_RANGES]
-				rlen = mem64[state + kyogre.ST_DFG_RLEN]
+				rbuf = mem64[state + sapphire.ST_DFG_RANGES]
+				rlen = mem64[state + sapphire.ST_DFG_RLEN]
 				tmp = RR_SIZE
 				tmp *= rlen
 				idx = 0
@@ -1361,11 +1361,11 @@ push_rec_range:
 					mem64[dst + idx] = rcap
 					idx += 8
 				end
-				mem64[state + kyogre.ST_DFG_RANGES] = dst
+				mem64[state + sapphire.ST_DFG_RANGES] = dst
 				ncap = mem64[stack + frame.sp_ncap]
-				mem64[state + kyogre.ST_DFG_RCAP] = ncap
+				mem64[state + sapphire.ST_DFG_RCAP] = ncap
 				rbuf = dst
-				rlen = mem64[state + kyogre.ST_DFG_RLEN]
+				rlen = mem64[state + sapphire.ST_DFG_RLEN]
 			end
 			dst = RR_SIZE
 			dst *= rlen
@@ -1378,7 +1378,7 @@ push_rec_range:
 			tmp = mem64[stack + frame.sp_flags]
 			mem64[dst + RR_FLAGS] = tmp
 			rlen += 1
-			mem64[state + kyogre.ST_DFG_RLEN] = rlen
+			mem64[state + sapphire.ST_DFG_RLEN] = rlen
 		end
 		ret
 	end
@@ -1399,14 +1399,14 @@ push_rec_resv:
 			stmt_s = stmt_in
 			flg_s = flg_in
 
-			rbuf = mem64[state + kyogre.ST_DFG_RESV]
+			rbuf = mem64[state + sapphire.ST_DFG_RESV]
 			if rbuf == 0 then
 				movi @a0, 16384 * RR_SIZE
 				invoke sys.alloc
-				mem64[state + kyogre.ST_DFG_RESV] = r0
+				mem64[state + sapphire.ST_DFG_RESV] = r0
 				rbuf = r0
 			end
-			rlen = mem64[state + kyogre.ST_DFG_RESV_LEN]
+			rlen = mem64[state + sapphire.ST_DFG_RESV_LEN]
 			tmp = 16384
 			if rlen <s tmp then
 				dst = RR_SIZE
@@ -1420,7 +1420,7 @@ push_rec_resv:
 				mem64[dst + RR_STMT] = stmt_s
 				mem64[dst + RR_FLAGS] = flg_s
 				rlen += 1
-				mem64[state + kyogre.ST_DFG_RESV_LEN] = rlen
+				mem64[state + sapphire.ST_DFG_RESV_LEN] = rlen
 			end
 		end
 		ret
@@ -1433,17 +1433,17 @@ record_raw_stmt:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let tmp @ abi.t0, kind @ abi.t1
-		tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
+		tmp = mem64[state + sapphire.ST_DEFOGGER_PATH]
 		if tmp == 0 then
 			ret
 		end
-		kind = mem64[stmt_in + kyogre.SN_KIND]
-		if kind == kyogre.STMT_RESERVE then
-			tmp = mem64[state + kyogre.ST_ORG]
-			kind = mem64[stmt_in + kyogre.SN_OFFSET]
+		kind = mem64[stmt_in + sapphire.SN_KIND]
+		if kind == sapphire.STMT_RESERVE then
+			tmp = mem64[state + sapphire.ST_ORG]
+			kind = mem64[stmt_in + sapphire.SN_OFFSET]
 			tmp += kind
-			a1 = mem64[stmt_in + kyogre.SN_ARG1]
-			a2 = mem64[stmt_in + kyogre.SN_SRC_REG]
+			a1 = mem64[stmt_in + sapphire.SN_ARG1]
+			a2 = mem64[stmt_in + sapphire.SN_SRC_REG]
 			a3 = stmt_in
 			a0 = tmp
 			a4 = 0
@@ -1452,11 +1452,11 @@ record_raw_stmt:
 		if oa_in <=u ob_in then
 			ret
 		end
-		tmp = mem64[state + kyogre.ST_ORG]
+		tmp = mem64[state + sapphire.ST_ORG]
 		tmp += ob_in
 		a2 -= ob_in
 		a4 = stmt_in
-		a3 = mem64[a4 + kyogre.SN_SRC_REG]
+		a3 = mem64[a4 + sapphire.SN_SRC_REG]
 		a0 = tmp
 		a5 = 0
 		tail_invoke push_rec_range
@@ -1471,7 +1471,7 @@ record_obj_stmt:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, tmp @ abi.t0, kind @ abi.t1
 
-		tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
+		tmp = mem64[state + sapphire.ST_DEFOGGER_PATH]
 		if tmp == 0 then
 			ret
 		end
@@ -1482,14 +1482,14 @@ record_obj_stmt:
 			oa_s = oa_in
 			a0 = reg_s
 			invoke core.reg_ptr
-			tmp = mem64[r0 + kyogre.RG_ATTRS]
+			tmp = mem64[r0 + sapphire.RG_ATTRS]
 			tmp &= 8
-			kind = mem64[stmt_s + kyogre.SN_KIND]
+			kind = mem64[stmt_s + sapphire.SN_KIND]
 			if tmp ~= 0 then
 				// REG_ATTR_NOBITS
-				if kind == kyogre.STMT_RESERVE then
-					a0 = mem64[stmt_s + kyogre.SN_OFFSET]
-					a1 = mem64[stmt_s + kyogre.SN_ARG1]
+				if kind == sapphire.STMT_RESERVE then
+					a0 = mem64[stmt_s + sapphire.SN_OFFSET]
+					a1 = mem64[stmt_s + sapphire.SN_ARG1]
 					a2 = reg_s
 					a3 = stmt_s
 					a4 = 1
@@ -1506,9 +1506,9 @@ record_obj_stmt:
 					end
 				end
 			else
-				if kind == kyogre.STMT_RESERVE then
-					a0 = mem64[stmt_s + kyogre.SN_OFFSET]
-					a1 = mem64[stmt_s + kyogre.SN_ARG1]
+				if kind == sapphire.STMT_RESERVE then
+					a0 = mem64[stmt_s + sapphire.SN_OFFSET]
+					a1 = mem64[stmt_s + sapphire.SN_ARG1]
 					a2 = reg_s
 					a3 = stmt_s
 					a4 = 0
@@ -1555,7 +1555,7 @@ record_elf_layout:
 		assert_distinct num, div24
 		assert_distinct rem, div24
 
-		tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
+		tmp = mem64[state + sapphire.ST_DEFOGGER_PATH]
 		if tmp == 0 then
 			ret
 		end
@@ -1567,7 +1567,7 @@ record_elf_layout:
 			a0 = ELFS_SIZE
 			invoke sys.alloc
 			elfs = r0
-			mem64[state + kyogre.ST_DFG_ELF] = elfs
+			mem64[state + sapphire.ST_DFG_ELF] = elfs
 			mem64[elfs + ELFS_SECS] = secs
 			mem64[elfs + ELFS_SEC_LEN] = sec_len
 			tmp = mem64[args_s + ELA_R2S]
@@ -1679,29 +1679,29 @@ add_path_prefix_map:
 				else
 					new_p = cur
 					new_p += 1
-					plen = mem64[state + kyogre.ST_PMAP_LEN]
+					plen = mem64[state + sapphire.ST_PMAP_LEN]
 					if plen >=s PMAP_MAX then
 						ok = 0
 					else
-						arr_o = mem64[state + kyogre.ST_PMAP_OLD]
+						arr_o = mem64[state + sapphire.ST_PMAP_OLD]
 						if arr_o == 0 then
 							a0 = PMAP_MAX * 8
 							invoke sys.alloc
-							mem64[state + kyogre.ST_PMAP_OLD] = r0
+							mem64[state + sapphire.ST_PMAP_OLD] = r0
 							a0 = PMAP_MAX * 8
 							invoke sys.alloc
-							mem64[state + kyogre.ST_PMAP_NEW] = r0
+							mem64[state + sapphire.ST_PMAP_NEW] = r0
 						end
 						a0 = arg
 						a1 = old_len
 						invoke sys.strndup
-						plen = mem64[state + kyogre.ST_PMAP_LEN]
-						arr_o = mem64[state + kyogre.ST_PMAP_OLD]
-						arr_n = mem64[state + kyogre.ST_PMAP_NEW]
+						plen = mem64[state + sapphire.ST_PMAP_LEN]
+						arr_o = mem64[state + sapphire.ST_PMAP_OLD]
+						arr_n = mem64[state + sapphire.ST_PMAP_NEW]
 						mem64[arr_o + plen * 8] = r0
 						mem64[arr_n + plen * 8] = new_p
 						plen += 1
-						mem64[state + kyogre.ST_PMAP_LEN] = plen
+						mem64[state + sapphire.ST_PMAP_LEN] = plen
 						ok = 1
 					end
 				end
@@ -1725,7 +1725,7 @@ map_path:
 			res := path_in
 			ret
 		end
-		tmp = mem64[state + kyogre.ST_PMAP_LEN]
+		tmp = mem64[state + sapphire.ST_PMAP_LEN]
 		if tmp == 0 then
 			res := path_in
 			ret
@@ -1735,9 +1735,9 @@ map_path:
 			cnt = tmp
 			new_p = 0
 			tail = 0
-			tmp = mem64[state + kyogre.ST_PMAP_OLD]
+			tmp = mem64[state + sapphire.ST_PMAP_OLD]
 			mem64[stack + frame.sp_old_arr] = tmp
-			tmp = mem64[state + kyogre.ST_PMAP_NEW]
+			tmp = mem64[state + sapphire.ST_PMAP_NEW]
 			mem64[stack + frame.sp_new_arr] = tmp
 			mem64[stack + frame.sp_res] = path
 			done_f = 0
@@ -2097,13 +2097,13 @@ resolve_file_id:
 		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			f_ptr = fp_in
-			mlen = mem64[state + kyogre.ST_MOD_LEN]
+			mlen = mem64[state + sapphire.ST_MOD_LEN]
 			idx = 0
 			found = 0
 			while idx <s mlen do
 				a0 = idx
 				invoke core.mod_ptr
-				mp = mem64[r0 + kyogre.MOD_PATH]
+				mp = mem64[r0 + sapphire.MOD_PATH]
 				if mp == f_ptr then
 					found = 1
 					mlen = idx
@@ -2112,12 +2112,12 @@ resolve_file_id:
 				end
 			end
 			if found == 0 then
-				mlen = mem64[state + kyogre.ST_MOD_LEN]
+				mlen = mem64[state + sapphire.ST_MOD_LEN]
 				idx = 0
 				while idx <s mlen do
 					a0 = idx
 					invoke core.mod_ptr
-					a0 = mem64[r0 + kyogre.MOD_PATH]
+					a0 = mem64[r0 + sapphire.MOD_PATH]
 					a1 = f_ptr
 					invoke sys.streq
 					if r0 ~= 0 then
@@ -2149,7 +2149,7 @@ find_line_cols:
 
 		assert_distinct res0, res1
 
-		tmp = mem64[state + kyogre.ST_MOD_LEN]
+		tmp = mem64[state + sapphire.ST_MOD_LEN]
 		if fid_in >=u tmp then
 			res0 = 0
 			res1 = 0
@@ -2170,7 +2170,7 @@ find_line_cols:
 			eff = 0
 
 			// Check monotonic line cache [defogger_flc] = {fid, line, ptr}
-			tmp = mem64[state + kyogre.ST_DFG_FLC]
+			tmp = mem64[state + sapphire.ST_DFG_FLC]
 			if tmp == 0 then
 				a0 = 24
 				invoke sys.alloc
@@ -2180,7 +2180,7 @@ find_line_cols:
 				c2 = 0
 				mem64[tmp + 8] = c2
 				mem64[tmp + 16] = c2
-				mem64[state + kyogre.ST_DFG_FLC] = tmp
+				mem64[state + sapphire.ST_DFG_FLC] = tmp
 			end
 			cur = 1
 			ok = 0
@@ -2197,7 +2197,7 @@ find_line_cols:
 			if ok == 0 then
 				a0 = fid_s
 				invoke core.mod_ptr
-				lptr = mem64[r0 + kyogre.MOD_SRC]
+				lptr = mem64[r0 + sapphire.MOD_SRC]
 				cur = 1
 				if lptr ~= 0 then
 					ok = 1
@@ -2219,7 +2219,7 @@ find_line_cols:
 				end
 			end
 			if ok ~= 0 then
-				tmp = mem64[state + kyogre.ST_DFG_FLC]
+				tmp = mem64[state + sapphire.ST_DFG_FLC]
 				mem64[tmp] = fid_s
 				mem64[tmp + 8] = cur
 				mem64[tmp + 16] = lptr
@@ -2419,12 +2419,12 @@ emit_range_row:
 
 			// If this is a shader STMT_DATA range, record its Defogger range index in matching RecShader
 			if stmt ~= 0 then
-				sh_len = mem64[state + kyogre.ST_DFG_SHLEN]
+				sh_len = mem64[state + sapphire.ST_DFG_SHLEN]
 				if sh_len ~= 0 then
-					div56 = mem64[stmt + kyogre.SN_KIND]
-					if div56 == kyogre.STMT_DATA then
-						rs_p = mem64[stmt + kyogre.SN_ARG2]
-						sh_arr = mem64[state + kyogre.ST_DFG_SHADERS]
+					div56 = mem64[stmt + sapphire.SN_KIND]
+					if div56 == sapphire.STMT_DATA then
+						rs_p = mem64[stmt + sapphire.SN_ARG2]
+						sh_arr = mem64[state + sapphire.ST_DFG_SHADERS]
 						sh_idx = 0
 						while sh_idx <s sh_len do
 							num = sh_idx
@@ -2467,10 +2467,10 @@ emit_range_row:
 
 			if stmt ~= 0 then
 				// Resolve file_id, line, col, end_col
-				a0 = mem64[stmt + kyogre.SN_FILE]
+				a0 = mem64[stmt + sapphire.SN_FILE]
 				invoke resolve_file_id
 				mem64[stack + frame.sp_fid] = r0
-				a1 = mem64[stmt + kyogre.SN_LINE]
+				a1 = mem64[stmt + sapphire.SN_LINE]
 				mem64[stack + frame.sp_line] = a1
 				a0 := r0
 				a2 = 1
@@ -2494,11 +2494,11 @@ emit_range_row:
 
 				// 0x24 mod_id, 0x28 region_id
 				a0 = rdb
-				a1 = mem64[stmt + kyogre.SN_MOD]
+				a1 = mem64[stmt + sapphire.SN_MOD]
 				invoke db_u32
 				a1 = mem64[rec + RR_REG]
 				if a1 <s 0 then
-					a1 = mem64[stmt + kyogre.SN_SRC_REG]
+					a1 = mem64[stmt + sapphire.SN_SRC_REG]
 					if a1 <s 0 then
 						movi @a1, DFG_NONE
 					end
@@ -2508,14 +2508,14 @@ emit_range_row:
 
 				// 0x2C expansion_id
 				a0 = rdb
-				a1 = mem64[stmt + kyogre.SN_EXP_ID]
+				a1 = mem64[stmt + sapphire.SN_EXP_ID]
 				invoke db_u32
 
 				// 0x30 scope_sym_id
-				sh_idx = mem64[stmt + kyogre.SN_SCOPE]
+				sh_idx = mem64[stmt + sapphire.SN_SCOPE]
 				movi @a1, DFG_NONE
 				if sh_idx >=s 0 then
-					sh_len = mem64[state + kyogre.ST_SYM_LEN]
+					sh_len = mem64[state + sapphire.ST_SYM_LEN]
 					if sh_idx <s sh_len then
 						a1:32 = mem32[smap + sh_idx * 4]
 					end
@@ -2524,18 +2524,18 @@ emit_range_row:
 				invoke db_u32
 
 				// 0x34 stmt_kind
-				sh_idx = mem64[stmt + kyogre.SN_KIND]
+				sh_idx = mem64[stmt + sapphire.SN_KIND]
 				a1 = RK_DATA
-				if sh_idx == kyogre.STMT_INSN then
+				if sh_idx == sapphire.STMT_INSN then
 					a1 = RK_INSN
 				else
-					if sh_idx == kyogre.STMT_FILL then
+					if sh_idx == sapphire.STMT_FILL then
 						a1 = RK_FILL
 					else
-						if sh_idx == kyogre.STMT_ALIGN then
+						if sh_idx == sapphire.STMT_ALIGN then
 							a1 = RK_ALIGN_PAD
 						else
-							if sh_idx == kyogre.STMT_PADTO then
+							if sh_idx == sapphire.STMT_PADTO then
 								a1 = RK_PADTO_PAD
 							end
 						end
@@ -2545,21 +2545,21 @@ emit_range_row:
 				invoke db_u8
 
 				// 0x35 isa_bits
-				sh_idx = mem64[stmt + kyogre.SN_KIND]
+				sh_idx = mem64[stmt + sapphire.SN_KIND]
 				a1 = 0
-				if sh_idx == kyogre.STMT_INSN then
-					a1 = mem64[stmt + kyogre.SN_BITS]
+				if sh_idx == sapphire.STMT_INSN then
+					a1 = mem64[stmt + sapphire.SN_BITS]
 				end
 				a0 = rdb
 				invoke db_u8
 
 				// 0x36 flags: bit 0 = SUGAR, bit 1 = MECH_CALL
 				a1 = 0
-				sh_idx = mem64[stmt + kyogre.SN_SUGAR]
+				sh_idx = mem64[stmt + sapphire.SN_SUGAR]
 				if sh_idx ~= 0 then
 					a1 |= 1
 				end
-				sh_idx = mem64[stmt + kyogre.SN_MECH_CALL]
+				sh_idx = mem64[stmt + sapphire.SN_MECH_CALL]
 				if sh_idx ~= 0 then
 					a1 |= 2
 				end
@@ -2616,33 +2616,33 @@ record_shader_emit:
 		let slen @ abi.arg1, scap @ abi.arg2, oldp @ abi.arg3
 		let qcnt @ abi.arg4, idx @ abi.arg5, dst @ abi.t0, tmp @ abi.t1
 
-		tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
+		tmp = mem64[state + sapphire.ST_DEFOGGER_PATH]
 		if tmp == 0 then
 			ret
 		end
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			args_s = args_in
-			sh_arr = mem64[state + kyogre.ST_DFG_SHADERS]
+			sh_arr = mem64[state + sapphire.ST_DFG_SHADERS]
 			if sh_arr == 0 then
 				a0 = 32 * RS_SIZE
 				invoke sys.alloc
-				mem64[state + kyogre.ST_DFG_SHADERS] = r0
+				mem64[state + sapphire.ST_DFG_SHADERS] = r0
 				tmp = 0
-				mem64[state + kyogre.ST_DFG_SHLEN] = tmp
+				mem64[state + sapphire.ST_DFG_SHLEN] = tmp
 				tmp = 32
-				mem64[state + kyogre.ST_DFG_SHCAP] = tmp
+				mem64[state + sapphire.ST_DFG_SHCAP] = tmp
 				sh_arr = r0
 			else
-				slen = mem64[state + kyogre.ST_DFG_SHLEN]
-				scap = mem64[state + kyogre.ST_DFG_SHCAP]
+				slen = mem64[state + sapphire.ST_DFG_SHLEN]
+				scap = mem64[state + sapphire.ST_DFG_SHCAP]
 				if slen >=s scap then
 					scap <<= 1
-					mem64[state + kyogre.ST_DFG_SHCAP] = scap
+					mem64[state + sapphire.ST_DFG_SHCAP] = scap
 					a0 = scap
 					a0 <<= 7
 					invoke sys.alloc
-					oldp = mem64[state + kyogre.ST_DFG_SHADERS]
-					slen = mem64[state + kyogre.ST_DFG_SHLEN]
+					oldp = mem64[state + sapphire.ST_DFG_SHADERS]
+					slen = mem64[state + sapphire.ST_DFG_SHLEN]
 					qcnt = slen
 					qcnt <<= 4
 					idx = 0
@@ -2651,17 +2651,17 @@ record_shader_emit:
 						mem64[r0 + idx * 8] = tmp
 						idx += 1
 					end
-					mem64[state + kyogre.ST_DFG_SHADERS] = r0
+					mem64[state + sapphire.ST_DFG_SHADERS] = r0
 					sh_arr = r0
 				end
 			end
 
-			slen = mem64[state + kyogre.ST_DFG_SHLEN]
+			slen = mem64[state + sapphire.ST_DFG_SHLEN]
 			dst = slen
 			dst <<= 7
 			dst += sh_arr
 			slen += 1
-			mem64[state + kyogre.ST_DFG_SHLEN] = slen
+			mem64[state + sapphire.ST_DFG_SHLEN] = slen
 
 			tmp = mem64[args_s + SEA_DATA_ITEM]
 			mem64[dst + RS_DATA_ITEM] = tmp
@@ -2727,9 +2727,9 @@ build_gpu_tables:
 			mem64[stack + frame.sp_i] = t0
 
 			t0 = mem64[stack + frame.sp_i]
-			t1 = mem64[state + kyogre.ST_DFG_SHLEN]
+			t1 = mem64[state + sapphire.ST_DFG_SHLEN]
 			while t0 <s t1 do
-				t2 = mem64[state + kyogre.ST_DFG_SHADERS]
+				t2 = mem64[state + sapphire.ST_DFG_SHADERS]
 				rs = t0
 				rs <<= 7
 				rs += t2
@@ -2750,11 +2750,11 @@ build_gpu_tables:
 					mem64[stack + frame.sp_cache_ecol] = t0
 					t0 = 1
 					mem64[stack + frame.sp_src_line] = t0
-					t1 = mem64[state + kyogre.ST_MOD_LEN]
+					t1 = mem64[state + sapphire.ST_MOD_LEN]
 					if r0 <u t1 then
 						a0 := r0
 						invoke core.mod_ptr
-						t0 = mem64[r0 + kyogre.MOD_SRC]
+						t0 = mem64[r0 + sapphire.MOD_SRC]
 						mem64[stack + frame.sp_src_ptr] = t0
 					end
 
@@ -3102,7 +3102,7 @@ build_gpu_tables:
 					// ---- Emit SHADERS row (80 bytes) ----
 					a0 = mem64[sd + shdr.SD_MOD]
 					invoke core.mod_ptr
-					a0 = mem64[r0 + kyogre.MOD_NAME]
+					a0 = mem64[r0 + sapphire.MOD_NAME]
 					a1 = mem64[sd + shdr.SD_NAME]
 					invoke sys.str_join_dot
 					a1 = r0
@@ -3194,7 +3194,7 @@ build_gpu_tables:
 				t0 = mem64[stack + frame.sp_i]
 				t0 += 1
 				mem64[stack + frame.sp_i] = t0
-				t1 = mem64[state + kyogre.ST_DFG_SHLEN]
+				t1 = mem64[state + sapphire.ST_DFG_SHLEN]
 			end
 
 			t0 = mem64[stack + frame.sp_out]
@@ -3349,13 +3349,13 @@ write_defogger_file:
 			mem64[stack + frame.bgt_out + BGT_SHRG_CNT] = t0
 
 			// 1. Compute SHA-256 of emitted binary image ST_OUT_BUF[0..ST_OUT_LEN)
-			a0 = mem64[state + kyogre.ST_OUT_BUF]
-			a1 = mem64[state + kyogre.ST_OUT_LEN]
+			a0 = mem64[state + sapphire.ST_OUT_BUF]
+			a1 = mem64[state + sapphire.ST_OUT_LEN]
 			addr_stack @a2, frame.img_hash
 			invoke sha256_compute
 
 			// Allocate sym_map and sym_ct arrays filled with DFG_NONE
-			sv0 = mem64[state + kyogre.ST_SYM_LEN]
+			sv0 = mem64[state + sapphire.ST_SYM_LEN]
 			a0 = sv0
 			a0 += 1
 			a0 <<= 2
@@ -3384,19 +3384,19 @@ write_defogger_file:
 
 			// 2. Build FILES table from ST_MODS[0..ST_MOD_LEN)
 			sv0 = 0
-			sv1 = mem64[state + kyogre.ST_MOD_LEN]
+			sv1 = mem64[state + sapphire.ST_MOD_LEN]
 			while sv0 <s sv1 do
 				a0 = sv0
 				invoke core.mod_ptr
 				sv2 = r0
-				a0 = mem64[sv2 + kyogre.MOD_PATH]
+				a0 = mem64[sv2 + sapphire.MOD_PATH]
 				invoke map_path
 				a1 = r0
 				addr_stack @a0, frame.sbuf
 				invoke str_intern_ht
 				mem64[stack + frame.sp_a] = r0
 
-				a0 = mem64[sv2 + kyogre.MOD_NORM]
+				a0 = mem64[sv2 + sapphire.MOD_NORM]
 				invoke map_path
 				a0 := r0
 				invoke sys.path_normalize
@@ -3406,11 +3406,11 @@ write_defogger_file:
 				mem64[stack + frame.sp_b] = r0
 
 				addr_stack @a0, frame.sbuf
-				a1 = mem64[sv2 + kyogre.MOD_NAME]
+				a1 = mem64[sv2 + sapphire.MOD_NAME]
 				invoke str_intern_ht
 				mem64[stack + frame.sp_c] = r0
 
-				sv3 = mem64[sv2 + kyogre.MOD_SRC]
+				sv3 = mem64[sv2 + sapphire.MOD_SRC]
 				sv4 = 0
 				if sv3 ~= 0 then
 					a0 = sv3
@@ -3444,33 +3444,33 @@ write_defogger_file:
 
 			// 3. Build REGIONS table from ST_REGIONS[0..ST_REG_LEN)
 			sv0 = 0
-			sv1 = mem64[state + kyogre.ST_REG_LEN]
+			sv1 = mem64[state + sapphire.ST_REG_LEN]
 			while sv0 <s sv1 do
 				a0 = sv0
 				invoke core.reg_ptr
 				sv2 = r0
 
 				addr_stack @a0, frame.sbuf
-				a1 = mem64[sv2 + kyogre.RG_NAME]
+				a1 = mem64[sv2 + sapphire.RG_NAME]
 				invoke str_intern_ht
 				mem64[stack + frame.sp_a] = r0
 
 				// attrs: bits 0..3 from RG_ATTRS, bit 4 = EMITTED, bit 5 = ADDR_ONLY
-				sv3 = mem64[sv2 + kyogre.RG_ATTRS]
+				sv3 = mem64[sv2 + sapphire.RG_ATTRS]
 				sv3 &= 0x0F
-				t0 = mem64[sv2 + kyogre.RG_EMITTED]
+				t0 = mem64[sv2 + sapphire.RG_EMITTED]
 				if t0 ~= 0 then
 					sv3 |= 16
 				end
-				t0 = mem64[sv2 + kyogre.RG_ATTRS]
-				t0 &= kyogre.REG_ATTR_ADDRESS
+				t0 = mem64[sv2 + sapphire.RG_ATTRS]
+				t0 &= sapphire.REG_ATTR_ADDRESS
 				if t0 ~= 0 then
 					sv3 |= 32
 				end
 
 				// elf_shndx
 				movi @sv4, DFG_NONE
-				t0 = mem64[state + kyogre.ST_DFG_ELF]
+				t0 = mem64[state + sapphire.ST_DFG_ELF]
 				if t0 ~= 0 then
 					a2 = mem64[t0 + ELFS_R2S]
 					a3 = mem64[t0 + ELFS_REG_LEN]
@@ -3483,12 +3483,12 @@ write_defogger_file:
 				end
 
 				// Compute region size: in ELF mode RG_DATA_LEN; in raw mode sum RecRanges for this region
-				a5 = mem64[sv2 + kyogre.RG_DATA_LEN]
-				t0 = mem64[state + kyogre.ST_OUT_FMT]
-				if t0 ~= kyogre.FMT_ELF64_OBJ then
+				a5 = mem64[sv2 + sapphire.RG_DATA_LEN]
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 ~= sapphire.FMT_ELF64_OBJ then
 					a5 = 0
-					a2 = mem64[state + kyogre.ST_DFG_RANGES]
-					a3 = mem64[state + kyogre.ST_DFG_RLEN]
+					a2 = mem64[state + sapphire.ST_DFG_RANGES]
+					a3 = mem64[state + sapphire.ST_DFG_RLEN]
 					a4 = 0
 					while a4 <s a3 do
 						t0 = RR_SIZE
@@ -3508,7 +3508,7 @@ write_defogger_file:
 				a1 = mem64[stack + frame.sp_a]
 				invoke db_u32
 				addr_stack @a0, frame.rgbuf
-				a1 = mem64[sv2 + kyogre.RG_MOD]
+				a1 = mem64[sv2 + sapphire.RG_MOD]
 				invoke db_u32
 				addr_stack @a0, frame.rgbuf
 				a1 = sv3
@@ -3517,7 +3517,7 @@ write_defogger_file:
 				a1 = sv4
 				invoke db_u32
 				addr_stack @a0, frame.rgbuf
-				a1 = mem64[sv2 + kyogre.RG_ALIGN]
+				a1 = mem64[sv2 + sapphire.RG_ALIGN]
 				invoke db_u64
 				addr_stack @a0, frame.rgbuf
 				a1 = 0
@@ -3531,8 +3531,8 @@ write_defogger_file:
 
 			// 4. Build EXPANSIONS table from ST_EXP_BUF[0..ST_EXP_LEN)
 			sv0 = 0
-			sv1 = mem64[state + kyogre.ST_EXP_LEN]
-			sv2 = mem64[state + kyogre.ST_EXP_BUF]
+			sv1 = mem64[state + sapphire.ST_EXP_LEN]
+			sv2 = mem64[state + sapphire.ST_EXP_BUF]
 			while sv0 <s sv1 do
 				sv3 = RE_SIZE
 				sv3 *= sv0
@@ -3593,34 +3593,34 @@ write_defogger_file:
 
 			// 5a. Pre-pass: assign dfg_sym_id for all emitted/placed symbols & externs
 			sv0 = 0
-			sv1 = mem64[state + kyogre.ST_SYM_LEN]
+			sv1 = mem64[state + sapphire.ST_SYM_LEN]
 			sv2 = mem64[stack + frame.sym_map]
 			sv3 = 0
 			while sv0 <s sv1 do
 				a0 = sv0
 				invoke core.sym_ptr
 				sv4 = r0
-				t0 = mem64[sv4 + kyogre.SM_KIND]
+				t0 = mem64[sv4 + sapphire.SM_KIND]
 				a2 = 0
-				if t0 == kyogre.SYM_EXTERN then
+				if t0 == sapphire.SYM_EXTERN then
 					a2 = 1
 				else
-					if t0 ~= kyogre.SYM_CONST then
-						t1 = mem64[sv4 + kyogre.SM_ADDR_DEF]
+					if t0 ~= sapphire.SYM_CONST then
+						t1 = mem64[sv4 + sapphire.SM_ADDR_DEF]
 						if t1 ~= 0 then
-							t1 = mem64[sv4 + kyogre.SM_REG_IDX]
+							t1 = mem64[sv4 + sapphire.SM_REG_IDX]
 							if t1 <s 0 then
 								a2 = 1
 							else
 								a0 = t1
 								invoke core.reg_ptr
 								a2 = 0
-								t0 = mem64[r0 + kyogre.RG_EMITTED]
+								t0 = mem64[r0 + sapphire.RG_EMITTED]
 								if t0 ~= 0 then
 									a2 = 1
 								else
-									t0 = mem64[r0 + kyogre.RG_ATTRS]
-									t0 &= kyogre.REG_ATTR_ADDRESS
+									t0 = mem64[r0 + sapphire.RG_ATTRS]
+									t0 &= sapphire.REG_ATTR_ADDRESS
 									if t0 ~= 0 then
 										a2 = 1
 									end
@@ -3639,20 +3639,20 @@ write_defogger_file:
 
 			// 5b. Build CONTRACTS table and record raw_sym -> contract_id in sym_ct
 			sv0 = 0
-			sv1 = mem64[state + kyogre.ST_CONTRACT_LEN]
+			sv1 = mem64[state + sapphire.ST_CONTRACT_LEN]
 			if sv1 ~= 0 then
 				t0 = mem64[stack + frame.hdr_flags]
 				t0 |= DFG_FLG_HAS_CONTRACTS
 				mem64[stack + frame.hdr_flags] = t0
 				while sv0 <s sv1 do
-					t0 = mem64[state + kyogre.ST_CONTRACTS]
-					sv2 = kyogre.CT_SIZE
+					t0 = mem64[state + sapphire.ST_CONTRACTS]
+					sv2 = sapphire.CT_SIZE
 					sv2 *= sv0
 					sv2 += t0
 
-					t0 = mem64[sv2 + kyogre.CT_MOD]
+					t0 = mem64[sv2 + sapphire.CT_MOD]
 					mem64[stack + frame.sp_a] = t0
-					t0 = mem64[sv2 + kyogre.CT_NAME]
+					t0 = mem64[sv2 + sapphire.CT_NAME]
 					mem64[stack + frame.sp_b] = t0
 					movi @t0, DFG_NONE
 					mem64[stack + frame.sp_c] = t0
@@ -3660,17 +3660,17 @@ write_defogger_file:
 					mem64[stack + frame.sp_d] = t0
 
 					sv3 = 0
-					sv4 = mem64[state + kyogre.ST_SYM_LEN]
+					sv4 = mem64[state + sapphire.ST_SYM_LEN]
 					while sv3 <s sv4 do
 						a0 = sv3
 						invoke core.sym_ptr
 						mem64[stack + frame.sp_e] = r0
-						t0 = mem64[r0 + kyogre.SM_MOD]
+						t0 = mem64[r0 + sapphire.SM_MOD]
 						t1 = mem64[stack + frame.sp_a]
 						if t0 == t1 then
-							t0 = mem64[r0 + kyogre.SM_KIND]
-							if t0 == kyogre.SYM_LABEL then
-								a0 = mem64[r0 + kyogre.SM_NAME]
+							t0 = mem64[r0 + sapphire.SM_KIND]
+							if t0 == sapphire.SYM_LABEL then
+								a0 = mem64[r0 + sapphire.SM_NAME]
 								a1 = mem64[stack + frame.sp_b]
 								invoke sys.streq
 								if r0 ~= 0 then
@@ -3680,11 +3680,11 @@ write_defogger_file:
 									t0 = mem64[stack + frame.sym_ct]
 									mem32[t0 + sv3 * 4] = sv0:32
 									t0 = mem64[stack + frame.sp_e]
-									t1 = mem64[t0 + kyogre.SM_REG_IDX]
+									t1 = mem64[t0 + sapphire.SM_REG_IDX]
 									if t1 >=s 0 then
 										a0 = t1
 										invoke core.reg_ptr
-										t0 = mem64[r0 + kyogre.RG_REQS]
+										t0 = mem64[r0 + sapphire.RG_REQS]
 										mem64[stack + frame.sp_d] = t0
 									end
 									sv3 = sv4
@@ -3703,7 +3703,7 @@ write_defogger_file:
 					a1 = mem64[stack + frame.sp_b]
 					invoke str_intern_ht
 					sv3 = r0
-					a0 = mem64[sv2 + kyogre.CT_FILE]
+					a0 = mem64[sv2 + sapphire.CT_FILE]
 					invoke resolve_file_id
 					sv4 = r0
 
@@ -3720,34 +3720,34 @@ write_defogger_file:
 					a1 = sv4
 					invoke db_u32
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_LINE]
+					a1 = mem64[sv2 + sapphire.CT_LINE]
 					invoke db_u32
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_FLAGS]
+					a1 = mem64[sv2 + sapphire.CT_FLAGS]
 					invoke db_u32
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_IN_MASK]
+					a1 = mem64[sv2 + sapphire.CT_IN_MASK]
 					invoke db_u64
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_IN_VEC]
+					a1 = mem64[sv2 + sapphire.CT_IN_VEC]
 					invoke db_u64
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_OUT_MASK]
+					a1 = mem64[sv2 + sapphire.CT_OUT_MASK]
 					invoke db_u64
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_OUT_VEC]
+					a1 = mem64[sv2 + sapphire.CT_OUT_VEC]
 					invoke db_u64
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_CLOB_MASK]
+					a1 = mem64[sv2 + sapphire.CT_CLOB_MASK]
 					invoke db_u64
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_CLOB_VEC]
+					a1 = mem64[sv2 + sapphire.CT_CLOB_VEC]
 					invoke db_u64
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_STACK_MAX]
+					a1 = mem64[sv2 + sapphire.CT_STACK_MAX]
 					invoke db_u64
 					addr_stack @a0, frame.ctbuf
-					a1 = mem64[sv2 + kyogre.CT_STACK_NET]
+					a1 = mem64[sv2 + sapphire.CT_STACK_NET]
 					invoke db_u64
 					addr_stack @a0, frame.ctbuf
 					a1 = mem64[stack + frame.sp_d]
@@ -3759,7 +3759,7 @@ write_defogger_file:
 
 			// 5c. Build SYMBOLS table
 			sv0 = 0
-			sv1 = mem64[state + kyogre.ST_SYM_LEN]
+			sv1 = mem64[state + sapphire.ST_SYM_LEN]
 			while sv0 <s sv1 do
 				t0 = mem64[stack + frame.sym_map]
 				a2:32 = mem32[t0 + sv0 * 4]
@@ -3770,14 +3770,14 @@ write_defogger_file:
 					sv2 = r0
 
 					// Compute symbol size
-					sv3 = mem64[sv2 + kyogre.SM_SYM_SIZE]
-					t0 = mem64[state + kyogre.ST_OUT_FMT]
-					if t0 ~= kyogre.FMT_ELF64_OBJ then
-						t0 = mem64[sv2 + kyogre.SM_KIND]
+					sv3 = mem64[sv2 + sapphire.SM_SYM_SIZE]
+					t0 = mem64[state + sapphire.ST_OUT_FMT]
+					if t0 ~= sapphire.FMT_ELF64_OBJ then
+						t0 = mem64[sv2 + sapphire.SM_KIND]
 						if t0 == 0 then
-							a2 = mem64[sv2 + kyogre.SM_ADDR]
-							a3 = mem64[state + kyogre.ST_ORG]
-							t1 = mem64[state + kyogre.ST_OUT_LEN]
+							a2 = mem64[sv2 + sapphire.SM_ADDR]
+							a3 = mem64[state + sapphire.ST_ORG]
+							t1 = mem64[state + sapphire.ST_OUT_LEN]
 							a3 += t1
 							if a2 <u a3 then
 								mem64[stack + frame.sp_a] = a2
@@ -3790,9 +3790,9 @@ write_defogger_file:
 									if t1:32 ~= a4:32 then
 										a0 = sv4
 										invoke core.sym_ptr
-										t0 = mem64[r0 + kyogre.SM_KIND]
+										t0 = mem64[r0 + sapphire.SM_KIND]
 										if t0 == 0 then
-											t1 = mem64[r0 + kyogre.SM_ADDR]
+											t1 = mem64[r0 + sapphire.SM_ADDR]
 											a2 = mem64[stack + frame.sp_a]
 											if t1 >u a2 then
 												if t1 <u sv3 then
@@ -3811,8 +3811,8 @@ write_defogger_file:
 					mem64[stack + frame.sp_a] = sv3
 
 					// Intern short name_str and qual_name_str
-					t0 = mem64[sv2 + kyogre.SM_KIND]
-					if t0 == kyogre.SYM_PRIVATE_LABEL then
+					t0 = mem64[sv2 + sapphire.SM_KIND]
+					if t0 == sapphire.SYM_PRIVATE_LABEL then
 						addr_stack @a0, frame.tmp_name
 						a1 = sv0
 						invoke fmt_priv_label
@@ -3823,22 +3823,22 @@ write_defogger_file:
 						sv4 = r0
 					else
 						addr_stack @a0, frame.sbuf
-						a1 = mem64[sv2 + kyogre.SM_NAME]
+						a1 = mem64[sv2 + sapphire.SM_NAME]
 						invoke str_intern_ht
 						sv3 = r0
-						t0 = mem64[sv2 + kyogre.SM_KIND]
+						t0 = mem64[sv2 + sapphire.SM_KIND]
 						a2 = 0
-						if t0 == kyogre.SYM_LABEL then
+						if t0 == sapphire.SYM_LABEL then
 							a2 = 1
 						else
-							if t0 == kyogre.SYM_ALIAS then
+							if t0 == sapphire.SYM_ALIAS then
 								a2 = 1
 							end
 						end
 						if a2 ~= 0 then
-							a0 = mem64[sv2 + kyogre.SM_MOD]
+							a0 = mem64[sv2 + sapphire.SM_MOD]
 							invoke core.mod_ptr
-							a1 = mem64[r0 + kyogre.MOD_NAME]
+							a1 = mem64[r0 + sapphire.MOD_NAME]
 							addr_stack @a2, frame.tmp_name
 							a3 = 0
 							t0 = 1
@@ -3858,7 +3858,7 @@ write_defogger_file:
 							a4 = '.'
 							mem8[a2 + a3] = a4:32
 							a3 += 1
-							a1 = mem64[sv2 + kyogre.SM_NAME]
+							a1 = mem64[sv2 + sapphire.SM_NAME]
 							a5 = 0
 							t0 = 1
 							while t0 ~= 0 do
@@ -3890,8 +3890,8 @@ write_defogger_file:
 
 					// section_id
 					sv3 = 0
-					a2 = mem64[sv2 + kyogre.SM_REG_IDX]
-					t0 = mem64[state + kyogre.ST_DFG_ELF]
+					a2 = mem64[sv2 + sapphire.SM_REG_IDX]
+					t0 = mem64[state + sapphire.ST_DFG_ELF]
 					if t0 ~= 0 then
 						if a2 >=s 0 then
 							a3 = mem64[t0 + ELFS_R2S]
@@ -3905,13 +3905,13 @@ write_defogger_file:
 						end
 					end
 
-					a0 = mem64[sv2 + kyogre.SM_FILE]
+					a0 = mem64[sv2 + sapphire.SM_FILE]
 					invoke resolve_file_id
 					sv4 = r0
 
 					// Write 56-byte Symbol row
 					addr_stack @a0, frame.sybuf
-					a1 = mem64[sv2 + kyogre.SM_ADDR]
+					a1 = mem64[sv2 + sapphire.SM_ADDR]
 					invoke db_u64
 					addr_stack @a0, frame.sybuf
 					a1 = mem64[stack + frame.sp_a]
@@ -3923,9 +3923,9 @@ write_defogger_file:
 					a1 = mem64[stack + frame.sp_c]
 					invoke db_u32
 					addr_stack @a0, frame.sybuf
-					a1 = mem64[sv2 + kyogre.SM_MOD]
+					a1 = mem64[sv2 + sapphire.SM_MOD]
 					invoke db_u32
-					a1 = mem64[sv2 + kyogre.SM_REG_IDX]
+					a1 = mem64[sv2 + sapphire.SM_REG_IDX]
 					if a1 <s 0 then
 						movi @a1, DFG_NONE
 					end
@@ -3938,13 +3938,13 @@ write_defogger_file:
 					a1 = sv4
 					invoke db_u32
 					addr_stack @a0, frame.sybuf
-					a1 = mem64[sv2 + kyogre.SM_LINE]
+					a1 = mem64[sv2 + sapphire.SM_LINE]
 					invoke db_u32
 					addr_stack @a0, frame.sybuf
-					a1 = mem64[sv2 + kyogre.SM_KIND]
+					a1 = mem64[sv2 + sapphire.SM_KIND]
 					invoke db_u8
 					addr_stack @a0, frame.sybuf
-					a1 = mem64[sv2 + kyogre.SM_OBJ_META]
+					a1 = mem64[sv2 + sapphire.SM_OBJ_META]
 					a1 &= 0x1F
 					invoke db_u8
 					addr_stack @a0, frame.sybuf
@@ -3952,7 +3952,7 @@ write_defogger_file:
 					invoke db_u16
 
 					// 0x30 parent_sym_id
-					a2 = mem64[sv2 + kyogre.SM_PARENT]
+					a2 = mem64[sv2 + sapphire.SM_PARENT]
 					movi @a1, DFG_NONE
 					if a2 >=s 0 then
 						if a2 <s sv1 then
@@ -3974,12 +3974,12 @@ write_defogger_file:
 
 			// 6. Build FRAMES table from ST_FRAMES_BUF[0..ST_FRAMES_LEN)
 			sv0 = 0
-			sv1 = mem64[state + kyogre.ST_FRAMES_LEN]
+			sv1 = mem64[state + sapphire.ST_FRAMES_LEN]
 			if sv1 ~= 0 then
 				t0 = mem64[stack + frame.hdr_flags]
 				t0 |= DFG_FLG_HAS_FRAMES
 				mem64[stack + frame.hdr_flags] = t0
-				sv2 = mem64[state + kyogre.ST_FRAMES_BUF]
+				sv2 = mem64[state + sapphire.ST_FRAMES_BUF]
 				while sv0 <s sv1 do
 					sv3 = RF_SIZE
 					sv3 *= sv0
@@ -3990,7 +3990,7 @@ write_defogger_file:
 					a2 = mem64[sv3 + RF_SCOPE]
 					movi @a3, DFG_NONE
 					if a2 >=s 0 then
-						t0 = mem64[state + kyogre.ST_SYM_LEN]
+						t0 = mem64[state + sapphire.ST_SYM_LEN]
 						if a2 <s t0 then
 							t1 = mem64[stack + frame.sym_map]
 							a3:32 = mem32[t1 + a2 * 4]
@@ -4034,12 +4034,12 @@ write_defogger_file:
 			end
 
 			// 7. Build SECTIONS & RANGES tables
-			t0 = mem64[state + kyogre.ST_OUT_FMT]
-			if t0 ~= kyogre.FMT_ELF64_OBJ then
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 ~= sapphire.FMT_ELF64_OBJ then
 				// ---- 7a. RAW MODE RANGES ----
 				sv0 = 0
-				sv1 = mem64[state + kyogre.ST_DFG_RLEN]
-				sv2 = mem64[state + kyogre.ST_DFG_RANGES]
+				sv1 = mem64[state + sapphire.ST_DFG_RLEN]
+				sv2 = mem64[state + sapphire.ST_DFG_RANGES]
 				while sv0 <s sv1 do
 					a2 = RR_SIZE
 					a2 *= sv0
@@ -4057,7 +4057,7 @@ write_defogger_file:
 				t0 = mem64[stack + frame.hdr_flags]
 				t0 |= DFG_FLG_ELF_SECTIONS
 				mem64[stack + frame.hdr_flags] = t0
-				sv2 = mem64[state + kyogre.ST_DFG_ELF]
+				sv2 = mem64[state + sapphire.ST_DFG_ELF]
 				if sv2 ~= 0 then
 					t0 = mem64[sv2 + ELFS_SECS]
 					mem64[stack + frame.sp_a] = t0
@@ -4204,9 +4204,9 @@ write_defogger_file:
 							if sv4 >=s 0 then
 								t0 = 0
 								mem64[stack + frame.sp_g] = t0
-								a4 = mem64[state + kyogre.ST_DFG_RLEN]
+								a4 = mem64[state + sapphire.ST_DFG_RLEN]
 								while t0 <s a4 do
-									a3 = mem64[state + kyogre.ST_DFG_RANGES]
+									a3 = mem64[state + sapphire.ST_DFG_RANGES]
 									a2 = RR_SIZE
 									a2 *= t0
 									a2 += a3
@@ -4225,7 +4225,7 @@ write_defogger_file:
 										t0 += 1
 										mem64[stack + frame.rng_cnt] = t0
 										t0 = mem64[stack + frame.sp_g]
-										a3 = mem64[state + kyogre.ST_DFG_RANGES]
+										a3 = mem64[state + sapphire.ST_DFG_RANGES]
 										a2 = RR_SIZE
 										a2 *= t0
 										a2 += a3
@@ -4236,7 +4236,7 @@ write_defogger_file:
 									t0 = mem64[stack + frame.sp_g]
 									t0 += 1
 									mem64[stack + frame.sp_g] = t0
-									a4 = mem64[state + kyogre.ST_DFG_RLEN]
+									a4 = mem64[state + sapphire.ST_DFG_RLEN]
 								end
 
 								a5 = mem64[sv2 + elf64_obj.ES_OFFSET]
@@ -4298,7 +4298,7 @@ write_defogger_file:
 					end
 
 					// Trailing alignment + Section Header Table [cursor, image_size)
-					a5 = mem64[state + kyogre.ST_OUT_LEN]
+					a5 = mem64[state + sapphire.ST_OUT_LEN]
 					if a5 >u sv3 then
 						addr_stack @a2, frame.tmp_rec
 						mem64[a2 + RR_ADDR] = sv3
@@ -4325,28 +4325,28 @@ write_defogger_file:
 
 			// 8. Build RESERVATIONS table
 			sv0 = 0
-			sv1 = mem64[state + kyogre.ST_REG_LEN]
+			sv1 = mem64[state + sapphire.ST_REG_LEN]
 			while sv0 <s sv1 do
 				a0 = sv0
 				invoke core.reg_ptr
 				sv2 = r0
-				t0 = mem64[sv2 + kyogre.RG_ATTRS]
-				t0 &= kyogre.REG_ATTR_ADDRESS
+				t0 = mem64[sv2 + sapphire.RG_ATTRS]
+				t0 &= sapphire.REG_ATTR_ADDRESS
 				if t0 ~= 0 then
-					t1 = mem64[sv2 + kyogre.RG_FROM_IMP]
+					t1 = mem64[sv2 + sapphire.RG_FROM_IMP]
 					if t1 == 0 then
-						sv3 = mem64[sv2 + kyogre.RG_STMTS]
-						sv4 = mem64[sv2 + kyogre.RG_STMT_LEN]
+						sv3 = mem64[sv2 + sapphire.RG_STMTS]
+						sv4 = mem64[sv2 + sapphire.RG_STMT_LEN]
 						t0 = 0
 						mem64[stack + frame.sp_a] = t0
 						while t0 <s sv4 do
-							a3 = kyogre.SN_SIZE
+							a3 = sapphire.SN_SIZE
 							a3 *= t0
 							a3 += sv3
-							t1 = mem64[a3 + kyogre.SN_KIND]
-							if t1 == kyogre.STMT_RESERVE then
-								a0 = mem64[a3 + kyogre.SN_OFFSET]
-								a1 = mem64[a3 + kyogre.SN_SIZE_B]
+							t1 = mem64[a3 + sapphire.SN_KIND]
+							if t1 == sapphire.STMT_RESERVE then
+								a0 = mem64[a3 + sapphire.SN_OFFSET]
+								a1 = mem64[a3 + sapphire.SN_SIZE_B]
 								a2 = sv0
 								a4 = 2
 								invoke push_rec_resv
@@ -4361,8 +4361,8 @@ write_defogger_file:
 			end
 
 			sv0 = 0
-			sv1 = mem64[state + kyogre.ST_DFG_RESV_LEN]
-			sv2 = mem64[state + kyogre.ST_DFG_RESV]
+			sv1 = mem64[state + sapphire.ST_DFG_RESV_LEN]
+			sv2 = mem64[state + sapphire.ST_DFG_RESV]
 			while sv0 <s sv1 do
 				sv3 = RR_SIZE
 				sv3 *= sv0
@@ -4371,7 +4371,7 @@ write_defogger_file:
 
 				a2 = 0
 				a3 = mem64[sv3 + RR_REG]
-				t0 = mem64[state + kyogre.ST_DFG_ELF]
+				t0 = mem64[state + sapphire.ST_DFG_ELF]
 				if t0 ~= 0 then
 					if a3 >=s 0 then
 						a4 = mem64[t0 + ELFS_R2S]
@@ -4386,10 +4386,10 @@ write_defogger_file:
 				end
 				mem64[stack + frame.sp_a] = a2
 
-				a0 = mem64[sv4 + kyogre.SN_FILE]
+				a0 = mem64[sv4 + sapphire.SN_FILE]
 				invoke resolve_file_id
 				mem64[stack + frame.sp_b] = r0
-				a1 = mem64[sv4 + kyogre.SN_LINE]
+				a1 = mem64[sv4 + sapphire.SN_LINE]
 				mem64[stack + frame.sp_c] = a1
 				a0 := r0
 				a2 = 1
@@ -4419,7 +4419,7 @@ write_defogger_file:
 				a1 = mem64[stack + frame.sp_e]
 				invoke db_u16
 				addr_stack @a0, frame.rsbuf
-				a1 = mem64[sv4 + kyogre.SN_MOD]
+				a1 = mem64[sv4 + sapphire.SN_MOD]
 				invoke db_u32
 				a1 = mem64[sv3 + RR_REG]
 				if a1 <s 0 then
@@ -4428,7 +4428,7 @@ write_defogger_file:
 				addr_stack @a0, frame.rsbuf
 				invoke db_u32
 				addr_stack @a0, frame.rsbuf
-				a1 = mem64[sv4 + kyogre.SN_EXP_ID]
+				a1 = mem64[sv4 + sapphire.SN_EXP_ID]
 				invoke db_u32
 				addr_stack @a0, frame.rsbuf
 				a1 = mem64[sv3 + RR_FLAGS]
@@ -4453,7 +4453,7 @@ write_defogger_file:
 			end
 
 			// 9. Assemble final Defogger file in outbuf
-			t0 = mem64[state + kyogre.ST_GC_ENABLED]
+			t0 = mem64[state + sapphire.ST_GC_ENABLED]
 			if t0 ~= 0 then
 				t1 = mem64[stack + frame.hdr_flags]
 				t1 |= DFG_FLG_GC_ENABLED
@@ -4465,11 +4465,11 @@ write_defogger_file:
 			if t0 ~= 0 then
 				sv0 += 1
 			end
-			t0 = mem64[state + kyogre.ST_CONTRACT_LEN]
+			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
 			if t0 ~= 0 then
 				sv0 += 1
 			end
-			t0 = mem64[state + kyogre.ST_FRAMES_LEN]
+			t0 = mem64[state + sapphire.ST_FRAMES_LEN]
 			if t0 ~= 0 then
 				sv0 += 1
 			end
@@ -4507,29 +4507,29 @@ write_defogger_file:
 			a1 = sv0
 			invoke db_u32
 			addr_stack @a0, frame.outbuf
-			a1 = mem64[state + kyogre.ST_ARCH]
+			a1 = mem64[state + sapphire.ST_ARCH]
 			invoke db_u8
 			addr_stack @a0, frame.outbuf
 			a1 = 64
 			invoke db_u8
 			addr_stack @a0, frame.outbuf
-			a1 = mem64[state + kyogre.ST_ABI]
+			a1 = mem64[state + sapphire.ST_ABI]
 			invoke db_u8
 			addr_stack @a0, frame.outbuf
-			a1 = mem64[state + kyogre.ST_OUT_FMT]
+			a1 = mem64[state + sapphire.ST_OUT_FMT]
 			invoke db_u8
 			addr_stack @a0, frame.outbuf
 			a1 = 0
 			invoke db_u32
 			addr_stack @a0, frame.outbuf
-			a1 = mem64[state + kyogre.ST_ORG]
-			t0 = mem64[state + kyogre.ST_OUT_FMT]
-			if t0 == kyogre.FMT_ELF64_OBJ then
+			a1 = mem64[state + sapphire.ST_ORG]
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 == sapphire.FMT_ELF64_OBJ then
 				a1 = 0
 			end
 			invoke db_u64
 			addr_stack @a0, frame.outbuf
-			a1 = mem64[state + kyogre.ST_OUT_LEN]
+			a1 = mem64[state + sapphire.ST_OUT_LEN]
 			invoke db_u64
 			addr_stack @a0, frame.outbuf
 			a1 = 0
@@ -4559,7 +4559,7 @@ write_defogger_file:
 			a1 = DFG_TBL_FILES
 			a2 = sv1
 			a3 = mem64[stack + frame.fbuf + DB_LEN]
-			a4 = mem64[state + kyogre.ST_MOD_LEN]
+			a4 = mem64[state + sapphire.ST_MOD_LEN]
 			a5 = DFG_FILE_SZ
 			invoke emit_dir_entry
 			sv1 = r0
@@ -4569,7 +4569,7 @@ write_defogger_file:
 			a1 = DFG_TBL_REGIONS
 			a2 = sv1
 			a3 = mem64[stack + frame.rgbuf + DB_LEN]
-			a4 = mem64[state + kyogre.ST_REG_LEN]
+			a4 = mem64[state + sapphire.ST_REG_LEN]
 			a5 = DFG_REGION_SZ
 			invoke emit_dir_entry
 			sv1 = r0
@@ -4579,7 +4579,7 @@ write_defogger_file:
 			a1 = DFG_TBL_EXPANSIONS
 			a2 = sv1
 			a3 = mem64[stack + frame.ebuf + DB_LEN]
-			a4 = mem64[state + kyogre.ST_EXP_LEN]
+			a4 = mem64[state + sapphire.ST_EXP_LEN]
 			a5 = DFG_EXP_SZ
 			invoke emit_dir_entry
 			sv1 = r0
@@ -4617,7 +4617,7 @@ write_defogger_file:
 			sv1 = r0
 
 			// 8. CONTRACTS (optional)
-			a4 = mem64[state + kyogre.ST_CONTRACT_LEN]
+			a4 = mem64[state + sapphire.ST_CONTRACT_LEN]
 			if a4 ~= 0 then
 				addr_stack @a0, frame.outbuf
 				a1 = DFG_TBL_CONTRACTS
@@ -4629,7 +4629,7 @@ write_defogger_file:
 			end
 
 			// 9. FRAMES (optional)
-			a4 = mem64[state + kyogre.ST_FRAMES_LEN]
+			a4 = mem64[state + sapphire.ST_FRAMES_LEN]
 			if a4 ~= 0 then
 				addr_stack @a0, frame.outbuf
 				a1 = DFG_TBL_FRAMES
@@ -4741,7 +4741,7 @@ write_defogger_file:
 			addr_stack @a0, frame.outbuf
 			invoke db_align8
 
-			t0 = mem64[state + kyogre.ST_CONTRACT_LEN]
+			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
 			if t0 ~= 0 then
 				addr_stack @a0, frame.outbuf
 				a1 = mem64[stack + frame.ctbuf + DB_PTR]
@@ -4751,7 +4751,7 @@ write_defogger_file:
 				invoke db_align8
 			end
 
-			t0 = mem64[state + kyogre.ST_FRAMES_LEN]
+			t0 = mem64[state + sapphire.ST_FRAMES_LEN]
 			if t0 ~= 0 then
 				addr_stack @a0, frame.outbuf
 				a1 = mem64[stack + frame.frbuf + DB_PTR]
@@ -4807,7 +4807,7 @@ write_defogger_file:
 			mem64[a1 + 0x28] = a2
 
 			// Write file to ST_DEFOGGER_PATH
-			a0 = mem64[state + kyogre.ST_DEFOGGER_PATH]
+			a0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
 			invoke sys.write_file
 		end
 		ret

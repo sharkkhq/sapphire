@@ -1,4 +1,4 @@
-// tools/gpu-specgen/khd.go — Emits deterministic, pre-sorted KHD v1 Kyogre assembly
+// tools/gpu-specgen/khd.go — Emits deterministic, pre-sorted KHD v1 Sapphire assembly
 // register & bitfield tables directly from std/gpu/*/*_regs.asm Layer 0 definitions.
 package main
 
@@ -149,7 +149,7 @@ func buildKhdEnumGroups(consts map[string]uint64, regs []khdRegDef) map[string][
 	return groups
 }
 
-// parseAsmRegConstants parses `NAME = VALUE` lines from a Layer 0 Kyogre .asm file.
+// parseAsmRegConstants parses `NAME = VALUE` lines from a Layer 0 Sapphire .asm file.
 func parseAsmRegConstants(r io.Reader) (map[string]uint64, error) {
 	consts := make(map[string]uint64)
 	sc := bufio.NewScanner(r)
@@ -354,7 +354,7 @@ func buildKhdRegsFromAsm(consts map[string]uint64, arch string) []khdRegDef {
 	return regs
 }
 
-// formatKhdRegsAsm emits a Kyogre .asm module with parameterized regions:
+// formatKhdRegsAsm emits a Sapphire .asm module with parameterized regions:
 //   - regs(base)
 //   - fields(base)
 //   - enums(base)

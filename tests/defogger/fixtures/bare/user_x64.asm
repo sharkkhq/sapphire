@@ -1,5 +1,5 @@
 // tests/defogger/fixtures/bare/user_x64.asm — Tiny x86-64 Linux ELF for qemu-x86_64 -g RSP tests
-// Assembled with: ./kyogre build --target sysv_x64 --map user_x64.map tests/defogger/fixtures/bare/user_x64.asm -o user_x64
+// Assembled with: ./sapphire build --target sysv_x64 --map user_x64.map tests/defogger/fixtures/bare/user_x64.asm -o user_x64
 
 bits 64
 org 0x400000

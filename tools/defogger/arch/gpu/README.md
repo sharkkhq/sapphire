@@ -1,6 +1,6 @@
 # `tools/defogger/arch/gpu/` — Native GPU ISA Structured Decoders & Formatters
 
-Freestanding, pure Kyogre x86-64 assembly libraries for 100% offline GPU shader binary decoding and disassembly:
+Freestanding, pure Sapphire x86-64 assembly libraries for 100% offline GPU shader binary decoding and disassembly:
 
 - **AMD RDNA2 (GFX10.3: `gfx1030`/`gfx1032`/`gfx1036`) & RDNA3 (GFX11: `gfx1100`)** — `rdna/`
 - **Adreno A7xx `ir3`** — `ir3/`
@@ -10,7 +10,7 @@ Freestanding, pure Kyogre x86-64 assembly libraries for 100% offline GPU shader 
 All modules follow the `tools/defogger/arch/x86/` and `tools/defogger/arch/a64/` invariants:
 - **Zero OS calls, zero libc, zero heap allocation** — caller supplies all structs and output buffers.
 - **Zero-byte import guarantee** — importing any module advances `$` by 0 bytes; code and tables are emitted only via explicit `emit`.
-- **100% contract-verified** — every exported and internal routine carries a `contract` block proven by `kyogre advise --arch x86 --abi sysv_x64 --strict --contracts` with zero findings.
+- **100% contract-verified** — every exported and internal routine carries a `contract` block proven by `sapphire advise --arch x86 --abi sysv_x64 --strict --contracts` with zero findings.
 - **Unknown stays unknown** — unallocated, truncated, malformed, and bad-context inputs return distinct status codes and never guess.
 
 ## Unified `gpu disas` CLI Wiring API (`tools/defogger/arch/gpu/api.asm`)
@@ -56,7 +56,7 @@ For SPIR-V modules (which have a 5-word header and module-level ID/name/line sta
   - `cf_class`: `RCF_BRANCH`, `RCF_CBRANCH`, `RCF_SETPC`, `RCF_SWAPPC`, `RCF_CALL`, `RCF_ENDPGM`, `RCF_TRAP`, `RCF_BARRIER`, `RCF_WAITCNT`, `RCF_SENDMSG`, with resolved `branch_target = address + 4 + sext16(simm16) * 4`.
   - `mem_class`, `mem_rw`, `wait_counters` (`RCNT_VM`, `RCNT_LGKM`, `RCNT_EXP`, `RCNT_VS`), plus decoded `wait_vm`/`wait_lgkm`/`wait_exp`/`wait_vs` thresholds for both GFX10 and GFX11 `s_waitcnt` bitfields and `s_waitcnt_vscnt`.
 - **Oracle**: `llvm-objdump --triple=amdgcn --mcpu=gfx1030|gfx1032|gfx1036|gfx1100 -d` and `llvm-mc`.
-  - 100.00% length, 100.00% mnemonic, and 100.00% exact text match across all Kyogre offline-compiled compute/fragment shaders (`gfx1030`, `gfx1032`, `gfx1100`) and all `llvm-mc` per-encoding corpora (`gfx1030`, `gfx1100`) — including SDWA, MTBUF `format:[BUF_FMT_*]`, DPP8/16, VOPD, VINTERP, LDSDIR, and GFX11 True16 `.l`/`.h` suffixes.
+  - 100.00% length, 100.00% mnemonic, and 100.00% exact text match across all Sapphire offline-compiled compute/fragment shaders (`gfx1030`, `gfx1032`, `gfx1100`) and all `llvm-mc` per-encoding corpora (`gfx1030`, `gfx1100`) — including SDWA, MTBUF `format:[BUF_FMT_*]`, DPP8/16, VOPD, VINTERP, LDSDIR, and GFX11 True16 `.l`/`.h` suffixes.
   - 5k/50k/1M random sweeps per target (`gfx1030`, `gfx1032`, `gfx1036`, `gfx1100`): **0 FP (0.0000%), 0 FN (0.0000%), 100.0000% length, 100.0000% mnemonic, 100.0000% ISA exact text** (99.87–99.92% raw text vs `llvm-objdump`, with the remaining ~0.08–0.12% pinned and proven to be LLVM's `AMDGPUDisassembler::convertMIMGInst` silent fallback to un-converted TableGen base opcodes on architecturally invalid MIMG combinations such as `gather4 + tfe + d16`, `sample/gather4/mip + MSAA`, `gather4 + 1D/3D`, `NSA` size mismatch, or `VGPR > 255` overflow).
   - Opt-in large random sweeps: `GPUISA_SWEEP_1M=1 bash tests/defogger/test_gpuisa.sh` (1M words/target) or `GPUISA_SWEEP_10M=1` (10M words/target).
 
@@ -65,7 +65,7 @@ For SPIR-V modules (which have a 5-word header and module-level ID/name/line sta
 - **Categories 0–7**: Cat 0 (flow: `nop`, `br`, `jump`, `call`, `ret`, `kill`, `end`, etc.), Cat 1 (`mov`, `cov`, `mova`, `swz`, `movs`), Cat 2 (ALU2 + `bary.f`), Cat 3 (ALU3: `mad.*`, `sel.*`, `sad.*`, `fma.*`, `dp*`), Cat 4 (SFU: `rcp`, `rsq`, `log2`, `exp2`, `sin`, `cos`, `sqrt`), Cat 5 (TEX: `sam`, `isam`, `gather4*`, `dsx`/`dsy`, etc.), Cat 6 (MEM: `ldg`/`ldl`/`ldp`, `stg`/`stl`/`stp`, `atomic.*`, `ldc`), Cat 7 (`bar`/`fence`/`sleep`/`dc*`).
 - **Flags & Register Files**: `(sy)`, `(ss)`, `(jp)`, `(rptN)`, `(sat)`, `(ei)`, `(even)`/`(pos_infinity)`/`(neg_infinity)`, `(neg)`, `(abs)`, `!` invert; `r`/`hr` (full/half GPR), `c`/`hc` (full/half const), `p0.x..w` (predicate), `a0.x`/`a1.x` (address), relative `r<a0.x+N>`/`c<a0.x+N>`.
 - **Oracle & Opt-in Reproduction (`IR3_DISASM`)**:
-  - Verified against Mesa's standalone freedreno `ir3-disasm` binary (defaults to Adreno A7xx / `gpu_id=700`): **144/144 (100.00%) exact text match** on Kyogre-compiled `adreno_a7xx` compute (112/112) and fragment (32/32) shaders, and **0 FP / 0 FN (100.000% classification agreement)** on 50,000 random 64-bit words via the embedded 232-entry A7xx `(mask & ~dontcare, match)` bitset table.
+  - Verified against Mesa's standalone freedreno `ir3-disasm` binary (defaults to Adreno A7xx / `gpu_id=700`): **144/144 (100.00%) exact text match** on Sapphire-compiled `adreno_a7xx` compute (112/112) and fragment (32/32) shaders, and **0 FP / 0 FN (100.000% classification agreement)** on 50,000 random 64-bit words via the embedded 232-entry A7xx `(mask & ~dontcare, match)` bitset table.
   - To rebuild Mesa's standalone `ir3-disasm` without `sudo` and re-run the live oracle check:
     ```bash
     python3 -m venv .ir3-oracle-venv

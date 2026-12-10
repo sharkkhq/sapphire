@@ -5,7 +5,7 @@
     "env_overlay": "tests/difftest/fixtures/wp9_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
-      "include once \"tests/difftest/fixtures/wp9_env.asm\" as kyogre",
+      "include once \"tests/difftest/fixtures/wp9_env.asm\" as sapphire",
       "include once \"src/sys.asm\" as sys",
       "include once \"src/toml.asm\" as toml",
       "include once \"src/lexer.asm\" as lexer",
@@ -42,7 +42,7 @@
     "env_overlay": "tests/difftest/fixtures/wp10_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
-      "include once \"tests/difftest/fixtures/wp10_env.asm\" as kyogre",
+      "include once \"tests/difftest/fixtures/wp10_env.asm\" as sapphire",
       "include once \"src/sys.asm\" as sys",
       "include once \"tests/difftest/fixtures/wp10/shdr.asm\" as shdr",
       "include once \"tests/difftest/fixtures/wp10/core.asm\" as core",
@@ -51,7 +51,7 @@
       "include once \"tests/difftest/fixtures/wp10/core_gc.asm\" as core_gc",
       "include once \"tests/difftest/fixtures/wp10/debug_info.asm\" as debug_info",
       "include once \"tests/difftest/fixtures/wp10/elf64_obj.asm\" as elf64_obj",
-      "include once \"tests/difftest/fixtures/wp10/gex_emit.asm\" as gex_emit",
+      "include once \"tests/difftest/fixtures/wp10/exe_emit.asm\" as exe_emit",
       "include once \"tests/difftest/fixtures/wp10/expr.asm\" as expr",
       "include once \"tests/difftest/fixtures/wp10/ext.asm\" as ext",
       "include once \"tests/difftest/fixtures/wp10/a64_enc.asm\" as a64_enc",
@@ -76,7 +76,7 @@
     "env_overlay": "tests/difftest/fixtures/wp11_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
-      "include once \"tests/difftest/fixtures/wp11_env.asm\" as kyogre",
+      "include once \"tests/difftest/fixtures/wp11_env.asm\" as sapphire",
       "include once \"src/sys.asm\" as sys",
       "include once \"src/ieee.asm\" as ieee",
       "include once \"src/lexer.asm\" as lexer",
@@ -107,7 +107,7 @@
     "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
-      "include once \"tests/difftest/fixtures/wp12_env.asm\" as kyogre",
+      "include once \"tests/difftest/fixtures/wp12_env.asm\" as sapphire",
       "include once \"src/sys.asm\" as sys",
       "include once \"src/ieee.asm\" as ieee",
       "include once \"src/lexer.asm\" as lexer",
@@ -138,7 +138,7 @@
     "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
-      "include once \"tests/difftest/fixtures/wp12_env.asm\" as kyogre",
+      "include once \"tests/difftest/fixtures/wp12_env.asm\" as sapphire",
       "include once \"src/sys.asm\" as sys",
       "include once \"src/ieee.asm\" as ieee",
       "include once \"src/lexer.asm\" as lexer",
@@ -170,7 +170,7 @@
     "env_overlay": "tests/difftest/fixtures/wp14_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
-      "include once \"tests/difftest/fixtures/wp14_env.asm\" as kyogre",
+      "include once \"tests/difftest/fixtures/wp14_env.asm\" as sapphire",
       "include once \"src/sys.asm\" as sys",
       "include once \"src/lexer.asm\" as lexer",
       "include once \"src/ieee.asm\" as ieee",
@@ -205,7 +205,7 @@
     "env_overlay": "tests/difftest/fixtures/wp15_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
-      "include once \"tests/difftest/fixtures/wp15_env.asm\" as kyogre",
+      "include once \"tests/difftest/fixtures/wp15_env.asm\" as sapphire",
       "include once \"src/sys.asm\" as sys",
       "include once \"tests/difftest/fixtures/wp15_mock_x86_enc.asm\" as x86_enc",
       "include once \"tests/difftest/fixtures/wp15_mock_x86_simd.asm\" as x86_simd"
@@ -234,7 +234,7 @@
     "env_overlay": null,
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
-      "import \"tests/difftest/fixtures/wp20a_kyogre_env.asm\" as kyogre",
+      "import \"tests/difftest/fixtures/wp20a_sapphire_env.asm\" as sapphire",
       "import \"tests/difftest/fixtures/wp20a_x86_consts.asm\" as x86_enc",
       "include once \"src/sys.asm\" as sys",
       "include once \"tests/difftest/fixtures/wp20a_core_stub.asm\" as core",
@@ -272,7 +272,7 @@
     "driver_name": "wp20b_contracts.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
-      "import \"tests/difftest/fixtures/wp18b_kyogre_env.asm\" as kyogre",
+      "import \"tests/difftest/fixtures/wp18b_sapphire_env.asm\" as sapphire",
       "import \"tests/difftest/fixtures/wp20b_a64_enc_consts.asm\" as a64_enc",
       "import \"tests/difftest/fixtures/wp20b_x86_enc_consts.asm\" as x86_enc",
       "include once \"src/sys.asm\" as sys",
@@ -290,12 +290,12 @@
   },
   {
     "id": "wp20c",
-    "label": "WP20c kyogre CLI option helpers (5/5)",
+    "label": "WP20c sapphire CLI option helpers (5/5)",
     "env_overlay": null,
     "driver_name": "wp20c_contracts.asm",
     "preamble": [],
     "inline_target": {
-      "src": "tests/difftest/fixtures/kyogre_opts.asm"
+      "src": "tests/difftest/fixtures/sapphire_opts.asm"
     },
     "expected": {
       "wp20c_contracts.": 5

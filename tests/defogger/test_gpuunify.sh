@@ -13,7 +13,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 SCRATCH="$ROOT/build/defogger/gpuunify_$$"
 
@@ -30,12 +30,12 @@ echo "=== Wave 7 Lane A (gpuunify) Test Suite ==="
 
 # Build defogger if not already built
 if [ ! -x "$DEFOGGER" ]; then
-    nice -n 10 make -C "$ROOT" -f tools/defogger/build.mk KYOGRE="$KYOGRE" DEFOGGER_BIN="$SCRATCH/defogger" "$SCRATCH/defogger"
+    nice -n 10 make -C "$ROOT" -f tools/defogger/build.mk SAPPHIRE="$SAPPHIRE" DEFOGGER_BIN="$SCRATCH/defogger" "$SCRATCH/defogger"
     DEFOGGER="$SCRATCH/defogger"
 fi
 
 # Assemble kfd_spin.asm with --defogger for real RDNA2 shader + SHADERS/SHADER_RANGES/SHADER_REGS tables
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     --defogger "$SCRATCH/kfd_spin.defogger" \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
 chmod +x "$SCRATCH/kfd_spin"
@@ -202,11 +202,11 @@ echo "[PASS] offline unified GPU CLI (entity model, SHA-256 auto shader, regs la
 pass=$((pass + 1))
 
 # 5. Unified CPU+GPU Timeline in TUI (`defogger-tui`) and GUI (`defogger-gui`) with `--gpu-shader` + `--khd`
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/ui/tui_driver.asm" -o "$SCRATCH/defogger-tui"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/ui/tui_driver.asm" -o "$SCRATCH/defogger-tui"
 chmod +x "$SCRATCH/defogger-tui"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/ui/gui_driver.asm" -o "$SCRATCH/defogger-gui"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/ui/gui_driver.asm" -o "$SCRATCH/defogger-gui"
 chmod +x "$SCRATCH/defogger-gui"
-nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
 
 # Generate synthetic CPU+GPU KTR+KIDX trace using defogger-tui --gen-ktr
 nice -n 10 "$SCRATCH/defogger-tui" --gen-ktr "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" 128

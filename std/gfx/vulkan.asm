@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 0: Vulkan 1.0/1.1 Constants & Structs (64-bit)
+// Sapphire Standard Library — Layer 0: Vulkan 1.0/1.1 Constants & Structs (64-bit)
 // Emits 0 bytes on import. Zero dependencies.
 // Verified against Khronos Vulkan 1.0/1.1 C ABI (64-bit LP64 / LLP64).
 

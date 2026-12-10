@@ -397,11 +397,11 @@ _start:
     end
     ret
 
-s_aad:  byte "kyogre-m4!", 0
+s_aad:  byte "sapphire-m4!", 0
 // 128-byte compressible test payload
 s_msg:
-    byte "Kyogre-M4-AppleSilicon-TCP-LZ4-ChaCha20Poly1305-BLAKE3-Test!!!!!"
-    byte "Kyogre-M4-AppleSilicon-TCP-LZ4-ChaCha20Poly1305-BLAKE3-Test!!!!!"
+    byte "Sapphire-M4-AppleSilicon-TCP-LZ4-ChaCha20Poly1305-BLAKE3-Test!!!!!"
+    byte "Sapphire-M4-AppleSilicon-TCP-LZ4-ChaCha20Poly1305-BLAKE3-Test!!!!!"
 s_pass: byte "PASS: Zero-C M4 kqueue (TCP+5ms timer) + BSD TCP + Fortuna + X25519 + Ed25519 + LZ4 + ChaCha20-Poly1305 + BLAKE3!\n"
 s_pass_end:
 s_fail: byte "FAIL: M4 net+crypto E2E test failed!\n"

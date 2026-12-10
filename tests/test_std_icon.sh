@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_icon.XXXXXX)"
@@ -14,7 +14,7 @@ python3 - "$ROOT" "$TMP" <<'PYEOF'
 import math, os, sys
 root, tmp = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(root, "tools"))
-import svg2kyogre as s2k
+import svg2sapphire as s2k
 
 # 1. Packed arc flags (a5 5 0 0110 0a5 5 0 01-10 0Z) -> symmetric 13x13 circle
 svg_arc = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 5a5 5 0 0110 0a5 5 0 01-10 0Z"/></svg>'
@@ -87,8 +87,8 @@ open(os.path.join(tmp, "arc_badge.svg"), "w").write(svg_arc)
 print("PASS: SVG path parser, W3C F.6.5 arcs, overlap union, inset crop, and SSAA oracle verified.")
 PYEOF
 
-echo "=== 2. Generate PIC-Safe Kyogre Atlas via tools/svg2kyogre.py ==="
-python3 "$ROOT/tools/svg2kyogre.py" \
+echo "=== 2. Generate PIC-Safe Sapphire Atlas via tools/svg2sapphire.py ==="
+python3 "$ROOT/tools/svg2sapphire.py" \
     --prefix ui_icons \
     --ssaa 16 \
     -o "$TMP/ui_icons.asm" \
@@ -143,7 +143,7 @@ EOF
 OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_icon.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
-    echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
+    echo "FAIL: sapphire check had VIOLATED or UNPROVEN"
     exit 1
 fi
 SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '3 proven, 0 violated, 0 unproven, 0 findings' || true)
@@ -152,7 +152,7 @@ if [ "$SUMMARY_OK" -ne 2 ]; then
     echo "FAIL: expected 3 proven, 0 findings on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check (sysv_x64+aapcs64) -> 3/3 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: sapphire check (sysv_x64+aapcs64) -> 3/3 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 5. Build & Run Dual-Arch Freestanding W^X ELF64 Runtime Test ==="
 cat > "$TMP/test_icon.asm" <<EOF
@@ -508,4 +508,4 @@ if [ "$RAN_ANY" -eq 0 ]; then
     exit 1
 fi
 
-echo "=== ALL STD/GFX/ICON & SVG2KYOGRE TESTS PASSED ==="
+echo "=== ALL STD/GFX/ICON & SVG2SAPPHIRE TESTS PASSED ==="

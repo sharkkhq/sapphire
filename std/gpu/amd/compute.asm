@@ -1,7 +1,7 @@
 // std/gpu/amd/compute.asm — Layer 1: Freestanding AMD RDNA 2 (GFX10.3) Compute Dispatch Emitter (x86-64)
 // Dependencies: Layer 0 (pm4_regs.asm, gfx10_regs.asm), Layer 1 (pm4.asm).
 // Zero OS/kernel dependencies, zero hidden allocations, 0 bytes emitted on import.
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

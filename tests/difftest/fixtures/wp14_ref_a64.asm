@@ -1,6 +1,6 @@
 // Shared WP14 reference AArch64 test harness (exposes pre-WP14 native AArch64 src/shader.asm)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp14_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp14_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/lexer.asm" as lexer
 include once "src/ieee.asm" as ieee
@@ -31,7 +31,7 @@ align 4
 w_sh_ptr:
     stp x29, x30, [sp, -16]!
     bl shdr.sh_ptr
-    ldr x1, [x28, kyogre.ST_SHADERS]
+    ldr x1, [x28, sapphire.ST_SHADERS]
     sub x0, x0, x1
     ldp x29, x30, [sp], 16
     ret
@@ -265,10 +265,10 @@ w_parse_decl:
     str xzr, [sp, 48]
     mov x0, 4 * shdr.SD_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_SHADERS]
-    str xzr, [x28, kyogre.ST_SHADER_LEN]
+    str x0, [x28, sapphire.ST_SHADERS]
+    str xzr, [x28, sapphire.ST_SHADER_LEN]
     mov x0, 4
-    str x0, [x28, kyogre.ST_SHADER_CAP]
+    str x0, [x28, sapphire.ST_SHADER_CAP]
     mov x0, x19
     bl sys.strlen
     mov x2, x0
@@ -282,9 +282,9 @@ w_parse_decl:
     add x4, sp, 48
     adr x5, f_test
     bl shdr.parse_decl
-    ldr x0, [x28, kyogre.ST_ERR_COUNT]
+    ldr x0, [x28, sapphire.ST_ERR_COUNT]
     str x0, [x20, 0]
-    ldr x1, [x28, kyogre.ST_SHADER_LEN]
+    ldr x1, [x28, sapphire.ST_SHADER_LEN]
     str x1, [x20, 8]
     cmp x1, 0
     b.le .wpd_ret
@@ -320,7 +320,7 @@ w_parse_decl:
     add x6, x6, 1
     b .wpd_oplp
 .wpd_ret:
-    ldr x0, [x28, kyogre.ST_ERR_COUNT]
+    ldr x0, [x28, sapphire.ST_ERR_COUNT]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 64
@@ -341,10 +341,10 @@ w_lower_target:
     str xzr, [sp, 80]
     mov x0, 4 * shdr.SD_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_SHADERS]
-    str xzr, [x28, kyogre.ST_SHADER_LEN]
+    str x0, [x28, sapphire.ST_SHADERS]
+    str xzr, [x28, sapphire.ST_SHADER_LEN]
     mov x0, 4
-    str x0, [x28, kyogre.ST_SHADER_CAP]
+    str x0, [x28, sapphire.ST_SHADER_CAP]
     mov x0, x19
     bl sys.strlen
     mov x2, x0
@@ -435,20 +435,20 @@ w_emit_as:
     mov x21, x4
     cbz x2, .wea_nk
     adr x5, f_test
-    str x5, [x28, kyogre.ST_DEFOGGER_PATH]
+    str x5, [x28, sapphire.ST_DEFOGGER_PATH]
 .wea_nk:
-    str x3, [x28, kyogre.ST_GPU_NAME]
+    str x3, [x28, sapphire.ST_GPU_NAME]
     mov x0, 4 * shdr.SD_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_SHADERS]
-    str xzr, [x28, kyogre.ST_SHADER_LEN]
+    str x0, [x28, sapphire.ST_SHADERS]
+    str xzr, [x28, sapphire.ST_SHADER_LEN]
     mov x0, 4
-    str x0, [x28, kyogre.ST_SHADER_CAP]
-    mov x0, 4 * kyogre.SN_SIZE
+    str x0, [x28, sapphire.ST_SHADER_CAP]
+    mov x0, 4 * sapphire.SN_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_STMT_ARR]
+    str x0, [x28, sapphire.ST_STMT_ARR]
     add x0, x21, 48
-    str x0, [x28, kyogre.ST_CONST_OUT]
+    str x0, [x28, sapphire.ST_CONST_OUT]
 
     str xzr, [sp, 48]
     mov x0, x19
@@ -489,24 +489,24 @@ w_emit_as:
     bl shdr.emit_as
     add sp, sp, 32
 
-    ldr x0, [x28, kyogre.ST_ERR_COUNT]
+    ldr x0, [x28, sapphire.ST_ERR_COUNT]
     str x0, [x21, 0]
-    ldr x1, [x28, kyogre.ST_STMT_LEN]
+    ldr x1, [x28, sapphire.ST_STMT_LEN]
     str x1, [x21, 8]
-    ldr x2, [x28, kyogre.ST_ORG_BLOCKED]
+    ldr x2, [x28, sapphire.ST_ORG_BLOCKED]
     str x2, [x21, 16]
-    ldr x2, [x28, kyogre.ST_PROV_CALLS]
+    ldr x2, [x28, sapphire.ST_PROV_CALLS]
     str x2, [x21, 24]
-    ldr x2, [x28, kyogre.ST_PROV_LAST_TGT]
+    ldr x2, [x28, sapphire.ST_PROV_LAST_TGT]
     str x2, [x21, 32]
-    ldr x2, [x28, kyogre.ST_CONST_CALLS]
+    ldr x2, [x28, sapphire.ST_CONST_CALLS]
     str x2, [x21, 40]
     cmp x1, 0
     b.le .wea_ret
-    ldr x2, [x28, kyogre.ST_STMT_ARR]
-    ldr x3, [x2, kyogre.SN_ARG2]
-    ldr x4, [x3, kyogre.DI_PTR]
-    ldr x5, [x3, kyogre.DI_LEN]
+    ldr x2, [x28, sapphire.ST_STMT_ARR]
+    ldr x3, [x2, sapphire.SN_ARG2]
+    ldr x4, [x3, sapphire.DI_PTR]
+    ldr x5, [x3, sapphire.DI_LEN]
     str x5, [x21, 144]
     add x6, x21, 152
     mov x7, 0
@@ -520,7 +520,7 @@ w_emit_as:
     add x7, x7, 1
     b .wea_blp
 .wea_ret:
-    ldr x0, [x28, kyogre.ST_ERR_COUNT]
+    ldr x0, [x28, sapphire.ST_ERR_COUNT]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 80

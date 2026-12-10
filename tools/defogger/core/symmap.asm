@@ -1,4 +1,4 @@
-// tools/defogger/core/symmap.asm — Pure Kyogre --map parser and symbol lookup (no OS calls)
+// tools/defogger/core/symmap.asm — Pure Sapphire --map parser and symbol lookup (no OS calls)
 // Dependencies: tools/defogger/api/types.asm, std/str.asm
 // Regions: text
 

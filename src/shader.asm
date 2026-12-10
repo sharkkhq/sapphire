@@ -366,7 +366,7 @@ align 4
 ptr:
 	do
 		let idx @ abi.arg0, base @ abi.arg1, res @ abi.ret0
-		base = mem64[state + kyogre.ST_SHADERS]
+		base = mem64[state + sapphire.ST_SHADERS]
 		idx <<= 7               // * 128 (SD_SIZE)
 		idx += base
 		res := idx
@@ -381,7 +381,7 @@ find_decl:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			mod_idx = a0
 			name = a1
-			slen = mem64[state + kyogre.ST_SHADER_LEN]
+			slen = mem64[state + sapphire.ST_SHADER_LEN]
 			idx = 0
 			while idx <s slen do
 				a0 = idx
@@ -574,12 +574,12 @@ at_eol:
 			end
 			a1 = a2
 			invoke lexer.tok_ptr
-			tk = mem64[r0 + kyogre.TK_KIND]
+			tk = mem64[r0 + sapphire.TK_KIND]
 			if tk == 0 then
 				r0 = 1
 				goto .ae_ret
 			end
-			if tk == kyogre.TOK_NEWLINE then
+			if tk == sapphire.TOK_NEWLINE then
 				r0 = 1
 				goto .ae_ret
 			end
@@ -605,14 +605,14 @@ skip_line:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			tk = mem64[r0 + kyogre.TK_KIND]
+			tk = mem64[r0 + sapphire.TK_KIND]
 			if tk == 0 then
 				goto .sl_done
 			end
 			a1 = mem64[pos_p]
 			a1 += 1
 			mem64[pos_p] = a1
-			if tk == kyogre.TOK_NEWLINE then
+			if tk == sapphire.TOK_NEWLINE then
 				goto .sl_done
 			end
 			goto .sl_lp
@@ -635,9 +635,9 @@ expr_uses_binding:
 			ex = a0
 			abuf = a1
 			alen = a2
-			tmp = mem64[ex + kyogre.EX_KIND]
-			if tmp == kyogre.EXPR_SYM then
-				a0 = mem64[ex + kyogre.EX_B]
+			tmp = mem64[ex + sapphire.EX_KIND]
+			if tmp == sapphire.EXPR_SYM then
+				a0 = mem64[ex + sapphire.EX_B]
 				if a0 == 0 then
 					r0 = 0
 					goto .seb_ret
@@ -653,7 +653,7 @@ expr_uses_binding:
 				end
 				a0 = abuf
 				a1 = alen
-				a2 = mem64[ex + kyogre.EX_B]
+				a2 = mem64[ex + sapphire.EX_B]
 				a3 = -1
 				invoke find_alias
 				if r0 >=s 0 then
@@ -663,15 +663,15 @@ expr_uses_binding:
 				end
 				goto .seb_ret
 			end
-			if tmp == kyogre.EXPR_UNARY then
-				a0 = mem64[ex + kyogre.EX_A]
+			if tmp == sapphire.EXPR_UNARY then
+				a0 = mem64[ex + sapphire.EX_A]
 				a1 = abuf
 				a2 = alen
 				invoke expr_uses_binding
 				goto .seb_ret
 			end
-			if tmp == kyogre.EXPR_BINARY then
-				a0 = mem64[ex + kyogre.EX_A]
+			if tmp == sapphire.EXPR_BINARY then
+				a0 = mem64[ex + sapphire.EX_A]
 				a1 = abuf
 				a2 = alen
 				invoke expr_uses_binding
@@ -679,7 +679,7 @@ expr_uses_binding:
 					r0 = 1
 					goto .seb_ret
 				end
-				a0 = mem64[ex + kyogre.EX_B]
+				a0 = mem64[ex + sapphire.EX_B]
 				a1 = abuf
 				a2 = alen
 				invoke expr_uses_binding
@@ -873,7 +873,7 @@ parse_decl:
 			ntoks = a3
 			pos_p = a4
 			mem64[stack + frame.file] = a5
-			t0 = mem64[state + kyogre.ST_CUR_EXP]
+			t0 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[stack + frame.decl_exp] = t0
 
 			// Initialize invariant fields of ShEvalConstArgs
@@ -891,7 +891,7 @@ parse_decl:
 			a1 = mem64[pos_p]
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_LINE]
+			t0 = mem64[r0 + sapphire.TK_LINE]
 			mem64[stack + frame.kw_line] = t0
 			a1 = mem64[pos_p]
 			a1 += 1
@@ -903,11 +903,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_hdr_err
 			end
-			sv3 = mem64[r0 + kyogre.TK_TEXT]
+			sv3 = mem64[r0 + sapphire.TK_TEXT]
 			sv4 = 0                  // stage: 0=compute, 1=vertex, 2=fragment
 			a0 = sv3
 			addr.near @a1, sh_s_compute
@@ -938,11 +938,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_hdr_err
 			end
-			t0 = mem64[r0 + kyogre.TK_TEXT]
+			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.sh_name] = t0
 			a1 = mem64[pos_p]
 			a1 += 1
@@ -965,8 +965,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_COMMA then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_COMMA then
 				goto .pd_hdr_err
 			end
 			a1 = mem64[pos_p]
@@ -978,11 +978,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_hdr_err
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			addr.near @a1, sh_s_local
 			invoke sys.strcaseeq
 			if r0 == 0 then
@@ -997,8 +997,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_EQ then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_EQ then
 				goto .pd_hdr_err
 			end
 			a1 = mem64[pos_p]
@@ -1010,8 +1010,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_LPAREN then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_LPAREN then
 				goto .pd_hdr_err
 			end
 			a1 = mem64[pos_p]
@@ -1046,8 +1046,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_COMMA then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_COMMA then
 				goto .pd_hdr_err
 			end
 			a1 = mem64[pos_p]
@@ -1074,8 +1074,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_RPAREN then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_RPAREN then
 				goto .pd_hdr_err
 			end
 			a1 = mem64[pos_p]
@@ -1093,8 +1093,8 @@ parse_decl:
 				a1 = mem64[pos_p]
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
 					goto .pd_hdr_err
 				end
 				a1 = mem64[pos_p]
@@ -1105,11 +1105,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_hdr_err
 				end
-				a0 = mem64[r0 + kyogre.TK_TEXT]
+				a0 = mem64[r0 + sapphire.TK_TEXT]
 				addr.near @a1, sh_s_shared
 				invoke sys.strcaseeq
 				if r0 == 0 then
@@ -1123,8 +1123,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_EQ then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_EQ then
 					goto .pd_hdr_err
 				end
 				a1 = mem64[pos_p]
@@ -1210,27 +1210,27 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
+			t0 = mem64[r0 + sapphire.TK_KIND]
 			if t0 == 0 then
 				goto .pd_body_done
 			end
-			if t0 == kyogre.TOK_NEWLINE then
+			if t0 == sapphire.TOK_NEWLINE then
 				a1 = mem64[pos_p]
 				a1 += 1
 				mem64[pos_p] = a1
 				goto .pd_body
 			end
 
-			t1 = mem64[r0 + kyogre.TK_LINE]
+			t1 = mem64[r0 + sapphire.TK_LINE]
 			mem64[stack + frame.lline] = t1
 			mem64[stack + frame.sob + SOB_CUR_LINE] = t1
-			if t0 == kyogre.TOK_LPAREN then
+			if t0 == sapphire.TOK_LPAREN then
 				goto .pd_tuple_sample
 			end
-			if t0 ~= kyogre.TOK_IDENT then
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			sv3 = mem64[r0 + kyogre.TK_TEXT]     // kw
+			sv3 = mem64[r0 + sapphire.TK_TEXT]     // kw
 
 			// Check `end` (at EOL): closes innermost if/while when cf_depth > 0, else closes shader
 			a0 = sv3
@@ -1343,11 +1343,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			sv4 = mem64[r0 + kyogre.TK_TEXT]
+			sv4 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = sv4
 			addr.near @a1, sh_s_u32
 			invoke sys.strcaseeq
@@ -1378,11 +1378,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -1398,32 +1398,32 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 == kyogre.TOK_LT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 == sapphire.TOK_LT then
 				t1 = SH_CMP_LT
 				goto .cf_cmp1
 			end
-			if t0 == kyogre.TOK_LE then
+			if t0 == sapphire.TOK_LE then
 				t1 = SH_CMP_LE
 				goto .cf_cmp1
 			end
-			if t0 == kyogre.TOK_GT then
+			if t0 == sapphire.TOK_GT then
 				t1 = SH_CMP_GT
 				goto .cf_cmp1
 			end
-			if t0 == kyogre.TOK_GE then
+			if t0 == sapphire.TOK_GE then
 				t1 = SH_CMP_GE
 				goto .cf_cmp1
 			end
-			if t0 == kyogre.TOK_EQEQ then
+			if t0 == sapphire.TOK_EQEQ then
 				t1 = SH_CMP_EQ
 				goto .cf_cmp1
 			end
-			if t0 == kyogre.TOK_NEQ then
+			if t0 == sapphire.TOK_NEQ then
 				t1 = SH_CMP_NE
 				goto .cf_cmp1
 			end
-			if t0 ~= kyogre.TOK_BANG then
+			if t0 ~= sapphire.TOK_BANG then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -1433,8 +1433,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_EQ then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_EQ then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -1458,11 +1458,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -1503,11 +1503,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem64[stack + frame.tmp0]
 			if t0 == 0 then
 				addr.near @a1, sh_s_then
@@ -1688,8 +1688,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -1700,11 +1700,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				sv4 = mem64[r0 + kyogre.TK_TEXT]
+				sv4 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = sv4
 				addr.near @a1, sh_s_rgba
 				invoke sys.strcaseeq
@@ -1765,11 +1765,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				sv4 = mem64[r0 + kyogre.TK_TEXT]
+				sv4 = mem64[r0 + sapphire.TK_TEXT]
 				a1 = mem64[pos_p]
 				a1 += 1
 				mem64[pos_p] = a1
@@ -1792,8 +1792,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_AT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_AT then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -1853,11 +1853,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				sv4 = mem64[r0 + kyogre.TK_TEXT]
+				sv4 = mem64[r0 + sapphire.TK_TEXT]
 				a1 = mem64[pos_p]
 				a1 += 1
 				mem64[pos_p] = a1
@@ -1880,8 +1880,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_AT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_AT then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -1935,11 +1935,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				sv4 = mem64[r0 + kyogre.TK_TEXT]
+				sv4 = mem64[r0 + sapphire.TK_TEXT]
 				a1 = mem64[pos_p]
 				a1 += 1
 				mem64[pos_p] = a1
@@ -1962,8 +1962,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_AT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_AT then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2019,11 +2019,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				sv4 = mem64[r0 + kyogre.TK_TEXT]
+				sv4 = mem64[r0 + sapphire.TK_TEXT]
 				a1 = mem64[pos_p]
 				a1 += 1
 				mem64[pos_p] = a1
@@ -2046,8 +2046,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_AT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_AT then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2058,11 +2058,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a0 = mem64[r0 + kyogre.TK_TEXT]
+				a0 = mem64[r0 + sapphire.TK_TEXT]
 				invoke parse_raw_vreg
 				if r0 <s 0 then
 					goto .pd_line_err
@@ -2081,8 +2081,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
 					goto .pd_let_done
 				end
 				a1 = mem64[pos_p]
@@ -2117,11 +2117,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				a3 = SH_ALIAS_BUF
@@ -2138,8 +2138,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_LBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2150,11 +2150,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2170,8 +2170,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_RBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2182,8 +2182,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2194,11 +2194,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2247,8 +2247,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_LBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2259,11 +2259,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2279,8 +2279,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_RBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2291,8 +2291,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2303,11 +2303,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2389,8 +2389,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_EQ then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_EQ then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -2408,11 +2408,11 @@ parse_decl:
 			a0 = toks
 			a1 = mem64[pos_p]
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_rhs_const
 			end
-			sv3 = mem64[r0 + kyogre.TK_TEXT]
+			sv3 = mem64[r0 + sapphire.TK_TEXT]
 
 			// RHS Form 1: load32 <buf>[<off_vreg>]
 			a0 = sv3
@@ -2427,11 +2427,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				a3 = SH_ALIAS_BUF
@@ -2448,8 +2448,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_LBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2460,11 +2460,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2480,8 +2480,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_RBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2525,8 +2525,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_LBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2537,11 +2537,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2557,8 +2557,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_RBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2598,11 +2598,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				a3 = SH_ALIAS_BUF
@@ -2619,8 +2619,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_LBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2631,11 +2631,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2651,8 +2651,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_RBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2663,8 +2663,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2675,11 +2675,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2724,11 +2724,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				a3 = SH_ALIAS_BUF
@@ -2745,8 +2745,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_LBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2757,11 +2757,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2777,8 +2777,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_RBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2789,8 +2789,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2801,11 +2801,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2850,11 +2850,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				a3 = SH_ALIAS_BUF
@@ -2871,8 +2871,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_LBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2883,11 +2883,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2903,8 +2903,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_RBRACKET then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RBRACKET then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2915,8 +2915,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2927,11 +2927,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -2947,8 +2947,8 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
 					goto .pd_line_err
 				end
 				a1 = mem64[pos_p]
@@ -2959,11 +2959,11 @@ parse_decl:
 				end
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 ~= kyogre.TOK_IDENT then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
 					goto .pd_line_err
 				end
-				a2 = mem64[r0 + kyogre.TK_TEXT]
+				a2 = mem64[r0 + sapphire.TK_TEXT]
 				a0 = mem64[stack + frame.sab + SAB_BUF]
 				a1 = mem64[stack + frame.sab + SAB_LEN]
 				invoke resolve_vreg
@@ -3015,8 +3015,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_LPAREN then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_LPAREN then
 				goto .pd_rhs_sys
 			end
 
@@ -3067,8 +3067,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_RPAREN then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_RPAREN then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -3124,11 +3124,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .bi_arg0_imm
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -3157,14 +3157,14 @@ parse_decl:
 			mem64[stack + frame.probe] = a1
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 == kyogre.TOK_MINUS then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 == sapphire.TOK_MINUS then
 				movi @t1, 0x80000000
 				mem64[stack + frame.sign_m] = t1
 				t1 = mem64[stack + frame.probe]
 				t1 += 1
 				mem64[stack + frame.probe] = t1
-			elseif t0 == kyogre.TOK_PLUS then
+			elseif t0 == sapphire.TOK_PLUS then
 				t1 = mem64[stack + frame.probe]
 				t1 += 1
 				mem64[stack + frame.probe] = t1
@@ -3175,11 +3175,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_FLOAT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_FLOAT then
 				goto .bi0_int
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			a1 = 1
 			invoke ieee.parse_float_bits
 			if r1 == 0 then
@@ -3210,8 +3210,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_COMMA then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_COMMA then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -3222,11 +3222,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -3253,8 +3253,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_COMMA then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_COMMA then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -3265,11 +3265,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .bi_arg1_imm
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -3307,14 +3307,14 @@ parse_decl:
 			mem64[stack + frame.probe] = a1
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 == kyogre.TOK_MINUS then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 == sapphire.TOK_MINUS then
 				movi @t1, 0x80000000
 				mem64[stack + frame.sign_m] = t1
 				t1 = mem64[stack + frame.probe]
 				t1 += 1
 				mem64[stack + frame.probe] = t1
-			elseif t0 == kyogre.TOK_PLUS then
+			elseif t0 == sapphire.TOK_PLUS then
 				t1 = mem64[stack + frame.probe]
 				t1 += 1
 				mem64[stack + frame.probe] = t1
@@ -3325,11 +3325,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_FLOAT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_FLOAT then
 				goto .bi_imm_int
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			a1 = 1
 			invoke ieee.parse_float_bits
 			if r1 == 0 then
@@ -3367,8 +3367,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_COMMA then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_COMMA then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -3379,11 +3379,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -3403,8 +3403,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_COMMA then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_COMMA then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -3415,11 +3415,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .bi_arg2_imm
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -3445,14 +3445,14 @@ parse_decl:
 			mem64[stack + frame.probe] = a1
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 == kyogre.TOK_MINUS then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 == sapphire.TOK_MINUS then
 				movi @t1, 0x80000000
 				mem64[stack + frame.sign_m] = t1
 				t1 = mem64[stack + frame.probe]
 				t1 += 1
 				mem64[stack + frame.probe] = t1
-			elseif t0 == kyogre.TOK_PLUS then
+			elseif t0 == sapphire.TOK_PLUS then
 				t1 = mem64[stack + frame.probe]
 				t1 += 1
 				mem64[stack + frame.probe] = t1
@@ -3463,11 +3463,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_FLOAT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_FLOAT then
 				goto .bi2_int
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			a1 = 1
 			invoke ieee.parse_float_bits
 			if r1 == 0 then
@@ -3499,8 +3499,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_RPAREN then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_RPAREN then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -3602,8 +3602,8 @@ parse_decl:
 			a1 = t0
 			a1 += 1
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_DOT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_DOT then
 				goto .pd_rhs_unif
 			end
 			a0 = sv3
@@ -3669,11 +3669,11 @@ parse_decl:
 			a1 = mem64[pos_p]
 			a1 += 2
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			t0 = mem8[a2 + 0]
 			t1 = mem8[a2 + 1]
 			if t1 ~= 0 then
@@ -3787,7 +3787,7 @@ parse_decl:
 			a0 = toks
 			a1 = mem64[pos_p]
 			invoke lexer.tok_ptr
-			sv4 = mem64[r0 + kyogre.TK_KIND]         // op_kind
+			sv4 = mem64[r0 + sapphire.TK_KIND]         // op_kind
 			a1 = mem64[pos_p]
 			a1 += 1
 			mem64[pos_p] = a1
@@ -3811,11 +3811,11 @@ parse_decl:
 			a0 = toks
 			a1 = mem64[pos_p]
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_rhs_imm
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -3823,17 +3823,17 @@ parse_decl:
 				goto .pd_rhs_imm
 			end
 			sv3 = r0                                 // rhs_v
-			if sv4 == kyogre.TOK_PLUS then
+			if sv4 == sapphire.TOK_PLUS then
 				t0 = SH_OP_ADD_U32
-			elseif sv4 == kyogre.TOK_MINUS then
+			elseif sv4 == sapphire.TOK_MINUS then
 				t0 = SH_OP_SUB_U32
-			elseif sv4 == kyogre.TOK_STAR then
+			elseif sv4 == sapphire.TOK_STAR then
 				t0 = SH_OP_MUL_U32
-			elseif sv4 == kyogre.TOK_AMP then
+			elseif sv4 == sapphire.TOK_AMP then
 				t0 = SH_OP_AND_U32
-			elseif sv4 == kyogre.TOK_PIPE then
+			elseif sv4 == sapphire.TOK_PIPE then
 				t0 = SH_OP_OR_U32
-			elseif sv4 == kyogre.TOK_CARET then
+			elseif sv4 == sapphire.TOK_CARET then
 				t0 = SH_OP_XOR_U32
 			else
 				goto .pd_line_err
@@ -3877,10 +3877,10 @@ parse_decl:
 			a2 = pos_p
 			invoke skip_line
 
-			if sv4 == kyogre.TOK_SHL then
+			if sv4 == sapphire.TOK_SHL then
 				goto .io_shift
 			end
-			if sv4 == kyogre.TOK_SHR then
+			if sv4 == sapphire.TOK_SHR then
 				goto .io_shift
 			end
 			// Check 32-bit fit
@@ -3892,14 +3892,14 @@ parse_decl:
 				goto .pd_line_err_noskip
 			end
 			a5 = mem64[stack + frame.lo_v]
-			if sv4 == kyogre.TOK_PLUS then
+			if sv4 == sapphire.TOK_PLUS then
 				a1 = SH_OP_ADD_U32_IMM
-			elseif sv4 == kyogre.TOK_MINUS then
+			elseif sv4 == sapphire.TOK_MINUS then
 				a5:32 = -a5:32
 				a1 = SH_OP_ADD_U32_IMM
-			elseif sv4 == kyogre.TOK_AMP then
+			elseif sv4 == sapphire.TOK_AMP then
 				a1 = SH_OP_AND_U32_IMM
-			elseif sv4 == kyogre.TOK_PIPE then
+			elseif sv4 == sapphire.TOK_PIPE then
 				a1 = SH_OP_OR_U32_IMM
 			else
 				goto .pd_line_err_noskip
@@ -3915,7 +3915,7 @@ parse_decl:
 			if a5 >=u 32 then
 				goto .pd_line_err_noskip
 			end
-			if sv4 == kyogre.TOK_SHL then
+			if sv4 == sapphire.TOK_SHL then
 				a1 = SH_OP_SHL_U32_IMM
 			else
 				a1 = SH_OP_SHR_U32_IMM
@@ -3937,8 +3937,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 == kyogre.TOK_MINUS then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 == sapphire.TOK_MINUS then
 				sv4 = 1
 				a1 = mem64[pos_p]
 				a1 += 1
@@ -3948,8 +3948,8 @@ parse_decl:
 				mem64[stack + frame.probe] = a1
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-			elseif t0 == kyogre.TOK_PLUS then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+			elseif t0 == sapphire.TOK_PLUS then
 				a1 = mem64[pos_p]
 				a1 += 1
 				if a1 >=s ntoks then
@@ -3958,15 +3958,15 @@ parse_decl:
 				mem64[stack + frame.probe] = a1
 				a0 = toks
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
+				t0 = mem64[r0 + sapphire.TK_KIND]
 			else
 				a1 = mem64[pos_p]
 				mem64[stack + frame.probe] = a1
 			end
-			if t0 ~= kyogre.TOK_FLOAT then
+			if t0 ~= sapphire.TOK_FLOAT then
 				goto .pd_rhs_int
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			a1 = 1
 			invoke ieee.parse_float_bits
 			if sv4 ~= 0 then
@@ -4049,11 +4049,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -4080,14 +4080,14 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
+			t0 = mem64[r0 + sapphire.TK_KIND]
 			if sv4 == 3 then
-				if t0 ~= kyogre.TOK_RPAREN then
+				if t0 ~= sapphire.TOK_RPAREN then
 					goto .pd_line_err
 				end
 				goto .ts_rparen
 			end
-			if t0 ~= kyogre.TOK_COMMA then
+			if t0 ~= sapphire.TOK_COMMA then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -4104,8 +4104,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_EQ then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_EQ then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -4116,11 +4116,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			addr.near @a1, sh_s_sample2d
 			invoke sys.strcaseeq
 			if r0 == 0 then
@@ -4134,8 +4134,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_LPAREN then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_LPAREN then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -4146,11 +4146,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			a3 = SH_ALIAS_TEX
@@ -4167,8 +4167,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_COMMA then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_COMMA then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -4179,11 +4179,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -4199,8 +4199,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_COMMA then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_COMMA then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -4211,11 +4211,11 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a2 = mem64[r0 + kyogre.TK_TEXT]
+			a2 = mem64[r0 + sapphire.TK_TEXT]
 			a0 = mem64[stack + frame.sab + SAB_BUF]
 			a1 = mem64[stack + frame.sab + SAB_LEN]
 			invoke resolve_vreg
@@ -4231,8 +4231,8 @@ parse_decl:
 			end
 			a0 = toks
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_RPAREN then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_RPAREN then
 				goto .pd_line_err
 			end
 			a1 = mem64[pos_p]
@@ -4309,15 +4309,15 @@ parse_decl:
 			end
 
 			// Store ShaderDecl (grow ST_SHADERS if needed)
-			sv3 = mem64[state + kyogre.ST_SHADER_LEN]
-			t1 = mem64[state + kyogre.ST_SHADER_CAP]
+			sv3 = mem64[state + sapphire.ST_SHADER_LEN]
+			t1 = mem64[state + sapphire.ST_SHADER_CAP]
 			if sv3 >=s t1 then
 				t1 <<= 1
-				mem64[state + kyogre.ST_SHADER_CAP] = t1
+				mem64[state + sapphire.ST_SHADER_CAP] = t1
 				a0 = t1
 				a0 <<= 7
 				invoke sys.alloc
-				a1 = mem64[state + kyogre.ST_SHADERS]
+				a1 = mem64[state + sapphire.ST_SHADERS]
 				a2 = sv3
 				a2 <<= 4                            // qwords = len * 16
 				t0 = 0
@@ -4326,11 +4326,11 @@ parse_decl:
 					mem64[r0 + t0 * 8] = t1
 					t0 += 1
 				end
-				mem64[state + kyogre.ST_SHADERS] = r0
+				mem64[state + sapphire.ST_SHADERS] = r0
 			end
 			t1 = sv3
 			t1 += 1
-			mem64[state + kyogre.ST_SHADER_LEN] = t1
+			mem64[state + sapphire.ST_SHADER_LEN] = t1
 			a0 = sv3
 			invoke ptr
 			t0 = mem64[stack + frame.mid]
@@ -4733,8 +4733,8 @@ emit_as:
 			a0 = mem64[eaa + EAA_CUR_REGION]
 			if a0 >=s 0 then
 				invoke core.reg_ptr
-				t0 = mem64[r0 + kyogre.RG_ATTRS]
-				t1 = kyogre.REG_ATTR_NOBITS | kyogre.REG_ATTR_ADDRESS
+				t0 = mem64[r0 + sapphire.RG_ATTRS]
+				t1 = sapphire.REG_ATTR_NOBITS | sapphire.REG_ATTR_ADDRESS
 				t0 &= t1
 				if t0 ~= 0 then
 					goto .ea_err_nobits
@@ -4750,11 +4750,11 @@ emit_as:
 			end
 			a0 = sv2
 			invoke lexer.tok_ptr
-			t0 = mem64[r0 + kyogre.TK_KIND]
-			if t0 ~= kyogre.TOK_IDENT then
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
 				goto .ea_err_syn
 			end
-			sv4 = mem64[r0 + kyogre.TK_TEXT]    // target_name
+			sv4 = mem64[r0 + sapphire.TK_TEXT]    // target_name
 			t0 = mem64[sv1]
 			t0 += 1
 			mem64[sv1] = t0
@@ -4771,17 +4771,17 @@ emit_as:
 					a0 = sv2
 					a1 = t0
 					invoke lexer.tok_ptr
-					t0 = mem64[r0 + kyogre.TK_KIND]
-					if t0 == kyogre.TOK_DOT then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_DOT then
 						a0 = sv2
 						a1 = mem64[sv1]
 						a1 += 1
 						invoke lexer.tok_ptr
-						t0 = mem64[r0 + kyogre.TK_KIND]
-						if t0 ~= kyogre.TOK_IDENT then
+						t0 = mem64[r0 + sapphire.TK_KIND]
+						if t0 ~= sapphire.TOK_IDENT then
 							goto .ea_err_syn
 						end
-						a0 = mem64[r0 + kyogre.TK_TEXT]
+						a0 = mem64[r0 + sapphire.TK_TEXT]
 						addr.near @a1, sh_s_target
 						invoke sys.strcaseeq
 						if r0 == 0 then
@@ -4790,7 +4790,7 @@ emit_as:
 						t0 = mem64[sv1]
 						t0 += 2
 						mem64[sv1] = t0
-						sv4 = mem64[state + kyogre.ST_GPU_NAME]
+						sv4 = mem64[state + sapphire.ST_GPU_NAME]
 						if sv4 == 0 then
 							goto .ea_err_tgt
 						end
@@ -4803,8 +4803,8 @@ emit_as:
 			if a1 <s sv3 then
 				a0 = sv2
 				invoke lexer.tok_ptr
-				t0 = mem64[r0 + kyogre.TK_KIND]
-				if t0 == kyogre.TOK_COMMA then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 == sapphire.TOK_COMMA then
 					t0 = mem64[sv1]
 					t0 += 1
 					mem64[sv1] = t0
@@ -4816,11 +4816,11 @@ emit_as:
 					a0 = sv2
 					a1 = t0
 					invoke lexer.tok_ptr
-					t0 = mem64[r0 + kyogre.TK_KIND]
-					if t0 ~= kyogre.TOK_IDENT then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 ~= sapphire.TOK_IDENT then
 						goto .ea_err_syn
 					end
-					a0 = mem64[r0 + kyogre.TK_TEXT]
+					a0 = mem64[r0 + sapphire.TK_TEXT]
 					addr.near @a1, sh_s_meta
 					invoke sys.strcaseeq
 					if r0 == 0 then
@@ -4830,19 +4830,19 @@ emit_as:
 					a1 = mem64[sv1]
 					a1 += 1
 					invoke lexer.tok_ptr
-					t0 = mem64[r0 + kyogre.TK_KIND]
-					if t0 ~= kyogre.TOK_EQ then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 ~= sapphire.TOK_EQ then
 						goto .ea_err_syn
 					end
 					a0 = sv2
 					a1 = mem64[sv1]
 					a1 += 2
 					invoke lexer.tok_ptr
-					t0 = mem64[r0 + kyogre.TK_KIND]
-					if t0 ~= kyogre.TOK_IDENT then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 ~= sapphire.TOK_IDENT then
 						goto .ea_err_syn
 					end
-					t0 = mem64[r0 + kyogre.TK_TEXT]
+					t0 = mem64[r0 + sapphire.TK_TEXT]
 					mem64[stack + frame.meta_pfx] = t0
 					t1 = mem64[sv1]
 					t1 += 3
@@ -4889,7 +4889,7 @@ emit_as:
 			// Allocate ShaderProvSink only when --defogger is active
 			t0 = 0
 			mem64[stack + frame.prov_sink] = t0
-			t0 = mem64[state + kyogre.ST_DEFOGGER_PATH]
+			t0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
 			if t0 ~= 0 then
 				a0 = shir.ShaderProvSink.SIZE
 				invoke sys.alloc
@@ -4930,19 +4930,19 @@ emit_as:
 
 			// Emit single STMT_DATA with single DI_KIND=1 raw byte buffer
 			invoke core.mark_org_blocked
-			a0 = kyogre.DI_SIZE
+			a0 = sapphire.DI_SIZE
 			invoke sys.alloc
 			sv2 = r0                     // DataItem*
 			t0 = 1
-			mem64[sv2 + kyogre.DI_KIND] = t0
+			mem64[sv2 + sapphire.DI_KIND] = t0
 			t0 = mem64[eaa + EAA_LINE]
-			mem64[sv2 + kyogre.DI_LINE] = t0
+			mem64[sv2 + sapphire.DI_LINE] = t0
 			t0 = mem64[stack + frame.bptr]
-			mem64[sv2 + kyogre.DI_PTR] = t0
+			mem64[sv2 + sapphire.DI_PTR] = t0
 			t0 = mem64[stack + frame.blen]
-			mem64[sv2 + kyogre.DI_LEN] = t0
+			mem64[sv2 + sapphire.DI_LEN] = t0
 
-			a0 = kyogre.STMT_DATA
+			a0 = sapphire.STMT_DATA
 			a1 = mem64[eaa + EAA_FILE]
 			a2 = mem64[eaa + EAA_LINE]
 			a3 = mem64[eaa + EAA_MID]
@@ -4950,9 +4950,9 @@ emit_as:
 			a5 = mem64[eaa + EAA_BITS]
 			invoke core.add_stmt
 			t0 = 1
-			mem64[r0 + kyogre.SN_ARG1] = t0     // data_width = 1
-			mem64[r0 + kyogre.SN_ARG2] = sv2     // data_items = DataItem*
-			mem64[r0 + kyogre.SN_ARG3] = t0     // data_count = 1
+			mem64[r0 + sapphire.SN_ARG1] = t0     // data_width = 1
+			mem64[r0 + sapphire.SN_ARG2] = sv2     // data_items = DataItem*
+			mem64[r0 + sapphire.SN_ARG3] = t0     // data_count = 1
 
 			// Record shader provenance for Defogger when --defogger is active
 			t0 = mem64[stack + frame.prov_sink]
@@ -4969,7 +4969,7 @@ emit_as:
 				mem64[stack + frame.sea + debug_info.SEA_EMIT_FILE] = t1
 				t1 = mem64[eaa + EAA_LINE]
 				mem64[stack + frame.sea + debug_info.SEA_EMIT_LINE] = t1
-				t1 = mem64[state + kyogre.ST_CUR_EXP]
+				t1 = mem64[state + sapphire.ST_CUR_EXP]
 				mem64[stack + frame.sea + debug_info.SEA_EMIT_EXP] = t1
 				addr_stack @a0, frame.sea
 				invoke debug_info.record_shader_emit
@@ -4983,11 +4983,11 @@ emit_as:
 					goto .ea_ret
 				end
 				invoke core.sym_ptr
-				t0 = mem64[r0 + kyogre.SM_KIND]
-				if t0 ~= kyogre.SYM_LABEL then
+				t0 = mem64[r0 + sapphire.SM_KIND]
+				if t0 ~= sapphire.SYM_LABEL then
 					goto .ea_ret
 				end
-				sv3 = mem64[r0 + kyogre.SM_NAME]
+				sv3 = mem64[r0 + sapphire.SM_NAME]
 				a0 = mem64[eaa + EAA_MID]
 				a1 = sv3
 				invoke core.find_mod_in_scope

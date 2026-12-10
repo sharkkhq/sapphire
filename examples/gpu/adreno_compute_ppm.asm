@@ -1,14 +1,14 @@
 // examples/gpu/adreno_compute_ppm.asm — Phase 2 Live Silicon Proof: 65,536-Thread GPU Compute Shader -> PPM
 // ZERO libc, ZERO libdxcore.so, ZERO Mesa, ZERO Vulkan, ZERO D3D12, ZERO LLVM!
-// 100% pure selfhosted Kyogre AArch64 assembly:
+// 100% pure selfhosted Sapphire AArch64 assembly:
 //   1. Defines a 256x256 procedural RGBA shader ONCE using backend-agnostic std/gpu/shader_ir.asm
 //   2. Lowers the portable ShaderIr -> native 64-bit Adreno A7xx `ir3` machine code (std/gpu/adreno/ir3.asm)
 //   3. Dispatches 65,536 GPU threads (32x32 workgroups of 8x8) on live Qualcomm Adreno X1-85 via /dev/dxg
 //   4. Verifies ALL 65,536 GPU-computed pixels bit-for-bit on CPU (R=x, G=y, B=x^y, A=255)
 //   5. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/gfx/ppm.asm and writes to disk
 //
-// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
-//   ./kyogre build --target aarch64 examples/gpu/adreno_compute_ppm.asm -o adreno_compute_ppm
+// Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
+//   ./sapphire build --target aarch64 examples/gpu/adreno_compute_ppm.asm -o adreno_compute_ppm
 //   chmod +x adreno_compute_ppm && ./adreno_compute_ppm [--out /tmp/adreno_xor.ppm]
 
 bits 64
@@ -950,7 +950,7 @@ emit dxgrt.text
 // ============================================================================
 // Read-Only Strings
 // ============================================================================
-s_banner:     cstr "=== Kyogre Phase 2: Portable ShaderIr -> Adreno X1-85 65,536-Thread Compute ===\n"
+s_banner:     cstr "=== Sapphire Phase 2: Portable ShaderIr -> Adreno X1-85 65,536-Thread Compute ===\n"
 s_flag_out:   cstr "--out"
 s_dev_dxg:    cstr "/dev/dxg"
 s_0x:         cstr "0x"

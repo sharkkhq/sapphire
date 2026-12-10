@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
-KY="${KYOGRE:-./kyogre}"
+KY="${SAPPHIRE:-./sapphire}"
 STD_DIR="$ROOT/std"
 HOST_ARCH="$(uname -m)"
 
@@ -151,8 +151,8 @@ make_project "$DIR_B"
 cmp "$TMP/out_a_portable.asm" "$TMP/out_b_portable.asm"
 echo "  PASS: dir_a vs dir_bb_longer/nested emitted 100% byte-identical .asm (including provenance)"
 
-# 2. Verify zero bytes emitted by provenance block when assembled by kyogre
-# Compile a standalone .hydro file (no uncompiled sub-hydro imports) so kyogre assembles directly
+# 2. Verify zero bytes emitted by provenance block when assembled by sapphire
+# Compile a standalone .hydro file (no uncompiled sub-hydro imports) so sapphire assembles directly
 cat > "$TMP/solo.hydro" <<'EOF'
 module_version 4, 2, 0
 export function add_one(x: u64): u64

@@ -3893,8 +3893,8 @@ disasm_buffer:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u64), align 16
 			code = a0
 			len = a1
-			org_val = mem64[state + kyogre.ST_ORG]
-			dis_src = mem64[state + kyogre.ST_DIS_SRC]
+			org_val = mem64[state + sapphire.ST_ORG]
+			dis_src = mem64[state + sapphire.ST_DIS_SRC]
 
 			if dis_src ~= 0 then
 				addr.near @a0, t_s_hdr64

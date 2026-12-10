@@ -7,7 +7,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 FIX="$ROOT/tests/defogger/fixtures/gpugfx"
 CMP="$ROOT/tests/defogger/fixtures/gui/compare_png.py"
@@ -21,22 +21,22 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-if [ ! -x "$KYOGRE" ]; then
-    echo "ERROR: kyogre not found at $KYOGRE" >&2
+if [ ! -x "$SAPPHIRE" ]; then
+    echo "ERROR: sapphire not found at $SAPPHIRE" >&2
     exit 1
 fi
 
 echo "==> 1. Build KHD table, sample_gfx.defogger, defogger-gpuimg & offline GFX capture fixture"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --remap-path "$ROOT/=" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --remap-path "$ROOT/=" \
     --defogger "$SCRATCH/sample_gfx.defogger" "$FIX/sample_gfx.asm" -o "$SCRATCH/sample_gfx.bin"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune \
     "$ROOT/tools/defogger/ui/gpuimg_gui.asm" -o "$SCRATCH/defogger-gpuimg"
 chmod +x "$SCRATCH/defogger-gpuimg"
 
 if [ ! -x "$DEFOGGER" ]; then
-    nice -n 10 "$KYOGRE" build --target sysv_x64 \
+    nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
         "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
     chmod +x "$SCRATCH/defogger"
     DEFOGGER="$SCRATCH/defogger"
@@ -172,7 +172,7 @@ if [ "${DEFOGGER_GPU_LIVE:-0}" = "1" ]; then
         exit 1
     fi
 
-    nice -n 10 "$KYOGRE" build --target x86 --remap-path "$ROOT/=" \
+    nice -n 10 "$SAPPHIRE" build --target x86 --remap-path "$ROOT/=" \
         --defogger "$SCRATCH/amd_cube.defogger" \
         "$ROOT/examples/gpu/amd_hw_3d_cube.asm" -o "$SCRATCH/amd_cube"
     chmod +x "$SCRATCH/amd_cube"

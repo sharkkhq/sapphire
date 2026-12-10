@@ -1206,7 +1206,7 @@ else
 			end
 
 		align 4
-		win_def_title: byte "Kyogre", 0
+		win_def_title: byte "Sapphire", 0
 
 	elseif_abi win64
 

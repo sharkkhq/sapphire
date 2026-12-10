@@ -1,4 +1,4 @@
-// Clean-cut verb-first CLI parser for Kyogre
+// Clean-cut verb-first CLI parser for Sapphire
 
 // Verb IDs (also bitmasks for option-verb compatibility)
 VERB_NONE         = 0
@@ -312,15 +312,15 @@ parse_target:
 				invoke sys.streq
 				if res ~= 0 then
 					t0 = mem64[tbl + 8]
-					mem64[state + kyogre.ST_ARCH] = t0
+					mem64[state + sapphire.ST_ARCH] = t0
 					t0 = mem64[tbl + 16]
-					mem64[state + kyogre.ST_ABI] = t0
+					mem64[state + sapphire.ST_ABI] = t0
 					addr.near @a2, target_tbl
 					t0 = mem64[tbl + 24]
 					if t0 ~= 0 then
 						t0 += a2
 					end
-					mem64[state + kyogre.ST_ABI_NAME] = t0
+					mem64[state + sapphire.ST_ABI_NAME] = t0
 					res = mem64[tbl]
 					res += a2
 					break
@@ -427,11 +427,11 @@ parse_gpu:
 				invoke sys.streq
 				if res ~= 0 then
 					t0 = mem64[tbl + 8]
-					mem64[state + kyogre.ST_GPU] = t0
+					mem64[state + sapphire.ST_GPU] = t0
 					addr.near @a2, gpu_tbl
 					t0 = mem64[tbl]
 					t0 += a2
-					mem64[state + kyogre.ST_GPU_NAME] = t0
+					mem64[state + sapphire.ST_GPU_NAME] = t0
 					res = 1
 					break
 				end
@@ -449,18 +449,18 @@ add_adv_hide:
 		let rule @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			rule = a0
-			arr = mem64[state + kyogre.ST_ADV_HIDES]
+			arr = mem64[state + sapphire.ST_ADV_HIDES]
 			if arr == 0 then
 				a0 = 64 * 8
 				invoke sys.alloc
 				arr = r0
-				mem64[state + kyogre.ST_ADV_HIDES] = arr
+				mem64[state + sapphire.ST_ADV_HIDES] = arr
 			end
-			cnt = mem64[state + kyogre.ST_ADV_HIDE_LEN]
+			cnt = mem64[state + sapphire.ST_ADV_HIDE_LEN]
 			if cnt <s 64 then
 				mem64[arr + cnt * 8] = rule
 				cnt += 1
-				mem64[state + kyogre.ST_ADV_HIDE_LEN] = cnt
+				mem64[state + sapphire.ST_ADV_HIDE_LEN] = cnt
 			end
 		end
 		ret
@@ -595,35 +595,35 @@ apply_asm_val_opt:
 					invoke sys.streq
 					if r0 ~= 0 then
 						t0 = 0
-						mem64[state + kyogre.ST_OUT_FMT] = t0
+						mem64[state + sapphire.ST_OUT_FMT] = t0
 						r0 = PARSE_OK
 					else
 						a0 = val
 						addr.near @a1, str_emit_obj
 						invoke sys.streq
 						if r0 ~= 0 then
-							t0 = kyogre.FMT_ELF64_OBJ
-							mem64[state + kyogre.ST_OUT_FMT] = t0
+							t0 = sapphire.FMT_ELF64_OBJ
+							mem64[state + sapphire.ST_OUT_FMT] = t0
 							r0 = PARSE_OK
 						else
 							a0 = val
-							addr.near @a1, str_emit_gex
+							addr.near @a1, str_emit_exe
 							invoke sys.streq
 							if r0 ~= 0 then
-								t0 = kyogre.FMT_GEX
-								mem64[state + kyogre.ST_OUT_FMT] = t0
+								t0 = sapphire.FMT_EXE
+								mem64[state + sapphire.ST_OUT_FMT] = t0
 								t0 = 0
-								mem64[state + kyogre.ST_GEX_IS_LIB] = t0
+								mem64[state + sapphire.ST_EXE_IS_LIB] = t0
 								r0 = PARSE_OK
 							else
 								a0 = val
-								addr.near @a1, str_emit_gex_lib
+								addr.near @a1, str_emit_exe_lib
 								invoke sys.streq
 								if r0 ~= 0 then
-									t0 = kyogre.FMT_GEX
-									mem64[state + kyogre.ST_OUT_FMT] = t0
+									t0 = sapphire.FMT_EXE
+									mem64[state + sapphire.ST_OUT_FMT] = t0
 									t0 = 1
-									mem64[state + kyogre.ST_GEX_IS_LIB] = t0
+									mem64[state + sapphire.ST_EXE_IS_LIB] = t0
 									r0 = PARSE_OK
 								else
 									a0 = 2
@@ -635,7 +635,7 @@ apply_asm_val_opt:
 						end
 					end
 				when OPT_STD then
-					mem64[state + kyogre.ST_STD_DIR] = val
+					mem64[state + sapphire.ST_STD_DIR] = val
 					r0 = PARSE_OK
 				when OPT_INCLUDE then
 					a0 = val
@@ -674,16 +674,16 @@ apply_extra_val_opt:
 			cfg = a2
 			match oid
 				when OPT_DEFOGGER then
-					mem64[state + kyogre.ST_DEFOGGER_PATH] = val
+					mem64[state + sapphire.ST_DEFOGGER_PATH] = val
 					r0 = PARSE_OK
 				when OPT_MAP then
-					mem64[state + kyogre.ST_MAP_PATH] = val
+					mem64[state + sapphire.ST_MAP_PATH] = val
 					r0 = PARSE_OK
 				when OPT_LIST then
-					mem64[state + kyogre.ST_LIST_PATH] = val
+					mem64[state + sapphire.ST_LIST_PATH] = val
 					r0 = PARSE_OK
 				when OPT_DEPS then
-					mem64[state + kyogre.ST_DEP_PATH] = val
+					mem64[state + sapphire.ST_DEP_PATH] = val
 					r0 = PARSE_OK
 				when OPT_REMAP then
 					a0 = val
@@ -706,7 +706,7 @@ apply_extra_val_opt:
 					invoke sys.streq
 					if r0 ~= 0 then
 						t0 = 0
-						mem64[state + kyogre.ST_DIS_SRC] = t0
+						mem64[state + sapphire.ST_DIS_SRC] = t0
 						r0 = PARSE_OK
 					else
 						a0 = val
@@ -714,7 +714,7 @@ apply_extra_val_opt:
 						invoke sys.streq
 						if r0 ~= 0 then
 							t0 = 1
-							mem64[state + kyogre.ST_DIS_SRC] = t0
+							mem64[state + sapphire.ST_DIS_SRC] = t0
 							r0 = PARSE_OK
 						else
 							a0 = 2
@@ -734,7 +734,7 @@ apply_extra_val_opt:
 					else
 						match r0
 							when 16, 32, 64 then
-								mem64[state + kyogre.ST_DIS_BITS] = r0
+								mem64[state + sapphire.ST_DIS_BITS] = r0
 								t0 = 1
 								mem64[cfg + CFG_BITS_EXP] = t0
 								r0 = PARSE_OK
@@ -754,7 +754,7 @@ apply_extra_val_opt:
 						invoke sys.write_cstr
 						r0 = PARSE_ERR
 					else
-						mem64[state + kyogre.ST_ORG] = r0
+						mem64[state + sapphire.ST_ORG] = r0
 						r0 = PARSE_OK
 					end
 				when OPT_KEY, OPT_PUBKEY then
@@ -804,21 +804,21 @@ parse_verb_args:
 			match vbit
 				when VERB_DISASM then
 					t0 = 64
-					mem64[state + kyogre.ST_DIS_BITS] = t0
+					mem64[state + sapphire.ST_DIS_BITS] = t0
 					t0 = 0
-					mem64[state + kyogre.ST_DIS_SRC] = t0
-					mem64[state + kyogre.ST_ORG] = t0
+					mem64[state + sapphire.ST_DIS_SRC] = t0
+					mem64[state + sapphire.ST_ORG] = t0
 				when VERB_CHECK then
 					t0 = 1
-					mem64[state + kyogre.ST_COLLECT_ADV] = t0
-					t0 = kyogre.ADVF_STRICT
-					mem64[state + kyogre.ST_ADV_FLAGS] = t0
+					mem64[state + sapphire.ST_COLLECT_ADV] = t0
+					t0 = sapphire.ADVF_STRICT
+					mem64[state + sapphire.ST_ADV_FLAGS] = t0
 				when VERB_ADVISE then
 					t0 = 1
-					mem64[state + kyogre.ST_COLLECT_ADV] = t0
+					mem64[state + sapphire.ST_COLLECT_ADV] = t0
 				when VERB_EXPAND then
 					t0 = 1
-					mem64[state + kyogre.ST_SHOW_EXPAND] = t0
+					mem64[state + sapphire.ST_SHOW_EXPAND] = t0
 			end
 
 			idx = 2
@@ -861,58 +861,58 @@ parse_verb_args:
 						match r0
 							when OPT_PRUNE then
 								t0 = 1
-								mem64[state + kyogre.ST_GC_ENABLED] = t0
+								mem64[state + sapphire.ST_GC_ENABLED] = t0
 							when OPT_NO_PRUNE then
 								t0 = 0
-								mem64[state + kyogre.ST_GC_ENABLED] = t0
+								mem64[state + sapphire.ST_GC_ENABLED] = t0
 							when OPT_CONTRACTS then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_CONTRACTS
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_CONTRACTS
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_EXPLAIN then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_EXPLAIN
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_EXPLAIN
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_NO_SIMD then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_NO_SIMD
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_NO_SIMD
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_LINT then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_LINT
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_LINT
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_FMT then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_FMT
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_FMT
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_FIX then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_FIX
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_FIX
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_UNSAFE then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_UNSAFE
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_UNSAFE
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_DIFF then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_DIFF
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_DIFF
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_ALL_FILES then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_ALL_FILES
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_ALL_FILES
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_PIN_SAFE then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_PIN_SAFE
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_PIN_SAFE
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_NO_LINT then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_NO_LINT
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_NO_LINT
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_NO_FMT then
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_NO_FMT
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_NO_FMT
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							when OPT_TOML then
 								t0 = mem64[cfg + CFG_FLAGS]
 								t0 |= CFGF_TOML
@@ -927,7 +927,7 @@ parse_verb_args:
 								mem64[cfg + CFG_FLAGS] = t0
 							when OPT_EMBED_SRC then
 								t0 = 1
-								mem64[state + kyogre.ST_EMBED_SRC] = t0
+								mem64[state + sapphire.ST_EMBED_SRC] = t0
 							when OPT_DRY_RUN then
 								t0 = mem64[cfg + CFG_FLAGS]
 								t0 |= CFGF_DRY_RUN
@@ -941,9 +941,9 @@ parse_verb_args:
 								t0 |= CFGF_ALLOW_MAJOR
 								mem64[cfg + CFG_FLAGS] = t0
 							else
-								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-								t0 |= kyogre.ADVF_INTENT
-								mem64[state + kyogre.ST_ADV_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								t0 |= sapphire.ADVF_INTENT
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 						end
 						idx += 1
 						goto .pva_loop
@@ -1034,8 +1034,8 @@ parse_verb_args:
 			if vbit == VERB_DISASM then
 				t0 = mem64[cfg + CFG_BITS_EXP]
 				if t0 ~= 0 then
-					t1 = mem64[state + kyogre.ST_ARCH]
-					if t1 == kyogre.ARCH_AARCH64 then
+					t1 = mem64[state + sapphire.ST_ARCH]
+					if t1 == sapphire.ARCH_AARCH64 then
 						a0 = 2
 						addr.near @a1, msg_bits_a64
 						invoke sys.write_cstr
@@ -1046,7 +1046,7 @@ parse_verb_args:
 			end
 			if vbit == VERB_EXPAND then
 				t0 = mem64[cfg + CFG_OUT]
-				mem64[state + kyogre.ST_EXPAND_OUT] = t0
+				mem64[state + sapphire.ST_EXPAND_OUT] = t0
 			end
 			r0 = PARSE_OK
 
@@ -1141,26 +1141,26 @@ str_gpu_msl:    byte "apple_msl", 0
 
 str_emit_bin:    byte "bin", 0
 str_emit_obj:    byte "obj", 0
-str_emit_gex:     byte "gex", 0
-str_emit_gex_lib: byte "gex-lib", 0
+str_emit_exe:     byte "exe", 0
+str_emit_exe_lib: byte "exe-lib", 0
 str_fmt_listing: byte "listing", 0
 str_fmt_asm:     byte "asm", 0
 
 msg_usage:
-	byte "Kyogre Assembly Toolchain\n"
+	byte "Sapphire Assembly Toolchain\n"
 	byte "Usage:\n"
-	byte "  kyogre build [options] <input.asm>\n"
-	byte "  kyogre check [options] <input.asm>\n"
-	byte "  kyogre advise [options] <input.asm>\n"
-	byte "  kyogre disassemble|disasm [options] <input.bin>\n"
-	byte "  kyogre expand [options] <input.asm>\n"
-	byte "  kyogre version [--toml] [-S <DIR>]\n"
-	byte "  kyogre std-manifest [--write | --check] [-S <DIR>]\n"
-	byte "  kyogre sign <in.gex> -o <out.gex> --key <FILE> --trust <vendor|local>\n"
-	byte "  kyogre verify <file.gex> --pubkey <FILE> [--require-trust <vendor|local>]\n"
-	byte "  kyogre inspect <file.gex> [--toml]\n"
-	byte "  kyogre status <file-or-dir> [--toml] [--source-root <DIR>] [-S <DIR>]\n"
-	byte "  kyogre update <file-or-dir> [--dry-run] [--verify-contracts] [--out-dir <DIR>] [--source-root <DIR>] [--allow-major] [-S <DIR>]\n"
+	byte "  sapphire build [options] <input.asm>\n"
+	byte "  sapphire check [options] <input.asm>\n"
+	byte "  sapphire advise [options] <input.asm>\n"
+	byte "  sapphire disassemble|disasm [options] <input.bin>\n"
+	byte "  sapphire expand [options] <input.asm>\n"
+	byte "  sapphire version [--toml] [-S <DIR>]\n"
+	byte "  sapphire std-manifest [--write | --check] [-S <DIR>]\n"
+	byte "  sapphire sign <in.exe> -o <out.exe> --key <FILE> --trust <vendor|local>\n"
+	byte "  sapphire verify <file.exe> --pubkey <FILE> [--require-trust <vendor|local>]\n"
+	byte "  sapphire inspect <file.exe> [--toml]\n"
+	byte "  sapphire status <file-or-dir> [--toml] [--source-root <DIR>] [-S <DIR>]\n"
+	byte "  sapphire update <file-or-dir> [--dry-run] [--verify-contracts] [--out-dir <DIR>] [--source-root <DIR>] [--allow-major] [-S <DIR>]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
@@ -1179,7 +1179,7 @@ msg_usage:
 	byte "  -l, --list <FILE>           Write disassembly listing ('-' for stdout)\n"
 	byte "  -d, --deps <FILE>           Write Makefile dependency file\n"
 	byte "  -r, --remap-path <OLD=NEW>  Remap source path prefix (repeatable)\n"
-	byte "      --embed-source          Embed LZ4 source capsule (GRD1) in GEX1 DEP0\n"
+	byte "      --embed-source          Embed LZ4 source capsule (GRD1) in EXE1 DEP0\n"
 	byte "\nCheck / Advise options:\n"
 	byte "  -c, --contracts             Print full contract verification table\n"
 	byte "  -x, --explain               Print detailed finding explanations\n"
@@ -1207,7 +1207,7 @@ msg_extra_pos:  byte "error: unexpected extra positional argument\n", 0
 msg_bad_opt:    byte "error: invalid option or missing option argument\n", 0
 msg_bad_target: byte "error: unknown target (expected x86, aarch64, sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, or darwin_a64)\n", 0
 msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, or apple_msl)\n", 0
-msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', 'gex', or 'gex-lib')\n", 0
+msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', 'exe', or 'exe-lib')\n", 0
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
 msg_bits_a64:   byte "error: --bits is only valid for x86 targets\n", 0
@@ -1235,23 +1235,23 @@ verb_tbl:
 	qword 0, 0
 
 target_tbl:
-	qword str_tgt_x86 - target_tbl,        kyogre.ARCH_X86,     kyogre.ABI_NONE,       0
-	qword str_tgt_aarch64 - target_tbl,    kyogre.ARCH_AARCH64, kyogre.ABI_NONE,       0
-	qword str_tgt_sysv_x64 - target_tbl,   kyogre.ARCH_X86,     kyogre.ABI_SYSV_X64,   str_tgt_sysv_x64 - target_tbl
-	qword str_tgt_win64_x64 - target_tbl,  kyogre.ARCH_X86,     kyogre.ABI_WIN64_X64,  str_tgt_win64_x64 - target_tbl
-	qword str_tgt_darwin_x64 - target_tbl, kyogre.ARCH_X86,     kyogre.ABI_DARWIN_X64, str_tgt_darwin_x64 - target_tbl
-	qword str_tgt_aapcs64 - target_tbl,    kyogre.ARCH_AARCH64, kyogre.ABI_AAPCS64,    str_tgt_aapcs64 - target_tbl
-	qword str_tgt_win64_a64 - target_tbl,  kyogre.ARCH_AARCH64, kyogre.ABI_WIN64_A64,  str_tgt_win64_a64 - target_tbl
-	qword str_tgt_darwin_a64 - target_tbl, kyogre.ARCH_AARCH64, kyogre.ABI_DARWIN_A64, str_tgt_darwin_a64 - target_tbl
+	qword str_tgt_x86 - target_tbl,        sapphire.ARCH_X86,     sapphire.ABI_NONE,       0
+	qword str_tgt_aarch64 - target_tbl,    sapphire.ARCH_AARCH64, sapphire.ABI_NONE,       0
+	qword str_tgt_sysv_x64 - target_tbl,   sapphire.ARCH_X86,     sapphire.ABI_SYSV_X64,   str_tgt_sysv_x64 - target_tbl
+	qword str_tgt_win64_x64 - target_tbl,  sapphire.ARCH_X86,     sapphire.ABI_WIN64_X64,  str_tgt_win64_x64 - target_tbl
+	qword str_tgt_darwin_x64 - target_tbl, sapphire.ARCH_X86,     sapphire.ABI_DARWIN_X64, str_tgt_darwin_x64 - target_tbl
+	qword str_tgt_aapcs64 - target_tbl,    sapphire.ARCH_AARCH64, sapphire.ABI_AAPCS64,    str_tgt_aapcs64 - target_tbl
+	qword str_tgt_win64_a64 - target_tbl,  sapphire.ARCH_AARCH64, sapphire.ABI_WIN64_A64,  str_tgt_win64_a64 - target_tbl
+	qword str_tgt_darwin_a64 - target_tbl, sapphire.ARCH_AARCH64, sapphire.ABI_DARWIN_A64, str_tgt_darwin_a64 - target_tbl
 	qword 0, 0, 0, 0
 
 gpu_tbl:
-	qword str_gpu_a7xx - gpu_tbl,  kyogre.GPU_ADRENO_A7XX
-	qword str_gpu_rdna2 - gpu_tbl, kyogre.GPU_AMD_RDNA2
-	qword str_gpu_rdna3 - gpu_tbl, kyogre.GPU_AMD_RDNA3
-	qword str_gpu_spv - gpu_tbl,   kyogre.GPU_SPIRV10
-	qword str_gpu_ir - gpu_tbl,    kyogre.GPU_SHADER_IR
-	qword str_gpu_msl - gpu_tbl,   kyogre.GPU_APPLE_MSL
+	qword str_gpu_a7xx - gpu_tbl,  sapphire.GPU_ADRENO_A7XX
+	qword str_gpu_rdna2 - gpu_tbl, sapphire.GPU_AMD_RDNA2
+	qword str_gpu_rdna3 - gpu_tbl, sapphire.GPU_AMD_RDNA3
+	qword str_gpu_spv - gpu_tbl,   sapphire.GPU_SPIRV10
+	qword str_gpu_ir - gpu_tbl,    sapphire.GPU_SHADER_IR
+	qword str_gpu_msl - gpu_tbl,   sapphire.GPU_APPLE_MSL
 	qword 0, 0
 
 // Option table: (opt_id, short_ch, long_off, flags, verbs_mask) - 40 bytes per entry

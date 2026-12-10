@@ -1,3 +1,3 @@
-module kyogre/tools/gpu-specgen
+module sapphire/tools/gpu-specgen
 
 go 1.22

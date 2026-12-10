@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_json_fp.XXXXXX)"
@@ -75,7 +75,7 @@ echo "PASS: Raw target parity: aarch64 ($A64_SC/$A64_FP) == x86 ($X86_SC/$X86_FP
 OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/full_all.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
-    echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
+    echo "FAIL: sapphire check had VIOLATED or UNPROVEN"
     exit 1
 fi
 for sym in prs.scan_f64_bits prs.scan_f32_bits json.read_f64_bits json.read_f32_bits json.as_f64_bits json.as_f32_bits json.writer_f64_bits json.writer_f32_bits; do

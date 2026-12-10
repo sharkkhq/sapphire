@@ -1,9 +1,9 @@
 // examples/gpu/dxg_probe.asm — Freestanding AArch64 Live Hardware Probe for Qualcomm Adreno X1-85
-// ZERO libc, ZERO libdxcore.so, ZERO Mesa/Vulkan/D3D12 — pure selfhosted Kyogre assembly
+// ZERO libc, ZERO libdxcore.so, ZERO Mesa/Vulkan/D3D12 — pure selfhosted Sapphire assembly
 // talking directly to /dev/dxg via Linux SYS_OPENAT / SYS_IOCTL.
 //
-// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
-//   ./kyogre build --target aarch64 examples/gpu/dxg_probe.asm -o dxg_probe
+// Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
+//   ./sapphire build --target aarch64 examples/gpu/dxg_probe.asm -o dxg_probe
 //   chmod +x dxg_probe && ./dxg_probe
 
 bits 64
@@ -502,7 +502,7 @@ emit dxgrt.text
 // ============================================================================
 // Read-Only Strings
 // ============================================================================
-s_banner:     cstr "=== Kyogre Freestanding /dev/dxg Live GPU Probe ===\n"
+s_banner:     cstr "=== Sapphire Freestanding /dev/dxg Live GPU Probe ===\n"
 s_dev_dxg:    cstr "/dev/dxg"
 s_0x:         cstr "0x"
 s_colon:      cstr ":"

@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 TMP=$(mktemp -d /tmp/opencode/test_std_math_fmt_float.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_math_fmt_float.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -36,7 +36,7 @@ import "std/fmt_float.asm" as ff
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -56,7 +56,7 @@ emit mf.text
 emit ff.text
 EOF
 
-CHECK_OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_both.asm")
+CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_both.asm")
 printf '%s\n' "$CHECK_OUT"
 
 for tgt in sysv_x64 aapcs64; do
@@ -783,7 +783,7 @@ mem_end:
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/math_driver.asm" -o "$TMP/math_driver_${tgt}"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/math_driver.asm" -o "$TMP/math_driver_${tgt}"
     chmod +x "$TMP/math_driver_${tgt}"
     if [ "$tgt" = "aapcs64" ]; then
         "$TMP/math_driver_${tgt}" > "$TMP/math_out_${tgt}.bin"
@@ -1151,7 +1151,7 @@ mem_end:
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/fmt_driver.asm" -o "$TMP/fmt_driver_${tgt}"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/fmt_driver.asm" -o "$TMP/fmt_driver_${tgt}"
     chmod +x "$TMP/fmt_driver_${tgt}"
     if [ "$tgt" = "aapcs64" ]; then
         "$TMP/fmt_driver_${tgt}" > "$TMP/fmt_out_${tgt}.bin"

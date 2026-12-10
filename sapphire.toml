@@ -1,0 +1,6 @@
+# Sapphire repository manifest
+[packages]
+defogger = "tools/defogger"
+hydro = "tools/hydro"
+fuzz = "tools/sapphire_fuzz"
+aquarium = "examples/gpu/aquarium_shaders"

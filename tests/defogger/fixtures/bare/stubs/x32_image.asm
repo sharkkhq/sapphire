@@ -2,7 +2,7 @@
 // Runs a genuine 32-bit protected/compatibility mode payload (CS=0x08 D=1 L=0, SS=DS=ES=0x10)
 // under the mode-aware x86-64 KDP v1 stub (arch_id=KDP_ARCH_X86_32, ptr_bytes=4, mode_bits=32).
 //
-// Build: kyogre build --target x86 tests/defogger/fixtures/bare/stubs/x32_image.asm -o x32.img --map x32.map
+// Build: sapphire build --target x86 tests/defogger/fixtures/bare/stubs/x32_image.asm -o x32.img --map x32.map
 
 org 0x7C00
 

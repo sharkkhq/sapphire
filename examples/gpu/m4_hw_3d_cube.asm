@@ -7,7 +7,7 @@
 // proving Apple M4's hardware Depth32Float (MTLCompareFunctionLess) actively occludes every back-face pixel!
 //
 // Build & run (ZERO C compiler, ZERO linker, ZERO libc):
-//   ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_3d_cube.asm -o m4_cube
+//   ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_3d_cube.asm -o m4_cube
 //   codesign -s - -f m4_cube && chmod +x m4_cube && ./m4_cube [out.ppm]
 
 org 0x100000000

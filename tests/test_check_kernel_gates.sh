@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 
 TMP="$(mktemp -d /tmp/opencode/test_kernel_gates.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -891,7 +891,7 @@ helper:
         ret
     end
 
-// Pattern 1: a0 = ...; loop writes r0; if a0 <=u r0 (std/gex.asm TLS0 bug)
+// Pattern 1: a0 = ...; loop writes r0; if a0 <=u r0 (std/exe.asm TLS0 bug)
 p1_tls0:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
@@ -903,7 +903,7 @@ p1_tls0:
         ret
     end
 
-// Pattern 2: a0 = ptr; r0 = scratch; mem64[a0 + 8] (std/gex.asm segment loop bug)
+// Pattern 2: a0 = ptr; r0 = scratch; mem64[a0 + 8] (std/exe.asm segment loop bug)
 p2_seg:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
@@ -914,7 +914,7 @@ p2_seg:
         ret
     end
 
-// Pattern 3: r0 = 0; while ... do a0 = ... end; if r0 == 0 (std/gex.asm EXT_F_MAPPED join bug)
+// Pattern 3: r0 = 0; while ... do a0 = ... end; if r0 == 0 (std/exe.asm EXT_F_MAPPED join bug)
 p3_loop_join:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
@@ -930,7 +930,7 @@ p3_loop_join:
         ret
     end
 
-// Pattern 4: while loop backedge: r0 = mem8[a0 + t0] clobbers a0 for next iteration (src/gex_emit.asm bug)
+// Pattern 4: while loop backedge: r0 = mem8[a0 + t0] clobbers a0 for next iteration (src/exe_emit.asm bug)
 p4_loop_back:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
@@ -943,7 +943,7 @@ p4_loop_back:
         ret
     end
 
-// Pattern 5: invoke; a0 = 100; a0 -= r0 (tests/test_gex.sh CLI bug)
+// Pattern 5: invoke; a0 = 100; a0 -= r0 (tests/test_exe.sh CLI bug)
 p5_sub:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
@@ -1052,9 +1052,9 @@ test "$(grep -c '\[alias-clobber\]' "$TMP/al_hide.out" || true)" -eq 0
 echo "PASS: [alias-clobber] caught all 5 pre-#41 aapcs64 (x0) patterns, aapcs64 (x1), and sysv_x64 (rdx) with 0 false positives."
 
 echo "=== 7. Contract Unspecified-Read Exact Line, Register & Clobber Attribution (#53) ==="
-BOOT="$ROOT/bootstrap/kyogre"
+BOOT="$ROOT/bootstrap/sapphire"
 
-# 7a. Portable invoke clobber attribution on both sysv_x64 and aapcs64 (both ./kyogre and ./bootstrap/kyogre)
+# 7a. Portable invoke clobber attribution on both sysv_x64 and aapcs64 (both ./sapphire and ./bootstrap/sapphire)
 cat > "$TMP/unspec_port.asm" <<'EOF'
 if_arch x86
     bits 64
@@ -1214,5 +1214,5 @@ for bin_tag in selfhost boot; do
     fi
 done
 
-echo "PASS: unspecified-read diagnostics report exact register, file:line, and unambiguous clobber attribution on sysv_x64 & aapcs64 (./kyogre & ./bootstrap/kyogre parity)."
-echo "=== ALL KYOGRE CHECK KERNEL GATES (#34, #39, #40, #42, #53) TESTS PASSED ==="
+echo "PASS: unspecified-read diagnostics report exact register, file:line, and unambiguous clobber attribution on sysv_x64 & aapcs64 (./sapphire & ./bootstrap/sapphire parity)."
+echo "=== ALL SAPPHIRE CHECK KERNEL GATES (#34, #39, #40, #42, #53) TESTS PASSED ==="

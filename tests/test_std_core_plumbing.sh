@@ -13,7 +13,7 @@ import "std/enc/codec.asm" as codec
 EOF
 
 for abi in aapcs64 sysv_x64; do
-    ./kyogre build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"
+    ./sapphire build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"
     sz=$(wc -c < "$TMP/imp_${abi}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $abi (expected 0)"
@@ -22,7 +22,7 @@ for abi in aapcs64 sysv_x64; do
 done
 echo "PASS: Import-only emits 0 bytes on both aapcs64 and sysv_x64."
 
-echo "=== 2. Dual-Arch Contract Verification (./kyogre check --target sysv_x64,aapcs64 --contracts) ==="
+echo "=== 2. Dual-Arch Contract Verification (./sapphire check --target sysv_x64,aapcs64 --contracts) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 import "std/ds/hashmap.asm" as hm
 import "std/io.asm" as io
@@ -36,7 +36,7 @@ emit io.text
 emit codec.text
 EOF
 
-check_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
+check_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
 echo "$check_out"
 proven_x64=$(printf '%s\n' "$check_out" | awk '/^# target: sysv_x64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
 proven_a64=$(printf '%s\n' "$check_out" | awk '/^# target: aapcs64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
@@ -1138,8 +1138,8 @@ file_end:
 mem_end:
 EOF
 
-./kyogre build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_aapcs64"
-./kyogre build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_sysv_x64"
+./sapphire build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_aapcs64"
+./sapphire build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_sysv_x64"
 chmod +x "$TMP/test_aapcs64" "$TMP/test_sysv_x64"
 
 echo "Running aapcs64 binary natively..."

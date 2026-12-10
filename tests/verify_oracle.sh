@@ -34,7 +34,7 @@ target:
     hlt
 EOF
 
-./kyogre build --target x86 "$TMP/x64_our.asm" -o "$TMP/x64_our.bin"
+./sapphire build --target x86 "$TMP/x64_our.asm" -o "$TMP/x64_our.bin"
 echo "Disassembly (x86-64 via GNU objdump):"
 objdump -D -b binary -m i386:x86-64 -M intel "$TMP/x64_our.bin" | sed -n '8,35p'
 if objdump -D -b binary -m i386:x86-64 -M intel "$TMP/x64_our.bin" | grep -qiE '<unknown>|\(bad\)'; then
@@ -102,21 +102,21 @@ start:
     pop ebp
     ret
 EOF
-./kyogre build --target x86 "$TMP/x32_our.asm" -o "$TMP/x32_our.bin"
-./kyogre disasm --target x86 --bits 32 --format asm "$TMP/x32_our.bin" -o "$TMP/x32_rt.asm"
-./kyogre build --target x86 "$TMP/x32_rt.asm" -o "$TMP/x32_rt.bin"
+./sapphire build --target x86 "$TMP/x32_our.asm" -o "$TMP/x32_our.bin"
+./sapphire disasm --target x86 --bits 32 --format asm "$TMP/x32_our.bin" -o "$TMP/x32_rt.asm"
+./sapphire build --target x86 "$TMP/x32_rt.asm" -o "$TMP/x32_rt.bin"
 cmp "$TMP/x32_our.bin" "$TMP/x32_rt.bin"
 echo "PASS: x86-32 CLI assemble -> disasm -> re-assemble byte-identical!"
 
 echo "=== Oracle Verification: x86-16 boot sector ==="
-./kyogre build tests/fixtures/boot.asm -o "$TMP/boot.bin"
+./sapphire build tests/fixtures/boot.asm -o "$TMP/boot.bin"
 SIZE=$(wc -c < "$TMP/boot.bin")
 if [ "$SIZE" -ne 512 ]; then
     echo "FAIL: boot.bin size is $SIZE, expected 512"
     exit 1
 fi
-./kyogre disasm --target x86 --bits 16 --org 0x7c00 --format asm "$TMP/boot.bin" -o "$TMP/boot_rt.asm"
-./kyogre build --target x86 "$TMP/boot_rt.asm" -o "$TMP/boot_rt.bin"
+./sapphire disasm --target x86 --bits 16 --org 0x7c00 --format asm "$TMP/boot.bin" -o "$TMP/boot_rt.asm"
+./sapphire build --target x86 "$TMP/boot_rt.asm" -o "$TMP/boot_rt.bin"
 cmp "$TMP/boot.bin" "$TMP/boot_rt.bin"
 echo "PASS: boot.asm CLI assemble -> disasm -> re-assemble byte-identical (512 bytes)!"
 
@@ -172,7 +172,7 @@ helper:
     ret
 EOF
 
-./kyogre build --target aarch64 "$TMP/a64_our.asm" -o "$TMP/a64_our.bin"
+./sapphire build --target aarch64 "$TMP/a64_our.asm" -o "$TMP/a64_our.bin"
 
 cat > "$TMP/a64_clang.s" <<'EOF'
 .text
@@ -242,8 +242,8 @@ else
     exit 1
 fi
 
-./kyogre disasm --target aarch64 --format asm "$TMP/a64_our.bin" -o "$TMP/a64_rt.asm"
-./kyogre build --target aarch64 "$TMP/a64_rt.asm" -o "$TMP/a64_rt.bin"
+./sapphire disasm --target aarch64 --format asm "$TMP/a64_our.bin" -o "$TMP/a64_rt.asm"
+./sapphire build --target aarch64 "$TMP/a64_rt.asm" -o "$TMP/a64_rt.bin"
 cmp "$TMP/a64_our.bin" "$TMP/a64_rt.bin"
 echo "PASS: AArch64 CLI assemble -> disasm -> re-assemble byte-identical!"
 
@@ -267,14 +267,14 @@ main:
     include "mod_b.asm"
     jmp .after
 EOF
-./kyogre build --target x86 "$TMP/mutual.asm" -o "$TMP/mutual.bin"
+./sapphire build --target x86 "$TMP/mutual.asm" -o "$TMP/mutual.bin"
 echo "PASS: Mutual module references and caller scope preservation after include!"
 
 cat > "$TMP/dup.asm" <<'EOF'
 include "mod_a.asm"
 include "mod_a.asm"
 EOF
-if ./kyogre build --target x86 "$TMP/dup.asm" -o "$TMP/dup.bin" 2>"$TMP/dup.err"; then
+if ./sapphire build --target x86 "$TMP/dup.asm" -o "$TMP/dup.bin" 2>"$TMP/dup.err"; then
     echo "FAIL: duplicate include should have failed"
     exit 1
 fi
@@ -287,14 +287,14 @@ EOF
 cat > "$TMP/cyc2.asm" <<'EOF'
 include "cyc1.asm"
 EOF
-if ./kyogre build --target x86 "$TMP/cyc1.asm" -o "$TMP/cyc.bin" 2>"$TMP/cyc.err"; then
+if ./sapphire build --target x86 "$TMP/cyc1.asm" -o "$TMP/cyc.bin" 2>"$TMP/cyc.err"; then
     echo "FAIL: include cycle should have failed"
     exit 1
 fi
 grep -qi "cycle" "$TMP/cyc.err"
 echo "PASS: Include cycle rejected with diagnostic!"
 
-echo "=== Assembly Guidance CLI checks (kyogre advise) ==="
+echo "=== Assembly Guidance CLI checks (sapphire advise) ==="
 cat > "$TMP/adv_x64.asm" <<'EOF'
 bits 64
 entry:
@@ -310,11 +310,11 @@ entry:
 	ret
 EOF
 cp "$TMP/adv_x64.asm" "$TMP/adv_x64_orig.asm"
-./kyogre build --target x86 "$TMP/adv_x64.asm" -o "$TMP/adv_before.bin"
-./kyogre advise --target x86 "$TMP/adv_x64.asm" > "$TMP/adv_out1.txt"
-./kyogre advise --target x86 "$TMP/adv_x64.asm" --explain > "$TMP/adv_exp.txt"
-./kyogre advise --no-lint --no-fmt --target x86 "$TMP/adv_x64.asm" --hide smaller-immediate --hide repeat-zero-test > "$TMP/adv_hidden.txt"
-./kyogre build --target x86 "$TMP/adv_x64.asm" -o "$TMP/adv_after.bin"
+./sapphire build --target x86 "$TMP/adv_x64.asm" -o "$TMP/adv_before.bin"
+./sapphire advise --target x86 "$TMP/adv_x64.asm" > "$TMP/adv_out1.txt"
+./sapphire advise --target x86 "$TMP/adv_x64.asm" --explain > "$TMP/adv_exp.txt"
+./sapphire advise --no-lint --no-fmt --target x86 "$TMP/adv_x64.asm" --hide smaller-immediate --hide repeat-zero-test > "$TMP/adv_hidden.txt"
+./sapphire build --target x86 "$TMP/adv_x64.asm" -o "$TMP/adv_after.bin"
 
 cmp "$TMP/adv_x64.asm" "$TMP/adv_x64_orig.asm"
 cmp "$TMP/adv_before.bin" "$TMP/adv_after.bin"
@@ -325,14 +325,14 @@ test ! -s "$TMP/adv_hidden.txt"
 
 # Invalid assembly gets stderr diagnostic and nonzero exit
 printf 'not_a_real_insn ???\n' > "$TMP/adv_bad.asm"
-if ./kyogre advise --target x86 "$TMP/adv_bad.asm" > "$TMP/adv_bad.out" 2> "$TMP/adv_bad.err"; then
-    echo "FAIL: kyogre advise should fail on invalid assembly"
+if ./sapphire advise --target x86 "$TMP/adv_bad.asm" > "$TMP/adv_bad.out" 2> "$TMP/adv_bad.err"; then
+    echo "FAIL: sapphire advise should fail on invalid assembly"
     exit 1
 fi
 test ! -s "$TMP/adv_bad.out"
 test -s "$TMP/adv_bad.err"
 
-# AArch64 --intent vs default + clean exit on src/kyogre.asm!
+# AArch64 --intent vs default + clean exit on src/sapphire.asm!
 cat > "$TMP/adv_a64.asm" <<'EOF'
 bits 64
 scan:
@@ -344,12 +344,12 @@ scan:
 	end
 	ret
 EOF
-./kyogre advise --no-lint --no-fmt --target aarch64 "$TMP/adv_a64.asm" > "$TMP/adv_a64_def.txt"
-./kyogre advise --target aarch64 "$TMP/adv_a64.asm" --intent > "$TMP/adv_a64_int.txt"
+./sapphire advise --no-lint --no-fmt --target aarch64 "$TMP/adv_a64.asm" > "$TMP/adv_a64_def.txt"
+./sapphire advise --target aarch64 "$TMP/adv_a64.asm" --intent > "$TMP/adv_a64_int.txt"
 test ! -s "$TMP/adv_a64_def.txt"
 grep -q "\[flag-source\]" "$TMP/adv_a64_int.txt"
 grep -q "until n == 0" "$TMP/adv_a64_int.txt"
 
-# Run kyogre advise on our entire self-hosted src/kyogre.asm!
-./kyogre advise --target aapcs64 src/kyogre.asm > "$TMP/adv_sh.txt"
-echo "PASS: kyogre advise CLI (default, --intent, --explain, --hide, error handling, selfhost scan)!"
+# Run sapphire advise on our entire self-hosted src/sapphire.asm!
+./sapphire advise --target aapcs64 src/sapphire.asm > "$TMP/adv_sh.txt"
+echo "PASS: sapphire advise CLI (default, --intent, --explain, --hide, error handling, selfhost scan)!"

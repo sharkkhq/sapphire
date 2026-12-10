@@ -2,7 +2,7 @@
 // Copies a 16-bit real-mode payload to physical 0x10000 (CS=0x1000, IP=0x0000) and launches
 // stub16.init_and_run_rm16 so the payload runs in genuine 16-bit real mode with seg:off addressing.
 //
-// Build: kyogre build --target x86 tests/defogger/fixtures/bare/stubs/x16_image.asm -o x16.img --map x16.map
+// Build: sapphire build --target x86 tests/defogger/fixtures/bare/stubs/x16_image.asm -o x16.img --map x16.map
 
 org 0x7C00
 

@@ -1,4 +1,4 @@
-// Kyogre Advisor — Intent & Loop Optimization Rules (--intent, portable assembly)
+// Sapphire Advisor — Intent & Loop Optimization Rules (--intent, portable assembly)
 
 AO_SIZE2 = 2 * a64_enc.AO_SIZE
 
@@ -98,25 +98,25 @@ check_paired_memory:
 		let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, stmt2 @ abi.s3, ins2 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_ldr: u64, stmt1: u64, ins1: u64, r_cls: u64, r_1: u64, r_2: u64, base_r: u64, off1: u64, sbp: u64, ok: u64, fd: u8[64]), align 16
 			ctx = a0
-			t0 = mem64[state + kyogre.ST_ARCH]
-			if t0 == kyogre.ARCH_AARCH64 then
-				t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-				t0 &= kyogre.ADVF_INTENT
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+				t0 &= sapphire.ADVF_INTENT
 				if t0 ~= 0 then
 					addr.near @a0, d_r_pmem
 					invoke advise.is_rule_hidden
 					if r0 == 0 then
-						stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+						stmt_len = mem64[state + sapphire.ST_STMT_LEN]
 						idx = 0
 						while idx <s stmt_len do
 							a0 = idx
 							invoke core.stmt_ptr
 							stmt2 = r0
-							t0 = mem64[stmt2 + kyogre.SN_KIND]
-							if t0 == kyogre.STMT_INSN then
-								t0 = mem64[stmt2 + kyogre.SN_SUGAR]
+							t0 = mem64[stmt2 + sapphire.SN_KIND]
+							if t0 == sapphire.STMT_INSN then
+								t0 = mem64[stmt2 + sapphire.SN_SUGAR]
 								if t0 == 0 then
-									ins2 = mem64[stmt2 + kyogre.SN_ARG1]
+									ins2 = mem64[stmt2 + sapphire.SN_ARG1]
 									if ins2 ~= 0 then
 										t0 = mem64[ins2 + a64_enc.AI_NOPS]
 										if t0 == 2 then
@@ -157,9 +157,9 @@ check_paired_memory:
 																a0 := r0
 																invoke core.stmt_ptr
 																mem64[stack + frame.stmt1] = r0
-																t0 = mem64[r0 + kyogre.SN_SUGAR]
+																t0 = mem64[r0 + sapphire.SN_SUGAR]
 																if t0 == 0 then
-																	t0 = mem64[r0 + kyogre.SN_ARG1]
+																	t0 = mem64[r0 + sapphire.SN_ARG1]
 																	if t0 ~= 0 then
 																		mem64[stack + frame.ins1] = t0
 																		t1 = mem64[t0 + a64_enc.AI_NOPS]
@@ -276,8 +276,8 @@ check_paired_memory:
 																									if t1 >=s a0 then
 																										if t1 <=s 63 then
 																											t0 = mem64[stack + frame.stmt1]
-																											a0 = mem64[t0 + kyogre.SN_FILE]
-																											a1 = mem64[t0 + kyogre.SN_LINE]
+																											a0 = mem64[t0 + sapphire.SN_FILE]
+																											a1 = mem64[t0 + sapphire.SN_LINE]
 																											addr.near @a2, d_r_pmem
 																											invoke advise.is_suppressed_at
 																											if r0 == 0 then
@@ -310,9 +310,9 @@ check_paired_memory:
 																												addr.near @t0, d_r_pmem
 																												mem64[a1 + advise.FD_RULE] = t0
 																												t1 = mem64[stack + frame.stmt1]
-																												t0 = mem64[t1 + kyogre.SN_FILE]
+																												t0 = mem64[t1 + sapphire.SN_FILE]
 																												mem64[a1 + advise.FD_FILE] = t0
-																												t0 = mem64[t1 + kyogre.SN_LINE]
+																												t0 = mem64[t1 + sapphire.SN_LINE]
 																												mem64[a1 + advise.FD_LINE] = t0
 																												mem64[a1 + advise.FD_MSG] = r0
 																												addr.near @t0, d_s_pm_act
@@ -504,23 +504,23 @@ check_indexed_memory:
 		let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, stmt2 @ abi.s3, stmt1 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ins1: u64, ins2: u64, bnum: u64, mem_st: u64, mem_ins: u64, ok: u64, sbp: u64, fd: u8[64]), align 16
 			ctx = a0
-			t0 = mem64[state + kyogre.ST_ARCH]
-			if t0 == kyogre.ARCH_AARCH64 then
-				t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-				t0 &= kyogre.ADVF_INTENT
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+				t0 &= sapphire.ADVF_INTENT
 				if t0 ~= 0 then
 					addr.near @a0, d_r_imem
 					invoke advise.is_rule_hidden
 					if r0 == 0 then
-						stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+						stmt_len = mem64[state + sapphire.ST_STMT_LEN]
 						idx = 0
 						while idx <s stmt_len do
 							a0 = idx
 							invoke core.stmt_ptr
 							stmt2 = r0
-							t0 = mem64[stmt2 + kyogre.SN_KIND]
-							if t0 == kyogre.STMT_INSN then
-								t0 = mem64[stmt2 + kyogre.SN_SUGAR]
+							t0 = mem64[stmt2 + sapphire.SN_KIND]
+							if t0 == sapphire.STMT_INSN then
+								t0 = mem64[stmt2 + sapphire.SN_SUGAR]
 								if t0 == 0 then
 									a0 = ctx
 									a1 = idx
@@ -529,10 +529,10 @@ check_indexed_memory:
 										a0 := r0
 										invoke core.stmt_ptr
 										stmt1 = r0
-										t0 = mem64[stmt1 + kyogre.SN_SUGAR]
+										t0 = mem64[stmt1 + sapphire.SN_SUGAR]
 										if t0 == 0 then
-											t0 = mem64[stmt1 + kyogre.SN_ARG1]
-											t1 = mem64[stmt2 + kyogre.SN_ARG1]
+											t0 = mem64[stmt1 + sapphire.SN_ARG1]
+											t1 = mem64[stmt2 + sapphire.SN_ARG1]
 											if t0 ~= 0 then
 												if t1 ~= 0 then
 													mem64[stack + frame.ins1] = t0
@@ -643,8 +643,8 @@ check_indexed_memory:
 
 													t0 = mem64[stack + frame.ok]
 													if t0 ~= 0 then
-														a0 = mem64[stmt1 + kyogre.SN_FILE]
-														a1 = mem64[stmt1 + kyogre.SN_LINE]
+														a0 = mem64[stmt1 + sapphire.SN_FILE]
+														a1 = mem64[stmt1 + sapphire.SN_LINE]
 														addr.near @a2, d_r_imem
 														invoke advise.is_suppressed_at
 														if r0 == 0 then
@@ -662,9 +662,9 @@ check_indexed_memory:
 															addr_stack @a1, frame.fd
 															addr.near @t0, d_r_imem
 															mem64[a1 + advise.FD_RULE] = t0
-															t0 = mem64[stmt1 + kyogre.SN_FILE]
+															t0 = mem64[stmt1 + sapphire.SN_FILE]
 															mem64[a1 + advise.FD_FILE] = t0
-															t0 = mem64[stmt1 + kyogre.SN_LINE]
+															t0 = mem64[stmt1 + sapphire.SN_LINE]
 															mem64[a1 + advise.FD_LINE] = t0
 															mem64[a1 + advise.FD_MSG] = r0
 															addr.near @t0, d_s_im_act
@@ -709,21 +709,21 @@ check_tail_call:
 		let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, pidx @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pst: u64, tgt: u64, found: u64, sbp: u64, fd: u8[64]), align 16
 			ctx = a0
-			t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-			t0 &= kyogre.ADVF_INTENT
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_INTENT
 			if t0 ~= 0 then
 				addr.near @a0, d_r_tcall
 				invoke advise.is_rule_hidden
 				if r0 == 0 then
-					stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+					stmt_len = mem64[state + sapphire.ST_STMT_LEN]
 					cfg = mem64[ctx + advise.AC_CFG]
 					idx = 1
 					while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
-						t0 = mem64[r0 + kyogre.SN_KIND]
-						if t0 == kyogre.STMT_INSN then
-							t0 = mem64[r0 + kyogre.SN_SUGAR]
+						t0 = mem64[r0 + sapphire.SN_KIND]
+						if t0 == sapphire.STMT_INSN then
+							t0 = mem64[r0 + sapphire.SN_SUGAR]
 							if t0 == 0 then
 								t0 = idx
 								t1 = advise.CF_SIZE
@@ -743,23 +743,23 @@ check_tail_call:
 											a0 = pidx
 											invoke core.stmt_ptr
 											mem64[stack + frame.pst] = r0
-											t0 = mem64[r0 + kyogre.SN_KIND]
-											if t0 == kyogre.STMT_INSN then
+											t0 = mem64[r0 + sapphire.SN_KIND]
+											if t0 == sapphire.STMT_INSN then
 												t0 = 1
 												mem64[stack + frame.found] = t0
 												break
 											end
-											if t0 ~= kyogre.STMT_ANCHOR then
+											if t0 ~= sapphire.STMT_ANCHOR then
 												if t0 ~= 0 then
 													break
 												end
-												a0 = mem64[r0 + kyogre.SN_ARG1]
+												a0 = mem64[r0 + sapphire.SN_ARG1]
 												if a0 <s 0 then
 													break
 												end
 												invoke core.sym_ptr
-												t0 = mem64[r0 + kyogre.SM_KIND]
-												if t0 ~= kyogre.SYM_PRIVATE_LABEL then
+												t0 = mem64[r0 + sapphire.SM_KIND]
+												if t0 ~= sapphire.SYM_PRIVATE_LABEL then
 													break
 												end
 												t0 = pidx
@@ -775,7 +775,7 @@ check_tail_call:
 										t0 = mem64[stack + frame.found]
 										if t0 ~= 0 then
 											t0 = mem64[stack + frame.pst]
-											t1 = mem64[t0 + kyogre.SN_SUGAR]
+											t1 = mem64[t0 + sapphire.SN_SUGAR]
 											if t1 == 0 then
 												t0 = pidx
 												t1 = advise.CF_SIZE
@@ -788,15 +788,15 @@ check_tail_call:
 													if t1 ~= 0 then
 														mem64[stack + frame.tgt] = t1
 														t0 = mem64[stack + frame.pst]
-														a0 = mem64[t0 + kyogre.SN_FILE]
-														a1 = mem64[t0 + kyogre.SN_LINE]
+														a0 = mem64[t0 + sapphire.SN_FILE]
+														a1 = mem64[t0 + sapphire.SN_LINE]
 														addr.near @a2, d_r_tcall
 														invoke advise.is_suppressed_at
 														if r0 == 0 then
 															invoke advise.sb_begin
 															mem64[stack + frame.sbp] = r0
-															t0 = mem64[state + kyogre.ST_ARCH]
-															if t0 == kyogre.ARCH_X86 then
+															t0 = mem64[state + sapphire.ST_ARCH]
+															if t0 == sapphire.ARCH_X86 then
 																addr.near @a0, d_s_tc_x1
 																invoke advise.sb_cstr
 																a0 = mem64[stack + frame.tgt]
@@ -825,9 +825,9 @@ check_tail_call:
 															addr.near @t0, d_r_tcall
 															mem64[a1 + advise.FD_RULE] = t0
 															t1 = mem64[stack + frame.pst]
-															t0 = mem64[t1 + kyogre.SN_FILE]
+															t0 = mem64[t1 + sapphire.SN_FILE]
 															mem64[a1 + advise.FD_FILE] = t0
-															t0 = mem64[t1 + kyogre.SN_LINE]
+															t0 = mem64[t1 + sapphire.SN_LINE]
 															mem64[a1 + advise.FD_LINE] = t0
 															mem64[a1 + advise.FD_MSG] = r0
 															addr.near @t0, d_s_tc_act
@@ -877,26 +877,26 @@ check_leaf_frame:
 		let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, scan_i @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fn_name: u64, f0_idx: u64, f0: u64, f0_ins: u64, fsz: u64, finsns: u64, slim: u64, sk: u64, sk_ins: u64, nx: u64, ok: u64, sbp: u64, fd: u8[64]), align 16
 			ctx = a0
-			t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-			t0 &= kyogre.ADVF_INTENT
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_INTENT
 			if t0 ~= 0 then
 				addr.near @a0, d_r_lfr
 				invoke advise.is_rule_hidden
 				if r0 == 0 then
-					stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+					stmt_len = mem64[state + sapphire.ST_STMT_LEN]
 					cfg = mem64[ctx + advise.AC_CFG]
 					idx = 0
 					while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
-						t0 = mem64[r0 + kyogre.SN_KIND]
+						t0 = mem64[r0 + sapphire.SN_KIND]
 						if t0 == 0 then
-							a0 = mem64[r0 + kyogre.SN_ARG1]
+							a0 = mem64[r0 + sapphire.SN_ARG1]
 							if a0 >=s 0 then
 								invoke core.sym_ptr
-								t0 = mem64[r0 + kyogre.SM_KIND]
-								if t0 == kyogre.SYM_LABEL then
-									t0 = mem64[r0 + kyogre.SM_NAME]
+								t0 = mem64[r0 + sapphire.SM_KIND]
+								if t0 == sapphire.SYM_LABEL then
+									t0 = mem64[r0 + sapphire.SM_NAME]
 									mem64[stack + frame.fn_name] = t0
 									a0 = idx
 									a0 += 1
@@ -906,15 +906,15 @@ check_leaf_frame:
 										a0 := r0
 										invoke core.stmt_ptr
 										mem64[stack + frame.f0] = r0
-										t0 = mem64[r0 + kyogre.SN_BITS]
+										t0 = mem64[r0 + sapphire.SN_BITS]
 										if t0 == 64 then
-											t0 = mem64[r0 + kyogre.SN_SUGAR]
+											t0 = mem64[r0 + sapphire.SN_SUGAR]
 											if t0 == 0 then
-												t0 = mem64[r0 + kyogre.SN_ARG1]
+												t0 = mem64[r0 + sapphire.SN_ARG1]
 												if t0 ~= 0 then
 													mem64[stack + frame.f0_ins] = t0
-													t1 = mem64[state + kyogre.ST_ARCH]
-													if t1 == kyogre.ARCH_AARCH64 then
+													t1 = mem64[state + sapphire.ST_ARCH]
+													if t1 == sapphire.ARCH_AARCH64 then
 														// ---- AArch64: stp x29, x30, [sp, #-N]! ... ldp x29, x30, [sp], #N; ret ----
 														a0 = mem64[t0 + a64_enc.AI_MNEM]
 														addr.near @a1, advise.m_stp
@@ -977,7 +977,7 @@ check_leaf_frame:
 																				if r0 == t0 then
 																					a0 = mem64[stack + frame.nx]
 																					invoke core.stmt_ptr
-																					t0 = mem64[r0 + kyogre.SN_ARG1]
+																					t0 = mem64[r0 + sapphire.SN_ARG1]
 																					if t0 ~= 0 then
 																						mem64[stack + frame.sk_ins] = t0
 																						a0 = mem64[t0 + a64_enc.AI_MNEM]
@@ -1026,25 +1026,25 @@ check_leaf_frame:
 																				a0 = scan_i
 																				invoke core.stmt_ptr
 																				mem64[stack + frame.sk] = r0
-																				t0 = mem64[r0 + kyogre.SN_KIND]
-																				if t0 == kyogre.STMT_ANCHOR then
+																				t0 = mem64[r0 + sapphire.SN_KIND]
+																				if t0 == sapphire.STMT_ANCHOR then
 																					// skip
 																				else
 																					if t0 == 0 then
-																						a0 = mem64[r0 + kyogre.SN_ARG1]
+																						a0 = mem64[r0 + sapphire.SN_ARG1]
 																						if a0 <s 0 then
 																							break
 																						end
 																						invoke core.sym_ptr
-																						t0 = mem64[r0 + kyogre.SM_KIND]
+																						t0 = mem64[r0 + sapphire.SM_KIND]
 																						if t0 == 0 then
 																							break
 																						end
 																					else
-																						if t0 ~= kyogre.STMT_INSN then
+																						if t0 ~= sapphire.STMT_INSN then
 																							break
 																						end
-																						t0 = mem64[r0 + kyogre.SN_ARG1]
+																						t0 = mem64[r0 + sapphire.SN_ARG1]
 																						if t0 == 0 then
 																							break
 																						end
@@ -1146,8 +1146,8 @@ check_leaf_frame:
 																			t0 = mem64[stack + frame.ok]
 																			if t0 ~= 0 then
 																				t1 = mem64[stack + frame.f0]
-																				a0 = mem64[t1 + kyogre.SN_FILE]
-																				a1 = mem64[t1 + kyogre.SN_LINE]
+																				a0 = mem64[t1 + sapphire.SN_FILE]
+																				a1 = mem64[t1 + sapphire.SN_LINE]
 																				addr.near @a2, d_r_lfr
 																				invoke advise.is_suppressed_at
 																				if r0 == 0 then
@@ -1169,9 +1169,9 @@ check_leaf_frame:
 																					addr.near @t0, d_r_lfr
 																					mem64[a1 + advise.FD_RULE] = t0
 																					t1 = mem64[stack + frame.f0]
-																					t0 = mem64[t1 + kyogre.SN_FILE]
+																					t0 = mem64[t1 + sapphire.SN_FILE]
 																					mem64[a1 + advise.FD_FILE] = t0
-																					t0 = mem64[t1 + kyogre.SN_LINE]
+																					t0 = mem64[t1 + sapphire.SN_LINE]
 																					mem64[a1 + advise.FD_LINE] = t0
 																					mem64[a1 + advise.FD_MSG] = r0
 																					addr.near @t0, d_s_lf_act
@@ -1219,9 +1219,9 @@ check_leaf_frame:
 																				if r0 == t0 then
 																					a0 = scan_i
 																					invoke core.stmt_ptr
-																					t0 = mem64[r0 + kyogre.SN_SUGAR]
+																					t0 = mem64[r0 + sapphire.SN_SUGAR]
 																					if t0 == 0 then
-																						t0 = mem64[r0 + kyogre.SN_ARG1]
+																						t0 = mem64[r0 + sapphire.SN_ARG1]
 																						if t0 ~= 0 then
 																							mem64[stack + frame.sk_ins] = t0
 																							a0 = mem64[t0 + x86_enc.XI_MNEM]
@@ -1267,25 +1267,25 @@ check_leaf_frame:
 																											a0 = scan_i
 																											invoke core.stmt_ptr
 																											mem64[stack + frame.sk] = r0
-																											t0 = mem64[r0 + kyogre.SN_KIND]
-																											if t0 == kyogre.STMT_ANCHOR then
+																											t0 = mem64[r0 + sapphire.SN_KIND]
+																											if t0 == sapphire.STMT_ANCHOR then
 																												// skip
 																											else
 																												if t0 == 0 then
-																													a0 = mem64[r0 + kyogre.SN_ARG1]
+																													a0 = mem64[r0 + sapphire.SN_ARG1]
 																													if a0 <s 0 then
 																														break
 																													end
 																													invoke core.sym_ptr
-																													t0 = mem64[r0 + kyogre.SM_KIND]
+																													t0 = mem64[r0 + sapphire.SM_KIND]
 																													if t0 == 0 then
 																														break
 																													end
 																												else
-																													if t0 ~= kyogre.STMT_INSN then
+																													if t0 ~= sapphire.STMT_INSN then
 																														break
 																													end
-																													t0 = mem64[r0 + kyogre.SN_ARG1]
+																													t0 = mem64[r0 + sapphire.SN_ARG1]
 																													if t0 == 0 then
 																														break
 																													end
@@ -1359,8 +1359,8 @@ check_leaf_frame:
 																										t0 = mem64[stack + frame.ok]
 																										if t0 ~= 0 then
 																											t1 = mem64[stack + frame.f0]
-																											a0 = mem64[t1 + kyogre.SN_FILE]
-																											a1 = mem64[t1 + kyogre.SN_LINE]
+																											a0 = mem64[t1 + sapphire.SN_FILE]
+																											a1 = mem64[t1 + sapphire.SN_LINE]
 																											addr.near @a2, d_r_lfr
 																											invoke advise.is_suppressed_at
 																											if r0 == 0 then
@@ -1378,9 +1378,9 @@ check_leaf_frame:
 																												addr.near @t0, d_r_lfr
 																												mem64[a1 + advise.FD_RULE] = t0
 																												t1 = mem64[stack + frame.f0]
-																												t0 = mem64[t1 + kyogre.SN_FILE]
+																												t0 = mem64[t1 + sapphire.SN_FILE]
 																												mem64[a1 + advise.FD_FILE] = t0
-																												t0 = mem64[t1 + kyogre.SN_LINE]
+																												t0 = mem64[t1 + sapphire.SN_LINE]
 																												mem64[a1 + advise.FD_LINE] = t0
 																												mem64[a1 + advise.FD_MSG] = r0
 																												addr.near @t0, d_s_lf_act
@@ -1458,10 +1458,10 @@ is_simple_loop_region:
 				while k <=u backedge do
 					a0 = k
 					invoke core.stmt_ptr
-					t0 = mem64[r0 + kyogre.SN_KIND]
+					t0 = mem64[r0 + sapphire.SN_KIND]
 					if t0 ~= 0 then
-						if t0 ~= kyogre.STMT_ANCHOR then
-							if t0 ~= kyogre.STMT_INSN then
+						if t0 ~= sapphire.STMT_ANCHOR then
+							if t0 ~= sapphire.STMT_INSN then
 								t0 = 0
 								mem64[stack + frame.ok] = t0
 								break
@@ -1522,21 +1522,21 @@ check_loop_backedge:
 		let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, st @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(h0: u64, br: u64, sbp: u64, fd: u8[64]), align 16
 			ctx = a0
-			t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-			t0 &= kyogre.ADVF_INTENT
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_INTENT
 			if t0 ~= 0 then
 				addr.near @a0, d_r_lbe
 				invoke advise.is_rule_hidden
 				if r0 == 0 then
-					stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+					stmt_len = mem64[state + sapphire.ST_STMT_LEN]
 					cfg = mem64[ctx + advise.AC_CFG]
 					idx = 0
 					while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
 						st = r0
-						t0 = mem64[st + kyogre.SN_KIND]
-						if t0 == kyogre.STMT_INSN then
+						t0 = mem64[st + sapphire.SN_KIND]
+						if t0 == sapphire.STMT_INSN then
 							t0 = idx
 							t1 = advise.CF_SIZE
 							t0 *= t1
@@ -1582,14 +1582,14 @@ check_loop_backedge:
 													t0 += cfg
 													t0 = mem64[t0 + advise.CF_SUCC1]
 													if t0 >s idx then
-														a0 = mem64[st + kyogre.SN_FILE]
-														a1 = mem64[st + kyogre.SN_LINE]
+														a0 = mem64[st + sapphire.SN_FILE]
+														a1 = mem64[st + sapphire.SN_LINE]
 														addr.near @a2, d_r_lbe
 														invoke advise.is_suppressed_at
 														if r0 == 0 then
 															a0 = mem64[stack + frame.h0]
 															invoke core.stmt_ptr
-															t0 = mem64[r0 + kyogre.SN_LINE]
+															t0 = mem64[r0 + sapphire.SN_LINE]
 															mem64[stack + frame.br] = t0
 															invoke advise.sb_begin
 															mem64[stack + frame.sbp] = r0
@@ -1604,9 +1604,9 @@ check_loop_backedge:
 															addr_stack @a1, frame.fd
 															addr.near @t0, d_r_lbe
 															mem64[a1 + advise.FD_RULE] = t0
-															t0 = mem64[st + kyogre.SN_FILE]
+															t0 = mem64[st + sapphire.SN_FILE]
 															mem64[a1 + advise.FD_FILE] = t0
-															t0 = mem64[st + kyogre.SN_LINE]
+															t0 = mem64[st + sapphire.SN_LINE]
 															mem64[a1 + advise.FD_LINE] = t0
 															mem64[a1 + advise.FD_MSG] = r0
 															addr.near @t0, d_s_lb_act
@@ -1652,8 +1652,8 @@ check_accumulator_chain:
 		let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, k @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt_b: u64, op_b: u64, fst_b: u64, clob_m: u64, head: u64, ins: u64, mnem: u64, reg: u64, ok: u64, fs: u64, rcnt: u64, max_r: u64, sbp: u64, fd: u8[64]), align 16
 			ctx = a0
-			t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-			t0 &= kyogre.ADVF_INTENT
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_INTENT
 			if t0 ~= 0 then
 				addr.near @a0, d_r_acc
 				invoke advise.is_rule_hidden
@@ -1667,14 +1667,14 @@ check_accumulator_chain:
 					t0 += 256
 					mem64[stack + frame.fst_b] = t0
 
-					stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+					stmt_len = mem64[state + sapphire.ST_STMT_LEN]
 					cfg = mem64[ctx + advise.AC_CFG]
 					idx = 0
 					while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
-						t0 = mem64[r0 + kyogre.SN_KIND]
-						if t0 == kyogre.STMT_INSN then
+						t0 = mem64[r0 + sapphire.SN_KIND]
+						if t0 == sapphire.STMT_INSN then
 							t0 = idx
 							t1 = advise.CF_SIZE
 							t0 *= t1
@@ -1726,15 +1726,15 @@ check_accumulator_chain:
 									while k <s idx do
 										a0 = k
 										invoke core.stmt_ptr
-										t0 = mem64[r0 + kyogre.SN_KIND]
-										if t0 == kyogre.STMT_INSN then
-											t0 = mem64[r0 + kyogre.SN_ARG1]
+										t0 = mem64[r0 + sapphire.SN_KIND]
+										if t0 == sapphire.STMT_INSN then
+											t0 = mem64[r0 + sapphire.SN_ARG1]
 											if t0 ~= 0 then
 												mem64[stack + frame.ins] = t0
 												t1 = 0
 												mem64[stack + frame.ok] = t1
-												t1 = mem64[state + kyogre.ST_ARCH]
-												if t1 == kyogre.ARCH_X86 then
+												t1 = mem64[state + sapphire.ST_ARCH]
+												if t1 == sapphire.ARCH_X86 then
 													a0 = mem64[t0 + x86_enc.XI_MNEM]
 													mem64[stack + frame.mnem] = a0
 													addr.near @a1, advise.m_add
@@ -1887,7 +1887,7 @@ check_accumulator_chain:
 													t1 = mem64[stack + frame.clob_m]
 													t1 |= t0
 													mem64[stack + frame.clob_m] = t1
-													t0 = mem64[state + kyogre.ST_ARCH]
+													t0 = mem64[state + sapphire.ST_ARCH]
 													if t0 == 0 then
 														t0 = mem64[stack + frame.ins]
 														t1 = mem64[t0 + x86_enc.XI_NOPS]
@@ -1984,8 +1984,8 @@ check_accumulator_chain:
 									end
 
 									// Scan registers for primary accumulator chain
-									t0 = mem64[state + kyogre.ST_ARCH]
-									if t0 == kyogre.ARCH_X86 then
+									t0 = mem64[state + sapphire.ST_ARCH]
+									if t0 == sapphire.ARCH_X86 then
 										t0 = 16
 									else
 										t0 = 31
@@ -2006,8 +2006,8 @@ check_accumulator_chain:
 												a0 = mem64[t1 + k * 8]
 												invoke core.stmt_ptr
 												mem64[stack + frame.fs] = r0
-												a1 = mem64[r0 + kyogre.SN_LINE]
-												a0 = mem64[r0 + kyogre.SN_FILE]
+												a1 = mem64[r0 + sapphire.SN_LINE]
+												a0 = mem64[r0 + sapphire.SN_FILE]
 												addr.near @a2, d_r_acc
 												invoke advise.is_suppressed_at
 												if r0 == 0 then
@@ -2015,8 +2015,8 @@ check_accumulator_chain:
 													mem64[stack + frame.sbp] = r0
 													addr.near @a0, d_s_ac_m1
 													invoke advise.sb_cstr
-													t0 = mem64[state + kyogre.ST_ARCH]
-													if t0 == kyogre.ARCH_X86 then
+													t0 = mem64[state + sapphire.ST_ARCH]
+													if t0 == sapphire.ARCH_X86 then
 														a0 = k
 														invoke advise.x64_reg64_name
 														a0 := r0
@@ -2044,9 +2044,9 @@ check_accumulator_chain:
 													addr.near @t0, d_r_acc
 													mem64[a1 + advise.FD_RULE] = t0
 													t1 = mem64[stack + frame.fs]
-													t0 = mem64[t1 + kyogre.SN_FILE]
+													t0 = mem64[t1 + sapphire.SN_FILE]
 													mem64[a1 + advise.FD_FILE] = t0
-													t0 = mem64[t1 + kyogre.SN_LINE]
+													t0 = mem64[t1 + sapphire.SN_LINE]
 													mem64[a1 + advise.FD_LINE] = t0
 													mem64[a1 + advise.FD_MSG] = r0
 													addr.near @t0, d_s_ac_act
@@ -2096,20 +2096,20 @@ check_vectorization:
 		let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, k @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(head: u64, has_mem: u64, has_pb: u64, has_cd: u64, mbases: u64, sk: u64, ins: u64, rnum: u64, immv: u64, fd: u8[64]), align 16
 			ctx = a0
-			t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-			t0 &= kyogre.ADVF_INTENT
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_INTENT
 			if t0 ~= 0 then
 				addr.near @a0, d_r_vec
 				invoke advise.is_rule_hidden
 				if r0 == 0 then
-					stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+					stmt_len = mem64[state + sapphire.ST_STMT_LEN]
 					cfg = mem64[ctx + advise.AC_CFG]
 					idx = 0
 					while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
-						t0 = mem64[r0 + kyogre.SN_KIND]
-						if t0 == kyogre.STMT_INSN then
+						t0 = mem64[r0 + sapphire.SN_KIND]
+						if t0 == sapphire.STMT_INSN then
 							t0 = idx
 							t1 = advise.CF_SIZE
 							t0 *= t1
@@ -2138,11 +2138,11 @@ check_vectorization:
 											while k <s idx do
 												a0 = k
 												invoke core.stmt_ptr
-												t0 = mem64[r0 + kyogre.SN_KIND]
-												if t0 == kyogre.STMT_INSN then
-													t0 = mem64[r0 + kyogre.SN_ARG1]
+												t0 = mem64[r0 + sapphire.SN_KIND]
+												if t0 == sapphire.STMT_INSN then
+													t0 = mem64[r0 + sapphire.SN_ARG1]
 													if t0 ~= 0 then
-														t1 = mem64[state + kyogre.ST_ARCH]
+														t1 = mem64[state + sapphire.ST_ARCH]
 														if t1 == 0 then
 															a0 = mem64[t0 + x86_enc.XI_NOPS]
 															a1 = t0
@@ -2209,13 +2209,13 @@ check_vectorization:
 													a0 = k
 													invoke core.stmt_ptr
 													mem64[stack + frame.sk] = r0
-													t0 = mem64[r0 + kyogre.SN_KIND]
-													if t0 == kyogre.STMT_INSN then
-														t0 = mem64[r0 + kyogre.SN_ARG1]
+													t0 = mem64[r0 + sapphire.SN_KIND]
+													if t0 == sapphire.STMT_INSN then
+														t0 = mem64[r0 + sapphire.SN_ARG1]
 														if t0 ~= 0 then
 															mem64[stack + frame.ins] = t0
-															t1 = mem64[state + kyogre.ST_ARCH]
-															if t1 == kyogre.ARCH_X86 then
+															t1 = mem64[state + sapphire.ST_ARCH]
+															if t1 == sapphire.ARCH_X86 then
 																a0 = mem64[t0 + x86_enc.XI_MNEM]
 																addr.near @a1, advise.d_xm_dec
 																invoke sys.streq
@@ -2378,8 +2378,8 @@ check_vectorization:
 															a0 := r0
 															invoke core.stmt_ptr
 															mem64[stack + frame.sk] = r0
-															a1 = mem64[r0 + kyogre.SN_LINE]
-															a0 = mem64[r0 + kyogre.SN_FILE]
+															a1 = mem64[r0 + sapphire.SN_LINE]
+															a0 = mem64[r0 + sapphire.SN_FILE]
 															addr.near @a2, d_r_vec
 															invoke advise.is_suppressed_at
 															if r0 == 0 then
@@ -2387,9 +2387,9 @@ check_vectorization:
 																addr.near @t0, d_r_vec
 																mem64[a1 + advise.FD_RULE] = t0
 																t1 = mem64[stack + frame.sk]
-																t0 = mem64[t1 + kyogre.SN_FILE]
+																t0 = mem64[t1 + sapphire.SN_FILE]
 																mem64[a1 + advise.FD_FILE] = t0
-																t0 = mem64[t1 + kyogre.SN_LINE]
+																t0 = mem64[t1 + sapphire.SN_LINE]
 																mem64[a1 + advise.FD_LINE] = t0
 																addr.near @t0, d_s_vc_msg
 																mem64[a1 + advise.FD_MSG] = t0

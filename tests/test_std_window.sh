@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_window.XXXXXX)"
@@ -762,7 +762,7 @@ _start:
 align 8
 empty_envp:      qword 0
 str_test_title:  byte "Win64Test", 0
-str_test_app_id: byte "org.kyogre.WindowTest", 0
+str_test_app_id: byte "org.sapphire.WindowTest", 0
 
 align 0x1000
 text_end:

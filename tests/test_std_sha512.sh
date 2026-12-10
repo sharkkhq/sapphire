@@ -2,7 +2,7 @@
 # tests/test_std_sha512.sh — Dual-Arch (aapcs64 + sysv_x64) FIPS 180-4 SHA-512, RFC 4231 HMAC-SHA512 & RFC 5869 HKDF-SHA512 Suite
 set -euo pipefail
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 if [ -z "${QEMU_X64+x}" ]; then
     if [ "$(uname -m)" = "x86_64" ]; then
         QEMU_X64=""
@@ -10,7 +10,7 @@ if [ -z "${QEMU_X64+x}" ]; then
         QEMU_X64="$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)"
     fi
 fi
-TMP=$(mktemp -d /tmp/opencode/kyogre_sha512_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_sha512_XXXXXX)
+TMP=$(mktemp -d /tmp/opencode/sapphire_sha512_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_sha512_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -20,7 +20,7 @@ import "std/crypto/sha512.asm" as s512
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -47,7 +47,7 @@ emit s512.rodata
 emit s512.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
     echo "FAIL: contract violation or unproven routine detected"
@@ -840,12 +840,12 @@ file_end:
 mem_end:
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/test_sha512_rt.asm" -o "$TMP/test_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/test_sha512_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
 "$TMP/test_a64"
 echo "PASS: aapcs64 W^X ELF64 runtime (SHA-512 + SHA-384 FIPS 180-4 + streaming + boundaries + canary + RFC 4231 HMAC + RFC 5869 HKDF)"
 
-"$KYOGRE" build --target sysv_x64 "$TMP/test_sha512_rt.asm" -o "$TMP/test_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/test_sha512_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
 if [ -n "$QEMU_X64" ]; then
     "$QEMU_X64" "$TMP/test_x64"

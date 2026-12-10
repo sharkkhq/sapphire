@@ -8,8 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="${KYOGRE:-./kyogre}"
-SEED="${SEED:-./bootstrap/kyogre}"
+KY="${SAPPHIRE:-./sapphire}"
+SEED="${SEED:-./bootstrap/sapphire}"
 
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
@@ -21,7 +21,7 @@ python3 "$ROOT/tests/difftest/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" >/
 #    (all 28 routines + x86_x87 + x86_enc are now contracted directly in src/)
 cat > "$TMP/wp17_contracts.asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28
-import "tests/difftest/fixtures/wp18b_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp16_elf_consts.asm" as elf64_obj
 include once "src/sys.asm" as sys
 include once "tests/difftest/fixtures/wp18b_lexer_stub.asm" as lexer
@@ -238,7 +238,7 @@ build_harness() {
 pin state @ sysv_x64:r15, aapcs64:x28
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "tests/difftest/fixtures/wp18b_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp16_elf_consts.asm" as elf64_obj
 
 org 0x400000
@@ -311,27 +311,27 @@ _start:
             a1 = state
             movi @a0, 69632
             a1 += a0
-            mem64[state + kyogre.ST_TMP_BUF] = a1
+            mem64[state + sapphire.ST_TMP_BUF] = a1
             a1 = state
             movi @a0, 131072
             a1 += a0
-            mem64[state + kyogre.ST_OUT_BUF] = a1
+            mem64[state + sapphire.ST_OUT_BUF] = a1
             a0 = 0
-            mem64[state + kyogre.ST_OUT_LEN] = a0
+            mem64[state + sapphire.ST_OUT_LEN] = a0
             movi @a0, 393216
-            mem64[state + kyogre.ST_OUT_CAP] = a0
+            mem64[state + sapphire.ST_OUT_CAP] = a0
             a1 = state
             movi @a0, 524288
             a1 += a0
-            mem64[state + kyogre.ST_ARENA_CUR] = a1
+            mem64[state + sapphire.ST_ARENA_CUR] = a1
             a1 = state
             movi @a0, 0x800000
             a1 += a0
-            mem64[state + kyogre.ST_ARENA_END] = a1
+            mem64[state + sapphire.ST_ARENA_END] = a1
             movi @a0, 0x401000
-            mem64[state + kyogre.ST_ORG] = a0
+            mem64[state + sapphire.ST_ORG] = a0
             a0 = 0
-            mem64[state + kyogre.ST_ERR_COUNT] = a0
+            mem64[state + sapphire.ST_ERR_COUNT] = a0
 
             // Read stdin
             inlen = 0
@@ -376,7 +376,7 @@ _start:
             invoke sys.alloc
             stmt = r0
             a0 = 64
-            mem64[stmt + kyogre.SN_BITS] = a0
+            mem64[stmt + sapphire.SN_BITS] = a0
             a0 = 0
             mem64[stack + frame.pos] = a0
             mem64[stack + frame.off] = a0
@@ -389,11 +389,11 @@ _start:
                 a0 = toks
                 a1 = t0
                 invoke lexer.tok_ptr
-                t1 = mem64[r0 + kyogre.TK_KIND]
-                if t1 == kyogre.TOK_EOF then
+                t1 = mem64[r0 + sapphire.TK_KIND]
+                if t1 == sapphire.TOK_EOF then
                     break
                 end
-                if t1 == kyogre.TOK_NEWLINE then
+                if t1 == sapphire.TOK_NEWLINE then
                     t0 = mem64[stack + frame.pos]
                     t0 += 1
                     mem64[stack + frame.pos] = t0
@@ -407,9 +407,9 @@ _start:
                         a0 = 1
                         invoke sys.exit
                     end
-                    mem64[stmt + kyogre.SN_ARG1] = r0
+                    mem64[stmt + sapphire.SN_ARG1] = r0
                     t0 = mem64[stack + frame.off]
-                    mem64[stmt + kyogre.SN_OFFSET] = t0
+                    mem64[stmt + sapphire.SN_OFFSET] = t0
                     a0 = stmt
                     a1 = 1
                     invoke x86_enc.encode_stmt
@@ -424,13 +424,13 @@ _start:
             until ntoks == 0
 
             // Copy encoded bytes to arena, then disassemble them into out_buf after encoded bytes
-            t0 = mem64[state + kyogre.ST_OUT_LEN]
+            t0 = mem64[state + sapphire.ST_OUT_LEN]
             mem64[stack + frame.enc_len] = t0
             a0 = t0
             invoke sys.alloc
             mem64[stack + frame.enc_buf] = r0
             t0 = mem64[stack + frame.enc_len]
-            t1 = mem64[state + kyogre.ST_OUT_BUF]
+            t1 = mem64[state + sapphire.ST_OUT_BUF]
             a2 = 0
             while a2 <s t0 do
                 a3 = mem8[t1 + a2]
@@ -442,17 +442,17 @@ _start:
             addr.near @a0, _sep
             invoke sys.out_cstr
             a0 = 64
-            mem64[state + kyogre.ST_DIS_BITS] = a0
+            mem64[state + sapphire.ST_DIS_BITS] = a0
             a0 = 0
-            mem64[state + kyogre.ST_DIS_SRC] = a0
+            mem64[state + sapphire.ST_DIS_SRC] = a0
             a0 = mem64[stack + frame.enc_buf]
             a1 = mem64[stack + frame.enc_len]
             invoke x86_dis.disasm_buffer
 
             // Write out_buf to stdout
             a0 = 1
-            a1 = mem64[state + kyogre.ST_OUT_BUF]
-            a2 = mem64[state + kyogre.ST_OUT_LEN]
+            a1 = mem64[state + sapphire.ST_OUT_BUF]
+            a2 = mem64[state + sapphire.ST_OUT_LEN]
             invoke sys.write_fd
             a0 = 0
             invoke sys.exit

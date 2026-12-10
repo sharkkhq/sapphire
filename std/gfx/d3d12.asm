@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 0: Direct3D 12 Constants, Structs & COM Vtables
+// Sapphire Standard Library — Layer 0: Direct3D 12 Constants, Structs & COM Vtables
 // Emits 0 bytes on import. Zero dependencies.
 // Verified byte-for-byte against Windows 11 SDK 10.0.26100.0 (AArch64 / x86-64).
 

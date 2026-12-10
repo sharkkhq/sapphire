@@ -3,7 +3,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 SCRATCH="$ROOT/build/defogger/gpucap_test_$$"
 
@@ -13,22 +13,22 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-if [ ! -x "$KYOGRE" ]; then
-    echo "ERROR: kyogre not found at $KYOGRE" >&2
+if [ ! -x "$SAPPHIRE" ]; then
+    echo "ERROR: sapphire not found at $SAPPHIRE" >&2
     exit 1
 fi
 
 echo "==> 1. Build AMD & Adreno KHD tables & standalone defogger-gpu driver"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/adreno_a7xx.asm" -o "$SCRATCH/adreno_a7xx.khd"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/capture/gpu_driver.asm" -o "$SCRATCH/defogger-gpu"
 chmod +x "$SCRATCH/defogger-gpu"
 
 if [ ! -x "$DEFOGGER" ]; then
-    nice -n 10 "$KYOGRE" build --target sysv_x64 \
+    nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
         "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
     chmod +x "$SCRATCH/defogger"
     DEFOGGER="$SCRATCH/defogger"
@@ -104,8 +104,8 @@ kdb_assert_grep_file "$SCRATCH/drv.out" "submits=2 bos=3 vas=3 ctxs=1"
 kdb_assert_grep_file "$SCRATCH/drv.out" "ib_followed=1"
 echo "    OK: offline amdgpu transcript replay, KHD PM4 decode, nested IB, BO unavailable & determinism passed"
 
-echo "==> 2b. Offline MSM (Adreno) & WSL2 DXG raw-ioctl replay (Kyogre Adreno PM4 emitter + edge cases)"
-nice -n 10 "$KYOGRE" build --target aarch64 \
+echo "==> 2b. Offline MSM (Adreno) & WSL2 DXG raw-ioctl replay (Sapphire Adreno PM4 emitter + edge cases)"
+nice -n 10 "$SAPPHIRE" build --target aarch64 \
     "$ROOT/tests/defogger/fixtures/gpucap/emit_adreno_ib.asm" -o "$SCRATCH/emit_adreno_ib"
 chmod +x "$SCRATCH/emit_adreno_ib"
 timeout 10s qemu-aarch64 "$SCRATCH/emit_adreno_ib" > "$SCRATCH/adreno_ibs.bin"
@@ -284,8 +284,8 @@ if [ -n "$BUSY_GPU" ]; then
     exit 0
 fi
 
-# Build smallest suitable Kyogre GPU compute-ring program with branch ./kyogre
-nice -n 10 "$KYOGRE" build --target x86 \
+# Build smallest suitable Sapphire GPU compute-ring program with branch ./sapphire
+nice -n 10 "$SAPPHIRE" build --target x86 \
     "$ROOT/examples/gpu/amd_phase1.asm" -o "$SCRATCH/amd_phase1"
 chmod +x "$SCRATCH/amd_phase1"
 

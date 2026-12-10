@@ -1,6 +1,6 @@
-// tests/defogger/fixtures/gpubreak/kfd_gpubreak_fixture.asm — Pure-Kyogre GFX10.3 Breakpoint/Step/Watch/MemViol Fixture
+// tests/defogger/fixtures/gpubreak/kfd_gpubreak_fixture.asm — Pure-Sapphire GFX10.3 Breakpoint/Step/Watch/MemViol Fixture
 // Targets KFD node 2 (gfx1036 / Raphael 610M, gpu_id=6471, renderD129) ONLY (never gfx1032).
-// Installs Defogger's pure-Kyogre GFX10.3 second-level trap handler via AMDKFD_IOC_SET_TRAP_HANDLER.
+// Installs Defogger's pure-Sapphire GFX10.3 second-level trap handler via AMDKFD_IOC_SET_TRAP_HANDLER.
 // Acquires VM on ALL KFD GPU nodes (node 2 + node 1, with close(dup(drm_fd)) sync before each ACQUIRE_VM).
 //
 // Usage:

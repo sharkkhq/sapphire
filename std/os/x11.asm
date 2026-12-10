@@ -6,7 +6,7 @@
 // 32-bit TrueColor ARGB visual discovery + CreateColormap, CreateWindow, CreateGC, WM_NAME/WM_CLASS/WM_DELETE_WINDOW,
 // EWMH/Motif/KDE desktop ops (CSD, blur, move/resize/minimize/maximize/fullscreen), GetKeyboardMapping,
 // tiled PutImage ZPixmap (XRGB32/ARGB32/RGBA32 at any width), and ordered 64-entry InputEvent FIFO.
-// All routines are contract-verified by kyogre check/advise --contracts on both sysv_x64 and aapcs64.
+// All routines are contract-verified by sapphire check/advise --contracts on both sysv_x64 and aapcs64.
 
 module_version 1, 0, 0
 
@@ -38,7 +38,7 @@ struct X11Window
 	height:                  u32            // +44
 	seq:                     u32            // +48  request sequence counter
 	rx_len:                  u32            // +52  buffered unread event bytes (0..31)
-	app_id_ptr:              u64            // +56  optional cstr WM_CLASS (set via set_app_id before open; default "kyogre")
+	app_id_ptr:              u64            // +56  optional cstr WM_CLASS (set via set_app_id before open; default "sapphire")
 	rx_ev:                   u8[32]         // +64..95 partial 32B event accumulator
 	cfg_flags:               u32            // +96  wl.WIN_CFG_* flags (preserved across open)
 	win_state:               u32            // +100 live wl.WIN_STATE_* bitmask
@@ -3143,7 +3143,7 @@ _x11_s_env_xauth: byte "XAUTHORITY=", 0
 _x11_s_env_home:  byte "HOME=", 0
 _x11_s_dot_xauth: byte "/.Xauthority", 0
 x11_s_mit:        byte "MIT-MAGIC-COOKIE-1", 0
-_x11_s_wm_class:  byte "kyogre", 0
+_x11_s_wm_class:  byte "sapphire", 0
 _x11_s_wm_proto:  byte "WM_PROTOCOLS", 0
 _x11_s_wm_del:    byte "WM_DELETE_WINDOW", 0
 _x11_s_net_wtype: byte "_NET_WM_WINDOW_TYPE", 0

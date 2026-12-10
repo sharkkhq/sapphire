@@ -1,5 +1,5 @@
 // tools/defogger/replay/gpu_driver.asm — Standalone freestanding x86-64 `defogger-gpurep` CLI driver
-// Built with: ./kyogre build --target sysv_x64 tools/defogger/replay/gpu_driver.asm -o defogger-gpurep
+// Built with: ./sapphire build --target sysv_x64 tools/defogger/replay/gpu_driver.asm -o defogger-gpurep
 // Supports: plan, replay, goto submit, diff-replay, diff-cap.
 
 bits 64
@@ -33,8 +33,8 @@ import "defogger/diff/gpu_diff.asm" as gdiff
 import "defogger/diff/gpu_bufdiff.asm" as gbd
 import "defogger/replay/gpu/schema.asm" as rsch
 import "defogger/replay/gpu/plan.asm" as gplan
-import "defogger/replay/gpu/extract.asm" as gext
-import "defogger/replay/gpu/exec.asm" as gexec
+import "defogger/replay/gpu/extract.asm" as __PROT___PROT_EXET_U____
+import "defogger/replay/gpu/exec.asm" as __PROT___PROT_EXEEC_U____
 import "defogger/replay/gpu/commands.asm" as grcmd
 
 ehdr:
@@ -114,8 +114,8 @@ emit aln.text
 emit gdiff.text
 emit gbd.text
 emit gplan.text
-emit gext.text
-emit gexec.text
+emit __PROT___PROT_EXET_U____.text
+emit __PROT___PROT_EXEEC_U____.text
 emit grcmd.text
 
 align 8
@@ -123,7 +123,7 @@ emit crc.rodata
 emit codecs.rodata
 emit lio.rodata
 emit gdiff.rodata
-emit gexec.rodata
+emit __PROT___PROT_EXEEC_U____.rodata
 emit grcmd.rodata
 text_end:
 

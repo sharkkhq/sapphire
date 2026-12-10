@@ -1,6 +1,6 @@
 // std/gpu/adreno/pm4.asm — Layer 1: Freestanding Adreno A5xx/A6xx/A7xx PM4 Command-Stream Emitter (AArch64)
 // Dependencies: Layer 0 only (std/gpu/adreno/pm4_regs.asm). Zero OS/kernel dependencies.
-// Emits 0 bytes on import. All routines contract-verified by kyogre advise --contracts.
+// Emits 0 bytes on import. All routines contract-verified by sapphire advise --contracts.
 //
 // Packet header formats verified against Mesa src/freedreno/common/freedreno_pm4.h:
 //   PKT4: 0x40000000 | (cnt & 0x7f) | (odd_parity(cnt) << 7)

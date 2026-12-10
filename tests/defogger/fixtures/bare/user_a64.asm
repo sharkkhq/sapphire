@@ -1,5 +1,5 @@
 // tests/defogger/fixtures/bare/user_a64.asm — Tiny AArch64 Linux ELF for qemu-aarch64 -g RSP tests
-// Assembled with: ./kyogre build --target aarch64 --map user_a64.map tests/defogger/fixtures/bare/user_a64.asm -o user_a64
+// Assembled with: ./sapphire build --target aarch64 --map user_a64.map tests/defogger/fixtures/bare/user_a64.asm -o user_a64
 
 org 0x400000
 

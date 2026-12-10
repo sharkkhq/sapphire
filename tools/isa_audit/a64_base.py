@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Data-driven AArch64 base (general-purpose, non-FP/SIMD) ISA audit for Kyogre.
+Data-driven AArch64 base (general-purpose, non-FP/SIMD) ISA audit for Sapphire.
 
 Tests instruction FORMS (mnemonics x operand forms x widths x addressing modes)
 against dual oracles (llvm-mc and aarch64-linux-gnu-as / objdump):
@@ -57,7 +57,7 @@ class ValidCase:
     family: str
     mnemonic: str
     form: str
-    asm: str                # Assembly line for Kyogre & oracles
+    asm: str                # Assembly line for Sapphire & oracles
     oracle_asm: str = ""    # Optional override if oracle syntax differs
     need_label: bool = False  # True if instruction references target label `.L_tgt`
     note: str = ""
@@ -907,8 +907,8 @@ def assemble_gas(lines: List[str], add_label: bool = False) -> Tuple[Optional[by
         return data, ""
 
 
-def assemble_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = False) -> Tuple[Optional[bytes], str]:
-    """Assemble lines with Kyogre and return raw bytes."""
+def assemble_sapphire(sapphire_bin: str, lines: List[str], add_label: bool = False) -> Tuple[Optional[bytes], str]:
+    """Assemble lines with Sapphire and return raw bytes."""
     src = "bits 64\n_audit_start:\n" + "\n".join(lines) + "\n"
     if add_label:
         src += ".L_tgt:\n    nop\n"
@@ -918,7 +918,7 @@ def assemble_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = False) 
         with open(sfile, "w") as f:
             f.write(src)
         r = subprocess.run(
-            [kyogre_bin, "build", "--target", "aarch64", sfile, "-o", raw],
+            [sapphire_bin, "build", "--target", "aarch64", sfile, "-o", raw],
             capture_output=True, text=True
         )
         if r.returncode != 0:
@@ -929,14 +929,14 @@ def assemble_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = False) 
         return data, ""
 
 
-def disasm_kyogre(kyogre_bin: str, data: bytes) -> Tuple[Optional[List[str]], str]:
-    """Disassemble raw bytes with Kyogre --source and return instruction lines."""
+def disasm_sapphire(sapphire_bin: str, data: bytes) -> Tuple[Optional[List[str]], str]:
+    """Disassemble raw bytes with Sapphire --source and return instruction lines."""
     with tempfile.TemporaryDirectory(dir="/tmp/opencode") as d:
         raw = os.path.join(d, "t.bin")
         with open(raw, "wb") as f:
             f.write(data)
         r = subprocess.run(
-            [kyogre_bin, "disasm", "--target", "aarch64", "--format", "asm", raw],
+            [sapphire_bin, "disasm", "--target", "aarch64", "--format", "asm", raw],
             capture_output=True, text=True
         )
         if r.returncode != 0:
@@ -1014,7 +1014,7 @@ def normalize_dis(s: str) -> str:
 # Batched assembly with bisection
 # ---------------------------------------------------------------------------
 
-def batch_assemble_kyogre(kyogre_bin: str, cases: List[ValidCase]) -> Dict[int, Tuple[Optional[bytes], str]]:
+def batch_assemble_sapphire(sapphire_bin: str, cases: List[ValidCase]) -> Dict[int, Tuple[Optional[bytes], str]]:
     """
     Assemble a list of ValidCases in batches. If a batch fails, bisect to isolate
     the failing individual cases while keeping passing ones fast.
@@ -1025,12 +1025,12 @@ def batch_assemble_kyogre(kyogre_bin: str, cases: List[ValidCase]) -> Dict[int, 
     # Split cases that need .L_tgt vs those that don't (PC-relative offsets depend on position!)
     # Cases with need_label must be assembled individually or with relative offset accounted for.
     # Actually, even better: if we assemble label-using cases in a batch with .L_tgt at the end,
-    # both oracle and Kyogre have the EXACT SAME layout, so their bytes MUST match 1-to-1!
+    # both oracle and Sapphire have the EXACT SAME layout, so their bytes MUST match 1-to-1!
     def run_chunk(indices: List[int], need_label: bool):
         if not indices:
             return
         lines = [cases[i].asm for i in indices]
-        data, err = assemble_kyogre(kyogre_bin, lines, add_label=need_label)
+        data, err = assemble_sapphire(sapphire_bin, lines, add_label=need_label)
         if data is not None and len(data) == 4 * len(indices):
             for k, idx in enumerate(indices):
                 results[idx] = (data[4*k:4*k+4], "")
@@ -1079,11 +1079,11 @@ def batch_assemble_oracle(cases: List[ValidCase], fn) -> Dict[int, Tuple[Optiona
 # Phase runners
 # ---------------------------------------------------------------------------
 
-def run_valid_phase(kyogre_bin: str, cases: List[ValidCase], verbose: bool = False):
+def run_valid_phase(sapphire_bin: str, cases: List[ValidCase], verbose: bool = False):
     print(f"=== Phase 1: Valid forms ({len(cases)} forms) ===")
     llvm_res = batch_assemble_oracle(cases, assemble_llvm_mc)
     gas_res = batch_assemble_oracle(cases, assemble_gas)
-    ky_res = batch_assemble_kyogre(kyogre_bin, cases)
+    ky_res = batch_assemble_sapphire(sapphire_bin, cases)
 
     oracle_disagree = []
     enc_fail = []
@@ -1118,7 +1118,7 @@ def run_valid_phase(kyogre_bin: str, cases: List[ValidCase], verbose: bool = Fal
             dis_bytes.extend(ref)
 
     # Disassembly parity + round-trip on non-label oracle bytes
-    ky_dis_lines, dis_err = disasm_kyogre(kyogre_bin, bytes(dis_bytes))
+    ky_dis_lines, dis_err = disasm_sapphire(sapphire_bin, bytes(dis_bytes))
     llvm_dis_lines = disasm_llvm_mc(bytes(dis_bytes))
 
     dis_unknown = []
@@ -1127,14 +1127,14 @@ def run_valid_phase(kyogre_bin: str, cases: List[ValidCase], verbose: bool = Fal
     dis_rt_pass = 0
 
     if ky_dis_lines is None or len(ky_dis_lines) != len(dis_indices):
-        print(f"  ERROR: kyogre disasm line count mismatch: got {len(ky_dis_lines) if ky_dis_lines else 'None'} expected {len(dis_indices)}: {dis_err}")
+        print(f"  ERROR: sapphire disasm line count mismatch: got {len(ky_dis_lines) if ky_dis_lines else 'None'} expected {len(dis_indices)}: {dis_err}")
     else:
-        # Round-trip re-assemble kyogre disasm output in batches!
+        # Round-trip re-assemble sapphire disasm output in batches!
         rt_cases = [
             ValidCase(cases[idx].family, cases[idx].mnemonic, cases[idx].form, ky_dis_lines[k])
             for k, idx in enumerate(dis_indices)
         ]
-        rt_res = batch_assemble_kyogre(kyogre_bin, rt_cases)
+        rt_res = batch_assemble_sapphire(sapphire_bin, rt_cases)
         for k, idx in enumerate(dis_indices):
             c = cases[idx]
             ref = llvm_res[idx][0] or gas_res[idx][0]
@@ -1160,31 +1160,31 @@ def run_valid_phase(kyogre_bin: str, cases: List[ValidCase], verbose: bool = Fal
         for c, msg in oracle_disagree[:20]:
             print(f"    [{c.family}] {c.asm} :: {msg}")
     if enc_fail:
-        print(f"  --- Kyogre assemble failures ({len(enc_fail)}) ---")
+        print(f"  --- Sapphire assemble failures ({len(enc_fail)}) ---")
         for c, err in enc_fail[:40]:
             print(f"    [{c.family}] {c.asm:42s} -> {err.splitlines()[0] if err else 'fail'}")
         if len(enc_fail) > 40:
             print(f"    ... and {len(enc_fail) - 40} more")
     if enc_mismatch:
-        print(f"  --- Kyogre encoding mismatches ({len(enc_mismatch)}) ---")
+        print(f"  --- Sapphire encoding mismatches ({len(enc_mismatch)}) ---")
         for c, got, exp in enc_mismatch[:40]:
             print(f"    [{c.family}] {c.asm:42s} got={got} exp={exp}")
         if len(enc_mismatch) > 40:
             print(f"    ... and {len(enc_mismatch) - 40} more")
     if dis_unknown:
-        print(f"  --- Kyogre decode unknown/dword ({len(dis_unknown)}) ---")
+        print(f"  --- Sapphire decode unknown/dword ({len(dis_unknown)}) ---")
         for c, hexw, kd, ld in dis_unknown[:40]:
             print(f"    [{c.family}] {c.asm:42s} ({hexw}) ky='{kd}' llvm='{ld}'")
         if len(dis_unknown) > 40:
             print(f"    ... and {len(dis_unknown) - 40} more")
     if dis_rt_fail:
-        print(f"  --- Kyogre decode round-trip failures ({len(dis_rt_fail)}) ---")
+        print(f"  --- Sapphire decode round-trip failures ({len(dis_rt_fail)}) ---")
         for c, hexw, kd, rtb, ld in dis_rt_fail[:40]:
             print(f"    [{c.family}] {c.asm:42s} ({hexw}) ky='{kd}' rt={rtb} llvm='{ld}'")
         if len(dis_rt_fail) > 40:
             print(f"    ... and {len(dis_rt_fail) - 40} more")
     if dis_sem_diff:
-        print(f"  --- Kyogre vs Oracle disasm text differences ({len(dis_sem_diff)}) ---")
+        print(f"  --- Sapphire vs Oracle disasm text differences ({len(dis_sem_diff)}) ---")
         # Show up to 5 per family so all families are visible
         seen_fam: Dict[str, int] = {}
         for c, kd, ld in dis_sem_diff:
@@ -1207,7 +1207,7 @@ def run_valid_phase(kyogre_bin: str, cases: List[ValidCase], verbose: bool = Fal
     }
 
 
-def run_bitmask_phase(kyogre_bin: str, full: bool = False):
+def run_bitmask_phase(sapphire_bin: str, full: bool = False):
     all64 = gen_all_bitmasks(64)
     all32 = gen_all_bitmasks(32)
     if full:
@@ -1224,14 +1224,14 @@ def run_bitmask_phase(kyogre_bin: str, full: bool = False):
     if oracle_bytes is None:
         print(f"  ERROR: llvm-mc failed on bitmask batch: {oerr}")
         return 1
-    ky_bytes, kerr = assemble_kyogre(kyogre_bin, lines)
+    ky_bytes, kerr = assemble_sapphire(sapphire_bin, lines)
     fails = 0
     if ky_bytes is not None and ky_bytes == oracle_bytes:
         print(f"  PASS: all {len(lines)} encodable bitmask immediates match llvm-mc byte-for-byte!")
     else:
         # Bisect to find failing ones
         cases = [ValidCase("bitmask", "and", "imm", ln) for ln in lines]
-        ky_res = batch_assemble_kyogre(kyogre_bin, cases)
+        ky_res = batch_assemble_sapphire(sapphire_bin, cases)
         for i, ln in enumerate(lines):
             ref = oracle_bytes[4*i:4*i+4]
             kb, ke = ky_res[i]
@@ -1259,9 +1259,9 @@ def run_bitmask_phase(kyogre_bin: str, full: bool = False):
     bad_lines = [f"and x0, x1, #{hex(v)}" for v in bad64] + [f"and w0, w1, #{hex(v)}" for v in bad32]
     bad_accepted = 0
     # Must test individually (or small groups) to confirm each is rejected!
-    # Actually we can test each individually in parallel? No, 48 calls to kyogre is ~1.5s.
+    # Actually we can test each individually in parallel? No, 48 calls to sapphire is ~1.5s.
     for ln in bad_lines:
-        kb, _ = assemble_kyogre(kyogre_bin, [ln])
+        kb, _ = assemble_sapphire(sapphire_bin, [ln])
         if kb is not None:
             bad_accepted += 1
             if bad_accepted <= 15:
@@ -1270,7 +1270,7 @@ def run_bitmask_phase(kyogre_bin: str, full: bool = False):
     return fails + bad_accepted
 
 
-def run_invalid_phase(kyogre_bin: str, cases: List[InvalidCase]):
+def run_invalid_phase(sapphire_bin: str, cases: List[InvalidCase]):
     print(f"=== Phase 3: Invalid combination rejections ({len(cases)} cases) ===")
     rejected = 0
     wrongly_accepted = []
@@ -1280,7 +1280,7 @@ def run_invalid_phase(kyogre_bin: str, cases: List[InvalidCase]):
             lb, _ = assemble_llvm_mc([c.asm])
             if lb is not None:
                 oracle_accepted.append((c, lb.hex()))
-        kb, _ = assemble_kyogre(kyogre_bin, [c.asm])
+        kb, _ = assemble_sapphire(sapphire_bin, [c.asm])
         if kb is None:
             rejected += 1
         else:
@@ -1292,9 +1292,9 @@ def run_invalid_phase(kyogre_bin: str, cases: List[InvalidCase]):
         for c, h in oracle_accepted[:15]:
             print(f"    [{c.family}] {c.asm} ({c.reason}) -> llvm={h}")
     if wrongly_accepted:
-        print(f"  --- Wrongly accepted by Kyogre ({len(wrongly_accepted)}) ---")
+        print(f"  --- Wrongly accepted by Sapphire ({len(wrongly_accepted)}) ---")
         for c, h in wrongly_accepted[:50]:
-            print(f"    [{c.family}] {c.asm:42s} ({c.reason}) -> kyogre={h}")
+            print(f"    [{c.family}] {c.asm:42s} ({c.reason}) -> sapphire={h}")
     return len(wrongly_accepted), {"total": len(cases), "rejected": rejected, "accepted": len(wrongly_accepted)}
 
 
@@ -1376,7 +1376,7 @@ def is_non_res1_encoding(w: int, mn: str) -> bool:
 
 def classify_oracle_unknown(w: int, oracle_insn: str) -> Optional[str]:
     """
-    If Kyogre emitted dword for a word that GNU objdump decoded, return the
+    If Sapphire emitted dword for a word that GNU objdump decoded, return the
     deferred/non-base category name if it is NOT a base-ISA form, or None if
     it is a MISSING base-ISA form (failure!).
     """
@@ -1412,17 +1412,17 @@ def classify_oracle_unknown(w: int, oracle_insn: str) -> Optional[str]:
     return None
 
 
-def run_decode_sweep_phase(kyogre_bin: str, full: bool = False):
+def run_decode_sweep_phase(sapphire_bin: str, full: bool = False):
     """
     Generate pseudo-random 32-bit words within each A64 base-ISA encoding class
     (op0 = 100x DP-imm, 101x Branch/Sys, x1x0 Load/Store, x101 DP-reg).
     Default: 20,000 words (5,000/class); --full: 200,000 words (50,000/class).
     For EVERY word:
-      - Kyogre unknown (`dword`) must be either (a) oracle-unallocated or (b) classified
+      - Sapphire unknown (`dword`) must be either (a) oracle-unallocated or (b) classified
         non-base/deferred extension; any missing base-ISA form is a FAILURE.
-      - Kyogre decoded must NOT be oracle-unallocated (bogus decode = FAILURE),
+      - Sapphire decoded must NOT be oracle-unallocated (bogus decode = FAILURE),
         must match oracle disassembly text after normalization (text mismatch = FAILURE),
-        and non-PC-rel words must round-trip via `kyogre build` (RT mismatch = FAILURE).
+        and non-PC-rel words must round-trip via `sapphire build` (RT mismatch = FAILURE).
     """
     n_per_class = 50000 if full else 5000
     rng = random.Random(20261201)
@@ -1440,7 +1440,7 @@ def run_decode_sweep_phase(kyogre_bin: str, full: bool = False):
 
     print(f"=== Phase 4: Random 32-bit decode sweep ({len(words)} words across 4 base classes) ===")
     raw = b"".join(struct.pack("<I", w) for w in words)
-    ky_lines, err = disasm_kyogre(kyogre_bin, raw)
+    ky_lines, err = disasm_sapphire(sapphire_bin, raw)
     oracle_lines = disasm_gas_objdump(raw)
     if ky_lines is None or len(ky_lines) != len(words):
         print(f"  ERROR: decode sweep line count mismatch: {err}")
@@ -1509,7 +1509,7 @@ def run_decode_sweep_phase(kyogre_bin: str, full: bool = False):
     for start in range(0, len(rt_check_indices), chunk_sz):
         sub = rt_check_indices[start:start + chunk_sz]
         rt_cases = [ValidCase("sweep", "", "", ky_lines[i]) for i in sub]
-        rt_res = batch_assemble_kyogre(kyogre_bin, rt_cases)
+        rt_res = batch_assemble_sapphire(sapphire_bin, rt_cases)
         for k, i in enumerate(sub):
             exp = struct.pack("<I", words[i])
             got, rerr = rt_res[k]
@@ -1546,7 +1546,7 @@ class PerturbCase:
     oracle_asm: str = ""  # Optional override when syntax differs slightly
 
 
-# Explicit adjudicated disagreements between llvm-mc and Kyogre (Arm ARM DDI 0487).
+# Explicit adjudicated disagreements between llvm-mc and Sapphire (Arm ARM DDI 0487).
 # Each entry is (reason_tag, predicate(asm, ky_ok, llvm_ok, gas_ok) -> bool).
 # All rules are documented in docs/isa-coverage/a64-base.md.
 def _is_adj_adds_wm_ext(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
@@ -1592,7 +1592,7 @@ def _is_adj_dsb_xs(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
 
 ADJUDICATED_ACCEPT_RULES: List[Tuple[str, object]] = [
     ("arm_arm_64bit_ext_wm", _is_adj_adds_wm_ext),
-    ("kyogre_no_w_imm_trunc", _is_adj_mov_w_trunc),
+    ("sapphire_no_w_imm_trunc", _is_adj_mov_w_trunc),
     ("arm_arm_sxt_wn_only", _is_adj_sxt_x_src),
     ("arm_arm_ldnp_unpred_rt_eq_rt2", _is_adj_ldnp_unpred),
     ("arm_arm_mrs_msr_op0_2_3", _is_adj_sysreg_s1),
@@ -1633,9 +1633,9 @@ def _batch_probe_llvm(lines: List[str], add_label: bool = False) -> Tuple[List[b
     return accepted, errs
 
 
-def _batch_probe_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = False) -> Tuple[List[bool], Dict[int, str]]:
+def _batch_probe_sapphire(sapphire_bin: str, lines: List[str], add_label: bool = False) -> Tuple[List[bool], Dict[int, str]]:
     """
-    Fast batch acceptance probe using `./kyogre build --target aarch64`.
+    Fast batch acceptance probe using `./sapphire build --target aarch64`.
     Iterates on surviving lines per chunk so pass-2/encoding errors are caught
     even when pass-1 parse errors exist in the same chunk.
     Returns (accepted_flags, error_msgs_by_index).
@@ -1660,11 +1660,11 @@ def _batch_probe_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = Fal
                 with open(sfile, "w") as f:
                     f.write(src)
                 r = subprocess.run(
-                    [kyogre_bin, "build", "--target", "aarch64", sfile, "-o", raw],
+                    [sapphire_bin, "build", "--target", "aarch64", sfile, "-o", raw],
                     capture_output=True, text=True
                 )
                 if r.returncode < 0 or r.returncode >= 128:
-                    raise RuntimeError(f"kyogre CRASHED (rc={r.returncode}) on probe batch {run_id}")
+                    raise RuntimeError(f"sapphire CRASHED (rc={r.returncode}) on probe batch {run_id}")
                 if r.returncode == 0:
                     break
                 bad_pos: set = set()
@@ -1680,9 +1680,9 @@ def _batch_probe_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = Fal
                             if orig_idx not in errs:
                                 errs[orig_idx] = m.group(2).strip()
                 if not bad_pos:
-                    # Fallback: bisect if kyogre failed without line-numbered errors
+                    # Fallback: bisect if sapphire failed without line-numbered errors
                     sub_cases = [ValidCase("probe", "", "", lines[i], need_label=add_label) for i in active]
-                    res = batch_assemble_kyogre(kyogre_bin, sub_cases)
+                    res = batch_assemble_sapphire(sapphire_bin, sub_cases)
                     for k, orig_idx in enumerate(active):
                         kb, ke = res[k]
                         if kb is None:
@@ -2057,7 +2057,7 @@ def generate_acceptance_perturbations(valid_cases: List[ValidCase], full: bool =
     return out
 
 
-def _run_branch_range_acceptance(kyogre_bin: str) -> Tuple[int, Dict[str, int], List[str]]:
+def _run_branch_range_acceptance(sapphire_bin: str) -> Tuple[int, Dict[str, int], List[str]]:
     """
     Test exact PC-relative branch & literal range boundaries (including misaligned targets)
     against llvm-mc -filetype=obj.
@@ -2086,13 +2086,13 @@ def _run_branch_range_acceptance(kyogre_bin: str) -> Tuple[int, Dict[str, int], 
         for prefix, deltas in specs:
             for delta in deltas:
                 idx += 1
-                # Kyogre
+                # Sapphire
                 ksrc = f"bits 64\norg 0x{base_org:x}\ntgt = 0x{base_org + delta:x}\n{prefix}tgt\n"
                 kf = os.path.join(d, f"br_{idx}.asm")
                 ko = os.path.join(d, f"br_{idx}.bin")
                 with open(kf, "w") as f:
                     f.write(ksrc)
-                rk = subprocess.run([kyogre_bin, "build", "--target", "aarch64", kf, "-o", ko],
+                rk = subprocess.run([sapphire_bin, "build", "--target", "aarch64", kf, "-o", ko],
                                     capture_output=True, text=True)
                 if rk.returncode < 0 or rk.returncode >= 128:
                     stats["ky_only"] += 1
@@ -2138,11 +2138,11 @@ def _run_branch_range_acceptance(kyogre_bin: str) -> Tuple[int, Dict[str, int], 
     return fails, stats, issues
 
 
-def run_differential_acceptance_phase(kyogre_bin: str, valid_cases: List[ValidCase],
+def run_differential_acceptance_phase(sapphire_bin: str, valid_cases: List[ValidCase],
                                       full: bool = False, verbose: bool = False) -> int:
     """
     Phase 5: Systematic differential operand acceptance against llvm-mc (with GNU as
-    cross-check on any disagreement). Requires Kyogre to accept iff oracle accepts,
+    cross-check on any disagreement). Requires Sapphire to accept iff oracle accepts,
     and produce identical bytes when both accept.
     """
     perturbs = generate_acceptance_perturbations(valid_cases, full=full)
@@ -2181,7 +2181,7 @@ def run_differential_acceptance_phase(kyogre_bin: str, valid_cases: List[ValidCa
         lines = [p.asm for p in group]
         ora_lines = [p.oracle_asm or p.asm for p in group]
         ora_ok, ora_err = _batch_probe_llvm(ora_lines, add_label=need_lbl)
-        ky_ok, ky_err = _batch_probe_kyogre(kyogre_bin, lines, add_label=need_lbl)
+        ky_ok, ky_err = _batch_probe_sapphire(sapphire_bin, lines, add_label=need_lbl)
 
         # Verify byte-identity for all accepted-both in batches
         both_idx = [i for i in range(len(group)) if ora_ok[i] and ky_ok[i]]
@@ -2189,13 +2189,13 @@ def run_differential_acceptance_phase(kyogre_bin: str, valid_cases: List[ValidCa
             both_cases = [ValidCase(group[i].pclass, "", "", group[i].asm,
                                     oracle_asm=group[i].oracle_asm, need_label=need_lbl)
                           for i in both_idx]
-            ky_bytes = batch_assemble_kyogre(kyogre_bin, both_cases)
+            ky_bytes = batch_assemble_sapphire(sapphire_bin, both_cases)
             ora_bytes = batch_assemble_oracle(both_cases, assemble_llvm_mc)
             for k, i in enumerate(both_idx):
                 kb, ke = ky_bytes[k]
                 ob, oe = ora_bytes[k]
                 if kb is None and ob is not None:
-                    # Pass-2 rejection in Kyogre
+                    # Pass-2 rejection in Sapphire
                     ky_ok[i] = False
                     ky_err[i] = ke
                 elif ob is None and kb is not None:
@@ -2240,7 +2240,7 @@ def run_differential_acceptance_phase(kyogre_bin: str, valid_cases: List[ValidCa
                 )
 
     # Branch / literal range checks
-    br_fails, br_st, br_issues = _run_branch_range_acceptance(kyogre_bin)
+    br_fails, br_st, br_issues = _run_branch_range_acceptance(sapphire_bin)
     class_stats["branch_range"] = br_st
     issues.extend(br_issues)
 
@@ -2268,8 +2268,8 @@ def run_differential_acceptance_phase(kyogre_bin: str, valid_cases: List[ValidCa
 # ---------------------------------------------------------------------------
 
 def main():
-    ap = argparse.ArgumentParser(description="AArch64 base ISA audit for Kyogre")
-    ap.add_argument("--kyogre", default="./kyogre", help="Path to kyogre binary")
+    ap = argparse.ArgumentParser(description="AArch64 base ISA audit for Sapphire")
+    ap.add_argument("--sapphire", default="./sapphire", help="Path to sapphire binary")
     ap.add_argument("--full", action="store_true", help="Exhaustive mode")
     ap.add_argument("--family", default="", help="Filter to a single family")
     ap.add_argument("--only", default="", help="Run only one phase: valid, bitmask, invalid, sweep, accept")
@@ -2286,24 +2286,24 @@ def main():
             vcases = [c for c in vcases if c.family == args.family]
 
     if "valid" in phases:
-        f, _ = run_valid_phase(args.kyogre, vcases, verbose=args.verbose)
+        f, _ = run_valid_phase(args.sapphire, vcases, verbose=args.verbose)
         total_fail += f
 
     if "bitmask" in phases and (not args.family or args.family == "logical"):
-        total_fail += run_bitmask_phase(args.kyogre, full=args.full)
+        total_fail += run_bitmask_phase(args.sapphire, full=args.full)
 
     if "invalid" in phases:
         icases = generate_invalid_cases()
         if args.family:
             icases = [c for c in icases if c.family == args.family]
-        f, _ = run_invalid_phase(args.kyogre, icases)
+        f, _ = run_invalid_phase(args.sapphire, icases)
         total_fail += f
 
     if "sweep" in phases and not args.family:
-        total_fail += run_decode_sweep_phase(args.kyogre, full=args.full)
+        total_fail += run_decode_sweep_phase(args.sapphire, full=args.full)
 
     if "accept" in phases:
-        total_fail += run_differential_acceptance_phase(args.kyogre, vcases, full=args.full, verbose=args.verbose)
+        total_fail += run_differential_acceptance_phase(args.sapphire, vcases, full=args.full, verbose=args.verbose)
 
     print(f"\n=== SUMMARY: total_failures = {total_fail} ===")
     sys.exit(1 if total_fail > 0 else 0)

@@ -5,7 +5,7 @@
 //   - In-stub KSP1 conditional breakpoint (loop X2=1..10, condition X2==7, 6 round-trips saved)
 //   - Interrupt-driven PL011 SPI 33 HALT break-in while guest spins with IRQ unmasked
 //
-// Build: kyogre build --target aarch64 tests/defogger/fixtures/bare/stubs/a64_w3_image.asm -o a64_w3.bin --map a64_w3.map
+// Build: sapphire build --target aarch64 tests/defogger/fixtures/bare/stubs/a64_w3_image.asm -o a64_w3.bin --map a64_w3.map
 
 org 0x40200000
 

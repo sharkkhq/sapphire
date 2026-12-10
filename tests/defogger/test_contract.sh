@@ -3,7 +3,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 SCRATCH="$ROOT/build/defogger/test_contract_$$"
 QEMU_PIDS=()
 
@@ -107,13 +107,13 @@ record_a64_ktr() {
     wait "$qpid" 2>/dev/null || true
 }
 
-if [ ! -x "$KYOGRE" ]; then
-    echo "ERROR: kyogre assembler not found at $KYOGRE" >&2
+if [ ! -x "$SAPPHIRE" ]; then
+    echo "ERROR: sapphire assembler not found at $SAPPHIRE" >&2
     exit 1
 fi
 
-echo "==> [1/9] Contract verification (kyogre advise --contracts) on defogger-check..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$ROOT/tools/defogger/contract/check_driver.asm" 2>&1)"
+echo "==> [1/9] Contract verification (sapphire advise --contracts) on defogger-check..."
+ADV_OUT="$(nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --contracts "$ROOT/tools/defogger/contract/check_driver.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
     echo "ERROR: contract violation or UNPROVEN in defogger-check" >&2
@@ -122,21 +122,21 @@ fi
 echo "[PASS] 0 contract violations, 0 UNPROVEN"
 
 echo "==> [2/9] Assembling defogger-check, defogger-diff, and contract fixtures..."
-nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/contract/check_driver.asm" -o "$SCRATCH/defogger-check"
-nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/diff/diff_driver.asm" -o "$SCRATCH/defogger-diff"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/contract/check_driver.asm" -o "$SCRATCH/defogger-check"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/diff/diff_driver.asm" -o "$SCRATCH/defogger-diff"
 chmod +x "$SCRATCH/defogger-check" "$SCRATCH/defogger-diff"
 
 for name in clean violations unwind mt_contracts; do
-    nice -n 10 "$KYOGRE" build --target sysv_x64 \
+    nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
         --defogger "$SCRATCH/$name.defogger" \
         "$ROOT/tests/defogger/fixtures/contracts/$name.asm" -o "$SCRATCH/$name"
     chmod +x "$SCRATCH/$name"
 done
-nice -n 10 "$KYOGRE" build --target aapcs64 \
+nice -n 10 "$SAPPHIRE" build --target aapcs64 \
     --defogger "$SCRATCH/a64_contracts.defogger" \
     "$ROOT/tests/defogger/fixtures/contracts/a64_contracts.asm" -o "$SCRATCH/a64_contracts"
 chmod +x "$SCRATCH/a64_contracts"
-nice -n 10 "$KYOGRE" build --target aapcs64 \
+nice -n 10 "$SAPPHIRE" build --target aapcs64 \
     --defogger "$SCRATCH/a64_bare_contracts.defogger" \
     "$ROOT/tests/defogger/fixtures/contracts/a64_bare_contracts.asm" -o "$SCRATCH/a64_bare_contracts.bin"
 echo "[PASS] assembled drivers and fixtures"
@@ -390,7 +390,7 @@ text_end:
     align 4096
 rw_start:
 ASM
-nice -n 10 "$KYOGRE" build --target aapcs64 \
+nice -n 10 "$SAPPHIRE" build --target aapcs64 \
     --defogger "$SCRATCH/a64_long_loop.defogger" \
     "$SCRATCH/a64_long_loop.asm" -o "$SCRATCH/a64_long_loop"
 chmod +x "$SCRATCH/a64_long_loop"

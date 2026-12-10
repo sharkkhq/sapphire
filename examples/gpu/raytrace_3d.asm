@@ -3,9 +3,9 @@
 // unified `import "std/gpu/backend.asm" as gpu`, and `emit raytrace_3d as gpu.target`!
 //
 // Compiles cleanly with 0 violated / 0 unproven / 0 findings across:
-//   ./kyogre build --target sysv_x64 --gpu amd_rdna2   examples/gpu/raytrace_3d.asm -o /tmp/raytrace_3d
-//   ./kyogre build --target sysv_x64 --gpu amd_rdna3   examples/gpu/raytrace_3d.asm -o /tmp/raytrace_3d_rdna3
-//   ./kyogre build --target aapcs64  --gpu adreno_a7xx examples/gpu/raytrace_3d.asm -o /tmp/raytrace_3d_adreno
+//   ./sapphire build --target sysv_x64 --gpu amd_rdna2   examples/gpu/raytrace_3d.asm -o /tmp/raytrace_3d
+//   ./sapphire build --target sysv_x64 --gpu amd_rdna3   examples/gpu/raytrace_3d.asm -o /tmp/raytrace_3d_rdna3
+//   ./sapphire build --target aapcs64  --gpu adreno_a7xx examples/gpu/raytrace_3d.asm -o /tmp/raytrace_3d_adreno
 //
 // Renders a 256x256 raytraced 3D cobalt-blue specular sphere over a shadowed checkerboard floor
 // and sky gradient (f32 ALU, SFU fsqrt/frsq/frcp/ffloor, 4-deep nested divergent control flow),

@@ -1,6 +1,6 @@
 // examples/gpu/adreno_3d_raytrace_win.asm — Native Windows 11 ARM64 Bare-Metal Adreno X1-85 3D Raytracer (.exe)
 // ZERO MSVC, ZERO clang, ZERO linker, ZERO CRT, ZERO D3D12, ZERO Vulkan, ZERO DXIL, ZERO HLSL, ZERO Mesa!
-// 100% pure selfhosted Kyogre AArch64 assembly:
+// 100% pure selfhosted Sapphire AArch64 assembly:
 //   1. Declares a portable 3D raytracing compute shader (`shader compute raytrace_3d_win, local=(8, 8, 1)`)
 //      with dynamic orbiting key-light uniforms (`u_lx`, `u_ly`, `u_lz`) and native top-down BGRA8 output
 //   2. Lowers it AT ASSEMBLY TIME via `k_rt: emit raytrace_3d_win as adreno_a7xx` directly into PE32+ .rdata
@@ -10,8 +10,8 @@
 //   5. Supports `--snapshot <path.ppm>` headless mode: renders hero frame, verifies all 65,536 pixels +
 //      6 scene landmarks + exec_state=1, and writes a 196,623-byte P6 PPM
 //
-// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
-//   ./kyogre build --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm -o adreno_3d_raytrace.exe
+// Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
+//   ./sapphire build --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm -o adreno_3d_raytrace.exe
 // Usage on Windows 11 ARM64:
 //   adreno_3d_raytrace.exe                        (live interactive 640x640 window; SPACE=pause, ESC=exit)
 //   adreno_3d_raytrace.exe --snapshot out.ppm     (headless hero-frame verify + 256x256 P6 PPM)
@@ -1052,10 +1052,10 @@ align 16
 f_light_base:  f32 0.550412, 0.720539, -0.420314, 0.0
 f_orbit_speed: f32 0.9
 
-s_win_cls:   cstr "KyogreAdrenoRTWnd"
-s_win_title: cstr "Kyogre Bare-Metal Adreno X1-85 3D Raytracer (Pure ir3 — SPACE=pause, ESC=exit)"
+s_win_cls:   cstr "SapphireAdrenoRTWnd"
+s_win_title: cstr "Sapphire Bare-Metal Adreno X1-85 3D Raytracer (Pure ir3 — SPACE=pause, ESC=exit)"
 s_flag_snap: cstr "--snapshot"
-s_live_msg:  cstr "Kyogre Adreno X1-85 3D Raytracer live (SPACE=pause light orbit, ESC=exit)...\n"
+s_live_msg:  cstr "Sapphire Adreno X1-85 3D Raytracer live (SPACE=pause light orbit, ESC=exit)...\n"
 s_snap_ok:   cstr "ADRENO_WIN32_3D_RAYTRACE_PROVEN\n"
 s_err_pfx:   cstr "ADRENO_WIN32_FAIL: "
 s_st_win:    cstr "CreateWindow"

@@ -65,23 +65,23 @@ eval_layout_int:
             ok = 0
             ret
         end
-        k = mem64[ex + kyogre.EX_KIND]
-        if k == kyogre.EXPR_INT then
-            hi = mem64[ex + kyogre.EX_HI]
-            r0 = mem64[ex + kyogre.EX_LO]
+        k = mem64[ex + sapphire.EX_KIND]
+        if k == sapphire.EXPR_INT then
+            hi = mem64[ex + sapphire.EX_HI]
+            r0 = mem64[ex + sapphire.EX_LO]
             ok = 1
             ret
         end
-        if k == kyogre.EXPR_UNARY then
+        if k == sapphire.EXPR_UNARY then
             let sub @ abi.t1
-            sub = mem64[ex + kyogre.EX_A]
+            sub = mem64[ex + sapphire.EX_A]
             if sub ~= 0 then
-                k = mem64[sub + kyogre.EX_KIND]
-                if k == kyogre.EXPR_INT then
-                    k = mem64[ex + kyogre.EX_OP]
-                    hi = mem64[sub + kyogre.EX_HI]
-                    r0 = mem64[sub + kyogre.EX_LO]
-                    if k == kyogre.TOK_MINUS then
+                k = mem64[sub + sapphire.EX_KIND]
+                if k == sapphire.EXPR_INT then
+                    k = mem64[ex + sapphire.EX_OP]
+                    hi = mem64[sub + sapphire.EX_HI]
+                    r0 = mem64[sub + sapphire.EX_LO]
+                    if k == sapphire.TOK_MINUS then
                         r0 = -r0
                         if r0 == 0 then
                             hi = -hi
@@ -103,7 +103,7 @@ eval_layout_int:
 reg_ptr:
     do
         let idx @ abi.arg0, base @ abi.t0, res @ abi.ret0
-        base = mem64[state + kyogre.ST_REG_ARR]
+        base = mem64[state + sapphire.ST_REG_ARR]
         idx <<= 7
         idx += base
         if_abi sysv_x64
@@ -136,7 +136,7 @@ mark_org_blocked:
     do
         let t0 @ abi.t0
         t0 = 1
-        mem64[state + kyogre.ST_ORG_BLOCKED] = t0
+        mem64[state + sapphire.ST_ORG_BLOCKED] = t0
         ret
     end
 
@@ -145,19 +145,19 @@ add_stmt:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        t0 = mem64[state + kyogre.ST_STMT_LEN]
+        t0 = mem64[state + sapphire.ST_STMT_LEN]
         t1 = t0
         t1 += 1
-        mem64[state + kyogre.ST_STMT_LEN] = t1
-        t1 = mem64[state + kyogre.ST_STMT_ARR]
+        mem64[state + sapphire.ST_STMT_LEN] = t1
+        t1 = mem64[state + sapphire.ST_STMT_ARR]
         t0 <<= 7
         t1 += t0
-        mem64[t1 + kyogre.SN_KIND] = a0
-        mem64[t1 + kyogre.SN_FILE] = a1
-        mem64[t1 + kyogre.SN_LINE] = a2
-        mem64[t1 + kyogre.SN_MOD] = a3
-        mem64[t1 + kyogre.SN_SCOPE] = a4
-        mem64[t1 + kyogre.SN_BITS] = a5
+        mem64[t1 + sapphire.SN_KIND] = a0
+        mem64[t1 + sapphire.SN_FILE] = a1
+        mem64[t1 + sapphire.SN_LINE] = a2
+        mem64[t1 + sapphire.SN_MOD] = a3
+        mem64[t1 + sapphire.SN_SCOPE] = a4
+        mem64[t1 + sapphire.SN_BITS] = a5
         r0 = t1
         ret
     end
@@ -166,9 +166,9 @@ sym_ptr:
     do
         let idx @ abi.arg0, base @ abi.t0, res @ abi.ret0
         res := idx
-        base = kyogre.SM_SIZE
+        base = sapphire.SM_SIZE
         res *= base
-        base = mem64[state + kyogre.ST_SYM_ARR]
+        base = mem64[state + sapphire.ST_SYM_ARR]
         res += base
         ret
     end

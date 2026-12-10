@@ -8,7 +8,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 HYDRO="$ROOT/hydro"
 HOST_ARCH="$(uname -m)"
 
@@ -47,7 +47,7 @@ if [ "$OK_CNT" -ne 2 ]; then
     echo "FAIL: expected 41 proven, 0 findings on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check blit.asm + sdf.asm (sysv_x64 + aapcs64) -> 41/41 PROVEN, 0 findings."
+echo "PASS: sapphire check blit.asm + sdf.asm (sysv_x64 + aapcs64) -> 41/41 PROVEN, 0 findings."
 
 echo "=== 3. Hydro Interop + Dual-Arch Runtime Verification ==="
 if [ ! -x "$HYDRO" ]; then

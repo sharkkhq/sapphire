@@ -2,8 +2,8 @@
 """Data-driven parallel strict contract proof runner for WP modules.
 
 Reads tests/difftest/wp_contracts.json and verifies each entry across
---target aapcs64 and --target sysv_x64 on self-hosted ./kyogre (check) and
-C17 seed ./bootstrap/kyogre in parallel.
+--target aapcs64 and --target sysv_x64 on self-hosted ./sapphire (check) and
+C17 seed ./bootstrap/sapphire in parallel.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def _has_bad_status(out: str, prefixes: List[str] | None = None) -> bool:
 
 def _run_one(
     root: Path,
-    kyogre: Path,
+    sapphire: Path,
     seed: Path,
     entry: dict,
     abi: str,
@@ -80,7 +80,7 @@ def _run_one(
     seed_mode = entry.get("seed_mode", "counts")
 
     cmd_sh = [
-        str(kyogre), "check",
+        str(sapphire), "check",
         "-I", str(env_dir), "-I", str(root),
         "--target", abi, "--contracts",
         str(driver),
@@ -146,15 +146,15 @@ def _run_one(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Parallel WP strict contract proof runner")
     ap.add_argument("--manifest", type=Path, default=SCRIPT_DIR / "wp_contracts.json")
-    ap.add_argument("--kyogre", type=Path, default=Path("./kyogre"))
-    ap.add_argument("--seed", type=Path, default=Path("./bootstrap/kyogre"))
+    ap.add_argument("--sapphire", type=Path, default=Path("./sapphire"))
+    ap.add_argument("--seed", type=Path, default=Path("./bootstrap/sapphire"))
     ap.add_argument("--root", type=Path, default=SCRIPT_DIR.parent.parent)
     ap.add_argument("--only", nargs="*", default=None, help="Run only matching entry IDs")
     ap.add_argument("-j", "--jobs", type=int, default=min(os.cpu_count() or 4, 16))
     args = ap.parse_args()
 
     root = args.root.resolve()
-    kyogre = (root / args.kyogre) if not args.kyogre.is_absolute() else args.kyogre
+    sapphire = (root / args.sapphire) if not args.sapphire.is_absolute() else args.sapphire
     seed = (root / args.seed) if not args.seed.is_absolute() else args.seed
     entries = json.loads(args.manifest.read_text(encoding="utf-8"))
     if args.only:
@@ -179,7 +179,7 @@ def main() -> int:
         results: List[Tuple[str, str, bool, str]] = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
             futs = [
-                ex.submit(_run_one, root, kyogre, seed, entry, abi, ed, driver)
+                ex.submit(_run_one, root, sapphire, seed, entry, abi, ed, driver)
                 for entry, abi, ed, driver in tasks
             ]
             for fut in concurrent.futures.as_completed(futs):

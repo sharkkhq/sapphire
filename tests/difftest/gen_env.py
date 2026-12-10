@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Generate complete difftest kyogre environment files from src/kyogre.asm.
+"""Generate complete difftest sapphire environment files from src/sapphire.asm.
 
 Single source of truth:
   All canonical constants, enums (Tok / TOK_*, ExprKind / EXPR_*, SymKind,
   StmtKind), and structs (State / ST_*, Token / TK_*, Expr / EX_*, Module,
   Symbol, Stmt, RegRec, ContractDecl, ...) are extracted live from
-  src/kyogre.asm (lines before host_main:).
+  src/sapphire.asm (lines before host_main:).
 
 Per-WP overlay files (tests/difftest/fixtures/*_env.asm) declare only:
   - Optional `// @extends <other_env.asm>` (inherits constant overrides only)
@@ -14,7 +14,7 @@ Per-WP overlay files (tests/difftest/fixtures/*_env.asm) declare only:
   - Optional helper routines (e.g. wp9_env.asm's lookup_abi_tag/lookup_gpu_tag)
 
 Adding a token, constant, enum variant, struct, or State field to
-src/kyogre.asm automatically propagates to every difftest environment without
+src/sapphire.asm automatically propagates to every difftest environment without
 editing any fixture.
 """
 
@@ -35,8 +35,8 @@ def _strip_comment(line: str) -> str:
     return line[:idx] if idx >= 0 else line
 
 
-def parse_kyogre_decls(kyogre_path: Path) -> Tuple[List[Tuple[str, str, List[str]]], List[Tuple[str, str]]]:
-    """Parse src/kyogre.asm up to host_main: into (blocks, consts).
+def parse_sapphire_decls(sapphire_path: Path) -> Tuple[List[Tuple[str, str, List[str]]], List[Tuple[str, str]]]:
+    """Parse src/sapphire.asm up to host_main: into (blocks, consts).
 
     blocks: list of (kind, name, lines) for each `enum`/`struct` block.
     consts: list of (name, expr) for each top-level `NAME = expr` declaration.
@@ -46,7 +46,7 @@ def parse_kyogre_decls(kyogre_path: Path) -> Tuple[List[Tuple[str, str, List[str
 
     in_block: Optional[Tuple[str, str, List[str]]] = None
     skip_darwin = False
-    for raw in kyogre_path.read_text(encoding="utf-8").splitlines():
+    for raw in sapphire_path.read_text(encoding="utf-8").splitlines():
         if raw.startswith("host_main:"):
             break
         code = _strip_comment(raw).strip()
@@ -154,11 +154,11 @@ def _max_st_offset(consts_map: Dict[str, str]) -> Optional[int]:
 
 
 def render_env(root: Path, env_path: Path) -> str:
-    """Render a complete, self-contained env .asm from src/kyogre.asm + overlay."""
-    kyogre_path = root / "src" / "kyogre.asm"
+    """Render a complete, self-contained env .asm from src/sapphire.asm + overlay."""
+    sapphire_path = root / "src" / "sapphire.asm"
     fixtures_dir = root / "tests" / "difftest" / "fixtures"
 
-    blocks, ky_consts = parse_kyogre_decls(kyogre_path)
+    blocks, ky_consts = parse_sapphire_decls(sapphire_path)
     ov_map, ov_order, trailing = parse_overlay(env_path, fixtures_dir)
 
     override_names = set(ov_map.keys())
@@ -167,7 +167,7 @@ def render_env(root: Path, env_path: Path) -> str:
     next_st_off = ((max_st + 8 + 7) // 8) * 8 if compact_state else 0
 
     out: List[str] = [
-        f"// Auto-generated from src/kyogre.asm + {env_path.name} by tests/difftest/gen_env.py",
+        f"// Auto-generated from src/sapphire.asm + {env_path.name} by tests/difftest/gen_env.py",
         'import "std/abi/linux.asm" as lsys',
         "",
     ]
@@ -209,7 +209,7 @@ def materialize_all(root: Path, out_root: Path) -> Path:
 
     Writes each generated file to:
       out_root / "tests/difftest/fixtures/<name>"
-    so passing `-I out_root -I root` to kyogre resolves every env import/include
+    so passing `-I out_root -I root` to sapphire resolves every env import/include
     to its live-generated version.
     """
     fixtures_dir = root / "tests" / "difftest" / "fixtures"
@@ -222,7 +222,7 @@ def materialize_all(root: Path, out_root: Path) -> Path:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Generate difftest kyogre env files from src/kyogre.asm")
+    ap = argparse.ArgumentParser(description="Generate difftest sapphire env files from src/sapphire.asm")
     ap.add_argument("--root", type=Path, default=Path("."), help="Repository root")
     ap.add_argument("--out-dir", type=Path, required=True, help="Output root for -I include tree")
     ap.add_argument("env", nargs="*", type=Path, help="Specific overlay(s) to generate (default: all *_env.asm)")

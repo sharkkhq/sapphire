@@ -2,17 +2,17 @@
 
 > **Implementation status (post-investigation):** This document is the preserved 2026-11-30 design and hardware-tracing research report. Many deliverables from §8 are now implemented in `tools/defogger/`: KHD hardware descriptions & `gpu-specgen` ([`../khd.md`](../khd.md)), offline GPU ISA decoders for RDNA2/RDNA3/Adreno `ir3`/SPIR-V (`tools/defogger/arch/gpu/`), DRM submission capture for `amdgpu`/`msm`/`dxg` ([`../gpu-capture.md`](../gpu-capture.md)), graphics draw-state & surface inspection ([`../gpu-graphics.md`](../gpu-graphics.md)), deterministic compute replay & differential debugging ([`../gpu-replay.md`](../gpu-replay.md)), user-PM4 counters/SQTT/SPM & RGP `.rgp` export ([`../gpu-perf.md`](../gpu-perf.md)), AMDKFD wave debugging ([`../gpu-waves.md`](../gpu-waves.md)), GFX10.3 shader breakpoints/single-step/watchpoints ([`../gpu-breakpoints.md`](../gpu-breakpoints.md)), and unified CPU+GPU views ([`../gpu.md`](../gpu.md)).
 
-**Investigation:** 2026-11-30, read-only; host `/home/sky/Projects/kyogre`.
+**Investigation:** 2026-11-30, read-only; host `/home/sky/Projects/sapphire`.
 **Local revision observed:** `3a93c18d0e3efae2ff8ea98edb3b96b81c173b62`.
 **Scope:** an assembly implementation of a universal debugger, not a proposal to replace the kernel GPU driver.
 
 ## Executive conclusions
 
 1. Both installed GPUs are **RDNA2**, not RDNA3: Navi 22 `gfx1032` and Raphael `gfx1036`. Their render-node numbering does not follow card numbering.
-2. The highest-value first feature is **cooperative recording at Kyogre's submission boundary**, with an offline PM4/ISA decoder and BO/VA lifetime database. An assembly-only implementation needs no libdrm, root, kernel changes, or physical-register access.
+2. The highest-value first feature is **cooperative recording at Sapphire's submission boundary**, with an offline PM4/ISA decoder and BO/VA lifetime database. An assembly-only implementation needs no libdrm, root, kernel changes, or physical-register access.
 3. `ptrace` can capture the same ioctl graph without modifying the inferior, but cannot obtain a coherent snapshot of arbitrary running GPU memory merely by stopping CPU threads.
 4. Existing register constants are useful **generated outputs**, not a sufficiently expressive source of truth. Extend `gpu-specgen` to preserve a typed, versioned hardware-description IR and emit both assembly constants and compact decoder metadata.
-5. ROCgdb/KFD debugging is **not a drop-in debugger for Kyogre's DRM GFX or DRM COMPUTE submissions**. KFD-managed queues, runtime/trap ABI, device support, and a debugger/inferior relationship are prerequisites.
+5. ROCgdb/KFD debugging is **not a drop-in debugger for Sapphire's DRM GFX or DRM COMPUTE submissions**. KFD-managed queues, runtime/trap ABI, device support, and a debugger/inferior relationship are prerequisites.
 6. SQTT and SPM can be configured through user command streams on supported AMD driver/hardware combinations. **Unprivileged does not mean isolated or non-interfering**: configuration, counters, clocks, stalls, and trace bandwidth can affect other work.
 7. MMIO access, SQ wave halting, VFIO reassignment, and replay are **for a separately reserved device/lab**, never automatic diagnostic fallbacks on this shared host.
 8. “Universal” should mean a common event/address/source model with explicit vendor capability adapters—not one packet format, one wave-control mechanism, or cross-generation binary replay.
@@ -25,7 +25,7 @@ No `/dev/dri/*` device was opened. No DRM/debugfs interface was read or written;
 
 ## 1. Host inventory and backend mapping
 
-| DRM card | Render node, from sysfs symlink | PCI BDF | Vendor:device / rev | Passive GC IP discovery | Identification | Kyogre mapping |
+| DRM card | Render node, from sysfs symlink | PCI BDF | Vendor:device / rev | Passive GC IP discovery | Identification | Sapphire mapping |
 |---|---|---|---|---|---|---|
 | `card0` | `renderD129` | `0000:12:00.0` | `1002:164e` / `c1` | `10.3.6` | Raphael integrated Radeon 610M-class GPU, `gfx1036` | `--gpu amd_rdna2`; AMD DRM backend |
 | `card1` | `renderD128` | `0000:03:00.0` | `1002:73df` / `c1` | `10.3.2` | Navi 22; PCI ID spans RX 6700/6700 XT/6750 XT and mobile variants, `gfx1032` | `--gpu amd_rdna2`; AMD DRM backend |
@@ -45,7 +45,7 @@ Local source distinctions:
 
 **Device identity for captures:** store BDF, vendor/device/subsystem IDs, GC/IP triple, firmware/driver version when legitimately available, backend/compiler revision, and BO address-space ID. Do not select by `cardN` alone. Linux documents informational PCI sysfs files separately from active resource/configuration interfaces. [S1, S2]
 
-## 2. Current Kyogre GPU submission path
+## 2. Current Sapphire GPU submission path
 
 ### 2.1 Local evidence map
 
@@ -76,7 +76,7 @@ Paths are relative to the repository; line numbers describe the inspected checko
 8. The caller-owned slab records CPUVA, GPUVA, size, handle, flags and backend. Buffers/arenas can suballocate a slab: capture **slab/BO ownership plus subrange identity**, not a fictional GEM handle per `GpuBuffer`.
 9. Freeing unmaps GPUVA, unmaps CPUVA and GEM_CLOSEs the handle. Export uses PRIME_HANDLE_TO_FD with CLOEXEC|RDWR. Imported/exported dma-bufs and other writers become replay dependencies.
 
-The kernel owns BO residency, VM page-table updates, hardware-ring scheduling and hardware fence emission. Kyogre is direct-to-DRM userspace, **not bare-metal control of the physical ring/doorbell**. The kernel may add preambles, VM flushes, ring packets and fence/interrupt commands that never appear in the userspace IB. [S3, S4]
+The kernel owns BO residency, VM page-table updates, hardware-ring scheduling and hardware fence emission. Sapphire is direct-to-DRM userspace, **not bare-metal control of the physical ring/doorbell**. The kernel may add preambles, VM flushes, ring packets and fence/interrupt commands that never appear in the userspace IB. [S3, S4]
 
 ### 2.3 Command construction and shader ABI
 
@@ -197,7 +197,7 @@ All formulas below operate on little-endian 32-bit command words. Framing is ven
 | Adreno Type-4 | `0x40000000 | (N&0x7f) | (odd(N)<<7) | ((reg&0x3ffff)<<8) | (odd(reg)<<27)` | `N` is actual payload count, register is a **dword index**, consecutive register writes. Count/parity reserved bits must be checked. |
 | Adreno Type-7 | `0x70000000 | (N&0x3fff) | (odd(N)<<15) | ((op&0x7f)<<16) | (odd(op)<<23)` | Actual payload count, seven-bit opcode, both odd-parity checks. A zero-payload command is representable. |
 
-`odd(x)` is the bit that makes the parity of the encoded value plus parity bit odd; not the ordinary XOR parity bit without inversion. Kyogre implements the helper and both formats in `adreno/pm4.asm`. AMD header top **two** bits and Adreno type top **nibble** must not be conflated. [S6, S19]
+`odd(x)` is the bit that makes the parity of the encoded value plus parity bit odd; not the ordinary XOR parity bit without inversion. Sapphire implements the helper and both formats in `adreno/pm4.asm`. AMD header top **two** bits and Adreno type top **nibble** must not be conflated. [S6, S19]
 
 For AMD SET_SH_REG/SET_CONTEXT_REG/SET_UCONFIG_REG, reconstruct byte addresses from the packet's register offset and the correct base (`0xb000`, `0x28000`, `0x30000`), multiplied by four, preserving index selector bits separately. Linux register headers often use **dword offsets plus IP-instance base**, while Mesa JSON uses byte offsets. Unit metadata is mandatory.
 
@@ -209,7 +209,7 @@ Never infer SDMA packet format from AMD GFX/COMPUTE PM4. A DMA IP submission nee
 
 ### 3.2 Can existing assembly tables be the single source?
 
-**No, not as presently represented.** They can cover an initial decoder for Kyogre-emitted streams and remain a stable assembly-facing interface.
+**No, not as presently represented.** They can cover an initial decoder for Sapphire-emitted streams and remain a stable assembly-facing interface.
 
 Observed strengths:
 
@@ -228,7 +228,7 @@ Observed information loss in `main.go`:
 
 ### 3.3 Recommended declarative model
 
-Use **versioned JSON as canonical normalized IR**, with schema validation and small expression operators—not arbitrary executable code. Keep vendor XML/JSON imports as pinned source inputs with license/provenance; manual Kyogre overlays express missing packet/protocol semantics and confirmed quirks. JSON is already parsed by specgen; it avoids writing a runtime XML/YAML parser in assembly.
+Use **versioned JSON as canonical normalized IR**, with schema validation and small expression operators—not arbitrary executable code. Keep vendor XML/JSON imports as pinned source inputs with license/provenance; manual Sapphire overlays express missing packet/protocol semantics and confirmed quirks. JSON is already parsed by specgen; it avoids writing a runtime XML/YAML parser in assembly.
 
 | Entity | Required information |
 |---|---|
@@ -261,7 +261,7 @@ The deployed Defogger can remain pure assembly; a Go build-time spec compiler al
 | Mesa AMD `src/amd/registers/*.json`, `pkt3.json`, `sid.h` | Typed register mappings/enums and practical PM4 definitions used by Mesa | Strong AMD graphics source; device/generation coverage and packet semantic details still need overlays. [S6, S7] |
 | AMD open Linux `asic_reg` offset/`sh_mask` headers | Broad, IP-version-specific hardware register and bitfield names; cross-check wave/debug/perf registers | Dword/base-index conventions; little packet sequencing or safe-access policy. Generated headers are not a complete programming manual. [S8] |
 | UMR `database/ip/*.reg` / related versioned register databases | Broad IP/register/bitfield lookup and live diagnostic terminology | Import/cross-check names, widths and fields; register database alone cannot describe submission pointers, PM4 control flow or replay dependencies. Verify format against pinned UMR source before writing importer. [S9] |
-| Kyogre normalized JSON IR | Cross-vendor decoder/protocol generation, compact assembly runtime | Do not fork all vendor data manually; imports + small reviewed overlays and deterministic generation are the maintainable boundary. |
+| Sapphire normalized JSON IR | Cross-vendor decoder/protocol generation, compact assembly runtime | Do not fork all vendor data manually; imports + small reviewed overlays and deterministic generation are the maintainable boundary. |
 
 **UMR source-access limitation:** the requested canonical repository is `https://gitlab.freedesktop.org/tomstdenis/umr`; direct source/tree fetches returned 404 during this investigation. Its official generated documentation, including callback structure definitions and halt/single-step semantics, was accessible. A discovered GitHub snapshot was old and lacked the sought current paths; it was not treated as current evidence. Consequently this report does **not** assert an exact current `.reg` grammar or verified new UMR source implementation. Kernel wave-reading source independently verifies the relevant indirect-register mechanism. [S8–S10]
 
@@ -300,7 +300,7 @@ Breakpoints require code patching with the architecture's trap instruction, corr
 
 **Permissions/support:** access to `/dev/kfd`, normal process-memory/ptrace checks, runtime debug enablement, supported KFD agent/firmware and trap ABI are required. Current KFD source verifies an active cross-process ptrace/debugger relationship. Root is not inherently needed for a supported dumpable child, but root does not make an unsupported GPU/runtime supported. The installed Raphael and Navi 22 devices were not probed for KFD/debug support; architecture-name resemblance is insufficient.
 
-**Graphics versus KFD:** Kyogre uses DRM CS with GFX/COMPUTE IP—not KFD queue creation/AQL/runtime setup. Merely changing the DRM IP selector to COMPUTE does not turn a queue into a KFD queue. KFD debug snapshots do not enumerate arbitrary DRM graphics queues, and enabling KFD debugging does not retrofit the ROCr trap/context-save ABI onto those submissions. Physical SQ debug hardware can see graphics waves, but no process-safe stock DRM render-node wave-debug API was established here. Such graphics stepping needs a driver-supported extension, a deliberately integrated trap/runtime path, or isolated lab ownership—not a promise that `AMDKFD_IOC_DBG_TRAP` handles it. [S4, S13, S14]
+**Graphics versus KFD:** Sapphire uses DRM CS with GFX/COMPUTE IP—not KFD queue creation/AQL/runtime setup. Merely changing the DRM IP selector to COMPUTE does not turn a queue into a KFD queue. KFD debug snapshots do not enumerate arbitrary DRM graphics queues, and enabling KFD debugging does not retrofit the ROCr trap/context-save ABI onto those submissions. Physical SQ debug hardware can see graphics waves, but no process-safe stock DRM render-node wave-debug API was established here. Such graphics stepping needs a driver-supported extension, a deliberately integrated trap/runtime path, or isolated lab ownership—not a promise that `AMDKFD_IOC_DBG_TRAP` handles it. [S4, S13, S14]
 
 ### 4.3 SQTT / thread trace and RGP
 
@@ -312,7 +312,7 @@ Mesa provides a directly reusable **sequence reference**, not a binary dependenc
 2. Quiesce/order relevant work and select each SE through GRBM_GFX_INDEX.
 3. Program trace buffer size then base (4-KiB address/size units), shader/WGP/SIMD mask, token mask, control/high-water settings. RDNA2 uses config-space `SQ_THREAD_TRACE_*` around `0x008d00`; RDNA3 uses different uconfig registers around `0x0367a0`. Follow generation/stepping workarounds, harvested-unit masks and active-CU selection.
 4. Restore broadcast selection. GFX starts via THREAD_TRACE_START EVENT_WRITE; compute uses COMPUTE_THREAD_TRACE_ENABLE.
-5. Emit marker/userdata and shader/code-object metadata so tokens can be associated with Kyogre dispatch/draw/source IDs.
+5. Emit marker/userdata and shader/code-object metadata so tokens can be associated with Sapphire dispatch/draw/source IDs.
 6. Stop/FINISH; wait for the applicable FINISH_DONE/BUSY conditions with required errata handling; copy WPTR/status/dropped counters to memory; flush and wait for fence before CPU parsing. RDNA3 WPTR accounting has an initial-address adjustment.
 7. Store raw trace and metadata. Mesa `ac_rgp.c` shows the chunked RGP container with ASIC/API/clock/code-object/queue/SQTT and optional SPM information. Raw bytes alone are not a useful complete `.rgp` file.
 
@@ -346,7 +346,7 @@ RGP's cache graphs are sampled, not an instruction-by-instruction account of eve
 * **Counters:** A7xx CP/RBBM/SP/TP/UCHE/RB/CCU and related event definitions are in Mesa's `a7xx_perfcntrs.xml`/tables. MSM applications can use driver-allowed command-stream counter programming/readback where supported. There is no assumption of a portable MSM ioctl identical to KGSL's counter allocation API.
 * **KGSL:** Qualcomm UAPI has PERFCOUNTER_GET (`_IOWR(type,0x38,kgsl_perfcounter_get)`), PUT (`0x39`), QUERY (`0x3a`) and READ (`0x3b`), with group/countable/reservation/read arrays. Availability and rights depend on downstream driver, device-node permissions, Android SELinux and reserved counters; no claim that every counter is app-readable. MSM privileged/SUDO submissions are a separate feature requiring CONFIG_DRM_MSM_GPU_SUDO and **CAP_SYS_RAWIO** in inspected upstream code. [S20, S22]
 
-There is no established universal Adreno a7xx equivalent of process-safe ROCdbgapi stepping for the inspected Kyogre transport. Start with shader instrumentation, timestamps, PM4 state and offline crashdump decoding.
+There is no established universal Adreno a7xx equivalent of process-safe ROCdbgapi stepping for the inspected Sapphire transport. Start with shader instrumentation, timestamps, PM4 state and offline crashdump decoding.
 
 ## 5. System transactions and CPU↔GPU correlation
 
@@ -378,7 +378,7 @@ Keep distinct namespaces: CPUVA → CPU physical memory; GPUVA → GPU page tabl
 
 IOMMU map/unmap/fault tracing records translation management and violations, **not successful reads/writes on every access**; cached translations avoid walks. PCIe-visible DMA to host memory and device-local VRAM traffic are also different. Forcing faults or write protection to “trace DMA” changes semantics and may create unrecoverable/no-retry GPU faults. [S26, S27]
 
-AMDGPU SDMA engines are separate rings/IP (`AMDGPU_HW_IP_DMA=2`) with their own packet dialect. Capture a target process's submitted SDMA IBs if it actually uses them; kernel TTM migrations/page-table updates may use other SDMA jobs outside its userspace stream. Kyogre's current compute/graphics DMA_DATA packets are **CP DMA**, not proof of SDMA-ring submission. Both need timeline/data-dependency modeling; neither gives visibility into all shader memory traffic.
+AMDGPU SDMA engines are separate rings/IP (`AMDGPU_HW_IP_DMA=2`) with their own packet dialect. Capture a target process's submitted SDMA IBs if it actually uses them; kernel TTM migrations/page-table updates may use other SDMA jobs outside its userspace stream. Sapphire's current compute/graphics DMA_DATA packets are **CP DMA**, not proof of SDMA-ring submission. Both need timeline/data-dependency modeling; neither gives visibility into all shader memory traffic.
 
 ### 5.4 PCIe and interrupts
 
@@ -447,11 +447,11 @@ Snapshot quiescence needs predecessor fences and control of CPU/GPU/external wri
 
 Mesa Freedreno has a concrete **separate `replay` tool** in `src/freedreno/decode/replay.c`, alongside cffdump/crashdec. Inspected build logic supports MSM/KGSL/WSL variants, and source reconstructs buffers/IOVAs and submits recorded command streams. Calling all of that “cffdump replay” obscures the capture/decoder/replayer distinction. It is a useful architecture reference, not a promise of arbitrary A7xx cross-chip replay. [S21]
 
-This investigation did **not** establish a turnkey, general-purpose upstream “Mesa amdgpu replay” equivalent for arbitrary Kyogre PM4 captures. Mesa CI/apitrace/RenderDoc replay normally recreates higher-level API calls/resources; AMD diagnostic command/ring decoders and driver tests are not automatically complete capture/replay systems. RenderDoc's API-level resource/state model is valuable, but it does not intercept a freestanding custom DRM application by magic. [S35]
+This investigation did **not** establish a turnkey, general-purpose upstream “Mesa amdgpu replay” equivalent for arbitrary Sapphire PM4 captures. Mesa CI/apitrace/RenderDoc replay normally recreates higher-level API calls/resources; AMD diagnostic command/ring decoders and driver tests are not automatically complete capture/replay systems. RenderDoc's API-level resource/state model is valuable, but it does not intercept a freestanding custom DRM application by magic. [S35]
 
 ### 6.3 RDNA2 versus RDNA3 differential replay
 
-**Do not replay raw RDNA2 PM4/shader binaries on RDNA3.** ISA encodings, register maps, resource allocation, graphics pipeline programming, cache/barrier details, topology and errata differ. Kyogre's shared runtime selector imports do not eliminate these differences.
+**Do not replay raw RDNA2 PM4/shader binaries on RDNA3.** ISA encodings, register maps, resource allocation, graphics pipeline programming, cache/barrier details, topology and errata differ. Sapphire's shared runtime selector imports do not eliminate these differences.
 
 Instead record portable shader IR/source, kernel entry metadata, inputs, semantic dispatch/draw parameters, resources/formats and explicit synchronization intent. Recompile for `amd_rdna2` versus `amd_rdna3`, re-encode state for each target, normalize outputs, and compare exact integers or specified floating-point/image tolerances. Preserve ISA/source maps to explain divergence. Separate **semantic differential replay** from **same-ASIC raw-command replay** in the UI and file format.
 

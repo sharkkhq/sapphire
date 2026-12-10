@@ -1,18 +1,18 @@
 // Self-contained portable sys output stubs for WP18a difftest
 // (out_push_byte, out_cstr, out_hex, out_hex_pad, out_dec)
-import "tests/difftest/fixtures/wp18a_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp18a_sapphire_env.asm" as sapphire
 
 align 4
 out_push_byte:
     do
         let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3
-        buf = mem64[state + kyogre.ST_OUT_BUF]
-        len = mem64[state + kyogre.ST_OUT_LEN]
-        cap = mem64[state + kyogre.ST_OUT_CAP]
+        buf = mem64[state + sapphire.ST_OUT_BUF]
+        len = mem64[state + sapphire.ST_OUT_LEN]
+        cap = mem64[state + sapphire.ST_OUT_CAP]
         if len <s cap then
             mem8[buf + len] = val
             len += 1
-            mem64[state + kyogre.ST_OUT_LEN] = len
+            mem64[state + sapphire.ST_OUT_LEN] = len
         end
         ret
     end

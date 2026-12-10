@@ -1,5 +1,5 @@
 // tools/defogger/target/rsp/mock_test.asm — Pure-assembly mock-peer replay & RSP protocol stress tests
-// Pure Kyogre assembly, W^X ELF64 executable, zero libc, zero QEMU dependency.
+// Pure Sapphire assembly, W^X ELF64 executable, zero libc, zero QEMU dependency.
 // Usage: mock_test <path/to/qemu_a64_golden.rsp>
 
 bits 64

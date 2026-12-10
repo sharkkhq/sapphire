@@ -2,7 +2,7 @@
 // Opens a KTR trace (+ .kidx, optional .defogger, .khd, code/source) offline and runs the
 // CPU-rendered Wayland GUI (wl_shm triple buffering, damage regions, frame callbacks, HiDPI)
 // or `--bench` 1920x1080 CPU rasterization benchmark.
-// Built with: ./kyogre build --target sysv_x64 --prune tools/defogger/ui/gui_driver.asm -o defogger-gui
+// Built with: ./sapphire build --target sysv_x64 --prune tools/defogger/ui/gui_driver.asm -o defogger-gui
 
 if_arch x86_64
 else

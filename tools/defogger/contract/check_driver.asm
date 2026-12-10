@@ -3,7 +3,7 @@
 //   kdbcheck live [--sym <name>] [--poison <bytes>] <file.defogger> <binary> [args...]
 //   kdbcheck offline [--sym <name>] <file.defogger> <trace.ktr> [binary]
 // Exit codes: 0=OBSERVED_OK (0 violations, 0 inconclusive), 1=VIOLATION, 2=INCONCLUSIVE, 3=error
-// Pure freestanding Kyogre x86-64 assembly.
+// Pure freestanding Sapphire x86-64 assembly.
 
 bits 64
 org 0x400000

@@ -11,7 +11,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 SCRATCH="$ROOT/build/defogger/test_gpubreak_$$"
 
@@ -27,7 +27,7 @@ skip=0
 echo "=== Defogger GPU Breakpoint / Trap Handler Test Suite (Lane B: gpubreak) ==="
 
 # 1. Offline unit test: RDNA2 trap handler decode, s_trap encoding, stop classifier, lane-aware conditions
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/gpubreak/test_gpubreak_offline.asm" -o "$SCRATCH/test_gpubreak_offline"
 chmod +x "$SCRATCH/test_gpubreak_offline"
 off_out="$("$SCRATCH/test_gpubreak_offline")"
@@ -38,8 +38,8 @@ echo "$off_out" | grep -q '^GPUBREAK_OFFLINE_PASS trap_insns=' || {
 echo "[PASS] offline RDNA2 trap handler decode + s_trap + classifier + lane conditions ($off_out)"
 pass=$((pass + 1))
 
-# 2. Offline build of pure-Kyogre live GPU breakpoint/watch/memviol fixture + .defogger provenance
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+# 2. Offline build of pure-Sapphire live GPU breakpoint/watch/memviol fixture + .defogger provenance
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/gpubreak/kfd_gpubreak_fixture.asm" \
     --defogger "$SCRATCH/kfd_gpubreak_fixture.defogger" \
     -o "$SCRATCH/kfd_gpubreak_fixture"

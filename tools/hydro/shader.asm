@@ -1,6 +1,6 @@
 // tools/hydro/shader.asm — Hydro First-Class GPU Compute Shader Sema, Vreg Allocation & Lowering
-// Pure portable Kyogre assembly (do portable, frame, contract; never uses abi.s5).
-// Lowers `shader compute ... end` and `[lbl:] emit <name> as <target>` directly to Kyogre shader IR assembly.
+// Pure portable Sapphire assembly (do portable, frame, contract; never uses abi.s5).
+// Lowers `shader compute ... end` and `[lbl:] emit <name> as <target>` directly to Sapphire shader IR assembly.
 
 // ---- Internal Context Structs (stack-allocated, 0 global state) ----
 
@@ -1962,7 +1962,7 @@ check_body:
         ret
     end
 
-// ---- Codegen: Lower Shader AST to Idiomatic Kyogre `shader compute ... end` ----
+// ---- Codegen: Lower Shader AST to Idiomatic Sapphire `shader compute ... end` ----
 
 // emit_expr(nid: arg0, ctx: arg1, dst: arg2, tbase: arg3, indent: arg4)
 emit_expr:

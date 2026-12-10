@@ -24,105 +24,105 @@ resolve_sym:
         assert_distinct r_hi, r_ok
         assert_distinct r_fl, r_ok
 
-        k = mem64[ex + kyogre.EX_KIND]
-        if k == kyogre.EXPR_PRIV_SYM then
-            t0 = mem64[ex + kyogre.EX_LO]
+        k = mem64[ex + sapphire.EX_KIND]
+        if k == sapphire.EXPR_PRIV_SYM then
+            t0 = mem64[ex + sapphire.EX_LO]
             t1 = 100
             t0 *= t1
             r_lo = t0
             r_hi = 0
-            r_fl = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+            r_fl = sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
             r_ok = 1
             ret
         end
-        if k == kyogre.EXPR_LOCAL then
+        if k == sapphire.EXPR_LOCAL then
             t0 = 10
-            mem64[state + kyogre.ST_EV_RSYM] = t0
+            mem64[state + sapphire.ST_EV_RSYM] = t0
             t0 = 0
-            mem64[state + kyogre.ST_EV_RREG] = t0
-            mem64[state + kyogre.ST_EV_RADD] = t0
-            mem64[state + kyogre.ST_EV_ROP]  = t0
+            mem64[state + sapphire.ST_EV_RREG] = t0
+            mem64[state + sapphire.ST_EV_RADD] = t0
+            mem64[state + sapphire.ST_EV_ROP]  = t0
             r_lo = 0x1000
             r_hi = 0
-            r_fl = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+            r_fl = sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
             r_ok = 1
             ret
         end
-        if k == kyogre.EXPR_QUAL then
+        if k == sapphire.EXPR_QUAL then
             t0 = 20
-            mem64[state + kyogre.ST_EV_RSYM] = t0
+            mem64[state + sapphire.ST_EV_RSYM] = t0
             t0 = 1
-            mem64[state + kyogre.ST_EV_RREG] = t0
+            mem64[state + sapphire.ST_EV_RREG] = t0
             t0 = 0
-            mem64[state + kyogre.ST_EV_RADD] = t0
-            mem64[state + kyogre.ST_EV_ROP]  = t0
+            mem64[state + sapphire.ST_EV_RADD] = t0
+            mem64[state + sapphire.ST_EV_ROP]  = t0
             r_lo = 0x2000
             r_hi = 0
-            r_fl = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+            r_fl = sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
             r_ok = 1
             ret
         end
         // EXPR_SYM: dispatch on first char of EX_B
-        p = mem64[ex + kyogre.EX_B]
+        p = mem64[ex + sapphire.EX_B]
         t0 = mem8[p]
         if t0 == 'a' then
             t1 = 1
-            mem64[state + kyogre.ST_EV_RSYM] = t1
+            mem64[state + sapphire.ST_EV_RSYM] = t1
             t1 = 0
-            mem64[state + kyogre.ST_EV_RREG] = t1
-            mem64[state + kyogre.ST_EV_RADD] = t1
-            mem64[state + kyogre.ST_EV_ROP]  = t1
+            mem64[state + sapphire.ST_EV_RREG] = t1
+            mem64[state + sapphire.ST_EV_RADD] = t1
+            mem64[state + sapphire.ST_EV_ROP]  = t1
             r_lo = 0x1000
             r_hi = 0
-            r_fl = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+            r_fl = sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
             r_ok = 1
             ret
         end
         if t0 == 'b' then
             t1 = 2
-            mem64[state + kyogre.ST_EV_RSYM] = t1
+            mem64[state + sapphire.ST_EV_RSYM] = t1
             t1 = 0
-            mem64[state + kyogre.ST_EV_RREG] = t1
-            mem64[state + kyogre.ST_EV_RADD] = t1
-            mem64[state + kyogre.ST_EV_ROP]  = t1
+            mem64[state + sapphire.ST_EV_RREG] = t1
+            mem64[state + sapphire.ST_EV_RADD] = t1
+            mem64[state + sapphire.ST_EV_ROP]  = t1
             r_lo = 0x1040
             r_hi = 0
-            r_fl = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+            r_fl = sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
             r_ok = 1
             ret
         end
         if t0 == 'c' then
             t1 = 3
-            mem64[state + kyogre.ST_EV_RSYM] = t1
+            mem64[state + sapphire.ST_EV_RSYM] = t1
             t1 = 1
-            mem64[state + kyogre.ST_EV_RREG] = t1
+            mem64[state + sapphire.ST_EV_RREG] = t1
             t1 = 0
-            mem64[state + kyogre.ST_EV_RADD] = t1
-            mem64[state + kyogre.ST_EV_ROP]  = t1
+            mem64[state + sapphire.ST_EV_RADD] = t1
+            mem64[state + sapphire.ST_EV_ROP]  = t1
             r_lo = 0x2000
             r_hi = 0
-            r_fl = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+            r_fl = sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
             r_ok = 1
             ret
         end
         if t0 == 'e' then
             t1 = 4
-            mem64[state + kyogre.ST_EV_RSYM] = t1
+            mem64[state + sapphire.ST_EV_RSYM] = t1
             t1 = -1
-            mem64[state + kyogre.ST_EV_RREG] = t1
+            mem64[state + sapphire.ST_EV_RREG] = t1
             t1 = 0
-            mem64[state + kyogre.ST_EV_RADD] = t1
-            mem64[state + kyogre.ST_EV_ROP]  = t1
+            mem64[state + sapphire.ST_EV_RADD] = t1
+            mem64[state + sapphire.ST_EV_ROP]  = t1
             r_lo = 0
             r_hi = 0
-            r_fl = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+            r_fl = sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
             r_ok = 1
             ret
         end
         if t0 == 'u' then
             r_lo = 0
             r_hi = 0
-            r_fl = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
+            r_fl = sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP | sapphire.EVF_UNRES
             r_ok = 1
             ret
         end

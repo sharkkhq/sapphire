@@ -5,7 +5,7 @@ Design origin: [`architecture.md`](architecture.md) §0.1, §7, §8.1.
 
 ## 1. Design Principles & Invariants
 
-1. **Pure assembly, zero OS calls:** `tools/defogger/script/` is freestanding x86-64 Kyogre assembly. It issues no syscalls and performs no hidden allocations; all host services (registers, memory, symbols, trace queries, output, commands) flow through a caller-supplied `KsBindings` table.
+1. **Pure assembly, zero OS calls:** `tools/defogger/script/` is freestanding x86-64 Sapphire assembly. It issues no syscalls and performs no hidden allocations; all host services (registers, memory, symbols, trace queries, output, commands) flow through a caller-supplied `KsBindings` table.
 2. **Deterministic semantics:** Given identical source/bytecode, bindings, and budgets, execution produces byte-identical bytecode images, identical output, and identical status/fuel counts. Integer arithmetic only — no floating-point semantics, no wall clock, no randomness.
 3. **Guaranteed termination:** No recursion (words form a strict DAG: a word may only call previously defined words), no unbounded `while` or backward jumps, only explicitly counted loops (`times` / `repeat` / `each ... limit N`), and hard fuel/memory/output budgets.
 4. **Unknown is first-class:** Unreadable memory, unavailable registers, missing symbols, and unavailable event fields produce `UNKNOWN`, never fabricated zeroes. `UNKNOWN` propagates through arithmetic, bitwise, cast, comparison, and logical operations. Assertions on `UNKNOWN` fail as `KS_ERR_INCONCLUSIVE` — they never pass.
@@ -151,7 +151,7 @@ Evaluation returns one of four status codes: `KSP_RES_FALSE (0)`, `KSP_RES_TRUE 
 
 ## 5. C-Free Embedding API (SysV x86-64)
 
-All functions (including internal compiler, verifier, VM, stub, and JIT helpers — 43/43 routines) are statically `PROVEN` with zero findings under `kyogre advise --contracts`. The compiler uses an explicit bounded continuation stack (depth ≤32, zero recursion), and the threaded-dispatch VM and stub evaluator verify their read-only jump tables (`// advise:jumptable`) and `KsBindings` callbacks (`// advise:callback` / `// advise:contract`):
+All functions (including internal compiler, verifier, VM, stub, and JIT helpers — 43/43 routines) are statically `PROVEN` with zero findings under `sapphire advise --contracts`. The compiler uses an explicit bounded continuation stack (depth ≤32, zero recursion), and the threaded-dispatch VM and stub evaluator verify their read-only jump tables (`// advise:jumptable`) and `KsBindings` callbacks (`// advise:callback` / `// advise:contract`):
 
 | Routine | Arguments | Return (`rax`) |
 |---|---|---|
@@ -169,4 +169,4 @@ All functions (including internal compiler, verifier, VM, stub, and JIT helpers 
 
 - **Host CLI bridge:** `tools/defogger/target/common/kscript_bridge.asm` binds `KsBindings` to Defogger's unified `TargetHandle` (native ptrace, RSP, and KDP) for conditional breakpoints, assertions, and `source` execution in `tools/defogger/main.asm`.
 - **CRC32C verification:** `KSC1` image checksumming uses `tools/defogger/trace/crc.asm` (cached SSE4.2 hardware CRC32C detection via `crc32c_has_hw` in `crc.bss`).
-- **Test suite:** Run `bash tests/defogger/test_kscript.sh` (verifies `kyogre advise --contracts`, deterministic `test_driver.asm` assembly, and the script fixtures in `tests/defogger/fixtures/scripts/`).
+- **Test suite:** Run `bash tests/defogger/test_kscript.sh` (verifies `sapphire advise --contracts`, deterministic `test_driver.asm` assembly, and the script fixtures in `tests/defogger/fixtures/scripts/`).

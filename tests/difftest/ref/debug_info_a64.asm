@@ -1,4 +1,4 @@
-// Kyogre Source Provenance Sidecar Writer (.defogger v1)
+// Sapphire Source Provenance Sidecar Writer (.defogger v1)
 // Written in AArch64 assembly, matching docs/defogger/format.md byte-for-byte.
 // Zero effect on emitted binary bytes or default behavior when --defogger is omitted.
 
@@ -636,23 +636,23 @@ sha256_compute:
 align 4
 // ensure_exp_init() — ensures ST_EXP_BUF exists with root sentinel at index 0
 ensure_exp_init:
-    ldr x9, [x28, kyogre.ST_EXP_BUF]
+    ldr x9, [x28, sapphire.ST_EXP_BUF]
     cbnz x9, .eei_ok
     stp x29, x30, [sp, -16]!
     movi x0, 16384 * RE_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_EXP_BUF]
+    str x0, [x28, sapphire.ST_EXP_BUF]
     mov x1, 1
-    str x1, [x28, kyogre.ST_EXP_LEN]
+    str x1, [x28, sapphire.ST_EXP_LEN]
     mov x1, 16384
-    str x1, [x28, kyogre.ST_EXP_CAP]
+    str x1, [x28, sapphire.ST_EXP_CAP]
     ldp x29, x30, [sp], 16
 .eei_ok:
     ret
 
 // push_exp(x0=kind, x1=file_ptr, x2=line, x3=name_ptr, x4=detail) -> x0=old_exp
 push_exp:
-    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x9, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x9, .pe_noop
     stp x29, x30, [sp, -64]!
     stp x19, x20, [sp, 16]
@@ -664,12 +664,12 @@ push_exp:
     mov x22, x3
     mov x23, x4
     bl ensure_exp_init
-    ldr x5, [x28, kyogre.ST_EXP_LEN]
-    ldr x6, [x28, kyogre.ST_EXP_CAP]
-    ldr x7, [x28, kyogre.ST_CUR_EXP]
+    ldr x5, [x28, sapphire.ST_EXP_LEN]
+    ldr x6, [x28, sapphire.ST_EXP_CAP]
+    ldr x7, [x28, sapphire.ST_CUR_EXP]
     cmp x5, x6
     b.ge .pe_full
-    ldr x8, [x28, kyogre.ST_EXP_BUF]
+    ldr x8, [x28, sapphire.ST_EXP_BUF]
     mov x9, RE_SIZE
     madd x8, x5, x9, x8
     str x7,  [x8, RE_PARENT]
@@ -679,8 +679,8 @@ push_exp:
     str x22, [x8, RE_NAME]
     str x23, [x8, RE_DETAIL]
     add x9, x5, 1
-    str x9, [x28, kyogre.ST_EXP_LEN]
-    str x5, [x28, kyogre.ST_CUR_EXP]
+    str x9, [x28, sapphire.ST_EXP_LEN]
+    str x5, [x28, sapphire.ST_CUR_EXP]
 .pe_full:
     mov x0, x7                  // return old_exp
     ldr x23, [sp, 48]
@@ -694,19 +694,19 @@ push_exp:
 
 // pop_exp(x0=old_exp)
 pop_exp:
-    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x9, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x9, .pop_noop
-    str x0, [x28, kyogre.ST_CUR_EXP]
+    str x0, [x28, sapphire.ST_CUR_EXP]
 .pop_noop:
     ret
 
 // pop_frame_exp() — if current expansion is EXP_FRAME, pop to its parent
 pop_frame_exp:
-    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x9, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x9, .pfe_noop
-    ldr x10, [x28, kyogre.ST_CUR_EXP]
+    ldr x10, [x28, sapphire.ST_CUR_EXP]
     cbz x10, .pfe_noop
-    ldr x11, [x28, kyogre.ST_EXP_BUF]
+    ldr x11, [x28, sapphire.ST_EXP_BUF]
     cbz x11, .pfe_noop
     mov x12, RE_SIZE
     madd x13, x10, x12, x11
@@ -714,14 +714,14 @@ pop_frame_exp:
     cmp x14, EXP_FRAME
     b.ne .pfe_noop
     ldr x14, [x13, RE_PARENT]
-    str x14, [x28, kyogre.ST_CUR_EXP]
+    str x14, [x28, sapphire.ST_CUR_EXP]
 .pfe_noop:
     ret
 
 // clone_exp_under(x0=orig_exp, x1=new_parent) -> x0=chained_exp
 // Chains orig_exp's ancestor path (up to 16 levels) under new_parent so parent_id < self_id.
 clone_exp_under:
-    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x9, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x9, .ceu_noop
     cbz x0, .ceu_ret_par
     stp x29, x30, [sp, -64]!
@@ -731,7 +731,7 @@ clone_exp_under:
     mov x19, x1                 // cur_parent = new_parent
     mov x20, 0                  // depth = 0
     mov x21, x0                 // walk = orig_exp
-    ldr x22, [x28, kyogre.ST_EXP_BUF]
+    ldr x22, [x28, sapphire.ST_EXP_BUF]
 .ceu_walk:
     cbz x21, .ceu_replay
     cmp x20, 16
@@ -746,8 +746,8 @@ clone_exp_under:
     cbz x20, .ceu_done
     sub x20, x20, 1
     ldr x21, [sp, x20, lsl 3]   // node id to clone
-    ldr x5, [x28, kyogre.ST_EXP_LEN]
-    ldr x6, [x28, kyogre.ST_EXP_CAP]
+    ldr x5, [x28, sapphire.ST_EXP_LEN]
+    ldr x6, [x28, sapphire.ST_EXP_CAP]
     cmp x5, x6
     b.ge .ceu_done
     mov x9, RE_SIZE
@@ -765,7 +765,7 @@ clone_exp_under:
     ldr x4, [x10, RE_DETAIL]
     str x4, [x11, RE_DETAIL]
     add x6, x5, 1
-    str x6, [x28, kyogre.ST_EXP_LEN]
+    str x6, [x28, sapphire.ST_EXP_LEN]
     mov x19, x5
     b .ceu_replay
 .ceu_done:
@@ -784,7 +784,7 @@ clone_exp_under:
 
 // record_frame(x0=ActiveFrame*, x1=mod, x2=scope, x3=file_ptr, x4=open_line)
 record_frame:
-    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x9, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x9, .rf_noop
     stp x29, x30, [sp, -64]!
     stp x19, x20, [sp, 16]
@@ -796,14 +796,14 @@ record_frame:
     mov x22, x3                 // file
     mov x23, x4                 // line
 
-    ldr x5, [x28, kyogre.ST_FRAMES_BUF]
+    ldr x5, [x28, sapphire.ST_FRAMES_BUF]
     cbnz x5, .rf_have
     movi x0, 4096 * RF_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_FRAMES_BUF]
+    str x0, [x28, sapphire.ST_FRAMES_BUF]
     mov x5, x0
 .rf_have:
-    ldr x6, [x28, kyogre.ST_FRAMES_LEN]
+    ldr x6, [x28, sapphire.ST_FRAMES_LEN]
     cmp x6, 4096
     b.ge .rf_done
     mov x7, RF_SIZE
@@ -864,7 +864,7 @@ record_frame:
     str x10, [x8, RF_VECMASK]
 
     add x6, x6, 1
-    str x6, [x28, kyogre.ST_FRAMES_LEN]
+    str x6, [x28, sapphire.ST_FRAMES_LEN]
 .rf_done:
     ldr x23, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -886,9 +886,9 @@ push_rec_range:
     mov x23, x4
     mov x24, x5
 
-    ldr x6, [x28, kyogre.ST_DFG_RANGES]
-    ldr x7, [x28, kyogre.ST_DFG_RLEN]
-    ldr x8, [x28, kyogre.ST_DFG_RCAP]
+    ldr x6, [x28, sapphire.ST_DFG_RANGES]
+    ldr x7, [x28, sapphire.ST_DFG_RLEN]
+    ldr x8, [x28, sapphire.ST_DFG_RCAP]
     cmp x7, x8
     b.lt .prr_have
     mov x9, 4096
@@ -901,8 +901,8 @@ push_rec_range:
     bl sys.alloc
     ldr x9, [sp], 16
     mov x11, x0
-    ldr x1, [x28, kyogre.ST_DFG_RANGES]
-    ldr x2, [x28, kyogre.ST_DFG_RLEN]
+    ldr x1, [x28, sapphire.ST_DFG_RANGES]
+    ldr x2, [x28, sapphire.ST_DFG_RLEN]
     mov x10, RR_SIZE
     mul x2, x2, x10
     cbz x2, .prr_nc
@@ -913,10 +913,10 @@ push_rec_range:
     sub x2, x2, 8
     cbnz x2, .prr_cp
 .prr_nc:
-    str x11, [x28, kyogre.ST_DFG_RANGES]
-    str x9,  [x28, kyogre.ST_DFG_RCAP]
+    str x11, [x28, sapphire.ST_DFG_RANGES]
+    str x9,  [x28, sapphire.ST_DFG_RCAP]
     mov x6, x11
-    ldr x7, [x28, kyogre.ST_DFG_RLEN]
+    ldr x7, [x28, sapphire.ST_DFG_RLEN]
 .prr_have:
     mov x10, RR_SIZE
     madd x11, x7, x10, x6
@@ -927,7 +927,7 @@ push_rec_range:
     str x23, [x11, RR_STMT]
     str x24, [x11, RR_FLAGS]
     add x7, x7, 1
-    str x7, [x28, kyogre.ST_DFG_RLEN]
+    str x7, [x28, sapphire.ST_DFG_RLEN]
 
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -947,14 +947,14 @@ push_rec_resv:
     mov x22, x3
     mov x23, x4
 
-    ldr x6, [x28, kyogre.ST_DFG_RESV]
+    ldr x6, [x28, sapphire.ST_DFG_RESV]
     cbnz x6, .prv_have
     movi x0, 16384 * RR_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_DFG_RESV]
+    str x0, [x28, sapphire.ST_DFG_RESV]
     mov x6, x0
 .prv_have:
-    ldr x7, [x28, kyogre.ST_DFG_RESV_LEN]
+    ldr x7, [x28, sapphire.ST_DFG_RESV_LEN]
     cmp x7, 16384
     b.ge .prv_done
     mov x10, RR_SIZE
@@ -966,7 +966,7 @@ push_rec_resv:
     str x22, [x11, RR_STMT]
     str x23, [x11, RR_FLAGS]
     add x7, x7, 1
-    str x7, [x28, kyogre.ST_DFG_RESV_LEN]
+    str x7, [x28, sapphire.ST_DFG_RESV_LEN]
 .prv_done:
     ldr x23, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -976,18 +976,18 @@ push_rec_resv:
 
 // record_raw_stmt(x0=Stmt*, x1=off_before, x2=off_after)
 record_raw_stmt:
-    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x9, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x9, .rrs_noop
-    ldr x3, [x0, kyogre.SN_KIND]
-    cmp x3, kyogre.STMT_RESERVE
+    ldr x3, [x0, sapphire.SN_KIND]
+    cmp x3, sapphire.STMT_RESERVE
     b.eq .rrs_resv
     cmp x2, x1
     b.ls .rrs_noop
-    ldr x4, [x28, kyogre.ST_ORG]
+    ldr x4, [x28, sapphire.ST_ORG]
     add x4, x4, x1              // addr = org + off_before
     sub x2, x2, x1              // size = off_after - off_before
     mov x5, x0                  // stmt*
-    ldr x3, [x5, kyogre.SN_SRC_REG]
+    ldr x3, [x5, sapphire.SN_SRC_REG]
     mov x0, x4                  // addr
     // x1 = off_before (file_off)
     // x2 = size
@@ -996,11 +996,11 @@ record_raw_stmt:
     mov x5, 0                   // flags
     b push_rec_range
 .rrs_resv:
-    ldr x4, [x28, kyogre.ST_ORG]
-    ldr x5, [x0, kyogre.SN_OFFSET]
+    ldr x4, [x28, sapphire.ST_ORG]
+    ldr x5, [x0, sapphire.SN_OFFSET]
     add x4, x4, x5              // vaddr
-    ldr x1, [x0, kyogre.SN_ARG1] // size
-    ldr x2, [x0, kyogre.SN_SRC_REG]
+    ldr x1, [x0, sapphire.SN_ARG1] // size
+    ldr x2, [x0, sapphire.SN_SRC_REG]
     mov x3, x0                  // stmt*
     mov x0, x4                  // vaddr
     mov x4, 0                   // flags
@@ -1010,7 +1010,7 @@ record_raw_stmt:
 
 // record_obj_stmt(x0=reg_idx, x1=Stmt*, x2=off_before, x3=off_after)
 record_obj_stmt:
-    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x9, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x9, .ros_noop
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
@@ -1020,10 +1020,10 @@ record_obj_stmt:
     mov x21, x2                 // off_before
     mov x22, x3                 // off_after
     bl core.reg_ptr
-    ldr x4, [x0, kyogre.RG_ATTRS]
+    ldr x4, [x0, sapphire.RG_ATTRS]
     tbnz x4, 3, .ros_nobits     // REG_ATTR_NOBITS = 8 (bit 3)
-    ldr x5, [x20, kyogre.SN_KIND]
-    cmp x5, kyogre.STMT_RESERVE
+    ldr x5, [x20, sapphire.SN_KIND]
+    cmp x5, sapphire.STMT_RESERVE
     b.eq .ros_resv
     cmp x22, x21
     b.ls .ros_done
@@ -1036,8 +1036,8 @@ record_obj_stmt:
     bl push_rec_range
     b .ros_done
 .ros_nobits:
-    ldr x5, [x20, kyogre.SN_KIND]
-    cmp x5, kyogre.STMT_RESERVE
+    ldr x5, [x20, sapphire.SN_KIND]
+    cmp x5, sapphire.STMT_RESERVE
     b.eq .ros_nb_resv
     cmp x22, x21
     b.ls .ros_done
@@ -1049,16 +1049,16 @@ record_obj_stmt:
     bl push_rec_resv
     b .ros_done
 .ros_nb_resv:
-    ldr x0, [x20, kyogre.SN_OFFSET]
-    ldr x1, [x20, kyogre.SN_ARG1]
+    ldr x0, [x20, sapphire.SN_OFFSET]
+    ldr x1, [x20, sapphire.SN_ARG1]
     mov x2, x19
     mov x3, x20
     mov x4, 1                   // NOBITS
     bl push_rec_resv
     b .ros_done
 .ros_resv:
-    ldr x0, [x20, kyogre.SN_OFFSET]
-    ldr x1, [x20, kyogre.SN_ARG1]
+    ldr x0, [x20, sapphire.SN_OFFSET]
+    ldr x1, [x20, sapphire.SN_ARG1]
     mov x2, x19
     mov x3, x20
     mov x4, 0
@@ -1089,7 +1089,7 @@ end
 
 // record_elf_layout(x0=ElfLayoutArgs*)
 record_elf_layout:
-    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x9, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x9, .rel_noop
     stp x29, x30, [sp, -80]!
     stp x19, x20, [sp, 16]
@@ -1107,7 +1107,7 @@ record_elf_layout:
     mov x0, ELFS_SIZE
     bl sys.alloc
     mov x26, x0
-    str x26, [x28, kyogre.ST_DFG_ELF]
+    str x26, [x28, sapphire.ST_DFG_ELF]
     str x19, [x26, ELFS_SECS]
     str x20, [x26, ELFS_SEC_LEN]
     str x21, [x26, ELFS_R2S]
@@ -1200,28 +1200,28 @@ add_path_prefix_map:
     cbz x21, .apm_fail
     add x22, x20, 1             // new_ptr (NUL-terminated)
 
-    ldr x2, [x28, kyogre.ST_PMAP_LEN]
+    ldr x2, [x28, sapphire.ST_PMAP_LEN]
     cmp x2, PMAP_MAX
     b.ge .apm_fail
-    ldr x3, [x28, kyogre.ST_PMAP_OLD]
+    ldr x3, [x28, sapphire.ST_PMAP_OLD]
     cbnz x3, .apm_have_arr
     mov x0, PMAP_MAX * 8
     bl sys.alloc
-    str x0, [x28, kyogre.ST_PMAP_OLD]
+    str x0, [x28, sapphire.ST_PMAP_OLD]
     mov x0, PMAP_MAX * 8
     bl sys.alloc
-    str x0, [x28, kyogre.ST_PMAP_NEW]
+    str x0, [x28, sapphire.ST_PMAP_NEW]
 .apm_have_arr:
     mov x0, x19
     mov x1, x21
     bl sys.strndup
-    ldr x2, [x28, kyogre.ST_PMAP_LEN]
-    ldr x3, [x28, kyogre.ST_PMAP_OLD]
-    ldr x4, [x28, kyogre.ST_PMAP_NEW]
+    ldr x2, [x28, sapphire.ST_PMAP_LEN]
+    ldr x3, [x28, sapphire.ST_PMAP_OLD]
+    ldr x4, [x28, sapphire.ST_PMAP_NEW]
     str x0,  [x3, x2, lsl 3]
     str x22, [x4, x2, lsl 3]
     add x2, x2, 1
-    str x2, [x28, kyogre.ST_PMAP_LEN]
+    str x2, [x28, sapphire.ST_PMAP_LEN]
     mov x0, 1
     b .apm_ret
 .apm_fail:
@@ -1236,7 +1236,7 @@ align 4
 // map_path(x0=path) -> x0=remapped_path (last matching --path-prefix-map wins)
 map_path:
     cbz x0, .mp_fast
-    ldr x1, [x28, kyogre.ST_PMAP_LEN]
+    ldr x1, [x28, sapphire.ST_PMAP_LEN]
     cbnz x1, .mp_slow
 .mp_fast:
     ret
@@ -1248,8 +1248,8 @@ map_path:
     stp x25, x26, [sp, 64]
     mov x19, x0                 // path
     mov x20, x1                 // count (iterate down to 0)
-    ldr x21, [x28, kyogre.ST_PMAP_OLD]
-    ldr x22, [x28, kyogre.ST_PMAP_NEW]
+    ldr x21, [x28, sapphire.ST_PMAP_OLD]
+    ldr x22, [x28, sapphire.ST_PMAP_NEW]
 .mp_lp:
     cbz x20, .mp_none
     sub x20, x20, 1
@@ -1420,14 +1420,14 @@ resolve_file_id:
     stp x19, x20, [sp, 16]
     str x21, [sp, 32]
     mov x19, x0
-    ldr x20, [x28, kyogre.ST_MOD_LEN]
+    ldr x20, [x28, sapphire.ST_MOD_LEN]
     mov x21, 0
 .rfi_lp:
     cmp x21, x20
     b.ge .rfi_str
     mov x0, x21
     bl core.mod_ptr
-    ldr x1, [x0, kyogre.MOD_PATH]
+    ldr x1, [x0, sapphire.MOD_PATH]
     cmp x1, x19
     b.eq .rfi_hit
     add x21, x21, 1
@@ -1439,7 +1439,7 @@ resolve_file_id:
     b.ge .rfi_nf
     mov x0, x21
     bl core.mod_ptr
-    ldr x0, [x0, kyogre.MOD_PATH]
+    ldr x0, [x0, sapphire.MOD_PATH]
     mov x1, x19
     bl sys.streq
     cbnz x0, .rfi_hit
@@ -1461,7 +1461,7 @@ resolve_file_id:
 
 // find_line_cols(x0=file_id, x1=line, x2=skip_label) -> x0=col(u16), x1=end_col(u16)
 find_line_cols:
-    ldr x3, [x28, kyogre.ST_MOD_LEN]
+    ldr x3, [x28, sapphire.ST_MOD_LEN]
     cmp x0, x3
     b.hs .flc_zero
     cbz x1, .flc_zero
@@ -1473,7 +1473,7 @@ find_line_cols:
     mov x20, x2                 // skip_label
 
     // Check monotonic line cache [defogger_flc] = {fid, line, ptr}
-    ldr x7, [x28, kyogre.ST_DFG_FLC]
+    ldr x7, [x28, sapphire.ST_DFG_FLC]
     cbnz x7, .flc_chk_cache
     mov x0, 24
     bl sys.alloc
@@ -1482,7 +1482,7 @@ find_line_cols:
     str x4, [x7, 0]
     str xzr, [x7, 8]
     str xzr, [x7, 16]
-    str x7, [x28, kyogre.ST_DFG_FLC]
+    str x7, [x28, sapphire.ST_DFG_FLC]
 .flc_chk_cache:
     ldr x8, [x7, 0]             // cached fid
     cmp x8, x21
@@ -1495,7 +1495,7 @@ find_line_cols:
 .flc_from_start:
     mov x0, x21
     bl core.mod_ptr
-    ldr x4, [x0, kyogre.MOD_SRC]
+    ldr x4, [x0, sapphire.MOD_SRC]
     cbz x4, .flc_zret
     mov x5, 1                   // cur_line
 .flc_seek:
@@ -1508,7 +1508,7 @@ find_line_cols:
     add x5, x5, 1
     b .flc_seek
 .flc_save_at:
-    ldr x7, [x28, kyogre.ST_DFG_FLC]
+    ldr x7, [x28, sapphire.ST_DFG_FLC]
     str x21, [x7, 0]
     str x5,  [x7, 8]
     str x4,  [x7, 16]
@@ -1660,13 +1660,13 @@ emit_range_row:
 
     // If this is a shader STMT_DATA range, record its Defogger range index in matching RecShader
     cbz x24, .err_hdr_emit
-    ldr x5, [x28, kyogre.ST_DFG_SHLEN]
+    ldr x5, [x28, sapphire.ST_DFG_SHLEN]
     cbz x5, .err_hdr_emit
-    ldr x6, [x24, kyogre.SN_KIND]
-    cmp x6, kyogre.STMT_DATA
+    ldr x6, [x24, sapphire.SN_KIND]
+    cmp x6, sapphire.STMT_DATA
     b.ne .err_hdr_emit
-    ldr x6, [x24, kyogre.SN_ARG2]   // DataItem*
-    ldr x7, [x28, kyogre.ST_DFG_SHADERS]
+    ldr x6, [x24, sapphire.SN_ARG2]   // DataItem*
+    ldr x7, [x28, sapphire.ST_DFG_SHADERS]
     mov x8, 0
 .err_sh_lp:
     cmp x8, x5
@@ -1703,10 +1703,10 @@ emit_range_row:
     cbz x24, .err_meta
 
     // Resolve file_id, line, col, end_col
-    ldr x0, [x24, kyogre.SN_FILE]
+    ldr x0, [x24, sapphire.SN_FILE]
     bl resolve_file_id
     mov x25, x0                 // file_id
-    ldr x26, [x24, kyogre.SN_LINE]
+    ldr x26, [x24, sapphire.SN_LINE]
     mov x0, x25
     mov x1, x26
     mov x2, 1                   // skip leading label:
@@ -1730,12 +1730,12 @@ emit_range_row:
 
     // 0x24 mod_id, 0x28 region_id
     mov x0, x19
-    ldr x1, [x24, kyogre.SN_MOD]
+    ldr x1, [x24, sapphire.SN_MOD]
     bl db_u32
     ldr x1, [x21, RR_REG]
     cmp x1, 0
     b.ge .err_reg_ok
-    ldr x1, [x24, kyogre.SN_SRC_REG]
+    ldr x1, [x24, sapphire.SN_SRC_REG]
     cmp x1, 0
     b.ge .err_reg_ok
     mov x1, DFG_NONE
@@ -1745,15 +1745,15 @@ emit_range_row:
 
     // 0x2C expansion_id
     mov x0, x19
-    ldr x1, [x24, kyogre.SN_EXP_ID]
+    ldr x1, [x24, sapphire.SN_EXP_ID]
     bl db_u32
 
     // 0x30 scope_sym_id
-    ldr x5, [x24, kyogre.SN_SCOPE]
+    ldr x5, [x24, sapphire.SN_SCOPE]
     mov x1, DFG_NONE
     cmp x5, 0
     b.lt .err_scp_wr
-    ldr x6, [x28, kyogre.ST_SYM_LEN]
+    ldr x6, [x28, sapphire.ST_SYM_LEN]
     cmp x5, x6
     b.ge .err_scp_wr
     ldr w1, [x23, x5, lsl 2]
@@ -1762,24 +1762,24 @@ emit_range_row:
     bl db_u32
 
     // 0x34 stmt_kind
-    ldr x5, [x24, kyogre.SN_KIND]
+    ldr x5, [x24, sapphire.SN_KIND]
     mov x1, RK_DATA
-    cmp x5, kyogre.STMT_INSN
+    cmp x5, sapphire.STMT_INSN
     b.ne .err_k1
     mov x1, RK_INSN
     b .err_kwr
 .err_k1:
-    cmp x5, kyogre.STMT_FILL
+    cmp x5, sapphire.STMT_FILL
     b.ne .err_k2
     mov x1, RK_FILL
     b .err_kwr
 .err_k2:
-    cmp x5, kyogre.STMT_ALIGN
+    cmp x5, sapphire.STMT_ALIGN
     b.ne .err_k3
     mov x1, RK_ALIGN_PAD
     b .err_kwr
 .err_k3:
-    cmp x5, kyogre.STMT_PADTO
+    cmp x5, sapphire.STMT_PADTO
     b.ne .err_kwr
     mov x1, RK_PADTO_PAD
 .err_kwr:
@@ -1787,22 +1787,22 @@ emit_range_row:
     bl db_u8
 
     // 0x35 isa_bits
-    ldr x5, [x24, kyogre.SN_KIND]
+    ldr x5, [x24, sapphire.SN_KIND]
     mov x1, 0
-    cmp x5, kyogre.STMT_INSN
+    cmp x5, sapphire.STMT_INSN
     b.ne .err_bwr
-    ldr x1, [x24, kyogre.SN_BITS]
+    ldr x1, [x24, sapphire.SN_BITS]
 .err_bwr:
     mov x0, x19
     bl db_u8
 
     // 0x36 flags: bit 0 = SUGAR, bit 1 = MECH_CALL
     mov x1, 0
-    ldr x5, [x24, kyogre.SN_SUGAR]
+    ldr x5, [x24, sapphire.SN_SUGAR]
     cbz x5, .err_f1
     orr x1, x1, 1
 .err_f1:
-    ldr x5, [x24, kyogre.SN_MECH_CALL]
+    ldr x5, [x24, sapphire.SN_MECH_CALL]
     cbz x5, .err_f2
     orr x1, x1, 2
 .err_f2:
@@ -1860,7 +1860,7 @@ emit_range_row:
 //                    x4=ShaderProvSink*, x5=emit_file, x6=emit_line, x7=emit_exp_id)
 align 4
 record_shader_emit:
-    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x9, [x28, sapphire.ST_DEFOGGER_PATH]
     cbz x9, .rse_noop
     stp x29, x30, [sp, -96]!
     stp x19, x20, [sp, 16]
@@ -1878,28 +1878,28 @@ record_shader_emit:
     mov x25, x6                 // emit_line
     mov x26, x7                 // emit_exp_id
 
-    ldr x8, [x28, kyogre.ST_DFG_SHADERS]
+    ldr x8, [x28, sapphire.ST_DFG_SHADERS]
     cbnz x8, .rse_chk_cap
     mov x0, 32 * RS_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_DFG_SHADERS]
-    str xzr, [x28, kyogre.ST_DFG_SHLEN]
+    str x0, [x28, sapphire.ST_DFG_SHADERS]
+    str xzr, [x28, sapphire.ST_DFG_SHLEN]
     mov x1, 32
-    str x1, [x28, kyogre.ST_DFG_SHCAP]
+    str x1, [x28, sapphire.ST_DFG_SHCAP]
     mov x8, x0
     b .rse_write
 
 .rse_chk_cap:
-    ldr x9, [x28, kyogre.ST_DFG_SHLEN]
-    ldr x10, [x28, kyogre.ST_DFG_SHCAP]
+    ldr x9, [x28, sapphire.ST_DFG_SHLEN]
+    ldr x10, [x28, sapphire.ST_DFG_SHCAP]
     cmp x9, x10
     b.lt .rse_write
     lsl x10, x10, 1
-    str x10, [x28, kyogre.ST_DFG_SHCAP]
+    str x10, [x28, sapphire.ST_DFG_SHCAP]
     lsl x0, x10, 7              // * 128 (RS_SIZE)
     bl sys.alloc
-    ldr x11, [x28, kyogre.ST_DFG_SHADERS]
-    ldr x9, [x28, kyogre.ST_DFG_SHLEN]
+    ldr x11, [x28, sapphire.ST_DFG_SHADERS]
+    ldr x9, [x28, sapphire.ST_DFG_SHLEN]
     lsl x12, x9, 4              // qwords = len * 16
     mov x13, 0
 .rse_cp:
@@ -1910,15 +1910,15 @@ record_shader_emit:
     add x13, x13, 1
     b .rse_cp
 .rse_cpd:
-    str x0, [x28, kyogre.ST_DFG_SHADERS]
+    str x0, [x28, sapphire.ST_DFG_SHADERS]
     mov x8, x0
 
 .rse_write:
-    ldr x9, [x28, kyogre.ST_DFG_SHLEN]
+    ldr x9, [x28, sapphire.ST_DFG_SHLEN]
     lsl x10, x9, 7
     add x27, x8, x10            // RecShader*
     add x9, x9, 1
-    str x9, [x28, kyogre.ST_DFG_SHLEN]
+    str x9, [x28, sapphire.ST_DFG_SHLEN]
 
     str x19, [x27, RS_DATA_ITEM]
     str x20, [x27, RS_DECL]
@@ -1982,10 +1982,10 @@ build_gpu_tables:
 
 .bgt_lp:
     ldr x19, [sp, 168]          // i
-    ldr x4, [x28, kyogre.ST_DFG_SHLEN]
+    ldr x4, [x28, sapphire.ST_DFG_SHLEN]
     cmp x19, x4
     b.ge .bgt_done
-    ldr x5, [x28, kyogre.ST_DFG_SHADERS]
+    ldr x5, [x28, sapphire.ST_DFG_SHADERS]
     lsl x6, x19, 7
     add x20, x5, x6             // x20 = RecShader*
     ldr x6, [x20, RS_HOST_RNG]
@@ -2006,11 +2006,11 @@ build_gpu_tables:
     str xzr, [sp, 192]          // cache_line = 0
     str xzr, [sp, 200]          // cache_col = 0
     str xzr, [sp, 208]          // cache_ecol = 0
-    ldr x4, [x28, kyogre.ST_MOD_LEN]
+    ldr x4, [x28, sapphire.ST_MOD_LEN]
     cmp x0, x4
     b.hs .bgt_src_done
     bl core.mod_ptr
-    ldr x4, [x0, kyogre.MOD_SRC]
+    ldr x4, [x0, sapphire.MOD_SRC]
     str x4, [sp, 176]
 .bgt_src_done:
 
@@ -2300,7 +2300,7 @@ build_gpu_tables:
     // Build qualified name "<mod_name>.<shader_name>"
     ldr x0, [x21, shdr.SD_MOD]
     bl core.mod_ptr
-    ldr x0, [x0, kyogre.MOD_NAME]
+    ldr x0, [x0, sapphire.MOD_NAME]
     ldr x1, [x21, shdr.SD_NAME]
     bl sys.str_join_dot
     mov x1, x0
@@ -2507,13 +2507,13 @@ write_defogger_file:
     str xzr, [sp, 648]          // shrg_cnt
 
     // 1. Compute SHA-256 of emitted binary image ST_OUT_BUF[0..ST_OUT_LEN)
-    ldr x0, [x28, kyogre.ST_OUT_BUF]
-    ldr x1, [x28, kyogre.ST_OUT_LEN]
+    ldr x0, [x28, sapphire.ST_OUT_BUF]
+    ldr x1, [x28, sapphire.ST_OUT_LEN]
     add x2, sp, 264
     bl sha256_compute
 
     // Allocate sym_map and sym_ct arrays filled with DFG_NONE
-    ldr x19, [x28, kyogre.ST_SYM_LEN]
+    ldr x19, [x28, sapphire.ST_SYM_LEN]
     add x0, x19, 1
     lsl x0, x0, 2
     bl sys.alloc
@@ -2545,7 +2545,7 @@ write_defogger_file:
 
     // 2. Build FILES table from ST_MODS[0..ST_MOD_LEN)
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_MOD_LEN]
+    ldr x20, [x28, sapphire.ST_MOD_LEN]
 .wk_flp:
     cmp x19, x20
     b.ge .wk_fld
@@ -2553,13 +2553,13 @@ write_defogger_file:
     bl core.mod_ptr
     mov x21, x0                 // Module*
 
-    ldr x0, [x21, kyogre.MOD_PATH]
+    ldr x0, [x21, sapphire.MOD_PATH]
     bl map_path
     mov x1, x0
     add x0, sp, 0
     bl str_intern
     mov x22, x0
-    ldr x0, [x21, kyogre.MOD_NORM]
+    ldr x0, [x21, sapphire.MOD_NORM]
     bl map_path
     bl sys.path_normalize
     mov x1, x0
@@ -2567,11 +2567,11 @@ write_defogger_file:
     bl str_intern
     mov x23, x0
     add x0, sp, 0
-    ldr x1, [x21, kyogre.MOD_NAME]
+    ldr x1, [x21, sapphire.MOD_NAME]
     bl str_intern
     mov x24, x0
 
-    ldr x25, [x21, kyogre.MOD_SRC]
+    ldr x25, [x21, sapphire.MOD_SRC]
     mov x26, 0
     cbz x25, .wk_fhash
     mov x0, x25
@@ -2606,7 +2606,7 @@ write_defogger_file:
 
     // 3. Build REGIONS table from ST_REGIONS[0..ST_REG_LEN)
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_REG_LEN]
+    ldr x20, [x28, sapphire.ST_REG_LEN]
 .wk_rlp:
     cmp x19, x20
     b.ge .wk_rld
@@ -2615,26 +2615,26 @@ write_defogger_file:
     mov x21, x0                 // RegRec*
 
     add x0, sp, 0
-    ldr x1, [x21, kyogre.RG_NAME]
+    ldr x1, [x21, sapphire.RG_NAME]
     bl str_intern
     mov x22, x0                 // name_str
 
     // attrs: bits 0..3 from RG_ATTRS, bit 4 = EMITTED, bit 5 = ADDR_ONLY
-    ldr x23, [x21, kyogre.RG_ATTRS]
+    ldr x23, [x21, sapphire.RG_ATTRS]
     and x23, x23, 0x0F
-    ldr x4, [x21, kyogre.RG_EMITTED]
+    ldr x4, [x21, sapphire.RG_EMITTED]
     cbz x4, .wk_ra1
     orr x23, x23, 16
 .wk_ra1:
-    ldr x4, [x21, kyogre.RG_ATTRS]
-    tst x4, kyogre.REG_ATTR_ADDRESS
+    ldr x4, [x21, sapphire.RG_ATTRS]
+    tst x4, sapphire.REG_ATTR_ADDRESS
     b.eq .wk_ra2
     orr x23, x23, 32
 .wk_ra2:
 
     // elf_shndx
     mov x24, DFG_NONE
-    ldr x5, [x28, kyogre.ST_DFG_ELF]
+    ldr x5, [x28, sapphire.ST_DFG_ELF]
     cbz x5, .wk_rshd
     ldr x6, [x5, ELFS_R2S]
     ldr x7, [x5, ELFS_REG_LEN]
@@ -2647,13 +2647,13 @@ write_defogger_file:
 .wk_rshd:
 
     // Compute region size: in ELF mode RG_DATA_LEN; in raw mode sum RecRanges for this region
-    ldr x25, [x21, kyogre.RG_DATA_LEN]
-    ldr x5, [x28, kyogre.ST_OUT_FMT]
-    cmp x5, kyogre.FMT_ELF64_OBJ
+    ldr x25, [x21, sapphire.RG_DATA_LEN]
+    ldr x5, [x28, sapphire.ST_OUT_FMT]
+    cmp x5, sapphire.FMT_ELF64_OBJ
     b.eq .wk_rszd
     mov x25, 0
-    ldr x6, [x28, kyogre.ST_DFG_RANGES]
-    ldr x7, [x28, kyogre.ST_DFG_RLEN]
+    ldr x6, [x28, sapphire.ST_DFG_RANGES]
+    ldr x7, [x28, sapphire.ST_DFG_RLEN]
     mov x8, 0
 .wk_rsz_lp:
     cmp x8, x7
@@ -2674,7 +2674,7 @@ write_defogger_file:
     mov x1, x22
     bl db_u32                   // name_str
     add x0, sp, 48
-    ldr x1, [x21, kyogre.RG_MOD]
+    ldr x1, [x21, sapphire.RG_MOD]
     bl db_u32                   // mod_id
     add x0, sp, 48
     mov x1, x23
@@ -2683,7 +2683,7 @@ write_defogger_file:
     mov x1, x24
     bl db_u32                   // elf_shndx
     add x0, sp, 48
-    ldr x1, [x21, kyogre.RG_ALIGN]
+    ldr x1, [x21, sapphire.RG_ALIGN]
     bl db_u64                   // align_v
     add x0, sp, 48
     mov x1, 0                   // vaddr (0 unless address-only)
@@ -2698,8 +2698,8 @@ write_defogger_file:
 
     // 4. Build EXPANSIONS table from ST_EXP_BUF[0..ST_EXP_LEN)
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_EXP_LEN]
-    ldr x21, [x28, kyogre.ST_EXP_BUF]
+    ldr x20, [x28, sapphire.ST_EXP_LEN]
+    ldr x21, [x28, sapphire.ST_EXP_BUF]
 .wk_elp:
     cmp x19, x20
     b.ge .wk_eld
@@ -2763,7 +2763,7 @@ write_defogger_file:
 
     // 5a. Pre-pass: assign dfg_sym_id for all emitted/placed symbols & externs
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_SYM_LEN]
+    ldr x20, [x28, sapphire.ST_SYM_LEN]
     ldr x21, [sp, 296]          // sym_map*
     mov x22, 0                  // dfg_sym_id counter
 .wk_sm_lp:
@@ -2772,24 +2772,24 @@ write_defogger_file:
     mov x0, x19
     bl core.sym_ptr
     mov x23, x0                 // Symbol*
-    ldr x4, [x23, kyogre.SM_KIND]
-    cmp x4, kyogre.SYM_CONST
+    ldr x4, [x23, sapphire.SM_KIND]
+    cmp x4, sapphire.SYM_CONST
     b.eq .wk_sm_nx              // skip constants from symbol table
-    cmp x4, kyogre.SYM_EXTERN
+    cmp x4, sapphire.SYM_EXTERN
     b.eq .wk_sm_keep
     // Check if placed (addr_def != 0)
-    ldr x5, [x23, kyogre.SM_ADDR_DEF]
+    ldr x5, [x23, sapphire.SM_ADDR_DEF]
     cbz x5, .wk_sm_nx
     // If symbol belongs to a region in elf64-obj or unemitted region, check emitted
-    ldr x6, [x23, kyogre.SM_REG_IDX]
+    ldr x6, [x23, sapphire.SM_REG_IDX]
     cmp x6, 0
     b.lt .wk_sm_keep
     mov x0, x6
     bl core.reg_ptr
-    ldr x7, [x0, kyogre.RG_EMITTED]
+    ldr x7, [x0, sapphire.RG_EMITTED]
     cbnz x7, .wk_sm_keep
-    ldr x7, [x0, kyogre.RG_ATTRS]
-    tst x7, kyogre.REG_ATTR_ADDRESS
+    ldr x7, [x0, sapphire.RG_ATTRS]
+    tst x7, sapphire.REG_ATTR_ADDRESS
     b.eq .wk_sm_nx
 .wk_sm_keep:
     str w22, [x21, x19, lsl 2]
@@ -2802,7 +2802,7 @@ write_defogger_file:
 
     // 5b. Build CONTRACTS table and record raw_sym -> contract_id in sym_ct
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_CONTRACT_LEN]
+    ldr x20, [x28, sapphire.ST_CONTRACT_LEN]
     cbz x20, .wk_ctd
     ldr x4, [sp, 344]
     orr x4, x4, DFG_FLG_HAS_CONTRACTS
@@ -2810,30 +2810,30 @@ write_defogger_file:
 .wk_ctlp:
     cmp x19, x20
     b.ge .wk_ctd
-    ldr x5, [x28, kyogre.ST_CONTRACTS]
-    mov x6, kyogre.CT_SIZE
+    ldr x5, [x28, sapphire.ST_CONTRACTS]
+    mov x6, sapphire.CT_SIZE
     madd x21, x19, x6, x5       // ContractDecl*
 
     // Find matching raw symbol by (mod_idx, sym_name)
-    ldr x22, [x21, kyogre.CT_MOD]
-    ldr x23, [x21, kyogre.CT_NAME]
+    ldr x22, [x21, sapphire.CT_MOD]
+    ldr x23, [x21, sapphire.CT_NAME]
     mov x24, DFG_NONE          // matched dfg sym_id
     mov x25, 0                  // req_cpu_tier
     mov x26, 0                  // raw sym loop
-    ldr x27, [x28, kyogre.ST_SYM_LEN]
+    ldr x27, [x28, sapphire.ST_SYM_LEN]
 .wk_ctf:
     cmp x26, x27
     b.ge .wk_ctfd
     mov x0, x26
     bl core.sym_ptr
     mov x4, x0
-    ldr x5, [x4, kyogre.SM_MOD]
+    ldr x5, [x4, sapphire.SM_MOD]
     cmp x5, x22
     b.ne .wk_ctfn
-    ldr x5, [x4, kyogre.SM_KIND]
-    cmp x5, kyogre.SYM_LABEL
+    ldr x5, [x4, sapphire.SM_KIND]
+    cmp x5, sapphire.SYM_LABEL
     b.ne .wk_ctfn
-    ldr x0, [x4, kyogre.SM_NAME]
+    ldr x0, [x4, sapphire.SM_NAME]
     mov x1, x23
     str x4, [sp, -16]!
     bl sys.streq
@@ -2845,12 +2845,12 @@ write_defogger_file:
     ldr x6, [sp, 304]           // sym_ct*
     str w19, [x6, x26, lsl 2]
     // Fetch req_cpu_tier from symbol's region if any
-    ldr x7, [x4, kyogre.SM_REG_IDX]
+    ldr x7, [x4, sapphire.SM_REG_IDX]
     cmp x7, 0
     b.lt .wk_ctfd
     mov x0, x7
     bl core.reg_ptr
-    ldr x25, [x0, kyogre.RG_REQS]
+    ldr x25, [x0, sapphire.RG_REQS]
     b .wk_ctfd
 .wk_ctfn:
     add x26, x26, 1
@@ -2860,7 +2860,7 @@ write_defogger_file:
     mov x1, x23
     bl str_intern
     mov x26, x0                 // name_str
-    ldr x0, [x21, kyogre.CT_FILE]
+    ldr x0, [x21, sapphire.CT_FILE]
     bl resolve_file_id
     mov x27, x0                 // file_id
 
@@ -2877,34 +2877,34 @@ write_defogger_file:
     mov x1, x27
     bl db_u32                   // 0x0C file_id
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_LINE]
+    ldr x1, [x21, sapphire.CT_LINE]
     bl db_u32                   // 0x10 line
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_FLAGS]
+    ldr x1, [x21, sapphire.CT_FLAGS]
     bl db_u32                   // 0x14 flags
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_IN_MASK]
+    ldr x1, [x21, sapphire.CT_IN_MASK]
     bl db_u64                   // 0x18 in_gp
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_IN_VEC]
+    ldr x1, [x21, sapphire.CT_IN_VEC]
     bl db_u64                   // 0x20 in_vec
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_OUT_MASK]
+    ldr x1, [x21, sapphire.CT_OUT_MASK]
     bl db_u64                   // 0x28 out_gp
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_OUT_VEC]
+    ldr x1, [x21, sapphire.CT_OUT_VEC]
     bl db_u64                   // 0x30 out_vec
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_CLOB_MASK]
+    ldr x1, [x21, sapphire.CT_CLOB_MASK]
     bl db_u64                   // 0x38 clob_gp
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_CLOB_VEC]
+    ldr x1, [x21, sapphire.CT_CLOB_VEC]
     bl db_u64                   // 0x40 clob_vec
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_STACK_MAX]
+    ldr x1, [x21, sapphire.CT_STACK_MAX]
     bl db_u64                   // 0x48 stack_max
     add x0, sp, 168
-    ldr x1, [x21, kyogre.CT_STACK_NET]
+    ldr x1, [x21, sapphire.CT_STACK_NET]
     bl db_u64                   // 0x50 stack_net
     add x0, sp, 168
     mov x1, x25
@@ -2916,7 +2916,7 @@ write_defogger_file:
 
     // 5c. Build SYMBOLS table
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_SYM_LEN]
+    ldr x20, [x28, sapphire.ST_SYM_LEN]
 .wk_sylp:
     cmp x19, x20
     b.ge .wk_syd
@@ -2930,15 +2930,15 @@ write_defogger_file:
     mov x21, x0                 // Symbol*
 
     // Compute symbol size: in ELF mode SM_SYM_SIZE; in raw mode distance to next placed SYM_LABEL
-    ldr x22, [x21, kyogre.SM_SYM_SIZE]
-    ldr x5, [x28, kyogre.ST_OUT_FMT]
-    cmp x5, kyogre.FMT_ELF64_OBJ
+    ldr x22, [x21, sapphire.SM_SYM_SIZE]
+    ldr x5, [x28, sapphire.ST_OUT_FMT]
+    cmp x5, sapphire.FMT_ELF64_OBJ
     b.eq .wk_syszd
-    ldr x5, [x21, kyogre.SM_KIND]
+    ldr x5, [x21, sapphire.SM_KIND]
     cbnz x5, .wk_syszd          // only SYM_LABEL == 0
-    ldr x6, [x21, kyogre.SM_ADDR]
-    ldr x7, [x28, kyogre.ST_ORG]
-    ldr x8, [x28, kyogre.ST_OUT_LEN]
+    ldr x6, [x21, sapphire.SM_ADDR]
+    ldr x7, [x28, sapphire.ST_ORG]
+    ldr x8, [x28, sapphire.ST_OUT_LEN]
     add x7, x7, x8              // end_addr = org + image_size
     cmp x6, x7
     b.hs .wk_syszd
@@ -2957,9 +2957,9 @@ write_defogger_file:
     bl core.sym_ptr
     ldr x9, [sp, 16]
     ldp x6, x7, [sp], 32
-    ldr x11, [x0, kyogre.SM_KIND]
+    ldr x11, [x0, sapphire.SM_KIND]
     cbnz x11, .wk_sysz_n
-    ldr x12, [x0, kyogre.SM_ADDR]
+    ldr x12, [x0, sapphire.SM_ADDR]
     cmp x12, x6
     b.ls .wk_sysz_n
     cmp x12, x22
@@ -2973,24 +2973,24 @@ write_defogger_file:
 .wk_syszd:
 
     // Intern short name_str (for PRIVATE_LABEL format ".L<id>")
-    ldr x5, [x21, kyogre.SM_KIND]
-    cmp x5, kyogre.SYM_PRIVATE_LABEL
+    ldr x5, [x21, sapphire.SM_KIND]
+    cmp x5, sapphire.SYM_PRIVATE_LABEL
     b.eq .wk_sy_priv
     add x0, sp, 0
-    ldr x1, [x21, kyogre.SM_NAME]
+    ldr x1, [x21, sapphire.SM_NAME]
     bl str_intern
     mov x23, x0                 // name_str
 
     // Build qual_name_str: "<mod>.<name>" for LABEL/ALIAS, else same as name_str
-    ldr x5, [x21, kyogre.SM_KIND]
-    cmp x5, kyogre.SYM_LABEL
+    ldr x5, [x21, sapphire.SM_KIND]
+    cmp x5, sapphire.SYM_LABEL
     b.eq .wk_sy_qual
-    cmp x5, kyogre.SYM_ALIAS
+    cmp x5, sapphire.SYM_ALIAS
     b.ne .wk_sy_noq
 .wk_sy_qual:
-    ldr x0, [x21, kyogre.SM_MOD]
+    ldr x0, [x21, sapphire.SM_MOD]
     bl core.mod_ptr
-    ldr x1, [x0, kyogre.MOD_NAME]
+    ldr x1, [x0, sapphire.MOD_NAME]
     add x2, sp, 400             // tmp_name[128]
     mov x3, 0
 .wk_q1:
@@ -3005,7 +3005,7 @@ write_defogger_file:
     mov w4, '.'
     strb w4, [x2, x3]
     add x3, x3, 1
-    ldr x1, [x21, kyogre.SM_NAME]
+    ldr x1, [x21, sapphire.SM_NAME]
     mov x5, 0
 .wk_q2:
     cmp x3, 126
@@ -3045,8 +3045,8 @@ write_defogger_file:
 
     // section_id
     mov x25, 0
-    ldr x6, [x21, kyogre.SM_REG_IDX]
-    ldr x5, [x28, kyogre.ST_DFG_ELF]
+    ldr x6, [x21, sapphire.SM_REG_IDX]
+    ldr x5, [x28, sapphire.ST_DFG_ELF]
     cbz x5, .wk_sy_secd
     cmp x6, 0
     b.lt .wk_sy_secd
@@ -3060,13 +3060,13 @@ write_defogger_file:
     mov x25, x9
 .wk_sy_secd:
 
-    ldr x0, [x21, kyogre.SM_FILE]
+    ldr x0, [x21, sapphire.SM_FILE]
     bl resolve_file_id
     mov x26, x0                 // file_id
 
     // Write 56-byte Symbol row
     add x0, sp, 144
-    ldr x1, [x21, kyogre.SM_ADDR]
+    ldr x1, [x21, sapphire.SM_ADDR]
     bl db_u64                   // 0x00 addr
     add x0, sp, 144
     mov x1, x22
@@ -3078,9 +3078,9 @@ write_defogger_file:
     mov x1, x24
     bl db_u32                   // 0x14 qual_name_str
     add x0, sp, 144
-    ldr x1, [x21, kyogre.SM_MOD]
+    ldr x1, [x21, sapphire.SM_MOD]
     bl db_u32                   // 0x18 mod_id
-    ldr x1, [x21, kyogre.SM_REG_IDX]
+    ldr x1, [x21, sapphire.SM_REG_IDX]
     cmp x1, 0
     mov x4, DFG_NONE
     csel x1, x4, x1, lt
@@ -3093,13 +3093,13 @@ write_defogger_file:
     mov x1, x26
     bl db_u32                   // 0x24 file_id
     add x0, sp, 144
-    ldr x1, [x21, kyogre.SM_LINE]
+    ldr x1, [x21, sapphire.SM_LINE]
     bl db_u32                   // 0x28 line
     add x0, sp, 144
-    ldr x1, [x21, kyogre.SM_KIND]
+    ldr x1, [x21, sapphire.SM_KIND]
     bl db_u8                    // 0x2C kind
     add x0, sp, 144
-    ldr x1, [x21, kyogre.SM_OBJ_META]
+    ldr x1, [x21, sapphire.SM_OBJ_META]
     and x1, x1, 0x1F
     bl db_u8                    // 0x2D flags
     add x0, sp, 144
@@ -3107,7 +3107,7 @@ write_defogger_file:
     bl db_u16                   // 0x2E reserved
 
     // 0x30 parent_sym_id
-    ldr x5, [x21, kyogre.SM_PARENT]
+    ldr x5, [x21, sapphire.SM_PARENT]
     mov x1, DFG_NONE
     cmp x5, 0
     b.lt .wk_syp_wr
@@ -3132,12 +3132,12 @@ write_defogger_file:
 
     // 6. Build FRAMES table from ST_FRAMES_BUF[0..ST_FRAMES_LEN)
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_FRAMES_LEN]
+    ldr x20, [x28, sapphire.ST_FRAMES_LEN]
     cbz x20, .wk_frd
     ldr x4, [sp, 344]
     orr x4, x4, DFG_FLG_HAS_FRAMES
     str x4, [sp, 344]
-    ldr x21, [x28, kyogre.ST_FRAMES_BUF]
+    ldr x21, [x28, sapphire.ST_FRAMES_BUF]
 .wk_frlp:
     cmp x19, x20
     b.ge .wk_frd
@@ -3150,7 +3150,7 @@ write_defogger_file:
     mov x24, DFG_NONE
     cmp x5, 0
     b.lt .wk_frs_ok
-    ldr x6, [x28, kyogre.ST_SYM_LEN]
+    ldr x6, [x28, sapphire.ST_SYM_LEN]
     cmp x5, x6
     b.ge .wk_frs_ok
     ldr x7, [sp, 296]
@@ -3191,14 +3191,14 @@ write_defogger_file:
 .wk_frd:
 
     // 7. Build SECTIONS & RANGES tables
-    ldr x5, [x28, kyogre.ST_OUT_FMT]
-    cmp x5, kyogre.FMT_ELF64_OBJ
+    ldr x5, [x28, sapphire.ST_OUT_FMT]
+    cmp x5, sapphire.FMT_ELF64_OBJ
     b.eq .wk_elf_ranges
 
     // ---- 7a. RAW MODE RANGES ----
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_DFG_RLEN]
-    ldr x21, [x28, kyogre.ST_DFG_RANGES]
+    ldr x20, [x28, sapphire.ST_DFG_RLEN]
+    ldr x21, [x28, sapphire.ST_DFG_RANGES]
 .wk_rr_lp:
     cmp x19, x20
     b.ge .wk_rr_d
@@ -3220,7 +3220,7 @@ write_defogger_file:
     ldr x4, [sp, 344]
     orr x4, x4, DFG_FLG_ELF_SECTIONS
     str x4, [sp, 344]
-    ldr x21, [x28, kyogre.ST_DFG_ELF]
+    ldr x21, [x28, sapphire.ST_DFG_ELF]
     cbz x21, .wk_resv
 
     ldr x22, [x21, ELFS_SECS]
@@ -3363,8 +3363,8 @@ write_defogger_file:
 
     // User region x6: emit all recorded RecRanges belonging to region x6
     ldr x8, [x20, elf64_obj.ES_OFFSET] // sec_foff
-    ldr x9, [x28, kyogre.ST_DFG_RANGES]
-    ldr x10, [x28, kyogre.ST_DFG_RLEN]
+    ldr x9, [x28, sapphire.ST_DFG_RANGES]
+    ldr x10, [x28, sapphire.ST_DFG_RLEN]
     mov x11, 0
 .wk_er_ur:
     cmp x11, x10
@@ -3463,7 +3463,7 @@ write_defogger_file:
 
 .wk_er_tail:
     // Trailing alignment + Section Header Table [cursor, image_size)
-    ldr x8, [x28, kyogre.ST_OUT_LEN]
+    ldr x8, [x28, sapphire.ST_OUT_LEN]
     cmp x8, x27
     b.ls .wk_resv
     add x2, sp, 352
@@ -3487,31 +3487,31 @@ write_defogger_file:
     // 8. Build RESERVATIONS table (first collect REG_ATTR_ADDRESS reserves, then serialize ST_DFG_RESV)
 .wk_resv:
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_REG_LEN]
+    ldr x20, [x28, sapphire.ST_REG_LEN]
 .wk_ar_lp:
     cmp x19, x20
     b.ge .wk_ar_d
     mov x0, x19
     bl core.reg_ptr
     mov x21, x0
-    ldr x4, [x21, kyogre.RG_ATTRS]
-    tst x4, kyogre.REG_ATTR_ADDRESS
+    ldr x4, [x21, sapphire.RG_ATTRS]
+    tst x4, sapphire.REG_ATTR_ADDRESS
     b.eq .wk_ar_nx
-    ldr x4, [x21, kyogre.RG_FROM_IMP]
+    ldr x4, [x21, sapphire.RG_FROM_IMP]
     cbnz x4, .wk_ar_nx
-    ldr x22, [x21, kyogre.RG_STMTS]
-    ldr x23, [x21, kyogre.RG_STMT_LEN]
+    ldr x22, [x21, sapphire.RG_STMTS]
+    ldr x23, [x21, sapphire.RG_STMT_LEN]
     mov x24, 0
 .wk_ar_sl:
     cmp x24, x23
     b.ge .wk_ar_nx
-    mov x5, kyogre.SN_SIZE
+    mov x5, sapphire.SN_SIZE
     madd x25, x24, x5, x22
-    ldr x6, [x25, kyogre.SN_KIND]
-    cmp x6, kyogre.STMT_RESERVE
+    ldr x6, [x25, sapphire.SN_KIND]
+    cmp x6, sapphire.STMT_RESERVE
     b.ne .wk_ar_sn
-    ldr x0, [x25, kyogre.SN_OFFSET]
-    ldr x1, [x25, kyogre.SN_SIZE_B]
+    ldr x0, [x25, sapphire.SN_OFFSET]
+    ldr x1, [x25, sapphire.SN_SIZE_B]
     mov x2, x19
     mov x3, x25
     mov x4, 2                   // ADDR_ONLY
@@ -3524,8 +3524,8 @@ write_defogger_file:
     b .wk_ar_lp
 .wk_ar_d:
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_DFG_RESV_LEN]
-    ldr x21, [x28, kyogre.ST_DFG_RESV]
+    ldr x20, [x28, sapphire.ST_DFG_RESV_LEN]
+    ldr x21, [x28, sapphire.ST_DFG_RESV]
 .wk_rvlp:
     cmp x19, x20
     b.ge .wk_rvd
@@ -3536,7 +3536,7 @@ write_defogger_file:
     // section_id from reg_idx if ELF
     mov x24, 0
     ldr x6, [x22, RR_REG]
-    ldr x5, [x28, kyogre.ST_DFG_ELF]
+    ldr x5, [x28, sapphire.ST_DFG_ELF]
     cbz x5, .wk_rv_sd
     cmp x6, 0
     b.lt .wk_rv_sd
@@ -3549,10 +3549,10 @@ write_defogger_file:
     b.lt .wk_rv_sd
     mov x24, x9
 .wk_rv_sd:
-    ldr x0, [x23, kyogre.SN_FILE]
+    ldr x0, [x23, sapphire.SN_FILE]
     bl resolve_file_id
     mov x25, x0
-    ldr x26, [x23, kyogre.SN_LINE]
+    ldr x26, [x23, sapphire.SN_LINE]
     mov x0, x25
     mov x1, x26
     mov x2, 1
@@ -3582,7 +3582,7 @@ write_defogger_file:
     add x0, sp, 120
     bl db_u16                   // 0x1E end_col
     add x0, sp, 120
-    ldr x1, [x23, kyogre.SN_MOD]
+    ldr x1, [x23, sapphire.SN_MOD]
     bl db_u32                   // 0x20 mod_id
     ldr x1, [x22, RR_REG]
     cmp x1, 0
@@ -3591,7 +3591,7 @@ write_defogger_file:
     add x0, sp, 120
     bl db_u32                   // 0x24 region_id
     add x0, sp, 120
-    ldr x1, [x23, kyogre.SN_EXP_ID]
+    ldr x1, [x23, sapphire.SN_EXP_ID]
     bl db_u32                   // 0x28 expansion_id
     add x0, sp, 120
     ldr x1, [x22, RR_FLAGS]
@@ -3618,7 +3618,7 @@ write_defogger_file:
 .wk_no_sh_flg:
 
     // 9. Assemble final Defogger file in outbuf ([sp+240])
-    ldr x4, [x28, kyogre.ST_GC_ENABLED]
+    ldr x4, [x28, sapphire.ST_GC_ENABLED]
     cbz x4, .wk_no_gc
     ldr x5, [sp, 344]
     orr x5, x5, DFG_FLG_GC_ENABLED
@@ -3632,11 +3632,11 @@ write_defogger_file:
     cbz x4, .wk_tc1
     add x19, x19, 1
 .wk_tc1:
-    ldr x4, [x28, kyogre.ST_CONTRACT_LEN]
+    ldr x4, [x28, sapphire.ST_CONTRACT_LEN]
     cbz x4, .wk_tc2
     add x19, x19, 1
 .wk_tc2:
-    ldr x4, [x28, kyogre.ST_FRAMES_LEN]
+    ldr x4, [x28, sapphire.ST_FRAMES_LEN]
     cbz x4, .wk_tc3
     add x19, x19, 1
 .wk_tc3:
@@ -3674,28 +3674,28 @@ write_defogger_file:
     mov x1, x19
     bl db_u32                   // 0x0C table_count
     add x0, sp, 240
-    ldr x1, [x28, kyogre.ST_ARCH]
+    ldr x1, [x28, sapphire.ST_ARCH]
     bl db_u8                    // 0x10 arch
     add x0, sp, 240
     mov x1, 64                  // default bits
     bl db_u8                    // 0x11 bits
     add x0, sp, 240
-    ldr x1, [x28, kyogre.ST_ABI]
+    ldr x1, [x28, sapphire.ST_ABI]
     bl db_u8                    // 0x12 abi
     add x0, sp, 240
-    ldr x1, [x28, kyogre.ST_OUT_FMT]
+    ldr x1, [x28, sapphire.ST_OUT_FMT]
     bl db_u8                    // 0x13 out_fmt
     add x0, sp, 240
     mov x1, 0
     bl db_u32                   // 0x14 reserved0
     add x0, sp, 240
-    ldr x1, [x28, kyogre.ST_ORG]
-    ldr x4, [x28, kyogre.ST_OUT_FMT]
-    cmp x4, kyogre.FMT_ELF64_OBJ
+    ldr x1, [x28, sapphire.ST_ORG]
+    ldr x4, [x28, sapphire.ST_OUT_FMT]
+    cmp x4, sapphire.FMT_ELF64_OBJ
     csel x1, xzr, x1, eq
     bl db_u64                   // 0x18 image_org
     add x0, sp, 240
-    ldr x1, [x28, kyogre.ST_OUT_LEN]
+    ldr x1, [x28, sapphire.ST_OUT_LEN]
     bl db_u64                   // 0x20 image_size
     add x0, sp, 240
     mov x1, 0                   // 0x28 total_size (patched at end)
@@ -3726,7 +3726,7 @@ write_defogger_file:
     mov x1, DFG_TBL_FILES
     mov x2, x20
     ldr x3, [sp, 24 + DB_LEN]
-    ldr x4, [x28, kyogre.ST_MOD_LEN]
+    ldr x4, [x28, sapphire.ST_MOD_LEN]
     mov x5, DFG_FILE_SZ
     bl emit_dir_entry
     mov x20, x0
@@ -3736,7 +3736,7 @@ write_defogger_file:
     mov x1, DFG_TBL_REGIONS
     mov x2, x20
     ldr x3, [sp, 48 + DB_LEN]
-    ldr x4, [x28, kyogre.ST_REG_LEN]
+    ldr x4, [x28, sapphire.ST_REG_LEN]
     mov x5, DFG_REGION_SZ
     bl emit_dir_entry
     mov x20, x0
@@ -3746,7 +3746,7 @@ write_defogger_file:
     mov x1, DFG_TBL_EXPANSIONS
     mov x2, x20
     ldr x3, [sp, 72 + DB_LEN]
-    ldr x4, [x28, kyogre.ST_EXP_LEN]
+    ldr x4, [x28, sapphire.ST_EXP_LEN]
     mov x5, DFG_EXP_SZ
     bl emit_dir_entry
     mov x20, x0
@@ -3784,7 +3784,7 @@ write_defogger_file:
     mov x20, x0
 
     // 8. CONTRACTS (optional)
-    ldr x4, [x28, kyogre.ST_CONTRACT_LEN]
+    ldr x4, [x28, sapphire.ST_CONTRACT_LEN]
     cbz x4, .wk_d_fr
     add x0, sp, 240
     mov x1, DFG_TBL_CONTRACTS
@@ -3796,7 +3796,7 @@ write_defogger_file:
 
 .wk_d_fr:
     // 9. FRAMES (optional)
-    ldr x4, [x28, kyogre.ST_FRAMES_LEN]
+    ldr x4, [x28, sapphire.ST_FRAMES_LEN]
     cbz x4, .wk_d_sc
     add x0, sp, 240
     mov x1, DFG_TBL_FRAMES
@@ -3908,7 +3908,7 @@ write_defogger_file:
     add x0, sp, 240
     bl db_align8
 
-    ldr x4, [x28, kyogre.ST_CONTRACT_LEN]
+    ldr x4, [x28, sapphire.ST_CONTRACT_LEN]
     cbz x4, .wk_p_fr
     add x0, sp, 240
     ldr x1, [sp, 168 + DB_PTR]
@@ -3918,7 +3918,7 @@ write_defogger_file:
     bl db_align8
 
 .wk_p_fr:
-    ldr x4, [x28, kyogre.ST_FRAMES_LEN]
+    ldr x4, [x28, sapphire.ST_FRAMES_LEN]
     cbz x4, .wk_p_sc
     add x0, sp, 240
     ldr x1, [sp, 192 + DB_PTR]
@@ -3974,7 +3974,7 @@ write_defogger_file:
     str x2, [x1, 0x28]
 
     // Write file to ST_DEFOGGER_PATH
-    ldr x0, [x28, kyogre.ST_DEFOGGER_PATH]
+    ldr x0, [x28, sapphire.ST_DEFOGGER_PATH]
     bl sys.write_file
 
     add sp, sp, 656

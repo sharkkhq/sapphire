@@ -1,5 +1,5 @@
 // tools/defogger/replay/verify.asm — Forward-oracle vs backward-reconstruction round-trip verifier
-// Pure Kyogre x86-64 assembly. Zero OS calls.
+// Pure Sapphire x86-64 assembly. Zero OS calls.
 // Dependencies: tools/defogger/target/linux/abi/ptrace_x64.asm, tools/defogger/trace/crc.asm,
 //               tools/defogger/replay/{schema,reverse}.asm
 // Regions: text

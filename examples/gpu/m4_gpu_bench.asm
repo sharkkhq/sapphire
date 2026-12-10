@@ -1,5 +1,5 @@
 // examples/gpu/m4_gpu_bench.asm — Zero-C Apple M4 10-Core GPU Compute Roofline & Unified Memory Bandwidth Benchmark!
-// Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
+// Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
 // Uses assembly-time `--gpu apple_msl` shaders + `mach_absolute_time`/`mach_timebase_info` via LC_DYLD_CHAINED_FIXUPS:
 //   1. FP32 FMA Roofline: 65,536 threads * 256 iters * 8 FMAs * 2 FLOPs = 268.4 MFLOPs/dispatch (x8 = 2.15 GFLOPs)
 //   2. Unified Memory Copy Bandwidth: 16 MiB src -> 16 MiB dst (32 MiB R+W traffic per dispatch, verified bit-exact!)
@@ -326,7 +326,7 @@ _start:
     end
     ret
 
-s_fn_main: byte "kyogre_main", 0
+s_fn_main: byte "sapphire_main", 0
 s_fma1:    byte "M4 GPU FP32 FMA Roofline: "
 s_fma1_end:
 s_fma2:    byte " GFLOP/s (16x batched 2.15 GFLOP dispatches, zero-C Mach-O)\n"

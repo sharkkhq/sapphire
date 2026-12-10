@@ -11,7 +11,7 @@ import "std/compress/deflate.asm" as deflate
 EOF
 
 for target in aapcs64 sysv_x64; do
-    ./kyogre build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    ./sapphire build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -45,7 +45,7 @@ emit deflate.rodata
 emit deflate.text
 EOF
 
-check_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
+check_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
 printf '%s\n' "$check_out"
 
 for target in sysv_x64 aapcs64; do
@@ -200,7 +200,7 @@ write_vec("e_fixed", p_fixed)
 
 # 5. dynamic Huffman (BTYPE=2)
 prose = (
-    b"Kyogre streaming DEFLATE inflates arbitrarily chunked RFC 1951 & RFC 1950 streams "
+    b"Sapphire streaming DEFLATE inflates arbitrarily chunked RFC 1951 & RFC 1950 streams "
     b"using a caller-owned 32 KiB circular sliding window with zero over-read! "
 ) * 25 + b"Tail-9876543210!"
 c_dyn = raw_deflate(prose, level=9)
@@ -1219,7 +1219,7 @@ EOF
 
 for target in aapcs64 sysv_x64; do
     bin="$TMP/stream_rt_${target}"
-    ./kyogre build --target "$target" "$TMP/stream_rt.asm" -o "$bin"
+    ./sapphire build --target "$target" "$TMP/stream_rt.asm" -o "$bin"
     chmod +x "$bin"
     if [ "$target" = "aapcs64" ]; then
         run_a64 "$bin"

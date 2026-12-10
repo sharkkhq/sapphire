@@ -9,7 +9,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 SCRATCH="$ROOT/build/defogger/test_kfd_$$"
 
@@ -25,7 +25,7 @@ skip=0
 echo "=== Defogger KFD Wave-Debug Test Suite ==="
 
 # 1. Offline unit test: KFD 1.23 ABI + GFX10.3 CWSR parser + RDNA2 wave PC disassembly
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/test_cwsr_driver.asm" -o "$SCRATCH/test_cwsr_driver"
 chmod +x "$SCRATCH/test_cwsr_driver"
 cwsr_out="$("$SCRATCH/test_cwsr_driver")"
@@ -34,7 +34,7 @@ echo "[PASS] offline KFD ABI + GFX10.3 CWSR + RDNA2 disas ($cwsr_out)"
 pass=$((pass + 1))
 
 # 2. Offline unit test: signal-handler cleanup path with mock ioctl/close vtable
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/test_kfd_sig_driver.asm" -o "$SCRATCH/test_kfd_sig_driver"
 chmod +x "$SCRATCH/test_kfd_sig_driver"
 sig_out="$("$SCRATCH/test_kfd_sig_driver")"
@@ -46,7 +46,7 @@ echo "[PASS] offline KFD signal-handler cleanup path ($sig_out)"
 pass=$((pass + 1))
 
 # 2b. Offline unit test: declarative device/kernel hazard guard (mocked uname + device/queue snapshots)
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/test_kfd_hazard_driver.asm" -o "$SCRATCH/test_kfd_hazard_driver"
 chmod +x "$SCRATCH/test_kfd_hazard_driver"
 haz_out="$("$SCRATCH/test_kfd_hazard_driver")"
@@ -74,17 +74,17 @@ echo "[PASS] offline KFD declarative device/kernel hazard guard (13 checks, soun
 pass=$((pass + 1))
 
 # 3. Offline build verification of KFD inferior fixtures (idle + compute + spin with .defogger)
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_idle.asm" -o "$SCRATCH/kfd_idle"
 chmod +x "$SCRATCH/kfd_idle"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_compute.asm" -o "$SCRATCH/kfd_compute"
 chmod +x "$SCRATCH/kfd_compute"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     --defogger "$SCRATCH/kfd_spin.defogger" \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
 chmod +x "$SCRATCH/kfd_spin"
-echo "[PASS] offline build of kfd_idle, kfd_compute, and kfd_spin (+ .defogger) pure-Kyogre fixtures"
+echo "[PASS] offline build of kfd_idle, kfd_compute, and kfd_spin (+ .defogger) pure-Sapphire fixtures"
 pass=$((pass + 1))
 
 # 4. Offline Defogger CLI `gpu` command registration, guards, & .defogger shader provenance mapping

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Data-driven x86 general-purpose (16/32/64-bit) ISA audit harness for Kyogre.
+"""Data-driven x86 general-purpose (16/32/64-bit) ISA audit harness for Sapphire.
 
 Enumerates instruction forms x operand widths x addressing modes x CPU modes,
 checks:
   1. Encoding parity against llvm-mc (primary) and GNU as (secondary).
-  2. Decoding parity via `kyogre disasm` on oracle-produced bytes.
-  3. Round-trip parity (`kyogre disasm --format asm` -> `kyogre build` == oracle bytes).
+  2. Decoding parity via `sapphire disasm` on oracle-produced bytes.
+  3. Round-trip parity (`sapphire disasm --format asm` -> `sapphire build` == oracle bytes).
   4. Explicit rejection of architecturally invalid instruction forms.
 
 Uses batched invocations with binary-search bisection on failure for speed.
@@ -32,7 +32,7 @@ from x86_accept import (
 )
 
 
-KYOGRE_BIN = "./kyogre"
+SAPPHIRE_BIN = "./sapphire"
 
 LLVM_TRIPLE = {
     16: "i386-unknown-unknown-code16",
@@ -76,7 +76,7 @@ class Case:
     category: str
     mnemonic: str
     bits: int
-    ky_asm: str               # Kyogre Intel syntax (single instruction or small snippet)
+    ky_asm: str               # Sapphire Intel syntax (single instruction or small snippet)
     llvm_asm: Optional[str] = None  # If None, derived automatically from ky_asm
     gas_asm: Optional[str] = None   # If None, derived automatically from llvm_asm
     has_label: bool = False   # Uses local label `L0:` / `L1:` (uses object/binary oracle)
@@ -93,7 +93,7 @@ class InvalidCase:
 
 
 def ky_to_intel_ptr(asm: str) -> str:
-    """Convert Kyogre NASM-style syntax to llvm-mc / GNU as Intel syntax."""
+    """Convert Sapphire NASM-style syntax to llvm-mc / GNU as Intel syntax."""
     s = asm
     # Handle [seg:expr] -> seg:[expr]
     s = re.sub(r"\[(es|cs|ss|ds|fs|gs):([^\]]+)\]", r"\1:[\2]", s, flags=re.I)
@@ -232,27 +232,27 @@ def gas_assemble_one(bits: int, asm: str) -> Tuple[Optional[bytes], str]:
             return f.read(), ""
 
 
-def kyogre_assemble(bits: int, lines: Sequence[str], tmpdir: str, tag: str = "a") -> Tuple[Optional[bytes], str]:
+def sapphire_assemble(bits: int, lines: Sequence[str], tmpdir: str, tag: str = "a") -> Tuple[Optional[bytes], str]:
     src = os.path.join(tmpdir, f"{tag}.asm")
     out = os.path.join(tmpdir, f"{tag}.bin")
     with open(src, "w") as f:
         f.write(f"bits {bits}\n")
         for ln in lines:
             f.write(ln + "\n")
-    rc, stdout, stderr = run_cmd([KYOGRE_BIN, "build", "--target", "x86", src, "-o", out])
+    rc, stdout, stderr = run_cmd([SAPPHIRE_BIN, "build", "--target", "x86", src, "-o", out])
     if rc != 0:
         return None, (stderr or stdout).strip()
     with open(out, "rb") as f:
         return f.read(), ""
 
 
-def kyogre_disasm(bits: int, data: bytes, tmpdir: str, tag: str = "d") -> Tuple[Optional[str], str]:
+def sapphire_disasm(bits: int, data: bytes, tmpdir: str, tag: str = "d") -> Tuple[Optional[str], str]:
     inp = os.path.join(tmpdir, f"{tag}.bin")
     out = os.path.join(tmpdir, f"{tag}.asm")
     with open(inp, "wb") as f:
         f.write(data)
     rc, stdout, stderr = run_cmd(
-        [KYOGRE_BIN, "disasm", "--target", "x86", "--bits", str(bits), "--format", "asm", inp, "-o", out]
+        [SAPPHIRE_BIN, "disasm", "--target", "x86", "--bits", str(bits), "--format", "asm", inp, "-o", out]
     )
     if rc != 0:
         return None, (stderr or stdout).strip()
@@ -395,7 +395,7 @@ def _norm_operand(op: str, strip_mem_size: bool = False) -> str:
 def normalize_dis_line(line: str, bits: int = 64, insn_len: int = 0) -> str:
     """Normalize a single disassembly line for semantic text-parity comparison.
 
-    Every rule here corresponds to a documented Kyogre-vs-LLVM formatting difference
+    Every rule here corresponds to a documented Sapphire-vs-LLVM formatting difference
     recorded in docs/isa-coverage/x86-gp.md.
     """
     s = line.strip().lower()
@@ -495,14 +495,14 @@ def normalize_dis_line(line: str, bits: int = 64, insn_len: int = 0) -> str:
                     "xsavec", "xsaves", "xrstors"):
             strip_sz = True
         norm_ops = [_norm_operand(o, strip_mem_size=strip_sz) for o in raw_ops]
-        # Shift/rotate by 1: Kyogre emits explicit `, 0x1`, LLVM omits `, 1`
+        # Shift/rotate by 1: Sapphire emits explicit `, 0x1`, LLVM omits `, 1`
         if mnem in ("rol", "ror", "rcl", "rcr", "shl", "shr", "sar") and len(norm_ops) == 1:
             norm_ops.append("0x1")
         # Normalize `[ds:...]` -> `[...]` in 64-bit mode (DS is ignored in 64-bit mode)
         if bits == 64:
             for i, op in enumerate(norm_ops):
                 norm_ops[i] = re.sub(r"\[ds:", "[", op)
-        # Convert Kyogre `[rel 0xTARGET]` / `[seg:rel 0xTARGET]` to `[rip +/- 0xDISP]` using exact insn_len (at PC=0)
+        # Convert Sapphire `[rel 0xTARGET]` / `[seg:rel 0xTARGET]` to `[rip +/- 0xDISP]` using exact insn_len (at PC=0)
         if insn_len > 0:
             def _rel_to_rip(rm: re.Match) -> str:
                 seg = rm.group(1) or ""
@@ -539,7 +539,7 @@ def normalize_dis_line(line: str, bits: int = 64, insn_len: int = 0) -> str:
 
 
 def dis_text_matches(ky_line: str, llvm_line: str, bits: int, insn_len: int = 0) -> bool:
-    """Compare normalized Kyogre disassembly line against llvm-mc disassembly line."""
+    """Compare normalized Sapphire disassembly line against llvm-mc disassembly line."""
     nk = normalize_dis_line(ky_line, bits, insn_len=insn_len)
     nl = normalize_dis_line(llvm_line, bits, insn_len=insn_len)
     if nk == nl:
@@ -554,17 +554,17 @@ def dis_text_matches(ky_line: str, llvm_line: str, bits: int, insn_len: int = 0)
     # 1c. 16-bit vmclear (66 0F C7 /6): LLVM 23 i386-code16 prints vmptrld; Intel SDM & GNU objdump confirm vmclear
     if bits == 16 and nk.startswith("vmclear ") and nl == "vmptrld " + nk[8:]:
         return True
-    # 2. Far indirect FF /5 and FF /3: LLVM/objdump omit `far` (`jmp [esi]` / `jmp fword [rsi]` vs Kyogre `jmp far [esi]`)
+    # 2. Far indirect FF /5 and FF /3: LLVM/objdump omit `far` (`jmp [esi]` / `jmp fword [rsi]` vs Sapphire `jmp far [esi]`)
     if (nk.startswith("ljmp [") and (nl == nk[1:] or re.sub(r"\b(dword|fword|tword) ", "", nl) == nk[1:])) or \
        (nk.startswith("lcall [") and (nl == nk[1:] or re.sub(r"\b(dword|fword|tword) ", "", nl) == nk[1:])):
         return True
-    # 3. `mov sreg, r16` (8E /r without 66): LLVM prints `mov ds, eax`, Kyogre prints `mov ds, ax`
+    # 3. `mov sreg, r16` (8E /r without 66): LLVM prints `mov ds, eax`, Sapphire prints `mov ds, ax`
     if nk.startswith("mov ") and nl.startswith("mov "):
         m1 = re.match(r"^mov ([cdefgs]s), ([a-z0-9]+)$", nk)
         m2 = re.match(r"^mov ([cdefgs]s), e([a-z0-9]+)$", nl)
         if m1 and m2 and m1.group(1) == m2.group(1) and m1.group(2) == m2.group(2):
             return True
-    # 4. `lar/lsl r32/r64, r32/r64/r16`: LLVM prints 16-bit src reg (`lar rax, cx`), Kyogre prints `lar rax, rcx`
+    # 4. `lar/lsl r32/r64, r32/r64/r16`: LLVM prints 16-bit src reg (`lar rax, cx`), Sapphire prints `lar rax, rcx`
     if (nk.startswith("lar ") and nl.startswith("lar ")) or (nk.startswith("lsl ") and nl.startswith("lsl ")):
         m1 = re.match(r"^(lar|lsl) ([a-z0-9]+), [er]([a-z0-9]+)$", nk)
         m2 = re.match(r"^(lar|lsl) ([a-z0-9]+), ([a-z0-9]+)$", nl)
@@ -1596,11 +1596,11 @@ def check_single_case(c: Case, tmpdir: str, llvm_expected: Optional[bytes]) -> O
                                f"llvm-mc: {lerr} | gas: {gerr}")
             llvm_expected = gas_b
 
-    # 2. Assemble with Kyogre
-    ky_bytes, kerr = kyogre_assemble(c.bits, [c.ky_asm], tmpdir, "one")
+    # 2. Assemble with Sapphire
+    ky_bytes, kerr = sapphire_assemble(c.bits, [c.ky_asm], tmpdir, "one")
     if ky_bytes is None:
         return Failure("encode", c.category, c.bits, c.ky_asm,
-                       f"kyogre rejected valid form: {kerr} (oracle={llvm_expected.hex()})")
+                       f"sapphire rejected valid form: {kerr} (oracle={llvm_expected.hex()})")
 
     # 3. Compare bytes against llvm-mc; if mismatch, also check GNU as
     oracle_bytes = llvm_expected
@@ -1624,16 +1624,16 @@ def check_single_case(c: Case, tmpdir: str, llvm_expected: Optional[bytes]) -> O
 
     # 4. Disassembly + round-trip check on oracle bytes
     if not c.skip_dis and len(oracle_bytes) > 0:
-        dis_src, derr = kyogre_disasm(c.bits, oracle_bytes, tmpdir, "dis1")
+        dis_src, derr = sapphire_disasm(c.bits, oracle_bytes, tmpdir, "dis1")
         if dis_src is None:
             return Failure("dis", c.category, c.bits, c.ky_asm,
-                           f"kyogre disasm failed on {oracle_bytes.hex()}: {derr}")
+                           f"sapphire disasm failed on {oracle_bytes.hex()}: {derr}")
         # Check for unknown `db 0x...` lines
         dis_lines = [ln.strip() for ln in dis_src.splitlines()
                      if ln.strip() and not ln.strip().startswith(";") and not ln.strip().lower().startswith("bits ")]
         if any(re.match(r"^(db|byte)\s+0x", ln, re.I) for ln in dis_lines):
             return Failure("dis", c.category, c.bits, c.ky_asm,
-                           f"kyogre disasm emitted raw byte(s) for {oracle_bytes.hex()}: {dis_lines}")
+                           f"sapphire disasm emitted raw byte(s) for {oracle_bytes.hex()}: {dis_lines}")
         # Disassembly text-parity check against llvm-mc --disassemble
         llvm_dis = llvm_disasm(c.bits, oracle_bytes)
         if llvm_dis is not None and len(llvm_dis) == 1 and len(dis_lines) == 1:
@@ -1645,7 +1645,7 @@ def check_single_case(c: Case, tmpdir: str, llvm_expected: Optional[bytes]) -> O
                     f"for {oracle_bytes.hex()}"
                 )
         # Round-trip re-assemble
-        rt_bytes, rerr = kyogre_assemble(c.bits, dis_lines, tmpdir, "rt1")
+        rt_bytes, rerr = sapphire_assemble(c.bits, dis_lines, tmpdir, "rt1")
         if rt_bytes is None:
             return Failure("roundtrip", c.category, c.bits, c.ky_asm,
                            f"re-assemble failed on {dis_lines}: {rerr} (orig={oracle_bytes.hex()})")
@@ -1654,15 +1654,15 @@ def check_single_case(c: Case, tmpdir: str, llvm_expected: Optional[bytes]) -> O
                            f"rt={rt_bytes.hex()} != orig={oracle_bytes.hex()} (dis={dis_lines})")
     elif c.has_label and len(oracle_bytes) > 0:
         # Also verify disasm does not emit raw bytes for branch/loop snippets and round-trips cleanly
-        dis_src, derr = kyogre_disasm(c.bits, oracle_bytes, tmpdir, "dis_lbl")
+        dis_src, derr = sapphire_disasm(c.bits, oracle_bytes, tmpdir, "dis_lbl")
         if dis_src is None:
             return Failure("dis", c.category, c.bits, c.ky_asm,
-                           f"kyogre disasm failed on snippet {oracle_bytes.hex()}: {derr}")
+                           f"sapphire disasm failed on snippet {oracle_bytes.hex()}: {derr}")
         dis_lines = [ln.strip() for ln in dis_src.splitlines()
                      if ln.strip() and not ln.strip().startswith(";") and not ln.strip().lower().startswith("bits ")]
         if any(re.match(r"^(db|byte)\s+0x", ln, re.I) for ln in dis_lines):
             return Failure("dis", c.category, c.bits, c.ky_asm,
-                           f"kyogre disasm emitted raw byte(s) for snippet {oracle_bytes.hex()}: {dis_lines}")
+                           f"sapphire disasm emitted raw byte(s) for snippet {oracle_bytes.hex()}: {dis_lines}")
     return None
 
 
@@ -1680,10 +1680,10 @@ def run_batch_with_bisect(
 
     if llvm_res is not None and all(b is not None for b in llvm_res):
         expected_all = b"".join(llvm_res)  # type: ignore[arg-type]
-        ky_all, _ = kyogre_assemble(bits, [c.ky_asm for c in batch], tmpdir, "batch")
+        ky_all, _ = sapphire_assemble(bits, [c.ky_asm for c in batch], tmpdir, "batch")
         if ky_all == expected_all:
             # Encoding passed for entire batch! Now test batch dis + roundtrip!
-            dis_src, derr = kyogre_disasm(bits, expected_all, tmpdir, "batch_dis")
+            dis_src, derr = sapphire_disasm(bits, expected_all, tmpdir, "batch_dis")
             if dis_src is not None:
                 dis_lines = [
                     ln.strip() for ln in dis_src.splitlines()
@@ -1692,7 +1692,7 @@ def run_batch_with_bisect(
                 ]
                 has_db = any(re.match(r"^(db|byte)\s+0x", ln, re.I) for ln in dis_lines)
                 if not has_db and len(dis_lines) == len(batch):
-                    rt_all, _ = kyogre_assemble(bits, dis_lines, tmpdir, "batch_rt")
+                    rt_all, _ = sapphire_assemble(bits, dis_lines, tmpdir, "batch_rt")
                     if rt_all == expected_all:
                         # Also verify batch disassembly text parity against llvm-mc!
                         llvm_dis_lines = llvm_disasm_batch(bits, llvm_res)  # type: ignore[arg-type]
@@ -1734,7 +1734,7 @@ _SIMD_X87_PREFIXES = (
     "crc32",  # handled in GP, won't hit unknown
 )
 
-# Core GP mnemonics that MUST be decoded by kyogre disasm (missing => FAILURE!)
+# Core GP mnemonics that MUST be decoded by sapphire disasm (missing => FAILURE!)
 _CORE_GP_MNEMS = {
     "add", "or", "adc", "sbb", "and", "sub", "xor", "cmp", "test",
     "not", "neg", "inc", "dec", "mul", "imul", "div", "idiv",
@@ -1804,7 +1804,7 @@ def _extract_mnem(dis_line: str) -> str:
 
 
 def _classify_unknown(probe: bytes, oracle_line: str) -> str:
-    """Classify a probe that kyogre disasm emitted as `byte 0x...`."""
+    """Classify a probe that sapphire disasm emitted as `byte 0x...`."""
     if not oracle_line:
         return "oracle_invalid"
     low = oracle_line.strip().lower()
@@ -1918,8 +1918,8 @@ def generate_sweep_probes(bits: int, full: bool) -> List[bytes]:
     return probes
 
 
-def _parse_kyogre_listing(listing: str) -> Dict[int, Tuple[int, str]]:
-    """Parse `kyogre disasm` listing (`00000000:  <insn>`) into {offset: (length, text)}."""
+def _parse_sapphire_listing(listing: str) -> Dict[int, Tuple[int, str]]:
+    """Parse `sapphire disasm` listing (`00000000:  <insn>`) into {offset: (length, text)}."""
     entries: List[Tuple[int, str]] = []
     for ln in listing.splitlines():
         m = re.match(r"^([0-9a-fA-F]+):\s+(.*)$", ln.strip())
@@ -2047,11 +2047,11 @@ def run_decode_sweep(
     with open(bin_path, "wb") as f:
         f.write(buf)
 
-    # 1. Batch kyogre disasm (listing mode)
-    rc_k, out_k, err_k = run_cmd([KYOGRE_BIN, "disasm", "--target", "x86", "--bits", str(bits), bin_path])
+    # 1. Batch sapphire disasm (listing mode)
+    rc_k, out_k, err_k = run_cmd([SAPPHIRE_BIN, "disasm", "--target", "x86", "--bits", str(bits), bin_path])
     if rc_k != 0:
-        return {}, [Failure("sweep_err", "sweep", bits, "", f"kyogre disasm failed: {err_k}")]
-    ky_map = _parse_kyogre_listing(out_k)
+        return {}, [Failure("sweep_err", "sweep", bits, "", f"sapphire disasm failed: {err_k}")]
+    ky_map = _parse_sapphire_listing(out_k)
 
     # 2. Batch GNU objdump (listing mode)
     rc_o, out_o, err_o = run_cmd(
@@ -2102,10 +2102,10 @@ def run_decode_sweep(
                 counts["unk_missing_gp"] += 1
                 failures.append(Failure(
                     "sweep_missing_gp", "sweep", bits, probe.hex(),
-                    f"kyogre emitted `{k_txt}`, oracle decoded `{o_txt}`"
+                    f"sapphire emitted `{k_txt}`, oracle decoded `{o_txt}`"
                 ))
         else:
-            # Kyogre decoded an instruction! Length AND normalized text MUST match oracle!
+            # Sapphire decoded an instruction! Length AND normalized text MUST match oracle!
             # If this is a Lane-2 SIMD/x87 instruction decoded by x86_simd.asm, count under unk_simd_x87
             k_mn = _extract_mnem(k_txt)
             if k_mn not in _CORE_GP_MNEMS and (
@@ -2167,7 +2167,7 @@ def run_decode_sweep(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Kyogre x86 GP ISA audit harness")
+    ap = argparse.ArgumentParser(description="Sapphire x86 GP ISA audit harness")
     ap.add_argument("--full", action="store_true", help="Run exhaustive mode")
     ap.add_argument("--quick", action="store_true", help="Run quick mode (default)")
     ap.add_argument("--category", type=str, default="", help="Filter by category substring")
@@ -2214,7 +2214,7 @@ def main() -> int:
 
             # Invalid cases (must be rejected with non-zero exit)
             for ic in invalids:
-                out_bytes, err = kyogre_assemble(ic.bits, [ic.ky_asm], tmpdir, "inv")
+                out_bytes, err = sapphire_assemble(ic.bits, [ic.ky_asm], tmpdir, "inv")
                 if out_bytes is not None:
                     failures.append(Failure(
                         "invalid_accepted", ic.category, ic.bits, ic.ky_asm,

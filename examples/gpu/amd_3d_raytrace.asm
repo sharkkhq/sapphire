@@ -4,7 +4,7 @@
 // lowered via `emit raytrace_3d as amd_rdna2` and executed live on Radeon RX 6700 XT!
 //
 // Build & run:
-//   ./kyogre build --target x86 examples/gpu/amd_3d_raytrace.asm -o /tmp/amd_3d_raytrace && chmod +x /tmp/amd_3d_raytrace && /tmp/amd_3d_raytrace
+//   ./sapphire build --target x86 examples/gpu/amd_3d_raytrace.asm -o /tmp/amd_3d_raytrace && chmod +x /tmp/amd_3d_raytrace && /tmp/amd_3d_raytrace
 
 bits 64
 org 0x400000

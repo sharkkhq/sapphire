@@ -4,7 +4,7 @@
 // 100% caller-owned GpuSwapchain struct, zero hidden heap allocations, 0 bytes emitted on import.
 // Encapsulates exportable BO allocation, PRIME DMA-BUF export, resize drain/rebind, 32px chrome
 // painting, per-slot async fence acquire, and zero-copy Wayland / X11-SHM presentation.
-// All routines are 100% contract-verified by kyogre advise --contracts.
+// All routines are 100% contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

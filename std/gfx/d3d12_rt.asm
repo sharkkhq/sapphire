@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 1: Composable Direct3D 12 Runtime Helpers (AArch64)
+// Sapphire Standard Library — Layer 1: Composable Direct3D 12 Runtime Helpers (AArch64)
 // Zero Win32/PE hard dependencies: imports only Layer 0 d3d12.asm & dxgi.asm.
 // Emits 0 bytes on import. Caller owns all COM objects and synchronization handles.
 

@@ -15,8 +15,8 @@ abi_resolve_role:
             addr.near @a1, _ca_lr
             invoke sys.streq
             if r0 ~= 0 then
-                t0 = mem64[state + kyogre.ST_ARCH]
-                if t0 == kyogre.ARCH_AARCH64 then
+                t0 = mem64[state + sapphire.ST_ARCH]
+                if t0 == sapphire.ARCH_AARCH64 then
                     r0 = 1
                     a1 = 30
                 else
@@ -31,8 +31,8 @@ abi_resolve_role:
             addr.near @a1, _ca_s0
             invoke sys.streq
             if r0 ~= 0 then
-                t0 = mem64[state + kyogre.ST_ARCH]
-                if t0 == kyogre.ARCH_AARCH64 then
+                t0 = mem64[state + sapphire.ST_ARCH]
+                if t0 == sapphire.ARCH_AARCH64 then
                     a1 = 19
                 else
                     a1 = 3
@@ -46,8 +46,8 @@ abi_resolve_role:
             addr.near @a1, _ca_s5
             invoke sys.streq
             if r0 ~= 0 then
-                t0 = mem64[state + kyogre.ST_ARCH]
-                if t0 == kyogre.ARCH_AARCH64 then
+                t0 = mem64[state + sapphire.ST_ARCH]
+                if t0 == sapphire.ARCH_AARCH64 then
                     a1 = 24
                 else
                     a1 = 15
@@ -108,7 +108,7 @@ pin_find_by_reg:
 pin_active_reg:
     do
         let r0 @ abi.ret0, t0 @ abi.t0
-        t0 = mem64[state + kyogre.ST_ABI]
+        t0 = mem64[state + sapphire.ST_ABI]
         if t0 == 1 then
             r0 = 15
             ret
@@ -143,11 +143,11 @@ abi_resolve_role_for:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, s_saved @ abi.s0
         frame save abi.lr, abi.s0, align 16
-            s_saved = mem64[state + kyogre.ST_ABI]
-            mem64[state + kyogre.ST_ABI] = a0
+            s_saved = mem64[state + sapphire.ST_ABI]
+            mem64[state + sapphire.ST_ABI] = a0
             a0 = a1
             invoke abi_resolve_role
-            mem64[state + kyogre.ST_ABI] = s_saved
+            mem64[state + sapphire.ST_ABI] = s_saved
         end
         ret
     end

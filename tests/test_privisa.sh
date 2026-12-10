@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-KY="${KYOGRE:-./kyogre}"
+KY="${SAPPHIRE:-./sapphire}"
 SCRATCH=".privisa_test_$$"
 mkdir -p "$SCRATCH"
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -48,7 +48,7 @@ def check_x86(bits, triple, pairs, mattr=None):
             o2 = subprocess.check_output(cmd, input=f".intel_syntax noprefix\n{'.code16' if bits==16 else ''}\n{l_s}\n", text=True)
             lb = bytes(int(x,16) for x in [l.split("encoding: [")[1].split("]")[0] for l in o2.splitlines() if "encoding:" in l][0].split(","))
             if kb != lb:
-                print(f"  DIFF ({k_s}): kyogre={kb.hex()} llvm={lb.hex()}")
+                print(f"  DIFF ({k_s}): sapphire={kb.hex()} llvm={lb.hex()}")
         sys.exit(1)
 
     subprocess.check_call([ky, "disasm", "--target", "x86", "--bits", str(bits), "--format", "asm", bin_p, "-o", rt_asm])

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-KY="${KY:-./kyogre}"
+KY="${KY:-./sapphire}"
 TMP="_tmp_test_imports_$$"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP"

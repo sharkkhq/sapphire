@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * tools/export_vfxlab.mjs — Exports real starter presets directly from vfx.lab-main/js/presets.js
- * into a zero-dependency Kyogre assembly data module (examples/gpu/aquarium_shaders/vfxlab_data.asm):
+ * into a zero-dependency Sapphire assembly data module (examples/gpu/aquarium_shaders/vfxlab_data.asm):
  *   - Shared parametric 3D unit meshes (ring, disc, cylinder, sphere, dome, torus, spikes, floor grid)
  *   - Exact Catmull-Rom 3D spline ribbon strips (including multi-strand helixes & jittering bolts)
  *   - Exact deterministic particle quad buffers (Mulberry32 RNG + shape/path emission)
@@ -1095,7 +1095,7 @@ if (actualAtlasSize !== textAtlasBytes) {
   throw new Error(`Text atlas size mismatch: expected ${textAtlasBytes}B, got ${actualAtlasSize}B`);
 }
 
-// Helper to emit raw bytes efficiently as byte string arrays (tiny & fast for Kyogre to parse!)
+// Helper to emit raw bytes efficiently as byte string arrays (tiny & fast for Sapphire to parse!)
 const f32Buf = new ArrayBuffer(4);
 const f32View = new Float32Array(f32Buf);
 const u32View = new Uint32Array(f32Buf);

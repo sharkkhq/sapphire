@@ -1,6 +1,6 @@
 // examples/gpu/adreno_hw_tex_pbr.asm — Bare-Metal Adreno X1-85 TPL1 Hardware Texturing + Fragment PBR
 // ZERO Vulkan, ZERO OpenGL, ZERO D3D12, ZERO Mesa, ZERO libc!
-// 100% pure self-hosted Kyogre AArch64 assembly:
+// 100% pure self-hosted Sapphire AArch64 assembly:
 //   1. Generates a 64x64 architectural tile RGBA8 texture via `std/gfx/image.asm`, compresses it
 //      losslessly to QOI (`encode_qoi`), and decodes it (`decode_qoi`) into Adreno GPU VRAM.
 //   2. Declares a portable `shader vertex` + textured PBR `shader fragment` compiled AT ASSEMBLY TIME
@@ -8,7 +8,7 @@
 //   3. Drives Adreno A7xx hardware 3D rasterization + 8-varying VPC + TPL1 hardware bilinear texture
 //      sampling + per-pixel GGX/Blinn-Phong PBR fragment lighting + TILE6_3 Z32 depth in ONE IB1!
 //
-// Build: ./kyogre build --target aarch64 examples/gpu/adreno_hw_tex_pbr.asm -o adreno_hw_tex_pbr
+// Build: ./sapphire build --target aarch64 examples/gpu/adreno_hw_tex_pbr.asm -o adreno_hw_tex_pbr
 // Run:   ./adreno_hw_tex_pbr          (prints stats & verifies live TPL1 textured PBR pixels)
 //        ./adreno_hw_tex_pbr --ppm    (writes 256x256 P6 PPM to stdout)
 

@@ -1,6 +1,6 @@
 // Shared WP11 portable test harness (exposes all routines in src/core.asm)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp11_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp11_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/ieee.asm" as ieee
 include once "src/lexer.asm" as lexer
@@ -74,41 +74,41 @@ _wp11_init_tables:
                 syscall
                 mov @t0, rax
             end
-            mem64[state + kyogre.ST_ARENA_CUR] = t0
+            mem64[state + sapphire.ST_ARENA_CUR] = t0
             movi @t1, 2097152 + 8 * core.SYM_HT_CAP
             t0 += t1
-            mem64[state + kyogre.ST_ARENA_END] = t0
-            movi @a0, 32 * kyogre.MOD_SIZE
+            mem64[state + sapphire.ST_ARENA_END] = t0
+            movi @a0, 32 * sapphire.MOD_SIZE
             invoke sys.alloc
-            mem64[state + kyogre.ST_MODS] = r0
-            movi @a0, 256 * kyogre.SM_SIZE
+            mem64[state + sapphire.ST_MODS] = r0
+            movi @a0, 256 * sapphire.SM_SIZE
             invoke sys.alloc
-            mem64[state + kyogre.ST_SYMS] = r0
-            movi @a0, 256 * kyogre.SN_SIZE
+            mem64[state + sapphire.ST_SYMS] = r0
+            movi @a0, 256 * sapphire.SN_SIZE
             invoke sys.alloc
-            mem64[state + kyogre.ST_STMTS] = r0
-            movi @a0, 32 * kyogre.RG_SIZE
+            mem64[state + sapphire.ST_STMTS] = r0
+            movi @a0, 32 * sapphire.RG_SIZE
             invoke sys.alloc
-            mem64[state + kyogre.ST_REGIONS] = r0
-            movi @a0, 64 * kyogre.ED_SIZE
+            mem64[state + sapphire.ST_REGIONS] = r0
+            movi @a0, 64 * sapphire.ED_SIZE
             invoke sys.alloc
-            mem64[state + kyogre.ST_EXPORTS] = r0
+            mem64[state + sapphire.ST_EXPORTS] = r0
             movi @a0, 65536
             invoke sys.alloc
-            mem64[state + kyogre.ST_TMP_BUF] = r0
+            mem64[state + sapphire.ST_TMP_BUF] = r0
             movi @a0, core.SYM_HT_CAP * 4
             invoke sys.alloc
-            mem64[state + kyogre.ST_SYM_HT] = r0
+            mem64[state + sapphire.ST_SYM_HT] = r0
             movi @a0, core.SYM_HT_CAP * 4
             invoke sys.alloc
-            mem64[state + kyogre.ST_LOC_HT] = r0
+            mem64[state + sapphire.ST_LOC_HT] = r0
             t0 = -1
-            mem64[state + kyogre.ST_ACT_REG] = t0
-            mem64[state + kyogre.ST_EVAL_REGION] = t0
-            mem64[state + kyogre.ST_EMIT_REG] = t0
-            mem64[state + kyogre.ST_CUR_SCOPE] = t0
-            mem64[state + kyogre.ST_EV_RSYM] = t0
-            mem64[state + kyogre.ST_EV_RREG] = t0
+            mem64[state + sapphire.ST_ACT_REG] = t0
+            mem64[state + sapphire.ST_EVAL_REGION] = t0
+            mem64[state + sapphire.ST_EMIT_REG] = t0
+            mem64[state + sapphire.ST_CUR_SCOPE] = t0
+            mem64[state + sapphire.ST_EV_RSYM] = t0
+            mem64[state + sapphire.ST_EV_RREG] = t0
         end
         ret
     end
@@ -256,23 +256,23 @@ w_parse_data_src:
             else
                 invoke core.parse_float_data_stmt
             end
-            t0 = mem64[state + kyogre.ST_STMT_LEN]
+            t0 = mem64[state + sapphire.ST_STMT_LEN]
             mem64[s_out] = t0
-            t1 = mem64[state + kyogre.ST_ERR_COUNT]
+            t1 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[s_out + 8] = t1
             if t0 >s 0 then
                 a0 = 0
                 invoke core.stmt_ptr
-                t1 = mem64[r0 + kyogre.SN_ARG1]
+                t1 = mem64[r0 + sapphire.SN_ARG1]
                 mem64[s_out + 16] = t1
-                t1 = mem64[r0 + kyogre.SN_ARG3]
+                t1 = mem64[r0 + sapphire.SN_ARG3]
                 mem64[s_out + 24] = t1
             else
                 t1 = 0
                 mem64[s_out + 16] = t1
                 mem64[s_out + 24] = t1
             end
-            r0 = mem64[state + kyogre.ST_STMT_LEN]
+            r0 = mem64[state + sapphire.ST_STMT_LEN]
         end
         ret
     end
@@ -293,15 +293,15 @@ w_parse_tokens_src:
             invoke _wp11_init_tables
             // Register mod 0
             t0 = 1
-            mem64[state + kyogre.ST_MOD_LEN] = t0
+            mem64[state + sapphire.ST_MOD_LEN] = t0
             a0 = 0
             invoke core.mod_ptr
             addr.near @t0, _wp11_fname
-            mem64[r0 + kyogre.MOD_PATH] = t0
-            mem64[r0 + kyogre.MOD_NORM] = t0
-            mem64[r0 + kyogre.MOD_NAME] = t0
-            t0 = kyogre.MODF_UNIT
-            mem64[r0 + kyogre.MOD_FLAGS] = t0
+            mem64[r0 + sapphire.MOD_PATH] = t0
+            mem64[r0 + sapphire.MOD_NORM] = t0
+            mem64[r0 + sapphire.MOD_NAME] = t0
+            t0 = sapphire.MODF_UNIT
+            mem64[r0 + sapphire.MOD_FLAGS] = t0
 
             a0 = s_src
             invoke sys.strlen
@@ -316,15 +316,15 @@ w_parse_tokens_src:
             a4 = s_root
             a5 = s_imp
             invoke core.parse_file_tokens
-            t0 = mem64[state + kyogre.ST_STMT_LEN]
+            t0 = mem64[state + sapphire.ST_STMT_LEN]
             mem64[s_out] = t0
-            t0 = mem64[state + kyogre.ST_SYM_LEN]
+            t0 = mem64[state + sapphire.ST_SYM_LEN]
             mem64[s_out + 8] = t0
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[s_out + 16] = t0
-            t0 = mem64[state + kyogre.ST_ORG]
+            t0 = mem64[state + sapphire.ST_ORG]
             mem64[s_out + 24] = t0
-            r0 = mem64[state + kyogre.ST_ERR_COUNT]
+            r0 = mem64[state + sapphire.ST_ERR_COUNT]
         end
         ret
     end
@@ -347,11 +347,11 @@ w_parse_include:
             a4 = 1
             invoke core.parse_include
             mem64[s_out] = r0
-            t0 = mem64[state + kyogre.ST_MOD_LEN]
+            t0 = mem64[state + sapphire.ST_MOD_LEN]
             mem64[s_out + 8] = t0
-            t0 = mem64[state + kyogre.ST_STMT_LEN]
+            t0 = mem64[state + sapphire.ST_STMT_LEN]
             mem64[s_out + 16] = t0
-            t0 = mem64[state + kyogre.ST_SYM_LEN]
+            t0 = mem64[state + sapphire.ST_SYM_LEN]
             mem64[s_out + 24] = t0
         end
         ret
@@ -386,11 +386,11 @@ w_parse_include_ex:
             addr_stack @a0, frame.pia
             invoke core.parse_include_ex
             mem64[s_out] = r0
-            t0 = mem64[state + kyogre.ST_MOD_LEN]
+            t0 = mem64[state + sapphire.ST_MOD_LEN]
             mem64[s_out + 8] = t0
-            t0 = mem64[state + kyogre.ST_STMT_LEN]
+            t0 = mem64[state + sapphire.ST_STMT_LEN]
             mem64[s_out + 16] = t0
-            t0 = mem64[state + kyogre.ST_SYM_LEN]
+            t0 = mem64[state + sapphire.ST_SYM_LEN]
             mem64[s_out + 24] = t0
         end
         ret
@@ -422,10 +422,10 @@ _wp11_alloc_hts:
             syscall
             mov @t0, rax
         end
-        mem64[state + kyogre.ST_SYM_HT] = t0
+        mem64[state + sapphire.ST_SYM_HT] = t0
         movi @t1, 4 * core.SYM_HT_CAP
         t0 += t1
-        mem64[state + kyogre.ST_LOC_HT] = t0
+        mem64[state + sapphire.ST_LOC_HT] = t0
         ret
     end
 
@@ -482,7 +482,7 @@ w_find_ordinary_sym:
             sv3 = a3
             invoke _wp11_alloc_hts
             if sv3 ~= 0 then
-                t0 = mem64[state + kyogre.ST_SYM_HT]
+                t0 = mem64[state + sapphire.ST_SYM_HT]
                 mem32[t0 + sv2 * 4] = sv3:32
             end
             a0 = sv0
@@ -505,7 +505,7 @@ w_find_local_sym:
             sv3 = a3
             invoke _wp11_alloc_hts
             if sv3 ~= 0 then
-                t0 = mem64[state + kyogre.ST_LOC_HT]
+                t0 = mem64[state + sapphire.ST_LOC_HT]
                 mem32[t0 + sv2 * 4] = sv3:32
             end
             a0 = sv0
@@ -527,7 +527,7 @@ w_resolve_alias_sym:
             sv2 = a2
             invoke _wp11_alloc_hts
             if sv2 ~= 0 then
-                t0 = mem64[state + kyogre.ST_SYM_HT]
+                t0 = mem64[state + sapphire.ST_SYM_HT]
                 mem32[t0 + sv1 * 4] = sv2:32
             end
             a0 = sv0

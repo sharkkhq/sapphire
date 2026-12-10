@@ -12,7 +12,7 @@ import "std/compress/lz4.asm" as lz4
 EOF
 
 for target in aapcs64 sysv_x64; do
-    ./kyogre build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    ./sapphire build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -33,7 +33,7 @@ emit crc32c.text
 emit lz4.text
 EOF
 
-check_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_prims.asm")
+check_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_prims.asm")
 printf '%s\n' "$check_out"
 
 for target in sysv_x64 aapcs64; do
@@ -75,7 +75,7 @@ align 16
 s_digits:      byte "123456789"
 s_unaligned:   byte "XYZ123456789"
 s_short:       byte "Hello!"
-s_phrase:      byte "The quick brown fox jumps over the lazy dog. Kyogre LZ4 block codec test! "
+s_phrase:      byte "The quick brown fox jumps over the lazy dog. Sapphire LZ4 block codec test! "
 PHRASE_LEN     = 74
 
 // Corrupt LZ4 inputs:
@@ -662,12 +662,12 @@ emit bss
 mem_end:
 EOF
 
-./kyogre build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_aapcs64"
+./sapphire build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_aapcs64"
 chmod +x "$TMP/test_aapcs64"
 run_a64 "$TMP/test_aapcs64"
 echo "PASS: aapcs64 freestanding W^X ELF64 runtime tests (CRC32C + LZ4 round-trips + corrupt inputs)!"
 
-./kyogre build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_sysv_x64"
+./sapphire build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_sysv_x64"
 chmod +x "$TMP/test_sysv_x64"
 if [ "$HOST_ARCH" = "x86_64" ]; then
     "$TMP/test_sysv_x64"

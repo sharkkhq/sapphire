@@ -3,7 +3,7 @@
 // Zero OS, zero heap allocation (caller-owned GltfAsset), 0 bytes emitted on import, preserves x18.
 // All JSON parsing/validation delegates to std/json.asm (strict RFC 8259 streaming cursor API).
 // All 3D TRS & inverse-transpose normal matrix math delegates to std/gfx/math3d.asm.
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

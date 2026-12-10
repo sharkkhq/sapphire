@@ -1,16 +1,16 @@
 # Defogger live GPU investigation — this host, 2026-12-01
 
-> **Implementation status (post-investigation):** This document is the preserved 2026-12-01 empirical bring-up record that guided Defogger's GPU stack. Since this investigation, items §6.A–C have been implemented and verified in `tools/defogger/`: DRM submission capture (`amdgpu`/`msm`/`dxg`, [`../gpu-capture.md`](../gpu-capture.md)), AMDKFD wave debugging and CWSR inspection ([`../gpu-waves.md`](../gpu-waves.md)), GFX10.3 2nd-level trap handler, breakpoints, single-step, and watchpoints ([`../gpu-breakpoints.md`](../gpu-breakpoints.md)), graphics-pipeline draw-state and surface inspection ([`../gpu-graphics.md`](../gpu-graphics.md)), GPU performance counters, SQTT, SPM, and RGP `.rgp` export ([`../gpu-perf.md`](../gpu-perf.md)), deterministic GPU replay and differential debugging ([`../gpu-replay.md`](../gpu-replay.md)), and unified CPU+GPU debugging ([`../gpu.md`](../gpu.md)). Historical paths below (such as the temporary worktree `/home/sky/Projects/kyogre-wt/kdb`) are preserved verbatim from the 2026-12-01 session.
+> **Implementation status (post-investigation):** This document is the preserved 2026-12-01 empirical bring-up record that guided Defogger's GPU stack. Since this investigation, items §6.A–C have been implemented and verified in `tools/defogger/`: DRM submission capture (`amdgpu`/`msm`/`dxg`, [`../gpu-capture.md`](../gpu-capture.md)), AMDKFD wave debugging and CWSR inspection ([`../gpu-waves.md`](../gpu-waves.md)), GFX10.3 2nd-level trap handler, breakpoints, single-step, and watchpoints ([`../gpu-breakpoints.md`](../gpu-breakpoints.md)), graphics-pipeline draw-state and surface inspection ([`../gpu-graphics.md`](../gpu-graphics.md)), GPU performance counters, SQTT, SPM, and RGP `.rgp` export ([`../gpu-perf.md`](../gpu-perf.md)), deterministic GPU replay and differential debugging ([`../gpu-replay.md`](../gpu-replay.md)), and unified CPU+GPU debugging ([`../gpu.md`](../gpu.md)). Historical paths below (such as the temporary worktree `/home/sky/Projects/sapphire-wt/kdb`) are preserved verbatim from the 2026-12-01 session.
 
 ## Result and evidence boundary
 
-**Verified:** unprivileged render-node access on both GPUs; DRM 3.64.0; timestamp queries and short-baseline CPU/GPU calibration; one Kyogre-built COMPUTE-ring PM4 submission captured under ptrace, including its IB and output BO; RELEASE_MEM timestamp completion; KFD 1.23; process-only KFD debugger attachment requiring a ptrace relationship but **not root**.
+**Verified:** unprivileged render-node access on both GPUs; DRM 3.64.0; timestamp queries and short-baseline CPU/GPU calibration; one Sapphire-built COMPUTE-ring PM4 submission captured under ptrace, including its IB and output BO; RELEASE_MEM timestamp completion; KFD 1.23; process-only KFD debugger attachment requiring a ptrace relationship but **not root**.
 
 **Important correction to the offline investigation:** `process_vm_readv` returned **EFAULT** on the real GEM CPU mapping. **PTRACE_PEEKDATA worked**, both before submission and after completion. Reading ordinary argument/stack memory through `process_vm_readv` worked.
 
 **Not verified:** SQ/GRBM/TCP/TCC counter programming or SQTT capture; KFD queue creation, wave suspension/stepping, or a functioning runtime/trap-handler ABI on either GPU. These are not reported as successes or as kernel permission denials.
 
-Read: `docs/defogger/LANES.md`, `docs/defogger/research/gpu-hw-tracing.md`, `docs/defogger/khd.md`, `std/gpu/drm/amdgpu_rt.asm`, and `std/abi/drm.asm` in `/home/sky/Projects/kyogre-wt/kdb`. Source revision observed: `0e409d81f8252e4aad8af5b5eb71c19d37ce5adb`.
+Read: `docs/defogger/LANES.md`, `docs/defogger/research/gpu-hw-tracing.md`, `docs/defogger/khd.md`, `std/gpu/drm/amdgpu_rt.asm`, and `std/abi/drm.asm` in `/home/sky/Projects/sapphire-wt/kdb`. Source revision observed: `0e409d81f8252e4aad8af5b5eb71c19d37ce5adb`.
 
 No repository files were changed; no build was started in either checkout. The existing main-checkout assembler was executed read-only, writing only into the session artifact workspace. Scratch was `files/investigations/gpu-live-work` in this session, **not `/tmp`**, and was removed afterward. No sudo, primary-node opens, display operations, debugfs access, sysfs writes, resets, register/counter programming, clock/power changes, or persistent GPU processes.
 
@@ -124,9 +124,9 @@ Command: enumerate and `cat /sys/class/drm/renderD{128,129}/device/fw_version/*`
 From the session scratch directory:
 
 ```sh
-timeout 30s nice -n 10 /home/sky/Projects/kyogre/kyogre build --target x86 \
-  -I /home/sky/Projects/kyogre-wt/kdb \
-  /home/sky/Projects/kyogre-wt/kdb/examples/gpu/amd_phase1.asm -o amd_phase1
+timeout 30s nice -n 10 /home/sky/Projects/sapphire/sapphire build --target x86 \
+  -I /home/sky/Projects/sapphire-wt/kdb \
+  /home/sky/Projects/sapphire-wt/kdb/examples/gpu/amd_phase1.asm -o amd_phase1
 wc -c amd_phase1
 sha256sum amd_phase1
 file amd_phase1
@@ -487,7 +487,7 @@ both:
 
 This is positive kernel-advertised capability evidence for Navi 22 and Raphael, beyond the offline report. It is not proof of correct ROCr trap/context-save setup or successful queue suspension/single stepping. No KFD COMPUTE or COMPUTE_AQL queue was created; support for those actual debugger operations remains a separate bring-up test on each device.
 
-The Kyogre fixture's DRM CS IP=COMPUTE **is not a KFD queue**. KFD does not automatically make that DRM queue visible to its snapshots or retrofit runtime/trap state.
+The Sapphire fixture's DRM CS IP=COMPUTE **is not a KFD queue**. KFD does not automatically make that DRM queue visible to its snapshots or retrofit runtime/trap state.
 
 ROCm userspace checks:
 

@@ -1,5 +1,5 @@
 // tools/defogger/adapters/qemu/ingest.asm — Ingest QEMU TCG plugin binary stream into KTR v1
-// Pure Kyogre x86-64 assembly.
+// Pure Sapphire x86-64 assembly.
 // Dependencies: std/abi/linux.asm, std/mem.asm, tools/defogger/api/event.asm,
 //               tools/defogger/trace/{format,crc,writer,linux_io}.asm, tools/defogger/replay/schema.asm
 // Regions: text

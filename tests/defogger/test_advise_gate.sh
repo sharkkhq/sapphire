@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # tests/defogger/test_advise_gate.sh — Hard static contract & guidance gate for every Defogger entry point
-# Runs `kyogre check --contracts` on every standalone driver, test driver, plugin, and stub image.
+# Runs `sapphire check --contracts` on every standalone driver, test driver, plugin, and stub image.
 # Fails if ANY entry reports a VIOLATED contract, an UNPROVEN contract, or any advise finding.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 SCRATCH="$ROOT/build/defogger/advise_gate_$$"
 
 cleanup() {
@@ -14,15 +14,15 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-if [ ! -x "$KYOGRE" ]; then
-    echo "ERROR: kyogre not found at $KYOGRE" >&2
+if [ ! -x "$SAPPHIRE" ]; then
+    echo "ERROR: sapphire not found at $SAPPHIRE" >&2
     exit 1
 fi
 
 # Generate binary KHD descriptions needed by decode/test_driver.asm incbin
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/adreno_a7xx.asm" -o "$SCRATCH/adreno_a7xx.khd"
 
 pass=0
@@ -36,7 +36,7 @@ check_entry() {
     shift
     local out rc summary
     set +e
-    out="$(nice -n 10 "$KYOGRE" check --contracts "$@" 2>&1)"
+    out="$(nice -n 10 "$SAPPHIRE" check --contracts "$@" 2>&1)"
     rc=$?
     set -e
     summary="$(printf '%s\n' "$out" | grep '^# check summary:' | tail -n 1 || true)"

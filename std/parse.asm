@@ -6,7 +6,7 @@
 //
 // Convention: prefix scanners take (x0=cur, x1=end) and return x0=next_ptr (0 on fail),
 // distinct from std/fmt.asm's whole-span (ptr, len) -> (val, ok) parsers.
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

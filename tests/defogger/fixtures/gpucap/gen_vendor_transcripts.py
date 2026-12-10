@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate deterministic offline KGPU v1 raw-ioctl transcripts for MSM (Adreno) & WSL2 DXG.
 
-Reads real Kyogre-emitted Adreno A7xx PM4 primary + nested IBs from emit_adreno_ib output
+Reads real Sapphire-emitted Adreno A7xx PM4 primary + nested IBs from emit_adreno_ib output
 and writes:
   <out_dir>/msm_adreno.kgpu
   <out_dir>/dxg_adreno.kgpu

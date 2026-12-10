@@ -449,18 +449,18 @@ decode_modrm_str:
 			s_trail = a3
 
 			// Save ST_OUT_BUF / ST_OUT_LEN / ST_OUT_CAP, redirect to ST_TMP_BUF
-			t0 = mem64[state + kyogre.ST_OUT_BUF]
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
 			mem64[stack + frame.f_obuf] = t0
-			t0 = mem64[state + kyogre.ST_OUT_LEN]
+			t0 = mem64[state + sapphire.ST_OUT_LEN]
 			mem64[stack + frame.f_olen] = t0
-			t0 = mem64[state + kyogre.ST_OUT_CAP]
+			t0 = mem64[state + sapphire.ST_OUT_CAP]
 			mem64[stack + frame.f_ocap] = t0
-			t0 = mem64[state + kyogre.ST_TMP_BUF]
-			mem64[state + kyogre.ST_OUT_BUF] = t0
+			t0 = mem64[state + sapphire.ST_TMP_BUF]
+			mem64[state + sapphire.ST_OUT_BUF] = t0
 			t0 = 0
-			mem64[state + kyogre.ST_OUT_LEN] = t0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
 			t0 = 2048
-			mem64[state + kyogre.ST_OUT_CAP] = t0
+			mem64[state + sapphire.ST_OUT_CAP] = t0
 
 			a0 = s_dc
 			invoke dec_u8
@@ -817,23 +817,23 @@ decode_modrm_str:
 			a0 = 0
 			invoke sys.out_push_byte
 			t0 = mem64[stack + frame.f_obuf]
-			mem64[state + kyogre.ST_OUT_BUF] = t0
+			mem64[state + sapphire.ST_OUT_BUF] = t0
 			t0 = mem64[stack + frame.f_olen]
-			mem64[state + kyogre.ST_OUT_LEN] = t0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
 			t0 = mem64[stack + frame.f_ocap]
-			mem64[state + kyogre.ST_OUT_CAP] = t0
+			mem64[state + sapphire.ST_OUT_CAP] = t0
 			r0 = 1
 			a1 = mem64[stack + frame.f_reg]
-			a2 = mem64[state + kyogre.ST_TMP_BUF]
+			a2 = mem64[state + sapphire.ST_TMP_BUF]
 			goto .ret
 
 			.fail:
 			t0 = mem64[stack + frame.f_obuf]
-			mem64[state + kyogre.ST_OUT_BUF] = t0
+			mem64[state + sapphire.ST_OUT_BUF] = t0
 			t0 = mem64[stack + frame.f_olen]
-			mem64[state + kyogre.ST_OUT_LEN] = t0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
 			t0 = mem64[stack + frame.f_ocap]
-			mem64[state + kyogre.ST_OUT_CAP] = t0
+			mem64[state + sapphire.ST_OUT_CAP] = t0
 			r0 = 0
 			a1 = 0
 			a2 = 0
@@ -4400,7 +4400,7 @@ disasm_one:
 			mem64[s_dc + DC_PFX] = t0
 			s_code = a0
 			s_bits = a3
-			t0 = mem64[state + kyogre.ST_OUT_LEN]
+			t0 = mem64[state + sapphire.ST_OUT_LEN]
 			mem64[stack + frame.f_rb] = t0
 
 			// Parse legacy prefixes
@@ -4757,7 +4757,7 @@ disasm_one:
 
 			.unk:
 			t0 = mem64[stack + frame.f_rb]
-			mem64[state + kyogre.ST_OUT_LEN] = t0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
 			addr.near @a0, t_s_byte_sp
 			invoke sys.out_cstr
 			a0 = mem8[s_code]
@@ -4780,9 +4780,9 @@ disasm_buffer:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_bits: u64), align 16
 			s_code = a0
 			s_len = a1
-			s_org = mem64[state + kyogre.ST_ORG]
-			s_src = mem64[state + kyogre.ST_DIS_SRC]
-			t0 = mem64[state + kyogre.ST_DIS_BITS]
+			s_org = mem64[state + sapphire.ST_ORG]
+			s_src = mem64[state + sapphire.ST_DIS_SRC]
+			t0 = mem64[state + sapphire.ST_DIS_BITS]
 			mem64[stack + frame.f_bits] = t0
 
 			if s_src ~= 0 then

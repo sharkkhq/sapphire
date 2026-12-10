@@ -1,5 +1,5 @@
 // examples/gpu/m4_gpu_png.asm — Zero-C Apple M4 GPU Procedural Render -> RFC 2083 PNG Encode & Decode Round-Trip!
-// Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `kyogre_sign` (NO C, NO libpng, NO zlib!).
+// Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `sapphire_sign` (NO C, NO libpng, NO zlib!).
 //   1. Renders a 64x64 RGBA8 procedural pattern on the Apple M4 10-core GPU via unified `std/gpu/backend.asm`
 //   2. Encodes the M4 GPU framebuffer into a real RFC 2083 Deflate-compressed PNG via `std/gfx/png.asm`
 //   3. Optionally writes the PNG file to argv[1] for external inspection/validation (e.g. macOS `sips` / Python)

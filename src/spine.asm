@@ -21,7 +21,7 @@ pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 if_abi darwin_a64
 	// ---- Mach-O 64-bit ARM64 Executable Header ----
 	ehdr:
-		emit mo_exe.hdr_minimal(entry=_start, base=ehdr, text_end=kyogre.file_end, file_end=kyogre.file_end, uuid0=0x676f796b, uuid1=0x61346572, uuid2=0x61643436, uuid3=0x6e697772)
+		emit mo_exe.hdr_minimal(entry=_start, base=ehdr, text_end=sapphire.file_end, file_end=sapphire.file_end, uuid0=0x676f796b, uuid1=0x61346572, uuid2=0x61643436, uuid3=0x6e697772)
 	else
 		// ---- ELF64 Header ----
 	ehdr:
@@ -52,8 +52,8 @@ if_abi darwin_a64
 		qword 0                     // p_offset
 		qword ehdr                  // p_vaddr
 		qword ehdr                  // p_paddr
-		qword kyogre.file_end - ehdr // p_filesz
-		qword kyogre.file_end - ehdr // p_memsz
+		qword sapphire.file_end - ehdr // p_filesz
+		qword sapphire.file_end - ehdr // p_memsz
 		qword 0x1000                // p_align
 
 		assert $ - phdr == elf.Elf64Phdr.SIZE
@@ -69,7 +69,7 @@ _start:
 
 		// Allocate initial bump slab via mmap(NULL, ARENA_SLAB_INIT, PROT_RW, MAP_PRIV_ANON, -1, 0)
 		mov x0, 0
-		mov x1, kyogre.ARENA_SLAB_INIT
+		mov x1, sapphire.ARENA_SLAB_INIT
 		mov x2, dsys.PROT_READ | dsys.PROT_WRITE
 		mov x3, dsys.MAP_PRIV_ANON
 		mov x4, -1
@@ -80,28 +80,28 @@ _start:
 
 		// Initialize State at base of mmap
 		mov x28, x0                 // advise:ignore pin-clobber
-		add x1, x0, kyogre.ST_SIZE
-		str x1, [x28, kyogre.ST_ARENA_CUR]
-		mov x2, kyogre.ARENA_SLAB_INIT
+		add x1, x0, sapphire.ST_SIZE
+		str x1, [x28, sapphire.ST_ARENA_CUR]
+		mov x2, sapphire.ARENA_SLAB_INIT
 		add x2, x0, x2
-		str x2, [x28, kyogre.ST_ARENA_END]
+		str x2, [x28, sapphire.ST_ARENA_END]
 		mov x2, -1
-		str x2, [x28, kyogre.ST_EVAL_REGION]
+		str x2, [x28, sapphire.ST_EVAL_REGION]
 
 		// Allocate growable output buffer via dedicated mmap and tmp buffer from arena
-		mov x0, kyogre.OUT_INIT_CAP
+		mov x0, sapphire.OUT_INIT_CAP
 		bl sys.mmap_anon
-		str x0, [x28, kyogre.ST_OUT_BUF]
-		str x0, [x28, kyogre.ST_OUT_MMAP]
-		mov x0, kyogre.OUT_INIT_CAP
-		str x0, [x28, kyogre.ST_OUT_CAP]
+		str x0, [x28, sapphire.ST_OUT_BUF]
+		str x0, [x28, sapphire.ST_OUT_MMAP]
+		mov x0, sapphire.OUT_INIT_CAP
+		str x0, [x28, sapphire.ST_OUT_CAP]
 		mov x0, 4096
 		bl sys.alloc
-		str x0, [x28, kyogre.ST_TMP_BUF]
+		str x0, [x28, sapphire.ST_TMP_BUF]
 
 		mov x0, x19
 		mov x1, x20
-		bl kyogre.host_main
+		bl sapphire.host_main
 		mov x0, 0
 		b sys.exit
 	elseif_arch aarch64
@@ -111,7 +111,7 @@ _start:
 
 		// Allocate initial bump slab via mmap(NULL, ARENA_SLAB_INIT, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
 		mov x0, 0
-		mov x1, kyogre.ARENA_SLAB_INIT
+		mov x1, sapphire.ARENA_SLAB_INIT
 		mov x2, 3
 		mov x3, 0x22
 		mov x4, -1
@@ -123,28 +123,28 @@ _start:
 
 		// Initialize State at base of mmap
 		mov x28, x0                 // advise:ignore pin-clobber
-		add x1, x0, kyogre.ST_SIZE
-		str x1, [x28, kyogre.ST_ARENA_CUR]
-		mov x2, kyogre.ARENA_SLAB_INIT
+		add x1, x0, sapphire.ST_SIZE
+		str x1, [x28, sapphire.ST_ARENA_CUR]
+		mov x2, sapphire.ARENA_SLAB_INIT
 		add x2, x0, x2
-		str x2, [x28, kyogre.ST_ARENA_END]
+		str x2, [x28, sapphire.ST_ARENA_END]
 		mov x2, -1
-		str x2, [x28, kyogre.ST_EVAL_REGION]
+		str x2, [x28, sapphire.ST_EVAL_REGION]
 
 		// Allocate growable output buffer via dedicated mmap and tmp buffer from arena
-		mov x0, kyogre.OUT_INIT_CAP
+		mov x0, sapphire.OUT_INIT_CAP
 		bl sys.mmap_anon
-		str x0, [x28, kyogre.ST_OUT_BUF]
-		str x0, [x28, kyogre.ST_OUT_MMAP]
-		mov x0, kyogre.OUT_INIT_CAP
-		str x0, [x28, kyogre.ST_OUT_CAP]
+		str x0, [x28, sapphire.ST_OUT_BUF]
+		str x0, [x28, sapphire.ST_OUT_MMAP]
+		mov x0, sapphire.OUT_INIT_CAP
+		str x0, [x28, sapphire.ST_OUT_CAP]
 		mov x0, 4096
 		bl sys.alloc
-		str x0, [x28, kyogre.ST_TMP_BUF]
+		str x0, [x28, sapphire.ST_TMP_BUF]
 
 		mov x0, x19
 		mov x1, x20
-		bl kyogre.host_main
+		bl sapphire.host_main
 		mov x0, 0
 		b sys.exit
 	elseif_arch x86
@@ -155,7 +155,7 @@ _start:
 
 		// Allocate initial bump slab via mmap(NULL, ARENA_SLAB_INIT, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
 		xor edi, edi
-		mov esi, kyogre.ARENA_SLAB_INIT
+		mov esi, sapphire.ARENA_SLAB_INIT
 		mov edx, 3
 		mov r10d, 0x22              // arg3 is r10 on Linux x86-64 syscall
 		mov r8, -1
@@ -167,27 +167,27 @@ _start:
 
 		// Initialize State at base of mmap (pin state = r15)
 		mov r15, rax                // advise:ignore pin-clobber
-		lea rdx, [rax + kyogre.ST_SIZE]
-		mov qword [r15 + kyogre.ST_ARENA_CUR], rdx
-		mov edx, kyogre.ARENA_SLAB_INIT
+		lea rdx, [rax + sapphire.ST_SIZE]
+		mov qword [r15 + sapphire.ST_ARENA_CUR], rdx
+		mov edx, sapphire.ARENA_SLAB_INIT
 		add rdx, rax
-		mov qword [r15 + kyogre.ST_ARENA_END], rdx
-		mov qword [r15 + kyogre.ST_EVAL_REGION], -1
+		mov qword [r15 + sapphire.ST_ARENA_END], rdx
+		mov qword [r15 + sapphire.ST_EVAL_REGION], -1
 
 		// Allocate growable output buffer via dedicated mmap and tmp buffer from arena
-		mov edi, kyogre.OUT_INIT_CAP
+		mov edi, sapphire.OUT_INIT_CAP
 		call sys.mmap_anon
-		mov qword [r15 + kyogre.ST_OUT_BUF], rax
-		mov qword [r15 + kyogre.ST_OUT_MMAP], rax
-		mov eax, kyogre.OUT_INIT_CAP
-		mov qword [r15 + kyogre.ST_OUT_CAP], rax
+		mov qword [r15 + sapphire.ST_OUT_BUF], rax
+		mov qword [r15 + sapphire.ST_OUT_MMAP], rax
+		mov eax, sapphire.OUT_INIT_CAP
+		mov qword [r15 + sapphire.ST_OUT_CAP], rax
 		mov edi, 4096
 		call sys.alloc
-		mov qword [r15 + kyogre.ST_TMP_BUF], rax
+		mov qword [r15 + sapphire.ST_TMP_BUF], rax
 
 		mov rdi, rbx
 		mov rsi, rbp
-		call kyogre.host_main
+		call sapphire.host_main
 		xor edi, edi
 		jmp sys.exit
 	end

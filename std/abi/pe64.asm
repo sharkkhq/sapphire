@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 0: Windows PE32+ (ARM64 / x86-64) Binary Format Spec
+// Sapphire Standard Library — Layer 0: Windows PE32+ (ARM64 / x86-64) Binary Format Spec
 // Emits 0 bytes on import. Zero dependencies.
 
 module_version 1, 0, 0
@@ -14,7 +14,7 @@ IMAGE_FILE_MACHINE_I386    = 0x014C
 IMAGE_FILE_MACHINE_AMD64   = 0x8664
 IMAGE_FILE_MACHINE_ARM64   = 0xAA64
 
-// Native machine constant for the active Kyogre target architecture
+// Native machine constant for the active Sapphire target architecture
 if_arch aarch64
 	PE_HOST_MACHINE = IMAGE_FILE_MACHINE_ARM64
 elseif_arch x86

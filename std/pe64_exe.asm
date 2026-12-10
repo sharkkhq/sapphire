@@ -1,7 +1,7 @@
-// Kyogre Standard Library — Layer 1: Reusable PE32+ Executable, DLL, Relocation & Unwind Templates
+// Sapphire Standard Library — Layer 1: Reusable PE32+ Executable, DLL, Relocation & Unwind Templates
 // Emits 0 bytes on import. Instantiate `headers(...)` / `dll_headers(...)` explicitly at file offset 0.
 // Compile-time byte templates: no allocator, linker, or implicit emission.
-// Uses identity layout (RVA == FileOffset across sections aligned to 0x1000) so flat Kyogre labels
+// Uses identity layout (RVA == FileOffset across sections aligned to 0x1000) so flat Sapphire labels
 // work directly in RIP-relative / ADRP / IAT / IDT / Export / Reloc / PDATA references.
 
 module_version 1, 0, 0

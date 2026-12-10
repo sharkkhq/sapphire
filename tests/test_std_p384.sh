@@ -2,11 +2,11 @@
 # tests/test_std_p384.sh — Dual-Arch (sysv_x64 + aapcs64) NIST P-384 (secp384r1) ECDSA Suite
 set -euo pipefail
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 QEMU_A64="${QEMU_A64:-qemu-aarch64}"
 QEMU_X64="${QEMU_X64:-qemu-x86_64}"
 HOST_ARCH="$(uname -m)"
-TMP=$(mktemp -d /tmp/opencode/kyogre_p384_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_p384_XXXXXX)
+TMP=$(mktemp -d /tmp/opencode/sapphire_p384_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_p384_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -16,7 +16,7 @@ import "std/crypto/p384.asm" as p384
 EOF
 
 for tgt in sysv_x64 aapcs64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -39,7 +39,7 @@ emit p384.rodata
 emit p384.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
     echo "FAIL: contract violation or unproven routine detected"
@@ -63,12 +63,12 @@ openssl ecparam -name secp384r1 -genkey -noout -out "$TMP/key.pem" 2>/dev/null
 openssl ec -in "$TMP/key.pem" -pubout -outform DER -out "$TMP/pub.der" 2>/dev/null
 
 # Sign a message digest with SHA-384 (48 bytes) via OpenSSL
-printf "Kyogre NIST P-384 SHA-384 OpenSSL interop test vector" > "$TMP/msg384.bin"
+printf "Sapphire NIST P-384 SHA-384 OpenSSL interop test vector" > "$TMP/msg384.bin"
 openssl dgst -sha384 -binary "$TMP/msg384.bin" > "$TMP/hash384.bin"
 openssl pkeyutl -sign -inkey "$TMP/key.pem" -in "$TMP/hash384.bin" -out "$TMP/sig384.der"
 
 # Sign a message digest with SHA-256 (32 bytes, will be left-zero-padded to 48 bytes) via OpenSSL
-printf "Kyogre NIST P-384 SHA-256 padded OpenSSL interop test vector" > "$TMP/msg256.bin"
+printf "Sapphire NIST P-384 SHA-256 padded OpenSSL interop test vector" > "$TMP/msg256.bin"
 openssl dgst -sha256 -binary "$TMP/msg256.bin" > "$TMP/hash256.bin"
 openssl pkeyutl -sign -inkey "$TMP/key.pem" -in "$TMP/hash256.bin" -out "$TMP/sig256.der"
 
@@ -722,7 +722,7 @@ file_end:
 mem_end:
 EOF
 
-"$KYOGRE" build --target sysv_x64 "$TMP/test_p384_rt.asm" -o "$TMP/test_p384_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/test_p384_rt.asm" -o "$TMP/test_p384_x64"
 chmod +x "$TMP/test_p384_x64"
 if [ "$HOST_ARCH" = "x86_64" ]; then
     "$TMP/test_p384_x64"
@@ -732,7 +732,7 @@ else
     echo "PASS: sysv_x64 QEMU W^X ELF64 runtime (gen multiples + RFC 6979 A.2.6 + OpenSSL SHA-384/SHA-256 + 22 negative tests)"
 fi
 
-"$KYOGRE" build --target aapcs64 "$TMP/test_p384_rt.asm" -o "$TMP/test_p384_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/test_p384_rt.asm" -o "$TMP/test_p384_a64"
 chmod +x "$TMP/test_p384_a64"
 if [ "$HOST_ARCH" = "aarch64" ]; then
     "$TMP/test_p384_a64"

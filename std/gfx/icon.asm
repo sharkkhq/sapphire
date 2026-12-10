@@ -3,7 +3,7 @@
 // Portable dual-arch (`aapcs64`, `sysv_x64`), PIC-safe table-relative offsets.
 // Regions: text (0 bytes emitted on import)
 //
-// Atlas format (emitted by tools/svg2kyogre.py):
+// Atlas format (emitted by tools/svg2sapphire.py):
 //   - Descriptor table of `count` packed IconDesc (8 bytes each, align 4):
 //       { cov_off: u32, width: u16, height: u16 }
 //     where `cov_off` is the unsigned byte offset from the table base to the tightly-packed

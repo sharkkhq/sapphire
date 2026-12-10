@@ -1,4 +1,4 @@
-// Kyogre Advisor — Machine-Checkable Routine Contract Verifier
+// Sapphire Advisor — Machine-Checkable Routine Contract Verifier
 
 // ============================================================================
 // Machine-Checkable Contract Verifier (1:1 with src/advise.c)
@@ -13,19 +13,19 @@ find_contract_for_sym:
     stp x23, x24, [sp, 48]
     mov x19, x0                 // mod_idx
     mov x20, x1                 // sym_name
-    ldr x21, [x28, kyogre.ST_CONTRACTS]
-    ldr x22, [x28, kyogre.ST_CONTRACT_LEN]
+    ldr x21, [x28, sapphire.ST_CONTRACTS]
+    ldr x22, [x28, sapphire.ST_CONTRACT_LEN]
     cbz x21, .fcf_no
     mov x23, 0
 .fcf_lp:
     cmp x23, x22
     b.ge .fcf_no
-    mov x3, kyogre.CT_SIZE
+    mov x3, sapphire.CT_SIZE
     madd x24, x23, x3, x21
-    ldr x4, [x24, kyogre.CT_MOD]
+    ldr x4, [x24, sapphire.CT_MOD]
     cmp x4, x19
     b.ne .fcf_nx
-    ldr x0, [x24, kyogre.CT_NAME]
+    ldr x0, [x24, sapphire.CT_NAME]
     mov x1, x20
     bl sys.streq
     cbnz x0, .fcf_yes
@@ -60,24 +60,24 @@ find_adv_annot_at:
     mov x21, x2                 // kw_cstr
     mov x22, x3                 // kw_len
     cbz x19, .faa_no
-    ldr x23, [x28, kyogre.ST_ADV_IGNORES]
-    ldr x24, [x28, kyogre.ST_ADV_IGNORE_LEN]
+    ldr x23, [x28, sapphire.ST_ADV_IGNORES]
+    ldr x24, [x28, sapphire.ST_ADV_IGNORE_LEN]
     cbz x23, .faa_no
     mov x25, 0
 .faa_lp:
     cmp x25, x24
     b.ge .faa_no
-    mov x3, kyogre.AI_IGN_SIZE
+    mov x3, sapphire.AI_IGN_SIZE
     madd x26, x25, x3, x23
-    ldr x5, [x26, kyogre.AI_IGN_LINE]
+    ldr x5, [x26, sapphire.AI_IGN_LINE]
     cmp x5, x20
     b.ne .faa_nx
-    ldr x0, [x26, kyogre.AI_IGN_FILE]
+    ldr x0, [x26, sapphire.AI_IGN_FILE]
     mov x1, x19
     bl sys.streq
     cbz x0, .faa_nx
 
-    ldr x27, [x26, kyogre.AI_IGN_TEXT]
+    ldr x27, [x26, sapphire.AI_IGN_TEXT]
 .faa_ws1:
     ldrb w1, [x27]
     cmp w1, ' '
@@ -281,29 +281,29 @@ maybe_record_cb_field:
     bl find_adv_annot_at
     cbz x0, .mrc_ret
     mov x9, x0                  // cb_text
-    ldr x1, [x28, kyogre.ST_CB_FIELDS]
+    ldr x1, [x28, sapphire.ST_CB_FIELDS]
     cbnz x1, .mrc_have
-    mov x0, 512 * kyogre.CBF_SIZE
+    mov x0, 512 * sapphire.CBF_SIZE
     str x9, [sp, 64]
     bl sys.alloc
     ldr x9, [sp, 64]
     mov x1, x0
-    str x1, [x28, kyogre.ST_CB_FIELDS]
+    str x1, [x28, sapphire.ST_CB_FIELDS]
 .mrc_have:
-    ldr x2, [x28, kyogre.ST_CB_FIELD_LEN]
+    ldr x2, [x28, sapphire.ST_CB_FIELD_LEN]
     cmp x2, 512
     b.ge .mrc_ret
-    mov x3, kyogre.CBF_SIZE
+    mov x3, sapphire.CBF_SIZE
     madd x4, x2, x3, x1
-    str x19, [x4, kyogre.CBF_MOD]
-    str x20, [x4, kyogre.CBF_SNAME]
-    str x21, [x4, kyogre.CBF_FNAME]
-    str x22, [x4, kyogre.CBF_OFF]
-    str x23, [x4, kyogre.CBF_FILE]
-    str x24, [x4, kyogre.CBF_LINE]
-    str x9,  [x4, kyogre.CBF_TEXT]
+    str x19, [x4, sapphire.CBF_MOD]
+    str x20, [x4, sapphire.CBF_SNAME]
+    str x21, [x4, sapphire.CBF_FNAME]
+    str x22, [x4, sapphire.CBF_OFF]
+    str x23, [x4, sapphire.CBF_FILE]
+    str x24, [x4, sapphire.CBF_LINE]
+    str x9,  [x4, sapphire.CBF_TEXT]
     add x2, x2, 1
-    str x2, [x28, kyogre.ST_CB_FIELD_LEN]
+    str x2, [x28, sapphire.ST_CB_FIELD_LEN]
 .mrc_ret:
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -321,64 +321,64 @@ maybe_record_cb_field:
 //   5. cb.noreturn => fn.noreturn
 contract_satisfies_callback:
     // 1. Inputs: (fn.in & ~cb.in) == 0
-    ldr x2, [x0, kyogre.CT_IN_MASK]
-    ldr x3, [x1, kyogre.CT_IN_MASK]
+    ldr x2, [x0, sapphire.CT_IN_MASK]
+    ldr x3, [x1, sapphire.CT_IN_MASK]
     bic x4, x2, x3
     cbnz x4, .csc_no
-    ldr x2, [x0, kyogre.CT_IN_VEC]
-    ldr x3, [x1, kyogre.CT_IN_VEC]
+    ldr x2, [x0, sapphire.CT_IN_VEC]
+    ldr x3, [x1, sapphire.CT_IN_VEC]
     bic x4, x2, x3
     cbnz x4, .csc_no
     // 2. Outputs: (cb.out & ~fn.out) == 0
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x1, kyogre.CT_OUT_MASK]
+    ldr x2, [x0, sapphire.CT_OUT_MASK]
+    ldr x3, [x1, sapphire.CT_OUT_MASK]
     bic x4, x3, x2
     cbnz x4, .csc_no
-    ldr x5, [x0, kyogre.CT_OUT_VEC]
-    ldr x6, [x1, kyogre.CT_OUT_VEC]
+    ldr x5, [x0, sapphire.CT_OUT_VEC]
+    ldr x6, [x1, sapphire.CT_OUT_VEC]
     bic x4, x6, x5
     cbnz x4, .csc_no
     // 3. Clobbers+outputs: ((fn.out|fn.clob) & ~(cb.out|cb.clob)) == 0
-    ldr x7, [x0, kyogre.CT_CLOB_MASK]
+    ldr x7, [x0, sapphire.CT_CLOB_MASK]
     orr x7, x7, x2
-    ldr x8, [x1, kyogre.CT_CLOB_MASK]
+    ldr x8, [x1, sapphire.CT_CLOB_MASK]
     orr x8, x8, x3
     bic x4, x7, x8
     cbnz x4, .csc_no
-    ldr x7, [x0, kyogre.CT_CLOB_VEC]
+    ldr x7, [x0, sapphire.CT_CLOB_VEC]
     orr x7, x7, x5
-    ldr x8, [x1, kyogre.CT_CLOB_VEC]
+    ldr x8, [x1, sapphire.CT_CLOB_VEC]
     orr x8, x8, x6
     bic x4, x7, x8
     cbnz x4, .csc_no
-    ldr x9, [x0, kyogre.CT_FLAGS]
-    ldr x10, [x1, kyogre.CT_FLAGS]
-    tst x9, kyogre.CT_FLG_CLOB_FLAGS
+    ldr x9, [x0, sapphire.CT_FLAGS]
+    ldr x10, [x1, sapphire.CT_FLAGS]
+    tst x9, sapphire.CT_FLG_CLOB_FLAGS
     b.eq .csc_smax
-    tst x10, kyogre.CT_FLG_CLOB_FLAGS
+    tst x10, sapphire.CT_FLG_CLOB_FLAGS
     b.eq .csc_no
 .csc_smax:
-    tst x10, kyogre.CT_FLG_HAS_SMAX
+    tst x10, sapphire.CT_FLG_HAS_SMAX
     b.eq .csc_snet
-    tst x9, kyogre.CT_FLG_HAS_SMAX
+    tst x9, sapphire.CT_FLG_HAS_SMAX
     b.eq .csc_no
-    ldr x2, [x0, kyogre.CT_STACK_MAX]
-    ldr x3, [x1, kyogre.CT_STACK_MAX]
+    ldr x2, [x0, sapphire.CT_STACK_MAX]
+    ldr x3, [x1, sapphire.CT_STACK_MAX]
     cmp x2, x3
     b.hi .csc_no
 .csc_snet:
-    tst x10, kyogre.CT_FLG_HAS_SNET
+    tst x10, sapphire.CT_FLG_HAS_SNET
     b.eq .csc_noret
-    tst x9, kyogre.CT_FLG_HAS_SNET
+    tst x9, sapphire.CT_FLG_HAS_SNET
     b.eq .csc_no
-    ldr x2, [x0, kyogre.CT_STACK_NET]
-    ldr x3, [x1, kyogre.CT_STACK_NET]
+    ldr x2, [x0, sapphire.CT_STACK_NET]
+    ldr x3, [x1, sapphire.CT_STACK_NET]
     cmp x2, x3
     b.ne .csc_no
 .csc_noret:
-    tst x10, kyogre.CT_FLG_NORETURN
+    tst x10, sapphire.CT_FLG_NORETURN
     b.eq .csc_yes
-    tst x9, kyogre.CT_FLG_NORETURN
+    tst x9, sapphire.CT_FLG_NORETURN
     b.eq .csc_no
 .csc_yes:
     mov x0, 1
@@ -396,19 +396,19 @@ lookup_cb_field:
     stp x23, x24, [sp, 48]
     mov x19, x0
     mov x20, x1
-    ldr x21, [x28, kyogre.ST_CB_FIELDS]
-    ldr x22, [x28, kyogre.ST_CB_FIELD_LEN]
+    ldr x21, [x28, sapphire.ST_CB_FIELDS]
+    ldr x22, [x28, sapphire.ST_CB_FIELD_LEN]
     cbz x21, .lcf_no
     mov x23, 0
 .lcf_lp:
     cmp x23, x22
     b.ge .lcf_no
-    mov x3, kyogre.CBF_SIZE
+    mov x3, sapphire.CBF_SIZE
     madd x24, x23, x3, x21
-    ldr x4, [x24, kyogre.CBF_MOD]
+    ldr x4, [x24, sapphire.CBF_MOD]
     cmp x4, x19
     b.ne .lcf_nx
-    ldr x0, [x24, kyogre.CBF_FNAME]
+    ldr x0, [x24, sapphire.CBF_FNAME]
     mov x1, x20
     bl sys.streq
     cbnz x0, .lcf_yes
@@ -435,46 +435,46 @@ find_cb_field_for_expr:
     mov x19, x0                 // stmt
     mov x20, x1                 // expr
     cbz x20, .fcfe_no
-    ldr x2, [x28, kyogre.ST_CB_FIELD_LEN]
+    ldr x2, [x28, sapphire.ST_CB_FIELD_LEN]
     cbz x2, .fcfe_no
-    ldr x21, [x20, kyogre.EX_KIND]
-    cmp x21, kyogre.EXPR_QUAL
+    ldr x21, [x20, sapphire.EX_KIND]
+    cmp x21, sapphire.EXPR_QUAL
     b.eq .fcfe_qual
-    cmp x21, kyogre.EXPR_SYM
+    cmp x21, sapphire.EXPR_SYM
     b.eq .fcfe_sym
-    cmp x21, kyogre.EXPR_BINARY
+    cmp x21, sapphire.EXPR_BINARY
     b.ne .fcfe_no
-    ldr x2, [x20, kyogre.EX_OP]
+    ldr x2, [x20, sapphire.EX_OP]
     cmp x2, '+'
     b.ne .fcfe_no
     mov x0, x19
-    ldr x1, [x20, kyogre.EX_A]
+    ldr x1, [x20, sapphire.EX_A]
     bl find_cb_field_for_expr
     cbnz x0, .fcfe_ret
     mov x0, x19
-    ldr x1, [x20, kyogre.EX_B]
+    ldr x1, [x20, sapphire.EX_B]
     bl find_cb_field_for_expr
     b .fcfe_ret
 .fcfe_sym:
-    ldr x0, [x19, kyogre.SN_MOD]
-    ldr x1, [x20, kyogre.EX_B]
+    ldr x0, [x19, sapphire.SN_MOD]
+    ldr x1, [x20, sapphire.EX_B]
     bl lookup_cb_field
     b .fcfe_ret
 .fcfe_qual:
-    ldr x0, [x19, kyogre.SN_MOD]
-    ldr x1, [x20, kyogre.EX_A]
+    ldr x0, [x19, sapphire.SN_MOD]
+    ldr x1, [x20, sapphire.EX_A]
     bl core.find_mod_in_scope
     cmp x0, 0
     b.lt .fcfe_q_local
-    ldr x1, [x20, kyogre.EX_B]
+    ldr x1, [x20, sapphire.EX_B]
     bl lookup_cb_field
     b .fcfe_ret
 .fcfe_q_local:
-    ldr x0, [x20, kyogre.EX_A]
-    ldr x1, [x20, kyogre.EX_B]
+    ldr x0, [x20, sapphire.EX_A]
+    ldr x1, [x20, sapphire.EX_B]
     bl sys.str_join_dot
     mov x1, x0
-    ldr x0, [x19, kyogre.SN_MOD]
+    ldr x0, [x19, sapphire.SN_MOD]
     bl lookup_cb_field
     b .fcfe_ret
 .fcfe_no:
@@ -491,8 +491,8 @@ resolve_cb_field_contract:
     str x19, [sp, 16]
     sub sp, sp, 256
     mov x19, x0
-    ldr x0, [x19, kyogre.CBF_TEXT]
-    ldr x1, [x19, kyogre.CBF_MOD]
+    ldr x0, [x19, sapphire.CBF_TEXT]
+    ldr x1, [x19, sapphire.CBF_MOD]
     mov x2, sp
     add x3, sp, 128
     bl parse_mod_sym_from_text
@@ -860,26 +860,26 @@ apply_callee_state:
     str x21, [sp, 32]
     mov x19, x0
     mov x20, x1
-    ldr x2, [x20, kyogre.CT_IN_MASK]
+    ldr x2, [x20, sapphire.CT_IN_MASK]
     ldr x3, [x19, advise.CS_VAL_GP]
     bic x21, x2, x3
-    ldr x2, [x20, kyogre.CT_IN_VEC]
+    ldr x2, [x20, sapphire.CT_IN_VEC]
     ldr x3, [x19, advise.CS_VAL_VEC]
     bic x4, x2, x3
     str x4, [sp, -16]!
-    ldr x1, [x20, kyogre.CT_CLOB_MASK]
-    ldr x2, [x20, kyogre.CT_OUT_MASK]
+    ldr x1, [x20, sapphire.CT_CLOB_MASK]
+    ldr x2, [x20, sapphire.CT_OUT_MASK]
     bic x1, x1, x2
-    ldr x2, [x20, kyogre.CT_CLOB_VEC]
-    ldr x3, [x20, kyogre.CT_OUT_VEC]
+    ldr x2, [x20, sapphire.CT_CLOB_VEC]
+    ldr x3, [x20, sapphire.CT_OUT_VEC]
     bic x2, x2, x3
     mov x0, x19
     bl cstate_clobber
-    ldr x1, [x20, kyogre.CT_OUT_MASK]
-    ldr x2, [x20, kyogre.CT_OUT_VEC]
+    ldr x1, [x20, sapphire.CT_OUT_MASK]
+    ldr x2, [x20, sapphire.CT_OUT_VEC]
     mov x0, x19
     bl cstate_define
-    ldr x1, [x20, kyogre.CT_OUT_MASK]
+    ldr x1, [x20, sapphire.CT_OUT_MASK]
     mov x0, x19
     bl cstate_clear_reg_sym
     ldr x1, [sp], 16
@@ -1075,8 +1075,8 @@ print_contract_line:
     add x10, x10, 1
     str x10, [x0, advise.AC_CT_UNPROV]
 .pcl_cnt_done:
-    ldr x9, [x28, kyogre.ST_ADV_FLAGS]
-    tst x9, kyogre.ADVF_CONTRACTS
+    ldr x9, [x28, sapphire.ST_ADV_FLAGS]
+    tst x9, sapphire.ADVF_CONTRACTS
     b.eq .pcl_ret
     mov x19, x1
     mov x20, x2
@@ -1119,7 +1119,7 @@ print_contract_line:
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 64
     ret
-d_s_ct_hdr:  byte "# Kyogre Contract Verification\n", 0
+d_s_ct_hdr:  byte "# Sapphire Contract Verification\n", 0
 s_st_prov: byte "[PROVEN  ] ", 0
 s_st_viol: byte "[VIOLATED] ", 0
 s_st_unpr: byte "[UNPROVEN] ", 0
@@ -1143,10 +1143,10 @@ verify_cb_store:
     mov x21, x0                 // cb_ct
     sub x0, x20, 2
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
+    ldr x1, [x0, sapphire.SM_KIND]
     cbnz x1, .vcs_unp           // not a label
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
+    ldr x1, [x0, sapphire.SM_NAME]
+    ldr x0, [x0, sapphire.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .vcs_unp            // uncontracted target
     mov x1, x21
@@ -1179,10 +1179,10 @@ verify_data_item_against_cb:
     cmp x0, 0
     b.lt .vdi_try_zero
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
+    ldr x1, [x0, sapphire.SM_KIND]
     cbnz x1, .vdi_unp
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
+    ldr x1, [x0, sapphire.SM_NAME]
+    ldr x0, [x0, sapphire.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .vdi_unp
     mov x1, x21
@@ -1218,22 +1218,22 @@ find_cb_field_at_off:
     mov x19, x0
     mov x20, x1
     mov x21, x2
-    ldr x22, [x28, kyogre.ST_CB_FIELDS]
-    ldr x23, [x28, kyogre.ST_CB_FIELD_LEN]
+    ldr x22, [x28, sapphire.ST_CB_FIELDS]
+    ldr x23, [x28, sapphire.ST_CB_FIELD_LEN]
     cbz x22, .fco_no
     mov x24, 0
 .fco_lp:
     cmp x24, x23
     b.ge .fco_no
-    mov x3, kyogre.CBF_SIZE
+    mov x3, sapphire.CBF_SIZE
     madd x9, x24, x3, x22
-    ldr x4, [x9, kyogre.CBF_MOD]
+    ldr x4, [x9, sapphire.CBF_MOD]
     cmp x4, x19
     b.ne .fco_nx
-    ldr x4, [x9, kyogre.CBF_OFF]
+    ldr x4, [x9, sapphire.CBF_OFF]
     cmp x4, x21
     b.ne .fco_nx
-    ldr x0, [x9, kyogre.CBF_SNAME]
+    ldr x0, [x9, sapphire.CBF_SNAME]
     mov x1, x20
     str x9, [sp, -16]!
     bl sys.streq
@@ -1267,7 +1267,7 @@ check_callback_vtables:
     sub sp, sp, 320             // [sp+0..127]=buf1, [sp+128..255]=buf2, [sp+256..319]=locals
 
     mov x19, x0                 // ctx
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     mov x21, 0                  // si = 0
 .ccv_lp:
     cmp x21, x20
@@ -1275,21 +1275,21 @@ check_callback_vtables:
     mov x0, x21
     bl core.stmt_ptr
     mov x22, x0                 // st
-    ldr x1, [x22, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_LABEL
+    ldr x1, [x22, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_LABEL
     b.eq .ccv_chk_vt
-    cmp x1, kyogre.STMT_DATA
+    cmp x1, sapphire.STMT_DATA
     b.eq .ccv_chk_cbdata
     b .ccv_nx
 
 .ccv_chk_vt:
-    ldr x0, [x22, kyogre.SN_FILE]
-    ldr x1, [x22, kyogre.SN_LINE]
+    ldr x0, [x22, sapphire.SN_FILE]
+    ldr x1, [x22, sapphire.SN_LINE]
     adr x2, d_s_adv_vt_kw
     mov x3, 13
     bl find_adv_annot_at
     cbz x0, .ccv_nx
-    ldr x1, [x22, kyogre.SN_MOD]
+    ldr x1, [x22, sapphire.SN_MOD]
     mov x2, sp
     add x3, sp, 128
     bl parse_mod_sym_from_text
@@ -1308,12 +1308,12 @@ check_callback_vtables:
     mov x0, x23
     bl core.stmt_ptr
     mov x27, x0                 // dst
-    ldr x1, [x27, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_DATA
+    ldr x1, [x27, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_DATA
     b.ne .ccv_vt_rep
-    ldr x2, [x27, kyogre.SN_ARG1] // elem_size
-    ldr x3, [x27, kyogre.SN_ARG2] // DataItem*
-    ldr x4, [x27, kyogre.SN_ARG3] // count
+    ldr x2, [x27, sapphire.SN_ARG1] // elem_size
+    ldr x3, [x27, sapphire.SN_ARG2] // DataItem*
+    ldr x4, [x27, sapphire.SN_ARG3] // count
     str x2, [sp, 272]
     str x3, [sp, 280]
     str x4, [sp, 288]
@@ -1333,12 +1333,12 @@ check_callback_vtables:
     mov x2, x0                  // cb_ct
     ldr x5, [sp, 296]
     ldr x3, [sp, 280]
-    mov x6, kyogre.DI_SIZE
+    mov x6, sapphire.DI_SIZE
     madd x7, x5, x6, x3
-    ldr x8, [x7, kyogre.DI_KIND]
+    ldr x8, [x7, sapphire.DI_KIND]
     cbnz x8, .ccv_vt_unp
     mov x0, x27
-    ldr x1, [x7, kyogre.DI_PTR]
+    ldr x1, [x7, sapphire.DI_PTR]
     bl verify_data_item_against_cb
     cbz x0, .ccv_vt_inxt
     cmp x0, 1
@@ -1367,12 +1367,12 @@ check_callback_vtables:
     mov x25, 2                  // no callback fields matched -> UNPROVEN
 .ccv_vt_emit:
     // Get label name from st.SN_ARG1 (sym_idx)
-    ldr x0, [x22, kyogre.SN_ARG1]
+    ldr x0, [x22, sapphire.SN_ARG1]
     bl core.sym_ptr
-    ldr x23, [x0, kyogre.SM_NAME]
-    ldr x0, [x22, kyogre.SN_MOD]
+    ldr x23, [x0, sapphire.SM_NAME]
+    ldr x0, [x22, sapphire.SN_MOD]
     bl core.mod_ptr
-    ldr x24, [x0, kyogre.MOD_NAME]
+    ldr x24, [x0, sapphire.MOD_NAME]
     cmp x25, 0
     b.eq .ccv_vt_ok
     cmp x25, 1
@@ -1382,8 +1382,8 @@ check_callback_vtables:
     adr x1, s_st_unpr
     mov x2, x24
     mov x3, x23
-    ldr x4, [x22, kyogre.SN_FILE]
-    ldr x5, [x22, kyogre.SN_LINE]
+    ldr x4, [x22, sapphire.SN_FILE]
+    ldr x5, [x22, sapphire.SN_LINE]
     adr x6, d_s_cb_vt_unp
     bl print_contract_line
     adr x0, d_r_cunpr
@@ -1393,8 +1393,8 @@ check_callback_vtables:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_cunpr
-    ldr x2, [x22, kyogre.SN_FILE]
-    ldr x3, [x22, kyogre.SN_LINE]
+    ldr x2, [x22, sapphire.SN_FILE]
+    ldr x3, [x22, sapphire.SN_LINE]
     adr x4, d_s_cb_vt_unp
     adr x5, d_s_cb_vt_unp
     adr x6, d_s_cu_can
@@ -1407,8 +1407,8 @@ check_callback_vtables:
     adr x1, s_st_viol
     mov x2, x24
     mov x3, x23
-    ldr x4, [x22, kyogre.SN_FILE]
-    ldr x5, [x22, kyogre.SN_LINE]
+    ldr x4, [x22, sapphire.SN_FILE]
+    ldr x5, [x22, sapphire.SN_LINE]
     adr x6, d_s_cb_vt_viol
     bl print_contract_line
     adr x0, d_r_cviol
@@ -1418,8 +1418,8 @@ check_callback_vtables:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_cviol
-    ldr x2, [x22, kyogre.SN_FILE]
-    ldr x3, [x22, kyogre.SN_LINE]
+    ldr x2, [x22, sapphire.SN_FILE]
+    ldr x3, [x22, sapphire.SN_LINE]
     adr x4, d_s_cb_vt_viol
     adr x5, d_s_cb_vt_viol
     adr x6, d_s_cb_vt_viol
@@ -1432,20 +1432,20 @@ check_callback_vtables:
     adr x1, s_st_prov
     mov x2, x24
     mov x3, x23
-    ldr x4, [x22, kyogre.SN_FILE]
-    ldr x5, [x22, kyogre.SN_LINE]
+    ldr x4, [x22, sapphire.SN_FILE]
+    ldr x5, [x22, sapphire.SN_LINE]
     adr x6, d_s_cb_vt_ok
     bl print_contract_line
     b .ccv_nx
 
 .ccv_chk_cbdata:
-    ldr x0, [x22, kyogre.SN_FILE]
-    ldr x1, [x22, kyogre.SN_LINE]
+    ldr x0, [x22, sapphire.SN_FILE]
+    ldr x1, [x22, sapphire.SN_LINE]
     adr x2, d_s_adv_cb_kw
     mov x3, 15
     bl find_adv_annot_at
     cbz x0, .ccv_nx
-    ldr x1, [x22, kyogre.SN_MOD]
+    ldr x1, [x22, sapphire.SN_MOD]
     mov x2, sp
     add x3, sp, 128
     bl parse_mod_sym_from_text
@@ -1453,19 +1453,19 @@ check_callback_vtables:
     b.lt .ccv_nx
     bl find_contract_for_sym
     mov x27, x0                 // cb_ct (0 -> unp)
-    ldr x23, [x22, kyogre.SN_ARG2] // DataItem*
-    ldr x24, [x22, kyogre.SN_ARG3] // count
+    ldr x23, [x22, sapphire.SN_ARG2] // DataItem*
+    ldr x24, [x22, sapphire.SN_ARG3] // count
     mov x25, 0                  // status
     mov x26, 0                  // i
 .ccv_cd_lp:
     cmp x26, x24
     b.ge .ccv_cd_rep
-    mov x6, kyogre.DI_SIZE
+    mov x6, sapphire.DI_SIZE
     madd x7, x26, x6, x23
-    ldr x8, [x7, kyogre.DI_KIND]
+    ldr x8, [x7, sapphire.DI_KIND]
     cbnz x8, .ccv_cd_unp
     mov x0, x22
-    ldr x1, [x7, kyogre.DI_PTR]
+    ldr x1, [x7, sapphire.DI_PTR]
     mov x2, x27
     bl verify_data_item_against_cb
     cbz x0, .ccv_cd_nx
@@ -1481,9 +1481,9 @@ check_callback_vtables:
     add x26, x26, 1
     b .ccv_cd_lp
 .ccv_cd_rep:
-    ldr x0, [x22, kyogre.SN_MOD]
+    ldr x0, [x22, sapphire.SN_MOD]
     bl core.mod_ptr
-    ldr x24, [x0, kyogre.MOD_NAME]
+    ldr x24, [x0, sapphire.MOD_NAME]
     adr x23, d_s_cb_data_nm
     cmp x25, 0
     b.eq .ccv_vt_ok
@@ -1493,8 +1493,8 @@ check_callback_vtables:
     adr x1, s_st_unpr
     mov x2, x24
     mov x3, x23
-    ldr x4, [x22, kyogre.SN_FILE]
-    ldr x5, [x22, kyogre.SN_LINE]
+    ldr x4, [x22, sapphire.SN_FILE]
+    ldr x5, [x22, sapphire.SN_LINE]
     adr x6, d_s_cb_vt_unp
     bl print_contract_line
     adr x0, d_r_cunpr
@@ -1504,8 +1504,8 @@ check_callback_vtables:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_cunpr
-    ldr x2, [x22, kyogre.SN_FILE]
-    ldr x3, [x22, kyogre.SN_LINE]
+    ldr x2, [x22, sapphire.SN_FILE]
+    ldr x3, [x22, sapphire.SN_LINE]
     adr x4, d_s_cb_vt_unp
     adr x5, d_s_cb_vt_unp
     adr x6, d_s_cu_can
@@ -1564,11 +1564,11 @@ check_contracts:
     sub sp, sp, 1168            // frame locals [sp+0 .. sp+1167]
 
     mov x19, x0                 // ctx
-    ldr x20, [x28, kyogre.ST_CONTRACT_LEN]
+    ldr x20, [x28, sapphire.ST_CONTRACT_LEN]
     cbz x20, .cc_done
-    ldr x21, [x28, kyogre.ST_CONTRACTS]
-    ldr x22, [x28, kyogre.ST_STMT_LEN]
-    ldr x23, [x28, kyogre.ST_ARCH]
+    ldr x21, [x28, sapphire.ST_CONTRACTS]
+    ldr x22, [x28, sapphire.ST_STMT_LEN]
+    ldr x23, [x28, sapphire.ST_ARCH]
     ldr x24, [x19, advise.AC_SYM2STMT]
 
     // Pre-allocate reusable states[stmt_len+1] and wl[stmt_len*4+16]
@@ -1589,18 +1589,18 @@ check_contracts:
     ldr x1, [sp, 96]
     cmp x1, x20
     b.ge .cc_done
-    mov x2, kyogre.CT_SIZE
+    mov x2, sapphire.CT_SIZE
     madd x25, x1, x2, x21       // cd
     str x25, [sp, 104]
 
     // Abstract callback signature contracts have no body to verify
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    tst x2, kyogre.CT_FLG_CALLBACK
+    ldr x2, [x25, sapphire.CT_FLAGS]
+    tst x2, sapphire.CT_FLG_CALLBACK
     b.ne .cc_next
 
     // Look up ordinary symbol (following canonical aliases)
-    ldr x0, [x25, kyogre.CT_MOD]
-    ldr x1, [x25, kyogre.CT_NAME]
+    ldr x0, [x25, sapphire.CT_MOD]
+    ldr x1, [x25, sapphire.CT_NAME]
     bl core.find_ordinary_sym
     cmp x0, 0
     b.lt .cc_not_placed
@@ -1609,44 +1609,44 @@ check_contracts:
     cmp x0, 0
     b.lt .cc_not_placed
     bl core.sym_ptr
-    ldr x2, [x0, kyogre.SM_KIND]
+    ldr x2, [x0, sapphire.SM_KIND]
     cbnz x2, .cc_not_placed     // SYM_LABEL == 0
-    ldr x2, [x0, kyogre.SM_ADDR_DEF]
+    ldr x2, [x0, sapphire.SM_ADDR_DEF]
     cbnz x2, .cc_is_placed
     // Under --gc, silently skip pruned imported library contracts
-    ldr x3, [x28, kyogre.ST_GC_ENABLED]
+    ldr x3, [x28, sapphire.ST_GC_ENABLED]
     cbz x3, .cc_chk_unem
-    ldr x3, [x0, kyogre.SM_MOD]
+    ldr x3, [x0, sapphire.SM_MOD]
     cbnz x3, .cc_next
 .cc_chk_unem:
     // If inside an unemitted region, skip silently
-    ldr x3, [x0, kyogre.SM_REG_IDX]
+    ldr x3, [x0, sapphire.SM_REG_IDX]
     cmp x3, 0
     b.lt .cc_not_placed
     mov x0, x3
     bl core.reg_ptr
-    ldr x4, [x0, kyogre.RG_EMITTED]
+    ldr x4, [x0, sapphire.RG_EMITTED]
     cbz x4, .cc_next
 .cc_not_placed:
     bl advise.sb_begin
     mov x26, x0
     adr x0, d_s_ct_unpl1
     bl advise.sb_cstr
-    ldr x0, [x25, kyogre.CT_NAME]
+    ldr x0, [x25, sapphire.CT_NAME]
     bl advise.sb_cstr
     adr x0, d_s_ct_unpl2
     bl advise.sb_cstr
     mov x0, x26
     bl advise.sb_end
     mov x27, x0
-    ldr x0, [x25, kyogre.CT_MOD]
+    ldr x0, [x25, sapphire.CT_MOD]
     bl core.mod_ptr
-    ldr x2, [x0, kyogre.MOD_NAME]
+    ldr x2, [x0, sapphire.MOD_NAME]
     mov x0, x19
     adr x1, s_st_unpr
-    ldr x3, [x25, kyogre.CT_NAME]
-    ldr x4, [x25, kyogre.CT_FILE]
-    ldr x5, [x25, kyogre.CT_LINE]
+    ldr x3, [x25, sapphire.CT_NAME]
+    ldr x4, [x25, sapphire.CT_FILE]
+    ldr x5, [x25, sapphire.CT_LINE]
     mov x6, x27
     bl print_contract_line
     b .cc_next
@@ -1675,10 +1675,10 @@ check_contracts:
     madd x0, x26, x1, x0
     mov x2, 1
     str x2, [x0, advise.CS_VISITED]
-    ldr x3, [x25, kyogre.CT_IN_MASK]
+    ldr x3, [x25, sapphire.CT_IN_MASK]
     str x3, [x0, advise.CS_VAL_GP]
     str x3, [x0, advise.CS_PRES_GP]
-    ldr x3, [x25, kyogre.CT_IN_VEC]
+    ldr x3, [x25, sapphire.CT_IN_VEC]
     str x3, [x0, advise.CS_VAL_VEC]
     str x3, [x0, advise.CS_PRES_VEC]
     ldr x0, [sp, 136]
@@ -1701,9 +1701,9 @@ check_contracts:
     str xzr, [sp, 1160]         // value-read / callback violation
     str x26, [sp, 288]          // unproven_stmt = entry_idx
     // expected_net
-    ldr x3, [x25, kyogre.CT_FLAGS]
-    tst x3, kyogre.CT_FLG_HAS_SNET
-    ldr x4, [x25, kyogre.CT_STACK_NET]
+    ldr x3, [x25, sapphire.CT_FLAGS]
+    tst x3, sapphire.CT_FLG_HAS_SNET
+    ldr x4, [x25, sapphire.CT_STACK_NET]
     csel x4, x4, xzr, ne
     str x4, [sp, 272]
 
@@ -1751,15 +1751,15 @@ check_contracts:
     mov x0, x26
     bl core.stmt_ptr
     mov x27, x0                 // st
-    ldr x1, [x27, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x27, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.eq .cc_is_insn
     // Non-insn
-    cmp x1, kyogre.STMT_DATA
+    cmp x1, sapphire.STMT_DATA
     b.eq .cc_fall_data
-    cmp x1, kyogre.STMT_FILL
+    cmp x1, sapphire.STMT_FILL
     b.eq .cc_fall_data
-    cmp x1, kyogre.STMT_PADTO
+    cmp x1, sapphire.STMT_PADTO
     b.eq .cc_fall_data
     // Label / anchor / align -> fall through to idx+1
     mov x1, 1
@@ -1784,11 +1784,11 @@ check_contracts:
     mov x1, -1
     str x1, [sp, 264]           // branch_target_idx = -1
 
-    cmp x23, kyogre.ARCH_AARCH64
+    cmp x23, sapphire.ARCH_AARCH64
     b.ne .cc_x86_step
 
     // ======== AArch64 Contract Step ========
-    ldr x9, [x27, kyogre.SN_ARG1]
+    ldr x9, [x27, sapphire.SN_ARG1]
     cbz x9, .cc_propagate
     ldr x10, [x9, a64_enc.AI_MNEM]
     cbz x10, .cc_propagate
@@ -1836,8 +1836,8 @@ check_contracts:
     ldr x1, [sp, 296 + advise.CS_MREGS]
     orr x1, x1, 1
     str x1, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    tst x2, kyogre.CT_FLG_NORETURN
+    ldr x2, [x25, sapphire.CT_FLAGS]
+    tst x2, sapphire.CT_FLG_NORETURN
     b.eq .cc_propagate
     str xzr, [sp, 256]
     b .cc_propagate
@@ -1847,7 +1847,7 @@ check_contracts:
     adr x1, d_cm_br
     bl sys.streq
     cbz x0, .ca_chk_blr
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x27, sapphire.SN_MECH_CALL]
     cbnz x4, .ca_mech
     b .cc_try_jumptable
 .ca_chk_blr:
@@ -1855,11 +1855,11 @@ check_contracts:
     adr x1, d_cm_blr
     bl sys.streq
     cbz x0, .ca_bl
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x27, sapphire.SN_MECH_CALL]
     cbnz x4, .ca_mech
-    ldr x0, [x27, kyogre.SN_FILE]
-    ldr x1, [x27, kyogre.SN_LINE]
-    ldr x2, [x27, kyogre.SN_MOD]
+    ldr x0, [x27, sapphire.SN_FILE]
+    ldr x1, [x27, sapphire.SN_LINE]
+    ldr x2, [x27, sapphire.SN_MOD]
     bl find_call_contract_at
     cbz x0, .ca_indir
     ldr x1, [sp, 296 + advise.CS_MREGS]
@@ -1867,7 +1867,7 @@ check_contracts:
     str x1, [sp, 296 + advise.CS_MREGS]
     b .ca_bl_have_ct
 .ca_mech:
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x27, sapphire.SN_MECH_CALL]
     ldr x1, [x4, 8]            // target Expr*
     mov x0, x27
     str x4, [sp, 48]
@@ -1875,8 +1875,8 @@ check_contracts:
     cmp x0, 0
     b.lt .ca_mech_unp
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
+    ldr x1, [x0, sapphire.SM_NAME]
+    ldr x0, [x0, sapphire.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_mech_unp
     str x0, [sp, 264]
@@ -1889,34 +1889,34 @@ check_contracts:
     str x1, [sp, 1160]
 .ca_mech_effects:
     ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
+    ldr x2, [x0, sapphire.CT_OUT_MASK]
+    ldr x3, [x0, sapphire.CT_CLOB_MASK]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MREGS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
+    ldr x2, [x0, sapphire.CT_OUT_VEC]
+    ldr x3, [x0, sapphire.CT_CLOB_VEC]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MVECS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MVECS]
     ldr x0, [sp, 264]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_HAS_SMAX
+    ldr x5, [x0, sapphire.CT_FLAGS]
+    tst x5, sapphire.CT_FLG_HAS_SMAX
     b.eq .ca_mech_net
     ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
+    ldr x7, [x0, sapphire.CT_STACK_MAX]
     add x6, x6, x7
     ldr x8, [sp, 192]
     cmp x6, x8
     csel x8, x6, x8, hi
     str x8, [sp, 192]
 .ca_mech_net:
-    tst x5, kyogre.CT_FLG_HAS_SNET
+    tst x5, sapphire.CT_FLG_HAS_SNET
     b.eq .ca_mech_kind
     ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_NET]
+    ldr x7, [x0, sapphire.CT_STACK_NET]
     add x6, x6, x7
     str x6, [sp, 296 + advise.CS_SDEPTH]
 .ca_mech_kind:
@@ -1933,8 +1933,8 @@ check_contracts:
 .ca_mech_tail:
     str xzr, [sp, 256]
     ldr x0, [sp, 264]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_NORETURN
+    ldr x5, [x0, sapphire.CT_FLAGS]
+    tst x5, sapphire.CT_FLG_NORETURN
     b.ne .cc_propagate
     b .cc_do_ret
 .ca_mech_unp:
@@ -1978,8 +1978,8 @@ check_contracts:
     cmp x0, 0
     b.lt .ca_bl_unp
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
+    ldr x1, [x0, sapphire.SM_NAME]
+    ldr x0, [x0, sapphire.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_bl_unp
 .ca_bl_have_ct:
@@ -1994,44 +1994,44 @@ check_contracts:
     str x1, [sp, 1160]          // unavailable call input
 .ca_bl_effects:
     ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
+    ldr x2, [x0, sapphire.CT_OUT_MASK]
+    ldr x3, [x0, sapphire.CT_CLOB_MASK]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MREGS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
+    ldr x2, [x0, sapphire.CT_OUT_VEC]
+    ldr x3, [x0, sapphire.CT_CLOB_VEC]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MVECS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MVECS]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_CLOB_FLAGS
+    ldr x5, [x0, sapphire.CT_FLAGS]
+    tst x5, sapphire.CT_FLG_CLOB_FLAGS
     b.eq .ca_bl_sm
     mov x4, 1
     str x4, [sp, 296 + advise.CS_MFLAGS]
 .ca_bl_sm:
-    tst x5, kyogre.CT_FLG_HAS_SMAX
+    tst x5, sapphire.CT_FLG_HAS_SMAX
     b.eq .ca_bl_sn
     ldr x6, [sp, 296 + advise.CS_SDEPTH]
     cmp x6, 0
     b.lt .ca_bl_sn
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
+    ldr x7, [x0, sapphire.CT_STACK_MAX]
     add x6, x6, x7
     ldr x8, [sp, 192]
     cmp x6, x8
     b.ls .ca_bl_sn
     str x6, [sp, 192]
 .ca_bl_sn:
-    tst x5, kyogre.CT_FLG_HAS_SNET
+    tst x5, sapphire.CT_FLG_HAS_SNET
     b.eq .ca_bl_nr
     ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_NET]
+    ldr x7, [x0, sapphire.CT_STACK_NET]
     add x6, x6, x7
     str x6, [sp, 296 + advise.CS_SDEPTH]
 .ca_bl_nr:
-    tst x5, kyogre.CT_FLG_NORETURN
+    tst x5, sapphire.CT_FLG_NORETURN
     b.eq .cc_propagate
     str xzr, [sp, 256]
     b .cc_propagate
@@ -2069,10 +2069,10 @@ check_contracts:
     b.eq .ca_b_int
     str x13, [sp, 48]
     bl core.sym_ptr
-    ldr x2, [x0, kyogre.SM_KIND]
+    ldr x2, [x0, sapphire.SM_KIND]
     cbnz x2, .ca_b_int_r        // SYM_LABEL == 0
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
+    ldr x1, [x0, sapphire.SM_NAME]
+    ldr x0, [x0, sapphire.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_b_int_r
     // Tail-call to contracted routine
@@ -3044,7 +3044,7 @@ check_contracts:
 
     // ======== x86-64 Contract Step ========
 .cc_x86_step:
-    ldr x9, [x27, kyogre.SN_ARG1]
+    ldr x9, [x27, sapphire.SN_ARG1]
     cbz x9, .cc_propagate
     ldr x10, [x9, x86_enc.XI_MNEM]
     cbz x10, .cc_propagate
@@ -3080,8 +3080,8 @@ check_contracts:
     str x1, [sp, 296 + advise.CS_MREGS]
     mov x1, 1
     str x1, [sp, 296 + advise.CS_MFLAGS]
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    tst x2, kyogre.CT_FLG_NORETURN
+    ldr x2, [x25, sapphire.CT_FLAGS]
+    tst x2, sapphire.CT_FLG_NORETURN
     b.eq .cc_propagate
     str xzr, [sp, 256]
     b .cc_propagate
@@ -3091,7 +3091,7 @@ check_contracts:
     adr x1, advise.xm_call
     bl sys.streq
     cbz x0, .cx_jmp
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x27, sapphire.SN_MECH_CALL]
     cbnz x4, .cx_mech_call
     ldr x11, [sp, 32]
     cmp x11, 1
@@ -3106,15 +3106,15 @@ check_contracts:
     cmp x0, 0
     b.lt .ca_bl_unp
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
+    ldr x1, [x0, sapphire.SM_NAME]
+    ldr x0, [x0, sapphire.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_bl_unp
     b .cx_call_have_ct
 .cx_call_indir:
-    ldr x0, [x27, kyogre.SN_FILE]
-    ldr x1, [x27, kyogre.SN_LINE]
-    ldr x2, [x27, kyogre.SN_MOD]
+    ldr x0, [x27, sapphire.SN_FILE]
+    ldr x1, [x27, sapphire.SN_LINE]
+    ldr x2, [x27, sapphire.SN_MOD]
     bl find_call_contract_at
     cbz x0, .ca_indir
 .cx_call_have_ct:
@@ -3128,30 +3128,30 @@ check_contracts:
     str x1, [sp, 1160]
 .cx_apply_effects:
     ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
+    ldr x2, [x0, sapphire.CT_OUT_MASK]
+    ldr x3, [x0, sapphire.CT_CLOB_MASK]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MREGS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
+    ldr x2, [x0, sapphire.CT_OUT_VEC]
+    ldr x3, [x0, sapphire.CT_CLOB_VEC]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MVECS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MVECS]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_CLOB_FLAGS
+    ldr x5, [x0, sapphire.CT_FLAGS]
+    tst x5, sapphire.CT_FLG_CLOB_FLAGS
     b.eq .cx_c_sm
     mov x4, 1
     str x4, [sp, 296 + advise.CS_MFLAGS]
 .cx_c_sm:
-    tst x5, kyogre.CT_FLG_HAS_SMAX
+    tst x5, sapphire.CT_FLG_HAS_SMAX
     b.eq .cx_c_sn
     ldr x6, [sp, 296 + advise.CS_SDEPTH]
     cmp x6, 0
     b.lt .cx_c_sn
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
+    ldr x7, [x0, sapphire.CT_STACK_MAX]
     add x6, x6, 8               // return address pushed by x86 call
     add x6, x6, x7
     ldr x8, [sp, 192]
@@ -3159,28 +3159,28 @@ check_contracts:
     b.ls .cx_c_sn
     str x6, [sp, 192]
 .cx_c_sn:
-    tst x5, kyogre.CT_FLG_HAS_SNET
+    tst x5, sapphire.CT_FLG_HAS_SNET
     b.eq .cx_c_nr
     ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_NET]
+    ldr x7, [x0, sapphire.CT_STACK_NET]
     add x6, x6, x7
     str x6, [sp, 296 + advise.CS_SDEPTH]
 .cx_c_nr:
-    tst x5, kyogre.CT_FLG_NORETURN
+    tst x5, sapphire.CT_FLG_NORETURN
     b.eq .cc_propagate
     str xzr, [sp, 256]
     b .cc_propagate
 
 .cx_mech_call:
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x27, sapphire.SN_MECH_CALL]
     ldr x1, [x4, 8]
     mov x0, x27
     bl advise.resolve_expr_to_label_sym
     cmp x0, 0
     b.lt .ca_bl_unp
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
+    ldr x1, [x0, sapphire.SM_NAME]
+    ldr x0, [x0, sapphire.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_bl_unp
     str x0, [sp, 264]
@@ -3193,26 +3193,26 @@ check_contracts:
     str x1, [sp, 1160]
 .cx_mc_fx:
     ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
+    ldr x2, [x0, sapphire.CT_OUT_MASK]
+    ldr x3, [x0, sapphire.CT_CLOB_MASK]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MREGS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
+    ldr x2, [x0, sapphire.CT_OUT_VEC]
+    ldr x3, [x0, sapphire.CT_CLOB_VEC]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MVECS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MVECS]
     ldr x0, [sp, 264]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_HAS_SMAX
+    ldr x5, [x0, sapphire.CT_FLAGS]
+    tst x5, sapphire.CT_FLG_HAS_SMAX
     b.eq .cx_mc_net
     ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
+    ldr x7, [x0, sapphire.CT_STACK_MAX]
     add x6, x6, x7
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x27, sapphire.SN_MECH_CALL]
     ldr x4, [x4]
     cmp x4, 1
     b.ne .cx_mc_peak
@@ -3223,21 +3223,21 @@ check_contracts:
     csel x8, x6, x8, hi
     str x8, [sp, 192]
 .cx_mc_net:
-    tst x5, kyogre.CT_FLG_HAS_SNET
+    tst x5, sapphire.CT_FLG_HAS_SNET
     b.eq .cx_mc_kind
     ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_NET]
+    ldr x7, [x0, sapphire.CT_STACK_NET]
     add x6, x6, x7
     str x6, [sp, 296 + advise.CS_SDEPTH]
 .cx_mc_kind:
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x27, sapphire.SN_MECH_CALL]
     ldr x4, [x4]
     cmp x4, 1
     b.eq .cx_mc_call_ret
     str xzr, [sp, 256]
     ldr x0, [sp, 264]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_NORETURN
+    ldr x5, [x0, sapphire.CT_FLAGS]
+    tst x5, sapphire.CT_FLG_NORETURN
     b.ne .cc_propagate
     b .cc_do_ret
 .cx_mc_call_ret:
@@ -3250,7 +3250,7 @@ check_contracts:
     adr x1, advise.xm_jmp
     bl sys.streq
     cbz x0, .cx_jcc
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x27, sapphire.SN_MECH_CALL]
     cbnz x4, .cx_mech_call
     str xzr, [sp, 256]
     ldr x11, [sp, 32]
@@ -3271,10 +3271,10 @@ check_contracts:
     b.eq .ca_b_int
     str x13, [sp, 48]
     bl core.sym_ptr
-    ldr x2, [x0, kyogre.SM_KIND]
+    ldr x2, [x0, sapphire.SM_KIND]
     cbnz x2, .ca_b_int_r
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
+    ldr x1, [x0, sapphire.SM_NAME]
+    ldr x0, [x0, sapphire.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_b_int_r
     b .cc_tail_call
@@ -3986,14 +3986,14 @@ check_contracts:
     // ---- Indirect jump-table handler (`// advise:jumptable [mod.]tbl`) ----
 .cc_try_jumptable:
     str xzr, [sp, 256]
-    ldr x0, [x27, kyogre.SN_FILE]
-    ldr x1, [x27, kyogre.SN_LINE]
+    ldr x0, [x27, sapphire.SN_FILE]
+    ldr x1, [x27, sapphire.SN_LINE]
     adr x2, d_s_adv_jt_kw
     mov x3, 16
     bl find_adv_annot_at
     cbz x0, .ca_indir
     sub sp, sp, 256
-    ldr x1, [x27, kyogre.SN_MOD]
+    ldr x1, [x27, sapphire.SN_MOD]
     mov x2, sp
     add x3, sp, 128
     bl parse_mod_sym_from_text
@@ -4008,9 +4008,9 @@ check_contracts:
     b.lt .cc_jt_bad
     mov x9, x0                  // tbl_sym
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
+    ldr x1, [x0, sapphire.SM_KIND]
     cbnz x1, .cc_jt_bad
-    ldr x1, [x0, kyogre.SM_ADDR_DEF]
+    ldr x1, [x0, sapphire.SM_ADDR_DEF]
     cbz x1, .cc_jt_bad
     ldr x10, [x24, x9, lsl 3]   // tbl_stmt_idx
     cmp x10, 0
@@ -4019,25 +4019,25 @@ check_contracts:
     mov x0, x10
     str x10, [sp, 48]
     bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_SRC_REG]
+    ldr x1, [x0, sapphire.SN_SRC_REG]
     cmp x1, 0
     b.lt .cc_jt_reg_ok
     mov x0, x1
     bl core.reg_ptr
     mov x9, x0
-    ldr x2, [x9, kyogre.RG_HAS_ATTRS]
+    ldr x2, [x9, sapphire.RG_HAS_ATTRS]
     cbz x2, .cc_jt_chk_rname
-    ldr x2, [x9, kyogre.RG_ATTRS]
-    tst x2, kyogre.REG_ATTR_WRITE
+    ldr x2, [x9, sapphire.RG_ATTRS]
+    tst x2, sapphire.REG_ATTR_WRITE
     b.ne .cc_jt_bad
 .cc_jt_chk_rname:
-    ldr x0, [x9, kyogre.RG_NAME]
+    ldr x0, [x9, sapphire.RG_NAME]
     adr x1, d_s_reg_data
     str x9, [sp, 56]
     bl sys.streq
     cbnz x0, .cc_jt_bad
     ldr x9, [sp, 56]
-    ldr x0, [x9, kyogre.RG_NAME]
+    ldr x0, [x9, sapphire.RG_NAME]
     adr x1, d_s_reg_bss
     bl sys.streq
     cbnz x0, .cc_jt_bad
@@ -4045,7 +4045,7 @@ check_contracts:
     // Fetch entry_stmt's region so all jump targets must stay in same region
     ldr x0, [sp, 120]
     bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_SRC_REG]
+    ldr x1, [x0, sapphire.SN_SRC_REG]
     str x1, [sp, 56]            // entry_reg
     // Pass 1: validate every DataItem in consecutive STMT_DATA after tbl_stmt_idx
     ldr x10, [sp, 48]
@@ -4059,12 +4059,12 @@ check_contracts:
     mov x0, x10
     bl core.stmt_ptr
     mov x11, x0                 // dst
-    ldr x1, [x11, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_DATA
+    ldr x1, [x11, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_DATA
     b.ne .cc_jt_v_done
     str x11, [sp, 80]           // dst
-    ldr x12, [x11, kyogre.SN_ARG2] // DataItem*
-    ldr x13, [x11, kyogre.SN_ARG3] // count
+    ldr x12, [x11, sapphire.SN_ARG2] // DataItem*
+    ldr x13, [x11, sapphire.SN_ARG3] // count
     str x12, [sp, 88]
     str x13, [sp, 16]
     str xzr, [sp, 24]           // i = 0
@@ -4074,21 +4074,21 @@ check_contracts:
     cmp x14, x13
     b.ge .cc_jt_v_dnx
     ldr x12, [sp, 88]
-    mov x2, kyogre.DI_SIZE
+    mov x2, sapphire.DI_SIZE
     madd x3, x14, x2, x12
-    ldr x4, [x3, kyogre.DI_KIND]
+    ldr x4, [x3, sapphire.DI_KIND]
     cbnz x4, .cc_jt_bad         // string literal in jump table
     ldr x0, [sp, 80]
-    ldr x1, [x3, kyogre.DI_PTR]
+    ldr x1, [x3, sapphire.DI_PTR]
     bl advise.resolve_expr_to_label_sym
     cmp x0, 0
     b.lt .cc_jt_bad
     mov x9, x0                  // tgt_sym
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
+    ldr x1, [x0, sapphire.SM_KIND]
     cbnz x1, .cc_jt_bad
-    ldr x1, [x0, kyogre.SM_MOD]
-    ldr x2, [x25, kyogre.CT_MOD]
+    ldr x1, [x0, sapphire.SM_MOD]
+    ldr x2, [x25, sapphire.CT_MOD]
     cmp x1, x2
     b.ne .cc_jt_bad             // cross-module jump target
     ldr x15, [x24, x9, lsl 3]   // tgt_stmt_idx
@@ -4098,7 +4098,7 @@ check_contracts:
     b.ge .cc_jt_bad
     mov x0, x15
     bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_SRC_REG]
+    ldr x1, [x0, sapphire.SN_SRC_REG]
     ldr x2, [sp, 56]
     cmp x1, x2
     b.ne .cc_jt_bad             // cross-region jump target
@@ -4128,12 +4128,12 @@ check_contracts:
     mov x0, x10
     bl core.stmt_ptr
     mov x11, x0
-    ldr x1, [x11, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_DATA
+    ldr x1, [x11, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_DATA
     b.ne .cc_wl
     str x11, [sp, 80]
-    ldr x12, [x11, kyogre.SN_ARG2]
-    ldr x13, [x11, kyogre.SN_ARG3]
+    ldr x12, [x11, sapphire.SN_ARG2]
+    ldr x13, [x11, sapphire.SN_ARG3]
     str x12, [sp, 88]
     str x13, [sp, 16]
     str xzr, [sp, 24]
@@ -4143,10 +4143,10 @@ check_contracts:
     cmp x14, x13
     b.ge .cc_jt_p_dnx
     ldr x12, [sp, 88]
-    mov x2, kyogre.DI_SIZE
+    mov x2, sapphire.DI_SIZE
     madd x3, x14, x2, x12
     ldr x0, [sp, 80]
-    ldr x1, [x3, kyogre.DI_PTR]
+    ldr x1, [x3, sapphire.DI_PTR]
     bl advise.resolve_expr_to_label_sym
     ldr x9, [x24, x0, lsl 3]    // tgt_stmt_idx
     str x9, [sp, 32]
@@ -4209,43 +4209,43 @@ check_contracts:
     str x1, [sp, 1160]
 .cc_tc_fx:
     ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
+    ldr x2, [x0, sapphire.CT_OUT_MASK]
+    ldr x3, [x0, sapphire.CT_CLOB_MASK]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MREGS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
+    ldr x2, [x0, sapphire.CT_OUT_VEC]
+    ldr x3, [x0, sapphire.CT_CLOB_VEC]
     orr x2, x2, x3
     ldr x4, [sp, 296 + advise.CS_MVECS]
     orr x4, x4, x2
     str x4, [sp, 296 + advise.CS_MVECS]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_CLOB_FLAGS
+    ldr x5, [x0, sapphire.CT_FLAGS]
+    tst x5, sapphire.CT_FLG_CLOB_FLAGS
     b.eq .cc_tc_sm
     mov x4, 1
     str x4, [sp, 296 + advise.CS_MFLAGS]
 .cc_tc_sm:
-    tst x5, kyogre.CT_FLG_HAS_SMAX
+    tst x5, sapphire.CT_FLG_HAS_SMAX
     b.eq .cc_tc_nr
     ldr x6, [sp, 296 + advise.CS_SDEPTH]
     cmp x6, 0
     b.lt .cc_tc_nr
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
+    ldr x7, [x0, sapphire.CT_STACK_MAX]
     add x6, x6, x7
     ldr x8, [sp, 192]
     cmp x6, x8
     b.ls .cc_tc_nr
     str x6, [sp, 192]
 .cc_tc_nr:
-    tst x5, kyogre.CT_FLG_NORETURN
+    tst x5, sapphire.CT_FLG_NORETURN
     b.ne .cc_propagate
 .cc_do_ret:
-    ldr x1, [x25, kyogre.CT_OUT_MASK]
+    ldr x1, [x25, sapphire.CT_OUT_MASK]
     ldr x2, [sp, 296 + advise.CS_VAL_GP]
     bic x1, x1, x2
-    ldr x2, [x25, kyogre.CT_OUT_VEC]
+    ldr x2, [x25, sapphire.CT_OUT_VEC]
     ldr x3, [sp, 296 + advise.CS_VAL_VEC]
     bic x2, x2, x3
     orr x1, x1, x2
@@ -4269,8 +4269,8 @@ check_contracts:
     ldr x3, [sp, 296 + advise.CS_MFLAGS]
     orr x2, x2, x3
     str x2, [sp, 184]
-    ldr x4, [x25, kyogre.CT_FLAGS]
-    tst x4, kyogre.CT_FLG_NORETURN
+    ldr x4, [x25, sapphire.CT_FLAGS]
+    tst x4, sapphire.CT_FLG_NORETURN
     b.eq .cc_ret_net
     mov x1, 1
     str x1, [sp, 240]
@@ -4392,8 +4392,8 @@ check_contracts:
     str x2, [sp, 232]
 
 .cc_chk_nr:
-    ldr x3, [x25, kyogre.CT_FLAGS]
-    tst x3, kyogre.CT_FLG_NORETURN
+    ldr x3, [x25, sapphire.CT_FLAGS]
+    tst x3, sapphire.CT_FLG_NORETURN
     b.eq .cc_eval
     ldr x4, [sp, 200]
     cbnz x4, .cc_eval
@@ -4426,26 +4426,26 @@ check_contracts:
 
 .cc_eval:
     // Compute permitted masks & violations
-    ldr x1, [x25, kyogre.CT_OUT_MASK]
-    ldr x2, [x25, kyogre.CT_CLOB_MASK]
+    ldr x1, [x25, sapphire.CT_OUT_MASK]
+    ldr x2, [x25, sapphire.CT_CLOB_MASK]
     orr x9, x1, x2              // permitted_regs
-    ldr x1, [x25, kyogre.CT_OUT_VEC]
-    ldr x2, [x25, kyogre.CT_CLOB_VEC]
+    ldr x1, [x25, sapphire.CT_OUT_VEC]
+    ldr x2, [x25, sapphire.CT_CLOB_VEC]
     orr x10, x1, x2             // permitted_vecs
-    ldr x11, [x25, kyogre.CT_FLAGS]
+    ldr x11, [x25, sapphire.CT_FLAGS]
 
     ldr x12, [sp, 168]          // actual_regs
     ldr x13, [sp, 176]          // actual_vecs
     ldr x14, [sp, 184]          // actual_flags
     bic x1, x12, x9             // bad_regs
     bic x2, x13, x10            // bad_vecs
-    tst x11, kyogre.CT_FLG_CLOB_FLAGS
+    tst x11, sapphire.CT_FLG_CLOB_FLAGS
     csel x3, xzr, x14, ne       // bad_flags
     mov x4, 0                   // bad_stack_max
-    tst x11, kyogre.CT_FLG_HAS_SMAX
+    tst x11, sapphire.CT_FLG_HAS_SMAX
     b.eq .cc_ev_v
     ldr x5, [sp, 192]
-    ldr x6, [x25, kyogre.CT_STACK_MAX]
+    ldr x6, [x25, sapphire.CT_STACK_MAX]
     cmp x5, x6
     cset x4, hi
 .cc_ev_v:
@@ -4469,7 +4469,7 @@ check_contracts:
     // Check UNPROVEN
     ldr x7, [sp, 224]
     cbnz x7, .cc_unproven
-    tst x11, kyogre.CT_FLG_NORETURN
+    tst x11, sapphire.CT_FLG_NORETURN
     b.ne .cc_proven
     ldr x7, [sp, 200]
     cbz x7, .cc_unproven
@@ -4486,8 +4486,8 @@ check_contracts:
     adr x0, d_s_ct_p2
     bl advise.sb_cstr
     ldp x0, x1, [sp, 48]
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    and x2, x2, kyogre.CT_FLG_CLOB_FLAGS
+    ldr x2, [x25, sapphire.CT_FLAGS]
+    and x2, x2, sapphire.CT_FLG_CLOB_FLAGS
     bl advise.sb_reg_mask
     adr x0, d_s_ct_p3
     bl advise.sb_cstr
@@ -4500,14 +4500,14 @@ check_contracts:
     mov x0, x26
     bl advise.sb_end
     mov x27, x0
-    ldr x0, [x25, kyogre.CT_MOD]
+    ldr x0, [x25, sapphire.CT_MOD]
     bl core.mod_ptr
-    ldr x2, [x0, kyogre.MOD_NAME]
+    ldr x2, [x0, sapphire.MOD_NAME]
     mov x0, x19
     adr x1, s_st_prov
-    ldr x3, [x25, kyogre.CT_NAME]
-    ldr x4, [x25, kyogre.CT_FILE]
-    ldr x5, [x25, kyogre.CT_LINE]
+    ldr x3, [x25, sapphire.CT_NAME]
+    ldr x4, [x25, sapphire.CT_FILE]
+    ldr x5, [x25, sapphire.CT_LINE]
     mov x6, x27
     bl print_contract_line
     b .cc_next
@@ -4550,7 +4550,7 @@ check_contracts:
     bl advise.sb_u64
     adr x0, d_s_ct_vsm2
     bl advise.sb_cstr
-    ldr x0, [x25, kyogre.CT_STACK_MAX]
+    ldr x0, [x25, sapphire.CT_STACK_MAX]
     bl advise.sb_u64
     mov x27, 1
 .cc_v_snet:
@@ -4607,15 +4607,15 @@ check_contracts:
     mov x0, x26
     bl advise.sb_end
     mov x27, x0                 // det
-    ldr x0, [x25, kyogre.CT_MOD]
+    ldr x0, [x25, sapphire.CT_MOD]
     bl core.mod_ptr
-    ldr x26, [x0, kyogre.MOD_NAME]
+    ldr x26, [x0, sapphire.MOD_NAME]
     mov x0, x19
     adr x1, s_st_viol
     mov x2, x26
-    ldr x3, [x25, kyogre.CT_NAME]
-    ldr x4, [x25, kyogre.CT_FILE]
-    ldr x5, [x25, kyogre.CT_LINE]
+    ldr x3, [x25, sapphire.CT_NAME]
+    ldr x4, [x25, sapphire.CT_FILE]
+    ldr x5, [x25, sapphire.CT_LINE]
     mov x6, x27
     bl print_contract_line
 
@@ -4623,8 +4623,8 @@ check_contracts:
     adr x0, d_r_cviol
     bl advise.is_rule_hidden
     cbnz x0, .cc_next
-    ldr x0, [x25, kyogre.CT_FILE]
-    ldr x1, [x25, kyogre.CT_LINE]
+    ldr x0, [x25, sapphire.CT_FILE]
+    ldr x1, [x25, sapphire.CT_LINE]
     adr x2, d_r_cviol
     bl advise.is_suppressed_at
     cbnz x0, .cc_next
@@ -4637,7 +4637,7 @@ check_contracts:
     bl advise.sb_cstr
     mov w0, '.'
     bl advise.sb_ch
-    ldr x0, [x25, kyogre.CT_NAME]
+    ldr x0, [x25, sapphire.CT_NAME]
     bl advise.sb_cstr
     adr x0, d_s_cv_m2
     bl advise.sb_cstr
@@ -4662,8 +4662,8 @@ check_contracts:
     bl advise.sb_begin
     str x0, [sp, 32]
     ldp x0, x1, [sp, 48]
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    and x2, x2, kyogre.CT_FLG_CLOB_FLAGS
+    ldr x2, [x25, sapphire.CT_FLAGS]
+    and x2, x2, sapphire.CT_FLG_CLOB_FLAGS
     bl advise.sb_reg_mask
     ldr x0, [sp, 32]
     bl advise.sb_end
@@ -4673,8 +4673,8 @@ check_contracts:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_cviol
-    ldr x2, [x25, kyogre.CT_FILE]
-    ldr x3, [x25, kyogre.CT_LINE]
+    ldr x2, [x25, sapphire.CT_FILE]
+    ldr x3, [x25, sapphire.CT_LINE]
     ldr x4, [sp, 16 + 16]
     ldr x5, [sp, 24 + 16]
     ldr x6, [sp, 32 + 16]
@@ -4690,23 +4690,23 @@ check_contracts:
     cbnz x7, .cc_unp_have
     mov x27, x8
 .cc_unp_have:
-    ldr x0, [x25, kyogre.CT_MOD]
+    ldr x0, [x25, sapphire.CT_MOD]
     bl core.mod_ptr
-    ldr x26, [x0, kyogre.MOD_NAME]
+    ldr x26, [x0, sapphire.MOD_NAME]
     mov x0, x19
     adr x1, s_st_unpr
     mov x2, x26
-    ldr x3, [x25, kyogre.CT_NAME]
-    ldr x4, [x25, kyogre.CT_FILE]
-    ldr x5, [x25, kyogre.CT_LINE]
+    ldr x3, [x25, sapphire.CT_NAME]
+    ldr x4, [x25, sapphire.CT_FILE]
+    ldr x5, [x25, sapphire.CT_LINE]
     mov x6, x27
     bl print_contract_line
 
     adr x0, d_r_cunpr
     bl advise.is_rule_hidden
     cbnz x0, .cc_next
-    ldr x0, [x25, kyogre.CT_FILE]
-    ldr x1, [x25, kyogre.CT_LINE]
+    ldr x0, [x25, sapphire.CT_FILE]
+    ldr x1, [x25, sapphire.CT_LINE]
     adr x2, d_r_cunpr
     bl advise.is_suppressed_at
     cbnz x0, .cc_next
@@ -4719,7 +4719,7 @@ check_contracts:
     bl advise.sb_cstr
     mov w0, '.'
     bl advise.sb_ch
-    ldr x0, [x25, kyogre.CT_NAME]
+    ldr x0, [x25, sapphire.CT_NAME]
     bl advise.sb_cstr
     adr x0, d_s_cv_m2
     bl advise.sb_cstr
@@ -4735,8 +4735,8 @@ check_contracts:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_cunpr
-    ldr x2, [x25, kyogre.CT_FILE]
-    ldr x3, [x25, kyogre.CT_LINE]
+    ldr x2, [x25, sapphire.CT_FILE]
+    ldr x3, [x25, sapphire.CT_LINE]
     ldr x4, [sp, 16 + 16]
     mov x5, x27
     adr x6, d_s_cu_can

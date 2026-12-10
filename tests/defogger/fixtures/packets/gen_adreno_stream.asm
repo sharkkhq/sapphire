@@ -1,6 +1,6 @@
 // tests/defogger/fixtures/packets/gen_adreno_stream.asm
-// Offline Adreno A7xx PM4 golden command stream generator (AArch64 Kyogre ELF, run under qemu-aarch64).
-// Calls Kyogre's own std/gpu/adreno/pm4.asm emitters into a memory buffer and writes raw bytes to stdout.
+// Offline Adreno A7xx PM4 golden command stream generator (AArch64 Sapphire ELF, run under qemu-aarch64).
+// Calls Sapphire's own std/gpu/adreno/pm4.asm emitters into a memory buffer and writes raw bytes to stdout.
 // Zero GPU/device access.
 
 org 0x400000

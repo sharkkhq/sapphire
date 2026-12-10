@@ -7,7 +7,7 @@
 //   - System IDs:                 LocalInvocationId (27), WorkgroupId (26), GlobalInvocationId (28)
 //   - Virtual registers v0..v31:  Function-scope u32 variables (bitcast to f32/s32 per op)
 //   - Structured CF:              OpSelectionMerge (if/else/endif) & OpLoopMerge (while)
-// All routines are contract-verified by kyogre advise --contracts on both aapcs64 and sysv_x64.
+// All routines are contract-verified by sapphire advise --contracts on both aapcs64 and sysv_x64.
 
 module_version 1, 0, 0
 
@@ -1570,7 +1570,7 @@ else
 				movi @a1:32, spv.SPV_VERSION_1_0
 				invoke write_word
 				a0 = ctx
-				movi @a1:32, spv.SPV_GEN_KYOGRE
+				movi @a1:32, spv.SPV_GEN_SAPPHIRE
 				invoke write_word
 				a0 = ctx
 				a1:32 = 0

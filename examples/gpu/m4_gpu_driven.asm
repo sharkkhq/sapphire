@@ -1,5 +1,5 @@
 // examples/gpu/m4_gpu_driven.asm — Zero-C GPU-Driven Compute Culling -> Instanced 3D Rendering on Apple M4!
-// Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
+// Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
 //   Stage 1 (Compute): 64 threads evaluate visibility -> 48 culled, 16 survive via `atomic_add32` compaction into `vis_buf`
 //   Stage 2 (3D Gfx):  Single hardware instanced draw (`instanceCount=16`) reads `instance_id` + `vis_buf` directly in VS
 //                      with ZERO CPU geometry loop and rasterizes a 4x4 grid of colored triangles on Apple M4 GPU!
@@ -297,7 +297,7 @@ base_tri_vb:
     f32  0.18, -0.18, 0.0, 1.0,  1.0, 1.0, 1.0, 1.0
     f32  0.00,  0.18, 0.0, 1.0,  1.0, 1.0, 1.0, 1.0
 
-s_fn_main: byte "kyogre_main", 0
+s_fn_main: byte "sapphire_main", 0
 s_pass:    byte "PASS: Zero-C GPU-Driven Compute Culling (64->16) + Instanced 3D Draw (instance_id + vis_buf) on Apple M4 GPU!\n"
 s_pass_end:
 s_fail:    byte "FAIL: M4 GPU-driven instanced 3D test failed!\n"

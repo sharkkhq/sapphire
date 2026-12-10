@@ -1,5 +1,5 @@
-// tools/defogger/decode/test_driver.asm — Native x86-64 Kyogre ELF Test Driver & Offline PM4 Decoder CLI
-// Compiles cleanly with `./kyogre build --target sysv_x64 -I <khd_dir> tools/defogger/decode/test_driver.asm -o khd_driver`.
+// tools/defogger/decode/test_driver.asm — Native x86-64 Sapphire ELF Test Driver & Offline PM4 Decoder CLI
+// Compiles cleanly with `./sapphire build --target sysv_x64 -I <khd_dir> tools/defogger/decode/test_driver.asm -o khd_driver`.
 // Zero GPU/DRM/device access. 100% offline.
 
 bits 64

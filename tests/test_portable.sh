@@ -7,8 +7,8 @@ cd "$ROOT"
 
 source tests/test_common.sh
 
-KY="./kyogre"
-SEED="./bootstrap/kyogre"
+KY="./sapphire"
+SEED="./bootstrap/sapphire"
 FIX="tests/fixtures/portable"
 
 TMP_BASE="/tmp/opencode"
@@ -538,11 +538,11 @@ _start:
     mov rbx, [rax]
     call get_local_addr
     movzx rcx, byte [rax]
-    // exit code = (ext_value == 42 && local_msg[0] == 'k') ? 0 : 1
+    // exit code = (ext_value == 42 && local_msg[0] == 's') ? 0 : 1
     xor rdi, rdi
     cmp rbx, 42
     jne .fail
-    cmp rcx, 107
+    cmp rcx, 115
     jne .fail
     jmp .exit
 .fail:

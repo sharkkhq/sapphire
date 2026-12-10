@@ -1,5 +1,5 @@
-// Simplified TOML parser for kyogre.toml & std/ + project discovery
-// Pure portable Kyogre assembly (aapcs64 + sysv_x64), 100% contract-verified.
+// Simplified TOML parser for sapphire.toml & std/ + project discovery
+// Pure portable Sapphire assembly (aapcs64 + sysv_x64), 100% contract-verified.
 
 // ============================================================================
 // Contracts (16 routines)
@@ -141,28 +141,28 @@ end
 
 s_std:             byte "std", 0
 s_packages:        byte "packages", 0
-s_kyogre_toml:     byte "kyogre.toml", 0
+s_sapphire_toml:     byte "sapphire.toml", 0
 s_dot:             byte ".", 0
 s_abi_linux:       byte "abi/linux.asm", 0
 s_rel_up_std:      byte "../std", 0
-s_rel_share_std:   byte "../share/kyogre/std", 0
+s_rel_share_std:   byte "../share/sapphire/std", 0
 
-err_read:          byte "cannot read kyogre.toml", 0
-err_sec_unterm:    byte "unterminated section header in kyogre.toml", 0
-err_sec_trail:     byte "unexpected trailing tokens after section header in kyogre.toml", 0
-err_sec_unknown:   byte "unknown section in kyogre.toml (only [packages] is supported)", 0
-err_sec_dup:       byte "duplicate [packages] section in kyogre.toml", 0
-err_kv_outside:    byte "key-value pair outside [packages] section in kyogre.toml", 0
-err_key_invalid:   byte "invalid package name in kyogre.toml", 0
-err_key_reserved:  byte "package name 'std' is reserved in kyogre.toml", 0
-err_need_eq:       byte "expected '=' after package name in kyogre.toml", 0
-err_val_quote:     byte "expected double-quoted string value in kyogre.toml", 0
-err_val_unterm:    byte "unterminated string literal in kyogre.toml", 0
-err_val_ctrl:      byte "invalid control character in string literal in kyogre.toml", 0
-err_val_empty:     byte "empty package path in kyogre.toml", 0
-err_val_abs:       byte "package path in kyogre.toml must be relative", 0
-err_val_trail:     byte "unexpected trailing tokens after value in kyogre.toml", 0
-err_pkg_add:       byte "duplicate package name or package limit (64) exceeded in kyogre.toml", 0
+err_read:          byte "cannot read sapphire.toml", 0
+err_sec_unterm:    byte "unterminated section header in sapphire.toml", 0
+err_sec_trail:     byte "unexpected trailing tokens after section header in sapphire.toml", 0
+err_sec_unknown:   byte "unknown section in sapphire.toml (only [packages] is supported)", 0
+err_sec_dup:       byte "duplicate [packages] section in sapphire.toml", 0
+err_kv_outside:    byte "key-value pair outside [packages] section in sapphire.toml", 0
+err_key_invalid:   byte "invalid package name in sapphire.toml", 0
+err_key_reserved:  byte "package name 'std' is reserved in sapphire.toml", 0
+err_need_eq:       byte "expected '=' after package name in sapphire.toml", 0
+err_val_quote:     byte "expected double-quoted string value in sapphire.toml", 0
+err_val_unterm:    byte "unterminated string literal in sapphire.toml", 0
+err_val_ctrl:      byte "invalid control character in string literal in sapphire.toml", 0
+err_val_empty:     byte "empty package path in sapphire.toml", 0
+err_val_abs:       byte "package path in sapphire.toml must be relative", 0
+err_val_trail:     byte "unexpected trailing tokens after value in sapphire.toml", 0
+err_pkg_add:       byte "duplicate package name or package limit (64) exceeded in sapphire.toml", 0
 
 align 4
 
@@ -260,18 +260,18 @@ add_pkg:
 			if res ~= 0 then
 				res = 0
 			else
-				names = mem64[state + kyogre.ST_PKG_NAMES]
+				names = mem64[state + sapphire.ST_PKG_NAMES]
 				if names == 0 then
 					a0 = 64 * 8
 					invoke sys.alloc
 					names = res
-					mem64[state + kyogre.ST_PKG_NAMES] = names
+					mem64[state + sapphire.ST_PKG_NAMES] = names
 					a0 = 64 * 8
 					invoke sys.alloc
-					mem64[state + kyogre.ST_PKG_PATHS] = res
+					mem64[state + sapphire.ST_PKG_PATHS] = res
 				end
 
-				len = mem64[state + kyogre.ST_PKG_LEN]
+				len = mem64[state + sapphire.ST_PKG_LEN]
 				i = 0
 				res = 0
 				while i <s len do
@@ -291,13 +291,13 @@ add_pkg:
 				elseif len >=s 64 then
 					res = 0
 				else
-					paths = mem64[state + kyogre.ST_PKG_PATHS]
+					paths = mem64[state + sapphire.ST_PKG_PATHS]
 					off = len
 					off <<= 3
 					mem64[names + off] = name
 					mem64[paths + off] = dir
 					len += 1
-					mem64[state + kyogre.ST_PKG_LEN] = len
+					mem64[state + sapphire.ST_PKG_LEN] = len
 					res = 1
 				end
 			end
@@ -314,8 +314,8 @@ find_pkg:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			nptr = a0
 			nlen = a1
-			len = mem64[state + kyogre.ST_PKG_LEN]
-			names = mem64[state + kyogre.ST_PKG_NAMES]
+			len = mem64[state + sapphire.ST_PKG_LEN]
+			names = mem64[state + sapphire.ST_PKG_NAMES]
 			res = 0
 			if names ~= 0 then
 				i = 0
@@ -327,7 +327,7 @@ find_pkg:
 					a2 = nlen
 					invoke streq_n
 					if res ~= 0 then
-						a0 = mem64[state + kyogre.ST_PKG_PATHS]
+						a0 = mem64[state + sapphire.ST_PKG_PATHS]
 						off = i
 						off <<= 3
 						res = mem64[a0 + off]
@@ -838,7 +838,7 @@ discover_and_load:
 				cand = 0
 				while depth <s 32 do
 					a0 = cur
-					addr.near @a1, s_kyogre_toml
+					addr.near @a1, s_sapphire_toml
 					invoke sys.path_join
 					cand = res0
 					a0 := res0
@@ -846,10 +846,10 @@ discover_and_load:
 					if res0 ~= 0 then
 						if depth == 0 then
 							addr.near @cur, s_dot
-							addr.near @cand, s_kyogre_toml
+							addr.near @cand, s_sapphire_toml
 						end
-						mem64[state + kyogre.ST_PROJ_ROOT] = cur
-						mem64[state + kyogre.ST_CONFIG_PATH] = cand
+						mem64[state + sapphire.ST_PROJ_ROOT] = cur
+						mem64[state + sapphire.ST_CONFIG_PATH] = cand
 						a0 = cand
 						invoke sys.read_file
 						if res0 == 0 then
@@ -890,9 +890,9 @@ discover_and_load:
 
 				if depth ~= 99 then
 					addr.near @a0, s_dot
-					mem64[state + kyogre.ST_PROJ_ROOT] = a0
+					mem64[state + sapphire.ST_PROJ_ROOT] = a0
 					a0 = 0
-					mem64[state + kyogre.ST_CONFIG_PATH] = a0
+					mem64[state + sapphire.ST_CONFIG_PATH] = a0
 					res0 = 1
 				end
 			end
@@ -970,7 +970,7 @@ try_std_cand:
 				a0 = cand
 				a1 = cwd
 				invoke relativize_to_cwd
-				mem64[state + kyogre.ST_STD_DIR] = res
+				mem64[state + sapphire.ST_STD_DIR] = res
 				res = 1
 			end
 		end
@@ -983,7 +983,7 @@ discover_std:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
 		let exe_dir @ abi.s0, done @ abi.s1, cwd @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			a0 = mem64[state + kyogre.ST_STD_DIR]
+			a0 = mem64[state + sapphire.ST_STD_DIR]
 			if a0 == 0 then
 				done = 0
 				invoke sys.getcwd
@@ -1021,7 +1021,7 @@ discover_std:
 					end
 				end
 				if done == 0 then
-					a0 = mem64[state + kyogre.ST_PROJ_ROOT]
+					a0 = mem64[state + sapphire.ST_PROJ_ROOT]
 					if a0 ~= 0 then
 						addr.near @a1, s_std
 						a2 = cwd

@@ -1,5 +1,5 @@
 // tests/defogger/fixtures/record/pipe_mmap.asm — SYS_PIPE + SYS_WRITE + SYS_READ + SYS_MMAP + stores
-// Pure Kyogre x86-64 ELF64 fixture for syscall output-buffer & mmap page tracking tests.
+// Pure Sapphire x86-64 ELF64 fixture for syscall output-buffer & mmap page tracking tests.
 
 bits 64
 org 0x400000

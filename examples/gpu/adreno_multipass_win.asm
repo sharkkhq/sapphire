@@ -11,7 +11,7 @@
 //     and writes a 256x256 P6 PPM 100% byte-for-byte identical to Linux WSL2 `adreno_multipass_post`!
 //
 // Build:
-//   ./kyogre build --target aarch64 examples/gpu/adreno_multipass_win.asm -o adreno_multipass_bloom.exe
+//   ./sapphire build --target aarch64 examples/gpu/adreno_multipass_win.asm -o adreno_multipass_bloom.exe
 
 import "std/abi/pe64.asm" as pe
 import "std/abi/win32.asm" as w32
@@ -1211,10 +1211,10 @@ assert $ - scene_spheres_base == SCENE_BYTES
 f_hero_cx:     f32 -0.35
 f_orbit_speed: f32 1.1
 
-s_win_cls:   cstr "KyogreAdrenoBloomWnd"
-s_win_title: cstr "Kyogre Adreno X1-85 3-Pass HDR + Bloom (std/gpu — SPACE=pause, ESC=exit)"
+s_win_cls:   cstr "SapphireAdrenoBloomWnd"
+s_win_title: cstr "Sapphire Adreno X1-85 3-Pass HDR + Bloom (std/gpu — SPACE=pause, ESC=exit)"
 s_flag_snap: cstr "--snapshot"
-s_live_msg:  cstr "Kyogre Adreno X1-85 3-Pass HDR + Bloom live (SPACE=pause orbit, ESC=exit)...\n"
+s_live_msg:  cstr "Sapphire Adreno X1-85 3-Pass HDR + Bloom live (SPACE=pause orbit, ESC=exit)...\n"
 s_snap_ok:   cstr "ADRENO_WIN32_PHASE4_MULTIPASS_PROVEN\n"
 s_err_pfx:   cstr "ADRENO_WIN32_P4_FAIL: "
 s_st_dev:    cstr "gpu.dev_open"

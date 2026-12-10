@@ -6,9 +6,9 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-KYOGRE="${KYOGRE:-./kyogre}"
-if [[ ! -x "$KYOGRE" ]]; then
-    echo "error: KYOGRE assembler not found or not executable at $KYOGRE" >&2
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+if [[ ! -x "$SAPPHIRE" ]]; then
+    echo "error: SAPPHIRE assembler not found or not executable at $SAPPHIRE" >&2
     exit 1
 fi
 
@@ -16,9 +16,9 @@ SCRATCH="$ROOT/.khd_test_scratch_$$"
 mkdir -p "$SCRATCH"
 trap 'rm -rf "$SCRATCH"' EXIT
 
-echo "=== [1/6] Contract verification (kyogre advise --contracts) ==="
-nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts tools/defogger/desc/lookup.asm
-nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts tools/defogger/decode/pm4.asm
+echo "=== [1/6] Contract verification (sapphire advise --contracts) ==="
+nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --contracts tools/defogger/desc/lookup.asm
+nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --contracts tools/defogger/decode/pm4.asm
 echo "PASS: contracts verified with zero findings"
 
 echo "=== [2/6] gpu-specgen unit tests & KHD table reproducibility ==="
@@ -38,20 +38,20 @@ else
 fi
 
 echo "=== [3/6] Compile KHD v1 binary descriptions ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     tools/defogger/descriptions/amd_pm4.asm -o "$SCRATCH/amd_pm4.khd"
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     tools/defogger/descriptions/adreno_a7xx.asm -o "$SCRATCH/adreno_a7xx.khd"
 echo "PASS: compiled amd_pm4.khd ($(wc -c < "$SCRATCH/amd_pm4.khd") B), adreno_a7xx.khd ($(wc -c < "$SCRATCH/adreno_a7xx.khd") B)"
 
 echo "=== [4/6] Build native x86-64 test driver & run selftest + 512-stream fuzz ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 -I "$SCRATCH" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 -I "$SCRATCH" \
     tools/defogger/decode/test_driver.asm -o "$SCRATCH/khd_driver"
 chmod +x "$SCRATCH/khd_driver"
 nice -n 10 "$SCRATCH/khd_driver" selftest
 
 echo "=== [5/6] Offline AMD golden stream generation (std/gpu/amd/pm4.asm) & decode ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     tests/defogger/fixtures/packets/gen_amd_stream.asm -o "$SCRATCH/gen_amd"
 chmod +x "$SCRATCH/gen_amd"
 nice -n 10 "$SCRATCH/gen_amd" > "$SCRATCH/amd_golden.bin"
@@ -68,7 +68,7 @@ diff -u tests/defogger/fixtures/packets/amd_golden.gfx11.txt "$SCRATCH/amd.gfx11
 echo "PASS: AMD golden streams match reviewed fixtures (all, sym, raw, gfx11)"
 
 echo "=== [6/6] Offline Adreno A7xx golden stream generation (std/gpu/adreno/pm4.asm) & decode ==="
-nice -n 10 "$KYOGRE" build --target aapcs64 \
+nice -n 10 "$SAPPHIRE" build --target aapcs64 \
     tests/defogger/fixtures/packets/gen_adreno_stream.asm -o "$SCRATCH/gen_adreno"
 chmod +x "$SCRATCH/gen_adreno"
 if command -v qemu-aarch64 >/dev/null 2>&1; then

@@ -7,8 +7,8 @@ cd "$ROOT_DIR"
 
 source tests/test_common.sh
 
-if [ ! -x ./kyogre ]; then
-    echo "FAIL: ./kyogre binary not found (run 'make kyogre' first)"
+if [ ! -x ./sapphire ]; then
+    echo "FAIL: ./sapphire binary not found (run 'make sapphire' first)"
     exit 1
 fi
 

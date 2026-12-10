@@ -3,7 +3,7 @@
 # Covers: AMD RDNA2 (gfx1030/1032/1036), AMD RDNA3 (gfx1100), Adreno A7xx ir3, SPIR-V 1.x.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRATCH="$REPO_ROOT/.gpuisa_test_scratch_$$"
 mkdir -p "$SCRATCH"
@@ -27,7 +27,7 @@ import "tools/defogger/arch/gpu/spirv/tables.asm" as stbl
 import "tools/defogger/arch/gpu/spirv/decode.asm" as sd
 import "tools/defogger/arch/gpu/spirv/format.asm" as sf
 EOF
-nice -n 10 "$KYOGRE" build --target x86 "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
+nice -n 10 "$SAPPHIRE" build --target x86 "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
 imp_sz=$(wc -c < "$SCRATCH/imp_only.bin")
 if [ "$imp_sz" -ne 0 ]; then
     echo "FAIL: import-only emitted $imp_sz bytes (expected 0)"
@@ -35,13 +35,13 @@ if [ "$imp_sz" -ne 0 ]; then
 fi
 echo "PASS: import-only emits 0 bytes"
 
-echo "=== 2. Contract Verification (kyogre check --contracts) ==="
-adv_out=$(nice -n 10 "$KYOGRE" check --target sysv_x64 --contracts tests/defogger/fixtures/gpuisa/harness.asm)
+echo "=== 2. Contract Verification (sapphire check --contracts) ==="
+adv_out=$(nice -n 10 "$SAPPHIRE" check --target sysv_x64 --contracts tests/defogger/fixtures/gpuisa/harness.asm)
 proven_cnt=$(echo "$adv_out" | grep -c '^\[PROVEN' || true)
 echo "PASS: $proven_cnt/$proven_cnt contracts [PROVEN], 0 advise findings"
 
 echo "=== 3. Build Native x86-64 Harness & Run Structured Unit Tests ==="
-nice -n 10 "$KYOGRE" build --target x86 tests/defogger/fixtures/gpuisa/harness.asm -o "$SCRATCH/harness"
+nice -n 10 "$SAPPHIRE" build --target x86 tests/defogger/fixtures/gpuisa/harness.asm -o "$SCRATCH/harness"
 chmod +x "$SCRATCH/harness"
 unit_out=$("$SCRATCH/harness" unit)
 if [ "$unit_out" != "UNIT_PASS" ]; then
@@ -50,7 +50,7 @@ if [ "$unit_out" != "UNIT_PASS" ]; then
 fi
 echo "PASS: native structured unit tests ($unit_out)"
 
-echo "=== 4. Compile Offline Kyogre Shader Corpora (RDNA2, RDNA3, Adreno ir3, SPIR-V) ==="
+echo "=== 4. Compile Offline Sapphire Shader Corpora (RDNA2, RDNA3, Adreno ir3, SPIR-V) ==="
 cat > "$SCRATCH/sh_compute.asm" <<'EOF'
 shader compute gpuisa_cs, local=(8, 8, 1), shared=256
     buffer out_buf @ 0
@@ -95,7 +95,7 @@ EOF
 # Emit the same rich compute shader for all 4 GPU targets purely offline!
 for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10; do
     sed "s/emit gpuisa_cs as amd_rdna2/emit gpuisa_cs as $tgt/" "$SCRATCH/sh_compute.asm" > "$SCRATCH/sh_${tgt}.asm"
-    nice -n 10 "$KYOGRE" build --target x86 -I "$SCRATCH" "$SCRATCH/sh_${tgt}.asm" -o "$SCRATCH/sh_${tgt}.bin"
+    nice -n 10 "$SAPPHIRE" build --target x86 -I "$SCRATCH" "$SCRATCH/sh_${tgt}.asm" -o "$SCRATCH/sh_${tgt}.bin"
     echo "  compiled cs $tgt: $(wc -c < "$SCRATCH/sh_${tgt}.bin") bytes"
 done
 
@@ -114,7 +114,7 @@ emit gpuisa_fs as amd_rdna2
 EOF
 for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10; do
     sed "s/emit gpuisa_fs as amd_rdna2/emit gpuisa_fs as $tgt/" "$SCRATCH/sh_frag.asm" > "$SCRATCH/fs_${tgt}.asm"
-    nice -n 10 "$KYOGRE" build --target x86 -I "$SCRATCH" "$SCRATCH/fs_${tgt}.asm" -o "$SCRATCH/fs_${tgt}.bin"
+    nice -n 10 "$SAPPHIRE" build --target x86 -I "$SCRATCH" "$SCRATCH/fs_${tgt}.asm" -o "$SCRATCH/fs_${tgt}.bin"
     echo "  compiled fs $tgt: $(wc -c < "$SCRATCH/fs_${tgt}.bin") bytes"
 done
 

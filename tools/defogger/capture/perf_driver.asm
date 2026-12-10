@@ -1,6 +1,6 @@
 // tools/defogger/capture/perf_driver.asm — Standalone freestanding x86-64 `defogger-perf` CLI driver
 // Subcommands: stat, record, report, export, commands, --help
-// Built with: ./kyogre build --target sysv_x64 tools/defogger/capture/perf_driver.asm -o defogger-perf
+// Built with: ./sapphire build --target sysv_x64 tools/defogger/capture/perf_driver.asm -o defogger-perf
 
 bits 64
 org 0x400000

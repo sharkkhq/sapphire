@@ -1,6 +1,6 @@
-// tools/defogger/adapters/qemu/plugin.asm — Pure Kyogre x86-64 QEMU TCG Plugin (no libc, no GLib)
+// tools/defogger/adapters/qemu/plugin.asm — Pure Sapphire x86-64 QEMU TCG Plugin (no libc, no GLib)
 // Built via:
-//   ./kyogre build --target sysv_x64 --emit obj tools/defogger/adapters/qemu/plugin.asm -o libkdb_tcg.o
+//   ./sapphire build --target sysv_x64 --emit obj tools/defogger/adapters/qemu/plugin.asm -o libkdb_tcg.o
 //   ld -shared libkdb_tcg.o -o libkdb_tcg.so
 //
 // Exports QEMU Plugin API v7 symbols: qemu_plugin_version (7), qemu_plugin_install.

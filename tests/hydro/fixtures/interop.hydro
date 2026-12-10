@@ -1,4 +1,4 @@
-// tests/hydro/fixtures/interop.hydro — Bidirectional Kyogre <-> Hydro interop fixture
+// tests/hydro/fixtures/interop.hydro — Bidirectional Sapphire <-> Hydro interop fixture
 // Imports std/math.asm directly (zero shadow headers), wraps code in `region text`,
 // and exercises qualified calls + 2-value call destructuring (`local a, b = ...` and `local a, _ = ...`).
 

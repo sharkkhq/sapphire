@@ -5,7 +5,7 @@ source "$(dirname "$0")/test_common.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -21,8 +21,8 @@ import "std/gfx/image.asm" as img
 import "std/gfx/math3d.asm" as m3d
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/z_a64.bin"
-"$KYOGRE" build --target sysv_x64 "$TMP/zero_import.asm" -o "$TMP/z_x64.bin"
+"$SAPPHIRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/z_a64.bin"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/zero_import.asm" -o "$TMP/z_x64.bin"
 test "$(wc -c < "$TMP/z_a64.bin")" -eq 0
 test "$(wc -c < "$TMP/z_x64.bin")" -eq 0
 echo "    OK: 0 bytes emitted on import for both aapcs64 and sysv_x64"
@@ -1077,7 +1077,7 @@ region bss, address=text_end
 end
 EOF
 
-"$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/dual_gfx.asm" > "$TMP/contracts.txt"
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/dual_gfx.asm" > "$TMP/contracts.txt"
 cat "$TMP/contracts.txt"
 grep -q "29 proven, 0 violated, 0 unproven, 0 findings" "$TMP/contracts.txt"
 grep -q "27 proven, 0 violated, 0 unproven, 0 findings" "$TMP/contracts.txt"
@@ -1087,8 +1087,8 @@ echo "    OK: sysv_x64 (29/29 PROVEN, 0 findings) & aapcs64 (27/27 PROVEN, 0 fin
 # 3. Build & execute freestanding W^X ELF64 binaries on aapcs64 + sysv_x64
 # ----------------------------------------------------------------------------
 echo "==> 3. Running freestanding W^X ELF64 binaries (aapcs64 native + sysv_x64 via qemu-x86_64)"
-"$KYOGRE" build --target aapcs64 "$TMP/dual_gfx.asm" -o "$TMP/dual_a64"
-"$KYOGRE" build --target sysv_x64 "$TMP/dual_gfx.asm" -o "$TMP/dual_x64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/dual_gfx.asm" -o "$TMP/dual_a64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/dual_gfx.asm" -o "$TMP/dual_x64"
 chmod +x "$TMP/dual_a64" "$TMP/dual_x64"
 
 run_a64 "$TMP/dual_a64" > "$TMP/out_a64.bin"

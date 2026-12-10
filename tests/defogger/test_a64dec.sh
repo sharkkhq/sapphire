@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRATCH="$REPO_ROOT/.a64dec_test_scratch_$$"
 mkdir -p "$SCRATCH"
@@ -16,7 +16,7 @@ import "tools/defogger/arch/a64/tables.asm" as tbl
 import "tools/defogger/arch/a64/decode.asm" as a64d
 import "tools/defogger/arch/a64/format.asm" as a64f
 EOF
-nice -n 10 "$KYOGRE" build --target x86 "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
+nice -n 10 "$SAPPHIRE" build --target x86 "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
 imp_sz=$(wc -c < "$SCRATCH/imp_only.bin")
 if [ "$imp_sz" -ne 0 ]; then
     echo "FAIL: import-only emitted $imp_sz bytes (expected 0)"
@@ -24,7 +24,7 @@ if [ "$imp_sz" -ne 0 ]; then
 fi
 echo "PASS: import-only emits 0 bytes"
 
-echo "=== 2. Contract Verification (kyogre advise --contracts) ==="
+echo "=== 2. Contract Verification (sapphire advise --contracts) ==="
 cat > "$SCRATCH/adv_check.asm" <<'EOF'
 import "tools/defogger/arch/a64/types.asm" as t
 import "tools/defogger/arch/a64/tables.asm" as tbl
@@ -37,9 +37,9 @@ emit a64f.text
 emit a64f.rodata
 emit tbl.rodata
 EOF
-adv_out=$(nice -n 10 "$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$SCRATCH/adv_check.asm")
+adv_out=$(nice -n 10 "$SAPPHIRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$SCRATCH/adv_check.asm")
 if echo "$adv_out" | grep -qE '\[(VIOLATED|UNPROVEN)\]|\[[a-z0-9-]+\]$'; then
-    echo "FAIL: kyogre advise reported findings:"
+    echo "FAIL: sapphire advise reported findings:"
     echo "$adv_out"
     exit 1
 fi
@@ -47,7 +47,7 @@ proven_cnt=$(echo "$adv_out" | grep -c '^\[PROVEN' || true)
 echo "PASS: $proven_cnt/$proven_cnt contracts [PROVEN], 0 advise findings"
 
 echo "=== 3. Build Native x86-64 Harness & Run Structured Unit Tests ==="
-nice -n 10 "$KYOGRE" build --target x86 tests/defogger/fixtures/a64dec/harness.asm -o "$SCRATCH/harness"
+nice -n 10 "$SAPPHIRE" build --target x86 tests/defogger/fixtures/a64dec/harness.asm -o "$SCRATCH/harness"
 chmod +x "$SCRATCH/harness"
 unit_out=$("$SCRATCH/harness" unit)
 if [ "$unit_out" != "UNIT_PASS" ]; then
@@ -122,8 +122,8 @@ if fp_pct > max_fp_pct or mn_pct < min_mnem_pct or txt_pct < min_txt_pct or (req
     sys.exit(1)
 PYEOF
 
-echo "=== 4. Oracle 1: ./kyogre Self-Hosted AArch64 ELF Binary (~305 KB) ==="
-python3 "$SCRATCH/oracle_cmp.py" "kyogre-elf" "$SCRATCH/harness" "$KYOGRE" "$KYOGRE" 0x400000 100.0 100.0 0.0 1
+echo "=== 4. Oracle 1: ./sapphire Self-Hosted AArch64 ELF Binary (~305 KB) ==="
+python3 "$SCRATCH/oracle_cmp.py" "sapphire-elf" "$SCRATCH/harness" "$SAPPHIRE" "$SAPPHIRE" 0x400000 100.0 100.0 0.0 1
 
 echo "=== 5. Oracle 2: AArch64 std/ Code (mem, str, math, fmt, simd/f32) ==="
 cat > "$SCRATCH/std_a64.asm" <<'EOF'
@@ -139,7 +139,7 @@ emit math.text
 emit fmt.text
 emit sf32.text
 EOF
-nice -n 10 "$KYOGRE" build --target aarch64 "$SCRATCH/std_a64.asm" -o "$SCRATCH/std_a64.bin"
+nice -n 10 "$SAPPHIRE" build --target aarch64 "$SCRATCH/std_a64.asm" -o "$SCRATCH/std_a64.bin"
 python3 - "$SCRATCH/std_a64.bin" "$SCRATCH/std_a64.elf" <<'PYEOF'
 import struct, sys
 code = open(sys.argv[1], "rb").read()
@@ -148,7 +148,7 @@ ehdr = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01"+b"\x00"*9, 2, 183
 phdr = struct.pack("<IIQQQQQQ", 1, 5, 0, vaddr, vaddr, filesz, filesz, 0x1000)
 open(sys.argv[2], "wb").write(ehdr + phdr + code)
 PYEOF
-python3 "$SCRATCH/oracle_cmp.py" "kyogre-std-a64" "$SCRATCH/harness" "$SCRATCH/std_a64.bin" "$SCRATCH/std_a64.elf" 0x400078 100.0 100.0 0.0 1
+python3 "$SCRATCH/oracle_cmp.py" "sapphire-std-a64" "$SCRATCH/harness" "$SCRATCH/std_a64.bin" "$SCRATCH/std_a64.elf" 0x400078 100.0 100.0 0.0 1
 
 echo "=== 6. Oracle 3: Exhaustive Generated Corpus (llvm-mc, All ISA Classes) ==="
 python3 - "$SCRATCH/corpus3.bin" "$SCRATCH/corpus3.elf" <<'PYEOF'
@@ -411,7 +411,7 @@ PYEOF
 fi
 
 echo "=== 8. Native Decode Throughput Benchmark ==="
-bench_out=$("$SCRATCH/harness" bench "$KYOGRE" 200)
+bench_out=$("$SCRATCH/harness" bench "$SAPPHIRE" 200)
 python3 - "$bench_out" <<'PYEOF'
 import re, sys
 s = sys.argv[1]
@@ -420,7 +420,7 @@ insns, ns = int(m.group(1)), int(m.group(2))
 sec = ns / 1e9
 mips = (insns / sec) / 1e6
 mbps = ((insns * 4) / sec) / (1024 * 1024)
-print(f"BENCH [kyogre-elf x200]: {insns:,} insns in {sec*1000:.2f} ms => {mips:.2f} M insns/sec ({mbps:.1f} MB/s)")
+print(f"BENCH [sapphire-elf x200]: {insns:,} insns in {sec*1000:.2f} ms => {mips:.2f} M insns/sec ({mbps:.1f} MB/s)")
 PYEOF
 
 echo "=== ALL A64DEC TESTS PASSED ==="

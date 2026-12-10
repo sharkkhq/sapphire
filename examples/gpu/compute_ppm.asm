@@ -3,9 +3,9 @@
 // unified `import "std/gpu/backend.asm" as gpu`, and `emit xor_rgba as gpu.target`!
 //
 // Compiles cleanly with 0 violated / 0 unproven / 0 findings across:
-//   ./kyogre build --target sysv_x64 --gpu amd_rdna2   examples/gpu/compute_ppm.asm -o /tmp/compute_ppm
-//   ./kyogre build --target sysv_x64 --gpu amd_rdna3   examples/gpu/compute_ppm.asm -o /tmp/compute_ppm_rdna3
-//   ./kyogre build --target aapcs64  --gpu adreno_a7xx examples/gpu/compute_ppm.asm -o /tmp/compute_ppm_adreno
+//   ./sapphire build --target sysv_x64 --gpu amd_rdna2   examples/gpu/compute_ppm.asm -o /tmp/compute_ppm
+//   ./sapphire build --target sysv_x64 --gpu amd_rdna3   examples/gpu/compute_ppm.asm -o /tmp/compute_ppm_rdna3
+//   ./sapphire build --target aapcs64  --gpu adreno_a7xx examples/gpu/compute_ppm.asm -o /tmp/compute_ppm_adreno
 //
 // Dispatches 32x32x1 workgroups of 8x8x1 threads (65,536 threads total), verifies EVERY SINGLE
 // RGBA pixel against the exact formula, and writes a valid 256x256 P6 PPM (`compute_ppm.ppm`).

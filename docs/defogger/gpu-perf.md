@@ -1,7 +1,7 @@
 # Defogger GPU Performance Analysis (`gpuperf`)
 
 Status: **Implemented (Wave 7, Lane C)**
-Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies, 100% contract-verified (`kyogre check --target sysv_x64 --contracts`: 0 violated, 0 unproven, 0 findings).
+Pure Sapphire x86-64 assembly — zero libc, zero external runtime dependencies, 100% contract-verified (`sapphire check --target sysv_x64 --contracts`: 0 violated, 0 unproven, 0 findings).
 Targets: **AMD RDNA2 (GFX10.3)** — Navi 22 `gfx1032` (`/dev/dri/renderD128`) and Raphael `gfx1036` (`/dev/dri/renderD129`).
 
 ---
@@ -98,7 +98,7 @@ During initial bring-up, two hand-encoded shader dwords caused a `comp_1.1.1` ri
 1. **Ring timeout**: `s_cbranch_scc1 -12` (`0xbf85fff4`) branched back to `s_mov_b32 s4, 64`, creating an infinite loop.
 2. **TCP page fault**: `0x04060082` decoded as `v_dot2c_f32_f16 v3, 2, v0` instead of `v_lshlrev_b32`, placing ~`0x28000000` into `v3`, which added to `s[0:1] = 0x20006000` produced unmapped VAs `0x48006000..0x49606000`.
 
-**Fix**: replaced hand-encoded dwords with real Kyogre `shader compute` kernels (`gp_alu_cs`, `gp_mem_cs`) compiled by `./kyogre` via `emit ... as amd_rdna2`, dispatched via `std/gpu/amd/compute.asm:amd_cs_emit_dispatch`, with explicit `gid & 1023` bounds masking strictly inside the 20 KiB buffer slices. Added a mandatory `journalctl -k` fault-count before/after check in `tests/defogger/test_gpuperf.sh`. Subsequent live runs on both GPUs completed with **0 new faults**.
+**Fix**: replaced hand-encoded dwords with real Sapphire `shader compute` kernels (`gp_alu_cs`, `gp_mem_cs`) compiled by `./sapphire` via `emit ... as amd_rdna2`, dispatched via `std/gpu/amd/compute.asm:amd_cs_emit_dispatch`, with explicit `gid & 1023` bounds masking strictly inside the 20 KiB buffer slices. Added a mandatory `journalctl -k` fault-count before/after check in `tests/defogger/test_gpuperf.sh`. Subsequent live runs on both GPUs completed with **0 new faults**.
 
 ---
 
@@ -107,7 +107,7 @@ During initial bring-up, two hand-encoded shader dwords caused a `comp_1.1.1` ri
 
 ### 7.1 Incident & Kernel/Mesa Source Root-Cause Analysis
 
-On 2026-12-01 17:26:38 (GitHub issue `sharkkhq/kyogre#4`), a live SPM run caused RLC DMA writes to hit **kernel VMID 0** at VA `0x0000000008600000` (`GCVM_L2_PROTECTION_FAULT_STATUS: 0x00040E51`, UTCL2 client `RLC (0x7)`, `RW: 0x1`) on the display GPU (`gfx1032`), triggering a `gfx_0.0.0` ring timeout, failed mode1 reset (`-62`), and OS crash.
+On 2026-12-01 17:26:38 (GitHub issue `sharkkhq/sapphire#4`), a live SPM run caused RLC DMA writes to hit **kernel VMID 0** at VA `0x0000000008600000` (`GCVM_L2_PROTECTION_FAULT_STATUS: 0x00040E51`, UTCL2 client `RLC (0x7)`, `RW: 0x1`) on the display GPU (`gfx1032`), triggering a `gfx_0.0.0` ring timeout, failed mode1 reset (`-62`), and OS crash.
 
 Source-level root cause across **Linux 7.2.15** and **Mesa 26.x**:
 
@@ -148,7 +148,7 @@ To build and re-run the offline or opt-in live iGPU suite:
 
 ```bash
 # Build standalone driver
-./kyogre build --target sysv_x64 tools/defogger/capture/gpuperf_driver.asm -o defogger-gpuperf
+./sapphire build --target sysv_x64 tools/defogger/capture/gpuperf_driver.asm -o defogger-gpuperf
 
 # Offline suite (default, also run by `make test-defogger`)
 bash tests/defogger/test_gpuperf.sh

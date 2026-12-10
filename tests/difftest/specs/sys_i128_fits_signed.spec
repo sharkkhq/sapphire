@@ -2,9 +2,9 @@
 routine i128_fits_signed
 source src/sys.asm
 preamble pin state @ sysv_x64:r15, aapcs64:x28
-preamble import "tests/difftest/fixtures/sys_env.asm" as kyogre
+preamble import "tests/difftest/fixtures/sys_env.asm" as sapphire
 ref_aapcs64 tests/difftest/ref/sys_a64.asm
-ref_const import "tests/difftest/fixtures/sys_env.asm" as kyogre
+ref_const import "tests/difftest/fixtures/sys_env.asm" as sapphire
 
 arg lo u64
 arg hi u64

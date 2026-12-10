@@ -4,8 +4,8 @@ ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/tests/test_common.sh"
-KY="$ROOT/kyogre"
-BOOT="$ROOT/bootstrap/kyogre"
+KY="$ROOT/sapphire"
+BOOT="$ROOT/bootstrap/sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP="$(mktemp -d /tmp/opencode/test_elf64_wx3.XXXXXX)"

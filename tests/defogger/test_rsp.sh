@@ -2,7 +2,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 SCRATCH="$ROOT/build/defogger/test_rsp_$$"
 QEMU_PIDS=()
 
@@ -16,8 +16,8 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-if [ ! -x "$KYOGRE" ]; then
-    echo "ERROR: kyogre assembler not found at $KYOGRE" >&2
+if [ ! -x "$SAPPHIRE" ]; then
+    echo "ERROR: sapphire assembler not found at $SAPPHIRE" >&2
     exit 1
 fi
 
@@ -57,9 +57,9 @@ wait_for_listen() {
     return 1
 }
 
-echo "==> 1. Checking Kyogre contracts on RSP modules (rspcli + mock_test)..."
+echo "==> 1. Checking Sapphire contracts on RSP modules (rspcli + mock_test)..."
 for src in "$ROOT/tools/defogger/target/rsp/rspcli.asm" "$ROOT/tools/defogger/target/rsp/mock_test.asm"; do
-    ADV_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$src" 2>&1)"
+    ADV_OUT="$(nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --contracts "$src" 2>&1)"
     if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[contract-violation\]'; then
         echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[contract-violation\]' >&2
         echo "ERROR: contract violation detected in $src" >&2
@@ -69,27 +69,27 @@ done
 echo "[PASS] 0 contract violations"
 
 echo "==> 2. Assembling rspcli deterministically & mock_test..."
-nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_1"
-nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_2"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_1"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_2"
 cmp -s "$SCRATCH/rspcli_1" "$SCRATCH/rspcli_2"
 chmod +x "$SCRATCH/rspcli_1"
 RSPCLI="$SCRATCH/rspcli_1"
 echo "[PASS] deterministic assembly (byte-identical ELF64)"
 
-nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/target/rsp/mock_test.asm" -o "$SCRATCH/mock_test"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/target/rsp/mock_test.asm" -o "$SCRATCH/mock_test"
 chmod +x "$SCRATCH/mock_test"
 
 echo "==> 3. Running pure-assembly mock-peer replay & protocol stress tests..."
 nice -n 10 "$SCRATCH/mock_test" "$ROOT/tests/defogger/fixtures/protocols/qemu_a64_golden.rsp"
 
-echo "==> 4. Assembling QEMU guest fixtures with kyogre..."
-nice -n 10 "$KYOGRE" build --target x86 --map "$SCRATCH/x86_boot.map" \
+echo "==> 4. Assembling QEMU guest fixtures with sapphire..."
+nice -n 10 "$SAPPHIRE" build --target x86 --map "$SCRATCH/x86_boot.map" \
     "$ROOT/tests/defogger/fixtures/bare/x86_boot.asm" -o "$SCRATCH/x86_boot.bin"
-nice -n 10 "$KYOGRE" build --target aarch64 --map "$SCRATCH/a64_bare.map" \
+nice -n 10 "$SAPPHIRE" build --target aarch64 --map "$SCRATCH/a64_bare.map" \
     "$ROOT/tests/defogger/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --map "$SCRATCH/user_x64.map" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --map "$SCRATCH/user_x64.map" \
     "$ROOT/tests/defogger/fixtures/bare/user_x64.asm" -o "$SCRATCH/user_x64"
-nice -n 10 "$KYOGRE" build --target aarch64 --map "$SCRATCH/user_a64.map" \
+nice -n 10 "$SAPPHIRE" build --target aarch64 --map "$SCRATCH/user_a64.map" \
     "$ROOT/tests/defogger/fixtures/bare/user_a64.asm" -o "$SCRATCH/user_a64"
 chmod +x "$SCRATCH/user_x64" "$SCRATCH/user_a64"
 

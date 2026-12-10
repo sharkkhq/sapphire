@@ -4,7 +4,7 @@
 // Zero hidden mutable globals; 100% PIC; 0 bytes emitted on import.
 // Dispatches compute shaders on Apple Silicon GPUs (including M4 AGX G16G 10-core)
 // via caller-provided MetalProcs* (MTLCreateSystemDefaultDevice + libobjc),
-// statically contract-verified by `kyogre check --target darwin_a64 --contracts`.
+// statically contract-verified by `sapphire check --target darwin_a64 --contracts`.
 
 module_version 1, 0, 0
 
@@ -708,12 +708,12 @@ if_abi darwin_a64
 									mov x0, x19
 									mov x1, x20
 									mov x2, x21
-									adr x3, _s_kyogre_main
+									adr x3, _s_sapphire_main
 									bl compile_msl
 								.mlc_done:
 								end
 								ret
 
-							_s_kyogre_main:   byte "kyogre_main", 0
+							_s_sapphire_main:   byte "sapphire_main", 0
 							end
 						end

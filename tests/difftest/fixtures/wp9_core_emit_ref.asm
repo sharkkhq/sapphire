@@ -23,26 +23,26 @@ record_match_case:
         elseif_arch x86
             mov @t0, qword [rsp + 8]
         end
-        mem64[state + kyogre.ST_RMC_LAST_FILE] = t0
-        t1 = mem64[state + kyogre.ST_RMC_CALLS]
+        mem64[state + sapphire.ST_RMC_LAST_FILE] = t0
+        t1 = mem64[state + sapphire.ST_RMC_CALLS]
         t1 += 1
-        mem64[state + kyogre.ST_RMC_CALLS] = t1
-        t1 = mem64[state + kyogre.ST_MCASE_LEN]
-        t0 = mem64[state + kyogre.ST_MCASES]
+        mem64[state + sapphire.ST_RMC_CALLS] = t1
+        t1 = mem64[state + sapphire.ST_MCASE_LEN]
+        t0 = mem64[state + sapphire.ST_MCASES]
         if t0 ~= 0 then
             t1 <<= 6
             t0 += t1
-            mem64[t0 + kyogre.MC_MID] = a0
-            mem64[t0 + kyogre.MC_MOD] = a1
-            mem64[t0 + kyogre.MC_SCOPE] = a2
-            mem64[t0 + kyogre.MC_IS_ZERO] = a3
-            mem64[t0 + kyogre.MC_EXPR] = a4
-            mem64[t0 + kyogre.MC_LINE] = a5
-            t1 = mem64[state + kyogre.ST_RMC_LAST_FILE]
-            mem64[t0 + kyogre.MC_FILE] = t1
-            t1 = mem64[state + kyogre.ST_MCASE_LEN]
+            mem64[t0 + sapphire.MC_MID] = a0
+            mem64[t0 + sapphire.MC_MOD] = a1
+            mem64[t0 + sapphire.MC_SCOPE] = a2
+            mem64[t0 + sapphire.MC_IS_ZERO] = a3
+            mem64[t0 + sapphire.MC_EXPR] = a4
+            mem64[t0 + sapphire.MC_LINE] = a5
+            t1 = mem64[state + sapphire.ST_RMC_LAST_FILE]
+            mem64[t0 + sapphire.MC_FILE] = t1
+            t1 = mem64[state + sapphire.ST_MCASE_LEN]
             t1 += 1
-            mem64[state + kyogre.ST_MCASE_LEN] = t1
+            mem64[state + sapphire.ST_MCASE_LEN] = t1
         end
         ret
     end

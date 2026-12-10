@@ -35,7 +35,7 @@ resolve_sym:
         assert_distinct r_hi, r_ok
         assert_distinct r_fl, r_ok
         t0 = -1
-        mem64[state + kyogre.ST_EV_RSYM] = t0
+        mem64[state + sapphire.ST_EV_RSYM] = t0
         movi @r_lo, 0x401080
         r_hi = 0
         r_fl = 1

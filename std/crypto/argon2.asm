@@ -2,7 +2,7 @@
 // Dependencies: Layer 1 only (std/crypto/blake2b.asm). Zero OS, zero libc, zero hidden heap!
 // Caller supplies working memory buffer (>= 4 * lanes * floor(m_cost / (4 * lanes)) * 1024 bytes).
 // Supports both x86-64 (SysV AMD64) and AArch64 (AAPCS64, preserves x18).
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

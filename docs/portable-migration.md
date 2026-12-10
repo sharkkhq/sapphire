@@ -1,11 +1,11 @@
 # Portable Assembly Migration Plan (`src/*.asm` + `std/gpu/*.asm`)
 
-**Status: Complete.** All 20 work packages (WP0–WP20c) and the native host-build switch are merged. Every routine in `src/` and the imported `std/gpu` lowerers is written in `do portable … end` ([portable-assembly.md](portable-assembly.md)), `Makefile` selects `HOST_ABI` natively from `uname -m` (`sysv_x64` or `aapcs64`), `tests/test_selfhost.sh` proves `s1 == s2 == s3` plus cross-host byte-identity, and `advise --contracts` proves **720/720** contracts on `src/kyogre.asm` (see [Finish line](#finish-line-native-self-hosting-on-x86-64-and-aarch64) below).
+**Status: Complete.** All 20 work packages (WP0–WP20c) and the native host-build switch are merged. Every routine in `src/` and the imported `std/gpu` lowerers is written in `do portable … end` ([portable-assembly.md](portable-assembly.md)), `Makefile` selects `HOST_ABI` natively from `uname -m` (`sysv_x64` or `aapcs64`), `tests/test_selfhost.sh` proves `s1 == s2 == s3` plus cross-host byte-identity, and `advise --contracts` proves **720/720** contracts on `src/sapphire.asm` (see [Finish line](#finish-line-native-self-hosting-on-x86-64-and-aarch64) below).
 
 The inventory, baseline numbers, and per-WP result logs below are preserved as the historical record of the migration (note that `tools/kdb` / `tests/kdb` in historical WP reports was later rebranded to `tools/defogger` / `tests/defogger`).
 
 **Baseline commit:** `6cbdf7ec1ba7ffe84a1e97fd3f7ceecc9275f794`  
-**Prebuilt AArch64 baseline image:** `./kyogre` = **427,488 bytes** (original ceiling `assert file_end - ehdr <= 448 * 1024` = 458,752 B, later raised and removed after WP16).  
+**Prebuilt AArch64 baseline image:** `./sapphire` = **427,488 bytes** (original ceiling `assert file_end - ehdr <= 448 * 1024` = 458,752 B, later raised and removed after WP16).  
 **Reproducibility:** All counts below are produced by the read-only scripts in `tools/migration/` (outputs go to the gitignored `.cache/migration/`):
 
 ```bash
@@ -26,7 +26,7 @@ python3 tools/migration/export_tables.py   # writes .cache/migration/routines.ts
 | `std/gpu/*.asm` (4 imported) | 4 | 11,167 | 85 | 8,475 | 85 (100%) | 46 (605) |
 | **Total** | **30** | **109,211** | **620** | **85,365** | **106 (17.1%)** | **195 (3,509)** |
 
-*Notes:* Named code ranges run from a non-local label to the next non-local label containing `>=1` instruction site (comments/strings/structs/enums/contracts excluded). `std/gpu/shader_ir.asm` is imported for types/constants only (its `region text` is not emitted by `src/kyogre.asm:2119–2121`), while `ir3.asm`, `spirv.asm`, and `rdna.asm` are emitted directly into the `kyogre` image.
+*Notes:* Named code ranges run from a non-local label to the next non-local label containing `>=1` instruction site (comments/strings/structs/enums/contracts excluded). `std/gpu/shader_ir.asm` is imported for types/constants only (its `region text` is not emitted by `src/sapphire.asm:2119–2121`), while `ir3.asm`, `spirv.asm`, and `rdna.asm` are emitted directly into the `sapphire` image.
 
 ### 1.2 Per-File Inventory & Classification
 
@@ -52,7 +52,7 @@ Full per-routine inventory (all 620 routines, one row per routine with exact reg
 | `src/ext.asm` | 6,934 | 74 | 5,397 | 0 | 22 | 27 | 24 | 1 | 0 | 24 | 20 | 220 | 47 | 0 | 0 |
 | `src/frames.asm` | 3,476 | 24 | 2,783 | 0 | 4 | 5 | 11 | 4 | 0 | 10 | 8 | 176 | 17 | 0 | 0 |
 | `src/ieee.asm` | 863 | 14 | 661 | 0 | 2 | 4 | 1 | 7 | 0 | 0 | 2 | 0 | 4 | 0 | 0 |
-| `src/kyogre.asm` | 2,155 | 6 | 785 | 0 | 0 | 5 | 0 | 0 | 1 | 3 | 1 | 72 | 4 | 5 | 1 |
+| `src/sapphire.asm` | 2,155 | 6 | 785 | 0 | 0 | 5 | 0 | 0 | 1 | 3 | 1 | 72 | 4 | 5 | 1 |
 | `src/lexer.asm` | 1,291 | 4 | 1,080 | 0 | 0 | 2 | 1 | 1 | 0 | 1 | 2 | 13 | 0 | 0 | 0 |
 | `src/shader.asm` | 4,161 | 15 | 3,365 | 0 | 5 | 4 | 6 | 0 | 0 | 4 | 4 | 56 | 2 | 2 | 0 |
 | `src/sys.asm` | 1,387 | 43 | 952 | 15 | 10 | 20 | 2 | 6 | 5 | 10 | 1 | 13 | 7 | 7 | 9 |
@@ -114,7 +114,7 @@ Full per-routine inventory (all 620 routines, one row per routine with exact reg
 
 | Site | Routine | Syscall | `std/abi/linux.asm` (A64 / x64) |
 |---|---|---|---|
-| `src/kyogre.asm:942` | `_start` | `SYS_MMAP` | 222 / 9 |
+| `src/sapphire.asm:942` | `_start` | `SYS_MMAP` | 222 / 9 |
 | `src/sys.asm:103` | `exit` | `SYS_EXIT` | 93 / 60 |
 | `src/sys.asm:145` | `write_fd` | `SYS_WRITE` | 64 / 1 |
 | `src/sys.asm:299`, `:318`, `:333`, `:346` | `read_file` | `SYS_OPENAT`, `SYS_READ`, `SYS_CLOSE` (×2) | 56/257, 63/0, 57/3 |
@@ -127,7 +127,7 @@ Full per-routine inventory (all 620 routines, one row per routine with exact reg
 - **File-level SCCs (bottom-up):**
   - **Tier 0 (pure leaves):** `src/sys.asm`, `std/gpu/shader_ir.asm`, `std/gpu/adreno/ir3.asm`, `std/gpu/amd/rdna.asm`, `std/gpu/spirv.asm`.
   - **Tier 1:** `{src/ieee.asm, src/lexer.asm}` (mutual 2-file cycle, calls only `sys.asm`).
-  - **Tier 2 (23-file SCC):** `src/core*.asm`, `src/expr.asm`, `src/ext.asm`, `src/frames.asm`, `src/shader.asm`, `src/debug_info.asm`, `src/elf64_obj.asm`, `src/a64_*.asm`, `src/x86_*.asm`, `src/advise*.asm`, `src/kyogre.asm`. Note `src/kyogre.asm` is pulled into this SCC solely by two lookup calls from `src/core_decl.asm:677,732` (`kyogre.lookup_abi_tag`, `kyogre.lookup_gpu_tag`); moving or porting those two tiny helpers first decouples `kyogre.asm` cleanly.
+  - **Tier 2 (23-file SCC):** `src/core*.asm`, `src/expr.asm`, `src/ext.asm`, `src/frames.asm`, `src/shader.asm`, `src/debug_info.asm`, `src/elf64_obj.asm`, `src/a64_*.asm`, `src/x86_*.asm`, `src/advise*.asm`, `src/sapphire.asm`. Note `src/sapphire.asm` is pulled into this SCC solely by two lookup calls from `src/core_decl.asm:677,732` (`sapphire.lookup_abi_tag`, `sapphire.lookup_gpu_tag`); moving or porting those two tiny helpers first decouples `sapphire.asm` cleanly.
 - **Entry points into `std/gpu/`:** `src/shader.asm:3536` (`ir3_lower_shader_ir_prov`), `:3590` (`spirv_lower_shader_ir_prov`), `:3648` (`rdna_lower_shader_ir_prov`).
 
 ---
@@ -216,18 +216,18 @@ Mutually exclusive primary classes (highest-friction class wins; secondary overl
 Each package is sized for one agent (~1–4k LOC or one call-connected slice), ordered bottom-up from leaves and the host spine.
 
 ### Per-Package Acceptance Gate (Mandatory for Every WP)
-1. **AArch64 fixed point:** `make kyogre && make test-selfhost` (`s1 == s2 == s3`) + full `make test` green.
-2. **Recorded AArch64 deltas:** exact image byte delta (`wc -c kyogre`), routine byte delta (0 B required for class-(a) leaves), and median self-compile wall time (`hyperfine` or 5-run median) recorded in the PR.
+1. **AArch64 fixed point:** `make sapphire && make test-selfhost` (`s1 == s2 == s3`) + full `make test` green.
+2. **Recorded AArch64 deltas:** exact image byte delta (`wc -c sapphire`), routine byte delta (0 B required for class-(a) leaves), and median self-compile wall time (`hyperfine` or 5-run median) recorded in the PR.
 3. **Differential execution (`tests/difftest/`):** every ported routine in the WP has a vector driver run on both `--target aapcs64` and `--target sysv_x64` (diffing return values, output buffers, and preserved registers), plus **reference mode** diffing the original AArch64 routine against its portable conversion.
-4. **Strict contracts:** `kyogre check --target aapcs64 --contracts` and `--target sysv_x64 --contracts` report `PROVEN` (0 findings) for all ported routines.
+4. **Strict contracts:** `sapphire check --target aapcs64 --contracts` and `--target sysv_x64 --contracts` report `PROVEN` (0 findings) for all ported routines.
 5. **Seed parity:** any new portable syntax/recipe used by a WP must pass `make test-seed-portable` (C17 seed == self-hosted assembler on both ABIs) **before** `src/` adopts it.
 
 ### Sequence (20 Work Packages)
 
 | WP | Scope (Files / Slice) | LOC | Rtns | Insns | Dependencies | Key Friction |
 |---|---|---:|---:|---:|---|---|
-| **WP0** | **Prereqs:** Seed parity (M1+M2+`pin`), `addr.near`, `addr_stack`, `tail_invoke`, `invoke_ind`; raise `src/kyogre.asm:2155` assert to `512*1024` | — | — | — | None | Blocks all `src/` edits |
-| **WP1** | **Host spine + `src/sys.asm`** (`kyogre.asm` ELF header/`_start`/`pin state` + all 43 `sys.asm` routines + `lookup_abi/gpu_tag`) | 2,150 | 49 | 1,737 | WP0 | 10 `svc` sites, 6 `udiv`/pre-idx, `write_dec` stack buf |
+| **WP0** | **Prereqs:** Seed parity (M1+M2+`pin`), `addr.near`, `addr_stack`, `tail_invoke`, `invoke_ind`; raise `src/sapphire.asm:2155` assert to `512*1024` | — | — | — | None | Blocks all `src/` edits |
+| **WP1** | **Host spine + `src/sys.asm`** (`sapphire.asm` ELF header/`_start`/`pin state` + all 43 `sys.asm` routines + `lookup_abi/gpu_tag`) | 2,150 | 49 | 1,737 | WP0 | 10 `svc` sites, 6 `udiv`/pre-idx, `write_dec` stack buf |
 | **WP2** | **`src/ieee.asm` + `src/lexer.asm`** (Tier-1 SCC) | 2,154 | 18 | 1,741 | WP1 | `clz`(2), `umulh`(2), carry chains(5) in native arms |
 | **WP3** | **`src/expr.asm`** (expression parser + evaluator) | 941 | 17 | 760 | WP1, WP2 | Only 2 `blr` sites (`:453,:478`), 6 `adr` fn ptrs, `parse_bin` 7 args, `eval` 4 rets + carry chain |
 | **WP4** | **`std/gpu/shader_ir.asm` + `std/gpu/adreno/ir3.asm`** | 3,602 | 52 | 2,374 | WP0 | Lift `if_arch aarch64`; remove `x28` GP use in `ir3.asm:686`; already 100% contracted |
@@ -268,21 +268,21 @@ else
 endif
 ```
 
-### 5.2 x86-64 Host Spine (`src/kyogre.asm` + `src/sys.asm`)
-1. **Arch gate (`src/kyogre.asm:4–7`):** allow `if_arch aarch64` and `elseif_arch x86` (`bits 64`).
-2. **Global pin:** `pin state @ sysv_x64:r15, aapcs64:x28` declared at top of `src/kyogre.asm`.
-3. **ELF64 header (`src/kyogre.asm:25`):** `if_arch aarch64` → `word elf.EM_AARCH64`, `elseif_arch x86` → `word elf.EM_X86_64`. Same `org 0x400000`, single `PT_LOAD` (`PF_R | PF_X`).
-4. **`_start` (`src/kyogre.asm:929–965`):**
+### 5.2 x86-64 Host Spine (`src/sapphire.asm` + `src/sys.asm`)
+1. **Arch gate (`src/sapphire.asm:4–7`):** allow `if_arch aarch64` and `elseif_arch x86` (`bits 64`).
+2. **Global pin:** `pin state @ sysv_x64:r15, aapcs64:x28` declared at top of `src/sapphire.asm`.
+3. **ELF64 header (`src/sapphire.asm:25`):** `if_arch aarch64` → `word elf.EM_AARCH64`, `elseif_arch x86` → `word elf.EM_X86_64`. Same `org 0x400000`, single `PT_LOAD` (`PF_R | PF_X`).
+4. **`_start` (`src/sapphire.asm:929–965`):**
    - Linux x86-64 entry stack matches AArch64: `[rsp]` = `argc`, `rsp + 8` = `argv`.
    - `mmap(0, ARENA_SIZE, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)`: `rax=9`, `rdi=0`, `rsi=ARENA_SIZE`, `rdx=3`, `r10=0x22` (note `r10`, not `rcx`!), `r8=-1`, `r9=0`, `syscall`; check `rax > -4096` (unsigned `cmp rax, -4096; ja .oom`); `mov r15, rax` (initializes `pin state`).
    - Align `rsp` to 16 bytes before first `call` (`and rsp, -16`).
 5. **Syscall wrappers (`src/sys.asm`):** `std/abi/linux.asm:247–281` already defines all 6 x86-64 syscall numbers (`SYS_READ=0`, `SYS_WRITE=1`, `SYS_CLOSE=3`, `SYS_MMAP=9`, `SYS_EXIT=60`, `SYS_OPENAT=257`). Wrap the 5 syscall routines (`exit`, `write_fd`, `read_file`, `write_file`, `out_overflow_fatal`) with thin `if_arch` syscall arms accounting for x86-64 `r10` (arg3) and `rcx`/`r11` clobber.
 
 ### 5.3 End-State Verification Matrix
-1. **Native x86-64 fixed point (`HOST_ABI=sysv_x64`):** `bootstrap/kyogre` (stage 0) → `s1` → `s2` → `s3`; assert `cmp s1 s2 && cmp s2 s3`, `readelf -h s2` shows `Machine: Advanced Micro Devices X86-64`, executed natively with zero emulation.
-2. **AArch64 fixed point (`HOST_ABI=aapcs64`):** `bootstrap/kyogre` → `s1` → `s2` → `s3`; assert `cmp s1 s2 && cmp s2 s3`, `readelf -h s2` shows `Machine: AArch64` (native on AArch64 host, or explicitly recorded as `EMULATED` under `qemu-aarch64` on x86-64 CI).
-3. **Cross-host output identity:** run both `kyogre_x64` and `kyogre_a64` on identical inputs and `cmp` byte-for-byte:
-   - `src/kyogre.asm` under `--target sysv_x64` and `--target aapcs64` (cross-compiled self-host identity!)
+1. **Native x86-64 fixed point (`HOST_ABI=sysv_x64`):** `bootstrap/sapphire` (stage 0) → `s1` → `s2` → `s3`; assert `cmp s1 s2 && cmp s2 s3`, `readelf -h s2` shows `Machine: Advanced Micro Devices X86-64`, executed natively with zero emulation.
+2. **AArch64 fixed point (`HOST_ABI=aapcs64`):** `bootstrap/sapphire` → `s1` → `s2` → `s3`; assert `cmp s1 s2 && cmp s2 s3`, `readelf -h s2` shows `Machine: AArch64` (native on AArch64 host, or explicitly recorded as `EMULATED` under `qemu-aarch64` on x86-64 CI).
+3. **Cross-host output identity:** run both `sapphire_x64` and `sapphire_a64` on identical inputs and `cmp` byte-for-byte:
+   - `src/sapphire.asm` under `--target sysv_x64` and `--target aapcs64` (cross-compiled self-host identity!)
    - `tests/test_isa_x86_gp.sh`, `test_isa_x86_simd.sh`, `test_isa_a64_base.sh`, `test_isa_a64_fpsimd.sh`
    - `--emit obj` (`test_obj.sh`), GPU lowerers (`test_gpu.sh`: ir3, RDNA2/3, SPIR-V), `dis` outputs, and `check --contracts` outputs.
 
@@ -294,7 +294,7 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 
 | Priority | Gap | Measured Count | Examples (`file:line`) | Bounded Recipe (No Compiler Drift) |
 |---|---|---:|---|---|
-| **P0** | **`addr.near @d, sym`** | **3,397** (`3,394 src/`, `3 gpu/`) | `src/kyogre.asm:971`, `src/x86_dis.asm` (401), `src/a64_simd.asm` (567) | 1 insn on both: `adr Xd, sym` (A64, ±1 MiB range check) vs `lea d, [rel sym]` (x64). Saves **+13.3 KiB** on A64. |
+| **P0** | **`addr.near @d, sym`** | **3,397** (`3,394 src/`, `3 gpu/`) | `src/sapphire.asm:971`, `src/x86_dis.asm` (401), `src/a64_simd.asm` (567) | 1 insn on both: `adr Xd, sym` (A64, ±1 MiB range check) vs `lea d, [rel sym]` (x64). Saves **+13.3 KiB** on A64. |
 | **P0** | **`addr_stack @d, frame.<slot>`** | **963** (`817 add` + `146 mov`) | `src/advise.asm:129`, `src/advise_contracts.asm:245–246`, `src/debug_info.asm:541` | 1 insn on both: `add Xd, sp, off` (A64) vs `lea d, [rsp + off]` (x64), checked within `[0, outargs+locals)`. Eliminates 963 `if_arch` arms. |
 | **P1** | **Logical immediates (`&= k`, `\|= k`, `~= k`)** | **1,220** (`1,080 src/`, `140 gpu/`) | `src/sys.asm:108` (`and x0,x0,~7`), `src/sys.asm:483` (`and x0,x0,0xff`) | Accept literal `k` iff directly encodable on **both** targets (x64 signed `imm32` AND A64 `encode_bitmask`); else hard error (`movi` + reg op). |
 | **P1** | **Low-half `*=`, unary `-`/`~`, `>>>=` (ASR), `sxt*`** | **~150+** (`asr`:38, `neg`:23, `mvn`:16, `sxt*`:10, `mul`) | `src/sys.asm:207` (`neg`), `src/a64_dis.asm:55` (`asr`) | 1:1 Tier-A forms (`d *= s`, `d = -d`, `d = ~d`, `d >>>= k` for `1..width-1`). Cuts 10+ `d_native_arms` routines. |
@@ -302,7 +302,7 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Defer** | `csel/cset` (695), `ubfx` (228), `tbz/tbnz` (216), `madd` (189), `var_shift` (157) | 1,485 | `src/a64_simd.asm`, `src/x86_enc.asm` | **Do not add to core.** Rewrite with explicit `if`/shifts or keep in targeted `if_arch` arms if profiling shows a regression. |
 
 ### Key Project Risks
-1. **Image size (ceiling removed after WP16 by owner decision; size is now tracked per WP only):** Earlier note — **448 KiB binary assert (`src/kyogre.asm:2155`):** Current image is 427.5 KiB (31.3 KiB headroom). Even with `addr.near`, projected AArch64 growth is ~23–28 KiB. Raise the assert to `512 * 1024` in WP0 and track cumulative byte delta every WP.
+1. **Image size (ceiling removed after WP16 by owner decision; size is now tracked per WP only):** Earlier note — **448 KiB binary assert (`src/sapphire.asm:2155`):** Current image is 427.5 KiB (31.3 KiB headroom). Even with `addr.near`, projected AArch64 growth is ~23–28 KiB. Raise the assert to `512 * 1024` in WP0 and track cumulative byte delta every WP.
 2. **Register pressure in 149 `s>5` routines (81%+ of `src/` insns):** With `pin state @ r15`, `sysv_x64` has only 5 callee-saved GP roles (`s0..s4`, using `rbp` as general GP without a frame pointer). Spilling 1–4 cold values to `frame locals(...)` is straightforward, but any routine that accidentally aliases `abi.ret0/arg0` or `abi.ret1/arg1..arg2` must be caught by `assert_distinct` + `tests/difftest/`.
 3. **Seed parity lag:** `bootstrap/` (C17) assembles stage 0. Every new recipe (`pin`, `addr.near`, `addr_stack`, logical immediates) must land in both `src/` and `bootstrap/` with `test-seed-portable` green before `src/` uses it.
 4. **GPU lowerer `x28` collision (`ir3.asm:686`, `rdna.asm:692`):** Both currently save/use `x28` as a normal callee-saved GP. Porting them in WP4–WP5 to `abi.s0..s4` + `frame locals(...)` eliminates any risk of clobbering pinned `state` (`r15`) on x86-64.
@@ -312,14 +312,14 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP1 Results (Host Spine + `src/sys.asm` + `lookup_abi/gpu_tag`)
 
 **Baseline (commit `61879e3`, pre-WP1):**
-- `./kyogre` (`--target aapcs64`): **437,376 bytes**
-- 5-run median self-compile wall time (`./kyogre build --target aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4196 s** (`[0.4196, 0.4246, 0.4171, 0.4239, 0.4183]`)
+- `./sapphire` (`--target aapcs64`): **437,376 bytes**
+- 5-run median self-compile wall time (`./sapphire build --target aapcs64 src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4196 s** (`[0.4196, 0.4246, 0.4171, 0.4239, 0.4183]`)
 
 **Post-WP1:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **438,136 bytes** (**+760 B / +0.17%**; 86.2 KiB headroom under the 512 KiB ceiling)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **438,136 bytes** (**+760 B / +0.17%**; 86.2 KiB headroom under the 512 KiB ceiling)
 - 5-run median self-compile wall time: **0.4349 s** (`[0.4349, 0.4468, 0.4359, 0.4332, 0.4285]`, **+0.0153 s / +3.6%**)
-- Host spine (`src/spine.asm`, included by `src/kyogre.asm` and `tests/spine/kyogre.asm`): `pin state @ sysv_x64:r15, aapcs64:x28`, arch gate (`aarch64` + `x86` `bits 64`), ELF `e_machine`, `_start` (argc/argv, `mmap` arena with `r10` for arg3 on x86-64, `and rsp, -16`, `state` init). Verified end-to-end by `make test-spine` (`sysv_x64` **NATIVE** 5,016 B + `aapcs64` **EMULATED** 5,296 B, both matching C17 seed byte-for-byte).
-- Contracts: **45/45** converted routines (`43` in `src/sys.asm` + `lookup_abi_tag`, `lookup_gpu_tag` in `src/kyogre.asm`) pass `kyogre check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64`.
+- Host spine (`src/spine.asm`, included by `src/sapphire.asm` and `tests/spine/sapphire.asm`): `pin state @ sysv_x64:r15, aapcs64:x28`, arch gate (`aarch64` + `x86` `bits 64`), ELF `e_machine`, `_start` (argc/argv, `mmap` arena with `r10` for arg3 on x86-64, `and rsp, -16`, `state` init). Verified end-to-end by `make test-spine` (`sysv_x64` **NATIVE** 5,016 B + `aapcs64` **EMULATED** 5,296 B, both matching C17 seed byte-for-byte).
+- Contracts: **45/45** converted routines (`43` in `src/sys.asm` + `lookup_abi_tag`, `lookup_gpu_tag` in `src/sapphire.asm`) pass `sapphire check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64`.
 - Differential execution: all 43 returning converted routines have `.spec` files in `tests/difftest/specs/` run in both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs original native AArch64 in `tests/difftest/ref/`) modes; the 2 `noreturn` routines (`exit`, `out_overflow_fatal`) are verified end-to-end on both targets in `tests/spine/run.sh`.
 
 ### Per-Routine AArch64 Byte Deltas (45 Routines: +696 B total)
@@ -369,37 +369,37 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | `sys.str_has_char` | (b) | 32 | 36 | +4 |
 | `sys.i128_cmp` | (b) | 48 | 72 | +24 |
 | `sys.parse_i64` | (b) | 80 | 84 | +4 |
-| `kyogre.lookup_abi_tag` | (b) | 68 | 72 | +4 |
-| `kyogre.lookup_gpu_tag` | (b) | 68 | 72 | +4 |
+| `sapphire.lookup_abi_tag` | (b) | 68 | 72 | +4 |
+| `sapphire.lookup_gpu_tag` | (b) | 68 | 72 | +4 |
 | **Total (45 routines)** | | **4,048** | **4,744** | **+696** |
 
 ## WP4 Results (`std/gpu/shader_ir.asm` + `std/gpu/adreno/ir3.asm`)
 
 - **Scope completed:** All 52 routines (`std/gpu/shader_ir.asm`: 24; `std/gpu/adreno/ir3.asm`: 28) converted to `do portable … end`; top-level `if_arch aarch64` gates lifted (constants/structs are unguarded across all arches; `contract` + `region text` guarded by `if_abi none / else` so zero-byte `import` works under `--target aarch64`/`--target x86` as well as `--target aapcs64`/`--target sysv_x64`); `x28`/`x24..x27` removed from `ir3_lower_shader_ir_prov` and `x24` removed from `ir3_lower_ext_op` (both use only `abi.s0..s4` + `frame locals(...)`, reserving `abi.s5`/`r15` for `pin state`).
 - **Native arms:** 1 across all 52 routines — `shir_init` uses a 1-instruction `if_arch aarch64` / `elseif_arch x86` arm (`mov @num_bufs:32, w6` vs `mov @num_bufs:32, dword [rsp + 8]`) to preserve its 7-argument C/AArch64 ABI beyond `abi.arg0..arg5`. All other 51 routines have 0 native arms.
-- **Contracts:** **52/52 PROVEN**, 0 violated, 0 unproven, 0 findings under `kyogre check --target aapcs64 --contracts` and `--target sysv_x64 --contracts` (exact parity with `bootstrap/kyogre` on both ABIs; self-contained ops `MUL_U32`, `FMA`, `SELECT`, Cat4 SFU, `FFRACT`, `LOAD/STORE_SHARED_U32`, `BARRIER`, and `SAMPLE_TEX2D` were delegated to `ir3_lower_ext_op` to keep `ir3_lower_shader_ir_prov` under the C17 seed's 8192-step contract-analysis budget).
+- **Contracts:** **52/52 PROVEN**, 0 violated, 0 unproven, 0 findings under `sapphire check --target aapcs64 --contracts` and `--target sysv_x64 --contracts` (exact parity with `bootstrap/sapphire` on both ABIs; self-contained ops `MUL_U32`, `FMA`, `SELECT`, Cat4 SFU, `FFRACT`, `LOAD/STORE_SHARED_U32`, `BARRIER`, and `SAMPLE_TEX2D` were delegated to `ir3_lower_ext_op` to keep `ir3_lower_shader_ir_prov` under the C17 seed's 8192-step contract-analysis budget).
 - **Cross-host GPU output identity (`tests/difftest/test_wp4_gpu_ir3.sh`):** 12,696-byte canonical dump of `ShaderIrOp` streams, lowered Adreno A7xx `ir3` machine code, `ShaderArtifact` metadata, and `ShaderProvRec`/`ShaderRegRec` provenance across 6 shader workloads + error cases is **byte-identical** across native `sysv_x64`, emulated `aapcs64`, and the original AArch64 routines from git `main`.
-- **AArch64 image delta (`wc -c kyogre`):** `437,376 B` → `439,176 B` (**`+1,800 B`**, `+0.41%`; matches `ir3.text` delta exactly since `shir.text` is not emitted into `./kyogre`; 85,112 B headroom below the 512 KiB ceiling).
+- **AArch64 image delta (`wc -c sapphire`):** `437,376 B` → `439,176 B` (**`+1,800 B`**, `+0.41%`; matches `ir3.text` delta exactly since `shir.text` is not emitted into `./sapphire`; 85,112 B headroom below the 512 KiB ceiling).
 - **Module totals:** `shir.text` `1,180 B` → `1,508 B` (`+328 B` A64; `1,452 B` x64; 6 pure tail-call leaves at `0 B` delta); `ir3.text` `8,500 B` → `10,300 B` (`+1,800 B` A64; `10,645 B` x64; 4 constant-encoder leaves at `0 B` delta).
-- **Self-compile time (5-run median, `./kyogre build --target aapcs64 src/kyogre.asm`):** `0.4195 s` → `0.4239 s` (`+4.4 ms`, `+1.0%`, within run-to-run noise).
-- **Test note:** Updated stale contract counts in `tests/test_gpu.sh` (`48` → `52` for `shader_ir + ir3` and `136` → `140` for `adreno_compute_ppm.asm`, reflecting 4 provenance/reg contracts added prior to WP4) and switched `shir.text`/`ir3.text` emitters in `tests/test_gpu.sh` and `Makefile` (`kyogre_fuzz`) from `--target aarch64` to `--target aapcs64`.
+- **Self-compile time (5-run median, `./sapphire build --target aapcs64 src/sapphire.asm`):** `0.4195 s` → `0.4239 s` (`+4.4 ms`, `+1.0%`, within run-to-run noise).
+- **Test note:** Updated stale contract counts in `tests/test_gpu.sh` (`48` → `52` for `shader_ir + ir3` and `136` → `140` for `adreno_compute_ppm.asm`, reflecting 4 provenance/reg contracts added prior to WP4) and switched `shir.text`/`ir3.text` emitters in `tests/test_gpu.sh` and `Makefile` (`sapphire_fuzz`) from `--target aarch64` to `--target aapcs64`.
 
 ---
 
 ## WP2 Results (`src/ieee.asm` + `src/lexer.asm`)
 
 **Baseline (commit `08743ce`, post-WP1):**
-- `./kyogre` (`--target aapcs64`): **438,136 bytes**
-- 5-run median self-compile wall time (`./kyogre build --target aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4351 s** (`[0.4389, 0.4373, 0.4351, 0.4338, 0.4270]`)
+- `./sapphire` (`--target aapcs64`): **438,136 bytes**
+- 5-run median self-compile wall time (`./sapphire build --target aapcs64 src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4351 s** (`[0.4389, 0.4373, 0.4351, 0.4338, 0.4270]`)
 - Lexer throughput benchmark (10× `lexer.lex_source` on `src/a64_simd.asm`, 246,035 B × 10 = 2.35 MiB, `aapcs64` emulated): **0.0703 s** (`[0.0699, 0.0678, 0.0705, 0.0703, 0.0715]`, **33.4 MiB/s**)
 
 **Post-WP2:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **439,088 bytes** (**+952 B / +0.22%**; 85.2 KiB headroom under the 512 KiB ceiling)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **439,088 bytes** (**+952 B / +0.22%**; 85.2 KiB headroom under the 512 KiB ceiling)
 - 5-run median self-compile wall time: **0.4378 s** (`[0.4356, 0.4359, 0.4378, 0.4386, 0.4412]`, **+0.0027 s / +0.6%**)
 - Lexer throughput benchmark (same 2.35 MiB input):
   - `aapcs64` portable (emulated): **0.0663 s** (`[0.0662, 0.0687, 0.0663, 0.0663, 0.0682]`, **35.4 MiB/s**, **-5.7% faster** than native AArch64 reference by eliminating per-token `bl .push_tok` and per-character `str/ldr [sp]` spills around `sys.is_ident_char`)
   - `sysv_x64` portable (native): **0.0088 s** (`[0.0087, 0.0088, 0.0089, 0.0090, 0.0085]`, **266.6 MiB/s**)
-- Contracts: **18/18** converted routines (`14` in `src/ieee.asm` + `4` in `src/lexer.asm`) pass `kyogre check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64` (`src/kyogre.asm` total: 130/130 PROVEN, 0 findings).
+- Contracts: **18/18** converted routines (`14` in `src/ieee.asm` + `4` in `src/lexer.asm`) pass `sapphire check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64` (`src/sapphire.asm` total: 130/130 PROVEN, 0 findings).
 - Differential execution: all 18 routines have `.spec` files in `tests/difftest/specs/` (138 total vectors) passing both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved original AArch64 in `tests/difftest/ref/ieee_a64.asm` and `tests/difftest/ref/lexer_a64.asm`) modes.
 - Native arms (7 routines, 10 sites total): `bi_bitlen` (`clz`/`bsr`), `bi_shl` (2× variable shift), `bi_mul_add` (64×64→128 `mul`+`umulh` + carry chain), `u64_to_fp_bits` (`clz` + variable left shift), `out_fp_imm8` (variable right shift + 2× `udiv`/`div`), `hex_val` (`if_abi sysv_x64` `mov @res:32, @chr:32` avoiding redundant move on AArch64), `lex_source` (128-bit `u128*10+digit` `umulh`+carry chain, plus 2× `if_abi sysv_x64` `mov @a0, @r0` before `ieee.parse_float_bits`). `bi_sub` and `pack_ratio` needed **zero** native arms (borrow via unsigned `<u`, precision `P ∈ {24, 53}` via constant shifts).
 
@@ -432,11 +432,11 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP7 Results (`src/elf64_obj.asm` + `src/core_gc.asm`)
 
 **Baseline (commit `08743ce`, pre-WP7):**
-- `./kyogre` (`--target aapcs64`): **438,136 bytes**
-- 5-run median self-compile wall time (`./kyogre build --target aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4368 s** (`[0.4385, 0.4437, 0.4368, 0.4349, 0.4340]`)
+- `./sapphire` (`--target aapcs64`): **438,136 bytes**
+- 5-run median self-compile wall time (`./sapphire build --target aapcs64 src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4368 s** (`[0.4385, 0.4437, 0.4368, 0.4349, 0.4340]`)
 
 **Post-WP7:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **439,872 bytes** (**+1,736 B / +0.40%**; 84.4 KiB headroom under the 512 KiB ceiling)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **439,872 bytes** (**+1,736 B / +0.40%**; 84.4 KiB headroom under the 512 KiB ceiling)
 - 5-run median self-compile wall time: **0.4588 s** (`[0.4588, 0.4623, 0.4512, 0.4581, 0.4733]`, **+0.0220 s / +5.0%**)
 - **Native arms:** **0** across all 27 routines (100% pure `do portable`).
 - **Parameter records (`>6`-arg routines):**
@@ -445,9 +445,9 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - `debug_info.record_elf_layout(ElfLayoutArgs*)` — 56 B caller-owned struct (`ELA_SECS..ELA_TOTLEN`); sole caller is `elf64_obj.write_object` (updated in `src/debug_info.asm` with 0 B delta).
 - **Implicit `x27` removal (`core_gc.asm`):** replaced module-global `x27` (`GcCtx*`) with an explicit `ctx` (`abi.arg0`) parameter across all 10 internal helpers; public `core_gc.run_gc()` signature unchanged.
 - **Non-SP pair replacement (`core_gc.asm`, 24 sites):** replaced the 8× `ldp`/`stp` 64-byte struct copies in `remap_mcases`, `remap_asserts`, and `remap_marms` with explicit ascending single 64-bit `mem64` loads/stores (`off = 0..56 step 8`). Compaction strictly shifts elements toward lower indices (`dst < idx`), so `[dst, dst+64)` and `[src, src+64)` are disjoint and offset-0 fault ordering is preserved.
-- **Contracts:** **27/27** converted routines (`11` in `src/elf64_obj.asm` + `16` in `src/core_gc.asm`) pass `kyogre check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64`. Self-host `src/kyogre.asm` reaches **143/143 PROVEN** (+27 WP7 + 3 callee contracts in `src/core.asm` + 1 in `src/debug_info.asm`).
+- **Contracts:** **27/27** converted routines (`11` in `src/elf64_obj.asm` + `16` in `src/core_gc.asm`) pass `sapphire check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64`. Self-host `src/sapphire.asm` reaches **143/143 PROVEN** (+27 WP7 + 3 callee contracts in `src/core.asm` + 1 in `src/debug_info.asm`).
 - **Differential execution:** all 27 routines have `.spec` files in `tests/difftest/specs/` (`elf64_obj_*.spec`, `core_gc_*.spec`) passing in both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs verbatim original AArch64 in `tests/difftest/ref/elf64_obj_a64.asm` and `tests/difftest/ref/core_gc_a64.asm`) modes.
-- **ELF64 object byte-identity:** 25/25 `--emit obj` outputs (and 3 `--defogger` sidecars) across `test_obj.sh`, `test_abi.sh` (incl. `--prune` on `sysv_x64` + `aapcs64`), `kdb/test_provenance.sh`, `kdb/test_shaderprov.sh`, `addr_near_obj.asm`, and `tools/kdb/adapters/qemu/plugin.asm` are 100% byte-identical between pre-WP7 and post-WP7 `./kyogre`.
+- **ELF64 object byte-identity:** 25/25 `--emit obj` outputs (and 3 `--defogger` sidecars) across `test_obj.sh`, `test_abi.sh` (incl. `--prune` on `sysv_x64` + `aapcs64`), `kdb/test_provenance.sh`, `kdb/test_shaderprov.sh`, `addr_near_obj.asm`, and `tools/kdb/adapters/qemu/plugin.asm` are 100% byte-identical between pre-WP7 and post-WP7 `./sapphire`.
 
 ### Per-Routine AArch64 Byte Deltas (27 Routines: +1,736 B incl. data table)
 
@@ -488,39 +488,39 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 
 - **Scope completed:** All 16 routines in `std/gpu/amd/rdna.asm` converted to `do portable … end`; top-level `if_arch aarch64` gate lifted (constants and `struct RdnaOut` are unguarded across all arches; `contract` + `region text` guarded by `if_abi none / else` so zero-byte `import` works under `--target aarch64`/`--target x86` as well as `--target aapcs64`/`--target sysv_x64`); `x28`/`x24..x27` removed from `rdna_lower_shader_ir_prov` (uses only `abi.s0..s4` + `frame locals(...)`, leaving `abi.s5`/`r15`/`x28` free for `pin state`).
 - **Native arms & `csel` rewrites:** **0 native arms** across all 16 routines. All **61 `csel` sites** (2 in `rdna_emit_buf_addr`, 59 in `rdna_lower_shader_ir_prov` selecting RDNA2 vs RDNA3 encodings or max-vreg/cf-depth tracking) were rewritten with explicit structured `if … else … end` control flow (sharing `.emit_wait_vm0` and `.emit_cb_execz` tails in `rdna_lower_shader_ir_prov`), contributing to the `+1,880 B` AArch64 delta (`+28 B` in `rdna_emit_buf_addr`, `+1,668 B` in `rdna_lower_shader_ir_prov` alongside 2-op ALU, shifted-op splits, and `frame locals(...)` spills).
-- **Contracts:** **16/16 PROVEN**, 0 violated, 0 unproven, 0 findings under `kyogre check --target aapcs64 --contracts` and `--target sysv_x64 --contracts` (exact parity with `bootstrap/kyogre` on both ABIs; stays well within the C17 seed's 8192-step contract-analysis budget without adding extra helper contracts, keeping `src/kyogre.asm` at 112/112 PROVEN).
+- **Contracts:** **16/16 PROVEN**, 0 violated, 0 unproven, 0 findings under `sapphire check --target aapcs64 --contracts` and `--target sysv_x64 --contracts` (exact parity with `bootstrap/sapphire` on both ABIs; stays well within the C17 seed's 8192-step contract-analysis budget without adding extra helper contracts, keeping `src/sapphire.asm` at 112/112 PROVEN).
 - **Cross-host GPU output identity (`tests/difftest/test_wp5_gpu_rdna.sh`):** 30,336-byte canonical dump of low-level encoders (`vop1`/`vop2`/`vop3`/`vcmp`/`inline_imm`/`patch_branch`/`reg_push`), RDNA2 (GFX10.3) and RDNA3 (GFX11) lowered machine code, `ShaderArtifact` metadata, and `ShaderProvRec`/`ShaderRegRec` provenance across 7 compute/vertex/fragment workloads + error cases is **byte-identical** across native `sysv_x64`, emulated `aapcs64`, and the preserved pre-WP5 native AArch64 reference (`tests/difftest/ref/std/gpu/amd/rdna.asm`).
-- **AArch64 image delta (`wc -c kyogre`):** `439,936 B` → `441,816 B` (**`+1,880 B`**, `+0.43%`; matches `rdna.text` delta to the exact byte; 82,472 B headroom below the 512 KiB ceiling).
+- **AArch64 image delta (`wc -c sapphire`):** `439,936 B` → `441,816 B` (**`+1,880 B`**, `+0.43%`; matches `rdna.text` delta to the exact byte; 82,472 B headroom below the 512 KiB ceiling).
 - **Module totals:** `rdna.text` `8,028 B` → `9,908 B` (`+1,880 B` A64; `9,570 B` x64; `rdna_emit_mov_imm`, `rdna_lower_shader_ir`, and `rdna3_lower_shader_ir` at `0 B` delta).
-- **Self-compile time (5-run median, `./kyogre build --target aapcs64 src/kyogre.asm`):** `0.4343 s` → `0.4529 s` (`+18.6 ms`, `+4.3%`, emulated under `qemu-aarch64`).
+- **Self-compile time (5-run median, `./sapphire build --target aapcs64 src/sapphire.asm`):** `0.4343 s` → `0.4529 s` (`+18.6 ms`, `+4.3%`, emulated under `qemu-aarch64`).
 
 ## WP6 Results (`std/gpu/spirv.asm`)
 
 - **Scope completed:** All 17 routines in `std/gpu/spirv.asm` converted to `do portable … end`; top-level `if_arch aarch64` gate lifted (constants/structs are unguarded across all arches; `contract` + `region text` guarded by `if_abi none / else` so zero-byte `import` works under `--target aarch64`/`--target x86` as well as `--target aapcs64`/`--target sysv_x64`); all 4 `s>5` routines (`spv_emit_cmp`, `spv_pass0`, `spv_emit_preamble`, `spirv_lower_shader_ir_prov`) reduced to `abi.s0..s4` + explicit `frame locals(...)` spills (reserving `abi.s5`/`r15` and `x28` for `pin state`), and all dynamic `stp [sp, -N]!` / `add sp, sp, N` pushes eliminated in favor of static frame slots.
 - **Native arms:** **0** across all 17 routines. The 2 variable-shift sites in `spv_pass0` (`1 << idx` for `0..2` and `0..3`) were rewritten with portable bounded shifts, and the 4 bitmask loops in `spv_emit_preamble` were rewritten as right-shifting mask loops (`mask >>= 1`, test `mask & 1`).
-- **Contracts:** **17/17 PROVEN**, 0 violated, 0 unproven, 0 findings under `kyogre check --target aapcs64 --contracts` and `--target sysv_x64 --contracts` (exact parity with `bootstrap/kyogre` on both ABIs; stays within the C17 seed's 8192-step contract-analysis budget without adding extra helper contracts, preserving `112/112` selfhost contracts).
+- **Contracts:** **17/17 PROVEN**, 0 violated, 0 unproven, 0 findings under `sapphire check --target aapcs64 --contracts` and `--target sysv_x64 --contracts` (exact parity with `bootstrap/sapphire` on both ABIs; stays within the C17 seed's 8192-step contract-analysis budget without adding extra helper contracts, preserving `112/112` selfhost contracts).
 - **Cross-host GPU output identity (`tests/difftest/test_wp6_gpu_spirv.sh`):** 38,120-byte canonical dump of lowered SPIR-V 1.0 words, `ShaderArtifact` metadata, and `ShaderProvRec`/`ShaderRegRec` provenance across 6 shader workloads (Compute XOR RGBA, Phase 3 f32/SFU/nested structured CF, Track 3 LDS/barrier/atomic, Track 5 Vertex + Fragment with `bary_f`/`sample_tex2d`/`ddx`/`ddy`, Extended f16/select/cmp/fimm/fmak/fnma/trig_turn) + 9 error/boundary rejections is **byte-identical** across native `sysv_x64`, emulated `aapcs64`, and the preserved pre-WP6 native AArch64 reference (`tests/difftest/ref/std/gpu/spirv.asm`). All 6 generated SPIR-V 1.0 modules also pass `spirv-val`.
-- **AArch64 image delta (`wc -c kyogre`):** `439,936 B` → `441,480 B` (**`+1,544 B`**, `+0.35%`; matches `spirv.text` delta exactly; 82,808 B headroom below the 512 KiB ceiling).
+- **AArch64 image delta (`wc -c sapphire`):** `439,936 B` → `441,480 B` (**`+1,544 B`**, `+0.35%`; matches `spirv.text` delta exactly; 82,808 B headroom below the 512 KiB ceiling).
 - **Module totals:** `spirv.text` `17,172 B` → `18,716 B` (`+1,544 B` A64; `19,733 B` x64; 6 routines at `0 B` delta: `spv_load_vreg`, `spv_store_vreg`, `spv_bitcast`, `spv_emit_binop`, `spv_emit_glsl1`, `spv_emit_glsl2`).
-- **Self-compile time (5-run median, `./kyogre build --target aapcs64 src/kyogre.asm`):** `0.4414 s` → `0.4539 s` (`+12.5 ms`, `+2.8%`, within run-to-run noise).
+- **Self-compile time (5-run median, `./sapphire build --target aapcs64 src/sapphire.asm`):** `0.4414 s` → `0.4539 s` (`+12.5 ms`, `+2.8%`, within run-to-run noise).
 - **Test note:** Switched `gspv.text` runtime oracle emitter in `tests/test_gpu.sh` from `--target aarch64` to `--target aapcs64`, preserved pre-WP6 reference at `tests/difftest/ref/std/gpu/spirv.asm`, and added `tests/difftest/test_wp6_gpu_spirv.sh` to `tests/difftest/run.sh`.
 
 ## WP3 Results (`src/expr.asm`)
 
 **Baseline (commit `658afff`, post-WP2):**
-- `./kyogre` (`--target aapcs64`): **440,888 bytes**
+- `./sapphire` (`--target aapcs64`): **440,888 bytes**
 - `module expr` (code + rodata): **3,544 bytes**
 - Reference post-WP2 5-run median self-compile wall time: **0.4378 s** (in-session baseline under concurrent load: `0.6605 s`)
 
 **Post-WP3:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **441,384 bytes** (**+496 B / +0.11%**; 82.9 KiB headroom under the 512 KiB ceiling)
-- 5-run median self-compile wall time (`./kyogre build --target aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4334 s** (`[0.4383, 0.4713, 0.4300, 0.4326, 0.4334]`, **-1.0%** vs WP2 reference, within run-to-run noise)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **441,384 bytes** (**+496 B / +0.11%**; 82.9 KiB headroom under the 512 KiB ceiling)
+- 5-run median self-compile wall time (`./sapphire build --target aapcs64 src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4334 s** (`[0.4383, 0.4713, 0.4300, 0.4326, 0.4334]`, **-1.0%** vs WP2 reference, within run-to-run noise)
 - `module expr` size: **4,036 B** on `aapcs64` (**+492 B**), **4,177 B** on `sysv_x64`.
 - **Interface decisions (0 caller edits across all 130 `expr.eval` call sites in 9 files):**
-  - **`parse_bin` (7 args + 2 `blr` + 6 `adr` fn ptrs → 5 args, 0 `blr`, 0 `adr` fn ptrs):** `parse_bin` is module-private (called only by `parse_mul..parse_or`). Replaced `(sub_fn, op1, op2)` with precedence level `prec ∈ 0..5` in `abi.arg4`, loading `(op1, op2)` from a 12-byte `.ops_tbl` table and recursing directly (`invoke parse_unary` for `prec==0`, else `invoke parse_bin` with `prec-1`). Eliminates both `blr` sites and all 6 function-pointer `adr`s, shrinks `parse_mul..parse_or` from 16 B → 8 B each (`-48 B`), and makes `parse_bin` statically `PROVEN` under both `./kyogre check --contracts` and `./bootstrap/kyogre advise --contracts` (the C17 seed lacks `// advise:contract` callback annotations).
+  - **`parse_bin` (7 args + 2 `blr` + 6 `adr` fn ptrs → 5 args, 0 `blr`, 0 `adr` fn ptrs):** `parse_bin` is module-private (called only by `parse_mul..parse_or`). Replaced `(sub_fn, op1, op2)` with precedence level `prec ∈ 0..5` in `abi.arg4`, loading `(op1, op2)` from a 12-byte `.ops_tbl` table and recursing directly (`invoke parse_unary` for `prec==0`, else `invoke parse_bin` with `prec-1`). Eliminates both `blr` sites and all 6 function-pointer `adr`s, shrinks `parse_mul..parse_or` from 16 B → 8 B each (`-48 B`), and makes `parse_bin` statically `PROVEN` under both `./sapphire check --contracts` and `./bootstrap/sapphire advise --contracts` (the C17 seed lacks `// advise:contract` callback annotations).
   - **`eval` (4-register return):** Mapped `(lo, hi, flags, ok)` to `(abi.ret0, abi.arg1, abi.arg2, abi.arg3)` — `x0..x3` on `aapcs64` and `rax, rsi, rdx, rcx` on `sysv_x64` (all 4 pairwise distinct via `assert_distinct`). Preserves exact AArch64 ABI compatibility with all 130 callers and `core.resolve_sym` (0 caller edits, 0 stack/memory traffic on recursive AST evaluation, saving ~1.5–2 KiB vs an out-struct across 130 call sites).
 - **Native arms (1 routine, 9 sites total, all in `eval`):** 128-bit unary negate (`subs/sbc` vs `neg/adc/neg`), 128-bit add (`adds/adc` vs `add/adc`), 128-bit sub (×2, `subs/sbc` vs `sub/sbb`), 128-bit mul (`mul/umulh/madd` vs `mul/imul/add`), variable 128-bit `<<` (×2, `<64` and `>=64`), variable 128-bit arithmetic `>>` (×2, `<64` and `>=64`). All other 16 routines have **0 native arms**.
-- **Contracts:** **16/16** self-contained routines in `src/expr.asm` are unconditionally contracted and **PROVEN** (`src/kyogre.asm` total: **146/146 PROVEN**, 0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated `130` → `146`). All **17/17** routines (including `eval` against a contracted mock `core.resolve_sym`) pass `kyogre check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64` (`eval` contract will be enabled directly in `src/expr.asm` in WP11 once `core.resolve_sym` is contracted).
+- **Contracts:** **16/16** self-contained routines in `src/expr.asm` are unconditionally contracted and **PROVEN** (`src/sapphire.asm` total: **146/146 PROVEN**, 0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated `130` → `146`). All **17/17** routines (including `eval` against a contracted mock `core.resolve_sym`) pass `sapphire check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64` (`eval` contract will be enabled directly in `src/expr.asm` in WP11 once `core.resolve_sym` is contracted).
 - **Differential execution (`tests/difftest/specs/expr_*.spec`, 8 specs, 221 vectors):** All 221 vectors (100 deterministic generated i128 expression trees verified against a Python 128-bit oracle, 54 operator/precedence/associativity/i128 edge cases, 41 symbol/`$`/relocation-op/error-diagnostic cases, 14 `parse_reloc_op`, 8 direct `eval` AST, 3 `clear_ev_reloc`, and `make_node`/`make_int`/`make_priv_sym`/`make_unary`) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved `tests/difftest/ref/expr_a64.asm`) modes.
 
 ### Per-Routine AArch64 Byte Deltas (17 Routines: +492 B total)
@@ -551,11 +551,11 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP8 Results (`src/debug_info.asm`)
 
 **Baseline (commit `aa3f9d3`, pre-WP8):**
-- `./kyogre` (`--target aapcs64`): **444,504 bytes**
-- 5-run median self-compile wall time (`./kyogre build --target aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4734 s** (`[0.4734, 0.4696, 0.4814, 0.4683, 0.4790]`)
+- `./sapphire` (`--target aapcs64`): **444,504 bytes**
+- 5-run median self-compile wall time (`./sapphire build --target aapcs64 src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4734 s** (`[0.4734, 0.4696, 0.4814, 0.4683, 0.4790]`)
 
 **Post-WP8:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **446,088 bytes** (**+1,584 B / +0.36%**; 78.2 KiB headroom under the 512 KiB ceiling; `debug_info` module `+1,556 B` + `src/shader.asm` caller `+28 B`)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **446,088 bytes** (**+1,584 B / +0.36%**; 78.2 KiB headroom under the 512 KiB ceiling; `debug_info` module `+1,556 B` + `src/shader.asm` caller `+28 B`)
 - 5-run median self-compile wall time: **0.5138 s** (`[0.5101, 0.5157, 0.5308, 0.5111, 0.5138]`, **+0.0404 s / +8.5%**, emulated under `qemu-aarch64` — `src/debug_info.asm` is parsed on every self-compile even when `--defogger` is omitted)
 - **Interface changes (2):**
   - `debug_info.record_shader_emit(ShaderEmitArgs*)` — 64 B caller-owned parameter record (`SEA_DATA_ITEM..SEA_EMIT_EXP`) replacing the 8-argument (`x0..x7`) signature; sole caller `src/shader.asm:3905` (`emit_as`) updated (`+28 B`).
@@ -572,9 +572,9 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - `emit_range_row`: 1 unsigned division (`DB_LEN / 56` via `udiv` / `xor edx, edx; div`).
   - `fmt_priv_label`: 1 unsigned divmod (`val / 10, val % 10` via `udiv`+`msub` / `xor edx, edx; div`).
   - Plus 7 zero-cost `if_abi sysv_x64` `mov @a0/@res, @r0/@path_in` guards (in `map_path`, `emit_range_row`, `build_gpu_tables`, `write_defogger_file`) eliminating `[redundant-move]` on AArch64.
-- **Contracts:** **33/33** routines in `src/debug_info.asm` pass `kyogre check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64`. Self-host `src/kyogre.asm` reaches **193/193 PROVEN** (0 findings, byte-identical C17 seed vs self-hosted `advise`).
+- **Contracts:** **33/33** routines in `src/debug_info.asm` pass `sapphire check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64`. Self-host `src/sapphire.asm` reaches **193/193 PROVEN** (0 findings, byte-identical C17 seed vs self-hosted `advise`).
 - **Differential execution:** all **33/33** routines have `.spec` files (`tests/difftest/specs/debug_info_*.spec`, 86 total vectors) passing both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP8 native AArch64 in `tests/difftest/ref/debug_info_a64.asm`) modes, plus `tests/difftest/test_wp8_sha256.sh` verifying `sha256_compute` against `sha256sum` on 29 vectors (5 NIST FIPS 180-4 vectors incl. `1,000,000 * 'a'` + 24 random inputs `1 B..64 KiB`) on both `sysv_x64` NATIVE and `aapcs64` EMULATED.
-- **Sidecar byte-identity (pre-WP8 vs post-WP8 `./kyogre`):** **11/11** real-world suites (`src/kyogre.asm` `--map`/`--list`, `provenance/main.asm` `--prune`, `provenance/obj_mod.asm` `elf64-obj`, `--remap-path` space and `=` forms, `tools/kdb/main.asm` [9.54 MiB `.defogger`, 30.26 MiB `.list`], `examples/gpu/aquarium.asm` RDNA2 `--prune` [7.16 MiB `.defogger`, 36 shaders], `amd_hw_3d_cube.asm` RDNA2 & RDNA3, `adreno_hw_3d_cube.asm`, `adreno_hw_tex_pbr.asm`) are **100% byte-identical** across `.bin`, `.defogger`, `.map`, and `.list`.
+- **Sidecar byte-identity (pre-WP8 vs post-WP8 `./sapphire`):** **11/11** real-world suites (`src/sapphire.asm` `--map`/`--list`, `provenance/main.asm` `--prune`, `provenance/obj_mod.asm` `elf64-obj`, `--remap-path` space and `=` forms, `tools/kdb/main.asm` [9.54 MiB `.defogger`, 30.26 MiB `.list`], `examples/gpu/aquarium.asm` RDNA2 `--prune` [7.16 MiB `.defogger`, 36 shaders], `amd_hw_3d_cube.asm` RDNA2 & RDNA3, `adreno_hw_3d_cube.asm`, `adreno_hw_tex_pbr.asm`) are **100% byte-identical** across `.bin`, `.defogger`, `.map`, and `.list`.
 
 ### Per-Routine AArch64 Byte Deltas (33 Routines: +1,532 B code / +1,556 B module)
 
@@ -620,15 +620,15 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP9 Results (`src/core_abi.asm` + `src/core_decl.asm`)
 
 **Baseline (commit `0036799`, pre-WP9):**
-- `./kyogre` (`--target aapcs64`): **447,352 bytes** (`module core_abi`: 10,145 B; `module core_decl`: 11,959 B)
-- Fixed-input 5-run interleaved median self-compile wall time (pre-WP9 `./kyogre` assembling pre-WP9 `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4392 s** (`[0.4251, 0.4392, 0.4406, 0.4234, 0.4515]`)
+- `./sapphire` (`--target aapcs64`): **447,352 bytes** (`module core_abi`: 10,145 B; `module core_decl`: 11,959 B)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP9 `./sapphire` assembling pre-WP9 `src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4392 s** (`[0.4251, 0.4392, 0.4406, 0.4234, 0.4515]`)
 
 **Post-WP9:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **449,984 bytes** (**+2,632 B / +0.59%**; 74.3 KiB headroom under the 512 KiB ceiling)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **449,984 bytes** (**+2,632 B / +0.59%**; 74.3 KiB headroom under the 512 KiB ceiling)
   - `module core_abi` (17 routines): `10,145 B` → `11,129 B` (**+984 B**)
   - `module core_decl` (27 routines): `11,959 B` → `13,451 B` (**+1,492 B**)
   - Caller parameter-record edits (`src/core.asm` ×6, `src/shader.asm` ×1) + alignment: **+156 B**
-- Fixed-input 5-run interleaved median self-compile wall time (post-WP9 `./kyogre` assembling the **same** pre-WP9 `src/kyogre.asm`; output **byte-identical** to pre-WP9 binary): **0.4228 s** (`[0.4226, 0.4263, 0.4228, 0.4221, 0.4275]`, **−16.4 ms / −3.73%**)
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP9 `./sapphire` assembling the **same** pre-WP9 `src/sapphire.asm`; output **byte-identical** to pre-WP9 binary): **0.4228 s** (`[0.4226, 0.4263, 0.4228, 0.4221, 0.4275]`, **−16.4 ms / −3.73%**)
 - **Interface decisions:**
   - **8 `>6`-arg routines → caller-owned parameter records (`frame locals(...)`, pointer in `abi.arg0`):**
     - `core_abi.parse_contract_reg_list` (`CRLA_*`, 64 B; 3 callers all internal to `parse_contract_decl`, 0 external edits)
@@ -649,7 +649,7 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - 7th arg pass to WP10's not-yet-migrated `core_emit.record_match_case`: `emit_region_into_current` (1 site: `mov x6, @t0` vs `mov qword [rsp], @t0` with `outargs 8`).
   - `parse_enum_decl`'s 128-bit increment needed **0 native arms** (`lo += 1; if lo == 0 then hi += 1 end`).
 - **Contracts:**
-  - **29/29** self-contained routines (`12` in `src/core_abi.asm` + `17` in `src/core_decl.asm`) contracted directly in `src/`, bringing `src/kyogre.asm` from **177 → 206/206 PROVEN** (0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated to 206).
+  - **29/29** self-contained routines (`12` in `src/core_abi.asm` + `17` in `src/core_decl.asm`) contracted directly in `src/`, bringing `src/sapphire.asm` from **177 → 206/206 PROVEN** (0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated to 206).
   - **44/44** routines (`17` `core_abi` + `27` `core_decl`) verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--target aapcs64` and `--target sysv_x64` (selfhost `check` + C17 seed) via `tests/difftest/test_wp9_contracts.sh` (integrated into `tests/difftest/run.sh`).
 - **Differential execution (`tests/difftest/specs/wp9_*.spec`, 40 specs covering all 44 routines, 251 vectors):** All 251 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP9 native AArch64 in `tests/difftest/ref/core_abi_a64.asm` and `tests/difftest/ref/core_decl_a64.asm`) modes.
 
@@ -708,20 +708,20 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP18a Results (`src/a64_dis.asm`)
 
 **Baseline (commit `f07e0ee`, pre-WP18a):**
-- `./kyogre` (`--target aapcs64`): **448,936 bytes**
+- `./sapphire` (`--target aapcs64`): **448,936 bytes**
 - `module a64_dis` (code + tables): **15,504 bytes**
-- 5-run median self-compile wall time (`./kyogre build --target aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4403 s** (`[0.4288, 0.4446, 0.4377, 0.4403, 0.4410]`)
+- 5-run median self-compile wall time (`./sapphire build --target aapcs64 src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4403 s** (`[0.4288, 0.4446, 0.4377, 0.4403, 0.4410]`)
 - Disassembler throughput (emulated under `qemu-aarch64`, 5-run median):
-  - `./kyogre` (448,936 B): **0.0804 s** (`[0.0796, 0.0810, 0.0804, 0.0801, 0.0809]`, **5.33 MiB/s**)
+  - `./sapphire` (448,936 B): **0.0804 s** (`[0.0796, 0.0810, 0.0804, 0.0801, 0.0809]`, **5.33 MiB/s**)
   - 2 MiB random 32-bit word stream: **0.3686 s** (`[0.3753, 0.3686, 0.3697, 0.3666, 0.3675]`, **5.43 MiB/s**)
 
 **Post-WP18a:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **451,320 bytes** (**+2,384 B / +0.53%**; 72.97 KiB headroom under the 512 KiB ceiling; matches `module a64_dis` delta `15,504 B → 17,888 B` to the exact byte)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **451,320 bytes** (**+2,384 B / +0.53%**; 72.97 KiB headroom under the 512 KiB ceiling; matches `module a64_dis` delta `15,504 B → 17,888 B` to the exact byte)
 - 5-run median self-compile wall time: **0.4530 s** (`[0.4530, 0.4588, 0.4578, 0.4453, 0.4494]`, **+0.0127 s / +2.9%**, emulated under `qemu-aarch64`)
 - Disassembler throughput (emulated under `qemu-aarch64`, 5-run median):
-  - `./kyogre` (448,936 B): **0.0858 s** (`[0.0851, 0.0863, 0.0858, 0.0850, 0.0862]`, **4.99 MiB/s**, **+6.7%**)
+  - `./sapphire` (448,936 B): **0.0858 s** (`[0.0851, 0.0863, 0.0858, 0.0850, 0.0862]`, **4.99 MiB/s**, **+6.7%**)
   - 2 MiB random 32-bit word stream: **0.4176 s** (`[0.4176, 0.4180, 0.4128, 0.4282, 0.4157]`, **4.79 MiB/s**, **+13.3%**)
-- **Interface & structural decisions (0 caller edits across `src/kyogre.asm`, `src/core_emit.asm`, `src/a64_simd.asm`):**
+- **Interface & structural decisions (0 caller edits across `src/sapphire.asm`, `src/core_emit.asm`, `src/a64_simd.asm`):**
   - Preserved all 9 public routine signatures and all exported data tables (`t_sh_names`, `t_ext_names`, `t_s_lsl_sp`, etc.) unchanged.
   - Split monolithic 2,940-line `disasm_one` into 5 clean internal helpers (`out_unknown`, `disasm_sys_br`, `disasm_dp_imm`, `disasm_dp_reg`, `disasm_ldst`) called in exact original dispatch order by `disasm_one`. This keeps every routine well under the C17 seed's 8192-step contract-analysis budget, isolates the two uncontracted external callees (`a64_enc.decode_bitmask` in `disasm_dp_imm`; `a64_simd.disasm_fp_simd` in `disasm_one`) so `out_unknown`, `disasm_sys_br`, `disasm_dp_reg`, and `disasm_ldst` are unconditionally contracted in `src/a64_dis.asm` immediately, and eliminates dynamic `str/ldr [sp, -16]!` pushes in favor of static `frame locals(...)` spill slots (`abi.s0..s4` only, leaving `abi.s5`/`r15` free for `pin state`).
   - Converted `out_comma`, `out_cond`, and `out_prfop` to `tail_invoke` leaves (`-12 B`, `-12 B`, `-20 B` on AArch64).
@@ -729,10 +729,10 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 - **Native arms (1 `if_arch` site + 6 zero-cost `if_abi sysv_x64` ret-move guards across 14 routines):**
   - `sign_ext`: 1 `if_arch` arm (`lsl`/`asr` on AArch64 vs `shl`/`sar cl` on x86-64; **0 B** AArch64 delta).
   - `disasm_sys_br` (5 sites) and `disasm_ldst` (1 site): `if_abi sysv_x64` `mov @a0, @r0` after `sign_ext` arithmetic to avoid `[redundant-move]` on AArch64.
-- **Contracts:** **11/14** routines in `src/a64_dis.asm` are unconditionally contracted and **PROVEN** (`src/kyogre.asm` total: **220/220 PROVEN**, 0 violated, 0 unproven, 0 findings, exact C17 seed == selfhost parity; `tests/test_selfhost.sh` updated `209` → `220`). All **14/14** routines — including the 3 deferred contracts (`disasm_dp_imm`, `disasm_one`, `disasm_buffer`, awaiting WP18b/WP19 contracting `a64_enc.decode_bitmask` and `a64_simd.disasm_fp_simd`) — pass `kyogre check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `sysv_x64` and `aapcs64` in `tests/difftest/test_wp18a_a64_dis.sh`.
+- **Contracts:** **11/14** routines in `src/a64_dis.asm` are unconditionally contracted and **PROVEN** (`src/sapphire.asm` total: **220/220 PROVEN**, 0 violated, 0 unproven, 0 findings, exact C17 seed == selfhost parity; `tests/test_selfhost.sh` updated `209` → `220`). All **14/14** routines — including the 3 deferred contracts (`disasm_dp_imm`, `disasm_one`, `disasm_buffer`, awaiting WP18b/WP19 contracting `a64_enc.decode_bitmask` and `a64_simd.disasm_fp_simd`) — pass `sapphire check --target <profile> --contracts` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `sysv_x64` and `aapcs64` in `tests/difftest/test_wp18a_a64_dis.sh`.
 - **Differential execution:** 9 `.spec` files (`tests/difftest/specs/a64_dis_*.spec`, **115 vectors**) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP18a native AArch64 in `tests/difftest/ref/a64_dis_a64.asm`) modes, plus `tests/difftest/test_wp18a_a64_dis.sh` verifying byte-identical 165,264 B output across 4,096 random AArch64 words on `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved reference.
 - **Disassembly byte-identity & full ISA audits:**
-  - `kyogre disasm --target aarch64` (old vs new `./kyogre`) is **100% byte-identical** in both default and `--format asm --org 0x400000` modes across `./kyogre` (451,320 B → 4.13 MB / 1.80 MB), pre-WP18a `./kyogre` (448,936 B → 4.11 MB / 1.79 MB), a 4 MiB + 3 B random 32-bit word stream (1,048,576 words + 3 tail bytes → 42.62 MB / 20.57 MB), `spine_a64.bin`, `make_node_a64.bin`, and `indexed_mem_a64.bin`.
+  - `sapphire disasm --target aarch64` (old vs new `./sapphire`) is **100% byte-identical** in both default and `--format asm --org 0x400000` modes across `./sapphire` (451,320 B → 4.13 MB / 1.80 MB), pre-WP18a `./sapphire` (448,936 B → 4.11 MB / 1.79 MB), a 4 MiB + 3 B random 32-bit word stream (1,048,576 words + 3 tail bytes → 42.62 MB / 20.57 MB), `spine_a64.bin`, `make_node_a64.bin`, and `indexed_mem_a64.bin`.
   - `bash tests/test_isa_a64_base.sh --full`: **0 failures** (2,800 valid forms, 200,000 random decode sweep with 0 disasm text mismatches, 39,801 round-trips, 31,545 differential operand perturbations).
   - `bash tests/test_isa_a64_fpsimd.sh --full`: **0 failures** (4,575 FP/SIMD forms, 200,000 sweep, 63,481 differential acceptance cases).
 
@@ -763,12 +763,12 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP15 Results (`src/x86_x87.asm` + `src/x86_dis.asm`)
 
 **Baseline (commit `f07e0ee`, pre-WP15):**
-- `./kyogre` (`--target aapcs64`): **448,936 bytes**
+- `./sapphire` (`--target aapcs64`): **448,936 bytes**
 - Module sizes: `x86_x87` = **8,016 B** (1,536 B code), `x86_dis` = **22,848 B** (18,232 B code)
-- 5-run median self-compile wall time (`./kyogre build --target aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4410 s** (`[0.4422, 0.4394, 0.4414, 0.4359, 0.4410]`)
+- 5-run median self-compile wall time (`./sapphire build --target aapcs64 src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4410 s** (`[0.4422, 0.4394, 0.4414, 0.4359, 0.4410]`)
 
 **Post-WP15:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **456,288 bytes** (**+7,352 B / +1.64%**; 68.0 KiB headroom under the 512 KiB ceiling)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **456,288 bytes** (**+7,352 B / +1.64%**; 68.0 KiB headroom under the 512 KiB ceiling)
 - Module sizes: `x86_x87` = **8,208 B** (**+192 B**), `x86_dis` = **30,008 B** (**+7,160 B**)
 - 5-run median self-compile wall time: **0.4510 s** (`[0.4473, 0.4534, 0.4510, 0.4568, 0.4375]`, **+10.0 ms / +2.3%**, emulated under `qemu-aarch64`)
 - **Interface decisions (0 external caller edits across all files):**
@@ -781,15 +781,15 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - **1 `if_arch` arm total** across both files: `x86_x87.emit_mem_x87` sets `x6 = 0` (`if_arch aarch64`) for unported 7-arg `x86_simd.apply_rm_op` (will be removed in WP17 when `apply_rm_op` moves to a parameter record).
   - `x86_dis.asm` has **0 `if_arch` arms** (the 1 SIB `lsl x11, x11, x10` for `scale ∈ {1,2,4,8}` was rewritten portably without a variable shift; all 21 `lsl`+`asr` pairs became 1-instruction `sext8`/`sext16`/`sext32`). 170 zero-cost `if_abi sysv_x64` `mov @a0/@a1, @r0/@r1` return-register moves avoid `[redundant-move]` on AArch64.
 - **Contracts:**
-  - **17/24** self-contained routines are unconditionally contracted and **PROVEN** directly in `src/` (`src/x86_x87.asm`: `out_st`, `disasm_x87`; `src/x86_dis.asm`: `gp_name`, `dec_u8`, `dec_u16`, `dec_u32`, `dec_u64`, `dec_osize`, `dec_asize`, `out_disp_s`, `decode_modrm_str`, `fmt_pfx`, `dec_imm_n`, `emit_moffs_mem`, `disasm_evex`, `disasm_1byte_lo`, `disasm_1byte_hi`). Self-host `src/kyogre.asm` reaches **226/226 PROVEN** (0 findings, C17 seed == selfhost byte-for-byte; `tests/test_selfhost.sh` updated `209 → 226`).
+  - **17/24** self-contained routines are unconditionally contracted and **PROVEN** directly in `src/` (`src/x86_x87.asm`: `out_st`, `disasm_x87`; `src/x86_dis.asm`: `gp_name`, `dec_u8`, `dec_u16`, `dec_u32`, `dec_u64`, `dec_osize`, `dec_asize`, `out_disp_s`, `decode_modrm_str`, `fmt_pfx`, `dec_imm_n`, `emit_moffs_mem`, `disasm_evex`, `disasm_1byte_lo`, `disasm_1byte_hi`). Self-host `src/sapphire.asm` reaches **226/226 PROVEN** (0 findings, C17 seed == selfhost byte-for-byte; `tests/test_selfhost.sh` updated `209 → 226`).
   - **7/24** deferred contracts (`x86_x87.emit_fixed_x87`, `emit_mem_x87`, `try_encode` calling uncontracted `x86_enc.es_init`/`x86_simd.*`; `x86_dis.disasm_vex`, `disasm_0f`, `disasm_one`, `disasm_buffer` calling uncontracted `x86_simd.disasm_simd_op`) are verified standalone against contracted mocks in `tests/difftest/test_wp15_contracts.sh`: **24/24 WP15 routines PROVEN** (0 violated, 0 unproven, 0 findings; seed == selfhost) on both `aapcs64` and `sysv_x64`.
 - **Differential execution (`tests/difftest/specs/x86_x87_*.spec` + `x86_dis_*.spec`, 15 specs, 107 vectors):** All 107 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved `tests/difftest/ref/x86_x87_a64.asm` and `x86_dis_a64.asm`) modes.
-- **Observable disassembler byte-identity (pre-WP15 vs post-WP15 `./kyogre`):**
+- **Observable disassembler byte-identity (pre-WP15 vs post-WP15 `./sapphire`):**
   - 6 MiB random byte streams (2 MiB each for 16-, 32-, and 64-bit modes, both listing and `--format asm` modes = **107.3 MiB** of disassembled text): **100% byte-identical**.
-  - Real x86 binaries (`boot.bin` 16-bit, `bitscan.bin` 64-bit, `bootstrap/kyogre` `.text` 543.3 KiB = **3.43 MiB** of disassembled text): **100% byte-identical**.
+  - Real x86 binaries (`boot.bin` 16-bit, `bitscan.bin` 64-bit, `bootstrap/sapphire` `.text` 543.3 KiB = **3.43 MiB** of disassembled text): **100% byte-identical**.
   - Full x86 ISA audits: `test_isa_x86_gp.sh --full` (4,077/4,077 valid, 148/148 invalid, 61,039 decode sweep probes, 73,688 diff-accept, 0 failures) and `test_isa_x86_simd.sh --full` (8,264/8,264 positive, 92/92 negative, 20,638 decode sweep probes, 180,104 diff-accept, 0 failures).
 - **Disassembler throughput (5-run median, `aapcs64` emulated under `qemu-aarch64`):**
-  - `bootstrap/kyogre .text` (543.3 KiB real x86-64 code): `0.0876 s` (`6.06 MiB/s`) → `0.0847 s` (`6.27 MiB/s`, **-3.3% faster**).
+  - `bootstrap/sapphire .text` (543.3 KiB real x86-64 code): `0.0876 s` (`6.06 MiB/s`) → `0.0847 s` (`6.27 MiB/s`, **-3.3% faster**).
   - 2 MiB random streams: 16-bit `3.86 → 3.73 MiB/s` (+3.6% time), 32-bit `4.54 → 4.35 MiB/s` (+4.4% time), 64-bit `4.56 → 4.40 MiB/s` (+3.7% time).
 
 ### Per-Routine AArch64 Byte Deltas (15 Original Routines → 24 Modular Routines)
@@ -816,16 +816,16 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP14 Results (`src/shader.asm`)
 
 **Baseline (commit `7eb93e0`, pre-WP14):**
-- `./kyogre` (`--target aapcs64`): **451,568 bytes** (`shdr.*` 15 routines: **13,524 B**)
-- Fixed-input 5-run interleaved median self-compile wall time (pre-WP14 `./kyogre` assembling pre-WP14 `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4500 s** (`[0.4500, 0.4535, 0.4639, 0.4463, 0.4480]`)
+- `./sapphire` (`--target aapcs64`): **451,568 bytes** (`shdr.*` 15 routines: **13,524 B**)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP14 `./sapphire` assembling pre-WP14 `src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4500 s** (`[0.4500, 0.4535, 0.4639, 0.4463, 0.4480]`)
 - Fixed-input 5-run interleaved median `aquarium` compile wall time (`examples/gpu/aquarium.asm --target sysv_x64 --gpu amd_rdna2 --prune`, emulated under `qemu-aarch64`): **1.2247 s** (`[1.2353, 1.2247, 1.1905, 1.2006, 1.2411]`)
 
 **Post-WP14:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **453,048 bytes** (**+1,480 B / +0.33%**; 71.2 KiB headroom under the 512 KiB ceiling)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **453,048 bytes** (**+1,480 B / +0.33%**; 71.2 KiB headroom under the 512 KiB ceiling)
   - `src/shader.asm` (15 routines): `13,524 B` → `14,980 B` (**+1,456 B**)
   - Sole external caller edit (`src/core.asm:3952` `shdr.emit_as` parameter record): **+24 B**
-- Fixed-input 5-run interleaved median self-compile wall time (post-WP14 `./kyogre` assembling the **same** pre-WP14 `src/kyogre.asm`; output **byte-identical** 451,568 B): **0.4512 s** (`[0.4514, 0.4512, 0.4581, 0.4484, 0.4507]`, **+1.2 ms / +0.27%**)
-- Fixed-input 5-run interleaved median `aquarium` compile wall time (post-WP14 `./kyogre` assembling the **same** `examples/gpu/aquarium.asm`; output **byte-identical** 4,509,696 B): **1.2381 s** (`[1.2286, 1.2371, 1.2491, 1.2381, 1.2399]`, **+13.5 ms / +1.10%**)
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP14 `./sapphire` assembling the **same** pre-WP14 `src/sapphire.asm`; output **byte-identical** 451,568 B): **0.4512 s** (`[0.4514, 0.4512, 0.4581, 0.4484, 0.4507]`, **+1.2 ms / +0.27%**)
+- Fixed-input 5-run interleaved median `aquarium` compile wall time (post-WP14 `./sapphire` assembling the **same** `examples/gpu/aquarium.asm`; output **byte-identical** 4,509,696 B): **1.2381 s** (`[1.2286, 1.2371, 1.2491, 1.2381, 1.2399]`, **+13.5 ms / +1.10%**)
 - **Interface decisions (1 external caller edit total):**
   - **`shdr.emit_as(EmitAsArgs*)`** (12 args: 8 regs + 4 stack → 1 pointer in `abi.arg0`, 96 B `EAA_*` record): sole external caller `src/core.asm:3952` updated (`+24 B`). Kept WP8's `debug_info.ShaderEmitArgs` (`SEA_*`) and WP9's `core_decl.AddConstIntArgs` (`ACIA_*`) parameter records as static `frame locals(...)` slots (zero dynamic `sub sp`).
   - **`shdr.sh_eval_const(ShEvalConstArgs*) -> (lo @ abi.ret0, hi @ abi.arg1, ok @ abi.arg2)`** (8 args → 1 pointer in `abi.arg0`, 64 B `SECA_*` record; 3-reg return on pairwise-distinct roles via `assert_distinct`): all 11 callers internal to `parse_decl`. Also fixed a pre-existing bug in `parse_decl`'s `, shared=<expr>` header check that passed `64` instead of `file` to `sh_eval_const`.
@@ -835,11 +835,11 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - **`shdr.parse_decl`** (6 args): signature unchanged (0 caller edits in `src/core.asm`); eliminated all dynamic `stp/ldp [sp, -16]!` pushes in favor of static `frame locals(...)`, expanded `cf_stack` to `u8[32]` matching `SH_CF_MAX_DEPTH = 32`.
 - **Native arms:** **0 `if_arch` native arms** across all 15 routines (both `csel` sites in `lower_target` rewritten with structured `if … else … end`; both non-SP `ldp`/`stp` in `sh_push_alias` replaced with 3 `mem64` loads/stores). 3 zero-cost `if_abi sysv_x64` return-to-arg moves (`sh_ptr`, `parse_decl` `.pd_rhs_int`, `emit_as` `find_decl -> sh_ptr`) avoid `[redundant-move]` on AArch64.
 - **Contracts:**
-  - **12/15** self-contained routines contracted directly in `src/shader.asm`, bringing `src/kyogre.asm` from **238 → 250/250 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical selfhost vs C17 seed `advise`; `tests/test_selfhost.sh` updated to 250).
+  - **12/15** self-contained routines contracted directly in `src/shader.asm`, bringing `src/sapphire.asm` from **238 → 250/250 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical selfhost vs C17 seed `advise`; `tests/test_selfhost.sh` updated to 250).
   - **3/15** deferred in `src/shader.asm` (`sh_eval_const`, `parse_decl`, `emit_as`) due to uncontracted callees in `core` / `core_decl` (`core.eval_layout_int`, `core.is_reserved`, `core.mark_org_blocked`, `core.add_stmt`, `core_decl.add_const_int`).
   - **15/15** routines verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--target aapcs64` and `--target sysv_x64` (selfhost `check` + C17 seed) via `tests/difftest/test_wp14_contracts.sh` (integrated into `tests/difftest/run.sh`).
 - **Differential execution (`tests/difftest/specs/wp14_*.spec`, 15 specs covering all 15 routines, 86 vectors):** All 86 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP14 native AArch64 in `tests/difftest/ref/shader_a64.asm`) modes.
-- **GPU shader output byte-identity (pre-WP14 vs post-WP14 `./kyogre`):** **26/26** repository GPU programs (all 10 Adreno examples, all 10 AMD RDNA2/3 examples, `aquarium` [4.51 MiB binary, 7.16 MiB `.defogger`, 44 exhibits], and all 5 `kdb` GPU fixtures) plus **30/30** cross-ABI × 5-target × 3-stage matrix cases (`{aapcs64, sysv_x64} × {shader_ir, adreno_a7xx, amd_rdna2, amd_rdna3, spirv10} × {compute, vertex, fragment}`) are **100% byte-identical** across `.bin`, `.defogger`, and `.map`; all 6 SPIR-V 1.0 matrix outputs pass `spirv-val`.
+- **GPU shader output byte-identity (pre-WP14 vs post-WP14 `./sapphire`):** **26/26** repository GPU programs (all 10 Adreno examples, all 10 AMD RDNA2/3 examples, `aquarium` [4.51 MiB binary, 7.16 MiB `.defogger`, 44 exhibits], and all 5 `kdb` GPU fixtures) plus **30/30** cross-ABI × 5-target × 3-stage matrix cases (`{aapcs64, sysv_x64} × {shader_ir, adreno_a7xx, amd_rdna2, amd_rdna3, spirv10} × {compute, vertex, fragment}`) are **100% byte-identical** across `.bin`, `.defogger`, and `.map`; all 6 SPIR-V 1.0 matrix outputs pass `spirv-val`.
 
 ### Per-Routine AArch64 Byte Deltas (15 Routines: +1,456 B code)
 
@@ -865,27 +865,27 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP10 Results (`src/core_emit.asm`)
 
 **Baseline (commit `7eb93e0`, pre-WP10):**
-- `./kyogre` (`--target aapcs64`): **451,568 bytes** (`module core_emit`: 11,252 B)
-- Fixed-input 5-run interleaved median self-compile wall time (pre-WP10 `./kyogre` assembling pre-WP10 `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host):
+- `./sapphire` (`--target aapcs64`): **451,568 bytes** (`module core_emit`: 11,252 B)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP10 `./sapphire` assembling pre-WP10 `src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host):
   - Default self-compile: **0.4513 s** (`[0.4502, 0.4501, 0.4663, 0.4532, 0.4513]`)
   - With `--list` (17.8 MiB listing): **16.5510 s** (`[16.5510, 16.4535, 16.4330, 17.0159, 18.8952]`)
 
 **Post-WP10:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **453,160 bytes** (**+1,592 B / +0.35%**; 71.1 KiB headroom under the 512 KiB ceiling)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **453,160 bytes** (**+1,592 B / +0.35%**; 71.1 KiB headroom under the 512 KiB ceiling)
   - `module core_emit` (16 routines): `11,252 B` → `12,820 B` (**+1,568 B**)
   - Caller edits (`src/core_decl.asm`: `-32 B` from removing 7th-arg `if_arch` arm + `outargs 8` in `emit_region_into_current`; `src/ext.asm`: `+56 B` across 2 `record_match_case` call sites): **+24 B**
-- Fixed-input 5-run interleaved median self-compile wall time (post-WP10 `./kyogre` assembling the **same** pre-WP10 `src/kyogre.asm`; outputs **byte-identical**):
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP10 `./sapphire` assembling the **same** pre-WP10 `src/sapphire.asm`; outputs **byte-identical**):
   - Default self-compile: **0.4567 s** (`[0.4567, 0.4549, 0.4616, 0.4581, 0.4561]`, **+5.4 ms / +1.19%**, within run-to-run noise)
   - With `--list` (17.8 MiB listing): **1.1378 s** (`[1.4370, 1.1378, 1.1003, 1.7246, 1.0901]`, **−15.41 s / −93.13% / 14.5× faster**, via caller-owned 24 B `{src_base, line_num, byte_ptr}` forward-scan cache in `write_list_file` + `out_src_line` eliminating O(lines²) rescans)
 - **Interface decisions:**
-  - **`record_match_case` (7 args `x0..x6` → 1 arg `RmcArgs*`):** Parameter record offsets `RMC_MID..RMC_FILE` (56 B) match `kyogre.MatchCase` prefix (`MC_MID..MC_FILE`) verbatim. Removed WP9's temporary `if_arch` 7th-arg arm and `outargs 8` in `core_decl.emit_region_into_current` (now passes `src` directly as `RmcArgs*`, shrinking `emit_region_into_current` by 32 B and removing the last temporary native arm from `src/core_decl.asm`), and updated the 2 native callers in `src/ext.asm` (lines 4854, 4953).
-  - **Non-SP pairs (6 sites):** Replaced all 6 `ldp ..., [x28, kyogre.ST_OUT_BUF]` pairs (`write_map_file`, `write_depfile`, `write_expand_stdout` ×2, `write_list_file` ×2) with explicit `mem64[state + ST_OUT_BUF]` / `mem64[state + ST_OUT_LEN]` loads.
+  - **`record_match_case` (7 args `x0..x6` → 1 arg `RmcArgs*`):** Parameter record offsets `RMC_MID..RMC_FILE` (56 B) match `sapphire.MatchCase` prefix (`MC_MID..MC_FILE`) verbatim. Removed WP9's temporary `if_arch` 7th-arg arm and `outargs 8` in `core_decl.emit_region_into_current` (now passes `src` directly as `RmcArgs*`, shrinking `emit_region_into_current` by 32 B and removing the last temporary native arm from `src/core_decl.asm`), and updated the 2 native callers in `src/ext.asm` (lines 4854, 4953).
+  - **Non-SP pairs (6 sites):** Replaced all 6 `ldp ..., [x28, sapphire.ST_OUT_BUF]` pairs (`write_map_file`, `write_depfile`, `write_expand_stdout` ×2, `write_list_file` ×2) with explicit `mem64[state + ST_OUT_BUF]` / `mem64[state + ST_OUT_LEN]` loads.
 - **Native arms:** **0 ISA `if_arch` arms** across all 16 routines (100% pure `do portable`; uses zero-cost `if_abi sysv_x64` `mov @a0, @r0` guards where a callee's return value feeds the next call's `arg0`, avoiding `[redundant-move]` on AArch64).
 - **Contracts:**
-  - **10/10** self-contained routines contracted directly in `src/core_emit.asm` (`apply_exports`, `next_match_id`, `record_match_case`, `out_cpu_features`, `write_map_file`, `out_dep_escaped`, `write_depfile`, `out_origin`, `out_src_line`, `out_pad_to`), bringing `src/kyogre.asm` from **238 → 248/248 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical selfhost `check` vs C17 seed; `tests/test_selfhost.sh` updated to 248).
+  - **10/10** self-contained routines contracted directly in `src/core_emit.asm` (`apply_exports`, `next_match_id`, `record_match_case`, `out_cpu_features`, `write_map_file`, `out_dep_escaped`, `write_depfile`, `out_origin`, `out_src_line`, `out_pad_to`), bringing `src/sapphire.asm` from **238 → 248/248 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical selfhost `check` vs C17 seed; `tests/test_selfhost.sh` updated to 248).
   - **16/16** routines (including the 6 routines deferred in `src/` due to uncontracted callees in WP11/WP13/WP15/WP16/WP18: `assemble_file`, `layout_and_emit_obj`, `validate_match_cases`, `we_emit_one_stmt`, `write_expand_stdout`, `write_list_file`) verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--target aapcs64` and `--target sysv_x64` (selfhost `check` + C17 seed) via `tests/difftest/test_wp10_contracts.sh` (integrated into `tests/difftest/run.sh`).
 - **Differential execution (`tests/difftest/specs/wp10_*.spec`, 16 specs covering all 16 routines, 47 vectors):** All 47 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP10 native AArch64 in `tests/difftest/ref/core_emit_a64.asm`, with a `ref_wrap` unpack adapter for `record_match_case`) modes.
-- **Output byte-identity (pre-WP10 vs post-WP10 `./kyogre`):** **13/13** real-world targets (`src/kyogre.asm` pre-WP10 & post-WP10 [17.9 MB `.list`, 1.6 MB `expand`], `tools/kdb/main.asm` [30.3 MB `.list`, 9.5 MB `.defogger`], `examples/gpu/aquarium.asm` RDNA2 `--prune` [4.5 MB bin, 10.5 MB `.list`, 7.2 MB `.defogger`], `tests/kdb/fixtures/provenance/main.asm` `--prune`, `obj_mod.asm` `elf64-obj` with/without `--prune`, `addr_near_obj.asm` x64 & a64, `tools/kdb/adapters/qemu/plugin.asm`, `amd_hw_3d_cube.asm`, `adreno_hw_3d_cube.asm`, `adreno_hw_tex_pbr.asm`) are **100% byte-identical** across raw/ELF64-obj binaries, `--list`, `--map`, `expand`, `--defogger`, and `--deps`.
+- **Output byte-identity (pre-WP10 vs post-WP10 `./sapphire`):** **13/13** real-world targets (`src/sapphire.asm` pre-WP10 & post-WP10 [17.9 MB `.list`, 1.6 MB `expand`], `tools/kdb/main.asm` [30.3 MB `.list`, 9.5 MB `.defogger`], `examples/gpu/aquarium.asm` RDNA2 `--prune` [4.5 MB bin, 10.5 MB `.list`, 7.2 MB `.defogger`], `tests/kdb/fixtures/provenance/main.asm` `--prune`, `obj_mod.asm` `elf64-obj` with/without `--prune`, `addr_near_obj.asm` x64 & a64, `tools/kdb/adapters/qemu/plugin.asm`, `amd_hw_3d_cube.asm`, `adreno_hw_3d_cube.asm`, `adreno_hw_tex_pbr.asm`) are **100% byte-identical** across raw/ELF64-obj binaries, `--list`, `--map`, `expand`, `--defogger`, and `--deps`.
 
 ### Per-Routine AArch64 Byte Deltas (16 Routines: +1,568 B total)
 
@@ -912,13 +912,13 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP18b Results (`src/a64_enc.asm`)
 
 **Baseline (commit `03f65ce`, post-WP18a / pre-WP18b):**
-- `./kyogre` (`--target aapcs64`): **453,952 bytes**
+- `./sapphire` (`--target aapcs64`): **453,952 bytes**
 - `module a64_enc` (code + tables): **34,119 bytes**
-- Fixed-input 5-run interleaved median self-compile wall time (pre-WP18b `./kyogre` assembling pre-WP18b `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4601 s** (`[0.4520, 0.4583, 0.4661, 0.4604, 0.4601]`)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP18b `./sapphire` assembling pre-WP18b `src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4601 s** (`[0.4520, 0.4583, 0.4661, 0.4604, 0.4601]`)
 
 **Post-WP18b:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **461,376 bytes** (**+7,424 B / +1.64%**; 62.9 KiB headroom under the 512 KiB ceiling; matches `module a64_enc` delta `34,119 B → 41,543 B` to the exact byte, 0 B external caller delta)
-- Fixed-input 5-run interleaved median self-compile wall time (post-WP18b `./kyogre` assembling the **same** pre-WP18b `src/kyogre.asm`; output **100% byte-identical** at `453,952 B`): **0.4732 s** (`[0.4724, 0.4722, 0.4769, 0.4751, 0.4732]`, **+0.0131 s / +2.86%**, emulated under `qemu-aarch64`)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **461,376 bytes** (**+7,424 B / +1.64%**; 62.9 KiB headroom under the 512 KiB ceiling; matches `module a64_enc` delta `34,119 B → 41,543 B` to the exact byte, 0 B external caller delta)
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP18b `./sapphire` assembling the **same** pre-WP18b `src/sapphire.asm`; output **100% byte-identical** at `453,952 B`): **0.4732 s** (`[0.4724, 0.4722, 0.4769, 0.4751, 0.4732]`, **+0.0131 s / +2.86%**, emulated under `qemu-aarch64`)
 - **Interface & structural decisions (0 external caller edits across `src/frames.asm`, `src/ext.asm`, `src/core_emit.asm`, `src/core_abi.asm`, `src/core.asm`, `src/advise.asm`, `src/advise_rules.asm`, `src/a64_dis.asm`, `src/a64_simd.asm`):**
   - Preserved all 27 public routine signatures and exported data tables (`a64_sys_tbl`, `a64_sysop_tbl`) unchanged.
   - Mapped 4-register return `encode_bitmask(val, reg_bits) -> (ok, N, immr, imms)` to pairwise-distinct `(abi.ret0, abi.arg1, abi.arg2, abi.arg3)` (`x0..x3` / `rax, rsi, rdx, rcx`) and 5-register return `parse_lse_mnem(mnem) -> (kind, opc, A, R, sz)` to pairwise-distinct `(abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4)` (`x0..x4` / `rax, rsi, rdx, rcx, r8`) with `assert_distinct` (0 caller edits, 0 out-struct memory traffic).
@@ -931,11 +931,11 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - `decode_bitmask`: 4 `if_arch` arms (`lsr`/`lsl` vs `shr`/`shl cl` for bitmask decode & replication).
   - All other 32 routines (including all 8 `encode_stmt` category helpers and `encode_stmt` itself) have **0 `if_arch` arms**; 14 zero-cost `if_abi sysv_x64` moves eliminate `[redundant-move]` on AArch64.
 - **Contracts:**
-  - **23/35** self-contained routines in `src/a64_enc.asm` contracted unconditionally in `src/`, plus enabled deferred `a64_dis.disasm_dp_imm` contract in `src/a64_dis.asm` (bringing `src/kyogre.asm` from **249 → 273/273 PROVEN**, 0 violated, 0 unproven, 0 findings, exact C17 seed == selfhost parity; `tests/test_selfhost.sh` updated to 273).
+  - **23/35** self-contained routines in `src/a64_enc.asm` contracted unconditionally in `src/`, plus enabled deferred `a64_dis.disasm_dp_imm` contract in `src/a64_dis.asm` (bringing `src/sapphire.asm` from **249 → 273/273 PROVEN**, 0 violated, 0 unproven, 0 findings, exact C17 seed == selfhost parity; `tests/test_selfhost.sh` updated to 273).
   - **35/35** routines in `src/a64_enc.asm` (23 in `src/` + 12 deferred calling `expr.eval`/`core.*`/`a64_simd.*`) verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `sysv_x64` and `aapcs64` in `tests/difftest/test_wp18b_a64_enc.sh`.
 - **Differential execution:** 19 `.spec` files (`tests/difftest/specs/a64_enc_*.spec`, **135 vectors**) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP18b native AArch64 in `tests/difftest/ref/a64_enc_a64.asm`) modes, plus `tests/difftest/test_wp18b_a64_enc.sh` verifying **189 AArch64 instructions (756 B)** lexed, parsed (`parse_insn`), and encoded (`encode_stmt`) byte-identically across `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved reference.
 - **Byte-identity sweep & full ISA audits:**
-  - Pre-WP18b vs post-WP18b `./kyogre` sweep: **349/349** AArch64 `.asm` entry points across the repo (incl. `src/kyogre.asm`, `tools/kyogre_fuzz/main.asm`) are **100% byte-identical**, and **25/25** invalid AArch64 inputs produce byte-identical diagnostics.
+  - Pre-WP18b vs post-WP18b `./sapphire` sweep: **349/349** AArch64 `.asm` entry points across the repo (incl. `src/sapphire.asm`, `tools/sapphire_fuzz/main.asm`) are **100% byte-identical**, and **25/25** invalid AArch64 inputs produce byte-identical diagnostics.
   - `bash tests/test_isa_a64_base.sh --full`: **0 failures** (2,800 valid forms, 6,636/6,636 bitmask immediates, 128/128 non-encodable rejections, 133/133 invalid rejections, 200,000 random decode sweep, 39,801 round-trips, 31,545 differential operand perturbations).
   - `bash tests/test_isa_a64_fpsimd.sh --full`: **0 failures** (4,575 FP/SIMD forms, 200,000 sweep, 94/94 invalid rejections, 63,481 differential acceptance cases).
 
@@ -987,14 +987,14 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP19 Results (`src/a64_simd.asm`)
 
 **Baseline (commit `debddfb`, pre-WP19):**
-- `./kyogre` (`--target aapcs64`): **473,640 bytes**
+- `./sapphire` (`--target aapcs64`): **473,640 bytes**
 - `module a64_simd` (code + tables): **42,604 bytes**
-- Fixed-input 5-run interleaved median self-compile wall time (pre-WP19 `./kyogre` assembling `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.5807 s** (`[0.5807, 0.5925, 0.5847, 0.5773, 0.5796]`)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP19 `./sapphire` assembling `src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.5807 s** (`[0.5807, 0.5925, 0.5847, 0.5773, 0.5796]`)
 - Disassembler throughput on 4 MiB random 32-bit word stream (5-run interleaved median, emulated under `qemu-aarch64`): **0.7778 s** (`[0.7778, 0.7741, 0.7743, 0.7794, 0.7780]`, **5.14 MiB/s**)
 
 **Post-WP19:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **501,088 bytes** (**+27,448 B / +5.80%**; 23.2 KiB headroom under the 512 KiB ceiling; matches `module a64_simd` delta `42,604 B → 70,052 B` to the exact byte, 0 B external caller delta)
-- Fixed-input 5-run interleaved median self-compile wall time (post-WP19 `./kyogre` assembling the **same** `src/kyogre.asm`; output **100% byte-identical**): **0.5799 s** (`[0.5855, 0.5779, 0.5799, 0.5789, 0.5838]`, **-0.0008 s / -0.14%**, within run-to-run noise)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **501,088 bytes** (**+27,448 B / +5.80%**; 23.2 KiB headroom under the 512 KiB ceiling; matches `module a64_simd` delta `42,604 B → 70,052 B` to the exact byte, 0 B external caller delta)
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP19 `./sapphire` assembling the **same** `src/sapphire.asm`; output **100% byte-identical**): **0.5799 s** (`[0.5855, 0.5779, 0.5799, 0.5789, 0.5838]`, **-0.0008 s / -0.14%**, within run-to-run noise)
 - Disassembler throughput on 4 MiB random 32-bit word stream (5-run interleaved median, emulated under `qemu-aarch64`): **0.9416 s** (`[0.9418, 0.9402, 0.9433, 0.9392, 0.9416]`, **4.25 MiB/s**, **+21.1%**)
 - **Interface & structural decisions (0 external caller edits across `src/a64_enc.asm` and `src/a64_dis.asm`):**
   - Preserved all 18 original routine signatures and all exported data tables (`t_arr_names`, `m_*`, `t_*`) unchanged.
@@ -1005,12 +1005,12 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 - **Native arms (45 `if_arch` variable-shift sites across 10 helpers; 0 `if_abi` arms):**
   - All 45 `if_arch` arms are variable shifts (`lsl`/`lsr`/`asr` on AArch64 vs `push rcx; mov rcx, @t1; shl/shr/sar @t0, cl; pop rcx` on x86-64): `enc_ldst_fp` (6), `enc_scalar_fp3` (1), `enc_vec_3same` (2), `enc_vec_shift_cmp` (5), `enc_vec_2op` (12), `enc_vec_modimm` (1), `disasm_ldst_fp` (4), `disasm_crypto_scalar` (4), `disasm_vec_misc` (6), `disasm_vec_2reg` (2), `disasm_vec_3op` (2). All other 23 routines have **0 native arms**.
 - **Contracts:**
-  - **27/34** self-contained routines in `src/a64_simd.asm` contracted unconditionally in `src/` (all 10 parser/helper routines, 3 self-contained encoder helpers `enc_vec_3same`/`enc_vec_elem`/`enc_vec_2op`, all 6 `out_*` helpers, all 7 `disasm_*` helpers + `disasm_fp_simd`), PLUS enabled **3 deferred sibling contracts**: `a64_dis.disasm_one`, `a64_dis.disasm_buffer` (in `src/a64_dis.asm`) and `a64_enc.parse_insn` (in `src/a64_enc.asm`). Brings `src/kyogre.asm` from **312 → 342/342 PROVEN** (0 violated, 0 unproven, 0 findings, byte-identical C17 seed == selfhost parity; `tests/test_selfhost.sh` updated to 342).
+  - **27/34** self-contained routines in `src/a64_simd.asm` contracted unconditionally in `src/` (all 10 parser/helper routines, 3 self-contained encoder helpers `enc_vec_3same`/`enc_vec_elem`/`enc_vec_2op`, all 6 `out_*` helpers, all 7 `disasm_*` helpers + `disasm_fp_simd`), PLUS enabled **3 deferred sibling contracts**: `a64_dis.disasm_one`, `a64_dis.disasm_buffer` (in `src/a64_dis.asm`) and `a64_enc.parse_insn` (in `src/a64_enc.asm`). Brings `src/sapphire.asm` from **312 → 342/342 PROVEN** (0 violated, 0 unproven, 0 findings, byte-identical C17 seed == selfhost parity; `tests/test_selfhost.sh` updated to 342).
   - **34/34** routines in `src/a64_simd.asm` (27 in `src/` + 7 deferred calling `expr.eval`/`core.*`: `enc_ldst_fp`, `enc_scalar_fp3`, `enc_scalar_fp2`, `enc_vec_shift_cmp`, `enc_vec_4op`, `enc_vec_modimm`, `try_encode`) verified **PROVEN (0 violated, 0 unproven, 0 findings, seed parity)** on both `sysv_x64` and `aapcs64` in `tests/difftest/test_wp19_a64_simd.sh`.
 - **Differential execution:** 14 `.spec` files (`tests/difftest/specs/a64_simd_*.spec`, **94 vectors**) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP19 native AArch64 in `tests/difftest/ref/a64_simd_a64.asm`) modes, plus `tests/difftest/test_wp19_a64_simd.sh` verifying **211 FP/SIMD instructions (844 B)** lexed, parsed (`a64_enc.parse_insn` → `parse_vreg_suffix`/`parse_vlist`/`parse_vlist_suf`), and encoded (`try_encode` across all 9 helpers) AND **4,096 random 32-bit words (14,430 B)** disassembled via `disasm_fp_simd` byte-identically across `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved reference.
 - **Byte-identity sweep & full ISA audits:**
-  - Pre-WP19 vs post-WP19 `./kyogre` sweep: **252/252** AArch64 `.asm` entry points assemble 100% byte-identical, **469/469** error inputs match diagnostics byte-for-byte, **20/20** invalid FP/SIMD inputs produce byte-identical diagnostics.
-  - Multi-MB disassembly byte-identity (old vs new `./kyogre`): 4 MiB random word stream (`42,626,995 B` default, `20,579,587 B` `--format asm --org 0x400000`) and `./kyogre` (`4,575,195 B`) are 100% byte-identical.
+  - Pre-WP19 vs post-WP19 `./sapphire` sweep: **252/252** AArch64 `.asm` entry points assemble 100% byte-identical, **469/469** error inputs match diagnostics byte-for-byte, **20/20** invalid FP/SIMD inputs produce byte-identical diagnostics.
+  - Multi-MB disassembly byte-identity (old vs new `./sapphire`): 4 MiB random word stream (`42,626,995 B` default, `20,579,587 B` `--format asm --org 0x400000`) and `./sapphire` (`4,575,195 B`) are 100% byte-identical.
   - `bash tests/test_isa_a64_fpsimd.sh --full`: **0 failures** (4,575/4,575 encodings, 4,575/4,575 disasm & round-trips, 200,000 random decode sweep, 94/94 invalid rejections, 63,481 differential acceptance cases).
   - `bash tests/test_isa_a64_base.sh --full`: **0 failures** (2,800/2,800 valid forms, 6,636/6,636 bitmask immediates, 133/133 invalid rejections, 200,000 sweep, 39,801 round-trips, 31,545 differential perturbations).
 
@@ -1059,16 +1059,16 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP11 Results (`src/core.asm`)
 
 **Baseline (commit `debddfb`, pre-WP11):**
-- `./kyogre` (`--target aapcs64`): **473,640 bytes** (`module core`: **21,452 B**)
-- Fixed-input 5-run interleaved median self-compile wall time (pre-WP11 `./kyogre` assembling pre-WP11 `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host):
+- `./sapphire` (`--target aapcs64`): **473,640 bytes** (`module core`: **21,452 B**)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP11 `./sapphire` assembling pre-WP11 `src/sapphire.asm`, emulated under `qemu-aarch64` on x86-64 host):
   - Default self-compile: **0.5472 s** (`[1.0730, 0.8647, 0.5472, 0.5313, 0.5398]`)
   - With `--list`: **2.4162 s** (`[2.2440, 2.2607, 2.5563, 2.5980, 2.4162]`)
 
 **Post-WP11:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **475,544 bytes** (**+1,904 B / +0.40%**; 48.7 KiB headroom under the 512 KiB ceiling)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **475,544 bytes** (**+1,904 B / +0.40%**; 48.7 KiB headroom under the 512 KiB ceiling)
   - `module core` (40 original → 54 modular routines + tables): `21,452 B` → `23,288 B` (**+1,836 B**)
   - Caller parameter-record edits (`src/ext.asm`: 2 `define_user_label` call sites): **+68 B**
-- Fixed-input 5-run interleaved median self-compile wall time (post-WP11 `./kyogre` assembling the **same** pre-WP11 `src/kyogre.asm`; output **100% byte-identical** at `473,640 B`):
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP11 `./sapphire` assembling the **same** pre-WP11 `src/sapphire.asm`; output **100% byte-identical** at `473,640 B`):
   - Default self-compile: **0.5396 s** (`[0.9772, 0.5787, 0.5396, 0.5333, 0.5364]`, **−7.6 ms / −1.39%**)
   - With `--list`: **2.5137 s** (`[2.4324, 2.8388, 2.2884, 2.5137, 3.2043]`, **+97.5 ms / +4.03%**, within run-to-run noise)
 - **Interface & structural decisions (only 2 external caller edits total, both in `src/ext.asm`):**
@@ -1088,12 +1088,12 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - `fmt_mod_disambig`: 1 permanent ISA arm (`udiv`/`msub` vs `xor edx,edx; div` by 10).
   - 3 temporary argument-passing arms for unported WP12/WP13 `>6`-arg callees (`frames.try_expand_mech_insn` in `pft_parse_insn`, `ext.parse_do_block` and `frames.parse_open` in `parse_file_tokens`, using static `outargs 8` / `outargs 32` with zero dynamic stack pushes; to be removed in WP12/WP13).
 - **Contracts:**
-  - **33/54** self-contained routines contracted directly in `src/core.asm` (up from 9 AArch64-only contracts), PLUS enabled **3** newly-unlocked deferred contracts in `src/core_decl.asm` (`add_const_int`, `find_or_create_region`, `emit_region_into_current`, bringing `core_decl` to 20/27 in `src/`), bringing `src/kyogre.asm` from **312 → 339/339 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical selfhost `check` vs C17 seed; `tests/test_selfhost.sh` updated to 339).
+  - **33/54** self-contained routines contracted directly in `src/core.asm` (up from 9 AArch64-only contracts), PLUS enabled **3** newly-unlocked deferred contracts in `src/core_decl.asm` (`add_const_int`, `find_or_create_region`, `emit_region_into_current`, bringing `core_decl` to 20/27 in `src/`), bringing `src/sapphire.asm` from **312 → 339/339 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical selfhost `check` vs C17 seed; `tests/test_selfhost.sh` updated to 339).
   - **21/54** remaining routines in `src/core.asm` deferred in `src/` due to uncontracted callees in WP12 (`frames.lookup_const`, blocking `resolve_sym`, `try_eval_region_param`, `eval_layout_int`, `layout_address_regions`, and transitively `expr.eval`, `shader.*`, `core_emit.validate_match_cases`, `a64_enc.enc_*`) and WP16 (`x86_enc.is_reg`, blocking `is_reserved`, `alloc_unique_mod_name`, `define_user_label`, and transitively `core_decl.add_cli_define`, `parse_enum_decl`, `shader.emit_as`), plus `parse_file_tokens`/`parse_include*` calling WP12/13/16/19/20.
   - **54/54** routines in `src/core.asm` verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--target aapcs64` and `--target sysv_x64` (selfhost `check` + C17 seed) via `tests/difftest/test_wp11_contracts.sh` (integrated into `tests/difftest/run.sh`).
 - **Differential execution (`tests/difftest/specs/wp11_*.spec`, 39 specs covering all 39 returning routines, 89 vectors):** All 89 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP11 native AArch64 in `tests/difftest/ref/core_a64.asm`, with `ref_wrap` adapters for parameter-record routines) modes. (Difftest caught a real `sysv_x64` `rdx` collision between `a2` and `abi.ret1` in `fmt_mod_disambig`, fixed by using `abi.s2` + `assert_distinct`.)
-- **Repo-wide byte-identity & diagnostic sweep (pre-WP11 vs post-WP11 `./kyogre`):**
-  - **6/6** major multi-output targets (`pre-WP11 src/kyogre.asm` [`.bin`, `--list`, `--map`, `expand`, `--deps`], `tools/kdb/main.asm` [`.bin`, `--list`, `--map`, `--defogger`], `examples/gpu/aquarium.asm` RDNA2 `--prune` [4.51 MiB `.bin`, `--list`, `--map`, `--defogger`], `obj_mod.asm` `elf64-obj` + `--defogger`, `addr_near_obj.asm` `elf64-obj` on `sysv_x64` & `aapcs64`): **100% byte-identical**.
+- **Repo-wide byte-identity & diagnostic sweep (pre-WP11 vs post-WP11 `./sapphire`):**
+  - **6/6** major multi-output targets (`pre-WP11 src/sapphire.asm` [`.bin`, `--list`, `--map`, `expand`, `--deps`], `tools/kdb/main.asm` [`.bin`, `--list`, `--map`, `--defogger`], `examples/gpu/aquarium.asm` RDNA2 `--prune` [4.51 MiB `.bin`, `--list`, `--map`, `--defogger`], `obj_mod.asm` `elf64-obj` + `--defogger`, `addr_near_obj.asm` `elf64-obj` on `sysv_x64` & `aapcs64`): **100% byte-identical**.
   - Full repo sweep across `examples/`, `tests/fixtures/`, `tools/` (`--target aapcs64` & `--target sysv_x64`): **481/481** positive assemblies byte-identical, **345/345** negative diagnostics byte-identical, **0 mismatches**.
 
 ### Per-Routine AArch64 Byte Deltas (40 Original → 54 Modular Routines: +1,836 B module total)
@@ -1147,15 +1147,15 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP16 Results (`src/x86_enc.asm`)
 
 **Baseline (commit `debddfb`, pre-WP16):**
-- `./kyogre` (`--target aapcs64`): **473,640 bytes**
+- `./sapphire` (`--target aapcs64`): **473,640 bytes**
 - `module x86_enc` (code + tables): **40,976 bytes**
 
 **Post-WP16:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **483,360 bytes** (**+9,720 B / +2.05%**; 40.9 KiB headroom below the 512 KiB ceiling; matches `module x86_enc` delta `40,976 B → 50,696 B` to the exact byte, 0 B external caller delta)
-- **Fixed-input 5-run interleaved timing (pre-WP16 vs post-WP16 `./kyogre`, emulated under `qemu-aarch64` on x86-64 host, identical inputs & byte-identical outputs):**
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **483,360 bytes** (**+9,720 B / +2.05%**; 40.9 KiB headroom below the 512 KiB ceiling; matches `module x86_enc` delta `40,976 B → 50,696 B` to the exact byte, 0 B external caller delta)
+- **Fixed-input 5-run interleaved timing (pre-WP16 vs post-WP16 `./sapphire`, emulated under `qemu-aarch64` on x86-64 host, identical inputs & byte-identical outputs):**
   - `tools/kdb/main.asm` (`--target sysv_x64`, 794,680 B): `2.5997 s → 2.2964 s` (`-11.7%`, within/better than concurrent-load noise)
   - `examples/gpu/aquarium.asm` (`--target sysv_x64 --gpu amd_rdna2 --prune`, 4,509,696 B): `1.6197 s → 1.6050 s` (`-0.9%`)
-  - `src/kyogre.asm` (`--target aapcs64`, 483,416 B): `0.7631 s → 0.7888 s` (`+3.4%`)
+  - `src/sapphire.asm` (`--target aapcs64`, 483,416 B): `0.7631 s → 0.7888 s` (`+3.4%`)
 - **Interface & structural decisions (0 external caller edits across `src/core.asm`, `src/core_abi.asm`, `src/core_emit.asm`, `src/core_gc.asm`, `src/x86_x87.asm`, `src/x86_simd.asm`, `src/advise_rules.asm`):**
   - Preserved all 20 public routine signatures and all exported constants/tables unchanged.
   - Mapped 3-register return `encode_stmt(stmt*, emit_mode) -> (size, ok, needs_widen)` to pairwise-distinct `(abi.ret0, abi.arg1, abi.arg2)` (`x0..x2` on `aapcs64`, `rax, rsi, rdx` on `sysv_x64`) with `assert_distinct`, matching `src/core_emit.asm`'s existing portable call sites with 0 caller edits.
@@ -1163,12 +1163,12 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - Promoted `encode_stmt`'s trailing mnemonic string/lookup tables (7,168 B, unchanged) to module-level labels (`_k_*`, `_m_*`, `_*_tbl`) addressed via `addr.near`.
 - **Native arms:** **0 `if_arch` arms and 0 `if_abi` arms** across all 29 routines in `src/x86_enc.asm` (100% pure `do portable`). Used `:=` (static-binding-elided copy) instead of `if_abi sysv_x64` moves, rewrote all 69 `csel`/`cset`/`cinc` sites as structured `if … else … end`, and replaced the sole variable shift (`cmpxchg8b`/`16b` size `8 << is_16b`) with a portable `if`.
 - **Contracts:**
-  - **19/29** self-contained routines contracted unconditionally in `src/x86_enc.asm` (`parse_reg`, `is_reg`, `reg_size`, `is_gp_sz`, `check_mem_sz`, `is_gp`, `parse_cc`, `parse_x86_mem`, `parse_insn`, `cand_consider`, `build_cand`, `es_init`, `es_apply_osize`, `es_apply_rm_reg`, `es_apply_reg_fld`, `es_apply_rm_mem`, `imm_fits_sz`, `imm_fits_s8_for_sz`, `enc_zero_op`), bringing `src/kyogre.asm` from **312 → 331/331 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical C17 seed vs selfhost; `tests/test_selfhost.sh` updated to 331).
+  - **19/29** self-contained routines contracted unconditionally in `src/x86_enc.asm` (`parse_reg`, `is_reg`, `reg_size`, `is_gp_sz`, `check_mem_sz`, `is_gp`, `parse_cc`, `parse_x86_mem`, `parse_insn`, `cand_consider`, `build_cand`, `es_init`, `es_apply_osize`, `es_apply_rm_reg`, `es_apply_reg_fld`, `es_apply_rm_mem`, `imm_fits_sz`, `imm_fits_s8_for_sz`, `enc_zero_op`), bringing `src/sapphire.asm` from **312 → 331/331 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical C17 seed vs selfhost; `tests/test_selfhost.sh` updated to 331).
   - **10/29** deferred in `src/x86_enc.asm` (`resolve_mem`, `enc_branches`, `enc_mov`, `enc_alu_grp1`, `enc_test_lea_shift`, `enc_3op_1op_gp`, `enc_ext2_gp`, `enc_io_imul_bt_avx512`, `enc_sys_1op`, `encode_stmt`) due to uncontracted callees (`expr.eval`, `core.symbol_needs_reloc`, `core.emit_obj_reloc`, `x86_simd.try_encode`). All **29/29** routines verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `sysv_x64` and `aapcs64` in `tests/difftest/test_wp16_x86_enc.sh`.
   - Deferred WP15 contracts in `src/x86_x87.asm` (`emit_fixed_x87`, `emit_mem_x87`, `try_encode`) and `src/x86_dis.asm` (`disasm_vex`, `disasm_0f`, `disasm_one`, `disasm_buffer`) all still call uncontracted `x86_simd.*` routines (`finish_cand`, `apply_rm_op`, `disasm_simd_op`) and therefore remain deferred until WP17.
 - **Differential execution:** 10 `.spec` files (`tests/difftest/specs/x86_enc_*.spec`, **104 vectors**) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved `tests/difftest/ref/x86_enc_a64.asm`) modes, plus `tests/difftest/test_wp16_x86_enc.sh` verifying **209 x86-64 instructions (815 B)** and **23 x86-16 instructions (49 B)** lexed, parsed (`parse_insn`), and encoded (`encode_stmt`) byte-identically across `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved reference.
 - **Byte-identity sweep & full ISA audits:**
-  - Pre-WP16 vs post-WP16 `./kyogre` sweep: **58/58** x86 `.asm` entry points across the repo (incl. `tools/kdb/main.asm`, `examples/gpu/aquarium.asm`, `tests/fixtures/boot.asm`, `tests/spine/kyogre.asm`, `examples/`, `tests/fixtures/`, `tests/std/`) are **100% byte-identical**, and **159/159** negative x86 fixtures produce **100% byte-identical** diagnostics.
+  - Pre-WP16 vs post-WP16 `./sapphire` sweep: **58/58** x86 `.asm` entry points across the repo (incl. `tools/kdb/main.asm`, `examples/gpu/aquarium.asm`, `tests/fixtures/boot.asm`, `tests/spine/sapphire.asm`, `examples/`, `tests/fixtures/`, `tests/std/`) are **100% byte-identical**, and **159/159** negative x86 fixtures produce **100% byte-identical** diagnostics.
   - `bash tests/test_isa_x86_gp.sh --full`: **0 failures** (4,077/4,077 valid, 148/148 invalid, 61,039 decode sweep probes, 73,688 differential acceptance perturbations).
   - `bash tests/test_isa_x86_simd.sh --full`: **0 failures** (8,264/8,264 positive, 92/92 negative, 20,638 decode sweep probes, 180,104 differential acceptance cases).
 
@@ -1214,10 +1214,10 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP12 Results (`src/frames.asm`)
 
 **Baseline (commit `3b01322`, pre-WP12):**
-- `./kyogre` (`--target aapcs64`): **512,720 bytes** (`module frames`: **13,064 B**)
+- `./sapphire` (`--target aapcs64`): **512,720 bytes** (`module frames`: **13,064 B**)
 
 **Post-WP12:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **515,096 bytes** (**+2,376 B / +0.46%**)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **515,096 bytes** (**+2,376 B / +0.46%**)
   - `module frames` (24 original → 31 modular routines + tables): `13,064 B` → `15,248 B` (**+2,184 B**)
   - Caller parameter-record edits (`src/core.asm` ×2, `src/ext.asm` ×4): **+192 B**
 - **Timing:** Fixed-input timing benchmark skipped per owner process update (`frames.asm` is not a hot path).
@@ -1232,7 +1232,7 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - `buf_u64`: 1 `if_arch` arm (`udiv`/`msub` vs `xor edx, edx; div` by 10).
   - `parse_open_save`: 1 `if_arch` arm (`1 << reg_num` via `lsl` vs `shl cl`).
   - All other 29 routines have **0 native arms** (`a64_fits_single_mov` and `mech_expand_movi` use constant `<<= 16` / `>>= 16` lane shifts; all 17 `csel`/`cset` sites rewritten with structured `if … else … end`).
-- **Contracts (`src/kyogre.asm`: 388 → 477/477 PROVEN, +89 contracts, 0 violated, 0 unproven, 0 findings, seed == selfhost byte-for-byte):**
+- **Contracts (`src/sapphire.asm`: 388 → 477/477 PROVEN, +89 contracts, 0 violated, 0 unproven, 0 findings, seed == selfhost byte-for-byte):**
   - `src/frames.asm`: **31/31** unconditionally contracted and PROVEN directly in `src/` (and verified on both `--target aapcs64` and `--target sysv_x64` in `tests/difftest/test_wp12_contracts.sh`).
   - Unlocked and enabled **58** previously-deferred contracts across 9 sibling files:
     - `src/core.asm` (+17 → **50/54**; only `parse_include`, `parse_include_ex`, `pft_dir_inc_imp`, `parse_file_tokens` remain deferred to WP13/WP20)
@@ -1246,8 +1246,8 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
     - `src/x86_enc.asm` (+9 → **28/29**; only `encode_stmt` remains deferred to WP17)
   - Updated `tests/test_selfhost.sh` (`388 → 477`) and removed duplicated deferred-contract injections from `test_wp9_contracts.sh`, `test_wp10_contracts.sh`, `test_wp11_contracts.sh`, `test_wp14_contracts.sh`, `test_wp16_x86_enc.sh`, `test_wp18b_a64_enc.sh`, and `test_wp19_a64_simd.sh`.
 - **Differential execution (`tests/difftest/specs/wp12_*.spec`, 15 specs, 144 vectors):** All 144 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP12 `tests/difftest/ref/frames_a64.asm`, with `ref_wrap` adapters in `tests/difftest/fixtures/wp12/call_ref.asm`) modes.
-- **Byte-identity verification (pre-WP12 vs post-WP12 `./kyogre`):**
-  - Pre-WP12 `src/kyogre.asm` (`--target aapcs64`): `.bin` (512,720 B), `expand` (7,332,212 B), and `--map` (170,290 B) **100% byte-identical**.
+- **Byte-identity verification (pre-WP12 vs post-WP12 `./sapphire`):**
+  - Pre-WP12 `src/sapphire.asm` (`--target aapcs64`): `.bin` (512,720 B), `expand` (7,332,212 B), and `--map` (170,290 B) **100% byte-identical**.
   - `tools/kdb/main.asm` (`--target sysv_x64`): `.bin` (794,680 B), `expand` (60,611 B), and `--map` (170,831 B) **100% byte-identical**.
   - All 141 `tests/fixtures/portable/*.asm` × 2 ABIs: 90/90 positive binaries, 90/90 `expand` outputs, and 192/192 negative diagnostics **100% byte-identical**.
 
@@ -1293,14 +1293,14 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP20b Results (`src/advise_contracts.asm`)
 
 **Baseline (commit `3b01322`, pre-WP20b):**
-- `./kyogre` (`--target aapcs64`): **512,720 bytes** (`module advise_contracts`: **18,519 B**)
+- `./sapphire` (`--target aapcs64`): **512,720 bytes** (`module advise_contracts`: **18,519 B**)
 
 **Post-WP20b:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **515,784 bytes** (**+3,064 B / +0.60%**; matches `module advise_contracts` delta `18,519 B → 21,583 B` to the exact byte, 0 B external caller delta).
-- **Fixed-input 3-run interleaved timing (pre-WP20b vs post-WP20b `./kyogre`, emulated under `qemu-aarch64` on x86-64 host, byte-identical outputs):**
-  - `check --target aapcs64 --contracts` on pre-WP20b `src/kyogre.asm` (388 contracts): `4.9162 s → 3.2957 s` (**−33.0% faster**)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **515,784 bytes** (**+3,064 B / +0.60%**; matches `module advise_contracts` delta `18,519 B → 21,583 B` to the exact byte, 0 B external caller delta).
+- **Fixed-input 3-run interleaved timing (pre-WP20b vs post-WP20b `./sapphire`, emulated under `qemu-aarch64` on x86-64 host, byte-identical outputs):**
+  - `check --target aapcs64 --contracts` on pre-WP20b `src/sapphire.asm` (388 contracts): `4.9162 s → 3.2957 s` (**−33.0% faster**)
   - `check --target sysv_x64 --contracts` on `tools/kdb/main.asm` (1,367 contracts): `19.1440 s → 12.1283 s` (**−36.6% faster**)
-  - `build --target aapcs64` on pre-WP20b `src/kyogre.asm` (5-run median): `0.6746 s → 0.6616 s` (**−1.9%**)
+  - `build --target aapcs64` on pre-WP20b `src/sapphire.asm` (5-run median): `0.6746 s → 0.6616 s` (**−1.9%**)
   - *Speedup source:* 4× unrolling (32 B/iter, since `CS_SIZE = 864 = 27 × 32`) of the per-contract `states[]` zeroing loop and `cstate_copy`.
 - **Interface & structural decisions (0 external caller edits across `src/core_decl.asm` and `src/advise.asm`):**
   - Preserved both external entry points (`maybe_record_cb_field`, `check_contracts`) and the externally referenced string label `xm_ptest` (`src/advise.asm:2535`) unchanged.
@@ -1313,11 +1313,11 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - 1 temporary `if_arch` adapter arm in `cc_push_finding` for legacy `advise.push_finding`.
   - All other 31 routines have **0 native arms**.
 - **Contracts:**
-  - **26/39** self-contained routines contracted unconditionally in `src/advise_contracts.asm`, bringing `src/kyogre.asm` from **388 → 414/414 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical C17 seed vs selfhost; `tests/test_selfhost.sh` updated to 414).
+  - **26/39** self-contained routines contracted unconditionally in `src/advise_contracts.asm`, bringing `src/sapphire.asm` from **388 → 414/414 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical C17 seed vs selfhost; `tests/test_selfhost.sh` updated to 414).
   - **13/39** deferred in `src/advise_contracts.asm` (calling uncontracted `advise.*`, ported concurrently in WP20a): **39/39** verified **PROVEN (0 violated, 0 unproven, 0 findings, seed==selfhost byte-identical)** on both `aapcs64` and `sysv_x64` in `tests/difftest/test_wp20b_advise_contracts.sh` (using `gen_env.py`).
 - **Differential execution (`tests/difftest/specs/wp20b_*.spec`, 12 specs, 47 vectors):** All 47 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP20b native AArch64 in `tests/difftest/ref/advise_contracts_a64.asm`) modes.
-- **Byte-identity verification (old vs new `./kyogre`, `check --contracts`):**
-  - `src/kyogre.asm` (pre-WP20b 388/388 and post-WP20b 414/414, plus seed == selfhost), `tools/kdb/main.asm` (1,367/1,367), all 37 KDB entry points (`tests/kdb/test_advise_gate.sh`), `std/simd/` (x86-64 + AArch64), `std/gpu/` (4 modules × 2 ABIs), `tests/std/`, `tests/fixtures/` (45/45 checked, 0 mismatches), `tests/test_advise_callbacks.sh` (29/29), and `tests/test_seed_advise_callbacks.sh` (15/15).
+- **Byte-identity verification (old vs new `./sapphire`, `check --contracts`):**
+  - `src/sapphire.asm` (pre-WP20b 388/388 and post-WP20b 414/414, plus seed == selfhost), `tools/kdb/main.asm` (1,367/1,367), all 37 KDB entry points (`tests/kdb/test_advise_gate.sh`), `std/simd/` (x86-64 + AArch64), `std/gpu/` (4 modules × 2 ABIs), `tests/std/`, `tests/fixtures/` (45/45 checked, 0 mismatches), `tests/test_advise_callbacks.sh` (29/29), and `tests/test_seed_advise_callbacks.sh` (15/15).
 
 ### Per-Routine AArch64 Byte Deltas (26 Original → 39 Routines: +3,064 B module total)
 
@@ -1369,11 +1369,11 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP20a Results (`src/advise.asm` + `src/advise_rules.asm` + `src/advise_intent.asm`)
 
 **Baseline (commit `3b01322`, pre-WP20a):**
-- `./kyogre` (`--target aapcs64`): **512,720 bytes**
+- `./sapphire` (`--target aapcs64`): **512,720 bytes**
 - Module sizes: `advise` = **12,606 B**, `advise_rules` = **12,299 B**, `advise_intent` = **10,038 B** (**34,943 B** combined)
 
 **Post-WP20a (stage-1 from C17 seed; stage-2 self-host blocked on `src/core.asm:4` `SYM_MAX = 32768`, see below):**
-- `kyogre.s1` (`--target aapcs64`): **518,344 bytes** (**+5,624 B / +1.10%**; matches combined module delta `34,943 B → 40,567 B` to the exact byte, 0 B external caller delta)
+- `sapphire.s1` (`--target aapcs64`): **518,344 bytes** (**+5,624 B / +1.10%**; matches combined module delta `34,943 B → 40,567 B` to the exact byte, 0 B external caller delta)
   - `module advise` (41 routines): `12,606 B → 14,906 B` (**+2,300 B**)
   - `module advise_rules` (12 routines): `12,299 B → 14,259 B` (**+1,960 B**)
   - `module advise_intent` (10 routines): `10,038 B → 11,402 B` (**+1,364 B**)
@@ -1387,24 +1387,24 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - `advise.push_finding`: 1 temporary `if_arch` arm (compatibility shim for WP20b's 5 callers; removable once WP20b switches to `push_finding_rec`).
   - All other 61 routines (including all 12 in `src/advise_rules.asm` and all 10 in `src/advise_intent.asm`) have **0 `if_arch` arms and 0 `if_abi` arms** (100% pure `do portable`; bit-mask lookups use `d_bit32_tbl`, lane shifts use constant `<<= 16`, `sdiv` by 4/8 uses `>>>= 2/3`).
 - **Contracts:**
-  - **51/63** self-contained routines contracted directly in `src/` (`38` in `advise.asm`, `8` in `advise_rules.asm`, `5` in `advise_intent.asm`), bringing `src/kyogre.asm` from **388 → 439/439 PROVEN** (0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated to 439).
+  - **51/63** self-contained routines contracted directly in `src/` (`38` in `advise.asm`, `8` in `advise_rules.asm`, `5` in `advise_intent.asm`), bringing `src/sapphire.asm` from **388 → 439/439 PROVEN** (0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated to 439).
   - **12/63** deferred in `src/` (`eval_pure_i64`, `eval_pure_u32`, `run_advise`; `check_zero_branch`, `check_x86_proven_rules`, `check_address_arithmetic`, `check_constant_materialization`; `check_paired_memory`, `a64_extract_base_bump`, `check_indexed_memory`, `check_leaf_frame`, `check_vectorization`) due to uncontracted `expr.eval` / `advise_contracts.check_contracts`.
   - **63/63** WP20a routines (**119/119** total with stubs/sys) verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--target aapcs64` and `--target sysv_x64` in `tests/difftest/test_wp20a_advise.sh` (registered in `tests/difftest/run.sh`).
 - **Differential execution (`tests/difftest/specs/wp20a_*.spec`, 10 specs, 86 vectors):** all 86 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP20a AArch64 in `tests/difftest/ref/advise*_a64.asm`) modes.
-- **Byte-identity verification (pre-WP20a `kyogre_base` vs post-WP20a `kyogre_s1`):**
-  - 127/127 sampled advise invocations (pre-WP20a `src/kyogre.asm` `check --contracts` / `--intent` / `--intent --explain` / `--hide`, `tools/kdb/main.asm` `check --contracts` / `--intent` / `--intent --explain`, `std/`, `examples/`, and all portable fixtures) are **100% byte-identical**.
+- **Byte-identity verification (pre-WP20a `sapphire_base` vs post-WP20a `sapphire_s1`):**
+  - 127/127 sampled advise invocations (pre-WP20a `src/sapphire.asm` `check --contracts` / `--intent` / `--intent --explain` / `--hide`, `tools/kdb/main.asm` `check --contracts` / `--intent` / `--intent --explain`, `std/`, `examples/`, and all portable fixtures) are **100% byte-identical**.
   - `tests/test_advise_callbacks.sh`: 29/29 PASS; `tests/kdb/test_advise_gate.sh`: 37/37 KDB entry points PASS.
-- **Blocker requiring owner change outside WP20a scope:** `src/core.asm:4` has `SYM_MAX = 32768`. Pre-WP20a `src/kyogre.asm` already had 19,180 private labels (~31.7k total symbols), so converting `src/advise*.asm` to `do portable` exceeds `SYM_MAX = 32768` at stage 2 (`./kyogre.s1 build --target aapcs64 src/kyogre.asm` exits with `fatal: symbol table capacity exceeded`). Raising `SYM_MAX = 65536` (and `SYM_HT_CAP = 131072`, `SYM_HT_MASK = 131071`) in `src/core.asm:4-8` unblocks stage-2 self-hosting for WP20a, WP12, WP17, and WP20b.
+- **Blocker requiring owner change outside WP20a scope:** `src/core.asm:4` has `SYM_MAX = 32768`. Pre-WP20a `src/sapphire.asm` already had 19,180 private labels (~31.7k total symbols), so converting `src/advise*.asm` to `do portable` exceeds `SYM_MAX = 32768` at stage 2 (`./sapphire.s1 build --target aapcs64 src/sapphire.asm` exits with `fatal: symbol table capacity exceeded`). Raising `SYM_MAX = 65536` (and `SYM_HT_CAP = 131072`, `SYM_HT_MASK = 131071`) in `src/core.asm:4-8` unblocks stage-2 self-hosting for WP20a, WP12, WP17, and WP20b.
 
 ## WP17 Results (`src/x86_simd.asm`)
 
 **Baseline (commit `3b01322`, pre-WP17):**
-- `./kyogre` (`--target aapcs64`): **512,720 bytes**
+- `./sapphire` (`--target aapcs64`): **512,720 bytes**
 - `module x86_simd` (code + tables): **29,056 bytes** (22,264 B code + 6,788 B tables)
 - `module x86_x87`: **8,208 bytes**
 
-**Post-WP17 (stage-1 image built by `./bootstrap/kyogre` — see blocker note below on `src/core.asm:4` `SYM_MAX`):**
-- `./kyogre` (`--target aapcs64`, stage-1): **521,304 bytes** (**+8,584 B / +1.67%**; `module x86_simd` `29,056 B → 37,600 B` = `+8,544 B`; `module x86_x87` `8,208 B → 8,248 B` = `+40 B`)
+**Post-WP17 (stage-1 image built by `./bootstrap/sapphire` — see blocker note below on `src/core.asm:4` `SYM_MAX`):**
+- `./sapphire` (`--target aapcs64`, stage-1): **521,304 bytes** (**+8,584 B / +1.67%**; `module x86_simd` `29,056 B → 37,600 B` = `+8,544 B`; `module x86_x87` `8,208 B → 8,248 B` = `+40 B`)
 - **Fixed-input timing benchmark:** skipped per process change (owner directive; `src/x86_simd.asm` is not on the AArch64 self-compile hot path).
 - **Interface & structural decisions (1 external caller edit in `src/x86_x87.asm`):**
   - **`x86_simd.apply_rm_op(args: ApplyRmArgs*)`** (`ARO_INSN..ARO_MSZ`, 56 B caller-owned parameter record replacing 7-arg `x0..x6`): embedded `ApplyRmArgs` at offset 0 of `XSimdEncCtx` (128 B) so all 33 internal call sites in `src/x86_simd.asm` only write 3 fields (`ARO_OP`, `ARO_RCLS`, `ARO_MSZ`) and pass `ctx*` directly in `abi.arg0`. Updated sole external caller `src/x86_x87.asm:emit_mem_x87` (`+40 B`), removing the temporary `if_arch aarch64 mov x6, 0` arm (both `src/x86_x87.asm` and `src/x86_simd.asm` now have **0 `if_arch` arms**).
@@ -1413,14 +1413,14 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 - **Contracts:**
   - **15/28** self-contained routines in `src/x86_simd.asm` contracted unconditionally in `src/` (`set_vex`, `set_mand_pp`, `set_legacy_op`, `finish_cand`, `check_imm8`, `tbl_expect_msz`, `out_vreg`, `out_mm`, `disasm_simd_1op`, `disasm_simd_vex_m2`, `disasm_simd_vex_m3`, `disasm_simd_shifts_cvt`, `disasm_simd_msk_pextr`, `disasm_simd_tbl`, `disasm_simd_op`).
   - **Enabled 5 deferred WP15 sibling contracts:** `x86_x87.emit_fixed_x87` (1/3 in `src/x86_x87.asm`) and `x86_dis.{disasm_vex, disasm_0f, disasm_one, disasm_buffer}` (4/4 — **19/19** `src/x86_dis.asm` now contracted and PROVEN in `src/`!).
-  - Brings `src/kyogre.asm` from **388 → 408/408 PROVEN** (0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated to 408).
+  - Brings `src/sapphire.asm` from **388 → 408/408 PROVEN** (0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated to 408).
   - **Remaining deferred contracts:** 13 encoder routines in `src/x86_simd.asm` (`apply_rm_op`, `enc_*`, `try_encode`), 2 in `src/x86_x87.asm` (`emit_mem_x87`, `try_encode`), and `x86_enc.encode_stmt` remain blocked solely on `expr.eval` -> `x86_enc.resolve_mem` (WP12). All **28/28** `src/x86_simd.asm` routines and **24/24** WP15 routines are verified **PROVEN (0 violated, 0 unproven, 0 findings, seed == selfhost)** on both `aapcs64` and `sysv_x64` in `tests/difftest/test_wp17_x86_simd.sh` and `tests/difftest/test_wp15_contracts.sh`.
 - **Differential execution:** 8 unit `.spec` files (`tests/difftest/specs/x86_simd_*.spec`, 39 vectors) + all 5 WP15 `x86_x87_*.spec` files pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved `tests/difftest/ref/x86_simd_a64.asm`) modes, plus `tests/difftest/test_wp17_x86_simd.sh` verifying **160 x86 SIMD/x87 instructions (6,271 B encoded + disassembled output)** byte-identically across `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved AArch64 reference.
 - **Full ISA audits & sampled byte-identity:**
   - `bash tests/test_isa_x86_simd.sh --full`: **0 failures** (8,264/8,264 positive encode/disasm/text/round-trip, 92/92 negative, 20,638 decode sweep probes, 180,104 diff acceptance cases).
   - `bash tests/test_isa_x86_gp.sh --full`: **0 failures** (4,077/4,077 valid, 148/148 invalid, 61,039 decode sweep probes, 73,688 diff acceptance cases).
-  - `tools/kdb/main.asm` (`794,680 B`), `tests/fixtures/boot.asm` (`512 B`), `tests/spine/kyogre.asm` (`5,016 B`), and 3× 256 KiB random streams in 16/32/64-bit modes (`8.38 MiB` disassembled text) are 100% byte-identical old vs new; `tests/test_std_simd_x64.sh` passes native x86-64 SSE2/AVX2/FMA3 execution (`X64_STD_SIMD_OK`).
-- **Blocker (outside WP17 ownership):** `src/core.asm:4` defines `SYM_MAX = 32768`. Adding WP17's 2,196 portable private `.L` labels pushes `src/kyogre.asm` past 32,768 total symbols (`fatal: symbol table capacity exceeded` during stage-2 self-compile; `./bootstrap/kyogre` has no fixed cap and assembles stage-1 cleanly). Raising `SYM_MAX` to `65536` (and `SYM_HT_CAP = 131072`, `SYM_HT_MASK = 131071`) in `src/core.asm` is required for `make kyogre` (`s1 == s2 == s3`) and WP12/WP20.
+  - `tools/kdb/main.asm` (`794,680 B`), `tests/fixtures/boot.asm` (`512 B`), `tests/spine/sapphire.asm` (`5,016 B`), and 3× 256 KiB random streams in 16/32/64-bit modes (`8.38 MiB` disassembled text) are 100% byte-identical old vs new; `tests/test_std_simd_x64.sh` passes native x86-64 SSE2/AVX2/FMA3 execution (`X64_STD_SIMD_OK`).
+- **Blocker (outside WP17 ownership):** `src/core.asm:4` defines `SYM_MAX = 32768`. Adding WP17's 2,196 portable private `.L` labels pushes `src/sapphire.asm` past 32,768 total symbols (`fatal: symbol table capacity exceeded` during stage-2 self-compile; `./bootstrap/sapphire` has no fixed cap and assembles stage-1 cleanly). Raising `SYM_MAX` to `65536` (and `SYM_HT_CAP = 131072`, `SYM_HT_MASK = 131071`) in `src/core.asm` is required for `make sapphire` (`s1 == s2 == s3`) and WP12/WP20.
 
 ### Per-Routine AArch64 Byte Deltas (11 Original → 28 Routines: +8,536 B module total)
 
@@ -1463,10 +1463,10 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 ## WP13 Results (`src/ext.asm`)
 
 **Baseline (commit `c8e3986`, pre-WP13):**
-- `./kyogre` (`--target aapcs64`): **532,376 bytes** (`module ext`: **34,900 B**, `module core`: **23,344 B**)
+- `./sapphire` (`--target aapcs64`): **532,376 bytes** (`module ext`: **34,900 B**, `module core`: **23,344 B**)
 
 **Post-WP13:**
-- `./kyogre` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **535,424 bytes** (**+3,048 B / +0.57%**)
+- `./sapphire` (`--target aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **535,424 bytes** (**+3,048 B / +0.57%**)
   - `module ext` (88 routines + tables, replacing `ext_emit_alu_ri_have_expr` fall-through with standalone `ext_emit_alu_re` / `ext_emit_alu_ri`): `34,900 B` → `37,916 B` (**+3,016 B**)
   - `module core` (removed temporary `outargs 8` + `if_arch` arm for `ext.parse_do_block`): `23,344 B` → `23,372 B` (**+28 B**)
   - Alignment delta: **+4 B**
@@ -1477,7 +1477,7 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - `PortCheckArgs` (56 B, `PCA_*`) for `ext_record_port_check(PortCheckArgs*)` and `RecordMatchArmArgs` (56 B, `RMAA_*`) for `ext_record_match_arm(RecordMatchArmArgs*)` (both module-private).
   - All 20+ `s>5` routines reduced to `abi.s0..s4` + static `frame locals(...)` (0 dynamic `str/stp [sp, -16]!` pushes; `abi.s5`/`r15` reserved for `pin state`).
   - Promoted `ext_emit_one_note`'s 4 inline string literals to module-level `ext_s_eon_*` labels.
-- **Contracts (`src/kyogre.asm`: 574 → 690/690 PROVEN on this branch, +116 contracts, 0 violated, 0 unproven, 0 findings, seed == selfhost byte-for-byte):**
+- **Contracts (`src/sapphire.asm`: 574 → 690/690 PROVEN on this branch, +116 contracts, 0 violated, 0 unproven, 0 findings, seed == selfhost byte-for-byte):**
   - `src/ext.asm`: **88/88** (100%) unconditionally contracted and PROVEN directly in `src/`, plus verified on both `--target aapcs64` and `--target sysv_x64` via the new `wp13` entry in `tests/difftest/wp_contracts.json`.
   - Enabled **28** newly-provable deferred contracts across 7 sibling files:
     - `src/core_abi.asm` (+2: `parse_dll_import`, `parse_pin_decl` → **17/17**, 100%)
@@ -1487,21 +1487,21 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
     - `src/x86_simd.asm` (+13: `apply_rm_op`, 11 `enc_*`, `try_encode` → **28/28**, 100%)
     - `src/x86_enc.asm` (+1: `encode_stmt` → **29/29**, 100%)
     - `src/core_emit.asm` (+5: `assemble_file`, `layout_and_emit_obj`, `we_emit_one_stmt`, `write_expand_stdout`, `write_list_file` → **16/16**, 100%)
-  - `core_emit.assemble_file` and `ext.write_expand_with_notes` are now both PROVEN, unblocking `kyogre.host_main` upon merge with WP20c.
+  - `core_emit.assemble_file` and `ext.write_expand_with_notes` are now both PROVEN, unblocking `sapphire.host_main` upon merge with WP20c.
 - **Differential execution (`tests/difftest/specs/wp13_*.spec`, 9 specs, 96 vectors):** All 96 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP13 `tests/difftest/ref/ext_a64.asm`) modes.
-- **`--target sysv_x64` status:** **0 errors in `src/ext.asm`** (down from 1,808); only the 162 pre-WP20c CLI driver errors in `src/kyogre.asm` remain on this branch.
+- **`--target sysv_x64` status:** **0 errors in `src/ext.asm`** (down from 1,808); only the 162 pre-WP20c CLI driver errors in `src/sapphire.asm` remain on this branch.
 
-## WP20c Results (`src/kyogre.asm` CLI driver + final `advise` contract reconciliation)
+## WP20c Results (`src/sapphire.asm` CLI driver + final `advise` contract reconciliation)
 
-- **Scope completed (`66d3cd4`, `c178fe7`):** Converted the CLI driver and option parsing in `src/kyogre.asm` (subsequently refactored into the clean-cut `build`/`check`/`advise`/`disasm`/`expand` CLI in `src/cli.asm`) to `do portable … end`.
+- **Scope completed (`66d3cd4`, `c178fe7`):** Converted the CLI driver and option parsing in `src/sapphire.asm` (subsequently refactored into the clean-cut `build`/`check`/`advise`/`disasm`/`expand` CLI in `src/cli.asm`) to `do portable … end`.
 - **Bridge removal & contracts:** Removed the temporary 9-argument `advise.push_finding` compatibility bridge (`src/advise.asm` / `src/advise_contracts.asm` now use `push_finding_rec` uniformly) and enabled the 27 remaining deferred `advise` contracts across `src/advise.asm`, `src/advise_contracts.asm`, `src/advise_rules.asm`, and `src/advise_intent.asm`.
 - **Verification:** Added CLI option-parsing difftests and CLI-behavior vectors to the identity corpus (`tools/identity_corpus.json`), and raised `SYM_MAX` in `src/core.asm` to `65536` (resolving the temporary stage-2 symbol-table ceiling noted in WP17/WP20a).
 
 ## Finish line: native self-hosting on x86-64 and AArch64
 
-With WP13 and WP20c merged, every routine in `src/` and the imported `std/gpu` lowerers is portable assembly, and `src/kyogre.asm` assembles under both `--target aapcs64` and `--target sysv_x64`.
+With WP13 and WP20c merged, every routine in `src/` and the imported `std/gpu` lowerers is portable assembly, and `src/sapphire.asm` assembles under both `--target aapcs64` and `--target sysv_x64`.
 
-- `make` now selects `HOST_ABI` from `uname -m` (`x86_64` → `sysv_x64`, `aarch64`/`arm64` → `aapcs64`; override with `HOST_ABI=…`), so `./kyogre` is a native binary for the build host. No emulation is needed to build or run the toolchain.
-- `tests/test_selfhost.sh` §1 checks the fixed point `s1 == s2 == s3` for every profile the host can execute (x86-64 natively, AArch64 natively or through qemu-user binfmt) and, when both run, that the x86-64-hosted and AArch64-hosted toolchains build byte-identical images for both targets. The C17 seed (`bootstrap/kyogre`) produces the same images at stage 0.
+- `make` now selects `HOST_ABI` from `uname -m` (`x86_64` → `sysv_x64`, `aarch64`/`arm64` → `aapcs64`; override with `HOST_ABI=…`), so `./sapphire` is a native binary for the build host. No emulation is needed to build or run the toolchain.
+- `tests/test_selfhost.sh` §1 checks the fixed point `s1 == s2 == s3` for every profile the host can execute (x86-64 natively, AArch64 natively or through qemu-user binfmt) and, when both run, that the x86-64-hosted and AArch64-hosted toolchains build byte-identical images for both targets. The C17 seed (`bootstrap/sapphire`) produces the same images at stage 0.
 - Measured on the x86-64 development host: native self-compile 0.31 s versus 0.74 s for the AArch64 image under qemu; `make check-full` 115 s versus 170 s.
-- Contracts proven by `advise --contracts` on `src/kyogre.asm`: **720/720 PROVEN** (up from 717 at WP20c merge after subsequent helper contracts), with 0 violated and 0 unproven.
+- Contracts proven by `advise --contracts` on `src/sapphire.asm`: **720/720 PROVEN** (up from 717 at WP20c merge after subsequent helper contracts), with 0 violated and 0 unproven.

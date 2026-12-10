@@ -1,5 +1,5 @@
 // tools/defogger/target/kfd/break_cmd.asm — `gbreak` GPU Breakpoint, Step, Continue & Watchpoint CLI
-// Pure Kyogre x86-64 assembly, additive registration (zero conflict with target/kfd/commands.asm).
+// Pure Sapphire x86-64 assembly, additive registration (zero conflict with target/kfd/commands.asm).
 //
 // Commands:
 //   gbreak set <gpu_va> [trap_id]

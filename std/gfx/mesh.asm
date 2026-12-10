@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 1: Procedural Indexed 3D Mesh Generator (AArch64 & x86-64)
+// Sapphire Standard Library — Layer 1: Procedural Indexed 3D Mesh Generator (AArch64 & x86-64)
 // Zero OS or graphics-API dependencies. Emits 0 bytes on import.
 // Caller supplies vertex and index output buffers.
 

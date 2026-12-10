@@ -12,7 +12,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 SCRATCH="$ROOT/build/defogger/test_unify_$$"
 QEMU_PIDS=()
@@ -121,7 +121,7 @@ region bss, address=file_end
 end
 EOF
 
-nice -n 10 "$KYOGRE" build --target sysv_x64 --defogger "$SCRATCH/unify_prog.defogger" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --defogger "$SCRATCH/unify_prog.defogger" \
     --map "$SCRATCH/unify_prog.map" "$SCRATCH/unify_prog.asm" -o "$SCRATCH/unify_prog"
 chmod +x "$SCRATCH/unify_prog"
 SLOT_ADDR="$(awk '/g_slot$/ { print $1; exit }' "$SCRATCH/unify_prog.map" | sed 's/^0x//')"
@@ -341,7 +341,7 @@ echo "[PASS] RSP QNonStop (%Stop + vStopped), qXfer:memory-map:read (RAM/ROM/FLA
 
 echo "=== [6/6] Headless QEMU rr=replay RSP reverse (bs/bc) through unified defogger ==="
 if command -v qemu-system-aarch64 >/dev/null 2>&1; then
-    nice -n 10 "$KYOGRE" build --target aarch64 \
+    nice -n 10 "$SAPPHIRE" build --target aarch64 \
         --map "$SCRATCH/a64_bare.map" \
         "$ROOT/tests/defogger/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
     python3 - "$SCRATCH/rr_snap.qcow2" <<'PY'

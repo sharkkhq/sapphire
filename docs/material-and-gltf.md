@@ -1,6 +1,6 @@
 # Reusable PBR Material Format (`.kmat`) & glTF 2.0 / GLB 2.0 Library
 
-Kyogre provides two freestanding Layer 0/1 graphics libraries built directly on top of Kyogre's reusable stdlib (`std/parse.asm`, `std/json.asm`, and `std/gfx/math3d.asm`), with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import`, and 100% machine-verified contracts (`kyogre advise --contracts`):
+Sapphire provides two freestanding Layer 0/1 graphics libraries built directly on top of Sapphire's reusable stdlib (`std/parse.asm`, `std/json.asm`, and `std/gfx/math3d.asm`), with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import`, and 100% machine-verified contracts (`sapphire advise --contracts`):
 
 - **`std/gfx/material.asm`** — Reusable 64-byte GPU-uniform-aligned PBR metallic-roughness material (`MaterialPbr`), binary `.kmat` container pack/parse, human-readable text `.kmat` parser (via `std/parse.asm`), and GGX + Schlick Fresnel shading (`8` contracts in `region text, requires=asimd`; Layer 0 constants/structs are dual-arch `aarch64`/`x86`, Layer 1 routines are AArch64).
 - **`std/gfx/gltf.asm`** — Dedicated freestanding glTF 2.0 & GLB 2.0 parser (via `std/json.asm`'s zero-memory streaming cursor), hierarchical node transform & normal-matrix resolver (via `std/gfx/math3d.asm`), geometry extractor, and direct Adreno A7xx hardware 3D vertex baker (`16` contracts in `region text, requires=asimd`; Layer 0 constants/structs are dual-arch `aarch64`/`x86`, Layer 1 routines are AArch64).
@@ -41,7 +41,7 @@ A compact little-endian material library container (`16 + count * 64` bytes):
 Line-oriented `key = value` text format (`#` comments, LF or CRLF, scientific notation floats):
 
 ```ini
-# Reusable Kyogre PBR material (.kmat)
+# Reusable Sapphire PBR material (.kmat)
 base_color   = 0.14 0.82 0.56 1.0
 emissive     = 0.01 0.04 0.03
 metallic     = 0.35

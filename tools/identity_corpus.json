@@ -1,11 +1,11 @@
 [
-  {"id": "build/kyogre_aapcs64_full", "kind": "build", "input": "src/kyogre.asm", "flags": ["--target", "aapcs64"], "artifacts": ["map", "list", "deps"], "sample": true},
-  {"id": "expand/kyogre_aapcs64", "kind": "expand", "input": "src/kyogre.asm", "flags": ["--target", "aapcs64"], "sample": true},
-  {"id": "check/kyogre_aapcs64", "kind": "check", "input": "src/kyogre.asm", "flags": ["--target", "aapcs64", "--contracts"], "sample": true},
-  {"id": "disasm/kyogre_aapcs64", "kind": "disasm", "input": "src/kyogre.asm", "build_flags": ["--target", "aapcs64"], "flags": ["--target", "aarch64", "--format", "asm"], "sample": true},
+  {"id": "build/sapphire_aapcs64_full", "kind": "build", "input": "src/sapphire.asm", "flags": ["--target", "aapcs64"], "artifacts": ["map", "list", "deps"], "sample": true},
+  {"id": "expand/sapphire_aapcs64", "kind": "expand", "input": "src/sapphire.asm", "flags": ["--target", "aapcs64"], "sample": true},
+  {"id": "check/sapphire_aapcs64", "kind": "check", "input": "src/sapphire.asm", "flags": ["--target", "aapcs64", "--contracts"], "sample": true},
+  {"id": "disasm/sapphire_aapcs64", "kind": "disasm", "input": "src/sapphire.asm", "build_flags": ["--target", "aapcs64"], "flags": ["--target", "aarch64", "--format", "asm"], "sample": true},
 
-  {"id": "build/spine_aapcs64", "kind": "build", "input": "tests/spine/kyogre.asm", "flags": ["--target", "aapcs64"], "sample": true},
-  {"id": "build/spine_sysv_x64", "kind": "build", "input": "tests/spine/kyogre.asm", "flags": ["--target", "sysv_x64"], "sample": true},
+  {"id": "build/spine_aapcs64", "kind": "build", "input": "tests/spine/sapphire.asm", "flags": ["--target", "aapcs64"], "sample": true},
+  {"id": "build/spine_sysv_x64", "kind": "build", "input": "tests/spine/sapphire.asm", "flags": ["--target", "sysv_x64"], "sample": true},
 
   {"id": "build/defogger_main_full", "kind": "build", "input": "tools/defogger/main.asm", "flags": ["--target", "sysv_x64"], "artifacts": ["map", "list", "defogger", "deps"], "sample": true},
   {"id": "expand/defogger_main", "kind": "expand", "input": "tools/defogger/main.asm", "flags": ["--target", "sysv_x64"], "sample": false},
@@ -37,7 +37,7 @@
   {"id": "check/hydro_aapcs64", "kind": "check", "input": "tools/hydro/hydro.asm", "flags": ["--target", "aapcs64", "--contracts"], "sample": true},
   {"id": "check/hydro_sysv_x64", "kind": "check", "input": "tools/hydro/hydro.asm", "flags": ["--target", "sysv_x64", "--contracts"], "sample": true},
 
-  {"id": "build/kyogre_fuzz", "kind": "build", "input": "tools/kyogre_fuzz/main.asm", "flags": ["--target", "aapcs64"], "artifacts": ["map"], "sample": true},
+  {"id": "build/sapphire_fuzz", "kind": "build", "input": "tools/sapphire_fuzz/main.asm", "flags": ["--target", "aapcs64"], "artifacts": ["map"], "sample": true},
   {"id": "build/aquarium_full", "kind": "build", "input": "examples/gpu/aquarium.asm", "flags": ["--target", "sysv_x64", "--gpu", "amd_rdna2", "--prune", "-I", "examples/gpu/aquarium_shaders"], "artifacts": ["map", "list", "deps"], "sample": true},
   {"id": "advise/aquarium", "kind": "advise", "input": "examples/gpu/aquarium.asm", "flags": ["--target", "sysv_x64", "--gpu", "amd_rdna2", "--prune", "-I", "examples/gpu/aquarium_shaders", "--contracts"], "sample": false},
 
@@ -134,7 +134,7 @@
   {"id": "cli/disasm_missing_in", "kind": "cli", "args": ["disasm"], "expect_fail": true, "sample": true},
   {"id": "cli/disasm_bad_bits", "kind": "cli", "args": ["disasm", "--bits", "12", "tests/fixtures/boot.asm"], "input": "tests/fixtures/boot.asm", "expect_fail": true, "sample": true},
   {"id": "cli/disasm_bad_target", "kind": "cli", "args": ["disasm", "--target", "mips", "tests/fixtures/boot.asm"], "input": "tests/fixtures/boot.asm", "expect_fail": true, "sample": false},
-  {"id": "cli/disasm_read_err", "kind": "cli", "args": ["disasm", "/nonexistent_kyogre_input.bin"], "expect_fail": true, "sample": true},
+  {"id": "cli/disasm_read_err", "kind": "cli", "args": ["disasm", "/nonexistent_sapphire_input.bin"], "expect_fail": true, "sample": true},
   {"id": "cli/advise_help", "kind": "cli", "args": ["advise", "--help"], "sample": false},
   {"id": "cli/advise_missing_in", "kind": "cli", "args": ["advise"], "expect_fail": true, "sample": true},
   {"id": "cli/advise_bad_opt", "kind": "cli", "args": ["advise", "--bogus"], "expect_fail": true, "sample": false},

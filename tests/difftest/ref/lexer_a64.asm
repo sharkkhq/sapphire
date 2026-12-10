@@ -3,7 +3,7 @@
 align 4
 // tok_ptr(x0=toks, x1=idx) -> x0=&toks[idx]
 tok_ptr:
-    mov x2, kyogre.TK_SIZE
+    mov x2, sapphire.TK_SIZE
     madd x0, x1, x2, x0
     ret
 
@@ -155,7 +155,7 @@ lex_source:
 
     // Allocate token array: at most src_len + 2 tokens (cap = min/reasonable: (src_len + 16) * TK_SIZE)
     add x0, x21, 16
-    mov x1, kyogre.TK_SIZE
+    mov x1, sapphire.TK_SIZE
     mul x0, x0, x1
     bl sys.alloc
     mov x22, x0                 // toks base
@@ -215,7 +215,7 @@ lex_source:
     add x24, x24, 1
     b .lc_loop
 .lc_end:
-    ldr x0, [x28, kyogre.ST_COLLECT_ADV]
+    ldr x0, [x28, sapphire.ST_COLLECT_ADV]
     cbz x0, .loop
     // Skip leading spaces/tabs after //
     mov x10, x9
@@ -270,23 +270,23 @@ lex_source:
     sub x1, x24, x9
     bl sys.strndup
     mov x9, x0                  // dup comment text
-    ldr x1, [x28, kyogre.ST_ADV_IGNORES]
+    ldr x1, [x28, sapphire.ST_ADV_IGNORES]
     cbnz x1, .lc_have_arr
-    mov x0, 4096 * kyogre.AI_IGN_SIZE
+    mov x0, 4096 * sapphire.AI_IGN_SIZE
     bl sys.alloc
     mov x1, x0
-    str x1, [x28, kyogre.ST_ADV_IGNORES]
+    str x1, [x28, sapphire.ST_ADV_IGNORES]
 .lc_have_arr:
-    ldr x2, [x28, kyogre.ST_ADV_IGNORE_LEN]
+    ldr x2, [x28, sapphire.ST_ADV_IGNORE_LEN]
     cmp x2, 4096
     b.ge .loop
-    mov x3, kyogre.AI_IGN_SIZE
+    mov x3, sapphire.AI_IGN_SIZE
     madd x4, x2, x3, x1
-    str x19, [x4, kyogre.AI_IGN_FILE]
-    str x25, [x4, kyogre.AI_IGN_LINE]
-    str x9,  [x4, kyogre.AI_IGN_TEXT]
+    str x19, [x4, sapphire.AI_IGN_FILE]
+    str x25, [x4, sapphire.AI_IGN_LINE]
+    str x9,  [x4, sapphire.AI_IGN_TEXT]
     add x2, x2, 1
-    str x2, [x28, kyogre.ST_ADV_IGNORE_LEN]
+    str x2, [x28, sapphire.ST_ADV_IGNORE_LEN]
     b .loop
 .s_adv_pfx: byte "advise:", 0
 align 4
@@ -321,7 +321,7 @@ align 4
     b .eof
 
 .tok_nl:
-    mov x0, kyogre.TOK_NEWLINE
+    mov x0, sapphire.TOK_NEWLINE
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -371,7 +371,7 @@ align 4
     b.eq .is_shl
     cmp w2, '='
     b.ne .emit_lt
-    mov x0, kyogre.TOK_LE
+    mov x0, sapphire.TOK_LE
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -386,7 +386,7 @@ align 4
     ldrb w2, [x20, x1]
     cmp w2, '='
     b.ne .emit_shl
-    mov x0, kyogre.TOK_SHLEQ
+    mov x0, sapphire.TOK_SHLEQ
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -395,7 +395,7 @@ align 4
     add x24, x24, 3
     b .loop
 .emit_shl:
-    mov x0, kyogre.TOK_SHL
+    mov x0, sapphire.TOK_SHL
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -404,7 +404,7 @@ align 4
     add x24, x24, 2
     b .loop
 .emit_lt:
-    mov x0, kyogre.TOK_LT
+    mov x0, sapphire.TOK_LT
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -424,7 +424,7 @@ align 4
     b.eq .is_shr
     cmp w2, '='
     b.ne .emit_gt
-    mov x0, kyogre.TOK_GE
+    mov x0, sapphire.TOK_GE
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -445,7 +445,7 @@ align 4
     ldrb w2, [x20, x1]
     cmp w2, '='
     b.ne .emit_shr
-    mov x0, kyogre.TOK_ASHREQ
+    mov x0, sapphire.TOK_ASHREQ
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -456,7 +456,7 @@ align 4
 .is_shr_eq:
     cmp w2, '='
     b.ne .emit_shr
-    mov x0, kyogre.TOK_SHREQ
+    mov x0, sapphire.TOK_SHREQ
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -465,7 +465,7 @@ align 4
     add x24, x24, 3
     b .loop
 .emit_shr:
-    mov x0, kyogre.TOK_SHR
+    mov x0, sapphire.TOK_SHR
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -474,7 +474,7 @@ align 4
     add x24, x24, 2
     b .loop
 .emit_gt:
-    mov x0, kyogre.TOK_GT
+    mov x0, sapphire.TOK_GT
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -492,7 +492,7 @@ align 4
     ldrb w2, [x20, x1]
     cmp w2, '='
     b.ne .chk_punct
-    mov x0, kyogre.TOK_EQEQ
+    mov x0, sapphire.TOK_EQEQ
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -510,7 +510,7 @@ align 4
     ldrb w2, [x20, x1]
     cmp w2, '='
     b.ne .chk_punct
-    mov x0, kyogre.TOK_NEQ
+    mov x0, sapphire.TOK_NEQ
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -536,19 +536,19 @@ align 4
     b.eq .is_aeq
     cmp w0, '|'
     b.ne .chk_punct
-    mov x0, kyogre.TOK_PIPEEQ
+    mov x0, sapphire.TOK_PIPEEQ
     b .emit_eq2
 .is_peq:
-    mov x0, kyogre.TOK_PLUSEQ
+    mov x0, sapphire.TOK_PLUSEQ
     b .emit_eq2
 .is_meq:
-    mov x0, kyogre.TOK_MINUSEQ
+    mov x0, sapphire.TOK_MINUSEQ
     b .emit_eq2
 .is_seq:
-    mov x0, kyogre.TOK_STAREQ
+    mov x0, sapphire.TOK_STAREQ
     b .emit_eq2
 .is_aeq:
-    mov x0, kyogre.TOK_AMPEQ
+    mov x0, sapphire.TOK_AMPEQ
 .emit_eq2:
     mov x1, 0
     mov x2, 0
@@ -562,83 +562,83 @@ align 4
     mov x10, 0
     cmp w0, '$'
     b.ne .p1
-    mov x10, kyogre.TOK_DOLLAR
+    mov x10, sapphire.TOK_DOLLAR
     b .emit_punct
 .p1: cmp w0, ':'
     b.ne .p2
-    mov x10, kyogre.TOK_COLON
+    mov x10, sapphire.TOK_COLON
     b .emit_punct
 .p2: cmp w0, ','
     b.ne .p3
-    mov x10, kyogre.TOK_COMMA
+    mov x10, sapphire.TOK_COMMA
     b .emit_punct
 .p3: cmp w0, '['
     b.ne .p4
-    mov x10, kyogre.TOK_LBRACKET
+    mov x10, sapphire.TOK_LBRACKET
     b .emit_punct
 .p4: cmp w0, ']'
     b.ne .p5
-    mov x10, kyogre.TOK_RBRACKET
+    mov x10, sapphire.TOK_RBRACKET
     b .emit_punct
 .p5: cmp w0, '('
     b.ne .p6
-    mov x10, kyogre.TOK_LPAREN
+    mov x10, sapphire.TOK_LPAREN
     b .emit_punct
 .p6: cmp w0, ')'
     b.ne .p7
-    mov x10, kyogre.TOK_RPAREN
+    mov x10, sapphire.TOK_RPAREN
     b .emit_punct
 .p7: cmp w0, '+'
     b.ne .p8
-    mov x10, kyogre.TOK_PLUS
+    mov x10, sapphire.TOK_PLUS
     b .emit_punct
 .p8: cmp w0, '-'
     b.ne .p9
-    mov x10, kyogre.TOK_MINUS
+    mov x10, sapphire.TOK_MINUS
     b .emit_punct
 .p9: cmp w0, '*'
     b.ne .p10
-    mov x10, kyogre.TOK_STAR
+    mov x10, sapphire.TOK_STAR
     b .emit_punct
 .p10: cmp w0, '~'
     b.ne .p11
-    mov x10, kyogre.TOK_TILDE
+    mov x10, sapphire.TOK_TILDE
     b .emit_punct
 .p11: cmp w0, '&'
     b.ne .p12
-    mov x10, kyogre.TOK_AMP
+    mov x10, sapphire.TOK_AMP
     b .emit_punct
 .p12: cmp w0, '^'
     b.ne .p13
-    mov x10, kyogre.TOK_CARET
+    mov x10, sapphire.TOK_CARET
     b .emit_punct
 .p13: cmp w0, '|'
     b.ne .p14
-    mov x10, kyogre.TOK_PIPE
+    mov x10, sapphire.TOK_PIPE
     b .emit_punct
 .p14: cmp w0, '='
     b.ne .p15
-    mov x10, kyogre.TOK_EQ
+    mov x10, sapphire.TOK_EQ
     b .emit_punct
 .p15: cmp w0, '#'
     b.ne .p16
-    mov x10, kyogre.TOK_HASH
+    mov x10, sapphire.TOK_HASH
     b .emit_punct
 .p16: cmp w0, '!'
     b.ne .p17
-    mov x10, kyogre.TOK_BANG
+    mov x10, sapphire.TOK_BANG
     b .emit_punct
 .p17: cmp w0, '@'
     b.ne .p18
-    mov x10, kyogre.TOK_AT
+    mov x10, sapphire.TOK_AT
     b .emit_punct
 .p18: cmp w0, '{'
     b.ne .p19
-    mov x10, kyogre.TOK_LBRACE
+    mov x10, sapphire.TOK_LBRACE
     b .emit_punct
 .p19: cmp w0, '}'
     b.ne .bad_char
-    mov x10, kyogre.TOK_RBRACE
+    mov x10, sapphire.TOK_RBRACE
 .emit_punct:
     mov x0, x10
     mov x1, 0
@@ -669,7 +669,7 @@ align 4
 .do_string:
     add x24, x24, 1
     // Temp buffer in ST_TMP_BUF (up to 4095 bytes)
-    ldr x10, [x28, kyogre.ST_TMP_BUF]
+    ldr x10, [x28, sapphire.ST_TMP_BUF]
     mov x11, 0                  // slen
 .str_loop:
     cmp x24, x21
@@ -713,7 +713,7 @@ align 4
     mov x1, x0
     mov x2, x11
     mov x3, 0
-    mov x0, kyogre.TOK_STRING
+    mov x0, sapphire.TOK_STRING
     bl .push_tok
     mov x27, 0
     b .loop
@@ -758,7 +758,7 @@ align 4
     cmp w0, '\''
     b.ne .ch_badlen
     add x24, x24, 1
-    mov x0, kyogre.TOK_INT
+    mov x0, sapphire.TOK_INT
     mov x1, 0
     mov x2, x10
     mov x3, 0
@@ -834,7 +834,7 @@ align 4
     sub x1, x24, x10
     bl sys.strndup
     mov x1, x0
-    mov x0, kyogre.TOK_IDENT
+    mov x0, sapphire.TOK_IDENT
     mov x2, 0
     mov x3, 0
     bl .push_tok
@@ -936,7 +936,7 @@ align 4
     mov x15, x1                 // ok
     ldp x13, xzr, [sp], 16
     cbz x15, .hf_bad
-    mov x0, kyogre.TOK_FLOAT
+    mov x0, sapphire.TOK_FLOAT
     mov x1, x13
     mov x2, x14                 // TK_LO = f64_bits
     mov x3, 0
@@ -1055,7 +1055,7 @@ align 4
     mov x15, x1
     ldr x13, [sp], 16
     cbz x15, .hf_bad
-    mov x0, kyogre.TOK_FLOAT
+    mov x0, sapphire.TOK_FLOAT
     mov x1, x13
     mov x2, x14                 // TK_LO = f64_bits
     mov x3, 0
@@ -1192,7 +1192,7 @@ align 4
     bl sys.diag_err
     b .loop
 .num_push:
-    mov x0, kyogre.TOK_INT
+    mov x0, sapphire.TOK_INT
     mov x1, 0
     mov x2, x10
     mov x3, x11
@@ -1218,7 +1218,7 @@ align 4
     sub x1, x24, x10
     bl sys.strndup
     mov x1, x0
-    mov x0, kyogre.TOK_IDENT
+    mov x0, sapphire.TOK_IDENT
     mov x2, 0
     mov x3, 0
     bl .push_tok
@@ -1256,7 +1256,7 @@ align 4
     sub x1, x24, x10
     bl sys.strndup
     mov x1, x0
-    mov x0, kyogre.TOK_DOT_IDENT
+    mov x0, sapphire.TOK_DOT_IDENT
     mov x2, 0
     mov x3, 0
     bl .push_tok
@@ -1264,7 +1264,7 @@ align 4
     b .loop
 
 .standalone_dot:
-    mov x0, kyogre.TOK_DOT
+    mov x0, sapphire.TOK_DOT
     mov x1, 0
     mov x2, 0
     mov x3, 0
@@ -1276,18 +1276,18 @@ align 4
 
 // Helper: .push_tok(x0=kind, x1=text, x2=lo, x3=hi)
 .push_tok:
-    mov x4, kyogre.TK_SIZE
+    mov x4, sapphire.TK_SIZE
     madd x4, x23, x4, x22
-    str x0, [x4, kyogre.TK_KIND]
-    str x25, [x4, kyogre.TK_LINE]
-    str x1, [x4, kyogre.TK_TEXT]
-    str x2, [x4, kyogre.TK_LO]
-    str x3, [x4, kyogre.TK_HI]
+    str x0, [x4, sapphire.TK_KIND]
+    str x25, [x4, sapphire.TK_LINE]
+    str x1, [x4, sapphire.TK_TEXT]
+    str x2, [x4, sapphire.TK_LO]
+    str x3, [x4, sapphire.TK_HI]
     add x23, x23, 1
     ret
 
 .eof:
-    mov x0, kyogre.TOK_EOF
+    mov x0, sapphire.TOK_EOF
     mov x1, 0
     mov x2, 0
     mov x3, 0

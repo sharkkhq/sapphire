@@ -2,7 +2,7 @@
 routine cstate_merge
 source src/advise_contracts.asm
 preamble pin state @ sysv_x64:r15, aapcs64:x28
-preamble include once "tests/difftest/fixtures/wp18b_kyogre_env.asm" as kyogre
+preamble include once "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
 preamble include once "tests/difftest/fixtures/wp20b_a64_enc_consts.asm" as a64_enc
 preamble include once "tests/difftest/fixtures/wp20b_x86_enc_consts.asm" as x86_enc
 preamble include once "src/sys.asm" as sys
@@ -10,7 +10,7 @@ preamble include once "tests/difftest/fixtures/wp20b_core_stub.asm" as core
 preamble include once "tests/difftest/fixtures/wp20b_advise_stub.asm" as advise
 ref_aapcs64 tests/difftest/ref/advise_contracts_a64.asm
 ref_const pin state @ sysv_x64:r15, aapcs64:x28
-ref_const include once "tests/difftest/fixtures/wp18b_kyogre_env.asm" as kyogre
+ref_const include once "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
 ref_const include once "tests/difftest/fixtures/wp20b_a64_enc_consts.asm" as a64_enc
 ref_const include once "tests/difftest/fixtures/wp20b_x86_enc_consts.asm" as x86_enc
 ref_const include once "src/sys.asm" as sys

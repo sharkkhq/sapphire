@@ -13,7 +13,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ROOT = Path("/home/sky/Projects/kyogre")
+ROOT = Path("/home/sky/Projects/sapphire")
 DATA = json.loads(Path(".cache/migration/census.json").read_text())
 
 SRC_FILES = [f for f in DATA["files"] if not f["is_gpu"]]

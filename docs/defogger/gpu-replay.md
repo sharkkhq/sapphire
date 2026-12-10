@@ -1,6 +1,6 @@
 # Defogger GPU Submission Replay & Differential Debugging (`gpureplay`)
 
-Deterministic GPU submission replay, GPU reverse (`gpu goto submit <n>`), KHD-guided single-dispatch extraction, and cross-GPU / two-capture differential debugging for Linux `amdgpu` (RDNA2: `gfx1032`, `gfx1036`), implemented in pure Kyogre x86-64 assembly (zero C, zero libc, zero libdrm).
+Deterministic GPU submission replay, GPU reverse (`gpu goto submit <n>`), KHD-guided single-dispatch extraction, and cross-GPU / two-capture differential debugging for Linux `amdgpu` (RDNA2: `gfx1032`, `gfx1036`), implemented in pure Sapphire x86-64 assembly (zero C, zero libc, zero libdrm).
 
 ## Architecture
 

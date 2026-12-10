@@ -37,7 +37,7 @@ Only syntactic formatting differences are normalized; every unnormalized differe
 2. Strip `ptr` and memory size keywords (`byte`/`word`/`dword`/`qword`/`tbyte`/`tword`/`oword`/`xmmword`/`yword`/`ymmword`/`zword`/`zmmword`) — required size keywords are independently enforced by byte-identical round-trip assembly.
 3. Normalize hex vs decimal immediates/displacements (`0x10` == `16`), bare negative absolute addresses modulo `2^bits`, and GNU `objdump` 16-bit `ds:0xXXXX` == `[0xXXXX]`.
 4. Normalize SIB scale order (`4*rax` == `rax*4`), elide `*1`, `+0`, and GNU/LLVM no-index pseudo-register `eiz`/`riz`.
-5. Normalize RIP-relative `[rip +/- disp] # 0xTARGET` (LLVM) to `[rel TARGET]` (Kyogre NASM-style effective target).
+5. Normalize RIP-relative `[rip +/- disp] # 0xTARGET` (LLVM) to `[rel TARGET]` (Sapphire NASM-style effective target).
 6. Normalize `fwait` == `wait`, LLVM aliases `fcompi`/`fucompi` == Intel SDM `fcomip`/`fucomip`, x87 `st` == `st(0)` == `st0`, and implicit 0/1-op x87 `st(1)`/`st(0)` forms.
 7. Canonicalize oracle pseudo-mnemonics `[v]cmp<pred>{ps,pd,ss,sd}` -> `[v]cmp* ..., imm8` and `[v]pclmul{l,h}q{l,h}qdq` -> `[v]pclmulqdq ..., imm8`.
 8. Normalize implicit `xmm0` on legacy SSE4.1 `blendvps`/`blendvpd`/`pblendvb` and SHA-NI `sha256rnds2`.
@@ -45,19 +45,19 @@ Only syntactic formatting differences are normalized; every unnormalized differe
 ## Oracle & Architectural Adjudications
 - **`0x67` before `0x66`/`F2`/`F3`**: Both `llvm-mc` and GNU `as` emit `0x67` before mandatory SSE prefixes; `src/x86_enc.asm:build_cand` matches.
 - **16-bit `66 0F` SSE2 disassembly**: `llvm-objdump` with `elf32-i386` + `--triple=i386-unknown-unknown-code16` mis-decodes `66 0F FE C1` as MMX `paddd mm0, mm1` instead of SSE2 `paddd xmm0, xmm1`. Per Intel SDM Vol. 2 and GNU `objdump -m i8086`, `66` selects XMM SSE2 in 16-bit mode too; GNU `objdump -m i8086` is used as the 16-bit disassembly oracle.
-- **LLVM `fcompi`/`fucompi` vs Intel SDM `fcomip`/`fucomip`**: Kyogre emits Intel SDM canonical `fcomip`/`fucomip`.
-- **Redundant legacy `66`/`F2`/`F3` prefixes**: On legacy opcodes that do not take a mandatory prefix, Kyogre strictly emits `byte 0x66/f2/f3` rather than silently discarding redundant prefixes.
+- **LLVM `fcompi`/`fucompi` vs Intel SDM `fcomip`/`fucomip`**: Sapphire emits Intel SDM canonical `fcomip`/`fucomip`.
+- **Redundant legacy `66`/`F2`/`F3` prefixes**: On legacy opcodes that do not take a mandatory prefix, Sapphire strictly emits `byte 0x66/f2/f3` rather than silently discarding redundant prefixes.
 - **Differential acceptance adjudications (`tools/isa_audit/x86_accept.py`)**:
-  - **Deferred EVEX (`0x62`)**: `llvm-mc` accepts AVX-512F/VL (128/256/512-bit) and AVX10.2 (`vmovd xmm, xmm`) and 32-bit ZMM moves; Kyogre implements only the 6 documented 64-bit ZMM moves (`vmovdqu64`/`32`, `vmovdqa64`/`32`, `vmovups`, `vmovaps`).
-  - **No silent displacement truncation / `[rip + reg]`**: Kyogre rejects out-of-range displacements (`[-2^31, 2^31-1]` in 64-bit, 32-bit in 32-bit, 16-bit in 16-bit) and `[rip + reg]` (matching GNU `as --fatal-warnings` & Intel SDM).
-  - **VSIB gather register overlap (`#UD`)**: Kyogre rejects `dst==index`, `dst==mask`, `index==mask` per Intel SDM Vol. 2C (`llvm-mc` erroneously accepts them).
-  - **`[v]movd` vs `[v]movq`**: Intel SDM separates `movd` (`r32`) and `movq` (`r64`); Kyogre rejects `movd`/`vmovd` with `r64`.
-  - **`movsd [m], [m]`**: `llvm-mc` parses this as x86 string `movsd` (`a5`/`66 a5`) with ignored-address warnings; Kyogre rejects mem-to-mem `movsd`.
-  - **x87 environment/state structs (`fldenv`/`fnstenv`/`frstor`/`fnsave`)**: Kyogre requires unsized memory operands (not `byte`/`word`/etc.).
-  - **32-bit `cvtsi2ss`/`cvtsi2sd xmm, [esi]` & `clflush` untyped `m`**: Kyogre matches GNU `as` & Intel SDM.
-  - **Oracle encoding disagreements (`matches_gas_encoding`)**: Non-commuted 3-op `vpadd*` / commutative VEX ops where GNU `as` and Kyogre match (`c4 c1 71 fc c0`) while `llvm-mc` commutes operands for 2-byte VEX (`c5 b9 fc c1`). Any case where `llvm-mc` and GNU `as` agree (`lb == gb`) is never adjudicated and must match byte-for-byte (2-byte VEX `C5` store form for `vmovaps`/`pd`/`ups`/`upd`/`dqa`/`dqu`/`ss`/`sd`/`q` when `dst < 8 && src >= 8`).
+  - **Deferred EVEX (`0x62`)**: `llvm-mc` accepts AVX-512F/VL (128/256/512-bit) and AVX10.2 (`vmovd xmm, xmm`) and 32-bit ZMM moves; Sapphire implements only the 6 documented 64-bit ZMM moves (`vmovdqu64`/`32`, `vmovdqa64`/`32`, `vmovups`, `vmovaps`).
+  - **No silent displacement truncation / `[rip + reg]`**: Sapphire rejects out-of-range displacements (`[-2^31, 2^31-1]` in 64-bit, 32-bit in 32-bit, 16-bit in 16-bit) and `[rip + reg]` (matching GNU `as --fatal-warnings` & Intel SDM).
+  - **VSIB gather register overlap (`#UD`)**: Sapphire rejects `dst==index`, `dst==mask`, `index==mask` per Intel SDM Vol. 2C (`llvm-mc` erroneously accepts them).
+  - **`[v]movd` vs `[v]movq`**: Intel SDM separates `movd` (`r32`) and `movq` (`r64`); Sapphire rejects `movd`/`vmovd` with `r64`.
+  - **`movsd [m], [m]`**: `llvm-mc` parses this as x86 string `movsd` (`a5`/`66 a5`) with ignored-address warnings; Sapphire rejects mem-to-mem `movsd`.
+  - **x87 environment/state structs (`fldenv`/`fnstenv`/`frstor`/`fnsave`)**: Sapphire requires unsized memory operands (not `byte`/`word`/etc.).
+  - **32-bit `cvtsi2ss`/`cvtsi2sd xmm, [esi]` & `clflush` untyped `m`**: Sapphire matches GNU `as` & Intel SDM.
+  - **Oracle encoding disagreements (`matches_gas_encoding`)**: Non-commuted 3-op `vpadd*` / commutative VEX ops where GNU `as` and Sapphire match (`c4 c1 71 fc c0`) while `llvm-mc` commutes operands for 2-byte VEX (`c5 b9 fc c1`). Any case where `llvm-mc` and GNU `as` agree (`lb == gb`) is never adjudicated and must match byte-for-byte (2-byte VEX `C5` store form for `vmovaps`/`pd`/`ups`/`upd`/`dqa`/`dqu`/`ss`/`sd`/`q` when `dst < 8 && src >= 8`).
 
-## Deferred Extensions (Not Advertised by Kyogre)
+## Deferred Extensions (Not Advertised by Sapphire)
 | Extension | Scope | Status | Reason |
 | --- | --- | --- | --- |
 | AVX-512 (full) | EVEX arithmetic/masked/broadcast/opmask ops beyond existing 6 EVEX ZMM moves + `kmovw`/`kmovq` | deferred | Not advertised; existing EVEX subset + invalid-EVEX rejection is audited and passing |

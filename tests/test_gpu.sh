@@ -8,8 +8,8 @@ cd "$ROOT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-SELFHOST="${SELFHOST:-./kyogre}"
-KYOGRE="${KYOGRE:-./bootstrap/kyogre}"
+SELFHOST="${SELFHOST:-./sapphire}"
+SAPPHIRE="${SAPPHIRE:-./bootstrap/sapphire}"
 
 echo "==> 1. Zero-byte import guarantee & Layer 0/1 boundaries (selfhost + C17)"
 cat > "$TMP/zero_gpu.asm" << 'EOF'
@@ -40,7 +40,7 @@ import "std/gpu/backend/adreno_win32.asm" as gwin
 EOF
 for arch in aarch64 x86; do
     "$SELFHOST" build --target "$arch" "$TMP/zero_gpu.asm" -o "$TMP/z_sh_${arch}.bin"
-    "$KYOGRE"   build --target "$arch" "$TMP/zero_gpu.asm" -o "$TMP/z_c_${arch}.bin"
+    "$SAPPHIRE"   build --target "$arch" "$TMP/zero_gpu.asm" -o "$TMP/z_c_${arch}.bin"
     cmp "$TMP/z_sh_${arch}.bin" "$TMP/z_c_${arch}.bin"
     test "$(wc -c < "$TMP/z_sh_${arch}.bin")" -eq 0
 done
@@ -74,7 +74,7 @@ end
 EOF
 for arch in aarch64 x86; do
     "$SELFHOST" build --target "$arch" "$TMP/ioctl_imm.asm" -o "$TMP/ioc_sh_${arch}.bin"
-    "$KYOGRE"   build --target "$arch" "$TMP/ioctl_imm.asm" -o "$TMP/ioc_c_${arch}.bin"
+    "$SAPPHIRE"   build --target "$arch" "$TMP/ioctl_imm.asm" -o "$TMP/ioc_c_${arch}.bin"
     cmp "$TMP/ioc_sh_${arch}.bin" "$TMP/ioc_c_${arch}.bin"
 done
 echo "    OK: 0xC0... _IOWR immediate encodings match byte-for-byte"
@@ -216,7 +216,7 @@ emit pm4.text
 EOF
 
 "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_sh.txt"
-"$KYOGRE"   advise --target aarch64 --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_c.txt"
+"$SAPPHIRE"   advise --target aarch64 --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_c.txt"
 cmp "$TMP/adv_sh.txt" "$TMP/adv_c.txt"
 proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh.txt")
 if [ "$proven_cnt" -ne 31 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
@@ -272,7 +272,7 @@ emit pm4.text
 end
 EOF
     "$SELFHOST" build --target aarch64 --emit obj "$TMP/pm4_mod.asm" -o "$TMP/pm4_sh.o"
-    "$KYOGRE"   build --target aarch64 --emit obj "$TMP/pm4_mod.asm" -o "$TMP/pm4_c.o"
+    "$SAPPHIRE"   build --target aarch64 --emit obj "$TMP/pm4_mod.asm" -o "$TMP/pm4_c.o"
     cmp "$TMP/pm4_sh.o" "$TMP/pm4_c.o"
 
     cat > "$TMP/pm4_oracle.c" << 'EOF'
@@ -444,7 +444,7 @@ emit shir.text
 emit ir3.text
 EOF
     "$SELFHOST" advise --no-lint --no-fmt --target aapcs64 --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_sh.txt"
-    "$KYOGRE"   advise --target aapcs64 --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
+    "$SAPPHIRE"   advise --target aapcs64 --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
     cmp "$TMP/ir3_adv_sh.txt" "$TMP/ir3_adv_c.txt"
     ir3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/ir3_adv_sh.txt")
     if [ "$ir3_proven" -lt 52 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
@@ -487,7 +487,7 @@ emit ir3.text
 end
 EOF
     "$SELFHOST" build --target aapcs64 --emit obj "$TMP/ir3_mod.asm" -o "$TMP/ir3_sh.o"
-    "$KYOGRE"   build --target aapcs64 --emit obj "$TMP/ir3_mod.asm" -o "$TMP/ir3_c.o"
+    "$SAPPHIRE"   build --target aapcs64 --emit obj "$TMP/ir3_mod.asm" -o "$TMP/ir3_c.o"
     cmp "$TMP/ir3_sh.o" "$TMP/ir3_c.o"
 
     cat > "$TMP/ir3_oracle.c" << 'EOF'
@@ -607,7 +607,7 @@ EOF
 
     echo "==> 7. Phase 1 /dev/dxg freestanding runtime & live Adreno X1-85 probe"
     "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_sh.txt"
-    "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_c.txt"
+    "$SAPPHIRE"   advise --target aarch64 --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_c.txt"
     cmp "$TMP/dxg_adv_sh.txt" "$TMP/dxg_adv_c.txt"
     dxg_proven=$(grep -c '^\[PROVEN  \]' "$TMP/dxg_adv_sh.txt")
     if [ "$dxg_proven" -lt 54 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/dxg_adv_sh.txt"; then
@@ -622,7 +622,7 @@ EOF
         exit 1
     fi
     "$SELFHOST" build --target aarch64 examples/gpu/dxg_probe.asm -o "$TMP/dxg_probe_sh"
-    "$KYOGRE"   build --target aarch64 examples/gpu/dxg_probe.asm -o "$TMP/dxg_probe_c"
+    "$SAPPHIRE"   build --target aarch64 examples/gpu/dxg_probe.asm -o "$TMP/dxg_probe_c"
     cmp "$TMP/dxg_probe_sh" "$TMP/dxg_probe_c"
     echo "    OK: dxg_probe ($(wc -c < "$TMP/dxg_probe_sh") B, ${dxg_proven}/54 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
@@ -636,7 +636,7 @@ EOF
 
     echo "==> 8. Phase 1 raw Adreno X1-85 PM4 silicon proof (CP_MEM_WRITE + CP_EVENT_WRITE7)"
     "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_sh.txt"
-    "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_c.txt"
+    "$SAPPHIRE"   advise --target aarch64 --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_c.txt"
     cmp "$TMP/p1_adv_sh.txt" "$TMP/p1_adv_c.txt"
     p1_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p1_adv_sh.txt")
     if [ "$p1_proven" -lt 85 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
@@ -651,7 +651,7 @@ EOF
         exit 1
     fi
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_phase1.asm -o "$TMP/adreno_phase1_sh"
-    "$KYOGRE"   build --target aarch64 examples/gpu/adreno_phase1.asm -o "$TMP/adreno_phase1_c"
+    "$SAPPHIRE"   build --target aarch64 examples/gpu/adreno_phase1.asm -o "$TMP/adreno_phase1_c"
     cmp "$TMP/adreno_phase1_sh" "$TMP/adreno_phase1_c"
     echo "    OK: adreno_phase1 ($(wc -c < "$TMP/adreno_phase1_sh") B, $(grep -c '^\[PROVEN' "$TMP/p1_adv_sh.txt") contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
@@ -664,7 +664,7 @@ EOF
 
     echo "==> 9. Phase 2 portable ShaderIr -> Adreno A7xx ir3 65,536-thread compute + PPM proof"
     "$SELFHOST" advise --no-lint --no-fmt --target aapcs64 --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_sh.txt"
-    "$KYOGRE"   advise --target aapcs64 --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
+    "$SAPPHIRE"   advise --target aapcs64 --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
     cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
     p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
     if [ "$p2_proven" -lt 140 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
@@ -679,7 +679,7 @@ EOF
         exit 1
     fi
     "$SELFHOST" build --target aapcs64 examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_sh"
-    "$KYOGRE"   build --target aapcs64 examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
+    "$SAPPHIRE"   build --target aapcs64 examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
     cmp "$TMP/adreno_compute_sh" "$TMP/adreno_compute_c"
     echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/140 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
@@ -731,7 +731,7 @@ import "$TMP/p25_shmod.asm" as shmod
 EOF
     for arch in aarch64 x86; do
         "$SELFHOST" build --target "$arch" "$TMP/p25_zero.asm" -o "$TMP/p25z_sh_${arch}.bin"
-        "$KYOGRE"   build --target "$arch" "$TMP/p25_zero.asm" -o "$TMP/p25z_c_${arch}.bin"
+        "$SAPPHIRE"   build --target "$arch" "$TMP/p25_zero.asm" -o "$TMP/p25z_c_${arch}.bin"
         cmp "$TMP/p25z_sh_${arch}.bin" "$TMP/p25z_c_${arch}.bin"
         test "$(wc -c < "$TMP/p25z_sh_${arch}.bin")" -eq 0
     done
@@ -749,10 +749,10 @@ k_ir:
 EOF
     for arch in aarch64 x86; do
         "$SELFHOST" build --target "$arch" "$TMP/p25_emit_ir3.asm" -o "$TMP/p25_ir3_sh_${arch}.bin"
-        "$KYOGRE"   build --target "$arch" "$TMP/p25_emit_ir3.asm" -o "$TMP/p25_ir3_c_${arch}.bin"
+        "$SAPPHIRE"   build --target "$arch" "$TMP/p25_emit_ir3.asm" -o "$TMP/p25_ir3_c_${arch}.bin"
         cmp "$TMP/p25_ir3_sh_${arch}.bin" "$TMP/p25_ir3_c_${arch}.bin"
         "$SELFHOST" build --target "$arch" "$TMP/p25_emit_ir.asm" -o "$TMP/p25_ir_sh_${arch}.bin"
-        "$KYOGRE"   build --target "$arch" "$TMP/p25_emit_ir.asm" -o "$TMP/p25_ir_c_${arch}.bin"
+        "$SAPPHIRE"   build --target "$arch" "$TMP/p25_emit_ir.asm" -o "$TMP/p25_ir_c_${arch}.bin"
         cmp "$TMP/p25_ir_sh_${arch}.bin" "$TMP/p25_ir_c_${arch}.bin"
     done
     cmp "$TMP/p25_ir3_sh_aarch64.bin" "$TMP/p25_ir3_sh_x86.bin"
@@ -830,7 +830,7 @@ EOF
         if "$SELFHOST" build --target aarch64 "$TMP/p25_bad.asm" -o "$TMP/p25_bad.bin" 2>/dev/null; then
             echo "FAIL: selfhost accepted invalid Phase 2.5 shader input"; exit 1
         fi
-        if "$KYOGRE" build --target aarch64 "$TMP/p25_bad.asm" -o "$TMP/p25_bad.bin" 2>/dev/null; then
+        if "$SAPPHIRE" build --target aarch64 "$TMP/p25_bad.asm" -o "$TMP/p25_bad.bin" 2>/dev/null; then
             echo "FAIL: C17 accepted invalid Phase 2.5 shader input"; exit 1
         fi
     done
@@ -858,13 +858,13 @@ EOF
         echo 'assert k_big.OP_COUNT == 553'
     } > "$TMP/p25_big.asm"
     "$SELFHOST" build --target aarch64 "$TMP/p25_big.asm" -o "$TMP/p25_big_sh.bin"
-    "$KYOGRE"   build --target aarch64 "$TMP/p25_big.asm" -o "$TMP/p25_big_c.bin"
+    "$SAPPHIRE"   build --target aarch64 "$TMP/p25_big.asm" -o "$TMP/p25_big_c.bin"
     cmp "$TMP/p25_big_sh.bin" "$TMP/p25_big_c.bin"
     echo "    OK: >512-op dynamic shader growth + inactive frame= skipping + v01 parity verified (selfhost == C17)"
 
     # Live Adreno X1-85 silicon proof of examples/gpu/adreno_shader_lang.asm
     "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_sh.txt"
-    "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_c.txt"
+    "$SAPPHIRE"   advise --target aarch64 --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_c.txt"
     cmp "$TMP/p25_adv_sh.txt" "$TMP/p25_adv_c.txt"
     p25_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p25_adv_sh.txt")
     if [ "$p25_proven" -lt 88 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p25_adv_sh.txt"; then
@@ -879,7 +879,7 @@ EOF
         exit 1
     fi
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_shader_lang.asm -o "$TMP/adreno_lang_sh"
-    "$KYOGRE"   build --target aarch64 examples/gpu/adreno_shader_lang.asm -o "$TMP/adreno_lang_c"
+    "$SAPPHIRE"   build --target aarch64 examples/gpu/adreno_shader_lang.asm -o "$TMP/adreno_lang_c"
     cmp "$TMP/adreno_lang_sh" "$TMP/adreno_lang_c"
     echo "    OK: adreno_shader_lang ($(wc -c < "$TMP/adreno_lang_sh") B, ${p25_proven}/86 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
@@ -959,10 +959,10 @@ k_p3ir:
 EOF
     for arch in aarch64 x86; do
         "$SELFHOST" build --target "$arch" "$TMP/p3_emit_a7.asm" -o "$TMP/p3_a7_sh_${arch}.bin"
-        "$KYOGRE"   build --target "$arch" "$TMP/p3_emit_a7.asm" -o "$TMP/p3_a7_c_${arch}.bin"
+        "$SAPPHIRE"   build --target "$arch" "$TMP/p3_emit_a7.asm" -o "$TMP/p3_a7_c_${arch}.bin"
         cmp "$TMP/p3_a7_sh_${arch}.bin" "$TMP/p3_a7_c_${arch}.bin"
         "$SELFHOST" build --target "$arch" "$TMP/p3_emit_ir.asm" -o "$TMP/p3_ir_sh_${arch}.bin"
-        "$KYOGRE"   build --target "$arch" "$TMP/p3_emit_ir.asm" -o "$TMP/p3_ir_c_${arch}.bin"
+        "$SAPPHIRE"   build --target "$arch" "$TMP/p3_emit_ir.asm" -o "$TMP/p3_ir_c_${arch}.bin"
         cmp "$TMP/p3_ir_sh_${arch}.bin" "$TMP/p3_ir_c_${arch}.bin"
     done
     cmp "$TMP/p3_a7_sh_aarch64.bin" "$TMP/p3_a7_sh_x86.bin"
@@ -981,14 +981,14 @@ EOF
         if "$SELFHOST" build --target aarch64 "$TMP/p3_bad.asm" -o "$TMP/p3_bad.bin" 2>/dev/null; then
             echo "FAIL: selfhost accepted invalid Phase 3 shader input"; exit 1
         fi
-        if "$KYOGRE" build --target aarch64 "$TMP/p3_bad.asm" -o "$TMP/p3_bad.bin" 2>/dev/null; then
+        if "$SAPPHIRE" build --target aarch64 "$TMP/p3_bad.asm" -o "$TMP/p3_bad.bin" 2>/dev/null; then
             echo "FAIL: C17 accepted invalid Phase 3 shader input"; exit 1
         fi
     done
 
     # Live Adreno X1-85 3D Raytracer proof
     "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_sh.txt"
-    "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_c.txt"
+    "$SAPPHIRE"   advise --target aarch64 --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_c.txt"
     cmp "$TMP/p3_adv_sh.txt" "$TMP/p3_adv_c.txt"
     p3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3_adv_sh.txt")
     if [ "$p3_proven" -lt 88 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3_adv_sh.txt"; then
@@ -1003,7 +1003,7 @@ EOF
         exit 1
     fi
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_3d_raytrace.asm -o "$TMP/adreno_3d_sh"
-    "$KYOGRE"   build --target aarch64 examples/gpu/adreno_3d_raytrace.asm -o "$TMP/adreno_3d_c"
+    "$SAPPHIRE"   build --target aarch64 examples/gpu/adreno_3d_raytrace.asm -o "$TMP/adreno_3d_c"
     cmp "$TMP/adreno_3d_sh" "$TMP/adreno_3d_c"
     echo "    OK: adreno_3d_raytrace ($(wc -c < "$TMP/adreno_3d_sh") B, ${p3_proven}/86 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
@@ -1025,19 +1025,19 @@ EOF
         exit 1
     fi
     "$SELFHOST" build --target win64_a64 examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_sh.exe"
-    "$KYOGRE"   build --target win64_a64 examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_c.exe"
+    "$SAPPHIRE"   build --target win64_a64 examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_c.exe"
     cmp "$TMP/adreno_3d_sh.exe" "$TMP/adreno_3d_c.exe"
     echo "    OK: adreno_3d_raytrace.exe ($(wc -c < "$TMP/adreno_3d_sh.exe") B, ${p3w_proven}/56 contracts PROVEN, selfhost == C17)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
         chmod +x "$TMP/adreno_3d_sh.exe"
-        "$TMP/adreno_3d_sh.exe" --snapshot "C:\\Users\\Public\\kyogre_p3_win_test.ppm" | tee "$TMP/adreno_3d_win.out"
+        "$TMP/adreno_3d_sh.exe" --snapshot "C:\\Users\\Public\\sapphire_p3_win_test.ppm" | tee "$TMP/adreno_3d_win.out"
         grep -q '^ADRENO_WIN32_3D_RAYTRACE_PROVEN$' "$TMP/adreno_3d_win.out"
-        test "$(wc -c < /mnt/c/Users/Public/kyogre_p3_win_test.ppm)" -eq 196623
+        test "$(wc -c < /mnt/c/Users/Public/sapphire_p3_win_test.ppm)" -eq 196623
         if [ -f "$TMP/gpu_3d.ppm" ]; then
-            cmp "$TMP/gpu_3d.ppm" /mnt/c/Users/Public/kyogre_p3_win_test.ppm
+            cmp "$TMP/gpu_3d.ppm" /mnt/c/Users/Public/sapphire_p3_win_test.ppm
             echo "    OK: Native Windows 11 .exe PPM matches Linux WSL2 PPM byte-for-byte (196,623 bytes)!"
         fi
-        rm -f /mnt/c/Users/Public/kyogre_p3_win_test.ppm
+        rm -f /mnt/c/Users/Public/sapphire_p3_win_test.ppm
     fi
 
     echo "==> 13. Phase 4 Zero-Cost std/gpu/ Library (GpuArena/GpuPool/cmd/backends + Live Multi-Pass HDR Bloom)"
@@ -1078,7 +1078,7 @@ emit gmem.text
 end
 EOF
     "$SELFHOST" build --target aarch64 --emit obj "$TMP/p4_gmem_wrap.asm" -o "$TMP/p4_gmem_sh.o"
-    "$KYOGRE"   build --target aarch64 --emit obj "$TMP/p4_gmem_wrap.asm" -o "$TMP/p4_gmem_c.o"
+    "$SAPPHIRE"   build --target aarch64 --emit obj "$TMP/p4_gmem_wrap.asm" -o "$TMP/p4_gmem_c.o"
     cmp "$TMP/p4_gmem_sh.o" "$TMP/p4_gmem_c.o"
     cat > "$TMP/p4_gmem_test.c" << 'EOF'
 #include <assert.h>
@@ -1185,7 +1185,7 @@ emit gmem.text
 end
 EOF
     "$SELFHOST" build --target x86 --emit obj "$TMP/p4_gmem_x64_wrap.asm" -o "$TMP/p4_gmem_x64_sh.o"
-    "$KYOGRE"   build --target x86 --emit obj "$TMP/p4_gmem_x64_wrap.asm" -o "$TMP/p4_gmem_x64_c.o"
+    "$SAPPHIRE"   build --target x86 --emit obj "$TMP/p4_gmem_x64_wrap.asm" -o "$TMP/p4_gmem_x64_c.o"
     cmp "$TMP/p4_gmem_x64_sh.o" "$TMP/p4_gmem_x64_c.o"
     if [ "$HOST_ARCH" = "x86_64" ]; then
         gcc -O2 "$TMP/p4_gmem_test.c" "$TMP/p4_gmem_x64_sh.o" -o "$TMP/p4_gmem_x64_test"
@@ -1244,7 +1244,7 @@ emit gpu.text
 end
 EOF
     "$SELFHOST" build --target aarch64 --emit obj "$TMP/p4_cmd_wrap.asm" -o "$TMP/p4_cmd_sh.o"
-    "$KYOGRE"   build --target aarch64 --emit obj "$TMP/p4_cmd_wrap.asm" -o "$TMP/p4_cmd_c.o"
+    "$SAPPHIRE"   build --target aarch64 --emit obj "$TMP/p4_cmd_wrap.asm" -o "$TMP/p4_cmd_c.o"
     cmp "$TMP/p4_cmd_sh.o" "$TMP/p4_cmd_c.o"
     cat > "$TMP/p4_cmd_test.c" << 'EOF'
 #include <assert.h>
@@ -1353,14 +1353,14 @@ emit gpu.idt
 emit gpu.rdata
 EOF
     "$SELFHOST" build --target aarch64 "$TMP/p4_win_be.asm" -o "$TMP/p4_win_sh.bin"
-    "$KYOGRE"   build --target aarch64 "$TMP/p4_win_be.asm" -o "$TMP/p4_win_c.bin"
+    "$SAPPHIRE"   build --target aarch64 "$TMP/p4_win_be.asm" -o "$TMP/p4_win_c.bin"
     cmp "$TMP/p4_win_sh.bin" "$TMP/p4_win_c.bin"
     test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 "$TMP/p4_win_be.asm")"
     echo "    OK: std/gpu/backend/adreno_win32.asm ($(wc -c < "$TMP/p4_win_sh.bin") B, 0 findings, selfhost == C17)"
 
     # 13c. Phase 4 multi-pass 3D HDR + bloom pipeline (121/121 contracts PROVEN, selfhost == C17, live silicon + CPU oracle)
     "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts examples/gpu/adreno_multipass_post.asm > "$TMP/p4_adv_sh.txt"
-    "$KYOGRE"   advise --target aarch64 --contracts examples/gpu/adreno_multipass_post.asm > "$TMP/p4_adv_c.txt"
+    "$SAPPHIRE"   advise --target aarch64 --contracts examples/gpu/adreno_multipass_post.asm > "$TMP/p4_adv_c.txt"
     cmp "$TMP/p4_adv_sh.txt" "$TMP/p4_adv_c.txt"
     p4_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p4_adv_sh.txt")
     if [ "$p4_proven" -lt 128 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4_adv_sh.txt"; then
@@ -1370,7 +1370,7 @@ EOF
     fi
     test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 examples/gpu/adreno_multipass_post.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_multipass_post.asm -o "$TMP/adreno_p4_sh"
-    "$KYOGRE"   build --target aarch64 examples/gpu/adreno_multipass_post.asm -o "$TMP/adreno_p4_c"
+    "$SAPPHIRE"   build --target aarch64 examples/gpu/adreno_multipass_post.asm -o "$TMP/adreno_p4_c"
     cmp "$TMP/adreno_p4_sh" "$TMP/adreno_p4_c"
     echo "    OK: adreno_multipass_post ($(wc -c < "$TMP/adreno_p4_sh") B, ${p4_proven}/128 contracts PROVEN, selfhost == C17)"
 
@@ -1486,19 +1486,19 @@ PYEOF
         exit 1
     fi
     "$SELFHOST" build --target win64_a64 examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_sh.exe"
-    "$KYOGRE"   build --target win64_a64 examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_c.exe"
+    "$SAPPHIRE"   build --target win64_a64 examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_c.exe"
     cmp "$TMP/adreno_p4_sh.exe" "$TMP/adreno_p4_c.exe"
     echo "    OK: adreno_multipass_bloom.exe ($(wc -c < "$TMP/adreno_p4_sh.exe") B, ${p4w_proven}/79 contracts PROVEN, selfhost == C17)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
         chmod +x "$TMP/adreno_p4_sh.exe"
-        "$TMP/adreno_p4_sh.exe" --snapshot "C:\\Users\\Public\\kyogre_p4_win_test.ppm" | tee "$TMP/adreno_p4_win.out"
+        "$TMP/adreno_p4_sh.exe" --snapshot "C:\\Users\\Public\\sapphire_p4_win_test.ppm" | tee "$TMP/adreno_p4_win.out"
         grep -q '^ADRENO_WIN32_PHASE4_MULTIPASS_PROVEN$' "$TMP/adreno_p4_win.out"
-        test "$(wc -c < /mnt/c/Users/Public/kyogre_p4_win_test.ppm)" -eq 196623
+        test "$(wc -c < /mnt/c/Users/Public/sapphire_p4_win_test.ppm)" -eq 196623
         if [ -f "$TMP/gpu_p4_bloom.ppm" ]; then
-            cmp "$TMP/gpu_p4_bloom.ppm" /mnt/c/Users/Public/kyogre_p4_win_test.ppm
+            cmp "$TMP/gpu_p4_bloom.ppm" /mnt/c/Users/Public/sapphire_p4_win_test.ppm
             echo "    OK: Native Windows 11 Phase 4 .exe PPM matches Linux WSL2 PPM byte-for-byte (196,623 bytes)!"
         fi
-        rm -f /mnt/c/Users/Public/kyogre_p4_win_test.ppm
+        rm -f /mnt/c/Users/Public/sapphire_p4_win_test.ppm
     fi
 
     echo "==> 14. Track 2: Portable Second Shader Backend (emit ... as spirv10 + std/gpu/spirv.asm)"
@@ -2036,10 +2036,10 @@ PYEOF
     echo "    OK: adreno_gltf_viewer.exe ($(wc -c < "$TMP/adreno_gltf_viewer.exe") B, ${t5_win_proven}/159 contracts PROVEN, 0 findings)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
         chmod +x "$TMP/adreno_gltf_viewer.exe"
-        "$TMP/adreno_gltf_viewer.exe" --snapshot 'C:\Users\Public\kyogre_t5_win_test.ppm' | tee "$TMP/t5_win.out"
+        "$TMP/adreno_gltf_viewer.exe" --snapshot 'C:\Users\Public\sapphire_t5_win_test.ppm' | tee "$TMP/t5_win.out"
         grep -q '^ADRENO_WIN32_GLTF_VIEWER_PROVEN$' "$TMP/t5_win.out"
-        test "$(wc -c < /mnt/c/Users/Public/kyogre_t5_win_test.ppm)" -eq $((15 + 384*384*3))
-        rm -f /mnt/c/Users/Public/kyogre_t5_win_test.ppm
+        test "$(wc -c < /mnt/c/Users/Public/sapphire_t5_win_test.ppm)" -eq $((15 + 384*384*3))
+        rm -f /mnt/c/Users/Public/sapphire_t5_win_test.ppm
         echo "    OK: Live Windows 11 ARM64 glTF 2.0 + TPL1 PBR viewer snapshot verified (384x384 P6 PPM)!"
     else
         echo "    SKIP live Windows 11 ARM64 glTF viewer execution"
@@ -2054,7 +2054,7 @@ import "std/gpu/amd/pm4.asm" as apm4
 emit apm4.text
 EOF
 "$SELFHOST" advise --no-lint --no-fmt --target x86 --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_sh.txt"
-"$KYOGRE"   advise --target x86 --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_c.txt"
+"$SAPPHIRE"   advise --target x86 --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_c.txt"
 cmp "$TMP/amd_pm4_ct_sh.txt" "$TMP/amd_pm4_ct_c.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -ge 26
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_pm4_ct_sh.txt"
@@ -2098,7 +2098,7 @@ emit apm4.text
 end
 EOF
 "$SELFHOST" build --target x86 --emit obj "$TMP/amd_pm4_wrap.asm" -o "$TMP/amd_pm4_sh.o"
-"$KYOGRE"   build --target x86 --emit obj "$TMP/amd_pm4_wrap.asm" -o "$TMP/amd_pm4_c.o"
+"$SAPPHIRE"   build --target x86 --emit obj "$TMP/amd_pm4_wrap.asm" -o "$TMP/amd_pm4_c.o"
 cmp "$TMP/amd_pm4_sh.o" "$TMP/amd_pm4_c.o"
 if [ "$HOST_ARCH" = "x86_64" ]; then
     cat > "$TMP/amd_pm4_oracle.c" << 'EOF'
@@ -2188,24 +2188,24 @@ fi
 
 echo "==> 20. AMD RDNA2 Phase 1: Native x86-64 /dev/dri/renderD* Runtime & Live PM4 Silicon Proof"
 "$SELFHOST" advise --no-lint --no-fmt --target x86 --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_sh.txt"
-"$KYOGRE"   advise --target x86 --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_c.txt"
+"$SAPPHIRE"   advise --target x86 --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_c.txt"
 cmp "$TMP/amd_probe_ct_sh.txt" "$TMP/amd_probe_ct_c.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_probe_ct_sh.txt")" -ge 36
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_probe_ct_sh.txt"
 test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 examples/gpu/amd_probe.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_probe.asm -o "$TMP/amd_probe_sh"
-"$KYOGRE"   build --target x86 examples/gpu/amd_probe.asm -o "$TMP/amd_probe_c"
+"$SAPPHIRE"   build --target x86 examples/gpu/amd_probe.asm -o "$TMP/amd_probe_c"
 cmp "$TMP/amd_probe_sh" "$TMP/amd_probe_c"
 echo "    OK: amd_probe ($(wc -c < "$TMP/amd_probe_sh") B, 36/36 contracts PROVEN, selfhost == C17)"
 
 "$SELFHOST" advise --no-lint --no-fmt --target x86 --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_sh.txt"
-"$KYOGRE"   advise --target x86 --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_c.txt"
+"$SAPPHIRE"   advise --target x86 --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_c.txt"
 cmp "$TMP/amd_p1_ct_sh.txt" "$TMP/amd_p1_ct_c.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -ge 75
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_p1_ct_sh.txt"
 test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 examples/gpu/amd_phase1.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_sh"
-"$KYOGRE"   build --target x86 examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_c"
+"$SAPPHIRE"   build --target x86 examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_c"
 cmp "$TMP/amd_phase1_sh" "$TMP/amd_phase1_c"
 echo "    OK: amd_phase1 ($(wc -c < "$TMP/amd_phase1_sh") B, 71/71 contracts PROVEN, selfhost == C17)"
 
@@ -2605,9 +2605,9 @@ echo "    OK: amd_pbr_viewer --prune ($(wc -c < "$TMP/amd_pbr_viewer_gc") B, $(g
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
     chmod +x "$TMP/amd_pbr_viewer_sh"
     if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
-        offscreen -n kyogre-test-gpu exec -- timeout 10 "$TMP/amd_pbr_viewer_sh" --wayland --frames 3
-        offscreen -n kyogre-test-gpu exec -- timeout 10 "$TMP/amd_pbr_viewer_sh" --x11 --frames 3
-        offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
+        offscreen -n sapphire-test-gpu exec -- timeout 10 "$TMP/amd_pbr_viewer_sh" --wayland --frames 3
+        offscreen -n sapphire-test-gpu exec -- timeout 10 "$TMP/amd_pbr_viewer_sh" --x11 --frames 3
+        offscreen -n sapphire-test-gpu stop >/dev/null 2>&1 || true
         echo "    OK: Live headless Wayland + X11 RDNA 2 PBR viewer verified (3 frames each, exit 0)!"
     fi
 fi
@@ -2650,9 +2650,9 @@ echo "    OK: amd_bench_win ($(wc -c < "$TMP/amd_bench_win_sh") B, W^X hardened,
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
     chmod +x "$TMP/amd_bench_win_sh"
     if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
-        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/amd_bench_win_sh" --wayland --objects 256 --compute --multi --frames 5
-        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/amd_bench_win_sh" --x11 --objects 128 --frames 3
-        offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
+        offscreen -n sapphire-test-gpu exec -- timeout 15 "$TMP/amd_bench_win_sh" --wayland --objects 256 --compute --multi --frames 5
+        offscreen -n sapphire-test-gpu exec -- timeout 15 "$TMP/amd_bench_win_sh" --x11 --objects 128 --frames 3
+        offscreen -n sapphire-test-gpu stop >/dev/null 2>&1 || true
         echo "    OK: Live headless Wayland (DMA-BUF+Async CS) + X11 visual RDNA 2 benchmark verified!"
     fi
 fi
@@ -2673,9 +2673,9 @@ echo "    OK: amd_gpu_driven ($(wc -c < "$TMP/amd_gpu_driven_sh") B, W^X hardene
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
     chmod +x "$TMP/amd_gpu_driven_sh"
     if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
-        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/amd_gpu_driven_sh" --wayland --objects 8192 --frames 5
-        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/amd_gpu_driven_sh" --x11 --objects 2048 --frames 3
-        offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
+        offscreen -n sapphire-test-gpu exec -- timeout 15 "$TMP/amd_gpu_driven_sh" --wayland --objects 8192 --frames 5
+        offscreen -n sapphire-test-gpu exec -- timeout 15 "$TMP/amd_gpu_driven_sh" --x11 --objects 2048 --frames 3
+        offscreen -n sapphire-test-gpu stop >/dev/null 2>&1 || true
         echo "    OK: Live headless Wayland (8K GPU-driven indirect + frustum radar) + X11 verified!"
     fi
 fi
@@ -2797,9 +2797,9 @@ echo "    OK: aquarium --prune ($(wc -c < "$TMP/aquarium_sh") B, 44 default / 29
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
     chmod +x "$TMP/aquarium_sh"
     if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
-        offscreen -n kyogre-test-gpu exec -- timeout 45 "$TMP/aquarium_sh" --wayland --demo 0 --cycle 1 --frames 44
-        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/aquarium_sh" --x11 --demo 17 --frames 2
-        offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
+        offscreen -n sapphire-test-gpu exec -- timeout 45 "$TMP/aquarium_sh" --wayland --demo 0 --cycle 1 --frames 44
+        offscreen -n sapphire-test-gpu exec -- timeout 15 "$TMP/aquarium_sh" --x11 --demo 17 --frames 2
+        offscreen -n sapphire-test-gpu stop >/dev/null 2>&1 || true
         echo "    OK: Live headless Wayland (all 44 default exhibits cycled!) + X11 Black Hole verified!"
     fi
 fi

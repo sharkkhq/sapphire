@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="./kyogre"
+KY="./sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP_BASE="/tmp/opencode"
@@ -434,9 +434,9 @@ check_clobbers "calls_wide_asm"  "abi.volatile_gp, flags"
 check_clobbers "transitive_wide" "abi.volatile_gp, flags"
 check_clobbers "calls_extern_c"  "abi.volatile_gp, flags"
 
-# Verify Kyogre contract proof on BOTH sysv_x64 and aapcs64 when called from:
-#  - a tight-contract Kyogre caller calling pure_caller (MUST PROVE on aapcs64!)
-#  - a wide-contract Kyogre caller calling transitive_wide (MUST PROVE on both!)
+# Verify Sapphire contract proof on BOTH sysv_x64 and aapcs64 when called from:
+#  - a tight-contract Sapphire caller calling pure_caller (MUST PROVE on aapcs64!)
+#  - a wide-contract Sapphire caller calling transitive_wide (MUST PROVE on both!)
 cat > "$TMP/matrix_harness.asm" << 'EOF'
 if_arch aarch64
 elseif_arch x86
@@ -449,7 +449,7 @@ import "tight_mod.asm" as tm
 import "wide_mod.asm" as wm
 import "clobber_matrix.asm" as cm
 
-// Tight Kyogre caller invoking cm.pure_caller (would FAIL on aapcs64 if cm.pure_caller emitted abi.volatile_gp!)
+// Tight Sapphire caller invoking cm.pure_caller (would FAIL on aapcs64 if cm.pure_caller emitted abi.volatile_gp!)
 contract ky_tight_caller
     inputs    abi.arg0
     outputs   abi.ret0
@@ -465,7 +465,7 @@ ky_tight_caller:
         ret
     end
 
-// Wide Kyogre caller invoking cm.transitive_wide and cm.calls_extern_c
+// Wide Sapphire caller invoking cm.transitive_wide and cm.calls_extern_c
 contract ky_wide_caller
     inputs    abi.arg0
     outputs   abi.ret0

@@ -5,8 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="./kyogre"
-SEED="./bootstrap/kyogre"
+KY="./sapphire"
+SEED="./bootstrap/sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP_BASE="/tmp/opencode"
@@ -14,7 +14,7 @@ mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_portable_rt.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-CASES=(empty kyogre high_bytes nul_before_guard sole_nul_before_guard)
+CASES=(empty sapphire high_bytes nul_before_guard sole_nul_before_guard)
 
 EXPECTED_X64_HEX="4889fe0fb6164885d2740c4883c6010fb6164885d275f44829fe4889f0c3"
 EXPECTED_A64_HEX="e10300aa22004039820000b42104009122004039c2ffffb5210000cbe00301aac0035fd6"
@@ -95,11 +95,11 @@ verify_goldens() {
     local g_x64="$SCRIPT_DIR/golden_x64.asm"
     local g_a64="$SCRIPT_DIR/golden_a64.asm"
 
-    # x86-64 golden: assemble with ./kyogre and ./bootstrap/kyogre
+    # x86-64 golden: assemble with ./sapphire and ./bootstrap/sapphire
     "$KY"   build --target x86 "$g_x64" -o "$TMP/g_x64_sh.bin"
     "$SEED" build --target x86 "$g_x64" -o "$TMP/g_x64_c17.bin"
     if ! cmp -s "$TMP/g_x64_sh.bin" "$TMP/g_x64_c17.bin"; then
-        echo "FAIL: x86-64 golden differs between ./kyogre and ./bootstrap/kyogre"
+        echo "FAIL: x86-64 golden differs between ./sapphire and ./bootstrap/sapphire"
         return 1
     fi
     local sz_x64 hex_x64
@@ -111,15 +111,15 @@ verify_goldens() {
         echo "  expected: $EXPECTED_X64_HEX"
         return 1
     fi
-    echo "PASS [golden_x64]: 30 bytes; ./kyogre == ./bootstrap/kyogre --target x86 == docs/portable-assembly.md table"
-    echo "  cmd: ./kyogre build --target x86 tests/portable_runtime/golden_x64.asm vs ./bootstrap/kyogre build --target x86"
+    echo "PASS [golden_x64]: 30 bytes; ./sapphire == ./bootstrap/sapphire --target x86 == docs/portable-assembly.md table"
+    echo "  cmd: ./sapphire build --target x86 tests/portable_runtime/golden_x64.asm vs ./bootstrap/sapphire build --target x86"
     dump_hex_spaced "$TMP/g_x64_sh.bin"
 
-    # AArch64 golden: assemble with ./kyogre and ./bootstrap/kyogre, compare with src/sys.asm's strlen
+    # AArch64 golden: assemble with ./sapphire and ./bootstrap/sapphire, compare with src/sys.asm's strlen
     "$KY"   build --target aarch64 "$g_a64" -o "$TMP/g_a64_sh.bin"
     "$SEED" build --target aarch64 "$g_a64" -o "$TMP/g_a64_c17.bin"
     if ! cmp -s "$TMP/g_a64_sh.bin" "$TMP/g_a64_c17.bin"; then
-        echo "FAIL: AArch64 golden differs between ./kyogre and ./bootstrap/kyogre"
+        echo "FAIL: AArch64 golden differs between ./sapphire and ./bootstrap/sapphire"
         return 1
     fi
 
@@ -140,8 +140,8 @@ verify_goldens() {
         echo "  expected: $EXPECTED_A64_HEX"
         return 1
     fi
-    echo "PASS [golden_a64]: 36 bytes; ./kyogre == ./bootstrap/kyogre --target aarch64 == src/sys.asm strlen"
-    echo "  cmd: ./kyogre build --target aarch64 tests/portable_runtime/golden_a64.asm vs ./bootstrap/kyogre + src/sys.asm extract"
+    echo "PASS [golden_a64]: 36 bytes; ./sapphire == ./bootstrap/sapphire --target aarch64 == src/sys.asm strlen"
+    echo "  cmd: ./sapphire build --target aarch64 tests/portable_runtime/golden_a64.asm vs ./bootstrap/sapphire + src/sys.asm extract"
     dump_hex_spaced "$TMP/g_a64_sh.bin"
 }
 

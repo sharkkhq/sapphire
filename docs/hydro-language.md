@@ -1,7 +1,7 @@
 # Hydro — Language Specification
 
-> **Status:** Living specification with an active **CPU + GPU Compute compiler implementation** in [`tools/hydro/`](../tools/hydro/README.md) (`./hydro`, pure portable Kyogre assembly targeting `aapcs64`, `sysv_x64`, and `darwin_a64`; build with `make hydro`, prove contracts with `make advise-hydro`, test end-to-end with `make test-hydro`). See [Section 12](#12-implementation-status--phased-roadmap) for the exact boundary between what is **implemented today** and what is **specified for upcoming phases**.  
-> **Language:** **Hydro** (`.hydro`) — a unified Lua-aesthetic systems & GPU language layered directly over Kyogre assembly and Kyogre's portable `ShaderIrOp`.  
+> **Status:** Living specification with an active **CPU + GPU Compute compiler implementation** in [`tools/hydro/`](../tools/hydro/README.md) (`./hydro`, pure portable Sapphire assembly targeting `aapcs64`, `sysv_x64`, and `darwin_a64`; build with `make hydro`, prove contracts with `make advise-hydro`, test end-to-end with `make test-hydro`). See [Section 12](#12-implementation-status--phased-roadmap) for the exact boundary between what is **implemented today** and what is **specified for upcoming phases**.  
+> **Language:** **Hydro** (`.hydro`) — a unified Lua-aesthetic systems & GPU language layered directly over Sapphire assembly and Sapphire's portable `ShaderIrOp`.  
 > **Companion Docs:** [`hydro-vs-assembly.md`](hydro-vs-assembly.md) (side-by-side application comparisons) · [`hydro-shaders.md`](hydro-shaders.md) (GPU shader bindings, lowering, and occupancy rules — compute shaders implemented) · [`hydro-complexity-audit.md`](hydro-complexity-audit.md) (simplicity triage & Before/After audit) · [`tools/hydro/README.md`](../tools/hydro/README.md) (compiler architecture & CLI).  
 > **Design Review:** Concepts rubber-ducked against **GPT-6.2 Sol** and **Gemini 4 Neon** across four passes (including a final complexity audit cutting the surface from 47+ to **34 keywords**).
 
@@ -9,19 +9,19 @@
 
 ## 1. Thesis, Unified Stack Philosophy & Design Invariants
 
-**Hydro** is a freestanding systems language layered directly over the entire Kyogre stack (CPU assembly + GPU shader IR):
+**Hydro** is a freestanding systems language layered directly over the entire Sapphire stack (CPU assembly + GPU shader IR):
 
 - **Spiritually our own C:** zero runtime, zero GC, zero hidden allocations, explicit memory layout, typed pointers, manual stack/arena lifetimes, deterministic C ABI and ELF64/flat-binary interop, and first-class inline assembly.
-- **Aesthetically Lua:** keyword-delimited blocks (`function ... end`, `if ... then ... elseif ... else ... end`, `while ... do ... end`, `for ... do ... end`), `local` bindings, `~=` inequality, `and`/`or`/`not` boolean logic, `[=[ ... ]=]` raw payloads, multiple return values, record literals, and `:` method call sugar (paired with C-style `//` and `/* ... */` comments matching Kyogre).
-- **Practically extremely thin over Kyogre:** CPU code lowers directly into readable **Kyogre `.asm`** (`do portable`, `frame`, `contract`, `struct`, `region`, `pin`, `emit`); GPU shaders lower directly into Kyogre's existing 70-opcode **`ShaderIrOp[]`** (`adreno_a7xx`, `amd_rdna2/3`, `spirv10`, `shader_ir`).
+- **Aesthetically Lua:** keyword-delimited blocks (`function ... end`, `if ... then ... elseif ... else ... end`, `while ... do ... end`, `for ... do ... end`), `local` bindings, `~=` inequality, `and`/`or`/`not` boolean logic, `[=[ ... ]=]` raw payloads, multiple return values, record literals, and `:` method call sugar (paired with C-style `//` and `/* ... */` comments matching Sapphire).
+- **Practically extremely thin over Sapphire:** CPU code lowers directly into readable **Sapphire `.asm`** (`do portable`, `frame`, `contract`, `struct`, `region`, `pin`, `emit`); GPU shaders lower directly into Sapphire's existing 70-opcode **`ShaderIrOp[]`** (`adreno_a7xx`, `amd_rdna2/3`, `spirv10`, `shader_ir`).
 
 ### Owning the Entire Stack: Five Core Principles
 
-Because Kyogre owns both the CPU assembler and the GPU shader compiler, Hydro unifies notation and verification across both execution domains **without ever hiding hardware boundaries**:
+Because Sapphire owns both the CPU assembler and the GPU shader compiler, Hydro unifies notation and verification across both execution domains **without ever hiding hardware boundaries**:
 
 1. **Same types and expressions across CPU and GPU:** One scalar and fixed-vector type system (`bool`, `u32`, `i32`, `f32`, `u32x2..4`, `i32x2..4`, `f32x2..4`), shared swizzles (`.rgb1`, `.x0z`), shared casts (`as`), and shared arithmetic/bitwise rules — with domain legality checked explicitly per target.
 2. **Same control-flow syntax wherever supported by the hardware:** `if`/`elseif`/`else`, `while`, `for i in lo ..< hi`, `match`/`when`, `const if`, and bounded `const for` share identical syntax and semantics across CPU and GPU.
-3. **Shared structure declarations with explicitly verified memory layouts:** One `struct` declaration drives host CPU code, GPU `uniform` slots, and GPU `buffer` views — verified automatically at binding time and locked via `const assert(sizeof(...))` and emitted Kyogre `assert`s.
+3. **Shared structure declarations with explicitly verified memory layouts:** One `struct` declaration drives host CPU code, GPU `uniform` slots, and GPU `buffer` views — verified automatically at binding time and locked via `const assert(sizeof(...))` and emitted Sapphire `assert`s.
 4. **One `function` spelling across both domains:** Write value-only math, hashing, and pixel-packing helpers once as ordinary `function`s and call them from both host CPU routines and GPU shaders; reachable operations are verified per calling domain.
 5. **Explicit execution, synchronization, and memory transfers:** Hydro never pretends heterogeneous hardware is homogeneous. There are no implicit kernel launches, no unified CPU/GPU pointers, no hidden uploads/readbacks, no automatic cache flushes, and no silent runtime waits.
 
@@ -39,18 +39,18 @@ One language grammar and typechecker governs both domains; hardware differences 
 
 ### The Invariant Boundary
 
-Kyogre assembly's core invariant is *"abstract notation, never machine behavior."* Hydro preserves that discipline at the next layer up without pretending to be assembly:
+Sapphire assembly's core invariant is *"abstract notation, never machine behavior."* Hydro preserves that discipline at the next layer up without pretending to be assembly:
 
 1. **Hydro chooses registers, spill slots, and instruction recipes deterministically** according to a documented lowering policy.
-2. **Emitted Kyogre `.asm` and `ShaderIrOp[]` are first-class artifacts.** Every instruction, frame slot, register move, clobber, constant materialization, portable IR vreg footprint, and backend register count is inspectable (`kyogre expand`, `--list`, `--map`, `--shader-stats`).
-3. **`kyogre check --contracts` is the CPU translation-validation gate** (auto-generated `contract` per function); **`max_vregs` + uniformity + target capability checks at `emit`** are the GPU gates.
+2. **Emitted Sapphire `.asm` and `ShaderIrOp[]` are first-class artifacts.** Every instruction, frame slot, register move, clobber, constant materialization, portable IR vreg footprint, and backend register count is inspectable (`sapphire expand`, `--list`, `--map`, `--shader-stats`).
+3. **`sapphire check --contracts` is the CPU translation-validation gate** (auto-generated `contract` per function); **`max_vregs` + uniformity + target capability checks at `emit`** are the GPU gates.
 4. **No hidden runtime.** Hydro never silently emits `malloc`, `memcpy`, division helpers, stack probes, GPU submission code, RTTI, exception tables, or hidden startup code.
-5. **Small enough to self-host.** The grammar is LL(1) + Pratt expressions; the entire compiler is designed to fit comfortably as a compact frontend targeting Kyogre `.asm` and `ShaderIrOp`.
+5. **Small enough to self-host.** The grammar is LL(1) + Pratt expressions; the entire compiler is designed to fit comfortably as a compact frontend targeting Sapphire `.asm` and `ShaderIrOp`.
 
 ### Target Scope
 
 - **CPU profiles:** `sysv_x64` (x86-64 System V LP64 Linux), `aapcs64` (AArch64 AAPCS64 LP64 Linux), and `darwin_a64` (macOS ARM64 LP64). Windows (`win64_x64`, `win64_a64`) and `darwin_x64` are v1 milestones.
-- **GPU targets:** All existing Kyogre `ShaderIrOp` backends (`adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `apple_msl`, `spirv10`, `shader_ir`), validated per stage at `emit`.
+- **GPU targets:** All existing Sapphire `ShaderIrOp` backends (`adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `apple_msl`, `spirv10`, `shader_ir`), validated per stage at `emit`.
 
 ---
 
@@ -58,13 +58,13 @@ Kyogre assembly's core invariant is *"abstract notation, never machine behavior.
 
 | Element | Hydro Syntax | Notes |
 |---|---|---|
-| Line comment | `// comment` | Same C-style line comments as Kyogre `.asm`. Ends at newline or EOF. |
-| Block comment | `/* ... */` | Same non-nesting C-style block comments as Kyogre `.asm`. Ends at the first `*/`; unterminated `/*` is an error at its opening line. |
-| Raw payload | `[=[ ... ]=]` | Used for inline `asm` blocks so Hydro's lexer and Kyogre's lexer never collide over comments or nested `end`. |
+| Line comment | `// comment` | Same C-style line comments as Sapphire `.asm`. Ends at newline or EOF. |
+| Block comment | `/* ... */` | Same non-nesting C-style block comments as Sapphire `.asm`. Ends at the first `*/`; unterminated `/*` is an error at its opening line. |
+| Raw payload | `[=[ ... ]=]` | Used for inline `asm` blocks so Hydro's lexer and Sapphire's lexer never collide over comments or nested `end`. |
 | Statements | Newline- or `;`-separated | Semicolons optional (Lua style). Whitespace and indentation are free. |
 | Identifiers | `[A-Za-z_][A-Za-z0-9_]*` | Case-sensitive. |
 | Integer literals | `42`, `0x2a`, `0b101010`, `1_000_000`, `'A'` | Untyped compile-time integers, range-checked against target type at use. |
-| String literals | `"hello\n"` | UTF-8 bytes emitted to static read-only storage with trailing NUL; type is `*const u8`. Escapes match Kyogre (`\\`, `\"`, `\'`, `\n`, `\r`, `\t`, `\0`, `\xNN`). |
+| String literals | `"hello\n"` | UTF-8 bytes emitted to static read-only storage with trailing NUL; type is `*const u8`. Escapes match Sapphire (`\\`, `\"`, `\'`, `\n`, `\r`, `\t`, `\0`, `\xNN`). |
 | Boolean / Null | `true`, `false`, `nil` | `true`/`false` have type `bool`; `nil` is strictly a typed null pointer inferred from context. |
 
 ### Reserved Keywords (34)
@@ -83,7 +83,7 @@ shader    struct    then      true      when      while
 
 ## 3. Type System
 
-Hydro uses **postfix type annotations** (`name: Type`), matching LuaLS/Luau/Teal and Kyogre's own `struct` and `frame locals(...)` syntax. Types appear only in type positions (`:`, `as`, `sizeof`, `alignof`, `offsetof`), eliminating C's declaration ambiguity entirely.
+Hydro uses **postfix type annotations** (`name: Type`), matching LuaLS/Luau/Teal and Sapphire's own `struct` and `frame locals(...)` syntax. Types appear only in type positions (`:`, `as`, `sizeof`, `alignof`, `offsetof`), eliminating C's declaration ambiguity entirely.
 
 ### 3.1 Primitive & Fixed-Vector Types (Unified Across CPU & GPU)
 
@@ -127,7 +127,7 @@ end
 ```
 
 - **Layout in v0 is always `layout=c`** (natural field alignment and tail padding), preventing silent AArch64 unaligned faults and matching C ABI expectations. Contextual `, packed` struct declarations are deferred to v1 (until explicit unaligned load/store and address-taking rules are specified; packed wire formats use `[N]u8` byte arrays in v0).
-- **Zero drift with Kyogre `.asm`:** Because bare `struct` in raw Kyogre `.asm` is byte-packed, Hydro *always* emits `struct Arena, layout=c` plus compile-time `assert Name.SIZE == ...` and field-offset checks into the generated `.asm`. Importing a `struct` directly from a `.asm` file preserves its declared Kyogre layout verbatim (in v0, direct field access on an imported packed struct requires naturally aligned fields; unaligned fields use byte helpers).
+- **Zero drift with Sapphire `.asm`:** Because bare `struct` in raw Sapphire `.asm` is byte-packed, Hydro *always* emits `struct Arena, layout=c` plus compile-time `assert Name.SIZE == ...` and field-offset checks into the generated `.asm`. Importing a `struct` directly from a `.asm` file preserves its declared Sapphire layout verbatim (in v0, direct field access on an imported packed struct requires naturally aligned fields; unaligned fields use byte helpers).
 - **Direct-destination initialization & explicit `..0`:** Record literals `{ cur = buf, endp = endp, base = buf }` are valid only with a known struct destination (a `local` declaration or assignment to a struct lvalue). All fields must be specified unless a fresh `local` initializer ends with an explicit `..0` (`local desc: CsDispatchDesc = { shader_gpu_va = va, local_x = 8, ..0 }`), which deterministically zeroes the **entire `sizeof(T)` storage including padding bytes** via inline stores/loop (never an implicit `memset` call) before storing named fields in source order. Duplicate fields or redundant `..0` when all fields are named are errors. Lowers directly to destination stores with zero temporary aggregate copies.
 
 #### Enums & Context-Inferred `.Variant`
@@ -149,7 +149,7 @@ end
 - `sizeof(T)` -> `usize`
 - `alignof(T)` -> `usize`
 - `offsetof(StructName, field)` -> `usize`
-- `const assert(const_bool_expr)` -> forwards directly to Kyogre `assert`, usable at module or function scope to lock ABI/ioctl/shader struct sizes and offsets.
+- `const assert(const_bool_expr)` -> forwards directly to Sapphire `assert`, usable at module or function scope to lock ABI/ioctl/shader struct sizes and offsets.
 - `expr as Type` — the **only** type conversion mechanism:
   - Integer widening (zero-extends unsigned, sign-extends signed) and narrowing (truncates low bits).
   - Signedness reinterpretation between equal-width integers (`u64` <-> `i64`).
@@ -203,7 +203,7 @@ local buf: [256]u8                          // uninitialized stack storage
 
 - **Definite initialization:** Reading a scalar `local` before it is assigned on every incoming control-flow path is a compile error. Uninitialized aggregates (`local buf: [256]u8` or `local hdr: Header`) are permitted so callers can pass `&buf[0]` or `&hdr` to an initializer without forcing hidden zero-fills.
 - **No implicit shadowing within the same block;** inner blocks (`if`, `while`, `for`, `do`) open nested lexical scopes.
-- **Constants:** `const EXPR_INT: u64 = 1` (zero bytes emitted; forwards to Kyogre `EXPR_INT = 1`).
+- **Constants:** `const EXPR_INT: u64 = 1` (zero bytes emitted; forwards to Sapphire `EXPR_INT = 1`).
 
 ### 5.2 Branching & Loops
 
@@ -246,7 +246,7 @@ end
 
 ### 5.4 Multi-Way Dispatch (`match`) and Compile-Time Flow (`const if`, `const for`)
 
-`match` maps 1:1 onto Kyogre's `match` / `when` on CPU and structured `SH_OP_IF`/`ELSE`/`ENDIF` chains on GPU:
+`match` maps 1:1 onto Sapphire's `match` / `when` on CPU and structured `SH_OP_IF`/`ELSE`/`ENDIF` chains on GPU:
 
 ```lua
 match tok.kind
@@ -317,7 +317,7 @@ my_arena:reset()     // my_arena is an addressable Arena lvalue -> Arena.reset(&
 - Receiver resolution is purely static on the receiver's type (`T` or `*T`).
 - The receiver expression is evaluated exactly once.
 - Calling `:method()` on a non-addressable rvalue `T` when param 0 expects `*T` is a compile error (Hydro never synthesizes hidden temporary storage).
-- For dynamic dispatch, store function pointers in a `struct` explicitly (v1 `function(...)` pointer types, or `.asm` adapters in v0, compatible with Kyogre's `// advise:callback` and `// advise:vtable` verification).
+- For dynamic dispatch, store function pointers in a `struct` explicitly (v1 `function(...)` pointer types, or `.asm` adapters in v0, compatible with Sapphire's `// advise:callback` and `// advise:vtable` verification).
 
 ### 6.3 One `function` Form Across CPU and GPU
 
@@ -340,7 +340,7 @@ end
 
 ---
 
-## 7. Lowering Model: Extremely Thin Over Kyogre Assembly
+## 7. Lowering Model: Extremely Thin Over Sapphire Assembly
 
 ### 7.1 Compilation Pipeline
 
@@ -350,10 +350,10 @@ source.hydro
   │  2. Semantic, Layout & Definite-Init Checker (`tools/hydro/sema.asm`)
   │  3. Tier-0 Direct AST Lowerer (`tools/hydro/emit.asm`)  [Tier-1 Typed CFG IR: planned]
   ▼
-source.asm   (readable Kyogre assembly: struct, contract, do portable, frame)
+source.asm   (readable Sapphire assembly: struct, contract, do portable, frame)
   │
-  ├─► kyogre build --target <profile> [--emit bin|obj] [--prune] [--list] [--map]
-  └─► kyogre check --target <profile> --contracts          (translation validation)
+  ├─► sapphire build --target <profile> [--emit bin|obj] [--prune] [--list] [--map]
+  └─► sapphire check --target <profile> --contracts          (translation validation)
 ```
 
 ### 7.2 Register Allocation & Frame Policy (Two-Stage Evolution)
@@ -373,11 +373,11 @@ A pure lexical register allocator breaks down on loops, joins, and live-across-c
 #### Tier 1 — Deterministic Linear Scan (Planned Optimization)
 - Computes CFG liveness over a tiny typed CFG IR and promotes hot call-crossing scalar locals into callee-saved registers (`abi.s0..sK`, where `K` excludes any `pin`-reserved physical registers on the active target profile).
 - Spills to named `frame locals(...)` slots only when live pressure exceeds the available pool, and weighs callee-saved prologue/epilogue cost against single-use spills.
-- Preserves 100% deterministic, readable `.asm` output and passes the exact same `kyogre check --contracts` gate.
+- Preserves 100% deterministic, readable `.asm` output and passes the exact same `sapphire check --contracts` gate.
 
 ### 7.3 Exact Lowering Rules & Invariants
 
-| Source Construct | Lowering to Kyogre `do portable` |
+| Source Construct | Lowering to Sapphire `do portable` |
 |---|---|
 | `x + k` (`0 <= k <= 4095`) | `r += k` (1 instruction). |
 | `x + k` (`k > 4095` or `< 0`) | `movi @t, k` then `r += t` (encoding limits never leak into user code). |
@@ -403,7 +403,7 @@ A pure lexical register allocator breaks down on loops, joins, and live-across-c
 
 ### 7.4 Auto-Generated `contract` Blocks & Proof Scope
 
-For every compiled function, Hydro emits a Kyogre `contract` block:
+For every compiled function, Hydro emits a Sapphire `contract` block:
 
 ```asm
 contract Arena__alloc8
@@ -419,16 +419,16 @@ end
 - `outputs` = `abi.ret0` (or `abi.ret0, abi.ret1`, or `none`).
 - `clobbers` = volatile registers and flags written by the lowered body and transitive callees.
 - `stack_max` / `stack_net` = derived statically from the emitted `frame` and callee contracts (recursive cycles omit `stack_max`, matching `src/expr.asm`).
-- **Honest proof boundary:** `kyogre check --contracts` proves register preservation, ABI clobber discipline, and per-activation stack balance. It does *not* prove pointer validity, bounds safety, or recursive call depth; imported contracts are assumed until checked in the same build unit.
+- **Honest proof boundary:** `sapphire check --contracts` proves register preservation, ABI clobber discipline, and per-activation stack balance. It does *not* prove pointer validity, bounds safety, or recursive call depth; imported contracts are assumed until checked in the same build unit.
 
 ---
 
-## 8. Interop with Kyogre Assembly, Regions, Pins, and Shaders
+## 8. Interop with Sapphire Assembly, Regions, Pins, and Shaders
 
 ### 8.1 Modules, Exports, Type Aliases, Namespaces, and External Declarations
 
 ```lua
-import "std/types.asm" as types         // imports Kyogre structs & top-level constants (`types.CONST`)
+import "std/types.asm" as types         // imports Sapphire structs & top-level constants (`types.CONST`)
 import "src/lexer.hydro" as lexer       // direct .hydro import (separate compilation; emits `import "src/lexer.asm" as lexer`)
 
 type Token = lexer.Token                // contextual transparent type alias (same layout & methods; 0 codegen)
@@ -453,7 +453,7 @@ end
 
 pin state: *AsmState @ sysv_x64:r15, aapcs64:x28
 
-export "c" function kyogre_sum(ptr: *const u64, n: usize): u64
+export "c" function sapphire_sum(ptr: *const u64, n: usize): u64
     local acc: u64 = 0
     for i in 0 ..< n do
         acc += ptr[i]
@@ -462,18 +462,18 @@ export "c" function kyogre_sum(ptr: *const u64, n: usize): u64
 end
 ```
 
-- **Module visibility (`export`):** Prefix `function`, `Type.method`, `struct`, `enum`, `const`, or `type` with `export` to expose it across module boundaries (reusing the `export` keyword; unexported declarations remain module-private). Exported functions/methods auto-emit `// hydro: function ...` directly above their Kyogre `contract`, exported structs preserve exact Hydro field types (`*T`, `*const T`, `i*`, `bool`, enums, `[N]T`) via trailing `// hydro: <Type>` comments, and exported enums emit `// hydro: enum Name: IntType` ... `// hydro: end` blocks. Exported signatures referencing non-exported local types are rejected at compile time.
-- **Direct `.hydro` imports:** `import "path/to/mod.hydro" as mod` checks the imported module's exported interface directly (with canonical diamond type identity and cycle detection) so `hydro check` requires no prebuilt `.asm` files, while `hydro compile` emits `import "path/to/mod.asm" as mod` preserving Kyogre's zero-byte-on-import separate compilation model.
-- **Contextual `type` and `namespace`:** Both `type Alias = Target` and single-level non-reopenable `namespace <name> ... end` are contextual at top-level declaration position, preserving Hydro's 34 reserved keywords. Namespace members lower deterministically to `<ns>__<member>` Kyogre labels (with explicit collision rejection against top-level `<ns>__<member>` symbols).
+- **Module visibility (`export`):** Prefix `function`, `Type.method`, `struct`, `enum`, `const`, or `type` with `export` to expose it across module boundaries (reusing the `export` keyword; unexported declarations remain module-private). Exported functions/methods auto-emit `// hydro: function ...` directly above their Sapphire `contract`, exported structs preserve exact Hydro field types (`*T`, `*const T`, `i*`, `bool`, enums, `[N]T`) via trailing `// hydro: <Type>` comments, and exported enums emit `// hydro: enum Name: IntType` ... `// hydro: end` blocks. Exported signatures referencing non-exported local types are rejected at compile time.
+- **Direct `.hydro` imports:** `import "path/to/mod.hydro" as mod` checks the imported module's exported interface directly (with canonical diamond type identity and cycle detection) so `hydro check` requires no prebuilt `.asm` files, while `hydro compile` emits `import "path/to/mod.asm" as mod` preserving Sapphire's zero-byte-on-import separate compilation model.
+- **Contextual `type` and `namespace`:** Both `type Alias = Target` and single-level non-reopenable `namespace <name> ... end` are contextual at top-level declaration position, preserving Hydro's 34 reserved keywords. Namespace members lower deterministically to `<ns>__<member>` Sapphire labels (with explicit collision rejection against top-level `<ns>__<member>` symbols).
 
-At the `.asm` call boundary, **both a type signature and a Kyogre contract are required** (types distinguish `*Parser` from `u64`; contracts specify clobbers, `pin` usage, and stack bounds):
+At the `.asm` call boundary, **both a type signature and a Sapphire contract are required** (types distinguish `*Parser` from `u64`; contracts specify clobbers, `pin` usage, and stack bounds):
 
 ```lua
 extern "asm" function tok_ptr(toks: *Token, idx: usize): *Token = "lexer.tok_ptr"
 extern "c"   function write(fd: i32, buf: *const u8, len: usize): isize = "write"
 ```
 
-- `extern "asm"` resolves against the imported Kyogre module's `contract` (failing `kyogre check` if no contract exists).
+- `extern "asm"` resolves against the imported Sapphire module's `contract` (failing `sapphire check` if no contract exists).
 - `extern "c"` uses the target profile's C calling convention (clobbers `abi.volatile`, 0 or 1 return value, never modifies Hydro `pin` registers).
 
 ### 8.2 Regions, Placement, and Conditional Target Arms
@@ -502,7 +502,7 @@ end
 
 ### 8.3 Embedded Assembly (`asm`) and Portable GPU Shaders (`shader`)
 
-To avoid any lexer collision between Hydro and Kyogre (e.g. nested `if ... end`), inline assembly uses Lua's long-bracket raw payload `[=[ ... ]=]`:
+To avoid any lexer collision between Hydro and Sapphire (e.g. nested `if ... end`), inline assembly uses Lua's long-bracket raw payload `[=[ ... ]=]`:
 
 #### Inline Fallthrough Assembly (Inside a Function)
 
@@ -522,11 +522,11 @@ end
 ```
 
 - Inputs, outputs, and clobbers are **explicit**; inline `asm` blocks are fallthrough-only (must preserve `sp` and cannot branch into/out of compiler-generated code).
-- Routines that own their entire prologue, custom calling convention, or raw control transfers belong in Kyogre `.asm` modules and are called from Hydro via `import` + typed `extern "asm"` with a Kyogre contract.
+- Routines that own their entire prologue, custom calling convention, or raw control transfers belong in Sapphire `.asm` modules and are called from Hydro via `import` + typed `extern "asm"` with a Sapphire contract.
 
 #### First-Class Portable GPU Shaders
 
-Hydro provides first-class Lua-aesthetic **GPU shaders** (`shader compute|vertex|fragment name(params...), local=(...), max_vregs=N ... end`) that share host `struct` layouts, ordinary helper `function`s, `const if` specialization, and `max_vregs=N` portable IR register assertions while lowering directly to Kyogre's existing 70-opcode `ShaderIrOp[]` stream. See **[`hydro-shaders.md`](hydro-shaders.md)** for the full shader specification.
+Hydro provides first-class Lua-aesthetic **GPU shaders** (`shader compute|vertex|fragment name(params...), local=(...), max_vregs=N ... end`) that share host `struct` layouts, ordinary helper `function`s, `const if` specialization, and `max_vregs=N` portable IR register assertions while lowering directly to Sapphire's existing 70-opcode `ShaderIrOp[]` stream. See **[`hydro-shaders.md`](hydro-shaders.md)** for the full shader specification.
 
 ```lua
 function xor_pixel(x: u32, y: u32): u32
@@ -548,11 +548,11 @@ region shaders
 end
 ```
 
-Whenever hand-allocated `v0..v31` shader control is desired, keep the raw Kyogre shader in a `.asm` module and `import` its emitted artifact symbol and metadata constants (`sh_xor.SIZE`, `sh_xor.FULLREGS`, `sh_xor.LOCAL_X`, `sh_xor.BUF_CBASE`, `sh_xor.USER_CBASE`, etc.) directly into Hydro.
+Whenever hand-allocated `v0..v31` shader control is desired, keep the raw Sapphire shader in a `.asm` module and `import` its emitted artifact symbol and metadata constants (`sh_xor.SIZE`, `sh_xor.FULLREGS`, `sh_xor.LOCAL_X`, `sh_xor.BUF_CBASE`, `sh_xor.USER_CBASE`, etc.) directly into Hydro.
 
 ---
 
-## 9. Worked Examples (Hydro -> Lowered Kyogre `.asm`)
+## 9. Worked Examples (Hydro -> Lowered Sapphire `.asm`)
 
 > *Note:* The examples below illustrate full-language target syntax and lowering (including `pin` declarations, which are queued for an upcoming phase). For live programs compiled and executed by `./hydro` today (including `enum`/`match`, `T.method` / `:` sugar, `f32`/`f64`, `shader compute`, and Tier-1 `abi.s0..s4` promotion), see [`tests/hydro/fixtures/`](../tests/hydro/fixtures/).
 
@@ -589,7 +589,7 @@ function Arena.alloc8(self: *Arena, size: usize): (*u8, bool)
 end
 ```
 
-#### Emitted Kyogre `.asm` (Frameless Leaf, `stack_max 0`)
+#### Emitted Sapphire `.asm` (Frameless Leaf, `stack_max 0`)
 
 ```asm
 struct Arena, layout=c
@@ -642,7 +642,7 @@ Arena__alloc8:
 Notice:
 - Zero stack traffic, zero prologue/epilogue (`stack_max 0`, `stack_net 0`).
 - `ret_ptr := cur; ret_ok = 1` writes outputs *after* the last read of `self`, `size`, and `pad`, so `aapcs64` (`arg0≡ret0, arg1≡ret1`) and `sysv_x64` (`arg2≡ret1`) register overlaps are completely safe.
-- `kyogre check --target aapcs64 --contracts` and `--target sysv_x64` both prove it directly.
+- `sapphire check --target aapcs64 --contracts` and `--target sysv_x64` both prove it directly.
 
 ---
 
@@ -691,7 +691,7 @@ function parse_primary(toks: *Token, ntoks: i64, pos_ptr: *i64, file: u64): *Exp
 end
 ```
 
-#### Emitted Kyogre `.asm` for `make_unary` (Tier 1 Linear Scan)
+#### Emitted Sapphire `.asm` for `make_unary` (Tier 1 Linear Scan)
 
 ```asm
 contract make_unary
@@ -734,7 +734,7 @@ And under **Tier 0 Reference Lowering**, `make_unary` simply homes `op_tok` and 
 1. **No garbage collector, dynamic Lua tables, metatables, or heap strings.**
 2. **No closures, upvalues, nested functions, or coroutines** (no hidden frames or trampolines).
 3. **No exceptions, `pcall`, stack unwinding, or RTTI.**
-4. **No generics, C++ templates, macro systems, or arbitrary compile-time execution** (stick to typed `const` expressions, `const if`, bounded `const for`, and Kyogre's parameterized `region`s).
+4. **No generics, C++ templates, macro systems, or arbitrary compile-time execution** (stick to typed `const` expressions, `const if`, bounded `const for`, and Sapphire's parameterized `region`s).
 5. **No OOP, inheritance, interfaces, vtable synthesis, or operator overloading.**
 6. **No C variadics (`...`), VLAs, bitfields, implicit array decay, implicit integer promotion, or implicit truthiness.**
 7. **No implicit `union` in v0** (deferred until raw layout and unaligned/strict member rules are specified without implying tagged sums).
@@ -761,7 +761,7 @@ Every Hydro backend must enforce these invariants across `sysv_x64` and `aapcs64
 4. **Narrow Integer Wrapping & Upper Bits (`u8`/`u16`/`i8`/`i16`):**
    - `:32` writes zero-extend to 64 bits on both targets; 8/16-bit writes do **not** on x86-64, and `:32` arithmetic (`+`, `-`, `*`, unary `-`, `<<`, `~`) on `u8`/`u16`/`i8`/`i16` overflows into bits `[31:W]`. Always normalize narrow intermediate results (`zext8`/`zext16`/`sext8`/`sext16`) as well as ABI/cast boundaries so comparisons and right shifts see exact modulo-`2^W` values.
 5. **Stack Alignment & No Red Zone:**
-   - Never rely on SysV x86-64's red zone; AArch64 faults on misaligned `sp` dereference. Always emit Kyogre `frame ..., align 16` and cap static frame size until stack probing is specified.
+   - Never rely on SysV x86-64's red zone; AArch64 faults on misaligned `sp` dereference. Always emit Sapphire `frame ..., align 16` and cap static frame size until stack probing is specified.
 6. **Flags Dead Across Calls & Escapes:**
    - Never assume condition flags survive `invoke`, `invoke_ind`, or `asm` blocks.
 7. **PC-Relative Reachability (`addr.near` vs `addr`):**
@@ -776,15 +776,15 @@ Summary of key choices refined by rubber-ducking against **GPT-6.2 Sol** and **G
 | Decision | Chosen Design | Alternatives Rejected & Why |
 |---|---|---|
 | **Lowering architecture** | Tiny typed CFG IR: **Tier 0** (stack-home + frameless-leaf fast path + block-local scratch) -> **Tier 1** (deterministic linear scan). | Pure lexical scope allocation (breaks on loop backedges, CFG joins, and live-across-call cost); full SSA/LLVM middle-end (too heavy to stay thin or self-host). |
-| **Bitwise XOR & NOT** | `^` for XOR, `~` for unary NOT, `~=` for inequality; require parens mixing bitwise ops with comparisons. | Lua 5.3's binary `~` for XOR (typo magnet next to `~=` and `~=` compound assign; Hydro has no exponentiation `^`, and Kyogre `shader` already uses `^`). |
+| **Bitwise XOR & NOT** | `^` for XOR, `~` for unary NOT, `~=` for inequality; require parens mixing bitwise ops with comparisons. | Lua 5.3's binary `~` for XOR (typo magnet next to `~=` and `~=` compound assign; Hydro has no exponentiation `^`, and Sapphire `shader` already uses `^`). |
 | **Pointer dereference** | Postfix `p.*`, single-level auto-deref `p.field`, prefix `&x`. | Prefix `*p` (requires `(*p).field` / `(*arr)[i]` parens and creates unary/binary `*` parser tension). |
 | **Range `for` loop** | Half-open `for i in lo ..< hi do` only (use `while` for custom strides or `T_MAX` inclusive loops). | Lua's `for i = 0, n - 1` (unsigned underflow bug when `n == 0`); `..=` (adds a second pre-increment CFG path just for `T_MAX`). |
 | **Struct default layout** | Default `layout=c`; compiler always emits explicit attribute + `assert` checks in `.asm` (contextual `, packed` deferred to v1). | Default `packed` (breaks C interop and causes unaligned AArch64 faults); requiring `layout=c` on every struct. |
 | **Method declaration** | Explicit `function Arena.alloc(self: *Arena, ...)` + Lua call-site sugar `a:alloc(...)`. | Implicit `self` via `function Arena:alloc(...)` (hides whether receiver is `T`, `*T`, or `*const T`). |
-| **Inline `asm` & `shader`** | Lua long-bracket raw payload for fallthrough `asm portable (...) [=[ ... ]=]`; native Hydro blocks for [`shader`](hydro-shaders.md); whole-routine raw asm/shaders live in `.asm` modules. | Bare `asm ... end` (lexer collision with Kyogre's nested `end`); duplicating `.asm` files inside `.hydro` via `asm function`/`shader raw`. |
+| **Inline `asm` & `shader`** | Lua long-bracket raw payload for fallthrough `asm portable (...) [=[ ... ]=]`; native Hydro blocks for [`shader`](hydro-shaders.md); whole-routine raw asm/shaders live in `.asm` modules. | Bare `asm ... end` (lexer collision with Sapphire's nested `end`); duplicating `.asm` files inside `.hydro` via `asm function`/`shader raw`. |
 | **Type conversions** | Explicit `expr as Type` (`start as *u8`). | Function-call casts `*u8(start)` (clashes visually with pointer/call syntax). |
 | **Multiple returns & C ABI** | Up to 2 scalar returns (`abi.ret0..ret1`) in private convention; C boundary capped at 0–1 scalar return. | General N-value tuples or pretending 2-reg returns match C ABI structs (breaks on Win64 and mismatches SysV/AAPCS64 struct classification). |
-| **Comments** | `//` and non-nesting `/* ... */` (same as Kyogre `.asm`). | `--` and `--[[ ... ]]` / `--[=[ ... ]=]` (inconsistent with Kyogre's comment syntax across the same toolchain). |
+| **Comments** | `//` and non-nesting `/* ... */` (same as Sapphire `.asm`). | `--` and `--[[ ... ]]` / `--[=[ ... ]=]` (inconsistent with Sapphire's comment syntax across the same toolchain). |
 | **Compile-time flow & assertions** | Unified `const if` (`target.arch`/`abi`/`gpu`), `const assert(sizeof(T) == ...)`, shader header params. | Separate `if_arch`/`if_abi`/`if_gpu`, `T.SIZE`, `static_assert`, and `feature` keywords (redundant spellings). |
 | **Shared CPU/GPU helpers** | Single `function` keyword with reachable-domain checking. | Separate `pure function` and `shader function` keywords (redundant with domain reachability checking). |
 | **Bit patterns, `defer`, `[]T` slices** | Cut `<r:8, g:8>` (Pratt/delimiter parser hazard); defer `defer`, nominal `type`, and `[]T` slices (see [`hydro-complexity-audit.md`](hydro-complexity-audit.md)). | Angle-bracket `<...>` collides with `>`, `>>`, and `:`; `defer` is CPU-only exit-edge complexity for v1; `[]T` eats 2 of 6 GP arg regs and both `ret0..ret1` slots. |
@@ -793,12 +793,12 @@ Summary of key choices refined by rubber-ducking against **GPT-6.2 Sol** and **G
 
 ## 12. Implementation Status & Phased Roadmap
 
-A freestanding, zero-libc Hydro compiler (`./hydro`) is implemented in pure portable Kyogre assembly in [`tools/hydro/`](../tools/hydro/README.md) and verified on `aapcs64`, `sysv_x64`, and `darwin_a64` (`make hydro`, `make advise-hydro`, `make test-hydro`).
+A freestanding, zero-libc Hydro compiler (`./hydro`) is implemented in pure portable Sapphire assembly in [`tools/hydro/`](../tools/hydro/README.md) and verified on `aapcs64`, `sysv_x64`, and `darwin_a64` (`make hydro`, `make advise-hydro`, `make test-hydro`).
 
 | Phase | Status | Scope |
 |---|---|---|
 | **Phase 0 — Frontend Core** | **Implemented** | Multi-target ELF64 (`aapcs64`/`sysv_x64`) & Mach-O (`darwin_a64`) spine + 64 MiB bump arena (`spine.asm`, `sys.asm`), full 34-keyword LUT-driven lexer (`lexer.asm`, including exact IEEE-754 decimal float parsing), LL(1)/Pratt parser (`parser.asm`), 2048-bucket FNV-1a hash-chain semantic/layout/const-eval/definite-init checker (`sema.asm`), CLI (`compile`/`lex`/`parse`/`check`), and negative diagnostic fixtures (`tests/hydro/fixtures/neg_*.hydro`). |
-| **Phase 1 — Tier-0 Dual-ABI Emitter** | **Implemented** | Readable Kyogre `.asm` emitter (`emit.asm`) for `const`, `const assert`, `struct` (`layout=c`), `sizeof`/`alignof`/`offsetof`, scalars (including CPU `f32`/`f64` arithmetic), pointers (`*T`, `*const T`, `&x`, `p.*`, single-level `p.field`), arrays (`[N]T`, `p[i]`), `as` casts, `if`/`elseif`/`else`, `while`, `for ..<`, `break`/`continue`, short-circuit `and`/`or`, compound assignments, 0/1/2-value `return`, `export "c"`, `extern "c"|"asm"`, and raw `asm [=[ ... ]=]`. Includes exact spill-slot sizing, leaf elision, direct branches, simple RHS fast paths, byte-identical cross-host `.asm` emission, strict dual-ABI `kyogre advise` proofs, and native + QEMU execution (`e2e_suite.hydro`, `float_cf.hydro`, `regressions.hydro`). |
+| **Phase 1 — Tier-0 Dual-ABI Emitter** | **Implemented** | Readable Sapphire `.asm` emitter (`emit.asm`) for `const`, `const assert`, `struct` (`layout=c`), `sizeof`/`alignof`/`offsetof`, scalars (including CPU `f32`/`f64` arithmetic), pointers (`*T`, `*const T`, `&x`, `p.*`, single-level `p.field`), arrays (`[N]T`, `p[i]`), `as` casts, `if`/`elseif`/`else`, `while`, `for ..<`, `break`/`continue`, short-circuit `and`/`or`, compound assignments, 0/1/2-value `return`, `export "c"`, `extern "c"|"asm"`, and raw `asm [=[ ... ]=]`. Includes exact spill-slot sizing, leaf elision, direct branches, simple RHS fast paths, byte-identical cross-host `.asm` emission, strict dual-ABI `sapphire advise` proofs, and native + QEMU execution (`e2e_suite.hydro`, `float_cf.hydro`, `regressions.hydro`). |
 | **Phase 1b — v0 CPU Ergonomics** | **Implemented** | `enum`, native `match`/`when` codegen, context-inferred `.Variant`, `import ... as ...`, `region`, `const if`, bounded `const for`, `T.method` / `x:method` sugar, record literals `{ ..., ..0 }`, and call-site 2-value destructuring (`local p, ok = f(...)`) (`phase1b.hydro`, `interop.hydro`). *(Remaining: `pin` declarations.)* |
 | **Phase 2 — GPU Compute Shaders** | **Implemented (Compute)** | First-class `shader compute ... end` (`uniform`, `buffer`, `shared`, `barrier()`, shared CPU/GPU helper inlining, `max_vregs`, and `emit <shader> as gpu.target` inside `region` via `tools/hydro/shader.asm`; `shader_compute.hydro`). *(Planned: typed inline `asm portable (in(...), out(...), clobber(...)) [=[ ... ]=]`, fixed 32-bit vectors + swizzles, and `shader vertex`/`fragment` lowering.)* |
 | **Phase 3 — Tier-1 Register Promotion & Self-Host** | **In Progress** | Tier-1 callee-saved register promotion (`abi.s0..abi.s4`, `tier1_regalloc.hydro`) is implemented; remaining work covers full CFG linear-scan allocation, byte/instruction delta benchmarks against hand-written `src/*.asm`, and self-hosting evaluation. |

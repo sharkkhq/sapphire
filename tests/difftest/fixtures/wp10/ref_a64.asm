@@ -1,6 +1,6 @@
 // Shared WP10 reference AArch64 test harness (exposes preserved pre-WP10 native AArch64 core_emit)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp10_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp10_env.asm" as sapphire
 include once "tests/difftest/fixtures/wp10/sys.asm" as sys
 include once "tests/difftest/fixtures/wp10/shdr.asm" as shdr
 include once "tests/difftest/fixtures/wp10/core.asm" as core
@@ -37,22 +37,22 @@ write_list_file      = core_emit.write_list_file
 align 4
 record_match_case:
     mov x9, x0
-    ldr x0, [x9, kyogre.MC_MID]
-    ldr x1, [x9, kyogre.MC_MOD]
-    ldr x2, [x9, kyogre.MC_SCOPE]
-    ldr x3, [x9, kyogre.MC_IS_ZERO]
-    ldr x4, [x9, kyogre.MC_EXPR]
-    ldr x5, [x9, kyogre.MC_LINE]
-    ldr x6, [x9, kyogre.MC_FILE]
+    ldr x0, [x9, sapphire.MC_MID]
+    ldr x1, [x9, sapphire.MC_MOD]
+    ldr x2, [x9, sapphire.MC_SCOPE]
+    ldr x3, [x9, sapphire.MC_IS_ZERO]
+    ldr x4, [x9, sapphire.MC_EXPR]
+    ldr x5, [x9, sapphire.MC_LINE]
+    ldr x6, [x9, sapphire.MC_FILE]
     b core_emit.record_match_case
 
 align 4
 w_assemble_file:
     adr x9, _wp10_big_arena
-    str x9, [x28, kyogre.ST_ARENA_CUR]
+    str x9, [x28, sapphire.ST_ARENA_CUR]
     movi x10, 262144
     add x9, x9, x10
-    str x9, [x28, kyogre.ST_ARENA_END]
+    str x9, [x28, sapphire.ST_ARENA_END]
     b core_emit.assemble_file
 align 8
 _wp10_big_arena: fill 262144, 0

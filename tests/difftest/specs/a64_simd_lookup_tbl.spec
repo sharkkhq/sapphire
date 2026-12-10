@@ -2,7 +2,7 @@
 routine lookup_tbl
 source src/a64_simd.asm
 preamble pin state @ sysv_x64:r15, aapcs64:x28
-preamble include once "tests/difftest/fixtures/wp19_kyogre_env.asm" as kyogre
+preamble include once "tests/difftest/fixtures/wp19_sapphire_env.asm" as sapphire
 preamble include once "tests/difftest/fixtures/wp19_elf_consts.asm" as elf64_obj
 preamble include once "src/sys.asm" as sys
 preamble include once "src/ieee.asm" as ieee

@@ -1,4 +1,4 @@
-// Minimal sys.strcaseeq helper for kyogre_tags difftest
+// Minimal sys.strcaseeq helper for sapphire_tags difftest
 contract strcaseeq
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0

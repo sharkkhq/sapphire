@@ -2,7 +2,7 @@
 routine seed_root_asserts
 source src/core_gc.asm
 preamble pin state @ sysv_x64:r15, aapcs64:x28
-preamble import "tests/difftest/fixtures/wp7_kyogre_env.asm" as kyogre
+preamble import "tests/difftest/fixtures/wp7_sapphire_env.asm" as sapphire
 preamble include once "tests/difftest/fixtures/wp7_sys_stub.asm" as sys
 preamble include once "tests/difftest/fixtures/wp7_core_stub.asm" as core
 preamble import "tests/difftest/fixtures/wp7_a64_consts.asm" as a64_enc
@@ -11,7 +11,7 @@ ref_aapcs64 tests/difftest/ref/core_gc_a64.asm
 ref_entry ref_seed_root_asserts
 ref_wrap tests/difftest/fixtures/ref_core_gc_adapter.asm
 ref_const pin state @ sysv_x64:r15, aapcs64:x28
-ref_const import "tests/difftest/fixtures/wp7_kyogre_env.asm" as kyogre
+ref_const import "tests/difftest/fixtures/wp7_sapphire_env.asm" as sapphire
 ref_const include once "tests/difftest/fixtures/wp7_sys_stub.asm" as sys
 ref_const include once "tests/difftest/fixtures/wp7_core_stub.asm" as core
 ref_const import "tests/difftest/fixtures/wp7_a64_consts.asm" as a64_enc

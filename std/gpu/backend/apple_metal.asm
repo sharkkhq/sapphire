@@ -899,7 +899,7 @@ if_abi darwin_a64
 	_am_sel_buf:   byte "setBuffer:offset:atIndex:", 0
 	_am_sel_bytes: byte "setBytes:length:atIndex:", 0
 	_am_sel_disp:  byte "dispatchThreadgroups:threadsPerThreadgroup:", 0
-	_am_fn_main:   byte "kyogre_main", 0
+	_am_fn_main:   byte "sapphire_main", 0
 
 	end
 

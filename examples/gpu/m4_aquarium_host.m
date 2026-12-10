@@ -1,4 +1,4 @@
-// examples/gpu/m4_aquarium_host.m — Native macOS host for Kyogre M4 GPU Aquarium payload
+// examples/gpu/m4_aquarium_host.m — Native macOS host for Sapphire M4 GPU Aquarium payload
 // Modes:
 //   --bench                 Render all 6 Aquarium exhibits on M4 GPU, verify pixels & print FPS
 //   --ppm <out.ppm> [idx]   Render exhibit [idx] (0..5) to a 640x360 PPM image
@@ -141,7 +141,7 @@ int main(int argc, char **argv) {
     int64_t rc = aq_init(state, &procs, W, H);
     double t_init = (now_sec() - t0) * 1000.0;
     if (rc != 0) { fprintf(stderr, "aq_init failed: %lld\n", (long long)rc); return 1; }
-    printf("Kyogre M4 Aquarium initialized (%ux%u, 6 exhibits compiled in %.1f ms)\n", W, H, t_init);
+    printf("Sapphire M4 Aquarium initialized (%ux%u, 6 exhibits compiled in %.1f ms)\n", W, H, t_init);
 
     if (bench_mode) {
         AqUbo ubo;
@@ -190,7 +190,7 @@ int main(int argc, char **argv) {
                                                       backing:NSBackingStoreBuffered
                                                         defer:NO];
         [win setReleasedWhenClosed:NO];
-        [win setTitle:@"The Aquarium - Kyogre Apple M4 GPU"];
+        [win setTitle:@"The Aquarium - Sapphire Apple M4 GPU"];
         NSView *view = [win contentView];
         [view setWantsLayer:YES];
         CALayer *layer = [view layer];

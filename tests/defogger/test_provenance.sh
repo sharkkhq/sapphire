@@ -2,10 +2,10 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-case "$KYOGRE" in
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
+case "$SAPPHIRE" in
     /*) ;;
-    *) KYOGRE="$(cd "$(dirname "$KYOGRE")" && pwd)/$(basename "$KYOGRE")" ;;
+    *) SAPPHIRE="$(cd "$(dirname "$SAPPHIRE")" && pwd)/$(basename "$SAPPHIRE")" ;;
 esac
 FIX="$ROOT/tests/defogger/fixtures/provenance"
 SCRATCH="$ROOT/.defogger_prov_test_$$"
@@ -13,24 +13,24 @@ mkdir -p "$SCRATCH"
 trap 'rm -rf "$SCRATCH"' EXIT
 
 echo "=== 1. Raw multi-module fixture (--prune, scoped constructs, frame, relaxation, region params) ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune --defogger "$SCRATCH/main.defogger" --list "$SCRATCH/main.list" "$FIX/main.asm" -o "$SCRATCH/main.bin"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$FIX/main.asm" -o "$SCRATCH/main_nodefogger.bin"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune --defogger "$SCRATCH/main.defogger" --list "$SCRATCH/main.list" "$FIX/main.asm" -o "$SCRATCH/main.bin"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune "$FIX/main.asm" -o "$SCRATCH/main_nodefogger.bin"
 cmp "$SCRATCH/main.bin" "$SCRATCH/main_nodefogger.bin"
 echo "PASS: --defogger does not alter emitted raw binary bytes"
 
 # Determinism: second run must produce byte-identical .defogger
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune --defogger "$SCRATCH/main2.defogger" "$FIX/main.asm" -o "$SCRATCH/main2.bin"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune --defogger "$SCRATCH/main2.defogger" "$FIX/main.asm" -o "$SCRATCH/main2.bin"
 cmp "$SCRATCH/main.defogger" "$SCRATCH/main2.defogger"
 echo "PASS: raw .defogger output is deterministic (byte-identical across runs)"
 
 # Run advise --contracts on the same fixture
-nice -n 10 "$KYOGRE" advise --target sysv_x64 --prune --contracts "$FIX/main.asm" > "$SCRATCH/advise.txt"
+nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --prune --contracts "$FIX/main.asm" > "$SCRATCH/advise.txt"
 
 echo "=== 2. ELF64 relocatable object fixture (--emit obj --defogger) ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 --emit obj --defogger "$SCRATCH/obj.defogger" "$FIX/obj_mod.asm" -o "$SCRATCH/obj.o"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --emit obj "$FIX/obj_mod.asm" -o "$SCRATCH/obj_nodefogger.o"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --emit obj --defogger "$SCRATCH/obj.defogger" "$FIX/obj_mod.asm" -o "$SCRATCH/obj.o"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --emit obj "$FIX/obj_mod.asm" -o "$SCRATCH/obj_nodefogger.o"
 cmp "$SCRATCH/obj.o" "$SCRATCH/obj_nodefogger.o"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --emit obj --defogger "$SCRATCH/obj2.defogger" "$FIX/obj_mod.asm" -o "$SCRATCH/obj2.o"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --emit obj --defogger "$SCRATCH/obj2.defogger" "$FIX/obj_mod.asm" -o "$SCRATCH/obj2.o"
 cmp "$SCRATCH/obj.defogger" "$SCRATCH/obj2.defogger"
 echo "PASS: elf64-obj --defogger preserves bytes and is deterministic"
 
@@ -179,7 +179,7 @@ bits 64
 import "$ROOT/tools/defogger/provenance/sidecar.asm" as sidecar
 emit sidecar.text
 EOF
-nice -n 10 "$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$SCRATCH/adv_sidecar.asm" > "$SCRATCH/adv_sidecar.txt"
+nice -n 10 "$SAPPHIRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$SCRATCH/adv_sidecar.asm" > "$SCRATCH/adv_sidecar.txt"
 if grep -qE "VIOLATED|UNPROVEN|\[.*\]$" "$SCRATCH/adv_sidecar.txt"; then
     cat "$SCRATCH/adv_sidecar.txt"
     echo "FAIL: advise --contracts reported findings on sidecar.asm"
@@ -188,7 +188,7 @@ fi
 echo "PASS: all sidecar.asm contracts PROVEN with zero advise findings"
 
 echo "=== 5. Native x86-64 reader driver (valid queries + 9 malformed/truncated rejections) ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 "$FIX/reader_driver.asm" -o "$SCRATCH/reader_driver"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$FIX/reader_driver.asm" -o "$SCRATCH/reader_driver"
 chmod +x "$SCRATCH/reader_driver"
 nice -n 10 "$SCRATCH/reader_driver" "$SCRATCH/main.defogger" "$SCRATCH/obj.defogger"
 echo "PASS: native x86-64 defogger reader driver passed all positive and negative tests"
@@ -201,10 +201,10 @@ cp "$FIX/main.asm" "$FIX/lib.asm" "$DIR_A/"
 cp "$FIX/main.asm" "$FIX/lib.asm" "$DIR_B/"
 
 # 6a. Relative invocation from two different directories -> byte-identical .defogger/.map/.list
-(cd "$DIR_A" && nice -n 10 "$KYOGRE" build --target sysv_x64 --prune \
+(cd "$DIR_A" && nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune \
     --defogger "$SCRATCH/rel_a.defogger" --map "$SCRATCH/rel_a.map" --list "$SCRATCH/rel_a.list" \
     main.asm -o "$SCRATCH/rel_a.bin")
-(cd "$DIR_B" && nice -n 10 "$KYOGRE" build --target sysv_x64 --prune \
+(cd "$DIR_B" && nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune \
     --defogger "$SCRATCH/rel_b.defogger" --map "$SCRATCH/rel_b.map" --list "$SCRATCH/rel_b.list" \
     main.asm -o "$SCRATCH/rel_b.bin")
 cmp "$SCRATCH/rel_a.defogger" "$SCRATCH/rel_b.defogger"
@@ -217,11 +217,11 @@ fi
 echo "PASS: relative invocation from two directories produces byte-identical .defogger, --map, --list"
 
 # 6b. Absolute invocation with --remap-path OLD=NEW (both forms) -> byte-identical to relative build
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune \
     --remap-path "$DIR_A/=" \
     --defogger "$SCRATCH/pmap_a.defogger" --map "$SCRATCH/pmap_a.map" --list "$SCRATCH/pmap_a.list" \
     "$DIR_A/main.asm" -o "$SCRATCH/pmap_a.bin"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune \
     --remap-path="$DIR_B/=" \
     --defogger "$SCRATCH/pmap_b.defogger" --map "$SCRATCH/pmap_b.map" --list "$SCRATCH/pmap_b.list" \
     "$DIR_B/main.asm" -o "$SCRATCH/pmap_b.bin"
@@ -233,7 +233,7 @@ cmp "$SCRATCH/pmap_a.bin"  "$SCRATCH/rel_a.bin"
 echo "PASS: --remap-path produces byte-identical .defogger/.map/.list across different absolute dirs"
 
 # 6c. Repeatable --remap-path (last match wins + directory boundary check)
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune \
     --remap-path "$SCRATCH/checkout_alpha=wrong" \
     --remap-path "$SCRATCH/checkout_alpha/proj=src" \
     --remap-path "$SCRATCH/checkout_alpha/pr=badboundary" \
@@ -249,7 +249,7 @@ fi
 echo "PASS: repeatable --remap-path (last match wins + directory boundary)"
 
 echo "=== 7. Defogger source search path (-d, dir, .defogger dir, CWD) & content_hash verification ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
 chmod +x "$SCRATCH/defogger"
 
 EMPTY_CWD="$SCRATCH/empty_cwd"

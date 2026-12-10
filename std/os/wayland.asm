@@ -3695,8 +3695,8 @@ wl_s_decor:   byte "zxdg_decoration_manager_v1", 0
 wl_s_cursor:  byte "wp_cursor_shape_manager_v1", 0
 wl_s_blur:    byte "org_kde_kwin_blur_manager", 0
 wl_s_dmabuf:  byte "zwp_linux_dmabuf_v1", 0
-wl_s_memfd:   byte "kyogre-wl", 0
+wl_s_memfd:   byte "sapphire-wl", 0
 wl_s_env_wl:  byte "WAYLAND_DISPLAY=", 0
 wl_s_env_xdg: byte "XDG_RUNTIME_DIR=", 0
-wl_s_appid:   byte "kyogre", 0
+wl_s_appid:   byte "sapphire", 0
 end

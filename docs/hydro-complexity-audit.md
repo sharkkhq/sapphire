@@ -10,7 +10,7 @@
 
 After three additive design passes, Hydro had accumulated **47 reserved keywords** (plus undeclared `elseif_arch`/`elseif_abi`/`elseif_gpu`) and several duplicate spellings. This audit classifies every construct strictly into:
 
-- **Irreducible Complexity (v0 Core):** Removing it breaks Hydro's thesis (thin Lua-aesthetic C + unified GPU lowering over Kyogre).
+- **Irreducible Complexity (v0 Core):** Removing it breaks Hydro's thesis (thin Lua-aesthetic C + unified GPU lowering over Sapphire).
 - **Optional Complexity (Explicitly Tiered — v0-Optional vs. v1):** Clean, orthogonal, zero hidden cost, earned its keep — deliberately scoped so the compiler stays tiny.
 - **Needless Complexity (Cut or Unified Now):** Redundant with another construct, parser-hostile, or premature bloat.
 
@@ -22,11 +22,11 @@ After three additive design passes, Hydro had accumulated **47 reserved keywords
 |---|---|---|
 | **Scalar & Vector Types** | `bool`, `u8..u64`, `i8..i64`, `usize`, `isize`, `f32`, `f64`, plus 9 scalar-aligned 32-bit vectors (`u32x2..4`, `i32x2..4`, `f32x2..4`, align 4) | Exact machine widths for CPU ABI + unified 32-bit lane vectors for zero-drift CPU/GPU struct sharing. |
 | **Memory & Layout** | `*T`, `*const T`, `[N]T`, `&x`, `p.*`, `p[i]`, `struct` (default `layout=c`), `sizeof(T)`, `alignof(T)`, `offsetof(S, f)`, `const assert(expr)` | Freestanding C-spirit memory model with verified CPU/GPU layouts and zero implicit array decay or numeric conversions. |
-| **Expressions & Bindings** | `+ - * & \| ^ ~ << >> == ~= < <= > >= and or not`, `+= -= *= &= \|= ^= <<= >>=`, `as`, `local`, `const`, `true`/`false`/`nil`, `.xyzw` lane access, full record literals `{ a = 1, b = 2 }` | Minimal unambiguous expression grammar mapping 1:1 onto Kyogre's destructive ALU and `ShaderIrOp`. |
+| **Expressions & Bindings** | `+ - * & \| ^ ~ << >> == ~= < <= > >= and or not`, `+= -= *= &= \|= ^= <<= >>=`, `as`, `local`, `const`, `true`/`false`/`nil`, `.xyzw` lane access, full record literals `{ a = 1, b = 2 }` | Minimal unambiguous expression grammar mapping 1:1 onto Sapphire's destructive ALU and `ShaderIrOp`. |
 | **Control Flow** | `if ... then ... elseif ... else ... end`, `while ... do ... end`, `for i in lo ..< hi do ... end`, `do ... end`, `break`/`continue` (CPU), `return`, `const if` | Structured control flow with safe half-open unsigned ranges and one unified compile-time branching mechanism. |
-| **Calls & Interop** | Single `function` form, `export "c"`, `extern "c"`, `extern "asm"` (contract-checked), `import ... as ...`, 2-register private multi-return `(*u8, bool)` + `_`, `pin`, `region` | Zero-friction bidirectional interop with Kyogre `.asm` (`std/arena.asm`, `src/expr.asm`) and C ELF64 objects. |
-| **Inline Assembly** | Single fallthrough `asm portable (...) [=[ ... ]=]` with explicit `in`/`out`/`clobber` | Clean opaque long-bracket escape hatch; zero lexer collision with Kyogre `.asm`. |
-| **Shaders & AOT `emit`** | `shader compute\|vertex\|fragment name(params...), local=(...), max_vregs=N ... end`, contextual `uniform`/`buffer`/`texture`/`shared`/`input`/`output`, `name: emit shader(args) as target` | Direct lowering to Kyogre's existing 70-opcode `ShaderIrOp[]` with explicit AOT compilation, portable IR vreg budgets (distinct from native backend registers), and fixed-point uniformity checks. |
+| **Calls & Interop** | Single `function` form, `export "c"`, `extern "c"`, `extern "asm"` (contract-checked), `import ... as ...`, 2-register private multi-return `(*u8, bool)` + `_`, `pin`, `region` | Zero-friction bidirectional interop with Sapphire `.asm` (`std/arena.asm`, `src/expr.asm`) and C ELF64 objects. |
+| **Inline Assembly** | Single fallthrough `asm portable (...) [=[ ... ]=]` with explicit `in`/`out`/`clobber` | Clean opaque long-bracket escape hatch; zero lexer collision with Sapphire `.asm`. |
+| **Shaders & AOT `emit`** | `shader compute\|vertex\|fragment name(params...), local=(...), max_vregs=N ... end`, contextual `uniform`/`buffer`/`texture`/`shared`/`input`/`output`, `name: emit shader(args) as target` | Direct lowering to Sapphire's existing 70-opcode `ShaderIrOp[]` with explicit AOT compilation, portable IR vreg budgets (distinct from native backend registers), and fixed-point uniformity checks. |
 
 ---
 
@@ -38,7 +38,7 @@ After three additive design passes, Hydro had accumulated **47 reserved keywords
 |---|---|
 | `p.field` single-level auto-deref | ~10 lines of typechecking; kills C's `->` noise without multi-level magic or hidden null checks. |
 | `a:method(...)` on `function T.method(self: *T, ...)` | 1-line syntactic desugaring; core Lua aesthetic with zero OOP/vtables. |
-| `enum Name: Int`, `match`/`when`, and context-inferred `.Variant` | Maps 1:1 onto Kyogre's existing `match`/`when` on CPU and `SH_OP_IF` on GPU; tiny bidirectional check for `.Variant`. |
+| `enum Name: Int`, `match`/`when`, and context-inferred `.Variant` | Maps 1:1 onto Sapphire's existing `match`/`when` on CPU and `SH_OP_IF` on GPU; tiny bidirectional check for `.Variant`. |
 | Partial zero-init `{ a = 1, ..0 }` (fresh locals only) | Deterministically zeroes full `sizeof(T)` including padding for kernel/GPU descriptor structs; zero hidden `memset`. |
 | Multi-lane swizzles + `0`/`1` (`.rgb1`, `.x0z`, `.yx`) | Pure compile-time lane routing; zero parser ambiguity; major GPU readability win. |
 | Bounded `const for` | Small AST unroller; avoids burning GPU `BRANCHSTACK` slots on small filter/tap loops. |
@@ -74,7 +74,7 @@ After three additive design passes, Hydro had accumulated **47 reserved keywords
 | `[Enum]T` enum-indexed tables | Type-vs-const ambiguity in `[Ident]T` + extra keyed array literal syntax. | `[N]T` indexed via `k as usize`, or `match` inside a `function`. |
 | `fn` keyword | Redundant with `function` (no closures/lambdas exist in Hydro). | `function(a: u64): u64` in type position (v1). |
 | `distinct`, `type` (v0), reserved `packed` | Spent 3 keywords for v1/contextual features. | Cut in v0 (`packed` contextual when added in v1; `type` nominal without `distinct`). |
-| Whole-routine `asm function` & `shader raw ...` | Duplicates Kyogre `.asm` files inside Hydro files. | Put whole-routine raw assembly and raw `v0..v31` shaders in `.asm` modules and `import` them with `extern "asm"` / artifact metadata. |
+| Whole-routine `asm function` & `shader raw ...` | Duplicates Sapphire `.asm` files inside Hydro files. | Put whole-routine raw assembly and raw `v0..v31` shaders in `.asm` modules and `import` them with `extern "asm"` / artifact metadata. |
 
 ---
 

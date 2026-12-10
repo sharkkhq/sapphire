@@ -1,4 +1,4 @@
-// tools/defogger/core/provenance.asm — Pure provenance interface + Kyogre --list reader (no OS calls)
+// tools/defogger/core/provenance.asm — Pure provenance interface + Sapphire --list reader (no OS calls)
 // Designed so Lane C's .defogger sidecar reader can plug into ProvTable/lookup_addr cleanly.
 // Dependencies: tools/defogger/api/types.asm
 // Regions: text
@@ -98,7 +98,7 @@ if_arch x86_64
         ret
 
     // parse_listing(tbl=rdi, data=rsi, len=rdx) -> rax=entry_count
-    // Parses Kyogre --list format:
+    // Parses Sapphire --list format:
     //   ; <file>:<line> | <source>
     //   <16-hex-addr>  <hex bytes...>   <disasm>
     parse_listing:

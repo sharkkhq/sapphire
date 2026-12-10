@@ -2,7 +2,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-${ROOT}/kyogre}"
+SAPPHIRE="${SAPPHIRE:-${ROOT}/sapphire}"
 DEFOGGER="${DEFOGGER:-${ROOT}/defogger}"
 
 SCRATCH="$(mktemp -d "${ROOT}/.defogger-integrate-test.XXXXXX")"
@@ -81,7 +81,7 @@ wait_for_listen() {
 }
 
 if [[ ! -x "${DEFOGGER}" ]]; then
-    nice -n 10 "${KYOGRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
     chmod +x "${DEFOGGER}"
 fi
 
@@ -96,7 +96,7 @@ assert_contains "${HELP_OUT}" "source <file.ks|file.kdb>" "source command in gen
 echo "PASS: declarative command table & generated help"
 
 echo "== 2. Exact rwatch: same-value write must NOT be reported as read =="
-nice -n 10 "${KYOGRE}" build --target sysv_x64 \
+nice -n 10 "${SAPPHIRE}" build --target sysv_x64 \
     --map "${SCRATCH}/rwatch_sameval.map" \
     "${ROOT}/tests/defogger/fixtures/cpu/rwatch_sameval.asm" -o "${SCRATCH}/rwatch_sameval"
 chmod +x "${SCRATCH}/rwatch_sameval"
@@ -120,7 +120,7 @@ echo "PASS: exact rwatch (same-value write ignored, real read caught)"
 echo "== 3. Threaded AMD bpext range watchpoints propagated on clone =="
 CAPS_OUT="$("${DEFOGGER}" -e "caps")"
 if grep -Fq "amd_range_watch: available" <<< "${CAPS_OUT}"; then
-    nice -n 10 "${KYOGRE}" build --target sysv_x64 \
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 \
         --map "${SCRATCH}/threads_range.map" \
         "${ROOT}/tests/defogger/fixtures/cpu/threads_range.asm" -o "${SCRATCH}/threads_range"
     chmod +x "${SCRATCH}/threads_range"
@@ -143,7 +143,7 @@ else
 fi
 
 echo "== 4. Kscript: cond (native JIT), eval, assert, source/-x .ks exit status =="
-nice -n 10 "${KYOGRE}" build --target sysv_x64 \
+nice -n 10 "${SAPPHIRE}" build --target sysv_x64 \
     --map "${SCRATCH}/basic.map" --defogger "${SCRATCH}/basic.defogger" \
     "${ROOT}/tests/defogger/fixtures/cpu/basic.asm" -o "${SCRATCH}/basic"
 chmod +x "${SCRATCH}/basic"
@@ -194,9 +194,9 @@ set -e
 echo "PASS: Kscript cond (native JIT), eval, assert, source/-x .ks exit status (fail=1, unknown=2)"
 
 echo "== 5. Headless QEMU target remote (RSP): x86-64 & AArch64 uniform command parity =="
-nice -n 10 "${KYOGRE}" build --target sysv_x64 --map "${SCRATCH}/user_x64.map" \
+nice -n 10 "${SAPPHIRE}" build --target sysv_x64 --map "${SCRATCH}/user_x64.map" \
     "${ROOT}/tests/defogger/fixtures/bare/user_x64.asm" -o "${SCRATCH}/user_x64"
-nice -n 10 "${KYOGRE}" build --target aarch64 --map "${SCRATCH}/user_a64.map" \
+nice -n 10 "${SAPPHIRE}" build --target aarch64 --map "${SCRATCH}/user_a64.map" \
     "${ROOT}/tests/defogger/fixtures/bare/user_a64.asm" -o "${SCRATCH}/user_a64"
 chmod +x "${SCRATCH}/user_x64" "${SCRATCH}/user_a64"
 
@@ -274,12 +274,12 @@ echo "PASS: headless QEMU target remote (RSP) x86-64 & AArch64 uniform parity"
 echo "== 6. Headless QEMU target kdp: x86-64 & AArch64 uniform command parity =="
 X64_IMG="${SCRATCH}/x64_stub.img"
 X64_MAP="${SCRATCH}/x64_stub.map"
-nice -n 10 "${KYOGRE}" build --target x86 \
+nice -n 10 "${SAPPHIRE}" build --target x86 \
     "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_image.asm" -o "${X64_IMG}" --map "${X64_MAP}"
 
 A64_IMG="${SCRATCH}/a64_stub.bin"
 A64_MAP="${SCRATCH}/a64_stub.map"
-nice -n 10 "${KYOGRE}" build --target aarch64 \
+nice -n 10 "${SAPPHIRE}" build --target aarch64 \
     "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_image.asm" -o "${A64_IMG}" --map "${A64_MAP}"
 
 KDP_X64_SW="$(sym_addr "${X64_MAP}" "x64_image.payload_sw_bp")"

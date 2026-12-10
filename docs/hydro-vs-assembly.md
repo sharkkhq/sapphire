@@ -1,13 +1,13 @@
-# Writing Applications: Kyogre Assembly vs. Hydro
+# Writing Applications: Sapphire Assembly vs. Hydro
 
 > **Status:** Language comparison (paired with [`hydro-language.md`](hydro-language.md), [`hydro-shaders.md`](hydro-shaders.md), and [`hydro-complexity-audit.md`](hydro-complexity-audit.md)). A Tier-0 CPU Hydro compiler (`./hydro`) is implemented and tested in [`tools/hydro/`](../tools/hydro/README.md) (`make hydro`, `make advise-hydro`, `make test-hydro`). The application examples below illustrate the **full target Hydro language**, including features specified for upcoming phases (`import`, `pin`, `:method` sugar, `match`, record literals `{ ..., ..0 }`, `const if`, typed inline `asm portable (...)`, and GPU `shader`/`emit`).  
-> **Purpose:** Show concrete, real-world application code taken directly from this repository — written in **current Kyogre assembly** vs. **Hydro** — and highlight what disappears (register bookkeeping, duplicated per-arch contracts, manual struct-offset plumbing, argument shuffling) versus what stays identical (zero runtime, exact memory layout, `shader ... end`, `region`/`emit`, and `kyogre check --contracts` proofs).
+> **Purpose:** Show concrete, real-world application code taken directly from this repository — written in **current Sapphire assembly** vs. **Hydro** — and highlight what disappears (register bookkeeping, duplicated per-arch contracts, manual struct-offset plumbing, argument shuffling) versus what stays identical (zero runtime, exact memory layout, `shader ... end`, `region`/`emit`, and `sapphire check --contracts` proofs).
 
 ---
 
 ## At a Glance
 
-| Application Pattern | Current Kyogre Assembly | Hydro (`.hydro`) | Emitted Machine Code |
+| Application Pattern | Current Sapphire Assembly | Hydro (`.hydro`) | Emitted Machine Code |
 |---|---|---|---|
 | **1. CLI Hex & Clock Helpers** (`examples/crypto/khash.asm`) | Hand-written x86-64 only; manual `contract`, `frame locals`, index math, `lea`/`movzx` | Single dual-arch source; typed `Timespec`, `for i in 0 ..< len`, auto-generated `contract` | Same `frame locals(...)` + `do portable`, zero heap, verified by `advise` |
 | **2. HTTP Router & JSON Builder** (`examples/net/khttp_server.asm`) | 120+ lines of manual `rdi`/`rsi`/`rdx` argument setup, `path_eq` branches, `rbx`/`r12..r15` bookkeeping | Flat `if`/`elseif` router, `JsonBuf:str(...)` / `JsonBuf:u64(...)` method sugar, typed `HttpRequest` | Same zero-copy static `g_body_buf` writes, same `sha256_hash_shani` runtime dispatch |
@@ -22,7 +22,7 @@
 
 **Source basis:** `examples/crypto/khash.asm:33-130` (freestanding zero-libc crypto CLI & benchmark).
 
-### Current Kyogre Assembly (x86-64 only)
+### Current Sapphire Assembly (x86-64 only)
 
 ```asm
 contract now_ns
@@ -114,7 +114,7 @@ end
 ### What Changed (and What Didn't)
 
 - **Gone:** 20 lines of hand-maintained `contract` headers, manual `frame locals(...)`, manual `[rsp + frame.ts + sys.Timespec.tv_sec]` offset arithmetic, x86-only `lea`/`movzx`/`shr`, and separate AArch64 porting work.
-- **Unchanged:** `ts` and `buf` are still exact stack allocations in `frame locals(...)`, zero heap memory is touched, `1_000_000_000` is materialized deterministically via `movi`, and `kyogre check --contracts` proves both generated contracts on both architectures.
+- **Unchanged:** `ts` and `buf` are still exact stack allocations in `frame locals(...)`, zero heap memory is touched, `1_000_000_000` is materialized deterministically via `movi`, and `sapphire check --contracts` proves both generated contracts on both architectures.
 
 ---
 
@@ -122,7 +122,7 @@ end
 
 **Source basis:** `examples/net/khttp_server.asm:192-345` (strict W^X epoll HTTP/1.1 + live crypto API server).
 
-### Current Kyogre Assembly (x86-64 only)
+### Current Sapphire Assembly (x86-64 only)
 
 ```asm
 // path_eq(rdi=buf_ptr, rsi=buf_len, rdx=cstr) -> rax=1 if equal else 0
@@ -362,7 +362,7 @@ end
 
 **Source basis:** `std/arena.asm` (currently maintains two separate hand-written implementations — one for `aarch64`, one for `x86_64`, plus two separate `contract` blocks!).
 
-### Current Kyogre Assembly (Dual-Arch Duplicated)
+### Current Sapphire Assembly (Dual-Arch Duplicated)
 
 ```asm
 if_arch aarch64
@@ -481,7 +481,7 @@ end
 
 ### What This Proves
 
-- **Multi-return `(ptr, bool)` maps 1:1 to Kyogre's existing `std/arena.asm` ABI** (`x0, x1` on `aapcs64`; `rax, rdx` on `sysv_x64`) — callers write `local p, ok = arena:alloc(64, 16)` with zero out-parameter ceremony and zero heap/tuple overhead.
+- **Multi-return `(ptr, bool)` maps 1:1 to Sapphire's existing `std/arena.asm` ABI** (`x0, x1` on `aapcs64`; `rax, rdx` on `sysv_x64`) — callers write `local p, ok = arena:alloc(64, 16)` with zero out-parameter ceremony and zero heap/tuple overhead.
 - **Overflow-checked without reading hardware carry flags:** checking `pad > left or size > left - pad` before forming `start + size` is 100% portable across AArch64 and x86-64 without flag-sense divergence (`b.cs` vs `jc`).
 - **Frameless leaf:** Every function in `Arena` lowers with `stack_max 0, stack_net 0`.
 
@@ -489,9 +489,9 @@ end
 
 ## 4. Compiler Internals: Recursive-Descent Parser (`do portable` vs. Hydro)
 
-**Source basis:** `src/expr.asm:246-325` — already written in Kyogre's newest `do portable` notation! This shows the **exact delta** between `do portable` and Hydro.
+**Source basis:** `src/expr.asm:246-325` — already written in Sapphire's newest `do portable` notation! This shows the **exact delta** between `do portable` and Hydro.
 
-### Current Kyogre Portable Assembly (`src/expr.asm`)
+### Current Sapphire Portable Assembly (`src/expr.asm`)
 
 ```asm
 if_arch aarch64
@@ -533,22 +533,22 @@ parse_primary:
             invoke lexer.tok_ptr
             t0 = res
             mem64[stack + frame.tok_p] = t0
-            u0 = mem64[t0 + kyogre.TK_KIND]
-            u1 = mem64[t0 + kyogre.TK_LINE]
+            u0 = mem64[t0 + sapphire.TK_KIND]
+            u1 = mem64[t0 + sapphire.TK_LINE]
 
-            if u0 == kyogre.TOK_INT then
+            if u0 == sapphire.TOK_INT then
                 goto .p_int
             end
-            if u0 == kyogre.TOK_DOLLAR then
+            if u0 == sapphire.TOK_DOLLAR then
                 goto .p_dollar
             end
-            if u0 == kyogre.TOK_DOT_IDENT then
+            if u0 == sapphire.TOK_DOT_IDENT then
                 goto .p_local
             end
-            if u0 == kyogre.TOK_IDENT then
+            if u0 == sapphire.TOK_IDENT then
                 goto .p_ident
             end
-            if u0 == kyogre.TOK_LPAREN then
+            if u0 == sapphire.TOK_LPAREN then
                 goto .p_paren
             end
 
@@ -562,21 +562,21 @@ parse_primary:
         .p_int:
             s_pos += 1
             mem64[s_posp] = s_pos
-            a0 = kyogre.EXPR_INT
+            a0 = sapphire.EXPR_INT
             a1 = u1
             a2 = s_file
             invoke make_node
             t0 = mem64[stack + frame.tok_p]
-            u0 = mem64[t0 + kyogre.TK_LO]
-            u1 = mem64[t0 + kyogre.TK_HI]
-            mem64[res + kyogre.EX_LO] = u0
-            mem64[res + kyogre.EX_HI] = u1
+            u0 = mem64[t0 + sapphire.TK_LO]
+            u1 = mem64[t0 + sapphire.TK_HI]
+            mem64[res + sapphire.EX_LO] = u0
+            mem64[res + sapphire.EX_HI] = u1
             goto .ret
 
         .p_dollar:
             s_pos += 1
             mem64[s_posp] = s_pos
-            a0 = kyogre.EXPR_DOLLAR
+            a0 = sapphire.EXPR_DOLLAR
             a1 = u1
             a2 = s_file
             invoke make_node
@@ -630,7 +630,7 @@ end
 Look at the bugs that become **structurally impossible** in Hydro while emitting the *exact same* `do portable` mechanics:
 - **No accidental `s5` collision with `pin state`:** Hydro's allocator removes `r15` (`abi.s5`) on `sysv_x64` automatically and spills `tok` to `frame.tok` cleanly.
 - **No `t0` clobber across `invoke make_node`:** In `src/expr.asm:268` and `:302`, the author had to manually spill `t0` to `frame.tok_p` and reload it after `invoke make_node`. Hydro tracks liveness across calls automatically.
-- **No untyped offset mismatches:** Writing `e.lo = tok.lo` instead of `mem64[res + kyogre.EX_LO] = u0` catches width/struct-type errors at compile time instead of corrupting AST nodes at runtime.
+- **No untyped offset mismatches:** Writing `e.lo = tok.lo` instead of `mem64[res + sapphire.EX_LO] = u0` catches width/struct-type errors at compile time instead of corrupting AST nodes at runtime.
 - **No manual `contract` drift:** Hydro emits the `contract` block (including `state` in `inputs`) automatically.
 
 ---
@@ -639,7 +639,7 @@ Look at the bugs that become **structurally impossible** in Hydro while emitting
 
 **Source basis:** `examples/gpu/adreno_shader_lang.asm:35-65, 472-546, 642-672` (first-class portable `shader compute` compiled at assembly time to native Qualcomm Adreno A7xx `ir3`, dispatched via PM4, and verified bit-for-bit across all 65,536 pixels).
 
-### Current Kyogre Assembly (AArch64)
+### Current Sapphire Assembly (AArch64)
 
 ```asm
 shader compute xor_rgba, local=(8, 8, 1)
@@ -778,7 +778,7 @@ struct XorUniforms
 end
 const assert(sizeof(XorUniforms) == 4)
 
-// First-class Hydro compute shader lowering directly to Kyogre ShaderIrOp (see hydro-shaders.md)
+// First-class Hydro compute shader lowering directly to Sapphire ShaderIrOp (see hydro-shaders.md)
 shader compute xor_rgba, local=(8, 8, 1), max_vregs=16
     uniform u: XorUniforms @ 0
     buffer writeonly fb: [u32] @ 0
@@ -890,15 +890,15 @@ end
 
 ## 6. Dropping Down to Raw Metal When You Want Exact Instructions
 
-Hydro is designed to **coexist** with Kyogre assembly in the same build — never replace it where instruction-level craft is the point.
+Hydro is designed to **coexist** with Sapphire assembly in the same build — never replace it where instruction-level craft is the point.
 
-### Rule of Thumb: Hydro vs. Kyogre `.asm`
+### Rule of Thumb: Hydro vs. Sapphire `.asm`
 
-| Stay in Kyogre `.asm` when... | Write Hydro (`.hydro`) when... |
+| Stay in Sapphire `.asm` when... | Write Hydro (`.hydro`) when... |
 |---|---|
 | Writing boot sectors, ELF/PE headers, `_start` trampolines, or custom calling conventions | Writing application logic, CLIs, HTTP/network servers, parsers, allocators, GPU host drivers |
 | Writing SIMD/crypto inner loops (`std/crypto/sha256.asm`, `std/simd/`) where exact vector scheduling & flag reuse matter | Writing control-flow-heavy glue, struct/descriptor setup, state machines, and multi-module libraries |
-| You want byte-exact control over every individual opcode and flag | You want readable dual-arch (`sysv_x64` + `aapcs64`) code that still lowers 1:1 to contract-proven Kyogre `.asm` |
+| You want byte-exact control over every individual opcode and flag | You want readable dual-arch (`sysv_x64` + `aapcs64`) code that still lowers 1:1 to contract-proven Sapphire `.asm` |
 
 And when a Hydro module needs one native instruction inside an otherwise portable routine, it stays inline and explicit:
 
@@ -917,4 +917,4 @@ function bswap32(x: u32): u32
 end
 ```
 
-Because Hydro compiles directly to `.asm` and imports `.asm` modules natively (`import "../../std/crypto/sha256.asm" as sha`), an application can keep its hand-tuned SIMD crypto kernels and ELF W^X headers in Kyogre `.asm` while writing 90% of the surrounding server, CLI, compiler, or GPU driver cleanly in Hydro — with **one unified `kyogre check --contracts` proof** across the entire binary.
+Because Hydro compiles directly to `.asm` and imports `.asm` modules natively (`import "../../std/crypto/sha256.asm" as sha`), an application can keep its hand-tuned SIMD crypto kernels and ELF W^X headers in Sapphire `.asm` while writing 90% of the surrounding server, CLI, compiler, or GPU driver cleanly in Hydro — with **one unified `sapphire check --contracts` proof** across the entire binary.

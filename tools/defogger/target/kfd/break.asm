@@ -1,5 +1,5 @@
 // tools/defogger/target/kfd/break.asm — GPU Software Breakpoints, s_trap Patching & Lane-Aware Conditions
-// Pure Kyogre x86-64 assembly, zero libc, zero heap allocation, contract-verified.
+// Pure Sapphire x86-64 assembly, zero libc, zero heap allocation, contract-verified.
 //
 // Features:
 //   - Software breakpoint table (up to 32 active GPU VAs)

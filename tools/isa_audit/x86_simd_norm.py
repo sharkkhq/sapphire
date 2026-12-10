@@ -1,4 +1,4 @@
-"""Disassembly text normalization and opcode-space decode sweep for Kyogre x86 FP/SIMD audit."""
+"""Disassembly text normalization and opcode-space decode sweep for Sapphire x86 FP/SIMD audit."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from typing import Dict, List, Optional, Tuple
 
-KYOGRE = "./kyogre"
+SAPPHIRE = "./sapphire"
 
 # Comparison predicates that llvm-mc prints as pseudo-mnemonics for [v]cmp{ps,pd,ss,sd}
 _CMP_PREDS_SSE = [
@@ -81,7 +81,7 @@ def normalize_disasm(line: str, bits: int = 64) -> str:
         absolute displacements modulo 2^bits.
       - Normalize SIB scale ordering (4*rax == rax*4), elide *1 / +0 / eiz / riz.
       - Normalize RIP-relative `[rip +/- disp] # 0xTARGET` to `[rel TARGET]` so
-        Kyogre's NASM-style `[rel TARGET]` matches llvm-objdump's effective address.
+        Sapphire's NASM-style `[rel TARGET]` matches llvm-objdump's effective address.
       - Normalize `fwait` == `wait`, LLVM's `fcompi`/`fucompi` == Intel SDM
         `fcomip`/`fucomip`, x87 `st` == `st(0)`, and 0/1-op x87 aliases.
       - Canonicalize llvm-mc pseudo-mnemonics for `[v]cmp<pred>{ps,pd,ss,sd}` and
@@ -325,10 +325,10 @@ def _classify_unknown(oracle_text: Optional[str]) -> str:
 
 
 def _batch_disasm_probes(bits: int, probes: List[bytes]) -> Tuple[List[Tuple[int, str]], List[Tuple[int, str]]]:
-    """Decode each probe's FIRST instruction using both kyogre disasm and llvm-objdump.
+    """Decode each probe's FIRST instruction using both sapphire disasm and llvm-objdump.
 
     Packs each probe into a 16-byte padded slot (padded with 0x90 NOPs) so we can
-    disassemble thousands of probes in ONE invocation of kyogre and ONE of llvm-objdump!
+    disassemble thousands of probes in ONE invocation of sapphire and ONE of llvm-objdump!
     """
     SLOT = 16
     blob = bytearray()
@@ -347,8 +347,8 @@ def _batch_disasm_probes(bits: int, probes: List[bytes]) -> Tuple[List[Tuple[int
         with open(bf, "wb") as f:
             f.write(blob)
 
-        # 1. Kyogre dis
-        pk = subprocess.run([KYOGRE, "disasm", "--target", "x86", "--bits", str(bits), bf],
+        # 1. Sapphire dis
+        pk = subprocess.run([SAPPHIRE, "disasm", "--target", "x86", "--bits", str(bits), bf],
                             text=True, capture_output=True)
         # Parse offset -> (next_offset, text)
         ky_lines: List[Tuple[int, str]] = []
@@ -478,14 +478,14 @@ def run_decode_sweep(full: bool = False) -> Tuple[Dict[str, int], List[str]]:
                     elif cls == "deferred":
                         counts["deferred"] += 1
                     elif raw and raw[0] in (0x66, 0xF2, 0xF3):
-                        # Legacy redundant/ignored prefix (Kyogre strictly emits byte 0x66/F2/F3)
+                        # Legacy redundant/ignored prefix (Sapphire strictly emits byte 0x66/F2/F3)
                         counts["redundant_pfx"] += 1
                     else:
                         counts["missing"] += 1
                         failures.append(f"[bits={bits}] SWEEP-MISSING {tag} bytes={raw.hex(' ')}: ky=`{ktxt}` oracle=`{otxt}` (len={olen})")
                 continue
 
-            # Kyogre decoded it! Must match oracle in length AND normalized text!
+            # Sapphire decoded it! Must match oracle in length AND normalized text!
             if is_or_unk:
                 # Ignore GP lane-1 overdecodes (e.g. 66 0F 09 wbinvd, F3 0F 80 jo)
                 if _classify_unknown(ktxt) == "gp-lane1":

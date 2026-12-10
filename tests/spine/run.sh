@@ -5,12 +5,12 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="${KYOGRE:-./kyogre}"
-SEED="${KYOGRE_SEED:-./bootstrap/kyogre}"
+KY="${SAPPHIRE:-./sapphire}"
+SEED="${SAPPHIRE_SEED:-./bootstrap/sapphire}"
 if [ ! -x "$SEED" ]; then
     MAIN_REPO="$(cd "$(git rev-parse --git-common-dir 2>/dev/null)/.." 2>/dev/null && pwd || true)"
-    if [ -n "$MAIN_REPO" ] && [ -x "$MAIN_REPO/bootstrap/kyogre" ]; then
-        SEED="$MAIN_REPO/bootstrap/kyogre"
+    if [ -n "$MAIN_REPO" ] && [ -x "$MAIN_REPO/bootstrap/sapphire" ]; then
+        SEED="$MAIN_REPO/bootstrap/sapphire"
     fi
 fi
 
@@ -29,10 +29,10 @@ run_target() {
     local bin_seed="$TMP/spine_${abi}_seed"
     local outfile="$TMP/out_${abi}.txt"
 
-    "$KY"   build --target "$abi" tests/spine/kyogre.asm -o "$bin"
-    "$SEED" build --target "$abi" tests/spine/kyogre.asm -o "$bin_seed"
+    "$KY"   build --target "$abi" tests/spine/sapphire.asm -o "$bin"
+    "$SEED" build --target "$abi" tests/spine/sapphire.asm -o "$bin_seed"
     cmp -s "$bin" "$bin_seed" || {
-        echo "FAIL [$abi]: ./kyogre and ./bootstrap/kyogre produced different spine binaries"
+        echo "FAIL [$abi]: ./sapphire and ./bootstrap/sapphire produced different spine binaries"
         exit 1
     }
     chmod +x "$bin"
@@ -147,7 +147,7 @@ MODF_HAS_VER       = 2
 EOF
 cat > "$TMP/check_sys.asm" << EOF
 pin state @ sysv_x64:r15, aapcs64:x28
-import "$TMP/sys_env.asm" as kyogre
+import "$TMP/sys_env.asm" as sapphire
 include "src/sys.asm"
 EOF
 
@@ -161,14 +161,14 @@ for abi in aapcs64 sysv_x64; do
     fi
     echo "  PASS [check $abi src/sys.asm]: $summary"
 
-    out_tags="$("$KY" check --target "$abi" --contracts tests/difftest/fixtures/kyogre_tags.asm)"
+    out_tags="$("$KY" check --target "$abi" --contracts tests/difftest/fixtures/sapphire_tags.asm)"
     sum_tags="$(printf '%s\n' "$out_tags" | grep '^# check summary:' || true)"
     if ! printf '%s\n' "$sum_tags" | grep -q '3 proven, 0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL [check $abi kyogre_tags.asm]: unexpected summary: $sum_tags"
+        echo "FAIL [check $abi sapphire_tags.asm]: unexpected summary: $sum_tags"
         printf '%s\n' "$out_tags" | tail -n 30
         exit 1
     fi
-    echo "  PASS [check $abi kyogre_tags.asm]: $sum_tags"
+    echo "  PASS [check $abi sapphire_tags.asm]: $sum_tags"
 done
 
 echo "PASS: spine test passed on both targets!"

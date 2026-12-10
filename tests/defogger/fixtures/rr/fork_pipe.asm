@@ -102,7 +102,7 @@ _start:
     mov eax, 231
     syscall
 
-msg: byte "kyogre-ipc-pipe!"
+msg: byte "sapphire-ipc-pipe!"
 
 align 4096
 text_end:

@@ -2,7 +2,7 @@
 
 `defogger` treats the GPU as a first-class debug target alongside CPU threads, combining AMDKFD 1.23 wave debugging, DRM submission capture (`gpucap`), `.defogger` shader provenance (`SHADERS` / `SHADER_RANGES` / `SHADER_REGS`), and unified CPU+GPU timeline views in both `defogger-tui` and `defogger-gui`.
 
-All components are pure Kyogre assembly (zero libc, zero C runtime) and verified by `kyogre check --contracts`.
+All components are pure Sapphire assembly (zero libc, zero C runtime) and verified by `sapphire check --contracts`.
 
 ---
 

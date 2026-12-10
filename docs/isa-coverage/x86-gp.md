@@ -47,21 +47,21 @@
 
 ## Disassembly Text-Parity Normalization Rules
 
-`tools/isa_audit/x86_gp.py` checks `kyogre disasm` output text directly against `llvm-mc --disassemble -output-asm-variant=1` (and GNU `objdump -M intel` during the decode sweep). Every normalization rule is explicit and justified:
+`tools/isa_audit/x86_gp.py` checks `sapphire disasm` output text directly against `llvm-mc --disassemble -output-asm-variant=1` (and GNU `objdump -M intel` during the decode sweep). Every normalization rule is explicit and justified:
 
-1. **Syntax & formatting:** lowercase, collapse whitespace, strip `ptr` / `short` / `near`, normalize `xmmword` -> `oword` (Kyogre 128-bit memory keyword), normalize `seg:[expr]` <-> `[seg:expr]`, normalize `scale*idx` <-> `idx*scale`, drop redundant `*1` and `+ 0x0`, canonicalize hex/decimal and signed/unsigned immediate equivalence modulo operand width.
-2. **Kyogre style rules (deliberate):**
-   - Shift/rotate by 1: Kyogre emits explicit `, 1` (`rol dl, 1`, matching NASM/GAS/Intel SDM); LLVM omits `, 1`.
-   - Zero-operand string ops: Kyogre emits `movsb`/`stosd`/etc.; LLVM emits explicit `es:[di], [si]` operands.
-   - Far direct `jmp`/`call`: Kyogre emits `jmp 0x1234:0x5678`; LLVM emits `ljmp 4660, 22136`.
-   - Far indirect `jmp far [mem]` / `call far [mem]`: Kyogre emits `far`; LLVM/objdump omit `far`.
-   - RIP-relative `[rel 0xTARGET]`: Kyogre prints resolved target address (`PC + insn_len + disp`); normalized to `[rip +/- (TARGET - insn_len)]` so the exact numeric displacement is verified.
+1. **Syntax & formatting:** lowercase, collapse whitespace, strip `ptr` / `short` / `near`, normalize `xmmword` -> `oword` (Sapphire 128-bit memory keyword), normalize `seg:[expr]` <-> `[seg:expr]`, normalize `scale*idx` <-> `idx*scale`, drop redundant `*1` and `+ 0x0`, canonicalize hex/decimal and signed/unsigned immediate equivalence modulo operand width.
+2. **Sapphire style rules (deliberate):**
+   - Shift/rotate by 1: Sapphire emits explicit `, 1` (`rol dl, 1`, matching NASM/GAS/Intel SDM); LLVM omits `, 1`.
+   - Zero-operand string ops: Sapphire emits `movsb`/`stosd`/etc.; LLVM emits explicit `es:[di], [si]` operands.
+   - Far direct `jmp`/`call`: Sapphire emits `jmp 0x1234:0x5678`; LLVM emits `ljmp 4660, 22136`.
+   - Far indirect `jmp far [mem]` / `call far [mem]`: Sapphire emits `far`; LLVM/objdump omit `far`.
+   - RIP-relative `[rel 0xTARGET]`: Sapphire prints resolved target address (`PC + insn_len + disp`); normalized to `[rip +/- (TARGET - insn_len)]` so the exact numeric displacement is verified.
    - Commutative register order for `xchg r1, r2` and `test m, r` <-> `test r, m`.
    - Mode-default alias spellings (`retn`=`ret`, `sal`=`shl`, `xlat`=`xlatb`, `icebp`=`int1`, `repe`/`repz`=`rep`, `repnz`=`repne`, `pushal`=`pushad`, `sgdtw`/`sgdtd`=`sgdt`, `iretd`=`iret` in 32/64-bit, `aam 0xa`=`aam`, `movabs`=`mov`).
    - Redundant size keywords on memory operands when the other operand is a GP register (except `movzx`/`movsx`/`movsxd`/`crc32`, where memory size is strictly compared).
 3. **Documented oracle quirks:**
    - LLVM 23 `i386-unknown-unknown-code16` decodes `98`/`99` as `cwde`/`cdq` instead of `cbw`/`cwd` (Intel SDM & `objdump -m i8086` confirm `cbw`/`cwd`).
-   - LLVM prints `mov ds, eax` for `8E D8` and `lar eax, cx` / `lar rax, cx` for `0F 02`; Kyogre prints `mov ds, ax` and `lar eax, ecx` / `lar rax, rcx`.
+   - LLVM prints `mov ds, eax` for `8E D8` and `lar eax, cx` / `lar rax, cx` for `0F 02`; Sapphire prints `mov ds, ax` and `lar eax, ecx` / `lar rax, rcx`.
    - GNU `objdump` prints `arpl ecx, eax` for `66 63 C1` (Intel SDM: `ARPL` is 16-bit only) and prints ignored prefix annotations (`data16`, `data32`, `addr16`, `addr32`, `rex.*`, `riz`/`eiz`, `ds:` in 64-bit).
 
 ---
@@ -75,7 +75,7 @@
 
 ## Differential Operand-Acceptance Audit (`tools/isa_audit/x86_accept.py`)
 
-Perturbs every valid form across 5 systematic classes (`imm_boundary`, `reg_swap`, `mem_size_swap`, `mem_addr_perturb`, `op_kind_swap`) in 16/32/64-bit modes and requires Kyogre to accept iff `llvm-mc` (cross-checked with GNU `as --fatal-warnings` and adjudicated per Intel SDM / documented Kyogre rules) accepts, with byte-identical output when both accept.
+Perturbs every valid form across 5 systematic classes (`imm_boundary`, `reg_swap`, `mem_size_swap`, `mem_addr_perturb`, `op_kind_swap`) in 16/32/64-bit modes and requires Sapphire to accept iff `llvm-mc` (cross-checked with GNU `as --fatal-warnings` and adjudicated per Intel SDM / documented Sapphire rules) accepts, with byte-identical output when both accept.
 
 - **`--quick` (24,508 perturbations, 0 failed):**
   - `imm_boundary`: 13,734 total (`accepted_both=5,655`, `rejected_both=4,460`, `adjudicated=3,619`, `failed=0`)
@@ -105,15 +105,15 @@ Perturbs every valid form across 5 systematic classes (`imm_boundary`, `reg_swap
 
 ## Oracle Disagreements Adjudicated (Intel SDM)
 
-1. **`int 3` (`CD 03` vs `CC`):** Intel SDM Vol. 2A defines `CC` (`INT3`) and `CD 03` (`INT 3`) as distinct encodings; Kyogre preserves explicit `CD 03` for `int 3` and `CC` for `int3` (NASM convention).
-2. **`mov ds, ax` in 32/64-bit (`8E D8` vs `66 8E D8`):** Intel SDM Vol. 2B (`8E /r`, footnote `**`) states `0x66` is optional; Kyogre emits canonical `8E D8` (matching GNU `as`).
-3. **`ljmp fword [rsi]` / `lcall fword [rsi]` in 64-bit (`FF 2E` vs `48 FF 2E`):** Intel SDM Vol. 2A specifies `FF /5` for `m16:32` (`fword`, 6 bytes) and `REX.W FF /5` for `m16:64` (`tword`, 10 bytes); Kyogre matches Intel SDM and GNU `as`.
-4. **`push fs` / `push es` in 32-bit (`0F A0`/`06` vs `66 0F A0`/`66 06`):** Intel SDM Vol. 2B specifies default 32-bit operand size in 32-bit mode; Kyogre matches Intel SDM and GNU `as`.
-5. **`ud0` (`0F FF /r`):** Accepted by GNU `as` and Intel SDM; LLVM 23 rejects mnemonic `ud0` (implemented in Kyogre encoder and disassembler; verified against GNU `as`/`objdump`).
-6. **No silent immediate or displacement truncation:** `llvm-mc` silently truncates out-of-range immediates (e.g., `mov al, 0x100` -> `b0 00`, `add cl, -0x80000001` -> `80 c1 ff`, `ret 0x10000` -> `c2 00 00`) and out-of-range bare displacements (e.g., `add qword [-0x80000001], 1`), and accepts negative unsigned counts (`shl dl, -0x80`, `bt`, `int`, `rorx`, `hreset`). Kyogre rejects all out-of-range immediates and displacements via `imm_fits_sz` (matching GNU `as --fatal-warnings` on positive overflows and Intel SDM sign-extension semantics).
-7. **Illegal `[rip + reg]`:** `llvm-mc` silently drops `rip` in `[rip + rax]` (encoding `[rax*1 + 0]`); Kyogre, GNU `as`, and Intel SDM reject it.
-8. **64-bit `mov rax, [imm64]` -> `movabs`:** `llvm-mc`/GNU `as` auto-promote 64-bit absolute moffs on `mov`; Kyogre requires explicit `movabs` (NASM convention).
-9. **Intel SDM `#UD` forms accepted by `llvm-mc`:** `LOCK` on register destinations (`lock add rcx, rcx`), `mov cs, r/m`, `tpause`/`umwait` with `r64` (Intel SDM & GNU `as` require `r32`), and 16-bit near indirect `jmp`/`call word [rsi]` in 64-bit mode are rejected by Kyogre.
-10. **Memory size keywords where `llvm-mc` disagrees with Intel SDM / GNU `as`:** `rstorssp`/`clrssbsy` take `m64` (`qword`, matching Intel SDM & GNU `as`; `llvm-mc` expects `dword ptr`); `bound r16, m16&16` takes `dword` (matching Intel SDM & GNU `as`; `llvm-mc` expects `word ptr`); `invlpg`/`clflush*`/`clwb` take untyped `m`; `movsxd ecx, ecx` is accepted per Intel SDM & GNU `as`; `push`/`pop`/`movzx`/`movsx` require explicit memory size keywords in Kyogre rather than guessing.
+1. **`int 3` (`CD 03` vs `CC`):** Intel SDM Vol. 2A defines `CC` (`INT3`) and `CD 03` (`INT 3`) as distinct encodings; Sapphire preserves explicit `CD 03` for `int 3` and `CC` for `int3` (NASM convention).
+2. **`mov ds, ax` in 32/64-bit (`8E D8` vs `66 8E D8`):** Intel SDM Vol. 2B (`8E /r`, footnote `**`) states `0x66` is optional; Sapphire emits canonical `8E D8` (matching GNU `as`).
+3. **`ljmp fword [rsi]` / `lcall fword [rsi]` in 64-bit (`FF 2E` vs `48 FF 2E`):** Intel SDM Vol. 2A specifies `FF /5` for `m16:32` (`fword`, 6 bytes) and `REX.W FF /5` for `m16:64` (`tword`, 10 bytes); Sapphire matches Intel SDM and GNU `as`.
+4. **`push fs` / `push es` in 32-bit (`0F A0`/`06` vs `66 0F A0`/`66 06`):** Intel SDM Vol. 2B specifies default 32-bit operand size in 32-bit mode; Sapphire matches Intel SDM and GNU `as`.
+5. **`ud0` (`0F FF /r`):** Accepted by GNU `as` and Intel SDM; LLVM 23 rejects mnemonic `ud0` (implemented in Sapphire encoder and disassembler; verified against GNU `as`/`objdump`).
+6. **No silent immediate or displacement truncation:** `llvm-mc` silently truncates out-of-range immediates (e.g., `mov al, 0x100` -> `b0 00`, `add cl, -0x80000001` -> `80 c1 ff`, `ret 0x10000` -> `c2 00 00`) and out-of-range bare displacements (e.g., `add qword [-0x80000001], 1`), and accepts negative unsigned counts (`shl dl, -0x80`, `bt`, `int`, `rorx`, `hreset`). Sapphire rejects all out-of-range immediates and displacements via `imm_fits_sz` (matching GNU `as --fatal-warnings` on positive overflows and Intel SDM sign-extension semantics).
+7. **Illegal `[rip + reg]`:** `llvm-mc` silently drops `rip` in `[rip + rax]` (encoding `[rax*1 + 0]`); Sapphire, GNU `as`, and Intel SDM reject it.
+8. **64-bit `mov rax, [imm64]` -> `movabs`:** `llvm-mc`/GNU `as` auto-promote 64-bit absolute moffs on `mov`; Sapphire requires explicit `movabs` (NASM convention).
+9. **Intel SDM `#UD` forms accepted by `llvm-mc`:** `LOCK` on register destinations (`lock add rcx, rcx`), `mov cs, r/m`, `tpause`/`umwait` with `r64` (Intel SDM & GNU `as` require `r32`), and 16-bit near indirect `jmp`/`call word [rsi]` in 64-bit mode are rejected by Sapphire.
+10. **Memory size keywords where `llvm-mc` disagrees with Intel SDM / GNU `as`:** `rstorssp`/`clrssbsy` take `m64` (`qword`, matching Intel SDM & GNU `as`; `llvm-mc` expects `dword ptr`); `bound r16, m16&16` takes `dword` (matching Intel SDM & GNU `as`; `llvm-mc` expects `word ptr`); `invlpg`/`clflush*`/`clwb` take untyped `m`; `movsxd ecx, ecx` is accepted per Intel SDM & GNU `as`; `push`/`pop`/`movzx`/`movsx` require explicit memory size keywords in Sapphire rather than guessing.
 11. **Deferred EVEX & TBM forms:** `llvm-mc` encodes APX NDD (`imul cx, dx, [rsi]`, `shl dl, [rsi]`) with `0x62` EVEX and AMD TBM `bextr r, r/m, imm`; both are deferred extensions.
-12. **Oracle encoding disagreements (`matches_gas_encoding`):** Commutative `xchg r, r` (`86 d4` vs `86 e2`, Kyogre matches GNU `as`), 16-bit `ret imm16` / `retf imm16` (`c2`/`ca` without LLVM's spurious `66` prefix, matching GNU `as` & Intel SDM), and 32-bit `push`/`pop` sreg (`1e`/`1f`, matching GNU `as` & Intel SDM). Any case where `llvm-mc` and GNU `as` agree (`lb == gb`) is never adjudicated and must match byte-for-byte (canonical MR form for reg-reg `mov`/ALU, `66 f0` prefix order for 16-bit `lock`).
+12. **Oracle encoding disagreements (`matches_gas_encoding`):** Commutative `xchg r, r` (`86 d4` vs `86 e2`, Sapphire matches GNU `as`), 16-bit `ret imm16` / `retf imm16` (`c2`/`ca` without LLVM's spurious `66` prefix, matching GNU `as` & Intel SDM), and 32-bit `push`/`pop` sreg (`1e`/`1f`, matching GNU `as` & Intel SDM). Any case where `llvm-mc` and GNU `as` agree (`lb == gb`) is never adjudicated and must match byte-for-byte (canonical MR form for reg-reg `mov`/ALU, `66 f0` prefix order for 16-bit `lock`).

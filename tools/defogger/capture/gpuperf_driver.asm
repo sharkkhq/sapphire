@@ -1,5 +1,5 @@
 // tools/defogger/capture/gpuperf_driver.asm — Standalone freestanding `defogger-gpuperf` ELF64 driver
-// Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies.
+// Pure Sapphire x86-64 assembly — zero libc, zero external runtime dependencies.
 // Usage:
 //   defogger-gpuperf stat|record|report|export [opts...]
 //   defogger-gpuperf decode-sqtt <sqtt.bin> [--defogger <file.defogger>] [--shader-id N] [--shader-base 0x...]
@@ -46,7 +46,7 @@ import "defogger/capture/gpuperf/commands.asm" as gpcmds
 import "defogger/capture/gpuperf/rgp_fmt.asm" as rgpf
 import "defogger/capture/gpuperf/rgp_writer.asm" as rgpw
 
-// ---- Kyogre Portable Compute Shaders (compiled directly to AMD RDNA2 + .defogger provenance) ----
+// ---- Sapphire Portable Compute Shaders (compiled directly to AMD RDNA2 + .defogger provenance) ----
 // 1. ALU-bound kernel: u_iters (64) iterations of 8 dependent FMAs/adds per thread, 1 final store
 //    (high VALU/VMEM ratio -> classified ALU-BOUND).
 shader compute gp_alu_cs, local=(64, 1, 1)
@@ -1243,7 +1243,7 @@ _start:
     mov rsi, r14
     call gplive.gpuperf_live_set_envp
 
-    // Pick ALU-bound or MEM-bound Kyogre-compiled RDNA2 compute shader
+    // Pick ALU-bound or MEM-bound Sapphire-compiled RDNA2 compute shader
     lea rsi, [rel shader_alu_rdna2]
     mov edx, shader_alu_rdna2_end - shader_alu_rdna2
     mov r9d, shader_alu_rdna2.FULLREGS

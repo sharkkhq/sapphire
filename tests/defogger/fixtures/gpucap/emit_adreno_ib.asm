@@ -1,6 +1,6 @@
 // tests/defogger/fixtures/gpucap/emit_adreno_ib.asm — Offline Adreno A7xx PM4 IB emitter fixture
-// Built with: ./kyogre build --target aarch64 tests/defogger/fixtures/gpucap/emit_adreno_ib.asm -o emit_adreno_ib
-// Run under qemu-aarch64 to emit real Kyogre std/gpu/adreno/pm4.asm primary + nested IBs to stdout:
+// Built with: ./sapphire build --target aarch64 tests/defogger/fixtures/gpucap/emit_adreno_ib.asm -o emit_adreno_ib
+// Run under qemu-aarch64 to emit real Sapphire std/gpu/adreno/pm4.asm primary + nested IBs to stdout:
 //   [u32 primary_len_bytes][u32 nested_len_bytes][primary_ib_bytes...][nested_ib_bytes...]
 
 org 0x400000

@@ -1,5 +1,5 @@
 // tests/defogger/fixtures/kfd/test_cwsr_driver.asm — Offline unit test driver for KFD ABI, GFX10.3 CWSR parser, and RDNA2 wave disas
-// Pure Kyogre x86-64 assembly, zero libc, zero GPU hardware access required.
+// Pure Sapphire x86-64 assembly, zero libc, zero GPU hardware access required.
 // Registered in tests/defogger/test_advise_gate.sh.
 
 bits 64

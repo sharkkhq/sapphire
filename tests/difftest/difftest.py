@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Differential-execution test harness for Kyogre portable assembly migration.
+"""Differential-execution test harness for Sapphire portable assembly migration.
 
 Parses a .spec file describing a routine, its argument/buffer layout, compared
 outputs, and hand-written + generated test vectors. Generates freestanding
-(libc-free) Kyogre assembly drivers for sysv_x64 and aapcs64 with:
+(libc-free) Sapphire assembly drivers for sysv_x64 and aapcs64 with:
   - 64 KiB RW + 64 KiB PROT_NONE guard-page regions for every buffer/string
   - Full callee-saved register canary checking (rbx/rbp/r12-r15; x19-x29)
   - SP preservation checking (with recovery so results still flush)
@@ -1277,7 +1277,7 @@ def decode_stream(raw: bytes, num_mem_compares: int) -> Tuple[List[VectorResult]
 
 def build_and_run(
     root: Path,
-    kyogre_bin: Path,
+    sapphire_bin: Path,
     spec: Spec,
     abi: str,
     impl_text: str,
@@ -1294,7 +1294,7 @@ def build_and_run(
     bin_path = stage_dir / f"driver_{abi}"
 
     asm = subprocess.run(
-        [str(kyogre_bin), "build", "--target", abi, "-I", str(stage_dir), "-I", str(env_root), "-I", str(root), str(driver_path), "-o", str(bin_path)],
+        [str(sapphire_bin), "build", "--target", abi, "-I", str(stage_dir), "-I", str(env_root), "-I", str(root), str(driver_path), "-o", str(bin_path)],
         capture_output=True,
         text=True,
     )
@@ -1366,7 +1366,7 @@ def _isolate_wf_tmp(spec: Spec, stage: Path) -> Spec:
 
 def run_diff_mode(
     root: Path,
-    kyogre_bin: Path,
+    sapphire_bin: Path,
     spec: Spec,
     mode: str,
     verbose: bool,
@@ -1396,8 +1396,8 @@ def run_diff_mode(
         else:
             local_env = env_root
         run_spec = _isolate_wf_tmp(spec, stage)
-        x64_run = build_and_run(root, kyogre_bin, run_spec, "sysv_x64", portable_text, stage / "x64", local_env)
-        a64_run = build_and_run(root, kyogre_bin, run_spec, "aapcs64", a64_text, stage / "a64", local_env, a64_entry)
+        x64_run = build_and_run(root, sapphire_bin, run_spec, "sysv_x64", portable_text, stage / "x64", local_env)
+        a64_run = build_and_run(root, sapphire_bin, run_spec, "aapcs64", a64_text, stage / "a64", local_env, a64_entry)
 
     out_lines: List[str] = []
     out_lines.append(
@@ -1533,7 +1533,7 @@ def run_diff_mode(
 def _run_spec_file(
     spec_path: Path,
     root: Path,
-    kyogre_bin: Path,
+    sapphire_bin: Path,
     mode_arg: Optional[str],
     verbose: bool,
     env_root: Optional[Path],
@@ -1549,7 +1549,7 @@ def _run_spec_file(
     ok = True
     chunks: List[str] = []
     for m in modes:
-        passed, text = run_diff_mode(root, kyogre_bin, spec, m, verbose, env_root=env_root, quiet=quiet)
+        passed, text = run_diff_mode(root, sapphire_bin, spec, m, verbose, env_root=env_root, quiet=quiet)
         if not passed:
             ok = False
             chunks.append(text)
@@ -1557,10 +1557,10 @@ def _run_spec_file(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Kyogre portable assembly differential test runner")
+    ap = argparse.ArgumentParser(description="Sapphire portable assembly differential test runner")
     ap.add_argument("specs", nargs="+", type=Path, help="Path(s) to .spec file(s)")
     ap.add_argument("--mode", choices=["portable", "reference", "both"], default=None)
-    ap.add_argument("--kyogre", type=Path, default=Path("./kyogre"))
+    ap.add_argument("--sapphire", type=Path, default=Path("./sapphire"))
     ap.add_argument("--root", type=Path, default=Path("."))
     ap.add_argument("--env-root", type=Path, default=None, help="Pre-materialized gen_env directory")
     ap.add_argument("-j", "--jobs", type=int, default=0, help="Parallel workers (default: 1 for 1 spec, else cpu_count)")
@@ -1569,11 +1569,11 @@ def main() -> int:
     args = ap.parse_args()
 
     root = args.root.resolve()
-    kyogre_bin = (root / args.kyogre) if not args.kyogre.is_absolute() else args.kyogre
+    sapphire_bin = (root / args.sapphire) if not args.sapphire.is_absolute() else args.sapphire
 
     if len(args.specs) == 1 and args.jobs <= 1:
         _, ok, _ = _run_spec_file(
-            args.specs[0], root, kyogre_bin, args.mode, args.verbose, args.env_root, args.quiet
+            args.specs[0], root, sapphire_bin, args.mode, args.verbose, args.env_root, args.quiet
         )
         return 0 if ok else 1
 
@@ -1589,7 +1589,7 @@ def main() -> int:
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as ex:
             futs = [
                 ex.submit(
-                    _run_spec_file, sp, root, kyogre_bin, args.mode, args.verbose, env_root, args.quiet
+                    _run_spec_file, sp, root, sapphire_bin, args.mode, args.verbose, env_root, args.quiet
                 )
                 for sp in args.specs
             ]

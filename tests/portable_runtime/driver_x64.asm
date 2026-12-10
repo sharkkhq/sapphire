@@ -1,5 +1,5 @@
 // Freestanding, libc-free x86-64 Linux runtime verification driver for `strlen`.
-// Assembled with: ./kyogre build --target sysv_x64 -I <staged_inc_dir> driver_x64.asm -o <out>
+// Assembled with: ./sapphire build --target sysv_x64 -I <staged_inc_dir> driver_x64.asm -o <out>
 // Includes "strlen_impl.asm" (providing `strlen_impl.strlen`: input rdi, result rax).
 
 import "std/abi/elf64.asm" as elf
@@ -120,11 +120,11 @@ _start:
     call check_case
     or r13, rax
 
-    // Case 2: "Kyogre" -> 6
-    lea rdi, [rel s_kyogre]
-    mov esi, 6
-    lea rdx, [rel n_kyogre]
-    mov ecx, 6
+    // Case 2: "Sapphire" -> 8
+    lea rdi, [rel s_sapphire]
+    mov esi, 8
+    lea rdx, [rel n_sapphire]
+    mov ecx, 8
     call check_case
     or r13, rax
 
@@ -136,7 +136,7 @@ _start:
     call check_case
     or r13, rax
 
-    // Case 4: "Kyogre\0" with NUL at guard - 1 (last accessible byte) -> 6
+    // Case 4: "Sapphire\0" with NUL at guard - 1 (last accessible byte) -> 6
     lea rdi, [r14 - 7]
     mov byte [rdi + 0], 'K'
     mov byte [rdi + 1], 'y'
@@ -189,11 +189,11 @@ align 16
 include "strlen_impl.asm"
 
 s_empty:        byte 0
-s_kyogre:       byte "Kyogre", 0
+s_sapphire:       byte "Sapphire", 0
 s_high:         byte 0x80, 'a', 0xff, 'b', 0
 
 n_empty:        byte "empty"
-n_kyogre:       byte "kyogre"
+n_sapphire:       byte "sapphire"
 n_high:         byte "high_bytes"
 n_nul_guard:    byte "nul_before_guard"
 n_sole_nul:     byte "sole_nul_before_guard"

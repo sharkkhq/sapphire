@@ -1,5 +1,5 @@
 // examples/crypto/khash.asm — Zero-Dependency W^X Cryptography CLI & Throughput Benchmark
-// Pure self-hosted Kyogre x86-64 assembly showcasing std/crypto/{sha256,blake2b,blake3,argon2}.asm!
+// Pure self-hosted Sapphire x86-64 assembly showcasing std/crypto/{sha256,blake2b,blake3,argon2}.asm!
 // ZERO OpenSSL, ZERO libsodium, ZERO libc! Strict W^X ELF64 (`elf_exe.wx`).
 //
 // Usage:
@@ -231,7 +231,7 @@ _start:
     lea rdi, [rel s_nl]
     call write_cstr
 
-    // Argon2id (m=64 KiB, t=2, p=1, salt="kyogre-salt-2026")
+    // Argon2id (m=64 KiB, t=2, p=1, salt="sapphire-salt-2026")
     xor edi, edi
     mov esi, 65536
     mov edx, sys.PROT_READ | sys.PROT_WRITE
@@ -501,9 +501,9 @@ s_sha:      byte "SHA-256  : ", 0
 s_b2b:      byte "BLAKE2b  : ", 0
 s_b3:       byte "BLAKE3   : ", 0
 s_a2:       byte "Argon2id : ", 0
-s_salt:     byte "kyogre-salt-2026", 0
-s_pwd:      byte "kyogre-password", 0
-s_bhdr:     byte "KYOGRE_CRYPTO_BENCH (16 MiB stream / 16 MiB Argon2id, W^X):", 10, 0
+s_salt:     byte "sapphire-salt-2026", 0
+s_pwd:      byte "sapphire-password", 0
+s_bhdr:     byte "SAPPHIRE_CRYPTO_BENCH (16 MiB stream / 16 MiB Argon2id, W^X):", 10, 0
 s_b_sha:    byte "  SHA-256  (16 MiB): ", 0
 s_b_b2b:    byte "  BLAKE2b  (16 MiB): ", 0
 s_b_b3:     byte "  BLAKE3   (16 MiB): ", 0

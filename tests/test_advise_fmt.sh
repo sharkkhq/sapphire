@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Test suite for Kyogre Advisor Formatter & Safe Edit Engine (Milestone A)
+# Test suite for Sapphire Advisor Formatter & Safe Edit Engine (Milestone A)
 set -euo pipefail
 
-KYOGRE="${KYOGRE:-./kyogre}"
-TMP="${TMPDIR:-/tmp/opencode}/kyogre_test_advise_fmt_$$"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+TMP="${TMPDIR:-/tmp/opencode}/sapphire_test_advise_fmt_$$"
 mkdir -p "$TMP"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -20,7 +20,7 @@ fail() {
     echo "  FAIL: $1"
 }
 
-echo "=== Kyogre Advisor Formatter & Safe Edit Engine Tests ==="
+echo "=== Sapphire Advisor Formatter & Safe Edit Engine Tests ==="
 
 # ----------------------------------------------------------------------------
 # 1. Suggest mode (`advise --fmt`): detects spaces, trailing ws, CRLF; exits 0, no edit
@@ -28,7 +28,7 @@ echo "=== Kyogre Advisor Formatter & Safe Edit Engine Tests ==="
 printf 'region text\r\nfoo:   \r\n    do\r\n        ret   \r\n    end\r\nend\r\n' > "$TMP/suggest.asm"
 cp "$TMP/suggest.asm" "$TMP/suggest.orig"
 
-OUT="$("$KYOGRE" advise --target sysv_x64 --fmt "$TMP/suggest.asm")"
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --fmt "$TMP/suggest.asm")"
 if echo "$OUT" | grep -q '\[indent-style\]' && echo "$OUT" | grep -q '\[trailing-whitespace\]'; then
     ok "suggest mode reports [indent-style] and [trailing-whitespace]"
 else
@@ -45,7 +45,7 @@ fi
 # 2. Check mode (`check --fmt`): exits non-zero on unformatted, 0 after fix
 # ----------------------------------------------------------------------------
 set +e
-"$KYOGRE" check --target sysv_x64 --fmt "$TMP/suggest.asm" >/dev/null 2>&1
+"$SAPPHIRE" check --target sysv_x64 --fmt "$TMP/suggest.asm" >/dev/null 2>&1
 RC=$?
 set -e
 if [ "$RC" -ne 0 ]; then
@@ -57,7 +57,7 @@ fi
 # ----------------------------------------------------------------------------
 # 3. Preview mode (`advise --fmt --diff`): emits unified diff without modifying disk
 # ----------------------------------------------------------------------------
-DIFF_OUT="$("$KYOGRE" advise --target sysv_x64 --fmt --diff "$TMP/suggest.asm")"
+DIFF_OUT="$("$SAPPHIRE" advise --target sysv_x64 --fmt --diff "$TMP/suggest.asm")"
 if echo "$DIFF_OUT" | grep -q '^--- ' && echo "$DIFF_OUT" | grep -q '^+++ ' && echo "$DIFF_OUT" | grep -q '^@@ ' && echo "$DIFF_OUT" | grep -q '^-    do' && echo "$DIFF_OUT" | grep -q '^+	do$'; then
     ok "preview mode (--fmt --diff) emits unified diff"
 else
@@ -175,9 +175,9 @@ EOF
 sed -i 's/CONST_A   = 1/CONST_A   = 1   /' "$TMP/complex.asm"
 
 # Assemble BEFORE formatting
-"$KYOGRE" build --target sysv_x64 "$TMP/complex.asm" -o "$TMP/complex_before.bin"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/complex.asm" -o "$TMP/complex_before.bin"
 
-FIX_OUT="$("$KYOGRE" advise --target sysv_x64 --fmt --fix "$TMP/complex.asm")"
+FIX_OUT="$("$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/complex.asm")"
 if echo "$FIX_OUT" | grep -q "formatted $TMP/complex.asm"; then
     ok "actuate mode (--fmt --fix) reports formatted file"
 else
@@ -198,14 +198,14 @@ if grep -q $'^\tfirst:  u64$' "$TMP/complex.asm" \
     && grep -q $'^end:$' "$TMP/complex.asm" \
     && grep -q '^      with preserved indentation$' "$TMP/complex.asm" \
     && grep -q '^CONST_A   = 1$' "$TMP/complex.asm"; then
-    ok "canonical single-tab indentation applied across all Kyogre constructs"
+    ok "canonical single-tab indentation applied across all Sapphire constructs"
 else
     fail "canonical indentation mismatch in formatted complex.asm"
     cat -A "$TMP/complex.asm"
 fi
 
 # Assemble AFTER formatting and verify 0-byte semantic invariance
-"$KYOGRE" build --target sysv_x64 "$TMP/complex.asm" -o "$TMP/complex_after.bin"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/complex.asm" -o "$TMP/complex_after.bin"
 if cmp -s "$TMP/complex_before.bin" "$TMP/complex_after.bin"; then
     ok "0-byte semantic invariance on complex.asm (sysv_x64)"
 else
@@ -216,14 +216,14 @@ fi
 # 5. Idempotency: second --fmt --fix is a no-op and check --fmt exits 0
 # ----------------------------------------------------------------------------
 cp "$TMP/complex.asm" "$TMP/complex.pass1"
-FIX_OUT2="$("$KYOGRE" advise --target sysv_x64 --fmt --fix "$TMP/complex.asm")"
+FIX_OUT2="$("$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/complex.asm")"
 if cmp -s "$TMP/complex.asm" "$TMP/complex.pass1" && [ -z "$FIX_OUT2" ]; then
     ok "idempotency: second --fmt --fix produces 0 changes"
 else
     fail "second --fmt --fix was not a no-op: '$FIX_OUT2'"
 fi
 
-if "$KYOGRE" check --target sysv_x64 --fmt "$TMP/complex.asm" >/dev/null; then
+if "$SAPPHIRE" check --target sysv_x64 --fmt "$TMP/complex.asm" >/dev/null; then
     ok "check --fmt passes with 0 findings after formatting"
 else
     fail "check --fmt failed on already-formatted complex.asm"
@@ -249,23 +249,23 @@ emit bb.text
 EOF
 
 for tgt in sysv_x64 aapcs64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/use_qoi.asm" -o "$TMP/qoi_${tgt}_before.bin"
-    "$KYOGRE" build --target "$tgt" "$TMP/use_bb.asm" -o "$TMP/bb_${tgt}_before.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/use_qoi.asm" -o "$TMP/qoi_${tgt}_before.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/use_bb.asm" -o "$TMP/bb_${tgt}_before.bin"
 done
 
-"$KYOGRE" advise --target sysv_x64 --fmt --fix "$TMP/qoi.asm" >/dev/null
-"$KYOGRE" advise --target sysv_x64 --fmt --fix "$TMP/bytebuf.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/qoi.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/bytebuf.asm" >/dev/null
 
 # Verify both formatted std/ copies pass check --fmt cleanly (idempotent)
-if "$KYOGRE" check --target sysv_x64 --fmt "$TMP/qoi.asm" >/dev/null && "$KYOGRE" check --target sysv_x64 --fmt "$TMP/bytebuf.asm" >/dev/null; then
+if "$SAPPHIRE" check --target sysv_x64 --fmt "$TMP/qoi.asm" >/dev/null && "$SAPPHIRE" check --target sysv_x64 --fmt "$TMP/bytebuf.asm" >/dev/null; then
     ok "formatted qoi.asm and bytebuf.asm pass check --fmt (idempotent)"
 else
     fail "formatted qoi.asm or bytebuf.asm failed check --fmt"
 fi
 
 for tgt in sysv_x64 aapcs64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/use_qoi.asm" -o "$TMP/qoi_${tgt}_after.bin"
-    "$KYOGRE" build --target "$tgt" "$TMP/use_bb.asm" -o "$TMP/bb_${tgt}_after.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/use_qoi.asm" -o "$TMP/qoi_${tgt}_after.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/use_bb.asm" -o "$TMP/bb_${tgt}_after.bin"
     if cmp -s "$TMP/qoi_${tgt}_before.bin" "$TMP/qoi_${tgt}_after.bin"; then
         ok "0-byte semantic invariance on std/gfx/qoi.asm ($tgt)"
     else
@@ -308,7 +308,7 @@ EOF
 # Record std/abi/linux.asm checksum to ensure --all-files never touches std/
 STD_SHA_BEFORE="$(sha256sum std/abi/linux.asm)"
 
-"$KYOGRE" advise --target sysv_x64 --fmt --fix "$TMP/app.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/app.asm" >/dev/null
 if grep -q $'^\tdo$' "$TMP/app.asm" && cmp -s "$TMP/lib.asm" "$TMP/lib.orig"; then
     ok "root-file-only safety: formats app.asm without touching imported lib.asm"
 else
@@ -316,7 +316,7 @@ else
 fi
 
 # Now pass --all-files: should format lib.asm, must NOT touch std/abi/linux.asm
-"$KYOGRE" advise --target sysv_x64 --fmt --fix --all-files "$TMP/app.asm" >/dev/null
+"$SAPPHIRE" advise --target sysv_x64 --fmt --fix --all-files "$TMP/app.asm" >/dev/null
 STD_SHA_AFTER="$(sha256sum std/abi/linux.asm)"
 if grep -q $'^\tdo$' "$TMP/lib.asm" && [ "$STD_SHA_BEFORE" = "$STD_SHA_AFTER" ]; then
     ok "--all-files formats imported local lib.asm and never touches std/"
@@ -328,13 +328,13 @@ fi
 # 8. Flag combinations: --no-fmt and --hide indent-style
 # ----------------------------------------------------------------------------
 cp "$TMP/suggest.orig" "$TMP/no_fmt.asm"
-if "$KYOGRE" check --target sysv_x64 --fmt --no-fmt "$TMP/no_fmt.asm" >/dev/null; then
+if "$SAPPHIRE" check --target sysv_x64 --fmt --no-fmt "$TMP/no_fmt.asm" >/dev/null; then
     ok "--no-fmt suppresses formatter checks"
 else
     fail "--no-fmt did not suppress formatter checks"
 fi
 
-HIDE_OUT="$("$KYOGRE" advise --target sysv_x64 --fmt --hide indent-style "$TMP/no_fmt.asm")"
+HIDE_OUT="$("$SAPPHIRE" advise --target sysv_x64 --fmt --hide indent-style "$TMP/no_fmt.asm")"
 if ! echo "$HIDE_OUT" | grep -q '\[indent-style\]' && echo "$HIDE_OUT" | grep -q '\[trailing-whitespace\]'; then
     ok "--hide indent-style suppresses only indent-style"
 else

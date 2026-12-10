@@ -1,7 +1,7 @@
 // std/crypto/sha256.asm — Layer 1: Dual-Arch FIPS 180-4 SHA-256, RFC 4231 HMAC-SHA256 & RFC 5869 HKDF-SHA256
 // Zero OS, zero libc, zero heap allocation. Emits 0 bytes on import.
 // Supports both x86-64 (--target sysv_x64) and AArch64 (--target aapcs64 / darwin_a64).
-// All routines are contract-verified by kyogre check --contracts.
+// All routines are contract-verified by sapphire check --contracts.
 
 module_version 1, 0, 0
 

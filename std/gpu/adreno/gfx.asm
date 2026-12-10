@@ -7,7 +7,7 @@
 //   -> VPC / PC / GRAS (clipping, perspective divide, hardware viewport transform, triangle setup)
 //   -> SP FS (hardware perspective barycentric ij in r0.xy, bary.f -> r1.xyzw RGBA output)
 //   -> RB MRT0 (linear FMT6_8_8_8_8_UNORM RGBA8) + optional TILE6_3 macrotiled Z32_FLOAT depth!
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

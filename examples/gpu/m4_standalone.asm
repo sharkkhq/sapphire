@@ -1,5 +1,5 @@
-// examples/gpu/m4_standalone.asm — ZERO-C, Pure-Kyogre Standalone macOS ARM64 Mach-O M4 GPU Binary!
-// Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
+// examples/gpu/m4_standalone.asm — ZERO-C, Pure-Sapphire Standalone macOS ARM64 Mach-O M4 GPU Binary!
+// Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
 // Directly binds Metal.framework and libobjc.A.dylib via LC_DYLD_CHAINED_FIXUPS into a __DATA GOT page
 // laid out directly as std/gpu/apple/metal_rt.asm's MetalProcs struct, compiles an assembly-time-emitted
 // MSL compute shader, dispatches 65,536 threads on Apple M4 10-core GPU, verifies exact readback, and exits.
@@ -11,7 +11,7 @@ import "std/macho64_exe.asm" as mo_exe
 import "std/gpu/apple/metal_rt.asm" as mtl
 
 // ============================================================================
-// Portable Kyogre Compute Shader (lowered to MSL at assembly time!)
+// Portable Sapphire Compute Shader (lowered to MSL at assembly time!)
 // ============================================================================
 shader compute xor_rgba, local=(8, 8, 1)
     buffer  fb    @ 0
@@ -149,8 +149,8 @@ _start:
     end
     ret
 
-s_fn_main: byte "kyogre_main", 0
-s_pass:    byte "PASS: Zero-C pure-Kyogre Mach-O ran xor_rgba (65536 threads) on Apple M4 GPU!\n"
+s_fn_main: byte "sapphire_main", 0
+s_pass:    byte "PASS: Zero-C pure-Sapphire Mach-O ran xor_rgba (65536 threads) on Apple M4 GPU!\n"
 s_pass_end:
 s_fail:    byte "FAIL: M4 standalone GPU execution failed!\n"
 s_fail_end:

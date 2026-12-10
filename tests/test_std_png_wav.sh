@@ -12,7 +12,7 @@ import "std/audio/wav.asm" as wav
 EOF
 
 for target in aapcs64 sysv_x64; do
-    ./kyogre build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    ./sapphire build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -55,7 +55,7 @@ emit png.text
 emit wav.text
 EOF
 
-check_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
+check_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
 printf '%s\n' "$check_out"
 
 for target in sysv_x64 aapcs64; do
@@ -131,7 +131,7 @@ def build_png(w, h, color_type, rows, bpp, filters, plte=None, trns=None, split_
     zdata = zlib.compress(raw, level=6)
     chunks = [PNG_SIG, make_chunk(b"IHDR", ihdr)]
     if add_text:
-        chunks.append(make_chunk(b"tEXt", b"Comment\x00KyogrePNG"))
+        chunks.append(make_chunk(b"tEXt", b"Comment\x00SapphirePNG"))
     if plte is not None:
         chunks.append(make_chunk(b"PLTE", plte))
     if trns is not None:
@@ -905,7 +905,7 @@ EOF
 for target in aapcs64 sysv_x64; do
     bin="$TMP/driver_${target}"
     out="$TMP/out_${target}.bin"
-    ./kyogre build --target "$target" "$TMP/driver.asm" -o "$bin"
+    ./sapphire build --target "$target" "$TMP/driver.asm" -o "$bin"
     chmod +x "$bin"
     if [ "$target" = "aapcs64" ]; then
         "$bin" > "$out"

@@ -15,7 +15,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 source "$ROOT/tests/test_common.sh"
 
-KY="./kyogre"
+KY="./sapphire"
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_wp6_spv_diff.XXXXXX")"
@@ -33,7 +33,7 @@ EOF
 for abi in aapcs64 sysv_x64; do
     "$KY" check --target "$abi" --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_strict_${abi}.txt"
     "$KY" advise --no-lint --no-fmt --target "$abi" --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_sh_${abi}.txt"
-    ./bootstrap/kyogre advise --target "$abi" --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_c_${abi}.txt"
+    ./bootstrap/sapphire advise --target "$abi" --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
     if [ "$cnt" -ne 18 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then

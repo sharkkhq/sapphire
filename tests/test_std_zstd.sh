@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_zstd.XXXXXX)"
@@ -43,7 +43,7 @@ EOF
 OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_zstd.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
-    echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
+    echo "FAIL: sapphire check had VIOLATED or UNPROVEN"
     exit 1
 fi
 SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '21 proven, 0 violated, 0 unproven, 0 findings' || true)
@@ -52,7 +52,7 @@ if [ "$SUMMARY_OK" -ne 2 ]; then
     echo "FAIL: expected 21 proven, 0 findings on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check (sysv_x64+aapcs64) -> 21/21 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: sapphire check (sysv_x64+aapcs64) -> 21/21 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Zstd Codec CLI Harness ==="
 # Tiny CLI:
@@ -340,7 +340,7 @@ for name, hx, exp in edge_hex:
     assert rc == 0 and got == exp, f"FAIL edge fixture {name}: rc={rc}, got={got!r}, exp={exp!r}"
 print("PASS: All 5 tricky RFC 8878 edge fixtures decoded bit-exactly.")
 
-# ---- 2. Real libzstd -> Kyogre decompress across levels 1, 3, 9, 15, 19 ----
+# ---- 2. Real libzstd -> Sapphire decompress across levels 1, 3, 9, 15, 19 ----
 rng = random.Random(42)
 src_code = open(os.path.join(root, "std/compress/zstd.asm"), "rb").read()
 corpora = [
@@ -349,8 +349,8 @@ corpora = [
     ("rle_10k", b"A" * 10000),
     ("fcs_255", bytes(rng.randrange(256) for _ in range(255))),
     ("fcs_256", bytes(rng.randrange(256) for _ in range(256))),
-    ("fcs_65791", (b"Kyogre RFC 8878 Zstandard test vector 0123456789! " * 1400)[:65791]),
-    ("fcs_65792", (b"Kyogre RFC 8878 Zstandard test vector 0123456789! " * 1400)[:65792]),
+    ("fcs_65791", (b"Sapphire RFC 8878 Zstandard test vector 0123456789! " * 1400)[:65791]),
+    ("fcs_65792", (b"Sapphire RFC 8878 Zstandard test vector 0123456789! " * 1400)[:65792]),
     ("zstd_asm_src", src_code),
     ("multiblock_200k", (src_code * 3)[:200000]),
     ("random_32k", bytes(rng.randrange(256) for _ in range(32768))),
@@ -364,7 +364,7 @@ for cname, payload in corpora:
                 ref_zstd.CompressionParameter.checksum_flag: int(csum),
             })
             rc, got = run_cli("d", comp)
-            assert rc == 0 and got == payload, f"FAIL libzstd->kyogre {cname} lvl={lvl} csum={csum}: rc={rc}, len={len(got)} vs {len(payload)}"
+            assert rc == 0 and got == payload, f"FAIL libzstd->sapphire {cname} lvl={lvl} csum={csum}: rc={rc}, len={len(got)} vs {len(payload)}"
 
 # Streaming libzstd without FCS (Single_Segment=0, FCS_Flag=0)
 cobj = ref_zstd.ZstdCompressor(level=5)
@@ -384,14 +384,14 @@ rc, got = run_cli("d", multi)
 assert rc == 0 and got == (b"FrameOne!" * 100 + b"FrameTwo?" * 200), f"FAIL multi+skip: rc={rc}"
 rc, fcs_raw = run_cli("f", skip_frame)
 assert struct.unpack("<Qq", fcs_raw) == (0, 0), "skippable frame FCS should be (0, OK)"
-print("PASS: Real libzstd -> Kyogre decompress verified across levels 1/3/9/15/19, streaming, skippable & multi-frame.")
+print("PASS: Real libzstd -> Sapphire decompress verified across levels 1/3/9/15/19, streaming, skippable & multi-frame.")
 
-# ---- 3. Kyogre compress -> BOTH libzstd AND Kyogre decompress ----
+# ---- 3. Sapphire compress -> BOTH libzstd AND Sapphire decompress ----
 enc_cases = [
     ("empty", b"", None),
     ("1byte", b"Q", None),
     ("rle_8k", b"Q" * 8000, 0.01),
-    ("prose_20k", (b"The quick brown fox jumps over the lazy dog. Kyogre freestanding assembly! " * 300)[:20000], 0.55),
+    ("prose_20k", (b"The quick brown fox jumps over the lazy dog. Sapphire freestanding assembly! " * 300)[:20000], 0.55),
     ("zstd_src_50k", src_code[:50000], 0.70),
     ("multiblock_100k", (src_code * 2)[:100000], 0.70),
     ("random_16k", bytes(rng.randrange(256) for _ in range(16384)), None),
@@ -404,14 +404,14 @@ for cname, payload, max_ratio in enc_cases:
         assert ratio < max_ratio, f"FAIL ratio {cname}: {len(comp)}/{len(payload)} = {ratio:.3f} >= {max_ratio}"
     # Decode with REAL libzstd!
     dec_ref = ref_zstd.decompress(comp)
-    assert dec_ref == payload, f"FAIL kyogre->libzstd {cname}: len {len(dec_ref)} vs {len(payload)}"
-    # Decode with Kyogre's own decompress!
+    assert dec_ref == payload, f"FAIL sapphire->libzstd {cname}: len {len(dec_ref)} vs {len(payload)}"
+    # Decode with Sapphire's own decompress!
     rc2, dec_ky = run_cli("d", comp)
-    assert rc2 == 0 and dec_ky == payload, f"FAIL kyogre->kyogre {cname}: rc={rc2}"
+    assert rc2 == 0 and dec_ky == payload, f"FAIL sapphire->sapphire {cname}: rc={rc2}"
     # Check content_size matches exact len(payload)!
     rc3, fcs_raw = run_cli("f", comp)
     assert rc3 == 0 and struct.unpack("<Qq", fcs_raw) == (len(payload), 0), f"FAIL fcs {cname}"
-print("PASS: Kyogre compress -> libzstd & Kyogre round-trip verified with real compression ratios.")
+print("PASS: Sapphire compress -> libzstd & Sapphire round-trip verified with real compression ratios.")
 
 # ---- 4. Negative / Corrupt / Policy Oracle ----
 good = ref_zstd.compress(b"Hello Zstd Checksum!" * 20, options={

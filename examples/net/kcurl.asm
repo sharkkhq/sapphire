@@ -1,5 +1,5 @@
 // examples/net/kcurl.asm — Zero-Dependency Strict W^X HTTP/1.1 + DNS Client
-// Pure self-hosted Kyogre x86-64 assembly composing std/net/{http,dns} & std/os/net_linux!
+// Pure self-hosted Sapphire x86-64 assembly composing std/net/{http,dns} & std/os/net_linux!
 //
 // Usage:
 //   ./kcurl <host> <port> <path> [POST_body]

@@ -1,4 +1,4 @@
-# Shared toolchain and cross-execution helper for Kyogre test scripts.
+# Shared toolchain and cross-execution helper for Sapphire test scripts.
 # Supports running both native AArch64 tests (directly on aarch64 hosts or via
 # aarch64-linux-gnu-* + qemu-aarch64 on x86_64 hosts) and native x86-64 tests.
 
@@ -126,7 +126,7 @@ win64_detect() {
 }
 
 win64_mktemp_dir() {
-    local pfx="${1:-kyogre_win}"
+    local pfx="${1:-sapphire_win}"
     local base="${WIN64_TEMP_UNIX:-/tmp/opencode}"
     mktemp -d "${base}/${pfx}.XXXXXX"
 }

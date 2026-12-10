@@ -1,7 +1,7 @@
 // std/gfx/image_abisysv_x64.asm — Layer 1: Freestanding Image Codec & Procedural Texture Library (x86-64 SysV AMD64)
 // Automatically selected by `import "std/gfx/image.asm"` under `--target sysv_x64`.
 // Dependencies: none (zero OS, zero heap allocation, 0 bytes emitted on import).
-// All routines machine-verified by `kyogre check --target sysv_x64 --contracts`.
+// All routines machine-verified by `sapphire check --target sysv_x64 --contracts`.
 //
 // Supported formats (all decode/generate into caller-owned tightly-packed RGBA8 buffers):
 //   - QOI (Quite OK Image, https://qoiformat.org): exact lossless RGB/RGBA encoder & decoder

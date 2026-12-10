@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_storage.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -885,7 +885,7 @@ s_val_small:    byte "hello-kkv"
 s_val_old:      byte "old-v1"
 s_val_del:      byte "to-be-deleted"
 s_val_new:      byte "new-value-v2-updated"
-s_phrase32:     byte "KYOGRE-KKV-LZ4-PAYLOAD-12345678!"
+s_phrase32:     byte "SAPPHIRE-KKV-LZ4-PAYLOAD-12345678!"
 s_bad_byte:     byte 0xFF
 // 23 bytes starting with valid WAL1 magic + bogus length & CRC (simulates torn/corrupt tail)
 s_corrupt_tail: byte 0x57, 0x41, 0x4C, 0x31, 0x01, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07
@@ -918,7 +918,7 @@ CHECK_RC=$?
 set -e
 printf '%s\n' "$CHECK_OUT"
 if [ "$CHECK_RC" -ne 0 ]; then
-    echo "FAIL: kyogre check exited with status $CHECK_RC"
+    echo "FAIL: sapphire check exited with status $CHECK_RC"
     exit 1
 fi
 for target in sysv_x64 aapcs64; do
@@ -936,7 +936,7 @@ for target in sysv_x64 aapcs64; do
         exit 1
     fi
 done
-echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> 0 violated, 0 unproven, 0 findings on BOTH targets."
+echo "PASS: sapphire check --target sysv_x64,aapcs64 --contracts -> 0 violated, 0 unproven, 0 findings on BOTH targets."
 
 echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
 "$KY" build --target aapcs64 "$TMP/test_storage.asm" -o "$TMP/test_a64"

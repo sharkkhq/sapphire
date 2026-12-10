@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 0: SPIR-V 1.0 Binary Format Specification
+// Sapphire Standard Library — Layer 0: SPIR-V 1.0 Binary Format Specification
 // Emits 0 bytes on import. Zero dependencies.
 // Reference: Khronos SPIR-V 1.0 Unified Specification.
 
@@ -6,7 +6,7 @@ module_version 1, 0, 0
 
 SPV_MAGIC       = 0x07230203
 SPV_VERSION_1_0 = 0x00010000
-SPV_GEN_KYOGRE  = 0x4B594F47    // "KYOG"
+SPV_GEN_SAPPHIRE  = 0x4B594F47    // "KYOG"
 
 // ---- Capabilities ----
 SPV_CAP_MATRIX = 0

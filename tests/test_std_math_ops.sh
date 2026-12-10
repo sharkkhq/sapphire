@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 TMP=$(mktemp -d /tmp/opencode/test_std_math_ops.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_math_ops.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -29,7 +29,7 @@ import "std/math_ops.asm" as m
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -46,7 +46,7 @@ org 0x400000
 emit m.text
 EOF
 
-CHECK_OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_math_ops.asm")
+CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_math_ops.asm")
 printf '%s\n' "$CHECK_OUT"
 
 for tgt in sysv_x64 aapcs64; do
@@ -793,12 +793,12 @@ file_end:
 mem_end:
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
 "$TMP/test_a64"
 echo "PASS: aapcs64 freestanding W^X ELF64 runtime tests passed natively (exit 0)!"
 
-"$KYOGRE" build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
 run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 freestanding W^X ELF64 runtime tests passed via qemu-x86_64 (exit 0)!"

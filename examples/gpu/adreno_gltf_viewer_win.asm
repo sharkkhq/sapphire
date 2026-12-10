@@ -1,6 +1,6 @@
 // examples/gpu/adreno_gltf_viewer_win.asm — Live Windows 11 ARM64 Adreno X1-85 glTF 2.0 + TPL1 Textured PBR Viewer (.exe)
 // ZERO MSVC, ZERO clang, ZERO linker, ZERO CRT, ZERO D3D12, ZERO Vulkan, ZERO DXIL, ZERO HLSL!
-// 100% pure selfhosted Kyogre AArch64 assembly:
+// 100% pure selfhosted Sapphire AArch64 assembly:
 //   1. Parses an embedded multi-mesh glTF 2.0 GLB (POSITION + NORMAL + TEXCOORD_0 + 3-node scene graph)
 //      via std/parse.asm + std/json.asm + std/gfx/gltf.asm
 //   2. Encodes & round-trip parses a reusable `.kmat` PBR material via std/gfx/material.asm
@@ -16,7 +16,7 @@
 //      verifies the hero frame headlessly with `--snapshot <path.ppm>`
 //
 // Build:
-//   ./kyogre build --target aarch64 examples/gpu/adreno_gltf_viewer_win.asm -o adreno_gltf_viewer.exe
+//   ./sapphire build --target aarch64 examples/gpu/adreno_gltf_viewer_win.asm -o adreno_gltf_viewer.exe
 // Usage on Windows 11 ARM64:
 //   adreno_gltf_viewer.exe                        (live interactive 640x640 window; SPACE=pause, ESC=exit)
 //   adreno_gltf_viewer.exe --snapshot out.ppm     (headless hero-frame verify + 384x384 P6 PPM)
@@ -1337,7 +1337,7 @@ f_gem_params:  f32 0.26, 0.95, 0.35
 
 // Reusable `.kmat` PBR material override for PedestalNode (neutral warm-white tint to showcase full TPL1 QOI tile!)
 ped_kmat_txt:
-    byte "# Kyogre PBR pedestal material (.kmat)", 10
+    byte "# Sapphire PBR pedestal material (.kmat)", 10
     byte "base_color = 1.0 1.0 1.0 1.0", 10
     byte "emissive = 0.0 0.0 0.0", 10
     byte "metallic = 0.35", 10
@@ -1360,7 +1360,7 @@ glb_asset:
     dword gltf.GLB_MAGIC, gltf.GLB_VERSION, glb_asset_end - glb_asset
     dword glb_json_end - glb_json, gltf.GLB_CHUNK_JSON
 glb_json:
-    byte "{\"asset\":{\"version\":\"2.0\",\"generator\":\"kyogre\"},\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteL"
+    byte "{\"asset\":{\"version\":\"2.0\",\"generator\":\"sapphire\"},\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteL"
     byte "ength\":768,\"byteStride\":32},{\"buffer\":0,\"byteOffset\":768,\"byteLength\":48},{\"buffer\":0,\"byteOffse"
     byte "t\":816,\"byteLength\":768,\"byteStride\":32},{\"buffer\":0,\"byteOffset\":1584,\"byteLength\":72}],\"access"
     byte "ors\":[{\"bufferView\":0,\"byteOffset\":0,\"componentType\":5126,\"count\":24,\"type\":\"VEC3\"},{\"bufferView"
@@ -1464,10 +1464,10 @@ glb_bin_end:
 glb_asset_end:
 assert (glb_bin_end - glb_bin) == 1656
 
-s_win_cls:   cstr "KyogreAdrenoGltfWnd"
-s_win_title: cstr "Kyogre Bare-Metal Adreno X1-85 glTF 2.0 + TPL1 PBR Viewer (SPACE=pause, ESC=exit)"
+s_win_cls:   cstr "SapphireAdrenoGltfWnd"
+s_win_title: cstr "Sapphire Bare-Metal Adreno X1-85 glTF 2.0 + TPL1 PBR Viewer (SPACE=pause, ESC=exit)"
 s_flag_snap: cstr "--snapshot"
-s_live_msg:  cstr "Kyogre Adreno X1-85 glTF 2.0 + TPL1 PBR Viewer live (SPACE=pause, ESC=exit)...\n"
+s_live_msg:  cstr "Sapphire Adreno X1-85 glTF 2.0 + TPL1 PBR Viewer live (SPACE=pause, ESC=exit)...\n"
 s_snap_ok:   cstr "ADRENO_WIN32_GLTF_VIEWER_PROVEN\n"
 s_err_pfx:   cstr "ADRENO_WIN32_GLTF_FAIL: "
 s_st_glb:    cstr "ParseGLB"

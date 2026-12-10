@@ -1,5 +1,5 @@
 // tools/defogger/descriptions/adreno_a7xx.asm — KHD v1 Hardware Description for Adreno A7xx PM4 (Type-4 & Type-7)
-// Compiles directly with `./kyogre build tools/defogger/descriptions/adreno_a7xx.asm -o adreno_a7xx.khd`.
+// Compiles directly with `./sapphire build tools/defogger/descriptions/adreno_a7xx.asm -o adreno_a7xx.khd`.
 // Imports generated register/bitfield tables from tools/defogger/descriptions/adreno_regs_gen.asm
 // (single source of truth: std/gpu/adreno/a7xx_cs_regs.asm & a7xx_3d_regs.asm).
 

@@ -1,5 +1,5 @@
 // tools/defogger/main.asm — kdb native x86-64 freestanding debugger (M0 ptrace vertical slice)
-// Pure Kyogre assembly, W^X ELF64 executable, zero libc / zero PT_INTERP / zero DT_NEEDED.
+// Pure Sapphire assembly, W^X ELF64 executable, zero libc / zero PT_INTERP / zero DT_NEEDED.
 
 bits 64
 org 0x400000
@@ -146,8 +146,8 @@ import "defogger/arch/gpu/rdna/format.asm" as rdnafmt
 import "defogger/diff/gpu_bufdiff.asm" as gbd
 import "defogger/replay/gpu/schema.asm" as rsch
 import "defogger/replay/gpu/plan.asm" as gplan
-import "defogger/replay/gpu/extract.asm" as gext
-import "defogger/replay/gpu/exec.asm" as gexec
+import "defogger/replay/gpu/extract.asm" as __PROT___PROT_EXET_U____
+import "defogger/replay/gpu/exec.asm" as __PROT___PROT_EXEEC_U____
 import "defogger/replay/gpu/commands.asm" as grcmd
 import "std/gpu/amd/pm4.asm" as apm4
 import "std/gpu/amd/compute.asm" as acs
@@ -1162,8 +1162,8 @@ emit gxsfmt.text
 emit gxscmd.text
 emit gbd.text
 emit gplan.text
-emit gext.text
-emit gexec.text
+emit __PROT___PROT_EXET_U____.text
+emit __PROT___PROT_EXEEC_U____.text
 emit grcmd.text
 emit kfdsys.text
 emit kfdcwsr.text
@@ -1241,7 +1241,7 @@ emit gfmt.rodata
 emit gcmds.rodata
 emit gxsfmt.rodata
 emit gxscmd.rodata
-emit gexec.rodata
+emit __PROT___PROT_EXEEC_U____.rodata
 emit grcmd.rodata
 emit mlive.rodata
 emit kfdsys.rodata

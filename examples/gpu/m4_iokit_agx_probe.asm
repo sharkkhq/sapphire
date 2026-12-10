@@ -1,5 +1,5 @@
 // examples/gpu/m4_iokit_agx_probe.asm — ZERO-C, ZERO-METAL Direct IOKit -> AGXAcceleratorG16G Kernel Probe!
-// Built with ONLY `./kyogre build --target darwin_a64` + `codesign -s -` (NO clang, NO ld, NO Metal, NO libc!).
+// Built with ONLY `./sapphire build --target darwin_a64` + `codesign -s -` (NO clang, NO ld, NO Metal, NO libc!).
 // Directly binds IOKit.framework via LC_DYLD_CHAINED_FIXUPS, opens AGXAcceleratorG16G (type=0x100005),
 // executes safe read-only G16G config getters (sel=2 536B + sel=256 152B verified via tools/m4_iokit_trace.c),
 // validates non-zero kernel responses, closes cleanly, and exits 0.
@@ -223,7 +223,7 @@ _start:
         add x10, x10, 8
         cmp x10, 1040
         b.lt .z_q
-        // Label "kyogre\0" at +0x000 and +0x3b0, type=2 at +0x400, flags=1 at +0x408
+        // Label "sapphire\0" at +0x000 and +0x3b0, type=2 at +0x400, flags=1 at +0x408
         movz x10, 0x796b
         movk x10, 0x676f, lsl 16
         movk x10, 0x6572, lsl 32
@@ -360,7 +360,7 @@ _start:
     ret
 
 s_agx_cls: byte "AGXAcceleratorG16G", 0
-s_pass:    byte "PASS: Zero-C zero-Metal Kyogre queried AGXAcceleratorG16G, allocated 64 KiB BO + bound HW CmdQueue + 16 KiB CmdRing via IOKit!\n"
+s_pass:    byte "PASS: Zero-C zero-Metal Sapphire queried AGXAcceleratorG16G, allocated 64 KiB BO + bound HW CmdQueue + 16 KiB CmdRing via IOKit!\n"
 s_pass_end:
 s_fail:    byte "FAIL: Direct IOKit AGXAcceleratorG16G query failed!\n"
 s_fail_end:

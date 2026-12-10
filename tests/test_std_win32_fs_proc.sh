@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
-SEED="$ROOT/bootstrap/kyogre"
+KY="$ROOT/sapphire"
+SEED="$ROOT/bootstrap/sapphire"
 source "$ROOT/tests/test_common.sh"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_win32_fs_proc.XXXXXX)"
@@ -1136,13 +1136,13 @@ s_f_pat:     cstr "--pat"
 s_payload:   byte "0123456789ABCDEF"
 s_ov_hi:     byte "OVERLAPPED_OK"
 s_ov_lo:     byte "HEAD"
-s_env_k:     cstr "KYOGRE_WIN32_TEST"
+s_env_k:     cstr "SAPPHIRE_WIN32_TEST"
 s_env_v:     cstr "VAL_42"
 s_child_cmd: cstr "cmd.exe /c echo CHILD_PIPE_42 && exit 7"
 s_cmd_bare:  cstr "cmd"
-s_cmd_miss:  cstr "kyogre_nonexistent_bin_999"
+s_cmd_miss:  cstr "sapphire_nonexistent_bin_999"
 s_cfg_bad:   cstr "../evil"
-s_cfg_app:   cstr "kyogre_test"
+s_cfg_app:   cstr "sapphire_test"
 s_pass:      cstr "WIN32_FS_PROC_OK\n"
 align 0x1000
 rdata_end:
@@ -1161,7 +1161,7 @@ echo "PASS: Built win64_a64 & win64_x64 FS/Proc test EXEs (C17 vs selfhost byte-
 echo "=== 3. Live Windows Native Execution (win64_a64 & win64_x64) ==="
 win64_detect
 if [ "$WIN64_A64_CAN_RUN" -eq 1 ] || [ "$WIN64_X64_CAN_RUN" -eq 1 ]; then
-    WIN_TMP="$(win64_mktemp_dir kyogre_wfp)"
+    WIN_TMP="$(win64_mktemp_dir sapphire_wfp)"
     for t in win64_a64 win64_x64; do
         if [ "$t" = "win64_a64" ] && [ "$WIN64_A64_CAN_RUN" -ne 1 ]; then continue; fi
         if [ "$t" = "win64_x64" ] && [ "$WIN64_X64_CAN_RUN" -ne 1 ]; then continue; fi

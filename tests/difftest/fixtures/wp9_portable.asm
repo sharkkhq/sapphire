@@ -1,6 +1,6 @@
 // Shared WP9 portable test harness (exposes all 44 routines: 17 core_abi + 27 core_decl)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp9_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp9_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/toml.asm" as toml
 include once "src/lexer.asm" as lexer
@@ -75,10 +75,10 @@ probe_dir_variants:
                 syscall
                 mov @t0, rax
             end
-            mem64[state + kyogre.ST_ARENA_CUR] = t0
+            mem64[state + sapphire.ST_ARENA_CUR] = t0
             movi @t1, 16 * 1024 * 1024 + 65536
             t0 += t1
-            mem64[state + kyogre.ST_ARENA_END] = t0
+            mem64[state + sapphire.ST_ARENA_END] = t0
             a0 = s_dir
             a1 = s_cands
             invoke core_decl.probe_dir_variants
@@ -161,7 +161,7 @@ w_parse_contract_reg_list:
             mem64[outp + 0] = t0
             t0 = mem64[stack + frame.vec]
             mem64[outp + 8] = t0
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 16] = t0
             t0 = mem64[stack + frame.pos]
             mem64[outp + 24] = t0
@@ -203,29 +203,29 @@ w_parse_contract_decl:
             mem64[stack + frame.cda + core_abi.CDA_LINE] = t0
             addr_stack @a0, frame.cda
             invoke core_abi.parse_contract_decl
-            t1 = mem64[state + kyogre.ST_CONTRACT_LEN]
+            t1 = mem64[state + sapphire.ST_CONTRACT_LEN]
             if t1 >s 0 then
-                t0 = mem64[state + kyogre.ST_CONTRACTS]
-                a0 = mem64[t0 + kyogre.CT_IN_MASK]
+                t0 = mem64[state + sapphire.ST_CONTRACTS]
+                a0 = mem64[t0 + sapphire.CT_IN_MASK]
                 mem64[outp + 0] = a0
-                a0 = mem64[t0 + kyogre.CT_IN_VEC]
+                a0 = mem64[t0 + sapphire.CT_IN_VEC]
                 mem64[outp + 8] = a0
-                a0 = mem64[t0 + kyogre.CT_OUT_MASK]
+                a0 = mem64[t0 + sapphire.CT_OUT_MASK]
                 mem64[outp + 16] = a0
-                a0 = mem64[t0 + kyogre.CT_OUT_VEC]
+                a0 = mem64[t0 + sapphire.CT_OUT_VEC]
                 mem64[outp + 24] = a0
-                a0 = mem64[t0 + kyogre.CT_CLOB_MASK]
+                a0 = mem64[t0 + sapphire.CT_CLOB_MASK]
                 mem64[outp + 32] = a0
-                a0 = mem64[t0 + kyogre.CT_CLOB_VEC]
+                a0 = mem64[t0 + sapphire.CT_CLOB_VEC]
                 mem64[outp + 40] = a0
-                a0 = mem64[t0 + kyogre.CT_STACK_MAX]
+                a0 = mem64[t0 + sapphire.CT_STACK_MAX]
                 mem64[outp + 48] = a0
-                a0 = mem64[t0 + kyogre.CT_STACK_NET]
+                a0 = mem64[t0 + sapphire.CT_STACK_NET]
                 mem64[outp + 56] = a0
-                a0 = mem64[t0 + kyogre.CT_FLAGS]
+                a0 = mem64[t0 + sapphire.CT_FLAGS]
                 mem64[outp + 64] = a0
             end
-            a0 = mem64[state + kyogre.ST_ERR_COUNT]
+            a0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 72] = a0
             mem64[outp + 80] = t1
             r0 = t1
@@ -269,9 +269,9 @@ w_parse_dll_import:
             mem64[stack + frame.dia + core_abi.DIA_KW_LINE] = t0
             addr_stack @a0, frame.dia
             invoke core_abi.parse_dll_import
-            r0 = mem64[state + kyogre.ST_PFT_CALLS]
+            r0 = mem64[state + sapphire.ST_PFT_CALLS]
             mem64[outp + 0] = r0
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 8] = t0
         end
         ret
@@ -303,12 +303,12 @@ w_parse_pin_decl:
             addr.near @a3, f_test
             a4 = 1
             invoke core_abi.parse_pin_decl
-            t1 = mem64[state + kyogre.ST_PIN_LEN]
+            t1 = mem64[state + sapphire.ST_PIN_LEN]
             mem64[outp + 0] = t1
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 8] = t0
             if t1 >s 0 then
-                t0 = mem64[state + kyogre.ST_PINS]
+                t0 = mem64[state + sapphire.ST_PINS]
                 a0 = mem64[t0 + core_abi.PIN_REGS + 0]
                 mem64[outp + 16] = a0
                 a0 = mem64[t0 + core_abi.PIN_REGS + 8]
@@ -483,8 +483,8 @@ w_add_const_int:
             mem64[stack + frame.acia + core_decl.ACIA_LINE] = t0
             addr_stack @a0, frame.acia
             invoke core_decl.add_const_int
-            r0 = mem64[state + kyogre.ST_SYM_LEN]
-            r1 = mem64[state + kyogre.ST_ERR_COUNT]
+            r0 = mem64[state + sapphire.ST_SYM_LEN]
+            r1 = mem64[state + sapphire.ST_ERR_COUNT]
         end
         ret
     end
@@ -525,11 +525,11 @@ w_parse_struct_decl:
             mem64[stack + frame.dba + core_decl.DBA_KW_LINE] = t0
             addr_stack @a0, frame.dba
             invoke core_decl.parse_struct_decl
-            slen = mem64[state + kyogre.ST_SYM_LEN]
+            slen = mem64[state + sapphire.ST_SYM_LEN]
             mem64[outp + 0] = slen
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 8] = t0
-            t0 = mem64[state + kyogre.ST_CB_CALLS]
+            t0 = mem64[state + sapphire.ST_CB_CALLS]
             mem64[outp + 16] = t0
             idx = 0
             while idx <s slen do
@@ -538,8 +538,8 @@ w_parse_struct_decl:
                 end
                 a0 = idx
                 invoke core.sym_ptr
-                t0 = mem64[r0 + kyogre.SM_ADDR]
-                t1 = mem64[t0 + kyogre.EX_LO]
+                t0 = mem64[r0 + sapphire.SM_ADDR]
+                t1 = mem64[t0 + sapphire.EX_LO]
                 a1 = idx
                 a1 += 3
                 mem64[outp + a1 * 8] = t1
@@ -587,9 +587,9 @@ w_parse_enum_decl:
             mem64[stack + frame.dba + core_decl.DBA_KW_LINE] = t0
             addr_stack @a0, frame.dba
             invoke core_decl.parse_enum_decl
-            slen = mem64[state + kyogre.ST_SYM_LEN]
+            slen = mem64[state + sapphire.ST_SYM_LEN]
             mem64[outp + 0] = slen
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 8] = t0
             idx = 0
             while idx <s slen do
@@ -598,13 +598,13 @@ w_parse_enum_decl:
                 end
                 a0 = idx
                 invoke core.sym_ptr
-                t0 = mem64[r0 + kyogre.SM_ADDR]
-                t1 = mem64[t0 + kyogre.EX_LO]
+                t0 = mem64[r0 + sapphire.SM_ADDR]
+                t1 = mem64[t0 + sapphire.EX_LO]
                 a1 = idx
                 a1 <<= 1
                 a1 += 2
                 mem64[outp + a1 * 8] = t1
-                t1 = mem64[t0 + kyogre.EX_HI]
+                t1 = mem64[t0 + sapphire.EX_HI]
                 a1 += 1
                 mem64[outp + a1 * 8] = t1
                 idx += 1
@@ -655,9 +655,9 @@ w_record_and_validate_assert:
             addr_stack @a0, frame.raa
             invoke core_decl.record_assert
             invoke core_decl.validate_asserts
-            r0 = mem64[state + kyogre.ST_ERR_COUNT]
-            t0 = mem64[state + kyogre.ST_ASSERTS]
-            r1 = mem64[t0 + kyogre.AS_STMT]
+            r0 = mem64[state + sapphire.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ASSERTS]
+            r1 = mem64[t0 + sapphire.AS_STMT]
         end
         ret
     end
@@ -731,8 +731,8 @@ w_region_params_and_bind:
             a2 = r0
             a0 = rid
             invoke core.reg_ptr
-            mem64[r0 + kyogre.RG_PARAMS] = a2
-            mem64[r0 + kyogre.RG_PARAM_LEN] = a3
+            mem64[r0 + sapphire.RG_PARAMS] = a2
+            mem64[r0 + sapphire.RG_PARAM_LEN] = a3
 
             t0 = 0
             mem64[stack + frame.pos] = t0
@@ -757,7 +757,7 @@ w_region_params_and_bind:
             addr_stack @a0, frame.brpa
             invoke core_decl.bind_region_params
             mem64[outp + 8] = r0
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 16] = t0
         end
         ret
@@ -801,7 +801,7 @@ w_parse_region_attrs:
                 t0 = 0
             end
             mem64[outp + 40] = t0
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[outp + 48] = t0
         end
         ret
@@ -817,22 +817,22 @@ w_emit_region:
         frame save abi.lr, abi.s0, align 16
             outp = a1
             invoke core_decl.emit_region_into_current
-            r0 = mem64[state + kyogre.ST_STMT_LEN]
+            r0 = mem64[state + sapphire.ST_STMT_LEN]
             mem64[outp + 0] = r0
-            t0 = mem64[state + kyogre.ST_ASSERT_LEN]
+            t0 = mem64[state + sapphire.ST_ASSERT_LEN]
             mem64[outp + 8] = t0
-            t0 = mem64[state + kyogre.ST_MCASE_LEN]
+            t0 = mem64[state + sapphire.ST_MCASE_LEN]
             mem64[outp + 16] = t0
-            t0 = mem64[state + kyogre.ST_MARM_LEN]
+            t0 = mem64[state + sapphire.ST_MARM_LEN]
             mem64[outp + 24] = t0
-            t0 = mem64[state + kyogre.ST_RMC_LAST_FILE]
+            t0 = mem64[state + sapphire.ST_RMC_LAST_FILE]
             mem64[outp + 32] = t0
-            t0 = mem64[state + kyogre.ST_ORG_BLOCKED]
+            t0 = mem64[state + sapphire.ST_ORG_BLOCKED]
             mem64[outp + 40] = t0
             t1 = 0
-            t0 = mem64[state + kyogre.ST_MARMS]
+            t0 = mem64[state + sapphire.ST_MARMS]
             if t0 ~= 0 then
-                t1 = mem64[t0 + kyogre.MAM_CMP_START]
+                t1 = mem64[t0 + sapphire.MAM_CMP_START]
             end
             mem64[outp + 48] = t1
         end

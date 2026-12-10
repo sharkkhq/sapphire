@@ -123,7 +123,7 @@ region text, align=16
 
 align 4
 csprng_reseed_domain:
-	byte "KYOGRE-CSPRNG-RESEED"
+	byte "SAPPHIRE-CSPRNG-RESEED"
 
 	// ---- init(rng: *Csprng, seed32: *const u8) ----
 	align 4
@@ -145,7 +145,7 @@ init:
 	end
 
 // ---- reseed(rng: *Csprng, entropy: *const u8, len: usize) ----
-// Domain-separated SHA-256("KYOGRE-CSPRNG-RESEED" || rng.key[0..32] || entropy[0..len]) -> rng.key
+// Domain-separated SHA-256("SAPPHIRE-CSPRNG-RESEED" || rng.key[0..32] || entropy[0..len]) -> rng.key
 align 4
 reseed:
 	do
@@ -162,7 +162,7 @@ reseed:
 
 			addr_stack @a0, frame.ctx
 			addr.near @a1, csprng_reseed_domain
-			a2 = 20
+			a2 = 22
 			invoke sha.update
 
 			addr_stack @a0, frame.ctx

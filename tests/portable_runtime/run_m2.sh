@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="./kyogre"
+KY="./sapphire"
 HOST_ARCH="$(uname -m)"
 
 TMP_BASE="/tmp/opencode"

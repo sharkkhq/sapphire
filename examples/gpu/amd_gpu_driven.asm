@@ -1128,7 +1128,7 @@ draw_hud_bar:
         mov r9d, r15d
         call f57.fill_rect
 
-        // Row 1: "KYOGRE GPU-DRIVEN"
+        // Row 1: "SAPPHIRE GPU-DRIVEN"
         mov rdi, rbx
         mov esi, r12d
         mov edx, 42
@@ -2986,8 +2986,8 @@ mat_rgb888:
     dword 0x00fa8f47                // 6: Cobalt Steel      ( 71, 143, 250)
     dword 0x00f5e0d6                // 7: Pearl Silver      (214, 224, 245)
 
-s_title:      byte "Kyogre RDNA2 GPU-Driven Indirect Renderer", 0
-s_hud_title:  byte "KYOGRE GPU-DRIVEN", 0
+s_title:      byte "Sapphire RDNA2 GPU-Driven Indirect Renderer", 0
+s_hud_title:  byte "SAPPHIRE GPU-DRIVEN", 0
 s_hud_scene:  byte "SCENE:", 0
 s_hud_vis:    byte "VIS:", 0
 s_hud_cull:   byte "CULL:", 0

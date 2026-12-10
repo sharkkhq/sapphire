@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="${KYOGRE:-./kyogre}"
+KY="${SAPPHIRE:-./sapphire}"
 DIFFTEST="python3 $SCRIPT_DIR/difftest.py"
 MODE="both"
 JOBS="${DIFFTEST_JOBS:-0}"
@@ -27,7 +27,7 @@ TMP="$(mktemp -d "$TMP_BASE/ky_difftest_run.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Differential execution specs (mode=$MODE, parallel) ==="
-$DIFFTEST --quiet --mode "$MODE" --jobs "$JOBS" --kyogre "$KY" --root "$ROOT" "$SCRIPT_DIR"/specs/*.spec
+$DIFFTEST --quiet --mode "$MODE" --jobs "$JOBS" --sapphire "$KY" --root "$ROOT" "$SCRIPT_DIR"/specs/*.spec
 
 echo "=== 2. New fixture verification (tests/difftest/fixtures/streq.asm) ==="
 "$KY" build --target aapcs64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_a64.bin"
@@ -61,7 +61,7 @@ expect_selftest_fail() {
     local pattern="$3"
     local out rc
     set +e
-    out="$($DIFFTEST "$spec" --kyogre "$KY" --root "$ROOT" 2>&1)"
+    out="$($DIFFTEST "$spec" --sapphire "$KY" --root "$ROOT" 2>&1)"
     rc=$?
     set -e
     if [ "$rc" -eq 0 ]; then
@@ -96,7 +96,7 @@ expect_selftest_fail "oob_write_guard_page" \
     "FAIL \[01\] oob_past_guard: sysv_x64 crashed: SIGSEGV \(exit 139.*aapcs64 crashed: SIGSEGV \(exit 139"
 
 echo "=== 4. Consolidated WP strict contract proofs (data-driven, parallel) ==="
-python3 "$SCRIPT_DIR/run_wp_contracts.py" --kyogre "$KY" --root "$ROOT"
+python3 "$SCRIPT_DIR/run_wp_contracts.py" --sapphire "$KY" --root "$ROOT"
 
 echo "=== 5. WP cross-host identity & oracle scripts (parallel) ==="
 pids=()

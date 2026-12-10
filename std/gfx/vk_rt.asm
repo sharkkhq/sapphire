@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 1: Composable Vulkan Runtime Helpers (AArch64)
+// Sapphire Standard Library — Layer 1: Composable Vulkan Runtime Helpers (AArch64)
 // Zero OS, Win32, or PE dependencies (composes only with std/gfx/vulkan.asm).
 // Emits 0 bytes on import. All helpers are contract-proven and platform-neutral.
 

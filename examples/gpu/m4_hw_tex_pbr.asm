@@ -4,7 +4,7 @@
 // as Qualcomm Adreno X1-85 & AMD RDNA 2 — lowered via `emit ... as apple_msl` on Apple M4 10-core GPU!
 //
 // Build & run (ZERO C compiler, ZERO linker, ZERO libc):
-//   ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_tex_pbr.asm -o m4_tex_pbr
+//   ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_tex_pbr.asm -o m4_tex_pbr
 //   codesign -s - -f m4_tex_pbr && chmod +x m4_tex_pbr && ./m4_tex_pbr [out.ppm]
 
 org 0x100000000

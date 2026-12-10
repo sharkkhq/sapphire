@@ -1,5 +1,5 @@
 // examples/gpu/m4_aquarium_pure.asm — 100% ZERO-C Native macOS Cocoa + Apple M4 GPU Aquarium!
-// Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (ZERO C, ZERO ObjC, ZERO clang!).
+// Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (ZERO C, ZERO ObjC, ZERO clang!).
 // Combines:
 //   - `std/macho64_exe.asm` (LC_DYLD_CHAINED_FIXUPS for Metal + AppKit + CoreGraphics + libobjc)
 //   - `std/gpu/apple/metal_rt.asm` (6 assembly-time `--gpu apple_msl` Aquarium exhibits)
@@ -347,11 +347,11 @@ ubo_init_data:
     dword 0, 0, 0, 0
 
 dt_step:    f32 0.0166667
-s_fn_main:  byte "kyogre_main", 0
-s_title:    byte "The Aquarium - 100% Zero-C Pure Kyogre on Apple M4 GPU", 0
-s_pass:     byte "PASS: 100% Zero-C Pure-Kyogre Aquarium rendered & presented all 6 exhibits @ 640x360 on Apple M4 GPU!\n"
+s_fn_main:  byte "sapphire_main", 0
+s_title:    byte "The Aquarium - 100% Zero-C Pure Sapphire on Apple M4 GPU", 0
+s_pass:     byte "PASS: 100% Zero-C Pure-Sapphire Aquarium rendered & presented all 6 exhibits @ 640x360 on Apple M4 GPU!\n"
 s_pass_end:
-s_fail:     byte "FAIL: Pure-Kyogre M4 Aquarium failed!\n"
+s_fail:     byte "FAIL: Pure-Sapphire M4 Aquarium failed!\n"
 s_fail_end:
 
 align 8

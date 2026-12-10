@@ -1,10 +1,10 @@
 # `tools/defogger/arch/x86/` — Native x86 (16/32/64-bit) Structured Decoder & Formatter
 
-Freestanding, pure Kyogre x86-64 assembly library implementing a table-driven structured decoder (`x86_decode`) and Intel/Kyogre syntax formatter (`x86_format`) for 16-bit real, 32-bit protected, and 64-bit long-mode x86 machine code.
+Freestanding, pure Sapphire x86-64 assembly library implementing a table-driven structured decoder (`x86_decode`) and Intel/Sapphire syntax formatter (`x86_format`) for 16-bit real, 32-bit protected, and 64-bit long-mode x86 machine code.
 
 - **Zero OS calls, zero libc, zero heap allocation** — caller supplies all buffers (`X86DecodeCtx`, `X86Insn`, format output buffer).
 - **Zero-byte import guarantee** — importing any module advances `$` by 0 bytes; code and tables are emitted only via explicit `emit`.
-- **100% contract-verified** — every exported and internal routine carries a `contract` block proven by `kyogre advise --arch x86 --abi sysv_x64 --contracts` with zero findings.
+- **100% contract-verified** — every exported and internal routine carries a `contract` block proven by `sapphire advise --arch x86 --abi sysv_x64 --contracts` with zero findings.
 - **Unknown stays unknown** — unsupported, truncated, and architecturally invalid encodings return distinct error statuses (`X86_ERR_TRUNCATED`, `X86_ERR_UNKNOWN`, `X86_ERR_INVALID`, `X86_ERR_BAD_CTX`) and never guess lengths or operands.
 
 ## Files
@@ -14,7 +14,7 @@ Freestanding, pure Kyogre x86-64 assembly library implementing a table-driven st
 | `types.asm` | Layer 0 | *(none)* | Structs (`X86DecodeCtx`, `X86Operand`, `X86Insn`), status/CF/prefix/operand/reg/feature/RFLAGS constants |
 | `tables.asm` | Layer 0/1 | `rodata` | Compact 8-byte `OpDesc` tables (`1B`, `0F`, `0F38`, `0F3A`, groups, mandatory-prefix, VEX/EVEX, mode), feature & RFLAGS profiles, mnemonic string pool, register name tables |
 | `decode.asm` | Layer 1 | `text` | Native x86-64 `x86_decode` engine (prefixes, REX/VEX2/VEX3/EVEX, ModRM/SIB/VSIB/16-bit RM, RIP-relative & branch target resolution, x87, system/SIMD/AVX-512) |
-| `format.asm` | Layer 1 | `text`, `rodata` | Native x86-64 `x86_format` Intel/Kyogre text formatter |
+| `format.asm` | Layer 1 | `text`, `rodata` | Native x86-64 `x86_format` Intel/Sapphire text formatter |
 
 ## Public API & Contracts (SysV AMD64 ABI)
 
@@ -109,11 +109,11 @@ emit x86tbl.rodata
 
 ## Oracle Normalization Rules (vs `objdump -M intel`)
 
-The oracle comparator (`tests/defogger/test_x86dec.sh`) enforces **100% length match**, **100% mnemonic match**, and **≥99.9% normalized text match** against GNU `objdump -M intel`. Only pure syntax-convention differences between GNU `objdump` and canonical Intel/Kyogre formatting are normalized:
+The oracle comparator (`tests/defogger/test_x86dec.sh`) enforces **100% length match**, **100% mnemonic match**, and **≥99.9% normalized text match** against GNU `objdump -M intel`. Only pure syntax-convention differences between GNU `objdump` and canonical Intel/Sapphire formatting are normalized:
 
 1. **Comments & Whitespace**: strip `# ...` objdump annotations, lowercase, collapse whitespace and spacing around `,`, `+`, `-`, `*`.
 2. **Display-Only Prefix Tokens**: strip redundant objdump prefix annotations (`addr32`, `addr16`, `data16`, `data32`, `rex.w`, `notrack`, `cs`, `ds`, `es`, `ss`, `bnd`) emitted before mnemonics (e.g. TLS `data16 rex.W call`, multi-byte `cs nop`).
-3. **Memory Size & Broadcast Syntax**: normalize `PTR` keyword and vector size aliases (`xmmword`→`oword`, `ymmword`→`yword`, `zmmword`→`zword`); normalize objdump `WORD/DWORD/QWORD BCST [mem]` and Intel/Kyogre `word/dword/qword [mem]{1toN}` both to `bcst [mem]` (preserving broadcast verification); strip redundant size qualifiers on unambiguous memory ops.
+3. **Memory Size & Broadcast Syntax**: normalize `PTR` keyword and vector size aliases (`xmmword`→`oword`, `ymmword`→`yword`, `zmmword`→`zword`); normalize objdump `WORD/DWORD/QWORD BCST [mem]` and Intel/Sapphire `word/dword/qword [mem]{1toN}` both to `bcst [mem]` (preserving broadcast verification); strip redundant size qualifiers on unambiguous memory ops.
 4. **Canonical Intel Mnemonic vs GNU Aliases**: `repz`/`repe`→`rep`, `repnz`→`repne`, `movabs`→`mov`, `retq`→`ret`, `sysretq`→`sysret`, `lgdtd`/`lidtd`/`sgdtd`/`sidtd`→`lgdt`/`lidt`/`sgdt`/`sidt`, `cltq`/`cqto`/`cwtl`/`cltd`/`cbtw`/`cwtd`→`cdqe`/`cqo`/`cwde`/`cdq`/`cbw`/`cwd`, `ud2a`→`ud2`, `int 3`→`int3`, `wait`→`fwait`, `nop <ops>`/`xchg ax,ax`→`nop`, and expanded string ops (`movs BYTE PTR [rdi],BYTE PTR [rsi]`→`movsb`, etc.).
 5. **Predicate Pseudo-Ops**: normalize objdump SSE/AVX/AVX-512 comparison and carryless-multiply pseudo-ops (`cmpunordps`, `vpcmpltud`, `vpclmulhqhqdq`) back to their canonical architectural form with explicit immediate (`cmpps ..., 0x3`, `vpcmpud ..., 0x1`, `vpclmulqdq ..., 0x11`).
 6. **Numeric & Addressing Representation**: strip `*1`, `+0x0`, leading hex zeros, convert single-digit decimal immediates to hex, convert objdump unsigned 64-bit negative RIP displacements (`[rip+0xffffffffffffXXXX]`) to signed `[rip-0xYYYY]`, normalize objdump `seg:0xN` / implicit `ds:0xN` to `[seg:0xN]` / `[0xN]`, `st`→`st(0)`, and commutative `xchg r, rax` (`90+rd`) to Intel order `xchg rax, r`.

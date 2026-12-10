@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 HYDRO="$ROOT/hydro"
 HOST_ARCH="$(uname -m)"
 
@@ -829,7 +829,7 @@ lines = [
 ]
 for i in range(1, 1300):
     lines.append(f"CH_{i} = CH_{i - 1} + 1\n")
-# Differential assertions verified by Kyogre assembler itself!
+# Differential assertions verified by Sapphire assembler itself!
 lines += [
     "assert WIN_F_ALL == 15\n",
     "assert PREC_TEST == (1 + 2 * 3 << 1 | 0b1010_0101 & 0x0f ^ 0x3)\n",
@@ -857,7 +857,7 @@ with open(sys.argv[1], "w") as fp:
     fp.write("BAD_REG = rax\n")
 PY
 
-# First prove differential parity with Kyogre's own evaluator
+# First prove differential parity with Sapphire's own evaluator
 "$KY" check --target sysv_x64 "$TMP/m6/flags.asm" >/dev/null
 
 cat > "$TMP/m6/use_flags.hydro" << 'EOF'
@@ -952,7 +952,7 @@ rw_start:
 EOF
 
 build_and_run_dual "$TMP/m6/harness.asm" 42 "m6_flags" -I "$TMP/m6"
-echo "  PASS: .asm const exprs (bitflags, 128-bit shifts, char literals, Struct.SIZE/field, >1200 hashed chain) verified vs Kyogre & executed (exit 42 on x86_64 & aarch64)"
+echo "  PASS: .asm const exprs (bitflags, 128-bit shifts, char literals, Struct.SIZE/field, >1200 hashed chain) verified vs Sapphire & executed (exit 42 on x86_64 & aarch64)"
 
 echo "=== 7. Module-Qualified Embedded Struct Fields (mod.Struct) in Imported .asm (#70) ==="
 mkdir -p "$TMP/m7/sub" "$TMP/m7/shadow"

@@ -4,7 +4,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 QEMU_X64="${QEMU_X64:-$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)}"
 QEMU_A64="${QEMU_A64:-$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)}"
 
@@ -50,7 +50,7 @@ EOF
 OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_lwin.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
-    echo "FAIL: kyogre check had VIOLATED or UNPROVEN on sysv_x64,aapcs64"
+    echo "FAIL: sapphire check had VIOLATED or UNPROVEN on sysv_x64,aapcs64"
     exit 1
 fi
 SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)

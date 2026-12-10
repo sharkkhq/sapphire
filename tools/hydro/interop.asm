@@ -1,5 +1,5 @@
-// tools/hydro/interop.asm — Zero-drift Kyogre .asm import path resolution & `// hydro: function` scanner
-// Pure portable Kyogre assembly (do portable, frame, contract; never uses abi.s5).
+// tools/hydro/interop.asm — Zero-drift Sapphire .asm import path resolution & `// hydro: function` scanner
+// Pure portable Sapphire assembly (do portable, frame, contract; never uses abi.s5).
 
 INTEROP_SCOPE_CLOSED = defs.SCOPE_CLOSED
 
@@ -2426,7 +2426,7 @@ end
 assert ExprCtx.SIZE == 48
 
 // is_asm_blk_open(ptr: arg0, len: arg1, inside: arg2) -> bool: ret0
-// Returns 1 if word opens an `end`-terminated Kyogre .asm block.
+// Returns 1 if word opens an `end`-terminated Sapphire .asm block.
 // At top-level (inside == 0), only code/region/contract/shader/macro blocks enter skip mode
 // so top-level `if_arch`/`if_abi` conditional constants & structs remain visible.
 is_asm_blk_open:
@@ -5355,7 +5355,7 @@ collect_hydro_exports:
 // clone_cached_members(src_mod: arg0, dst_mod: arg1, is_root: arg2, import_line: arg3)
 // Clones lightweight Sym headers onto dst_mod.val sharing identical canonical TypeDesc IDs.
 // When is_root != 0, binds canonical TypeDesc.sym_id and method owner slots to dst_mod's alias
-// so emitted Kyogre .asm uses the root module's own import alias on diamond imports.
+// so emitted Sapphire .asm uses the root module's own import alias on diamond imports.
 clone_cached_members:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4

@@ -1,6 +1,6 @@
 # Defogger AMDKFD Wave Debugger (`tools/defogger/target/kfd/`)
 
-Pure Kyogre x86-64 assembly AMDKFD 1.23 wave-debugging backend for AMD RDNA2 (GFX10.3: `gfx1032` Navi 22 and `gfx1036` Raphael), following the ordered plan in `docs/defogger/research/gpu-live.md` §6.B.
+Pure Sapphire x86-64 assembly AMDKFD 1.23 wave-debugging backend for AMD RDNA2 (GFX10.3: `gfx1032` Navi 22 and `gfx1036` Raphael), following the ordered plan in `docs/defogger/research/gpu-live.md` §6.B.
 
 ## 1. Module Architecture
 
@@ -75,7 +75,7 @@ Layout starting at `ctx_save_restore_address`:
   3. *Helper supervisor process holding a pipe to `defogger`:* Cannot issue `DBG_TRAP DISABLE` for another process's `kfd` attachment unless the helper itself owns `/dev/kfd` and the `ptrace` relationship, and still cannot protect against `SIGKILL` of the helper.
   4. *Conclusion:* In userspace, catching all catchable termination/crash signals on an alternate stack (implemented in `signal.asm`) plus never using `SIGKILL` in test harnesses (implemented in `tests/defogger/test_kfd.sh`) is the soundest mitigation without a kernel fix in `amdkfd`.
 
-## 5. Kernel Hazards (tracked in sharkkhq/kyogre#1, #2, #3)
+## 5. Kernel Hazards (tracked in sharkkhq/sapphire#1, #2, #3)
 
 <a id="kernel-hazard-1-sigkill-deadlock"></a>
 ### Kernel Hazard #1 (#2): `SIGKILL` of `DBG_TRAP` Debugger Wedges `kfd_process_notifier_release` / `synchronize_srcu`
@@ -205,7 +205,7 @@ When this oops occurred during Wave 6 validation, **PID `67161` (`defogger`) rem
 | `ALLOC_MEMORY_OF_GPU` + `MAP_FIXED mmap` + `MAP_MEMORY_TO_GPU` | **PASS** | **PASS** | Separate 4 KiB BOs required for `wptr`/`rptr` (`kfd_queue_buffer_get` exact-size check); CWSR BO must be `ALIGN(cwsr_size + debug_memory_size, 4096)` (`13983744` / `704512`), otherwise `CREATE_QUEUE` returns `EINVAL=22` |
 | `CREATE_QUEUE` (`COMPUTE` PM4) + `mmap` doorbell (8 KiB) | **PASS** (`qid=0, db_off=0xf7f7c00000000000`) | **PASS** (`qid=0, db_off=0xc651c00000000000`) | Doorbell mmap requires 8192 bytes (4096 returns `EINVAL=22`) |
 | `GET_QUEUE_SNAPSHOT` + `QUERY_DEBUG_EVENT` (`EC_QUEUE_NEW`) + `RESUME_QUEUES` | **PASS** (`queues=1`, `EC_QUEUE_NEW=0x40000000`, `resumed=1`) | Not run after node-1 `SIGKILL` hazard | `SUSPEND_QUEUES` returns 0 if `EC_QUEUE_NEW` has not been cleared first |
-| Doorbell ring -> PM4 compute dispatch (`kfd_compute.asm`, pure Kyogre) | **PASS** (`out0=cafebabe out1=12345678 xor=d8caecc6`, 0 faults) | **PASS** (`out0=cafebabe out1=12345678 xor=d8caecc6`, 0 faults) | Requires two fixes documented in §7: `close(dup(drm_fd))` before `ACQUIRE_VM` and `KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE` on queue BOs |
+| Doorbell ring -> PM4 compute dispatch (`kfd_compute.asm`, pure Sapphire) | **PASS** (`out0=cafebabe out1=12345678 xor=d8caecc6`, 0 faults) | **PASS** (`out0=cafebabe out1=12345678 xor=d8caecc6`, 0 faults) | Requires two fixes documented in §7: `close(dup(drm_fd))` before `ACQUIRE_VM` and `KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE` on queue BOs |
 | Doorbell ring -> AQL barrier queue (direct KFD, no `libhsakmt`) | **PASS** (`rp=1 wp=1 sig=0`, 0 faults) | **PASS** (`rp=1 wp=1 sig=0`, 0 faults) | AQL doorbell takes 0-based packet index (`0`), `wptr` takes next packet index (`1`); poll both `sig[1]==0` and `*rptr==1` |
 | Live `DBG_TRAP` wave suspend -> CWSR -> `regs` -> RDNA2 `disas` -> `.defogger` provenance -> resume (`kfd_spin.asm`) | **PASS** with all-node `ACQUIRE_VM` (`waves=1`, `src=kfd_spin.asm:65`, `disas` `:65..68`, `SPIN_DONE iters=3453313 done=444f4e45`, `taint=0`, 0 faults); **KERNEL OOPS** (`CR2=0x88` in `suspend_queues+0x6d8`) if sibling PDD lacks `ACQUIRE_VM` | **PASS** (`waves=1`, `src=kfd_spin.asm:66`, `disas` `:66..69`, `SPIN_DONE iters=148134 done=444f4e45`, 0 faults) | `defogger` allows `gfx1032` `SUSPEND_QUEUES` under Linux 7.2.x only with complete ptrace-observed `ACQUIRE_VM` (`ret=0`) on all KFD nodes; late attach fails closed |
 | Offline CWSR parser + RDNA2 wave PC disassembly + `.defogger` shader mapping | **PASS** | **PASS** | Verified in `tests/defogger/test_kfd.sh` (live wave control is opt-in via `DEFOGGER_KFD_LIVE_WAVES=1`, defaulting to node 2 / `DEFOGGER_KFD_WAVES_NODES`) |
@@ -218,7 +218,7 @@ Captured via full ptrace syscall/ioctl tracing of working `libhsakmt` vs. failin
    - `open("/dev/dri/renderD*")` calls `amdgpu_driver_open_kms()` (`drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c:1476`) -> `amdgpu_vm_init()` (`amdgpu_vm.c:2549`), which queues an asynchronous SDMA job (`amdgpu_vm_pt_clear`) to zero the root page directory (`vm->root.bo`).
    - `AMDKFD_IOC_ACQUIRE_VM` calls `amdgpu_vm_make_compute()` (`amdgpu_vm.c:2620-2645`). When `vm->use_cpu_for_update == false` (SDMA VM updates, the default on GFX10.3), `amdgpu_vm_make_compute()` **skips** `amdgpu_bo_sync_wait(vm->root.bo, ...)` and unconditionally overwrites `vm->last_update = dma_fence_get_stub()`, dropping the fence of the in-flight root-PD clear. A fast client that maps BOs and rings the doorbell within ~1 ms races with the root-PD clear, leaving invalid/unreadable PTEs (`PERMISSION_FAULTS=0x3`). This is arguably a third upstream kernel bug worth reporting (`amdgpu_vm_make_compute` should wait on `vm->root.bo` or preserve `vm->last_update` even when `!vm->use_cpu_for_update`).
    - `libhsakmt` avoids this inadvertently because `libdrm`'s `amdgpu_device_initialize()` duplicates the render fd (`fcntl(F_DUPFD_CLOEXEC)`) and closes the original fd — and `close()` invokes `amdgpu_flush()` (`amdgpu_drv.c:3036`), which synchronously calls `amdgpu_vm_wait_idle(&fpriv->vm)`.
-   - **Deterministic pure-Kyogre fix (no sleeps):** immediately after `open("/dev/dri/renderD*")`, execute `close(dup(drm_fd))` before `AMDKFD_IOC_ACQUIRE_VM`.
+   - **Deterministic pure-Sapphire fix (no sleeps):** immediately after `open("/dev/dri/renderD*")`, execute `close(dup(drm_fd))` before `AMDKFD_IOC_ACQUIRE_VM`.
 2. **Root cause #2 — Missing `KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE` on ring BO (`CPF UTCL2 PERMISSION_FAULTS=0x8` on `ring`):**
    - On GFX10.3 (`gmc_v10_0.c`), CPF fetches PM4/AQL command packets from the ring buffer with execute permission. Omitting `KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE` (`0x40000000`) causes an immediate execute fault (`PERMISSION_FAULTS=0x8`) on the ring page.
 3. **AQL completion semantics:**

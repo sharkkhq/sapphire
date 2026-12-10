@@ -1,12 +1,12 @@
-# Kyogre Assembly-Time ABI Profiles & Ergonomic Notation
+# Sapphire Assembly-Time ABI Profiles & Ergonomic Notation
 
-Kyogre keeps **zero runtime mechanisms and zero runtime overhead** across all target ABIs and architectures. Every feature below is resolved strictly at assembly time and expands 1:1 to native instructions, exact layouts, or zero bytes.
+Sapphire keeps **zero runtime mechanisms and zero runtime overhead** across all target ABIs and architectures. Every feature below is resolved strictly at assembly time and expands 1:1 to native instructions, exact layouts, or zero bytes.
 
 ---
 
 ## 1. First-Class Target & ABI Profiles (`--target`)
 
-Pass `--target <canonical>` to `kyogre build`, `kyogre check`, `kyogre advise`, or `kyogre expand`. Omitting `--target` (or passing a raw architecture target `--target x86` or `--target aarch64`) preserves raw, ABI-free assembly (`ABI_NONE`).
+Pass `--target <canonical>` to `sapphire build`, `sapphire check`, `sapphire advise`, or `sapphire expand`. Omitting `--target` (or passing a raw architecture target `--target x86` or `--target aarch64`) preserves raw, ABI-free assembly (`ABI_NONE`).
 
 CLI `--target` accepts **strictly canonical names** (no CLI aliases):
 
@@ -27,12 +27,12 @@ CLI `--target` accepts **strictly canonical names** (no CLI aliases):
 
 ---
 
-## 2. Module Resolution, `kyogre.toml`, & Platform-Specific File Selection (`*_abixyz.asm`)
+## 2. Module Resolution, `sapphire.toml`, & Platform-Specific File Selection (`*_abixyz.asm`)
 
-Kyogre resolves `import "path.asm"` and `include [once] "path.asm"` deterministically without requiring boilerplate `-I .` flags:
+Sapphire resolves `import "path.asm"` and `include [once] "path.asm"` deterministically without requiring boilerplate `-I .` flags:
 
-- **`std/` auto-resolution:** Imports starting with `std/` resolve automatically against `--std <dir>` if provided, or otherwise the auto-discovered standard library directory (`<exe_dir>/std`, `<exe_dir>/../std`, `<exe_dir>/../share/kyogre/std`, or `<project_root>/std`).
-- **`kyogre.toml` `[packages]`:** Kyogre walks upward from the current working directory to locate `kyogre.toml` (falling back to `.` as the project root if absent). A `[packages]` table maps package names (excluding reserved `std`, up to 64 entries) to relative paths under the project root (e.g. `mylib = "libs/mylib"`), allowing `import "mylib/unit.asm"` from any file in the project.
+- **`std/` auto-resolution:** Imports starting with `std/` resolve automatically against `--std <dir>` if provided, or otherwise the auto-discovered standard library directory (`<exe_dir>/std`, `<exe_dir>/../std`, `<exe_dir>/../share/sapphire/std`, or `<project_root>/std`).
+- **`sapphire.toml` `[packages]`:** Sapphire walks upward from the current working directory to locate `sapphire.toml` (falling back to `.` as the project root if absent). A `[packages]` table maps package names (excluding reserved `std`, up to 64 entries) to relative paths under the project root (e.g. `mylib = "libs/mylib"`), allowing `import "mylib/unit.asm"` from any file in the project.
 - **Directory search & project-root fallback:** Non-package paths search the containing file's directory first, then each `-I <dir>` in order, then the discovered project root.
 
 When an ABI target `--target <xyz>` is active, `import "unit.asm"` and `include [once] "unit.asm"` select the platform-specific implementation deterministically at assembly time:
@@ -46,7 +46,7 @@ ops_abiwin64_a64.asm    # selected under --target win64_a64
 ```
 
 Resolution rules:
-- Within each search directory (containing file directory, then each `-I` directory in order, then project root), Kyogre probes `<stem>_abi<canonical>.asm` first, then `<stem>.asm`.
+- Within each search directory (containing file directory, then each `-I` directory in order, then project root), Sapphire probes `<stem>_abi<canonical>.asm` first, then `<stem>.asm`.
 - Exactly one file is loaded; generic and platform files are never implicitly concatenated.
 - When `as <alias>` is omitted, the module keeps its **logical namespace** (`ops`), independent of the physical filename (`ops_abisysv_x64.asm`).
 - Diagnostics and `--map` report the exact physical file path assembled.
@@ -64,7 +64,7 @@ export pipeline_create, function
 
 - Emits **0 bytes** and **0 branch veneers**; valid at top-level or inside regions.
 - Chains resolve transparently with cycle and unresolved-target diagnostics.
-- `kyogre check --contracts` (and `kyogre advise --contracts`) follows aliases to the canonical target's contract.
+- `sapphire check --contracts` (and `sapphire advise --contracts`) follows aliases to the canonical target's contract.
 - `--emit obj` exports aliased routines as real **section-relative** `STT_FUNC`/`STT_OBJECT` symbols (preserving section index, offset, and size — never `SHN_ABS`).
 
 ---
@@ -85,7 +85,7 @@ Available when an ABI `--target` is active (0 bytes emitted):
 
 ### XMM Frame Preservation (`frame save`)
 
-`frame save` on x86-64 supports `xmm0..xmm15` (including ranges like `xmm6..xmm15`) alongside GP registers, `outargs abi.SHADOW_SIZE`, and `abi.lr`/`abi.sN`/`abi.fsN`, emitting 16-byte-aligned `movdqu` prologue saves and reverse epilogue restores that `kyogre advise --contracts` statically proves.
+`frame save` on x86-64 supports `xmm0..xmm15` (including ranges like `xmm6..xmm15`) alongside GP registers, `outargs abi.SHADOW_SIZE`, and `abi.lr`/`abi.sN`/`abi.fsN`, emitting 16-byte-aligned `movdqu` prologue saves and reverse epilogue restores that `sapphire advise --contracts` statically proves.
 
 ---
 
@@ -114,7 +114,7 @@ Available when an ABI `--target` is active (0 bytes emitted):
 
 ## 7. Orthogonal GPU Target Profiles (`--gpu`, `if_gpu`, `*_gpuxyz.asm`, `gpu.target`)
 
-Pass `--gpu <target>` orthogonally alongside `--target` on `kyogre build`, `kyogre check`, `kyogre advise`, and `kyogre expand`. CLI `--gpu` accepts **strictly canonical target names** (`adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `spirv10`, `shader_ir`), while in-source `if_gpu <pred>` / `elseif_gpu <pred>` continues supporting exact names and family/alias predicates (`amd`, `rdna`, `adreno`, `spirv`, `none`, etc.):
+Pass `--gpu <target>` orthogonally alongside `--target` on `sapphire build`, `sapphire check`, `sapphire advise`, and `sapphire expand`. CLI `--gpu` accepts **strictly canonical target names** (`adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `spirv10`, `shader_ir`), while in-source `if_gpu <pred>` / `elseif_gpu <pred>` continues supporting exact names and family/alias predicates (`amd`, `rdna`, `adreno`, `spirv`, `none`, etc.):
 
 | Canonical `--gpu` Target | In-Source `if_gpu` Predicates | `gpu.SHADER_ALIGN` | `gpu.TEX_PITCH_ALIGN` | `gpu.DEPTH_ALIGN` | `gpu.WAVE_SIZE` |
 | --- | --- | --- | --- | --- | --- |
@@ -140,7 +140,7 @@ Pass `--gpu <target>` orthogonally alongside `--target` on `kyogre build`, `kyog
 
 ## 8. Assembly-Time Dead-Routine Elimination (`--prune` / `--no-prune`)
 
-Pass `--prune` on `kyogre build` (or `kyogre check` / `kyogre advise` / `kyogre expand`) to prune unreachable routines from imported library regions at assembly time with **0 runtime cost** (default is `--no-prune`):
+Pass `--prune` on `sapphire build` (or `sapphire check` / `sapphire advise` / `sapphire expand`) to prune unreachable routines from imported library regions at assembly time with **0 runtime cost** (default is `--no-prune`):
 
 - **Granularity & Soundness**: Root-module (`mod 0`) statements, unlabeled imported payload regions, `export`ed symbols, root `assert` targets, and `address=` region anchors are GC roots. Imported library regions are partitioned at top-level `SYM_LABEL` boundaries (attaching preceding `align` directives, keeping local/private labels inside their enclosing routine, and preserving fall-through edges whenever a chunk does not end in an unconditional terminator).
 - **Transitive Tracing**: Walks x86/AArch64 instruction operands, data tables (`qword`/`dword`), `SYM_ALIAS` chains, `SYM_CONST` expressions, and parameterized region bindings across both `--emit bin` and `--emit obj`.

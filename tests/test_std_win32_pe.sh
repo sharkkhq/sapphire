@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
-SEED="$ROOT/bootstrap/kyogre"
+KY="$ROOT/sapphire"
+SEED="$ROOT/bootstrap/sapphire"
 QEMU_X64="/usr/local/bin/qemu-x86_64"
 source "$ROOT/tests/test_common.sh"
 
@@ -1001,7 +1001,7 @@ echo "PASS: std/pe64.asm runtime verified on Linux sysv_x64."
 echo "=== 6. Live Windows Native Execution (win64_a64 & win64_x64 EXE + Forced-Rebased DLL + .pdata + CLI) ==="
 win64_detect
 if [ "$WIN64_A64_CAN_RUN" -eq 1 ] || [ "$WIN64_X64_CAN_RUN" -eq 1 ]; then
-    WIN_TMP="$(win64_mktemp_dir kyogre_pe)"
+    WIN_TMP="$(win64_mktemp_dir sapphire_pe)"
     if [ "$WIN64_A64_CAN_RUN" -eq 1 ]; then
         cp "$TMP/ky_test_win64_a64.dll" "$WIN_TMP/ky_test_a64.dll"
         cp "$TMP/pe_host_win64_a64.exe" "$WIN_TMP/pe_host_a64.exe"

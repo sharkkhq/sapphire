@@ -1803,7 +1803,7 @@ parse_mem:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_LINE]
+			t1 = mem64[r0 + sapphire.TK_LINE]
 			mem64[stack + frame.line] = t1
 			mem64[op + AO_LINE] = t1
 			t0 = mem64[stack + frame.pos]
@@ -1818,11 +1818,11 @@ parse_mem:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .err_base
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			invoke parse_reg
 			if r0 ~= RCLS_SP then
 				if r0 ~= RCLS_X then
@@ -1845,8 +1845,8 @@ parse_mem:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_COMMA then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .expect_rbr
 			end
 			t0 = mem64[stack + frame.pos]
@@ -1862,8 +1862,8 @@ parse_mem:
 			a1 = t0
 			invoke lexer.tok_ptr
 			mem64[stack + frame.tok] = r0
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .mem_imm
 			end
 			// Make sure not qualified mod.sym
@@ -1873,13 +1873,13 @@ parse_mem:
 				a0 = toks
 				a1 = t0
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_DOT then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_DOT then
 					goto .mem_imm
 				end
 			end
 			t0 = mem64[stack + frame.tok]
-			a0 = mem64[t0 + kyogre.TK_TEXT]
+			a0 = mem64[t0 + sapphire.TK_TEXT]
 			invoke parse_reg
 			if r0 ~= RCLS_X then
 				if r0 ~= RCLS_W then
@@ -1902,8 +1902,8 @@ parse_mem:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_COMMA then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .expect_rbr
 			end
 			t0 = mem64[stack + frame.pos]
@@ -1916,11 +1916,11 @@ parse_mem:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .err_rbr
 			end
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			invoke parse_mod
 			if r0 == 0 then
 				goto .err_rbr
@@ -1936,11 +1936,11 @@ parse_mem:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_RBRACKET then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_RBRACKET then
 				goto .expect_rbr
 			end
-			if t1 == kyogre.TOK_HASH then
+			if t1 == sapphire.TOK_HASH then
 				t0 = mem64[stack + frame.pos]
 				t0 += 1
 				mem64[stack + frame.pos] = t0
@@ -1963,8 +1963,8 @@ parse_mem:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_HASH then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_HASH then
 				t0 = mem64[stack + frame.pos]
 				t0 += 1
 				mem64[stack + frame.pos] = t0
@@ -1989,8 +1989,8 @@ parse_mem:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_RBRACKET then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_RBRACKET then
 				goto .err_rbr
 			end
 			t0 = mem64[stack + frame.pos]
@@ -2005,11 +2005,11 @@ parse_mem:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_BANG then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_BANG then
 				goto .is_pre
 			end
-			if t1 ~= kyogre.TOK_COMMA then
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .ok
 			end
 			tmp = mem64[op + AO_A]
@@ -2032,8 +2032,8 @@ parse_mem:
 			a1 = t0
 			invoke lexer.tok_ptr
 			mem64[stack + frame.tok] = r0
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_IDENT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_IDENT then
 				// Check if X0..X30 register (and not followed by '.')
 				t0 = mem64[stack + frame.pos]
 				t0 += 1
@@ -2041,13 +2041,13 @@ parse_mem:
 					a0 = toks
 					a1 = t0
 					invoke lexer.tok_ptr
-					t1 = mem64[r0 + kyogre.TK_KIND]
-					if t1 == kyogre.TOK_DOT then
+					t1 = mem64[r0 + sapphire.TK_KIND]
+					if t1 == sapphire.TOK_DOT then
 						goto .post_ex
 					end
 				end
 				t0 = mem64[stack + frame.tok]
-				a0 = mem64[t0 + kyogre.TK_TEXT]
+				a0 = mem64[t0 + sapphire.TK_TEXT]
 				invoke parse_reg
 				if r0 == RCLS_X then
 					if r1 <s 31 then
@@ -2064,7 +2064,7 @@ parse_mem:
 				end
 				goto .post_ex
 			end
-			if t1 == kyogre.TOK_HASH then
+			if t1 == sapphire.TOK_HASH then
 				t0 = mem64[stack + frame.pos]
 				t0 += 1
 				mem64[stack + frame.pos] = t0
@@ -2146,11 +2146,11 @@ parse_insn:
 			a1 = t0
 			invoke lexer.tok_ptr
 			mem64[stack + frame.cur_tok] = r0
-			t1 = mem64[r0 + kyogre.TK_LINE]
+			t1 = mem64[r0 + sapphire.TK_LINE]
 			mem64[insn + AI_LINE] = t1
 
 			// Copy lowercased mnemonic; check optional '.cond' (e.g. b.eq)
-			a0 = mem64[r0 + kyogre.TK_TEXT]
+			a0 = mem64[r0 + sapphire.TK_TEXT]
 			invoke sys.strdup_lower
 			mem64[stack + frame.mnem] = r0
 			t0 = mem64[stack + frame.pos]
@@ -2164,15 +2164,15 @@ parse_insn:
 				a0 = toks
 				a1 = t0
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_DOT then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_DOT then
 					a0 = toks
 					a1 = mem64[stack + frame.pos]
 					a1 += 1
 					invoke lexer.tok_ptr
-					t1 = mem64[r0 + kyogre.TK_KIND]
-					if t1 == kyogre.TOK_IDENT then
-						a0 = mem64[r0 + kyogre.TK_TEXT]
+					t1 = mem64[r0 + sapphire.TK_KIND]
+					if t1 == sapphire.TOK_IDENT then
+						a0 = mem64[r0 + sapphire.TK_TEXT]
 						invoke sys.strdup_lower
 						mem64[stack + frame.sfx] = r0
 						t0 = mem64[stack + frame.pos]
@@ -2239,12 +2239,12 @@ parse_insn:
 			a1 = t0
 			invoke lexer.tok_ptr
 			mem64[stack + frame.cur_tok] = r0
-			t1 = mem64[r0 + kyogre.TK_KIND]
+			t1 = mem64[r0 + sapphire.TK_KIND]
 			mem64[stack + frame.tkind] = t1
-			if t1 == kyogre.TOK_NEWLINE then
+			if t1 == sapphire.TOK_NEWLINE then
 				goto .ops_eof_chk
 			end
-			if t1 == kyogre.TOK_EOF then
+			if t1 == sapphire.TOK_EOF then
 				.ops_eof_chk:
 				t0 = mem64[stack + frame.op_idx]
 				if t0 ~= 0 then
@@ -2262,34 +2262,34 @@ parse_insn:
 			t0 += AI_OPS
 			t0 += insn
 			mem64[stack + frame.op_ptr] = t0
-			tmp = mem64[r0 + kyogre.TK_LINE]
+			tmp = mem64[r0 + sapphire.TK_LINE]
 			mem64[t0 + AO_LINE] = tmp
 
 			// '[' -> memory operand
-			if t1 == kyogre.TOK_LBRACKET then
+			if t1 == sapphire.TOK_LBRACKET then
 				goto .op_mem
 			end
 			// '{' -> vector register list
-			if t1 == kyogre.TOK_LBRACE then
+			if t1 == sapphire.TOK_LBRACE then
 				goto .op_vlist
 			end
 			// '#' -> immediate or float immediate
-			if t1 == kyogre.TOK_HASH then
+			if t1 == sapphire.TOK_HASH then
 				goto .op_hash_imm
 			end
 			// Direct float immediate or [+-]float
-			if t1 == kyogre.TOK_FLOAT then
+			if t1 == sapphire.TOK_FLOAT then
 				goto .op_fimm
 			end
-			if t1 == kyogre.TOK_MINUS then
+			if t1 == sapphire.TOK_MINUS then
 				goto .op_chk_sfimm
 			end
-			if t1 == kyogre.TOK_PLUS then
+			if t1 == sapphire.TOK_PLUS then
 				goto .op_chk_sfimm
 			end
 
 			// Identifier (check vN.<arr|lane> if followed by '.')
-			if t1 ~= kyogre.TOK_IDENT then
+			if t1 ~= sapphire.TOK_IDENT then
 				goto .op_imm
 			end
 			t0 = mem64[stack + frame.pos]
@@ -2298,10 +2298,10 @@ parse_insn:
 				a0 = toks
 				a1 = t0
 				invoke lexer.tok_ptr
-				t1 = mem64[r0 + kyogre.TK_KIND]
-				if t1 == kyogre.TOK_DOT then
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_DOT then
 					t0 = mem64[stack + frame.cur_tok]
-					a0 = mem64[t0 + kyogre.TK_TEXT]
+					a0 = mem64[t0 + sapphire.TK_TEXT]
 					invoke parse_reg
 					if r0 ~= RCLS_V then
 						goto .op_imm
@@ -2330,7 +2330,7 @@ parse_insn:
 
 			.op_ident:
 			t0 = mem64[stack + frame.cur_tok]
-			t1 = mem64[t0 + kyogre.TK_TEXT]
+			t1 = mem64[t0 + sapphire.TK_TEXT]
 			mem64[stack + frame.txt] = t1
 			// 1. Shift/extend modifier?
 			a0 = t1
@@ -2568,17 +2568,17 @@ parse_insn:
 			a0 = toks
 			a1 = t1
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 == kyogre.TOK_COMMA then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_COMMA then
 				goto .op_next
 			end
-			if t1 == kyogre.TOK_NEWLINE then
+			if t1 == sapphire.TOK_NEWLINE then
 				goto .op_next
 			end
 			if t1 == 0 then
 				goto .op_next
 			end   // TOK_EOF == 0
-			if t1 == kyogre.TOK_HASH then
+			if t1 == sapphire.TOK_HASH then
 				t1 = mem64[stack + frame.pos]
 				t1 += 1
 				mem64[stack + frame.pos] = t1
@@ -2625,7 +2625,7 @@ parse_insn:
 			t1 = AOP_FIMM
 			mem64[t0 + AO_KIND] = t1
 			tmp = mem64[stack + frame.cur_tok]
-			t1 = mem64[tmp + kyogre.TK_LO]
+			t1 = mem64[tmp + sapphire.TK_LO]
 			mem64[t0 + AO_A] = t1
 			t1 = mem64[stack + frame.pos]
 			t1 += 1
@@ -2642,13 +2642,13 @@ parse_insn:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_FLOAT then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_FLOAT then
 				goto .op_imm
 			end
-			t0 = mem64[r0 + kyogre.TK_LO]
+			t0 = mem64[r0 + sapphire.TK_LO]
 			t1 = mem64[stack + frame.tkind]
-			if t1 == kyogre.TOK_MINUS then
+			if t1 == sapphire.TOK_MINUS then
 				tmp = 1
 				tmp <<= 63
 				t0 ~= tmp
@@ -2675,15 +2675,15 @@ parse_insn:
 			a1 = t0
 			invoke lexer.tok_ptr
 			mem64[stack + frame.cur_tok] = r0
-			t1 = mem64[r0 + kyogre.TK_KIND]
+			t1 = mem64[r0 + sapphire.TK_KIND]
 			mem64[stack + frame.tkind] = t1
-			if t1 == kyogre.TOK_FLOAT then
+			if t1 == sapphire.TOK_FLOAT then
 				goto .op_fimm
 			end
-			if t1 == kyogre.TOK_MINUS then
+			if t1 == sapphire.TOK_MINUS then
 				goto .op_chk_sfimm
 			end
-			if t1 == kyogre.TOK_PLUS then
+			if t1 == sapphire.TOK_PLUS then
 				goto .op_chk_sfimm
 			end
 			.op_imm:
@@ -2712,8 +2712,8 @@ parse_insn:
 			a0 = toks
 			a1 = t0
 			invoke lexer.tok_ptr
-			t1 = mem64[r0 + kyogre.TK_KIND]
-			if t1 ~= kyogre.TOK_COMMA then
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COMMA then
 				goto .ops_done
 			end
 			t0 = mem64[stack + frame.pos]
@@ -2976,19 +2976,19 @@ enc_branch_rel:
 			mem64[stack + frame.lo] = r0
 			mem64[stack + frame.hi] = a1
 			// Reject explicit reloc ops on branch targets
-			t0 = mem64[state + kyogre.ST_EV_ROP]
+			t0 = mem64[state + sapphire.ST_EV_ROP]
 			if t0 ~= 0 then
 				goto .err_rng
 			end
 			// Check if ELF64 object relocation is needed
-			a0 = mem64[state + kyogre.ST_EV_RSYM]
+			a0 = mem64[state + sapphire.ST_EV_RSYM]
 			a1 = 1                      // is_pc_rel = true
 			invoke core.symbol_needs_reloc
 			if r0 ~= 0 then
-				a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
+				a0 = mem64[state + sapphire.ST_CUR_STMT_OFF]
 				a1 = rtype
-				a2 = mem64[state + kyogre.ST_EV_RSYM]
-				a3 = mem64[state + kyogre.ST_EV_RADD]
+				a2 = mem64[state + sapphire.ST_EV_RSYM]
+				a3 = mem64[state + sapphire.ST_EV_RADD]
 				invoke core.emit_obj_reloc
 				r0 = 0
 				r1 = 1
@@ -2997,7 +2997,7 @@ enc_branch_rel:
 			// delta = tgt - pc (128-bit)
 			t0 = mem64[stack + frame.lo]
 			t1 = mem64[stack + frame.hi]
-			a4 = mem64[state + kyogre.ST_CUR_DOLLAR]
+			a4 = mem64[state + sapphire.ST_CUR_DOLLAR]
 			if t0 <u a4 then
 				t1 -= 1
 			end
@@ -3583,10 +3583,10 @@ enc_add_sub:
 			mem64[stack + frame.imm_hi] = a1
 
 			// Check explicit relocation operator: add Xd, Xn, lo12/tprel_hi12/tprel_lo12(sym)
-			t0 = mem64[state + kyogre.ST_EV_ROP]
+			t0 = mem64[state + sapphire.ST_EV_ROP]
 			if t0 ~= 0 then
-				t1 = mem64[state + kyogre.ST_OUT_FMT]
-				if t1 ~= kyogre.FMT_ELF64_OBJ then
+				t1 = mem64[state + sapphire.ST_OUT_FMT]
+				if t1 ~= sapphire.FMT_ELF64_OBJ then
 					goto .err_imm
 				end
 				if is_sub ~= 0 then
@@ -3599,19 +3599,19 @@ enc_add_sub:
 				if t1 ~= 0 then
 					goto .err_imm
 				end
-				a2 = mem64[state + kyogre.ST_EV_RSYM]
+				a2 = mem64[state + sapphire.ST_EV_RSYM]
 				if a2 <s 0 then
 					goto .err_imm
 				end
-				if t0 == kyogre.RELOC_OP_LO12 then
+				if t0 == sapphire.RELOC_OP_LO12 then
 					t1 = 0
 					a1 = elf64_obj.R_AARCH64_ADD_ABS_LO12_NC
 				else
-					if t0 == kyogre.RELOC_OP_TPREL_HI12 then
+					if t0 == sapphire.RELOC_OP_TPREL_HI12 then
 						t1 = 1
 						a1 = elf64_obj.R_AARCH64_TLSLE_ADD_TPREL_HI12
 					else
-						if t0 == kyogre.RELOC_OP_TPREL_LO12 then
+						if t0 == sapphire.RELOC_OP_TPREL_LO12 then
 							t1 = 0
 							a1 = elf64_obj.R_AARCH64_TLSLE_ADD_TPREL_LO12_NC
 						else
@@ -3620,8 +3620,8 @@ enc_add_sub:
 					end
 				end
 				mem64[stack + frame.opt_sh] = t1
-				a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
-				a3 = mem64[state + kyogre.ST_EV_RADD]
+				a0 = mem64[state + sapphire.ST_CUR_STMT_OFF]
+				a3 = mem64[state + sapphire.ST_EV_RADD]
 				invoke core.emit_obj_reloc
 				t0 = 0
 				mem64[stack + frame.imm_lo] = t0
@@ -4631,51 +4631,51 @@ enc_branch_adr:
 					mem64[stack + frame.hi] = a1
 
 					// Check explicit got(sym) or relocatable symbol on adr/adrp
-					t0 = mem64[state + kyogre.ST_EV_ROP]
+					t0 = mem64[state + sapphire.ST_EV_ROP]
 					if t0 ~= 0 then
-						t1 = mem64[state + kyogre.ST_OUT_FMT]
-						if t1 ~= kyogre.FMT_ELF64_OBJ then
+						t1 = mem64[state + sapphire.ST_OUT_FMT]
+						if t1 ~= sapphire.FMT_ELF64_OBJ then
 							goto .unsup
 						end
 						t1 = mem64[stack + frame.aux]
 						if t1 == 0 then
 							goto .unsup
 						end // got() only valid with adrp
-						if t0 ~= kyogre.RELOC_OP_GOT then
+						if t0 ~= sapphire.RELOC_OP_GOT then
 							goto .unsup
 						end
-						a2 = mem64[state + kyogre.ST_EV_RSYM]
+						a2 = mem64[state + sapphire.ST_EV_RSYM]
 						if a2 <s 0 then
 							goto .unsup
 						end
-						a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
+						a0 = mem64[state + sapphire.ST_CUR_STMT_OFF]
 						a1 = elf64_obj.R_AARCH64_ADR_GOT_PAGE
-						a3 = mem64[state + kyogre.ST_EV_RADD]
+						a3 = mem64[state + sapphire.ST_EV_RADD]
 						invoke core.emit_obj_reloc
 						t0 = 0
 						goto .adr_enc
 					end
-					a0 = mem64[state + kyogre.ST_EV_RSYM]
+					a0 = mem64[state + sapphire.ST_EV_RSYM]
 					a1 = mem64[stack + frame.aux]
 					a1 ~= 1                             // is_pc_rel = !is_adrp
 					invoke core.symbol_needs_reloc
 					if r0 ~= 0 then
-						a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
+						a0 = mem64[state + sapphire.ST_CUR_STMT_OFF]
 						t0 = mem64[stack + frame.aux]
 						if t0 ~= 0 then
 							a1 = elf64_obj.R_AARCH64_ADR_PREL_PG_HI21
 						else
 							a1 = elf64_obj.R_AARCH64_ADR_PREL_LO21
 						end
-						a2 = mem64[state + kyogre.ST_EV_RSYM]
-						a3 = mem64[state + kyogre.ST_EV_RADD]
+						a2 = mem64[state + sapphire.ST_EV_RSYM]
+						a3 = mem64[state + sapphire.ST_EV_RADD]
 						invoke core.emit_obj_reloc
 						t0 = 0
 						goto .adr_enc
 					end
 					t0 = mem64[stack + frame.lo]
 					t1 = mem64[stack + frame.hi]
-					a4 = mem64[state + kyogre.ST_CUR_DOLLAR]
+					a4 = mem64[state + sapphire.ST_CUR_DOLLAR]
 					a0 = mem64[stack + frame.aux]
 					if a0 == 0 then
 						if t0 <u a4 then
@@ -5171,7 +5171,7 @@ enc_addsub_logic:
 			invoke lookup_tbl
 			if r0 ~= 0 then
 				t1 = r1
-				t0 = mem64[state + kyogre.ST_ERR_COUNT]
+				t0 = mem64[state + sapphire.ST_ERR_COUNT]
 				mem64[stack + frame.aux] = t0
 				a0 = insn
 				a1 = t1
@@ -5187,7 +5187,7 @@ enc_addsub_logic:
 					r0 = 1
 					goto .ret
 				end
-				t0 = mem64[state + kyogre.ST_ERR_COUNT]
+				t0 = mem64[state + sapphire.ST_ERR_COUNT]
 				t1 = mem64[stack + frame.aux]
 				if t0 == t1 then
 					goto .unsup         // never silently drop malformed add/sub/cmp!
@@ -8123,10 +8123,10 @@ enc_ldst_single:
 				t1 = r0
 				mem64[stack + frame.off] = t1
 				// Check explicit lo12(sym) / got_lo12(sym) on scalar ldr/str unsigned offset
-				t0 = mem64[state + kyogre.ST_EV_ROP]
+				t0 = mem64[state + sapphire.ST_EV_ROP]
 				if t0 ~= 0 then
-					a0 = mem64[state + kyogre.ST_OUT_FMT]
-					if a0 ~= kyogre.FMT_ELF64_OBJ then
+					a0 = mem64[state + sapphire.ST_OUT_FMT]
+					if a0 ~= sapphire.FMT_ELF64_OBJ then
 						goto .unsup
 					end
 					a0 = mem64[stack + frame.mode]
@@ -8137,12 +8137,12 @@ enc_ldst_single:
 					if a0 ~= 0 then
 						goto .unsup
 					end
-					a2 = mem64[state + kyogre.ST_EV_RSYM]
+					a2 = mem64[state + sapphire.ST_EV_RSYM]
 					if a2 <s 0 then
 						goto .unsup
 					end
 					a4 = mem64[stack + frame.sz]
-					if t0 == kyogre.RELOC_OP_LO12 then
+					if t0 == sapphire.RELOC_OP_LO12 then
 						match a4
 							when 0 then
 								a1 = elf64_obj.R_AARCH64_LDST8_ABS_LO12_NC
@@ -8154,7 +8154,7 @@ enc_ldst_single:
 								a1 = elf64_obj.R_AARCH64_LDST64_ABS_LO12_NC
 						end
 					else
-						if t0 ~= kyogre.RELOC_OP_GOT_LO12 then
+						if t0 ~= sapphire.RELOC_OP_GOT_LO12 then
 							goto .unsup
 						end
 						if a4 ~= 3 then
@@ -8166,8 +8166,8 @@ enc_ldst_single:
 						end
 						a1 = elf64_obj.R_AARCH64_LD64_GOT_LO12_NC
 					end
-					a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
-					a3 = mem64[state + kyogre.ST_EV_RADD]
+					a0 = mem64[state + sapphire.ST_CUR_STMT_OFF]
+					a3 = mem64[state + sapphire.ST_EV_RADD]
 					invoke core.emit_obj_reloc
 					t0 = mem64[stack + frame.sz]
 					t0 <<= 30
@@ -8185,7 +8185,7 @@ enc_ldst_single:
 					r0 = 1
 					goto .ret
 				end
-				t0 = mem64[state + kyogre.ST_EV_RSYM]
+				t0 = mem64[state + sapphire.ST_EV_RSYM]
 				if t0 >=s 0 then
 					goto .unsup
 				end
@@ -8435,16 +8435,16 @@ encode_stmt:
 			stmt = a0
 
 			// Set up evaluation environment from Stmt*
-			t0 = mem64[stmt + kyogre.SN_MOD]
-			mem64[state + kyogre.ST_CUR_MOD] = t0
-			t0 = mem64[stmt + kyogre.SN_SCOPE]
-			mem64[state + kyogre.ST_CUR_SCOPE] = t0
-			t0 = mem64[state + kyogre.ST_ORG]
-			t1 = mem64[stmt + kyogre.SN_OFFSET]
+			t0 = mem64[stmt + sapphire.SN_MOD]
+			mem64[state + sapphire.ST_CUR_MOD] = t0
+			t0 = mem64[stmt + sapphire.SN_SCOPE]
+			mem64[state + sapphire.ST_CUR_SCOPE] = t0
+			t0 = mem64[state + sapphire.ST_ORG]
+			t1 = mem64[stmt + sapphire.SN_OFFSET]
 			t0 += t1
-			mem64[state + kyogre.ST_CUR_DOLLAR] = t0
+			mem64[state + sapphire.ST_CUR_DOLLAR] = t0
 
-			insn = mem64[stmt + kyogre.SN_ARG1]
+			insn = mem64[stmt + sapphire.SN_ARG1]
 
 			// ==== 0. FP & NEON (AdvSIMD) ====
 			a0 = stmt

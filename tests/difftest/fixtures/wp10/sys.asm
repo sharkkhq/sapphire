@@ -23,8 +23,8 @@ write_fd:
     do
         let a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1, a3 @ abi.arg3
-        t0 = mem64[state + kyogre.ST_TMP_BUF]
-        mem64[state + kyogre.ST_TST_CALLS] = a2
+        t0 = mem64[state + sapphire.ST_TMP_BUF]
+        mem64[state + sapphire.ST_TST_CALLS] = a2
         if t0 ~= 0 then
             a3 = 0
             while a3 <s a2 do

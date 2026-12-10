@@ -56,7 +56,7 @@ func TestFreedrenoParseVariantFiltering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseFreedreno failed: %v", err)
 	}
-	asm := string(formatKyogreAsm(spec, "test"))
+	asm := string(formatSapphireAsm(spec, "test"))
 	wantPresent := []string{
 		"CP_NOP = 0x10",
 		"CP_MEM_WRITE = 0x3d",
@@ -92,7 +92,7 @@ func TestGenXMLParse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseGenXML failed: %v", err)
 	}
-	asm := string(formatKyogreAsm(spec, "test-genxml"))
+	asm := string(formatSapphireAsm(spec, "test-genxml"))
 	for _, w := range []string{
 		"XE_MI_STORE_DATA_IMM_LENGTH = 4",
 		"XE_MI_STORE_DATA_IMM_MI_COMMAND_OPCODE_SHIFT = 23",
@@ -121,7 +121,7 @@ func TestAMDJSONParse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseAMDJSON failed: %v", err)
 	}
-	asm := string(formatKyogreAsm(spec, "test-amd"))
+	asm := string(formatSapphireAsm(spec, "test-amd"))
 	for _, w := range []string{
 		"AMD_PKT3_WRITE_DATA = 0x37",
 		"AMD_COMPUTE_PGM_RSRC1 = 0xb810",
@@ -149,7 +149,7 @@ func TestFreedrenoConflictAndNonChipStripe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("non-chip stripe should qualify instead of colliding: %v", err)
 	}
-	asm := string(formatKyogreAsm(spec, "stripe"))
+	asm := string(formatSapphireAsm(spec, "stripe"))
 	for _, w := range []string{
 		"CP_DRAW_TEST_MODE_A_OFF_OFFSET = 0x3",
 		"CP_DRAW_TEST_MODE_B_OFF_OFFSET = 0x6",
@@ -185,7 +185,7 @@ func TestFreedrenoConflictAndNonChipStripe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bitset expansion failed: %v", err)
 	}
-	bsAsm := string(formatKyogreAsm(bsSpec, "bitset"))
+	bsAsm := string(formatSapphireAsm(bsSpec, "bitset"))
 	for _, w := range []string{
 		"SP_CS_CNTL_0_OFFSET = 0xa9b0",
 		"SP_CS_CNTL_0_THREADMODE_SHIFT = 0",

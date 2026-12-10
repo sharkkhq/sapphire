@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=The Aquarium
+Comment=Sapphire Bare-Metal GPU Shader Showcase
+Exec=aquarium
+Icon=sapphire-aquarium
+Terminal=false
+Categories=Graphics;3DGraphics;Development;
+StartupWMClass=sapphire-aquarium
+StartupNotify=false

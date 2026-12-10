@@ -8,14 +8,14 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 SCRATCH="$ROOT/build/defogger/gpuperf_test_$$"
 mkdir -p "$SCRATCH"
 trap 'rm -rf "$SCRATCH"' EXIT
 
-echo "=== [1/9] Strict contract verification (kyogre check --contracts) ==="
-nice -n 10 "$KYOGRE" check --target sysv_x64 --contracts \
+echo "=== [1/9] Strict contract verification (sapphire check --contracts) ==="
+nice -n 10 "$SAPPHIRE" check --target sysv_x64 --contracts \
     tools/defogger/capture/gpuperf_driver.asm > "$SCRATCH/advise.out"
 kdb_assert_grep_file "$SCRATCH/advise.out" '0 violated, 0 unproven, 0 findings' "gpuperf_driver advise"
 echo "PASS: gpuperf_driver.asm contracts verified ($(grep '^# check summary:' "$SCRATCH/advise.out"))"
@@ -27,13 +27,13 @@ if command -v go >/dev/null 2>&1; then
         -out "$SCRATCH/amd_perf_regs_gen.asm"
     diff -u tools/defogger/descriptions/amd_perf_regs_gen.asm "$SCRATCH/amd_perf_regs_gen.asm"
 fi
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     tools/defogger/descriptions/amd_perf_pm4.asm -o "$SCRATCH/amd_perf_pm4.khd"
 test -s "$SCRATCH/amd_perf_pm4.khd"
 echo "PASS: amd_perf_pm4.khd compiled ($(wc -c < "$SCRATCH/amd_perf_pm4.khd") B)"
 
 echo "=== [3/9] Build defogger-gpuperf & run offline selftest ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     tools/defogger/capture/gpuperf_driver.asm -o "$SCRATCH/defogger-gpuperf"
 chmod +x "$SCRATCH/defogger-gpuperf"
 st_out="$(nice -n 10 "$SCRATCH/defogger-gpuperf" selftest)"
@@ -41,7 +41,7 @@ echo "$st_out"
 kdb_assert_grep "$st_out" 'GPUPERF_SELFTEST_PASS' "defogger-gpuperf selftest"
 
 echo "=== [4/9] Offline real-hardware SQTT decode + .defogger GPU provenance attribution ==="
-nice -n 10 "$KYOGRE" build --target x86 \
+nice -n 10 "$SAPPHIRE" build --target x86 \
     --defogger "$SCRATCH/bench_shaders.defogger" \
     tests/defogger/fixtures/gpuperf/bench_shaders.asm -o "$SCRATCH/bench_shaders.bin"
 

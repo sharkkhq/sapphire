@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Reproducible census, call-graph, interface, and classification analyzer
-for Kyogre's self-hosted AArch64 toolchain (src/*.asm + imported std/gpu/*.asm).
+for Sapphire's self-hosted AArch64 toolchain (src/*.asm + imported std/gpu/*.asm).
 
 Usage:
     python3 tools/migration/census.py --json .cache/migration/census.json
@@ -15,7 +15,7 @@ import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ROOT = Path("/home/sky/Projects/kyogre")
+ROOT = Path("/home/sky/Projects/sapphire")
 SRC_FILES = sorted((ROOT / "src").glob("*.asm"))
 GPU_FILES = [
     ROOT / "std/gpu/shader_ir.asm",
@@ -24,9 +24,9 @@ GPU_FILES = [
     ROOT / "std/gpu/spirv.asm",
 ]
 
-# Module alias -> file stem mapping from src/kyogre.asm
+# Module alias -> file stem mapping from src/sapphire.asm
 MOD_TO_FILE = {
-    "kyogre": "src/kyogre.asm",
+    "sapphire": "src/sapphire.asm",
     "shdr": "src/shader.asm",
     "shir": "std/gpu/shader_ir.asm",
     "gpu_ir3": "std/gpu/adreno/ir3.asm",
@@ -516,7 +516,7 @@ def resolve_call(src_file, target, routine_index):
     else:
         if (src_file, target) in routine_index:
             return (src_file, target)
-        # Check if defined in kyogre.asm or any other file
+        # Check if defined in sapphire.asm or any other file
         for (f, fn) in routine_index:
             if fn == target:
                 return (f, fn)

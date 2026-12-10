@@ -1,7 +1,7 @@
 // std/gpu/apple/msl.asm — Layer 1: Freestanding Portable ShaderIr -> Metal Shading Language (MSL) Lowerer
 // Dependencies: Layer 1 (std/gpu/shader_ir.asm).
 // Zero OS/Metal/vendor dependencies; 0 bytes emitted on import.
-// Lowers Kyogre portable compute ShaderIrOp streams (ops 0..72) into deterministic,
+// Lowers Sapphire portable compute ShaderIrOp streams (ops 0..72) into deterministic,
 // NUL-terminated MSL 2.x/3.x/4.x compute kernels for Apple Silicon (M1..M4 / AGX G13..G16).
 //
 // Buffer ABI (uniform across all lowered compute kernels):
@@ -1636,13 +1636,13 @@ else
 	.s_tex_rz:   byte "=as_type<uint>(_t.z);", 0
 	.s_tex_rw:   byte "=as_type<uint>(_t.w);}\n", 0
 	.s_vs_ret:
-		byte "KyogreVOut _o;"
+		byte "SapphireVOut _o;"
 		byte "_o.pos=float4(as_type<float>(r[4]),as_type<float>(r[5]),as_type<float>(r[6]),as_type<float>(r[7]));"
 		byte "_o.v0=float4(as_type<float>(r[8]),as_type<float>(r[9]),as_type<float>(r[10]),as_type<float>(r[11]));"
 		byte "_o.v1=float4(as_type<float>(r[12]),as_type<float>(r[13]),as_type<float>(r[14]),as_type<float>(r[15]));"
 		byte "_o.v2=float4(as_type<float>(r[16]),as_type<float>(r[17]),as_type<float>(r[18]),as_type<float>(r[19]));"
 		byte "return _o;\n", 0
-	.s_fs_ret0:  byte "KyogreFOut _o;\n", 0
+	.s_fs_ret0:  byte "SapphireFOut _o;\n", 0
 	.s_fs_oc:    byte "_o.c", 0
 	.s_fs_f4:    byte "=float4(", 0
 	.s_fs_ret1:  byte "return _o;\n", 0
@@ -1797,7 +1797,7 @@ else
 					addr_stack @a0, frame.mb
 					addr.near @a1, .s_hdr_fs0
 					invoke put_cstr
-					// Emit KyogreFOut fields for active MRTs 0..3
+					// Emit SapphireFOut fields for active MRTs 0..3
 					idx = 0
 					while idx <u 4 do
 						t0 = mem64[stack + frame.mrt_cfg]
@@ -1953,7 +1953,7 @@ else
 
 	.s_hdr:
 		byte "#include <metal_stdlib>\nusing namespace metal;\n"
-		byte "kernel void kyogre_main(\n"
+		byte "kernel void sapphire_main(\n"
 		byte "  device uint *buf0 [[buffer(0)]],\n"
 		byte "  device uint *buf1 [[buffer(1)]],\n"
 		byte "  device uint *buf2 [[buffer(2)]],\n"
@@ -1964,8 +1964,8 @@ else
 		byte "  uint3 gid [[thread_position_in_grid]]){\n", 0
 	.s_hdr_vs:
 		byte "#include <metal_stdlib>\nusing namespace metal;\n"
-		byte "struct KyogreVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
-		byte "vertex KyogreVOut kyogre_main(\n"
+		byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
+		byte "vertex SapphireVOut sapphire_main(\n"
 		byte "  device uint *buf0 [[buffer(0)]],\n"
 		byte "  device uint *buf1 [[buffer(1)]],\n"
 		byte "  device uint *buf2 [[buffer(2)]],\n"
@@ -1977,15 +1977,15 @@ else
 		byte "  uint vid [[vertex_id]], uint iid [[instance_id]]){\n", 0
 	.s_hdr_fs0:
 		byte "#include <metal_stdlib>\nusing namespace metal;\n"
-		byte "struct KyogreVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
-		byte "struct KyogreFOut{\n", 0
+		byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
+		byte "struct SapphireFOut{\n", 0
 	.s_mrt_f4:    byte "  float4 c", 0
 	.s_mrt_u32:   byte "  uint c", 0
 	.s_mrt_col:   byte " [[color(", 0
 	.s_mrt_end:   byte ")]];\n", 0
 	.s_hdr_fs1:
-		byte "};\nfragment KyogreFOut kyogre_main(\n"
-		byte "  KyogreVOut in [[stage_in]],\n"
+		byte "};\nfragment SapphireFOut sapphire_main(\n"
+		byte "  SapphireVOut in [[stage_in]],\n"
 		byte "  device uint *buf0 [[buffer(0)]],\n"
 		byte "  device uint *buf1 [[buffer(1)]],\n"
 		byte "  device uint *buf2 [[buffer(2)]],\n"

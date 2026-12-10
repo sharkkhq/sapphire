@@ -2,7 +2,7 @@
 // Zero OS, zero libc, zero heap allocation. Emits 0 bytes on import.
 // Supports variable digest length (1..64 bytes) and optional key (0..64 bytes).
 // Supports both x86-64 (--target sysv_x64) and AArch64 (--target aapcs64 / darwin_a64).
-// All routines are contract-verified by kyogre check --contracts.
+// All routines are contract-verified by sapphire check --contracts.
 
 module_version 1, 0, 0
 

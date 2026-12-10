@@ -1,6 +1,6 @@
 # Defogger Runtime Contract Validation (`tools/defogger/contract/`, `defogger-check`)
 
-Runtime contract validation complements static `kyogre advise --contracts` by checking Kyogre routine contracts dynamically against live executions (Linux `ptrace`) or offline `KTR v1` traces. Runtime observation never rebrands finite runs as universal proofs; every finding carries an explicit status (`OBSERVED_OK`, `VIOLATION`, `INCONCLUSIVE`) and evidence label.
+Runtime contract validation complements static `sapphire advise --contracts` by checking Sapphire routine contracts dynamically against live executions (Linux `ptrace`) or offline `KTR v1` traces. Runtime observation never rebrands finite runs as universal proofs; every finding carries an explicit status (`OBSERVED_OK`, `VIOLATION`, `INCONCLUSIVE`) and evidence label.
 
 ## Architecture
 

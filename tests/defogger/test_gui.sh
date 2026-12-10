@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/defogger/test_gui.sh — End-to-end defogger-gui verification:
-#   1. Strict contract verification (kyogre check --contracts)
+#   1. Strict contract verification (sapphire check --contracts)
 #   2. Build defogger-gui + offline fixtures (.defogger, .khd, deterministic KTR+KIDX)
 #   3. Isolated headless Wayland sandbox (offscreen + pixman CPU renderer):
 #      - Layouts 1, 2, 3 golden PNG exact comparison
@@ -13,7 +13,7 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 export LC_ALL=C.UTF-8
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 OUT_DIR="$ROOT/build/defogger/gui_test_$$"
 GOLDEN_DIR="$ROOT/tests/defogger/fixtures/gui"
 UI_FIXTURE_DIR="$ROOT/tests/defogger/fixtures/ui"
@@ -51,23 +51,23 @@ check_or_update_golden() {
     fi
 }
 
-echo "=== [1/10] Strict contract verification (kyogre check --contracts) ==="
-ADV_OUT="$(nice -n 10 "$KYOGRE" check --contracts --target sysv_x64 "$ROOT/tools/defogger/ui/gui_driver.asm" 2>&1)"
+echo "=== [1/10] Strict contract verification (sapphire check --contracts) ==="
+ADV_OUT="$(nice -n 10 "$SAPPHIRE" check --contracts --target sysv_x64 "$ROOT/tools/defogger/ui/gui_driver.asm" 2>&1)"
 SUMMARY="$(printf '%s\n' "$ADV_OUT" | grep '^# check summary:' | tail -n 1 || true)"
 if [ -z "$SUMMARY" ] || printf '%s\n' "$ADV_OUT" | grep -Eq '^\[(VIOLATED|UNPROVEN)\]'; then
     printf '%s\n' "$ADV_OUT" | grep -E '^\[(VIOLATED|UNPROVEN)\]|^tools/' | head -n 20
-    echo "[FAIL] kyogre advise failed"
+    echo "[FAIL] sapphire advise failed"
     exit 1
 fi
 echo "[PASS] $SUMMARY"
 
 echo "=== [2/10] Build defogger-gui and deterministic offline fixtures ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/ui/gui_driver.asm" -o "$OUT_DIR/defogger-gui"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/ui/gui_driver.asm" -o "$OUT_DIR/defogger-gui"
 chmod +x "$OUT_DIR/defogger-gui"
 
-nice -n 10 "$KYOGRE" build --target sysv_x64 --remap-path "$ROOT/=" --defogger "$OUT_DIR/sample.defogger" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --remap-path "$ROOT/=" --defogger "$OUT_DIR/sample.defogger" \
     "$UI_FIXTURE_DIR/sample_prog.asm" -o "$OUT_DIR/sample.bin"
-nice -n 10 "$KYOGRE" build "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$OUT_DIR/amd_pm4.khd"
+nice -n 10 "$SAPPHIRE" build "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$OUT_DIR/amd_pm4.khd"
 nice -n 10 "$OUT_DIR/defogger-gui" --gen-ktr "$OUT_DIR/small.ktr" "$OUT_DIR/small.kidx" 4096
 
 echo "=== [3/10] Font-independent synthetic SFNT TTF rasterizer unit tests ==="
@@ -248,7 +248,7 @@ lines = open(p, encoding="utf-8").read().splitlines()
 lines[13] += " // éüñÄÖß āč αβγδΣΩ ┌─┬─┐ …→±×÷≤≥≠∞ \ue000"
 open(p, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 '
-nice -n 10 "$KYOGRE" build --target sysv_x64 --remap-path "$ROOT/=" --defogger "$OUT_DIR/long.defogger" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --remap-path "$ROOT/=" --defogger "$OUT_DIR/long.defogger" \
     "$LONG_SRC" -o "$OUT_DIR/long.bin"
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_DET" start --size 1280x720 --scale 1 >/dev/null
 # Always test deterministic synthetic TTF vs embedded 8x16 fallback (100% host-independent)

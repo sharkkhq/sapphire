@@ -3,8 +3,8 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
-TMP=$(mktemp -d /tmp/opencode/kyogre_p256_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_p256_XXXXXX)
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+TMP=$(mktemp -d /tmp/opencode/sapphire_p256_XXXXXX 2>/dev/null || mktemp -d /tmp/sapphire_p256_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -14,7 +14,7 @@ import "std/crypto/p256.asm" as p256
 EOF
 
 for tgt in aapcs64 sysv_x64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -39,7 +39,7 @@ emit p256.rodata
 emit p256.text
 EOF
 
-OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
     echo "FAIL: contract violation or unproven routine detected"
@@ -686,12 +686,12 @@ file_end:
 mem_end:
 EOF
 
-"$KYOGRE" build --target aapcs64 "$TMP/test_p256_rt.asm" -o "$TMP/test_p256_a64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/test_p256_rt.asm" -o "$TMP/test_p256_a64"
 chmod +x "$TMP/test_p256_a64"
 "$TMP/test_p256_a64"
 echo "PASS: aapcs64 native W^X ELF64 runtime (RFC 5903 ECDH + RFC 6979 ECDSA + 22 negative tests)"
 
-"$KYOGRE" build --target sysv_x64 "$TMP/test_p256_rt.asm" -o "$TMP/test_p256_x64"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/test_p256_rt.asm" -o "$TMP/test_p256_x64"
 chmod +x "$TMP/test_p256_x64"
 run_x64 "$TMP/test_p256_x64"
 echo "PASS: sysv_x64 QEMU W^X ELF64 runtime (RFC 5903 ECDH + RFC 6979 ECDSA + 22 negative tests)"

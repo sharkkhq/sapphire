@@ -63,8 +63,8 @@ align 4
 stmt_ptr:
     do
         let idx @ abi.arg0, res @ abi.ret0, base @ abi.arg1, stride @ abi.arg2
-        base = mem64[state + kyogre.ST_STMTS]
-        stride = kyogre.SN_SIZE
+        base = mem64[state + sapphire.ST_STMTS]
+        stride = sapphire.SN_SIZE
         res := idx
         res *= stride
         res += base
@@ -73,8 +73,8 @@ stmt_ptr:
 sym_ptr:
     do
         let idx @ abi.arg0, res @ abi.ret0, base @ abi.arg1, stride @ abi.arg2
-        base = mem64[state + kyogre.ST_SYMS]
-        stride = kyogre.SM_SIZE
+        base = mem64[state + sapphire.ST_SYMS]
+        stride = sapphire.SM_SIZE
         res := idx
         res *= stride
         res += base
@@ -83,8 +83,8 @@ sym_ptr:
 reg_ptr:
     do
         let idx @ abi.arg0, res @ abi.ret0, base @ abi.arg1, stride @ abi.arg2
-        base = mem64[state + kyogre.ST_REGIONS]
-        stride = kyogre.RG_SIZE
+        base = mem64[state + sapphire.ST_REGIONS]
+        stride = sapphire.RG_SIZE
         res := idx
         res *= stride
         res += base
@@ -93,8 +93,8 @@ reg_ptr:
 mod_ptr:
     do
         let idx @ abi.arg0, res @ abi.ret0, base @ abi.arg1, stride @ abi.arg2
-        base = mem64[state + kyogre.ST_MODS]
-        stride = kyogre.MOD_SIZE
+        base = mem64[state + sapphire.ST_MODS]
+        stride = sapphire.MOD_SIZE
         res := idx
         res *= stride
         res += base

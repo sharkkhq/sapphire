@@ -1,7 +1,7 @@
 // std/gpu/dxg/rt.asm — Layer 2: Freestanding WSL2 /dev/dxg (WDDM) Runtime (AArch64)
 // Dependencies: Layer 0 (std/abi/linux.asm, std/abi/dxg.asm), Layer 1 (std/mem.asm), Layer 2 (std/os/linux.asm)
 // Emits 0 bytes on import. Zero libc, zero libdxcore.so — raw Linux SYS_OPENAT / SYS_IOCTL.
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

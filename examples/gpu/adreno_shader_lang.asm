@@ -1,7 +1,7 @@
 // examples/gpu/adreno_shader_lang.asm — Phase 2.5 Live Silicon Proof: First-Class `shader compute ... end`
 // ZERO libc, ZERO libdxcore.so, ZERO Mesa, ZERO Vulkan, ZERO D3D12, ZERO LLVM, ZERO runtime shader compiler!
-// 100% pure selfhosted Kyogre AArch64 assembly:
-//   1. Declares a portable compute shader directly in Kyogre assembly (`shader compute xor_rgba, local=(8, 8, 1)`)
+// 100% pure selfhosted Sapphire AArch64 assembly:
+//   1. Declares a portable compute shader directly in Sapphire assembly (`shader compute xor_rgba, local=(8, 8, 1)`)
 //   2. Lowers it AT ASSEMBLY TIME via `k_xor: emit xor_rgba as adreno_a7xx` into native 64-bit Adreno A7xx `ir3`
 //   3. Feeds compile-time shader metadata (`k_xor.SIZE`, `k_xor.INSTRLEN`, `k_xor.FULLREGS`, `k_xor.CONSTVEC4S`,
 //      `k_xor.BUF_CBASE`, `k_xor.USER_CBASE`, `k_xor.LOCAL_X/Y/Z`) directly into `std/gpu/adreno/compute.asm`
@@ -9,8 +9,8 @@
 //   5. Exhaustively verifies ALL 65,536 GPU-computed RGBA8 pixels bit-for-bit on CPU (R=x, G=y, B=x^y, A=255)
 //   6. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/gfx/ppm.asm
 //
-// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
-//   ./kyogre build --target aarch64 examples/gpu/adreno_shader_lang.asm -o adreno_shader_lang
+// Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
+//   ./sapphire build --target aarch64 examples/gpu/adreno_shader_lang.asm -o adreno_shader_lang
 //   chmod +x adreno_shader_lang && ./adreno_shader_lang [--out /tmp/adreno_lang_xor.ppm]
 
 bits 64
@@ -855,7 +855,7 @@ assert k_xor.NUM_BUFS == 1
 // ============================================================================
 // Read-Only Strings
 // ============================================================================
-s_banner:     cstr "=== Kyogre Phase 2.5: First-Class `shader compute` -> Live Adreno X1-85 ===\n"
+s_banner:     cstr "=== Sapphire Phase 2.5: First-Class `shader compute` -> Live Adreno X1-85 ===\n"
 s_flag_out:   cstr "--out"
 s_dev_dxg:    cstr "/dev/dxg"
 s_0x:         cstr "0x"

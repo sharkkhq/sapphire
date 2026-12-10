@@ -1,4 +1,4 @@
-// tests/defogger/fixtures/kfd/test_kfd_hazard_driver.asm — Pure-Kyogre Offline KFD Hazard Guard Unit Test
+// tests/defogger/fixtures/kfd/test_kfd_hazard_driver.asm — Pure-Sapphire Offline KFD Hazard Guard Unit Test
 // Verifies the declarative device/kernel hazard table, uname parsing, mock-vtable SUSPEND_QUEUES
 // refusal on gfx1032 (100301) under Linux 7.2.x, allow on gfx1036 (100306) & Linux 7.3.0,
 // batch-mode refusal of --unsafe-known-kernel-bug, one-shot override, and SIGKILL hazard detection.

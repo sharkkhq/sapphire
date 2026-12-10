@@ -24,7 +24,7 @@ struct BufReader, layout=c
 	buf:     u64
 	cap:     u64
 	pos:     u64
-	end_pos: u64    // valid end offset in buf ('end' is a Kyogre block keyword)
+	end_pos: u64    // valid end offset in buf ('end' is a Sapphire block keyword)
 end
 assert BufReader.SIZE == 40
 assert BufReader.fd == 0

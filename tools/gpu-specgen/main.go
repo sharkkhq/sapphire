@@ -1,6 +1,6 @@
 // tools/gpu-specgen — Ingests Mesa/vendor machine-readable GPU hardware specs
 // (Freedreno Envytools XML, Intel genxml, AMD Mesa register JSON) and emits
-// deterministic Layer 0 Kyogre assembly definitions (0 bytes emitted on import).
+// deterministic Layer 0 Sapphire assembly definitions (0 bytes emitted on import).
 package main
 
 import (
@@ -547,10 +547,10 @@ func parseAMDJSON(r io.Reader, prefix string, allow map[string]bool) (*SpecOutpu
 }
 
 // ============================================================================
-// Kyogre Layer 0 .asm Emitter
+// Sapphire Layer 0 .asm Emitter
 // ============================================================================
 
-func formatKyogreAsm(out *SpecOutput, sourceDesc string) []byte {
+func formatSapphireAsm(out *SpecOutput, sourceDesc string) []byte {
 	sort.Slice(out.Defs, func(i, j int) bool {
 		return out.Defs[i].Name < out.Defs[j].Name
 	})
@@ -581,7 +581,7 @@ func parseAllowList(csv string) map[string]bool {
 func main() {
 	format := flag.String("format", "freedreno", "input spec format: freedreno | genxml | amd-json | khd-amd-asm | khd-adreno-asm")
 	inPath := flag.String("in", "", "input XML/JSON spec file path (or comma-separated *_regs.asm paths for khd-*-asm)")
-	outPath := flag.String("out", "-", "output Kyogre .asm file path ('-' for stdout)")
+	outPath := flag.String("out", "-", "output Sapphire .asm file path ('-' for stdout)")
 	variant := flag.String("variant", "", "target chip variant for freedreno XML (e.g. A7XX)")
 	prefix := flag.String("prefix", "", "optional identifier prefix")
 	domains := flag.String("domains", "", "optional comma-separated enum/domain/register allowlist")
@@ -644,7 +644,7 @@ func main() {
 	if *variant != "" {
 		desc += " variant=" + *variant
 	}
-	asmBytes := formatKyogreAsm(spec, desc)
+	asmBytes := formatSapphireAsm(spec, desc)
 
 	if *outPath == "-" {
 		_, _ = os.Stdout.Write(asmBytes)

@@ -748,7 +748,7 @@ sh_desc_atom:
     dword k_atom.LOCAL_X, k_atom.LOCAL_Y, k_atom.LOCAL_Z, k_atom.NUM_BUFS
 assert $ - sh_desc_atom == gt.GpuShaderDesc.SIZE
 
-s_banner: cstr "=== Kyogre Track 3: Adreno X1-85 Shared Memory (LDS) Tiled SGEMM + Global Atomics ===\n"
+s_banner: cstr "=== Sapphire Track 3: Adreno X1-85 Shared Memory (LDS) Tiled SGEMM + Global Atomics ===\n"
 s_sgemm:  cstr "sgemm_64x64_tiled(shared=512B, 4096 elems) mismatches="
 s_atom:   cstr "atomic_reduce_4096(shared=256B, 64 wgs) sum="
 s_wgs:    cstr " workgroups="

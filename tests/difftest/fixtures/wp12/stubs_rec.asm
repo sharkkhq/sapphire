@@ -18,8 +18,8 @@ _wp12_rec_parse_insn:
                 a0 = s_toks
                 a1 = s_i
                 invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
-                if t0 == kyogre.TOK_NEWLINE then
+                t0 = mem64[r0 + sapphire.TK_KIND]
+                if t0 == sapphire.TOK_NEWLINE then
                     goto .rpi_done
                 end
                 if t0 == 0 then
@@ -32,44 +32,44 @@ _wp12_rec_parse_insn:
                 a0 = s_toks
                 a1 = s_i
                 invoke lexer.tok_ptr
-                t0 = mem64[r0 + kyogre.TK_KIND]
-                if t0 == kyogre.TOK_INT then
-                    a0 = mem64[r0 + kyogre.TK_LO]
+                t0 = mem64[r0 + sapphire.TK_KIND]
+                if t0 == sapphire.TOK_INT then
+                    a0 = mem64[r0 + sapphire.TK_LO]
                     invoke sys.out_dec
-                elseif t0 == kyogre.TOK_IDENT then
-                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                elseif t0 == sapphire.TOK_IDENT then
+                    a0 = mem64[r0 + sapphire.TK_TEXT]
                     invoke sys.out_cstr
-                elseif t0 == kyogre.TOK_DOT_IDENT then
-                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                elseif t0 == sapphire.TOK_DOT_IDENT then
+                    a0 = mem64[r0 + sapphire.TK_TEXT]
                     invoke sys.out_cstr
-                elseif t0 == kyogre.TOK_COMMA then
+                elseif t0 == sapphire.TOK_COMMA then
                     a0 = ','
                     invoke sys.out_push_byte
-                elseif t0 == kyogre.TOK_LBRACKET then
+                elseif t0 == sapphire.TOK_LBRACKET then
                     a0 = '['
                     invoke sys.out_push_byte
-                elseif t0 == kyogre.TOK_RBRACKET then
+                elseif t0 == sapphire.TOK_RBRACKET then
                     a0 = ']'
                     invoke sys.out_push_byte
-                elseif t0 == kyogre.TOK_LPAREN then
+                elseif t0 == sapphire.TOK_LPAREN then
                     a0 = '('
                     invoke sys.out_push_byte
-                elseif t0 == kyogre.TOK_RPAREN then
+                elseif t0 == sapphire.TOK_RPAREN then
                     a0 = ')'
                     invoke sys.out_push_byte
-                elseif t0 == kyogre.TOK_PLUS then
+                elseif t0 == sapphire.TOK_PLUS then
                     a0 = '+'
                     invoke sys.out_push_byte
-                elseif t0 == kyogre.TOK_MINUS then
+                elseif t0 == sapphire.TOK_MINUS then
                     a0 = '-'
                     invoke sys.out_push_byte
-                elseif t0 == kyogre.TOK_AMP then
+                elseif t0 == sapphire.TOK_AMP then
                     a0 = '&'
                     invoke sys.out_push_byte
-                elseif t0 == kyogre.TOK_BANG then
+                elseif t0 == sapphire.TOK_BANG then
                     a0 = '!'
                     invoke sys.out_push_byte
-                elseif t0 == kyogre.TOK_SHR then
+                elseif t0 == sapphire.TOK_SHR then
                     a0 = '>'
                     invoke sys.out_push_byte
                     a0 = '>'

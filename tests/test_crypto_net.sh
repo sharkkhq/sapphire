@@ -2,8 +2,8 @@
 # tests/test_crypto_net.sh — Dual-Arch (x86_64 + AArch64) Crypto, Net, HTTP/1.1 & JSON Suite
 set -euo pipefail
 
-KYOGRE="${KYOGRE:-./kyogre}"
-TMP=$(mktemp -d /tmp/kyogre_cn_XXXXXX)
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+TMP=$(mktemp -d /tmp/sapphire_cn_XXXXXX)
 SRV_PID=""
 cleanup() {
     [ -n "$SRV_PID" ] && kill "$SRV_PID" 2>/dev/null || true
@@ -43,7 +43,7 @@ emit net.text
 EOF
 
 for arch in sysv_x64 aapcs64; do
-    OUT=$("$KYOGRE" advise --target "$arch" --contracts "$TMP/all_dual.asm")
+    OUT=$("$SAPPHIRE" advise --target "$arch" --contracts "$TMP/all_dual.asm")
     if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
         echo "FAIL: contract violation/unproven on $arch"
         echo "$OUT" | grep -E "VIOLATED|UNPROVEN"
@@ -54,7 +54,7 @@ for arch in sysv_x64 aapcs64; do
 done
 
 for ex in examples/crypto/khash.asm examples/net/khttp_server.asm examples/net/kcurl.asm; do
-    OUT=$("$KYOGRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$ex")
+    OUT=$("$SAPPHIRE" advise --no-lint --no-fmt --target sysv_x64 --contracts "$ex")
     if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN|\[.*-.*\]"; then
         echo "FAIL: advise issues in $ex"
         echo "$OUT"
@@ -188,26 +188,26 @@ int main(void) {
     const char *q = "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n";
     assert(k_parse_req(q, strlen(q), req) == 0);
     uint8_t dp[64];
-    assert(k_dns_q(dp, sizeof(dp), 0xabcd, "kyogre.dev") == 28);
+    assert(k_dns_q(dp, sizeof(dp), 0xabcd, "sapphire.dev") == 30);
     printf("PASS: dual-arch crypto + HTTP/1.1 + DNS oracle\n");
     return 0;
 }
 EOF
 
-"$KYOGRE" build --target sysv_x64 --emit obj "$TMP/dual_obj.asm" -o "$TMP/dual_x.o"
+"$SAPPHIRE" build --target sysv_x64 --emit obj "$TMP/dual_obj.asm" -o "$TMP/dual_x.o"
 gcc -O2 "$TMP/dual_test.c" "$TMP/dual_x.o" -o "$TMP/dual_x"
 "$TMP/dual_x"
 
 if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 && command -v qemu-aarch64 >/dev/null 2>&1; then
-    "$KYOGRE" build --target aapcs64 --emit obj "$TMP/dual_obj.asm" -o "$TMP/dual_a.o"
+    "$SAPPHIRE" build --target aapcs64 --emit obj "$TMP/dual_obj.asm" -o "$TMP/dual_a.o"
     aarch64-linux-gnu-gcc -O2 -static "$TMP/dual_test.c" "$TMP/dual_a.o" -o "$TMP/dual_a"
     qemu-aarch64 "$TMP/dual_a"
 fi
 
 echo "=== 3. Strict W^X Standalone Binaries (khash, khttp_server, kcurl) ==="
-"$KYOGRE" build --target sysv_x64 -o "$TMP/khash" examples/crypto/khash.asm
-"$KYOGRE" build --target sysv_x64 -o "$TMP/khttp_server" examples/net/khttp_server.asm
-"$KYOGRE" build --target sysv_x64 -o "$TMP/kcurl" examples/net/kcurl.asm
+"$SAPPHIRE" build --target sysv_x64 -o "$TMP/khash" examples/crypto/khash.asm
+"$SAPPHIRE" build --target sysv_x64 -o "$TMP/khttp_server" examples/net/khttp_server.asm
+"$SAPPHIRE" build --target sysv_x64 -o "$TMP/kcurl" examples/net/kcurl.asm
 chmod +x "$TMP/khash" "$TMP/khttp_server" "$TMP/kcurl"
 
 for b in khash khttp_server kcurl; do
@@ -226,7 +226,7 @@ SRV_PID=$!
 sleep 0.15
 
 H=$("$TMP/kcurl" localhost 18987 /health)
-echo "$H" | grep -q '{"status":"ok","server":"kyogre-http","arch":"x86_64","wx":true}'
+echo "$H" | grep -q '{"status":"ok","server":"sapphire-http","arch":"x86_64","wx":true}'
 R=$("$TMP/kcurl" 127.0.0.1 18987 /hash "hello world")
 echo "$R" | grep -q "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
 echo "$R" | grep -q "256c83b297114d201b30179f3f0ef0cace9783622da5974326b436178aeef610"

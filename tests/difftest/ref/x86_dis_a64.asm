@@ -195,14 +195,14 @@ decode_modrm_str:
     mov x22, x3                 // trail_imm
 
     // Save ST_OUT_BUF / ST_OUT_LEN / ST_OUT_CAP, redirect to ST_TMP_BUF
-    ldr x23, [x28, kyogre.ST_OUT_BUF]
-    ldr x24, [x28, kyogre.ST_OUT_LEN]
-    ldr x25, [x28, kyogre.ST_OUT_CAP]
-    ldr x4,  [x28, kyogre.ST_TMP_BUF]
-    str x4,  [x28, kyogre.ST_OUT_BUF]
-    str xzr, [x28, kyogre.ST_OUT_LEN]
+    ldr x23, [x28, sapphire.ST_OUT_BUF]
+    ldr x24, [x28, sapphire.ST_OUT_LEN]
+    ldr x25, [x28, sapphire.ST_OUT_CAP]
+    ldr x4,  [x28, sapphire.ST_TMP_BUF]
+    str x4,  [x28, sapphire.ST_OUT_BUF]
+    str xzr, [x28, sapphire.ST_OUT_LEN]
     mov x5,  2048
-    str x5,  [x28, kyogre.ST_OUT_CAP]
+    str x5,  [x28, sapphire.ST_OUT_CAP]
 
     mov x0, x19
     bl dec_u8
@@ -502,18 +502,18 @@ decode_modrm_str:
     mov w0, 0
     bl sys.out_push_byte
     // Restore ST_OUT_BUF/LEN/CAP
-    str x23, [x28, kyogre.ST_OUT_BUF]
-    str x24, [x28, kyogre.ST_OUT_LEN]
-    str x25, [x28, kyogre.ST_OUT_CAP]
+    str x23, [x28, sapphire.ST_OUT_BUF]
+    str x24, [x28, sapphire.ST_OUT_LEN]
+    str x25, [x28, sapphire.ST_OUT_CAP]
     mov x0, 1
     mov x1, x27
-    ldr x2, [x28, kyogre.ST_TMP_BUF]
+    ldr x2, [x28, sapphire.ST_TMP_BUF]
     b .ret
 
 .fail:
-    str x23, [x28, kyogre.ST_OUT_BUF]
-    str x24, [x28, kyogre.ST_OUT_LEN]
-    str x25, [x28, kyogre.ST_OUT_CAP]
+    str x23, [x28, sapphire.ST_OUT_BUF]
+    str x24, [x28, sapphire.ST_OUT_LEN]
+    str x25, [x28, sapphire.ST_OUT_CAP]
     mov x0, 0
     mov x1, 0
     mov x2, 0
@@ -567,7 +567,7 @@ disasm_one:
 
     mov x19, x0                 // code
     mov x20, x3                 // bits
-    ldr x25, [x28, kyogre.ST_OUT_LEN] // rollback point on unknown
+    ldr x25, [x28, sapphire.ST_OUT_LEN] // rollback point on unknown
 
     // Parse legacy prefixes
 .pfx_l:
@@ -4992,7 +4992,7 @@ disasm_one:
     b .ok
 
 .unk:
-    str x25, [x28, kyogre.ST_OUT_LEN]
+    str x25, [x28, sapphire.ST_OUT_LEN]
     adr x0, t_s_byte_sp
     bl sys.out_cstr
     ldrb w0, [x19]
@@ -5052,9 +5052,9 @@ disasm_buffer:
 
     mov x19, x0                 // code
     mov x20, x1                 // len
-    ldr x21, [x28, kyogre.ST_ORG]
-    ldr x22, [x28, kyogre.ST_DIS_SRC]
-    ldr x24, [x28, kyogre.ST_DIS_BITS]
+    ldr x21, [x28, sapphire.ST_ORG]
+    ldr x22, [x28, sapphire.ST_DIS_SRC]
+    ldr x24, [x28, sapphire.ST_DIS_BITS]
 
     cbz x22, .go
     adr x0, t_s_bits_sp

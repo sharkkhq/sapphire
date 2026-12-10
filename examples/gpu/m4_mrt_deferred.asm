@@ -1,5 +1,5 @@
 // examples/gpu/m4_mrt_deferred.asm — Zero-C Apple M4 Multi-MRT Deferred/Visibility-Buffer Proof!
-// Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `kyogre_sign` (NO clang, NO ld, NO codesign!).
+// Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `sapphire_sign` (NO clang, NO ld, NO codesign!).
 // Proves LIVE on Apple M4 10-core GPU:
 //   - MRT0: `mrt 0, rgba` -> RGBA16Float HDR target receiving unclamped 2.0h (0x4000) HDR float values
 //   - MRT1: `mrt 1, r32u` -> R32Uint visibility buffer receiving exact `prim_id + 100` (100 / 101 / 0)

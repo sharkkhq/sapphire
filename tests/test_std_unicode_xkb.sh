@@ -4,7 +4,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="${KYOGRE:-$ROOT/kyogre}"
+KY="${SAPPHIRE:-$ROOT/sapphire}"
 HOST_ARCH="$(uname -m)"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_unicode_xkb.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_unicode_xkb.XXXXXX)"
@@ -58,7 +58,7 @@ EOF
 OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
-    echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
+    echo "FAIL: sapphire check had VIOLATED or UNPROVEN"
     exit 1
 fi
 SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '25 proven, 0 violated, 0 unproven, 0 findings' || true)
@@ -67,7 +67,7 @@ if [ "$SUMMARY_OK" -ne 2 ]; then
     echo "FAIL: expected '25 proven, 0 violated, 0 unproven, 0 findings' on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check (sysv_x64+aapcs64) -> 25/25 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: sapphire check (sysv_x64+aapcs64) -> 25/25 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Runtime Fixture ==="
 cat > "$TMP/test_unicode_xkb.asm" <<'EOF'

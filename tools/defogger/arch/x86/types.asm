@@ -10,7 +10,7 @@ X86_ERR_INVALID   = 3   // Architecturally invalid encoding (e.g. >15B, bad mode
 X86_ERR_BAD_CTX   = 4   // Invalid decode context (null pointer or mode not 16/32/64)
 
 // ---- Format Syntax Modes ----
-X86_SYNTAX_INTEL  = 0   // Intel / Kyogre disassembler syntax
+X86_SYNTAX_INTEL  = 0   // Intel / Sapphire disassembler syntax
 
 // ---- Maximum Instruction Length & Operands ----
 X86_MAX_INSN_LEN  = 15

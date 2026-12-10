@@ -1,5 +1,5 @@
 // tools/hydro/defs.asm — Frozen data structures, constants, and module contracts (0 bytes emitted)
-// Pure portable Kyogre assembly definitions shared across all Hydro compiler modules.
+// Pure portable Sapphire assembly definitions shared across all Hydro compiler modules.
 
 // ---- Memory & Table Growth Parameters (no arbitrary ceilings; grow dynamically) ----
 ARENA_SLAB_INIT = 1024 * 1024           // 1 MiB initial bump arena slab

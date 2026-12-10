@@ -1,5 +1,5 @@
 // tools/defogger/provenance/sidecar.asm — Native x86-64 DFGR (.defogger) v1 Sidecar Reader Library
-// Pure freestanding Kyogre assembly. Zero OS calls, caller-owned buffers.
+// Pure freestanding Sapphire assembly. Zero OS calls, caller-owned buffers.
 // Matches docs/defogger/defogger-format.md byte-for-byte.
 
 if_arch x86_64
@@ -959,7 +959,7 @@ addr_to_range:
     jz .atr_nf
     mov r9, qword [rdi + DefoggerView.ranges_ptr]
 
-    // Raw & GEX1 flat-VA fast path: binary search over sorted addr (only out_fmt==1 is ELF64 obj)
+    // Raw & EXE1 flat-VA fast path: binary search over sorted addr (only out_fmt==1 is ELF64 obj)
     cmp byte [rdi + DefoggerView.out_fmt], 1
     je .atr_obj
     test rsi, rsi

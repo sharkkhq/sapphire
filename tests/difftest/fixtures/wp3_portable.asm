@@ -1,6 +1,6 @@
 // Shared WP3 portable test harness (exposes all 17 src/expr.asm routines + helpers)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp3_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp3_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/lexer.asm" as lexer
 include once "src/ieee.asm" as ieee
@@ -41,15 +41,15 @@ eval_wrap:
             mem64[s_out + 8]  = r_hi
             mem64[s_out + 16] = r_fl
             mem64[s_out + 24] = r_ok
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[s_out + 32] = t0
-            t0 = mem64[state + kyogre.ST_EV_RSYM]
+            t0 = mem64[state + sapphire.ST_EV_RSYM]
             mem64[s_out + 40] = t0
-            t0 = mem64[state + kyogre.ST_EV_RREG]
+            t0 = mem64[state + sapphire.ST_EV_RREG]
             mem64[s_out + 48] = t0
-            t0 = mem64[state + kyogre.ST_EV_RADD]
+            t0 = mem64[state + sapphire.ST_EV_RADD]
             mem64[s_out + 56] = t0
-            t0 = mem64[state + kyogre.ST_EV_ROP]
+            t0 = mem64[state + sapphire.ST_EV_ROP]
             mem64[s_out + 64] = t0
             r_lo = r_ok
         end
@@ -93,15 +93,15 @@ lex_parse_eval:
                 mem64[s_out + 8]  = t0
                 mem64[s_out + 16] = t0
                 mem64[s_out + 24] = t0
-                t0 = mem64[state + kyogre.ST_ERR_COUNT]
+                t0 = mem64[state + sapphire.ST_ERR_COUNT]
                 mem64[s_out + 32] = t0
-                t0 = mem64[state + kyogre.ST_EV_RSYM]
+                t0 = mem64[state + sapphire.ST_EV_RSYM]
                 mem64[s_out + 40] = t0
-                t0 = mem64[state + kyogre.ST_EV_RREG]
+                t0 = mem64[state + sapphire.ST_EV_RREG]
                 mem64[s_out + 48] = t0
-                t0 = mem64[state + kyogre.ST_EV_RADD]
+                t0 = mem64[state + sapphire.ST_EV_RADD]
                 mem64[s_out + 56] = t0
-                t0 = mem64[state + kyogre.ST_EV_ROP]
+                t0 = mem64[state + sapphire.ST_EV_ROP]
                 mem64[s_out + 64] = t0
                 t0 = mem64[stack + frame.pos]
                 mem64[s_out + 72] = t0
@@ -119,15 +119,15 @@ lex_parse_eval:
             mem64[s_out + 8]  = r_hi
             mem64[s_out + 16] = r_fl
             mem64[s_out + 24] = r_ok
-            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t0 = mem64[state + sapphire.ST_ERR_COUNT]
             mem64[s_out + 32] = t0
-            t0 = mem64[state + kyogre.ST_EV_RSYM]
+            t0 = mem64[state + sapphire.ST_EV_RSYM]
             mem64[s_out + 40] = t0
-            t0 = mem64[state + kyogre.ST_EV_RREG]
+            t0 = mem64[state + sapphire.ST_EV_RREG]
             mem64[s_out + 48] = t0
-            t0 = mem64[state + kyogre.ST_EV_RADD]
+            t0 = mem64[state + sapphire.ST_EV_RADD]
             mem64[s_out + 56] = t0
-            t0 = mem64[state + kyogre.ST_EV_ROP]
+            t0 = mem64[state + sapphire.ST_EV_ROP]
             mem64[s_out + 64] = t0
             t0 = mem64[stack + frame.pos]
             mem64[s_out + 72] = t0
@@ -152,7 +152,7 @@ test_make_nodes:
         frame save abi.lr, abi.s0, abi.s1, align 16
             s_out = a0
             // 1. make_node(EXPR_DOLLAR, 11, 0x1234)
-            a0 = kyogre.EXPR_DOLLAR
+            a0 = sapphire.EXPR_DOLLAR
             a1 = 11
             a2 = 0x1234
             invoke expr.make_node
@@ -196,7 +196,7 @@ test_make_nodes:
             mem64[s_out + 88] = t0
 
             // 4. make_unary(TOK_MINUS, s_int, 44, 0xdef0)
-            a0 = kyogre.TOK_MINUS
+            a0 = sapphire.TOK_MINUS
             a1 = s_int
             a2 = 44
             a3 = 0xdef0

@@ -1,13 +1,13 @@
 # Build outputs
-/kyogre
-/kyogre.s1
-/kyogre.next
-/kyogre-selfhost
-/kyogre-selfhost.s1
-/kyogre_s1
-/kyogre_s2
-/kyogre_s3
-/kyogre_fuzz
+/sapphire
+/sapphire.s1
+/sapphire.next
+/sapphire-selfhost
+/sapphire-selfhost.s1
+/sapphire_s1
+/sapphire_s2
+/sapphire_s3
+/sapphire_fuzz
 /defogger
 /build/defogger/
 /hydro

@@ -1,6 +1,6 @@
 # Freestanding Text/Number Scanner (`std/parse.asm`) & Full RFC 8259 JSON Library (`std/json.asm`)
 
-Kyogre ships two freestanding Layer 1 parsing libraries with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import` (both `aarch64` and `x86`), and 100% machine-verified contracts (`kyogre advise --contracts`):
+Sapphire ships two freestanding Layer 1 parsing libraries with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import` (both `aarch64` and `x86`), and 100% machine-verified contracts (`sapphire advise --contracts`):
 
 - **`std/parse.asm`** — Slice-bounded text, token, integer, hex, and high-precision floating-point scanning (`10` contracts on AArch64 and `10` contracts on x86-64).
 - **`std/json.asm`** — Full RFC 8259 JSON validator, zero-memory streaming cursor, token-tape DOM, UTF-16 surrogate-pair → UTF-8 unescaper, and atomic overflow-safe `JsonWriter` (`38` core+FP contracts on both AArch64 and x86-64, plus `2` portable dual-arch IEEE-754 float writer contracts in opt-in `region text_fmt`).
@@ -66,4 +66,4 @@ emit json.text_fmt   // optional pure-integer json.writer_f64_bits / json.writer
 
 ### Verification
 - Contract proofs and dual-arch runtime tests: `make test-std`, `make test-gfx`, and `bash tests/test_crypto_net.sh`.
-- Deterministic fuzzing: `make fuzz` (`tools/kyogre_fuzz/`).
+- Deterministic fuzzing: `make fuzz` (`tools/sapphire_fuzz/`).

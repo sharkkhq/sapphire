@@ -1,6 +1,6 @@
 // AArch64 reference harness for WP17 (preserves original native AArch64 src/x86_simd.asm)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp18b_kyogre_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
 include once "tests/difftest/fixtures/wp16_elf_consts.asm" as elf64_obj
 include once "src/sys.asm" as sys
 include once "tests/difftest/fixtures/wp18b_lexer_stub.asm" as lexer

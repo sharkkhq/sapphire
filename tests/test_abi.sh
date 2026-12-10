@@ -8,7 +8,7 @@ cd "$ROOT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-KY="./kyogre"
+KY="./sapphire"
 
 echo "=== 1. Canonical --target Profiles, if_abi/elseif_abi & Strict Rejection Checks ==="
 cat > "$TMP/cond.asm" <<'EOF'

@@ -1,6 +1,6 @@
 // examples/gpu/adreno_hw_3d_cube.asm — Track 4: Live Bare-Metal Adreno X1-85 Hardware 3D Rasterizer Proof
 //
-// Proves the complete freestanding A7xx hardware 3D graphics pipeline in pure Kyogre assembly:
+// Proves the complete freestanding A7xx hardware 3D graphics pipeline in pure Sapphire assembly:
 //   - First-class `shader vertex` (4x4 perspective MVP transform via u0..u15) lowered via `emit ... as adreno_a7xx`
 //   - First-class `shader fragment` (`bary(0..2)` + `bary_last(3)` perspective-correct hardware interpolation)
 //   - Indexed DMA 3D draw (`CP_DRAW_INDX_OFFSET` with 8 vertices, 12 triangles = 36 u32 indices)

@@ -5,18 +5,18 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="${KYOGRE:-./kyogre}"
+KY="${SAPPHIRE:-./sapphire}"
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_wp18b_a64_enc.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp18b_kyogre_env.asm
+python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp18b_sapphire_env.asm
 
 # 1. Cross-ABI strict contract verification for all 35 routines in src/a64_enc.asm
 #    (23 contracted directly in src/a64_enc.asm + 12 deferred contracts verified against contracted stubs)
 cat > "$TMP/wp18b_contracts.asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28
-import "tests/difftest/fixtures/wp18b_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp18b_elf_consts.asm" as elf64_obj
 include once "src/sys.asm" as sys
 include once "src/ieee.asm" as ieee
@@ -48,7 +48,7 @@ make_driver() {
 pin state @ sysv_x64:r15, aapcs64:x28
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "tests/difftest/fixtures/wp18b_kyogre_env.asm" as kyogre
+import "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp18b_elf_consts.asm" as elf64_obj
 
 org 0x400000
@@ -123,23 +123,23 @@ _start:
             a1 = state
             movi @a0, 131072
             a1 += a0
-            mem64[state + kyogre.ST_OUT_BUF] = a1
+            mem64[state + sapphire.ST_OUT_BUF] = a1
             a0 = 0
-            mem64[state + kyogre.ST_OUT_LEN] = a0
+            mem64[state + sapphire.ST_OUT_LEN] = a0
             movi @a0, 393216
-            mem64[state + kyogre.ST_OUT_CAP] = a0
+            mem64[state + sapphire.ST_OUT_CAP] = a0
             a1 = state
             movi @a0, 524288
             a1 += a0
-            mem64[state + kyogre.ST_ARENA_CUR] = a1
+            mem64[state + sapphire.ST_ARENA_CUR] = a1
             a1 = state
             movi @a0, 0x800000
             a1 += a0
-            mem64[state + kyogre.ST_ARENA_END] = a1
+            mem64[state + sapphire.ST_ARENA_END] = a1
             movi @a0, 0x401000
-            mem64[state + kyogre.ST_ORG] = a0
+            mem64[state + sapphire.ST_ORG] = a0
             a0 = 0
-            mem64[state + kyogre.ST_ERR_COUNT] = a0
+            mem64[state + sapphire.ST_ERR_COUNT] = a0
 
             // Read stdin into inbuf
             inlen = 0
@@ -198,11 +198,11 @@ _start:
                 a0 = toks
                 a1 = t0
                 invoke lexer.tok_ptr
-                t1 = mem64[r0 + kyogre.TK_KIND]
-                if t1 == kyogre.TOK_EOF then
+                t1 = mem64[r0 + sapphire.TK_KIND]
+                if t1 == sapphire.TOK_EOF then
                     break
                 end
-                if t1 == kyogre.TOK_NEWLINE then
+                if t1 == sapphire.TOK_NEWLINE then
                     t0 = mem64[stack + frame.pos]
                     t0 += 1
                     mem64[stack + frame.pos] = t0
@@ -216,9 +216,9 @@ _start:
                 if r0 == 0 then
                     break
                 end
-                mem64[stmt + kyogre.SN_ARG1] = r0
+                mem64[stmt + sapphire.SN_ARG1] = r0
                 t0 = mem64[stack + frame.off]
-                mem64[stmt + kyogre.SN_OFFSET] = t0
+                mem64[stmt + sapphire.SN_OFFSET] = t0
                 t0 += 4
                 mem64[stack + frame.off] = t0
                 a0 = stmt
@@ -226,8 +226,8 @@ _start:
             until ntoks == 0
 
             // Write stdout
-            a1 = mem64[state + kyogre.ST_OUT_BUF]
-            a2 = mem64[state + kyogre.ST_OUT_LEN]
+            a1 = mem64[state + sapphire.ST_OUT_BUF]
+            a2 = mem64[state + sapphire.ST_OUT_LEN]
             if_arch aarch64
                 mov x0, 1
                 mov x8, lsys.SYS_WRITE

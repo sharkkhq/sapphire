@@ -5,7 +5,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 export LC_ALL=C.UTF-8
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 OUT_DIR="build/defogger/tui_test_$$"
 GOLDEN_DIR="tests/defogger/fixtures/ui"
 mkdir -p "$OUT_DIR"
@@ -15,21 +15,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== [1/5] Contract verification (kyogre advise --target sysv_x64 --contracts) ==="
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts tools/defogger/ui/tui_driver.asm 2>&1)"
+echo "=== [1/5] Contract verification (sapphire advise --target sysv_x64 --contracts) ==="
+ADV_OUT="$(nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --contracts tools/defogger/ui/tui_driver.asm 2>&1)"
 if echo "$ADV_OUT" | grep -Eq 'UNPROVEN|FAIL|ERROR|VIOLATION'; then
     echo "$ADV_OUT" | grep -E 'UNPROVEN|FAIL|ERROR|VIOLATION'
     echo "[FAIL] advise reported findings or UNPROVEN"
     exit 1
 fi
 PROVEN_CNT="$(echo "$ADV_OUT" | grep -c 'PROVEN' || true)"
-echo "[PASS] kyogre advise: ${PROVEN_CNT} routines PROVEN, 0 findings, 0 UNPROVEN"
+echo "[PASS] sapphire advise: ${PROVEN_CNT} routines PROVEN, 0 findings, 0 UNPROVEN"
 
 echo "=== [2/5] Build defogger-tui, sample_prog (.defogger), amd_pm4.khd ==="
-nice -n 10 "$KYOGRE" build --target sysv_x64 --prune tools/defogger/ui/tui_driver.asm -o "$OUT_DIR/defogger-tui"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune tools/defogger/ui/tui_driver.asm -o "$OUT_DIR/defogger-tui"
 chmod +x "$OUT_DIR/defogger-tui"
 
-nice -n 10 "$KYOGRE" build --target sysv_x64 --remap-path "$(pwd)/=" --defogger "$OUT_DIR/sample.defogger" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --remap-path "$(pwd)/=" --defogger "$OUT_DIR/sample.defogger" \
     "$GOLDEN_DIR/sample_prog.asm" -o "$OUT_DIR/sample.bin"
 
 # Build a >100-char nested path + wide CJK/emoji source fixture for path-elision & wcwidth tests
@@ -38,10 +38,10 @@ mkdir -p "$LONG_SUBDIR"
 LONG_SRC="$LONG_SUBDIR/file.asm"
 cp "$GOLDEN_DIR/sample_prog.asm" "$LONG_SRC"
 sed -i '14s|$| // 日本語 🔥🚀|' "$LONG_SRC"
-nice -n 10 "$KYOGRE" build --target sysv_x64 --remap-path "$(pwd)/=" --defogger "$OUT_DIR/long.defogger" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --remap-path "$(pwd)/=" --defogger "$OUT_DIR/long.defogger" \
     "$LONG_SRC" -o "$OUT_DIR/long.bin"
 
-nice -n 10 "$KYOGRE" build tools/defogger/descriptions/amd_pm4.asm -o "$OUT_DIR/amd_pm4.khd"
+nice -n 10 "$SAPPHIRE" build tools/defogger/descriptions/amd_pm4.asm -o "$OUT_DIR/amd_pm4.khd"
 
 echo "=== [3/5] Generate deterministic 4096-event KTR+KIDX for PTY golden/fuzz tests ==="
 nice -n 10 "$OUT_DIR/defogger-tui" --gen-ktr "$OUT_DIR/scale.ktr" "$OUT_DIR/scale.kidx" 4096

@@ -1,4 +1,4 @@
-// tools/hydro/hydro.asm — Hydro Compiler (Pure Portable Kyogre Assembly)
+// tools/hydro/hydro.asm — Hydro Compiler (Pure Portable Sapphire Assembly)
 // Builds natively on AArch64 (--target aapcs64 / darwin_a64) and x86-64 (--target sysv_x64) with zero libc.
 
 if_abi darwin_a64

@@ -1,10 +1,10 @@
 # `tools/defogger/arch/a64/` — Native AArch64 (A64) Structured Decoder & Formatter
 
-Freestanding, pure Kyogre x86-64 assembly library implementing a structured AArch64 (A64) decoder (`a64_decode`) and `llvm-objdump` / Kyogre-compatible formatter (`a64_format`).
+Freestanding, pure Sapphire x86-64 assembly library implementing a structured AArch64 (A64) decoder (`a64_decode`) and `llvm-objdump` / Sapphire-compatible formatter (`a64_format`).
 
 - **Zero OS calls, zero libc, zero heap allocation** — caller supplies all buffers (`A64DecodeCtx`, `A64Insn`, format output buffer).
 - **Zero-byte import guarantee** — importing any module advances `$` by 0 bytes; code and tables are emitted only via explicit `emit`.
-- **100% contract-verified** — all 50 exported and internal routines carry `contract` blocks proven by `kyogre advise --arch x86 --abi sysv_x64 --contracts` with zero findings.
+- **100% contract-verified** — all 50 exported and internal routines carry `contract` blocks proven by `sapphire advise --arch x86 --abi sysv_x64 --contracts` with zero findings.
 - **Unknown stays unknown** — unallocated, reserved, truncated, and bad-context inputs return distinct status codes (`A64_ERR_TRUNCATED`, `A64_ERR_UNKNOWN`, `A64_ERR_RESERVED`, `A64_ERR_BAD_CTX`) and never guess.
 
 ## Files
@@ -14,7 +14,7 @@ Freestanding, pure Kyogre x86-64 assembly library implementing a structured AArc
 | `types.asm` | Layer 0 | *(none)* | Structs (`A64DecodeCtx`, `A64Operand`, `A64Insn`), status/CF/operand/reg/arr/shift/mem/feature constants |
 | `tables.asm` | Layer 0/1 | `rodata` | 1,672 mnemonic IDs & string pool, 1,621 sorted architectural sysregs, 320 sorted SYS aliases, 128 hints, cond/shift/arr/barrier/prfop/PSTATE/AdvSIMD/SVE/SVE2/SME2 lookup tables |
 | `decode.asm` | Layer 1 | `text` | Native x86-64 `a64_decode` engine (full ARMv8.0–v9.6, LSE/LSE128, RCPC1-3, MTE, PAuth/PAuth_LR, BTI, GCS, FP/FP16/BF16/FP8/FAMINMAX, Crypto, AdvSIMD, SVE/SVE2/2.1/2.2, SME/SME2/2.1/TMOP/MOP4) |
-| `format.asm` | Layer 1 | `text`, `rodata` | Native x86-64 `a64_format` formatter matching `llvm-objdump` / Kyogre conventions |
+| `format.asm` | Layer 1 | `text`, `rodata` | Native x86-64 `a64_format` formatter matching `llvm-objdump` / Sapphire conventions |
 
 ## Public API & Contracts (SysV AMD64 ABI)
 
@@ -67,13 +67,13 @@ end
 
 | Corpus | Words | Both Valid | False Pos | False Neg | Mnemonic Match | Exact Text Match |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `./kyogre` AArch64 ELF (~312 KB) | 80,072 | 72,898 | 0 (0.0000%) | 0 | 72,898 / 72,898 (100.0000%) | 72,898 / 72,898 (100.0000%) |
+| `./sapphire` AArch64 ELF (~312 KB) | 80,072 | 72,898 | 0 (0.0000%) | 0 | 72,898 / 72,898 (100.0000%) | 72,898 / 72,898 (100.0000%) |
 | `std/` AArch64 (`mem`, `str`, `math`, `fmt`, `simd/f32`) | 734 | 734 | 0 (0.0000%) | 0 | 734 / 734 (100.0000%) | 734 / 734 (100.0000%) |
 | `llvm-mc` all ISA classes (incl. v9.4-9.6, SVE/SVE2, SME/SME2, FP8) | 625 | 625 | 0 (0.0000%) | 0 | 625 / 625 (100.0000%) | 625 / 625 (100.0000%) |
 | 1,000,000 random 32-bit words | 1,000,000 | 404,905 | 0 (0.0000%) | 0 | 404,905 / 404,905 (100.0000%) | 404,905 / 404,905 (100.0000%) |
 | 10,000,000 random 32-bit words (`A64DEC_SWEEP_10M=1`) | 10,000,000 | 4,047,586 | 0 (0.0000%) | 0 | 4,047,586 / 4,047,586 (100.0000%) | 4,047,586 / 4,047,586 (100.0000%) |
 
-- **Throughput**: ~59.6 M insns/sec (~227 MB/s) native x86-64 decoding over `./kyogre` (16.0M insns in 269 ms).
+- **Throughput**: ~59.6 M insns/sec (~227 MB/s) native x86-64 decoding over `./sapphire` (16.0M insns in 269 ms).
 - **Opt-in 10M sweep**: run `A64DEC_SWEEP_10M=1 bash tests/defogger/test_a64dec.sh`.
 
 ## ISA Coverage

@@ -1,5 +1,5 @@
-// examples/gpu/m4_run.c — Minimal macOS ARM64 host loader for Kyogre darwin_a64 Metal payloads
-// Populates MetalProcs (matching std/gpu/apple/metal_rt.asm), loads a Kyogre-assembled
+// examples/gpu/m4_run.c — Minimal macOS ARM64 host loader for Sapphire darwin_a64 Metal payloads
+// Populates MetalProcs (matching std/gpu/apple/metal_rt.asm), loads a Sapphire-assembled
 // flat PIC payload into MAP_JIT memory, and invokes it natively on Apple Silicon GPU.
 
 #include <stdint.h>
@@ -29,7 +29,7 @@ typedef int64_t (*m4_entry_fn)(const MetalProcs *procs, uint64_t *out_results);
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: %s <kyogre_m4_payload.bin>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <sapphire_m4_payload.bin>\n", argv[0]);
         return 2;
     }
 
@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
     m4_entry_fn entry = (m4_entry_fn)code;
     int64_t rc = entry(&procs, results);
 
-    printf("Kyogre M4 GPU payload returned: %lld\n", (long long)rc);
+    printf("Sapphire M4 GPU payload returned: %lld\n", (long long)rc);
     printf("  xor_rgba  fb[0]           = 0x%08llx (expected 0xff000000)\n", (unsigned long long)results[0]);
     printf("  xor_rgba  fb[13*256 + 42] = 0x%08llx (expected 0xff270d2a)\n", (unsigned long long)results[1]);
     printf("  xor_rgba  fb[65535]       = 0x%08llx (expected 0xff00ffff)\n", (unsigned long long)results[2]);

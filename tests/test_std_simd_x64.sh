@@ -210,7 +210,7 @@ emit sf64.text_avx2_fma
 end
 EOF
 
-./kyogre build --target x86 --emit obj "$TMP/x64_lib.asm" -o "$TMP/x64_lib.o"
+./sapphire build --target x86 --emit obj "$TMP/x64_lib.asm" -o "$TMP/x64_lib.o"
 ld.lld -shared "$TMP/x64_lib.o" -o "$TMP/libstdsimd_x64.so"
 echo "PASS: x86-64 ELF64 .o (SSE2 + AVX2 + AVX2/FMA3 + ABI trampoline) assembled & linked via ld.lld!"
 
@@ -224,7 +224,7 @@ cat > "$TMP/test_x64.c" <<'EOF'
 #include <sys/mman.h>
 #include <unistd.h>
 
-typedef struct { uint64_t index; uint64_t ok; } KyogreFindResult;
+typedef struct { uint64_t index; uint64_t ok; } SapphireFindResult;
 
 extern uint64_t k_cpu_features(void);
 extern uint64_t k_cpu_has_avx2(void);
@@ -235,14 +235,14 @@ extern void *k_mem_copy(void *dst, const void *src, size_t n);
 extern void *k_mem_set(void *dst, int byte_val, size_t n);
 extern void *k_mem_zero(void *dst, size_t n);
 extern uint64_t k_mem_eq(const void *a, const void *b, size_t n);
-extern KyogreFindResult k_mem_find_byte(const void *ptr, size_t n, int byte_val);
+extern SapphireFindResult k_mem_find_byte(const void *ptr, size_t n, int byte_val);
 extern uint64_t k_mem_count_byte(const void *ptr, size_t n, int byte_val);
 extern void *k_mem_xor_buf(void *dst, const void *src, size_t n);
 extern void *k_mem_copy_avx2(void *dst, const void *src, size_t n);
 extern void *k_mem_set_avx2(void *dst, int byte_val, size_t n);
 extern void *k_mem_zero_avx2(void *dst, size_t n);
 extern uint64_t k_mem_eq_avx2(const void *a, const void *b, size_t n);
-extern KyogreFindResult k_mem_find_byte_avx2(const void *ptr, size_t n, int byte_val);
+extern SapphireFindResult k_mem_find_byte_avx2(const void *ptr, size_t n, int byte_val);
 extern uint64_t k_mem_count_byte_avx2(const void *ptr, size_t n, int byte_val);
 extern void *k_mem_xor_buf_avx2(void *dst, const void *src, size_t n);
 
@@ -319,7 +319,7 @@ int main(void) {
                 k_mem_copy_avx2(dst, src, len);
                 CHECK(memcmp(dst, src, len) == 0, "avx2 align31 copy off=%zu len=%zu", off, len);
                 CHECK(k_mem_eq_avx2(dst, src, len) == 1, "avx2 align31 eq");
-                KyogreFindResult fr = k_mem_find_byte_avx2(src, len, 0x2A);
+                SapphireFindResult fr = k_mem_find_byte_avx2(src, len, 0x2A);
                 const uint8_t *rf = memchr(src, 0x2A, len);
                 CHECK(fr.ok == (rf != NULL), "avx2 align31 find");
                 uint64_t rc = 0; for (size_t k = 0; k < len; k++) rc += (src[k] == 0x2A);
@@ -373,7 +373,7 @@ elif command -v qemu-x86_64 >/dev/null 2>&1; then
     if [ "$sym_cnt" -lt 50 ]; then
         echo "FAIL: expected >= 50 exported x86-64 std/simd symbols (got $sym_cnt)"; exit 1
     fi
-    # Execute a freestanding pure-Kyogre x86-64 ELF64 binary under qemu-x86_64 -cpu max (no x86-64 C sysroot needed!)
+    # Execute a freestanding pure-Sapphire x86-64 ELF64 binary under qemu-x86_64 -cpu max (no x86-64 C sysroot needed!)
     cat > "$TMP/x64_qemu_rt.asm" <<'ASM_EOF'
 bits 64
 org 0x400000
@@ -510,7 +510,7 @@ buf_a:      fill 128, 0
 buf_b:      fill 128, 0
 file_end:
 ASM_EOF
-    ./kyogre build --target x86 "$TMP/x64_qemu_rt.asm" -o "$TMP/x64_qemu_rt"
+    ./sapphire build --target x86 "$TMP/x64_qemu_rt.asm" -o "$TMP/x64_qemu_rt"
     chmod +x "$TMP/x64_qemu_rt"
     out=$(qemu-x86_64 -cpu max "$TMP/x64_qemu_rt")
     echo "PASS: x86-64 shared library exports $sym_cnt symbols & qemu-x86_64 freestanding runtime succeeded: $out"

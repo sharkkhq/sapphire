@@ -1,4 +1,4 @@
-// Kyogre Advisor — Idiomatic Style & Linter Engine (Phase 3 / Milestone B)
+// Sapphire Advisor — Idiomatic Style & Linter Engine (Phase 3 / Milestone B)
 // Portable dual-arch (`sysv_x64`, `aapcs64`, `darwin_a64`), single-tab indented.
 //
 // Tier-1 auto-fixable rules (`--fix`):
@@ -846,21 +846,21 @@ emit_finding:
 		let ctx @ abi.s0
 		frame save abi.lr, abi.s0, locals(fd: u8[64]), align 16
 			ctx = a0
-			t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 			t1 = t0
-			t1 &= kyogre.ADVF_DIFF
+			t1 &= sapphire.ADVF_DIFF
 			if t1 ~= 0 then
 				goto .ef_ret
 			end
 			t1 = t0
-			t1 &= kyogre.ADVF_FIX
+			t1 &= sapphire.ADVF_FIX
 			if t1 ~= 0 then
 				if a5 == 1 then
 					goto .ef_ret
 				end
 				if a5 == 2 then
 					t1 = t0
-					t1 &= kyogre.ADVF_UNSAFE
+					t1 &= sapphire.ADVF_UNSAFE
 					if t1 ~= 0 then
 						goto .ef_ret
 					end
@@ -923,8 +923,8 @@ is_exported_sym:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			midx = a0
 			name = a1
-			arr = mem64[state + kyogre.ST_EXPORTS]
-			lim = mem64[state + kyogre.ST_EXPORT_LEN]
+			arr = mem64[state + sapphire.ST_EXPORTS]
+			lim = mem64[state + sapphire.ST_EXPORT_LEN]
 			if arr == 0 then
 				r0 = 0
 				goto .ies_ret
@@ -932,12 +932,12 @@ is_exported_sym:
 			idx = 0
 			while idx <s lim do
 				t0 = idx
-				t1 = kyogre.ED_SIZE
+				t1 = sapphire.ED_SIZE
 				t0 *= t1
 				t0 += arr
-				t1 = mem64[t0 + kyogre.ED_MOD]
+				t1 = mem64[t0 + sapphire.ED_MOD]
 				if t1 == midx then
-					a0 = mem64[t0 + kyogre.ED_NAME]
+					a0 = mem64[t0 + sapphire.ED_NAME]
 					a1 = name
 					if a0 ~= 0 then
 						invoke sys.streq
@@ -2046,7 +2046,7 @@ check_relative_pkg_import:
 			lines = a4
 			nlines = a5
 
-			t0 = mem64[state + kyogre.ST_PKG_LEN]
+			t0 = mem64[state + sapphire.ST_PKG_LEN]
 			if t0 <=s 0 then
 				goto .crpi_ret
 			end
@@ -2054,8 +2054,8 @@ check_relative_pkg_import:
 
 			a0 = a1
 			invoke core.mod_ptr
-			file = mem64[r0 + kyogre.MOD_PATH]
-			t0 = mem64[r0 + kyogre.MOD_NORM]
+			file = mem64[r0 + sapphire.MOD_PATH]
+			t0 = mem64[r0 + sapphire.MOD_NORM]
 			if t0 == 0 then
 				t0 = file
 			end
@@ -2148,13 +2148,13 @@ check_relative_pkg_import:
 				mem64[stack + frame.k] = t0
 				a2 = mem64[stack + frame.pkg_cnt]
 				while t0 <s a2 do
-					t1 = mem64[state + kyogre.ST_PKG_PATHS]
+					t1 = mem64[state + sapphire.ST_PKG_PATHS]
 					a1 = mem64[t1 + t0 * 8]
 					a0 = mem64[stack + frame.res_path]
 					invoke advise.str_has_prefix
 					if r0 ~= 0 then
 						t0 = mem64[stack + frame.k]
-						t1 = mem64[state + kyogre.ST_PKG_PATHS]
+						t1 = mem64[state + sapphire.ST_PKG_PATHS]
 						a0 = mem64[t1 + t0 * 8]
 						invoke sys.strlen
 						t1 = mem64[stack + frame.res_path]
@@ -2164,7 +2164,7 @@ check_relative_pkg_import:
 							t1 += 1
 							mem64[stack + frame.sub_p] = t1
 							t0 = mem64[stack + frame.k]
-							a2 = mem64[state + kyogre.ST_PKG_NAMES]
+							a2 = mem64[state + sapphire.ST_PKG_NAMES]
 							a2 = mem64[a2 + t0 * 8]
 							mem64[stack + frame.pkg_n] = a2
 
@@ -2471,7 +2471,7 @@ check_tail_jump_alias:
 
 			a0 = a1
 			invoke core.mod_ptr
-			file = mem64[r0 + kyogre.MOD_PATH]
+			file = mem64[r0 + sapphire.MOD_PATH]
 
 			t0 = 0
 			mem64[stack + frame.in_reg] = t0
@@ -2958,8 +2958,8 @@ check_symbol_rules:
 
 			a0 = midx
 			invoke core.mod_ptr
-			file = mem64[r0 + kyogre.MOD_PATH]
-			mod_name = mem64[r0 + kyogre.MOD_NAME]
+			file = mem64[r0 + sapphire.MOD_PATH]
+			mod_name = mem64[r0 + sapphire.MOD_NAME]
 			if file == 0 then
 				goto .csr_ret
 			end
@@ -3157,7 +3157,7 @@ check_symbol_rules:
 			end
 
 			// Iterate all symbols in this module
-			t0 = mem64[state + kyogre.ST_SYM_LEN]
+			t0 = mem64[state + sapphire.ST_SYM_LEN]
 			mem64[stack + frame.sym_len] = t0
 			idx = 0
 			.csr_loop:
@@ -3168,25 +3168,25 @@ check_symbol_rules:
 			a0 = idx
 			invoke core.sym_ptr
 			mem64[stack + frame.sym_p] = r0
-			t0 = mem64[r0 + kyogre.SM_MOD]
+			t0 = mem64[r0 + sapphire.SM_MOD]
 			if t0 ~= midx then
 				goto .csr_next
 			end
 			// Only ordinary labels (0), constants (SYM_CONST), aliases (SYM_ALIAS)
-			t0 = mem64[r0 + kyogre.SM_KIND]
+			t0 = mem64[r0 + sapphire.SM_KIND]
 			t1 = 0
-			if t0 == kyogre.SYM_LABEL then
+			if t0 == sapphire.SYM_LABEL then
 				t1 = 1
-			elseif t0 == kyogre.SYM_CONST then
+			elseif t0 == sapphire.SYM_CONST then
 				t1 = 1
-			elseif t0 == kyogre.SYM_ALIAS then
+			elseif t0 == sapphire.SYM_ALIAS then
 				t1 = 1
 			end
 			if t1 == 0 then
 				goto .csr_next
 			end
 			// Must belong to this module's file
-			a0 = mem64[r0 + kyogre.SM_FILE]
+			a0 = mem64[r0 + sapphire.SM_FILE]
 			if a0 == 0 then
 				goto .csr_next
 			end
@@ -3197,8 +3197,8 @@ check_symbol_rules:
 			end
 
 			t0 = mem64[stack + frame.sym_p]
-			a0 = mem64[t0 + kyogre.SM_NAME]
-			t1 = mem64[t0 + kyogre.SM_LINE]
+			a0 = mem64[t0 + sapphire.SM_NAME]
+			t1 = mem64[t0 + sapphire.SM_LINE]
 			if a0 == 0 then
 				goto .csr_next
 			end
@@ -3302,8 +3302,8 @@ check_symbol_rules:
 									invoke rule_active
 									if r0 ~= 0 then
 										// Under --unsafe, push tier=2 rename FixEdits across file
-										t1 = mem64[state + kyogre.ST_ADV_FLAGS]
-										t1 &= kyogre.ADVF_UNSAFE
+										t1 = mem64[state + sapphire.ST_ADV_FLAGS]
+										t1 &= sapphire.ADVF_UNSAFE
 										if t1 ~= 0 then
 											a0 = ctx
 											a1 = file
@@ -4436,9 +4436,9 @@ run_lint:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pin_only: u64, src: u64, slen: u64, lines: u64, nlines: u64, do_pin: u64, modp: u64), align 16
 			ctx = a0
 			mem64[stack + frame.pin_only] = a1
-			flg = mem64[state + kyogre.ST_ADV_FLAGS]
+			flg = mem64[state + sapphire.ST_ADV_FLAGS]
 
-			mlen = mem64[state + kyogre.ST_MOD_LEN]
+			mlen = mem64[state + sapphire.ST_MOD_LEN]
 			midx = 0
 			while midx <s mlen do
 				a0 = midx
@@ -4448,8 +4448,8 @@ run_lint:
 					a0 = midx
 					invoke core.mod_ptr
 					mem64[stack + frame.modp] = r0
-					file = mem64[r0 + kyogre.MOD_PATH]
-					t0 = mem64[r0 + kyogre.MOD_SRC]
+					file = mem64[r0 + sapphire.MOD_PATH]
+					t0 = mem64[r0 + sapphire.MOD_SRC]
 					mem64[stack + frame.src] = t0
 					if file ~= 0 then
 						if t0 ~= 0 then
@@ -4465,7 +4465,7 @@ run_lint:
 
 							// Check if std-pin-safety applies to this module
 							t0 = flg
-							t0 &= kyogre.ADVF_PIN_SAFE
+							t0 &= sapphire.ADVF_PIN_SAFE
 							if t0 ~= 0 then
 								t0 = 1
 							else
@@ -4474,7 +4474,7 @@ run_lint:
 								t0 = r0
 								if t0 == 0 then
 									a0 = mem64[stack + frame.modp]
-									a0 = mem64[a0 + kyogre.MOD_NORM]
+									a0 = mem64[a0 + sapphire.MOD_NORM]
 									if a0 ~= 0 then
 										invoke advise_fix.path_is_std
 										t0 = r0

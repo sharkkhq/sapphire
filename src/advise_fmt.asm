@@ -1,4 +1,4 @@
-// Kyogre Advisor — Canonical Single-Tab Formatter (`--fmt`, `--fmt --diff`, `--fmt --fix`)
+// Sapphire Advisor — Canonical Single-Tab Formatter (`--fmt`, `--fmt --diff`, `--fmt --fix`)
 // Portable dual-arch (`sysv_x64`, `aapcs64`, `darwin_a64`), single-tab indented.
 
 BLK_GENERIC   = 1
@@ -1412,10 +1412,10 @@ check_and_format:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(run_fmt: u64, do_act: u64, src: u64, slen: u64, cur_buf: u64, cur_len: u64, sbp: u64, fres: u8[48], fd: u8[64]), align 16
 			ctx = a0
 			mem64[stack + frame.run_fmt] = a1
-			flg = mem64[state + kyogre.ST_ADV_FLAGS]
+			flg = mem64[state + sapphire.ST_ADV_FLAGS]
 
 			// Determine if we are actuating (--fix or --diff)
-			movi @t1, kyogre.ADVF_FIX | kyogre.ADVF_DIFF
+			movi @t1, sapphire.ADVF_FIX | sapphire.ADVF_DIFF
 			t0 = flg
 			t0 &= t1
 			mem64[stack + frame.do_act] = t0
@@ -1428,7 +1428,7 @@ check_and_format:
 				end
 			end
 
-			mlen = mem64[state + kyogre.ST_MOD_LEN]
+			mlen = mem64[state + sapphire.ST_MOD_LEN]
 			midx = 0
 			while midx <s mlen do
 				a0 = midx
@@ -1437,8 +1437,8 @@ check_and_format:
 				if r0 ~= 0 then
 					a0 = midx
 					invoke core.mod_ptr
-					file = mem64[r0 + kyogre.MOD_PATH]
-					t0 = mem64[r0 + kyogre.MOD_SRC]
+					file = mem64[r0 + sapphire.MOD_PATH]
+					t0 = mem64[r0 + sapphire.MOD_SRC]
 					mem64[stack + frame.src] = t0
 					if file ~= 0 then
 						if t0 ~= 0 then
@@ -1458,7 +1458,7 @@ check_and_format:
 								a3 = mem64[ctx + advise.AC_EDIT_LEN]
 								if a3 >s 0 then
 									t0 = flg
-									t0 &= kyogre.ADVF_UNSAFE
+									t0 &= sapphire.ADVF_UNSAFE
 									if t0 ~= 0 then
 										a5 = 2
 									else
@@ -1658,11 +1658,11 @@ r_indent_style: byte "indent-style", 0
 r_trailing_ws:  byte "trailing-whitespace", 0
 
 msg_ind_pre: byte "Use single-tab indentation (", 0
-msg_ind_mid: byte " lines need formatting; run `kyogre advise --fmt --fix ", 0
+msg_ind_mid: byte " lines need formatting; run `sapphire advise --fmt --fix ", 0
 msg_ind_suf: byte "` to format).", 0
 
 msg_ws_pre:  byte "Remove trailing whitespace or CRLF line endings (", 0
-msg_ws_mid:  byte " lines; run `kyogre advise --fmt --fix ", 0
+msg_ws_mid:  byte " lines; run `sapphire advise --fmt --fix ", 0
 msg_ws_suf:  byte "` to clean).", 0
 
 ex_ind_act:  byte "spaces or misaligned indentation", 0

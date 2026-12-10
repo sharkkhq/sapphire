@@ -26,7 +26,7 @@ shader struct then true when while
 
 // Raw payload block
 [=[
-    // raw kyogre asm payload with /* block */ and end
+    // raw sapphire asm payload with /* block */ and end
     mov x0, 42
 ]=]
 

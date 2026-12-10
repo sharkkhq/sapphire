@@ -2,7 +2,7 @@
 // Dependencies: Layer 0 (std/gpu/amd/pm4_regs.asm, std/gpu/amd/gfx10_regs.asm).
 // Zero OS/kernel dependencies, zero hidden allocations, 0 bytes emitted on import.
 // All emitters validate capacity atomically before writing (never emit partial packets).
-// All routines are contract-verified by kyogre advise --contracts.
+// All routines are contract-verified by sapphire advise --contracts.
 
 module_version 1, 0, 0
 

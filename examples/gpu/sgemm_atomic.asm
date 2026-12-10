@@ -3,9 +3,9 @@
 // unified `import "std/gpu/backend.asm" as gpu`, and `emit lds_barrier_atomic as gpu.target`!
 //
 // Compiles cleanly with 0 violated / 0 unproven / 0 findings across:
-//   ./kyogre build --target sysv_x64 --gpu amd_rdna2   examples/gpu/sgemm_atomic.asm -o /tmp/sgemm_atomic
-//   ./kyogre build --target sysv_x64 --gpu amd_rdna3   examples/gpu/sgemm_atomic.asm -o /tmp/sgemm_atomic_rdna3
-//   ./kyogre build --target aapcs64  --gpu adreno_a7xx examples/gpu/sgemm_atomic.asm -o /tmp/sgemm_atomic_adreno
+//   ./sapphire build --target sysv_x64 --gpu amd_rdna2   examples/gpu/sgemm_atomic.asm -o /tmp/sgemm_atomic
+//   ./sapphire build --target sysv_x64 --gpu amd_rdna3   examples/gpu/sgemm_atomic.asm -o /tmp/sgemm_atomic_rdna3
+//   ./sapphire build --target aapcs64  --gpu adreno_a7xx examples/gpu/sgemm_atomic.asm -o /tmp/sgemm_atomic_adreno
 //
 // Dispatches 16 workgroups x 64 threads (1,024 threads) using workgroup shared memory (256 B LDS),
 // a workgroup execution/memory barrier across Wave32/fiber boundaries, and global `atomic_add32`.

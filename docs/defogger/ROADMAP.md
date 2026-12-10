@@ -4,13 +4,13 @@
 **Invariant:** never cover anything up. Unknown, unobserved, inferred and measured data are separate and labeled. No silent mutation of the target. Investigate root causes fully, fix them cleanly, then keep improving.
 
 Design reference: [`architecture.md`](architecture.md). Evidence: [`research/`](research/)
-(`kyogre-internals.md`, `cpu-debug.md`, `gpu-hw-tracing.md`).
+(`sapphire-internals.md`, `cpu-debug.md`, `gpu-hw-tracing.md`).
 
 ## Measured host facts that drive the plan
 
 | Fact | Source | Consequence |
 |---|---|---|
-| Kyogre emits native x86-64 ELF executables (`std/abi/elf64.asm` W^X header) and builds natively for the host (`HOST_ABI=sysv_x64` on x86-64, `aapcs64` on AArch64) | internals §4.1 | Defogger is a native x86-64 freestanding binary, built directly by the native self-hosted `./kyogre` assembler |
+| Sapphire emits native x86-64 ELF executables (`std/abi/elf64.asm` W^X header) and builds natively for the host (`HOST_ABI=sysv_x64` on x86-64, `aapcs64` on AArch64) | internals §4.1 | Defogger is a native x86-64 freestanding binary, built directly by the native self-hosted `./sapphire` assembler |
 | The assembler's x86/A64 disassemblers are coupled to assembler state | internals §3.1 | Standalone native structured decoders live in `tools/defogger/arch/{x86,a64,gpu}/` |
 | ptrace, single-step and AVX-512 xstate work as an unprivileged user | cpu §1.3 | M0 is feasible without root |
 | The retired-conditional-branch counter is exact. SpecLockMap probes returned 0 | cpu §8.3 | rr-style native replay is feasible on this Zen 4 |
@@ -22,7 +22,7 @@ Design reference: [`architecture.md`](architecture.md). Evidence: [`research/`](
 
 - Code: `tools/defogger/` (see `tools/defogger/README.md` for module layout). Tests: `tests/defogger/`. Docs: `docs/defogger/`.
 - Build file: `tools/defogger/build.mk` is included by the root `Makefile`. Run `make defogger`, `make advise-defogger`, `make test-defogger` (or `make -f tools/defogger/build.mk <target>`), and `make check-full`.
-- `KYOGRE ?= ./kyogre` selects the assembler binary (override when testing against a specific build).
+- `SAPPHIRE ?= ./sapphire` selects the assembler binary (override when testing against a specific build).
 - Default tests never touch `/dev/dri`, GPU debugfs or the display (live GPU tests are opt-in via `DEFOGGER_GPU_LIVE=1` with `flock` + fail-closed guards). QEMU tests run headless (`-display none -net none`, TCG, bounded timeouts).
 
 ## Milestones
@@ -41,7 +41,7 @@ Design reference: [`architecture.md`](architecture.md). Evidence: [`research/`](
 
 ## Wave 1 (complete, merged into historical `kdb` branch)
 
-All six lanes merged and verified: `make -f tools/defogger/build.mk test-defogger` (ptrace, KTR, KHD, provenance, x86dec), plus `tests/test_privisa.sh` and the self-host fixed point. Historical lane branch names used `kdb-<lane>` (git cannot create `kdb/<lane>` while a `kdb` branch exists). `test-defogger` requires an assembler with `--defogger` support (`make kyogre`).
+All six lanes merged and verified: `make -f tools/defogger/build.mk test-defogger` (ptrace, KTR, KHD, provenance, x86dec), plus `tests/test_privisa.sh` and the self-host fixed point. Historical lane branch names used `kdb-<lane>` (git cannot create `kdb/<lane>` while a `kdb` branch exists). `test-defogger` requires an assembler with `--defogger` support (`make sapphire`).
 
 ### Wave 1 lanes
 
@@ -74,7 +74,7 @@ All seven lanes merged. `test-defogger` runs 10 suites (ptrace, cli, ktr, khd, p
 
 ## Wave 3 (complete, merged into `kdb`)
 
-Wave 3 added two extra lanes: J moved import aliases to file scope, and K added the strict `check` gate. `test-defogger` starts with `tests/defogger/test_advise_gate.sh`: `kyogre check --contracts` over all 22 entry points, with no allowlist. Other results: exact instruction-level recording with reverse debugging; QEMU TCG plugin and icount record/replay; rr-style native replay at about 1.2× native; PMC/IBS/LBR source attribution; a TUI that navigates 1e8 events in under 54 µs; runtime contracts plus x86↔A64 and RDNA2↔RDNA3 differential debugging; SMP bare-metal stubs with full vector state; zero-residual A64 decoding; µs-level `last_write`/`find_next`.
+Wave 3 added two extra lanes: J moved import aliases to file scope, and K added the strict `check` gate. `test-defogger` starts with `tests/defogger/test_advise_gate.sh`: `sapphire check --contracts` over all 22 entry points, with no allowlist. Other results: exact instruction-level recording with reverse debugging; QEMU TCG plugin and icount record/replay; rr-style native replay at about 1.2× native; PMC/IBS/LBR source attribution; a TUI that navigates 1e8 events in under 54 µs; runtime contracts plus x86↔A64 and RDNA2↔RDNA3 differential debugging; SMP bare-metal stubs with full vector state; zero-residual A64 decoding; µs-level `last_write`/`find_next`.
 
 **Lesson:** lanes that pass in isolation can break each other at merge time (stack budgets, format changes). Every merge must run the full gated `test-defogger`, and widening a contract is never an acceptable fix.
 
@@ -151,7 +151,7 @@ One `defogger` binary (421 KiB) carries every command: record, reverse, rr, perf
 - **Verification gate:** **37** strict `advise` entry points (`tests/defogger/test_advise_gate.sh`) and **29** Defogger test suites (`tools/run_suites.py --tier defogger`).
 - **RGP `.rgp` export:** pure-assembly SQTT v1.6 `.rgp` exporter implemented in `tools/defogger/capture/gpuperf/rgp_writer.asm`.
 - **Performance & code quality:**
-  - Hash-indexed string interning (`str_intern_ht`, FNV-1a open-addressed table) in `src/debug_info.asm` (`write_defogger_file`), cutting `--defogger` assembly time on `src/kyogre.asm` by 4.2× with byte-identical output.
+  - Hash-indexed string interning (`str_intern_ht`, FNV-1a open-addressed table) in `src/debug_info.asm` (`write_defogger_file`), cutting `--defogger` assembly time on `src/sapphire.asm` by 4.2× with byte-identical output.
   - 8-byte LZ4 compression/decompression loops (`tools/defogger/trace/lz4.asm`) and deduplicated zero-stack `kidx_sift_down` (`tools/defogger/trace/index.asm`).
   - Cached SSE4.2 `crc32c_has_hw` detection in `crc.bss` (`tools/defogger/trace/crc.asm`) and 64 KiB buffered Perfetto/Chrome JSON export (`tools/defogger/capture/perf_driver.asm`).
   - Division-free 1× raster fast paths and linear `gpuimg` decode (`tools/defogger/ui/`), bulk `process_vm_writev` stack poison with fallback (`tools/defogger/contract/`), and monotonicity-guarded slice cursor / hoisted `gpu_buf_diff` (`tools/defogger/diff/`).

@@ -1,6 +1,6 @@
 // Shared WP11 reference AArch64 test harness (preserved pre-WP11 native AArch64 core.asm)
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "tests/difftest/fixtures/wp11_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp11_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/ieee.asm" as ieee
 include once "src/lexer.asm" as lexer
@@ -71,41 +71,41 @@ _wp11_init_tables:
     mov x8, 222
     svc 0
     mov x9, x0
-    str x9, [x28, kyogre.ST_ARENA_CUR]
+    str x9, [x28, sapphire.ST_ARENA_CUR]
     movi x10, 2097152 + 8 * core.SYM_HT_CAP
     add x9, x9, x10
-    str x9, [x28, kyogre.ST_ARENA_END]
-    movi x0, 32 * kyogre.MOD_SIZE
+    str x9, [x28, sapphire.ST_ARENA_END]
+    movi x0, 32 * sapphire.MOD_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_MODS]
-    movi x0, 256 * kyogre.SM_SIZE
+    str x0, [x28, sapphire.ST_MODS]
+    movi x0, 256 * sapphire.SM_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_SYMS]
-    movi x0, 256 * kyogre.SN_SIZE
+    str x0, [x28, sapphire.ST_SYMS]
+    movi x0, 256 * sapphire.SN_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_STMTS]
-    movi x0, 32 * kyogre.RG_SIZE
+    str x0, [x28, sapphire.ST_STMTS]
+    movi x0, 32 * sapphire.RG_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_REGIONS]
-    movi x0, 64 * kyogre.ED_SIZE
+    str x0, [x28, sapphire.ST_REGIONS]
+    movi x0, 64 * sapphire.ED_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_EXPORTS]
+    str x0, [x28, sapphire.ST_EXPORTS]
     movi x0, 65536
     bl sys.alloc
-    str x0, [x28, kyogre.ST_TMP_BUF]
+    str x0, [x28, sapphire.ST_TMP_BUF]
     movi x0, core.SYM_HT_CAP * 4
     bl sys.alloc
-    str x0, [x28, kyogre.ST_SYM_HT]
+    str x0, [x28, sapphire.ST_SYM_HT]
     movi x0, core.SYM_HT_CAP * 4
     bl sys.alloc
-    str x0, [x28, kyogre.ST_LOC_HT]
+    str x0, [x28, sapphire.ST_LOC_HT]
     mov x9, -1
-    str x9, [x28, kyogre.ST_ACT_REG]
-    str x9, [x28, kyogre.ST_EVAL_REGION]
-    str x9, [x28, kyogre.ST_EMIT_REG]
-    str x9, [x28, kyogre.ST_CUR_SCOPE]
-    str x9, [x28, kyogre.ST_EV_RSYM]
-    str x9, [x28, kyogre.ST_EV_RREG]
+    str x9, [x28, sapphire.ST_ACT_REG]
+    str x9, [x28, sapphire.ST_EVAL_REGION]
+    str x9, [x28, sapphire.ST_EMIT_REG]
+    str x9, [x28, sapphire.ST_CUR_SCOPE]
+    str x9, [x28, sapphire.ST_EV_RSYM]
+    str x9, [x28, sapphire.ST_EV_RREG]
     ldp x29, x30, [sp], 16
     ret
 
@@ -235,24 +235,24 @@ w_parse_data_src:
 .wpds_flt:
     bl core.parse_float_data_stmt
 .wpds_done:
-    ldr x9, [x28, kyogre.ST_STMT_LEN]
+    ldr x9, [x28, sapphire.ST_STMT_LEN]
     str x9, [x22, 0]
-    ldr x10, [x28, kyogre.ST_ERR_COUNT]
+    ldr x10, [x28, sapphire.ST_ERR_COUNT]
     str x10, [x22, 8]
     cmp x9, 0
     b.le .wpds_z
     mov x0, 0
     bl core.stmt_ptr
-    ldr x10, [x0, kyogre.SN_ARG1]
+    ldr x10, [x0, sapphire.SN_ARG1]
     str x10, [x22, 16]
-    ldr x10, [x0, kyogre.SN_ARG3]
+    ldr x10, [x0, sapphire.SN_ARG3]
     str x10, [x22, 24]
     b .wpds_ret
 .wpds_z:
     str xzr, [x22, 16]
     str xzr, [x22, 24]
 .wpds_ret:
-    ldr x0, [x28, kyogre.ST_STMT_LEN]
+    ldr x0, [x28, sapphire.ST_STMT_LEN]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 64
@@ -269,15 +269,15 @@ w_parse_tokens_src:
     mov x22, x3
     bl _wp11_init_tables
     mov x9, 1
-    str x9, [x28, kyogre.ST_MOD_LEN]
+    str x9, [x28, sapphire.ST_MOD_LEN]
     mov x0, 0
     bl core.mod_ptr
     adr x9, _wp11_fname
-    str x9, [x0, kyogre.MOD_PATH]
-    str x9, [x0, kyogre.MOD_NORM]
-    str x9, [x0, kyogre.MOD_NAME]
-    mov x9, kyogre.MODF_UNIT
-    str x9, [x0, kyogre.MOD_FLAGS]
+    str x9, [x0, sapphire.MOD_PATH]
+    str x9, [x0, sapphire.MOD_NORM]
+    str x9, [x0, sapphire.MOD_NAME]
+    mov x9, sapphire.MODF_UNIT
+    str x9, [x0, sapphire.MOD_FLAGS]
     mov x0, x19
     bl sys.strlen
     mov x2, x0
@@ -291,15 +291,15 @@ w_parse_tokens_src:
     mov x4, x20
     mov x5, x21
     bl core.parse_file_tokens
-    ldr x9, [x28, kyogre.ST_STMT_LEN]
+    ldr x9, [x28, sapphire.ST_STMT_LEN]
     str x9, [x22, 0]
-    ldr x9, [x28, kyogre.ST_SYM_LEN]
+    ldr x9, [x28, sapphire.ST_SYM_LEN]
     str x9, [x22, 8]
-    ldr x9, [x28, kyogre.ST_ERR_COUNT]
+    ldr x9, [x28, sapphire.ST_ERR_COUNT]
     str x9, [x22, 16]
-    ldr x9, [x28, kyogre.ST_ORG]
+    ldr x9, [x28, sapphire.ST_ORG]
     str x9, [x22, 24]
-    ldr x0, [x28, kyogre.ST_ERR_COUNT]
+    ldr x0, [x28, sapphire.ST_ERR_COUNT]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 48
@@ -319,11 +319,11 @@ w_parse_include:
     mov x4, 1
     bl core.parse_include
     str x0, [x20, 0]
-    ldr x9, [x28, kyogre.ST_MOD_LEN]
+    ldr x9, [x28, sapphire.ST_MOD_LEN]
     str x9, [x20, 8]
-    ldr x9, [x28, kyogre.ST_STMT_LEN]
+    ldr x9, [x28, sapphire.ST_STMT_LEN]
     str x9, [x20, 16]
-    ldr x9, [x28, kyogre.ST_SYM_LEN]
+    ldr x9, [x28, sapphire.ST_SYM_LEN]
     str x9, [x20, 24]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 32
@@ -351,11 +351,11 @@ w_parse_include_ex:
     mov x7, x22
     bl core.parse_include_ex
     str x0, [x23, 0]
-    ldr x9, [x28, kyogre.ST_MOD_LEN]
+    ldr x9, [x28, sapphire.ST_MOD_LEN]
     str x9, [x23, 8]
-    ldr x9, [x28, kyogre.ST_STMT_LEN]
+    ldr x9, [x28, sapphire.ST_STMT_LEN]
     str x9, [x23, 16]
-    ldr x9, [x28, kyogre.ST_SYM_LEN]
+    ldr x9, [x28, sapphire.ST_SYM_LEN]
     str x9, [x23, 24]
     ldr x23, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -373,10 +373,10 @@ _wp11_alloc_hts:
     mov x5, 0
     mov x8, 222
     svc 0
-    str x0, [x28, kyogre.ST_SYM_HT]
+    str x0, [x28, sapphire.ST_SYM_HT]
     movi x9, 4 * core.SYM_HT_CAP
     add x0, x0, x9
-    str x0, [x28, kyogre.ST_LOC_HT]
+    str x0, [x28, sapphire.ST_LOC_HT]
     ret
 
 align 4
@@ -428,7 +428,7 @@ w_find_ordinary_sym:
     mov x22, x3
     bl _wp11_alloc_hts
     cbz x22, .wfos_go
-    ldr x9, [x28, kyogre.ST_SYM_HT]
+    ldr x9, [x28, sapphire.ST_SYM_HT]
     str w22, [x9, x21, lsl 2]
 .wfos_go:
     mov x0, x19
@@ -450,7 +450,7 @@ w_find_local_sym:
     mov x22, x3
     bl _wp11_alloc_hts
     cbz x22, .wfls_go
-    ldr x9, [x28, kyogre.ST_LOC_HT]
+    ldr x9, [x28, sapphire.ST_LOC_HT]
     str w22, [x9, x21, lsl 2]
 .wfls_go:
     mov x0, x19
@@ -471,7 +471,7 @@ w_resolve_alias_sym:
     mov x21, x2
     bl _wp11_alloc_hts
     cbz x21, .wras_go
-    ldr x9, [x28, kyogre.ST_SYM_HT]
+    ldr x9, [x28, sapphire.ST_SYM_HT]
     str w21, [x9, x20, lsl 2]
 .wras_go:
     mov x0, x19

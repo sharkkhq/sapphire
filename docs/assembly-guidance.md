@@ -1,6 +1,6 @@
-# Kyogre Assembly Guidance System
+# Sapphire Assembly Guidance System
 
-The Kyogre toolchain separates **advisory review & opt-in autofix** (`kyogre advise`) from the **read-only verification gate** (`kyogre check`). Both read an assembly program, analyze raw x86-64 and AArch64 instructions, the scoped `do … end` extension, and portable `do … end` assembly, and write a report to standard output without creating an image. By default, `kyogre advise` is read-only and reports proven optimizations, idiomatic lint findings, and formatting issues together; passing `--diff` previews edits as a unified diff, and passing `--fix` applies safe edits in place. `kyogre check` is always read-only and never modifies source files.
+The Sapphire toolchain separates **advisory review & opt-in autofix** (`sapphire advise`) from the **read-only verification gate** (`sapphire check`). Both read an assembly program, analyze raw x86-64 and AArch64 instructions, the scoped `do … end` extension, and portable `do … end` assembly, and write a report to standard output without creating an image. By default, `sapphire advise` is read-only and reports proven optimizations, idiomatic lint findings, and formatting issues together; passing `--diff` previews edits as a unified diff, and passing `--fix` applies safe edits in place. `sapphire check` is always read-only and never modifies source files.
 
 ## What the author sees
 
@@ -13,21 +13,21 @@ One finding normally fits in two lines. The header gives the source location and
 
 | Command | Behavior |
 | --- | --- |
-| `kyogre advise FILE` | **Advisory review (default).** Runs proven optimization rules, idiomatic lint rules, and single-tab formatting checks together in read-only mode. Accepts `--target`, `--gpu`, `--std`, `-I`, `-D`, `--emit`, `--prune`/`--no-prune`. Exits `0` on valid assembly regardless of findings. |
-| `kyogre advise FILE --diff` | Preview all eligible autofixes and formatting edits as a unified diff on standard output without modifying files on disk. |
-| `kyogre advise FILE --fix` | Apply Tier-0 formatting and Tier-1 safe autofixes (both lint and proven rules) in place, composing all edits and formatting in a single atomic pass per file. Touches only the root file by default. |
-| `kyogre advise FILE --fix --unsafe` | Also apply Tier-2 API-affecting rewrites (such as renaming `prefix-stutter` symbols along with their contracts, `// hydro:` annotations, and local call sites). |
-| `kyogre advise FILE --all-files` | Extend `--diff` / `--fix` / `--fmt` to imported local project modules as well as the root file. Never modifies `std/` library files. |
-| `kyogre advise FILE --lint` / `--fmt` | Restrict `advise` to lint rules only (`--lint`), formatting only (`--fmt`), or both (`--lint --fmt`). |
-| `kyogre advise FILE --no-lint` / `--no-fmt` | Disable lint rules (`--no-lint`) or formatting checks (`--no-fmt`) while keeping the remaining checks active. |
-| `kyogre advise FILE --pin-safe` | Enable `std-pin-safety` checks (ensuring reusable libraries do not clobber `abi.s5` / `r15` / `x28`). |
-| `kyogre advise FILE --intent` | Also show narrowly defined questions about intent. A question points to an observable machine effect and states the choice that belongs to the author. |
-| `kyogre advise FILE --explain` | For each reported finding, show its source span, actual expansion, candidate or alternative intent, evidence, and cost scope. |
-| `kyogre advise FILE --hide RULE` | Hide that rule for this invocation. Repeat the option for additional rules. |
-| `kyogre advise FILE --contracts` | Print the contract verification table (`[PROVEN  ]`, `[VIOLATED]`, `[UNPROVEN]`) in advisory mode. |
-| `kyogre check FILE [--contracts] [--lint] [--fmt] [--pin-safe]` | **Strict read-only CI gate.** Always prints `# check summary: N proven, M violated, K unproven, F findings` and exits nonzero if any contract is `VIOLATED` or `UNPROVEN`, or if any finding is reported. Never modifies files. Lint, formatting, and pin-safety checks are opt-in via `--lint`, `--fmt`, and `--pin-safe`. |
+| `sapphire advise FILE` | **Advisory review (default).** Runs proven optimization rules, idiomatic lint rules, and single-tab formatting checks together in read-only mode. Accepts `--target`, `--gpu`, `--std`, `-I`, `-D`, `--emit`, `--prune`/`--no-prune`. Exits `0` on valid assembly regardless of findings. |
+| `sapphire advise FILE --diff` | Preview all eligible autofixes and formatting edits as a unified diff on standard output without modifying files on disk. |
+| `sapphire advise FILE --fix` | Apply Tier-0 formatting and Tier-1 safe autofixes (both lint and proven rules) in place, composing all edits and formatting in a single atomic pass per file. Touches only the root file by default. |
+| `sapphire advise FILE --fix --unsafe` | Also apply Tier-2 API-affecting rewrites (such as renaming `prefix-stutter` symbols along with their contracts, `// hydro:` annotations, and local call sites). |
+| `sapphire advise FILE --all-files` | Extend `--diff` / `--fix` / `--fmt` to imported local project modules as well as the root file. Never modifies `std/` library files. |
+| `sapphire advise FILE --lint` / `--fmt` | Restrict `advise` to lint rules only (`--lint`), formatting only (`--fmt`), or both (`--lint --fmt`). |
+| `sapphire advise FILE --no-lint` / `--no-fmt` | Disable lint rules (`--no-lint`) or formatting checks (`--no-fmt`) while keeping the remaining checks active. |
+| `sapphire advise FILE --pin-safe` | Enable `std-pin-safety` checks (ensuring reusable libraries do not clobber `abi.s5` / `r15` / `x28`). |
+| `sapphire advise FILE --intent` | Also show narrowly defined questions about intent. A question points to an observable machine effect and states the choice that belongs to the author. |
+| `sapphire advise FILE --explain` | For each reported finding, show its source span, actual expansion, candidate or alternative intent, evidence, and cost scope. |
+| `sapphire advise FILE --hide RULE` | Hide that rule for this invocation. Repeat the option for additional rules. |
+| `sapphire advise FILE --contracts` | Print the contract verification table (`[PROVEN  ]`, `[VIOLATED]`, `[UNPROVEN]`) in advisory mode. |
+| `sapphire check FILE [--contracts] [--lint] [--fmt] [--pin-safe]` | **Strict read-only CI gate.** Always prints `# check summary: N proven, M violated, K unproven, F findings` and exits nonzero if any contract is `VIOLATED` or `UNPROVEN`, or if any finding is reported. Never modifies files. Lint, formatting, and pin-safety checks are opt-in via `--lint`, `--fmt`, and `--pin-safe`. |
 
-Ordinary assembly (`kyogre build`) runs independently of guidance and verification. `kyogre advise` never modifies files unless `--fix` is explicitly given, and exits `0` on any valid assembly regardless of findings (with none, standard output is empty). `kyogre check` is the CI/build gate: it is strictly read-only, always emits `# check summary: N proven, M violated, K unproven, F findings`, and exits nonzero on any violation, unproven contract, or finding. Invalid assembly, an unreadable input, or failure of the requested analysis gets a separate diagnostic on standard error and a nonzero status. An opaque region in otherwise valid assembly is a normal coverage limit. The default `kyogre build` path does no guidance analysis.
+Ordinary assembly (`sapphire build`) runs independently of guidance and verification. `sapphire advise` never modifies files unless `--fix` is explicitly given, and exits `0` on any valid assembly regardless of findings (with none, standard output is empty). `sapphire check` is the CI/build gate: it is strictly read-only, always emits `# check summary: N proven, M violated, K unproven, F findings`, and exits nonzero on any violation, unproven contract, or finding. Invalid assembly, an unreadable input, or failure of the requested analysis gets a separate diagnostic on standard error and a nonzero status. An opaque region in otherwise valid assembly is a normal coverage limit. The default `sapphire build` path does no guidance analysis.
 
 For a deliberate spelling that recurs in review, a trailing `// advise:ignore RULE` on the reported statement hides that rule at that statement only. The base assembler treats it as an ordinary comment. The advisor reads the lexer’s comment spans, so quoted text and commented-out statements cannot create a suppression. Suppression changes reporting and autofix actuation for that rule at that line.
 
@@ -83,7 +83,7 @@ Unknown liveness can disqualify a proven opportunity. It does not turn the same 
 | `redundant-sys-trap-guard` | Tier 1 | Flags identical `sys_trap <expr>` arms wrapped in `if_arch x86 / elseif_arch aarch64`. | `--fix`: collapses to bare `sys_trap <expr>`. |
 | `contract-volatile-gp` | Tier 1 | Flags contracts manually listing all volatile GP registers instead of `abi.volatile_gp`. | `--fix`: collapses register list to `abi.volatile_gp` (preserving `flags` and extras). |
 | `dead-import` | Tier 1 | Flags `import ... as alias` declarations whose alias is never referenced in code (ignoring comments and strings). | `--fix`: removes the unused import line. |
-| `relative-package-import` | Tier 1 | Flags fragile `../` relative imports that resolve to a package in `kyogre.toml` `[packages]`. | `--fix`: rewrites to `"<pkg>/<path>"`. |
+| `relative-package-import` | Tier 1 | Flags fragile `../` relative imports that resolve to a package in `sapphire.toml` `[packages]`. | `--fix`: rewrites to `"<pkg>/<path>"`. |
 | `hydro-annotation-drift` | Tier 1 | Flags `// hydro: function <name>(...)` comments whose name drifts from the `contract` below. | `--fix`: syncs the `// hydro:` function name to match the contract. |
 | `tail-jump-alias` | Tier 1 | Flags non-exported 1-instruction `jmp`/`b` trampolines that can be zero-byte `alias` declarations. | `--fix`: replaces the trampoline with `alias name = target`. |
 | `prefix-stutter` | Tier 2 | Flags public symbols repeating their module filename prefix (e.g. `sha256_update` in `sha256.asm`), skipping private `_`-prefixed names, `export`s, `*_regs.asm`, and reserved-keyword collisions. | `--fix --unsafe`: renames the label, contract, `// hydro:` comment, and local references. |

@@ -4,7 +4,7 @@
 //   - In-stub KSP1 conditional breakpoint (loop RCX=1..10, condition RCX==7, 6 round-trips saved)
 //   - Interrupt-driven COM1 IRQ4 HALT break-in while guest spins with IF=1
 //
-// Build: kyogre build --target x86 tests/defogger/fixtures/bare/stubs/x64_w3_image.asm -o x64_w3.img --map x64_w3.map
+// Build: sapphire build --target x86 tests/defogger/fixtures/bare/stubs/x64_w3_image.asm -o x64_w3.img --map x64_w3.map
 
 org 0x7C00
 

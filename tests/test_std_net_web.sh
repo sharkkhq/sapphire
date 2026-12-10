@@ -14,7 +14,7 @@ import "std/net/ws.asm" as ws
 EOF
 
 for abi in aapcs64 sysv_x64; do
-    ./kyogre build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"
+    ./sapphire build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"
     sz=$(wc -c < "$TMP/imp_${abi}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $abi (expected 0)"
@@ -33,7 +33,7 @@ if grep -rnE '(^|[[:space:]])(svc|syscall|sys_trap)([[:space:]]|$)' std/net/url.
 fi
 echo "PASS: Import-only emits 0 bytes on both aapcs64 and sysv_x64, and all 4 modules are 100% Layer 1 freestanding."
 
-echo "=== 2. Dual-Arch Contract Verification (./kyogre check --target sysv_x64,aapcs64 --contracts) ==="
+echo "=== 2. Dual-Arch Contract Verification (./sapphire check --target sysv_x64,aapcs64 --contracts) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 import "std/net/url.asm" as url
 import "std/net/http.asm" as http
@@ -52,7 +52,7 @@ emit chunked.text
 emit ws.text
 EOF
 
-check_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
+check_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
 echo "$check_out"
 proven_x64=$(printf '%s\n' "$check_out" | awk '/^# target: sysv_x64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
 proven_a64=$(printf '%s\n' "$check_out" | awk '/^# target: aapcs64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
@@ -78,7 +78,7 @@ import "std/net/http.asm" as http
 org 0x400000
 emit http.text
 EOF
-pin_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_http_pin.asm")
+pin_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_http_pin.asm")
 if [ "$(printf '%s\n' "$pin_out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
     echo "$pin_out"
     echo "FAIL: std/net/http.asm failed pin-safety check under r15/x28"
@@ -175,8 +175,8 @@ s_chk_ovf:      byte "10000000000000000", 13, 10
 s_chk_ovf_len = 19
 assert $ - s_chk_ovf == s_chk_ovf_len
 
-s_chk_rt:       byte "KyogreWeb"
-s_chk_rt_len = 9
+s_chk_rt:       byte "SapphireWeb"
+s_chk_rt_len = 11
 assert $ - s_chk_rt == s_chk_rt_len
 
 s_ws_ckey:      byte "dGhlIHNhbXBsZSBub25jZQ=="
@@ -2140,7 +2140,7 @@ mem_end:
 EOF
 
 for abi in aapcs64 sysv_x64; do
-    ./kyogre build --target "$abi" "$TMP/runtime_test.asm" -o "$TMP/test_web_${abi}"
+    ./sapphire build --target "$abi" "$TMP/runtime_test.asm" -o "$TMP/test_web_${abi}"
     chmod +x "$TMP/test_web_${abi}"
 done
 

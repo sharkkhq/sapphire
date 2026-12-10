@@ -1,5 +1,5 @@
 // examples/net/khttp_server.asm — Zero-Dependency Strict W^X Epoll HTTP/1.1 + Crypto API Server
-// Pure self-hosted Kyogre x86-64 assembly composing:
+// Pure self-hosted Sapphire x86-64 assembly composing:
 //   std/os/linux.asm (epoll_create1/ctl/wait, clock_gettime, mmap)
 //   std/os/net_linux.asm + std/net/http.asm (HTTP/1.1 Keep-Alive)
 //   std/crypto/{sha256,blake2b,blake3,argon2}.asm (live cryptographic endpoints!)
@@ -10,7 +10,7 @@
 //
 // Endpoints:
 //   GET  /                    -> endpoint directory (JSON)
-//   GET  /health              -> {"status":"ok","server":"kyogre-http","wx":true}
+//   GET  /health              -> {"status":"ok","server":"sapphire-http","wx":true}
 //   GET  /metrics             -> {"requests":N,"bytes_in":B1,"bytes_out":B2,"uptime_ms":T}
 //   POST /hash                -> hashes request body with SHA-256, BLAKE2b-256 & BLAKE3-256
 //   POST /argon2              -> derives Argon2id (64 KiB, t=2, p=1) of request body
@@ -672,7 +672,7 @@ _start:
     jmp linux.exit
 
 hex_tbl:     byte "0123456789abcdef"
-s_banner:    byte "KYOGRE_HTTP_READY http://127.0.0.1:", 0
+s_banner:    byte "SAPPHIRE_HTTP_READY http://127.0.0.1:", 0
 s_nl:        byte 10, 0
 s_ct_json:   byte "application/json", 0
 s_p_root:    byte "/", 0
@@ -680,10 +680,10 @@ s_p_health:  byte "/health", 0
 s_p_metrics: byte "/metrics", 0
 s_p_hash:    byte "/hash", 0
 s_p_argon2:  byte "/argon2", 0
-s_a2_salt:   byte "kyogre-http-2026"
-s_j_root:    byte "{\"server\":\"kyogre-http\",\"endpoints\":[\"/health\",\"/metrics\",\"POST /hash\",\"POST /argon2\"]}"
+s_a2_salt:   byte "sapphire-http-2026"
+s_j_root:    byte "{\"server\":\"sapphire-http\",\"endpoints\":[\"/health\",\"/metrics\",\"POST /hash\",\"POST /argon2\"]}"
 s_j_root_end:
-s_j_health:  byte "{\"status\":\"ok\",\"server\":\"kyogre-http\",\"arch\":\"x86_64\",\"wx\":true}"
+s_j_health:  byte "{\"status\":\"ok\",\"server\":\"sapphire-http\",\"arch\":\"x86_64\",\"wx\":true}"
 s_j_health_end:
 s_j_404:     byte "{\"error\":\"not found\"}"
 s_j_404_end:

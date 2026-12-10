@@ -357,7 +357,7 @@ if_abi darwin_a64
 						blr x9 // advise:contract mtl.cb_mtl_0
 						str x0, [sp, frame.pool]
 
-						// sel_utf8 = stringWithUTF8String:, ns_fn = @"kyogre_main"
+						// sel_utf8 = stringWithUTF8String:, ns_fn = @"sapphire_main"
 						adr x0, _gs_sel_utf8
 						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
 						blr x9 // advise:contract mtl.cb_mtl_1
@@ -1095,7 +1095,7 @@ if_abi darwin_a64
 				_gs_sel_end_enc:   byte "endEncoding", 0
 				_gs_sel_commit:    byte "commit", 0
 				_gs_sel_wait:      byte "waitUntilCompleted", 0
-				_gs_fn_main:       byte "kyogre_main", 0
+				_gs_fn_main:       byte "sapphire_main", 0
 
 				end
 			end

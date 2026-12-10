@@ -842,7 +842,7 @@ MN_CMPNSXADD            = 1728
 MN_CMPPXADD             = 1729
 MN_CMPNPXADD            = 1730
 MN_CMPLXADD             = 1731
-MN_CMPGEXADD            = 1732
+MN___PROT_CMPEXEADD_U__            = 1732
 MN_CMPLEXADD            = 1733
 MN_CMPGXADD             = 1734
 MN_MONITORX             = 1735
@@ -3757,7 +3757,7 @@ region rodata
         byte "cmppxadd", 0
         byte "cmpnpxadd", 0
         byte "cmplxadd", 0
-        byte "cmpgexadd", 0
+        byte "__PROT_CMPEXEADD_L__", 0
         byte "cmplexadd", 0
         byte "cmpgxadd", 0
         byte "monitorx", 0

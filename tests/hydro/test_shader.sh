@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="./kyogre"
+KY="./sapphire"
 FIX="$SCRIPT_DIR/fixtures"
 HOST_ARCH="$(uname -m)"
 
@@ -83,7 +83,7 @@ else
     HYDRO_HOST="$HYDRO_X64"
 fi
 
-echo "=== 2. Verify Idiomatic Kyogre Shader Syntax in Emitted .asm ==="
+echo "=== 2. Verify Idiomatic Sapphire Shader Syntax in Emitted .asm ==="
 grep -q '^shader compute xor_rgba, local=(8, 8, 1)$' "$TMP/shader_a64.asm"
 grep -q '^shader compute vec_scale, local=(64, 1, 1), shared=256$' "$TMP/shader_a64.asm"
 grep -q 'emit xor_rgba as gpu.target' "$TMP/shader_a64.asm"
@@ -91,7 +91,7 @@ grep -q 'emit vec_scale as gpu.target' "$TMP/shader_a64.asm"
 grep -q 'end_shader' "$TMP/shader_a64.asm"
 echo "  PASS: idiomatic shader compute + emit ... as gpu.target present"
 
-echo "=== 3. Lower Emitted .asm Across ALL 4 GPU Backends via ./kyogre build ==="
+echo "=== 3. Lower Emitted .asm Across ALL 4 GPU Backends via ./sapphire build ==="
 cp "$TMP/shader_a64.asm" "$TMP/sh_mod.asm"
 
 # 3a. Adreno A7xx (ir3): verify sh_xor.SIZE > 0, multiple of 128, sh_fadd.SIZE > 0

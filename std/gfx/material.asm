@@ -1,6 +1,6 @@
 // std/gfx/material.asm — Layer 0/1: Freestanding Reusable PBR Material Format (`.kmat`)
 // Dependencies: Layer 1 only (std/parse.asm). Zero OS, zero graphics-API dependencies.
-// Emits 0 bytes on import, preserves x18. All routines contract-verified by kyogre advise --contracts.
+// Emits 0 bytes on import, preserves x18. All routines contract-verified by sapphire advise --contracts.
 //
 // Provides:
 //   - MaterialPbr (64 bytes = 4 x vec4, std140/GPU-uniform aligned, 1:1 with glTF 2.0 metallic-roughness)

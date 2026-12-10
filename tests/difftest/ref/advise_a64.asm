@@ -1,4 +1,4 @@
-// Kyogre Advisor Backend (written in AArch64 assembly)
+// Sapphire Advisor Backend (written in AArch64 assembly)
 // Implements:
 //   - Machine-checkable routine contracts (AArch64 & x86-64: GP, FP/SIMD, flags, stack_max, stack_net, noreturn)
 //   - Explicit CPU feature tier verification (direct + transitive cross-region)
@@ -79,7 +79,7 @@ AC_CFG        = 16
 AC_CFG_CONV   = 24
 AC_FINDINGS   = 32
 AC_FIND_LEN   = 40
-AC_CT_HDR     = 48  // 1 if "# Kyogre Contract Verification\n" already emitted
+AC_CT_HDR     = 48  // 1 if "# Sapphire Contract Verification\n" already emitted
 AC_CT_PROVEN  = 56
 AC_CT_VIOL    = 64
 AC_CT_UNPROV  = 72
@@ -92,25 +92,25 @@ AC_SIZE       = 80
 align 4
 // sb_begin() -> x0 = start_ptr
 sb_begin:
-    ldr x0, [x28, kyogre.ST_ARENA_CUR]
+    ldr x0, [x28, sapphire.ST_ARENA_CUR]
     ret
 
 // sb_ch(w0=byte)
 sb_ch:
-    ldr x1, [x28, kyogre.ST_ARENA_CUR]
-    ldr x2, [x28, kyogre.ST_ARENA_END]
+    ldr x1, [x28, sapphire.ST_ARENA_CUR]
+    ldr x2, [x28, sapphire.ST_ARENA_END]
     cmp x1, x2
     b.ge .sbc_ret
     strb w0, [x1], 1
-    str x1, [x28, kyogre.ST_ARENA_CUR]
+    str x1, [x28, sapphire.ST_ARENA_CUR]
 .sbc_ret:
     ret
 
 // sb_cstr(x0=str)
 sb_cstr:
     cbz x0, .sbs_ret
-    ldr x1, [x28, kyogre.ST_ARENA_CUR]
-    ldr x2, [x28, kyogre.ST_ARENA_END]
+    ldr x1, [x28, sapphire.ST_ARENA_CUR]
+    ldr x2, [x28, sapphire.ST_ARENA_END]
 .sbs_lp:
     ldrb w3, [x0], 1
     cbz w3, .sbs_done
@@ -119,7 +119,7 @@ sb_cstr:
     strb w3, [x1], 1
     b .sbs_lp
 .sbs_done:
-    str x1, [x28, kyogre.ST_ARENA_CUR]
+    str x1, [x28, sapphire.ST_ARENA_CUR]
 .sbs_ret:
     ret
 
@@ -174,15 +174,15 @@ sb_i64:
 
 // sb_end(x0=start_ptr) -> x0=start_ptr (terminates with 0 and 8-aligns arena_cur)
 sb_end:
-    ldr x1, [x28, kyogre.ST_ARENA_CUR]
-    ldr x2, [x28, kyogre.ST_ARENA_END]
+    ldr x1, [x28, sapphire.ST_ARENA_CUR]
+    ldr x2, [x28, sapphire.ST_ARENA_END]
     cmp x1, x2
     b.ge .sbe_al
     strb wzr, [x1], 1
 .sbe_al:
     add x1, x1, 7
     and x1, x1, -8
-    str x1, [x28, kyogre.ST_ARENA_CUR]
+    str x1, [x28, sapphire.ST_ARENA_CUR]
     ret
 
 // ============================================================================
@@ -217,8 +217,8 @@ is_rule_hidden:
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     mov x19, x0
-    ldr x20, [x28, kyogre.ST_ADV_HIDES]
-    ldr x21, [x28, kyogre.ST_ADV_HIDE_LEN]
+    ldr x20, [x28, sapphire.ST_ADV_HIDES]
+    ldr x21, [x28, sapphire.ST_ADV_HIDE_LEN]
     cbz x20, .irh_no
     mov x22, 0
 .irh_lp:
@@ -347,25 +347,25 @@ is_suppressed_at:
     mov x20, x1                 // line
     mov x21, x2                 // rule_id
     cbz x19, .isa_no
-    ldr x22, [x28, kyogre.ST_ADV_IGNORES]
-    ldr x23, [x28, kyogre.ST_ADV_IGNORE_LEN]
+    ldr x22, [x28, sapphire.ST_ADV_IGNORES]
+    ldr x23, [x28, sapphire.ST_ADV_IGNORE_LEN]
     cbz x22, .isa_no
     mov x24, 0
 .isa_lp:
     cmp x24, x23
     b.ge .isa_no
-    mov x3, kyogre.AI_IGN_SIZE
+    mov x3, sapphire.AI_IGN_SIZE
     madd x4, x24, x3, x22
-    ldr x5, [x4, kyogre.AI_IGN_LINE]
+    ldr x5, [x4, sapphire.AI_IGN_LINE]
     cmp x5, x20
     b.ne .isa_nx
-    ldr x0, [x4, kyogre.AI_IGN_FILE]
+    ldr x0, [x4, sapphire.AI_IGN_FILE]
     mov x1, x19
     str x4, [sp, -16]!
     bl sys.streq
     ldr x4, [sp], 16
     cbz x0, .isa_nx
-    ldr x0, [x4, kyogre.AI_IGN_TEXT]
+    ldr x0, [x4, sapphire.AI_IGN_TEXT]
     mov x1, x21
     bl comment_ignores_rule
     cbnz x0, .isa_yes
@@ -610,9 +610,9 @@ sb_reg_mask:
     mov x20, x1                 // vec_mask
     mov x21, x2                 // flags
     mov x22, 1                  // first = 1
-    ldr x23, [x28, kyogre.ST_ARCH]
+    ldr x23, [x28, sapphire.ST_ARCH]
     mov x24, 0                  // r = 0
-    cmp x23, kyogre.ARCH_AARCH64
+    cmp x23, sapphire.ARCH_AARCH64
     mov x5, 31
     mov x6, 16
     csel x5, x5, x6, eq         // max_r
@@ -630,7 +630,7 @@ sb_reg_mask:
     bl sb_cstr
 .srm_gp_nc:
     mov x22, 0
-    cmp x23, kyogre.ARCH_AARCH64
+    cmp x23, sapphire.ARCH_AARCH64
     b.ne .srm_gp_x
     mov w0, 'x'
     bl sb_ch
@@ -648,7 +648,7 @@ sb_reg_mask:
     add sp, sp, 16
     // Vector regs
     mov x24, 0
-    cmp x23, kyogre.ARCH_AARCH64
+    cmp x23, sapphire.ARCH_AARCH64
     mov x5, 32
     mov x6, 16
     csel x5, x5, x6, eq
@@ -666,7 +666,7 @@ sb_reg_mask:
     bl sb_cstr
 .srm_vec_nc:
     mov x22, 0
-    cmp x23, kyogre.ARCH_AARCH64
+    cmp x23, sapphire.ARCH_AARCH64
     b.ne .srm_vec_x
     mov w0, 'v'
     bl sb_ch
@@ -713,35 +713,35 @@ sb_target_expr:
     str x19, [sp, 16]
     mov x19, x0
     cbz x19, .ste_def
-    ldr x1, [x19, kyogre.EX_KIND]
-    cmp x1, kyogre.EXPR_SYM
+    ldr x1, [x19, sapphire.EX_KIND]
+    cmp x1, sapphire.EXPR_SYM
     b.eq .ste_sym
-    cmp x1, kyogre.EXPR_LOCAL
+    cmp x1, sapphire.EXPR_LOCAL
     b.eq .ste_sym
-    cmp x1, kyogre.EXPR_QUAL
+    cmp x1, sapphire.EXPR_QUAL
     b.eq .ste_qual
-    cmp x1, kyogre.EXPR_PRIV_SYM
+    cmp x1, sapphire.EXPR_PRIV_SYM
     b.eq .ste_priv
 .ste_def:
     adr x0, d_s_tgt
     bl sb_cstr
     b .ste_ret
 .ste_sym:
-    ldr x0, [x19, kyogre.EX_B]
+    ldr x0, [x19, sapphire.EX_B]
     bl sb_cstr
     b .ste_ret
 .ste_qual:
-    ldr x0, [x19, kyogre.EX_A]
+    ldr x0, [x19, sapphire.EX_A]
     bl sb_cstr
     mov w0, '.'
     bl sb_ch
-    ldr x0, [x19, kyogre.EX_B]
+    ldr x0, [x19, sapphire.EX_B]
     bl sb_cstr
     b .ste_ret
 .ste_priv:
     adr x0, d_s_dotL
     bl sb_cstr
-    ldr x0, [x19, kyogre.EX_LO]
+    ldr x0, [x19, sapphire.EX_LO]
     bl sb_u64
 .ste_ret:
     ldr x19, [sp, 16]
@@ -763,35 +763,35 @@ resolve_expr_to_label_sym:
     mov x19, x0                 // st
     mov x20, x1                 // expr
     cbz x20, .rel_none
-    ldr x21, [x20, kyogre.EX_KIND]
-    cmp x21, kyogre.EXPR_PRIV_SYM
+    ldr x21, [x20, sapphire.EX_KIND]
+    cmp x21, sapphire.EXPR_PRIV_SYM
     b.eq .rel_priv
-    cmp x21, kyogre.EXPR_SYM
+    cmp x21, sapphire.EXPR_SYM
     b.eq .rel_sym
-    cmp x21, kyogre.EXPR_LOCAL
+    cmp x21, sapphire.EXPR_LOCAL
     b.eq .rel_loc
-    cmp x21, kyogre.EXPR_QUAL
+    cmp x21, sapphire.EXPR_QUAL
     b.eq .rel_qual
     b .rel_none
 
 .rel_priv:
-    ldr x0, [x20, kyogre.EX_LO]
+    ldr x0, [x20, sapphire.EX_LO]
     cmp x0, 0
     b.lt .rel_none
-    ldr x1, [x28, kyogre.ST_SYM_LEN]
+    ldr x1, [x28, sapphire.ST_SYM_LEN]
     cmp x0, x1
     b.ge .rel_none
     mov x22, x0
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cmp x1, kyogre.SYM_PRIVATE_LABEL
+    ldr x1, [x0, sapphire.SM_KIND]
+    cmp x1, sapphire.SYM_PRIVATE_LABEL
     b.ne .rel_none
     mov x0, x22
     b .rel_ret
 
 .rel_sym:
-    ldr x0, [x19, kyogre.SN_MOD]
-    ldr x1, [x20, kyogre.EX_B]
+    ldr x0, [x19, sapphire.SN_MOD]
+    ldr x1, [x20, sapphire.EX_B]
     bl core.find_ordinary_sym
     cmp x0, 0
     b.lt .rel_none
@@ -800,31 +800,31 @@ resolve_expr_to_label_sym:
     b.lt .rel_none
     mov x22, x0
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
+    ldr x1, [x0, sapphire.SM_KIND]
     cbnz x1, .rel_none          // SYM_LABEL == 0
     mov x0, x22
     b .rel_ret
 
 .rel_loc:
-    ldr x0, [x19, kyogre.SN_SCOPE]
-    ldr x1, [x20, kyogre.EX_B]
+    ldr x0, [x19, sapphire.SN_SCOPE]
+    ldr x1, [x20, sapphire.EX_B]
     bl core.find_local_sym
     cmp x0, 0
     b.lt .rel_none
     mov x22, x0
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cmp x1, kyogre.SYM_LOCAL_LABEL
+    ldr x1, [x0, sapphire.SM_KIND]
+    cmp x1, sapphire.SYM_LOCAL_LABEL
     b.ne .rel_none
     mov x0, x22
     b .rel_ret
 
 .rel_qual:
-    ldr x0, [x20, kyogre.EX_A]
+    ldr x0, [x20, sapphire.EX_A]
     bl core.find_mod_by_name
     cmp x0, 0
     b.lt .rel_none
-    ldr x1, [x20, kyogre.EX_B]
+    ldr x1, [x20, sapphire.EX_B]
     bl core.find_ordinary_sym
     cmp x0, 0
     b.lt .rel_none
@@ -833,7 +833,7 @@ resolve_expr_to_label_sym:
     b.lt .rel_none
     mov x22, x0
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
+    ldr x1, [x0, sapphire.SM_KIND]
     cbnz x1, .rel_none          // SYM_LABEL == 0
     mov x0, x22
     b .rel_ret
@@ -855,28 +855,28 @@ eval_pure_i64:
     mov x19, x0                 // st
     mov x20, x1                 // expr
     cbz x20, .epi_fail
-    ldr x2, [x19, kyogre.SN_MOD]
-    str x2, [x28, kyogre.ST_CUR_MOD]
-    ldr x2, [x19, kyogre.SN_SCOPE]
-    str x2, [x28, kyogre.ST_CUR_SCOPE]
-    ldr x2, [x19, kyogre.SN_OFFSET]
-    ldr x3, [x28, kyogre.ST_ORG]
+    ldr x2, [x19, sapphire.SN_MOD]
+    str x2, [x28, sapphire.ST_CUR_MOD]
+    ldr x2, [x19, sapphire.SN_SCOPE]
+    str x2, [x28, sapphire.ST_CUR_SCOPE]
+    ldr x2, [x19, sapphire.SN_OFFSET]
+    ldr x3, [x28, sapphire.ST_ORG]
     add x2, x2, x3
-    str x2, [x28, kyogre.ST_CUR_DOLLAR]
-    ldr x2, [x19, kyogre.SN_FRAME_ID]
-    str x2, [x28, kyogre.ST_EVAL_FRAME]
-    str xzr, [x28, kyogre.ST_ALLOW_UNRES]
-    str xzr, [x28, kyogre.ST_HAD_UNRES]
+    str x2, [x28, sapphire.ST_CUR_DOLLAR]
+    ldr x2, [x19, sapphire.SN_FRAME_ID]
+    str x2, [x28, sapphire.ST_EVAL_FRAME]
+    str xzr, [x28, sapphire.ST_ALLOW_UNRES]
+    str xzr, [x28, sapphire.ST_HAD_UNRES]
     mov x21, 0
-    ldr x22, [x28, kyogre.ST_ERR_COUNT]
+    ldr x22, [x28, sapphire.ST_ERR_COUNT]
     mov x0, x20
     bl expr.eval
     // Restore err_count (advisor queries must not poison global err_count)
-    str x22, [x28, kyogre.ST_ERR_COUNT]
+    str x22, [x28, sapphire.ST_ERR_COUNT]
     // Check unresolved or address/label_dep
-    tst x2, kyogre.EVF_UNRES | kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+    tst x2, sapphire.EVF_UNRES | sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
     b.ne .epi_fail
-    ldr x3, [x28, kyogre.ST_HAD_UNRES]
+    ldr x3, [x28, sapphire.ST_HAD_UNRES]
     cbnz x3, .epi_fail
     // Must fit signed 64-bit: hi == (lo >> 63 arithmetic)
     asr x3, x0, 63
@@ -900,27 +900,27 @@ eval_pure_u32:
     mov x19, x0
     mov x20, x1
     cbz x20, .epu_fail
-    ldr x2, [x19, kyogre.SN_MOD]
-    str x2, [x28, kyogre.ST_CUR_MOD]
-    ldr x2, [x19, kyogre.SN_SCOPE]
-    str x2, [x28, kyogre.ST_CUR_SCOPE]
-    ldr x2, [x19, kyogre.SN_OFFSET]
-    ldr x3, [x28, kyogre.ST_ORG]
+    ldr x2, [x19, sapphire.SN_MOD]
+    str x2, [x28, sapphire.ST_CUR_MOD]
+    ldr x2, [x19, sapphire.SN_SCOPE]
+    str x2, [x28, sapphire.ST_CUR_SCOPE]
+    ldr x2, [x19, sapphire.SN_OFFSET]
+    ldr x3, [x28, sapphire.ST_ORG]
     add x2, x2, x3
-    str x2, [x28, kyogre.ST_CUR_DOLLAR]
-    ldr x2, [x19, kyogre.SN_FRAME_ID]
-    str x2, [x28, kyogre.ST_EVAL_FRAME]
-    str xzr, [x28, kyogre.ST_ALLOW_UNRES]
-    str xzr, [x28, kyogre.ST_HAD_UNRES]
-    ldr x3, [x28, kyogre.ST_ERR_COUNT]
+    str x2, [x28, sapphire.ST_CUR_DOLLAR]
+    ldr x2, [x19, sapphire.SN_FRAME_ID]
+    str x2, [x28, sapphire.ST_EVAL_FRAME]
+    str xzr, [x28, sapphire.ST_ALLOW_UNRES]
+    str xzr, [x28, sapphire.ST_HAD_UNRES]
+    ldr x3, [x28, sapphire.ST_ERR_COUNT]
     str x3, [sp, -16]!
     mov x0, x20
     bl expr.eval
     ldr x3, [sp], 16
-    str x3, [x28, kyogre.ST_ERR_COUNT]
-    tst x2, kyogre.EVF_UNRES | kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+    str x3, [x28, sapphire.ST_ERR_COUNT]
+    tst x2, sapphire.EVF_UNRES | sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
     b.ne .epu_fail
-    ldr x3, [x28, kyogre.ST_HAD_UNRES]
+    ldr x3, [x28, sapphire.ST_HAD_UNRES]
     cbnz x3, .epu_fail
     cbnz x1, .epu_fail          // must be >= 0 and hi == 0
     lsr x3, x0, 32
@@ -2071,9 +2071,9 @@ build_cfg:
     str x27, [sp, 80]
 
     mov x19, x0                 // ctx
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x20, [x28, sapphire.ST_STMT_LEN]
     // Allocate sym_to_stmt[sym_len + 1]
-    ldr x21, [x28, kyogre.ST_SYM_LEN]
+    ldr x21, [x28, sapphire.ST_SYM_LEN]
     add x0, x21, 1
     lsl x0, x0, 3
     bl sys.alloc
@@ -2094,9 +2094,9 @@ build_cfg:
     b.ge .bc_alloc_cfg
     mov x0, x23
     bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_KIND]
+    ldr x1, [x0, sapphire.SN_KIND]
     cbnz x1, .bc_s2s_nx         // STMT_LABEL == 0
-    ldr x2, [x0, kyogre.SN_ARG1]
+    ldr x2, [x0, sapphire.SN_ARG1]
     cmp x2, 0
     b.lt .bc_s2s_nx
     cmp x2, x21
@@ -2114,9 +2114,9 @@ build_cfg:
     mov x24, x0                 // cfg array
     str x24, [x19, AC_CFG]
 
-    ldr x25, [x28, kyogre.ST_ARCH]
+    ldr x25, [x28, sapphire.ST_ARCH]
     // x26 = all_flags, x27 = all_regs
-    cmp x25, kyogre.ARCH_AARCH64
+    cmp x25, sapphire.ARCH_AARCH64
     mov x26, AF_ALL
     mov x3, XF_ALL
     csel x26, x26, x3, eq
@@ -2137,17 +2137,17 @@ build_cfg:
     mov x0, x23
     bl core.stmt_ptr
     mov x10, x0                 // st
-    ldr x1, [x10, kyogre.SN_KIND]
+    ldr x1, [x10, sapphire.SN_KIND]
     cbz x1, .bc_fall            // STMT_LABEL
-    cmp x1, kyogre.STMT_ANCHOR
+    cmp x1, sapphire.STMT_ANCHOR
     b.eq .bc_fall
-    cmp x1, kyogre.STMT_INSN
+    cmp x1, sapphire.STMT_INSN
     b.ne .bc_non_insn
 
     stp x9, x10, [sp, -16]!
-    ldr x0, [x10, kyogre.SN_ARG1]
+    ldr x0, [x10, sapphire.SN_ARG1]
     mov x1, x9
-    cmp x25, kyogre.ARCH_AARCH64
+    cmp x25, sapphire.ARCH_AARCH64
     b.ne .bc_ax86
     bl analyze_a64_cfg_entry
     b .bc_a_dn
@@ -2239,11 +2239,11 @@ build_cfg:
     madd x9, x23, x1, x24       // rec
     mov x0, x23
     bl core.stmt_ptr
-    ldr x2, [x0, kyogre.SN_KIND]
+    ldr x2, [x0, sapphire.SN_KIND]
     cbz x2, .bc_lv_passthru     // STMT_LABEL
-    cmp x2, kyogre.STMT_ANCHOR
+    cmp x2, sapphire.STMT_ANCHOR
     b.eq .bc_lv_passthru
-    cmp x2, kyogre.STMT_INSN
+    cmp x2, sapphire.STMT_INSN
     b.ne .bc_lv_esc
     ldr x3, [x9, CF_META]
     tst x3, CFM_ESCAPES
@@ -2359,8 +2359,8 @@ find_single_entry_prev_insn:
     mov x0, x20
     bl core.stmt_ptr
     mov x22, x0
-    ldr x1, [x22, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_ANCHOR
+    ldr x1, [x22, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_ANCHOR
     b.ne .fsp_lbl
     mov x2, CF_SIZE
     madd x3, x20, x2, x21
@@ -2369,12 +2369,12 @@ find_single_entry_prev_insn:
     b .fsp_lp
 .fsp_lbl:
     cbnz x1, .fsp_insn          // STMT_LABEL == 0
-    ldr x0, [x22, kyogre.SN_ARG1]
+    ldr x0, [x22, sapphire.SN_ARG1]
     cmp x0, 0
     b.lt .fsp_no
     bl core.sym_ptr
-    ldr x2, [x0, kyogre.SM_KIND]
-    cmp x2, kyogre.SYM_PRIVATE_LABEL
+    ldr x2, [x0, sapphire.SM_KIND]
+    cmp x2, sapphire.SYM_PRIVATE_LABEL
     b.ne .fsp_no
     mov x2, CF_SIZE
     madd x3, x20, x2, x21
@@ -2382,7 +2382,7 @@ find_single_entry_prev_insn:
     cbnz x4, .fsp_no
     b .fsp_lp
 .fsp_insn:
-    cmp x1, kyogre.STMT_INSN
+    cmp x1, sapphire.STMT_INSN
     b.ne .fsp_no
     mov x2, CF_SIZE
     madd x3, x20, x2, x21
@@ -2506,19 +2506,19 @@ x86_insn_req_features:
     b .xrf_s4_lp
 
 .xrf_ret_fma:
-    mov x0, kyogre.CPU_FEAT_FMA3 | kyogre.CPU_FEAT_AVX
+    mov x0, sapphire.CPU_FEAT_FMA3 | sapphire.CPU_FEAT_AVX
     b .xrf_ret
 .xrf_ret_avx2:
-    mov x0, kyogre.CPU_FEAT_AVX2
+    mov x0, sapphire.CPU_FEAT_AVX2
     b .xrf_ret
 .xrf_ret_avx:
-    mov x0, kyogre.CPU_FEAT_AVX
+    mov x0, sapphire.CPU_FEAT_AVX
     b .xrf_ret
 .xrf_ret_shani:
-    mov x0, kyogre.CPU_FEAT_SHANI
+    mov x0, sapphire.CPU_FEAT_SHANI
     b .xrf_ret
 .xrf_ret_s41:
-    mov x0, kyogre.CPU_FEAT_SSE41
+    mov x0, sapphire.CPU_FEAT_SSE41
     b .xrf_ret
 .xrf_z:
     mov x0, 0
@@ -2569,53 +2569,53 @@ d_f_pmaxud:      byte "pmaxud",0
 align 4
 // expand_cpu_features(x0=mask) -> x0=expanded
 expand_cpu_features:
-    tst x0, kyogre.CPU_FEAT_AVX2
+    tst x0, sapphire.CPU_FEAT_AVX2
     b.eq .ecf_avx
-    orr x0, x0, kyogre.CPU_FEAT_AVX | kyogre.CPU_FEAT_SSE41 | kyogre.CPU_FEAT_SSE2
+    orr x0, x0, sapphire.CPU_FEAT_AVX | sapphire.CPU_FEAT_SSE41 | sapphire.CPU_FEAT_SSE2
 .ecf_avx:
-    tst x0, kyogre.CPU_FEAT_AVX
+    tst x0, sapphire.CPU_FEAT_AVX
     b.eq .ecf_s41
-    orr x0, x0, kyogre.CPU_FEAT_SSE41 | kyogre.CPU_FEAT_SSE2
+    orr x0, x0, sapphire.CPU_FEAT_SSE41 | sapphire.CPU_FEAT_SSE2
 .ecf_s41:
-    tst x0, kyogre.CPU_FEAT_SSE41
+    tst x0, sapphire.CPU_FEAT_SSE41
     b.eq .ecf_ret
-    orr x0, x0, kyogre.CPU_FEAT_SSE2
+    orr x0, x0, sapphire.CPU_FEAT_SSE2
 .ecf_ret:
     ret
 
 // first_missing_feat_name(x0=missing_mask) -> x0=cstr
 first_missing_feat_name:
-    tst x0, kyogre.CPU_FEAT_SHANI
+    tst x0, sapphire.CPU_FEAT_SHANI
     b.eq .fmf_f3
     adr x0, core_decl.kf_shani
     ret
 .fmf_f3:
-    tst x0, kyogre.CPU_FEAT_FMA3
+    tst x0, sapphire.CPU_FEAT_FMA3
     b.eq .fmf_a2
     adr x0, core_decl.kf_fma3
     ret
 .fmf_a2:
-    tst x0, kyogre.CPU_FEAT_AVX2
+    tst x0, sapphire.CPU_FEAT_AVX2
     b.eq .fmf_a
     adr x0, core_decl.kf_avx2
     ret
 .fmf_a:
-    tst x0, kyogre.CPU_FEAT_AVX
+    tst x0, sapphire.CPU_FEAT_AVX
     b.eq .fmf_s4
     adr x0, core_decl.kf_avx
     ret
 .fmf_s4:
-    tst x0, kyogre.CPU_FEAT_SSE41
+    tst x0, sapphire.CPU_FEAT_SSE41
     b.eq .fmf_s2
     adr x0, core_decl.kf_sse41
     ret
 .fmf_s2:
-    tst x0, kyogre.CPU_FEAT_SSE2
+    tst x0, sapphire.CPU_FEAT_SSE2
     b.eq .fmf_as
     adr x0, core_decl.kf_sse2
     ret
 .fmf_as:
-    tst x0, kyogre.CPU_FEAT_ASIMD
+    tst x0, sapphire.CPU_FEAT_ASIMD
     b.eq .fmf_unk
     adr x0, core_decl.kf_asimd
     ret
@@ -2630,13 +2630,13 @@ stmt_direct_target_sym:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
     mov x19, x0
-    ldr x1, [x19, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x19, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .sdt_no
-    ldr x20, [x19, kyogre.SN_ARG1]
+    ldr x20, [x19, sapphire.SN_ARG1]
     cbz x20, .sdt_no
-    ldr x2, [x28, kyogre.ST_ARCH]
-    cmp x2, kyogre.ARCH_AARCH64
+    ldr x2, [x28, sapphire.ST_ARCH]
+    cmp x2, sapphire.ARCH_AARCH64
     b.eq .sdt_a64
     // x86
     ldr x3, [x20, x86_enc.XI_MNEM]
@@ -2739,10 +2739,10 @@ check_region_features:
     adr x0, d_r_cpuf
     bl is_rule_hidden
     cbnz x0, .crf_ret
-    ldr x20, [x28, kyogre.ST_REG_LEN]
+    ldr x20, [x28, sapphire.ST_REG_LEN]
     cbz x20, .crf_ret
-    ldr x21, [x28, kyogre.ST_STMT_LEN]
-    ldr x22, [x28, kyogre.ST_ARCH]
+    ldr x21, [x28, sapphire.ST_STMT_LEN]
+    ldr x22, [x28, sapphire.ST_ARCH]
 
     // Allocate eff_req[reg_len]
     lsl x0, x20, 3
@@ -2754,7 +2754,7 @@ check_region_features:
     b.ge .crf_init_x
     mov x0, x24
     bl core.reg_ptr
-    ldr x1, [x0, kyogre.RG_REQS]
+    ldr x1, [x0, sapphire.RG_REQS]
     str x1, [x23, x24, lsl 3]
     add x24, x24, 1
     b .crf_init_r
@@ -2767,15 +2767,15 @@ check_region_features:
     b.ge .crf_closure
     mov x0, x24
     bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x0, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .crf_ix_nx
-    ldr x25, [x0, kyogre.SN_SRC_REG]
+    ldr x25, [x0, sapphire.SN_SRC_REG]
     cmp x25, 0
     b.lt .crf_ix_nx
     cmp x25, x20
     b.ge .crf_ix_nx
-    ldr x0, [x0, kyogre.SN_ARG1]
+    ldr x0, [x0, sapphire.SN_ARG1]
     cbz x0, .crf_ix_nx
     bl x86_insn_req_features
     ldr x2, [x23, x25, lsl 3]
@@ -2794,7 +2794,7 @@ check_region_features:
     b.ge .crf_cl_chk
     mov x0, x24
     bl core.stmt_ptr
-    ldr x25, [x0, kyogre.SN_SRC_REG]
+    ldr x25, [x0, sapphire.SN_SRC_REG]
     cmp x25, 0
     b.lt .crf_cl_nx
     cmp x25, x20
@@ -2803,7 +2803,7 @@ check_region_features:
     cmp x0, 0
     b.lt .crf_cl_nx
     bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_REG_IDX]
+    ldr x1, [x0, sapphire.SM_REG_IDX]
     cmp x1, 0
     b.lt .crf_cl_nx
     cmp x1, x20
@@ -2829,10 +2829,10 @@ check_region_features:
     mov x0, x24
     bl core.stmt_ptr
     mov x25, x0                 // st
-    ldr x1, [x25, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
+    ldr x1, [x25, sapphire.SN_KIND]
+    cmp x1, sapphire.STMT_INSN
     b.ne .crf_snx
-    ldr x26, [x25, kyogre.SN_SRC_REG]
+    ldr x26, [x25, sapphire.SN_SRC_REG]
     cmp x26, 0
     b.lt .crf_snx
     cmp x26, x20
@@ -2840,22 +2840,22 @@ check_region_features:
     mov x0, x26
     bl core.reg_ptr
     mov x27, x0                 // RegRec*
-    ldr x1, [x27, kyogre.RG_ATTRS]
-    tst x1, kyogre.REG_ATTR_HAS_REQUIRES
+    ldr x1, [x27, sapphire.RG_ATTRS]
+    tst x1, sapphire.REG_ATTR_HAS_REQUIRES
     b.eq .crf_snx
-    ldr x0, [x25, kyogre.SN_FILE]
-    ldr x1, [x25, kyogre.SN_LINE]
+    ldr x0, [x25, sapphire.SN_FILE]
+    ldr x1, [x25, sapphire.SN_LINE]
     adr x2, d_r_cpuf
     bl is_suppressed_at
     cbnz x0, .crf_snx
 
-    ldr x0, [x27, kyogre.RG_REQS]
+    ldr x0, [x27, sapphire.RG_REQS]
     bl expand_cpu_features
     str x0, [sp, 88]            // avail
 
     // 1. Direct x86 instruction check
     cbnz x22, .crf_trans        // ARCH_X86 == 0
-    ldr x0, [x25, kyogre.SN_ARG1]
+    ldr x0, [x25, sapphire.SN_ARG1]
     cbz x0, .crf_trans
     bl x86_insn_req_features
     ldr x1, [sp, 88]
@@ -2863,7 +2863,7 @@ check_region_features:
     cbz x0, .crf_trans
     bl first_missing_feat_name
     mov x9, x0                  // miss_name
-    ldr x10, [x25, kyogre.SN_ARG1]
+    ldr x10, [x25, sapphire.SN_ARG1]
     ldr x10, [x10, x86_enc.XI_MNEM]
     stp x9, x10, [sp, -16]!
     bl sb_begin
@@ -2879,7 +2879,7 @@ check_region_features:
     bl sb_cstr
     adr x0, d_s_cf_d3
     bl sb_cstr
-    ldr x0, [x27, kyogre.RG_NAME]
+    ldr x0, [x27, sapphire.RG_NAME]
     bl sb_cstr
     mov w0, '\''
     bl sb_ch
@@ -2891,8 +2891,8 @@ check_region_features:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_cpuf
-    ldr x2, [x25, kyogre.SN_FILE]
-    ldr x3, [x25, kyogre.SN_LINE]
+    ldr x2, [x25, sapphire.SN_FILE]
+    ldr x3, [x25, sapphire.SN_LINE]
     mov x5, x10
     adr x6, d_s_cf_dcan
     adr x7, d_s_cf_devs
@@ -2908,7 +2908,7 @@ check_region_features:
     b.lt .crf_snx
     bl core.sym_ptr
     mov x9, x0                  // target sym*
-    ldr x10, [x9, kyogre.SM_REG_IDX]
+    ldr x10, [x9, sapphire.SM_REG_IDX]
     cmp x10, 0
     b.lt .crf_snx
     cmp x10, x20
@@ -2926,7 +2926,7 @@ check_region_features:
     bl core.reg_ptr
     mov x12, x0                 // treg*
     ldp x9, x10, [sp], 16
-    ldr x13, [x9, kyogre.SM_NAME]
+    ldr x13, [x9, sapphire.SM_NAME]
     stp x11, x12, [sp, -16]!
     str x13, [sp, -16]!
     bl sb_begin
@@ -2938,7 +2938,7 @@ check_region_features:
     adr x0, d_s_cf_t2
     bl sb_cstr
     ldr x12, [sp, 40]
-    ldr x0, [x12, kyogre.RG_NAME]
+    ldr x0, [x12, sapphire.RG_NAME]
     bl sb_cstr
     adr x0, d_s_cf_t3
     bl sb_cstr
@@ -2946,7 +2946,7 @@ check_region_features:
     bl sb_cstr
     adr x0, d_s_cf_d3
     bl sb_cstr
-    ldr x0, [x27, kyogre.RG_NAME]
+    ldr x0, [x27, sapphire.RG_NAME]
     bl sb_cstr
     mov w0, '\''
     bl sb_ch
@@ -2959,8 +2959,8 @@ check_region_features:
     str x0, [sp, -16]!
     mov x0, x19
     adr x1, d_r_cpuf
-    ldr x2, [x25, kyogre.SN_FILE]
-    ldr x3, [x25, kyogre.SN_LINE]
+    ldr x2, [x25, sapphire.SN_FILE]
+    ldr x3, [x25, sapphire.SN_LINE]
     mov x5, x13
     adr x6, d_s_cf_tcan
     adr x7, d_s_cf_tevs
@@ -3126,9 +3126,9 @@ run_advise:
     mov x0, AC_SIZE
     bl sys.alloc
     mov x19, x0                 // AdviseCtx*
-    ldr x1, [x28, kyogre.ST_OUT_LEN]
+    ldr x1, [x28, sapphire.ST_OUT_LEN]
     str x1, [x19, AC_ORIG_BIN]
-    str xzr, [x28, kyogre.ST_OUT_LEN] // reuse ST_OUT_BUF for report text
+    str xzr, [x28, sapphire.ST_OUT_LEN] // reuse ST_OUT_BUF for report text
 
     mov x0, 1024 * FD_SIZE
     bl sys.alloc
@@ -3191,7 +3191,7 @@ run_advise:
     // 5. Format findings into ST_OUT_BUF
     ldr x20, [x19, AC_FINDINGS]
     ldr x21, [x19, AC_FIND_LEN]
-    ldr x22, [x28, kyogre.ST_ADV_FLAGS]
+    ldr x22, [x28, sapphire.ST_ADV_FLAGS]
     mov x23, 0
 .ra_flp:
     cmp x23, x21
@@ -3224,7 +3224,7 @@ run_advise:
     mov w0, 10
     bl sys.out_push_byte
 
-    tst x22, kyogre.ADVF_EXPLAIN
+    tst x22, sapphire.ADVF_EXPLAIN
     b.eq .ra_fnx
     adr x0, d_s_ex_span
     bl sys.out_cstr
@@ -3267,8 +3267,8 @@ run_advise:
 
 .ra_ret:
     mov x0, 0
-    ldr x22, [x28, kyogre.ST_ADV_FLAGS]
-    tst x22, kyogre.ADVF_STRICT
+    ldr x22, [x28, sapphire.ST_ADV_FLAGS]
+    tst x22, sapphire.ADVF_STRICT
     b.eq .ra_done
     adr x0, d_s_sum_pre
     bl sys.out_cstr

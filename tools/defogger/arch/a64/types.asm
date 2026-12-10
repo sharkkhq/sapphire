@@ -10,7 +10,7 @@ A64_ERR_RESERVED  = 3   // Architecturally reserved encoding space (distinguishe
 A64_ERR_BAD_CTX   = 4   // Invalid decode context (null ctx, insn, or bytes)
 
 // ---- Format Syntax Modes ----
-A64_SYNTAX_LLVM   = 0   // llvm-objdump / Kyogre AArch64 syntax
+A64_SYNTAX_LLVM   = 0   // llvm-objdump / Sapphire AArch64 syntax
 
 // ---- Fixed Instruction Length & Max Operands ----
 A64_INSN_LEN      = 4

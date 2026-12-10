@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 1: Composable SPIR-V 1.0 Binary Emitter (AArch64)
+// Sapphire Standard Library — Layer 1: Composable SPIR-V 1.0 Binary Emitter (AArch64)
 // Zero OS or Vulkan dependencies (composes only with std/gfx/spirv.asm).
 // Emits 0 bytes on import. Writes spec-compliant SPIR-V 1.0 binary modules directly
 // into caller-supplied u32[] buffers — zero glslc/shaderc required!
@@ -135,7 +135,7 @@ if_arch aarch64
 		str w3, [x1, 0]
 		movi w3, spv.SPV_VERSION_1_0
 		str w3, [x1, 4]
-		movi w3, spv.SPV_GEN_KYOGRE
+		movi w3, spv.SPV_GEN_SAPPHIRE
 		str w3, [x1, 8]
 		str wzr, [x1, 12]           // ID bound patched by finish
 		str wzr, [x1, 16]           // schema = 0

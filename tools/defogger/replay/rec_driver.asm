@@ -1,5 +1,5 @@
 // tools/defogger/replay/kdbrec.asm — Standalone pure-assembly record/replay CLI driver
-// Pure Kyogre x86-64 W^X ELF64 executable, zero libc.
+// Pure Sapphire x86-64 W^X ELF64 executable, zero libc.
 // Usage:
 //   kdbrec record [--keyframe N] [--max-steps N] -o <out.ktr> -- <prog> [args...]
 //   kdbrec replay <trace.ktr> [-ex "<cmd>"]...

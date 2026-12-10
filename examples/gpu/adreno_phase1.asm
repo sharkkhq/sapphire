@@ -1,5 +1,5 @@
 // examples/gpu/adreno_phase1.asm — Phase 1 Live Silicon Proof on Qualcomm Adreno X1-85 (A7xx)
-// ZERO libc, ZERO libdxcore.so, ZERO Mesa, ZERO Vulkan, ZERO D3D12 — 100% pure selfhosted Kyogre assembly!
+// ZERO libc, ZERO libdxcore.so, ZERO Mesa, ZERO Vulkan, ZERO D3D12 — 100% pure selfhosted Sapphire assembly!
 //
 // End-to-end hardware proof via /dev/dxg (WDDM) + Layer 1 Adreno PM4 emitter (std/gpu/adreno/pm4.asm):
 //   1. Enumerate adapters, select Adreno X1-85 hardware render GPU (render=1, compute_only=0, sw=0)
@@ -14,8 +14,8 @@
 //   5. Submit raw PM4 IB1 (null_rendering=0), signal monitored fence from GPU, wait on CPU
 //   6. Invalidate cache, verify all 3 GPU-written values + monitored fence + device_exec_state == ACTIVE
 //
-// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
-//   ./kyogre build --target aarch64 examples/gpu/adreno_phase1.asm -o adreno_phase1
+// Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
+//   ./sapphire build --target aarch64 examples/gpu/adreno_phase1.asm -o adreno_phase1
 //   chmod +x adreno_phase1 && ./adreno_phase1
 
 bits 64
@@ -46,7 +46,7 @@ SENTINEL_EV7 = 0x44444444
 
 EXPECT_32    = 0xcafebabe
 EXPECT_64_LO = 0x52453031           // "10ER"
-EXPECT_64_HI = 0x4b594f47           // "GOYK" -> 0x4b594f4752453031 ("KYOGRE01")
+EXPECT_64_HI = 0x4b594f47           // "GOYK" -> 0x4b594f4752453031 ("SAPPHIRE01")
 EXPECT_EV7   = 0x1337c0de
 
 // ============================================================================
@@ -694,7 +694,7 @@ emit dxgrt.text
 // ============================================================================
 // Read-Only Strings
 // ============================================================================
-s_banner:      cstr "=== Kyogre Phase 1: Raw Adreno X1-85 PM4 Silicon Proof ===\n"
+s_banner:      cstr "=== Sapphire Phase 1: Raw Adreno X1-85 PM4 Silicon Proof ===\n"
 s_dev_dxg:     cstr "/dev/dxg"
 s_0x:          cstr "0x"
 s_nl:          cstr "\n"

@@ -1,4 +1,4 @@
-// Kyogre Advisor — Machine-Checkable Routine Contract Verifier (portable assembly)
+// Sapphire Advisor — Machine-Checkable Routine Contract Verifier (portable assembly)
 
 // ============================================================================
 // Internal Parameter Records & Shared Context Layouts
@@ -491,20 +491,20 @@ find_contract_for_sym:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_ct: u64), align 16
 			mod_idx = a0
 			sym_name = a1
-			ct_arr = mem64[state + kyogre.ST_CONTRACTS]
-			ct_len = mem64[state + kyogre.ST_CONTRACT_LEN]
+			ct_arr = mem64[state + sapphire.ST_CONTRACTS]
+			ct_len = mem64[state + sapphire.ST_CONTRACT_LEN]
 			r0 = 0
 			if ct_arr ~= 0 then
 				idx = 0
 				while idx <s ct_len do
-					t0 = kyogre.CT_SIZE
+					t0 = sapphire.CT_SIZE
 					t1 = idx
 					t1 *= t0
 					t1 += ct_arr
-					t0 = mem64[t1 + kyogre.CT_MOD]
+					t0 = mem64[t1 + sapphire.CT_MOD]
 					if t0 == mod_idx then
 						mem64[stack + frame.cur_ct] = t1
-						a0 = mem64[t1 + kyogre.CT_NAME]
+						a0 = mem64[t1 + sapphire.CT_NAME]
 						a1 = sym_name
 						invoke sys.streq
 						if r0 ~= 0 then
@@ -562,13 +562,13 @@ cc_find_contract_for_sym:
 				goto .cfcs_done
 			end
 			t0 -= 1
-			t1 = kyogre.CT_SIZE
+			t1 = sapphire.CT_SIZE
 			ct = t0
 			ct *= t1
 			ct += ct_arr
-			t0 = mem64[ct + kyogre.CT_MOD]
+			t0 = mem64[ct + sapphire.CT_MOD]
 			if t0 == mod then
-				p1 = mem64[ct + kyogre.CT_NAME]
+				p1 = mem64[ct + sapphire.CT_NAME]
 				p2 = name
 				.cfcs_eq:
 				t0:32 = mem8[p1]
@@ -612,26 +612,26 @@ find_adv_annot_at:
 				r0 = 0
 				goto .faa_done
 			end
-			ign_arr = mem64[state + kyogre.ST_ADV_IGNORES]
-			ign_len = mem64[state + kyogre.ST_ADV_IGNORE_LEN]
+			ign_arr = mem64[state + sapphire.ST_ADV_IGNORES]
+			ign_len = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
 			if ign_arr == 0 then
 				r0 = 0
 				goto .faa_done
 			end
 			idx = 0
 			while idx <s ign_len do
-				t0 = kyogre.AI_IGN_SIZE
+				t0 = sapphire.AI_IGN_SIZE
 				rec = idx
 				rec *= t0
 				rec += ign_arr
-				t0 = mem64[rec + kyogre.AI_IGN_LINE]
+				t0 = mem64[rec + sapphire.AI_IGN_LINE]
 				t1 = mem64[stack + frame.line]
 				if t0 == t1 then
-					a0 = mem64[rec + kyogre.AI_IGN_FILE]
+					a0 = mem64[rec + sapphire.AI_IGN_FILE]
 					a1 = mem64[stack + frame.file]
 					invoke sys.streq
 					if r0 ~= 0 then
-						txt = mem64[rec + kyogre.AI_IGN_TEXT]
+						txt = mem64[rec + sapphire.AI_IGN_TEXT]
 						// Skip leading spaces/tabs
 						.wlp_1:
 						t0 = mem8[txt]
@@ -862,19 +862,19 @@ try_apply_stack_reset:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt: u64, arr: u64), align 16
 			ccc = a0
 			t0 = mem64[ccc + CCC_ST]
-			file = mem64[t0 + kyogre.SN_FILE]
-			line = mem64[t0 + kyogre.SN_LINE]
+			file = mem64[t0 + sapphire.SN_FILE]
+			line = mem64[t0 + sapphire.SN_LINE]
 			if file == 0 then
 				r0 = 0
 				goto .tsr_done
 			end
-			a0 = mem64[state + kyogre.ST_ADV_IGNORES]
+			a0 = mem64[state + sapphire.ST_ADV_IGNORES]
 			if a0 == 0 then
 				r0 = 0
 				goto .tsr_done
 			end
 			mem64[stack + frame.arr] = a0
-			a1 = mem64[state + kyogre.ST_ADV_IGNORE_LEN]
+			a1 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
 			mem64[stack + frame.cnt] = a1
 			idx = 0
 			while idx >=s 0 do
@@ -883,14 +883,14 @@ try_apply_stack_reset:
 					break
 				end
 				a2 = idx
-				t0 = kyogre.AI_IGN_SIZE
+				t0 = sapphire.AI_IGN_SIZE
 				a2 *= t0
 				t1 = mem64[stack + frame.arr]
 				a2 += t1
-				t0 = mem64[a2 + kyogre.AI_IGN_LINE]
+				t0 = mem64[a2 + sapphire.AI_IGN_LINE]
 				if t0 == line then
-					txt = mem64[a2 + kyogre.AI_IGN_TEXT]
-					a0 = mem64[a2 + kyogre.AI_IGN_FILE]
+					txt = mem64[a2 + sapphire.AI_IGN_TEXT]
+					a0 = mem64[a2 + sapphire.AI_IGN_FILE]
 					a1 = file
 					invoke sys.streq
 					if r0 ~= 0 then
@@ -996,8 +996,8 @@ try_apply_stack_reset:
 
 			// Require enclosing naked / raw_entry contract
 			t0 = mem64[ccc + CCC_CD]
-			t0 = mem64[t0 + kyogre.CT_FLAGS]
-			t0 &= kyogre.CT_FLG_RAW_ENTRY
+			t0 = mem64[t0 + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_RAW_ENTRY
 			if t0 == 0 then
 				t1 = mem64[ccc + CCC_ANY_UNPROV]
 				if t1 == 0 then
@@ -1060,36 +1060,36 @@ maybe_record_cb_field:
 				goto .mrc_done
 			end
 			cb_txt = r0
-			arr = mem64[state + kyogre.ST_CB_FIELDS]
+			arr = mem64[state + sapphire.ST_CB_FIELDS]
 			if arr == 0 then
-				movi @a0, 512 * kyogre.CBF_SIZE
+				movi @a0, 512 * sapphire.CBF_SIZE
 				invoke sys.alloc
 				arr = r0
-				mem64[state + kyogre.ST_CB_FIELDS] = arr
+				mem64[state + sapphire.ST_CB_FIELDS] = arr
 			end
-			t0 = mem64[state + kyogre.ST_CB_FIELD_LEN]
+			t0 = mem64[state + sapphire.ST_CB_FIELD_LEN]
 			if t0 >=s 512 then
 				goto .mrc_done
 			end
-			t1 = kyogre.CBF_SIZE
+			t1 = sapphire.CBF_SIZE
 			a4 = t0
 			a4 *= t1
 			a4 += arr
 			t1 = mem64[stack + frame.mod_idx]
-			mem64[a4 + kyogre.CBF_MOD] = t1
+			mem64[a4 + sapphire.CBF_MOD] = t1
 			t1 = mem64[stack + frame.sname]
-			mem64[a4 + kyogre.CBF_SNAME] = t1
+			mem64[a4 + sapphire.CBF_SNAME] = t1
 			t1 = mem64[stack + frame.fname]
-			mem64[a4 + kyogre.CBF_FNAME] = t1
+			mem64[a4 + sapphire.CBF_FNAME] = t1
 			t1 = mem64[stack + frame.off]
-			mem64[a4 + kyogre.CBF_OFF] = t1
+			mem64[a4 + sapphire.CBF_OFF] = t1
 			t1 = mem64[stack + frame.file]
-			mem64[a4 + kyogre.CBF_FILE] = t1
+			mem64[a4 + sapphire.CBF_FILE] = t1
 			t1 = mem64[stack + frame.line]
-			mem64[a4 + kyogre.CBF_LINE] = t1
-			mem64[a4 + kyogre.CBF_TEXT] = cb_txt
+			mem64[a4 + sapphire.CBF_LINE] = t1
+			mem64[a4 + sapphire.CBF_TEXT] = cb_txt
 			t0 += 1
-			mem64[state + kyogre.ST_CB_FIELD_LEN] = t0
+			mem64[state + sapphire.ST_CB_FIELD_LEN] = t0
 			.mrc_done:
 		end
 		ret
@@ -1104,31 +1104,31 @@ contract_satisfies_callback:
 		let t0 @ abi.t0, t1 @ abi.t1
 		assert_distinct fn_ct, cb_ct
 		// 1. Inputs: (fn.in & ~cb.in) == 0
-		a2 = mem64[fn_ct + kyogre.CT_IN_MASK]
-		a3 = mem64[cb_ct + kyogre.CT_IN_MASK]
+		a2 = mem64[fn_ct + sapphire.CT_IN_MASK]
+		a3 = mem64[cb_ct + sapphire.CT_IN_MASK]
 		a3 = ~a3
 		a2 &= a3
 		if a2 ~= 0 then
 			goto .csc_no
 		end
-		a2 = mem64[fn_ct + kyogre.CT_IN_VEC]
-		a3 = mem64[cb_ct + kyogre.CT_IN_VEC]
+		a2 = mem64[fn_ct + sapphire.CT_IN_VEC]
+		a3 = mem64[cb_ct + sapphire.CT_IN_VEC]
 		a3 = ~a3
 		a2 &= a3
 		if a2 ~= 0 then
 			goto .csc_no
 		end
 		// 2. Outputs: (cb.out & ~fn.out) == 0
-		a2 = mem64[fn_ct + kyogre.CT_OUT_MASK]
-		a3 = mem64[cb_ct + kyogre.CT_OUT_MASK]
+		a2 = mem64[fn_ct + sapphire.CT_OUT_MASK]
+		a3 = mem64[cb_ct + sapphire.CT_OUT_MASK]
 		t0 = a2
 		t0 = ~t0
 		t0 &= a3
 		if t0 ~= 0 then
 			goto .csc_no
 		end
-		a4 = mem64[fn_ct + kyogre.CT_OUT_VEC]
-		a5 = mem64[cb_ct + kyogre.CT_OUT_VEC]
+		a4 = mem64[fn_ct + sapphire.CT_OUT_VEC]
+		a5 = mem64[cb_ct + sapphire.CT_OUT_VEC]
 		t0 = a4
 		t0 = ~t0
 		t0 &= a5
@@ -1136,70 +1136,70 @@ contract_satisfies_callback:
 			goto .csc_no
 		end
 		// 3. Clobbers+outputs: ((fn.out|fn.clob) & ~(cb.out|cb.clob)) == 0
-		t0 = mem64[fn_ct + kyogre.CT_CLOB_MASK]
+		t0 = mem64[fn_ct + sapphire.CT_CLOB_MASK]
 		t0 |= a2
-		t1 = mem64[cb_ct + kyogre.CT_CLOB_MASK]
+		t1 = mem64[cb_ct + sapphire.CT_CLOB_MASK]
 		t1 |= a3
 		t1 = ~t1
 		t0 &= t1
 		if t0 ~= 0 then
 			goto .csc_no
 		end
-		t0 = mem64[fn_ct + kyogre.CT_CLOB_VEC]
+		t0 = mem64[fn_ct + sapphire.CT_CLOB_VEC]
 		t0 |= a4
-		t1 = mem64[cb_ct + kyogre.CT_CLOB_VEC]
+		t1 = mem64[cb_ct + sapphire.CT_CLOB_VEC]
 		t1 |= a5
 		t1 = ~t1
 		t0 &= t1
 		if t0 ~= 0 then
 			goto .csc_no
 		end
-		t0 = mem64[fn_ct + kyogre.CT_FLAGS]
-		t1 = mem64[cb_ct + kyogre.CT_FLAGS]
+		t0 = mem64[fn_ct + sapphire.CT_FLAGS]
+		t1 = mem64[cb_ct + sapphire.CT_FLAGS]
 		a2 = t0
-		a2 &= kyogre.CT_FLG_CLOB_FLAGS
+		a2 &= sapphire.CT_FLG_CLOB_FLAGS
 		if a2 ~= 0 then
 			a3 = t1
-			a3 &= kyogre.CT_FLG_CLOB_FLAGS
+			a3 &= sapphire.CT_FLG_CLOB_FLAGS
 			if a3 == 0 then
 				goto .csc_no
 			end
 		end
 		// 4. stack_max & stack_net
 		a3 = t1
-		a3 &= kyogre.CT_FLG_HAS_SMAX
+		a3 &= sapphire.CT_FLG_HAS_SMAX
 		if a3 ~= 0 then
 			a2 = t0
-			a2 &= kyogre.CT_FLG_HAS_SMAX
+			a2 &= sapphire.CT_FLG_HAS_SMAX
 			if a2 == 0 then
 				goto .csc_no
 			end
-			a4 = mem64[fn_ct + kyogre.CT_STACK_MAX]
-			a5 = mem64[cb_ct + kyogre.CT_STACK_MAX]
+			a4 = mem64[fn_ct + sapphire.CT_STACK_MAX]
+			a5 = mem64[cb_ct + sapphire.CT_STACK_MAX]
 			if a4 >u a5 then
 				goto .csc_no
 			end
 		end
 		a3 = t1
-		a3 &= kyogre.CT_FLG_HAS_SNET
+		a3 &= sapphire.CT_FLG_HAS_SNET
 		if a3 ~= 0 then
 			a2 = t0
-			a2 &= kyogre.CT_FLG_HAS_SNET
+			a2 &= sapphire.CT_FLG_HAS_SNET
 			if a2 == 0 then
 				goto .csc_no
 			end
-			a4 = mem64[fn_ct + kyogre.CT_STACK_NET]
-			a5 = mem64[cb_ct + kyogre.CT_STACK_NET]
+			a4 = mem64[fn_ct + sapphire.CT_STACK_NET]
+			a5 = mem64[cb_ct + sapphire.CT_STACK_NET]
 			if a4 ~= a5 then
 				goto .csc_no
 			end
 		end
 		// 5. noreturn
 		a3 = t1
-		a3 &= kyogre.CT_FLG_NORETURN
+		a3 &= sapphire.CT_FLG_NORETURN
 		if a3 ~= 0 then
 			a2 = t0
-			a2 &= kyogre.CT_FLG_NORETURN
+			a2 &= sapphire.CT_FLG_NORETURN
 			if a2 == 0 then
 				goto .csc_no
 			end
@@ -1222,20 +1222,20 @@ lookup_cb_field:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rec: u64), align 16
 			mod_idx = a0
 			fname = a1
-			arr = mem64[state + kyogre.ST_CB_FIELDS]
-			len = mem64[state + kyogre.ST_CB_FIELD_LEN]
+			arr = mem64[state + sapphire.ST_CB_FIELDS]
+			len = mem64[state + sapphire.ST_CB_FIELD_LEN]
 			r0 = 0
 			if arr ~= 0 then
 				idx = 0
 				while idx <s len do
-					t0 = kyogre.CBF_SIZE
+					t0 = sapphire.CBF_SIZE
 					t1 = idx
 					t1 *= t0
 					t1 += arr
-					t0 = mem64[t1 + kyogre.CBF_MOD]
+					t0 = mem64[t1 + sapphire.CBF_MOD]
 					if t0 == mod_idx then
 						mem64[stack + frame.rec] = t1
-						a0 = mem64[t1 + kyogre.CBF_FNAME]
+						a0 = mem64[t1 + sapphire.CBF_FNAME]
 						a1 = fname
 						invoke sys.streq
 						if r0 ~= 0 then
@@ -1267,7 +1267,7 @@ find_cb_field_for_expr:
 			if cur == 0 then
 				goto .fcfe_done
 			end
-			t0 = mem64[state + kyogre.ST_CB_FIELD_LEN]
+			t0 = mem64[state + sapphire.ST_CB_FIELD_LEN]
 			if t0 == 0 then
 				goto .fcfe_done
 			end
@@ -1278,43 +1278,43 @@ find_cb_field_for_expr:
 				top -= 1
 				cur = mem64[stk_base + top * 8]
 				if cur ~= 0 then
-					t0 = mem64[cur + kyogre.EX_KIND]
+					t0 = mem64[cur + sapphire.EX_KIND]
 					match t0
-						when kyogre.EXPR_QUAL then
-							a0 = mem64[stmt + kyogre.SN_MOD]
-							a1 = mem64[cur + kyogre.EX_A]
+						when sapphire.EXPR_QUAL then
+							a0 = mem64[stmt + sapphire.SN_MOD]
+							a1 = mem64[cur + sapphire.EX_A]
 							invoke core.find_mod_in_scope
 							if r0 >=s 0 then
 								a0 := r0
-								a1 = mem64[cur + kyogre.EX_B]
+								a1 = mem64[cur + sapphire.EX_B]
 								invoke lookup_cb_field
 							else
-								a0 = mem64[cur + kyogre.EX_A]
-								a1 = mem64[cur + kyogre.EX_B]
+								a0 = mem64[cur + sapphire.EX_A]
+								a1 = mem64[cur + sapphire.EX_B]
 								invoke sys.str_join_dot
 								a1 = r0
-								a0 = mem64[stmt + kyogre.SN_MOD]
+								a0 = mem64[stmt + sapphire.SN_MOD]
 								invoke lookup_cb_field
 							end
 							if r0 ~= 0 then
 								goto .fcfe_done
 							end
-						when kyogre.EXPR_SYM then
-							a0 = mem64[stmt + kyogre.SN_MOD]
-							a1 = mem64[cur + kyogre.EX_B]
+						when sapphire.EXPR_SYM then
+							a0 = mem64[stmt + sapphire.SN_MOD]
+							a1 = mem64[cur + sapphire.EX_B]
 							invoke lookup_cb_field
 							if r0 ~= 0 then
 								goto .fcfe_done
 							end
-						when kyogre.EXPR_BINARY then
-							t1 = mem64[cur + kyogre.EX_OP]
+						when sapphire.EXPR_BINARY then
+							t1 = mem64[cur + sapphire.EX_OP]
 							if t1 == '+' then
 								// Push EX_B first so EX_A is popped and visited first
 								if top <s 31 then
-									t0 = mem64[cur + kyogre.EX_B]
+									t0 = mem64[cur + sapphire.EX_B]
 									mem64[stk_base + top * 8] = t0
 									top += 1
-									t0 = mem64[cur + kyogre.EX_A]
+									t0 = mem64[cur + sapphire.EX_A]
 									mem64[stk_base + top * 8] = t0
 									top += 1
 								end
@@ -1337,8 +1337,8 @@ resolve_cb_field_contract:
 		let cbf @ abi.s0
 		frame save abi.lr, abi.s0, locals(buf1: u8[128], buf2: u8[128]), align 16
 			cbf = a0
-			a0 = mem64[cbf + kyogre.CBF_TEXT]
-			a1 = mem64[cbf + kyogre.CBF_MOD]
+			a0 = mem64[cbf + sapphire.CBF_TEXT]
+			a1 = mem64[cbf + sapphire.CBF_MOD]
 			addr_stack @a2, frame.buf1
 			addr_stack @a3, frame.buf2
 			invoke parse_mod_sym_from_text
@@ -1855,36 +1855,36 @@ apply_callee_state:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			cst = a0
 			ct = a1
-			t0 = mem64[ct + kyogre.CT_IN_MASK]
+			t0 = mem64[ct + sapphire.CT_IN_MASK]
 			t1 = mem64[cst + advise.CS_VAL_GP]
 			t1 = ~t1
 			miss_gp = t0
 			miss_gp &= t1
 
-			t0 = mem64[ct + kyogre.CT_IN_VEC]
+			t0 = mem64[ct + sapphire.CT_IN_VEC]
 			t1 = mem64[cst + advise.CS_VAL_VEC]
 			t1 = ~t1
 			miss_vec = t0
 			miss_vec &= t1
 
-			a1 = mem64[ct + kyogre.CT_CLOB_MASK]
-			t0 = mem64[ct + kyogre.CT_OUT_MASK]
+			a1 = mem64[ct + sapphire.CT_CLOB_MASK]
+			t0 = mem64[ct + sapphire.CT_OUT_MASK]
 			t0 = ~t0
 			a1 &= t0
-			a2 = mem64[ct + kyogre.CT_CLOB_VEC]
-			t0 = mem64[ct + kyogre.CT_OUT_VEC]
+			a2 = mem64[ct + sapphire.CT_CLOB_VEC]
+			t0 = mem64[ct + sapphire.CT_OUT_VEC]
 			t0 = ~t0
 			a2 &= t0
 			a0 = cst
 			invoke cstate_clobber
 
 			a0 = cst
-			a1 = mem64[ct + kyogre.CT_OUT_MASK]
-			a2 = mem64[ct + kyogre.CT_OUT_VEC]
+			a1 = mem64[ct + sapphire.CT_OUT_MASK]
+			a2 = mem64[ct + sapphire.CT_OUT_VEC]
 			invoke cstate_define
 
 			a0 = cst
-			a1 = mem64[ct + kyogre.CT_OUT_MASK]
+			a1 = mem64[ct + sapphire.CT_OUT_MASK]
 			invoke cstate_clear_reg_sym
 
 			r0 = miss_gp
@@ -2102,8 +2102,8 @@ print_contract_line:
 					end
 				end
 			end
-			t0 = mem64[state + kyogre.ST_ADV_FLAGS]
-			t0 &= kyogre.ADVF_CONTRACTS
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_CONTRACTS
 			if t0 == 0 then
 				goto .pcl_done
 			end
@@ -2141,7 +2141,7 @@ print_contract_line:
 		ret
 	end
 
-d_s_ct_hdr: byte "# Kyogre Contract Verification\n", 0
+d_s_ct_hdr: byte "# Sapphire Contract Verification\n", 0
 s_st_prov:  byte "[PROVEN  ] ", 0
 s_st_viol:  byte "[VIOLATED] ", 0
 s_st_unpr:  byte "[UNPROVEN] ", 0
@@ -2176,13 +2176,13 @@ verify_cb_store:
 			a0 = sval
 			a0 -= 2
 			invoke core.sym_ptr
-			t0 = mem64[r0 + kyogre.SM_KIND]
+			t0 = mem64[r0 + sapphire.SM_KIND]
 			if t0 ~= 0 then
 				r0 = 2
 				goto .vcs_done
 			end
-			a1 = mem64[r0 + kyogre.SM_NAME]
-			a0 = mem64[r0 + kyogre.SM_MOD]
+			a1 = mem64[r0 + sapphire.SM_NAME]
+			a0 = mem64[r0 + sapphire.SM_MOD]
 			invoke find_contract_for_sym
 			if r0 == 0 then
 				r0 = 2
@@ -2222,13 +2222,13 @@ verify_data_item_against_cb:
 			if r0 >=s 0 then
 				a0 := r0
 				invoke core.sym_ptr
-				t0 = mem64[r0 + kyogre.SM_KIND]
+				t0 = mem64[r0 + sapphire.SM_KIND]
 				if t0 ~= 0 then
 					r0 = 2
 					goto .vdi_done
 				end
-				a1 = mem64[r0 + kyogre.SM_NAME]
-				a0 = mem64[r0 + kyogre.SM_MOD]
+				a1 = mem64[r0 + sapphire.SM_NAME]
+				a0 = mem64[r0 + sapphire.SM_MOD]
 				invoke find_contract_for_sym
 				if r0 == 0 then
 					r0 = 2
@@ -2271,8 +2271,8 @@ find_cb_field_at_off:
 			mod_idx = a0
 			sname = a1
 			off = a2
-			arr = mem64[state + kyogre.ST_CB_FIELDS]
-			t0 = mem64[state + kyogre.ST_CB_FIELD_LEN]
+			arr = mem64[state + sapphire.ST_CB_FIELDS]
+			t0 = mem64[state + sapphire.ST_CB_FIELD_LEN]
 			mem64[stack + frame.len] = t0
 			r0 = 0
 			if arr ~= 0 then
@@ -2283,16 +2283,16 @@ find_cb_field_at_off:
 					r0 = 0
 					goto .fco_done
 				end
-				t0 = kyogre.CBF_SIZE
+				t0 = sapphire.CBF_SIZE
 				t1 = idx
 				t1 *= t0
 				t1 += arr
-				t0 = mem64[t1 + kyogre.CBF_MOD]
+				t0 = mem64[t1 + sapphire.CBF_MOD]
 				if t0 == mod_idx then
-					t0 = mem64[t1 + kyogre.CBF_OFF]
+					t0 = mem64[t1 + sapphire.CBF_OFF]
 					if t0 == off then
 						mem64[stack + frame.rec] = t1
-						a0 = mem64[t1 + kyogre.CBF_SNAME]
+						a0 = mem64[t1 + sapphire.CBF_SNAME]
 						a1 = sname
 						invoke sys.streq
 						if r0 ~= 0 then
@@ -2334,7 +2334,7 @@ check_callback_vtables:
 		let ctx @ abi.s0, sidx @ abi.s1, st @ abi.s2, status @ abi.s3, cur @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], pcla: u8[56], pfa: u8[72], stmt_len: u64, smod: u64, sname: u64, boff: u64, chk_cnt: u64, dst: u64, esz: u64, items: u64, icnt: u64, iidx: u64, cb_ct: u64, rep_mod: u64, rep_sym: u64), align 16
 			ctx = a0
-			t0 = mem64[state + kyogre.ST_STMT_LEN]
+			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			mem64[stack + frame.stmt_len] = t0
 			sidx = 0
 			.wlp_5:
@@ -2345,10 +2345,10 @@ check_callback_vtables:
 			a0 = sidx
 			invoke core.stmt_ptr
 			st = r0
-			t0 = mem64[st + kyogre.SN_KIND]
-			if t0 == kyogre.STMT_LABEL then
-				a0 = mem64[st + kyogre.SN_FILE]
-				a1 = mem64[st + kyogre.SN_LINE]
+			t0 = mem64[st + sapphire.SN_KIND]
+			if t0 == sapphire.STMT_LABEL then
+				a0 = mem64[st + sapphire.SN_FILE]
+				a1 = mem64[st + sapphire.SN_LINE]
 				addr.near @a2, d_s_adv_vt_kw
 				a3 = 13
 				invoke find_adv_annot_at
@@ -2356,7 +2356,7 @@ check_callback_vtables:
 					goto .ccv_nx
 				end
 				a0 := r0
-				a1 = mem64[st + kyogre.SN_MOD]
+				a1 = mem64[st + sapphire.SN_MOD]
 				addr_stack @a2, frame.buf1
 				addr_stack @a3, frame.buf2
 				invoke parse_mod_sym_from_text
@@ -2378,16 +2378,16 @@ check_callback_vtables:
 				end
 				a0 = cur
 				invoke core.stmt_ptr
-				t0 = mem64[r0 + kyogre.SN_KIND]
-				if t0 ~= kyogre.STMT_DATA then
+				t0 = mem64[r0 + sapphire.SN_KIND]
+				if t0 ~= sapphire.STMT_DATA then
 					goto .ccv_vt_rep
 				end
 				mem64[stack + frame.dst] = r0
-				t0 = mem64[r0 + kyogre.SN_ARG1]
+				t0 = mem64[r0 + sapphire.SN_ARG1]
 				mem64[stack + frame.esz] = t0
-				t0 = mem64[r0 + kyogre.SN_ARG2]
+				t0 = mem64[r0 + sapphire.SN_ARG2]
 				mem64[stack + frame.items] = t0
-				t0 = mem64[r0 + kyogre.SN_ARG3]
+				t0 = mem64[r0 + sapphire.SN_ARG3]
 				mem64[stack + frame.icnt] = t0
 				t0 = 0
 				mem64[stack + frame.iidx] = t0
@@ -2409,18 +2409,18 @@ check_callback_vtables:
 					invoke resolve_cb_field_contract
 					a2 = r0
 					t0 = mem64[stack + frame.iidx]
-					t1 = kyogre.DI_SIZE
+					t1 = sapphire.DI_SIZE
 					t0 *= t1
 					t1 = mem64[stack + frame.items]
 					t0 += t1
-					t1 = mem64[t0 + kyogre.DI_KIND]
+					t1 = mem64[t0 + sapphire.DI_KIND]
 					if t1 ~= 0 then
 						if status ~= 1 then
 							status = 2
 						end
 					else
 						a0 = mem64[stack + frame.dst]
-						a1 = mem64[t0 + kyogre.DI_PTR]
+						a1 = mem64[t0 + sapphire.DI_PTR]
 						invoke verify_data_item_against_cb
 						if r0 == 1 then
 							status = 1
@@ -2447,18 +2447,18 @@ check_callback_vtables:
 				if t0 == 0 then
 					status = 2
 				end
-				a0 = mem64[st + kyogre.SN_ARG1]
+				a0 = mem64[st + sapphire.SN_ARG1]
 				invoke core.sym_ptr
-				t0 = mem64[r0 + kyogre.SM_NAME]
+				t0 = mem64[r0 + sapphire.SM_NAME]
 				mem64[stack + frame.rep_sym] = t0
-				a0 = mem64[st + kyogre.SN_MOD]
+				a0 = mem64[st + sapphire.SN_MOD]
 				invoke core.mod_ptr
-				t0 = mem64[r0 + kyogre.MOD_NAME]
+				t0 = mem64[r0 + sapphire.MOD_NAME]
 				mem64[stack + frame.rep_mod] = t0
 				goto .ccv_emit
-			elseif t0 == kyogre.STMT_DATA then
-				a0 = mem64[st + kyogre.SN_FILE]
-				a1 = mem64[st + kyogre.SN_LINE]
+			elseif t0 == sapphire.STMT_DATA then
+				a0 = mem64[st + sapphire.SN_FILE]
+				a1 = mem64[st + sapphire.SN_LINE]
 				addr.near @a2, d_s_adv_cb_kw
 				a3 = 15
 				invoke find_adv_annot_at
@@ -2466,7 +2466,7 @@ check_callback_vtables:
 					goto .ccv_nx
 				end
 				a0 := r0
-				a1 = mem64[st + kyogre.SN_MOD]
+				a1 = mem64[st + sapphire.SN_MOD]
 				addr_stack @a2, frame.buf1
 				addr_stack @a3, frame.buf2
 				invoke parse_mod_sym_from_text
@@ -2477,9 +2477,9 @@ check_callback_vtables:
 				a1 := r1
 				invoke find_contract_for_sym
 				mem64[stack + frame.cb_ct] = r0
-				t0 = mem64[st + kyogre.SN_ARG2]
+				t0 = mem64[st + sapphire.SN_ARG2]
 				mem64[stack + frame.items] = t0
-				t0 = mem64[st + kyogre.SN_ARG3]
+				t0 = mem64[st + sapphire.SN_ARG3]
 				mem64[stack + frame.icnt] = t0
 				status = 0
 				cur = 0
@@ -2488,19 +2488,19 @@ check_callback_vtables:
 				if cur >=s t0 then
 					goto .ccv_cd_rep
 				end
-				t0 = kyogre.DI_SIZE
+				t0 = sapphire.DI_SIZE
 				t1 = cur
 				t1 *= t0
 				t0 = mem64[stack + frame.items]
 				t1 += t0
-				t0 = mem64[t1 + kyogre.DI_KIND]
+				t0 = mem64[t1 + sapphire.DI_KIND]
 				if t0 ~= 0 then
 					if status ~= 1 then
 						status = 2
 					end
 				else
 					a0 = st
-					a1 = mem64[t1 + kyogre.DI_PTR]
+					a1 = mem64[t1 + sapphire.DI_PTR]
 					a2 = mem64[stack + frame.cb_ct]
 					invoke verify_data_item_against_cb
 					if r0 == 1 then
@@ -2514,9 +2514,9 @@ check_callback_vtables:
 				cur += 1
 				goto .wlp_8
 				.ccv_cd_rep:
-				a0 = mem64[st + kyogre.SN_MOD]
+				a0 = mem64[st + sapphire.SN_MOD]
 				invoke core.mod_ptr
-				t0 = mem64[r0 + kyogre.MOD_NAME]
+				t0 = mem64[r0 + sapphire.MOD_NAME]
 				mem64[stack + frame.rep_mod] = t0
 				addr.near @t0, d_s_cb_data_nm
 				mem64[stack + frame.rep_sym] = t0
@@ -2527,9 +2527,9 @@ check_callback_vtables:
 				mem64[stack + frame.pcla + PCLA_MOD] = t0
 				t0 = mem64[stack + frame.rep_sym]
 				mem64[stack + frame.pcla + PCLA_SYM] = t0
-				t0 = mem64[st + kyogre.SN_FILE]
+				t0 = mem64[st + sapphire.SN_FILE]
 				mem64[stack + frame.pcla + PCLA_FILE] = t0
-				t0 = mem64[st + kyogre.SN_LINE]
+				t0 = mem64[st + sapphire.SN_LINE]
 				mem64[stack + frame.pcla + PCLA_LINE] = t0
 				if status == 0 then
 					addr.near @t0, s_st_prov
@@ -2551,9 +2551,9 @@ check_callback_vtables:
 						mem64[stack + frame.pfa + PFA_CTX] = ctx
 						addr.near @t0, d_r_cviol
 						mem64[stack + frame.pfa + PFA_RULE] = t0
-						t0 = mem64[st + kyogre.SN_FILE]
+						t0 = mem64[st + sapphire.SN_FILE]
 						mem64[stack + frame.pfa + PFA_FILE] = t0
-						t0 = mem64[st + kyogre.SN_LINE]
+						t0 = mem64[st + sapphire.SN_LINE]
 						mem64[stack + frame.pfa + PFA_LINE] = t0
 						addr.near @t0, d_s_cb_vt_viol
 						mem64[stack + frame.pfa + PFA_MSG] = t0
@@ -2578,9 +2578,9 @@ check_callback_vtables:
 						mem64[stack + frame.pfa + PFA_CTX] = ctx
 						addr.near @t0, d_r_cunpr
 						mem64[stack + frame.pfa + PFA_RULE] = t0
-						t0 = mem64[st + kyogre.SN_FILE]
+						t0 = mem64[st + sapphire.SN_FILE]
 						mem64[stack + frame.pfa + PFA_FILE] = t0
-						t0 = mem64[st + kyogre.SN_LINE]
+						t0 = mem64[st + sapphire.SN_LINE]
 						mem64[stack + frame.pfa + PFA_LINE] = t0
 						addr.near @t0, d_s_cb_vt_unp
 						mem64[stack + frame.pfa + PFA_MSG] = t0
@@ -2851,14 +2851,14 @@ cc_apply_call_effects:
 				end
 			end
 			// Update CCC_CUR_CLOB for callee clobbers (st, callee_name) and outputs (0, 0)
-			a0 = mem64[ct + kyogre.CT_CLOB_MASK]
-			a1 = mem64[ct + kyogre.CT_OUT_MASK]
+			a0 = mem64[ct + sapphire.CT_CLOB_MASK]
+			a1 = mem64[ct + sapphire.CT_OUT_MASK]
 			t0 = a1
 			t0 = ~t0
 			a0 &= t0
 			a2 = mem64[ccc + CCC_CUR_CLOB]
 			a3 = mem64[ccc + CCC_ST]
-			a4 = mem64[ct + kyogre.CT_NAME]
+			a4 = mem64[ct + sapphire.CT_NAME]
 			a5 = 32
 			while a5 ~= 0 do
 				t0 = a0
@@ -2880,26 +2880,26 @@ cc_apply_call_effects:
 				a1 >>= 1
 				a5 -= 1
 			end
-			t0 = mem64[ct + kyogre.CT_OUT_MASK]
-			t1 = mem64[ct + kyogre.CT_CLOB_MASK]
+			t0 = mem64[ct + sapphire.CT_OUT_MASK]
+			t1 = mem64[ct + sapphire.CT_CLOB_MASK]
 			t0 |= t1
 			t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 			t1 |= t0
 			mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
 
-			t0 = mem64[ct + kyogre.CT_OUT_VEC]
-			t1 = mem64[ct + kyogre.CT_CLOB_VEC]
+			t0 = mem64[ct + sapphire.CT_OUT_VEC]
+			t1 = mem64[ct + sapphire.CT_CLOB_VEC]
 			t0 |= t1
 			t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
 			t1 |= t0
 			mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
 
-			flg = mem64[ct + kyogre.CT_FLAGS]
+			flg = mem64[ct + sapphire.CT_FLAGS]
 			// CLOB_FLAGS checked for modes 0, 1, 4 (not mech modes 2, 3)
 			if mode ~= 2 then
 				if mode ~= 3 then
 					t0 = flg
-					t0 &= kyogre.CT_FLG_CLOB_FLAGS
+					t0 &= sapphire.CT_FLG_CLOB_FLAGS
 					if t0 ~= 0 then
 						t1 = 1
 						mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t1
@@ -2908,7 +2908,7 @@ cc_apply_call_effects:
 			end
 			// HAS_SMAX
 			t0 = flg
-			t0 &= kyogre.CT_FLG_HAS_SMAX
+			t0 &= sapphire.CT_FLG_HAS_SMAX
 			if t0 ~= 0 then
 				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 				// Modes 0, 1, 4 skip smax if sdepth < 0 (except raw_entry clamps negative sdepth to 0!)
@@ -2916,8 +2916,8 @@ cc_apply_call_effects:
 					if mode ~= 3 then
 						if t0 <s 0 then
 							t1 = mem64[ccc + CCC_CD]
-							t1 = mem64[t1 + kyogre.CT_FLAGS]
-							t1 &= kyogre.CT_FLG_RAW_ENTRY
+							t1 = mem64[t1 + sapphire.CT_FLAGS]
+							t1 &= sapphire.CT_FLG_RAW_ENTRY
 							if t1 == 0 then
 								goto .cace_snet
 							end
@@ -2925,7 +2925,7 @@ cc_apply_call_effects:
 						end
 					end
 				end
-				t1 = mem64[ct + kyogre.CT_STACK_MAX]
+				t1 = mem64[ct + sapphire.CT_STACK_MAX]
 				t0 += t1
 				if mode == 1 then
 					t0 += 8
@@ -2941,10 +2941,10 @@ cc_apply_call_effects:
 			// HAS_SNET (all modes except tail mode 4)
 			if mode ~= 4 then
 				t0 = flg
-				t0 &= kyogre.CT_FLG_HAS_SNET
+				t0 &= sapphire.CT_FLG_HAS_SNET
 				if t0 ~= 0 then
 					t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-					t1 = mem64[ct + kyogre.CT_STACK_NET]
+					t1 = mem64[ct + sapphire.CT_STACK_NET]
 					t0 += t1
 					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
 				end
@@ -2960,11 +2960,11 @@ cc_do_ret:
 		let ccc @ abi.arg0, cd @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
 		let a2 @ abi.arg2, a3 @ abi.arg3
 		cd = mem64[ccc + CCC_CD]
-		t0 = mem64[cd + kyogre.CT_OUT_MASK]
+		t0 = mem64[cd + sapphire.CT_OUT_MASK]
 		t1 = mem64[ccc + CCC_CUR + advise.CS_VAL_GP]
 		t1 = ~t1
 		t0 &= t1
-		a2 = mem64[cd + kyogre.CT_OUT_VEC]
+		a2 = mem64[cd + sapphire.CT_OUT_VEC]
 		a3 = mem64[ccc + CCC_CUR + advise.CS_VAL_VEC]
 		a3 = ~a3
 		a2 &= a3
@@ -2991,8 +2991,8 @@ cc_do_ret:
 		t0 |= t1
 		mem64[ccc + CCC_ACT_FLAGS] = t0
 
-		t0 = mem64[cd + kyogre.CT_FLAGS]
-		t0 &= kyogre.CT_FLG_NORETURN
+		t0 = mem64[cd + sapphire.CT_FLAGS]
+		t0 &= sapphire.CT_FLG_NORETURN
 		if t0 ~= 0 then
 			t1 = 1
 			mem64[ccc + CCC_RET_IN_NR] = t1
@@ -3117,8 +3117,8 @@ cc_step_a64_ctrl:
 			end
 			if r0 ~= 0 then
 				t0 = mem64[ccc + CCC_CD]
-				t0 = mem64[t0 + kyogre.CT_FLAGS]
-				t0 &= kyogre.CT_FLG_RAW_ENTRY
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_RAW_ENTRY
 				if t0 ~= 0 then
 					// Hardware eret restores PSTATE/NZCV from SPSR_ELx!
 					t1 = 0
@@ -3143,8 +3143,8 @@ cc_step_a64_ctrl:
 				t0 |= 1
 				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
 				t0 = mem64[ccc + CCC_CD]
-				t0 = mem64[t0 + kyogre.CT_FLAGS]
-				t0 &= kyogre.CT_FLG_NORETURN
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_NORETURN
 				if t0 ~= 0 then
 					t1 = 0
 					mem64[ccc + CCC_FALLS_THRU] = t1
@@ -3158,7 +3158,7 @@ cc_step_a64_ctrl:
 			addr.near @a1, d_cm_br
 			invoke sys.streq
 			if r0 ~= 0 then
-				mc = mem64[st + kyogre.SN_MECH_CALL]
+				mc = mem64[st + sapphire.SN_MECH_CALL]
 				if mc ~= 0 then
 					goto .cac_mech
 				end
@@ -3171,13 +3171,13 @@ cc_step_a64_ctrl:
 			addr.near @a1, d_cm_blr
 			invoke sys.streq
 			if r0 ~= 0 then
-				mc = mem64[st + kyogre.SN_MECH_CALL]
+				mc = mem64[st + sapphire.SN_MECH_CALL]
 				if mc ~= 0 then
 					goto .cac_mech
 				end
-				a0 = mem64[st + kyogre.SN_FILE]
-				a1 = mem64[st + kyogre.SN_LINE]
-				a2 = mem64[st + kyogre.SN_MOD]
+				a0 = mem64[st + sapphire.SN_FILE]
+				a1 = mem64[st + sapphire.SN_LINE]
+				a2 = mem64[st + sapphire.SN_MOD]
 				invoke find_call_contract_at
 				if r0 == 0 then
 					goto .cac_indir
@@ -3213,8 +3213,8 @@ cc_step_a64_ctrl:
 				end
 				a0 := r0
 				invoke core.sym_ptr
-				a2 = mem64[r0 + kyogre.SM_NAME]
-				a1 = mem64[r0 + kyogre.SM_MOD]
+				a2 = mem64[r0 + sapphire.SM_NAME]
+				a1 = mem64[r0 + sapphire.SM_MOD]
 				a0 = ccc
 				invoke cc_find_contract_for_sym
 				if r0 == 0 then
@@ -3226,8 +3226,8 @@ cc_step_a64_ctrl:
 				a1 = mc
 				a2 = 0
 				invoke cc_apply_call_effects
-				t0 = mem64[mc + kyogre.CT_FLAGS]
-				t0 &= kyogre.CT_FLG_NORETURN
+				t0 = mem64[mc + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_NORETURN
 				if t0 ~= 0 then
 					t1 = 0
 					mem64[ccc + CCC_FALLS_THRU] = t1
@@ -3263,10 +3263,10 @@ cc_step_a64_ctrl:
 				if mc ~= t0 then
 					a0 = mc
 					invoke core.sym_ptr
-					t0 = mem64[r0 + kyogre.SM_KIND]
+					t0 = mem64[r0 + sapphire.SM_KIND]
 					if t0 == 0 then
-						a2 = mem64[r0 + kyogre.SM_NAME]
-						a1 = mem64[r0 + kyogre.SM_MOD]
+						a2 = mem64[r0 + sapphire.SM_NAME]
+						a1 = mem64[r0 + sapphire.SM_MOD]
 						a0 = ccc
 						invoke cc_find_contract_for_sym
 						if r0 ~= 0 then
@@ -3351,8 +3351,8 @@ cc_step_a64_ctrl:
 			end
 			a0 := r0
 			invoke core.sym_ptr
-			a2 = mem64[r0 + kyogre.SM_NAME]
-			a1 = mem64[r0 + kyogre.SM_MOD]
+			a2 = mem64[r0 + sapphire.SM_NAME]
+			a1 = mem64[r0 + sapphire.SM_MOD]
 			a0 = ccc
 			invoke cc_find_contract_for_sym
 			if r0 == 0 then
@@ -3374,8 +3374,8 @@ cc_step_a64_ctrl:
 			else
 				t1 = 0
 				mem64[ccc + CCC_FALLS_THRU] = t1
-				t0 = mem64[mnem + kyogre.CT_FLAGS]
-				t0 &= kyogre.CT_FLG_NORETURN
+				t0 = mem64[mnem + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_NORETURN
 				if t0 ~= 0 then
 					r0 = CC_ACT_PROP
 				else
@@ -4425,11 +4425,11 @@ cc_step_a64_gen:
 										t0 = mem64[ptr + a64_enc.AO_KIND]
 										if t0 == a64_enc.AOP_IMM then
 											a1 = mem64[ptr + a64_enc.AO_E]
-											t0 = mem64[a1 + kyogre.EX_KIND]
-											if t0 == kyogre.EXPR_RELOC then
-												t1 = mem64[a1 + kyogre.EX_OP]
-												if t1 == kyogre.RELOC_OP_LO12 then
-													a1 = mem64[a1 + kyogre.EX_A]
+											t0 = mem64[a1 + sapphire.EX_KIND]
+											if t0 == sapphire.EXPR_RELOC then
+												t1 = mem64[a1 + sapphire.EX_OP]
+												if t1 == sapphire.RELOC_OP_LO12 then
+													a1 = mem64[a1 + sapphire.EX_A]
 													a0 = st
 													invoke advise.resolve_expr_to_label_sym
 													if r0 >=s 0 then
@@ -4443,10 +4443,10 @@ cc_step_a64_gen:
 														end
 													end
 												end
-											elseif t0 == kyogre.EXPR_BINARY then
-												t1 = mem64[a1 + kyogre.EX_OP]
-												if t1 == kyogre.TOK_AMP then
-													a1 = mem64[a1 + kyogre.EX_A]
+											elseif t0 == sapphire.EXPR_BINARY then
+												t1 = mem64[a1 + sapphire.EX_OP]
+												if t1 == sapphire.TOK_AMP then
+													a1 = mem64[a1 + sapphire.EX_A]
 													a0 = st
 													invoke advise.resolve_expr_to_label_sym
 													if r0 >=s 0 then
@@ -4703,8 +4703,8 @@ cc_step_x86_ctrl:
 			end
 			if r0 ~= 0 then
 				t0 = mem64[ccc + CCC_CD]
-				t0 = mem64[t0 + kyogre.CT_FLAGS]
-				t0 &= kyogre.CT_FLG_RAW_ENTRY
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_RAW_ENTRY
 				if t0 ~= 0 then
 					// Hardware iret* restores RFLAGS from the interrupt frame!
 					t1 = 0
@@ -4729,8 +4729,8 @@ cc_step_x86_ctrl:
 			end
 			if r0 ~= 0 then
 				t0 = mem64[ccc + CCC_CD]
-				t0 = mem64[t0 + kyogre.CT_FLAGS]
-				t0 &= kyogre.CT_FLG_RAW_ENTRY
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_RAW_ENTRY
 				if t0 ~= 0 then
 					t1 = 0
 					mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t1
@@ -4757,8 +4757,8 @@ cc_step_x86_ctrl:
 				t0 = 1
 				mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
 				t0 = mem64[ccc + CCC_CD]
-				t0 = mem64[t0 + kyogre.CT_FLAGS]
-				t0 &= kyogre.CT_FLG_NORETURN
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_NORETURN
 				if t0 ~= 0 then
 					t1 = 0
 					mem64[ccc + CCC_FALLS_THRU] = t1
@@ -4772,7 +4772,7 @@ cc_step_x86_ctrl:
 			addr.near @a1, advise.xm_call
 			invoke sys.streq
 			if r0 ~= 0 then
-				mc = mem64[st + kyogre.SN_MECH_CALL]
+				mc = mem64[st + sapphire.SN_MECH_CALL]
 				if mc ~= 0 then
 					goto .cxc_mech_call
 				end
@@ -4793,8 +4793,8 @@ cc_step_x86_ctrl:
 				end
 				a0 := r0
 				invoke core.sym_ptr
-				a2 = mem64[r0 + kyogre.SM_NAME]
-				a1 = mem64[r0 + kyogre.SM_MOD]
+				a2 = mem64[r0 + sapphire.SM_NAME]
+				a1 = mem64[r0 + sapphire.SM_MOD]
 				a0 = ccc
 				invoke cc_find_contract_for_sym
 				if r0 == 0 then
@@ -4802,9 +4802,9 @@ cc_step_x86_ctrl:
 				end
 				goto .cxc_call_have_ct
 				.cxc_call_indir:
-				a0 = mem64[st + kyogre.SN_FILE]
-				a1 = mem64[st + kyogre.SN_LINE]
-				a2 = mem64[st + kyogre.SN_MOD]
+				a0 = mem64[st + sapphire.SN_FILE]
+				a1 = mem64[st + sapphire.SN_LINE]
+				a2 = mem64[st + sapphire.SN_MOD]
 				invoke find_call_contract_at
 				if r0 == 0 then
 					goto .cxc_indir
@@ -4815,8 +4815,8 @@ cc_step_x86_ctrl:
 				a1 = mc
 				a2 = 1          // x86 call (+8 smax)
 				invoke cc_apply_call_effects
-				t0 = mem64[mc + kyogre.CT_FLAGS]
-				t0 &= kyogre.CT_FLG_NORETURN
+				t0 = mem64[mc + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_NORETURN
 				if t0 ~= 0 then
 					t1 = 0
 					mem64[ccc + CCC_FALLS_THRU] = t1
@@ -4830,7 +4830,7 @@ cc_step_x86_ctrl:
 			addr.near @a1, advise.xm_jmp
 			invoke sys.streq
 			if r0 ~= 0 then
-				mc = mem64[st + kyogre.SN_MECH_CALL]
+				mc = mem64[st + sapphire.SN_MECH_CALL]
 				if mc ~= 0 then
 					goto .cxc_mech_call
 				end
@@ -4858,10 +4858,10 @@ cc_step_x86_ctrl:
 				if mc ~= t0 then
 					a0 = mc
 					invoke core.sym_ptr
-					t0 = mem64[r0 + kyogre.SM_KIND]
+					t0 = mem64[r0 + sapphire.SM_KIND]
 					if t0 == 0 then
-						a2 = mem64[r0 + kyogre.SM_NAME]
-						a1 = mem64[r0 + kyogre.SM_MOD]
+						a2 = mem64[r0 + sapphire.SM_NAME]
+						a1 = mem64[r0 + sapphire.SM_MOD]
 						a0 = ccc
 						invoke cc_find_contract_for_sym
 						if r0 ~= 0 then
@@ -4919,8 +4919,8 @@ cc_step_x86_ctrl:
 			end
 			a0 := r0
 			invoke core.sym_ptr
-			a2 = mem64[r0 + kyogre.SM_NAME]
-			a1 = mem64[r0 + kyogre.SM_MOD]
+			a2 = mem64[r0 + sapphire.SM_NAME]
+			a1 = mem64[r0 + sapphire.SM_MOD]
 			a0 = ccc
 			invoke cc_find_contract_for_sym
 			if r0 == 0 then
@@ -4944,8 +4944,8 @@ cc_step_x86_ctrl:
 			else
 				t1 = 0
 				mem64[ccc + CCC_FALLS_THRU] = t1
-				t0 = mem64[mnem + kyogre.CT_FLAGS]
-				t0 &= kyogre.CT_FLG_NORETURN
+				t0 = mem64[mnem + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_NORETURN
 				if t0 ~= 0 then
 					r0 = CC_ACT_PROP
 				else
@@ -5117,7 +5117,7 @@ cc_step_x86_mem:
 						addr.near @a1, d_xm_pushf
 						invoke sys.streq
 						if r0 ~= 0 then
-							t0 = mem64[st + kyogre.SN_BITS]
+							t0 = mem64[st + sapphire.SN_BITS]
 							if t0 == 16 then
 								cnt = 2
 							elseif t0 == 32 then
@@ -5131,7 +5131,7 @@ cc_step_x86_mem:
 							invoke sys.streq
 							if r0 ~= 0 then
 								op1 = 1
-								t0 = mem64[st + kyogre.SN_BITS]
+								t0 = mem64[st + sapphire.SN_BITS]
 								if t0 == 16 then
 									cnt = 2
 								elseif t0 == 32 then
@@ -6091,8 +6091,8 @@ cc_try_jumptable:
 			st = mem64[ccc + CCC_ST]
 			t0 = 0
 			mem64[ccc + CCC_FALLS_THRU] = t0
-			a0 = mem64[st + kyogre.SN_FILE]
-			a1 = mem64[st + kyogre.SN_LINE]
+			a0 = mem64[st + sapphire.SN_FILE]
+			a1 = mem64[st + sapphire.SN_LINE]
 			addr.near @a2, d_s_adv_jt_kw
 			a3 = 16
 			invoke find_adv_annot_at
@@ -6110,7 +6110,7 @@ cc_try_jumptable:
 				goto .cjt_done
 			end
 			a0 := r0
-			a1 = mem64[st + kyogre.SN_MOD]
+			a1 = mem64[st + sapphire.SN_MOD]
 			addr_stack @a2, frame.buf1
 			addr_stack @a3, frame.buf2
 			invoke parse_mod_sym_from_text
@@ -6131,11 +6131,11 @@ cc_try_jumptable:
 			cur_si = r0         // tbl_sym
 			a0 := r0
 			invoke core.sym_ptr
-			t0 = mem64[r0 + kyogre.SM_KIND]
+			t0 = mem64[r0 + sapphire.SM_KIND]
 			if t0 ~= 0 then
 				goto .cjt_bad
 			end
-			t0 = mem64[r0 + kyogre.SM_ADDR_DEF]
+			t0 = mem64[r0 + sapphire.SM_ADDR_DEF]
 			if t0 == 0 then
 				goto .cjt_bad
 			end
@@ -6148,28 +6148,28 @@ cc_try_jumptable:
 			// Verify table region is not writable
 			a0 = t1
 			invoke core.stmt_ptr
-			t0 = mem64[r0 + kyogre.SN_SRC_REG]
+			t0 = mem64[r0 + sapphire.SN_SRC_REG]
 			if t0 >=s 0 then
 				a0 = t0
 				invoke core.reg_ptr
 				mem64[stack + frame.regp] = r0
-				t0 = mem64[r0 + kyogre.RG_HAS_ATTRS]
+				t0 = mem64[r0 + sapphire.RG_HAS_ATTRS]
 				if t0 ~= 0 then
-					t1 = mem64[r0 + kyogre.RG_ATTRS]
-					t1 &= kyogre.REG_ATTR_WRITE
+					t1 = mem64[r0 + sapphire.RG_ATTRS]
+					t1 &= sapphire.REG_ATTR_WRITE
 					if t1 ~= 0 then
 						goto .cjt_bad
 					end
 				end
 				t0 = mem64[stack + frame.regp]
-				a0 = mem64[t0 + kyogre.RG_NAME]
+				a0 = mem64[t0 + sapphire.RG_NAME]
 				addr.near @a1, d_s_reg_data
 				invoke sys.streq
 				if r0 ~= 0 then
 					goto .cjt_bad
 				end
 				t0 = mem64[stack + frame.regp]
-				a0 = mem64[t0 + kyogre.RG_NAME]
+				a0 = mem64[t0 + sapphire.RG_NAME]
 				addr.near @a1, d_s_reg_bss
 				invoke sys.streq
 				if r0 ~= 0 then
@@ -6179,7 +6179,7 @@ cc_try_jumptable:
 			// Entry region
 			a0 = mem64[ccc + CCC_ENTRY_IDX]
 			invoke core.stmt_ptr
-			t0 = mem64[r0 + kyogre.SN_SRC_REG]
+			t0 = mem64[r0 + sapphire.SN_SRC_REG]
 			mem64[stack + frame.entry_reg] = t0
 
 			// Pass 1: validate every DataItem
@@ -6194,13 +6194,13 @@ cc_try_jumptable:
 			end
 			a0 = cur_si
 			invoke core.stmt_ptr
-			t0 = mem64[r0 + kyogre.SN_KIND]
-			if t0 ~= kyogre.STMT_DATA then
+			t0 = mem64[r0 + sapphire.SN_KIND]
+			if t0 ~= sapphire.STMT_DATA then
 				goto .cjt_v_done
 			end
 			mem64[stack + frame.dst] = r0
-			items = mem64[r0 + kyogre.SN_ARG2]
-			t0 = mem64[r0 + kyogre.SN_ARG3]
+			items = mem64[r0 + sapphire.SN_ARG2]
+			t0 = mem64[r0 + sapphire.SN_ARG3]
 			mem64[stack + frame.icnt] = t0
 			idx = 0
 			.wlp_14:
@@ -6208,16 +6208,16 @@ cc_try_jumptable:
 			if idx >=s t0 then
 				goto .cjt_v_dnx
 			end
-			t0 = kyogre.DI_SIZE
+			t0 = sapphire.DI_SIZE
 			t1 = idx
 			t1 *= t0
 			t1 += items
-			t0 = mem64[t1 + kyogre.DI_KIND]
+			t0 = mem64[t1 + sapphire.DI_KIND]
 			if t0 ~= 0 then
 				goto .cjt_bad
 			end
 			a0 = mem64[stack + frame.dst]
-			a1 = mem64[t1 + kyogre.DI_PTR]
+			a1 = mem64[t1 + sapphire.DI_PTR]
 			invoke advise.resolve_expr_to_label_sym
 			if r0 <s 0 then
 				goto .cjt_bad
@@ -6225,13 +6225,13 @@ cc_try_jumptable:
 			mem64[stack + frame.regp] = r0      // reuse regp for tgt_sym
 			a0 := r0
 			invoke core.sym_ptr
-			t0 = mem64[r0 + kyogre.SM_KIND]
+			t0 = mem64[r0 + sapphire.SM_KIND]
 			if t0 ~= 0 then
 				goto .cjt_bad
 			end
-			t0 = mem64[r0 + kyogre.SM_MOD]
+			t0 = mem64[r0 + sapphire.SM_MOD]
 			t1 = mem64[ccc + CCC_CD]
-			t1 = mem64[t1 + kyogre.CT_MOD]
+			t1 = mem64[t1 + sapphire.CT_MOD]
 			if t0 ~= t1 then
 				goto .cjt_bad
 			end
@@ -6246,7 +6246,7 @@ cc_try_jumptable:
 				goto .cjt_bad
 			end
 			invoke core.stmt_ptr
-			t0 = mem64[r0 + kyogre.SN_SRC_REG]
+			t0 = mem64[r0 + sapphire.SN_SRC_REG]
 			t1 = mem64[stack + frame.entry_reg]
 			if t0 ~= t1 then
 				goto .cjt_bad
@@ -6275,13 +6275,13 @@ cc_try_jumptable:
 			end
 			a0 = cur_si
 			invoke core.stmt_ptr
-			t0 = mem64[r0 + kyogre.SN_KIND]
-			if t0 ~= kyogre.STMT_DATA then
+			t0 = mem64[r0 + sapphire.SN_KIND]
+			if t0 ~= sapphire.STMT_DATA then
 				goto .cjt_done
 			end
 			mem64[stack + frame.dst] = r0
-			items = mem64[r0 + kyogre.SN_ARG2]
-			t0 = mem64[r0 + kyogre.SN_ARG3]
+			items = mem64[r0 + sapphire.SN_ARG2]
+			t0 = mem64[r0 + sapphire.SN_ARG3]
 			mem64[stack + frame.icnt] = t0
 			idx = 0
 			.wlp_16:
@@ -6289,12 +6289,12 @@ cc_try_jumptable:
 			if idx >=s t0 then
 				goto .cjt_p_dnx
 			end
-			t0 = kyogre.DI_SIZE
+			t0 = sapphire.DI_SIZE
 			t1 = idx
 			t1 *= t0
 			t1 += items
 			a0 = mem64[stack + frame.dst]
-			a1 = mem64[t1 + kyogre.DI_PTR]
+			a1 = mem64[t1 + sapphire.DI_PTR]
 			invoke advise.resolve_expr_to_label_sym
 			t0 = mem64[ccc + CCC_SYM2STMT]
 			a1 = mem64[t0 + r0 * 8]
@@ -6349,8 +6349,8 @@ cc_eval_and_report:
 			end
 
 			// Accumulate visited states for noreturn routines that never hit ret
-			t0 = mem64[cd + kyogre.CT_FLAGS]
-			t0 &= kyogre.CT_FLG_NORETURN
+			t0 = mem64[cd + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_NORETURN
 			if t0 ~= 0 then
 				t0 = mem64[ccc + CCC_SAW_RET]
 				if t0 == 0 then
@@ -6380,8 +6380,8 @@ cc_eval_and_report:
 			end
 
 			// Compute permitted masks & violations
-			t0 = mem64[cd + kyogre.CT_OUT_MASK]
-			t1 = mem64[cd + kyogre.CT_CLOB_MASK]
+			t0 = mem64[cd + sapphire.CT_OUT_MASK]
+			t1 = mem64[cd + sapphire.CT_CLOB_MASK]
 			t0 |= t1
 			mem64[stack + frame.perm_r] = t0
 			t0 = ~t0
@@ -6389,8 +6389,8 @@ cc_eval_and_report:
 			t1 &= t0
 			mem64[stack + frame.bad_r] = t1
 
-			t0 = mem64[cd + kyogre.CT_OUT_VEC]
-			t1 = mem64[cd + kyogre.CT_CLOB_VEC]
+			t0 = mem64[cd + sapphire.CT_OUT_VEC]
+			t1 = mem64[cd + sapphire.CT_CLOB_VEC]
 			t0 |= t1
 			mem64[stack + frame.perm_v] = t0
 			t0 = ~t0
@@ -6398,9 +6398,9 @@ cc_eval_and_report:
 			t1 &= t0
 			mem64[stack + frame.bad_v] = t1
 
-			a0 = mem64[cd + kyogre.CT_FLAGS]
+			a0 = mem64[cd + sapphire.CT_FLAGS]
 			t0 = a0
-			t0 &= kyogre.CT_FLG_CLOB_FLAGS
+			t0 &= sapphire.CT_FLG_CLOB_FLAGS
 			if t0 ~= 0 then
 				t1 = 0
 			else
@@ -6410,10 +6410,10 @@ cc_eval_and_report:
 
 			t1 = 0
 			t0 = a0
-			t0 &= kyogre.CT_FLG_HAS_SMAX
+			t0 &= sapphire.CT_FLG_HAS_SMAX
 			if t0 ~= 0 then
 				a1 = mem64[ccc + CCC_PEAK_STACK]
-				a2 = mem64[cd + kyogre.CT_STACK_MAX]
+				a2 = mem64[cd + sapphire.CT_STACK_MAX]
 				if a1 >u a2 then
 					t1 = 1
 				end
@@ -6445,8 +6445,8 @@ cc_eval_and_report:
 			if t0 ~= 0 then
 				goto .cer_unproven
 			end
-			t0 = mem64[cd + kyogre.CT_FLAGS]
-			t0 &= kyogre.CT_FLG_NORETURN
+			t0 = mem64[cd + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_NORETURN
 			if t0 == 0 then
 				t0 = mem64[ccc + CCC_SAW_RET]
 				if t0 == 0 then
@@ -6467,8 +6467,8 @@ cc_eval_and_report:
 			invoke advise.sb_cstr
 			a0 = mem64[stack + frame.perm_r]
 			a1 = mem64[stack + frame.perm_v]
-			a2 = mem64[cd + kyogre.CT_FLAGS]
-			a2 &= kyogre.CT_FLG_CLOB_FLAGS
+			a2 = mem64[cd + sapphire.CT_FLAGS]
+			a2 &= sapphire.CT_FLG_CLOB_FLAGS
 			invoke advise.sb_reg_mask
 			addr.near @a0, d_s_ct_p3
 			invoke advise.sb_cstr
@@ -6481,19 +6481,19 @@ cc_eval_and_report:
 			a0 = sb
 			invoke advise.sb_end
 			det = r0
-			a0 = mem64[cd + kyogre.CT_MOD]
+			a0 = mem64[cd + sapphire.CT_MOD]
 			invoke core.mod_ptr
-			mod_nm = mem64[r0 + kyogre.MOD_NAME]
+			mod_nm = mem64[r0 + sapphire.MOD_NAME]
 			t0 = mem64[ccc + CCC_CTX]
 			mem64[stack + frame.pcla + PCLA_CTX] = t0
 			addr.near @t0, s_st_prov
 			mem64[stack + frame.pcla + PCLA_STATUS] = t0
 			mem64[stack + frame.pcla + PCLA_MOD] = mod_nm
-			t0 = mem64[cd + kyogre.CT_NAME]
+			t0 = mem64[cd + sapphire.CT_NAME]
 			mem64[stack + frame.pcla + PCLA_SYM] = t0
-			t0 = mem64[cd + kyogre.CT_FILE]
+			t0 = mem64[cd + sapphire.CT_FILE]
 			mem64[stack + frame.pcla + PCLA_FILE] = t0
-			t0 = mem64[cd + kyogre.CT_LINE]
+			t0 = mem64[cd + sapphire.CT_LINE]
 			mem64[stack + frame.pcla + PCLA_LINE] = t0
 			mem64[stack + frame.pcla + PCLA_DETAIL] = det
 			addr_stack @a0, frame.pcla
@@ -6540,7 +6540,7 @@ cc_eval_and_report:
 				invoke advise.sb_u64
 				addr.near @a0, d_s_ct_vsm2
 				invoke advise.sb_cstr
-				a0 = mem64[cd + kyogre.CT_STACK_MAX]
+				a0 = mem64[cd + sapphire.CT_STACK_MAX]
 				invoke advise.sb_u64
 				det = 1
 			end
@@ -6593,13 +6593,13 @@ cc_eval_and_report:
 						if det ~= 0 then
 							addr.near @a0, d_s_ct_at
 							invoke advise.sb_cstr
-							a0 = mem64[det + kyogre.SN_FILE]
+							a0 = mem64[det + sapphire.SN_FILE]
 							if a0 ~= 0 then
 								invoke advise.sb_cstr
 							end
 							a0 = ':'
 							invoke advise.sb_ch
-							a0 = mem64[det + kyogre.SN_LINE]
+							a0 = mem64[det + sapphire.SN_LINE]
 							invoke advise.sb_u64
 							// Check if all violating registers share a single unambiguous clobbering callee
 							a0 = mem64[ccc + CCC_READ_VIOL_MASK]
@@ -6647,7 +6647,7 @@ cc_eval_and_report:
 											invoke advise.sb_cstr
 											addr.near @a0, d_s_ct_clob2
 											invoke advise.sb_cstr
-											a0 = mem64[det + kyogre.SN_LINE]
+											a0 = mem64[det + sapphire.SN_LINE]
 											invoke advise.sb_u64
 											a0 = ')'
 											invoke advise.sb_ch
@@ -6670,19 +6670,19 @@ cc_eval_and_report:
 			a0 = sb
 			invoke advise.sb_end
 			det = r0
-			a0 = mem64[cd + kyogre.CT_MOD]
+			a0 = mem64[cd + sapphire.CT_MOD]
 			invoke core.mod_ptr
-			mod_nm = mem64[r0 + kyogre.MOD_NAME]
+			mod_nm = mem64[r0 + sapphire.MOD_NAME]
 			t0 = mem64[ccc + CCC_CTX]
 			mem64[stack + frame.pcla + PCLA_CTX] = t0
 			addr.near @t0, s_st_viol
 			mem64[stack + frame.pcla + PCLA_STATUS] = t0
 			mem64[stack + frame.pcla + PCLA_MOD] = mod_nm
-			t0 = mem64[cd + kyogre.CT_NAME]
+			t0 = mem64[cd + sapphire.CT_NAME]
 			mem64[stack + frame.pcla + PCLA_SYM] = t0
-			t0 = mem64[cd + kyogre.CT_FILE]
+			t0 = mem64[cd + sapphire.CT_FILE]
 			mem64[stack + frame.pcla + PCLA_FILE] = t0
-			t0 = mem64[cd + kyogre.CT_LINE]
+			t0 = mem64[cd + sapphire.CT_LINE]
 			mem64[stack + frame.pcla + PCLA_LINE] = t0
 			mem64[stack + frame.pcla + PCLA_DETAIL] = det
 			addr_stack @a0, frame.pcla
@@ -6693,8 +6693,8 @@ cc_eval_and_report:
 			if r0 ~= 0 then
 				goto .cer_done
 			end
-			a0 = mem64[cd + kyogre.CT_FILE]
-			a1 = mem64[cd + kyogre.CT_LINE]
+			a0 = mem64[cd + sapphire.CT_FILE]
+			a1 = mem64[cd + sapphire.CT_LINE]
 			addr.near @a2, d_r_cviol
 			invoke advise.is_suppressed_at
 			if r0 ~= 0 then
@@ -6709,7 +6709,7 @@ cc_eval_and_report:
 			invoke advise.sb_cstr
 			a0 = '.'
 			invoke advise.sb_ch
-			a0 = mem64[cd + kyogre.CT_NAME]
+			a0 = mem64[cd + sapphire.CT_NAME]
 			invoke advise.sb_cstr
 			addr.near @a0, d_s_cv_m2
 			invoke advise.sb_cstr
@@ -6735,8 +6735,8 @@ cc_eval_and_report:
 			sb = r0
 			a0 = mem64[stack + frame.perm_r]
 			a1 = mem64[stack + frame.perm_v]
-			a2 = mem64[cd + kyogre.CT_FLAGS]
-			a2 &= kyogre.CT_FLG_CLOB_FLAGS
+			a2 = mem64[cd + sapphire.CT_FLAGS]
+			a2 &= sapphire.CT_FLG_CLOB_FLAGS
 			invoke advise.sb_reg_mask
 			a0 = sb
 			invoke advise.sb_end
@@ -6746,9 +6746,9 @@ cc_eval_and_report:
 			mem64[stack + frame.pfa + PFA_CTX] = t0
 			addr.near @t0, d_r_cviol
 			mem64[stack + frame.pfa + PFA_RULE] = t0
-			t0 = mem64[cd + kyogre.CT_FILE]
+			t0 = mem64[cd + sapphire.CT_FILE]
 			mem64[stack + frame.pfa + PFA_FILE] = t0
-			t0 = mem64[cd + kyogre.CT_LINE]
+			t0 = mem64[cd + sapphire.CT_LINE]
 			mem64[stack + frame.pfa + PFA_LINE] = t0
 			t0 = mem64[stack + frame.msg]
 			mem64[stack + frame.pfa + PFA_MSG] = t0
@@ -6770,19 +6770,19 @@ cc_eval_and_report:
 			else
 				addr.near @det, d_s_ct_noret
 			end
-			a0 = mem64[cd + kyogre.CT_MOD]
+			a0 = mem64[cd + sapphire.CT_MOD]
 			invoke core.mod_ptr
-			mod_nm = mem64[r0 + kyogre.MOD_NAME]
+			mod_nm = mem64[r0 + sapphire.MOD_NAME]
 			t0 = mem64[ccc + CCC_CTX]
 			mem64[stack + frame.pcla + PCLA_CTX] = t0
 			addr.near @t0, s_st_unpr
 			mem64[stack + frame.pcla + PCLA_STATUS] = t0
 			mem64[stack + frame.pcla + PCLA_MOD] = mod_nm
-			t0 = mem64[cd + kyogre.CT_NAME]
+			t0 = mem64[cd + sapphire.CT_NAME]
 			mem64[stack + frame.pcla + PCLA_SYM] = t0
-			t0 = mem64[cd + kyogre.CT_FILE]
+			t0 = mem64[cd + sapphire.CT_FILE]
 			mem64[stack + frame.pcla + PCLA_FILE] = t0
-			t0 = mem64[cd + kyogre.CT_LINE]
+			t0 = mem64[cd + sapphire.CT_LINE]
 			mem64[stack + frame.pcla + PCLA_LINE] = t0
 			mem64[stack + frame.pcla + PCLA_DETAIL] = det
 			addr_stack @a0, frame.pcla
@@ -6793,8 +6793,8 @@ cc_eval_and_report:
 			if r0 ~= 0 then
 				goto .cer_done
 			end
-			a0 = mem64[cd + kyogre.CT_FILE]
-			a1 = mem64[cd + kyogre.CT_LINE]
+			a0 = mem64[cd + sapphire.CT_FILE]
+			a1 = mem64[cd + sapphire.CT_LINE]
 			addr.near @a2, d_r_cunpr
 			invoke advise.is_suppressed_at
 			if r0 ~= 0 then
@@ -6809,7 +6809,7 @@ cc_eval_and_report:
 			invoke advise.sb_cstr
 			a0 = '.'
 			invoke advise.sb_ch
-			a0 = mem64[cd + kyogre.CT_NAME]
+			a0 = mem64[cd + sapphire.CT_NAME]
 			invoke advise.sb_cstr
 			addr.near @a0, d_s_cv_m2
 			invoke advise.sb_cstr
@@ -6825,9 +6825,9 @@ cc_eval_and_report:
 			mem64[stack + frame.pfa + PFA_CTX] = t0
 			addr.near @t0, d_r_cunpr
 			mem64[stack + frame.pfa + PFA_RULE] = t0
-			t0 = mem64[cd + kyogre.CT_FILE]
+			t0 = mem64[cd + sapphire.CT_FILE]
 			mem64[stack + frame.pfa + PFA_FILE] = t0
-			t0 = mem64[cd + kyogre.CT_LINE]
+			t0 = mem64[cd + sapphire.CT_LINE]
 			mem64[stack + frame.pfa + PFA_LINE] = t0
 			t0 = mem64[stack + frame.msg]
 			mem64[stack + frame.pfa + PFA_MSG] = t0
@@ -6858,16 +6858,16 @@ check_contracts:
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
 			mem64[ccc + CCC_SYM2STMT] = t0
-			t0 = mem64[state + kyogre.ST_CONTRACT_LEN]
+			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
 			mem64[ccc + CCC_CONTRACT_LEN] = t0
 			if t0 == 0 then
 				goto .cc_done
 			end
-			t0 = mem64[state + kyogre.ST_CONTRACTS]
+			t0 = mem64[state + sapphire.ST_CONTRACTS]
 			mem64[ccc + CCC_CONTRACTS] = t0
-			t0 = mem64[state + kyogre.ST_STMT_LEN]
+			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			mem64[ccc + CCC_STMT_LEN] = t0
-			t0 = mem64[state + kyogre.ST_ARCH]
+			t0 = mem64[state + sapphire.ST_ARCH]
 			mem64[ccc + CCC_ARCH] = t0
 
 			// Pre-allocate generation-indexed per-contract pool (8 B/stmt map + growable 4096-slot pool)
@@ -6924,7 +6924,7 @@ check_contracts:
 			if cur_idx >=s t0 then
 				goto .cc_ht_done
 			end
-			t1 = kyogre.CT_SIZE
+			t1 = sapphire.CT_SIZE
 			cd = cur_idx
 			cd *= t1
 			t1 = mem64[ccc + CCC_CONTRACTS]
@@ -6932,10 +6932,10 @@ check_contracts:
 			// FNV-1a 32-bit hash of (CT_MOD, CT_NAME)
 			movi @a0, 0x811c9dc5
 			movi @t1, 0x01000193
-			t0 = mem64[cd + kyogre.CT_MOD]
+			t0 = mem64[cd + sapphire.CT_MOD]
 			a0:32 ~= t0:32
 			a0:32 *= t1:32
-			a1 = mem64[cd + kyogre.CT_NAME]
+			a1 = mem64[cd + sapphire.CT_NAME]
 			t0:32 = mem8[a1]
 			while t0 ~= 0 do
 				a0:32 ~= t0:32
@@ -6954,15 +6954,15 @@ check_contracts:
 			end
 			// Preserve first-declared match for duplicate (CT_MOD, CT_NAME)
 			t0 -= 1
-			t1 = kyogre.CT_SIZE
+			t1 = sapphire.CT_SIZE
 			t0 *= t1
 			t1 = mem64[ccc + CCC_CONTRACTS]
 			t0 += t1
-			t1 = mem64[t0 + kyogre.CT_MOD]
-			a1 = mem64[cd + kyogre.CT_MOD]
+			t1 = mem64[t0 + sapphire.CT_MOD]
+			a1 = mem64[cd + sapphire.CT_MOD]
 			if t1 == a1 then
-				a1 = mem64[t0 + kyogre.CT_NAME]
-				a2 = mem64[cd + kyogre.CT_NAME]
+				a1 = mem64[t0 + sapphire.CT_NAME]
+				a2 = mem64[cd + sapphire.CT_NAME]
 				.cc_ht_eq:
 				t0:32 = mem8[a1]
 				t1:32 = mem8[a2]
@@ -6993,7 +6993,7 @@ check_contracts:
 			if t0 >=s t1 then
 				goto .cc_done
 			end
-			t1 = kyogre.CT_SIZE
+			t1 = sapphire.CT_SIZE
 			cd = t0
 			cd *= t1
 			t1 = mem64[ccc + CCC_CONTRACTS]
@@ -7001,15 +7001,15 @@ check_contracts:
 			mem64[ccc + CCC_CD] = cd
 
 			// Abstract callback signature contracts have no body to verify
-			t0 = mem64[cd + kyogre.CT_FLAGS]
-			t0 &= kyogre.CT_FLG_CALLBACK
+			t0 = mem64[cd + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_CALLBACK
 			if t0 ~= 0 then
 				goto .cc_next
 			end
 
 			// Look up ordinary symbol (following canonical aliases)
-			a0 = mem64[cd + kyogre.CT_MOD]
-			a1 = mem64[cd + kyogre.CT_NAME]
+			a0 = mem64[cd + sapphire.CT_MOD]
+			a1 = mem64[cd + sapphire.CT_NAME]
 			invoke core.find_ordinary_sym
 			if r0 <s 0 then
 				goto .cc_not_placed
@@ -7022,26 +7022,26 @@ check_contracts:
 			end
 			a0 := r0
 			invoke core.sym_ptr
-			t0 = mem64[r0 + kyogre.SM_KIND]
+			t0 = mem64[r0 + sapphire.SM_KIND]
 			if t0 ~= 0 then
 				goto .cc_not_placed
 			end
-			t0 = mem64[r0 + kyogre.SM_ADDR_DEF]
+			t0 = mem64[r0 + sapphire.SM_ADDR_DEF]
 			if t0 == 0 then
-				t1 = mem64[state + kyogre.ST_GC_ENABLED]
+				t1 = mem64[state + sapphire.ST_GC_ENABLED]
 				if t1 ~= 0 then
-					t1 = mem64[r0 + kyogre.SM_MOD]
+					t1 = mem64[r0 + sapphire.SM_MOD]
 					if t1 ~= 0 then
 						goto .cc_next
 					end
 				end
-				t1 = mem64[r0 + kyogre.SM_REG_IDX]
+				t1 = mem64[r0 + sapphire.SM_REG_IDX]
 				if t1 <s 0 then
 					goto .cc_not_placed
 				end
 				a0 = t1
 				invoke core.reg_ptr
-				t0 = mem64[r0 + kyogre.RG_EMITTED]
+				t0 = mem64[r0 + sapphire.RG_EMITTED]
 				if t0 == 0 then
 					goto .cc_next
 				end
@@ -7050,26 +7050,26 @@ check_contracts:
 				sb = r0
 				addr.near @a0, d_s_ct_unpl1
 				invoke advise.sb_cstr
-				a0 = mem64[cd + kyogre.CT_NAME]
+				a0 = mem64[cd + sapphire.CT_NAME]
 				invoke advise.sb_cstr
 				addr.near @a0, d_s_ct_unpl2
 				invoke advise.sb_cstr
 				a0 = sb
 				invoke advise.sb_end
 				sb = r0
-				a0 = mem64[cd + kyogre.CT_MOD]
+				a0 = mem64[cd + sapphire.CT_MOD]
 				invoke core.mod_ptr
-				t0 = mem64[r0 + kyogre.MOD_NAME]
+				t0 = mem64[r0 + sapphire.MOD_NAME]
 				mem64[stack + frame.pcla + PCLA_MOD] = t0
 				t0 = mem64[ccc + CCC_CTX]
 				mem64[stack + frame.pcla + PCLA_CTX] = t0
 				addr.near @t0, s_st_unpr
 				mem64[stack + frame.pcla + PCLA_STATUS] = t0
-				t0 = mem64[cd + kyogre.CT_NAME]
+				t0 = mem64[cd + sapphire.CT_NAME]
 				mem64[stack + frame.pcla + PCLA_SYM] = t0
-				t0 = mem64[cd + kyogre.CT_FILE]
+				t0 = mem64[cd + sapphire.CT_FILE]
 				mem64[stack + frame.pcla + PCLA_FILE] = t0
-				t0 = mem64[cd + kyogre.CT_LINE]
+				t0 = mem64[cd + sapphire.CT_LINE]
 				mem64[stack + frame.pcla + PCLA_LINE] = t0
 				mem64[stack + frame.pcla + PCLA_DETAIL] = sb
 				addr_stack @a0, frame.pcla
@@ -7125,10 +7125,10 @@ check_contracts:
 			t0 = mem64[ccc + CCC_CI]
 			t0 += 1
 			mem64[a0 + advise.CS_VISITED] = t0
-			t1 = mem64[cd + kyogre.CT_IN_MASK]
+			t1 = mem64[cd + sapphire.CT_IN_MASK]
 			mem64[a0 + advise.CS_VAL_GP] = t1
 			mem64[a0 + advise.CS_PRES_GP] = t1
-			t1 = mem64[cd + kyogre.CT_IN_VEC]
+			t1 = mem64[cd + sapphire.CT_IN_VEC]
 			mem64[a0 + advise.CS_VAL_VEC] = t1
 			mem64[a0 + advise.CS_PRES_VEC] = t1
 
@@ -7155,10 +7155,10 @@ check_contracts:
 			mem64[ccc + CCC_READ_VIOL_ST] = t0
 			mem64[ccc + CCC_READ_VIOL_MASK] = t0
 			mem64[ccc + CCC_UNPROV_STMT] = cur_idx
-			t1 = mem64[cd + kyogre.CT_FLAGS]
-			t1 &= kyogre.CT_FLG_HAS_SNET
+			t1 = mem64[cd + sapphire.CT_FLAGS]
+			t1 &= sapphire.CT_FLG_HAS_SNET
 			if t1 ~= 0 then
-				t0 = mem64[cd + kyogre.CT_STACK_NET]
+				t0 = mem64[cd + sapphire.CT_STACK_NET]
 			end
 			mem64[ccc + CCC_EXP_NET] = t0
 
@@ -7240,15 +7240,15 @@ check_contracts:
 			invoke core.stmt_ptr
 			st = r0
 			mem64[ccc + CCC_ST] = st
-			t0 = mem64[st + kyogre.SN_KIND]
-			if t0 ~= kyogre.STMT_INSN then
-				if t0 == kyogre.STMT_DATA then
+			t0 = mem64[st + sapphire.SN_KIND]
+			if t0 ~= sapphire.STMT_INSN then
+				if t0 == sapphire.STMT_DATA then
 					goto .cc_fall_data
 				end
-				if t0 == kyogre.STMT_FILL then
+				if t0 == sapphire.STMT_FILL then
 					goto .cc_fall_data
 				end
-				if t0 == kyogre.STMT_PADTO then
+				if t0 == sapphire.STMT_PADTO then
 					.cc_fall_data:
 					t0 = mem64[ccc + CCC_ANY_UNPROV]
 					if t0 == 0 then
@@ -7275,9 +7275,9 @@ check_contracts:
 			mem64[ccc + CCC_BR_TGT] = t0
 
 			t0 = mem64[ccc + CCC_ARCH]
-			if t0 == kyogre.ARCH_AARCH64 then
+			if t0 == sapphire.ARCH_AARCH64 then
 				// ======== AArch64 Step ========
-				sb = mem64[st + kyogre.SN_ARG1]
+				sb = mem64[st + sapphire.SN_ARG1]
 				if sb == 0 then
 					a0 = ccc
 					invoke cc_propagate
@@ -7350,7 +7350,7 @@ check_contracts:
 				end
 			else
 				// ======== x86-64 Step ========
-				sb = mem64[st + kyogre.SN_ARG1]
+				sb = mem64[st + sapphire.SN_ARG1]
 				if sb == 0 then
 					a0 = ccc
 					invoke cc_propagate
@@ -7417,8 +7417,8 @@ check_contracts:
 					a2 = 4
 					invoke cc_apply_call_effects
 					t0 = mem64[ccc + CCC_TAIL_CALLEE]
-					t0 = mem64[t0 + kyogre.CT_FLAGS]
-					t0 &= kyogre.CT_FLG_NORETURN
+					t0 = mem64[t0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_NORETURN
 					if t0 == 0 then
 						a0 = ccc
 						invoke cc_do_ret

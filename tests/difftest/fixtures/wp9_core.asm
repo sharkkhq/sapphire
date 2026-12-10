@@ -150,8 +150,8 @@ expect_eol:
                 a0 = toks
                 a1 = t0
                 invoke lexer.tok_ptr
-                t1 = mem64[r0 + kyogre.TK_KIND]
-                if t1 == kyogre.TOK_NEWLINE then
+                t1 = mem64[r0 + sapphire.TK_KIND]
+                if t1 == sapphire.TOK_NEWLINE then
                     t0 = mem64[pos_p]
                     t0 += 1
                     mem64[pos_p] = t0
@@ -180,14 +180,14 @@ skip_eol:
             a0 = toks
             a1 = t0
             invoke lexer.tok_ptr
-            t1 = mem64[r0 + kyogre.TK_KIND]
-            if t1 == kyogre.TOK_EOF then
+            t1 = mem64[r0 + sapphire.TK_KIND]
+            if t1 == sapphire.TOK_EOF then
                 goto .done
             end
             t0 = mem64[pos_p]
             t0 += 1
             mem64[pos_p] = t0
-            if t1 == kyogre.TOK_NEWLINE then
+            if t1 == sapphire.TOK_NEWLINE then
                 goto .done
             end
             goto .lp
@@ -212,17 +212,17 @@ eval_layout_int:
             a2 = 0
             ret
         end
-        t0 = mem64[a0 + kyogre.EX_KIND]
-        if t0 == kyogre.EXPR_INT then
-            a1 = mem64[a0 + kyogre.EX_HI]
-            r0 = mem64[a0 + kyogre.EX_LO]
+        t0 = mem64[a0 + sapphire.EX_KIND]
+        if t0 == sapphire.EXPR_INT then
+            a1 = mem64[a0 + sapphire.EX_HI]
+            r0 = mem64[a0 + sapphire.EX_LO]
             a2 = 1
             ret
         end
-        if t0 == kyogre.EXPR_UNARY then
-            t1 = mem64[a0 + kyogre.EX_A]
+        if t0 == sapphire.EXPR_UNARY then
+            t1 = mem64[a0 + sapphire.EX_A]
             if t1 ~= 0 then
-                r0 = mem64[t1 + kyogre.EX_LO]
+                r0 = mem64[t1 + sapphire.EX_LO]
                 r0 = -r0
                 a1 = -1
                 if r0 == 0 then
@@ -242,9 +242,9 @@ align 4
 parse_file_tokens:
     do
         let t0 @ abi.t0
-        t0 = mem64[state + kyogre.ST_PFT_CALLS]
+        t0 = mem64[state + sapphire.ST_PFT_CALLS]
         t0 += 1
-        mem64[state + kyogre.ST_PFT_CALLS] = t0
+        mem64[state + sapphire.ST_PFT_CALLS] = t0
         ret
     end
 
@@ -281,8 +281,8 @@ find_ordinary_sym:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             mid = a0
             name = a1
-            arr = mem64[state + kyogre.ST_SYM_ARR]
-            slen = mem64[state + kyogre.ST_SYM_LEN]
+            arr = mem64[state + sapphire.ST_SYM_ARR]
+            slen = mem64[state + sapphire.ST_SYM_LEN]
             if arr == 0 then
                 r0 = -1
                 goto .ret
@@ -292,9 +292,9 @@ find_ordinary_sym:
                 t0 = idx
                 t0 <<= 6
                 t0 += arr
-                t1 = mem64[t0 + kyogre.SM_MOD]
+                t1 = mem64[t0 + sapphire.SM_MOD]
                 if t1 == mid then
-                    a0 = mem64[t0 + kyogre.SM_NAME]
+                    a0 = mem64[t0 + sapphire.SM_NAME]
                     a1 = name
                     invoke sys.streq
                     if r0 ~= 0 then
@@ -322,24 +322,24 @@ add_sym:
             name = a1
             mid = a2
             scope = a3
-            t0 = mem64[state + kyogre.ST_SYM_ARR]
+            t0 = mem64[state + sapphire.ST_SYM_ARR]
             if t0 == 0 then
-                a0 = 64 * kyogre.SM_SIZE
+                a0 = 64 * sapphire.SM_SIZE
                 invoke sys.alloc
                 t0 = r0
-                mem64[state + kyogre.ST_SYM_ARR] = t0
+                mem64[state + sapphire.ST_SYM_ARR] = t0
             end
-            r0 = mem64[state + kyogre.ST_SYM_LEN]
+            r0 = mem64[state + sapphire.ST_SYM_LEN]
             t1 = r0
             t1 <<= 6
             t1 += t0
-            mem64[t1 + kyogre.SM_KIND] = kind
-            mem64[t1 + kyogre.SM_NAME] = name
-            mem64[t1 + kyogre.SM_MOD] = mid
-            mem64[t1 + kyogre.SM_SCOPE] = scope
+            mem64[t1 + sapphire.SM_KIND] = kind
+            mem64[t1 + sapphire.SM_NAME] = name
+            mem64[t1 + sapphire.SM_MOD] = mid
+            mem64[t1 + sapphire.SM_SCOPE] = scope
             t0 = r0
             t0 += 1
-            mem64[state + kyogre.ST_SYM_LEN] = t0
+            mem64[state + sapphire.ST_SYM_LEN] = t0
         end
         ret
     end
@@ -348,7 +348,7 @@ align 4
 sym_ptr:
     do
         let idx @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = mem64[state + kyogre.ST_SYM_ARR]
+        t0 = mem64[state + sapphire.ST_SYM_ARR]
         if_abi sysv_x64
             mov @r0, @idx
         elseif_abi aapcs64
@@ -370,7 +370,7 @@ align 4
 reg_ptr:
     do
         let idx @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = mem64[state + kyogre.ST_REG_ARR]
+        t0 = mem64[state + sapphire.ST_REG_ARR]
         if_abi sysv_x64
             mov @r0, @idx
         elseif_abi aapcs64
@@ -384,7 +384,7 @@ align 4
 stmt_ptr:
     do
         let idx @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = mem64[state + kyogre.ST_STMT_ARR]
+        t0 = mem64[state + sapphire.ST_STMT_ARR]
         if_abi sysv_x64
             mov @r0, @idx
         elseif_abi aapcs64
@@ -407,7 +407,7 @@ mark_org_blocked:
     do
         let t0 @ abi.t0
         t0 = 1
-        mem64[state + kyogre.ST_ORG_BLOCKED] = t0
+        mem64[state + sapphire.ST_ORG_BLOCKED] = t0
         ret
     end
 
@@ -415,7 +415,7 @@ align 4
 cur_stmt_count:
     do
         let r0 @ abi.ret0
-        r0 = mem64[state + kyogre.ST_STMT_LEN]
+        r0 = mem64[state + sapphire.ST_STMT_LEN]
         ret
     end
 
@@ -433,27 +433,27 @@ add_stmt:
             mid = a3
             scope = a4
             mem64[stack + frame.bits] = a5
-            t0 = mem64[state + kyogre.ST_STMT_ARR]
+            t0 = mem64[state + sapphire.ST_STMT_ARR]
             if t0 == 0 then
-                a0 = 64 * kyogre.SN_SIZE
+                a0 = 64 * sapphire.SN_SIZE
                 invoke sys.alloc
                 t0 = r0
-                mem64[state + kyogre.ST_STMT_ARR] = t0
+                mem64[state + sapphire.ST_STMT_ARR] = t0
             end
-            r1 = mem64[state + kyogre.ST_STMT_LEN]
+            r1 = mem64[state + sapphire.ST_STMT_LEN]
             r0 = r1
             r0 <<= 7
             r0 += t0
-            mem64[r0 + kyogre.SN_KIND] = kind
-            mem64[r0 + kyogre.SN_FILE] = file
-            mem64[r0 + kyogre.SN_LINE] = line
-            mem64[r0 + kyogre.SN_MOD] = mid
-            mem64[r0 + kyogre.SN_SCOPE] = scope
+            mem64[r0 + sapphire.SN_KIND] = kind
+            mem64[r0 + sapphire.SN_FILE] = file
+            mem64[r0 + sapphire.SN_LINE] = line
+            mem64[r0 + sapphire.SN_MOD] = mid
+            mem64[r0 + sapphire.SN_SCOPE] = scope
             t1 = mem64[stack + frame.bits]
-            mem64[r0 + kyogre.SN_BITS] = t1
+            mem64[r0 + sapphire.SN_BITS] = t1
             t1 = r1
             t1 += 1
-            mem64[state + kyogre.ST_STMT_LEN] = t1
+            mem64[state + sapphire.ST_STMT_LEN] = t1
         end
         ret
     end

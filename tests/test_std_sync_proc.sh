@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="$ROOT/sapphire"
 QEMU_X64="$(command -v qemu-x86_64 || echo /usr/local/bin/qemu-x86_64)"
 QEMU_A64="$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)"
 
@@ -1056,7 +1056,7 @@ _start:
                 invoke fail_code
             end
 
-            // K5. Missing executable "/nonexistent_kyogre_spawn_bin" -> ret == 0, exit status 127
+            // K5. Missing executable "/nonexistent_sapphire_spawn_bin" -> ret == 0, exit status 127
             tmp = 0
             mem64[stack + frame.wstat] = tmp
             addr.near @a0, sc_path_missing
@@ -1100,7 +1100,7 @@ _start:
 sc_exp_stdout:
     byte "STDOUT_OK", 10
 sc_path_missing:
-    byte "/nonexistent_kyogre_spawn_bin", 0
+    byte "/nonexistent_sapphire_spawn_bin", 0
 EOF
 
 cat >> "$TMP/test_sync_proc.asm" <<EOF
@@ -1139,7 +1139,7 @@ CHECK_RC=$?
 set -e
 printf '%s\n' "$CHECK_OUT"
 if [ "$CHECK_RC" -ne 0 ]; then
-    echo "FAIL: kyogre check exited with status $CHECK_RC"
+    echo "FAIL: sapphire check exited with status $CHECK_RC"
     exit 1
 fi
 if printf '%s\n' "$CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
@@ -1151,7 +1151,7 @@ if [ "$PROVEN_CNT" -lt 80 ]; then
     echo "FAIL: expected >= 80 PROVEN entries across both targets (got $PROVEN_CNT)"
     exit 1
 fi
-echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
+echo "PASS: sapphire check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
 
 echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
 "$KY" build --target aapcs64 "$TMP/test_sync_proc.asm" -o "$TMP/test_a64"

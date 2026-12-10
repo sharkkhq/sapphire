@@ -1,4 +1,4 @@
-// Kyogre Standard Library — Layer 1: Freestanding 5x7 ASCII Bitmap Font & HUD Renderer (x86-64 & AArch64)
+// Sapphire Standard Library — Layer 1: Freestanding 5x7 ASCII Bitmap Font & HUD Renderer (x86-64 & AArch64)
 // Zero OS, libc, or graphics-API dependencies. Emits 0 bytes on import.
 // Draws crisp 1x or 2x scaled ASCII HUD text, decimal numbers, fixed-point 1-decimal values,
 // and solid rectangles directly into any linear XRGB8888 / ARGB8888 framebuffer.

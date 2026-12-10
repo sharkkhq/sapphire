@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="./kyogre"
+SAPPHIRE="./sapphire"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -143,12 +143,12 @@ entry:
 	ret
 EOF
 
-"$KYOGRE" build --target aarch64 "$TMP/a64_fp_neon.asm" -o "$TMP/a64_our.bin"
+"$SAPPHIRE" build --target aarch64 "$TMP/a64_fp_neon.asm" -o "$TMP/a64_our.bin"
 $A64_AS "$TMP/a64_fp_neon.asm" -o "$TMP/a64_gas.o"
 $A64_OBJCOPY -O binary -j .text "$TMP/a64_gas.o" "$TMP/a64_gas.bin"
 cmp "$TMP/a64_our.bin" "$TMP/a64_gas.bin"
-"$KYOGRE" disasm --target aarch64 --format asm "$TMP/a64_our.bin" -o "$TMP/a64_dis.asm"
-"$KYOGRE" build --target aarch64 "$TMP/a64_dis.asm" -o "$TMP/a64_rt.bin"
+"$SAPPHIRE" disasm --target aarch64 --format asm "$TMP/a64_our.bin" -o "$TMP/a64_dis.asm"
+"$SAPPHIRE" build --target aarch64 "$TMP/a64_dis.asm" -o "$TMP/a64_rt.bin"
 cmp "$TMP/a64_our.bin" "$TMP/a64_rt.bin"
 echo "PASS: AArch64 128 FP/NEON instructions match GNU as BYTE-FOR-BYTE and round-trip via disasm!"
 
@@ -284,13 +284,13 @@ entry:
 	ret
 EOF
 
-"$KYOGRE" build --target x86 "$TMP/x64_simd.asm" -o "$TMP/x64_our.bin"
+"$SAPPHIRE" build --target x86 "$TMP/x64_simd.asm" -o "$TMP/x64_our.bin"
 { echo ".intel_syntax noprefix"; echo ".text"; sed "s/^bits 64//" "$TMP/x64_simd.asm"; } > "$TMP/x64_clang.s"
 $CLANG --target=x86_64-linux-gnu -c "$TMP/x64_clang.s" -o "$TMP/x64_clang.o"
 objcopy -O binary -j .text "$TMP/x64_clang.o" "$TMP/x64_clang.bin"
 cmp "$TMP/x64_our.bin" "$TMP/x64_clang.bin"
-"$KYOGRE" disasm --target x86 --bits 64 --format asm "$TMP/x64_our.bin" -o "$TMP/x64_dis.asm"
-"$KYOGRE" build --target x86 "$TMP/x64_dis.asm" -o "$TMP/x64_rt.bin"
+"$SAPPHIRE" disasm --target x86 --bits 64 --format asm "$TMP/x64_our.bin" -o "$TMP/x64_dis.asm"
+"$SAPPHIRE" build --target x86 "$TMP/x64_dis.asm" -o "$TMP/x64_rt.bin"
 cmp "$TMP/x64_our.bin" "$TMP/x64_rt.bin"
 echo "PASS: x86-64 123 SSE2..SSE4.1/AVX/AVX2/FMA3 instructions match clang BYTE-FOR-BYTE and round-trip via disasm!"
 
@@ -435,7 +435,7 @@ int main(void) {
 }
 EOF
 
-"$KYOGRE" build --target aarch64 --emit obj "$TMP/neon_kernels.asm" -o "$TMP/neon_kernels.o"
+"$SAPPHIRE" build --target aarch64 --emit obj "$TMP/neon_kernels.asm" -o "$TMP/neon_kernels.o"
 readelf -rW "$TMP/neon_kernels.o" | grep -q "R_AARCH64_LDST128_ABS_LO12_NC"
 
 $A64_CC -O2 "$TMP/simd_driver.c" "$TMP/neon_kernels.o" -lm -o "$TMP/simd_gcc"

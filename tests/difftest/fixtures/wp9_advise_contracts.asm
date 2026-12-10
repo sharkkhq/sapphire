@@ -8,8 +8,8 @@ align 4
 maybe_record_cb_field:
     do
         let t0 @ abi.t0
-        t0 = mem64[state + kyogre.ST_CB_CALLS]
+        t0 = mem64[state + sapphire.ST_CB_CALLS]
         t0 += 1
-        mem64[state + kyogre.ST_CB_CALLS] = t0
+        mem64[state + sapphire.ST_CB_CALLS] = t0
         ret
     end

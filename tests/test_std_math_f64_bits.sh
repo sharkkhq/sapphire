@@ -4,7 +4,7 @@
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
-KYOGRE="${KYOGRE:-./kyogre}"
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
 TMP=$(mktemp -d /tmp/opencode/test_std_math_f64_bits.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_math_f64_bits.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -49,14 +49,14 @@ import "std/gfx/math3d_f64.asm" as m3d
 EOF
 
 for tgt in sysv_x64 aapcs64; do
-    "$KYOGRE" build --target "$tgt" "$TMP/imp_fb.asm" -o "$TMP/imp_fb_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/imp_fb.asm" -o "$TMP/imp_fb_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_fb_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: std/math_f64_bits.asm import-only emitted $SZ bytes on $tgt (expected 0)"
         exit 1
     fi
 
-    "$KYOGRE" build --target "$tgt" "$TMP/imp_m3d.asm" -o "$TMP/imp_m3d_${tgt}.bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/imp_m3d.asm" -o "$TMP/imp_m3d_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_m3d_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
         echo "FAIL: std/gfx/math3d_f64.asm import-only emitted $SZ bytes on $tgt (expected 0)"
@@ -76,7 +76,7 @@ emit fb.text
 emit m3d.text
 EOF
 
-CHECK_OUT=$("$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
 
 for tgt in sysv_x64 aapcs64; do
     summary=$(printf '%s\n' "$CHECK_OUT" | awk -v t="# target: $tgt" '
@@ -831,7 +831,7 @@ run_and_verify() {
     local tgt="$1"
     local bin="$TMP/rt_${tgt}"
     local raw="$TMP/out_${tgt}.bin"
-    "$KYOGRE" build --target "$tgt" "$TMP/runtime_test.asm" -o "$bin"
+    "$SAPPHIRE" build --target "$tgt" "$TMP/runtime_test.asm" -o "$bin"
     chmod +x "$bin"
     if [ "$tgt" = "sysv_x64" ]; then
         run_x64 "$bin" > "$raw"
