@@ -1,7 +1,10 @@
 // std/abi/gex.asm — Layer 0: GEX1 (Groudon Executable) Wire Format Constants & Structs
 // Normative specification: sharkkhq/groudon docs/spec/11-gex-executable-format.md
 // Targets: all 6 profiles (sysv_x64, aapcs64, win64_x64, win64_a64, darwin_x64, darwin_a64).
-// Dependencies: none (strictly freestanding, 0 bytes emitted on import).
+// Dependencies: std/abi/version.asm (strictly freestanding, 0 bytes emitted on import).
+
+import "version.asm" as ver
+assert ver.SemVer.SIZE == 8
 
 // ---- Magic & Structural Bounds ----
 GEX_MAGIC               = 0x31584547    // "GEX1" (bytes: 'G', 'E', 'X', '1')
@@ -49,19 +52,22 @@ EXT_F_MAPPED            = 1 << 1        // Payload lies inside a SEG_RO file sli
 EXT_F_KNOWN_MASK        = EXT_F_REQUIRED | EXT_F_MAPPED
 
 // ---- Standard Extension Tags (raw u32 LE; sorted ascending by raw u32 value!) ----
-// Wire sort order: ISA0 < DBG0 < SIG0 < REL0 < SYM0 < CAP0 < TLS0 < UNW0
+// Wire sort order: ISA0 < DBG0 < SIG0 < REL0 < SYM0 < CAP0 < DEP0 < TLS0 < UNW0
 GEX_EXT_ISA0            = 0x30415349    // "ISA0" == 16 B, unmapped
 GEX_EXT_DBG0            = 0x30474244    // "DBG0" <= 4 KiB, unmapped
-GEX_EXT_SIG0            = 0x30474953    // "SIG0" <= 4 KiB, unmapped
+GEX_EXT_SIG0            = 0x30474953    // "SIG0" == 136 B, unmapped
 GEX_EXT_REL0            = 0x304C4552    // "REL0" <= 512 KiB (<= 65536 u64s), unmapped
 GEX_EXT_SYM0            = 0x304D5953    // "SYM0" <= 1 MiB, unmapped
 GEX_EXT_CAP0            = 0x30504143    // "CAP0" <= 16 KiB, unmapped
+GEX_EXT_DEP0            = 0x30504544    // "DEP0" <= 16 MiB, unmapped, optional
 GEX_EXT_TLS0            = 0x30534C54    // "TLS0" == 24 B, unmapped
 GEX_EXT_UNW0            = 0x30574E55    // "UNW0" <= 1 MiB, mapped (EXT_F_MAPPED)
 
 // Hard per-tag payload size caps
 GEX_CAP_CAP0            = 16384
 GEX_CAP_DBG0            = 4096
+GEX_MAX_DEP0_BYTES      = 16777216      // 16 * 1024 * 1024
+GEX_CAP_DEP0            = GEX_MAX_DEP0_BYTES
 GEX_CAP_ISA0            = 16
 GEX_CAP_REL0            = 524288        // 65536 * 8
 GEX_CAP_SIG0            = 4096
@@ -95,11 +101,38 @@ GEX_ISA_ARM64_SVE2      = 1 << 8
 GEX_ISA_ARM64_BTI       = 1 << 9
 GEX_ISA_ARM64_PAC       = 1 << 10
 
-// ---- SIG0 / DBG0 / UNW0 Constants ----
-GEX_HASH_BLAKE3         = 1
-GEX_HASH_SHA256         = 2
-GEX_SIG_NONE            = 0
-GEX_SIG_ED25519         = 1
+// ---- SIG0 / DEP0 / SYM0 / DBG0 / UNW0 Constants ----
+SIG0_VERSION            = 1
+SIG0_TRUST_VENDOR       = 1
+SIG0_TRUST_LOCAL_REBUILD = 2
+SIG0_ALG_BLAKE3_ED25519 = 1
+SIG0_DOMAIN_LEN         = 20            // "GROUDON-GEX1-SIG0-V1"
+SIG0_SIGN_MSG_LEN       = 86            // 20 + 2 + 32 + 32
+SIG0_DOM_Q0             = 0x2D4E4F44554F5247 // "GROUDON-"
+SIG0_DOM_Q1             = 0x4749532D31584547 // "GEX1-SIG"
+SIG0_DOM_D2             = 0x31562D30    // "0-V1"
+
+DEP0_VERSION            = 1
+DEP0_F_PRUNED           = 1 << 0
+DEP0_F_NO_SIMD          = 1 << 1
+DEP0_F_PIC              = 1 << 2
+DEP0_F_CONTRACTS_VERIFIED = 1 << 3
+DEP0_F_HAS_HYDRO        = 1 << 4
+DEP0_F_HAS_SRC_CAPSULE  = 1 << 5
+DEP0_F_KNOWN_MASK       = 0x3F
+
+DEP0_KIND_STD           = 1
+DEP0_KIND_PKG           = 2
+DEP0_KIND_LOCAL         = 3
+DEP0_KIND_HYDRO         = 4
+DEP0_KIND_INCBIN        = 5
+
+DEP0_IN_F_SURVIVED_PRUNE = 1 << 0
+DEP0_IN_F_KNOWN_MASK    = DEP0_IN_F_SURVIVED_PRUNE
+
+DEP0_CAPSULE_MAGIC      = 0x31445247    // "GRD1"
+
+SYM0_VERSION            = 1
 
 GEX_DBG_NONE            = 0
 GEX_DBG_EXTERNAL_MAP    = 1
@@ -202,19 +235,151 @@ end
 assert GexIsaDesc.SIZE == 16
 assert GexIsaDesc.optional_mask == 0x08
 
-struct GexSigHeader, layout=c
-	hash_alg:     u16           // +0x00  GEX_HASH_*
-	sig_alg:      u16           // +0x02  GEX_SIG_*
-	extra_sigs:   u16           // +0x04  0..7
-	_pad:         u16           // +0x06  must be 0
-	key_id:       u64           // +0x08
-	content_hash: u8[32]        // +0x10
-	signature:    u8[64]        // +0x30
+struct Sig0Payload, layout=c
+	version:        u16         // +0x00  SIG0_VERSION (= 1)
+	trust_tier:     u16         // +0x02  SIG0_TRUST_VENDOR | SIG0_TRUST_LOCAL_REBUILD
+	alg_id:         u16         // +0x04  SIG0_ALG_BLAKE3_ED25519 (= 1)
+	_pad:           u16         // +0x06  must be 0
+	key_id:         u8[32]      // +0x08  BLAKE3-256 of Ed25519 public key
+	content_digest: u8[32]      // +0x28  BLAKE3-256 over canonical signing envelope
+	signature:      u8[64]      // +0x48  Ed25519 over "GROUDON-GEX1-SIG0-V1" || trust_tier || key_id || content_digest
 end
-assert GexSigHeader.SIZE == 112
-assert GexSigHeader.key_id == 0x08
-assert GexSigHeader.content_hash == 0x10
-assert GexSigHeader.signature == 0x30
+assert Sig0Payload.SIZE == 136
+assert Sig0Payload.version == 0x00
+assert Sig0Payload.trust_tier == 0x02
+assert Sig0Payload.alg_id == 0x04
+assert Sig0Payload._pad == 0x06
+assert Sig0Payload.key_id == 0x08
+assert Sig0Payload.content_digest == 0x28
+assert Sig0Payload.signature == 0x48
+
+struct Dep0Header, layout=c
+	version:         u16        // +0x00  DEP0_VERSION (= 1)
+	arch:            u8         // +0x02  GEX_ARCH_*
+	abi_id:          u8         // +0x03  target ABI identifier
+	flags:           u32        // +0x04  DEP0_F_*
+	kyogre_ver:      ver.SemVer // +0x08  wire SemVer (8 B)
+	hydro_ver:       ver.SemVer // +0x10  wire SemVer (8 B)
+	kyogre_commit:   u8[16]     // +0x18  NUL-padded short commit ASCII
+	hydro_commit:    u8[16]     // +0x28  NUL-padded short commit ASCII
+	kyogre_blake3:   u8[32]     // +0x38
+	hydro_blake3:    u8[32]     // +0x58
+	org:             u64        // +0x78
+	stack_bytes:     u32        // +0x80
+	isa_mask_lo:     u32        // +0x84
+	isa_mask_hi:     u64        // +0x88
+	recipe_digest:   u8[32]     // +0x90
+	stdlib_merkle:   u8[32]     // +0xB0
+	inputs_merkle:   u8[32]     // +0xD0
+	input_count:     u32        // +0xF0
+	define_count:    u32        // +0xF4
+	inputs_off:      u32        // +0xF8
+	defines_off:     u32        // +0xFC
+	strings_off:     u32        // +0x100
+	strings_len:     u32        // +0x104
+	src_capsule_off: u32        // +0x108
+	src_capsule_len: u32        // +0x10C
+end
+assert Dep0Header.SIZE == 272
+assert Dep0Header.kyogre_ver == 0x08
+assert Dep0Header.hydro_ver == 0x10
+assert Dep0Header.org == 0x78
+assert Dep0Header.isa_mask_hi == 0x88
+assert Dep0Header.recipe_digest == 0x90
+assert Dep0Header.input_count == 0xF0
+assert Dep0Header.src_capsule_off == 0x108
+assert Dep0Header.src_capsule_len == 0x10C
+
+struct Dep0Input, layout=c
+	path_off: u32               // +0x00  offset into DEP0 string table
+	path_len: u16               // +0x04  non-empty logical path byte length
+	kind:     u8                // +0x06  DEP0_KIND_* (1..5)
+	flags:    u8                // +0x07  DEP0_IN_F_*
+	ver:      ver.SemVer        // +0x08  wire SemVer (8 B)
+	blake3:   u8[32]            // +0x10
+end
+assert Dep0Input.SIZE == 48
+assert Dep0Input.path_off == 0x00
+assert Dep0Input.path_len == 0x04
+assert Dep0Input.kind == 0x06
+assert Dep0Input.flags == 0x07
+assert Dep0Input.ver == 0x08
+assert Dep0Input.blake3 == 0x10
+
+struct Dep0Define, layout=c
+	name_off: u32               // +0x00
+	name_len: u16               // +0x04
+	has_val:  u16               // +0x06
+	val:      i64               // +0x08
+end
+assert Dep0Define.SIZE == 16
+assert Dep0Define.name_off == 0x00
+assert Dep0Define.name_len == 0x04
+assert Dep0Define.has_val == 0x06
+assert Dep0Define.val == 0x08
+
+struct Dep0CapsuleHeader, layout=c
+	magic:      u32             // +0x00  DEP0_CAPSULE_MAGIC ("GRD1")
+	file_count: u32             // +0x04
+	raw_bytes:  u32             // +0x08
+	comp_bytes: u32             // +0x0C
+end
+assert Dep0CapsuleHeader.SIZE == 16
+assert Dep0CapsuleHeader.magic == 0x00
+assert Dep0CapsuleHeader.file_count == 0x04
+assert Dep0CapsuleHeader.raw_bytes == 0x08
+assert Dep0CapsuleHeader.comp_bytes == 0x0C
+
+struct Sym0Header, layout=c
+	version:      u16           // +0x00  SYM0_VERSION (= 1)
+	flags:        u16           // +0x02
+	lib_id_off:   u32           // +0x04
+	lib_id_len:   u16           // +0x08
+	_pad0:        u16           // +0x0A  must be 0
+	lib_ver:      ver.SemVer    // +0x0C  wire SemVer (8 B)
+	export_count: u32           // +0x14
+	import_count: u32           // +0x18
+	exports_off:  u32           // +0x1C
+	imports_off:  u32           // +0x20
+	strings_off:  u32           // +0x24
+	strings_len:  u32           // +0x28
+	_pad1:        u32           // +0x2C  must be 0 (8-byte total alignment)
+end
+assert Sym0Header.SIZE == 48
+assert Sym0Header.lib_ver == 0x0C
+assert Sym0Header.export_count == 0x14
+assert Sym0Header.strings_len == 0x28
+
+struct Sym0Export, layout=c
+	name_off:      u32          // +0x00
+	name_len:      u16          // +0x04
+	seg_kind:      u8           // +0x06
+	_pad:          u8           // +0x07  must be 0
+	vaddr_rva:     u64          // +0x08
+	contract_hash: u64          // +0x10
+end
+assert Sym0Export.SIZE == 24
+assert Sym0Export.vaddr_rva == 0x08
+assert Sym0Export.contract_hash == 0x10
+
+struct Sym0Import, layout=c
+	lib_off:       u32          // +0x00
+	name_off:      u32          // +0x04
+	lib_len:       u16          // +0x08
+	name_len:      u16          // +0x0A
+	_pad:          u32          // +0x0C  must be 0
+	req_ver:       ver.SemVer   // +0x10  wire SemVer (8 B)
+	slot_rva:      u64          // +0x18
+	contract_hash: u64          // +0x20
+end
+assert Sym0Import.SIZE == 40
+assert Sym0Import.lib_off == 0x00
+assert Sym0Import.name_off == 0x04
+assert Sym0Import.lib_len == 0x08
+assert Sym0Import.name_len == 0x0A
+assert Sym0Import.req_ver == 0x10
+assert Sym0Import.slot_rva == 0x18
+assert Sym0Import.contract_hash == 0x20
 
 struct GexUnwindEntry, layout=c
 	pc_rva: u32                 // +0x00
