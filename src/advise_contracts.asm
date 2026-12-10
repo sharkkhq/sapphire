@@ -99,9 +99,11 @@ struct ContractCheckCtx
 	read_viol_idx:  u64         // first violating read stmt_idx
 	read_viol_st:   u64         // first violating read Stmt* (0 = none)
 	read_viol_mask: u64         // violating GPR bitmask (0 = none)
-	_pad:           u64         // 16-byte stack frame alignment padding
+	pool_map:       u64         // u64[stmt_len+1]: (slot << 32) | gen
+	pool_len:       u64         // pool slots used by current contract
+	pool_cap:       u64         // pool capacity (initial 4096, grows by 2x)
 end
-assert ContractCheckCtx.SIZE == 1248
+assert ContractCheckCtx.SIZE == 1264
 CCC_CTX            = ContractCheckCtx.ctx
 CCC_CONTRACTS      = ContractCheckCtx.contracts
 CCC_CONTRACT_LEN   = ContractCheckCtx.contract_len
@@ -150,6 +152,9 @@ CCC_CUR_CLOB       = ContractCheckCtx.cur_clob
 CCC_READ_VIOL_IDX  = ContractCheckCtx.read_viol_idx
 CCC_READ_VIOL_ST   = ContractCheckCtx.read_viol_st
 CCC_READ_VIOL_MASK = ContractCheckCtx.read_viol_mask
+CCC_POOL_MAP       = ContractCheckCtx.pool_map
+CCC_POOL_LEN       = ContractCheckCtx.pool_len
+CCC_POOL_CAP       = ContractCheckCtx.pool_cap
 CCC_SIZE           = ContractCheckCtx.SIZE
 
 // Step helper return codes
@@ -353,9 +358,9 @@ contract find_cb_field_at_off
 end
 
 contract cc_enqueue_merge
-	inputs    abi.arg0, abi.arg1
+	inputs    abi.arg0, abi.arg1, state
 	clobbers  abi.volatile_gp, flags
-	stack_max 160
+	stack_max 256
 	stack_net 0
 end
 
@@ -374,9 +379,9 @@ contract cc_do_ret
 end
 
 contract cc_propagate
-	inputs    abi.arg0
+	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
-	stack_max 224
+	stack_max 320
 	stack_net 0
 end
 
@@ -1555,11 +1560,40 @@ cstate_try_restore:
 	end
 
 align 4
-// cstate_copy(arg0=dst, arg1=src) — copies advise.CS_SIZE (864 = 27 * 32) bytes
+// cstate_copy(arg0=dst, arg1=src) — copies live fields of ContractState (skips unused CS_SLOTS[nslots..31])
 cstate_copy:
 	do
 		let dst @ abi.arg0, src @ abi.arg1, rem @ abi.arg2, t0 @ abi.t0
-		rem = advise.CS_SIZE
+		// Header: CS_VISITED..CS_NSLOTS (0..47, 6 qwords)
+		t0 = mem64[src]
+		mem64[dst] = t0
+		t0 = mem64[src + 8]
+		mem64[dst + 8] = t0
+		t0 = mem64[src + 16]
+		mem64[dst + 16] = t0
+		t0 = mem64[src + 24]
+		mem64[dst + 24] = t0
+		t0 = mem64[src + 32]
+		mem64[dst + 32] = t0
+		t0 = mem64[src + 40]
+		mem64[dst + 40] = t0
+		// Value/preserved/unsp masks: CS_VAL_GP..CS_UNSP_VEC (560..607, 6 qwords)
+		t0 = mem64[src + 560]
+		mem64[dst + 560] = t0
+		t0 = mem64[src + 568]
+		mem64[dst + 568] = t0
+		t0 = mem64[src + 576]
+		mem64[dst + 576] = t0
+		t0 = mem64[src + 584]
+		mem64[dst + 584] = t0
+		t0 = mem64[src + 592]
+		mem64[dst + 592] = t0
+		t0 = mem64[src + 600]
+		mem64[dst + 600] = t0
+		// CS_REG_SYM[0..31] (608..863, 256 = 4 * 64 bytes)
+		src += 608
+		dst += 608
+		rem = 256
 		while rem ~= 0 do
 			t0 = mem64[src]
 			mem64[dst] = t0
@@ -1569,9 +1603,33 @@ cstate_copy:
 			mem64[dst + 16] = t0
 			t0 = mem64[src + 24]
 			mem64[dst + 24] = t0
-			src += 32
-			dst += 32
-			rem -= 32
+			t0 = mem64[src + 32]
+			mem64[dst + 32] = t0
+			t0 = mem64[src + 40]
+			mem64[dst + 40] = t0
+			t0 = mem64[src + 48]
+			mem64[dst + 48] = t0
+			t0 = mem64[src + 56]
+			mem64[dst + 56] = t0
+			src += 64
+			dst += 64
+			rem -= 64
+		end
+		// Active saved stack slots: CS_SLOTS[0..nslots-1] (48..48+nslots*16)
+		src -= 816
+		dst -= 816
+		rem = mem64[src - 8]
+		if rem >u 32 then
+			rem = 32
+		end
+		while rem ~= 0 do
+			t0 = mem64[src]
+			mem64[dst] = t0
+			t0 = mem64[src + 8]
+			mem64[dst + 8] = t0
+			src += 16
+			dst += 16
+			rem -= 1
 		end
 		ret
 	end
@@ -2557,82 +2615,190 @@ cc_enqueue_merge:
 		let a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let ccc @ abi.s0, tgt @ abi.s1, first_v @ abi.s2, chg @ abi.s3
+		let ccc @ abi.s0, tgt @ abi.s1, first_v @ abi.s2, chg @ abi.s3, slot @ abi.s4
 		assert_distinct t0, r1
 		assert_distinct t1, r1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			ccc = a0
 			tgt = a1
-			t0 = advise.CS_SIZE
-			a0 = tgt
-			a0 *= t0
-			t1 = mem64[ccc + CCC_STATES]
-			a0 += t1
-			t0 = mem64[a0 + advise.CS_VISITED]
-			t1 = mem64[ccc + CCC_CUR + advise.CS_VISITED]
-			if t0 ~= t1 then
-				first_v = 1
-			else
-				first_v = 0
-			end
-			a1 = ccc
-			a1 += CCC_CUR
-			invoke cstate_merge
-			chg = r0
-			if r1 ~= 0 then
-				t0 = mem64[ccc + CCC_ANY_UNPROV]
-				if t0 == 0 then
-					t0 = 1
-					mem64[ccc + CCC_ANY_UNPROV] = t0
-					mem64[ccc + CCC_UNPROV_STMT] = tgt
-					addr.near @t0, d_s_ct_sconf
-					mem64[ccc + CCC_UNPROV_RSN] = t0
+			// Look up target's generation-indexed pool slot: pool_map[tgt] = (slot << 32) | gen
+			a2 = mem64[ccc + CCC_POOL_MAP]
+			a3 = mem64[a2 + tgt * 8]
+			t0 = mem64[ccc + CCC_CUR + advise.CS_VISITED]
+			t1:32 = a3:32
+			if t1:32 ~= t0:32 then
+				// First visit to tgt in this contract: allocate next pool slot
+				slot = mem64[ccc + CCC_POOL_LEN]
+				a4 = mem64[ccc + CCC_POOL_CAP]
+				if slot >=s a4 then
+					// Grow pool_states & pool_clob by 2x
+					a4 <<= 1
+					mem64[ccc + CCC_POOL_CAP] = a4
+					t0 = advise.CS_SIZE
+					a0 = a4
+					a0 *= t0
+					invoke sys.alloc
+					a1 = mem64[ccc + CCC_STATES]
+					mem64[ccc + CCC_STATES] = r0
+					a2 = slot
+					t0 = advise.CS_SIZE
+					a2 *= t0
+					a3 = r0
+					while a2 ~= 0 do
+						t0 = mem64[a1]
+						mem64[a3] = t0
+						t0 = mem64[a1 + 8]
+						mem64[a3 + 8] = t0
+						t0 = mem64[a1 + 16]
+						mem64[a3 + 16] = t0
+						t0 = mem64[a1 + 24]
+						mem64[a3 + 24] = t0
+						a1 += 32
+						a3 += 32
+						a2 -= 32
+					end
+					a0 = mem64[ccc + CCC_POOL_CAP]
+					a0 <<= 9
+					invoke sys.alloc
+					a1 = mem64[ccc + CCC_CLOB_STATES]
+					mem64[ccc + CCC_CLOB_STATES] = r0
+					a2 = slot
+					a2 <<= 9
+					a3 = r0
+					while a2 ~= 0 do
+						t0 = mem64[a1]
+						mem64[a3] = t0
+						t0 = mem64[a1 + 8]
+						mem64[a3 + 8] = t0
+						t0 = mem64[a1 + 16]
+						mem64[a3 + 16] = t0
+						t0 = mem64[a1 + 24]
+						mem64[a3 + 24] = t0
+						a1 += 32
+						a3 += 32
+						a2 -= 32
+					end
 				end
-				goto .cem_done
+				t1 = slot
+				t1 += 1
+				mem64[ccc + CCC_POOL_LEN] = t1
+				t0 = mem64[ccc + CCC_CUR + advise.CS_VISITED]
+				t1 = slot
+				t1 <<= 32
+				t1 |= t0
+				a2 = mem64[ccc + CCC_POOL_MAP]
+				mem64[a2 + tgt * 8] = t1
+				first_v = 1
+				t0 = advise.CS_SIZE
+				a0 = slot
+				a0 *= t0
+				t1 = mem64[ccc + CCC_STATES]
+				a0 += t1
+				a1 = ccc
+				a1 += CCC_CUR
+				invoke cstate_copy
+				chg = 1
+			else
+				slot = a3
+				slot >>= 32
+				first_v = 0
+				t0 = advise.CS_SIZE
+				a0 = slot
+				a0 *= t0
+				t1 = mem64[ccc + CCC_STATES]
+				a0 += t1
+				a1 = ccc
+				a1 += CCC_CUR
+				invoke cstate_merge
+				chg = r0
+				if r1 ~= 0 then
+					t0 = mem64[ccc + CCC_ANY_UNPROV]
+					if t0 == 0 then
+						t0 = 1
+						mem64[ccc + CCC_ANY_UNPROV] = t0
+						mem64[ccc + CCC_UNPROV_STMT] = tgt
+						addr.near @t0, d_s_ct_sconf
+						mem64[ccc + CCC_UNPROV_RSN] = t0
+					end
+					goto .cem_done
+				end
 			end
-			// Merge CCC_CUR_CLOB (masked by CCC_CUR.CS_UNSP_GP) into CCC_CLOB_STATES[tgt]
-			a2 = tgt
+			// Merge CCC_CUR_CLOB (masked by CCC_CUR.CS_UNSP_GP) into CCC_CLOB_STATES[slot]
+			a2 = slot
 			a2 <<= 9
 			t0 = mem64[ccc + CCC_CLOB_STATES]
 			a2 += t0
-			a3 = mem64[ccc + CCC_CUR_CLOB]
 			a4 = mem64[ccc + CCC_CUR + advise.CS_UNSP_GP]
-			a5 = 32
-			while a5 ~= 0 do
-				t0 = a4
-				t0 &= 1
-				if t0 ~= 0 then
-					a0 = mem64[a3]
-					a1 = mem64[a3 + 8]
+			if first_v ~= 0 then
+				if a4 == 0 then
+					// Fast-zero 512 bytes (16 * 32)
+					a5 = 512
+					t0 = 0
+					while a5 ~= 0 do
+						mem64[a2] = t0
+						mem64[a2 + 8] = t0
+						mem64[a2 + 16] = t0
+						mem64[a2 + 24] = t0
+						a2 += 32
+						a5 -= 32
+					end
 				else
-					a0 = 0
-					a1 = 0
-				end
-				if first_v ~= 0 then
-					mem64[a2] = a0
-					mem64[a2 + 8] = a1
-				else
-					if a0 ~= 0 then
-						t0 = mem64[a2]
-						if t0 == 0 then
-							mem64[a2] = a0
-							mem64[a2 + 8] = a1
-							chg = 1
-						elseif t0 ~= 1 then
-							if t0 ~= a0 then
-								t0 = 1
-								mem64[a2] = t0
-								t0 = 0
-								mem64[a2 + 8] = t0
-								chg = 1
-							end
+					a3 = mem64[ccc + CCC_CUR_CLOB]
+					a5 = 32
+					while a5 ~= 0 do
+						t0 = a4
+						t0 &= 1
+						if t0 ~= 0 then
+							a0 = mem64[a3]
+							a1 = mem64[a3 + 8]
+						else
+							a0 = 0
+							a1 = 0
 						end
+						mem64[a2] = a0
+						mem64[a2 + 8] = a1
+						a2 += 16
+						a3 += 16
+						a4 >>= 1
+						a5 -= 1
 					end
 				end
-				a2 += 16
-				a3 += 16
-				a4 >>= 1
-				a5 -= 1
+			else
+				if a4 ~= 0 then
+					a3 = mem64[ccc + CCC_CUR_CLOB]
+					a5 = 32
+					while a4 ~= 0 do
+						if a5 == 0 then
+							break
+						end
+						t0 = a4
+						t0 &= 1
+						if t0 ~= 0 then
+							a0 = mem64[a3]
+							if a0 ~= 0 then
+								a1 = mem64[a3 + 8]
+								t0 = mem64[a2]
+								if t0 == 0 then
+									mem64[a2] = a0
+									mem64[a2 + 8] = a1
+									chg = 1
+								elseif t0 ~= 1 then
+									if t0 ~= a0 then
+										t0 = 1
+										mem64[a2] = t0
+										t0 = 0
+										mem64[a2 + 8] = t0
+										chg = 1
+									end
+								end
+							end
+						end
+						a2 += 16
+						a3 += 16
+						a4 >>= 1
+						a5 -= 1
+					end
+				end
 			end
 			if chg ~= 0 then
 				t0 = mem64[ccc + CCC_WL]
@@ -6189,10 +6355,8 @@ cc_eval_and_report:
 				t0 = mem64[ccc + CCC_SAW_RET]
 				if t0 == 0 then
 					a0 = mem64[ccc + CCC_STATES]
-					a1 = mem64[ccc + CCC_STMT_LEN]
+					a1 = mem64[ccc + CCC_POOL_LEN]
 					a2 = 0
-					a3 = mem64[ccc + CCC_CI]
-					a3 += 1
 					sb = mem64[ccc + CCC_ACT_REGS]
 					det = mem64[ccc + CCC_ACT_VECS]
 					mod_nm = mem64[ccc + CCC_ACT_FLAGS]
@@ -6201,15 +6365,12 @@ cc_eval_and_report:
 						t1 = a2
 						t1 *= t0
 						t1 += a0
-						t0 = mem64[t1 + advise.CS_VISITED]
-						if t0 == a3 then
-							t0 = mem64[t1 + advise.CS_MREGS]
-							sb |= t0
-							t0 = mem64[t1 + advise.CS_MVECS]
-							det |= t0
-							t0 = mem64[t1 + advise.CS_MFLAGS]
-							mod_nm |= t0
-						end
+						t0 = mem64[t1 + advise.CS_MREGS]
+						sb |= t0
+						t0 = mem64[t1 + advise.CS_MVECS]
+						det |= t0
+						t0 = mem64[t1 + advise.CS_MFLAGS]
+						mod_nm |= t0
 						a2 += 1
 					end
 					mem64[ccc + CCC_ACT_REGS] = sb
@@ -6443,6 +6604,9 @@ cc_eval_and_report:
 							// Check if all violating registers share a single unambiguous clobbering callee
 							a0 = mem64[ccc + CCC_READ_VIOL_MASK]
 							a1 = mem64[ccc + CCC_READ_VIOL_IDX]
+							t0 = mem64[ccc + CCC_POOL_MAP]
+							a1 = mem64[t0 + a1 * 8]
+							a1 >>= 32
 							a1 <<= 9
 							t0 = mem64[ccc + CCC_CLOB_STATES]
 							a1 += t0
@@ -6689,7 +6853,7 @@ check_contracts:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1248], pcla: u8[56]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1264], pcla: u8[56]), align 16
 			addr_stack @ccc, frame.ctx_buf
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -6706,18 +6870,23 @@ check_contracts:
 			t0 = mem64[state + kyogre.ST_ARCH]
 			mem64[ccc + CCC_ARCH] = t0
 
-			// Pre-allocate reusable states[stmt_len+1] and wl[stmt_len*4+16]
+			// Pre-allocate generation-indexed per-contract pool (8 B/stmt map + growable 4096-slot pool)
 			a0 = mem64[ccc + CCC_STMT_LEN]
 			a0 += 1
-			t0 = advise.CS_SIZE
-			a0 *= t0
+			a0 <<= 3
+			invoke sys.alloc
+			mem64[ccc + CCC_POOL_MAP] = r0
+
+			movi @t0, 4096
+			mem64[ccc + CCC_POOL_CAP] = t0
+			t0 = 0
+			mem64[ccc + CCC_POOL_LEN] = t0
+
+			movi @a0, 4096 * advise.CS_SIZE
 			invoke sys.alloc
 			mem64[ccc + CCC_STATES] = r0
 
-			// Pre-allocate reusable clob_states[stmt_len+1] (512 B each) and cur_clob (512 B)
-			a0 = mem64[ccc + CCC_STMT_LEN]
-			a0 += 1
-			a0 <<= 9
+			movi @a0, 4096 * 512
 			invoke sys.alloc
 			mem64[ccc + CCC_CLOB_STATES] = r0
 
@@ -6917,12 +7086,16 @@ check_contracts:
 			end
 			mem64[ccc + CCC_ENTRY_IDX] = cur_idx
 
-			// Zero single entry states[entry_idx] (CS_SIZE = 864 = 27 * 32)
-			t0 = advise.CS_SIZE
-			a0 = cur_idx
-			a0 *= t0
-			t1 = mem64[ccc + CCC_STATES]
-			a0 += t1
+			// Bind entry_idx to pool slot 0 for generation ci + 1
+			t0 = 1
+			mem64[ccc + CCC_POOL_LEN] = t0
+			t0 = mem64[ccc + CCC_CI]
+			t0 += 1
+			t1 = mem64[ccc + CCC_POOL_MAP]
+			mem64[t1 + cur_idx * 8] = t0
+
+			// Zero pool_states[0] (CS_SIZE = 864 = 27 * 32)
+			a0 = mem64[ccc + CCC_STATES]
 			a1 = a0
 			a2 = advise.CS_SIZE
 			t0 = 0
@@ -6935,11 +7108,8 @@ check_contracts:
 				a2 -= 32
 			end
 
-			// Zero single entry clob_states[entry_idx] (512 = 16 * 32 bytes); preserve a0!
-			a1 = cur_idx
-			a1 <<= 9
-			t1 = mem64[ccc + CCC_CLOB_STATES]
-			a1 += t1
+			// Zero pool_clob[0] (512 = 16 * 32 bytes); preserve a0!
+			a1 = mem64[ccc + CCC_CLOB_STATES]
 			a2 = 512
 			t0 = 0
 			while a2 ~= 0 do
@@ -7017,34 +7187,40 @@ check_contracts:
 			end
 			mem64[ccc + CCC_WL_HEAD] = t0
 
-			// cur = states[cur_idx]
+			// cur = pool_states[slot]; cur_clob = pool_clob[slot]
+			t0 = mem64[ccc + CCC_POOL_MAP]
+			sb = mem64[t0 + cur_idx * 8]
+			sb >>= 32                   // pool slot for cur_idx
 			a0 = ccc
 			a0 += CCC_CUR
 			t0 = advise.CS_SIZE
-			a1 = cur_idx
+			a1 = sb
 			a1 *= t0
 			t1 = mem64[ccc + CCC_STATES]
 			a1 += t1
 			invoke cstate_copy
-			// cur_clob = clob_states[cur_idx] (512 = 16 * 32 bytes)
-			a0 = mem64[ccc + CCC_CUR_CLOB]
-			a1 = cur_idx
-			a1 <<= 9
-			t1 = mem64[ccc + CCC_CLOB_STATES]
-			a1 += t1
-			a2 = 512
-			while a2 ~= 0 do
-				t0 = mem64[a1]
-				mem64[a0] = t0
-				t0 = mem64[a1 + 8]
-				mem64[a0 + 8] = t0
-				t0 = mem64[a1 + 16]
-				mem64[a0 + 16] = t0
-				t0 = mem64[a1 + 24]
-				mem64[a0 + 24] = t0
-				a0 += 32
-				a1 += 32
-				a2 -= 32
+			// cur_clob = pool_clob[slot] (only needed when CS_UNSP_GP != 0)
+			t0 = mem64[ccc + CCC_CUR + advise.CS_UNSP_GP]
+			if t0 ~= 0 then
+				a0 = mem64[ccc + CCC_CUR_CLOB]
+				a1 = sb
+				a1 <<= 9
+				t1 = mem64[ccc + CCC_CLOB_STATES]
+				a1 += t1
+				a2 = 512
+				while a2 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a0] = t0
+					t0 = mem64[a1 + 8]
+					mem64[a0 + 8] = t0
+					t0 = mem64[a1 + 16]
+					mem64[a0 + 16] = t0
+					t0 = mem64[a1 + 24]
+					mem64[a0 + 24] = t0
+					a0 += 32
+					a1 += 32
+					a2 -= 32
+				end
 			end
 			t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 			t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
