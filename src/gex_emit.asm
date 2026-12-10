@@ -26,12 +26,48 @@ GEX_SEG_RO        = 2
 GEX_SEG_RO_REL    = 3
 GEX_SEG_RW        = 4
 
-// Raw u32 LE ascending extension tag order: ISA0 < DBG0 < REL0
+// Raw u32 LE ascending extension tag order: ISA0 < DBG0 < REL0 < DEP0
 GEX_TAG_ISA0      = 0x30415349
 GEX_TAG_DBG0      = 0x30474244
 GEX_TAG_REL0      = 0x304C4552
+GEX_TAG_DEP0      = gex_abi.GEX_EXT_DEP0
 
 GEX_REL0_MAX      = 65536
+
+// Internal DEP0 builder structs (arena-allocated during finalize_image)
+struct Dep0BuildInput
+	path:     u64               // +0   canonical logical path C-string
+	path_len: u64               // +8   byte length of path
+	data:     u64               // +16  raw source bytes pointer (or 0 if from @hydro-input)
+	data_len: u64               // +24  raw source byte length
+	kind:     u64               // +32  DEP0_KIND_* (1..5)
+	flags:    u64               // +40  DEP0_IN_F_*
+	ver:      u64               // +48  packed wire SemVer (major | minor<<16 | patch<<32)
+	blake3:   u8[32]            // +56  BLAKE3-256 digest
+end
+assert Dep0BuildInput.SIZE == 88
+
+struct Dep0BuildDef
+	name:     u64               // +0   C-string
+	name_len: u64               // +8
+	val:      i64               // +16
+end
+assert Dep0BuildDef.SIZE == 24
+
+struct Dep0BuildState
+	items:        u64           // +0   Dep0BuildInput*
+	count:        u64           // +8
+	cap:          u64           // +16
+	has_hydro:    u64           // +24
+	hydro_ver:    u64           // +32  packed wire SemVer u64
+	hydro_commit: u8[16]        // +40
+	hydro_blake3: u8[32]        // +56
+	std_abs:      u64           // +88
+	root_abs:     u64           // +96
+	proj_abs:     u64           // +104
+	root_fs:      u64           // +112
+end
+assert Dep0BuildState.SIZE == 120
 
 // Internal per-build GEX context (stored in arena, pointed to by ST_GEX_CTX)
 GC_SEG_CNT        = 0               // u64: 1..4 active segments
@@ -78,6 +114,80 @@ end
 
 contract finalize_image
 	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _dep0_parse_hex32
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _dep0_parse_semver
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _dep0_to_abs
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _dep0_strip_dir_prefix
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _dep0_canon_logical
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _dep0_add_input
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _dep0_scan_hydro_prov
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _dep0_read_stdlib_merkle
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _dep0_sort_inputs
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _dep0_sort_defs
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract build_dep0_payload
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -629,14 +739,2284 @@ record_pic_reloc:
 .m_rel0_al:  byte "GEX1 PIC relocation (REL0) slot must be 8-byte aligned", 0
 .m_rel0_cap: byte "GEX1 exceeded maximum 65536 REL0 relocations", 0
 
+// ============================================================================
+// DEP0 Provenance & Opt-In --embed-source LZ4 Capsule (GRD1) Builder
+// ============================================================================
+
+align 4
+// _dep0_parse_hex32(a0=hex_ptr, a1=hex_len, a2=out32) -> r0=1 (ok) / 0 (invalid)
+_dep0_parse_hex32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let hex @ abi.arg3, out @ abi.arg4, idx @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		if a1 ~= 64 then
+			r0 = 0
+			ret
+		end
+		hex = a0
+		out = a2
+		idx = 0
+		while idx <u 32 do
+			a1 = idx
+			a1 <<= 1
+			t0 = mem8[hex + a1]
+			if t0 >=u '0' then
+				if t0 <=u '9' then
+					t0 -= '0'
+					goto .ph_hi_ok
+				end
+			end
+			if t0 >=u 'a' then
+				if t0 <=u 'f' then
+					t0 -= 'a'
+					t0 += 10
+					goto .ph_hi_ok
+				end
+			end
+			if t0 >=u 'A' then
+				if t0 <=u 'F' then
+					t0 -= 'A'
+					t0 += 10
+					goto .ph_hi_ok
+				end
+			end
+			r0 = 0
+			ret
+			.ph_hi_ok:
+			a1 += 1
+			t1 = mem8[hex + a1]
+			if t1 >=u '0' then
+				if t1 <=u '9' then
+					t1 -= '0'
+					goto .ph_lo_ok
+				end
+			end
+			if t1 >=u 'a' then
+				if t1 <=u 'f' then
+					t1 -= 'a'
+					t1 += 10
+					goto .ph_lo_ok
+				end
+			end
+			if t1 >=u 'A' then
+				if t1 <=u 'F' then
+					t1 -= 'A'
+					t1 += 10
+					goto .ph_lo_ok
+				end
+			end
+			r0 = 0
+			ret
+			.ph_lo_ok:
+			t0 <<= 4
+			t0 |= t1
+			mem8[out + idx] = t0
+			idx += 1
+		end
+		r0 = 1
+		ret
+	end
+
+align 4
+// _dep0_parse_semver(a0=ptr, a1=len) -> (r0=packed_u64, r1=ok)
+_dep0_parse_semver:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_end @ abi.s1, s_acc @ abi.s2, s_part @ abi.s3, s_ds @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_cur = a0
+			s_end = a0
+			s_end += a1
+			s_acc = 0
+			s_part = 0
+			while s_part <u 3 do
+				if s_part >u 0 then
+					if s_cur >=u s_end then
+						goto .psv_bad
+					end
+					t0 = mem8[s_cur]
+					if t0 ~= '.' then
+						goto .psv_bad
+					end
+					s_cur += 1
+				end
+				s_ds = s_cur
+				while s_cur <u s_end do
+					t0 = mem8[s_cur]
+					if t0 <u '0' then
+						break
+					end
+					if t0 >u '9' then
+						break
+					end
+					s_cur += 1
+				end
+				a0 = s_ds
+				a1 = s_cur
+				a1 -= s_ds
+				invoke sys.parse_u16_dec_slice
+				if r1 == 0 then
+					goto .psv_bad
+				end
+				if s_part == 1 then
+					r0 <<= 16
+				elseif s_part == 2 then
+					r0 <<= 32
+				end
+				s_acc |= r0
+				s_part += 1
+			end
+			if s_cur ~= s_end then
+				goto .psv_bad
+			end
+			r0 = s_acc
+			r1 = 1
+			goto .psv_ret
+			.psv_bad:
+			r0 = 0
+			r1 = 0
+			.psv_ret:
+		end
+		ret
+	end
+
+align 4
+// _dep0_to_abs(a0=fs_path) -> r0=normalized_abs_cstr
+_dep0_to_abs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let s_p @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			s_p = a0
+			if s_p == 0 then
+				r0 = 0
+				goto .dta_ret
+			end
+			t0 = mem8[s_p]
+			if t0 == '/' then
+				a0 = s_p
+				invoke sys.path_normalize
+				goto .dta_ret
+			end
+			invoke sys.getcwd
+			if r0 ~= 0 then
+				a0 := r0
+				a1 = s_p
+				invoke sys.path_join
+				a0 := r0
+				invoke sys.path_normalize
+			else
+				a0 = s_p
+				invoke sys.path_normalize
+			end
+			.dta_ret:
+		end
+		ret
+	end
+
+align 4
+// _dep0_strip_dir_prefix(a0=path, a1=dir) -> r0=rel_ptr_or_0
+_dep0_strip_dir_prefix:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let p @ abi.arg2, d @ abi.arg3, idx @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		p = a0
+		d = a1
+		if p == 0 then
+			r0 = 0
+			ret
+		end
+		if d == 0 then
+			r0 = 0
+			ret
+		end
+		// Handle dir == "."
+		t0 = mem8[d]
+		if t0 == '.' then
+			t1 = mem8[d + 1]
+			if t1 == 0 then
+				t0 = mem8[p]
+				if t0 == '/' then
+					r0 = 0
+					ret
+				end
+				if t0 == '.' then
+					t1 = mem8[p + 1]
+					if t1 == '/' then
+						p += 2
+					end
+				end
+				t0 = mem8[p]
+				if t0 == 0 then
+					r0 = 0
+					ret
+				end
+				r0 = p
+				ret
+			end
+		end
+		// Handle dir == "/"
+		if t0 == '/' then
+			t1 = mem8[d + 1]
+			if t1 == 0 then
+				t0 = mem8[p]
+				if t0 == '/' then
+					t1 = mem8[p + 1]
+					if t1 ~= 0 then
+						r0 = p
+						r0 += 1
+						ret
+					end
+				end
+				r0 = 0
+				ret
+			end
+		end
+		// Measure dir length, trimming trailing '/'
+		idx = 0
+		t0 = mem8[d + idx]
+		while t0 ~= 0 do
+			idx += 1
+			t0 = mem8[d + idx]
+		end
+		while idx >u 0 do
+			t1 = idx
+			t1 -= 1
+			t0 = mem8[d + t1]
+			if t0 ~= '/' then
+				break
+			end
+			idx = t1
+		end
+		if idx == 0 then
+			r0 = 0
+			ret
+		end
+		// Match p[0..idx) == d[0..idx) and p[idx] == '/' and p[idx+1] != 0
+		a1 = 0
+		while a1 <u idx do
+			t0 = mem8[p + a1]
+			t1 = mem8[d + a1]
+			if t0 ~= t1 then
+				r0 = 0
+				ret
+			end
+			a1 += 1
+		end
+		t0 = mem8[p + idx]
+		if t0 ~= '/' then
+			r0 = 0
+			ret
+		end
+		idx += 1
+		t0 = mem8[p + idx]
+		if t0 == 0 then
+			r0 = 0
+			ret
+		end
+		r0 = p
+		r0 += idx
+		ret
+	end
+
+align 4
+// _dep0_canon_logical(a0=fs_path, a1=bstate) -> (r0=logical_cstr, r1=kind)
+// Derives canonical host-independent logical path (std/..., pkg:<name>/..., or relative to root dir).
+_dep0_canon_logical:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_fs @ abi.s0, s_bs @ abi.s1, s_abs @ abi.s2, s_i @ abi.s3, s_tmp @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(plen: u64, nlen: u64, rlen: u64, cslash: u64, nup: u64), align 16
+			s_fs = a0
+			s_bs = a1
+
+			a0 = s_fs
+			invoke _dep0_to_abs
+			s_abs = r0
+
+			// 1. Check under ST_STD_DIR -> "std/<rel>"
+			a1 = mem64[s_bs + Dep0BuildState.std_abs]
+			if a1 ~= 0 then
+				a0 = s_abs
+				invoke _dep0_strip_dir_prefix
+				if r0 ~= 0 then
+					s_tmp = r0
+					addr.near @a0, .s_dep0_std
+					a1 = s_tmp
+					invoke sys.path_join
+					r1 = gex_abi.DEP0_KIND_STD
+					goto .dcl_ret
+				end
+			end
+			// Groudon/relative "std/..." direct match
+			t0 = mem8[s_fs]
+			if t0 == 's' then
+				t0 = mem8[s_fs + 1]
+				if t0 == 't' then
+					t0 = mem8[s_fs + 2]
+					if t0 == 'd' then
+						t0 = mem8[s_fs + 3]
+						if t0 == '/' then
+							t0 = mem8[s_fs + 4]
+							if t0 ~= 0 then
+								r0 = s_fs
+								r1 = gex_abi.DEP0_KIND_STD
+								goto .dcl_ret
+							end
+						end
+					end
+				end
+			end
+
+			// 2. Check kyogre.toml packages -> "pkg:<name>/<rel>"
+			t0 = mem64[state + kyogre.ST_PKG_LEN]
+			mem64[stack + frame.plen] = t0
+			s_i = 0
+			while s_i <u 64 do
+				t0 = mem64[stack + frame.plen]
+				if s_i >=u t0 then
+					break
+				end
+				a0 = mem64[state + kyogre.ST_PKG_PATHS]
+				a0 = mem64[a0 + s_i * 8]
+				invoke _dep0_to_abs
+				a1 := r0
+				a0 = s_abs
+				invoke _dep0_strip_dir_prefix
+				if r0 ~= 0 then
+					s_tmp = r0
+					a0 = s_tmp
+					invoke sys.strlen
+					mem64[stack + frame.rlen] = r0
+					a0 = mem64[state + kyogre.ST_PKG_NAMES]
+					a0 = mem64[a0 + s_i * 8]
+					invoke sys.strlen
+					mem64[stack + frame.nlen] = r0
+					// Allocate "pkg:" (4) + name + "/" (1) + rel + NUL (1)
+					a0 := r0
+					t0 = mem64[stack + frame.rlen]
+					a0 += t0
+					a0 += 6
+					invoke sys.alloc
+					s_abs = r0
+					t0 = 'p'
+					mem8[s_abs + 0] = t0
+					t0 = 'k'
+					mem8[s_abs + 1] = t0
+					t0 = 'g'
+					mem8[s_abs + 2] = t0
+					t0 = ':'
+					mem8[s_abs + 3] = t0
+					a1 = mem64[state + kyogre.ST_PKG_NAMES]
+					a1 = mem64[a1 + s_i * 8]
+					a2 = mem64[stack + frame.nlen]
+					t0 = 0
+					while t0 <u a2 do
+						t1 = mem8[a1 + t0]
+						a0 = t0
+						a0 += 4
+						mem8[s_abs + a0] = t1
+						t0 += 1
+					end
+					a0 = a2
+					a0 += 4
+					t0 = '/'
+					mem8[s_abs + a0] = t0
+					a0 += 1
+					a2 = mem64[stack + frame.rlen]
+					t0 = 0
+					while t0 <u a2 do
+						t1 = mem8[s_tmp + t0]
+						mem8[s_abs + a0] = t1
+						a0 += 1
+						t0 += 1
+					end
+					t0 = 0
+					mem8[s_abs + a0] = t0
+					r0 = s_abs
+					r1 = gex_abi.DEP0_KIND_PKG
+					goto .dcl_ret
+				end
+				s_i += 1
+			end
+
+			// 3. Relative to root .asm file's directory -> "<rel>"
+			a1 = mem64[s_bs + Dep0BuildState.root_abs]
+			if a1 ~= 0 then
+				a0 = s_abs
+				invoke _dep0_strip_dir_prefix
+				if r0 ~= 0 then
+					r1 = gex_abi.DEP0_KIND_LOCAL
+					goto .dcl_ret
+				end
+			end
+
+			// 4. Relative to kyogre.toml project root -> "<rel>"
+			a1 = mem64[s_bs + Dep0BuildState.proj_abs]
+			if a1 ~= 0 then
+				a0 = s_abs
+				invoke _dep0_strip_dir_prefix
+				if r0 ~= 0 then
+					r1 = gex_abi.DEP0_KIND_LOCAL
+					goto .dcl_ret
+				end
+			end
+
+			// 5. Fallback: compute relative path from root_abs if sharing >=1 dir component, else basename
+			t0 = mem8[s_abs]
+			if t0 == '/' then
+				s_tmp = mem64[s_bs + Dep0BuildState.root_abs]
+				if s_tmp ~= 0 then
+					t0 = mem8[s_tmp]
+					if t0 == '/' then
+						// Find last matching '/' boundary
+						a0 = 0
+						t1 = 0
+						while a0 <u 4095 do
+							a1 = mem8[s_tmp + a0]
+							a2 = mem8[s_abs + a0]
+							if a1 == 0 then
+								if a2 == '/' then
+									t1 = a0
+								end
+								break
+							end
+							if a2 == 0 then
+								break
+							end
+							if a1 ~= a2 then
+								break
+							end
+							if a1 == '/' then
+								t1 = a0
+							end
+							a0 += 1
+						end
+						if t1 >u 0 then
+							mem64[stack + frame.cslash] = t1
+							// Count directory segments remaining in root_abs after t1
+							a0 = t1
+							a1 = 0
+							t0 = mem8[s_tmp + a0]
+							if t0 == '/' then
+								a0 += 1
+							end
+							t0 = mem8[s_tmp + a0]
+							if t0 ~= 0 then
+								a1 = 1
+								while t0 ~= 0 do
+									if t0 == '/' then
+										t1 = a0
+										t1 += 1
+										t1 = mem8[s_tmp + t1]
+										if t1 ~= 0 then
+											a1 += 1
+										end
+									end
+									a0 += 1
+									t0 = mem8[s_tmp + a0]
+								end
+							end
+							mem64[stack + frame.nup] = a1
+							t1 = mem64[stack + frame.cslash]
+							s_tmp = s_abs
+							s_tmp += t1
+							t0 = mem8[s_tmp]
+							if t0 == '/' then
+								s_tmp += 1
+							end
+							a0 = s_tmp
+							invoke sys.strlen
+							mem64[stack + frame.rlen] = r0
+							a0 = mem64[stack + frame.nup]
+							a1 = a0
+							a0 += a0
+							a0 += a1                // nup * 3
+							t0 = mem64[stack + frame.rlen]
+							a0 += t0
+							a0 += 1
+							invoke sys.alloc
+							s_abs = r0
+							a0 = 0
+							a1 = mem64[stack + frame.nup]
+							while a1 ~= 0 do
+								t0 = '.'
+								mem8[s_abs + a0] = t0
+								a0 += 1
+								t0 = '.'
+								mem8[s_abs + a0] = t0
+								a0 += 1
+								t0 = '/'
+								mem8[s_abs + a0] = t0
+								a0 += 1
+								a1 -= 1
+							end
+							a2 = mem64[stack + frame.rlen]
+							t0 = 0
+							while t0 <u a2 do
+								t1 = mem8[s_tmp + t0]
+								mem8[s_abs + a0] = t1
+								a0 += 1
+								t0 += 1
+							end
+							t0 = 0
+							mem8[s_abs + a0] = t0
+							r0 = s_abs
+							r1 = gex_abi.DEP0_KIND_LOCAL
+							goto .dcl_ret
+						end
+					end
+				end
+				// No shared non-root dir: use basename so host paths never leak
+				s_tmp = s_abs
+				a0 = s_abs
+				t0 = mem8[a0]
+				while t0 ~= 0 do
+					if t0 == '/' then
+						s_tmp = a0
+						s_tmp += 1
+					end
+					a0 += 1
+					t0 = mem8[a0]
+				end
+				t0 = mem8[s_tmp]
+				if t0 == 0 then
+					addr.near @s_tmp, .s_dep0_fallback
+				end
+				r0 = s_tmp
+				r1 = gex_abi.DEP0_KIND_LOCAL
+				goto .dcl_ret
+			end
+
+			// Relative path: strip leading "./"
+			t0 = mem8[s_abs]
+			if t0 == '.' then
+				t1 = mem8[s_abs + 1]
+				if t1 == '/' then
+					s_abs += 2
+				end
+			end
+			t0 = mem8[s_abs]
+			if t0 == 0 then
+				addr.near @s_abs, .s_dep0_fallback
+			end
+			r0 = s_abs
+			r1 = gex_abi.DEP0_KIND_LOCAL
+			.dcl_ret:
+		end
+		ret
+	end
+.s_dep0_std:      byte "std", 0
+.s_dep0_fallback: byte "input.asm", 0
+
+align 4
+// _dep0_add_input(a0=bstate, a1=Dep0BuildInput*)
+// Deduplicates by canonical logical path (merging SURVIVED_PRUNE bit).
+_dep0_add_input:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_bs @ abi.s0, s_in @ abi.s1, s_i @ abi.s2, s_cnt @ abi.s3, s_it @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_bs = a0
+			s_in = a1
+			t0 = mem64[s_in + Dep0BuildInput.path]
+			if t0 == 0 then
+				goto .dai_ret
+			end
+			t0 = mem64[s_in + Dep0BuildInput.path_len]
+			if t0 == 0 then
+				goto .dai_ret
+			end
+
+			s_cnt = mem64[s_bs + Dep0BuildState.count]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = Dep0BuildInput.SIZE
+				t0 *= t1
+				s_it = mem64[s_bs + Dep0BuildState.items]
+				s_it += t0
+				a0 = mem64[s_it + Dep0BuildInput.path]
+				a1 = mem64[s_in + Dep0BuildInput.path]
+				invoke sys.streq
+				if r0 ~= 0 then
+					// Keep existing loaded module/incbin record; only merge SURVIVED_PRUNE when both are real or both are hydro
+					t0 = mem64[s_it + Dep0BuildInput.data]
+					t1 = mem64[s_in + Dep0BuildInput.data]
+					if t0 == 0 then
+						t0 = mem64[s_it + Dep0BuildInput.flags]
+						t1 = mem64[s_in + Dep0BuildInput.flags]
+						t0 |= t1
+						mem64[s_it + Dep0BuildInput.flags] = t0
+					elseif t1 ~= 0 then
+						t0 = mem64[s_it + Dep0BuildInput.flags]
+						t1 = mem64[s_in + Dep0BuildInput.flags]
+						t0 |= t1
+						mem64[s_it + Dep0BuildInput.flags] = t0
+					end
+					goto .dai_ret
+				end
+				s_i += 1
+			end
+
+			// Grow array if needed
+			t0 = mem64[s_bs + Dep0BuildState.cap]
+			if s_cnt >=u t0 then
+				if t0 == 0 then
+					t0 = 32
+				else
+					t0 <<= 1
+				end
+				mem64[s_bs + Dep0BuildState.cap] = t0
+				a0 = t0
+				t1 = Dep0BuildInput.SIZE
+				a0 *= t1
+				invoke sys.alloc
+				a1 = mem64[s_bs + Dep0BuildState.items]
+				a2 = s_cnt
+				t1 = Dep0BuildInput.SIZE
+				a2 *= t1
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem64[a1 + t0]
+					mem64[r0 + t0] = t1
+					t0 += 8
+				end
+				mem64[s_bs + Dep0BuildState.items] = r0
+			end
+
+			t0 = s_cnt
+			t1 = Dep0BuildInput.SIZE
+			t0 *= t1
+			s_it = mem64[s_bs + Dep0BuildState.items]
+			s_it += t0
+			t0 = 0
+			while t0 <u Dep0BuildInput.SIZE do
+				t1 = mem64[s_in + t0]
+				mem64[s_it + t0] = t1
+				t0 += 8
+			end
+			s_cnt += 1
+			mem64[s_bs + Dep0BuildState.count] = s_cnt
+			.dai_ret:
+		end
+		ret
+	end
+
+align 4
+// _dep0_scan_hydro_prov(a0=bstate, a1=src_cstr, a2=survived_flag)
+// Scans `// @hydro-provenance v1` ... `// @hydro-provenance-end` blocks in raw source text.
+_dep0_scan_hydro_prov:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_bs @ abi.s0, s_cur @ abi.s1, s_lend @ abi.s2, s_inblk @ abi.s3, s_tok @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(surv: u64, tmp_in: u8[Dep0BuildInput.SIZE], tok_end: u64, is_asm: u64), align 16
+			s_bs = a0
+			s_cur = a1
+			mem64[stack + frame.surv] = a2
+			if s_cur == 0 then
+				goto .shp_ret
+			end
+			s_inblk = 0
+
+			.shp_line:
+			t0 = mem8[s_cur]
+			if t0 == 0 then
+				goto .shp_ret
+			end
+			// Find end of line (excluding trailing '\r')
+			s_lend = s_cur
+			t0 = mem8[s_lend]
+			while t0 ~= 0 do
+				if t0 == 10 then
+					break
+				end
+				s_lend += 1
+				t0 = mem8[s_lend]
+			end
+			a2 = s_lend
+			if a2 >u s_cur then
+				t0 = mem8[a2 - 1]
+				if t0 == 13 then
+					a2 -= 1
+				end
+			end
+
+			// Skip leading whitespace
+			while s_cur <u a2 do
+				t0 = mem8[s_cur]
+				if t0 ~= ' ' then
+					if t0 ~= 9 then
+						break
+					end
+				end
+				s_cur += 1
+			end
+
+			// Must start with "// @hydro-" (10 bytes)
+			t0 = a2
+			t0 -= s_cur
+			if t0 <u 10 then
+				goto .shp_next
+			end
+			addr.near @a0, .s_hp_pfx
+			t1 = 0
+			while t1 <u 10 do
+				a1 = mem8[s_cur + t1]
+				a3 = mem8[a0 + t1]
+				if a1 ~= a3 then
+					goto .shp_next
+				end
+				t1 += 1
+			end
+
+			if s_inblk == 0 then
+				// Match "// @hydro-provenance v1" (23 bytes)
+				t0 = a2
+				t0 -= s_cur
+				if t0 >=u 23 then
+					addr.near @a0, .s_hp_start
+					t1 = 0
+					while t1 <u 23 do
+						a1 = mem8[s_cur + t1]
+						a3 = mem8[a0 + t1]
+						if a1 ~= a3 then
+							goto .shp_next
+						end
+						t1 += 1
+					end
+					s_inblk = 1
+				end
+				goto .shp_next
+			end
+
+			// Inside block: check "// @hydro-provenance-end" (24 bytes)
+			t0 = a2
+			t0 -= s_cur
+			if t0 >=u 24 then
+				addr.near @a0, .s_hp_end
+				t1 = 0
+				while t1 <u 24 do
+					a1 = mem8[s_cur + t1]
+					a3 = mem8[a0 + t1]
+					if a1 ~= a3 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == 24 then
+					s_inblk = 0
+					goto .shp_next
+				end
+			end
+
+			// Check "// @hydro-tool " (15 bytes)
+			t0 = a2
+			t0 -= s_cur
+			if t0 >=u 15 then
+				addr.near @a0, .s_hp_tool
+				t1 = 0
+				while t1 <u 15 do
+					a1 = mem8[s_cur + t1]
+					a3 = mem8[a0 + t1]
+					if a1 ~= a3 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == 15 then
+					t0 = 1
+					mem64[s_bs + Dep0BuildState.has_hydro] = t0
+					s_tok = s_cur
+					s_tok += 15
+					.shp_tool_tok:
+					while s_tok <u a2 do
+						t0 = mem8[s_tok]
+						if t0 ~= ' ' then
+							if t0 ~= 9 then
+								break
+							end
+						end
+						s_tok += 1
+					end
+					if s_tok >=u a2 then
+						goto .shp_next
+					end
+					a0 = s_tok
+					while a0 <u a2 do
+						t0 = mem8[a0]
+						if t0 == ' ' then
+							break
+						end
+						if t0 == 9 then
+							break
+						end
+						a0 += 1
+					end
+					mem64[stack + frame.tok_end] = a0
+					// Check ver=, commit=, blake3=
+					t0 = a0
+					t0 -= s_tok
+					if t0 >u 4 then
+						t1 = mem8[s_tok]
+						if t1 == 'v' then
+							t1 = mem8[s_tok + 1]
+							if t1 == 'e' then
+								t1 = mem8[s_tok + 2]
+								if t1 == 'r' then
+									t1 = mem8[s_tok + 3]
+									if t1 == '=' then
+										a0 = s_tok
+										a0 += 4
+										a1 = mem64[stack + frame.tok_end]
+										a1 -= a0
+										invoke _dep0_parse_semver
+										if r1 ~= 0 then
+											mem64[s_bs + Dep0BuildState.hydro_ver] = r0
+										end
+										goto .shp_tool_nx
+									end
+								end
+							end
+						end
+					end
+					if t0 >u 7 then
+						addr.near @a1, .s_hp_k_commit
+						t1 = 0
+						while t1 <u 7 do
+							a3 = mem8[s_tok + t1]
+							a4 = mem8[a1 + t1]
+							if a3 ~= a4 then
+								break
+							end
+							t1 += 1
+						end
+						if t1 == 7 then
+							a0 = s_bs
+							a0 += Dep0BuildState.hydro_commit
+							t1 = 0
+							a3 = 0
+							while t1 <u 16 do
+								mem8[a0 + t1] = a3
+								t1 += 1
+							end
+							a1 = mem64[stack + frame.tok_end]
+							a1 -= s_tok
+							a1 -= 7
+							if a1 >u 16 then
+								a1 = 16
+							end
+							t1 = 0
+							a4 = s_tok
+							a4 += 7
+							while t1 <u a1 do
+								a3 = mem8[a4 + t1]
+								mem8[a0 + t1] = a3
+								t1 += 1
+							end
+							goto .shp_tool_nx
+						end
+						addr.near @a1, .s_hp_k_b3
+						t1 = 0
+						while t1 <u 7 do
+							a3 = mem8[s_tok + t1]
+							a4 = mem8[a1 + t1]
+							if a3 ~= a4 then
+								break
+							end
+							t1 += 1
+						end
+						if t1 == 7 then
+							a0 = s_tok
+							a0 += 7
+							a1 = mem64[stack + frame.tok_end]
+							a1 -= a0
+							a2 = s_bs
+							a2 += Dep0BuildState.hydro_blake3
+							invoke _dep0_parse_hex32
+							goto .shp_tool_nx
+						end
+					end
+					.shp_tool_nx:
+					a2 = s_lend
+					if a2 >u s_cur then
+						t0 = mem8[a2 - 1]
+						if t0 == 13 then
+							a2 -= 1
+						end
+					end
+					s_tok = mem64[stack + frame.tok_end]
+					goto .shp_tool_tok
+				end
+			end
+
+			// Check "// @hydro-input " (16 bytes)
+			t0 = a2
+			t0 -= s_cur
+			if t0 >=u 16 then
+				addr.near @a0, .s_hp_input
+				t1 = 0
+				while t1 <u 16 do
+					a1 = mem8[s_cur + t1]
+					a3 = mem8[a0 + t1]
+					if a1 ~= a3 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == 16 then
+					t0 = 1
+					mem64[s_bs + Dep0BuildState.has_hydro] = t0
+					addr_stack @a0, frame.tmp_in
+					t0 = 0
+					t1 = 0
+					while t0 <u Dep0BuildInput.SIZE do
+						mem64[a0 + t0] = t1
+						t0 += 8
+					end
+					t0 = gex_abi.DEP0_KIND_LOCAL
+					mem64[a0 + Dep0BuildInput.kind] = t0
+					t0 = mem64[stack + frame.surv]
+					mem64[a0 + Dep0BuildInput.flags] = t0
+					t0 = 0
+					mem64[stack + frame.is_asm] = t0
+
+					s_tok = s_cur
+					s_tok += 16
+					.shp_in_tok:
+					a2 = s_lend
+					if a2 >u s_cur then
+						t0 = mem8[a2 - 1]
+						if t0 == 13 then
+							a2 -= 1
+						end
+					end
+					while s_tok <u a2 do
+						t0 = mem8[s_tok]
+						if t0 ~= ' ' then
+							if t0 ~= 9 then
+								break
+							end
+						end
+						s_tok += 1
+					end
+					if s_tok >=u a2 then
+						// Finalize and add @hydro-input
+						addr_stack @a1, frame.tmp_in
+						a0 = mem64[a1 + Dep0BuildInput.path]
+						if a0 ~= 0 then
+							t0 = mem64[stack + frame.is_asm]
+							if t0 ~= 0 then
+								// kind=asm: DEP0_KIND_STD if std/..., DEP0_KIND_PKG if pkg:..., else DEP0_KIND_LOCAL
+								t1 = gex_abi.DEP0_KIND_LOCAL
+								a3 = mem8[a0]
+								if a3 == 's' then
+									a3 = mem8[a0 + 1]
+									if a3 == 't' then
+										a3 = mem8[a0 + 2]
+										if a3 == 'd' then
+											a3 = mem8[a0 + 3]
+											if a3 == '/' then
+												t1 = gex_abi.DEP0_KIND_STD
+											end
+										end
+									end
+								elseif a3 == 'p' then
+									a3 = mem8[a0 + 1]
+									if a3 == 'k' then
+										a3 = mem8[a0 + 2]
+										if a3 == 'g' then
+											a3 = mem8[a0 + 3]
+											if a3 == ':' then
+												t1 = gex_abi.DEP0_KIND_PKG
+											end
+										end
+									end
+								end
+								mem64[a1 + Dep0BuildInput.kind] = t1
+							end
+							a0 = s_bs
+							invoke _dep0_add_input
+						end
+						goto .shp_next
+					end
+					a0 = s_tok
+					while a0 <u a2 do
+						t0 = mem8[a0]
+						if t0 == ' ' then
+							break
+						end
+						if t0 == 9 then
+							break
+						end
+						a0 += 1
+					end
+					mem64[stack + frame.tok_end] = a0
+					t0 = a0
+					t0 -= s_tok
+					if t0 >u 5 then
+						// kind=
+						t1 = mem8[s_tok]
+						if t1 == 'k' then
+							t1 = mem8[s_tok + 4]
+							if t1 == '=' then
+								a1 = s_tok
+								a1 += 5
+								t1 = mem8[a1]
+								if t1 == 'h' then
+									t0 = gex_abi.DEP0_KIND_HYDRO
+									mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
+								elseif t1 == 'a' then
+									t0 = 1
+									mem64[stack + frame.is_asm] = t0
+								elseif t1 == 's' then
+									t0 = gex_abi.DEP0_KIND_STD
+									mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
+								elseif t1 == 'p' then
+									t0 = gex_abi.DEP0_KIND_PKG
+									mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
+								elseif t1 == 'i' then
+									t0 = gex_abi.DEP0_KIND_INCBIN
+									mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
+								end
+								goto .shp_in_nx
+							end
+						end
+						// path=
+						t1 = mem8[s_tok]
+						if t1 == 'p' then
+							t1 = mem8[s_tok + 1]
+							if t1 == 'a' then
+								t1 = mem8[s_tok + 2]
+								if t1 == 't' then
+									t1 = mem8[s_tok + 3]
+									if t1 == 'h' then
+										t1 = mem8[s_tok + 4]
+										if t1 == '=' then
+											a0 = s_tok
+											a0 += 5
+											a1 = mem64[stack + frame.tok_end]
+											// Strip any leading '/'
+											while a0 <u a1 do
+												t0 = mem8[a0]
+												if t0 ~= '/' then
+													break
+												end
+												a0 += 1
+											end
+											a1 -= a0
+											if a1 ~= 0 then
+												mem64[stack + frame.tmp_in + Dep0BuildInput.path_len] = a1
+												invoke sys.strndup
+												mem64[stack + frame.tmp_in + Dep0BuildInput.path] = r0
+											end
+											goto .shp_in_nx
+										end
+									end
+								end
+							end
+						end
+					end
+					if t0 >u 4 then
+						t1 = mem8[s_tok]
+						if t1 == 'v' then
+							t1 = mem8[s_tok + 1]
+							if t1 == 'e' then
+								t1 = mem8[s_tok + 2]
+								if t1 == 'r' then
+									t1 = mem8[s_tok + 3]
+									if t1 == '=' then
+										a0 = s_tok
+										a0 += 4
+										a1 = mem64[stack + frame.tok_end]
+										a1 -= a0
+										invoke _dep0_parse_semver
+										if r1 ~= 0 then
+											mem64[stack + frame.tmp_in + Dep0BuildInput.ver] = r0
+										end
+										goto .shp_in_nx
+									end
+								end
+							end
+						end
+					end
+					if t0 >u 7 then
+						addr.near @a1, .s_hp_k_b3
+						t1 = 0
+						while t1 <u 7 do
+							a3 = mem8[s_tok + t1]
+							a4 = mem8[a1 + t1]
+							if a3 ~= a4 then
+								break
+							end
+							t1 += 1
+						end
+						if t1 == 7 then
+							a0 = s_tok
+							a0 += 7
+							a1 = mem64[stack + frame.tok_end]
+							a1 -= a0
+							addr_stack @a2, frame.tmp_in
+							a2 += Dep0BuildInput.blake3
+							invoke _dep0_parse_hex32
+						end
+					end
+					.shp_in_nx:
+					s_tok = mem64[stack + frame.tok_end]
+					goto .shp_in_tok
+				end
+			end
+
+			.shp_next:
+			s_cur = s_lend
+			t0 = mem8[s_cur]
+			if t0 == 10 then
+				s_cur += 1
+			end
+			goto .shp_line
+			.shp_ret:
+		end
+		ret
+	end
+.s_hp_pfx:      byte "// @hydro-"
+.s_hp_start:    byte "// @hydro-provenance v1"
+.s_hp_end:      byte "// @hydro-provenance-end"
+.s_hp_tool:     byte "// @hydro-tool "
+.s_hp_input:    byte "// @hydro-input "
+.s_hp_k_commit: byte "commit="
+.s_hp_k_b3:     byte "blake3="
+
+align 4
+// _dep0_read_stdlib_merkle(a0=out32)
+// Reads stdlib_merkle from <ST_STD_DIR>/manifest.toml when available; zeroes out32 otherwise.
+_dep0_read_stdlib_merkle:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_out @ abi.s0, s_cur @ abi.s1, s_end @ abi.s2, s_vs @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_out = a0
+			t0 = 0
+			t1 = 0
+			while t0 <u 32 do
+				mem64[s_out + t0] = t1
+				t0 += 8
+			end
+			a0 = mem64[state + kyogre.ST_STD_DIR]
+			if a0 == 0 then
+				goto .rsmk_ret
+			end
+			addr.near @a1, .s_man_toml
+			invoke sys.path_join
+			a0 := r0
+			invoke sys.read_file
+			if r0 == 0 then
+				goto .rsmk_ret
+			end
+			s_cur = r0
+			s_end = r0
+			s_end += r1
+			.rsmk_line:
+			if s_cur >=u s_end then
+				goto .rsmk_ret
+			end
+			while s_cur <u s_end do
+				t0 = mem8[s_cur]
+				if t0 ~= ' ' then
+					if t0 ~= 9 then
+						break
+					end
+				end
+				s_cur += 1
+			end
+			t0 = s_end
+			t0 -= s_cur
+			if t0 >=u 13 then
+				addr.near @a0, .s_key_merkle
+				t1 = 0
+				while t1 <u 13 do
+					a1 = mem8[s_cur + t1]
+					a2 = mem8[a0 + t1]
+					if a1 ~= a2 then
+						break
+					end
+					t1 += 1
+				end
+				if t1 == 13 then
+					s_vs = s_cur
+					s_vs += 13
+					while s_vs <u s_end do
+						t0 = mem8[s_vs]
+						if t0 ~= ' ' then
+							if t0 ~= 9 then
+								break
+							end
+						end
+						s_vs += 1
+					end
+					if s_vs <u s_end then
+						t0 = mem8[s_vs]
+						if t0 == '=' then
+							s_vs += 1
+							while s_vs <u s_end do
+								t0 = mem8[s_vs]
+								if t0 ~= ' ' then
+									if t0 ~= 9 then
+										break
+									end
+								end
+								s_vs += 1
+							end
+							if s_vs <u s_end then
+								t0 = mem8[s_vs]
+								if t0 == '"' then
+									s_vs += 1
+									a0 = s_vs
+									while a0 <u s_end do
+										t0 = mem8[a0]
+										if t0 == '"' then
+											a1 = a0
+											a1 -= s_vs
+											a0 = s_vs
+											a2 = s_out
+											invoke _dep0_parse_hex32
+											goto .rsmk_ret
+										end
+										if t0 == 10 then
+											break
+										end
+										a0 += 1
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			while s_cur <u s_end do
+				t0 = mem8[s_cur]
+				s_cur += 1
+				if t0 == 10 then
+					break
+				end
+			end
+			goto .rsmk_line
+			.rsmk_ret:
+		end
+		ret
+	end
+.s_man_toml:   byte "manifest.toml", 0
+.s_key_merkle: byte "stdlib_merkle"
+
+align 4
+// _dep0_sort_inputs(a0=Dep0BuildInput*, a1=count) — ascending ASCII sort by logical path
+_dep0_sort_inputs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_arr @ abi.s0, s_cnt @ abi.s1, s_i @ abi.s2, s_j @ abi.s3, s_pa @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_arr = a0
+			s_cnt = a1
+			s_i = 1
+			while s_i <u s_cnt do
+				s_j = s_i
+				while s_j >u 0 do
+					t0 = s_j
+					t0 -= 1
+					t1 = Dep0BuildInput.SIZE
+					t0 *= t1
+					s_pa = s_arr
+					s_pa += t0
+					a0 = mem64[s_pa + Dep0BuildInput.path]
+					a1 = mem64[s_pa + Dep0BuildInput.SIZE + Dep0BuildInput.path]
+					invoke sys.strcmp
+					if r0 <=s 0 then
+						break
+					end
+					a0 = 0
+					while a0 <u Dep0BuildInput.SIZE do
+						t0 = mem64[s_pa + a0]
+						a1 = a0
+						a1 += Dep0BuildInput.SIZE
+						t1 = mem64[s_pa + a1]
+						mem64[s_pa + a0] = t1
+						mem64[s_pa + a1] = t0
+						a0 += 8
+					end
+					s_j -= 1
+				end
+				s_i += 1
+			end
+		end
+		ret
+	end
+
+align 4
+// _dep0_sort_defs(a0=Dep0BuildDef*, a1=count) — ascending ASCII sort by define name
+_dep0_sort_defs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_arr @ abi.s0, s_cnt @ abi.s1, s_i @ abi.s2, s_j @ abi.s3, s_pa @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_arr = a0
+			s_cnt = a1
+			s_i = 1
+			while s_i <u s_cnt do
+				s_j = s_i
+				while s_j >u 0 do
+					t0 = s_j
+					t0 -= 1
+					t1 = Dep0BuildDef.SIZE
+					t0 *= t1
+					s_pa = s_arr
+					s_pa += t0
+					a0 = mem64[s_pa + Dep0BuildDef.name]
+					a1 = mem64[s_pa + Dep0BuildDef.SIZE + Dep0BuildDef.name]
+					invoke sys.strcmp
+					if r0 <=s 0 then
+						break
+					end
+					a0 = 0
+					while a0 <u Dep0BuildDef.SIZE do
+						t0 = mem64[s_pa + a0]
+						a1 = a0
+						a1 += Dep0BuildDef.SIZE
+						t1 = mem64[s_pa + a1]
+						mem64[s_pa + a0] = t1
+						mem64[s_pa + a1] = t0
+						a0 += 8
+					end
+					s_j -= 1
+				end
+				s_i += 1
+			end
+		end
+		ret
+	end
+
+align 4
+// build_dep0_payload(a0=gctx, a1=isa_mask) -> (r0=dep0_buf, r1=dep0_len)
+build_dep0_payload:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_gctx @ abi.s0, s_buf @ abi.s1, s_i @ abi.s2, s_cnt @ abi.s3, s_ptr @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bstate: u8[Dep0BuildState.SIZE], tmp_in: u8[Dep0BuildInput.SIZE], b3ctx: u8[blake3.Blake3Ctx.SIZE], rtuple: u8[32], dtuple: u8[16], isa_mask: u64, surv_mods: u64, defs: u64, def_cnt: u64, in_off: u64, def_off: u64, str_off: u64, str_len: u64, cap_off: u64, cap_len: u64, cap_files: u64, cap_raw_sz: u64, cap_comp_buf: u64, cap_comp_sz: u64, total_sz: u64, flags: u64, cur_str: u64, cur_raw: u64, raw_buf: u64), align 16
+			s_gctx = a0
+			mem64[stack + frame.isa_mask] = a1
+
+			// Zero Dep0BuildState
+			addr_stack @a0, frame.bstate
+			t0 = 0
+			t1 = 0
+			while t0 <u Dep0BuildState.SIZE do
+				mem64[a0 + t0] = t1
+				t0 += 8
+			end
+
+			// Precompute normalized absolute directories for std, proj_root, and root file dir
+			a0 = mem64[state + kyogre.ST_STD_DIR]
+			if a0 ~= 0 then
+				invoke _dep0_to_abs
+				mem64[stack + frame.bstate + Dep0BuildState.std_abs] = r0
+			end
+			a0 = mem64[state + kyogre.ST_PROJ_ROOT]
+			if a0 ~= 0 then
+				invoke _dep0_to_abs
+				mem64[stack + frame.bstate + Dep0BuildState.proj_abs] = r0
+			end
+			t0 = mem64[state + kyogre.ST_MOD_LEN]
+			if t0 >u 0 then
+				a0 = 0
+				invoke core.mod_ptr
+				s_ptr = mem64[r0 + kyogre.MOD_PATH]
+				a0 = s_ptr
+				invoke sys.path_dirname
+				mem64[stack + frame.bstate + Dep0BuildState.root_fs] = r0
+				a0 = s_ptr
+				invoke _dep0_to_abs
+				a0 := r0
+				invoke sys.path_dirname
+				mem64[stack + frame.bstate + Dep0BuildState.root_abs] = r0
+			end
+
+			// 1. Compute SURVIVED_PRUNE bitmap over ST_MODS[0..ST_MOD_LEN)
+			s_cnt = mem64[state + kyogre.ST_MOD_LEN]
+			t0 = 0
+			mem64[stack + frame.surv_mods] = t0
+			if s_cnt >u 0 then
+				a0 = s_cnt
+				invoke sys.alloc
+				mem64[stack + frame.surv_mods] = r0
+				t1 = mem64[state + kyogre.ST_GC_ENABLED]
+				if t1 == 0 then
+					t1 = 1
+				else
+					t1 = 0
+				end
+				t0 = 0
+				while t0 <u s_cnt do
+					mem8[r0 + t0] = t1
+					t0 += 1
+				end
+				t1 = mem64[state + kyogre.ST_GC_ENABLED]
+				if t1 ~= 0 then
+					s_i = 0
+					t0 = mem64[state + kyogre.ST_STMT_LEN]
+					while s_i <s t0 do
+						a0 = s_i
+						invoke core.stmt_ptr
+						a1 = mem64[r0 + kyogre.SN_MOD]
+						if a1 <u s_cnt then
+							a2 = mem64[stack + frame.surv_mods]
+							t1 = 1
+							mem8[a2 + a1] = t1
+						end
+						s_i += 1
+						t0 = mem64[state + kyogre.ST_STMT_LEN]
+					end
+				end
+			end
+
+			// 2. Collect all loaded Modules + parse any // @hydro-provenance v1 blocks
+			s_i = 0
+			while s_i <u s_cnt do
+				a0 = s_i
+				invoke core.mod_ptr
+				s_ptr = r0
+
+				// Zero tmp_in
+				addr_stack @a0, frame.tmp_in
+				t0 = 0
+				t1 = 0
+				while t0 <u Dep0BuildInput.SIZE do
+					mem64[a0 + t0] = t1
+					t0 += 8
+				end
+
+				a0 = mem64[s_ptr + kyogre.MOD_PATH]
+				addr_stack @a1, frame.bstate
+				invoke _dep0_canon_logical
+				mem64[stack + frame.tmp_in + Dep0BuildInput.path] = r0
+				mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = r1
+				a0 := r0
+				invoke sys.strlen
+				mem64[stack + frame.tmp_in + Dep0BuildInput.path_len] = r0
+
+				a0 = mem64[s_ptr + kyogre.MOD_SRC]
+				mem64[stack + frame.tmp_in + Dep0BuildInput.data] = a0
+				if a0 ~= 0 then
+					invoke sys.strlen
+					mem64[stack + frame.tmp_in + Dep0BuildInput.data_len] = r0
+				end
+
+				// Hash exact module bytes with BLAKE3-256
+				a0 = mem64[stack + frame.tmp_in + Dep0BuildInput.data]
+				a1 = mem64[stack + frame.tmp_in + Dep0BuildInput.data_len]
+				addr_stack @a2, frame.tmp_in
+				a2 += Dep0BuildInput.blake3
+				a3 = 32
+				invoke blake3.hash
+
+				// SemVer from Module.flags (bits 16..63 -> wire SemVer u64)
+				t0 = mem64[s_ptr + kyogre.MOD_FLAGS]
+				t1 = t0
+				t1 &= kyogre.MODF_HAS_VER
+				if t1 ~= 0 then
+					t0 >>= 16
+					mem64[stack + frame.tmp_in + Dep0BuildInput.ver] = t0
+				end
+
+				// SURVIVED_PRUNE flag
+				a0 = mem64[stack + frame.surv_mods]
+				t0 = mem8[a0 + s_i]
+				if t0 ~= 0 then
+					t0 = gex_abi.DEP0_IN_F_SURVIVED_PRUNE
+					mem64[stack + frame.tmp_in + Dep0BuildInput.flags] = t0
+				end
+
+				addr_stack @a0, frame.bstate
+				addr_stack @a1, frame.tmp_in
+				invoke _dep0_add_input
+
+				s_i += 1
+			end
+
+			// 2b. Scan raw source of all loaded modules for Hydro provenance blocks (after all real modules are registered)
+			s_i = 0
+			while s_i <u s_cnt do
+				a0 = s_i
+				invoke core.mod_ptr
+				a1 = mem64[r0 + kyogre.MOD_SRC]
+				a0 = mem64[stack + frame.surv_mods]
+				t0 = mem8[a0 + s_i]
+				a2 = 0
+				if t0 ~= 0 then
+					a2 = gex_abi.DEP0_IN_F_SURVIVED_PRUNE
+				end
+				addr_stack @a0, frame.bstate
+				invoke _dep0_scan_hydro_prov
+				s_i += 1
+			end
+
+			// 3. Collect all incbin assets recorded in ST_INCBINS
+			s_cnt = mem64[state + kyogre.ST_INCBIN_LEN]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t0 <<= 5
+				s_ptr = mem64[state + kyogre.ST_INCBINS]
+				s_ptr += t0
+
+				addr_stack @a0, frame.tmp_in
+				t0 = 0
+				t1 = 0
+				while t0 <u Dep0BuildInput.SIZE do
+					mem64[a0 + t0] = t1
+					t0 += 8
+				end
+
+				a0 = mem64[s_ptr + kyogre.IB_PATH]
+				addr_stack @a1, frame.bstate
+				invoke _dep0_canon_logical
+				mem64[stack + frame.tmp_in + Dep0BuildInput.path] = r0
+				t0 = gex_abi.DEP0_KIND_INCBIN
+				mem64[stack + frame.tmp_in + Dep0BuildInput.kind] = t0
+				a0 := r0
+				invoke sys.strlen
+				mem64[stack + frame.tmp_in + Dep0BuildInput.path_len] = r0
+
+				t0 = mem64[s_ptr + kyogre.IB_DATA]
+				t1 = mem64[s_ptr + kyogre.IB_LEN]
+				mem64[stack + frame.tmp_in + Dep0BuildInput.data] = t0
+				mem64[stack + frame.tmp_in + Dep0BuildInput.data_len] = t1
+
+				a0 = t0
+				a1 = t1
+				addr_stack @a2, frame.tmp_in
+				a2 += Dep0BuildInput.blake3
+				a3 = 32
+				invoke blake3.hash
+
+				// Determine SURVIVED_PRUNE for this incbin
+				t0 = mem64[state + kyogre.ST_GC_ENABLED]
+				if t0 == 0 then
+					t0 = gex_abi.DEP0_IN_F_SURVIVED_PRUNE
+					mem64[stack + frame.tmp_in + Dep0BuildInput.flags] = t0
+				else
+					// Check if any surviving STMT_DATA references IB_DATA
+					a1 = 0
+					a2 = mem64[state + kyogre.ST_STMT_LEN]
+					while a1 <s a2 do
+						mem64[stack + frame.cur_raw] = a1
+						a0 = a1
+						invoke core.stmt_ptr
+						t0 = mem64[r0 + kyogre.SN_KIND]
+						if t0 == kyogre.STMT_DATA then
+							t0 = mem64[r0 + kyogre.SN_ARG1]
+							if t0 == 1 then
+								a0 = mem64[r0 + kyogre.SN_ARG2]
+								if a0 ~= 0 then
+									t0 = mem64[a0 + kyogre.DI_PTR]
+									t1 = mem64[s_ptr + kyogre.IB_DATA]
+									if t0 == t1 then
+										t0 = gex_abi.DEP0_IN_F_SURVIVED_PRUNE
+										mem64[stack + frame.tmp_in + Dep0BuildInput.flags] = t0
+										break
+									end
+								end
+							end
+						end
+						a1 = mem64[stack + frame.cur_raw]
+						a1 += 1
+						a2 = mem64[state + kyogre.ST_STMT_LEN]
+					end
+				end
+
+				addr_stack @a0, frame.bstate
+				addr_stack @a1, frame.tmp_in
+				invoke _dep0_add_input
+				s_i += 1
+			end
+
+			// 4. Sort inputs strictly ascending by canonical logical path
+			a0 = mem64[stack + frame.bstate + Dep0BuildState.items]
+			a1 = mem64[stack + frame.bstate + Dep0BuildState.count]
+			invoke _dep0_sort_inputs
+
+			// 5. Collect and sort CLI defines canonically by name
+			s_cnt = mem64[state + kyogre.ST_CLI_DEF_LEN]
+			mem64[stack + frame.def_cnt] = s_cnt
+			t0 = 0
+			mem64[stack + frame.defs] = t0
+			if s_cnt >u 0 then
+				a0 = s_cnt
+				t1 = Dep0BuildDef.SIZE
+				a0 *= t1
+				invoke sys.alloc
+				mem64[stack + frame.defs] = r0
+				s_i = 0
+				while s_i <u s_cnt do
+					t0 = s_i
+					t1 = 24
+					t0 *= t1
+					a1 = mem64[state + kyogre.ST_CLI_DEFS]
+					a1 += t0
+					s_ptr = mem64[stack + frame.defs]
+					s_ptr += t0
+					a0 = mem64[a1]
+					mem64[s_ptr + Dep0BuildDef.name] = a0
+					t1 = mem64[a1 + 8]
+					mem64[s_ptr + Dep0BuildDef.val] = t1
+					invoke sys.strlen
+					mem64[s_ptr + Dep0BuildDef.name_len] = r0
+					s_i += 1
+				end
+				a0 = mem64[stack + frame.defs]
+				a1 = s_cnt
+				invoke _dep0_sort_defs
+			end
+
+			// 6. Compute string pool size and section offsets inside DEP0
+			t0 = 0
+			mem64[stack + frame.str_len] = t0
+			s_cnt = mem64[stack + frame.bstate + Dep0BuildState.count]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = Dep0BuildInput.SIZE
+				t0 *= t1
+				s_ptr = mem64[stack + frame.bstate + Dep0BuildState.items]
+				s_ptr += t0
+				t0 = mem64[s_ptr + Dep0BuildInput.path_len]
+				t1 = mem64[stack + frame.str_len]
+				t1 += t0
+				mem64[stack + frame.str_len] = t1
+				s_i += 1
+			end
+			s_cnt = mem64[stack + frame.def_cnt]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = Dep0BuildDef.SIZE
+				t0 *= t1
+				s_ptr = mem64[stack + frame.defs]
+				s_ptr += t0
+				t0 = mem64[s_ptr + Dep0BuildDef.name_len]
+				t1 = mem64[stack + frame.str_len]
+				t1 += t0
+				mem64[stack + frame.str_len] = t1
+				s_i += 1
+			end
+
+			movi @t0, gex_abi.Dep0Header.SIZE
+			s_cnt = mem64[stack + frame.bstate + Dep0BuildState.count]
+			if s_cnt ~= 0 then
+				mem64[stack + frame.in_off] = t0
+				t1 = s_cnt
+				t1 <<= 5
+				a0 = s_cnt
+				a0 <<= 4
+				t1 += a0                            // s_cnt * 48
+				t0 += t1
+			else
+				t1 = 0
+				mem64[stack + frame.in_off] = t1
+			end
+			t0 += 7
+			t0 &= ~7
+			s_cnt = mem64[stack + frame.def_cnt]
+			if s_cnt ~= 0 then
+				mem64[stack + frame.def_off] = t0
+				t1 = s_cnt
+				t1 <<= 4                            // s_cnt * 16
+				t0 += t1
+			else
+				t1 = 0
+				mem64[stack + frame.def_off] = t1
+			end
+			t1 = mem64[stack + frame.str_len]
+			if t1 ~= 0 then
+				mem64[stack + frame.str_off] = t0
+				t0 += t1
+			else
+				t1 = 0
+				mem64[stack + frame.str_off] = t1
+			end
+			mem64[stack + frame.total_sz] = t0
+
+			// 7. Compute Dep0Header.flags (before optional src_capsule)
+			a0 = 0
+			t0 = mem64[state + kyogre.ST_GC_ENABLED]
+			if t0 ~= 0 then
+				a0 |= gex_abi.DEP0_F_PRUNED
+			end
+			t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+			t0 &= kyogre.ADVF_NO_SIMD
+			if t0 ~= 0 then
+				a0 |= gex_abi.DEP0_F_NO_SIMD
+			end
+			t0 = mem64[s_gctx + GC_IS_PIC]
+			if t0 ~= 0 then
+				a0 |= gex_abi.DEP0_F_PIC
+			end
+			t0 = mem64[stack + frame.bstate + Dep0BuildState.has_hydro]
+			if t0 ~= 0 then
+				a0 |= gex_abi.DEP0_F_HAS_HYDRO
+			end
+			mem64[stack + frame.flags] = a0
+
+			// 8. Optional --embed-source LZ4 Capsule ("GRD1")
+			t0 = 0
+			mem64[stack + frame.cap_off] = t0
+			mem64[stack + frame.cap_len] = t0
+			mem64[stack + frame.cap_files] = t0
+			mem64[stack + frame.cap_raw_sz] = t0
+			mem64[stack + frame.cap_comp_buf] = t0
+			mem64[stack + frame.cap_comp_sz] = t0
+
+			t0 = mem64[state + kyogre.ST_EMBED_SRC]
+			if t0 ~= 0 then
+				// Pass 8a: resolve readable .hydro files & measure raw stream size
+				s_cnt = mem64[stack + frame.bstate + Dep0BuildState.count]
+				s_i = 0
+				while s_i <u s_cnt do
+					t0 = s_i
+					t1 = Dep0BuildInput.SIZE
+					t0 *= t1
+					s_ptr = mem64[stack + frame.bstate + Dep0BuildState.items]
+					s_ptr += t0
+					t0 = mem64[s_ptr + Dep0BuildInput.kind]
+					if t0 ~= gex_abi.DEP0_KIND_STD then
+						t1 = mem64[s_ptr + Dep0BuildInput.data]
+						if t1 == 0 then
+							if t0 == gex_abi.DEP0_KIND_HYDRO then
+								a0 = mem64[stack + frame.bstate + Dep0BuildState.root_fs]
+								if a0 ~= 0 then
+									a1 = mem64[s_ptr + Dep0BuildInput.path]
+									invoke sys.path_join
+									a0 := r0
+									invoke sys.read_file
+									if r0 ~= 0 then
+										mem64[s_ptr + Dep0BuildInput.data] = r0
+										mem64[s_ptr + Dep0BuildInput.data_len] = r1
+									end
+								end
+								t1 = mem64[s_ptr + Dep0BuildInput.data]
+								if t1 == 0 then
+									a0 = mem64[state + kyogre.ST_PROJ_ROOT]
+									if a0 ~= 0 then
+										a1 = mem64[s_ptr + Dep0BuildInput.path]
+										invoke sys.path_join
+										a0 := r0
+										invoke sys.read_file
+										if r0 ~= 0 then
+											mem64[s_ptr + Dep0BuildInput.data] = r0
+											mem64[s_ptr + Dep0BuildInput.data_len] = r1
+										end
+									end
+								end
+							end
+						end
+						t1 = mem64[s_ptr + Dep0BuildInput.data]
+						if t1 ~= 0 then
+							t0 = mem64[stack + frame.cap_files]
+							t0 += 1
+							mem64[stack + frame.cap_files] = t0
+							t0 = mem64[stack + frame.cap_raw_sz]
+							t0 += 6
+							t1 = mem64[s_ptr + Dep0BuildInput.path_len]
+							t0 += t1
+							t1 = mem64[s_ptr + Dep0BuildInput.data_len]
+							t0 += t1
+							mem64[stack + frame.cap_raw_sz] = t0
+						end
+					end
+					s_i += 1
+				end
+
+				// Pass 8b: pack raw stream (u16 path_len, u32 content_len, path, content)
+				t0 = mem64[stack + frame.cap_raw_sz]
+				if t0 >u 0 then
+					a0 = t0
+					invoke sys.alloc
+					mem64[stack + frame.raw_buf] = r0
+				else
+					t1 = 0
+					mem64[stack + frame.raw_buf] = t1
+				end
+				t0 = 0
+				mem64[stack + frame.cur_raw] = t0
+				s_cnt = mem64[stack + frame.bstate + Dep0BuildState.count]
+				s_i = 0
+				while s_i <u s_cnt do
+					t0 = s_i
+					t1 = Dep0BuildInput.SIZE
+					t0 *= t1
+					s_ptr = mem64[stack + frame.bstate + Dep0BuildState.items]
+					s_ptr += t0
+					t0 = mem64[s_ptr + Dep0BuildInput.kind]
+					if t0 ~= gex_abi.DEP0_KIND_STD then
+						a2 = mem64[s_ptr + Dep0BuildInput.data]
+						if a2 ~= 0 then
+							a0 = mem64[stack + frame.raw_buf]
+							a1 = mem64[stack + frame.cur_raw]
+							a0 += a1
+							t0 = mem64[s_ptr + Dep0BuildInput.path_len]
+							mem16[a0] = t0:32
+							t1 = mem64[s_ptr + Dep0BuildInput.data_len]
+							mem32[a0 + 2] = t1:32
+							a0 += 6
+							a3 = mem64[s_ptr + Dep0BuildInput.path]
+							a4 = 0
+							while a4 <u t0 do
+								a5 = mem8[a3 + a4]
+								mem8[a0 + a4] = a5
+								a4 += 1
+							end
+							a0 += t0
+							a4 = 0
+							while a4 <u t1 do
+								a5 = mem8[a2 + a4]
+								mem8[a0 + a4] = a5
+								a4 += 1
+							end
+							a1 += 6
+							a1 += t0
+							a1 += t1
+							mem64[stack + frame.cur_raw] = a1
+						end
+					end
+					s_i += 1
+				end
+
+				// Pass 8c: LZ4 compress using caller-owned 4096-byte scratch table
+				a0 = mem64[stack + frame.cap_raw_sz]
+				invoke lz4.compress_bound
+				s_cnt = r0                          // dst_cap
+				a0 = s_cnt
+				invoke sys.alloc
+				mem64[stack + frame.cap_comp_buf] = r0
+				movi @a0, lz4.LZ4_SCRATCH_BYTES
+				invoke sys.alloc
+				a4 := r0
+				a0 = mem64[stack + frame.raw_buf]
+				a1 = mem64[stack + frame.cap_raw_sz]
+				a2 = mem64[stack + frame.cap_comp_buf]
+				a3 = s_cnt
+				invoke lz4.compress
+				if r1 ~= 0 then
+					mem64[stack + frame.cap_comp_sz] = r0
+					t0 = mem64[stack + frame.total_sz]
+					t0 += 7
+					t0 &= ~7                        // 8-byte aligned src_capsule_off
+					t1 = r0
+					t1 += gex_abi.Dep0CapsuleHeader.SIZE
+					a0 = t0
+					a0 += t1
+					movi @a1, gex_abi.GEX_MAX_DEP0_BYTES
+					if a0 <=u a1 then
+						mem64[stack + frame.cap_off] = t0
+						mem64[stack + frame.cap_len] = t1
+						mem64[stack + frame.total_sz] = a0
+						t0 = mem64[stack + frame.flags]
+						t0 |= gex_abi.DEP0_F_HAS_SRC_CAPSULE
+						mem64[stack + frame.flags] = t0
+					end
+				end
+			end
+
+			// 9. Allocate zero-initialized final DEP0 buffer
+			a0 = mem64[stack + frame.total_sz]
+			invoke sys.alloc
+			s_buf = r0
+			a1 = mem64[stack + frame.total_sz]
+			t0 = 0
+			t1 = 0
+			while t0 <u a1 do
+				mem8[s_buf + t0] = t1
+				t0 += 1
+			end
+
+			// 10. Populate Dep0Header (272 bytes)
+			t0 = gex_abi.DEP0_VERSION
+			mem16[s_buf + gex_abi.Dep0Header.version] = t0:32
+			t0 = mem64[state + kyogre.ST_ARCH]
+			if t0 == kyogre.ARCH_AARCH64 then
+				t1 = GEX_ARCH_ARM64
+			else
+				t1 = GEX_ARCH_X64
+			end
+			mem8[s_buf + gex_abi.Dep0Header.arch] = t1
+			t0 = mem64[state + kyogre.ST_ABI]
+			mem8[s_buf + gex_abi.Dep0Header.abi_id] = t0
+			t0 = mem64[stack + frame.flags]
+			mem32[s_buf + gex_abi.Dep0Header.flags] = t0:32
+
+			// kyogre_ver (0, 1, 0, 0) & kyogre_commit ("dev")
+			t0 = kyogre.KYOGRE_VER_MAJOR
+			mem16[s_buf + gex_abi.Dep0Header.kyogre_ver + 0] = t0:32
+			t0 = kyogre.KYOGRE_VER_MINOR
+			mem16[s_buf + gex_abi.Dep0Header.kyogre_ver + 2] = t0:32
+			t0 = kyogre.KYOGRE_VER_PATCH
+			mem16[s_buf + gex_abi.Dep0Header.kyogre_ver + 4] = t0:32
+			t0 = 0
+			mem16[s_buf + gex_abi.Dep0Header.kyogre_ver + 6] = t0:32
+			t0 = 'd'
+			mem8[s_buf + gex_abi.Dep0Header.kyogre_commit + 0] = t0
+			t0 = 'e'
+			mem8[s_buf + gex_abi.Dep0Header.kyogre_commit + 1] = t0
+			t0 = 'v'
+			mem8[s_buf + gex_abi.Dep0Header.kyogre_commit + 2] = t0
+
+			// kyogre_blake3 (hash executing binary if readlink_exe available, else zeros)
+			invoke sys.readlink_exe
+			if r0 ~= 0 then
+				a0 := r0
+				invoke sys.read_file
+				if r0 ~= 0 then
+					a0 := r0
+					a1 := r1
+					a2 = s_buf
+					a2 += gex_abi.Dep0Header.kyogre_blake3
+					a3 = 32
+					invoke blake3.hash
+				end
+			end
+
+			// hydro_ver, hydro_commit, hydro_blake3
+			t0 = mem64[stack + frame.bstate + Dep0BuildState.hydro_ver]
+			mem64[s_buf + gex_abi.Dep0Header.hydro_ver] = t0
+			addr_stack @a0, frame.bstate
+			a0 += Dep0BuildState.hydro_commit
+			a1 = s_buf
+			a1 += gex_abi.Dep0Header.hydro_commit
+			t0 = 0
+			while t0 <u 16 do
+				t1 = mem8[a0 + t0]
+				mem8[a1 + t0] = t1
+				t0 += 1
+			end
+			addr_stack @a0, frame.bstate
+			a0 += Dep0BuildState.hydro_blake3
+			a1 = s_buf
+			a1 += gex_abi.Dep0Header.hydro_blake3
+			t0 = 0
+			while t0 <u 32 do
+				t1 = mem8[a0 + t0]
+				mem8[a1 + t0] = t1
+				t0 += 1
+			end
+
+			// org, stack_bytes (0), isa_mask_lo/hi
+			t0 = mem64[state + kyogre.ST_HAS_ORG]
+			if t0 ~= 0 then
+				t1 = mem64[state + kyogre.ST_ORG]
+			else
+				t1 = 0
+			end
+			mem64[s_buf + gex_abi.Dep0Header.org] = t1
+			t0 = 0
+			mem32[s_buf + gex_abi.Dep0Header.stack_bytes] = t0:32
+			t0 = mem64[stack + frame.isa_mask]
+			mem32[s_buf + gex_abi.Dep0Header.isa_mask_lo] = t0:32
+			t0 >>= 32
+			mem64[s_buf + gex_abi.Dep0Header.isa_mask_hi] = t0
+
+			// stdlib_merkle from std/manifest.toml
+			a0 = s_buf
+			a0 += gex_abi.Dep0Header.stdlib_merkle
+			invoke _dep0_read_stdlib_merkle
+
+			// Table counts & offsets
+			t0 = mem64[stack + frame.bstate + Dep0BuildState.count]
+			mem32[s_buf + gex_abi.Dep0Header.input_count] = t0:32
+			t0 = mem64[stack + frame.def_cnt]
+			mem32[s_buf + gex_abi.Dep0Header.define_count] = t0:32
+			t0 = mem64[stack + frame.in_off]
+			mem32[s_buf + gex_abi.Dep0Header.inputs_off] = t0:32
+			t0 = mem64[stack + frame.def_off]
+			mem32[s_buf + gex_abi.Dep0Header.defines_off] = t0:32
+			t0 = mem64[stack + frame.str_off]
+			mem32[s_buf + gex_abi.Dep0Header.strings_off] = t0:32
+			t0 = mem64[stack + frame.str_len]
+			mem32[s_buf + gex_abi.Dep0Header.strings_len] = t0:32
+			t0 = mem64[stack + frame.cap_off]
+			mem32[s_buf + gex_abi.Dep0Header.src_capsule_off] = t0:32
+			t0 = mem64[stack + frame.cap_len]
+			mem32[s_buf + gex_abi.Dep0Header.src_capsule_len] = t0:32
+
+			// 11. Emit Dep0Input[] + string pool entries
+			t0 = 0
+			mem64[stack + frame.cur_str] = t0
+			s_cnt = mem64[stack + frame.bstate + Dep0BuildState.count]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = Dep0BuildInput.SIZE
+				t0 *= t1
+				s_ptr = mem64[stack + frame.bstate + Dep0BuildState.items]
+				s_ptr += t0
+
+				// Destination Dep0Input* at s_buf + in_off + s_i * 48
+				a0 = s_i
+				a0 <<= 5
+				a1 = s_i
+				a1 <<= 4
+				a0 += a1
+				t0 = mem64[stack + frame.in_off]
+				a0 += t0
+				a0 += s_buf
+
+				a1 = mem64[stack + frame.cur_str]
+				a2 = mem64[s_ptr + Dep0BuildInput.path_len]
+				mem32[a0 + gex_abi.Dep0Input.path_off] = a1:32
+				mem16[a0 + gex_abi.Dep0Input.path_len] = a2:32
+				t0 = mem64[s_ptr + Dep0BuildInput.kind]
+				mem8[a0 + gex_abi.Dep0Input.kind] = t0
+				t0 = mem64[s_ptr + Dep0BuildInput.flags]
+				mem8[a0 + gex_abi.Dep0Input.flags] = t0
+				t0 = mem64[s_ptr + Dep0BuildInput.ver]
+				mem64[a0 + gex_abi.Dep0Input.ver] = t0
+				a3 = s_ptr
+				a3 += Dep0BuildInput.blake3
+				a4 = a0
+				a4 += gex_abi.Dep0Input.blake3
+				t0 = 0
+				while t0 <u 32 do
+					t1 = mem8[a3 + t0]
+					mem8[a4 + t0] = t1
+					t0 += 1
+				end
+
+				// Copy path bytes into string pool
+				a3 = mem64[stack + frame.str_off]
+				a3 += a1
+				a3 += s_buf
+				a4 = mem64[s_ptr + Dep0BuildInput.path]
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem8[a4 + t0]
+					mem8[a3 + t0] = t1
+					t0 += 1
+				end
+				a1 += a2
+				mem64[stack + frame.cur_str] = a1
+				s_i += 1
+			end
+
+			// 12. Emit Dep0Define[] + string pool entries
+			s_cnt = mem64[stack + frame.def_cnt]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = Dep0BuildDef.SIZE
+				t0 *= t1
+				s_ptr = mem64[stack + frame.defs]
+				s_ptr += t0
+
+				a0 = s_i
+				a0 <<= 4
+				t0 = mem64[stack + frame.def_off]
+				a0 += t0
+				a0 += s_buf
+
+				a1 = mem64[stack + frame.cur_str]
+				a2 = mem64[s_ptr + Dep0BuildDef.name_len]
+				mem32[a0 + gex_abi.Dep0Define.name_off] = a1:32
+				mem16[a0 + gex_abi.Dep0Define.name_len] = a2:32
+				t0 = 1
+				mem16[a0 + gex_abi.Dep0Define.has_val] = t0:32
+				t0 = mem64[s_ptr + Dep0BuildDef.val]
+				mem64[a0 + gex_abi.Dep0Define.val] = t0
+
+				a3 = mem64[stack + frame.str_off]
+				a3 += a1
+				a3 += s_buf
+				a4 = mem64[s_ptr + Dep0BuildDef.name]
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem8[a4 + t0]
+					mem8[a3 + t0] = t1
+					t0 += 1
+				end
+				a1 += a2
+				mem64[stack + frame.cur_str] = a1
+				s_i += 1
+			end
+
+			// 13. Emit optional Dep0CapsuleHeader ("GRD1") + LZ4 compressed bytes
+			t0 = mem64[stack + frame.cap_len]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.cap_off]
+				a0 += s_buf
+				movi @t0:32, gex_abi.DEP0_CAPSULE_MAGIC
+				mem32[a0 + gex_abi.Dep0CapsuleHeader.magic] = t0:32
+				t0 = mem64[stack + frame.cap_files]
+				mem32[a0 + gex_abi.Dep0CapsuleHeader.file_count] = t0:32
+				t0 = mem64[stack + frame.cap_raw_sz]
+				mem32[a0 + gex_abi.Dep0CapsuleHeader.raw_bytes] = t0:32
+				t0 = mem64[stack + frame.cap_comp_sz]
+				mem32[a0 + gex_abi.Dep0CapsuleHeader.comp_bytes] = t0:32
+				a0 += gex_abi.Dep0CapsuleHeader.SIZE
+				a1 = mem64[stack + frame.cap_comp_buf]
+				a2 = 0
+				while a2 <u t0 do
+					t1 = mem8[a1 + a2]
+					mem8[a0 + a2] = t1
+					a2 += 1
+				end
+			end
+
+			// 14. Compute recipe_digest = BLAKE3-256(arch, abi_id, flags & ~HAS_SRC_CAPSULE, org, stack_bytes, isa_mask, sorted defines)
+			addr_stack @a0, frame.b3ctx
+			invoke blake3.init
+
+			addr_stack @a1, frame.rtuple
+			t0 = 0
+			mem64[a1 + 0] = t0
+			mem64[a1 + 8] = t0
+			mem64[a1 + 16] = t0
+			mem64[a1 + 24] = t0
+			t0 = mem8[s_buf + gex_abi.Dep0Header.arch]
+			mem8[a1 + 0] = t0
+			t0 = mem8[s_buf + gex_abi.Dep0Header.abi_id]
+			mem8[a1 + 1] = t0
+			t0:32 = mem32[s_buf + gex_abi.Dep0Header.flags]
+			t1:32 = ~gex_abi.DEP0_F_HAS_SRC_CAPSULE
+			t0:32 &= t1:32
+			mem32[a1 + 4] = t0:32
+			t0 = mem64[s_buf + gex_abi.Dep0Header.org]
+			mem64[a1 + 8] = t0
+			t0:32 = mem32[s_buf + gex_abi.Dep0Header.stack_bytes]
+			mem32[a1 + 16] = t0:32
+			t0:32 = mem32[s_buf + gex_abi.Dep0Header.isa_mask_lo]
+			mem32[a1 + 20] = t0:32
+			t0 = mem64[s_buf + gex_abi.Dep0Header.isa_mask_hi]
+			mem64[a1 + 24] = t0
+			addr_stack @a0, frame.b3ctx
+			a2 = 32
+			invoke blake3.update
+
+			s_cnt = mem64[stack + frame.def_cnt]
+			s_i = 0
+			while s_i <u s_cnt do
+				t0 = s_i
+				t1 = Dep0BuildDef.SIZE
+				t0 *= t1
+				s_ptr = mem64[stack + frame.defs]
+				s_ptr += t0
+				addr_stack @a0, frame.b3ctx
+				a1 = mem64[s_ptr + Dep0BuildDef.name]
+				a2 = mem64[s_ptr + Dep0BuildDef.name_len]
+				invoke blake3.update
+
+				addr_stack @a1, frame.dtuple
+				t0 = 0
+				mem64[a1 + 0] = t0
+				mem64[a1 + 8] = t0
+				t0 = 1
+				mem16[a1 + 2] = t0:32
+				t0 = mem64[s_ptr + Dep0BuildDef.val]
+				mem64[a1 + 8] = t0
+				addr_stack @a0, frame.b3ctx
+				a2 = 16
+				invoke blake3.update
+				s_i += 1
+			end
+
+			addr_stack @a0, frame.b3ctx
+			a1 = s_buf
+			a1 += gex_abi.Dep0Header.recipe_digest
+			a2 = 32
+			invoke blake3.finish
+
+			// 15. Compute inputs_merkle = BLAKE3-256(kyogre_ver || kyogre_blake3 || hydro_ver || hydro_blake3 || recipe_digest || sorted Dep0Input + paths)
+			addr_stack @a0, frame.b3ctx
+			invoke blake3.init
+
+			addr_stack @a0, frame.b3ctx
+			a1 = s_buf
+			a1 += gex_abi.Dep0Header.kyogre_ver
+			a2 = 8
+			invoke blake3.update
+
+			addr_stack @a0, frame.b3ctx
+			a1 = s_buf
+			a1 += gex_abi.Dep0Header.kyogre_blake3
+			a2 = 32
+			invoke blake3.update
+
+			addr_stack @a0, frame.b3ctx
+			a1 = s_buf
+			a1 += gex_abi.Dep0Header.hydro_ver
+			a2 = 8
+			invoke blake3.update
+
+			addr_stack @a0, frame.b3ctx
+			a1 = s_buf
+			a1 += gex_abi.Dep0Header.hydro_blake3
+			a2 = 32
+			invoke blake3.update
+
+			addr_stack @a0, frame.b3ctx
+			a1 = s_buf
+			a1 += gex_abi.Dep0Header.recipe_digest
+			a2 = 32
+			invoke blake3.update
+
+			s_cnt = mem64[stack + frame.bstate + Dep0BuildState.count]
+			s_i = 0
+			while s_i <u s_cnt do
+				a1 = s_i
+				a1 <<= 5
+				t0 = s_i
+				t0 <<= 4
+				a1 += t0
+				t0 = mem64[stack + frame.in_off]
+				a1 += t0
+				a1 += s_buf
+				s_ptr = a1
+				addr_stack @a0, frame.b3ctx
+				a2 = gex_abi.Dep0Input.SIZE
+				invoke blake3.update
+
+				addr_stack @a0, frame.b3ctx
+				a1:32 = mem32[s_ptr + gex_abi.Dep0Input.path_off]
+				t0 = mem64[stack + frame.str_off]
+				a1 += t0
+				a1 += s_buf
+				a2 = mem16[s_ptr + gex_abi.Dep0Input.path_len]
+				invoke blake3.update
+				s_i += 1
+			end
+
+			addr_stack @a0, frame.b3ctx
+			a1 = s_buf
+			a1 += gex_abi.Dep0Header.inputs_merkle
+			a2 = 32
+			invoke blake3.finish
+
+			r0 = s_buf
+			r1 = mem64[stack + frame.total_sz]
+		end
+		ret
+	end
+
 align 4
 // finalize_image()
 finalize_image:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let gctx @ abi.s0, old_buf @ abi.s1, old_len @ abi.s2, new_buf @ abi.s3, cur_fo @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_va: u64[4], seg_msz: u64[4], seg_fo: u64[4], seg_fsz: u64[4], seg_cnt: u64, img_base: u64, img_span: u64, entry_rva: u64, isa_mask: u64, ext_cnt: u64, ext_tags: u64[4], ext_fo: u64[4], ext_sz: u64[4], dbg_id: u8[32], seg_end_fo: u64, total_va: u64, dbg_name: u64, dbg_nlen: u64, idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_va: u64[4], seg_msz: u64[4], seg_fo: u64[4], seg_fsz: u64[4], seg_cnt: u64, img_base: u64, img_span: u64, entry_rva: u64, isa_mask: u64, ext_cnt: u64, ext_tags: u64[8], ext_fo: u64[8], ext_sz: u64[8], dbg_id: u8[32], seg_end_fo: u64, total_va: u64, dbg_name: u64, dbg_nlen: u64, idx: u64, dep0_buf: u64, dep0_len: u64), align 16
 			gctx = mem64[state + kyogre.ST_GEX_CTX]
 			if gctx == 0 then
 				goto .fg_ret
@@ -900,7 +3280,14 @@ finalize_image:
 				mem64[stack + frame.dbg_nlen] = a2
 			end
 
-			// 4. Plan extension table in ascending raw u32 LE order: ISA0 < DBG0 < REL0
+			// Build unmapped DEP0 provenance payload (and optional --embed-source GRD1 capsule)
+			a0 = gctx
+			a1 = mem64[stack + frame.isa_mask]
+			invoke build_dep0_payload
+			mem64[stack + frame.dep0_buf] = r0
+			mem64[stack + frame.dep0_len] = r1
+
+			// 4. Plan extension table in ascending raw u32 LE order: ISA0 < DBG0 < REL0 < DEP0
 			a1 = 0
 			a2 = mem64[stack + frame.isa_mask]
 			if a2 ~= 0 then
@@ -944,7 +3331,59 @@ finalize_image:
 				cur_fo += t0
 				a1 += 1
 			end
+
+			t0 = mem64[stack + frame.dep0_len]
+			if t0 ~= 0 then
+				cur_fo += 7
+				cur_fo &= ~7
+				movi @t1, GEX_TAG_DEP0
+				addr_stack @a0, frame.ext_tags
+				mem64[a0 + a1 * 8] = t1
+				addr_stack @a0, frame.ext_fo
+				mem64[a0 + a1 * 8] = cur_fo
+				addr_stack @a0, frame.ext_sz
+				mem64[a0 + a1 * 8] = t0
+				cur_fo += t0
+				a1 += 1
+			end
 			mem64[stack + frame.ext_cnt] = a1
+
+			// Sort GexExt[] strictly ascending by raw u32 tag
+			a2 = 1
+			while a2 <u a1 do
+				a3 = a2
+				while a3 >u 0 do
+					addr_stack @a0, frame.ext_tags
+					t0 = a3
+					t0 <<= 3
+					a0 += t0
+					t0 = mem64[a0 - 8]
+					t1 = mem64[a0]
+					if t0 <=u t1 then
+						break
+					end
+					mem64[a0 - 8] = t1
+					mem64[a0] = t0
+					addr_stack @a0, frame.ext_fo
+					t0 = a3
+					t0 <<= 3
+					a0 += t0
+					t0 = mem64[a0 - 8]
+					t1 = mem64[a0]
+					mem64[a0 - 8] = t1
+					mem64[a0] = t0
+					addr_stack @a0, frame.ext_sz
+					t0 = a3
+					t0 <<= 3
+					a0 += t0
+					t0 = mem64[a0 - 8]
+					t1 = mem64[a0]
+					mem64[a0 - 8] = t1
+					mem64[a0] = t0
+					a3 -= 1
+				end
+				a2 += 1
+			end
 
 			// 5. Allocate exact final GEX1 output buffer (zero-initialized)
 			a0 = cur_fo
@@ -1048,13 +3487,28 @@ finalize_image:
 							end
 						end
 					else
-						a0 = mem64[gctx + GC_REL0_BUF]
-						t0 = mem64[gctx + GC_REL0_LEN]
-						t1 = 0
-						while t1 <u t0 do
-							a2 = mem64[a0 + t1 * 8]
-							mem64[a3 + t1 * 8] = a2
-							t1 += 1
+						movi @t0, GEX_TAG_REL0
+						if a2 == t0 then
+							a0 = mem64[gctx + GC_REL0_BUF]
+							t0 = mem64[gctx + GC_REL0_LEN]
+							t1 = 0
+							while t1 <u t0 do
+								a2 = mem64[a0 + t1 * 8]
+								mem64[a3 + t1 * 8] = a2
+								t1 += 1
+							end
+						else
+							movi @t0, GEX_TAG_DEP0
+							if a2 == t0 then
+								a0 = mem64[stack + frame.dep0_buf]
+								t0 = mem64[stack + frame.dep0_len]
+								t1 = 0
+								while t1 <u t0 do
+									a2 = mem8[a0 + t1]
+									mem8[a3 + t1] = a2
+									t1 += 1
+								end
+							end
 						end
 					end
 				end

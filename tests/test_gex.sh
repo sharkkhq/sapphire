@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-KY="$ROOT/kyogre"
+KY="${KYOGRE:-$ROOT/kyogre}"
 HOST_ARCH="$(uname -m)"
 
 TMP="$(mktemp -d /tmp/opencode/test_gex.XXXXXX)"
@@ -468,7 +468,7 @@ user_raw = bytearray(open(os.path.join(tmp, "user_sysv_x64.gex"), "rb").read())
 scnt, ecnt = user_raw[7], user_raw[8]
 exts = [struct.unpack_from("<IIII", user_raw, 64 + scnt * 32 + i * 16) for i in range(ecnt)]
 tags = [e[0] for e in exts]
-assert tags == [0x30415349, 0x30474244, 0x304C4552], f"expected sorted [ISA0, DBG0, REL0], got {[hex(t) for t in tags]}"
+assert tags == [0x30415349, 0x30474244, 0x304C4552, 0x30504544], f"expected sorted [ISA0, DBG0, REL0, DEP0], got {[hex(t) for t in tags]}"
 rel0_off, rel0_sz = exts[2][2], exts[2][3]
 assert rel0_sz == 24, f"expected 3 REL0 entries (24B), got {rel0_sz}B"
 dbg0_off, dbg0_sz = exts[1][2], exts[1][3]

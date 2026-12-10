@@ -19,6 +19,8 @@ import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
 import "std/gpu/apple/msl.asm" as gpu_msl
 import "std/crypto/blake3.asm" as blake3
+import "std/abi/gex.asm" as gex_abi
+import "std/compress/lz4.asm" as lz4
 
 // ---- Toolchain Version Constants (matches root version.toml) ----
 KYOGRE_VER_MAJOR = 0
@@ -315,8 +317,12 @@ struct State
 	intern_tbl:      u64
 	lex_scratch:     u64
 	lex_scratch_cap: u64
+	embed_src:       u64
+	incbins:         u64
+	incbin_len:      u64
+	incbin_cap:      u64
 end
-assert State.SIZE == 1144
+assert State.SIZE == 1176
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0
@@ -470,6 +476,10 @@ ST_CWD_CACHE       = State.cwd_cache
 ST_INTERN_TBL      = State.intern_tbl
 ST_LEX_SCRATCH     = State.lex_scratch
 ST_LEX_SCRATCH_CAP = State.lex_scratch_cap
+ST_EMBED_SRC       = State.embed_src
+ST_INCBINS         = State.incbins
+ST_INCBIN_LEN      = State.incbin_len
+ST_INCBIN_CAP      = State.incbin_cap
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1031,6 +1041,20 @@ DI_LINE = DataItem.line
 DI_PTR  = DataItem.ptr
 DI_LEN  = DataItem.len
 DI_SIZE = DataItem.SIZE
+
+struct IncbinRec
+	path:   u64
+	data:   u64
+	len:    u64
+	mod_id: u64
+end
+assert IncbinRec.SIZE == 32
+
+IB_PATH = IncbinRec.path
+IB_DATA = IncbinRec.data
+IB_LEN  = IncbinRec.len
+IB_MOD  = IncbinRec.mod_id
+IB_SIZE = IncbinRec.SIZE
 
 // ---- Host Entry (called from spine._start with arg0=argc, arg1=argv, state=State*) ----
 align 4
@@ -3383,6 +3407,7 @@ emit gpu_spv.text
 emit gpu_rdna.text
 emit gpu_msl.text
 emit blake3.text
+emit lz4.text
 include once "ext.asm"
 align 4
 include once "frames.asm"

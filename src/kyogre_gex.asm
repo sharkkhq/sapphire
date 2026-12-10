@@ -10,6 +10,9 @@ import "std/gpu/adreno/ir3.asm" as gpu_ir3
 import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
 import "std/gpu/apple/msl.asm" as gpu_msl
+import "std/crypto/blake3.asm" as blake3
+import "std/abi/gex.asm" as gex_abi
+import "std/compress/lz4.asm" as lz4
 
 region text, exec, align=16
 _start:
@@ -86,6 +89,8 @@ emit gpu_ir3.text
 emit gpu_spv.text
 emit gpu_rdna.text
 emit gpu_msl.text
+emit blake3.text
+emit lz4.text
 include once "ext.asm"
 align 4
 include once "frames.asm"

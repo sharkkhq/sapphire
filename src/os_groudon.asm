@@ -29,6 +29,14 @@ GROUDON_VM_PROT_RW     = 3      // READ | WRITE (strict W^X; never EXEC)
 GROUDON_OPEN_READ      = 1      // Read-only relative open within dir_cap
 GROUDON_OPEN_WRCREAT   = 2      // Create/truncate relative open within out_dir_cap
 
+// ---- Toolchain Version Constants (matches root version.toml) ----
+KYOGRE_VER_MAJOR = 0
+KYOGRE_VER_MINOR = 1
+KYOGRE_VER_PATCH = 0
+STDLIB_VER_MAJOR = 1
+STDLIB_VER_MINOR = 0
+STDLIB_VER_PATCH = 0
+
 // ---- Architecture & Mode Constants ----
 ARCH_X86     = 0
 ARCH_AARCH64 = 1
@@ -268,8 +276,12 @@ struct State
 	intern_tbl:      u64
 	lex_scratch:     u64
 	lex_scratch_cap: u64
+	embed_src:       u64
+	incbins:         u64
+	incbin_len:      u64
+	incbin_cap:      u64
 end
-assert State.SIZE == 1144
+assert State.SIZE == 1176
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0
@@ -423,6 +435,10 @@ ST_CWD_CACHE       = State.cwd_cache
 ST_INTERN_TBL      = State.intern_tbl
 ST_LEX_SCRATCH     = State.lex_scratch
 ST_LEX_SCRATCH_CAP = State.lex_scratch_cap
+ST_EMBED_SRC       = State.embed_src
+ST_INCBINS         = State.incbins
+ST_INCBIN_LEN      = State.incbin_len
+ST_INCBIN_CAP      = State.incbin_cap
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -982,6 +998,20 @@ DI_LINE = DataItem.line
 DI_PTR  = DataItem.ptr
 DI_LEN  = DataItem.len
 DI_SIZE = DataItem.SIZE
+
+struct IncbinRec
+	path:   u64
+	data:   u64
+	len:    u64
+	mod_id: u64
+end
+assert IncbinRec.SIZE == 32
+
+IB_PATH = IncbinRec.path
+IB_DATA = IncbinRec.data
+IB_LEN  = IncbinRec.len
+IB_MOD  = IncbinRec.mod_id
+IB_SIZE = IncbinRec.SIZE
 
 // ---- Host Entry (called from spine._start with arg0=argc, arg1=argv, state=State*) ----
 align 4
@@ -1932,6 +1962,13 @@ contract out_shex
 	stack_net 0
 end
 contract streq
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+	stack_max 0
+	stack_net 0
+end
+contract strcmp
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
@@ -3445,6 +3482,33 @@ hex_digits: byte "0123456789abcdef"
 align 4
 // ---- String Helpers ----
 
+// strcmp(arg0=a, arg1=b) -> ret0 = -1 (a < b), 0 (a == b), 1 (a > b)
+strcmp:
+	do
+		let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3, res @ abi.ret0
+		repeat
+			ca = mem8[a]
+			cb = mem8[b]
+			if ca:32 ~= cb:32 then
+				if ca:32 <u cb:32 then
+					res = -1
+				else
+					res = 1
+				end
+				ret
+			end
+			if ca:32 == 0 then
+				res = 0
+				ret
+			end
+			a += 1
+			b += 1
+		until ca:32 == 0
+		res = 0
+		ret
+	end
+
+align 4
 // streq(arg0=a, arg1=b) -> ret0=1 if equal, 0 otherwise
 // Guard-page safe: never reads past NUL terminator.
 streq:

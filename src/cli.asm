@@ -24,7 +24,7 @@ PARSE_OK    = 0
 PARSE_HELP  = 1
 PARSE_ERR   = 2
 
-// Option IDs: 1..19 are boolean flags; 20..35 take a value
+// Option IDs: 1..20 are boolean flags; 21..36 take a value
 OPT_NONE      = 0
 OPT_HELP      = 1
 OPT_PRUNE     = 2
@@ -45,23 +45,24 @@ OPT_NO_FMT    = 16
 OPT_TOML      = 17
 OPT_WRITE     = 18
 OPT_CHK_MAN   = 19
-OPT_FIRST_VAL = 20
-OPT_TARGET    = 20
-OPT_GPU       = 21
-OPT_EMIT      = 22
-OPT_STD       = 23
-OPT_INCLUDE   = 24
-OPT_DEFINE    = 25
-OPT_OUTPUT    = 26
-OPT_DEFOGGER  = 27
-OPT_MAP       = 28
-OPT_LIST      = 29
-OPT_DEPS      = 30
-OPT_REMAP     = 31
-OPT_HIDE      = 32
-OPT_FORMAT    = 33
-OPT_BITS      = 34
-OPT_ORG       = 35
+OPT_EMBED_SRC = 20
+OPT_FIRST_VAL = 21
+OPT_TARGET    = 21
+OPT_GPU       = 22
+OPT_EMIT      = 23
+OPT_STD       = 24
+OPT_INCLUDE   = 25
+OPT_DEFINE    = 26
+OPT_OUTPUT    = 27
+OPT_DEFOGGER  = 28
+OPT_MAP       = 29
+OPT_LIST      = 30
+OPT_DEPS      = 31
+OPT_REMAP     = 32
+OPT_HIDE      = 33
+OPT_FORMAT    = 34
+OPT_BITS      = 35
+OPT_ORG       = 36
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -867,6 +868,9 @@ parse_verb_args:
 								t0 = mem64[cfg + CFG_FLAGS]
 								t0 |= CFGF_CHECK
 								mem64[cfg + CFG_FLAGS] = t0
+							when OPT_EMBED_SRC then
+								t0 = 1
+								mem64[state + kyogre.ST_EMBED_SRC] = t0
 							else
 								t0 = mem64[state + kyogre.ST_ADV_FLAGS]
 								t0 |= kyogre.ADVF_INTENT
@@ -1030,6 +1034,7 @@ str_o_no_fmt:    byte "--no-fmt", 0
 str_o_toml:      byte "--toml", 0
 str_o_write:     byte "--write", 0
 str_o_check:     byte "--check", 0
+str_o_embed_src: byte "--embed-source", 0
 str_o_hide:      byte "--hide", 0
 str_o_format:   byte "--format", 0
 str_o_bits:     byte "--bits", 0
@@ -1085,6 +1090,7 @@ msg_usage:
 	byte "  -l, --list <FILE>           Write disassembly listing ('-' for stdout)\n"
 	byte "  -d, --deps <FILE>           Write Makefile dependency file\n"
 	byte "  -r, --remap-path <OLD=NEW>  Remap source path prefix (repeatable)\n"
+	byte "      --embed-source          Embed LZ4 source capsule (GRD1) in GEX1 DEP0\n"
 	byte "\nCheck / Advise options:\n"
 	byte "  -c, --contracts             Print full contract verification table\n"
 	byte "  -x, --explain               Print detailed finding explanations\n"
@@ -1170,6 +1176,7 @@ opt_tbl:
 	qword OPT_MAP,       'm', str_o_map - opt_tbl,       OF_VAL,          VERB_BUILD
 	qword OPT_LIST,      'l', str_o_list - opt_tbl,      OF_VAL,          VERB_BUILD
 	qword OPT_DEPS,      'd', str_o_deps - opt_tbl,      OF_VAL,          VERB_BUILD
+	qword OPT_EMBED_SRC, 0,   str_o_embed_src - opt_tbl, 0,               VERB_BUILD
 	qword OPT_REMAP,     'r', str_o_remap - opt_tbl,     OF_VAL,          VB_REMAP
 	qword OPT_CONTRACTS, 'c', str_o_contracts - opt_tbl, 0,               VB_ADV
 	qword OPT_NO_SIMD,   0,   str_o_nosimd - opt_tbl,    0,               VB_ADV

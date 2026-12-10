@@ -3393,7 +3393,7 @@ dir_incbin:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_ctx @ abi.s0, s_tok @ abi.s1, s_rel @ abi.s2, s_buf @ abi.s3, s_len @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ib_path: u64), align 16
 			s_ctx = a0
 			s_tok = mem64[s_ctx + PC_KW_TOK]
 			t0 = mem64[s_ctx + PC_IS_IMP]
@@ -3449,6 +3449,7 @@ dir_incbin:
 				invoke sys.diag_err
 				goto .pib_ret
 			end
+			mem64[stack + frame.ib_path] = r0
 			a0 := r0
 			invoke sys.read_file
 			if r0 == 0 then
@@ -3460,6 +3461,43 @@ dir_incbin:
 			end
 			s_buf = r0
 			s_len = r1
+			// Record incbin provenance entry (path, data, len, mod_id)
+			t0 = mem64[state + kyogre.ST_INCBIN_LEN]
+			t1 = mem64[state + kyogre.ST_INCBIN_CAP]
+			if t0 >=u t1 then
+				if t1 == 0 then
+					t1 = 16
+				else
+					t1 <<= 1
+				end
+				mem64[state + kyogre.ST_INCBIN_CAP] = t1
+				a0 = t1
+				a0 <<= 5
+				invoke sys.alloc
+				a1 = mem64[state + kyogre.ST_INCBINS]
+				a2 = mem64[state + kyogre.ST_INCBIN_LEN]
+				a2 <<= 5
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem64[a1 + t0]
+					mem64[r0 + t0] = t1
+					t0 += 8
+				end
+				mem64[state + kyogre.ST_INCBINS] = r0
+			end
+			t0 = mem64[state + kyogre.ST_INCBIN_LEN]
+			t1 = t0
+			t1 <<= 5
+			a0 = mem64[state + kyogre.ST_INCBINS]
+			a0 += t1
+			t1 = mem64[stack + frame.ib_path]
+			mem64[a0 + kyogre.IB_PATH] = t1
+			mem64[a0 + kyogre.IB_DATA] = s_buf
+			mem64[a0 + kyogre.IB_LEN] = s_len
+			t1 = mem64[s_ctx + PC_MID]
+			mem64[a0 + kyogre.IB_MOD] = t1
+			t0 += 1
+			mem64[state + kyogre.ST_INCBIN_LEN] = t0
 			a0 = kyogre.DI_SIZE
 			invoke sys.alloc
 			s_rel = r0
