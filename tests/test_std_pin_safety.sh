@@ -5,6 +5,7 @@
 set -euo pipefail
 
 KYOGRE="$(realpath "${KYOGRE:-./kyogre}")"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="${TMPDIR:-/tmp/opencode}/kyogre_pin_safety_$$"
 mkdir -p "$TMP"
 trap 'rm -rf "$TMP"' EXIT
@@ -34,7 +35,7 @@ emit png.text
 emit interner.text
 EOF
 
-"$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_group1.asm" > "$TMP/g1.out"
+"$KYOGRE" check -S "$ROOT/std" --target sysv_x64,aapcs64 --contracts "$TMP/pin_group1.asm" > "$TMP/g1.out"
 grep '# check summary:' "$TMP/g1.out"
 echo "  PASS: blit, sdf, zstd, deflate, lz4, png, interner are 100% pin-safe on sysv_x64 & aapcs64"
 
@@ -52,7 +53,7 @@ emit lfs.text
 emit crc.text
 EOF
 
-"$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_wal.asm" > "$TMP/g2.out"
+"$KYOGRE" check -S "$ROOT/std" --target sysv_x64,aapcs64 --contracts "$TMP/pin_wal.asm" > "$TMP/g2.out"
 grep '# check summary:' "$TMP/g2.out"
 echo "  PASS: wal (+ linux_fs, crc32c) is 100% pin-safe on sysv_x64 & aapcs64"
 
@@ -79,8 +80,60 @@ emit material.text
 emit gltf.text
 EOF
 
-"$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_gltf.asm" > "$TMP/g3.out"
+"$KYOGRE" check -S "$ROOT/std" --target sysv_x64,aapcs64 --contracts "$TMP/pin_gltf.asm" > "$TMP/g3.out"
 grep '# check summary:' "$TMP/g3.out"
 echo "  PASS: gltf (+ parse, json, math3d_f64, material) is 100% pin-safe on sysv_x64 & aapcs64"
+
+# Group 4: Crypto (fe25519, sha512, ed25519, blake3) & ABI version (Issue #90)
+cat > "$TMP/pin_crypto.asm" <<'EOF'
+pin rt @ sysv_x64:r15, aapcs64:x28
+import "std/abi/version.asm" as ver
+import "std/crypto/fe25519.asm" as fe
+import "std/crypto/sha512.asm" as s512
+import "std/crypto/ed25519.asm" as ed
+import "std/crypto/blake3.asm" as blake3
+
+org 0x400000
+emit s512.rodata
+emit ed.rodata
+emit fe.text
+emit s512.text
+emit ed.text
+emit blake3.text
+EOF
+
+"$KYOGRE" check -S "$ROOT/std" --target sysv_x64,aapcs64 --contracts --no-simd "$TMP/pin_crypto.asm" > "$TMP/g4.out"
+grep '# check summary:' "$TMP/g4.out"
+if [ "$(grep -c '0 violated, 0 unproven, 0 findings' "$TMP/g4.out")" -ne 2 ]; then
+	echo "FAIL: pin_crypto contract/pin-safety check failed"
+	cat "$TMP/g4.out"
+	exit 1
+fi
+echo "  PASS: fe25519, sha512, ed25519, blake3, abi/version are 100% pin-safe on sysv_x64 & aapcs64"
+
+# Direct per-module --pin-safe --no-simd checks
+for mod in std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/crypto/blake3.asm std/abi/version.asm; do
+	"$KYOGRE" check -S "$ROOT/std" --target sysv_x64,aapcs64 --contracts --pin-safe --no-simd "$ROOT/$mod" > "$TMP/mod.out"
+	if [ "$(grep -c '0 violated, 0 unproven, 0 findings' "$TMP/mod.out")" -ne 2 ]; then
+		echo "FAIL: direct pin-safety check failed for $mod"
+		cat "$TMP/mod.out"
+		exit 1
+	fi
+done
+echo "  PASS: direct --contracts --pin-safe --no-simd checks clean for ed25519, fe25519, sha512, blake3, abi/version"
+
+# Zero-byte-on-import check for std/abi/version.asm on sysv_x64 & aapcs64
+cat > "$TMP/ver_import_only.asm" <<'EOF'
+import "std/abi/version.asm" as ver
+EOF
+for tgt in sysv_x64 aapcs64; do
+	"$KYOGRE" build -S "$ROOT/std" --target "$tgt" "$TMP/ver_import_only.asm" -o "$TMP/ver_${tgt}.bin"
+	SZ=$(wc -c < "$TMP/ver_${tgt}.bin")
+	if [ "$SZ" -ne 0 ]; then
+		echo "FAIL: std/abi/version.asm emitted $SZ bytes on import ($tgt, expected 0)"
+		exit 1
+	fi
+done
+echo "  PASS: std/abi/version.asm emits 0 bytes on import on sysv_x64 & aapcs64"
 
 echo "=== ALL PIN-SAFETY CHECKS PASSED ==="
