@@ -4007,8 +4007,7 @@ else
 					res = mem64[stack + frame.found_v]
 					if res == 0 then
 						if out_bold ~= 0 then
-							a0 = 0
-							mem8[out_bold] = a0
+							mem8[out_bold] = res
 						end
 					end
 				end

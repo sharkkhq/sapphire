@@ -1300,11 +1300,9 @@ dir_walk_next:
 			elseif out == 0 then
 				res = -sys.EINVAL
 			else
-				res = 0
-				a0 = mem32[w + DirWalker.depth]
-				while a0 ~= 0 do
-					mem64[stack + frame.cur_depth] = a0
-					a1 = a0
+				a1 = mem32[w + DirWalker.depth]
+				while a1 ~= 0 do
+					mem64[stack + frame.cur_depth] = a1
 					a1 -= 1
 					a1 <<= 3
 					a2 = mem64[w + DirWalker.frames_ptr]
@@ -1338,7 +1336,7 @@ dir_walk_next:
 							a0 = w
 							invoke dir_walk_close
 							res = mem64[stack + frame.full_len]
-							break
+							goto .dw_ret
 						else
 							mem32[w + DirWalker.dent_len] = res:32
 							a4 = 0
@@ -1411,7 +1409,7 @@ dir_walk_next:
 							a0 = w
 							invoke dir_walk_close
 							res = -sys.ENAMETOOLONG
-							break
+							goto .dw_ret
 						end
 						a0 = prefix_len
 						if a5 ~= 0 then
@@ -1504,11 +1502,13 @@ dir_walk_next:
 							end
 						end
 						res = 1
-						break
+						goto .dw_ret
 					end
-					a0 = mem32[w + DirWalker.depth]
+					a1 = mem32[w + DirWalker.depth]
 				end
+				res = 0
 			end
+			.dw_ret:
 		end
 		ret
 	end

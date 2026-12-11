@@ -2229,6 +2229,8 @@ verify_sig:
 								invoke rsa.verify_pss_sha256
 							when X509_SIG_RSA_PSS_SHA384 then
 								invoke rsa.verify_pss_sha384
+							else
+								rv0 = 0
 						end
 					end
 			end
