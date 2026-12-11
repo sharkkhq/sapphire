@@ -940,6 +940,12 @@ contract al_loop_check_back
 	stack_max 384
 	stack_net 0
 end
+contract al_check_ret
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
+	stack_net 0
+end
 
 align 4
 // ---- Small Helpers ----
@@ -1329,11 +1335,12 @@ find_alias:
 		ret
 	end
 
-// ---- Cross-Target `let` Alias Clobber Tracker (#42) ----
-// Active-target 6-bit reaching-writer mask:
+// ---- Cross-Target `let` Alias Clobber Tracker (#42, #96) ----
+// Active-target reaching-writer & ret-clobber mask (`EC_AL_MASK`):
 //   aapcs64: bit 0 = arg0(x0), bit 1 = ret0(x0), bit 2 = arg1(x1), bit 3 = ret1(x1)
 //   sysv_x64: bit 4 = arg2(rdx), bit 5 = ret1(rdx)
 //   bit 6 (64) = DEAD (current control-flow path terminated)
+//   bits 8..10 (256 << slot) = live ret0/ret1 overwritten by colliding arg alias (checked at `ret`)
 
 align 4
 // al_role_bit(a0=ctx, a1=name) -> r0=role_bit (0..5) or -1
@@ -1616,8 +1623,28 @@ al_write:
 				shl @a1, cl
 			end
 			a2 = a0
-			a0 = ~a0
+			// Track ret0/ret1 clobbered by colliding arg0/arg1/arg2 (bits 8..10, checked at `ret`)
+			a3 = 256
+			if b >=u 4 then
+				a3 = 1024
+			elseif b >=u 2 then
+				a3 = 512
+			end
 			t0 = mem64[ctx + EC_AL_MASK]
+			t1 = b
+			t1 &= 1
+			if t1 ~= 0 then
+				a3 = ~a3
+				t0 &= a3
+			else
+				t1 = a1
+				t1 <<= 1
+				t1 &= t0
+				if t1 ~= 0 then
+					t0 |= a3
+				end
+			end
+			a0 = ~a0
 			t0 &= a0
 			t0 |= a1
 			mem64[ctx + EC_AL_MASK] = t0
@@ -1694,6 +1721,13 @@ al_copy:
 							shl @a0, cl
 						end
 						a1 = a0
+						a2 = 256
+						if bd >=u 4 then
+							a2 = 1024
+						elseif bd >=u 2 then
+							a2 = 512
+						end
+						a0 |= a2
 						a0 = ~a0
 						t0 = mem64[ctx + EC_AL_MASK]
 						t0 &= a0
@@ -1763,7 +1797,7 @@ al_join:
 		end
 		r0 := m1
 		r0 |= m2
-		r0 &= 63
+		r0 &= ~64
 		ret
 	end
 
@@ -1863,6 +1897,122 @@ al_loop_check_back:
 				b += 1
 			end
 			.lcb_ret:
+		end
+		ret
+	end
+
+align 4
+// al_check_ret(a0=ctx, a1=line) — flags any live ret0/ret1 overwritten by a colliding arg alias reaching `ret`
+// Checks bits 8..10 of EC_AL_MASK; if the enclosing routine has a contract, filters by CT_OUT_MASK
+// (slot 0=x0/ret0 bit 0, slot 1=x1/ret1 bit 1, slot 2=rdx/ret1 bit 2) so void routines are not flagged.
+al_check_ret:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, line @ abi.s1, clobs @ abi.s2, slot @ abi.s3, ab @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cidx: u64, clen: u64, scope: u64), align 16
+			ctx = a0
+			line = a1
+			t0 = mem64[ctx + EC_AL_WNAME]
+			if t0 == 0 then
+				goto .acr_ret
+			end
+			t0 = mem64[ctx + EC_AL_MASK]
+			t1 = t0
+			t1 &= 64
+			if t1 ~= 0 then
+				goto .acr_ret
+			end
+			clobs = t0
+			clobs >>= 8
+			clobs &= 7
+			if clobs == 0 then
+				goto .acr_ret
+			end
+			// If the enclosing routine has a contract, filter clobs by its declared CT_OUT_MASK
+			a0 = mem64[ctx + EC_SCOPE_PTR]
+			if a0 ~= 0 then
+				a0 = mem64[a0]
+				if a0 >=s 0 then
+					t0 = mem64[state + sapphire.ST_SYMS]
+					if t0 ~= 0 then
+						t1 = sapphire.SM_SIZE
+						a0 *= t1
+						a0 += t0
+						a0 = mem64[a0 + sapphire.SM_NAME]
+					else
+						a0 = 0
+					end
+				else
+					a0 = 0
+				end
+			end
+			mem64[stack + frame.scope] = a0
+			if a0 ~= 0 then
+				t0 = mem64[state + sapphire.ST_CONTRACTS]
+				t1 = mem64[state + sapphire.ST_CONTRACT_LEN]
+				if t0 ~= 0 then
+					mem64[stack + frame.clen] = t1
+					t1 = 0
+					mem64[stack + frame.cidx] = t1
+					while t1 >=s 0 do
+						t0 = mem64[stack + frame.clen]
+						if t1 >=s t0 then
+							break
+						end
+						a2 = sapphire.CT_SIZE
+						a2 *= t1
+						t0 = mem64[state + sapphire.ST_CONTRACTS]
+						a2 += t0
+						t0 = mem64[a2 + sapphire.CT_MOD]
+						a3 = mem64[ctx + EC_MOD]
+						if t0 == a3 then
+							a0 = mem64[a2 + sapphire.CT_NAME]
+							a1 = mem64[stack + frame.scope]
+							invoke sys.streq
+							if r0 ~= 0 then
+								t1 = mem64[stack + frame.cidx]
+								a2 = sapphire.CT_SIZE
+								a2 *= t1
+								t0 = mem64[state + sapphire.ST_CONTRACTS]
+								a2 += t0
+								t0 = mem64[a2 + sapphire.CT_OUT_MASK]
+								clobs &= t0
+								break
+							end
+						end
+						t1 = mem64[stack + frame.cidx]
+						t1 += 1
+						mem64[stack + frame.cidx] = t1
+					end
+				end
+			end
+			if clobs == 0 then
+				goto .acr_ret
+			end
+			slot = 0
+			while clobs ~= 0 do
+				t0 = clobs
+				t0 &= 1
+				if t0 ~= 0 then
+					ab = slot
+					ab <<= 1
+					a0 = ctx
+					a1 = line
+					t0 = mem64[ctx + EC_AL_WNAME]
+					t1 = ab
+					t1 += 1
+					a2 = mem64[t0 + t1 * 8]
+					a3 = mem64[t0 + ab * 8]
+					t0 = mem64[ctx + EC_AL_WLINE]
+					a4 = mem64[t0 + ab * 8]
+					a5 = slot
+					invoke al_record
+				end
+				clobs >>= 1
+				slot += 1
+			end
+			.acr_ret:
 		end
 		ret
 	end
@@ -9266,6 +9416,9 @@ parse_block:
 					invoke adv
 					a0 = ctx
 					invoke expect_eol
+					a0 = ctx
+					a1 = line
+					invoke al_check_ret
 					a0 = ctx
 					a1 = line
 					invoke emit_ret

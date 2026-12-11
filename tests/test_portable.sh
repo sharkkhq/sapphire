@@ -989,6 +989,7 @@ f_ok:
                 end
                 a0 = a1
             end
+            res = 0
         end
         ret
     end

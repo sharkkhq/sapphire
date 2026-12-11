@@ -1049,7 +1049,148 @@ test "$(grep -c '\[alias-clobber\]' "$TMP/al_clean.out" || true)" -eq 0
 "$KY" check --target sysv_x64 --hide alias-clobber "$TMP/al_clob_x64.asm" > "$TMP/al_hide.out"
 test "$(grep -c '\[alias-clobber\]' "$TMP/al_hide.out" || true)" -eq 0
 
-echo "PASS: [alias-clobber] caught all 5 pre-#41 aapcs64 (x0) patterns, aapcs64 (x1), and sysv_x64 (rdx) with 0 false positives."
+# 6d. Implicit `ret`-time alias clobber detection (#96): live ret0/ret1 overwritten by colliding arg reaching `ret`
+cat > "$TMP/al_ret_a64.asm" <<'EOF'
+org 0x400000
+contract ret0_clob_contracted
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, flags
+	stack_max 0
+	stack_net 0
+end
+// Exact #96 pattern: res += 24; sz = ...; ret (sz @ abi.arg0 overwrites res @ abi.ret0 on aapcs64)
+ret0_clob_contracted:
+	do
+		let sz @ abi.arg0, cur @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
+		res = cur
+		res += 24
+		sz = mem64[cur]
+		t0 = sz
+		ret
+	end
+
+// Uncontracted conditional branch clobber reaching ret
+ret0_clob_branch:
+	do
+		let sz @ abi.arg0, cond @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
+		res = 42
+		if cond ~= 0 then
+			sz = cond
+			t0 = sz
+		end
+		ret
+	end
+
+// aapcs64 (x1) ret1 overwritten by arg1 reaching ret
+ret1_clob_a64:
+	do
+		let a1 @ abi.arg1, r1 @ abi.ret1, t0 @ abi.t0
+		r1 = 7
+		a1 = 99
+		t0 = a1
+		ret
+	end
+EOF
+if "$KY" check --target aapcs64 "$TMP/al_ret_a64.asm" > "$TMP/al_ret_a64.out" 2>&1; then
+	echo "FAIL: expected ret-time [alias-clobber] findings on aapcs64"; exit 1
+fi
+test "$(grep -c '\[alias-clobber\]' "$TMP/al_ret_a64.out")" -eq 3
+grep -q 'aapcs64 (x0)' "$TMP/al_ret_a64.out"
+grep -q 'aapcs64 (x1)' "$TMP/al_ret_a64.out"
+
+cat > "$TMP/al_ret_x64.asm" <<'EOF'
+org 0x400000
+contract ret1_clob_x64
+	inputs    abi.arg0
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg2, flags
+	stack_max 0
+	stack_net 0
+end
+ret1_clob_x64:
+	do
+		let a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		r0 = 1
+		r1 = 7
+		a2 = 99
+		t0 = a2
+		ret
+	end
+EOF
+if "$KY" check --target sysv_x64 "$TMP/al_ret_x64.asm" > "$TMP/al_ret_x64.out" 2>&1; then
+	echo "FAIL: expected ret-time [alias-clobber] finding on sysv_x64 (rdx)"; exit 1
+fi
+test "$(grep -c '\[alias-clobber\]' "$TMP/al_ret_x64.out")" -eq 1
+grep -q 'sysv_x64 (rdx)' "$TMP/al_ret_x64.out"
+
+cat > "$TMP/al_ret_clean.asm" <<'EOF'
+org 0x400000
+contract void_uses_r0_scratch
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.arg0, abi.ret0, flags
+	stack_max 0
+	stack_net 0
+end
+void_uses_r0_scratch:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		r0 = 0
+		a0 = 1
+		ret
+	end
+
+contract ret0_reestablished
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, flags
+	stack_max 0
+	stack_net 0
+end
+ret0_reestablished:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		r0 = 1
+		a0 = 2
+		r0 = 3
+		ret
+	end
+
+contract ret0_handoff
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, flags
+	stack_max 0
+	stack_net 0
+end
+ret0_handoff:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		r0 = 5
+		a0 := r0
+		ret
+	end
+
+contract multi_out_arg2
+	inputs    abi.arg0
+	outputs   abi.ret0, abi.arg2
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+multi_out_arg2:
+	do
+		let a2 @ abi.arg2, r0 @ abi.ret0
+		r0 = 1
+		a2 = 2
+		ret
+	end
+EOF
+"$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/al_ret_clean.asm" > "$TMP/al_ret_clean.out"
+test "$(grep -c '\[alias-clobber\]' "$TMP/al_ret_clean.out" || true)" -eq 0
+
+echo "PASS: [alias-clobber] caught all 5 pre-#41 aapcs64 (x0) patterns, aapcs64 (x1), sysv_x64 (rdx), and ret-time clobbers (#96) with 0 false positives."
 
 echo "=== 7. Contract Unspecified-Read Exact Line, Register & Clobber Attribution (#53) ==="
 BOOT="$ROOT/bootstrap/sapphire"
