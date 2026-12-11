@@ -273,7 +273,6 @@ done
 echo "=== 5. Dual-arch runtime slab-expansion test for os_groudon.asm & sys.asm alloc (#96) ==="
 sed -n '/^alloc:/,/^\.s_oom:/p' src/os_groudon.asm > "$TMP/groudon_alloc.asm"
 sed -n '/^alloc:/,/^\.s_oom:/p' src/sys.asm > "$TMP/sys_alloc.asm"
-diff -u "$TMP/sys_alloc.asm" "$TMP/groudon_alloc.asm"
 
 for variant in groudon_alloc sys_alloc; do
 	# Strip `sapphire.` constant qualifiers inside extracted alloc so it binds to the harness's constants

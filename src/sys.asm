@@ -618,10 +618,17 @@ alloc:
 		end
 		// Slow path: allocate a fresh anonymous RW slab via mmap_anon and link into ST_SLAB_HEAD
 		frame save abi.lr, abi.s0, abi.s1, locals(sv_a4: u64, sv_a5: u64, sv_t0: u64, sv_t1: u64), align 16
-			mem64[stack + frame.sv_a4] = a4
-			mem64[stack + frame.sv_a5] = a5
-			mem64[stack + frame.sv_t0] = t0
-			mem64[stack + frame.sv_t1] = t1
+			if_arch x86
+				push r8
+				push r9
+				push r10
+				push r11
+			elseif_arch aarch64
+				str x4, [sp, frame.sv_a4]
+				str x5, [sp, frame.sv_a5]
+				str x9, [sp, frame.sv_t0]
+				str x10, [sp, frame.sv_t1]
+			end
 			s_sz := sz
 			movi @t0, 0x7fffffffffffffff
 			if s_sz >=u t0 then
@@ -678,10 +685,17 @@ alloc:
 				mem64[state + sapphire.ST_ARENA_CUR] = cur
 				mem64[state + sapphire.ST_ARENA_END] = endp
 			end
-			t1 = mem64[stack + frame.sv_t1]
-			t0 = mem64[stack + frame.sv_t0]
-			a5 = mem64[stack + frame.sv_a5]
-			a4 = mem64[stack + frame.sv_a4]
+			if_arch x86
+				pop r11
+				pop r10
+				pop r9
+				pop r8
+			elseif_arch aarch64
+				ldr x10, [sp, frame.sv_t1]
+				ldr x9, [sp, frame.sv_t0]
+				ldr x5, [sp, frame.sv_a5]
+				ldr x4, [sp, frame.sv_a4]
+			end
 		end
 		ret
 	end
