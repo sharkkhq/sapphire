@@ -57,6 +57,7 @@ def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = Fals
         Suite("defogger/test_provenance", "nice -n 10 bash tests/defogger/test_provenance.sh", 2.8, env_ky),
         Suite("defogger/test_gpuisa", "nice -n 10 bash tests/defogger/test_gpuisa.sh", 2.2, env_ky),
         Suite("defogger/test_khd", "nice -n 10 bash tests/defogger/test_khd.sh", 1.9, env_ky),
+        Suite("defogger/test_hw_remote", "nice -n 10 bash tests/defogger/test_hw_remote.sh", 2.0, env_ky),
         Suite("defogger/test_rsp", "nice -n 10 bash tests/defogger/test_rsp.sh", 1.8, env_ky),
         Suite("defogger/test_gpuperf", "nice -n 10 bash tests/defogger/test_gpuperf.sh", 1.5, env_both),
         Suite("defogger/test_integrate", "nice -n 10 bash tests/defogger/test_integrate.sh", 1.3, env_both),

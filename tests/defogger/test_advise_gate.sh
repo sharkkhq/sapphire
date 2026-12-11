@@ -52,6 +52,9 @@ check_entry() {
 
 # Core debugger & standalone drivers
 check_entry "tools/defogger/main.asm"                     --target sysv_x64 "$ROOT/tools/defogger/main.asm"
+check_entry "tools/defogger/main_remote.asm (sysv_x64)"   --target sysv_x64 "$ROOT/tools/defogger/main_remote.asm"
+check_entry "tools/defogger/main_remote.asm (aapcs64)"    --target aapcs64 "$ROOT/tools/defogger/main_remote.asm"
+check_entry "tools/defogger/main_remote.asm (darwin_a64)" --target darwin_a64 "$ROOT/tools/defogger/main_remote.asm"
 check_entry "tools/defogger/target/kdp/kdpcli.asm"        --target sysv_x64 "$ROOT/tools/defogger/target/kdp/kdpcli.asm"
 check_entry "tools/defogger/target/rsp/rspcli.asm"        --target sysv_x64 "$ROOT/tools/defogger/target/rsp/rspcli.asm"
 check_entry "tools/defogger/target/rsp/mock_test.asm"     --target sysv_x64 "$ROOT/tools/defogger/target/rsp/mock_test.asm"

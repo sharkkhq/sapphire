@@ -39,8 +39,13 @@ ERR_UNSORTED_OPS    = 11
 ERR_BAD_SLICE       = 12
 
 // ---- Vendor IDs ----
+VENDOR_GENERIC      = 0x0000
 VENDOR_AMD          = 0x1002
+VENDOR_REALTEK      = 0x10ec
+VENDOR_ARM          = 0x13b5
+VENDOR_VIRTIO       = 0x1af4
 VENDOR_QCOM         = 0x5143
+VENDOR_INTEL        = 0x8086
 
 // ---- Generation Bitmasks ----
 GEN_ALL             = 0xffffffff
@@ -58,6 +63,17 @@ SPACE_AMD_CONTEXT   = 3             // base 0x00028000
 SPACE_AMD_UCONFIG   = 4             // base 0x00030000
 // Adreno space (dword-addressed, unit=4)
 SPACE_ADRENO_REG    = 10            // dword register index
+// Platform & Peripheral spaces (byte-addressed, unit=1)
+SPACE_PCIE_CFG      = 20            // PCIe Config/ECAM & MSI-X
+SPACE_VIRTIO_MMIO   = 21            // VirtIO 1.x MMIO / PCI Common Cfg
+SPACE_NVME_MMIO     = 22            // NVMe Controller MMIO
+SPACE_XHCI_MMIO     = 23            // xHCI / USB Controller MMIO
+SPACE_INTEL_NIC     = 24            // Intel e1000e / igb / igc MMIO
+SPACE_REALTEK_NIC   = 25            // Realtek r8169 / r8125 MMIO
+SPACE_ARM_GICV3     = 26            // ARM GICv3 GICD / GICR
+SPACE_X86_APIC      = 27            // x86 x2APIC / IOAPIC / HPET
+SPACE_UART_PL011    = 28            // ARM PL011 UART
+SPACE_UART_16550    = 29            // 16550 UART
 
 // ---- Address Space Flags ----
 SPACE_F_READ_SAFE     = 1 << 0
