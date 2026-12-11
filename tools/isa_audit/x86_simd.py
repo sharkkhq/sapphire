@@ -29,7 +29,7 @@ from x86_accept import (
 )
 from x86_simd_norm import normalize_disasm, run_decode_sweep, run_llvm_mc_disasm_batch
 
-SAPPHIRE = "./sapphire"
+SAPPHIRE = os.environ.get("SAPPHIRE", "./sapphire")
 
 # ---------------------------------------------------------------------------
 # Addressing modes per CPU mode (sapphire_syntax, gas_llvm_syntax, tag)
@@ -823,7 +823,7 @@ def generate_positive_cases(full: bool = False) -> List[FormCase]:
         cases.append(FormCase(mn, fam, 64, f"{mn} [rdi + 4]", f"{mn} dword ptr [rdi + 4]", "m64"))
         cases.append(FormCase(mn, fam, 64, f"{mn} dword [r12 + 8]", f"{mn} dword ptr [r12 + 8]", "m64_szkw"))
         cases.append(FormCase(mn, fam, 32, f"{mn} [eax + 4]", f"{mn} dword ptr [eax + 4]", "m32"))
-    for mn in ("prefetchnta", "prefetcht0", "prefetcht1", "prefetcht2"):
+    for mn in ("prefetchnta", "prefetcht0", "prefetcht1", "prefetcht2", "prefetchw"):
         cases.append(FormCase(mn, "SSE", 64, f"{mn} [rdi + 0x40]", f"{mn} byte ptr [rdi + 0x40]", "m64"))
         cases.append(FormCase(mn, "SSE", 64, f"{mn} [r8 + r9*4 + 0x10]", f"{mn} byte ptr [r8 + r9*4 + 0x10]", "m64_sib"))
         cases.append(FormCase(mn, "SSE", 32, f"{mn} [eax + 0x40]", f"{mn} byte ptr [eax + 0x40]", "m32"))
@@ -911,6 +911,7 @@ def generate_negative_cases() -> List[NegCase]:
         NegCase("vmovsd", 64, "vmovsd xmm0, xmm1", "2-op reg-reg vmovsd is illegal"),
         NegCase("ldmxcsr", 64, "ldmxcsr eax", "reg on ldmxcsr"),
         NegCase("prefetcht0", 64, "prefetcht0 eax", "reg on prefetcht0"),
+        NegCase("prefetchw", 64, "prefetchw eax", "reg on prefetchw"),
         NegCase("vbroadcastf128", 64, "vbroadcastf128 ymm0, xmm1", "reg src on vbroadcastf128"),
         # Wrong memory size keyword
         NegCase("addps", 64, "addps xmm0, byte [rdi]", "byte size on addps"),

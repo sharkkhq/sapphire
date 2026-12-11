@@ -165,6 +165,9 @@ x64_pairs = [
     ("popcnt ax, bx", "popcnt ax, bx"), ("popcnt eax, ebx", "popcnt eax, ebx"), ("popcnt rax, qword [rdi]", "popcnt rax, qword ptr [rdi]"),
     ("lzcnt ax, bx", "lzcnt ax, bx"), ("lzcnt eax, dword [rdi]", "lzcnt eax, dword ptr [rdi]"), ("lzcnt rax, rbx", "lzcnt rax, rbx"),
     ("tzcnt ax, bx", "tzcnt ax, bx"), ("tzcnt eax, ebx", "tzcnt eax, ebx"), ("tzcnt rax, qword [rdi]", "tzcnt rax, qword ptr [rdi]"),
+    ("prefetchw [rdi]", "prefetchw byte ptr [rdi]"),
+    ("prefetchw [r8 + r9*4 + 0x10]", "prefetchw byte ptr [r8 + r9*4 + 0x10]"),
+    ("prefetchw byte [rsi + 0x40]", "prefetchw byte ptr [rsi + 0x40]"),
 ]
 check_x86(64, "x86_64", x64_pairs, mattr="+avx512f,+avx512bw,+avx512dq")
 
@@ -215,6 +218,8 @@ x32_pairs = [
     ("bt eax, ecx", "bt eax, ecx"), ("bts dword [eax], 3", "bts dword ptr [eax], 3"),
     ("crc32 eax, dword [esi]", "crc32 eax, dword ptr [esi]"),
     ("popcnt eax, ebx", "popcnt eax, ebx"), ("lzcnt eax, ebx", "lzcnt eax, ebx"), ("tzcnt eax, ebx", "tzcnt eax, ebx"),
+    ("prefetchw [eax]", "prefetchw byte ptr [eax]"),
+    ("prefetchw byte [ecx + 0x40]", "prefetchw byte ptr [ecx + 0x40]"),
 ]
 check_x86(32, "i386", x32_pairs)
 
@@ -233,6 +238,7 @@ x16_pairs = [
     ("inc byte [bx]", "inc byte ptr [bx]"), ("inc word [bx]", "inc word ptr [bx]"),
     ("dec word [si]", "dec word ptr [si]"),
     ("imul ax, bx", "imul ax, bx"), ("bt ax, cx", "bt ax, cx"), ("bts word [bx], 2", "bts word ptr [bx], 2"),
+    ("prefetchw [bx]", "prefetchw byte ptr [bx]"),
 ]
 check_x86(16, "i386", x16_pairs)
 
@@ -268,6 +274,7 @@ for bad_desc, src in [
     ("xsave64 in 32-bit", "bits 32\n    xsave64 [eax]\n"),
     ("vmovdqu64 in 32-bit", "bits 32\n    vmovdqu64 zmm0, [eax]\n"),
     ("inc [rdi] ambiguous", "bits 64\n    inc [rdi]\n"),
+    ("reg on prefetchw", "bits 64\n    prefetchw rax\n"),
 ]:
     bp = os.path.join(scratch, "bad.asm")
     bo = os.path.join(scratch, "bad.bin")
@@ -312,6 +319,10 @@ sysregs_ro = [
     "cntv_ctl_el0", "cntv_cval_el0", "cntv_tval_el0",
     "cntp_ctl_el0", "cntp_cval_el0", "cntp_tval_el0",
     "icc_sre_el1", "icc_pmr_el1", "icc_bpr1_el1", "icc_igrpen1_el1", "icc_iar1_el1",
+    "par_el1", "clidr_el1", "ccsidr_el1", "csselr_el1", "dczid_el0",
+    "vtcr_el2", "vttbr_el2", "hpfar_el2", "vmpidr_el2", "vpidr_el2",
+    "cnthp_ctl_el2", "cnthp_cval_el2", "cnthp_tval_el2",
+    "icc_ctlr_el1", "icc_rpr_el1", "icc_hppir1_el1",
 ]
 for i, r in enumerate(sysregs_ro):
     a64_pairs.append((f"mrs x{i%29}, {r}", f"mrs x{i%29}, {r}"))
@@ -320,6 +331,10 @@ for i, r in enumerate([
     "cnthctl_el2", "cntvoff_el2", "cptr_el2", "cntkctl_el1", "cpacr_el1", "pan",
     "cntv_ctl_el0", "cntv_cval_el0", "cntv_tval_el0", "cntp_ctl_el0", "cntp_cval_el0", "cntp_tval_el0",
     "icc_sre_el1", "icc_pmr_el1", "icc_bpr1_el1", "icc_igrpen1_el1", "icc_eoir1_el1", "icc_sgi1r_el1",
+    "par_el1", "csselr_el1",
+    "vtcr_el2", "vttbr_el2", "hpfar_el2", "vmpidr_el2", "vpidr_el2",
+    "cnthp_ctl_el2", "cnthp_cval_el2", "cnthp_tval_el2",
+    "icc_dir_el1", "icc_ctlr_el1", "icc_asgi1r_el1", "icc_sgi0r_el1",
 ]):
     a64_pairs.append((f"msr {r}, x{(i+2)%29}", f"msr {r}, x{(i+2)%29}"))
 for n in range(16):
@@ -355,6 +370,7 @@ for s in [
     "ic ialluis", "ic iallu", "ic ivau, x3",
     "dc zva, x4", "dc ivac, x5", "dc isw, x6", "dc cvac, x7", "dc csw, x8",
     "dc cvau, x9", "dc civac, x10", "dc cisw, x11",
+    "dc cvap, x12", "dc cvadp, x13",
     "tlbi vmalle1", "tlbi vmalle1is", "tlbi vmalle1os",
     "tlbi alle1", "tlbi alle1is", "tlbi alle2", "tlbi alle2is", "tlbi alle3", "tlbi alle3is",
     "tlbi vmalls12e1", "tlbi vmalls12e1is",

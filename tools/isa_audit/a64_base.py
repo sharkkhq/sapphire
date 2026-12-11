@@ -532,9 +532,17 @@ def generate_valid_cases(full: bool = False) -> List[ValidCase]:
     # MRS / MSR named & generic
     for sr in ["nzcv", "daif", "tpidr_el0", "cntvct_el0", "sctlr_el1", "vbar_el1",
                "elr_el1", "spsr_el1", "esr_el1", "far_el1", "ttbr0_el1", "ttbr1_el1",
-               "mair_el1", "tcr_el1", "midr_el1", "mpidr_el1", "currentel", "spsel"]:
+               "mair_el1", "tcr_el1", "midr_el1", "mpidr_el1", "currentel", "spsel",
+               "par_el1", "clidr_el1", "ccsidr_el1", "csselr_el1", "dczid_el0",
+               "vtcr_el2", "vttbr_el2", "hpfar_el2", "vmpidr_el2", "vpidr_el2",
+               "cnthp_ctl_el2", "cnthp_cval_el2", "cnthp_tval_el2",
+               "icc_ctlr_el1", "icc_rpr_el1", "icc_hppir1_el1"]:
         add("system", "mrs", f"named_{sr}", f"mrs x0, {sr}")
-    for sr in ["nzcv", "daif", "tpidr_el0", "sctlr_el1", "vbar_el1", "elr_el1", "spsr_el1"]:
+    for sr in ["nzcv", "daif", "tpidr_el0", "sctlr_el1", "vbar_el1", "elr_el1", "spsr_el1",
+               "par_el1", "csselr_el1",
+               "vtcr_el2", "vttbr_el2", "hpfar_el2", "vmpidr_el2", "vpidr_el2",
+               "cnthp_ctl_el2", "cnthp_cval_el2", "cnthp_tval_el2",
+               "icc_dir_el1", "icc_ctlr_el1", "icc_asgi1r_el1", "icc_sgi0r_el1"]:
         add("system", "msr", f"named_{sr}", f"msr {sr}, x0")
     add("system", "mrs", "generic", "mrs x0, s3_3_c13_c0_2")
     add("system", "msr", "generic", "msr s3_3_c13_c0_2, x0")
@@ -547,6 +555,7 @@ def generate_valid_cases(full: bool = False) -> List[ValidCase]:
         "ic ialluis", "ic iallu", "ic ivau, x0",
         "dc zva, x0", "dc ivac, x0", "dc isw, x0", "dc cvac, x0",
         "dc csw, x0", "dc cvau, x0", "dc civac, x0", "dc cisw, x0",
+        "dc cvap, x0", "dc cvadp, x0",
         "tlbi vmalle1", "tlbi vmalle1is", "tlbi vae1, x0", "tlbi vae1is, x0",
         "tlbi aside1, x0", "tlbi alle1", "tlbi alle2", "tlbi alle3",
         "at s1e1r, x0", "at s1e1w, x0", "at s1e0r, x0", "at s1e0w, x0",

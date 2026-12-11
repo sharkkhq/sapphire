@@ -590,6 +590,14 @@ enc_0op_1op:
 							addr.near @a1, s_prefetcht2
 							invoke sys.streq
 						end
+						if r0 == 0 then
+							s_op = 0x0d
+							s_ext = 1
+							s_msz = 1
+							a0 = s_mn
+							addr.near @a1, s_prefetchw
+							invoke sys.streq
+						end
 					end
 				end
 				if r0 == 0 then
@@ -5496,6 +5504,50 @@ disasm_simd_1op:
 										end
 									end
 								end
+							when 0x0d then
+								// prefetchw (mod != 3, ext == 1)
+								t0 = mem64[s_dc + x86_dis.DC_POS]
+								t1 = mem64[s_dc + x86_dis.DC_LEN]
+								if t0 >=s t1 then
+									r0 = 2
+									goto .done
+								else
+									a0 = mem64[s_dc + x86_dis.DC_CODE]
+									a3 = mem8[a0 + t0]
+									t0 = a3
+									t0 &= 0xc0
+									if t0 == 0xc0 then
+										r0 = 2
+										goto .done
+									else
+										a3 >>= 3
+										a3 &= 7
+										if a3 ~= 1 then
+											r0 = 2
+											goto .done
+										else
+											a0 = s_dc
+											a1 = 1
+											a2 = 0
+											a3 = 0
+											invoke x86_dis.decode_modrm_str
+											if r0 == 0 then
+												r0 = 2
+												goto .done
+											else
+												s_rm = a2
+												addr.near @a0, s_prefetchw
+												invoke sys.out_cstr
+												a0 = ' '
+												invoke sys.out_push_byte
+												a0 = s_rm
+												invoke sys.out_cstr
+												r0 = 1
+												goto .done
+											end
+										end
+									end
+								end
 							when 0x18 then
 								// prefetch* (mod != 3, ext 0..3)
 								t0 = mem64[s_dc + x86_dis.DC_POS]
@@ -8517,6 +8569,7 @@ s_prefetchnta:  byte "prefetchnta",0
 s_prefetcht0:   byte "prefetcht0",0
 s_prefetcht1:   byte "prefetcht1",0
 s_prefetcht2:   byte "prefetcht2",0
+s_prefetchw:    byte "prefetchw",0
 s_extractps:    byte "extractps",0
 s_emms:         byte "emms",0
 s_clflush:      byte "clflush",0

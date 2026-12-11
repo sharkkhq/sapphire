@@ -1008,6 +1008,26 @@ a64_sys_tbl:
 	qword .sr_icc_iar1 - a64_sys_tbl,     0x4660
 	qword .sr_icc_eoir1 - a64_sys_tbl,    0x4661
 	qword .sr_icc_sgi1r - a64_sys_tbl,    0x465d
+	// Bare-metal cache/PAR/EL2/GICv3 sysregs (#100)
+	qword .sr_par_el1 - a64_sys_tbl,      0x43a0
+	qword .sr_clidr_el1 - a64_sys_tbl,    0x4801
+	qword .sr_ccsidr_el1 - a64_sys_tbl,   0x4800
+	qword .sr_csselr_el1 - a64_sys_tbl,   0x5000
+	qword .sr_dczid_el0 - a64_sys_tbl,    0x5807
+	qword .sr_vtcr_el2 - a64_sys_tbl,     0x610a
+	qword .sr_vttbr_el2 - a64_sys_tbl,    0x6108
+	qword .sr_hpfar_el2 - a64_sys_tbl,    0x6304
+	qword .sr_vmpidr_el2 - a64_sys_tbl,   0x6005
+	qword .sr_vpidr_el2 - a64_sys_tbl,    0x6000
+	qword .sr_cnthp_ctl_el2 - a64_sys_tbl,  0x6711
+	qword .sr_cnthp_cval_el2 - a64_sys_tbl, 0x6712
+	qword .sr_cnthp_tval_el2 - a64_sys_tbl, 0x6710
+	qword .sr_icc_dir_el1 - a64_sys_tbl,    0x4659
+	qword .sr_icc_ctlr_el1 - a64_sys_tbl,   0x4664
+	qword .sr_icc_rpr_el1 - a64_sys_tbl,    0x465b
+	qword .sr_icc_hppir1_el1 - a64_sys_tbl, 0x4662
+	qword .sr_icc_asgi1r_el1 - a64_sys_tbl, 0x465e
+	qword .sr_icc_sgi0r_el1 - a64_sys_tbl,  0x465f
 	qword 0, 0
 .sr_nzcv:          byte "nzcv", 0
 .sr_daif:          byte "daif", 0
@@ -1114,6 +1134,25 @@ a64_sys_tbl:
 .sr_icc_iar1:      byte "icc_iar1_el1", 0
 .sr_icc_eoir1:     byte "icc_eoir1_el1", 0
 .sr_icc_sgi1r:     byte "icc_sgi1r_el1", 0
+.sr_par_el1:       byte "par_el1", 0
+.sr_clidr_el1:     byte "clidr_el1", 0
+.sr_ccsidr_el1:    byte "ccsidr_el1", 0
+.sr_csselr_el1:    byte "csselr_el1", 0
+.sr_dczid_el0:     byte "dczid_el0", 0
+.sr_vtcr_el2:      byte "vtcr_el2", 0
+.sr_vttbr_el2:     byte "vttbr_el2", 0
+.sr_hpfar_el2:     byte "hpfar_el2", 0
+.sr_vmpidr_el2:    byte "vmpidr_el2", 0
+.sr_vpidr_el2:     byte "vpidr_el2", 0
+.sr_cnthp_ctl_el2:  byte "cnthp_ctl_el2", 0
+.sr_cnthp_cval_el2: byte "cnthp_cval_el2", 0
+.sr_cnthp_tval_el2: byte "cnthp_tval_el2", 0
+.sr_icc_dir_el1:    byte "icc_dir_el1", 0
+.sr_icc_ctlr_el1:   byte "icc_ctlr_el1", 0
+.sr_icc_rpr_el1:    byte "icc_rpr_el1", 0
+.sr_icc_hppir1_el1: byte "icc_hppir1_el1", 0
+.sr_icc_asgi1r_el1: byte "icc_asgi1r_el1", 0
+.sr_icc_sgi0r_el1:  byte "icc_sgi0r_el1", 0
 
 align 4
 // parse_barrier(arg0=s) -> ret0=0..15 or -1
@@ -9115,6 +9154,8 @@ a64_sysop_tbl:
 	qword .k_dc - a64_sysop_tbl,   .so_cvau - a64_sysop_tbl,       0xd50b7b20, 1
 	qword .k_dc - a64_sysop_tbl,   .so_civac - a64_sysop_tbl,      0xd50b7e20, 1
 	qword .k_dc - a64_sysop_tbl,   .so_cisw - a64_sysop_tbl,       0xd5087e40, 1
+	qword .k_dc - a64_sysop_tbl,   .so_cvap - a64_sysop_tbl,       0xd50b7c20, 1
+	qword .k_dc - a64_sysop_tbl,   .so_cvadp - a64_sysop_tbl,      0xd50b7d20, 1
 	qword .k_tlbi - a64_sysop_tbl, .so_vmalle1 - a64_sysop_tbl,    0xd508871f, 0
 	qword .k_tlbi - a64_sysop_tbl, .so_vmalle1is - a64_sysop_tbl,  0xd508831f, 0
 	qword .k_tlbi - a64_sysop_tbl, .so_vmalle1os - a64_sysop_tbl,  0xd508811f, 0
@@ -9176,6 +9217,8 @@ a64_sysop_tbl:
 .so_cvau:       byte "cvau", 0
 .so_civac:      byte "civac", 0
 .so_cisw:       byte "cisw", 0
+.so_cvap:       byte "cvap", 0
+.so_cvadp:      byte "cvadp", 0
 .so_vmalle1:    byte "vmalle1", 0
 .so_vmalle1is:  byte "vmalle1is", 0
 .so_vmalle1os:  byte "vmalle1os", 0
