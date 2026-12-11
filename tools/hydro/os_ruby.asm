@@ -1,9 +1,9 @@
-// tools/hydro/os_groudon.asm — Groudon Capability-Handle OS Seam for Hydro (`hydro.exe`)
+// tools/hydro/os_ruby.asm — Ruby Capability-Handle OS Seam for Hydro (`hydro.exe`)
 // Portable across sysv_x64 and aapcs64. Zero POSIX paths, zero `/proc/self/exe`, zero ambient traversal.
-// All OS operations route strictly through the GroudonSandboxCaps handles passed to `_start`.
+// All OS operations route strictly through the RubySandboxCaps handles passed to `_start`.
 
-// ---- Groudon Capability Descriptor (passed in abi.arg0 to `_start`) ----
-struct GroudonSandboxCaps, layout=c
+// ---- Ruby Capability Descriptor (passed in abi.arg0 to `_start`) ----
+struct RubySandboxCaps, layout=c
 	vm_space:    u64            // +0   VM address-space capability handle
 	std_dir_cap: u64            // +8   Read-only directory capability for `std/`
 	src_dir_cap: u64            // +16  Read-only directory capability for source files
@@ -13,21 +13,21 @@ struct GroudonSandboxCaps, layout=c
 	argv_ptr:    u64            // +48  Pointer to argv[0..argc-1] C-string array
 	argc:        u64            // +56  Argument count
 end
-assert GroudonSandboxCaps.SIZE == 64
+assert RubySandboxCaps.SIZE == 64
 
-// ---- Explicit Groudon Capability Syscall ABI (<= 3 args: abi.arg0..arg2 -> abi.ret0) ----
-GROUDON_SYS_PROC_EXIT  = 0x01   // (code) -> noreturn
-GROUDON_SYS_VM_MAP     = 0x10   // (vm_space_cap, bytes, prot_flags) -> addr or <0
-GROUDON_SYS_VM_UNMAP   = 0x11   // (vm_space_cap, addr, bytes) -> 0 or <0
-GROUDON_SYS_CAP_OPEN   = 0x20   // (dir_cap, rel_path, open_flags) -> file_cap or <0
-GROUDON_SYS_CAP_READ   = 0x21   // (file_cap, buf, len) -> bytes_read or <0
-GROUDON_SYS_CAP_WRITE  = 0x22   // (cap, buf, len) -> bytes_written or <0
-GROUDON_SYS_CAP_CLOSE  = 0x23   // (cap) -> 0
-GROUDON_SYS_CAP_STAT   = 0x24   // (dir_cap, rel_path) -> 0 if exists or <0
+// ---- Explicit Ruby Capability Syscall ABI (<= 3 args: abi.arg0..arg2 -> abi.ret0) ----
+RUBY_SYS_PROC_EXIT  = 0x01   // (code) -> noreturn
+RUBY_SYS_VM_MAP     = 0x10   // (vm_space_cap, bytes, prot_flags) -> addr or <0
+RUBY_SYS_VM_UNMAP   = 0x11   // (vm_space_cap, addr, bytes) -> 0 or <0
+RUBY_SYS_CAP_OPEN   = 0x20   // (dir_cap, rel_path, open_flags) -> file_cap or <0
+RUBY_SYS_CAP_READ   = 0x21   // (file_cap, buf, len) -> bytes_read or <0
+RUBY_SYS_CAP_WRITE  = 0x22   // (cap, buf, len) -> bytes_written or <0
+RUBY_SYS_CAP_CLOSE  = 0x23   // (cap) -> 0
+RUBY_SYS_CAP_STAT   = 0x24   // (dir_cap, rel_path) -> 0 if exists or <0
 
-GROUDON_VM_PROT_RW     = 3      // READ | WRITE (strict W^X; never EXEC)
-GROUDON_OPEN_READ      = 1      // Read-only relative open within dir_cap
-GROUDON_OPEN_WRCREAT   = 2      // Create/truncate relative open within out_dir_cap
+RUBY_VM_PROT_RW     = 3      // READ | WRITE (strict W^X; never EXEC)
+RUBY_OPEN_READ      = 1      // Read-only relative open within dir_cap
+RUBY_OPEN_WRCREAT   = 2      // Create/truncate relative open within out_dir_cap
 
 // ---- Function Contracts ----
 
@@ -224,7 +224,7 @@ _resolve_cap_path:
 			res_rel = 0
 			ret
 		end
-		addr @caps, hydro_exe.g_groudon_caps
+		addr @caps, hydro_exe.g_ruby_caps
 		caps = mem64[caps]
 		if caps == 0 then
 			res_cap = 0
@@ -275,7 +275,7 @@ _resolve_cap_path:
 		end
 		if is_write ~= 0 then
 			cbyte := path
-			res_cap = mem64[caps + GroudonSandboxCaps.out_dir_cap]
+			res_cap = mem64[caps + RubySandboxCaps.out_dir_cap]
 			res_rel := cbyte
 			ret
 		end
@@ -289,7 +289,7 @@ _resolve_cap_path:
 					if cbyte:32 == '/' then
 						path += 4
 						cbyte := path
-						res_cap = mem64[caps + GroudonSandboxCaps.std_dir_cap]
+						res_cap = mem64[caps + RubySandboxCaps.std_dir_cap]
 						res_rel := cbyte
 						ret
 					end
@@ -297,7 +297,7 @@ _resolve_cap_path:
 			end
 		end
 		cbyte := path
-		res_cap = mem64[caps + GroudonSandboxCaps.src_dir_cap]
+		res_cap = mem64[caps + RubySandboxCaps.src_dir_cap]
 		res_rel := cbyte
 		ret
 	end
@@ -308,7 +308,7 @@ align 4
 // exit(arg0=code) [noreturn]
 exit:
 	do
-		sys_trap GROUDON_SYS_PROC_EXIT
+		sys_trap RUBY_SYS_PROC_EXIT
 	end
 
 align 4
@@ -336,15 +336,15 @@ mmap_anon:
 				movi @t0, ~0x3fff
 				s_sz &= t0
 			end
-			addr @t0, hydro_exe.g_groudon_caps
+			addr @t0, hydro_exe.g_ruby_caps
 			t0 = mem64[t0]
 			if t0 == 0 then
 				goto .oom
 			end
-			a0 = mem64[t0 + GroudonSandboxCaps.vm_space]
+			a0 = mem64[t0 + RubySandboxCaps.vm_space]
 			a1 := s_sz
-			a2 = GROUDON_VM_PROT_RW
-			sys_trap GROUDON_SYS_VM_MAP
+			a2 = RUBY_VM_PROT_RW
+			sys_trap RUBY_SYS_VM_MAP
 			if res <s 0 then
 				goto .oom
 			end
@@ -366,7 +366,7 @@ mmap_anon:
 		end
 		ret
 	end
-.s_mmap_oom: byte "fatal: out of memory (groudon vm_map failed)\n", 0
+.s_mmap_oom: byte "fatal: out of memory (ruby vm_map failed)\n", 0
 
 align 4
 // munmap_anon(arg0=ptr, arg1=bytes)
@@ -387,13 +387,13 @@ munmap_anon:
 					s_sz += t0
 					movi @t0, ~0x3fff
 					s_sz &= t0
-					addr @t0, hydro_exe.g_groudon_caps
+					addr @t0, hydro_exe.g_ruby_caps
 					t0 = mem64[t0]
 					if t0 ~= 0 then
-						a0 = mem64[t0 + GroudonSandboxCaps.vm_space]
+						a0 = mem64[t0 + RubySandboxCaps.vm_space]
 						a1 := s_p
 						a2 := s_sz
-						sys_trap GROUDON_SYS_VM_UNMAP
+						sys_trap RUBY_SYS_VM_UNMAP
 					end
 				end
 			end
@@ -559,19 +559,19 @@ write_fd:
 			buf = a1
 			rem = a2
 			if a0 == 1 then
-				addr @t0, hydro_exe.g_groudon_caps
+				addr @t0, hydro_exe.g_ruby_caps
 				t0 = mem64[t0]
 				if t0 == 0 then
 					goto .done
 				end
-				cap = mem64[t0 + GroudonSandboxCaps.stdout_cap]
+				cap = mem64[t0 + RubySandboxCaps.stdout_cap]
 			elseif a0 == 2 then
-				addr @t0, hydro_exe.g_groudon_caps
+				addr @t0, hydro_exe.g_ruby_caps
 				t0 = mem64[t0]
 				if t0 == 0 then
 					goto .done
 				end
-				cap = mem64[t0 + GroudonSandboxCaps.stderr_cap]
+				cap = mem64[t0 + RubySandboxCaps.stderr_cap]
 			else
 				cap = a0
 			end
@@ -582,7 +582,7 @@ write_fd:
 				a0 = cap
 				a1 = buf
 				a2 = rem
-				sys_trap GROUDON_SYS_CAP_WRITE
+				sys_trap RUBY_SYS_CAP_WRITE
 				if nw <=s 0 then
 					break
 				end
@@ -725,8 +725,8 @@ read_file:
 			end
 			a0 := res0
 			a1 := res1
-			a2 = GROUDON_OPEN_READ
-			sys_trap GROUDON_SYS_CAP_OPEN
+			a2 = RUBY_OPEN_READ
+			sys_trap RUBY_SYS_CAP_OPEN
 			if res0 <s 0 then
 				res0 = 0
 				res1 = 0
@@ -747,7 +747,7 @@ read_file:
 			a1 += total
 			a2 := cap
 			a2 -= total
-			sys_trap GROUDON_SYS_CAP_READ
+			sys_trap RUBY_SYS_CAP_READ
 			if res0 <s 0 then
 				had_err = 1
 				goto .rd_stack_done
@@ -760,7 +760,7 @@ read_file:
 
 		.rd_stack_done:
 			a0 := fd
-			sys_trap GROUDON_SYS_CAP_CLOSE
+			sys_trap RUBY_SYS_CAP_CLOSE
 			if had_err ~= 0 then
 				res0 = 0
 				res1 = 0
@@ -860,7 +860,7 @@ read_file:
 			a2 := cap
 			a2 -= 1
 			a2 -= total
-			sys_trap GROUDON_SYS_CAP_READ
+			sys_trap RUBY_SYS_CAP_READ
 			if res0 <s 0 then
 				had_err = 1
 				goto .rd_done
@@ -873,7 +873,7 @@ read_file:
 
 		.rd_done:
 			a0 := fd
-			sys_trap GROUDON_SYS_CAP_CLOSE
+			sys_trap RUBY_SYS_CAP_CLOSE
 			if had_err ~= 0 then
 				a0 := buf
 				a1 := cap
@@ -948,8 +948,8 @@ write_file:
 			end
 			a0 := res
 			a1 := res1
-			a2 = GROUDON_OPEN_WRCREAT
-			sys_trap GROUDON_SYS_CAP_OPEN
+			a2 = RUBY_OPEN_WRCREAT
+			sys_trap RUBY_SYS_CAP_OPEN
 			if res <s 0 then
 				res = 0
 			else
@@ -959,7 +959,7 @@ write_file:
 				a2 = len
 				invoke write_fd
 				a0 = fd
-				sys_trap GROUDON_SYS_CAP_CLOSE
+				sys_trap RUBY_SYS_CAP_CLOSE
 				res = 1
 			end
 		.done:
@@ -988,7 +988,7 @@ file_exists:
 			end
 			a0 := res
 			a1 := res1
-			sys_trap GROUDON_SYS_CAP_STAT
+			sys_trap RUBY_SYS_CAP_STAT
 			if res == 0 then
 				res = 1
 			else
@@ -1003,7 +1003,7 @@ file_exists:
 		ret
 	end
 
-// readlink_exe(arg0=buf, arg1=cap) -> ret0=0 (disabled on Groudon: no `/proc/self/exe` probing)
+// readlink_exe(arg0=buf, arg1=cap) -> ret0=0 (disabled on Ruby: no `/proc/self/exe` probing)
 readlink_exe:
 	do
 		let res @ abi.ret0

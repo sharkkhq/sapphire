@@ -1,5 +1,5 @@
 // src/exe_emit.asm — First-class EXE1 Executable Backend (--emit exe) & EXE1 Disassembler
-// Normative specification: sharkkhq/groudon docs/spec/11-exe-executable-format.md
+// Normative specification: sharkkhq/exe (exe/docs/exe-v1-format.md)
 // Preserves whole-program --contracts, --no-simd, --prune, --map, and --defogger compatibility.
 
 // ---- EXE1 Wire Constants (mirrors exe/abi/exe.asm) ----
@@ -1140,7 +1140,7 @@ _dep0_canon_logical:
 					goto .dcl_ret
 				end
 			end
-			// Groudon/relative "std/..." direct match
+			// Ruby/relative "std/..." direct match
 			t0 = mem8[s_fs]
 			if t0 == 's' then
 				t0 = mem8[s_fs + 1]

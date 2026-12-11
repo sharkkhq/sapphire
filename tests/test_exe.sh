@@ -103,7 +103,7 @@ end
 
 region rodata, alloc, align=16
 ro_banner:
-    byte "Groudon-EXE1-Kernel", 0
+    byte "Ruby-EXE1-Kernel", 0
 end
 
 region data, write, align=16

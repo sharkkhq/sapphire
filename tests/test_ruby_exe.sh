@@ -13,7 +13,7 @@ fi
 
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
-TMP="$(mktemp -d "$TMP_BASE/test_groudon_exe.XXXXXX")"
+TMP="$(mktemp -d "$TMP_BASE/test_ruby_exe.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 cd "$ROOT"
@@ -244,7 +244,7 @@ EOF
 chmod +x "$TMP/exe_validator"
 echo "PASS: built exe/exe.asm validator binary."
 
-echo "=== 3. Build & validate all 4 Groudon EXE1 images (sapphire & hydro x sysv_x64 & aapcs64) ==="
+echo "=== 3. Build & validate all 4 Ruby EXE1 images (sapphire & hydro x sysv_x64 & aapcs64) ==="
 "$KY" build --target sysv_x64 --emit exe src/sapphire_exe.asm -o "$TMP/sapphire_x64.exe"
 "$KY" build --target aapcs64  --emit exe src/sapphire_exe.asm -o "$TMP/sapphire_a64.exe"
 "$KY" build --target sysv_x64 --emit exe tools/hydro/hydro_exe.asm -o "$TMP/hydro_x64.exe"
@@ -270,11 +270,11 @@ for src_f in src/sapphire_exe.asm tools/hydro/hydro_exe.asm; do
 	done
 done
 
-echo "=== 5. Dual-arch runtime slab-expansion test for os_groudon.asm & sys.asm alloc (#96) ==="
-sed -n '/^alloc:/,/^\.s_oom:/p' src/os_groudon.asm > "$TMP/groudon_alloc.asm"
+echo "=== 5. Dual-arch runtime slab-expansion test for os_ruby.asm & sys.asm alloc (#96) ==="
+sed -n '/^alloc:/,/^\.s_oom:/p' src/os_ruby.asm > "$TMP/ruby_alloc.asm"
 sed -n '/^alloc:/,/^\.s_oom:/p' src/sys.asm > "$TMP/sys_alloc.asm"
 
-for variant in groudon_alloc sys_alloc; do
+for variant in ruby_alloc sys_alloc; do
 	# Strip `sapphire.` constant qualifiers inside extracted alloc so it binds to the harness's constants
 	sed 's/sapphire\.//g' "$TMP/${variant}.asm" > "$TMP/${variant}_inline.asm"
 	{
@@ -508,4 +508,4 @@ EOF
 		echo "  PASS: ${variant} slab expansion runtime (aapcs64 native)"
 	fi
 done
-echo "PASS: all Groudon EXE1 tests passed."
+echo "PASS: all Ruby EXE1 tests passed."

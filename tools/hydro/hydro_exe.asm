@@ -1,6 +1,6 @@
-// tools/hydro/hydro_exe.asm — Native Groudon EXE1 Hydro Compiler Entrypoint
+// tools/hydro/hydro_exe.asm — Native Ruby EXE1 Hydro Compiler Entrypoint
 // Assembles into a 100% PIC, 0-RWX EXE1 executable (--emit exe) on sysv_x64 and aapcs64.
-// Entry receives GroudonSandboxCaps* in abi.arg0; zero ambient filesystem traversal.
+// Entry receives RubySandboxCaps* in abi.arg0; zero ambient filesystem traversal.
 
 pin state @ sysv_x64:r15, aapcs64:x28
 export _start
@@ -15,10 +15,10 @@ _start:
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_caps @ abi.s0
 		s_caps := caps
-		addr @t0, g_groudon_caps
+		addr @t0, g_ruby_caps
 		mem64[t0] = s_caps
 
-		// Allocate initial zeroed bump slab via Groudon VM_MAP capability
+		// Allocate initial zeroed bump slab via Ruby VM_MAP capability
 		movi @a0, defs.ARENA_SLAB_INIT
 		invoke sys.mmap_anon
 
@@ -38,15 +38,15 @@ _start:
 		invoke sys.init_tables
 
 		// Dispatch host_main(caps->argc, caps->argv_ptr) -> exit code
-		a0 = mem64[s_caps + sys.GroudonSandboxCaps.argc]
-		a1 = mem64[s_caps + sys.GroudonSandboxCaps.argv_ptr]
+		a0 = mem64[s_caps + sys.RubySandboxCaps.argc]
+		a1 = mem64[s_caps + sys.RubySandboxCaps.argv_ptr]
 		invoke main.host_main
 		a0 := r0
 		tail_invoke sys.exit
 	end
 
 align 4
-include once "os_groudon.asm" as sys
+include once "os_ruby.asm" as sys
 align 4
 include once "lexer.asm"
 align 4
@@ -65,18 +65,18 @@ emit blake3.text
 end
 
 region bss, write, nobits, align=16
-g_groudon_caps:
+g_ruby_caps:
 	reserve u64[1], align=8
 end
 
 if_arch x86
 region isa_tag, exec, requires=sse2, align=4
-_groudon_isa_anchor:
+_ruby_isa_anchor:
 	nop
 end
 elseif_arch aarch64
 region isa_tag, exec, requires=asimd, align=4
-_groudon_isa_anchor:
+_ruby_isa_anchor:
 	nop
 end
 end
