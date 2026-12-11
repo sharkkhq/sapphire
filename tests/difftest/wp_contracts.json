@@ -32,7 +32,7 @@
     ],
     "expected": {
       "core_abi.": 20,
-      "core_decl.": 29
+      "core_decl.": 31
     },
     "seed_mode": "counts"
   },
@@ -134,7 +134,7 @@
   },
   {
     "id": "wp13",
-    "label": "WP13 ext (104/104)",
+    "label": "WP13 ext (109/109)",
     "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -159,7 +159,7 @@
       }
     ],
     "expected": {
-      "ext.": 104
+      "ext.": 109
     },
     "require_zero_findings": true,
     "seed_mode": "counts"

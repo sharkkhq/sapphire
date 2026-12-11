@@ -784,8 +784,8 @@ parse_toml:
 						if res == 0 then
 							break
 						end
-						a0 = 1
-						mem64[stack + frame.in_pkg] = a0
+						c = 1
+						mem64[stack + frame.in_pkg] = c
 					else
 						a0 = mem64[stack + frame.in_pkg]
 						if a0 == 0 then

@@ -23,13 +23,15 @@ struct ExtCtx
 	cur_frame: u64              // ActiveFrame* inside portable `frame ... end`
 	end_line:  u64              // line number of last consumed `end`
 	at_abi:    u64              // 0 = active ST_ABI, else counterpart ABI for @alias dry-run
-	al_mask:   u64              // 6-bit active-target reaching-writer mask + bit 6 = DEAD
+	al_mask:   u64              // 6-bit cross-ABI reaching-writer mask + bit 6 = DEAD + bits 8..10 = ret clob + bits 12..14 = ret shared
 	al_wname:  u64              // u64[6]: last writer alias name cstr per role bit
 	al_wline:  u64              // u64[6]: last writer line per role bit
 	al_loops:  u64              // loop alias-state stack, stride ALF_SIZE (128), max 128
 	last_at:   u64              // alias cstr captured by parse_port_at_reg
+	al_lbls:   u64              // pending forward-goto label-join table: {name(0), mask(8)}, stride 16, max 64
+	al_lbl_len: u64             // number of entries in al_lbls
 end
-assert ExtCtx.SIZE == 192
+assert ExtCtx.SIZE == 208
 
 EC_TOKS      = ExtCtx.toks
 EC_NTOKS     = ExtCtx.ntoks
@@ -55,6 +57,8 @@ EC_AL_WNAME  = ExtCtx.al_wname
 EC_AL_WLINE  = ExtCtx.al_wline
 EC_AL_LOOPS  = ExtCtx.al_loops
 EC_LAST_AT   = ExtCtx.last_at
+EC_AL_LBLS   = ExtCtx.al_lbls
+EC_AL_LBLLEN = ExtCtx.al_lbl_len
 EC_SIZE      = ExtCtx.SIZE
 
 // Loop alias-state frame (128 bytes)
@@ -68,6 +72,7 @@ ALF_SIZE     = 128
 
 EXT_MAX_ALIASES = 256
 EXT_MAX_DEPTH   = 128
+EXT_MAX_ALLBLS  = 64
 
 // Single scratch-mmap layout for parse_do_block (freed on exit via munmap_anon)
 EXT_DO_OFF_ALIASES = EC_SIZE
@@ -76,10 +81,11 @@ EXT_DO_OFF_LOOPS   = EXT_DO_OFF_MARKS + EXT_MAX_DEPTH * 8
 EXT_DO_OFF_WNAME   = EXT_DO_OFF_LOOPS + EXT_MAX_DEPTH * 16
 EXT_DO_OFF_WLINE   = EXT_DO_OFF_WNAME + 6 * 8
 EXT_DO_OFF_ALLOOPS = EXT_DO_OFF_WLINE + 6 * 8
+EXT_DO_OFF_ALLBLS  = EXT_DO_OFF_ALLOOPS + EXT_MAX_DEPTH * ALF_SIZE
 EXT_DO_BUF_BASE    = 16384
 EXT_DO_BUF_ADV     = 32768
 assert EXT_DO_OFF_WNAME <= EXT_DO_BUF_BASE
-assert EXT_DO_OFF_ALLOOPS + EXT_MAX_DEPTH * ALF_SIZE <= EXT_DO_BUF_ADV
+assert EXT_DO_OFF_ALLBLS + EXT_MAX_ALLBLS * 16 <= EXT_DO_BUF_ADV
 
 // Portable profile mask: {aapcs64, sysv_x64}
 EXT_PORT_MASK = (1 << sapphire.ABI_AAPCS64) | (1 << sapphire.ABI_SYSV_X64)
@@ -946,6 +952,37 @@ contract al_check_ret
 	stack_max 384
 	stack_net 0
 end
+contract al_write_bit
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
+	stack_net 0
+end
+contract al_find_contract
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+contract al_check_invoke
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+contract al_goto_label
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+contract al_define_label
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
 
 align 4
 // ---- Small Helpers ----
@@ -1335,19 +1372,21 @@ find_alias:
 		ret
 	end
 
-// ---- Cross-Target `let` Alias Clobber Tracker (#42, #96) ----
-// Active-target reaching-writer & ret-clobber mask (`EC_AL_MASK`):
-//   aapcs64: bit 0 = arg0(x0), bit 1 = ret0(x0), bit 2 = arg1(x1), bit 3 = ret1(x1)
-//   sysv_x64: bit 4 = arg2(rdx), bit 5 = ret1(rdx)
+// ---- Cross-Target `let` Alias Clobber Tracker (#42, #96, #98) ----
+// Cross-ABI simultaneous reaching-writer & ret-clobber mask (`EC_AL_MASK`):
+//   slot 0 (aapcs64 x0):   bit 0 = arg0, bit 1 = ret0
+//   slot 1 (aapcs64 x1):   bit 2 = arg1, bit 3 = ret1
+//   slot 2 (sysv_x64 rdx): bit 4 = arg2, bit 5 = ret1
 //   bit 6 (64) = DEAD (current control-flow path terminated)
 //   bits 8..10 (256 << slot) = live ret0/ret1 overwritten by colliding arg alias (checked at `ret`)
+//   bits 12..14 (4096 << slot) = 64-bit same-slot handoff (`ret_shared`; arg write sets clob bit)
 
 align 4
-// al_role_bit(a0=ctx, a1=name) -> r0=role_bit (0..5) or -1
+// al_role_bit(a0=ctx, a1=name) -> r0=role_bit (0=arg0, 1=ret0, 2=arg1, 3=ret1[also bit 5], 4=arg2) or -1
 al_role_bit:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0
+		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, align 16
 			t0 = mem64[a0 + EC_AL_WNAME]
 			if t0 == 0 then
@@ -1363,37 +1402,38 @@ al_role_bit:
 				r0 = -1
 				goto .arb_ret
 			end
+			// Normalize (r0, r1) to (a64_reg, x64_reg) regardless of active ST_ABI
 			t0 = mem64[state + sapphire.ST_ABI]
-			if t0 == sapphire.ABI_AAPCS64 then
-				goto .arb_a64
-			elseif t0 == sapphire.ABI_DARWIN_A64 then
-				.arb_a64:
-				if r0 == 0 then
-					if r1 == 7 then
-						r0 = 0
-						goto .arb_ret
-					elseif r1 == 0 then
-						r0 = 1
-						goto .arb_ret
-					end
-				elseif r0 == 1 then
-					if r1 == 6 then
-						r0 = 2
-						goto .arb_ret
-					elseif r1 == 2 then
-						r0 = 3
-						goto .arb_ret
-					end
+			if t0 == sapphire.ABI_SYSV_X64 then
+				t1 = r0
+				r0 = r1
+				r1 = t1
+			elseif t0 ~= sapphire.ABI_AAPCS64 then
+				if t0 ~= sapphire.ABI_DARWIN_A64 then
+					r0 = -1
+					goto .arb_ret
 				end
-			elseif t0 == sapphire.ABI_SYSV_X64 then
-				if r0 == 2 then
-					if r1 == 2 then
-						r0 = 4
-						goto .arb_ret
-					elseif r1 == 1 then
-						r0 = 5
-						goto .arb_ret
-					end
+			end
+			if r0 == 0 then
+				if r1 == 7 then
+					r0 = 0
+					goto .arb_ret
+				elseif r1 == 0 then
+					r0 = 1
+					goto .arb_ret
+				end
+			elseif r0 == 1 then
+				if r1 == 6 then
+					r0 = 2
+					goto .arb_ret
+				elseif r1 == 2 then
+					r0 = 3
+					goto .arb_ret
+				end
+			elseif r0 == 2 then
+				if r1 == 2 then
+					r0 = 4
+					goto .arb_ret
 				end
 			end
 			r0 = -1
@@ -1512,6 +1552,7 @@ al_read:
 				goto .ard_ret
 			end
 			b = r0
+			.ard_bit:
 			ob = b
 			ob ~= 1                         // conflicting role bit
 			t0 = mem64[ctx + EC_AL_MASK]
@@ -1576,7 +1617,90 @@ al_read:
 					end
 				end
 			end
+			// abi.ret1 (bit 3) also collides with abi.arg2 on sysv_x64 (bit 5)
+			if b == 3 then
+				b = 5
+				goto .ard_bit
+			end
 			.ard_ret:
+		end
+		ret
+	end
+
+align 4
+// al_write_bit(a0=ctx, a1=b, a2=name, a3=line) — updates a single role bit (0..5) in EC_AL_MASK
+al_write_bit:
+	do
+		let ctx @ abi.arg0, b @ abi.arg1, name @ abi.arg2, line_in @ abi.arg3
+		let slot_bits @ abi.arg4, bit_mask @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
+		let line @ abi.s0, clob_bit @ abi.s1
+		frame save abi.s0, abi.s1, align 16
+			line = line_in
+			t1 = b
+			t1 &= ~1
+			slot_bits = 3
+			bit_mask = 1
+			if_arch aarch64
+				lsl @slot_bits, @slot_bits, @t1
+				lsl @bit_mask, @bit_mask, @b
+			elseif_arch x86
+				mov rcx, @t1
+				shl @slot_bits, cl
+				mov rcx, @b
+				shl @bit_mask, cl
+			end
+			clob_bit = 256
+			if b >=u 4 then
+				clob_bit = 1024
+			elseif b >=u 2 then
+				clob_bit = 512
+			end
+			t0 = mem64[ctx + EC_AL_MASK]
+			t1 = b
+			t1 &= 1
+			if t1 ~= 0 then
+				// Writing ret0/ret1 clears both clob_bit (256<<slot) and shared_bit (4096<<slot)
+				t1 = clob_bit
+				t1 <<= 4
+				t1 |= clob_bit
+				t1 = ~t1
+				t0 &= t1
+			else
+				// Writing arg0/arg1/arg2: if ret bit OR shared_bit is set, mark clob_bit
+				t1 = clob_bit
+				t1 <<= 4
+				line_in = bit_mask
+				line_in <<= 1
+				line_in |= t1
+				line_in &= t0
+				if line_in ~= 0 then
+					t0 |= clob_bit
+				end
+				// Clear shared_bit since arg was mutated
+				t1 = ~t1
+				t0 &= t1
+			end
+			t1 = slot_bits
+			t1 = ~t1
+			t0 &= t1
+			t0 |= bit_mask
+			mem64[ctx + EC_AL_MASK] = t0
+			t0 = mem64[ctx + EC_AL_WNAME]
+			mem64[t0 + b * 8] = name
+			t0 = mem64[ctx + EC_AL_WLINE]
+			mem64[t0 + b * 8] = line
+			// Mark slot as written in active loop frame
+			t0 = mem64[ctx + EC_LOOP_LEN]
+			if t0 >s 0 then
+				t0 -= 1
+				t0 <<= 7
+				t1 = mem64[ctx + EC_AL_LOOPS]
+				t1 += t0
+				t0 = mem64[t1 + ALF_WRITTEN]
+				t0 |= slot_bits
+				mem64[t1 + ALF_WRITTEN] = t0
+			end
 		end
 		ret
 	end
@@ -1586,7 +1710,7 @@ align 4
 al_write:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, t0 @ abi.t0
 		let ctx @ abi.s0, name @ abi.s1, line @ abi.s2, b @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			ctx = a0
@@ -1608,60 +1732,17 @@ al_write:
 				goto .awr_ret
 			end
 			b = r0
-			// Clear 2-bit slot `3 << (b & ~1)` and set `1 << b`
-			t1 = b
-			t1 &= ~1
-			a0 = 3
-			a1 = 1
-			if_arch aarch64
-				lsl @a0, @a0, @t1
-				lsl @a1, @a1, @b
-			elseif_arch x86
-				mov rcx, @t1
-				shl @a0, cl
-				mov rcx, @b
-				shl @a1, cl
-			end
-			a2 = a0
-			// Track ret0/ret1 clobbered by colliding arg0/arg1/arg2 (bits 8..10, checked at `ret`)
-			a3 = 256
-			if b >=u 4 then
-				a3 = 1024
-			elseif b >=u 2 then
-				a3 = 512
-			end
-			t0 = mem64[ctx + EC_AL_MASK]
-			t1 = b
-			t1 &= 1
-			if t1 ~= 0 then
-				a3 = ~a3
-				t0 &= a3
-			else
-				t1 = a1
-				t1 <<= 1
-				t1 &= t0
-				if t1 ~= 0 then
-					t0 |= a3
-				end
-			end
-			a0 = ~a0
-			t0 &= a0
-			t0 |= a1
-			mem64[ctx + EC_AL_MASK] = t0
-			t0 = mem64[ctx + EC_AL_WNAME]
-			mem64[t0 + b * 8] = name
-			t0 = mem64[ctx + EC_AL_WLINE]
-			mem64[t0 + b * 8] = line
-			// Mark slot as written in active loop frame
-			t0 = mem64[ctx + EC_LOOP_LEN]
-			if t0 >s 0 then
-				t0 -= 1
-				t0 <<= 7
-				a3 = mem64[ctx + EC_AL_LOOPS]
-				a3 += t0
-				t0 = mem64[a3 + ALF_WRITTEN]
-				t0 |= a2
-				mem64[a3 + ALF_WRITTEN] = t0
+			a0 = ctx
+			a1 = b
+			a2 = name
+			a3 = line
+			invoke al_write_bit
+			if b == 3 then
+				a0 = ctx
+				a1 = 5
+				a2 = name
+				a3 = line
+				invoke al_write_bit
 			end
 			.awr_ret:
 		end
@@ -1670,19 +1751,24 @@ al_write:
 
 align 4
 // al_copy(a0=ctx, a1=dst_name, a2=src_name, a3=line)
-// Handles `d := s` and `d = s`: reads src first, then for 64-bit same-reg handoffs clears the slot (shared value).
+// Handles `d := s` and `d = s`: reads src first; for 64-bit same-slot handoffs clears slot bits & sets ret_shared.
 al_copy:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, dname @ abi.s1, sname @ abi.s2, line @ abi.s3, bd @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bs: u64, slot: u64, extra: u64, rname: u64), align 16
 			ctx = a0
 			dname = a1
 			sname = a2
 			line = a3
 			t0 = mem64[ctx + EC_AL_WNAME]
 			if t0 == 0 then
+				goto .acp_ret
+			end
+			t0 = mem64[ctx + EC_AL_MASK]
+			t0 &= 64
+			if t0 ~= 0 then
 				goto .acp_ret
 			end
 			// Always check source read first
@@ -1705,46 +1791,99 @@ al_copy:
 			a0 = ctx
 			a1 = sname
 			invoke al_role_bit
-			if bd >=s 0 then
-				if r0 >=s 0 then
-					t0 = bd
-					t0 ~= 1
-					if t0 == r0 then
-						// Same physical register 64-bit handoff -> shared identical value (clear slot)
-						t1 = bd
-						t1 &= ~1
-						a0 = 3
-						if_arch aarch64
-							lsl @a0, @a0, @t1
-						elseif_arch x86
-							mov rcx, @t1
-							shl @a0, cl
-						end
-						a1 = a0
-						a2 = 256
-						if bd >=u 4 then
-							a2 = 1024
-						elseif bd >=u 2 then
-							a2 = 512
-						end
-						a0 |= a2
-						a0 = ~a0
-						t0 = mem64[ctx + EC_AL_MASK]
-						t0 &= a0
-						mem64[ctx + EC_AL_MASK] = t0
-						t0 = mem64[ctx + EC_LOOP_LEN]
-						if t0 >s 0 then
-							t0 -= 1
-							t0 <<= 7
-							a2 = mem64[ctx + EC_AL_LOOPS]
-							a2 += t0
-							t0 = mem64[a2 + ALF_WRITTEN]
-							t0 |= a1
-							mem64[a2 + ALF_WRITTEN] = t0
-						end
-						goto .acp_ret
-					end
+			mem64[stack + frame.bs] = r0
+			t0 = -1
+			mem64[stack + frame.slot] = t0
+			mem64[stack + frame.extra] = t0
+			mem64[stack + frame.rname] = dname
+			if bd == 0 then
+				if r0 == 1 then
+					t0 = 0
+					mem64[stack + frame.slot] = t0
+					mem64[stack + frame.rname] = sname
 				end
+			elseif bd == 1 then
+				if r0 == 0 then
+					t0 = 0
+					mem64[stack + frame.slot] = t0
+				end
+			elseif bd == 2 then
+				if r0 == 3 then
+					t0 = 1
+					mem64[stack + frame.slot] = t0
+					mem64[stack + frame.rname] = sname
+				end
+			elseif bd == 3 then
+				if r0 == 2 then
+					t0 = 1
+					mem64[stack + frame.slot] = t0
+					t0 = 5
+					mem64[stack + frame.extra] = t0
+				elseif r0 == 4 then
+					t0 = 2
+					mem64[stack + frame.slot] = t0
+					t0 = 3
+					mem64[stack + frame.extra] = t0
+				end
+			elseif bd == 4 then
+				if r0 == 3 then
+					t0 = 2
+					mem64[stack + frame.slot] = t0
+					mem64[stack + frame.rname] = sname
+				end
+			end
+			t0 = mem64[stack + frame.slot]
+			if t0 >=s 0 then
+				// Same-slot 64-bit handoff: clear slot bits & clob_bit, set ret_shared (4096 << slot)
+				t1 = t0
+				t1 <<= 1
+				a0 = 3
+				if_arch aarch64
+					lsl @a0, @a0, @t1
+				elseif_arch x86
+					mov rcx, @t1
+					shl @a0, cl
+				end
+				a1 = a0
+				a2 = 256
+				if t0 == 2 then
+					a2 = 1024
+				elseif t0 == 1 then
+					a2 = 512
+				end
+				a3 = a2
+				a3 <<= 4
+				a0 |= a2
+				a0 = ~a0
+				t0 = mem64[ctx + EC_AL_MASK]
+				t0 &= a0
+				t0 |= a3
+				mem64[ctx + EC_AL_MASK] = t0
+				// Record ret writer name & line so a subsequent arg clobber reports the right alias at `ret`
+				t1 += 1
+				t0 = mem64[ctx + EC_AL_WNAME]
+				a0 = mem64[stack + frame.rname]
+				mem64[t0 + t1 * 8] = a0
+				t0 = mem64[ctx + EC_AL_WLINE]
+				mem64[t0 + t1 * 8] = line
+				t0 = mem64[ctx + EC_LOOP_LEN]
+				if t0 >s 0 then
+					t0 -= 1
+					t0 <<= 7
+					a2 = mem64[ctx + EC_AL_LOOPS]
+					a2 += t0
+					t0 = mem64[a2 + ALF_WRITTEN]
+					t0 |= a1
+					mem64[a2 + ALF_WRITTEN] = t0
+				end
+				a1 = mem64[stack + frame.extra]
+				if a1 >=s 0 then
+					a0 = ctx
+					a2 = dname
+					a3 = line
+					invoke al_write_bit
+				end
+				goto .acp_ret
 			end
 			a0 = ctx
 			a1 = dname
@@ -1977,7 +2116,34 @@ al_check_ret:
 								t0 = mem64[state + sapphire.ST_CONTRACTS]
 								a2 += t0
 								t0 = mem64[a2 + sapphire.CT_OUT_MASK]
-								clobs &= t0
+								// Translate active-ABI physical CT_OUT_MASK to 3-bit slot mask:
+								//   bit 0 = ret0 (rax/x0), bit 1 & bit 2 = ret1 (only if outputs subset of {ret0, ret1},
+								//   not multi-return `abi.arg1, abi.arg2, ...` which share x1/rdx!)
+								a0 = t0
+								a0 &= 1
+								a1 = mem64[state + sapphire.ST_ABI]
+								if a1 == sapphire.ABI_SYSV_X64 then
+									a1 = t0
+									a1 &= ~1
+									a1 &= ~4
+									if a1 == 0 then
+										t0 &= 4
+									else
+										t0 = 0
+									end
+								else
+									a1 = t0
+									a1 &= ~3
+									if a1 == 0 then
+										t0 &= 2
+									else
+										t0 = 0
+									end
+								end
+								if t0 ~= 0 then
+									a0 |= 6
+								end
+								clobs &= a0
 								break
 							end
 						end
@@ -2013,6 +2179,420 @@ al_check_ret:
 				slot += 1
 			end
 			.acr_ret:
+		end
+		ret
+	end
+
+align 4
+// al_find_contract(a0=ctx, a1=tgt_expr) -> r0=ContractDecl* or 0
+al_find_contract:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, mod @ abi.s1, name @ abi.s2, cur @ abi.s3, idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alias: u64, mlen: u64), align 16
+			ctx = a0
+			if a1 == 0 then
+				r0 = 0
+				goto .afc_ret
+			end
+			t0 = mem64[state + sapphire.ST_CONTRACTS]
+			if t0 == 0 then
+				r0 = 0
+				goto .afc_ret
+			end
+			t0 = mem64[a1 + sapphire.EX_KIND]
+			if t0 == sapphire.EXPR_SYM then
+				mod = mem64[ctx + EC_MOD]
+				name = mem64[a1 + sapphire.EX_B]
+			elseif t0 == sapphire.EXPR_QUAL then
+				t1 = mem64[a1 + sapphire.EX_A]
+				mem64[stack + frame.alias] = t1
+				name = mem64[a1 + sapphire.EX_B]
+				mod = -1
+				t0 = mem64[state + sapphire.ST_MODS]
+				t1 = mem64[state + sapphire.ST_MOD_LEN]
+				mem64[stack + frame.mlen] = t1
+				if t0 == 0 then
+					r0 = 0
+					goto .afc_ret
+				end
+				// 1. Search current module's lexical import aliases
+				idx = mem64[ctx + EC_MOD]
+				if idx >=s 0 then
+					if idx <s t1 then
+						a2 = sapphire.MOD_SIZE
+						a2 *= idx
+						a2 += t0
+						cur = mem64[a2 + sapphire.MOD_ALIASES]
+						while cur ~= 0 do
+							a0 = mem64[cur + sapphire.MA_NAME]
+							a1 = mem64[stack + frame.alias]
+							invoke sys.streq
+							if r0 ~= 0 then
+								mod = mem64[cur + sapphire.MA_TARGET]
+								goto .afc_scan
+							end
+							cur = mem64[cur + sapphire.MA_NEXT]
+						end
+					end
+				end
+				// 2. Search root module (mod 0) lexical import aliases
+				t1 = mem64[stack + frame.mlen]
+				if t1 >s 0 then
+					t0 = mem64[state + sapphire.ST_MODS]
+					cur = mem64[t0 + sapphire.MOD_ALIASES]
+					while cur ~= 0 do
+						a0 = mem64[cur + sapphire.MA_NAME]
+						a1 = mem64[stack + frame.alias]
+						invoke sys.streq
+						if r0 ~= 0 then
+							mod = mem64[cur + sapphire.MA_TARGET]
+							goto .afc_scan
+						end
+						cur = mem64[cur + sapphire.MA_NEXT]
+					end
+				end
+				// 3. Fallback: match canonical MOD_NAME across ST_MODS
+				idx = 0
+				while idx >=s 0 do
+					t1 = mem64[stack + frame.mlen]
+					if idx >=s t1 then
+						break
+					end
+					t0 = mem64[state + sapphire.ST_MODS]
+					a2 = sapphire.MOD_SIZE
+					a2 *= idx
+					a2 += t0
+					a0 = mem64[a2 + sapphire.MOD_NAME]
+					a1 = mem64[stack + frame.alias]
+					invoke sys.streq
+					if r0 ~= 0 then
+						mod = idx
+						goto .afc_scan
+					end
+					idx += 1
+				end
+				if mod <s 0 then
+					r0 = 0
+					goto .afc_ret
+				end
+			else
+				r0 = 0
+				goto .afc_ret
+			end
+			.afc_scan:
+			idx = 0
+			cur = mem64[state + sapphire.ST_CONTRACT_LEN]
+			while idx <s cur do
+				a2 = sapphire.CT_SIZE
+				a2 *= idx
+				t0 = mem64[state + sapphire.ST_CONTRACTS]
+				a2 += t0
+				t0 = mem64[a2 + sapphire.CT_MOD]
+				if t0 == mod then
+					a0 = mem64[a2 + sapphire.CT_NAME]
+					a1 = name
+					invoke sys.streq
+					if r0 ~= 0 then
+						r0 = sapphire.CT_SIZE
+						r0 *= idx
+						t0 = mem64[state + sapphire.ST_CONTRACTS]
+						r0 += t0
+						goto .afc_ret
+					end
+				end
+				idx += 1
+			end
+			r0 = 0
+			.afc_ret:
+		end
+		ret
+	end
+
+align 4
+// al_check_invoke(a0=ctx, a1=tgt_expr, a2=line, a3=is_tail)
+// Before call: checks callee's contracted arg0/arg1/arg2 inputs against conflicting ret writers in EC_AL_MASK.
+// After call: marks DEAD for tail_invoke, or clears & seeds callee's contracted ret0/ret1 outputs for invoke.
+al_check_invoke:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, ct @ abi.s1, line @ abi.s2, is_tail @ abi.s3, mask @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			line = a2
+			is_tail = a3
+			t0 = mem64[ctx + EC_AL_WNAME]
+			if t0 == 0 then
+				goto .aci_ret
+			end
+			a0 = ctx
+			// a1 already holds tgt_expr
+			invoke al_find_contract
+			ct = r0
+			mask = mem64[ctx + EC_AL_MASK]
+			t0 = mask
+			t0 &= 64
+			if t0 == 0 then
+				if ct ~= 0 then
+					// Check callee inputs arg0/arg1/arg2 against colliding ret0/ret1 bits (1, 3, 5)
+					t0 = mem64[ct + sapphire.CT_IN_MASK]
+					t1 = mem64[state + sapphire.ST_ABI]
+					// Slot 0: arg0 (rdi=128 on sysv_x64, x0=1 on aapcs64) vs bit 1 (ret0)
+					a0 = t0
+					if t1 == sapphire.ABI_SYSV_X64 then
+						a0 &= 128
+					else
+						a0 &= 1
+					end
+					if a0 ~= 0 then
+						a0 = mask
+						a0 &= 2
+						if a0 ~= 0 then
+							a0 = ctx
+							a1 = line
+							addr.near @a2, ext_al_arg0
+							t0 = mem64[ctx + EC_AL_WNAME]
+							a3 = mem64[t0 + 8]
+							t0 = mem64[ctx + EC_AL_WLINE]
+							a4 = mem64[t0 + 8]
+							a5 = 0
+							invoke al_record
+						end
+					end
+					// Slot 1: arg1 (rsi=64 on sysv_x64, x1=2 on aapcs64) vs bit 3 (ret1)
+					t0 = mem64[ct + sapphire.CT_IN_MASK]
+					t1 = mem64[state + sapphire.ST_ABI]
+					a0 = t0
+					if t1 == sapphire.ABI_SYSV_X64 then
+						a0 &= 64
+					else
+						a0 &= 2
+					end
+					if a0 ~= 0 then
+						a0 = mask
+						a0 &= 8
+						if a0 ~= 0 then
+							a0 = ctx
+							a1 = line
+							addr.near @a2, ext_al_arg1
+							t0 = mem64[ctx + EC_AL_WNAME]
+							a3 = mem64[t0 + 24]
+							t0 = mem64[ctx + EC_AL_WLINE]
+							a4 = mem64[t0 + 24]
+							a5 = 1
+							invoke al_record
+						end
+					end
+					// Slot 2: arg2 (rdx=4 on sysv_x64, x2=4 on aapcs64) vs bit 5 (ret1)
+					t0 = mem64[ct + sapphire.CT_IN_MASK]
+					t0 &= 4
+					if t0 ~= 0 then
+						a0 = mask
+						a0 &= 32
+						if a0 ~= 0 then
+							a0 = ctx
+							a1 = line
+							addr.near @a2, ext_al_arg2
+							t0 = mem64[ctx + EC_AL_WNAME]
+							a3 = mem64[t0 + 40]
+							t0 = mem64[ctx + EC_AL_WLINE]
+							a4 = mem64[t0 + 40]
+							a5 = 2
+							invoke al_record
+						end
+					end
+				end
+			end
+			if is_tail ~= 0 then
+				t0 = 64
+				mem64[ctx + EC_AL_MASK] = t0
+				goto .aci_ret
+			end
+			a0 = ctx
+			invoke al_clear
+			if ct ~= 0 then
+				t0 = mem64[ct + sapphire.CT_OUT_MASK]
+				mask = 0
+				a0 = t0
+				a0 &= 1
+				if a0 ~= 0 then
+					mask |= 2
+					t1 = mem64[ctx + EC_AL_WNAME]
+					addr.near @a1, ext_al_ret0
+					mem64[t1 + 8] = a1
+					t1 = mem64[ctx + EC_AL_WLINE]
+					mem64[t1 + 8] = line
+				end
+				t1 = mem64[state + sapphire.ST_ABI]
+				a0 = t0
+				if t1 == sapphire.ABI_SYSV_X64 then
+					a1 = t0
+					a1 &= ~1
+					a1 &= ~4
+					if a1 == 0 then
+						a0 &= 4
+					else
+						a0 = 0
+					end
+				else
+					a1 = t0
+					a1 &= ~3
+					if a1 == 0 then
+						a0 &= 2
+					else
+						a0 = 0
+					end
+				end
+				if a0 ~= 0 then
+					mask |= 8
+					mask |= 32
+					t1 = mem64[ctx + EC_AL_WNAME]
+					addr.near @a1, ext_al_ret1
+					mem64[t1 + 24] = a1
+					mem64[t1 + 40] = a1
+					t1 = mem64[ctx + EC_AL_WLINE]
+					mem64[t1 + 24] = line
+					mem64[t1 + 40] = line
+				end
+				mem64[ctx + EC_AL_MASK] = mask
+			end
+			.aci_ret:
+		end
+		ret
+	end
+
+align 4
+// al_goto_label(a0=ctx, a1=tgt_expr, a2=mask) — joins mask into pending local-label table
+al_goto_label:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, name @ abi.s1, mask @ abi.s2, idx @ abi.s3, lbls @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			mask = a2
+			t0 = mem64[ctx + EC_AL_WNAME]
+			if t0 == 0 then
+				goto .agl_ret
+			end
+			lbls = mem64[ctx + EC_AL_LBLS]
+			if lbls == 0 then
+				goto .agl_ret
+			end
+			t0 = mask
+			t0 &= 64
+			if t0 ~= 0 then
+				goto .agl_ret
+			end
+			if a1 == 0 then
+				goto .agl_ret
+			end
+			t0 = mem64[a1 + sapphire.EX_KIND]
+			if t0 ~= sapphire.EXPR_LOCAL then
+				goto .agl_ret
+			end
+			name = mem64[a1 + sapphire.EX_B]
+			idx = 0
+			while idx >=s 0 do
+				t0 = mem64[ctx + EC_AL_LBLLEN]
+				if idx >=s t0 then
+					break
+				end
+				t1 = idx
+				t1 <<= 4
+				t1 += lbls
+				a0 = mem64[t1]
+				a1 = name
+				invoke sys.streq
+				if r0 ~= 0 then
+					t1 = idx
+					t1 <<= 4
+					t1 += lbls
+					a0 = mem64[t1 + 8]
+					a1 = mask
+					invoke al_join
+					t1 = idx
+					t1 <<= 4
+					t1 += lbls
+					mem64[t1 + 8] = r0
+					goto .agl_ret
+				end
+				idx += 1
+			end
+			t0 = mem64[ctx + EC_AL_LBLLEN]
+			if t0 <s EXT_MAX_ALLBLS then
+				t1 = t0
+				t1 <<= 4
+				t1 += lbls
+				mem64[t1] = name
+				mem64[t1 + 8] = mask
+				t0 += 1
+				mem64[ctx + EC_AL_LBLLEN] = t0
+			end
+			.agl_ret:
+		end
+		ret
+	end
+
+align 4
+// al_define_label(a0=ctx, a1=lbl_name, a2=is_local) — restores pending forward-goto mask or clears on backward/global label
+al_define_label:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, name @ abi.s1, idx @ abi.s2, lbls @ abi.s3, cnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			name = a1
+			t0 = mem64[ctx + EC_AL_WNAME]
+			if t0 == 0 then
+				goto .adl_ret
+			end
+			if a2 == 0 then
+				a0 = ctx
+				invoke al_clear
+				goto .adl_ret
+			end
+			lbls = mem64[ctx + EC_AL_LBLS]
+			if lbls == 0 then
+				a0 = ctx
+				invoke al_clear
+				goto .adl_ret
+			end
+			cnt = mem64[ctx + EC_AL_LBLLEN]
+			idx = 0
+			while idx <s cnt do
+				t1 = idx
+				t1 <<= 4
+				t1 += lbls
+				a0 = mem64[t1]
+				a1 = name
+				invoke sys.streq
+				if r0 ~= 0 then
+					t1 = idx
+					t1 <<= 4
+					t1 += lbls
+					a1 = mem64[t1 + 8]
+					t0 = 64
+					mem64[t1 + 8] = t0
+					a0 = mem64[ctx + EC_AL_MASK]
+					invoke al_join
+					mem64[ctx + EC_AL_MASK] = r0
+					t0 = mem64[ctx + EC_LOOP_LEN]
+					if t0 >s 0 then
+						t0 -= 1
+						t0 <<= 7
+						t1 = mem64[ctx + EC_AL_LOOPS]
+						t1 += t0
+						t0 = 63
+						mem64[t1 + ALF_WRITTEN] = t0
+					end
+					goto .adl_ret
+				end
+				idx += 1
+			end
+			a0 = ctx
+			invoke al_clear
+			.adl_ret:
 		end
 		ret
 	end
@@ -6905,7 +7485,10 @@ parse_invoke:
 				invoke emit_stmt
 			end
 			a0 = ctx
-			invoke al_clear
+			a1 = tgt
+			a2 = line
+			a3 = 0
+			invoke al_check_invoke
 			goto .inv_ret
 			.inv_fail:
 			a0 = ctx
@@ -6940,6 +7523,10 @@ parse_goto:
 			a1 = tgt
 			a2 = line
 			invoke emit_jump_expr
+			a0 = ctx
+			a1 = tgt
+			a2 = mem64[ctx + EC_AL_MASK]
+			invoke al_goto_label
 			a0 = 64
 			mem64[ctx + EC_AL_MASK] = a0
 			.ret:
@@ -7790,6 +8377,10 @@ parse_match:
 			cur = r0
 			a0 = ctx
 			invoke expect_eol
+			a0 = ctx
+			a1 = cur
+			a2 = mem64[stack + frame.al_entry]
+			invoke al_goto_label
 
 			t0 = 0
 			mem64[stack + frame.vi] = t0
@@ -8235,6 +8826,10 @@ parse_match:
 						a1 = cur
 						a2 = line
 						invoke emit_jump_expr
+						a0 = ctx
+						a1 = cur
+						a2 = mem64[stack + frame.al_entry]
+						invoke al_goto_label
 						.eg_nl:
 						a0 = ctx
 						invoke cur_tok
@@ -9062,7 +9657,14 @@ parse_block:
 			mem64[a0 + core.DULA_LINE] = t0
 			invoke core.define_user_label
 			a0 = ctx
-			invoke al_clear
+			a1 = mem64[tok + sapphire.TK_TEXT]
+			t0 = mem64[tok + sapphire.TK_KIND]
+			if t0 == sapphire.TOK_DOT_IDENT then
+				a2 = 1
+			else
+				a2 = 0
+			end
+			invoke al_define_label
 			goto .chk_labels
 
 			.after_labels:
@@ -10027,6 +10629,9 @@ parse_do_block:
 					movi @t0, EXT_DO_OFF_ALLOOPS
 					t0 += ctx
 					mem64[ctx + EC_AL_LOOPS] = t0
+					movi @t0, EXT_DO_OFF_ALLBLS
+					t0 += ctx
+					mem64[ctx + EC_AL_LBLS] = t0
 				end
 			end
 
@@ -10044,6 +10649,33 @@ parse_do_block:
 			invoke parse_block
 			a0 = ctx
 			invoke pop_scope
+			// Check if raw `ret` immediately follows `do ... end` (outside `do` block)
+			t0 = mem64[ctx + EC_AL_WNAME]
+			if t0 ~= 0 then
+				do_line = 0
+				.pdo_pk_ret:
+				a0 = ctx
+				a1 = do_line
+				invoke peek_tok
+				if r0 ~= 0 then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_NEWLINE then
+						do_line += 1
+						goto .pdo_pk_ret
+					end
+					if t0 == sapphire.TOK_IDENT then
+						is_port = mem64[r0 + sapphire.TK_LINE]
+						a0 = mem64[r0 + sapphire.TK_TEXT]
+						addr.near @a1, ext_kw_ret
+						invoke sys.strcaseeq
+						if r0 ~= 0 then
+							a0 = ctx
+							a1 = is_port
+							invoke al_check_ret
+						end
+					end
+				end
+			end
 			a0 = exp_id
 			invoke debug_info.pop_exp
 			a0 = ctx
@@ -12322,7 +12954,7 @@ parse_port_addr_stack:
 // `tail_invoke label` -> A64 `b label` | x86-64 `jmp label` (only outside `frame`)
 parse_port_tail_invoke:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, tgt @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -12351,8 +12983,11 @@ parse_port_tail_invoke:
 			a1 = tgt
 			a2 = line
 			invoke emit_jump_expr
-			t0 = 64
-			mem64[ctx + EC_AL_MASK] = t0
+			a0 = ctx
+			a1 = tgt
+			a2 = line
+			a3 = 1
+			invoke al_check_invoke
 			goto .ti_ret
 			.ti_fail:
 			a0 = ctx
@@ -12532,6 +13167,11 @@ ext_kw_fn:       byte "n", 0
 ext_kw_fv:       byte "v", 0
 ext_kw_u:        byte "u", 0
 ext_kw_s:        byte "s", 0
+ext_al_arg0:     byte "abi.arg0", 0
+ext_al_arg1:     byte "abi.arg1", 0
+ext_al_arg2:     byte "abi.arg2", 0
+ext_al_ret0:     byte "abi.ret0", 0
+ext_al_ret1:     byte "abi.ret1", 0
 
 align 8
 ext_sw_tbl:

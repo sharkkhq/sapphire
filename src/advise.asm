@@ -99,8 +99,8 @@ AC_SIZE       = 104
 contract sb_begin
 	inputs    state
 	outputs   abi.ret0
-	clobbers  none
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
 	stack_net 0
 end
 
@@ -423,11 +423,22 @@ end
 // ============================================================================
 
 align 4
-// sb_begin() -> ret0 = start_ptr
+// sb_begin() -> ret0 = start_ptr (ensures >= 2048 bytes of arena headroom before building string)
 sb_begin:
 	do
-		let res @ abi.ret0
-		res = mem64[state + sapphire.ST_ARENA_CUR]
+		let a0 @ abi.arg0, res @ abi.ret0, cur @ abi.t0, lim @ abi.t1
+		frame save abi.lr, align 16
+			cur = mem64[state + sapphire.ST_ARENA_CUR]
+			lim = mem64[state + sapphire.ST_ARENA_END]
+			lim -= cur
+			if lim <s 2048 then
+				movi @a0, 2048
+				invoke sys.alloc
+				mem64[state + sapphire.ST_ARENA_CUR] = res
+			else
+				res = cur
+			end
+		end
 		ret
 	end
 
@@ -540,6 +551,10 @@ sb_end:
 			z = 0
 			mem8[cur] = z
 			cur += 1
+		elseif start <s lim then
+			z = 0
+			lim -= 1
+			mem8[lim] = z
 		end
 		cur += 7
 		cur &= -8
@@ -4707,12 +4722,23 @@ run_advise:
 				invoke advise_contracts.check_contracts
 			end
 
+			// Cross-target alias clobbers run under `check`, default `advise`, and `advise --lint` (not `--pin-safe` or `--fmt` alone)
+			t0 = mem64[stack + frame.run_proven]
+			if t0 == 0 then
+				t1 = mem64[stack + frame.pin_only]
+				if t1 == 0 then
+					t0 = mem64[stack + frame.run_lint]
+				end
+			end
+			if t0 ~= 0 then
+				a0 = ctx
+				invoke check_alias_clobber
+			end
+
 			t0 = mem64[stack + frame.run_proven]
 			if t0 ~= 0 then
 				a0 = ctx
 				invoke check_region_features
-				a0 = ctx
-				invoke check_alias_clobber
 
 				a0 = ctx
 				invoke advise_rules.check_repeat_zero_test
