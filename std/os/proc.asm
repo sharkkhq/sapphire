@@ -7,12 +7,13 @@
 // Emits 0 bytes on import. Caller emits `text` (and `iat`/`idt`/`rdata` on win64).
 //
 // Common Cross-OS Aliases:
-//   find_on_path, pipe_create (all 5 targets), setsid & spawn_capture (linux, darwin)
+//   exit, find_on_path, pipe_create (all 5 targets), setsid & spawn_capture (linux, darwin)
 // Plus OS-native process/descriptor exports forwarded directly without thunks.
 
 module_version 1, 0, 0
 
 if_abi linux
+	import "../abi/linux.asm" as sys
 	import "linux_proc.asm" as impl
 
 	alias find_on_path    = impl.find_on_path
@@ -34,10 +35,26 @@ if_abi linux
 	alias timerfd_create  = impl.timerfd_create
 	alias timerfd_settime = impl.timerfd_settime
 
+	// hydro: function exit(code: i64)
+	contract exit
+		inputs    abi.arg0
+		outputs   none
+		clobbers  abi.arg0, abi.syscall_clobbers, flags
+		stack_max 0
+		noreturn
+	end
+
 	region text, align=16
 		emit impl.text
+
+	align 4
+	exit:
+		do
+			sys_trap sys.SYS_EXIT_GROUP
+		end
 	end
 elseif_abi darwin
+	import "../abi/darwin.asm" as dar
 	import "darwin_proc.asm" as impl
 
 	alias find_on_path  = impl.find_on_path
@@ -52,8 +69,21 @@ elseif_abi darwin
 	alias setsid        = impl.setsid
 	alias spawn_capture = impl.spawn_capture
 
+	contract exit
+		inputs    x0
+		outputs   none
+		clobbers  x0, x16
+		stack_max 0
+		noreturn
+	end
+
 	region text, align=16
 		emit impl.text
+
+	align 4
+	exit:
+		mov x16, dar.SYS_EXIT
+		svc 0x80
 	end
 elseif_abi win64
 	import "win32_proc.asm" as impl
@@ -71,19 +101,57 @@ elseif_abi win64
 	alias env_get          = impl.env_get
 	alias env_set          = impl.env_set
 
-	region text, align=16
-		emit impl.text
-	end
+	contract iat_ExitProcess
+		callback
+			inputs    abi.arg0
+			outputs   none
+			clobbers  abi.volatile, flags
+			stack_max 0
+			noreturn
+		end
 
-	region iat, align=8
-		emit impl.iat
-	end
+		contract exit
+			inputs    abi.arg0
+			outputs   none
+			clobbers  abi.volatile, abi.lr, flags
+			stack_max 48
+			noreturn
+		end
 
-	region idt, align=4
-		emit impl.idt
-	end
+		region text, align=16
+			emit impl.text
 
-	region rdata, align=8
-		emit impl.rdata
+		if_arch aarch64
+			align 4
+			exit:
+				tail [iat_ExitProcess] using x8
+			elseif_arch x86_64
+				align 16
+			exit:
+				frame outargs 32 align 16
+					call [iat_ExitProcess] // advise:contract iat_ExitProcess
+				end
+			else
+				assert 0
+		end
+		end
+
+		dll_import wproc_exit, "KERNEL32.dll"
+			ExitProcess
+		end
+
+		region iat, align=8
+			emit impl.iat
+			emit wproc_exit_iat
+		end
+
+		region idt, align=4
+			emit impl.idt
+			emit wproc_exit_idt
+		end
+
+		region rdata, align=8
+			emit impl.rdata
+			emit wproc_exit_rdata
+		end
 	end
-end

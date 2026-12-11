@@ -7,6 +7,9 @@
 //   create()                                       -> kq_fd or -errno
 //   ctl(kq_fd, ident, filter, flags, data, udata)  -> 0 or -errno
 //   add_read(kq_fd, fd, udata)                     -> 0 or -errno
+//   add_write(kq_fd, fd, udata)                    -> 0 or -errno
+//   del_read(kq_fd, fd)                            -> 0 or -errno
+//   del_write(kq_fd, fd)                           -> 0 or -errno
 //   add_timer_ms(kq_fd, timer_id, ms, udata)       -> 0 or -errno (oneshot ms timer)
 //   wait_ms(kq_fd, events_out, max_events, ms)     -> ready_count or -errno (-1 ms = block forever)
 
@@ -15,6 +18,9 @@ module_version 1, 0, 0
 import "../abi/darwin.asm" as dar
 
 if_abi darwin_a64
+
+	EV_ERROR = 0x4000
+	EV_EOF   = 0x8000
 
 	contract create
 		inputs    none
@@ -34,6 +40,30 @@ if_abi darwin_a64
 
 	contract add_read
 		inputs    x0, x1, x2
+		outputs   x0
+		clobbers  x1..x5, x9, x16, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract add_write
+		inputs    x0, x1, x2
+		outputs   x0
+		clobbers  x1..x5, x9, x16, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract del_read
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x1..x5, x9, x16, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract del_write
+		inputs    x0, x1
 		outputs   x0
 		clobbers  x1..x5, x9, x16, flags
 		stack_max 64
@@ -104,6 +134,33 @@ if_abi darwin_a64
 		mov x2, dar.EVFILT_READ
 		mov x3, dar.EV_ADD | dar.EV_ENABLE
 		mov x4, 0
+		b ctl
+
+		// add_write(x0=kq_fd, x1=fd, x2=udata) -> x0=0 or -errno
+		align 4
+	add_write:
+		mov x5, x2
+		mov x2, dar.EVFILT_WRITE
+		mov x3, dar.EV_ADD | dar.EV_ENABLE
+		mov x4, 0
+		b ctl
+
+		// del_read(x0=kq_fd, x1=fd) -> x0=0 or -errno
+		align 4
+	del_read:
+		mov x2, dar.EVFILT_READ
+		mov x3, dar.EV_DELETE
+		mov x4, 0
+		mov x5, 0
+		b ctl
+
+		// del_write(x0=kq_fd, x1=fd) -> x0=0 or -errno
+		align 4
+	del_write:
+		mov x2, dar.EVFILT_WRITE
+		mov x3, dar.EV_DELETE
+		mov x4, 0
+		mov x5, 0
 		b ctl
 
 		// add_timer_ms(x0=kq_fd, x1=timer_id, x2=period_ms, x3=udata) -> x0=0 or -errno
