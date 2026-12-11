@@ -142,6 +142,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-p384", "bash tests/test_std_p384.sh", 3.0),
         Suite("test-std-rsa-verify", "bash tests/test_std_rsa_verify.sh", 2.5),
         Suite("test-std-asn1-pem", "bash tests/test_std_asn1_pem.sh", 1.5),
+        Suite("test-std-enc-bits", "bash tests/test_std_enc_bits.sh", 2.0),
         Suite("test-std-deflate-gemm", "bash tests/test_std_deflate_gemm.sh", 2.0),
         Suite("test-std-deflate-stream", "bash tests/test_std_deflate_stream.sh", 2.0),
         Suite("test-std-zstd", "bash tests/test_std_zstd.sh", 2.5),
