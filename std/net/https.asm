@@ -1,12 +1,18 @@
-// std/net/https.asm — Layer 2: Dual-Arch Linux TCP + TLS 1.3 + HTTP/1.1 Transport Glue
-// Dependencies: std/net/tls13.asm, std/os/net_linux.asm.
-// Emits 0 bytes on import. 100% pure portable `do ... end` (`aapcs64`, `sysv_x64`).
+// std/net/https.asm — Layer 2: Cross-OS TCP + TLS 1.3 + HTTP/1.1 Transport Glue
+// Dependencies: std/net/tls13.asm, std/os/net.asm.
+// Emits 0 bytes on import. 100% pure portable `do ... end` (`aapcs64`, `sysv_x64`, `darwin_a64`).
 // Regions: text
 
 module_version 1, 0, 0
 
 import "std/net/tls13.asm" as tls
-import "std/os/net_linux.asm" as net
+if_abi linux
+	import "std/os/net_linux.asm" as net
+elseif_abi darwin
+	import "std/os/net_darwin.asm" as net
+elseif_abi win64
+	import "std/os/net_win32.asm" as net
+end
 
 if_arch x86
 	bits 64

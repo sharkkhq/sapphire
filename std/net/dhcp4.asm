@@ -1,0 +1,459 @@
+// std/net/dhcp4.asm — Layer 1: Freestanding RFC 2131/2132 DHCPv4 Codec
+// Dependencies: none (genuinely freestanding, zero global mutable state, 0 bytes on import)
+// Note: IPv4 `u32` fields (`ciaddr`, `yiaddr`, `siaddr`, `giaddr`, `server_id`,
+// `subnet_mask`, `router`, `dns`, `req_ip`) and `*_be` arguments are in network byte
+// order (wire bytes in memory order, matching `mem32` loads & `std/net/ip.asm`).
+// `xid`, `flags`, and `lease_time` are in host byte order.
+// Regions: text
+
+module_version 1, 0, 0
+
+DHCP_OP_REQUEST   = 1
+DHCP_OP_REPLY     = 2
+DHCP_MAGIC_COOKIE = 0x63825363
+DHCP_FIXED_LEN    = 240
+
+DHCP_OPT_PAD         = 0
+DHCP_OPT_SUBNET_MASK = 1
+DHCP_OPT_ROUTER      = 3
+DHCP_OPT_DNS         = 6
+DHCP_OPT_REQ_IP      = 50
+DHCP_OPT_LEASE_TIME  = 51
+DHCP_OPT_MSG_TYPE    = 53
+DHCP_OPT_SERVER_ID   = 54
+DHCP_OPT_PARAM_REQ   = 55
+DHCP_OPT_END         = 255
+
+DHCP_DISCOVER = 1
+DHCP_OFFER    = 2
+DHCP_REQUEST  = 3
+DHCP_ACK      = 5
+DHCP_NAK      = 6
+
+struct Dhcp4Msg, layout=c
+	op: u8
+	htype: u8
+	hlen: u8
+	msg_type: u8
+	xid: u32
+	flags: u16
+	_pad: u16
+	ciaddr: u32
+	yiaddr: u32
+	siaddr: u32
+	giaddr: u32
+	chaddr: u8[6]
+	_pad2: u8[2]
+	server_id: u32
+	subnet_mask: u32
+	router: u32
+	dns: u32
+	lease_time: u32
+	req_ip: u32
+end
+assert Dhcp4Msg.SIZE == 60
+
+// hydro: function parse(buf: *const u8, len: usize, out_msg: *Dhcp4Msg): bool
+contract parse
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function build_discover(buf: *u8, cap: usize, xid: u32, mac6: *const u8): usize
+contract build_discover
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function build_request(buf: *u8, cap: usize, xid: u32, mac6: *const u8, req_ip_be: u32, server_id_be: u32): usize
+contract build_request
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+region text, align=16
+
+parse:
+	do
+		let buf @ abi.arg0, len @ abi.arg1, out @ abi.arg2
+		let pos @ abi.arg3, opt @ abi.arg4, olen @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+
+		if buf == 0 then
+			rv = 0
+			ret
+		end
+		if out == 0 then
+			rv = 0
+			ret
+		end
+		if len <u 240 then
+			rv = 0
+			ret
+		end
+
+		// Verify RFC 2131 magic cookie 0x63 0x82 0x53 0x63 at offset 236
+		t0 = mem8[buf + 236]
+		if t0 ~= 0x63 then
+			rv = 0
+			ret
+		end
+		t0 = mem8[buf + 237]
+		if t0 ~= 0x82 then
+			rv = 0
+			ret
+		end
+		t0 = mem8[buf + 238]
+		if t0 ~= 0x53 then
+			rv = 0
+			ret
+		end
+		t0 = mem8[buf + 239]
+		if t0 ~= 0x63 then
+			rv = 0
+			ret
+		end
+
+		// Zero output struct (60 bytes)
+		pos = 0
+		t0 = 0
+		while pos <u Dhcp4Msg.SIZE do
+			mem32[out + pos] = t0
+			pos += 4
+		end
+
+		// Fixed BOOTP/DHCPv4 header fields
+		t0 = mem8[buf + 0]
+		mem8[out + Dhcp4Msg.op] = t0
+		t0 = mem8[buf + 1]
+		mem8[out + Dhcp4Msg.htype] = t0
+		t0 = mem8[buf + 2]
+		mem8[out + Dhcp4Msg.hlen] = t0
+
+		t0 = mem8[buf + 4]
+		t0 <<= 8
+		t1 = mem8[buf + 5]
+		t0 |= t1
+		t0 <<= 8
+		t1 = mem8[buf + 6]
+		t0 |= t1
+		t0 <<= 8
+		t1 = mem8[buf + 7]
+		t0 |= t1
+		mem32[out + Dhcp4Msg.xid] = t0
+
+		t0 = mem8[buf + 10]
+		t0 <<= 8
+		t1 = mem8[buf + 11]
+		t0 |= t1
+		mem16[out + Dhcp4Msg.flags] = t0
+
+		t0 = mem32[buf + 12]
+		mem32[out + Dhcp4Msg.ciaddr] = t0
+		t0 = mem32[buf + 16]
+		mem32[out + Dhcp4Msg.yiaddr] = t0
+		t0 = mem32[buf + 20]
+		mem32[out + Dhcp4Msg.siaddr] = t0
+		t0 = mem32[buf + 24]
+		mem32[out + Dhcp4Msg.giaddr] = t0
+
+		t0 = mem32[buf + 28]
+		mem32[out + Dhcp4Msg.chaddr + 0] = t0
+		t0 = mem16[buf + 32]
+		mem16[out + Dhcp4Msg.chaddr + 4] = t0
+
+		// Walk TLV options starting at offset 240
+		pos = 240
+		while pos <u len do
+			opt = mem8[buf + pos]
+			if opt == DHCP_OPT_PAD then
+				pos += 1
+			elseif opt == DHCP_OPT_END then
+				break
+			else
+				t0 = pos
+				t0 += 2
+				if t0 >u len then
+					rv = 0
+					ret
+				end
+				t0 = buf
+				t0 += pos
+				olen = mem8[t0 + 1]
+				t1 = pos
+				t1 += 2
+				t1 += olen
+				if t1 >u len then
+					rv = 0
+					ret
+				end
+
+				match opt
+					when DHCP_OPT_MSG_TYPE then
+						if olen == 1 then
+							t1 = mem8[t0 + 2]
+							mem8[out + Dhcp4Msg.msg_type] = t1
+						end
+					when DHCP_OPT_SUBNET_MASK then
+						if olen >=u 4 then
+							t1 = mem32[t0 + 2]
+							mem32[out + Dhcp4Msg.subnet_mask] = t1
+						end
+					when DHCP_OPT_ROUTER then
+						if olen >=u 4 then
+							t1 = mem32[t0 + 2]
+							mem32[out + Dhcp4Msg.router] = t1
+						end
+					when DHCP_OPT_DNS then
+						if olen >=u 4 then
+							t1 = mem32[t0 + 2]
+							mem32[out + Dhcp4Msg.dns] = t1
+						end
+					when DHCP_OPT_REQ_IP then
+						if olen == 4 then
+							t1 = mem32[t0 + 2]
+							mem32[out + Dhcp4Msg.req_ip] = t1
+						end
+					when DHCP_OPT_LEASE_TIME then
+						if olen == 4 then
+							t1 = mem8[t0 + 2]
+							t1 <<= 8
+							opt = mem8[t0 + 3]
+							t1 |= opt
+							t1 <<= 8
+							opt = mem8[t0 + 4]
+							t1 |= opt
+							t1 <<= 8
+							opt = mem8[t0 + 5]
+							t1 |= opt
+							mem32[out + Dhcp4Msg.lease_time] = t1
+						end
+					when DHCP_OPT_SERVER_ID then
+						if olen == 4 then
+							t1 = mem32[t0 + 2]
+							mem32[out + Dhcp4Msg.server_id] = t1
+						end
+				end
+
+				pos += 2
+				pos += olen
+			end
+		end
+
+		rv = 1
+		ret
+	end
+
+build_discover:
+	do
+		let buf @ abi.arg0, cap @ abi.arg1, xid @ abi.arg2, mac6 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+
+		if buf == 0 then
+			rv = 0
+			ret
+		end
+		if mac6 == 0 then
+			rv = 0
+			ret
+		end
+		if cap <u 249 then
+			rv = 0
+			ret
+		end
+
+		// Zero 240-byte fixed header
+		t0 = 0
+		t1 = 0
+		while t0 <u 240 do
+			mem64[buf + t0] = t1
+			t0 += 8
+		end
+
+		// op=BOOTREQUEST(1), htype=Ethernet(1), hlen=6
+		t0 = DHCP_OP_REQUEST
+		mem8[buf + 0] = t0
+		t0 = 1
+		mem8[buf + 1] = t0
+		t0 = 6
+		mem8[buf + 2] = t0
+
+		// xid (BE32)
+		t0 = xid
+		t0 >>= 24
+		mem8[buf + 4] = t0
+		t0 = xid
+		t0 >>= 16
+		mem8[buf + 5] = t0
+		t0 = xid
+		t0 >>= 8
+		mem8[buf + 6] = t0
+		mem8[buf + 7] = xid
+
+		// flags = 0x8000 (Broadcast)
+		t0 = 0x80
+		mem8[buf + 10] = t0
+
+		// chaddr (6B MAC)
+		t0 = mem32[mac6 + 0]
+		mem32[buf + 28] = t0
+		t0 = mem16[mac6 + 4]
+		mem16[buf + 32] = t0
+
+		// Magic cookie 0x63825363
+		t0 = 0x63
+		mem8[buf + 236] = t0
+		t0 = 0x82
+		mem8[buf + 237] = t0
+		t0 = 0x53
+		mem8[buf + 238] = t0
+		t0 = 0x63
+		mem8[buf + 239] = t0
+
+		// Option 53: DHCP Message Type = DISCOVER (1)
+		t0 = DHCP_OPT_MSG_TYPE
+		mem8[buf + 240] = t0
+		t0 = 1
+		mem8[buf + 241] = t0
+		t0 = DHCP_DISCOVER
+		mem8[buf + 242] = t0
+
+		// Option 55: Parameter Request List = [Subnet Mask, Router, DNS]
+		t0 = DHCP_OPT_PARAM_REQ
+		mem8[buf + 243] = t0
+		t0 = 3
+		mem8[buf + 244] = t0
+		t0 = DHCP_OPT_SUBNET_MASK
+		mem8[buf + 245] = t0
+		t0 = DHCP_OPT_ROUTER
+		mem8[buf + 246] = t0
+		t0 = DHCP_OPT_DNS
+		mem8[buf + 247] = t0
+
+		// Option 255: End
+		t0 = DHCP_OPT_END
+		mem8[buf + 248] = t0
+
+		rv = 249
+		ret
+	end
+
+build_request:
+	do
+		let buf @ abi.arg0, cap @ abi.arg1, xid @ abi.arg2
+		let mac6 @ abi.arg3, req_ip @ abi.arg4, srv_id @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+
+		if buf == 0 then
+			rv = 0
+			ret
+		end
+		if mac6 == 0 then
+			rv = 0
+			ret
+		end
+		if cap <u 261 then
+			rv = 0
+			ret
+		end
+
+		// Zero 240-byte fixed header
+		t0 = 0
+		t1 = 0
+		while t0 <u 240 do
+			mem64[buf + t0] = t1
+			t0 += 8
+		end
+
+		// op=BOOTREQUEST(1), htype=Ethernet(1), hlen=6
+		t0 = DHCP_OP_REQUEST
+		mem8[buf + 0] = t0
+		t0 = 1
+		mem8[buf + 1] = t0
+		t0 = 6
+		mem8[buf + 2] = t0
+
+		// xid (BE32)
+		t0 = xid
+		t0 >>= 24
+		mem8[buf + 4] = t0
+		t0 = xid
+		t0 >>= 16
+		mem8[buf + 5] = t0
+		t0 = xid
+		t0 >>= 8
+		mem8[buf + 6] = t0
+		mem8[buf + 7] = xid
+
+		// flags = 0x8000 (Broadcast)
+		t0 = 0x80
+		mem8[buf + 10] = t0
+
+		// chaddr (6B MAC)
+		t0 = mem32[mac6 + 0]
+		mem32[buf + 28] = t0
+		t0 = mem16[mac6 + 4]
+		mem16[buf + 32] = t0
+
+		// Magic cookie 0x63825363
+		t0 = 0x63
+		mem8[buf + 236] = t0
+		t0 = 0x82
+		mem8[buf + 237] = t0
+		t0 = 0x53
+		mem8[buf + 238] = t0
+		t0 = 0x63
+		mem8[buf + 239] = t0
+
+		// Option 53: DHCP Message Type = REQUEST (3)
+		t0 = DHCP_OPT_MSG_TYPE
+		mem8[buf + 240] = t0
+		t0 = 1
+		mem8[buf + 241] = t0
+		t0 = DHCP_REQUEST
+		mem8[buf + 242] = t0
+
+		// Option 50: Requested IP Address (4B)
+		t0 = DHCP_OPT_REQ_IP
+		mem8[buf + 243] = t0
+		t0 = 4
+		mem8[buf + 244] = t0
+		mem32[buf + 245] = req_ip
+
+		// Option 54: Server Identifier (4B)
+		t0 = DHCP_OPT_SERVER_ID
+		mem8[buf + 249] = t0
+		t0 = 4
+		mem8[buf + 250] = t0
+		mem32[buf + 251] = srv_id
+
+		// Option 55: Parameter Request List = [Subnet Mask, Router, DNS]
+		t0 = DHCP_OPT_PARAM_REQ
+		mem8[buf + 255] = t0
+		t0 = 3
+		mem8[buf + 256] = t0
+		t0 = DHCP_OPT_SUBNET_MASK
+		mem8[buf + 257] = t0
+		t0 = DHCP_OPT_ROUTER
+		mem8[buf + 258] = t0
+		t0 = DHCP_OPT_DNS
+		mem8[buf + 259] = t0
+
+		// Option 255: End
+		t0 = DHCP_OPT_END
+		mem8[buf + 260] = t0
+
+		rv = 261
+		ret
+	end
+
+end

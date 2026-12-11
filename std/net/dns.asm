@@ -8,29 +8,103 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
+DNS_HDR_SIZE = 12 // advise:ignore prefix-stutter
+DNS_TYPE_A   = 1  // advise:ignore prefix-stutter
+DNS_CLASS_IN = 1  // advise:ignore prefix-stutter
 
-DNS_HDR_SIZE = 12
-DNS_TYPE_A   = 1
-DNS_CLASS_IN = 1
+QTYPE_A     = 1
+QTYPE_NS    = 2
+QTYPE_CNAME = 5
+QTYPE_PTR   = 12
+QTYPE_MX    = 15
+QTYPE_TXT   = 16
+QTYPE_AAAA  = 28
+QTYPE_SRV   = 33
+QTYPE_OPT   = 41
+
+struct DnsQueryOpts, layout=c
+	txid: u16
+	qtype: u16
+	edns_udp_size: u16
+	_pad: u16
+end
+assert DnsQueryOpts.SIZE == 8
+
+struct DnsRr, layout=c
+	name_off: u32
+	rtype: u16
+	rclass: u16
+	ttl: u32
+	rdlen: u16
+	_pad: u16
+	rdata_off: u32
+	_pad2: u32
+end
+assert DnsRr.SIZE == 24
+
+struct DnsRrIter, layout=c
+	pos: u32
+	remaining: u32
+	ancount: u16
+	nscount: u16
+	arcount: u16
+	_pad: u16
+end
+assert DnsRrIter.SIZE == 16
 
 // build_query_a(arg0=out, arg1=cap, arg2=txid_u16, arg3=host_cstr) -> ret0=packet_len or -1
+// hydro: function build_query_a(out: *u8, cap: usize, txid: u16, host_cstr: *const u8): isize
 contract build_query_a
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 0
 	stack_net 0
 end
 
 // parse_response_a(arg0=pkt, arg1=pkt_len, arg2=expected_txid_u16) -> ret0=net-order IPv4 u32 or -1
+// hydro: function parse_response_a(pkt: *const u8, pkt_len: usize, expected_txid: u16): i64
 contract parse_response_a
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 0
+	stack_net 0
+end
+
+// hydro: function build_query_ex(buf: *u8, cap: usize, name: *const u8, name_len: usize, opts: *const DnsQueryOpts): isize
+contract build_query_ex
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
+	stack_net 0
+end
+
+// hydro: function decode_name(pkt: *const u8, pkt_len: usize, off: usize, out_buf: *u8, out_cap: usize, out_next_off: *usize): isize
+contract decode_name
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
+	stack_net 0
+end
+
+// hydro: function rr_iter_init(pkt: *const u8, pkt_len: usize, out_iter: *DnsRrIter): bool
+contract rr_iter_init
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function rr_iter_next(pkt: *const u8, pkt_len: usize, iter: *DnsRrIter, out_rr: *DnsRr): i64
+contract rr_iter_next
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
 	stack_net 0
 end
 
@@ -277,6 +351,517 @@ parse_response_a:
 		end
 
 		retv = -1
+		ret
+	end
+
+align 16
+build_query_ex:
+	do
+		let buf_in @ abi.arg0, cap_in @ abi.arg1, name_in @ abi.arg2
+		let nlen_in @ abi.arg3, opts_in @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+		let out_pos @ abi.s0, in_pos @ abi.s1, lbl_pos @ abi.s2
+		let lbl_len @ abi.s3, edns_sz @ abi.s4
+
+		if buf_in == 0 then
+			rv = -1
+			ret
+		end
+		if opts_in == 0 then
+			rv = -1
+			ret
+		end
+		if nlen_in ~= 0 then
+			if name_in == 0 then
+				rv = -1
+				ret
+			end
+		end
+		if cap_in <u 17 then
+			rv = -1
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			edns_sz = mem16[opts_in + DnsQueryOpts.edns_udp_size]
+
+			// 12-byte DNS header: TXID(BE), flags=0x0100(RD), QDCOUNT=1, AN=0, NS=0, AR=(1 if edns>0 else 0)
+			t0 = mem16[opts_in + DnsQueryOpts.txid]
+			t1 = t0
+			t1 >>= 8
+			mem8[buf_in + 0] = t1
+			mem8[buf_in + 1] = t0
+			t1 = 1
+			mem8[buf_in + 2] = t1
+			t1 = 0
+			mem8[buf_in + 3] = t1
+			mem8[buf_in + 4] = t1
+			t1 = 1
+			mem8[buf_in + 5] = t1
+			t1 = 0
+			mem32[buf_in + 6] = t1
+			mem8[buf_in + 10] = t1
+			if edns_sz ~= 0 then
+				t1 = 1
+			end
+			mem8[buf_in + 11] = t1
+
+			out_pos = 12
+			in_pos = 0
+
+			// Handle root "." specially
+			if nlen_in == 1 then
+				t1 = mem8[name_in + 0]
+				if t1 == '.' then
+					in_pos = 1
+				end
+			end
+
+			while in_pos <u nlen_in do
+				lbl_pos = out_pos
+				out_pos += 1
+				if out_pos >u cap_in then
+					rv = -1
+					goto .done
+				end
+				lbl_len = 0
+				while in_pos <u nlen_in do
+					t1 = mem8[name_in + in_pos]
+					if t1 == '.' then
+						in_pos += 1
+						break
+					end
+					if lbl_len >=u 63 then
+						rv = -1
+						goto .done
+					end
+					if out_pos >=u cap_in then
+						rv = -1
+						goto .done
+					end
+					mem8[buf_in + out_pos] = t1
+					out_pos += 1
+					in_pos += 1
+					lbl_len += 1
+				end
+				if lbl_len == 0 then
+					rv = -1
+					goto .done
+				end
+				mem8[buf_in + lbl_pos] = lbl_len
+			end
+
+			// Root label (1B) + QTYPE (2B) + QCLASS (2B) = 5B
+			t1 = out_pos
+			t1 += 5
+			if t1 >u cap_in then
+				rv = -1
+				goto .done
+			end
+			t1 = buf_in
+			t1 += out_pos
+			t0 = 0
+			mem8[t1 + 0] = t0
+			t0 = mem16[opts_in + DnsQueryOpts.qtype]
+			lbl_len = t0
+			lbl_len >>= 8
+			mem8[t1 + 1] = lbl_len
+			mem8[t1 + 2] = t0
+			t0 = 0
+			mem8[t1 + 3] = t0
+			t0 = DNS_CLASS_IN
+			mem8[t1 + 4] = t0
+			out_pos += 5
+
+			// Optional EDNS0 OPT pseudo-RR (RFC 6891, 11 bytes)
+			if edns_sz ~= 0 then
+				t1 = out_pos
+				t1 += 11
+				if t1 >u cap_in then
+					rv = -1
+					goto .done
+				end
+				t1 = buf_in
+				t1 += out_pos
+				t0 = 0
+				mem8[t1 + 0] = t0          // root name
+				mem8[t1 + 1] = t0          // TYPE hi = 0
+				t0 = QTYPE_OPT
+				mem8[t1 + 2] = t0          // TYPE lo = 41
+				t0 = edns_sz
+				t0 >>= 8
+				mem8[t1 + 3] = t0          // CLASS (UDP payload size) hi
+				mem8[t1 + 4] = edns_sz     // CLASS (UDP payload size) lo
+				t0 = 0
+				mem32[t1 + 5] = t0         // TTL (ext RCODE/ver/flags = 0)
+				mem16[t1 + 9] = t0         // RDLENGTH = 0
+				out_pos += 11
+			end
+
+			rv = out_pos
+			.done:
+		end
+		ret
+	end
+
+align 16
+decode_name:
+	do
+		let pkt @ abi.arg0, pkt_len @ abi.arg1, off_in @ abi.arg2
+		let out_buf @ abi.arg3, out_cap @ abi.arg4, out_next @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+		let cur @ abi.s0, out_len @ abi.s1, hops @ abi.s2
+		let jumped @ abi.s3, next_off @ abi.s4
+
+		if pkt == 0 then
+			rv = -1
+			ret
+		end
+		if out_buf == 0 then
+			rv = -1
+			ret
+		end
+		if off_in >=u pkt_len then
+			rv = -1
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			cur = off_in
+			out_len = 0
+			hops = 0
+			jumped = 0
+			next_off = 0
+
+			while cur <u pkt_len do
+				t0 = mem8[pkt + cur]
+				if t0 == 0 then
+					if jumped == 0 then
+						next_off = cur
+						next_off += 1
+					end
+					goto .ok
+				end
+
+				t1 = t0
+				t1 &= 0xc0
+				if t1 == 0xc0 then
+					// Compression pointer (RFC 1035 §4.1.4)
+					t1 = cur
+					t1 += 1
+					if t1 >=u pkt_len then
+						rv = -1
+						goto .done
+					end
+					if jumped == 0 then
+						next_off = cur
+						next_off += 2
+						jumped = 1
+					end
+					hops += 1
+					if hops >u 16 then
+						rv = -1
+						goto .done
+					end
+					t0 &= 0x3f
+					t0 <<= 8
+					t1 = cur
+					t1 += 1
+					t1 = mem8[pkt + t1]
+					t0 |= t1
+					if t0 == cur then
+						rv = -1
+						goto .done
+					end
+					if t0 >=u pkt_len then
+						rv = -1
+						goto .done
+					end
+					cur = t0
+				elseif t1 ~= 0 then
+					// Reserved label type (0x40 or 0x80)
+					rv = -1
+					goto .done
+				else
+					// Standard label (length 1..63)
+					t1 = cur
+					t1 += 1
+					t1 += t0
+					if t1 >u pkt_len then
+						rv = -1
+						goto .done
+					end
+					if out_len ~= 0 then
+						if out_len >=u out_cap then
+							rv = -1
+							goto .done
+						end
+						if out_len >=u 255 then
+							rv = -1
+							goto .done
+						end
+						t1 = '.'
+						mem8[out_buf + out_len] = t1
+						out_len += 1
+					end
+					t1 = out_len
+					t1 += t0
+					if t1 >u out_cap then
+						rv = -1
+						goto .done
+					end
+					if t1 >u 255 then
+						rv = -1
+						goto .done
+					end
+					cur += 1
+					while t0 ~= 0 do
+						t1 = mem8[pkt + cur]
+						mem8[out_buf + out_len] = t1
+						cur += 1
+						out_len += 1
+						t0 -= 1
+					end
+				end
+			end
+
+			// Reached end of packet without terminating root label
+			rv = -1
+			goto .done
+
+			.ok:
+			if out_next ~= 0 then
+				mem64[out_next] = next_off
+			end
+			rv = out_len
+			.done:
+		end
+		ret
+	end
+
+align 16
+rr_iter_init:
+	do
+		let pkt @ abi.arg0, pkt_len @ abi.arg1, out_iter @ abi.arg2
+		let pos @ abi.arg3, qd @ abi.arg4, cnt @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+
+		if pkt == 0 then
+			rv = 0
+			ret
+		end
+		if out_iter == 0 then
+			rv = 0
+			ret
+		end
+		if pkt_len <u 12 then
+			rv = 0
+			ret
+		end
+
+		qd = mem8[pkt + 4]
+		qd <<= 8
+		t0 = mem8[pkt + 5]
+		qd |= t0
+
+		pos = 12
+		while qd ~= 0 do
+			while pos == pos do
+				if pos >=u pkt_len then
+					rv = 0
+					ret
+				end
+				t0 = mem8[pkt + pos]
+				if t0 == 0 then
+					pos += 1
+					break
+				end
+				t1 = t0
+				t1 &= 0xc0
+				if t1 == 0xc0 then
+					pos += 2
+					if pos >u pkt_len then
+						rv = 0
+						ret
+					end
+					break
+				end
+				if t1 ~= 0 then
+					rv = 0
+					ret
+				end
+				pos += 1
+				pos += t0
+				if pos >u pkt_len then
+					rv = 0
+					ret
+				end
+			end
+			pos += 4
+			if pos >u pkt_len then
+				rv = 0
+				ret
+			end
+			qd -= 1
+		end
+
+		mem32[out_iter + DnsRrIter.pos] = pos
+
+		// ancount, nscount, arcount
+		t0 = mem8[pkt + 6]
+		t0 <<= 8
+		t1 = mem8[pkt + 7]
+		t0 |= t1
+		mem16[out_iter + DnsRrIter.ancount] = t0
+		cnt = t0
+
+		t0 = mem8[pkt + 8]
+		t0 <<= 8
+		t1 = mem8[pkt + 9]
+		t0 |= t1
+		mem16[out_iter + DnsRrIter.nscount] = t0
+		cnt += t0
+
+		t0 = mem8[pkt + 10]
+		t0 <<= 8
+		t1 = mem8[pkt + 11]
+		t0 |= t1
+		mem16[out_iter + DnsRrIter.arcount] = t0
+		cnt += t0
+
+		mem32[out_iter + DnsRrIter.remaining] = cnt
+		t0 = 0
+		mem16[out_iter + DnsRrIter._pad] = t0
+		rv = 1
+		ret
+	end
+
+align 16
+rr_iter_next:
+	do
+		let pkt @ abi.arg0, pkt_len @ abi.arg1, iter @ abi.arg2, out_rr @ abi.arg3
+		let pos @ abi.arg4, base @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+		let rem @ abi.s0, name_off @ abi.s1
+
+		if pkt == 0 then
+			rv = -1
+			ret
+		end
+		if iter == 0 then
+			rv = -1
+			ret
+		end
+		if out_rr == 0 then
+			rv = -1
+			ret
+		end
+
+		frame save abi.s0, abi.s1, align 16
+			rem = mem32[iter + DnsRrIter.remaining]
+			if rem == 0 then
+				rv = 0
+				goto .done
+			end
+
+			pos = mem32[iter + DnsRrIter.pos]
+			name_off = pos
+
+			// Skip RR NAME (supports compression pointer 0xC0xx)
+			while pos == pos do
+				if pos >=u pkt_len then
+					rv = -1
+					goto .done
+				end
+				t0 = mem8[pkt + pos]
+				if t0 == 0 then
+					pos += 1
+					break
+				end
+				t1 = t0
+				t1 &= 0xc0
+				if t1 == 0xc0 then
+					pos += 2
+					if pos >u pkt_len then
+						rv = -1
+						goto .done
+					end
+					break
+				end
+				if t1 ~= 0 then
+					rv = -1
+					goto .done
+				end
+				pos += 1
+				pos += t0
+				if pos >u pkt_len then
+					rv = -1
+					goto .done
+				end
+			end
+
+			// 10-byte RR fixed header: TYPE(2), CLASS(2), TTL(4), RDLENGTH(2)
+			t0 = pos
+			t0 += 10
+			if t0 >u pkt_len then
+				rv = -1
+				goto .done
+			end
+
+			base = pkt
+			base += pos
+
+			mem32[out_rr + DnsRr.name_off] = name_off
+
+			t0 = mem8[base + 0]
+			t0 <<= 8
+			t1 = mem8[base + 1]
+			t0 |= t1
+			mem16[out_rr + DnsRr.rtype] = t0
+
+			t0 = mem8[base + 2]
+			t0 <<= 8
+			t1 = mem8[base + 3]
+			t0 |= t1
+			mem16[out_rr + DnsRr.rclass] = t0
+
+			t0 = mem8[base + 4]
+			t0 <<= 8
+			t1 = mem8[base + 5]
+			t0 |= t1
+			t0 <<= 8
+			t1 = mem8[base + 6]
+			t0 |= t1
+			t0 <<= 8
+			t1 = mem8[base + 7]
+			t0 |= t1
+			mem32[out_rr + DnsRr.ttl] = t0
+
+			t0 = mem8[base + 8]
+			t0 <<= 8
+			t1 = mem8[base + 9]
+			t0 |= t1
+			mem16[out_rr + DnsRr.rdlen] = t0
+
+			pos += 10
+			t1 = pos
+			t1 += t0
+			if t1 >u pkt_len then
+				rv = -1
+				goto .done
+			end
+
+			mem32[out_rr + DnsRr.rdata_off] = pos
+			t0 = 0
+			mem16[out_rr + DnsRr._pad] = t0
+			mem32[out_rr + DnsRr._pad2] = t0
+
+			mem32[iter + DnsRrIter.pos] = t1
+			rem -= 1
+			mem32[iter + DnsRrIter.remaining] = rem
+			rv = 1
+			.done:
+		end
 		ret
 	end
 
