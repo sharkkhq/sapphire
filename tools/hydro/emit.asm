@@ -1257,6 +1257,32 @@ analyze_slots:
                 goto .done
             end
 
+            if kind == defs.NK_ASM_PORTABLE then
+                s_cur = mem32[s_np + defs.AstNode.a]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                    a0 = mem32[r0 + defs.AstNode.a]
+                    a1 := s_tbl
+                    a2 := s_cap
+                    a3 := s_w
+                    invoke analyze_slots
+                end
+                s_cur = mem32[s_np + defs.AstNode.b]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                    a0 = mem32[r0 + defs.AstNode.a]
+                    a1 := s_tbl
+                    a2 := s_cap
+                    a3 := s_w
+                    invoke analyze_slots
+                end
+                goto .done
+            end
+
             if kind == defs.NK_UNARY then
                 tmp = mem32[s_np + defs.AstNode.op]
                 if tmp == defs.OP_ADDR then
@@ -1839,6 +1865,12 @@ calc_spill_expr:
                 op = mem64[stack + frame.has_c]
                 if kind == 1 then
                     op = 0
+                else
+                    // Multi-arg built-in intrinsics always spill args 0..argc-2
+                    kind = mem32[s_np + defs.AstNode.op]
+                    if kind ~= 0 then
+                        op = 1
+                    end
                 end
 
                 s_aux = mem32[s_np + defs.AstNode.b]
@@ -2232,6 +2264,33 @@ calc_spill_stmt:
                     a0 := s_aux
                     invoke parser.node_ptr
                     s_aux = mem32[r0 + defs.AstNode.next]
+                end
+                r0 := s_max
+                goto .done
+            end
+
+            if kind == defs.NK_ASM_PORTABLE then
+                s_max = 0
+                s_aux = mem32[s_np + defs.AstNode.a]
+                s_aux2 = 0
+                while s_aux ~= 0 do
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    s_aux = mem32[r0 + defs.AstNode.next]
+                    a0 = mem32[r0 + defs.AstNode.a]
+                    a1 := s_depth
+                    a1 += s_aux2
+                    invoke calc_spill_expr
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    s_aux2 += 1
+                end
+                if s_aux2 >u 1 then
+                    s_aux2 += s_depth
+                    if s_aux2 >u s_max then
+                        s_max := s_aux2
+                    end
                 end
                 r0 := s_max
                 goto .done
@@ -3082,6 +3141,85 @@ fp_cast:
         ret
     end
 
+// ---- Deterministic Integer Division / Modulo Helper ----
+// int_divmod(op: arg0 [OP_DIV or OP_MOD], type_id: arg1, state)
+// Inputs in emitted code: LHS in t0 (r10/x9), RHS in t1 (r11/x10). Output in t0.
+// Semantics: divisor == 0 -> 0; signed INT_MIN / -1 -> INT_MIN (no #DE trap); signed INT_MIN % -1 -> 0.
+contract int_divmod
+    inputs    abi.arg0, abi.arg1, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+int_divmod:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_op @ abi.s0, s_tid @ abi.s1, s_lbl1 @ abi.s2, s_lbl2 @ abi.s3, kind @ abi.t0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_op := a0
+            s_tid := a1
+            a0 := s_tid
+            invoke sema.type_ptr
+            kind = mem32[r0 + defs.TypeDesc.kind]
+            if kind == defs.TY_INT then
+                invoke alloc_lbl
+                s_lbl1 := r0
+                invoke alloc_lbl
+                s_lbl2 := r0
+                if s_op == defs.OP_DIV then
+                    addr.near @a0, s_sdiv_1
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_sdiv_2
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_sdiv_3
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_sdiv_4
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_sdiv_5
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_smod_1
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_smod_2
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_smod_3
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_smod_4
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_smod_5
+                    invoke sys.out_cstr
+                end
+            else
+                if s_op == defs.OP_DIV then
+                    addr.near @a0, s_udiv_all
+                else
+                    addr.near @a0, s_umod_all
+                end
+                invoke sys.out_cstr
+            end
+            a0 := s_tid
+            invoke normalize_t0
+        end
+        ret
+    end
+
 // ---- Expression Emitter: expr(node_id, depth) -> result in t0 ----
 
 contract expr
@@ -3514,14 +3652,27 @@ expr:
                         invoke normalize_t0
                     end
                 elseif s_aux == defs.OP_DIV then
-                    a0 := s_aux
-                    a1 = mem32[s_np + defs.AstNode.type_id]
-                    if a1 == defs.TY_ID_F32 then
-                        a1 = 1
+                    a0 = mem32[s_np + defs.AstNode.type_id]
+                    invoke sema.type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.kind]
+                    if kind == defs.TY_FLOAT then
+                        a0 := s_aux
+                        a1 = mem32[s_np + defs.AstNode.type_id]
+                        if a1 == defs.TY_ID_F32 then
+                            a1 = 1
+                        else
+                            a1 = 0
+                        end
+                        invoke fp_binop
                     else
-                        a1 = 0
+                        a0 = defs.OP_DIV
+                        a1 = mem32[s_np + defs.AstNode.type_id]
+                        invoke int_divmod
                     end
-                    invoke fp_binop
+                elseif s_aux == defs.OP_MOD then
+                    a0 = defs.OP_MOD
+                    a1 = mem32[s_np + defs.AstNode.type_id]
+                    invoke int_divmod
                 elseif s_aux == defs.OP_BITAND then
                     addr.near @a0, s_t0_and_t1
                     invoke sys.out_cstr
@@ -3581,6 +3732,13 @@ expr:
             end
 
             if kind == defs.NK_CALL then
+                kind = mem32[s_np + defs.AstNode.op]
+                if kind ~= 0 then
+                    a0 := s_id
+                    a1 := s_depth
+                    invoke emit_intrinsic
+                    goto .done
+                end
                 a0 := s_id
                 a1 := s_depth
                 invoke call_raw
@@ -3591,6 +3749,560 @@ expr:
                 end
             end
         .done:
+        end
+        ret
+    end
+
+// ---- Built-in Systems Intrinsics Emitter ----
+// emit_intrinsic(call_id: arg0, depth: arg1, state)
+contract emit_intrinsic
+    inputs    abi.arg0, abi.arg1, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_intrinsic:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_np @ abi.s0, s_depth @ abi.s1, s_intr @ abi.s2, s_lbl1 @ abi.s3, s_lbl2 @ abi.s4
+        let tmp @ abi.t0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arg0: u64, arg1: u64, arg2: u64, lbl3: u64), align 16
+            s_depth := a1
+            invoke parser.node_ptr
+            s_np := r0
+            s_intr = mem32[s_np + defs.AstNode.op]
+
+            // 0-arg barriers
+            if s_intr == defs.INTR_FENCE_R then
+                addr.near @a0, s_bar_r
+                invoke sys.out_cstr
+                goto .done
+            elseif s_intr == defs.INTR_FENCE_W then
+                addr.near @a0, s_bar_w
+                invoke sys.out_cstr
+                goto .done
+            elseif s_intr == defs.INTR_FENCE_RW then
+                addr.near @a0, s_bar_rw
+                invoke sys.out_cstr
+                goto .done
+            elseif s_intr == defs.INTR_FENCE_IO then
+                addr.near @a0, s_bar_io
+                invoke sys.out_cstr
+                goto .done
+            end
+
+            // Extract arg0, arg1, arg2
+            tmp = mem32[s_np + defs.AstNode.b]
+            mem64[stack + frame.arg0] = tmp
+            if tmp ~= 0 then
+                a0 := tmp
+                invoke parser.node_ptr
+                tmp = mem32[r0 + defs.AstNode.next]
+            end
+            mem64[stack + frame.arg1] = tmp
+            if tmp ~= 0 then
+                a0 := tmp
+                invoke parser.node_ptr
+                tmp = mem32[r0 + defs.AstNode.next]
+            end
+            mem64[stack + frame.arg2] = tmp
+
+            // 3-arg: atomic_cas_u32 / atomic_cas_u64
+            if s_intr == defs.INTR_ATOMIC_CAS_U32 then
+                goto .do_cas
+            elseif s_intr == defs.INTR_ATOMIC_CAS_U64 then
+            .do_cas:
+                // arg0 (ptr) -> e<depth>
+                a0 = mem64[stack + frame.arg0]
+                a1 := s_depth
+                invoke expr
+                addr.near @a0, s_spill_e
+                invoke sys.out_cstr
+                a0 := s_depth
+                invoke sys.out_u64
+                addr.near @a0, s_spill_e_end
+                invoke sys.out_cstr
+                // arg1 (expected) -> e<depth+1>
+                a0 = mem64[stack + frame.arg1]
+                a1 := s_depth
+                a1 += 1
+                invoke expr
+                addr.near @a0, s_spill_e
+                invoke sys.out_cstr
+                a0 := s_depth
+                a0 += 1
+                invoke sys.out_u64
+                addr.near @a0, s_spill_e_end
+                invoke sys.out_cstr
+                // arg2 (desired) -> t0
+                a0 = mem64[stack + frame.arg2]
+                a1 := s_depth
+                a1 += 2
+                invoke expr
+                // Reload ptr -> a0, expected -> t1
+                addr.near @a0, s_ld_arg_pfx
+                invoke sys.out_cstr
+                a0 = 0
+                invoke sys.out_u64
+                addr.near @a0, s_ld_arg_mid
+                invoke sys.out_cstr
+                a0 := s_depth
+                invoke sys.out_u64
+                addr.near @a0, s_rbrack_nl
+                invoke sys.out_cstr
+                addr.near @a0, s_reload_t1_e
+                invoke sys.out_cstr
+                a0 := s_depth
+                a0 += 1
+                invoke sys.out_u64
+                addr.near @a0, s_rbrack_nl
+                invoke sys.out_cstr
+
+                invoke alloc_lbl
+                s_lbl1 := r0
+                invoke alloc_lbl
+                s_lbl2 := r0
+                invoke alloc_lbl
+                mem64[stack + frame.lbl3] = r0
+                if s_intr == defs.INTR_ATOMIC_CAS_U32 then
+                    addr.near @a0, s_cas32_1
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas32_2
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas32_3
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas32_4
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.lbl3]
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas32_5
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas32_6
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.lbl3]
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas32_7
+                    invoke sys.out_cstr
+                else
+                    addr.near @a0, s_cas64_1
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas64_2
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas64_3
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas64_4
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.lbl3]
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas64_5
+                    invoke sys.out_cstr
+                    a0 := s_lbl2
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas64_6
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.lbl3]
+                    invoke sys.out_u64
+                    addr.near @a0, s_cas64_7
+                    invoke sys.out_cstr
+                end
+                goto .done
+            end
+
+            // 2-arg: mmio_write*, atomic_store_rel_*, atomic_fetch_add_*
+            tmp = mem64[stack + frame.arg1]
+            if tmp ~= 0 then
+                // arg0 -> e<depth>, arg1 -> t0, reload arg0 -> t1
+                a0 = mem64[stack + frame.arg0]
+                a1 := s_depth
+                invoke expr
+                addr.near @a0, s_spill_e
+                invoke sys.out_cstr
+                a0 := s_depth
+                invoke sys.out_u64
+                addr.near @a0, s_spill_e_end
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.arg1]
+                a1 := s_depth
+                a1 += 1
+                invoke expr
+                addr.near @a0, s_reload_t1_e
+                invoke sys.out_cstr
+                a0 := s_depth
+                invoke sys.out_u64
+                addr.near @a0, s_rbrack_nl
+                invoke sys.out_cstr
+
+                match s_intr
+                when defs.INTR_MMIO_WRITE8 then
+                    addr.near @a0, s_mmio_w8
+                    invoke sys.out_cstr
+                when defs.INTR_MMIO_WRITE16 then
+                    addr.near @a0, s_mmio_w16
+                    invoke sys.out_cstr
+                when defs.INTR_MMIO_WRITE32 then
+                    addr.near @a0, s_mmio_w32
+                    invoke sys.out_cstr
+                when defs.INTR_MMIO_WRITE64 then
+                    addr.near @a0, s_mmio_w64
+                    invoke sys.out_cstr
+                when defs.INTR_ATOMIC_STORE_REL_U32 then
+                    addr.near @a0, s_ast_u32
+                    invoke sys.out_cstr
+                when defs.INTR_ATOMIC_STORE_REL_U64 then
+                    addr.near @a0, s_ast_u64
+                    invoke sys.out_cstr
+                when defs.INTR_ATOMIC_FETCH_ADD_U32 then
+                    invoke alloc_lbl
+                    s_lbl1 := r0
+                    addr.near @a0, s_afa32_1
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_afa32_2
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_afa32_3
+                    invoke sys.out_cstr
+                when defs.INTR_ATOMIC_FETCH_ADD_U64 then
+                    invoke alloc_lbl
+                    s_lbl1 := r0
+                    addr.near @a0, s_afa64_1
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_afa64_2
+                    invoke sys.out_cstr
+                    a0 := s_lbl1
+                    invoke sys.out_u64
+                    addr.near @a0, s_afa64_3
+                    invoke sys.out_cstr
+                end
+                goto .done
+            end
+
+            // 1-arg: bswap*, clz*, ctz*, popcnt*, mmio_read*, atomic_load_acq_*
+            a0 = mem64[stack + frame.arg0]
+            a1 := s_depth
+            invoke expr
+            match s_intr
+            when defs.INTR_BSWAP16 then
+                addr.near @a0, s_bswap16
+            when defs.INTR_BSWAP32 then
+                addr.near @a0, s_bswap32
+            when defs.INTR_BSWAP64 then
+                addr.near @a0, s_bswap64
+            when defs.INTR_CLZ32 then
+                addr.near @a0, s_clz32
+            when defs.INTR_CLZ64 then
+                addr.near @a0, s_clz64
+            when defs.INTR_CTZ32 then
+                addr.near @a0, s_ctz32
+            when defs.INTR_CTZ64 then
+                addr.near @a0, s_ctz64
+            when defs.INTR_POPCNT32 then
+                addr.near @a0, s_popcnt32
+            when defs.INTR_POPCNT64 then
+                addr.near @a0, s_popcnt64
+            when defs.INTR_MMIO_READ8 then
+                addr.near @a0, s_mmio_r8
+            when defs.INTR_MMIO_READ16 then
+                addr.near @a0, s_mmio_r16
+            when defs.INTR_MMIO_READ32 then
+                addr.near @a0, s_mmio_r32
+            when defs.INTR_MMIO_READ64 then
+                addr.near @a0, s_mmio_r64
+            when defs.INTR_ATOMIC_LOAD_ACQ_U32 then
+                addr.near @a0, s_ald_u32
+            when defs.INTR_ATOMIC_LOAD_ACQ_U64 then
+                addr.near @a0, s_ald_u64
+            else
+                goto .done
+            end
+            invoke sys.out_cstr
+        .done:
+        end
+        ret
+    end
+
+// ---- asm portable Emitter Helpers ----
+
+// emit_asm_role_reg(role: arg0, state) -> writes "a0".."a5"|"r0"|"r1"|"t0"|"t1"
+contract emit_asm_role_reg
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_asm_role_reg:
+    do
+        let a0 @ abi.arg0
+        frame save abi.lr, align 16
+            match a0
+            when defs.ASM_ROLE_ARG0 then
+                addr.near @a0, s_reg_a0
+            when defs.ASM_ROLE_ARG1 then
+                addr.near @a0, s_reg_a1
+            when defs.ASM_ROLE_ARG2 then
+                addr.near @a0, s_reg_a2
+            when defs.ASM_ROLE_ARG3 then
+                addr.near @a0, s_reg_a3
+            when defs.ASM_ROLE_ARG4 then
+                addr.near @a0, s_reg_a4
+            when defs.ASM_ROLE_ARG5 then
+                addr.near @a0, s_reg_a5
+            when defs.ASM_ROLE_RET0 then
+                addr.near @a0, s_reg_r0
+            when defs.ASM_ROLE_RET1 then
+                addr.near @a0, s_reg_r1
+            when defs.ASM_ROLE_T0 then
+                addr.near @a0, s_reg_t0
+            else
+                addr.near @a0, s_reg_t1
+            end
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_asm_role_abi(role: arg0, state) -> writes "abi.arg0".."abi.t1"
+contract emit_asm_role_abi
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_asm_role_abi:
+    do
+        let a0 @ abi.arg0
+        frame save abi.lr, align 16
+            match a0
+            when defs.ASM_ROLE_ARG0 then
+                addr.near @a0, s_role_a0
+            when defs.ASM_ROLE_ARG1 then
+                addr.near @a0, s_role_a1
+            when defs.ASM_ROLE_ARG2 then
+                addr.near @a0, s_role_a2
+            when defs.ASM_ROLE_ARG3 then
+                addr.near @a0, s_role_a3
+            when defs.ASM_ROLE_ARG4 then
+                addr.near @a0, s_role_a4
+            when defs.ASM_ROLE_ARG5 then
+                addr.near @a0, s_role_a5
+            when defs.ASM_ROLE_RET0 then
+                addr.near @a0, s_role_r0
+            when defs.ASM_ROLE_RET1 then
+                addr.near @a0, s_role_r1
+            when defs.ASM_ROLE_T0 then
+                addr.near @a0, s_role_t0
+            else
+                addr.near @a0, s_role_t1
+            end
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_asm_portable(node_ptr: arg0, depth: arg1, state)
+contract emit_asm_portable
+    inputs    abi.arg0, abi.arg1, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_asm_portable:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_np @ abi.s0, s_depth @ abi.s1, s_cur @ abi.s2, s_idx @ abi.s3, s_cnt @ abi.s4
+        let tmp @ abi.t0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bnp: u64, slot: u64, tid: u64), align 16
+            s_np := a0
+            s_depth := a1
+
+            // Count inputs
+            s_cnt = 0
+            s_cur = mem32[s_np + defs.AstNode.a]
+            while s_cur ~= 0 do
+                s_cnt += 1
+                a0 := s_cur
+                invoke parser.node_ptr
+                s_cur = mem32[r0 + defs.AstNode.next]
+            end
+
+            // Evaluate inputs
+            if s_cnt == 1 then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke parser.node_ptr
+                mem64[stack + frame.bnp] = r0
+                a0 = mem32[r0 + defs.AstNode.a]
+                a1 := s_depth
+                invoke expr
+                addr.near @a0, s_ind12
+                invoke sys.out_cstr
+                tmp = mem64[stack + frame.bnp]
+                a0 = mem64[tmp + defs.AstNode.val]
+                invoke emit_asm_role_reg
+                addr.near @a0, s_mov_t0_nl
+                invoke sys.out_cstr
+            elseif s_cnt >u 1 then
+                s_idx = 0
+                s_cur = mem32[s_np + defs.AstNode.a]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    mem64[stack + frame.bnp] = r0
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                    a0 = mem32[r0 + defs.AstNode.a]
+                    a1 := s_depth
+                    a1 += s_idx
+                    invoke expr
+                    addr.near @a0, s_spill_e
+                    invoke sys.out_cstr
+                    a0 := s_depth
+                    a0 += s_idx
+                    invoke sys.out_u64
+                    addr.near @a0, s_spill_e_end
+                    invoke sys.out_cstr
+                    s_idx += 1
+                end
+                s_idx = 0
+                s_cur = mem32[s_np + defs.AstNode.a]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    mem64[stack + frame.bnp] = r0
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                    addr.near @a0, s_ind12
+                    invoke sys.out_cstr
+                    tmp = mem64[stack + frame.bnp]
+                    a0 = mem64[tmp + defs.AstNode.val]
+                    invoke emit_asm_role_reg
+                    addr.near @a0, s_ld_arg_mid
+                    invoke sys.out_cstr
+                    a0 := s_depth
+                    a0 += s_idx
+                    invoke sys.out_u64
+                    addr.near @a0, s_rbrack_nl
+                    invoke sys.out_cstr
+                    s_idx += 1
+                end
+            end
+
+            // Emit `let <alias> @ abi.<role>` for each in and out binding
+            s_cur = mem32[s_np + defs.AstNode.a]
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke parser.node_ptr
+                mem64[stack + frame.bnp] = r0
+                s_cur = mem32[r0 + defs.AstNode.next]
+                addr.near @a0, s_let_ind12
+                invoke sys.out_cstr
+                tmp = mem64[stack + frame.bnp]
+                a0 = mem64[tmp + defs.AstNode.ptr]
+                a1 = mem64[tmp + defs.AstNode.len]
+                invoke sys.out_bytes
+                addr.near @a0, s_sp_at_sp
+                invoke sys.out_cstr
+                tmp = mem64[stack + frame.bnp]
+                a0 = mem64[tmp + defs.AstNode.val]
+                invoke emit_asm_role_abi
+                invoke sys.out_nl
+            end
+            s_cur = mem32[s_np + defs.AstNode.b]
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke parser.node_ptr
+                mem64[stack + frame.bnp] = r0
+                s_cur = mem32[r0 + defs.AstNode.next]
+                addr.near @a0, s_let_ind12
+                invoke sys.out_cstr
+                tmp = mem64[stack + frame.bnp]
+                a0 = mem64[tmp + defs.AstNode.ptr]
+                a1 = mem64[tmp + defs.AstNode.len]
+                invoke sys.out_bytes
+                addr.near @a0, s_sp_at_sp
+                invoke sys.out_cstr
+                tmp = mem64[stack + frame.bnp]
+                a0 = mem64[tmp + defs.AstNode.val]
+                invoke emit_asm_role_abi
+                invoke sys.out_nl
+            end
+
+            // Emit raw payload
+            a0 = mem64[s_np + defs.AstNode.ptr]
+            a1 = mem64[s_np + defs.AstNode.len]
+            if a1 ~= 0 then
+                invoke sys.out_bytes
+                invoke sys.out_nl
+            end
+
+            // Store outputs back into their Hydro local/param slots.
+            // Pass 0 stores any @ abi.t0 output first so `t0 := <role>` for other
+            // outputs cannot clobber t0 before it is saved.
+            s_idx = 0
+            while s_idx <u 2 do
+                s_cur = mem32[s_np + defs.AstNode.b]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    mem64[stack + frame.bnp] = r0
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                    tmp = mem64[r0 + defs.AstNode.val]
+                    if s_idx == 0 then
+                        if tmp ~= defs.ASM_ROLE_T0 then
+                            continue
+                        end
+                    else
+                        if tmp == defs.ASM_ROLE_T0 then
+                            continue
+                        end
+                    end
+                    // t0 := <role>
+                    addr.near @a0, s_t0_mov_pfx
+                    invoke sys.out_cstr
+                    tmp = mem64[stack + frame.bnp]
+                    a0 = mem64[tmp + defs.AstNode.val]
+                    invoke emit_asm_role_reg
+                    invoke sys.out_nl
+                    // normalize & store to target local/param slot
+                    tmp = mem64[stack + frame.bnp]
+                    a0 = mem32[tmp + defs.AstNode.a]
+                    if a0 ~= 0 then
+                        invoke parser.node_ptr
+                        tmp = mem32[r0 + defs.AstNode.type_id]
+                        mem64[stack + frame.tid] = tmp
+                        a0 = mem32[r0 + defs.AstNode.d]
+                        if a0 ~= 0 then
+                            invoke sema.sym_ptr
+                            tmp = mem32[r0 + defs.Sym.slot]
+                            mem64[stack + frame.slot] = tmp
+                            a0 = mem64[stack + frame.tid]
+                            invoke normalize_t0
+                            a0 = mem64[stack + frame.slot]
+                            invoke store_slot_t0
+                        end
+                    end
+                end
+                s_idx += 1
+            end
         end
         ret
     end
@@ -4909,6 +5621,23 @@ stmt:
                 goto .done
             end
 
+            if kind == defs.NK_ASM_PORTABLE then
+                a0 := s_np
+                a1 := s_depth
+                invoke emit_asm_portable
+                goto .done
+            end
+
+            if kind == defs.NK_RAW_ASM then
+                a0 = mem64[s_np + defs.AstNode.ptr]
+                a1 = mem64[s_np + defs.AstNode.len]
+                if a1 ~= 0 then
+                    invoke sys.out_bytes
+                    invoke sys.out_nl
+                end
+                goto .done
+            end
+
             if kind == defs.NK_EXPR_STMT then
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
@@ -4972,6 +5701,10 @@ compound_op:
                 invoke sys.out_cstr
                 a0 := s_tid
                 invoke normalize_t0
+            when defs.TK_SLASH_EQ then
+                a0 = defs.OP_DIV
+                a1 := s_tid
+                invoke int_divmod
             when defs.TK_AMP_EQ then
                 addr.near @a0, s_t0_and_t1
                 invoke sys.out_cstr
@@ -5018,13 +5751,19 @@ struct_decl:
             invoke sema.type_ptr
             s_td := r0
 
-            // struct <Name>, layout=c
+            // struct <Name>[, layout=c]
             addr.near @a0, s_struct_pfx
             invoke sys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
             invoke sym_name
-            addr.near @a0, s_layout_c
-            invoke sys.out_cstr
+            a0 = mem32[s_np + defs.AstNode.flags]
+            a0 &= defs.NFLG_PACKED
+            if a0 ~= 0 then
+                invoke sys.out_nl
+            else
+                addr.near @a0, s_layout_c
+                invoke sys.out_cstr
+            end
 
             // Fields (with lossless trailing `// hydro: <HydroType>` whenever Hydro type differs from Sapphire storage primitive)
             s_cur = mem32[s_np + defs.AstNode.a]
@@ -7703,3 +8442,97 @@ s_prov_path:      byte " path=", 0
 s_prov_ver:       byte " ver=", 0
 s_prov_blake3:    byte " blake3=", 0
 s_prov_end:       byte "// @hydro-provenance-end", 10, 0
+
+// ---- Issue #104: Integer div/mod, systems intrinsics, and asm portable strings ----
+s_udiv_all:       byte "            if t1 == 0 then", 10, "                t0 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    mov rax, @t0", 10, "                    xor edx, edx", 10, "                    div @t1", 10, "                    mov @t0, rax", 10, "                elseif_arch aarch64", 10, "                    udiv @t0, @t0, @t1", 10, "                end", 10, "            end", 10, 0
+s_umod_all:       byte "            if t1 == 0 then", 10, "                t0 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    mov rax, @t0", 10, "                    xor edx, edx", 10, "                    div @t1", 10, "                    mov @t0, rdx", 10, "                elseif_arch aarch64", 10, "                    udiv @r0, @t0, @t1", 10, "                    msub @t0, @r0, @t1, @t0", 10, "                end", 10, "            end", 10, 0
+
+s_sdiv_1:         byte "            if t1 == 0 then", 10, "                t0 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    cmp @t1, -1", 10, "                    je .L", 0
+s_sdiv_2:         byte 10, "                    mov rax, @t0", 10, "                    cqo", 10, "                    idiv @t1", 10, "                    mov @t0, rax", 10, "                    jmp .L", 0
+s_sdiv_3:         byte 10, "                .L", 0
+s_sdiv_4:         byte ":", 10, "                    neg @t0", 10, "                .L", 0
+s_sdiv_5:         byte ":", 10, "                elseif_arch aarch64", 10, "                    sdiv @t0, @t0, @t1", 10, "                end", 10, "            end", 10, 0
+
+s_smod_1:         byte "            if t1 == 0 then", 10, "                t0 = 0", 10, "            else", 10, "                if_arch x86", 10, "                    cmp @t1, -1", 10, "                    je .L", 0
+s_smod_2:         byte 10, "                    mov rax, @t0", 10, "                    cqo", 10, "                    idiv @t1", 10, "                    mov @t0, rdx", 10, "                    jmp .L", 0
+s_smod_3:         byte 10, "                .L", 0
+s_smod_4:         byte ":", 10, "                    xor @t0:32, @t0:32", 10, "                .L", 0
+s_smod_5:         byte ":", 10, "                elseif_arch aarch64", 10, "                    sdiv @r0, @t0, @t1", 10, "                    msub @t0, @r0, @t1, @t0", 10, "                end", 10, "            end", 10, 0
+
+s_bswap16:        byte "            t0 = bswap16(t0)", 10, 0
+s_bswap32:        byte "            t0 = bswap32(t0)", 10, 0
+s_bswap64:        byte "            t0 = bswap64(t0)", 10, 0
+s_clz32:          byte "            t0 = clz32(t0)", 10, 0
+s_clz64:          byte "            t0 = clz64(t0)", 10, 0
+s_ctz32:          byte "            t0 = ctz32(t0)", 10, 0
+s_ctz64:          byte "            t0 = ctz64(t0)", 10, 0
+s_popcnt32:       byte "            t0 = popcnt32(t0)", 10, 0
+s_popcnt64:       byte "            t0 = popcnt64(t0)", 10, 0
+
+s_mmio_r8:        byte "            t0 = mmio8[t0]", 10, 0
+s_mmio_r16:       byte "            t0 = mmio16[t0]", 10, 0
+s_mmio_r32:       byte "            t0 = mmio32[t0]", 10, 0
+s_mmio_r64:       byte "            t0 = mmio64[t0]", 10, 0
+s_mmio_w8:        byte "            mmio8[t1] = t0", 10, 0
+s_mmio_w16:       byte "            mmio16[t1] = t0", 10, 0
+s_mmio_w32:       byte "            mmio32[t1] = t0", 10, 0
+s_mmio_w64:       byte "            mmio64[t1] = t0", 10, 0
+
+s_bar_r:          byte "            barrier.r", 10, 0
+s_bar_w:          byte "            barrier.w", 10, 0
+s_bar_rw:         byte "            barrier.rw", 10, 0
+s_bar_io:         byte "            barrier.io", 10, 0
+
+s_ald_u32:        byte "            if_arch x86", 10, "                mov @t0:32, [@t0]", 10, "            elseif_arch aarch64", 10, "                ldar @t0:32, [@t0]", 10, "            end", 10, 0
+s_ald_u64:        byte "            if_arch x86", 10, "                mov @t0, [@t0]", 10, "            elseif_arch aarch64", 10, "                ldar @t0, [@t0]", 10, "            end", 10, 0
+s_ast_u32:        byte "            if_arch x86", 10, "                mov [@t1], @t0:32", 10, "            elseif_arch aarch64", 10, "                stlr @t0:32, [@t1]", 10, "            end", 10, 0
+s_ast_u64:        byte "            if_arch x86", 10, "                mov [@t1], @t0", 10, "            elseif_arch aarch64", 10, "                stlr @t0, [@t1]", 10, "            end", 10, 0
+
+s_cas32_1:        byte "            if_arch x86", 10, "                mov eax, @t1:32", 10, "                lock cmpxchg [@a0], @t0:32", 10, "                mov @t0:32, eax", 10, "            elseif_arch aarch64", 10, "            .L", 0
+s_cas32_2:        byte ":", 10, "                ldaxr w1, [@a0]", 10, "                cmp w1, @t1:32", 10, "                b.ne .L", 0
+s_cas32_3:        byte 10, "                stlxr w2, @t0:32, [@a0]", 10, "                cbnz w2, .L", 0
+s_cas32_4:        byte 10, "                b .L", 0
+s_cas32_5:        byte 10, "            .L", 0
+s_cas32_6:        byte ":", 10, "                clrex", 10, "            .L", 0
+s_cas32_7:        byte ":", 10, "                mov @t0:32, w1", 10, "            end", 10, 0
+
+s_cas64_1:        byte "            if_arch x86", 10, "                mov rax, @t1", 10, "                lock cmpxchg [@a0], @t0", 10, "                mov @t0, rax", 10, "            elseif_arch aarch64", 10, "            .L", 0
+s_cas64_2:        byte ":", 10, "                ldaxr x1, [@a0]", 10, "                cmp x1, @t1", 10, "                b.ne .L", 0
+s_cas64_3:        byte 10, "                stlxr w2, @t0, [@a0]", 10, "                cbnz w2, .L", 0
+s_cas64_4:        byte 10, "                b .L", 0
+s_cas64_5:        byte 10, "            .L", 0
+s_cas64_6:        byte ":", 10, "                clrex", 10, "            .L", 0
+s_cas64_7:        byte ":", 10, "                mov @t0, x1", 10, "            end", 10, 0
+
+s_afa32_1:        byte "            if_arch x86", 10, "                mov eax, @t0:32", 10, "                lock xadd [@t1], eax", 10, "                mov @t0:32, eax", 10, "            elseif_arch aarch64", 10, "            .L", 0
+s_afa32_2:        byte ":", 10, "                ldaxr w1, [@t1]", 10, "                add w2, w1, @t0:32", 10, "                stlxr w0, w2, [@t1]", 10, "                cbnz w0, .L", 0
+s_afa32_3:        byte 10, "                mov @t0:32, w1", 10, "            end", 10, 0
+
+s_afa64_1:        byte "            if_arch x86", 10, "                mov rax, @t0", 10, "                lock xadd [@t1], rax", 10, "                mov @t0, rax", 10, "            elseif_arch aarch64", 10, "            .L", 0
+s_afa64_2:        byte ":", 10, "                ldaxr x1, [@t1]", 10, "                add x2, x1, @t0", 10, "                stlxr w0, x2, [@t1]", 10, "                cbnz w0, .L", 0
+s_afa64_3:        byte 10, "                mov @t0, x1", 10, "            end", 10, 0
+
+s_ind12:          byte "            ", 0
+s_let_ind12:      byte "            let ", 0
+s_sp_at_sp:       byte " @ ", 0
+s_t0_mov_pfx:     byte "            t0 := ", 0
+s_reg_a0:         byte "a0", 0
+s_reg_a1:         byte "a1", 0
+s_reg_a2:         byte "a2", 0
+s_reg_a3:         byte "a3", 0
+s_reg_a4:         byte "a4", 0
+s_reg_a5:         byte "a5", 0
+s_reg_r0:         byte "r0", 0
+s_reg_r1:         byte "r1", 0
+s_reg_t0:         byte "t0", 0
+s_reg_t1:         byte "t1", 0
+s_role_a0:        byte "abi.arg0", 0
+s_role_a1:        byte "abi.arg1", 0
+s_role_a2:        byte "abi.arg2", 0
+s_role_a3:        byte "abi.arg3", 0
+s_role_a4:        byte "abi.arg4", 0
+s_role_a5:        byte "abi.arg5", 0
+s_role_r0:        byte "abi.ret0", 0
+s_role_r1:        byte "abi.ret1", 0
+s_role_t0:        byte "abi.t0", 0
+s_role_t1:        byte "abi.t1", 0

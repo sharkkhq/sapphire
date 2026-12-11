@@ -270,6 +270,9 @@ NFLG_METHOD       = 512   // method declaration: function Type.method(...)
 NFLG_TOP_CONST_IF = 1024  // top-level const if (b/c are decl lists)
 NFLG_USES_FP      = 2048  // module uses CPU FP ops (emit abi.farg0, abi.farg1 in clobbers)
 NFLG_EXPORT       = 4096  // module-level Hydro export visibility (function/struct/enum/const)
+NFLG_PACKED       = 8192  // struct Name, packed (byte-packed layout, align=1)
+NFLG_ASM_FP       = 16384 // asm portable clobbers abi.volatile / vector regs
+NFLG_ASM_WIDE     = 32768 // asm portable clobbers abi.volatile_gp
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0
@@ -322,6 +325,7 @@ NK_MATCH        = 43    // a = selector expr, b = first NK_WHEN_ARM, c = else NK
 NK_WHEN_ARM     = 44    // a = first label expr, b = body NK_BLOCK
 NK_CONST_IF     = 45    // a = cond expr, b = then block/decls, c = else block/NK_CONST_IF/decls, val = taken (0/1/2)
 NK_CONST_FOR    = 46    // ptr/len = var name, a = lo expr, b = hi expr, c = template body, d = unrolled NK_BLOCK list head
+NK_ASM_PORTABLE = 47    // a = first in NK_ASM_BIND, b = first out NK_ASM_BIND, ptr/len = raw payload, flags = NFLG_ASM_*
 
 // Expression AST nodes
 NK_INT_LIT      = 48    // val = u64 value
@@ -343,6 +347,7 @@ NK_METHOD_CALL  = 63    // a = recv expr, b = first arg expr, c = arg_count, ptr
 NK_RECORD_LIT   = 64    // a = first NK_RECORD_FIELD, flags & NFLG_ZERO_REST
 NK_RECORD_FIELD = 65    // ptr/len = field name, a = val expr, d = field sym_id, val = byte offset
 NK_FLOAT_LIT    = 66    // ptr/len = source slice, val = f64 IEEE-754 bits, a = f32 IEEE-754 bits
+NK_ASM_BIND     = 67    // op = 1(in)/2(out), ptr/len = asm alias name, a = expr/ident node, val = ASM_ROLE_*
 
 // ---- Operator Constants (for NK_UNARY / NK_BINARY) ----
 OP_NONE         = 0
@@ -368,6 +373,51 @@ OP_GE           = 23    // >=
 OP_AND          = 24    // and
 OP_OR           = 25    // or
 OP_DIV          = 26    // /
+OP_MOD          = 27    // %
+
+// ---- Built-in Systems Intrinsics (stored in NK_CALL.op; 0 = normal call) ----
+INTR_NONE                = 0
+INTR_BSWAP16             = 1
+INTR_BSWAP32             = 2
+INTR_BSWAP64             = 3
+INTR_CLZ32               = 4
+INTR_CLZ64               = 5
+INTR_CTZ32               = 6
+INTR_CTZ64               = 7
+INTR_POPCNT32            = 8
+INTR_POPCNT64            = 9
+INTR_MMIO_READ8          = 10
+INTR_MMIO_READ16         = 11
+INTR_MMIO_READ32         = 12
+INTR_MMIO_READ64         = 13
+INTR_MMIO_WRITE8         = 14
+INTR_MMIO_WRITE16        = 15
+INTR_MMIO_WRITE32        = 16
+INTR_MMIO_WRITE64        = 17
+INTR_FENCE_R             = 18
+INTR_FENCE_W             = 19
+INTR_FENCE_RW            = 20
+INTR_FENCE_IO            = 21
+INTR_ATOMIC_LOAD_ACQ_U32 = 22
+INTR_ATOMIC_LOAD_ACQ_U64 = 23
+INTR_ATOMIC_STORE_REL_U32 = 24
+INTR_ATOMIC_STORE_REL_U64 = 25
+INTR_ATOMIC_CAS_U32      = 26
+INTR_ATOMIC_CAS_U64      = 27
+INTR_ATOMIC_FETCH_ADD_U32 = 28
+INTR_ATOMIC_FETCH_ADD_U64 = 29
+
+// ---- asm portable register roles (stored in NK_ASM_BIND.val) ----
+ASM_ROLE_ARG0            = 0
+ASM_ROLE_ARG1            = 1
+ASM_ROLE_ARG2            = 2
+ASM_ROLE_ARG3            = 3
+ASM_ROLE_ARG4            = 4
+ASM_ROLE_ARG5            = 5
+ASM_ROLE_RET0            = 6
+ASM_ROLE_RET1            = 7
+ASM_ROLE_T0              = 8
+ASM_ROLE_T1              = 9
 
 // ---- Type Descriptor (32 bytes, power-of-two: idx << 5) ----
 struct TypeDesc, layout=c
