@@ -128,6 +128,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-net-wire", "bash tests/test_std_net_wire.sh", 1.5),
         Suite("test-std-display-usb", "bash tests/test_std_display_usb.sh", 2.0),
         Suite("test-std-hw", "bash tests/test_std_hw.sh", 2.0),
+        Suite("test-std-gpu-intel", "bash tests/test_std_gpu_intel.sh", 3.0),
         Suite("test-std-gfx-dual", "bash tests/test_std_gfx_dual.sh", 2.5),
         Suite("test-std-gfx-parity", "bash tests/test_std_gfx_parity.sh", 3.0),
         Suite("test-std-aes-gcm", "bash tests/test_std_aes_gcm.sh", 2.0),

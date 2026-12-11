@@ -607,15 +607,274 @@ assert DRM_IOCTL_PRIME_HANDLE_TO_FD == 0xc00c642d
 // Intel Xe DRM uAPI (<drm/xe_drm.h>)
 // ============================================================================
 
-DRM_IOCTL_XE_DEVICE_QUERY       = (IOC_READWRITE << IOC_DIRSHIFT) | (40  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x00)
-DRM_IOCTL_XE_GEM_CREATE         = (IOC_READWRITE << IOC_DIRSHIFT) | (56  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x01)
-DRM_IOCTL_XE_GEM_MMAP_OFFSET    = (IOC_READWRITE << IOC_DIRSHIFT) | (40  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x02)
-DRM_IOCTL_XE_VM_CREATE          = (IOC_READWRITE << IOC_DIRSHIFT) | (32  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x03)
-DRM_IOCTL_XE_VM_DESTROY         = (IOC_WRITE     << IOC_DIRSHIFT) | (24  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x04)
-DRM_IOCTL_XE_VM_BIND            = (IOC_WRITE     << IOC_DIRSHIFT) | (136 << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x05)
-DRM_IOCTL_XE_EXEC_QUEUE_CREATE  = (IOC_READWRITE << IOC_DIRSHIFT) | (48  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x06)
-DRM_IOCTL_XE_EXEC_QUEUE_DESTROY = (IOC_WRITE     << IOC_DIRSHIFT) | (24  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x07)
-DRM_IOCTL_XE_EXEC               = (IOC_WRITE     << IOC_DIRSHIFT) | (56  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x09)
+enum XeDeviceQuery
+	ENGINES = 0
+	MEM_REGIONS = 1
+	CONFIG = 2
+	GT_LIST = 3
+	HWCONFIG = 4
+	GT_TOPOLOGY = 5
+	ENGINE_CYCLES = 6
+end
+
+enum XeConfigParam
+	REV_AND_DEVICE_ID = 0
+	FLAGS = 1
+	MIN_ALIGNMENT = 2
+	VA_BITS = 3
+	MAX_EXEC_QUEUE_PRIORITY = 4
+end
+
+XE_QUERY_CONFIG_FLAG_HAS_VRAM = 1
+
+XE_GT_TYPE_MAIN  = 0
+XE_GT_TYPE_MEDIA = 1
+
+enum XeEngineClass
+	RENDER = 0
+	COPY = 1
+	VIDEO_DECODE = 2
+	VIDEO_ENHANCE = 3
+	COMPUTE = 4
+end
+
+XE_GEM_FLAG_DEFER_BACKING      = 1 << 0
+XE_GEM_FLAG_SCANOUT            = 1 << 1
+XE_GEM_FLAG_NEEDS_VISIBLE_VRAM = 1 << 2
+XE_GEM_CPU_CACHING_WB          = 1
+XE_GEM_CPU_CACHING_WC          = 2
+
+XE_VM_FLAG_SCRATCH_PAGE = 1 << 0
+XE_VM_FLAG_LR_MODE      = 1 << 1
+XE_VM_FLAG_FAULT_MODE   = 1 << 2
+
+enum XeVmBindOp
+	MAP = 0
+	UNMAP = 1
+	MAP_USERPTR = 2
+	UNMAP_ALL = 3
+	PREFETCH = 4
+end
+
+XE_VM_BIND_FLAG_READONLY  = 1 << 0
+XE_VM_BIND_FLAG_IMMEDIATE = 1 << 1
+XE_VM_BIND_FLAG_NULL      = 1 << 2
+
+XE_SYNC_TYPE_SYNCOBJ          = 0
+XE_SYNC_TYPE_TIMELINE_SYNCOBJ = 1
+XE_SYNC_TYPE_USER_FENCE       = 2
+XE_SYNC_FLAG_SIGNAL           = 1 << 0
+
+enum XeUfenceOp
+	EQ = 0
+	NEQ = 1
+	GT = 2
+	GTE = 3
+	LT = 4
+	LTE = 5
+end
+
+XE_UFENCE_FLAG_ABSTIME = 1 << 0
+
+struct DrmXeDeviceQuery
+	extensions: u64
+	query:      u32
+	size:       u32
+	data:       u64
+	reserved:   u64[2]
+end
+assert DrmXeDeviceQuery.SIZE == 40
+assert DrmXeDeviceQuery.query == 8
+assert DrmXeDeviceQuery.data == 16
+
+struct DrmXeQueryConfig
+	num_params: u32
+	pad:        u32
+end
+assert DrmXeQueryConfig.SIZE == 8
+
+struct DrmXeGt
+	type:             u16
+	tile_id:          u16
+	gt_id:            u16
+	pad:              u16[3]
+	reference_clock:  u32
+	near_mem_regions: u64
+	far_mem_regions:  u64
+	reserved:         u64[8]
+end
+assert DrmXeGt.SIZE == 96
+assert DrmXeGt.reference_clock == 12
+assert DrmXeGt.near_mem_regions == 16
+
+struct DrmXeQueryGtList
+	num_gt: u32
+	pad:    u32
+end
+assert DrmXeQueryGtList.SIZE == 8
+
+struct DrmXeGemCreate
+	extensions:  u64
+	size:        u64
+	placement:   u32
+	flags:       u32
+	vm_id:       u32
+	handle:      u32
+	cpu_caching: u16
+	pad:         u16[3]
+	reserved:    u64[2]
+end
+assert DrmXeGemCreate.SIZE == 56
+assert DrmXeGemCreate.placement == 16
+assert DrmXeGemCreate.handle == 28
+assert DrmXeGemCreate.cpu_caching == 32
+
+struct DrmXeGemMmapOffset
+	extensions: u64
+	handle:     u32
+	flags:      u32
+	offset:     u64
+	reserved:   u64[2]
+end
+assert DrmXeGemMmapOffset.SIZE == 40
+assert DrmXeGemMmapOffset.offset == 16
+
+struct DrmXeVmCreate
+	extensions: u64
+	flags:      u32
+	vm_id:      u32
+	reserved:   u64[2]
+end
+assert DrmXeVmCreate.SIZE == 32
+assert DrmXeVmCreate.vm_id == 12
+
+struct DrmXeVmDestroy
+	vm_id:    u32
+	pad:      u32
+	reserved: u64[2]
+end
+assert DrmXeVmDestroy.SIZE == 24
+
+struct DrmXeVmBindOp
+	extensions:                   u64
+	obj:                          u32
+	pat_index:                    u16
+	pad:                          u16
+	obj_offset:                   u64
+	range:                        u64
+	addr:                         u64
+	op:                           u32
+	flags:                        u32
+	prefetch_mem_region_instance: u32
+	pad2:                         u32
+	reserved:                     u64[3]
+end
+assert DrmXeVmBindOp.SIZE == 80
+assert DrmXeVmBindOp.obj_offset == 16
+assert DrmXeVmBindOp.addr == 32
+assert DrmXeVmBindOp.op == 40
+
+struct DrmXeVmBind
+	extensions:    u64
+	vm_id:         u32
+	exec_queue_id: u32
+	pad:           u32
+	num_binds:     u32
+	bind:          DrmXeVmBindOp
+	pad2:          u32
+	num_syncs:     u32
+	syncs:         u64
+	reserved:      u64[2]
+end
+assert DrmXeVmBind.SIZE == 136
+assert DrmXeVmBind.bind == 24
+assert DrmXeVmBind.num_syncs == 108
+assert DrmXeVmBind.syncs == 112
+
+struct DrmXeEngineClassInstance
+	engine_class:    u16
+	engine_instance: u16
+	gt_id:           u16
+	pad:             u16
+end
+assert DrmXeEngineClassInstance.SIZE == 8
+
+struct DrmXeExecQueueCreate
+	extensions:     u64
+	width:          u16
+	num_placements: u16
+	vm_id:          u32
+	flags:          u32
+	exec_queue_id:  u32
+	instances:      u64
+	reserved:       u64[2]
+end
+assert DrmXeExecQueueCreate.SIZE == 48
+assert DrmXeExecQueueCreate.exec_queue_id == 20
+assert DrmXeExecQueueCreate.instances == 24
+
+struct DrmXeExecQueueDestroy
+	exec_queue_id: u32
+	pad:           u32
+	reserved:      u64[2]
+end
+assert DrmXeExecQueueDestroy.SIZE == 24
+
+struct DrmXeExec
+	extensions:       u64
+	exec_queue_id:    u32
+	num_syncs:        u32
+	syncs:            u64
+	address:          u64
+	num_batch_buffer: u16
+	pad:              u16[3]
+	reserved:         u64[2]
+end
+assert DrmXeExec.SIZE == 56
+assert DrmXeExec.address == 24
+assert DrmXeExec.num_batch_buffer == 32
+
+struct DrmXeWaitUserFence
+	extensions:    u64
+	addr:          u64
+	op:            u16
+	flags:         u16
+	pad:           u32
+	value:         u64
+	mask:          u64
+	timeout:       i64
+	exec_queue_id: u32
+	pad2:          u32
+	reserved:      u64[2]
+end
+assert DrmXeWaitUserFence.SIZE == 72
+assert DrmXeWaitUserFence.value == 24
+assert DrmXeWaitUserFence.timeout == 40
+assert DrmXeWaitUserFence.exec_queue_id == 48
+
+struct DrmXeSync
+	extensions:     u64
+	type:           u32
+	flags:          u32
+	handle:         u64
+	timeline_value: u64
+	reserved:       u64[2]
+end
+assert DrmXeSync.SIZE == 48
+assert DrmXeSync.type == 8
+assert DrmXeSync.handle == 16
+assert DrmXeSync.timeline_value == 24
+
+DRM_IOCTL_XE_DEVICE_QUERY       = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmXeDeviceQuery.SIZE      << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x00)
+DRM_IOCTL_XE_GEM_CREATE         = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmXeGemCreate.SIZE        << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x01)
+DRM_IOCTL_XE_GEM_MMAP_OFFSET    = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmXeGemMmapOffset.SIZE    << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x02)
+DRM_IOCTL_XE_VM_CREATE          = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmXeVmCreate.SIZE         << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x03)
+DRM_IOCTL_XE_VM_DESTROY         = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmXeVmDestroy.SIZE        << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x04)
+DRM_IOCTL_XE_VM_BIND            = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmXeVmBind.SIZE           << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x05)
+DRM_IOCTL_XE_EXEC_QUEUE_CREATE  = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmXeExecQueueCreate.SIZE  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x06)
+DRM_IOCTL_XE_EXEC_QUEUE_DESTROY = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmXeExecQueueDestroy.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x07)
+DRM_IOCTL_XE_EXEC               = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmXeExec.SIZE             << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x09)
+DRM_IOCTL_XE_WAIT_USER_FENCE    = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmXeWaitUserFence.SIZE    << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x0a)
 
 assert DRM_IOCTL_XE_DEVICE_QUERY       == 0xc0286440
 assert DRM_IOCTL_XE_GEM_CREATE         == 0xc0386441
@@ -626,3 +885,4 @@ assert DRM_IOCTL_XE_VM_BIND            == 0x40886445
 assert DRM_IOCTL_XE_EXEC_QUEUE_CREATE  == 0xc0306446
 assert DRM_IOCTL_XE_EXEC_QUEUE_DESTROY == 0x40186447
 assert DRM_IOCTL_XE_EXEC               == 0x40386449
+assert DRM_IOCTL_XE_WAIT_USER_FENCE    == 0xc048644a
