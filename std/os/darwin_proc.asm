@@ -77,6 +77,24 @@ if_abi darwin_a64
 		stack_net 0
 	end
 
+	// hydro: function setsid(): i32
+	contract setsid
+		inputs    none
+		outputs   x0
+		clobbers  x1, x16, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function spawn_capture(exe_path: *const u8, argv: **const u8, envp: **const u8, out_buf: *u8, cap: usize, out_wstatus: *i32): isize
+	contract spawn_capture
+		inputs    x0, x1, x2, x3, x4, x5
+		outputs   x0
+		clobbers  x1, x2, x3, x4, x5, x9, x10, x16, flags
+		stack_max 400
+		stack_net 0
+	end
+
 	contract find_on_path
 		inputs    x0, x1, x2, x3
 		outputs   x0
@@ -180,6 +198,201 @@ if_abi darwin_a64
 	.err:
 		neg x0, x0
 		ret
+
+		// setsid() -> x0=sid (>0) or -errno
+		align 4
+	setsid:
+		mov x16, dar.SYS_SETSID
+		svc 0x80
+		b.cs .err
+		ret
+	.err:
+		neg x0, x0
+		ret
+
+		// spawn_capture(x0=exe_path, x1=argv, x2=envp, x3=out_buf, x4=cap, x5=out_wstatus) -> x0=bytes_captured or -errno
+		// Forks a child via XNU SYS_FORK, redirects child stdout to pipe and stderr to /dev/null,
+		// execs exe_path, captures up to cap bytes into out_buf while draining excess output to prevent
+		// pipe deadlock, reaps child via SYS_WAIT4, and optionally writes raw wait status to *out_wstatus.
+		align 4
+	spawn_capture:
+		cmp x4, 0
+		b.ge .sc_cap_ok
+		mov x0, -dar.EINVAL
+		ret
+	.sc_cap_ok:
+		frame save x19, x20, x21, x22, x23, x24, locals(exe_p: u64, argv_p: u64, envp_p: u64, wstat_out_p: u64, wstat: i32, drain: u8[256]), align 16
+			str x0, [sp, frame.exe_p]
+			str x1, [sp, frame.argv_p]
+			str x2, [sp, frame.envp_p]
+			mov x19, x3                     // buf_s
+			mov x20, x4                     // cap_s
+			str x5, [sp, frame.wstat_out_p]
+
+			// Create pipe: XNU SYS_PIPE returns (x0=read_fd, x1=write_fd)
+			mov x16, dar.SYS_PIPE
+			svc 0x80
+			b.cs .sc_pipe_err
+			mov x22, x0                     // pipe_r
+			mov x21, x1                     // pipe_w (later total)
+
+			// Fork: XNU SYS_FORK returns (x0=pid, x1=1) in child, (x0=child_pid, x1=0) in parent
+			mov x16, dar.SYS_FORK
+			svc 0x80
+			b.cs .sc_fork_err
+			cbnz x1, .sc_child
+
+			// ---- Parent process ----
+			mov x23, x0                     // child pid
+			mov x0, x21
+			mov x16, dar.SYS_CLOSE
+			svc 0x80
+
+			mov x21, 0                      // total
+			mov x24, 0                      // read_err
+
+		.sc_rd_lp:
+			cmp x21, x20
+			b.hs .sc_drain_chk
+			mov x0, x22
+			add x1, x19, x21
+			sub x2, x20, x21
+			mov x16, dar.SYS_READ
+			svc 0x80
+			b.cs .sc_rd_err
+			cbz x0, .sc_close_r
+			add x21, x21, x0
+			b .sc_rd_lp
+		.sc_rd_err:
+			cmp x0, dar.EINTR
+			b.eq .sc_rd_lp
+			neg x24, x0
+			b .sc_close_r
+
+		.sc_drain_chk:
+			cbnz x24, .sc_close_r
+		.sc_drain_lp:
+			mov x0, x22
+			add x1, sp, frame.drain
+			mov x2, 256
+			mov x16, dar.SYS_READ
+			svc 0x80
+			b.cs .sc_dr_err
+			cbz x0, .sc_close_r
+			b .sc_drain_lp
+		.sc_dr_err:
+			cmp x0, dar.EINTR
+			b.eq .sc_drain_lp
+			neg x24, x0
+
+		.sc_close_r:
+			mov x0, x22
+			mov x16, dar.SYS_CLOSE
+			svc 0x80
+
+			// Reap child via SYS_WAIT4(pid, &wstat, 0, 0), retrying EINTR
+			str wzr, [sp, frame.wstat]
+		.sc_wait_lp:
+			mov x0, x23
+			add x1, sp, frame.wstat
+			mov x2, 0
+			mov x3, 0
+			mov x16, dar.SYS_WAIT4
+			svc 0x80
+			b.cs .sc_wait_err
+			ldr x9, [sp, frame.wstat_out_p]
+			cbz x9, .sc_ret_ok
+			ldr w10, [sp, frame.wstat]
+			str w10, [x9]
+			b .sc_ret_ok
+		.sc_wait_err:
+			cmp x0, dar.EINTR
+			b.eq .sc_wait_lp
+			neg x0, x0
+			cbz x24, .sc_done
+			mov x0, x24
+			b .sc_done
+		.sc_ret_ok:
+			cbnz x24, .sc_ret_rerr
+			mov x0, x21
+			b .sc_done
+		.sc_ret_rerr:
+			mov x0, x24
+			b .sc_done
+
+		.sc_child:
+			// ---- Child process ----
+			mov x0, x22
+			mov x16, dar.SYS_CLOSE
+			svc 0x80
+
+			// Redirect STDOUT (fd 1) to pipe_w (x21)
+			cmp x21, dar.STDOUT
+			b.eq .sc_ch_stderr
+			mov x0, x21
+			mov x1, dar.STDOUT
+			mov x16, dar.SYS_DUP2
+			svc 0x80
+			b.cs .sc_ch_exit127
+			mov x0, x21
+			mov x16, dar.SYS_CLOSE
+			svc 0x80
+
+		.sc_ch_stderr:
+			// Redirect STDERR (fd 2) to /dev/null
+			mov x0, dar.AT_FDCWD
+			adr x1, _dsc_dev_null
+			movi x2, dar.O_WRONLY | dar.O_CLOEXEC
+			mov x3, 0
+			mov x16, dar.SYS_OPENAT
+			svc 0x80
+			b.cs .sc_ch_exec
+			mov x22, x0
+			cmp x22, dar.STDERR
+			b.ne .sc_ch_dup_err
+			mov x0, dar.STDERR
+			mov x1, dar.F_SETFD
+			mov x2, 0
+			mov x16, dar.SYS_FCNTL
+			svc 0x80
+			b .sc_ch_exec
+		.sc_ch_dup_err:
+			mov x0, x22
+			mov x1, dar.STDERR
+			mov x16, dar.SYS_DUP2
+			svc 0x80
+			mov x0, x22
+			mov x16, dar.SYS_CLOSE
+			svc 0x80
+
+		.sc_ch_exec:
+			ldr x0, [sp, frame.exe_p]
+			ldr x1, [sp, frame.argv_p]
+			ldr x2, [sp, frame.envp_p]
+			mov x16, dar.SYS_EXECVE
+			svc 0x80
+		.sc_ch_exit127:
+			mov x0, 127
+			mov x16, dar.SYS_EXIT
+			svc 0x80
+
+		.sc_fork_err:
+			neg x24, x0
+			mov x0, x22
+			mov x16, dar.SYS_CLOSE
+			svc 0x80
+			mov x0, x21
+			mov x16, dar.SYS_CLOSE
+			svc 0x80
+			mov x0, x24
+			b .sc_done
+		.sc_pipe_err:
+			neg x0, x0
+		.sc_done:
+		end
+		ret
+	_dsc_dev_null:
+		byte "/dev/null", 0
 
 		// find_on_path(x0=name_cstr, x1=envp, x2=dst_buf, x3=cap) -> x0=len (> 0 && < cap) or 0
 		// Resolves executable on POSIX PATH (or directly when name_cstr contains '/').

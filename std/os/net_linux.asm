@@ -19,10 +19,6 @@ import "../net/http.asm" as http
 import "../net/dns.asm" as dns
 import "linux.asm" as linux
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Unified Contracts (`sysv_x64`, `aapcs64`)
 // ============================================================================
@@ -61,6 +57,60 @@ end
 
 contract recv_some
 	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 16
+	stack_net 0
+end
+
+// hydro: function udp_socket(): i32
+contract udp_socket
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 16
+	stack_net 0
+end
+
+// hydro: function udp_bind(sock: i32, ipv4_net: u32, port_host: u16): i32
+contract udp_bind
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function udp_sendto(sock: i32, buf: *const u8, len: usize, dst_addr: *const u8): isize
+contract udp_sendto
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 16
+	stack_net 0
+end
+
+// hydro: function udp_recvfrom(sock: i32, buf: *u8, len: usize, src_addr: *u8): isize
+contract udp_recvfrom
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function shutdown(sock: i32, how: i32): i32
+contract shutdown
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 16
+	stack_net 0
+end
+
+// hydro: function close(sock: i32): i32
+contract close
+	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 16
@@ -302,6 +352,103 @@ recv_some:
 			a4 = 0
 			a5 = 0
 			invoke linux.recvfrom
+		end
+		ret
+	end
+
+// udp_socket() -> ret0=fd or -errno
+align 16
+udp_socket:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		frame save abi.lr, align 16
+			a0 = sys.AF_INET
+			movi @a1, sys.SOCK_DGRAM | sys.SOCK_CLOEXEC
+			a2 = 0
+			invoke linux.socket
+		end
+		ret
+	end
+
+// udp_bind(arg0=sock, arg1=ipv4_net_u32, arg2=port_host_u16) -> ret0=0 or -errno
+align 16
+udp_bind:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(sa: sys.SockAddrIn), align 16
+			t0 = 0
+			mem64[stack + frame.sa + 0] = t0
+			mem64[stack + frame.sa + 8] = t0
+			t0 = sys.AF_INET
+			mem16[stack + frame.sa + sys.SockAddrIn.sin_family] = t0:32
+			t0 = a2
+			t0 &= 0xFF
+			t0 <<= 8
+			t1 = a2
+			t1 >>= 8
+			t1 &= 0xFF
+			t0 |= t1
+			mem16[stack + frame.sa + sys.SockAddrIn.sin_port] = t0:32
+			mem32[stack + frame.sa + sys.SockAddrIn.sin_addr] = a1:32
+			addr_stack @a1, frame.sa
+			a2 = sys.SockAddrIn.SIZE
+			invoke linux.bind
+		end
+		ret
+	end
+
+// udp_sendto(arg0=sock, arg1=buf, arg2=len, arg3=SockAddrIn*) -> ret0=bytes_sent or -errno
+align 16
+udp_sendto:
+	do
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		frame save abi.lr, align 16
+			a4 = a3
+			a3 = 0
+			a5 = sys.SockAddrIn.SIZE
+			invoke linux.sendto
+		end
+		ret
+	end
+
+// udp_recvfrom(arg0=sock, arg1=buf, arg2=len, arg3=SockAddrIn*_or_0) -> ret0=bytes_read or -errno
+align 16
+udp_recvfrom:
+	do
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0
+		frame save abi.lr, locals(slen: u32), align 16
+			a4 = a3
+			a3 = 0
+			if a4 ~= 0 then
+				t0 = sys.SockAddrIn.SIZE
+				mem32[stack + frame.slen] = t0:32
+				addr_stack @a5, frame.slen
+			else
+				a5 = 0
+			end
+			invoke linux.recvfrom
+		end
+		ret
+	end
+
+// shutdown(arg0=sock, arg1=how) -> ret0=0 or -errno
+align 16
+shutdown:
+	do
+		frame save abi.lr, align 16
+			invoke linux.shutdown
+		end
+		ret
+	end
+
+// close(arg0=sock) -> ret0=0 or -errno
+align 16
+close:
+	do
+		frame save abi.lr, align 16
+			invoke linux.close
 		end
 		ret
 	end

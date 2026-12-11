@@ -6,9 +6,17 @@ module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
 
-if_arch x86
-	bits 64
+if_arch aarch64
+	_SYS_MKNODAT   = 33
+	_SYS_SYMLINKAT = 36
+elseif_arch x86
+	_SYS_MKNODAT   = 259
+	_SYS_SYMLINKAT = 266
 end
+_S_IFIFO    = 0x1000
+_STATX_SIZE = 0x200
+
+alias exists = file_exists
 
 // ---- Linux struct linux_dirent64 header (19 bytes; d_name follows at offset 19) ----
 // Layout is identical on x86-64 and AArch64.
@@ -321,6 +329,96 @@ contract dir_walk_next
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.syscall_clobbers, flags
 	stack_max 160
+	stack_net 0
+end
+
+// hydro: function openat(dirfd: i32, path: *const u8, flags: i32, mode: u32): i32
+contract openat
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function ftruncate(fd: i32, length: i64): i32
+contract ftruncate
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function file_size(path: *const u8): i64
+contract file_size
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
+	stack_max 272
+	stack_net 0
+end
+
+// hydro: function mkdir(path: *const u8, mode: u32): i32
+contract mkdir
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function rmdir(path: *const u8): i32
+contract rmdir
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function unlink(path: *const u8): i32
+contract unlink
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function rename(old_path: *const u8, new_path: *const u8): i32
+contract rename
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function renameat(olddirfd: i32, oldpath: *const u8, newdirfd: i32, newpath: *const u8): i32
+contract renameat
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg4, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function symlinkat(target: *const u8, newdirfd: i32, linkpath: *const u8): i32
+contract symlinkat
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function mkfifo(path: *const u8, mode: u32): i32
+contract mkfifo
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
 	stack_net 0
 end
 
@@ -1510,6 +1608,135 @@ dir_walk_next:
 			end
 			.dw_ret:
 		end
+		ret
+	end
+
+// openat(arg0=dirfd, arg1=path, arg2=flags, arg3=mode) -> ret0=fd or -errno
+openat:
+	do
+		if_arch x86
+			mov r10, rcx
+		elseif_arch aarch64
+		end
+		sys_trap sys.SYS_OPENAT
+		ret
+	end
+
+// ftruncate(arg0=fd, arg1=length) -> ret0=0 or -errno
+ftruncate:
+	do
+		sys_trap sys.SYS_FTRUNCATE
+		ret
+	end
+
+// file_size(arg0=path) -> ret0=size_bytes or -errno
+file_size:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let res @ abi.ret0
+		frame locals(stx: u8[256]), align 16
+			a1 = a0
+			a0 = sys.AT_FDCWD
+			a2 = 0
+			addr_stack @a4, frame.stx
+			if_arch x86
+				mov r10d, _STATX_SIZE
+			elseif_arch aarch64
+				mov @a3, _STATX_SIZE
+			end
+			sys_trap sys.SYS_STATX
+			if res == 0 then
+				res = mem64[stack + frame.stx + 40]
+			end
+		end
+		ret
+	end
+
+// mkdir(arg0=path, arg1=mode) -> ret0=0 or -errno
+mkdir:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		a2 = a1
+		a1 = a0
+		a0 = sys.AT_FDCWD
+		sys_trap sys.SYS_MKDIRAT
+		ret
+	end
+
+// rmdir(arg0=path) -> ret0=0 or -errno
+rmdir:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		a1 = a0
+		a0 = sys.AT_FDCWD
+		a2 = sys.AT_REMOVEDIR
+		sys_trap sys.SYS_UNLINKAT
+		ret
+	end
+
+// unlink(arg0=path) -> ret0=0 or -errno
+unlink:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		a1 = a0
+		a0 = sys.AT_FDCWD
+		a2 = 0
+		sys_trap sys.SYS_UNLINKAT
+		ret
+	end
+
+// rename(arg0=old_path, arg1=new_path) -> ret0=0 or -errno
+rename:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		a3 = a1
+		a1 = a0
+		a0 = sys.AT_FDCWD
+		a2 = sys.AT_FDCWD
+		a4 = 0
+		if_arch x86
+			mov r10, rcx
+		elseif_arch aarch64
+		end
+		sys_trap sys.SYS_RENAMEAT2
+		ret
+	end
+
+// renameat(arg0=olddirfd, arg1=oldpath, arg2=newdirfd, arg3=newpath) -> ret0=0 or -errno
+renameat:
+	do
+		let a4 @ abi.arg4
+		a4 = 0
+		if_arch x86
+			mov r10, rcx
+		elseif_arch aarch64
+		end
+		sys_trap sys.SYS_RENAMEAT2
+		ret
+	end
+
+// symlinkat(arg0=target, arg1=newdirfd, arg2=linkpath) -> ret0=0 or -errno
+symlinkat:
+	do
+		sys_trap _SYS_SYMLINKAT
+		ret
+	end
+
+// mkfifo(arg0=path, arg1=mode) -> ret0=0 or -errno
+mkfifo:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		a2 = a1
+		a2 &= 0xfff
+		a2 |= _S_IFIFO
+		a1 = a0
+		a0 = sys.AT_FDCWD
+		if_arch x86
+			xor r10d, r10d
+		elseif_arch aarch64
+			mov @a3, 0
+		end
+		sys_trap _SYS_MKNODAT
 		ret
 	end
 

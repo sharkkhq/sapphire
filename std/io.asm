@@ -1,11 +1,15 @@
-// std/io.asm — Layer 2: Buffered I/O over Linux file descriptors (BufWriter, BufReader)
-// Dependencies: Layer 0 (std/abi/linux.asm)
-// Portable dual-arch (`aapcs64`, `sysv_x64`), explicit caller-owned buffers, 0 bytes on import.
+// std/io.asm — Layer 2: Buffered I/O over POSIX file descriptors (BufWriter, BufReader)
+// Dependencies: Layer 0 (std/abi/linux.asm or std/abi/darwin.asm)
+// Portable across `aapcs64`, `sysv_x64`, and `darwin_a64`; explicit caller-owned buffers; 0 bytes on import.
 // Regions: text
 
 module_version 1, 0, 0
 
-import "abi/linux.asm" as lsys
+if_abi darwin
+	import "abi/darwin.asm" as os_abi
+else
+	import "abi/linux.asm" as os_abi
+end
 
 struct BufWriter, layout=c
 	fd:  i64
@@ -33,10 +37,6 @@ assert BufReader.cap == 16
 assert BufReader.pos == 24
 assert BufReader.end_pos == 32
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Contracts (Unified Portable ABI)
 // ============================================================================
@@ -63,7 +63,7 @@ end
 contract writer_write
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 144
 	stack_net 0
 end
@@ -72,7 +72,7 @@ end
 contract writer_write_byte
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 192
 	stack_net 0
 end
@@ -81,7 +81,7 @@ end
 contract writer_write_cstr
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 144
 	stack_net 0
 end
@@ -155,12 +155,20 @@ writer_flush:
 					a1 = buf
 					a1 += off
 					a2 = rem
-					sys_trap lsys.SYS_WRITE
+					if_abi darwin_a64
+						mov x16, os_abi.SYS_WRITE
+						svc 0x80
+						b.cc .wf_ok
+						neg x0, x0
+						.wf_ok:
+					else
+						sys_trap os_abi.SYS_WRITE
+					end
 
 					if res <s 0 then
 						tmp = res
 						tmp = -tmp
-						if tmp == lsys.EINTR then
+						if tmp == os_abi.EINTR then
 							// Retry interrupted write
 						else
 							// Real error: shift unwritten bytes down to buf[0..rem)
@@ -191,7 +199,7 @@ writer_flush:
 								end
 								mem64[bw + BufWriter.len] = rem
 							end
-							res = lsys.EIO
+							res = os_abi.EIO
 							res = -res
 							break
 						else
@@ -296,19 +304,27 @@ writer_write:
 							a1 = src
 							a1 += off
 							a2 = rem
-							sys_trap lsys.SYS_WRITE
+							if_abi darwin_a64
+								mov x16, os_abi.SYS_WRITE
+								svc 0x80
+								b.cc .ww_ok
+								neg x0, x0
+								.ww_ok:
+							else
+								sys_trap os_abi.SYS_WRITE
+							end
 
 							if res <s 0 then
 								dst = res
 								dst = -dst
-								if dst == lsys.EINTR then
+								if dst == os_abi.EINTR then
 									// Retry
 								else
 									break
 								end
 							else
 								if res == 0 then
-									res = lsys.EIO
+									res = os_abi.EIO
 									res = -res
 									break
 								else
@@ -453,12 +469,20 @@ reader_read:
 					a0 = mem64[br + BufReader.fd]
 					a1 = mem64[br + BufReader.buf]
 					a2 = mem64[br + BufReader.cap]
-					sys_trap lsys.SYS_READ
+					if_abi darwin_a64
+						mov x16, os_abi.SYS_READ
+						svc 0x80
+						b.cc .rr_ok
+						neg x0, x0
+						.rr_ok:
+					else
+						sys_trap os_abi.SYS_READ
+					end
 					buf = 1
 					if res <s 0 then
 						b = res
 						b = -b
-						if b == lsys.EINTR then
+						if b == os_abi.EINTR then
 							buf = 0
 						end
 					end
@@ -498,33 +522,43 @@ reader_read_line:
 	do
 		let br_in @ abi.arg0, dst_in @ abi.arg1, cap_in @ abi.arg2
 		let br @ abi.s0, dst @ abi.s1, cap @ abi.s2
-		let written @ abi.s3, pos @ abi.s4, endp @ abi.s5
+		let written @ abi.s3, pos @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let buf @ abi.arg3, b @ abi.t0, tmp @ abi.t1
 		let res @ abi.ret0
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(endp: u64), align 16
 			br = br_in
 			dst = dst_in
 			cap = cap_in
 			written = 0
 			res = 0
 			pos = mem64[br + BufReader.pos]
-			endp = mem64[br + BufReader.end_pos]
+			tmp = mem64[br + BufReader.end_pos]
+			mem64[stack + frame.endp] = tmp
 
 			repeat
-				if pos == endp then
+				tmp = mem64[stack + frame.endp]
+				if pos == tmp then
 					// Refill internal buffer retrying EINTR
 					repeat
 						a0 = mem64[br + BufReader.fd]
 						a1 = mem64[br + BufReader.buf]
 						a2 = mem64[br + BufReader.cap]
-						sys_trap lsys.SYS_READ
+						if_abi darwin_a64
+							mov x16, os_abi.SYS_READ
+							svc 0x80
+							b.cc .rrl_ok
+							neg x0, x0
+							.rrl_ok:
+						else
+							sys_trap os_abi.SYS_READ
+						end
 						b = 1
 						if res <s 0 then
 							tmp = res
 							tmp = -tmp
-							if tmp == lsys.EINTR then
+							if tmp == os_abi.EINTR then
 								b = 0
 							end
 						end
@@ -544,16 +578,17 @@ reader_read_line:
 						break
 					end
 					pos = 0
-					endp = res
+					mem64[stack + frame.endp] = res
 				end
 
 				buf = mem64[br + BufReader.buf]
 				tmp = 0
-				while pos <u endp do
+				a2 = mem64[stack + frame.endp]
+				while pos <u a2 do
 					if written == cap then
 						mem64[br + BufReader.pos] = pos
-						mem64[br + BufReader.end_pos] = endp
-						res = lsys.ENOSPC
+						mem64[br + BufReader.end_pos] = a2
+						res = os_abi.ENOSPC
 						res = -res
 						tmp = 1
 						break
@@ -564,7 +599,7 @@ reader_read_line:
 					written += 1
 					if b == 10 then
 						mem64[br + BufReader.pos] = pos
-						mem64[br + BufReader.end_pos] = endp
+						mem64[br + BufReader.end_pos] = a2
 						res = written
 						tmp = 1
 						break

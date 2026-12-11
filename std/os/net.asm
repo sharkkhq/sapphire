@@ -8,7 +8,8 @@
 // using `resolve_ipv4`, and `iat`/`idt`/`rdata` on win64).
 //
 // Common Cross-OS Aliases (all 5 targets):
-//   tcp_listen, tcp_accept, tcp_connect, send_all, recv_some, resolve_ipv4
+//   tcp_listen, tcp_accept, tcp_connect, send_all, recv_some, resolve_ipv4,
+//   udp_socket, udp_bind, udp_sendto, udp_recvfrom, shutdown, close
 
 module_version 1, 0, 0
 
@@ -20,6 +21,12 @@ if_abi linux
 	alias tcp_connect  = impl.tcp_connect
 	alias send_all     = impl.send_all
 	alias recv_some    = impl.recv_some
+	alias udp_socket   = impl.udp_socket
+	alias udp_bind     = impl.udp_bind
+	alias udp_sendto   = impl.udp_sendto
+	alias udp_recvfrom = impl.udp_recvfrom
+	alias shutdown     = impl.shutdown
+	alias close        = impl.close
 	alias resolve_ipv4 = impl.resolve_ipv4
 
 	region text, align=16
@@ -33,6 +40,12 @@ elseif_abi darwin
 	alias tcp_connect  = impl.tcp_connect
 	alias send_all     = impl.send_all
 	alias recv_some    = impl.recv_some
+	alias udp_socket   = impl.udp_socket
+	alias udp_bind     = impl.udp_bind
+	alias udp_sendto   = impl.udp_sendto
+	alias udp_recvfrom = impl.udp_recvfrom
+	alias shutdown     = impl.shutdown
+	alias close        = impl.close
 	alias resolve_ipv4 = impl.resolve_ipv4
 	alias local_port   = impl.local_port
 	alias set_nonblock = impl.set_nonblock

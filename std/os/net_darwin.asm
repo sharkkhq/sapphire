@@ -73,15 +73,69 @@ if_abi darwin_a64
 	contract recv_some
 		inputs    x0, x1, x2
 		outputs   x0
-		clobbers  x1..x5, x9, x16, flags
+		clobbers  x1..x5, x9, x10, x16, flags
 		stack_max 16
+		stack_net 0
+	end
+
+	// hydro: function udp_socket(): i32
+	contract udp_socket
+		inputs    none
+		outputs   x0
+		clobbers  x1, x2, x16, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function udp_bind(sock: i32, ipv4_net: u32, port_host: u16): i32
+	contract udp_bind
+		inputs    x0, x1, x2
+		outputs   x0
+		clobbers  x1, x2, x9, x10, x16, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	// hydro: function udp_sendto(sock: i32, buf: *const u8, len: usize, dst_addr: *const u8): isize
+	contract udp_sendto
+		inputs    x0, x1, x2, x3
+		outputs   x0
+		clobbers  x1, x3, x4, x5, x9, x10, x16, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function udp_recvfrom(sock: i32, buf: *u8, len: usize, src_addr: *u8): isize
+	contract udp_recvfrom
+		inputs    x0, x1, x2, x3
+		outputs   x0
+		clobbers  x1, x3, x4, x5, x9, x10, x16, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	// hydro: function shutdown(sock: i32, how: i32): i32
+	contract shutdown
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x1, x16, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function close(sock: i32): i32
+	contract close
+		inputs    x0
+		outputs   x0
+		clobbers  x1, x16, flags
+		stack_max 0
 		stack_net 0
 	end
 
 	contract resolve_ipv4
 		inputs    x0
 		outputs   x0
-		clobbers  x1..x16, flags
+		clobbers  x1..x17, flags
 		stack_max 1280
 		stack_net 0
 	end
@@ -308,8 +362,10 @@ if_abi darwin_a64
 		align 4
 	recv_some:
 		mov x9, x0
+		mov x10, x1
 	.nr_retry:
 		mov x0, x9
+		mov x1, x10
 		mov x3, 0
 		mov x4, 0
 		mov x5, 0
@@ -320,6 +376,119 @@ if_abi darwin_a64
 	.nr_chk:
 		cmp x0, dar.EINTR
 		b.eq .nr_retry
+		neg x0, x0
+		ret
+
+		// udp_socket() -> x0=fd or -errno
+		align 4
+	udp_socket:
+		mov x0, dar.AF_INET
+		mov x1, dar.SOCK_DGRAM
+		mov x2, 0
+		mov x16, dar.SYS_SOCKET
+		svc 0x80
+		b.cs .us_err
+		ret
+	.us_err:
+		neg x0, x0
+		ret
+
+		// udp_bind(x0=sock, w1=ipv4_net_u32, w2=port_host_u16) -> x0=0 or -errno
+		align 4
+	udp_bind:
+		frame locals(sa: dar.SockAddrIn), align 16
+			str xzr, [sp, frame.sa + 0]
+			str xzr, [sp, frame.sa + 8]
+			mov w9, dar.SockAddrIn.SIZE
+			strb w9, [sp, frame.sa + dar.SockAddrIn.sin_len]
+			mov w9, dar.AF_INET
+			strb w9, [sp, frame.sa + dar.SockAddrIn.sin_family]
+			rev16 w10, w2
+			strh w10, [sp, frame.sa + dar.SockAddrIn.sin_port]
+			str w1, [sp, frame.sa + dar.SockAddrIn.sin_addr]
+			add x1, sp, frame.sa
+			mov x2, dar.SockAddrIn.SIZE
+			mov x16, dar.SYS_BIND
+			svc 0x80
+			b.cs .ub_err
+			b .ub_done
+		.ub_err:
+			neg x0, x0
+		.ub_done:
+		end
+		ret
+
+		// udp_sendto(x0=sock, x1=buf, x2=len, x3=SockAddrIn*) -> x0=bytes_sent or -errno
+		align 4
+	udp_sendto:
+		mov x9, x0
+		mov x10, x1
+		mov x4, x3
+	.ust_retry:
+		mov x0, x9
+		mov x1, x10
+		mov x3, 0
+		mov x5, dar.SockAddrIn.SIZE
+		mov x16, dar.SYS_SENDTO
+		svc 0x80
+		b.cs .ust_chk
+		ret
+	.ust_chk:
+		cmp x0, dar.EINTR
+		b.eq .ust_retry
+		neg x0, x0
+		ret
+
+		// udp_recvfrom(x0=sock, x1=buf, x2=len, x3=SockAddrIn*_or_0) -> x0=bytes_read or -errno
+		align 4
+	udp_recvfrom:
+		frame locals(slen: u32), align 16
+			mov x9, x0
+			mov x10, x1
+			mov x4, x3
+		.urf_retry:
+			mov x0, x9
+			mov x1, x10
+			mov x3, 0
+			cbz x4, .urf_no_addr
+			mov w5, dar.SockAddrIn.SIZE
+			str w5, [sp, frame.slen]
+			add x5, sp, frame.slen
+			b .urf_go
+		.urf_no_addr:
+			mov x5, 0
+		.urf_go:
+			mov x16, dar.SYS_RECVFROM
+			svc 0x80
+			b.cs .urf_chk
+			b .urf_done
+		.urf_chk:
+			cmp x0, dar.EINTR
+			b.eq .urf_retry
+			neg x0, x0
+		.urf_done:
+		end
+		ret
+
+		// shutdown(x0=sock, x1=how) -> x0=0 or -errno
+		align 4
+	shutdown:
+		mov x16, dar.SYS_SHUTDOWN
+		svc 0x80
+		b.cs .sh_err
+		ret
+	.sh_err:
+		neg x0, x0
+		ret
+
+		// close(x0=sock) -> x0=0 or -errno
+		align 4
+	close:
+		mov x16, dar.SYS_CLOSE
+		svc 0x80
+		b.cs .cl_err
+		ret
+	.cl_err:
 		neg x0, x0
 		ret
 

@@ -116,6 +116,15 @@ if_abi darwin_a64
 		stack_net 0
 	end
 
+	// hydro: function clock_monotonic_ns(): u64
+	contract clock_monotonic_ns
+		inputs    none
+		outputs   x0
+		clobbers  x1, x2, x3, x4, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	region text, align=16
 
 	// exit(x0=code) [noreturn]
@@ -315,6 +324,26 @@ if_abi darwin_a64
 		strb wzr, [x9]
 		add sp, sp, dar.PROC_PIDPATHINFO_MAXSIZE
 		mov x0, -dar.ERANGE
+		ret
+
+		align 4
+		// clock_monotonic_ns() -> x0=monotonic nanoseconds (zero-syscall EL0 cntvct_el0/cntfrq_el0)
+		// Overflow-safe: sec = cnt / frq; rem = cnt % frq; ns = sec * 1_000_000_000 + (rem * 1_000_000_000) / frq.
+	clock_monotonic_ns:
+		isb
+		mrs x0, cntvct_el0
+		mrs x1, cntfrq_el0
+		cbz x1, .cmn_zero
+		udiv x2, x0, x1
+		msub x3, x2, x1, x0
+		movi x4, 1000000000
+		mul x2, x2, x4
+		mul x3, x3, x4
+		udiv x3, x3, x1
+		add x0, x2, x3
+		ret
+	.cmn_zero:
+		mov x0, 0
 		ret
 
 	end

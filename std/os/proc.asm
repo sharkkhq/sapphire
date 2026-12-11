@@ -7,7 +7,7 @@
 // Emits 0 bytes on import. Caller emits `text` (and `iat`/`idt`/`rdata` on win64).
 //
 // Common Cross-OS Aliases:
-//   find_on_path (all 5 targets), pipe_create (darwin, win64)
+//   find_on_path, pipe_create (all 5 targets), setsid & spawn_capture (linux, darwin)
 // Plus OS-native process/descriptor exports forwarded directly without thunks.
 
 module_version 1, 0, 0
@@ -16,10 +16,11 @@ if_abi linux
 	import "linux_proc.asm" as impl
 
 	alias find_on_path    = impl.find_on_path
-	alias fork       = impl.fork
+	alias pipe_create     = impl.pipe_create
+	alias fork            = impl.fork
 	alias execve          = impl.execve
 	alias wait4           = impl.wait4
-	alias kill       = impl.kill
+	alias kill            = impl.kill
 	alias getppid         = impl.getppid
 	alias dup2            = impl.dup2
 	alias dup3            = impl.dup3
@@ -39,15 +40,17 @@ if_abi linux
 elseif_abi darwin
 	import "darwin_proc.asm" as impl
 
-	alias find_on_path = impl.find_on_path
-	alias pipe_create  = impl.pipe_create
-	alias fork    = impl.fork
-	alias execve       = impl.execve
-	alias wait4        = impl.wait4
-	alias kill    = impl.kill
-	alias getppid      = impl.getppid
-	alias dup2         = impl.dup2
-	alias fcntl        = impl.fcntl
+	alias find_on_path  = impl.find_on_path
+	alias pipe_create   = impl.pipe_create
+	alias fork          = impl.fork
+	alias execve        = impl.execve
+	alias wait4         = impl.wait4
+	alias kill          = impl.kill
+	alias getppid       = impl.getppid
+	alias dup2          = impl.dup2
+	alias fcntl         = impl.fcntl
+	alias setsid        = impl.setsid
+	alias spawn_capture = impl.spawn_capture
 
 	region text, align=16
 		emit impl.text

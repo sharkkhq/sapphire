@@ -71,7 +71,7 @@ NS_VISUAL_EFFECT_MATERIAL_HUD_WINDOW   = 13
 NS_VISUAL_EFFECT_MATERIAL_UNDER_WINDOW = 21
 
 // ---- AppKit NSEvent Types & Modifier Flags ----
-NS_EVENT_LEFT_MOUSE_DOWN               = 1
+NS_EVENT_LEFT_MOUSE_DOWN               = 1 // advise:ignore enum-opportunity
 NS_EVENT_LEFT_MOUSE_UP                 = 2
 NS_EVENT_RIGHT_MOUSE_DOWN              = 3
 NS_EVENT_RIGHT_MOUSE_UP                = 4
@@ -132,7 +132,7 @@ assert DarwinProcs.cg_image_create == 80
 assert DarwinProcs.default_run_loop_mode == 104
 
 // ---- Darwin / XNU BSD Syscall Numbers (AArch64: x16 = num, svc #0x80; carry flag C=1 -> errno in x0) ----
-SYS_EXIT            = 1
+SYS_EXIT            = 1 // advise:ignore enum-opportunity
 SYS_FORK            = 2
 SYS_READ            = 3
 SYS_WRITE           = 4
@@ -140,6 +140,8 @@ SYS_OPEN            = 5
 SYS_CLOSE           = 6
 SYS_WAIT4           = 7
 SYS_UNLINK          = 10
+SYS_CHDIR           = 12
+SYS_FCHDIR          = 13
 SYS_GETPID          = 20
 SYS_RECVFROM        = 29
 SYS_ACCEPT          = 30
@@ -160,11 +162,16 @@ SYS_BIND            = 104
 SYS_SETSOCKOPT      = 105
 SYS_LISTEN          = 106
 SYS_RENAME          = 128
+SYS_FLOCK           = 131 // advise:ignore enum-opportunity
+SYS_MKFIFO          = 132
 SYS_SENDTO          = 133
+SYS_SHUTDOWN        = 134
 SYS_MKDIR           = 136
 SYS_RMDIR           = 137
+SYS_SETSID          = 147
 SYS_PREAD           = 153
 SYS_PWRITE          = 154
+SYS_FDATASYNC       = 187
 SYS_MMAP            = 197
 SYS_LSEEK           = 199
 SYS_FTRUNCATE       = 201
@@ -176,24 +183,50 @@ SYS_GETDIRENTRIES64 = 344
 SYS_KQUEUE          = 362
 SYS_KEVENT          = 363
 SYS_OPENAT          = 463
+SYS_RENAMEAT        = 465
 SYS_FACCESSAT       = 466
+SYS_FSTATAT64       = 470
+SYS_UNLINKAT        = 472 // advise:ignore enum-opportunity
+SYS_READLINKAT      = 473
+SYS_SYMLINKAT       = 474
+SYS_MKDIRAT         = 475
 SYS_GETENTROPY      = 500
 SYS_ULOCK_WAIT      = 515
 SYS_ULOCK_WAKE      = 516
 
-// ---- Darwin BSD open/openat/fcntl/mmap/proc_info Constants ----
-AT_FDCWD        = -2
+// ---- Darwin BSD Standard FDs & open/openat/fcntl/mmap/proc_info Constants ----
+STDIN           = 0
+STDOUT          = 1
+STDERR          = 2
+
+AT_FDCWD            = -2
+AT_SYMLINK_NOFOLLOW = 0x0020
+AT_REMOVEDIR        = 0x0080
+
 O_RDONLY        = 0x0000
 O_WRONLY        = 0x0001
 O_RDWR          = 0x0002
+O_NONBLOCK      = 0x0004
+O_APPEND        = 0x0008
+O_NOFOLLOW      = 0x0100
 O_CREAT         = 0x0200
 O_TRUNC         = 0x0400
+O_EXCL          = 0x0800
+O_DIRECTORY     = 0x100000
+O_CLOEXEC       = 0x1000000
 O_WRCREAT       = O_WRONLY | O_CREAT | O_TRUNC  // 0x0601
 
+F_GETFD         = 1
+F_SETFD         = 2
+FD_CLOEXEC      = 1
 F_GETFL         = 3
 F_SETFL         = 4
 F_GETPATH       = 50
-O_NONBLOCK      = 0x0004
+
+LOCK_SH         = 1
+LOCK_EX         = 2
+LOCK_NB         = 4
+LOCK_UN         = 8
 
 // ---- Darwin BSD Socket Constants & SockAddrIn (16 bytes, sin_len + sin_family!) ----
 AF_INET         = 2
@@ -201,9 +234,17 @@ SOCK_STREAM     = 1
 SOCK_DGRAM      = 2
 SOL_SOCKET      = 0xffff
 SO_REUSEADDR    = 0x0004
+SHUT_RD         = 0
+SHUT_WR         = 1
+SHUT_RDWR       = 2
 EINTR           = 4
+EIO             = 5
+EISDIR          = 21
 EINVAL          = 22
+ENOSPC          = 28
 ERANGE          = 34
+ELOOP           = 62
+ENAMETOOLONG    = 63
 
 struct SockAddrIn, layout=c
 	sin_len:    u8                      // +0  16 on Darwin
@@ -259,8 +300,10 @@ STAT64_OFF_MTIME    = 48                // Timespec st_mtimespec
 STAT64_OFF_SIZE     = 96                // i64 st_size
 
 S_IFMT              = 0xf000
+S_IFIFO             = 0x1000
 S_IFDIR             = 0x4000
 S_IFREG             = 0x8000
+S_IFLNK             = 0xa000
 
 SEEK_SET            = 0
 SEEK_CUR            = 1
@@ -271,11 +314,12 @@ DT_DIR              = 4
 DT_REG              = 8
 DT_LNK              = 10
 
-DIRENT64_OFF_INO    = 0                 // u64 d_ino
-DIRENT64_OFF_RECLEN = 16                // u16 d_reclen
-DIRENT64_OFF_NAMLEN = 18                // u16 d_namlen
-DIRENT64_OFF_TYPE   = 20                // u8  d_type
-DIRENT64_OFF_NAME   = 21                // char d_name[]
+DIRENT64_OFF_INO     = 0                // u64 d_ino
+DIRENT64_OFF_SEEKOFF = 8                // u64 d_seekoff
+DIRENT64_OFF_RECLEN  = 16               // u16 d_reclen
+DIRENT64_OFF_NAMLEN  = 18               // u16 d_namlen
+DIRENT64_OFF_TYPE    = 20               // u8  d_type
+DIRENT64_OFF_NAME    = 21               // char d_name[]
 
 PROT_NONE       = 0
 PROT_READ       = 1

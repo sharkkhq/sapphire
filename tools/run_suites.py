@@ -140,6 +140,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-elf64-wx3", "bash tests/test_std_elf64_wx3.sh", 1.5),
         Suite("test-std-macho64-bss", "bash tests/test_std_macho64_bss.sh", 1.5),
         Suite("test-std-darwin-exe-path", "bash tests/test_std_darwin_exe_path.sh", 2.0),
+        Suite("test-std-darwin-parity", "bash tests/test_std_darwin_parity.sh", 2.5),
         Suite("test-check-kernel-gates", "bash tests/test_check_kernel_gates.sh", 2.0),
         Suite("test-alias-clobber-v2", "bash tests/test_alias_clobber_v2.sh", 2.0),
         Suite("test-check-hw-models", "bash tests/test_check_hw_models.sh", 2.0),

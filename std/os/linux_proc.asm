@@ -129,6 +129,15 @@ contract setsid
 	stack_net 0
 end
 
+// hydro: function pipe_create(fds: *i32): i32
+contract pipe_create
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
 // hydro: function dup2(oldfd: i32, newfd: i32): i32
 contract dup2
 	inputs    abi.arg0, abi.arg1
@@ -290,6 +299,15 @@ signalfd4:
 setsid:
 	do
 		sys_trap sys.SYS_SETSID
+		ret
+	end
+
+// pipe_create(arg0=i32[2]* fds_out) -> ret0=0 or -errno
+pipe_create:
+	do
+		let a1 @ abi.arg1
+		a1 = 0
+		sys_trap sys.SYS_PIPE2
 		ret
 	end
 
