@@ -202,6 +202,8 @@ SOCK_DGRAM      = 2
 SOL_SOCKET      = 0xffff
 SO_REUSEADDR    = 0x0004
 EINTR           = 4
+EINVAL          = 22
+ERANGE          = 34
 
 struct SockAddrIn, layout=c
 	sin_len:    u8                      // +0  16 on Darwin
@@ -286,6 +288,8 @@ MAP_FIXED       = 0x0010
 MAP_ANON        = 0x1000
 MAP_PRIV_ANON   = MAP_PRIVATE | MAP_ANON        // 0x1002
 
-PROC_INFO_CALL_PIDINFO = 2
-PROC_PIDPATHINFO       = 11
+PROC_INFO_CALL_PIDINFO   = 2
+PROC_PIDPATHINFO         = 11
+PROC_PIDPATHINFO_SIZE    = 1024
+PROC_PIDPATHINFO_MAXSIZE = 4096
 

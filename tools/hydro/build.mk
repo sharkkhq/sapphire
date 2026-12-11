@@ -23,10 +23,11 @@ endif
 
 -include $(HYDRO_DEP)
 
-# Strict contract verification on BOTH portable CPU ABIs (aapcs64 + sysv_x64)
+# Strict contract verification on all portable CPU ABIs (aapcs64 + sysv_x64 + darwin_a64)
 advise-hydro: $(SAPPHIRE)
 	$(SAPPHIRE) check --target aapcs64 --contracts tools/hydro/hydro.asm
 	$(SAPPHIRE) check --target sysv_x64 --contracts tools/hydro/hydro.asm
+	$(SAPPHIRE) check --target darwin_a64 --contracts tools/hydro/hydro.asm
 
 test-hydro: $(HYDRO_BIN)
 	bash tests/hydro/run.sh
