@@ -802,6 +802,7 @@ _d_region:   byte "region", 0
 _d_emit:     byte "emit", 0
 _d_struct:   byte "struct", 0
 _d_enum:     byte "enum", 0
+_d_bitfield: byte "bitfield", 0
 _d_assert:   byte "assert", 0
 _d_contract: byte "contract", 0
 _d_frame:    byte "frame", 0
@@ -829,7 +830,7 @@ _core_dir_tbl:
 	qword _d_bits - _core_dir_tbl, _d_org - _core_dir_tbl, _d_byte - _core_dir_tbl, _d_cstr - _core_dir_tbl, _d_word - _core_dir_tbl, _d_dword - _core_dir_tbl
 	qword _d_qword - _core_dir_tbl, _d_f32 - _core_dir_tbl, _d_f64 - _core_dir_tbl, _d_fill - _core_dir_tbl, _d_align - _core_dir_tbl, _d_padto - _core_dir_tbl, _d_reserve - _core_dir_tbl, _d_include - _core_dir_tbl
 	qword _d_import - _core_dir_tbl, _d_region - _core_dir_tbl, _d_emit - _core_dir_tbl
-	qword _d_struct - _core_dir_tbl, _d_enum - _core_dir_tbl, _d_assert - _core_dir_tbl, _d_contract - _core_dir_tbl, _d_frame - _core_dir_tbl, _d_shader - _core_dir_tbl
+	qword _d_struct - _core_dir_tbl, _d_enum - _core_dir_tbl, _d_bitfield - _core_dir_tbl, _d_assert - _core_dir_tbl, _d_contract - _core_dir_tbl, _d_frame - _core_dir_tbl, _d_shader - _core_dir_tbl
 	qword _d_if_arch - _core_dir_tbl, _d_eif_arch - _core_dir_tbl, _d_if_abi - _core_dir_tbl, _d_eif_abi - _core_dir_tbl, _d_if_gpu - _core_dir_tbl, _d_eif_gpu - _core_dir_tbl, _d_if_const - _core_dir_tbl, _d_eif_const - _core_dir_tbl
 	qword _d_export - _core_dir_tbl, _d_extern - _core_dir_tbl, _d_alias - _core_dir_tbl, _d_dll_imp - _core_dir_tbl, _d_pin - _core_dir_tbl, _d_mod_ver - _core_dir_tbl
 	qword _d_exe_kind - _core_dir_tbl, _d_lib_id - _core_dir_tbl, _d_imp_lib - _core_dir_tbl, _d_imp_sym - _core_dir_tbl, 0
@@ -6765,6 +6766,13 @@ parse_file_tokens:
 				goto .pft_dir_dba
 			end
 			a0 = s_txt
+			addr.near @a1, _kw_bitfield
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				s_tmp = 2
+				goto .pft_dir_dba
+			end
+			a0 = s_txt
 			addr.near @a1, _kw_assert
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -7039,8 +7047,10 @@ parse_file_tokens:
 			addr_stack @a0, frame.args
 			if s_tmp == 0 then
 				invoke core_decl.parse_struct_decl
-			else
+			elseif s_tmp == 1 then
 				invoke core_decl.parse_enum_decl
+			else
+				invoke core_decl.parse_bitfield_decl
 			end
 			goto .pft_loop
 
@@ -7747,6 +7757,7 @@ _kw_once:       byte "once", 0
 _kw_as:         byte "as", 0
 _kw_struct:     byte "struct", 0
 _kw_enum:       byte "enum", 0
+_kw_bitfield:   byte "bitfield", 0
 _kw_assert:     byte "assert", 0
 _kw_contract:   byte "contract", 0
 _kw_pin:        byte "pin", 0

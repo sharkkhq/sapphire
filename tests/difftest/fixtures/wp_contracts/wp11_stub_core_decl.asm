@@ -149,6 +149,12 @@ contract parse_enum_decl
     stack_max 0
     stack_net 0
 end
+contract parse_bitfield_decl
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
 
 find_cli_define:
     do
@@ -219,6 +225,7 @@ emit_region_into_current:
 record_assert:
 parse_struct_decl:
 parse_enum_decl:
+parse_bitfield_decl:
     do
         ret
     end

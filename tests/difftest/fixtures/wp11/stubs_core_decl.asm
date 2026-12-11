@@ -139,6 +139,7 @@ emit_region_into_current:
 record_assert:
 parse_struct_decl:
 parse_enum_decl:
+parse_bitfield_decl:
     do
         ret
     end

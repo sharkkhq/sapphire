@@ -14,7 +14,7 @@ ACIA_FILE        = 40
 ACIA_LINE        = 48
 ACIA_SIZE        = 56
 
-// parse_struct_decl / parse_enum_decl(args: DeclBlockArgs*)
+// parse_struct_decl / parse_enum_decl / parse_bitfield_decl(args: DeclBlockArgs*)
 DBA_MOD          = 0
 DBA_SCOPE        = 8
 DBA_BITS         = 16
@@ -227,6 +227,19 @@ contract eval_const_cond
 end
 
 contract parse_enum_decl
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _bf_join_const
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract parse_bitfield_decl
 	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
@@ -1582,6 +1595,13 @@ is_end_closed_opener:
 				goto .ieco_ret
 			end
 			a0 = wstr
+			addr.near @a1, .op_bitfield
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ieco_ret
+			end
+			a0 = wstr
 			addr.near @a1, .op_region
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -1643,8 +1663,9 @@ is_end_closed_opener:
 		ret
 	end
 .op_do:     byte "do", 0
-.op_struct: byte "struct", 0
-.op_enum:   byte "enum", 0
+.op_struct:   byte "struct", 0
+.op_enum:     byte "enum", 0
+.op_bitfield: byte "bitfield", 0
 .op_region:   byte "region", 0
 .op_contract: byte "contract", 0
 .op_frame:    byte "frame", 0
@@ -2663,6 +2684,639 @@ parse_enum_decl:
 .m_en_hdr:  byte "malformed or reserved enum name", 0
 .m_en_item: byte "malformed entry inside enum", 0
 .m_en_eof:  byte "unterminated enum before EOF", 0
+
+align 4
+// _bf_join_const(arg0=bf_name, arg1=field_name, arg2=suffix) -> ret0="<bf_name>.<UPPER(field_name)><suffix>"
+_bf_join_const:
+	do
+		let a0 @ abi.arg0
+		let a1 @ abi.arg1
+		let a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+		let t1 @ abi.t1
+		let bname @ abi.s0
+		let fname @ abi.s1
+		let suf @ abi.s2
+		let dst @ abi.s3
+		let cur @ abi.s4
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			bname = a0
+			fname = a1
+			suf = a2
+
+			a0 = bname
+			invoke sys.strlen
+			cur = r0
+			a0 = fname
+			invoke sys.strlen
+			cur += r0
+			a0 = suf
+			invoke sys.strlen
+			cur += r0
+			cur += 2
+
+			a0 = cur
+			invoke sys.alloc
+			dst = r0
+			cur = r0
+
+			t0 = bname
+			.bjc_l0:
+			t1:32 = mem8[t0]
+			if t1:32 == 0 then
+				goto .bjc_d0
+			end
+			mem8[cur] = t1
+			t0 += 1
+			cur += 1
+			goto .bjc_l0
+			.bjc_d0:
+
+			t1 = '.'
+			mem8[cur] = t1
+			cur += 1
+
+			t0 = fname
+			.bjc_l1:
+			t1:32 = mem8[t0]
+			if t1:32 == 0 then
+				goto .bjc_d1
+			end
+			a0:32 = t1:32
+			a0:32 -= 'a'
+			if a0:32 <u 26 then
+				t1:32 -= 32
+			end
+			mem8[cur] = t1
+			t0 += 1
+			cur += 1
+			goto .bjc_l1
+			.bjc_d1:
+
+			t0 = suf
+			.bjc_l2:
+			t1:32 = mem8[t0]
+			if t1:32 == 0 then
+				goto .bjc_d2
+			end
+			mem8[cur] = t1
+			t0 += 1
+			cur += 1
+			goto .bjc_l2
+			.bjc_d2:
+
+			t1 = 0
+			mem8[cur] = t1
+			r0 = dst
+		end
+		ret
+	end
+
+align 4
+// parse_bitfield_decl(arg0=DeclBlockArgs*)
+parse_bitfield_decl:
+	do
+		let a0 @ abi.arg0
+		let a1 @ abi.arg1
+		let a2 @ abi.arg2
+		let a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+		let t1 @ abi.t1
+		let args @ abi.s0
+		let pos_p @ abi.s1
+		let bname @ abi.s2
+		let width @ abi.s3
+		let used_mask @ abi.s4
+		assert_distinct r0, a1
+		assert_distinct r0, a2
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_tok: u64, lo_lo: u64, lo_hi: u64, hi_lo: u64, hi_hi: u64, bits: u64, fmax: u64, fmask: u64, patch_tok: u64, patch_txt: u64, acia: u64[7]), align 16
+			args = a0
+			pos_p = mem64[args + DBA_POS_PTR]
+
+			// Header: bitfield <Name>, <u8|u16|u32|u64>
+			t0 = mem64[pos_p]
+			t1 = mem64[args + DBA_NTOKS]
+			if t0 >=s t1 then
+				goto .pbf_err_hdr
+			end
+			a0 = mem64[args + DBA_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
+				goto .pbf_err_hdr
+			end
+			bname = mem64[r0 + sapphire.TK_TEXT]
+			t0 = mem64[pos_p]
+			t0 += 1
+			mem64[pos_p] = t0
+			a0 = bname
+			invoke core.is_reserved
+			if r0 ~= 0 then
+				goto .pbf_err_hdr
+			end
+			a0 = mem64[args + DBA_MOD]
+			a1 = bname
+			invoke core.find_mod_in_scope
+			if r0 >=s 0 then
+				goto .pbf_err_hdr
+			end
+
+			t0 = mem64[pos_p]
+			t1 = mem64[args + DBA_NTOKS]
+			if t0 >=s t1 then
+				goto .pbf_err_hdr
+			end
+			a0 = mem64[args + DBA_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COMMA then
+				goto .pbf_err_hdr
+			end
+			t0 = mem64[pos_p]
+			t0 += 1
+			mem64[pos_p] = t0
+
+			t1 = mem64[args + DBA_NTOKS]
+			if t0 >=s t1 then
+				goto .pbf_err_hdr
+			end
+			a0 = mem64[args + DBA_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
+				goto .pbf_err_width
+			end
+			t0 = mem64[r0 + sapphire.TK_TEXT]
+			mem64[stack + frame.cur_tok] = t0
+			t0 = mem64[pos_p]
+			t0 += 1
+			mem64[pos_p] = t0
+
+			a0 = mem64[stack + frame.cur_tok]
+			addr.near @a1, .bf_u8
+			invoke sys.streq
+			if r0 ~= 0 then
+				width = 8
+				goto .bf_w_ok
+			end
+			a0 = mem64[stack + frame.cur_tok]
+			addr.near @a1, .bf_u16
+			invoke sys.streq
+			if r0 ~= 0 then
+				width = 16
+				goto .bf_w_ok
+			end
+			a0 = mem64[stack + frame.cur_tok]
+			addr.near @a1, .bf_u32
+			invoke sys.streq
+			if r0 ~= 0 then
+				width = 32
+				goto .bf_w_ok
+			end
+			a0 = mem64[stack + frame.cur_tok]
+			addr.near @a1, .bf_u64
+			invoke sys.streq
+			if r0 ~= 0 then
+				width = 64
+				goto .bf_w_ok
+			end
+			goto .pbf_err_width
+
+			.bf_w_ok:
+			a0 = mem64[args + DBA_TOKS]
+			a1 = mem64[args + DBA_NTOKS]
+			a2 = pos_p
+			a3 = mem64[args + DBA_FILE]
+			invoke core.expect_eol
+
+			used_mask = 0
+
+			.bf_lp:
+			t0 = mem64[pos_p]
+			t1 = mem64[args + DBA_NTOKS]
+			if t0 >=s t1 then
+				goto .pbf_err_eof
+			end
+			a0 = mem64[args + DBA_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			mem64[stack + frame.cur_tok] = r0
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 == sapphire.TOK_EOF then
+				goto .pbf_err_eof
+			end
+			if t1 == sapphire.TOK_NEWLINE then
+				t0 = mem64[pos_p]
+				t0 += 1
+				mem64[pos_p] = t0
+				goto .bf_lp
+			end
+			if t1 ~= sapphire.TOK_IDENT then
+				goto .pbf_err_item
+			end
+			a0 = mem64[r0 + sapphire.TK_TEXT]
+			addr.near @a1, .bf_end
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .bf_done
+			end
+
+			t0 = mem64[pos_p]
+			t0 += 1
+			mem64[pos_p] = t0
+			t1 = mem64[args + DBA_NTOKS]
+			if t0 >=s t1 then
+				goto .pbf_err_item
+			end
+			a0 = mem64[args + DBA_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COLON then
+				goto .pbf_err_item
+			end
+			t0 = mem64[pos_p]
+			t0 += 1
+			mem64[pos_p] = t0
+
+			// Parse <lo> expression
+			a0 = mem64[args + DBA_TOKS]
+			a1 = mem64[args + DBA_NTOKS]
+			a2 = pos_p
+			a3 = mem64[args + DBA_FILE]
+			invoke expr.parse
+			if r0 == 0 then
+				goto .bf_skip
+			end
+			a0 := r0
+			a1 = mem64[args + DBA_MOD]
+			a2 = mem64[args + DBA_SCOPE]
+			invoke core.eval_layout_int
+			if a2 == 0 then
+				goto .bf_eol
+			end
+			mem64[stack + frame.lo_lo] = r0
+			mem64[stack + frame.lo_hi] = a1
+			mem64[stack + frame.hi_lo] = r0
+			mem64[stack + frame.hi_hi] = a1
+
+			// Optional `..<hi>` (tokenized as TOK_DOT + TOK_DOT or TOK_DOT + TOK_DOT_IDENT)
+			t0 = mem64[pos_p]
+			t1 = mem64[args + DBA_NTOKS]
+			if t0 <s t1 then
+				a0 = mem64[args + DBA_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t1 = mem64[r0 + sapphire.TK_KIND]
+				if t1 == sapphire.TOK_DOT then
+					t0 = mem64[pos_p]
+					t0 += 1
+					t1 = mem64[args + DBA_NTOKS]
+					if t0 <s t1 then
+						a0 = mem64[args + DBA_TOKS]
+						a1 = t0
+						invoke lexer.tok_ptr
+						t1 = mem64[r0 + sapphire.TK_KIND]
+						if t1 == sapphire.TOK_DOT then
+							t0 = mem64[pos_p]
+							t0 += 2
+							mem64[pos_p] = t0
+							a0 = mem64[args + DBA_TOKS]
+							a1 = mem64[args + DBA_NTOKS]
+							a2 = pos_p
+							a3 = mem64[args + DBA_FILE]
+							invoke expr.parse
+							if r0 == 0 then
+								goto .bf_skip
+							end
+							a0 := r0
+							a1 = mem64[args + DBA_MOD]
+							a2 = mem64[args + DBA_SCOPE]
+							invoke core.eval_layout_int
+							if a2 == 0 then
+								goto .bf_eol
+							end
+							mem64[stack + frame.hi_lo] = r0
+							mem64[stack + frame.hi_hi] = a1
+						elseif t1 == sapphire.TOK_DOT_IDENT then
+							mem64[stack + frame.patch_tok] = r0
+							t0 = mem64[r0 + sapphire.TK_TEXT]
+							mem64[stack + frame.patch_txt] = t0
+							t0 += 1
+							mem64[r0 + sapphire.TK_TEXT] = t0
+							t0 = sapphire.TOK_IDENT
+							mem64[r0 + sapphire.TK_KIND] = t0
+							t0 = mem64[pos_p]
+							t0 += 1
+							mem64[pos_p] = t0
+							a0 = mem64[args + DBA_TOKS]
+							a1 = mem64[args + DBA_NTOKS]
+							a2 = pos_p
+							a3 = mem64[args + DBA_FILE]
+							invoke expr.parse
+							t0 = mem64[stack + frame.patch_tok]
+							t1 = sapphire.TOK_DOT_IDENT
+							mem64[t0 + sapphire.TK_KIND] = t1
+							t1 = mem64[stack + frame.patch_txt]
+							mem64[t0 + sapphire.TK_TEXT] = t1
+							if r0 == 0 then
+								goto .bf_skip
+							end
+							a0 := r0
+							a1 = mem64[args + DBA_MOD]
+							a2 = mem64[args + DBA_SCOPE]
+							invoke core.eval_layout_int
+							if a2 == 0 then
+								goto .bf_eol
+							end
+							mem64[stack + frame.hi_lo] = r0
+							mem64[stack + frame.hi_hi] = a1
+						end
+					end
+				end
+			end
+
+			a0 = mem64[args + DBA_TOKS]
+			a1 = mem64[args + DBA_NTOKS]
+			a2 = pos_p
+			a3 = mem64[args + DBA_FILE]
+			invoke core.expect_eol
+
+			// Validate 0 <= lo <= hi < width
+			t0 = mem64[stack + frame.lo_hi]
+			if t0 ~= 0 then
+				goto .pbf_err_range
+			end
+			t0 = mem64[stack + frame.hi_hi]
+			if t0 ~= 0 then
+				goto .pbf_err_range
+			end
+			t0 = mem64[stack + frame.lo_lo]
+			t1 = mem64[stack + frame.hi_lo]
+			if t0 >=u width then
+				goto .pbf_err_range
+			end
+			if t1 >=u width then
+				goto .pbf_err_range
+			end
+			if t1 <u t0 then
+				goto .pbf_err_range
+			end
+
+			// bits = (hi - lo) + 1; max = (1 << bits) - 1; mask = max << lo
+			t1 -= t0
+			t1 += 1
+			mem64[stack + frame.bits] = t1
+			if t1 == 64 then
+				t0 = -1
+				mem64[stack + frame.fmax] = t0
+				mem64[stack + frame.fmask] = t0
+			else
+				t0 = 1
+				a3 = t1
+				if_arch aarch64
+					lsl @t0, @t0, @a3
+				elseif_arch x86
+					shl @t0, cl
+				end
+				t0 -= 1
+				mem64[stack + frame.fmax] = t0
+				a3 = mem64[stack + frame.lo_lo]
+				if_arch aarch64
+					lsl @t0, @t0, @a3
+				elseif_arch x86
+					shl @t0, cl
+				end
+				mem64[stack + frame.fmask] = t0
+			end
+
+			// Reject overlapping bit ranges
+			t0 = mem64[stack + frame.fmask]
+			t1 = used_mask
+			t1 &= t0
+			if t1 ~= 0 then
+				goto .pbf_err_ovlp
+			end
+
+			// Reject duplicate field name before updating used_mask
+			a0 = bname
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_TEXT]
+			addr.near @a2, .bf_s_shift
+			invoke _bf_join_const
+			mem64[stack + frame.acia + ACIA_NAME] = r0
+			a1 = r0
+			a0 = mem64[args + DBA_MOD]
+			invoke core.find_ordinary_sym
+			if r0 >=s 0 then
+				goto .pbf_err_dup
+			end
+
+			t0 = mem64[stack + frame.fmask]
+			used_mask |= t0
+
+			// Register Name.<FIELD>_SHIFT, _BITS, _MASK, _MAX (unsigned 64-bit: ACIA_HI = 0)
+			t0 = mem64[args + DBA_MOD]
+			mem64[stack + frame.acia + ACIA_MOD] = t0
+			t0 = mem64[args + DBA_SCOPE]
+			mem64[stack + frame.acia + ACIA_SCOPE] = t0
+			t0 = 0
+			mem64[stack + frame.acia + ACIA_HI] = t0
+			t0 = mem64[args + DBA_FILE]
+			mem64[stack + frame.acia + ACIA_FILE] = t0
+			t0 = mem64[stack + frame.cur_tok]
+			t1 = mem64[t0 + sapphire.TK_LINE]
+			mem64[stack + frame.acia + ACIA_LINE] = t1
+
+			t0 = mem64[stack + frame.lo_lo]
+			mem64[stack + frame.acia + ACIA_LO] = t0
+			addr_stack @a0, frame.acia
+			invoke add_const_int
+
+			a0 = bname
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_TEXT]
+			addr.near @a2, .bf_s_bits
+			invoke _bf_join_const
+			mem64[stack + frame.acia + ACIA_NAME] = r0
+			t0 = mem64[stack + frame.bits]
+			mem64[stack + frame.acia + ACIA_LO] = t0
+			addr_stack @a0, frame.acia
+			invoke add_const_int
+
+			a0 = bname
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_TEXT]
+			addr.near @a2, .bf_s_mask
+			invoke _bf_join_const
+			mem64[stack + frame.acia + ACIA_NAME] = r0
+			t0 = mem64[stack + frame.fmask]
+			mem64[stack + frame.acia + ACIA_LO] = t0
+			addr_stack @a0, frame.acia
+			invoke add_const_int
+
+			a0 = bname
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_TEXT]
+			addr.near @a2, .bf_s_max
+			invoke _bf_join_const
+			mem64[stack + frame.acia + ACIA_NAME] = r0
+			t0 = mem64[stack + frame.fmax]
+			mem64[stack + frame.acia + ACIA_LO] = t0
+			addr_stack @a0, frame.acia
+			invoke add_const_int
+			goto .bf_lp
+
+			.bf_eol:
+			a0 = mem64[args + DBA_TOKS]
+			a1 = mem64[args + DBA_NTOKS]
+			a2 = pos_p
+			a3 = mem64[args + DBA_FILE]
+			invoke core.expect_eol
+			goto .bf_lp
+
+			.bf_done:
+			t0 = mem64[pos_p]
+			t0 += 1
+			mem64[pos_p] = t0
+			a0 = mem64[args + DBA_TOKS]
+			a1 = mem64[args + DBA_NTOKS]
+			a2 = pos_p
+			a3 = mem64[args + DBA_FILE]
+			invoke core.expect_eol
+
+			t0 = mem64[args + DBA_MOD]
+			mem64[stack + frame.acia + ACIA_MOD] = t0
+			t0 = mem64[args + DBA_SCOPE]
+			mem64[stack + frame.acia + ACIA_SCOPE] = t0
+			t0 = 0
+			mem64[stack + frame.acia + ACIA_HI] = t0
+			t0 = mem64[args + DBA_FILE]
+			mem64[stack + frame.acia + ACIA_FILE] = t0
+			t0 = mem64[args + DBA_KW_LINE]
+			mem64[stack + frame.acia + ACIA_LINE] = t0
+
+			a0 = bname
+			addr.near @a1, .bf_WIDTH
+			invoke sys.str_join_dot
+			mem64[stack + frame.acia + ACIA_NAME] = r0
+			mem64[stack + frame.acia + ACIA_LO] = width
+			addr_stack @a0, frame.acia
+			invoke add_const_int
+
+			a0 = bname
+			addr.near @a1, .bf_SIZE
+			invoke sys.str_join_dot
+			mem64[stack + frame.acia + ACIA_NAME] = r0
+			t0 = width
+			t0 >>= 3
+			mem64[stack + frame.acia + ACIA_LO] = t0
+			addr_stack @a0, frame.acia
+			invoke add_const_int
+
+			a0 = bname
+			addr.near @a1, .bf_ALL_MASK
+			invoke sys.str_join_dot
+			mem64[stack + frame.acia + ACIA_NAME] = r0
+			mem64[stack + frame.acia + ACIA_LO] = used_mask
+			addr_stack @a0, frame.acia
+			invoke add_const_int
+			goto .pbf_ret
+
+			.pbf_err_range:
+			a0 = mem64[args + DBA_FILE]
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_LINE]
+			addr.near @a2, .m_bf_range
+			invoke sys.diag_err
+			goto .bf_lp
+
+			.pbf_err_ovlp:
+			a0 = mem64[args + DBA_FILE]
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_LINE]
+			addr.near @a2, .m_bf_ovlp
+			invoke sys.diag_err
+			goto .bf_lp
+
+			.pbf_err_dup:
+			a0 = mem64[args + DBA_FILE]
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_LINE]
+			addr.near @a2, .m_bf_dup
+			invoke sys.diag_err
+			goto .bf_lp
+
+			.pbf_err_item:
+			a0 = mem64[args + DBA_FILE]
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_LINE]
+			addr.near @a2, .m_bf_item
+			invoke sys.diag_err
+			.bf_skip:
+			a0 = mem64[args + DBA_TOKS]
+			a1 = mem64[args + DBA_NTOKS]
+			a2 = pos_p
+			invoke core.skip_eol
+			goto .bf_lp
+
+			.pbf_err_width:
+			a0 = mem64[args + DBA_FILE]
+			a1 = mem64[args + DBA_KW_LINE]
+			addr.near @a2, .m_bf_width
+			invoke sys.diag_err
+			a0 = mem64[args + DBA_TOKS]
+			a1 = mem64[args + DBA_NTOKS]
+			a2 = pos_p
+			invoke core.skip_eol
+			goto .pbf_ret
+
+			.pbf_err_hdr:
+			a0 = mem64[args + DBA_FILE]
+			a1 = mem64[args + DBA_KW_LINE]
+			addr.near @a2, .m_bf_hdr
+			invoke sys.diag_err
+			a0 = mem64[args + DBA_TOKS]
+			a1 = mem64[args + DBA_NTOKS]
+			a2 = pos_p
+			invoke core.skip_eol
+			goto .pbf_ret
+
+			.pbf_err_eof:
+			a0 = mem64[args + DBA_FILE]
+			a1 = mem64[args + DBA_KW_LINE]
+			addr.near @a2, .m_bf_eof
+			invoke sys.diag_err
+			.pbf_ret:
+		end
+		ret
+	end
+.bf_end:      byte "end", 0
+.bf_u8:       byte "u8", 0
+.bf_u16:      byte "u16", 0
+.bf_u32:      byte "u32", 0
+.bf_u64:      byte "u64", 0
+.bf_s_shift:  byte "_SHIFT", 0
+.bf_s_bits:   byte "_BITS", 0
+.bf_s_mask:   byte "_MASK", 0
+.bf_s_max:    byte "_MAX", 0
+.bf_WIDTH:    byte "WIDTH", 0
+.bf_SIZE:     byte "SIZE", 0
+.bf_ALL_MASK: byte "ALL_MASK", 0
+.m_bf_hdr:    byte "malformed or reserved bitfield declaration (expected: bitfield <Name>, <u8|u16|u32|u64>)", 0
+.m_bf_width:  byte "bitfield backing type must be u8, u16, u32, or u64", 0
+.m_bf_item:   byte "malformed field inside bitfield (expected: <name>: <lo>[..<hi>])", 0
+.m_bf_range:  byte "bitfield bit range out of bounds or inverted", 0
+.m_bf_ovlp:   byte "overlapping bitfield range", 0
+.m_bf_dup:    byte "duplicate field name inside bitfield", 0
+.m_bf_eof:    byte "unterminated bitfield before EOF", 0
 
 align 4
 // record_assert(arg0=RecordAssertArgs*)
