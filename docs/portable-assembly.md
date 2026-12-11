@@ -98,6 +98,38 @@ Per-target expansions and flag effects for the extended core ALU/shift/unary/ext
 | `d = zext8(s)` / `d:32 = zext8(s)` | `uxtb Wd, Ws` | `movzx d32, s8` | A64 preserves NZCV; x86 preserves all flags |
 | `d = zext16(s)` / `d:32 = zext16(s)` | `uxth Wd, Ws` | `movzx d32, s16` | A64 preserves NZCV; x86 preserves all flags |
 
+### Hardware, bit-manipulation, MMIO, barrier & cache primitives
+
+Portable `do … end` provides explicit, fixed-recipe hardware primitives for endianness swaps, bit-scan/bit-count, constant-immediate rotates, ISV-safe MMIO, memory barriers, and data-cache maintenance:
+
+- **Byte-order swaps (`bswap16`, `bswap32`, `bswap64`):** `d = bswap16(s)` and `d = bswap32(s)` zero-extend the swapped result into 64-bit `d` (also accept `d:32 = …`); `d = bswap64(s)` swaps all 8 bytes (`d:32` is rejected).
+- **Bit-scan & bit-count (`clz32/64`, `ctz32/64`, `popcnt32/64`):** 32-bit variants operate on bits `[31:0]` and zero-extend the result into 64-bit `d` (`clz32(0) == 32`, `ctz32(0) == 32`, `clz64(0) == 64`, `ctz64(0) == 64`). On AArch64, `popcnt32`/`popcnt64` use volatile ASIMD register `v16` (`fmov` + `cnt` + `addv` + `umov`), so contracts of routines using `popcnt*` must include `abi.volatile` (or `v16` on AArch64) and require ASIMD (incompatible with `--no-simd`).
+- **Constant-immediate rotates (`rol32/64`, `ror32/64`):** `d = rol32(s, k)` / `d = ror32(s, k)` (with `k` a label-independent constant expression in `0..31`, zero-extending bits `[31:0]` into 64-bit `d`) and `d = rol64(s, k)` / `d = ror64(s, k)` (`k` in `0..63`; `d:32` is rejected). Out-of-range `k` is a compile-time error on both targets.
+- **ISV-safe MMIO (`mmio8`, `mmio16`, `mmio32`, `mmio64`):** mirrors `memW` load/store syntax (`d = mmioW[base {± const}]`, `mmioW[base {± const}] = s`), enforcing the ARMv8-A `ESR_EL2.ISV = 1` single-instruction immediate-offset invariant on **both** targets:
+  - Register-indexed addressing (`[base + idx]`, `[base + idx * S]`) and `stack` base are rejected at compile time.
+  - Constant displacements must fit both x86-64 `disp32` and AArch64 single-instruction immediate-offset addressing: signed unscaled `[-256, 255]` (`ldur`/`stur`) or unsigned access-width-aligned `0..4095 * W` (`ldr`/`str`). Out-of-range or unaligned large offsets are compile-time errors.
+- **Memory barriers (`barrier.r`, `barrier.w`, `barrier.rw`, `barrier.io`):** standalone statements in portable `do … end`.
+- **Cache maintenance (`cache.clean [@]p`, `cache.clean_inval [@]p`):** standalone statements in portable `do … end` taking a 64-bit pointer alias (with optional `@`, `:32` rejected). On x86-64 both lower to baseline SSE2 `clflush [p]` for universal x86-64 compatibility without `CLFLUSHOPT` CPUID gating.
+
+| Portable form | AArch64 (`--target aapcs64`) | x86-64 (`--target sysv_x64`) | Register & flag effects (A64 / x86-64) |
+|---|---|---|---|
+| `d = bswap16(s)` | `rev16 Wd, Ws; uxth Wd, Wd` | `movzx d32, s16; rol d16, 8` | A64 preserves NZCV; x86 `rol` writes CF/OF |
+| `d = bswap32(s)` | `rev Wd, Ws` | `[mov d32, s32;] bswap d32` | Preserves all flags on both targets |
+| `d = bswap64(s)` | `rev Xd, Xs` | `[mov d, s;] bswap d` | Preserves all flags on both targets |
+| `d = clz32(s)` / `clz64(s)` | `clz Wd, Ws` / `clz Xd, Xs` | `lzcnt d32, s32` / `lzcnt d, s` | A64 preserves NZCV; x86 writes CF/ZF, OF/SF/PF/AF undef |
+| `d = ctz32(s)` / `ctz64(s)` | `rbit Wd, Ws; clz Wd, Wd` / `rbit Xd, Xs; clz Xd, Xd` | `tzcnt d32, s32` / `tzcnt d, s` | A64 preserves NZCV; x86 writes CF/ZF, OF/SF/PF/AF undef |
+| `d = popcnt32(s)` | `fmov s16, Ws; cnt v16.8b, v16.8b; addv b16, v16.8b; umov Wd, v16.b[0]` | `popcnt d32, s32` | A64 clobbers `v16`, preserves NZCV; x86 writes ZF, clears CF/OF/SF/AF/PF |
+| `d = popcnt64(s)` | `fmov d16, Xs; cnt v16.8b, v16.8b; addv b16, v16.8b; umov Wd, v16.b[0]` | `popcnt d, s` | A64 clobbers `v16`, preserves NZCV; x86 writes ZF, clears CF/OF/SF/AF/PF |
+| `d = rol32(s, k)` / `rol64(s, k)` | `ror Wd, Ws, (32-k)&31` / `ror Xd, Xs, (64-k)&63` | `[mov d, s;] rol d32/d, k` | A64 preserves NZCV; x86 writes CF (and OF if `k==1`) |
+| `d = ror32(s, k)` / `ror64(s, k)` | `ror Wd, Ws, k` / `ror Xd, Xs, k` | `[mov d, s;] ror d32/d, k` | A64 preserves NZCV; x86 writes CF (and OF if `k==1`) |
+| `mmio{8,16,32,64}[p ± off]` | Single `ldr{b,h,}`/`str{b,h,}` or `ldur{b,h,}`/`stur{b,h,}` (ISV=1) | Single `movzx`/`mov` | Preserves all flags on both targets |
+| `barrier.r` | `dmb ishld` | `lfence` | Preserves all flags on both targets |
+| `barrier.w` | `dmb ishst` | `sfence` | Preserves all flags on both targets |
+| `barrier.rw` | `dmb ish` | `mfence` | Preserves all flags on both targets |
+| `barrier.io` | `dsb sy` | `mfence` | Preserves all flags on both targets |
+| `cache.clean [@]p` | `dc cvac, Xp` | `clflush [p]` | Preserves all flags on both targets |
+| `cache.clean_inval [@]p` | `dc civac, Xp` | `clflush [p]` | Preserves all flags on both targets |
+
 ### Frames and calls
 
 `frame [save …] [locals(…)] [outargs …] [align 16] … end`, `addr_stack`, `invoke`, `tail_invoke`, `invoke_ind`, and `tail_invoke_ind` are accepted inside `do portable … end` and reuse the existing `frame` recipes (`src/frames.asm`).

@@ -134,7 +134,7 @@
   },
   {
     "id": "wp13",
-    "label": "WP13 ext (109/109)",
+    "label": "WP13 ext (115/115)",
     "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -159,7 +159,7 @@
       }
     ],
     "expected": {
-      "ext.": 109
+      "ext.": 115
     },
     "require_zero_findings": true,
     "seed_mode": "counts"
