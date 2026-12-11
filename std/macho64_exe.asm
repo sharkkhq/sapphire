@@ -55,6 +55,75 @@ _mo_min_hdr:
 	fill 64, 0
 end
 
+// ---- 1a. Minimal Zero-Libc macOS ARM64 Mach-O Header with __DATA,__bss S_ZEROFILL (9 load commands) ----
+// Preconditions:
+//   - base is at org 0x100000000 (mo.TEXT_VMADDR); file_end is 16 KiB aligned (`align 0x4000`).
+//   - bss_size > 0; __DATA,__bss is mapped RW zero-filled at:
+//       bss_base = mo.TEXT_VMADDR + (((file_end - base) + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1))
+//     (which equals `file_end` directly when `base == mo.TEXT_VMADDR` and `file_end` is `align 0x4000`).
+//   - __LINKEDIT follows __DATA in VM and __TEXT on disk, with 64-byte headerpad for `codesign -s -` / `sapphire_sign`.
+region hdr_minimal_bss(entry, file_end, bss_size, base=mo.TEXT_VMADDR, text_end=file_end, uuid0=0x676f796b, uuid1=0x34366172, uuid2=0x7261645f, uuid3=0x6e69776d)
+_mo_min_bss_hdr:
+	dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
+	dword 9, .cmds_end - .cmds_start
+	dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
+.cmds_start:
+	// Seg 0: __PAGEZERO
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+	byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
+	qword 0, mo.PAGEZERO_SIZE, 0, 0
+	dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
+
+	// Seg 1: __TEXT + __text
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+	byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR, ((file_end - base) + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1)
+	qword 0, ((file_end - base) + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1)
+	dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
+	byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (entry - base), text_end - entry
+	dword entry - base, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
+
+	// Seg 2: __DATA + __bss (S_ZEROFILL, fileoff=0, filesize=0)
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (((file_end - base) + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1))
+	qword (bss_size + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1)
+	qword 0, 0
+	dword mo.VM_PROT_RW, mo.VM_PROT_RW, 1, 0
+	byte "__bss", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (((file_end - base) + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1)), bss_size
+	dword 0, 4, 0, 0, mo.S_ZEROFILL, 0, 0, 0
+
+	// Seg 3: __LINKEDIT (codesign / sapphire_sign appends LC_CODE_SIGNATURE here)
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+	byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (((file_end - base) + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1)) + ((bss_size + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1))
+	qword mo.ARM64_PAGE_SIZE
+	qword ((file_end - base) + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1), 0
+	dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+
+	dword mo.LC_LOAD_DYLINKER, 32, 12
+	byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
+
+	dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
+	byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
+
+	dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
+	dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
+
+	dword mo.LC_UUID, mo.UUID_CMD_SIZE
+	dword uuid0, uuid1, uuid2, uuid3
+
+	dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
+	qword entry - base, 0
+.cmds_end:
+	assert (.cmds_end - .cmds_start) == (mo.SEGMENT_CMD_64_SIZE * 4 + mo.SECTION_64_SIZE * 2 + 32 + 56 + mo.BUILD_VER_CMD_SIZE + mo.UUID_CMD_SIZE + mo.ENTRY_POINT_CMD_SIZE)
+	fill 64, 0
+end
+
 // ---- 1b. libSystem Chained-Fixups macOS ARM64 Mach-O Header (10 load commands: __DATA + chained fixups + libSystem) ----
 region hdr_libsystem(entry, base, text_end, data_seg, linkedit_seg, linkedit_end, uuid0=0x676f796b, uuid1=0x7379736c, uuid2=0x346d6574, uuid3=0x6e69626d)
 _mo_sys_hdr:
@@ -109,6 +178,81 @@ _mo_sys_hdr:
 	dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
 	qword entry - base, 0
 .cmds_end:
+	fill 64, 0
+end
+
+// ---- 1c. libSystem Chained-Fixups macOS ARM64 Mach-O Header with __DATA,__bss S_ZEROFILL (10 load commands) ----
+// __DATA holds the 16 KiB file-backed GOT page (__data) followed by page-aligned S_ZEROFILL (__bss) at:
+//   bss_base = mo.TEXT_VMADDR + (data_seg - base) + mo.ARM64_PAGE_SIZE
+// __LINKEDIT follows __DATA + __bss in VM (non-overlapping) and follows data_seg on disk (`fileoff = linkedit_seg - base`).
+region hdr_libsystem_bss(entry, base, text_end, data_seg, linkedit_seg, linkedit_end, bss_size, uuid0=0x676f796b, uuid1=0x7379736c, uuid2=0x346d6574, uuid3=0x6e69626d)
+_mo_sys_bss_hdr:
+	dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
+	dword 10, .cmds_end - .cmds_start
+	dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
+.cmds_start:
+	// Seg 0: __PAGEZERO
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+	byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
+	qword 0, mo.PAGEZERO_SIZE, 0, 0
+	dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
+
+	// Seg 1: __TEXT + __text
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+	byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR, data_seg - base, 0, data_seg - base
+	dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
+	byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (entry - base), text_end - entry
+	dword entry - base, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
+
+	// Seg 2: __DATA (16 KiB GOT page + S_ZEROFILL __bss)
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE * 2
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base)
+	qword mo.ARM64_PAGE_SIZE + ((bss_size + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1))
+	qword data_seg - base, mo.ARM64_PAGE_SIZE
+	dword mo.VM_PROT_RW, mo.VM_PROT_RW, 2, 0
+	// Section 0: __data (file-backed 16 KiB GOT page)
+	byte "__data", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base), mo.ARM64_PAGE_SIZE
+	dword data_seg - base, 3, 0, 0, mo.S_REGULAR, 0, 0, 0
+	// Section 1: __bss (S_ZEROFILL, offset=0)
+	byte "__bss", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base) + mo.ARM64_PAGE_SIZE, bss_size
+	dword 0, 4, 0, 0, mo.S_ZEROFILL, 0, 0, 0
+
+	// Seg 3: __LINKEDIT (non-overlapping VM after __DATA+__bss; fileoff at linkedit_seg)
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+	byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base) + mo.ARM64_PAGE_SIZE + ((bss_size + mo.ARM64_PAGE_SIZE - 1) & ~(mo.ARM64_PAGE_SIZE - 1))
+	qword mo.ARM64_PAGE_SIZE
+	qword linkedit_seg - base, linkedit_end - linkedit_seg
+	dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+
+	dword mo.LC_DYLD_CHAINED_FIXUPS, 16
+	dword linkedit_seg - base, linkedit_end - linkedit_seg
+
+	dword mo.LC_LOAD_DYLINKER, 32, 12
+	byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
+
+	// Ordinal 1: libSystem.B.dylib
+	dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
+	byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
+
+	dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
+	dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
+
+	dword mo.LC_UUID, mo.UUID_CMD_SIZE
+	dword uuid0, uuid1, uuid2, uuid3
+
+	dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
+	qword entry - base, 0
+.cmds_end:
+	assert (.cmds_end - .cmds_start) == (mo.SEGMENT_CMD_64_SIZE * 4 + mo.SECTION_64_SIZE * 3 + 16 + 32 + 56 + mo.BUILD_VER_CMD_SIZE + mo.UUID_CMD_SIZE + mo.ENTRY_POINT_CMD_SIZE)
 	fill 64, 0
 end
 

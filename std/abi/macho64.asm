@@ -50,7 +50,9 @@ VM_PROT_EXECUTE      = 4
 VM_PROT_RX           = VM_PROT_READ | VM_PROT_EXECUTE
 VM_PROT_RW           = VM_PROT_READ | VM_PROT_WRITE
 
-// ---- Section Attributes ----
+// ---- Section Types & Attributes ----
+S_REGULAR                = 0x0
+S_ZEROFILL               = 0x1
 S_ATTR_PURE_INSTRUCTIONS = 0x80000000
 S_ATTR_SOME_INSTRUCTIONS = 0x00000400
 S_ATTR_TEXT              = S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS
