@@ -1399,9 +1399,9 @@ dispatch_one:
 								mem32[win + WlWindow.buf_busy + 8] = t1:32
 								goto .done
 							end
-							a0 = 0
-							while a0:32 <u 4 do
-								a1 = a0
+							a2 = 0
+							while a2:32 <u 4 do
+								a1 = a2
 								a1 <<= 2
 								a1 += win
 								a3 = mem32[a1 + WlWindow.tracked_id]
@@ -1409,7 +1409,7 @@ dispatch_one:
 									mem32[a1 + WlWindow.tracked_busy] = t1:32
 									break
 								end
-								a0:32 += 1
+								a2:32 += 1
 							end
 						end
 					end

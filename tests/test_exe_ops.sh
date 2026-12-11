@@ -121,15 +121,15 @@ end
 region text, exec, align=16
 _start:
 	do
-		let a0 @ abi.arg0, r0 @ abi.ret0
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
 		frame save abi.lr, align 16
 			a0 = FOO
 			invoke helper.used_add
 			a0 := r0
 			invoke lmath.add_one
-			addr @a0, ro_blob
-			a0 = mem8[a0]
-			r0 += a0
+			addr @t0, ro_blob
+			t0 = mem8[t0]
+			r0 += t0
 		end
 		ret
 	end

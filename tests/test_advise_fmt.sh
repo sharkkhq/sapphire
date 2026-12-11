@@ -96,9 +96,9 @@ enum Color
 end
 
 contract demo_fn
-    inputs    abi.arg0
+    inputs    abi.arg1
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.t0, flags
+    clobbers  abi.arg1, abi.t0, flags
     stack_max 64
     stack_net 0
 end
@@ -118,7 +118,7 @@ region text, align=16
 // Routine doc comment at region top
 demo_fn:
     do
-        let x @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+        let x @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
         frame save abi.lr, align 16
             if x == 0 then
                 r0 = 1
@@ -187,7 +187,7 @@ fi
 # Verify canonical single-tab indentation on key lines
 if grep -q $'^\tfirst:  u64$' "$TMP/complex.asm" \
     && grep -q $'^\tRED$' "$TMP/complex.asm" \
-    && grep -q $'^\tinputs    abi.arg0$' "$TMP/complex.asm" \
+    && grep -q $'^\tinputs    abi.arg1$' "$TMP/complex.asm" \
     && grep -q $'^\tdword 0x11223344$' "$TMP/complex.asm" \
     && grep -q $'^\tdo$' "$TMP/complex.asm" \
     && grep -q $'^\t\tframe save abi.lr, align 16$' "$TMP/complex.asm" \
