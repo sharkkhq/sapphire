@@ -1190,7 +1190,76 @@ EOF
 "$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/al_ret_clean.asm" > "$TMP/al_ret_clean.out"
 test "$(grep -c '\[alias-clobber\]' "$TMP/al_ret_clean.out" || true)" -eq 0
 
-echo "PASS: [alias-clobber] caught all 5 pre-#41 aapcs64 (x0) patterns, aapcs64 (x1), sysv_x64 (rdx), and ret-time clobbers (#96) with 0 false positives."
+# 6e. parse_match alias-mask & ALF_WRITTEN restoration across else goto / after_goto_arm / loop arms
+cat > "$TMP/al_match_bugs.asm" <<'EOF'
+org 0x400000
+helper_m:
+	do
+		let r0 @ abi.ret0
+		r0 = 1
+		ret
+	end
+
+// Case 1: else goto must restore frame.al_exit (not last arm's mask)
+match_else_goto:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		r0 = 1
+		match a1
+			when 0 then
+				a0 = 99
+			when 1 then
+				r0 = 2
+			else goto .out
+		end
+		ret
+	.out:
+		r0 = 0
+		ret
+	end
+
+// Case 2: when ... then (terminating with goto) followed by when ... goto -> end must restore al_join(al_exit, al_entry)
+match_after_goto_end:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		a0 = 5
+		match a1
+			when 0 then
+				r0 = 1
+				goto .done
+			when 1 goto .done
+		end
+		r0 = 9
+		t0 = a0
+	.done:
+		ret
+	end
+
+// Case 3: loop ALF_WRITTEN must not leak from one when arm into another / post-match
+match_loop_written:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		a0 = a1
+		t0 = 0
+		while t0 <u 4 do
+			match t0
+				when 0 then
+					a0 = a1
+				when 1 then
+					r0 = mem8[a0]
+			end
+			r0 = 7
+			t0 += 1
+		end
+		ret
+	end
+EOF
+if "$KY" check --target aapcs64 "$TMP/al_match_bugs.asm" > "$TMP/al_match_bugs.out" 2>&1; then
+	echo "FAIL: expected [alias-clobber] findings for parse_match edge cases"; exit 1
+fi
+test "$(grep -c '\[alias-clobber\]' "$TMP/al_match_bugs.out")" -eq 3
+
+echo "PASS: [alias-clobber] caught all 5 pre-#41 aapcs64 (x0) patterns, aapcs64 (x1), sysv_x64 (rdx), ret-time clobbers (#96), and parse_match joins with 0 false positives."
 
 echo "=== 7. Contract Unspecified-Read Exact Line, Register & Clobber Attribution (#53) ==="
 BOOT="$ROOT/bootstrap/sapphire"

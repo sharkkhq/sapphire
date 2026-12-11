@@ -7555,7 +7555,7 @@ parse_match:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let ctx @ abi.s0, line @ abi.s1, mreg @ abi.s2, exit_lbl @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, rmc: u64[7], rmaa: RecordMatchArmArgs, pca: PortCheckArgs, nvals: u64, vi: u64, had_multi: u64, body_lbl: u64, next_lbl: u64, match_id: u64, cmp_start: u64, body_start: u64, body_end: u64, when_line: u64, next_wline: u64, al_entry: u64, al_exit: u64, vals_buf: u8[1024]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, rmc: u64[7], rmaa: RecordMatchArmArgs, pca: PortCheckArgs, nvals: u64, vi: u64, had_multi: u64, body_lbl: u64, next_lbl: u64, match_id: u64, cmp_start: u64, body_start: u64, body_end: u64, when_line: u64, next_wline: u64, al_entry: u64, al_exit: u64, al_wr_entry: u64, al_wr_exit: u64, vals_buf: u8[1024]), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -7595,6 +7595,21 @@ parse_match:
 			mem64[stack + frame.al_entry] = t0
 			t0 = 64
 			mem64[stack + frame.al_exit] = t0
+			a0 = 0
+			a1 = mem64[ctx + EC_AL_WNAME]
+			if a1 ~= 0 then
+				a1 = mem64[ctx + EC_LOOP_LEN]
+				if a1 >s 0 then
+					a1 -= 1
+					a1 <<= 7
+					t0 = mem64[ctx + EC_AL_LOOPS]
+					t0 += a1
+					a0 = mem64[t0 + ALF_WRITTEN]
+				end
+			end
+			mem64[stack + frame.al_wr_entry] = a0
+			a0 = 63
+			mem64[stack + frame.al_wr_exit] = a0
 			a0 = ctx
 			a1 = 1
 			invoke adv
@@ -7895,6 +7910,22 @@ parse_match:
 			invoke adv
 			a0 = ctx
 			invoke expect_eol
+			a0 = mem64[stack + frame.al_exit]
+			a1 = mem64[stack + frame.al_entry]
+			invoke al_join
+			mem64[ctx + EC_AL_MASK] = r0
+			a1 = mem64[ctx + EC_AL_WNAME]
+			if a1 ~= 0 then
+				a1 = mem64[ctx + EC_LOOP_LEN]
+				if a1 >s 0 then
+					a1 -= 1
+					a1 <<= 7
+					t0 = mem64[ctx + EC_AL_LOOPS]
+					t0 += a1
+					a0 = mem64[stack + frame.al_wr_entry]
+					mem64[t0 + ALF_WRITTEN] = a0
+				end
+			end
 			t0 = mem64[stack + frame.had_multi]
 			if t0 ~= 0 then
 				a0 = ctx
@@ -8029,6 +8060,18 @@ parse_match:
 			mem64[stack + frame.body_start] = r0
 			t0 = mem64[stack + frame.al_entry]
 			mem64[ctx + EC_AL_MASK] = t0
+			a1 = mem64[ctx + EC_AL_WNAME]
+			if a1 ~= 0 then
+				a1 = mem64[ctx + EC_LOOP_LEN]
+				if a1 >s 0 then
+					a1 -= 1
+					a1 <<= 7
+					t0 = mem64[ctx + EC_AL_LOOPS]
+					t0 += a1
+					a0 = mem64[stack + frame.al_wr_entry]
+					mem64[t0 + ALF_WRITTEN] = a0
+				end
+			end
 			a0 = ctx
 			invoke push_scope
 			a0 = ctx
@@ -8038,6 +8081,24 @@ parse_match:
 			mem64[stack + frame.next_wline] = r1
 			a0 = ctx
 			invoke pop_scope
+			a1 = mem64[ctx + EC_AL_WNAME]
+			if a1 ~= 0 then
+				a0 = mem64[ctx + EC_AL_MASK]
+				a0 &= 64
+				if a0 == 0 then
+					a1 = mem64[ctx + EC_LOOP_LEN]
+					if a1 >s 0 then
+						a1 -= 1
+						a1 <<= 7
+						t0 = mem64[ctx + EC_AL_LOOPS]
+						t0 += a1
+						a0 = mem64[t0 + ALF_WRITTEN]
+						t1 = mem64[stack + frame.al_wr_exit]
+						t1 &= a0
+						mem64[stack + frame.al_wr_exit] = t1
+					end
+				end
+			end
 			a0 = mem64[stack + frame.al_exit]
 			a1 = mem64[ctx + EC_AL_MASK]
 			invoke al_join
@@ -8050,6 +8111,18 @@ parse_match:
 				a1 = mem64[stack + frame.al_entry]
 				invoke al_join
 				mem64[ctx + EC_AL_MASK] = r0
+				a1 = mem64[ctx + EC_AL_WNAME]
+				if a1 ~= 0 then
+					a1 = mem64[ctx + EC_LOOP_LEN]
+					if a1 >s 0 then
+						a1 -= 1
+						a1 <<= 7
+						t0 = mem64[ctx + EC_AL_LOOPS]
+						t0 += a1
+						a0 = mem64[stack + frame.al_wr_entry]
+						mem64[t0 + ALF_WRITTEN] = a0
+					end
+				end
 				addr_stack @a0, frame.rmaa
 				mem64[a0 + RMAA_CTX] = ctx
 				t0 = mem64[stack + frame.when_line]
@@ -8189,6 +8262,20 @@ parse_match:
 						invoke adv
 						a0 = ctx
 						invoke expect_eol
+						t0 = mem64[stack + frame.al_exit]
+						mem64[ctx + EC_AL_MASK] = t0
+						a1 = mem64[ctx + EC_AL_WNAME]
+						if a1 ~= 0 then
+							a1 = mem64[ctx + EC_LOOP_LEN]
+							if a1 >s 0 then
+								a1 -= 1
+								a1 <<= 7
+								t0 = mem64[ctx + EC_AL_LOOPS]
+								t0 += a1
+								a0 = mem64[stack + frame.al_wr_exit]
+								mem64[t0 + ALF_WRITTEN] = a0
+							end
+						end
 						a0 = ctx
 						a1 = exit_lbl
 						a2 = line
@@ -8202,6 +8289,18 @@ parse_match:
 			invoke expect_eol
 			t0 = mem64[stack + frame.al_entry]
 			mem64[ctx + EC_AL_MASK] = t0
+			a1 = mem64[ctx + EC_AL_WNAME]
+			if a1 ~= 0 then
+				a1 = mem64[ctx + EC_LOOP_LEN]
+				if a1 >s 0 then
+					a1 -= 1
+					a1 <<= 7
+					t0 = mem64[ctx + EC_AL_LOOPS]
+					t0 += a1
+					a0 = mem64[stack + frame.al_wr_entry]
+					mem64[t0 + ALF_WRITTEN] = a0
+				end
+			end
 			a0 = ctx
 			invoke push_scope
 			a0 = ctx
@@ -8209,6 +8308,26 @@ parse_match:
 			invoke parse_block
 			a0 = ctx
 			invoke pop_scope
+			a1 = mem64[ctx + EC_AL_WNAME]
+			if a1 ~= 0 then
+				a1 = mem64[ctx + EC_LOOP_LEN]
+				if a1 >s 0 then
+					a1 -= 1
+					a1 <<= 7
+					t0 = mem64[ctx + EC_AL_LOOPS]
+					t0 += a1
+					a0 = mem64[ctx + EC_AL_MASK]
+					a0 &= 64
+					if a0 == 0 then
+						a0 = mem64[t0 + ALF_WRITTEN]
+						t1 = mem64[stack + frame.al_wr_exit]
+						t1 &= a0
+						mem64[stack + frame.al_wr_exit] = t1
+					end
+					a0 = mem64[stack + frame.al_wr_exit]
+					mem64[t0 + ALF_WRITTEN] = a0
+				end
+			end
 			a0 = mem64[stack + frame.al_exit]
 			a1 = mem64[ctx + EC_AL_MASK]
 			invoke al_join
