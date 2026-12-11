@@ -269,4 +269,244 @@ for src_f in src/sapphire_exe.asm tools/hydro/hydro_exe.asm; do
 		echo "  PASS: $src_f ($tgt) -> $SUMMARY"
 	done
 done
+
+echo "=== 5. Dual-arch runtime slab-expansion test for os_groudon.asm & sys.asm alloc (#96) ==="
+sed -n '/^alloc:/,/^\.s_oom:/p' src/os_groudon.asm > "$TMP/groudon_alloc.asm"
+sed -n '/^alloc:/,/^\.s_oom:/p' src/sys.asm > "$TMP/sys_alloc.asm"
+diff -u "$TMP/sys_alloc.asm" "$TMP/groudon_alloc.asm"
+
+for variant in groudon_alloc sys_alloc; do
+	# Strip `sapphire.` constant qualifiers inside extracted alloc so it binds to the harness's constants
+	sed 's/sapphire\.//g' "$TMP/${variant}.asm" > "$TMP/${variant}_inline.asm"
+	{
+		cat <<'EOF'
+pin state @ sysv_x64:r15, aapcs64:x28
+
+import "std/elf64_exe.asm" as elf_exe
+import "std/abi/linux.asm" as linux
+
+org 0x400000
+
+ehdr:
+	emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
+
+ST_ARENA_CUR   = 0
+ST_ARENA_END   = 8
+ST_SLAB_HEAD   = 16
+SLAB_HDR_SIZE  = 24
+ARENA_SLAB_MIN = 1048576
+
+contract exit
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	noreturn
+end
+
+exit:
+	do
+		sys_trap linux.SYS_EXIT_GROUP
+	end
+
+contract write_cstr
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
+write_cstr:
+	do
+		ret
+	end
+
+contract mmap_anon
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+mmap_anon:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		a1 := a0
+		a0 = 0
+		a2 = linux.PROT_READ | linux.PROT_WRITE
+		a3 = linux.MAP_PRIVATE | linux.MAP_ANONYMOUS
+		a4 = -1
+		a5 = 0
+		if_arch x86
+			mov r10, @a3
+			sys_trap linux.SYS_MMAP
+		elseif_arch aarch64
+			sys_trap linux.SYS_MMAP
+		end
+		ret
+	end
+
+align 4
+EOF
+		cat "$TMP/${variant}_inline.asm"
+		cat <<'EOF'
+
+align 4
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_base @ abi.s0, s_p1 @ abi.s1, s_cur1 @ abi.s2, s_end1 @ abi.s3, s_p2 @ abi.s4
+
+		// Pin state to rw_state and seed a tiny 256-byte initial arena
+		movi @t0, rw_state
+		if_arch x86
+			mov r15, @t0		// advise:ignore pin-clobber
+		elseif_arch aarch64
+			mov x28, @t0		// advise:ignore pin-clobber
+		end
+		movi @s_base, rw_init_arena
+		mem64[state + ST_ARENA_CUR] = s_base
+		t0 = s_base
+		t0 += 256
+		mem64[state + ST_ARENA_END] = t0
+		t0 = 0
+		mem64[state + ST_SLAB_HEAD] = t0
+
+		// 1. Fast-path allocation (128 bytes inside initial 256-byte slab)
+		a0 = 128
+		invoke alloc
+		if r0 ~= s_base then
+			a0 = 10
+			invoke exit
+		end
+		t0 = 0x5a
+		mem8[r0] = t0
+		mem8[r0 + 127] = t0
+
+		// Save exhausted pre-expansion ST_ARENA_CUR (base + 128)
+		s_cur1 = mem64[state + ST_ARENA_CUR]
+
+		// 2. First slow-path slab expansion (512 > 128 remaining -> fresh 1 MiB slab)
+		a0 = 512
+		invoke alloc
+		s_p1 = r0
+		// Guard against #96: must NOT return old ST_ARENA_CUR!
+		if s_p1 == s_cur1 then
+			a0 = 20
+			invoke exit
+		end
+		// Must equal ST_SLAB_HEAD + SLAB_HDR_SIZE and be 8-byte aligned
+		t0 = mem64[state + ST_SLAB_HEAD]
+		if t0 == 0 then
+			a0 = 21
+			invoke exit
+		end
+		t1 = t0
+		t1 += SLAB_HDR_SIZE
+		if s_p1 ~= t1 then
+			a0 = 22
+			invoke exit
+		end
+		t1 = s_p1
+		t1 &= 7
+		if t1 ~= 0 then
+			a0 = 23
+			invoke exit
+		end
+		// Must be zeroed and writable across all 512 bytes
+		t1 = mem64[s_p1]
+		if t1 ~= 0 then
+			a0 = 24
+			invoke exit
+		end
+		t1 = 0x77
+		mem8[s_p1] = t1
+		mem8[s_p1 + 511] = t1
+		// Active bump slab must have switched to the new 1 MiB slab
+		s_cur1 = mem64[state + ST_ARENA_CUR]
+		t1 = s_p1
+		t1 += 512
+		if s_cur1 ~= t1 then
+			a0 = 25
+			invoke exit
+		end
+		s_end1 = mem64[state + ST_ARENA_END]
+		movi @a1, ARENA_SLAB_MIN
+		t1 = t0
+		t1 += a1
+		if s_end1 ~= t1 then
+			a0 = 26
+			invoke exit
+		end
+
+		// 3. Oversized slow-path expansion (2 MiB > ARENA_SLAB_MIN)
+		// Its tiny tail (< 16 KiB) is smaller than the ~1 MiB remaining in the active slab,
+		// so active ST_ARENA_CUR / ST_ARENA_END MUST remain on the previous 1 MiB slab!
+		movi @a0, 2097152
+		invoke alloc
+		s_p2 = r0
+		if s_p2 == s_cur1 then
+			a0 = 30
+			invoke exit
+		end
+		t0 = mem64[state + ST_SLAB_HEAD]
+		t1 = t0
+		t1 += SLAB_HDR_SIZE
+		if s_p2 ~= t1 then
+			a0 = 31
+			invoke exit
+		end
+		t1 = mem64[s_p2]
+		if t1 ~= 0 then
+			a0 = 32
+			invoke exit
+		end
+		t1 = 0x33
+		mem8[s_p2] = t1
+		movi @t0, 2097151
+		mem8[s_p2 + t0] = t1
+		// Active bump slab must NOT have been replaced
+		t0 = mem64[state + ST_ARENA_CUR]
+		if t0 ~= s_cur1 then
+			a0 = 33
+			invoke exit
+		end
+		t0 = mem64[state + ST_ARENA_END]
+		if t0 ~= s_end1 then
+			a0 = 34
+			invoke exit
+		end
+
+		a0 = 0
+		invoke exit
+	end
+
+align 4096
+text_end:
+rw_state      = text_end
+rw_init_arena = text_end + 64
+mem_end       = text_end + 4096
+EOF
+	} > "$TMP/test_${variant}.asm"
+
+	"$KY" build --target sysv_x64 "$TMP/test_${variant}.asm" -o "$TMP/test_${variant}_x64"
+	"$KY" build --target aapcs64  "$TMP/test_${variant}.asm" -o "$TMP/test_${variant}_a64"
+	chmod +x "$TMP/test_${variant}_x64" "$TMP/test_${variant}_a64"
+
+	if [ "$HOST_ABI" = "sysv_x64" ]; then
+		"$TMP/test_${variant}_x64"
+		echo "  PASS: ${variant} slab expansion runtime (sysv_x64 native)"
+		if command -v qemu-aarch64 >/dev/null 2>&1; then
+			qemu-aarch64 "$TMP/test_${variant}_a64"
+			echo "  PASS: ${variant} slab expansion runtime (aapcs64 via qemu-aarch64)"
+		fi
+	else
+		"$TMP/test_${variant}_a64"
+		echo "  PASS: ${variant} slab expansion runtime (aapcs64 native)"
+	fi
+done
 echo "PASS: all Groudon EXE1 tests passed."
