@@ -836,9 +836,9 @@ dis_diff_one:
                 movi @a2, 65536
                 invoke fc.read_file
                 if r0 <=s 0 then
+                    a2 = r0
                     a0 = s_ctx
                     addr.near @a1, err_disdiff
-                    a2 = r0
                     a3 = 0
                     invoke fc.set_fail
                     break
@@ -954,10 +954,10 @@ dis_diff_one:
                     break
                 end
 
+                a2 = r0
                 a0 = s_scr
                 a0 += 256
                 a1 = mem64[s_ctx + fc.FuzzCtx.out0_rw_start]
-                a2 = r0
                 invoke strip_disasm
                 mem64[stack + frame.f_d2len] = r0
 

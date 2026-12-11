@@ -26,7 +26,7 @@ align 4
 check_odd_parity:
     do
         let v @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
-        r0 = v
+        r0 := v
         movi @t0, 0xffffffff
         r0 &= t0
         t0 = r0

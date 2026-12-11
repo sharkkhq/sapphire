@@ -328,7 +328,7 @@ run_one:
                 a2 = 1
                 invoke fc.guard_place_aligned
                 mem64[stack + frame.f_tbuf] = r0
-                a0 = r0
+                a0 := r0
                 a1 = 64
                 invoke mem.zero
 

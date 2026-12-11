@@ -340,7 +340,7 @@ run_one:
                 a1 = 0
                 a2 = 100
                 invoke fc.prng_range
-                a0 = r0
+                a0 := r0
                 invoke u64_to_f32_0p01
                 mem32[s_mat + mat.MaterialPbr.roughness] = r0:32
 
@@ -439,7 +439,7 @@ run_one:
                     a2 = 20
                     invoke fc.prng_range
                     r0 -= 10
-                    a0 = r0
+                    a0 := r0
                     invoke i64_to_f32
                     addr_stack @t0, frame.vecs
                     mem32[t0 + s_tmp * 4] = r0:32

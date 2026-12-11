@@ -862,7 +862,7 @@ guard_alloc:
                 mem64[s_slot + GuardSlot.rw_end] = t0
                 mem64[s_slot + GuardSlot.total_bytes] = s_tot
                 // Protect leading guard page: mprotect(base, PAGE_SIZE, PROT_NONE)
-                a0 = r0
+                a0 := r0
                 a1 = PAGE_SIZE
                 a2 = sys.PROT_NONE
                 invoke linux.mprotect
@@ -950,8 +950,7 @@ ctx_init:
             mem64[s_ctx + FuzzCtx.frame_base] = t0
 
             // Allocate 5 GuardSlots: in0(256K), in1(64K), out0(256K), out1(64K), aux(64K)
-            r0 = 0
-            while a0 == a0 do
+            while s_ctx == s_ctx do
                 a0 = s_ctx
                 a0 += FuzzCtx.in0_base
                 movi @a1, 262144
@@ -1558,7 +1557,7 @@ run_cmd:
                     invoke linux.openat
                     if r0 >=s 0 then
                         mem64[stack + frame.pid] = r0   // reuse local as null_fd
-                        a0 = r0
+                        a0 := r0
                         a1 = sys.STDERR
                         a2 = 0
                         if_arch aarch64
@@ -1589,7 +1588,7 @@ run_cmd:
                         invoke linux.openat
                         if r0 >=s 0 then
                             mem64[stack + frame.pid] = r0
-                            a0 = r0
+                            a0 := r0
                             a1 = sys.STDOUT
                             a2 = 0
                             if_arch aarch64
