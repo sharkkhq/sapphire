@@ -1703,7 +1703,9 @@ align 4
 check_unsp_a64_reads:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-		let cnt @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1
+		let tbl @ abi.arg2, cnt @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5
+		let skip_idx @ abi.arg4, chk_mem @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
 		let cst @ abi.s0, ins @ abi.s1, nops @ abi.s2, idx @ abi.s3, acc @ abi.s4
 		assert_distinct cnt, t0
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -1712,7 +1714,103 @@ check_unsp_a64_reads:
 			nops = mem64[ins + a64_enc.AI_NOPS]
 			idx = 1             // destination operand 0 is not read for ordinary forms
 			acc = 0
+			t0 = mem64[ins + a64_enc.AI_MNEM]
+			if t0 ~= 0 then
+				// Classify LSE atomics (d_ca_lse_tbl) & pair loads (d_ca_pair_ld_tbl)
+				addr.near @tbl, d_ca_lse_tbl
+				.cur_lse_lp:
+				t1 = mem64[tbl]
+				if t1 == 0 then
+					goto .cur_chk_pair
+				end
+				addr.near @cnt, d_ca_lse_tbl
+				t1 += cnt
+				cnt = t0
+				repeat
+					c1:32 = mem8[t1]
+					if c1:32 == 0 then
+						goto .cur_lse_pfx
+					end
+					c2:32 = mem8[cnt]
+					if c1:32 ~= c2:32 then
+						break
+					end
+					t1 += 1
+					cnt += 1
+				until c1:32 == 0
+				tbl += 16
+				goto .cur_lse_lp
+
+				.cur_lse_pfx:
+				t1 = mem64[tbl + 8]
+				if t1 ~= 4 then
+					c1:32 = mem8[cnt]
+					if c1:32 == 'a' then
+						cnt += 1
+					end
+				end
+				c1:32 = mem8[cnt]
+				if c1:32 == 'l' then
+					cnt += 1
+				end
+				if t1 ~= 2 then
+					c1:32 = mem8[cnt]
+					if c1:32 == 'b' then
+						cnt += 1
+					elseif c1:32 == 'h' then
+						cnt += 1
+					end
+				end
+				c1:32 = mem8[cnt]
+				if c1:32 ~= 0 then
+					goto .cur_chk_pair
+				end
+				idx = 0
+				skip_idx = -1
+				if t1 == 3 then
+					skip_idx = 1
+				end
+				chk_mem = 1
+				goto .cur_op_lp
+
+				.cur_chk_pair:
+				addr.near @tbl, d_ca_pair_ld_tbl
+				.cur_pl_lp:
+				t1 = mem64[tbl]
+				if t1 == 0 then
+					skip_idx = -1
+					chk_mem = 0
+					goto .cur_op_lp
+				end
+				addr.near @cnt, d_ca_pair_ld_tbl
+				t1 += cnt
+				cnt = t0
+				repeat
+					c1:32 = mem8[t1]
+					c2:32 = mem8[cnt]
+					if c1:32 ~= c2:32 then
+						break
+					end
+					if c1:32 == 0 then
+						idx = 2
+						skip_idx = -1
+						chk_mem = 1
+						goto .cur_op_lp
+					end
+					t1 += 1
+					cnt += 1
+				until c1:32 == 0
+				tbl += 8
+				goto .cur_pl_lp
+			end
+			skip_idx = -1
+			chk_mem = 0
+			.cur_op_lp:
 			while idx <s nops do
+				if idx == skip_idx then
+					idx += 1
+					continue
+				end
 				t0 = a64_enc.AO_SIZE
 				t1 = idx
 				t1 *= t0
@@ -1740,6 +1838,10 @@ check_unsp_a64_reads:
 								acc |= t0
 							end
 						end
+					end
+				elseif t0 == a64_enc.AOP_MEM then
+					if chk_mem ~= 0 then
+						goto .cur_reg
 					end
 				end
 				idx += 1
@@ -4305,11 +4407,33 @@ cc_step_a64_gen:
 			goto .wlp_9
 
 			.cag_nodst:
+			// msr nzcv, Xn modifies NZCV condition flags (and writes no GP reg)
+			a0 = mnem
+			addr.near @a1, d_cm_msr
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[ccc + CCC_NOPS]
+				if t0 >=s 1 then
+					t0 = mem64[ops + a64_enc.AO_KIND]
+					if t0 == a64_enc.AOP_REG then
+						t0 = mem64[ops + a64_enc.AO_A]
+						if t0 == a64_enc.RCLS_SYS then
+							t0 = mem64[ops + a64_enc.AO_B]
+							movi @t1, 0x5a10
+							if t0 == t1 then
+								t0 = 1
+								mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+							end
+						end
+					end
+				end
+				goto .cag_done
+			end
 			addr.near @ptr, d_ca_nodst_tbl
 			.wlp_10:
 			a1 = mem64[ptr]
 			if a1 == 0 then
-				goto .cag_do_dst
+				goto .cag_lse
 			end
 			addr.near @t0, d_ca_nodst_tbl
 			a1 += t0
@@ -4320,6 +4444,109 @@ cc_step_a64_gen:
 				goto .cag_pair
 			end
 			goto .wlp_10
+
+			.cag_lse:
+			// LSE atomics: st<op>* (no dst), ld<op>*/swp* (dst=o1), casp* (dst=o0,o1), cas* (dst=o0)
+			addr.near @ptr, d_ca_lse_tbl
+			.cag_lse_lp:
+			a1 = mem64[ptr]
+			if a1 == 0 then
+				goto .cag_do_dst
+			end
+			addr.near @t0, d_ca_lse_tbl
+			a1 += t0
+			a0 = mnem
+			repeat
+				t0:32 = mem8[a1]
+				if t0:32 == 0 then
+					goto .cag_lse_pfx
+				end
+				t1:32 = mem8[a0]
+				if t0:32 ~= t1:32 then
+					break
+				end
+				a1 += 1
+				a0 += 1
+			until t0:32 == 0
+			ptr += 16
+			goto .cag_lse_lp
+
+			.cag_lse_pfx:
+			a2 = mem64[ptr + 8]         // kind: 1=cas, 2=casp, 3=ldop/swp, 4=stop
+			if a2 ~= 4 then
+				t0:32 = mem8[a0]
+				if t0:32 == 'a' then
+					a0 += 1
+				end
+			end
+			t0:32 = mem8[a0]
+			if t0:32 == 'l' then
+				a0 += 1
+			end
+			if a2 ~= 2 then
+				t0:32 = mem8[a0]
+				if t0:32 == 'b' then
+					a0 += 1
+				elseif t0:32 == 'h' then
+					a0 += 1
+				end
+			end
+			t0:32 = mem8[a0]
+			if t0:32 ~= 0 then
+				goto .cag_do_dst
+			end
+			if a2 == 4 then
+				// st<op>*: Rs is read-only, no GP register written
+				goto .cag_done
+			end
+			if a2 == 1 then
+				// cas*: o0 (Rs) written -> handled by .cag_do_dst
+				goto .cag_do_dst
+			end
+			// kind 2 (casp*) or kind 3 (ld<op>*/swp*): mark o1 written
+			mem64[stack + frame.dst_reg] = a2
+			t0 = mem64[ccc + CCC_NOPS]
+			if t0 >=s 2 then
+				ptr = ops
+				ptr += a64_enc.AO_SIZE
+				t0 = mem64[ptr + a64_enc.AO_KIND]
+				if t0 == a64_enc.AOP_REG then
+					t0 = mem64[ptr + a64_enc.AO_A]
+					cnt = mem64[ptr + a64_enc.AO_B]
+					if t0 == a64_enc.RCLS_X then
+						goto .cag_lse_o1
+					end
+					if t0 == a64_enc.RCLS_W then
+						.cag_lse_o1:
+						if cnt <s 31 then
+							t0 = 1
+							if_arch aarch64
+								lsl @t0, @t0, @cnt
+							elseif_arch x86
+								shl @t0, cl
+							end
+							t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+							t1 |= t0
+							mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+							t1 = ccc
+							t1 += CCC_CUR + advise.CS_REG_SYM
+							a0 = 0
+							mem64[t1 + cnt * 8] = a0
+							a0 = ccc
+							a0 += CCC_CUR
+							a1 = t0
+							a2 = 0
+							invoke cstate_define
+						end
+					end
+				end
+			end
+			t0 = mem64[stack + frame.dst_reg]
+			if t0 == 3 then
+				// ld<op>*/swp*: o0 (Rs) is read-only; done
+				goto .cag_done
+			end
+			// casp*: fall through to .cag_do_dst to also mark o0 (Rs) written
 
 			.cag_do_dst:
 			t0 = mem64[ccc + CCC_NOPS]
@@ -4556,25 +4783,28 @@ cc_step_a64_gen:
 			end
 
 			.cag_pair:
-			// Non-SP stp/ldp/ldnp pre/post base update & 2nd loaded reg
+			// Non-SP stp/ldp/ldnp/ldxp/ldaxp/ldpsw pre/post base update & 2nd loaded reg
 			a0 = mnem
 			addr.near @a1, advise.m_stp
 			invoke sys.streq
 			if r0 ~= 0 then
 				goto .cag_pc_wb
 			end
+			addr.near @ptr, d_ca_pair_ld_tbl
+			.wlp_pair_ld:
+			a1 = mem64[ptr]
+			if a1 == 0 then
+				goto .cag_done
+			end
+			addr.near @t0, d_ca_pair_ld_tbl
+			a1 += t0
+			ptr += 8
 			a0 = mnem
-			addr.near @a1, advise.m_ldp
 			invoke sys.streq
 			if r0 ~= 0 then
 				goto .cag_pc_ld
 			end
-			a0 = mnem
-			addr.near @a1, d_cm_ldnp
-			invoke sys.streq
-			if r0 == 0 then
-				goto .cag_done
-			end
+			goto .wlp_pair_ld
 			.cag_pc_ld:
 			t0 = mem64[ccc + CCC_NOPS]
 			if t0 >=s 2 then
@@ -4599,6 +4829,10 @@ cc_step_a64_gen:
 							t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 							t1 |= t0
 							mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+							t1 = ccc
+							t1 += CCC_CUR + advise.CS_REG_SYM
+							a0 = 0
+							mem64[t1 + cnt * 8] = a0
 							a0 = ccc
 							a0 += CCC_CUR
 							a1 = t0
@@ -5325,6 +5559,18 @@ cc_step_x86_mem:
 				t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 				t0 |= 15
 				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+				t1 = ccc
+				t1 += CCC_CUR + advise.CS_REG_SYM
+				a0 = 0
+				mem64[t1] = a0
+				mem64[t1 + 8] = a0
+				mem64[t1 + 16] = a0
+				mem64[t1 + 24] = a0
+				a0 = ccc
+				a0 += CCC_CUR
+				a1 = 15
+				a2 = 0
+				invoke cstate_define
 				r0 = CC_ACT_PROP
 				goto .cxm_done
 			end
@@ -5332,12 +5578,117 @@ cc_step_x86_mem:
 			addr.near @a1, d_xm_xgetbv
 			invoke sys.streq
 			if r0 ~= 0 then
+				goto .cxm_ad_noflg
+			end
+			a0 = mnem
+			addr.near @a1, d_xm_rdmsr
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cxm_ad_noflg
+			end
+			a0 = mnem
+			addr.near @a1, d_xm_rdtsc
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cxm_ad_noflg
+			end
+			a0 = mnem
+			addr.near @a1, d_xm_rdpmc
+			invoke sys.streq
+			if r0 ~= 0 then
+				.cxm_ad_noflg:
 				t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 				t0 |= 1
 				t0 |= 4
 				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+				t1 = ccc
+				t1 += CCC_CUR + advise.CS_REG_SYM
+				a0 = 0
+				mem64[t1] = a0
+				mem64[t1 + 16] = a0
+				a0 = ccc
+				a0 += CCC_CUR
+				a1 = 5
+				a2 = 0
+				invoke cstate_define
 				r0 = CC_ACT_PROP
 				goto .cxm_done
+			end
+			a0 = mnem
+			addr.near @a1, d_xm_rdtscp
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+				t0 |= 7
+				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+				t1 = ccc
+				t1 += CCC_CUR + advise.CS_REG_SYM
+				a0 = 0
+				mem64[t1] = a0
+				mem64[t1 + 8] = a0
+				mem64[t1 + 16] = a0
+				a0 = ccc
+				a0 += CCC_CUR
+				a1 = 7
+				a2 = 0
+				invoke cstate_define
+				r0 = CC_ACT_PROP
+				goto .cxm_done
+			end
+			a0 = mnem
+			addr.near @a1, d_xm_cmpxchg
+			invoke sys.streq
+			if r0 ~= 0 then
+				op1 = 1
+				t1 = ccc
+				t1 += CCC_CUR + advise.CS_REG_SYM
+				a0 = 0
+				mem64[t1] = a0
+				t0 = mem64[ccc + CCC_NOPS]
+				if t0 >=s 1 then
+					t0 = mem64[ops + x86_enc.XO_KIND]
+					if t0 == x86_enc.XOP_REG then
+						a0 = mem64[ops + x86_enc.XO_RCLS]
+						a1 = mem64[ops + x86_enc.XO_RNUM]
+						invoke advise.x86_reg_bit
+						op1 |= r0
+						t0 = mem64[ops + x86_enc.XO_RNUM]
+						t1 = mem64[ops + x86_enc.XO_RCLS]
+						if t1 == x86_enc.XR_GP8H then
+							t0 -= 4
+						end
+						if t0 <u 16 then
+							t1 = ccc
+							t1 += CCC_CUR + advise.CS_REG_SYM
+							a0 = 0
+							mem64[t1 + t0 * 8] = a0
+						end
+					end
+				end
+				t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+				t0 |= op1
+				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+				t0 = 1
+				mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+				a0 = ccc
+				a0 += CCC_CUR
+				a1 = op1
+				a2 = 0
+				invoke cstate_define
+				r0 = CC_ACT_PROP
+				goto .cxm_done
+			end
+			a0 = mnem
+			addr.near @a1, d_xm_cmpxchg8b
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cxm_is_div
+			end
+			a0 = mnem
+			addr.near @a1, d_xm_cmpxchg16b
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cxm_is_div
 			end
 			a0 = mnem
 			addr.near @a1, d_xm_div
@@ -5364,38 +5715,95 @@ cc_step_x86_mem:
 					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
 					t0 = 1
 					mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+					t1 = ccc
+					t1 += CCC_CUR + advise.CS_REG_SYM
+					a0 = 0
+					mem64[t1] = a0
+					mem64[t1 + 16] = a0
+					a0 = ccc
+					a0 += CCC_CUR
+					a1 = 5
+					a2 = 0
+					invoke cstate_define
 					r0 = CC_ACT_PROP
 					goto .cxm_done
 				end
 			end
+			t0 = 0
+			mem64[stack + frame.tmp] = t0
 			a0 = mnem
 			addr.near @a1, d_xm_xchg
 			invoke sys.streq
 			if r0 ~= 0 then
+				goto .cxm_xchg_xadd
+			end
+			t0 = 1
+			mem64[stack + frame.tmp] = t0
+			a0 = mnem
+			addr.near @a1, d_xm_xadd
+			invoke sys.streq
+			if r0 ~= 0 then
+				.cxm_xchg_xadd:
 				t0 = mem64[ccc + CCC_NOPS]
 				if t0 ~= 2 then
 					r0 = CC_ACT_NEXT
 					goto .cxm_done
 				end
+				op1 = 0
 				t0 = mem64[ops + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					a0 = mem64[ops + x86_enc.XO_RCLS]
 					a1 = mem64[ops + x86_enc.XO_RNUM]
 					invoke advise.x86_reg_bit
-					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
-					t0 |= r0
-					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+					op1 |= r0
+					t0 = mem64[ops + x86_enc.XO_RNUM]
+					t1 = mem64[ops + x86_enc.XO_RCLS]
+					if t1 == x86_enc.XR_GP8H then
+						t0 -= 4
+					end
+					if t0 <u 16 then
+						t1 = ccc
+						t1 += CCC_CUR + advise.CS_REG_SYM
+						a0 = 0
+						mem64[t1 + t0 * 8] = a0
+					end
 				end
-				op1 = ops
-				op1 += x86_enc.XO_SIZE
-				t0 = mem64[op1 + x86_enc.XO_KIND]
+				a2 = ops
+				a2 += x86_enc.XO_SIZE
+				t0 = mem64[a2 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					a0 = mem64[op1 + x86_enc.XO_RCLS]
-					a1 = mem64[op1 + x86_enc.XO_RNUM]
+					a0 = mem64[a2 + x86_enc.XO_RCLS]
+					a1 = mem64[a2 + x86_enc.XO_RNUM]
 					invoke advise.x86_reg_bit
+					op1 |= r0
+					a2 = ops
+					a2 += x86_enc.XO_SIZE
+					t0 = mem64[a2 + x86_enc.XO_RNUM]
+					t1 = mem64[a2 + x86_enc.XO_RCLS]
+					if t1 == x86_enc.XR_GP8H then
+						t0 -= 4
+					end
+					if t0 <u 16 then
+						t1 = ccc
+						t1 += CCC_CUR + advise.CS_REG_SYM
+						a0 = 0
+						mem64[t1 + t0 * 8] = a0
+					end
+				end
+				if op1 ~= 0 then
 					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
-					t0 |= r0
+					t0 |= op1
 					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+					a0 = ccc
+					a0 += CCC_CUR
+					a1 = op1
+					a2 = 0
+					invoke cstate_define
+				end
+				t0 = mem64[stack + frame.tmp]
+				if t0 ~= 0 then
+					t0 = 1
+					mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
 				end
 				r0 = CC_ACT_PROP
 				goto .cxm_done
@@ -7454,69 +7862,200 @@ check_contracts:
 align 8
 d_ca_flg_tbl:
 	qword advise.m_cmp - d_ca_flg_tbl, advise.m_cmn - d_ca_flg_tbl, advise.m_tst - d_ca_flg_tbl, advise.m_adds - d_ca_flg_tbl, advise.m_subs - d_ca_flg_tbl, advise.m_ands - d_ca_flg_tbl, advise.m_negs - d_ca_flg_tbl
-	qword d_cm_ccmp - d_ca_flg_tbl, d_cm_fcmp - d_ca_flg_tbl, d_cm_fcmpe - d_ca_flg_tbl, 0
+	qword d_cm_ccmp - d_ca_flg_tbl, d_cm_ccmn - d_ca_flg_tbl, d_cm_adcs - d_ca_flg_tbl, d_cm_sbcs - d_ca_flg_tbl, d_cm_bics - d_ca_flg_tbl, d_cm_fcmp - d_ca_flg_tbl, d_cm_fcmpe - d_ca_flg_tbl, 0
 d_ca_nodst_tbl:
-	qword advise.m_cmp - d_ca_nodst_tbl, advise.m_cmn - d_ca_nodst_tbl, advise.m_tst - d_ca_nodst_tbl, d_cm_ccmp - d_ca_nodst_tbl, d_cm_fcmp - d_ca_nodst_tbl, d_cm_fcmpe - d_ca_nodst_tbl
-	qword advise.m_nop - d_ca_nodst_tbl, d_cm_dmb - d_ca_nodst_tbl, d_cm_dsb - d_ca_nodst_tbl, d_cm_isb - d_ca_nodst_tbl, advise.m_stp - d_ca_nodst_tbl, d_cm_stnp - d_ca_nodst_tbl, 0
+	qword advise.m_cmp - d_ca_nodst_tbl, advise.m_cmn - d_ca_nodst_tbl, advise.m_tst - d_ca_nodst_tbl, d_cm_ccmp - d_ca_nodst_tbl, d_cm_ccmn - d_ca_nodst_tbl, d_cm_fcmp - d_ca_nodst_tbl, d_cm_fcmpe - d_ca_nodst_tbl
+	qword advise.m_nop - d_ca_nodst_tbl, d_cm_dmb - d_ca_nodst_tbl, d_cm_dsb - d_ca_nodst_tbl, d_cm_isb - d_ca_nodst_tbl, advise.m_stp - d_ca_nodst_tbl, d_cm_stnp - d_ca_nodst_tbl
+	qword d_cm_msr - d_ca_nodst_tbl, d_cm_dc - d_ca_nodst_tbl, d_cm_ic - d_ca_nodst_tbl, d_cm_at - d_ca_nodst_tbl, d_cm_tlbi - d_ca_nodst_tbl, d_cm_prfm - d_ca_nodst_tbl, d_cm_prfum - d_ca_nodst_tbl
+	qword d_cm_stlr - d_ca_nodst_tbl, d_cm_stlrb - d_ca_nodst_tbl, d_cm_stlrh - d_ca_nodst_tbl, d_cm_sturb - d_ca_nodst_tbl, d_cm_sturh - d_ca_nodst_tbl, d_cm_sttr - d_ca_nodst_tbl, d_cm_sttrb - d_ca_nodst_tbl, d_cm_sttrh - d_ca_nodst_tbl
+	qword d_cm_clrex - d_ca_nodst_tbl, d_cm_yield - d_ca_nodst_tbl, d_cm_wfe - d_ca_nodst_tbl, d_cm_wfi - d_ca_nodst_tbl, d_cm_sev - d_ca_nodst_tbl, d_cm_sevl - d_ca_nodst_tbl, d_cm_sys - d_ca_nodst_tbl, 0
+d_ca_pair_ld_tbl:
+	qword advise.m_ldp - d_ca_pair_ld_tbl, d_cm_ldnp - d_ca_pair_ld_tbl, d_cm_ldxp - d_ca_pair_ld_tbl, d_cm_ldaxp - d_ca_pair_ld_tbl, d_cm_ldpsw - d_ca_pair_ld_tbl, 0
+d_ca_lse_tbl:
+	qword d_cm_casp - d_ca_lse_tbl,   2
+	qword d_cm_cas - d_ca_lse_tbl,    1
+	qword d_cm_swp - d_ca_lse_tbl,    3
+	qword d_cm_ldadd - d_ca_lse_tbl,  3
+	qword d_cm_ldclr - d_ca_lse_tbl,  3
+	qword d_cm_ldeor - d_ca_lse_tbl,  3
+	qword d_cm_ldset - d_ca_lse_tbl,  3
+	qword d_cm_ldsmax - d_ca_lse_tbl, 3
+	qword d_cm_ldsmin - d_ca_lse_tbl, 3
+	qword d_cm_ldumax - d_ca_lse_tbl, 3
+	qword d_cm_ldumin - d_ca_lse_tbl, 3
+	qword d_cm_stadd - d_ca_lse_tbl,  4
+	qword d_cm_stclr - d_ca_lse_tbl,  4
+	qword d_cm_steor - d_ca_lse_tbl,  4
+	qword d_cm_stset - d_ca_lse_tbl,  4
+	qword d_cm_stsmax - d_ca_lse_tbl, 4
+	qword d_cm_stsmin - d_ca_lse_tbl, 4
+	qword d_cm_stumax - d_ca_lse_tbl, 4
+	qword d_cm_stumin - d_ca_lse_tbl, 4
+	qword 0, 0
 d_cx_noflg_tbl:
-	qword advise.m_mov - d_cx_noflg_tbl, advise.xm_movzx - d_cx_noflg_tbl, advise.xm_movsx - d_cx_noflg_tbl, advise.xm_movsxd - d_cx_noflg_tbl, advise.xm_lea - d_cx_noflg_tbl, advise.m_nop - d_cx_noflg_tbl, d_xm_bswap - d_cx_noflg_tbl, 0
+	qword advise.m_mov - d_cx_noflg_tbl, advise.xm_movzx - d_cx_noflg_tbl, advise.xm_movsx - d_cx_noflg_tbl, advise.xm_movsxd - d_cx_noflg_tbl, advise.xm_lea - d_cx_noflg_tbl, advise.m_nop - d_cx_noflg_tbl, d_xm_bswap - d_cx_noflg_tbl
+	qword d_xm_sfence - d_cx_noflg_tbl, d_xm_lfence - d_cx_noflg_tbl, d_xm_mfence - d_cx_noflg_tbl, d_xm_pause - d_cx_noflg_tbl
+	qword d_xm_clflush - d_cx_noflg_tbl, d_xm_clflushopt - d_cx_noflg_tbl, d_xm_clwb - d_cx_noflg_tbl, d_xm_wbinvd - d_cx_noflg_tbl, d_xm_invd - d_cx_noflg_tbl, d_xm_wbnoinvd - d_cx_noflg_tbl, d_xm_invlpg - d_cx_noflg_tbl, d_xm_invpcid - d_cx_noflg_tbl
+	qword d_xm_prefetchnta - d_cx_noflg_tbl, d_xm_prefetcht0 - d_cx_noflg_tbl, d_xm_prefetcht1 - d_cx_noflg_tbl, d_xm_prefetcht2 - d_cx_noflg_tbl, d_xm_prefetchw - d_cx_noflg_tbl
+	qword d_xm_wrmsr - d_cx_noflg_tbl, d_xm_xsetbv - d_cx_noflg_tbl
+	qword d_xm_xsave - d_cx_noflg_tbl, d_xm_xsave64 - d_cx_noflg_tbl, d_xm_xsaveopt - d_cx_noflg_tbl, d_xm_xsaveopt64 - d_cx_noflg_tbl, d_xm_xsavec - d_cx_noflg_tbl, d_xm_xsavec64 - d_cx_noflg_tbl, d_xm_xsaves - d_cx_noflg_tbl, d_xm_xsaves64 - d_cx_noflg_tbl
+	qword d_xm_xrstor - d_cx_noflg_tbl, d_xm_xrstor64 - d_cx_noflg_tbl, d_xm_xrstors - d_cx_noflg_tbl, d_xm_xrstors64 - d_cx_noflg_tbl
+	qword d_xm_fxsave - d_cx_noflg_tbl, d_xm_fxsave64 - d_cx_noflg_tbl, d_xm_fxrstor - d_cx_noflg_tbl, d_xm_fxrstor64 - d_cx_noflg_tbl
+	qword d_xm_movnti - d_cx_noflg_tbl, d_xm_crc32 - d_cx_noflg_tbl, d_xm_in - d_cx_noflg_tbl, d_xm_out - d_cx_noflg_tbl, 0
 d_cx_nodst_tbl:
-	qword advise.m_cmp - d_cx_nodst_tbl, advise.xm_test - d_cx_nodst_tbl, advise.m_nop - d_cx_nodst_tbl, d_xm_cld - d_cx_nodst_tbl, d_xm_std - d_cx_nodst_tbl, 0
+	qword advise.m_cmp - d_cx_nodst_tbl, advise.xm_test - d_cx_nodst_tbl, advise.m_nop - d_cx_nodst_tbl, d_xm_cld - d_cx_nodst_tbl, d_xm_std - d_cx_nodst_tbl
+	qword d_xm_out - d_cx_nodst_tbl, d_xm_invpcid - d_cx_nodst_tbl, d_xm_bt - d_cx_nodst_tbl, 0
 
-d_cm_svc:   byte "svc",0
-d_cm_eret:  byte "eret",0
+d_cm_svc:    byte "svc",0
+d_cm_eret:   byte "eret",0
 d_cm_eretaa: byte "eretaa",0
 d_cm_eretab: byte "eretab",0
-d_cm_adr:   byte "adr",0
-d_cm_adrp:  byte "adrp",0
-d_cm_br:    byte "br",0
-d_cm_blr:   byte "blr",0
-d_cm_ld1:   byte "ld1",0
-d_cm_st1:   byte "st1",0
-d_cm_ccmp:  byte "ccmp",0
-d_cm_fcmp:  byte "fcmp",0
-d_cm_fcmpe: byte "fcmpe",0
-d_cm_dmb:   byte "dmb",0
-d_cm_dsb:   byte "dsb",0
-d_cm_isb:   byte "isb",0
-d_cm_stnp:  byte "stnp",0
-d_cm_ldnp:  byte "ldnp",0
-d_xm_syscall:    byte "syscall",0
-d_xm_iretq:      byte "iretq",0
-d_xm_iret:       byte "iret",0
-d_xm_iretd:      byte "iretd",0
-d_xm_iretw:      byte "iretw",0
-d_xm_sysretq:    byte "sysretq",0
-d_xm_sysret:     byte "sysret",0
-d_xm_movsb:      byte "movsb",0
-d_xm_stosb:      byte "stosb",0
-d_xm_cpuid:      byte "cpuid",0
-d_xm_xgetbv:     byte "xgetbv",0
-d_xm_div:        byte "div",0
-d_xm_idiv:       byte "idiv",0
-d_xm_xchg:       byte "xchg",0
-d_xm_movdqu:     byte "movdqu",0
-d_xm_movdqa:     byte "movdqa",0
-d_xm_movups:     byte "movups",0
-d_xm_movaps:     byte "movaps",0
-d_xm_ucomiss:    byte "ucomiss",0
-d_xm_ucomisd:    byte "ucomisd",0
-d_xm_comiss:     byte "comiss",0
-d_xm_comisd:     byte "comisd",0
-xm_ptest:        byte "ptest",0
-d_xm_vzeroall:   byte "vzeroall",0
-d_xm_vzeroupper: byte "vzeroupper",0
-d_xm_bswap:      byte "bswap",0
-d_xm_cld:        byte "cld",0
-d_xm_std:        byte "std",0
-d_xm_pushfq:     byte "pushfq",0
-d_xm_popfq:      byte "popfq",0
-d_xm_pushf:      byte "pushf",0
-d_xm_popf:       byte "popf",0
-d_xm_pushfw:     byte "pushfw",0
-d_xm_popfw:      byte "popfw",0
-d_xm_pushfd:     byte "pushfd",0
-d_xm_popfd:      byte "popfd",0
+d_cm_adr:    byte "adr",0
+d_cm_adrp:   byte "adrp",0
+d_cm_br:     byte "br",0
+d_cm_blr:    byte "blr",0
+d_cm_ld1:    byte "ld1",0
+d_cm_st1:    byte "st1",0
+d_cm_ccmp:   byte "ccmp",0
+d_cm_ccmn:   byte "ccmn",0
+d_cm_adcs:   byte "adcs",0
+d_cm_sbcs:   byte "sbcs",0
+d_cm_bics:   byte "bics",0
+d_cm_fcmp:   byte "fcmp",0
+d_cm_fcmpe:  byte "fcmpe",0
+d_cm_dmb:    byte "dmb",0
+d_cm_dsb:    byte "dsb",0
+d_cm_isb:    byte "isb",0
+d_cm_stnp:   byte "stnp",0
+d_cm_ldnp:   byte "ldnp",0
+d_cm_ldxp:   byte "ldxp",0
+d_cm_ldaxp:  byte "ldaxp",0
+d_cm_ldpsw:  byte "ldpsw",0
+d_cm_msr:    byte "msr",0
+d_cm_dc:     byte "dc",0
+d_cm_ic:     byte "ic",0
+d_cm_at:     byte "at",0
+d_cm_tlbi:   byte "tlbi",0
+d_cm_prfm:   byte "prfm",0
+d_cm_prfum:  byte "prfum",0
+d_cm_stlr:   byte "stlr",0
+d_cm_stlrb:  byte "stlrb",0
+d_cm_stlrh:  byte "stlrh",0
+d_cm_sturb:  byte "sturb",0
+d_cm_sturh:  byte "sturh",0
+d_cm_sttr:   byte "sttr",0
+d_cm_sttrb:  byte "sttrb",0
+d_cm_sttrh:  byte "sttrh",0
+d_cm_clrex:  byte "clrex",0
+d_cm_yield:  byte "yield",0
+d_cm_wfe:    byte "wfe",0
+d_cm_wfi:    byte "wfi",0
+d_cm_sev:    byte "sev",0
+d_cm_sevl:   byte "sevl",0
+d_cm_sys:    byte "sys",0
+d_cm_casp:   byte "casp",0
+d_cm_cas:    byte "cas",0
+d_cm_swp:    byte "swp",0
+d_cm_ldadd:  byte "ldadd",0
+d_cm_ldclr:  byte "ldclr",0
+d_cm_ldeor:  byte "ldeor",0
+d_cm_ldset:  byte "ldset",0
+d_cm_ldsmax: byte "ldsmax",0
+d_cm_ldsmin: byte "ldsmin",0
+d_cm_ldumax: byte "ldumax",0
+d_cm_ldumin: byte "ldumin",0
+d_cm_stadd:  byte "stadd",0
+d_cm_stclr:  byte "stclr",0
+d_cm_steor:  byte "steor",0
+d_cm_stset:  byte "stset",0
+d_cm_stsmax: byte "stsmax",0
+d_cm_stsmin: byte "stsmin",0
+d_cm_stumax: byte "stumax",0
+d_cm_stumin: byte "stumin",0
+d_xm_syscall:     byte "syscall",0
+d_xm_iretq:       byte "iretq",0
+d_xm_iret:        byte "iret",0
+d_xm_iretd:       byte "iretd",0
+d_xm_iretw:       byte "iretw",0
+d_xm_sysretq:     byte "sysretq",0
+d_xm_sysret:      byte "sysret",0
+d_xm_movsb:       byte "movsb",0
+d_xm_stosb:       byte "stosb",0
+d_xm_cpuid:       byte "cpuid",0
+d_xm_xgetbv:      byte "xgetbv",0
+d_xm_rdmsr:       byte "rdmsr",0
+d_xm_rdtsc:       byte "rdtsc",0
+d_xm_rdpmc:       byte "rdpmc",0
+d_xm_rdtscp:      byte "rdtscp",0
+d_xm_cmpxchg:     byte "cmpxchg",0
+d_xm_cmpxchg8b:   byte "cmpxchg8b",0
+d_xm_cmpxchg16b:  byte "cmpxchg16b",0
+d_xm_div:         byte "div",0
+d_xm_idiv:        byte "idiv",0
+d_xm_xchg:        byte "xchg",0
+d_xm_xadd:        byte "xadd",0
+d_xm_movdqu:      byte "movdqu",0
+d_xm_movdqa:      byte "movdqa",0
+d_xm_movups:      byte "movups",0
+d_xm_movaps:      byte "movaps",0
+d_xm_ucomiss:     byte "ucomiss",0
+d_xm_ucomisd:     byte "ucomisd",0
+d_xm_comiss:      byte "comiss",0
+d_xm_comisd:      byte "comisd",0
+xm_ptest:         byte "ptest",0
+d_xm_vzeroall:    byte "vzeroall",0
+d_xm_vzeroupper:  byte "vzeroupper",0
+d_xm_bswap:       byte "bswap",0
+d_xm_cld:         byte "cld",0
+d_xm_std:         byte "std",0
+d_xm_pushfq:      byte "pushfq",0
+d_xm_popfq:       byte "popfq",0
+d_xm_pushf:       byte "pushf",0
+d_xm_popf:        byte "popf",0
+d_xm_pushfw:      byte "pushfw",0
+d_xm_popfw:       byte "popfw",0
+d_xm_pushfd:      byte "pushfd",0
+d_xm_popfd:       byte "popfd",0
+d_xm_sfence:      byte "sfence",0
+d_xm_lfence:      byte "lfence",0
+d_xm_mfence:      byte "mfence",0
+d_xm_pause:       byte "pause",0
+d_xm_clflush:     byte "clflush",0
+d_xm_clflushopt:  byte "clflushopt",0
+d_xm_clwb:        byte "clwb",0
+d_xm_wbinvd:      byte "wbinvd",0
+d_xm_invd:        byte "invd",0
+d_xm_wbnoinvd:    byte "wbnoinvd",0
+d_xm_invlpg:      byte "invlpg",0
+d_xm_invpcid:     byte "invpcid",0
+d_xm_prefetchnta: byte "prefetchnta",0
+d_xm_prefetcht0:  byte "prefetcht0",0
+d_xm_prefetcht1:  byte "prefetcht1",0
+d_xm_prefetcht2:  byte "prefetcht2",0
+d_xm_prefetchw:   byte "prefetchw",0
+d_xm_wrmsr:       byte "wrmsr",0
+d_xm_xsetbv:      byte "xsetbv",0
+d_xm_xsave:       byte "xsave",0
+d_xm_xsave64:     byte "xsave64",0
+d_xm_xsaveopt:    byte "xsaveopt",0
+d_xm_xsaveopt64:  byte "xsaveopt64",0
+d_xm_xsavec:      byte "xsavec",0
+d_xm_xsavec64:    byte "xsavec64",0
+d_xm_xsaves:      byte "xsaves",0
+d_xm_xsaves64:    byte "xsaves64",0
+d_xm_xrstor:      byte "xrstor",0
+d_xm_xrstor64:    byte "xrstor64",0
+d_xm_xrstors:     byte "xrstors",0
+d_xm_xrstors64:   byte "xrstors64",0
+d_xm_fxsave:      byte "fxsave",0
+d_xm_fxsave64:    byte "fxsave64",0
+d_xm_fxrstor:     byte "fxrstor",0
+d_xm_fxrstor64:   byte "fxrstor64",0
+d_xm_movnti:      byte "movnti",0
+d_xm_crc32:       byte "crc32",0
+d_xm_in:          byte "in",0
+d_xm_out:         byte "out",0
+d_xm_bt:          byte "bt",0
 
 d_r_cviol:   byte "contract-violation", 0
 d_r_cunpr:   byte "contract-unproven", 0
