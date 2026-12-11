@@ -1179,7 +1179,7 @@ msg_usage:
 	byte "  -l, --list <FILE>           Write disassembly listing ('-' for stdout)\n"
 	byte "  -d, --deps <FILE>           Write Makefile dependency file\n"
 	byte "  -r, --remap-path <OLD=NEW>  Remap source path prefix (repeatable)\n"
-	byte "      --embed-source          Embed LZ4 source capsule (GRD1) in EXE1 DEP0\n"
+	byte "      --embed-source          Embed LZ4 source capsule (RBY1) in EXE1 DEP0\n"
 	byte "\nCheck / Advise options:\n"
 	byte "  -c, --contracts             Print full contract verification table\n"
 	byte "  -x, --explain               Print detailed finding explanations\n"

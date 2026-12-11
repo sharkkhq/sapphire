@@ -229,7 +229,7 @@ python3 - "$INSP_HUM" "$INSP_TOML" "$INSP_SIGNED_TOML" "$INSP_LIB_TOML" <<'PYEOF
 import sys, tomllib
 
 hum, t_uns, t_sig, t_lib = sys.argv[1:5]
-for kw in ("EXE1 arch=", "DBG0.build_id:", "SIG0: unsigned", "SEG_RX", "SEG_RO", "SEG_RO_REL", "SEG_RW", "DEP0:", "sapphire:", "recipe_digest:", "capsule(GRD1):", "FOO=7", "std/testmod/ops_helper.asm", "assets/blob.bin"):
+for kw in ("EXE1 arch=", "DBG0.build_id:", "SIG0: unsigned", "SEG_RX", "SEG_RO", "SEG_RO_REL", "SEG_RW", "DEP0:", "sapphire:", "recipe_digest:", "capsule(RBY1):", "FOO=7", "std/testmod/ops_helper.asm", "assets/blob.bin"):
     assert kw in hum, f"missing {kw!r} in human inspect output:\n{hum}"
 
 u = tomllib.loads(t_uns)
@@ -258,7 +258,7 @@ if "$KY_BIN" inspect "$TMP/bad.exe" >/dev/null 2>&1; then
 	echo "FAIL: inspect accepted invalid EXE1"
 	exit 1
 fi
-echo "  PASS: inspect (human + valid TOML, unsigned/signed SIG0, segments, DBG0, DEP0, EXE_LIB, GRD1 capsule, malformed rejection)"
+echo "  PASS: inspect (human + valid TOML, unsigned/signed SIG0, segments, DBG0, DEP0, EXE_LIB, RBY1 capsule, malformed rejection)"
 
 echo "=== 2. sapphire status (FRESH, LEGACY, NO_SOURCE, recursive directory scan, --toml) ==="
 ST_FRESH="$("$KY_BIN" status --source-root "$PROJ1" -S "$STD_CUSTOM" "$TMP/app1.exe")"
@@ -497,14 +497,14 @@ sed -i 's/module_version 1, 0, 0/module_version 1, 0, 1/' "$STD_EMB/testmod/ops_
 sed -i 's/r0 += 10/r0 += 55/' "$STD_EMB/testmod/ops_helper.asm"
 
 ST_EMB="$(cd "$TMP/isolated_dir" && "$KY_BIN" status -S "$STD_EMB" "$TMP/isolated_dir/self_contained.exe")"
-printf '%s\n' "$ST_EMB" | grep -q '^STALE_PATCH ' || { echo "FAIL: expected STALE_PATCH (not NO_SOURCE) with GRD1 capsule, got: $ST_EMB"; exit 1; }
+printf '%s\n' "$ST_EMB" | grep -q '^STALE_PATCH ' || { echo "FAIL: expected STALE_PATCH (not NO_SOURCE) with RBY1 capsule, got: $ST_EMB"; exit 1; }
 
 UPD_EMB="$(cd "$TMP/isolated_dir" && "$KY_BIN" update -S "$STD_EMB" "$TMP/isolated_dir/self_contained.exe")"
 printf '%s\n' "$UPD_EMB" | grep -q '^UPDATED ' || { echo "FAIL: --embed-source capsule update failed: $UPD_EMB"; exit 1; }
 
 BID_EMB_NEW="$("$KY_BIN" inspect --toml "$TMP/isolated_dir/self_contained.exe" | grep '^build_id = ')"
 [ "$BID_EMB_NEW" != "$BID_EMB_OLD" ] || { echo "FAIL: capsule-reassembled binary build_id did not change!"; exit 1; }
-"$KY_BIN" inspect --toml "$TMP/isolated_dir/self_contained.exe" | grep -q '^has_src_capsule = true$' || { echo "FAIL: updated binary lost GRD1 capsule!"; exit 1; }
+"$KY_BIN" inspect --toml "$TMP/isolated_dir/self_contained.exe" | grep -q '^has_src_capsule = true$' || { echo "FAIL: updated binary lost RBY1 capsule!"; exit 1; }
 
 ST_EMB_POST="$(cd "$TMP/isolated_dir" && "$KY_BIN" status -S "$STD_EMB" "$TMP/isolated_dir/self_contained.exe")"
 printf '%s\n' "$ST_EMB_POST" | grep -q '^FRESH ' || { echo "FAIL: expected FRESH after capsule rebuild, got: $ST_EMB_POST"; exit 1; }

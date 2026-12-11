@@ -1807,7 +1807,7 @@ _classify_exe:
 				goto .cg_ret
 			end
 
-			// Stale, check whether non-std source is missing and no GRD1 source capsule is embedded
+			// Stale, check whether non-std source is missing and no RBY1 source capsule is embedded
 			t0 = mem64[s_res + ExeStatusRes.non_std_missing]
 			if t0 ~= 0 then
 				t1:32 = mem32[s_dep0 + exe.Dep0Header.flags]
@@ -4462,7 +4462,7 @@ s_why_legacy:     byte "missing DEP0 provenance extension", 0
 s_why_bad_dep0:   byte "malformed DEP0 extension", 0
 s_why_ky_b3:      byte "sapphire binary blake3 changed", 0
 s_why_hy_b3:      byte "hydro binary blake3 changed", 0
-s_why_nosrc:      byte "source missing and no GRD1 capsule embedded", 0
+s_why_nosrc:      byte "source missing and no RBY1 capsule embedded", 0
 s_why_std_miss:   byte "missing std module", 0
 s_why_std_merk:   byte "stdlib_merkle changed", 0
 
@@ -4594,7 +4594,7 @@ s_fl_capsule:     byte " has_src_capsule", 0
 s_ih_d_rdig:      byte "  recipe_digest: ", 0
 s_ih_d_smerk:     byte "  stdlib_merkle: ", 0
 s_ih_d_imerk:     byte "  inputs_merkle: ", 0
-s_ih_d_capsule:   byte "  capsule(GRD1): files=", 0
+s_ih_d_capsule:   byte "  capsule(RBY1): files=", 0
 s_ih_d_craw:      byte " raw_bytes=", 0
 s_ih_d_ccmp:      byte " comp_bytes=", 0
 s_ih_d_defs:      byte "  Defines:\n", 0
@@ -4620,14 +4620,14 @@ msg_u_dry_pfx:    byte "DRY_RUN ", 0
 msg_u_legacy_pfx: byte "error: LEGACY ", 0
 msg_u_legacy_sfx: byte ": missing DEP0 provenance (cannot rebuild)\n", 0
 msg_u_nosrc_pfx:  byte "error: NO_SOURCE ", 0
-msg_u_nosrc_sfx:  byte ": source missing and no GRD1 source capsule embedded\n", 0
+msg_u_nosrc_sfx:  byte ": source missing and no RBY1 source capsule embedded\n", 0
 msg_u_inval_pfx:  byte "error: INVALID ", 0
 msg_u_maj_1:      byte "error: STALE_MAJOR refusing update for ", 0
 msg_u_maj_2:      byte " (pass --allow-major to override)\n", 0
 msg_u_no_exe:     byte "error: cannot locate executing sapphire binary\n", 0
 msg_u_no_hydro:   byte "error: cannot locate hydro compiler binary for Hydro rebuild\n", 0
 msg_u_stage:      byte "error: failed to prepare temporary staging directory\n", 0
-msg_u_capsule:    byte "error: failed to unpack embedded GRD1 source capsule\n", 0
+msg_u_capsule:    byte "error: failed to unpack embedded RBY1 source capsule\n", 0
 msg_u_noroot:     byte "error: cannot identify root source input from DEP0\n", 0
 msg_u_hydro_fail: byte "error: hydro compilation failed during update\n", 0
 msg_u_ctr_fail:   byte "error: contract verification failed during update\n", 0

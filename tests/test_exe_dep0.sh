@@ -48,7 +48,7 @@ sys_exit_group:
 
 // CLI:
 //   dep0_tool validate <in.exe>             -> runs exe.validate + exe.validate_dep0; exits 0 or (100 - err)
-//   dep0_tool uncapped <in.exe> <out_raw>   -> validates + decompresses GRD1 LZ4 capsule into <out_raw>
+//   dep0_tool uncapped <in.exe> <out_raw>   -> validates + decompresses RBY1 LZ4 capsule into <out_raw>
 _start:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -168,7 +168,7 @@ _start:
 				invoke sys_exit_group
 			end
 
-			// 3. Decompress GRD1 LZ4 capsule and write raw stream to argv[3]
+			// 3. Decompress RBY1 LZ4 capsule and write raw stream to argv[3]
 			sv4:32 = mem32[stack + frame.info + exefmt.ExeInfo.dep0_off]
 			sv4 += sv3
 			t0:32 = mem32[sv4 + exe.Dep0Header.flags]
@@ -368,7 +368,7 @@ for tgt in sysv_x64 aapcs64; do
 	echo "  PASS [$tgt]: Dir A vs Dir B (plain AND --embed-source, reversed -D order) are 100% BYTE-IDENTICAL!"
 done
 
-echo "=== 4. Validate Emitted EXE1 + DEP0 + LZ4 GRD1 Capsule on Native (and qemu-aarch64 if present) ==="
+echo "=== 4. Validate Emitted EXE1 + DEP0 + LZ4 RBY1 Capsule on Native (and qemu-aarch64 if present) ==="
 run_tool_suite() {
 	local tool_cmd="$1"
 	local label="$2"
@@ -543,7 +543,7 @@ for tgt, exp_arch, exp_abi in [("sysv_x64", 1, 1), ("aapcs64", 2, 3)]:
     assert in_map["sub/dead_mod.asm"][1] == 3 and in_map["sub/dead_mod.asm"][2] == 0
     assert in_map["sub/helper.asm"][1] == 3 and in_map["sub/helper.asm"][2] == 1 and in_map["sub/helper.asm"][3] == (1, 2, 0, 0)
 
-    # 5. Verify unpacked GRD1 LZ4 capsule recovers exact non-std/ files in canonical sorted order!
+    # 5. Verify unpacked RBY1 LZ4 capsule recovers exact non-std/ files in canonical sorted order!
     lbl = "native-x64" if host_arch == "x86_64" else "native-a64"
     raw_stream = open(os.path.join(tmp, f"unpacked_{lbl}_{tgt}.raw"), "rb").read()
     pos = 0
@@ -560,7 +560,7 @@ for tgt, exp_arch, exp_abi in [("sysv_x64", 1, 1), ("aapcs64", 2, 3)]:
         recovered[p] = c
     assert pos == len(raw_stream)
     assert rec_order == sorted(rec_order)
-    assert "std/hash/crc32c.asm" not in recovered, "std/ module must NOT be embedded in GRD1 capsule!"
+    assert "std/hash/crc32c.asm" not in recovered, "std/ module must NOT be embedded in RBY1 capsule!"
     expected_capsule = {
         "app.hydro": open(os.path.join(proj_dir, "app.hydro"), "rb").read(),
         "assets/blob.bin": open(os.path.join(proj_dir, "assets/blob.bin"), "rb").read(),
@@ -570,7 +570,7 @@ for tgt, exp_arch, exp_abi in [("sysv_x64", 1, 1), ("aapcs64", 2, 3)]:
         "sub/helper.asm": open(os.path.join(proj_dir, "sub/helper.asm"), "rb").read(),
     }
     assert recovered == expected_capsule, f"capsule contents mismatch: keys={list(recovered.keys())}"
-    print(f"  PASS [{tgt}]: DEP0 header/inputs/defines/hydro/prune/merkle + GRD1 LZ4 capsule 100% verified!")
+    print(f"  PASS [{tgt}]: DEP0 header/inputs/defines/hydro/prune/merkle + RBY1 LZ4 capsule 100% verified!")
 
 # 6. Negative mutation tests proving validate_dep0 actually rejects malformed DEP0
 e_data, _, _, _, e_emap, _ = parse_exe(os.path.join(tmp, "a_embed_sysv_x64.exe"))
@@ -586,15 +586,15 @@ open(p1, "wb").write(mut1)
 rc1 = subprocess.run([tool, "v", p1]).returncode
 assert rc1 == 101, f"expected EXE_ERR_INVAL (101) for leading '/', got {rc1}"
 
-# (b) Corrupt GRD1 magic -> EXE_ERR_INVAL (101)
+# (b) Corrupt RBY1 magic -> EXE_ERR_INVAL (101)
 mut2 = bytearray(e_data)
 mut2[dep0_fo + cap_off] ^= 0xff
 p2 = os.path.join(tmp, "mut_bad_cap.exe")
 open(p2, "wb").write(mut2)
 rc2 = subprocess.run([tool, "v", p2]).returncode
-assert rc2 == 101, f"expected EXE_ERR_INVAL (101) for bad GRD1 magic, got {rc2}"
+assert rc2 == 101, f"expected EXE_ERR_INVAL (101) for bad RBY1 magic, got {rc2}"
 
-print("  PASS: Negative DEP0 mutation checks (leading '/' & bad GRD1 magic -> EXE_ERR_INVAL=101) passed!")
+print("  PASS: Negative DEP0 mutation checks (leading '/' & bad RBY1 magic -> EXE_ERR_INVAL=101) passed!")
 PYEOF
 
 echo "=== ALL EXE1 DEP0 PROVENANCE & --embed-source (#91) TESTS PASSED ==="

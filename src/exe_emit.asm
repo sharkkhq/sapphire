@@ -828,7 +828,7 @@ record_pic_reloc:
 .m_rel0_cap: byte "EXE1 exceeded maximum 65536 REL0 relocations", 0
 
 // ============================================================================
-// DEP0 Provenance & Opt-In --embed-source LZ4 Capsule (GRD1) Builder
+// DEP0 Provenance & Opt-In --embed-source LZ4 Capsule (RBY1) Builder
 // ============================================================================
 
 align 4
@@ -2620,7 +2620,7 @@ build_dep0_payload:
 			end
 			mem64[stack + frame.flags] = a0
 
-			// 8. Optional --embed-source LZ4 Capsule ("GRD1")
+			// 8. Optional --embed-source LZ4 Capsule ("RBY1")
 			t0 = 0
 			mem64[stack + frame.cap_off] = t0
 			mem64[stack + frame.cap_len] = t0
@@ -2999,7 +2999,7 @@ build_dep0_payload:
 				s_i += 1
 			end
 
-			// 13. Emit optional Dep0CapsuleHeader ("GRD1") + LZ4 compressed bytes
+			// 13. Emit optional Dep0CapsuleHeader ("RBY1") + LZ4 compressed bytes
 			t0 = mem64[stack + frame.cap_len]
 			if t0 ~= 0 then
 				a0 = mem64[stack + frame.cap_off]
@@ -4274,7 +4274,7 @@ finalize_image:
 				goto .fg_ret
 			end
 
-			// Build unmapped DEP0 provenance payload (and optional --embed-source GRD1 capsule)
+			// Build unmapped DEP0 provenance payload (and optional --embed-source RBY1 capsule)
 			a0 = gctx
 			a1 = mem64[stack + frame.isa_mask]
 			invoke build_dep0_payload
