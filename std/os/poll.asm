@@ -395,49 +395,49 @@ elseif_abi darwin
 	assert Poller.handle == 0
 
 	contract open
-		inputs    x0
-		outputs   x0
-		clobbers  x1..x5, x9, x16, x30, flags
-		stack_max 32
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 48
 		stack_net 0
 	end
 
 	contract add
-		inputs    x0, x1, x2, x3
-		outputs   x0
-		clobbers  x1..x5, x9, x16, x30, flags
-		stack_max 112
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 128
 		stack_net 0
 	end
 
 	contract modify
-		inputs    x0, x1, x2, x3
-		outputs   x0
-		clobbers  x1..x5, x9, x16, x30, flags
-		stack_max 112
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 128
 		stack_net 0
 	end
 
 	contract remove
-		inputs    x0, x1
-		outputs   x0
-		clobbers  x1..x5, x9, x16, x30, flags
-		stack_max 112
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 128
 		stack_net 0
 	end
 
 	contract wait
-		inputs    x0, x1, x2, x3
-		outputs   x0
-		clobbers  x1..x5, x9..x12, x16, x30, flags
-		stack_max 2160
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 2208
 		stack_net 0
 	end
 
 	contract close
-		inputs    x0
-		outputs   x0
-		clobbers  x9, x16, flags
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.ret1, abi.t0, abi.syscall_clobbers, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -445,257 +445,522 @@ elseif_abi darwin
 	region text, align=16
 		emit kq.text
 
-	// open(x0=Poller*) -> x0=0 or -errno
-	align 4
-	open:
-		cbz x0, .do_inval
-		frame save x29, x30, x19, align 16
-			mov x19, x0
-			bl kq.create
-			cmp x0, 0
-			b.lt .do_err
-			str x0, [x19, Poller.handle]
-			mov x0, 0
-			b .do_ret
-		.do_err:
-			mov x9, -1
-			str x9, [x19, Poller.handle]
-		.do_ret:
-		end
-		ret
-	.do_inval:
-		mov x0, -dar.EINVAL
-		ret
+	if_arch aarch64
 
-		// add(x0=Poller*, x1=fd, w2=flags, x3=user_data) -> x0=0 or -errno
+		// open(x0=Poller*) -> x0=0 or -errno
 		align 4
-	add:
-		cbz x0, .da_inval
-		ldr x9, [x0, Poller.handle]
-		cmp x9, 0
-		b.lt .da_badf
-		frame save x29, x30, x19..x22, align 16
-			mov x19, x9
-			mov x20, x1
-			mov w21, w2
-			mov x22, x3
-			tst w21, POLL_READ
-			b.eq .da_chk_w
-			mov x0, x19
-			mov x1, x20
-			mov x2, x22
-			bl kq.add_read
-			cmp x0, 0
-			b.lt .da_ret
-		.da_chk_w:
-			tst w21, POLL_WRITE
-			b.eq .da_ok
-			mov x0, x19
-			mov x1, x20
-			mov x2, x22
-			bl kq.add_write
-			cmp x0, 0
-			b.lt .da_ret
-		.da_ok:
-			mov x0, 0
-		.da_ret:
-		end
-		ret
-	.da_inval:
-		mov x0, -dar.EINVAL
-		ret
-	.da_badf:
-		mov x0, -_DAR_EBADF
-		ret
+		open:
+			cbz x0, .do_inval
+			frame save x29, x30, x19, align 16
+				mov x19, x0
+				bl kq.create
+				cmp x0, 0
+				b.lt .do_err
+				str x0, [x19, Poller.handle]
+				mov x0, 0
+				b .do_ret
+			.do_err:
+				mov x9, -1
+				str x9, [x19, Poller.handle]
+			.do_ret:
+			end
+			ret
+		.do_inval:
+			mov x0, -dar.EINVAL
+			ret
 
-		// modify(x0=Poller*, x1=fd, w2=flags, x3=user_data) -> x0=0 or -errno
-		align 4
-	modify:
-		cbz x0, .dm_inval
-		ldr x9, [x0, Poller.handle]
-		cmp x9, 0
-		b.lt .dm_badf
-		frame save x29, x30, x19..x22, align 16
-			mov x19, x9
-			mov x20, x1
-			mov w21, w2
-			mov x22, x3
-			tst w21, POLL_READ
-			b.eq .dm_del_r
-			mov x0, x19
-			mov x1, x20
-			mov x2, x22
-			bl kq.add_read
-			cmp x0, 0
-			b.lt .dm_ret
-			b .dm_chk_w
-		.dm_del_r:
-			mov x0, x19
-			mov x1, x20
-			bl kq.del_read
-			cmp x0, 0
-			b.ge .dm_chk_w
-			cmn x0, _DAR_ENOENT
-			b.ne .dm_ret
-		.dm_chk_w:
-			tst w21, POLL_WRITE
-			b.eq .dm_del_w
-			mov x0, x19
-			mov x1, x20
-			mov x2, x22
-			bl kq.add_write
-			cmp x0, 0
-			b.lt .dm_ret
-			b .dm_ok
-		.dm_del_w:
-			mov x0, x19
-			mov x1, x20
-			bl kq.del_write
-			cmp x0, 0
-			b.ge .dm_ok
-			cmn x0, _DAR_ENOENT
-			b.ne .dm_ret
-		.dm_ok:
-			mov x0, 0
-		.dm_ret:
-		end
-		ret
-	.dm_inval:
-		mov x0, -dar.EINVAL
-		ret
-	.dm_badf:
-		mov x0, -_DAR_EBADF
-		ret
+			// add(x0=Poller*, x1=fd, w2=flags, x3=user_data) -> x0=0 or -errno
+			align 4
+		add:
+			cbz x0, .da_inval
+			ldr x9, [x0, Poller.handle]
+			cmp x9, 0
+			b.lt .da_badf
+			frame save x29, x30, x19..x22, align 16
+				mov x19, x9
+				mov x20, x1
+				mov w21, w2
+				mov x22, x3
+				tst w21, POLL_READ
+				b.eq .da_chk_w
+				mov x0, x19
+				mov x1, x20
+				mov x2, x22
+				bl kq.add_read
+				cmp x0, 0
+				b.lt .da_ret
+			.da_chk_w:
+				tst w21, POLL_WRITE
+				b.eq .da_ok
+				mov x0, x19
+				mov x1, x20
+				mov x2, x22
+				bl kq.add_write
+				cmp x0, 0
+				b.lt .da_ret
+			.da_ok:
+				mov x0, 0
+			.da_ret:
+			end
+			ret
+		.da_inval:
+			mov x0, -dar.EINVAL
+			ret
+		.da_badf:
+			mov x0, -_DAR_EBADF
+			ret
 
-		// remove(x0=Poller*, x1=fd) -> x0=0 or -errno
-		align 4
-	remove:
-		cbz x0, .dr_inval
-		ldr x9, [x0, Poller.handle]
-		cmp x9, 0
-		b.lt .dr_badf
-		frame save x29, x30, x19..x21, align 16
-			mov x19, x9
-			mov x20, x1
-			mov x0, x19
-			mov x1, x20
-			bl kq.del_read
-			mov x21, x0
-			mov x0, x19
-			mov x1, x20
-			bl kq.del_write
-			cmp x21, 0
-			b.eq .dr_ok
-			cmp x0, 0
-			b.eq .dr_ok
-			// Both failed; return first non-ENOENT error or -ENOENT
-			cmn x21, _DAR_ENOENT
-			b.eq .dr_ret
-			mov x0, x21
-			b .dr_ret
-		.dr_ok:
-			mov x0, 0
-		.dr_ret:
-		end
-		ret
-	.dr_inval:
-		mov x0, -dar.EINVAL
-		ret
-	.dr_badf:
-		mov x0, -_DAR_EBADF
-		ret
+			// modify(x0=Poller*, x1=fd, w2=flags, x3=user_data) -> x0=0 or -errno
+			align 4
+		modify:
+			cbz x0, .dm_inval
+			ldr x9, [x0, Poller.handle]
+			cmp x9, 0
+			b.lt .dm_badf
+			frame save x29, x30, x19..x22, align 16
+				mov x19, x9
+				mov x20, x1
+				mov w21, w2
+				mov x22, x3
+				tst w21, POLL_READ
+				b.eq .dm_del_r
+				mov x0, x19
+				mov x1, x20
+				mov x2, x22
+				bl kq.add_read
+				cmp x0, 0
+				b.lt .dm_ret
+				b .dm_chk_w
+			.dm_del_r:
+				mov x0, x19
+				mov x1, x20
+				bl kq.del_read
+				cmp x0, 0
+				b.ge .dm_chk_w
+				cmn x0, _DAR_ENOENT
+				b.ne .dm_ret
+			.dm_chk_w:
+				tst w21, POLL_WRITE
+				b.eq .dm_del_w
+				mov x0, x19
+				mov x1, x20
+				mov x2, x22
+				bl kq.add_write
+				cmp x0, 0
+				b.lt .dm_ret
+				b .dm_ok
+			.dm_del_w:
+				mov x0, x19
+				mov x1, x20
+				bl kq.del_write
+				cmp x0, 0
+				b.ge .dm_ok
+				cmn x0, _DAR_ENOENT
+				b.ne .dm_ret
+			.dm_ok:
+				mov x0, 0
+			.dm_ret:
+			end
+			ret
+		.dm_inval:
+			mov x0, -dar.EINVAL
+			ret
+		.dm_badf:
+			mov x0, -_DAR_EBADF
+			ret
 
-		// wait(x0=Poller*, x1=PollEvent*, w2=max_events, w3=timeout_ms) -> x0=ready_count or -errno
-		align 4
-	wait:
-		cbz x0, .dw_inval
-		cbz x1, .dw_inval
-		mov w2, w2
-		cbz x2, .dw_inval
-		ldr x9, [x0, Poller.handle]
-		cmp x9, 0
-		b.lt .dw_badf
-		cmp x2, WAIT_BATCH_MAX
-		b.ls .dw_cap_ok
-		mov x2, WAIT_BATCH_MAX
-	.dw_cap_ok:
-		sxtw x3, w3
-		frame save x29, x30, x19, locals(kbuf: u8[2048]), align 16
-			mov x19, x1
+			// remove(x0=Poller*, x1=fd) -> x0=0 or -errno
+			align 4
+		remove:
+			cbz x0, .dr_inval
+			ldr x9, [x0, Poller.handle]
+			cmp x9, 0
+			b.lt .dr_badf
+			frame save x29, x30, x19..x21, align 16
+				mov x19, x9
+				mov x20, x1
+				mov x0, x19
+				mov x1, x20
+				bl kq.del_read
+				mov x21, x0
+				mov x0, x19
+				mov x1, x20
+				bl kq.del_write
+				cmp x21, 0
+				b.eq .dr_ok
+				cmp x0, 0
+				b.eq .dr_ok
+				// Both failed; return first non-ENOENT error or -ENOENT
+				cmn x21, _DAR_ENOENT
+				b.eq .dr_ret
+				mov x0, x21
+				b .dr_ret
+			.dr_ok:
+				mov x0, 0
+			.dr_ret:
+			end
+			ret
+		.dr_inval:
+			mov x0, -dar.EINVAL
+			ret
+		.dr_badf:
+			mov x0, -_DAR_EBADF
+			ret
+
+			// wait(x0=Poller*, x1=PollEvent*, w2=max_events, w3=timeout_ms) -> x0=ready_count or -errno
+			align 4
+		wait:
+			cbz x0, .dw_inval
+			cbz x1, .dw_inval
+			mov w2, w2
+			cbz x2, .dw_inval
+			ldr x9, [x0, Poller.handle]
+			cmp x9, 0
+			b.lt .dw_badf
+			cmp x2, WAIT_BATCH_MAX
+			b.ls .dw_cap_ok
+			mov x2, WAIT_BATCH_MAX
+		.dw_cap_ok:
+			sxtw x3, w3
+			frame save x29, x30, x19, locals(kbuf: u8[2048]), align 16
+				mov x19, x1
+				mov x0, x9
+				add x1, sp, frame.kbuf
+				bl kq.wait_ms
+				cmp x0, 0
+				b.le .dw_ret
+
+				mov x9, x0
+				add x10, sp, frame.kbuf
+				mov x11, x19
+				mov x12, x9
+			.dw_lp:
+				ldr x1, [x10, dar.Kevent.udata]
+				str x1, [x11, PollEvent.user_data]
+				ldr x1, [x10, dar.Kevent.ident]
+				str w1, [x11, PollEvent.fd]
+
+				mov w2, 0
+				ldrsh w3, [x10, dar.Kevent.filter]
+				cmp w3, dar.EVFILT_READ
+				b.ne .dw_chk_wf
+				orr w2, w2, POLL_READ
+				b .dw_chk_fl
+			.dw_chk_wf:
+				cmp w3, dar.EVFILT_WRITE
+				b.ne .dw_chk_fl
+				orr w2, w2, POLL_WRITE
+			.dw_chk_fl:
+				ldrh w3, [x10, dar.Kevent.flags]
+				tst w3, kq.EV_EOF
+				b.eq .dw_chk_er
+				orr w2, w2, POLL_HUP
+			.dw_chk_er:
+				tst w3, kq.EV_ERROR
+				b.eq .dw_st_ev
+				orr w2, w2, POLL_ERR
+			.dw_st_ev:
+				str w2, [x11, PollEvent.events]
+				add x10, x10, dar.Kevent.SIZE
+				add x11, x11, PollEvent.SIZE
+				subs x12, x12, 1
+				b.ne .dw_lp
+				mov x0, x9
+			.dw_ret:
+			end
+			ret
+		.dw_inval:
+			mov x0, -dar.EINVAL
+			ret
+		.dw_badf:
+			mov x0, -_DAR_EBADF
+			ret
+
+			// close(x0=Poller*) -> x0=0 or -errno
+			align 4
+		close:
+			cbz x0, .dc_inval
+			ldr x9, [x0, Poller.handle]
+			cmp x9, 0
+			b.lt .dc_already
+			mov x16, -1
+			str x16, [x0, Poller.handle]
 			mov x0, x9
-			add x1, sp, frame.kbuf
-			bl kq.wait_ms
-			cmp x0, 0
-			b.le .dw_ret
+			mov x16, dar.SYS_CLOSE
+			svc 0x80
+			b.cc .dc_ok
+			neg x0, x0
+			ret
+		.dc_already:
+			mov x0, 0
+		.dc_ok:
+			ret
+		.dc_inval:
+			mov x0, -dar.EINVAL
+			ret
 
-			mov x9, x0
-			add x10, sp, frame.kbuf
-			mov x11, x19
-			mov x12, x9
-		.dw_lp:
-			ldr x1, [x10, dar.Kevent.udata]
-			str x1, [x11, PollEvent.user_data]
-			ldr x1, [x10, dar.Kevent.ident]
-			str w1, [x11, PollEvent.fd]
+		elseif_arch x86_64
 
-			mov w2, 0
-			ldrsh w3, [x10, dar.Kevent.filter]
-			cmp w3, dar.EVFILT_READ
-			b.ne .dw_chk_wf
-			orr w2, w2, POLL_READ
-			b .dw_chk_fl
-		.dw_chk_wf:
-			cmp w3, dar.EVFILT_WRITE
-			b.ne .dw_chk_fl
-			orr w2, w2, POLL_WRITE
-		.dw_chk_fl:
-			ldrh w3, [x10, dar.Kevent.flags]
-			tst w3, kq.EV_EOF
-			b.eq .dw_chk_er
-			orr w2, w2, POLL_HUP
-		.dw_chk_er:
-			tst w3, kq.EV_ERROR
-			b.eq .dw_st_ev
-			orr w2, w2, POLL_ERR
-		.dw_st_ev:
-			str w2, [x11, PollEvent.events]
-			add x10, x10, dar.Kevent.SIZE
-			add x11, x11, PollEvent.SIZE
-			subs x12, x12, 1
-			b.ne .dw_lp
-			mov x0, x9
-		.dw_ret:
-		end
-		ret
-	.dw_inval:
-		mov x0, -dar.EINVAL
-		ret
-	.dw_badf:
-		mov x0, -_DAR_EBADF
-		ret
+			// open(rdi=Poller*) -> rax=0 or -errno
+			align 16
+		open:
+			test rdi, rdi
+			jz .do_inval
+			frame save rbx, align 16
+				mov rbx, rdi
+				call kq.create
+				test rax, rax
+				js .do_err
+				mov [rbx + Poller.handle], rax
+				xor eax, eax
+				jmp .do_ret
+			.do_err:
+				mov qword [rbx + Poller.handle], -1
+			.do_ret:
+			end
+			ret
+		.do_inval:
+			mov rax, -dar.EINVAL
+			ret
 
-		// close(x0=Poller*) -> x0=0 or -errno
-		align 4
-	close:
-		cbz x0, .dc_inval
-		ldr x9, [x0, Poller.handle]
-		cmp x9, 0
-		b.lt .dc_already
-		mov x16, -1
-		str x16, [x0, Poller.handle]
-		mov x0, x9
-		mov x16, dar.SYS_CLOSE
-		svc 0x80
-		b.cc .dc_ok
-		neg x0, x0
-		ret
-	.dc_already:
-		mov x0, 0
-	.dc_ok:
-		ret
-	.dc_inval:
-		mov x0, -dar.EINVAL
-		ret
+			// add(rdi=Poller*, rsi=fd, edx=flags, rcx=user_data) -> rax=0 or -errno
+			align 16
+		add:
+			test rdi, rdi
+			jz .da_inval
+			mov rax, [rdi + Poller.handle]
+			test rax, rax
+			js .da_badf
+			frame save rbx, r12, r13, r14, align 16
+				mov rbx, rax
+				mov r12, rsi
+				mov r13d, edx
+				mov r14, rcx
+				test r13d, POLL_READ
+				jz .da_chk_w
+				mov rdi, rbx
+				mov rsi, r12
+				mov rdx, r14
+				call kq.add_read
+				test rax, rax
+				js .da_ret
+			.da_chk_w:
+				test r13d, POLL_WRITE
+				jz .da_ok
+				mov rdi, rbx
+				mov rsi, r12
+				mov rdx, r14
+				call kq.add_write
+				test rax, rax
+				js .da_ret
+			.da_ok:
+				xor eax, eax
+			.da_ret:
+			end
+			ret
+		.da_inval:
+			mov rax, -dar.EINVAL
+			ret
+		.da_badf:
+			mov rax, -_DAR_EBADF
+			ret
+
+			// modify(rdi=Poller*, rsi=fd, edx=flags, rcx=user_data) -> rax=0 or -errno
+			align 16
+		modify:
+			test rdi, rdi
+			jz .dm_inval
+			mov rax, [rdi + Poller.handle]
+			test rax, rax
+			js .dm_badf
+			frame save rbx, r12, r13, r14, align 16
+				mov rbx, rax
+				mov r12, rsi
+				mov r13d, edx
+				mov r14, rcx
+				test r13d, POLL_READ
+				jz .dm_del_r
+				mov rdi, rbx
+				mov rsi, r12
+				mov rdx, r14
+				call kq.add_read
+				test rax, rax
+				js .dm_ret
+				jmp .dm_chk_w
+			.dm_del_r:
+				mov rdi, rbx
+				mov rsi, r12
+				call kq.del_read
+				test rax, rax
+				jns .dm_chk_w
+				cmp rax, -_DAR_ENOENT
+				jne .dm_ret
+			.dm_chk_w:
+				test r13d, POLL_WRITE
+				jz .dm_del_w
+				mov rdi, rbx
+				mov rsi, r12
+				mov rdx, r14
+				call kq.add_write
+				test rax, rax
+				js .dm_ret
+				jmp .dm_ok
+			.dm_del_w:
+				mov rdi, rbx
+				mov rsi, r12
+				call kq.del_write
+				test rax, rax
+				jns .dm_ok
+				cmp rax, -_DAR_ENOENT
+				jne .dm_ret
+			.dm_ok:
+				xor eax, eax
+			.dm_ret:
+			end
+			ret
+		.dm_inval:
+			mov rax, -dar.EINVAL
+			ret
+		.dm_badf:
+			mov rax, -_DAR_EBADF
+			ret
+
+			// remove(rdi=Poller*, rsi=fd) -> rax=0 or -errno
+			align 16
+		remove:
+			test rdi, rdi
+			jz .dr_inval
+			mov rax, [rdi + Poller.handle]
+			test rax, rax
+			js .dr_badf
+			frame save rbx, r12, r13, align 16
+				mov rbx, rax
+				mov r12, rsi
+				mov rdi, rbx
+				mov rsi, r12
+				call kq.del_read
+				mov r13, rax
+				mov rdi, rbx
+				mov rsi, r12
+				call kq.del_write
+				test r13, r13
+				jz .dr_ok
+				test rax, rax
+				jz .dr_ok
+				cmp r13, -_DAR_ENOENT
+				je .dr_ret
+				mov rax, r13
+				jmp .dr_ret
+			.dr_ok:
+				xor eax, eax
+			.dr_ret:
+			end
+			ret
+		.dr_inval:
+			mov rax, -dar.EINVAL
+			ret
+		.dr_badf:
+			mov rax, -_DAR_EBADF
+			ret
+
+			// wait(rdi=Poller*, rsi=PollEvent*, edx=max_events, ecx=timeout_ms) -> rax=ready_count or -errno
+			align 16
+		wait:
+			test rdi, rdi
+			jz .dw_inval
+			test rsi, rsi
+			jz .dw_inval
+			mov edx, edx
+			test rdx, rdx
+			jz .dw_inval
+			mov rax, [rdi + Poller.handle]
+			test rax, rax
+			js .dw_badf
+			cmp rdx, WAIT_BATCH_MAX
+			jbe .dw_cap_ok
+			mov edx, WAIT_BATCH_MAX
+		.dw_cap_ok:
+			movsxd rcx, ecx
+			frame save rbx, locals(kbuf: u8[2048]), align 16
+				mov rbx, rsi
+				mov rdi, rax
+				lea rsi, [rsp + frame.kbuf]
+				call kq.wait_ms
+				test rax, rax
+				jle .dw_ret
+
+				mov r8, rax
+				lea r9, [rsp + frame.kbuf]
+				mov r10, rbx
+				mov rcx, r8
+			.dw_lp:
+				mov rsi, [r9 + dar.Kevent.udata]
+				mov [r10 + PollEvent.user_data], rsi
+				mov rsi, [r9 + dar.Kevent.ident]
+				mov [r10 + PollEvent.fd], esi
+
+				xor edx, edx
+				movsx r11d, word [r9 + dar.Kevent.filter]
+				cmp r11d, dar.EVFILT_READ
+				jne .dw_chk_wf
+				or edx, POLL_READ
+				jmp .dw_chk_fl
+			.dw_chk_wf:
+				cmp r11d, dar.EVFILT_WRITE
+				jne .dw_chk_fl
+				or edx, POLL_WRITE
+			.dw_chk_fl:
+				movzx r11d, word [r9 + dar.Kevent.flags]
+				test r11d, kq.EV_EOF
+				jz .dw_chk_er
+				or edx, POLL_HUP
+			.dw_chk_er:
+				test r11d, kq.EV_ERROR
+				jz .dw_st_ev
+				or edx, POLL_ERR
+			.dw_st_ev:
+				mov [r10 + PollEvent.events], edx
+				add r9, dar.Kevent.SIZE
+				add r10, PollEvent.SIZE
+				sub rcx, 1
+				jnz .dw_lp
+				mov rax, r8
+			.dw_ret:
+			end
+			ret
+		.dw_inval:
+			mov rax, -dar.EINVAL
+			ret
+		.dw_badf:
+			mov rax, -_DAR_EBADF
+			ret
+
+			// close(rdi=Poller*) -> rax=0 or -errno
+			align 16
+		close:
+			test rdi, rdi
+			jz .dc_inval
+			mov r10, [rdi + Poller.handle]
+			test r10, r10
+			js .dc_already
+			mov qword [rdi + Poller.handle], -1
+			mov rdi, r10
+			mov eax, 0x2000000 | dar.SYS_CLOSE
+			syscall
+			jnc .dc_ok
+			neg rax
+			ret
+		.dc_already:
+			xor eax, eax
+		.dc_ok:
+			ret
+		.dc_inval:
+			mov rax, -dar.EINVAL
+			ret
+
+		else
+			assert 0
+	end
 
 	end
 elseif_abi win64

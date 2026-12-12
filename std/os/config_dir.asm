@@ -1,5 +1,5 @@
 // std/os/config_dir.asm — Layer 2: Cross-Platform User Config Directory Resolver & Creator
-// Targets: `sysv_x64`, `aapcs64`, `darwin_a64`, `win64_x64`, `win64_a64`.
+// Targets: `sysv_x64`, `aapcs64`, `darwin_a64`, `darwin_x64`, `win64_x64`, `win64_a64`.
 // Zero hidden mutable globals; 0 bytes emitted on import; all public functions take <= 4 GP args.
 //
 // Caller emits:
@@ -18,7 +18,7 @@
 //   - Linux (sysv_x64, aapcs64):
 //       1. $XDG_CONFIG_HOME/<app_name> if XDG_CONFIG_HOME is set, non-empty, AND absolute (starts with '/').
 //       2. Fallback: $HOME/.config/<app_name> (requires non-empty HOME).
-//   - macOS (darwin_a64):
+//   - macOS (darwin_a64, darwin_x64):
 //       $HOME/Library/Application Support/<app_name> (requires non-empty HOME).
 //   - Windows (win64_x64, win64_a64):
 //       %APPDATA%\<app_name> (ignores envp_or_null; reads APPDATA via win32_proc.env_get).
@@ -28,15 +28,10 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 if_abi win64
-	import "../abi/win32.asm" as w32
 	import "win32_proc.asm" as wproc
 	import "win32_fs.asm" as wfs
-elseif_abi darwin_a64
+elseif_abi darwin
 	import "../abi/darwin.asm" as dar
 	_CFG_DAR_EEXIST = 17
 elseif_abi none
@@ -66,18 +61,18 @@ else
 			stack_max 192
 			stack_net 0
 		end
-	elseif_abi darwin_a64
+	elseif_abi darwin
 		contract resolve
-			inputs    x0, x1, x2, x3
-			outputs   x0
-			clobbers  x1, x2, x3, x9, x10, x11, x12, x13, x14, x15, x16, flags
-			stack_max 64
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_max 96
 			stack_net 0
 		end
 		contract ensure
-			inputs    x0, x1, x2, x3
-			outputs   x0
-			clobbers  x1, x2, x3, x9, x10, x11, x12, x13, x14, x15, x16, x30, flags
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
 			stack_max 288
 			stack_net 0
 		end
@@ -86,14 +81,14 @@ else
 		contract resolve
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 128
 			stack_net 0
 		end
 		contract ensure
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.lr, abi.syscall_clobbers, flags
+			clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
 			stack_max 448
 			stack_net 0
 		end
@@ -384,222 +379,446 @@ else
 			byte "APPDATA", 0
 			align 4
 
-		elseif_abi darwin_a64
+		elseif_abi darwin
 
-			// resolve(x0=app_name, x1=envp, x2=dst_buf, x3=cap) -> x0=len or 0
-			// Resolves "$HOME/Library/Application Support/<app_name>" on macOS ARM64.
-			align 4
-		resolve:
-			cbz x2, .dar_cdr_early0
-			cbz x3, .dar_cdr_early0
-			strb wzr, [x2]
-			cmp x3, 1
-			b.ls .dar_cdr_early0
-			cbz x0, .dar_cdr_early0
-			cbz x1, .dar_cdr_early0
+			if_arch aarch64
 
-			frame save x19, x20, x21, x22, x23, x24, align 16
-				mov x19, x0                     // app_name
-				mov x20, x1                     // envp
-				mov x21, x2                     // dst_buf
-				mov x22, x3                     // cap
+				// resolve(x0=app_name, x1=envp, x2=dst_buf, x3=cap) -> x0=len or 0
+				// Resolves "$HOME/Library/Application Support/<app_name>" on macOS ARM64.
+				align 4
+			resolve:
+				cbz x2, .dar_cdr_early0
+				cbz x3, .dar_cdr_early0
+				strb wzr, [x2]
+				cmp x3, 1
+				b.ls .dar_cdr_early0
+				cbz x0, .dar_cdr_early0
+				cbz x1, .dar_cdr_early0
 
-				// Validate app_name
-				mov x23, 0                      // app_len
-			.dar_val_lp:
-				ldrb w9, [x19, x23]
-				cbz w9, .dar_val_done
-				cmp w9, '/'
-				b.eq .dar_fail
-				cmp w9, '\\'
-				b.eq .dar_fail
-				add x23, x23, 1
-				b .dar_val_lp
-			.dar_val_done:
-				cbz x23, .dar_fail
-				cmp x23, 1
-				b.ne .dar_chk_dd
-				ldrb w9, [x19, 0]
-				cmp w9, '.'
-				b.eq .dar_fail
-				b .dar_find_home
-			.dar_chk_dd:
-				cmp x23, 2
-				b.ne .dar_find_home
-				ldrb w9, [x19, 0]
-				cmp w9, '.'
-				b.ne .dar_find_home
-				ldrb w9, [x19, 1]
-				cmp w9, '.'
-				b.eq .dar_fail
+				frame save x19, x20, x21, x22, x23, x24, align 16
+					mov x19, x0                     // app_name
+					mov x20, x1                     // envp
+					mov x21, x2                     // dst_buf
+					mov x22, x3                     // cap
 
-			.dar_find_home:
-				mov x24, 0                      // home_ptr
-			.dar_env_lp:
-				ldr x9, [x20], 8
-				cbz x9, .dar_env_done
-				ldrb w10, [x9, 0]
-				cmp w10, 'H'
-				b.ne .dar_env_lp
-				ldrb w10, [x9, 1]
-				cmp w10, 'O'
-				b.ne .dar_env_lp
-				ldrb w10, [x9, 2]
-				cmp w10, 'M'
-				b.ne .dar_env_lp
-				ldrb w10, [x9, 3]
-				cmp w10, 'E'
-				b.ne .dar_env_lp
-				ldrb w10, [x9, 4]
-				cmp w10, '='
-				b.ne .dar_env_lp
-				add x24, x9, 5
-			.dar_env_done:
-				cbz x24, .dar_fail
-				ldrb w9, [x24]
-				cbz w9, .dar_fail
+					// Validate app_name
+					mov x23, 0                      // app_len
+				.dar_val_lp:
+					ldrb w9, [x19, x23]
+					cbz w9, .dar_val_done
+					cmp w9, '/'
+					b.eq .dar_fail
+					cmp w9, '\\'
+					b.eq .dar_fail
+					add x23, x23, 1
+					b .dar_val_lp
+				.dar_val_done:
+					cbz x23, .dar_fail
+					cmp x23, 1
+					b.ne .dar_chk_dd
+					ldrb w9, [x19, 0]
+					cmp w9, '.'
+					b.eq .dar_fail
+					b .dar_find_home
+				.dar_chk_dd:
+					cmp x23, 2
+					b.ne .dar_find_home
+					ldrb w9, [x19, 0]
+					cmp w9, '.'
+					b.ne .dar_find_home
+					ldrb w9, [x19, 1]
+					cmp w9, '.'
+					b.eq .dar_fail
 
-				// Compute home_len and strip trailing '/' while > 1
-				mov x9, 0
-			.dar_hlen_lp:
-				ldrb w10, [x24, x9]
-				cbz w10, .dar_hlen_done
-				add x9, x9, 1
-				b .dar_hlen_lp
-			.dar_hlen_done:
-			.dar_hstrip:
-				cmp x9, 1
-				b.ls .dar_hstrip_done
-				sub x10, x9, 1
-				ldrb w11, [x24, x10]
-				cmp w11, '/'
-				b.ne .dar_hstrip_done
-				mov x9, x10
-				b .dar_hstrip
-			.dar_hstrip_done:
+				.dar_find_home:
+					mov x24, 0                      // home_ptr
+				.dar_env_lp:
+					ldr x9, [x20], 8
+					cbz x9, .dar_env_done
+					ldrb w10, [x9, 0]
+					cmp w10, 'H'
+					b.ne .dar_env_lp
+					ldrb w10, [x9, 1]
+					cmp w10, 'O'
+					b.ne .dar_env_lp
+					ldrb w10, [x9, 2]
+					cmp w10, 'M'
+					b.ne .dar_env_lp
+					ldrb w10, [x9, 3]
+					cmp w10, 'E'
+					b.ne .dar_env_lp
+					ldrb w10, [x9, 4]
+					cmp w10, '='
+					b.ne .dar_env_lp
+					add x24, x9, 5
+				.dar_env_done:
+					cbz x24, .dar_fail
+					ldrb w9, [x24]
+					cbz w9, .dar_fail
 
-				// need_slash = 0 if home == "/" else 1
-				mov x11, 1
-				cmp x9, 1
-				b.ne .dar_calc_tot
-				ldrb w10, [x24, 0]
-				cmp w10, '/'
-				b.ne .dar_calc_tot
-				mov x11, 0
-			.dar_calc_tot:
-				// "Library/Application Support/" = 28 bytes
-				add x12, x9, x11
-				add x12, x12, 28
-				add x12, x12, x23               // total_len
-				add x13, x12, 1
-				cmp x13, x22
-				b.hi .dar_fail
+					// Compute home_len and strip trailing '/' while > 1
+					mov x9, 0
+				.dar_hlen_lp:
+					ldrb w10, [x24, x9]
+					cbz w10, .dar_hlen_done
+					add x9, x9, 1
+					b .dar_hlen_lp
+				.dar_hlen_done:
+				.dar_hstrip:
+					cmp x9, 1
+					b.ls .dar_hstrip_done
+					sub x10, x9, 1
+					ldrb w11, [x24, x10]
+					cmp w11, '/'
+					b.ne .dar_hstrip_done
+					mov x9, x10
+					b .dar_hstrip
+				.dar_hstrip_done:
 
-				// Copy home
-				mov x10, 0
-			.dar_cp_h:
-				cmp x10, x9
-				b.hs .dar_cp_h_done
-				ldrb w14, [x24, x10]
-				strb w14, [x21, x10]
-				add x10, x10, 1
-				b .dar_cp_h
-			.dar_cp_h_done:
-				cbz x11, .dar_cp_mid_init
-				mov w14, '/'
-				strb w14, [x21, x10]
-				add x10, x10, 1
-			.dar_cp_mid_init:
-				addr x13, _cfg_dar_mid
-				mov x14, 0
-			.dar_cp_mid:
-				cmp x14, 28
-				b.hs .dar_cp_app_init
-				ldrb w15, [x13, x14]
-				strb w15, [x21, x10]
-				add x10, x10, 1
-				add x14, x14, 1
-				b .dar_cp_mid
-			.dar_cp_app_init:
-				mov x14, 0
-			.dar_cp_app:
-				cmp x14, x23
-				b.hs .dar_cp_app_done
-				ldrb w15, [x19, x14]
-				strb w15, [x21, x10]
-				add x10, x10, 1
-				add x14, x14, 1
-				b .dar_cp_app
-			.dar_cp_app_done:
-				strb wzr, [x21, x12]
-				mov x0, x12
-				b .dar_done
+					// need_slash = 0 if home == "/" else 1
+					mov x11, 1
+					cmp x9, 1
+					b.ne .dar_calc_tot
+					ldrb w10, [x24, 0]
+					cmp w10, '/'
+					b.ne .dar_calc_tot
+					mov x11, 0
+				.dar_calc_tot:
+					// "Library/Application Support/" = 28 bytes
+					add x12, x9, x11
+					add x12, x12, 28
+					add x12, x12, x23               // total_len
+					add x13, x12, 1
+					cmp x13, x22
+					b.hi .dar_fail
 
-			.dar_fail:
-				strb wzr, [x21]
+					// Copy home
+					mov x10, 0
+				.dar_cp_h:
+					cmp x10, x9
+					b.hs .dar_cp_h_done
+					ldrb w14, [x24, x10]
+					strb w14, [x21, x10]
+					add x10, x10, 1
+					b .dar_cp_h
+				.dar_cp_h_done:
+					cbz x11, .dar_cp_mid_init
+					mov w14, '/'
+					strb w14, [x21, x10]
+					add x10, x10, 1
+				.dar_cp_mid_init:
+					addr x13, _cfg_dar_mid
+					mov x14, 0
+				.dar_cp_mid:
+					cmp x14, 28
+					b.hs .dar_cp_app_init
+					ldrb w15, [x13, x14]
+					strb w15, [x21, x10]
+					add x10, x10, 1
+					add x14, x14, 1
+					b .dar_cp_mid
+				.dar_cp_app_init:
+					mov x14, 0
+				.dar_cp_app:
+					cmp x14, x23
+					b.hs .dar_cp_app_done
+					ldrb w15, [x19, x14]
+					strb w15, [x21, x10]
+					add x10, x10, 1
+					add x14, x14, 1
+					b .dar_cp_app
+				.dar_cp_app_done:
+					strb wzr, [x21, x12]
+					mov x0, x12
+					b .dar_done
+
+				.dar_fail:
+					strb wzr, [x21]
+					mov x0, 0
+				.dar_done:
+				end
+				ret
+
+			.dar_cdr_early0:
 				mov x0, 0
-			.dar_done:
+				ret
+
+				// ensure(x0=app_name, x1=envp, x2=dst_buf, x3=cap) -> x0=len or 0
+				align 4
+			ensure:
+				frame save x29, x30, x19, x20, x21, x22, locals(st: u8[dar.STAT64_SIZE]), align 16
+					mov x19, x2                     // dst_buf
+					bl resolve
+					cbz x0, .dar_cde_ret
+					mov x20, x0                     // total_len
+
+					// mkdir -p walk from index 1..total_len
+					mov x21, 1
+				.dar_mk_lp:
+					cmp x21, x20
+					b.hi .dar_mk_ok
+					ldrb w22, [x19, x21]
+					cmp x21, x20
+					b.eq .dar_mk_do
+					cmp w22, '/'
+					b.ne .dar_mk_nx
+				.dar_mk_do:
+					strb wzr, [x19, x21]
+					mov x0, x19
+					mov x1, 0x1c0                   // 0700
+					mov x16, dar.SYS_MKDIR
+					svc 0x80
+					strb w22, [x19, x21]
+					b.cc .dar_mk_nx
+					cmp x0, _CFG_DAR_EEXIST
+					b.ne .dar_mk_fail
+					cmp x21, x20
+					b.ne .dar_mk_nx
+					// Verify final existing path is a directory
+					mov x0, x19
+					add x1, sp, frame.st
+					mov x16, dar.SYS_STAT64
+					svc 0x80
+					b.cs .dar_mk_fail
+					ldrh w9, [sp, frame.st + dar.STAT64_OFF_MODE]
+					and w9, w9, dar.S_IFMT
+					cmp w9, dar.S_IFDIR
+					b.ne .dar_mk_fail
+				.dar_mk_nx:
+					add x21, x21, 1
+					b .dar_mk_lp
+
+				.dar_mk_ok:
+					mov x0, x20
+					b .dar_cde_ret
+				.dar_mk_fail:
+					strb wzr, [x19]
+					mov x0, 0
+				.dar_cde_ret:
+				end
+				ret
+
+			elseif_arch x86_64
+
+				// resolve(rdi=app_name, rsi=envp, rdx=dst_buf, rcx=cap) -> rax=len or 0
+				// Resolves "$HOME/Library/Application Support/<app_name>" on macOS x86-64.
+				align 16
+			resolve:
+				test rdx, rdx
+				jz .dar_cdr_early0
+				test rcx, rcx
+				jz .dar_cdr_early0
+				mov byte [rdx], 0
+				cmp rcx, 1
+				jbe .dar_cdr_early0
+				test rdi, rdi
+				jz .dar_cdr_early0
+				test rsi, rsi
+				jz .dar_cdr_early0
+
+				frame save rbx, r12, r13, r14, locals(app_len: u64, home_p: u64), align 16
+					mov rbx, rdi                    // app_name
+					mov r12, rsi                    // envp
+					mov r13, rdx                    // dst_buf
+					mov r14, rcx                    // cap
+
+					// Validate app_name: non-empty, no '/', no '\', not ".", not ".."
+					xor ecx, ecx                    // app_len
+				.dar_val_lp:
+					mov al, [rbx + rcx]
+					test al, al
+					jz .dar_val_done
+					cmp al, '/'
+					je .dar_fail
+					cmp al, '\\'
+					je .dar_fail
+					add rcx, 1
+					jmp .dar_val_lp
+				.dar_val_done:
+					test rcx, rcx
+					jz .dar_fail
+					cmp rcx, 1
+					jne .dar_chk_dd
+					cmp byte [rbx], '.'
+					je .dar_fail
+					jmp .dar_find_home
+				.dar_chk_dd:
+					cmp rcx, 2
+					jne .dar_find_home
+					cmp byte [rbx], '.'
+					jne .dar_find_home
+					cmp byte [rbx + 1], '.'
+					je .dar_fail
+
+				.dar_find_home:
+					mov [rsp + frame.app_len], rcx
+					xor r8d, r8d                    // home_p
+				.dar_env_lp:
+					mov rax, [r12]
+					add r12, 8
+					test rax, rax
+					jz .dar_env_done
+					cmp byte [rax + 0], 'H'
+					jne .dar_env_lp
+					cmp byte [rax + 1], 'O'
+					jne .dar_env_lp
+					cmp byte [rax + 2], 'M'
+					jne .dar_env_lp
+					cmp byte [rax + 3], 'E'
+					jne .dar_env_lp
+					cmp byte [rax + 4], '='
+					jne .dar_env_lp
+					lea r8, [rax + 5]
+				.dar_env_done:
+					test r8, r8
+					jz .dar_fail
+					cmp byte [r8], 0
+					je .dar_fail
+					mov [rsp + frame.home_p], r8
+
+					// Compute home_len (r9) and strip trailing '/' while > 1
+					xor r9d, r9d
+				.dar_hlen_lp:
+					cmp byte [r8 + r9], 0
+					je .dar_hlen_done
+					add r9, 1
+					jmp .dar_hlen_lp
+				.dar_hlen_done:
+				.dar_hstrip:
+					cmp r9, 1
+					jbe .dar_hstrip_done
+					cmp byte [r8 + r9 - 1], '/'
+					jne .dar_hstrip_done
+					sub r9, 1
+					jmp .dar_hstrip
+				.dar_hstrip_done:
+
+					// need_slash (r10) = 0 if home == "/" else 1
+					mov r10d, 1
+					cmp r9, 1
+					jne .dar_calc_tot
+					cmp byte [r8], '/'
+					jne .dar_calc_tot
+					xor r10d, r10d
+				.dar_calc_tot:
+					// "Library/Application Support/" = 28 bytes
+					mov rcx, [rsp + frame.app_len]
+					lea r11, [r9 + r10 + 28]
+					add r11, rcx                    // total_len
+					lea rax, [r11 + 1]
+					cmp rax, r14
+					ja .dar_fail
+
+					// Copy home
+					xor edx, edx
+				.dar_cp_h:
+					cmp rdx, r9
+					jae .dar_cp_h_done
+					mov al, [r8 + rdx]
+					mov [r13 + rdx], al
+					add rdx, 1
+					jmp .dar_cp_h
+				.dar_cp_h_done:
+					test r10, r10
+					jz .dar_cp_mid_init
+					mov byte [r13 + rdx], '/'
+					add rdx, 1
+				.dar_cp_mid_init:
+					lea rsi, [rel _cfg_dar_mid]
+					xor r8d, r8d
+				.dar_cp_mid:
+					cmp r8, 28
+					jae .dar_cp_app_init
+					mov al, [rsi + r8]
+					mov [r13 + rdx], al
+					add rdx, 1
+					add r8, 1
+					jmp .dar_cp_mid
+				.dar_cp_app_init:
+					xor r8d, r8d
+				.dar_cp_app:
+					cmp r8, rcx
+					jae .dar_cp_app_done
+					mov al, [rbx + r8]
+					mov [r13 + rdx], al
+					add rdx, 1
+					add r8, 1
+					jmp .dar_cp_app
+				.dar_cp_app_done:
+					mov byte [r13 + r11], 0
+					mov rax, r11
+					jmp .dar_done
+
+				.dar_fail:
+					mov byte [r13], 0
+					xor eax, eax
+				.dar_done:
+				end
+				ret
+
+			.dar_cdr_early0:
+				xor eax, eax
+				ret
+
+				// ensure(rdi=app_name, rsi=envp, rdx=dst_buf, rcx=cap) -> rax=len or 0
+				align 16
+			ensure:
+				frame save rbx, r12, r13, r14, locals(st: u8[dar.STAT64_SIZE]), align 16
+					mov rbx, rdx                    // dst_buf
+					call resolve
+					test rax, rax
+					jz .dar_cde_ret
+					mov r12, rax                    // total_len
+
+					// mkdir -p walk from index 1..total_len
+					mov r13d, 1
+				.dar_mk_lp:
+					cmp r13, r12
+					ja .dar_mk_ok
+					movzx r14d, byte [rbx + r13]
+					cmp r13, r12
+					je .dar_mk_do
+					cmp r14d, '/'
+					jne .dar_mk_nx
+				.dar_mk_do:
+					mov byte [rbx + r13], 0
+					mov rdi, rbx
+					mov esi, 0x1c0                  // 0700
+					mov eax, 0x2000000 | dar.SYS_MKDIR
+					syscall
+					mov [rbx + r13], r14b
+					jnc .dar_mk_nx
+					cmp rax, _CFG_DAR_EEXIST
+					jne .dar_mk_fail
+					cmp r13, r12
+					jne .dar_mk_nx
+					// Verify final existing path is a directory
+					mov rdi, rbx
+					lea rsi, [rsp + frame.st]
+					mov eax, 0x2000000 | dar.SYS_STAT64
+					syscall
+					jc .dar_mk_fail
+					movzx eax, word [rsp + frame.st + dar.STAT64_OFF_MODE]
+					and eax, dar.S_IFMT
+					cmp eax, dar.S_IFDIR
+					jne .dar_mk_fail
+				.dar_mk_nx:
+					add r13, 1
+					jmp .dar_mk_lp
+
+				.dar_mk_ok:
+					mov rax, r12
+					jmp .dar_cde_ret
+				.dar_mk_fail:
+					mov byte [rbx], 0
+					xor eax, eax
+				.dar_cde_ret:
+				end
+				ret
+
+			else
+				assert 0
 			end
-			ret
-
-		.dar_cdr_early0:
-			mov x0, 0
-			ret
-
-			// ensure(x0=app_name, x1=envp, x2=dst_buf, x3=cap) -> x0=len or 0
-			align 4
-		ensure:
-			frame save x29, x30, x19, x20, x21, x22, locals(st: u8[dar.STAT64_SIZE]), align 16
-				mov x19, x2                     // dst_buf
-				bl resolve
-				cbz x0, .dar_cde_ret
-				mov x20, x0                     // total_len
-
-				// mkdir -p walk from index 1..total_len
-				mov x21, 1
-			.dar_mk_lp:
-				cmp x21, x20
-				b.hi .dar_mk_ok
-				ldrb w22, [x19, x21]
-				cmp x21, x20
-				b.eq .dar_mk_do
-				cmp w22, '/'
-				b.ne .dar_mk_nx
-			.dar_mk_do:
-				strb wzr, [x19, x21]
-				mov x0, x19
-				mov x1, 0x1c0                   // 0700
-				mov x16, dar.SYS_MKDIR
-				svc 0x80
-				strb w22, [x19, x21]
-				b.cc .dar_mk_nx
-				cmp x0, _CFG_DAR_EEXIST
-				b.ne .dar_mk_fail
-				cmp x21, x20
-				b.ne .dar_mk_nx
-				// Verify final existing path is a directory
-				mov x0, x19
-				add x1, sp, frame.st
-				mov x16, dar.SYS_STAT64
-				svc 0x80
-				b.cs .dar_mk_fail
-				ldrh w9, [sp, frame.st + dar.STAT64_OFF_MODE]
-				and w9, w9, dar.S_IFMT
-				cmp w9, dar.S_IFDIR
-				b.ne .dar_mk_fail
-			.dar_mk_nx:
-				add x21, x21, 1
-				b .dar_mk_lp
-
-			.dar_mk_ok:
-				mov x0, x20
-				b .dar_cde_ret
-			.dar_mk_fail:
-				strb wzr, [x19]
-				mov x0, 0
-			.dar_cde_ret:
-			end
-			ret
 
 			align 4
 		_cfg_dar_mid:

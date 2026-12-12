@@ -60,8 +60,9 @@ S_ATTR_TEXT              = S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS
 // ---- Build Version Platforms ----
 PLATFORM_MACOS       = 1
 
-// ---- Standard Apple Silicon Geometry ----
+// ---- Standard macOS Page & Segment Geometry ----
 ARM64_PAGE_SIZE      = 0x4000
+X86_64_PAGE_SIZE     = 0x1000
 PAGEZERO_SIZE        = 0x100000000
 TEXT_VMADDR          = 0x100000000
 

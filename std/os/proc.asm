@@ -70,9 +70,9 @@ elseif_abi darwin
 	alias spawn_capture = impl.spawn_capture
 
 	contract exit
-		inputs    x0
+		inputs    abi.arg0
 		outputs   none
-		clobbers  x0, x16
+		clobbers  abi.arg0, abi.syscall_clobbers
 		stack_max 0
 		noreturn
 	end
@@ -80,10 +80,19 @@ elseif_abi darwin
 	region text, align=16
 		emit impl.text
 
-	align 4
-	exit:
-		mov x16, dar.SYS_EXIT
-		svc 0x80
+	if_arch aarch64
+		align 4
+		exit:
+			mov x16, dar.SYS_EXIT
+			svc 0x80
+		elseif_arch x86_64
+			align 16
+		exit:
+			mov eax, 0x2000000 | dar.SYS_EXIT
+			syscall
+		else
+			assert 0
+	end
 	end
 elseif_abi win64
 	import "win32_proc.asm" as impl
