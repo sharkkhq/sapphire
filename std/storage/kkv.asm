@@ -1,6 +1,5 @@
-// std/storage/kkv.asm — Layer 2: Embedded Crash-Safe Log-Structured KV Store
-// Dependencies: std/storage/wal.asm, std/ds/hashmap.asm, std/compress/lz4.asm,
-//               std/os/linux_fs.asm, std/abi/linux.asm
+// std/storage/kkv.asm — Layer 2: Portable Cross-OS Crash-Safe Log-Structured KV Store
+// Dependencies: std/storage/wal.asm, std/ds/hashmap.asm, std/compress/lz4.asm, std/os/fs.asm
 // Regions: text (0 bytes emitted on import)
 // Zero hidden globals, zero heap — caller-owned Kkv state, HashMap entries, and scratch buffers.
 
@@ -9,17 +8,17 @@ module_version 1, 0, 0
 import "wal.asm" as wal
 import "../ds/hashmap.asm" as hm
 import "../compress/lz4.asm" as lz4
-import "../os/linux_fs.asm" as lfs
-import "../abi/linux.asm" as sys
-
-if_arch x86
-	bits 64
-end
+import "../os/fs.asm" as osfs
 
 // ---- WAL Record Flags ----
-KKV_REC_PUT_RAW = 1
-KKV_REC_PUT_LZ4 = 2
-KKV_REC_DEL     = 3
+REC_PUT_RAW = 1
+REC_PUT_LZ4 = 2
+REC_DELETE  = 3
+
+// Portable negative-errno return codes (identical to Linux/Darwin errno values)
+_ERR_EIO    = 5
+_ERR_EINVAL = 22
+_ERR_ENOSPC = 28
 
 // ---- On-Disk KV Payload Subheader (16 bytes, followed by value bytes) ----
 struct KkvRecSubHdr, layout=c
@@ -31,6 +30,19 @@ assert KkvRecSubHdr.key == 0
 assert KkvRecSubHdr.uncompressed_len == 8
 assert KkvRecSubHdr.stored_len == 12
 assert KkvRecSubHdr.SIZE == 16
+
+// ---- 6-ABI Open Configuration Descriptor (32 bytes) ----
+struct KkvOpenConfig, layout=c
+	entries:     u64            // +0  (*hm.HmEntry)
+	capacity:    u64            // +8  (power-of-two slot count)
+	scratch:     u64            // +16 (*u8)
+	scratch_cap: u64            // +24 (must be >= KkvRecSubHdr.SIZE)
+end
+assert KkvOpenConfig.entries == 0
+assert KkvOpenConfig.capacity == 8
+assert KkvOpenConfig.scratch == 16
+assert KkvOpenConfig.scratch_cap == 24
+assert KkvOpenConfig.SIZE == 32
 
 // ---- Caller-Owned KKV Handle (96 bytes) ----
 struct Kkv, layout=c
@@ -50,79 +62,203 @@ assert Kkv.live_count == 88
 assert Kkv.SIZE == 96
 
 // ============================================================================
+// Internal Helper Contracts
+// ============================================================================
+
+if_abi win64
+	contract _rename_file
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 112
+		stack_net 0
+	end
+else
+	contract _rename_file
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+end
+
+// ============================================================================
 // Public Routine Contracts
 // ============================================================================
 
-// hydro: function open(db: *Kkv, path: *const u8, entries: *HmEntry, cap_pow2: usize, scratch: *u8, scratch_cap: usize): isize
-contract open
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 336
-	stack_net 0
-end
+if_abi win64
+	// hydro: function open_cfg(db: *Kkv, path: *const u8, cfg: *const KkvOpenConfig): isize
+	contract open_cfg
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 608
+		stack_net 0
+	end
 
-// hydro: function set_lz4_scratch(db: *Kkv, lz4_scratch_4k: *u32)
-contract set_lz4_scratch
-	inputs    abi.arg0, abi.arg1
-	outputs   none
-	clobbers  flags
-	stack_max 0
-	stack_net 0
-end
+	// hydro: function open(db: *Kkv, path: *const u8, entries: *HmEntry, cap_pow2: usize, scratch: *u8, scratch_cap: usize): isize
+	if_abi win64_x64
+		contract open
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_max 704
+			stack_net 0
+		end
+	else
+		contract open
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_max 704
+			stack_net 0
+		end
+	end
 
-// hydro: function put(db: *Kkv, key: u64, val: *const u8, val_len: usize): isize
-contract put
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 224
-	stack_net 0
-end
+	// hydro: function set_lz4_scratch(db: *Kkv, lz4_scratch_4k: *u32)
+	contract set_lz4_scratch
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
 
-// hydro: function get(db: *Kkv, key: u64, dst: *u8, dst_cap: usize): (usize, bool)
-contract get
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 240
-	stack_net 0
-end
+	// hydro: function put(db: *Kkv, key: u64, val: *const u8, val_len: usize): isize
+	contract put
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 528
+		stack_net 0
+	end
 
-// hydro: function remove(db: *Kkv, key: u64): isize
-contract remove
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 192
-	stack_net 0
-end
+	// hydro: function get(db: *Kkv, key: u64, dst: *u8, dst_cap: usize): (usize, bool)
+	contract get
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile, flags
+		stack_max 528
+		stack_net 0
+	end
 
-// hydro: function sync(db: *Kkv): i32
-contract sync
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.syscall_clobbers, flags
-	stack_max 0
-	stack_net 0
-end
+	// hydro: function remove(db: *Kkv, key: u64): isize
+	contract remove
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 448
+		stack_net 0
+	end
 
-// hydro: function compact(db: *Kkv, tmp_path: *const u8, db_path: *const u8): isize
-contract compact
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 512
-	stack_net 0
-end
+	// hydro: function sync(db: *Kkv): i32
+	contract sync
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 112
+		stack_net 0
+	end
 
-// hydro: function close(db: *Kkv): i32
-contract close
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 0
-	stack_net 0
+	// hydro: function compact(db: *Kkv, tmp_path: *const u8, db_path: *const u8): isize
+	contract compact
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 832
+		stack_net 0
+	end
+
+	// hydro: function close(db: *Kkv): i32
+	contract close
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 112
+		stack_net 0
+	end
+else
+	// hydro: function open_cfg(db: *Kkv, path: *const u8, cfg: *const KkvOpenConfig): isize
+	contract open_cfg
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 448
+		stack_net 0
+	end
+
+	// hydro: function open(db: *Kkv, path: *const u8, entries: *HmEntry, cap_pow2: usize, scratch: *u8, scratch_cap: usize): isize
+	contract open
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 544
+		stack_net 0
+	end
+
+	// hydro: function set_lz4_scratch(db: *Kkv, lz4_scratch_4k: *u32)
+	contract set_lz4_scratch
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function put(db: *Kkv, key: u64, val: *const u8, val_len: usize): isize
+	contract put
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 320
+		stack_net 0
+	end
+
+	// hydro: function get(db: *Kkv, key: u64, dst: *u8, dst_cap: usize): (usize, bool)
+	contract get
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 320
+		stack_net 0
+	end
+
+	// hydro: function remove(db: *Kkv, key: u64): isize
+	contract remove
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	// hydro: function sync(db: *Kkv): i32
+	contract sync
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function compact(db: *Kkv, tmp_path: *const u8, db_path: *const u8): isize
+	contract compact
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 672
+		stack_net 0
+	end
+
+	// hydro: function close(db: *Kkv): i32
+	contract close
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
 end
 
 // ============================================================================
@@ -130,43 +266,72 @@ end
 // ============================================================================
 region text, align=16
 
-// open(db, path, entries, cap_pow2, scratch, scratch_cap) -> recovered record count or -errno
-open:
+// Internal: _rename_file(old_path, new_path) -> 0 on success, < 0 on error
+if_abi win64
+	_rename_file:
+		do
+			let res @ abi.ret0
+			frame save abi.lr, align 16
+				invoke osfs.rename
+				if res ~= 0 then
+					res = 0
+				else
+					res = -_ERR_EIO
+				end
+			end
+			ret
+		end
+else
+	_rename_file:
+		do
+			tail_invoke osfs.rename
+		end
+end
+
+// open_cfg(db: *Kkv, path: *const u8, cfg: *const KkvOpenConfig) -> recovered record count or -errno
+open_cfg:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
 		let db @ abi.s0, path @ abi.s1, entries @ abi.s2, cap @ abi.s3, scratch @ abi.s4
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr: u8[16], sub: u8[16], valid_recs: u64, off: u64, end_off: u64, err: u64), align 16
 			if a0 == 0 then
-				r0 = -sys.EINVAL
+				r0 = -_ERR_EINVAL
 				goto .ko_done
 			end
 			if a1 == 0 then
-				r0 = -sys.EINVAL
+				r0 = -_ERR_EINVAL
 				goto .ko_done
 			end
 			if a2 == 0 then
-				r0 = -sys.EINVAL
+				r0 = -_ERR_EINVAL
 				goto .ko_done
 			end
-			if a4 == 0 then
-				r0 = -sys.EINVAL
+
+			entries = mem64[a2 + KkvOpenConfig.entries]
+			cap = mem64[a2 + KkvOpenConfig.capacity]
+			scratch = mem64[a2 + KkvOpenConfig.scratch]
+			t0 = mem64[a2 + KkvOpenConfig.scratch_cap]
+
+			if entries == 0 then
+				r0 = -_ERR_EINVAL
 				goto .ko_done
 			end
-			if a5 <u KkvRecSubHdr.SIZE then
-				r0 = -sys.EINVAL
+			if scratch == 0 then
+				r0 = -_ERR_EINVAL
+				goto .ko_done
+			end
+			if t0 <u KkvRecSubHdr.SIZE then
+				r0 = -_ERR_EINVAL
 				goto .ko_done
 			end
 
 			db = a0
 			path = a1
-			entries = a2
-			cap = a3
-			scratch = a4
 
 			mem64[db + Kkv.scratch] = scratch
-			mem64[db + Kkv.scratch_cap] = a5
+			mem64[db + Kkv.scratch_cap] = t0
 			t0 = 0
 			mem64[db + Kkv.lz4_scratch] = t0
 			mem64[db + Kkv.live_count] = t0
@@ -176,16 +341,16 @@ open:
 			a0 += Kkv.index
 			a1 = entries
 			a2 = cap
-			invoke hm.init
+			invoke hm.init // advise:ignore alias-clobber
 			if r0 == 0 then
-				r0 = -sys.EINVAL
+				r0 = -_ERR_EINVAL
 				goto .ko_done
 			end
 
 			// Open WAL
 			a0 = db
 			a1 = path
-			invoke wal.open
+			invoke wal.open // advise:ignore alias-clobber
 			if r0 <s 0 then
 				goto .ko_done
 			end
@@ -194,7 +359,7 @@ open:
 			a0 = db
 			a1 = scratch
 			a2 = mem64[db + Kkv.scratch_cap]
-			invoke wal.recover
+			invoke wal.recover // advise:ignore alias-clobber
 			if r0 <s 0 then
 				mem64[stack + frame.err] = r0
 				a0 = db
@@ -222,13 +387,13 @@ open:
 			addr_stack @a1, frame.hdr
 			a2 = wal.WalRecHdr.SIZE
 			// a3 is already off
-			invoke wal.pread_all
+			invoke wal.pread_all // advise:ignore alias-clobber
 			if r0 <s 0 then
 				mem64[stack + frame.err] = r0
 				goto .ko_fail_close
 			end
 			if r0 <u wal.WalRecHdr.SIZE then
-				t0 = -sys.EIO
+				t0 = -_ERR_EIO
 				mem64[stack + frame.err] = t0
 				goto .ko_fail_close
 			end
@@ -242,45 +407,45 @@ open:
 				a2 = KkvRecSubHdr.SIZE
 				a3 = mem64[stack + frame.off]
 				a3 += wal.WalRecHdr.SIZE
-				invoke wal.pread_all
+				invoke wal.pread_all // advise:ignore alias-clobber
 				if r0 <s 0 then
 					mem64[stack + frame.err] = r0
 					goto .ko_fail_close
 				end
 				if r0 <u KkvRecSubHdr.SIZE then
-					t0 = -sys.EIO
+					t0 = -_ERR_EIO
 					mem64[stack + frame.err] = t0
 					goto .ko_fail_close
 				end
 
 				t0 = mem32[stack + frame.hdr + wal.WalRecHdr.flags]
-				if t0 == KKV_REC_PUT_RAW then
+				if t0 == REC_PUT_RAW then
 					a0 = db
 					a0 += Kkv.index
 					a1 = mem64[stack + frame.sub + KkvRecSubHdr.key]
 					a2 = mem64[stack + frame.off]
-					invoke hm.put
+					invoke hm.put // advise:ignore alias-clobber
 					if r1 == 0 then
-						t0 = -sys.ENOSPC
+						t0 = -_ERR_ENOSPC
 						mem64[stack + frame.err] = t0
 						goto .ko_fail_close
 					end
-				elseif t0 == KKV_REC_PUT_LZ4 then
+				elseif t0 == REC_PUT_LZ4 then
 					a0 = db
 					a0 += Kkv.index
 					a1 = mem64[stack + frame.sub + KkvRecSubHdr.key]
 					a2 = mem64[stack + frame.off]
-					invoke hm.put
+					invoke hm.put // advise:ignore alias-clobber
 					if r1 == 0 then
-						t0 = -sys.ENOSPC
+						t0 = -_ERR_ENOSPC
 						mem64[stack + frame.err] = t0
 						goto .ko_fail_close
 					end
-				elseif t0 == KKV_REC_DEL then
+				elseif t0 == REC_DELETE then
 					a0 = db
 					a0 += Kkv.index
 					a1 = mem64[stack + frame.sub + KkvRecSubHdr.key]
-					invoke hm.remove
+					invoke hm.remove // advise:ignore alias-clobber
 				end
 			end
 
@@ -307,6 +472,36 @@ open:
 		ret
 	end
 
+// open(db, path, entries, cap_pow2, scratch, scratch_cap) -> recovered record count or -errno
+open:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+
+		frame save abi.lr, abi.s0, locals(cfg: u8[32]), align 16
+			let cfg_p @ abi.s0
+			addr_stack @cfg_p, frame.cfg
+			mem64[cfg_p + KkvOpenConfig.entries] = a2
+			mem64[cfg_p + KkvOpenConfig.capacity] = a3
+			mem64[cfg_p + KkvOpenConfig.scratch] = t0
+			mem64[cfg_p + KkvOpenConfig.scratch_cap] = t1
+			a2 = cfg_p
+			invoke open_cfg // advise:ignore alias-clobber
+		end
+		ret
+	end
+
 // set_lz4_scratch(db: *Kkv, lz4_scratch_4k: *u32)
 set_lz4_scratch:
 	do
@@ -320,18 +515,18 @@ set_lz4_scratch:
 // put(db: *Kkv, key: u64, val: *const u8, val_len: usize) -> 0 or -errno
 put:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let db @ abi.s0, key @ abi.s1, val @ abi.s2, vlen @ abi.s3, scratch @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(flags: u64, stored_len: u64, data_cap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lz4_cfg: u8[40], flags: u64, stored_len: u64, data_cap: u64), align 16
 			if a0 == 0 then
-				r0 = -sys.EINVAL
+				r0 = -_ERR_EINVAL
 				goto .kp_done
 			end
 			if a3 ~= 0 then
 				if a2 == 0 then
-					r0 = -sys.EINVAL
+					r0 = -_ERR_EINVAL
 					goto .kp_done
 				end
 			end
@@ -344,7 +539,7 @@ put:
 			scratch = mem64[db + Kkv.scratch]
 			t0 = mem64[db + Kkv.scratch_cap]
 			if t0 <u KkvRecSubHdr.SIZE then
-				r0 = -sys.ENOSPC
+				r0 = -_ERR_ENOSPC
 				goto .kp_done
 			end
 			t0 -= KkvRecSubHdr.SIZE
@@ -358,28 +553,31 @@ put:
 				a0 = db
 				a0 += Kkv.index
 				a1 = key
-				invoke hm.get
+				invoke hm.get // advise:ignore alias-clobber
 				if r1 == 0 then
-					r0 = -sys.ENOSPC
+					r0 = -_ERR_ENOSPC
 					goto .kp_done
 				end
 			end
 
 			// Try LZ4 compression if lz4_scratch is configured and vlen > 0
-			a4 = mem64[db + Kkv.lz4_scratch]
-			if a4 ~= 0 then
+			t0 = mem64[db + Kkv.lz4_scratch]
+			if t0 ~= 0 then
 				if vlen ~= 0 then
-					a0 = val
-					a1 = vlen
-					a2 = scratch
-					a2 += KkvRecSubHdr.SIZE
-					a3 = mem64[stack + frame.data_cap]
-					// a4 is lz4_scratch
-					invoke lz4.compress
+					mem64[stack + frame.lz4_cfg + lz4.Lz4CompressConfig.src] = val
+					mem64[stack + frame.lz4_cfg + lz4.Lz4CompressConfig.src_len] = vlen
+					t1 = scratch
+					t1 += KkvRecSubHdr.SIZE
+					mem64[stack + frame.lz4_cfg + lz4.Lz4CompressConfig.dst] = t1
+					t1 = mem64[stack + frame.data_cap]
+					mem64[stack + frame.lz4_cfg + lz4.Lz4CompressConfig.dst_cap] = t1
+					mem64[stack + frame.lz4_cfg + lz4.Lz4CompressConfig.scratch] = t0
+					addr_stack @a0, frame.lz4_cfg
+					invoke lz4.compress_cfg
 					if r1 == 1 then
 						if r0 <u vlen then
 							mem64[stack + frame.stored_len] = r0
-							t0 = KKV_REC_PUT_LZ4
+							t0 = REC_PUT_LZ4
 							mem64[stack + frame.flags] = t0
 							goto .kp_emit
 						end
@@ -390,7 +588,7 @@ put:
 			// Raw path: verify vlen <= data_cap and copy value bytes to scratch + 16
 			t0 = mem64[stack + frame.data_cap]
 			if vlen >u t0 then
-				r0 = -sys.ENOSPC
+				r0 = -_ERR_ENOSPC
 				goto .kp_done
 			end
 			a0 = val
@@ -412,7 +610,7 @@ put:
 				a2 -= 1
 			end
 			mem64[stack + frame.stored_len] = vlen
-			t0 = KKV_REC_PUT_RAW
+			t0 = REC_PUT_RAW
 			mem64[stack + frame.flags] = t0
 
 			.kp_emit:
@@ -428,7 +626,7 @@ put:
 			a2 = scratch
 			a3 = t0
 			a3 += KkvRecSubHdr.SIZE
-			invoke wal.append
+			invoke wal.append // advise:ignore alias-clobber
 			if r0 <s 0 then
 				goto .kp_done
 			end
@@ -438,9 +636,9 @@ put:
 			a0 = db
 			a0 += Kkv.index
 			a1 = key
-			invoke hm.put
+			invoke hm.put // advise:ignore alias-clobber
 			if r1 == 0 then
-				r0 = -sys.ENOSPC
+				r0 = -_ERR_ENOSPC
 				goto .kp_done
 			end
 			t0 = mem64[db + Kkv.index + hm.HashMap.len]
@@ -454,11 +652,11 @@ put:
 // get(db: *Kkv, key: u64, dst: *u8, dst_cap: usize) -> (val_len, 1) or (0, 0)
 get:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let db @ abi.s0, key @ abi.s1, dst @ abi.s2, dst_cap @ abi.s3, scratch @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr: u8[16], uncomp_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rr: u8[40], uncomp_len: u64), align 16
 			if a0 == 0 then
 				goto .kg_miss
 			end
@@ -471,19 +669,20 @@ get:
 			a0 = db
 			a0 += Kkv.index
 			a1 = key
-			invoke hm.get
+			invoke hm.get // advise:ignore alias-clobber
 			if r1 == 0 then
 				goto .kg_miss
 			end
 
-			// Read & CRC-verify WAL record into db.scratch
+			// Read & CRC-verify WAL record into db.scratch via 3-arg wal.read_into
 			scratch = mem64[db + Kkv.scratch]
+			mem64[stack + frame.rr + wal.WalReadResult.dst] = scratch
+			t0 = mem64[db + Kkv.scratch_cap]
+			mem64[stack + frame.rr + wal.WalReadResult.dst_cap] = t0
 			a1 = r0
 			a0 = db
-			addr_stack @a2, frame.hdr
-			a3 = scratch
-			a4 = mem64[db + Kkv.scratch_cap]
-			invoke wal.read_at
+			addr_stack @a2, frame.rr
+			invoke wal.read_into // advise:ignore alias-clobber
 			if r0 <s KkvRecSubHdr.SIZE then
 				goto .kg_miss
 			end
@@ -510,8 +709,8 @@ get:
 				end
 			end
 
-			t0 = mem32[stack + frame.hdr + wal.WalRecHdr.flags]
-			if t0 == KKV_REC_PUT_RAW then
+			t0 = mem32[stack + frame.rr + wal.WalReadResult.hdr + wal.WalRecHdr.flags]
+			if t0 == REC_PUT_RAW then
 				if a1 ~= t1 then
 					goto .kg_miss
 				end
@@ -537,14 +736,14 @@ get:
 				r0 = mem64[stack + frame.uncomp_len]
 				r1 = 1
 				goto .kg_done
-			elseif t0 == KKV_REC_PUT_LZ4 then
+			elseif t0 == REC_PUT_LZ4 then
 				// Decompress LZ4 value into dst
 				a0 = scratch
 				a0 += KkvRecSubHdr.SIZE
 				// a1 is already stored_len
 				a2 = dst
 				a3 = t1
-				invoke lz4.decompress
+				invoke lz4.decompress // advise:ignore alias-clobber
 				if r1 == 0 then
 					goto .kg_miss
 				end
@@ -573,7 +772,7 @@ remove:
 
 		frame save abi.lr, abi.s0, abi.s1, locals(sub: u8[16]), align 16
 			if a0 == 0 then
-				r0 = -sys.EINVAL
+				r0 = -_ERR_EINVAL
 				goto .kd_done
 			end
 			db = a0
@@ -584,12 +783,12 @@ remove:
 			t0 = 0
 			mem64[stack + frame.sub + KkvRecSubHdr.uncompressed_len] = t0
 
-			// Append KKV_REC_DEL record to WAL
+			// Append REC_DELETE record to WAL
 			a0 = db
-			a1 = KKV_REC_DEL
+			a1 = REC_DELETE
 			addr_stack @a2, frame.sub
 			a3 = KkvRecSubHdr.SIZE
-			invoke wal.append
+			invoke wal.append // advise:ignore alias-clobber
 			if r0 <s 0 then
 				goto .kd_done
 			end
@@ -598,7 +797,7 @@ remove:
 			a0 = db
 			a0 += Kkv.index
 			a1 = key
-			invoke hm.remove
+			invoke hm.remove // advise:ignore alias-clobber
 			t0 = mem64[db + Kkv.index + hm.HashMap.len]
 			mem64[db + Kkv.live_count] = t0
 			r0 = 0
@@ -616,21 +815,21 @@ sync:
 // compact(db: *Kkv, tmp_path: *const u8, db_path: *const u8) -> live entry count or -errno
 compact:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let db @ abi.s0, tmp_path @ abi.s1, db_path @ abi.s2, entries @ abi.s3, cap @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_wal: u8[32], hdr: u8[16], err: u64, saved_lz4: u64, saved_sc: u64, saved_scap: u64, idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_wal: u8[32], rr: u8[40], cfg: u8[32], err: u64, saved_lz4: u64, idx: u64), align 16
 			if a0 == 0 then
-				r0 = -sys.EINVAL
+				r0 = -_ERR_EINVAL
 				goto .kc_done
 			end
 			if a1 == 0 then
-				r0 = -sys.EINVAL
+				r0 = -_ERR_EINVAL
 				goto .kc_done
 			end
 			if a2 == 0 then
-				r0 = -sys.EINVAL
+				r0 = -_ERR_EINVAL
 				goto .kc_done
 			end
 
@@ -639,15 +838,13 @@ compact:
 			db_path = a2
 
 			// Remove any stale tmp_path (ignore error if missing)
-			a0 = sys.AT_FDCWD
-			a1 = tmp_path
-			a2 = 0
-			invoke lfs.unlinkat
+			a0 = tmp_path
+			invoke osfs.remove
 
 			// Open fresh temporary WAL at tmp_path
 			addr_stack @a0, frame.tmp_wal
 			a1 = tmp_path
-			invoke wal.open
+			invoke wal.open // advise:ignore alias-clobber
 			if r0 <s 0 then
 				goto .kc_done
 			end
@@ -673,13 +870,15 @@ compact:
 
 			t0 = mem64[a0 + hm.HmEntry.state]
 			if t0 == hm.USED then
-				// Read live record from old WAL into db.scratch
+				// Read live record from old WAL into db.scratch via 3-arg wal.read_into
+				t0 = mem64[db + Kkv.scratch]
+				mem64[stack + frame.rr + wal.WalReadResult.dst] = t0
+				t0 = mem64[db + Kkv.scratch_cap]
+				mem64[stack + frame.rr + wal.WalReadResult.dst_cap] = t0
 				a1 = mem64[a0 + hm.HmEntry.val]
 				a0 = db
-				addr_stack @a2, frame.hdr
-				a3 = mem64[db + Kkv.scratch]
-				a4 = mem64[db + Kkv.scratch_cap]
-				invoke wal.read_at
+				addr_stack @a2, frame.rr
+				invoke wal.read_into // advise:ignore alias-clobber
 				if r0 <s 0 then
 					mem64[stack + frame.err] = r0
 					goto .kc_fail_tmp
@@ -688,9 +887,9 @@ compact:
 				// Append record verbatim (preserving raw or LZ4 flag) to tmp_wal
 				a3 = r0
 				addr_stack @a0, frame.tmp_wal
-				a1 = mem32[stack + frame.hdr + wal.WalRecHdr.flags]
+				a1 = mem32[stack + frame.rr + wal.WalReadResult.hdr + wal.WalRecHdr.flags]
 				a2 = mem64[db + Kkv.scratch]
-				invoke wal.append
+				invoke wal.append // advise:ignore alias-clobber
 				if r0 <s 0 then
 					mem64[stack + frame.err] = r0
 					goto .kc_fail_tmp
@@ -718,35 +917,31 @@ compact:
 			end
 
 			// Atomically replace db_path with tmp_path
-			a0 = sys.AT_FDCWD
-			a1 = tmp_path
-			a2 = sys.AT_FDCWD
-			a3 = db_path
-			a4 = 0
-			invoke lfs.renameat2
+			a0 = tmp_path
+			a1 = db_path
+			invoke _rename_file // advise:ignore alias-clobber
 			if r0 <s 0 then
 				mem64[stack + frame.err] = r0
 				goto .kc_unlink_tmp
 			end
 
-			// Close old WAL and reopen + rebuild index from compacted db_path
+			// Close old WAL and reopen + rebuild index from compacted db_path via 3-arg open_cfg
 			t0 = mem64[db + Kkv.lz4_scratch]
 			mem64[stack + frame.saved_lz4] = t0
+			mem64[stack + frame.cfg + KkvOpenConfig.entries] = entries
+			mem64[stack + frame.cfg + KkvOpenConfig.capacity] = cap
 			t0 = mem64[db + Kkv.scratch]
-			mem64[stack + frame.saved_sc] = t0
+			mem64[stack + frame.cfg + KkvOpenConfig.scratch] = t0
 			t0 = mem64[db + Kkv.scratch_cap]
-			mem64[stack + frame.saved_scap] = t0
+			mem64[stack + frame.cfg + KkvOpenConfig.scratch_cap] = t0
 
 			a0 = db
 			invoke wal.close
 
 			a0 = db
 			a1 = db_path
-			a2 = entries
-			a3 = cap
-			a4 = mem64[stack + frame.saved_sc]
-			a5 = mem64[stack + frame.saved_scap]
-			invoke open
+			addr_stack @a2, frame.cfg
+			invoke open_cfg // advise:ignore alias-clobber
 			// Always restore caller's lz4_scratch setting
 			t0 = mem64[stack + frame.saved_lz4]
 			mem64[db + Kkv.lz4_scratch] = t0
@@ -760,10 +955,8 @@ compact:
 			addr_stack @a0, frame.tmp_wal
 			invoke wal.close
 			.kc_unlink_tmp:
-			a0 = sys.AT_FDCWD
-			a1 = tmp_path
-			a2 = 0
-			invoke lfs.unlinkat
+			a0 = tmp_path
+			invoke osfs.remove
 			r0 = mem64[stack + frame.err]
 			.kc_done:
 		end

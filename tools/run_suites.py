@@ -107,6 +107,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-x25519", "bash tests/test_std_x25519.sh", 2.0),
         Suite("test-std-ed25519", "bash tests/test_std_ed25519.sh", 2.5),
         Suite("test-std-storage", "bash tests/test_std_storage.sh", 2.0),
+        Suite("test-std-storage-6abi", "bash tests/test_std_storage_6abi.sh", 2.0),
         Suite("test-std-toml-tui", "bash tests/test_std_toml_tui.sh", 1.5),
         Suite("test-std-toml-json-ext", "bash tests/test_std_toml_json_ext.sh", 2.0),
         Suite("test-std-noise", "bash tests/test_std_noise.sh", 2.0),

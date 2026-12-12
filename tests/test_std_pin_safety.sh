@@ -39,23 +39,23 @@ EOF
 grep '# check summary:' "$TMP/g1.out"
 echo "  PASS: blit, sdf, zstd, deflate, lz4, png, interner are 100% pin-safe on sysv_x64 & aapcs64"
 
-# Group 2: WAL (+ linux_fs, crc32c)
+# Group 2: WAL (+ fs, crc32c)
 cat > "$TMP/pin_wal.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/storage/wal.asm" as wal
-import "std/os/linux_fs.asm" as lfs
+import "std/os/fs.asm" as osfs
 import "std/hash/crc32c.asm" as crc
 
 org 0x400000
 emit crc.rodata
 emit wal.text
-emit lfs.text
+emit osfs.text
 emit crc.text
 EOF
 
 "$SAPPHIRE" check -S "$ROOT/std" --target sysv_x64,aapcs64 --contracts "$TMP/pin_wal.asm" > "$TMP/g2.out"
 grep '# check summary:' "$TMP/g2.out"
-echo "  PASS: wal (+ linux_fs, crc32c) is 100% pin-safe on sysv_x64 & aapcs64"
+echo "  PASS: wal (+ fs, crc32c) is 100% pin-safe on sysv_x64 & aapcs64"
 
 # Group 3: glTF (+ mem, str, parse, json, math3d, material)
 cat > "$TMP/pin_gltf.asm" <<'EOF'

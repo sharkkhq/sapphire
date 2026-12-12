@@ -1,26 +1,27 @@
-// std/storage/wal.asm — Layer 2: Portable Dual-Arch Crash-Safe Write-Ahead Log (WAL)
-// Dependencies: Layer 0 (std/abi/linux.asm), Layer 1 (std/hash/crc32c.asm), Layer 2 (std/os/linux_fs.asm)
+// std/storage/wal.asm — Layer 2: Portable 6-ABI Crash-Safe Write-Ahead Log (WAL)
+// Dependencies: Layer 1 (std/hash/crc32c.asm), Layer 2 (std/os/fs.asm)
 // Regions: text (0 bytes emitted on import)
 // Zero hidden globals, zero heap — caller-owned Wal state struct & scratch buffers.
 
 module_version 1, 0, 0
 
-import "../abi/linux.asm" as sys
-import "../os/linux_fs.asm" as lfs
+import "../os/fs.asm" as osfs
 import "../hash/crc32c.asm" as crc32c
 
-if_arch x86
-	bits 64
-end
-
 // ---- Constants ----
-WAL_MAGIC       = 0x314C4157    // "WAL1" little-endian
-WAL_MAX_PAYLOAD = 0x01000000    // 16 MiB max payload per record
+MAGIC       = 0x314C4157        // "WAL1" little-endian
+MAX_PAYLOAD = 0x01000000        // 16 MiB max payload per record
+
+// Portable negative-errno return codes (identical to Linux/Darwin errno values)
+_ERR_EINTR  = 4
+_ERR_EIO    = 5
+_ERR_EINVAL = 22
+_ERR_ENOSPC = 28
 
 // ---- On-Disk Little-Endian Record Header (16 bytes) ----
 // CRC32C is computed over [flags(4) || payload_len(4) || payload(payload_len)].
 struct WalRecHdr, layout=c
-	magic:       u32            // +0  (WAL_MAGIC)
+	magic:       u32            // +0  (MAGIC)
 	flags:       u32            // +4
 	payload_len: u32            // +8
 	crc32c:      u32            // +12
@@ -44,82 +45,215 @@ assert Wal.valid_records == 16
 assert Wal.truncated_tail == 24
 assert Wal.SIZE == 32
 
+// ---- 6-ABI Record Read Descriptor & Result (40 bytes) ----
+struct WalReadResult, layout=c
+	hdr:      WalRecHdr         // +0  (16B: magic, flags, payload_len, crc32c)
+	dst:      u64               // +16 (caller output buffer *u8)
+	dst_cap:  u64               // +24 (caller output buffer capacity)
+	next_off: u64               // +32 (filled on success: offset + 16 + payload_len)
+end
+assert WalReadResult.hdr == 0
+assert WalReadResult.dst == 16
+assert WalReadResult.dst_cap == 24
+assert WalReadResult.next_off == 32
+assert WalReadResult.SIZE == 40
+
 // ============================================================================
 // Internal Helper Contracts
 // ============================================================================
 
-contract pread_all
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
-	stack_max 48
-	stack_net 0
-end
+if_abi win64
+	contract pread_all
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 256
+		stack_net 0
+	end
 
-contract pwrite_all
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
-	stack_max 48
-	stack_net 0
+	contract pwrite_all
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 256
+		stack_net 0
+	end
+else
+	contract pread_all
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract pwrite_all
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 64
+		stack_net 0
+	end
 end
 
 // ============================================================================
 // Public Routine Contracts
 // ============================================================================
 
-// hydro: function open(w: *Wal, path: *const u8): isize
-contract open
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
-	stack_max 32
-	stack_net 0
-end
+if_abi win64
+	// hydro: function open(w: *Wal, path: *const u8): isize
+	contract open
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 192
+		stack_net 0
+	end
 
-// hydro: function append(w: *Wal, flags: u32, payload: *const u8, len: usize): isize
-contract append
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 128
-	stack_net 0
-end
+	// hydro: function append(w: *Wal, flags: u32, payload: *const u8, len: usize): isize
+	contract append
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 352
+		stack_net 0
+	end
 
-// hydro: function sync(w: *Wal): i32
-contract sync
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.syscall_clobbers, flags
-	stack_max 0
-	stack_net 0
-end
+	// hydro: function sync(w: *Wal): i32
+	contract sync
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 112
+		stack_net 0
+	end
 
-// hydro: function read_at(w: *Wal, off: u64, hdr_out: *WalRecHdr, dst: *u8, dst_cap: usize): isize
-contract read_at
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 144
-	stack_net 0
-end
+	// hydro: function read_into(w: *Wal, off: u64, res: *WalReadResult): isize
+	contract read_into
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 384
+		stack_net 0
+	end
 
-// hydro: function recover(w: *Wal, scratch: *u8, scratch_cap: usize): isize
-contract recover
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 192
-	stack_net 0
-end
+	// hydro: function read_record(w: *Wal, off: u64, out_buf: *u8, out_cap: usize): (isize, u64)
+	contract read_record
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile, flags
+		stack_max 480
+		stack_net 0
+	end
 
-// hydro: function close(w: *Wal): i32
-contract close
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 0
-	stack_net 0
+	// hydro: function read_at(w: *Wal, off: u64, hdr_out: *WalRecHdr, dst: *u8, dst_cap: usize): isize
+	if_abi win64_x64
+		contract read_at
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_max 496
+			stack_net 0
+		end
+	else
+		contract read_at
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_max 496
+			stack_net 0
+		end
+	end
+
+	// hydro: function recover(w: *Wal, scratch: *u8, scratch_cap: usize): isize
+	contract recover
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 448
+		stack_net 0
+	end
+
+	// hydro: function close(w: *Wal): i32
+	contract close
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 112
+		stack_net 0
+	end
+else
+	// hydro: function open(w: *Wal, path: *const u8): isize
+	contract open
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 208
+		stack_net 0
+	end
+
+	// hydro: function append(w: *Wal, flags: u32, payload: *const u8, len: usize): isize
+	contract append
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	// hydro: function sync(w: *Wal): i32
+	contract sync
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function read_into(w: *Wal, off: u64, res: *WalReadResult): isize
+	contract read_into
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	// hydro: function read_record(w: *Wal, off: u64, out_buf: *u8, out_cap: usize): (isize, u64)
+	contract read_record
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 288
+		stack_net 0
+	end
+
+	// hydro: function read_at(w: *Wal, off: u64, hdr_out: *WalRecHdr, dst: *u8, dst_cap: usize): isize
+	contract read_at
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 304
+		stack_net 0
+	end
+
+	// hydro: function recover(w: *Wal, scratch: *u8, scratch_cap: usize): isize
+	contract recover
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 288
+		stack_net 0
+	end
+
+	// hydro: function close(w: *Wal): i32
+	contract close
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
 end
 
 // ============================================================================
@@ -127,11 +261,11 @@ end
 // ============================================================================
 region text, align=16
 
-// Internal: pread_all(fd, dst, len, off) -> bytes read (0..len) or -errno
+// Internal: pread_all(fd, dst, len, off) -> bytes read (0..len) or -errno / -1
 pread_all:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let res @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, res @ abi.ret0
 		let fd @ abi.s0, dst @ abi.s1, rem @ abi.s2, off @ abi.s3, total @ abi.s4
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -148,15 +282,15 @@ pread_all:
 				a2 = rem
 				a3 = off
 				a3 += total
-				invoke lfs.pread64
+				invoke osfs.pread
 				if res >s 0 then
 					total += res
 					rem -= res
 				elseif res == 0 then
 					break
 				else
-					a4 = -sys.EINTR
-					if res ~= a4 then
+					t0 = -_ERR_EINTR
+					if res ~= t0 then
 						total = res
 						break
 					end
@@ -167,11 +301,11 @@ pread_all:
 		ret
 	end
 
-// Internal: pwrite_all(fd, src, len, off) -> len on success or -errno
+// Internal: pwrite_all(fd, src, len, off) -> len on success or -errno / -1
 pwrite_all:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let res @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, res @ abi.ret0
 		let fd @ abi.s0, src @ abi.s1, rem @ abi.s2, off @ abi.s3, total @ abi.s4
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -188,16 +322,16 @@ pwrite_all:
 				a2 = rem
 				a3 = off
 				a3 += total
-				invoke lfs.pwrite64
+				invoke osfs.pwrite
 				if res >s 0 then
 					total += res
 					rem -= res
 				elseif res == 0 then
-					total = -sys.EIO
+					total = -_ERR_EIO
 					break
 				else
-					a4 = -sys.EINTR
-					if res ~= a4 then
+					t0 = -_ERR_EINTR
+					if res ~= t0 then
 						total = res
 						break
 					end
@@ -211,46 +345,37 @@ pwrite_all:
 // open(w: *Wal, path: *const u8) -> 0 or -errno
 open:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1
 		let t0 @ abi.t0, res @ abi.ret0
 		let w @ abi.s0, fd @ abi.s1
 
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(err: u64), align 16
 			if a0 == 0 then
-				res = -sys.EINVAL
+				res = -_ERR_EINVAL
 				goto .wo_done
 			end
 			if a1 == 0 then
-				res = -sys.EINVAL
+				res = -_ERR_EINVAL
 				goto .wo_done
 			end
 			w = a0
 
-			// openat(AT_FDCWD, path, O_RDWR | O_CREAT, 0644)
-			a0 = sys.AT_FDCWD
-			// a1 is already path
-			a2 = sys.O_RDWR | sys.O_CREAT
-			if_arch x86
-				mov r10d, 0x1a4
-			elseif_arch aarch64
-				mov @a3, 0x1a4
-			end
-			sys_trap sys.SYS_OPENAT
+			// Open or create read/write handle
+			a0 = a1
+			invoke osfs.open_rw_create
 			if res <s 0 then
 				goto .wo_done
 			end
 			fd = res
 
-			// lseek(fd, 0, SEEK_END) to discover current file size
+			// Discover current file size
 			a0 = fd
-			a1 = 0
-			a2 = sys.SEEK_END
-			invoke lfs.lseek
+			invoke osfs.handle_size
 			if res <s 0 then
-				t0 = res
+				mem64[stack + frame.err] = res
 				a0 = fd
-				sys_trap sys.SYS_CLOSE
-				res = t0
+				invoke osfs.close
+				res = mem64[stack + frame.err]
 				goto .wo_done
 			end
 
@@ -274,17 +399,17 @@ append:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr: u8[16]), align 16
 			if a0 == 0 then
-				res = -sys.EINVAL
+				res = -_ERR_EINVAL
 				goto .wa_done
 			end
-			movi @t0, WAL_MAX_PAYLOAD
+			movi @t0, MAX_PAYLOAD
 			if a3 >u t0 then
-				res = -sys.EINVAL
+				res = -_ERR_EINVAL
 				goto .wa_done
 			end
 			if a3 ~= 0 then
 				if a2 == 0 then
-					res = -sys.EINVAL
+					res = -_ERR_EINVAL
 					goto .wa_done
 				end
 			end
@@ -296,7 +421,7 @@ append:
 			off = mem64[w + Wal.write_off]
 
 			// Build 16B header on stack
-			movi @t0, WAL_MAGIC
+			movi @t0, MAGIC
 			mem32[stack + frame.hdr + WalRecHdr.magic] = t0:32
 			mem32[stack + frame.hdr + WalRecHdr.flags] = a1:32
 			mem32[stack + frame.hdr + WalRecHdr.payload_len] = plen:32
@@ -305,12 +430,12 @@ append:
 			a0 = 0
 			addr_stack @a1, frame.hdr + WalRecHdr.flags
 			a2 = 8
-			invoke crc32c.update
+			invoke crc32c.update // advise:ignore alias-clobber
 			if plen ~= 0 then
 				a0 := res
 				a1 = payload
 				a2 = plen
-				invoke crc32c.update
+				invoke crc32c.update // advise:ignore alias-clobber
 			end
 			mem32[stack + frame.hdr + WalRecHdr.crc32c] = res:32
 
@@ -319,7 +444,7 @@ append:
 			addr_stack @a1, frame.hdr
 			a2 = WalRecHdr.SIZE
 			a3 = off
-			invoke pwrite_all
+			invoke pwrite_all // advise:ignore alias-clobber
 			if res <s 0 then
 				goto .wa_done
 			end
@@ -331,7 +456,7 @@ append:
 				a2 = plen
 				a3 = off
 				a3 += WalRecHdr.SIZE
-				invoke pwrite_all
+				invoke pwrite_all // advise:ignore alias-clobber
 				if res <s 0 then
 					goto .wa_done
 				end
@@ -352,83 +477,113 @@ append:
 	end
 
 // sync(w: *Wal) -> 0 or -errno
-sync:
-	do
-		let w @ abi.arg0
-		w = mem64[w + Wal.fd]
-		tail_invoke lfs.fdatasync
-	end
+if_abi win64
+	sync:
+		do
+			let a0 @ abi.arg0, res @ abi.ret0
+			frame save abi.lr, align 16
+				if a0 == 0 then
+					res = -_ERR_EINVAL
+					goto .ws_done
+				end
+				a0 = mem64[a0 + Wal.fd]
+				invoke osfs.fdatasync
+				if res ~= 0 then
+					res = 0
+				else
+					res = -_ERR_EIO
+				end
+				.ws_done:
+			end
+			ret
+		end
+else
+	sync:
+		do
+			let a0 @ abi.arg0, res @ abi.ret0
+			if a0 == 0 then
+				res = -_ERR_EINVAL
+				ret
+			end
+			a0 = mem64[a0 + Wal.fd]
+			tail_invoke osfs.fdatasync
+		end
+end
 
-// read_at(w: *Wal, off: u64, hdr_out: *WalRecHdr, dst: *u8, dst_cap: usize) -> payload_len (>= 0) or -errno
-read_at:
+// read_into(w: *Wal, off: u64, out: *WalReadResult) -> payload_len (>= 0) or -errno
+read_into:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, res @ abi.ret0
-		let fd @ abi.s0, off @ abi.s1, hdr_out @ abi.s2, dst @ abi.s3, dst_cap @ abi.s4
+		let fd @ abi.s0, off @ abi.s1, out @ abi.s2, dst @ abi.s3, dst_cap @ abi.s4
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr: u8[16]), align 16
 			if a0 == 0 then
-				res = -sys.EINVAL
-				goto .wr_done
+				res = -_ERR_EINVAL
+				goto .wri_done
+			end
+			if a2 == 0 then
+				res = -_ERR_EINVAL
+				goto .wri_done
 			end
 			fd = mem64[a0 + Wal.fd]
 			off = a1
-			hdr_out = a2
-			dst = a3
-			dst_cap = a4
+			out = a2
+			dst = mem64[out + WalReadResult.dst]
+			dst_cap = mem64[out + WalReadResult.dst_cap]
 
 			// Read 16B header at off
 			a0 = fd
 			addr_stack @a1, frame.hdr
 			a2 = WalRecHdr.SIZE
 			a3 = off
-			invoke pread_all
+			invoke pread_all // advise:ignore alias-clobber
 			if res <s 0 then
-				goto .wr_done
+				goto .wri_done
 			end
 			if res <u WalRecHdr.SIZE then
-				res = -sys.EIO
-				goto .wr_done
+				res = -_ERR_EIO
+				goto .wri_done
 			end
 
 			// Verify magic
 			a0 = mem32[stack + frame.hdr + WalRecHdr.magic]
-			movi @t0, WAL_MAGIC
+			movi @t0, MAGIC
 			if a0:32 ~= t0:32 then
-				res = -sys.EIO
-				goto .wr_done
+				res = -_ERR_EIO
+				goto .wri_done
 			end
 
 			// Check payload_len against max and dst_cap
 			a2 = mem32[stack + frame.hdr + WalRecHdr.payload_len]
-			movi @t0, WAL_MAX_PAYLOAD
+			movi @t0, MAX_PAYLOAD
 			if a2 >u t0 then
-				res = -sys.EIO
-				goto .wr_done
+				res = -_ERR_EIO
+				goto .wri_done
 			end
 			if a2 >u dst_cap then
-				res = -sys.ENOSPC
-				goto .wr_done
+				res = -_ERR_ENOSPC
+				goto .wri_done
 			end
 
 			// Read payload if non-empty
 			if a2 ~= 0 then
 				if dst == 0 then
-					res = -sys.EINVAL
-					goto .wr_done
+					res = -_ERR_EINVAL
+					goto .wri_done
 				end
 				a0 = fd
 				a1 = dst
 				a3 = off
 				a3 += WalRecHdr.SIZE
-				invoke pread_all
+				invoke pread_all // advise:ignore alias-clobber
 				if res <s 0 then
-					goto .wr_done
+					goto .wri_done
 				end
 				t0 = mem32[stack + frame.hdr + WalRecHdr.payload_len]
 				if res <u t0 then
-					res = -sys.EIO
-					goto .wr_done
+					res = -_ERR_EIO
+					goto .wri_done
 				end
 			end
 
@@ -436,29 +591,87 @@ read_at:
 			a0 = 0
 			addr_stack @a1, frame.hdr + WalRecHdr.flags
 			a2 = 8
-			invoke crc32c.update
+			invoke crc32c.update // advise:ignore alias-clobber
 			t0 = mem32[stack + frame.hdr + WalRecHdr.payload_len]
 			if t0 ~= 0 then
 				a0 := res
 				a1 = dst
 				a2 = t0
-				invoke crc32c.update
+				invoke crc32c.update // advise:ignore alias-clobber
 			end
 			t0 = mem32[stack + frame.hdr + WalRecHdr.crc32c]
 			if res:32 ~= t0:32 then
-				res = -sys.EIO
-				goto .wr_done
+				res = -_ERR_EIO
+				goto .wri_done
 			end
 
-			// Copy header to hdr_out if non-null
-			if hdr_out ~= 0 then
-				t0 = mem64[stack + frame.hdr]
-				mem64[hdr_out] = t0
-				t0 = mem64[stack + frame.hdr + 8]
-				mem64[hdr_out + 8] = t0
-			end
+			// Populate out.hdr and out.next_off
+			t0 = mem64[stack + frame.hdr]
+			mem64[out + WalReadResult.hdr] = t0
+			t0 = mem64[stack + frame.hdr + 8]
+			mem64[out + WalReadResult.hdr + 8] = t0
 			res = mem32[stack + frame.hdr + WalRecHdr.payload_len]
-			.wr_done:
+			t0 = off
+			t0 += WalRecHdr.SIZE
+			t0 += res
+			mem64[out + WalReadResult.next_off] = t0
+			.wri_done:
+		end
+		ret
+	end
+
+// read_record(w: *Wal, off: u64, out_buf: *u8, out_cap: usize) -> (payload_len or -errno, next_off or 0)
+read_record:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let out_p @ abi.s0
+
+		frame save abi.lr, abi.s0, locals(res: u8[40]), align 16
+			addr_stack @out_p, frame.res
+			mem64[out_p + WalReadResult.dst] = a2
+			mem64[out_p + WalReadResult.dst_cap] = a3
+			a2 = out_p
+			invoke read_into // advise:ignore alias-clobber
+			if r0 >=s 0 then
+				r1 = mem64[out_p + WalReadResult.next_off]
+			else
+				r1 = 0
+			end
+		end
+		ret
+	end
+
+// read_at(w: *Wal, off: u64, hdr_out: *WalRecHdr, dst: *u8, dst_cap: usize) -> payload_len (>= 0) or -errno
+read_at:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, res @ abi.ret0
+		let hdr_out @ abi.s0, out_p @ abi.s1
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, locals(rr: u8[40]), align 16
+			hdr_out = a2
+			addr_stack @out_p, frame.rr
+			mem64[out_p + WalReadResult.dst] = a3
+			mem64[out_p + WalReadResult.dst_cap] = t0
+			a2 = out_p
+			invoke read_into // advise:ignore alias-clobber
+			if res >=s 0 then
+				if hdr_out ~= 0 then
+					t0 = mem64[out_p + WalReadResult.hdr]
+					mem64[hdr_out] = t0
+					t0 = mem64[out_p + WalReadResult.hdr + 8]
+					mem64[hdr_out + 8] = t0
+				end
+			end
 		end
 		ret
 	end
@@ -472,15 +685,15 @@ recover:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr: u8[16], fd: u64, plen: u64, pay_off: u64, pay_rem: u64, crc: u64, chunk: u64, valid: u64), align 16
 			if a0 == 0 then
-				res = -sys.EINVAL
+				res = -_ERR_EINVAL
 				goto .wrec_done
 			end
 			if a1 == 0 then
-				res = -sys.EINVAL
+				res = -_ERR_EINVAL
 				goto .wrec_done
 			end
 			if a2 == 0 then
-				res = -sys.EINVAL
+				res = -_ERR_EINVAL
 				goto .wrec_done
 			end
 
@@ -490,11 +703,9 @@ recover:
 			t0 = mem64[w + Wal.fd]
 			mem64[stack + frame.fd] = t0
 
-			// Discover exact current file size via lseek(fd, 0, SEEK_END)
+			// Discover exact current file size
 			a0 = t0
-			a1 = 0
-			a2 = sys.SEEK_END
-			invoke lfs.lseek
+			invoke osfs.handle_size
 			if res <s 0 then
 				goto .wrec_done
 			end
@@ -519,7 +730,7 @@ recover:
 			addr_stack @a1, frame.hdr
 			a2 = WalRecHdr.SIZE
 			a3 = off
-			invoke pread_all
+			invoke pread_all // advise:ignore alias-clobber
 			if res <s 0 then
 				goto .wrec_done
 			end
@@ -529,14 +740,14 @@ recover:
 
 			// Validate magic
 			a0 = mem32[stack + frame.hdr + WalRecHdr.magic]
-			movi @t0, WAL_MAGIC
+			movi @t0, MAGIC
 			if a0:32 ~= t0:32 then
 				goto .wrec_finish
 			end
 
 			// Validate payload_len bounds
 			a0 = mem32[stack + frame.hdr + WalRecHdr.payload_len]
-			movi @t0, WAL_MAX_PAYLOAD
+			movi @t0, MAX_PAYLOAD
 			if a0 >u t0 then
 				goto .wrec_finish
 			end
@@ -556,7 +767,7 @@ recover:
 			a0 = 0
 			addr_stack @a1, frame.hdr + WalRecHdr.flags
 			a2 = 8
-			invoke crc32c.update
+			invoke crc32c.update // advise:ignore alias-clobber
 			mem64[stack + frame.crc] = res
 
 			.wrec_pay_loop:
@@ -573,7 +784,7 @@ recover:
 			a1 = scratch
 			a2 = t0
 			a3 = mem64[stack + frame.pay_off]
-			invoke pread_all
+			invoke pread_all // advise:ignore alias-clobber
 			if res <s 0 then
 				goto .wrec_done
 			end
@@ -585,7 +796,7 @@ recover:
 			a0 = mem64[stack + frame.crc]
 			a1 = scratch
 			a2 = t0
-			invoke crc32c.update
+			invoke crc32c.update // advise:ignore alias-clobber
 			mem64[stack + frame.crc] = res
 
 			t0 = mem64[stack + frame.chunk]
@@ -623,7 +834,7 @@ recover:
 				// Truncate corrupt/incomplete tail
 				a0 = mem64[stack + frame.fd]
 				a1 = off
-				sys_trap sys.SYS_FTRUNCATE
+				invoke osfs.ftruncate
 				if res <s 0 then
 					goto .wrec_done
 				end
@@ -640,25 +851,55 @@ recover:
 	end
 
 // close(w: *Wal) -> 0 or -errno
-close:
-	do
-		let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
-		assert_distinct a0, t0
-		assert_distinct a0, t1
-		if a0 == 0 then
-			res = -sys.EINVAL
+if_abi win64
+	close:
+		do
+			let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+			assert_distinct a0, t0
+			assert_distinct a0, t1
+			frame save abi.lr, align 16
+				if a0 == 0 then
+					res = -_ERR_EINVAL
+					goto .wc_done
+				end
+				t0 = mem64[a0 + Wal.fd]
+				if t0 <s 0 then
+					res = 0
+					goto .wc_done
+				end
+				t1 = -1
+				mem64[a0 + Wal.fd] = t1
+				a0 = t0
+				invoke osfs.close
+				if res ~= 0 then
+					res = 0
+				else
+					res = -_ERR_EIO
+				end
+				.wc_done:
+			end
 			ret
 		end
-		t0 = mem64[a0 + Wal.fd]
-		if t0 <s 0 then
-			res = 0
-			ret
+else
+	close:
+		do
+			let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+			assert_distinct a0, t0
+			assert_distinct a0, t1
+			if a0 == 0 then
+				res = -_ERR_EINVAL
+				ret
+			end
+			t0 = mem64[a0 + Wal.fd]
+			if t0 <s 0 then
+				res = 0
+				ret
+			end
+			t1 = -1
+			mem64[a0 + Wal.fd] = t1
+			a0 = t0
+			tail_invoke osfs.close
 		end
-		t1 = -1
-		mem64[a0 + Wal.fd] = t1
-		a0 = t0
-		sys_trap sys.SYS_CLOSE
-		ret
-	end
+end
 
 end

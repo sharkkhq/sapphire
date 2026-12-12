@@ -1,12 +1,8 @@
-// std/compress/lz4.asm — Layer 1: Bounded Standard LZ4 Block Codec
+// std/compress/lz4.asm — Layer 1: Bounded Standard LZ4 Block Codec (6-ABI Portable)
 // Dependencies: none (genuinely freestanding, caller-owned 4 KiB scratch, zero global state)
 // Regions: text
 
 module_version 1, 0, 0
-
-if_arch x86
-	bits 64
-end
 
 LZ4_SCRATCH_BYTES = 4096        // 1024 * u32 hash table, caller-aligned to 4/8 bytes
 LZ4_HASH_BITS     = 10
@@ -14,6 +10,21 @@ LZ4_HASH_SIZE     = 1 << LZ4_HASH_BITS
 LZ4_MIN_MATCH     = 4
 LZ4_LAST_LITS     = 5
 LZ4_MFLIMIT       = 12
+
+// ---- 6-ABI Compression Configuration Descriptor (40 bytes) ----
+struct Lz4CompressConfig, layout=c
+	src:     u64                // +0  (*const u8)
+	src_len: u64                // +8  (usize)
+	dst:     u64                // +16 (*u8)
+	dst_cap: u64                // +24 (usize)
+	scratch: u64                // +32 (*u32, 4 KiB caller-owned hash table)
+end
+assert Lz4CompressConfig.src == 0
+assert Lz4CompressConfig.src_len == 8
+assert Lz4CompressConfig.dst == 16
+assert Lz4CompressConfig.dst_cap == 24
+assert Lz4CompressConfig.scratch == 32
+assert Lz4CompressConfig.SIZE == 40
 
 // hydro: function compress_bound(src_len: usize): usize
 contract compress_bound
@@ -24,13 +35,32 @@ contract compress_bound
 	stack_net 0
 end
 
-// hydro: function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u32): (usize, bool)
-contract compress
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+// hydro: function compress_cfg(cfg: *const Lz4CompressConfig): (usize, bool)
+contract compress_cfg
+	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 88
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 112
 	stack_net 0
+end
+
+// hydro: function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u32): (usize, bool)
+if_abi win64_x64
+	contract compress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		stack_max 224
+		stack_net 0
+	end
+else
+	contract compress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+		stack_max 224
+		stack_net 0
+	end
 end
 
 // hydro: function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
@@ -54,26 +84,34 @@ compress_bound:
 		ret
 	end
 
-compress:
+compress_cfg:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_src @ abi.s0, s_ip @ abi.s1, s_op @ abi.s2, s_dst_end @ abi.s3, s_scratch @ abi.s4
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_len: u64, dst_base: u64, match_limit: u64, anchor: u64, mflimit: u64)
-			// Validate scratch pointer first
-			if a4 == 0 then
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_len: u64, dst_base: u64, match_limit: u64, anchor: u64, mflimit: u64, match_off: u64, match_len: u64), align 16
+			if a0 == 0 then
 				goto .lc_err
 			end
+			s_scratch = mem64[a0 + Lz4CompressConfig.scratch]
+			// Validate scratch pointer first
+			if s_scratch == 0 then
+				goto .lc_err
+			end
+			a1 = mem64[a0 + Lz4CompressConfig.src_len]
 			// Empty input -> (0, 1)
 			if a1 == 0 then
 				r0 = 0
 				r1 = 1
 				goto .lc_done
 			end
+			s_src = mem64[a0 + Lz4CompressConfig.src]
+			a2 = mem64[a0 + Lz4CompressConfig.dst]
+			a3 = mem64[a0 + Lz4CompressConfig.dst_cap]
 			// Non-empty input requires non-null src and dst
-			if a0 == 0 then
+			if s_src == 0 then
 				goto .lc_err
 			end
 			if a2 == 0 then
@@ -92,9 +130,7 @@ compress:
 				goto .lc_err
 			end
 
-			s_src = a0
 			s_op = a2
-			s_scratch = a4
 			mem64[stack + frame.src_len] = a1
 			mem64[stack + frame.dst_base] = a2
 			t0 = 0
@@ -121,15 +157,10 @@ compress:
 			t0 -= LZ4_MFLIMIT
 			mem64[stack + frame.mflimit] = t0
 
-			// Construct Knuth hash multiplier 0x9e3779b1 in a5 (preserved across scan loop)
-			a5 = 0x9e37
-			a5:32 <<= 16
-			t0 = 0x79b1
-			a5:32 |= t0:32
-
 			// Hash position 0 into scratch table; start scanning at ip = 1
 			a0 = mem32[s_src]
-			a0:32 *= a5:32
+			movi @t0, 0x9e3779b1
+			a0:32 *= t0:32
 			a0:32 >>= 22
 			t0 = 0
 			mem32[s_scratch + a0 * 4] = t0:32
@@ -144,7 +175,8 @@ compress:
 			// Hash 4 bytes at src[ip]
 			a0 = mem32[s_src + s_ip]
 			a1:32 = a0:32
-			a1:32 *= a5:32
+			movi @t0, 0x9e3779b1
+			a1:32 *= t0:32
 			a1:32 >>= 22
 			a2 = mem32[s_scratch + a1 * 4]      // ref = hash_tbl[h]
 			mem32[s_scratch + a1 * 4] = s_ip:32 // hash_tbl[h] = ip
@@ -165,9 +197,9 @@ compress:
 				goto .lc_next_ip
 			end
 
-			// Match found! Extend match length from LZ4_MIN_MATCH (4) up to match_limit
-			// a2 = ref, a3 = offset (preserved), a4 = mlen
-			a4 = LZ4_MIN_MATCH
+			// Match found! Save offset and extend match length in a3 from LZ4_MIN_MATCH (4)
+			mem64[stack + frame.match_off] = a3
+			a3 = LZ4_MIN_MATCH
 			a1 = mem64[stack + frame.match_limit]
 			a1 -= s_ip
 			a1 -= LZ4_MIN_MATCH                 // rem = match_limit - (ip + 4)
@@ -185,7 +217,7 @@ compress:
 				end
 				a0 += 8
 				a2 += 8
-				a4 += 8
+				a3 += 8
 				a1 -= 8
 			end
 			.lc_ext_byte:
@@ -197,7 +229,7 @@ compress:
 				end
 				a0 += 1
 				a2 += 1
-				a4 += 1
+				a3 += 1
 				a1 -= 1
 			end
 			goto .lc_emit_seq
@@ -207,7 +239,8 @@ compress:
 			goto .lc_loop
 
 			.lc_emit_seq:
-			// a3 = offset (1..65535), a4 = mlen (>= 4), a5 = hash_mul (untouched)
+			// a3 = mlen (>= 4), frame.match_off = offset (1..65535)
+			mem64[stack + frame.match_len] = a3
 			// lit_len = ip - anchor
 			a0 = s_ip
 			t0 = mem64[stack + frame.anchor]
@@ -278,11 +311,13 @@ compress:
 			if t0 <u 2 then
 				goto .lc_err
 			end
+			a3 = mem64[stack + frame.match_off]
 			mem16[s_op] = a3:32
 			s_op += 2
 
 			// Encode (mlen - 4) low nibble into token_ptr (t1) + extension bytes
-			a1 = a4
+			a3 = mem64[stack + frame.match_len]
+			a1 = a3
 			a1 -= LZ4_MIN_MATCH
 			if a1 <u 15 then
 				t0 = mem8[t1]
@@ -310,7 +345,7 @@ compress:
 			end
 
 			// Advance ip and anchor
-			s_ip += a4
+			s_ip += a3
 			mem64[stack + frame.anchor] = s_ip
 			goto .lc_loop
 
@@ -386,6 +421,33 @@ compress:
 			r0 = 0
 			r1 = 0
 			.lc_done:
+		end
+		ret
+	end
+
+compress:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+
+		frame save abi.lr, abi.s0, locals(cfg: u8[40]), align 16
+			let cfg_p @ abi.s0
+			addr_stack @cfg_p, frame.cfg
+			mem64[cfg_p + Lz4CompressConfig.src] = a0
+			mem64[cfg_p + Lz4CompressConfig.src_len] = a1
+			mem64[cfg_p + Lz4CompressConfig.dst] = a2
+			mem64[cfg_p + Lz4CompressConfig.dst_cap] = a3
+			mem64[cfg_p + Lz4CompressConfig.scratch] = t0
+			a0 = cfg_p
+			invoke compress_cfg
 		end
 		ret
 	end

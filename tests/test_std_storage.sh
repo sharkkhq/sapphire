@@ -28,7 +28,7 @@ echo "=== 2. Build Full Dual-Arch Storage Test Fixture ==="
 cat > "$TMP/test_storage.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/os/linux_fs.asm" as lfs
+import "std/os/fs.asm" as osfs
 import "std/hash/crc32c.asm" as crc32c
 import "std/compress/lz4.asm" as lz4
 import "std/ds/hashmap.asm" as hm
@@ -42,7 +42,7 @@ ehdr:
 
 emit crc32c.rodata
 emit crc32c.text
-emit lfs.text
+emit osfs.text
 emit lz4.text
 emit hm.text
 emit wal.text
@@ -77,7 +77,7 @@ contract _start
     inputs    none
     outputs   none
     clobbers  abi.volatile_gp, abi.callee_saved_gp, abi.lr, abi.syscall_clobbers, flags
-    stack_max 768
+    stack_max 1024
     noreturn
 end
 
@@ -225,7 +225,7 @@ _start:
             addr.near @a1, s_corrupt_tail
             a2 = 11
             a3 = mem64[p_db + wal.Wal.write_off]
-            invoke lfs.pwrite64
+            invoke osfs.pwrite
             if r0 ~= 11 then
                 a0 = 10
                 invoke fail_code
@@ -251,12 +251,27 @@ _start:
                 invoke fail_code
             end
 
+            // Also verify 4-arg wal.read_record on record 0 -> (9, 25)
+            a0 = p_db
+            a1 = off0
+            addr.near @a2, g_read_buf
+            a3 = 256
+            invoke wal.read_record
+            if r0 ~= 9 then
+                a0 = 83
+                invoke fail_code
+            end
+            if r1 ~= 25 then
+                a0 = 84
+                invoke fail_code
+            end
+
             // Flip 1 byte in record 1's payload -> read_at must return -EIO
             a0 = mem64[p_db + wal.Wal.fd]
             addr.near @a1, s_bad_byte
             a2 = 1
             a3 = 42
-            invoke lfs.pwrite64
+            invoke osfs.pwrite
             a0 = p_db
             a1 = off1
             addr_stack @a2, frame.hdr
@@ -516,8 +531,8 @@ _start:
 
             a0 = fd
             a1 = 0
-            a2 = sys.SEEK_END
-            invoke lfs.lseek
+            a2 = osfs.SEEK_END
+            invoke osfs.seek
             if r0 <=s 0 then
                 a0 = 42
                 invoke fail_code
@@ -528,7 +543,7 @@ _start:
             addr.near @a1, s_corrupt_tail
             a2 = 23
             a3 = off0
-            invoke lfs.pwrite64
+            invoke osfs.pwrite
             if r0 ~= 23 then
                 a0 = 43
                 invoke fail_code

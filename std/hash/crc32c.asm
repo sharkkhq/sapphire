@@ -94,6 +94,6 @@ hash:
 		a2 = a1
 		a1 = a0
 		a0 = 0
-		tail_invoke update
+		tail_invoke update // advise:ignore alias-clobber
 	end
 end
