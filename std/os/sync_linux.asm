@@ -1,17 +1,28 @@
 // std/os/sync_linux.asm — Layer 2: Portable Dual-Arch Linux Futex Synchronization Primitives
 // Dependencies: Layer 0 (std/abi/linux.asm), Layer 1 (std/atomic.asm)
-// Regions: text (0 bytes emitted on import)
+// Regions: text (core 24 routines), ext_text (4 unified cross-OS helpers); 0 bytes emitted on import
 
 module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
 import "../atomic.asm" as atom
 
-if_arch x86
-	bits 64
-end
+// ---- Constants ----
 
-// ---- Synchronization Primitives (caller-owned, 8 bytes each) ----
+ETIMEDOUT = 110
+
+// RwLock packed 64-bit state bitmasks
+RW_WLOCKED      = 0x8000000000000000
+RW_RWAITING     = 0x4000000000000000
+RW_WWAIT_ONE    = 0x0000000100000000
+RW_WWAIT_MSK    = 0x3fffffff00000000
+RW_READERS_MSK  = 0x00000000ffffffff
+RW_READ_BLOCK   = 0xbfffffff00000000    // WLOCKED | WWAIT_MSK (writer-preferring)
+RW_WRITE_BLOCK  = 0x80000000ffffffff    // WLOCKED | READERS_MSK
+RW_CLR_WLOCK    = 0x7fffffffffffffff    // ~RW_WLOCKED
+RW_CLR_WLOCK_RW = 0x3fffffffffffffff    // ~(RW_WLOCKED | RW_RWAITING)
+
+// ---- Synchronization Primitives (caller-owned) ----
 
 // 3-state futex mutex: 0 = unlocked, 1 = locked (uncontended), 2 = locked (contended)
 struct Mutex, layout=c
@@ -37,6 +48,27 @@ end
 assert Semaphore.count == 0
 assert Semaphore.SIZE == 8
 
+// Futex sequence-counter condition variable (8 bytes, 4-byte aligned)
+struct Condvar, layout=c
+	seq:  u32                   // +0 monotonic signal generation (futex word)
+	_pad: u32                   // +4
+end
+assert Condvar.SIZE == 8
+assert Condvar.seq == 0
+
+// Writer-preferring futex RwLock with packed 64-bit state and separate w_seq/r_seq futexes (16 bytes, align 8)
+// Non-recursive: acquiring rlock twice on the same thread may deadlock if a writer arrives in between.
+struct RwLock, layout=c
+	state: u64                  // +0 bit63=WLOCKED, bit62=RWAITING, bits32..61=WWAITERS, bits0..31=READERS
+	w_seq: u32                  // +8 futex word for waiting writers
+	r_seq: u32                  // +12 futex word for waiting readers
+end
+assert RwLock.SIZE == 16
+assert RwLock.ALIGN == 8
+assert RwLock.state == 0
+assert RwLock.w_seq == 8
+assert RwLock.r_seq == 12
+
 // ---- Routine Contracts ----
 
 // hydro: function futex_wait(uaddr: *u32, expected: u32): i32
@@ -51,6 +83,24 @@ end
 // hydro: function futex_wake(uaddr: *u32, count: u32): i32
 contract futex_wake
 	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.arg2, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function futex_wake_one(uaddr: *u32): i32
+contract futex_wake_one
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.arg2, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function futex_wake_all(uaddr: *u32): i32
+contract futex_wake_all
+	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg1, abi.arg2, abi.syscall_clobbers, flags
 	stack_max 0
@@ -153,6 +203,123 @@ contract sem_post
 	outputs   none
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
 	stack_max 32
+	stack_net 0
+end
+
+// hydro: function sem_close(s: *Semaphore)
+contract sem_close
+	inputs    abi.arg0
+	outputs   none
+	clobbers  none
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function cond_init(cv: *Condvar)
+contract cond_init
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function cond_wait(cv: *Condvar, m: *Mutex)
+contract cond_wait
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 96
+	stack_net 0
+end
+
+// hydro: function cond_wait_timeout_ns(cv: *Condvar, m: *Mutex, timeout_ns: u64): i64
+contract cond_wait_timeout_ns
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 112
+	stack_net 0
+end
+
+// hydro: function cond_signal(cv: *Condvar)
+contract cond_signal
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 32
+	stack_net 0
+end
+
+// hydro: function cond_broadcast(cv: *Condvar)
+contract cond_broadcast
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 32
+	stack_net 0
+end
+
+// hydro: function rwlock_init(rw: *RwLock)
+contract rwlock_init
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function rwlock_try_rlock(rw: *RwLock): bool
+contract rwlock_try_rlock
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 32
+	stack_net 0
+end
+
+// hydro: function rwlock_rlock(rw: *RwLock)
+contract rwlock_rlock
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 64
+	stack_net 0
+end
+
+// hydro: function rwlock_runlock(rw: *RwLock)
+contract rwlock_runlock
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 32
+	stack_net 0
+end
+
+// hydro: function rwlock_try_wlock(rw: *RwLock): bool
+contract rwlock_try_wlock
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 32
+	stack_net 0
+end
+
+// hydro: function rwlock_wlock(rw: *RwLock)
+contract rwlock_wlock
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 64
+	stack_net 0
+end
+
+// hydro: function rwlock_wunlock(rw: *RwLock)
+contract rwlock_wunlock
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 48
 	stack_net 0
 end
 
@@ -397,6 +564,561 @@ sem_post:
 			a0 = s
 			a1 = 1
 			invoke futex_wake
+		end
+		ret
+	end
+
+// ---- Condvar ----
+
+// cond_init(arg0=cv)
+cond_init:
+	do
+		let cv @ abi.arg0
+		let t0 @ abi.t0
+
+		if cv ~= 0 then
+			t0 = 0
+			mem64[cv] = t0
+		end
+		ret
+	end
+
+// cond_wait(arg0=cv, arg1=mutex)
+// Caller MUST hold `mutex` on entry; `mutex` is atomically released around sleep and re-acquired on return.
+cond_wait:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let res @ abi.ret0
+		let cv_s @ abi.s0, m_s @ abi.s1, seq_s @ abi.s2
+
+		if a0 == 0 then
+			ret
+		end
+		if a1 == 0 then
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			cv_s = a0
+			m_s = a1
+
+			// Sample seq BEFORE unlocking mutex to prevent lost wakeups
+			a0 = cv_s
+			invoke atom.load_acquire_u32
+			seq_s = res
+
+			a0 = m_s
+			invoke mutex_unlock
+
+			a0 = cv_s
+			a1 = seq_s
+			invoke futex_wait
+
+			a0 = m_s
+			invoke mutex_lock
+		end
+		ret
+	end
+
+// cond_signal(arg0=cv)
+cond_signal:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let cv_s @ abi.s0
+
+		if a0 == 0 then
+			ret
+		end
+
+		frame save abi.lr, abi.s0, align 16
+			cv_s = a0
+			a1 = 1
+			invoke atom.fetch_add_u32
+
+			a0 = cv_s
+			a1 = 1
+			invoke futex_wake
+		end
+		ret
+	end
+
+// cond_broadcast(arg0=cv)
+cond_broadcast:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let cv_s @ abi.s0
+
+		if a0 == 0 then
+			ret
+		end
+
+		frame save abi.lr, abi.s0, align 16
+			cv_s = a0
+			a1 = 1
+			invoke atom.fetch_add_u32
+
+			a0 = cv_s
+			movi @a1, 0x7fffffff
+			invoke futex_wake
+		end
+		ret
+	end
+
+// ---- RwLock (Writer-Preferring, Separate Reader/Writer Futexes) ----
+
+// rwlock_init(arg0=rw)
+rwlock_init:
+	do
+		let rw @ abi.arg0
+		let t0 @ abi.t0
+
+		if rw ~= 0 then
+			t0 = 0
+			mem64[rw + 0] = t0
+			mem64[rw + 8] = t0
+		end
+		ret
+	end
+
+// rwlock_try_rlock(arg0=rw) -> ret0=1 if acquired, 0 otherwise
+rwlock_try_rlock:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let rw_s @ abi.s0
+
+		if a0 == 0 then
+			res = 0
+			ret
+		end
+
+		frame save abi.lr, abi.s0, align 16
+			rw_s = a0
+			res = 0
+			while rw_s ~= 0 do
+				a0 = rw_s
+				invoke atom.load_acquire_u64
+
+				movi @t0, RW_READ_BLOCK
+				t1 = res
+				t1 &= t0
+				if t1 ~= 0 then
+					res = 0
+					break
+				end
+
+				movi @t0, RW_READERS_MSK
+				t1 = res
+				t1 &= t0
+				if t1 == t0 then
+					res = 0
+					break
+				end
+
+				a1 = res
+				a2 = res
+				a2 += 1
+				a0 = rw_s
+				invoke atom.compare_exchange_u64
+				if ok:32 ~= 0 then
+					res = 1
+					break
+				end
+			end
+		end
+		ret
+	end
+
+// rwlock_rlock(arg0=rw)
+rwlock_rlock:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let rw_s @ abi.s0, rseq_s @ abi.s1
+
+		if a0 == 0 then
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			rw_s = a0
+			while rw_s ~= 0 do
+				// MUST sample r_seq BEFORE loading state to prevent lost wakeup vs wunlock!
+				a0 = rw_s
+				a0 += RwLock.r_seq
+				invoke atom.load_acquire_u32
+				rseq_s = res
+
+				a0 = rw_s
+				invoke atom.load_acquire_u64
+
+				movi @t0, RW_READ_BLOCK
+				t1 = res
+				t1 &= t0
+				if t1 == 0 then
+					movi @t0, RW_READERS_MSK
+					t1 = res
+					t1 &= t0
+					if t1 ~= t0 then
+						a1 = res
+						a2 = res
+						a2 += 1
+						a0 = rw_s
+						invoke atom.compare_exchange_u64
+						if ok:32 ~= 0 then
+							break
+						end
+					end
+				else
+					// Ensure RW_RWAITING bit is published before sleeping on r_seq
+					movi @t0, RW_RWAITING
+					t1 = res
+					t1 &= t0
+					if t1 == 0 then
+						a1 = res
+						a2 = res
+						a2 |= t0
+						a0 = rw_s
+						invoke atom.compare_exchange_u64
+						if ok:32 == 0 then
+							// State changed; re-check before sleeping
+						else
+							a0 = rw_s
+							a0 += RwLock.r_seq
+							a1 = rseq_s
+							invoke futex_wait
+						end
+					else
+						a0 = rw_s
+						a0 += RwLock.r_seq
+						a1 = rseq_s
+						invoke futex_wait
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// rwlock_runlock(arg0=rw)
+rwlock_runlock:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let rw_s @ abi.s0
+
+		if a0 == 0 then
+			ret
+		end
+
+		frame save abi.lr, abi.s0, align 16
+			rw_s = a0
+			a1 = 1
+			invoke atom.fetch_sub_u64
+
+			// If we were the last reader (old readers == 1) and writers are waiting, wake one writer
+			movi @t0, RW_READERS_MSK
+			t1 = res
+			t1 &= t0
+			if t1 == 1 then
+				movi @t0, RW_WWAIT_MSK
+				t1 = res
+				t1 &= t0
+				if t1 ~= 0 then
+					a0 = rw_s
+					a0 += RwLock.w_seq
+					a1 = 1
+					invoke atom.fetch_add_u32
+
+					a0 = rw_s
+					a0 += RwLock.w_seq
+					a1 = 1
+					invoke futex_wake
+				end
+			end
+		end
+		ret
+	end
+
+// rwlock_try_wlock(arg0=rw) -> ret0=1 if acquired, 0 otherwise
+rwlock_try_wlock:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let rw_s @ abi.s0
+
+		if a0 == 0 then
+			res = 0
+			ret
+		end
+
+		frame save abi.lr, abi.s0, align 16
+			rw_s = a0
+			res = 0
+			while rw_s ~= 0 do
+				a0 = rw_s
+				invoke atom.load_acquire_u64
+
+				movi @t0, RW_WRITE_BLOCK
+				t1 = res
+				t1 &= t0
+				if t1 ~= 0 then
+					res = 0
+					break
+				end
+
+				movi @t0, RW_WLOCKED
+				a1 = res
+				a2 = res
+				a2 |= t0
+				a0 = rw_s
+				invoke atom.compare_exchange_u64
+				if ok:32 ~= 0 then
+					res = 1
+					break
+				end
+			end
+		end
+		ret
+	end
+
+// rwlock_wlock(arg0=rw)
+rwlock_wlock:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let rw_s @ abi.s0, wseq_s @ abi.s1
+
+		if a0 == 0 then
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			rw_s = a0
+
+			// Fast path: uncontended 0 -> RW_WLOCKED
+			a1 = 0
+			movi @a2, RW_WLOCKED
+			invoke atom.compare_exchange_u64
+			if ok:32 == 0 then
+				// Slow path: register once in WWAITERS (blocks new readers -> prevents writer starvation)
+				a0 = rw_s
+				movi @a1, RW_WWAIT_ONE
+				invoke atom.fetch_add_u64
+
+				while rw_s ~= 0 do
+					// MUST sample w_seq BEFORE loading state to prevent lost wakeup!
+					a0 = rw_s
+					a0 += RwLock.w_seq
+					invoke atom.load_acquire_u32
+					wseq_s = res
+
+					a0 = rw_s
+					invoke atom.load_acquire_u64
+
+					movi @t0, RW_WRITE_BLOCK
+					t1 = res
+					t1 &= t0
+					if t1 == 0 then
+						// Atomically decrement WWAITERS and set WLOCKED
+						a1 = res
+						movi @t0, RW_WWAIT_ONE
+						a2 = res
+						a2 -= t0
+						movi @t0, RW_WLOCKED
+						a2 |= t0
+						a0 = rw_s
+						invoke atom.compare_exchange_u64
+						if ok:32 ~= 0 then
+							break
+						end
+					else
+						a0 = rw_s
+						a0 += RwLock.w_seq
+						a1 = wseq_s
+						invoke futex_wait
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// rwlock_wunlock(arg0=rw)
+rwlock_wunlock:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let rw_s @ abi.s0, old_s @ abi.s1
+
+		if a0 == 0 then
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			rw_s = a0
+			while rw_s ~= 0 do
+				a0 = rw_s
+				invoke atom.load_acquire_u64
+				old_s = res
+
+				movi @t0, RW_WWAIT_MSK
+				t1 = old_s
+				t1 &= t0
+				if t1 ~= 0 then
+					// Waiting writer exists: clear WLOCKED ONLY (preserve RWAITING & WWAITERS!)
+					a0 = rw_s
+					a1 = old_s
+					movi @t0, RW_CLR_WLOCK
+					a2 = old_s
+					a2 &= t0
+					invoke atom.compare_exchange_u64
+					if ok:32 ~= 0 then
+						a0 = rw_s
+						a0 += RwLock.w_seq
+						a1 = 1
+						invoke atom.fetch_add_u32
+
+						a0 = rw_s
+						a0 += RwLock.w_seq
+						a1 = 1
+						invoke futex_wake
+						break
+					end
+				else
+					// No waiting writers: clear WLOCKED and RWAITING; wake all readers if RWAITING was set
+					a0 = rw_s
+					a1 = old_s
+					movi @t0, RW_CLR_WLOCK_RW
+					a2 = old_s
+					a2 &= t0
+					invoke atom.compare_exchange_u64
+					if ok:32 ~= 0 then
+						movi @t0, RW_RWAITING
+						t1 = old_s
+						t1 &= t0
+						if t1 ~= 0 then
+							a0 = rw_s
+							a0 += RwLock.r_seq
+							a1 = 1
+							invoke atom.fetch_add_u32
+
+							a0 = rw_s
+							a0 += RwLock.r_seq
+							movi @a1, 0x7fffffff
+							invoke futex_wake
+						end
+						break
+					end
+				end
+			end
+		end
+		ret
+	end
+
+end
+
+// ---- Extended Unified Cross-OS Helpers (emitted automatically by std/os/sync.asm) ----
+region ext_text, align=16
+
+// futex_wake_one(arg0=uaddr) -> ret0=woken count or -errno
+futex_wake_one:
+	do
+		let a1 @ abi.arg1, a2 @ abi.arg2
+		a1 = sys.FUTEX_WAKE_PRIVATE
+		a2 = 1
+		sys_trap sys.SYS_FUTEX
+		ret
+	end
+
+// futex_wake_all(arg0=uaddr) -> ret0=woken count or -errno
+futex_wake_all:
+	do
+		let a1 @ abi.arg1, a2 @ abi.arg2
+		a1 = sys.FUTEX_WAKE_PRIVATE
+		movi @a2, 0x7fffffff
+		sys_trap sys.SYS_FUTEX
+		ret
+	end
+
+// sem_close(arg0=s) — no-op on Linux (caller-owned futex word)
+sem_close:
+	do
+		ret
+	end
+
+// cond_wait_timeout_ns(arg0=cv, arg1=mutex, arg2=timeout_ns) -> ret0=1 if woken, 0 if timed out
+cond_wait_timeout_ns:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let res @ abi.ret0
+		let t0 @ abi.t0
+		let cv_s @ abi.s0, m_s @ abi.s1, ns_s @ abi.s2, seq_s @ abi.s3
+
+		if a0 == 0 then
+			res = 0
+			ret
+		end
+		if a1 == 0 then
+			res = 0
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ts: sys.Timespec), align 16
+			cv_s = a0
+			m_s = a1
+			ns_s = a2
+
+			// Sample seq BEFORE unlocking mutex to prevent lost wakeups
+			a0 = cv_s
+			invoke atom.load_acquire_u32
+			seq_s = res
+
+			a0 = m_s
+			invoke mutex_unlock
+
+			// Convert timeout_ns to Timespec { tv_sec, tv_nsec }
+			if_arch x86
+				mov rax, @ns_s
+				xor edx, edx
+				mov ecx, 1000000000
+				div rcx
+				mov [rsp + frame.ts + sys.Timespec.tv_sec], rax
+				mov [rsp + frame.ts + sys.Timespec.tv_nsec], rdx
+				mov rdi, @cv_s
+				mov esi, sys.FUTEX_WAIT_PRIVATE
+				mov rdx, @seq_s
+				lea r10, [rsp + frame.ts]
+				sys_trap sys.SYS_FUTEX
+			elseif_arch aarch64
+				movi x9, 1000000000
+				udiv x10, @ns_s, x9
+				msub x9, x10, x9, @ns_s
+				str x10, [sp, frame.ts + sys.Timespec.tv_sec]
+				str x9, [sp, frame.ts + sys.Timespec.tv_nsec]
+				mov x0, @cv_s
+				mov x1, sys.FUTEX_WAIT_PRIVATE
+				mov x2, @seq_s
+				add x3, sp, frame.ts
+				sys_trap sys.SYS_FUTEX
+			end
+
+			movi @t0, -ETIMEDOUT
+			if res == t0 then
+				seq_s = 0
+			else
+				seq_s = 1
+			end
+
+			a0 = m_s
+			invoke mutex_lock
+			res = seq_s
 		end
 		ret
 	end

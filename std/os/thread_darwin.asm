@@ -1,18 +1,42 @@
-// std/os/thread_darwin.asm — Layer 2: macOS OS Threads, Condvar & Reusable Barrier
+// std/os/thread_darwin.asm — Layer 2: macOS OS Threads, Condvar, RwLock & Reusable Barrier
 // Targets: `darwin_a64` (ARM64) & `darwin_x64` (x86-64).
 // Dependencies: Layer 0 (std/abi/darwin.asm), Layer 1 (std/atomic.asm), Layer 2 (std/os/sync_darwin.asm).
-// Zero C, zero hidden globals, 0 bytes emitted on import, 100% contract-verified.
+// Zero C, zero hidden globals, 0 bytes emitted on import, 100% contract-verified & pin-safe.
 //
 // Thread spawning binds `libSystem.B.dylib` (`_pthread_create`, `_pthread_join`) through a caller-supplied
-// 16-byte `DarwinThreadProcs` table (typically populated via LC_DYLD_CHAINED_FIXUPS GOT), while Condvar and
-// Barrier run directly on XNU's raw `SYS_ULOCK_WAIT` / `SYS_ULOCK_WAKE` via `std/os/sync_darwin.asm`.
+// 16-byte `DarwinThreadProcs` table (typically populated via LC_DYLD_CHAINED_FIXUPS GOT), while Condvar,
+// RwLock, and Barrier run directly on XNU's raw `SYS_ULOCK_WAIT` / `SYS_ULOCK_WAKE` via `std/os/sync_darwin.asm`.
 
 module_version 1, 0, 0
 
+import "../abi/darwin.asm" as dar
 import "../atomic.asm" as atom
 import "sync_darwin.asm" as sync
 
 if_abi darwin
+
+	SYS_THREAD_SELFID = 372
+
+	// ---- Unified Cross-OS Threading Structs (caller-owned) ----
+	struct Thread, layout=c
+		handle: u64                         // +0  pthread_t
+		aux0:   u64                         // +8  DarwinThreadProcs*
+		aux1:   u64                         // +16
+		aux2:   u64                         // +24
+		aux3:   u64                         // +32
+		aux4:   u64                         // +40
+		aux5:   u64                         // +48
+		aux6:   u64                         // +56
+	end
+	assert Thread.SIZE == 64
+	assert Thread.ALIGN == 8
+
+	struct ThreadStack, layout=c
+		base: u64                           // +0  DarwinThreadProcs*
+		size: u64                           // +8  optional stack size hint (0 = default)
+	end
+	assert ThreadStack.SIZE == 16
+	assert ThreadStack.ALIGN == 8
 
 	// ---- Caller-supplied libSystem.B.dylib pthread GOT table (16 bytes) ----
 	struct DarwinThreadProcs, layout=c
@@ -40,6 +64,40 @@ if_abi darwin
 	assert Barrier.arrived == 4
 	assert Barrier.epoch == 8
 
+	struct RwLock, layout=c
+		state: u64                          // +0
+		w_seq: u32                          // +8
+		r_seq: u32                          // +12
+	end
+	assert RwLock.SIZE == 16
+	assert RwLock.ALIGN == 8
+
+	// ---- Backwards-Compatible Sync Aliases (owned by sync_darwin.asm) ----
+	// hydro: function cond_init(cv: *Condvar)
+	alias cond_init = sync.cond_init
+	// hydro: function cond_wait(cv: *Condvar, m: *sync.Mutex)
+	alias cond_wait = sync.cond_wait
+	// hydro: function cond_wait_timeout_ns(cv: *Condvar, m: *sync.Mutex, timeout_ns: u64): i64
+	alias cond_wait_timeout_ns = sync.cond_wait_timeout_ns
+	// hydro: function cond_signal(cv: *Condvar)
+	alias cond_signal = sync.cond_signal
+	// hydro: function cond_broadcast(cv: *Condvar)
+	alias cond_broadcast = sync.cond_broadcast
+	// hydro: function rwlock_init(rw: *RwLock)
+	alias rwlock_init = sync.rwlock_init
+	// hydro: function rwlock_try_rlock(rw: *RwLock): bool
+	alias rwlock_try_rlock = sync.rwlock_try_rlock
+	// hydro: function rwlock_rlock(rw: *RwLock)
+	alias rwlock_rlock = sync.rwlock_rlock
+	// hydro: function rwlock_runlock(rw: *RwLock)
+	alias rwlock_runlock = sync.rwlock_runlock
+	// hydro: function rwlock_try_wlock(rw: *RwLock): bool
+	alias rwlock_try_wlock = sync.rwlock_try_wlock
+	// hydro: function rwlock_wlock(rw: *RwLock)
+	alias rwlock_wlock = sync.rwlock_wlock
+	// hydro: function rwlock_wunlock(rw: *RwLock)
+	alias rwlock_wunlock = sync.rwlock_wunlock
+
 	// ---- Callback Contracts ----
 	contract cb_pthread_create
 		callback
@@ -60,6 +118,8 @@ if_abi darwin
 			end
 
 			// ---- Routine Contracts ----
+
+			// hydro: function spawn(procs: *const DarwinThreadProcs, out_tid: *u64, fn_ptr: *const u8, arg: *u8): i64
 			contract spawn
 				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 				outputs   abi.ret0
@@ -68,6 +128,7 @@ if_abi darwin
 				stack_net 0
 			end
 
+			// hydro: function join(procs: *const DarwinThreadProcs, tid: u64, retval_or_null: *u64): i64
 			contract join
 				inputs    abi.arg0, abi.arg1, abi.arg2
 				outputs   abi.ret0
@@ -76,46 +137,43 @@ if_abi darwin
 				stack_net 0
 			end
 
-			contract cond_init
+			// hydro: function spawn_thread(t: *Thread, entry: *const u8, arg: *u8, stack_desc: *const ThreadStack): i64
+			contract spawn_thread
+				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+				outputs   abi.ret0
+				clobbers  abi.volatile, abi.lr, flags
+				stack_max 64
+				stack_net 0
+			end
+
+			// hydro: function join_thread(t: *Thread): i64
+			contract join_thread
 				inputs    abi.arg0
-				outputs   none
-				clobbers  none
+				outputs   abi.ret0
+				clobbers  abi.volatile, abi.lr, flags
+				stack_max 64
+				stack_net 0
+			end
+
+			// hydro: function current_id(): u64
+			contract current_id
+				inputs    none
+				outputs   abi.ret0
+				clobbers  abi.syscall_clobbers, flags
 				stack_max 0
 				stack_net 0
 			end
 
-			contract cond_signal
-				inputs    abi.arg0
-				outputs   none
-				clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
-				stack_max 48
-				stack_net 0
-			end
-
-			contract cond_broadcast
-				inputs    abi.arg0
-				outputs   none
-				clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
-				stack_max 48
-				stack_net 0
-			end
-
-			contract cond_wait
-				inputs    abi.arg0, abi.arg1
-				outputs   none
-				clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
-				stack_max 112
-				stack_net 0
-			end
-
+			// hydro: function barrier_init(b: *Barrier, count: u32)
 			contract barrier_init
 				inputs    abi.arg0, abi.arg1
 				outputs   none
-				clobbers  none
+				clobbers  abi.t0
 				stack_max 0
 				stack_net 0
 			end
 
+			// hydro: function barrier_wait(b: *Barrier): bool
 			contract barrier_wait
 				inputs    abi.arg0
 				outputs   abi.ret0
@@ -157,109 +215,11 @@ if_abi darwin
 					end
 					ret
 
+					// current_id() -> x0=u64 kernel thread ID (SYS_THREAD_SELFID = 372)
 					align 4
-				cond_init:
-					str xzr, [x0]
-					ret
-
-					// cond_signal(x0=Condvar*)
-					align 4
-				cond_signal:
-					frame save x19, x29, x30, align 16
-						mov x19, x0
-						mov w1, 1
-						bl atom.fetch_add_u32
-						mov x0, x19
-						mov w1, 1
-						bl sync.futex_wake
-					end
-					ret
-
-					// cond_broadcast(x0=Condvar*)
-					align 4
-				cond_broadcast:
-					frame save x19, x29, x30, align 16
-						mov x19, x0
-						mov w1, 1
-						bl atom.fetch_add_u32
-						mov x0, x19
-						mov w1, 2                       // > 1 triggers ULF_WAKE_ALL
-						bl sync.futex_wake
-					end
-					ret
-
-					// cond_wait(x0=Condvar*, x1=sync.Mutex*)
-					align 4
-				cond_wait:
-					frame save x19..x21, x29, x30, align 16
-						mov x19, x0                     // cond
-						mov x20, x1                     // mutex
-						bl atom.load_acquire_u32
-						mov w21, w0                     // saved seq before unlock
-						mov x0, x20
-						bl sync.mutex_unlock
-						mov x0, x19
-						mov w1, w21
-						bl sync.futex_wait
-						mov x0, x20
-						bl sync.mutex_lock
-					end
-					ret
-
-					// barrier_init(x0=Barrier*, w1=target_count)
-					align 4
-				barrier_init:
-					str w1, [x0, Barrier.target]
-					str wzr, [x0, Barrier.arrived]
-					str wzr, [x0, Barrier.epoch]
-					str wzr, [x0, Barrier._pad]
-					ret
-
-					// barrier_wait(x0=Barrier*) -> x0=1 for serial/last thread, 0 for others
-					align 4
-				barrier_wait:
-					frame save x19..x21, x29, x30, align 16
-						mov x19, x0
-						add x0, x19, Barrier.epoch
-						bl atom.load_acquire_u32
-						mov w20, w0                     // observed epoch
-
-						// arrived_before = atomic_fetch_add(&b.arrived, 1)
-						add x0, x19, Barrier.arrived
-						mov w1, 1
-						bl atom.fetch_add_u32
-						add w21, w0, 1                  // arrival rank (1..target)
-						ldr w9, [x19, Barrier.target]
-						cmp w21, w9
-						b.ne .bw_spin
-
-						// Last thread to arrive: reset arrived=0, bump epoch, wake all waiters!
-						add x0, x19, Barrier.arrived
-						mov w1, 0
-						bl atom.store_release_u32
-						add x0, x19, Barrier.epoch
-						mov w1, 1
-						bl atom.fetch_add_u32
-						add x0, x19, Barrier.epoch
-						mov w1, 2                       // ULF_WAKE_ALL
-						bl sync.futex_wake
-						mov x0, 1
-						b .bw_done
-
-					.bw_spin:
-						add x0, x19, Barrier.epoch
-						bl atom.load_acquire_u32
-						cmp w0, w20
-						b.ne .bw_follower
-						add x0, x19, Barrier.epoch
-						mov w1, w20
-						bl sync.futex_wait
-						b .bw_spin
-
-					.bw_follower:
-						mov x0, 0
-					.bw_done:
-					end
+				current_id:
+					mov x16, SYS_THREAD_SELFID
+					svc 0x80
 					ret
 
 				elseif_arch x86_64
@@ -291,111 +251,166 @@ if_abi darwin
 					end
 					ret
 
+					// current_id() -> rax=u64 kernel thread ID (SYS_THREAD_SELFID = 372)
 					align 16
-				cond_init:
-					mov qword [rdi], 0
-					ret
-
-					// cond_signal(rdi=Condvar*)
-					align 16
-				cond_signal:
-					frame save rbx, align 16
-						mov rbx, rdi
-						mov esi, 1
-						call atom.fetch_add_u32
-						mov rdi, rbx
-						mov esi, 1
-						call sync.futex_wake
-					end
-					ret
-
-					// cond_broadcast(rdi=Condvar*)
-					align 16
-				cond_broadcast:
-					frame save rbx, align 16
-						mov rbx, rdi
-						mov esi, 1
-						call atom.fetch_add_u32
-						mov rdi, rbx
-						mov esi, 2                      // > 1 triggers ULF_WAKE_ALL
-						call sync.futex_wake
-					end
-					ret
-
-					// cond_wait(rdi=Condvar*, rsi=sync.Mutex*)
-					align 16
-				cond_wait:
-					frame save rbx, r12, r13, align 16
-						mov rbx, rdi                    // cond
-						mov r12, rsi                    // mutex
-						call atom.load_acquire_u32
-						mov r13d, eax                   // saved seq before unlock
-						mov rdi, r12
-						call sync.mutex_unlock
-						mov rdi, rbx
-						mov esi, r13d
-						call sync.futex_wait
-						mov rdi, r12
-						call sync.mutex_lock
-					end
-					ret
-
-					// barrier_init(rdi=Barrier*, esi=target_count)
-					align 16
-				barrier_init:
-					mov [rdi + Barrier.target], esi
-					mov dword [rdi + Barrier.arrived], 0
-					mov dword [rdi + Barrier.epoch], 0
-					mov dword [rdi + Barrier._pad], 0
-					ret
-
-					// barrier_wait(rdi=Barrier*) -> rax=1 for serial/last thread, 0 for others
-					align 16
-				barrier_wait:
-					frame save rbx, r12, align 16
-						mov rbx, rdi
-						lea rdi, [rbx + Barrier.epoch]
-						call atom.load_acquire_u32
-						mov r12d, eax                   // observed epoch
-
-						lea rdi, [rbx + Barrier.arrived]
-						mov esi, 1
-						call atom.fetch_add_u32
-						add eax, 1                      // arrival rank (1..target)
-						cmp eax, [rbx + Barrier.target]
-						jne .bw_spin
-
-						lea rdi, [rbx + Barrier.arrived]
-						xor esi, esi
-						call atom.store_release_u32
-						lea rdi, [rbx + Barrier.epoch]
-						mov esi, 1
-						call atom.fetch_add_u32
-						lea rdi, [rbx + Barrier.epoch]
-						mov esi, 2                      // ULF_WAKE_ALL
-						call sync.futex_wake
-						mov eax, 1
-						jmp .bw_done
-
-					.bw_spin:
-						lea rdi, [rbx + Barrier.epoch]
-						call atom.load_acquire_u32
-						cmp eax, r12d
-						jne .bw_follower
-						lea rdi, [rbx + Barrier.epoch]
-						mov esi, r12d
-						call sync.futex_wait
-						jmp .bw_spin
-
-					.bw_follower:
-						xor eax, eax
-					.bw_done:
-					end
+				current_id:
+					mov eax, 0x2000000 | SYS_THREAD_SELFID
+					syscall
 					ret
 
 				else
 					assert 0
 			end
+
+			// ---- Portable Unified Threading & Barrier (darwin_a64 & darwin_x64) ----
+
+			// spawn_thread(arg0=Thread*, arg1=entry, arg2=arg, arg3=const ThreadStack*) -> ret0=0 or -errno
+			spawn_thread:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+					let res @ abi.ret0
+					let t0 @ abi.t0
+					let thr_s @ abi.s0, procs_s @ abi.s1
+
+					if a0 == 0 then
+						movi @res, -dar.EINVAL
+						ret
+					end
+					if a1 == 0 then
+						movi @res, -dar.EINVAL
+						ret
+					end
+					if a3 == 0 then
+						movi @res, -dar.EINVAL
+						ret
+					end
+
+					t0 = mem64[a3 + ThreadStack.base]
+					if t0 == 0 then
+						movi @res, -dar.EINVAL
+						ret
+					end
+
+					frame save abi.lr, abi.s0, abi.s1, align 16
+						thr_s = a0
+						procs_s = t0
+						t0 = 0
+						mem64[thr_s + Thread.handle] = t0
+						mem64[thr_s + Thread.aux0] = procs_s
+
+						// spawn(procs, &t.handle, entry, arg)
+						a3 = a2
+						a2 = a1
+						a1 = thr_s
+						a0 = procs_s
+						invoke spawn
+					end
+					ret
+				end
+
+			// join_thread(arg0=Thread*) -> ret0=0 or -errno
+			join_thread:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+					let res @ abi.ret0
+					let t0 @ abi.t0, t1 @ abi.t1
+					let thr_s @ abi.s0
+
+					if a0 == 0 then
+						movi @res, -dar.EINVAL
+						ret
+					end
+
+					t0 = mem64[a0 + Thread.handle]
+					t1 = mem64[a0 + Thread.aux0]
+					if t0 == 0 then
+						movi @res, -dar.EINVAL
+						ret
+					end
+					if t1 == 0 then
+						movi @res, -dar.EINVAL
+						ret
+					end
+
+					frame save abi.lr, abi.s0, align 16
+						thr_s = a0
+						a0 = t1
+						a1 = t0
+						a2 = 0
+						invoke join
+						t0 = 0
+						mem64[thr_s + Thread.handle] = t0
+					end
+					ret
+				end
+
+			// barrier_init(arg0=Barrier*, arg1=target_count)
+			barrier_init:
+				do
+					let b @ abi.arg0, cnt @ abi.arg1, t0 @ abi.t0
+					t0 = 0
+					mem32[b + Barrier.target] = cnt:32
+					mem32[b + Barrier.arrived] = t0:32
+					mem32[b + Barrier.epoch] = t0:32
+					mem32[b + Barrier._pad] = t0:32
+					ret
+				end
+
+			// barrier_wait(arg0=Barrier*) -> ret0=1 for serial/last thread, 0 for others
+			barrier_wait:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1
+					let res @ abi.ret0
+					let b_s @ abi.s0, ep_s @ abi.s1, tgt_s @ abi.s2
+
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+						b_s = a0
+						tgt_s:32 = mem32[b_s + Barrier.target]
+
+						a0 = b_s
+						a0 += Barrier.epoch
+						invoke atom.load_acquire_u32
+						ep_s = res
+
+						a0 = b_s
+						a0 += Barrier.arrived
+						a1 = 1
+						invoke atom.fetch_add_u32
+						res:32 += 1
+
+						if res:32 == tgt_s:32 then
+							a0 = b_s
+							a0 += Barrier.arrived
+							a1 = 0
+							invoke atom.store_release_u32
+
+							a0 = b_s
+							a0 += Barrier.epoch
+							a1 = 1
+							invoke atom.fetch_add_u32
+
+							a0 = b_s
+							a0 += Barrier.epoch
+							invoke sync.futex_wake_all
+							res = 1
+						else
+							while b_s ~= 0 do
+								a0 = b_s
+								a0 += Barrier.epoch
+								invoke atom.load_acquire_u32
+								if res:32 ~= ep_s:32 then
+									break
+								end
+								a0 = b_s
+								a0 += Barrier.epoch
+								a1 = ep_s
+								invoke sync.futex_wait
+							end
+							res = 0
+						end
+					end
+					ret
+				end
 
 			end
 

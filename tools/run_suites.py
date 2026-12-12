@@ -111,6 +111,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-toml-json-ext", "bash tests/test_std_toml_json_ext.sh", 2.0),
         Suite("test-std-noise", "bash tests/test_std_noise.sh", 2.0),
         Suite("test-std-sync-proc", "bash tests/test_std_sync_proc.sh", 2.0),
+        Suite("test-std-os-thread-sync", "bash tests/test_std_os_thread_sync.sh", 2.0),
         Suite("test-std-os-poll", "bash tests/test_std_os_poll.sh", 2.5),
         Suite("test-std-os-time-poll", "bash tests/test_std_os_time_poll.sh", 3.0),
         Suite("test-std-os-watch", "bash tests/test_std_os_watch.sh", 2.5),
