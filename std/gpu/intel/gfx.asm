@@ -89,6 +89,24 @@ contract emit_primitive
 	stack_net 0
 end
 
+// hydro: function emit_depth_buffer(stream: *u8, depth_gpu_va: u64, width: u32, height: u32): i64
+contract emit_depth_buffer
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function write_rt_surface_state(out_surf: *mi.RenderSurfaceState, pass: *const u8): i64
+contract write_rt_surface_state
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
 // hydro: function emit_render_pass(stream: *u8, pass: *const u8): i64
 contract emit_render_pass
 	inputs    abi.arg0, abi.arg1
@@ -415,6 +433,168 @@ emit_primitive:
 		ret
 	end
 
+// Emits 8-dword Gen12/Xe 3DSTATE_DEPTH_BUFFER (D32_FLOAT, 2D, depth write enabled).
+emit_depth_buffer:
+	do
+		let st @ abi.arg0, va @ abi.arg1, w @ abi.arg2, h @ abi.arg3
+		let base @ abi.arg4, val @ abi.arg5
+		let cur @ abi.t0, cap @ abi.t1, res @ abi.ret0
+		if st == 0 then
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		if va == 0 then
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		movi @cap, 0xffffffff
+		w = w & cap
+		h = h & cap
+		if w == 0 then
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		if h == 0 then
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		cur = mem64[st + icmd.BatchStream.dwords]
+		cap = mem64[st + icmd.BatchStream.cap]
+		base := cap
+		base = base - cur
+		if base <u 8 then
+			res = gt.GPU_ERR_OVERFLOW
+			ret
+		end
+		base = mem64[st + icmd.BatchStream.base]
+		// DW0: 3DSTATE_DEPTH_BUFFER header (8 dwords)
+		movi @cap, mi.CMD_3DSTATE_DEPTH_BUFFER
+		mem32[base + cur * 4] = cap
+		cur = cur + 1
+		// DW1: SurfaceType=2D(1<<29) | DepthWriteEnable(1<<28) | Format=D32_FLOAT(1<<18) | (pitch-1)
+		val := w
+		val = val << 2
+		val = val - 1
+		movi @cap, 0x3ffff
+		val = val & cap
+		movi @cap, (1 << 29) | (1 << 28) | (1 << 18)
+		val = val | cap
+		mem32[base + cur * 4] = val
+		cur = cur + 1
+		// DW2..DW3: 64-bit depth surface base VA
+		mem32[base + cur * 4] = va
+		cur = cur + 1
+		val := va
+		val = val >> 32
+		mem32[base + cur * 4] = val
+		cur = cur + 1
+		// DW4: Width-1[13:0]<<16 | Height-1[13:0]<<1
+		val := w
+		val = val - 1
+		val = val & 0x3fff
+		val = val << 16
+		cap := h
+		cap = cap - 1
+		cap = cap & 0x3fff
+		cap = cap << 1
+		val = val | cap
+		mem32[base + cur * 4] = val
+		cur = cur + 1
+		// DW5..DW7: reserved / clear / MOCS = 0
+		cap = 0
+		mem32[base + cur * 4] = cap
+		cur = cur + 1
+		mem32[base + cur * 4] = cap
+		cur = cur + 1
+		mem32[base + cur * 4] = cap
+		cur = cur + 1
+		mem64[st + icmd.BatchStream.dwords] = cur
+		res = gt.GPU_OK
+		ret
+	end
+
+// Writes a 64-byte Gen12/Xe RENDER_SURFACE_STATE for a GpuRenderPass color target
+// (RGBA8, BGRA8, RGBA16F, or R32_UINT). Rejects GPU_COLOR_NONE with GPU_ERR_INVALID.
+write_rt_surface_state:
+	do
+		let out @ abi.arg0, pass @ abi.arg1, fmt @ abi.arg2, val @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+		if out == 0 then
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		if pass == 0 then
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		t0 = mem32[pass + gt.GpuRenderPass.color_swap]
+		if t0 == gt.GPU_COLOR_RGBA8 then
+			movi @fmt, mi.SURF_FMT_R8G8B8A8_UNORM
+		elseif t0 == gt.GPU_COLOR_BGRA8 then
+			movi @fmt, mi.SURF_FMT_B8G8R8A8_UNORM
+		elseif t0 == gt.GPU_COLOR_RGBA16F then
+			movi @fmt, 0x040 << 18
+		elseif t0 == gt.GPU_COLOR_R32_UINT then
+			movi @fmt, 0x0d7 << 18
+		else
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		t1 = mem64[pass + gt.GpuRenderPass.color_gpu_va]
+		if t1 == 0 then
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		// Zero 64B RenderSurfaceState
+		t0 = 0
+		val = 0
+		while t0 <u 16 do
+			mem32[out + t0 * 4] = val
+			t0 = t0 + 1
+		end
+		// DW0: SurfaceType=2D | SurfaceFormat
+		movi @val, mi.SURF_TYPE_2D
+		val = val | fmt
+		mem32[out + mi.RenderSurfaceState.dw0] = val
+		// DW2: Height-1[29:16] | Width-1[13:0]
+		t0 = mem32[pass + gt.GpuRenderPass.width]
+		if t0 == 0 then
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		val = mem32[pass + gt.GpuRenderPass.height]
+		if val == 0 then
+			res = gt.GPU_ERR_INVALID
+			ret
+		end
+		t0 = t0 - 1
+		t0 = t0 & 0x3fff
+		val = val - 1
+		val = val & 0x3fff
+		val = val << 16
+		val = val | t0
+		mem32[out + mi.RenderSurfaceState.dw2] = val
+		// DW3: SurfacePitch - 1 (explicit color_pitch or width * bpp)
+		val = mem32[pass + gt.GpuRenderPass.color_pitch]
+		if val == 0 then
+			val = mem32[pass + gt.GpuRenderPass.width]
+			t0 = mem32[pass + gt.GpuRenderPass.color_swap]
+			if t0 == gt.GPU_COLOR_RGBA16F then
+				val = val << 3
+			else
+				val = val << 2
+			end
+		end
+		val = val - 1
+		mem32[out + mi.RenderSurfaceState.dw3] = val
+		// DW8..DW9: 64-bit SurfaceBaseAddress
+		mem32[out + mi.RenderSurfaceState.dw8] = t1
+		t1 = t1 >> 32
+		mem32[out + mi.RenderSurfaceState.dw9] = t1
+		res = gt.GPU_OK
+		ret
+	end
+
 // High-level portable GpuRenderPass emitter (atomic: restores BatchStream.dwords on error/overflow).
 emit_render_pass:
 	do
@@ -434,9 +614,35 @@ emit_render_pass:
 			pass := p_pass
 			saved_dw = mem64[st + icmd.BatchStream.dwords]
 
+			// Validate color_swap (RGBA8, BGRA8, RGBA16F, R32_UINT, or COLOR_NONE depth-only)
+			t0 = mem32[pass + gt.GpuRenderPass.color_swap]
+			movi @a2, gt.GPU_COLOR_NONE
+			if t0 == a2 then
+				t0 = mem64[pass + gt.GpuRenderPass.depth_gpu_va]
+				if t0 == 0 then
+					res = gt.GPU_ERR_INVALID
+					goto .rollback
+				end
+			elseif t0 >u gt.GPU_COLOR_R32_UINT then
+				res = gt.GPU_ERR_INVALID
+				goto .rollback
+			end
+
 			invoke emit_pipeline_3d
 			if res ~= 0 then
 				goto .rollback
+			end
+
+			// Emit 3DSTATE_DEPTH_BUFFER (D32_FLOAT) when depth_gpu_va != 0
+			p_pass = mem64[pass + gt.GpuRenderPass.depth_gpu_va]
+			if p_pass ~= 0 then
+				p_st := st
+				a2 = mem32[pass + gt.GpuRenderPass.width]
+				a3 = mem32[pass + gt.GpuRenderPass.height]
+				invoke emit_depth_buffer
+				if res ~= 0 then
+					goto .rollback
+				end
 			end
 
 			// Emit VS/PS/RASTER/WM state

@@ -365,8 +365,11 @@ if_arch aarch64
 			mov w10, w13
 		.ext_cs:
 			ldr w11, [x2, GfxDrawExt.color_swap]
+			cmp w11, -1
+			b.eq .ext_tc
 			cmp w11, 3
 			b.hi .fail
+		.ext_tc:
 			ldr w12, [x2, GfxDrawExt.tex_count]
 			cmp w12, 4
 			b.hi .fail
@@ -389,6 +392,9 @@ if_arch aarch64
 			cmp w23, 16384
 			b.hi .fail
 
+			ldr w11, [sp, frame.cswap]
+			cmp w11, -1
+			b.eq .val_color_none
 			ldr x9, [x20, GfxDrawDesc.color_gpu_va]
 			cbz x9, .fail
 			tst x9, 63
@@ -403,6 +409,11 @@ if_arch aarch64
 			movi w10, 0x3fffc0                  // RB_MRT_PITCH max (16-bit << 6)
 			cmp w9, w10
 			b.hi .fail
+			b .val_color_ok
+		.val_color_none:
+			ldr x9, [x20, GfxDrawDesc.depth_gpu_va]
+			cbz x9, .fail                       // depth-only pass requires a depth buffer
+		.val_color_ok:
 
 			// Optional TILE6_3 Z32_FLOAT depth validation: 4096B base, 256B pitch, >= align_up(width,64)*4
 			ldr x9, [x20, GfxDrawDesc.depth_gpu_va]
@@ -1510,7 +1521,7 @@ if_arch aarch64
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 
-			// 8. Color Output (MRT0 = linear RGBA8 from FS r1.xyzw)
+			// 8. Color Output (MRT0 = linear RGBA8/BGRA8/R32_UINT, or disabled for depth-only)
 			mov x0, x19
 			movi w1, r3d.SP_FS_OUTPUT_CNTL0_OFFSET
 			movi w2, 0xfcfcfc00                     // DEPTH/SAMPMASK/STENCILREF = INVALID
@@ -1521,6 +1532,54 @@ if_arch aarch64
 			mov w2, 0
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+			ldr w9, [sp, frame.cswap]
+			cmp w9, -1
+			b.ne .mrt0_enabled
+
+			// Depth-only pass (GPU_COLOR_NONE): 0 MRTs, color write disabled
+			mov x0, x19
+			movi w1, r3d.SP_FS_OUTPUT_CNTL1_OFFSET
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, r3d.RB_FS_OUTPUT_CNTL1_OFFSET
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, r3d.SP_FS_RENDER_COMPONENTS_OFFSET
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, r3d.RB_RENDER_COMPONENTS_OFFSET
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, r3d.SP_BLEND_CNTL_OFFSET
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, r3d.RB_BLEND_CNTL_OFFSET
+			movi w2, 0xffff << 16
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, r3d.RB_MRT_CONTROL_0
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			mov x0, x19
+			movi w1, r3d.RB_MRT_BUF_INFO_0
+			mov w2, 0
+			bl pm4.emit_pkt4_reg1
+			and x25, x25, x0
+			b .mrt0_done
+
+		.mrt0_enabled:
 			mov x0, x19
 			movi w1, r3d.SP_FS_OUTPUT_CNTL1_OFFSET
 			mov w2, 1                               // 1 MRT
@@ -1531,24 +1590,36 @@ if_arch aarch64
 			mov w2, 1                               // 1 MRT
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+			ldr w9, [sp, frame.cswap]
+			mov w2, 0xf                             // RT0 RGBA
+			cmp w9, 3
+			mov w10, 0x1                            // RT0 R only for R32_UINT
+			csel w2, w10, w2, eq
 			mov x0, x19
 			movi w1, r3d.SP_FS_RENDER_COMPONENTS_OFFSET
-			mov w2, 0xf                             // RT0 RGBA
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+			ldr w9, [sp, frame.cswap]
+			mov w2, 0xf
+			cmp w9, 3
+			mov w10, 0x1
+			csel w2, w10, w2, eq
 			mov x0, x19
 			movi w1, r3d.RB_RENDER_COMPONENTS_OFFSET
-			mov w2, 0xf
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
 			movi w1, r3d.SP_FS_OUTPUT_0
-			mov w2, 4                               // r1.x (full-precision vec4 RGBA output)
+			mov w2, 4                               // r1.x (full-precision vec4 RGBA or R32_UINT output)
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+			ldr w9, [sp, frame.cswap]
+			mov w2, r3d.FMT6_8_8_8_8_UNORM
+			cmp w9, 3
+			mov w10, 0x5c                           // FMT6_32_UINT (Mesa a6xx_enums.xml)
+			csel w2, w10, w2, eq
 			mov x0, x19
 			movi w1, r3d.SP_FS_MRT_0
-			mov w2, r3d.FMT6_8_8_8_8_UNORM
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -1561,16 +1632,26 @@ if_arch aarch64
 			movi w2, 0xffff << 16                   // sample_mask = 0xffff, blend off
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+			ldr w9, [sp, frame.cswap]
+			mov w2, 0xf << 7                        // COMPONENT_ENABLE = 0xf (RGBA)
+			cmp w9, 3
+			mov w10, 0x1 << 7                       // COMPONENT_ENABLE = 0x1 (R) for R32_UINT
+			csel w2, w10, w2, eq
 			mov x0, x19
 			movi w1, r3d.RB_MRT_CONTROL_0
-			mov w2, 0xf << 7                        // COMPONENT_ENABLE = 0xf (RGBA)
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
 			movi w1, r3d.RB_MRT_BUF_INFO_0
 			ldr w9, [sp, frame.cswap]
+			cmp w9, 3
+			b.eq .mrt_r32u
 			mov w2, r3d.FMT6_8_8_8_8_UNORM          // LINEAR, COLOR_SWAP[14:13] (0=RGBA8, 1=BGRA8)
 			orr w2, w2, w9, lsl 13
+			b .mrt_set_buf
+		.mrt_r32u:
+			mov w2, 0x5c                            // FMT6_32_UINT, LINEAR, swap=0
+		.mrt_set_buf:
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -1594,6 +1675,7 @@ if_arch aarch64
 			mov w2, 0
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+		.mrt0_done:
 
 			// 9. Optional Hardware Z32_FLOAT Depth Buffer (FUNC_LESS + Z write)
 			mov x0, x19

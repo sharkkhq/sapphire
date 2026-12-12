@@ -1,10 +1,9 @@
-// std/gpu/apple/metal_rt.asm — Layer 2: Apple Silicon (M1..M4 / AGX) Metal Compute Runtime
-// Target: `darwin_a64` (Apple Silicon ARM64).
+// std/gpu/apple/metal_rt.asm — Layer 2: Apple Metal Compute Runtime (darwin_a64 & darwin_x64)
+// Targets: `darwin_a64` (Apple Silicon ARM64) & `darwin_x64` (macOS x86-64).
 // Dependencies: Layer 1 (std/gpu/shader_ir.asm, std/gpu/apple/msl.asm).
-// Zero hidden mutable globals; 100% PIC; 0 bytes emitted on import.
-// Dispatches compute shaders on Apple Silicon GPUs (including M4 AGX G16G 10-core)
-// via caller-provided MetalProcs* (MTLCreateSystemDefaultDevice + libobjc),
-// statically contract-verified by `sapphire check --target darwin_a64 --contracts`.
+// Zero hidden mutable globals; 100% PIC; 0 bytes emitted on import; pin-safe (zero r15/x28).
+// Dispatches compute shaders on macOS Metal GPUs via caller-provided MetalProcs*
+// (MTLCreateSystemDefaultDevice + libobjc), statically contract-verified on darwin_a64 & darwin_x64.
 
 module_version 1, 0, 0
 
@@ -73,7 +72,7 @@ struct MetalDispatch, layout=c
 end
 assert MetalDispatch.SIZE == 88
 
-if_abi darwin_a64
+if_abi darwin
 
 	// ---- Typed ObjC/Metal Callback Contracts ----
 	contract cb_mtl_0
@@ -85,117 +84,121 @@ if_abi darwin_a64
 			stack_net 0
 		end
 
-		contract cb_mtl_1
-			callback
-				inputs    abi.arg0
-				outputs   abi.ret0
-				clobbers  abi.volatile, flags
-				stack_max 0
-				stack_net 0
-			end
+	contract cb_mtl_1
+		callback
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_max 0
+			stack_net 0
+		end
 
-			contract cb_mtl_2
-				callback
-					inputs    abi.arg0, abi.arg1
-					outputs   abi.ret0
-					clobbers  abi.volatile, flags
-					stack_max 0
-					stack_net 0
-				end
+	contract cb_mtl_2
+		callback
+			inputs    abi.arg0, abi.arg1
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_max 0
+			stack_net 0
+		end
 
-				contract cb_mtl_3
-					callback
-						inputs    abi.arg0, abi.arg1, abi.arg2
-						outputs   abi.ret0
-						clobbers  abi.volatile, flags
-						stack_max 0
-						stack_net 0
-					end
+	contract cb_mtl_3
+		callback
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_max 0
+			stack_net 0
+		end
 
-					contract cb_mtl_4
-						callback
-							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-							outputs   abi.ret0
-							clobbers  abi.volatile, flags
-							stack_max 0
-							stack_net 0
-						end
+	contract cb_mtl_4
+		callback
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_max 0
+			stack_net 0
+		end
 
-						contract cb_mtl_5
-							callback
-								inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-								outputs   abi.ret0
-								clobbers  abi.volatile, flags
-								stack_max 0
-								stack_net 0
-							end
+	contract cb_mtl_5
+		callback
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_max 0
+			stack_net 0
+		end
 
-							// ---- Public Metal Runtime Contracts ----
-							contract init
-								inputs    abi.arg0, abi.arg1
-								outputs   abi.ret0
-								clobbers  abi.volatile, abi.lr, flags
-								stack_max 96
-								stack_net 0
-							end
+	// ---- Public Metal Runtime Contracts ----
+	contract init
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 96
+		stack_net 0
+	end
 
-							contract buf_alloc
-								inputs    abi.arg0, abi.arg1, abi.arg2
-								outputs   abi.ret0
-								clobbers  abi.volatile, abi.lr, flags
-								stack_max 96
-								stack_net 0
-							end
+	contract buf_alloc
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 96
+		stack_net 0
+	end
 
-							contract compile_msl
-								inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-								outputs   abi.ret0
-								clobbers  abi.volatile, abi.lr, flags
-								stack_max 160
-								stack_net 0
-							end
+	contract compile_msl
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 160
+		stack_net 0
+	end
 
-							contract dispatch_sync
-								inputs    abi.arg0, abi.arg1, abi.arg2
-								outputs   abi.ret0
-								clobbers  abi.volatile, abi.lr, flags
-								stack_max 192
-								stack_net 0
-							end
+	contract dispatch_sync
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
 
-							contract cmd_begin
-								inputs    abi.arg0, abi.arg1
-								outputs   abi.ret0
-								clobbers  abi.volatile, abi.lr, flags
-								stack_max 128
-								stack_net 0
-							end
+	contract cmd_begin
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
 
-							contract cmd_dispatch
-								inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-								outputs   abi.ret0
-								clobbers  abi.volatile, abi.lr, flags
-								stack_max 192
-								stack_net 0
-							end
+	contract cmd_dispatch
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
 
-							contract cmd_submit_wait
-								inputs    abi.arg0, abi.arg1
-								outputs   abi.ret0
-								clobbers  abi.volatile, abi.lr, flags
-								stack_max 128
-								stack_net 0
-							end
+	contract cmd_submit_wait
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
 
-							contract lower_and_compile
-								inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-								outputs   abi.ret0
-								clobbers  abi.volatile, abi.lr, flags
-								stack_max 640
-								stack_net 0
-							end
+	contract lower_and_compile
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 640
+		stack_net 0
+	end
 
-							region text, align=16
+end
+
+if_abi darwin_a64
+
+	region text, align=16
 
 							// init(x0=MetalCtx*, x1=const MetalProcs*) -> x0=0 on success, negative on error
 							init:
@@ -716,4 +719,527 @@ if_abi darwin_a64
 
 							_s_sapphire_main:   byte "sapphire_main", 0
 							end
-						end
+elseif_abi darwin_x64
+
+	region text, align=16
+
+	// init(rdi=MetalCtx*, rsi=const MetalProcs*) -> rax=0 on success, -1 on error
+	init:
+		frame save rbx, r12, r13, align 16
+			mov rbx, rdi                    // ctx
+			mov r12, rsi                    // procs
+			test rbx, rbx
+			jz .mi_err
+			test r12, r12
+			jz .mi_err
+			mov [rbx + MetalCtx.procs], r12
+
+			mov rax, [r12 + MetalProcs.mtl_create_default_device]
+			test rax, rax
+			jz .mi_err
+			call rax // advise:contract cb_mtl_0
+			test rax, rax
+			jz .mi_err
+			mov r13, rax
+			mov [rbx + MetalCtx.device], r13
+
+			lea rdi, [rel _s_new_cmd_queue]
+			mov rax, [r12 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, r13
+			mov rax, [r12 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+			test rax, rax
+			jz .mi_err
+			mov [rbx + MetalCtx.queue], rax
+
+			lea rdi, [rel _s_nsstring]
+			mov rax, [r12 + MetalProcs.objc_get_class]
+			call rax // advise:contract cb_mtl_1
+			test rax, rax
+			jz .mi_err
+			mov [rbx + MetalCtx.ns_string_cls], rax
+
+			xor eax, eax
+			jmp .mi_done
+		.mi_err:
+			mov rax, -1
+		.mi_done:
+		end
+		ret
+
+	// buf_alloc(rdi=MetalCtx*, rsi=MetalBuf*, rdx=size) -> rax=0 / -1
+	buf_alloc:
+		frame save rbx, r12, r13, r14, align 16
+			mov rbx, rdi                    // ctx
+			mov r12, rsi                    // out MetalBuf*
+			mov r13, rdx                    // size
+			test rbx, rbx
+			jz .mb_err
+			test r12, r12
+			jz .mb_err
+			test r13, r13
+			jz .mb_err
+			mov r14, [rbx + MetalCtx.procs]
+
+			lea rdi, [rel _s_new_buf]
+			mov rax, [r14 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + MetalCtx.device]
+			mov rdx, r13
+			mov ecx, MTL_RESOURCE_STORAGE_MODE_SHARED
+			mov rax, [r14 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_4
+			test rax, rax
+			jz .mb_err
+			mov rbx, rax                    // mtl_buf
+			mov [r12 + MetalBuf.mtl_buf], rbx
+			mov [r12 + MetalBuf.size], r13
+
+			lea rdi, [rel _s_contents]
+			mov rax, [r14 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, rbx
+			mov rax, [r14 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+			test rax, rax
+			jz .mb_err
+			mov [r12 + MetalBuf.cpu_ptr], rax
+
+			xor eax, eax
+			jmp .mb_done
+		.mb_err:
+			mov rax, -1
+		.mb_done:
+		end
+		ret
+
+	// compile_msl(rdi=MetalCtx*, rsi=MetalKernel*, rdx=const char* msl_src, rcx=const char* fn_name) -> rax=0 / -1
+	compile_msl:
+		frame save rbx, r12, r13, r14, locals(err_ptr: u64, pool: u64, msl_src: u64, fn_name: u64, ns_src: u64, ns_fn: u64), align 16
+			mov rbx, rdi                    // ctx
+			mov r12, rsi                    // out MetalKernel*
+			mov [rsp + frame.msl_src], rdx
+			mov [rsp + frame.fn_name], rcx
+			test rbx, rbx
+			jz .mc_err_nopool
+			test r12, r12
+			jz .mc_err_nopool
+			mov r13, [rbx + MetalCtx.procs]
+
+			mov rax, [r13 + MetalProcs.autorelease_pool_push]
+			call rax // advise:contract cb_mtl_0
+			mov [rsp + frame.pool], rax
+
+			lea rdi, [rel _s_utf8]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov r14, rax                    // sel_utf8
+
+			mov rdi, [rbx + MetalCtx.ns_string_cls]
+			mov rsi, r14
+			mov rdx, [rsp + frame.msl_src]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_3
+			test rax, rax
+			jz .mc_err
+			mov [rsp + frame.ns_src], rax
+
+			mov rdi, [rbx + MetalCtx.ns_string_cls]
+			mov rsi, r14
+			mov rdx, [rsp + frame.fn_name]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_3
+			test rax, rax
+			jz .mc_err
+			mov [rsp + frame.ns_fn], rax
+
+			mov qword [rsp + frame.err_ptr], 0
+			lea rdi, [rel _s_new_lib]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + MetalCtx.device]
+			mov rdx, [rsp + frame.ns_src]
+			xor ecx, ecx
+			lea r8, [rsp + frame.err_ptr]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_5
+			test rax, rax
+			jz .mc_err
+			mov r14, rax                    // lib
+			mov [r12 + MetalKernel.lib], r14
+
+			lea rdi, [rel _s_new_fn]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.ns_fn]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_3
+			test rax, rax
+			jz .mc_err
+			mov r14, rax                    // fn
+
+			mov qword [rsp + frame.err_ptr], 0
+			lea rdi, [rel _s_new_pso]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + MetalCtx.device]
+			mov rdx, r14
+			lea rcx, [rsp + frame.err_ptr]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_4
+			test rax, rax
+			jz .mc_err
+			mov [r12 + MetalKernel.pso], rax
+
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract cb_mtl_1
+			xor eax, eax
+			jmp .mc_done
+
+		.mc_err:
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract cb_mtl_1
+		.mc_err_nopool:
+			mov rax, -1
+		.mc_done:
+		end
+		ret
+
+	// dispatch_sync(rdi=MetalCtx*, rsi=MetalKernel*, rdx=const MetalDispatch*) -> rax=0 / -1
+	dispatch_sync:
+		frame save rbx, r12, r13, r14, outargs 48, locals(pool: u64, cb: u64, enc: u64, sel_buf: u64, kern: u64), align 16
+			mov rbx, rdi                    // ctx
+			mov [rsp + frame.kern], rsi
+			mov r12, rdx                    // dispatch desc
+			test rbx, rbx
+			jz .md_err_nopool
+			test rsi, rsi
+			jz .md_err_nopool
+			test r12, r12
+			jz .md_err_nopool
+			mov r13, [rbx + MetalCtx.procs]
+
+			mov rax, [r13 + MetalProcs.autorelease_pool_push]
+			call rax // advise:contract cb_mtl_0
+			mov [rsp + frame.pool], rax
+
+			lea rdi, [rel _s_cmd_buf]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + MetalCtx.queue]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+			test rax, rax
+			jz .md_err
+			mov [rsp + frame.cb], rax
+
+			lea rdi, [rel _s_comp_enc]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.cb]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+			test rax, rax
+			jz .md_err
+			mov [rsp + frame.enc], rax
+
+			lea rdi, [rel _s_set_pso]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rax, [rsp + frame.kern]
+			mov rdx, [rax + MetalKernel.pso]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_3
+
+			lea rdi, [rel _s_set_buf]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov [rsp + frame.sel_buf], rax
+			xor r14d, r14d
+		.md_bind_loop:
+			mov rdx, [r12 + r14 * 8]
+			test rdx, rdx
+			jz .md_bind_next
+			mov rdx, [rdx + MetalBuf.mtl_buf]
+			test rdx, rdx
+			jz .md_bind_next
+			mov rdi, [rsp + frame.enc]
+			mov rsi, [rsp + frame.sel_buf]
+			xor ecx, ecx
+			mov r8, r14
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_5
+		.md_bind_next:
+			inc r14
+			cmp r14, 5
+			jl .md_bind_loop
+
+			// SysV AMD64: MTLSize (24B) passed by value on stack at [rsp+0..23] and [rsp+24..47]
+			mov rax, [r12 + MetalDispatch.grid_x]
+			mov [rsp + 0], rax
+			mov rax, [r12 + MetalDispatch.grid_y]
+			mov [rsp + 8], rax
+			mov rax, [r12 + MetalDispatch.grid_z]
+			mov [rsp + 16], rax
+			mov rax, [r12 + MetalDispatch.local_x]
+			mov [rsp + 24], rax
+			mov rax, [r12 + MetalDispatch.local_y]
+			mov [rsp + 32], rax
+			mov rax, [r12 + MetalDispatch.local_z]
+			mov [rsp + 40], rax
+
+			lea rdi, [rel _s_disp_tg]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+
+			lea rdi, [rel _s_end_enc]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+
+			lea rdi, [rel _s_commit]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.cb]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+
+			lea rdi, [rel _s_wait]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.cb]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract cb_mtl_1
+			xor eax, eax
+			jmp .md_done
+
+		.md_err:
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract cb_mtl_1
+		.md_err_nopool:
+			mov rax, -1
+		.md_done:
+		end
+		ret
+
+	// cmd_begin(rdi=MetalCtx*, rsi=MetalCmdBuf*) -> rax=0 / -1
+	cmd_begin:
+		frame save rbx, r12, r13, r14, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, [rbx + MetalCtx.procs]
+			mov rax, [r13 + MetalProcs.autorelease_pool_push]
+			call rax // advise:contract cb_mtl_0
+			mov [r12 + MetalCmdBuf.pool], rax
+
+			lea rdi, [rel _s_cmd_buf]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + MetalCtx.queue]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+			test rax, rax
+			jz .mcb_err
+			mov r14, rax
+			mov [r12 + MetalCmdBuf.cb], r14
+
+			lea rdi, [rel _s_comp_enc]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+			test rax, rax
+			jz .mcb_err
+			mov [r12 + MetalCmdBuf.enc], rax
+			xor eax, eax
+			jmp .mcb_done
+		.mcb_err:
+			mov rdi, [r12 + MetalCmdBuf.pool]
+			mov rax, [r13 + MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract cb_mtl_1
+			mov rax, -1
+		.mcb_done:
+		end
+		ret
+
+	// cmd_dispatch(rdi=MetalCtx*, rsi=MetalCmdBuf*, rdx=MetalKernel*, rcx=const MetalDispatch*) -> rax=0 / -1
+	cmd_dispatch:
+		frame save rbx, r12, r13, r14, outargs 48, locals(enc: u64, kern: u64, sel_buf: u64), align 16
+			mov rbx, [rdi + MetalCtx.procs]
+			mov rax, [rsi + MetalCmdBuf.enc]
+			mov [rsp + frame.enc], rax
+			mov [rsp + frame.kern], rdx
+			mov r12, rcx
+
+			lea rdi, [rel _s_set_pso]
+			mov rax, [rbx + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rax, [rsp + frame.kern]
+			mov rdx, [rax + MetalKernel.pso]
+			mov rax, [rbx + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_3
+
+			lea rdi, [rel _s_set_buf]
+			mov rax, [rbx + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov [rsp + frame.sel_buf], rax
+			xor r14d, r14d
+		.mcd_blp:
+			mov rdx, [r12 + r14 * 8]
+			test rdx, rdx
+			jz .mcd_bnx
+			mov rdx, [rdx + MetalBuf.mtl_buf]
+			test rdx, rdx
+			jz .mcd_bnx
+			mov rdi, [rsp + frame.enc]
+			mov rsi, [rsp + frame.sel_buf]
+			xor ecx, ecx
+			mov r8, r14
+			mov rax, [rbx + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_5
+		.mcd_bnx:
+			inc r14
+			cmp r14, 5
+			jl .mcd_blp
+
+			mov rax, [r12 + MetalDispatch.grid_x]
+			mov [rsp + 0], rax
+			mov rax, [r12 + MetalDispatch.grid_y]
+			mov [rsp + 8], rax
+			mov rax, [r12 + MetalDispatch.grid_z]
+			mov [rsp + 16], rax
+			mov rax, [r12 + MetalDispatch.local_x]
+			mov [rsp + 24], rax
+			mov rax, [r12 + MetalDispatch.local_y]
+			mov [rsp + 32], rax
+			mov rax, [r12 + MetalDispatch.local_z]
+			mov [rsp + 40], rax
+
+			lea rdi, [rel _s_disp_tg]
+			mov rax, [rbx + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rax, [rbx + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+			xor eax, eax
+		end
+		ret
+
+	// cmd_submit_wait(rdi=MetalCtx*, rsi=MetalCmdBuf*) -> rax=0
+	cmd_submit_wait:
+		frame save rbx, r12, r13, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, [rbx + MetalCtx.procs]
+
+			lea rdi, [rel _s_end_enc]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [r12 + MetalCmdBuf.enc]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+
+			lea rdi, [rel _s_commit]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [r12 + MetalCmdBuf.cb]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+
+			lea rdi, [rel _s_wait]
+			mov rax, [r13 + MetalProcs.sel_register_name]
+			call rax // advise:contract cb_mtl_1
+			mov rsi, rax
+			mov rdi, [r12 + MetalCmdBuf.cb]
+			mov rax, [r13 + MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_mtl_2
+
+			mov rdi, [r12 + MetalCmdBuf.pool]
+			mov rax, [r13 + MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract cb_mtl_1
+			xor eax, eax
+		end
+		ret
+
+	_s_new_cmd_queue: byte "newCommandQueue", 0
+	_s_nsstring:      byte "NSString", 0
+	_s_new_buf:       byte "newBufferWithLength:options:", 0
+	_s_contents:      byte "contents", 0
+	_s_utf8:          byte "stringWithUTF8String:", 0
+	_s_new_lib:       byte "newLibraryWithSource:options:error:", 0
+	_s_new_fn:        byte "newFunctionWithName:", 0
+	_s_new_pso:       byte "newComputePipelineStateWithFunction:error:", 0
+	_s_cmd_buf:       byte "commandBuffer", 0
+	_s_comp_enc:      byte "computeCommandEncoder", 0
+	_s_set_pso:       byte "setComputePipelineState:", 0
+	_s_set_buf:       byte "setBuffer:offset:atIndex:", 0
+	_s_disp_tg:       byte "dispatchThreadgroups:threadsPerThreadgroup:", 0
+	_s_end_enc:       byte "endEncoding", 0
+	_s_commit:        byte "commit", 0
+	_s_wait:          byte "waitUntilCompleted", 0
+	end
+
+	region lower_text, align=16
+	// lower_and_compile(rdi=MetalCtx*, rsi=MetalKernel*, rdx=ShaderIr*, rcx=scratch_buf, r8=scratch_cap) -> rax=0 / neg err
+	lower_and_compile:
+		frame save rbx, r12, r13, locals(art: u8[32]), align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, rcx
+
+			mov rdi, rdx
+			mov rsi, rcx
+			mov rdx, r8
+			lea rcx, [rsp + frame.art]
+			call msl.lower
+			cmp rax, 0
+			jl .mlc_done
+
+			mov rdi, rbx
+			mov rsi, r12
+			mov rdx, r13
+			lea rcx, [rel _s_sapphire_main]
+			call compile_msl
+		.mlc_done:
+		end
+		ret
+
+	_s_sapphire_main:   byte "sapphire_main", 0
+	end
+end

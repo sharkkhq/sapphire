@@ -1,12 +1,13 @@
-// std/gpu/apple/metal_gfx.asm — Layer 2: Apple Silicon (M1..M4 / AGX) Metal 3D Hardware Graphics Runtime
-// Target: `darwin_a64` (Apple Silicon ARM64).
-// Dependencies: Layer 2 (std/gpu/apple/metal_rt.asm).
-// Zero hidden mutable globals; 100% PIC; 0 bytes emitted on import.
+// std/gpu/apple/metal_gfx.asm — Layer 2: Apple Metal 3D Hardware Graphics Runtime (darwin_a64 & darwin_x64)
+// Targets: `darwin_a64` (Apple Silicon ARM64) & `darwin_x64` (macOS x86-64).
+// Dependencies: Layer 0 (std/gpu/types.asm), Layer 2 (std/gpu/apple/metal_rt.asm).
+// Zero hidden mutable globals; 100% PIC; 0 bytes emitted on import; pin-safe (zero r15/x28).
 // Provides 2D textures (Shared/Private), CPU upload/readback, RenderPipelineState + DepthStencilState + SamplerState,
-// and synchronous 3D render-pass submission via objc_msgSend, 100% contract-verified on darwin_a64.
+// depth-only D32F shadow passes, R32_UINT ID targets, single-draw and multi-draw render passes via objc_msgSend.
 
 module_version 1, 0, 0
 
+import "../types.asm" as gt
 import "metal_rt.asm" as mtl
 
 // ---- Metal Pixel Formats, Storage Modes, Usage & Enum Constants ----
@@ -53,9 +54,23 @@ struct MetalGfxPipe, layout=c
 end
 assert MetalGfxPipe.SIZE == 40
 
+// ---- Multi-Draw Render Pass State (64 bytes, caller-owned) ----
+struct MetalRenderPass, layout=c
+	pool:     u64       // +0  autorelease pool
+	cb:       u64       // +8  id<MTLCommandBuffer>
+	enc:      u64       // +16 id<MTLRenderCommandEncoder>
+	idx_buf:  u64       // +24 id<MTLBuffer> (bound index buffer, nullable)
+	idx_type: u32       // +32 0=MTLIndexTypeUInt16, 1=MTLIndexTypeUInt32
+	_pad0:    u32       // +36
+	ctx:      u64       // +40 MetalCtx*
+	pipe:     u64       // +48 MetalGfxPipe*
+	_pad1:    u64       // +56
+end
+assert MetalRenderPass.SIZE == 64
+
 // ---- 3D Render Pass & Draw Descriptor (88 bytes) ----
 struct MetalDrawDesc, layout=c
-	color_tex:     u64  // +0  MetalTex* (required)
+	color_tex:     u64  // +0  MetalTex* (nullable for depth-only D32F shadow passes!)
 	depth_tex:     u64  // +8  MetalTex* (nullable)
 	vb:            u64  // +16 MetalBuf* (vertex buffer -> binding 5)
 	vs_unif:       u64  // +24 MetalBuf* (nullable -> VS binding 4)
@@ -70,9 +85,9 @@ struct MetalDrawDesc, layout=c
 end
 assert MetalDrawDesc.SIZE == 88
 
-if_abi darwin_a64
+if_abi darwin
 
-	// ---- Additional Typed ObjC Callback Contracts (HFA / 6-arg) ----
+	// ---- Additional Typed ObjC Callback Contracts ----
 	contract cb_gfx_6
 		callback
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
@@ -82,6 +97,7 @@ if_abi darwin_a64
 			stack_net 0
 		end
 
+	if_arch aarch64
 		contract cb_gfx_clear_color
 			callback
 				inputs    abi.arg0, abi.arg1, v0, v1, v2, v3
@@ -91,73 +107,153 @@ if_abi darwin_a64
 				stack_net 0
 			end
 
-			contract cb_gfx_clear_depth
-				callback
-					inputs    abi.arg0, abi.arg1, v0
-					outputs   abi.ret0
-					clobbers  abi.volatile, flags
-					stack_max 0
-					stack_net 0
-				end
+		contract cb_gfx_clear_depth
+			callback
+				inputs    abi.arg0, abi.arg1, v0
+				outputs   abi.ret0
+				clobbers  abi.volatile, flags
+				stack_max 0
+				stack_net 0
+			end
+	elseif_arch x86_64
+		contract cb_gfx_clear_depth
+			callback
+				inputs    abi.arg0, abi.arg1, xmm0
+				outputs   abi.ret0
+				clobbers  abi.volatile, flags
+				stack_max 0
+				stack_net 0
+			end
+	end
 
-				// ---- Public 3D Runtime Contracts ----
-				contract tex_alloc
-					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-					outputs   abi.ret0
-					clobbers  abi.volatile, abi.lr, flags
-					stack_max 160
-					stack_net 0
-				end
+	// ---- Public 3D Runtime Contracts ----
+	contract gpu_color_to_mtl_pf
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
 
-				contract tex_upload
-					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-					outputs   abi.ret0
-					clobbers  abi.volatile, abi.lr, flags
-					stack_max 160
-					stack_net 0
-				end
+	contract tex_alloc
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
 
-				contract tex_readback
-					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-					outputs   abi.ret0
-					clobbers  abi.volatile, abi.lr, flags
-					stack_max 160
-					stack_net 0
-				end
+	contract tex_upload
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
 
-				contract pipe_create
-					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-					outputs   abi.ret0
-					clobbers  abi.volatile, abi.lr, flags
-					stack_max 224
-					stack_net 0
-				end
+	contract tex_readback
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
 
-				contract draw_sync
-					inputs    abi.arg0, abi.arg1, abi.arg2
-					outputs   abi.ret0
-					clobbers  abi.volatile, abi.lr, flags
-					stack_max 240
-					stack_net 0
-				end
+	contract pipe_create
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
 
-				contract draw_instanced_sync
-					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-					outputs   abi.ret0
-					clobbers  abi.volatile, abi.lr, flags
-					stack_max 256
-					stack_net 0
-				end
+	contract draw_sync
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
 
-				contract draw_mrt2_sync
-					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-					outputs   abi.ret0
-					clobbers  abi.volatile, abi.lr, flags
-					stack_max 256
-					stack_net 0
-				end
+	contract draw_instanced_sync
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
 
-				region text, align=16
+	contract draw_mrt2_sync
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract cmd_begin_pass
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract cmd_bind_index_buf
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract cmd_draw_fast
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	contract cmd_end_pass
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
+end
+
+if_abi darwin_a64
+
+	region text, align=16
+
+	// Portable GPU_COLOR_* -> MTLPixelFormat mapper (passes raw MTLPixelFormat >= 4 through unchanged)
+	gpu_color_to_mtl_pf:
+		do
+			let fmt @ abi.arg0, t0 @ abi.t0, res @ abi.ret0
+			movi @t0, gt.GPU_COLOR_NONE
+			if fmt == t0 then
+				res = 0
+				ret
+			end
+			if fmt == gt.GPU_COLOR_RGBA8 then
+				res = MTL_PF_RGBA8_UNORM
+				ret
+			elseif fmt == gt.GPU_COLOR_BGRA8 then
+				res = MTL_PF_BGRA8_UNORM
+				ret
+			elseif fmt == gt.GPU_COLOR_RGBA16F then
+				res = MTL_PF_RGBA16_FLOAT
+				ret
+			elseif fmt == gt.GPU_COLOR_R32_UINT then
+				res = MTL_PF_R32_UINT
+				ret
+			end
+			res := fmt
+			ret
+		end
 
 				// tex_alloc(x0=MetalCtx*, x1=MetalTex*, x2=w, x3=h, x4=pixel_fmt, x5=usage) -> x0=0 / -1
 				tex_alloc:
@@ -188,6 +284,11 @@ if_abi darwin_a64
 						blr x9 // advise:contract mtl.cb_mtl_2
 						cbz x0, .mta_err
 						mov x26, x0                     // desc
+
+						// Map portable GPU_COLOR_* to MTLPixelFormat if needed
+						mov x0, x23
+						bl gpu_color_to_mtl_pf
+						mov x23, x0
 
 						// [desc setPixelFormat:fmt]
 						adr x0, _gs_sel_set_pf
@@ -401,7 +502,10 @@ if_abi darwin_a64
 						cbz x0, .mgp_err
 						str x0, [sp, frame.vs_fn]
 
-						// Compile FS library & function
+						// Compile FS library & function (optional: null for depth-only D32F shadow pipelines)
+						str xzr, [sp, frame.fs_fn]
+						str xzr, [x20, MetalGfxPipe.fs_lib]
+						cbz x22, .mgp_skip_fs
 						ldr x0, [x19, mtl.MetalCtx.ns_string_cls]
 						mov x1, x24
 						mov x2, x22
@@ -432,6 +536,7 @@ if_abi darwin_a64
 						blr x9 // advise:contract mtl.cb_mtl_3
 						cbz x0, .mgp_err
 						str x0, [sp, frame.fs_fn]
+					.mgp_skip_fs:
 
 						// rpd = [MTLRenderPipelineDescriptor new]
 						adr x0, _gs_cls_rpd
@@ -458,6 +563,8 @@ if_abi darwin_a64
 						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
 						blr x9 // advise:contract mtl.cb_mtl_3
 
+						ldr x2, [sp, frame.fs_fn]
+						cbz x2, .mgp_skip_set_ffn
 						adr x0, _gs_sel_set_ffn
 						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
 						blr x9 // advise:contract mtl.cb_mtl_1
@@ -466,8 +573,18 @@ if_abi darwin_a64
 						ldr x2, [sp, frame.fs_fn]
 						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
 						blr x9 // advise:contract mtl.cb_mtl_3
+					.mgp_skip_set_ffn:
 
-						// [[rpd colorAttachments] objectAtIndexedSubscript:0] setPixelFormat:(cfmt & 0xffff)
+						// [[rpd colorAttachments] objectAtIndexedSubscript:0] setPixelFormat:pf0 (skip for GPU_COLOR_NONE)
+						ldr w0, [sp, frame.cfmt]
+						movi w9, gt.GPU_COLOR_NONE
+						cmp w0, w9
+						b.eq .mgp_no_mrt1
+						ldr x0, [sp, frame.cfmt]
+						and x0, x0, 0xffff
+						bl gpu_color_to_mtl_pf
+						cbz x0, .mgp_no_mrt1
+						mov x27, x0                     // mapped pf0
 						adr x0, _gs_sel_col_atts
 						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
 						blr x9 // advise:contract mtl.cb_mtl_1
@@ -484,21 +601,23 @@ if_abi darwin_a64
 						mov x2, 0
 						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
 						blr x9 // advise:contract mtl.cb_mtl_3
-						mov x27, x0
+						mov x24, x0                     // ca0
 						adr x0, _gs_sel_set_pf
 						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
 						blr x9 // advise:contract mtl.cb_mtl_1
 						mov x1, x0
-						mov x0, x27
-						ldr x2, [sp, frame.cfmt]
-						and x2, x2, 0xffff
+						mov x0, x24
+						mov x2, x27
 						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
 						blr x9 // advise:contract mtl.cb_mtl_3
 
 						// Optional MRT1 colorAttachments[1] if (cfmt >> 16) != 0
-						ldr x2, [sp, frame.cfmt]
-						lsr x2, x2, 16
-						cbz x2, .mgp_no_mrt1
+						ldr x0, [sp, frame.cfmt]
+						lsr x0, x0, 16
+						cbz x0, .mgp_no_mrt1
+						bl gpu_color_to_mtl_pf
+						cbz x0, .mgp_no_mrt1
+						mov x27, x0                     // mapped pf1
 						adr x0, _gs_sel_idx_sub
 						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
 						blr x9 // advise:contract mtl.cb_mtl_1
@@ -507,14 +626,13 @@ if_abi darwin_a64
 						mov x2, 1
 						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
 						blr x9 // advise:contract mtl.cb_mtl_3
-						mov x27, x0
+						mov x24, x0
 						adr x0, _gs_sel_set_pf
 						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
 						blr x9 // advise:contract mtl.cb_mtl_1
 						mov x1, x0
-						mov x0, x27
-						ldr x2, [sp, frame.cfmt]
-						lsr x2, x2, 16
+						mov x0, x24
+						mov x2, x27
 						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
 						blr x9 // advise:contract mtl.cb_mtl_3
 					.mgp_no_mrt1:
@@ -683,6 +801,10 @@ if_abi darwin_a64
 						cbz x0, .mgd_err
 						mov x23, x0                     // rp
 
+						// Optional colorAttachment[0] (guard color_tex == 0 for depth-only D32F shadow passes!)
+						ldr x25, [x21, MetalDrawDesc.color_tex]
+						cbz x25, .mgd_no_color0
+
 						// ca0 = [[rp colorAttachments] objectAtIndexedSubscript:0]
 						adr x0, _gs_sel_col_atts
 						ldr x9, [x22, mtl.MetalProcs.sel_register_name]
@@ -708,8 +830,7 @@ if_abi darwin_a64
 						blr x9 // advise:contract mtl.cb_mtl_1
 						mov x1, x0
 						mov x0, x24
-						ldr x2, [x21, MetalDrawDesc.color_tex]
-						ldr x2, [x2, MetalTex.mtl_tex]
+						ldr x2, [x25, MetalTex.mtl_tex]
 						ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
 						blr x9 // advise:contract mtl.cb_mtl_3
 
@@ -742,6 +863,7 @@ if_abi darwin_a64
 						ldr d3, [x21, MetalDrawDesc.clear_a]
 						ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
 						blr x9 // advise:contract cb_gfx_clear_color
+					.mgd_no_color0:
 
 						// Optional MRT1 colorAttachment[1] (cleared to 0, stored!)
 						ldr x25, [sp, frame.col_tex1]
@@ -840,6 +962,10 @@ if_abi darwin_a64
 						mov x1, x0
 						mov x0, x24
 						mov x2, MTL_STORE_DONTCARE
+						ldr x9, [x21, MetalDrawDesc.color_tex]
+						cbnz x9, .mgd_dstore_ok
+						mov x2, MTL_STORE_STORE         // Depth-only shadow pass: store D32F!
+					.mgd_dstore_ok:
 						ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
 						blr x9 // advise:contract mtl.cb_mtl_3
 
@@ -1045,6 +1171,385 @@ if_abi darwin_a64
 					end
 					ret
 
+					// ---- Multi-Draw Render Pass API (matches std/gpu/backend.asm) ----
+
+					// cmd_begin_pass(x0=MetalCtx*, x1=MetalRenderPass*, x2=MetalGfxPipe*, x3=const MetalDrawDesc*) -> x0=0 / -1
+					// Opens a Metal render command encoder (guarding color_tex==0 for depth-only D32F passes),
+					// binds PSO/DSS/VB/stride/tex0, and leaves encoder open for multiple cmd_draw_fast calls.
+				cmd_begin_pass:
+					frame save x19..x27, x29, x30, locals(stride_tmp: u32, _p0: u32), align 16
+						cbz x0, .cbp_err_np
+						cbz x1, .cbp_err_np
+						cbz x2, .cbp_err_np
+						cbz x3, .cbp_err_np
+						mov x19, x0                     // ctx
+						mov x20, x1                     // MetalRenderPass*
+						mov x21, x2                     // pipe
+						mov x22, x3                     // MetalDrawDesc*
+						ldr x23, [x19, mtl.MetalCtx.procs]
+						str x19, [x20, MetalRenderPass.ctx]
+						str x21, [x20, MetalRenderPass.pipe]
+						str xzr, [x20, MetalRenderPass.idx_buf]
+						str wzr, [x20, MetalRenderPass.idx_type]
+
+						ldr x9, [x23, mtl.MetalProcs.autorelease_pool_push]
+						blr x9 // advise:contract mtl.cb_mtl_0
+						str x0, [x20, MetalRenderPass.pool]
+
+						// rp = [MTLRenderPassDescriptor renderPassDescriptor]
+						adr x0, _gs_cls_rpass
+						ldr x9, [x23, mtl.MetalProcs.objc_get_class]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x24, x0
+						adr x0, _gs_sel_rpass
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x24
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_2
+						cbz x0, .cbp_err
+						mov x24, x0                     // rp
+
+						// Optional colorAttachment[0] (guard color_tex == 0 for depth-only D32F!)
+						ldr x25, [x22, MetalDrawDesc.color_tex]
+						cbz x25, .cbp_no_col
+						adr x0, _gs_sel_col_atts
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x24
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_2
+						mov x26, x0
+						adr x0, _gs_sel_idx_sub
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						mov x2, 0
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+						mov x26, x0                     // ca0
+
+						adr x0, _gs_sel_set_tex
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						ldr x2, [x25, MetalTex.mtl_tex]
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+
+						adr x0, _gs_sel_set_load
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						mov x2, MTL_LOAD_CLEAR
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+
+						adr x0, _gs_sel_set_store
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						mov x2, MTL_STORE_STORE
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+
+						adr x0, _gs_sel_set_ccol
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						ldr d0, [x22, MetalDrawDesc.clear_r]
+						ldr d1, [x22, MetalDrawDesc.clear_g]
+						ldr d2, [x22, MetalDrawDesc.clear_b]
+						ldr d3, [x22, MetalDrawDesc.clear_a]
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract cb_gfx_clear_color
+					.cbp_no_col:
+
+						// Optional depthAttachment (MTL_STORE_STORE when depth-only!)
+						ldr x25, [x22, MetalDrawDesc.depth_tex]
+						cbz x25, .cbp_no_dep
+						adr x0, _gs_sel_d_att
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x24
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_2
+						mov x26, x0
+						adr x0, _gs_sel_set_tex
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						ldr x2, [x25, MetalTex.mtl_tex]
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+						adr x0, _gs_sel_set_load
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						mov x2, MTL_LOAD_CLEAR
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+						adr x0, _gs_sel_set_store
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						mov x2, MTL_STORE_DONTCARE
+						ldr x9, [x22, MetalDrawDesc.color_tex]
+						cbnz x9, .cbp_ds_ok
+						mov x2, MTL_STORE_STORE
+					.cbp_ds_ok:
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+						adr x0, _gs_sel_set_cdep
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						fmov d0, 1.0
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract cb_gfx_clear_depth
+					.cbp_no_dep:
+
+						// cb = [queue commandBuffer], enc = [cb renderCommandEncoderWithDescriptor:rp]
+						adr x0, _gs_sel_cmd_buf
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						ldr x0, [x19, mtl.MetalCtx.queue]
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_2
+						cbz x0, .cbp_err
+						mov x25, x0
+						str x25, [x20, MetalRenderPass.cb]
+
+						adr x0, _gs_sel_renc
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x25
+						mov x2, x24
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+						cbz x0, .cbp_err
+						mov x26, x0
+						str x26, [x20, MetalRenderPass.enc]
+
+						// Bind PSO, optional DSS, optional VB/stride
+						adr x0, _gs_sel_set_rpso
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						ldr x2, [x21, MetalGfxPipe.pso]
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+
+						ldr x9, [x22, MetalDrawDesc.depth_tex]
+						cbz x9, .cbp_no_dss
+						adr x0, _gs_sel_set_dss
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						ldr x2, [x21, MetalGfxPipe.dss]
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_3
+					.cbp_no_dss:
+
+						ldr x27, [x22, MetalDrawDesc.vb]
+						cbz x27, .cbp_no_vb
+						adr x0, _gs_sel_set_vbuf
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						ldr x2, [x27, mtl.MetalBuf.mtl_buf]
+						mov x3, 0
+						mov x4, 5
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_5
+					.cbp_no_vb:
+
+						ldr w9, [x22, MetalDrawDesc.vb_stride_u32]
+						str w9, [sp, frame.stride_tmp]
+						adr x0, _gs_sel_set_vbytes
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x26
+						add x2, sp, frame.stride_tmp
+						mov x3, 4
+						mov x4, 6
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_5
+
+						mov x0, 0
+						b .cbp_done
+					.cbp_err:
+						ldr x0, [x20, MetalRenderPass.pool]
+						ldr x9, [x23, mtl.MetalProcs.autorelease_pool_pop]
+						blr x9 // advise:contract mtl.cb_mtl_1
+					.cbp_err_np:
+						mov x0, -1
+					.cbp_done:
+					end
+					ret
+
+					// cmd_bind_index_buf(x0=MetalRenderPass*, x1=MetalBuf* idx_buf, x2=GPU_IDX_U16/U32) -> x0=0 / -1
+				cmd_bind_index_buf:
+					do
+						let pass @ abi.arg0, ib @ abi.arg1, itype @ abi.arg2, t0 @ abi.t0, res @ abi.ret0
+						if pass == 0 then
+							res = gt.GPU_ERR_INVALID
+							ret
+						end
+						if ib == 0 then
+							t0 = 0
+							mem64[pass + MetalRenderPass.idx_buf] = t0
+							mem32[pass + MetalRenderPass.idx_type] = t0
+							res = gt.GPU_OK
+							ret
+						end
+						t0 = mem64[ib + mtl.MetalBuf.mtl_buf]
+						mem64[pass + MetalRenderPass.idx_buf] = t0
+						t0 = 0
+						if itype == gt.GPU_IDX_U32 then
+							t0 = 1
+						end
+						mem32[pass + MetalRenderPass.idx_type] = t0
+						res = gt.GPU_OK
+						ret
+					end
+
+					// cmd_draw_fast(x0=MetalRenderPass*, x1=MetalBuf* vs_unif_or_0, x2=MetalBuf* fs_unif_or_0, x3=count) -> x0=0 / -1
+				cmd_draw_fast:
+					frame save x19..x24, x29, x30, align 16
+						cbz x0, .cdf_err
+						cbz x3, .cdf_err
+						mov x19, x0                     // pass
+						mov x20, x1                     // vs_unif
+						mov x21, x2                     // fs_unif
+						mov x22, x3                     // count
+						ldr x9, [x19, MetalRenderPass.ctx]
+						ldr x23, [x9, mtl.MetalCtx.procs]
+						ldr x24, [x19, MetalRenderPass.enc]
+
+						cbz x20, .cdf_no_vu
+						adr x0, _gs_sel_set_vbuf
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x24
+						ldr x2, [x20, mtl.MetalBuf.mtl_buf]
+						mov x3, 0
+						mov x4, 4
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_5
+					.cdf_no_vu:
+
+						cbz x21, .cdf_no_fu
+						adr x0, _gs_sel_set_fbuf
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x24
+						ldr x2, [x21, mtl.MetalBuf.mtl_buf]
+						mov x3, 0
+						mov x4, 4
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_5
+					.cdf_no_fu:
+
+						ldr x9, [x19, MetalRenderPass.idx_buf]
+						cbnz x9, .cdf_idx
+						adr x0, _gs_sel_draw_prim
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x24
+						mov x2, MTL_PRIM_TRIANGLE
+						mov x3, 0
+						mov x4, x22
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_5
+						mov x0, 0
+						b .cdf_done
+					.cdf_idx:
+						// [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:count indexType:itype indexBuffer:ib indexBufferOffset:0]
+						adr x0, _gs_sel_draw_idx
+						ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						mov x0, x24
+						mov x2, MTL_PRIM_TRIANGLE
+						mov x3, x22
+						ldr w4, [x19, MetalRenderPass.idx_type]
+						ldr x5, [x19, MetalRenderPass.idx_buf]
+						mov x6, 0
+						ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract cb_gfx_6
+						mov x0, 0
+						b .cdf_done
+					.cdf_err:
+						mov x0, -1
+					.cdf_done:
+					end
+					ret
+
+					// cmd_end_pass(x0=MetalRenderPass*) -> x0=0 / -1
+				cmd_end_pass:
+					frame save x19..x21, x29, x30, align 16
+						cbz x0, .cep_err
+						mov x19, x0
+						ldr x9, [x19, MetalRenderPass.ctx]
+						ldr x20, [x9, mtl.MetalCtx.procs]
+
+						adr x0, _gs_sel_end_enc
+						ldr x9, [x20, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						ldr x0, [x19, MetalRenderPass.enc]
+						ldr x9, [x20, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_2
+
+						adr x0, _gs_sel_commit
+						ldr x9, [x20, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						ldr x0, [x19, MetalRenderPass.cb]
+						ldr x9, [x20, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_2
+
+						adr x0, _gs_sel_wait
+						ldr x9, [x20, mtl.MetalProcs.sel_register_name]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x1, x0
+						ldr x0, [x19, MetalRenderPass.cb]
+						ldr x9, [x20, mtl.MetalProcs.objc_msg_send]
+						blr x9 // advise:contract mtl.cb_mtl_2
+
+						ldr x0, [x19, MetalRenderPass.pool]
+						ldr x9, [x20, mtl.MetalProcs.autorelease_pool_pop]
+						blr x9 // advise:contract mtl.cb_mtl_1
+						mov x0, 0
+						b .cep_done
+					.cep_err:
+						mov x0, -1
+					.cep_done:
+					end
+					ret
+
 				_gs_cls_tex_desc:  byte "MTLTextureDescriptor", 0
 				_gs_cls_rpd:       byte "MTLRenderPipelineDescriptor", 0
 				_gs_cls_dsd:       byte "MTLDepthStencilDescriptor", 0
@@ -1092,10 +1597,1393 @@ if_abi darwin_a64
 				_gs_sel_set_fsamp: byte "setFragmentSamplerState:atIndex:", 0
 				_gs_sel_draw_prim: byte "drawPrimitives:vertexStart:vertexCount:", 0
 				_gs_sel_draw_inst: byte "drawPrimitives:vertexStart:vertexCount:instanceCount:", 0
+				_gs_sel_draw_idx:  byte "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:", 0
 				_gs_sel_end_enc:   byte "endEncoding", 0
 				_gs_sel_commit:    byte "commit", 0
 				_gs_sel_wait:      byte "waitUntilCompleted", 0
 				_gs_fn_main:       byte "sapphire_main", 0
 
 				end
+
+elseif_abi darwin_x64
+
+	region text, align=16
+
+	// Portable GPU_COLOR_* -> MTLPixelFormat mapper
+	gpu_color_to_mtl_pf:
+		do
+			let fmt @ abi.arg0, t0 @ abi.t0, res @ abi.ret0
+			movi @t0, gt.GPU_COLOR_NONE
+			if fmt == t0 then
+				res = 0
+				ret
 			end
+			if fmt == gt.GPU_COLOR_RGBA8 then
+				res = MTL_PF_RGBA8_UNORM
+				ret
+			elseif fmt == gt.GPU_COLOR_BGRA8 then
+				res = MTL_PF_BGRA8_UNORM
+				ret
+			elseif fmt == gt.GPU_COLOR_RGBA16F then
+				res = MTL_PF_RGBA16_FLOAT
+				ret
+			elseif fmt == gt.GPU_COLOR_R32_UINT then
+				res = MTL_PF_R32_UINT
+				ret
+			end
+			res := fmt
+			ret
+		end
+
+	// tex_alloc(rdi=MetalCtx*, rsi=MetalTex*, rdx=w, rcx=h, r8=pixel_fmt, r9=usage) -> rax=0 / -1
+	tex_alloc:
+		frame save rbx, r12, r13, r14, locals(pool: u64, tw: u64, th: u64, fmt: u64, usage: u64), align 16
+			mov rbx, rdi                    // ctx
+			mov r12, rsi                    // MetalTex*
+			mov [rsp + frame.tw], rdx
+			mov [rsp + frame.th], rcx
+			mov [rsp + frame.usage], r9
+			mov rdi, r8
+			call gpu_color_to_mtl_pf
+			mov [rsp + frame.fmt], rax
+			mov r13, [rbx + mtl.MetalCtx.procs]
+
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_push]
+			call rax // advise:contract mtl.cb_mtl_0
+			mov [rsp + frame.pool], rax
+
+			lea rdi, [rel _gs_cls_tex_desc]
+			mov rax, [r13 + mtl.MetalProcs.objc_get_class]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov r14, rax
+			lea rdi, [rel _gs_sel_new]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			test rax, rax
+			jz .mta_err
+			mov r14, rax                    // desc
+
+			lea rdi, [rel _gs_sel_set_pf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.fmt]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			lea rdi, [rel _gs_sel_set_w]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.tw]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			lea rdi, [rel _gs_sel_set_h]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.th]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			lea rdi, [rel _gs_sel_set_usage]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.usage]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			lea rdi, [rel _gs_sel_set_smode]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			xor edx, edx                    // MTL_STORAGE_SHARED = 0
+			cmp qword [rsp + frame.fmt], MTL_PF_DEPTH32_FLOAT
+			jne .mta_sm_ok
+			mov edx, MTL_STORAGE_PRIVATE
+		.mta_sm_ok:
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			lea rdi, [rel _gs_sel_new_tex]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + mtl.MetalCtx.device]
+			mov rdx, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			test rax, rax
+			jz .mta_err
+			mov [r12 + MetalTex.mtl_tex], rax
+			mov eax, [rsp + frame.tw]
+			mov [r12 + MetalTex.width], eax
+			mov eax, [rsp + frame.th]
+			mov [r12 + MetalTex.height], eax
+			mov eax, [rsp + frame.fmt]
+			mov [r12 + MetalTex.fmt], eax
+
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract mtl.cb_mtl_1
+			xor eax, eax
+			jmp .mta_done
+		.mta_err:
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rax, -1
+		.mta_done:
+		end
+		ret
+
+	// tex_upload(rdi=MetalCtx*, rsi=MetalTex*, rdx=const void* src, rcx=bytes_per_row) -> rax=0
+	tex_upload:
+		frame save rbx, r12, r13, r14, outargs 48, align 16
+			mov rbx, [rdi + mtl.MetalCtx.procs]
+			mov r12, rsi                    // MetalTex*
+			mov r13, rdx                    // src
+			mov r14, rcx                    // bpr
+
+			// SysV AMD64: MTLRegion (48B) passed by value on stack at [rsp+0..47]
+			mov qword [rsp + 0], 0
+			mov qword [rsp + 8], 0
+			mov qword [rsp + 16], 0
+			mov eax, [r12 + MetalTex.width]
+			mov [rsp + 24], rax
+			mov eax, [r12 + MetalTex.height]
+			mov [rsp + 32], rax
+			mov qword [rsp + 40], 1
+
+			lea rdi, [rel _gs_sel_repl_reg]
+			mov rax, [rbx + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [r12 + MetalTex.mtl_tex]
+			xor edx, edx                    // mipmapLevel = 0
+			mov rcx, r13                    // withBytes
+			mov r8, r14                     // bytesPerRow
+			mov rax, [rbx + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+			xor eax, eax
+		end
+		ret
+
+	// tex_readback(rdi=MetalCtx*, rsi=MetalTex*, rdx=void* dst, rcx=bytes_per_row) -> rax=0
+	tex_readback:
+		frame save rbx, r12, r13, r14, outargs 48, align 16
+			mov rbx, [rdi + mtl.MetalCtx.procs]
+			mov r12, rsi
+			mov r13, rdx
+			mov r14, rcx
+
+			mov qword [rsp + 0], 0
+			mov qword [rsp + 8], 0
+			mov qword [rsp + 16], 0
+			mov eax, [r12 + MetalTex.width]
+			mov [rsp + 24], rax
+			mov eax, [r12 + MetalTex.height]
+			mov [rsp + 32], rax
+			mov qword [rsp + 40], 1
+
+			lea rdi, [rel _gs_sel_get_bytes]
+			mov rax, [rbx + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [r12 + MetalTex.mtl_tex]
+			mov rdx, r13                    // dst
+			mov rcx, r14                    // bpr
+			xor r8d, r8d                    // mipmapLevel = 0
+			mov rax, [rbx + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+			xor eax, eax
+		end
+		ret
+
+	// pipe_create(rdi=MetalCtx*, rsi=MetalGfxPipe*, rdx=vs_msl, rcx=fs_msl, r8=color_fmt, r9=depth_fmt) -> rax=0 / -1
+	pipe_create:
+		frame save rbx, r12, r13, r14, locals(pool: u64, err_ptr: u64, vs_fn: u64, fs_fn: u64, cfmt: u64, dfmt: u64, vs_msl: u64, fs_msl: u64, sel_utf8: u64, ns_fn: u64, col_atts: u64), align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov [rsp + frame.vs_msl], rdx
+			mov [rsp + frame.fs_msl], rcx
+			mov [rsp + frame.cfmt], r8
+			mov [rsp + frame.dfmt], r9
+			mov r13, [rbx + mtl.MetalCtx.procs]
+
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_push]
+			call rax // advise:contract mtl.cb_mtl_0
+			mov [rsp + frame.pool], rax
+
+			lea rdi, [rel _gs_sel_utf8]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov [rsp + frame.sel_utf8], rax
+			mov rdi, [rbx + mtl.MetalCtx.ns_string_cls]
+			mov rsi, rax
+			lea rdx, [rel _gs_fn_main]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov [rsp + frame.ns_fn], rax
+
+			// Compile VS
+			mov rdi, [rbx + mtl.MetalCtx.ns_string_cls]
+			mov rsi, [rsp + frame.sel_utf8]
+			mov rdx, [rsp + frame.vs_msl]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov r14, rax
+			mov qword [rsp + frame.err_ptr], 0
+			lea rdi, [rel _gs_sel_new_lib]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + mtl.MetalCtx.device]
+			mov rdx, r14
+			xor ecx, ecx
+			lea r8, [rsp + frame.err_ptr]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+			test rax, rax
+			jz .mgp_err
+			mov [r12 + MetalGfxPipe.vs_lib], rax
+			mov r14, rax
+			lea rdi, [rel _gs_sel_new_fn]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.ns_fn]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			test rax, rax
+			jz .mgp_err
+			mov [rsp + frame.vs_fn], rax
+
+			// Compile optional FS (null for depth-only D32F shadow pipelines)
+			mov qword [rsp + frame.fs_fn], 0
+			mov qword [r12 + MetalGfxPipe.fs_lib], 0
+			cmp qword [rsp + frame.fs_msl], 0
+			je .mgp_skip_fs
+			mov rdi, [rbx + mtl.MetalCtx.ns_string_cls]
+			mov rsi, [rsp + frame.sel_utf8]
+			mov rdx, [rsp + frame.fs_msl]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov r14, rax
+			mov qword [rsp + frame.err_ptr], 0
+			lea rdi, [rel _gs_sel_new_lib]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + mtl.MetalCtx.device]
+			mov rdx, r14
+			xor ecx, ecx
+			lea r8, [rsp + frame.err_ptr]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+			test rax, rax
+			jz .mgp_err
+			mov [r12 + MetalGfxPipe.fs_lib], rax
+			mov r14, rax
+			lea rdi, [rel _gs_sel_new_fn]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.ns_fn]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			test rax, rax
+			jz .mgp_err
+			mov [rsp + frame.fs_fn], rax
+		.mgp_skip_fs:
+
+			// rpd = [MTLRenderPipelineDescriptor new]
+			lea rdi, [rel _gs_cls_rpd]
+			mov rax, [r13 + mtl.MetalProcs.objc_get_class]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov r14, rax
+			lea rdi, [rel _gs_sel_new]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			test rax, rax
+			jz .mgp_err
+			mov r14, rax                    // rpd
+
+			lea rdi, [rel _gs_sel_set_vfn]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.vs_fn]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			cmp qword [rsp + frame.fs_fn], 0
+			je .mgp_skip_ffn
+			lea rdi, [rel _gs_sel_set_ffn]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.fs_fn]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+		.mgp_skip_ffn:
+
+			// Color attachment 0 (skip for GPU_COLOR_NONE)
+			mov eax, [rsp + frame.cfmt]
+			cmp eax, gt.GPU_COLOR_NONE
+			je .mgp_no_mrt1
+			mov rdi, [rsp + frame.cfmt]
+			and rdi, 0xffff
+			call gpu_color_to_mtl_pf
+			test rax, rax
+			jz .mgp_no_mrt1
+			mov [rsp + frame.vs_fn], rax    // reuse slot for mapped pf0
+			lea rdi, [rel _gs_sel_col_atts]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			mov [rsp + frame.col_atts], rax
+			lea rdi, [rel _gs_sel_idx_sub]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.col_atts]
+			xor edx, edx
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov [rsp + frame.fs_fn], rax    // reuse slot for ca0
+			lea rdi, [rel _gs_sel_set_pf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.fs_fn]
+			mov rdx, [rsp + frame.vs_fn]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			// Optional MRT1
+			mov rdi, [rsp + frame.cfmt]
+			shr rdi, 16
+			test rdi, rdi
+			jz .mgp_no_mrt1
+			call gpu_color_to_mtl_pf
+			test rax, rax
+			jz .mgp_no_mrt1
+			mov [rsp + frame.vs_fn], rax
+			lea rdi, [rel _gs_sel_idx_sub]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.col_atts]
+			mov edx, 1
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov [rsp + frame.fs_fn], rax
+			lea rdi, [rel _gs_sel_set_pf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.fs_fn]
+			mov rdx, [rsp + frame.vs_fn]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+		.mgp_no_mrt1:
+
+			cmp qword [rsp + frame.dfmt], 0
+			je .mgp_no_dpf
+			lea rdi, [rel _gs_sel_set_dpf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.dfmt]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+		.mgp_no_dpf:
+
+			mov qword [rsp + frame.err_ptr], 0
+			lea rdi, [rel _gs_sel_new_rpso]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + mtl.MetalCtx.device]
+			mov rdx, r14
+			lea rcx, [rsp + frame.err_ptr]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_4
+			test rax, rax
+			jz .mgp_err
+			mov [r12 + MetalGfxPipe.pso], rax
+
+			// DSS (less + write)
+			lea rdi, [rel _gs_cls_dsd]
+			mov rax, [r13 + mtl.MetalProcs.objc_get_class]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov r14, rax
+			lea rdi, [rel _gs_sel_new]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			mov r14, rax
+			lea rdi, [rel _gs_sel_set_dcmp]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_CMP_LESS
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_dw]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, 1
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_new_dss]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + mtl.MetalCtx.device]
+			mov rdx, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov [r12 + MetalGfxPipe.dss], rax
+
+			// Sampler
+			lea rdi, [rel _gs_cls_sampd]
+			mov rax, [r13 + mtl.MetalProcs.objc_get_class]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov r14, rax
+			lea rdi, [rel _gs_sel_new]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			mov r14, rax
+			lea rdi, [rel _gs_sel_set_saddr]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_ADDR_REPEAT
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_taddr]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_ADDR_REPEAT
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_new_samp]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + mtl.MetalCtx.device]
+			mov rdx, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov [r12 + MetalGfxPipe.samp], rax
+
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract mtl.cb_mtl_1
+			xor eax, eax
+			jmp .mgp_done
+		.mgp_err:
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rax, -1
+		.mgp_done:
+		end
+		ret
+
+	// draw_mrt2_sync(rdi=MetalCtx*, rsi=MetalGfxPipe*, rdx=const MetalDrawDesc*, rcx=MetalTex* color_tex1) -> rax=0 / -1
+	draw_mrt2_sync:
+		mov r9, rcx
+		xor ecx, ecx
+		mov r8d, 1
+		jmp _mgd_entry
+
+	// draw_sync(rdi=MetalCtx*, rsi=MetalGfxPipe*, rdx=const MetalDrawDesc*) -> rax=0 / -1
+	draw_sync:
+		xor ecx, ecx
+		mov r8d, 1
+		// fall through into draw_instanced_sync
+
+	// draw_instanced_sync(rdi=MetalCtx*, rsi=MetalGfxPipe*, rdx=const MetalDrawDesc*, rcx=MetalBuf* vs_buf0, r8=instance_count) -> rax=0 / -1
+	draw_instanced_sync:
+		xor r9d, r9d
+	_mgd_entry:
+		frame save rbx, r12, r13, r14, outargs 32, locals(pool: u64, stride_tmp: u32, _p0: u32, vs_buf0: u64, inst_cnt: u64, col_tex1: u64, pipe: u64, rp: u64, cb: u64, enc: u64, sel_vbuf: u64), align 16
+			mov rbx, rdi                    // ctx
+			mov [rsp + frame.pipe], rsi
+			mov r12, rdx                    // desc
+			mov [rsp + frame.vs_buf0], rcx
+			mov [rsp + frame.inst_cnt], r8
+			mov [rsp + frame.col_tex1], r9
+			mov r13, [rbx + mtl.MetalCtx.procs]
+
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_push]
+			call rax // advise:contract mtl.cb_mtl_0
+			mov [rsp + frame.pool], rax
+
+			lea rdi, [rel _gs_cls_rpass]
+			mov rax, [r13 + mtl.MetalProcs.objc_get_class]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov r14, rax
+			lea rdi, [rel _gs_sel_rpass]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			test rax, rax
+			jz .mgd_err
+			mov [rsp + frame.rp], rax
+
+			// Optional colorAttachment[0] (guard color_tex == 0 for depth-only D32F!)
+			mov rax, [r12 + MetalDrawDesc.color_tex]
+			test rax, rax
+			jz .mgd_no_color0
+			lea rdi, [rel _gs_sel_col_atts]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.rp]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			mov r14, rax
+			lea rdi, [rel _gs_sel_idx_sub]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			xor edx, edx
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov r14, rax                    // ca0
+
+			lea rdi, [rel _gs_sel_set_tex]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [r12 + MetalDrawDesc.color_tex]
+			mov rdx, [rdx + MetalTex.mtl_tex]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			lea rdi, [rel _gs_sel_set_load]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_LOAD_CLEAR
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			lea rdi, [rel _gs_sel_set_store]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_STORE_STORE
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			// SysV AMD64: MTLClearColor (32B) passed on stack at [rsp+0..31]
+			mov rax, [r12 + MetalDrawDesc.clear_r]
+			mov [rsp + 0], rax
+			mov rax, [r12 + MetalDrawDesc.clear_g]
+			mov [rsp + 8], rax
+			mov rax, [r12 + MetalDrawDesc.clear_b]
+			mov [rsp + 16], rax
+			mov rax, [r12 + MetalDrawDesc.clear_a]
+			mov [rsp + 24], rax
+			lea rdi, [rel _gs_sel_set_ccol]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+		.mgd_no_color0:
+
+			// Optional MRT1
+			cmp qword [rsp + frame.col_tex1], 0
+			je .mgd_no_mrt1
+			lea rdi, [rel _gs_sel_col_atts]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.rp]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			mov r14, rax
+			lea rdi, [rel _gs_sel_idx_sub]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, 1
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov r14, rax
+			lea rdi, [rel _gs_sel_set_tex]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.col_tex1]
+			mov rdx, [rdx + MetalTex.mtl_tex]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_load]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_LOAD_CLEAR
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_store]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_STORE_STORE
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov qword [rsp + 0], 0
+			mov qword [rsp + 8], 0
+			mov qword [rsp + 16], 0
+			mov qword [rsp + 24], 0
+			lea rdi, [rel _gs_sel_set_ccol]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+		.mgd_no_mrt1:
+
+			// Optional depth attachment
+			cmp qword [r12 + MetalDrawDesc.depth_tex], 0
+			je .mgd_no_depth
+			lea rdi, [rel _gs_sel_d_att]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.rp]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			mov r14, rax
+			lea rdi, [rel _gs_sel_set_tex]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [r12 + MetalDrawDesc.depth_tex]
+			mov rdx, [rdx + MetalTex.mtl_tex]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_load]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_LOAD_CLEAR
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_store]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			xor edx, edx                    // MTL_STORE_DONTCARE = 0
+			cmp qword [r12 + MetalDrawDesc.color_tex], 0
+			jne .mgd_dstore_ok
+			mov edx, MTL_STORE_STORE
+		.mgd_dstore_ok:
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_cdep]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			movsd xmm0, [rel _gs_f64_one]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_gfx_clear_depth
+		.mgd_no_depth:
+
+			lea rdi, [rel _gs_sel_cmd_buf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + mtl.MetalCtx.queue]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			test rax, rax
+			jz .mgd_err
+			mov [rsp + frame.cb], rax
+
+			lea rdi, [rel _gs_sel_renc]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.cb]
+			mov rdx, [rsp + frame.rp]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			test rax, rax
+			jz .mgd_err
+			mov [rsp + frame.enc], rax
+
+			lea rdi, [rel _gs_sel_set_rpso]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rax, [rsp + frame.pipe]
+			mov rdx, [rax + MetalGfxPipe.pso]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			cmp qword [r12 + MetalDrawDesc.depth_tex], 0
+			je .mgd_no_dss
+			lea rdi, [rel _gs_sel_set_dss]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rax, [rsp + frame.pipe]
+			mov rdx, [rax + MetalGfxPipe.dss]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+		.mgd_no_dss:
+
+			lea rdi, [rel _gs_sel_set_vbuf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov [rsp + frame.sel_vbuf], rax
+			mov rdx, [r12 + MetalDrawDesc.vb]
+			test rdx, rdx
+			jz .mgd_no_vb
+			mov rdi, [rsp + frame.enc]
+			mov rsi, [rsp + frame.sel_vbuf]
+			mov rdx, [rdx + mtl.MetalBuf.mtl_buf]
+			xor ecx, ecx
+			mov r8d, 5
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+		.mgd_no_vb:
+
+			mov eax, [r12 + MetalDrawDesc.vb_stride_u32]
+			mov [rsp + frame.stride_tmp], eax
+			lea rdi, [rel _gs_sel_set_vbytes]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			lea rdx, [rsp + frame.stride_tmp]
+			mov ecx, 4
+			mov r8d, 6
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+
+			mov rdx, [rsp + frame.vs_buf0]
+			test rdx, rdx
+			jz .mgd_no_vbuf0
+			mov rdi, [rsp + frame.enc]
+			mov rsi, [rsp + frame.sel_vbuf]
+			mov rdx, [rdx + mtl.MetalBuf.mtl_buf]
+			xor ecx, ecx
+			xor r8d, r8d
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+		.mgd_no_vbuf0:
+
+			mov rdx, [r12 + MetalDrawDesc.vs_unif]
+			test rdx, rdx
+			jz .mgd_no_vu
+			mov rdi, [rsp + frame.enc]
+			mov rsi, [rsp + frame.sel_vbuf]
+			mov rdx, [rdx + mtl.MetalBuf.mtl_buf]
+			xor ecx, ecx
+			mov r8d, 4
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+		.mgd_no_vu:
+
+			cmp qword [r12 + MetalDrawDesc.fs_unif], 0
+			je .mgd_no_fu
+			lea rdi, [rel _gs_sel_set_fbuf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rdx, [r12 + MetalDrawDesc.fs_unif]
+			mov rdx, [rdx + mtl.MetalBuf.mtl_buf]
+			xor ecx, ecx
+			mov r8d, 4
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+		.mgd_no_fu:
+
+			cmp qword [r12 + MetalDrawDesc.tex0], 0
+			je .mgd_no_tex0
+			lea rdi, [rel _gs_sel_set_ftex]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rdx, [r12 + MetalDrawDesc.tex0]
+			mov rdx, [rdx + MetalTex.mtl_tex]
+			xor ecx, ecx
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_4
+			lea rdi, [rel _gs_sel_set_fsamp]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rax, [rsp + frame.pipe]
+			mov rdx, [rax + MetalGfxPipe.samp]
+			xor ecx, ecx
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_4
+		.mgd_no_tex0:
+
+			lea rdi, [rel _gs_sel_draw_inst]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov edx, MTL_PRIM_TRIANGLE
+			xor ecx, ecx
+			mov r8d, [r12 + MetalDrawDesc.vcount]
+			mov r9, [rsp + frame.inst_cnt]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_gfx_6
+
+			lea rdi, [rel _gs_sel_end_enc]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.enc]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+
+			lea rdi, [rel _gs_sel_commit]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.cb]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+
+			lea rdi, [rel _gs_sel_wait]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.cb]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract mtl.cb_mtl_1
+			xor eax, eax
+			jmp .mgd_done
+		.mgd_err:
+			mov rdi, [rsp + frame.pool]
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rax, -1
+		.mgd_done:
+		end
+		ret
+
+	// cmd_begin_pass(rdi=MetalCtx*, rsi=MetalRenderPass*, rdx=MetalGfxPipe*, rcx=const MetalDrawDesc*) -> rax=0 / -1
+	cmd_begin_pass:
+		frame save rbx, r12, r13, r14, outargs 32, locals(stride_tmp: u32, _p0: u32, pass: u64, pipe: u64, rp: u64), align 16
+			test rdi, rdi
+			jz .cbp_err_np
+			test rsi, rsi
+			jz .cbp_err_np
+			test rdx, rdx
+			jz .cbp_err_np
+			test rcx, rcx
+			jz .cbp_err_np
+			mov rbx, rdi
+			mov [rsp + frame.pass], rsi
+			mov [rsp + frame.pipe], rdx
+			mov r12, rcx
+			mov r13, [rbx + mtl.MetalCtx.procs]
+			mov [rsi + MetalRenderPass.ctx], rbx
+			mov [rsi + MetalRenderPass.pipe], rdx
+			mov qword [rsi + MetalRenderPass.idx_buf], 0
+			mov dword [rsi + MetalRenderPass.idx_type], 0
+
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_push]
+			call rax // advise:contract mtl.cb_mtl_0
+			mov rcx, [rsp + frame.pass]
+			mov [rcx + MetalRenderPass.pool], rax
+
+			lea rdi, [rel _gs_cls_rpass]
+			mov rax, [r13 + mtl.MetalProcs.objc_get_class]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov r14, rax
+			lea rdi, [rel _gs_sel_rpass]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			test rax, rax
+			jz .cbp_err
+			mov [rsp + frame.rp], rax
+
+			cmp qword [r12 + MetalDrawDesc.color_tex], 0
+			je .cbp_no_col
+			lea rdi, [rel _gs_sel_col_atts]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.rp]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			mov r14, rax
+			lea rdi, [rel _gs_sel_idx_sub]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			xor edx, edx
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov r14, rax
+			lea rdi, [rel _gs_sel_set_tex]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [r12 + MetalDrawDesc.color_tex]
+			mov rdx, [rdx + MetalTex.mtl_tex]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_load]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_LOAD_CLEAR
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_store]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_STORE_STORE
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			mov rax, [r12 + MetalDrawDesc.clear_r]
+			mov [rsp + 0], rax
+			mov rax, [r12 + MetalDrawDesc.clear_g]
+			mov [rsp + 8], rax
+			mov rax, [r12 + MetalDrawDesc.clear_b]
+			mov [rsp + 16], rax
+			mov rax, [r12 + MetalDrawDesc.clear_a]
+			mov [rsp + 24], rax
+			lea rdi, [rel _gs_sel_set_ccol]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+		.cbp_no_col:
+
+			cmp qword [r12 + MetalDrawDesc.depth_tex], 0
+			je .cbp_no_dep
+			lea rdi, [rel _gs_sel_d_att]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rsp + frame.rp]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			mov r14, rax
+			lea rdi, [rel _gs_sel_set_tex]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [r12 + MetalDrawDesc.depth_tex]
+			mov rdx, [rdx + MetalTex.mtl_tex]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_load]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_LOAD_CLEAR
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_store]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			xor edx, edx                    // MTL_STORE_DONTCARE = 0
+			cmp qword [r12 + MetalDrawDesc.color_tex], 0
+			jne .cbp_ds_ok
+			mov edx, MTL_STORE_STORE
+		.cbp_ds_ok:
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			lea rdi, [rel _gs_sel_set_cdep]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			movsd xmm0, [rel _gs_f64_one]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_gfx_clear_depth
+		.cbp_no_dep:
+
+			lea rdi, [rel _gs_sel_cmd_buf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + mtl.MetalCtx.queue]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+			test rax, rax
+			jz .cbp_err
+			mov rcx, [rsp + frame.pass]
+			mov [rcx + MetalRenderPass.cb], rax
+			mov r14, rax
+
+			lea rdi, [rel _gs_sel_renc]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.rp]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+			test rax, rax
+			jz .cbp_err
+			mov rcx, [rsp + frame.pass]
+			mov [rcx + MetalRenderPass.enc], rax
+			mov r14, rax
+
+			lea rdi, [rel _gs_sel_set_rpso]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [rsp + frame.pipe]
+			mov rdx, [rax + MetalGfxPipe.pso]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+
+			cmp qword [r12 + MetalDrawDesc.depth_tex], 0
+			je .cbp_no_dss
+			lea rdi, [rel _gs_sel_set_dss]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rax, [rsp + frame.pipe]
+			mov rdx, [rax + MetalGfxPipe.dss]
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_3
+		.cbp_no_dss:
+
+			cmp qword [r12 + MetalDrawDesc.vb], 0
+			je .cbp_no_vb
+			lea rdi, [rel _gs_sel_set_vbuf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [r12 + MetalDrawDesc.vb]
+			mov rdx, [rdx + mtl.MetalBuf.mtl_buf]
+			xor ecx, ecx
+			mov r8d, 5
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+		.cbp_no_vb:
+
+			mov eax, [r12 + MetalDrawDesc.vb_stride_u32]
+			mov [rsp + frame.stride_tmp], eax
+			lea rdi, [rel _gs_sel_set_vbytes]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			lea rdx, [rsp + frame.stride_tmp]
+			mov ecx, 4
+			mov r8d, 6
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+
+			xor eax, eax
+			jmp .cbp_done
+		.cbp_err:
+			mov rcx, [rsp + frame.pass]
+			mov rdi, [rcx + MetalRenderPass.pool]
+			mov rax, [r13 + mtl.MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract mtl.cb_mtl_1
+		.cbp_err_np:
+			mov rax, -1
+		.cbp_done:
+		end
+		ret
+
+	// cmd_bind_index_buf(rdi=MetalRenderPass*, rsi=MetalBuf* idx_buf, rdx=GPU_IDX_U16/U32) -> rax=0 / -1
+	cmd_bind_index_buf:
+		do
+			let pass @ abi.arg0, ib @ abi.arg1, itype @ abi.arg2, t0 @ abi.t0, res @ abi.ret0
+			if pass == 0 then
+				res = gt.GPU_ERR_INVALID
+				ret
+			end
+			if ib == 0 then
+				t0 = 0
+				mem64[pass + MetalRenderPass.idx_buf] = t0
+				mem32[pass + MetalRenderPass.idx_type] = t0
+				res = gt.GPU_OK
+				ret
+			end
+			t0 = mem64[ib + mtl.MetalBuf.mtl_buf]
+			mem64[pass + MetalRenderPass.idx_buf] = t0
+			t0 = 0
+			if itype == gt.GPU_IDX_U32 then
+				t0 = 1
+			end
+			mem32[pass + MetalRenderPass.idx_type] = t0
+			res = gt.GPU_OK
+			ret
+		end
+
+	// cmd_draw_fast(rdi=MetalRenderPass*, rsi=MetalBuf* vs_unif_or_0, rdx=MetalBuf* fs_unif_or_0, rcx=count) -> rax=0 / -1
+	cmd_draw_fast:
+		frame save rbx, r12, r13, r14, outargs 16, locals(vs_u: u64, fs_u: u64), align 16
+			test rdi, rdi
+			jz .cdf_err
+			test rcx, rcx
+			jz .cdf_err
+			mov rbx, rdi
+			mov [rsp + frame.vs_u], rsi
+			mov [rsp + frame.fs_u], rdx
+			mov r12, rcx
+			mov rax, [rbx + MetalRenderPass.ctx]
+			mov r13, [rax + mtl.MetalCtx.procs]
+			mov r14, [rbx + MetalRenderPass.enc]
+
+			cmp qword [rsp + frame.vs_u], 0
+			je .cdf_no_vu
+			lea rdi, [rel _gs_sel_set_vbuf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.vs_u]
+			mov rdx, [rdx + mtl.MetalBuf.mtl_buf]
+			xor ecx, ecx
+			mov r8d, 4
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+		.cdf_no_vu:
+
+			cmp qword [rsp + frame.fs_u], 0
+			je .cdf_no_fu
+			lea rdi, [rel _gs_sel_set_fbuf]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov rdx, [rsp + frame.fs_u]
+			mov rdx, [rdx + mtl.MetalBuf.mtl_buf]
+			xor ecx, ecx
+			mov r8d, 4
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+		.cdf_no_fu:
+
+			cmp qword [rbx + MetalRenderPass.idx_buf], 0
+			jne .cdf_idx
+			lea rdi, [rel _gs_sel_draw_prim]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_PRIM_TRIANGLE
+			xor ecx, ecx
+			mov r8, r12
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_5
+			xor eax, eax
+			jmp .cdf_done
+		.cdf_idx:
+			lea rdi, [rel _gs_sel_draw_idx]
+			mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, r14
+			mov edx, MTL_PRIM_TRIANGLE
+			mov rcx, r12
+			mov r8d, [rbx + MetalRenderPass.idx_type]
+			mov r9, [rbx + MetalRenderPass.idx_buf]
+			mov qword [rsp + 0], 0          // indexBufferOffset = 0 (7th arg on stack)
+			mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract cb_gfx_6
+			xor eax, eax
+			jmp .cdf_done
+		.cdf_err:
+			mov rax, -1
+		.cdf_done:
+		end
+		ret
+
+	// cmd_end_pass(rdi=MetalRenderPass*) -> rax=0 / -1
+	cmd_end_pass:
+		frame save rbx, r12, align 16
+			test rdi, rdi
+			jz .cep_err
+			mov rbx, rdi
+			mov rax, [rbx + MetalRenderPass.ctx]
+			mov r12, [rax + mtl.MetalCtx.procs]
+
+			lea rdi, [rel _gs_sel_end_enc]
+			mov rax, [r12 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + MetalRenderPass.enc]
+			mov rax, [r12 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+
+			lea rdi, [rel _gs_sel_commit]
+			mov rax, [r12 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + MetalRenderPass.cb]
+			mov rax, [r12 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+
+			lea rdi, [rel _gs_sel_wait]
+			mov rax, [r12 + mtl.MetalProcs.sel_register_name]
+			call rax // advise:contract mtl.cb_mtl_1
+			mov rsi, rax
+			mov rdi, [rbx + MetalRenderPass.cb]
+			mov rax, [r12 + mtl.MetalProcs.objc_msg_send]
+			call rax // advise:contract mtl.cb_mtl_2
+
+			mov rdi, [rbx + MetalRenderPass.pool]
+			mov rax, [r12 + mtl.MetalProcs.autorelease_pool_pop]
+			call rax // advise:contract mtl.cb_mtl_1
+			xor eax, eax
+			jmp .cep_done
+		.cep_err:
+			mov rax, -1
+		.cep_done:
+		end
+		ret
+
+	align 8
+	_gs_f64_one:       f64 1.0
+	_gs_cls_tex_desc:  byte "MTLTextureDescriptor", 0
+	_gs_cls_rpd:       byte "MTLRenderPipelineDescriptor", 0
+	_gs_cls_dsd:       byte "MTLDepthStencilDescriptor", 0
+	_gs_cls_sampd:     byte "MTLSamplerDescriptor", 0
+	_gs_cls_rpass:     byte "MTLRenderPassDescriptor", 0
+	_gs_sel_new:       byte "new", 0
+	_gs_sel_set_pf:    byte "setPixelFormat:", 0
+	_gs_sel_set_w:     byte "setWidth:", 0
+	_gs_sel_set_h:     byte "setHeight:", 0
+	_gs_sel_set_usage: byte "setUsage:", 0
+	_gs_sel_set_smode: byte "setStorageMode:", 0
+	_gs_sel_new_tex:   byte "newTextureWithDescriptor:", 0
+	_gs_sel_repl_reg:  byte "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", 0
+	_gs_sel_get_bytes: byte "getBytes:bytesPerRow:fromRegion:mipmapLevel:", 0
+	_gs_sel_utf8:      byte "stringWithUTF8String:", 0
+	_gs_sel_new_lib:   byte "newLibraryWithSource:options:error:", 0
+	_gs_sel_new_fn:    byte "newFunctionWithName:", 0
+	_gs_sel_set_vfn:   byte "setVertexFunction:", 0
+	_gs_sel_set_ffn:   byte "setFragmentFunction:", 0
+	_gs_sel_col_atts:  byte "colorAttachments", 0
+	_gs_sel_idx_sub:   byte "objectAtIndexedSubscript:", 0
+	_gs_sel_set_dpf:   byte "setDepthAttachmentPixelFormat:", 0
+	_gs_sel_new_rpso:  byte "newRenderPipelineStateWithDescriptor:error:", 0
+	_gs_sel_set_dcmp:  byte "setDepthCompareFunction:", 0
+	_gs_sel_set_dw:    byte "setDepthWriteEnabled:", 0
+	_gs_sel_new_dss:   byte "newDepthStencilStateWithDescriptor:", 0
+	_gs_sel_set_saddr: byte "setSAddressMode:", 0
+	_gs_sel_set_taddr: byte "setTAddressMode:", 0
+	_gs_sel_new_samp:  byte "newSamplerStateWithDescriptor:", 0
+	_gs_sel_rpass:     byte "renderPassDescriptor", 0
+	_gs_sel_set_tex:   byte "setTexture:", 0
+	_gs_sel_set_load:  byte "setLoadAction:", 0
+	_gs_sel_set_store: byte "setStoreAction:", 0
+	_gs_sel_set_ccol:  byte "setClearColor:", 0
+	_gs_sel_d_att:     byte "depthAttachment", 0
+	_gs_sel_set_cdep:  byte "setClearDepth:", 0
+	_gs_sel_cmd_buf:   byte "commandBuffer", 0
+	_gs_sel_renc:      byte "renderCommandEncoderWithDescriptor:", 0
+	_gs_sel_set_rpso:  byte "setRenderPipelineState:", 0
+	_gs_sel_set_dss:   byte "setDepthStencilState:", 0
+	_gs_sel_set_vbuf:  byte "setVertexBuffer:offset:atIndex:", 0
+	_gs_sel_set_vbytes: byte "setVertexBytes:length:atIndex:", 0
+	_gs_sel_set_fbuf:  byte "setFragmentBuffer:offset:atIndex:", 0
+	_gs_sel_set_ftex:  byte "setFragmentTexture:atIndex:", 0
+	_gs_sel_set_fsamp: byte "setFragmentSamplerState:atIndex:", 0
+	_gs_sel_draw_prim: byte "drawPrimitives:vertexStart:vertexCount:", 0
+	_gs_sel_draw_inst: byte "drawPrimitives:vertexStart:vertexCount:instanceCount:", 0
+	_gs_sel_draw_idx:  byte "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:", 0
+	_gs_sel_end_enc:   byte "endEncoding", 0
+	_gs_sel_commit:    byte "commit", 0
+	_gs_sel_wait:      byte "waitUntilCompleted", 0
+	_gs_fn_main:       byte "sapphire_main", 0
+
+	end
+end

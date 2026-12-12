@@ -66,6 +66,8 @@ GPU_IDX_U32            = 2
 GPU_COLOR_RGBA8        = 0
 GPU_COLOR_BGRA8        = 1
 GPU_COLOR_RGBA16F      = 2      // Linear 4x IEEE-754 binary16 HDR color target (8 bytes/pixel)
+GPU_COLOR_R32_UINT     = 3      // Linear 32-bit unsigned integer ID/picking target (4 bytes/pixel)
+GPU_COLOR_NONE         = 0xffffffff // Depth-only Z32_FLOAT pass (no color attachment)
 
 GPU_TEX_FILTER_NEAREST = 0
 GPU_TEX_FILTER_LINEAR  = 1
@@ -352,7 +354,7 @@ struct GpuRenderPass
 	vb_gpu_va:           u64    // +72  vertex buffer GPU VA
 	vb_stride:           u32    // +80  bytes per vertex
 	vertex_count:        u32    // +84  vertex/index count (when not STATE_ONLY)
-	color_swap:          u32    // +88  GPU_COLOR_RGBA8 / GPU_COLOR_BGRA8
+	color_swap:          u32    // +88  GPU_COLOR_RGBA8 / BGRA8 / RGBA16F / R32_UINT / NONE
 	color_pitch:         u32    // +92  optional explicit row stride in bytes (0 = width * 4)
 	fs_tex_table_gpu_va: u64    // +96  optional bound FS texture/sampler table GPU VA
 	idx_gpu_va:          u64    // +104 optional index buffer GPU VA

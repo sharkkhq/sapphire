@@ -274,11 +274,21 @@ if_arch x86_64
 			mov r13, [rbx + apm4.AmdPm4Stream.dwords]
 
 			// Validate render target, shaders, vertex buffer, and counts
+			mov eax, [r12 + AmdGfxDrawDesc.color_swap]
+			cmp eax, 0xffffffff
+			je .val_depth_only
+			cmp eax, 3
+			ja .fail_rb
 			mov rax, [r12 + AmdGfxDrawDesc.color_gpu_va]
 			test rax, rax
 			jz .fail_rb
 			test rax, 255
 			jnz .fail_rb
+			jmp .val_dims
+		.val_depth_only:
+			cmp qword [r12 + AmdGfxDrawDesc.depth_gpu_va], 0
+			je .fail_rb
+		.val_dims:
 			mov eax, [r12 + AmdGfxDrawDesc.width]
 			cmp eax, 64
 			jb .fail_rb
@@ -333,8 +343,6 @@ if_arch x86_64
 		.cnt_ok:
 			cmp dword [r12 + AmdGfxDrawDesc.cull_mode], 2
 			ja .fail_rb
-			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 2
-			ja .fail_rb
 			cmp dword [r12 + AmdGfxDrawDesc.idx_type], 2
 			ja .fail_rb
 			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_STATE_ONLY
@@ -376,6 +384,8 @@ if_arch x86_64
 			shl rax, 1
 		.clr_sz_ok:
 			mov [rsp + frame.ud + 0], rax
+			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 0xffffffff
+			je .chk_clr_depth
 			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_CLEAR_COLOR
 			jz .chk_clr_depth
 			mov rdi, rbx
@@ -1130,10 +1140,23 @@ if_arch x86_64
 			test rax, rax
 			jz .fail_rb
 
-			// PS exports compressed 4x fp16 RGBA (SPI_SHADER_FP16_ABGR = 4) -> MRT0 (required for GFX10.3 RB+ blending!)
+			// PS color export format:
+			//   RGBA8/BGRA8/RGBA16F: SPI_SHADER_FP16_ABGR (4)
+			//   R32_UINT (3):        SPI_SHADER_32_R (1)
+			//   COLOR_NONE (depth):  0 (disabled)
 			mov rdi, rbx
 			mov esi, ag3d.SPI_SHADER_COL_FORMAT
 			mov edx, ag3d.SPI_SHADER_FP16_ABGR
+			mov eax, [r12 + AmdGfxDrawDesc.color_swap]
+			cmp eax, 3
+			jne .chk_col_fmt_none
+			mov edx, ag3d.SPI_SHADER_32_R
+			jmp .set_col_fmt
+		.chk_col_fmt_none:
+			cmp eax, 0xffffffff
+			jne .set_col_fmt
+			xor edx, edx
+		.set_col_fmt:
 			call apm4.emit_set_context_reg1
 			test rax, rax
 			jz .fail_rb
@@ -1144,16 +1167,77 @@ if_arch x86_64
 			test rax, rax
 			jz .fail_rb
 
-			// 7. Color Target MRT0 (linear RGBA8/BGRA8 UNORM)
+			// 7. Color Target MRT0 (linear RGBA8/BGRA8/RGBA16F/R32_UINT, or disabled for depth-only)
+			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 0xffffffff
+			jne .cb_mrt0_enabled
 			mov rdi, rbx
 			mov esi, ag3d.CB_TARGET_MASK
-			mov edx, 0xf
+			xor edx, edx
 			call apm4.emit_set_context_reg1
 			test rax, rax
 			jz .fail_rb
 			mov rdi, rbx
 			mov esi, ag3d.CB_SHADER_MASK
+			xor edx, edx
+			call apm4.emit_set_context_reg1
+			test rax, rax
+			jz .fail_rb
+			mov rdi, rbx
+			mov esi, ag3d.CB_COLOR_CONTROL
+			mov edx, ag3d.CB_DISABLE << ag3d.CB_COLOR_CONTROL_MODE_SHIFT
+			call apm4.emit_set_context_reg1
+			test rax, rax
+			jz .fail_rb
+			mov rdi, rbx
+			mov esi, ag3d.CB_BLEND0_CONTROL
+			xor edx, edx
+			call apm4.emit_set_context_reg1
+			test rax, rax
+			jz .fail_rb
+			mov rdi, rbx
+			mov esi, ag3d.SX_PS_DOWNCONVERT
+			xor edx, edx
+			call apm4.emit_set_context_reg1
+			test rax, rax
+			jz .fail_rb
+			mov rdi, rbx
+			mov esi, ag3d.SX_BLEND_OPT_EPSILON
+			xor edx, edx
+			call apm4.emit_set_context_reg1
+			test rax, rax
+			jz .fail_rb
+			mov rdi, rbx
+			mov esi, ag3d.SX_BLEND_OPT_CONTROL
+			xor edx, edx
+			call apm4.emit_set_context_reg1
+			test rax, rax
+			jz .fail_rb
+			mov rdi, rbx
+			mov esi, ag3d.CB_COLOR0_INFO
+			xor edx, edx
+			call apm4.emit_set_context_reg1
+			test rax, rax
+			jz .fail_rb
+			jmp .after_cb_mrt0
+
+		.cb_mrt0_enabled:
 			mov edx, 0xf
+			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 3
+			jne .set_cb_tmask
+			mov edx, 0x1
+		.set_cb_tmask:
+			mov rdi, rbx
+			mov esi, ag3d.CB_TARGET_MASK
+			call apm4.emit_set_context_reg1
+			test rax, rax
+			jz .fail_rb
+			mov edx, 0xf
+			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 3
+			jne .set_cb_smask
+			mov edx, 0x1
+		.set_cb_smask:
+			mov rdi, rbx
+			mov esi, ag3d.CB_SHADER_MASK
 			call apm4.emit_set_context_reg1
 			test rax, rax
 			jz .fail_rb
@@ -1166,6 +1250,8 @@ if_arch x86_64
 			mov rdi, rbx
 			mov esi, ag3d.CB_BLEND0_CONTROL
 			xor edx, edx
+			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 3
+			je .set_blend0
 			mov eax, [r12 + AmdGfxDrawDesc.draw_flags]
 			test eax, AMD_GFX_DRAW_BLEND_PREMUL
 			jz .chk_add_blend
@@ -1181,12 +1267,12 @@ if_arch x86_64
 			jz .fail_rb
 			// RB+ downconvert + blend-opt state:
 			//   RGBA8/BGRA8 (color_swap 0..1): SX_RT_EXPORT_8_8_8_8 (5), epsilon 8BIT (7)
-			//   RGBA16F     (color_swap 2):    SX_RT_EXPORT_NO_OPT  (0), epsilon 0 (1:1 FP16_ABGR!)
+			//   RGBA16F/R32_UINT (2..3):       SX_RT_EXPORT_NO_OPT  (0), epsilon 0
 			mov rdi, rbx
 			mov esi, ag3d.SX_PS_DOWNCONVERT
 			mov edx, 5                  // V_028754_SX_RT_EXPORT_8_8_8_8
 			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 2
-			jne .set_sx_down
+			jb .set_sx_down
 			xor edx, edx
 		.set_sx_down:
 			call apm4.emit_set_context_reg1
@@ -1196,7 +1282,7 @@ if_arch x86_64
 			mov esi, ag3d.SX_BLEND_OPT_EPSILON
 			mov edx, 7                  // V_028758_8BIT_FORMAT
 			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 2
-			jne .set_sx_eps
+			jb .set_sx_eps
 			xor edx, edx
 		.set_sx_eps:
 			call apm4.emit_set_context_reg1
@@ -1211,6 +1297,8 @@ if_arch x86_64
 			mov rdi, rbx
 			mov esi, 0x28760            // SX_MRT0_BLEND_OPT
 			mov edx, 0x06000600         // OPT_COMB_BLEND_DISABLED (color & alpha)
+			cmp dword [r12 + AmdGfxDrawDesc.color_swap], 3
+			je .set_mrt_opt
 			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_BLEND_PREMUL | AMD_GFX_DRAW_BLEND_ADDITIVE
 			jz .set_mrt_opt
 			mov edx, 0x01770177         // PRESERVE_NONE_IGNORE_NONE + OPT_COMB_ADD (safe for PREMUL & ADDITIVE)
@@ -1252,15 +1340,21 @@ if_arch x86_64
 			// CB_COLOR0_INFO:
 			//   color_swap 0..1: COLOR_8_8_8_8 | NUMBER_UNORM | BLEND_CLAMP | SIMPLE_FLOAT | COMP_SWAP
 			//   color_swap 2:    COLOR_16_16_16_16 | NUMBER_FLOAT(7) | SIMPLE_FLOAT | ROUND_MODE (unclamped HDR!)
+			//   color_swap 3:    COLOR_32 | NUMBER_UINT(4) | BLEND_BYPASS (R32_UINT ID/picking buffer!)
 			mov eax, [r12 + AmdGfxDrawDesc.color_swap]
 			cmp eax, 2
 			je .cb_info_f16
+			cmp eax, 3
+			je .cb_info_r32u
 			mov edx, (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
 			shl eax, ag3d.CB_COLOR0_INFO_COMP_SWAP_SHIFT
 			or edx, eax
 			jmp .set_cb_info
 		.cb_info_f16:
 			mov edx, (ag3d.COLOR_16_16_16_16 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (7 << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | ag3d.CB_COLOR0_INFO_ROUND_MODE_MASK
+			jmp .set_cb_info
+		.cb_info_r32u:
+			mov edx, (ag3d.COLOR_32 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (4 << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_BYPASS_MASK
 		.set_cb_info:
 			mov rdi, rbx
 			mov esi, ag3d.CB_COLOR0_INFO
@@ -1295,6 +1389,7 @@ if_arch x86_64
 			test rax, rax
 			jz .fail_rb
 
+		.after_cb_mrt0:
 			// 8. Optional Hardware Depth Buffer (DB Z32_FLOAT, SW_64KB_Z)
 			mov rdi, rbx
 			mov esi, ag3d.DB_RENDER_CONTROL

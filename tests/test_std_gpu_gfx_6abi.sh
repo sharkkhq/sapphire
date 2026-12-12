@@ -1,0 +1,860 @@
+#!/usr/bin/env bash
+# tests/test_std_gpu_gfx_6abi.sh — 6-ABI, Win64, Linux WSI, Darwin x64 Metal, and MRT/R32_UINT + D32F Verification Suite
+set -euo pipefail
+
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+source "$(dirname "$0")/test_common.sh"
+
+TMP="$(mktemp -d /tmp/opencode/test_gpu_gfx_6abi.XXXXXX 2>/dev/null || mktemp -d /tmp/test_gpu_gfx_6abi.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+ALL_MODS=(
+	"std/gfx/vk_rt.asm"
+	"std/gfx/spirv_emit.asm"
+	"std/gfx/vk_win32.asm"
+	"std/gfx/d3d12_rt.asm"
+	"std/gfx/d3d12_win32.asm"
+	"std/gfx/vk_linux.asm"
+	"std/gpu/apple/metal_rt.asm"
+	"std/gpu/apple/metal_gfx.asm"
+	"std/gpu/backend_gpuapple_msl_abidarwin_x64.asm"
+	"std/gpu/types.asm"
+	"std/gpu/amd/gfx.asm"
+	"std/gpu/adreno/gfx.asm"
+	"std/gpu/intel/gfx.asm"
+)
+
+echo "=== 1. Static pin-safety grep (ZERO abi.s5 / r15 / x28 in code) ==="
+for mod in "${ALL_MODS[@]}"; do
+	if sed 's://.*::' "$mod" | grep -En '\b(abi\.s5|r15|r15d|r15w|r15b|x28|w28)\b'; then
+		echo "FAIL: forbidden pinned register reference found in $mod"
+		exit 1
+	fi
+done
+echo "PASS: ZERO abi.s5 / r15 / x28 references across all 13 modules"
+
+echo "=== 2. Zero-byte-on-import checks across required ABIs ==="
+check_zero() {
+	local mod="$1"
+	shift
+	cat > "$TMP/zero.asm" <<EOF
+import "$mod" as m
+EOF
+	for tgt in "$@"; do
+		"$SAPPHIRE" build --target "$tgt" "$TMP/zero.asm" -o "$TMP/zero.bin"
+		local sz
+		sz="$(wc -c < "$TMP/zero.bin" | tr -d ' ')"
+		if [ "$sz" -ne 0 ]; then
+			echo "FAIL: $mod emitted $sz bytes on import ($tgt)"
+			exit 1
+		fi
+	done
+}
+
+check_zero "std/gfx/vk_rt.asm"      sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
+check_zero "std/gfx/spirv_emit.asm" sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
+check_zero "std/gfx/vk_win32.asm"   win64_x64 win64_a64
+check_zero "std/gfx/d3d12_rt.asm"   win64_x64 win64_a64
+check_zero "std/gfx/d3d12_win32.asm" win64_x64 win64_a64
+check_zero "std/gfx/vk_linux.asm"   sysv_x64 aapcs64
+check_zero "std/gpu/apple/metal_rt.asm"  darwin_a64 darwin_x64
+check_zero "std/gpu/apple/metal_gfx.asm" darwin_a64 darwin_x64
+check_zero "std/gpu/backend_gpuapple_msl_abidarwin_x64.asm" darwin_x64
+check_zero "std/gpu/types.asm"      sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
+check_zero "std/gpu/amd/gfx.asm"    sysv_x64
+check_zero "std/gpu/adreno/gfx.asm" aapcs64
+check_zero "std/gpu/intel/gfx.asm"  sysv_x64 aapcs64
+echo "PASS: all 13 modules emit 0 bytes on import across all required ABIs"
+
+echo "=== 3. Static contract & pin-safe proofs across ALL required ABIs ==="
+# 3a. 6-ABI Layer 1: vk_rt + spirv_emit
+cat > "$TMP/chk_6abi.asm" <<'EOF'
+import "std/gfx/vk_rt.asm" as vkrt
+import "std/gfx/spirv_emit.asm" as spve
+emit vkrt.text
+emit spve.text
+EOF
+"$SAPPHIRE" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 --contracts --pin-safe "$TMP/chk_6abi.asm" >/dev/null
+echo "PASS: vk_rt + spirv_emit -> 13/13 PROVEN across all 6 ABIs (0 findings)"
+
+# 3b. Win64 x64 + Win64 a64: vk_win32, d3d12_rt, d3d12_win32
+cat > "$TMP/chk_win64_vk.asm" <<'EOF'
+import "std/gfx/vk_rt.asm" as vkrt
+import "std/gfx/vk_win32.asm" as vkw
+emit vkrt.text
+emit vkw.text
+emit vkw.iat
+emit vkw.idt
+emit vkw.rdata
+EOF
+"$SAPPHIRE" check --target win64_x64,win64_a64 --contracts --pin-safe "$TMP/chk_win64_vk.asm" >/dev/null
+
+cat > "$TMP/chk_win64_d12.asm" <<'EOF'
+import "std/gfx/d3d12_rt.asm" as d12rt
+import "std/gfx/d3d12_win32.asm" as d12w
+emit d12rt.text
+emit d12w.text
+emit d12w.iat
+emit d12w.idt
+emit d12w.rdata
+EOF
+"$SAPPHIRE" check --target win64_x64,win64_a64 --contracts --pin-safe "$TMP/chk_win64_d12.asm" >/dev/null
+echo "PASS: vk_win32 + d3d12_rt + d3d12_win32 -> PROVEN on win64_x64 & win64_a64 (0 findings)"
+
+# 3c. Linux sysv_x64 + aapcs64: vk_linux
+cat > "$TMP/chk_vk_linux.asm" <<'EOF'
+import "std/gfx/vk_linux.asm" as vkl
+emit vkl.text
+EOF
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --pin-safe "$TMP/chk_vk_linux.asm" >/dev/null
+cat > "$TMP/chk_vk_linux_pin.asm" <<'EOF'
+import "std/gfx/vk_linux.asm" as vkl
+pin rt @ sysv_x64:r15, aapcs64:x28
+emit vkl.text
+EOF
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/chk_vk_linux_pin.asm" >/dev/null
+echo "PASS: vk_linux -> 4/4 PROVEN on sysv_x64 & aapcs64 under pin-safe (0 findings)"
+
+# 3d. Darwin a64 + x64: metal_rt + metal_gfx + backend_gpuapple_msl_abidarwin_x64
+cat > "$TMP/chk_metal.asm" <<'EOF'
+import "std/gpu/apple/msl.asm" as msl
+import "std/gpu/apple/metal_rt.asm" as mtl
+import "std/gpu/apple/metal_gfx.asm" as mgfx
+emit msl.text
+emit mtl.text
+emit mtl.lower_text
+emit mgfx.text
+EOF
+"$SAPPHIRE" check --target darwin_a64,darwin_x64 --contracts --pin-safe "$TMP/chk_metal.asm" >/dev/null
+
+cat > "$TMP/chk_metal_be_x64.asm" <<'EOF'
+import "std/gpu/backend.asm" as gpu
+emit gpu.core
+emit gpu.compute
+emit gpu.text
+emit gpu.gfx
+EOF
+"$SAPPHIRE" check --target darwin_x64 --gpu apple_msl --contracts --pin-safe "$TMP/chk_metal_be_x64.asm" >/dev/null
+echo "PASS: metal_rt + metal_gfx (darwin_a64 & darwin_x64) + backend_gpuapple_msl_abidarwin_x64 -> PROVEN (0 findings)"
+
+# 3e. GPU gfx backends: amd/gfx, adreno/gfx, intel/gfx
+cat > "$TMP/chk_amd.asm" <<'EOF'
+import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/gfx.asm" as agfx
+emit apm4.text
+emit agfx.text
+EOF
+"$SAPPHIRE" check --target sysv_x64 --contracts --pin-safe "$TMP/chk_amd.asm" >/dev/null
+
+cat > "$TMP/chk_adreno.asm" <<'EOF'
+import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/gfx.asm" as gfx
+emit pm4.text
+emit gfx.text
+EOF
+"$SAPPHIRE" check --target aapcs64 --contracts --pin-safe "$TMP/chk_adreno.asm" >/dev/null
+
+cat > "$TMP/chk_intel.asm" <<'EOF'
+import "std/gpu/intel/cmd.asm" as icmd
+import "std/gpu/intel/gfx.asm" as igfx
+emit icmd.text
+emit igfx.text
+EOF
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --pin-safe "$TMP/chk_intel.asm" >/dev/null
+cat > "$TMP/chk_intel_pin.asm" <<'EOF'
+import "std/gpu/intel/cmd.asm" as icmd
+import "std/gpu/intel/gfx.asm" as igfx
+pin rt @ sysv_x64:r15, aapcs64:x28
+emit icmd.text
+emit igfx.text
+EOF
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/chk_intel_pin.asm" >/dev/null
+echo "PASS: amd/gfx + adreno/gfx + intel/gfx -> PROVEN under --pin-safe (0 findings)"
+
+echo "=== 4. Dual-arch runtime test: spirv_emit + vk_rt + vk_linux + intel/gfx (R32_UINT & D32F) ==="
+cat > "$TMP/rt_dual.asm" <<'EOF'
+import "std/abi/linux.asm" as sys
+import "std/elf64_exe.asm" as elf_exe
+import "std/gfx/vulkan.asm" as vk
+import "std/gfx/vk_rt.asm" as vkrt
+import "std/gfx/spirv.asm" as spv
+import "std/gfx/spirv_emit.asm" as spve
+import "std/gfx/vk_linux.asm" as vkl
+import "std/gpu/types.asm" as gt
+import "std/gpu/intel/mi_regs.asm" as mi
+import "std/gpu/intel/cmd.asm" as icmd
+import "std/gpu/intel/gfx.asm" as igfx
+
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
+
+emit vkrt.text
+emit spve.text
+emit vkl.text
+emit icmd.text
+emit igfx.text
+
+// Mock Vulkan Linux WSI callbacks (portable do ... end)
+mock_create_wl:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, res @ abi.ret0
+		t0 = mem32[a1 + vkl.VkWaylandSurfaceCreateInfoKHR.s_type]
+		movi @res, vkl.VK_STYPE_WAYLAND_SURFACE_CREATE_INFO_KHR
+		if t0 ~= res then
+			res = -1
+			ret
+		end
+		movi @t0, 0x11223344
+		mem64[a3] = t0
+		res = 0
+		ret
+	end
+
+mock_create_xlib:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, res @ abi.ret0
+		t0 = mem32[a1 + vkl.VkXlibSurfaceCreateInfoKHR.s_type]
+		movi @res, vkl.VK_STYPE_XLIB_SURFACE_CREATE_INFO_KHR
+		if t0 ~= res then
+			res = -1
+			ret
+		end
+		movi @t0, 0x55667788
+		mem64[a3] = t0
+		res = 0
+		ret
+	end
+
+mock_create_sc:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, res @ abi.ret0
+		t0 = mem32[a1 + vk.VkSwapchainCreateInfoKHR.extent_w]
+		t0 = t0 << 16
+		res = mem32[a1 + vk.VkSwapchainCreateInfoKHR.extent_h]
+		t0 = t0 | res
+		mem64[a3] = t0
+		res = 0
+		ret
+	end
+
+mock_get_imgs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, res @ abi.ret0
+		t0 = 2
+		mem32[a2] = t0
+		movi @t0, 0xa001
+		mem64[a3 + 0] = t0
+		movi @t0, 0xa002
+		mem64[a3 + 8] = t0
+		res = 0
+		ret
+	end
+
+mock_create_view:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+		t0 = mem64[a1 + vk.VkImageViewCreateInfo.image]
+		movi @t1, 0x1000
+		t0 = t0 + t1
+		mem64[a3] = t0
+		res = 0
+		ret
+	end
+
+mock_noop:
+	do
+		let res @ abi.ret0
+		res = 0
+		ret
+	end
+
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+		let p0 @ abi.s0, p1 @ abi.s1
+		frame save abi.s0, abi.s1, abi.lr, locals(spv_buf: u32[512], w: spve.SpvWriter, args: u32[4], mprops: u32[16], bdesc: vkrt.VkImageBarrierDesc, barr: vk.VkImageMemoryBarrier, procs: vkl.VkLinuxProcs, sc: vkl.VkLinuxSwapchain, st: icmd.BatchStream, batch: u32[128], pass: gt.GpuRenderPass, surf: mi.RenderSurfaceState), align 16
+			// ---- 1. spirv_emit VS & FS verification ----
+			addr_stack @a0, frame.spv_buf
+			invoke spve.emit_lit_mesh_vs
+			if res <u 20 then
+				a0 = 10
+				goto .fail
+			end
+			addr_stack @p0, frame.spv_buf
+			t0 = mem32[p0 + 0]
+			movi @t1, spv.SPV_MAGIC
+			if t0 ~= t1 then
+				a0 = 11
+				goto .fail
+			end
+			t0 = mem32[p0 + 12]
+			if t0 ~= 48 then
+				a0 = 12
+				goto .fail
+			end
+
+			addr_stack @a0, frame.spv_buf
+			invoke spve.emit_lit_mesh_fs
+			if res <u 20 then
+				a0 = 13
+				goto .fail
+			end
+			t0 = mem32[p0 + 0]
+			movi @t1, spv.SPV_MAGIC
+			if t0 ~= t1 then
+				a0 = 14
+				goto .fail
+			end
+			t0 = mem32[p0 + 12]
+			if t0 ~= 98 then
+				a0 = 15
+				goto .fail
+			end
+
+			// Low-level SpvWriter + op_words
+			addr_stack @a0, frame.w
+			addr_stack @a1, frame.spv_buf
+			invoke spve.init
+			t0 = 11
+			mem32[stack + frame.args + 0] = t0
+			t0 = 22
+			mem32[stack + frame.args + 4] = t0
+			t0 = 33
+			mem32[stack + frame.args + 8] = t0
+			addr_stack @a0, frame.w
+			a1 = spv.OP_CONSTANT
+			addr_stack @a2, frame.args
+			a3 = 3
+			invoke spve.op_words
+			addr_stack @a0, frame.w
+			a1 = 42
+			invoke spve.finish
+			if res ~= 36 then
+				a0 = 16
+				goto .fail
+			end
+			t0 = mem32[p0 + 20]
+			movi @t1, (4 << 16) | spv.OP_CONSTANT
+			if t0 ~= t1 then
+				a0 = 17
+				goto .fail
+			end
+
+			// ---- 2. vk_rt find_memory_type & fill_image_barrier ----
+			t0 = 3
+			mem32[stack + frame.mprops + 0] = t0
+			t0 = 1
+			mem32[stack + frame.mprops + 4] = t0
+			t0 = 6
+			mem32[stack + frame.mprops + 12] = t0
+			t0 = 14
+			mem32[stack + frame.mprops + 20] = t0
+			addr_stack @a0, frame.mprops
+			a1 = 0x6
+			a2 = 6
+			invoke vkrt.find_memory_type
+			if res ~= 1 then
+				a0 = 20
+				goto .fail
+			end
+			addr_stack @a0, frame.mprops
+			a1 = 0x1
+			a2 = 6
+			invoke vkrt.find_memory_type
+			t1 = -1
+			if res ~= t1 then
+				a0 = 21
+				goto .fail
+			end
+
+			movi @t0, 0xdeadbeef
+			mem64[stack + frame.bdesc + vkrt.VkImageBarrierDesc.image] = t0
+			t0 = vk.VK_IMAGE_ASPECT_COLOR_BIT
+			mem32[stack + frame.bdesc + vkrt.VkImageBarrierDesc.aspect_mask] = t0
+			t0 = vk.VK_IMAGE_LAYOUT_UNDEFINED
+			mem32[stack + frame.bdesc + vkrt.VkImageBarrierDesc.old_layout] = t0
+			t0 = vk.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL
+			mem32[stack + frame.bdesc + vkrt.VkImageBarrierDesc.new_layout] = t0
+			t0 = 0
+			mem32[stack + frame.bdesc + vkrt.VkImageBarrierDesc.src_access] = t0
+			t0 = vk.VK_ACCESS_TRANSFER_READ_BIT
+			mem32[stack + frame.bdesc + vkrt.VkImageBarrierDesc.dst_access] = t0
+			addr_stack @a0, frame.barr
+			addr_stack @a1, frame.bdesc
+			invoke vkrt.fill_image_barrier
+			t0 = mem32[stack + frame.barr + vk.VkImageMemoryBarrier.s_type]
+			if t0 ~= vk.VK_STYPE_IMAGE_MEMORY_BARRIER then
+				a0 = 22
+				goto .fail
+			end
+
+			// ---- 3. vk_linux Wayland + Xlib surface + swapchain resize ----
+			addr_stack @p0, frame.procs
+			addr.near @t0, mock_create_wl
+			mem64[p0 + vkl.VkLinuxProcs.create_wayland_surface] = t0
+			addr.near @t0, mock_create_xlib
+			mem64[p0 + vkl.VkLinuxProcs.create_xlib_surface] = t0
+			addr.near @t0, mock_noop
+			mem64[p0 + vkl.VkLinuxProcs.destroy_surface] = t0
+			mem64[p0 + vkl.VkLinuxProcs.get_surface_caps] = t0
+			mem64[p0 + vkl.VkLinuxProcs.destroy_swapchain] = t0
+			mem64[p0 + vkl.VkLinuxProcs.device_wait_idle] = t0
+			mem64[p0 + vkl.VkLinuxProcs.destroy_image_view] = t0
+			addr.near @t0, mock_create_sc
+			mem64[p0 + vkl.VkLinuxProcs.create_swapchain] = t0
+			addr.near @t0, mock_get_imgs
+			mem64[p0 + vkl.VkLinuxProcs.get_swapchain_images] = t0
+			addr.near @t0, mock_create_view
+			mem64[p0 + vkl.VkLinuxProcs.create_image_view] = t0
+
+			addr_stack @p1, frame.sc
+			t0 = 0
+			a0 = 0
+			while a0 <u 26 do
+				mem64[p1 + a0 * 8] = t0
+				a0 = a0 + 1
+			end
+			t0 = 0x100
+			mem64[p1 + vkl.VkLinuxSwapchain.instance] = t0
+			t0 = 0x200
+			mem64[p1 + vkl.VkLinuxSwapchain.phys_dev] = t0
+			t0 = 0x300
+			mem64[p1 + vkl.VkLinuxSwapchain.device] = t0
+
+			a0 := p0
+			a1 := p1
+			movi @a2, 0x1111
+			movi @a3, 0x2222
+			invoke vkl.create_wayland_surface
+			if res ~= 0 then
+				a0 = 30
+				goto .fail
+			end
+			t0 = mem32[p1 + vkl.VkLinuxSwapchain.wsi_kind]
+			if t0 ~= vkl.VK_WSI_WAYLAND then
+				a0 = 31
+				goto .fail
+			end
+
+			a0 := p0
+			a1 := p1
+			movi @a2, 0x3333
+			movi @a3, 0x4444
+			invoke vkl.create_xlib_surface
+			if res ~= 0 then
+				a0 = 32
+				goto .fail
+			end
+			t0 = mem32[p1 + vkl.VkLinuxSwapchain.wsi_kind]
+			if t0 ~= vkl.VK_WSI_XLIB then
+				a0 = 33
+				goto .fail
+			end
+
+			a0 := p0
+			a1 := p1
+			a2 = 1280
+			a3 = 720
+			invoke vkl.resize
+			if res ~= 0 then
+				a0 = 34
+				goto .fail
+			end
+			t0 = mem32[p1 + vkl.VkLinuxSwapchain.width]
+			if t0 ~= 1280 then
+				a0 = 35
+				goto .fail
+			end
+			t0 = mem32[p1 + vkl.VkLinuxSwapchain.image_count]
+			if t0 ~= 2 then
+				a0 = 36
+				goto .fail
+			end
+			t0 = mem64[p1 + vkl.VkLinuxSwapchain.views + 0]
+			movi @t1, 0xb001
+			if t0 ~= t1 then
+				a0 = 37
+				goto .fail
+			end
+			a0 := p0
+			a1 := p1
+			invoke vkl.destroy
+			if res ~= 0 then
+				a0 = 38
+				goto .fail
+			end
+
+			// ---- 4. Intel Gen12/Xe R32_UINT surface state & depth-only D32F pass ----
+			addr_stack @p1, frame.pass
+			t0 = 0
+			a0 = 0
+			while a0 <u 16 do
+				mem64[p1 + a0 * 8] = t0
+				a0 = a0 + 1
+			end
+			movi @t0, 0x100000
+			mem64[p1 + gt.GpuRenderPass.color_gpu_va] = t0
+			t0 = 256
+			mem32[p1 + gt.GpuRenderPass.width] = t0
+			t0 = 256
+			mem32[p1 + gt.GpuRenderPass.height] = t0
+			t0 = gt.GPU_COLOR_R32_UINT
+			mem32[p1 + gt.GpuRenderPass.color_swap] = t0
+			addr_stack @a0, frame.surf
+			a1 := p1
+			invoke igfx.write_rt_surface_state
+			if res ~= gt.GPU_OK then
+				a0 = 40
+				goto .fail
+			end
+			t0 = mem32[stack + frame.surf + mi.RenderSurfaceState.dw0]
+			movi @t1, mi.SURF_TYPE_2D | (0x0d7 << 18)
+			if t0 ~= t1 then
+				a0 = 41
+				goto .fail
+			end
+
+			// Depth-only D32F pass (GPU_COLOR_NONE + depth_gpu_va != 0)
+			t0 = 0
+			mem64[p1 + gt.GpuRenderPass.color_gpu_va] = t0
+			movi @t0, gt.GPU_COLOR_NONE
+			mem32[p1 + gt.GpuRenderPass.color_swap] = t0
+			// First verify rejection when depth_gpu_va == 0
+			addr_stack @a0, frame.st
+			addr_stack @a1, frame.batch
+			a2 = 128
+			invoke icmd.init
+			addr_stack @a0, frame.st
+			a1 := p1
+			invoke igfx.emit_render_pass
+			movi @t1, gt.GPU_ERR_INVALID
+			if res ~= t1 then
+				a0 = 42
+				goto .fail
+			end
+			// Now set depth_gpu_va != 0 and verify 3DSTATE_DEPTH_BUFFER is emitted
+			movi @t0, 0x200000
+			mem64[p1 + gt.GpuRenderPass.depth_gpu_va] = t0
+			t0 = 3
+			mem32[p1 + gt.GpuRenderPass.vertex_count] = t0
+			addr_stack @a0, frame.st
+			a1 := p1
+			invoke igfx.emit_render_pass
+			if res ~= gt.GPU_OK then
+				a0 = 43
+				goto .fail
+			end
+			addr_stack @p0, frame.batch
+			// DW0 = PIPELINE_SELECT_3D, DW1 = 3DSTATE_DEPTH_BUFFER
+			t0 = mem32[p0 + 4]
+			movi @t1, mi.CMD_3DSTATE_DEPTH_BUFFER
+			if t0 ~= t1 then
+				a0 = 44
+				goto .fail
+			end
+
+			a0 = 0
+			sys_trap sys.SYS_EXIT
+			.fail:
+			sys_trap sys.SYS_EXIT
+		end
+	end
+
+_text_end:
+align 4096
+_mem_end:
+EOF
+
+"$SAPPHIRE" build --target sysv_x64 "$TMP/rt_dual.asm" -o "$TMP/rt_dual_x64"
+chmod +x "$TMP/rt_dual_x64"
+run_x64 "$TMP/rt_dual_x64"
+echo "PASS: rt_dual_x64 exited 0 (spirv_emit + vk_rt + vk_linux + intel/gfx R32_UINT/D32F)"
+
+"$SAPPHIRE" build --target aapcs64 "$TMP/rt_dual.asm" -o "$TMP/rt_dual_a64"
+chmod +x "$TMP/rt_dual_a64"
+run_a64 "$TMP/rt_dual_a64"
+echo "PASS: rt_dual_a64 exited 0 (spirv_emit + vk_rt + vk_linux + intel/gfx R32_UINT/D32F)"
+
+echo "=== 5. x86_64 runtime test: AMD RDNA2/3 R32_UINT & depth-only D32F PM4 emission ==="
+cat > "$TMP/rt_amd.asm" <<'EOF'
+import "std/abi/linux.asm" as sys
+import "std/elf64_exe.asm" as elf_exe
+import "std/gpu/types.asm" as gt
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
+import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/gfx.asm" as agfx
+
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
+
+emit apm4.text
+emit agfx.text
+
+_start:
+	sub rsp, 256
+	// Setup AmdPm4Stream at [rsp+0], AmdGfxDrawDesc at [rsp+64]
+	lea rdi, [rsp + 0]
+	lea rsi, [rel pm4_buf]
+	mov rdx, 1024
+	call apm4.init
+
+	// Zero AmdGfxDrawDesc (128B)
+	lea rbx, [rsp + 64]
+	xor eax, eax
+	mov ecx, 16
+.zlp:
+	mov [rbx + rcx * 8 - 8], rax
+	loop .zlp
+
+	mov qword [rbx + agfx.AmdGfxDrawDesc.color_gpu_va], 0x100000
+	mov dword [rbx + agfx.AmdGfxDrawDesc.width], 256
+	mov dword [rbx + agfx.AmdGfxDrawDesc.height], 256
+	mov qword [rbx + agfx.AmdGfxDrawDesc.vs_gpu_va], 0x200000
+	mov dword [rbx + agfx.AmdGfxDrawDesc.vs_vgprs], 16
+	mov dword [rbx + agfx.AmdGfxDrawDesc.vs_num_params], 1
+	mov qword [rbx + agfx.AmdGfxDrawDesc.fs_gpu_va], 0x300000
+	mov dword [rbx + agfx.AmdGfxDrawDesc.fs_vgprs], 16
+	mov qword [rbx + agfx.AmdGfxDrawDesc.vb_gpu_va], 0x400000
+	mov dword [rbx + agfx.AmdGfxDrawDesc.vb_stride], 32
+	mov dword [rbx + agfx.AmdGfxDrawDesc.vertex_count], 3
+
+	// 1. GPU_COLOR_R32_UINT (3)
+	mov dword [rbx + agfx.AmdGfxDrawDesc.color_swap], gt.GPU_COLOR_R32_UINT
+	lea rdi, [rsp + 0]
+	mov rsi, rbx
+	call agfx.emit_draw
+	cmp rax, 1
+	jne .fail1
+
+	// Scan PM4 stream for CB_COLOR0_INFO = COLOR_32 | NUMBER_UINT(4) | BLEND_BYPASS
+	lea r8, [rel pm4_buf]
+	mov r9, [rsp + apm4.AmdPm4Stream.dwords]
+	xor ecx, ecx
+	xor r10d, r10d
+	mov r11d, (ag3d.COLOR_32 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (4 << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_BYPASS_MASK
+.scan1:
+	cmp rcx, r9
+	jae .scan1_end
+	cmp dword [r8 + rcx * 4], r11d
+	jne .scan1_nx
+	mov r10d, 1
+.scan1_nx:
+	inc rcx
+	jmp .scan1
+.scan1_end:
+	test r10d, r10d
+	jz .fail2
+
+	// 2. Negative test: GPU_COLOR_NONE without depth_gpu_va must fail & rollback
+	lea rdi, [rsp + 0]
+	lea rsi, [rel pm4_buf]
+	mov rdx, 1024
+	call apm4.init
+	mov qword [rbx + agfx.AmdGfxDrawDesc.color_gpu_va], 0
+	mov qword [rbx + agfx.AmdGfxDrawDesc.depth_gpu_va], 0
+	mov dword [rbx + agfx.AmdGfxDrawDesc.color_swap], gt.GPU_COLOR_NONE
+	lea rdi, [rsp + 0]
+	mov rsi, rbx
+	call agfx.emit_draw
+	test rax, rax
+	jnz .fail3
+	cmp qword [rsp + apm4.AmdPm4Stream.dwords], 0
+	jne .fail4
+
+	// 3. Depth-only D32F pass: GPU_COLOR_NONE with 64KiB-aligned depth_gpu_va != 0 must succeed
+	mov qword [rbx + agfx.AmdGfxDrawDesc.depth_gpu_va], 0x500000
+	lea rdi, [rsp + 0]
+	mov rsi, rbx
+	call agfx.emit_draw
+	cmp rax, 1
+	jne .fail5
+
+	xor edi, edi
+	mov eax, sys.SYS_EXIT
+	syscall
+
+.fail1: mov edi, 1
+	jmp .die
+.fail2: mov edi, 2
+	jmp .die
+.fail3: mov edi, 3
+	jmp .die
+.fail4: mov edi, 4
+	jmp .die
+.fail5: mov edi, 5
+.die:
+	mov eax, sys.SYS_EXIT
+	syscall
+
+_text_end:
+align 4096
+region bss, nobits
+pm4_buf: reserve u32[1024]
+end
+emit bss
+_mem_end:
+EOF
+
+"$SAPPHIRE" build --target sysv_x64 "$TMP/rt_amd.asm" -o "$TMP/rt_amd_x64"
+chmod +x "$TMP/rt_amd_x64"
+run_x64 "$TMP/rt_amd_x64"
+echo "PASS: rt_amd_x64 exited 0 (AMD RDNA2/3 R32_UINT & depth-only D32F PM4 verified)"
+
+echo "=== 6. AArch64 runtime test: Adreno A7xx R32_UINT & depth-only D32F PM4 emission ==="
+cat > "$TMP/rt_adreno.asm" <<'EOF'
+import "std/abi/linux.asm" as sys
+import "std/elf64_exe.asm" as elf_exe
+import "std/gpu/types.asm" as gt
+import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
+import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/gfx.asm" as gfx
+
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
+
+emit pm4.text
+emit gfx.text
+
+_start:
+	sub sp, sp, 256
+	// Pm4Stream at [sp+0], GfxDrawDesc at [sp+48], GfxDrawExt at [sp+176]
+	add x0, sp, 0
+	addr x1, pm4_buf
+	mov x2, 1024
+	bl pm4.init
+
+	// Zero GfxDrawDesc (128B) + GfxDrawExt (40B)
+	add x19, sp, 48
+	mov x9, 0
+.zlp:
+	str xzr, [x19, x9]
+	add x9, x9, 8
+	cmp x9, 168
+	b.lo .zlp
+
+	movi x9, 0x100000
+	str x9, [x19, gfx.GfxDrawDesc.color_gpu_va]
+	mov w9, 256 * 4
+	str w9, [x19, gfx.GfxDrawDesc.color_pitch]
+	mov w9, 256
+	str w9, [x19, gfx.GfxDrawDesc.width]
+	str w9, [x19, gfx.GfxDrawDesc.height]
+	movi x9, 0x200000
+	str x9, [x19, gfx.GfxDrawDesc.vs_gpu_va]
+	mov w9, 1
+	str w9, [x19, gfx.GfxDrawDesc.vs_instrlen]
+	mov w9, 8
+	str w9, [x19, gfx.GfxDrawDesc.vs_full_regs]
+	movi x9, 0x300000
+	str x9, [x19, gfx.GfxDrawDesc.fs_gpu_va]
+	mov w9, 1
+	str w9, [x19, gfx.GfxDrawDesc.fs_instrlen]
+	mov w9, 8
+	str w9, [x19, gfx.GfxDrawDesc.fs_full_regs]
+	movi x9, 0x400000
+	str x9, [x19, gfx.GfxDrawDesc.vb_gpu_va]
+	mov w9, 96
+	str w9, [x19, gfx.GfxDrawDesc.vb_size]
+	mov w9, 32
+	str w9, [x19, gfx.GfxDrawDesc.vb_stride]
+	mov w9, 3
+	str w9, [x19, gfx.GfxDrawDesc.vertex_count]
+
+	// 1. GPU_COLOR_R32_UINT (3)
+	add x20, sp, 176
+	mov w9, gt.GPU_COLOR_R32_UINT
+	str w9, [x20, gfx.GfxDrawExt.color_swap]
+	add x0, sp, 0
+	mov x1, x19
+	mov x2, x20
+	bl gfx.emit_draw_ex
+	cmp x0, 1
+	b.ne .fail1
+
+	// Scan PM4 stream for FMT6_32_UINT (0x5c)
+	addr x9, pm4_buf
+	ldr x10, [sp, pm4.Pm4Stream.dwords]
+	mov x11, 0
+	mov w12, 0
+.sc1:
+	cmp x11, x10
+	b.hs .sc1_end
+	ldr w13, [x9, x11, lsl 2]
+	cmp w13, 0x5c
+	b.ne .sc1_nx
+	mov w12, 1
+.sc1_nx:
+	add x11, x11, 1
+	b .sc1
+.sc1_end:
+	cbz w12, .fail2
+
+	// 2. Negative test: GPU_COLOR_NONE without depth_gpu_va must fail & rollback
+	add x0, sp, 0
+	addr x1, pm4_buf
+	mov x2, 1024
+	bl pm4.init
+	str xzr, [x19, gfx.GfxDrawDesc.color_gpu_va]
+	str wzr, [x19, gfx.GfxDrawDesc.color_pitch]
+	str xzr, [x19, gfx.GfxDrawDesc.depth_gpu_va]
+	mov w9, -1
+	str w9, [x20, gfx.GfxDrawExt.color_swap]
+	add x0, sp, 0
+	mov x1, x19
+	mov x2, x20
+	bl gfx.emit_draw_ex
+	cbnz x0, .fail3
+	ldr x10, [sp, pm4.Pm4Stream.dwords]
+	cbnz x10, .fail4
+
+	// 3. Depth-only D32F pass: GPU_COLOR_NONE with 4096B-aligned depth_gpu_va != 0 must succeed
+	movi x9, 0x500000
+	str x9, [x19, gfx.GfxDrawDesc.depth_gpu_va]
+	mov w9, 256 * 4
+	str w9, [x19, gfx.GfxDrawDesc.depth_pitch]
+	add x0, sp, 0
+	mov x1, x19
+	mov x2, x20
+	bl gfx.emit_draw_ex
+	cmp x0, 1
+	b.ne .fail5
+
+	mov x0, 0
+	mov x8, sys.SYS_EXIT
+	svc 0
+
+.fail1: mov x0, 1
+	b .die
+.fail2: mov x0, 2
+	b .die
+.fail3: mov x0, 3
+	b .die
+.fail4: mov x0, 4
+	b .die
+.fail5: mov x0, 5
+.die:
+	mov x8, sys.SYS_EXIT
+	svc 0
+
+_text_end:
+align 4096
+region bss, nobits
+pm4_buf: reserve u32[1024]
+end
+emit bss
+_mem_end:
+EOF
+
+"$SAPPHIRE" build --target aapcs64 "$TMP/rt_adreno.asm" -o "$TMP/rt_adreno_a64"
+chmod +x "$TMP/rt_adreno_a64"
+run_a64 "$TMP/rt_adreno_a64"
+echo "PASS: rt_adreno_a64 exited 0 (Adreno A7xx R32_UINT & depth-only D32F PM4 verified)"
+
+echo "ALL STD GPU/GFX 6-ABI & MRT/D32F TESTS PASSED!"
