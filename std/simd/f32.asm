@@ -13,6 +13,11 @@ if_arch x86
     bits 64
 end
 
+// hydro: function add(dst: *f32, a: *const f32, b: *const f32, count: usize)
+// hydro: function sub(dst: *f32, a: *const f32, b: *const f32, count: usize)
+// hydro: function mul(dst: *f32, a: *const f32, b: *const f32, count: usize)
+// Note: scale, axpy, dot, sum, min, max, l2_norm use FP-register ABI (xmm0/s0) and are not GP-callable from Hydro.
+
 if_arch aarch64
     contract add
         inputs    x0, x1, x2, x3
@@ -93,128 +98,375 @@ if_arch aarch64
         stack_net 0
     end
 elseif_arch x86_64
-    contract add
-        inputs    rdi, rsi, rdx, rcx
-        clobbers  rdi, rsi, rdx, rcx, xmm0..xmm1, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract sub
-        inputs    rdi, rsi, rdx, rcx
-        clobbers  rdi, rsi, rdx, rcx, xmm0..xmm1, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract mul
-        inputs    rdi, rsi, rdx, rcx
-        clobbers  rdi, rsi, rdx, rcx, xmm0..xmm1, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract scale
-        inputs    rdi, rsi, rdx, xmm0
-        clobbers  rdi, rsi, rdx, xmm0..xmm2, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract axpy
-        inputs    rdi, rsi, rdx, xmm0
-        clobbers  rdi, rsi, rdx, xmm0..xmm4, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract dot
-        inputs    rdi, rsi, rdx
-        outputs   xmm0
-        clobbers  rdi, rsi, rdx, xmm0..xmm7, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract sum
-        inputs    rdi, rsi
-        outputs   xmm0
-        clobbers  rdi, rsi, xmm0..xmm4, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract min
-        inputs    rdi, rsi
-        outputs   xmm0
-        clobbers  rdi, rsi, xmm0..xmm7, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract max
-        inputs    rdi, rsi
-        outputs   xmm0
-        clobbers  rdi, rsi, xmm0..xmm7, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract l2_norm
-        inputs    rdi, rsi
-        outputs   xmm0
-        clobbers  rax, rcx, rdx, rdi, rsi, r8, xmm0..xmm7, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract add_avx2
-        inputs    rdi, rsi, rdx, rcx
-        clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract sub_avx2
-        inputs    rdi, rsi, rdx, rcx
-        clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract mul_avx2
-        inputs    rdi, rsi, rdx, rcx
-        clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract scale_avx2
-        inputs    rdi, rsi, rdx, xmm0
-        clobbers  rdi, rsi, rdx, ymm0..ymm2, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract axpy_avx2
-        inputs    rdi, rsi, rdx, xmm0
-        clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract dot_avx2
-        inputs    rdi, rsi, rdx
-        outputs   xmm0
-        clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract sum_avx2
-        inputs    rdi, rsi
-        outputs   xmm0
-        clobbers  rdi, rsi, ymm0..ymm4, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract axpy_fma
-        inputs    rdi, rsi, rdx, xmm0
-        clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract dot_fma
-        inputs    rdi, rsi, rdx
-        outputs   xmm0
-        clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
-        stack_max 0
-        stack_net 0
-    end
+	if_abi win64_x64
+	    contract _add_sysv
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, xmm0..xmm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _sub_sysv
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, xmm0..xmm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _mul_sysv
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, xmm0..xmm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _scale_sysv
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, xmm0..xmm2, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _axpy_sysv
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, xmm0..xmm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _dot_sysv
+	        inputs    rdi, rsi, rdx
+	        outputs   xmm0
+	        clobbers  rdi, rsi, rdx, xmm0..xmm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _sum_sysv
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rdi, rsi, xmm0..xmm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _min_sysv
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rdi, rsi, xmm0..xmm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _max_sysv
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rdi, rsi, xmm0..xmm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _l2_norm_sysv
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rax, rcx, rdx, rdi, rsi, r8, xmm0..xmm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _add_avx2_sysv
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _sub_avx2_sysv
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _mul_avx2_sysv
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _scale_avx2_sysv
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm2, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _axpy_avx2_sysv
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _dot_avx2_sysv
+	        inputs    rdi, rsi, rdx
+	        outputs   xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _sum_avx2_sysv
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rdi, rsi, ymm0..ymm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _axpy_fma_sysv
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract _dot_fma_sysv
+	        inputs    rdi, rsi, rdx
+	        outputs   xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+		contract add
+			inputs    rcx, rdx, r8, r9
+			clobbers  rcx, rdx, xmm0..xmm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract sub
+			inputs    rcx, rdx, r8, r9
+			clobbers  rcx, rdx, xmm0..xmm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract mul
+			inputs    rcx, rdx, r8, r9
+			clobbers  rcx, rdx, xmm0..xmm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract scale
+			inputs    rcx, rdx, r8, xmm3
+			clobbers  rcx, rdx, xmm0..xmm2, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract axpy
+			inputs    rcx, rdx, r8, xmm3
+			clobbers  rcx, rdx, xmm0..xmm4, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract dot
+			inputs    rcx, rdx, r8
+			outputs   xmm0
+			clobbers  rcx, rdx, xmm0..xmm5, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract sum
+			inputs    rcx, rdx
+			outputs   xmm0
+			clobbers  rcx, rdx, xmm0..xmm4, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract min
+			inputs    rcx, rdx
+			outputs   xmm0
+			clobbers  rcx, rdx, xmm0..xmm5, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract max
+			inputs    rcx, rdx
+			outputs   xmm0
+			clobbers  rcx, rdx, xmm0..xmm5, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract l2_norm
+			inputs    rcx, rdx
+			outputs   xmm0
+			clobbers  rax, rcx, rdx, r8, xmm0..xmm5, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract add_avx2
+			inputs    rcx, rdx, r8, r9
+			clobbers  rcx, rdx, ymm0..ymm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract sub_avx2
+			inputs    rcx, rdx, r8, r9
+			clobbers  rcx, rdx, ymm0..ymm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract mul_avx2
+			inputs    rcx, rdx, r8, r9
+			clobbers  rcx, rdx, ymm0..ymm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract scale_avx2
+			inputs    rcx, rdx, r8, xmm3
+			clobbers  rcx, rdx, ymm0..ymm2, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract axpy_avx2
+			inputs    rcx, rdx, r8, xmm3
+			clobbers  rcx, rdx, ymm0..ymm4, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract dot_avx2
+			inputs    rcx, rdx, r8
+			outputs   xmm0
+			clobbers  rcx, rdx, ymm0..ymm5, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract sum_avx2
+			inputs    rcx, rdx
+			outputs   xmm0
+			clobbers  rcx, rdx, ymm0..ymm4, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract axpy_fma
+			inputs    rcx, rdx, r8, xmm3
+			clobbers  rcx, rdx, ymm0..ymm4, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract dot_fma
+			inputs    rcx, rdx, r8
+			outputs   xmm0
+			clobbers  rcx, rdx, ymm0..ymm5, flags
+			stack_max 64
+			stack_net 0
+		end
+	else
+	    contract add
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, xmm0..xmm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract sub
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, xmm0..xmm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract mul
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, xmm0..xmm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract scale
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, xmm0..xmm2, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract axpy
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, xmm0..xmm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract dot
+	        inputs    rdi, rsi, rdx
+	        outputs   xmm0
+	        clobbers  rdi, rsi, rdx, xmm0..xmm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract sum
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rdi, rsi, xmm0..xmm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract min
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rdi, rsi, xmm0..xmm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract max
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rdi, rsi, xmm0..xmm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract l2_norm
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rax, rcx, rdx, rdi, rsi, r8, xmm0..xmm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract add_avx2
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract sub_avx2
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract mul_avx2
+	        inputs    rdi, rsi, rdx, rcx
+	        clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract scale_avx2
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm2, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract axpy_avx2
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract dot_avx2
+	        inputs    rdi, rsi, rdx
+	        outputs   xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract sum_avx2
+	        inputs    rdi, rsi
+	        outputs   xmm0
+	        clobbers  rdi, rsi, ymm0..ymm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract axpy_fma
+	        inputs    rdi, rsi, rdx, xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	    contract dot_fma
+	        inputs    rdi, rsi, rdx
+	        outputs   xmm0
+	        clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+	        stack_max 0
+	        stack_net 0
+	    end
+	end
 end
 
 if_arch aarch64
@@ -729,17 +981,150 @@ end
 
 elseif_arch x86_64
 region text, requires=sse2
+	if_abi win64_x64
+		add:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _add_sysv
+			pop rsi
+			pop rdi
+			ret
+		sub:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _sub_sysv
+			pop rsi
+			pop rdi
+			ret
+		mul:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _mul_sysv
+			pop rsi
+			pop rdi
+			ret
+		scale:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			movaps xmm0, xmm3
+			call _scale_sysv
+			pop rsi
+			pop rdi
+			ret
+		axpy:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			movaps xmm0, xmm3
+			call _axpy_sysv
+			pop rsi
+			pop rdi
+			ret
+		dot:
+			push rdi
+			push rsi
+			sub rsp, 40
+			movdqu oword [rsp + 0], xmm6
+			movdqu oword [rsp + 16], xmm7
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _dot_sysv
+			movdqu xmm6, oword [rsp + 0]
+			movdqu xmm7, oword [rsp + 16]
+			add rsp, 40
+			pop rsi
+			pop rdi
+			ret
+		sum:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			call _sum_sysv
+			pop rsi
+			pop rdi
+			ret
+		min:
+			push rdi
+			push rsi
+			sub rsp, 40
+			movdqu oword [rsp + 0], xmm6
+			movdqu oword [rsp + 16], xmm7
+			mov rdi, rcx
+			mov rsi, rdx
+			call _min_sysv
+			movdqu xmm6, oword [rsp + 0]
+			movdqu xmm7, oword [rsp + 16]
+			add rsp, 40
+			pop rsi
+			pop rdi
+			ret
+		max:
+			push rdi
+			push rsi
+			sub rsp, 40
+			movdqu oword [rsp + 0], xmm6
+			movdqu oword [rsp + 16], xmm7
+			mov rdi, rcx
+			mov rsi, rdx
+			call _max_sysv
+			movdqu xmm6, oword [rsp + 0]
+			movdqu xmm7, oword [rsp + 16]
+			add rsp, 40
+			pop rsi
+			pop rdi
+			ret
+		l2_norm:
+			push rdi
+			push rsi
+			sub rsp, 40
+			movdqu oword [rsp + 0], xmm6
+			movdqu oword [rsp + 16], xmm7
+			mov rdi, rcx
+			mov rsi, rdx
+			call _l2_norm_sysv
+			movdqu xmm6, oword [rsp + 0]
+			movdqu xmm7, oword [rsp + 16]
+			add rsp, 40
+			pop rsi
+			pop rdi
+			ret
+	end
     // add — SSE2 elementwise dst[i] = a[i] + b[i]
-    add:
+    if_abi win64_x64
+        _add_sysv:
+    else
+        add:
+    end
     .v8:
         cmp rcx, 8
         jb .v4
         movups xmm0, oword [rsi]
-        movups xmm1, oword [rsi + 16]
-        addps xmm0, oword [rdx]
-        addps xmm1, oword [rdx + 16]
+        movups xmm1, oword [rdx]
+        addps xmm0, xmm1
         movups oword [rdi], xmm0
-        movups oword [rdi + 16], xmm1
+        movups xmm0, oword [rsi + 16]
+        movups xmm1, oword [rdx + 16]
+        addps xmm0, xmm1
+        movups oword [rdi + 16], xmm0
         add rdi, 32
         add rsi, 32
         add rdx, 32
@@ -749,7 +1134,8 @@ region text, requires=sse2
         cmp rcx, 4
         jb .s1
         movups xmm0, oword [rsi]
-        addps xmm0, oword [rdx]
+        movups xmm1, oword [rdx]
+        addps xmm0, xmm1
         movups oword [rdi], xmm0
         add rdi, 16
         add rsi, 16
@@ -770,16 +1156,22 @@ region text, requires=sse2
         ret
 
     // sub — SSE2 elementwise dst[i] = a[i] - b[i]
-    sub:
+    if_abi win64_x64
+        _sub_sysv:
+    else
+        sub:
+    end
     .v8:
         cmp rcx, 8
         jb .v4
         movups xmm0, oword [rsi]
-        movups xmm1, oword [rsi + 16]
-        subps xmm0, oword [rdx]
-        subps xmm1, oword [rdx + 16]
+        movups xmm1, oword [rdx]
+        subps xmm0, xmm1
         movups oword [rdi], xmm0
-        movups oword [rdi + 16], xmm1
+        movups xmm0, oword [rsi + 16]
+        movups xmm1, oword [rdx + 16]
+        subps xmm0, xmm1
+        movups oword [rdi + 16], xmm0
         add rdi, 32
         add rsi, 32
         add rdx, 32
@@ -789,7 +1181,8 @@ region text, requires=sse2
         cmp rcx, 4
         jb .s1
         movups xmm0, oword [rsi]
-        subps xmm0, oword [rdx]
+        movups xmm1, oword [rdx]
+        subps xmm0, xmm1
         movups oword [rdi], xmm0
         add rdi, 16
         add rsi, 16
@@ -810,16 +1203,22 @@ region text, requires=sse2
         ret
 
     // mul — SSE2 elementwise dst[i] = a[i] * b[i]
-    mul:
+    if_abi win64_x64
+        _mul_sysv:
+    else
+        mul:
+    end
     .v8:
         cmp rcx, 8
         jb .v4
         movups xmm0, oword [rsi]
-        movups xmm1, oword [rsi + 16]
-        mulps xmm0, oword [rdx]
-        mulps xmm1, oword [rdx + 16]
+        movups xmm1, oword [rdx]
+        mulps xmm0, xmm1
         movups oword [rdi], xmm0
-        movups oword [rdi + 16], xmm1
+        movups xmm0, oword [rsi + 16]
+        movups xmm1, oword [rdx + 16]
+        mulps xmm0, xmm1
+        movups oword [rdi + 16], xmm0
         add rdi, 32
         add rsi, 32
         add rdx, 32
@@ -829,7 +1228,8 @@ region text, requires=sse2
         cmp rcx, 4
         jb .s1
         movups xmm0, oword [rsi]
-        mulps xmm0, oword [rdx]
+        movups xmm1, oword [rdx]
+        mulps xmm0, xmm1
         movups oword [rdi], xmm0
         add rdi, 16
         add rsi, 16
@@ -850,7 +1250,11 @@ region text, requires=sse2
         ret
 
     // scale — SSE2 dst[i] = a[i] * alpha
-    scale:
+    if_abi win64_x64
+        _scale_sysv:
+    else
+        scale:
+    end
         shufps xmm0, xmm0, 0
     .v8:
         cmp rdx, 8
@@ -888,7 +1292,11 @@ region text, requires=sse2
         ret
 
     // axpy — SSE2 NON-FUSED SAXPY (two roundings per term)
-    axpy:
+    if_abi win64_x64
+        _axpy_sysv:
+    else
+        axpy:
+    end
         shufps xmm0, xmm0, 0
     .v8:
         cmp rdx, 8
@@ -932,7 +1340,11 @@ region text, requires=sse2
         ret
 
     // dot — SSE2 NON-FUSED 4-accumulator dot product (+0.0 if count == 0)
-    dot:
+    if_abi win64_x64
+        _dot_sysv:
+    else
+        dot:
+    end
         xorps xmm0, xmm0
         xorps xmm1, xmm1
         xorps xmm2, xmm2
@@ -989,7 +1401,11 @@ region text, requires=sse2
         ret
 
     // sum — SSE2 4-accumulator horizontal sum (+0.0 if count == 0)
-    sum:
+    if_abi win64_x64
+        _sum_sysv:
+    else
+        sum:
+    end
         xorps xmm0, xmm0
         xorps xmm1, xmm1
         xorps xmm2, xmm2
@@ -1031,7 +1447,11 @@ region text, requires=sse2
         ret
 
     // min — SSE2 4-accumulator NaN-propagating minimum (+0.0 if count == 0)
-    min:
+    if_abi win64_x64
+        _min_sysv:
+    else
+        min:
+    end
         test rsi, rsi
         jnz .nonempty
         xorps xmm0, xmm0
@@ -1120,7 +1540,11 @@ region text, requires=sse2
         ret
 
     // max — SSE2 4-accumulator NaN-propagating maximum (+0.0 if count == 0)
-    max:
+    if_abi win64_x64
+        _max_sysv:
+    else
+        max:
+    end
         test rsi, rsi
         jnz .nonempty
         xorps xmm0, xmm0
@@ -1209,7 +1633,11 @@ region text, requires=sse2
         ret
 
     // l2_norm — SSE2 2-pass max-scaled Euclidean norm (reduces avoidable intermediate overflow/underflow; see std/simd/SPEC.md)
-    l2_norm:
+    if_abi win64_x64
+        _l2_norm_sysv:
+    else
+        l2_norm:
+    end
         test rsi, rsi
         jnz .pass1
         xorps xmm0, xmm0
@@ -1414,8 +1842,94 @@ region text, requires=sse2
 end
 
 region text_avx2, requires=avx2
+	if_abi win64_x64
+		add_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _add_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		sub_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _sub_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		mul_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _mul_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		scale_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			movaps xmm0, xmm3
+			call _scale_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		axpy_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			movaps xmm0, xmm3
+			call _axpy_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		dot_avx2:
+			push rdi
+			push rsi
+			sub rsp, 40
+			movdqu oword [rsp + 0], xmm6
+			movdqu oword [rsp + 16], xmm7
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _dot_avx2_sysv
+			movdqu xmm6, oword [rsp + 0]
+			movdqu xmm7, oword [rsp + 16]
+			add rsp, 40
+			pop rsi
+			pop rdi
+			ret
+		sum_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			call _sum_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+	end
     // add_avx2 — AVX2 (no FMA3) 16-float/iter dst[i] = a[i] + b[i]
-    add_avx2:
+    if_abi win64_x64
+        _add_avx2_sysv:
+    else
+        add_avx2:
+    end
     .v16:
         cmp rcx, 16
         jb .v8
@@ -1456,7 +1970,11 @@ region text_avx2, requires=avx2
         ret
 
     // sub_avx2 — AVX2 (no FMA3) 16-float/iter dst[i] = a[i] - b[i]
-    sub_avx2:
+    if_abi win64_x64
+        _sub_avx2_sysv:
+    else
+        sub_avx2:
+    end
     .v16:
         cmp rcx, 16
         jb .v8
@@ -1497,7 +2015,11 @@ region text_avx2, requires=avx2
         ret
 
     // mul_avx2 — AVX2 (no FMA3) 16-float/iter dst[i] = a[i] * b[i]
-    mul_avx2:
+    if_abi win64_x64
+        _mul_avx2_sysv:
+    else
+        mul_avx2:
+    end
     .v16:
         cmp rcx, 16
         jb .v8
@@ -1538,7 +2060,11 @@ region text_avx2, requires=avx2
         ret
 
     // scale_avx2 — AVX2 (no FMA3) dst[i] = a[i] * alpha
-    scale_avx2:
+    if_abi win64_x64
+        _scale_avx2_sysv:
+    else
+        scale_avx2:
+    end
         vbroadcastss ymm0, xmm0
     .v16:
         cmp rdx, 16
@@ -1573,7 +2099,11 @@ region text_avx2, requires=avx2
         ret
 
     // axpy_avx2 — AVX2 NON-FUSED SAXPY (no FMA3 required; two roundings per term)
-    axpy_avx2:
+    if_abi win64_x64
+        _axpy_avx2_sysv:
+    else
+        axpy_avx2:
+    end
         vbroadcastss ymm0, xmm0
     .v16:
         cmp rdx, 16
@@ -1612,7 +2142,11 @@ region text_avx2, requires=avx2
         ret
 
     // dot_avx2 — AVX2 NON-FUSED 4-accumulator dot product (no FMA3 required)
-    dot_avx2:
+    if_abi win64_x64
+        _dot_avx2_sysv:
+    else
+        dot_avx2:
+    end
         vxorps ymm0, ymm0, ymm0
         vxorps ymm1, ymm1, ymm1
         vxorps ymm2, ymm2, ymm2
@@ -1672,7 +2206,11 @@ region text_avx2, requires=avx2
         ret
 
     // sum_avx2 — AVX2 4-accumulator horizontal sum (no FMA3 required)
-    sum_avx2:
+    if_abi win64_x64
+        _sum_avx2_sysv:
+    else
+        sum_avx2:
+    end
         vxorps ymm0, ymm0, ymm0
         vxorps ymm1, ymm1, ymm1
         vxorps ymm2, ymm2, ymm2
@@ -1718,8 +2256,41 @@ region text_avx2, requires=avx2
 end
 
 region text_avx2_fma, requires=avx2+fma3
+	if_abi win64_x64
+		axpy_fma:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			movaps xmm0, xmm3
+			call _axpy_fma_sysv
+			pop rsi
+			pop rdi
+			ret
+		dot_fma:
+			push rdi
+			push rsi
+			sub rsp, 40
+			movdqu oword [rsp + 0], xmm6
+			movdqu oword [rsp + 16], xmm7
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _dot_fma_sysv
+			movdqu xmm6, oword [rsp + 0]
+			movdqu xmm7, oword [rsp + 16]
+			add rsp, 40
+			pop rsi
+			pop rdi
+			ret
+	end
     // axpy_fma — FUSED AVX2 + FMA3 SAXPY (single rounding per term)
-    axpy_fma:
+    if_abi win64_x64
+        _axpy_fma_sysv:
+    else
+        axpy_fma:
+    end
         vbroadcastss ymm0, xmm0
     .v16:
         cmp rdx, 16
@@ -1762,7 +2333,11 @@ region text_avx2_fma, requires=avx2+fma3
         ret
 
     // dot_fma — FUSED AVX2 + FMA3 32-float/iter 4-accumulator dot product (single rounding)
-    dot_fma:
+    if_abi win64_x64
+        _dot_fma_sysv:
+    else
+        dot_fma:
+    end
         vxorps ymm0, ymm0, ymm0
         vxorps ymm1, ymm1, ymm1
         vxorps ymm2, ymm2, ymm2

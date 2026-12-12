@@ -33,6 +33,7 @@ assert SlotBitmap.SIZE == 16
 // ============================================================================
 if_abi none
 else
+	// hydro: function ring_init(rb: *RingBuf, buf: *u8, cap_elems: u32): bool
 	contract ring_init
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -40,6 +41,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function ring_count(rb: *const RingBuf): u32
 	contract ring_count
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -47,6 +49,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function ring_push_u32(rb: *RingBuf, val: u32): bool
 	contract ring_push_u32
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -54,6 +57,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function ring_pop_u32(rb: *RingBuf, out: *u32): bool
 	contract ring_pop_u32
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -61,6 +65,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function ring_push_u64(rb: *RingBuf, val: u64): bool
 	contract ring_push_u64
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -68,6 +73,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function ring_pop_u64(rb: *RingBuf, out: *u64): bool
 	contract ring_pop_u64
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -76,6 +82,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function slotmap_init(sm: *SlotBitmap, cap: u32): bool
 	contract slotmap_init
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -83,6 +90,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function slotmap_alloc(sm: *SlotBitmap): i64
 	contract slotmap_alloc
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -90,6 +98,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function slotmap_free(sm: *SlotBitmap, slot: u32): bool
 	contract slotmap_free
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -97,6 +106,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function slotmap_is_used(sm: *const SlotBitmap, slot: u32): bool
 	contract slotmap_is_used
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -105,6 +115,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function heapsort_u32(arr: *u32, len: usize)
 	contract heapsort_u32
 		inputs    abi.arg0, abi.arg1
 		outputs   none
@@ -112,6 +123,7 @@ else
 		stack_max 48
 		stack_net 0
 	end
+	// hydro: function heapsort_u64(arr: *u64, len: usize)
 	contract heapsort_u64
 		inputs    abi.arg0, abi.arg1
 		outputs   none
@@ -119,6 +131,7 @@ else
 		stack_max 48
 		stack_net 0
 	end
+	// hydro: function bsearch_u32(arr: *const u32, len: usize, key: u32): i64
 	contract bsearch_u32
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -126,6 +139,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function bsearch_u64(arr: *const u64, len: usize, key: u64): i64
 	contract bsearch_u64
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -134,6 +148,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function fnv1a_64(data: *const u8, len: usize): u64
 	contract fnv1a_64
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -141,6 +156,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function xorshift32(state: *u32): u32
 	contract xorshift32
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -148,6 +164,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function splitmix64(state: *u64): u64
 	contract splitmix64
 		inputs    abi.arg0
 		outputs   abi.ret0

@@ -28,6 +28,7 @@ assert Sha256Ctx.SIZE == 112
 // Portable Scalar Contracts
 // ============================================================================
 
+// hydro: function init(ctx: *Sha256Ctx)
 contract init
 	inputs    abi.arg0
 	outputs   none
@@ -36,6 +37,7 @@ contract init
 	stack_net 0
 end
 
+// hydro: function compress(state: *u32, block: *const u8)
 contract compress
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -44,6 +46,7 @@ contract compress
 	stack_net 0
 end
 
+// hydro: function update(ctx: *Sha256Ctx, data: *const u8, len: usize)
 contract update
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -52,6 +55,7 @@ contract update
 	stack_net 0
 end
 
+// hydro: function finish(ctx: *Sha256Ctx, out: *u8)
 contract finish
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -60,6 +64,7 @@ contract finish
 	stack_net 0
 end
 
+// hydro: function hash(data: *const u8, len: usize, out: *u8)
 contract hash
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -68,6 +73,7 @@ contract hash
 	stack_net 0
 end
 
+// hydro: function hmac(key: *const u8, key_len: usize, msg: *const u8, msg_len: usize, out: *u8)
 contract hmac
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   none
@@ -76,6 +82,7 @@ contract hmac
 	stack_net 0
 end
 
+// hydro: function hkdf_extract(salt: *const u8, salt_len: usize, ikm: *const u8, ikm_len: usize, prk_out: *u8)
 contract hkdf_extract
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   none
@@ -84,6 +91,7 @@ contract hkdf_extract
 	stack_net 0
 end
 
+// hydro: function hkdf_expand(prk: *const u8, info: *const u8, info_len: usize, okm_out: *u8, okm_len: usize): bool
 contract hkdf_expand
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0

@@ -18,10 +18,13 @@ DIGEST_SIZE   = 32
 BLOCK_SIZE = 64
 CHUNK_SIZE = 1024
 
-B3_CHUNK_START   = 1
-B3_CHUNK_END     = 2
-B3_PARENT        = 4
-B3_ROOT          = 8
+B3_CHUNK_START         = 1
+B3_CHUNK_END           = 2
+B3_PARENT              = 4
+B3_ROOT                = 8
+B3_KEYED_HASH          = 16
+B3_DERIVE_KEY_CONTEXT  = 32
+B3_DERIVE_KEY_MATERIAL = 64
 
 struct Blake3Ctx
 	cv:         u32[8]          // +0..31     current chunk chaining value
@@ -57,6 +60,7 @@ contract compress
 	stack_net 0
 end
 
+// hydro: function init(ctx: *Blake3Ctx)
 contract init
 	inputs    abi.arg0
 	outputs   none
@@ -65,6 +69,25 @@ contract init
 	stack_net 0
 end
 
+// hydro: function init_keyed(ctx: *Blake3Ctx, key32: *const u8)
+contract init_keyed
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.arg2, abi.arg3, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function init_derive_key(ctx: *Blake3Ctx, context_ptr: *const u8, context_len: usize)
+contract init_derive_key
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 704
+	stack_net 0
+end
+
+// hydro: function update(ctx: *Blake3Ctx, data: *const u8, len: usize)
 contract update
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -73,6 +96,7 @@ contract update
 	stack_net 0
 end
 
+// hydro: function finish(ctx: *Blake3Ctx, out: *u8, out_len: usize)
 contract finish
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -81,6 +105,7 @@ contract finish
 	stack_net 0
 end
 
+// hydro: function hash(data: *const u8, len: usize, out: *u8, out_len: usize)
 contract hash
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
@@ -328,6 +353,89 @@ init:
 		tmp = 0
 		mem64[ctx + Blake3Ctx.chunk_ctr] = tmp
 		mem32[ctx + Blake3Ctx.buf_len] = tmp    // clears buf_len, blocks_c, cv_stack_n, flags
+		ret
+	end
+
+// init_keyed(arg0=Blake3Ctx*, arg1=const u8[32]* key32)
+align 16
+init_keyed:
+	do
+		let ctx @ abi.arg0, key_p @ abi.arg1, dst_k @ abi.arg2, idx @ abi.arg3, tmp @ abi.t0
+		if ctx == 0 then
+			ret
+		end
+		if key_p == 0 then
+			ret
+		end
+		dst_k = ctx
+		dst_k += Blake3Ctx.key
+		idx = 0
+		while idx <u 8 do
+			tmp = mem32[key_p + idx * 4]
+			mem32[ctx + idx * 4] = tmp
+			mem32[dst_k + idx * 4] = tmp
+			idx += 1
+		end
+		tmp = 0
+		mem64[ctx + Blake3Ctx.chunk_ctr] = tmp
+		mem32[ctx + Blake3Ctx.buf_len] = tmp
+		tmp = B3_KEYED_HASH
+		mem8[ctx + Blake3Ctx.flags] = tmp
+		ret
+	end
+
+// init_derive_key(arg0=Blake3Ctx*, arg1=const u8* context_ptr, arg2=usize context_len)
+align 16
+init_derive_key:
+	do
+		let ctx_in @ abi.arg0, cptr_in @ abi.arg1, clen_in @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, cptr @ abi.s1, clen @ abi.s2
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ctx_key: u8[32]), align 16
+			if ctx_in == 0 then
+				goto .dk_ret
+			end
+			ctx = ctx_in
+			cptr = cptr_in
+			clen = clen_in
+			if cptr == 0 then
+				clen = 0
+			end
+
+			// Step 1: Hash context string with IV and B3_DERIVE_KEY_CONTEXT flag -> 32-byte ctx_key
+			a0 = ctx
+			invoke init
+			t0 = B3_DERIVE_KEY_CONTEXT
+			mem8[ctx + Blake3Ctx.flags] = t0
+			a0 = ctx
+			a1 = cptr
+			a2 = clen
+			invoke update
+			a0 = ctx
+			addr_stack @a1, frame.ctx_key
+			a2 = 32
+			invoke finish
+
+			// Step 2: Load ctx_key as 8 LE u32 words into ctx.cv and ctx.key, reset state, set B3_DERIVE_KEY_MATERIAL
+			addr_stack @a0, frame.ctx_key
+			a1 = ctx
+			a1 += Blake3Ctx.key
+			t0 = 0
+			while t0 <u 8 do
+				t1 = mem32[a0 + t0 * 4]
+				mem32[ctx + t0 * 4] = t1
+				mem32[a1 + t0 * 4] = t1
+				t0 += 1
+			end
+			t0 = 0
+			mem64[ctx + Blake3Ctx.chunk_ctr] = t0
+			mem32[ctx + Blake3Ctx.buf_len] = t0
+			t0 = B3_DERIVE_KEY_MATERIAL
+			mem8[ctx + Blake3Ctx.flags] = t0
+			.dk_ret:
+		end
 		ret
 	end
 

@@ -177,6 +177,7 @@ if_abi none
 		end
 	end
 else
+	// hydro: function len(s: *const u8): usize
 	contract len
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -184,6 +185,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function cmp(a: *const u8, b: *const u8): isize
 	contract cmp
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -191,6 +193,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function eq(a: *const u8, b: *const u8): bool
 	contract eq
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -198,6 +201,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function find_byte(ptr: *const u8, len: usize, needle: u8): (usize, bool)
 	contract find_byte
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0, abi.ret1
@@ -205,6 +209,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function span_eq(a: *const u8, a_len: usize, b: *const u8, b_len: usize): bool
 	contract span_eq
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -212,6 +217,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function copy_z(dst: *u8, src: *const u8, cap: usize): usize
 	contract copy_z
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -219,6 +225,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function find_substr(hay: *const u8, hay_len: usize, needle: *const u8, needle_len: usize): (usize, bool)
 	contract find_substr
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
@@ -226,6 +233,7 @@ else
 		stack_max 32
 		stack_net 0
 	end
+	// hydro: function eq_ci(a: *const u8, b: *const u8): bool
 	contract eq_ci
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -233,6 +241,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function ends_with_ci(s: *const u8, suffix: *const u8): bool
 	contract ends_with_ci
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -240,6 +249,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function contains_ci(hay: *const u8, needle: *const u8): bool
 	contract contains_ci
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -247,6 +257,7 @@ else
 		stack_max 32
 		stack_net 0
 	end
+	// hydro: function contains_ci_norm(hay: *const u8, needle: *const u8): bool
 	contract contains_ci_norm
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -254,6 +265,7 @@ else
 		stack_max 32
 		stack_net 0
 	end
+	// hydro: function path_join(dst: *u8, dir: *const u8, name: *const u8, cap: usize): usize
 	contract path_join
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0

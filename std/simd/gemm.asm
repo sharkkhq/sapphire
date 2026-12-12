@@ -43,32 +43,83 @@ if_arch aarch64
 		stack_net 0
 	end
 elseif_arch x86_64
-	contract matmul_f32
-		inputs    rdi, rsi, rdx, rcx, r8, r9
-		clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
-		stack_max 8
-		stack_net 0
-	end
+	if_abi win64_x64
+		contract _matmul_f32_sysv
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 8
+			stack_net 0
+		end
+		contract _matmul_acc_f32_sysv
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 8
+			stack_net 0
+		end
+		contract _matvec_f32_sysv
+			inputs    rdi, rsi, rdx, rcx, r8
+			clobbers  rdi, rdx, r8, r10, r11, xmm0..xmm2, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _matvec_q8_sysv
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			clobbers  rax, rdi, rdx, rcx, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract matmul_f32
+			inputs    rcx, rdx, r8, r9
+			clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract matmul_acc_f32
+			inputs    rcx, rdx, r8, r9
+			clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract matvec_f32
+			inputs    rcx, rdx, r8, r9
+			clobbers  rcx, rdx, r8, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract matvec_q8
+			inputs    rcx, rdx, r8, r9
+			clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 24
+			stack_net 0
+		end
+	else
+		contract matmul_f32
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 8
+			stack_net 0
+		end
 
-	contract matmul_acc_f32
-		inputs    rdi, rsi, rdx, rcx, r8, r9
-		clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
-		stack_max 8
-		stack_net 0
-	end
+		contract matmul_acc_f32
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 8
+			stack_net 0
+		end
 
-	contract matvec_f32
-		inputs    rdi, rsi, rdx, rcx, r8
-		clobbers  rdi, rdx, r8, r10, r11, xmm0..xmm2, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract matvec_f32
+			inputs    rdi, rsi, rdx, rcx, r8
+			clobbers  rdi, rdx, r8, r10, r11, xmm0..xmm2, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract matvec_q8
-		inputs    rdi, rsi, rdx, rcx, r8, r9
-		clobbers  rax, rdi, rdx, rcx, r9, r10, r11, xmm0..xmm2, flags
-		stack_max 0
-		stack_net 0
+		contract matvec_q8
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			clobbers  rax, rdi, rdx, rcx, r9, r10, r11, xmm0..xmm2, flags
+			stack_max 0
+			stack_net 0
+		end
 	end
 end
 
@@ -212,8 +263,69 @@ if_arch aarch64
 
 elseif_arch x86_64
 	region text, requires=sse2
+	if_abi win64_x64
+		matmul_f32:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, qword [rsp + 56]
+			mov r9, qword [rsp + 64]
+			call _matmul_f32_sysv
+			pop rsi
+			pop rdi
+			ret
+
+		matmul_acc_f32:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, qword [rsp + 56]
+			mov r9, qword [rsp + 64]
+			call _matmul_acc_f32_sysv
+			pop rsi
+			pop rdi
+			ret
+
+		matvec_f32:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, qword [rsp + 56]
+			call _matvec_f32_sysv
+			pop rsi
+			pop rdi
+			ret
+
+		matvec_q8:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, qword [rsp + 56]
+			mov r9, qword [rsp + 64]
+			call _matvec_q8_sysv
+			pop rsi
+			pop rdi
+			ret
+	end
+
 	// matmul_f32(m=rdi, n=rsi, k=rdx, a=rcx, b=r8, c=r9): C[m*n] = A[m*k] * B[k*n]
-	matmul_f32:
+	if_abi win64_x64
+		_matmul_f32_sysv:
+		else
+		matmul_f32:
+	end
 		test rdi, rdi
 		jz .nn_ret
 		test rsi, rsi
@@ -231,7 +343,11 @@ elseif_arch x86_64
 		jmp .nn_z4
 	.nn_z1:
 		test rax, rax
-		jz matmul_acc_f32
+		if_abi win64_x64
+			jz _matmul_acc_f32_sysv
+		else
+			jz matmul_acc_f32
+		end
 		movss dword [r10], xmm0
 		add r10, 4
 		sub rax, 1
@@ -240,7 +356,11 @@ elseif_arch x86_64
 		ret
 
 		// matmul_acc_f32(m=rdi, n=rsi, k=rdx, a=rcx, b=r8, c=r9): C[m*n] += A[m*k] * B[k*n]
-	matmul_acc_f32:
+		if_abi win64_x64
+		_matmul_acc_f32_sysv:
+		else
+		matmul_acc_f32:
+		end
 		test rdi, rdi
 		jz .acc_ret
 		test rsi, rsi
@@ -291,7 +411,11 @@ elseif_arch x86_64
 		ret
 
 		// matvec_f32(m=rdi, n=rsi, a=rdx, x=rcx, y=r8): y[m] = A[m*n] * x[n]
-	matvec_f32:
+		if_abi win64_x64
+		_matvec_f32_sysv:
+		else
+		matvec_f32:
+		end
 		test rdi, rdi
 		jz .mv_ret
 	.mv_i:
@@ -335,7 +459,11 @@ elseif_arch x86_64
 		ret
 
 		// matvec_q8(m=rdi, n=rsi, a_i8=rdx, scales=rcx, x=r8, y=r9): y[i] = scales[i] * sum_j (float(a_i8[i*n+j]) * x[j])
-	matvec_q8:
+		if_abi win64_x64
+		_matvec_q8_sysv:
+		else
+		matvec_q8:
+		end
 		test rdi, rdi
 		jz .q8_ret
 	.q8_i:

@@ -11,6 +11,9 @@ if_arch x86
 	bits 64
 end
 
+// hydro: function to_f32(dst: *f32, src: *const u16, count: usize)
+// hydro: function from_f32(dst: *u16, src: *const f32, count: usize)
+
 if_arch aarch64
 	contract to_f32
 		inputs    x0, x1, x2
@@ -25,17 +28,44 @@ if_arch aarch64
 		stack_net 0
 	end
 elseif_arch x86_64
-	contract to_f32
-		inputs    rdi, rsi, rdx
-		clobbers  rax, rcx, rdx, rdi, rsi, r8..r9, xmm0..xmm14, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract from_f32
-		inputs    rdi, rsi, rdx
-		clobbers  rax, rcx, rdx, rdi, rsi, r8..r11, xmm0..xmm9, flags
-		stack_max 0
-		stack_net 0
+	if_abi win64_x64
+		contract _to_f32_sysv
+			inputs    rdi, rsi, rdx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r9, xmm0..xmm14, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _from_f32_sysv
+			inputs    rdi, rsi, rdx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r11, xmm0..xmm9, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract to_f32
+			inputs    rcx, rdx, r8
+			clobbers  rax, rcx, rdx, r8..r9, xmm0..xmm5, flags
+			stack_max 176
+			stack_net 0
+		end
+		contract from_f32
+			inputs    rcx, rdx, r8
+			clobbers  rax, rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 96
+			stack_net 0
+		end
+	else
+		contract to_f32
+			inputs    rdi, rsi, rdx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r9, xmm0..xmm14, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract from_f32
+			inputs    rdi, rsi, rdx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r11, xmm0..xmm9, flags
+			stack_max 0
+			stack_net 0
+		end
 	end
 end
 
@@ -105,11 +135,45 @@ elseif_arch x86_64
 	region text, requires=sse2
 	// to_f32(dst: *f32, src: *const u16, count: usize)
 	// Exact IEEE-754 binary16 -> binary32 conversion (baseline SSE2)
-	to_f32:
+	if_abi win64_x64
+		to_f32:
+			push rdi
+			push rsi
+			sub rsp, 152
+			movdqu oword [rsp + 0], xmm6
+			movdqu oword [rsp + 16], xmm7
+			movdqu oword [rsp + 32], xmm8
+			movdqu oword [rsp + 48], xmm9
+			movdqu oword [rsp + 64], xmm10
+			movdqu oword [rsp + 80], xmm11
+			movdqu oword [rsp + 96], xmm12
+			movdqu oword [rsp + 112], xmm13
+			movdqu oword [rsp + 128], xmm14
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _to_f32_sysv
+			movdqu xmm6, oword [rsp + 0]
+			movdqu xmm7, oword [rsp + 16]
+			movdqu xmm8, oword [rsp + 32]
+			movdqu xmm9, oword [rsp + 48]
+			movdqu xmm10, oword [rsp + 64]
+			movdqu xmm11, oword [rsp + 80]
+			movdqu xmm12, oword [rsp + 96]
+			movdqu xmm13, oword [rsp + 112]
+			movdqu xmm14, oword [rsp + 128]
+			add rsp, 152
+			pop rsi
+			pop rdi
+			ret
+		_to_f32_sysv:
+		else
+		to_f32:
+	end
 		cmp rdx, 4
 		jb .s1
 
-		// Materialize 4-wide SSE2 constants in registers (zero rodata)
+	// Materialize 4-wide SSE2 constants in registers (zero rodata)
 		mov eax, 0x00400000
 		movd xmm6, eax
 		pshufd xmm6, xmm6, 0         // qNaN quiet bit
@@ -231,7 +295,31 @@ elseif_arch x86_64
 
 		// from_f32(dst: *u16, src: *const f32, count: usize)
 		// Exact IEEE-754 binary32 -> binary16 conversion with RNE (baseline SSE2)
-	from_f32:
+		if_abi win64_x64
+		from_f32:
+			push rdi
+			push rsi
+			sub rsp, 72
+			movdqu oword [rsp + 0], xmm6
+			movdqu oword [rsp + 16], xmm7
+			movdqu oword [rsp + 32], xmm8
+			movdqu oword [rsp + 48], xmm9
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _from_f32_sysv
+			movdqu xmm6, oword [rsp + 0]
+			movdqu xmm7, oword [rsp + 16]
+			movdqu xmm8, oword [rsp + 32]
+			movdqu xmm9, oword [rsp + 48]
+			add rsp, 72
+			pop rsi
+			pop rdi
+			ret
+		_from_f32_sysv:
+		else
+		from_f32:
+		end
 		cmp rdx, 4
 		jb .s1
 

@@ -99,6 +99,7 @@ contract _http_app_u64
 end
 
 // parse_ipv4(arg0=str, arg1=len) -> ret0 = net-order u32 (0..0xFFFFFFFF) or -1
+// hydro: function parse_ipv4(s: *const u8, len: usize): i64
 contract parse_ipv4
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -108,6 +109,7 @@ contract parse_ipv4
 end
 
 // parse_request(arg0=buf, arg1=len, arg2=HttpRequest*) -> ret0 = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
+// hydro: function parse_request(buf: *const u8, len: usize, out: *HttpRequest): i64
 contract parse_request
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -117,6 +119,7 @@ contract parse_request
 end
 
 // parse_response(arg0=buf, arg1=len, arg2=HttpResponse*) -> ret0 = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
+// hydro: function parse_response(buf: *const u8, len: usize, out: *HttpResponse): i64
 contract parse_response
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -126,6 +129,7 @@ contract parse_response
 end
 
 // build_response(arg0=out, arg1=cap, arg2=status, arg3=ctype_cstr, arg4=body, arg5=body_len) -> ret0 = written len or -1
+// hydro: function build_response(out: *u8, cap: usize, status: u32, ctype_cstr: *const u8, body: *const u8, body_len: usize): isize
 contract build_response
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
@@ -135,6 +139,7 @@ contract build_response
 end
 
 // build_request(arg0=out, arg1=cap, arg2=method_cstr, arg3=host_cstr, arg4=path_cstr, arg5=body_cstr_or_null) -> ret0 = written len or -1
+// hydro: function build_request(out: *u8, cap: usize, method_cstr: *const u8, host_cstr: *const u8, path_cstr: *const u8, body_cstr: *const u8): isize
 contract build_request
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
@@ -144,6 +149,7 @@ contract build_request
 end
 
 // find_header(arg0=buf, arg1=hdr_end, arg2=name, arg3=name_len) -> (ret0=val_ptr, ret1=val_len) or (0, 0)
+// hydro: function find_header(buf: *const u8, hdr_end: usize, name: *const u8, name_len: usize): (*const u8, usize)
 contract find_header
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
@@ -153,6 +159,7 @@ contract find_header
 end
 
 // build_ws_upgrade(arg0=accept_key28, arg1=dst, arg2=cap) -> ret0 = 129 or -1
+// hydro: function build_ws_upgrade(accept_key28: *const u8, dst: *u8, cap: usize): isize
 contract build_ws_upgrade
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0

@@ -76,6 +76,7 @@ contract argon2_hprime
 	stack_net 0
 end
 
+// hydro: function hash(params: *const Argon2Params, work_mem: *u8, work_bytes: usize): bool
 contract hash
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0

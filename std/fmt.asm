@@ -84,6 +84,7 @@ if_abi none
 		end
 	end
 else
+	// hydro: function u64_dec(dst: *u8, cap: usize, val: u64): (usize, bool)
 	contract u64_dec
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0, abi.ret1
@@ -91,6 +92,7 @@ else
 		stack_max 64
 		stack_net 0
 	end
+	// hydro: function i64_dec(dst: *u8, cap: usize, val: i64): (usize, bool)
 	contract i64_dec
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0, abi.ret1
@@ -98,6 +100,7 @@ else
 		stack_max 80
 		stack_net 0
 	end
+	// hydro: function u64_hex(dst: *u8, cap: usize, val: u64): (usize, bool)
 	contract u64_hex
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0, abi.ret1
@@ -105,6 +108,7 @@ else
 		stack_max 64
 		stack_net 0
 	end
+	// hydro: function parse_u64(src: *const u8, len: usize): (u64, bool)
 	contract parse_u64
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0, abi.ret1
@@ -112,6 +116,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function parse_i64(src: *const u8, len: usize): (i64, bool)
 	contract parse_i64
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0, abi.ret1

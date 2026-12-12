@@ -187,6 +187,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-ruby-exe", "bash tests/test_ruby_exe.sh", 4.0),
         Suite("test-versioning", "bash tests/test_versioning.sh && ./sapphire std-manifest --check", 4.0),
         Suite("test-hydro-prov", "bash tests/test_hydro_prov.sh", 2.5),
+        Suite("test-std-hydro-ffi-surface", "bash tests/test_std_hydro_ffi_surface.sh", 4.0),
         Suite("test-std-x509", "bash tests/test_std_x509.sh", 3.0),
         Suite("test-std-tls13-record", "bash tests/test_std_tls13_record.sh", 2.0),
         Suite("test-std-tls13-https", "bash tests/test_std_tls13_https.sh", 6.0),

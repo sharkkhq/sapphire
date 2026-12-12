@@ -46,6 +46,7 @@ contract compress
 	stack_net 0
 end
 
+// hydro: function init(ctx: *Blake2bCtx, out_len: usize, key: *const u8, key_len: usize): bool
 contract init
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -54,6 +55,7 @@ contract init
 	stack_net 0
 end
 
+// hydro: function update(ctx: *Blake2bCtx, data: *const u8, len: usize)
 contract update
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -62,6 +64,7 @@ contract update
 	stack_net 0
 end
 
+// hydro: function finish(ctx: *Blake2bCtx, out: *u8)
 contract finish
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -70,6 +73,7 @@ contract finish
 	stack_net 0
 end
 
+// hydro: function hash(data: *const u8, len: usize, out: *u8, out_len: usize): bool
 contract hash
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -78,6 +82,7 @@ contract hash
 	stack_net 0
 end
 
+// hydro: function mac(key: *const u8, key_len: usize, data: *const u8, len: usize, out: *u8, out_len: usize): bool
 contract mac
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0

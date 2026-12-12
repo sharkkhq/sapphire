@@ -19,6 +19,13 @@ FEAT_SHA_NI   = 32          // x86-64 SHA Extensions (CPUID.7.0:EBX[29], with SS
 FEAT_AES_NI   = 64          // x86-64 AES-NI (CPUID.1:ECX[25])
 FEAT_BMI2     = 128         // x86-64 BMI2 (CPUID.7.0:EBX[8])
 
+// hydro: function features(): u64
+// hydro: function has_avx2(): bool
+// hydro: function has_fma3(): bool
+// hydro: function has_avx2_fma(): bool
+// hydro: function has_sha_ni(): bool
+// hydro: function decode_x86_features(max_leaf: u32, leaf1_ecx: u32, leaf7_ebx: u32, xcr0_eax: u32): u64
+
 if_arch aarch64
 	contract features
 		outputs   x0
@@ -88,12 +95,22 @@ elseif_arch x86_64
 		stack_max 8
 		stack_net 0
 	end
-	contract decode_x86_features
-		inputs    rdi, rsi, rdx, rcx
-		outputs   rax
-		clobbers  r8, flags
-		stack_max 0
-		stack_net 0
+	if_abi win64_x64
+		contract decode_x86_features
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  r10, flags
+			stack_max 0
+			stack_net 0
+		end
+	else
+		contract decode_x86_features
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax
+			clobbers  r8, flags
+			stack_max 0
+			stack_net 0
+		end
 	end
 end
 
@@ -371,33 +388,63 @@ if_arch aarch64
 		//   Stack      : 0 bytes (leaf, reentrant)
 		//   Memory     : none
 	decode_x86_features:
-		mov eax, FEAT_BASELINE
-		cmp edi, 1
-		jb .done
-		test esi, 0x00080000            // bit 19: SSE4.1
-		jz .chk_avx
-		or eax, FEAT_SSE41
-	.chk_avx:
-		mov r8d, esi
-		and r8d, 0x18000000             // OSXSAVE (27) + AVX (28)
-		cmp r8d, 0x18000000
-		jne .done
-		mov r8d, ecx
-		and r8d, 6                      // XMM (1) + YMM (2)
-		cmp r8d, 6
-		jne .done
-		or eax, FEAT_AVX
-		test esi, 0x00001000            // bit 12: FMA3
-		jz .chk_leaf7
-		or eax, FEAT_FMA3
-	.chk_leaf7:
-		cmp edi, 7
-		jb .done
-		test edx, 0x00000020            // bit 5: AVX2
-		jz .done
-		or eax, FEAT_AVX2
-	.done:
-		ret
+		if_abi win64_x64
+			mov eax, FEAT_BASELINE
+			cmp ecx, 1
+			jb .done
+			test edx, 0x00080000            // bit 19: SSE4.1
+			jz .chk_avx
+			or eax, FEAT_SSE41
+		.chk_avx:
+			mov r10d, edx
+			and r10d, 0x18000000            // OSXSAVE (27) + AVX (28)
+			cmp r10d, 0x18000000
+			jne .done
+			mov r10d, r9d
+			and r10d, 6                     // XMM (1) + YMM (2)
+			cmp r10d, 6
+			jne .done
+			or eax, FEAT_AVX
+			test edx, 0x00001000            // bit 12: FMA3
+			jz .chk_leaf7
+			or eax, FEAT_FMA3
+		.chk_leaf7:
+			cmp ecx, 7
+			jb .done
+			test r8d, 0x00000020            // bit 5: AVX2
+			jz .done
+			or eax, FEAT_AVX2
+		.done:
+			ret
+		else
+			mov eax, FEAT_BASELINE
+			cmp edi, 1
+			jb .done
+			test esi, 0x00080000            // bit 19: SSE4.1
+			jz .chk_avx
+			or eax, FEAT_SSE41
+		.chk_avx:
+			mov r8d, esi
+			and r8d, 0x18000000             // OSXSAVE (27) + AVX (28)
+			cmp r8d, 0x18000000
+			jne .done
+			mov r8d, ecx
+			and r8d, 6                      // XMM (1) + YMM (2)
+			cmp r8d, 6
+			jne .done
+			or eax, FEAT_AVX
+			test esi, 0x00001000            // bit 12: FMA3
+			jz .chk_leaf7
+			or eax, FEAT_FMA3
+		.chk_leaf7:
+			cmp edi, 7
+			jb .done
+			test edx, 0x00000020            // bit 5: AVX2
+			jz .done
+			or eax, FEAT_AVX2
+		.done:
+			ret
+		end
 	else
 		assert 0
 end

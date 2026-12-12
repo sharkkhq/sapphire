@@ -11,6 +11,14 @@ if_arch x86
 	bits 64
 end
 
+// hydro: function copy(dst: *u8, src: *const u8, len: usize): *u8
+// hydro: function set(dst: *u8, val: u8, len: usize): *u8
+// hydro: function zero(dst: *u8, len: usize): *u8
+// hydro: function eq(a: *const u8, b: *const u8, len: usize): bool
+// hydro: function find_byte(ptr: *const u8, len: usize, needle: u8): (usize, bool)
+// hydro: function count_byte(ptr: *const u8, len: usize, needle: u8): usize
+// hydro: function xor_buf(dst: *u8, src: *const u8, len: usize): *u8
+
 if_arch aarch64
 	contract copy
 		inputs    x0, x1, x2
@@ -62,103 +70,302 @@ if_arch aarch64
 		stack_net 0
 	end
 elseif_arch x86_64
-	contract copy
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, xmm0..xmm3, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract set
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rdi, xmm0, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract zero
-		inputs    rdi, rsi
-		outputs   rax
-		clobbers  rcx, rsi, rdi, xmm0, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract eq
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, xmm0..xmm5, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract find_byte
-		inputs    rdi, rsi, rdx
-		outputs   rax, rdx
-		clobbers  rcx, r8, r9, xmm0..xmm1, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract count_byte
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8, r9, xmm0..xmm2, xmm7, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract xor_buf
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8, xmm0..xmm3, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract copy_avx2
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, ymm0..ymm3, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract set_avx2
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rdi, ymm0, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract zero_avx2
-		inputs    rdi, rsi
-		outputs   rax
-		clobbers  rcx, rsi, rdi, ymm0, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract eq_avx2
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, ymm0..ymm1, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract find_byte_avx2
-		inputs    rdi, rsi, rdx
-		outputs   rax, rdx
-		clobbers  rcx, r8, r9, ymm0..ymm1, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract count_byte_avx2
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8, r9, ymm0..ymm3, ymm7, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract xor_buf_avx2
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8, ymm0..ymm3, flags
-		stack_max 0
-		stack_net 0
+	if_abi win64_x64
+		contract _copy_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _set_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rdi, xmm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _zero_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, rsi, rdi, xmm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _eq_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _find_byte_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, xmm0..xmm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _count_byte_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8, r9, xmm0..xmm2, xmm7, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _xor_buf_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8, xmm0..xmm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _copy_avx2_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, ymm0..ymm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _set_avx2_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rdi, ymm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _zero_avx2_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, rsi, rdi, ymm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _eq_avx2_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _find_byte_avx2_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _count_byte_avx2_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8, r9, ymm0..ymm3, ymm7, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _xor_buf_avx2_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8, ymm0..ymm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract copy
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, xmm0..xmm3, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract set
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, xmm0, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract zero
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, xmm0, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract eq
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, xmm0..xmm5, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract find_byte
+			inputs    rcx, rdx, r8
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, xmm0..xmm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract count_byte
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8, r9, xmm0..xmm2, flags
+			stack_max 48
+			stack_net 0
+		end
+		contract xor_buf
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8, xmm0..xmm3, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract copy_avx2
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, ymm0..ymm3, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract set_avx2
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, ymm0, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract zero_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, ymm0, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract eq_avx2
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, ymm0..ymm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract find_byte_avx2
+			inputs    rcx, rdx, r8
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, ymm0..ymm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract count_byte_avx2
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8, r9, ymm0..ymm3, flags
+			stack_max 48
+			stack_net 0
+		end
+		contract xor_buf_avx2
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8, ymm0..ymm3, flags
+			stack_max 24
+			stack_net 0
+		end
+	else
+		contract copy
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract set
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rdi, xmm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract zero
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, rsi, rdi, xmm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract eq
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract find_byte
+			inputs    rdi, rsi, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, xmm0..xmm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract count_byte
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8, r9, xmm0..xmm2, xmm7, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract xor_buf
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8, xmm0..xmm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract copy_avx2
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, ymm0..ymm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract set_avx2
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rdi, ymm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract zero_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, rsi, rdi, ymm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract eq_avx2
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract find_byte_avx2
+			inputs    rdi, rsi, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract count_byte_avx2
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8, r9, ymm0..ymm3, ymm7, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract xor_buf_avx2
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8, ymm0..ymm3, flags
+			stack_max 0
+			stack_net 0
+		end
 	end
 end
 
@@ -584,6 +791,81 @@ if_arch aarch64
 	end
 elseif_arch x86_64
 	region text, requires=sse2
+	if_abi win64_x64
+		copy:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _copy_sysv
+			pop rsi
+			pop rdi
+			ret
+		set:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _set_sysv
+			pop rsi
+			pop rdi
+			ret
+		zero:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			call _zero_sysv
+			pop rsi
+			pop rdi
+			ret
+		eq:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _eq_sysv
+			pop rsi
+			pop rdi
+			ret
+		find_byte:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _find_byte_sysv
+			pop rsi
+			pop rdi
+			ret
+		count_byte:
+			push rdi
+			push rsi
+			sub rsp, 24
+			movdqu oword [rsp], xmm7
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _count_byte_sysv
+			movdqu xmm7, oword [rsp]
+			add rsp, 24
+			pop rsi
+			pop rdi
+			ret
+		xor_buf:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _xor_buf_sysv
+			pop rsi
+			pop rdi
+			ret
+	end
 	// copy — 64B-unrolled SSE2 copy of non-overlapping [src, src+len) to [dst, dst+len)
 	//   Requires   : x86-64 SSE2 (baseline)
 	//   Convention : Single value (rax)
@@ -594,7 +876,11 @@ elseif_arch x86_64
 	//   Memory     : reads [src, src+len), writes [dst, dst+len)
 	//   Preconds   : ranges must not overlap; valid pointers when len > 0
 	//   Calls      : none (leaf)
-	copy:
+	if_abi win64_x64
+		_copy_sysv:
+		else
+		copy:
+	end
 		mov rax, rdi
 		cmp rdx, 16
 		jb .small
@@ -667,7 +953,11 @@ elseif_arch x86_64
 		//   Memory     : writes [dst, dst+len)
 		//   Preconds   : valid dst when len > 0
 		//   Calls      : none (leaf)
-	set:
+		if_abi win64_x64
+		_set_sysv:
+		else
+		set:
+		end
 		mov rax, rdi
 		movd xmm0, esi
 		punpcklbw xmm0, xmm0
@@ -730,7 +1020,11 @@ elseif_arch x86_64
 		//   Memory     : writes [dst, dst+len)
 		//   Preconds   : valid dst when len > 0
 		//   Calls      : none (leaf)
-	zero:
+		if_abi win64_x64
+		_zero_sysv:
+		else
+		zero:
+		end
 		mov rax, rdi
 		pxor xmm0, xmm0
 		cmp rsi, 16
@@ -790,7 +1084,11 @@ elseif_arch x86_64
 		//   Memory     : reads [a, a+len), [b, b+len)
 		//   Preconds   : valid pointers when len > 0
 		//   Calls      : none (leaf)
-	eq:
+		if_abi win64_x64
+		_eq_sysv:
+		else
+		eq:
+		end
 		cmp rdx, 16
 		jb .small
 	.q64:
@@ -879,7 +1177,11 @@ elseif_arch x86_64
 		//   Memory     : reads [ptr, ptr+len)
 		//   Preconds   : valid ptr when len > 0
 		//   Calls      : none (leaf)
-	find_byte:
+		if_abi win64_x64
+		_find_byte_sysv:
+		else
+		find_byte:
+		end
 		movzx r9d, dl
 		movd xmm0, r9d
 		punpcklbw xmm0, xmm0
@@ -931,7 +1233,11 @@ elseif_arch x86_64
 		//   Memory     : reads [ptr, ptr+len)
 		//   Preconds   : valid ptr when len > 0
 		//   Calls      : none (leaf)
-	count_byte:
+		if_abi win64_x64
+		_count_byte_sysv:
+		else
+		count_byte:
+		end
 		movzx r9d, dl
 		movd xmm0, r9d
 		punpcklbw xmm0, xmm0
@@ -986,7 +1292,11 @@ elseif_arch x86_64
 		//   Memory     : reads [src, src+len), reads & writes [dst, dst+len)
 		//   Preconds   : valid pointers when len > 0; non-overlapping or identical dst==src
 		//   Calls      : none (leaf)
-	xor_buf:
+		if_abi win64_x64
+		_xor_buf_sysv:
+		else
+		xor_buf:
+		end
 		mov rax, rdi
 	.q32:
 		cmp rdx, 32
@@ -1044,6 +1354,81 @@ end
 
 if_arch x86_64
 	region text_avx2, requires=avx2
+	if_abi win64_x64
+		copy_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _copy_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		set_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _set_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		zero_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			call _zero_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		eq_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _eq_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		find_byte_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _find_byte_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		count_byte_avx2:
+			push rdi
+			push rsi
+			sub rsp, 24
+			movdqu oword [rsp], xmm7
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _count_byte_avx2_sysv
+			movdqu xmm7, oword [rsp]
+			add rsp, 24
+			pop rsi
+			pop rdi
+			ret
+		xor_buf_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _xor_buf_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+	end
 	// copy_avx2 — 128B-unrolled AVX2 copy of non-overlapping [src, src+len) to [dst, dst+len)
 	//   Requires   : x86-64 AVX2 (explicitly gate via std/simd/cpu.asm)
 	//   Convention : Single value (rax)
@@ -1054,7 +1439,11 @@ if_arch x86_64
 	//   Memory     : reads [src, src+len), writes [dst, dst+len)
 	//   Preconds   : ranges must not overlap; valid pointers when len > 0
 	//   Calls      : none (leaf)
-	copy_avx2:
+	if_abi win64_x64
+		_copy_avx2_sysv:
+		else
+		copy_avx2:
+	end
 		mov rax, rdi
 		cmp rdx, 32
 		jb .small
@@ -1144,7 +1533,11 @@ if_arch x86_64
 		//   Memory     : writes [dst, dst+len)
 		//   Preconds   : valid dst when len > 0
 		//   Calls      : none (leaf)
-	set_avx2:
+		if_abi win64_x64
+		_set_avx2_sysv:
+		else
+		set_avx2:
+		end
 		mov rax, rdi
 		vmovd xmm0, esi
 		vpbroadcastb ymm0, xmm0
@@ -1212,7 +1605,11 @@ if_arch x86_64
 		//   Memory     : writes [dst, dst+len)
 		//   Preconds   : valid dst when len > 0
 		//   Calls      : none (leaf)
-	zero_avx2:
+		if_abi win64_x64
+		_zero_avx2_sysv:
+		else
+		zero_avx2:
+		end
 		mov rax, rdi
 		vpxor ymm0, ymm0, ymm0
 		cmp rsi, 32
@@ -1279,7 +1676,11 @@ if_arch x86_64
 		//   Memory     : reads [a, a+len), [b, b+len)
 		//   Preconds   : valid pointers when len > 0
 		//   Calls      : none (leaf)
-	eq_avx2:
+		if_abi win64_x64
+		_eq_avx2_sysv:
+		else
+		eq_avx2:
+		end
 		cmp rdx, 32
 		jb .small
 	.q32:
@@ -1349,7 +1750,11 @@ if_arch x86_64
 		//   Memory     : reads [ptr, ptr+len)
 		//   Preconds   : valid ptr when len > 0
 		//   Calls      : none (leaf)
-	find_byte_avx2:
+		if_abi win64_x64
+		_find_byte_avx2_sysv:
+		else
+		find_byte_avx2:
+		end
 		movzx r9d, dl
 		vmovd xmm0, r9d
 		vpbroadcastb ymm0, xmm0
@@ -1401,7 +1806,11 @@ if_arch x86_64
 		//   Memory     : reads [ptr, ptr+len)
 		//   Preconds   : valid ptr when len > 0
 		//   Calls      : none (leaf)
-	count_byte_avx2:
+		if_abi win64_x64
+		_count_byte_avx2_sysv:
+		else
+		count_byte_avx2:
+		end
 		movzx r9d, dl
 		vmovd xmm0, r9d
 		vpbroadcastb ymm0, xmm0
@@ -1456,7 +1865,11 @@ if_arch x86_64
 		//   Memory     : reads [src, src+len), reads & writes [dst, dst+len)
 		//   Preconds   : valid pointers when len > 0; non-overlapping or identical dst==src
 		//   Calls      : none (leaf)
-	xor_buf_avx2:
+		if_abi win64_x64
+		_xor_buf_avx2_sysv:
+		else
+		xor_buf_avx2:
+		end
 		mov rax, rdi
 	.q64:
 		cmp rdx, 64
