@@ -236,7 +236,7 @@ fi
 cp std/gfx/qoi.asm "$TMP/qoi.asm"
 cp std/ds/bytebuf.asm "$TMP/bytebuf.asm"
 # Fix relative imports inside copied bytebuf.asm so it resolves via std/
-sed -i 's|"\.\./abi/linux.asm"|"std/abi/linux.asm"|; s|"\.\./fmt_float.asm"|"std/fmt_float.asm"|' "$TMP/bytebuf.asm"
+sed -i 's|"\.\./abi/linux.asm"|"std/abi/linux.asm"|; s|"\.\./fmt_float.asm"|"std/fmt_float.asm"|; s|"\.\./os/vm.asm"|"std/os/vm.asm"|' "$TMP/bytebuf.asm"
 
 cat > "$TMP/use_qoi.asm" <<EOF
 import "$TMP/qoi.asm" as qoi

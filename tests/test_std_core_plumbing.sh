@@ -40,8 +40,8 @@ check_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_a
 echo "$check_out"
 proven_x64=$(printf '%s\n' "$check_out" | awk '/^# target: sysv_x64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
 proven_a64=$(printf '%s\n' "$check_out" | awk '/^# target: aapcs64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
-if [ "$proven_x64" -ne 20 ] || [ "$proven_a64" -ne 20 ]; then
-    echo "FAIL: expected 20 PROVEN contracts on both targets (got sysv_x64=$proven_x64, aapcs64=$proven_a64)"
+if [ "$proven_x64" -ne 23 ] || [ "$proven_a64" -ne 23 ]; then
+    echo "FAIL: expected 23 PROVEN contracts on both targets (got sysv_x64=$proven_x64, aapcs64=$proven_a64)"
     exit 1
 fi
 if printf '%s\n' "$check_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
@@ -52,7 +52,7 @@ if ! printf '%s\n' "$check_out" | grep -q '0 violated, 0 unproven, 0 findings'; 
     echo "FAIL: expected 0 violated, 0 unproven, 0 findings"
     exit 1
 fi
-echo "PASS: 20/20 contracts PROVEN with 0 violations, 0 unproven, 0 findings on BOTH targets!"
+echo "PASS: 23/23 contracts PROVEN with 0 violations, 0 unproven, 0 findings on BOTH targets!"
 
 echo "=== 3. Freestanding W^X ELF64 Dual-Arch Runtime Test Suite ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'

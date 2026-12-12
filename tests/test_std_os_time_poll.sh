@@ -237,7 +237,7 @@ _start:
 			addr_stack @a1, frame.poller
 			addr.near @a2, worker_stack_top
 			addr_stack @a3, frame.ctid
-			invoke thr.spawn
+			invoke thr.spawn_raw
 			if rv <s 0 then
 				a0 = 19
 				invoke proc.exit
@@ -290,7 +290,7 @@ _start:
 
 			// Join worker thread
 			addr_stack @a0, frame.ctid
-			invoke thr.join
+			invoke thr.join_raw
 
 			// Close poller; wakeup after close must return < 0 (-EBADF)
 			addr_stack @a0, frame.poller
