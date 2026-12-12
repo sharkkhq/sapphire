@@ -569,6 +569,18 @@ _x11_dispatch_ev:
 							t0:32 >>>= 16
 							mem32[win + X11Window.last_root_y] = t0:32
 							mem32[win + X11Window.last_btn] = a3:32
+							// Update mouse_x/mouse_y from event_x/event_y on ButtonPress
+							t0 = mem64[win + X11Window.input_ptr]
+							if t0 ~= 0 then
+								t1 = mem16[ev + 24]
+								t1:32 <<= 16
+								t1:32 >>>= 16
+								mem32[t0 + wl.LinuxInput.mouse_x] = t1:32
+								t1 = mem16[ev + 26]
+								t1:32 <<= 16
+								t1:32 >>>= 16
+								mem32[t0 + wl.LinuxInput.mouse_y] = t1:32
+							end
 							// Map X11 button 1->1, 2->4, 3->2, else raw
 							t1 = 1
 							match a3
@@ -606,6 +618,17 @@ _x11_dispatch_ev:
 					t0:32 = a3:32
 					t0:32 -= 4
 					if t0:32 >=u 4 then
+						t0 = mem64[win + X11Window.input_ptr]
+						if t0 ~= 0 then
+							t1 = mem16[ev + 24]
+							t1:32 <<= 16
+							t1:32 >>>= 16
+							mem32[t0 + wl.LinuxInput.mouse_x] = t1:32
+							t1 = mem16[ev + 26]
+							t1:32 <<= 16
+							t1:32 >>>= 16
+							mem32[t0 + wl.LinuxInput.mouse_y] = t1:32
+						end
 						t0 = mem16[ev + 28]
 						a5 = mem32[ev + 4]
 						a5 <<= 32
@@ -675,6 +698,11 @@ _x11_dispatch_ev:
 					a4 = mem16[ev + 26]
 					a4:32 <<= 16
 					a4:32 >>>= 16
+					t0 = mem64[win + X11Window.input_ptr]
+					if t0 ~= 0 then
+						mem32[t0 + wl.LinuxInput.mouse_x] = a3:32
+						mem32[t0 + wl.LinuxInput.mouse_y] = a4:32
+					end
 					t0 = mem16[ev + 28]
 					a5 = mem32[ev + 4]
 					a5 <<= 32
@@ -714,6 +742,14 @@ _x11_dispatch_ev:
 					movi @t1, 0xffffffff ^ (wl.WIN_STATE_FOCUSED | wl.WIN_STATE_ACTIVATED)
 					t0:32 &= t1:32
 					mem32[win + X11Window.win_state] = t0:32
+					// Clear held key_down[256] bitmap on focus loss
+					t0 = mem64[win + X11Window.input_ptr]
+					if t0 ~= 0 then
+						a0 = t0
+						a0 += wl.LinuxInput.key_down
+						a1 = 256
+						invoke mem.zero
+					end
 					a0 = win
 					a1 = wl.WIN_EV_FOCUS
 					a2 = 0
@@ -2182,9 +2218,13 @@ poll:
 					goto .done
 				end
 				t0 = mem16[stack + frame.pfd + sys.PollFd.revents]
-				t0:32 &= sys.POLLERR | sys.POLLHUP
-				if t0:32 ~= 0 then
-					goto .hup
+				t1:32 = t0:32
+				t1:32 &= sys.POLLIN
+				if t1:32 == 0 then
+					t0:32 &= sys.POLLERR | sys.POLLHUP
+					if t0:32 ~= 0 then
+						goto .hup
+					end
 				end
 
 				t0 = mem32[win + X11Window.rx_len]

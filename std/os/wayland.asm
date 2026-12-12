@@ -1192,6 +1192,9 @@ dispatch_one:
 								when wl.WL_KEYBOARD_EV_MODIFIERS then
 									if a2:32 >=u 28 then
 										t0 = mem32[msg + 12]        // depressed
+										t1 = mem32[msg + 20]        // locked
+										t1:32 &= 2                  // preserve CapsLock (Lock modifier bit)
+										t0:32 |= t1:32
 										mem32[win + WlWindow.kbd_mods] = t0:32
 										a0 = wl.WIN_EV_MODIFIERS
 										mem32[stack + frame.tx + wl.InputEvent.type] = a0:32
@@ -1460,9 +1463,13 @@ poll:
 				goto .parse
 			end
 			t0 = mem16[stack + frame.pfd + sys.PollFd.revents]
-			t0:32 &= (sys.POLLERR | sys.POLLHUP)
-			if t0:32 ~= 0 then
-				goto .hup
+			t1:32 = t0:32
+			t1:32 &= sys.POLLIN
+			if t1:32 == 0 then
+				t0:32 &= (sys.POLLERR | sys.POLLHUP)
+				if t0:32 ~= 0 then
+					goto .hup
+				end
 			end
 
 			.recv_lp:
@@ -3386,18 +3393,37 @@ op:
 					end
 
 				when wl.WIN_OP_SET_CURSOR then
-					t0 = mem32[win + WlWindow.cursor_dev_id]
-					if t0:32 == 0 then
-						rv = 0
-						goto .done
+					if p0:32 == 0 then
+						// Hide system cursor via wl_pointer.set_cursor(serial, null_surface, 0, 0)
+						t0 = mem32[win + WlWindow.ptr_id]
+						if t0:32 == 0 then
+							rv = 0
+							goto .done
+						end
+						mem32[stack + frame.tx + 0] = t0:32
+						movi @t0, (24 << 16) | wl.WL_POINTER_REQ_SET_CURSOR
+						mem32[stack + frame.tx + 4] = t0:32
+						t0 = mem32[win + WlWindow.ptr_enter_ser]
+						mem32[stack + frame.tx + 8] = t0:32
+						t0 = 0
+						mem32[stack + frame.tx + 12] = t0:32
+						mem32[stack + frame.tx + 16] = t0:32
+						mem32[stack + frame.tx + 20] = t0:32
+						a2 = 24
+					else
+						t0 = mem32[win + WlWindow.cursor_dev_id]
+						if t0:32 == 0 then
+							rv = 0
+							goto .done
+						end
+						mem32[stack + frame.tx + 0] = t0:32
+						movi @t0, (16 << 16) | wl.WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE
+						mem32[stack + frame.tx + 4] = t0:32
+						t0 = mem32[win + WlWindow.ptr_enter_ser]
+						mem32[stack + frame.tx + 8] = t0:32
+						mem32[stack + frame.tx + 12] = p0:32
+						a2 = 16
 					end
-					mem32[stack + frame.tx + 0] = t0:32
-					movi @t0, (16 << 16) | wl.WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE
-					mem32[stack + frame.tx + 4] = t0:32
-					t0 = mem32[win + WlWindow.ptr_enter_ser]
-					mem32[stack + frame.tx + 8] = t0:32
-					mem32[stack + frame.tx + 12] = p0:32
-					a2 = 16
 
 				when wl.WIN_OP_SET_BLUR then
 					t1 = mem32[win + WlWindow.blur_mgr_id]

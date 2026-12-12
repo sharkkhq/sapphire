@@ -399,7 +399,11 @@ else
 									a0 = sys.AT_FDCWD
 									addr.near @a1, _alsa_dev_path
 									a2 = sys.O_RDWR | sys.O_NONBLOCK
-									a3 = 0
+									if_arch x86
+										xor r10d, r10d
+									elseif_arch aarch64
+										mov @a3, 0
+									end
 									sys_trap sys.SYS_OPENAT
 									if r0 <s 0 then
 										t0 = 0

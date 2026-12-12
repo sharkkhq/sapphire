@@ -59,7 +59,7 @@ contract recv_some
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 16
+	stack_max 48
 	stack_net 0
 end
 
@@ -86,7 +86,7 @@ contract udp_sendto
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 16
+	stack_max 64
 	stack_net 0
 end
 
@@ -95,7 +95,7 @@ contract udp_recvfrom
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 48
+	stack_max 64
 	stack_net 0
 end
 
@@ -211,16 +211,22 @@ tcp_accept:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let rv @ abi.ret0, t0 @ abi.t0
-		let fd @ abi.s0
-		frame save abi.lr, abi.s0, locals(one: u32), align 16
-			movi @a3, sys.SOCK_CLOEXEC
+		let fd @ abi.s0, aflags @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(one: u32), align 16
+			fd = a0
+			movi @aflags, sys.SOCK_CLOEXEC
 			if a1:32 ~= 0 then
 				movi @t0, sys.SOCK_NONBLOCK
-				a3 |= t0
+				aflags |= t0
 			end
-			a1 = 0
-			a2 = 0
-			invoke linux.accept4
+			repeat
+				a0 = fd
+				a1 = 0
+				a2 = 0
+				a3 = aflags
+				invoke linux.accept4
+				t0 = -sys.EINTR
+			until rv ~= t0
 			if rv <s 0 then
 				goto .ret
 			end
@@ -274,10 +280,13 @@ tcp_connect:
 			mem16[stack + frame.sa + sys.SockAddrIn.sin_port] = t0:32
 			mem32[stack + frame.sa + sys.SockAddrIn.sin_addr] = ip:32
 
-			a0 = fd
-			addr_stack @a1, frame.sa
-			a2 = sys.SockAddrIn.SIZE
-			invoke linux.connect
+			repeat
+				a0 = fd
+				addr_stack @a1, frame.sa
+				a2 = sys.SockAddrIn.SIZE
+				invoke linux.connect
+				t0 = -sys.EINTR
+			until rv ~= t0
 			if rv <s 0 then
 				goto .fail_close
 			end
@@ -346,12 +355,24 @@ send_all:
 align 16
 recv_some:
 	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		frame save abi.lr, align 16
-			a3 = 0
-			a4 = 0
-			a5 = 0
-			invoke linux.recvfrom
+		let rv @ abi.ret0, t0 @ abi.t0
+		let fd @ abi.s0, buf @ abi.s1, len @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			fd = a0
+			buf = a1
+			len = a2
+			repeat
+				a0 = fd
+				a1 = buf
+				a2 = len
+				a3 = 0
+				a4 = 0
+				a5 = 0
+				invoke linux.recvfrom
+				t0 = -sys.EINTR
+			until rv ~= t0
 		end
 		ret
 	end
@@ -402,12 +423,25 @@ udp_bind:
 align 16
 udp_sendto:
 	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		frame save abi.lr, align 16
-			a4 = a3
-			a3 = 0
-			a5 = sys.SockAddrIn.SIZE
-			invoke linux.sendto
+		let rv @ abi.ret0, t0 @ abi.t0
+		let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, dst @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			fd = a0
+			buf = a1
+			len = a2
+			dst = a3
+			repeat
+				a0 = fd
+				a1 = buf
+				a2 = len
+				a3 = 0
+				a4 = dst
+				a5 = sys.SockAddrIn.SIZE
+				invoke linux.sendto
+				t0 = -sys.EINTR
+			until rv ~= t0
 		end
 		ret
 	end
@@ -416,19 +450,31 @@ udp_sendto:
 align 16
 udp_recvfrom:
 	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let t0 @ abi.t0
-		frame save abi.lr, locals(slen: u32), align 16
-			a4 = a3
-			a3 = 0
-			if a4 ~= 0 then
-				t0 = sys.SockAddrIn.SIZE
-				mem32[stack + frame.slen] = t0:32
-				addr_stack @a5, frame.slen
-			else
-				a5 = 0
-			end
-			invoke linux.recvfrom
+		let rv @ abi.ret0, t0 @ abi.t0
+		let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, src @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(slen: u32), align 16
+			fd = a0
+			buf = a1
+			len = a2
+			src = a3
+			repeat
+				a0 = fd
+				a1 = buf
+				a2 = len
+				a3 = 0
+				a4 = src
+				if a4 ~= 0 then
+					t0 = sys.SockAddrIn.SIZE
+					mem32[stack + frame.slen] = t0:32
+					addr_stack @a5, frame.slen
+				else
+					a5 = 0
+				end
+				invoke linux.recvfrom
+				t0 = -sys.EINTR
+			until rv ~= t0
 		end
 		ret
 	end

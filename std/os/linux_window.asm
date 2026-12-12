@@ -648,9 +648,11 @@ poll:
 		if win ~= 0 then
 			t0 = mem32[win + LinuxWindow.backend]
 			win += LinuxWindow.storage
-			match t0
-				when LINUX_WIN_WAYLAND goto wayland.poll
-				when LINUX_WIN_X11 goto x11c.poll
+			if t0:32 == LINUX_WIN_WAYLAND then
+				goto wayland.poll
+			end
+			if t0:32 == LINUX_WIN_X11 then
+				goto x11c.poll
 			end
 		end
 		rv = -sys.EINVAL
@@ -773,9 +775,11 @@ op:
 		if win ~= 0 then
 			t0 = mem32[win + LinuxWindow.backend]
 			win += LinuxWindow.storage
-			match t0
-				when LINUX_WIN_WAYLAND goto wayland.op
-				when LINUX_WIN_X11 goto x11c.op
+			if t0:32 == LINUX_WIN_WAYLAND then
+				goto wayland.op
+			end
+			if t0:32 == LINUX_WIN_X11 then
+				goto x11c.op
 			end
 		end
 		rv = -sys.EINVAL
@@ -807,9 +811,11 @@ present_xrgb32:
 		if win ~= 0 then
 			t0 = mem32[win + LinuxWindow.backend]
 			win += LinuxWindow.storage
-			match t0
-				when LINUX_WIN_WAYLAND goto wayland.present_xrgb32
-				when LINUX_WIN_X11 goto x11c.present_xrgb32
+			if t0:32 == LINUX_WIN_WAYLAND then
+				goto wayland.present_xrgb32
+			end
+			if t0:32 == LINUX_WIN_X11 then
+				goto x11c.present_xrgb32
 			end
 		end
 		rv = -sys.EINVAL
@@ -824,9 +830,11 @@ present_argb32:
 		if win ~= 0 then
 			t0 = mem32[win + LinuxWindow.backend]
 			win += LinuxWindow.storage
-			match t0
-				when LINUX_WIN_WAYLAND goto wayland.present_argb32
-				when LINUX_WIN_X11 goto x11c.present_argb32
+			if t0:32 == LINUX_WIN_WAYLAND then
+				goto wayland.present_argb32
+			end
+			if t0:32 == LINUX_WIN_X11 then
+				goto x11c.present_argb32
 			end
 		end
 		rv = -sys.EINVAL
@@ -841,9 +849,11 @@ present_rgba32:
 		if win ~= 0 then
 			t0 = mem32[win + LinuxWindow.backend]
 			win += LinuxWindow.storage
-			match t0
-				when LINUX_WIN_WAYLAND goto wayland.present_rgba32
-				when LINUX_WIN_X11 goto x11c.present_rgba32
+			if t0:32 == LINUX_WIN_WAYLAND then
+				goto wayland.present_rgba32
+			end
+			if t0:32 == LINUX_WIN_X11 then
+				goto x11c.present_rgba32
 			end
 		end
 		rv = -sys.EINVAL
@@ -1041,9 +1051,11 @@ close:
 			t1 = 0
 			mem32[win + LinuxWindow.backend] = t1:32
 			win += LinuxWindow.storage
-			match t0
-				when LINUX_WIN_WAYLAND goto wayland.close
-				when LINUX_WIN_X11 goto x11c.close
+			if t0:32 == LINUX_WIN_WAYLAND then
+				goto wayland.close
+			end
+			if t0:32 == LINUX_WIN_X11 then
+				goto x11c.close
 			end
 		end
 		rv = 0

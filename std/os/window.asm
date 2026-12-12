@@ -143,20 +143,20 @@ else
 	if_abi sysv_x64
 		_WIN_OPEN_STK   = 17328
 		_WIN_CFG_STK    = 64
-		_WIN_PUMP_STK   = 640
+		_WIN_PUMP_STK   = 736
 		_WIN_CHKRES_STK = 512
 		_WIN_PRES_STK   = 416
-		_WIN_TITLE_STK  = 64
-		_WIN_OP_STK     = 352
+		_WIN_TITLE_STK  = 640
+		_WIN_OP_STK     = 640
 		_WIN_CLOSE_STK  = 416
 	elseif_abi aapcs64
 		_WIN_OPEN_STK   = 3024
 		_WIN_CFG_STK    = 64
-		_WIN_PUMP_STK   = 864
+		_WIN_PUMP_STK   = 960
 		_WIN_CHKRES_STK = 672
 		_WIN_PRES_STK   = 480
-		_WIN_TITLE_STK  = 64
-		_WIN_OP_STK     = 384
+		_WIN_TITLE_STK  = 640
+		_WIN_OP_STK     = 640
 		_WIN_CLOSE_STK  = 128
 	else
 		_WIN_OPEN_STK   = 352
@@ -946,9 +946,9 @@ else
 		pump:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-				let r0 @ abi.ret0, t0 @ abi.t0
-				let win @ abi.s0, adp @ abi.s1
-				frame save abi.lr, abi.s0, abi.s1, locals(ev: wabi.InputEvent), align 16
+				let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+				let win @ abi.s0, adp @ abi.s1, poll_rc @ abi.s2
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ev: wabi.InputEvent, wev: wl_abi.InputEvent, cur_x: u32, cur_y: u32), align 16
 					win = a0
 					if win == 0 then
 						r0 = wabi.WIN_EINVAL
@@ -964,7 +964,253 @@ else
 					a0 += LinuxWinAdapter.lw
 					a1 = 0                              // timeout_ms = 0 (non-blocking)
 					invoke lwin.poll
+					poll_rc = r0
 
+					// Seed tracked pointer coordinates from LinuxInput before draining FIFO
+					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.mouse_x
+					t0 += adp
+					t1:32 = mem32[t0]
+					mem32[stack + frame.cur_x] = t1:32
+					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.mouse_y
+					t0 += adp
+					t1:32 = mem32[t0]
+					mem32[stack + frame.cur_y] = t1:32
+
+					// Drain all queued Wayland/X11 events and translate into canonical 32B wabi.InputEvent
+					.wp_drain:
+					a0 = adp
+					a0 += LinuxWinAdapter.lw
+					addr_stack @a1, frame.wev
+					invoke lwin.next_event
+					if r0 == 0 then
+						goto .wp_after_drain
+					end
+
+					// Normalize XKB/X11 mods (bits 0..3 direct; bit 6 Mod4 -> MOD_SUPER; drop NumLock/buttons)
+					a2:32 = mem32[stack + frame.wev + wl_abi.InputEvent.mods]
+					a3:32 = a2:32
+					a3:32 &= 0x0f
+					t1:32 = a2:32
+					t1:32 &= 0x40
+					if t1:32 ~= 0 then
+						a3:32 |= wabi.MOD_SUPER
+					end
+					// a3:32 now holds normalized wabi.MOD_*
+
+					t0:32 = mem32[stack + frame.wev + wl_abi.InputEvent.type]
+					match t0
+						when wl_abi.WIN_EV_KEY then
+							t1 = wabi.EV_KEY
+							mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
+							if t1:32 ~= 0 then
+								t1 = wabi.EVF_PRESS
+							else
+								t1 = wabi.EVF_RELEASE
+							end
+							mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.code]
+							mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.b] = a3:32
+							t1 = 0
+							mem64[stack + frame.ev + wabi.InputEvent.c] = t1
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.time]
+							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
+							a0 = mem64[win + wabi.Window.queue_ptr]
+							addr_stack @a1, frame.ev
+							invoke evq_push
+
+						when wl_abi.WIN_EV_MOTION then
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
+							mem32[stack + frame.cur_x] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.aux]
+							mem32[stack + frame.cur_y] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
+							t1 = wabi.EV_POINTER_MOTION
+							mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+							t1 = 0
+							mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.c] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.d] = a3:32
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.time]
+							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
+							a0 = mem64[win + wabi.Window.queue_ptr]
+							addr_stack @a1, frame.ev
+							invoke evq_push
+
+						when wl_abi.WIN_EV_ENTER then
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
+							mem32[stack + frame.cur_x] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.aux]
+							mem32[stack + frame.cur_y] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
+							t1 = wabi.EV_POINTER_MOTION
+							mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+							t1 = 0
+							mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.c] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.d] = a3:32
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.time]
+							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
+							a0 = mem64[win + wabi.Window.queue_ptr]
+							addr_stack @a1, frame.ev
+							invoke evq_push
+
+						when wl_abi.WIN_EV_BUTTON then
+							// Remap Linux button bitmask (1=L, 2=R, 4=M) -> wabi (1=L, 2=M, 3=R)
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.code]
+							a2 = 0
+							if t1:32 == 1 then
+								a2 = 1
+							elseif t1:32 == 4 then
+								a2 = 2
+							elseif t1:32 == 2 then
+								a2 = 3
+							end
+							if a2:32 ~= 0 then
+								t1 = wabi.EV_POINTER_BUTTON
+								mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+								t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
+								if t1:32 ~= 0 then
+									t1 = wabi.EVF_PRESS
+								else
+									t1 = wabi.EVF_RELEASE
+								end
+								mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+								t1:32 = mem32[stack + frame.cur_x]
+								mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
+								t1:32 = mem32[stack + frame.cur_y]
+								mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
+								mem32[stack + frame.ev + wabi.InputEvent.c] = a2:32
+								mem32[stack + frame.ev + wabi.InputEvent.d] = a3:32
+								t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.time]
+								mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
+								a0 = mem64[win + wabi.Window.queue_ptr]
+								addr_stack @a1, frame.ev
+								invoke evq_push
+							end
+
+						when wl_abi.WIN_EV_SCROLL then
+							// Scale 24.8 fixed-point delta into signed integer wheel steps (+down/+right)
+							a2 = smem32[stack + frame.wev + wl_abi.InputEvent.val]
+							if a2 ~= 0 then
+								t1:32 = mem32[win + wabi.Window.backend_id]
+								if t1:32 == wabi.WIN_BACKEND_WAYLAND then
+									// Wayland wheel detent ~2560..3840 (10..15 px in 24.8 fixed) -> +/-1 step
+									if a2 >s 0 then
+										a2 >>= 11
+										if a2 == 0 then
+											a2 = 1
+										end
+									else
+										a2 = -a2
+										a2 >>= 11
+										if a2 == 0 then
+											a2 = 1
+										end
+										a2 = -a2
+									end
+								else
+									// X11 emits +/-256 per detent -> +/-1 step
+									if a2 >s 0 then
+										a2 >>= 8
+										if a2 == 0 then
+											a2 = 1
+										end
+									else
+										a2 = -a2
+										a2 >>= 8
+										if a2 == 0 then
+											a2 = 1
+										end
+										a2 = -a2
+									end
+								end
+								t1 = wabi.EV_POINTER_AXIS
+								mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+								t1 = 0
+								mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+								t0:32 = mem32[stack + frame.wev + wl_abi.InputEvent.code]
+								if t0:32 == 0 then
+									mem32[stack + frame.ev + wabi.InputEvent.a] = a2:32
+									mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
+								else
+									mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
+									mem32[stack + frame.ev + wabi.InputEvent.b] = a2:32
+								end
+								mem32[stack + frame.ev + wabi.InputEvent.c] = t1:32
+								mem32[stack + frame.ev + wabi.InputEvent.d] = a3:32
+								t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.time]
+								mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
+								a0 = mem64[win + wabi.Window.queue_ptr]
+								addr_stack @a1, frame.ev
+								invoke evq_push
+							end
+
+						when wl_abi.WIN_EV_FOCUS then
+							a2:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
+							t1:32 = mem32[win + wabi.Window.state]
+							if a2:32 ~= 0 then
+								t1:32 |= wabi.WIN_STATE_FOCUSED
+								a2 = 1
+							else
+								movi @t0, 0xffffffff ^ wabi.WIN_STATE_FOCUSED
+								t1:32 &= t0:32
+								a2 = 0
+							end
+							mem32[win + wabi.Window.state] = t1:32
+							t1 = wabi.EV_FOCUS
+							mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+							mem32[stack + frame.ev + wabi.InputEvent.flags] = a2:32
+							t1 = 0
+							mem64[stack + frame.ev + wabi.InputEvent.a] = t1
+							mem64[stack + frame.ev + wabi.InputEvent.c] = t1
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.time]
+							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
+							a0 = mem64[win + wabi.Window.queue_ptr]
+							addr_stack @a1, frame.ev
+							invoke evq_push
+
+						when wl_abi.WIN_EV_EXPOSE then
+							t1 = wabi.EV_EXPOSE
+							mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+							t1 = 0
+							mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
+							mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
+							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.aux]
+							mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
+							t1 = 0
+							mem64[stack + frame.ev + wabi.InputEvent.c] = t1
+							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
+							a0 = mem64[win + wabi.Window.queue_ptr]
+							addr_stack @a1, frame.ev
+							invoke evq_push
+
+						when wl_abi.WIN_EV_CLOSE then
+							t1:32 = mem32[win + wabi.Window.state]
+							t0:32 = t1:32
+							t0:32 &= wabi.WIN_STATE_CLOSE_REQUESTED
+							if t0:32 == 0 then
+								t1:32 |= wabi.WIN_STATE_CLOSE_REQUESTED
+								mem32[win + wabi.Window.state] = t1:32
+								t1 = wabi.EV_CLOSE
+								mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+								t1 = 0
+								mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+								mem64[stack + frame.ev + wabi.InputEvent.a] = t1
+								mem64[stack + frame.ev + wabi.InputEvent.c] = t1
+								mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
+								a0 = mem64[win + wabi.Window.queue_ptr]
+								addr_stack @a1, frame.ev
+								invoke evq_push
+							end
+					end
+					goto .wp_drain
+
+					.wp_after_drain:
 					// Handle pending compositor resize via lwin.check_resize and emit EV_RESIZE
 					a0 = adp
 					a0 += LinuxWinAdapter.lw
@@ -991,24 +1237,51 @@ else
 						invoke evq_push
 					end
 
-					// Synthesize EV_CLOSE if legacy quit_req was triggered
-					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
-					t0 += adp
-					t0:32 = mem32[t0]
+					// Synthesize EV_CLOSE once if legacy quit_req was triggered (e.g. Esc without NO_ESC_QUIT)
+					movi @t1, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
+					t1 += adp
+					t0:32 = mem32[t1]
 					if t0 ~= 0 then
-						t0:32 = mem32[win + wabi.Window.state]
-						t0 |= wabi.WIN_STATE_CLOSE_REQUESTED
-						mem32[win + wabi.Window.state] = t0:32
-						t0 = wabi.EV_CLOSE
-						mem32[stack + frame.ev + wabi.InputEvent.kind] = t0:32
 						t0 = 0
-						mem32[stack + frame.ev + wabi.InputEvent.flags] = t0:32
-						mem64[stack + frame.ev + wabi.InputEvent.a] = t0
-						mem64[stack + frame.ev + wabi.InputEvent.c] = t0
-						mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t0
-						a0 = mem64[win + wabi.Window.queue_ptr]
-						addr_stack @a1, frame.ev
-						invoke evq_push
+						mem32[t1] = t0:32
+						t1:32 = mem32[win + wabi.Window.state]
+						t0:32 = t1:32
+						t0:32 &= wabi.WIN_STATE_CLOSE_REQUESTED
+						if t0:32 == 0 then
+							t1:32 |= wabi.WIN_STATE_CLOSE_REQUESTED
+							mem32[win + wabi.Window.state] = t1:32
+							t0 = wabi.EV_CLOSE
+							mem32[stack + frame.ev + wabi.InputEvent.kind] = t0:32
+							t0 = 0
+							mem32[stack + frame.ev + wabi.InputEvent.flags] = t0:32
+							mem64[stack + frame.ev + wabi.InputEvent.a] = t0
+							mem64[stack + frame.ev + wabi.InputEvent.c] = t0
+							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t0
+							a0 = mem64[win + wabi.Window.queue_ptr]
+							addr_stack @a1, frame.ev
+							invoke evq_push
+						end
+					end
+					t0 = -32
+					if poll_rc == t0 then
+						// Compositor disconnected (-EPIPE): synthesize EV_CLOSE once
+						t1:32 = mem32[win + wabi.Window.state]
+						t0:32 = t1:32
+						t0:32 &= wabi.WIN_STATE_CLOSE_REQUESTED
+						if t0:32 == 0 then
+							t1:32 |= wabi.WIN_STATE_CLOSE_REQUESTED
+							mem32[win + wabi.Window.state] = t1:32
+							t0 = wabi.EV_CLOSE
+							mem32[stack + frame.ev + wabi.InputEvent.kind] = t0:32
+							t0 = 0
+							mem32[stack + frame.ev + wabi.InputEvent.flags] = t0:32
+							mem64[stack + frame.ev + wabi.InputEvent.a] = t0
+							mem64[stack + frame.ev + wabi.InputEvent.c] = t0
+							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t0
+							a0 = mem64[win + wabi.Window.queue_ptr]
+							addr_stack @a1, frame.ev
+							invoke evq_push
+						end
 					end
 					r0 = 0
 					.wp_done:
@@ -1125,35 +1398,51 @@ else
 				ret
 			end
 
-		// set_title(arg0=Window*, arg1=const char*) -> WIN_EUNSUPPORTED on legacy Linux adapter
+		// set_title(arg0=Window*, arg1=const char*) -> WIN_OK / negative err
 		set_title:
 			do
-				let win @ abi.arg0, title @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
-				if win == 0 then
-					r0 = wabi.WIN_EINVAL
-					ret
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, t0 @ abi.t0
+				frame save abi.lr, align 16
+					if a0 == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wst_done
+					end
+					if a1 == 0 then
+						r0 = wabi.WIN_EINVAL
+						goto .wst_done
+					end
+					t0:32 = mem32[a0 + wabi.Window.backend_id]
+					if t0 == wabi.WIN_BACKEND_NONE then
+						r0 = wabi.WIN_ECLOSED
+						goto .wst_done
+					end
+					a2 = a1
+					a0 = mem64[a0 + wabi.Window.backend_storage]
+					a0 += LinuxWinAdapter.lw
+					a1 = wl_abi.WIN_OP_SET_TITLE
+					a3 = 0
+					invoke lwin.op
+					if r0 <s 0 then
+						r0 = wabi.WIN_EIO
+					else
+						r0 = 0
+					end
+					.wst_done:
 				end
-				if title == 0 then
-					r0 = wabi.WIN_EINVAL
-					ret
-				end
-				t0:32 = mem32[win + wabi.Window.backend_id]
-				if t0 == wabi.WIN_BACKEND_NONE then
-					r0 = wabi.WIN_ECLOSED
-					ret
-				end
-				r0 = wabi.WIN_EUNSUPPORTED
 				ret
 			end
 
 		// op(arg0=Window*, arg1=WIN_OP_*, arg2=arg) -> WIN_OK / negative err
 		op:
 			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
-				let win @ abi.s0, op @ abi.s1
-				frame save abi.lr, abi.s0, abi.s1, align 16
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, t0 @ abi.t0
+				let win @ abi.s0, op @ abi.s1, arg @ abi.s2
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 					win = a0
 					op = a1
+					arg = a2
 					if win == 0 then
 						r0 = wabi.WIN_EINVAL
 						goto .wop_done
@@ -1163,18 +1452,60 @@ else
 						r0 = wabi.WIN_ECLOSED
 						goto .wop_done
 					end
-					if op:32 ~= wabi.WIN_OP_START_MOVE then
-						r0 = wabi.WIN_EUNSUPPORTED
-						goto .wop_done
-					end
-					if t0 ~= wabi.WIN_BACKEND_WAYLAND then
-						r0 = wabi.WIN_EUNSUPPORTED
-						goto .wop_done
-					end
 					a0 = mem64[win + wabi.Window.backend_storage]
 					a0 += LinuxWinAdapter.lw
-					invoke lwin.start_move
-					r0 = 0
+					a3 = 0
+					op:32 = op:32
+					match op
+						when wabi.WIN_OP_START_MOVE then
+							a1 = wl_abi.WIN_OP_MOVE
+							a2 = 0
+							invoke lwin.op
+						when wabi.WIN_OP_START_RESIZE then
+							a1 = wl_abi.WIN_OP_RESIZE
+							a2 = arg
+							invoke lwin.op
+						when wabi.WIN_OP_MINIMIZE then
+							a1 = wl_abi.WIN_OP_MINIMIZE
+							a2 = 0
+							invoke lwin.op
+						when wabi.WIN_OP_TOGGLE_MAX then
+							a1 = wl_abi.WIN_OP_MAXIMIZE
+							a2 = 2
+							invoke lwin.op
+						when wabi.WIN_OP_SET_CURSOR then
+							a1 = wl_abi.WIN_OP_SET_CURSOR
+							movi @t0, 0xffffffff
+							if arg:32 == t0:32 then
+								a2 = 0
+							else
+								a2 = wl_abi.WP_CURSOR_SHAPE_DEFAULT
+								arg:32 = arg:32
+								match arg
+									when wabi.CURSOR_SHAPE_TEXT then
+										a2 = wl_abi.WP_CURSOR_SHAPE_TEXT
+									when wabi.CURSOR_SHAPE_POINTER then
+										a2 = wl_abi.WP_CURSOR_SHAPE_POINTER
+									when wabi.CURSOR_SHAPE_EW then
+										a2 = wl_abi.WP_CURSOR_SHAPE_EW_RESIZE
+									when wabi.CURSOR_SHAPE_NS then
+										a2 = wl_abi.WP_CURSOR_SHAPE_NS_RESIZE
+									when wabi.CURSOR_SHAPE_NWSE then
+										a2 = wl_abi.WP_CURSOR_SHAPE_NWSE_RESIZE
+									when wabi.CURSOR_SHAPE_NESW then
+										a2 = wl_abi.WP_CURSOR_SHAPE_NESW_RESIZE
+								end
+							end
+							invoke lwin.op
+						else
+							r0 = wabi.WIN_EUNSUPPORTED
+							goto .wop_done
+					end
+					if r0 <s 0 then
+						r0 = wabi.WIN_EIO
+					else
+						r0 = 0
+					end
 					.wop_done:
 				end
 				ret
