@@ -2,7 +2,7 @@
 // Dependencies: none (100% freestanding, zero OS, zero heap, 0 bytes emitted on import)
 // Portable dual-arch (`aapcs64`, `sysv_x64`), promoted from tools/defogger/ui/ttf.asm with full
 // SFNT table & glyph-stream bounds hardening.
-// Regions: text (0 bytes emitted on import)
+// Regions: text, text_metrics (0 bytes emitted on import)
 //
 // Parses unhinted SFNT `glyf` TrueType fonts (head, hhea, maxp, cmap fmt 4 & 12, loca 16/32,
 // glyf simple + compound, hmtx), flattens quadratic Bezier outlines, and rasterizes with 4x
@@ -14,25 +14,25 @@ module_version 1, 0, 0
 // ---- Constants (ABI-compatible with Defogger) ----
 
 TTF_CACHE_SLOTS  = 512          // power of 2
-TTF_MAX_GW       = 32           // max physical glyph width
-TTF_MAX_GH       = 64           // max physical glyph height
-TTF_SLOT_PIXELS  = 2048         // 32 * 64 alpha bytes per slot
+TTF_MAX_GW       = 128          // max physical glyph width
+TTF_MAX_GH       = 128          // max physical glyph height
+TTF_SLOT_PIXELS  = 16384        // 128 * 128 alpha bytes per slot
 
 // Scratch workspace layout immediately after TtfCacheEntry[512] in caller-supplied workspace_buf:
-//   cache[512]   : 512 * 2064 = 1,056,768 bytes (offset 0)
-//   pts_x[512]   : 512 * 4 = 2048 bytes         (offset 1056768)
-//   pts_y[512]   : 512 * 4 = 2048 bytes         (offset 1058816)
-//   pts_flg[512] : 512 * 1 = 512 bytes          (offset 1060864)
-//   end_pts[64]  : 64 * 2  = 128 bytes          (offset 1061376)
-//   edges[1024]  : 1024 * 16 = 16384 bytes      (offset 1061504)
-//   xings[64]    : 64 * 8  = 512 bytes          (offset 1077888)
-TTF_OFF_PTS_X    = 1056768
-TTF_OFF_PTS_Y    = 1058816
-TTF_OFF_PTS_FLG  = 1060864
-TTF_OFF_END_PTS  = 1061376
-TTF_OFF_EDGES    = 1061504
-TTF_OFF_XINGS    = 1077888
-TTF_WORKSPACE_SZ = 1081344      // 1,056 KiB aligned to 4096
+//   cache[512]   : 512 * 16400 = 8,396,800 bytes (offset 0)
+//   pts_x[512]   : 512 * 4 = 2048 bytes          (offset 8396800)
+//   pts_y[512]   : 512 * 4 = 2048 bytes          (offset 8398848)
+//   pts_flg[512] : 512 * 1 = 512 bytes           (offset 8400896)
+//   end_pts[64]  : 64 * 2  = 128 bytes           (offset 8401408)
+//   edges[1024]  : 1024 * 16 = 16384 bytes       (offset 8401536)
+//   xings[64]    : 64 * 8  = 512 bytes           (offset 8417920)
+TTF_OFF_PTS_X    = 8396800
+TTF_OFF_PTS_Y    = 8398848
+TTF_OFF_PTS_FLG  = 8400896
+TTF_OFF_END_PTS  = 8401408
+TTF_OFF_EDGES    = 8401536
+TTF_OFF_XINGS    = 8417920
+TTF_WORKSPACE_SZ = 8421376      // 8,224 KiB aligned to 4096
 
 TTF_MAX_PTS      = 512
 TTF_MAX_CONTOURS = 64
@@ -47,9 +47,9 @@ struct TtfCacheEntry, layout=c
 	gw:     u16                 // +8
 	gh:     u16                 // +10
 	valid:  u32                 // +12
-	alpha:  u8[2048]            // +16..2063 row-major 8-bit coverage (0..255)
+	alpha:  u8[16384]           // +16..16399 row-major 8-bit coverage (0..255)
 end
-assert TtfCacheEntry.SIZE   == 2064
+assert TtfCacheEntry.SIZE   == 16400
 assert TtfCacheEntry.key_cp == 0
 assert TtfCacheEntry.key_wh == 4
 assert TtfCacheEntry.gw     == 8
@@ -84,7 +84,7 @@ struct TtfFont, layout=c
 	num_hmetrics: u32           // +72 hhea.numberOfHMetrics
 	adv_width:    u32           // +76 monospace advance width in font units
 	edge_cnt:     u32           // +80 transient edge count during rasterization
-	_pad:         u32           // +84
+	line_gap:     i32           // +84 hhea.lineGap
 end
 assert TtfFont.SIZE         == 88
 assert TtfFont.ALIGN        == 8
@@ -106,6 +106,33 @@ assert TtfFont.hmtx_off     == 68
 assert TtfFont.num_hmetrics == 72
 assert TtfFont.adv_width    == 76
 assert TtfFont.edge_cnt     == 80
+assert TtfFont.line_gap     == 84
+
+// Scaled proportional glyph & horizontal line metrics (40 bytes, align 4)
+struct TtfGlyphMetrics, layout=c
+	advance_px:        i32 // hydro: i32
+	left_side_bearing: i32 // hydro: i32
+	x0:                i32 // hydro: i32
+	y0:                i32 // hydro: i32
+	x1:                i32 // hydro: i32
+	y1:                i32 // hydro: i32
+	ascender:          i32 // hydro: i32
+	descender:         i32 // hydro: i32
+	line_gap:          i32 // hydro: i32
+	_pad:              i32 // hydro: i32
+end
+assert TtfGlyphMetrics.SIZE              == 40
+assert TtfGlyphMetrics.ALIGN             == 4
+assert TtfGlyphMetrics.advance_px        == 0
+assert TtfGlyphMetrics.left_side_bearing == 4
+assert TtfGlyphMetrics.x0                == 8
+assert TtfGlyphMetrics.y0                == 12
+assert TtfGlyphMetrics.x1                == 16
+assert TtfGlyphMetrics.y1                == 20
+assert TtfGlyphMetrics.ascender          == 24
+assert TtfGlyphMetrics.descender         == 28
+assert TtfGlyphMetrics.line_gap          == 32
+assert TtfGlyphMetrics._pad              == 36
 
 // ---- Internal Helper Contracts ----
 
@@ -261,6 +288,35 @@ contract get_glyph
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 960
+	stack_net 0
+end
+
+// Internal helper: scale font-unit signed integer to pixel_height with round-half-away-from-zero (emitted via `emit ttf.text_metrics`)
+contract _ttf_scale_fu
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+// hydro: function glyph_metrics(font: *const TtfFont, codepoint: u32, pixel_height: u32, out: *TtfGlyphMetrics): i64
+// Opt-in proportional glyph metrics query from hmtx/glyf/hhea (emitted via `emit ttf.text_metrics`). Returns 0 ok, -1 err.
+contract glyph_metrics
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 448
+	stack_net 0
+end
+
+// hydro: function measure_utf8(font: *const TtfFont, text: *const u8, len: usize, pixel_height: u32): u64
+// Opt-in UTF-8 proportional string width measurement in pixels (emitted via `emit ttf.text_metrics`).
+contract measure_utf8
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
 	stack_net 0
 end
 
@@ -629,6 +685,10 @@ init_checked:
 				a0 += 6
 				invoke _ttf_be16s
 				mem32[f_s + TtfFont.descent] = res:32
+				a0 = a1
+				a0 += 8
+				invoke _ttf_be16s
+				mem32[f_s + TtfFont.line_gap] = res:32
 				a0 = a1
 				a0 += 34
 				invoke _ttf_be16
@@ -2492,6 +2552,496 @@ get_glyph:
 			end
 
 			res = ent_s
+		end
+		ret
+	end
+
+end
+
+// ============================================================================
+// Region: text_metrics (Opt-in <= 4-arg proportional TTF metrics & UTF-8 measure)
+// Requires `emit ttf.text` for `cmap_lookup`, `_ttf_be16`, `_ttf_be16s`, `_ttf_be32`, `_ttf_sdiv64`.
+// ============================================================================
+
+region text_metrics, align=16
+
+// _ttf_scale_fu(arg0=val_fu:i64, arg1=pixel_height:u64, arg2=upem:u64) -> ret0=scaled_px:i64
+// Rounds half away from zero: sign(v) * ((|v| * pixel_height + upem / 2) / upem)
+_ttf_scale_fu:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if a2 == 0 then
+			res = 0
+			ret
+		end
+		frame save abi.lr, locals(neg_f: u64), align 16
+			t0 = 0
+			if a0 <s 0 then
+				t0 = 1
+				a0 = -a0
+			end
+			mem64[stack + frame.neg_f] = t0
+			a0 *= a1
+			t1 = a2
+			t1 >>= 1
+			a0 += t1
+			a1 := a2
+			invoke _ttf_sdiv64 // advise:ignore alias-clobber
+			t0 = mem64[stack + frame.neg_f]
+			if t0 ~= 0 then
+				res = -res
+			end
+		end
+		ret
+	end
+
+// glyph_metrics(arg0=font:*const TtfFont, arg1=codepoint:u32, arg2=pixel_height:u32, arg3=out:*TtfGlyphMetrics) -> ret0=0 ok / -1 err
+glyph_metrics:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let f_s @ abi.s0, out_s @ abi.s1, pxh_s @ abi.s2, upem_s @ abi.s3, gid_s @ abi.s4
+
+		if a0 == 0 then
+			res = -1
+			ret
+		end
+		if a3 == 0 then
+			res = -1
+			ret
+		end
+		a2:32 := a2:32
+		if a2 == 0 then
+			res = -1
+			ret
+		end
+		t0:32 = mem32[a0 + TtfFont.valid]
+		if t0 == 0 then
+			res = -1
+			ret
+		end
+		t0:32 = mem32[a0 + TtfFont.upem]
+		if t0 == 0 then
+			res = -1
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(adv_fu: u64, lsb_fu: u64, x0_fu: u64, y0_fu: u64, x1_fu: u64, y1_fu: u64, gptr: u64), align 16
+			f_s    = a0
+			out_s  = a3
+			pxh_s  = a2
+			upem_s = t0
+
+			// 1. Resolve codepoint -> glyph ID via cmap
+			a1:32 := a1:32
+			invoke cmap_lookup // advise:ignore alias-clobber
+			gid_s = res
+
+			// 2. Read per-glyph advanceWidth & lsb from hmtx (fallback to font.adv_width / 0)
+			t0:32 = mem32[f_s + TtfFont.adv_width]
+			mem64[stack + frame.adv_fu] = t0
+			t0 = 0
+			mem64[stack + frame.lsb_fu] = t0
+			mem64[stack + frame.x0_fu]  = t0
+			mem64[stack + frame.y0_fu]  = t0
+			mem64[stack + frame.x1_fu]  = t0
+			mem64[stack + frame.y1_fu]  = t0
+
+			t0:32 = mem32[f_s + TtfFont.hmtx_off]
+			if t0 ~= 0 then
+				t1:32 = mem32[f_s + TtfFont.num_hmetrics]
+				if t1 ~= 0 then
+					a2 = mem64[f_s + TtfFont.data]
+					a3 = mem64[f_s + TtfFont.size]
+					if gid_s <u t1 then
+						// Full longHorMetric entry: 4 bytes (u16 adv, i16 lsb)
+						a1 = gid_s
+						a1 <<= 2
+						a1 += t0
+						t1 = a1
+						t1 += 4
+						if t1 <=u a3 then
+							a0 = a2
+							a0 += a1
+							mem64[stack + frame.gptr] = a0
+							invoke _ttf_be16
+							mem64[stack + frame.adv_fu] = res
+							a0 = mem64[stack + frame.gptr]
+							a0 += 2
+							invoke _ttf_be16s
+							mem64[stack + frame.lsb_fu] = res
+						end
+					else
+						// Monospace tail: adv from last longHorMetric, lsb from leftSideBearings[]
+						a1 = t1
+						a1 -= 1
+						a1 <<= 2
+						a1 += t0
+						a0 = a1
+						a0 += 2
+						if a0 <=u a3 then
+							a0 = a2
+							a0 += a1
+							invoke _ttf_be16
+							mem64[stack + frame.adv_fu] = res
+						end
+						// lsb_off = hmtx_off + num_hmetrics * 4 + (gid - num_hmetrics) * 2
+						t0:32 = mem32[f_s + TtfFont.hmtx_off]
+						t1:32 = mem32[f_s + TtfFont.num_hmetrics]
+						a1 = t1
+						a1 <<= 2
+						a1 += t0
+						a0 = gid_s
+						a0 -= t1
+						a0 <<= 1
+						a1 += a0
+						t0 = a1
+						t0 += 2
+						a3 = mem64[f_s + TtfFont.size]
+						if t0 <=u a3 then
+							a0 = mem64[f_s + TtfFont.data]
+							a0 += a1
+							invoke _ttf_be16s
+							mem64[stack + frame.lsb_fu] = res
+						end
+					end
+				end
+			end
+
+			// 3. Read glyph bounding box (xMin, yMin, xMax, yMax) from glyf via loca
+			t0:32 = mem32[f_s + TtfFont.num_glyphs]
+			if gid_s <u t0 then
+				a1:32 = mem32[f_s + TtfFont.loca_off]
+				t0 = mem64[f_s + TtfFont.data]
+				a1 += t0
+				t0:32 = mem32[f_s + TtfFont.loca_fmt]
+				if t0 == 0 then
+					t1 = gid_s
+					t1 <<= 1
+					a1 += t1
+					a0 = a1
+					invoke _ttf_be16
+					a2 = res
+					a2 <<= 1
+					a0 = a1
+					a0 += 2
+					invoke _ttf_be16
+					a3 = res
+					a3 <<= 1
+				else
+					t1 = gid_s
+					t1 <<= 2
+					a1 += t1
+					a0 = a1
+					invoke _ttf_be32
+					a2 = res
+					a0 = a1
+					a0 += 4
+					invoke _ttf_be32
+					a3 = res
+				end
+
+				t0:32 = mem32[f_s + TtfFont.glyf_len]
+				if a2 <u a3 then
+					if a3 <=u t0 then
+						t1 = a3
+						t1 -= a2
+						if t1 >=u 10 then
+							t0:32 = mem32[f_s + TtfFont.glyf_off]
+							a1 = mem64[f_s + TtfFont.data]
+							a1 += t0
+							a1 += a2
+							mem64[stack + frame.gptr] = a1
+
+							a0 = a1
+							a0 += 2
+							invoke _ttf_be16s
+							mem64[stack + frame.x0_fu] = res
+							a0 = mem64[stack + frame.gptr]
+							a0 += 4
+							invoke _ttf_be16s
+							mem64[stack + frame.y0_fu] = res
+							a0 = mem64[stack + frame.gptr]
+							a0 += 6
+							invoke _ttf_be16s
+							mem64[stack + frame.x1_fu] = res
+							a0 = mem64[stack + frame.gptr]
+							a0 += 8
+							invoke _ttf_be16s
+							mem64[stack + frame.y1_fu] = res
+						end
+					end
+				end
+			end
+
+			// 4. Scale all metrics from font units to pixel_height and write TtfGlyphMetrics
+			a0 = mem64[stack + frame.adv_fu]
+			a1 = pxh_s
+			a2 = upem_s
+			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			mem32[out_s + TtfGlyphMetrics.advance_px] = res:32
+
+			a0 = mem64[stack + frame.lsb_fu]
+			a1 = pxh_s
+			a2 = upem_s
+			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			mem32[out_s + TtfGlyphMetrics.left_side_bearing] = res:32
+
+			a0 = mem64[stack + frame.x0_fu]
+			a1 = pxh_s
+			a2 = upem_s
+			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			mem32[out_s + TtfGlyphMetrics.x0] = res:32
+
+			a0 = mem64[stack + frame.y0_fu]
+			a1 = pxh_s
+			a2 = upem_s
+			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			mem32[out_s + TtfGlyphMetrics.y0] = res:32
+
+			a0 = mem64[stack + frame.x1_fu]
+			a1 = pxh_s
+			a2 = upem_s
+			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			mem32[out_s + TtfGlyphMetrics.x1] = res:32
+
+			a0 = mem64[stack + frame.y1_fu]
+			a1 = pxh_s
+			a2 = upem_s
+			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			mem32[out_s + TtfGlyphMetrics.y1] = res:32
+
+			a0:32 = mem32[f_s + TtfFont.ascent]
+			a0 <<= 32
+			a0 >>>= 32
+			a1 = pxh_s
+			a2 = upem_s
+			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			mem32[out_s + TtfGlyphMetrics.ascender] = res:32
+
+			a0:32 = mem32[f_s + TtfFont.descent]
+			a0 <<= 32
+			a0 >>>= 32
+			a1 = pxh_s
+			a2 = upem_s
+			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			mem32[out_s + TtfGlyphMetrics.descender] = res:32
+
+			a0:32 = mem32[f_s + TtfFont.line_gap]
+			a0 <<= 32
+			a0 >>>= 32
+			a1 = pxh_s
+			a2 = upem_s
+			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			mem32[out_s + TtfGlyphMetrics.line_gap] = res:32
+
+			t0 = 0
+			mem32[out_s + TtfGlyphMetrics._pad] = t0:32
+			res = 0
+		end
+		ret
+	end
+
+// measure_utf8(arg0=font:*const TtfFont, arg1=text:*const u8, arg2=len:usize, arg3=pixel_height:u32) -> ret0=total_px:u64
+measure_utf8:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let f_s @ abi.s0, cur_s @ abi.s1, end_s @ abi.s2, pxh_s @ abi.s3, total_s @ abi.s4
+
+		if a0 == 0 then
+			res = 0
+			ret
+		end
+		if a1 == 0 then
+			res = 0
+			ret
+		end
+		if a2 == 0 then
+			res = 0
+			ret
+		end
+		a3:32 := a3:32
+		if a3 == 0 then
+			res = 0
+			ret
+		end
+		t0:32 = mem32[a0 + TtfFont.valid]
+		if t0 == 0 then
+			res = 0
+			ret
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(gm: u8[40]), align 16
+			f_s     = a0
+			cur_s   = a1
+			end_s   = a1
+			end_s  += a2
+			pxh_s   = a3
+			total_s = 0
+
+			while cur_s <u end_s do
+				// Decode next UTF-8 codepoint into a1
+				t0 = mem8[cur_s]
+				if t0 <u 0x80 then
+					a1 = t0
+					cur_s += 1
+				elseif t0 <u 0xC2 then
+					// Invalid leading/continuation byte -> U+FFFD
+					movi @a1, 0xFFFD
+					cur_s += 1
+				elseif t0 <u 0xE0 then
+					// 2-byte UTF-8 sequence
+					a2 = end_s
+					a2 -= cur_s
+					if a2 >=u 2 then
+						t1 = mem8[cur_s + 1]
+						a3 = t1
+						a3 &= 0xC0
+						if a3 == 0x80 then
+							a1 = t0
+							a1 &= 0x1F
+							a1 <<= 6
+							t1 &= 0x3F
+							a1 |= t1
+							cur_s += 2
+						else
+							movi @a1, 0xFFFD
+							cur_s += 1
+						end
+					else
+						movi @a1, 0xFFFD
+						cur_s += 1
+					end
+				elseif t0 <u 0xF0 then
+					// 3-byte UTF-8 sequence (RFC 3629: reject overlong < U+0800 and surrogates U+D800..U+DFFF)
+					a2 = end_s
+					a2 -= cur_s
+					if a2 >=u 3 then
+						t1 = mem8[cur_s + 1]
+						a3 = mem8[cur_s + 2]
+						a2 = t1
+						a2 &= 0xC0
+						if a2 == 0x80 then
+							a2 = a3
+							a2 &= 0xC0
+							if a2 == 0x80 then
+								a1 = t0
+								a1 &= 0x0F
+								a1 <<= 12
+								t1 &= 0x3F
+								t1 <<= 6
+								a1 |= t1
+								a3 &= 0x3F
+								a1 |= a3
+								if a1 <u 0x800 then
+									movi @a1, 0xFFFD
+									cur_s += 1
+								else
+									movi @a2, 0xD800
+									movi @a3, 0xDFFF
+									if a1 >=u a2 then
+										if a1 <=u a3 then
+											movi @a1, 0xFFFD
+											cur_s += 1
+										else
+											cur_s += 3
+										end
+									else
+										cur_s += 3
+									end
+								end
+							else
+								movi @a1, 0xFFFD
+								cur_s += 1
+							end
+						else
+							movi @a1, 0xFFFD
+							cur_s += 1
+						end
+					else
+						movi @a1, 0xFFFD
+						cur_s += 1
+					end
+				elseif t0 <u 0xF5 then
+					// 4-byte UTF-8 sequence (RFC 3629: reject overlong < U+10000 and > U+10FFFF)
+					a2 = end_s
+					a2 -= cur_s
+					if a2 >=u 4 then
+						t1 = mem8[cur_s + 1]
+						a2 = t1
+						a2 &= 0xC0
+						if a2 == 0x80 then
+							a3 = mem8[cur_s + 2]
+							a2 = a3
+							a2 &= 0xC0
+							if a2 == 0x80 then
+								a1 = mem8[cur_s + 3]
+								a2 = a1
+								a2 &= 0xC0
+								if a2 == 0x80 then
+									t0 &= 0x07
+									t0 <<= 18
+									t1 &= 0x3F
+									t1 <<= 12
+									t0 |= t1
+									a3 &= 0x3F
+									a3 <<= 6
+									t0 |= a3
+									a1 &= 0x3F
+									a1 |= t0
+									movi @a2, 0x10000
+									movi @a3, 0x10FFFF
+									if a1 <u a2 then
+										movi @a1, 0xFFFD
+										cur_s += 1
+									elseif a1 >u a3 then
+										movi @a1, 0xFFFD
+										cur_s += 1
+									else
+										cur_s += 4
+									end
+								else
+									movi @a1, 0xFFFD
+									cur_s += 1
+								end
+							else
+								movi @a1, 0xFFFD
+								cur_s += 1
+							end
+						else
+							movi @a1, 0xFFFD
+							cur_s += 1
+						end
+					else
+						movi @a1, 0xFFFD
+						cur_s += 1
+					end
+				else
+					movi @a1, 0xFFFD
+					cur_s += 1
+				end
+
+				a0 = f_s
+				a2 = pxh_s
+				addr_stack @a3, frame.gm
+				invoke glyph_metrics // advise:ignore alias-clobber
+				if res == 0 then
+					t0:32 = mem32[stack + frame.gm + TtfGlyphMetrics.advance_px]
+					t0 <<= 32
+					t0 >>>= 32
+					if t0 >s 0 then
+						total_s += t0
+					end
+				end
+			end
+
+			res = total_s
 		end
 		ret
 	end

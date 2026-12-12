@@ -6,7 +6,7 @@ module_version 1, 0, 0
 
 import "../compress/deflate.asm" as deflate
 
-PNG_MAX_DIM          = 4096
+PNG_MAX_DIM          = 16384
 
 PNG_COLOR_GRAY       = 0
 PNG_COLOR_RGB        = 2
@@ -819,7 +819,9 @@ decode:
 															t1 = t0
 															t1 += a2
 															a3 = mem64[stack + frame.scap]
-															if t1 >u a3 then
+															if t1 <u t0 then
+																s_flags |= 8
+															elseif t1 >u a3 then
 																s_flags |= 8
 															else
 																a0 = s_sbuf
