@@ -11,12 +11,2550 @@ module_version 1, 0, 0
 
 import "../abi/win32.asm" as w32
 
-if_arch x86
-	bits 64
+_FILE_MAP_READ               = 4
+_LOCKFILE_FAIL_IMMEDIATELY   = 1
+_LOCKFILE_EXCLUSIVE_LOCK     = 2
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+_DT_DIR                      = 4
+_DT_REG                      = 8
+_DT_LNK                      = 10
+
+// ---- Pull-based Bounded Iterative DirWalker Structs (identical layout to fs.asm) ----
+struct DirWalkEntry, layout=c
+	path_ptr: u64               // +0  (NUL-terminated path in walker.path_buf)
+	path_len: u32               // +8  (bytes excluding NUL)
+	d_type:   u8                // +12 (DT_*)
+	depth:    u8                // +13 (0 = immediate child of root)
+	_pad:     u16               // +14
+	d_ino:    u64               // +16
+end
+assert DirWalkEntry.SIZE == 24
+assert DirWalkEntry.path_ptr == 0
+assert DirWalkEntry.path_len == 8
+assert DirWalkEntry.d_type == 12
+assert DirWalkEntry.depth == 13
+assert DirWalkEntry.d_ino == 16
+
+struct DirWalker, layout=c
+	frames_ptr: u64             // +0
+	dent_buf:   u64             // +8
+	path_buf:   u64             // +16
+	dent_cap:   u32             // +24
+	dent_len:   u32             // +28
+	dent_pos:   u32             // +32
+	path_cap:   u32             // +36
+	depth:      u32             // +40 (0 = done/closed, >= 1 = active frames)
+	max_depth:  u32             // +44 (max frames >= 1)
+end
+assert DirWalker.SIZE == 48
+assert DirWalker.frames_ptr == 0
+assert DirWalker.dent_buf == 8
+assert DirWalker.path_buf == 16
+assert DirWalker.dent_cap == 24
+assert DirWalker.dent_len == 28
+assert DirWalker.dent_pos == 32
+assert DirWalker.path_cap == 36
+assert DirWalker.depth == 40
+assert DirWalker.max_depth == 44
+
+struct _Win32WalkFrame, layout=c
+	find_h:   u64               // +0  (0 = unopened, -1 = closed, else HANDLE)
+	path_len: u32               // +8
+	_pad:     u32               // +12
+end
+assert _Win32WalkFrame.SIZE == 16
+assert _Win32WalkFrame.find_h == 0
+assert _Win32WalkFrame.path_len == 8
+
+alias fdatasync = flush
+alias file_size = handle_size
+alias remove = delete
+alias unlink = delete
+
+// ============================================================================
+// Public Routine Contracts (with // hydro: FFI annotations)
+// ============================================================================
+
+// hydro: function open(path: *const u8, access: u32, creation: u32, flags_attr: u32): i64
+contract open
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 80
+	stack_net 0
+end
+
+// hydro: function open_ro(path: *const u8): i64
+contract open_ro
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 80
+	stack_net 0
+end
+
+// hydro: function open_rw_create(path: *const u8): i64
+contract open_rw_create
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 80
+	stack_net 0
+end
+
+// hydro: function open_write_trunc(path: *const u8): i64
+contract open_write_trunc
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 80
+	stack_net 0
+end
+
+// hydro: function close(handle: i64): i64
+contract close
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function read(handle: i64, dst: *u8, len: usize): isize
+contract read
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 80
+	stack_net 0
+end
+
+// hydro: function write(handle: i64, src: *const u8, len: usize): isize
+contract write
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 80
+	stack_net 0
+end
+
+// hydro: function write_all(handle: i64, src: *const u8, len: usize): isize
+contract write_all
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 128
+	stack_net 0
+end
+
+// hydro: function seek(handle: i64, offset: i64, whence: u32): i64
+contract seek
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 80
+	stack_net 0
+end
+
+// hydro: function flush(handle: i64): i64
+contract flush
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function ftruncate(handle: i64, size: u64): i64
+contract ftruncate
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 112
+	stack_net 0
+end
+
+// hydro: function flock(handle: i64, op: u32): i64
+contract flock
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 128
+	stack_net 0
+end
+
+// hydro: function handle_size(handle: i64): i64
+contract handle_size
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 80
+	stack_net 0
+end
+
+// hydro: function path_file_size(path: *const u8): i64
+contract path_file_size
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 128
+	stack_net 0
+end
+
+// hydro: function pread(handle: i64, dst: *u8, len: usize, offset: u64): isize
+contract pread
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 160
+	stack_net 0
+end
+
+// hydro: function pwrite(handle: i64, src: *const u8, len: usize, offset: u64): isize
+contract pwrite
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 160
+	stack_net 0
+end
+
+// hydro: function exists(path: *const u8): u64
+contract exists
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function is_dir(path: *const u8): i64
+contract is_dir
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function delete(path: *const u8): i64
+contract delete
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function rename(old_path: *const u8, new_path: *const u8): i64
+contract rename
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function mkdir(path: *const u8, mode: u32): i64
+contract mkdir
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function rmdir(path: *const u8): i64
+contract rmdir
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function getcwd(buf: *u8, size: usize): isize
+contract getcwd
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function chdir(path: *const u8): i64
+contract chdir
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function get_temp_path(buf: *u8, cap: usize): isize
+contract get_temp_path
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function find_first(pattern: *const u8, find_data: *u8): i64
+contract find_first
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function find_next(find_h: i64, find_data: *u8): i64
+contract find_next
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function find_close(find_h: i64): i64
+contract find_close
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function read_file_buf(path: *const u8, dst: *u8, cap: usize): isize
+contract read_file_buf
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 160
+	stack_net 0
+end
+
+// hydro: function write_file_all(path: *const u8, src: *const u8, len: usize): i64
+contract write_file_all
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 160
+	stack_net 0
+end
+
+// hydro: function mmap_file_ro(path: *const u8, max_size: usize): (i64, u64)
+contract mmap_file_ro
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 160
+	stack_net 0
+end
+
+// hydro: function unmap_file_ro(addr: u64, len: usize): i64
+contract unmap_file_ro
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function dir_walk_close(w: *DirWalker)
+contract dir_walk_close
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 96
+	stack_net 0
+end
+
+if_arch aarch64
+	// hydro: function dir_walk_init(w: *DirWalker, root_path: *const u8, scratch: *u8, scratch_cap: usize, max_depth: usize): i64
+	contract dir_walk_init
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, x4
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 160
+		stack_net 0
+	end
+elseif_arch x86_64
+	// hydro: function dir_walk_init(w: *DirWalker, root_path: *const u8, scratch: *u8, scratch_cap: usize, max_depth: usize): i64
+	contract dir_walk_init
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 160
+		stack_net 0
+	end
+end
+
+// hydro: function dir_walk_next(w: *DirWalker, out: *DirWalkEntry): i64
+contract dir_walk_next
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 224
+	stack_net 0
 end
 
 // ============================================================================
-// Callback & Public Contracts
+// Implementation Region
+// ============================================================================
+region text, align=16
+
+if_arch aarch64
+
+	// open(x0=path, w1=access, w2=creation, w3=flags_attr) -> x0=HANDLE or INVALID_HANDLE_VALUE (-1)
+	align 4
+	open:
+		mov w4, w2
+		mov w5, w3
+		mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+		mov x3, 0
+		mov x6, 0
+		tail [iat_CreateFileA] using x8
+
+		// open_ro(x0=path) -> x0=HANDLE or -1
+		align 4
+	open_ro:
+		movi w1, w32.GENERIC_READ
+		mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+		mov x3, 0
+		mov w4, w32.OPEN_EXISTING
+		mov w5, w32.FILE_ATTRIBUTE_NORMAL
+		mov x6, 0
+		tail [iat_CreateFileA] using x8
+
+		// open_rw_create(x0=path) -> x0=HANDLE or -1
+		align 4
+	open_rw_create:
+		movi w1, w32.GENERIC_READ | w32.GENERIC_WRITE
+		mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+		mov x3, 0
+		mov w4, w32.OPEN_ALWAYS
+		mov w5, w32.FILE_ATTRIBUTE_NORMAL
+		mov x6, 0
+		tail [iat_CreateFileA] using x8
+
+		// open_write_trunc(x0=path) -> x0=HANDLE or -1
+		align 4
+	open_write_trunc:
+		movi w1, w32.GENERIC_WRITE
+		mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+		mov x3, 0
+		mov w4, w32.CREATE_ALWAYS
+		mov w5, w32.FILE_ATTRIBUTE_NORMAL
+		mov x6, 0
+		tail [iat_CreateFileA] using x8
+
+		// close(x0=handle) -> x0=1/0
+		align 4
+	close:
+		frame save x29, x30 align 16
+			call [iat_CloseHandle] using x8
+			cmp w0, 0
+			cset x0, ne
+		end
+		ret
+
+		// read(x0=handle, x1=dst, x2=len) -> x0=bytes_read >= 0 or -1
+		align 4
+	read:
+		frame save x29, x30, locals(nread: u32) align 16
+			str wzr, [sp, frame.nread]
+			add x3, sp, frame.nread
+			mov x4, 0
+			call [iat_ReadFile] using x8
+			cbz w0, .fr_err
+			ldr w0, [sp, frame.nread]
+			b .fr_ret
+		.fr_err:
+			mov x0, -1
+		.fr_ret:
+		end
+		ret
+
+		// write(x0=handle, x1=src, x2=len) -> x0=bytes_written >= 0 or -1
+		align 4
+	write:
+		frame save x29, x30, locals(nwr: u32) align 16
+			str wzr, [sp, frame.nwr]
+			add x3, sp, frame.nwr
+			mov x4, 0
+			call [iat_WriteFile] using x8
+			cbz w0, .fw_err
+			ldr w0, [sp, frame.nwr]
+			b .fw_ret
+		.fw_err:
+			mov x0, -1
+		.fw_ret:
+		end
+		ret
+
+		// write_all(x0=handle, x1=src, x2=len) -> x0=total_written or -1
+		align 4
+	write_all:
+		frame save x29, x30, x19..x22, locals(nwr: u32) align 16
+			mov x19, x0                     // handle
+			mov x20, x1                     // cur
+			mov x21, x2                     // rem
+			mov x22, x2                     // total
+		.fwa_lp:
+			cbz x21, .fwa_ok
+			str wzr, [sp, frame.nwr]
+			movi x9, 0x40000000
+			cmp x21, x9
+			csel x2, x21, x9, lo
+			mov x0, x19
+			mov x1, x20
+			add x3, sp, frame.nwr
+			mov x4, 0
+			call [iat_WriteFile] using x8
+			cbz w0, .fwa_err
+			ldr w9, [sp, frame.nwr]
+			cbz w9, .fwa_err
+			add x20, x20, x9
+			sub x21, x21, x9
+			b .fwa_lp
+		.fwa_ok:
+			mov x0, x22
+			b .fwa_ret
+		.fwa_err:
+			mov x0, -1
+		.fwa_ret:
+		end
+		ret
+
+		// seek(x0=handle, x1=offset_i64, w2=move_method) -> x0=new_pos or -1
+		align 4
+	seek:
+		frame save x29, x30, locals(new_pos: u64) align 16
+			mov w3, w2
+			add x2, sp, frame.new_pos
+			str xzr, [x2]
+			call [iat_SetFilePointerEx] using x8
+			cbz w0, .fsk_err
+			ldr x0, [sp, frame.new_pos]
+			b .fsk_ret
+		.fsk_err:
+			mov x0, -1
+		.fsk_ret:
+		end
+		ret
+
+		// flush(x0=handle) -> x0=1/0
+		align 4
+	flush:
+		frame save x29, x30 align 16
+			call [iat_FlushFileBuffers] using x8
+			cmp w0, 0
+			cset x0, ne
+		end
+		ret
+
+		// ftruncate(x0=handle, x1=size_u64) -> x0=0 or -1
+		align 4
+	ftruncate:
+		frame save x29, x30, x19, x20, locals(cur_pos: u64) align 16
+			mov x19, x0                     // handle
+			mov x20, x1                     // target size
+			str xzr, [sp, frame.cur_pos]
+			mov x1, 0
+			add x2, sp, frame.cur_pos
+			mov w3, w32.FILE_CURRENT
+			call [iat_SetFilePointerEx] using x8
+			cbz w0, .ft_err
+
+			mov x0, x19
+			mov x1, x20
+			mov x2, 0
+			mov w3, w32.FILE_BEGIN
+			call [iat_SetFilePointerEx] using x8
+			cbz w0, .ft_err
+
+			mov x0, x19
+			call [iat_SetEndOfFile] using x8
+			mov x20, x0                     // save SetEndOfFile result
+
+			mov x0, x19
+			ldr x1, [sp, frame.cur_pos]
+			mov x2, 0
+			mov w3, w32.FILE_BEGIN
+			call [iat_SetFilePointerEx] using x8
+
+			cbz w20, .ft_err
+			mov x0, 0
+			b .ft_ret
+		.ft_err:
+			mov x0, -1
+		.ft_ret:
+		end
+		ret
+
+		// flock(x0=handle, w1=op: LOCK_SH=1, LOCK_EX=2, LOCK_NB=4, LOCK_UN=8) -> x0=0 or -1
+		align 4
+	flock:
+		frame save x29, x30, locals(ov: w32.Overlapped) align 16
+			str xzr, [sp, frame.ov + 0]
+			str xzr, [sp, frame.ov + 8]
+			str xzr, [sp, frame.ov + 16]
+			str xzr, [sp, frame.ov + 24]
+			cbz w1, .fl_unlock
+			tst w1, 8
+			b.ne .fl_unlock
+
+			mov w9, 0
+			tst w1, 2
+			b.eq .fl_chk_nb
+			orr w9, w9, _LOCKFILE_EXCLUSIVE_LOCK
+		.fl_chk_nb:
+			tst w1, 4
+			b.eq .fl_do_lock
+			orr w9, w9, _LOCKFILE_FAIL_IMMEDIATELY
+		.fl_do_lock:
+			mov w1, w9
+			mov w2, 0
+			mov w3, -1
+			mov w4, -1
+			add x5, sp, frame.ov
+			call [iat_LockFileEx] using x8
+			b .fl_res
+		.fl_unlock:
+			mov w1, 0
+			mov w2, -1
+			mov w3, -1
+			add x4, sp, frame.ov
+			call [iat_UnlockFileEx] using x8
+		.fl_res:
+			cbz w0, .fl_err
+			mov x0, 0
+			b .fl_ret
+		.fl_err:
+			mov x0, -1
+		.fl_ret:
+		end
+		ret
+
+		// handle_size(x0=handle) -> x0=size_i64 or -1
+		align 4
+	handle_size:
+		frame save x29, x30, locals(sz: u64) align 16
+			add x1, sp, frame.sz
+			str xzr, [x1]
+			call [iat_GetFileSizeEx] using x8
+			cbz w0, .fsz_err
+			ldr x0, [sp, frame.sz]
+			b .fsz_ret
+		.fsz_err:
+			mov x0, -1
+		.fsz_ret:
+		end
+		ret
+
+		// path_file_size(x0=path) -> x0=size_i64 or -1
+		align 4
+	path_file_size:
+		frame save x29, x30, x19, x20, locals(sz: u64) align 16
+			movi w1, w32.GENERIC_READ
+			mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			mov x3, 0
+			mov w4, w32.OPEN_EXISTING
+			mov w5, w32.FILE_ATTRIBUTE_NORMAL
+			mov x6, 0
+			call [iat_CreateFileA] using x8
+			cmp x0, -1
+			b.eq .pfs_err
+			mov x19, x0
+			add x1, sp, frame.sz
+			str xzr, [x1]
+			call [iat_GetFileSizeEx] using x8
+			cbz w0, .pfs_bad
+			ldr x20, [sp, frame.sz]
+			b .pfs_close
+		.pfs_bad:
+			mov x20, -1
+		.pfs_close:
+			mov x0, x19
+			call [iat_CloseHandle] using x8
+			mov x0, x20
+			b .pfs_ret
+		.pfs_err:
+			mov x0, -1
+		.pfs_ret:
+		end
+		ret
+
+		// pread(x0=handle, x1=dst, x2=len, x3=offset_u64) -> x0=bytes_read >= 0 or -1
+		// Uses OVERLAPPED + manual-reset event + GetOverlappedResult.
+		align 4
+	pread:
+		frame save x29, x30, x19..x23, locals(ov: w32.Overlapped, nread: u32) align 16
+			mov x19, x0                     // handle
+			mov x20, x1                     // dst
+			mov x21, x2                     // len
+			mov x22, x3                     // offset
+
+			mov x0, 0
+			mov w1, 1
+			mov w2, 0
+			mov x3, 0
+			call [iat_CreateEventA] using x8
+			cbz x0, .fpr_noev
+			mov x23, x0                     // hEvent
+
+			str xzr, [sp, frame.ov + w32.Overlapped.internal]
+			str xzr, [sp, frame.ov + w32.Overlapped.internal_high]
+			str w22, [sp, frame.ov + w32.Overlapped.offset]
+			lsr x9, x22, 32
+			str w9,  [sp, frame.ov + w32.Overlapped.offset_high]
+			orr x9, x23, 1                  // low bit suppresses IOCP packet queueing
+			str x9,  [sp, frame.ov + w32.Overlapped.h_event]
+			str wzr, [sp, frame.nread]
+
+			mov x0, x19
+			mov x1, x20
+			mov w2, w21
+			add x3, sp, frame.nread
+			add x4, sp, frame.ov
+			call [iat_ReadFile] using x8
+			cbnz w0, .fpr_done_ok
+
+			call [iat_GetLastError] using x8
+			cmp w0, w32.ERROR_HANDLE_EOF
+			b.eq .fpr_eof
+			cmp w0, w32.ERROR_IO_PENDING
+			b.ne .fpr_fail
+
+			mov x0, x19
+			add x1, sp, frame.ov
+			add x2, sp, frame.nread
+			mov w3, 1                       // bWait = TRUE
+			call [iat_GetOverlappedResult] using x8
+			cbnz w0, .fpr_done_ok
+			call [iat_GetLastError] using x8
+			cmp w0, w32.ERROR_HANDLE_EOF
+			b.eq .fpr_eof
+			b .fpr_fail
+
+		.fpr_eof:
+			mov x20, 0
+			b .fpr_close
+		.fpr_done_ok:
+			ldr w20, [sp, frame.nread]
+			b .fpr_close
+		.fpr_fail:
+			mov x20, -1
+		.fpr_close:
+			mov x0, x23
+			call [iat_CloseHandle] using x8
+			mov x0, x20
+			b .fpr_ret
+		.fpr_noev:
+			mov x0, -1
+		.fpr_ret:
+		end
+		ret
+
+		// pwrite(x0=handle, x1=src, x2=len, x3=offset_u64) -> x0=bytes_written >= 0 or -1
+		align 4
+	pwrite:
+		frame save x29, x30, x19..x23, locals(ov: w32.Overlapped, nwr: u32) align 16
+			mov x19, x0                     // handle
+			mov x20, x1                     // src
+			mov x21, x2                     // len
+			mov x22, x3                     // offset
+
+			mov x0, 0
+			mov w1, 1
+			mov w2, 0
+			mov x3, 0
+			call [iat_CreateEventA] using x8
+			cbz x0, .fpw_noev
+			mov x23, x0
+
+			str xzr, [sp, frame.ov + w32.Overlapped.internal]
+			str xzr, [sp, frame.ov + w32.Overlapped.internal_high]
+			str w22, [sp, frame.ov + w32.Overlapped.offset]
+			lsr x9, x22, 32
+			str w9,  [sp, frame.ov + w32.Overlapped.offset_high]
+			orr x9, x23, 1                  // low bit suppresses IOCP packet queueing
+			str x9,  [sp, frame.ov + w32.Overlapped.h_event]
+			str wzr, [sp, frame.nwr]
+
+			mov x0, x19
+			mov x1, x20
+			mov w2, w21
+			add x3, sp, frame.nwr
+			add x4, sp, frame.ov
+			call [iat_WriteFile] using x8
+			cbnz w0, .fpw_done_ok
+
+			call [iat_GetLastError] using x8
+			cmp w0, w32.ERROR_IO_PENDING
+			b.ne .fpw_fail
+
+			mov x0, x19
+			add x1, sp, frame.ov
+			add x2, sp, frame.nwr
+			mov w3, 1
+			call [iat_GetOverlappedResult] using x8
+			cbnz w0, .fpw_done_ok
+			b .fpw_fail
+
+		.fpw_done_ok:
+			ldr w20, [sp, frame.nwr]
+			b .fpw_close
+		.fpw_fail:
+			mov x20, -1
+		.fpw_close:
+			mov x0, x23
+			call [iat_CloseHandle] using x8
+			mov x0, x20
+			b .fpw_ret
+		.fpw_noev:
+			mov x0, -1
+		.fpw_ret:
+		end
+		ret
+
+		// exists(x0=path_cstr) -> x0=1/0
+		align 4
+	exists:
+		frame save x29, x30 align 16
+			call [iat_GetFileAttributesA] using x8
+			cmn w0, 1
+			cset x0, ne
+		end
+		ret
+
+		// is_dir(x0=path_cstr) -> x0=1/0
+		align 4
+	is_dir:
+		frame save x29, x30 align 16
+			call [iat_GetFileAttributesA] using x8
+			cmn w0, 1
+			b.eq .fid_no
+			tst w0, w32.FILE_ATTRIBUTE_DIRECTORY
+			cset x0, ne
+			b .fid_ret
+		.fid_no:
+			mov x0, 0
+		.fid_ret:
+		end
+		ret
+
+		// delete(x0=path_cstr) -> x0=1/0
+		align 4
+	delete:
+		frame save x29, x30 align 16
+			call [iat_DeleteFileA] using x8
+			cmp w0, 0
+			cset x0, ne
+		end
+		ret
+
+		// rename(x0=old_cstr, x1=new_cstr) -> x0=1/0
+		align 4
+	rename:
+		frame save x29, x30 align 16
+			mov w2, w32.MOVEFILE_REPLACE_EXISTING | w32.MOVEFILE_WRITE_THROUGH
+			call [iat_MoveFileExA] using x8
+			cmp w0, 0
+			cset x0, ne
+		end
+		ret
+
+		// mkdir(x0=path_cstr, [w1=mode ignored]) -> x0=1/0
+		align 4
+	mkdir:
+		frame save x29, x30 align 16
+			mov x1, 0
+			call [iat_CreateDirectoryA] using x8
+			cmp w0, 0
+			cset x0, ne
+		end
+		ret
+
+		// rmdir(x0=path_cstr) -> x0=1/0
+		align 4
+	rmdir:
+		frame save x29, x30 align 16
+			call [iat_RemoveDirectoryA] using x8
+			cmp w0, 0
+			cset x0, ne
+		end
+		ret
+
+		// getcwd(x0=buf, x1=cap) -> x0=len > 0 or 0
+		align 4
+	getcwd:
+		mov x2, x0
+		mov w0, w1
+		mov x1, x2
+		tail [iat_GetCurrentDirectoryA] using x8
+
+		// chdir(x0=path_cstr) -> x0=1/0
+		align 4
+	chdir:
+		frame save x29, x30 align 16
+			call [iat_SetCurrentDirectoryA] using x8
+			cmp w0, 0
+			cset x0, ne
+		end
+		ret
+
+		// get_temp_path(x0=buf, x1=cap) -> x0=len > 0 or 0
+		align 4
+	get_temp_path:
+		mov x2, x0
+		mov w0, w1
+		mov x1, x2
+		tail [iat_GetTempPathA] using x8
+
+		// find_first(x0=pattern_cstr, x1=Win32FindDataA*) -> x0=HANDLE or INVALID_HANDLE_VALUE (-1)
+		align 4
+	find_first:
+		tail [iat_FindFirstFileA] using x8
+
+		// find_next(x0=find_h, x1=Win32FindDataA*) -> x0=1/0
+		align 4
+	find_next:
+		frame save x29, x30 align 16
+			call [iat_FindNextFileA] using x8
+			cmp w0, 0
+			cset x0, ne
+		end
+		ret
+
+		// find_close(x0=find_h) -> x0=1/0
+		align 4
+	find_close:
+		frame save x29, x30 align 16
+			call [iat_FindClose] using x8
+			cmp w0, 0
+			cset x0, ne
+		end
+		ret
+
+		// read_file_buf(x0=path, x1=dst, x2=cap) -> x0=total bytes read or -1
+		align 4
+	read_file_buf:
+		frame save x29, x30, x19..x22, locals(nread: u32, probe: u8[8]) align 16
+			mov x20, x1                     // dst
+			mov x21, x2                     // cap
+			movi w1, w32.GENERIC_READ
+			mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			mov x3, 0
+			mov w4, w32.OPEN_EXISTING
+			mov w5, w32.FILE_ATTRIBUTE_NORMAL
+			mov x6, 0
+			call [iat_CreateFileA] using x8
+			cmp x0, -1
+			b.eq .rfb_open_err
+			mov x19, x0                     // hFile
+			mov x22, 0                      // total
+		.rfb_lp:
+			cmp x22, x21
+			b.hs .rfb_probe
+			sub x2, x21, x22
+			movi x9, 0x40000000
+			cmp x2, x9
+			csel x2, x2, x9, lo
+			str wzr, [sp, frame.nread]
+			mov x0, x19
+			add x1, x20, x22
+			add x3, sp, frame.nread
+			mov x4, 0
+			call [iat_ReadFile] using x8
+			cbz w0, .rfb_rd_err
+			ldr w9, [sp, frame.nread]
+			cbz w9, .rfb_close
+			add x22, x22, x9
+			b .rfb_lp
+		.rfb_probe:
+			str wzr, [sp, frame.nread]
+			mov x0, x19
+			add x1, sp, frame.probe
+			mov w2, 1
+			add x3, sp, frame.nread
+			mov x4, 0
+			call [iat_ReadFile] using x8
+			cbz w0, .rfb_rd_err
+			ldr w9, [sp, frame.nread]
+			cbz w9, .rfb_close
+		.rfb_rd_err:
+			mov x22, -1
+		.rfb_close:
+			mov x0, x19
+			call [iat_CloseHandle] using x8
+			mov x0, x22
+			b .rfb_done
+		.rfb_open_err:
+			mov x0, -1
+		.rfb_done:
+		end
+		ret
+
+		// write_file_all(x0=path, x1=src, x2=len) -> x0=0 or -1
+		align 4
+	write_file_all:
+		frame save x29, x30, x19..x22, locals(nwr: u32) align 16
+			mov x20, x1                     // cur
+			mov x21, x2                     // rem
+			movi w1, w32.GENERIC_WRITE
+			mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			mov x3, 0
+			mov w4, w32.CREATE_ALWAYS
+			mov w5, w32.FILE_ATTRIBUTE_NORMAL
+			mov x6, 0
+			call [iat_CreateFileA] using x8
+			cmp x0, -1
+			b.eq .wfa_open_err
+			mov x19, x0                     // hFile
+			mov x22, 0                      // err
+		.wfa_lp:
+			cbz x21, .wfa_close
+			str wzr, [sp, frame.nwr]
+			movi x9, 0x40000000
+			cmp x21, x9
+			csel x2, x21, x9, lo
+			mov x0, x19
+			mov x1, x20
+			add x3, sp, frame.nwr
+			mov x4, 0
+			call [iat_WriteFile] using x8
+			cbz w0, .wfa_err
+			ldr w9, [sp, frame.nwr]
+			cbz w9, .wfa_err
+			add x20, x20, x9
+			sub x21, x21, x9
+			b .wfa_lp
+		.wfa_err:
+			mov x22, -1
+		.wfa_close:
+			mov x0, x19
+			call [iat_CloseHandle] using x8
+			mov x0, x22
+			b .wfa_done
+		.wfa_open_err:
+			mov x0, -1
+		.wfa_done:
+		end
+		ret
+
+		// mmap_file_ro(x0=path, x1=max_size) -> (x0=addr_or_neg1, x1=size_or_0)
+		align 4
+	mmap_file_ro:
+		frame save x29, x30, x19..x23, locals(sz: u64) align 16
+			mov x19, x0                     // path
+			mov x20, x1                     // max_sz
+			mov x21, -1                     // out_addr
+			mov x22, 0                      // out_len
+
+			call [iat_GetFileAttributesA] using x8
+			cmn w0, 1
+			b.eq .mfr_done
+			tst w0, w32.FILE_ATTRIBUTE_DIRECTORY
+			b.ne .mfr_done
+
+			mov x0, x19
+			movi w1, w32.GENERIC_READ
+			mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			mov x3, 0
+			mov w4, w32.OPEN_EXISTING
+			mov w5, w32.FILE_ATTRIBUTE_NORMAL
+			mov x6, 0
+			call [iat_CreateFileA] using x8
+			cmp x0, -1
+			b.eq .mfr_done
+			mov x19, x0                     // hFile
+
+			add x1, sp, frame.sz
+			str xzr, [x1]
+			call [iat_GetFileSizeEx] using x8
+			cbz w0, .mfr_close_f
+
+			ldr x9, [sp, frame.sz]
+			cbz x9, .mfr_empty
+			cbz x20, .mfr_do_map
+			cmp x9, x20
+			b.hi .mfr_close_f
+
+		.mfr_do_map:
+			mov x22, x9
+			mov x0, x19
+			mov x1, 0
+			mov w2, w32.PAGE_READONLY
+			mov w3, 0
+			mov w4, 0
+			mov x5, 0
+			call [iat_CreateFileMappingA] using x8
+			cbz x0, .mfr_fail_f
+			mov x23, x0                     // hMap
+
+			mov w1, _FILE_MAP_READ
+			mov w2, 0
+			mov w3, 0
+			mov x4, x22
+			call [iat_MapViewOfFile] using x8
+			mov x21, x0
+			mov x0, x23
+			call [iat_CloseHandle] using x8
+			cbnz x21, .mfr_close_f
+		.mfr_fail_f:
+			mov x21, -1
+			mov x22, 0
+			b .mfr_close_f
+		.mfr_empty:
+			mov x21, 0
+			mov x22, 0
+		.mfr_close_f:
+			mov x0, x19
+			call [iat_CloseHandle] using x8
+		.mfr_done:
+			mov x0, x21
+			mov x1, x22
+		end
+		ret
+
+		// unmap_file_ro(x0=addr, x1=len_ignored) -> x0=0 or -1
+		align 4
+	unmap_file_ro:
+		cbz x0, .um_ok
+		frame save x29, x30 align 16
+			call [iat_UnmapViewOfFile] using x8
+			cbz w0, .um_err
+			mov x0, 0
+			b .um_ret
+		.um_err:
+			mov x0, -1
+		.um_ret:
+		end
+		ret
+	.um_ok:
+		mov x0, 0
+		ret
+
+		// dir_walk_close(x0=w)
+		align 4
+	dir_walk_close:
+		cbz x0, .dwc_ret
+		frame save x29, x30, x19..x21 align 16
+			mov x19, x0                     // w
+			ldr w20, [x19, DirWalker.depth]
+			ldr x21, [x19, DirWalker.frames_ptr]
+			cbz x21, .dwc_zero
+		.dwc_lp:
+			cbz w20, .dwc_zero
+			sub w20, w20, 1
+			add x9, x21, x20, lsl 4         // frames_ptr + idx * 16
+			ldr x0, [x9, _Win32WalkFrame.find_h]
+			cbz x0, .dwc_lp
+			cmp x0, -1
+			b.eq .dwc_lp
+			call [iat_FindClose] using x8
+			b .dwc_lp
+		.dwc_zero:
+			str wzr, [x19, DirWalker.depth]
+			str wzr, [x19, DirWalker.dent_pos]
+			str wzr, [x19, DirWalker.dent_len]
+		end
+	.dwc_ret:
+		ret
+
+		// dir_walk_init(x0=w, x1=root_path, x2=scratch, x3=scratch_cap, x4=max_depth) -> x0=0 or -1
+		align 4
+	dir_walk_init:
+		frame save x29, x30, x19..x24, locals(root_len: u64, max_depth: u64, path_cap: u64) align 16
+			mov x19, x0                     // w
+			mov x20, x1                     // root
+			mov x22, x2                     // scratch
+			mov x23, x3                     // scratch_cap
+			str x4, [sp, frame.max_depth]
+
+			cbz x19, .dwi_err
+			str xzr, [x19, DirWalker.frames_ptr]
+			str wzr, [x19, DirWalker.depth]
+			str wzr, [x19, DirWalker.dent_pos]
+			str wzr, [x19, DirWalker.dent_len]
+
+			cbz x20, .dwi_err
+			cbz x22, .dwi_err
+			cbz x4, .dwi_err
+
+			// Verify root_path is an existing directory
+			mov x0, x20
+			call [iat_GetFileAttributesA] using x8
+			cmn w0, 1
+			b.eq .dwi_err
+			tst w0, w32.FILE_ATTRIBUTE_DIRECTORY
+			b.eq .dwi_err
+
+			// Compute root_len and strip trailing '/' or '\' (keeping length >= 1)
+			mov x9, 0
+		.dwi_len_lp:
+			ldrb w10, [x20, x9]
+			cbz w10, .dwi_len_done
+			add x9, x9, 1
+			b .dwi_len_lp
+		.dwi_len_done:
+			cbz x9, .dwi_err
+		.dwi_trim_lp:
+			cmp x9, 1
+			b.ls .dwi_trim_done
+			sub x10, x9, 1
+			ldrb w11, [x20, x10]
+			cmp w11, '/'
+			b.eq .dwi_trim_do
+			cmp w11, '\\'
+			b.ne .dwi_trim_done
+		.dwi_trim_do:
+			mov x9, x10
+			b .dwi_trim_lp
+		.dwi_trim_done:
+			str x9, [sp, frame.root_len]
+
+			// Align frames_p to 8 bytes
+			add x21, x22, 7
+			and x21, x21, -8                // frames_p
+			sub x10, x21, x22               // pad
+			cmp x10, x23
+			b.hs .dwi_err
+			ldr x4, [sp, frame.max_depth]
+			movi x11, 0x08000000
+			cmp x4, x11
+			b.hi .dwi_err
+
+			sub x11, x23, x10               // rem after pad
+			lsl x12, x4, 4                  // max_depth * 16
+			cmp x12, x11
+			b.hs .dwi_err
+			sub x11, x11, x12               // rem after frames
+			add x22, x21, x12               // dent_p (Win32FindDataA, 320 bytes)
+			mov x12, w32.Win32FindDataA.SIZE
+			cmp x11, x12
+			b.ls .dwi_err
+			sub x11, x11, x12               // path_cap
+			add x24, x22, x12               // path_p
+			add x12, x9, 4                  // need root_len + "/*" + NUL + slack
+			cmp x11, x12
+			b.lo .dwi_err
+			str x11, [sp, frame.path_cap]
+
+			// Copy root_path into path_p
+			mov x10, 0
+		.dwi_cp:
+			cmp x10, x9
+			b.hs .dwi_cp_done
+			ldrb w11, [x20, x10]
+			strb w11, [x24, x10]
+			add x10, x10, 1
+			b .dwi_cp
+		.dwi_cp_done:
+			strb wzr, [x24, x9]
+
+			// Initialize frame 0 (unopened) and walker
+			str xzr, [x21, _Win32WalkFrame.find_h]
+			str w9, [x21, _Win32WalkFrame.path_len]
+			str wzr, [x21, _Win32WalkFrame._pad]
+			str x21, [x19, DirWalker.frames_ptr]
+			str x22, [x19, DirWalker.dent_buf]
+			str x24, [x19, DirWalker.path_buf]
+			mov w9, w32.Win32FindDataA.SIZE
+			str w9, [x19, DirWalker.dent_cap]
+			str wzr, [x19, DirWalker.dent_len]
+			str wzr, [x19, DirWalker.dent_pos]
+			ldr x9, [sp, frame.path_cap]
+			str w9, [x19, DirWalker.path_cap]
+			mov w9, 1
+			str w9, [x19, DirWalker.depth]
+			ldr x9, [sp, frame.max_depth]
+			str w9, [x19, DirWalker.max_depth]
+			mov x0, 0
+			b .dwi_done
+		.dwi_err:
+			mov x0, -1
+		.dwi_done:
+		end
+		ret
+
+		// dir_walk_next(x0=w, x1=out) -> x0=1 (entry), 0 (done), or -1 (error)
+		align 4
+	dir_walk_next:
+		frame save x29, x30, x19..x24, locals(cur_depth: u64) align 16
+			mov x19, x0                     // w
+			mov x20, x1                     // out
+			cbz x19, .dwn_err
+			cbz x20, .dwn_err
+
+		.dwn_loop:
+			ldr w9, [x19, DirWalker.depth]
+			cbz w9, .dwn_eof
+			str x9, [sp, frame.cur_depth]
+			sub x10, x9, 1
+			ldr x11, [x19, DirWalker.frames_ptr]
+			add x21, x11, x10, lsl 4        // cur_frame
+			ldr x22, [x21, _Win32WalkFrame.find_h]
+			ldr w23, [x21, _Win32WalkFrame.path_len]
+			ldr x24, [x19, DirWalker.dent_buf]
+
+			cbnz x22, .dwn_next
+
+			// Open directory with "<prefix>/*"
+			ldr x9, [x19, DirWalker.path_buf]
+			ldr w10, [x19, DirWalker.path_cap]
+			add x11, x23, 3
+			cmp x11, x10
+			b.hi .dwn_close_err
+			mov w11, '/'
+			strb w11, [x9, x23]
+			add x12, x23, 1
+			mov w11, '*'
+			strb w11, [x9, x12]
+			add x12, x23, 2
+			strb wzr, [x9, x12]
+
+			mov x0, x9
+			mov x1, x24
+			call [iat_FindFirstFileA] using x8
+			ldr x9, [x19, DirWalker.path_buf]
+			strb wzr, [x9, x23]
+			cmp x0, -1
+			b.eq .dwn_pop_only
+			str x0, [x21, _Win32WalkFrame.find_h]
+			b .dwn_got_entry
+
+		.dwn_next:
+			mov x0, x22
+			mov x1, x24
+			call [iat_FindNextFileA] using x8
+			cbnz w0, .dwn_got_entry
+			mov x0, x22
+			call [iat_FindClose] using x8
+		.dwn_pop_only:
+			ldr x9, [sp, frame.cur_depth]
+			sub x9, x9, 1
+			str w9, [x19, DirWalker.depth]
+			b .dwn_loop
+
+		.dwn_got_entry:
+			add x14, x24, w32.Win32FindDataA.file_name
+			// Skip "." and ".."
+			ldrb w12, [x14]
+			cmp w12, '.'
+			b.ne .dwn_nm_len
+			ldrb w12, [x14, 1]
+			cbz w12, .dwn_loop
+			cmp w12, '.'
+			b.ne .dwn_nm_len
+			ldrb w12, [x14, 2]
+			cbz w12, .dwn_loop
+
+		.dwn_nm_len:
+			mov x12, 0
+		.dwn_nl_lp:
+			ldrb w13, [x14, x12]
+			cbz w13, .dwn_nl_done
+			add x12, x12, 1
+			b .dwn_nl_lp
+		.dwn_nl_done:
+			ldr x9, [x19, DirWalker.path_buf]
+			ldr w10, [x19, DirWalker.path_cap]
+			add x13, x23, 1
+			add x13, x13, x12               // full_len = prefix_len + 1 + name_len
+			add x15, x13, 1
+			cmp x15, x10
+			b.hi .dwn_close_err
+
+			mov w15, '/'
+			strb w15, [x9, x23]
+			add x10, x23, 1
+			mov x11, 0
+		.dwn_cp:
+			cmp x11, x12
+			b.hs .dwn_cp_done
+			ldrb w15, [x14, x11]
+			strb w15, [x9, x10]
+			add x11, x11, 1
+			add x10, x10, 1
+			b .dwn_cp
+		.dwn_cp_done:
+			strb wzr, [x9, x10]
+
+			// Classify d_type from file_attributes
+			ldr w10, [x24, w32.Win32FindDataA.file_attributes]
+			tst w10, _FILE_ATTRIBUTE_REPARSE_POINT
+			b.ne .dwn_is_lnk
+			tst w10, w32.FILE_ATTRIBUTE_DIRECTORY
+			b.ne .dwn_is_dir
+			mov w10, _DT_REG
+			b .dwn_fill
+		.dwn_is_lnk:
+			mov w10, _DT_LNK
+			b .dwn_fill
+		.dwn_is_dir:
+			mov w10, _DT_DIR
+		.dwn_fill:
+			str x9, [x20, DirWalkEntry.path_ptr]
+			str w13, [x20, DirWalkEntry.path_len]
+			strb w10, [x20, DirWalkEntry.d_type]
+			ldr x11, [sp, frame.cur_depth]
+			sub x12, x11, 1
+			strb w12, [x20, DirWalkEntry.depth]
+			strh wzr, [x20, DirWalkEntry._pad]
+			str xzr, [x20, DirWalkEntry.d_ino]
+
+			// Push child frame if d_type == _DT_DIR && cur_depth < max_depth
+			cmp w10, _DT_DIR
+			b.ne .dwn_ret1
+			ldr w12, [x19, DirWalker.max_depth]
+			cmp x11, x12
+			b.hs .dwn_ret1
+			ldr x14, [x19, DirWalker.frames_ptr]
+			add x14, x14, x11, lsl 4
+			str xzr, [x14, _Win32WalkFrame.find_h]
+			str w13, [x14, _Win32WalkFrame.path_len]
+			str wzr, [x14, _Win32WalkFrame._pad]
+			add x11, x11, 1
+			str w11, [x19, DirWalker.depth]
+
+		.dwn_ret1:
+			mov x0, 1
+			b .dwn_done
+		.dwn_eof:
+			mov x0, 0
+			b .dwn_done
+		.dwn_close_err:
+			mov x0, x19
+			bl dir_walk_close
+		.dwn_err:
+			mov x0, -1
+		.dwn_done:
+		end
+		ret
+
+	elseif_arch x86_64
+
+		// open(rcx=path, edx=access, r8d=creation, r9d=flags_attr) -> rax=HANDLE or -1
+		align 16
+	open:
+		frame outargs 64 align 16
+			mov [rsp + 32], r8d             // dwCreationDisposition
+			mov [rsp + 40], r9d             // dwFlagsAndAttributes
+			mov qword [rsp + 48], 0         // hTemplateFile = NULL
+			mov r8d, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			xor r9d, r9d                    // lpSecurityAttributes = NULL
+			call [iat_CreateFileA] // advise:contract iat_CreateFileA
+		end
+		ret
+
+		// open_ro(rcx=path) -> rax=HANDLE or -1
+		align 16
+	open_ro:
+		frame outargs 64 align 16
+			mov edx, w32.GENERIC_READ
+			mov r8d, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			xor r9d, r9d
+			mov dword [rsp + 32], w32.OPEN_EXISTING
+			mov dword [rsp + 40], w32.FILE_ATTRIBUTE_NORMAL
+			mov qword [rsp + 48], 0
+			call [iat_CreateFileA] // advise:contract iat_CreateFileA
+		end
+		ret
+
+		// open_rw_create(rcx=path) -> rax=HANDLE or -1
+		align 16
+	open_rw_create:
+		frame outargs 64 align 16
+			mov edx, w32.GENERIC_READ | w32.GENERIC_WRITE
+			mov r8d, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			xor r9d, r9d
+			mov dword [rsp + 32], w32.OPEN_ALWAYS
+			mov dword [rsp + 40], w32.FILE_ATTRIBUTE_NORMAL
+			mov qword [rsp + 48], 0
+			call [iat_CreateFileA] // advise:contract iat_CreateFileA
+		end
+		ret
+
+		// open_write_trunc(rcx=path) -> rax=HANDLE or -1
+		align 16
+	open_write_trunc:
+		frame outargs 64 align 16
+			mov edx, w32.GENERIC_WRITE
+			mov r8d, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			xor r9d, r9d
+			mov dword [rsp + 32], w32.CREATE_ALWAYS
+			mov dword [rsp + 40], w32.FILE_ATTRIBUTE_NORMAL
+			mov qword [rsp + 48], 0
+			call [iat_CreateFileA] // advise:contract iat_CreateFileA
+		end
+		ret
+
+		// close(rcx=handle) -> rax=1/0
+		align 16
+	close:
+		frame outargs 32 align 16
+			call [iat_CloseHandle] // advise:contract iat_CloseHandle
+			test eax, eax
+			setnz al
+			movzx eax, al
+		end
+		ret
+
+		// read(rcx=handle, rdx=dst, r8=len) -> rax=bytes_read >= 0 or -1
+		align 16
+	read:
+		frame outargs 48, locals(nread: u32) align 16
+			mov dword [rsp + frame.nread], 0
+			lea r9, [rsp + frame.nread]
+			mov qword [rsp + 32], 0
+			call [iat_ReadFile] // advise:contract iat_ReadFile
+			test eax, eax
+			jz .fr_err
+			mov eax, [rsp + frame.nread]
+			jmp .fr_ret
+		.fr_err:
+			mov rax, -1
+		.fr_ret:
+		end
+		ret
+
+		// write(rcx=handle, rdx=src, r8=len) -> rax=bytes_written >= 0 or -1
+		align 16
+	write:
+		frame outargs 48, locals(nwr: u32) align 16
+			mov dword [rsp + frame.nwr], 0
+			lea r9, [rsp + frame.nwr]
+			mov qword [rsp + 32], 0
+			call [iat_WriteFile] // advise:contract iat_WriteFile
+			test eax, eax
+			jz .fw_err
+			mov eax, [rsp + frame.nwr]
+			jmp .fw_ret
+		.fw_err:
+			mov rax, -1
+		.fw_ret:
+		end
+		ret
+
+		// write_all(rcx=handle, rdx=src, r8=len) -> rax=total_written or -1
+		align 16
+	write_all:
+		frame save rbx, r12, r13, r14, outargs 48, locals(nwr: u32) align 16
+			mov rbx, rcx
+			mov r12, rdx
+			mov r13, r8
+			mov r14, r8
+		.fwa_lp:
+			test r13, r13
+			jz .fwa_ok
+			mov dword [rsp + frame.nwr], 0
+			mov r8d, 0x40000000
+			cmp r13, r8
+			cmovb r8, r13
+			mov rcx, rbx
+			mov rdx, r12
+			lea r9, [rsp + frame.nwr]
+			mov qword [rsp + 32], 0
+			call [iat_WriteFile] // advise:contract iat_WriteFile
+			test eax, eax
+			jz .fwa_err
+			mov eax, [rsp + frame.nwr]
+			test eax, eax
+			jz .fwa_err
+			add r12, rax
+			sub r13, rax
+			jmp .fwa_lp
+		.fwa_ok:
+			mov rax, r14
+			jmp .fwa_ret
+		.fwa_err:
+			mov rax, -1
+		.fwa_ret:
+		end
+		ret
+
+		// seek(rcx=handle, rdx=offset_i64, r8d=move_method) -> rax=new_pos or -1
+		align 16
+	seek:
+		frame outargs 32, locals(new_pos: u64) align 16
+			mov qword [rsp + frame.new_pos], 0
+			mov r9d, r8d
+			lea r8, [rsp + frame.new_pos]
+			call [iat_SetFilePointerEx] // advise:contract iat_SetFilePointerEx
+			test eax, eax
+			jz .fsk_err
+			mov rax, [rsp + frame.new_pos]
+			jmp .fsk_ret
+		.fsk_err:
+			mov rax, -1
+		.fsk_ret:
+		end
+		ret
+
+		// flush(rcx=handle) -> rax=1/0
+		align 16
+	flush:
+		frame outargs 32 align 16
+			call [iat_FlushFileBuffers] // advise:contract iat_FlushFileBuffers
+			test eax, eax
+			setnz al
+			movzx eax, al
+		end
+		ret
+
+		// ftruncate(rcx=handle, rdx=size_u64) -> rax=0 or -1
+		align 16
+	ftruncate:
+		frame save rbx, r12, outargs 32, locals(cur_pos: u64) align 16
+			mov rbx, rcx                    // handle
+			mov r12, rdx                    // size
+			mov qword [rsp + frame.cur_pos], 0
+			xor edx, edx
+			lea r8, [rsp + frame.cur_pos]
+			mov r9d, w32.FILE_CURRENT
+			call [iat_SetFilePointerEx] // advise:contract iat_SetFilePointerEx
+			test eax, eax
+			jz .ft_err
+
+			mov rcx, rbx
+			mov rdx, r12
+			xor r8d, r8d
+			mov r9d, w32.FILE_BEGIN
+			call [iat_SetFilePointerEx] // advise:contract iat_SetFilePointerEx
+			test eax, eax
+			jz .ft_err
+
+			mov rcx, rbx
+			call [iat_SetEndOfFile] // advise:contract iat_SetEndOfFile
+			mov r12, rax
+
+			mov rcx, rbx
+			mov rdx, [rsp + frame.cur_pos]
+			xor r8d, r8d
+			mov r9d, w32.FILE_BEGIN
+			call [iat_SetFilePointerEx] // advise:contract iat_SetFilePointerEx
+
+			test r12d, r12d
+			jz .ft_err
+			xor eax, eax
+			jmp .ft_ret
+		.ft_err:
+			mov rax, -1
+		.ft_ret:
+		end
+		ret
+
+		// flock(rcx=handle, edx=op: LOCK_SH=1, LOCK_EX=2, LOCK_NB=4, LOCK_UN=8) -> rax=0 or -1
+		align 16
+	flock:
+		frame outargs 48, locals(ov: w32.Overlapped) align 16
+			mov qword [rsp + frame.ov + 0], 0
+			mov qword [rsp + frame.ov + 8], 0
+			mov qword [rsp + frame.ov + 16], 0
+			mov qword [rsp + frame.ov + 24], 0
+			test edx, edx
+			jz .fl_unlock
+			test edx, 8
+			jnz .fl_unlock
+
+			xor r10d, r10d
+			test edx, 2
+			jz .fl_chk_nb
+			or r10d, _LOCKFILE_EXCLUSIVE_LOCK
+		.fl_chk_nb:
+			test edx, 4
+			jz .fl_do_lock
+			or r10d, _LOCKFILE_FAIL_IMMEDIATELY
+		.fl_do_lock:
+			mov edx, r10d
+			xor r8d, r8d
+			mov r9d, -1
+			mov dword [rsp + 32], -1
+			lea rax, [rsp + frame.ov]
+			mov [rsp + 40], rax
+			call [iat_LockFileEx] // advise:contract iat_LockFileEx
+			jmp .fl_res
+		.fl_unlock:
+			xor edx, edx
+			mov r8d, -1
+			mov r9d, -1
+			lea rax, [rsp + frame.ov]
+			mov [rsp + 32], rax
+			call [iat_UnlockFileEx] // advise:contract iat_UnlockFileEx
+		.fl_res:
+			test eax, eax
+			jz .fl_err
+			xor eax, eax
+			jmp .fl_ret
+		.fl_err:
+			mov rax, -1
+		.fl_ret:
+		end
+		ret
+
+		// handle_size(rcx=handle) -> rax=size_i64 or -1
+		align 16
+	handle_size:
+		frame outargs 32, locals(sz: u64) align 16
+			mov qword [rsp + frame.sz], 0
+			lea rdx, [rsp + frame.sz]
+			call [iat_GetFileSizeEx] // advise:contract iat_GetFileSizeEx
+			test eax, eax
+			jz .fsz_err
+			mov rax, [rsp + frame.sz]
+			jmp .fsz_ret
+		.fsz_err:
+			mov rax, -1
+		.fsz_ret:
+		end
+		ret
+
+		// path_file_size(rcx=path) -> rax=size_i64 or -1
+		align 16
+	path_file_size:
+		frame save rbx, r12, outargs 64, locals(sz: u64) align 16
+			mov edx, w32.GENERIC_READ
+			mov r8d, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			xor r9d, r9d
+			mov dword [rsp + 32], w32.OPEN_EXISTING
+			mov dword [rsp + 40], w32.FILE_ATTRIBUTE_NORMAL
+			mov qword [rsp + 48], 0
+			call [iat_CreateFileA] // advise:contract iat_CreateFileA
+			cmp rax, -1
+			je .pfs_err
+			mov rbx, rax
+			mov qword [rsp + frame.sz], 0
+			mov rcx, rbx
+			lea rdx, [rsp + frame.sz]
+			call [iat_GetFileSizeEx] // advise:contract iat_GetFileSizeEx
+			test eax, eax
+			jz .pfs_bad
+			mov r12, [rsp + frame.sz]
+			jmp .pfs_close
+		.pfs_bad:
+			mov r12, -1
+		.pfs_close:
+			mov rcx, rbx
+			call [iat_CloseHandle] // advise:contract iat_CloseHandle
+			mov rax, r12
+			jmp .pfs_ret
+		.pfs_err:
+			mov rax, -1
+		.pfs_ret:
+		end
+		ret
+
+		// pread(rcx=handle, rdx=dst, r8=len, r9=offset_u64) -> rax=bytes_read >= 0 or -1
+		align 16
+	pread:
+		frame save rbx, rdi, rsi, r12, r13, outargs 48, locals(ov: w32.Overlapped, nread: u32) align 16
+			mov rbx, rcx                    // handle
+			mov rdi, rdx                    // dst
+			mov rsi, r8                     // len
+			mov r12, r9                     // offset
+
+			xor ecx, ecx
+			mov edx, 1                      // manual-reset
+			xor r8d, r8d
+			xor r9d, r9d
+			call [iat_CreateEventA] // advise:contract iat_CreateEventA
+			test rax, rax
+			jz .fpr_noev
+			mov r13, rax                    // hEvent
+
+			mov qword [rsp + frame.ov + w32.Overlapped.internal], 0
+			mov qword [rsp + frame.ov + w32.Overlapped.internal_high], 0
+			mov [rsp + frame.ov + w32.Overlapped.offset], r12d
+			mov rax, r12
+			shr rax, 32
+			mov [rsp + frame.ov + w32.Overlapped.offset_high], eax
+			mov rax, r13
+			or rax, 1                       // low bit suppresses IOCP packet queueing
+			mov [rsp + frame.ov + w32.Overlapped.h_event], rax
+			mov dword [rsp + frame.nread], 0
+
+			mov rcx, rbx
+			mov rdx, rdi
+			mov r8d, esi
+			lea r9, [rsp + frame.nread]
+			lea rax, [rsp + frame.ov]
+			mov [rsp + 32], rax
+			call [iat_ReadFile] // advise:contract iat_ReadFile
+			test eax, eax
+			jnz .fpr_done_ok
+
+			call [iat_GetLastError] // advise:contract iat_GetLastError
+			cmp eax, w32.ERROR_HANDLE_EOF
+			je .fpr_eof
+			cmp eax, w32.ERROR_IO_PENDING
+			jne .fpr_fail
+
+			mov rcx, rbx
+			lea rdx, [rsp + frame.ov]
+			lea r8, [rsp + frame.nread]
+			mov r9d, 1
+			call [iat_GetOverlappedResult] // advise:contract iat_GetOverlappedResult
+			test eax, eax
+			jnz .fpr_done_ok
+			call [iat_GetLastError] // advise:contract iat_GetLastError
+			cmp eax, w32.ERROR_HANDLE_EOF
+			je .fpr_eof
+			jmp .fpr_fail
+
+		.fpr_eof:
+			xor edi, edi
+			jmp .fpr_close
+		.fpr_done_ok:
+			mov edi, [rsp + frame.nread]
+			jmp .fpr_close
+		.fpr_fail:
+			mov rdi, -1
+		.fpr_close:
+			mov rcx, r13
+			call [iat_CloseHandle] // advise:contract iat_CloseHandle
+			mov rax, rdi
+			jmp .fpr_ret
+		.fpr_noev:
+			mov rax, -1
+		.fpr_ret:
+		end
+		ret
+
+		// pwrite(rcx=handle, rdx=src, r8=len, r9=offset_u64) -> rax=bytes_written >= 0 or -1
+		align 16
+	pwrite:
+		frame save rbx, rdi, rsi, r12, r13, outargs 48, locals(ov: w32.Overlapped, nwr: u32) align 16
+			mov rbx, rcx
+			mov rdi, rdx
+			mov rsi, r8
+			mov r12, r9
+
+			xor ecx, ecx
+			mov edx, 1
+			xor r8d, r8d
+			xor r9d, r9d
+			call [iat_CreateEventA] // advise:contract iat_CreateEventA
+			test rax, rax
+			jz .fpw_noev
+			mov r13, rax
+
+			mov qword [rsp + frame.ov + w32.Overlapped.internal], 0
+			mov qword [rsp + frame.ov + w32.Overlapped.internal_high], 0
+			mov [rsp + frame.ov + w32.Overlapped.offset], r12d
+			mov rax, r12
+			shr rax, 32
+			mov [rsp + frame.ov + w32.Overlapped.offset_high], eax
+			mov rax, r13
+			or rax, 1                       // low bit suppresses IOCP packet queueing
+			mov [rsp + frame.ov + w32.Overlapped.h_event], rax
+			mov dword [rsp + frame.nwr], 0
+
+			mov rcx, rbx
+			mov rdx, rdi
+			mov r8d, esi
+			lea r9, [rsp + frame.nwr]
+			lea rax, [rsp + frame.ov]
+			mov [rsp + 32], rax
+			call [iat_WriteFile] // advise:contract iat_WriteFile
+			test eax, eax
+			jnz .fpw_done_ok
+
+			call [iat_GetLastError] // advise:contract iat_GetLastError
+			cmp eax, w32.ERROR_IO_PENDING
+			jne .fpw_fail
+
+			mov rcx, rbx
+			lea rdx, [rsp + frame.ov]
+			lea r8, [rsp + frame.nwr]
+			mov r9d, 1
+			call [iat_GetOverlappedResult] // advise:contract iat_GetOverlappedResult
+			test eax, eax
+			jnz .fpw_done_ok
+			jmp .fpw_fail
+
+		.fpw_done_ok:
+			mov edi, [rsp + frame.nwr]
+			jmp .fpw_close
+		.fpw_fail:
+			mov rdi, -1
+		.fpw_close:
+			mov rcx, r13
+			call [iat_CloseHandle] // advise:contract iat_CloseHandle
+			mov rax, rdi
+			jmp .fpw_ret
+		.fpw_noev:
+			mov rax, -1
+		.fpw_ret:
+		end
+		ret
+
+		// exists(rcx=path_cstr) -> rax=1/0
+		align 16
+	exists:
+		frame outargs 32 align 16
+			call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
+			cmp eax, -1
+			setne al
+			movzx eax, al
+		end
+		ret
+
+		// is_dir(rcx=path_cstr) -> rax=1/0
+		align 16
+	is_dir:
+		frame outargs 32 align 16
+			call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
+			cmp eax, -1
+			je .fid_no
+			test eax, w32.FILE_ATTRIBUTE_DIRECTORY
+			setnz al
+			movzx eax, al
+			jmp .fid_ret
+		.fid_no:
+			xor eax, eax
+		.fid_ret:
+		end
+		ret
+
+		// delete(rcx=path_cstr) -> rax=1/0
+		align 16
+	delete:
+		frame outargs 32 align 16
+			call [iat_DeleteFileA] // advise:contract iat_DeleteFileA
+			test eax, eax
+			setnz al
+			movzx eax, al
+		end
+		ret
+
+		// rename(rcx=old_cstr, rdx=new_cstr) -> rax=1/0
+		align 16
+	rename:
+		frame outargs 32 align 16
+			mov r8d, w32.MOVEFILE_REPLACE_EXISTING | w32.MOVEFILE_WRITE_THROUGH
+			call [iat_MoveFileExA] // advise:contract iat_MoveFileExA
+			test eax, eax
+			setnz al
+			movzx eax, al
+		end
+		ret
+
+		// mkdir(rcx=path_cstr, [edx=mode ignored]) -> rax=1/0
+		align 16
+	mkdir:
+		frame outargs 32 align 16
+			xor edx, edx
+			call [iat_CreateDirectoryA] // advise:contract iat_CreateDirectoryA
+			test eax, eax
+			setnz al
+			movzx eax, al
+		end
+		ret
+
+		// rmdir(rcx=path_cstr) -> rax=1/0
+		align 16
+	rmdir:
+		frame outargs 32 align 16
+			call [iat_RemoveDirectoryA] // advise:contract iat_RemoveDirectoryA
+			test eax, eax
+			setnz al
+			movzx eax, al
+		end
+		ret
+
+		// getcwd(rcx=buf, rdx=cap) -> rax=len > 0 or 0
+		align 16
+	getcwd:
+		frame outargs 32 align 16
+			mov r8, rcx
+			mov ecx, edx
+			mov rdx, r8
+			call [iat_GetCurrentDirectoryA] // advise:contract iat_GetCurrentDirectoryA
+		end
+		ret
+
+		// chdir(rcx=path_cstr) -> rax=1/0
+		align 16
+	chdir:
+		frame outargs 32 align 16
+			call [iat_SetCurrentDirectoryA] // advise:contract iat_SetCurrentDirectoryA
+			test eax, eax
+			setnz al
+			movzx eax, al
+		end
+		ret
+
+		// get_temp_path(rcx=buf, rdx=cap) -> rax=len > 0 or 0
+		align 16
+	get_temp_path:
+		frame outargs 32 align 16
+			mov r8, rcx
+			mov ecx, edx
+			mov rdx, r8
+			call [iat_GetTempPathA] // advise:contract iat_GetTempPathA
+		end
+		ret
+
+		// find_first(rcx=pattern_cstr, rdx=Win32FindDataA*) -> rax=HANDLE or -1
+		align 16
+	find_first:
+		frame outargs 32 align 16
+			call [iat_FindFirstFileA] // advise:contract iat_FindFirstFileA
+		end
+		ret
+
+		// find_next(rcx=find_h, rdx=Win32FindDataA*) -> rax=1/0
+		align 16
+	find_next:
+		frame outargs 32 align 16
+			call [iat_FindNextFileA] // advise:contract iat_FindNextFileA
+			test eax, eax
+			setnz al
+			movzx eax, al
+		end
+		ret
+
+		// find_close(rcx=find_h) -> rax=1/0
+		align 16
+	find_close:
+		frame outargs 32 align 16
+			call [iat_FindClose] // advise:contract iat_FindClose
+			test eax, eax
+			setnz al
+			movzx eax, al
+		end
+		ret
+
+		// read_file_buf(rcx=path, rdx=dst, r8=cap) -> rax=total bytes read or -1
+		align 16
+	read_file_buf:
+		frame save rbx, r12, r13, r14, outargs 64, locals(nread: u32, probe: u8[8]) align 16
+			mov r12, rdx                    // dst
+			mov r13, r8                     // cap
+			mov edx, w32.GENERIC_READ
+			mov r8d, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			xor r9d, r9d
+			mov dword [rsp + 32], w32.OPEN_EXISTING
+			mov dword [rsp + 40], w32.FILE_ATTRIBUTE_NORMAL
+			mov qword [rsp + 48], 0
+			call [iat_CreateFileA] // advise:contract iat_CreateFileA
+			cmp rax, -1
+			je .rfb_open_err
+			mov rbx, rax                    // hFile
+			xor r14d, r14d                  // total
+		.rfb_lp:
+			cmp r14, r13
+			jae .rfb_probe
+			mov r8, r13
+			sub r8, r14
+			mov eax, 0x40000000
+			cmp r8, rax
+			cmova r8, rax
+			mov dword [rsp + frame.nread], 0
+			mov rcx, rbx
+			lea rdx, [r12 + r14]
+			lea r9, [rsp + frame.nread]
+			mov qword [rsp + 32], 0
+			call [iat_ReadFile] // advise:contract iat_ReadFile
+			test eax, eax
+			jz .rfb_rd_err
+			mov eax, [rsp + frame.nread]
+			test eax, eax
+			jz .rfb_close
+			add r14, rax
+			jmp .rfb_lp
+		.rfb_probe:
+			mov dword [rsp + frame.nread], 0
+			mov rcx, rbx
+			lea rdx, [rsp + frame.probe]
+			mov r8d, 1
+			lea r9, [rsp + frame.nread]
+			mov qword [rsp + 32], 0
+			call [iat_ReadFile] // advise:contract iat_ReadFile
+			test eax, eax
+			jz .rfb_rd_err
+			mov eax, [rsp + frame.nread]
+			test eax, eax
+			jz .rfb_close
+		.rfb_rd_err:
+			mov r14, -1
+		.rfb_close:
+			mov rcx, rbx
+			call [iat_CloseHandle] // advise:contract iat_CloseHandle
+			mov rax, r14
+			jmp .rfb_done
+		.rfb_open_err:
+			mov rax, -1
+		.rfb_done:
+		end
+		ret
+
+		// write_file_all(rcx=path, rdx=src, r8=len) -> rax=0 or -1
+		align 16
+	write_file_all:
+		frame save rbx, r12, r13, r14, outargs 64, locals(nwr: u32) align 16
+			mov r12, rdx                    // cur
+			mov r13, r8                     // rem
+			mov edx, w32.GENERIC_WRITE
+			mov r8d, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			xor r9d, r9d
+			mov dword [rsp + 32], w32.CREATE_ALWAYS
+			mov dword [rsp + 40], w32.FILE_ATTRIBUTE_NORMAL
+			mov qword [rsp + 48], 0
+			call [iat_CreateFileA] // advise:contract iat_CreateFileA
+			cmp rax, -1
+			je .wfa_open_err
+			mov rbx, rax                    // hFile
+			xor r14d, r14d                  // err
+		.wfa_lp:
+			test r13, r13
+			jz .wfa_close
+			mov dword [rsp + frame.nwr], 0
+			mov r8d, 0x40000000
+			cmp r13, r8
+			cmovb r8, r13
+			mov rcx, rbx
+			mov rdx, r12
+			lea r9, [rsp + frame.nwr]
+			mov qword [rsp + 32], 0
+			call [iat_WriteFile] // advise:contract iat_WriteFile
+			test eax, eax
+			jz .wfa_err
+			mov eax, [rsp + frame.nwr]
+			test eax, eax
+			jz .wfa_err
+			add r12, rax
+			sub r13, rax
+			jmp .wfa_lp
+		.wfa_err:
+			mov r14, -1
+		.wfa_close:
+			mov rcx, rbx
+			call [iat_CloseHandle] // advise:contract iat_CloseHandle
+			mov rax, r14
+			jmp .wfa_done
+		.wfa_open_err:
+			mov rax, -1
+		.wfa_done:
+		end
+		ret
+
+		// mmap_file_ro(rcx=path, rdx=max_size) -> (rax=addr_or_neg1, rdx=size_or_0)
+		align 16
+	mmap_file_ro:
+		frame save rbx, rdi, r12, r13, r14, outargs 64, locals(sz: u64) align 16
+			mov rbx, rcx                    // path
+			mov r12, rdx                    // max_sz
+			mov r13, -1                     // out_addr
+			xor r14d, r14d                  // out_len
+
+			call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
+			cmp eax, -1
+			je .mfr_done
+			test eax, w32.FILE_ATTRIBUTE_DIRECTORY
+			jnz .mfr_done
+
+			mov rcx, rbx
+			mov edx, w32.GENERIC_READ
+			mov r8d, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
+			xor r9d, r9d
+			mov dword [rsp + 32], w32.OPEN_EXISTING
+			mov dword [rsp + 40], w32.FILE_ATTRIBUTE_NORMAL
+			mov qword [rsp + 48], 0
+			call [iat_CreateFileA] // advise:contract iat_CreateFileA
+			cmp rax, -1
+			je .mfr_done
+			mov rbx, rax                    // hFile
+
+			mov qword [rsp + frame.sz], 0
+			mov rcx, rbx
+			lea rdx, [rsp + frame.sz]
+			call [iat_GetFileSizeEx] // advise:contract iat_GetFileSizeEx
+			test eax, eax
+			jz .mfr_close_f
+
+			mov rax, [rsp + frame.sz]
+			test rax, rax
+			jz .mfr_empty
+			test r12, r12
+			jz .mfr_do_map
+			cmp rax, r12
+			ja .mfr_close_f
+
+		.mfr_do_map:
+			mov r14, rax
+			mov rcx, rbx
+			xor edx, edx
+			mov r8d, w32.PAGE_READONLY
+			xor r9d, r9d
+			mov dword [rsp + 32], 0
+			mov qword [rsp + 40], 0
+			call [iat_CreateFileMappingA] // advise:contract iat_CreateFileMappingA
+			test rax, rax
+			jz .mfr_fail_f
+			mov rdi, rax                    // hMap
+
+			mov rcx, rdi
+			mov edx, _FILE_MAP_READ
+			xor r8d, r8d
+			xor r9d, r9d
+			mov [rsp + 32], r14
+			call [iat_MapViewOfFile] // advise:contract iat_MapViewOfFile
+			mov r13, rax
+			mov rcx, rdi
+			call [iat_CloseHandle] // advise:contract iat_CloseHandle
+			test r13, r13
+			jnz .mfr_close_f
+		.mfr_fail_f:
+			mov r13, -1
+			xor r14d, r14d
+			jmp .mfr_close_f
+		.mfr_empty:
+			xor r13d, r13d
+			xor r14d, r14d
+		.mfr_close_f:
+			mov rcx, rbx
+			call [iat_CloseHandle] // advise:contract iat_CloseHandle
+		.mfr_done:
+			mov rax, r13
+			mov rdx, r14
+		end
+		ret
+
+		// unmap_file_ro(rcx=addr, rdx=len_ignored) -> rax=0 or -1
+		align 16
+	unmap_file_ro:
+		test rcx, rcx
+		jz .um_ok
+		frame outargs 32 align 16
+			call [iat_UnmapViewOfFile] // advise:contract iat_UnmapViewOfFile
+			test eax, eax
+			jz .um_err
+			xor eax, eax
+			jmp .um_ret
+		.um_err:
+			mov rax, -1
+		.um_ret:
+		end
+		ret
+	.um_ok:
+		xor eax, eax
+		ret
+
+		// dir_walk_close(rcx=w)
+		align 16
+	dir_walk_close:
+		test rcx, rcx
+		jz .dwc_ret
+		frame save rbx, r12, r13, outargs 32 align 16
+			mov rbx, rcx                    // w
+			mov r12d, [rbx + DirWalker.depth]
+			mov r13, [rbx + DirWalker.frames_ptr]
+			test r13, r13
+			jz .dwc_zero
+		.dwc_lp:
+			test r12d, r12d
+			jz .dwc_zero
+			sub r12d, 1
+			mov rax, r12
+			shl rax, 4
+			mov rcx, [r13 + rax + _Win32WalkFrame.find_h]
+			test rcx, rcx
+			jz .dwc_lp
+			cmp rcx, -1
+			je .dwc_lp
+			call [iat_FindClose] // advise:contract iat_FindClose
+			jmp .dwc_lp
+		.dwc_zero:
+			mov dword [rbx + DirWalker.depth], 0
+			mov dword [rbx + DirWalker.dent_pos], 0
+			mov dword [rbx + DirWalker.dent_len], 0
+		end
+	.dwc_ret:
+		ret
+
+		// dir_walk_init(rcx=w, rdx=root_path, r8=scratch, r9=scratch_cap, [rsp+40]=max_depth) -> rax=0 or -1
+		align 16
+	dir_walk_init:
+		mov r10, [rsp + 40]                 // 5th arg: max_depth
+		frame save rbx, rdi, rsi, r12, r13, r14, outargs 32, locals(root_len: u64, max_depth: u64, path_cap: u64) align 16
+			mov rbx, rcx                    // w
+			mov r12, rdx                    // root
+			mov r13, r8                     // scratch
+			mov r14, r9                     // scratch_cap
+			mov [rsp + frame.max_depth], r10
+
+			test rbx, rbx
+			jz .dwi_err
+			mov qword [rbx + DirWalker.frames_ptr], 0
+			mov dword [rbx + DirWalker.depth], 0
+			mov dword [rbx + DirWalker.dent_pos], 0
+			mov dword [rbx + DirWalker.dent_len], 0
+
+			test r12, r12
+			jz .dwi_err
+			test r13, r13
+			jz .dwi_err
+			test r10, r10
+			jz .dwi_err
+
+			mov rcx, r12
+			call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
+			cmp eax, -1
+			je .dwi_err
+			test eax, w32.FILE_ATTRIBUTE_DIRECTORY
+			jz .dwi_err
+
+			xor r9d, r9d
+		.dwi_len_lp:
+			cmp byte [r12 + r9], 0
+			je .dwi_len_done
+			add r9, 1
+			jmp .dwi_len_lp
+		.dwi_len_done:
+			test r9, r9
+			jz .dwi_err
+		.dwi_trim_lp:
+			cmp r9, 1
+			jbe .dwi_trim_done
+			mov al, [r12 + r9 - 1]
+			cmp al, '/'
+			je .dwi_trim_do
+			cmp al, '\\'
+			jne .dwi_trim_done
+		.dwi_trim_do:
+			sub r9, 1
+			jmp .dwi_trim_lp
+		.dwi_trim_done:
+			mov [rsp + frame.root_len], r9
+
+			lea rdi, [r13 + 7]
+			and rdi, -8                     // frames_p
+			mov r10, rdi
+			sub r10, r13                    // pad
+			cmp r10, r14
+			jae .dwi_err
+			mov r8, [rsp + frame.max_depth]
+			cmp r8, 0x08000000
+			ja .dwi_err
+
+			mov r11, r14
+			sub r11, r10                    // rem after pad
+			mov rcx, r8
+			shl rcx, 4                      // max_depth * 16
+			cmp rcx, r11
+			jae .dwi_err
+			sub r11, rcx                    // rem after frames
+			lea rsi, [rdi + rcx]            // dent_p
+			mov eax, w32.Win32FindDataA.SIZE
+			cmp r11, rax
+			jbe .dwi_err
+			sub r11, rax                    // path_cap
+			lea rdx, [rsi + rax]            // path_p
+			lea rcx, [r9 + 4]
+			cmp r11, rcx
+			jb .dwi_err
+			mov [rsp + frame.path_cap], r11
+
+			// Copy root_path into path_p
+			xor ecx, ecx
+		.dwi_cp:
+			cmp rcx, r9
+			jae .dwi_cp_done
+			mov al, [r12 + rcx]
+			mov [rdx + rcx], al
+			add rcx, 1
+			jmp .dwi_cp
+		.dwi_cp_done:
+			mov byte [rdx + r9], 0
+
+			mov qword [rdi + _Win32WalkFrame.find_h], 0
+			mov [rdi + _Win32WalkFrame.path_len], r9d
+			mov dword [rdi + _Win32WalkFrame._pad], 0
+			mov [rbx + DirWalker.frames_ptr], rdi
+			mov [rbx + DirWalker.dent_buf], rsi
+			mov [rbx + DirWalker.path_buf], rdx
+			mov dword [rbx + DirWalker.dent_cap], w32.Win32FindDataA.SIZE
+			mov dword [rbx + DirWalker.dent_len], 0
+			mov dword [rbx + DirWalker.dent_pos], 0
+			mov eax, [rsp + frame.path_cap]
+			mov [rbx + DirWalker.path_cap], eax
+			mov dword [rbx + DirWalker.depth], 1
+			mov eax, [rsp + frame.max_depth]
+			mov [rbx + DirWalker.max_depth], eax
+			xor eax, eax
+			jmp .dwi_done
+		.dwi_err:
+			mov rax, -1
+		.dwi_done:
+		end
+		ret
+
+		// dir_walk_next(rcx=w, rdx=out) -> rax=1 (entry), 0 (done), or -1 (error)
+		align 16
+	dir_walk_next:
+		frame save rbx, rdi, rsi, r12, r13, r14, outargs 32, locals(cur_depth: u64) align 16
+			mov rbx, rcx                    // w
+			mov rdi, rdx                    // out
+			test rbx, rbx
+			jz .dwn_err
+			test rdi, rdi
+			jz .dwn_err
+
+		.dwn_loop:
+			mov eax, [rbx + DirWalker.depth]
+			test eax, eax
+			jz .dwn_eof
+			mov [rsp + frame.cur_depth], rax
+			sub rax, 1
+			shl rax, 4
+			mov r12, [rbx + DirWalker.frames_ptr]
+			add r12, rax                    // cur_frame
+			mov rsi, [r12 + _Win32WalkFrame.find_h]
+			mov r13d, [r12 + _Win32WalkFrame.path_len]
+			mov r14, [rbx + DirWalker.dent_buf]
+
+			test rsi, rsi
+			jnz .dwn_next
+
+			// Open directory with "<prefix>/*"
+			mov r8, [rbx + DirWalker.path_buf]
+			mov r9d, [rbx + DirWalker.path_cap]
+			lea rax, [r13 + 3]
+			cmp rax, r9
+			ja .dwn_close_err
+			mov byte [r8 + r13], '/'
+			mov byte [r8 + r13 + 1], '*'
+			mov byte [r8 + r13 + 2], 0
+
+			mov rcx, r8
+			mov rdx, r14
+			call [iat_FindFirstFileA] // advise:contract iat_FindFirstFileA
+			mov r8, [rbx + DirWalker.path_buf]
+			mov byte [r8 + r13], 0
+			cmp rax, -1
+			je .dwn_pop_only
+			mov [r12 + _Win32WalkFrame.find_h], rax
+			jmp .dwn_got_entry
+
+		.dwn_next:
+			mov rcx, rsi
+			mov rdx, r14
+			call [iat_FindNextFileA] // advise:contract iat_FindNextFileA
+			test eax, eax
+			jnz .dwn_got_entry
+			mov rcx, rsi
+			call [iat_FindClose] // advise:contract iat_FindClose
+		.dwn_pop_only:
+			mov rax, [rsp + frame.cur_depth]
+			sub eax, 1
+			mov [rbx + DirWalker.depth], eax
+			jmp .dwn_loop
+
+		.dwn_got_entry:
+			lea rsi, [r14 + w32.Win32FindDataA.file_name]
+			cmp byte [rsi], '.'
+			jne .dwn_nm_len
+			cmp byte [rsi + 1], 0
+			je .dwn_loop
+			cmp byte [rsi + 1], '.'
+			jne .dwn_nm_len
+			cmp byte [rsi + 2], 0
+			je .dwn_loop
+
+		.dwn_nm_len:
+			xor ecx, ecx
+		.dwn_nl_lp:
+			cmp byte [rsi + rcx], 0
+			je .dwn_nl_done
+			add rcx, 1
+			jmp .dwn_nl_lp
+		.dwn_nl_done:
+			mov r8, [rbx + DirWalker.path_buf]
+			mov r9d, [rbx + DirWalker.path_cap]
+			lea r10, [r13 + rcx + 1]        // full_len
+			lea rax, [r10 + 1]
+			cmp rax, r9
+			ja .dwn_close_err
+
+			mov byte [r8 + r13], '/'
+			lea r11, [r13 + 1]
+			xor edx, edx
+		.dwn_cp:
+			cmp rdx, rcx
+			jae .dwn_cp_done
+			mov al, [rsi + rdx]
+			mov [r8 + r11], al
+			add rdx, 1
+			add r11, 1
+			jmp .dwn_cp
+		.dwn_cp_done:
+			mov byte [r8 + r11], 0
+
+			mov eax, [r14 + w32.Win32FindDataA.file_attributes]
+			test eax, _FILE_ATTRIBUTE_REPARSE_POINT
+			jnz .dwn_is_lnk
+			test eax, w32.FILE_ATTRIBUTE_DIRECTORY
+			jnz .dwn_is_dir
+			mov ecx, _DT_REG
+			jmp .dwn_fill
+		.dwn_is_lnk:
+			mov ecx, _DT_LNK
+			jmp .dwn_fill
+		.dwn_is_dir:
+			mov ecx, _DT_DIR
+		.dwn_fill:
+			mov [rdi + DirWalkEntry.path_ptr], r8
+			mov [rdi + DirWalkEntry.path_len], r10d
+			mov [rdi + DirWalkEntry.d_type], cl
+			mov rax, [rsp + frame.cur_depth]
+			lea edx, [rax - 1]
+			mov [rdi + DirWalkEntry.depth], dl
+			mov word [rdi + DirWalkEntry._pad], 0
+			mov qword [rdi + DirWalkEntry.d_ino], 0
+
+			cmp ecx, _DT_DIR
+			jne .dwn_ret1
+			mov edx, [rbx + DirWalker.max_depth]
+			cmp rax, rdx
+			jae .dwn_ret1
+			mov r8, [rbx + DirWalker.frames_ptr]
+			mov r9, rax
+			shl r9, 4
+			mov qword [r8 + r9 + _Win32WalkFrame.find_h], 0
+			mov [r8 + r9 + _Win32WalkFrame.path_len], r10d
+			mov dword [r8 + r9 + _Win32WalkFrame._pad], 0
+			add eax, 1
+			mov [rbx + DirWalker.depth], eax
+
+		.dwn_ret1:
+			mov eax, 1
+			jmp .dwn_done
+		.dwn_eof:
+			xor eax, eax
+			jmp .dwn_done
+		.dwn_close_err:
+			mov rcx, rbx
+			call dir_walk_close
+		.dwn_err:
+			mov rax, -1
+		.dwn_done:
+		end
+		ret
+
+	else
+		assert 0
+end
+
+end
+
+// ============================================================================
+// IAT Callback Contracts & Composable PE32+ Import Regions for KERNEL32.dll
 // ============================================================================
 contract iat_CreateFileA
 	callback
@@ -66,15 +2604,15 @@ contract iat_CreateFileA
 							stack_max 0
 							stack_net 0
 						end
-						contract iat_GetFileSizeEx
+						contract iat_SetEndOfFile
 							callback
-								inputs    abi.arg0, abi.arg1
+								inputs    abi.arg0
 								outputs   abi.ret0
 								clobbers  abi.volatile, flags
 								stack_max 0
 								stack_net 0
 							end
-							contract iat_CreateEventA
+							contract iat_LockFileEx
 								callback
 									inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 									outputs   abi.ret0
@@ -82,7 +2620,7 @@ contract iat_CreateFileA
 									stack_max 0
 									stack_net 0
 								end
-								contract iat_GetOverlappedResult
+								contract iat_UnlockFileEx
 									callback
 										inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 										outputs   abi.ret0
@@ -90,63 +2628,63 @@ contract iat_CreateFileA
 										stack_max 0
 										stack_net 0
 									end
-									contract iat_GetLastError
+									contract iat_GetFileSizeEx
 										callback
-											inputs    none
+											inputs    abi.arg0, abi.arg1
 											outputs   abi.ret0
 											clobbers  abi.volatile, flags
 											stack_max 0
 											stack_net 0
 										end
-										contract iat_GetFileAttributesA
+										contract iat_CreateFileMappingA
 											callback
-												inputs    abi.arg0
+												inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 												outputs   abi.ret0
 												clobbers  abi.volatile, flags
 												stack_max 0
 												stack_net 0
 											end
-											contract iat_DeleteFileA
+											contract iat_MapViewOfFile
 												callback
-													inputs    abi.arg0
+													inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 													outputs   abi.ret0
 													clobbers  abi.volatile, flags
 													stack_max 0
 													stack_net 0
 												end
-												contract iat_MoveFileExA
+												contract iat_UnmapViewOfFile
 													callback
-														inputs    abi.arg0, abi.arg1, abi.arg2
+														inputs    abi.arg0
 														outputs   abi.ret0
 														clobbers  abi.volatile, flags
 														stack_max 0
 														stack_net 0
 													end
-													contract iat_CreateDirectoryA
+													contract iat_CreateEventA
 														callback
-															inputs    abi.arg0, abi.arg1
+															inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 															outputs   abi.ret0
 															clobbers  abi.volatile, flags
 															stack_max 0
 															stack_net 0
 														end
-														contract iat_RemoveDirectoryA
+														contract iat_GetOverlappedResult
 															callback
-																inputs    abi.arg0
+																inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 																outputs   abi.ret0
 																clobbers  abi.volatile, flags
 																stack_max 0
 																stack_net 0
 															end
-															contract iat_GetCurrentDirectoryA
+															contract iat_GetLastError
 																callback
-																	inputs    abi.arg0, abi.arg1
+																	inputs    none
 																	outputs   abi.ret0
 																	clobbers  abi.volatile, flags
 																	stack_max 0
 																	stack_net 0
 																end
-																contract iat_SetCurrentDirectoryA
+																contract iat_GetFileAttributesA
 																	callback
 																		inputs    abi.arg0
 																		outputs   abi.ret0
@@ -154,23 +2692,23 @@ contract iat_CreateFileA
 																		stack_max 0
 																		stack_net 0
 																	end
-																	contract iat_GetTempPathA
+																	contract iat_DeleteFileA
 																		callback
-																			inputs    abi.arg0, abi.arg1
+																			inputs    abi.arg0
 																			outputs   abi.ret0
 																			clobbers  abi.volatile, flags
 																			stack_max 0
 																			stack_net 0
 																		end
-																		contract iat_FindFirstFileA
+																		contract iat_MoveFileExA
 																			callback
-																				inputs    abi.arg0, abi.arg1
+																				inputs    abi.arg0, abi.arg1, abi.arg2
 																				outputs   abi.ret0
 																				clobbers  abi.volatile, flags
 																				stack_max 0
 																				stack_net 0
 																			end
-																			contract iat_FindNextFileA
+																			contract iat_CreateDirectoryA
 																				callback
 																					inputs    abi.arg0, abi.arg1
 																					outputs   abi.ret0
@@ -178,7 +2716,7 @@ contract iat_CreateFileA
 																					stack_max 0
 																					stack_net 0
 																				end
-																				contract iat_FindClose
+																				contract iat_RemoveDirectoryA
 																					callback
 																						inputs    abi.arg0
 																						outputs   abi.ret0
@@ -186,1019 +2724,93 @@ contract iat_CreateFileA
 																						stack_max 0
 																						stack_net 0
 																					end
-
-																					// ---- Public Routine Contracts ----
-																					contract open
-																						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 80
-																						stack_net 0
-																					end
-																					contract close
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract read
-																						inputs    abi.arg0, abi.arg1, abi.arg2
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 80
-																						stack_net 0
-																					end
-																					contract write
-																						inputs    abi.arg0, abi.arg1, abi.arg2
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 80
-																						stack_net 0
-																					end
-																					contract write_all
-																						inputs    abi.arg0, abi.arg1, abi.arg2
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 128
-																						stack_net 0
-																					end
-																					contract seek
-																						inputs    abi.arg0, abi.arg1, abi.arg2
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 80
-																						stack_net 0
-																					end
-																					contract flush
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract file_size
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 80
-																						stack_net 0
-																					end
-																					contract pread
-																						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 160
-																						stack_net 0
-																					end
-																					contract pwrite
-																						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 160
-																						stack_net 0
-																					end
-																					contract exists
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract is_dir
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract delete
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract rename
-																						inputs    abi.arg0, abi.arg1
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract mkdir
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract rmdir
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract getcwd
-																						inputs    abi.arg0, abi.arg1
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract chdir
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract get_temp_path
-																						inputs    abi.arg0, abi.arg1
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract find_first
-																						inputs    abi.arg0, abi.arg1
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract find_next
-																						inputs    abi.arg0, abi.arg1
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-																					contract find_close
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, abi.lr, flags
-																						stack_max 48
-																						stack_net 0
-																					end
-
-																					// ============================================================================
-																					// Implementation Region
-																					// ============================================================================
-																					region text, align=16
-
-																					if_arch aarch64
-
-																						// open(x0=path, w1=access, w2=creation, w3=flags_attr) -> x0=HANDLE or INVALID_HANDLE_VALUE (-1)
-																						align 4
-																						open:
-																							mov w4, w2
-																							mov w5, w3
-																							mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
-																							mov x3, 0
-																							mov x6, 0
-																							tail [iat_CreateFileA] using x8
-
-																							// close(x0=handle) -> x0=1/0
-																							align 4
-																						close:
-																							frame save x29, x30 align 16
-																								call [iat_CloseHandle] using x8
-																								cmp w0, 0
-																								cset x0, ne
+																					contract iat_GetCurrentDirectoryA
+																						callback
+																							inputs    abi.arg0, abi.arg1
+																							outputs   abi.ret0
+																							clobbers  abi.volatile, flags
+																							stack_max 0
+																							stack_net 0
+																						end
+																						contract iat_SetCurrentDirectoryA
+																							callback
+																								inputs    abi.arg0
+																								outputs   abi.ret0
+																								clobbers  abi.volatile, flags
+																								stack_max 0
+																								stack_net 0
 																							end
-																							ret
-
-																							// read(x0=handle, x1=dst, x2=len) -> x0=bytes_read >= 0 or -1
-																							align 4
-																						read:
-																							frame save x29, x30, locals(nread: u32) align 16
-																								str wzr, [sp, frame.nread]
-																								add x3, sp, frame.nread
-																								mov x4, 0
-																								call [iat_ReadFile] using x8
-																								cbz w0, .fr_err
-																								ldr w0, [sp, frame.nread]
-																								b .fr_ret
-																							.fr_err:
-																								mov x0, -1
-																							.fr_ret:
-																							end
-																							ret
-
-																							// write(x0=handle, x1=src, x2=len) -> x0=bytes_written >= 0 or -1
-																							align 4
-																						write:
-																							frame save x29, x30, locals(nwr: u32) align 16
-																								str wzr, [sp, frame.nwr]
-																								add x3, sp, frame.nwr
-																								mov x4, 0
-																								call [iat_WriteFile] using x8
-																								cbz w0, .fw_err
-																								ldr w0, [sp, frame.nwr]
-																								b .fw_ret
-																							.fw_err:
-																								mov x0, -1
-																							.fw_ret:
-																							end
-																							ret
-
-																							// write_all(x0=handle, x1=src, x2=len) -> x0=total_written or -1
-																							align 4
-																						write_all:
-																							frame save x29, x30, x19..x22, locals(nwr: u32) align 16
-																								mov x19, x0                     // handle
-																								mov x20, x1                     // cur
-																								mov x21, x2                     // rem
-																								mov x22, x2                     // total
-																							.fwa_lp:
-																								cbz x21, .fwa_ok
-																								str wzr, [sp, frame.nwr]
-																								movi x9, 0x40000000
-																								cmp x21, x9
-																								csel x2, x21, x9, lo
-																								mov x0, x19
-																								mov x1, x20
-																								add x3, sp, frame.nwr
-																								mov x4, 0
-																								call [iat_WriteFile] using x8
-																								cbz w0, .fwa_err
-																								ldr w9, [sp, frame.nwr]
-																								cbz w9, .fwa_err
-																								add x20, x20, x9
-																								sub x21, x21, x9
-																								b .fwa_lp
-																							.fwa_ok:
-																								mov x0, x22
-																								b .fwa_ret
-																							.fwa_err:
-																								mov x0, -1
-																							.fwa_ret:
-																							end
-																							ret
-
-																							// seek(x0=handle, x1=offset_i64, w2=move_method) -> x0=new_pos or -1
-																							align 4
-																						seek:
-																							frame save x29, x30, locals(new_pos: u64) align 16
-																								mov w3, w2
-																								add x2, sp, frame.new_pos
-																								str xzr, [x2]
-																								call [iat_SetFilePointerEx] using x8
-																								cbz w0, .fsk_err
-																								ldr x0, [sp, frame.new_pos]
-																								b .fsk_ret
-																							.fsk_err:
-																								mov x0, -1
-																							.fsk_ret:
-																							end
-																							ret
-
-																							// flush(x0=handle) -> x0=1/0
-																							align 4
-																						flush:
-																							frame save x29, x30 align 16
-																								call [iat_FlushFileBuffers] using x8
-																								cmp w0, 0
-																								cset x0, ne
-																							end
-																							ret
-
-																							// file_size(x0=handle) -> x0=size_i64 or -1
-																							align 4
-																						file_size:
-																							frame save x29, x30, locals(sz: u64) align 16
-																								add x1, sp, frame.sz
-																								str xzr, [x1]
-																								call [iat_GetFileSizeEx] using x8
-																								cbz w0, .fsz_err
-																								ldr x0, [sp, frame.sz]
-																								b .fsz_ret
-																							.fsz_err:
-																								mov x0, -1
-																							.fsz_ret:
-																							end
-																							ret
-
-																							// pread(x0=handle, x1=dst, x2=len, x3=offset_u64) -> x0=bytes_read >= 0 or -1
-																							// Uses OVERLAPPED + manual-reset event + GetOverlappedResult (true positioned I/O on FILE_FLAG_OVERLAPPED handles).
-																							align 4
-																						pread:
-																							frame save x29, x30, x19..x23, locals(ov: w32.Overlapped, nread: u32) align 16
-																								mov x19, x0                     // handle
-																								mov x20, x1                     // dst
-																								mov x21, x2                     // len
-																								mov x22, x3                     // offset
-
-																								// Create manual-reset unsignaled event
-																								mov x0, 0
-																								mov w1, 1
-																								mov w2, 0
-																								mov x3, 0
-																								call [iat_CreateEventA] using x8
-																								cbz x0, .fpr_noev
-																								mov x23, x0                     // hEvent
-
-																								str xzr, [sp, frame.ov + w32.Overlapped.internal]
-																								str xzr, [sp, frame.ov + w32.Overlapped.internal_high]
-																								str w22, [sp, frame.ov + w32.Overlapped.offset]
-																								lsr x9, x22, 32
-																								str w9,  [sp, frame.ov + w32.Overlapped.offset_high]
-																								orr x9, x23, 1                  // low bit suppresses IOCP packet queueing
-																								str x9,  [sp, frame.ov + w32.Overlapped.h_event]
-																								str wzr, [sp, frame.nread]
-
-																								mov x0, x19
-																								mov x1, x20
-																								mov w2, w21
-																								add x3, sp, frame.nread
-																								add x4, sp, frame.ov
-																								call [iat_ReadFile] using x8
-																								cbnz w0, .fpr_done_ok
-
-																								call [iat_GetLastError] using x8
-																								cmp w0, w32.ERROR_HANDLE_EOF
-																								b.eq .fpr_eof
-																								cmp w0, w32.ERROR_IO_PENDING
-																								b.ne .fpr_fail
-
-																								mov x0, x19
-																								add x1, sp, frame.ov
-																								add x2, sp, frame.nread
-																								mov w3, 1                       // bWait = TRUE
-																								call [iat_GetOverlappedResult] using x8
-																								cbnz w0, .fpr_done_ok
-																								call [iat_GetLastError] using x8
-																								cmp w0, w32.ERROR_HANDLE_EOF
-																								b.eq .fpr_eof
-																								b .fpr_fail
-
-																							.fpr_eof:
-																								mov x20, 0
-																								b .fpr_close
-																							.fpr_done_ok:
-																								ldr w20, [sp, frame.nread]
-																								b .fpr_close
-																							.fpr_fail:
-																								mov x20, -1
-																							.fpr_close:
-																								mov x0, x23
-																								call [iat_CloseHandle] using x8
-																								mov x0, x20
-																								b .fpr_ret
-																							.fpr_noev:
-																								mov x0, -1
-																							.fpr_ret:
-																							end
-																							ret
-
-																							// pwrite(x0=handle, x1=src, x2=len, x3=offset_u64) -> x0=bytes_written >= 0 or -1
-																							align 4
-																						pwrite:
-																							frame save x29, x30, x19..x23, locals(ov: w32.Overlapped, nwr: u32) align 16
-																								mov x19, x0                     // handle
-																								mov x20, x1                     // src
-																								mov x21, x2                     // len
-																								mov x22, x3                     // offset
-
-																								mov x0, 0
-																								mov w1, 1
-																								mov w2, 0
-																								mov x3, 0
-																								call [iat_CreateEventA] using x8
-																								cbz x0, .fpw_noev
-																								mov x23, x0
-
-																								str xzr, [sp, frame.ov + w32.Overlapped.internal]
-																								str xzr, [sp, frame.ov + w32.Overlapped.internal_high]
-																								str w22, [sp, frame.ov + w32.Overlapped.offset]
-																								lsr x9, x22, 32
-																								str w9,  [sp, frame.ov + w32.Overlapped.offset_high]
-																								orr x9, x23, 1                  // low bit suppresses IOCP packet queueing
-																								str x9,  [sp, frame.ov + w32.Overlapped.h_event]
-																								str wzr, [sp, frame.nwr]
-
-																								mov x0, x19
-																								mov x1, x20
-																								mov w2, w21
-																								add x3, sp, frame.nwr
-																								add x4, sp, frame.ov
-																								call [iat_WriteFile] using x8
-																								cbnz w0, .fpw_done_ok
-
-																								call [iat_GetLastError] using x8
-																								cmp w0, w32.ERROR_IO_PENDING
-																								b.ne .fpw_fail
-
-																								mov x0, x19
-																								add x1, sp, frame.ov
-																								add x2, sp, frame.nwr
-																								mov w3, 1
-																								call [iat_GetOverlappedResult] using x8
-																								cbnz w0, .fpw_done_ok
-																								b .fpw_fail
-
-																							.fpw_done_ok:
-																								ldr w20, [sp, frame.nwr]
-																								b .fpw_close
-																							.fpw_fail:
-																								mov x20, -1
-																							.fpw_close:
-																								mov x0, x23
-																								call [iat_CloseHandle] using x8
-																								mov x0, x20
-																								b .fpw_ret
-																							.fpw_noev:
-																								mov x0, -1
-																							.fpw_ret:
-																							end
-																							ret
-
-																							// exists(x0=path_cstr) -> x0=1/0
-																							align 4
-																						exists:
-																							frame save x29, x30 align 16
-																								call [iat_GetFileAttributesA] using x8
-																								cmn w0, 1                       // compare against INVALID_FILE_ATTRIBUTES (0xFFFFFFFF)
-																								cset x0, ne
-																							end
-																							ret
-
-																							// is_dir(x0=path_cstr) -> x0=1/0
-																							align 4
-																						is_dir:
-																							frame save x29, x30 align 16
-																								call [iat_GetFileAttributesA] using x8
-																								cmn w0, 1
-																								b.eq .fid_no
-																								tst w0, w32.FILE_ATTRIBUTE_DIRECTORY
-																								cset x0, ne
-																								b .fid_ret
-																							.fid_no:
-																								mov x0, 0
-																							.fid_ret:
-																							end
-																							ret
-
-																							// delete(x0=path_cstr) -> x0=1/0
-																							align 4
-																						delete:
-																							frame save x29, x30 align 16
-																								call [iat_DeleteFileA] using x8
-																								cmp w0, 0
-																								cset x0, ne
-																							end
-																							ret
-
-																							// rename(x0=old_cstr, x1=new_cstr) -> x0=1/0
-																							align 4
-																						rename:
-																							frame save x29, x30 align 16
-																								mov w2, w32.MOVEFILE_REPLACE_EXISTING | w32.MOVEFILE_WRITE_THROUGH
-																								call [iat_MoveFileExA] using x8
-																								cmp w0, 0
-																								cset x0, ne
-																							end
-																							ret
-
-																							// mkdir(x0=path_cstr) -> x0=1/0
-																							align 4
-																						mkdir:
-																							frame save x29, x30 align 16
-																								mov x1, 0
-																								call [iat_CreateDirectoryA] using x8
-																								cmp w0, 0
-																								cset x0, ne
-																							end
-																							ret
-
-																							// rmdir(x0=path_cstr) -> x0=1/0
-																							align 4
-																						rmdir:
-																							frame save x29, x30 align 16
-																								call [iat_RemoveDirectoryA] using x8
-																								cmp w0, 0
-																								cset x0, ne
-																							end
-																							ret
-
-																							// getcwd(x0=buf, x1=cap) -> x0=len > 0 or 0
-																							align 4
-																						getcwd:
-																							mov x2, x0
-																							mov w0, w1
-																							mov x1, x2
-																							tail [iat_GetCurrentDirectoryA] using x8
-
-																							// chdir(x0=path_cstr) -> x0=1/0
-																							align 4
-																						chdir:
-																							frame save x29, x30 align 16
-																								call [iat_SetCurrentDirectoryA] using x8
-																								cmp w0, 0
-																								cset x0, ne
-																							end
-																							ret
-
-																							// get_temp_path(x0=buf, x1=cap) -> x0=len > 0 or 0
-																							align 4
-																						get_temp_path:
-																							mov x2, x0
-																							mov w0, w1
-																							mov x1, x2
-																							tail [iat_GetTempPathA] using x8
-
-																							// find_first(x0=pattern_cstr, x1=Win32FindDataA*) -> x0=HANDLE or INVALID_HANDLE_VALUE (-1)
-																							align 4
-																						find_first:
-																							tail [iat_FindFirstFileA] using x8
-
-																							// find_next(x0=find_h, x1=Win32FindDataA*) -> x0=1/0
-																							align 4
-																						find_next:
-																							frame save x29, x30 align 16
-																								call [iat_FindNextFileA] using x8
-																								cmp w0, 0
-																								cset x0, ne
-																							end
-																							ret
-
-																							// find_close(x0=find_h) -> x0=1/0
-																							align 4
-																						find_close:
-																							frame save x29, x30 align 16
-																								call [iat_FindClose] using x8
-																								cmp w0, 0
-																								cset x0, ne
-																							end
-																							ret
-
-																						elseif_arch x86_64
-
-																							// open(rcx=path, edx=access, r8d=creation, r9d=flags_attr) -> rax=HANDLE or -1
-																							align 16
-																						open:
-																							frame outargs 64 align 16
-																								mov [rsp + 32], r8d             // dwCreationDisposition
-																								mov [rsp + 40], r9d             // dwFlagsAndAttributes
-																								mov qword [rsp + 48], 0         // hTemplateFile = NULL
-																								mov r8d, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
-																								xor r9d, r9d                    // lpSecurityAttributes = NULL
-																								call [iat_CreateFileA] // advise:contract iat_CreateFileA
-																							end
-																							ret
-
-																							// close(rcx=handle) -> rax=1/0
-																							align 16
-																						close:
-																							frame outargs 32 align 16
-																								call [iat_CloseHandle] // advise:contract iat_CloseHandle
-																								test eax, eax
-																								setnz al
-																								movzx eax, al
-																							end
-																							ret
-
-																							// read(rcx=handle, rdx=dst, r8=len) -> rax=bytes_read >= 0 or -1
-																							align 16
-																						read:
-																							frame outargs 48, locals(nread: u32) align 16
-																								mov dword [rsp + frame.nread], 0
-																								lea r9, [rsp + frame.nread]
-																								mov qword [rsp + 32], 0
-																								call [iat_ReadFile] // advise:contract iat_ReadFile
-																								test eax, eax
-																								jz .fr_err
-																								mov eax, [rsp + frame.nread]
-																								jmp .fr_ret
-																							.fr_err:
-																								mov rax, -1
-																							.fr_ret:
-																							end
-																							ret
-
-																							// write(rcx=handle, rdx=src, r8=len) -> rax=bytes_written >= 0 or -1
-																							align 16
-																						write:
-																							frame outargs 48, locals(nwr: u32) align 16
-																								mov dword [rsp + frame.nwr], 0
-																								lea r9, [rsp + frame.nwr]
-																								mov qword [rsp + 32], 0
-																								call [iat_WriteFile] // advise:contract iat_WriteFile
-																								test eax, eax
-																								jz .fw_err
-																								mov eax, [rsp + frame.nwr]
-																								jmp .fw_ret
-																							.fw_err:
-																								mov rax, -1
-																							.fw_ret:
-																							end
-																							ret
-
-																							// write_all(rcx=handle, rdx=src, r8=len) -> rax=total_written or -1
-																							align 16
-																						write_all:
-																							frame save rbx, r12, r13, r14, outargs 48, locals(nwr: u32) align 16
-																								mov rbx, rcx
-																								mov r12, rdx
-																								mov r13, r8
-																								mov r14, r8
-																							.fwa_lp:
-																								test r13, r13
-																								jz .fwa_ok
-																								mov dword [rsp + frame.nwr], 0
-																								mov r8d, 0x40000000
-																								cmp r13, r8
-																								cmovb r8, r13
-																								mov rcx, rbx
-																								mov rdx, r12
-																								lea r9, [rsp + frame.nwr]
-																								mov qword [rsp + 32], 0
-																								call [iat_WriteFile] // advise:contract iat_WriteFile
-																								test eax, eax
-																								jz .fwa_err
-																								mov eax, [rsp + frame.nwr]
-																								test eax, eax
-																								jz .fwa_err
-																								add r12, rax
-																								sub r13, rax
-																								jmp .fwa_lp
-																							.fwa_ok:
-																								mov rax, r14
-																								jmp .fwa_ret
-																							.fwa_err:
-																								mov rax, -1
-																							.fwa_ret:
-																							end
-																							ret
-
-																							// seek(rcx=handle, rdx=offset_i64, r8d=move_method) -> rax=new_pos or -1
-																							align 16
-																						seek:
-																							frame outargs 32, locals(new_pos: u64) align 16
-																								mov qword [rsp + frame.new_pos], 0
-																								mov r9d, r8d
-																								lea r8, [rsp + frame.new_pos]
-																								call [iat_SetFilePointerEx] // advise:contract iat_SetFilePointerEx
-																								test eax, eax
-																								jz .fsk_err
-																								mov rax, [rsp + frame.new_pos]
-																								jmp .fsk_ret
-																							.fsk_err:
-																								mov rax, -1
-																							.fsk_ret:
-																							end
-																							ret
-
-																							// flush(rcx=handle) -> rax=1/0
-																							align 16
-																						flush:
-																							frame outargs 32 align 16
-																								call [iat_FlushFileBuffers] // advise:contract iat_FlushFileBuffers
-																								test eax, eax
-																								setnz al
-																								movzx eax, al
-																							end
-																							ret
-
-																							// file_size(rcx=handle) -> rax=size_i64 or -1
-																							align 16
-																						file_size:
-																							frame outargs 32, locals(sz: u64) align 16
-																								mov qword [rsp + frame.sz], 0
-																								lea rdx, [rsp + frame.sz]
-																								call [iat_GetFileSizeEx] // advise:contract iat_GetFileSizeEx
-																								test eax, eax
-																								jz .fsz_err
-																								mov rax, [rsp + frame.sz]
-																								jmp .fsz_ret
-																							.fsz_err:
-																								mov rax, -1
-																							.fsz_ret:
-																							end
-																							ret
-
-																							// pread(rcx=handle, rdx=dst, r8=len, r9=offset_u64) -> rax=bytes_read >= 0 or -1
-																							align 16
-																						pread:
-																							frame save rbx, rdi, rsi, r12, r13, outargs 48, locals(ov: w32.Overlapped, nread: u32) align 16
-																								mov rbx, rcx                    // handle
-																								mov rdi, rdx                    // dst
-																								mov rsi, r8                     // len
-																								mov r12, r9                     // offset
-
-																								xor ecx, ecx
-																								mov edx, 1                      // manual-reset
-																								xor r8d, r8d
-																								xor r9d, r9d
-																								call [iat_CreateEventA] // advise:contract iat_CreateEventA
-																								test rax, rax
-																								jz .fpr_noev
-																								mov r13, rax                    // hEvent
-
-																								mov qword [rsp + frame.ov + w32.Overlapped.internal], 0
-																								mov qword [rsp + frame.ov + w32.Overlapped.internal_high], 0
-																								mov [rsp + frame.ov + w32.Overlapped.offset], r12d
-																								mov rax, r12
-																								shr rax, 32
-																								mov [rsp + frame.ov + w32.Overlapped.offset_high], eax
-																								mov rax, r13
-																								or rax, 1                       // low bit suppresses IOCP packet queueing
-																								mov [rsp + frame.ov + w32.Overlapped.h_event], rax
-																								mov dword [rsp + frame.nread], 0
-
-																								mov rcx, rbx
-																								mov rdx, rdi
-																								mov r8d, esi
-																								lea r9, [rsp + frame.nread]
-																								lea rax, [rsp + frame.ov]
-																								mov [rsp + 32], rax
-																								call [iat_ReadFile] // advise:contract iat_ReadFile
-																								test eax, eax
-																								jnz .fpr_done_ok
-
-																								call [iat_GetLastError] // advise:contract iat_GetLastError
-																								cmp eax, w32.ERROR_HANDLE_EOF
-																								je .fpr_eof
-																								cmp eax, w32.ERROR_IO_PENDING
-																								jne .fpr_fail
-
-																								mov rcx, rbx
-																								lea rdx, [rsp + frame.ov]
-																								lea r8, [rsp + frame.nread]
-																								mov r9d, 1
-																								call [iat_GetOverlappedResult] // advise:contract iat_GetOverlappedResult
-																								test eax, eax
-																								jnz .fpr_done_ok
-																								call [iat_GetLastError] // advise:contract iat_GetLastError
-																								cmp eax, w32.ERROR_HANDLE_EOF
-																								je .fpr_eof
-																								jmp .fpr_fail
-
-																							.fpr_eof:
-																								xor edi, edi
-																								jmp .fpr_close
-																							.fpr_done_ok:
-																								mov edi, [rsp + frame.nread]
-																								jmp .fpr_close
-																							.fpr_fail:
-																								mov rdi, -1
-																							.fpr_close:
-																								mov rcx, r13
-																								call [iat_CloseHandle] // advise:contract iat_CloseHandle
-																								mov rax, rdi
-																								jmp .fpr_ret
-																							.fpr_noev:
-																								mov rax, -1
-																							.fpr_ret:
-																							end
-																							ret
-
-																							// pwrite(rcx=handle, rdx=src, r8=len, r9=offset_u64) -> rax=bytes_written >= 0 or -1
-																							align 16
-																						pwrite:
-																							frame save rbx, rdi, rsi, r12, r13, outargs 48, locals(ov: w32.Overlapped, nwr: u32) align 16
-																								mov rbx, rcx
-																								mov rdi, rdx
-																								mov rsi, r8
-																								mov r12, r9
-
-																								xor ecx, ecx
-																								mov edx, 1
-																								xor r8d, r8d
-																								xor r9d, r9d
-																								call [iat_CreateEventA] // advise:contract iat_CreateEventA
-																								test rax, rax
-																								jz .fpw_noev
-																								mov r13, rax
-
-																								mov qword [rsp + frame.ov + w32.Overlapped.internal], 0
-																								mov qword [rsp + frame.ov + w32.Overlapped.internal_high], 0
-																								mov [rsp + frame.ov + w32.Overlapped.offset], r12d
-																								mov rax, r12
-																								shr rax, 32
-																								mov [rsp + frame.ov + w32.Overlapped.offset_high], eax
-																								mov rax, r13
-																								or rax, 1                       // low bit suppresses IOCP packet queueing
-																								mov [rsp + frame.ov + w32.Overlapped.h_event], rax
-																								mov dword [rsp + frame.nwr], 0
-
-																								mov rcx, rbx
-																								mov rdx, rdi
-																								mov r8d, esi
-																								lea r9, [rsp + frame.nwr]
-																								lea rax, [rsp + frame.ov]
-																								mov [rsp + 32], rax
-																								call [iat_WriteFile] // advise:contract iat_WriteFile
-																								test eax, eax
-																								jnz .fpw_done_ok
-
-																								call [iat_GetLastError] // advise:contract iat_GetLastError
-																								cmp eax, w32.ERROR_IO_PENDING
-																								jne .fpw_fail
-
-																								mov rcx, rbx
-																								lea rdx, [rsp + frame.ov]
-																								lea r8, [rsp + frame.nwr]
-																								mov r9d, 1
-																								call [iat_GetOverlappedResult] // advise:contract iat_GetOverlappedResult
-																								test eax, eax
-																								jnz .fpw_done_ok
-																								jmp .fpw_fail
-
-																							.fpw_done_ok:
-																								mov edi, [rsp + frame.nwr]
-																								jmp .fpw_close
-																							.fpw_fail:
-																								mov rdi, -1
-																							.fpw_close:
-																								mov rcx, r13
-																								call [iat_CloseHandle] // advise:contract iat_CloseHandle
-																								mov rax, rdi
-																								jmp .fpw_ret
-																							.fpw_noev:
-																								mov rax, -1
-																							.fpw_ret:
-																							end
-																							ret
-
-																							// exists(rcx=path_cstr) -> rax=1/0
-																							align 16
-																						exists:
-																							frame outargs 32 align 16
-																								call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
-																								cmp eax, -1
-																								setne al
-																								movzx eax, al
-																							end
-																							ret
-
-																							// is_dir(rcx=path_cstr) -> rax=1/0
-																							align 16
-																						is_dir:
-																							frame outargs 32 align 16
-																								call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
-																								cmp eax, -1
-																								je .fid_no
-																								test eax, w32.FILE_ATTRIBUTE_DIRECTORY
-																								setnz al
-																								movzx eax, al
-																								jmp .fid_ret
-																							.fid_no:
-																								xor eax, eax
-																							.fid_ret:
-																							end
-																							ret
-
-																							// delete(rcx=path_cstr) -> rax=1/0
-																							align 16
-																						delete:
-																							frame outargs 32 align 16
-																								call [iat_DeleteFileA] // advise:contract iat_DeleteFileA
-																								test eax, eax
-																								setnz al
-																								movzx eax, al
-																							end
-																							ret
-
-																							// rename(rcx=old_cstr, rdx=new_cstr) -> rax=1/0
-																							align 16
-																						rename:
-																							frame outargs 32 align 16
-																								mov r8d, w32.MOVEFILE_REPLACE_EXISTING | w32.MOVEFILE_WRITE_THROUGH
-																								call [iat_MoveFileExA] // advise:contract iat_MoveFileExA
-																								test eax, eax
-																								setnz al
-																								movzx eax, al
-																							end
-																							ret
-
-																							// mkdir(rcx=path_cstr) -> rax=1/0
-																							align 16
-																						mkdir:
-																							frame outargs 32 align 16
-																								xor edx, edx
-																								call [iat_CreateDirectoryA] // advise:contract iat_CreateDirectoryA
-																								test eax, eax
-																								setnz al
-																								movzx eax, al
-																							end
-																							ret
-
-																							// rmdir(rcx=path_cstr) -> rax=1/0
-																							align 16
-																						rmdir:
-																							frame outargs 32 align 16
-																								call [iat_RemoveDirectoryA] // advise:contract iat_RemoveDirectoryA
-																								test eax, eax
-																								setnz al
-																								movzx eax, al
-																							end
-																							ret
-
-																							// getcwd(rcx=buf, rdx=cap) -> rax=len > 0 or 0
-																							align 16
-																						getcwd:
-																							frame outargs 32 align 16
-																								mov r8, rcx
-																								mov ecx, edx
-																								mov rdx, r8
-																								call [iat_GetCurrentDirectoryA] // advise:contract iat_GetCurrentDirectoryA
-																							end
-																							ret
-
-																							// chdir(rcx=path_cstr) -> rax=1/0
-																							align 16
-																						chdir:
-																							frame outargs 32 align 16
-																								call [iat_SetCurrentDirectoryA] // advise:contract iat_SetCurrentDirectoryA
-																								test eax, eax
-																								setnz al
-																								movzx eax, al
-																							end
-																							ret
-
-																							// get_temp_path(rcx=buf, rdx=cap) -> rax=len > 0 or 0
-																							align 16
-																						get_temp_path:
-																							frame outargs 32 align 16
-																								mov r8, rcx
-																								mov ecx, edx
-																								mov rdx, r8
-																								call [iat_GetTempPathA] // advise:contract iat_GetTempPathA
-																							end
-																							ret
-
-																							// find_first(rcx=pattern_cstr, rdx=Win32FindDataA*) -> rax=HANDLE or -1
-																							align 16
-																						find_first:
-																							frame outargs 32 align 16
-																								call [iat_FindFirstFileA] // advise:contract iat_FindFirstFileA
-																							end
-																							ret
-
-																							// find_next(rcx=find_h, rdx=Win32FindDataA*) -> rax=1/0
-																							align 16
-																						find_next:
-																							frame outargs 32 align 16
-																								call [iat_FindNextFileA] // advise:contract iat_FindNextFileA
-																								test eax, eax
-																								setnz al
-																								movzx eax, al
-																							end
-																							ret
-
-																							// find_close(rcx=find_h) -> rax=1/0
-																							align 16
-																						find_close:
-																							frame outargs 32 align 16
-																								call [iat_FindClose] // advise:contract iat_FindClose
-																								test eax, eax
-																								setnz al
-																								movzx eax, al
-																							end
-																							ret
-
-																						else
-																							assert 0
-																					end
-
-																					end
-
-																					// ---- Composable PE32+ Import Regions for KERNEL32.dll ----
-																					dll_import wfs, "KERNEL32.dll"
-																						CreateFileA
-																						CloseHandle
-																						ReadFile
-																						WriteFile
-																						SetFilePointerEx
-																						FlushFileBuffers
-																						GetFileSizeEx
-																						CreateEventA
-																						GetOverlappedResult
-																						GetLastError
-																						GetFileAttributesA
-																						DeleteFileA
-																						MoveFileExA
-																						CreateDirectoryA
-																						RemoveDirectoryA
-																						GetCurrentDirectoryA
-																						SetCurrentDirectoryA
-																						GetTempPathA
-																						FindFirstFileA
-																						FindNextFileA
-																						FindClose
-																					end
-
-																					region iat, align=8
-																						emit wfs_iat
-																					end
-
-																					region idt, align=4
-																						emit wfs_idt
-																					end
-
-																					region rdata, align=8
-																						emit wfs_rdata
-																					end
+																							contract iat_GetTempPathA
+																								callback
+																									inputs    abi.arg0, abi.arg1
+																									outputs   abi.ret0
+																									clobbers  abi.volatile, flags
+																									stack_max 0
+																									stack_net 0
+																								end
+																								contract iat_FindFirstFileA
+																									callback
+																										inputs    abi.arg0, abi.arg1
+																										outputs   abi.ret0
+																										clobbers  abi.volatile, flags
+																										stack_max 0
+																										stack_net 0
+																									end
+																									contract iat_FindNextFileA
+																										callback
+																											inputs    abi.arg0, abi.arg1
+																											outputs   abi.ret0
+																											clobbers  abi.volatile, flags
+																											stack_max 0
+																											stack_net 0
+																										end
+																										contract iat_FindClose
+																											callback
+																												inputs    abi.arg0
+																												outputs   abi.ret0
+																												clobbers  abi.volatile, flags
+																												stack_max 0
+																												stack_net 0
+																											end
+
+																											dll_import wfs, "KERNEL32.dll"
+																												CreateFileA
+																												CloseHandle
+																												ReadFile
+																												WriteFile
+																												SetFilePointerEx
+																												FlushFileBuffers
+																												SetEndOfFile
+																												LockFileEx
+																												UnlockFileEx
+																												GetFileSizeEx
+																												CreateFileMappingA
+																												MapViewOfFile
+																												UnmapViewOfFile
+																												CreateEventA
+																												GetOverlappedResult
+																												GetLastError
+																												GetFileAttributesA
+																												DeleteFileA
+																												MoveFileExA
+																												CreateDirectoryA
+																												RemoveDirectoryA
+																												GetCurrentDirectoryA
+																												SetCurrentDirectoryA
+																												GetTempPathA
+																												FindFirstFileA
+																												FindNextFileA
+																												FindClose
+																											end
+
+																											region iat, align=8
+																												emit wfs_iat
+																											end
+
+																											region idt, align=4
+																												emit wfs_idt
+																											end
+
+																											region rdata, align=8
+																												emit wfs_rdata
+																											end

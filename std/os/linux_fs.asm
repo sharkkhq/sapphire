@@ -14,9 +14,12 @@ elseif_arch x86
 	_SYS_SYMLINKAT = 266
 end
 _S_IFIFO    = 0x1000
+_STATX_TYPE = 0x1
 _STATX_SIZE = 0x200
 
 alias exists = file_exists
+alias remove = unlink
+alias delete = unlink
 
 // ---- Linux struct linux_dirent64 header (19 bytes; d_name follows at offset 19) ----
 // Layout is identical on x86-64 and AArch64.
@@ -80,7 +83,61 @@ assert DirWalker.max_depth == 44
 
 // ---- Routine Contracts ----
 
-// hydro: function pread64(fd: i32, dst: *u8, len: usize, off: i64): isize
+// hydro: function open_ro(path: *const u8): i64
+contract open_ro
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function open_rw_create(path: *const u8): i64
+contract open_rw_create
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function open_write_trunc(path: *const u8): i64
+contract open_write_trunc
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function close(handle: i64): i64
+contract close
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function read(handle: i64, dst: *u8, len: usize): isize
+contract read
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function write(handle: i64, src: *const u8, len: usize): isize
+contract write
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function pread64(handle: i64, dst: *u8, len: usize, offset: u64): isize
 contract pread64
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -89,7 +146,7 @@ contract pread64
 	stack_net 0
 end
 
-// hydro: function pwrite64(fd: i32, src: *const u8, len: usize, off: i64): isize
+// hydro: function pwrite64(handle: i64, src: *const u8, len: usize, offset: u64): isize
 contract pwrite64
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -98,7 +155,7 @@ contract pwrite64
 	stack_net 0
 end
 
-// hydro: function lseek(fd: i32, off: i64, whence: i32): i64
+// hydro: function lseek(handle: i64, offset: i64, whence: u32): i64
 contract lseek
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -107,7 +164,7 @@ contract lseek
 	stack_net 0
 end
 
-// hydro: function fsync(fd: i32): i32
+// hydro: function fsync(handle: i64): i64
 contract fsync
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -116,7 +173,7 @@ contract fsync
 	stack_net 0
 end
 
-// hydro: function fdatasync(fd: i32): i32
+// hydro: function fdatasync(handle: i64): i64
 contract fdatasync
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -170,7 +227,7 @@ contract getcwd
 	stack_net 0
 end
 
-// hydro: function chdir(path: *const u8): i32
+// hydro: function chdir(path: *const u8): i64
 contract chdir
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -206,7 +263,7 @@ contract openat2
 	stack_net 0
 end
 
-// hydro: function flock(fd: i32, op: i32): i32
+// hydro: function flock(handle: i64, op: u32): i64
 contract flock
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -273,7 +330,7 @@ end
 contract read_file_jailed_slice
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 	stack_max 4608
 	stack_net 0
 end
@@ -282,12 +339,12 @@ end
 contract write_file_jailed_slice
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 	stack_max 4608
 	stack_net 0
 end
 
-// hydro: function write_file_all(path: *const u8, src: *const u8, len: usize): isize
+// hydro: function write_file_all(path: *const u8, src: *const u8, len: usize): i64
 contract write_file_all
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -305,6 +362,15 @@ contract mmap_file_ro
 	stack_net 0
 end
 
+// hydro: function unmap_file_ro(addr: u64, len: usize): i64
+contract unmap_file_ro
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
 // hydro: function dir_walk_close(w: *DirWalker)
 contract dir_walk_close
 	inputs    abi.arg0
@@ -314,7 +380,7 @@ contract dir_walk_close
 	stack_net 0
 end
 
-// hydro: function dir_walk_init(w: *DirWalker, root_path: *const u8, scratch: *u8, scratch_cap: usize, max_depth: usize): i32
+// hydro: function dir_walk_init(w: *DirWalker, root_path: *const u8, scratch: *u8, scratch_cap: usize, max_depth: usize): i64
 contract dir_walk_init
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
@@ -323,7 +389,7 @@ contract dir_walk_init
 	stack_net 0
 end
 
-// hydro: function dir_walk_next(w: *DirWalker, out: *DirWalkEntry): i32
+// hydro: function dir_walk_next(w: *DirWalker, out: *DirWalkEntry): i64
 contract dir_walk_next
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -341,7 +407,7 @@ contract openat
 	stack_net 0
 end
 
-// hydro: function ftruncate(fd: i32, length: i64): i32
+// hydro: function ftruncate(handle: i64, size: u64): i64
 contract ftruncate
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -359,7 +425,25 @@ contract file_size
 	stack_net 0
 end
 
-// hydro: function mkdir(path: *const u8, mode: u32): i32
+// hydro: function handle_size(handle: i64): i64
+contract handle_size
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.syscall_clobbers, flags
+	stack_max 160
+	stack_net 0
+end
+
+// hydro: function is_dir(path: *const u8): i64
+contract is_dir
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
+	stack_max 272
+	stack_net 0
+end
+
+// hydro: function mkdir(path: *const u8, mode: u32): i64
 contract mkdir
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -368,7 +452,7 @@ contract mkdir
 	stack_net 0
 end
 
-// hydro: function rmdir(path: *const u8): i32
+// hydro: function rmdir(path: *const u8): i64
 contract rmdir
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -377,7 +461,7 @@ contract rmdir
 	stack_net 0
 end
 
-// hydro: function unlink(path: *const u8): i32
+// hydro: function unlink(path: *const u8): i64
 contract unlink
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -386,7 +470,7 @@ contract unlink
 	stack_net 0
 end
 
-// hydro: function rename(old_path: *const u8, new_path: *const u8): i32
+// hydro: function rename(old_path: *const u8, new_path: *const u8): i64
 contract rename
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -425,8 +509,77 @@ end
 region text
 
 align 4
+// open_ro(arg0=path) -> ret0=fd or -errno
+open_ro:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		a1 = a0
+		a0 = sys.AT_FDCWD
+		movi @a2, sys.O_RDONLY | sys.O_CLOEXEC
+		if_arch x86
+			xor r10d, r10d
+		elseif_arch aarch64
+			mov @a3, 0
+		end
+		sys_trap sys.SYS_OPENAT
+		ret
+	end
+
+// open_rw_create(arg0=path) -> ret0=fd or -errno
+open_rw_create:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		a1 = a0
+		a0 = sys.AT_FDCWD
+		movi @a2, sys.O_RDWR | sys.O_CREAT | sys.O_CLOEXEC
+		if_arch x86
+			mov r10d, 0x1a4
+		elseif_arch aarch64
+			mov @a3, 0x1a4
+		end
+		sys_trap sys.SYS_OPENAT
+		ret
+	end
+
+// open_write_trunc(arg0=path) -> ret0=fd or -errno
+open_write_trunc:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		a1 = a0
+		a0 = sys.AT_FDCWD
+		movi @a2, sys.O_WRCREAT | sys.O_CLOEXEC
+		if_arch x86
+			mov r10d, 0x1a4
+		elseif_arch aarch64
+			mov @a3, 0x1a4
+		end
+		sys_trap sys.SYS_OPENAT
+		ret
+	end
+
+// close(arg0=fd) -> ret0=0 or -errno
+close:
+	do
+		sys_trap sys.SYS_CLOSE
+		ret
+	end
+
+// read(arg0=fd, arg1=dst, arg2=len) -> ret0=bytes read or -errno
+read:
+	do
+		sys_trap sys.SYS_READ
+		ret
+	end
+
+// write(arg0=fd, arg1=src, arg2=len) -> ret0=bytes written or -errno
+write:
+	do
+		sys_trap sys.SYS_WRITE
+		ret
+	end
+
 // pread64(arg0=fd, arg1=dst, arg2=len, arg3=off) -> ret0=bytes read or -errno
-pread64:
+pread64: // advise:ignore posix-cruft
 	do
 		if_arch x86
 			mov r10, rcx
@@ -437,7 +590,7 @@ pread64:
 	end
 
 // pwrite64(arg0=fd, arg1=src, arg2=len, arg3=off) -> ret0=bytes written or -errno
-pwrite64:
+pwrite64: // advise:ignore posix-cruft
 	do
 		if_arch x86
 			mov r10, rcx
@@ -1201,6 +1354,22 @@ mmap_file_ro:
 		ret
 	end
 
+// unmap_file_ro(arg0=addr, arg1=len) -> ret0=0 or -errno
+unmap_file_ro:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		if a0 == 0 then
+			res = 0
+			ret
+		end
+		if a1 == 0 then
+			res = 0
+			ret
+		end
+		sys_trap sys.SYS_MUNMAP
+		ret
+	end
+
 // dir_walk_close(arg0=w)
 // Idempotently closes all open directory FDs and resets walker depth/buffer cursors.
 dir_walk_close:
@@ -1647,6 +1816,53 @@ file_size:
 			sys_trap sys.SYS_STATX
 			if res == 0 then
 				res = mem64[stack + frame.stx + 40]
+			end
+		end
+		ret
+	end
+
+// handle_size(arg0=fd) -> ret0=size_bytes or -errno
+handle_size:
+	do
+		let a1 @ abi.arg1, res @ abi.ret0
+		frame locals(st: sys.LinuxStat), align 16
+			addr_stack @a1, frame.st
+			sys_trap sys.SYS_FSTAT
+			if res == 0 then
+				res = mem64[stack + frame.st + sys.LinuxStat.st_size]
+			end
+		end
+		ret
+	end
+
+// is_dir(arg0=path) -> ret0=1 if directory, 0 otherwise
+is_dir:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let res @ abi.ret0
+		frame locals(stx: u8[256]), align 16
+			a1 = a0
+			a0 = sys.AT_FDCWD
+			a2 = 0
+			addr_stack @a4, frame.stx
+			if_arch x86
+				mov r10d, _STATX_TYPE
+			elseif_arch aarch64
+				mov @a3, _STATX_TYPE
+			end
+			sys_trap sys.SYS_STATX
+			if res == 0 then
+				a0 = mem16[stack + frame.stx + 28]
+				movi @a1, sys.S_IFMT
+				a0 &= a1
+				movi @a1, sys.S_IFDIR
+				if a0 == a1 then
+					res = 1
+				else
+					res = 0
+				end
+			else
+				res = 0
 			end
 		end
 		ret

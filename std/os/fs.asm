@@ -1,18 +1,37 @@
 // std/os/fs.asm — Layer 2: Unified Cross-OS Zero-Byte Filesystem Façade
-// Targets: `sysv_x64`, `aapcs64`, `darwin_a64`, `win64_x64`, `win64_a64`.
+// Targets: `sysv_x64`, `aapcs64`, `darwin_a64`, `darwin_x64`, `win64_x64`, `win64_a64`.
 // Dispatches via zero-byte `alias` to:
-//   - Linux  (`sysv_x64`, `aapcs64`)    -> std/os/linux_fs.asm
-//   - macOS  (`darwin_a64`)             -> std/os/darwin_fs.asm
-//   - Win64  (`win64_x64`, `win64_a64`) -> std/os/win32_fs.asm
+//   - Linux  (`sysv_x64`, `aapcs64`)       -> std/os/linux_fs.asm
+//   - macOS  (`darwin_a64`, `darwin_x64`)  -> std/os/darwin_fs.asm
+//   - Win64  (`win64_x64`, `win64_a64`)    -> std/os/win32_fs.asm
 // Emits 0 bytes on import. Caller emits `text` (and `iat`/`idt`/`rdata` on win64).
 //
-// Common Cross-OS Aliases (all 5 targets):
-//   pread, pwrite, seek, flush
+// Unified Cross-OS Aliases (all 6 targets):
+//   open_ro, open_rw_create, open_write_trunc, close, read, write, pread, pwrite,
+//   seek, flush, fdatasync, ftruncate, flock, file_size, handle_size, remove
+//   (aliases: unlink, delete), rename, mkdir, rmdir, getcwd, chdir, is_dir,
+//   exists, read_file_buf, write_file_all, mmap_file_ro, unmap_file_ro,
+//   dir_walk_init, dir_walk_next, dir_walk_close
 // Plus OS-native exports forwarded directly without thunks.
 
 module_version 1, 0, 0
 
-// ---- Unified Pull-based Iterative DirWalker Structs (Linux & Darwin) ----
+// ---- Portable Seek & DirWalk Constants (identical across Linux, Darwin, Win64) ----
+SEEK_SET   = 0
+SEEK_CUR   = 1
+SEEK_END   = 2
+
+DT_UNKNOWN = 0
+DT_DIR     = 4
+DT_REG     = 8
+DT_LNK     = 10
+
+LOCK_SH    = 1
+LOCK_EX    = 2
+LOCK_NB    = 4
+LOCK_UN    = 8
+
+// ---- Unified Pull-based Iterative DirWalker Structs (all 6 targets) ----
 struct DirWalkFrame, layout=c
 	dirfd:    i32                   // +0
 	path_len: u32                   // +4
@@ -61,18 +80,42 @@ assert DirWalker.max_depth == 44
 if_abi linux
 	import "linux_fs.asm" as impl
 
-	alias pread                   = impl.pread64
-	alias pwrite                  = impl.pwrite64
-	alias seek                    = impl.lseek
-	alias flush                   = impl.fsync
-	alias fdatasync               = impl.fdatasync
-	alias flock                   = impl.flock
-	alias file_size               = impl.file_size
-	alias ftruncate               = impl.ftruncate
-	alias mkdir                   = impl.mkdir
-	alias rmdir                   = impl.rmdir
-	alias unlink                  = impl.unlink
-	alias rename                  = impl.rename
+	// Unified cross-OS aliases
+	alias open_ro          = impl.open_ro
+	alias open_rw_create   = impl.open_rw_create
+	alias open_write_trunc = impl.open_write_trunc
+	alias close            = impl.close
+	alias read             = impl.read
+	alias write            = impl.write
+	alias pread            = impl.pread64
+	alias pwrite           = impl.pwrite64
+	alias seek             = impl.lseek
+	alias flush            = impl.fsync
+	alias fdatasync        = impl.fdatasync
+	alias ftruncate        = impl.ftruncate
+	alias flock            = impl.flock
+	alias file_size        = impl.file_size
+	alias handle_size      = impl.handle_size
+	alias remove           = impl.unlink
+	alias unlink           = impl.unlink
+	alias delete           = impl.unlink
+	alias rename           = impl.rename
+	alias mkdir            = impl.mkdir
+	alias rmdir            = impl.rmdir
+	alias getcwd           = impl.getcwd
+	alias chdir            = impl.chdir
+	alias is_dir           = impl.is_dir
+	alias exists           = impl.file_exists
+	alias read_file_buf    = impl.read_file_buf
+	alias write_file_all   = impl.write_file_all
+	alias mmap_file_ro     = impl.mmap_file_ro
+	alias unmap_file_ro    = impl.unmap_file_ro
+	alias dir_walk_init    = impl.dir_walk_init
+	alias dir_walk_next    = impl.dir_walk_next
+	alias dir_walk_close   = impl.dir_walk_close
+
+	// Linux-native exports
+	alias file_exists             = impl.file_exists
 	alias openat                  = impl.openat
 	alias mkdirat                 = impl.mkdirat
 	alias unlinkat                = impl.unlinkat
@@ -81,19 +124,9 @@ if_abi linux
 	alias readlinkat              = impl.readlinkat
 	alias symlinkat               = impl.symlinkat
 	alias mkfifo                  = impl.mkfifo
-	alias getcwd                  = impl.getcwd
-	alias chdir                   = impl.chdir
-	alias exists                  = impl.file_exists
-	alias file_exists             = impl.file_exists
 	alias pipe2                   = impl.pipe2
-	alias read_file_buf           = impl.read_file_buf
-	alias write_file_all          = impl.write_file_all
-	alias mmap_file_ro            = impl.mmap_file_ro
 	alias getdents64              = impl.getdents64
 	alias openat2                 = impl.openat2
-	alias dir_walk_init           = impl.dir_walk_init
-	alias dir_walk_next           = impl.dir_walk_next
-	alias dir_walk_close          = impl.dir_walk_close
 	alias read_file_jailed        = impl.read_file_jailed
 	alias read_file_jailed_buf    = impl.read_file_jailed_buf
 	alias write_file_jailed       = impl.write_file_jailed
@@ -107,16 +140,42 @@ if_abi linux
 elseif_abi darwin
 	import "darwin_fs.asm" as impl
 
-	alias pread           = impl.pread64
-	alias pwrite          = impl.pwrite64
-	alias seek            = impl.lseek
-	alias flush           = impl.fsync
-	alias fdatasync       = impl.fdatasync
-	alias flock           = impl.flock
-	alias mkdir           = impl.mkdir
-	alias rmdir           = impl.rmdir
-	alias rename          = impl.rename
-	alias unlink          = impl.unlink
+	// Unified cross-OS aliases
+	alias open_ro          = impl.open_ro
+	alias open_rw_create   = impl.open_rw_create
+	alias open_write_trunc = impl.open_write_trunc
+	alias close            = impl.close
+	alias read             = impl.read
+	alias write            = impl.write
+	alias pread            = impl.pread64
+	alias pwrite           = impl.pwrite64
+	alias seek             = impl.lseek
+	alias flush            = impl.fsync
+	alias fdatasync        = impl.fdatasync
+	alias ftruncate        = impl.ftruncate
+	alias flock            = impl.flock
+	alias file_size        = impl.file_size
+	alias handle_size      = impl.handle_size
+	alias remove           = impl.unlink
+	alias unlink           = impl.unlink
+	alias delete           = impl.unlink
+	alias rename           = impl.rename
+	alias mkdir            = impl.mkdir
+	alias rmdir            = impl.rmdir
+	alias getcwd           = impl.getcwd
+	alias chdir            = impl.chdir
+	alias is_dir           = impl.is_dir
+	alias exists           = impl.file_exists
+	alias read_file_buf    = impl.read_file_buf
+	alias write_file_all   = impl.write_file_all
+	alias mmap_file_ro     = impl.mmap_file_ro
+	alias unmap_file_ro    = impl.unmap_file_ro
+	alias dir_walk_init    = impl.dir_walk_init
+	alias dir_walk_next    = impl.dir_walk_next
+	alias dir_walk_close   = impl.dir_walk_close
+
+	// Darwin-native exports
+	alias file_exists     = impl.file_exists
 	alias openat          = impl.openat
 	alias mkdirat         = impl.mkdirat
 	alias unlinkat        = impl.unlinkat
@@ -124,21 +183,9 @@ elseif_abi darwin
 	alias readlinkat      = impl.readlinkat
 	alias symlinkat       = impl.symlinkat
 	alias mkfifo          = impl.mkfifo
-	alias chdir           = impl.chdir
-	alias getcwd          = impl.getcwd
-	alias exists          = impl.file_exists
-	alias file_exists     = impl.file_exists
-	alias file_size       = impl.file_size
-	alias ftruncate       = impl.ftruncate
 	alias stat64          = impl.stat64 // advise:ignore posix-cruft
 	alias fstat64         = impl.fstat64 // advise:ignore posix-cruft
-	alias read_file_buf   = impl.read_file_buf
-	alias write_file_all  = impl.write_file_all
-	alias mmap_file_ro    = impl.mmap_file_ro
 	alias getdirentries64 = impl.getdirentries64
-	alias dir_walk_init   = impl.dir_walk_init
-	alias dir_walk_next   = impl.dir_walk_next
-	alias dir_walk_close  = impl.dir_walk_close
 
 	region text, align=16
 		emit impl.text
@@ -146,24 +193,43 @@ elseif_abi darwin
 elseif_abi win64
 	import "win32_fs.asm" as impl
 
-	alias pread         = impl.pread
-	alias pwrite        = impl.pwrite
-	alias seek          = impl.seek
-	alias flush         = impl.flush
-	alias mkdir         = impl.mkdir
-	alias rmdir         = impl.rmdir
-	alias rename        = impl.rename
-	alias delete        = impl.delete
-	alias getcwd        = impl.getcwd
-	alias chdir         = impl.chdir
-	alias exists        = impl.exists
-	alias file_size     = impl.file_size
+	// Unified cross-OS aliases
+	alias open_ro          = impl.open_ro
+	alias open_rw_create   = impl.open_rw_create
+	alias open_write_trunc = impl.open_write_trunc
+	alias close            = impl.close
+	alias read             = impl.read
+	alias write            = impl.write
+	alias pread            = impl.pread
+	alias pwrite           = impl.pwrite
+	alias seek             = impl.seek
+	alias flush            = impl.flush
+	alias fdatasync        = impl.fdatasync
+	alias ftruncate        = impl.ftruncate
+	alias flock            = impl.flock
+	alias file_size        = impl.path_file_size
+	alias handle_size      = impl.handle_size
+	alias remove           = impl.delete
+	alias unlink           = impl.delete
+	alias delete           = impl.delete
+	alias rename           = impl.rename
+	alias mkdir            = impl.mkdir
+	alias rmdir            = impl.rmdir
+	alias getcwd           = impl.getcwd
+	alias chdir            = impl.chdir
+	alias is_dir           = impl.is_dir
+	alias exists           = impl.exists
+	alias read_file_buf    = impl.read_file_buf
+	alias write_file_all   = impl.write_file_all
+	alias mmap_file_ro     = impl.mmap_file_ro
+	alias unmap_file_ro    = impl.unmap_file_ro
+	alias dir_walk_init    = impl.dir_walk_init
+	alias dir_walk_next    = impl.dir_walk_next
+	alias dir_walk_close   = impl.dir_walk_close
+
+	// Win32-native exports
 	alias open          = impl.open
-	alias close         = impl.close
-	alias read          = impl.read
-	alias write         = impl.write
 	alias write_all     = impl.write_all
-	alias is_dir        = impl.is_dir
 	alias get_temp_path = impl.get_temp_path
 	alias find_first    = impl.find_first
 	alias find_next     = impl.find_next

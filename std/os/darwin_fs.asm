@@ -74,8 +74,64 @@ assert _DarwinWalkFrame.resume_off == 16
 if_abi darwin
 
 	alias exists = file_exists
+	alias remove = unlink
+	alias delete = unlink
 
-	// hydro: function pread64(fd: i32, dst: *u8, len: usize, off: i64): isize
+	// hydro: function open_ro(path: *const u8): i64
+	contract open_ro
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function open_rw_create(path: *const u8): i64
+	contract open_rw_create
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function open_write_trunc(path: *const u8): i64
+	contract open_write_trunc
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function close(handle: i64): i64
+	contract close
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function read(handle: i64, dst: *u8, len: usize): isize
+	contract read
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function write(handle: i64, src: *const u8, len: usize): isize
+	contract write
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function pread64(handle: i64, dst: *u8, len: usize, offset: u64): isize
 	contract pread64
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -84,7 +140,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function pwrite64(fd: i32, src: *const u8, len: usize, off: i64): isize
+	// hydro: function pwrite64(handle: i64, src: *const u8, len: usize, offset: u64): isize
 	contract pwrite64
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -93,7 +149,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function lseek(fd: i32, off: i64, whence: i32): i64
+	// hydro: function lseek(handle: i64, offset: i64, whence: u32): i64
 	contract lseek
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -102,7 +158,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function ftruncate(fd: i32, length: i64): i32
+	// hydro: function ftruncate(handle: i64, size: u64): i64
 	contract ftruncate
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -111,7 +167,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function fsync(fd: i32): i32
+	// hydro: function fsync(handle: i64): i64
 	contract fsync
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -120,7 +176,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function fdatasync(fd: i32): i32
+	// hydro: function fdatasync(handle: i64): i64
 	contract fdatasync
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -129,7 +185,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function flock(fd: i32, op: i32): i32
+	// hydro: function flock(handle: i64, op: u32): i64
 	contract flock
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -165,7 +221,25 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function mkdir(path: *const u8, mode: u32): i32
+	// hydro: function handle_size(handle: i64): i64
+	contract handle_size
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg1, abi.ret1, abi.syscall_clobbers, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	// hydro: function is_dir(path: *const u8): i64
+	contract is_dir
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg1, abi.ret1, abi.syscall_clobbers, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	// hydro: function mkdir(path: *const u8, mode: u32): i64
 	contract mkdir
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -174,7 +248,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function rmdir(path: *const u8): i32
+	// hydro: function rmdir(path: *const u8): i64
 	contract rmdir
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -183,7 +257,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function unlink(path: *const u8): i32
+	// hydro: function unlink(path: *const u8): i64
 	contract unlink
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -192,7 +266,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function rename(old_path: *const u8, new_path: *const u8): i32
+	// hydro: function rename(old_path: *const u8, new_path: *const u8): i64
 	contract rename
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -264,7 +338,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function chdir(path: *const u8): i32
+	// hydro: function chdir(path: *const u8): i64
 	contract chdir
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -300,7 +374,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function write_file_all(path: *const u8, src: *const u8, len: usize): isize
+	// hydro: function write_file_all(path: *const u8, src: *const u8, len: usize): i64
 	contract write_file_all
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -315,6 +389,15 @@ if_abi darwin
 		outputs   abi.ret0, abi.ret1
 		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 		stack_max 224
+		stack_net 0
+	end
+
+	// hydro: function unmap_file_ro(addr: u64, len: usize): i64
+	contract unmap_file_ro
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
 		stack_net 0
 	end
 
@@ -336,7 +419,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function dir_walk_init(w: *DirWalker, root_path: *const u8, scratch: *u8, scratch_cap: usize, max_depth: usize): i32
+	// hydro: function dir_walk_init(w: *DirWalker, root_path: *const u8, scratch: *u8, scratch_cap: usize, max_depth: usize): i64
 	contract dir_walk_init
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -345,7 +428,7 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function dir_walk_next(w: *DirWalker, out: *DirWalkEntry): i32
+	// hydro: function dir_walk_next(w: *DirWalker, out: *DirWalkEntry): i64
 	contract dir_walk_next
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -358,8 +441,86 @@ if_abi darwin
 
 	if_arch aarch64
 
-		// pread64(x0=fd, x1=dst, x2=len, x3=offset) -> x0=bytes or -errno
+		// open_ro(x0=path) -> x0=fd or -errno
 		align 4
+		open_ro:
+			mov x1, x0
+			mov x0, dar.AT_FDCWD
+			movi x2, dar.O_RDONLY | dar.O_CLOEXEC
+			mov x3, 0
+			mov x16, dar.SYS_OPENAT
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
+			ret
+
+			// open_rw_create(x0=path) -> x0=fd or -errno
+			align 4
+		open_rw_create:
+			mov x1, x0
+			mov x0, dar.AT_FDCWD
+			movi x2, dar.O_RDWR | dar.O_CREAT | dar.O_CLOEXEC
+			mov x3, 0x1a4
+			mov x16, dar.SYS_OPENAT
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
+			ret
+
+			// open_write_trunc(x0=path) -> x0=fd or -errno
+			align 4
+		open_write_trunc:
+			mov x1, x0
+			mov x0, dar.AT_FDCWD
+			movi x2, dar.O_WRCREAT | dar.O_CLOEXEC
+			mov x3, 0x1a4
+			mov x16, dar.SYS_OPENAT
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
+			ret
+
+			// close(x0=fd) -> x0=0 or -errno
+			align 4
+		close:
+			mov x16, dar.SYS_CLOSE
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
+			ret
+
+			// read(x0=fd, x1=dst, x2=len) -> x0=bytes or -errno
+			align 4
+		read:
+			mov x16, dar.SYS_READ
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
+			ret
+
+			// write(x0=fd, x1=src, x2=len) -> x0=bytes or -errno
+			align 4
+		write:
+			mov x16, dar.SYS_WRITE
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
+			ret
+
+			// pread64(x0=fd, x1=dst, x2=len, x3=offset) -> x0=bytes or -errno
+			align 4
 		pread64: // advise:ignore posix-cruft
 			mov x16, dar.SYS_PREAD
 			svc 0x80
@@ -470,6 +631,41 @@ if_abi darwin
 			.fsz_err:
 				neg x0, x0
 			.fsz_done:
+			end
+			ret
+
+			// handle_size(x0=fd) -> x0=size_bytes or -errno
+			align 4
+		handle_size:
+			frame locals(st: u8[144]), align 16
+				add x1, sp, frame.st
+				mov x16, dar.SYS_FSTAT64
+				svc 0x80
+				b.cs .hsz_err
+				ldr x0, [sp, frame.st + dar.STAT64_OFF_SIZE]
+				b .hsz_done
+			.hsz_err:
+				neg x0, x0
+			.hsz_done:
+			end
+			ret
+
+			// is_dir(x0=path_cstr) -> x0=1 if directory, 0 otherwise
+			align 4
+		is_dir:
+			frame locals(st: u8[144]), align 16
+				add x1, sp, frame.st
+				mov x16, dar.SYS_STAT64
+				svc 0x80
+				b.cs .id_no
+				ldrh w0, [sp, frame.st + dar.STAT64_OFF_MODE]
+				and w0, w0, dar.S_IFMT
+				cmp w0, dar.S_IFDIR
+				cset x0, eq
+				b .id_done
+			.id_no:
+				mov x0, 0
+			.id_done:
 			end
 			ret
 
@@ -875,6 +1071,22 @@ if_abi darwin
 				mov x1, 0
 			.mfr_done:
 			end
+			ret
+
+			// unmap_file_ro(x0=addr, x1=len) -> x0=0 or -errno
+			align 4
+		unmap_file_ro:
+			cbz x0, .um_zero
+			cbz x1, .um_zero
+			mov x16, dar.SYS_MUNMAP
+			svc 0x80
+			b.cs .um_err
+			ret
+		.um_err:
+			neg x0, x0
+			ret
+		.um_zero:
+			mov x0, 0
 			ret
 
 			// getdirentries64(x0=dir_fd, x1=buf, x2=buf_size, x3=pos_u64_ptr) -> x0=bytes_read (0=EOF) or -errno
@@ -1309,6 +1521,84 @@ if_abi darwin
 
 		elseif_arch x86_64
 
+			// open_ro(rdi=path) -> rax=fd or -errno
+			align 16
+		open_ro:
+			mov rsi, rdi
+			mov rdi, dar.AT_FDCWD
+			mov edx, dar.O_RDONLY | dar.O_CLOEXEC
+			xor r10d, r10d
+			mov eax, 0x2000000 | dar.SYS_OPENAT
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
+			ret
+
+			// open_rw_create(rdi=path) -> rax=fd or -errno
+			align 16
+		open_rw_create:
+			mov rsi, rdi
+			mov rdi, dar.AT_FDCWD
+			mov edx, dar.O_RDWR | dar.O_CREAT | dar.O_CLOEXEC
+			mov r10d, 0x1a4
+			mov eax, 0x2000000 | dar.SYS_OPENAT
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
+			ret
+
+			// open_write_trunc(rdi=path) -> rax=fd or -errno
+			align 16
+		open_write_trunc:
+			mov rsi, rdi
+			mov rdi, dar.AT_FDCWD
+			mov edx, dar.O_WRCREAT | dar.O_CLOEXEC
+			mov r10d, 0x1a4
+			mov eax, 0x2000000 | dar.SYS_OPENAT
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
+			ret
+
+			// close(rdi=fd) -> rax=0 or -errno
+			align 16
+		close:
+			mov eax, 0x2000000 | dar.SYS_CLOSE
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
+			ret
+
+			// read(rdi=fd, rsi=dst, rdx=len) -> rax=bytes or -errno
+			align 16
+		read:
+			mov eax, 0x2000000 | dar.SYS_READ
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
+			ret
+
+			// write(rdi=fd, rsi=src, rdx=len) -> rax=bytes or -errno
+			align 16
+		write:
+			mov eax, 0x2000000 | dar.SYS_WRITE
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
+			ret
+
 			// pread64(rdi=fd, rsi=dst, rdx=len, rcx=offset) -> rax=bytes or -errno
 			align 16
 		pread64: // advise:ignore posix-cruft
@@ -1423,6 +1713,42 @@ if_abi darwin
 			.fsz_err:
 				neg rax
 			.fsz_done:
+			end
+			ret
+
+			// handle_size(rdi=fd) -> rax=size_bytes or -errno
+			align 16
+		handle_size:
+			frame locals(st: u8[144]), align 16
+				lea rsi, [rsp + frame.st]
+				mov eax, 0x2000000 | dar.SYS_FSTAT64
+				syscall
+				jc .hsz_err
+				mov rax, [rsp + frame.st + dar.STAT64_OFF_SIZE]
+				jmp .hsz_done
+			.hsz_err:
+				neg rax
+			.hsz_done:
+			end
+			ret
+
+			// is_dir(rdi=path_cstr) -> rax=1 if directory, 0 otherwise
+			align 16
+		is_dir:
+			frame locals(st: u8[144]), align 16
+				lea rsi, [rsp + frame.st]
+				mov eax, 0x2000000 | dar.SYS_STAT64
+				syscall
+				jc .id_no
+				movzx eax, word [rsp + frame.st + dar.STAT64_OFF_MODE]
+				and eax, dar.S_IFMT
+				cmp eax, dar.S_IFDIR
+				sete al
+				movzx eax, al
+				jmp .id_done
+			.id_no:
+				xor eax, eax
+			.id_done:
 			end
 			ret
 
@@ -1851,6 +2177,24 @@ if_abi darwin
 				xor edx, edx
 			.mfr_done:
 			end
+			ret
+
+			// unmap_file_ro(rdi=addr, rsi=len) -> rax=0 or -errno
+			align 16
+		unmap_file_ro:
+			test rdi, rdi
+			jz .um_zero
+			test rsi, rsi
+			jz .um_zero
+			mov eax, 0x2000000 | dar.SYS_MUNMAP
+			syscall
+			jc .um_err
+			ret
+		.um_err:
+			neg rax
+			ret
+		.um_zero:
+			xor eax, eax
 			ret
 
 			// getdirentries64(rdi=dir_fd, rsi=buf, rdx=buf_size, rcx=pos_u64_ptr) -> rax=bytes_read (0=EOF) or -errno
