@@ -124,7 +124,7 @@ EOF
 
 check_win=$("$SAPPHIRE" check --target win64_x64,win64_a64 --contracts "$TMP/check_win64.asm" 2>&1)
 printf '%s\n' "$check_win" | grep -E '^# (target:|check summary:)'
-if [ "$(printf '%s\n' "$check_win" | grep -c '5 proven, 0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
+if [ "$(printf '%s\n' "$check_win" | grep -c '12 proven, 0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
 	printf '%s\n' "$check_win"
 	echo "FAIL: win64 contract proof failed for std/os/audio.asm"
 	exit 1
@@ -174,14 +174,20 @@ end
 export function check_os_audio_ffi(
 	ast: *audio.AudioStream,
 	acfg: *const audio.AudioConfig,
-	pcm_buf: *const u8
+	pcm_buf: *const u8,
+	out_buf: *u8
 ): i64
 	local ao: i64 = audio.open(ast, acfg)
 	local aw: u32 = audio.writable_frames(ast)
+	local aa: u32 = audio.available_frames(ast)
+	local ad: u32 = audio.delay_frames(ast)
+	local sr: u32 = audio.sample_rate(ast)
+	local ch: u32 = audio.channels(ast)
 	local awf: i64 = audio.write_frames(ast, pcm_buf, 16)
+	local arf: i64 = audio.read_frames(ast, out_buf, 16)
 	local ap: i64 = audio.pause(ast, true)
 	local ac: i64 = audio.close(ast)
-	return ao + awf + ap + ac
+	return ao + awf + arf + ap + ac
 end
 end
 EOF
@@ -264,6 +270,16 @@ wb(1, 1)         # framing
 body = bits.to_bytes((nbits + 7) // 8, "little")
 setup_pkt = b"\x05vorbis" + body
 open(os.path.join(tmp, "bad_setup.pkt"), "wb").write(setup_pkt)
+
+# Generate 48 kHz stereo 440 Hz / 660 Hz i16 sine-wave PCM (2048 frames = 16 * 128 = 8192 bytes)
+import math
+pcm48 = bytearray()
+for i in range(2048):
+    l = int(round(28000.0 * math.sin(2.0 * math.pi * 440.0 * i / 48000.0)))
+    r = int(round(28000.0 * math.sin(2.0 * math.pi * 660.0 * i / 48000.0)))
+    pcm48 += struct.pack("<hh", l, r)
+assert len(pcm48) == 8192
+open(os.path.join(tmp, "sine48k_stereo.i16"), "wb").write(pcm48)
 PY
 BAD_SETUP_LEN=$(wc -c < "$TMP/bad_setup.pkt")
 
@@ -352,6 +368,85 @@ _mock_close:
 		t0 += 1
 		mem64[ctx + 24] = t0
 		r0 = audio.OK
+		ret
+	end
+
+// AudioProcs.write sink callback: copies drained stereo i16 frames (4B/frame) into ctx[0] at offset ctx[8]*4
+_mock_write_sink:
+	do
+		let ctx @ abi.arg0, pcm @ abi.arg1, frames @ abi.arg2, byte_tmp @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let s_dst @ abi.s0, s_cnt @ abi.s1, s_ctx @ abi.s2
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			s_ctx = ctx
+			s_dst = mem64[s_ctx + 0]
+			t0 = mem64[s_ctx + 8]
+			t1 = t0
+			t1 <<= 2
+			s_dst += t1
+			s_cnt = frames
+			s_cnt <<= 2
+			t1 = 0
+			while t1 <u s_cnt do
+				byte_tmp = mem8[pcm + t1]
+				mem8[s_dst + t1] = byte_tmp
+				t1 += 1
+			end
+			t0 += frames
+			mem64[s_ctx + 8] = t0
+			r0 := frames
+		end
+		ret
+	end
+
+// Controlled AudioProcs.write callback:
+//   ctx[0] = sink ptr, ctx[8] = drained frames, ctx[16] = hw_free budget, ctx[24] = force_err (one-shot)
+_mock_write_ctrl:
+	do
+		let ctx @ abi.arg0, pcm @ abi.arg1, frames @ abi.arg2, byte_tmp @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let s_dst @ abi.s0, s_cnt @ abi.s1, s_ctx @ abi.s2, s_take @ abi.s3
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_ctx = ctx
+			t0 = mem64[s_ctx + 24]
+			if t0 ~= 0 then
+				t0 = 0
+				mem64[s_ctx + 24] = t0
+				r0 = audio.ERR_IO
+				goto .mwc_done
+			end
+			t0 = mem64[s_ctx + 16]
+			if t0 == 0 then
+				r0 = 0
+				goto .mwc_done
+			end
+			s_take = frames
+			if s_take >u t0 then
+				s_take = t0
+			end
+			t0 -= s_take
+			mem64[s_ctx + 16] = t0
+
+			s_dst = mem64[s_ctx + 0]
+			t0 = mem64[s_ctx + 8]
+			t1 = t0
+			t1 <<= 2
+			s_dst += t1
+			s_cnt = s_take
+			s_cnt <<= 2
+			t1 = 0
+			while t1 <u s_cnt do
+				byte_tmp = mem8[pcm + t1]
+				mem8[s_dst + t1] = byte_tmp
+				t1 += 1
+			end
+			t0 += s_take
+			mem64[s_ctx + 8] = t0
+			r0 = s_take
+			.mwc_done:
+		end
 		ret
 	end
 
@@ -796,6 +891,447 @@ _start:
 				invoke _exit_code
 			end
 
+			// ---- Test G: Continuous 48 kHz stereo PCM streaming (> 10 * cap_frames = 16 * 128 = 2048 frames) via read_frames SPSC drain ----
+			movi @t0, 48000
+			mem32[stack + frame.acfg + audio.AudioConfig.sample_rate] = t0
+			t0 = 2
+			mem16[stack + frame.acfg + audio.AudioConfig.channels] = t0
+			t0 = audio.FMT_PCM_I16
+			mem16[stack + frame.acfg + audio.AudioConfig.format] = t0
+			t0 = 128
+			mem32[stack + frame.acfg + audio.AudioConfig.buffer_frames] = t0
+			addr.near @t0, audio_ring_buf
+			mem64[stack + frame.acfg + audio.AudioConfig.ring_buf] = t0
+			t0 = 512
+			mem64[stack + frame.acfg + audio.AudioConfig.ring_bytes] = t0
+			t0 = audio.CTX_RING_ONLY
+			mem64[stack + frame.acfg + audio.AudioConfig.platform_ctx] = t0
+
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			if r0 ~= audio.OK then
+				a0 = 70
+				invoke _exit_code
+			end
+
+			// Verify sample_rate, channels, available_frames, writable_frames, delay_frames accessors
+			addr_stack @a0, frame.ast
+			invoke audio.sample_rate
+			movi @t0, 48000
+			if r0:32 ~= t0:32 then
+				a0 = 71
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.channels
+			if r0 ~= 2 then
+				a0 = 72
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 0 then
+				a0 = 73
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.delay_frames
+			if r0 ~= 0 then
+				a0 = 74
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.writable_frames
+			if r0 ~= 128 then
+				a0 = 75
+				invoke _exit_code
+			end
+
+			// Stream 2048 frames (16 * cap_frames) in unaligned 37-frame writes / 29-frame reads
+			s_buf = 0 // frames written
+			s_tmp = 0 // frames read
+			.stream_spsc_loop:
+			movi @t0, 2048
+			if s_tmp >=u t0 then
+				goto .stream_spsc_verify
+			end
+			if s_buf <u t0 then
+				a2 = t0
+				a2 -= s_buf
+				if a2 >u 37 then
+					a2 = 37
+				end
+				addr_stack @a0, frame.ast
+				addr.near @a1, sine48k_pcm
+				t1 = s_buf
+				t1 <<= 2
+				a1 += t1
+				invoke audio.write_frames
+				if r0 <=s 0 then
+					a0 = 76
+					invoke _exit_code
+				end
+				s_buf += r0
+
+				// Verify available_frames + writable_frames == 128 and delay_frames == available_frames
+				addr_stack @a0, frame.ast
+				invoke audio.available_frames
+				mem64[stack + frame.pkt_len] = r0
+				addr_stack @a0, frame.ast
+				invoke audio.delay_frames
+				t0 = mem64[stack + frame.pkt_len]
+				if r0 ~= t0 then
+					a0 = 77
+					invoke _exit_code
+				end
+				addr_stack @a0, frame.ast
+				invoke audio.writable_frames
+				t0 = mem64[stack + frame.pkt_len]
+				r0 += t0
+				if r0 ~= 128 then
+					a0 = 78
+					invoke _exit_code
+				end
+			end
+
+			// Consumer pull via read_frames (29 frames at a time)
+			addr_stack @a0, frame.ast
+			addr.near @a1, audio_sink_buf
+			t1 = s_tmp
+			t1 <<= 2
+			a1 += t1
+			a2 = 29
+			invoke audio.read_frames
+			if r0 <=s 0 then
+				a0 = 79
+				invoke _exit_code
+			end
+			s_tmp += r0
+			goto .stream_spsc_loop
+
+			.stream_spsc_verify:
+			// Verify all 8192 bytes match sine48k_pcm sample-for-sample
+			addr.near @a0, sine48k_pcm
+			addr.near @a1, audio_sink_buf
+			a2 = 0
+			movi @a3, 8192
+			while a2 <u a3 do
+				t0 = mem8[a0 + a2]
+				t1 = mem8[a1 + a2]
+				if t0 ~= t1 then
+					a0 = 80
+					invoke _exit_code
+				end
+				a2 += 1
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 0 then
+				a0 = 81
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.writable_frames
+			if r0 ~= 128 then
+				a0 = 82
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.close
+
+			// Closed stream accessors must return 0
+			addr_stack @a0, frame.ast
+			invoke audio.sample_rate
+			if r0 ~= 0 then
+				a0 = 83
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.channels
+			if r0 ~= 0 then
+				a0 = 84
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.delay_frames
+			if r0 ~= 0 then
+				a0 = 85
+				invoke _exit_code
+			end
+
+			// ---- Test H: Continuous 48 kHz stereo PCM streaming (16 * cap_frames = 2048 frames) via AudioProcs callback drain ----
+			// Clear audio_sink_buf
+			addr.near @a0, audio_sink_buf
+			a1 = 0
+			movi @a2, 8192
+			while a1 <u a2 do
+				t0 = 0
+				mem64[a0 + a1] = t0
+				a1 += 8
+			end
+
+			addr.near @t0, audio_sink_buf
+			mem64[stack + frame.mctx + 0] = t0
+			t0 = 0
+			mem64[stack + frame.mctx + 8] = t0
+			mem64[stack + frame.aprocs + audio.AudioProcs.open] = t0
+			addr.near @t0, _mock_write_sink
+			mem64[stack + frame.aprocs + audio.AudioProcs.write] = t0
+			t0 = 0
+			mem64[stack + frame.aprocs + audio.AudioProcs.pause] = t0
+			mem64[stack + frame.aprocs + audio.AudioProcs.close] = t0
+			addr_stack @t0, frame.mctx
+			mem64[stack + frame.aprocs + audio.AudioProcs.user_ctx] = t0
+			addr_stack @t0, frame.aprocs
+			mem64[stack + frame.acfg + audio.AudioConfig.platform_ctx] = t0
+
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			if r0 ~= audio.OK then
+				a0 = 86
+				invoke _exit_code
+			end
+
+			s_buf = 0
+			movi @s_tmp, 2048
+			while s_buf <u s_tmp do
+				a2 = s_tmp
+				a2 -= s_buf
+				if a2 >u 53 then
+					a2 = 53
+				end
+				addr_stack @a0, frame.ast
+				addr.near @a1, sine48k_pcm
+				t1 = s_buf
+				t1 <<= 2
+				a1 += t1
+				invoke audio.write_frames
+				if r0 <=s 0 then
+					a0 = 87
+					invoke _exit_code
+				end
+				s_buf += r0
+			end
+
+			// Verify AudioProcs drained all 2048 frames with zero stall & exact sample integrity
+			t0 = mem64[stack + frame.mctx + 8]
+			if t0 ~= s_tmp then
+				a0 = 88
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 0 then
+				a0 = 89
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.writable_frames
+			if r0 ~= 128 then
+				a0 = 90
+				invoke _exit_code
+			end
+			addr.near @a0, sine48k_pcm
+			addr.near @a1, audio_sink_buf
+			a2 = 0
+			movi @a3, 8192
+			while a2 <u a3 do
+				t0 = mem8[a0 + a2]
+				t1 = mem8[a1 + a2]
+				if t0 ~= t1 then
+					a0 = 91
+					invoke _exit_code
+				end
+				a2 += 1
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.close
+
+			// ---- Test I: Backpressure deadlock regression (hw_free=0 -> fill 128 -> hw_free=256 -> write 64) ----
+			addr.near @t0, audio_sink_buf
+			mem64[stack + frame.mctx + 0] = t0
+			t0 = 0
+			mem64[stack + frame.mctx + 8] = t0  // drained = 0
+			mem64[stack + frame.mctx + 16] = t0 // hw_free = 0 (backpressure!)
+			mem64[stack + frame.mctx + 24] = t0 // force_err = 0
+			addr.near @t0, _mock_write_ctrl
+			mem64[stack + frame.aprocs + audio.AudioProcs.write] = t0
+
+			addr_stack @a0, frame.ast
+			addr_stack @a1, frame.acfg
+			invoke audio.open
+			if r0 ~= audio.OK then
+				a0 = 92
+				invoke _exit_code
+			end
+
+			// Fill all 128 frames while downstream returns 0
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a2 = 128
+			invoke audio.write_frames
+			if r0 ~= 128 then
+				a0 = 93
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 128 then
+				a0 = 94
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.writable_frames
+			if r0 ~= 0 then
+				a0 = 95
+				invoke _exit_code
+			end
+
+			// Open downstream (hw_free = 256) and call write_frames(64) -> must drain & return 64 (NO deadlock!)
+			t0 = 256
+			mem64[stack + frame.mctx + 16] = t0
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a1 += 512
+			a2 = 64
+			invoke audio.write_frames
+			if r0 ~= 64 then
+				a0 = 96
+				invoke _exit_code
+			end
+			t0 = mem64[stack + frame.mctx + 8]
+			if t0 ~= 192 then
+				a0 = 97
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 0 then
+				a0 = 98
+				invoke _exit_code
+			end
+
+			// ---- Test J: pause(true) -> fill 128 frames -> pause(false) flushes queued frames (NO deadlock!) ----
+			t0 = 512
+			mem64[stack + frame.mctx + 16] = t0
+			addr_stack @a0, frame.ast
+			a1 = 1
+			invoke audio.pause
+			if r0 ~= audio.OK then
+				a0 = 99
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a2 = 128
+			invoke audio.write_frames
+			if r0 ~= 128 then
+				a0 = 100
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 128 then
+				a0 = 101
+				invoke _exit_code
+			end
+			// Unpause must flush all 128 queued frames immediately
+			addr_stack @a0, frame.ast
+			a1 = 0
+			invoke audio.pause
+			if r0 ~= audio.OK then
+				a0 = 102
+				invoke _exit_code
+			end
+			t0 = mem64[stack + frame.mctx + 8]
+			if t0 ~= 320 then
+				a0 = 103
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.writable_frames
+			if r0 ~= 128 then
+				a0 = 104
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a2 = 32
+			invoke audio.write_frames
+			if r0 ~= 32 then
+				a0 = 105
+				invoke _exit_code
+			end
+			t0 = mem64[stack + frame.mctx + 8]
+			if t0 ~= 352 then
+				a0 = 106
+				invoke _exit_code
+			end
+
+			// ---- Test K: ERR_IO rollback & retry delivers exact 32 frames (ZERO duplication!) ----
+			t0 = 1
+			mem64[stack + frame.mctx + 24] = t0 // force_err = 1 (one-shot)
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a2 = 32
+			invoke audio.write_frames
+			t0 = audio.ERR_IO
+			if r0 ~= t0 then
+				a0 = 107
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 0 then
+				a0 = 108
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.writable_frames
+			if r0 ~= 128 then
+				a0 = 109
+				invoke _exit_code
+			end
+			// Retry write_frames(32): must deliver exactly 32 frames (drained: 352 -> 384)
+			addr_stack @a0, frame.ast
+			addr.near @a1, sine48k_pcm
+			a2 = 32
+			invoke audio.write_frames
+			if r0 ~= 32 then
+				a0 = 110
+				invoke _exit_code
+			end
+			t0 = mem64[stack + frame.mctx + 8]
+			if t0 ~= 384 then
+				a0 = 111
+				invoke _exit_code
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.available_frames
+			if r0 ~= 0 then
+				a0 = 112
+				invoke _exit_code
+			end
+			// Verify retried 32 frames at audio_sink_buf + 352*4 match sine48k_pcm[0..128]
+			addr.near @a0, sine48k_pcm
+			addr.near @a1, audio_sink_buf
+			movi @t0, 1408 // 352 * 4
+			a1 += t0
+			a2 = 0
+			while a2 <u 128 do
+				t0 = mem8[a0 + a2]
+				t1 = mem8[a1 + a2]
+				if t0 ~= t1 then
+					a0 = 113
+					invoke _exit_code
+				end
+				a2 += 1
+			end
+			addr_stack @a0, frame.ast
+			invoke audio.close
+
 			a0 = 0
 			invoke _exit_code
 		end
@@ -832,6 +1368,9 @@ bad_cmt_pkt:
 align 16
 bad_setup_pkt:
 	incbin "${TMP}/bad_setup.pkt"
+align 16
+sine48k_pcm:
+	incbin "${TMP}/sine48k_stereo.i16"
 
 _text_end:
 
@@ -844,6 +1383,9 @@ pcm_out_buf:
 align 16
 audio_ring_buf:
 	reserve u8[1024]
+align 16
+audio_sink_buf:
+	reserve u8[8192]
 _mem_end:
 end
 
