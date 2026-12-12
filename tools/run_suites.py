@@ -154,6 +154,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-gfx-dual", "bash tests/test_std_gfx_dual.sh", 2.5),
         Suite("test-std-gfx-parity", "bash tests/test_std_gfx_parity.sh", 3.0),
         Suite("test-std-gfx-win64", "bash tests/test_std_gfx_win64.sh", 2.5),
+        Suite("test-std-gfx-3d-ext", "bash tests/test_std_gfx_3d_ext.sh", 2.5),
         Suite("test-std-aes-gcm", "bash tests/test_std_aes_gcm.sh", 2.0),
         Suite("test-std-p256", "bash tests/test_std_p256.sh", 2.5),
         Suite("test-std-p384", "bash tests/test_std_p384.sh", 3.0),
