@@ -1,6 +1,6 @@
 // std/ds/bitset.asm — Layer 1: Freestanding arbitrary-size caller-backed Bitset
 // Dependencies: none (genuinely freestanding, 0 bytes emitted on import)
-// Portable dual-arch (`sysv_x64`, `aapcs64`, `darwin_a64`), pin-safe, `--no-simd` compatible.
+// Portable across all 6 canonical ABIs, pin-safe, `--no-simd` compatible.
 // Regions: text
 
 module_version 1, 0, 0
@@ -26,7 +26,7 @@ assert Bitset.set_count == 24
 contract init
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg3, abi.arg4, abi.t0, flags
+	clobbers  abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -44,7 +44,7 @@ end
 contract test
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -54,7 +54,7 @@ end
 contract set
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -64,7 +64,7 @@ end
 contract clear
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -82,7 +82,7 @@ end
 contract find_next_set
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -91,7 +91,7 @@ end
 contract alloc_first_zero
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -101,7 +101,7 @@ contract alloc_run
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 64
+	stack_max 80
 	stack_net 0
 end
 
@@ -110,7 +110,7 @@ contract free_run
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 32
+	stack_max 48
 	stack_net 0
 end
 
@@ -122,7 +122,7 @@ region text, align=16
 init:
 	do
 		let bs @ abi.arg0, words @ abi.arg1, bit_count @ abi.arg2
-		let wc @ abi.arg3, i @ abi.arg4, zero @ abi.t0
+		let wc @ abi.arg3, zero @ abi.t0, i @ abi.t1
 		let res @ abi.ret0
 		if bs == 0 then
 			res = 0
@@ -186,6 +186,7 @@ test:
 		words = mem64[bs + Bitset.words]
 		w = mem64[words + wi * 8]
 		if_arch x86
+			mov ecx, @bo:32
 			shr @w, cl
 		elseif_arch aarch64
 			lsr @w, @w, @bo
@@ -198,8 +199,7 @@ test:
 set:
 	do
 		let bs @ abi.arg0, idx @ abi.arg1, wi @ abi.arg2, bo @ abi.arg3
-		let mask @ abi.arg4, tmp @ abi.arg5
-		let words @ abi.t0, w @ abi.t1, res @ abi.ret0
+		let words @ abi.t0, mask @ abi.t1, res @ abi.ret0
 		wi = mem64[bs + Bitset.bit_count]
 		if idx >=u wi then
 			res = 0
@@ -209,25 +209,27 @@ set:
 		wi >>= 6
 		bo = idx
 		bo &= 63
+		idx = bs
 		mask = 1
 		if_arch x86
+			mov ecx, @bo:32
 			shl @mask, cl
 		elseif_arch aarch64
 			lsl @mask, @mask, @bo
 		end
-		words = mem64[bs + Bitset.words]
-		w = mem64[words + wi * 8]
-		tmp = w
-		tmp &= mask
-		if tmp ~= 0 then
+		words = mem64[idx + Bitset.words]
+		bo = mem64[words + wi * 8]
+		bs = bo
+		bs &= mask
+		if bs ~= 0 then
 			res = 1
 			ret
 		end
-		w |= mask
-		mem64[words + wi * 8] = w
-		words = mem64[bs + Bitset.set_count]
+		bo |= mask
+		mem64[words + wi * 8] = bo
+		words = mem64[idx + Bitset.set_count]
 		words += 1
-		mem64[bs + Bitset.set_count] = words
+		mem64[idx + Bitset.set_count] = words
 		res = 0
 		ret
 	end
@@ -235,8 +237,7 @@ set:
 clear:
 	do
 		let bs @ abi.arg0, idx @ abi.arg1, wi @ abi.arg2, bo @ abi.arg3
-		let mask @ abi.arg4, tmp @ abi.arg5
-		let words @ abi.t0, w @ abi.t1, res @ abi.ret0
+		let words @ abi.t0, mask @ abi.t1, res @ abi.ret0
 		wi = mem64[bs + Bitset.bit_count]
 		if idx >=u wi then
 			res = 0
@@ -246,26 +247,28 @@ clear:
 		wi >>= 6
 		bo = idx
 		bo &= 63
+		idx = bs
 		mask = 1
 		if_arch x86
+			mov ecx, @bo:32
 			shl @mask, cl
 		elseif_arch aarch64
 			lsl @mask, @mask, @bo
 		end
-		words = mem64[bs + Bitset.words]
-		w = mem64[words + wi * 8]
-		tmp = w
-		tmp &= mask
-		if tmp == 0 then
+		words = mem64[idx + Bitset.words]
+		bo = mem64[words + wi * 8]
+		bs = bo
+		bs &= mask
+		if bs == 0 then
 			res = 0
 			ret
 		end
 		mask = ~mask
-		w &= mask
-		mem64[words + wi * 8] = w
-		words = mem64[bs + Bitset.set_count]
+		bo &= mask
+		mem64[words + wi * 8] = bo
+		words = mem64[idx + Bitset.set_count]
 		words -= 1
-		mem64[bs + Bitset.set_count] = words
+		mem64[idx + Bitset.set_count] = words
 		res = 1
 		ret
 	end
@@ -279,38 +282,38 @@ popcount:
 
 find_next_set:
 	do
-		let bs @ abi.arg0, mask @ abi.arg1, bc @ abi.arg2, bo @ abi.arg3
-		let wi @ abi.arg4, wc @ abi.arg5
-		let words @ abi.t0, w @ abi.t1, res @ abi.ret0
-		bc = mem64[bs + Bitset.bit_count]
-		if mask >=u bc then
+		let wc @ abi.arg0, wi @ abi.arg1, bc @ abi.arg2, w @ abi.arg3
+		let words @ abi.t0, mask @ abi.t1, res @ abi.ret0
+		bc = mem64[wc + Bitset.bit_count]
+		if wi >=u bc then
 			res = -1
 			ret
 		end
-		wi = mask
+		w = wi
+		w &= 63
 		wi >>= 6
-		bo = mask
-		bo &= 63
-		words = mem64[bs + Bitset.words]
-		wc = mem64[bs + Bitset.word_count]
-		w = mem64[words + wi * 8]
+		words = wc
 		mask = -1
 		if_arch x86
+			mov ecx, @w:32
 			shl @mask, cl
 		elseif_arch aarch64
-			lsl @mask, @mask, @bo
+			lsl @mask, @mask, @w
 		end
+		wc = mem64[words + Bitset.word_count]
+		words = mem64[words + Bitset.words]
+		w = mem64[words + wi * 8]
 		w &= mask
 		while wi <u wc do
 			if w ~= 0 then
 				if_arch x86
-					bsf @bo, @w
+					bsf @mask, @w
 				elseif_arch aarch64
-					rbit @bo, @w
-					clz @bo, @bo
+					rbit @mask, @w
+					clz @mask, @mask
 				end
 				wi <<= 6
-				wi += bo
+				wi += mask
 				if wi <u bc then
 					res := wi
 					ret
@@ -330,12 +333,12 @@ find_next_set:
 
 alloc_first_zero:
 	do
-		let bs @ abi.arg0, bc @ abi.arg1, sc @ abi.arg2, inv @ abi.arg3
-		let wc @ abi.arg4, wi @ abi.arg5
+		let wc @ abi.arg0, bs @ abi.arg1, bc @ abi.arg2, wi @ abi.arg3
 		let words @ abi.t0, w @ abi.t1, res @ abi.ret0
+		bs = wc
 		bc = mem64[bs + Bitset.bit_count]
-		sc = mem64[bs + Bitset.set_count]
-		if sc >=u bc then
+		w = mem64[bs + Bitset.set_count]
+		if w >=u bc then
 			res = -1
 			ret
 		end
@@ -344,33 +347,38 @@ alloc_first_zero:
 		wi = 0
 		while wi <u wc do
 			w = mem64[words + wi * 8]
-			inv = w
-			inv = ~inv
-			if inv ~= 0 then
+			w = ~w
+			if w ~= 0 then
 				if_arch x86
-					bsf @inv, @inv
+					bsf @w, @w
 				elseif_arch aarch64
-					rbit @inv, @inv
-					clz @inv, @inv
+					rbit @w, @w
+					clz @w, @w
 				end
 				wc = wi
 				wc <<= 6
-				wc += inv
+				wc += w
 				if wc >=u bc then
 					res = -1
 					ret
 				end
-				bc = 1
+				bc = wc
+				wi <<= 3
+				words += wi
+				res = 1
 				if_arch x86
-					shl @bc, cl
+					mov ecx, @w:32
+					shl @res, cl
 				elseif_arch aarch64
-					lsl @bc, @bc, @inv
+					lsl @res, @res, @w
 				end
-				w |= bc
-				mem64[words + wi * 8] = w
-				sc += 1
-				mem64[bs + Bitset.set_count] = sc
-				res := wc
+				w = mem64[words]
+				w |= res
+				mem64[words] = w
+				w = mem64[bs + Bitset.set_count]
+				w += 1
+				mem64[bs + Bitset.set_count] = w
+				res := bc
 				ret
 			end
 			wi += 1
@@ -382,10 +390,9 @@ alloc_first_zero:
 alloc_run:
 	do
 		let cur_start @ abi.arg0, cur_run @ abi.arg1, pos @ abi.arg2, valid @ abi.arg3
-		let wi @ abi.arg4, wc @ abi.arg5
 		let w @ abi.t0, tmp @ abi.t1, res @ abi.ret0
-		let bs @ abi.s0, run_len @ abi.s1, bc @ abi.s2, words @ abi.s3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let bs @ abi.s0, run_len @ abi.s1, bc @ abi.s2, words @ abi.s3, wi @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wc_slot: u64), align 16
 			bs = cur_start
 			run_len = cur_run
 			bc = mem64[bs + Bitset.bit_count]
@@ -405,11 +412,16 @@ alloc_run:
 				goto .done
 			end
 			words = mem64[bs + Bitset.words]
-			wc = mem64[bs + Bitset.word_count]
+			w = mem64[bs + Bitset.word_count]
+			mem64[stack + frame.wc_slot] = w
 			wi = 0
 			cur_start = 0
 			cur_run = 0
-			while wi <u wc do
+			while bs ~= 0 do
+				tmp = mem64[stack + frame.wc_slot]
+				if wi >=u tmp then
+					break
+				end
 				pos = wi
 				pos <<= 6
 				valid = bc
@@ -458,48 +470,49 @@ alloc_run:
 			res = -1
 			goto .done
 			.mark_run:
-			cur_run = cur_start
+			// Reuse bc (abi.s2) for saved cur_start and wi (abi.s4) for chunk
+			bc = cur_start
+			cur_run = bc
 			pos = run_len
 			while pos >u 0 do
-				wi = cur_run
-				wi >>= 6
-				valid = cur_run
-				valid &= 63
-				w = 64
-				w -= valid
-				wc = pos
-				if wc >u w then
-					wc = w
+				w = cur_run
+				w &= 63
+				tmp = 64
+				tmp -= w
+				wi = pos
+				if wi >u tmp then
+					wi = tmp
 				end
-				if wc == 64 then
+				if wi == 64 then
 					tmp = -1
 				else
-					w = valid
-					valid = wc
 					tmp = 1
 					if_arch x86
+						mov ecx, @wi:32
 						shl @tmp, cl
 					elseif_arch aarch64
-						lsl @tmp, @tmp, @valid
+						lsl @tmp, @tmp, @wi
 					end
 					tmp -= 1
-					valid = w
 					if_arch x86
+						mov ecx, @w:32
 						shl @tmp, cl
 					elseif_arch aarch64
-						lsl @tmp, @tmp, @valid
+						lsl @tmp, @tmp, @w
 					end
 				end
-				w = mem64[words + wi * 8]
+				valid = cur_run
+				valid >>= 6
+				w = mem64[words + valid * 8]
 				w |= tmp
-				mem64[words + wi * 8] = w
-				cur_run += wc
-				pos -= wc
+				mem64[words + valid * 8] = w
+				cur_run += wi
+				pos -= wi
 			end
 			w = mem64[bs + Bitset.set_count]
 			w += run_len
 			mem64[bs + Bitset.set_count] = w
-			res := cur_start
+			res := bc
 			.done:
 		end
 		ret
@@ -507,12 +520,11 @@ alloc_run:
 
 free_run:
 	do
-		let tmp @ abi.arg0, start_idx @ abi.arg1, run_len @ abi.arg2
-		let bo @ abi.arg3, wi @ abi.arg4, words @ abi.arg5
+		let wi @ abi.arg0, start_idx @ abi.arg1, run_len @ abi.arg2, bo @ abi.arg3
 		let cleared @ abi.t0, mask @ abi.t1
-		let bs @ abi.s0
-		frame save abi.s0, align 16
-			bs = tmp
+		let bs @ abi.s0, words @ abi.s1
+		frame save abi.s0, abi.s1, align 16
+			bs = wi
 			if run_len == 0 then
 				goto .done
 			end
@@ -527,20 +539,23 @@ free_run:
 			words = mem64[bs + Bitset.words]
 			cleared = 0
 			while run_len >u 0 do
-				wi = start_idx
-				wi >>= 6
 				bo = start_idx
 				bo &= 63
 				mask = 1
 				if_arch x86
+					mov ecx, @bo:32
 					shl @mask, cl
 				elseif_arch aarch64
 					lsl @mask, @mask, @bo
 				end
+				wi = start_idx
+				wi >>= 6
 				bo = mem64[words + wi * 8]
-				tmp = bo
-				tmp &= mask
-				if tmp ~= 0 then
+				wi = bo
+				wi &= mask
+				if wi ~= 0 then
+					wi = start_idx
+					wi >>= 6
 					mask = ~mask
 					bo &= mask
 					mem64[words + wi * 8] = bo
@@ -550,9 +565,9 @@ free_run:
 				run_len -= 1
 			end
 			if cleared ~= 0 then
-				tmp = mem64[bs + Bitset.set_count]
-				tmp -= cleared
-				mem64[bs + Bitset.set_count] = tmp
+				wi = mem64[bs + Bitset.set_count]
+				wi -= cleared
+				mem64[bs + Bitset.set_count] = wi
 			end
 			.done:
 		end

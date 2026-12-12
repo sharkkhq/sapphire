@@ -6,10 +6,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Routine Contracts (all 0-stack leaf routines) ----
 
 // hydro: function load_acquire_u32(ptr: *const u32): u32
@@ -164,8 +160,9 @@ align 4
 
 load_acquire_u32:
 	do
+		let p @ abi.arg0, r @ abi.ret0
 		if_arch x86
-			mov eax, [rdi]
+			mov @r:32, dword [@p]
 		elseif_arch aarch64
 			ldar w0, [x0]
 		end
@@ -174,8 +171,9 @@ load_acquire_u32:
 
 store_release_u32:
 	do
+		let p @ abi.arg0, v @ abi.arg1
 		if_arch x86
-			mov [rdi], esi
+			mov dword [@p], @v:32
 		elseif_arch aarch64
 			stlr w1, [x0]
 		end
@@ -185,9 +183,10 @@ store_release_u32:
 // Returns (observed: ret0, succeeded: ret1)
 compare_exchange_u32:
 	do
+		let p @ abi.arg0, exp @ abi.arg1, des @ abi.arg2
 		if_arch x86
-			mov eax, esi
-			lock cmpxchg [rdi], edx
+			mov eax, @exp:32
+			lock cmpxchg dword [@p], @des:32
 			sete dl
 			movzx edx, dl
 		elseif_arch aarch64
@@ -211,9 +210,10 @@ compare_exchange_u32:
 
 exchange_u32:
 	do
+		let p @ abi.arg0, v @ abi.arg1
 		if_arch x86
-			mov eax, esi
-			xchg [rdi], eax
+			mov eax, @v:32
+			xchg dword [@p], eax
 		elseif_arch aarch64
 			.xchg32_loop:
 			ldaxr w9, [x0]
@@ -226,9 +226,10 @@ exchange_u32:
 
 fetch_add_u32:
 	do
+		let p @ abi.arg0, v @ abi.arg1
 		if_arch x86
-			mov eax, esi
-			lock xadd [rdi], eax
+			mov eax, @v:32
+			lock xadd dword [@p], eax
 		elseif_arch aarch64
 			.fadd32_loop:
 			ldaxr w9, [x0]
@@ -242,10 +243,11 @@ fetch_add_u32:
 
 fetch_sub_u32:
 	do
+		let p @ abi.arg0, v @ abi.arg1
 		if_arch x86
-			mov eax, esi
+			mov eax, @v:32
 			neg eax
-			lock xadd [rdi], eax
+			lock xadd dword [@p], eax
 		elseif_arch aarch64
 			.fsub32_loop:
 			ldaxr w9, [x0]
@@ -261,8 +263,9 @@ fetch_sub_u32:
 
 load_acquire_u64:
 	do
+		let p @ abi.arg0, r @ abi.ret0
 		if_arch x86
-			mov rax, [rdi]
+			mov @r, qword [@p]
 		elseif_arch aarch64
 			ldar x0, [x0]
 		end
@@ -271,8 +274,9 @@ load_acquire_u64:
 
 store_release_u64:
 	do
+		let p @ abi.arg0, v @ abi.arg1
 		if_arch x86
-			mov [rdi], rsi
+			mov qword [@p], @v
 		elseif_arch aarch64
 			stlr x1, [x0]
 		end
@@ -282,9 +286,10 @@ store_release_u64:
 // Returns (observed: ret0, succeeded: ret1)
 compare_exchange_u64:
 	do
+		let p @ abi.arg0, exp @ abi.arg1, des @ abi.arg2
 		if_arch x86
-			mov rax, rsi
-			lock cmpxchg [rdi], rdx
+			mov rax, @exp
+			lock cmpxchg qword [@p], @des
 			sete dl
 			movzx edx, dl
 		elseif_arch aarch64
@@ -308,9 +313,10 @@ compare_exchange_u64:
 
 exchange_u64:
 	do
+		let p @ abi.arg0, v @ abi.arg1
 		if_arch x86
-			mov rax, rsi
-			xchg [rdi], rax
+			mov rax, @v
+			xchg qword [@p], rax
 		elseif_arch aarch64
 			.xchg64_loop:
 			ldaxr x9, [x0]
@@ -323,9 +329,10 @@ exchange_u64:
 
 fetch_add_u64:
 	do
+		let p @ abi.arg0, v @ abi.arg1
 		if_arch x86
-			mov rax, rsi
-			lock xadd [rdi], rax
+			mov rax, @v
+			lock xadd qword [@p], rax
 		elseif_arch aarch64
 			.fadd64_loop:
 			ldaxr x9, [x0]
@@ -339,10 +346,11 @@ fetch_add_u64:
 
 fetch_sub_u64:
 	do
+		let p @ abi.arg0, v @ abi.arg1
 		if_arch x86
-			mov rax, rsi
+			mov rax, @v
 			neg rax
-			lock xadd [rdi], rax
+			lock xadd qword [@p], rax
 		elseif_arch aarch64
 			.fsub64_loop:
 			ldaxr x9, [x0]

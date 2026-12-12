@@ -5,10 +5,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Contracts ----
 
 // hydro: function divrem_u64(a: u64, b: u64): (u64, u64)
@@ -24,7 +20,7 @@ end
 contract div_u64_checked
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
-	clobbers  flags
+	clobbers  abi.t0, flags
 	stack_max 0
 	stack_net 0
 end
@@ -60,7 +56,7 @@ end
 contract shl_mask64
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, flags
+	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
 end
@@ -69,7 +65,7 @@ end
 contract shr_mask64
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, flags
+	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
 end
@@ -78,7 +74,7 @@ end
 contract sar_mask64
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, flags
+	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
 end
@@ -87,7 +83,7 @@ end
 contract shl_mask32
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, flags
+	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
 end
@@ -96,7 +92,7 @@ end
 contract shr_mask32
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, flags
+	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
 end
@@ -105,7 +101,7 @@ end
 contract sar_mask32
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, flags
+	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
 end
@@ -114,7 +110,7 @@ end
 contract rotl64
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, abi.t0, flags
+	clobbers  abi.arg0, abi.arg3, abi.t0, flags
 	stack_max 0
 	stack_net 0
 end
@@ -123,7 +119,7 @@ end
 contract rotr64
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, flags
+	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
 end
@@ -132,7 +128,7 @@ end
 contract rotl32
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, abi.t0, flags
+	clobbers  abi.arg0, abi.arg3, abi.t0, flags
 	stack_max 0
 	stack_net 0
 end
@@ -141,7 +137,7 @@ end
 contract rotr32
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg3, flags
+	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
 end
@@ -204,9 +200,10 @@ divrem_u64:
 			msub @r, @tmp, @b, @a
 			mov @q, @tmp
 		elseif_arch x86_64
+			mov @tmp, @b
 			mov @q, @a
 			xor edx, edx
-			div @b
+			div @tmp
 		end
 		ret
 	end
@@ -216,6 +213,7 @@ div_u64_checked:
 	do
 		let a @ abi.arg0, b @ abi.arg1
 		let q @ abi.ret0, ok @ abi.ret1
+		let tmp @ abi.t0
 
 		if b == 0 then
 			q = 0
@@ -226,9 +224,10 @@ div_u64_checked:
 		if_arch aarch64
 			udiv @q, @a, @b
 		elseif_arch x86_64
+			mov @tmp, @b
 			mov @q, @a
 			xor edx, edx
-			div @b
+			div @tmp
 		end
 		ok = 1
 		ret
@@ -251,9 +250,10 @@ mod_u64_checked:
 			udiv @tmp, @a, @b
 			msub @rem, @tmp, @b, @a
 		elseif_arch x86_64
+			mov @tmp, @b
 			mov @rem, @a
 			xor edx, edx
-			div @b
+			div @tmp
 			mov @rem, rdx
 		end
 		ok = 1
@@ -289,9 +289,10 @@ div_s64_checked:
 		if_arch aarch64
 			sdiv @q, @a, @b
 		elseif_arch x86_64
+			mov @t0, @b
 			mov @q, @a
 			cqo
-			idiv @b
+			idiv @t0
 		end
 		ok = 1
 		ret
@@ -327,9 +328,10 @@ mod_s64_checked:
 			sdiv @t0, @a, @b
 			msub @rem, @t0, @b, @a
 		elseif_arch x86_64
+			mov @t0, @b
 			mov @rem, @a
 			cqo
-			idiv @b
+			idiv @t0
 			mov @rem, rdx
 		end
 		ok = 1
@@ -339,14 +341,14 @@ mod_s64_checked:
 // shl_mask64 — logical left shift 64-bit by (n & 63)
 shl_mask64:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0
 
 		r := x
 		if_arch aarch64
 			lsl @r, @r, @n
 		elseif_arch x86_64
-			mov @cnt, @n
+			mov ecx, @n:32
 			shl @r, cl
 		end
 		ret
@@ -355,14 +357,14 @@ shl_mask64:
 // shr_mask64 — logical right shift 64-bit by (n & 63)
 shr_mask64:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0
 
 		r := x
 		if_arch aarch64
 			lsr @r, @r, @n
 		elseif_arch x86_64
-			mov @cnt, @n
+			mov ecx, @n:32
 			shr @r, cl
 		end
 		ret
@@ -371,14 +373,14 @@ shr_mask64:
 // sar_mask64 — arithmetic right shift 64-bit by (n & 63)
 sar_mask64:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0
 
 		r := x
 		if_arch aarch64
 			asr @r, @r, @n
 		elseif_arch x86_64
-			mov @cnt, @n
+			mov ecx, @n:32
 			sar @r, cl
 		end
 		ret
@@ -387,14 +389,14 @@ sar_mask64:
 // shl_mask32 — logical left shift 32-bit by (n & 31), zero-extended to 64-bit
 shl_mask32:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0
 
 		r:32 := x:32
 		if_arch aarch64
 			lsl @r:32, @r:32, @n:32
 		elseif_arch x86_64
-			mov @cnt:32, @n:32
+			mov ecx, @n:32
 			shl @r:32, cl
 		end
 		ret
@@ -403,14 +405,14 @@ shl_mask32:
 // shr_mask32 — logical right shift 32-bit by (n & 31), zero-extended to 64-bit
 shr_mask32:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0
 
 		r:32 := x:32
 		if_arch aarch64
 			lsr @r:32, @r:32, @n:32
 		elseif_arch x86_64
-			mov @cnt:32, @n:32
+			mov ecx, @n:32
 			shr @r:32, cl
 		end
 		ret
@@ -419,14 +421,14 @@ shr_mask32:
 // sar_mask32 — arithmetic right shift 32-bit by (n & 31), zero-extended to 64-bit
 sar_mask32:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0
 
 		r:32 := x:32
 		if_arch aarch64
 			asr @r:32, @r:32, @n:32
 		elseif_arch x86_64
-			mov @cnt:32, @n:32
+			mov ecx, @n:32
 			sar @r:32, cl
 		end
 		ret
@@ -435,7 +437,7 @@ sar_mask32:
 // rotl64 — rotate left 64-bit by (n & 63)
 rotl64:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0, negn @ abi.t0
 
 		r := x
@@ -443,7 +445,7 @@ rotl64:
 			neg @negn, @n
 			ror @r, @r, @negn
 		elseif_arch x86_64
-			mov @cnt, @n
+			mov ecx, @n:32
 			rol @r, cl
 		end
 		ret
@@ -452,14 +454,14 @@ rotl64:
 // rotr64 — rotate right 64-bit by (n & 63)
 rotr64:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0
 
 		r := x
 		if_arch aarch64
 			ror @r, @r, @n
 		elseif_arch x86_64
-			mov @cnt, @n
+			mov ecx, @n:32
 			ror @r, cl
 		end
 		ret
@@ -468,7 +470,7 @@ rotr64:
 // rotl32 — rotate left 32-bit by (n & 31), zero-extended to 64-bit
 rotl32:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0, negn @ abi.t0
 
 		r:32 := x:32
@@ -476,7 +478,7 @@ rotl32:
 			neg @negn:32, @n:32
 			ror @r:32, @r:32, @negn:32
 		elseif_arch x86_64
-			mov @cnt:32, @n:32
+			mov ecx, @n:32
 			rol @r:32, cl
 		end
 		ret
@@ -485,14 +487,14 @@ rotl32:
 // rotr32 — rotate right 32-bit by (n & 31), zero-extended to 64-bit
 rotr32:
 	do
-		let x @ abi.arg0, n @ abi.arg1, cnt @ abi.arg3
+		let x @ abi.arg0, n @ abi.arg1
 		let r @ abi.ret0
 
 		r:32 := x:32
 		if_arch aarch64
 			ror @r:32, @r:32, @n:32
 		elseif_arch x86_64
-			mov @cnt:32, @n:32
+			mov ecx, @n:32
 			ror @r:32, cl
 		end
 		ret

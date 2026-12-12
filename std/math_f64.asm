@@ -7,15 +7,11 @@
 //     sysv_x64 : inputs xmm0 [, xmm1], output xmm0 (baseline SSE2 only)
 //   GP-ABI bit-pattern wrappers (annotated with hydro function signatures):
 //     aapcs64  : input x0 (f64 bits), output x0 (f64 bits)
-//     sysv_x64 : input rdi (f64 bits), output rax (f64 bits)
+//     x86-64  : input abi.arg0 (f64 bits), output abi.ret0 (f64 bits)
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
-// ---- Constants (offsets into math_f64_consts) ----
+// ---- Constants (offsets into _consts) ----
 MF64_ONE        = 0
 MF64_HALF       = 8
 MF64_TWO        = 16
@@ -469,7 +465,7 @@ elseif_arch x86_64
 	contract tan_f64
 		inputs    xmm0
 		outputs   xmm0
-		clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm6, flags
+		clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm5, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -490,7 +486,7 @@ elseif_arch x86_64
 	contract pow_f64
 		inputs    xmm0, xmm1
 		outputs   xmm0
-		clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm6, flags
+		clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm5, flags
 		stack_max 32
 		stack_net 0
 	end
@@ -561,7 +557,7 @@ elseif_arch x86_64
 	contract tan_f32
 		inputs    xmm0
 		outputs   xmm0
-		clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm6, flags
+		clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm5, flags
 		stack_max 16
 		stack_net 0
 	end
@@ -624,7 +620,7 @@ elseif_arch x86_64
 	contract pow_f32
 		inputs    xmm0, xmm1
 		outputs   xmm0
-		clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm6, flags
+		clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm5, flags
 		stack_max 48
 		stack_net 0
 	end
@@ -650,40 +646,78 @@ elseif_arch x86_64
 		stack_net 0
 	end
 
-	contract sin_bits
-		inputs    rdi
-		outputs   rax
-		clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
-		stack_max 16
-		stack_net 0
-	end
-	contract exp_bits
-		inputs    rdi
-		outputs   rax
-		clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
-		stack_max 16
-		stack_net 0
-	end
-	contract log_bits
-		inputs    rdi
-		outputs   rax
-		clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
-		stack_max 16
-		stack_net 0
-	end
-	contract sqrt_bits
-		inputs    rdi
-		outputs   rax
-		clobbers  xmm0
-		stack_max 0
-		stack_net 0
-	end
-	contract tanh_bits
-		inputs    rdi
-		outputs   rax
-		clobbers  rcx, rdx, r8, r10, r11, xmm0..xmm5, flags
-		stack_max 48
-		stack_net 0
+	if_abi win64_x64
+		contract sin_bits
+			inputs    rcx
+			outputs   rax
+			clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
+			stack_max 16
+			stack_net 0
+		end
+		contract exp_bits
+			inputs    rcx
+			outputs   rax
+			clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
+			stack_max 16
+			stack_net 0
+		end
+		contract log_bits
+			inputs    rcx
+			outputs   rax
+			clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
+			stack_max 16
+			stack_net 0
+		end
+		contract sqrt_bits
+			inputs    rcx
+			outputs   rax
+			clobbers  xmm0
+			stack_max 0
+			stack_net 0
+		end
+		contract tanh_bits
+			inputs    rcx
+			outputs   rax
+			clobbers  rcx, rdx, r8, r10, r11, xmm0..xmm5, flags
+			stack_max 48
+			stack_net 0
+		end
+	else
+		contract sin_bits
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
+			stack_max 16
+			stack_net 0
+		end
+		contract exp_bits
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
+			stack_max 16
+			stack_net 0
+		end
+		contract log_bits
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
+			stack_max 16
+			stack_net 0
+		end
+		contract sqrt_bits
+			inputs    rdi
+			outputs   rax
+			clobbers  xmm0
+			stack_max 0
+			stack_net 0
+		end
+		contract tanh_bits
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, rdx, r8, r10, r11, xmm0..xmm5, flags
+			stack_max 48
+			stack_net 0
+		end
 	end
 end
 
@@ -692,7 +726,7 @@ end
 // ============================================================================
 region rodata, align=16
 
-math_f64_consts:
+_consts:
 	qword 0x3ff0000000000000 // +0:   1.0
 	qword 0x3fe0000000000000 // +8:   0.5
 	qword 0x4000000000000000 // +16:  2.0
@@ -843,7 +877,7 @@ if_arch aarch64
 
 		// exp_f64(d0) -> d0
 	exp_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		ldr d1, [x9, MF64_EXP_MAX]
@@ -901,7 +935,7 @@ if_arch aarch64
 
 		// exp2_f64(d0) -> d0
 	exp2_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		ldr d1, [x9, MF64_EXP2_MAX]
@@ -949,7 +983,7 @@ if_arch aarch64
 
 		// log_f64(d0) -> d0
 	log_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fcmp d0, 0.0
@@ -1026,7 +1060,7 @@ if_arch aarch64
 
 		// log2_f64(d0) -> d0
 	log2_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fcmp d0, 0.0
@@ -1093,7 +1127,7 @@ if_arch aarch64
 
 		// sin_f64(d0) -> d0
 	sin_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fmov x0, d0
 		lsl x1, x0, 1
 		cbz x1, .ret_self       // ±0.0 -> ±0.0
@@ -1167,7 +1201,7 @@ if_arch aarch64
 
 		// cos_f64(d0) -> d0
 	cos_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fmov x0, d0
 		lsl x1, x0, 1
 		cbz x1, .ret_one
@@ -1241,7 +1275,7 @@ if_arch aarch64
 
 		// tan_f64(d0) -> d0
 	tan_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fmov x0, d0
 		lsl x1, x0, 1
 		cbz x1, .ret_self
@@ -1310,7 +1344,7 @@ if_arch aarch64
 
 		// atan_f64(d0) -> d0
 	atan_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fmov x0, d0
@@ -1374,7 +1408,7 @@ if_arch aarch64
 
 		// atan2_f64(d0=y, d1=x) -> d0
 	atan2_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		// NaN check
 		fcmp d0, d0
 		b.vs .ret_nan
@@ -1442,7 +1476,7 @@ if_arch aarch64
 		add sp, sp, 32
 
 		cbz x3, .done_leaf      // x > 0 -> atan(y/x)
-		adr x9, math_f64_consts
+		adr x9, _consts
 		ldr d1, [x9, MF64_PI]
 		cbnz x2, .sub_pi
 		fadd d0, d0, d1
@@ -1457,7 +1491,7 @@ if_arch aarch64
 
 		// pow_f64(d0=base, d1=exp) -> d0
 	pow_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		// exp == 0 -> 1.0 (even if base is NaN)
 		fcmp d1, 0.0
 		b.eq .ret_one
@@ -1527,7 +1561,7 @@ if_arch aarch64
 
 		// tanh_f64(d0) -> d0
 	tanh_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fmov x0, d0
@@ -1554,7 +1588,7 @@ if_arch aarch64
 		ldr x2, [sp, 8]
 		add sp, sp, 32
 
-		adr x9, math_f64_consts
+		adr x9, _consts
 		ldr d1, [x9, MF64_ONE]
 		fsub d2, d0, d1
 		fadd d3, d0, d1
@@ -1587,7 +1621,7 @@ if_arch aarch64
 
 		// sigmoid_f64(d0) -> d0
 	sigmoid_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fcmp d0, 0.0
@@ -1603,7 +1637,7 @@ if_arch aarch64
 		bl exp_f64
 		ldr x30, [sp]
 		add sp, sp, 32
-		adr x9, math_f64_consts
+		adr x9, _consts
 		ldr d1, [x9, MF64_ONE]
 		fadd d2, d1, d0
 		fdiv d0, d1, d2
@@ -1619,7 +1653,7 @@ if_arch aarch64
 		bl exp_f64
 		ldr x30, [sp]
 		add sp, sp, 32
-		adr x9, math_f64_consts
+		adr x9, _consts
 		ldr d1, [x9, MF64_ONE]
 		fadd d2, d1, d0
 		fdiv d0, d0, d2
@@ -1635,7 +1669,7 @@ if_arch aarch64
 
 		// asin_f64(d0=x) -> d0
 	asin_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_nan
 		fabs d1, d0             // d1 = |x|
@@ -1671,7 +1705,7 @@ if_arch aarch64
 
 		// acos_f64(d0=x) -> d0
 	acos_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_nan
 		fabs d1, d0             // d1 = |x|
@@ -1713,7 +1747,7 @@ if_arch aarch64
 
 		// hypot_f64(d0=x, d1=y) -> d0
 	hypot_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fmov x0, d0
 		fmov x1, d1
 		ldr x2, [x9, MF64_ABS_MASK]
@@ -1758,7 +1792,7 @@ if_arch aarch64
 
 		// cbrt_f64(d0=x) -> d0
 	cbrt_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fmov x0, d0
 		ldr x1, [x9, MF64_SIGN_MASK]
 		and x10, x0, x1         // x10 = sign bit
@@ -1837,7 +1871,7 @@ if_arch aarch64
 
 		// fmod_f64(d0=x, d1=y) -> d0
 	fmod_f64:
-		adr x9, math_f64_consts
+		adr x9, _consts
 		fmov x0, d0             // ux
 		fmov x1, d1             // uy
 		ldr x2, [x9, MF64_SIGN_MASK]
@@ -2160,7 +2194,7 @@ elseif_arch x86_64
 
 		// floor_f64(xmm0) -> xmm0 (pure SSE2, no SSE4.1)
 	floor_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rax, xmm0
 		and rax, qword [r10 + MF64_ABS_MASK]
 		test rax, rax
@@ -2179,7 +2213,7 @@ elseif_arch x86_64
 
 		// ceil_f64(xmm0) -> xmm0 (pure SSE2, no SSE4.1)
 	ceil_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rdx, xmm0
 		mov rax, rdx
 		and rax, qword [r10 + MF64_ABS_MASK]
@@ -2209,7 +2243,7 @@ elseif_arch x86_64
 
 		// trunc_f64(xmm0) -> xmm0 (pure SSE2, no SSE4.1)
 	trunc_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rdx, xmm0
 		mov rax, rdx
 		and rax, qword [r10 + MF64_ABS_MASK]
@@ -2260,7 +2294,7 @@ elseif_arch x86_64
 
 		// exp_f64(xmm0) -> xmm0
 	exp_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_self
 		ucomisd xmm0, qword [r10 + MF64_EXP_MAX]
@@ -2316,7 +2350,7 @@ elseif_arch x86_64
 
 		// exp2_f64(xmm0) -> xmm0
 	exp2_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_self
 		ucomisd xmm0, qword [r10 + MF64_EXP2_MAX]
@@ -2365,7 +2399,7 @@ elseif_arch x86_64
 
 		// log_f64(xmm0) -> xmm0
 	log_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_self
 		ucomisd xmm0, qword [r10 + MF64_ZERO]
@@ -2439,7 +2473,7 @@ elseif_arch x86_64
 
 		// log2_f64(xmm0) -> xmm0
 	log2_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_self
 		ucomisd xmm0, qword [r10 + MF64_ZERO]
@@ -2509,7 +2543,7 @@ elseif_arch x86_64
 
 		// sin_f64(xmm0) -> xmm0
 	sin_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rax, xmm0
 		shl rax, 1
 		jz .ret_self
@@ -2586,7 +2620,7 @@ elseif_arch x86_64
 
 		// cos_f64(xmm0) -> xmm0
 	cos_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rax, xmm0
 		shl rax, 1
 		jz .ret_one
@@ -2666,7 +2700,7 @@ elseif_arch x86_64
 
 		// tan_f64(xmm0) -> xmm0
 	tan_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rax, xmm0
 		shl rax, 1
 		jz .ret_self
@@ -2709,7 +2743,7 @@ elseif_arch x86_64
 		movsd xmm5, xmm1
 		addsd xmm5, xmm3
 
-		// cos_poly -> xmm6
+		// cos_poly -> xmm4
 		lea r11, [rel tbl_cos_c]
 		movsd xmm3, qword [r11]
 		add r11, 8
@@ -2721,16 +2755,16 @@ elseif_arch x86_64
 		dec edx
 		jnz .cos_p
 		mulsd xmm3, xmm2
-		movsd xmm6, qword [r10 + MF64_ONE]
-		addsd xmm6, xmm3
+		movsd xmm4, qword [r10 + MF64_ONE]
+		addsd xmm4, xmm3
 
 		test rax, 1
 		jnz .odd_q
 		movsd xmm0, xmm5
-		divsd xmm0, xmm6
+		divsd xmm0, xmm4
 		ret
 	.odd_q:
-		movq rcx, xmm6
+		movq rcx, xmm4
 		xor rcx, qword [r10 + MF64_SIGN_MASK]
 		movq xmm0, rcx
 		divsd xmm0, xmm5
@@ -2742,7 +2776,7 @@ elseif_arch x86_64
 
 		// atan_f64(xmm0) -> xmm0
 	atan_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_self
 		movq rax, xmm0
@@ -2810,7 +2844,7 @@ elseif_arch x86_64
 
 		// atan2_f64(xmm0=y, xmm1=x) -> xmm0
 	atan2_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_nan
 		ucomisd xmm1, xmm1
@@ -2880,7 +2914,7 @@ elseif_arch x86_64
 
 		test r9, r9
 		jz .done_leaf
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		test r8, r8
 		jnz .sub_pi
 		addsd xmm0, qword [r10 + MF64_PI]
@@ -2895,7 +2929,7 @@ elseif_arch x86_64
 
 		// pow_f64(xmm0=base, xmm1=exp) -> xmm0
 	pow_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm1, qword [r10 + MF64_ZERO]
 		jp .chk_one
 		je .ret_one
@@ -2957,7 +2991,7 @@ elseif_arch x86_64
 		add rsp, 24
 		test r8, r8
 		jz .done
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rax, xmm0
 		xor rax, qword [r10 + MF64_SIGN_MASK]
 		movq xmm0, rax
@@ -2975,7 +3009,7 @@ elseif_arch x86_64
 
 		// tanh_f64(xmm0) -> xmm0
 	tanh_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_self
 		movq rax, xmm0
@@ -2997,7 +3031,7 @@ elseif_arch x86_64
 		mov r8, qword [rsp]
 		add rsp, 24
 
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movsd xmm1, qword [r10 + MF64_ONE]
 		movsd xmm2, xmm0
 		subsd xmm2, xmm1
@@ -3032,7 +3066,7 @@ elseif_arch x86_64
 
 		// sigmoid_f64(xmm0) -> xmm0
 	sigmoid_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_self
 		ucomisd xmm0, qword [r10 + MF64_ZERO]
@@ -3046,7 +3080,7 @@ elseif_arch x86_64
 		movq xmm0, rax
 		call exp_f64
 		add rsp, 24
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movsd xmm1, qword [r10 + MF64_ONE]
 		movsd xmm2, xmm1
 		addsd xmm2, xmm0
@@ -3060,7 +3094,7 @@ elseif_arch x86_64
 		sub rsp, 24
 		call exp_f64
 		add rsp, 24
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movsd xmm1, qword [r10 + MF64_ONE]
 		addsd xmm1, xmm0
 		divsd xmm0, xmm1
@@ -3076,7 +3110,7 @@ elseif_arch x86_64
 
 		// asin_f64(xmm0=x) -> xmm0
 	asin_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_nan
 		movq rax, xmm0
@@ -3113,7 +3147,7 @@ elseif_arch x86_64
 
 		// acos_f64(xmm0=x) -> xmm0
 	acos_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		ucomisd xmm0, xmm0
 		jp .ret_nan
 		movq rax, xmm0
@@ -3157,7 +3191,7 @@ elseif_arch x86_64
 
 		// hypot_f64(xmm0=x, xmm1=y) -> xmm0
 	hypot_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rax, xmm0
 		movq rcx, xmm1
 		mov rdx, qword [r10 + MF64_ABS_MASK]
@@ -3202,7 +3236,7 @@ elseif_arch x86_64
 
 		// cbrt_f64(xmm0=x) -> xmm0
 	cbrt_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rax, xmm0
 		mov r8, rax
 		and r8, qword [r10 + MF64_SIGN_MASK]    // r8 = sign bit
@@ -3289,7 +3323,7 @@ elseif_arch x86_64
 
 		// fmod_f64(xmm0=x, xmm1=y) -> xmm0
 	fmod_f64:
-		lea r10, [rel math_f64_consts]
+		lea r10, [rel _consts]
 		movq rax, xmm0                          // ux
 		movq rdx, xmm1                          // uy
 		mov r8, rax
@@ -3528,7 +3562,11 @@ elseif_arch x86_64
 		// ---- GP-ABI bit-pattern wrappers ----
 	sin_bits:
 		sub rsp, 8
-		movq xmm0, rdi
+		if_abi win64_x64
+			movq xmm0, rcx
+		else
+			movq xmm0, rdi
+		end
 		call sin_f64
 		movq rax, xmm0
 		add rsp, 8
@@ -3536,7 +3574,11 @@ elseif_arch x86_64
 
 	exp_bits:
 		sub rsp, 8
-		movq xmm0, rdi
+		if_abi win64_x64
+			movq xmm0, rcx
+		else
+			movq xmm0, rdi
+		end
 		call exp_f64
 		movq rax, xmm0
 		add rsp, 8
@@ -3544,21 +3586,33 @@ elseif_arch x86_64
 
 	log_bits:
 		sub rsp, 8
-		movq xmm0, rdi
+		if_abi win64_x64
+			movq xmm0, rcx
+		else
+			movq xmm0, rdi
+		end
 		call log_f64
 		movq rax, xmm0
 		add rsp, 8
 		ret
 
 	sqrt_bits:
-		movq xmm0, rdi
+		if_abi win64_x64
+			movq xmm0, rcx
+		else
+			movq xmm0, rdi
+		end
 		sqrtsd xmm0, xmm0
 		movq rax, xmm0
 		ret
 
 	tanh_bits:
 		sub rsp, 8
-		movq xmm0, rdi
+		if_abi win64_x64
+			movq xmm0, rcx
+		else
+			movq xmm0, rdi
+		end
 		call tanh_f64
 		movq rax, xmm0
 		add rsp, 8
