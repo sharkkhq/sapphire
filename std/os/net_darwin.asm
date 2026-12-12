@@ -1,635 +1,1686 @@
-// std/os/net_darwin.asm — Layer 2: macOS ARM64 BSD TCP/UDP Networking (raw XNU syscalls)
-// Target: `darwin_a64` (Apple Silicon ARM64).
-// Dependencies: Layer 0 (std/abi/darwin.asm), Layer 2 (std/os/darwin.asm).
-// Zero libc, zero hidden globals, 0 bytes emitted on import, 100% contract-verified.
+// std/os/net_darwin.asm — Layer 2: Dual-Arch macOS BSD TCP/UDP Networking & DNS Resolver (raw XNU syscalls)
+// Targets: `darwin_a64` (Apple Silicon ARM64) & `darwin_x64` (macOS x86-64).
+// Dependencies: Layer 0 (std/abi/darwin.asm), Layer 1 (std/net/http.asm, std/net/dns.asm).
+// Zero libc, zero hidden globals, 0 bytes emitted on import, 100% contract-verified & pin-safe.
+// Regions: text, dns_text
 //
-// Matches std/os/net_linux.asm core surface:
-//   tcp_listen(ipv4_net_u32, port_host_u16, backlog) -> listen_fd or -errno
-//   tcp_accept(listen_fd, nonblock_flag)             -> client_fd or -errno
-//   tcp_connect(ipv4_net_u32, port_host_u16)         -> sock_fd or -errno
-//   send_all(fd, buf, len)                           -> bytes sent or -errno
-//   recv_some(fd, buf, len)                          -> bytes read, 0=EOF, or -errno
-//   local_port(fd)                             -> host-order u16 port or -errno
-//   set_nonblock(fd)                                 -> 0 or -errno
+// Matches std/os/net_linux.asm surface:
+//   tcp_listen(ipv4_net_u32, port_host_u16, backlog)           -> listen_fd or -errno
+//   tcp_accept(listen_fd, nonblock_flag)                       -> client_fd or -errno (SO_NOSIGPIPE + TCP_NODELAY)
+//   tcp_accept_peer(listen_fd, nonblock_flag, out_peer)        -> client_fd or -errno (SO_NOSIGPIPE + TCP_NODELAY)
+//   tcp_connect(ipv4_net_u32, port_host_u16)                   -> sock_fd or -errno (SO_NOSIGPIPE + TCP_NODELAY)
+//   tcp_connect_nonblock(ipv4_net_u32, port_host_u16)          -> sock_fd (>=0, immediate or EINPROGRESS) or -errno
+//   socket_error(fd)                                           -> 0 on success or -errno
+//   local_port(fd)                                             -> host-order u16 port or -errno
+//   set_nonblock(fd, enable)                                   -> 0 or -errno
+//   set_sockopt(fd, level, optname, val_i32)                   -> 0 or -errno
+//   get_sockopt(fd, level, optname, out_i32)                   -> 0 or -errno
+//   send_all(fd, buf, len)                                     -> bytes sent or -errno
+//   recv_some(fd, buf, len)                                    -> bytes read, 0=EOF, or -errno
+//   udp_socket, udp_bind, udp_sendto, udp_recvfrom, shutdown, close
+//   resolve_ipv4(host_cstr)                                    -> net-order IPv4 u32 or -1 (region dns_text)
 
 module_version 1, 0, 0
 
 import "../abi/darwin.asm" as dar
 import "../net/http.asm" as http
 import "../net/dns.asm" as dns
-import "darwin.asm" as dos
-import "kqueue_darwin.asm" as kq
 
-if_abi darwin_a64
+if_abi darwin
 
+	_SYS_GETSOCKOPT = 118
+	_IPPROTO_TCP    = 6
+	_TCP_NODELAY    = 1
+	_SO_KEEPALIVE   = 0x0008
+	_SO_SNDBUF      = 0x1001
+	_SO_RCVBUF      = 0x1002
+	_SO_ERROR       = 0x1007
+	_SO_NOSIGPIPE   = 0x1022
+	_EINPROGRESS    = 36
+
+	// ============================================================================
+	// Unified Contracts (`darwin_a64`, `darwin_x64`)
+	// ============================================================================
+
+	// hydro: function set_nonblock(fd: i64, enable: u32): i64
 	contract set_nonblock
-		inputs    x0
-		outputs   x0
-		clobbers  x1, x2, x9, x16, flags
-		stack_max 16
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 32
 		stack_net 0
 	end
 
+	// hydro: function local_port(fd: i64): i64
 	contract local_port
-		inputs    x0
-		outputs   x0
-		clobbers  x1, x2, x9, x16, flags
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
 		stack_max 48
 		stack_net 0
 	end
 
-	contract tcp_listen
-		inputs    x0, x1, x2
-		outputs   x0
-		clobbers  x1..x5, x9, x16, flags
-		stack_max 112
+	// hydro: function set_sockopt(fd: i64, level: u32, optname: u32, val_i32: i32): i64
+	contract set_sockopt
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 32
 		stack_net 0
 	end
 
-	contract tcp_accept
-		inputs    x0, x1
-		outputs   x0
-		clobbers  x1, x2, x9, x16, flags
-		stack_max 48
+	// hydro: function get_sockopt(fd: i64, level: u32, optname: u32, out_i32: *i32): i64
+	contract get_sockopt
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 32
 		stack_net 0
 	end
 
-	contract tcp_connect
-		inputs    x0, x1
-		outputs   x0
-		clobbers  x1..x3, x9, x16, flags
-		stack_max 96
-		stack_net 0
-	end
-
-	contract send_all
-		inputs    x0, x1, x2
-		outputs   x0
-		clobbers  x1..x5, x9, x16, flags
+	// hydro: function socket_error(fd: i64): i64
+	contract socket_error
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
 		stack_max 64
 		stack_net 0
 	end
 
+	// hydro: function tcp_listen(ipv4_net: u32, port_host: u16, backlog: i32): i64
+	contract tcp_listen
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	// hydro: function tcp_accept(listen_fd: i64, nonblock: u32): i64
+	contract tcp_accept
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	// hydro: function tcp_accept_peer(listen_fd: i64, nonblock: u32, out_peer: *u8): i64
+	contract tcp_accept_peer
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	// hydro: function tcp_connect(ipv4_net: u32, port_host: u16): i64
+	contract tcp_connect
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	// hydro: function tcp_connect_nonblock(ipv4_net: u32, port_host: u16): i64
+	contract tcp_connect_nonblock
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	// hydro: function send_all(fd: i64, buf: *const u8, len: usize): isize
+	contract send_all
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	// hydro: function recv_some(fd: i64, buf: *u8, len: usize): isize
 	contract recv_some
-		inputs    x0, x1, x2
-		outputs   x0
-		clobbers  x1..x5, x9, x10, x16, flags
-		stack_max 16
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 48
 		stack_net 0
 	end
 
 	// hydro: function udp_socket(): i32
 	contract udp_socket
 		inputs    none
-		outputs   x0
-		clobbers  x1, x2, x16, flags
-		stack_max 0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 16
 		stack_net 0
 	end
 
 	// hydro: function udp_bind(sock: i32, ipv4_net: u32, port_host: u16): i32
 	contract udp_bind
-		inputs    x0, x1, x2
-		outputs   x0
-		clobbers  x1, x2, x9, x10, x16, flags
-		stack_max 32
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 48
 		stack_net 0
 	end
 
 	// hydro: function udp_sendto(sock: i32, buf: *const u8, len: usize, dst_addr: *const u8): isize
 	contract udp_sendto
-		inputs    x0, x1, x2, x3
-		outputs   x0
-		clobbers  x1, x3, x4, x5, x9, x10, x16, flags
-		stack_max 0
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
 		stack_net 0
 	end
 
 	// hydro: function udp_recvfrom(sock: i32, buf: *u8, len: usize, src_addr: *u8): isize
 	contract udp_recvfrom
-		inputs    x0, x1, x2, x3
-		outputs   x0
-		clobbers  x1, x3, x4, x5, x9, x10, x16, flags
-		stack_max 32
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
 		stack_net 0
 	end
 
 	// hydro: function shutdown(sock: i32, how: i32): i32
 	contract shutdown
-		inputs    x0, x1
-		outputs   x0
-		clobbers  x1, x16, flags
-		stack_max 0
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 16
 		stack_net 0
 	end
 
 	// hydro: function close(sock: i32): i32
 	contract close
-		inputs    x0
-		outputs   x0
-		clobbers  x1, x16, flags
-		stack_max 0
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 16
 		stack_net 0
 	end
 
-	contract resolve_ipv4
-		inputs    x0
-		outputs   x0
-		clobbers  x1..x17, flags
-		stack_max 1280
+	contract _lookup_hosts
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 3200
 		stack_net 0
 	end
+
+	contract _read_resolv_ns
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 1152
+		stack_net 0
+	end
+
+	// hydro: function resolve_ipv4(host_cstr: *const u8): i64
+	contract resolve_ipv4
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 4608
+		stack_net 0
+	end
+
+	// ============================================================================
+	// Core Networking Region
+	// ============================================================================
 
 	region text, align=16
 
-	// set_nonblock(x0=fd) -> x0=0 or -errno
-	align 4
+	// set_nonblock(arg0=fd, arg1=enable_u32) -> ret0=0 or -errno
+	align 16
 	set_nonblock:
-		mov x9, x0
-		mov x1, dar.F_GETFL
-		mov x2, 0
-		mov x16, dar.SYS_FCNTL
-		svc 0x80
-		b.cs .snb_err
-		orr x2, x0, dar.O_NONBLOCK
-		mov x0, x9
-		mov x1, dar.F_SETFL
-		mov x16, dar.SYS_FCNTL
-		svc 0x80
-		b.cs .snb_err
-		mov x0, 0
-		ret
-	.snb_err:
-		neg x0, x0
-		ret
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, en @ abi.s1
+			frame save abi.s0, abi.s1, align 16
+				fd = a0
+				en:32 = a1:32
 
-		// local_port(x0=fd) -> x0=host_u16_port or -errno
-		align 4
+				a0 = fd
+				a1 = dar.F_GETFL
+				a2 = 0
+				if_arch aarch64
+					mov x16, dar.SYS_FCNTL
+					svc 0x80
+					b.cc .snb_g_ok
+					neg x0, x0
+					.snb_g_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_FCNTL
+					syscall
+					jnc .snb_g_ok
+					neg rax
+					.snb_g_ok:
+				end
+				if rv <s 0 then
+					goto .ret
+				end
+
+				t0 = rv
+				if en:32 ~= 0 then
+					t0 |= dar.O_NONBLOCK
+				else
+					movi @a2, ~dar.O_NONBLOCK
+					t0 &= a2
+				end
+
+				a0 = fd
+				a1 = dar.F_SETFL
+				a2 = t0
+				if_arch aarch64
+					mov x16, dar.SYS_FCNTL
+					svc 0x80
+					b.cc .snb_s_ok
+					neg x0, x0
+					.snb_s_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_FCNTL
+					syscall
+					jnc .snb_s_ok
+					neg rax
+					.snb_s_ok:
+				end
+				if rv >=s 0 then
+					rv = 0
+				end
+				.ret:
+			end
+			ret
+		end
+
+	// local_port(arg0=fd) -> ret0=host_u16_port or -errno
+	align 16
 	local_port:
-		frame locals(sa: dar.SockAddrIn, slen: u32), align 16
-			mov w9, dar.SockAddrIn.SIZE
-			str w9, [sp, frame.slen]
-			add x1, sp, frame.sa
-			add x2, sp, frame.slen
-			mov x16, dar.SYS_GETSOCKNAME
-			svc 0x80
-			b.cs .gsn_err
-			ldrh w0, [sp, frame.sa + dar.SockAddrIn.sin_port]
-			rev16 w0, w0                    // network big-endian -> host u16
-			b .gsn_done
-		.gsn_err:
-			neg x0, x0
-		.gsn_done:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			frame locals(sa: dar.SockAddrIn, slen: u32), align 16
+				t0 = dar.SockAddrIn.SIZE
+				mem32[stack + frame.slen] = t0:32
+				addr_stack @a1, frame.sa
+				addr_stack @a2, frame.slen
+				if_arch aarch64
+					mov x16, dar.SYS_GETSOCKNAME
+					svc 0x80
+					b.cc .lp_ok
+					neg x0, x0
+					.lp_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_GETSOCKNAME
+					syscall
+					jnc .lp_ok
+					neg rax
+					.lp_ok:
+				end
+				if rv <s 0 then
+					goto .ret
+				end
+				t0:32 = mem16[stack + frame.sa + dar.SockAddrIn.sin_port]
+				t1 = t0
+				t0 &= 0xFF
+				t0 <<= 8
+				t1 >>= 8
+				t1 &= 0xFF
+				rv = t0
+				rv |= t1
+				.ret:
+			end
+			ret
 		end
-		ret
 
-		// tcp_listen(x0=ipv4_net_u32, x1=port_host_u16, x2=backlog) -> x0=listen_fd or -errno
-		align 4
+	// set_sockopt(arg0=fd, arg1=level, arg2=optname, arg3=val_i32) -> ret0=0 or -errno
+	align 16
+	set_sockopt:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			frame locals(val: i32), align 16
+				mem32[stack + frame.val] = a3:32
+				addr_stack @a3, frame.val
+				a4 = 4
+				if_arch aarch64
+					mov x16, dar.SYS_SETSOCKOPT
+					svc 0x80
+					b.cc .sso_ok
+					neg x0, x0
+					.sso_ok:
+				elseif_arch x86_64
+					mov r10, @a3
+					mov eax, 0x2000000 | dar.SYS_SETSOCKOPT
+					syscall
+					jnc .sso_ok
+					neg rax
+					.sso_ok:
+				end
+			end
+			ret
+		end
+
+	// get_sockopt(arg0=fd, arg1=level, arg2=optname, arg3=out_i32_ptr) -> ret0=0 or -errno
+	align 16
+	get_sockopt:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let rv @ abi.ret0, t0 @ abi.t0
+			if a3 == 0 then
+				rv = -dar.EINVAL
+				ret
+			end
+			frame locals(optlen: u32), align 16
+				t0 = 4
+				mem32[stack + frame.optlen] = t0:32
+				addr_stack @a4, frame.optlen
+				if_arch aarch64
+					mov x16, _SYS_GETSOCKOPT
+					svc 0x80
+					b.cc .gso_ok
+					neg x0, x0
+					.gso_ok:
+				elseif_arch x86_64
+					mov r10, @a3
+					mov eax, 0x2000000 | _SYS_GETSOCKOPT
+					syscall
+					jnc .gso_ok
+					neg rax
+					.gso_ok:
+				end
+			end
+			ret
+		end
+
+	// socket_error(arg0=fd) -> ret0=0 on success or -errno
+	align 16
+	socket_error:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let rv @ abi.ret0, t0 @ abi.t0
+			frame save abi.lr, locals(err: i32), align 16
+				t0 = 0
+				mem32[stack + frame.err] = t0:32
+				movi @a1, dar.SOL_SOCKET
+				movi @a2, _SO_ERROR
+				addr_stack @a3, frame.err
+				invoke get_sockopt
+				if rv <s 0 then
+					goto .ret
+				end
+				t0:32 = mem32[stack + frame.err]
+				rv = sext32(t0)
+				if rv >s 0 then
+					rv = -rv
+				end
+				.ret:
+			end
+			ret
+		end
+
+	// tcp_listen(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog) -> ret0=listen_fd or -errno
+	align 16
 	tcp_listen:
-		frame save x19..x22, x29, x30, locals(sa: dar.SockAddrIn, one: u32), align 16
-			mov w19, w0                     // ipv4_net
-			mov w20, w1                     // port_host
-			mov w21, w2                     // backlog
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			let ip @ abi.s0, port @ abi.s1, backlog @ abi.s2, fd @ abi.s3
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sa: dar.SockAddrIn), align 16
+				ip:32 = a0:32
+				port:32 = a1:32
+				backlog:32 = a2:32
 
-			mov x0, dar.AF_INET
-			mov x1, dar.SOCK_STREAM
-			mov x2, 0
-			mov x16, dar.SYS_SOCKET
-			svc 0x80
-			b.cs .tl_err
-			mov x22, x0                     // fd
+				a0 = dar.AF_INET
+				a1 = dar.SOCK_STREAM
+				a2 = 0
+				if_arch aarch64
+					mov x16, dar.SYS_SOCKET
+					svc 0x80
+					b.cc .tl_sk_ok
+					neg x0, x0
+					.tl_sk_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_SOCKET
+					syscall
+					jnc .tl_sk_ok
+					neg rax
+					.tl_sk_ok:
+				end
+				if rv <s 0 then
+					goto .ret
+				end
+				fd = rv
 
-			// setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, 4)
-			mov w9, 1
-			str w9, [sp, frame.one]
-			mov x0, x22
-			mov x1, dar.SOL_SOCKET
-			mov x2, dar.SO_REUSEADDR
-			add x3, sp, frame.one
-			mov x4, 4
-			mov x16, dar.SYS_SETSOCKOPT
-			svc 0x80
+				// SO_REUSEADDR = 1
+				a0 = fd
+				movi @a1, dar.SOL_SOCKET
+				a2 = dar.SO_REUSEADDR
+				a3 = 1
+				invoke set_sockopt
 
-			// Fill Darwin SockAddrIn (sin_len=16, sin_family=AF_INET)
-			str xzr, [sp, frame.sa + 0]
-			str xzr, [sp, frame.sa + 8]
-			mov w9, dar.SockAddrIn.SIZE
-			strb w9, [sp, frame.sa + dar.SockAddrIn.sin_len]
-			mov w9, dar.AF_INET
-			strb w9, [sp, frame.sa + dar.SockAddrIn.sin_family]
-			rev16 w9, w20
-			strh w9, [sp, frame.sa + dar.SockAddrIn.sin_port]
-			str w19, [sp, frame.sa + dar.SockAddrIn.sin_addr]
+				// Fill Darwin SockAddrIn (sin_len=16, sin_family=AF_INET)
+				t0 = 0
+				mem64[stack + frame.sa + 0] = t0
+				mem64[stack + frame.sa + 8] = t0
+				t0 = dar.SockAddrIn.SIZE
+				mem8[stack + frame.sa + dar.SockAddrIn.sin_len] = t0:32
+				t0 = dar.AF_INET
+				mem8[stack + frame.sa + dar.SockAddrIn.sin_family] = t0:32
+				t0 = port
+				t0 &= 0xFF
+				t0 <<= 8
+				t1 = port
+				t1 >>= 8
+				t1 &= 0xFF
+				t0 |= t1
+				mem16[stack + frame.sa + dar.SockAddrIn.sin_port] = t0:32
+				mem32[stack + frame.sa + dar.SockAddrIn.sin_addr] = ip:32
 
-			// bind(fd, &sa, 16)
-			mov x0, x22
-			add x1, sp, frame.sa
-			mov x2, dar.SockAddrIn.SIZE
-			mov x16, dar.SYS_BIND
-			svc 0x80
-			b.cs .tl_close_err
+				a0 = fd
+				addr_stack @a1, frame.sa
+				a2 = dar.SockAddrIn.SIZE
+				if_arch aarch64
+					mov x16, dar.SYS_BIND
+					svc 0x80
+					b.cc .tl_bd_ok
+					neg x0, x0
+					.tl_bd_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_BIND
+					syscall
+					jnc .tl_bd_ok
+					neg rax
+					.tl_bd_ok:
+				end
+				if rv <s 0 then
+					goto .fail_close
+				end
 
-			// listen(fd, backlog)
-			mov x0, x22
-			mov w1, w21
-			mov x16, dar.SYS_LISTEN
-			svc 0x80
-			b.cs .tl_close_err
+				a0 = fd
+				a1:32 = backlog:32
+				if_arch aarch64
+					mov x16, dar.SYS_LISTEN
+					svc 0x80
+					b.cc .tl_ls_ok
+					neg x0, x0
+					.tl_ls_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_LISTEN
+					syscall
+					jnc .tl_ls_ok
+					neg rax
+					.tl_ls_ok:
+				end
+				if rv <s 0 then
+					goto .fail_close
+				end
 
-			mov x0, x22
-			b .tl_done
-		.tl_close_err:
-			neg x19, x0
-			mov x0, x22
-			bl dos.close
-			mov x0, x19
-			b .tl_done
-		.tl_err:
-			neg x0, x0
-		.tl_done:
+				rv = fd
+				goto .ret
+				.fail_close:
+				ip = rv
+				a0 = fd
+				invoke close
+				rv = ip
+				.ret:
+			end
+			ret
 		end
-		ret
 
-		// tcp_accept(x0=listen_fd, x1=nonblock_flag) -> x0=client_fd or -errno
-		align 4
+	// tcp_accept_peer(arg0=listen_fd, arg1=nonblock_bool, arg2=out_peer_or_0) -> ret0=client_fd or -errno
+	// Sets SO_NOSIGPIPE=1, TCP_NODELAY=1, and optional O_NONBLOCK.
+	align 16
+	tcp_accept_peer:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, nb @ abi.s1, peer @ abi.s2
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(slen: u32), align 16
+				fd = a0
+				nb:32 = a1:32
+				peer = a2
+				repeat
+					a0 = fd
+					a1 = peer
+					if peer ~= 0 then
+						t0 = dar.SockAddrIn.SIZE
+						mem32[stack + frame.slen] = t0:32
+						addr_stack @a2, frame.slen
+					else
+						a2 = 0
+					end
+					if_arch aarch64
+						mov x16, dar.SYS_ACCEPT
+						svc 0x80
+						b.cc .tap_ok
+						neg x0, x0
+						.tap_ok:
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_ACCEPT
+						syscall
+						jnc .tap_ok
+						neg rax
+						.tap_ok:
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+				if rv <s 0 then
+					goto .ret
+				end
+				fd = rv
+
+				// SO_NOSIGPIPE = 1
+				a0 = fd
+				movi @a1, dar.SOL_SOCKET
+				movi @a2, _SO_NOSIGPIPE
+				a3 = 1
+				invoke set_sockopt
+
+				// TCP_NODELAY = 1
+				a0 = fd
+				a1 = _IPPROTO_TCP
+				a2 = _TCP_NODELAY
+				a3 = 1
+				invoke set_sockopt
+
+				if nb:32 ~= 0 then
+					a0 = fd
+					a1 = 1
+					invoke set_nonblock
+				end
+				rv = fd
+				.ret:
+			end
+			ret
+		end
+
+	// tcp_accept(arg0=listen_fd, arg1=nonblock_bool) -> ret0=client_fd or -errno
+	align 16
 	tcp_accept:
-		frame save x19, x20, x29, x30, align 16
-			mov x19, x0
-			mov x20, x1
-		.ta_retry:
-			mov x0, x19
-			mov x1, 0
-			mov x2, 0
-			mov x16, dar.SYS_ACCEPT
-			svc 0x80
-			b.cs .ta_chk
-			cbz x20, .ta_done
-			mov x19, x0
-			bl set_nonblock
-			mov x0, x19
-			b .ta_done
-		.ta_chk:
-			cmp x0, dar.EINTR
-			b.eq .ta_retry
-			neg x0, x0
-		.ta_done:
+		do
+			let a2 @ abi.arg2
+			a2 = 0
+			tail_invoke tcp_accept_peer
 		end
-		ret
 
-		// tcp_connect(x0=ipv4_net_u32, x1=port_host_u16) -> x0=sock_fd or -errno
-		align 4
+	// tcp_connect(arg0=ipv4_net_u32, arg1=port_host_u16) -> ret0=sock_fd or -errno
+	// Sets SO_NOSIGPIPE=1 and TCP_NODELAY=1.
+	align 16
 	tcp_connect:
-		frame save x19..x21, x29, x30, locals(sa: dar.SockAddrIn), align 16
-			mov w19, w0                     // ipv4_net
-			mov w20, w1                     // port_host
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			let ip @ abi.s0, port @ abi.s1, fd @ abi.s2
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sa: dar.SockAddrIn), align 16
+				ip:32 = a0:32
+				port:32 = a1:32
 
-			mov x0, dar.AF_INET
-			mov x1, dar.SOCK_STREAM
-			mov x2, 0
-			mov x16, dar.SYS_SOCKET
-			svc 0x80
-			b.cs .tc_err
-			mov x21, x0                     // fd
+				a0 = dar.AF_INET
+				a1 = dar.SOCK_STREAM
+				a2 = 0
+				if_arch aarch64
+					mov x16, dar.SYS_SOCKET
+					svc 0x80
+					b.cc .tc_sk_ok
+					neg x0, x0
+					.tc_sk_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_SOCKET
+					syscall
+					jnc .tc_sk_ok
+					neg rax
+					.tc_sk_ok:
+				end
+				if rv <s 0 then
+					goto .ret
+				end
+				fd = rv
 
-			str xzr, [sp, frame.sa + 0]
-			str xzr, [sp, frame.sa + 8]
-			mov w9, dar.SockAddrIn.SIZE
-			strb w9, [sp, frame.sa + dar.SockAddrIn.sin_len]
-			mov w9, dar.AF_INET
-			strb w9, [sp, frame.sa + dar.SockAddrIn.sin_family]
-			rev16 w9, w20
-			strh w9, [sp, frame.sa + dar.SockAddrIn.sin_port]
-			str w19, [sp, frame.sa + dar.SockAddrIn.sin_addr]
+				// SO_NOSIGPIPE = 1
+				a0 = fd
+				movi @a1, dar.SOL_SOCKET
+				movi @a2, _SO_NOSIGPIPE
+				a3 = 1
+				invoke set_sockopt
 
-		.tc_retry:
-			mov x0, x21
-			add x1, sp, frame.sa
-			mov x2, dar.SockAddrIn.SIZE
-			mov x16, dar.SYS_CONNECT
-			svc 0x80
-			b.cs .tc_chk
-			mov x0, x21
-			b .tc_done
-		.tc_chk:
-			cmp x0, dar.EINTR
-			b.eq .tc_retry
-			neg x19, x0
-			mov x0, x21
-			bl dos.close
-			mov x0, x19
-			b .tc_done
-		.tc_err:
-			neg x0, x0
-		.tc_done:
+				// TCP_NODELAY = 1
+				a0 = fd
+				a1 = _IPPROTO_TCP
+				a2 = _TCP_NODELAY
+				a3 = 1
+				invoke set_sockopt
+
+				t0 = 0
+				mem64[stack + frame.sa + 0] = t0
+				mem64[stack + frame.sa + 8] = t0
+				t0 = dar.SockAddrIn.SIZE
+				mem8[stack + frame.sa + dar.SockAddrIn.sin_len] = t0:32
+				t0 = dar.AF_INET
+				mem8[stack + frame.sa + dar.SockAddrIn.sin_family] = t0:32
+				t0 = port
+				t0 &= 0xFF
+				t0 <<= 8
+				t1 = port
+				t1 >>= 8
+				t1 &= 0xFF
+				t0 |= t1
+				mem16[stack + frame.sa + dar.SockAddrIn.sin_port] = t0:32
+				mem32[stack + frame.sa + dar.SockAddrIn.sin_addr] = ip:32
+
+				repeat
+					a0 = fd
+					addr_stack @a1, frame.sa
+					a2 = dar.SockAddrIn.SIZE
+					if_arch aarch64
+						mov x16, dar.SYS_CONNECT
+						svc 0x80
+						b.cc .tc_cn_ok
+						neg x0, x0
+						.tc_cn_ok:
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CONNECT
+						syscall
+						jnc .tc_cn_ok
+						neg rax
+						.tc_cn_ok:
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+				if rv <s 0 then
+					goto .fail_close
+				end
+
+				rv = fd
+				goto .ret
+				.fail_close:
+				ip = rv
+				a0 = fd
+				invoke close
+				rv = ip
+				.ret:
+			end
+			ret
 		end
-		ret
 
-		// send_all(x0=fd, x1=buf, x2=len) -> x0=total_sent or -errno
-		align 4
+	// tcp_connect_nonblock(arg0=ipv4_net_u32, arg1=port_host_u16) -> ret0=fd (>=0 on immediate or EINPROGRESS) or -errno
+	align 16
+	tcp_connect_nonblock:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			let ip @ abi.s0, port @ abi.s1, fd @ abi.s2
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sa: dar.SockAddrIn), align 16
+				ip:32 = a0:32
+				port:32 = a1:32
+
+				a0 = dar.AF_INET
+				a1 = dar.SOCK_STREAM
+				a2 = 0
+				if_arch aarch64
+					mov x16, dar.SYS_SOCKET
+					svc 0x80
+					b.cc .tcn_sk_ok
+					neg x0, x0
+					.tcn_sk_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_SOCKET
+					syscall
+					jnc .tcn_sk_ok
+					neg rax
+					.tcn_sk_ok:
+				end
+				if rv <s 0 then
+					goto .ret
+				end
+				fd = rv
+
+				// SO_NOSIGPIPE = 1
+				a0 = fd
+				movi @a1, dar.SOL_SOCKET
+				movi @a2, _SO_NOSIGPIPE
+				a3 = 1
+				invoke set_sockopt
+
+				// TCP_NODELAY = 1
+				a0 = fd
+				a1 = _IPPROTO_TCP
+				a2 = _TCP_NODELAY
+				a3 = 1
+				invoke set_sockopt
+
+				// Set non-blocking before connect
+				a0 = fd
+				a1 = 1
+				invoke set_nonblock
+				if rv <s 0 then
+					goto .fail_close
+				end
+
+				t0 = 0
+				mem64[stack + frame.sa + 0] = t0
+				mem64[stack + frame.sa + 8] = t0
+				t0 = dar.SockAddrIn.SIZE
+				mem8[stack + frame.sa + dar.SockAddrIn.sin_len] = t0:32
+				t0 = dar.AF_INET
+				mem8[stack + frame.sa + dar.SockAddrIn.sin_family] = t0:32
+				t0 = port
+				t0 &= 0xFF
+				t0 <<= 8
+				t1 = port
+				t1 >>= 8
+				t1 &= 0xFF
+				t0 |= t1
+				mem16[stack + frame.sa + dar.SockAddrIn.sin_port] = t0:32
+				mem32[stack + frame.sa + dar.SockAddrIn.sin_addr] = ip:32
+
+				a0 = fd
+				addr_stack @a1, frame.sa
+				a2 = dar.SockAddrIn.SIZE
+				if_arch aarch64
+					mov x16, dar.SYS_CONNECT
+					svc 0x80
+					b.cc .tcn_cn_ok
+					neg x0, x0
+					.tcn_cn_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_CONNECT
+					syscall
+					jnc .tcn_cn_ok
+					neg rax
+					.tcn_cn_ok:
+				end
+				if rv == 0 then
+					rv = fd
+					goto .ret
+				end
+				t0 = -_EINPROGRESS
+				if rv == t0 then
+					rv = fd
+					goto .ret
+				end
+				t0 = -dar.EINTR
+				if rv == t0 then
+					rv = fd
+					goto .ret
+				end
+
+				.fail_close:
+				ip = rv
+				a0 = fd
+				invoke close
+				rv = ip
+				.ret:
+			end
+			ret
+		end
+
+	// send_all(arg0=fd, arg1=buf, arg2=len) -> ret0=total_sent or -errno
+	align 16
 	send_all:
-		frame save x19..x22, align 16
-			mov x19, x0                     // fd
-			mov x20, x1                     // cur ptr
-			mov x21, x2                     // rem
-			mov x22, 0                      // total sent
-		.ns_lp:
-			cbz x21, .ns_ok
-			mov x0, x19
-			mov x1, x20
-			mov x2, x21
-			mov x3, 0                       // flags
-			mov x4, 0                       // dest_addr
-			mov x5, 0                       // addrlen
-			mov x16, dar.SYS_SENDTO
-			svc 0x80
-			b.cs .ns_chk
-			add x20, x20, x0
-			sub x21, x21, x0
-			add x22, x22, x0
-			b .ns_lp
-		.ns_chk:
-			cmp x0, dar.EINTR
-			b.eq .ns_lp
-			neg x0, x0
-			b .ns_done
-		.ns_ok:
-			mov x0, x22
-		.ns_done:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, cur @ abi.s1, rem @ abi.s2, total @ abi.s3
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				fd = a0
+				cur = a1
+				rem = a2
+				total = a2
+				while rem ~= 0 do
+					a0 = fd
+					a1 = cur
+					a2 = rem
+					a3 = 0
+					a4 = 0
+					a5 = 0
+					if_arch aarch64
+						mov x16, dar.SYS_SENDTO
+						svc 0x80
+						b.cc .sa_ok
+						neg x0, x0
+						.sa_ok:
+					elseif_arch x86_64
+						xor r10d, r10d
+						mov eax, 0x2000000 | dar.SYS_SENDTO
+						syscall
+						jnc .sa_ok
+						neg rax
+						.sa_ok:
+					end
+					if rv >s 0 then
+						cur += rv
+						rem -= rv
+					else
+						if rv == 0 then
+							rv = -dar.EIO
+							goto .ret
+						end
+						t0 = -dar.EINTR
+						if rv ~= t0 then
+							goto .ret
+						end
+					end
+				end
+				rv = total
+				.ret:
+			end
+			ret
 		end
-		ret
 
-		// recv_some(x0=fd, x1=buf, x2=len) -> x0=bytes_read (0=EOF) or -errno
-		align 4
+	// recv_some(arg0=fd, arg1=buf, arg2=len) -> ret0=bytes_read (0=EOF) or -errno
+	align 16
 	recv_some:
-		mov x9, x0
-		mov x10, x1
-	.nr_retry:
-		mov x0, x9
-		mov x1, x10
-		mov x3, 0
-		mov x4, 0
-		mov x5, 0
-		mov x16, dar.SYS_RECVFROM
-		svc 0x80
-		b.cs .nr_chk
-		ret
-	.nr_chk:
-		cmp x0, dar.EINTR
-		b.eq .nr_retry
-		neg x0, x0
-		ret
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, buf @ abi.s1, len @ abi.s2
+			frame save abi.s0, abi.s1, abi.s2, align 16
+				fd = a0
+				buf = a1
+				len = a2
+				repeat
+					a0 = fd
+					a1 = buf
+					a2 = len
+					a3 = 0
+					a4 = 0
+					a5 = 0
+					if_arch aarch64
+						mov x16, dar.SYS_RECVFROM
+						svc 0x80
+						b.cc .rs_ok
+						neg x0, x0
+						.rs_ok:
+					elseif_arch x86_64
+						xor r10d, r10d
+						mov eax, 0x2000000 | dar.SYS_RECVFROM
+						syscall
+						jnc .rs_ok
+						neg rax
+						.rs_ok:
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+			end
+			ret
+		end
 
-		// udp_socket() -> x0=fd or -errno
-		align 4
+	// udp_socket() -> ret0=fd or -errno
+	align 16
 	udp_socket:
-		mov x0, dar.AF_INET
-		mov x1, dar.SOCK_DGRAM
-		mov x2, 0
-		mov x16, dar.SYS_SOCKET
-		svc 0x80
-		b.cs .us_err
-		ret
-	.us_err:
-		neg x0, x0
-		ret
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			a0 = dar.AF_INET
+			a1 = dar.SOCK_DGRAM
+			a2 = 0
+			if_arch aarch64
+				mov x16, dar.SYS_SOCKET
+				svc 0x80
+				b.cc .us_ok
+				neg x0, x0
+				.us_ok:
+			elseif_arch x86_64
+				mov eax, 0x2000000 | dar.SYS_SOCKET
+				syscall
+				jnc .us_ok
+				neg rax
+				.us_ok:
+			end
+			ret
+		end
 
-		// udp_bind(x0=sock, w1=ipv4_net_u32, w2=port_host_u16) -> x0=0 or -errno
-		align 4
+	// udp_bind(arg0=sock, arg1=ipv4_net_u32, arg2=port_host_u16) -> ret0=0 or -errno
+	align 16
 	udp_bind:
-		frame locals(sa: dar.SockAddrIn), align 16
-			str xzr, [sp, frame.sa + 0]
-			str xzr, [sp, frame.sa + 8]
-			mov w9, dar.SockAddrIn.SIZE
-			strb w9, [sp, frame.sa + dar.SockAddrIn.sin_len]
-			mov w9, dar.AF_INET
-			strb w9, [sp, frame.sa + dar.SockAddrIn.sin_family]
-			rev16 w10, w2
-			strh w10, [sp, frame.sa + dar.SockAddrIn.sin_port]
-			str w1, [sp, frame.sa + dar.SockAddrIn.sin_addr]
-			add x1, sp, frame.sa
-			mov x2, dar.SockAddrIn.SIZE
-			mov x16, dar.SYS_BIND
-			svc 0x80
-			b.cs .ub_err
-			b .ub_done
-		.ub_err:
-			neg x0, x0
-		.ub_done:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0, t1 @ abi.t1
+			frame locals(sa: dar.SockAddrIn), align 16
+				t0 = 0
+				mem64[stack + frame.sa + 0] = t0
+				mem64[stack + frame.sa + 8] = t0
+				t0 = dar.SockAddrIn.SIZE
+				mem8[stack + frame.sa + dar.SockAddrIn.sin_len] = t0:32
+				t0 = dar.AF_INET
+				mem8[stack + frame.sa + dar.SockAddrIn.sin_family] = t0:32
+				t0 = a2
+				t0 &= 0xFF
+				t0 <<= 8
+				t1 = a2
+				t1 >>= 8
+				t1 &= 0xFF
+				t0 |= t1
+				mem16[stack + frame.sa + dar.SockAddrIn.sin_port] = t0:32
+				mem32[stack + frame.sa + dar.SockAddrIn.sin_addr] = a1:32
+				addr_stack @a1, frame.sa
+				a2 = dar.SockAddrIn.SIZE
+				if_arch aarch64
+					mov x16, dar.SYS_BIND
+					svc 0x80
+					b.cc .ub_ok
+					neg x0, x0
+					.ub_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_BIND
+					syscall
+					jnc .ub_ok
+					neg rax
+					.ub_ok:
+				end
+			end
+			ret
 		end
-		ret
 
-		// udp_sendto(x0=sock, x1=buf, x2=len, x3=SockAddrIn*) -> x0=bytes_sent or -errno
-		align 4
+	// udp_sendto(arg0=sock, arg1=buf, arg2=len, arg3=SockAddrIn*) -> ret0=bytes_sent or -errno
+	align 16
 	udp_sendto:
-		mov x9, x0
-		mov x10, x1
-		mov x4, x3
-	.ust_retry:
-		mov x0, x9
-		mov x1, x10
-		mov x3, 0
-		mov x5, dar.SockAddrIn.SIZE
-		mov x16, dar.SYS_SENDTO
-		svc 0x80
-		b.cs .ust_chk
-		ret
-	.ust_chk:
-		cmp x0, dar.EINTR
-		b.eq .ust_retry
-		neg x0, x0
-		ret
-
-		// udp_recvfrom(x0=sock, x1=buf, x2=len, x3=SockAddrIn*_or_0) -> x0=bytes_read or -errno
-		align 4
-	udp_recvfrom:
-		frame locals(slen: u32), align 16
-			mov x9, x0
-			mov x10, x1
-			mov x4, x3
-		.urf_retry:
-			mov x0, x9
-			mov x1, x10
-			mov x3, 0
-			cbz x4, .urf_no_addr
-			mov w5, dar.SockAddrIn.SIZE
-			str w5, [sp, frame.slen]
-			add x5, sp, frame.slen
-			b .urf_go
-		.urf_no_addr:
-			mov x5, 0
-		.urf_go:
-			mov x16, dar.SYS_RECVFROM
-			svc 0x80
-			b.cs .urf_chk
-			b .urf_done
-		.urf_chk:
-			cmp x0, dar.EINTR
-			b.eq .urf_retry
-			neg x0, x0
-		.urf_done:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, dst @ abi.s3
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				fd = a0
+				buf = a1
+				len = a2
+				dst = a3
+				repeat
+					a0 = fd
+					a1 = buf
+					a2 = len
+					a3 = 0
+					a4 = dst
+					a5 = dar.SockAddrIn.SIZE
+					if_arch aarch64
+						mov x16, dar.SYS_SENDTO
+						svc 0x80
+						b.cc .ust_ok
+						neg x0, x0
+						.ust_ok:
+					elseif_arch x86_64
+						xor r10d, r10d
+						mov eax, 0x2000000 | dar.SYS_SENDTO
+						syscall
+						jnc .ust_ok
+						neg rax
+						.ust_ok:
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+			end
+			ret
 		end
-		ret
 
-		// shutdown(x0=sock, x1=how) -> x0=0 or -errno
-		align 4
+	// udp_recvfrom(arg0=sock, arg1=buf, arg2=len, arg3=SockAddrIn*_or_0) -> ret0=bytes_read or -errno
+	align 16
+	udp_recvfrom:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, src @ abi.s3
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(slen: u32), align 16
+				fd = a0
+				buf = a1
+				len = a2
+				src = a3
+				repeat
+					a0 = fd
+					a1 = buf
+					a2 = len
+					a3 = 0
+					a4 = src
+					if a4 ~= 0 then
+						t0 = dar.SockAddrIn.SIZE
+						mem32[stack + frame.slen] = t0:32
+						addr_stack @a5, frame.slen
+					else
+						a5 = 0
+					end
+					if_arch aarch64
+						mov x16, dar.SYS_RECVFROM
+						svc 0x80
+						b.cc .urf_ok
+						neg x0, x0
+						.urf_ok:
+					elseif_arch x86_64
+						xor r10d, r10d
+						mov eax, 0x2000000 | dar.SYS_RECVFROM
+						syscall
+						jnc .urf_ok
+						neg rax
+						.urf_ok:
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+			end
+			ret
+		end
+
+	// shutdown(arg0=sock, arg1=how) -> ret0=0 or -errno
+	align 16
 	shutdown:
-		mov x16, dar.SYS_SHUTDOWN
-		svc 0x80
-		b.cs .sh_err
-		ret
-	.sh_err:
-		neg x0, x0
-		ret
+		do
+			if_arch aarch64
+				mov x16, dar.SYS_SHUTDOWN
+				svc 0x80
+				b.cc .sh_ok
+				neg x0, x0
+				.sh_ok:
+			elseif_arch x86_64
+				mov eax, 0x2000000 | dar.SYS_SHUTDOWN
+				syscall
+				jnc .sh_ok
+				neg rax
+				.sh_ok:
+			end
+			ret
+		end
 
-		// close(x0=sock) -> x0=0 or -errno
-		align 4
+	// close(arg0=sock) -> ret0=0 or -errno
+	align 16
 	close:
-		mov x16, dar.SYS_CLOSE
-		svc 0x80
-		b.cs .cl_err
-		ret
-	.cl_err:
-		neg x0, x0
-		ret
+		do
+			if_arch aarch64
+				mov x16, dar.SYS_CLOSE
+				svc 0x80
+				b.cc .cl_ok
+				neg x0, x0
+				.cl_ok:
+			elseif_arch x86_64
+				mov eax, 0x2000000 | dar.SYS_CLOSE
+				syscall
+				jnc .cl_ok
+				neg rax
+				.cl_ok:
+			end
+			ret
+		end
 
 	end
 
-	// Optional DNS resolver region (`emit net.dns_text` alongside `http.text`, `dns.text`, `kq.text`)
+	// ============================================================================
+	// Optional DNS Resolver Region (`emit net.dns_text` alongside `http.text`, `dns.text`)
+	// ============================================================================
+
 	region dns_text, align=16
 
-	// resolve_ipv4(x0=host_cstr) -> x0=net-order IPv4 u32 (0..0xffffffff) or -1 on error
-	// Handles "localhost", dotted-quad IPv4 directly, or live UDP DNS A-record query to 1.1.1.1:53 (2s kqueue timeout).
-	align 4
-	resolve_ipv4:
-		frame save x19..x22, x29, x30, locals(pkt: u8[512], resp: u8[512], sa: dar.SockAddrIn, kev: dar.Kevent), align 16
-			mov x19, x0
-			mov x1, 0
-		.r_len:
-			ldrb w4, [x19, x1]
-			cbz w4, .r_gotlen
-			add x1, x1, 1
-			b .r_len
-		.r_gotlen:
-			// Fast path: "localhost" (9 bytes) -> 127.0.0.1 (0x0100007f net-order LE)
-			cmp x1, 9
-			b.ne .r_tryip
-			ldr w4, [x19]
-			movz w5, 0x6f6c
-			movk w5, 0x6163, lsl 16         // "loca"
-			cmp w4, w5
-			b.ne .r_tryip
-			ldr w4, [x19, 4]
-			movz w5, 0x686c
-			movk w5, 0x736f, lsl 16         // "lhos"
-			cmp w4, w5
-			b.ne .r_tryip
-			ldrb w4, [x19, 8]
-			cmp w4, 't'
-			b.ne .r_tryip
-			movz w0, 0x007f
-			movk w0, 0x0100, lsl 16
-			b .r_done
+	_s_etc_hosts:       byte "/etc/hosts", 0
+	_s_etc_resolv:      byte "/etc/resolv.conf", 0
 
-		.r_tryip:
-			mov x0, x19
-			bl http.parse_ipv4
-			cmp x0, 0
-			b.ge .r_done
+	// _lookup_hosts(arg0=host_cstr, arg1=host_len) -> ret0=net-order IPv4 u32 or -1
+	align 16
+	_lookup_hosts:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			let host @ abi.s0, hlen @ abi.s1, pos @ abi.s2, nread @ abi.s3, line_end @ abi.s4
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u8[3072], ip_val: u64), align 16
+				host = a0
+				hlen = a1
+				if hlen == 0 then
+					rv = -1
+					goto .ret
+				end
 
-			// Build UDP DNS A-record query packet
-			add x0, sp, frame.pkt
-			mov x1, 512
-			mov w2, 0x4b59                  // txid "KY"
-			mov x3, x19
-			bl dns.build_query_a
-			cmp x0, 0
-			b.lt .r_fail
-			mov x20, x0                     // pkt_len
+				a0 = dar.AT_FDCWD
+				addr.near @a1, _s_etc_hosts
+				a2 = dar.O_RDONLY
+				a3 = 0
+				if_arch aarch64
+					mov x16, dar.SYS_OPENAT
+					svc 0x80
+					b.cc .lh_op_ok
+					neg x0, x0
+					.lh_op_ok:
+				elseif_arch x86_64
+					xor r10d, r10d
+					mov eax, 0x2000000 | dar.SYS_OPENAT
+					syscall
+					jnc .lh_op_ok
+					neg rax
+					.lh_op_ok:
+				end
+				if rv <s 0 then
+					rv = -1
+					goto .ret
+				end
+				pos = rv
 
-			// socket(AF_INET, SOCK_DGRAM, 0)
-			mov x0, dar.AF_INET
-			mov x1, dar.SOCK_DGRAM
-			mov x2, 0
-			mov x16, dar.SYS_SOCKET
-			svc 0x80
-			b.cs .r_fail
-			mov x21, x0                     // udp fd
+				a0 = pos
+				addr_stack @a1, frame.buf
+				a2 = 3072
+				if_arch aarch64
+					mov x16, dar.SYS_READ
+					svc 0x80
+					b.cc .lh_rd_ok
+					neg x0, x0
+					.lh_rd_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_READ
+					syscall
+					jnc .lh_rd_ok
+					neg rax
+					.lh_rd_ok:
+				end
+				nread = rv
+				a0 = pos
+				invoke close
+				if nread <=s 0 then
+					rv = -1
+					goto .ret
+				end
 
-			// Destination: 1.1.1.1:53 (Darwin SockAddrIn)
-			str xzr, [sp, frame.sa + 0]
-			str xzr, [sp, frame.sa + 8]
-			mov w4, dar.SockAddrIn.SIZE
-			strb w4, [sp, frame.sa + dar.SockAddrIn.sin_len]
-			mov w4, dar.AF_INET
-			strb w4, [sp, frame.sa + dar.SockAddrIn.sin_family]
-			mov w4, 0x3500                  // htons(53)
-			strh w4, [sp, frame.sa + dar.SockAddrIn.sin_port]
-			mov w4, 0x01010101              // 1.1.1.1 (single logical-imm MOV!)
-			str w4, [sp, frame.sa + dar.SockAddrIn.sin_addr]
+				pos = 0
+				while pos <u nread do
+					addr_stack @a4, frame.buf
+					line_end = pos
+					while line_end <u nread do
+						t0:32 = mem8[a4 + line_end]
+						if t0:32 == 10 then
+							break
+						end
+						line_end += 1
+					end
 
-			// sendto(fd, pkt, pkt_len, 0, &sa, 16)
-			mov x0, x21
-			add x1, sp, frame.pkt
-			mov x2, x20
-			mov x3, 0
-			add x4, sp, frame.sa
-			mov x5, dar.SockAddrIn.SIZE
-			mov x16, dar.SYS_SENDTO
-			svc 0x80
-			b.cs .r_fail_fd
+					while pos <u line_end do
+						t0:32 = mem8[a4 + pos]
+						if t0:32 ~= ' ' then
+							if t0:32 ~= 9 then
+								break
+							end
+						end
+						pos += 1
+					end
 
-			// Wait up to 2000 ms for UDP reply via XNU kqueue
-			bl kq.create
-			cmp x0, 0
-			b.lt .r_fail_fd
-			mov x22, x0                     // kq_fd
-			mov x1, x21
-			mov x2, 0
-			bl kq.add_read
-			cbnz x0, .r_fail_kq
-			mov x0, x22
-			add x1, sp, frame.kev
-			mov x2, 1
-			mov x3, 2000                    // 2000 ms timeout
-			bl kq.wait_ms
-			mov x20, x0
-			mov x0, x22
-			bl dos.close
-			cmp x20, 1
-			b.lt .r_fail_fd
+					if pos <u line_end then
+						t0:32 = mem8[a4 + pos]
+						if t0:32 ~= '#' then
+							if t0:32 ~= 13 then
+								a3 = pos
+								while a3 <u line_end do
+									t0:32 = mem8[a4 + a3]
+									if t0:32 == ' ' then
+										break
+									end
+									if t0:32 == 9 then
+										break
+									end
+									if t0:32 == '#' then
+										break
+									end
+									if t0:32 == 13 then
+										break
+									end
+									a3 += 1
+								end
+								a0 = a4
+								a0 += pos
+								a1 = a3
+								a1 -= pos
+								pos = a3
+								invoke http.parse_ipv4
+								if rv >=s 0 then
+									mem64[stack + frame.ip_val] = rv
+									addr_stack @a4, frame.buf
+									while pos <u line_end do
+										while pos <u line_end do
+											t0:32 = mem8[a4 + pos]
+											if t0:32 ~= ' ' then
+												if t0:32 ~= 9 then
+													break
+												end
+											end
+											pos += 1
+										end
+										if pos >=u line_end then
+											break
+										end
+										t0:32 = mem8[a4 + pos]
+										if t0:32 == '#' then
+											break
+										end
+										if t0:32 == 13 then
+											break
+										end
+										a3 = pos
+										while a3 <u line_end do
+											t0:32 = mem8[a4 + a3]
+											if t0:32 == ' ' then
+												break
+											end
+											if t0:32 == 9 then
+												break
+											end
+											if t0:32 == '#' then
+												break
+											end
+											if t0:32 == 13 then
+												break
+											end
+											a3 += 1
+										end
+										a1 = a3
+										a1 -= pos
+										if a1 == hlen then
+											a2 = 0
+											a5 = 1
+											while a2 <u hlen do
+												a0 = pos
+												a0 += a2
+												t0:32 = mem8[a4 + a0]
+												if t0:32 >=u 'A' then
+													if t0:32 <=u 'Z' then
+														t0 |= 0x20
+													end
+												end
+												t1:32 = mem8[host + a2]
+												if t1:32 >=u 'A' then
+													if t1:32 <=u 'Z' then
+														t1 |= 0x20
+													end
+												end
+												if t0:32 ~= t1:32 then
+													a5 = 0
+													break
+												end
+												a2 += 1
+											end
+											if a5 == 1 then
+												rv = mem64[stack + frame.ip_val]
+												goto .ret
+											end
+										end
+										pos = a3
+									end
+								end
+							end
+						end
+					end
+					pos = line_end
+					pos += 1
+				end
 
-			// recvfrom(fd, resp, 512, 0, NULL, NULL)
-			mov x0, x21
-			add x1, sp, frame.resp
-			mov x2, 512
-			mov x3, 0
-			mov x4, 0
-			mov x5, 0
-			mov x16, dar.SYS_RECVFROM
-			svc 0x80
-			b.cs .r_fail_fd
-			mov x20, x0                     // resp_len
-
-			mov x0, x21
-			bl dos.close
-
-			add x0, sp, frame.resp
-			mov x1, x20
-			mov w2, 0x4b59
-			bl dns.parse_response_a
-			b .r_done
-
-		.r_fail_kq:
-			mov x0, x22
-			bl dos.close
-		.r_fail_fd:
-			mov x0, x21
-			bl dos.close
-		.r_fail:
-			mov x0, -1
-		.r_done:
+				rv = -1
+				.ret:
+			end
+			ret
 		end
-		ret
+
+	// _read_resolv_ns() -> ret0=net-order IPv4 u32 from /etc/resolv.conf or fallback 1.1.1.1 (0x01010101)
+	align 16
+	_read_resolv_ns:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			let pos @ abi.s0, nread @ abi.s1, line_end @ abi.s2
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(buf: u8[1024]), align 16
+				a0 = dar.AT_FDCWD
+				addr.near @a1, _s_etc_resolv
+				a2 = dar.O_RDONLY
+				a3 = 0
+				if_arch aarch64
+					mov x16, dar.SYS_OPENAT
+					svc 0x80
+					b.cc .rn_op_ok
+					neg x0, x0
+					.rn_op_ok:
+				elseif_arch x86_64
+					xor r10d, r10d
+					mov eax, 0x2000000 | dar.SYS_OPENAT
+					syscall
+					jnc .rn_op_ok
+					neg rax
+					.rn_op_ok:
+				end
+				if rv <s 0 then
+					goto .fallback
+				end
+				pos = rv
+
+				a0 = pos
+				addr_stack @a1, frame.buf
+				a2 = 1024
+				if_arch aarch64
+					mov x16, dar.SYS_READ
+					svc 0x80
+					b.cc .rn_rd_ok
+					neg x0, x0
+					.rn_rd_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_READ
+					syscall
+					jnc .rn_rd_ok
+					neg rax
+					.rn_rd_ok:
+				end
+				nread = rv
+				a0 = pos
+				invoke close
+				if nread <=s 0 then
+					goto .fallback
+				end
+
+				pos = 0
+				while pos <u nread do
+					addr_stack @a4, frame.buf
+					line_end = pos
+					while line_end <u nread do
+						t0:32 = mem8[a4 + line_end]
+						if t0:32 == 10 then
+							break
+						end
+						line_end += 1
+					end
+
+					while pos <u line_end do
+						t0:32 = mem8[a4 + pos]
+						if t0:32 ~= ' ' then
+							if t0:32 ~= 9 then
+								break
+							end
+						end
+						pos += 1
+					end
+
+					a3 = line_end
+					a3 -= pos
+					if a3 >u 10 then
+						a0 = a4
+						a0 += pos
+						t0:32 = mem32[a0 + 0]
+						movi @t1, 0x656d616e            // "name"
+						if t0:32 == t1:32 then
+							t0:32 = mem32[a0 + 4]
+							movi @t1, 0x76726573        // "serv"
+							if t0:32 == t1:32 then
+								t0:32 = mem16[a0 + 8]
+								movi @t1, 0x7265        // "er"
+								if t0:32 == t1:32 then
+									t0:32 = mem8[a0 + 10]
+									if t0:32 == ' ' then
+										pos += 11
+										goto .parse_ns
+									end
+									if t0:32 == 9 then
+										pos += 11
+										goto .parse_ns
+									end
+								end
+							end
+						end
+					end
+					goto .next_line
+
+					.parse_ns:
+					while pos <u line_end do
+						t0:32 = mem8[a4 + pos]
+						if t0:32 ~= ' ' then
+							if t0:32 ~= 9 then
+								break
+							end
+						end
+						pos += 1
+					end
+					a3 = pos
+					while a3 <u line_end do
+						t0:32 = mem8[a4 + a3]
+						if t0:32 == ' ' then
+							break
+						end
+						if t0:32 == 9 then
+							break
+						end
+						if t0:32 == '#' then
+							break
+						end
+						if t0:32 == 13 then
+							break
+						end
+						a3 += 1
+					end
+					a0 = a4
+					a0 += pos
+					a1 = a3
+					a1 -= pos
+					invoke http.parse_ipv4
+					if rv >=s 0 then
+						goto .ret
+					end
+
+					.next_line:
+					pos = line_end
+					pos += 1
+				end
+
+				.fallback:
+				movi @rv, 0x01010101
+				.ret:
+			end
+			ret
+		end
+
+	// resolve_ipv4(arg0=host_cstr) -> ret0=net-order IPv4 u32 (0..0xffffffff) or -1
+	// Handles dotted-quad IPv4, "localhost", /etc/hosts, or UDP DNS A-record query to /etc/resolv.conf (fallback 1.1.1.1:53).
+	align 16
+	resolve_ipv4:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			let host @ abi.s0, hlen @ abi.s1, fd @ abi.s2, txid @ abi.s3, kqfd @ abi.s4
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pkt: u8[512], resp: u8[512], sa: dar.SockAddrIn, kev: dar.Kevent, ts: dar.Timespec, rnd: u16), align 16
+				host = a0
+				if host == 0 then
+					rv = -1
+					goto .ret
+				end
+				hlen = 0
+				t0:32 = mem8[host + hlen]
+				while t0:32 ~= 0 do
+					hlen += 1
+					t0:32 = mem8[host + hlen]
+				end
+
+				// Fast path 1: dotted-quad numeric IPv4
+				a0 = host
+				a1 = hlen
+				invoke http.parse_ipv4
+				if rv >=s 0 then
+					goto .ret
+				end
+
+				// Fast path 2: "localhost" -> 127.0.0.1 (0x0100007f)
+				if hlen == 9 then
+					t0:32 = mem32[host + 0]
+					movi @t1, 0x61636f6c                // "loca"
+					if t0:32 == t1:32 then
+						t0:32 = mem32[host + 4]
+						movi @t1, 0x736f686c            // "lhos"
+						if t0:32 == t1:32 then
+							t0:32 = mem8[host + 8]
+							if t0:32 == 't' then
+								movi @rv, 0x0100007f
+								goto .ret
+							end
+						end
+					end
+				end
+
+				// Path 3: /etc/hosts lookup
+				a0 = host
+				a1 = hlen
+				invoke _lookup_hosts
+				if rv >=s 0 then
+					goto .ret
+				end
+
+				// Path 4: Live UDP DNS A-record query to /etc/resolv.conf nameserver (fallback 1.1.1.1:53)
+				invoke _read_resolv_ns
+				kqfd:32 = rv:32                         // temporarily hold ns_ip in kqfd
+
+				// Randomize 16-bit DNS TXID via SYS_GETENTROPY (fallback 0x4b59)
+				addr_stack @a0, frame.rnd
+				a1 = 2
+				if_arch aarch64
+					mov x16, dar.SYS_GETENTROPY
+					svc 0x80
+					b.cc .ge_ok
+					neg x0, x0
+					.ge_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_GETENTROPY
+					syscall
+					jnc .ge_ok
+					neg rax
+					.ge_ok:
+				end
+				if rv == 0 then
+					txid:32 = mem16[stack + frame.rnd]
+					if txid:32 == 0 then
+						movi @txid, 0x4b59
+					end
+				else
+					movi @txid, 0x4b59
+				end
+
+				addr_stack @a0, frame.pkt
+				a1 = 512
+				a2:32 = txid:32
+				a3 = host
+				invoke dns.build_query_a
+				if rv <s 0 then
+					goto .fail
+				end
+				hlen = rv
+
+				invoke udp_socket
+				if rv <s 0 then
+					goto .fail
+				end
+				fd = rv
+
+				// Build Darwin SockAddrIn for ns_ip:53
+				addr_stack @t0, frame.sa
+				t1 = 0
+				mem64[t0 + 0] = t1
+				mem64[t0 + 8] = t1
+				t1 = dar.SockAddrIn.SIZE
+				mem8[t0 + dar.SockAddrIn.sin_len] = t1:32
+				t1 = dar.AF_INET
+				mem8[t0 + dar.SockAddrIn.sin_family] = t1:32
+				movi @t1, 0x3500                        // port 53 BE
+				mem16[t0 + dar.SockAddrIn.sin_port] = t1:32
+				mem32[t0 + dar.SockAddrIn.sin_addr] = kqfd:32
+
+				a0 = fd
+				addr_stack @a1, frame.pkt
+				a2 = hlen
+				addr_stack @a3, frame.sa
+				invoke udp_sendto
+				if rv <s 0 then
+					goto .fail_fd
+				end
+
+				// Wait up to 2000 ms for UDP reply via XNU kqueue/kevent
+				if_arch aarch64
+					mov x16, dar.SYS_KQUEUE
+					svc 0x80
+					b.cc .kq_ok
+					neg x0, x0
+					.kq_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_KQUEUE
+					syscall
+					jnc .kq_ok
+					neg rax
+					.kq_ok:
+				end
+				if rv <s 0 then
+					goto .fail_fd
+				end
+				kqfd = rv
+
+				// Register EVFILT_READ on fd and wait 2 seconds in a single kevent() call
+				mem64[stack + frame.kev + dar.Kevent.ident] = fd
+				t0 = dar.EVFILT_READ
+				mem16[stack + frame.kev + dar.Kevent.filter] = t0:32
+				t0 = dar.EV_ADD | dar.EV_ENABLE
+				mem16[stack + frame.kev + dar.Kevent.flags] = t0:32
+				t0 = 0
+				mem32[stack + frame.kev + dar.Kevent.fflags] = t0:32
+				mem64[stack + frame.kev + dar.Kevent.data] = t0
+				mem64[stack + frame.kev + dar.Kevent.udata] = t0
+
+				t0 = 2
+				mem64[stack + frame.ts + dar.Timespec.tv_sec] = t0
+				t0 = 0
+				mem64[stack + frame.ts + dar.Timespec.tv_nsec] = t0
+
+				repeat
+					a0 = kqfd
+					addr_stack @a1, frame.kev
+					a2 = 1
+					addr_stack @a3, frame.kev
+					a4 = 1
+					addr_stack @a5, frame.ts
+					if_arch aarch64
+						mov x16, dar.SYS_KEVENT
+						svc 0x80
+						b.cc .kv_ok
+						neg x0, x0
+						.kv_ok:
+					elseif_arch x86_64
+						mov r10, @a3
+						mov eax, 0x2000000 | dar.SYS_KEVENT
+						syscall
+						jnc .kv_ok
+						neg rax
+						.kv_ok:
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+				hlen = rv
+
+				a0 = kqfd
+				invoke close
+				if hlen <s 1 then
+					goto .fail_fd
+				end
+
+				a0 = fd
+				addr_stack @a1, frame.resp
+				a2 = 512
+				a3 = 0
+				invoke udp_recvfrom
+				hlen = rv
+				a0 = fd
+				invoke close
+				if hlen <s 12 then
+					goto .fail
+				end
+
+				addr_stack @a0, frame.resp
+				a1 = hlen
+				a2:32 = txid:32
+				invoke dns.parse_response_a
+				goto .ret
+				.fail_fd:
+				a0 = fd
+				invoke close
+				.fail:
+				rv = -1
+				.ret:
+			end
+			ret
+		end
 
 	end
 
