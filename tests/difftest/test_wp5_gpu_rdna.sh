@@ -35,12 +35,12 @@ for abi in aapcs64 sysv_x64; do
     ./bootstrap/sapphire advise --target "$abi" --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
-    if [ "$cnt" -ne 16 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
+    if [ "$cnt" -ne 17 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
         echo "FAIL: WP5 strict contracts on $abi (proven=$cnt)"
         cat "$TMP/adv_strict_${abi}.txt"
         exit 1
     fi
-    echo "  PASS: advise --abi $abi --contracts --strict -> 16/16 PROVEN, 0 findings (selfhost == seed)"
+    echo "  PASS: advise --abi $abi --contracts --strict -> 17/17 PROVEN, 0 findings (selfhost == seed)"
 done
 
 # 2. Portable wrapper exporting rdna entry points + low-level encoders + shader_ir builders
@@ -458,8 +458,9 @@ int main(int argc, char **argv) {
     assert(k_shir_end(&ir) == 1);
     run_both(out, 3, &ir);
 
-    /* Case 4: Vertex shader (in_pos/in_col/in_uv/instance_id, VS uniform, VS load_u32, VS sample2d, vs_params=3) */
-    assert(k_shir_init(&ir, ops, 256, 1, 1, 1, 2) == 1);
+    /* Case 4: Vertex shader (in_pos/in_col/in_uv/instance_id, VS uniform, vs_params=3;
+     * VS buffer+sample2d disjoint SGPRs are verified in tests/test_gpu_amd_sgpr.sh (#129)) */
+    assert(k_shir_init(&ir, ops, 256, 1, 1, 1, 0) == 1);
     assert(k_shir_set_stage(&ir, 1) == 1);            /* VERTEX */
     assert(k_shir_mov_sys(&ir, 4, 9) == 1);           /* IN_POS_X (attr_off=0) */
     assert(k_shir_mov_sys(&ir, 5, 10) == 1);          /* IN_POS_Y (attr_off=4) */
@@ -467,8 +468,6 @@ int main(int argc, char **argv) {
     assert(k_shir_mov_sys(&ir, 7, 17) == 1);          /* IN_UV_X */
     assert(k_shir_mov_sys(&ir, 8, 21) == 1);          /* INSTANCE_ID */
     assert(k_shir_mov_uniform(&ir, 9, 3) == 1);       /* VS uniform */
-    assert(k_shir_load_u32(&ir, 10, 0, 8) == 1);      /* VS buf0 -> s[4:5] */
-    assert(k_shir_sample_tex2d(&ir, 12, 4, 5, 1) == 1); /* VS image_sample_lz -> v12..v15 */
     assert(k_shir_mov_reg(&ir, 17, 6) == 1);          /* triggers vs_params=3 */
     assert(k_shir_end(&ir) == 1);
     run_both(out, 4, &ir);
