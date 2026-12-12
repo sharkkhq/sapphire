@@ -1,11 +1,13 @@
-// std/json.asm — Layer 1: Full Freestanding RFC 8259 JSON Library (AArch64)
-// Dependencies: Layer 1 only (std/parse.asm). Zero OS, zero heap allocation, zero recursion.
-// Emits 0 bytes on import, preserves x18. All routines contract-verified by sapphire advise --contracts.
+// std/json.asm — Layer 1: Full Freestanding RFC 8259 JSON Library (Dual-Arch / 6-ABI)
+// Dependencies: Layer 1 only (std/parse.asm; optional std/fmt_float.asm for text_fmt). Zero OS, zero heap, zero recursion.
+// Emits 0 bytes on import, pin-safe (preserves x18/x28/r15). All routines contract-verified by sapphire check --contracts.
 //
 // Regions:
-//   - text    : strict RFC 8259 scanners, validator, streaming cursor API, token-tape DOM parser,
-//               UTF-8/surrogate-pair string unescaper, integer/bool queries, and escaped JSON writer (zero SIMD)
-//   - text_fp : IEEE-754 f32/f64 & f32-array readers/extractors (requires=asimd)
+//   - text        : strict RFC 8259 scanners, validator, streaming cursor API, token-tape DOM parser,
+//                   UTF-8/surrogate-pair string unescaper, integer/bool queries, and escaped JSON writer (zero SIMD)
+//   - text_fp     : IEEE-754 f32/f64 & f32-array readers/extractors (requires=asimd on AArch64, SSE2 on x86-64)
+//   - text_fmt    : portable dual-arch float writers (writer_f64_bits, writer_f32_bits)
+//   - text_writer : portable 6-ABI structural JsonWriter helpers (object/array/key/indent with automatic comma tracking)
 
 module_version 1, 0, 0
 
@@ -52,14 +54,71 @@ end
 assert JsonDoc.SIZE == 32
 
 // 32-byte overflow-safe JSON serializer state (sticky err flag; atomic writes)
+// pad0 packs structural writer state (0 for legacy raw callers):
+//   bits 0..5  : container nesting depth (0..63)
+//   bit  6     : need_comma (1 if previous item/entry emitted at current depth)
+//   bit  7     : after_key  (1 immediately after writer_key, cleared by next value)
+//   bits 8..11 : indent step in spaces per nesting level (0 = compact, 1..15 = pretty)
 struct JsonWriter
 	buf:  u64                       // +0  output buffer pointer
 	len:  u64                       // +8  bytes written so far
 	cap:  u64                       // +16 output buffer capacity in bytes
 	err:  u32                       // +24 0 = ok, 1 = overflow / invalid arg
-	pad0: u32                       // +28
+	pad0: u32                       // +28 structural writer state (depth, comma, after_key, indent)
 end
 assert JsonWriter.SIZE == 32
+
+// ---- Hydro FFI Signatures (declared once for portable/dual-arch import) ----
+// hydro: function scan_hex4(cur: *const u8, end: *const u8): (*const u8, u32)
+// hydro: function scan_string(cur: *const u8, end: *const u8): (*const u8, *const u8)
+// hydro: function scan_number(cur: *const u8, end: *const u8): *const u8
+// hydro: function skip_value(cur: *const u8, end: *const u8): *const u8
+// hydro: function validate(src: *const u8, len: usize): bool
+// hydro: function unescape_span(str_start: *const u8, str_end: *const u8, dst: *u8, dst_cap: usize): i64
+// hydro: function string_equals_cstr(str_start: *const u8, str_end: *const u8, has_esc: bool, cstr: *const u8): bool
+// hydro: function read_bool(cur: *const u8, end: *const u8): (*const u8, bool)
+// hydro: function read_u32(cur: *const u8, end: *const u8): (*const u8, u32)
+// hydro: function read_i64(cur: *const u8, end: *const u8): (*const u8, i64)
+// hydro: function object_begin(cur: *const u8, end: *const u8): (*const u8, bool)
+// hydro: function object_key(cur: *const u8, end: *const u8): (*const u8, *const u8)
+// hydro: function object_step(cur: *const u8, end: *const u8): (*const u8, bool)
+// hydro: function array_begin(cur: *const u8, end: *const u8): (*const u8, bool)
+// hydro: function array_step(cur: *const u8, end: *const u8): (*const u8, bool)
+// hydro: function parse(src: *const u8, len: usize, tokens: *JsonToken, cap: u32, out: *JsonDoc): bool
+// hydro: function first_child(doc: *const JsonDoc, tok_idx: u32): i64
+// hydro: function next(doc: *const JsonDoc, tok_idx: u32): i64
+// hydro: function token_equals(doc: *const JsonDoc, tok_idx: u32, cstr: *const u8): bool
+// hydro: function object_get(doc: *const JsonDoc, obj_tok_idx: u32, key_cstr: *const u8): i64
+// hydro: function array_get(doc: *const JsonDoc, arr_tok_idx: u32, index: u32): i64
+// hydro: function unescape(doc: *const JsonDoc, tok_idx: u32, dst: *u8, dst_cap: usize): i64
+// hydro: function as_bool(doc: *const JsonDoc, tok_idx: u32): (bool, bool)
+// hydro: function as_u32(doc: *const JsonDoc, tok_idx: u32): (bool, u32)
+// hydro: function as_i64(doc: *const JsonDoc, tok_idx: u32): (bool, i64)
+// hydro: function writer_init(w: *JsonWriter, buf: *u8, cap: usize)
+// hydro: function writer_raw(w: *JsonWriter, ptr: *const u8, len: usize): bool
+// hydro: function writer_string(w: *JsonWriter, ptr: *const u8, len: usize): bool
+// hydro: function writer_u64(w: *JsonWriter, val: u64): bool
+// hydro: function writer_i64(w: *JsonWriter, val: i64): bool
+// hydro: function writer_bool(w: *JsonWriter, val: bool): bool
+// hydro: function writer_null(w: *JsonWriter): bool
+// hydro: function read_f32(cur: *const u8, end: *const u8): (*const u8, f32)
+// hydro: function read_f64(cur: *const u8, end: *const u8): (*const u8, f64)
+// hydro: function read_f32_array(cur: *const u8, end: *const u8, dst: *f32, min_cnt: usize, max_cnt: usize): (*const u8, usize)
+// hydro: function as_f32(doc: *const JsonDoc, tok_idx: u32): (bool, f32)
+// hydro: function as_f64(doc: *const JsonDoc, tok_idx: u32): (bool, f64)
+// hydro: function as_f32_array(doc: *const JsonDoc, arr_tok_idx: u32, dst: *f32, min_cnt: usize, max_cnt: usize): i64
+// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
+// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
+// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
+// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
+// hydro: function writer_f64_bits(w: *JsonWriter, bits: u64): bool
+// hydro: function writer_f32_bits(w: *JsonWriter, bits: u32): bool
+// hydro: function writer_set_indent(w: *JsonWriter, spaces: u32)
+// hydro: function writer_object_begin(w: *JsonWriter): bool
+// hydro: function writer_object_end(w: *JsonWriter): bool
+// hydro: function writer_array_begin(w: *JsonWriter): bool
+// hydro: function writer_array_end(w: *JsonWriter): bool
+// hydro: function writer_key(w: *JsonWriter, key_ptr: *const u8, key_len: usize): bool
 
 if_arch aarch64
 
@@ -296,32 +355,32 @@ if_arch aarch64
 	contract writer_u64
 		inputs    x0, x1
 		outputs   x0
-		clobbers  x1..x7, flags
-		stack_max 48
+		clobbers  x1..x7, x9..x12, flags
+		stack_max 64
 		stack_net 0
 	end
 
 	contract writer_i64
 		inputs    x0, x1
 		outputs   x0
-		clobbers  x1..x7, flags
-		stack_max 64
+		clobbers  x1..x7, x9..x12, flags
+		stack_max 80
 		stack_net 0
 	end
 
 	contract writer_bool
 		inputs    x0, x1
 		outputs   x0
-		clobbers  x1..x6, flags
-		stack_max 16
+		clobbers  x1..x7, x9..x12, flags
+		stack_max 48
 		stack_net 0
 	end
 
 	contract writer_null
 		inputs    x0
 		outputs   x0
-		clobbers  x1..x6, flags
-		stack_max 16
+		clobbers  x1..x7, x9..x12, flags
+		stack_max 48
 		stack_net 0
 	end
 
@@ -375,7 +434,6 @@ if_arch aarch64
 
 	if_abi none
 	else
-		// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 		contract read_f64_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -384,7 +442,6 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract read_f32_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -393,7 +450,6 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
 		contract as_f64_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -402,7 +458,6 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
 		contract as_f32_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -2102,6 +2157,7 @@ if_arch aarch64
 		str xzr, [x0, JsonWriter.len]
 		str x2,  [x0, JsonWriter.cap]
 		str wzr, [x0, JsonWriter.err]
+		str wzr, [x0, JsonWriter.pad0]
 		ret
 
 		// writer_raw(x0=JsonWriter*, x1=ptr*, x2=len) -> x0=1 ok / 0 fail (atomic)
@@ -2155,6 +2211,38 @@ if_arch aarch64
 		ldr x5, [x0, JsonWriter.buf]
 		cbz x5, .ovf
 		mov x6, x3                          // cur_len
+		// Structural comma/indent prefix when depth > 0 and after_key == 0
+		ldr w9, [x0, JsonWriter.pad0]
+		and w10, w9, 0x3f
+		cbz w10, .no_pre
+		tst w9, 0x80
+		b.ne .no_pre
+		tst w9, 0x40
+		b.eq .pre_ind
+		cmp x6, x4
+		b.hs .ovf
+		mov w7, ','
+		strb w7, [x5, x6]
+		add x6, x6, 1
+	.pre_ind:
+		ubfx w11, w9, 8, 4
+		cbz w11, .no_pre
+		cmp x6, x4
+		b.hs .ovf
+		mov w7, 10
+		strb w7, [x5, x6]
+		add x6, x6, 1
+		mul w11, w11, w10
+		mov w7, ' '
+	.pre_sp:
+		cbz w11, .no_pre
+		cmp x6, x4
+		b.hs .ovf
+		strb w7, [x5, x6]
+		add x6, x6, 1
+		sub w11, w11, 1
+		b .pre_sp
+	.no_pre:
 		cmp x6, x4
 		b.hs .ovf
 		mov w7, '"'
@@ -2238,6 +2326,13 @@ if_arch aarch64
 		strb w7, [x5, x6]
 		add x6, x6, 1
 		str x6, [x0, JsonWriter.len]
+		ldr w9, [x0, JsonWriter.pad0]
+		tst w9, 0x3f
+		b.eq .ret_ok
+		bic w9, w9, 0x80
+		orr w9, w9, 0x40
+		str w9, [x0, JsonWriter.pad0]
+	.ret_ok:
 		mov x0, 1
 		ret
 	.ovf:
@@ -2249,7 +2344,8 @@ if_arch aarch64
 
 		// writer_u64(x0=JsonWriter*, x1=u64_val) -> x0=1 ok / 0 fail
 	writer_u64:
-		frame save x30, locals(digs: u8[32]) align 16
+		frame save x30, x19, locals(digs: u8[32]) align 16
+			mov x19, x0
 			add x2, sp, frame.digs + 32
 			mov x3, x2
 			mov x4, 10
@@ -2262,7 +2358,76 @@ if_arch aarch64
 			cbnz x1, .gen
 			sub x2, x2, x3
 			mov x1, x3
+			cbz x19, .call_raw
+			ldr w4, [x19, JsonWriter.err]
+			cbnz w4, .call_raw
+			ldr w9, [x19, JsonWriter.pad0]
+			and w10, w9, 0x3f
+			cbz w10, .call_raw
+			tst w9, 0x80
+			b.ne .after_k
+			ldr x4, [x19, JsonWriter.len]
+			ldr x5, [x19, JsonWriter.cap]
+			ldr x6, [x19, JsonWriter.buf]
+			cbz x6, .ovf
+			cmp x4, x5
+			b.hi .ovf
+			// Compute prefix size
+			mov x7, 0
+			tst w9, 0x40
+			b.eq .u_ci
+			add x7, x7, 1
+		.u_ci:
+			ubfx w11, w9, 8, 4
+			cbz w11, .u_chk
+			mul w11, w11, w10
+			add x7, x7, 1
+			add x7, x7, x11
+		.u_chk:
+			sub x12, x5, x4
+			add x10, x7, x2
+			cmp x10, x12
+			b.hi .ovf
+			tst w9, 0x40
+			b.eq .u_wi
+			mov w12, ','
+			strb w12, [x6, x4]
+			add x4, x4, 1
+		.u_wi:
+			ubfx w11, w9, 8, 4
+			cbz w11, .u_wlen
+			mov w12, 10
+			strb w12, [x6, x4]
+			add x4, x4, 1
+			and w10, w9, 0x3f
+			mul w11, w11, w10
+			mov w12, ' '
+		.u_sp:
+			cbz w11, .u_wlen
+			strb w12, [x6, x4]
+			add x4, x4, 1
+			sub w11, w11, 1
+			b .u_sp
+		.u_wlen:
+			str x4, [x19, JsonWriter.len]
+		.after_k:
+			mov x0, x19
 			bl writer_raw
+			cbz x0, .done
+			ldr w9, [x19, JsonWriter.pad0]
+			bic w9, w9, 0x80
+			orr w9, w9, 0x40
+			str w9, [x19, JsonWriter.pad0]
+			b .done
+		.ovf:
+			mov w4, 1
+			str w4, [x19, JsonWriter.err]
+			mov x0, 0
+			b .done
+		.call_raw:
+			mov x0, x19
+			bl writer_raw
+		.done:
 		end
 		ret
 
@@ -2291,23 +2456,158 @@ if_arch aarch64
 			strb w6, [x3, -1]!
 		.emit:
 			sub x2, x2, x3
-			mov x0, x19
 			mov x1, x3
+			cbz x19, .call_raw
+			ldr w4, [x19, JsonWriter.err]
+			cbnz w4, .call_raw
+			ldr w9, [x19, JsonWriter.pad0]
+			and w10, w9, 0x3f
+			cbz w10, .call_raw
+			tst w9, 0x80
+			b.ne .after_k
+			ldr x4, [x19, JsonWriter.len]
+			ldr x5, [x19, JsonWriter.cap]
+			ldr x6, [x19, JsonWriter.buf]
+			cbz x6, .ovf
+			cmp x4, x5
+			b.hi .ovf
+			mov x7, 0
+			tst w9, 0x40
+			b.eq .i_ci
+			add x7, x7, 1
+		.i_ci:
+			ubfx w11, w9, 8, 4
+			cbz w11, .i_chk
+			mul w11, w11, w10
+			add x7, x7, 1
+			add x7, x7, x11
+		.i_chk:
+			sub x12, x5, x4
+			add x10, x7, x2
+			cmp x10, x12
+			b.hi .ovf
+			tst w9, 0x40
+			b.eq .i_wi
+			mov w12, ','
+			strb w12, [x6, x4]
+			add x4, x4, 1
+		.i_wi:
+			ubfx w11, w9, 8, 4
+			cbz w11, .i_wlen
+			mov w12, 10
+			strb w12, [x6, x4]
+			add x4, x4, 1
+			and w10, w9, 0x3f
+			mul w11, w11, w10
+			mov w12, ' '
+		.i_sp:
+			cbz w11, .i_wlen
+			strb w12, [x6, x4]
+			add x4, x4, 1
+			sub w11, w11, 1
+			b .i_sp
+		.i_wlen:
+			str x4, [x19, JsonWriter.len]
+		.after_k:
+			mov x0, x19
 			bl writer_raw
+			cbz x0, .done
+			ldr w9, [x19, JsonWriter.pad0]
+			bic w9, w9, 0x80
+			orr w9, w9, 0x40
+			str w9, [x19, JsonWriter.pad0]
+			b .done
+		.ovf:
+			mov w4, 1
+			str w4, [x19, JsonWriter.err]
+			mov x0, 0
+			b .done
+		.call_raw:
+			mov x0, x19
+			bl writer_raw
+		.done:
 		end
 		ret
 
 		// writer_bool(x0=JsonWriter*, x1=bool) -> x0=1 ok / 0 fail
 	writer_bool:
-		frame save x30 align 16
+		frame save x30, x19 align 16
+			mov x19, x0
 			cbz x1, .is_f
 			adr x1, j_s_true
 			mov x2, 4
-			bl writer_raw
-			b .done
+			b .emit
 		.is_f:
 			adr x1, j_s_false
 			mov x2, 5
+		.emit:
+			cbz x19, .call_raw
+			ldr w4, [x19, JsonWriter.err]
+			cbnz w4, .call_raw
+			ldr w9, [x19, JsonWriter.pad0]
+			and w10, w9, 0x3f
+			cbz w10, .call_raw
+			tst w9, 0x80
+			b.ne .after_k
+			ldr x4, [x19, JsonWriter.len]
+			ldr x5, [x19, JsonWriter.cap]
+			ldr x6, [x19, JsonWriter.buf]
+			cbz x6, .ovf
+			cmp x4, x5
+			b.hi .ovf
+			mov x7, 0
+			tst w9, 0x40
+			b.eq .b_ci
+			add x7, x7, 1
+		.b_ci:
+			ubfx w11, w9, 8, 4
+			cbz w11, .b_chk
+			mul w11, w11, w10
+			add x7, x7, 1
+			add x7, x7, x11
+		.b_chk:
+			sub x12, x5, x4
+			add x10, x7, x2
+			cmp x10, x12
+			b.hi .ovf
+			tst w9, 0x40
+			b.eq .b_wi
+			mov w12, ','
+			strb w12, [x6, x4]
+			add x4, x4, 1
+		.b_wi:
+			ubfx w11, w9, 8, 4
+			cbz w11, .b_wlen
+			mov w12, 10
+			strb w12, [x6, x4]
+			add x4, x4, 1
+			and w10, w9, 0x3f
+			mul w11, w11, w10
+			mov w12, ' '
+		.b_sp:
+			cbz w11, .b_wlen
+			strb w12, [x6, x4]
+			add x4, x4, 1
+			sub w11, w11, 1
+			b .b_sp
+		.b_wlen:
+			str x4, [x19, JsonWriter.len]
+		.after_k:
+			mov x0, x19
+			bl writer_raw
+			cbz x0, .done
+			ldr w9, [x19, JsonWriter.pad0]
+			bic w9, w9, 0x80
+			orr w9, w9, 0x40
+			str w9, [x19, JsonWriter.pad0]
+			b .done
+		.ovf:
+			mov w4, 1
+			str w4, [x19, JsonWriter.err]
+			mov x0, 0
+			b .done
+		.call_raw:
+			mov x0, x19
 			bl writer_raw
 		.done:
 		end
@@ -2315,10 +2615,79 @@ if_arch aarch64
 
 		// writer_null(x0=JsonWriter*) -> x0=1 ok / 0 fail
 	writer_null:
-		frame save x30 align 16
+		frame save x30, x19 align 16
+			mov x19, x0
 			adr x1, j_s_null
 			mov x2, 4
+			cbz x19, .call_raw
+			ldr w4, [x19, JsonWriter.err]
+			cbnz w4, .call_raw
+			ldr w9, [x19, JsonWriter.pad0]
+			and w10, w9, 0x3f
+			cbz w10, .call_raw
+			tst w9, 0x80
+			b.ne .after_k
+			ldr x4, [x19, JsonWriter.len]
+			ldr x5, [x19, JsonWriter.cap]
+			ldr x6, [x19, JsonWriter.buf]
+			cbz x6, .ovf
+			cmp x4, x5
+			b.hi .ovf
+			mov x7, 0
+			tst w9, 0x40
+			b.eq .n_ci
+			add x7, x7, 1
+		.n_ci:
+			ubfx w11, w9, 8, 4
+			cbz w11, .n_chk
+			mul w11, w11, w10
+			add x7, x7, 1
+			add x7, x7, x11
+		.n_chk:
+			sub x12, x5, x4
+			add x10, x7, x2
+			cmp x10, x12
+			b.hi .ovf
+			tst w9, 0x40
+			b.eq .n_wi
+			mov w12, ','
+			strb w12, [x6, x4]
+			add x4, x4, 1
+		.n_wi:
+			ubfx w11, w9, 8, 4
+			cbz w11, .n_wlen
+			mov w12, 10
+			strb w12, [x6, x4]
+			add x4, x4, 1
+			and w10, w9, 0x3f
+			mul w11, w11, w10
+			mov w12, ' '
+		.n_sp:
+			cbz w11, .n_wlen
+			strb w12, [x6, x4]
+			add x4, x4, 1
+			sub w11, w11, 1
+			b .n_sp
+		.n_wlen:
+			str x4, [x19, JsonWriter.len]
+		.after_k:
+			mov x0, x19
 			bl writer_raw
+			cbz x0, .done
+			ldr w9, [x19, JsonWriter.pad0]
+			bic w9, w9, 0x80
+			orr w9, w9, 0x40
+			str w9, [x19, JsonWriter.pad0]
+			b .done
+		.ovf:
+			mov w4, 1
+			str w4, [x19, JsonWriter.err]
+			mov x0, 0
+			b .done
+		.call_raw:
+			mov x0, x19
+			bl writer_raw
+		.done:
 		end
 		ret
 
@@ -2885,16 +3254,16 @@ if_arch x86_64
 	contract _sysv_writer_bool
 		inputs    rdi, rsi
 		outputs   rax
-		clobbers  rcx, rdx, rsi, r8..r10, flags
-		stack_max 32
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 64
 		stack_net 0
 	end
 
 	contract _sysv_writer_null
 		inputs    rdi
 		outputs   rax
-		clobbers  rcx, rdx, rsi, r8..r10, flags
-		stack_max 32
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 64
 		stack_net 0
 	end
 
@@ -2946,7 +3315,6 @@ if_arch x86_64
 		stack_net 0
 	end
 
-		// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 		contract _sysv_read_f64_bits
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -2955,7 +3323,6 @@ if_arch x86_64
 			stack_net 0
 		end
 
-		// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract _sysv_read_f32_bits
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -2964,7 +3331,6 @@ if_arch x86_64
 			stack_net 0
 		end
 
-		// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
 		contract _sysv_as_f64_bits
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -2973,7 +3339,6 @@ if_arch x86_64
 			stack_net 0
 		end
 
-		// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
 		contract _sysv_as_f32_bits
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3195,15 +3560,15 @@ if_arch x86_64
 		contract writer_bool
 			inputs    rcx, rdx
 			outputs   rax
-			clobbers  rcx, rdx, r8..r10, flags
-			stack_max 64
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 96
 			stack_net 0
 		end
 		contract writer_null
 			inputs    rcx
 			outputs   rax
-			clobbers  rcx, rdx, r8..r10, flags
-			stack_max 64
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 96
 			stack_net 0
 		end
 		contract read_f32
@@ -3521,16 +3886,16 @@ if_arch x86_64
 	contract writer_bool
 		inputs    rdi, rsi
 		outputs   rax
-		clobbers  rcx, rdx, rsi, r8..r10, flags
-		stack_max 32
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 64
 		stack_net 0
 	end
 
 	contract writer_null
 		inputs    rdi
 		outputs   rax
-		clobbers  rcx, rdx, rsi, r8..r10, flags
-		stack_max 32
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 64
 		stack_net 0
 	end
 
@@ -3584,7 +3949,6 @@ if_arch x86_64
 
 	if_abi none
 	else
-		// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 		contract read_f64_bits
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3593,7 +3957,6 @@ if_arch x86_64
 			stack_net 0
 		end
 
-		// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract read_f32_bits
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3602,7 +3965,6 @@ if_arch x86_64
 			stack_net 0
 		end
 
-		// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
 		contract as_f64_bits
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3611,7 +3973,6 @@ if_arch x86_64
 			stack_net 0
 		end
 
-		// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
 		contract as_f32_bits
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -5822,6 +6183,41 @@ if_arch x86_64
 			mov r8, rbx
 			mov r9, [rdi + JsonWriter.cap]
 			mov r10, [rdi + JsonWriter.buf]
+			test r10, r10
+			jz .ovf
+			// Structural comma/indent prefix when depth > 0 and after_key == 0
+			mov eax, [rdi + JsonWriter.pad0]
+			mov ecx, eax
+			and ecx, 0x3f
+			jz .no_pre
+			test eax, 0x80
+			jnz .no_pre
+			test eax, 0x40
+			jz .pre_ind
+			cmp r8, r9
+			jae .ovf
+			mov byte [r10 + r8], ','
+			add r8, 1
+		.pre_ind:
+			mov r11d, eax
+			shr r11d, 8
+			and r11d, 0xf
+			jz .no_pre
+			cmp r8, r9
+			jae .ovf
+			mov byte [r10 + r8], 10
+			add r8, 1
+			imul r11d, ecx
+		.pre_sp:
+			test r11d, r11d
+			jz .no_pre
+			cmp r8, r9
+			jae .ovf
+			mov byte [r10 + r8], ' '
+			add r8, 1
+			sub r11d, 1
+			jmp .pre_sp
+		.no_pre:
 			cmp r8, r9
 			jae .ovf
 			mov byte [r10 + r8], '"'
@@ -5888,6 +6284,13 @@ if_arch x86_64
 			mov byte [r10 + r8], '"'
 			add r8, 1
 			mov [rdi + JsonWriter.len], r8
+			mov eax, [rdi + JsonWriter.pad0]
+			test eax, 0x3f
+			jz .ret_ok
+			and eax, 0xffffff7f
+			or eax, 0x40
+			mov [rdi + JsonWriter.pad0], eax
+		.ret_ok:
 			mov eax, 1
 			jmp .done
 		.ovf:
@@ -5926,9 +6329,80 @@ if_arch x86_64
 		.emit:
 			lea rdx, [rsp + frame.tmp + 24]
 			sub rdx, r9
-			mov rdi, rbx
 			mov rsi, r9
+			test rbx, rbx
+			jz .call_raw
+			cmp dword [rbx + JsonWriter.err], 0
+			jne .call_raw
+			mov eax, [rbx + JsonWriter.pad0]
+			mov ecx, eax
+			and ecx, 0x3f
+			jz .call_raw
+			test eax, 0x80
+			jnz .after_k
+			mov r8, [rbx + JsonWriter.len]
+			mov r9, [rbx + JsonWriter.cap]
+			mov r10, [rbx + JsonWriter.buf]
+			test r10, r10
+			jz .ovf
+			cmp r8, r9
+			ja .ovf
+			xor r11d, r11d
+			test eax, 0x40
+			jz .u_ci
+			add r11, 1
+		.u_ci:
+			mov edi, eax
+			shr edi, 8
+			and edi, 0xf
+			jz .u_chk
+			imul edi, ecx
+			add r11, 1
+			add r11, rdi
+		.u_chk:
+			sub r9, r8
+			add r11, rdx
+			cmp r11, r9
+			ja .ovf
+			test eax, 0x40
+			jz .u_wi
+			mov byte [r10 + r8], ','
+			add r8, 1
+		.u_wi:
+			mov edi, eax
+			shr edi, 8
+			and edi, 0xf
+			jz .u_wlen
+			mov byte [r10 + r8], 10
+			add r8, 1
+			imul edi, ecx
+		.u_sp:
+			test edi, edi
+			jz .u_wlen
+			mov byte [r10 + r8], ' '
+			add r8, 1
+			sub edi, 1
+			jmp .u_sp
+		.u_wlen:
+			mov [rbx + JsonWriter.len], r8
+		.after_k:
+			mov rdi, rbx
 			call _sysv_writer_raw
+			test eax, eax
+			jz .done
+			mov ecx, [rbx + JsonWriter.pad0]
+			and ecx, 0xffffff7f
+			or ecx, 0x40
+			mov [rbx + JsonWriter.pad0], ecx
+			jmp .done
+		.ovf:
+			mov dword [rbx + JsonWriter.err], 1
+			xor eax, eax
+			jmp .done
+		.call_raw:
+			mov rdi, rbx
+			call _sysv_writer_raw
+		.done:
 		end
 		ret
 
@@ -5970,9 +6444,80 @@ if_arch x86_64
 		.emit:
 			lea rdx, [rsp + frame.tmp + 32]
 			sub rdx, r9
-			mov rdi, rbx
 			mov rsi, r9
+			test rbx, rbx
+			jz .call_raw
+			cmp dword [rbx + JsonWriter.err], 0
+			jne .call_raw
+			mov eax, [rbx + JsonWriter.pad0]
+			mov ecx, eax
+			and ecx, 0x3f
+			jz .call_raw
+			test eax, 0x80
+			jnz .after_k
+			mov r8, [rbx + JsonWriter.len]
+			mov r9, [rbx + JsonWriter.cap]
+			mov r10, [rbx + JsonWriter.buf]
+			test r10, r10
+			jz .ovf
+			cmp r8, r9
+			ja .ovf
+			xor r11d, r11d
+			test eax, 0x40
+			jz .i_ci
+			add r11, 1
+		.i_ci:
+			mov edi, eax
+			shr edi, 8
+			and edi, 0xf
+			jz .i_chk
+			imul edi, ecx
+			add r11, 1
+			add r11, rdi
+		.i_chk:
+			sub r9, r8
+			add r11, rdx
+			cmp r11, r9
+			ja .ovf
+			test eax, 0x40
+			jz .i_wi
+			mov byte [r10 + r8], ','
+			add r8, 1
+		.i_wi:
+			mov edi, eax
+			shr edi, 8
+			and edi, 0xf
+			jz .i_wlen
+			mov byte [r10 + r8], 10
+			add r8, 1
+			imul edi, ecx
+		.i_sp:
+			test edi, edi
+			jz .i_wlen
+			mov byte [r10 + r8], ' '
+			add r8, 1
+			sub edi, 1
+			jmp .i_sp
+		.i_wlen:
+			mov [rbx + JsonWriter.len], r8
+		.after_k:
+			mov rdi, rbx
 			call _sysv_writer_raw
+			test eax, eax
+			jz .done
+			mov ecx, [rbx + JsonWriter.pad0]
+			and ecx, 0xffffff7f
+			or ecx, 0x40
+			mov [rbx + JsonWriter.pad0], ecx
+			jmp .done
+		.ovf:
+			mov dword [rbx + JsonWriter.err], 1
+			xor eax, eax
+			jmp .done
+		.call_raw:
+			mov rdi, rbx
+			call _sysv_writer_raw
+		.done:
 		end
 		ret
 
@@ -5982,16 +6527,88 @@ if_arch x86_64
 	else
 		writer_bool:
 	end
-		frame align 16
+		frame save rbx, align 16
+			mov rbx, rdi
 			test esi, esi
 			jz .fls
 			lea rsi, [rel json_s_true]
 			mov edx, 4
-			call _sysv_writer_raw
-			jmp .done
+			jmp .emit
 		.fls:
 			lea rsi, [rel json_s_false]
 			mov edx, 5
+		.emit:
+			test rbx, rbx
+			jz .call_raw
+			cmp dword [rbx + JsonWriter.err], 0
+			jne .call_raw
+			mov eax, [rbx + JsonWriter.pad0]
+			mov ecx, eax
+			and ecx, 0x3f
+			jz .call_raw
+			test eax, 0x80
+			jnz .after_k
+			mov r8, [rbx + JsonWriter.len]
+			mov r9, [rbx + JsonWriter.cap]
+			mov r10, [rbx + JsonWriter.buf]
+			test r10, r10
+			jz .ovf
+			cmp r8, r9
+			ja .ovf
+			xor r11d, r11d
+			test eax, 0x40
+			jz .b_ci
+			add r11, 1
+		.b_ci:
+			mov edi, eax
+			shr edi, 8
+			and edi, 0xf
+			jz .b_chk
+			imul edi, ecx
+			add r11, 1
+			add r11, rdi
+		.b_chk:
+			sub r9, r8
+			add r11, rdx
+			cmp r11, r9
+			ja .ovf
+			test eax, 0x40
+			jz .b_wi
+			mov byte [r10 + r8], ','
+			add r8, 1
+		.b_wi:
+			mov edi, eax
+			shr edi, 8
+			and edi, 0xf
+			jz .b_wlen
+			mov byte [r10 + r8], 10
+			add r8, 1
+			imul edi, ecx
+		.b_sp:
+			test edi, edi
+			jz .b_wlen
+			mov byte [r10 + r8], ' '
+			add r8, 1
+			sub edi, 1
+			jmp .b_sp
+		.b_wlen:
+			mov [rbx + JsonWriter.len], r8
+		.after_k:
+			mov rdi, rbx
+			call _sysv_writer_raw
+			test eax, eax
+			jz .done
+			mov ecx, [rbx + JsonWriter.pad0]
+			and ecx, 0xffffff7f
+			or ecx, 0x40
+			mov [rbx + JsonWriter.pad0], ecx
+			jmp .done
+		.ovf:
+			mov dword [rbx + JsonWriter.err], 1
+			xor eax, eax
+			jmp .done
+		.call_raw:
+			mov rdi, rbx
 			call _sysv_writer_raw
 		.done:
 		end
@@ -6003,10 +6620,83 @@ if_arch x86_64
 	else
 		writer_null:
 	end
-		frame align 16
+		frame save rbx, align 16
+			mov rbx, rdi
 			lea rsi, [rel json_s_null]
 			mov edx, 4
+			test rbx, rbx
+			jz .call_raw
+			cmp dword [rbx + JsonWriter.err], 0
+			jne .call_raw
+			mov eax, [rbx + JsonWriter.pad0]
+			mov ecx, eax
+			and ecx, 0x3f
+			jz .call_raw
+			test eax, 0x80
+			jnz .after_k
+			mov r8, [rbx + JsonWriter.len]
+			mov r9, [rbx + JsonWriter.cap]
+			mov r10, [rbx + JsonWriter.buf]
+			test r10, r10
+			jz .ovf
+			cmp r8, r9
+			ja .ovf
+			xor r11d, r11d
+			test eax, 0x40
+			jz .n_ci
+			add r11, 1
+		.n_ci:
+			mov edi, eax
+			shr edi, 8
+			and edi, 0xf
+			jz .n_chk
+			imul edi, ecx
+			add r11, 1
+			add r11, rdi
+		.n_chk:
+			sub r9, r8
+			add r11, rdx
+			cmp r11, r9
+			ja .ovf
+			test eax, 0x40
+			jz .n_wi
+			mov byte [r10 + r8], ','
+			add r8, 1
+		.n_wi:
+			mov edi, eax
+			shr edi, 8
+			and edi, 0xf
+			jz .n_wlen
+			mov byte [r10 + r8], 10
+			add r8, 1
+			imul edi, ecx
+		.n_sp:
+			test edi, edi
+			jz .n_wlen
+			mov byte [r10 + r8], ' '
+			add r8, 1
+			sub edi, 1
+			jmp .n_sp
+		.n_wlen:
+			mov [rbx + JsonWriter.len], r8
+		.after_k:
+			mov rdi, rbx
 			call _sysv_writer_raw
+			test eax, eax
+			jz .done
+			mov ecx, [rbx + JsonWriter.pad0]
+			and ecx, 0xffffff7f
+			or ecx, 0x40
+			mov [rbx + JsonWriter.pad0], ecx
+			jmp .done
+		.ovf:
+			mov dword [rbx + JsonWriter.err], 1
+			xor eax, eax
+			jmp .done
+		.call_raw:
+			mov rdi, rbx
+			call _sysv_writer_raw
+		.done:
 		end
 		ret
 
@@ -6475,7 +7165,6 @@ else
 
 	import "fmt_float.asm" as ff
 
-	// hydro: function writer_f64_bits(w: *JsonWriter, bits: u64): bool
 	contract writer_f64_bits
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -6484,7 +7173,6 @@ else
 		stack_net 0
 	end
 
-	// hydro: function writer_f32_bits(w: *JsonWriter, bits: u32): bool
 	contract writer_f32_bits
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -6497,7 +7185,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.arg3, abi.t0, abi.t1, flags
-		stack_max 0
+		stack_max 64
 		stack_net 0
 	end
 
@@ -6512,13 +7200,14 @@ else
 	region text_fmt, align=16
 
 	// _json_w_commit_scratch(arg0=w, arg1=src, arg2=n) -> ret0=1 ok / 0 fail
-	// Atomic overflow-safe append directly into JsonWriter (no call to arch-specific writer_raw).
+	// Atomic overflow-safe append directly into JsonWriter (handles structural comma/indent state).
 	_json_w_commit_scratch:
 		do
 			let w @ abi.arg0, src @ abi.arg1, n @ abi.arg2
 			let dst @ abi.arg3
 			let res @ abi.ret0
 			let t0 @ abi.t0, t1 @ abi.t1
+			let cur_len @ abi.s0, pad @ abi.s1, pre @ abi.s2, spaces @ abi.s3
 
 			if w == 0 then
 				res = 0
@@ -6529,43 +7218,106 @@ else
 				res = 0
 				ret
 			end
-			t0 = mem64[w + JsonWriter.len]
-			t1 = mem64[w + JsonWriter.cap]
-			if t0 >u t1 then
-				t0 = 1
-				mem32[w + JsonWriter.err] = t0:32
-				res = 0
-				ret
-			end
-			t1 -= t0
-			if n >u t1 then
-				t0 = 1
-				mem32[w + JsonWriter.err] = t0:32
-				res = 0
-				ret
-			end
-			if n == 0 then
-				res = 1
-				ret
-			end
-			dst = mem64[w + JsonWriter.buf]
-			if dst == 0 then
-				t0 = 1
-				mem32[w + JsonWriter.err] = t0:32
-				res = 0
-				ret
-			end
-			dst += t0
-			t0 += n
-			mem64[w + JsonWriter.len] = t0
 
-			t0 = 0
-			while t0 <u n do
-				t1 = mem8[src + t0]
-				mem8[dst + t0] = t1
-				t0 += 1
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				cur_len = mem64[w + JsonWriter.len]
+				t1 = mem64[w + JsonWriter.cap]
+				if cur_len >u t1 then
+					t0 = 1
+					mem32[w + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+				dst = mem64[w + JsonWriter.buf]
+				if dst == 0 then
+					t0 = 1
+					mem32[w + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+
+				pad:32 = mem32[w + JsonWriter.pad0]
+				pre = 0
+				spaces = 0
+				t0 = pad
+				t0 &= 0x3f
+				if t0 ~= 0 then
+					t1 = pad
+					t1 &= 0x80
+					if t1 == 0 then
+						t1 = pad
+						t1 &= 0x40
+						if t1 ~= 0 then
+							pre += 1
+						end
+						t1 = pad
+						t1 >>= 8
+						t1 &= 0xf
+						if t1 ~= 0 then
+							spaces = t1
+							spaces *= t0
+							pre += 1
+							pre += spaces
+						end
+					end
+				end
+
+				t1 = mem64[w + JsonWriter.cap]
+				t1 -= cur_len
+				t0 = pre
+				t0 += n
+				if t0 >u t1 then
+					t0 = 1
+					mem32[w + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+
+				dst += cur_len
+				if pre >u 0 then
+					t1 = pad
+					t1 &= 0x40
+					if t1 ~= 0 then
+						t0 = ','
+						mem8[dst] = t0
+						dst += 1
+					end
+					t1 = pad
+					t1 >>= 8
+					t1 &= 0xf
+					if t1 ~= 0 then
+						t0 = 10
+						mem8[dst] = t0
+						dst += 1
+						t0 = ' '
+						while spaces >u 0 do
+							mem8[dst] = t0
+							dst += 1
+							spaces -= 1
+						end
+					end
+				end
+
+				t0 = 0
+				while t0 <u n do
+					t1 = mem8[src + t0]
+					mem8[dst + t0] = t1
+					t0 += 1
+				end
+
+				cur_len += pre
+				cur_len += n
+				mem64[w + JsonWriter.len] = cur_len
+				t0 = pad
+				t0 &= 0x3f
+				if t0 ~= 0 then
+					pad &= 0xffffffffffffff7f
+					pad |= 0x40
+					mem32[w + JsonWriter.pad0] = pad:32
+				end
+				res = 1
+			.done:
 			end
-			res = 1
 			ret
 		end
 
@@ -6768,6 +7520,539 @@ else
 						invoke _json_w_commit_scratch
 					end
 				end
+			end
+			ret
+		end
+
+	end
+
+end
+
+// ============================================================================
+// Portable 6-ABI Structural JsonWriter Helpers (`text_writer`)
+// Automatic comma-state & optional pretty-indent tracking stored in JsonWriter.pad0.
+// Preserves 100% 32-byte JsonWriter ABI and backwards compatibility with legacy callers.
+// ============================================================================
+
+if_abi none
+else
+
+	contract writer_set_indent
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract writer_object_begin
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract writer_object_end
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract writer_array_begin
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract writer_array_end
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract writer_key
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract _json_tw_open
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract _json_tw_close
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	region text_writer, align=16
+
+	// writer_set_indent(arg0=JsonWriter*, arg1=spaces_u32)
+	// Sets spaces per nesting level (0 = compact, 1..15 = pretty, clamped to 15).
+	writer_set_indent:
+		do
+			let w @ abi.arg0, n_sp @ abi.arg1
+			let t0 @ abi.t0, t1 @ abi.t1
+
+			if w == 0 then
+				ret
+			end
+			t0:32 := n_sp:32
+			if t0 >u 15 then
+				t0 = 15
+			end
+			t0 <<= 8
+			t1:32 = mem32[w + JsonWriter.pad0]
+			t1 &= 0xfffffffffffff0ff
+			t1 |= t0
+			mem32[w + JsonWriter.pad0] = t1:32
+			ret
+		end
+
+	// _json_tw_open(arg0=w, arg1=open_char '{' or '[') -> ret0=1 ok / 0 fail
+	_json_tw_open:
+		do
+			let w_in @ abi.arg0, ch_in @ abi.arg1
+			let res @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1
+			let cur_len @ abi.s0, pad @ abi.s1, pre @ abi.s2, spaces @ abi.s3, dst @ abi.s4
+
+			if w_in == 0 then
+				res = 0
+				ret
+			end
+			t0:32 = mem32[w_in + JsonWriter.err]
+			if t0 ~= 0 then
+				res = 0
+				ret
+			end
+
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				cur_len = mem64[w_in + JsonWriter.len]
+				t1 = mem64[w_in + JsonWriter.cap]
+				if cur_len >u t1 then
+					t0 = 1
+					mem32[w_in + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+				dst = mem64[w_in + JsonWriter.buf]
+				if dst == 0 then
+					t0 = 1
+					mem32[w_in + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+
+				pad:32 = mem32[w_in + JsonWriter.pad0]
+				t0 = pad
+				t0 &= 0x3f
+				if t0 >=u 63 then
+					t0 = 1
+					mem32[w_in + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+
+				pre = 0
+				spaces = 0
+				if t0 ~= 0 then
+					t1 = pad
+					t1 &= 0x80
+					if t1 == 0 then
+						t1 = pad
+						t1 &= 0x40
+						if t1 ~= 0 then
+							pre += 1
+						end
+						t1 = pad
+						t1 >>= 8
+						t1 &= 0xf
+						if t1 ~= 0 then
+							spaces = t1
+							spaces *= t0
+							pre += 1
+							pre += spaces
+						end
+					end
+				end
+
+				t1 = mem64[w_in + JsonWriter.cap]
+				t1 -= cur_len
+				t0 = pre
+				t0 += 1
+				if t0 >u t1 then
+					t0 = 1
+					mem32[w_in + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+
+				dst += cur_len
+				if pre >u 0 then
+					t1 = pad
+					t1 &= 0x40
+					if t1 ~= 0 then
+						t0 = ','
+						mem8[dst] = t0
+						dst += 1
+					end
+					t1 = pad
+					t1 >>= 8
+					t1 &= 0xf
+					if t1 ~= 0 then
+						t0 = 10
+						mem8[dst] = t0
+						dst += 1
+						t0 = ' '
+						while spaces >u 0 do
+							mem8[dst] = t0
+							dst += 1
+							spaces -= 1
+						end
+					end
+				end
+				mem8[dst] = ch_in
+				cur_len += pre
+				cur_len += 1
+				mem64[w_in + JsonWriter.len] = cur_len
+
+				// Push depth += 1, clear need_comma (bit 6) and after_key (bit 7)
+				t0 = pad
+				t0 &= 0x3f
+				t0 += 1
+				pad &= 0xffffffffffffff00
+				pad |= t0
+				mem32[w_in + JsonWriter.pad0] = pad:32
+				res = 1
+			.done:
+			end
+			ret
+		end
+
+	// _json_tw_close(arg0=w, arg1=close_char '}' or ']') -> ret0=1 ok / 0 fail
+	_json_tw_close:
+		do
+			let w_in @ abi.arg0, ch_in @ abi.arg1
+			let res @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1
+			let cur_len @ abi.s0, pad @ abi.s1, pre @ abi.s2, spaces @ abi.s3, dst @ abi.s4
+
+			if w_in == 0 then
+				res = 0
+				ret
+			end
+			t0:32 = mem32[w_in + JsonWriter.err]
+			if t0 ~= 0 then
+				res = 0
+				ret
+			end
+
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				cur_len = mem64[w_in + JsonWriter.len]
+				t1 = mem64[w_in + JsonWriter.cap]
+				if cur_len >u t1 then
+					t0 = 1
+					mem32[w_in + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+				dst = mem64[w_in + JsonWriter.buf]
+				if dst == 0 then
+					t0 = 1
+					mem32[w_in + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+
+				pad:32 = mem32[w_in + JsonWriter.pad0]
+				t0 = pad
+				t0 &= 0x3f
+				if t0 == 0 then
+					t0 = 1
+					mem32[w_in + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+				t1 = pad
+				t1 &= 0x80
+				if t1 ~= 0 then
+					t0 = 1
+					mem32[w_in + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+
+				// Pop depth -= 1
+				t0 -= 1
+				pre = 0
+				spaces = 0
+				t1 = pad
+				t1 &= 0x40
+				if t1 ~= 0 then
+					t1 = pad
+					t1 >>= 8
+					t1 &= 0xf
+					if t1 ~= 0 then
+						spaces = t1
+						spaces *= t0
+						pre = 1
+						pre += spaces
+					end
+				end
+
+				t1 = mem64[w_in + JsonWriter.cap]
+				t1 -= cur_len
+				t1 -= 0
+				if pre >=u t1 then
+					t0 = 1
+					mem32[w_in + JsonWriter.err] = t0:32
+					res = 0
+					goto .done
+				end
+
+				dst += cur_len
+				if pre >u 0 then
+					t1 = 10
+					mem8[dst] = t1
+					dst += 1
+					t1 = ' '
+					while spaces >u 0 do
+						mem8[dst] = t1
+						dst += 1
+						spaces -= 1
+					end
+				end
+				mem8[dst] = ch_in
+				cur_len += pre
+				cur_len += 1
+				mem64[w_in + JsonWriter.len] = cur_len
+
+				// Update pad0: new depth = t0, after_key = 0, need_comma = (t0 > 0 ? 1 : 0)
+				pad &= 0xffffffffffffff00
+				pad |= t0
+				if t0 ~= 0 then
+					pad |= 0x40
+				end
+				mem32[w_in + JsonWriter.pad0] = pad:32
+				res = 1
+			.done:
+			end
+			ret
+		end
+
+	writer_object_begin:
+		do
+			let delim @ abi.arg1
+			delim = '{'
+			tail_invoke _json_tw_open // advise:ignore alias-clobber
+		end
+
+	writer_object_end:
+		do
+			let delim @ abi.arg1
+			delim = '}'
+			tail_invoke _json_tw_close // advise:ignore alias-clobber
+		end
+
+	writer_array_begin:
+		do
+			let delim @ abi.arg1
+			delim = '['
+			tail_invoke _json_tw_open // advise:ignore alias-clobber
+		end
+
+	writer_array_end:
+		do
+			let delim @ abi.arg1
+			delim = ']'
+			tail_invoke _json_tw_close // advise:ignore alias-clobber
+		end
+
+	// writer_key(arg0=JsonWriter*, arg1=key_ptr, arg2=key_len) -> ret0=1 ok / 0 fail
+	// Emits optional ',' and indent, then escaped JSON key string, then ':' (or ': ' when indented).
+	writer_key:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let r0 @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1
+			let w_s @ abi.s0, kp_s @ abi.s1, kl_s @ abi.s2, orig_len @ abi.s3, orig_pad @ abi.s4
+
+			if a0 == 0 then
+				r0 = 0
+				ret
+			end
+			t0:32 = mem32[a0 + JsonWriter.err]
+			if t0 ~= 0 then
+				r0 = 0
+				ret
+			end
+
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				w_s = a0
+				kp_s = a1
+				kl_s = a2
+				orig_len = mem64[w_s + JsonWriter.len]
+				orig_pad:32 = mem32[w_s + JsonWriter.pad0]
+
+				// Must be inside an object (depth > 0) and not already after_key
+				t0 = orig_pad
+				t0 &= 0x3f
+				if t0 == 0 then
+					t0 = 1
+					mem32[w_s + JsonWriter.err] = t0:32
+					r0 = 0
+					goto .done
+				end
+				t1 = orig_pad
+				t1 &= 0x80
+				if t1 ~= 0 then
+					t0 = 1
+					mem32[w_s + JsonWriter.err] = t0:32
+					r0 = 0
+					goto .done
+				end
+
+				t1 = mem64[w_s + JsonWriter.cap]
+				if orig_len >u t1 then
+					t0 = 1
+					mem32[w_s + JsonWriter.err] = t0:32
+					r0 = 0
+					goto .done
+				end
+				a1 = mem64[w_s + JsonWriter.buf]
+				if a1 == 0 then
+					t0 = 1
+					mem32[w_s + JsonWriter.err] = t0:32
+					r0 = 0
+					goto .done
+				end
+
+				// Compute prefix: optional ',' + optional ('\n' + depth*indent spaces)
+				a2 = 0
+				t1 = orig_pad
+				t1 &= 0x40
+				if t1 ~= 0 then
+					a2 += 1
+				end
+				t1 = orig_pad
+				t1 >>= 8
+				t1 &= 0xf
+				if t1 ~= 0 then
+					t1 *= t0
+					a2 += 1
+					a2 += t1
+				end
+
+				t1 = mem64[w_s + JsonWriter.cap]
+				t1 -= orig_len
+				if a2 >u t1 then
+					t0 = 1
+					mem32[w_s + JsonWriter.err] = t0:32
+					r0 = 0
+					goto .done
+				end
+
+				// Write prefix bytes
+				a1 += orig_len
+				t1 = orig_pad
+				t1 &= 0x40
+				if t1 ~= 0 then
+					t1 = ','
+					mem8[a1] = t1
+					a1 += 1
+				end
+				t1 = orig_pad
+				t1 >>= 8
+				t1 &= 0xf
+				if t1 ~= 0 then
+					t0 = orig_pad
+					t0 &= 0x3f
+					t1 *= t0
+					t0 = 10
+					mem8[a1] = t0
+					a1 += 1
+					t0 = ' '
+					while t1 >u 0 do
+						mem8[a1] = t0
+						a1 += 1
+						t1 -= 1
+					end
+				end
+
+				t0 = orig_len
+				t0 += a2
+				mem64[w_s + JsonWriter.len] = t0
+
+				// Set after_key = 1 so writer_string does NOT emit another comma/indent
+				t0 = orig_pad
+				t0 |= 0x80
+				mem32[w_s + JsonWriter.pad0] = t0:32
+
+				a0 = w_s
+				a1 = kp_s
+				a2 = kl_s
+				invoke writer_string // advise:ignore alias-clobber
+				if r0 == 0 then
+					mem64[w_s + JsonWriter.len] = orig_len
+					mem32[w_s + JsonWriter.pad0] = orig_pad:32
+					r0 = 0
+					goto .done
+				end
+
+				// Append ':' (and ' ' if indented)
+				t0 = orig_pad
+				t0 >>= 8
+				t0 &= 0xf
+				a2 = 1
+				if t0 ~= 0 then
+					a2 = 2
+				end
+				a0 = mem64[w_s + JsonWriter.len]
+				t1 = mem64[w_s + JsonWriter.cap]
+				t1 -= a0
+				if a2 >u t1 then
+					mem64[w_s + JsonWriter.len] = orig_len
+					mem32[w_s + JsonWriter.pad0] = orig_pad:32
+					t0 = 1
+					mem32[w_s + JsonWriter.err] = t0:32
+					r0 = 0
+					goto .done
+				end
+				a1 = mem64[w_s + JsonWriter.buf]
+				a1 += a0
+				t1 = ':'
+				mem8[a1] = t1
+				if a2 == 2 then
+					t1 = ' '
+					mem8[a1 + 1] = t1
+				end
+				a0 += a2
+				mem64[w_s + JsonWriter.len] = a0
+
+				// Leave after_key = 1, need_comma = 0 for the upcoming value
+				t0 = orig_pad
+				t0 &= 0xffffffffffffffbf
+				t0 |= 0x80
+				mem32[w_s + JsonWriter.pad0] = t0:32
+				r0 = 1
+			.done:
 			end
 			ret
 		end

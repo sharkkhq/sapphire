@@ -1,14 +1,28 @@
-// std/parse.asm — Layer 1: Freestanding Slice-Bounded Text & Number Scanner (AArch64)
-// Dependencies: none (zero OS, zero libc, zero heap). Emits 0 bytes on import, preserves x18.
+// std/parse.asm — Layer 1: Freestanding Slice-Bounded Text & Number Scanner (Dual-Arch / 6-ABI)
+// Dependencies: none (zero OS, zero libc, zero heap). Emits 0 bytes on import, pin-safe (preserves x18/x28/r15).
 // Regions:
 //   - text    : pure integer/ASCII scanners (zero FP/SIMD instructions, no requires=)
-//   - text_fp : IEEE-754 f64/f32 decimal+scientific scanners (requires=asimd)
+//   - text_fp : IEEE-754 f64/f32 decimal+scientific scanners (requires=asimd on AArch64, SSE2 on x86-64)
 //
-// Convention: prefix scanners take (x0=cur, x1=end) and return x0=next_ptr (0 on fail),
+// Convention: prefix scanners take (cur, end) and return next_ptr (0 on fail),
 // distinct from std/fmt.asm's whole-span (ptr, len) -> (val, ok) parsers.
-// All routines are contract-verified by sapphire advise --contracts.
+// All routines are contract-verified by sapphire check --contracts.
 
 module_version 1, 0, 0
+
+// ---- Hydro FFI Signatures (declared once for portable/dual-arch import) ----
+// hydro: function skip_ws(cur: *const u8, end: *const u8): *const u8
+// hydro: function skip_hws(cur: *const u8, end: *const u8): *const u8
+// hydro: function skip_hws_req(cur: *const u8, end: *const u8): *const u8
+// hydro: function tok_eq(start: *const u8, end: *const u8, cstr: *const u8): bool
+// hydro: function scan_u32(cur: *const u8, end: *const u8): (*const u8, u32)
+// hydro: function scan_u64(cur: *const u8, end: *const u8): (*const u8, u64)
+// hydro: function scan_i64(cur: *const u8, end: *const u8): (*const u8, i64)
+// hydro: function scan_hex_u32(cur: *const u8, end: *const u8): (*const u8, u32)
+// hydro: function scan_f64(cur: *const u8, end: *const u8): (*const u8, f64)
+// hydro: function scan_f32(cur: *const u8, end: *const u8): (*const u8, f32)
+// hydro: function scan_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
+// hydro: function scan_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 
 if_arch aarch64
 
@@ -98,7 +112,6 @@ if_arch aarch64
 
 	if_abi none
 	else
-		// hydro: function scan_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 		contract scan_f64_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -107,7 +120,6 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		// hydro: function scan_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract scan_f32_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -726,7 +738,6 @@ if_arch x86_64
 			stack_net 0
 		end
 
-		// hydro: function scan_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 		contract scan_f64_bits
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -735,7 +746,6 @@ if_arch x86_64
 			stack_net 0
 		end
 
-		// hydro: function scan_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract scan_f32_bits
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -826,7 +836,6 @@ if_arch x86_64
 
 		if_abi none
 		else
-			// hydro: function scan_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 			contract scan_f64_bits
 				inputs    rdi, rsi
 				outputs   rax, rdx
@@ -835,7 +844,6 @@ if_arch x86_64
 				stack_net 0
 			end
 
-			// hydro: function scan_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 			contract scan_f32_bits
 				inputs    rdi, rsi
 				outputs   rax, rdx
