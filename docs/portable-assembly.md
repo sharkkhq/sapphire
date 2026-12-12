@@ -10,7 +10,7 @@ The governing invariant still holds. A reader can identify every instruction, re
 
 ## Model
 
-`do … end` (including single-line `label: do … end`) is **portable by default**, enforcing cross-architecture contracts as an assembler invariant across the portable profile set (`aapcs64`, `sysv_x64`). For rare arch-specific scoped blocks, use the explicit `do native … end` escape hatch ([scoped-assembly-extensions.md](scoped-assembly-extensions.md)); for inline arch-specific instructions inside a portable block, use `if_arch`/`if_abi` native arms. It reuses the scoped parser, lexical aliases, guards, private labels, the `frame` recipes and the native encoders. It does not introduce a CPU IR.
+`do … end` (including single-line `label: do … end`) is **portable by default**, enforcing cross-architecture contracts as an assembler invariant across all six canonical 64-bit ABI profiles (`sysv_x64`, `aapcs64`, `darwin_a64`, `darwin_x64`, `win64_x64`, `win64_a64`). For rare arch-specific scoped blocks, use the explicit `do native … end` escape hatch ([scoped-assembly-extensions.md](scoped-assembly-extensions.md)); for inline arch-specific instructions inside a portable block, use `if_arch`/`if_abi` native arms. It reuses the scoped parser, lexical aliases, guards, private labels, the `frame` recipes and the native encoders. It does not introduce a CPU IR.
 
 ### Cross-architecture invariants (enforced on every single-target build)
 
@@ -23,18 +23,24 @@ Every portable `do … end` block enforces its cross-arch contract unconditional
 
 ### Profiles and registers
 
-The first profile pair is little-endian LP64 Linux, selected by `--target aapcs64` and `--target sysv_x64`. A portable `do … end` block outside a supported ABI `--target` is an error pointing to `do native`.
+All six canonical 64-bit ABI targets support portable `do … end`:
+- **AArch64:** `--target aapcs64`, `--target darwin_a64`, `--target win64_a64` (all share the AArch64 GP register roles below and preserve `x18`).
+- **x86-64 LP64:** `--target sysv_x64`, `--target darwin_x64` (identical SysV LP64 register/frame profile).
+- **x86-64 Windows:** `--target win64_x64` (4 GP argument roles `abi.arg0..arg3`; `abi.arg4..arg5` are rejected on `win64_x64`; portable `frame … align 16` blocks containing `invoke` or `invoke_ind` automatically reserve at least `abi.SHADOW_SIZE` = `32` bytes of outgoing shadow space when `outargs` is omitted or `< 32`).
+
+A portable `do … end` block outside a canonical ABI `--target` (e.g. bare `--target x86` or `--target aarch64`) is an error pointing to `do native`.
 
 Inside a portable block, general-purpose operands are logical names bound with `let name @ abi.<role>`, using the existing ABI roles (`src/core_abi.asm`):
 
-| Role | AArch64 | x86-64 |
-|---|---|---|
-| `abi.arg0..arg5` (volatile) | `x0..x5` | `rdi, rsi, rdx, rcx, r8, r9` |
-| `abi.ret0..ret1` (volatile) | `x0, x1` | `rax, rdx` |
-| `abi.t0..t1` (volatile) | `x9, x10` | `r10, r11` |
-| `abi.s0..s5` (preserved) | `x19..x24` | `rbx, rbp, r12, r13, r14, r15` |
+| Role | AArch64 (`aapcs64` / `darwin_a64` / `win64_a64`) | x86-64 LP64 (`sysv_x64` / `darwin_x64`) | x86-64 Win64 (`win64_x64`) |
+|---|---|---|---|
+| `abi.arg0..arg3` (volatile) | `x0..x3` | `rdi, rsi, rdx, rcx` | `rcx, rdx, r8, r9` |
+| `abi.arg4..arg5` (volatile) | `x4, x5` | `r8, r9` | *(unavailable on `win64_x64`)* |
+| `abi.ret0..ret1` (volatile) | `x0, x1` | `rax, rdx` | `rax, rdx` |
+| `abi.t0..t1` (volatile) | `x9, x10` | `r10, r11` | `r10, r11` |
+| `abi.s0..s5` (preserved) | `x19..x24` | `rbx, rbp, r12, r13, r14, r15` | `rbx, rbp, rdi, rsi, r12, r13` |
 
-`let` names the same mutable physical register. It emits nothing, does not initialize, copy or restore. Roles can share a physical register on one target and not the other (`arg0`/`ret0` on AArch64; `ret1` is `arg1` on AArch64 and `arg2` on x86-64). Such sharing is legal; independence must be declared with `assert_distinct` (below).
+`let` names the same mutable physical register. It emits nothing, does not initialize, copy or restore. Roles can share a physical register on one target and not the other (`arg0`/`ret0` on AArch64; `ret1` is `arg1` on AArch64 and `win64_x64`, and `arg2` on `sysv_x64`/`darwin_x64`). Such sharing is legal; independence must be declared with `assert_distinct` (below). Note that on `win64_x64`, `r14` (`abi.s6`) and `r15` (`abi.s7`) remain outside `abi.s0..s5`, keeping `r15` pin-reservable alongside `sysv_x64`/`darwin_x64`.
 
 Physical register names are not accepted in portable notation outside native arms. Alias names follow one target-independent rule, so a name that is a register on any supported target (e.g. `ch`) is rejected on every target.
 

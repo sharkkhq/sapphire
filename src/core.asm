@@ -2,7 +2,7 @@
 
 MOD_MAX     = 256
 SYM_MAX     = 131072
-STMT_MAX    = 262144
+STMT_INIT   = 8192
 REG_MAX     = 512
 SYM_HT_CAP  = 262144
 SYM_HT_MASK = 262143
@@ -377,6 +377,13 @@ contract add_stmt_region
 	stack_max 224
 	stack_net 0
 end
+contract add_stmt_flat_grow
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 224
+	stack_net 0
+end
 contract add_stmt
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs   abi.ret0, abi.ret1
@@ -553,7 +560,6 @@ fatal_limit:
 
 s_lim_mod_max:  byte "fatal: module table capacity exceeded\n", 0
 s_lim_sym_max:  byte "fatal: symbol table capacity exceeded\n", 0
-s_lim_stmt_max: byte "fatal: statement table capacity exceeded\n", 0
 s_lim_reg_max:  byte "fatal: region table capacity exceeded\n", 0
 
 align 4
@@ -2027,6 +2033,76 @@ add_stmt_region:
 		ret
 	end
 
+// add_stmt_flat_grow(kind, file, line, mod, scope, bits) -> (Stmt*, stmt_idx)
+// Dynamically grows ST_STMTS (doubling ST_STMT_CAP) and appends the new statement.
+add_stmt_flat_grow:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_kind @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_mod @ abi.s3, s_ncap @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_sp: u64, bits_sp: u64), align 16
+			s_kind = a0
+			s_file = a1
+			s_line = a2
+			s_mod = a3
+			mem64[stack + frame.sc_sp] = a4
+			mem64[stack + frame.bits_sp] = a5
+			t1 = mem64[state + sapphire.ST_STMT_CAP]
+			if t1 == 0 then
+				movi @a0, STMT_INIT
+			else
+				a0 = t1
+				a0 <<= 1
+			end
+			s_ncap = a0
+			t1 = sapphire.SN_SIZE
+			a0 *= t1
+			invoke sys.alloc
+			a1 = mem64[state + sapphire.ST_STMTS]
+			a2 = mem64[state + sapphire.ST_STMT_LEN]
+			t1 = sapphire.SN_SIZE
+			a2 *= t1
+			a3 = r0
+			while a2 ~= 0 do
+				t0 = mem64[a1]
+				mem64[a3] = t0
+				a1 += 8
+				a3 += 8
+				a2 -= 8
+			end
+			mem64[state + sapphire.ST_STMTS] = r0
+			mem64[state + sapphire.ST_STMT_CAP] = s_ncap
+			t0 = mem64[state + sapphire.ST_STMT_LEN]
+			t1 = t0
+			t1 += 1
+			mem64[state + sapphire.ST_STMT_LEN] = t1
+			a0 = sapphire.SN_SIZE
+			a0 *= t0
+			t1 = mem64[state + sapphire.ST_STMTS]
+			a0 += t1
+			mem64[a0 + sapphire.SN_KIND] = s_kind
+			mem64[a0 + sapphire.SN_FILE] = s_file
+			mem64[a0 + sapphire.SN_LINE] = s_line
+			mem64[a0 + sapphire.SN_MOD] = s_mod
+			t1 = mem64[stack + frame.sc_sp]
+			mem64[a0 + sapphire.SN_SCOPE] = t1
+			t1 = mem64[stack + frame.bits_sp]
+			mem64[a0 + sapphire.SN_BITS] = t1
+			t1 = mem64[state + sapphire.ST_ACT_REG]
+			mem64[a0 + sapphire.SN_SRC_REG] = t1
+			t1 = mem64[state + sapphire.ST_ACT_FRAME]
+			mem64[a0 + sapphire.SN_FRAME_ID] = t1
+			t1 = 0
+			mem64[a0 + sapphire.SN_SUGAR] = t1
+			t1 = mem64[state + sapphire.ST_CUR_EXP]
+			mem64[a0 + sapphire.SN_EXP_ID] = t1
+			r0 := a0
+			r1 = t0
+		end
+		ret
+	end
+
 // add_stmt(kind, file, line, mod, scope, bits) -> (Stmt*, stmt_idx)
 add_stmt:
 	do
@@ -2039,10 +2115,9 @@ add_stmt:
 			tail_invoke add_stmt_region
 		end
 		t0 = mem64[state + sapphire.ST_STMT_LEN]
-		movi @t1, STMT_MAX
+		t1 = mem64[state + sapphire.ST_STMT_CAP]
 		if t0 >=s t1 then
-			addr.near @kind, s_lim_stmt_max
-			tail_invoke fatal_limit
+			tail_invoke add_stmt_flat_grow
 		end
 		frame save abi.s0
 			s_idx = t0

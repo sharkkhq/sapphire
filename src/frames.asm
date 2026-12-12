@@ -335,6 +335,12 @@ contract parse_open_locals
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract frame_body_has_invoke
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract parse_open_impl
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -1716,6 +1722,8 @@ parse_open_save:
 									a0 = sapphire.ABI_SYSV_X64
 								elseif t0 == sapphire.ABI_DARWIN_A64 then
 									a0 = sapphire.ABI_SYSV_X64
+								elseif t0 == sapphire.ABI_WIN64_A64 then
+									a0 = sapphire.ABI_SYSV_X64
 								else
 									a0 = sapphire.ABI_AAPCS64
 								end
@@ -1727,6 +1735,8 @@ parse_open_save:
 									if t0 == sapphire.ABI_AAPCS64 then
 										a0 = sapphire.ABI_SYSV_X64
 									elseif t0 == sapphire.ABI_DARWIN_A64 then
+										a0 = sapphire.ABI_SYSV_X64
+									elseif t0 == sapphire.ABI_WIN64_A64 then
 										a0 = sapphire.ABI_SYSV_X64
 									else
 										a0 = sapphire.ABI_AAPCS64
@@ -1740,6 +1750,8 @@ parse_open_save:
 										if t0 == sapphire.ABI_AAPCS64 then
 											a5 = sapphire.ABI_SYSV_X64
 										elseif t0 == sapphire.ABI_DARWIN_A64 then
+											a5 = sapphire.ABI_SYSV_X64
+										elseif t0 == sapphire.ABI_WIN64_A64 then
 											a5 = sapphire.ABI_SYSV_X64
 										else
 											a5 = sapphire.ABI_AAPCS64
@@ -2247,6 +2259,193 @@ parse_open_locals:
 	end
 
 // parse_open_impl(a0=ParseOpenArgs*) -> r0=ok(1/0)
+// frame_body_has_invoke(a0=toks, a1=ntoks, a2=start_pos) -> r0=1 if frame body has `invoke`/`invoke_ind`
+// Respects nested `end`-terminated blocks (`while`, `match`, `frame`, `do`, `if_arch`, `if_abi`, `if ... then`).
+frame_body_has_invoke:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_toks @ abi.s0, s_ntoks @ abi.s1, s_p @ abi.s2, s_depth @ abi.s3, s_kw @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_toks = a0
+			s_ntoks = a1
+			s_p = a2
+			s_depth = 0
+
+			.fbi_line:
+			while s_p <s s_ntoks do
+				a0 = s_toks
+				a1 = s_p
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 == sapphire.TOK_NEWLINE then
+					s_p += 1
+					continue
+				end
+				if t0 == 0 then
+					goto .fbi_no
+				end
+				break
+			end
+			if s_p >=s s_ntoks then
+				goto .fbi_no
+			end
+
+			// Skip leading label(s): ident: or .local:
+			.fbi_lbl_lp:
+			t0 = s_p
+			t0 += 1
+			if t0 <s s_ntoks then
+				a0 = s_toks
+				a1 = s_p
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 == sapphire.TOK_IDENT then
+					goto .fbi_chk_col
+				elseif t0 == sapphire.TOK_DOT_IDENT then
+					.fbi_chk_col:
+					a0 = s_toks
+					a1 = s_p
+					a1 += 1
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_COLON then
+						s_p += 2
+						goto .fbi_lbl_lp
+					end
+				end
+			end
+
+			if s_p <s s_ntoks then
+				a0 = s_toks
+				a1 = s_p
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 == sapphire.TOK_IDENT then
+					s_kw = mem64[r0 + sapphire.TK_TEXT]
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_invoke
+					invoke sys.streq
+					if r0 ~= 0 then
+						goto .fbi_yes
+					end
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_invoke_ind
+					invoke sys.streq
+					if r0 ~= 0 then
+						goto .fbi_yes
+					end
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_end
+					invoke sys.streq
+					if r0 ~= 0 then
+						if s_depth == 0 then
+							goto .fbi_no
+						end
+						s_depth -= 1
+						goto .fbi_skip_eol
+					end
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_while
+					invoke sys.streq
+					if r0 ~= 0 then
+						s_depth += 1
+						goto .fbi_skip_eol
+					end
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_match
+					invoke sys.streq
+					if r0 ~= 0 then
+						s_depth += 1
+						goto .fbi_skip_eol
+					end
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_frame
+					invoke sys.streq
+					if r0 ~= 0 then
+						s_depth += 1
+						goto .fbi_skip_eol
+					end
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_do
+					invoke sys.streq
+					if r0 ~= 0 then
+						s_depth += 1
+						goto .fbi_skip_eol
+					end
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_if_arch
+					invoke sys.strcaseeq
+					if r0 ~= 0 then
+						s_depth += 1
+						goto .fbi_skip_eol
+					end
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_if_abi
+					invoke sys.strcaseeq
+					if r0 ~= 0 then
+						s_depth += 1
+						goto .fbi_skip_eol
+					end
+					a0 = s_kw
+					addr.near @a1, _fbi_kw_if
+					invoke sys.streq
+					if r0 ~= 0 then
+						// `if ... then` opens an `end`-terminated block; `if ... goto` does not
+						s_p += 1
+						while s_p <s s_ntoks do
+							a0 = s_toks
+							a1 = s_p
+							invoke lexer.tok_ptr
+							t0 = mem64[r0 + sapphire.TK_KIND]
+							if t0 == sapphire.TOK_NEWLINE then
+								break
+							end
+							if t0 == 0 then
+								break
+							end
+							if t0 == sapphire.TOK_IDENT then
+								a0 = mem64[r0 + sapphire.TK_TEXT]
+								addr.near @a1, _fbi_kw_then
+								invoke sys.streq
+								if r0 ~= 0 then
+									s_depth += 1
+									break
+								end
+							end
+							s_p += 1
+						end
+					end
+				end
+			end
+
+			.fbi_skip_eol:
+			while s_p <s s_ntoks do
+				a0 = s_toks
+				a1 = s_p
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 == sapphire.TOK_NEWLINE then
+					s_p += 1
+					break
+				end
+				if t0 == 0 then
+					goto .fbi_no
+				end
+				s_p += 1
+			end
+			goto .fbi_line
+
+			.fbi_yes:
+			r0 = 1
+			goto .fbi_ret
+			.fbi_no:
+			r0 = 0
+			.fbi_ret:
+		end
+		ret
+	end
+
 parse_open_impl:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -2429,6 +2628,30 @@ parse_open_impl:
 			a2 = mem64[s_args + POA_POS_PTR]
 			a3 = mem64[s_args + POA_FILE]
 			invoke core.expect_eol
+
+			// On win64_x64, portable `frame ... align 16` blocks containing `invoke` or
+			// `invoke_ind` automatically reserve at least 32 bytes (abi.SHADOW_SIZE).
+			t0 = mem64[s_args + POA_PORTABLE]
+			if t0 ~= 0 then
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == sapphire.ABI_WIN64_X64 then
+					t0 = mem64[s_ctx + POC_WANT_ALIGN]
+					if t0 ~= 0 then
+						t0 = mem64[s_fr + FR_OUTARGS_SZ]
+						if t0 <u 32 then
+							a0 = mem64[s_args + POA_TOKS]
+							a1 = mem64[s_args + POA_NTOKS]
+							a2 = mem64[s_args + POA_POS_PTR]
+							a2 = mem64[a2]
+							invoke frame_body_has_invoke
+							if r0 ~= 0 then
+								t0 = 32
+								mem64[s_fr + FR_OUTARGS_SZ] = t0
+							end
+						end
+					end
+				end
+			end
 
 			// Shift local constants by outargs_size (clause-order independent)
 			a0 = mem64[s_fr + FR_OUTARGS_SZ]
@@ -2712,6 +2935,17 @@ _po_kw_locals:  byte "locals", 0
 _po_kw_outargs: byte "outargs", 0
 _po_kw_align:   byte "align", 0
 _po_kw_abi:     byte "abi", 0
+_fbi_kw_invoke:     byte "invoke", 0
+_fbi_kw_invoke_ind: byte "invoke_ind", 0
+_fbi_kw_end:        byte "end", 0
+_fbi_kw_while:      byte "while", 0
+_fbi_kw_match:      byte "match", 0
+_fbi_kw_frame:      byte "frame", 0
+_fbi_kw_do:         byte "do", 0
+_fbi_kw_if_arch:    byte "if_arch", 0
+_fbi_kw_if_abi:     byte "if_abi", 0
+_fbi_kw_if:         byte "if", 0
+_fbi_kw_then:       byte "then", 0
 _po_s_SIZE:     byte "SIZE", 0
 _po_s_LOCALS:   byte "LOCALS", 0
 _po_s_OUTARGS:  byte "OUTARGS", 0

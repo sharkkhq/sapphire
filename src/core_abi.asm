@@ -1541,14 +1541,7 @@ abi_resolve_role:
 					goto .arr_err
 				end
 				if cur_abi == sapphire.ABI_WIN64_X64 then
-					if idx ~= 0 then
-						goto .arr_err
-					end
-					kind = 1
-					val1 = 0
-					val2 = 0
-					flgs = 0
-					goto .arr_ret
+					goto .arr_ret_sysv
 				end
 				if cur_abi == sapphire.ABI_SYSV_X64 then
 					goto .arr_ret_sysv

@@ -208,8 +208,6 @@ expect_fail "portable block without --target (aarch64)" "requires --(abi|target)
     "$KY" build --target aarch64 "$FIX/neg_no_abi.asm"
 expect_fail "portable block without --target (x86)" "requires --(abi|target)" \
     "$KY" build --target x86 "$FIX/neg_no_abi.asm"
-expect_fail "portable block with unsupported --target win64_x64" "requires --(abi|target)" \
-    "$KY" build --target win64_x64 "$FIX/neg_no_abi.asm"
 
 expect_fail "shift count 0 (aapcs64)" "shift count" \
     "$KY" build --target aapcs64 "$FIX/neg_shift_zero.asm"

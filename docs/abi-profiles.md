@@ -75,17 +75,17 @@ Available when an ABI `--target` is active (0 bytes emitted):
 
 - **Constants** (usable in expressions, `outargs`, `assert`, `struct`, etc.):
   `abi.SHADOW_SIZE`, `abi.STACK_ALIGN`, `abi.PTR_SIZE`, `abi.LONG_SIZE`, `abi.INT_ARGS`, `abi.FP_ARGS`, `abi.RED_ZONE`, `abi.IS_WINDOWS`, `abi.IS_LP64`.
-- **Register roles** (usable in `contract`, `frame save`, and `do ... end` / `do portable ... end` `let` bindings):
-  - `abi.arg0..arg7`, `abi.ret0..ret1`, `abi.farg0..farg7`, `abi.fret0..fret1`
-  - `abi.s0..s9` (callee-saved GP), `abi.fs0..fs9` (callee-saved FP/SIMD; `xmm6..xmm15` on Win64 x64, `d8..d15` on AArch64)
+- **Register roles** (usable in `contract`, `frame save`, and portable `do ... end` `let` bindings across all 6 canonical ABIs):
+  - `abi.arg0..arg7` (`arg0..arg3` on `win64_x64`, `arg0..arg5` on `sysv_x64`/`darwin_x64`, `arg0..arg7` on AArch64), `abi.ret0..ret1` (`rax, rdx` on all x86-64 ABIs including `win64_x64`; `x0, x1` on AArch64), `abi.farg0..farg7`, `abi.fret0..fret1`
+  - `abi.s0..s9` (callee-saved GP; `rbx, rbp, rdi, rsi, r12, r13, r14, r15` on `win64_x64`), `abi.fs0..fs9` (callee-saved FP/SIMD; `xmm6..xmm15` on Win64 x64, `d8..d15` on AArch64)
   - `abi.t0..t1` (dedicated scratch GP outside argument/return registers: `r10..r11` on x86-64, `x9..x10` on AArch64)
   - `abi.lr` (`x30` on AArch64; 0-instruction no-op in `frame save` and `contract` on x86-64)
   - `abi.volatile`, `abi.volatile_gp`, `abi.callee_saved_gp`, `abi.callee_saved_vec`, `abi.syscall_clobbers` (contract masks; `x18` is preserved on AArch64; `abi.syscall_clobbers` maps to `{x8}` on Linux/Win64 AArch64, `{x16}` on Darwin AArch64, and `{rax, rcx, r11}` on x86-64)
 - **Pinned global registers (`pin`)**: top-level `pin <name> @ <profile>:<reg>[, …]` reserves a callee-saved GP register image-wide for portable `do` blocks and `contract` (see [portable-assembly.md](portable-assembly.md)).
 
-### XMM Frame Preservation (`frame save`)
+### XMM Frame Preservation & Win64 Automatic Shadow Space (`frame save`)
 
-`frame save` on x86-64 supports `xmm0..xmm15` (including ranges like `xmm6..xmm15`) alongside GP registers, `outargs abi.SHADOW_SIZE`, and `abi.lr`/`abi.sN`/`abi.fsN`, emitting 16-byte-aligned `movdqu` prologue saves and reverse epilogue restores that `sapphire advise --contracts` statically proves.
+`frame save` on x86-64 supports `xmm0..xmm15` (including ranges like `xmm6..xmm15`) alongside GP registers, `outargs abi.SHADOW_SIZE`, and `abi.lr`/`abi.sN`/`abi.fsN`, emitting 16-byte-aligned `movdqu` prologue saves and reverse epilogue restores that `sapphire advise --contracts` statically proves. Inside portable `do … end` blocks on `win64_x64`, `frame … align 16` blocks containing `invoke` or `invoke_ind` automatically reserve at least `abi.SHADOW_SIZE` (`32` bytes) of outgoing shadow space whenever `outargs` is omitted or `< 32`.
 
 ---
 

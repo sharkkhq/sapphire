@@ -392,6 +392,14 @@ contract other_port_abi
 	stack_net 0
 end
 
+contract active_port_mask
+	inputs    state
+	outputs   abi.ret0
+	clobbers  abi.ret0, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
 contract a64_mem_disp_ok
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -1265,7 +1273,7 @@ parse_elig_reg:
 		ret
 	end
 
-// other_port_abi() -> r0 = counterpart portable ABI (sysv_x64 <-> aapcs64/darwin_a64)
+// other_port_abi() -> r0 = counterpart portable ABI (x64 <-> aarch64)
 other_port_abi:
 	do
 		let t0 @ abi.t0, r0 @ abi.ret0
@@ -1274,8 +1282,30 @@ other_port_abi:
 			r0 = sapphire.ABI_SYSV_X64
 		elseif t0 == sapphire.ABI_DARWIN_A64 then
 			r0 = sapphire.ABI_SYSV_X64
+		elseif t0 == sapphire.ABI_WIN64_A64 then
+			r0 = sapphire.ABI_SYSV_X64
 		else
 			r0 = sapphire.ABI_AAPCS64
+		end
+		ret
+	end
+
+// active_port_mask() -> r0 = (1 << active_port_a64) | (1 << active_port_x64)
+active_port_mask:
+	do
+		let t0 @ abi.t0, r0 @ abi.ret0
+		t0 = mem64[state + sapphire.ST_ABI]
+		match t0
+			when sapphire.ABI_DARWIN_A64 then
+				r0 = (1 << sapphire.ABI_DARWIN_A64) | (1 << sapphire.ABI_SYSV_X64)
+			when sapphire.ABI_WIN64_A64 then
+				r0 = (1 << sapphire.ABI_WIN64_A64) | (1 << sapphire.ABI_SYSV_X64)
+			when sapphire.ABI_DARWIN_X64 then
+				r0 = (1 << sapphire.ABI_AAPCS64) | (1 << sapphire.ABI_DARWIN_X64)
+			when sapphire.ABI_WIN64_X64 then
+				r0 = (1 << sapphire.ABI_AAPCS64) | (1 << sapphire.ABI_WIN64_X64)
+			else
+				r0 = EXT_PORT_MASK
 		end
 		ret
 	end
@@ -1470,16 +1500,31 @@ al_role_bit:
 				t1 = r0
 				r0 = r1
 				r1 = t1
+			elseif t0 == sapphire.ABI_DARWIN_X64 then
+				t1 = r0
+				r0 = r1
+				r1 = t1
+			elseif t0 == sapphire.ABI_WIN64_X64 then
+				t1 = r0
+				r0 = r1
+				r1 = t1
 			elseif t0 ~= sapphire.ABI_AAPCS64 then
 				if t0 ~= sapphire.ABI_DARWIN_A64 then
-					r0 = -1
-					goto .arb_ret
+					if t0 ~= sapphire.ABI_WIN64_A64 then
+						r0 = -1
+						goto .arb_ret
+					end
 				end
 			end
 			if r0 == 0 then
 				if r1 == 7 then
 					r0 = 0
 					goto .arb_ret
+				elseif r1 == 1 then
+					if t0 == sapphire.ABI_WIN64_X64 then
+						r0 = 0
+						goto .arb_ret
+					end
 				elseif r1 == 0 then
 					r0 = 1
 					goto .arb_ret
@@ -2183,8 +2228,8 @@ al_check_ret:
 								//   not multi-return `abi.arg1, abi.arg2, ...` which share x1/rdx!)
 								a0 = t0
 								a0 &= 1
-								a1 = mem64[state + sapphire.ST_ABI]
-								if a1 == sapphire.ABI_SYSV_X64 then
+								a1 = mem64[state + sapphire.ST_ARCH]
+								if a1 == sapphire.ARCH_X86 then
 									a1 = t0
 									a1 &= ~1
 									a1 &= ~4
@@ -2400,10 +2445,14 @@ al_check_invoke:
 					// Check callee inputs arg0/arg1/arg2 against colliding ret0/ret1 bits (1, 3, 5)
 					t0 = mem64[ct + sapphire.CT_IN_MASK]
 					t1 = mem64[state + sapphire.ST_ABI]
-					// Slot 0: arg0 (rdi=128 on sysv_x64, x0=1 on aapcs64) vs bit 1 (ret0)
+					// Slot 0: arg0 (rdi=128 on sysv/darwin_x64, rcx=2 on win64_x64, x0=1 on a64) vs bit 1 (ret0)
 					a0 = t0
 					if t1 == sapphire.ABI_SYSV_X64 then
 						a0 &= 128
+					elseif t1 == sapphire.ABI_DARWIN_X64 then
+						a0 &= 128
+					elseif t1 == sapphire.ABI_WIN64_X64 then
+						a0 &= 2
 					else
 						a0 &= 1
 					end
@@ -2422,12 +2471,16 @@ al_check_invoke:
 							invoke al_record
 						end
 					end
-					// Slot 1: arg1 (rsi=64 on sysv_x64, x1=2 on aapcs64) vs bit 3 (ret1)
+					// Slot 1: arg1 (rsi=64 on sysv/darwin_x64, rdx=4 on win64_x64, x1=2 on a64) vs bit 3 (ret1)
 					t0 = mem64[ct + sapphire.CT_IN_MASK]
 					t1 = mem64[state + sapphire.ST_ABI]
 					a0 = t0
 					if t1 == sapphire.ABI_SYSV_X64 then
 						a0 &= 64
+					elseif t1 == sapphire.ABI_DARWIN_X64 then
+						a0 &= 64
+					elseif t1 == sapphire.ABI_WIN64_X64 then
+						a0 &= 4
 					else
 						a0 &= 2
 					end
@@ -2446,9 +2499,14 @@ al_check_invoke:
 							invoke al_record
 						end
 					end
-					// Slot 2: arg2 (rdx=4 on sysv_x64, x2=4 on aapcs64) vs bit 5 (ret1)
+					// Slot 2: arg2 (rdx=4 on sysv/darwin_x64, r8=256 on win64_x64, x2=4 on a64) vs bit 5 (ret1)
 					t0 = mem64[ct + sapphire.CT_IN_MASK]
-					t0 &= 4
+					t1 = mem64[state + sapphire.ST_ABI]
+					if t1 == sapphire.ABI_WIN64_X64 then
+						t0 &= 256
+					else
+						t0 &= 4
+					end
 					if t0 ~= 0 then
 						a0 = mask
 						a0 &= 32
@@ -2486,9 +2544,9 @@ al_check_invoke:
 					t1 = mem64[ctx + EC_AL_WLINE]
 					mem64[t1 + 8] = line
 				end
-				t1 = mem64[state + sapphire.ST_ABI]
+				t1 = mem64[state + sapphire.ST_ARCH]
 				a0 = t0
-				if t1 == sapphire.ABI_SYSV_X64 then
+				if t1 == sapphire.ARCH_X86 then
 					a1 = t0
 					a1 &= ~1
 					a1 &= ~4
@@ -10981,15 +11039,11 @@ parse_block:
 				addr.near @a1, ext_kw_if_arch
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
+					invoke active_port_mask
+					a3 = r0
 					a0 = ctx
 					a1 = 0
 					a2 = line
-					t0 = mem64[state + sapphire.ST_ABI]
-					if t0 == sapphire.ABI_DARWIN_A64 then
-						a3 = (1 << sapphire.ABI_DARWIN_A64) | (1 << sapphire.ABI_SYSV_X64)
-					else
-						a3 = EXT_PORT_MASK
-					end
 					invoke parse_native_arm
 					a0 = ctx
 					invoke al_clear
@@ -10999,15 +11053,11 @@ parse_block:
 				addr.near @a1, ext_kw_if_abi
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
+					invoke active_port_mask
+					a3 = r0
 					a0 = ctx
 					a1 = 1
 					a2 = line
-					t0 = mem64[state + sapphire.ST_ABI]
-					if t0 == sapphire.ABI_DARWIN_A64 then
-						a3 = (1 << sapphire.ABI_DARWIN_A64) | (1 << sapphire.ABI_SYSV_X64)
-					else
-						a3 = EXT_PORT_MASK
-					end
 					invoke parse_native_arm
 					a0 = ctx
 					invoke al_clear
@@ -11480,20 +11530,20 @@ parse_do_block:
 			end
 			if is_port ~= 0 then
 				t0 = mem64[state + sapphire.ST_ABI]
-				if t0 ~= sapphire.ABI_AAPCS64 then
-					if t0 ~= sapphire.ABI_DARWIN_A64 then
-						if t0 ~= sapphire.ABI_SYSV_X64 then
-							a0 = mem64[args + PDOA_FILE]
-							a1 = do_line
-							addr.near @a2, ext_m_port_abi
-							invoke sys.diag_err
-							a0 = mem64[args + PDOA_TOKS]
-							a1 = mem64[args + PDOA_NTOKS]
-							a2 = mem64[args + PDOA_POS_PTR]
-							invoke core.skip_eol
-							goto .ret
-						end
-					end
+				if t0 <s 1 then
+					goto .bad_port_abi
+				end
+				if t0 >s 6 then
+					.bad_port_abi:
+					a0 = mem64[args + PDOA_FILE]
+					a1 = do_line
+					addr.near @a2, ext_m_port_abi
+					invoke sys.diag_err
+					a0 = mem64[args + PDOA_TOKS]
+					a1 = mem64[args + PDOA_NTOKS]
+					a2 = mem64[args + PDOA_POS_PTR]
+					invoke core.skip_eol
+					goto .ret
 				end
 			end
 
@@ -12373,6 +12423,8 @@ resolve_at_line:
 				if t0 ~= 0 then
 					if t0 == sapphire.ABI_AAPCS64 then
 						goto .ral_a64
+					elseif t0 == sapphire.ABI_WIN64_A64 then
+						goto .ral_a64
 					elseif t0 == sapphire.ABI_DARWIN_A64 then
 						.ral_a64:
 						if a1 ~= 0 then
@@ -12589,42 +12641,45 @@ eval_native_arm_mask:
 				addr.near @a1, ext_kw_x86
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
-					r0 = 1 << sapphire.ABI_SYSV_X64
-					goto .done
+					goto .enam_x64
 				end
 				a0 = txt
 				addr.near @a1, ext_kw_x86_64
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
-					r0 = 1 << sapphire.ABI_SYSV_X64
-					goto .done
+					goto .enam_x64
 				end
 				a0 = txt
 				addr.near @a1, ext_kw_amd64
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
-					r0 = 1 << sapphire.ABI_SYSV_X64
+					.enam_x64:
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 == sapphire.ABI_DARWIN_X64 then
+						r0 = 1 << sapphire.ABI_DARWIN_X64
+					elseif t0 == sapphire.ABI_WIN64_X64 then
+						r0 = 1 << sapphire.ABI_WIN64_X64
+					else
+						r0 = 1 << sapphire.ABI_SYSV_X64
+					end
 					goto .done
 				end
 				a0 = txt
 				addr.near @a1, ext_kw_aarch64
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
-					t0 = mem64[state + sapphire.ST_ABI]
-					if t0 == sapphire.ABI_DARWIN_A64 then
-						r0 = 1 << sapphire.ABI_DARWIN_A64
-					else
-						r0 = 1 << sapphire.ABI_AAPCS64
-					end
-					goto .done
+					goto .enam_a64
 				end
 				a0 = txt
 				addr.near @a1, ext_kw_arm64
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
+					.enam_a64:
 					t0 = mem64[state + sapphire.ST_ABI]
 					if t0 == sapphire.ABI_DARWIN_A64 then
 						r0 = 1 << sapphire.ABI_DARWIN_A64
+					elseif t0 == sapphire.ABI_WIN64_A64 then
+						r0 = 1 << sapphire.ABI_WIN64_A64
 					else
 						r0 = 1 << sapphire.ABI_AAPCS64
 					end
@@ -12657,34 +12712,33 @@ eval_native_arm_mask:
 				end
 				if r0 <=s 6 then
 					t1 = r0
-					r0 = 0
-					if t1 == sapphire.ABI_AAPCS64 then
-						r0 = 1 << sapphire.ABI_AAPCS64
-					elseif t1 == sapphire.ABI_DARWIN_A64 then
-						r0 = 1 << sapphire.ABI_DARWIN_A64
-					elseif t1 == sapphire.ABI_SYSV_X64 then
-						r0 = 1 << sapphire.ABI_SYSV_X64
+					match t1
+						when sapphire.ABI_SYSV_X64 then
+							t1 = 1 << sapphire.ABI_SYSV_X64
+						when sapphire.ABI_WIN64_X64 then
+							t1 = 1 << sapphire.ABI_WIN64_X64
+						when sapphire.ABI_AAPCS64 then
+							t1 = 1 << sapphire.ABI_AAPCS64
+						when sapphire.ABI_WIN64_A64 then
+							t1 = 1 << sapphire.ABI_WIN64_A64
+						when sapphire.ABI_DARWIN_A64 then
+							t1 = 1 << sapphire.ABI_DARWIN_A64
+						when sapphire.ABI_DARWIN_X64 then
+							t1 = 1 << sapphire.ABI_DARWIN_X64
+						else
+							t1 = 0
 					end
-					t0 = mem64[state + sapphire.ST_ABI]
-					if t0 == sapphire.ABI_DARWIN_A64 then
-						t1 = (1 << sapphire.ABI_DARWIN_A64) | (1 << sapphire.ABI_SYSV_X64)
-					else
-						t1 = EXT_PORT_MASK
-					end
-					r0 &= t1
+					a1 = t1
+					invoke active_port_mask
+					r0 &= a1
 					goto .done
 				end
 				t0 = r0
 				t0 -= 10
 				addr.near @a1, .enam_fam
-				r0:32 = mem8[a1 + t0]
-				t0 = mem64[state + sapphire.ST_ABI]
-				if t0 == sapphire.ABI_DARWIN_A64 then
-					t1 = (1 << sapphire.ABI_DARWIN_A64) | (1 << sapphire.ABI_SYSV_X64)
-				else
-					t1 = EXT_PORT_MASK
-				end
-				r0 &= t1
+				a1:32 = mem8[a1 + t0]
+				invoke active_port_mask
+				r0 &= a1
 				goto .done
 			end
 			.bad_cond:
@@ -12744,6 +12798,8 @@ dry_run_native_line:
 			mem64[stack + frame.lpos] = t0
 			if tabi == sapphire.ABI_AAPCS64 then
 				goto .dr_a64
+			elseif tabi == sapphire.ABI_WIN64_A64 then
+				goto .dr_a64
 			elseif tabi == sapphire.ABI_DARWIN_A64 then
 				.dr_a64:
 				a0 = lbuf
@@ -12789,15 +12845,25 @@ parse_native_arm:
 
 			// Precompute active_bit and counterpart portable ABI
 			t0 = mem64[state + sapphire.ST_ABI]
-			if t0 == sapphire.ABI_AAPCS64 then
-				t1 = 1 << sapphire.ABI_AAPCS64
-				a0 = sapphire.ABI_SYSV_X64
-			elseif t0 == sapphire.ABI_DARWIN_A64 then
-				t1 = 1 << sapphire.ABI_DARWIN_A64
-				a0 = sapphire.ABI_SYSV_X64
-			else
-				t1 = 1 << sapphire.ABI_SYSV_X64
-				a0 = sapphire.ABI_AAPCS64
+			match t0
+				when sapphire.ABI_AAPCS64 then
+					t1 = 1 << sapphire.ABI_AAPCS64
+					a0 = sapphire.ABI_SYSV_X64
+				when sapphire.ABI_DARWIN_A64 then
+					t1 = 1 << sapphire.ABI_DARWIN_A64
+					a0 = sapphire.ABI_SYSV_X64
+				when sapphire.ABI_WIN64_A64 then
+					t1 = 1 << sapphire.ABI_WIN64_A64
+					a0 = sapphire.ABI_SYSV_X64
+				when sapphire.ABI_DARWIN_X64 then
+					t1 = 1 << sapphire.ABI_DARWIN_X64
+					a0 = sapphire.ABI_AAPCS64
+				when sapphire.ABI_WIN64_X64 then
+					t1 = 1 << sapphire.ABI_WIN64_X64
+					a0 = sapphire.ABI_AAPCS64
+				else
+					t1 = 1 << sapphire.ABI_SYSV_X64
+					a0 = sapphire.ABI_AAPCS64
 			end
 			mem64[stack + frame.act_bit] = t1
 			mem64[stack + frame.other_abi] = a0
@@ -13296,7 +13362,7 @@ parse_native_arm:
 			if t0 ~= 0 then
 				a0 = ctx
 				a1 = line
-				t1 = (1 << sapphire.ABI_AAPCS64) | (1 << sapphire.ABI_DARWIN_A64)
+				t1 = (1 << sapphire.ABI_AAPCS64) | (1 << sapphire.ABI_DARWIN_A64) | (1 << sapphire.ABI_WIN64_A64)
 				t0 &= t1
 				if t0 ~= 0 then
 					addr.near @a2, ext_m_na_nonex_a64
@@ -14670,7 +14736,7 @@ align 4
 ext_x64_reg_tbl:
 	byte "rax",0, "rcx",0, "rdx",0, "rbx",0, "rsp",0, "rbp",0, "rsi",0, "rdi",0
 	byte "r8",0,0, "r9",0,0, "r10",0, "r11",0, "r12",0, "r13",0, "r14",0, "r15",0
-ext_m_port_abi:   byte "'do' requires --target aapcs64 or --target sysv_x64 (or darwin_a64; use 'do native' for arch-specific scoped blocks)", 0
+ext_m_port_abi:   byte "'do' requires --target sysv_x64, aapcs64, darwin_a64, darwin_x64, win64_x64, or win64_a64 (use 'do native' for arch-specific scoped blocks)", 0
 ext_m_port_role:  byte "unavailable or unsupported ABI role in portable block", 0
 ext_m_port_phys:  byte "physical register not allowed in portable block outside native arm", 0
 ext_m_port_flag:  byte "flag guards ('flags.*') are not allowed in portable blocks", 0
