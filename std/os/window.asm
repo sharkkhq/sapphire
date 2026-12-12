@@ -30,10 +30,6 @@ module_version 1, 0, 0
 
 import "../abi/window.asm" as wabi
 
-if_arch x86
-	bits 64
-end
-
 if_abi linux
 	import "../abi/wayland.asm" as wl_abi
 	import "linux_window.asm" as lwin
@@ -41,33 +37,35 @@ if_abi linux
 	import "x11.asm" as x11_os
 
 	struct LinuxWinAdapter, layout=c
-		lw:      lwin.LinuxWindow
-		inp:     u8[wl_abi.LinuxInput.SIZE]
-		title_h: u32
-		_pad0:   u32
+		lw:          lwin.LinuxWindow
+		inp:         u8[wl_abi.LinuxInput.SIZE]
+		title_h:     u32
+		cursor_mode: u32
+		clip_len:    u32
+		_pad0:       u32
+		clip_buf:    u8[4096]
 	end
-	WIN_BACKEND_BYTES = LinuxWinAdapter.SIZE
+	WIN_BACKEND_BYTES = LinuxWinAdapter.SIZE // advise:ignore prefix-stutter
 elseif_abi win64
-	import "../abi/win32.asm" as w32
 	import "win32_csd.asm" as wcsd
-	WIN_BACKEND_BYTES = wcsd.Win32CsdState.SIZE
+	WIN_BACKEND_BYTES = wcsd.Win32CsdState.SIZE // advise:ignore prefix-stutter
 elseif_abi darwin
-	import "../abi/darwin.asm" as dar
 	import "macos_window.asm" as mac
-	WIN_BACKEND_BYTES = mac.MacWindowState.SIZE
+	WIN_BACKEND_BYTES = mac.MacWindowState.SIZE // advise:ignore prefix-stutter
 else
-	WIN_BACKEND_BYTES = 64
+	WIN_BACKEND_BYTES = 64 // advise:ignore prefix-stutter
 end
 
-WIN_BACKEND_ALIGN = 16
+WIN_BACKEND_ALIGN = 16 // advise:ignore prefix-stutter
 
 if_abi none
 else
 
 	// ============================================================================
-	// Machine-Checkable Contracts (identical across all 6 ABI profiles!)
+	// Machine-Checkable Contracts + Hydro FFI Annotations (all 6 ABI profiles!)
 	// ============================================================================
 
+	// hydro: function evq_init(q: *wabi.WinEventQueue): i64
 	contract evq_init
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -76,6 +74,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function evq_push(q: *wabi.WinEventQueue, ev: *const wabi.InputEvent): i64
 	contract evq_push
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -84,6 +83,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function evq_pop(q: *wabi.WinEventQueue, out_ev: *wabi.InputEvent): i64
 	contract evq_pop
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -92,6 +92,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function surface_validate(surface: *const wabi.Surface): i64
 	contract surface_validate
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -100,6 +101,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function csd_hit_test(win: *const wabi.Window, x: i32, y: i32, packed_dims: u32): u32
 	contract csd_hit_test
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -108,6 +110,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function state(win: *const wabi.Window): u32
 	contract state
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -116,6 +119,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function has_blur(win: *const wabi.Window): u32
 	contract has_blur
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -124,6 +128,16 @@ else
 		stack_net 0
 	end
 
+	// hydro: function backing_scale(win: *const wabi.Window): u32
+	contract backing_scale
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	// hydro: function poll_fd(win: *const wabi.Window): i64
 	contract poll_fd
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -132,6 +146,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function next_event(win: *wabi.Window, out_ev: *wabi.InputEvent): i64
 	contract next_event
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -140,35 +155,48 @@ else
 		stack_net 0
 	end
 
+	// hydro: function native_handle(win: *const wabi.Window, out: *wabi.WinNativeHandle): i64
+	contract native_handle
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	if_abi sysv_x64
 		_WIN_OPEN_STK   = 17328
 		_WIN_CFG_STK    = 64
-		_WIN_PUMP_STK   = 736
+		_WIN_PUMP_STK   = 768
 		_WIN_CHKRES_STK = 512
 		_WIN_PRES_STK   = 416
 		_WIN_TITLE_STK  = 640
 		_WIN_OP_STK     = 640
+		_WIN_CLIP_STK   = 128
 		_WIN_CLOSE_STK  = 416
 	elseif_abi aapcs64
 		_WIN_OPEN_STK   = 3024
 		_WIN_CFG_STK    = 64
-		_WIN_PUMP_STK   = 960
+		_WIN_PUMP_STK   = 992
 		_WIN_CHKRES_STK = 672
 		_WIN_PRES_STK   = 480
 		_WIN_TITLE_STK  = 640
 		_WIN_OP_STK     = 640
+		_WIN_CLIP_STK   = 128
 		_WIN_CLOSE_STK  = 128
 	else
-		_WIN_OPEN_STK   = 352
+		_WIN_OPEN_STK   = 480
 		_WIN_CFG_STK    = 64
-		_WIN_PUMP_STK   = 288
+		_WIN_PUMP_STK   = 400
 		_WIN_CHKRES_STK = 64
 		_WIN_PRES_STK   = 352
 		_WIN_TITLE_STK  = 208
-		_WIN_OP_STK     = 208
+		_WIN_OP_STK     = 288
+		_WIN_CLIP_STK   = 288
 		_WIN_CLOSE_STK  = 208
 	end
 
+	// hydro: function open(win: *wabi.Window, cfg: *const wabi.WinConfig, queue: *wabi.WinEventQueue): i64
 	contract open
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -186,6 +214,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function pump(win: *wabi.Window): i64
 	contract pump
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -203,6 +232,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function present(win: *wabi.Window, surface: *const wabi.Surface, damage: *const wabi.DamageRect, flags: u32): i64
 	contract present
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -211,6 +241,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function set_title(win: *wabi.Window, title_utf8_z: *const u8): i64
 	contract set_title
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -219,6 +250,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function op(win: *wabi.Window, op_code: u32, arg: u64): i64
 	contract op
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -227,6 +259,25 @@ else
 		stack_net 0
 	end
 
+	// hydro: function clipboard_set(win: *wabi.Window, utf8: *const u8, len: usize): i64
+	contract clipboard_set
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max _WIN_CLIP_STK
+		stack_net 0
+	end
+
+	// hydro: function clipboard_get(win: *wabi.Window, dst: *u8, cap: usize): isize
+	contract clipboard_get
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max _WIN_CLIP_STK
+		stack_net 0
+	end
+
+	// hydro: function close(win: *wabi.Window): i64
 	contract close
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -839,14 +890,12 @@ else
 						goto .wo_done
 					end
 
-					// Require WIN_CFG_ALLOW_LEGACY on interim legacy linux_window.asm adapter
-					t0:32 = mem32[cfg + wabi.WinConfig.flags]
-					t1 = t0
-					t1 &= wabi.WIN_CFG_ALLOW_LEGACY
-					if t1 == 0 then
-						r0 = wabi.WIN_EUNSUPPORTED
-						goto .wo_done
-					end
+					// WIN_CFG_ALLOW_LEGACY is retained as a harmless no-op bit for backwards compatibility.
+					movi @t1, LinuxWinAdapter.cursor_mode
+					t1 += adp
+					t0 = 0
+					mem32[t1] = t0:32
+					mem32[t1 + 4] = t0:32               // clip_len = 0
 
 					a0 = queue
 					invoke evq_init
@@ -887,7 +936,7 @@ else
 					a4:32 = mem32[cfg + wabi.WinConfig.height]
 					a5 = mem64[cfg + wabi.WinConfig.title_utf8_z]
 					if a5 == 0 then
-						addr.near @a5, win_def_title
+						addr.near @a5, _win_def_title
 					end
 					invoke lwin.open
 					if r0 <s 0 then
@@ -1012,27 +1061,107 @@ else
 							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.code]
 							mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
 							mem32[stack + frame.ev + wabi.InputEvent.b] = a3:32
+							// Translate evdev keycode + mods -> printable Unicode scalar for EV_KEY.c & EV_TEXT
+							a2 = 0
+							t0:32 = a3:32
+							t0:32 &= wabi.MOD_CTRL | wabi.MOD_SUPER | wabi.MOD_ALT
+							if t0:32 == 0 then
+								if t1:32 <u 64 then
+									t0:32 = a3:32
+									t0:32 &= wabi.MOD_SHIFT
+									if t0:32 ~= 0 then
+										addr.near @a0, _win_evdev_shift
+									else
+										addr.near @a0, _win_evdev_ascii
+									end
+									a2 = mem8[a0 + t1]
+									// Apply CapsLock toggle for ASCII letters
+									t0:32 = a3:32
+									t0:32 &= wabi.MOD_CAPS
+									if t0:32 ~= 0 then
+										if a2:32 >=u 0x61 then
+											if a2:32 <=u 0x7A then
+												a2:32 -= 0x20
+											end
+										elseif a2:32 >=u 0x41 then
+											if a2:32 <=u 0x5A then
+												a2:32 += 0x20
+											end
+										end
+									end
+								end
+							end
+							mem32[stack + frame.ev + wabi.InputEvent.c] = a2:32
 							t1 = 0
-							mem64[stack + frame.ev + wabi.InputEvent.c] = t1
+							mem32[stack + frame.ev + wabi.InputEvent.d] = t1:32
 							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.time]
 							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
 							a0 = mem64[win + wabi.Window.queue_ptr]
 							addr_stack @a1, frame.ev
 							invoke evq_push
+							// Emit EV_TEXT on key press when scalar != 0
+							t0:32 = mem32[stack + frame.ev + wabi.InputEvent.flags]
+							if t0:32 == wabi.EVF_PRESS then
+								t0:32 = mem32[stack + frame.ev + wabi.InputEvent.c]
+								if t0:32 ~= 0 then
+									t1 = wabi.EV_TEXT
+									mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+									t1 = 0
+									mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+									mem32[stack + frame.ev + wabi.InputEvent.a] = t0:32
+									mem32[stack + frame.ev + wabi.InputEvent.c] = t1:32
+									a0 = mem64[win + wabi.Window.queue_ptr]
+									addr_stack @a1, frame.ev
+									invoke evq_push
+								end
+							end
 
 						when wl_abi.WIN_EV_MOTION then
-							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
-							mem32[stack + frame.cur_x] = t1:32
-							mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
-							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.aux]
-							mem32[stack + frame.cur_y] = t1:32
-							mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
-							t1 = wabi.EV_POINTER_MOTION
-							mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
-							t1 = 0
-							mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
-							mem32[stack + frame.ev + wabi.InputEvent.c] = t1:32
-							mem32[stack + frame.ev + wabi.InputEvent.d] = a3:32
+							t0:32 = mem32[stack + frame.wev + wl_abi.InputEvent.code]
+							if t0:32 == 1 then
+								// Relative pointer motion from Wayland zwp_relative_pointer_v1
+								t1 = wabi.EV_POINTER_MOTION
+								mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+								t1 = wabi.EVF_RELATIVE
+								mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+								t1:32 = mem32[stack + frame.cur_x]
+								mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
+								t1:32 = mem32[stack + frame.cur_y]
+								mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
+								t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
+								mem32[stack + frame.ev + wabi.InputEvent.c] = t1:32
+								t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.aux]
+								mem32[stack + frame.ev + wabi.InputEvent.d] = t1:32
+							else
+								a2:32 = mem32[stack + frame.cur_x]
+								t0:32 = mem32[stack + frame.cur_y]
+								t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
+								mem32[stack + frame.cur_x] = t1:32
+								mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
+								a2:32 = -a2:32
+								a2:32 += t1:32
+								t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.aux]
+								mem32[stack + frame.cur_y] = t1:32
+								mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
+								t0:32 = -t0:32
+								t0:32 += t1:32
+								t1 = wabi.EV_POINTER_MOTION
+								mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+								movi @a0, LinuxWinAdapter.cursor_mode
+								a0 += adp
+								t1:32 = mem32[a0]
+								if t1:32 == wabi.CURSOR_MODE_LOCKED then
+									t1 = wabi.EVF_RELATIVE
+									mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+									mem32[stack + frame.ev + wabi.InputEvent.c] = a2:32
+									mem32[stack + frame.ev + wabi.InputEvent.d] = t0:32
+								else
+									t1 = 0
+									mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
+									mem32[stack + frame.ev + wabi.InputEvent.c] = t1:32
+									mem32[stack + frame.ev + wabi.InputEvent.d] = a3:32
+								end
+							end
 							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.time]
 							mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t1
 							a0 = mem64[win + wabi.Window.queue_ptr]
@@ -1059,15 +1188,19 @@ else
 							invoke evq_push
 
 						when wl_abi.WIN_EV_BUTTON then
-							// Remap Linux button bitmask (1=L, 2=R, 4=M) -> wabi (1=L, 2=M, 3=R)
+							// Remap Linux button bitmask (1=L, 2=R, 4=M, 8=Back, 16=Forward) -> wabi (1=L, 2=M, 3=R, 4=Back, 5=Forward)
 							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.code]
 							a2 = 0
 							if t1:32 == 1 then
-								a2 = 1
+								a2 = wabi.BTN_LEFT
 							elseif t1:32 == 4 then
-								a2 = 2
+								a2 = wabi.BTN_MIDDLE
 							elseif t1:32 == 2 then
-								a2 = 3
+								a2 = wabi.BTN_RIGHT
+							elseif t1:32 == 8 then
+								a2 = wabi.BTN_BACK
+							elseif t1:32 == 16 then
+								a2 = wabi.BTN_FORWARD
 							end
 							if a2:32 ~= 0 then
 								t1 = wabi.EV_POINTER_BUTTON
@@ -1211,13 +1344,13 @@ else
 					goto .wp_drain
 
 					.wp_after_drain:
-					// Handle pending compositor resize via lwin.check_resize and emit EV_RESIZE
+					// Handle pending compositor resize via lwin.check_resize (up to 16384x16384) and emit EV_RESIZE with backing_scale_q8
 					a0 = adp
 					a0 += LinuxWinAdapter.lw
 					movi @a1, LinuxWinAdapter.inp
 					a1 += adp
-					movi @a2, 4096
-					movi @a3, 4096
+					movi @a2, 16384
+					movi @a3, 16384
 					invoke lwin.check_resize
 					if r0 >s 0 then
 						t0:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.width]
@@ -1230,8 +1363,11 @@ else
 						mem32[stack + frame.ev + wabi.InputEvent.kind] = t0:32
 						t0 = 0
 						mem32[stack + frame.ev + wabi.InputEvent.flags] = t0:32
-						mem64[stack + frame.ev + wabi.InputEvent.c] = t0
+						mem32[stack + frame.ev + wabi.InputEvent.d] = t0:32
 						mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t0
+						a0 = win
+						invoke backing_scale
+						mem32[stack + frame.ev + wabi.InputEvent.c] = r0:32
 						a0 = mem64[win + wabi.Window.queue_ptr]
 						addr_stack @a1, frame.ev
 						invoke evq_push
@@ -1437,7 +1573,7 @@ else
 		op:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-				let r0 @ abi.ret0, t0 @ abi.t0
+				let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 				let win @ abi.s0, op @ abi.s1, arg @ abi.s2
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 					win = a0
@@ -1497,6 +1633,48 @@ else
 								end
 							end
 							invoke lwin.op
+						when wabi.WIN_OP_TOGGLE_FULLSCREEN then
+							a1 = wl_abi.WIN_OP_FULLSCREEN
+							a2 = 2
+							invoke lwin.op
+							if r0 >=s 0 then
+								t0:32 = mem32[win + wabi.Window.state]
+								t0:32 ^= wabi.WIN_STATE_FULLSCREEN
+								mem32[win + wabi.Window.state] = t0:32
+							end
+						when wabi.WIN_OP_SET_CURSOR_MODE then
+							if arg:32 >=u wabi.CURSOR_MODE_COUNT then
+								r0 = wabi.WIN_EINVAL
+								goto .wop_done
+							end
+							t0 = mem64[win + wabi.Window.backend_storage]
+							movi @a0, LinuxWinAdapter.cursor_mode
+							a0 += t0
+							mem32[a0] = arg:32
+							t1:32 = mem32[win + wabi.Window.backend_id]
+							a0 = t0
+							a0 += LinuxWinAdapter.lw + lwin.LinuxWindow.storage
+							a1 = arg
+							if t1:32 == wabi.WIN_BACKEND_WAYLAND then
+								invoke wl_os.set_cursor_mode
+							elseif t1:32 == wabi.WIN_BACKEND_X11 then
+								invoke x11_os.set_cursor_mode
+							else
+								r0 = 0
+							end
+						when wabi.WIN_OP_WARP_POINTER then
+							t1:32 = mem32[win + wabi.Window.backend_id]
+							if t1:32 == wabi.WIN_BACKEND_X11 then
+								a0 = mem64[win + wabi.Window.backend_storage]
+								a0 += LinuxWinAdapter.lw + lwin.LinuxWindow.storage
+								a1:32 = arg:32
+								a2 = arg
+								a2 >>>= 32
+								invoke x11_os.warp_pointer
+							else
+								r0 = wabi.WIN_EUNSUPPORTED
+								goto .wop_done
+							end
 						else
 							r0 = wabi.WIN_EUNSUPPORTED
 							goto .wop_done
@@ -1507,6 +1685,171 @@ else
 						r0 = 0
 					end
 					.wop_done:
+				end
+				ret
+			end
+
+		// backing_scale(arg0=const Window*) -> u32 Q24.8 scale (256=1.0x; 0 if null/closed)
+		backing_scale:
+			do
+				let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+				frame save abi.lr, align 16
+					if a0 == 0 then
+						r0 = 0
+						goto .wbs_done
+					end
+					t0:32 = mem32[a0 + wabi.Window.backend_id]
+					if t0:32 == wabi.WIN_BACKEND_NONE then
+						r0 = 0
+						goto .wbs_done
+					end
+					a0 = mem64[a0 + wabi.Window.backend_storage]
+					if a0 == 0 then
+						r0 = wabi.WIN_SCALE_1X
+						goto .wbs_done
+					end
+					a0 += LinuxWinAdapter.lw + lwin.LinuxWindow.storage
+					if t0:32 == wabi.WIN_BACKEND_WAYLAND then
+						invoke wl_os.scale_q8
+					elseif t0:32 == wabi.WIN_BACKEND_X11 then
+						invoke x11_os.scale_q8
+					else
+						r0 = wabi.WIN_SCALE_1X
+					end
+					.wbs_done:
+				end
+				ret
+			end
+
+		// native_handle(arg0=const Window*, arg1=WinNativeHandle* out) -> WIN_OK / err
+		native_handle:
+			do
+				let win @ abi.arg0, out @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, st @ abi.arg2
+				if win == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				if out == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				t0:32 = mem32[win + wabi.Window.backend_id]
+				if t0:32 == wabi.WIN_BACKEND_NONE then
+					r0 = wabi.WIN_ECLOSED
+					ret
+				end
+				st = mem64[win + wabi.Window.backend_storage]
+				if st == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				mem32[out + wabi.WinNativeHandle.backend_id] = t0:32
+				r0 = 0
+				mem32[out + wabi.WinNativeHandle._pad0] = r0:32
+				mem64[out + wabi.WinNativeHandle.extra] = r0
+				if t0:32 == wabi.WIN_BACKEND_WAYLAND then
+					t0 = smem32[st + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.fd]
+					mem64[out + wabi.WinNativeHandle.display] = t0
+					t0 = wl_abi.WL_ID_SURFACE
+					mem64[out + wabi.WinNativeHandle.window] = t0
+				elseif t0:32 == wabi.WIN_BACKEND_X11 then
+					t0 = smem32[st + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.fd]
+					mem64[out + wabi.WinNativeHandle.display] = t0
+					t0:32 = mem32[st + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.wid]
+					mem64[out + wabi.WinNativeHandle.window] = t0
+					t0:32 = mem32[st + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.root_win]
+					mem64[out + wabi.WinNativeHandle.extra] = t0
+				else
+					r0 = wabi.WIN_EUNSUPPORTED
+					ret
+				end
+				r0 = 0
+				ret
+			end
+
+		// clipboard_set(arg0=Window*, arg1=const u8* utf8, arg2=usize len) -> WIN_OK / err
+		clipboard_set:
+			do
+				let win @ abi.arg0, src @ abi.arg1, slen @ abi.arg2, r0 @ abi.ret0
+				let t0 @ abi.t0, t1 @ abi.t1, dst @ abi.arg3
+				if win == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				if slen ~= 0 then
+					if src == 0 then
+						r0 = wabi.WIN_EINVAL
+						ret
+					end
+				end
+				t0:32 = mem32[win + wabi.Window.backend_id]
+				if t0:32 == wabi.WIN_BACKEND_NONE then
+					r0 = wabi.WIN_ECLOSED
+					ret
+				end
+				movi @t0, 4096
+				if slen >u t0 then
+					r0 = wabi.WIN_ENOMEM
+					ret
+				end
+				dst = mem64[win + wabi.Window.backend_storage]
+				if dst == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				movi @t0, LinuxWinAdapter.clip_len
+				t0 += dst
+				mem32[t0] = slen:32
+				movi @t0, LinuxWinAdapter.clip_buf
+				dst += t0
+				t0 = 0
+				while t0 <u slen do
+					t1 = mem8[src + t0]
+					mem8[dst + t0] = t1:32
+					t0 += 1
+				end
+				r0 = 0
+				ret
+			end
+
+		// clipboard_get(arg0=Window*, arg1=u8* dst, arg2=usize cap) -> isize bytes_copied / err
+		clipboard_get:
+			do
+				let win @ abi.arg0, dst @ abi.arg1, cap @ abi.arg2, r0 @ abi.ret0
+				let t0 @ abi.t0, t1 @ abi.t1, src @ abi.arg3
+				if win == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				if cap ~= 0 then
+					if dst == 0 then
+						r0 = wabi.WIN_EINVAL
+						ret
+					end
+				end
+				t0:32 = mem32[win + wabi.Window.backend_id]
+				if t0:32 == wabi.WIN_BACKEND_NONE then
+					r0 = wabi.WIN_ECLOSED
+					ret
+				end
+				src = mem64[win + wabi.Window.backend_storage]
+				if src == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				movi @t0, LinuxWinAdapter.clip_len
+				t0 += src
+				r0:32 = mem32[t0]
+				if r0 >u cap then
+					r0 = cap
+				end
+				movi @t0, LinuxWinAdapter.clip_buf
+				src += t0
+				t0 = 0
+				while t0 <u r0 do
+					t1 = mem8[src + t0]
+					mem8[dst + t0] = t1:32
+					t0 += 1
 				end
 				ret
 			end
@@ -1537,11 +1880,31 @@ else
 			end
 
 		align 4
-		win_def_title: byte "Sapphire", 0
+		_win_def_title: byte "Sapphire", 0
+		align 8
+		// Compact US-ANSI evdev (0..63) -> printable ASCII tables for EV_KEY.c & EV_TEXT
+		_win_evdev_ascii:
+			//  0..15:  0, Esc, '1'..'0', '-', '=', BS, Tab
+			byte 0, 0, 49, 50, 51, 52, 53, 54, 55, 56, 57, 48, 45, 61, 0, 0
+			// 16..31:  q..p, '[', ']', Ret, LCtrl, a, s
+			byte 113, 119, 101, 114, 116, 121, 117, 105, 111, 112, 91, 93, 0, 0, 97, 115
+			// 32..47:  d..l, ';', '\'', '`', LShift, '\\', z, x, c, v
+			byte 100, 102, 103, 104, 106, 107, 108, 59, 39, 96, 0, 92, 122, 120, 99, 118
+			// 48..63:  b, n, m, ',', '.', '/', RShift, '*', LAlt, ' ', ...
+			byte 98, 110, 109, 44, 46, 47, 0, 42, 0, 32, 0, 0, 0, 0, 0, 0
+		_win_evdev_shift:
+			//  0..15:  0, Esc, '!'..')', '_', '+', BS, Tab
+			byte 0, 0, 33, 64, 35, 36, 37, 94, 38, 42, 40, 41, 95, 43, 0, 0
+			// 16..31:  Q..P, '{', '}', Ret, LCtrl, A, S
+			byte 81, 87, 69, 82, 84, 89, 85, 73, 79, 80, 123, 125, 0, 0, 65, 83
+			// 32..47:  D..L, ':', '"', '~', LShift, '|', Z, X, C, V
+			byte 68, 70, 71, 72, 74, 75, 76, 58, 34, 126, 0, 124, 90, 88, 67, 86
+			// 48..63:  B, N, M, '<', '>', '?', RShift, '*', LAlt, ' ', ...
+			byte 66, 78, 77, 60, 62, 63, 0, 42, 0, 32, 0, 0, 0, 0, 0, 0
 
-	elseif_abi win64
+		elseif_abi win64
 
-		// ---- Windows (win64_x64 & win64_a64) Unified Dispatch -> std/os/win32_csd.asm ----
+			// ---- Windows (win64_x64 & win64_a64) Unified Dispatch -> std/os/win32_csd.asm ----
 
 		poll_fd:
 			if_arch x86_64
@@ -1616,11 +1979,11 @@ else
 					mov [r12 + wcsd.Win32CsdState.state], eax
 					mov [rbx + wabi.Window.state], eax
 
-					// Apply DWM CSD + dark mode + rounded corners + Mica/Acrylic blur
+					// Auto-create HWND if hwnd==0, enable PerMonitorV2 DPI & DWM CSD + Mica/Acrylic blur
 					mov rcx, r12
-					mov edx, [rsi + wabi.WinConfig.flags]
-					mov r8d, [rsi + wabi.WinConfig.backdrop]
-					call wcsd.enable_dwm
+					mov rdx, rsi
+					mov r8, rdi
+					call wcsd.open
 					mov [rbx + wabi.Window.blur_active], eax
 					xor eax, eax
 				.w64o_done:
@@ -1687,9 +2050,9 @@ else
 					str w9, [x19, wabi.Window.state]
 
 					mov x0, x22
-					ldr w1, [x20, wabi.WinConfig.flags]
-					ldr w2, [x20, wabi.WinConfig.backdrop]
-					bl wcsd.enable_dwm
+					mov x1, x20
+					mov x2, x21
+					bl wcsd.open
 					str w0, [x19, wabi.Window.blur_active]
 					mov x0, 0
 				.wa64o_done:
@@ -1759,30 +2122,45 @@ else
 
 		pump:
 			if_arch x86_64
-				frame outargs 32, align 16
+				frame save rbx, outargs 32, align 16
+					mov rbx, rcx
 					mov rax, wabi.WIN_EINVAL
-					test rcx, rcx
+					test rbx, rbx
 					jz .w64p_done
 					mov rax, wabi.WIN_ECLOSED
-					cmp dword [rcx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					cmp dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
 					je .w64p_done
-					mov rdx, [rcx + wabi.Window.queue_ptr]
-					mov rcx, [rcx + wabi.Window.backend_storage]
+					mov rdx, [rbx + wabi.Window.queue_ptr]
+					mov rcx, [rbx + wabi.Window.backend_storage]
 					call wcsd.pump
+					mov r10, [rbx + wabi.Window.backend_storage]
+					mov r11d, [r10 + wcsd.Win32CsdState.width]
+					mov [rbx + wabi.Window.client_w], r11d
+					mov r11d, [r10 + wcsd.Win32CsdState.height]
+					mov [rbx + wabi.Window.client_h], r11d
+					mov r11d, [r10 + wcsd.Win32CsdState.state]
+					mov [rbx + wabi.Window.state], r11d
 				.w64p_done:
 				end
 				ret
 			elseif_arch aarch64
-				frame save x30, align 16
-					mov x9, x0
+				frame save x30, x19, align 16
+					mov x19, x0
 					mov x0, wabi.WIN_EINVAL
-					cbz x9, .wa64p_done
+					cbz x19, .wa64p_done
 					mov x0, wabi.WIN_ECLOSED
-					ldr w10, [x9, wabi.Window.backend_id]
+					ldr w10, [x19, wabi.Window.backend_id]
 					cbz w10, .wa64p_done
-					ldr x0, [x9, wabi.Window.backend_storage]
-					ldr x1, [x9, wabi.Window.queue_ptr]
+					ldr x0, [x19, wabi.Window.backend_storage]
+					ldr x1, [x19, wabi.Window.queue_ptr]
 					bl wcsd.pump
+					ldr x9, [x19, wabi.Window.backend_storage]
+					ldr w10, [x9, wcsd.Win32CsdState.width]
+					str w10, [x19, wabi.Window.client_w]
+					ldr w10, [x9, wcsd.Win32CsdState.height]
+					str w10, [x19, wabi.Window.client_h]
+					ldr w10, [x9, wcsd.Win32CsdState.state]
+					str w10, [x19, wabi.Window.state]
 				.wa64p_done:
 				end
 				ret
@@ -1864,29 +2242,150 @@ else
 
 		op:
 			if_arch x86_64
+				frame save rbx, outargs 32, align 16
+					mov rbx, rcx
+					mov rax, wabi.WIN_EINVAL
+					test rbx, rbx
+					jz .w64op_done
+					mov rax, wabi.WIN_ECLOSED
+					cmp dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					je .w64op_done
+					mov rcx, [rbx + wabi.Window.backend_storage]
+					call wcsd.op
+					mov r10, [rbx + wabi.Window.backend_storage]
+					mov r11d, [r10 + wcsd.Win32CsdState.state]
+					mov [rbx + wabi.Window.state], r11d
+				.w64op_done:
+				end
+				ret
+			elseif_arch aarch64
+				frame save x30, x19, align 16
+					mov x19, x0
+					mov x0, wabi.WIN_EINVAL
+					cbz x19, .wa64op_done
+					mov x0, wabi.WIN_ECLOSED
+					ldr w10, [x19, wabi.Window.backend_id]
+					cbz w10, .wa64op_done
+					ldr x0, [x19, wabi.Window.backend_storage]
+					bl wcsd.op
+					ldr x9, [x19, wabi.Window.backend_storage]
+					ldr w10, [x9, wcsd.Win32CsdState.state]
+					str w10, [x19, wabi.Window.state]
+				.wa64op_done:
+				end
+				ret
+			end
+
+		backing_scale:
+			do
+				let win @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+				if win == 0 then
+					r0 = 0
+					ret
+				end
+				t0:32 = mem32[win + wabi.Window.backend_id]
+				if t0:32 == wabi.WIN_BACKEND_NONE then
+					r0 = 0
+					ret
+				end
+				t0 = mem64[win + wabi.Window.backend_storage]
+				if t0 == 0 then
+					r0 = wabi.WIN_SCALE_1X
+					ret
+				end
+				r0:32 = mem32[t0 + wcsd.Win32CsdState.backing_scale_q8]
+				if r0:32 == 0 then
+					r0 = wabi.WIN_SCALE_1X
+				end
+				ret
+			end
+
+		native_handle:
+			do
+				let win @ abi.arg0, out @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, st @ abi.arg2
+				if win == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				if out == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				t0:32 = mem32[win + wabi.Window.backend_id]
+				if t0:32 == wabi.WIN_BACKEND_NONE then
+					r0 = wabi.WIN_ECLOSED
+					ret
+				end
+				st = mem64[win + wabi.Window.backend_storage]
+				if st == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				mem32[out + wabi.WinNativeHandle.backend_id] = t0:32
+				r0 = 0
+				mem32[out + wabi.WinNativeHandle._pad0] = r0:32
+				t0 = mem64[st + wcsd.Win32CsdState.hinst]
+				mem64[out + wabi.WinNativeHandle.display] = t0
+				t0 = mem64[st + wcsd.Win32CsdState.hwnd]
+				mem64[out + wabi.WinNativeHandle.window] = t0
+				mem64[out + wabi.WinNativeHandle.extra] = r0
+				ret
+			end
+
+		clipboard_set:
+			if_arch x86_64
 				frame outargs 32, align 16
 					mov rax, wabi.WIN_EINVAL
 					test rcx, rcx
-					jz .w64op_done
+					jz .w64cs_done
 					mov rax, wabi.WIN_ECLOSED
 					cmp dword [rcx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
-					je .w64op_done
+					je .w64cs_done
 					mov rcx, [rcx + wabi.Window.backend_storage]
-					call wcsd.op
-				.w64op_done:
+					call wcsd.clipboard_set
+				.w64cs_done:
 				end
 				ret
 			elseif_arch aarch64
 				frame save x30, align 16
 					mov x9, x0
 					mov x0, wabi.WIN_EINVAL
-					cbz x9, .wa64op_done
+					cbz x9, .wa64cs_done
 					mov x0, wabi.WIN_ECLOSED
 					ldr w10, [x9, wabi.Window.backend_id]
-					cbz w10, .wa64op_done
+					cbz w10, .wa64cs_done
 					ldr x0, [x9, wabi.Window.backend_storage]
-					bl wcsd.op
-				.wa64op_done:
+					bl wcsd.clipboard_set
+				.wa64cs_done:
+				end
+				ret
+			end
+
+		clipboard_get:
+			if_arch x86_64
+				frame outargs 32, align 16
+					mov rax, wabi.WIN_EINVAL
+					test rcx, rcx
+					jz .w64cg_done
+					mov rax, wabi.WIN_ECLOSED
+					cmp dword [rcx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					je .w64cg_done
+					mov rcx, [rcx + wabi.Window.backend_storage]
+					call wcsd.clipboard_get
+				.w64cg_done:
+				end
+				ret
+			elseif_arch aarch64
+				frame save x30, align 16
+					mov x9, x0
+					mov x0, wabi.WIN_EINVAL
+					cbz x9, .wa64cg_done
+					mov x0, wabi.WIN_ECLOSED
+					ldr w10, [x9, wabi.Window.backend_id]
+					cbz w10, .wa64cg_done
+					ldr x0, [x9, wabi.Window.backend_storage]
+					bl wcsd.clipboard_get
+				.wa64cg_done:
 				end
 				ret
 			end
@@ -2105,30 +2604,45 @@ else
 
 		pump:
 			if_arch x86_64
-				frame align 16
+				frame save rbx, align 16
+					mov rbx, rdi
 					mov rax, wabi.WIN_EINVAL
-					test rdi, rdi
+					test rbx, rbx
 					jz .dp_done_x64
 					mov rax, wabi.WIN_ECLOSED
-					cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					cmp dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
 					je .dp_done_x64
-					mov rsi, [rdi + wabi.Window.queue_ptr]
-					mov rdi, [rdi + wabi.Window.backend_storage]
+					mov rsi, [rbx + wabi.Window.queue_ptr]
+					mov rdi, [rbx + wabi.Window.backend_storage]
 					call mac.pump
+					mov r10, [rbx + wabi.Window.backend_storage]
+					mov r11d, [r10 + mac.MacWindowState.width]
+					mov [rbx + wabi.Window.client_w], r11d
+					mov r11d, [r10 + mac.MacWindowState.height]
+					mov [rbx + wabi.Window.client_h], r11d
+					mov r11d, [r10 + mac.MacWindowState.state]
+					mov [rbx + wabi.Window.state], r11d
 				.dp_done_x64:
 				end
 				ret
 			elseif_arch aarch64
-				frame save x30, align 16
-					mov x9, x0
+				frame save x30, x19, align 16
+					mov x19, x0
 					mov x0, wabi.WIN_EINVAL
-					cbz x9, .dp_done_a64
+					cbz x19, .dp_done_a64
 					mov x0, wabi.WIN_ECLOSED
-					ldr w10, [x9, wabi.Window.backend_id]
+					ldr w10, [x19, wabi.Window.backend_id]
 					cbz w10, .dp_done_a64
-					ldr x0, [x9, wabi.Window.backend_storage]
-					ldr x1, [x9, wabi.Window.queue_ptr]
+					ldr x0, [x19, wabi.Window.backend_storage]
+					ldr x1, [x19, wabi.Window.queue_ptr]
 					bl mac.pump
+					ldr x9, [x19, wabi.Window.backend_storage]
+					ldr w10, [x9, mac.MacWindowState.width]
+					str w10, [x19, wabi.Window.client_w]
+					ldr w10, [x9, mac.MacWindowState.height]
+					str w10, [x19, wabi.Window.client_h]
+					ldr w10, [x9, mac.MacWindowState.state]
+					str w10, [x19, wabi.Window.state]
 				.dp_done_a64:
 				end
 				ret
@@ -2210,29 +2724,151 @@ else
 
 		op:
 			if_arch x86_64
+				frame save rbx, align 16
+					mov rbx, rdi
+					mov rax, wabi.WIN_EINVAL
+					test rbx, rbx
+					jz .dop_done_x64
+					mov rax, wabi.WIN_ECLOSED
+					cmp dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					je .dop_done_x64
+					mov rdi, [rbx + wabi.Window.backend_storage]
+					call mac.op
+					mov r10, [rbx + wabi.Window.backend_storage]
+					mov r11d, [r10 + mac.MacWindowState.state]
+					mov [rbx + wabi.Window.state], r11d
+				.dop_done_x64:
+				end
+				ret
+			elseif_arch aarch64
+				frame save x30, x19, align 16
+					mov x19, x0
+					mov x0, wabi.WIN_EINVAL
+					cbz x19, .dop_done_a64
+					mov x0, wabi.WIN_ECLOSED
+					ldr w10, [x19, wabi.Window.backend_id]
+					cbz w10, .dop_done_a64
+					ldr x0, [x19, wabi.Window.backend_storage]
+					bl mac.op
+					ldr x9, [x19, wabi.Window.backend_storage]
+					ldr w10, [x9, mac.MacWindowState.state]
+					str w10, [x19, wabi.Window.state]
+				.dop_done_a64:
+				end
+				ret
+			end
+
+		backing_scale:
+			do
+				let win @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+				if win == 0 then
+					r0 = 0
+					ret
+				end
+				t0:32 = mem32[win + wabi.Window.backend_id]
+				if t0:32 == wabi.WIN_BACKEND_NONE then
+					r0 = 0
+					ret
+				end
+				t0 = mem64[win + wabi.Window.backend_storage]
+				if t0 == 0 then
+					r0 = wabi.WIN_SCALE_1X
+					ret
+				end
+				r0:32 = mem32[t0 + mac.MacWindowState.backing_scale_q8]
+				if r0:32 == 0 then
+					r0 = wabi.WIN_SCALE_1X
+				end
+				ret
+			end
+
+		native_handle:
+			do
+				let win @ abi.arg0, out @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, st @ abi.arg2
+				if win == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				if out == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				t0:32 = mem32[win + wabi.Window.backend_id]
+				if t0:32 == wabi.WIN_BACKEND_NONE then
+					r0 = wabi.WIN_ECLOSED
+					ret
+				end
+				st = mem64[win + wabi.Window.backend_storage]
+				if st == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				mem32[out + wabi.WinNativeHandle.backend_id] = t0:32
+				r0 = 0
+				mem32[out + wabi.WinNativeHandle._pad0] = r0:32
+				t0 = mem64[st + mac.MacWindowState.ns_win]
+				mem64[out + wabi.WinNativeHandle.display] = t0
+				t0 = mem64[st + mac.MacWindowState.content_view]
+				mem64[out + wabi.WinNativeHandle.window] = t0
+				t0 = mem64[st + mac.MacWindowState.content_layer]
+				mem64[out + wabi.WinNativeHandle.extra] = t0
+				ret
+			end
+
+		clipboard_set:
+			if_arch x86_64
 				frame align 16
 					mov rax, wabi.WIN_EINVAL
 					test rdi, rdi
-					jz .dop_done_x64
+					jz .dcs_done_x64
 					mov rax, wabi.WIN_ECLOSED
 					cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
-					je .dop_done_x64
+					je .dcs_done_x64
 					mov rdi, [rdi + wabi.Window.backend_storage]
-					call mac.op
-				.dop_done_x64:
+					call mac.clipboard_set
+				.dcs_done_x64:
 				end
 				ret
 			elseif_arch aarch64
 				frame save x30, align 16
 					mov x9, x0
 					mov x0, wabi.WIN_EINVAL
-					cbz x9, .dop_done_a64
+					cbz x9, .dcs_done_a64
 					mov x0, wabi.WIN_ECLOSED
 					ldr w10, [x9, wabi.Window.backend_id]
-					cbz w10, .dop_done_a64
+					cbz w10, .dcs_done_a64
 					ldr x0, [x9, wabi.Window.backend_storage]
-					bl mac.op
-				.dop_done_a64:
+					bl mac.clipboard_set
+				.dcs_done_a64:
+				end
+				ret
+			end
+
+		clipboard_get:
+			if_arch x86_64
+				frame align 16
+					mov rax, wabi.WIN_EINVAL
+					test rdi, rdi
+					jz .dcg_done_x64
+					mov rax, wabi.WIN_ECLOSED
+					cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
+					je .dcg_done_x64
+					mov rdi, [rdi + wabi.Window.backend_storage]
+					call mac.clipboard_get
+				.dcg_done_x64:
+				end
+				ret
+			elseif_arch aarch64
+				frame save x30, align 16
+					mov x9, x0
+					mov x0, wabi.WIN_EINVAL
+					cbz x9, .dcg_done_a64
+					mov x0, wabi.WIN_ECLOSED
+					ldr w10, [x9, wabi.Window.backend_id]
+					cbz w10, .dcg_done_a64
+					ldr x0, [x9, wabi.Window.backend_storage]
+					bl mac.clipboard_get
+				.dcg_done_a64:
 				end
 				ret
 			end

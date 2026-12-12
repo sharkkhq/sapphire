@@ -8,28 +8,28 @@
 module_version 1, 0, 0
 
 // ---- Return Status Codes (i64) ----
-WIN_OK           = 0
-WIN_EINVAL       = -1           // null pointer, bad dimensions/stride, unknown op
-WIN_EUNSUPPORTED = -2           // unsupported on active platform/backend (e.g. win_poll_fd on Win32/macOS)
-WIN_ECLOSED      = -3           // window is closed / not opened
-WIN_EAGAIN       = -4           // stale or absent interactive trigger / retry
-WIN_EIO          = -5           // OS/compositor I/O failure
-WIN_ENOMEM       = -6           // insufficient backend storage or OS allocation failure
+WIN_OK           = 0            // advise:ignore prefix-stutter
+WIN_EINVAL       = -1           // advise:ignore prefix-stutter
+WIN_EUNSUPPORTED = -2           // advise:ignore prefix-stutter
+WIN_ECLOSED      = -3           // advise:ignore prefix-stutter
+WIN_EAGAIN       = -4           // advise:ignore prefix-stutter
+WIN_EIO          = -5           // advise:ignore prefix-stutter
+WIN_ENOMEM       = -6           // advise:ignore prefix-stutter
 
 // ---- Backend Identifiers (Window.backend_id) ----
-WIN_BACKEND_NONE       = 0
-WIN_BACKEND_WAYLAND    = 1
-WIN_BACKEND_X11        = 2
-WIN_BACKEND_WIN32      = 3
-WIN_BACKEND_MACOS      = 4
+WIN_BACKEND_NONE       = 0      // advise:ignore prefix-stutter enum-opportunity
+WIN_BACKEND_WAYLAND    = 1      // advise:ignore prefix-stutter
+WIN_BACKEND_X11        = 2      // advise:ignore prefix-stutter
+WIN_BACKEND_WIN32      = 3      // advise:ignore prefix-stutter
+WIN_BACKEND_MACOS      = 4      // advise:ignore prefix-stutter
 
 // ---- InputEvent.kind (canonical, matches Rotom src/abi.asm) ----
-EV_NONE           = 0
+EV_NONE           = 0           // advise:ignore enum-opportunity
 EV_KEY            = 1           // a=evdev_key, b=mods, c=unicode_scalar_or_0, d=0; flags=EVF_*
-EV_POINTER_MOTION = 2           // a=x_px, b=y_px, c=0, d=mods (top-left client coords)
-EV_POINTER_BUTTON = 3           // a=x_px, b=y_px, c=button(1=L,2=M,3=R), d=mods; flags=EVF_PRESS|RELEASE
+EV_POINTER_MOTION = 2           // a=x_px, b=y_px, c=0(or signed dx if EVF_RELATIVE), d=mods(or signed dy if EVF_RELATIVE)
+EV_POINTER_BUTTON = 3           // a=x_px, b=y_px, c=button(1=L,2=M,3=R,4=Back,5=Forward), d=mods; flags=EVF_PRESS|RELEASE
 EV_POINTER_AXIS   = 4           // a=dy_steps, b=dx_steps, c=0, d=mods (signed, +down/+right)
-EV_RESIZE         = 5           // a=width_px, b=height_px, c=backing_scale(0=unknown), d=0
+EV_RESIZE         = 5           // a=width_px, b=height_px, c=backing_scale_q8(256=1.0x, 0=unknown), d=0
 EV_FOCUS          = 6           // flags=1 focused / 0 unfocused
 EV_CLOSE          = 7           // user requested close (does NOT auto-destroy)
 EV_EXPOSE         = 8           // redraw requested
@@ -40,6 +40,17 @@ EV_TEXT           = 10          // a=unicode_scalar, b=mods (committed text / IM
 EVF_PRESS         = 1 << 0
 EVF_RELEASE       = 1 << 1
 EVF_REPEAT        = 1 << 2
+EVF_RELATIVE      = 1 << 3      // EV_POINTER_MOTION carries signed relative dx, dy in c, d
+
+// ---- Pointer Buttons (EV_POINTER_BUTTON.c) ----
+BTN_LEFT          = 1           // advise:ignore enum-opportunity
+BTN_MIDDLE        = 2
+BTN_RIGHT         = 3
+BTN_BACK          = 4           // X1 / side back button
+BTN_FORWARD       = 5           // X2 / side forward button
+
+// ---- HiDPI Backing Scale Fixed-Point Unit (Q24.8: 256 = 1.0x, 384 = 1.5x, 512 = 2.0x) ----
+WIN_SCALE_1X      = 256         // advise:ignore prefix-stutter
 
 // ---- Keyboard Modifiers (MOD_*) ----
 MOD_SHIFT         = 1 << 0
@@ -49,20 +60,29 @@ MOD_ALT           = 1 << 3
 MOD_SUPER         = 1 << 4
 
 // ---- Window State Bitmask (win_state() & EV_STATE) ----
-WIN_STATE_MAXIMIZED       = 1 << 0
-WIN_STATE_FULLSCREEN      = 1 << 1
-WIN_STATE_TILED           = 1 << 2
-WIN_STATE_FOCUSED         = 1 << 3
-WIN_STATE_CSD             = 1 << 4
-WIN_STATE_MINIMIZED       = 1 << 5
-WIN_STATE_CLOSE_REQUESTED = 1 << 6
+WIN_STATE_MAXIMIZED       = 1 << 0  // advise:ignore prefix-stutter
+WIN_STATE_FULLSCREEN      = 1 << 1  // advise:ignore prefix-stutter
+WIN_STATE_TILED           = 1 << 2  // advise:ignore prefix-stutter
+WIN_STATE_FOCUSED         = 1 << 3  // advise:ignore prefix-stutter
+WIN_STATE_CSD             = 1 << 4  // advise:ignore prefix-stutter
+WIN_STATE_MINIMIZED       = 1 << 5  // advise:ignore prefix-stutter
+WIN_STATE_CLOSE_REQUESTED = 1 << 6  // advise:ignore prefix-stutter
 
 // ---- Window Operations (win_op(win, op, arg)) ----
-WIN_OP_START_MOVE   = 1         // interactive drag move (arg unused)
-WIN_OP_START_RESIZE = 2         // interactive resize (arg = EDGE_*)
-WIN_OP_MINIMIZE     = 3         // minimize/iconize window
-WIN_OP_TOGGLE_MAX   = 4         // toggle maximized <-> restored
-WIN_OP_SET_CURSOR   = 5         // set cursor shape (arg = CURSOR_SHAPE_*)
+WIN_OP_START_MOVE        = 1    // advise:ignore prefix-stutter enum-opportunity
+WIN_OP_START_RESIZE      = 2    // advise:ignore prefix-stutter
+WIN_OP_MINIMIZE          = 3    // advise:ignore prefix-stutter
+WIN_OP_TOGGLE_MAX        = 4    // advise:ignore prefix-stutter
+WIN_OP_SET_CURSOR        = 5    // advise:ignore prefix-stutter
+WIN_OP_TOGGLE_FULLSCREEN = 6    // advise:ignore prefix-stutter
+WIN_OP_SET_CURSOR_MODE   = 7    // advise:ignore prefix-stutter
+WIN_OP_WARP_POINTER      = 8    // advise:ignore prefix-stutter
+
+// ---- Pointer Cursor Modes (WIN_OP_SET_CURSOR_MODE arg) ----
+CURSOR_MODE_NORMAL = 0          // advise:ignore enum-opportunity
+CURSOR_MODE_HIDDEN = 1          // hidden while over client area
+CURSOR_MODE_LOCKED = 2          // hidden & confined/locked; delivers EVF_RELATIVE motion deltas
+CURSOR_MODE_COUNT  = 3
 
 // ---- Interactive Resize Edges (matches Wayland xdg_toplevel_resize_edge bitmask!) ----
 EDGE_NONE         = 0
@@ -77,12 +97,12 @@ EDGE_BOTTOM_RIGHT = 10
 
 // ---- CSD Hit-Test Regions (returned by win_csd_hit_test) ----
 // Values 1..10 directly equal EDGE_* so callers can pass resize hits straight to WIN_OP_START_RESIZE!
-WIN_HIT_NONE      = 0
-WIN_HIT_CLIENT    = 16
-WIN_HIT_CAPTION   = 17
+WIN_HIT_NONE      = 0           // advise:ignore prefix-stutter
+WIN_HIT_CLIENT    = 16          // advise:ignore prefix-stutter
+WIN_HIT_CAPTION   = 17          // advise:ignore prefix-stutter
 
 // ---- Portable Cursor Shapes (WIN_OP_SET_CURSOR arg) ----
-CURSOR_SHAPE_DEFAULT = 0
+CURSOR_SHAPE_DEFAULT = 0        // advise:ignore enum-opportunity
 CURSOR_SHAPE_TEXT    = 1
 CURSOR_SHAPE_POINTER = 2
 CURSOR_SHAPE_EW      = 3
@@ -92,21 +112,21 @@ CURSOR_SHAPE_NESW    = 6
 CURSOR_SHAPE_COUNT   = 7
 
 // ---- Requested Backdrop Blur Mode (WinConfig.backdrop) ----
-WIN_BLUR_NONE     = 0
-WIN_BLUR_ACRYLIC  = 1           // Win11 DWMSBT_TRANSIENTWINDOW / macOS HUDWindow / Wayland blur
-WIN_BLUR_MICA     = 2           // Win11 DWMSBT_MAINWINDOW / macOS UnderWindowBackground
-WIN_BLUR_TABBED   = 3           // Win11 DWMSBT_TABBEDWINDOW / macOS Sidebar
+WIN_BLUR_NONE     = 0           // advise:ignore prefix-stutter enum-opportunity
+WIN_BLUR_ACRYLIC  = 1           // advise:ignore prefix-stutter
+WIN_BLUR_MICA     = 2           // advise:ignore prefix-stutter
+WIN_BLUR_TABBED   = 3           // advise:ignore prefix-stutter
 
 // ---- Window Creation Config Flags (WinConfig.flags) ----
-WIN_CFG_SSD          = 1 << 0   // prefer server-side decorations instead of CSD
-WIN_CFG_HIDDEN       = 1 << 1   // create initially hidden
-WIN_CFG_DARK_MODE    = 1 << 2   // request dark chrome / titlebar
-WIN_CFG_ALLOW_LEGACY = 1 << 3   // Linux x64: allow degraded fallback over legacy linux_window.asm
-WIN_CFG_NO_ESC_QUIT  = 1 << 4   // deliver Escape as a normal key event (do not trigger close)
+WIN_CFG_SSD          = 1 << 0   // advise:ignore prefix-stutter
+WIN_CFG_HIDDEN       = 1 << 1   // advise:ignore prefix-stutter
+WIN_CFG_DARK_MODE    = 1 << 2   // advise:ignore prefix-stutter
+WIN_CFG_ALLOW_LEGACY = 1 << 3   // advise:ignore prefix-stutter
+WIN_CFG_NO_ESC_QUIT  = 1 << 4   // advise:ignore prefix-stutter
 
 // ---- Present Flags (win_present flags arg) ----
-WIN_PRESENT_DEFAULT  = 0
-WIN_PRESENT_OPAQUE   = 1 << 0   // hint: surface alpha is 0xFF everywhere (allows XRGB fast-path)
+WIN_PRESENT_DEFAULT  = 0        // advise:ignore prefix-stutter
+WIN_PRESENT_OPAQUE   = 1 << 0   // advise:ignore prefix-stutter
 
 // ---- Canonical 32-Byte Ordered Input Event ----
 struct InputEvent, layout=c
@@ -128,8 +148,8 @@ assert InputEvent.d == 20
 assert InputEvent.time_ms == 24
 
 // ---- Fixed-Capacity Power-of-2 Ordered Event FIFO (2064 bytes, 64 usable slots) ----
-WIN_EVQ_CAP  = 64
-WIN_EVQ_MASK = 63
+WIN_EVQ_CAP  = 64               // advise:ignore prefix-stutter
+WIN_EVQ_MASK = 63               // advise:ignore prefix-stutter
 
 struct WinEventQueue, layout=c
 	head:       u32             // +0  wrapping u32 write counter (producer)
@@ -215,3 +235,21 @@ assert Window.state == 32
 assert Window.backend_id == 36
 assert Window.blur_active == 40
 assert Window.cfg_flags == 44
+
+// ---- Native OS/WSI Handle Descriptor (32 bytes, populated by window.native_handle) ----
+// Linux Wayland: backend_id=WIN_BACKEND_WAYLAND, display=wl_fd, window=wl_surface_id, extra=0
+// Linux X11:     backend_id=WIN_BACKEND_X11,     display=x11_fd, window=X11 Window XID, extra=root_win
+// Win32:         backend_id=WIN_BACKEND_WIN32,   display=HINSTANCE, window=HWND, extra=0
+// macOS:         backend_id=WIN_BACKEND_MACOS,   display=NSWindow*, window=NSView*, extra=CALayer*
+struct WinNativeHandle, layout=c
+	backend_id: u32             // +0  WIN_BACKEND_*
+	_pad0:      u32             // +4
+	display:    u64             // +8  OS display / connection / HINSTANCE / NSWindow*
+	window:     u64             // +16 OS surface / Window XID / HWND / NSView*
+	extra:      u64             // +24 extra handle (root_win / CALayer* / 0)
+end
+assert WinNativeHandle.SIZE == 32
+assert WinNativeHandle.backend_id == 0
+assert WinNativeHandle.display == 8
+assert WinNativeHandle.window == 16
+assert WinNativeHandle.extra == 24

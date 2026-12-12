@@ -459,14 +459,14 @@ _start:
                 invoke fail_at
             end
 
-            // 5b: sufficient backend_bytes without WIN_CFG_ALLOW_LEGACY -> WIN_EUNSUPPORTED
+            // 5b: sufficient backend_bytes without WIN_CFG_ALLOW_LEGACY (#142) -> proceeds to lwin.open -> WIN_EIO on empty envp
             movi @t0, win.WIN_BACKEND_BYTES
             mem64[stack + frame.w + wabi.Window.backend_bytes] = t0
             addr_stack @a0, frame.w
             addr_stack @a1, frame.cfg
             addr.near @a2, rw_evq
             invoke win.open
-            movi @t0, wabi.WIN_EUNSUPPORTED
+            movi @t0, wabi.WIN_EIO
             if r0 ~= t0 then
                 a0 = 45
                 invoke fail_at

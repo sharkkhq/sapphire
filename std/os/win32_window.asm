@@ -12,10 +12,6 @@ module_version 1, 0, 0
 
 import "../abi/win32.asm" as w32
 
-if_arch x86
-	bits 64
-end
-
 // Caller-owned live keyboard, mouse, resize & quit state (288 bytes)
 // key_down[256] lives at offset 32..287 (1 byte per Win32 VK code).
 struct WinInput
@@ -25,12 +21,12 @@ struct WinInput
 	client_h:      u32
 	mouse_x:       i32
 	mouse_y:       i32
-	mouse_buttons: u32          // bit 0 = LMB, bit 1 = RMB
-	_pad0:         u32
+	mouse_buttons: u32          // bit 0=LMB, 1=RMB, 2=MMB, 3=X1/Back, 4=X2/Forward
+	_pad0:         u32          // focus state (1=focused, 0=unfocused)
 end
 assert WinInput.SIZE == 32
-WIN_INPUT_KEYS_OFF = 32
-WIN_INPUT_SIZE     = 288        // 32B header + 256B key_down[256]
+WIN_INPUT_KEYS_OFF = 32         // advise:ignore prefix-stutter
+WIN_INPUT_SIZE     = 288        // advise:ignore prefix-stutter
 
 // Caller-owned window handle & metadata (32 bytes)
 struct WinWindow
@@ -365,6 +361,18 @@ else
 																							b.eq .wp_rbdn
 																							cmp w20, w32.WM_RBUTTONUP
 																							b.eq .wp_rbup
+																							cmp w20, w32.WM_MBUTTONDOWN
+																							b.eq .wp_mbdn
+																							cmp w20, w32.WM_MBUTTONUP
+																							b.eq .wp_mbup
+																							cmp w20, 0x020B             // WM_XBUTTONDOWN
+																							b.eq .wp_xbdn
+																							cmp w20, 0x020C             // WM_XBUTTONUP
+																							b.eq .wp_xbup
+																							cmp w20, w32.WM_SETFOCUS
+																							b.eq .wp_focin
+																							cmp w20, w32.WM_KILLFOCUS
+																							b.eq .wp_focout
 																							cmp w20, w32.WM_SIZE
 																							b.eq .wp_size
 																							b .wp_def
@@ -429,6 +437,59 @@ else
 																							ldr w10, [x9, WinInput.mouse_buttons]
 																							bic w10, w10, 2
 																							str w10, [x9, WinInput.mouse_buttons]
+																							b .wp_ret0
+
+																						.wp_mbdn:
+																							cbz x9, .wp_ret0
+																							ldr w10, [x9, WinInput.mouse_buttons]
+																							orr w10, w10, 4
+																							str w10, [x9, WinInput.mouse_buttons]
+																							b .wp_ret0
+
+																						.wp_mbup:
+																							cbz x9, .wp_ret0
+																							ldr w10, [x9, WinInput.mouse_buttons]
+																							bic w10, w10, 4
+																							str w10, [x9, WinInput.mouse_buttons]
+																							b .wp_ret0
+
+																						.wp_xbdn:
+																							cbz x9, .wp_ret0
+																							lsr w11, w21, 16
+																							and w11, w11, 0xFFFF
+																							mov w12, 8
+																							cmp w11, 1
+																							b.eq .wp_xbdn_go
+																							mov w12, 16
+																						.wp_xbdn_go:
+																							ldr w10, [x9, WinInput.mouse_buttons]
+																							orr w10, w10, w12
+																							str w10, [x9, WinInput.mouse_buttons]
+																							b .wp_ret0
+
+																						.wp_xbup:
+																							cbz x9, .wp_ret0
+																							lsr w11, w21, 16
+																							and w11, w11, 0xFFFF
+																							mov w12, 8
+																							cmp w11, 1
+																							b.eq .wp_xbup_go
+																							mov w12, 16
+																						.wp_xbup_go:
+																							ldr w10, [x9, WinInput.mouse_buttons]
+																							bic w10, w10, w12
+																							str w10, [x9, WinInput.mouse_buttons]
+																							b .wp_ret0
+
+																						.wp_focin:
+																							cbz x9, .wp_ret0
+																							mov w10, 1
+																							str w10, [x9, WinInput._pad0]
+																							b .wp_ret0
+
+																						.wp_focout:
+																							cbz x9, .wp_ret0
+																							str wzr, [x9, WinInput._pad0]
 																							b .wp_ret0
 
 																						.wp_size:
@@ -761,6 +822,18 @@ else
 																							je .wp_rbdn
 																							cmp r12d, w32.WM_RBUTTONUP
 																							je .wp_rbup
+																							cmp r12d, w32.WM_MBUTTONDOWN
+																							je .wp_mbdn
+																							cmp r12d, w32.WM_MBUTTONUP
+																							je .wp_mbup
+																							cmp r12d, 0x020B            // WM_XBUTTONDOWN
+																							je .wp_xbdn
+																							cmp r12d, 0x020C            // WM_XBUTTONUP
+																							je .wp_xbup
+																							cmp r12d, w32.WM_SETFOCUS
+																							je .wp_focin
+																							cmp r12d, w32.WM_KILLFOCUS
+																							je .wp_focout
 																							cmp r12d, w32.WM_SIZE
 																							je .wp_size
 																							jmp .wp_def
@@ -824,6 +897,59 @@ else
 																							test r9, r9
 																							jz .wp_ret0
 																							and dword [r9 + WinInput.mouse_buttons], -3
+																							jmp .wp_ret0
+
+																						.wp_mbdn:
+																							test r9, r9
+																							jz .wp_ret0
+																							or dword [r9 + WinInput.mouse_buttons], 4
+																							jmp .wp_ret0
+
+																						.wp_mbup:
+																							test r9, r9
+																							jz .wp_ret0
+																							and dword [r9 + WinInput.mouse_buttons], -5
+																							jmp .wp_ret0
+
+																						.wp_xbdn:
+																							test r9, r9
+																							jz .wp_ret0
+																							mov rax, r13
+																							shr rax, 16
+																							and eax, 0xFFFF
+																							mov ecx, 8
+																							cmp eax, 1
+																							je .wp_xbdn_go
+																							mov ecx, 16
+																						.wp_xbdn_go:
+																							or [r9 + WinInput.mouse_buttons], ecx
+																							jmp .wp_ret0
+
+																						.wp_xbup:
+																							test r9, r9
+																							jz .wp_ret0
+																							mov rax, r13
+																							shr rax, 16
+																							and eax, 0xFFFF
+																							mov ecx, 8
+																							cmp eax, 1
+																							je .wp_xbup_go
+																							mov ecx, 16
+																						.wp_xbup_go:
+																							not ecx
+																							and [r9 + WinInput.mouse_buttons], ecx
+																							jmp .wp_ret0
+
+																						.wp_focin:
+																							test r9, r9
+																							jz .wp_ret0
+																							mov dword [r9 + WinInput._pad0], 1
+																							jmp .wp_ret0
+
+																						.wp_focout:
+																							test r9, r9
+																							jz .wp_ret0
+																							mov dword [r9 + WinInput._pad0], 0
 																							jmp .wp_ret0
 
 																						.wp_size:

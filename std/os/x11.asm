@@ -16,12 +16,8 @@ import "../abi/x11.asm" as x11p
 import "../mem.asm" as mem
 import "linux.asm" as linux
 
-if_arch x86
-	bits 64
-end
-
-X11_STRIP_BUF_BYTES  = 14688     // 14688 B (3672 pixels) strip/tile buffer for PutImage
-X11_STRIP_BUF_PIXELS = 3672      // X11_STRIP_BUF_BYTES >> 2
+X11_STRIP_BUF_BYTES  = 14688     // advise:ignore prefix-stutter
+X11_STRIP_BUF_PIXELS = 3672      // advise:ignore prefix-stutter
 
 // Caller-owned X11 window state (16480 bytes: 256B header + 1536B InputEvent FIFO + 14688B PutImage buffer)
 struct X11Window
@@ -60,7 +56,11 @@ struct X11Window
 	ev_tail:                 u32            // +164 FIFO write index (0..63)
 	ev_count:                u32            // +168 FIFO entry count (0..64)
 	last_mods:               u32            // +172 latest X11 modifier mask
-	_pad_hdr:                u8[80]         // +176..255 reserved header padding
+	cursor_mode:             u32            // +176 0=NORMAL, 1=HIDDEN, 2=LOCKED
+	scale_q8:                u32            // +180 HiDPI scale Q24.8 (256=1.0x)
+	last_mx:                 i32            // +184 last client mouse X
+	last_my:                 i32            // +188 last client mouse Y
+	_pad_hdr:                u8[64]         // +192..255 reserved header padding
 	ev_fifo:                 u8[1536]       // +256..1791 64-entry wl.InputEvent FIFO (64 * 24B)
 	strip_buf:               u8[X11_STRIP_BUF_BYTES] // +1792..16479
 end
@@ -117,6 +117,30 @@ contract has_blur
 	outputs   abi.ret0
 	clobbers  abi.t0, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract scale_q8
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract warp_pointer
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_max 96
+	stack_net 0
+end
+
+contract set_cursor_mode
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -590,6 +614,10 @@ _x11_dispatch_ev:
 									a2 = 4
 								when 3 then
 									a2 = 2
+								when 8 then
+									a2 = 8
+								when 9 then
+									a2 = 16
 								else
 									a2:32 = a3:32
 									t1 = 0
@@ -641,6 +669,10 @@ _x11_dispatch_ev:
 								a2 = 4
 							when 3 then
 								a2 = 2
+							when 8 then
+								a2 = 8
+							when 9 then
+								a2 = 16
 							else
 								a2:32 = a3:32
 								t1 = 0
@@ -1114,7 +1146,7 @@ load_xauth:
 			.do_st5:
 			a0 = buf
 			a0 += pos
-			addr.near @a1, x11_s_mit
+			addr.near @a1, _x11_s_mit
 			a2 = 18
 			invoke mem.eq
 			mem32[stack + frame.name_ok] = rv:32
@@ -1304,7 +1336,7 @@ _x11_handshake:
 					mem16[tx + 8] = t0:32
 					a0 = tx
 					a0 += 12
-					addr.near @a1, x11_s_mit
+					addr.near @a1, _x11_s_mit
 					a2 = 18
 					invoke mem.copy
 					a1 = mem64[stack + frame.cookie_ptr]
@@ -3019,6 +3051,136 @@ resize:
 		ret
 	end
 
+// scale_q8(arg0=const X11Window*) -> ret0=u32 HiDPI backing scale (256=1.0x)
+align 16
+scale_q8:
+	do
+		let win @ abi.arg0, rv @ abi.ret0, t0 @ abi.t0
+		if win == 0 then
+			rv = 256
+			ret
+		end
+		t0 = mem32[win + X11Window.scale_q8]
+		if t0:32 == 0 then
+			t0 = 256
+		end
+		rv = t0
+		ret
+	end
+
+// warp_pointer(arg0=X11Window*, arg1=x:i32, arg2=y:i32) -> ret0=0 ok / -err
+align 16
+warp_pointer:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let rv @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, locals(req: u8[24]), align 16
+			if a0 == 0 then
+				rv = -sys.EINVAL
+				goto .wp_done
+			end
+			mem32[a0 + X11Window.last_mx] = a1:32
+			mem32[a0 + X11Window.last_my] = a2:32
+			t0 = mem32[a0 + X11Window.fd]
+			if t0:32 <s 0 then
+				rv = 0
+				goto .wp_done
+			end
+			// X11 WarpPointer (opcode 41, length 6 dwords = 24 bytes)
+			t0 = 41
+			mem8[stack + frame.req + 0] = t0:32
+			t0 = 0
+			mem8[stack + frame.req + 1] = t0:32
+			t0 = 6
+			mem16[stack + frame.req + 2] = t0:32
+			t0 = 0
+			mem32[stack + frame.req + 4] = t0:32        // src_window = None
+			t0 = mem32[a0 + X11Window.wid]
+			mem32[stack + frame.req + 8] = t0:32        // dst_window = wid
+			t0 = 0
+			mem64[stack + frame.req + 12] = t0          // src_x, src_y, src_w, src_h = 0
+			mem16[stack + frame.req + 20] = a1:32       // dst_x
+			mem16[stack + frame.req + 22] = a2:32       // dst_y
+			a0 = mem32[a0 + X11Window.fd]
+			addr_stack @a1, frame.req
+			a2 = 24
+			invoke linux.write_all
+			if rv >=s 0 then
+				rv = 0
+			end
+			.wp_done:
+		end
+		ret
+	end
+
+// set_cursor_mode(arg0=X11Window*, arg1=mode: 0=NORMAL, 1=HIDDEN, 2=LOCKED) -> ret0=0 ok / -err
+align 16
+set_cursor_mode:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let rv @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, locals(req: u8[24]), align 16
+			if a0 == 0 then
+				rv = -sys.EINVAL
+				goto .xcm_done
+			end
+			if a1:32 >=u 3 then
+				rv = -sys.EINVAL
+				goto .xcm_done
+			end
+			mem32[a0 + X11Window.cursor_mode] = a1:32
+			t0 = mem32[a0 + X11Window.fd]
+			if t0:32 <s 0 then
+				rv = 0
+				goto .xcm_done
+			end
+			if a1:32 == 2 then
+				// GrabPointer (opcode 26, length 6 dwords = 24 bytes)
+				t0 = 26
+				mem8[stack + frame.req + 0] = t0:32
+				t0 = 1                                  // owner_events = True
+				mem8[stack + frame.req + 1] = t0:32
+				t0 = 6
+				mem16[stack + frame.req + 2] = t0:32
+				t0 = mem32[a0 + X11Window.wid]
+				mem32[stack + frame.req + 4] = t0:32    // grab_window
+				movi @t0, 0x004C                        // ButtonPress | ButtonRelease | PointerMotion
+				mem16[stack + frame.req + 8] = t0:32
+				t0 = 1
+				mem8[stack + frame.req + 10] = t0:32    // pointer_mode = Async
+				mem8[stack + frame.req + 11] = t0:32    // keyboard_mode = Async
+				t0 = mem32[a0 + X11Window.wid]
+				mem32[stack + frame.req + 12] = t0:32   // confine_to = wid
+				t0 = 0
+				mem32[stack + frame.req + 16] = t0:32   // cursor = None
+				mem32[stack + frame.req + 20] = t0:32   // time = CurrentTime
+				a0 = mem32[a0 + X11Window.fd]
+				addr_stack @a1, frame.req
+				a2 = 24
+				invoke linux.write_all
+			else
+				// UngrabPointer (opcode 27, length 2 dwords = 8 bytes)
+				t0 = 27
+				mem8[stack + frame.req + 0] = t0:32
+				t0 = 0
+				mem8[stack + frame.req + 1] = t0:32
+				t0 = 2
+				mem16[stack + frame.req + 2] = t0:32
+				t0 = 0
+				mem32[stack + frame.req + 4] = t0:32    // time = CurrentTime
+				a0 = mem32[a0 + X11Window.fd]
+				addr_stack @a1, frame.req
+				a2 = 8
+				invoke linux.write_all
+			end
+			if rv >=s 0 then
+				rv = 0
+			end
+			.xcm_done:
+		end
+		ret
+	end
+
 // close(arg0=X11Window*) -> ret0=0
 align 16
 close:
@@ -3182,7 +3344,7 @@ get_keyboard_mapping:
 _x11_s_env_xauth: byte "XAUTHORITY=", 0
 _x11_s_env_home:  byte "HOME=", 0
 _x11_s_dot_xauth: byte "/.Xauthority", 0
-x11_s_mit:        byte "MIT-MAGIC-COOKIE-1", 0
+_x11_s_mit:        byte "MIT-MAGIC-COOKIE-1", 0 // advise:ignore prefix-stutter
 _x11_s_wm_class:  byte "sapphire", 0
 _x11_s_wm_proto:  byte "WM_PROTOCOLS", 0
 _x11_s_wm_del:    byte "WM_DELETE_WINDOW", 0

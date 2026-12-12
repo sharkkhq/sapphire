@@ -13,10 +13,6 @@ import "../abi/wayland.asm" as wl
 import "../mem.asm" as mem
 import "linux.asm" as linux
 
-if_arch x86
-	bits 64
-end
-
 WL_RX_BUF_CAP = 8192
 WL_RX_FD_CAP  = 8
 
@@ -80,6 +76,18 @@ struct WlWindow
 	rx_fds:           i32[WL_RX_FD_CAP] // +272..303 received SCM_RIGHTS fds ring
 	ev_fifo:          u8[wl.WIN_EV_FIFO_CAP * wl.InputEvent.SIZE] // +304..1839 (1536B)
 	rx_buf:           u8[WL_RX_BUF_CAP] // +1840..10031 (8192B)
+	scale_q8:         u32           // +10032 HiDPI backing scale in Q24.8 (256=1.0x)
+	frac_mgr_name:    u32           // +10036 wp_fractional_scale_manager_v1 global name
+	frac_mgr_id:      u32           // +10040 bound wp_fractional_scale_manager_v1 id
+	frac_obj_id:      u32           // +10044 wp_fractional_scale_v1 object id
+	ptr_const_name:   u32           // +10048 zwp_pointer_constraints_v1 global name
+	ptr_const_id:     u32           // +10052 bound zwp_pointer_constraints_v1 id
+	locked_ptr_id:    u32           // +10056 active zwp_locked_pointer_v1 object id
+	rel_ptr_mgr_name: u32           // +10060 zwp_relative_pointer_manager_v1 global name
+	rel_ptr_mgr_id:   u32           // +10064 bound zwp_relative_pointer_manager_v1 id
+	rel_ptr_id:       u32           // +10068 active zwp_relative_pointer_v1 object id
+	cursor_mode:      u32           // +10072 0=NORMAL, 1=HIDDEN, 2=LOCKED
+	_pad_ext:         u32           // +10076
 end
 assert WlWindow.SIZE <= 16480
 assert WlWindow.app_id_ptr == 168
@@ -96,6 +104,9 @@ WL_F_HAS_DECOR  = 1 << 8
 WL_F_HAS_DMABUF = 1 << 9
 WL_F_HAS_CURSOR = 1 << 10
 WL_F_HAS_BLUR   = 1 << 11
+WL_F_HAS_FRAC   = 1 << 12
+WL_F_HAS_PCONST = 1 << 13
+WL_F_HAS_RELPTR = 1 << 14
 
 WL_STATE_TL_MASK = wl.WIN_STATE_ACTIVATED | wl.WIN_STATE_MAXIMIZED | wl.WIN_STATE_FULLSCREEN | wl.WIN_STATE_RESIZING | wl.WIN_STATE_TILED_L | wl.WIN_STATE_TILED_R | wl.WIN_STATE_TILED_T | wl.WIN_STATE_TILED_B
 
@@ -344,6 +355,22 @@ contract take_keymap_fd
 	outputs   abi.ret0
 	clobbers  abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract scale_q8
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract set_cursor_mode
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_max _WL_OP_STK
 	stack_net 0
 end
 
@@ -693,7 +720,7 @@ dispatch_one:
 												mem32[win + WlWindow.flags] = t0:32
 											end
 										when 27 then
-											// Both "zxdg_decoration_manager_v1" and "wp_cursor_shape_manager_v1" are 27 bytes
+											// "zxdg_decoration_manager_v1", "wp_cursor_shape_manager_v1", "zwp_pointer_constraints_v1" (27 bytes incl NUL)
 											a0 = msg
 											a0 += 16
 											addr.near @a1, wl_s_decor
@@ -715,7 +742,45 @@ dispatch_one:
 													t0 = mem32[win + WlWindow.flags]
 													t0:32 |= WL_F_HAS_CURSOR
 													mem32[win + WlWindow.flags] = t0:32
+												else
+													a0 = msg
+													a0 += 16
+													addr.near @a1, wl_s_pconst
+													a2 = 27
+													invoke mem.eq
+													if rv ~= 0 then
+														mem32[win + WlWindow.ptr_const_name] = u2:32
+														t0 = mem32[win + WlWindow.flags]
+														t0:32 |= WL_F_HAS_PCONST
+														mem32[win + WlWindow.flags] = t0:32
+													end
 												end
+											end
+										when 31 then
+											// "wp_fractional_scale_manager_v1" (31 bytes incl NUL)
+											a0 = msg
+											a0 += 16
+											addr.near @a1, wl_s_frac
+											a2 = 31
+											invoke mem.eq
+											if rv ~= 0 then
+												mem32[win + WlWindow.frac_mgr_name] = u2:32
+												t0 = mem32[win + WlWindow.flags]
+												t0:32 |= WL_F_HAS_FRAC
+												mem32[win + WlWindow.flags] = t0:32
+											end
+										when 32 then
+											// "zwp_relative_pointer_manager_v1" (32 bytes incl NUL)
+											a0 = msg
+											a0 += 16
+											addr.near @a1, wl_s_relptr
+											a2 = 32
+											invoke mem.eq
+											if rv ~= 0 then
+												mem32[win + WlWindow.rel_ptr_mgr_name] = u2:32
+												t0 = mem32[win + WlWindow.flags]
+												t0:32 |= WL_F_HAS_RELPTR
+												mem32[win + WlWindow.flags] = t0:32
 											end
 										when 26 then
 											// "org_kde_kwin_blur_manager" (26 bytes including NUL)
@@ -750,6 +815,23 @@ dispatch_one:
 											end
 									end
 									rv = 0
+								end
+							end
+						end
+					end
+
+				when wl.WL_ID_SURFACE then
+					// wl_surface.preferred_buffer_scale(factor) [opcode 2, size 12]
+					if t1:32 == 2 then
+						if a2:32 >=u 12 then
+							a3 = mem32[win + WlWindow.frac_obj_id]
+							if a3:32 == 0 then
+								a3 = mem32[msg + 8]
+								if a3:32 >u 0 then
+									if a3:32 <=u 16 then
+										a3:32 <<= 8
+										mem32[win + WlWindow.scale_q8] = a3:32
+									end
 								end
 							end
 						end
@@ -1325,6 +1407,10 @@ dispatch_one:
 												a0 = 2
 											when wl.LINUX_BTN_MIDDLE then
 												a0 = 4
+											when 0x113 then
+												a0 = 8
+											when 0x114 then
+												a0 = 16
 										end
 										if a0:32 ~= 0 then
 											a3 = mem64[win + WlWindow.input_ptr]
@@ -1377,6 +1463,60 @@ dispatch_one:
 										addr_stack @a1, frame.tx
 										invoke push_ev
 									end
+							end
+							rv = 0
+							goto .done
+						end
+					end
+
+					// 8b. wp_fractional_scale_v1.preferred_scale(scale_120) [opcode 0, size 12]
+					a3 = mem32[win + WlWindow.frac_obj_id]
+					if a3:32 ~= 0 then
+						if t0:32 == a3:32 then
+							if t1:32 == 0 then
+								if a2:32 >=u 12 then
+									a0 = mem32[msg + 8]
+									if a0:32 >u 0 then
+										movi @a1, 2185
+										a0 *= a1
+										a0 += 512
+										a0 >>= 10
+										if a0:32 == 0 then
+											a0 = 256
+										end
+										mem32[win + WlWindow.scale_q8] = a0:32
+									end
+								end
+							end
+							rv = 0
+							goto .done
+						end
+					end
+
+					// 8c. zwp_relative_pointer_v1.relative_motion [opcode 0, size >= 40]
+					a3 = mem32[win + WlWindow.rel_ptr_id]
+					if a3:32 ~= 0 then
+						if t0:32 == a3:32 then
+							if t1:32 == 0 then
+								if a2:32 >=u 40 then
+									a0 = wl.WIN_EV_MOTION
+									mem32[stack + frame.tx + wl.InputEvent.type] = a0:32
+									a0 = 1                  // code=1 marks relative motion
+									mem32[stack + frame.tx + wl.InputEvent.code] = a0:32
+									a0 = smem32[msg + 16]   // dx 24.8 fixed
+									a0 >>>= 8
+									mem32[stack + frame.tx + wl.InputEvent.val] = a0:32
+									a0 = smem32[msg + 20]   // dy 24.8 fixed
+									a0 >>>= 8
+									mem32[stack + frame.tx + wl.InputEvent.aux] = a0:32
+									a0 = mem32[win + WlWindow.kbd_mods]
+									mem32[stack + frame.tx + wl.InputEvent.mods] = a0:32
+									a0 = mem32[msg + 12]    // utime_lo
+									mem32[stack + frame.tx + wl.InputEvent.time] = a0:32
+									a0 = win
+									addr_stack @a1, frame.tx
+									invoke push_ev
+								end
 							end
 							rv = 0
 							goto .done
@@ -1960,6 +2100,130 @@ open_fd:
 				a0 = mem32[win + WlWindow.fd]
 				addr_stack @a1, frame.tx
 				a2 = 44
+				a3 = -1
+				invoke send_raw
+				if rv ~= 0 then
+					goto .fail_close
+				end
+			end
+
+			// Initialize HiDPI scale default (256 = 1.0x)
+			t0 = 256
+			mem32[win + WlWindow.scale_q8] = t0:32
+
+			// Optional wp_fractional_scale_manager_v1 (bind + get_fractional_scale)
+			t0 = mem32[win + WlWindow.flags]
+			t0:32 &= WL_F_HAS_FRAC
+			if t0:32 ~= 0 then
+				t0 = mem32[win + WlWindow.next_id]
+				mem32[win + WlWindow.frac_mgr_id] = t0:32
+				t1:32 = t0:32
+				t1:32 += 1
+				mem32[win + WlWindow.next_id] = t1:32
+				t0 = wl.WL_ID_REGISTRY
+				mem32[stack + frame.tx + 0] = t0:32
+				movi @t0, (56 << 16) | wl.WL_REGISTRY_REQ_BIND
+				mem32[stack + frame.tx + 4] = t0:32
+				t0 = mem32[win + WlWindow.frac_mgr_name]
+				mem32[stack + frame.tx + 8] = t0:32
+				addr_stack @a0, frame.tx
+				a0 += 12
+				addr.near @a1, wl_s_frac
+				invoke append_str
+				t0 = 1
+				mem32[stack + frame.tx + 48] = t0:32
+				t0 = mem32[win + WlWindow.frac_mgr_id]
+				mem32[stack + frame.tx + 52] = t0:32
+				a0 = mem32[win + WlWindow.fd]
+				addr_stack @a1, frame.tx
+				a2 = 56
+				a3 = -1
+				invoke send_raw
+				if rv ~= 0 then
+					goto .fail_close
+				end
+				// get_fractional_scale(id=new_id, surface=WL_ID_SURFACE) [opcode 1, size 16]
+				t0 = mem32[win + WlWindow.next_id]
+				mem32[win + WlWindow.frac_obj_id] = t0:32
+				t1:32 = t0:32
+				t1:32 += 1
+				mem32[win + WlWindow.next_id] = t1:32
+				t1 = mem32[win + WlWindow.frac_mgr_id]
+				mem32[stack + frame.tx + 0] = t1:32
+				movi @t1, (16 << 16) | 1
+				mem32[stack + frame.tx + 4] = t1:32
+				mem32[stack + frame.tx + 8] = t0:32
+				t1 = wl.WL_ID_SURFACE
+				mem32[stack + frame.tx + 12] = t1:32
+				a0 = mem32[win + WlWindow.fd]
+				addr_stack @a1, frame.tx
+				a2 = 16
+				a3 = -1
+				invoke send_raw
+				if rv ~= 0 then
+					goto .fail_close
+				end
+			end
+
+			// Optional zwp_pointer_constraints_v1
+			t0 = mem32[win + WlWindow.flags]
+			t0:32 &= WL_F_HAS_PCONST
+			if t0:32 ~= 0 then
+				t0 = mem32[win + WlWindow.next_id]
+				mem32[win + WlWindow.ptr_const_id] = t0:32
+				t1:32 = t0:32
+				t1:32 += 1
+				mem32[win + WlWindow.next_id] = t1:32
+				t0 = wl.WL_ID_REGISTRY
+				mem32[stack + frame.tx + 0] = t0:32
+				movi @t0, (52 << 16) | wl.WL_REGISTRY_REQ_BIND
+				mem32[stack + frame.tx + 4] = t0:32
+				t0 = mem32[win + WlWindow.ptr_const_name]
+				mem32[stack + frame.tx + 8] = t0:32
+				addr_stack @a0, frame.tx
+				a0 += 12
+				addr.near @a1, wl_s_pconst
+				invoke append_str
+				t0 = 1
+				mem32[stack + frame.tx + 44] = t0:32
+				t0 = mem32[win + WlWindow.ptr_const_id]
+				mem32[stack + frame.tx + 48] = t0:32
+				a0 = mem32[win + WlWindow.fd]
+				addr_stack @a1, frame.tx
+				a2 = 52
+				a3 = -1
+				invoke send_raw
+				if rv ~= 0 then
+					goto .fail_close
+				end
+			end
+
+			// Optional zwp_relative_pointer_manager_v1
+			t0 = mem32[win + WlWindow.flags]
+			t0:32 &= WL_F_HAS_RELPTR
+			if t0:32 ~= 0 then
+				t0 = mem32[win + WlWindow.next_id]
+				mem32[win + WlWindow.rel_ptr_mgr_id] = t0:32
+				t1:32 = t0:32
+				t1:32 += 1
+				mem32[win + WlWindow.next_id] = t1:32
+				t0 = wl.WL_ID_REGISTRY
+				mem32[stack + frame.tx + 0] = t0:32
+				movi @t0, (56 << 16) | wl.WL_REGISTRY_REQ_BIND
+				mem32[stack + frame.tx + 4] = t0:32
+				t0 = mem32[win + WlWindow.rel_ptr_mgr_name]
+				mem32[stack + frame.tx + 8] = t0:32
+				addr_stack @a0, frame.tx
+				a0 += 12
+				addr.near @a1, wl_s_relptr
+				invoke append_str
+				t0 = 1
+				mem32[stack + frame.tx + 48] = t0:32
+				t0 = mem32[win + WlWindow.rel_ptr_mgr_id]
+				mem32[stack + frame.tx + 52] = t0:32
+				a0 = mem32[win + WlWindow.fd]
+				addr_stack @a1, frame.tx
+				a2 = 56
 				a3 = -1
 				invoke send_raw
 				if rv ~= 0 then
@@ -3712,6 +3976,184 @@ close:
 		ret
 	end
 
+// scale_q8(arg0=const WlWindow*) -> ret0=u32 HiDPI backing scale (256=1.0x)
+align 16
+scale_q8:
+	do
+		let win @ abi.arg0, rv @ abi.ret0, t0 @ abi.t0
+		if win == 0 then
+			rv = 256
+			ret
+		end
+		t0 = mem32[win + WlWindow.scale_q8]
+		if t0:32 == 0 then
+			t0 = 256
+		end
+		rv = t0
+		ret
+	end
+
+// set_cursor_mode(arg0=WlWindow*, arg1=mode: 0=NORMAL, 1=HIDDEN, 2=LOCKED) -> ret0=0 ok / -err
+align 16
+set_cursor_mode:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let win @ abi.s0, mode @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(tx: u8[48]), align 16
+			if a0 == 0 then
+				rv = -sys.EINVAL
+				goto .scm_done
+			end
+			if a1:32 >=u 3 then
+				rv = -sys.EINVAL
+				goto .scm_done
+			end
+			win = a0
+			mode = a1
+			mem32[win + WlWindow.cursor_mode] = mode:32
+
+			// Release existing lock & relative pointer if leaving LOCKED
+			if mode:32 ~= 2 then
+				t0 = mem32[win + WlWindow.locked_ptr_id]
+				if t0:32 ~= 0 then
+					mem32[stack + frame.tx + 0] = t0:32
+					movi @t1, (8 << 16) | 0     // zwp_locked_pointer_v1.destroy
+					mem32[stack + frame.tx + 4] = t1:32
+					t1 = 0
+					mem32[win + WlWindow.locked_ptr_id] = t1:32
+					a0 = mem32[win + WlWindow.fd]
+					if a0:32 >=s 0 then
+						addr_stack @a1, frame.tx
+						a2 = 8
+						a3 = -1
+						invoke send_raw
+					end
+				end
+				t0 = mem32[win + WlWindow.rel_ptr_id]
+				if t0:32 ~= 0 then
+					mem32[stack + frame.tx + 0] = t0:32
+					movi @t1, (8 << 16) | 0     // zwp_relative_pointer_v1.destroy
+					mem32[stack + frame.tx + 4] = t1:32
+					t1 = 0
+					mem32[win + WlWindow.rel_ptr_id] = t1:32
+					a0 = mem32[win + WlWindow.fd]
+					if a0:32 >=s 0 then
+						addr_stack @a1, frame.tx
+						a2 = 8
+						a3 = -1
+						invoke send_raw
+					end
+				end
+			end
+
+			a0 = mem32[win + WlWindow.fd]
+			if a0:32 <s 0 then
+				rv = 0
+				goto .scm_done
+			end
+
+			if mode:32 == 0 then
+				// NORMAL: restore default cursor shape if cursor_shape_device bound
+				t0 = mem32[win + WlWindow.cursor_dev_id]
+				if t0:32 ~= 0 then
+					mem32[stack + frame.tx + 0] = t0:32
+					movi @t1, (16 << 16) | wl.WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE
+					mem32[stack + frame.tx + 4] = t1:32
+					t1 = mem32[win + WlWindow.ptr_enter_ser]
+					mem32[stack + frame.tx + 8] = t1:32
+					t1 = wl.WP_CURSOR_SHAPE_DEFAULT
+					mem32[stack + frame.tx + 12] = t1:32
+					a0 = mem32[win + WlWindow.fd]
+					addr_stack @a1, frame.tx
+					a2 = 16
+					a3 = -1
+					invoke send_raw
+				end
+			else
+				// HIDDEN or LOCKED: hide cursor via wl_pointer.set_cursor(serial, 0, 0, 0)
+				t0 = mem32[win + WlWindow.ptr_id]
+				if t0:32 ~= 0 then
+					mem32[stack + frame.tx + 0] = t0:32
+					movi @t1, (24 << 16) | wl.WL_POINTER_REQ_SET_CURSOR
+					mem32[stack + frame.tx + 4] = t1:32
+					t1 = mem32[win + WlWindow.ptr_enter_ser]
+					mem32[stack + frame.tx + 8] = t1:32
+					t1 = 0
+					mem32[stack + frame.tx + 12] = t1:32
+					mem32[stack + frame.tx + 16] = t1:32
+					mem32[stack + frame.tx + 20] = t1:32
+					a0 = mem32[win + WlWindow.fd]
+					addr_stack @a1, frame.tx
+					a2 = 24
+					a3 = -1
+					invoke send_raw
+				end
+				if mode:32 == 2 then
+					// LOCKED: lock_pointer(new_id, surface, pointer, region=0, lifetime=2) [opcode 2, size 28]
+					t0 = mem32[win + WlWindow.ptr_const_id]
+					t1 = mem32[win + WlWindow.ptr_id]
+					if t0:32 ~= 0 then
+						if t1:32 ~= 0 then
+							a2 = mem32[win + WlWindow.locked_ptr_id]
+							if a2:32 == 0 then
+								a2 = mem32[win + WlWindow.next_id]
+								mem32[win + WlWindow.locked_ptr_id] = a2:32
+								a3:32 = a2:32
+								a3:32 += 1
+								mem32[win + WlWindow.next_id] = a3:32
+								mem32[stack + frame.tx + 0] = t0:32
+								movi @a3, (28 << 16) | 2
+								mem32[stack + frame.tx + 4] = a3:32
+								mem32[stack + frame.tx + 8] = a2:32
+								a3 = wl.WL_ID_SURFACE
+								mem32[stack + frame.tx + 12] = a3:32
+								mem32[stack + frame.tx + 16] = t1:32
+								a3 = 0
+								mem32[stack + frame.tx + 20] = a3:32
+								a3 = 2          // persistent lifetime
+								mem32[stack + frame.tx + 24] = a3:32
+								a0 = mem32[win + WlWindow.fd]
+								addr_stack @a1, frame.tx
+								a2 = 28
+								a3 = -1
+								invoke send_raw
+							end
+						end
+					end
+					// Also bind zwp_relative_pointer_v1 if manager available
+					t0 = mem32[win + WlWindow.rel_ptr_mgr_id]
+					t1 = mem32[win + WlWindow.ptr_id]
+					if t0:32 ~= 0 then
+						if t1:32 ~= 0 then
+							a2 = mem32[win + WlWindow.rel_ptr_id]
+							if a2:32 == 0 then
+								a2 = mem32[win + WlWindow.next_id]
+								mem32[win + WlWindow.rel_ptr_id] = a2:32
+								a3:32 = a2:32
+								a3:32 += 1
+								mem32[win + WlWindow.next_id] = a3:32
+								mem32[stack + frame.tx + 0] = t0:32
+								movi @a3, (16 << 16) | 1 // get_relative_pointer
+								mem32[stack + frame.tx + 4] = a3:32
+								mem32[stack + frame.tx + 8] = a2:32
+								mem32[stack + frame.tx + 12] = t1:32
+								a0 = mem32[win + WlWindow.fd]
+								addr_stack @a1, frame.tx
+								a2 = 16
+								a3 = -1
+								invoke send_raw
+							end
+						end
+					end
+				end
+			end
+			rv = 0
+			.scm_done:
+		end
+		ret
+	end
+
 // Wayland protocol interface names and static strings
 wl_s_comp:    byte "wl_compositor", 0
 wl_s_shm:     byte "wl_shm", 0
@@ -3721,6 +4163,9 @@ wl_s_decor:   byte "zxdg_decoration_manager_v1", 0
 wl_s_cursor:  byte "wp_cursor_shape_manager_v1", 0
 wl_s_blur:    byte "org_kde_kwin_blur_manager", 0
 wl_s_dmabuf:  byte "zwp_linux_dmabuf_v1", 0
+wl_s_frac:    byte "wp_fractional_scale_manager_v1", 0
+wl_s_pconst:  byte "zwp_pointer_constraints_v1", 0
+wl_s_relptr:  byte "zwp_relative_pointer_manager_v1", 0
 wl_s_memfd:   byte "sapphire-wl", 0
 wl_s_env_wl:  byte "WAYLAND_DISPLAY=", 0
 wl_s_env_xdg: byte "XDG_RUNTIME_DIR=", 0
