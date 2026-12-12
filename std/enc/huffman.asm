@@ -45,7 +45,7 @@ contract build_canonical
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 96
+	stack_max 112
 	stack_net 0
 end
 
@@ -54,7 +54,7 @@ contract decode_symbol_msb
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 64
+	stack_max 96
 	stack_net 0
 end
 
@@ -63,7 +63,7 @@ contract decode_symbol_lsb
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 80
+	stack_max 112
 	stack_net 0
 end
 
@@ -72,7 +72,7 @@ contract encode_symbol_msb
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 64
+	stack_max 96
 	stack_net 0
 end
 
@@ -81,26 +81,46 @@ contract encode_symbol_lsb
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 64
+	stack_max 96
 	stack_net 0
 end
 
 // hydro: function compress_bytes(tbl: *const HuffTable, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): isize
-contract compress_bytes
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 160
-	stack_net 0
+if_abi win64_x64
+	contract compress_bytes
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
+else
+	contract compress_bytes
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
 end
 
 // hydro: function decompress_bytes(tbl: *const HuffTable, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, sym_count: usize): isize
-contract decompress_bytes
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 176
-	stack_net 0
+if_abi win64_x64
+	contract decompress_bytes
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
+else
+	contract decompress_bytes
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
 end
 
 // ============================================================================
@@ -114,7 +134,6 @@ build_canonical:
 		let lens_in @ abi.arg0, nsyms_in @ abi.arg1, tbl_in @ abi.arg2
 		let lens @ abi.s0, nsyms @ abi.s1, tbl @ abi.s2, noff @ abi.s3, max_l @ abi.s4
 		let idx @ abi.arg0, clen @ abi.arg1, p @ abi.arg2, q @ abi.arg3
-		let off @ abi.arg4, cnt_v @ abi.arg5
 		let left @ abi.t0, code @ abi.t1
 		let res @ abi.ret0
 
@@ -137,7 +156,7 @@ build_canonical:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(next_off: u16[17]), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(next_off: u16[17], off_slot: u64), align 16
 			lens := lens_in
 			nsyms := nsyms_in
 			tbl := tbl_in
@@ -168,9 +187,9 @@ build_canonical:
 					p := clen
 					p <<= 1
 					p += tbl
-					cnt_v = mem16[p + HuffTable.counts]
-					cnt_v += 1
-					mem16[p + HuffTable.counts] = cnt_v
+					q = mem16[p + HuffTable.counts]
+					q += 1
+					mem16[p + HuffTable.counts] = q
 					if clen >u max_l then
 						max_l := clen
 					end
@@ -187,7 +206,8 @@ build_canonical:
 				// Pass 2: Kraft inequality check & compute first_code / offsets
 				left = 1
 				code = 0
-				off = 0
+				q = 0
+				mem64[stack + frame.off_slot] = q
 				idx = 1
 				clen = 0
 				while idx <=u MAX_BITS do
@@ -195,23 +215,29 @@ build_canonical:
 					p := idx
 					p <<= 1
 					p += tbl
-					cnt_v = mem16[p + HuffTable.counts]
-					if cnt_v >u left then
+					q = mem16[p + HuffTable.counts]
+					if q >u left then
 						clen = 1
 						break
 					end
-					left -= cnt_v
-					mem16[p + HuffTable.offsets] = off
+					left -= q
+					p = mem64[stack + frame.off_slot]
+					// Write offsets[idx] and next_off[idx]
 					q := idx
 					q <<= 1
-					mem16[noff + q] = off
+					mem16[noff + q] = p
+					q += tbl
+					mem16[q + HuffTable.offsets] = p
+					// Reload count into q and advance off_slot += count
+					q = mem16[q + HuffTable.counts]
+					p += q
+					mem64[stack + frame.off_slot] = p
 					p := idx
 					p <<= 2
 					p += tbl
 					mem32[p + HuffTable.first_code] = code
-					code += cnt_v
+					code += q
 					code <<= 1
-					off += cnt_v
 					idx += 1
 				end
 
@@ -227,12 +253,12 @@ build_canonical:
 						if clen >u 0 then
 							q := clen
 							q <<= 1
-							off = mem16[noff + q]
-							cnt_v := off
-							cnt_v += 1
-							mem16[noff + q] = cnt_v
+							p = mem16[noff + q]
+							mem64[stack + frame.off_slot] = p
+							p += 1
+							mem16[noff + q] = p
 
-							p := off
+							p = mem64[stack + frame.off_slot]
 							p <<= 1
 							p += tbl
 							mem16[p + HuffTable.dec_sym] = idx
@@ -247,8 +273,9 @@ build_canonical:
 							p += tbl
 							code = mem32[p + HuffTable.first_code]
 
-							off -= left
-							code += off
+							q = mem64[stack + frame.off_slot]
+							q -= left
+							code += q
 
 							p := idx
 							p <<= 2
@@ -272,7 +299,7 @@ decode_symbol_msb:
 		let tbl_in @ abi.arg0, br_in @ abi.arg1
 		let tbl @ abi.s0, br @ abi.s1, max_l @ abi.s2, len @ abi.s3, code @ abi.s4
 		let arg0 @ abi.arg0, arg1 @ abi.arg1
-		let p @ abi.t0, c @ abi.t1, fc @ abi.arg4, delta @ abi.arg5
+		let p @ abi.t0, c @ abi.t1, fc @ abi.arg2, delta @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
 		if tbl_in == 0 then
@@ -356,7 +383,7 @@ decode_symbol_lsb:
 		let tbl_in @ abi.arg0, br_in @ abi.arg1
 		let tbl @ abi.s0, br @ abi.s1, max_l @ abi.s2, len @ abi.s3, code @ abi.s4
 		let arg0 @ abi.arg0, arg1 @ abi.arg1
-		let p @ abi.t0, c @ abi.t1, fc @ abi.arg4, delta @ abi.arg5
+		let p @ abi.t0, c @ abi.t1, fc @ abi.arg2, delta @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
 		if tbl_in == 0 then
@@ -439,7 +466,7 @@ encode_symbol_msb:
 	do
 		let tbl @ abi.arg0, bw @ abi.arg1, sym @ abi.arg2
 		let arg0 @ abi.arg0, arg1 @ abi.arg1, arg2 @ abi.arg2
-		let nsyms @ abi.t0, p @ abi.t1, clen @ abi.arg4, code @ abi.arg5
+		let nsyms @ abi.t0, p @ abi.t1, clen @ abi.arg3, code @ abi.t0
 		let res @ abi.ret0
 
 		sym <<= 32
@@ -482,7 +509,7 @@ encode_symbol_lsb:
 	do
 		let tbl @ abi.arg0, bw @ abi.arg1, sym @ abi.arg2
 		let arg0 @ abi.arg0, arg1 @ abi.arg1, arg2 @ abi.arg2
-		let nsyms @ abi.t0, p @ abi.t1, clen @ abi.arg4, code @ abi.arg5, bit @ abi.arg3
+		let nsyms @ abi.t0, p @ abi.t1, clen @ abi.arg3, code @ abi.arg2, bit @ abi.arg0
 		let res @ abi.ret0
 
 		sym <<= 32
@@ -536,11 +563,19 @@ encode_symbol_lsb:
 compress_bytes:
 	do
 		let tbl_in @ abi.arg0, src_in @ abi.arg1, slen_in @ abi.arg2
-		let dst_in @ abi.arg3, dcap_in @ abi.arg4
+		let dst_in @ abi.arg3
 		let tbl @ abi.s0, src @ abi.s1, slen @ abi.s2, idx @ abi.s3, bw_p @ abi.s4
 		let arg0 @ abi.arg0, arg1 @ abi.arg1, arg2 @ abi.arg2
-		let tmp @ abi.t0
+		let tmp @ abi.t0, dcap_in @ abi.t1
 		let res @ abi.ret0
+
+		if_abi win64_x64
+			mov @dcap_in, [rsp + 40]
+		elseif_arch x86_64
+			mov @dcap_in, r8
+		elseif_arch aarch64
+			mov @dcap_in, x4
+		end
 
 		if tbl_in == 0 then
 			res = -1
@@ -603,10 +638,22 @@ compress_bytes:
 decompress_bytes:
 	do
 		let tbl_in @ abi.arg0, src_in @ abi.arg1, slen_in @ abi.arg2
-		let dst_in @ abi.arg3, dcap_in @ abi.arg4, scnt_in @ abi.arg5
+		let dst_in @ abi.arg3
 		let tbl @ abi.s0, dst @ abi.s1, scnt @ abi.s2, idx @ abi.s3, br_p @ abi.s4
 		let arg0 @ abi.arg0, arg1 @ abi.arg1, arg2 @ abi.arg2
+		let dcap_in @ abi.t0, scnt_in @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
+
+		if_abi win64_x64
+			mov @dcap_in, [rsp + 40]
+			mov @scnt_in, [rsp + 48]
+		elseif_arch x86_64
+			mov @dcap_in, r8
+			mov @scnt_in, r9
+		elseif_arch aarch64
+			mov @dcap_in, x4
+			mov @scnt_in, x5
+		end
 
 		if tbl_in == 0 then
 			r0 = -1

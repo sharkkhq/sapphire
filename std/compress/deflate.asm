@@ -141,7 +141,7 @@ CS_BITMASK  = 32
 contract adler32_update
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -150,45 +150,85 @@ end
 contract crc32_ieee_update
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
 
 // hydro: function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
-contract decompress
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 128
-	stack_net 0
+if_abi win64_x64
+	contract decompress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
+else
+	contract decompress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
 end
 
 // hydro: function zlib_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
-contract zlib_decompress
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 192
-	stack_net 0
+if_abi win64_x64
+	contract zlib_decompress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 352
+		stack_net 0
+	end
+else
+	contract zlib_decompress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 352
+		stack_net 0
+	end
 end
 
 // hydro: function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
-contract compress
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 160
-	stack_net 0
+if_abi win64_x64
+	contract compress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 256
+		stack_net 0
+	end
+else
+	contract compress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 256
+		stack_net 0
+	end
 end
 
 // hydro: function zlib_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
-contract zlib_compress
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 224
-	stack_net 0
+if_abi win64_x64
+	contract zlib_compress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 384
+		stack_net 0
+	end
+else
+	contract zlib_compress
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 384
+		stack_net 0
+	end
 end
 
 // hydro: function stream_init(st: *DeflateStream, win32k: *u8): bool
@@ -210,21 +250,41 @@ contract zlib_stream_init
 end
 
 // hydro: function stream_step(st: *DeflateStream, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, out_consumed: *usize): (usize, i64)
-contract stream_step
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 256
-	stack_net 0
+if_abi win64_x64
+	contract stream_step
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 320
+		stack_net 0
+	end
+else
+	contract stream_step
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 320
+		stack_net 0
+	end
 end
 
 // hydro: function zlib_decompress_bounded(src: *const u8, slen: usize, dst: *u8, cap: usize, max_ratio: usize, scratch: *u8): isize
-contract zlib_decompress_bounded
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 384
-	stack_net 0
+if_abi win64_x64
+	contract zlib_decompress_bounded
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 512
+		stack_net 0
+	end
+else
+	contract zlib_decompress_bounded
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 512
+		stack_net 0
+	end
 end
 
 // ---- Internal Helper Contracts ----
@@ -240,23 +300,23 @@ end
 contract _ds_read_bits
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 32
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
 	stack_net 0
 end
 
 contract _ds_huff_decode
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 64
+	clobbers  abi.volatile_gp, flags
+	stack_max 80
 	stack_net 0
 end
 
 contract _ds_huff_validate
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -264,15 +324,15 @@ end
 contract _read_bits
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
 	stack_net 0
 end
 
 contract _huff_build
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 48
 	stack_net 0
 end
@@ -280,7 +340,7 @@ end
 contract _huff_decode
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 48
 	stack_net 0
 end
@@ -288,16 +348,16 @@ end
 contract _write_bits
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
 	stack_net 0
 end
 
 contract _write_bits_rev
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
 	stack_net 0
 end
 
@@ -347,13 +407,12 @@ region text, align=16
 adler32_update:
 	do
 		let adler @ abi.arg0, src @ abi.arg1, len @ abi.arg2
-		let sum1 @ abi.arg3, sum2 @ abi.arg4
+		let sum1 @ abi.arg3, sum2 @ abi.arg0
 		let mod_val @ abi.t0, ch_val @ abi.t1
 		let res @ abi.ret0
 
 		sum1:32 = adler:32
 		sum1:32 &= 0xffff
-		sum2:32 = adler:32
 		sum2:32 >>= 16
 		sum2:32 &= 0xffff
 		mod_val = 65521
@@ -425,46 +484,50 @@ crc32_ieee_update:
 _read_bits:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let val @ abi.arg2, mask @ abi.arg3, st @ abi.arg4, n @ abi.arg5
+		let val @ abi.arg2, mask @ abi.arg3
+		let st @ abi.s0, n @ abi.s1
 		let bb @ abi.t0, bc @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		st = a0
-		n = a1
-		val = 0
-		mask = 1
-		bb = mem64[st + InflateState.bitbuf]
-		bc = mem64[st + InflateState.bitcnt]
+		frame save abi.s0, abi.s1, align 16
+			st = a0
+			n = a1
+			val = 0
+			mask = 1
+			bb = mem64[st + InflateState.bitbuf]
+			bc = mem64[st + InflateState.bitcnt]
 
-		while n ~= 0 do
-			if bc == 0 then
-				a0 = mem64[st + InflateState.src_ptr]
-				a1 = mem64[st + InflateState.src_end]
-				if a0 >=u a1 then
-					r0 = 0
-					r1 = 0
-					ret
+			while n ~= 0 do
+				if bc == 0 then
+					a0 = mem64[st + InflateState.src_ptr]
+					a1 = mem64[st + InflateState.src_end]
+					if a0 >=u a1 then
+						r0 = 0
+						r1 = 0
+						goto .rb_done
+					end
+					bb = mem8[a0]
+					a0 += 1
+					mem64[st + InflateState.src_ptr] = a0
+					bc = 8
 				end
-				bb = mem8[a0]
-				a0 += 1
-				mem64[st + InflateState.src_ptr] = a0
-				bc = 8
+				a0 = bb
+				a0 &= 1
+				if a0 ~= 0 then
+					val |= mask
+				end
+				bb >>= 1
+				bc -= 1
+				mask <<= 1
+				n -= 1
 			end
-			a0 = bb
-			a0 &= 1
-			if a0 ~= 0 then
-				val |= mask
-			end
-			bb >>= 1
-			bc -= 1
-			mask <<= 1
-			n -= 1
-		end
 
-		mem64[st + InflateState.bitbuf] = bb
-		mem64[st + InflateState.bitcnt] = bc
-		r0 = val
-		r1 = 1
+			mem64[st + InflateState.bitbuf] = bb
+			mem64[st + InflateState.bitcnt] = bc
+			r0 = val
+			r1 = 1
+			.rb_done:
+		end
 		ret
 	end
 
@@ -472,7 +535,6 @@ _read_bits:
 _huff_build:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let s_huff @ abi.s0, s_lens @ abi.s1, s_nsym @ abi.s2, s_offs @ abi.s3
 
@@ -490,58 +552,58 @@ _huff_build:
 			mem64[s_huff + 24] = t0
 
 			// Count occurrences of each bit length
-			a4 = 0
-			while a4 <u s_nsym do
-				a5 = mem8[s_lens + a4]
-				if a5 >u 15 then
+			a0 = 0
+			while a0 <u s_nsym do
+				a1 = mem8[s_lens + a0]
+				if a1 >u 15 then
 					r0 = 0
 					goto .hb_done
 				end
-				t0 = mem16[s_huff + a5 * 2]
+				t0 = mem16[s_huff + a1 * 2]
 				t0 += 1
-				mem16[s_huff + a5 * 2] = t0:32
-				a4 += 1
+				mem16[s_huff + a1 * 2] = t0:32
+				a0 += 1
 			end
 
 			// Check for over-subscribed code
-			a4 = 1                      // left = 1
-			a5 = 1                      // len = 1..15
-			while a5 <=u 15 do
-				a4 <<= 1
-				t0 = mem16[s_huff + a5 * 2]
-				if t0 >u a4 then
+			a0 = 1                      // left = 1
+			a1 = 1                      // len = 1..15
+			while a1 <=u 15 do
+				a0 <<= 1
+				t0 = mem16[s_huff + a1 * 2]
+				if t0 >u a0 then
 					r0 = 0
 					goto .hb_done
 				end
-				a4 -= t0
-				a5 += 1
+				a0 -= t0
+				a1 += 1
 			end
 
 			// Compute offsets into symbol table for each length
 			t0 = 0
 			mem16[s_offs + 2] = t0:32   // offs[1] = 0
-			a5 = 1
-			while a5 <u 15 do
-				t0 = mem16[s_offs + a5 * 2]
-				t1 = mem16[s_huff + a5 * 2]
+			a1 = 1
+			while a1 <u 15 do
+				t0 = mem16[s_offs + a1 * 2]
+				t1 = mem16[s_huff + a1 * 2]
 				t0 += t1
-				a5 += 1
-				mem16[s_offs + a5 * 2] = t0:32
+				a1 += 1
+				mem16[s_offs + a1 * 2] = t0:32
 			end
 
 			// Populate sorted symbol array at huff + 32
 			a3 = s_huff
 			a3 += 32                    // sym_base = huff + 32
-			a4 = 0                      // sym = 0..num_syms-1
-			while a4 <u s_nsym do
-				a5 = mem8[s_lens + a4]
-				if a5 ~= 0 then
-					t0 = mem16[s_offs + a5 * 2]
-					mem16[a3 + t0 * 2] = a4:32
+			a0 = 0                      // sym = 0..num_syms-1
+			while a0 <u s_nsym do
+				a1 = mem8[s_lens + a0]
+				if a1 ~= 0 then
+					t0 = mem16[s_offs + a1 * 2]
+					mem16[a3 + t0 * 2] = a0:32
 					t0 += 1
-					mem16[s_offs + a5 * 2] = t0:32
+					mem16[s_offs + a1 * 2] = t0:32
 				end
-				a4 += 1
+				a0 += 1
 			end
 
 			r0 = 1
@@ -554,7 +616,6 @@ _huff_build:
 _huff_decode:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_st @ abi.s0, s_huff @ abi.s1, s_bb @ abi.s2, s_bc @ abi.s3
@@ -567,10 +628,10 @@ _huff_decode:
 
 			a2 = 0                      // code
 			a3 = 0                      // first
-			a4 = 0                      // index
-			a5 = 1                      // len = 1..15
+			a0 = 0                      // index
+			a1 = 1                      // len = 1..15
 
-			while a5 <=u 15 do
+			while a1 <=u 15 do
 				if s_bc == 0 then
 					t0 = mem64[s_st + InflateState.src_ptr]
 					t1 = mem64[s_st + InflateState.src_end]
@@ -590,16 +651,16 @@ _huff_decode:
 				s_bc -= 1
 				a2 |= t0
 
-				t0 = mem16[s_huff + a5 * 2] // cnt = count[len]
+				t0 = mem16[s_huff + a1 * 2] // cnt = count[len]
 				// Check if code - first < cnt (unsigned: code >= first && code - first < cnt)
 				t1 = a2
 				t1 -= a3
 				if t1 <u t0 then
 					// Found! sym = huff.sym[index + (code - first)]
-					a4 += t1
+					a0 += t1
 					t0 = s_huff
 					t0 += 32
-					t1 = mem16[t0 + a4 * 2]
+					t1 = mem16[t0 + a0 * 2]
 					mem64[s_st + InflateState.bitbuf] = s_bb
 					mem64[s_st + InflateState.bitcnt] = s_bc
 					r0 = t1
@@ -607,11 +668,11 @@ _huff_decode:
 					goto .hd_done
 				end
 
-				a4 += t0                // index += cnt
+				a0 += t0                // index += cnt
 				a3 += t0                // first += cnt
 				a3 <<= 1
 				a2 <<= 1
-				a5 += 1
+				a1 += 1
 			end
 
 			r0 = 0
@@ -624,17 +685,25 @@ _huff_decode:
 // decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
 decompress:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_st @ abi.s0, s_bfinal @ abi.s1, s_v0 @ abi.s2, s_v1 @ abi.s3, s_v2 @ abi.s4
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hlit: u64, hdist: u64, v3: u64), align 16
 			// Validate pointers
 			if a0 == 0 then
 				goto .inf_err
 			end
-			if a4 == 0 then
+			if t1 == 0 then
 				goto .inf_err
 			end
 			if a3 ~= 0 then
@@ -642,6 +711,8 @@ decompress:
 					goto .inf_err
 				end
 			end
+
+			s_st = t1
 
 			// Check src_end / dst_end wraparound
 			t0 = a0
@@ -655,7 +726,6 @@ decompress:
 				goto .inf_err
 			end
 
-			s_st = a4
 			mem64[s_st + InflateState.src_ptr] = a0
 			mem64[s_st + InflateState.src_end] = t0
 			mem64[s_st + InflateState.dst_base] = a2
@@ -722,23 +792,23 @@ decompress:
 			if a2 >u t0 then
 				goto .inf_err
 			end
-			a4 = mem64[s_st + InflateState.dst_ptr]
-			a5 = mem64[s_st + InflateState.dst_end]
-			t0 = a5
-			t0 -= a4
+			a3 = mem64[s_st + InflateState.dst_ptr]
+			t1 = mem64[s_st + InflateState.dst_end]
+			t0 = t1
+			t0 -= a3
 			if a2 >u t0 then
 				goto .inf_err
 			end
 
 			while a2 ~= 0 do
 				t0 = mem8[a0]
-				mem8[a4] = t0:32
+				mem8[a3] = t0:32
 				a0 += 1
-				a4 += 1
+				a3 += 1
 				a2 -= 1
 			end
 			mem64[s_st + InflateState.src_ptr] = a0
-			mem64[s_st + InflateState.dst_ptr] = a4
+			mem64[s_st + InflateState.dst_ptr] = a3
 			goto .inf_block_done
 
 			// ---- BTYPE = 1: Fixed Huffman ----
@@ -1117,16 +1187,24 @@ decompress:
 // zlib_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
 zlib_decompress:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_src @ abi.s0, s_slen @ abi.s1, s_dst @ abi.s2, s_scr @ abi.s3, s_outlen @ abi.s4
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			if a0 == 0 then
 				goto .zd_err
 			end
-			if a4 == 0 then
+			if t1 == 0 then
 				goto .zd_err
 			end
 			if a1 <u 6 then
@@ -1136,45 +1214,45 @@ zlib_decompress:
 			s_src = a0
 			s_slen = a1
 			s_dst = a2
-			s_scr = a4
+			s_scr = t1
 
 			// Parse CMF and FLG
 			t0 = mem8[s_src]            // cmf
 			t1 = mem8[s_src + 1]        // flg
 
 			// Check CM == 8 and CINFO <= 7
-			a5 = t0
-			a5 &= 15
-			if a5 ~= 8 then
+			a0 = t0
+			a0 &= 15
+			if a0 ~= 8 then
 				goto .zd_err
 			end
-			a5 = t0
-			a5 >>= 4
-			if a5 >u 7 then
+			a0 = t0
+			a0 >>= 4
+			if a0 >u 7 then
 				goto .zd_err
 			end
 
 			// Reject FDICT (bit 5 of FLG)
-			a5 = t1
-			a5 &= 0x20
-			if a5 ~= 0 then
+			a0 = t1
+			a0 &= 0x20
+			if a0 ~= 0 then
 				goto .zd_err
 			end
 
 			// Check (CMF * 256 + FLG) % 31 == 0
-			a5 = t0
-			a5 <<= 8
-			a5 |= t1
-			while a5 >=u 3968 do
-				a5 -= 3968
+			a0 = t0
+			a0 <<= 8
+			a0 |= t1
+			while a0 >=u 3968 do
+				a0 -= 3968
 			end
-			while a5 >=u 496 do
-				a5 -= 496
+			while a0 >=u 496 do
+				a0 -= 496
 			end
-			while a5 >=u 31 do
-				a5 -= 31
+			while a0 >=u 31 do
+				a0 -= 31
 			end
-			if a5 ~= 0 then
+			if a0 ~= 0 then
 				goto .zd_err
 			end
 
@@ -1184,8 +1262,18 @@ zlib_decompress:
 			a1 = s_slen
 			a1 -= 6
 			a2 = s_dst
-			a4 = s_scr
-			invoke decompress
+			if_abi win64_x64
+				sub rsp, 48
+				mov [rsp + 32], @s_scr
+				call decompress
+				add rsp, 48
+			elseif_arch x86_64
+				mov r8, @s_scr
+				call decompress
+			elseif_arch aarch64
+				mov x4, @s_scr
+				bl decompress
+			end
 			if r1 == 0 then
 				goto .zd_err
 			end
@@ -1230,47 +1318,51 @@ zlib_decompress:
 _write_bits:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let st @ abi.arg3, val @ abi.arg4, n @ abi.arg5
+		let st @ abi.arg3
+		let val @ abi.s0, n @ abi.s1
 		let bb @ abi.t0, bm @ abi.t1
 		let r0 @ abi.ret0
 
-		st = a0
-		val = a1
-		n = a2
-		bb = mem64[st + CS_BITBUF]
-		a2 = mem64[st + CS_BITCNT]
-		bm = mem64[st + CS_BITMASK]
+		frame save abi.s0, abi.s1, align 16
+			st = a0
+			val = a1
+			n = a2
+			bb = mem64[st + CS_BITBUF]
+			a2 = mem64[st + CS_BITCNT]
+			bm = mem64[st + CS_BITMASK]
 
-		while n ~= 0 do
-			a0 = val
-			a0 &= 1
-			if a0 ~= 0 then
-				bb |= bm
-			end
-			val >>= 1
-			bm <<= 1
-			a2 += 1
-			if a2 == 8 then
-				a0 = mem64[st + CS_DST_PTR]
-				a1 = mem64[st + CS_DST_END]
-				if a0 >=u a1 then
-					r0 = 0
-					ret
+			while n ~= 0 do
+				a0 = val
+				a0 &= 1
+				if a0 ~= 0 then
+					bb |= bm
 				end
-				mem8[a0] = bb:32
-				a0 += 1
-				mem64[st + CS_DST_PTR] = a0
-				bb = 0
-				a2 = 0
-				bm = 1
+				val >>= 1
+				bm <<= 1
+				a2 += 1
+				if a2 == 8 then
+					a0 = mem64[st + CS_DST_PTR]
+					a1 = mem64[st + CS_DST_END]
+					if a0 >=u a1 then
+						r0 = 0
+						goto .wb_done
+					end
+					mem8[a0] = bb:32
+					a0 += 1
+					mem64[st + CS_DST_PTR] = a0
+					bb = 0
+					a2 = 0
+					bm = 1
+				end
+				n -= 1
 			end
-			n -= 1
-		end
 
-		mem64[st + CS_BITBUF] = bb
-		mem64[st + CS_BITCNT] = a2
-		mem64[st + CS_BITMASK] = bm
-		r0 = 1
+			mem64[st + CS_BITBUF] = bb
+			mem64[st + CS_BITCNT] = a2
+			mem64[st + CS_BITMASK] = bm
+			r0 = 1
+			.wb_done:
+		end
 		ret
 	end
 
@@ -1278,7 +1370,7 @@ _write_bits:
 _write_bits_rev:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let rev @ abi.arg3, cnt @ abi.arg4
+		let rev @ abi.arg3, cnt @ abi.t1
 		let t0 @ abi.t0
 
 		rev = 0
@@ -1298,17 +1390,25 @@ _write_bits_rev:
 // compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
 compress:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_src @ abi.s0, s_slen @ abi.s1, s_ip @ abi.s2, s_scr @ abi.s3, s_mlen @ abi.s4
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cs_dst_ptr: u64, cs_dst_end: u64, cs_bitbuf: u64, cs_bitcnt: u64, cs_bitmask: u64, dst_base: u64, hash_mul: u64, dist: u64), align 16
 			// Validate pointers
 			if a2 == 0 then
 				goto .dc_err
 			end
-			if a4 == 0 then
+			if t1 == 0 then
 				goto .dc_err
 			end
 			if a1 ~= 0 then
@@ -1316,6 +1416,7 @@ compress:
 					goto .dc_err
 				end
 			end
+			s_scr = t1
 			// Reject src_len >= 4 GiB (u32 hash table positions)
 			t0 = a1
 			t0 >>= 32
@@ -1331,7 +1432,6 @@ compress:
 
 			s_src = a0
 			s_slen = a1
-			s_scr = a4
 			mem64[stack + frame.dst_base] = a2
 			mem64[stack + frame.cs_dst_ptr] = a2
 			mem64[stack + frame.cs_dst_end] = t0
@@ -1351,11 +1451,11 @@ compress:
 			end
 
 			// Build Knuth hash multiplier 0x9e3779b1
-			a5 = 0x9e37
-			a5:32 <<= 16
+			a0 = 0x9e37
+			a0:32 <<= 16
 			t0 = 0x79b1
-			a5:32 |= t0:32
-			mem64[stack + frame.hash_mul] = a5
+			a0:32 |= t0:32
+			mem64[stack + frame.hash_mul] = a0
 
 			// Emit block header: BFINAL=1, BTYPE=1 -> 3 bits = 0b011 = 3
 			addr_stack @a0, frame.cs_dst_ptr
@@ -1380,13 +1480,13 @@ compress:
 			end
 
 			// Hash 3 bytes at src[ip..ip+2]
-			a4 = s_src
-			a4 += s_ip
-			a0 = mem8[a4]
-			t0 = mem8[a4 + 1]
+			a3 = s_src
+			a3 += s_ip
+			a0 = mem8[a3]
+			t0 = mem8[a3 + 1]
 			t0 <<= 8
 			a0 |= t0
-			t0 = mem8[a4 + 2]
+			t0 = mem8[a3 + 2]
 			t0 <<= 16
 			a0 |= t0
 			a1 = mem64[stack + frame.hash_mul]
@@ -1413,21 +1513,21 @@ compress:
 			end
 			mem64[stack + frame.dist] = t1
 
-			// Verify 3-byte match (a4 = s_src + s_ip, a5 = s_src + ref)
-			a5 = s_src
-			a5 += a2
-			t0 = mem8[a5]
-			t1 = mem8[a4]
+			// Verify 3-byte match (a3 = s_src + s_ip, a1 = s_src + ref)
+			a1 = s_src
+			a1 += a2
+			t0 = mem8[a1]
+			t1 = mem8[a3]
 			if t0 ~= t1 then
 				goto .dc_emit_lit
 			end
-			t0 = mem8[a5 + 1]
-			t1 = mem8[a4 + 1]
+			t0 = mem8[a1 + 1]
+			t1 = mem8[a3 + 1]
 			if t0 ~= t1 then
 				goto .dc_emit_lit
 			end
-			t0 = mem8[a5 + 2]
-			t1 = mem8[a4 + 2]
+			t0 = mem8[a1 + 2]
+			t1 = mem8[a3 + 2]
 			if t0 ~= t1 then
 				goto .dc_emit_lit
 			end
@@ -1440,12 +1540,12 @@ compress:
 				a3 = 258
 			end
 			while s_mlen <u a3 do
-				a4 = a2
-				a4 += s_mlen
-				a5 = s_ip
-				a5 += s_mlen
-				t0 = mem8[s_src + a4]
-				t1 = mem8[s_src + a5]
+				a0 = a2
+				a0 += s_mlen
+				a1 = s_ip
+				a1 += s_mlen
+				t0 = mem8[s_src + a0]
+				t1 = mem8[s_src + a1]
 				if t0 ~= t1 then
 					goto .dc_emit_match
 				end
@@ -1454,12 +1554,12 @@ compress:
 
 			.dc_emit_match:
 			// Find length index lidx in _len_base[0..28]
-			addr.near @a4, _len_base
+			addr.near @a2, _len_base
 			a3 = 0
 			while a3 <u 28 do
 				t0 = a3
 				t0 += 1
-				t1 = mem16[a4 + t0 * 2]
+				t1 = mem16[a2 + t0 * 2]
 				if s_mlen <u t1 then
 					goto .dc_len_found
 				end
@@ -1467,22 +1567,11 @@ compress:
 			end
 			.dc_len_found:
 			// a3 = lidx (0..28), sym = 257 + a3
-			a5 = a3                     // save lidx in a5? No, invoke clobbers a5! Save in s_ip temporarily? No, we need s_ip!
-			// Compute extra_val and extra_bits before emitting, or recompute?
-			// Emit length Huffman code first:
-			//   lidx 0..22 (sym 257..279): 7 bits, code = 1 + lidx
-			//   lidx 23..28 (sym 280..285): 8 bits, code = 0xC0 + (lidx - 23)
-			// Compute extra_val = s_mlen - _len_base[lidx] -> save lidx in s_mlen? We need s_mlen to advance s_ip!
-			// Advance s_ip right now! We don't need s_ip again until next iteration!
 			s_ip += s_mlen
-			t0 = mem16[a4 + a3 * 2]
+			t0 = mem16[a2 + a3 * 2]
 			s_mlen -= t0                // s_mlen now holds extra_val!
-			// Save lidx in a stack slot? We have hash_mul? No, don't clobber hash_mul.
-			// Wait: encode sym + extra_bits right here!
-			// Wait: if we emit sym first, we only need lidx for extra_bits!
-			// Pack (extra_bits << 16) | extra_val into s_mlen!
-			addr.near @a4, _len_extra
-			t0 = mem8[a4 + a3]          // extra_bits (0..5)
+			addr.near @a2, _len_extra
+			t0 = mem8[a2 + a3]          // extra_bits (0..5)
 			t0 <<= 16
 			s_mlen |= t0
 
@@ -1516,26 +1605,26 @@ compress:
 			end
 
 			// Find distance index didx in _dist_base[0..29]
-			a5 = mem64[stack + frame.dist]
-			addr.near @a4, _dist_base
+			a1 = mem64[stack + frame.dist]
+			addr.near @a2, _dist_base
 			a3 = 0
 			while a3 <u 29 do
 				t0 = a3
 				t0 += 1
-				t1 = mem16[a4 + t0 * 2]
-				if a5 <u t1 then
+				t1 = mem16[a2 + t0 * 2]
+				if a1 <u t1 then
 					goto .dc_dist_found
 				end
 				a3 += 1
 			end
 			.dc_dist_found:
-			t0 = mem16[a4 + a3 * 2]
-			a5 -= t0                    // extra_val
-			addr.near @a4, _dist_extra
-			t0 = mem8[a4 + a3]          // extra_bits (0..13)
+			t0 = mem16[a2 + a3 * 2]
+			a1 -= t0                    // extra_val
+			addr.near @a2, _dist_extra
+			t0 = mem8[a2 + a3]          // extra_bits (0..13)
 			t0 <<= 16
-			a5 |= t0
-			mem64[stack + frame.dist] = a5
+			a1 |= t0
+			mem64[stack + frame.dist] = a1
 
 			// Emit 5-bit fixed distance code (MSB-first)
 			addr_stack @a0, frame.cs_dst_ptr
@@ -1620,16 +1709,24 @@ compress:
 // zlib_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
 zlib_compress:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_src @ abi.s0, s_slen @ abi.s1, s_dst @ abi.s2, s_clen @ abi.s3
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			if a2 == 0 then
 				goto .zc_err
 			end
-			if a4 == 0 then
+			if t1 == 0 then
 				goto .zc_err
 			end
 			if a3 <u 6 then
@@ -1654,7 +1751,18 @@ zlib_compress:
 			// Compress payload into dst + 2, cap = dst_cap - 6
 			a2 += 2
 			a3 -= 6
-			invoke compress
+			if_abi win64_x64
+				sub rsp, 48
+				mov [rsp + 32], @t1
+				call compress
+				add rsp, 48
+			elseif_arch x86_64
+				mov r8, @t1
+				call compress
+			elseif_arch aarch64
+				mov x4, @t1
+				bl compress
+			end
 			if r1 == 0 then
 				goto .zc_err
 			end
@@ -1756,12 +1864,11 @@ zlib_stream_init:
 _ds_read_bits:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, end_p @ abi.arg2, n @ abi.arg3
-		let bb @ abi.arg4, bc @ abi.arg5
 		let t0 @ abi.t0
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let s_st @ abi.s0, s_src @ abi.s1
+		let s_st @ abi.s0, s_src @ abi.s1, bb @ abi.s2, bc @ abi.s3
 
-		frame save abi.s0, abi.s1
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			s_st = a0
 			s_src = a1
 			bb = mem64[s_st + DeflateStream.bitbuf]
@@ -1815,7 +1922,7 @@ _ds_read_bits:
 _ds_huff_decode:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, code @ abi.arg2, first @ abi.arg3
-		let index @ abi.arg4, len @ abi.arg5
+		let index @ abi.arg0, len @ abi.arg1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_st @ abi.s0, s_huff @ abi.s1, s_src @ abi.s2, s_end @ abi.s3, s_bb @ abi.s4
@@ -1906,7 +2013,7 @@ _ds_huff_decode:
 _ds_huff_validate:
 	do
 		let huff @ abi.arg0, mode @ abi.arg1
-		let left @ abi.arg2, total @ abi.arg3, len @ abi.arg4
+		let left @ abi.arg2, total @ abi.arg3, len @ abi.t1
 		let cnt @ abi.t0
 		let r0 @ abi.ret0
 
@@ -1951,17 +2058,31 @@ _ds_huff_validate:
 // stream_step(st: *DeflateStream, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, out_consumed: *usize) -> (usize, i64)
 stream_step:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_st @ abi.s0, s_src @ abi.s1, s_src_end @ abi.s2, s_dst @ abi.s3, s_dst_end @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_base: u64, dst_base: u64, out_cons: u64, dst_hashed: u64, ret_status: u64, offs: u16[16]), align 16
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_base: u64, dst_base: u64, out_cons: u64, dst_hashed: u64, ret_status: u64, dst_cap_in: u64, offs: u16[16]), align 16
+			mem64[stack + frame.dst_cap_in] = t0
+			mem64[stack + frame.out_cons] = t1
+
 			// 1. Reject NULL st
 			if a0 == 0 then
-				if a5 ~= 0 then
+				if t1 ~= 0 then
 					t0 = 0
-					mem64[a5] = t0
+					mem64[t1] = t0
 				end
 				r0 = 0
 				r1 = DEFLATE_STREAM_ERR
@@ -1969,23 +2090,24 @@ stream_step:
 			end
 
 			s_st = a0
-			mem64[stack + frame.out_cons] = a5
 
 			// 2. Check sticky terminal states FIRST
 			t0 = mem32[s_st + DeflateStream.state]
 			match t0
 				when _DS_ST_DONE then
-					if a5 ~= 0 then
+					t0 = mem64[stack + frame.out_cons]
+					if t0 ~= 0 then
 						t1 = 0
-						mem64[a5] = t1
+						mem64[t0] = t1
 					end
 					r0 = 0
 					r1 = DEFLATE_STREAM_DONE
 					goto .ds_raw_ret
 				when _DS_ST_ERR then
-					if a5 ~= 0 then
+					t0 = mem64[stack + frame.out_cons]
+					if t0 ~= 0 then
 						t1 = 0
-						mem64[a5] = t1
+						mem64[t0] = t1
 					end
 					r0 = 0
 					r1 = DEFLATE_STREAM_ERR
@@ -1998,7 +2120,8 @@ stream_step:
 					goto .ds_arg_err
 				end
 			end
-			if a4 ~= 0 then
+			t0 = mem64[stack + frame.dst_cap_in]
+			if t0 ~= 0 then
 				if a3 == 0 then
 					goto .ds_arg_err
 				end
@@ -2013,7 +2136,8 @@ stream_step:
 				goto .ds_arg_err
 			end
 			t1 = a3
-			t1 += a4
+			a0 = mem64[stack + frame.dst_cap_in]
+			t1 += a0
 			if t1 <u a3 then
 				goto .ds_arg_err
 			end
@@ -2083,9 +2207,9 @@ stream_step:
 				goto .ds_err
 			end
 			// Check CINFO <= 7
-			a4 = a2
-			a4 >>= 4
-			if a4 >u 7 then
+			a0 = a2
+			a0 >>= 4
+			if a0 >u 7 then
 				goto .ds_err
 			end
 			// Reject FDICT (bit 5 of FLG)
@@ -2095,26 +2219,26 @@ stream_step:
 				goto .ds_err
 			end
 			// Check (CMF * 256 + FLG) % 31 == 0
-			a5 = a2
-			a5 <<= 8
-			a5 |= a3
-			while a5 >=u 3968 do
-				a5 -= 3968
+			a1 = a2
+			a1 <<= 8
+			a1 |= a3
+			while a1 >=u 3968 do
+				a1 -= 3968
 			end
-			while a5 >=u 496 do
-				a5 -= 496
+			while a1 >=u 496 do
+				a1 -= 496
 			end
-			while a5 >=u 31 do
-				a5 -= 31
+			while a1 >=u 31 do
+				a1 -= 31
 			end
-			if a5 ~= 0 then
+			if a1 ~= 0 then
 				goto .ds_err
 			end
 			// window_limit = 1 << (CINFO + 8)
 			t0 = 256
-			while a4 ~= 0 do
+			while a0 ~= 0 do
 				t0 <<= 1
-				a4 -= 1
+				a0 -= 1
 			end
 			mem32[s_st + DeflateStream.window_limit] = t0:32
 			t0 = 0
@@ -2270,7 +2394,7 @@ stream_step:
 			a1 = mem32[s_st + DeflateStream.win_pos]
 			a2 = mem32[s_st + DeflateStream.win_filled]
 			a3 = DEFLATE_WINDOW_BYTES
-			a4 = mem64[s_st + DeflateStream.win]
+			t1 = mem64[s_st + DeflateStream.win]
 			while a0 ~= 0 do
 				if s_src >=u s_src_end then
 					mem32[s_st + DeflateStream.stored_len] = a0:32
@@ -2288,7 +2412,7 @@ stream_step:
 				s_src += 1
 				mem8[s_dst] = t0:32
 				s_dst += 1
-				mem8[a4 + a1] = t0:32
+				mem8[t1 + a1] = t0:32
 				a1 += 1
 				a1 &= DEFLATE_WINDOW_MASK
 				if a2 <u a3 then
@@ -2366,8 +2490,8 @@ stream_step:
 				goto .ds_need_in
 			end
 			t0 = mem16[s_st + DeflateStream.cl_idx]
-			addr.near @a4, _cl_order
-			t1 = mem8[a4 + t0]
+			addr.near @a0, _cl_order
+			t1 = mem8[a0 + t0]
 			a3 = s_st
 			a3 += DeflateStream.lengths
 			mem8[a3 + t1] = r1:32
@@ -2426,9 +2550,9 @@ stream_step:
 			end
 			if r1 <u 16 then
 				t0 = mem16[s_st + DeflateStream.cl_idx]
-				a4 = s_st
-				a4 += DeflateStream.lengths
-				mem8[a4 + t0] = r1:32
+				a3 = s_st
+				a3 += DeflateStream.lengths
+				mem8[a3 + t0] = r1:32
 				t0 += 1
 				mem16[s_st + DeflateStream.cl_idx] = t0:32
 				goto .ds_dl_loop
@@ -2525,37 +2649,37 @@ stream_step:
 			if r1 <s 0 then
 				goto .ds_need_in
 			end
-			a4 = r1
+			a0 = r1
 			t0 = mem8[s_st + DeflateStream.rle_sym]
 			a2 = s_st
 			a2 += DeflateStream.lengths
 			a3 = mem16[s_st + DeflateStream.cl_idx]
 			match t0
 				when 16 then
-					a4 += 3
+					a0 += 3
 					t1 = a3
 					t1 -= 1
-					a5 = mem8[a2 + t1]      // prev length
+					a1 = mem8[a2 + t1]      // prev length
 				when 17 then
-					a5 = 0                  // repeat 0
-					a4 += 3
+					a1 = 0                  // repeat 0
+					a0 += 3
 				else
-					a5 = 0                  // repeat 0
-					a4 += 11
+					a1 = 0                  // repeat 0
+					a0 += 11
 			end
 			// Bounds check idx + rep <= hlit + hdist
 			t0 = mem16[s_st + DeflateStream.hlit]
 			t1 = mem16[s_st + DeflateStream.hdist]
 			t0 += t1
 			t1 = a3
-			t1 += a4
+			t1 += a0
 			if t1 >u t0 then
 				goto .ds_err
 			end
-			while a4 ~= 0 do
-				mem8[a2 + a3] = a5:32
+			while a0 ~= 0 do
+				mem8[a2 + a3] = a1:32
 				a3 += 1
-				a4 -= 1
+				a0 -= 1
 			end
 			mem16[s_st + DeflateStream.cl_idx] = a3:32
 			t0 = _DS_ST_DYN_LENS_SYM
@@ -2702,15 +2826,15 @@ stream_step:
 				goto .ds_st_dist_extra
 			end
 			// Validate distance <= min(win_filled, window_limit)
-			a4 = mem32[s_st + DeflateStream.win_filled]
-			a5 = mem32[s_st + DeflateStream.window_limit]
-			if a5 <u a4 then
-				a4 = a5
+			a2 = mem32[s_st + DeflateStream.win_filled]
+			a3 = mem32[s_st + DeflateStream.window_limit]
+			if a3 <u a2 then
+				a2 = a3
 			end
 			if t0 == 0 then
 				goto .ds_err
 			end
-			if t0 >u a4 then
+			if t0 >u a2 then
 				goto .ds_err
 			end
 			t0 = _DS_ST_MATCH_COPY
@@ -2732,15 +2856,15 @@ stream_step:
 			t0 += r1
 			mem16[s_st + DeflateStream.match_dist] = t0:32
 			// Validate 1 <= match_dist <= min(win_filled, window_limit)
-			a4 = mem32[s_st + DeflateStream.win_filled]
-			a5 = mem32[s_st + DeflateStream.window_limit]
-			if a5 <u a4 then
-				a4 = a5
+			a2 = mem32[s_st + DeflateStream.win_filled]
+			a3 = mem32[s_st + DeflateStream.window_limit]
+			if a3 <u a2 then
+				a2 = a3
 			end
 			if t0 == 0 then
 				goto .ds_err
 			end
-			if t0 >u a4 then
+			if t0 >u a2 then
 				goto .ds_err
 			end
 			t0 = _DS_ST_MATCH_COPY
@@ -2752,34 +2876,33 @@ stream_step:
 			a0 = mem16[s_st + DeflateStream.match_len]
 			a1 = mem16[s_st + DeflateStream.match_dist]
 			a2 = mem32[s_st + DeflateStream.win_pos]
-			a3 = mem32[s_st + DeflateStream.win_filled]
-			a4 = DEFLATE_WINDOW_BYTES
-			a5 = mem64[s_st + DeflateStream.win]
+			a3 = mem64[s_st + DeflateStream.win]
 			while a0 ~= 0 do
 				if s_dst >=u s_dst_end then
 					mem16[s_st + DeflateStream.match_len] = a0:32
 					mem32[s_st + DeflateStream.win_pos] = a2:32
-					mem32[s_st + DeflateStream.win_filled] = a3:32
 					goto .ds_need_out
 				end
 				// Read before write so dist==1 (RLE) and dist==32768 both work
 				t0 = a2
 				t0 -= a1
 				t0 &= DEFLATE_WINDOW_MASK
-				t1 = mem8[a5 + t0]
+				t1 = mem8[a3 + t0]
 				mem8[s_dst] = t1:32
 				s_dst += 1
-				mem8[a5 + a2] = t1:32
+				mem8[a3 + a2] = t1:32
 				a2 += 1
 				a2 &= DEFLATE_WINDOW_MASK
-				if a3 <u a4 then
-					a3 += 1
+				t0 = mem32[s_st + DeflateStream.win_filled]
+				t1 = DEFLATE_WINDOW_BYTES
+				if t0 <u t1 then
+					t0 += 1
+					mem32[s_st + DeflateStream.win_filled] = t0:32
 				end
 				a0 -= 1
 			end
 			mem16[s_st + DeflateStream.match_len] = a0:32
 			mem32[s_st + DeflateStream.win_pos] = a2:32
-			mem32[s_st + DeflateStream.win_filled] = a3:32
 			t0 = _DS_ST_LIT_SYM
 			mem32[s_st + DeflateStream.state] = t0:32
 			goto .ds_st_lit_sym
@@ -2863,10 +2986,10 @@ stream_step:
 			.ds_arg_err:
 			t0 = _DS_ST_ERR
 			mem32[s_st + DeflateStream.state] = t0:32
-			a5 = mem64[stack + frame.out_cons]
-			if a5 ~= 0 then
+			a0 = mem64[stack + frame.out_cons]
+			if a0 ~= 0 then
 				t0 = 0
-				mem64[a5] = t0
+				mem64[a0] = t0
 			end
 			r0 = 0
 			r1 = DEFLATE_STREAM_ERR
@@ -2897,9 +3020,9 @@ stream_step:
 			t1 += a2
 			mem64[s_st + DeflateStream.total_in] = t1
 
-			a5 = mem64[stack + frame.out_cons]
-			if a5 ~= 0 then
-				mem64[a5] = a2
+			a0 = mem64[stack + frame.out_cons]
+			if a0 ~= 0 then
+				mem64[a0] = a2
 			end
 
 			t0 = mem64[stack + frame.dst_base]
@@ -2912,13 +3035,13 @@ stream_step:
 			// Update adler32 over any unhashed bytes in dst[0..out_pos) in zlib mode
 			t1 = mem32[s_st + DeflateStream.mode]
 			if t1 ~= 0 then
-				a4 = mem64[stack + frame.dst_hashed]
-				if a3 >u a4 then
+				t1 = mem64[stack + frame.dst_hashed]
+				if a3 >u t1 then
 					a0 = mem32[s_st + DeflateStream.adler32]
 					a1 = t0
-					a1 += a4
+					a1 += t1
 					a2 = a3
-					a2 -= a4
+					a2 -= t1
 					invoke adler32_update
 					mem32[s_st + DeflateStream.adler32] = r0:32
 				end
@@ -2945,16 +3068,29 @@ stream_step:
 // or ERR_INVALID (-1) on invalid arguments, corrupt stream, or truncated input.
 zlib_decompress_bounded:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_st @ abi.s0, s_in_off @ abi.s1, s_out_off @ abi.s2, s_cap @ abi.s3, s_slen @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, dst: u64, max_ratio: u64, consumed: u64), align 16
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, dst: u64, max_ratio: u64, consumed: u64, step_out: u64), align 16
+			mem64[stack + frame.max_ratio] = t0
 			// Validate pointers and range wraparound
-			if a5 == 0 then
+			if t1 == 0 then
 				goto .zdb_invalid
 			end
+			s_st = t1
 			if a1 ~= 0 then
 				if a0 == 0 then
 					goto .zdb_invalid
@@ -2976,12 +3112,10 @@ zlib_decompress_bounded:
 				goto .zdb_invalid
 			end
 
-			s_st = a5
 			s_slen = a1
 			s_cap = a3
 			mem64[stack + frame.src] = a0
 			mem64[stack + frame.dst] = a2
-			mem64[stack + frame.max_ratio] = a4
 
 			// Initialize DeflateStream at scratch[0..1200) with 32 KiB window at scratch[1200..33968)
 			a0 = s_st
@@ -2997,12 +3131,13 @@ zlib_decompress_bounded:
 
 			.zdb_loop:
 			// Bound each output step to at most 4096 bytes so ratio is checked every 4 KiB
-			a4 = s_cap
-			a4 -= s_out_off
-			t0 = 4096
-			if a4 >u t0 then
-				a4 = t0
+			t0 = s_cap
+			t0 -= s_out_off
+			t1 = 4096
+			if t0 >u t1 then
+				t0 = t1
 			end
+			addr_stack @t1, frame.consumed
 			a0 = s_st
 			a1 = mem64[stack + frame.src]
 			a1 += s_in_off
@@ -3010,15 +3145,28 @@ zlib_decompress_bounded:
 			a2 -= s_in_off
 			a3 = mem64[stack + frame.dst]
 			a3 += s_out_off
-			addr_stack @a5, frame.consumed
-			invoke stream_step
+			if_abi win64_x64
+				sub rsp, 48
+				mov [rsp + 32], @t0
+				mov [rsp + 40], @t1
+				call stream_step
+				add rsp, 48
+			elseif_arch x86_64
+				mov r8, @t0
+				mov r9, @t1
+				call stream_step
+			elseif_arch aarch64
+				mov x4, @t0
+				mov x5, @t1
+				bl stream_step
+			end
 
-			// Save return values into a3/a4/a5 (disjoint from r0/r1 on both sysv_x64 and aapcs64)
+			// Save return values across register reuse
 			a3 = r1
-			a4 = r0
-			a5 = mem64[stack + frame.consumed]
-			s_in_off += a5
-			s_out_off += a4
+			mem64[stack + frame.step_out] = r0
+			t0 = mem64[stack + frame.consumed]
+			s_in_off += t0
+			s_out_off += r0
 
 			t0 = DEFLATE_STREAM_ERR
 			if a3 == t0 then
@@ -3097,8 +3245,10 @@ zlib_decompress_bounded:
 				if s_in_off >=u s_slen then
 					goto .zdb_invalid
 				end
-				if a4 == 0 then
-					if a5 == 0 then
+				t0 = mem64[stack + frame.step_out]
+				t1 = mem64[stack + frame.consumed]
+				if t0 == 0 then
+					if t1 == 0 then
 						goto .zdb_invalid
 					end
 				end

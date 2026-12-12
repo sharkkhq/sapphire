@@ -373,7 +373,7 @@ if_arch aarch64
 
 	// Binary power-of-10 table for O(log exp) scaling: 10^(2^k) for k = 0..8 (10^1 .. 10^256)
 	align 8
-	parse_pow10_tbl:
+	_pow10_tbl:
 		f64 1e1
 		f64 1e2
 		f64 1e4
@@ -525,7 +525,7 @@ if_arch aarch64
 		b .finish
 	.scale_d0:
 		ucvtf d0, x12
-		adr x11, parse_pow10_tbl
+		adr x11, _pow10_tbl
 		cmp w14, 0
 		b.eq .finish
 		b.lt .scale_neg
@@ -634,107 +634,215 @@ if_arch x86_64
 	bits 64
 
 	// ============================================================================
-	// Machine-Checkable Contracts (x86-64 SysV AMD64)
+	// Machine-Checkable Contracts (x86-64 SysV / Darwin / Win64)
 	// ============================================================================
 
-	contract skip_ws
-		inputs    rdi, rsi
-		outputs   rax
-		clobbers  rcx, flags
-		stack_max 0
-		stack_net 0
-	end
+	if_abi win64_x64
+		contract skip_ws
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  r8, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract skip_hws
-		inputs    rdi, rsi
-		outputs   rax
-		clobbers  rcx, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract skip_hws
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  r8, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract skip_hws_req
-		inputs    rdi, rsi
-		outputs   rax
-		clobbers  rcx, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract skip_hws_req
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  r8, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract tok_eq
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rdi, r8, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract tok_eq
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, r8, r9, r10, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract scan_u32
-		inputs    rdi, rsi
-		outputs   rax, rdx
-		clobbers  rcx, r8, r9, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract scan_u32
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, r11, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract scan_u64
-		inputs    rdi, rsi
-		outputs   rax, rdx
-		clobbers  rcx, r8, r9, r10, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract scan_u64
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, r10, r11, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract scan_i64
-		inputs    rdi, rsi
-		outputs   rax, rdx
-		clobbers  rcx, r8..r11, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract scan_i64
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract scan_hex_u32
-		inputs    rdi, rsi
-		outputs   rax, rdx
-		clobbers  rcx, r8, r9, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract scan_hex_u32
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, r11, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract scan_f64
-		inputs    rdi, rsi
-		outputs   rax, xmm0
-		clobbers  rcx, rdx, rdi, r8..r11, xmm1, xmm2, flags
-		stack_max 64
-		stack_net 0
-	end
+		contract _sysv_scan_f64
+			inputs    rdi, rsi
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, rdi, r8..r11, xmm1, xmm2, flags
+			stack_max 64
+			stack_net 0
+		end
 
-	contract scan_f32
-		inputs    rdi, rsi
-		outputs   rax, xmm0
-		clobbers  rcx, rdx, rdi, r8..r11, xmm1, xmm2, flags
-		stack_max 80
-		stack_net 0
-	end
+		contract scan_f64
+			inputs    rcx, rdx
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1, xmm2, flags
+			stack_max 96
+			stack_net 0
+		end
 
-	if_abi none
-	else
+		contract scan_f32
+			inputs    rcx, rdx
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1, xmm2, flags
+			stack_max 144
+			stack_net 0
+		end
+
 		// hydro: function scan_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 		contract scan_f64_bits
-			inputs    rdi, rsi
+			inputs    rcx, rdx
 			outputs   rax, rdx
-			clobbers  rcx, rdi, r8..r11, xmm0..xmm2, flags
-			stack_max 80
+			clobbers  rcx, r8..r11, xmm0..xmm2, flags
+			stack_max 144
 			stack_net 0
 		end
 
 		// hydro: function scan_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract scan_f32_bits
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, xmm0..xmm2, flags
+			stack_max 192
+			stack_net 0
+		end
+	else
+		contract skip_ws
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract skip_hws
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract skip_hws_req
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract tok_eq
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rdi, r8, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract scan_u32
 			inputs    rdi, rsi
 			outputs   rax, rdx
-			clobbers  rcx, rdi, r8..r11, xmm0..xmm2, flags
-			stack_max 96
+			clobbers  rcx, r8, r9, flags
+			stack_max 0
 			stack_net 0
+		end
+
+		contract scan_u64
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, r10, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract scan_i64
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract scan_hex_u32
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract scan_f64
+			inputs    rdi, rsi
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, rdi, r8..r11, xmm1, xmm2, flags
+			stack_max 64
+			stack_net 0
+		end
+
+		contract scan_f32
+			inputs    rdi, rsi
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, rdi, r8..r11, xmm1, xmm2, flags
+			stack_max 80
+			stack_net 0
+		end
+
+		if_abi none
+		else
+			// hydro: function scan_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
+			contract scan_f64_bits
+				inputs    rdi, rsi
+				outputs   rax, rdx
+				clobbers  rcx, rdi, r8..r11, xmm0..xmm2, flags
+				stack_max 80
+				stack_net 0
+			end
+
+			// hydro: function scan_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
+			contract scan_f32_bits
+				inputs    rdi, rsi
+				outputs   rax, rdx
+				clobbers  rcx, rdi, r8..r11, xmm0..xmm2, flags
+				stack_max 96
+				stack_net 0
+			end
 		end
 	end
 
@@ -744,250 +852,501 @@ if_arch x86_64
 
 	region text, align=16
 
-	// skip_ws(rdi=cur, rsi=end) -> rax=next (skips space 0x20, tab 0x09, LF 0x0a, CR 0x0d)
-	skip_ws:
-		mov rax, rdi
-	.lp:
-		cmp rax, rsi
-		jae .done
-		movzx ecx, byte [rax]
-		cmp ecx, 0x20
-		je .adv
-		cmp ecx, 0x09
-		je .adv
-		cmp ecx, 0x0a
-		je .adv
-		cmp ecx, 0x0d
-		jne .done
-	.adv:
-		add rax, 1
-		jmp .lp
-	.done:
-		ret
+	if_abi win64_x64
+		// skip_ws(rcx=cur, rdx=end) -> rax=next (skips space 0x20, tab 0x09, LF 0x0a, CR 0x0d)
+		skip_ws:
+			mov rax, rcx
+		.lp:
+			cmp rax, rdx
+			jae .done
+			movzx r8d, byte [rax]
+			cmp r8d, 0x20
+			je .adv
+			cmp r8d, 0x09
+			je .adv
+			cmp r8d, 0x0a
+			je .adv
+			cmp r8d, 0x0d
+			jne .done
+		.adv:
+			add rax, 1
+			jmp .lp
+		.done:
+			ret
 
-		// skip_hws(rdi=cur, rsi=end) -> rax=next (skips horizontal space 0x20 and tab 0x09)
-	skip_hws:
-		mov rax, rdi
-	.lp:
-		cmp rax, rsi
-		jae .done
-		movzx ecx, byte [rax]
-		cmp ecx, 0x20
-		je .adv
-		cmp ecx, 0x09
-		jne .done
-	.adv:
-		add rax, 1
-		jmp .lp
-	.done:
-		ret
+			// skip_hws(rcx=cur, rdx=end) -> rax=next (skips horizontal space 0x20 and tab 0x09)
+		skip_hws:
+			mov rax, rcx
+		.lp:
+			cmp rax, rdx
+			jae .done
+			movzx r8d, byte [rax]
+			cmp r8d, 0x20
+			je .adv
+			cmp r8d, 0x09
+			jne .done
+		.adv:
+			add rax, 1
+			jmp .lp
+		.done:
+			ret
 
-		// skip_hws_req(rdi=cur, rsi=end) -> rax=next (0 if <1 horizontal ws or reaches end)
-	skip_hws_req:
-		mov rax, rdi
-		cmp rax, rsi
-		jae .no
-		movzx ecx, byte [rax]
-		cmp ecx, 0x20
-		je .lp
-		cmp ecx, 0x09
-		jne .no
-	.lp:
-		add rax, 1
-		cmp rax, rsi
-		jae .no
-		movzx ecx, byte [rax]
-		cmp ecx, 0x20
-		je .lp
-		cmp ecx, 0x09
-		je .lp
-		ret
-	.no:
-		xor eax, eax
-		ret
+			// skip_hws_req(rcx=cur, rdx=end) -> rax=next (0 if <1 horizontal ws or reaches end)
+		skip_hws_req:
+			mov rax, rcx
+			cmp rax, rdx
+			jae .no
+			movzx r8d, byte [rax]
+			cmp r8d, 0x20
+			je .lp
+			cmp r8d, 0x09
+			jne .no
+		.lp:
+			add rax, 1
+			cmp rax, rdx
+			jae .no
+			movzx r8d, byte [rax]
+			cmp r8d, 0x20
+			je .lp
+			cmp r8d, 0x09
+			je .lp
+			ret
+		.no:
+			xor eax, eax
+			ret
 
-		// tok_eq(rdi=start, rsi=end, rdx=nul_cstr*) -> rax=1 if exact byte match, else 0
-	tok_eq:
-	.lp:
-		movzx ecx, byte [rdx]
-		test ecx, ecx
-		jz .end_str
-		cmp rdi, rsi
-		jae .no
-		movzx r8d, byte [rdi]
-		cmp ecx, r8d
-		jne .no
-		add rdi, 1
-		add rdx, 1
-		jmp .lp
-	.end_str:
-		cmp rdi, rsi
-		jne .no
-		mov eax, 1
-		ret
-	.no:
-		xor eax, eax
-		ret
+			// tok_eq(rcx=start, rdx=end, r8=nul_cstr*) -> rax=1 if exact byte match, else 0
+		tok_eq:
+		.lp:
+			movzx r9d, byte [r8]
+			test r9d, r9d
+			jz .end_str
+			cmp rcx, rdx
+			jae .no
+			movzx r10d, byte [rcx]
+			cmp r9d, r10d
+			jne .no
+			add rcx, 1
+			add r8, 1
+			jmp .lp
+		.end_str:
+			cmp rcx, rdx
+			jne .no
+			mov eax, 1
+			ret
+		.no:
+			xor eax, eax
+			ret
 
-		// scan_u32(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=u32_val (zero-extended)
-	scan_u32:
-		mov rax, rdi
-		cmp rax, rsi
-		jae .fail
-		movzx ecx, byte [rax]
-		sub ecx, '0'
-		cmp ecx, 9
-		ja .fail
-		xor edx, edx
-		mov r8d, 0xffffffff
-	.lp:
-		cmp rax, rsi
-		jae .ok
-		movzx ecx, byte [rax]
-		sub ecx, '0'
-		cmp ecx, 9
-		ja .ok
-		imul rdx, rdx, 10
-		add rdx, rcx
-		cmp rdx, r8
-		ja .fail
-		add rax, 1
-		jmp .lp
-	.ok:
-		ret
-	.fail:
-		xor eax, eax
-		xor edx, edx
-		ret
+			// scan_u32(rcx=cur, rdx=end) -> rax=next_ptr (0 on fail), rdx=u32_val (zero-extended)
+		scan_u32:
+			mov rax, rcx
+			mov r11, rdx
+			cmp rax, r11
+			jae .fail
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .fail
+			xor edx, edx
+			mov r8d, 0xffffffff
+		.lp:
+			cmp rax, r11
+			jae .ok
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .ok
+			imul rdx, rdx, 10
+			add rdx, rcx
+			cmp rdx, r8
+			ja .fail
+			add rax, 1
+			jmp .lp
+		.ok:
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
 
-		// scan_u64(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=u64_val
-	scan_u64:
-		mov rax, rdi
-		cmp rax, rsi
-		jae .fail
-		movzx ecx, byte [rax]
-		sub ecx, '0'
-		cmp ecx, 9
-		ja .fail
-		xor edx, edx
-		mov r8, 1844674407370955161         // UINT64_MAX / 10
-	.lp:
-		cmp rax, rsi
-		jae .ok
-		movzx ecx, byte [rax]
-		sub ecx, '0'
-		cmp ecx, 9
-		ja .ok
-		cmp rdx, r8
-		ja .fail
-		jb .acc
-		cmp ecx, 5
-		ja .fail
-	.acc:
-		imul rdx, rdx, 10
-		add rdx, rcx
-		add rax, 1
-		jmp .lp
-	.ok:
-		ret
-	.fail:
-		xor eax, eax
-		xor edx, edx
-		ret
+			// scan_u64(rcx=cur, rdx=end) -> rax=next_ptr (0 on fail), rdx=u64_val
+		scan_u64:
+			mov rax, rcx
+			mov r11, rdx
+			cmp rax, r11
+			jae .fail
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .fail
+			xor edx, edx
+			mov r8, 1844674407370955161         // UINT64_MAX / 10
+		.lp:
+			cmp rax, r11
+			jae .ok
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .ok
+			cmp rdx, r8
+			ja .fail
+			jb .acc
+			cmp ecx, 5
+			ja .fail
+		.acc:
+			imul rdx, rdx, 10
+			add rdx, rcx
+			add rax, 1
+			jmp .lp
+		.ok:
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
 
-		// scan_i64(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=i64_val
-	scan_i64:
-		mov rax, rdi
-		cmp rax, rsi
-		jae .fail
-		xor r9d, r9d                        // neg = 0
-		movzx ecx, byte [rax]
-		cmp ecx, '-'
-		jne .chk_p
-		mov r9d, 1
-		add rax, 1
-		jmp .dig0
-	.chk_p:
-		cmp ecx, '+'
-		jne .dig0
-		add rax, 1
-	.dig0:
-		cmp rax, rsi
-		jae .fail
-		movzx ecx, byte [rax]
-		sub ecx, '0'
-		cmp ecx, 9
-		ja .fail
-		xor edx, edx
-		mov r8, 922337203685477580          // INT64_MAX / 10
-		lea r10d, [r9d + 7]                 // 7 for +, 8 for -
-	.lp:
-		cmp rax, rsi
-		jae .ok
-		movzx ecx, byte [rax]
-		sub ecx, '0'
-		cmp ecx, 9
-		ja .ok
-		cmp rdx, r8
-		ja .fail
-		jb .acc
-		cmp ecx, r10d
-		ja .fail
-	.acc:
-		imul rdx, rdx, 10
-		add rdx, rcx
-		add rax, 1
-		jmp .lp
-	.ok:
-		test r9d, r9d
-		jz .pos
-		neg rdx
-	.pos:
-		ret
-	.fail:
-		xor eax, eax
-		xor edx, edx
-		ret
+			// scan_i64(rcx=cur, rdx=end) -> rax=next_ptr (0 on fail), rdx=i64_val
+		scan_i64:
+			mov rax, rcx
+			mov r11, rdx
+			cmp rax, r11
+			jae .fail
+			xor r9d, r9d                        // neg = 0
+			movzx ecx, byte [rax]
+			cmp ecx, '-'
+			jne .chk_p
+			mov r9d, 1
+			add rax, 1
+			jmp .dig0
+		.chk_p:
+			cmp ecx, '+'
+			jne .dig0
+			add rax, 1
+		.dig0:
+			cmp rax, r11
+			jae .fail
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .fail
+			xor edx, edx
+			mov r8, 922337203685477580          // INT64_MAX / 10
+			lea r10d, [r9d + 7]                 // 7 for +, 8 for -
+		.lp:
+			cmp rax, r11
+			jae .ok
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .ok
+			cmp rdx, r8
+			ja .fail
+			jb .acc
+			cmp ecx, r10d
+			ja .fail
+		.acc:
+			imul rdx, rdx, 10
+			add rdx, rcx
+			add rax, 1
+			jmp .lp
+		.ok:
+			test r9d, r9d
+			jz .pos
+			neg rdx
+		.pos:
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
 
-		// scan_hex_u32(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=u32_val
-	scan_hex_u32:
-		mov rax, rdi
-		cmp rax, rsi
-		jae .fail
-		xor edx, edx                        // acc
-		xor r8d, r8d                        // saw_any
-	.lp:
-		cmp rax, rsi
-		jae .done
-		movzx ecx, byte [rax]
-		mov r9d, ecx
-		sub r9d, '0'
-		cmp r9d, 9
-		jbe .got
-		or ecx, 0x20
-		mov r9d, ecx
-		sub r9d, 'a'
-		cmp r9d, 5
-		ja .done
-		add r9d, 10
-	.got:
-		mov r8d, 1
-		mov rcx, rdx
-		shr rcx, 28
-		test rcx, rcx
-		jnz .fail
-		shl rdx, 4
-		or rdx, r9
-		add rax, 1
-		jmp .lp
-	.done:
-		test r8d, r8d
-		jz .fail
-		ret
-	.fail:
-		xor eax, eax
-		xor edx, edx
-		ret
+			// scan_hex_u32(rcx=cur, rdx=end) -> rax=next_ptr (0 on fail), rdx=u32_val
+		scan_hex_u32:
+			mov rax, rcx
+			mov r11, rdx
+			cmp rax, r11
+			jae .fail
+			xor edx, edx                        // acc
+			xor r8d, r8d                        // saw_any
+		.lp:
+			cmp rax, r11
+			jae .done
+			movzx ecx, byte [rax]
+			mov r9d, ecx
+			sub r9d, '0'
+			cmp r9d, 9
+			jbe .got
+			or ecx, 0x20
+			mov r9d, ecx
+			sub r9d, 'a'
+			cmp r9d, 5
+			ja .done
+			add r9d, 10
+		.got:
+			mov r8d, 1
+			mov rcx, rdx
+			shr rcx, 28
+			test rcx, rcx
+			jnz .fail
+			shl rdx, 4
+			or rdx, r9
+			add rax, 1
+			jmp .lp
+		.done:
+			test r8d, r8d
+			jz .fail
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
+		else
+			// skip_ws(rdi=cur, rsi=end) -> rax=next (skips space 0x20, tab 0x09, LF 0x0a, CR 0x0d)
+		skip_ws:
+			mov rax, rdi
+		.lp:
+			cmp rax, rsi
+			jae .done
+			movzx ecx, byte [rax]
+			cmp ecx, 0x20
+			je .adv
+			cmp ecx, 0x09
+			je .adv
+			cmp ecx, 0x0a
+			je .adv
+			cmp ecx, 0x0d
+			jne .done
+		.adv:
+			add rax, 1
+			jmp .lp
+		.done:
+			ret
+
+			// skip_hws(rdi=cur, rsi=end) -> rax=next (skips horizontal space 0x20 and tab 0x09)
+		skip_hws:
+			mov rax, rdi
+		.lp:
+			cmp rax, rsi
+			jae .done
+			movzx ecx, byte [rax]
+			cmp ecx, 0x20
+			je .adv
+			cmp ecx, 0x09
+			jne .done
+		.adv:
+			add rax, 1
+			jmp .lp
+		.done:
+			ret
+
+			// skip_hws_req(rdi=cur, rsi=end) -> rax=next (0 if <1 horizontal ws or reaches end)
+		skip_hws_req:
+			mov rax, rdi
+			cmp rax, rsi
+			jae .no
+			movzx ecx, byte [rax]
+			cmp ecx, 0x20
+			je .lp
+			cmp ecx, 0x09
+			jne .no
+		.lp:
+			add rax, 1
+			cmp rax, rsi
+			jae .no
+			movzx ecx, byte [rax]
+			cmp ecx, 0x20
+			je .lp
+			cmp ecx, 0x09
+			je .lp
+			ret
+		.no:
+			xor eax, eax
+			ret
+
+			// tok_eq(rdi=start, rsi=end, rdx=nul_cstr*) -> rax=1 if exact byte match, else 0
+		tok_eq:
+		.lp:
+			movzx ecx, byte [rdx]
+			test ecx, ecx
+			jz .end_str
+			cmp rdi, rsi
+			jae .no
+			movzx r8d, byte [rdi]
+			cmp ecx, r8d
+			jne .no
+			add rdi, 1
+			add rdx, 1
+			jmp .lp
+		.end_str:
+			cmp rdi, rsi
+			jne .no
+			mov eax, 1
+			ret
+		.no:
+			xor eax, eax
+			ret
+
+			// scan_u32(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=u32_val (zero-extended)
+		scan_u32:
+			mov rax, rdi
+			cmp rax, rsi
+			jae .fail
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .fail
+			xor edx, edx
+			mov r8d, 0xffffffff
+		.lp:
+			cmp rax, rsi
+			jae .ok
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .ok
+			imul rdx, rdx, 10
+			add rdx, rcx
+			cmp rdx, r8
+			ja .fail
+			add rax, 1
+			jmp .lp
+		.ok:
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
+
+			// scan_u64(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=u64_val
+		scan_u64:
+			mov rax, rdi
+			cmp rax, rsi
+			jae .fail
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .fail
+			xor edx, edx
+			mov r8, 1844674407370955161         // UINT64_MAX / 10
+		.lp:
+			cmp rax, rsi
+			jae .ok
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .ok
+			cmp rdx, r8
+			ja .fail
+			jb .acc
+			cmp ecx, 5
+			ja .fail
+		.acc:
+			imul rdx, rdx, 10
+			add rdx, rcx
+			add rax, 1
+			jmp .lp
+		.ok:
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
+
+			// scan_i64(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=i64_val
+		scan_i64:
+			mov rax, rdi
+			cmp rax, rsi
+			jae .fail
+			xor r9d, r9d                        // neg = 0
+			movzx ecx, byte [rax]
+			cmp ecx, '-'
+			jne .chk_p
+			mov r9d, 1
+			add rax, 1
+			jmp .dig0
+		.chk_p:
+			cmp ecx, '+'
+			jne .dig0
+			add rax, 1
+		.dig0:
+			cmp rax, rsi
+			jae .fail
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .fail
+			xor edx, edx
+			mov r8, 922337203685477580          // INT64_MAX / 10
+			lea r10d, [r9d + 7]                 // 7 for +, 8 for -
+		.lp:
+			cmp rax, rsi
+			jae .ok
+			movzx ecx, byte [rax]
+			sub ecx, '0'
+			cmp ecx, 9
+			ja .ok
+			cmp rdx, r8
+			ja .fail
+			jb .acc
+			cmp ecx, r10d
+			ja .fail
+		.acc:
+			imul rdx, rdx, 10
+			add rdx, rcx
+			add rax, 1
+			jmp .lp
+		.ok:
+			test r9d, r9d
+			jz .pos
+			neg rdx
+		.pos:
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
+
+			// scan_hex_u32(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=u32_val
+		scan_hex_u32:
+			mov rax, rdi
+			cmp rax, rsi
+			jae .fail
+			xor edx, edx                        // acc
+			xor r8d, r8d                        // saw_any
+		.lp:
+			cmp rax, rsi
+			jae .done
+			movzx ecx, byte [rax]
+			mov r9d, ecx
+			sub r9d, '0'
+			cmp r9d, 9
+			jbe .got
+			or ecx, 0x20
+			mov r9d, ecx
+			sub r9d, 'a'
+			cmp r9d, 5
+			ja .done
+			add r9d, 10
+		.got:
+			mov r8d, 1
+			mov rcx, rdx
+			shr rcx, 28
+			test rcx, rcx
+			jnz .fail
+			shl rdx, 4
+			or rdx, r9
+			add rax, 1
+			jmp .lp
+		.done:
+			test r8d, r8d
+			jz .fail
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
+	end
 
 	end
 
@@ -998,7 +1357,7 @@ if_arch x86_64
 	region text_fp, align=16
 
 	align 16
-	parse_pow10_tbl:
+	_pow10_tbl:
 		f64 1e1
 		f64 1e2
 		f64 1e4
@@ -1010,23 +1369,36 @@ if_arch x86_64
 		f64 1e256
 
 		align 16
-	parse_f64_sign: qword 0x8000000000000000, 0
-	parse_f64_2p63: f64 9223372036854775808.0
+	_f64_sign: qword 0x8000000000000000, 0
+	_f64_2p63: f64 9223372036854775808.0
 
-	// scan_f64(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), xmm0=f64_val
+	// scan_f64(arg0=cur, arg1=end) -> rax=next_ptr (0 on fail), xmm0=f64_val
 	align 16
-	scan_f64:
-		frame save rbx, rbp, r12, r13, r14, align 16
-			mov rax, rdi
-			cmp rax, rsi
-			jae .fail
-			xor ebx, ebx                    // neg = 0
-			movzx ecx, byte [rax]
-			cmp ecx, '-'
-			jne .chk_plus
-			mov ebx, 1
-			add rax, 1
-			jmp .digits
+	if_abi win64_x64
+		scan_f64:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_scan_f64
+			end
+			ret
+
+			align 16
+		_sysv_scan_f64:
+		else
+		scan_f64:
+	end
+	frame save rbx, rbp, r12, r13, r14, align 16
+		mov rax, rdi
+		cmp rax, rsi
+		jae .fail
+		xor ebx, ebx                    // neg = 0
+		movzx ecx, byte [rax]
+		cmp ecx, '-'
+		jne .chk_plus
+		mov ebx, 1
+		add rax, 1
+		jmp .digits
 		.chk_plus:
 			cmp ecx, '+'
 			jne .digits
@@ -1177,7 +1549,7 @@ if_arch x86_64
 			cvtsi2sd xmm0, rcx
 			addsd xmm0, xmm0
 		.have_d0:
-			lea r11, [rel parse_pow10_tbl]
+			lea r11, [rel _pow10_tbl]
 			test r14d, r14d
 			jz .finish
 			js .scale_neg
@@ -1217,7 +1589,7 @@ if_arch x86_64
 		.finish:
 			test ebx, ebx
 			jz .chk_fin
-			xorpd xmm0, [rel parse_f64_sign]
+			xorpd xmm0, [rel _f64_sign]
 		.chk_fin:
 			movq rcx, xmm0
 			mov rdx, 0x7ff0000000000000
@@ -1229,59 +1601,105 @@ if_arch x86_64
 			xor eax, eax
 			xorpd xmm0, xmm0
 		.done:
-		end
+	end
 		ret
 
-		// scan_f32(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), xmm0=f32_val
-		align 16
+	// scan_f32(arg0=cur, arg1=end) -> rax=next_ptr (0 on fail), xmm0=f32_val
+	align 16
 	scan_f32:
-		frame align 16
-			call scan_f64
-			test rax, rax
-			jz .fail
-			cvtsd2ss xmm0, xmm0
-			movd ecx, xmm0
-			and ecx, 0x7f800000
-			cmp ecx, 0x7f800000
-			jne .ok
-		.fail:
-			xor eax, eax
-			xorps xmm0, xmm0
-		.ok:
-		end
-		ret
-
-		if_abi none
+		if_abi win64_x64
+			frame locals(shadow: u8[32]), align 16
+				call scan_f64
+				test rax, rax
+				jz .fail
+				cvtsd2ss xmm0, xmm0
+				movd ecx, xmm0
+				and ecx, 0x7f800000
+				cmp ecx, 0x7f800000
+				jne .ok
+			.fail:
+				xor eax, eax
+				xorps xmm0, xmm0
+			.ok:
+			end
+			ret
 		else
-			// scan_f64_bits(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=f64_bits (0 on fail)
-			align 16
-		scan_f64_bits:
 			frame align 16
 				call scan_f64
 				test rax, rax
 				jz .fail
-				movq rdx, xmm0
-				jmp .done
+				cvtsd2ss xmm0, xmm0
+				movd ecx, xmm0
+				and ecx, 0x7f800000
+				cmp ecx, 0x7f800000
+				jne .ok
 			.fail:
-				xor edx, edx
-			.done:
+				xor eax, eax
+				xorps xmm0, xmm0
+			.ok:
 			end
 			ret
+		end
 
-			// scan_f32_bits(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=f32_bits (zero-extended, 0 on fail)
+		if_abi none
+		else
+			// scan_f64_bits(arg0=cur, arg1=end) -> rax=next_ptr (0 on fail), rdx=f64_bits (0 on fail)
+			align 16
+		scan_f64_bits:
+			if_abi win64_x64
+				frame locals(shadow: u8[32]), align 16
+					call scan_f64
+					test rax, rax
+					jz .fail
+					movq rdx, xmm0
+					jmp .done
+				.fail:
+					xor edx, edx
+				.done:
+				end
+				ret
+			else
+				frame align 16
+					call scan_f64
+					test rax, rax
+					jz .fail
+					movq rdx, xmm0
+					jmp .done
+				.fail:
+					xor edx, edx
+				.done:
+				end
+				ret
+			end
+
+			// scan_f32_bits(arg0=cur, arg1=end) -> rax=next_ptr (0 on fail), rdx=f32_bits (zero-extended, 0 on fail)
 			align 16
 		scan_f32_bits:
-			frame align 16
-				call scan_f32
-				test rax, rax
-				jz .fail
-				movd edx, xmm0
-				jmp .done
-			.fail:
-				xor edx, edx
-			.done:
+			if_abi win64_x64
+				frame locals(shadow: u8[32]), align 16
+					call scan_f32
+					test rax, rax
+					jz .fail
+					movd edx, xmm0
+					jmp .done
+				.fail:
+					xor edx, edx
+				.done:
+				end
+				ret
+			else
+				frame align 16
+					call scan_f32
+					test rax, rax
+					jz .fail
+					movd edx, xmm0
+					jmp .done
+				.fail:
+					xor edx, edx
+				.done:
+				end
+				ret
 			end
-			ret
 		end
 
 	end

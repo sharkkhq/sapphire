@@ -71,7 +71,7 @@ contract peek_msb
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 0
+	stack_max 16
 	stack_net 0
 end
 
@@ -80,7 +80,7 @@ contract read_msb
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 0
+	stack_max 16
 	stack_net 0
 end
 
@@ -89,7 +89,7 @@ contract peek_lsb
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 16
+	stack_max 32
 	stack_net 0
 end
 
@@ -98,7 +98,7 @@ contract read_lsb
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 16
+	stack_max 32
 	stack_net 0
 end
 
@@ -141,7 +141,7 @@ contract write_msb
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 32
+	stack_max 48
 	stack_net 0
 end
 
@@ -150,7 +150,7 @@ contract flush_msb
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 0
+	stack_max 16
 	stack_net 0
 end
 
@@ -159,7 +159,7 @@ contract write_lsb
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 32
+	stack_max 48
 	stack_net 0
 end
 
@@ -210,7 +210,7 @@ reader_init:
 bits_remaining:
 	do
 		let br @ abi.arg0
-		let blen @ abi.t0, bpos @ abi.t1, cnt @ abi.arg4
+		let blen @ abi.t0, bpos @ abi.t1, cnt @ abi.arg1
 		let res @ abi.ret0
 		if br == 0 then
 			res = 0
@@ -233,181 +233,25 @@ bits_remaining:
 peek_msb:
 	do
 		let br @ abi.arg0, nbits @ abi.arg1
-		let p @ abi.arg4, nb @ abi.arg5, sh @ abi.arg3
-		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, blen @ abi.arg1, src @ abi.arg2
-		let r0 @ abi.ret0, r1 @ abi.ret1
-
-		p := br
-		nb := nbits
-		nb <<= 32
-		nb >>= 32
-		if p == 0 then
-			r0 = 0
-			r1 = 0
-			ret
-		end
-		if nb == 0 then
-			r0 = 0
-			r1 = 0
-			ret
-		end
-		if nb >u 32 then
-			r0 = 0
-			r1 = 0
-			ret
-		end
-
-		buf = mem64[p + BitReader.bit_buf]
-		cnt = mem32[p + BitReader.bit_count]
-		bpos = mem64[p + BitReader.byte_pos]
-		blen = mem64[p + BitReader.byte_len]
-		src = mem64[p + BitReader.src]
-		if src ~= 0 then
-			while cnt <=u 56 do
-				if bpos >=u blen then
-					break
-				end
-				sh = mem8[src + bpos]
-				bpos += 1
-				buf <<= 8
-				buf |= sh
-				cnt += 8
-			end
-			mem64[p + BitReader.byte_pos] = bpos
-			mem64[p + BitReader.bit_buf] = buf
-			mem32[p + BitReader.bit_count] = cnt
-		end
-
-		if cnt <u nb then
-			r0 = 0
-			r1 = 0
-			ret
-		end
-
-		sh := cnt
-		sh -= nb
-		if_arch x86
-			shr @buf, cl
-		elseif_arch aarch64
-			lsr @buf, @buf, @sh
-		end
-		r0 := buf
-		r1 = 1
-		ret
-	end
-
-read_msb:
-	do
-		let br @ abi.arg0, nbits @ abi.arg1
-		let p @ abi.arg4, nb @ abi.arg5, sh @ abi.arg3
-		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, blen @ abi.arg1, src @ abi.arg2
-		let r0 @ abi.ret0, r1 @ abi.ret1
-
-		p := br
-		nb := nbits
-		nb <<= 32
-		nb >>= 32
-		if p == 0 then
-			r0 = 0
-			r1 = 0
-			ret
-		end
-		if nb == 0 then
-			r0 = 0
-			r1 = 0
-			ret
-		end
-		if nb >u 32 then
-			r0 = 0
-			r1 = 0
-			ret
-		end
-
-		buf = mem64[p + BitReader.bit_buf]
-		cnt = mem32[p + BitReader.bit_count]
-		bpos = mem64[p + BitReader.byte_pos]
-		blen = mem64[p + BitReader.byte_len]
-		src = mem64[p + BitReader.src]
-		if src ~= 0 then
-			while cnt <=u 56 do
-				if bpos >=u blen then
-					break
-				end
-				sh = mem8[src + bpos]
-				bpos += 1
-				buf <<= 8
-				buf |= sh
-				cnt += 8
-			end
-			mem64[p + BitReader.byte_pos] = bpos
-			mem64[p + BitReader.bit_buf] = buf
-			mem32[p + BitReader.bit_count] = cnt
-		end
-
-		if cnt <u nb then
-			sh = 1
-			mem32[p + BitReader.eof] = sh
-			r0 = 0
-			r1 = 0
-			ret
-		end
-
-		sh := cnt
-		sh -= nb
-		bpos := buf
-		if_arch x86
-			shr @bpos, cl
-		elseif_arch aarch64
-			lsr @bpos, @bpos, @sh
-		end
-
-		cnt := sh
-		if cnt == 0 then
-			buf = 0
-		else
-			sh = 64
-			sh -= cnt
-			if_arch x86
-				shl @buf, cl
-				shr @buf, cl
-			elseif_arch aarch64
-				lsl @buf, @buf, @sh
-				lsr @buf, @buf, @sh
-			end
-		end
-
-		mem64[p + BitReader.bit_buf] = buf
-		mem32[p + BitReader.bit_count] = cnt
-		r0 := bpos
-		r1 = 1
-		ret
-	end
-
-peek_lsb:
-	do
-		let br @ abi.arg0, nbits @ abi.arg1
 		let p @ abi.s0
-		let b @ abi.arg4, nb @ abi.arg5, sh @ abi.arg3
+		let nb @ abi.arg0, bpos @ abi.arg1, src @ abi.arg2, sh @ abi.arg3
 		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, blen @ abi.arg1, src @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		nb := nbits
-		nb <<= 32
-		nb >>= 32
+		buf := nbits
+		buf <<= 32
+		buf >>= 32
 		if br == 0 then
 			r0 = 0
 			r1 = 0
 			ret
 		end
-		if nb == 0 then
+		if buf == 0 then
 			r0 = 0
 			r1 = 0
 			ret
 		end
-		if nb >u 32 then
+		if buf >u 32 then
 			r0 = 0
 			r1 = 0
 			ret
@@ -415,6 +259,179 @@ peek_lsb:
 
 		frame save abi.s0, align 16
 			p := br
+			nb := buf
+			buf = mem64[p + BitReader.bit_buf]
+			cnt = mem32[p + BitReader.bit_count]
+			bpos = mem64[p + BitReader.byte_pos]
+			src = mem64[p + BitReader.src]
+			if src ~= 0 then
+				while cnt <=u 56 do
+					sh = mem64[p + BitReader.byte_len]
+					if bpos >=u sh then
+						break
+					end
+					sh = mem8[src + bpos]
+					bpos += 1
+					buf <<= 8
+					buf |= sh
+					cnt += 8
+				end
+				mem64[p + BitReader.byte_pos] = bpos
+				mem64[p + BitReader.bit_buf] = buf
+				mem32[p + BitReader.bit_count] = cnt
+			end
+
+			if cnt <u nb then
+				r0 = 0
+				r1 = 0
+			else
+				sh := cnt
+				sh -= nb
+				if_arch x86
+					if_abi win64_x64
+						mov rcx, @sh
+					else
+					end
+					shr @buf, cl
+				elseif_arch aarch64
+					lsr @buf, @buf, @sh
+				end
+				r0 := buf
+				r1 = 1
+			end
+		end
+		ret
+	end
+
+read_msb:
+	do
+		let br @ abi.arg0, nbits @ abi.arg1
+		let p @ abi.s0
+		let nb @ abi.arg0, bpos @ abi.arg1, src @ abi.arg2, sh @ abi.arg3
+		let buf @ abi.t0, cnt @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+
+		buf := nbits
+		buf <<= 32
+		buf >>= 32
+		if br == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if buf == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if buf >u 32 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+
+		frame save abi.s0, align 16
+			p := br
+			nb := buf
+			buf = mem64[p + BitReader.bit_buf]
+			cnt = mem32[p + BitReader.bit_count]
+			bpos = mem64[p + BitReader.byte_pos]
+			src = mem64[p + BitReader.src]
+			if src ~= 0 then
+				while cnt <=u 56 do
+					sh = mem64[p + BitReader.byte_len]
+					if bpos >=u sh then
+						break
+					end
+					sh = mem8[src + bpos]
+					bpos += 1
+					buf <<= 8
+					buf |= sh
+					cnt += 8
+				end
+				mem64[p + BitReader.byte_pos] = bpos
+				mem64[p + BitReader.bit_buf] = buf
+				mem32[p + BitReader.bit_count] = cnt
+			end
+
+			if cnt <u nb then
+				sh = 1
+				mem32[p + BitReader.eof] = sh
+				r0 = 0
+				r1 = 0
+			else
+				sh := cnt
+				sh -= nb
+				src := buf
+				if_arch x86
+					if_abi win64_x64
+						mov rcx, @sh
+					else
+					end
+					shr @src, cl
+				elseif_arch aarch64
+					lsr @src, @src, @sh
+				end
+
+				cnt := sh
+				if cnt == 0 then
+					buf = 0
+				else
+					sh = 64
+					sh -= cnt
+					if_arch x86
+						if_abi win64_x64
+							mov rcx, @sh
+						else
+						end
+						shl @buf, cl
+						shr @buf, cl
+					elseif_arch aarch64
+						lsl @buf, @buf, @sh
+						lsr @buf, @buf, @sh
+					end
+				end
+
+				mem64[p + BitReader.bit_buf] = buf
+				mem32[p + BitReader.bit_count] = cnt
+				r0 := src
+				r1 = 1
+			end
+		end
+		ret
+	end
+
+peek_lsb:
+	do
+		let br @ abi.arg0, nbits @ abi.arg1
+		let p @ abi.s0, nb @ abi.s1, bpos @ abi.s2
+		let blen @ abi.arg1, src @ abi.arg2, sh @ abi.arg3
+		let buf @ abi.t0, cnt @ abi.t1
+		let b @ abi.ret0
+		let r0 @ abi.ret0, r1 @ abi.ret1
+
+		buf := nbits
+		buf <<= 32
+		buf >>= 32
+		if br == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if buf == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if buf >u 32 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, align 16
+			p := br
+			nb := buf
 			buf = mem64[p + BitReader.bit_buf]
 			cnt = mem32[p + BitReader.bit_count]
 			bpos = mem64[p + BitReader.byte_pos]
@@ -429,6 +446,10 @@ peek_lsb:
 					bpos += 1
 					sh := cnt
 					if_arch x86
+						if_abi win64_x64
+							mov rcx, @sh
+						else
+						end
 						shl @b, cl
 					elseif_arch aarch64
 						lsl @b, @b, @sh
@@ -448,6 +469,10 @@ peek_lsb:
 				sh := nb
 				b = 1
 				if_arch x86
+					if_abi win64_x64
+						mov rcx, @sh
+					else
+					end
 					shl @b, cl
 				elseif_arch aarch64
 					lsl @b, @b, @sh
@@ -464,33 +489,34 @@ peek_lsb:
 read_lsb:
 	do
 		let br @ abi.arg0, nbits @ abi.arg1
-		let p @ abi.s0
-		let b @ abi.arg4, nb @ abi.arg5, sh @ abi.arg3
+		let p @ abi.s0, nb @ abi.s1, bpos @ abi.s2
+		let blen @ abi.arg1, src @ abi.arg2, sh @ abi.arg3
 		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, blen @ abi.arg1, src @ abi.arg2
+		let b @ abi.ret0
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		nb := nbits
-		nb <<= 32
-		nb >>= 32
+		buf := nbits
+		buf <<= 32
+		buf >>= 32
 		if br == 0 then
 			r0 = 0
 			r1 = 0
 			ret
 		end
-		if nb == 0 then
+		if buf == 0 then
 			r0 = 0
 			r1 = 0
 			ret
 		end
-		if nb >u 32 then
+		if buf >u 32 then
 			r0 = 0
 			r1 = 0
 			ret
 		end
 
-		frame save abi.s0, align 16
+		frame save abi.s0, abi.s1, abi.s2, align 16
 			p := br
+			nb := buf
 			buf = mem64[p + BitReader.bit_buf]
 			cnt = mem32[p + BitReader.bit_count]
 			bpos = mem64[p + BitReader.byte_pos]
@@ -505,6 +531,10 @@ read_lsb:
 					bpos += 1
 					sh := cnt
 					if_arch x86
+						if_abi win64_x64
+							mov rcx, @sh
+						else
+						end
 						shl @b, cl
 					elseif_arch aarch64
 						lsl @b, @b, @sh
@@ -526,6 +556,10 @@ read_lsb:
 				sh := nb
 				b = 1
 				if_arch x86
+					if_abi win64_x64
+						mov rcx, @sh
+					else
+					end
 					shl @b, cl
 				elseif_arch aarch64
 					lsl @b, @b, @sh
@@ -534,6 +568,10 @@ read_lsb:
 				bpos := buf
 				bpos &= b
 				if_arch x86
+					if_abi win64_x64
+						mov rcx, @sh
+					else
+					end
 					shr @buf, cl
 				elseif_arch aarch64
 					lsr @buf, @buf, @sh
@@ -552,35 +590,34 @@ skip_msb:
 	do
 		let br @ abi.arg0, nbits @ abi.arg1
 		let p @ abi.s0
-		let nb @ abi.arg5, sh @ abi.arg3, tmp @ abi.arg4
+		let bpos @ abi.arg1, nb @ abi.arg2, sh @ abi.arg3
 		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, blen @ abi.arg1, src @ abi.arg2
+		let tmp @ abi.ret0
 		let res @ abi.ret0
 
-		nb := nbits
-		nb <<= 32
-		nb >>= 32
+		buf := nbits
+		buf <<= 32
+		buf >>= 32
 		if br == 0 then
 			res = 0
 			ret
 		end
-		if nb == 0 then
+		if buf == 0 then
 			res = 1
 			ret
 		end
 
 		frame save abi.s0, align 16
 			p := br
+			nb := buf
 			buf = mem64[p + BitReader.bit_buf]
 			cnt = mem32[p + BitReader.bit_count]
 			bpos = mem64[p + BitReader.byte_pos]
-			blen = mem64[p + BitReader.byte_len]
-			src = mem64[p + BitReader.src]
+			tmp = mem64[p + BitReader.byte_len]
 
-			if bpos >=u blen then
+			if bpos >=u tmp then
 				tmp := cnt
 			else
-				tmp := blen
 				tmp -= bpos
 				tmp <<= 3
 				tmp += cnt
@@ -600,6 +637,10 @@ skip_msb:
 							sh = 64
 							sh -= cnt
 							if_arch x86
+								if_abi win64_x64
+									mov rcx, @sh
+								else
+								end
 								shl @buf, cl
 								shr @buf, cl
 							elseif_arch aarch64
@@ -617,7 +658,8 @@ skip_msb:
 						bpos += tmp
 						nb &= 7
 						if nb >u 0 then
-							buf = mem8[src + bpos]
+							tmp = mem64[p + BitReader.src]
+							buf = mem8[tmp + bpos]
 							bpos += 1
 							cnt = 8
 						end
@@ -636,35 +678,34 @@ skip_lsb:
 	do
 		let br @ abi.arg0, nbits @ abi.arg1
 		let p @ abi.s0
-		let nb @ abi.arg5, sh @ abi.arg3, tmp @ abi.arg4
+		let bpos @ abi.arg1, nb @ abi.arg2, sh @ abi.arg3
 		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, blen @ abi.arg1, src @ abi.arg2
+		let tmp @ abi.ret0
 		let res @ abi.ret0
 
-		nb := nbits
-		nb <<= 32
-		nb >>= 32
+		buf := nbits
+		buf <<= 32
+		buf >>= 32
 		if br == 0 then
 			res = 0
 			ret
 		end
-		if nb == 0 then
+		if buf == 0 then
 			res = 1
 			ret
 		end
 
 		frame save abi.s0, align 16
 			p := br
+			nb := buf
 			buf = mem64[p + BitReader.bit_buf]
 			cnt = mem32[p + BitReader.bit_count]
 			bpos = mem64[p + BitReader.byte_pos]
-			blen = mem64[p + BitReader.byte_len]
-			src = mem64[p + BitReader.src]
+			tmp = mem64[p + BitReader.byte_len]
 
-			if bpos >=u blen then
+			if bpos >=u tmp then
 				tmp := cnt
 			else
-				tmp := blen
 				tmp -= bpos
 				tmp <<= 3
 				tmp += cnt
@@ -683,6 +724,10 @@ skip_lsb:
 						else
 							sh := nb
 							if_arch x86
+								if_abi win64_x64
+									mov rcx, @sh
+								else
+								end
 								shr @buf, cl
 							elseif_arch aarch64
 								lsr @buf, @buf, @sh
@@ -698,7 +743,8 @@ skip_lsb:
 						bpos += tmp
 						nb &= 7
 						if nb >u 0 then
-							buf = mem8[src + bpos]
+							tmp = mem64[p + BitReader.src]
+							buf = mem8[tmp + bpos]
 							bpos += 1
 							cnt = 8
 						end
@@ -716,7 +762,7 @@ skip_lsb:
 align_byte:
 	do
 		let br @ abi.arg0
-		let cnt @ abi.t0, bpos @ abi.t1, whole @ abi.arg4, zero @ abi.arg5
+		let cnt @ abi.t0, bpos @ abi.t1, whole @ abi.arg1, zero @ abi.arg2
 		if br == 0 then
 			ret
 		end
@@ -759,33 +805,35 @@ writer_init:
 write_msb:
 	do
 		let bw @ abi.arg0, val_in @ abi.arg1, nb_in @ abi.arg2
-		let p @ abi.s0, dst @ abi.s1
-		let val @ abi.arg4, nb @ abi.arg5, sh @ abi.arg3
+		let p @ abi.s0, dst @ abi.s1, val @ abi.s2, nb @ abi.s3
+		let bpos @ abi.arg1, bcap @ abi.arg2, sh @ abi.arg3
 		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, bcap @ abi.arg1, tmp @ abi.arg2
+		let tmp @ abi.ret0
 		let res @ abi.ret0
 
-		val := val_in
-		val <<= 32
-		val >>= 32
-		nb := nb_in
-		nb <<= 32
-		nb >>= 32
+		buf := val_in
+		buf <<= 32
+		buf >>= 32
+		cnt := nb_in
+		cnt <<= 32
+		cnt >>= 32
 		if bw == 0 then
 			res = 0
 			ret
 		end
-		if nb == 0 then
+		if cnt == 0 then
 			res = 0
 			ret
 		end
-		if nb >u 32 then
+		if cnt >u 32 then
 			res = 0
 			ret
 		end
 
-		frame save abi.s0, abi.s1, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			p := bw
+			val := buf
+			nb := cnt
 			tmp = mem32[p + BitWriter.overflow]
 			if tmp ~= 0 then
 				res = 0
@@ -794,6 +842,10 @@ write_msb:
 				sh := nb
 				tmp = 1
 				if_arch x86
+					if_abi win64_x64
+						mov rcx, @sh
+					else
+					end
 					shl @tmp, cl
 				elseif_arch aarch64
 					lsl @tmp, @tmp, @sh
@@ -808,6 +860,10 @@ write_msb:
 				dst = mem64[p + BitWriter.dst]
 
 				if_arch x86
+					if_abi win64_x64
+						mov rcx, @sh
+					else
+					end
 					shl @buf, cl
 				elseif_arch aarch64
 					lsl @buf, @buf, @sh
@@ -830,6 +886,10 @@ write_msb:
 					sh := cnt
 					tmp := buf
 					if_arch x86
+						if_abi win64_x64
+							mov rcx, @sh
+						else
+						end
 						shr @tmp, cl
 					elseif_arch aarch64
 						lsr @tmp, @tmp, @sh
@@ -846,6 +906,10 @@ write_msb:
 						sh := cnt
 						tmp = 1
 						if_arch x86
+							if_abi win64_x64
+								mov rcx, @sh
+							else
+							end
 							shl @tmp, cl
 						elseif_arch aarch64
 							lsl @tmp, @tmp, @sh
@@ -868,87 +932,97 @@ write_msb:
 flush_msb:
 	do
 		let bw @ abi.arg0
-		let p @ abi.arg4, sh @ abi.arg3, dst @ abi.arg2
+		let p @ abi.s0
+		let bpos @ abi.arg1, bcap @ abi.arg2, sh @ abi.arg3
 		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, bcap @ abi.arg1, tmp @ abi.arg5
+		let tmp @ abi.ret0
 		let res @ abi.ret0
 
-		p := bw
-		if p == 0 then
+		if bw == 0 then
 			res = 0
 			ret
 		end
-		tmp = mem32[p + BitWriter.overflow]
-		if tmp ~= 0 then
-			res = 0
-			ret
-		end
-		bpos = mem64[p + BitWriter.byte_pos]
-		cnt = mem32[p + BitWriter.bit_count]
-		if cnt >u 0 then
-			bcap = mem64[p + BitWriter.byte_cap]
-			dst = mem64[p + BitWriter.dst]
-			if dst == 0 then
-				tmp = 1
-				mem32[p + BitWriter.overflow] = tmp
+		frame save abi.s0, align 16
+			p := bw
+			tmp = mem32[p + BitWriter.overflow]
+			if tmp ~= 0 then
 				res = 0
-				ret
+			else
+				bpos = mem64[p + BitWriter.byte_pos]
+				cnt = mem32[p + BitWriter.bit_count]
+				if cnt >u 0 then
+					bcap = mem64[p + BitWriter.byte_cap]
+					tmp = mem64[p + BitWriter.dst]
+					if tmp == 0 then
+						tmp = 1
+						mem32[p + BitWriter.overflow] = tmp
+						res = 0
+					elseif bpos >=u bcap then
+						tmp = 1
+						mem32[p + BitWriter.overflow] = tmp
+						res = 0
+					else
+						bcap := tmp
+						buf = mem64[p + BitWriter.bit_buf]
+						sh = 8
+						sh -= cnt
+						if_arch x86
+							if_abi win64_x64
+								mov rcx, @sh
+							else
+							end
+							shl @buf, cl
+						elseif_arch aarch64
+							lsl @buf, @buf, @sh
+						end
+						mem8[bcap + bpos] = buf
+						bpos += 1
+						tmp = 0
+						mem64[p + BitWriter.byte_pos] = bpos
+						mem64[p + BitWriter.bit_buf] = tmp
+						mem32[p + BitWriter.bit_count] = tmp
+						res := bpos
+					end
+				else
+					res := bpos
+				end
 			end
-			if bpos >=u bcap then
-				tmp = 1
-				mem32[p + BitWriter.overflow] = tmp
-				res = 0
-				ret
-			end
-			buf = mem64[p + BitWriter.bit_buf]
-			sh = 8
-			sh -= cnt
-			if_arch x86
-				shl @buf, cl
-			elseif_arch aarch64
-				lsl @buf, @buf, @sh
-			end
-			mem8[dst + bpos] = buf
-			bpos += 1
-			tmp = 0
-			mem64[p + BitWriter.byte_pos] = bpos
-			mem64[p + BitWriter.bit_buf] = tmp
-			mem32[p + BitWriter.bit_count] = tmp
 		end
-		res := bpos
 		ret
 	end
 
 write_lsb:
 	do
 		let bw @ abi.arg0, val_in @ abi.arg1, nb_in @ abi.arg2
-		let p @ abi.s0, dst @ abi.s1
-		let val @ abi.arg4, nb @ abi.arg5, sh @ abi.arg3
+		let p @ abi.s0, dst @ abi.s1, val @ abi.s2, nb @ abi.s3
+		let bpos @ abi.arg1, bcap @ abi.arg2, sh @ abi.arg3
 		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, bcap @ abi.arg1, tmp @ abi.arg2
+		let tmp @ abi.ret0
 		let res @ abi.ret0
 
-		val := val_in
-		val <<= 32
-		val >>= 32
-		nb := nb_in
-		nb <<= 32
-		nb >>= 32
+		buf := val_in
+		buf <<= 32
+		buf >>= 32
+		cnt := nb_in
+		cnt <<= 32
+		cnt >>= 32
 		if bw == 0 then
 			res = 0
 			ret
 		end
-		if nb == 0 then
+		if cnt == 0 then
 			res = 0
 			ret
 		end
-		if nb >u 32 then
+		if cnt >u 32 then
 			res = 0
 			ret
 		end
 
-		frame save abi.s0, abi.s1, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			p := bw
+			val := buf
+			nb := cnt
 			tmp = mem32[p + BitWriter.overflow]
 			if tmp ~= 0 then
 				res = 0
@@ -956,6 +1030,10 @@ write_lsb:
 				sh := nb
 				tmp = 1
 				if_arch x86
+					if_abi win64_x64
+						mov rcx, @sh
+					else
+					end
 					shl @tmp, cl
 				elseif_arch aarch64
 					lsl @tmp, @tmp, @sh
@@ -971,6 +1049,10 @@ write_lsb:
 
 				sh := cnt
 				if_arch x86
+					if_abi win64_x64
+						mov rcx, @sh
+					else
+					end
 					shl @val, cl
 				elseif_arch aarch64
 					lsl @val, @val, @sh
@@ -1012,45 +1094,43 @@ write_lsb:
 flush_lsb:
 	do
 		let bw @ abi.arg0
-		let p @ abi.arg4, dst @ abi.arg2
+		let bcap @ abi.arg1, dst @ abi.arg2, bpos @ abi.arg3
 		let buf @ abi.t0, cnt @ abi.t1
-		let bpos @ abi.arg0, bcap @ abi.arg1, tmp @ abi.arg5
 		let res @ abi.ret0
 
-		p := bw
-		if p == 0 then
+		if bw == 0 then
 			res = 0
 			ret
 		end
-		tmp = mem32[p + BitWriter.overflow]
-		if tmp ~= 0 then
+		buf = mem32[bw + BitWriter.overflow]
+		if buf ~= 0 then
 			res = 0
 			ret
 		end
-		bpos = mem64[p + BitWriter.byte_pos]
-		cnt = mem32[p + BitWriter.bit_count]
+		bpos = mem64[bw + BitWriter.byte_pos]
+		cnt = mem32[bw + BitWriter.bit_count]
 		if cnt >u 0 then
-			bcap = mem64[p + BitWriter.byte_cap]
-			dst = mem64[p + BitWriter.dst]
+			bcap = mem64[bw + BitWriter.byte_cap]
+			dst = mem64[bw + BitWriter.dst]
 			if dst == 0 then
-				tmp = 1
-				mem32[p + BitWriter.overflow] = tmp
+				buf = 1
+				mem32[bw + BitWriter.overflow] = buf
 				res = 0
 				ret
 			end
 			if bpos >=u bcap then
-				tmp = 1
-				mem32[p + BitWriter.overflow] = tmp
+				buf = 1
+				mem32[bw + BitWriter.overflow] = buf
 				res = 0
 				ret
 			end
-			buf = mem64[p + BitWriter.bit_buf]
+			buf = mem64[bw + BitWriter.bit_buf]
 			mem8[dst + bpos] = buf
 			bpos += 1
-			tmp = 0
-			mem64[p + BitWriter.byte_pos] = bpos
-			mem64[p + BitWriter.bit_buf] = tmp
-			mem32[p + BitWriter.bit_count] = tmp
+			buf = 0
+			mem64[bw + BitWriter.byte_pos] = bpos
+			mem64[bw + BitWriter.bit_buf] = buf
+			mem32[bw + BitWriter.bit_count] = buf
 		end
 		res := bpos
 		ret

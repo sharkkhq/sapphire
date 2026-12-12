@@ -41,6 +41,46 @@ assert GzipHeader.os == 3
 assert GzipHeader.mtime == 4
 assert GzipHeader.payload_off == 8
 
+struct GzipDecompressOpts, layout=c
+	src:       ptr
+	src_len:   usize
+	dst:       ptr
+	dst_cap:   usize
+	win32k:    ptr
+	max_ratio: u32
+	_pad:      u32
+end
+
+assert GzipDecompressOpts.SIZE == 48
+assert GzipDecompressOpts.ALIGN == 8
+assert GzipDecompressOpts.src == 0
+assert GzipDecompressOpts.src_len == 8
+assert GzipDecompressOpts.dst == 16
+assert GzipDecompressOpts.dst_cap == 24
+assert GzipDecompressOpts.win32k == 32
+assert GzipDecompressOpts.max_ratio == 40
+
+struct GzipCompressOpts, layout=c
+	src:     ptr
+	src_len: usize
+	dst:     ptr
+	dst_cap: usize
+	scratch: ptr
+	os_byte: u8
+	_pad0:   u8
+	_pad1:   u16
+	_pad2:   u32
+end
+
+assert GzipCompressOpts.SIZE == 48
+assert GzipCompressOpts.ALIGN == 8
+assert GzipCompressOpts.src == 0
+assert GzipCompressOpts.src_len == 8
+assert GzipCompressOpts.dst == 16
+assert GzipCompressOpts.dst_cap == 24
+assert GzipCompressOpts.scratch == 32
+assert GzipCompressOpts.os_byte == 40
+
 // ============================================================================
 // Public Contracts
 // ============================================================================
@@ -50,17 +90,36 @@ contract parse_header
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 64
+	stack_max 96
+	stack_net 0
+end
+
+// hydro: function decompress_scratch(opts: *const GzipDecompressOpts): isize
+contract decompress_scratch
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 2048
 	stack_net 0
 end
 
 // hydro: function decompress_bounded(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, max_ratio: u32): isize
-contract decompress_bounded
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 35072
-	stack_net 0
+if_abi win64_x64
+	contract decompress_bounded
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 35072
+		stack_net 0
+	end
+else
+	contract decompress_bounded
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 35072
+		stack_net 0
+	end
 end
 
 // hydro: function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): isize
@@ -72,13 +131,32 @@ contract decompress
 	stack_net 0
 end
 
-// hydro: function compress_with_os(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, os_byte: u8): isize
-contract compress_with_os
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+// hydro: function compress_scratch(opts: *const GzipCompressOpts): isize
+contract compress_scratch
+	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 8704
+	stack_max 512
 	stack_net 0
+end
+
+// hydro: function compress_with_os(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, os_byte: u8): isize
+if_abi win64_x64
+	contract compress_with_os
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 8960
+		stack_net 0
+	end
+else
+	contract compress_with_os
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 8960
+		stack_net 0
+	end
 end
 
 // hydro: function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): isize
@@ -86,16 +164,7 @@ contract compress
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 8704
-	stack_net 0
-end
-
-// Internal helper contract
-contract _decompress_bounded_win
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 2048
+	stack_max 8960
 	stack_net 0
 end
 
@@ -263,9 +332,9 @@ parse_header:
 		ret
 	end
 
-_decompress_bounded_win:
+decompress_scratch:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_src @ abi.s0, s_slen @ abi.s1, s_dst @ abi.s2, s_inoff @ abi.s3, s_outoff @ abi.s4
@@ -274,41 +343,52 @@ _decompress_bounded_win:
 			if a0 == 0 then
 				goto .db_invalid
 			end
-			if a1 <u 18 then
+
+			s_src = mem64[a0 + GzipDecompressOpts.src]
+			s_slen = mem64[a0 + GzipDecompressOpts.src_len]
+			s_dst = mem64[a0 + GzipDecompressOpts.dst]
+			a3 = mem64[a0 + GzipDecompressOpts.dst_cap]
+			t0 = mem64[a0 + GzipDecompressOpts.win32k]
+			mem64[stack + frame.win_ptr] = t0
+			a1 = mem32[a0 + GzipDecompressOpts.max_ratio]
+
+			if s_src == 0 then
+				goto .db_invalid
+			end
+			if t0 == 0 then
+				goto .db_invalid
+			end
+			if s_slen <u 18 then
 				goto .db_invalid
 			end
 			if a3 ~= 0 then
-				if a2 == 0 then
+				if s_dst == 0 then
 					goto .db_invalid
 				end
 			end
-			t0 = a0
-			t0 += a1
-			if t0 <u a0 then
+			t0 = s_src
+			t0 += s_slen
+			if t0 <u s_src then
 				goto .db_invalid
 			end
-			t0 = a2
+			t0 = s_dst
 			t0 += a3
-			if t0 <u a2 then
+			if t0 <u s_dst then
 				goto .db_invalid
 			end
 
-			s_src = a0
-			s_slen = a1
-			s_dst = a2
 			mem64[stack + frame.dst_cap] = a3
-			mem64[stack + frame.win_ptr] = a5
 			t0 = 0
 			mem64[stack + frame.has_limit] = t0
 			mem64[stack + frame.max_allowed] = t0
 
 			// Exact 64-bit unsigned src_len * max_ratio overflow check (max_ratio is u32)
-			a4 <<= 32
-			a4 >>= 32
-			if a4 ~= 0 then
+			a1 <<= 32
+			a1 >>= 32
+			if a1 ~= 0 then
 				t0 = s_slen
 				t0 >>= 32               // hi = src_len >> 32
-				t0 *= a4                // p_hi = hi * max_ratio (cannot overflow u64)
+				t0 *= a1                // p_hi = hi * max_ratio (cannot overflow u64)
 				t1 = t0
 				t1 >>= 32
 				if t1 == 0 then
@@ -316,7 +396,7 @@ _decompress_bounded_win:
 					t1 = s_slen
 					t1 <<= 32
 					t1 >>= 32           // lo = src_len & 0xffffffff
-					t1 *= a4            // p_lo = lo * max_ratio
+					t1 *= a1            // p_lo = lo * max_ratio
 					a0 = t0
 					a0 += t1            // sum = (p_hi << 32) + p_lo
 					if a0 >=u t1 then
@@ -375,8 +455,8 @@ _decompress_bounded_win:
 
 			.db_step_loop:
 			// Compute available output capacity and whether bomb cap is tighter than dst_cap
-			a4 = mem64[stack + frame.dst_cap]
-			a4 -= s_outoff
+			a2 = mem64[stack + frame.dst_cap]
+			a2 -= s_outoff
 			t0 = 0
 			mem64[stack + frame.hit_bomb] = t0
 			t0 = mem64[stack + frame.has_limit]
@@ -386,13 +466,15 @@ _decompress_bounded_win:
 					goto .db_bomb
 				end
 				t1 -= s_outoff
-				if t1 <=u a4 then
-					a4 = t1
+				if t1 <=u a2 then
+					a2 = t1
 					t0 = 1
 					mem64[stack + frame.hit_bomb] = t0
 				end
 			end
 
+			t0 = a2
+			addr_stack @t1, frame.consumed
 			addr_stack @a0, frame.st
 			a1 = s_src
 			a1 += s_inoff
@@ -401,15 +483,28 @@ _decompress_bounded_win:
 			a2 -= s_inoff
 			a3 = s_dst
 			a3 += s_outoff
-			addr_stack @a5, frame.consumed
-			invoke deflate.stream_step
+			if_abi win64_x64
+				sub rsp, 48
+				mov [rsp + 32], @t0
+				mov [rsp + 40], @t1
+				call deflate.stream_step
+				add rsp, 48
+			elseif_arch x86_64
+				mov r8, @t0
+				mov r9, @t1
+				call deflate.stream_step
+			elseif_arch aarch64
+				mov x4, @t0
+				mov x5, @t1
+				bl deflate.stream_step
+			end
 
 			// Preserve (produced=r0, status=r1) across register reuse
 			a3 = r1
-			a4 = r0
-			a5 = mem64[stack + frame.consumed]
-			s_inoff += a5
-			s_outoff += a4
+			a2 = r0
+			t0 = mem64[stack + frame.consumed]
+			s_inoff += t0
+			s_outoff += a2
 
 			t0 = deflate.DEFLATE_STREAM_ERR
 			if a3 == t0 then
@@ -509,16 +604,57 @@ _decompress_bounded_win:
 
 decompress_bounded:
 	do
-		let a5 @ abi.arg5
-		frame save abi.lr, align 16
-			if_arch x86
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
+
+		frame save abi.lr, locals(opts: u8[48]), align 16
+			mem64[stack + frame.opts + GzipDecompressOpts.src] = a0
+			mem64[stack + frame.opts + GzipDecompressOpts.src_len] = a1
+			mem64[stack + frame.opts + GzipDecompressOpts.dst] = a2
+			mem64[stack + frame.opts + GzipDecompressOpts.dst_cap] = a3
+			mem32[stack + frame.opts + GzipDecompressOpts.max_ratio] = t1:32
+			t0 = 0
+			mem32[stack + frame.opts + GzipDecompressOpts._pad] = t0:32
+			addr_stack @a0, frame.opts
+
+			// Reserve 32 KiB window on stack (probing every 4 KiB guard page downward on Win64!)
+			if_abi win64_x64
+				mov @t0, rsp
+				mov @t1, 8
+				.probe_dec_x64:
+				sub @t0, 4096
+				mov byte [@t0], 0
+				sub @t1, 1
+				jnz .probe_dec_x64
 				sub rsp, 32768
-				mov @a5, rsp
+				mov @t0, rsp
+			elseif_abi win64_a64
+				mov @t0, sp
+				mov @t1, #8
+				.probe_dec_a64:
+				sub @t0, @t0, #4096
+				str xzr, [@t0]
+				subs @t1, @t1, #1
+				b.ne .probe_dec_a64
+				sub sp, sp, #32768
+				mov @t0, sp
+			elseif_arch x86
+				sub rsp, 32768
+				mov @t0, rsp
 			elseif_arch aarch64
 				sub sp, sp, #32768
-				mov @a5, sp
+				mov @t0, sp
 			end
-			invoke _decompress_bounded_win
+			mem64[a0 + GzipDecompressOpts.win32k] = t0
+			invoke decompress_scratch
 			if_arch x86
 				add rsp, 32768
 			elseif_arch aarch64
@@ -530,36 +666,91 @@ decompress_bounded:
 
 decompress:
 	do
-		let a4 @ abi.arg4
-		a4 = 0
-		tail_invoke decompress_bounded
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, locals(opts: u8[48]), align 16
+			mem64[stack + frame.opts + GzipDecompressOpts.src] = a0
+			mem64[stack + frame.opts + GzipDecompressOpts.src_len] = a1
+			mem64[stack + frame.opts + GzipDecompressOpts.dst] = a2
+			mem64[stack + frame.opts + GzipDecompressOpts.dst_cap] = a3
+			t0 = 0
+			mem32[stack + frame.opts + GzipDecompressOpts.max_ratio] = t0:32
+			mem32[stack + frame.opts + GzipDecompressOpts._pad] = t0:32
+			addr_stack @a0, frame.opts
+
+			// Reserve 32 KiB window on stack (probing every 4 KiB guard page downward on Win64!)
+			if_abi win64_x64
+				mov @t0, rsp
+				mov @t1, 8
+				.probe_d_x64:
+				sub @t0, 4096
+				mov byte [@t0], 0
+				sub @t1, 1
+				jnz .probe_d_x64
+				sub rsp, 32768
+				mov @t0, rsp
+			elseif_abi win64_a64
+				mov @t0, sp
+				mov @t1, #8
+				.probe_d_a64:
+				sub @t0, @t0, #4096
+				str xzr, [@t0]
+				subs @t1, @t1, #1
+				b.ne .probe_d_a64
+				sub sp, sp, #32768
+				mov @t0, sp
+			elseif_arch x86
+				sub rsp, 32768
+				mov @t0, rsp
+			elseif_arch aarch64
+				sub sp, sp, #32768
+				mov @t0, sp
+			end
+			mem64[a0 + GzipDecompressOpts.win32k] = t0
+			invoke decompress_scratch
+			if_arch x86
+				add rsp, 32768
+			elseif_arch aarch64
+				add sp, sp, #32768
+			end
+		end
+		ret
 	end
 
-compress_with_os:
+compress_scratch:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_src @ abi.s0, s_slen @ abi.s1, s_dst @ abi.s2, s_clen @ abi.s3, s_os @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scratch: u8[8192]), align 16
-			if a2 == 0 then
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			if a0 == 0 then
 				goto .co_invalid
 			end
-			if a1 ~= 0 then
-				if a0 == 0 then
+
+			s_src = mem64[a0 + GzipCompressOpts.src]
+			s_slen = mem64[a0 + GzipCompressOpts.src_len]
+			s_dst = mem64[a0 + GzipCompressOpts.dst]
+			a3 = mem64[a0 + GzipCompressOpts.dst_cap]
+			t1 = mem64[a0 + GzipCompressOpts.scratch]
+			s_os = mem8[a0 + GzipCompressOpts.os_byte]
+
+			if s_dst == 0 then
+				goto .co_invalid
+			end
+			if t1 == 0 then
+				goto .co_invalid
+			end
+			if s_slen ~= 0 then
+				if s_src == 0 then
 					goto .co_invalid
 				end
 			end
 			if a3 <u 18 then
 				goto .co_overflow
 			end
-
-			s_src = a0
-			s_slen = a1
-			s_dst = a2
-			s_os = a4
-			s_os &= 0xff
 
 			// Emit 10-byte RFC 1952 header
 			t0 = 0x1f
@@ -575,11 +766,23 @@ compress_with_os:
 			mem8[s_dst + 9] = s_os:32
 
 			// Compress raw DEFLATE payload into dst + 10 (cap = dst_cap - 18)
+			a0 = s_src
+			a1 = s_slen
 			a2 = s_dst
 			a2 += 10
 			a3 -= 18
-			addr_stack @a4, frame.scratch
-			invoke deflate.compress
+			if_abi win64_x64
+				sub rsp, 48
+				mov [rsp + 32], @t1
+				call deflate.compress
+				add rsp, 48
+			elseif_arch x86_64
+				mov r8, @t1
+				call deflate.compress
+			elseif_arch aarch64
+				mov x4, @t1
+				bl deflate.compress
+			end
 			if r1 == 0 then
 				goto .co_overflow
 			end
@@ -631,10 +834,124 @@ compress_with_os:
 		ret
 	end
 
+compress_with_os:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
+
+		frame save abi.lr, locals(opts: u8[48]), align 16
+			mem64[stack + frame.opts + GzipCompressOpts.src] = a0
+			mem64[stack + frame.opts + GzipCompressOpts.src_len] = a1
+			mem64[stack + frame.opts + GzipCompressOpts.dst] = a2
+			mem64[stack + frame.opts + GzipCompressOpts.dst_cap] = a3
+			mem8[stack + frame.opts + GzipCompressOpts.os_byte] = t1:32
+			t0 = 0
+			mem8[stack + frame.opts + GzipCompressOpts._pad0] = t0:32
+			mem16[stack + frame.opts + GzipCompressOpts._pad1] = t0:32
+			mem32[stack + frame.opts + GzipCompressOpts._pad2] = t0:32
+			addr_stack @a0, frame.opts
+
+			// Reserve 8 KiB deflate scratch on stack (probing every 4 KiB guard page downward on Win64!)
+			if_abi win64_x64
+				mov @t0, rsp
+				mov @t1, 2
+				.probe_cmp_x64:
+				sub @t0, 4096
+				mov byte [@t0], 0
+				sub @t1, 1
+				jnz .probe_cmp_x64
+				sub rsp, 8192
+				mov @t0, rsp
+			elseif_abi win64_a64
+				mov @t0, sp
+				mov @t1, #2
+				.probe_cmp_a64:
+				sub @t0, @t0, #4096
+				str xzr, [@t0]
+				subs @t1, @t1, #1
+				b.ne .probe_cmp_a64
+				sub sp, sp, #8192
+				mov @t0, sp
+			elseif_arch x86
+				sub rsp, 8192
+				mov @t0, rsp
+			elseif_arch aarch64
+				sub sp, sp, #8192
+				mov @t0, sp
+			end
+			mem64[a0 + GzipCompressOpts.scratch] = t0
+			invoke compress_scratch
+			if_arch x86
+				add rsp, 8192
+			elseif_arch aarch64
+				add sp, sp, #8192
+			end
+		end
+		ret
+	end
+
 compress:
 	do
-		let a4 @ abi.arg4
-		a4 = OS_UNKNOWN
-		tail_invoke compress_with_os
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, locals(opts: u8[48]), align 16
+			mem64[stack + frame.opts + GzipCompressOpts.src] = a0
+			mem64[stack + frame.opts + GzipCompressOpts.src_len] = a1
+			mem64[stack + frame.opts + GzipCompressOpts.dst] = a2
+			mem64[stack + frame.opts + GzipCompressOpts.dst_cap] = a3
+			t0 = OS_UNKNOWN
+			mem8[stack + frame.opts + GzipCompressOpts.os_byte] = t0:32
+			t0 = 0
+			mem8[stack + frame.opts + GzipCompressOpts._pad0] = t0:32
+			mem16[stack + frame.opts + GzipCompressOpts._pad1] = t0:32
+			mem32[stack + frame.opts + GzipCompressOpts._pad2] = t0:32
+			addr_stack @a0, frame.opts
+
+			// Reserve 8 KiB deflate scratch on stack (probing every 4 KiB guard page downward on Win64!)
+			if_abi win64_x64
+				mov @t0, rsp
+				mov @t1, 2
+				.probe_c_x64:
+				sub @t0, 4096
+				mov byte [@t0], 0
+				sub @t1, 1
+				jnz .probe_c_x64
+				sub rsp, 8192
+				mov @t0, rsp
+			elseif_abi win64_a64
+				mov @t0, sp
+				mov @t1, #2
+				.probe_c_a64:
+				sub @t0, @t0, #4096
+				str xzr, [@t0]
+				subs @t1, @t1, #1
+				b.ne .probe_c_a64
+				sub sp, sp, #8192
+				mov @t0, sp
+			elseif_arch x86
+				sub rsp, 8192
+				mov @t0, rsp
+			elseif_arch aarch64
+				sub sp, sp, #8192
+				mov @t0, sp
+			end
+			mem64[a0 + GzipCompressOpts.scratch] = t0
+			invoke compress_scratch
+			if_arch x86
+				add rsp, 8192
+			elseif_arch aarch64
+				add sp, sp, #8192
+			end
+		end
+		ret
 	end
 end

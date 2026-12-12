@@ -2593,6 +2593,690 @@ if_arch x86_64
 	bits 64
 
 	import "parse.asm" as prs
+	if_abi win64_x64
+		contract _prs_skip_ws
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, rdx, r8, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract _prs_tok_eq
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, r8, r9, r10, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract _prs_scan_u32
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, r11, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract _prs_scan_i64
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract _prs_scan_f32
+			inputs    rdi, rsi
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1, xmm2, flags
+			stack_max 144
+			stack_net 0
+		end
+
+		contract _prs_scan_f64
+			inputs    rdi, rsi
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1, xmm2, flags
+			stack_max 96
+			stack_net 0
+		end
+
+	contract _sysv_scan_hex4
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, r8, r9, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_scan_string
+		inputs    rdi, rsi
+		outputs   rax, rdx, rcx
+		clobbers  r8..r11, xmm0..xmm5, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_scan_number
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, rdx, r8, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_skip_value
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	contract _sysv_validate
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract _sysv_unescape_span
+		inputs    rdi, rsi, rdx, rcx
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 80
+		stack_net 0
+	end
+
+	contract _sysv_string_equals_cstr
+		inputs    rdi, rsi, rdx, rcx
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	contract _sysv_read_bool
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, r8, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_read_u32
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract _sysv_read_i64
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, rsi, rdi, r8..r11, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract _sysv_object_begin
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, rdx, rdi, r8, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	contract _sysv_object_key
+		inputs    rdi, rsi
+		outputs   rax, rdx, rcx, r8
+		clobbers  rsi, rdi, r9..r11, xmm0..xmm5, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract _sysv_object_step
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, rdx, rdi, r8, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	contract _sysv_array_begin
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, rdx, rdi, r8, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	contract _sysv_array_step
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, rdx, rdi, r8, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	contract _sysv_parse
+		inputs    rdi, rsi, rdx, rcx, r8
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+		stack_max 768
+		stack_net 0
+	end
+
+	contract _sysv_first_child
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, r8, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_next
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, r8, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_token_equals
+		inputs    rdi, rsi, rdx
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	contract _sysv_object_get
+		inputs    rdi, rsi, rdx
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 288
+		stack_net 0
+	end
+
+	contract _sysv_array_get
+		inputs    rdi, rsi, rdx
+		outputs   rax
+		clobbers  rcx, rdx, r8, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_unescape
+		inputs    rdi, rsi, rdx, rcx
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	contract _sysv_as_bool
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, r8, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_as_u32
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 48
+		stack_net 0
+	end
+
+	contract _sysv_as_i64
+		inputs    rdi, rsi
+		outputs   rax, rdx
+		clobbers  rcx, rsi, rdi, r8..r11, flags
+		stack_max 48
+		stack_net 0
+	end
+
+	contract _sysv_writer_init
+		inputs    rdi, rsi, rdx
+		outputs   none
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_writer_raw
+		inputs    rdi, rsi, rdx
+		outputs   rax
+		clobbers  rcx, rdx, rsi, r8..r10, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _sysv_writer_string
+		inputs    rdi, rsi, rdx
+		outputs   rax
+		clobbers  rcx, rdx, rsi, r8..r11, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract _sysv_writer_u64
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 96
+		stack_net 0
+	end
+
+	contract _sysv_writer_i64
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	contract _sysv_writer_bool
+		inputs    rdi, rsi
+		outputs   rax
+		clobbers  rcx, rdx, rsi, r8..r10, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	contract _sysv_writer_null
+		inputs    rdi
+		outputs   rax
+		clobbers  rcx, rdx, rsi, r8..r10, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	contract _sysv_read_f32
+		inputs    rdi, rsi
+		outputs   rax, xmm0
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract _sysv_read_f64
+		inputs    rdi, rsi
+		outputs   rax, xmm0
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	contract _sysv_read_f32_array
+		inputs    rdi, rsi, rdx, rcx, r8
+		outputs   rax, rdx
+		clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+		stack_max 288
+		stack_net 0
+	end
+
+	contract _sysv_as_f32
+		inputs    rdi, rsi
+		outputs   rax, xmm0
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	contract _sysv_as_f64
+		inputs    rdi, rsi
+		outputs   rax, xmm0
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract _sysv_as_f32_array
+		inputs    rdi, rsi, rdx, rcx, r8
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+		stack_max 320
+		stack_net 0
+	end
+
+		// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
+		contract _sysv_read_f64_bits
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+			stack_max 192
+			stack_net 0
+		end
+
+		// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
+		contract _sysv_read_f32_bits
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+			stack_max 224
+			stack_net 0
+		end
+
+		// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
+		contract _sysv_as_f64_bits
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+			stack_max 224
+			stack_net 0
+		end
+
+		// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
+		contract _sysv_as_f32_bits
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+			stack_max 256
+			stack_net 0
+		end
+
+		contract scan_hex4
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract scan_string
+			inputs    rcx, rdx
+			outputs   rax, rdx, rcx
+			clobbers  r8..r11, xmm0..xmm5, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract scan_number
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, r8, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract skip_value
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 256
+			stack_net 0
+		end
+		contract validate
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 288
+			stack_net 0
+		end
+		contract unescape_span
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 112
+			stack_net 0
+		end
+		contract string_equals_cstr
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 192
+			stack_net 0
+		end
+		contract read_bool
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract read_u32
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 96
+			stack_net 0
+		end
+		contract read_i64
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 96
+			stack_net 0
+		end
+		contract object_begin
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract object_key
+			inputs    rcx, rdx
+			outputs   rax, rdx, rcx, r8
+			clobbers  r9..r11, xmm0..xmm5, flags
+			stack_max 96
+			stack_net 0
+		end
+		contract object_step
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract array_begin
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract array_step
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract parse
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 800
+			stack_net 0
+		end
+		contract first_child
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract next
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract token_equals
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 256
+			stack_net 0
+		end
+		contract object_get
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 320
+			stack_net 0
+		end
+		contract array_get
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract unescape
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 144
+			stack_net 0
+		end
+		contract as_bool
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract as_u32
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 80
+			stack_net 0
+		end
+		contract as_i64
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 80
+			stack_net 0
+		end
+		contract writer_init
+			inputs    rcx, rdx, r8
+			outputs   none
+			clobbers  rcx, rdx, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract writer_raw
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8..r10, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract writer_string
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 96
+			stack_net 0
+		end
+		contract writer_u64
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 128
+			stack_net 0
+		end
+		contract writer_i64
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 144
+			stack_net 0
+		end
+		contract writer_bool
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, r8..r10, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract writer_null
+			inputs    rcx
+			outputs   rax
+			clobbers  rcx, rdx, r8..r10, flags
+			stack_max 64
+			stack_net 0
+		end
+		contract read_f32
+			inputs    rcx, rdx
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1, xmm2, flags
+			stack_max 256
+			stack_net 0
+		end
+		contract read_f64
+			inputs    rcx, rdx
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1, xmm2, flags
+			stack_max 224
+			stack_net 0
+		end
+		contract read_f32_array
+			inputs    rcx, rdx, r8, r9
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, xmm0..xmm2, flags
+			stack_max 320
+			stack_net 0
+		end
+		contract as_f32
+			inputs    rcx, rdx
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1, xmm2, flags
+			stack_max 288
+			stack_net 0
+		end
+		contract as_f64
+			inputs    rcx, rdx
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1, xmm2, flags
+			stack_max 256
+			stack_net 0
+		end
+		contract as_f32_array
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, xmm0..xmm2, flags
+			stack_max 352
+			stack_net 0
+		end
+		contract read_f64_bits
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, xmm0..xmm2, flags
+			stack_max 256
+			stack_net 0
+		end
+		contract read_f32_bits
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, xmm0..xmm2, flags
+			stack_max 288
+			stack_net 0
+		end
+		contract as_f64_bits
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, xmm0..xmm2, flags
+			stack_max 288
+			stack_net 0
+		end
+		contract as_f32_bits
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, xmm0..xmm2, flags
+			stack_max 320
+			stack_net 0
+		end
+	else
 
 	contract scan_hex4
 		inputs    rdi, rsi
@@ -2937,7 +3621,342 @@ if_arch x86_64
 		end
 	end
 
+	end
+
 	region text, align=16
+
+	if_abi win64_x64
+		_prs_skip_ws:
+			mov rcx, rdi
+			mov rdx, rsi
+			jmp prs.skip_ws
+
+		_prs_tok_eq:
+			mov rcx, rdi
+			mov r8, rdx
+			mov rdx, rsi
+			jmp prs.tok_eq
+
+		_prs_scan_u32:
+			mov rcx, rdi
+			mov rdx, rsi
+			jmp prs.scan_u32
+
+		_prs_scan_i64:
+			mov rcx, rdi
+			mov rdx, rsi
+			jmp prs.scan_i64
+
+		scan_hex4:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_scan_hex4
+			end
+			ret
+
+		scan_string:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_scan_string
+			end
+			ret
+
+		scan_number:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_scan_number
+			end
+			ret
+
+		skip_value:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_skip_value
+			end
+			ret
+
+		validate:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_validate
+			end
+			ret
+
+		unescape_span:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				mov rcx, r9
+				call _sysv_unescape_span
+			end
+			ret
+
+		string_equals_cstr:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				mov rcx, r9
+				call _sysv_string_equals_cstr
+			end
+			ret
+
+		read_bool:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_read_bool
+			end
+			ret
+
+		read_u32:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_read_u32
+			end
+			ret
+
+		read_i64:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_read_i64
+			end
+			ret
+
+		object_begin:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_object_begin
+			end
+			ret
+
+		object_key:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_object_key
+			end
+			ret
+
+		object_step:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_object_step
+			end
+			ret
+
+		array_begin:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_array_begin
+			end
+			ret
+
+		array_step:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_array_step
+			end
+			ret
+
+		parse:
+			mov r10, [rsp + 40]
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				mov rcx, r9
+				mov r8, r10
+				call _sysv_parse
+			end
+			ret
+
+		first_child:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_first_child
+			end
+			ret
+
+		next:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_next
+			end
+			ret
+
+		token_equals:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				call _sysv_token_equals
+			end
+			ret
+
+		object_get:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				call _sysv_object_get
+			end
+			ret
+
+		array_get:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				call _sysv_array_get
+			end
+			ret
+
+		unescape:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				mov rcx, r9
+				call _sysv_unescape
+			end
+			ret
+
+		as_bool:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_as_bool
+			end
+			ret
+
+		as_u32:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_as_u32
+			end
+			ret
+
+		as_i64:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_as_i64
+			end
+			ret
+
+		writer_init:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				call _sysv_writer_init
+			end
+			ret
+
+		writer_raw:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				call _sysv_writer_raw
+			end
+			ret
+
+		writer_string:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				call _sysv_writer_string
+			end
+			ret
+
+		writer_u64:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_writer_u64
+			end
+			ret
+
+		writer_i64:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_writer_i64
+			end
+			ret
+
+		writer_bool:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_writer_bool
+			end
+			ret
+
+		writer_null:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				call _sysv_writer_null
+			end
+			ret
+
+	else
+		alias _prs_skip_ws = prs.skip_ws
+		alias _prs_tok_eq = prs.tok_eq
+		alias _prs_scan_u32 = prs.scan_u32
+		alias _prs_scan_i64 = prs.scan_i64
+		alias _sysv_scan_hex4 = scan_hex4
+		alias _sysv_scan_string = scan_string
+		alias _sysv_scan_number = scan_number
+		alias _sysv_skip_value = skip_value
+		alias _sysv_validate = validate
+		alias _sysv_unescape_span = unescape_span
+		alias _sysv_string_equals_cstr = string_equals_cstr
+		alias _sysv_read_bool = read_bool
+		alias _sysv_read_u32 = read_u32
+		alias _sysv_read_i64 = read_i64
+		alias _sysv_object_begin = object_begin
+		alias _sysv_object_key = object_key
+		alias _sysv_object_step = object_step
+		alias _sysv_array_begin = array_begin
+		alias _sysv_array_step = array_step
+		alias _sysv_parse = parse
+		alias _sysv_first_child = first_child
+		alias _sysv_next = next
+		alias _sysv_token_equals = token_equals
+		alias _sysv_object_get = object_get
+		alias _sysv_array_get = array_get
+		alias _sysv_unescape = unescape
+		alias _sysv_as_bool = as_bool
+		alias _sysv_as_u32 = as_u32
+		alias _sysv_as_i64 = as_i64
+		alias _sysv_writer_init = writer_init
+		alias _sysv_writer_raw = writer_raw
+		alias _sysv_writer_string = writer_string
+		alias _sysv_writer_u64 = writer_u64
+		alias _sysv_writer_i64 = writer_i64
+		alias _sysv_writer_bool = writer_bool
+		alias _sysv_writer_null = writer_null
+	end
+
 
 	align 16
 	_j_q_mask:   byte 0x22,0x22,0x22,0x22, 0x22,0x22,0x22,0x22, 0x22,0x22,0x22,0x22, 0x22,0x22,0x22,0x22
@@ -2945,7 +3964,11 @@ if_arch x86_64
 	_j_ctl_mask: byte 0x1f,0x1f,0x1f,0x1f, 0x1f,0x1f,0x1f,0x1f, 0x1f,0x1f,0x1f,0x1f, 0x1f,0x1f,0x1f,0x1f
 
 	// scan_hex4(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=u16_val
-	scan_hex4:
+	if_abi win64_x64
+		_sysv_scan_hex4:
+	else
+		scan_hex4:
+	end
 		lea rax, [rdi + 4]
 		cmp rax, rsi
 		ja .fail
@@ -2977,7 +4000,11 @@ if_arch x86_64
 
 		// scan_string(rdi=cur_at_quote, rsi=end) -> rax=after_quote (0 on fail), rdx=content_end, rcx=flags
 		// Strict RFC 8259 string scanner with baseline SSE2 16B-at-a-time UTF-8-safe fast path.
-	scan_string:
+	if_abi win64_x64
+		_sysv_scan_string:
+	else
+		scan_string:
+	end
 		cmp rdi, rsi
 		jae .fail
 		cmp byte [rdi], '"'
@@ -3226,7 +4253,11 @@ if_arch x86_64
 
 		// scan_number(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail)
 		// Strict RFC 8259 number grammar: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE][+-]?[0-9]+)?
-	scan_number:
+	if_abi win64_x64
+		_sysv_scan_number:
+	else
+		scan_number:
+	end
 		mov rax, rdi
 		cmp rax, rsi
 		jae .fail
@@ -3324,7 +4355,11 @@ if_arch x86_64
 		ret
 
 		// skip_value(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), iterative <= JSON_MAX_DEPTH
-	skip_value:
+	if_abi win64_x64
+		_sysv_skip_value:
+	else
+		skip_value:
+	end
 		frame save rbx, r12, r13, locals(stk: u8[64]), align 16
 			mov rbx, rdi                // cur
 			mov r12, rsi                // end
@@ -3332,7 +4367,7 @@ if_arch x86_64
 		.val:
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -3352,7 +4387,7 @@ if_arch x86_64
 			// Number
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_number
+			call _sysv_scan_number
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3361,7 +4396,7 @@ if_arch x86_64
 		.str:
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_string
+			call _sysv_scan_string
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3402,7 +4437,7 @@ if_arch x86_64
 			add rbx, 1
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -3416,16 +4451,16 @@ if_arch x86_64
 		.obj_key:
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_string
+			call _sysv_scan_string
 			test rax, rax
 			jz .fail
 			mov rdi, rax
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -3440,7 +4475,7 @@ if_arch x86_64
 			add rbx, 1
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -3458,7 +4493,7 @@ if_arch x86_64
 			jz .ok
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -3498,18 +4533,22 @@ if_arch x86_64
 		ret
 
 		// validate(rdi=src, rsi=len) -> rax=1 if valid RFC 8259 JSON, else 0
-	validate:
+	if_abi win64_x64
+		_sysv_validate:
+	else
+		validate:
+	end
 		frame save rbx, align 16
 			test rdi, rdi
 			jz .bad
 			lea rbx, [rdi + rsi]
 			mov rsi, rbx
-			call skip_value
+			call _sysv_skip_value
 			test rax, rax
 			jz .bad
 			mov rdi, rax
 			mov rsi, rbx
-			call prs.skip_ws
+			call _prs_skip_ws
 			cmp rax, rbx
 			jne .bad
 			mov eax, 1
@@ -3523,7 +4562,11 @@ if_arch x86_64
 		// unescape_span(rdi=start, rsi=end, rdx=dst, rcx=cap) -> rax=decoded_len (-1 on overflow/err)
 		// Decodes RFC 8259 string content (including UTF-16 surrogate pairs -> 4-byte UTF-8; rejects lone surrogates).
 		// NUL-terminates dst if cap > decoded_len.
-	unescape_span:
+	if_abi win64_x64
+		_sysv_unescape_span:
+	else
+		unescape_span:
+	end
 		frame save rbx, rbp, r12, r13, r14, align 16
 			cmp rdi, rsi
 			ja .fail
@@ -3583,7 +4626,7 @@ if_arch x86_64
 			jne .fail
 			mov rdi, r12
 			mov rsi, r13
-			call scan_hex4
+			call _sysv_scan_hex4
 			test rax, rax
 			jz .fail
 			mov r12, rax
@@ -3606,7 +4649,7 @@ if_arch x86_64
 			mov r11d, r10d              // save high surrogate
 			lea rdi, [r12 + 2]
 			mov rsi, r13
-			call scan_hex4
+			call _sysv_scan_hex4
 			test rax, rax
 			jz .fail
 			mov r12, rax
@@ -3714,7 +4757,11 @@ if_arch x86_64
 		// string_equals_cstr(rdi=str_start, rsi=str_end, rdx=has_esc, rcx=cstr*) -> rax=1 if exact match, else 0
 		// Fast path (has_esc==0): direct prs.tok_eq. Escaped path: streaming unescape compare (O(1) stack,
 		// arbitrary key length, full surrogate pairs, rejects embedded \u0000 cleanly).
-	string_equals_cstr:
+	if_abi win64_x64
+		_sysv_string_equals_cstr:
+	else
+		string_equals_cstr:
+	end
 		frame save rbx, r12, r13, r14, locals(u8tmp: u8[8]), align 16
 			test rcx, rcx
 			jz .no
@@ -3723,7 +4770,7 @@ if_arch x86_64
 			test rdx, rdx
 			jnz .esc_path
 			mov rdx, rcx
-			call prs.tok_eq
+			call _prs_tok_eq
 			jmp .done
 		.esc_path:
 			mov rbx, rdi                // cur
@@ -3755,7 +4802,7 @@ if_arch x86_64
 			// Peek if high surrogate (D800..DBFF) -> include trailing 6-byte low surrogate
 			lea rdi, [rbx + 2]
 			mov rsi, r12
-			call scan_hex4
+			call _sysv_scan_hex4
 			test rax, rax
 			jz .no
 			and edx, 0xfc00
@@ -3769,7 +4816,7 @@ if_arch x86_64
 			mov rsi, r14
 			lea rdx, [rsp + frame.u8tmp]
 			mov ecx, 4
-			call unescape_span
+			call _sysv_unescape_span
 			cmp rax, 1
 			jl .no
 			mov r9, rax                 // 1..4 decoded UTF-8 bytes
@@ -3803,7 +4850,11 @@ if_arch x86_64
 		// ---- Streaming Cursor Value Readers ----
 
 		// read_bool(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=0 or 1
-	read_bool:
+	if_abi win64_x64
+		_sysv_read_bool:
+	else
+		read_bool:
+	end
 		mov rax, rdi
 	.ws:
 		cmp rax, rsi
@@ -3851,20 +4902,24 @@ if_arch x86_64
 
 		// read_u32(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=u32_val
 		// Strictly rejects negative, leading-zero, fractional, or exponent tokens.
-	read_u32:
+	if_abi win64_x64
+		_sysv_read_u32:
+	else
+		read_u32:
+	end
 		frame save rbx, r12, r13, align 16
 			mov r12, rsi                // end
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax                // num_start
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_number
+			call _sysv_scan_number
 			test rax, rax
 			jz .fail
 			mov r13, rax                // num_end
 			mov rdi, rbx
 			mov rsi, r13
-			call prs.scan_u32
+			call _prs_scan_u32
 			cmp rax, r13
 			jne .fail
 			jmp .done
@@ -3877,20 +4932,24 @@ if_arch x86_64
 
 		// read_i64(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=i64_val
 		// Strictly validates RFC 8259 integer token (no '+', no leading zero, no frac/exp).
-	read_i64:
+	if_abi win64_x64
+		_sysv_read_i64:
+	else
+		read_i64:
+	end
 		frame save rbx, r12, r13, align 16
 			mov r12, rsi                // end
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax                // num_start
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_number
+			call _sysv_scan_number
 			test rax, rax
 			jz .fail
 			mov r13, rax                // num_end
 			mov rdi, rbx
 			mov rsi, r13
-			call prs.scan_i64
+			call _prs_scan_i64
 			cmp rax, r13
 			jne .fail
 			jmp .done
@@ -3904,16 +4963,20 @@ if_arch x86_64
 		// ---- Streaming Cursor Container Helpers (Zero-Memory RFC 8259 Iteration) ----
 
 		// object_begin(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=is_empty (1 if '{}' closed, 0 if keys follow)
-	object_begin:
+	if_abi win64_x64
+		_sysv_object_begin:
+	else
+		object_begin:
+	end
 		frame save rbx, align 16
 			mov rbx, rsi
-			call prs.skip_ws
+			call _prs_skip_ws
 			cmp rax, rbx
 			jae .fail
 			cmp byte [rax], '{'
 			jne .fail
 			lea rdi, [rax + 1]
-			call prs.skip_ws
+			call _prs_skip_ws
 			cmp rax, rbx
 			jae .fail
 			cmp byte [rax], '}'
@@ -3932,14 +4995,18 @@ if_arch x86_64
 		ret
 
 		// object_key(rdi=cur, rsi=end) -> rax=val_cur (0 on fail), rdx=k_start, rcx=k_end, r8=k_has_esc (0|1)
-	object_key:
+	if_abi win64_x64
+		_sysv_object_key:
+	else
+		object_key:
+	end
 		frame save rbx, rbp, r12, r13, r14, align 16
 			mov rbx, rsi                // end
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov r12, rax                // opening '"' ptr
 			mov rdi, r12
 			mov rsi, rbx
-			call scan_string
+			call _sysv_scan_string
 			test rax, rax
 			jz .fail
 			lea r13, [r12 + 1]          // k_start
@@ -3949,14 +5016,14 @@ if_arch x86_64
 			and ebp, 1                  // k_has_esc (0 or 1)
 			mov rdi, rax
 			mov rsi, rbx
-			call prs.skip_ws
+			call _prs_skip_ws
 			cmp rax, rbx
 			jae .fail
 			cmp byte [rax], ':'
 			jne .fail
 			lea rdi, [rax + 1]
 			mov rsi, rbx
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rdx, r13
 			mov rcx, r14
 			mov r8, rbp
@@ -3971,10 +5038,14 @@ if_arch x86_64
 		ret
 
 		// object_step(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=more (1 if ',', 0 if '}' closed)
-	object_step:
+	if_abi win64_x64
+		_sysv_object_step:
+	else
+		object_step:
+	end
 		frame save rbx, align 16
 			mov rbx, rsi
-			call prs.skip_ws
+			call _prs_skip_ws
 			cmp rax, rbx
 			jae .fail
 			movzx ecx, byte [rax]
@@ -3997,16 +5068,20 @@ if_arch x86_64
 		ret
 
 		// array_begin(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=is_empty (1 if '[]' closed, 0 if elems follow)
-	array_begin:
+	if_abi win64_x64
+		_sysv_array_begin:
+	else
+		array_begin:
+	end
 		frame save rbx, align 16
 			mov rbx, rsi
-			call prs.skip_ws
+			call _prs_skip_ws
 			cmp rax, rbx
 			jae .fail
 			cmp byte [rax], '['
 			jne .fail
 			lea rdi, [rax + 1]
-			call prs.skip_ws
+			call _prs_skip_ws
 			cmp rax, rbx
 			jae .fail
 			cmp byte [rax], ']'
@@ -4025,10 +5100,14 @@ if_arch x86_64
 		ret
 
 		// array_step(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=more (1 if ',', 0 if ']' closed)
-	array_step:
+	if_abi win64_x64
+		_sysv_array_step:
+	else
+		array_step:
+	end
 		frame save rbx, align 16
 			mov rbx, rsi
-			call prs.skip_ws
+			call _prs_skip_ws
 			cmp rax, rbx
 			jae .fail
 			movzx ecx, byte [rax]
@@ -4052,7 +5131,11 @@ if_arch x86_64
 
 		// parse(rdi=src, rsi=len, rdx=JsonToken* toks, rcx=cap, r8=JsonDoc* out) -> rax=1 ok / 0 fail
 		// Iterative RFC 8259 flat DOM parser with O(1) next_sibling links (matches AArch64 ABI).
-	parse:
+	if_abi win64_x64
+		_sysv_parse:
+	else
+		parse:
+	end
 		frame save rbx, rbp, r12, r13, r14, locals(doc: u64, src: u64, end_p: u64, toks: u64, cap: u32, cnt: u32, depth: u32, pad0: u32, p_idx: i32[64], last_c: i32[64], kind_s: u8[64]), align 16
 			test rdi, rdi
 			jz .fail
@@ -4093,7 +5176,7 @@ if_arch x86_64
 		.parse_val:
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -4157,7 +5240,7 @@ if_arch x86_64
 			mov byte [rbp + JsonToken.kind], JSON_NUMBER
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_number
+			call _sysv_scan_number
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4169,7 +5252,7 @@ if_arch x86_64
 			mov byte [rbp + JsonToken.kind], JSON_STRING
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_string
+			call _sysv_scan_string
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4222,7 +5305,7 @@ if_arch x86_64
 			add rbx, 1
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -4249,7 +5332,7 @@ if_arch x86_64
 			add rbx, 1
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -4273,7 +5356,7 @@ if_arch x86_64
 		.parse_key:
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			mov r14d, [rsp + frame.cnt]
 			cmp r14d, [rsp + frame.cap]
@@ -4284,7 +5367,7 @@ if_arch x86_64
 
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_string
+			call _sysv_scan_string
 			test rax, rax
 			jz .fail
 			mov byte [rbp + JsonToken.kind], JSON_STRING
@@ -4318,7 +5401,7 @@ if_arch x86_64
 			// Expect ':' then parse value
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -4333,7 +5416,7 @@ if_arch x86_64
 			jz .finish
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax
 			cmp rbx, r12
 			jae .fail
@@ -4377,7 +5460,7 @@ if_arch x86_64
 		.finish:
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			call _prs_skip_ws
 			cmp rax, r12
 			jne .fail
 			mov eax, [rsp + frame.cnt]
@@ -4392,7 +5475,11 @@ if_arch x86_64
 		ret
 
 		// first_child(rdi=JsonDoc*, esi=tok_idx) -> rax=child_idx (sign-extended i64) or -1
-	first_child:
+	if_abi win64_x64
+		_sysv_first_child:
+	else
+		first_child:
+	end
 		test rdi, rdi
 		jz .none
 		cmp esi, [rdi + JsonDoc.count]
@@ -4412,7 +5499,11 @@ if_arch x86_64
 		ret
 
 		// next(rdi=JsonDoc*, esi=tok_idx) -> rax=next_sibling (sign-extended i64) or -1
-	next:
+	if_abi win64_x64
+		_sysv_next:
+	else
+		next:
+	end
 		test rdi, rdi
 		jz .none
 		cmp esi, [rdi + JsonDoc.count]
@@ -4427,7 +5518,11 @@ if_arch x86_64
 		ret
 
 		// token_equals(rdi=JsonDoc*, esi=tok_idx, rdx=cstr) -> rax=1 if equal, else 0
-	token_equals:
+	if_abi win64_x64
+		_sysv_token_equals:
+	else
+		token_equals:
+	end
 		frame align 16
 			test rdi, rdi
 			jz .no
@@ -4452,7 +5547,7 @@ if_arch x86_64
 			lea rsi, [r9 + r10]         // end
 			mov rdx, r11                // has_esc
 			mov rcx, r8                 // cstr*
-			call string_equals_cstr
+			call _sysv_string_equals_cstr
 			jmp .done
 		.no:
 			xor eax, eax
@@ -4461,7 +5556,11 @@ if_arch x86_64
 		ret
 
 		// object_get(rdi=JsonDoc*, esi=obj_idx, rdx=key_cstr) -> rax=val_tok_idx or -1
-	object_get:
+	if_abi win64_x64
+		_sysv_object_get:
+	else
+		object_get:
+	end
 		frame save rbx, r12, r13, r14, align 16
 			test rdi, rdi
 			jz .not_found
@@ -4485,7 +5584,7 @@ if_arch x86_64
 			mov rdi, rbx
 			mov esi, r14d
 			mov rdx, r12
-			call token_equals
+			call _sysv_token_equals
 			test eax, eax
 			jnz .found
 			mov eax, r14d
@@ -4503,7 +5602,11 @@ if_arch x86_64
 		ret
 
 		// array_get(rdi=JsonDoc*, esi=arr_idx, edx=elem_i) -> rax=elem_tok_idx or -1
-	array_get:
+	if_abi win64_x64
+		_sysv_array_get:
+	else
+		array_get:
+	end
 		test rdi, rdi
 		jz .no
 		cmp esi, [rdi + JsonDoc.count]
@@ -4534,7 +5637,11 @@ if_arch x86_64
 		ret
 
 		// unescape(rdi=JsonDoc*, esi=tok_idx, rdx=dst, rcx=cap) -> rax=decoded_len (-1 on err)
-	unescape:
+	if_abi win64_x64
+		_sysv_unescape:
+	else
+		unescape:
+	end
 		frame align 16
 			cmp esi, [rdi + JsonDoc.count]
 			jae .bad
@@ -4547,7 +5654,7 @@ if_arch x86_64
 			mov r11d, [r8 + rax + JsonToken.end_off]
 			lea rdi, [r9 + r10]
 			lea rsi, [r9 + r11]
-			call unescape_span
+			call _sysv_unescape_span
 			jmp .done
 		.bad:
 			mov rax, -1
@@ -4556,7 +5663,11 @@ if_arch x86_64
 		ret
 
 		// as_bool(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=0/1 bool val
-	as_bool:
+	if_abi win64_x64
+		_sysv_as_bool:
+	else
+		as_bool:
+	end
 		cmp esi, [rdi + JsonDoc.count]
 		jae .no
 		mov r8, [rdi + JsonDoc.tokens]
@@ -4576,7 +5687,11 @@ if_arch x86_64
 		ret
 
 		// as_u32(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=u32_val
-	as_u32:
+	if_abi win64_x64
+		_sysv_as_u32:
+	else
+		as_u32:
+	end
 		frame save rbx, align 16
 			cmp esi, [rdi + JsonDoc.count]
 			jae .no
@@ -4590,7 +5705,7 @@ if_arch x86_64
 			lea rdi, [r9 + rcx]
 			lea rbx, [r9 + r8]
 			mov rsi, rbx
-			call prs.scan_u32
+			call _prs_scan_u32
 			cmp rax, rbx
 			jne .no
 			mov eax, 1
@@ -4603,7 +5718,11 @@ if_arch x86_64
 		ret
 
 		// as_i64(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=i64_val
-	as_i64:
+	if_abi win64_x64
+		_sysv_as_i64:
+	else
+		as_i64:
+	end
 		frame save rbx, align 16
 			cmp esi, [rdi + JsonDoc.count]
 			jae .no
@@ -4617,7 +5736,7 @@ if_arch x86_64
 			lea rdi, [r9 + rcx]
 			lea rbx, [r9 + r8]
 			mov rsi, rbx
-			call prs.scan_i64
+			call _prs_scan_i64
 			cmp rax, rbx
 			jne .no
 			mov eax, 1
@@ -4632,7 +5751,11 @@ if_arch x86_64
 		// ---- Overflow-Safe RFC 8259 JSON Writer (sticky err flag) ----
 
 		// writer_init(rdi=JsonWriter*, rsi=buf, rdx=cap)
-	writer_init:
+	if_abi win64_x64
+		_sysv_writer_init:
+	else
+		writer_init:
+	end
 		mov [rdi + JsonWriter.buf], rsi
 		mov qword [rdi + JsonWriter.len], 0
 		mov [rdi + JsonWriter.cap], rdx
@@ -4641,7 +5764,11 @@ if_arch x86_64
 		ret
 
 		// writer_raw(rdi=JsonWriter*, rsi=bytes, rdx=len) -> rax=1 ok / 0 overflow
-	writer_raw:
+	if_abi win64_x64
+		_sysv_writer_raw:
+	else
+		writer_raw:
+	end
 		test rdi, rdi
 		jz .fail
 		cmp dword [rdi + JsonWriter.err], 0
@@ -4683,7 +5810,11 @@ if_arch x86_64
 
 		// writer_string(rdi=JsonWriter*, rsi=utf8_bytes, rdx=len) -> rax=1 ok / 0 overflow
 		// Emits quoted & RFC 8259 escaped JSON string atomically (rolls back on overflow).
-	writer_string:
+	if_abi win64_x64
+		_sysv_writer_string:
+	else
+		writer_string:
+	end
 		frame save rbx, r12, r13, align 16
 			cmp dword [rdi + JsonWriter.err], 0
 			jne .fail
@@ -4769,7 +5900,11 @@ if_arch x86_64
 		ret
 
 		// writer_u64(rdi=JsonWriter*, rsi=val) -> rax=1/0
-	writer_u64:
+	if_abi win64_x64
+		_sysv_writer_u64:
+	else
+		writer_u64:
+	end
 		frame save rbx, locals(tmp: u8[24]), align 16
 			mov rbx, rdi
 			lea r9, [rsp + frame.tmp + 24]
@@ -4793,12 +5928,16 @@ if_arch x86_64
 			sub rdx, r9
 			mov rdi, rbx
 			mov rsi, r9
-			call writer_raw
+			call _sysv_writer_raw
 		end
 		ret
 
 		// writer_i64(rdi=JsonWriter*, rsi=val) -> rax=1/0 (atomic single-buffer write)
-	writer_i64:
+	if_abi win64_x64
+		_sysv_writer_i64:
+	else
+		writer_i64:
+	end
 		frame save rbx, locals(tmp: u8[32]), align 16
 			mov rbx, rdi
 			lea r9, [rsp + frame.tmp + 32]
@@ -4833,33 +5972,41 @@ if_arch x86_64
 			sub rdx, r9
 			mov rdi, rbx
 			mov rsi, r9
-			call writer_raw
+			call _sysv_writer_raw
 		end
 		ret
 
 		// writer_bool(rdi=JsonWriter*, esi=val) -> rax=1/0
-	writer_bool:
+	if_abi win64_x64
+		_sysv_writer_bool:
+	else
+		writer_bool:
+	end
 		frame align 16
 			test esi, esi
 			jz .fls
 			lea rsi, [rel json_s_true]
 			mov edx, 4
-			call writer_raw
+			call _sysv_writer_raw
 			jmp .done
 		.fls:
 			lea rsi, [rel json_s_false]
 			mov edx, 5
-			call writer_raw
+			call _sysv_writer_raw
 		.done:
 		end
 		ret
 
 		// writer_null(rdi=JsonWriter*) -> rax=1/0
-	writer_null:
+	if_abi win64_x64
+		_sysv_writer_null:
+	else
+		writer_null:
+	end
 		frame align 16
 			lea rsi, [rel json_s_null]
 			mov edx, 4
-			call writer_raw
+			call _sysv_writer_raw
 		end
 		ret
 
@@ -4877,21 +6024,143 @@ if_arch x86_64
 
 	region text_fp, align=16
 
+	if_abi win64_x64
+		_prs_scan_f32:
+			mov rcx, rdi
+			mov rdx, rsi
+			jmp prs.scan_f32
+
+		_prs_scan_f64:
+			mov rcx, rdi
+			mov rdx, rsi
+			jmp prs.scan_f64
+
+		read_f32:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_read_f32
+			end
+			ret
+
+		read_f64:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_read_f64
+			end
+			ret
+
+		read_f32_array:
+			mov r10, [rsp + 40]
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				mov rcx, r9
+				mov r8, r10
+				call _sysv_read_f32_array
+			end
+			ret
+
+		as_f32:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_as_f32
+			end
+			ret
+
+		as_f64:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_as_f64
+			end
+			ret
+
+		as_f32_array:
+			mov r10, [rsp + 40]
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				mov rdx, r8
+				mov rcx, r9
+				mov r8, r10
+				call _sysv_as_f32_array
+			end
+			ret
+
+		read_f64_bits:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_read_f64_bits
+			end
+			ret
+
+		read_f32_bits:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_read_f32_bits
+			end
+			ret
+
+		as_f64_bits:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_as_f64_bits
+			end
+			ret
+
+		as_f32_bits:
+			frame save rdi, rsi, align 16
+				mov rdi, rcx
+				mov rsi, rdx
+				call _sysv_as_f32_bits
+			end
+			ret
+
+	else
+		alias _prs_scan_f32 = prs.scan_f32
+		alias _prs_scan_f64 = prs.scan_f64
+		alias _sysv_read_f32 = read_f32
+		alias _sysv_read_f64 = read_f64
+		alias _sysv_read_f32_array = read_f32_array
+		alias _sysv_as_f32 = as_f32
+		alias _sysv_as_f64 = as_f64
+		alias _sysv_as_f32_array = as_f32_array
+		if_abi none
+		else
+			alias _sysv_read_f64_bits = read_f64_bits
+			alias _sysv_read_f32_bits = read_f32_bits
+			alias _sysv_as_f64_bits = as_f64_bits
+			alias _sysv_as_f32_bits = as_f32_bits
+		end
+	end
+
+
 	// read_f32(rdi=cur, rsi=end) -> rax=next (0 on fail), xmm0=f32
-	read_f32:
+	if_abi win64_x64
+		_sysv_read_f32:
+	else
+		read_f32:
+	end
 		frame save rbx, r12, r13, align 16
 			mov r12, rsi                // end
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax                // num_start
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_number
+			call _sysv_scan_number
 			test rax, rax
 			jz .fail
 			mov r13, rax                // num_end
 			mov rdi, rbx
 			mov rsi, r13
-			call prs.scan_f32
+			call _prs_scan_f32
 			cmp rax, r13
 			jne .fail
 			jmp .done
@@ -4903,20 +6172,24 @@ if_arch x86_64
 		ret
 
 		// read_f64(rdi=cur, rsi=end) -> rax=next (0 on fail), xmm0=f64
-	read_f64:
+	if_abi win64_x64
+		_sysv_read_f64:
+	else
+		read_f64:
+	end
 		frame save rbx, r12, r13, align 16
 			mov r12, rsi                // end
-			call prs.skip_ws
+			call _prs_skip_ws
 			mov rbx, rax                // num_start
 			mov rdi, rbx
 			mov rsi, r12
-			call scan_number
+			call _sysv_scan_number
 			test rax, rax
 			jz .fail
 			mov r13, rax                // num_end
 			mov rdi, rbx
 			mov rsi, r13
-			call prs.scan_f64
+			call _prs_scan_f64
 			cmp rax, r13
 			jne .fail
 			jmp .done
@@ -4928,7 +6201,11 @@ if_arch x86_64
 		ret
 
 		// read_f32_array(rdi=cur, rsi=end, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=next (0 on fail), rdx=cnt
-	read_f32_array:
+	if_abi win64_x64
+		_sysv_read_f32_array:
+	else
+		read_f32_array:
+	end
 		frame save rbx, rbp, r12, r13, r14, locals(min_c: u64), align 16
 			cmp rcx, r8
 			ja .fail
@@ -4941,7 +6218,7 @@ if_arch x86_64
 
 			mov rdi, rbx
 			mov rsi, r12
-			call array_begin
+			call _sysv_array_begin
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4954,14 +6231,14 @@ if_arch x86_64
 			jae .fail
 			mov rdi, rbx
 			mov rsi, r12
-			call read_f32
+			call _sysv_read_f32
 			test rax, rax
 			jz .fail
 			movss dword [r13 + rbp * 4], xmm0
 			add rbp, 1
 			mov rdi, rax
 			mov rsi, r12
-			call array_step
+			call _sysv_array_step
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4981,7 +6258,11 @@ if_arch x86_64
 		ret
 
 		// as_f32(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, xmm0=f32
-	as_f32:
+	if_abi win64_x64
+		_sysv_as_f32:
+	else
+		as_f32:
+	end
 		frame save rbx, align 16
 			test rdi, rdi
 			jz .fail
@@ -4998,7 +6279,7 @@ if_arch x86_64
 			lea rdi, [r9 + rcx]
 			lea rbx, [r9 + r10]
 			mov rsi, rbx
-			call read_f32
+			call _sysv_read_f32
 			cmp rax, rbx
 			jne .fail
 			mov eax, 1
@@ -5011,7 +6292,11 @@ if_arch x86_64
 		ret
 
 		// as_f64(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, xmm0=f64
-	as_f64:
+	if_abi win64_x64
+		_sysv_as_f64:
+	else
+		as_f64:
+	end
 		frame save rbx, align 16
 			test rdi, rdi
 			jz .fail
@@ -5028,7 +6313,7 @@ if_arch x86_64
 			lea rdi, [r9 + rcx]
 			lea rbx, [r9 + r10]
 			mov rsi, rbx
-			call read_f64
+			call _sysv_read_f64
 			cmp rax, rbx
 			jne .fail
 			mov eax, 1
@@ -5041,7 +6326,11 @@ if_arch x86_64
 		ret
 
 		// as_f32_array(rdi=JsonDoc*, esi=arr_tok_idx, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=cnt (>=0) or -1
-	as_f32_array:
+	if_abi win64_x64
+		_sysv_as_f32_array:
+	else
+		as_f32_array:
+	end
 		frame save rbx, rbp, r12, r13, r14, align 16
 			test rdi, rdi
 			jz .fail
@@ -5071,13 +6360,13 @@ if_arch x86_64
 			jae .ok
 			mov rdi, rbx
 			mov esi, r14d
-			call as_f32
+			call _sysv_as_f32
 			test eax, eax
 			jz .fail
 			movss dword [r12 + r13 * 4], xmm0
 			mov rdi, rbx
 			mov esi, r14d
-			call next
+			call _sysv_next
 			mov r14d, eax
 			add r13, 1
 			jmp .lp
@@ -5093,9 +6382,13 @@ if_arch x86_64
 		if_abi none
 		else
 			// read_f64_bits(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=f64_bits (0 on fail)
-		read_f64_bits:
+		if_abi win64_x64
+			_sysv_read_f64_bits:
+		else
+			read_f64_bits:
+		end
 			frame align 16
-				call read_f64
+				call _sysv_read_f64
 				test rax, rax
 				jz .fail
 				movq rdx, xmm0
@@ -5107,9 +6400,13 @@ if_arch x86_64
 			ret
 
 			// read_f32_bits(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=f32_bits (zero-extended, 0 on fail)
-		read_f32_bits:
+		if_abi win64_x64
+			_sysv_read_f32_bits:
+		else
+			read_f32_bits:
+		end
 			frame align 16
-				call read_f32
+				call _sysv_read_f32
 				test rax, rax
 				jz .fail
 				movd edx, xmm0
@@ -5121,9 +6418,13 @@ if_arch x86_64
 			ret
 
 			// as_f64_bits(rdi=JsonDoc*, esi=tok_idx) -> rax=f64_bits (0 on fail), rdx=1 ok / 0 fail
-		as_f64_bits:
+		if_abi win64_x64
+			_sysv_as_f64_bits:
+		else
+			as_f64_bits:
+		end
 			frame align 16
-				call as_f64
+				call _sysv_as_f64
 				test rax, rax
 				jz .fail
 				movq rax, xmm0
@@ -5137,9 +6438,13 @@ if_arch x86_64
 			ret
 
 			// as_f32_bits(rdi=JsonDoc*, esi=tok_idx) -> rax=f32_bits (zero-extended, 0 on fail), rdx=1 ok / 0 fail
-		as_f32_bits:
+		if_abi win64_x64
+			_sysv_as_f32_bits:
+		else
+			as_f32_bits:
+		end
 			frame align 16
-				call as_f32
+				call _sysv_as_f32
 				test rax, rax
 				jz .fail
 				movd eax, xmm0
@@ -5164,6 +6469,8 @@ end
 // ============================================================================
 
 if_abi none
+elseif_abi win64_x64
+	// Pending std/fmt_float.asm win64_x64 port (abi.arg4/abi.arg5 removal)
 else
 
 	import "fmt_float.asm" as ff
@@ -5172,7 +6479,7 @@ else
 	contract writer_f64_bits
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 320
 		stack_net 0
 	end
@@ -5181,7 +6488,7 @@ else
 	contract writer_f32_bits
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 320
 		stack_net 0
 	end
@@ -5197,8 +6504,8 @@ else
 	contract _json_trim_float_buf
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
-		stack_max 0
+		clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+		stack_max 16
 		stack_net 0
 	end
 
@@ -5268,9 +6575,11 @@ else
 	_json_trim_float_buf:
 		do
 			let buf @ abi.arg0, len @ abi.arg1
-			let dot @ abi.arg2, exp @ abi.arg3, p @ abi.arg4
+			let dot @ abi.arg2, exp @ abi.arg3, p @ abi.s0
 			let res @ abi.ret0
 			let t0 @ abi.t0, t1 @ abi.t1
+
+			frame save abi.s0, align 16
 
 			// Find '.' and 'e'
 			dot = len
@@ -5292,7 +6601,7 @@ else
 
 			if dot == len then
 				res = len
-				ret
+				goto .trim_done
 			end
 
 			// Walk backwards from exp over trailing '0's
@@ -5326,10 +6635,12 @@ else
 					t0 += 1
 				end
 				res = p
-				ret
+				goto .trim_done
 			end
 
 			res = len
+			.trim_done:
+			end
 			ret
 		end
 
