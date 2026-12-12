@@ -108,16 +108,16 @@ parse:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let s_src @ abi.s0, s_end @ abi.s1, s_out @ abi.s2
-		let s_pos @ abi.s3, s_flags @ abi.s4, s_bpf @ abi.s5
+		let s_pos @ abi.s3, s_flags @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(audio_fmt: u64, channels: u64, bps: u64, srate: u64, doff: u64, dlen: u64, ok: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(audio_fmt: u64, channels: u64, bps: u64, srate: u64, doff: u64, dlen: u64, bpf: u64, ok: u64), align 16
 			s_src = a0
 			s_end = a1
 			s_out = a2
 			t0 = 0
 			mem64[stack + frame.ok] = t0
+			mem64[stack + frame.bpf] = t0
 			s_flags = 0
-			s_bpf = 0
 
 			// Must have at least 12 bytes ("RIFF" + size + "WAVE")
 			if s_end >=u 12 then
@@ -199,13 +199,13 @@ parse:
 																// bits_per_sample at +14 (8, 16, 24, 32)
 																t1 = mem16[a3 + 14]
 																if t1 == 8 then
-																	s_bpf = 1
+																	a2 = 1
 																elseif t1 == 16 then
-																	s_bpf = 2
+																	a2 = 2
 																elseif t1 == 24 then
-																	s_bpf = 3
+																	a2 = 3
 																elseif t1 == 32 then
-																	s_bpf = 4
+																	a2 = 4
 																else
 																	s_flags = 0
 																	a5 = 0
@@ -213,10 +213,11 @@ parse:
 																if a5 ~= 0 then
 																	mem64[stack + frame.bps] = t1
 																	// bytes_per_frame = channels * (bps / 8)
-																	s_bpf *= t0
+																	a2 *= t0
+																	mem64[stack + frame.bpf] = a2
 																	// Check block_align at +12 matches bytes_per_frame
 																	t0 = mem16[a3 + 12]
-																	if t0 ~= s_bpf then
+																	if t0 ~= a2 then
 																		s_flags = 0
 																		a5 = 0
 																	else
@@ -259,7 +260,7 @@ parse:
 								// Require both "fmt " (bit 0) and "data" (bit 1)
 								if s_flags == 3 then
 									a0 = mem64[stack + frame.dlen]
-									a1 = s_bpf
+									a1 = mem64[stack + frame.bpf]
 									invoke _udiv64
 									// Write WavInfo fields
 									t0 = mem64[stack + frame.audio_fmt]

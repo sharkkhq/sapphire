@@ -974,11 +974,12 @@ client_start:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let conn_s @ abi.s0, out_s @ abi.s1, pos_s @ abi.s2
-		let cfg_s @ abi.s3, ext_pos_s @ abi.s4, ok_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		let cfg_s @ abi.s3, ext_pos_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ok_v: u64), align 16
 			conn_s = a0
 			out_s = a1
-			ok_s = 0
+			t0 = 0
+			mem64[stack + frame.ok_v] = t0
 			pos_s = 0
 
 			// Require client in INIT state, valid non-empty SNI (1..253B), and out_cap >= 512
@@ -993,7 +994,8 @@ client_start:
 						if t0 ~= 0 then
 							if t1 >=u 1 then
 								if t1 <=u 253 then
-									ok_s = 1
+									t0 = 1
+									mem64[stack + frame.ok_v] = t0
 								end
 							end
 						end
@@ -1001,8 +1003,10 @@ client_start:
 				end
 			end
 
-			if ok_s ~= 0 then
-				ok_s = 0
+			t0 = mem64[stack + frame.ok_v]
+			if t0 ~= 0 then
+				t0 = 0
+				mem64[stack + frame.ok_v] = t0
 
 				// Outer TLS record header (5B): 0x16, 0x03, 0x01, len16 (patched later)
 				t0 = TLS_CT_HANDSHAKE
@@ -1253,11 +1257,12 @@ client_start:
 
 				t0 = TLS_ST_WAIT_SH
 				mem32[conn_s + Tls13Conn.state] = t0:32
-				ok_s = 1
+				t0 = 1
+				mem64[stack + frame.ok_v] = t0
 			end
 
 			rv0 = pos_s
-			rv1 = ok_s
+			rv1 = mem64[stack + frame.ok_v]
 		end
 		ret
 	end
@@ -1271,13 +1276,14 @@ tls13_client_handle_sh:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let conn_s @ abi.s0, msg_s @ abi.s1, mlen_s @ abi.s2
-		let pos_s @ abi.s3, peer_pub_s @ abi.s4, flags_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(shared32: u8[32], sh_hash: u8[32], ext_end: u64, cipher_v: u64), align 16
+		let pos_s @ abi.s3, peer_pub_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shared32: u8[32], sh_hash: u8[32], ext_end: u64, cipher_v: u64, flags_v: u64), align 16
 			conn_s = a0
 			msg_s = a1
 			mlen_s = a2
 			peer_pub_s = 0
-			flags_s = 0             // bit0 = got supported_versions 0x0304, bit1 = got x25519 key_share
+			t0 = 0
+			mem64[stack + frame.flags_v] = t0   // bit0 = got supported_versions 0x0304, bit1 = got x25519 key_share
 
 			// Minimum ServerHello: 4(hdr) + 2(ver) + 32(rand) + 1(sid_len) + 2(cs) + 1(comp) + 2(ext_len) = 44
 			rv = 0
@@ -1355,7 +1361,8 @@ tls13_client_handle_sh:
 												a0 = pos_s
 												a0 += 4
 												if a0 >u t1 then
-													flags_s = 0
+													t0 = 0
+													mem64[stack + frame.flags_v] = t0
 													break
 												end
 												a1 = mem8[msg_s + pos_s]
@@ -1375,7 +1382,8 @@ tls13_client_handle_sh:
 												a0 = pos_s
 												a0 += a2
 												if a0 >u t1 then
-													flags_s = 0
+													t0 = 0
+													mem64[stack + frame.flags_v] = t0
 													break
 												end
 
@@ -1387,7 +1395,9 @@ tls13_client_handle_sh:
 															a3 += 1
 															a3 = mem8[msg_s + a3]
 															if a3 == 0x04 then
-																flags_s |= 1
+																t0 = mem64[stack + frame.flags_v]
+																t0 |= 1
+																mem64[stack + frame.flags_v] = t0
 															end
 														end
 													end
@@ -1413,7 +1423,9 @@ tls13_client_handle_sh:
 																	peer_pub_s = msg_s
 																	peer_pub_s += pos_s
 																	peer_pub_s += 4
-																	flags_s |= 2
+																	t0 = mem64[stack + frame.flags_v]
+																	t0 |= 2
+																	mem64[stack + frame.flags_v] = t0
 																end
 															end
 														end
@@ -1424,7 +1436,8 @@ tls13_client_handle_sh:
 												t1 = mem64[stack + frame.ext_end]
 											end
 
-											if flags_s == 3 then
+											t0 = mem64[stack + frame.flags_v]
+											if t0 == 3 then
 												// Hash ServerHello into transcript
 												a0 = conn_s
 												a0 += Tls13Conn.hs_hash
@@ -1518,19 +1531,18 @@ tls13_client_handle_cert:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let conn_s @ abi.s0, msg_s @ abi.s1, mlen_s @ abi.s2
-		let pos_s @ abi.s3, count_s @ abi.s4, ok_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ders: u64[8], lens: u64[8], vreq: x509.X509VerifyReq, list_end: u64), align 16
+		let conn_s @ abi.s0, msg_s @ abi.s1, ok_s @ abi.s2
+		let pos_s @ abi.s3, count_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ders: u64[8], lens: u64[8], vreq: x509.X509VerifyReq, list_end: u64, mlen_v: u64), align 16
 			conn_s = a0
 			msg_s = a1
-			mlen_s = a2
+			mem64[stack + frame.mlen_v] = a2
 			ok_s = 0
 
 			// Hash Certificate message into transcript & snapshot cert_hash
 			a0 = conn_s
 			a0 += Tls13Conn.hs_hash
 			a1 = msg_s
-			a2 = mlen_s
 			invoke sha.update
 
 			a0 = conn_s
@@ -1539,7 +1551,8 @@ tls13_client_handle_cert:
 			invoke tls13_transcript_digest
 
 			// Minimum: 4(hdr) + 1(ctx_len) + 3(list_len) = 8
-			if mlen_s >=u 8 then
+			t0 = mem64[stack + frame.mlen_v]
+			if t0 >=u 8 then
 				t0 = mem8[msg_s + 4]
 				if t0 == 0 then
 					// list_len (be24 at msg_s + 5..7)
@@ -1553,7 +1566,8 @@ tls13_client_handle_cert:
 
 					t1 = t0
 					t1 += 8
-					if t1 == mlen_s then
+					t0 = mem64[stack + frame.mlen_v]
+					if t1 == t0 then
 						mem64[stack + frame.list_end] = t1
 						pos_s = 8
 						count_s = 0
@@ -1696,8 +1710,8 @@ tls13_client_handle_cv:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let conn_s @ abi.s0, msg_s @ abi.s1, mlen_s @ abi.s2
-		let alg_s @ abi.s3, sig_len_s @ abi.s4, ok_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(msg130: u8[136], rp: rsa.RsaVerifyParams), align 16
+		let ok_s @ abi.s3, sig_len_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(msg130: u8[136], rp: rsa.RsaVerifyParams, alg_v: u64), align 16
 			conn_s = a0
 			msg_s = a1
 			mlen_s = a2
@@ -1705,10 +1719,11 @@ tls13_client_handle_cv:
 
 			// Minimum: 4(hdr) + 2(alg) + 2(sig_len) = 8
 			if mlen_s >=u 8 then
-				alg_s = mem8[msg_s + 4]
-				alg_s <<= 8
+				t1 = mem8[msg_s + 4]
+				t1 <<= 8
 				t0 = mem8[msg_s + 5]
-				alg_s |= t0
+				t1 |= t0
+				mem64[stack + frame.alg_v] = t1
 
 				sig_len_s = mem8[msg_s + 6]
 				sig_len_s <<= 8
@@ -1725,8 +1740,9 @@ tls13_client_handle_cv:
 					invoke tls13_build_cv_input
 
 					t0 = mem32[conn_s + Tls13Conn.peer_cert + x509.X509Cert.key_type]
+					a0 = mem64[stack + frame.alg_v]
 
-					match alg_s
+					match a0
 						when TLS_SIG_ECDSA_SECP256R1_SHA256 then
 							if t0 == x509.X509_KEY_P256 then
 								t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_len]
@@ -1783,7 +1799,8 @@ tls13_client_handle_cv:
 								mem64[stack + frame.rp + rsa.RsaVerifyParams.msg_len] = t1
 
 								addr_stack @a0, frame.rp
-								match alg_s
+								t0 = mem64[stack + frame.alg_v]
+								match t0
 									when TLS_SIG_RSA_PSS_RSAE_SHA256 then
 										invoke rsa.verify_pss_sha256
 										ok_s = rv
@@ -1963,12 +1980,12 @@ tls13_server_handle_ch:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let conn_s @ abi.s0, msg_s @ abi.s1, mlen_s @ abi.s2
-		let io_s @ abi.s3, pos_s @ abi.s4, fl_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(shared32: u8[32], thash: u8[32], msg130: u8[136], sig_buf: u8[80], raw_sig: u8[64], k32: u8[32], peer_pub: u64, ext_end: u64, sel_cs: u64, fl_ptr: u64, fl_len: u64, ok: u64), align 16
+		let fl_s @ abi.s3, pos_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shared32: u8[32], thash: u8[32], msg130: u8[136], sig_buf: u8[80], raw_sig: u8[64], k32: u8[32], peer_pub: u64, ext_end: u64, sel_cs: u64, fl_ptr: u64, fl_len: u64, ok: u64, io_p: u64), align 16
 			conn_s = a0
 			msg_s = a1
 			mlen_s = a2
-			io_s = a3
+			mem64[stack + frame.io_p] = a3
 			t0 = 0
 			mem64[stack + frame.ok] = t0
 			mem64[stack + frame.peer_pub] = t0
@@ -2211,13 +2228,14 @@ tls13_server_handle_ch:
 						t0 = mem32[conn_s + Tls13Conn.client_sid_len]
 						a2 = t0
 						a2 += 95
-						t1 = mem64[io_s + Tls13Io.tx_len]
+						a3 = mem64[stack + frame.io_p]
+						t1 = mem64[a3 + Tls13Io.tx_len]
 						a0 = t1
 						a0 += a2
 						a0 += 6             // + 6B dummy CCS
-						a1 = mem64[io_s + Tls13Io.tx_cap]
+						a1 = mem64[a3 + Tls13Io.tx_cap]
 						if a0 <=u a1 then
-							pos_s = mem64[io_s + Tls13Io.tx_buf]
+							pos_s = mem64[a3 + Tls13Io.tx_buf]
 							pos_s += t1     // pos_s = start of ServerHello record
 
 							// Record header (5B): 0x16, 0x03, 0x03, be16(90 + sid_len)
@@ -2328,9 +2346,10 @@ tls13_server_handle_ch:
 							// Advance io.tx_len by (95 + sid_len) and hash ServerHello
 							a2 = fl_s
 							a2 += 95
-							t0 = mem64[io_s + Tls13Io.tx_len]
+							t1 = mem64[stack + frame.io_p]
+							t0 = mem64[t1 + Tls13Io.tx_len]
 							t0 += a2
-							mem64[io_s + Tls13Io.tx_len] = t0
+							mem64[t1 + Tls13Io.tx_len] = t0
 
 							a0 = conn_s
 							a0 += Tls13Conn.hs_hash
@@ -2369,15 +2388,17 @@ tls13_server_handle_ch:
 									invoke rec.traffic_init
 									if rv0 ~= 0 then
 										// Emit dummy CCS (6B) into io.tx_buf
-										t0 = mem64[io_s + Tls13Io.tx_len]
-										a0 = mem64[io_s + Tls13Io.tx_buf]
+										t1 = mem64[stack + frame.io_p]
+										t0 = mem64[t1 + Tls13Io.tx_len]
+										a0 = mem64[t1 + Tls13Io.tx_buf]
 										a0 += t0
 										addr.near @a1, tls13_dummy_ccs
 										a2 = 6
 										invoke tls13_memcpy
-										t0 = mem64[io_s + Tls13Io.tx_len]
+										t1 = mem64[stack + frame.io_p]
+										t0 = mem64[t1 + Tls13Io.tx_len]
 										t0 += 6
-										mem64[io_s + Tls13Io.tx_len] = t0
+										mem64[t1 + Tls13Io.tx_len] = t0
 
 										// 4. Assemble encrypted flight in conn.rx_tmp:
 										//    EncryptedExtensions + Certificate + CertificateVerify + Finished
@@ -2664,21 +2685,23 @@ tls13_server_handle_ch:
 													invoke sha.update
 
 													// Seal coalesced flight into io.tx_buf
-													t0 = mem64[io_s + Tls13Io.tx_len]
+													t1 = mem64[stack + frame.io_p]
+													t0 = mem64[t1 + Tls13Io.tx_len]
 													a0 = conn_s
 													a0 += Tls13Conn.tx
 													a1 = TLS_CT_HANDSHAKE
 													a2 = pos_s
 													a3 = fl_s
-													a4 = mem64[io_s + Tls13Io.tx_buf]
+													a4 = mem64[t1 + Tls13Io.tx_buf]
 													a4 += t0
-													a5 = mem64[io_s + Tls13Io.tx_cap]
+													a5 = mem64[t1 + Tls13Io.tx_cap]
 													a5 -= t0
 													invoke rec.seal
 													if rv1 ~= 0 then
-														t0 = mem64[io_s + Tls13Io.tx_len]
+														t1 = mem64[stack + frame.io_p]
+														t0 = mem64[t1 + Tls13Io.tx_len]
 														t0 += rv0
-														mem64[io_s + Tls13Io.tx_len] = t0
+														mem64[t1 + Tls13Io.tx_len] = t0
 
 														// Save post-SF transcript hash in conn.cert_hash (for client Finished check)
 														a0 = conn_s
@@ -2932,23 +2955,23 @@ feed_record:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let conn_s @ abi.s0, rec_s @ abi.s1, rlen_s @ abi.s2
-		let io_s @ abi.s3, pt_s @ abi.s4, plen_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(inner_ct: u64, res: u64, hs_ptr: u64), align 16
+		let conn_s @ abi.s0, rec_s @ abi.s1, plen_s @ abi.s2
+		let io_s @ abi.s3, pt_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inner_ct: u64, res: u64, hs_ptr: u64, rlen_v: u64), align 16
 			conn_s = a0
 			rec_s = a1
-			rlen_s = a2
+			mem64[stack + frame.rlen_v] = a2
 			io_s = a3
 			t0 = TLS_ERR
 			mem64[stack + frame.res] = t0
 
 			// Validate minimum 5B TLS record header and exact framing
-			if rlen_s >=u 5 then
+			if a2 >=u 5 then
 				t0 = mem8[rec_s + 3]
 				t0 <<= 8
 				t1 = mem8[rec_s + 4]
 				t0 |= t1
-				t1 = rlen_s
+				t1 = a2
 				t1 -= 5
 				if t0 == t1 then
 					a0 = mem8[rec_s + 0]        // outer record content type
@@ -3009,7 +3032,7 @@ feed_record:
 										a0 = conn_s
 										a0 += Tls13Conn.rx
 										a1 = rec_s
-										a2 = rlen_s
+										a2 = mem64[stack + frame.rlen_v]
 										a3 = pt_s
 										a4 = TLS_RX_TMP_CAP
 										addr_stack @a5, frame.inner_ct

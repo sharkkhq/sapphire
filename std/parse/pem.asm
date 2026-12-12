@@ -213,13 +213,13 @@ _memeq:
 decode_next:
 	do
 		let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3, out_in @ abi.arg4
-		let src @ abi.s0, len @ abi.s1, pos @ abi.s2, der_len @ abi.s3, qlen @ abi.s4, at_bol @ abi.s5
+		let src @ abi.s0, len @ abi.s1, pos @ abi.s2, der_len @ abi.s3, qlen @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t_a @ abi.arg4, t_b @ abi.arg5
 		let u0 @ abi.t0, u1 @ abi.t1
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dst_der: u64, dst_cap: u64, out_p: u64, label_ptr: u64, label_len: u64, saw_pad: u64, qbuf: u64, scan_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_der: u64, dst_cap: u64, out_p: u64, label_ptr: u64, label_len: u64, saw_pad: u64, qbuf: u64, scan_p: u64, at_bol: u64), align 16
 			src = src_in
 			len = len_in
 			mem64[stack + frame.dst_der] = dst_in
@@ -362,7 +362,8 @@ decode_next:
 				// Phase 2: Stream Base64 quartets via codec.base64_decode until "-----END <LABEL>-----"
 				der_len = 0
 				qlen = 0
-				at_bol = 1
+				u0 = 1
+				mem64[stack + frame.at_bol] = u0
 				// Use scan_p as status: 0 = running, 1 = done ok, 2 = error
 				u0 = 0
 				mem64[stack + frame.scan_p] = u0
@@ -371,7 +372,8 @@ decode_next:
 					u1 = mem8[src + pos]
 
 					// Check for END banner at beginning of line
-					if at_bol ~= 0 then
+					u0 = mem64[stack + frame.at_bol]
+					if u0 ~= 0 then
 						if u1 == '-' then
 							t_a = mem64[stack + frame.label_len]
 							t_b = t_a
@@ -477,19 +479,23 @@ decode_next:
 					pos += 1
 
 					if u1 == '\n' then
-						at_bol = 1
+						u0 = 1
+						mem64[stack + frame.at_bol] = u0
 					else
 						if u1 == '\r' then
 							// Whitespace; leave at_bol unchanged (next '\n' sets at_bol = 1)
 							u0 = 0
 						else
 							if u1 == ' ' then
-								at_bol = 0
+								u0 = 0
+								mem64[stack + frame.at_bol] = u0
 							else
 								if u1 == '\t' then
-									at_bol = 0
+									u0 = 0
+									mem64[stack + frame.at_bol] = u0
 								else
-									at_bol = 0
+									u0 = 0
+									mem64[stack + frame.at_bol] = u0
 									// Reject any Base64 character after '=' padding was seen
 									u0 = mem64[stack + frame.saw_pad]
 									if u0 ~= 0 then

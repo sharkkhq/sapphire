@@ -143,7 +143,7 @@ render_mask:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let dst_s @ abi.s0, cp_s @ abi.s1, w_s @ abi.s2, h_s @ abi.s3, str_s @ abi.s4, work_s @ abi.s5
+		let dst_s @ abi.s0, cp_s @ abi.s1, w_s @ abi.s2, h_s @ abi.s3, str_s @ abi.s4
 
 		// Check support first (without touching dst!)
 		t0:32 := a1:32
@@ -202,7 +202,7 @@ render_mask:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(tl: u64, th: u64, cx: u64, cy: u64, gap: u64, px: u64, py: u64, tmp0: u64, tmp1: u64, tmp2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tl: u64, th: u64, cx: u64, cy: u64, gap: u64, px: u64, py: u64, tmp0: u64, tmp1: u64, tmp2: u64, work: u64), align 16
 			dst_s = a0
 			cp_s:32 := a1:32
 			w_s = t0
@@ -268,8 +268,8 @@ render_mask:
 				t0 -= t1
 				t0 <<= 1
 				addr.near @t1, _bd_box_table
-				work_s = mem16[t1 + t0]
-				t0 = work_s
+				t0 = mem16[t1 + t0]
+				mem64[stack + frame.work] = t0
 				t0 >>= 8
 				t0 &= 0x0f                  // kind (0..10)
 
@@ -665,9 +665,9 @@ render_mask:
 					t0 = mem64[stack + frame.tl]
 					mem64[stack + frame.tmp0] = t0      // half_sep = tl
 					// Compute max stroke width on horizontal (E/W) and vertical (N/S) for seamless center join
-					t0 = work_s
+					t0 = mem64[stack + frame.work]
 					t0 &= 3                             // N
-					t1 = work_s
+					t1 = mem64[stack + frame.work]
 					t1 >>= 4
 					t1 &= 3                             // S
 					if t1 >u t0 then
@@ -687,10 +687,10 @@ render_mask:
 					end
 					mem64[stack + frame.tmp1] = t1      // v_half
 
-					t0 = work_s
+					t0 = mem64[stack + frame.work]
 					t0 >>= 2
 					t0 &= 3                             // E
-					t1 = work_s
+					t1 = mem64[stack + frame.work]
 					t1 >>= 6
 					t1 &= 3                             // W
 					if t1 >u t0 then
@@ -710,7 +710,7 @@ render_mask:
 					mem64[stack + frame.tmp2] = t1      // h_half
 
 					// ---- Arm N (bits 0..1) ----
-					t0 = work_s
+					t0 = mem64[stack + frame.work]
 					t0 &= 3
 					if t0 ~= 0 then
 						if t0 == 3 then
@@ -800,7 +800,7 @@ render_mask:
 					end
 
 					// ---- Arm S (bits 4..5) ----
-					t0 = work_s
+					t0 = mem64[stack + frame.work]
 					t0 >>= 4
 					t0 &= 3
 					if t0 ~= 0 then
@@ -895,7 +895,7 @@ render_mask:
 					end
 
 					// ---- Arm W (bits 6..7) ----
-					t0 = work_s
+					t0 = mem64[stack + frame.work]
 					t0 >>= 6
 					t0 &= 3
 					if t0 ~= 0 then
@@ -987,7 +987,7 @@ render_mask:
 					end
 
 					// ---- Arm E (bits 2..3) ----
-					t0 = work_s
+					t0 = mem64[stack + frame.work]
 					t0 >>= 2
 					t0 &= 3
 					if t0 ~= 0 then
@@ -1082,14 +1082,14 @@ render_mask:
 					end
 
 					// ---- Apply dash cutout if dash_kind (bits 8..11) in 1..3 ----
-					t0 = work_s
+					t0 = mem64[stack + frame.work]
 					t0 >>= 8
 					t0 &= 0x0f
 					if t0 >=u 1 then
 						if t0 <=u 3 then
 							// Number of dashes = t0 + 1 (2, 3, or 4); cut out gaps periodically
 							t0 += 1                 // n_dashes = 2..4
-							t1 = work_s
+							t1 = mem64[stack + frame.work]
 							t1 &= 3                 // N != 0 -> vertical dash, else horizontal dash
 							if t1 ~= 0 then
 								// Vertical dash: clear rows where ((y * n_dashes * 2) / h_s) is odd
@@ -1358,9 +1358,9 @@ render_mask:
 							// U+2596..U+259F Quadrant blocks (10 entries, 4-bit mask: TL=1, TR=2, BL=4, BR=8)
 							t0 -= 22
 							addr.near @t1, _bd_quad_table
-							work_s = mem8[t1 + t0]
+							t0 = mem8[t1 + t0]
+							mem64[stack + frame.work] = t0
 							// TL (bit 0): [0, cx) x [0, cy)
-							t0 = work_s
 							t0 &= 1
 							if t0 ~= 0 then
 								a0 = dst_s
@@ -1374,7 +1374,7 @@ render_mask:
 								invoke _bd_max_rect
 							end
 							// TR (bit 1): [cx, w) x [0, cy)
-							t0 = work_s
+							t0 = mem64[stack + frame.work]
 							t0 &= 2
 							if t0 ~= 0 then
 								a0 = dst_s
@@ -1387,7 +1387,7 @@ render_mask:
 								invoke _bd_max_rect
 							end
 							// BL (bit 2): [0, cx) x [cy, h)
-							t0 = work_s
+							t0 = mem64[stack + frame.work]
 							t0 &= 4
 							if t0 ~= 0 then
 								a0 = dst_s
@@ -1402,7 +1402,7 @@ render_mask:
 								invoke _bd_max_rect
 							end
 							// BR (bit 3): [cx, w) x [cy, h)
-							t0 = work_s
+							t0 = mem64[stack + frame.work]
 							t0 &= 8
 							if t0 ~= 0 then
 								a0 = dst_s
@@ -1426,9 +1426,10 @@ render_mask:
 						// Exact Unicode 2x4 bit layout:
 						//   Left col  (c=0): rows 0,1,2,3 -> bits 0,1,2,6 (masks 0x01, 0x02, 0x04, 0x40)
 						//   Right col (c=1): rows 0,1,2,3 -> bits 3,4,5,7 (masks 0x08, 0x10, 0x20, 0x80)
-						work_s = cp_s
-						work_s &= 0xff
-						if work_s ~= 0 then
+						t0 = cp_s
+						t0 &= 0xff
+						if t0 ~= 0 then
+							mem64[stack + frame.work] = t0
 							addr.near @t0, _bd_braille_masks
 							mem64[stack + frame.tmp0] = t0
 							t1 = 0                  // dot idx 0..7 (row = idx & 3, col = idx >> 2)
@@ -1436,7 +1437,8 @@ render_mask:
 							while t1 <u 8 do
 								a0 = mem64[stack + frame.tmp0]
 								a1 = mem8[a0 + t1]
-								a1 &= work_s
+								t0 = mem64[stack + frame.work]
+								a1 &= t0
 								if a1 ~= 0 then
 									// col = t1 >> 2 (0 or 1), row = t1 & 3 (0..3)
 									a2 = t1
@@ -1513,9 +1515,10 @@ render_mask:
 						// E0B1: right chevron outline (thickness tl)
 						// E0B2: filled left triangle (mirror of E0B0: base at x=w, tip at x=0)
 						// E0B3: left chevron outline (mirror of E0B1)
-						work_s = cp_s
+						t1 = cp_s
 						movi @t0, 0xe0b0
-						work_s -= t0                // 0..3
+						t1 -= t0                // 0..3
+						mem64[stack + frame.work] = t1
 
 						// 4x vertical supersampling per pixel row (py in 0..h_s-1)
 						a1 = 0                      // py
@@ -1576,7 +1579,8 @@ render_mask:
 										t1 <<= 1
 										a4 += t1
 										a4 += 1
-										if work_s >=u 2 then
+										t1 = mem64[stack + frame.work]
+										if t1 >=u 2 then
 											t1 = w_s
 											t1 <<= 3
 											t1 -= a4
@@ -1589,7 +1593,7 @@ render_mask:
 
 										t1 = mem64[stack + frame.tmp1]
 										if a4 <=u t1 then
-											t1 = work_s
+											t1 = mem64[stack + frame.work]
 											t1 &= 1
 											if t1 == 0 then
 												// Filled triangle (E0B0 / E0B2)

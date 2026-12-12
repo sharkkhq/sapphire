@@ -142,10 +142,10 @@ compress:
 		let st_in @ abi.arg0, blk @ abi.arg1
 		let idx @ abi.arg2, w_p @ abi.arg3, t1 @ abi.arg4, t2 @ abi.arg5
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
-		let a @ abi.s0, b @ abi.s1, c @ abi.s2, d @ abi.s3, e @ abi.s4, f @ abi.s5
+		let a @ abi.s0, b @ abi.s1, c @ abi.s2, d @ abi.s3, e @ abi.s4
 		let g @ abi.arg0, h @ abi.arg1
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(w: u32[64], st_p: u64, k_p: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w: u32[64], st_p: u64, k_p: u64, f_s: u64), align 16
 			mem64[stack + frame.st_p] = st_in
 			if_arch aarch64
 				addr @tmp0, sha256_k
@@ -237,7 +237,8 @@ compress:
 			c = mem32[tmp0 + 8]
 			d = mem32[tmp0 + 12]
 			e = mem32[tmp0 + 16]
-			f = mem32[tmp0 + 20]
+			tmp1 = mem32[tmp0 + 20]
+			mem64[stack + frame.f_s] = tmp1
 			g = mem32[tmp0 + 24]
 			h = mem32[tmp0 + 28]
 
@@ -270,7 +271,7 @@ compress:
 				t1 += tmp0
 
 				// Ch(e, f, g) = g ^ (e & (f ^ g))
-				tmp0 = f
+				tmp0 = mem64[stack + frame.f_s]
 				tmp0 ~= g
 				tmp0 &= e
 				tmp0 ~= g
@@ -316,8 +317,8 @@ compress:
 
 				// Rotate state; mask new a and e to u32 so ROTR32 inputs stay zero-extended
 				h = g
-				g = f
-				f = e
+				g = mem64[stack + frame.f_s]
+				mem64[stack + frame.f_s] = e
 				e = d
 				e += t1
 				e <<= 32
@@ -356,7 +357,8 @@ compress:
 			mem32[tmp0 + 16] = tmp1
 
 			tmp1 = mem32[tmp0 + 20]
-			tmp1 += f
+			t1 = mem64[stack + frame.f_s]
+			tmp1 += t1
 			mem32[tmp0 + 20] = tmp1
 
 			tmp1 = mem32[tmp0 + 24]
@@ -691,7 +693,7 @@ hkdf_expand:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let tmp0 @ abi.t0, tmp1 @ abi.t1, tp @ abi.arg5
 		let prk @ abi.s0, info @ abi.s1, ilen @ abi.s2, okm @ abi.s3
-		let rem @ abi.s4, ctr @ abi.s5
+		let rem @ abi.s4
 
 		movi @tmp0, 8160
 		if olen_in >u tmp0 then
@@ -703,18 +705,20 @@ hkdf_expand:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(t_prev: u8[32], msg: u8[304]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_prev: u8[32], msg: u8[304], ctr_s: u64), align 16
 			prk = prk_in
 			info = info_in
 			ilen = ilen_in
 			okm = okm_in
 			rem = olen_in
-			ctr = 1
+			tmp0 = 1
+			mem64[stack + frame.ctr_s] = tmp0
 
 			while rem ~= 0 do
 				addr_stack @a2, frame.msg
 				a3 = 0
-				if ctr ~= 1 then
+				tmp0 = mem64[stack + frame.ctr_s]
+				if tmp0 ~= 1 then
 					// Prepend T(i-1) (32 bytes)
 					addr_stack @tp, frame.t_prev
 					tmp0 = 0
@@ -734,7 +738,8 @@ hkdf_expand:
 					tmp0 += 1
 				end
 				// Append counter byte
-				mem8[a2 + a3] = ctr
+				tmp0 = mem64[stack + frame.ctr_s]
+				mem8[a2 + a3] = tmp0
 				a3 += 1
 
 				a0 = prk
@@ -756,7 +761,9 @@ hkdf_expand:
 				end
 				okm += a4
 				rem -= a4
-				ctr += 1
+				tmp0 = mem64[stack + frame.ctr_s]
+				tmp0 += 1
+				mem64[stack + frame.ctr_s] = tmp0
 			end
 		end
 		retv = 1

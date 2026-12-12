@@ -325,7 +325,7 @@ init_checked:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let f_s @ abi.s0, dat_s @ abi.s1, sz_s @ abi.s2, ws_s @ abi.s3, idx_s @ abi.s4, ok_s @ abi.s5
+		let f_s @ abi.s0, dat_s @ abi.s1, sz_s @ abi.s2, ws_s @ abi.s3, idx_s @ abi.s4
 
 		if a0 == 0 then
 			res = 0
@@ -337,12 +337,13 @@ init_checked:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(head_off: u64, hhea_off: u64, maxp_off: u64, cmap_off: u64, cmap_len: u64, loca_len: u64, hmtx_len: u64, num_tbl: u64, nsub: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ok_v: u64, head_off: u64, hhea_off: u64, maxp_off: u64, cmap_off: u64, cmap_len: u64, loca_len: u64, hmtx_len: u64, num_tbl: u64, nsub: u64), align 16
 			f_s   = a0
 			dat_s = a1
 			sz_s  = a2
 			ws_s  = a3
-			ok_s  = 1
+			t0    = 1
+			mem64[stack + frame.ok_v] = t0
 
 			// Zero TtfFont (88 bytes = 11 qwords)
 			t0 = 0
@@ -356,15 +357,19 @@ init_checked:
 			mem64[f_s + TtfFont.cache] = ws_s
 
 			if ws_s == 0 then
-				ok_s = 0
+				t0 = 0
+				mem64[stack + frame.ok_v] = t0
 			elseif dat_s == 0 then
-				ok_s = 0
+				t0 = 0
+				mem64[stack + frame.ok_v] = t0
 			elseif sz_s <u 12 then
-				ok_s = 0
+				t0 = 0
+				mem64[stack + frame.ok_v] = t0
 			end
 
 			// Invalidate all 512 cache slots
-			if ok_s ~= 0 then
+			t0 = mem64[stack + frame.ok_v]
+			if t0 ~= 0 then
 				a0 = ws_s
 				a1 = TTF_CACHE_SLOTS
 				movi @t0, 0xFFFFFFFF
@@ -384,13 +389,15 @@ init_checked:
 				movi @t1, 0x74727565
 				if res ~= t0 then
 					if res ~= t1 then
-						ok_s = 0
+						t0 = 0
+						mem64[stack + frame.ok_v] = t0
 					end
 				end
 			end
 
 			// Read numTables and bounds-check table directory
-			if ok_s ~= 0 then
+			t0 = mem64[stack + frame.ok_v]
+			if t0 ~= 0 then
 				a0 = dat_s
 				a0 += 4
 				invoke _ttf_be16
@@ -399,12 +406,14 @@ init_checked:
 				t0 <<= 4
 				t0 += 12
 				if t0 >u sz_s then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				end
 			end
 
 			// Scan SFNT table directory
-			if ok_s ~= 0 then
+			t0 = mem64[stack + frame.ok_v]
+			if t0 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.head_off] = t0
 				mem64[stack + frame.hhea_off] = t0
@@ -494,53 +503,63 @@ init_checked:
 				// Verify all required tables were present and valid
 				t0 = mem64[stack + frame.head_off]
 				if t0 == 0 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				end
 				t0 = mem64[stack + frame.hhea_off]
 				if t0 == 0 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				end
 				t0 = mem64[stack + frame.maxp_off]
 				if t0 == 0 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				end
 				t0 = mem64[stack + frame.cmap_off]
 				if t0 == 0 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				end
 				t0:32 = mem32[f_s + TtfFont.loca_off]
 				if t0 == 0 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				end
 				t0:32 = mem32[f_s + TtfFont.glyf_off]
 				if t0 == 0 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				end
 			end
 
 			// Parse head (upem >= 64, loca_fmt in 0..1), hhea (ascent, descent, num_hmetrics), maxp (num_glyphs >= 1)
-			if ok_s ~= 0 then
+			t0 = mem64[stack + frame.ok_v]
+			if t0 ~= 0 then
 				a4 = mem64[stack + frame.head_off]
 				a4 += dat_s
 				a0 = a4
 				a0 += 18
 				invoke _ttf_be16
 				if res <u 64 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				else
 					mem32[f_s + TtfFont.upem] = res:32
 					a0 = a4
 					a0 += 50
 					invoke _ttf_be16
 					if res >u 1 then
-						ok_s = 0
+						t0 = 0
+						mem64[stack + frame.ok_v] = t0
 					else
 						mem32[f_s + TtfFont.loca_fmt] = res:32
 					end
 				end
 			end
 
-			if ok_s ~= 0 then
+			t0 = mem64[stack + frame.ok_v]
+			if t0 ~= 0 then
 				a4 = mem64[stack + frame.hhea_off]
 				a4 += dat_s
 				a0 = a4
@@ -562,7 +581,8 @@ init_checked:
 				a0 += 4
 				invoke _ttf_be16
 				if res == 0 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				else
 					mem32[f_s + TtfFont.num_glyphs] = res:32
 					// Verify loca_len >= (num_glyphs + 1) * (loca_fmt == 0 ? 2 : 4)
@@ -576,13 +596,15 @@ init_checked:
 					end
 					t1 = mem64[stack + frame.loca_len]
 					if t1 <u t0 then
-						ok_s = 0
+						t0 = 0
+						mem64[stack + frame.ok_v] = t0
 					end
 				end
 			end
 
 			// Parse cmap subtables: prefer format 12 (full Unicode), fallback format 4 (BMP)
-			if ok_s ~= 0 then
+			t0 = mem64[stack + frame.ok_v]
+			if t0 ~= 0 then
 				a4 = mem64[stack + frame.cmap_off]
 				a0 = dat_s
 				a0 += a4
@@ -596,11 +618,13 @@ init_checked:
 				t0 += 4
 				t1 = mem64[stack + frame.cmap_len]
 				if t0 >u t1 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				end
 			end
 
-			if ok_s ~= 0 then
+			t0 = mem64[stack + frame.ok_v]
+			if t0 ~= 0 then
 				idx_s = 0
 				a5 = mem64[stack + frame.nsub]
 				while idx_s <u a5 do
@@ -659,12 +683,14 @@ init_checked:
 
 				t0:32 = mem32[f_s + TtfFont.cmap_fmt]
 				if t0 == 0 then
-					ok_s = 0
+					t0 = 0
+					mem64[stack + frame.ok_v] = t0
 				end
 			end
 
 			// Determine monospace advance width from 'M' in hmtx, fallback upem * 6 / 10
-			if ok_s ~= 0 then
+			t0 = mem64[stack + frame.ok_v]
+			if t0 ~= 0 then
 				a0:32 = mem32[f_s + TtfFont.upem]
 				t0 = 6
 				a0 *= t0
@@ -718,14 +744,14 @@ cmap_lookup:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let f_s @ abi.s0, cp_s @ abi.s1, sub_s @ abi.s2, end_s @ abi.s3, lo_s @ abi.s4, hi_s @ abi.s5
+		let f_s @ abi.s0, cp_s @ abi.s1, sub_s @ abi.s2, end_s @ abi.s3, lo_s @ abi.s4
 
 		if a0 == 0 then
 			res = 0
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(segx2: u64, mid_v: u64, start_c: u64, delta_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hi_v: u64, segx2: u64, mid_v: u64, start_c: u64, delta_v: u64), align 16
 			f_s = a0
 			cp_s:32 := a1:32
 			sub_s:32 = mem32[f_s + TtfFont.cmap_off]
@@ -754,12 +780,13 @@ cmap_lookup:
 						if t0 >=u sub_s then
 							if t0 <=u end_s then
 								lo_s = 0
-								hi_s = res
-								hi_s -= 1
+								t1 = res
+								t1 -= 1
+								mem64[stack + frame.hi_v] = t1
 								res = 0
-								while lo_s <=s hi_s do
+								while lo_s <=s t1 do
 									a2 = lo_s
-									a2 += hi_s
+									a2 += t1
 									a2 >>= 1
 									mem64[stack + frame.mid_v] = a2
 
@@ -772,8 +799,9 @@ cmap_lookup:
 									invoke _ttf_be32        // startCharCode
 									mem64[stack + frame.start_c] = res
 									if cp_s <u res then
-										hi_s = mem64[stack + frame.mid_v]
-										hi_s -= 1
+										t1 = mem64[stack + frame.mid_v]
+										t1 -= 1
+										mem64[stack + frame.hi_v] = t1
 									else
 										a0 = a3
 										a0 += 4
@@ -793,6 +821,7 @@ cmap_lookup:
 										end
 									end
 									res = 0
+									t1 = mem64[stack + frame.hi_v]
 								end
 							else
 								res = 0
@@ -824,12 +853,13 @@ cmap_lookup:
 							if t1 >=u sub_s then
 								if t1 <=u end_s then
 									lo_s = 0
-									hi_s = t0
-									hi_s -= 1
+									t1 = t0
+									t1 -= 1
+									mem64[stack + frame.hi_v] = t1
 									a3 = 0          // found flag
-									while lo_s <=s hi_s do
+									while lo_s <=s t1 do
 										a2 = lo_s
-										a2 += hi_s
+										a2 += t1
 										a2 >>= 1
 										mem64[stack + frame.mid_v] = a2
 
@@ -856,9 +886,11 @@ cmap_lookup:
 												a3 = 1
 												break
 											end
-											hi_s = mem64[stack + frame.mid_v]
-											hi_s -= 1
+											t1 = mem64[stack + frame.mid_v]
+											t1 -= 1
+											mem64[stack + frame.hi_v] = t1
 										end
+										t1 = mem64[stack + frame.hi_v]
 									end
 
 									res = 0
@@ -982,9 +1014,9 @@ add_quad:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
-		let f_s @ abi.s0, px_s @ abi.s1, py_s @ abi.s2, k_s @ abi.s3, w0_s @ abi.s4, w1_s @ abi.s5
+		let f_s @ abi.s0, px_s @ abi.s1, py_s @ abi.s2, k_s @ abi.s3, w0_s @ abi.s4, w1_s @ abi.arg5
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(lx0: u64, ly0: u64, lcx: u64, lcy: u64, lx1: u64, ly1: u64, w2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lx0: u64, ly0: u64, lcx: u64, lcy: u64, lx1: u64, ly1: u64, w2: u64), align 16
 			f_s = a0
 			// Sign-extend all 6 coordinates from i32 -> i64
 			a1 <<= 32
@@ -1076,7 +1108,7 @@ extract_simple:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let f_s @ abi.s0, cur_p @ abi.s1, end_p @ abi.s2, ws_s @ abi.s3, idx_s @ abi.s4, npts_s @ abi.s5
+		let f_s @ abi.s0, cur_p @ abi.s1, end_p @ abi.s2, ws_s @ abi.s3, idx_s @ abi.s4
 
 		if a0 == 0 then
 			ret
@@ -1087,7 +1119,7 @@ extract_simple:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(gw: u64, gh: u64, dx_fu: u64, dy_fu: u64, ncont: u64, em_h: u64, adv_w: u64, c_start: u64, c_end: u64, c_idx: u64, cur_x: u64, cur_y: u64, st_x: u64, st_y: u64, has_off: u64, off_x: u64, off_y: u64, run_v: u64, asc_v: u64, ok_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(npts_v: u64, gw: u64, gh: u64, dx_fu: u64, dy_fu: u64, ncont: u64, em_h: u64, adv_w: u64, c_start: u64, c_end: u64, c_idx: u64, cur_x: u64, cur_y: u64, st_x: u64, st_y: u64, has_off: u64, off_x: u64, off_y: u64, run_v: u64, asc_v: u64, ok_v: u64), align 16
 			f_s   = a0
 			cur_p = a1
 			end_p = a2
@@ -1157,7 +1189,8 @@ extract_simple:
 			t0 = mem64[stack + frame.ok_v]
 			if t0 ~= 0 then
 				idx_s = 0
-				npts_s = 0                  // track previous end_pt + 1
+				t0 = 0
+				mem64[stack + frame.npts_v] = t0 // track previous end_pt + 1
 				a5 = mem64[stack + frame.ncont]
 				while idx_s <u a5 do
 					a0 = idx_s
@@ -1165,7 +1198,8 @@ extract_simple:
 					a0 += 10
 					a0 += cur_p
 					invoke _ttf_be16
-					if res <u npts_s then
+					t1 = mem64[stack + frame.npts_v]
+					if res <u t1 then
 						t0 = 0
 						mem64[stack + frame.ok_v] = t0
 						break
@@ -1175,13 +1209,15 @@ extract_simple:
 					t1 = idx_s
 					t1 <<= 1
 					mem16[t0 + t1] = res
-					npts_s = res
-					npts_s += 1
+					t0 = res
+					t0 += 1
+					mem64[stack + frame.npts_v] = t0
 					idx_s += 1
 					a5 = mem64[stack + frame.ncont]
 				end
 
-				if npts_s >u TTF_MAX_PTS then
+				t0 = mem64[stack + frame.npts_v]
+				if t0 >u TTF_MAX_PTS then
 					t0 = 0
 					mem64[stack + frame.ok_v] = t0
 				end
@@ -1210,7 +1246,8 @@ extract_simple:
 				movi @a4, TTF_OFF_PTS_FLG
 				a4 += ws_s
 				idx_s = 0
-				while idx_s <u npts_s do
+				t1 = mem64[stack + frame.npts_v]
+				while idx_s <u t1 do
 					if cur_p >=u end_p then
 						t0 = 0
 						mem64[stack + frame.ok_v] = t0
@@ -1231,7 +1268,7 @@ extract_simple:
 						a3 = mem8[cur_p]
 						cur_p += 1
 						while a3 ~= 0 do
-							if idx_s >=u npts_s then
+							if idx_s >=u t1 then
 								break
 							end
 							mem8[a4 + idx_s] = a2
@@ -1242,13 +1279,14 @@ extract_simple:
 				end
 			end
 
-			// Decode X coordinates -> 1/256-px fixed point in pts_x[0..npts_s-1]
+			// Decode X coordinates -> 1/256-px fixed point in pts_x[0..npts_v-1]
 			t0 = mem64[stack + frame.ok_v]
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.dx_fu]
 				mem64[stack + frame.run_v] = t0
 				idx_s = 0
-				while idx_s <u npts_s do
+				t1 = mem64[stack + frame.npts_v]
+				while idx_s <u t1 do
 					movi @a4, TTF_OFF_PTS_FLG
 					a4 += ws_s
 					a2 = mem8[a4 + idx_s]
@@ -1305,16 +1343,18 @@ extract_simple:
 					t1 <<= 2
 					mem32[t0 + t1] = res:32
 					idx_s += 1
+					t1 = mem64[stack + frame.npts_v]
 				end
 			end
 
-			// Decode Y coordinates -> 1/4-px sub-scanlines in pts_y[0..npts_s-1]
+			// Decode Y coordinates -> 1/4-px sub-scanlines in pts_y[0..npts_v-1]
 			t0 = mem64[stack + frame.ok_v]
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.dy_fu]
 				mem64[stack + frame.run_v] = t0
 				idx_s = 0
-				while idx_s <u npts_s do
+				t1 = mem64[stack + frame.npts_v]
+				while idx_s <u t1 do
 					movi @a4, TTF_OFF_PTS_FLG
 					a4 += ws_s
 					a2 = mem8[a4 + idx_s]
@@ -1373,6 +1413,7 @@ extract_simple:
 					t1 <<= 2
 					mem32[t0 + t1] = res:32
 					idx_s += 1
+					t1 = mem64[stack + frame.npts_v]
 				end
 			end
 
@@ -1417,7 +1458,7 @@ extract_simple:
 							mem64[stack + frame.st_y] = t0
 							idx_s = a1
 							idx_s += 1      // iterate c_start+1..c_end
-							npts_s = a2     // loop upper bound
+							mem64[stack + frame.npts_v] = a2 // loop upper bound
 						else
 							t0 = mem8[a3 + a2]
 							t0 &= 1
@@ -1435,12 +1476,13 @@ extract_simple:
 								mem64[stack + frame.st_y] = t0
 								idx_s = a1
 								if a2 >u a1 then
-									npts_s = a2
-									npts_s -= 1
+									t0 = a2
+									t0 -= 1
+									mem64[stack + frame.npts_v] = t0
 								else
 									idx_s = a2
 									idx_s += 1
-									npts_s = a2
+									mem64[stack + frame.npts_v] = a2
 								end
 							else
 								// Both first and last off-curve -> midpoint(last, first)
@@ -1472,7 +1514,7 @@ extract_simple:
 								a4 >>>= 1
 								mem64[stack + frame.st_y] = a4
 								idx_s = a1
-								npts_s = a2
+								mem64[stack + frame.npts_v] = a2
 							end
 						end
 
@@ -1483,7 +1525,8 @@ extract_simple:
 						t0 = 0
 						mem64[stack + frame.has_off] = t0
 
-						while idx_s <=u npts_s do
+						t1 = mem64[stack + frame.npts_v]
+						while idx_s <=u t1 do
 							t1 = idx_s
 							t1 <<= 2
 							a3:32 = mem32[cur_p + t1]
@@ -1567,6 +1610,7 @@ extract_simple:
 								mem64[stack + frame.cur_y] = a4
 							end
 							idx_s += 1
+							t1 = mem64[stack + frame.npts_v]
 						end
 
 						// Close contour back to (st_x, st_y)
@@ -1614,7 +1658,7 @@ scanline_fill:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let edges_s @ abi.s0, xings_s @ abi.s1, sy_s @ abi.s2, xcnt_s @ abi.s3, eidx_s @ abi.s4, row_s @ abi.s5
+		let edges_s @ abi.s0, xings_s @ abi.s1, sy_s @ abi.s2, xcnt_s @ abi.s3, eidx_s @ abi.s4, row_s @ abi.arg4
 
 		if a0 == 0 then
 			ret
@@ -1624,7 +1668,7 @@ scanline_fill:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(alpha: u64, ecnt: u64, gw: u64, max_sy: u64, max_x8: u64, x_top: u64, dir_v: u64, xa: u64, xb: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alpha: u64, ecnt: u64, gw: u64, max_sy: u64, max_x8: u64, x_top: u64, dir_v: u64, xa: u64, xb: u64), align 16
 			mem64[stack + frame.ecnt]  = t0
 			mem64[stack + frame.alpha] = a1
 			a2:32 := a2:32
@@ -1651,21 +1695,21 @@ scanline_fill:
 				eidx_s = 0
 				a4 = mem64[stack + frame.ecnt]
 				while eidx_s <u a4 do
-					row_s = eidx_s
-					row_s <<= 4
-					row_s += edges_s
+					t0 = eidx_s
+					t0 <<= 4
+					t0 += edges_s
 
 					// Load signed (x0, y0, x1, y1)
-					a0:32 = mem32[row_s + TtfEdge.y0]
+					a0:32 = mem32[t0 + TtfEdge.y0]
 					a0 <<= 32
 					a0 >>>= 32
-					a1:32 = mem32[row_s + TtfEdge.y1]
+					a1:32 = mem32[t0 + TtfEdge.y1]
 					a1 <<= 32
 					a1 >>>= 32
-					a2:32 = mem32[row_s + TtfEdge.x0]
+					a2:32 = mem32[t0 + TtfEdge.x0]
 					a2 <<= 32
 					a2 >>>= 32
-					a3:32 = mem32[row_s + TtfEdge.x1]
+					a3:32 = mem32[t0 + TtfEdge.x1]
 					a3 <<= 32
 					a3 >>>= 32
 					t0 = 1                  // dir = +1 (downward)
@@ -1895,14 +1939,14 @@ get_glyph:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let f_s @ abi.s0, ent_s @ abi.s1, cp_s @ abi.s2, gw_s @ abi.s3, gh_s @ abi.s4, comp_p @ abi.s5
+		let f_s @ abi.s0, ent_s @ abi.s1, cp_s @ abi.s2, gw_s @ abi.s3, gh_s @ abi.s4, comp_p @ abi.s2
 
 		if a0 == 0 then
 			res = 0
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(key_wh: u64, c_end: u64, c_cnt: u64, c_flg: u64, c_gid: u64, c_dx: u64, c_dy: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(key_wh: u64, c_end: u64, c_cnt: u64, c_flg: u64, c_gid: u64, c_dx: u64, c_dy: u64), align 16
 			f_s = a0
 			cp_s:32 := a1:32
 			gw_s:32 := a2:32

@@ -333,16 +333,17 @@ stream_xor:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let key_s @ abi.s0, ctr_s @ abi.s1, nonce_s @ abi.s2
-		let src_s @ abi.s3, dst_s @ abi.s4, rem_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(blk: u8[64]), align 16
+		let src_s @ abi.s3, dst_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(blk: u8[64], rem_s: u64), align 16
 			key_s = a0
 			ctr_s:32 = a1:32
 			nonce_s = a2
 			src_s = a3
 			dst_s = a4
-			rem_s = a5
+			mem64[stack + frame.rem_s] = a5
 
-			while rem_s ~= 0 do
+			a4 = a5
+			while a4 ~= 0 do
 				a0 = key_s
 				a1:32 = ctr_s:32
 				a2 = nonce_s
@@ -352,7 +353,7 @@ stream_xor:
 				ctr_s:32 += 1
 
 				// chunk = min(rem_s, 64)
-				a4 = rem_s
+				a4 = mem64[stack + frame.rem_s]
 				if a4 >u 64 then
 					a4 = 64
 				end
@@ -369,7 +370,10 @@ stream_xor:
 
 				src_s += a4
 				dst_s += a4
-				rem_s -= a4
+				t0 = mem64[stack + frame.rem_s]
+				t0 -= a4
+				mem64[stack + frame.rem_s] = t0
+				a4 = t0
 			end
 		end
 		ret
@@ -471,9 +475,14 @@ poly1305_block:
 		let a0 @ abi.arg0, blk @ abi.arg1, hibit @ abi.arg2
 		let m0 @ abi.arg3, m1 @ abi.arg4, m2 @ abi.arg5
 		let m3 @ abi.t0, tmp2 @ abi.t1
-		let ah0 @ abi.s0, ah1 @ abi.s1, ah2 @ abi.s2, ah3 @ abi.s3, ah4 @ abi.s4, st @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(d0: u64, d1: u64, d2: u64, d3: u64, d4: u64), align 16
-			st = a0
+		let ah0 @ abi.s0, ah1 @ abi.s1, ah2 @ abi.s2, ah3 @ abi.s3, ah4 @ abi.s4, st @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(d0: u64, d1: u64, d2: u64, d3: u64, d4: u64, st_s: u64), align 16
+			mem64[stack + frame.st_s] = a0
+			ah0 = mem64[a0 + 0]
+			ah1 = mem64[a0 + 8]
+			ah2 = mem64[a0 + 16]
+			ah3 = mem64[a0 + 24]
+			ah4 = mem64[a0 + 32]
 
 			// Load 16-byte block as 4 little-endian u32 words
 			m0 = mem32[blk + 0]
@@ -482,12 +491,10 @@ poly1305_block:
 			m3 = mem32[blk + 12]
 
 			// h += m (in 26-bit limbs, with hibit in limb 4)
-			ah0 = mem64[st + 0]
 			a0 = m0
 			a0 &= 0x03ffffff
 			ah0 += a0
 
-			ah1 = mem64[st + 8]
 			a0 = m0
 			a0 >>= 26
 			tmp2 = m1
@@ -496,7 +503,6 @@ poly1305_block:
 			a0 &= 0x03ffffff
 			ah1 += a0
 
-			ah2 = mem64[st + 16]
 			a0 = m1
 			a0 >>= 20
 			tmp2 = m2
@@ -505,7 +511,6 @@ poly1305_block:
 			a0 &= 0x03ffffff
 			ah2 += a0
 
-			ah3 = mem64[st + 24]
 			a0 = m2
 			a0 >>= 14
 			tmp2 = m3
@@ -514,11 +519,12 @@ poly1305_block:
 			a0 &= 0x03ffffff
 			ah3 += a0
 
-			ah4 = mem64[st + 32]
 			a0 = m3
 			a0 >>= 8
 			a0 |= hibit
 			ah4 += a0
+
+			st = mem64[stack + frame.st_s]
 
 			// Multiply h *= r (mod 2^130 - 5) in u64 (max sum < 2^60, zero overflow)
 			// d0 = ah0*r0 + ah1*s4 + ah2*s3 + ah3*s2 + ah4*s1
@@ -736,9 +742,9 @@ poly1305_finish:
 		let st @ abi.arg0, c @ abi.arg1
 		let g0 @ abi.arg2, g1 @ abi.arg3, g2 @ abi.arg4, g3 @ abi.arg5
 		let g4 @ abi.t0, tmp @ abi.t1
-		let ah0 @ abi.s0, ah1 @ abi.s1, ah2 @ abi.s2, ah3 @ abi.s3, ah4 @ abi.s4, tag @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
-			tag = c
+		let ah0 @ abi.s0, ah1 @ abi.s1, ah2 @ abi.s2, ah3 @ abi.s3, ah4 @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tag_s: u64), align 16
+			mem64[stack + frame.tag_s] = c
 
 			ah0 = mem64[st + 0]
 			ah1 = mem64[st + 8]
@@ -881,10 +887,11 @@ poly1305_finish:
 			g3 += c
 
 			// Write 16-byte little-endian tag
-			mem32[tag + 0] = g0:32
-			mem32[tag + 4] = g1:32
-			mem32[tag + 8] = g2:32
-			mem32[tag + 12] = g3:32
+			c = mem64[stack + frame.tag_s]
+			mem32[c + 0] = g0:32
+			mem32[c + 4] = g1:32
+			mem32[c + 8] = g2:32
+			mem32[c + 12] = g3:32
 		end
 		ret
 	end

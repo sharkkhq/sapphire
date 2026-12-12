@@ -404,9 +404,9 @@ x509_dns_match:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let rv0 @ abi.ret0
 		let u0 @ abi.t0, u1 @ abi.t1
-		let pat @ abi.s0, plen @ abi.s1, host @ abi.s2, hlen @ abi.s3, stars @ abi.s4, idx @ abi.s5
+		let pat @ abi.s0, plen @ abi.s1, host @ abi.s2, hlen @ abi.s3, stars @ abi.s4, idx @ abi.arg3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			pat = pat_in
 			plen = plen_in
 			host = host_in
@@ -503,13 +503,14 @@ x509_parse_pss_params:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let u0 @ abi.t0, u1 @ abi.t1
-		let cur @ abi.s0, rem @ abi.s1, ok @ abi.s2, h_kind @ abi.s3, m_kind @ abi.s4, salt_v @ abi.s5
+		let cur @ abi.s0, rem @ abi.s1, ok @ abi.s2, h_kind @ abi.s3, m_kind @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(el: asn1.Asn1Elem, sub: asn1.Asn1Elem, sub2: asn1.Asn1Elem), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(el: asn1.Asn1Elem, sub: asn1.Asn1Elem, sub2: asn1.Asn1Elem, salt_v: u64), align 16
 			ok = 1
 			h_kind = 0
 			m_kind = 0
-			salt_v = 0
+			u0 = 0
+			mem64[stack + frame.salt_v] = u0
 			rem = len_in
 
 			// Outer SEQUENCE of RSASSA-PSS-params
@@ -749,7 +750,8 @@ x509_parse_pss_params:
 						else
 							if u0 == 0xA2 then
 								// [2] saltLength: INTEGER (32 for SHA-256, 48 for SHA-384)
-								if salt_v ~= 0 then
+								u0 = mem64[stack + frame.salt_v]
+								if u0 ~= 0 then
 									ok = 0
 									break
 								end
@@ -778,7 +780,7 @@ x509_parse_pss_params:
 									ok = 0
 									break
 								end
-								salt_v = rv0
+								mem64[stack + frame.salt_v] = rv0
 							else
 								if u0 == 0xA3 then
 									// [3] trailerField: INTEGER == 1
@@ -823,16 +825,17 @@ x509_parse_pss_params:
 
 			rv0 = X509_SIG_UNKNOWN
 			if ok ~= 0 then
+				u0 = mem64[stack + frame.salt_v]
 				if h_kind == 1 then
 					if m_kind == 1 then
-						if salt_v == 32 then
+						if u0 == 32 then
 							rv0 = X509_SIG_RSA_PSS_SHA256
 						end
 					end
 				else
 					if h_kind == 2 then
 						if m_kind == 2 then
-							if salt_v == 48 then
+							if u0 == 48 then
 								rv0 = X509_SIG_RSA_PSS_SHA384
 							end
 						end
@@ -979,12 +982,12 @@ x509_extract_cn:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0
 		let u0 @ abi.t0, u1 @ abi.t1
-		let cur @ abi.s0, rem @ abi.s1, scur @ abi.s2, srem @ abi.s3, out_p @ abi.s4, ok @ abi.s5
+		let cur @ abi.s0, rem @ abi.s1, scur @ abi.s2, srem @ abi.s3, ok @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(rdn: asn1.Asn1Elem, atv: asn1.Asn1Elem, oid_el: asn1.Asn1Elem, val_el: asn1.Asn1Elem), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rdn: asn1.Asn1Elem, atv: asn1.Asn1Elem, oid_el: asn1.Asn1Elem, val_el: asn1.Asn1Elem, out_loc: u64), align 16
 			cur = ptr_in
 			rem = len_in
-			out_p = out_in
+			mem64[stack + frame.out_loc] = out_in
 			ok = 1
 
 			while rem >u 0 do
@@ -1058,10 +1061,11 @@ x509_extract_cn:
 					a2 = 3
 					invoke asn1.oid_equal
 					if rv0 ~= 0 then
+						a0 = mem64[stack + frame.out_loc]
 						u0 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_ptr]
 						u1 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_len]
-						mem64[out_p + X509Cert.cn_ptr] = u0
-						mem64[out_p + X509Cert.cn_len] = u1
+						mem64[a0 + X509Cert.cn_ptr] = u0
+						mem64[a0 + X509Cert.cn_len] = u1
 					end
 
 					u0 = mem64[stack + frame.atv + asn1.Asn1Elem.total_len]
@@ -1091,12 +1095,12 @@ x509_parse_spki:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let u0 @ abi.t0, u1 @ abi.t1
-		let cur @ abi.s0, rem @ abi.s1, pk_p @ abi.s2, pk_n @ abi.s3, out_p @ abi.s4, ok @ abi.s5
+		let cur @ abi.s0, rem @ abi.s1, pk_p @ abi.s2, pk_n @ abi.s3, ok @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(alg_el: asn1.Asn1Elem, bit_el: asn1.Asn1Elem, oid_el: asn1.Asn1Elem, sub_el: asn1.Asn1Elem), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alg_el: asn1.Asn1Elem, bit_el: asn1.Asn1Elem, oid_el: asn1.Asn1Elem, sub_el: asn1.Asn1Elem, out_loc: u64), align 16
 			cur = ptr_in
 			rem = len_in
-			out_p = out_in
+			mem64[stack + frame.out_loc] = out_in
 			ok = 0
 
 			// 1. AlgorithmIdentifier SEQUENCE
@@ -1228,11 +1232,12 @@ x509_parse_spki:
 																			if rv1 == 0 then
 																				ok = 0
 																			else
-																				mem64[out_p + X509Cert.pub_ptr] = pk_p
-																				mem64[out_p + X509Cert.pub_len] = pk_n
-																				mem64[out_p + X509Cert.rsa_exp] = rv0
+																				u1 = mem64[stack + frame.out_loc]
+																				mem64[u1 + X509Cert.pub_ptr] = pk_p
+																				mem64[u1 + X509Cert.pub_len] = pk_n
+																				mem64[u1 + X509Cert.rsa_exp] = rv0
 																				u0 = X509_KEY_RSA
-																				mem32[out_p + X509Cert.key_type] = u0:32
+																				mem32[u1 + X509Cert.key_type] = u0:32
 																			end
 																		end
 																	end
@@ -1266,10 +1271,11 @@ x509_parse_spki:
 														if pk_n == 65 then
 															u0 = mem8[pk_p]
 															if u0 == 0x04 then
-																mem64[out_p + X509Cert.pub_ptr] = pk_p
-																mem64[out_p + X509Cert.pub_len] = pk_n
+																u1 = mem64[stack + frame.out_loc]
+																mem64[u1 + X509Cert.pub_ptr] = pk_p
+																mem64[u1 + X509Cert.pub_len] = pk_n
 																u0 = X509_KEY_P256
-																mem32[out_p + X509Cert.key_type] = u0:32
+																mem32[u1 + X509Cert.key_type] = u0:32
 																ok = 1
 															end
 														end
@@ -1282,10 +1288,11 @@ x509_parse_spki:
 															if pk_n == 97 then
 																u0 = mem8[pk_p]
 																if u0 == 0x04 then
-																	mem64[out_p + X509Cert.pub_ptr] = pk_p
-																	mem64[out_p + X509Cert.pub_len] = pk_n
+																	u1 = mem64[stack + frame.out_loc]
+																	mem64[u1 + X509Cert.pub_ptr] = pk_p
+																	mem64[u1 + X509Cert.pub_len] = pk_n
 																	u0 = X509_KEY_P384
-																	mem32[out_p + X509Cert.key_type] = u0:32
+																	mem32[u1 + X509Cert.key_type] = u0:32
 																	ok = 1
 																end
 															end
@@ -1302,10 +1309,11 @@ x509_parse_spki:
 											if rv0 ~= 0 then
 												if rem == 0 then
 													if pk_n == 32 then
-														mem64[out_p + X509Cert.pub_ptr] = pk_p
-														mem64[out_p + X509Cert.pub_len] = pk_n
+														u1 = mem64[stack + frame.out_loc]
+														mem64[u1 + X509Cert.pub_ptr] = pk_p
+														mem64[u1 + X509Cert.pub_len] = pk_n
 														u0 = X509_KEY_ED25519
-														mem32[out_p + X509Cert.key_type] = u0:32
+														mem32[u1 + X509Cert.key_type] = u0:32
 														ok = 1
 													end
 												end
@@ -1336,10 +1344,10 @@ x509_parse_extensions:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let u0 @ abi.t0, u1 @ abi.t1
-		let cur @ abi.s0, rem @ abi.s1, ecur @ abi.s2, erem @ abi.s3, out_p @ abi.s4, ok @ abi.s5
+		let cur @ abi.s0, rem @ abi.s1, ecur @ abi.s2, erem @ abi.s3, ok @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(seq_el: asn1.Asn1Elem, ext_el: asn1.Asn1Elem, oid_el: asn1.Asn1Elem, val_el: asn1.Asn1Elem, sub_el: asn1.Asn1Elem), align 16
-			out_p = out_in
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seq_el: asn1.Asn1Elem, ext_el: asn1.Asn1Elem, oid_el: asn1.Asn1Elem, val_el: asn1.Asn1Elem, sub_el: asn1.Asn1Elem, out_loc: u64), align 16
+			mem64[stack + frame.out_loc] = out_in
 			rem = len_in
 			ok = 1
 
@@ -1488,12 +1496,14 @@ x509_parse_extensions:
 								u0 = mem64[stack + frame.sub_el + asn1.Asn1Elem.val_ptr]
 								u0 = mem8[u0]
 								if u0 == 0xFF then
+									a0 = mem64[stack + frame.out_loc]
 									u1 = 1
-									mem8[out_p + X509Cert.is_ca] = u1
+									mem8[a0 + X509Cert.is_ca] = u1
 								else
 									if u0 == 0 then
+										a0 = mem64[stack + frame.out_loc]
 										u1 = 0
-										mem8[out_p + X509Cert.is_ca] = u1
+										mem8[a0 + X509Cert.is_ca] = u1
 									else
 										ok = 0
 										break
@@ -1530,9 +1540,10 @@ x509_parse_extensions:
 							if rv0 >u 255 then
 								rv0 = 255
 							end
+							u0 = mem64[stack + frame.out_loc]
 							u1 = 1
-							mem8[out_p + X509Cert.has_pathlen] = u1
-							mem8[out_p + X509Cert.pathlen] = rv0
+							mem8[u0 + X509Cert.has_pathlen] = u1
+							mem8[u0 + X509Cert.pathlen] = rv0
 						end
 					else
 						// B. SubjectAltName (2.5.29.17)
@@ -1556,10 +1567,11 @@ x509_parse_extensions:
 								ok = 0
 								break
 							end
+							a0 = mem64[stack + frame.out_loc]
 							u0 = mem64[stack + frame.sub_el + asn1.Asn1Elem.val_ptr]
 							u1 = mem64[stack + frame.sub_el + asn1.Asn1Elem.val_len]
-							mem64[out_p + X509Cert.san_ptr] = u0
-							mem64[out_p + X509Cert.san_len] = u1
+							mem64[a0 + X509Cert.san_ptr] = u0
+							mem64[a0 + X509Cert.san_len] = u1
 						end
 					end
 
@@ -1584,9 +1596,9 @@ parse:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let u0 @ abi.t0, u1 @ abi.t1
-		let cur @ abi.s0, rem @ abi.s1, out_p @ abi.s2, ok @ abi.s3, tcur @ abi.s4, trem @ abi.s5
+		let cur @ abi.s0, rem @ abi.s1, out_p @ abi.s2, ok @ abi.s3, tcur @ abi.s0, trem @ abi.s1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(el: asn1.Asn1Elem, sub: asn1.Asn1Elem, oalg_p: u64, oalg_n: u64, oalg_vp: u64, oalg_vn: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(el: asn1.Asn1Elem, sub: asn1.Asn1Elem, oalg_p: u64, oalg_n: u64, oalg_vp: u64, oalg_vn: u64, tcur_s: u64, trem_s: u64), align 16
 			cur = der_in
 			rem = dlen_in
 			out_p = out_in
@@ -1622,8 +1634,10 @@ parse:
 						u0 = mem64[stack + frame.el + asn1.Asn1Elem.total_len]
 						mem64[out_p + X509Cert.tbs_ptr] = cur
 						mem64[out_p + X509Cert.tbs_len] = u0
-						tcur = mem64[stack + frame.el + asn1.Asn1Elem.val_ptr]
-						trem = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
+						u1 = mem64[stack + frame.el + asn1.Asn1Elem.val_ptr]
+						mem64[stack + frame.tcur_s] = u1
+						u1 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
+						mem64[stack + frame.trem_s] = u1
 						cur += u0
 						rem -= u0
 
@@ -1680,6 +1694,8 @@ parse:
 
 			// 5. Parse TBSCertificate interior (tcur, trem)
 			if ok ~= 0 then
+				tcur = mem64[stack + frame.tcur_s]
+				trem = mem64[stack + frame.trem_s]
 				// 5a. Optional [0] EXPLICIT version (DEFAULT v1 = 0)
 				a0 = tcur
 				a1 = trem
@@ -1802,11 +1818,13 @@ parse:
 				if rv0 == 0 then
 					ok = 0
 				else
-					cur = mem64[stack + frame.el + asn1.Asn1Elem.val_ptr]
-					rem = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
 					u0 = mem64[stack + frame.el + asn1.Asn1Elem.total_len]
 					tcur += u0
 					trem -= u0
+					mem64[stack + frame.tcur_s] = tcur
+					mem64[stack + frame.trem_s] = trem
+					cur = mem64[stack + frame.el + asn1.Asn1Elem.val_ptr]
+					rem = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
 
 					// notBefore
 					a0 = cur
@@ -1849,6 +1867,8 @@ parse:
 							end
 						end
 					end
+					tcur = mem64[stack + frame.tcur_s]
+					trem = mem64[stack + frame.trem_s]
 				end
 			end
 
@@ -2249,14 +2269,14 @@ verify_hostname:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0
 		let u0 @ abi.t0
-		let cert @ abi.s0, host @ abi.s1, hlen @ abi.s2, cur @ abi.s3, rem @ abi.s4, saw_dns @ abi.s5
+		let cert @ abi.s0, host @ abi.s1, hlen @ abi.s2, cur @ abi.s3, rem @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(el: asn1.Asn1Elem, matched: u64, bad_san: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(el: asn1.Asn1Elem, matched: u64, bad_san: u64, saw_dns: u64), align 16
 			cert = cert_in
 			host = host_in
 			hlen = hlen_in
-			saw_dns = 0
 			u0 = 0
+			mem64[stack + frame.saw_dns] = u0
 			mem64[stack + frame.matched] = u0
 			mem64[stack + frame.bad_san] = u0
 
@@ -2279,7 +2299,8 @@ verify_hostname:
 
 						u0 = mem8[stack + frame.el + asn1.Asn1Elem.tag]
 						if u0 == 0x82 then
-							saw_dns = 1
+							u0 = 1
+							mem64[stack + frame.saw_dns] = u0
 							a0 = mem64[stack + frame.el + asn1.Asn1Elem.val_ptr]
 							a1 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
 							a2 = host
@@ -2306,7 +2327,8 @@ verify_hostname:
 							rv0 = 1
 						else
 							// Fall back to exact case-insensitive CN ONLY if no dNSName SAN existed
-							if saw_dns ~= 0 then
+							u0 = mem64[stack + frame.saw_dns]
+							if u0 ~= 0 then
 								rv0 = 0
 							else
 								u0 = mem64[cert + X509Cert.cn_len]
@@ -2336,14 +2358,15 @@ x509_check_roots:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let rv0 @ abi.ret0
 		let u0 @ abi.t0, u1 @ abi.t1
-		let cur_c @ abi.s0, req_p @ abi.s1, inter_n @ abi.s2, ridx @ abi.s3, rcnt @ abi.s4, ok @ abi.s5
+		let cur_c @ abi.s0, req_p @ abi.s1, inter_n @ abi.s2, ridx @ abi.s3, rcnt @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(rcert: X509Cert), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rcert: X509Cert, ok_v: u64), align 16
 			cur_c = cur_in
 			req_p = req_in
 			inter_n = inter_in
 			rcnt = mem64[req_p + X509VerifyReq.root_count]
-			ok = 0
+			u0 = 0
+			mem64[stack + frame.ok_v] = u0
 			ridx = 0
 
 			while ridx <u rcnt do
@@ -2371,7 +2394,8 @@ x509_check_roots:
 									a2 = u0
 									invoke x509_memeq
 									if rv0 ~= 0 then
-										ok = 1
+										u0 = 1
+										mem64[stack + frame.ok_v] = u0
 										break
 									end
 								end
@@ -2401,7 +2425,8 @@ x509_check_roots:
 											addr_stack @a1, frame.rcert
 											invoke verify_sig
 											if rv0 ~= 0 then
-												ok = 1
+												u0 = 1
+												mem64[stack + frame.ok_v] = u0
 												break
 											end
 										end
@@ -2414,7 +2439,7 @@ x509_check_roots:
 				ridx += 1
 			end
 
-			rv0 = ok
+			rv0 = mem64[stack + frame.ok_v]
 		end
 		ret
 	end
@@ -2431,9 +2456,9 @@ verify_chain:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let rv0 @ abi.ret0
 		let u0 @ abi.t0, u1 @ abi.t1
-		let req_p @ abi.s0, ccnt @ abi.s1, idx @ abi.s2, inter_n @ abi.s3, ok @ abi.s4, tmp_p @ abi.s5
+		let req_p @ abi.s0, ccnt @ abi.s1, idx @ abi.s2, inter_n @ abi.s3, ok @ abi.s4, tmp_p @ abi.arg1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cur_c: X509Cert, nxt_c: X509Cert), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_c: X509Cert, nxt_c: X509Cert), align 16
 			req_p = req_in
 			ok = 0
 

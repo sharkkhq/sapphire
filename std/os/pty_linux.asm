@@ -318,7 +318,7 @@ spawn:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let pty_s @ abi.s0, cfg_s @ abi.s1, mfd_s @ abi.s2, sfd_s @ abi.s3, pid_s @ abi.s4, err_s @ abi.s5
+		let pty_s @ abi.s0, cfg_s @ abi.s1, mfd_s @ abi.s2, sfd_s @ abi.s3, pid_s @ abi.s4
 
 		if a0 == 0 then
 			movi @res, -sys.EINVAL
@@ -339,30 +339,34 @@ spawn:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ws: u8[8], sa: u8[32], mask_z: u64, ep: i32[2], ptn: u32, ch_err: i32, pts_path: u8[32], term_str: u8[128], cterm_str: u8[64], def_argv: u64[2], empty_env: u64[1], new_envp: u64[256], envp_use: u64, cols_v: u64, rows_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(err_v: u64, ws: u8[8], sa: u8[32], mask_z: u64, ep: i32[2], ptn: u32, ch_err: i32, pts_path: u8[32], term_str: u8[128], cterm_str: u8[64], def_argv: u64[2], empty_env: u64[1], new_envp: u64[256], envp_use: u64, cols_v: u64, rows_v: u64), align 16
 			pty_s = a0
 			cfg_s = a1
 			movi @mfd_s, -1
 			movi @sfd_s, -1
 			movi @pid_s, -1
-			err_s = 0
+			t0 = 0
+			mem64[stack + frame.err_v] = t0
 
 			// Validate exe_path and tx_buf/tx_cap
 			t0 = mem64[cfg_s + PtyConfig.exe_path]
 			if t0 == 0 then
-				movi @err_s, -sys.EINVAL
+				movi @t0, -sys.EINVAL
+				mem64[stack + frame.err_v] = t0
 			else
 				t0:32 = mem32[cfg_s + PtyConfig.tx_cap]
 				t1 = mem64[cfg_s + PtyConfig.tx_buf]
 				if t0 ~= 0 then
 					if t1 == 0 then
-						movi @err_s, -sys.EINVAL
+						movi @t0, -sys.EINVAL
+						mem64[stack + frame.err_v] = t0
 					end
 				end
 			end
 
 			// Build envp_use (filtering TERM= / COLORTERM= if overrides requested) BEFORE fork
-			if err_s == 0 then
+			t0 = mem64[stack + frame.err_v]
+			if t0 == 0 then
 				t0 = 0
 				mem64[stack + frame.empty_env] = t0
 				t0 = mem64[cfg_s + PtyConfig.term]
@@ -388,7 +392,8 @@ spawn:
 						a0 = t0
 						invoke _pty_cstr_len
 						if res >u PTY_MAX_TERM_LEN then
-							movi @err_s, -sys.ENAMETOOLONG
+							movi @t0, -sys.ENAMETOOLONG
+							mem64[stack + frame.err_v] = t0
 						else
 							addr_stack @a1, frame.term_str
 							t0 = 'T'
@@ -413,13 +418,15 @@ spawn:
 						end
 					end
 
-					if err_s == 0 then
+					t0 = mem64[stack + frame.err_v]
+					if t0 == 0 then
 						t0 = mem64[cfg_s + PtyConfig.colorterm]
 						if t0 ~= 0 then
 							a0 = t0
 							invoke _pty_cstr_len
 							if res >u PTY_MAX_CTERM_LEN then
-								movi @err_s, -sys.ENAMETOOLONG
+								movi @t0, -sys.ENAMETOOLONG
+								mem64[stack + frame.err_v] = t0
 							else
 								addr_stack @a1, frame.cterm_str
 								t0 = 'C'
@@ -456,7 +463,8 @@ spawn:
 					end
 
 					// Copy filtered base envp entries into new_envp[0..255]
-					if err_s == 0 then
+					t0 = mem64[stack + frame.err_v]
+					if t0 == 0 then
 						// Use mfd_s temporarily as out_idx (0), sfd_s as base_envp cursor
 						mfd_s = 0
 						sfd_s = mem64[cfg_s + PtyConfig.envp]
@@ -491,7 +499,8 @@ spawn:
 								end
 								if a3 == 0 then
 									if mfd_s >=u PTY_MAX_ENV_COUNT then
-										movi @err_s, -sys.E2BIG
+										movi @t0, -sys.E2BIG
+										mem64[stack + frame.err_v] = t0
 										break
 									end
 									addr_stack @a0, frame.new_envp
@@ -504,7 +513,8 @@ spawn:
 							end
 						end
 
-						if err_s == 0 then
+						t0 = mem64[stack + frame.err_v]
+						if t0 == 0 then
 							t0 = mem64[cfg_s + PtyConfig.term]
 							if t0 ~= 0 then
 								addr_stack @a0, frame.new_envp
@@ -539,7 +549,8 @@ spawn:
 			end
 
 			// Open /dev/ptmx (O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC)
-			if err_s == 0 then
+			t0 = mem64[stack + frame.err_v]
+			if t0 == 0 then
 				movi @a0, sys.AT_FDCWD
 				addr.near @a1, _pty_s_ptmx
 				movi @a2, sys.O_RDWR | sys.O_NOCTTY | sys.O_NONBLOCK | sys.O_CLOEXEC
@@ -550,14 +561,15 @@ spawn:
 				end
 				sys_trap sys.SYS_OPENAT
 				if res <s 0 then
-					err_s = res
+					mem64[stack + frame.err_v] = res
 				else
 					mfd_s = res
 				end
 			end
 
 			// Unlock slave: ioctl(master_fd, TIOCSPTLCK, &zero)
-			if err_s == 0 then
+			t0 = mem64[stack + frame.err_v]
+			if t0 == 0 then
 				t0 = 0
 				mem32[stack + frame.ptn] = t0:32
 				a0 = mfd_s
@@ -565,12 +577,13 @@ spawn:
 				addr_stack @a2, frame.ptn
 				sys_trap sys.SYS_IOCTL
 				if res <s 0 then
-					err_s = res
+					mem64[stack + frame.err_v] = res
 				end
 			end
 
 			// Open slave peer: TIOCGPTPEER(O_RDWR | O_NOCTTY | O_CLOEXEC), fallback to TIOCGPTN + /dev/pts/<N> on -ENOTTY
-			if err_s == 0 then
+			t0 = mem64[stack + frame.err_v]
+			if t0 == 0 then
 				a0 = mfd_s
 				movi @a1, sys.TIOCGPTPEER
 				movi @a2, sys.O_RDWR | sys.O_NOCTTY | sys.O_CLOEXEC
@@ -580,7 +593,7 @@ spawn:
 				else
 					movi @t0, -sys.ENOTTY
 					if res ~= t0 then
-						err_s = res
+						mem64[stack + frame.err_v] = res
 					else
 						// Fallback: TIOCGPTN -> "/dev/pts/<N>\0"
 						a0 = mfd_s
@@ -588,7 +601,7 @@ spawn:
 						addr_stack @a2, frame.ptn
 						sys_trap sys.SYS_IOCTL
 						if res <s 0 then
-							err_s = res
+							mem64[stack + frame.err_v] = res
 						else
 							addr_stack @a1, frame.pts_path
 							t0 = '/'
@@ -629,7 +642,7 @@ spawn:
 							end
 							sys_trap sys.SYS_OPENAT
 							if res <s 0 then
-								err_s = res
+								mem64[stack + frame.err_v] = res
 							else
 								sfd_s = res
 							end
@@ -639,7 +652,8 @@ spawn:
 			end
 
 			// Set initial Winsize BEFORE fork
-			if err_s == 0 then
+			t0 = mem64[stack + frame.err_v]
+			if t0 == 0 then
 				t0 = mem16[cfg_s + PtyConfig.cols]
 				if t0 == 0 then
 					t0 = PTY_DEFAULT_COLS
@@ -663,22 +677,24 @@ spawn:
 				addr_stack @a2, frame.ws
 				sys_trap sys.SYS_IOCTL
 				if res <s 0 then
-					err_s = res
+					mem64[stack + frame.err_v] = res
 				end
 			end
 
 			// Create O_CLOEXEC exec-error pipe
-			if err_s == 0 then
+			t0 = mem64[stack + frame.err_v]
+			if t0 == 0 then
 				addr_stack @a0, frame.ep
 				movi @a1, sys.O_CLOEXEC
 				sys_trap sys.SYS_PIPE2
 				if res <s 0 then
-					err_s = res
+					mem64[stack + frame.err_v] = res
 				end
 			end
 
 			// Fork child via SYS_CLONE(SIGCHLD, 0, 0, 0, 0)
-			if err_s == 0 then
+			t0 = mem64[stack + frame.err_v]
+			if t0 == 0 then
 				if_arch x86
 					mov edi, sys.SIGCHLD
 					xor esi, esi
@@ -696,7 +712,7 @@ spawn:
 				end
 
 				if res <s 0 then
-					err_s = res
+					mem64[stack + frame.err_v] = res
 					// Close exec-error pipe on fork failure
 					a0:32 = mem32[stack + frame.ep + 0]
 					sys_trap sys.SYS_CLOSE
@@ -890,13 +906,14 @@ spawn:
 						// Child reported setup/execve failure: sign-extend i32 error, reap child
 						t0:32 = mem32[stack + frame.ch_err]
 						if_arch x86
-							movsxd @err_s, r10d
+							movsxd @t0, r10d
 						elseif_arch aarch64
-							sxtw @err_s, w9
+							sxtw @t0, w9
 						end
-						if err_s >=s 0 then
-							movi @err_s, -sys.EIO
+						if t0 >=s 0 then
+							movi @t0, -sys.EIO
 						end
+						mem64[stack + frame.err_v] = t0
 						a0 = pid_s
 						a1 = 0
 						a2 = 0
@@ -912,7 +929,8 @@ spawn:
 			end
 
 			// Finalize: cleanup fds on error, or commit initialized Pty on success
-			if err_s ~= 0 then
+			t0 = mem64[stack + frame.err_v]
+			if t0 ~= 0 then
 				if sfd_s >=s 0 then
 					a0 = sfd_s
 					sys_trap sys.SYS_CLOSE
@@ -921,7 +939,7 @@ spawn:
 					a0 = mfd_s
 					sys_trap sys.SYS_CLOSE
 				end
-				res = err_s
+				res = mem64[stack + frame.err_v]
 			else
 				mem32[pty_s + Pty.master_fd] = mfd_s:32
 				mem32[pty_s + Pty.child_pid] = pid_s:32

@@ -129,8 +129,8 @@ handshake:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let conn_s @ abi.s0, fd_s @ abi.s1, buf_s @ abi.s2
-		let rx_cap_s @ abi.s3, tx_buf_s @ abi.s4, tx_cap_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(io: tls.Tls13Io, ok: u64), align 16
+		let rx_cap_s @ abi.s3, tx_buf_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(io: tls.Tls13Io, ok: u64, tx_cap: u64), align 16
 			conn_s = a0
 			fd_s = a1
 			buf_s = a2
@@ -142,8 +142,9 @@ handshake:
 				rx_cap_s >>= 1
 				tx_buf_s = buf_s
 				tx_buf_s += rx_cap_s
-				tx_cap_s = a3
-				tx_cap_s -= rx_cap_s
+				t0 = a3
+				t0 -= rx_cap_s
+				mem64[stack + frame.tx_cap] = t0
 
 				// If client in INIT state, emit and send ClientHello first
 				t0 = 1
@@ -153,7 +154,7 @@ handshake:
 					if a1 == tls.TLS_ST_INIT then
 						a0 = conn_s
 						a1 = tx_buf_s
-						a2 = tx_cap_s
+						a2 = mem64[stack + frame.tx_cap]
 						invoke tls.client_start
 						if rv1 == 0 then
 							t0 = 0
@@ -209,7 +210,8 @@ handshake:
 
 						// Prepare Tls13Io
 						mem64[stack + frame.io + tls.Tls13Io.tx_buf] = tx_buf_s
-						mem64[stack + frame.io + tls.Tls13Io.tx_cap] = tx_cap_s
+						t0 = mem64[stack + frame.tx_cap]
+						mem64[stack + frame.io + tls.Tls13Io.tx_cap] = t0
 						t0 = 0
 						mem64[stack + frame.io + tls.Tls13Io.tx_len] = t0
 						mem64[stack + frame.io + tls.Tls13Io.app_buf] = t0
@@ -274,19 +276,19 @@ send:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let conn_s @ abi.s0, fd_s @ abi.s1, data_s @ abi.s2
-		let len_s @ abi.s3, rbuf_s @ abi.s4, rcap_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(sent: u64, max_chunk: u64, res: u64), align 16
+		let len_s @ abi.s3, rbuf_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sent: u64, max_chunk: u64, res: u64, rcap: u64), align 16
 			conn_s = a0
 			fd_s = a1
 			data_s = a2
 			len_s = a3
 			rbuf_s = a4
-			rcap_s = a5
+			mem64[stack + frame.rcap] = a5
 			t0 = -1
 			mem64[stack + frame.res] = t0
 
-			if rcap_s >=u 23 then
-				t0 = rcap_s
+			if a5 >=u 23 then
+				t0 = a5
 				t0 -= 22
 				t1 = 16384
 				if t0 >u t1 then
@@ -313,7 +315,7 @@ send:
 					a1 = data_s
 					a1 += t0
 					a3 = rbuf_s
-					a4 = rcap_s
+					a4 = mem64[stack + frame.rcap]
 					invoke tls.write_app
 					if rv1 == 0 then
 						break
@@ -356,18 +358,18 @@ recv:
 		let rv0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let conn_s @ abi.s0, fd_s @ abi.s1, out_s @ abi.s2
-		let ocap_s @ abi.s3, rbuf_s @ abi.s4, rcap_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(io: tls.Tls13Io, tx_tmp: u8[64], res: u64, st_save: u64), align 16
+		let ocap_s @ abi.s3, rbuf_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(io: tls.Tls13Io, tx_tmp: u8[64], res: u64, st_save: u64, rcap: u64), align 16
 			conn_s = a0
 			fd_s = a1
 			out_s = a2
 			ocap_s = a3
 			rbuf_s = a4
-			rcap_s = a5
+			mem64[stack + frame.rcap] = a5
 			t0 = -1
 			mem64[stack + frame.res] = t0
 
-			if rcap_s >=u 32 then
+			if a5 >=u 32 then
 				t0 = 1
 				while t0 ~= 0 do
 					// Read 5-byte TLS record header
@@ -391,7 +393,8 @@ recv:
 					t0 |= t1
 					t1 = t0
 					t1 += 5
-					if t1 >u rcap_s then
+					a0 = mem64[stack + frame.rcap]
+					if t1 >u a0 then
 						break
 					end
 

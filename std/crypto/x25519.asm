@@ -51,8 +51,8 @@ shared_secret:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let out_s @ abi.s0, swap_s @ abi.s1, rem_bytes @ abi.s2
-		let cur_byte @ abi.s3, bit_cnt @ abi.s4, kt_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(k: u8[32], x1: fe.Fe25519, x2: fe.Fe25519, z2: fe.Fe25519, x3: fe.Fe25519, z3: fe.Fe25519, fa: fe.Fe25519, faa: fe.Fe25519, fb: fe.Fe25519, fbb: fe.Fe25519, fe_e: fe.Fe25519, fc: fe.Fe25519, fd: fe.Fe25519, fda: fe.Fe25519, fcb: fe.Fe25519), align 16
+		let cur_byte @ abi.s3, bit_cnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(k: u8[32], x1: fe.Fe25519, x2: fe.Fe25519, z2: fe.Fe25519, x3: fe.Fe25519, z3: fe.Fe25519, fa: fe.Fe25519, faa: fe.Fe25519, fb: fe.Fe25519, fbb: fe.Fe25519, fe_e: fe.Fe25519, fc: fe.Fe25519, fd: fe.Fe25519, fda: fe.Fe25519, fcb: fe.Fe25519, kt_s: u64), align 16
 			out_s = a0
 
 			// Copy scalar32 to stack local k and clamp per RFC 7748 §5:
@@ -111,13 +111,14 @@ shared_secret:
 				end
 
 				while bit_cnt ~= 0 do
-					kt_s = cur_byte
-					kt_s >>= 7
-					kt_s &= 1
+					t0 = cur_byte
+					t0 >>= 7
+					t0 &= 1
+					mem64[stack + frame.kt_s] = t0
 					cur_byte <<= 1
 
 					// swap ^= k_t; cswap(x2, x3, swap); cswap(z2, z3, swap); swap = k_t
-					swap_s ~= kt_s
+					swap_s ~= t0
 					addr_stack @a0, frame.x2
 					addr_stack @a1, frame.x3
 					a2 = swap_s
@@ -128,7 +129,7 @@ shared_secret:
 					a2 = swap_s
 					invoke fe.cswap
 
-					swap_s = kt_s
+					swap_s = mem64[stack + frame.kt_s]
 
 					// A = x2 + z2; AA = A^2
 					addr_stack @a0, frame.fa

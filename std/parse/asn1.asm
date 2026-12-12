@@ -474,13 +474,13 @@ parse_time:
 	do
 		let elem_in @ abi.arg0, out_in @ abi.arg1
 		let vptr @ abi.s0, out_p @ abi.s1
-		let yr @ abi.s2, mo @ abi.s3, dy @ abi.s4, hr @ abi.s5
+		let yr @ abi.s2, mo @ abi.s3, dy @ abi.s4
 		let a0 @ abi.arg0
 		let t_a @ abi.arg2, t_b @ abi.arg3, t_c @ abi.arg4, t_d @ abi.arg5
 		let u0 @ abi.t0, u1 @ abi.t1
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(mi: u64, sc: u64, ok: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hr: u64, mi: u64, sc: u64, ok: u64), align 16
 			out_p = out_in
 			vptr = mem64[elem_in + Asn1Elem.val_ptr]
 			t_a = mem64[elem_in + Asn1Elem.val_len]
@@ -591,7 +591,7 @@ parse_time:
 					u1 = 0
 					mem64[stack + frame.ok] = u1
 				else
-					hr = rv0
+					mem64[stack + frame.hr] = rv0
 					vptr += 2
 				end
 			end
@@ -633,7 +633,8 @@ parse_time:
 				if dy <u 1 then
 					u1 = 0
 				end
-				if hr >u 23 then
+				t_a = mem64[stack + frame.hr]
+				if t_a >u 23 then
 					u1 = 0
 				end
 				t_a = mem64[stack + frame.mi]
@@ -770,9 +771,10 @@ parse_time:
 				// unix_sec = days * 86400 + hr * 3600 + mi * 60 + sc
 				movi @u0, 86400
 				t_b *= u0
-				u0 = 3600
-				hr *= u0
-				t_b += hr
+				u0 = mem64[stack + frame.hr]
+				u1 = 3600
+				u0 *= u1
+				t_b += u0
 				u0 = mem64[stack + frame.mi]
 				u1 = 60
 				u0 *= u1

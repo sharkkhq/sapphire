@@ -168,7 +168,7 @@ if_abi darwin
 								// open(arg0=MacWindowState*, arg1=const WinConfig*, arg2=WinEventQueue*) -> ret0=WIN_OK / negative err
 								open:
 									if_arch x86_64
-										frame save rbx, r12, r13, r14, r15, locals(pool: u64, style: u64, rect: dar.CGRect), outargs 32, align 16
+										frame save rbx, rbp, r12, r13, r14, locals(pool: u64, style: u64, rect: dar.CGRect), outargs 32, align 16
 											mov rbx, rdi                                    // mac_win
 											mov r12, rsi                                    // cfg
 											mov rax, wabi.WIN_EINVAL
@@ -275,16 +275,16 @@ if_abi darwin
 											lea rdi, [rel mac_cls_nswin]
 											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
 											call rax                                        // advise:contract cb_dar_1
-											mov r15, rax
+											mov rbp, rax
 											lea rdi, [rel mac_sel_alloc]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
-											mov rdi, r15
+											mov rdi, rbp
 											mov rsi, rax
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_2
-											mov r15, rax                                    // alloc'd NSWindow
-											test r15, r15
+											mov rbp, rax                                    // alloc'd NSWindow
+											test rbp, rbp
 											jz .mo_io_x64
 
 											lea rdi, [rel mac_sel_init_rect]
@@ -299,7 +299,7 @@ if_abi darwin
 											mov [rsp + 16], rcx
 											mov rcx, [rsp + frame.rect + 24]
 											mov [rsp + 24], rcx
-											mov rdi, r15
+											mov rdi, rbp
 											mov rsi, rax
 											mov edx, dar.NS_WINDOW_STYLE_CSD_DEFAULT
 											test dword [rbx + MacWindowState.cfg_flags], wabi.WIN_CFG_SSD
@@ -312,15 +312,15 @@ if_abi darwin
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_5
 											mov [rbx + MacWindowState.ns_win], rax
-											mov r15, rax
-											test r15, r15
+											mov rbp, rax
+											test rbp, rbp
 											jz .mo_io_x64
 
 											// [win setReleasedWhenClosed:NO] so user close does not over-release ns_win
 											lea rdi, [rel mac_sel_set_rel_close]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
-											mov rdi, r15
+											mov rdi, rbp
 											mov rsi, rax
 											xor edx, edx
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
@@ -332,7 +332,7 @@ if_abi darwin
 											lea rdi, [rel mac_sel_set_tb_trans]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
-											mov rdi, r15
+											mov rdi, rbp
 											mov rsi, rax
 											mov edx, 1
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
@@ -341,7 +341,7 @@ if_abi darwin
 											lea rdi, [rel mac_sel_set_title_vis]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
-											mov rdi, r15
+											mov rdi, rbp
 											mov rsi, rax
 											mov edx, dar.NS_WINDOW_TITLE_HIDDEN
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
@@ -426,7 +426,7 @@ if_abi darwin
 											lea rdi, [rel mac_sel_set_opaque]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
-											mov rdi, r15
+											mov rdi, rbp
 											mov rsi, rax
 											xor edx, edx
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
@@ -435,7 +435,7 @@ if_abi darwin
 											lea rdi, [rel mac_sel_set_content]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
-											mov rdi, r15
+											mov rdi, rbp
 											mov rsi, rax
 											mov rdx, r14
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
@@ -509,7 +509,7 @@ if_abi darwin
 											lea rdi, [rel mac_sel_set_content]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
-											mov rdi, r15
+											mov rdi, rbp
 											mov rsi, rax
 											mov rdx, r14
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
@@ -521,7 +521,7 @@ if_abi darwin
 											lea rdi, [rel mac_sel_make_key]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
-											mov rdi, r15
+											mov rdi, rbp
 											mov rsi, rax
 											xor edx, edx
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
@@ -967,7 +967,7 @@ if_abi darwin
 									// for drag move and translating EV_KEY / EV_CLOSE into WinEventQueue.
 								pump:
 									if_arch x86_64
-										frame save rbx, r12, r13, r14, r15, locals(pool: u64, lim: u32, ev_type: u32, ev: u8[32]), align 16
+										frame save rbx, rbp, r12, r13, r14, locals(pool: u64, lim: u32, ev_type: u32, ev: u8[32]), align 16
 											mov rbx, rdi                                    // mac_win
 											mov r12, rsi                                    // evq
 											mov rax, wabi.WIN_EINVAL
@@ -988,8 +988,8 @@ if_abi darwin
 											mov [rsp + frame.pool], rax
 
 										.mp_lp_init_x64:
-											mov r15, [r13 + dar.DarwinProcs.default_run_loop_mode]
-											test r15, r15
+											mov rbp, [r13 + dar.DarwinProcs.default_run_loop_mode]
+											test rbp, rbp
 											jnz .mp_mode_ok_x64
 											lea rdi, [rel mac_cls_nsstr]
 											mov rax, [r13 + dar.DarwinProcs.objc_get_class]
@@ -1003,7 +1003,7 @@ if_abi darwin
 											lea rdx, [rel mac_str_rl_default]
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_3
-											mov r15, rax
+											mov rbp, rax
 										.mp_mode_ok_x64:
 											mov dword [rsp + frame.lim], 128
 										.mp_lp_x64:
@@ -1011,7 +1011,7 @@ if_abi darwin
 											mov rsi, [rbx + MacWindowState.sel_next_event]
 											mov rdx, dar.NS_EVENT_MASK_ANY
 											xor ecx, ecx                                    // untilDate = nil (non-blocking)
-											mov r8, r15
+											mov r8, rbp
 											mov r9d, 1                                      // dequeue = YES
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_6
@@ -1389,7 +1389,7 @@ if_abi darwin
 									// Presents premultiplied 0xAARRGGBB pixels via CGImageCreate (zero byte-swizzle) -> [content_layer setContents:cgImage].
 								present:
 									if_arch x86_64
-										frame save rbx, r12, r13, r14, r15, locals(cs: u64, prov: u64, img: u64), outargs 48, align 16
+										frame save rbx, r12, r13, r14, locals(cs: u64, prov: u64, img: u64), outargs 48, align 16
 											mov rbx, rdi                                    // mac_win
 											mov r12, rsi                                    // surface
 											mov rax, wabi.WIN_EINVAL

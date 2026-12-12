@@ -238,18 +238,18 @@ hkdf_expand_label:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let sec_s @ abi.s0, lbl_s @ abi.s1, ctx_s @ abi.s2
-		let ctx_len_s @ abi.s3, out_s @ abi.s4, out_len_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(info: u8[256]), align 16
+		let ctx_len_s @ abi.s3, out_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(info: u8[256], out_len: u64), align 16
 			sec_s = a0
 			lbl_s = a1
 			ctx_s = a2
 			ctx_len_s = a3
 			out_s = a4
-			out_len_s = a5
+			mem64[stack + frame.out_len] = a5
 
 			// Validate out_len <= 65535 and ctx_len <= 255
 			t0 = 65535
-			if out_len_s >u t0 then
+			if a5 >u t0 then
 				rv = 0
 			else
 				if ctx_len_s >u 255 then
@@ -283,10 +283,11 @@ hkdf_expand_label:
 							addr_stack @a3, frame.info
 
 							// be16(out_len)
-							t0 = out_len_s
+							t1 = mem64[stack + frame.out_len]
+							t0 = t1
 							t0 >>= 8
 							mem8[a3 + 0] = t0
-							mem8[a3 + 1] = out_len_s
+							mem8[a3 + 1] = t1
 
 							// u8(6 + label_len)
 							t0 = a0
@@ -333,12 +334,12 @@ hkdf_expand_label:
 								a4 += 1
 							end
 
-							// Call sha.hkdf_expand(sec_s, info, a2, out_s, out_len_s)
+							// Call sha.hkdf_expand(sec_s, info, a2, out_s, out_len)
 							a0 = sec_s
 							a1 = a3
 							// a2 already holds total_len
 							a3 = out_s
-							a4 = out_len_s
+							a4 = mem64[stack + frame.out_len]
 							invoke sha.hkdf_expand
 						end
 					end
@@ -729,14 +730,13 @@ seal:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let tr_s @ abi.s0, type_s @ abi.s1, pt_s @ abi.s2
-		let pt_len_s @ abi.s3, out_s @ abi.s4, cap_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ap: aes.AesGcmParams, nonce: u8[16], out_len: u64, ok: u64), align 16
+		let pt_len_s @ abi.s3, out_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ap: aes.AesGcmParams, nonce: u8[16], out_len: u64, ok: u64), align 16
 			tr_s = a0
 			type_s:32 = a1:32
 			pt_s = a2
 			pt_len_s = a3
 			out_s = a4
-			cap_s = a5
 
 			// Default failure return
 			t0 = 0
@@ -752,7 +752,7 @@ seal:
 						if pt_len_s <=u t0 then
 							t0 = pt_len_s
 							t0 += 22
-							if cap_s >=u t0 then
+							if a5 >=u t0 then
 								t0 = mem64[tr_s + Tls13Traffic.seq]
 								t1 = t0
 								t1 = ~t1
@@ -873,14 +873,14 @@ open:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let tr_s @ abi.s0, rec_s @ abi.s1, inner_len_s @ abi.s2
-		let pt_s @ abi.s3, cap_s @ abi.s4, type_out_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ap: aes.AesGcmParams, nonce: u8[16], out_len: u64, ok: u64), align 16
+		let pt_s @ abi.s3, cap_s @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ap: aes.AesGcmParams, nonce: u8[16], out_len: u64, ok: u64, type_out: u64), align 16
 			tr_s = a0
 			rec_s = a1
 			inner_len_s = a2        // temporarily holds rec_len
 			pt_s = a3
 			cap_s = a4
-			type_out_s = a5
+			mem64[stack + frame.type_out] = a5
 
 			// Default failure return
 			t0 = 0
@@ -996,7 +996,8 @@ open:
 															t0 = TLS_MAX_PLAINTEXT
 															if a0 <=u t0 then
 																t1 = mem8[pt_s + a0]
-																mem8[type_out_s] = t1
+																t0 = mem64[stack + frame.type_out]
+																mem8[t0] = t1
 																t0 = mem64[tr_s + Tls13Traffic.seq]
 																t0 += 1
 																mem64[tr_s + Tls13Traffic.seq] = t0

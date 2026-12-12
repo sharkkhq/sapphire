@@ -851,7 +851,7 @@ utf16be_to_utf8:
 _utf16_to_utf8:
 	do
 		let src_in @ abi.arg0, rem_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3, be_in @ abi.arg4
-		let src @ abi.s0, rem @ abi.s1, dst @ abi.s2, cap @ abi.s3, written @ abi.s4, is_be @ abi.s5
+		let src @ abi.s0, rem @ abi.s1, dst @ abi.s2, cap @ abi.s3, written @ abi.s4
 		let cp @ abi.arg0, u2 @ abi.arg1, a2 @ abi.arg2
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
@@ -873,17 +873,18 @@ _utf16_to_utf8:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_be: u64), align 16
 			src = src_in
 			rem = rem_in
 			dst = dst_in
 			cap = cap_in
 			written = 0
-			is_be = be_in
+			mem64[stack + frame.is_be] = be_in
 
 			// Strip a single leading matching BOM (U+FEFF) at stream start only
 			if rem >=u 2 then
-				if is_be == 0 then
+				t0 = mem64[stack + frame.is_be]
+				if t0 == 0 then
 					t0 = mem8[src]
 					t1 = mem8[src + 1]
 					t1 <<= 8
@@ -908,7 +909,8 @@ _utf16_to_utf8:
 					src += 1
 					rem -= 1
 				else
-					if is_be == 0 then
+					t0 = mem64[stack + frame.is_be]
+					if t0 == 0 then
 						cp = mem8[src]
 						t0 = mem8[src + 1]
 						t0 <<= 8
@@ -927,7 +929,8 @@ _utf16_to_utf8:
 					t0 >>= 10
 					if t0 == 0x36 then
 						if rem >=u 2 then
-							if is_be == 0 then
+							t1 = mem64[stack + frame.is_be]
+							if t1 == 0 then
 								u2 = mem8[src]
 								t1 = mem8[src + 1]
 								t1 <<= 8
@@ -987,7 +990,7 @@ _utf16_to_utf8:
 utf8_to_utf16le:
 	do
 		let src_in @ abi.arg0, rem_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
-		let src @ abi.s0, rem @ abi.s1, dst @ abi.s2, cap @ abi.s3, written @ abi.s4, stopped @ abi.s5
+		let src @ abi.s0, rem @ abi.s1, dst @ abi.s2, cap @ abi.s3, written @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1009,13 +1012,14 @@ utf8_to_utf16le:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(st: u8[8]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[8], stopped: u64), align 16
 			src = src_in
 			rem = rem_in
 			dst = dst_in
 			cap = cap_in
 			written = 0
-			stopped = 0
+			t0 = 0
+			mem64[stack + frame.stopped] = t0
 
 			addr_stack @a0, frame.st
 			invoke utf8_init
@@ -1034,7 +1038,8 @@ utf8_to_utf16le:
 					movi @t0, 0x10000
 					if r0 <u t0 then
 						if cap <u 2 then
-							stopped = 1
+							t0 = 1
+							mem64[stack + frame.stopped] = t0
 							break
 						end
 						t0 = r0
@@ -1049,7 +1054,8 @@ utf8_to_utf16le:
 						written += 2
 					else
 						if cap <u 4 then
-							stopped = 1
+							t0 = 1
+							mem64[stack + frame.stopped] = t0
 							break
 						end
 						r0 -= t0
@@ -1082,7 +1088,8 @@ utf8_to_utf16le:
 				end
 			end
 
-			if stopped == 0 then
+			t0 = mem64[stack + frame.stopped]
+			if t0 == 0 then
 				addr_stack @a0, frame.st
 				invoke utf8_flush
 				movi @t0, -1

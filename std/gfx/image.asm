@@ -84,7 +84,7 @@ if_arch aarch64
 	// checked QOI_OP_RGB(0xfe)/QOI_OP_RGBA(0xff) before QOI_OP_RUN, 8-byte 0x00..0x01 end marker.
 	align 4
 	decode_qoi:
-		frame save x30, x19..x28, locals(index: u32[64]) align 16
+		frame save x30, x19..x27, locals(index: u32[64]) align 16
 			cbz x0, .fail
 			cbz x2, .fail
 			cbz x4, .fail
@@ -181,12 +181,12 @@ if_arch aarch64
 			// Decode loop:
 			//   x24 = src_cur (src + 14), x25 = src_data_end (src + src_len - 8)
 			//   x26 = dst_cur, x27 = pixels_left
-			//   w28 = cur_rgba (packed little-endian: bits[7:0]=r, [15:8]=g, [23:16]=b, [31:24]=a)
+			//   w20 = cur_rgba (packed little-endian: bits[7:0]=r, [15:8]=g, [23:16]=b, [31:24]=a)
 			add x24, x0, 14
 			add x25, x0, x22
 			mov x26, x2
 			mov x27, x21
-			movi w28, 0xff000000            // initial px = (0, 0, 0, 255)
+			movi w20, 0xff000000            // initial px = (0, 0, 0, 255)
 			mov w19, 0                      // run = 0
 
 		.px_lp:
@@ -223,10 +223,10 @@ if_arch aarch64
 			ldrb w7, [x24], 1               // r
 			ldrb w9, [x24], 1               // g
 			ldrb w10, [x24], 1              // b
-			and w11, w28, 0xff000000        // preserve alpha
-			orr w28, w11, w7
-			orr w28, w28, w9, lsl 8
-			orr w28, w28, w10, lsl 16
+			and w11, w20, 0xff000000        // preserve alpha
+			orr w20, w11, w7
+			orr w20, w20, w9, lsl 8
+			orr w20, w20, w10, lsl 16
 			b .upd_idx
 
 		.op_rgba:
@@ -237,22 +237,22 @@ if_arch aarch64
 			ldrb w9, [x24], 1               // g
 			ldrb w10, [x24], 1              // b
 			ldrb w11, [x24], 1              // a
-			orr w28, w7, w9, lsl 8
-			orr w28, w28, w10, lsl 16
-			orr w28, w28, w11, lsl 24
+			orr w20, w7, w9, lsl 8
+			orr w20, w20, w10, lsl 16
+			orr w20, w20, w11, lsl 24
 			b .upd_idx
 
 		.op_index:
 			and w6, w5, 0x3f
-			ldr w28, [x23, x6, lsl 2]
+			ldr w20, [x23, x6, lsl 2]
 			b .upd_idx
 
 		.op_diff:
 			// dr = ((b1 >> 4) & 3) - 2, dg = ((b1 >> 2) & 3) - 2, db = (b1 & 3) - 2
-			and w7, w28, 0xff               // r
-			ubfx w9, w28, 8, 8              // g
-			ubfx w10, w28, 16, 8            // b
-			and w11, w28, 0xff000000        // a
+			and w7, w20, 0xff               // r
+			ubfx w9, w20, 8, 8              // g
+			ubfx w10, w20, 16, 8            // b
+			and w11, w20, 0xff000000        // a
 			ubfx w12, w5, 4, 2
 			sub w12, w12, 2
 			add w7, w7, w12
@@ -265,19 +265,19 @@ if_arch aarch64
 			sub w12, w12, 2
 			add w10, w10, w12
 			and w10, w10, 0xff
-			orr w28, w11, w7
-			orr w28, w28, w9, lsl 8
-			orr w28, w28, w10, lsl 16
+			orr w20, w11, w7
+			orr w20, w20, w9, lsl 8
+			orr w20, w20, w10, lsl 16
 			b .upd_idx
 
 		.op_luma:
 			cmp x24, x25
 			b.hs .fail
 			ldrb w6, [x24], 1               // b2
-			and w7, w28, 0xff               // r
-			ubfx w9, w28, 8, 8              // g
-			ubfx w10, w28, 16, 8            // b
-			and w11, w28, 0xff000000        // a
+			and w7, w20, 0xff               // r
+			ubfx w9, w20, 8, 8              // g
+			ubfx w10, w20, 16, 8            // b
+			and w11, w20, 0xff000000        // a
 			and w12, w5, 0x3f
 			sub w12, w12, 32                // dg = (b1 & 0x3f) - 32
 			lsr w13, w6, 4
@@ -292,16 +292,16 @@ if_arch aarch64
 			and w9, w9, 0xff
 			add w10, w10, w14
 			and w10, w10, 0xff
-			orr w28, w11, w7
-			orr w28, w28, w9, lsl 8
-			orr w28, w28, w10, lsl 16
+			orr w20, w11, w7
+			orr w20, w20, w9, lsl 8
+			orr w20, w20, w10, lsl 16
 
 		.upd_idx:
 			// hash = (r*3 + g*5 + b*7 + a*11) & 63
-			and w7, w28, 0xff
-			ubfx w9, w28, 8, 8
-			ubfx w10, w28, 16, 8
-			lsr w11, w28, 24
+			and w7, w20, 0xff
+			ubfx w9, w20, 8, 8
+			ubfx w10, w20, 16, 8
+			lsr w11, w20, 24
 			add w12, w7, w7, lsl 1          // r*3
 			add w13, w9, w9, lsl 2          // g*5
 			add w12, w12, w13
@@ -312,16 +312,16 @@ if_arch aarch64
 			add w13, w13, w11, lsl 3        // a*11
 			add w12, w12, w13
 			and w12, w12, 63
-			str w28, [x23, x12, lsl 2]
+			str w20, [x23, x12, lsl 2]
 
 		.emit_px:
 			// Store 4 RGBA bytes alignment-safely
-			strb w28, [x26, 0]
-			lsr w6, w28, 8
+			strb w20, [x26, 0]
+			lsr w6, w20, 8
 			strb w6,  [x26, 1]
-			lsr w6, w28, 16
+			lsr w6, w20, 16
 			strb w6,  [x26, 2]
-			lsr w6, w28, 24
+			lsr w6, w20, 24
 			strb w6,  [x26, 3]
 			add x26, x26, 4
 			sub x27, x27, 1
@@ -344,7 +344,7 @@ if_arch aarch64
 		// Exact QOI encoder: emits 14B header + RUN / INDEX / DIFF / LUMA / RGB / RGBA chunks + 8B end marker.
 		align 4
 	encode_qoi:
-		frame save x30, x19..x28, locals(index: u32[64]) align 16
+		frame save x30, x19..x27, locals(index: u32[64]) align 16
 			cbz x0, .fail
 			cbz x3, .fail
 			cbz x1, .fail
@@ -410,11 +410,11 @@ if_arch aarch64
 			ldrb w7, [x19, 2]
 			ldrb w9, [x19, 3]
 			add x19, x19, 4
-			orr w28, w5, w6, lsl 8
-			orr w28, w28, w7, lsl 16
-			orr w28, w28, w9, lsl 24
+			orr w4, w5, w6, lsl 8
+			orr w4, w4, w7, lsl 16
+			orr w4, w4, w9, lsl 24
 
-			cmp w28, w25
+			cmp w4, w25
 			b.ne .not_run
 			add w26, w26, 1
 			add x10, x27, 1
@@ -455,7 +455,7 @@ if_arch aarch64
 			add w10, w10, w11
 			and w10, w10, 63
 			ldr w11, [x23, x10, lsl 2]
-			cmp w11, w28
+			cmp w11, w4
 			b.ne .miss_idx
 			// QOI_OP_INDEX
 			cmp x24, x22
@@ -465,7 +465,7 @@ if_arch aarch64
 			b .enc_upd
 
 		.miss_idx:
-			str w28, [x23, x10, lsl 2]
+			str w4, [x23, x10, lsl 2]
 			// Same alpha?
 			lsr w11, w25, 24
 			cmp w9, w11
@@ -557,7 +557,7 @@ if_arch aarch64
 			add x24, x24, 1
 
 		.enc_upd:
-			mov w25, w28
+			mov w25, w4
 		.enc_nx:
 			add x27, x27, 1
 			b .enc_lp
@@ -590,7 +590,7 @@ if_arch aarch64
 		// Converts BGR/BGRA -> RGBA8 and handles both bottom-up (default) and top-down (desc & 0x20) rows.
 		align 4
 	decode_tga:
-		frame save x30, x19..x28 align 16
+		frame save x30, x19..x27 align 16
 			cbz x0, .fail
 			cbz x2, .fail
 			cbz x4, .fail
@@ -654,7 +654,6 @@ if_arch aarch64
 
 			// Decode linear pixel index x27 in [0..total_pixels), mapping row for bottom-up vs top-down
 			mov x27, 0                      // px_idx
-			mov x28, x2                     // dst_base
 
 			cmp w19, 10
 			b.eq .tga_rle
@@ -682,7 +681,7 @@ if_arch aarch64
 			sub x6, x6, 1                   // flip bottom-up -> top-down
 		.raw_yok:
 			madd x6, x6, x20, x7
-			add x6, x28, x6, lsl 2
+			add x6, x2, x6, lsl 2
 			strb w11, [x6, 0]               // R
 			strb w10, [x6, 1]               // G
 			strb w9,  [x6, 2]               // B
@@ -722,7 +721,7 @@ if_arch aarch64
 			sub x6, x6, 1
 		.rr_yok:
 			madd x6, x6, x20, x7
-			add x6, x28, x6, lsl 2
+			add x6, x2, x6, lsl 2
 			strb w11, [x6, 0]
 			strb w10, [x6, 1]
 			strb w9,  [x6, 2]
@@ -752,7 +751,7 @@ if_arch aarch64
 			sub x6, x6, 1
 		.rn_yok:
 			madd x6, x6, x20, x7
-			add x6, x28, x6, lsl 2
+			add x6, x2, x6, lsl 2
 			strb w11, [x6, 0]
 			strb w10, [x6, 1]
 			strb w9,  [x6, 2]

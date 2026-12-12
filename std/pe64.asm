@@ -112,12 +112,12 @@ region text, align=16
 // parse(arg0=buf, arg1=len, arg2=out: PeInfo*) -> ret0=1 if valid PE32+, 0 otherwise
 align 16
 parse:
-	frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5 align 16
+	frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4 align 16
 		do native
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 			let buf @ abi.s0, flen @ abi.s1, out @ abi.s2
-			let opt @ abi.s3, opt_sz @ abi.s4, ndirs @ abi.s5
+			let opt @ abi.s3, opt_sz @ abi.s4, ndirs @ abi.s3
 
 			buf = a0
 			flen = a1
@@ -315,12 +315,12 @@ parse:
 	// Rejects unmapped RVAs and zero-fill BSS tails (delta >= raw_size or offset >= len).
 	align 16
 rva_to_offset:
-	frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5 align 16
+	frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4 align 16
 		do native
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 			let buf @ abi.s0, flen @ abi.s1, info @ abi.s2, rva @ abi.s3
-			let sh @ abi.s4, cnt @ abi.s5
+			let sh @ abi.s4, cnt @ abi.s2
 
 			buf = a0
 			flen = a1
@@ -346,8 +346,8 @@ rva_to_offset:
 				end
 			end
 
-			cnt = mem16[info + PeInfo.num_sections]
 			t0 = mem32[info + PeInfo.sect_table_off]
+			cnt = mem16[info + PeInfo.num_sections]
 			if t0 >u flen then
 				goto .pr_fail
 			end
@@ -398,12 +398,12 @@ rva_to_offset:
 	// find_section(arg0=buf, arg1=len, arg2=info: PeInfo*, arg3=name8_cstr) -> ret0=section_idx >= 0 or -1
 	align 16
 find_section:
-	frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5 align 16
+	frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4 align 16
 		do native
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 			let buf @ abi.s0, info @ abi.s1, target @ abi.s2
-			let sh @ abi.s3, idx @ abi.s4, cnt @ abi.s5
+			let sh @ abi.s3, idx @ abi.s4, cnt @ abi.s1
 
 			buf = a0
 			info = a2
@@ -419,8 +419,8 @@ find_section:
 				goto .pfs_fail
 			end
 
-			cnt = mem16[info + PeInfo.num_sections]
 			t0 = mem32[info + PeInfo.sect_table_off]
+			cnt = mem16[info + PeInfo.num_sections]
 			if t0 >u a1 then
 				goto .pfs_fail
 			end
@@ -478,32 +478,31 @@ find_section:
 	// count_import_dlls(arg0=buf, arg1=len, arg2=info: PeInfo*) -> ret0=count of IDT descriptors
 	align 16
 count_import_dlls:
-	frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, outargs abi.SHADOW_SIZE align 16
+	frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs abi.SHADOW_SIZE align 16
 		do native
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 			let buf @ abi.s0, flen @ abi.s1, info @ abi.s2
-			let cur @ abi.s3, lim @ abi.s4, cnt @ abi.s5
+			let cur @ abi.s3, lim @ abi.s4, cnt @ abi.s2
 
 			buf = a0
 			flen = a1
 			info = a2
-			cnt = 0
 
 			if buf == 0 then
-				goto .pci_done
+				goto .pci_zero
 			end
 			if info == 0 then
-				goto .pci_done
+				goto .pci_zero
 			end
 
 			t0 = mem32[info + PeInfo.import_rva]
 			t1 = mem32[info + PeInfo.import_size]
 			if t0 == 0 then
-				goto .pci_done
+				goto .pci_zero
 			end
 			if t1 <u pe.ImageImportDescriptor.SIZE then
-				goto .pci_done
+				goto .pci_zero
 			end
 
 			a0 = buf
@@ -512,7 +511,7 @@ count_import_dlls:
 			a3 = t0
 			invoke rva_to_offset
 			if rv <s 0 then
-				goto .pci_done
+				goto .pci_zero
 			end
 
 			cur = rv
@@ -523,6 +522,7 @@ count_import_dlls:
 				lim = flen
 			end
 
+			cnt = 0
 			while cur <u lim do
 				t0 = lim
 				t0 -= cur
@@ -542,8 +542,11 @@ count_import_dlls:
 				cur += pe.ImageImportDescriptor.SIZE
 			end
 
-			.pci_done:
 			rv = cnt
+			goto .pci_done
+			.pci_zero:
+			rv = 0
+			.pci_done:
 		end
 	end
 	ret
@@ -551,12 +554,12 @@ count_import_dlls:
 	// find_export(arg0=buf, arg1=len, arg2=info: PeInfo*, arg3=sym_cstr) -> ret0=fn_rva >= 0, -1=not found, -2=forwarder
 	align 16
 find_export:
-	frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, outargs abi.SHADOW_SIZE align 16
+	frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs abi.SHADOW_SIZE align 16
 		do native
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 			let buf @ abi.s0, flen @ abi.s1, info @ abi.s2, sym @ abi.s3
-			let idx @ abi.s4, ed_off @ abi.s5
+			let idx @ abi.s4
 
 			buf = a0
 			flen = a1
@@ -599,11 +602,11 @@ find_export:
 				rv = -1
 				goto .pfe_done
 			end
-			ed_off = rv
+			t0 = rv
 
 			// Validate num_names > 0
 			a0 = buf
-			a0 += ed_off
+			a0 += t0
 			t0 = mem32[a0 + pe.ImageExportDirectory.num_names]
 			if t0 == 0 then
 				rv = -1
@@ -612,9 +615,19 @@ find_export:
 
 			idx = 0
 			repeat
-				// Reload num_names & check loop bound
+				// Reload export directory & check loop bound
+				a3 = mem32[info + PeInfo.export_rva]
 				a0 = buf
-				a0 += ed_off
+				a1 = flen
+				a2 = info
+				invoke rva_to_offset
+				if rv <s 0 then
+					rv = -1
+					goto .pfe_done
+				end
+				t0 = rv
+				a0 = buf
+				a0 += t0
 				t1 = mem32[a0 + pe.ImageExportDirectory.num_names]
 				if idx >=u t1 then
 					rv = -1
@@ -671,8 +684,18 @@ find_export:
 
 					if a2 ~= 0 then
 						// Found name at `idx`! Resolve EOT -> ord_idx = u16[eot + idx*2]
+						a3 = mem32[info + PeInfo.export_rva]
 						a0 = buf
-						a0 += ed_off
+						a1 = flen
+						a2 = info
+						invoke rva_to_offset
+						if rv <s 0 then
+							rv = -1
+							goto .pfe_done
+						end
+						t0 = rv
+						a0 = buf
+						a0 += t0
 						a3 = mem32[a0 + pe.ImageExportDirectory.addr_of_name_ordinals]
 						a0 = buf
 						a1 = flen
@@ -694,8 +717,18 @@ find_export:
 						idx = mem16[buf + t0]               // reuse idx = ord_idx
 
 						// Check ord_idx < num_functions & resolve EAT
+						a3 = mem32[info + PeInfo.export_rva]
 						a0 = buf
-						a0 += ed_off
+						a1 = flen
+						a2 = info
+						invoke rva_to_offset
+						if rv <s 0 then
+							rv = -1
+							goto .pfe_done
+						end
+						t0 = rv
+						a0 = buf
+						a0 += t0
 						t1 = mem32[a0 + pe.ImageExportDirectory.num_functions]
 						if idx >=u t1 then
 							rv = -1

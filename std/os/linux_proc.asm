@@ -357,14 +357,14 @@ spawn_capture:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let buf_s @ abi.s0, cap_s @ abi.s1, total @ abi.s2, pipe_r @ abi.s3, pid @ abi.s4, read_err @ abi.s5
+		let buf_s @ abi.s0, cap_s @ abi.s1, total @ abi.s2, pipe_r @ abi.s3, pid @ abi.s4
 
 		if a4 <s 0 then
 			res = -sys.EINVAL
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(exe_p: u64, argv_p: u64, envp_p: u64, wstat_out_p: u64, pipefds: i32[2], wstat: i32, drain: u8[256]), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(exe_p: u64, argv_p: u64, envp_p: u64, wstat_out_p: u64, read_err: u64, pipefds: i32[2], wstat: i32, drain: u8[256]), align 16
 			mem64[stack + frame.exe_p] = a0
 			mem64[stack + frame.argv_p] = a1
 			mem64[stack + frame.envp_p] = a2
@@ -398,12 +398,12 @@ spawn_capture:
 				end
 
 				if res <s 0 then
-					read_err = res
+					mem64[stack + frame.read_err] = res
 					a0 = pipe_r
 					sys_trap sys.SYS_CLOSE
 					a0 = total
 					sys_trap sys.SYS_CLOSE
-					res = read_err
+					res = mem64[stack + frame.read_err]
 				elseif res == 0 then
 					// ---- Child process ----
 					// Close read end of pipe
@@ -478,7 +478,8 @@ spawn_capture:
 					sys_trap sys.SYS_CLOSE
 
 					total = 0
-					read_err = 0
+					t0 = 0
+					mem64[stack + frame.read_err] = t0
 
 					// Read up to cap bytes into out_buf
 					while total <u cap_s do
@@ -495,14 +496,15 @@ spawn_capture:
 						else
 							movi @t0, -sys.EINTR
 							if res ~= t0 then
-								read_err = res
+								mem64[stack + frame.read_err] = res
 								break
 							end
 						end
 					end
 
 					// Drain any excess child stdout past cap so child never deadlocks on full pipe
-					if read_err == 0 then
+					t0 = mem64[stack + frame.read_err]
+					if t0 == 0 then
 						if total == cap_s then
 							while total == cap_s do
 								a0 = pipe_r
@@ -514,7 +516,7 @@ spawn_capture:
 								elseif res <s 0 then
 									movi @t0, -sys.EINTR
 									if res ~= t0 then
-										read_err = res
+										mem64[stack + frame.read_err] = res
 										break
 									end
 								end
@@ -555,8 +557,9 @@ spawn_capture:
 					end
 
 					// Return priority: read_err (< 0) > wait_res (< 0) > total
-					if read_err <s 0 then
-						res = read_err
+					t0 = mem64[stack + frame.read_err]
+					if t0 <s 0 then
+						res = t0
 					elseif res >=s 0 then
 						res = total
 					end
@@ -580,7 +583,7 @@ find_on_path:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let name_s @ abi.s0, envp_s @ abi.s1, dst_s @ abi.s2, cap_s @ abi.s3, nlen_s @ abi.s4, path_cur @ abi.s5
+		let name_s @ abi.s0, envp_s @ abi.s1, dst_s @ abi.s2, cap_s @ abi.s3, nlen_s @ abi.s4, path_cur @ abi.s1
 
 		if a2 ~= 0 then
 			if a3 >=u 1 then
@@ -602,7 +605,7 @@ find_on_path:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(stx: u8[256], end_p: u64, is_last: u64, cand_len: u64, found_len: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stx: u8[256], end_p: u64, is_last: u64, cand_len: u64, found_len: u64), align 16
 			name_s = a0
 			envp_s = a1
 			dst_s = a2
@@ -669,9 +672,10 @@ find_on_path:
 					end
 				else
 					// Scan envp for "PATH="
+					a2 = envp_s
 					path_cur = 0
-					if envp_s ~= 0 then
-						a0 = mem64[envp_s]
+					if a2 ~= 0 then
+						a0 = mem64[a2]
 						while a0 ~= 0 do
 							a1 = mem8[a0]
 							if a1:32 == 'P' then
@@ -691,8 +695,8 @@ find_on_path:
 									end
 								end
 							end
-							envp_s += 8
-							a0 = mem64[envp_s]
+							a2 += 8
+							a0 = mem64[a2]
 						end
 					end
 

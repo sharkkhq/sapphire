@@ -383,7 +383,7 @@ if_arch x86_64
 		// Scans /dev/dri/renderD128 .. /dev/dri/renderD135 and selects the AMDGPU with
 		// the highest active CU count (automatically preferring discrete RDNA over iGPU).
 	open_auto:
-		frame save rbx, r12, r13, r14, r15, locals(probe: AmdgpuDevice, path_buf: u8[32]), align 16
+		frame save rbx, r12, r13, r14, locals(probe: AmdgpuDevice, path_buf: u8[32]), align 16
 			test rdi, rdi
 			jz .err_inv
 			mov rbx, rdi                // out dev
@@ -392,12 +392,11 @@ if_arch x86_64
 			xor r14d, r14d              // idx = 0..7 -> renderD128..135
 
 			// Build "/dev/dri/renderD128\0" in path_buf (20 bytes)
-			lea r15, [rsp + frame.path_buf]
-			mov dword [r15 + 0],  0x7665642f   // "/dev"
-			mov dword [r15 + 4],  0x6972642f   // "/dri"
-			mov dword [r15 + 8],  0x6e65722f   // "/ren"
-			mov dword [r15 + 12], 0x44726564   // "derD"
-			mov dword [r15 + 16], 0x00383231   // "128\0"
+			mov dword [rsp + frame.path_buf + 0],  0x7665642f   // "/dev"
+			mov dword [rsp + frame.path_buf + 4],  0x6972642f   // "/dri"
+			mov dword [rsp + frame.path_buf + 8],  0x6e65722f   // "/ren"
+			mov dword [rsp + frame.path_buf + 12], 0x44726564   // "derD"
+			mov dword [rsp + frame.path_buf + 16], 0x00383231   // "128\0"
 
 		.scan:
 			cmp r14d, 8
@@ -406,19 +405,19 @@ if_arch x86_64
 			lea eax, [r14d + 128]
 			cmp eax, 130
 			jb .d12x
-			mov byte [r15 + 17], '3'
+			mov byte [rsp + frame.path_buf + 17], '3'
 			sub eax, 130
 			add eax, '0'
-			mov [r15 + 18], al
+			mov [rsp + frame.path_buf + 18], al
 			jmp .do_probe
 		.d12x:
-			mov byte [r15 + 17], '2'
+			mov byte [rsp + frame.path_buf + 17], '2'
 			sub eax, 120
 			add eax, '0'
-			mov [r15 + 18], al
+			mov [rsp + frame.path_buf + 18], al
 		.do_probe:
 			lea rdi, [rsp + frame.probe]
-			mov rsi, r15
+			lea rsi, [rsp + frame.path_buf]
 			call open_path
 			test rax, rax
 			jnz .next
@@ -444,19 +443,19 @@ if_arch x86_64
 			lea eax, [r12d + 128]
 			cmp eax, 130
 			jb .p12x
-			mov byte [r15 + 17], '3'
+			mov byte [rsp + frame.path_buf + 17], '3'
 			sub eax, 130
 			add eax, '0'
-			mov [r15 + 18], al
+			mov [rsp + frame.path_buf + 18], al
 			jmp .reopen
 		.p12x:
-			mov byte [r15 + 17], '2'
+			mov byte [rsp + frame.path_buf + 17], '2'
 			sub eax, 120
 			add eax, '0'
-			mov [r15 + 18], al
+			mov [rsp + frame.path_buf + 18], al
 		.reopen:
 			mov rdi, rbx
-			mov rsi, r15
+			lea rsi, [rsp + frame.path_buf]
 			call open_path
 			jmp .done
 
@@ -509,7 +508,7 @@ if_arch x86_64
 		// Allocates a VM_ALWAYS_VALID GPU BO (GTT host-visible by default, or VRAM if GPU_MEM_DEVICE_LOCAL only),
 		// maps it into CPU space (when HOST_VISIBLE) and into the device 48-bit GPU VA space.
 	bo_alloc:
-		frame save rbx, r12, r13, r14, r15, locals(gem_cr: drm.DrmAmdgpuGemCreateIn, gem_mm: drm.DrmAmdgpuGemMmapIn, gem_va: drm.DrmAmdgpuGemVa, gem_cl: drm.DrmGemClose), align 16
+		frame save rbx, r12, r13, r14, locals(gem_cr: drm.DrmAmdgpuGemCreateIn, gem_mm: drm.DrmAmdgpuGemMmapIn, gem_va: drm.DrmAmdgpuGemVa, gem_cl: drm.DrmGemClose, bo_flags: u32), align 16
 			test rdi, rdi
 			jz .err_inv
 			test rcx, rcx
@@ -518,7 +517,7 @@ if_arch x86_64
 			jz .err_inv
 			mov rbx, rdi                // dev
 			mov r14, rcx                // out GpuSlab*
-			mov r15d, edx               // flags
+			mov [rsp + frame.bo_flags], edx // flags
 			cmp qword [rbx + AmdgpuDevice.fd], 0
 			jl .err_inv
 
@@ -537,13 +536,13 @@ if_arch x86_64
 			// Omit VM_ALWAYS_VALID when GPU_MEM_EXPORTABLE so PRIME_HANDLE_TO_FD can export DMA-BUF.
 			mov eax, drm.AMDGPU_GEM_DOMAIN_GTT
 			mov ecx, drm.AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED | drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
-			test r15d, gt.GPU_MEM_EXPORTABLE
+			test dword [rsp + frame.bo_flags], gt.GPU_MEM_EXPORTABLE
 			jnz .chk_export
-			test r15d, gt.GPU_MEM_SHADER_CODE
+			test dword [rsp + frame.bo_flags], gt.GPU_MEM_SHADER_CODE
 			jnz .vram_cpu
-			test r15d, gt.GPU_MEM_DEVICE_LOCAL
+			test dword [rsp + frame.bo_flags], gt.GPU_MEM_DEVICE_LOCAL
 			jz .chk_export
-			test r15d, gt.GPU_MEM_HOST_VISIBLE
+			test dword [rsp + frame.bo_flags], gt.GPU_MEM_HOST_VISIBLE
 			jnz .vram_cpu
 			mov eax, drm.AMDGPU_GEM_DOMAIN_VRAM
 			mov ecx, drm.AMDGPU_GEM_CREATE_NO_CPU_ACCESS | drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
@@ -552,7 +551,7 @@ if_arch x86_64
 			mov eax, drm.AMDGPU_GEM_DOMAIN_VRAM | drm.AMDGPU_GEM_DOMAIN_GTT
 			mov ecx, drm.AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED | drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
 		.chk_export:
-			test r15d, gt.GPU_MEM_EXPORTABLE
+			test dword [rsp + frame.bo_flags], gt.GPU_MEM_EXPORTABLE
 			jz .dom_set
 			and ecx, ~drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
 		.dom_set:
@@ -570,9 +569,9 @@ if_arch x86_64
 			// Optional CPU mmap (always mapped unless purely device-local without HOST_VISIBLE)
 			xor eax, eax
 			mov [r14 + gt.GpuSlab.cpu_va], rax
-			test r15d, gt.GPU_MEM_HOST_VISIBLE
+			test dword [rsp + frame.bo_flags], gt.GPU_MEM_HOST_VISIBLE
 			jnz .do_mmap
-			test r15d, gt.GPU_MEM_DEVICE_LOCAL
+			test dword [rsp + frame.bo_flags], gt.GPU_MEM_DEVICE_LOCAL
 			jnz .skip_mmap
 		.do_mmap:
 			mov [rsp + frame.gem_mm + drm.DrmAmdgpuGemMmapIn.handle], r13d
@@ -632,7 +631,8 @@ if_arch x86_64
 			mov [r14 + gt.GpuSlab.handle], r13d
 			xor eax, eax
 			mov [r14 + gt.GpuSlab.resource], eax
-			mov [r14 + gt.GpuSlab.flags], r15d
+			mov edx, [rsp + frame.bo_flags]
+			mov [r14 + gt.GpuSlab.flags], edx
 			mov dword [r14 + gt.GpuSlab.backend_tag], gt.GPU_BACKEND_AMD_DRM
 			mov [r14 + gt.GpuSlab._pad0], rax
 			jmp .done

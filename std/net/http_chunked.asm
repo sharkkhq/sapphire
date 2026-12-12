@@ -100,13 +100,13 @@ feed:
 		let dec_in @ abi.arg0, in_p_arg @ abi.arg1, in_l_arg @ abi.arg2
 		let out_p_arg @ abi.arg3, out_c_arg @ abi.arg4, cons_arg @ abi.arg5
 		let dec @ abi.s0, in_p @ abi.s1, in_l @ abi.s2
-		let out_p @ abi.s3, in_pos @ abi.s4, out_pos @ abi.s5
+		let out_p @ abi.s3, in_pos @ abi.s4
 		let st @ abi.arg0, b @ abi.arg1, rem @ abi.arg2
 		let val @ abi.arg3, tmp @ abi.arg4, status @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(out_cap_s: u64, cons_p_s: u64)
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_cap_s: u64, cons_p_s: u64, out_pos_s: u64)
 			dec = dec_in
 			in_p = in_p_arg
 			in_l = in_l_arg
@@ -114,7 +114,7 @@ feed:
 			mem64[stack + frame.out_cap_s] = out_c_arg
 			mem64[stack + frame.cons_p_s] = cons_arg
 			in_pos = 0
-			out_pos = 0
+			mem64[stack + frame.out_pos_s] = in_pos
 
 			st = mem32[dec + ChunkDecoder.state]
 			match st
@@ -216,13 +216,15 @@ feed:
 								end
 							when _CHUNK_ST_DATA then
 								t0 = mem64[stack + frame.out_cap_s]
-								if out_pos >=u t0 then
+								t1 = mem64[stack + frame.out_pos_s]
+								if t1 >=u t0 then
 									status = CHUNK_OK
 									break
 								end
 								b = mem8[in_p + in_pos]
-								mem8[out_p + out_pos] = b
-								out_pos += 1
+								mem8[out_p + t1] = b
+								t1 += 1
+								mem64[stack + frame.out_pos_s] = t1
 								in_pos += 1
 								t0 = mem64[dec + ChunkDecoder.total_out]
 								t0 += 1
@@ -312,7 +314,7 @@ feed:
 			mem32[dec + ChunkDecoder.state] = st:32
 			t1 = mem64[stack + frame.cons_p_s]
 			mem64[t1] = in_pos
-			r0 = out_pos
+			r0 = mem64[stack + frame.out_pos_s]
 			r1 = status
 		end
 		ret

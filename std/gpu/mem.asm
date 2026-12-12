@@ -974,7 +974,7 @@ elseif_arch x86_64
 
 		// pool_alloc(rdi=GpuPool*, rsi=size, rdx=align, ecx=flags, r8=GpuBuffer* out) -> rax=GPU_OK / -err
 	pool_alloc:
-		frame save rbx, rbp, r12, r13, r14, r15, locals(mask: u64, lead_pad: u64, trail_sz: u64, aligned_va: u64), align 16
+		frame save rbx, rbp, r12, r13, r14, locals(mask: u64, lead_pad: u64, trail_sz: u64, aligned_va: u64), align 16
 			test rdi, rdi
 			jz .bad
 			test r8, r8
@@ -1013,18 +1013,18 @@ elseif_arch x86_64
 			mov r11, [rdi + gt.GpuPool.slab_gpu_va]
 			add r11, r9
 			jc .next
-			mov r15, r11
+			mov rdx, r11
 			mov rax, [rsp + frame.mask]
-			add r15, rax
+			add rdx, rax
 			jc .next
 			not rax
-			and r15, rax                // aligned_va
-			mov [rsp + frame.aligned_va], r15
-			sub r15, r11                // lead_pad = aligned_va - (slab_gpu_va + blk_off)
-			mov [rsp + frame.lead_pad], r15
+			and rdx, rax                // aligned_va
+			mov [rsp + frame.aligned_va], rdx
+			sub rdx, r11                // lead_pad = aligned_va - (slab_gpu_va + blk_off)
+			mov [rsp + frame.lead_pad], rdx
 
 			// Check lead_pad + size <= blk_sz
-			mov r11, r15
+			mov r11, rdx
 			add r11, rsi
 			jc .next
 			cmp r11, r10
@@ -1036,7 +1036,7 @@ elseif_arch x86_64
 
 			// extra = (lead_pad != 0) + (trail_sz != 0)
 			xor eax, eax
-			test r15, r15
+			test rdx, rdx
 			jz .no_lcnt
 			add eax, 1
 		.no_lcnt:
@@ -1053,13 +1053,13 @@ elseif_arch x86_64
 			// Shift blocks[i+1 .. count-1] right by extra (eax) slots
 			test eax, eax
 			jz .write_blks
-			lea r15d, [r13d - 1]        // j = count - 1
+			lea r14d, [r13d - 1]        // j = count - 1
 		.shift_r:
-			cmp r15d, ebx
+			cmp r14d, ebx
 			jbe .write_blks
-			imul r10, r15, gt.GpuPoolBlock.SIZE
+			imul r10, r14, gt.GpuPoolBlock.SIZE
 			add r10, r12                // src = &blocks[j]
-			lea edx, [r15d + eax]
+			lea edx, [r14d + eax]
 			imul rdx, rdx, gt.GpuPoolBlock.SIZE
 			add rdx, r12                // dst = &blocks[j + extra]
 			mov r9, [r10]
@@ -1068,21 +1068,21 @@ elseif_arch x86_64
 			mov [rdx + 8], r9
 			mov r9, [r10 + 16]
 			mov [rdx + 16], r9
-			sub r15d, 1
+			sub r14d, 1
 			jmp .shift_r
 
 		.write_blks:
 			mov [rdi + gt.GpuPool.count], r11d
 			// Reload blk_off, lead_pad, trail_sz
 			mov r9,  [rbp + gt.GpuPoolBlock.offset]
-			mov r15, [rsp + frame.lead_pad]
+			mov rdx, [rsp + frame.lead_pad]
 			mov r10, [rsp + frame.trail_sz]
-			lea r11, [r9 + r15]         // alloc_off = blk_off + lead_pad
+			lea r11, [r9 + rdx]         // alloc_off = blk_off + lead_pad
 			xor eax, eax
-			test r15, r15
+			test rdx, rdx
 			jz .w_used
 			mov [rbp + gt.GpuPoolBlock.offset], r9
-			mov [rbp + gt.GpuPoolBlock.size], r15
+			mov [rbp + gt.GpuPoolBlock.size], rdx
 			mov [rbp + gt.GpuPoolBlock.state], eax
 			mov [rbp + gt.GpuPoolBlock._pad0], eax
 			add rbp, gt.GpuPoolBlock.SIZE

@@ -436,16 +436,16 @@ _toml_parse_table:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let src @ abi.s0, len @ abi.s1, pos @ abi.s2, ln @ abi.s3
-		let ev @ abi.s4, p @ abi.s5
+		let ev @ abi.s4
 		let cb @ abi.t0, tmp @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(k_start: u64, k_len: u64, last_dot: u64, ok: u64), align 16
-			p = p_in
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p_loc: u64, k_start: u64, k_len: u64, last_dot: u64, ok: u64), align 16
+			mem64[stack + frame.p_loc] = p_in
 			ev = ev_in
-			src = mem64[p + TomlParser.src]
-			len = mem64[p + TomlParser.len]
-			pos = mem64[p + TomlParser.pos]
-			ln  = mem64[p + TomlParser.line]
+			src = mem64[p_in + TomlParser.src]
+			len = mem64[p_in + TomlParser.len]
+			pos = mem64[p_in + TomlParser.pos]
+			ln  = mem64[p_in + TomlParser.line]
 
 			// Consume '['
 			pos += 1
@@ -537,8 +537,9 @@ _toml_parse_table:
 				end
 			end
 
-			mem64[p + TomlParser.pos]  = pos
-			mem64[p + TomlParser.line] = ln
+			tmp = mem64[stack + frame.p_loc]
+			mem64[tmp + TomlParser.pos]  = pos
+			mem64[tmp + TomlParser.line] = ln
 
 			tmp = mem64[stack + frame.ok]
 			if tmp ~= 0 then
@@ -566,16 +567,16 @@ _toml_parse_kv:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let src @ abi.s0, len @ abi.s1, pos @ abi.s2, ln @ abi.s3
-		let ev @ abi.s4, p @ abi.s5
+		let ev @ abi.s4
 		let cb @ abi.t0, tmp @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(k_start: u64, k_len: u64, last_dot: u64, v_start: u64, v_len: u64, res_kind: u64, int_acc: u64, flags_loc: u64), align 16
-			p = p_in
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p_loc: u64, k_start: u64, k_len: u64, last_dot: u64, v_start: u64, v_len: u64, res_kind: u64, int_acc: u64, flags_loc: u64), align 16
+			mem64[stack + frame.p_loc] = p_in
 			ev = ev_in
-			src = mem64[p + TomlParser.src]
-			len = mem64[p + TomlParser.len]
-			pos = mem64[p + TomlParser.pos]
-			ln  = mem64[p + TomlParser.line]
+			src = mem64[p_in + TomlParser.src]
+			len = mem64[p_in + TomlParser.len]
+			pos = mem64[p_in + TomlParser.pos]
+			ln  = mem64[p_in + TomlParser.line]
 
 			tmp = TOML_ERR
 			mem64[stack + frame.res_kind] = tmp
@@ -1017,8 +1018,9 @@ _toml_parse_kv:
 				break
 			until tmp == tmp
 
-			mem64[p + TomlParser.pos]  = pos
-			mem64[p + TomlParser.line] = ln
+			tmp = mem64[stack + frame.p_loc]
+			mem64[tmp + TomlParser.pos]  = pos
+			mem64[tmp + TomlParser.line] = ln
 
 			cb = mem64[stack + frame.res_kind]
 			mem64[ev + TomlEvent.kind] = cb

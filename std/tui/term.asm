@@ -374,7 +374,7 @@ render_diff:
 		let r0 @ abi.ret0
 		let out_ptr @ abi.s0, rem_cap @ abi.s1
 		let front_c @ abi.s2, back_c @ abi.s3
-		let row @ abi.s4, col @ abi.s5
+		let col @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1
 
 		if g_in == 0 then
@@ -386,7 +386,7 @@ render_diff:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(g_ptr: u64, out_start: u64, width: u64, height: u64, full_flag: u64, last_row: u64, last_col: u64, prev_valid: u64, prev_fg: u64, prev_bg: u64, prev_attrs: u64, err_code: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(g_ptr: u64, out_start: u64, width: u64, height: u64, full_flag: u64, last_row: u64, last_col: u64, prev_valid: u64, prev_fg: u64, prev_bg: u64, prev_attrs: u64, err_code: u64, row_loc: u64), align 16
 			mem64[stack + frame.g_ptr]     = g_in
 			mem64[stack + frame.out_start] = out_in
 			out_ptr = out_in
@@ -424,9 +424,10 @@ render_diff:
 				t0 = TERM_EINVAL
 				mem64[stack + frame.err_code] = t0
 			else
-				row = 0
+				t0 = 0
+				mem64[stack + frame.row_loc] = t0
 				t1 = mem64[stack + frame.height]
-				while row <u t1 do
+				while t0 <u t1 do
 					col = 0
 					t0 = mem64[stack + frame.width]
 					while col <u t0 do
@@ -450,8 +451,9 @@ render_diff:
 							// 2. Cursor positioning (skip if contiguous with previous emitted cell)
 							a4 = mem64[stack + frame.last_row]
 							a5 = mem64[stack + frame.last_col]
+							t1 = mem64[stack + frame.row_loc]
 							t0 = 0
-							if row ~= a4 then
+							if t1 ~= a4 then
 								t0 = 1
 							elseif col ~= a5 then
 								t0 = 1
@@ -459,7 +461,7 @@ render_diff:
 							if t0 ~= 0 then
 								a0 = out_ptr
 								a1 = rem_cap
-								a2 = row
+								a2 = t1
 								a2 += 1
 								a3 = col
 								a3 += 1
@@ -470,7 +472,8 @@ render_diff:
 								end
 								out_ptr += r0
 								rem_cap -= r0
-								mem64[stack + frame.last_row] = row
+								t1 = mem64[stack + frame.row_loc]
+								mem64[stack + frame.last_row] = t1
 								mem64[stack + frame.last_col] = col
 							end
 
@@ -649,7 +652,9 @@ render_diff:
 					if t0 <s 0 then
 						break
 					end
-					row += 1
+					t0 = mem64[stack + frame.row_loc]
+					t0 += 1
+					mem64[stack + frame.row_loc] = t0
 					t1 = mem64[stack + frame.height]
 				end
 

@@ -477,9 +477,9 @@ hash:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let par_s @ abi.s0, mem_s @ abi.s1, k_i @ abi.s2, cur_v @ abi.s3, ref_l @ abi.s4, cur_p @ abi.s5
+		let par_s @ abi.s0, mem_s @ abi.s1, k_i @ abi.s2, cur_v @ abi.s3, ref_l @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ctx: b2b.Blake2bCtx, h0: u8[72], zero_blk: u64[128], inp_blk: u64[128], addr_blk: u64[128], prev_p: u64, m_prime: u32, lane_len: u32, seg_len: u32, pass_i: u32, slice_i: u32, lane_i: u32, idx_i: u32, addr_ctr: u32, data_indep: u32, tmp32: u32), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: b2b.Blake2bCtx, h0: u8[72], zero_blk: u64[128], inp_blk: u64[128], addr_blk: u64[128], prev_p: u64, cur_p: u64, m_prime: u32, lane_len: u32, seg_len: u32, pass_i: u32, slice_i: u32, lane_i: u32, idx_i: u32, addr_ctr: u32, data_indep: u32, tmp32: u32), align 16
 			if a0 == 0 then
 				rv = 0
 				goto .done
@@ -802,15 +802,15 @@ hash:
 								ref_l -= 1
 							end
 
-							// Compute &B[lane][cur_off] in cur_p and &B[lane][prev_off] in frame.prev_p
+							// Compute &B[lane][cur_off] in frame.cur_p and &B[lane][prev_off] in frame.prev_p
 							t0 = mem32[stack + frame.lane_i]
 							t1 = mem32[stack + frame.lane_len]
 							t0 *= t1                    // lane_base_blk
 							t1 = t0
 							t1 += cur_v
 							t1 <<= 10
-							cur_p = mem_s
-							cur_p += t1                 // &B[lane][cur_off]
+							t1 += mem_s                 // &B[lane][cur_off]
+							mem64[stack + frame.cur_p] = t1
 
 							t0 += ref_l
 							t0 <<= 10
@@ -937,7 +937,7 @@ hash:
 							a2 = mem_s
 							a2 += t0                    // y_blk
 							a1 = mem64[stack + frame.prev_p] // x_blk = &B[lane][prev_off]
-							a0 = cur_p                  // dst = &B[lane][cur_off]
+							a0 = mem64[stack + frame.cur_p] // dst = &B[lane][cur_off]
 							t0 = mem32[stack + frame.pass_i]
 							if t0 == 0 then
 								a3 = 0
@@ -986,8 +986,8 @@ hash:
 
 			// XOR B[lane][q-1] for lane = 1..p-1
 			cur_v = 1
-			cur_p = mem32[par_s + Argon2Params.lanes]
-			while cur_v <u cur_p do
+			a2 = mem32[par_s + Argon2Params.lanes]
+			while cur_v <u a2 do
 				t0 = mem32[stack + frame.lane_len]
 				t0 *= cur_v
 				t0 += k_i
@@ -1227,7 +1227,7 @@ if_arch x86_64
 		// hash_avx2(rdi=Argon2Params*, rsi=u8* work_mem, rdx=work_bytes) -> rax=1 ok / 0 err
 		align 16
 	hash_avx2:
-		frame save rbx, r12, r13, r14, r15, locals(ctx: b2b.Blake2bCtx, h0: u8[72], zero_blk: u64[128], inp_blk: u64[128], addr_blk: u64[128], par: u64, mem_b: u64, prev_p: u64, m_prime: u32, lane_len: u32, seg_len: u32, pass_i: u32, slice_i: u32, lane_i: u32, idx_i: u32, addr_ctr: u32, data_indep: u32, tmp32: u32), align 16
+		frame save rbx, r12, r13, r14, locals(ctx: b2b.Blake2bCtx, h0: u8[72], zero_blk: u64[128], inp_blk: u64[128], addr_blk: u64[128], par: u64, mem_b: u64, prev_p: u64, cur_p: u64, m_prime: u32, lane_len: u32, seg_len: u32, pass_i: u32, slice_i: u32, lane_i: u32, idx_i: u32, addr_ctr: u32, data_indep: u32, tmp32: u32), align 16
 			test rdi, rdi
 			jz .fail
 			test rsi, rsi
@@ -1518,7 +1518,7 @@ if_arch x86_64
 			add eax, r13d
 			shl rax, 10
 			add rax, [rsp + frame.mem_b]
-			mov r15, rax
+			mov [rsp + frame.cur_p], rax
 
 			add ecx, r14d
 			shl rcx, 10
@@ -1631,7 +1631,7 @@ if_arch x86_64
 			mov rdx, rax
 
 			mov rsi, [rsp + frame.prev_p]
-			mov rdi, r15
+			mov rdi, [rsp + frame.cur_p]
 			xor ecx, ecx
 			cmp dword [rsp + frame.pass_i], 0
 			setnz cl

@@ -268,14 +268,13 @@ cipher_encrypt:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let cs_s @ abi.s0, ad_s @ abi.s1, ad_len_s @ abi.s2
-		let pt_s @ abi.s3, pt_len_s @ abi.s4, out_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ap: cc.AeadParams, nonce: u8[16]), align 16
+		let pt_s @ abi.s3, pt_len_s @ abi.s4, out_s @ abi.arg5
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ap: cc.AeadParams, nonce: u8[16]), align 16
 			cs_s = a0
 			ad_s = a1
 			ad_len_s = a2
 			pt_s = a3
 			pt_len_s = a4
-			out_s = a5
 
 			t0 = mem64[cs_s + NoiseCipher.has_key]
 			if t0 == 0 then
@@ -346,14 +345,13 @@ cipher_decrypt:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let cs_s @ abi.s0, ad_s @ abi.s1, ad_len_s @ abi.s2
-		let ct_s @ abi.s3, ct_len_s @ abi.s4, out_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ap: cc.AeadParams, nonce: u8[16]), align 16
+		let ct_s @ abi.s3, ct_len_s @ abi.s4, out_s @ abi.arg5
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ap: cc.AeadParams, nonce: u8[16]), align 16
 			cs_s = a0
 			ad_s = a1
 			ad_len_s = a2
 			ct_s = a3
 			ct_len_s = a4
-			out_s = a5
 
 			t0 = mem64[cs_s + NoiseCipher.has_key]
 			if t0 == 0 then
@@ -862,8 +860,8 @@ write_message:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let st_s @ abi.s0, pl_s @ abi.s1, pl_len_s @ abi.s2
-		let out_s @ abi.s3, cap_s @ abi.s4, step_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		let out_s @ abi.s3, cap_s @ abi.s4, step_s @ abi.arg0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			st_s = a0
 			pl_s = a1
 			pl_len_s = a2
@@ -1331,8 +1329,8 @@ read_message:
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let st_s @ abi.s0, msg_s @ abi.s1, msg_len_s @ abi.s2
-		let out_s @ abi.s3, cap_s @ abi.s4, step_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		let out_s @ abi.s3, cap_s @ abi.s4, step_s @ abi.arg0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			st_s = a0
 			msg_s = a1
 			msg_len_s = a2

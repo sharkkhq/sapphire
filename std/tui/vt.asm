@@ -268,7 +268,7 @@ next:
 		let idx @ abi.arg4, b @ abi.arg5
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let p @ abi.s0, data @ abi.s1, len @ abi.s2, ev @ abi.s3, st @ abi.s4, emit_done @ abi.s5
+		let p @ abi.s0, data @ abi.s1, len @ abi.s2, ev @ abi.s3, st @ abi.s4
 
 		if ev_in == 0 then
 			res = 0
@@ -299,13 +299,12 @@ next:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			p = p_in
 			data = data_in
 			len = len_in
 			ev = ev_in
 			idx = 0
-			emit_done = 0
 
 			while idx <u len do
 				b = mem8[data + idx]
@@ -365,7 +364,6 @@ next:
 									t0 = VT_EV_PRINT
 									mem8[ev + VtEvent.kind] = t0
 									mem32[ev + VtEvent.cp_or_len] = t1:32
-									emit_done = 1
 									break
 								end
 								continue
@@ -378,7 +376,6 @@ next:
 						mem8[ev + VtEvent.kind] = t0
 						movi @t1, 0xfffd
 						mem32[ev + VtEvent.cp_or_len] = t1:32
-						emit_done = 1
 						break
 					end
 				end
@@ -413,7 +410,6 @@ next:
 						t1 += VtParser.osc_buf
 						mem64[ev + VtEvent.osc_ptr] = t1
 						idx += 1
-						emit_done = 1
 						break
 					elseif b == 0x1b then
 						// Paul Williams: emit OSC on ESC exit, then expect '\' in VT_ST_OSC_ESC
@@ -429,7 +425,6 @@ next:
 						t1 += VtParser.osc_buf
 						mem64[ev + VtEvent.osc_ptr] = t1
 						idx += 1
-						emit_done = 1
 						break
 					elseif b <u 0x20 then
 						// Ignore other C0 controls inside OSC_STRING
@@ -493,7 +488,6 @@ next:
 					t0 = VT_EV_EXECUTE
 					mem8[ev + VtEvent.kind] = t0
 					mem8[ev + VtEvent.final_byte] = b
-					emit_done = 1
 					break
 				end
 
@@ -506,7 +500,6 @@ next:
 							t0 = VT_EV_PRINT
 							mem8[ev + VtEvent.kind] = t0
 							mem32[ev + VtEvent.cp_or_len] = b:32
-							emit_done = 1
 							break
 						end
 						// UTF-8 lead byte classification (RFC 3629 strict)
@@ -517,7 +510,6 @@ next:
 							mem8[ev + VtEvent.kind] = t0
 							movi @t1, 0xfffd
 							mem32[ev + VtEvent.cp_or_len] = t1:32
-							emit_done = 1
 							break
 						elseif b <=u 0xdf then
 							t0 = b
@@ -576,7 +568,6 @@ next:
 							mem8[ev + VtEvent.kind] = t0
 							movi @t1, 0xfffd
 							mem32[ev + VtEvent.cp_or_len] = t1:32
-							emit_done = 1
 							break
 						end
 
@@ -639,7 +630,6 @@ next:
 								t0 = VT_EV_ESC
 								mem8[ev + VtEvent.kind] = t0
 								mem8[ev + VtEvent.final_byte] = b
-								emit_done = 1
 								break
 						end
 
@@ -671,7 +661,6 @@ next:
 							mem8[ev + VtEvent.inter_cnt] = t0
 							t0 = mem8[p + VtParser.inter]
 							mem8[ev + VtEvent.inter] = t0
-							emit_done = 1
 							break
 						end
 						continue
@@ -741,7 +730,6 @@ next:
 							t0 = VT_EV_CSI
 							mem8[ev + VtEvent.kind] = t0
 							mem8[ev + VtEvent.final_byte] = b
-							emit_done = 1
 							break
 						end
 
@@ -928,7 +916,6 @@ next:
 							mem64[ev + VtEvent.params + 16] = t0
 							t0 = mem64[p + VtParser.params + 24]
 							mem64[ev + VtEvent.params + 24] = t0
-							emit_done = 1
 							break
 						end
 
@@ -1015,7 +1002,6 @@ next:
 							mem64[ev + VtEvent.params + 16] = t0
 							t0 = mem64[p + VtParser.params + 24]
 							mem64[ev + VtEvent.params + 24] = t0
-							emit_done = 1
 							break
 						end
 
@@ -1071,7 +1057,7 @@ sgr_next:
 		let j @ abi.arg3, sm @ abi.arg4, sub_cnt @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let ev @ abi.s0, cur @ abi.s1, out @ abi.s2, npar @ abi.s3, code @ abi.s4, base_kind @ abi.s5
+		let ev @ abi.s0, cur @ abi.s1, out @ abi.s2, npar @ abi.s3, code @ abi.s4
 
 		if ev_in == 0 then
 			r0 = 0
@@ -1138,7 +1124,7 @@ sgr_next:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(base_kind: u64), align 16
 			ev   = ev_in
 			cur  = cur_in
 			out  = out_in
@@ -1176,17 +1162,18 @@ sgr_next:
 			end
 
 			// Check extended color codes: 38 (FG), 48 (BG), 58 (UL)
-			base_kind = 0
+			t0 = 0
 			match code
 				when 38 then
-					base_kind = 1       // FG
+					t0 = 1       // FG
 				when 48 then
-					base_kind = 2       // BG
+					t0 = 2       // BG
 				when 58 then
-					base_kind = 3       // UL
+					t0 = 3       // UL
 			end
+			mem64[stack + frame.base_kind] = t0
 
-			if base_kind ~= 0 then
+			if t0 ~= 0 then
 				if sub_cnt ~= 0 then
 					// ---- ITU T.416 colon subparameter color form ----
 					// params[cur + 1] is color mode: 5 (256-color) or 2 (RGB)
@@ -1209,7 +1196,7 @@ sgr_next:
 									t0 = 255
 								end
 								mem32[out + VtSgrOp.val] = t0:32
-								t1 = base_kind
+								t1 = mem64[stack + frame.base_kind]
 								t1 += 1                 // 2=FG_256, 3=BG_256, 4=UL_256
 								mem32[out + VtSgrOp.kind] = t1:32
 							else
@@ -1256,7 +1243,7 @@ sgr_next:
 								sub_cnt |= t0
 
 								mem32[out + VtSgrOp.val] = sub_cnt:32
-								t1 = base_kind
+								t1 = mem64[stack + frame.base_kind]
 								t1 += 4                 // 5=FG_RGB, 6=BG_RGB, 7=UL_RGB
 								mem32[out + VtSgrOp.kind] = t1:32
 							else
@@ -1297,7 +1284,7 @@ sgr_next:
 										t0 = 255
 									end
 									mem32[out + VtSgrOp.val] = t0:32
-									t1 = base_kind
+									t1 = mem64[stack + frame.base_kind]
 									t1 += 1
 									mem32[out + VtSgrOp.kind] = t1:32
 									j = cur
@@ -1341,7 +1328,7 @@ sgr_next:
 											sm |= t0
 
 											mem32[out + VtSgrOp.val] = sm:32
-											t1 = base_kind
+											t1 = mem64[stack + frame.base_kind]
 											t1 += 4
 											mem32[out + VtSgrOp.kind] = t1:32
 											j = cur

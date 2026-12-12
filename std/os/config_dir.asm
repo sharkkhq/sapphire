@@ -618,7 +618,7 @@ else
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 				let res @ abi.ret0
 				let t0 @ abi.t0, t1 @ abi.t1
-				let app_s @ abi.s0, envp_s @ abi.s1, dst_s @ abi.s2, cap_s @ abi.s3, app_len @ abi.s4, base_p @ abi.s5
+				let app_s @ abi.s0, envp_s @ abi.s1, dst_s @ abi.s2, cap_s @ abi.s3, app_len @ abi.s4, base_p @ abi.s1
 
 				if a2 ~= 0 then
 					if a3 >=u 1 then
@@ -644,7 +644,7 @@ else
 					ret
 				end
 
-				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(out_len: u64, use_dotcfg: u64), align 16
+				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_len: u64, use_dotcfg: u64), align 16
 					app_s = a0
 					envp_s = a1
 					dst_s = a2
@@ -688,9 +688,9 @@ else
 
 					if a4 ~= 0 then
 						// Scan envp for "XDG_CONFIG_HOME=" and "HOME=" in a single pass
+						a0 = envp_s
 						base_p = 0              // XDG_CONFIG_HOME value (if absolute)
 						a5 = 0                  // HOME value (if non-empty)
-						a0 = envp_s
 						a1 = mem64[a0]
 						while a1 ~= 0 do
 							// Check "XDG_CONFIG_HOME=" (16 bytes)

@@ -90,7 +90,7 @@ region text, align=16
 // checked QOI_OP_RGB(0xfe)/QOI_OP_RGBA(0xff) before QOI_OP_RUN, 8-byte 0x00..0x01 end marker.
 align 16
 decode_qoi:
-	frame save rbx, rbp, r12..r15, locals(index: u32[64]) align 16
+	frame save rbx, rbp, r12..r14, locals(index: u32[64], dst_cur: u64) align 16
 		test rdi, rdi
 		jz .fail
 		test rdx, rdx
@@ -169,12 +169,12 @@ decode_qoi:
 
 		// Decode loop:
 		//   r12 = src_cur (src + 14), r13 = src_data_end (src + src_len - 8)
-		//   r15 = dst_cur, r14 = pixels_left
+		//   [rsp + frame.dst_cur] = dst_cur, r14 = pixels_left
 		//   ebx = cur_rgba (packed little-endian: bits[7:0]=r, [15:8]=g, [23:16]=b, [31:24]=a)
 		//   r8d = run
 		lea r12, [rdi + 14]
 		lea r13, [rdi + r9]
-		mov r15, rdx
+		mov [rsp + frame.dst_cur], rdx
 		mov ebx, 0xff000000             // initial px = (0, 0, 0, 255)
 		xor r8d, r8d                    // run = 0
 
@@ -346,8 +346,10 @@ decode_qoi:
 		mov [rbp + rdx * 4], ebx
 
 	.emit_px:
-		mov [r15], ebx
-		add r15, 4
+		mov rax, [rsp + frame.dst_cur]
+		mov [rax], ebx
+		add rax, 4
+		mov [rsp + frame.dst_cur], rax
 		dec r14
 		jmp .px_lp
 
@@ -369,7 +371,7 @@ decode_qoi:
 	// Exact QOI encoder: emits 14B header + RUN / INDEX / DIFF / LUMA / RGB / RGBA chunks + 8B end marker.
 	align 16
 encode_qoi:
-	frame save rbx, rbp, r12..r15, locals(index: u32[64]) align 16
+	frame save rbx, rbp, r12..r14, locals(index: u32[64], dst_cap: u64) align 16
 		test rdi, rdi
 		jz .fail
 		test rcx, rcx
@@ -389,7 +391,7 @@ encode_qoi:
 		mov r13, rsi
 		imul r13, rdx                   // total_pixels
 		mov r14, rcx                    // dst_base
-		mov r15, r8                     // dst_cap
+		mov [rsp + frame.dst_cap], r8   // dst_cap
 
 		// Write 14-byte QOI header ("qoif", be32(w), be32(h), channels=4, colorspace=0)
 		mov byte [r14 + 0], 'q'
@@ -434,7 +436,7 @@ encode_qoi:
 		cmp rcx, r13
 		jne .enc_nx
 	.flush_run:
-		cmp rbx, r15
+		cmp rbx, [rsp + frame.dst_cap]
 		jae .fail
 		lea edx, [r10 - 1]
 		or edx, 0xc0
@@ -446,7 +448,7 @@ encode_qoi:
 	.not_run:
 		test r10d, r10d
 		jz .chk_hash
-		cmp rbx, r15
+		cmp rbx, [rsp + frame.dst_cap]
 		jae .fail
 		lea edx, [r10 - 1]
 		or edx, 0xc0
@@ -486,7 +488,7 @@ encode_qoi:
 		cmp [rbp + rdx * 4], eax
 		jne .miss_idx
 		// QOI_OP_INDEX
-		cmp rbx, r15
+		cmp rbx, [rsp + frame.dst_cap]
 		jae .fail
 		mov [r14 + rbx], dl
 		inc rbx
@@ -533,7 +535,7 @@ encode_qoi:
 		lea esi, [rcx + 2]
 		cmp esi, 3
 		ja .try_luma
-		cmp rbx, r15
+		cmp rbx, [rsp + frame.dst_cap]
 		jae .fail
 		shl eax, 4
 		shl r9d, 2
@@ -558,7 +560,7 @@ encode_qoi:
 		add ecx, 8
 		cmp ecx, 15
 		ja .emit_rgb
-		mov rdx, r15
+		mov rdx, [rsp + frame.dst_cap]
 		sub rdx, rbx
 		cmp rdx, 2
 		jb .fail
@@ -572,7 +574,7 @@ encode_qoi:
 		jmp .enc_upd
 
 	.emit_rgb:
-		mov rdx, r15
+		mov rdx, [rsp + frame.dst_cap]
 		sub rdx, rbx
 		cmp rdx, 4
 		jb .fail
@@ -589,7 +591,7 @@ encode_qoi:
 		jmp .enc_upd
 
 	.emit_rgba:
-		mov rdx, r15
+		mov rdx, [rsp + frame.dst_cap]
 		sub rdx, rbx
 		cmp rdx, 5
 		jb .fail
@@ -605,7 +607,7 @@ encode_qoi:
 
 	.enc_end:
 		// Write 8-byte QOI end marker: 0,0,0,0,0,0,0,1
-		mov rdx, r15
+		mov rdx, [rsp + frame.dst_cap]
 		sub rdx, rbx
 		cmp rdx, 8
 		jb .fail
@@ -625,7 +627,7 @@ encode_qoi:
 	// Converts BGR/BGRA -> RGBA8 and handles both bottom-up (default) and top-down (desc & 0x20) rows.
 	align 16
 decode_tga:
-	frame save rbx, rbp, r12..r15 align 16
+	frame save rbx, rbp, r12..r14 align 16
 		test rdi, rdi
 		jz .fail
 		test rdx, rdx
@@ -677,9 +679,9 @@ decode_tga:
 		lea rbp, [rdi + rsi]            // rbp = src_end
 
 		// Check output capacity = width * height * 4
-		mov r15, r12
-		imul r15, r13                   // r15 = total_pixels
-		lea rax, [r15 * 4]
+		mov r11, r12
+		imul r11, r13                   // r11 = total_pixels
+		lea rax, [r11 * 4]
 		cmp rax, rcx
 		ja .fail
 
@@ -702,13 +704,13 @@ decode_tga:
 		neg rdi                         // row_step = -width * 4
 	.row_ok:
 		xor r8d, r8d                    // x = 0
-		mov rcx, r15                    // pixels_left = total_pixels
+		mov rcx, r11                    // pixels_left = total_pixels
 
 		cmp r9d, 10
 		je .tga_rle
 
 		// Uncompressed type 2: verify exact source bytes available
-		mov rax, r15
+		mov rax, r11
 		imul rax, r14
 		mov rdx, rbp
 		sub rdx, rbx

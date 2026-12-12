@@ -185,9 +185,9 @@ compress:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, mp @ abi.s1, vp @ abi.s2
-		let rnd @ abi.s3, sp_sig @ abi.s4, gidx @ abi.s5
+		let rnd @ abi.s3, sp_sig @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(v: u64[16]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v: u64[16], gidx_s: u64), align 16
 			ctx = ctx_in
 			mp = blk_in
 			addr_stack @vp, frame.v
@@ -231,12 +231,6 @@ compress:
 			end
 
 			// 12 rounds of 8 G calls (4 column + 4 diagonal)
-			if_arch aarch64
-				addr @gidx, b2b_g_idx
-			elseif_arch x86
-				lea @gidx, [rel b2b_g_idx]
-			end
-
 			rnd = 0
 			while rnd <u 12 do
 				t0 = rnd
@@ -251,36 +245,33 @@ compress:
 				end
 				sp_sig += t0
 
-				// Use rnd high bits? No, save step in t1? Call clobbers t1!
-				// Reuse gidx cursor (advance +4 per step, reset -32 after 8 steps)
-				// Actually track step via gidx_end? We only need 8 steps: unroll or loop using sp_sig advance!
-				// Advance sp_sig by +2 per step (16 bytes total) and gidx by +4 per step (32 bytes total).
-				// Loop condition: step via sp_sig? Save end pointer? No free s-reg, so use a tiny 8-iter unroll or loop on gidx!
-				// Even simpler: reset gidx -= 32 after 8 steps! Compare against b2b_g_idx + 32!
-				t0 = gidx
-				t0 += 32
-				while gidx <u t0 do
-					// Reload loop bound? t0 is clobbered by blake2b_g!
-					// Instead, keep loop bound in nothing: we know b2b_g_idx + 32!
-					t1 = mem8[gidx + 0]
-					a0 = vp
-					t1 <<= 3
-					a0 += t1
+				if_arch aarch64
+					addr @t0, b2b_g_idx
+				elseif_arch x86
+					lea @t0, [rel b2b_g_idx]
+				end
+				mem64[stack + frame.gidx_s] = t0
+				t1 = t0
+				t1 += 32
+				while t0 <u t1 do
+					a0 = mem8[t0 + 0]
+					a0 <<= 3
+					a0 += vp
 
-					t1 = mem8[gidx + 1]
-					a1 = vp
-					t1 <<= 3
-					a1 += t1
+					a1 = mem8[t0 + 1]
+					a1 <<= 3
+					a1 += vp
 
-					t1 = mem8[gidx + 2]
-					a2 = vp
-					t1 <<= 3
-					a2 += t1
+					a2 = mem8[t0 + 2]
+					a2 <<= 3
+					a2 += vp
 
-					t1 = mem8[gidx + 3]
-					a3 = vp
-					t1 <<= 3
-					a3 += t1
+					a3 = mem8[t0 + 3]
+					a3 <<= 3
+					a3 += vp
+
+					t0 += 4
+					mem64[stack + frame.gidx_s] = t0
 
 					t1 = mem8[sp_sig + 0]
 					a4 = mem64[mp + t1 * 8]
@@ -289,17 +280,16 @@ compress:
 
 					invoke blake2b_g
 
-					gidx += 4
 					sp_sig += 2
+					t0 = mem64[stack + frame.gidx_s]
 					if_arch aarch64
-						addr @t0, b2b_g_idx
+						addr @t1, b2b_g_idx
 					elseif_arch x86
-						lea @t0, [rel b2b_g_idx]
+						lea @t1, [rel b2b_g_idx]
 					end
-					t0 += 32
+					t1 += 32
 				end
 
-				gidx -= 32
 				rnd += 1
 			end
 

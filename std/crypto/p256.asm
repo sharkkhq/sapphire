@@ -551,9 +551,9 @@ u256_reduce_once:
 	do
 		let out @ abi.arg0, pa @ abi.arg1, pm @ abi.arg2
 		let df0 @ abi.arg3, df1 @ abi.arg4, df2 @ abi.arg5
-		let t0 @ abi.t0, t1 @ abi.t1
-		let a0 @ abi.s0, a1 @ abi.s1, a2 @ abi.s2, a3 @ abi.s3, df3 @ abi.s4, mask @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		let t0 @ abi.t0, t1 @ abi.t1, mask @ abi.t1
+		let a0 @ abi.s0, a1 @ abi.s1, a2 @ abi.s2, a3 @ abi.s3, df3 @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			a0 = mem64[pa + 0]
 			a1 = mem64[pa + 8]
 			a2 = mem64[pa + 16]
@@ -621,8 +621,8 @@ u256_mod_add:
 		let out @ abi.arg0, pa @ abi.arg1, pb @ abi.arg2, pm @ abi.arg3
 		let df0 @ abi.arg4, df1 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
-		let sm0 @ abi.s0, sm1 @ abi.s1, sm2 @ abi.s2, sm3 @ abi.s3, sm4 @ abi.s4, mask @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(d2_s: u64, d3_s: u64), align 16
+		let sm0 @ abi.s0, sm1 @ abi.s1, sm2 @ abi.s2, sm3 @ abi.s3, sm4 @ abi.s4, mask @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(d2_s: u64, d3_s: u64), align 16
 			// sm0..sm3, sm4 = a + b (with carry sm4 in {0, 1})
 			sm0 = mem64[pa + 0]
 			sm1 = mem64[pa + 8]
@@ -790,13 +790,13 @@ u256_mont_mul:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let ai @ abi.arg0, j_off @ abi.arg1, t_ptr @ abi.arg3, lo @ abi.arg4, hi @ abi.arg5
 		let x @ abi.t0, tj @ abi.t1
-		let a_s @ abi.s0, b_s @ abi.s1, m_s @ abi.s2, m0_s @ abi.s3, i_off @ abi.s4, carry @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(t_loc: u64[5], out_s: u64, t5_s: u64, d_loc: u64[4]), align 16
+		let a_s @ abi.s0, b_s @ abi.s1, m_s @ abi.s2, carry @ abi.s3, i_off @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_loc: u64[5], out_s: u64, t5_s: u64, d_loc: u64[4], m0_loc: u64), align 16
 			mem64[stack + frame.out_s] = a0
 			a_s = a1
 			b_s = a2
 			m_s = a3
-			m0_s = a4
+			mem64[stack + frame.m0_loc] = a4
 
 			// Zero accumulator t_loc[0..4]
 			x = 0
@@ -852,7 +852,8 @@ u256_mont_mul:
 
 				// Step 2: u = (t[0] * m0inv) mod 2^64; t = (t + u * M) / 2^64
 				ai = mem64[stack + frame.t_loc + 0]
-				ai *= m0_s
+				x = mem64[stack + frame.m0_loc]
+				ai *= x
 
 				// j = 0: low 64 bits are 0; compute carry = (t[0] + u * M[0]) >> 64
 				x = mem64[m_s + 0]
@@ -979,8 +980,8 @@ u256_mont_pow:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
-		let exp_s @ abi.s0, mod_s @ abi.s1, m0_s @ abi.s2, limb_i @ abi.s3, bit_i @ abi.s4, cur_w @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(out_s: u64, base_c: U256, acc: U256), align 16
+		let exp_s @ abi.s0, mod_s @ abi.s1, m0_s @ abi.s2, limb_i @ abi.s3, bit_i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_s: u64, base_c: U256, acc: U256, cur_w: u64), align 16
 			mem64[stack + frame.out_s] = a0
 			exp_s = a2
 			mod_s = a3
@@ -1009,7 +1010,8 @@ u256_mont_pow:
 			limb_i = 32
 			while limb_i ~= 0 do
 				limb_i -= 8
-				cur_w = mem64[exp_s + limb_i]
+				t0 = mem64[exp_s + limb_i]
+				mem64[stack + frame.cur_w] = t0
 				bit_i = 64
 				while bit_i ~= 0 do
 					// acc = acc * acc
@@ -1020,9 +1022,11 @@ u256_mont_pow:
 					a4 = m0_s
 					invoke u256_mont_mul
 
-					t0 = cur_w
+					t1 = mem64[stack + frame.cur_w]
+					t0 = t1
 					t0 >>= 63
-					cur_w <<= 1
+					t1 <<= 1
+					mem64[stack + frame.cur_w] = t1
 					if t0 ~= 0 then
 						addr_stack @a0, frame.acc
 						addr_stack @a1, frame.acc
@@ -1742,8 +1746,8 @@ point_mul:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let t0 @ abi.t0
 		let out_s @ abi.s0, swap_s @ abi.s1, limb_i @ abi.s2
-		let bit_i @ abi.s3, cur_w @ abi.s4, bit_s @ abi.s5
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(k_loc: U256, r0: P256Point, r1: P256Point), align 16
+		let bit_i @ abi.s3, cur_w @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(k_loc: U256, r0: P256Point, r1: P256Point, bit_s: u64), align 16
 			out_s = a0
 
 			// Copy scalar -> k_loc
@@ -1780,16 +1784,17 @@ point_mul:
 				cur_w = mem64[t0 + limb_i]
 				bit_i = 64
 				while bit_i ~= 0 do
-					bit_s = cur_w
-					bit_s >>= 63
+					t0 = cur_w
+					t0 >>= 63
+					mem64[stack + frame.bit_s] = t0
 					cur_w <<= 1
 
-					swap_s ~= bit_s
+					swap_s ~= t0
 					addr_stack @a0, frame.r0
 					addr_stack @a1, frame.r1
 					a2 = swap_s
 					invoke point_cswap
-					swap_s = bit_s
+					swap_s = mem64[stack + frame.bit_s]
 
 					// r1 = r0 + r1; r0 = 2 * r0
 					addr_stack @a0, frame.r1

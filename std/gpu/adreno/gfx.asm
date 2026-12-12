@@ -330,7 +330,7 @@ if_arch aarch64
 		// Emits complete Adreno A7xx direct-sysmem 3D rasterization state, optional TPL1 textures,
 		// multi-varying VPC (4/8/12 varyings), 2 or 3 vertex attributes, RGBA8/BGRA8 swap, and draw!
 	emit_draw_ex:
-		frame save x30, x19..x28, locals(ext_ptr: u64, nvars: u32, nattrs: u32, cswap: u32, tcnt: u32) align 16
+		frame save x30, x19..x27, locals(ext_ptr: u64, nvars: u32, nattrs: u32, cswap: u32, tcnt: u32) align 16
 			mov x19, x0                 // Pm4Stream*
 			mov x20, x1                 // GfxDrawDesc*
 			str x2,  [sp, frame.ext_ptr]
@@ -1198,8 +1198,8 @@ if_arch aarch64
 			//   nvars=4:  out[0]=r3(12)->loc0, out[1]=r2(8)->loc4
 			//   nvars=8:  out[0]=r3(12)->loc0, out[1]=r4(16)->loc4, out[2]=r2(8)->loc8
 			//   nvars=12: out[0]=r3(12)->loc0, out[1]=r4(16)->loc4, out[2]=r5(20)->loc8, out[3]=r2(8)->loc12
-			ldr w28, [sp, frame.nvars]
-			cmp w28, 4
+			ldr w3, [sp, frame.nvars]
+			cmp w3, 4
 			b.ne .vs_out_8
 			mov x0, x19
 			movi w1, r3d.SP_VS_OUT_0
@@ -1219,7 +1219,8 @@ if_arch aarch64
 			movi w2, (12 | (0xf << 8)) | ((16 | (0xf << 8)) << 16)
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
-			cmp w28, 8
+			ldr w3, [sp, frame.nvars]
+			cmp w3, 8
 			b.ne .vs_out_12
 			mov x0, x19
 			movi w1, r3d.SP_VS_OUT_1
@@ -1262,14 +1263,16 @@ if_arch aarch64
 			mov w2, 0
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
-			add w2, w28, 4
-			orr w2, w2, w28, lsl 8
+			ldr w3, [sp, frame.nvars]
+			add w2, w3, 4
+			orr w2, w2, w3, lsl 8
 			orr w2, w2, 0xff << 16                  // STRIDE_IN_VPC=nvars+4, POSITIONLOC=nvars, PSIZELOC=0xff
 			mov x0, x19
 			movi w1, r3d.VPC_VS_PACK_OFFSET
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
-			add w2, w28, 4                          // STRIDE_IN_VPC=nvars+4
+			ldr w3, [sp, frame.nvars]
+			add w2, w3, 4                           // STRIDE_IN_VPC=nvars+4
 			mov x0, x19
 			movi w1, r3d.PC_VS_OUT_CNTL_OFFSET
 			bl pm4.emit_pkt4_reg1
@@ -1306,8 +1309,9 @@ if_arch aarch64
 			and x25, x25, x0
 			mov x0, x19
 			movi w1, r3d.VPC_CNTL_0_OFFSET
+			ldr w3, [sp, frame.nvars]
 			movi w2, (0xff << 8) | (1 << 16) | (0xff << 24)
-			orr w2, w2, w28                         // NUMNONPOSVAR=nvars, VARYING=1
+			orr w2, w2, w3                          // NUMNONPOSVAR=nvars, VARYING=1
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
 			mov x0, x19
@@ -1325,8 +1329,9 @@ if_arch aarch64
 			mov w2, 0
 			bl pm4.emit_pkt4_reg1
 			and x25, x25, x0
+			ldr w3, [sp, frame.nvars]
 			mov w2, -1
-			lsl w2, w2, w28                         // enable varying locs 0..nvars-1 (0xfffffff0 / 0xffffff00 / 0xfffff000)
+			lsl w2, w2, w3                          // enable varying locs 0..nvars-1 (0xfffffff0 / 0xffffff00 / 0xfffff000)
 			mov x0, x19
 			movi w1, r3d.VPC_VAR_DISABLE_0
 			bl pm4.emit_pkt4_reg1

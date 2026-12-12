@@ -976,7 +976,7 @@ elseif_arch x86_64
 		//   -> rax = (M+1)*(N+1) verts, rdx = M*N*6 u32 indices
 		align 16
 	generate_torus:
-		frame save rbx, r12, r13, r14, r15, locals(R: f32, r: f32, du: f32, dv: f32, su: f32, cu: f32, sv: f32, cv: f32, base_v: u32, cur_i: u32, cur_j: u32, pad0: u32), align 16
+		frame save rbx, r12, r13, r14, locals(R: f32, r: f32, du: f32, dv: f32, su: f32, cu: f32, sv: f32, cv: f32, base_v: u32, cur_i: u32, cur_j: u32, pad0: u32), align 16
 			mov rbx, rdi                // vb cursor
 			mov r12, rsi                // ib cursor
 			mov [rsp + frame.base_v], edx
@@ -997,11 +997,11 @@ elseif_arch x86_64
 
 			mov dword [rsp + frame.cur_i], 0
 		.i_lp:
-			mov r15d, [rsp + frame.cur_i]
-			cmp r15d, r13d
+			mov eax, [rsp + frame.cur_i]
+			cmp eax, r13d
 			ja .gen_idx
 
-			cvtsi2ss xmm0, r15d
+			cvtsi2ss xmm0, eax
 			mulss xmm0, [rsp + frame.du]
 			movss xmm6, xmm0
 			call mesh_sin_f32
@@ -1087,12 +1087,12 @@ elseif_arch x86_64
 			lea eax, [r9d + edx]        // v00
 			lea r10d, [eax + r8d]       // v10
 			lea r11d, [eax + 1]         // v01
-			lea r15d, [r10d + 1]        // v11
+			lea esi, [r10d + 1]        // v11
 			mov [r12 + 0], eax
 			mov [r12 + 4], r11d
 			mov [r12 + 8], r10d
 			mov [r12 + 12], r11d
-			mov [r12 + 16], r15d
+			mov [r12 + 16], esi
 			mov [r12 + 20], r10d
 			add r12, 24
 			add edx, 1
@@ -1118,7 +1118,7 @@ elseif_arch x86_64
 		//   -> rax = (lon+1)*(lat+1) verts, rdx = lon*lat*6 u32 indices
 		align 16
 	generate_sphere:
-		frame save rbx, r12, r13, r14, r15, locals(rad: f32, dlon: f32, dlat: f32, slon: f32, clon: f32, slat: f32, clat: f32, base_v: u32, cur_i: u32, cur_j: u32, pad0: u32, pad1: u32), align 16
+		frame save rbx, r12, r13, r14, locals(rad: f32, dlon: f32, dlat: f32, slon: f32, clon: f32, slat: f32, clat: f32, base_v: u32, cur_i: u32, cur_j: u32, pad0: u32, pad1: u32), align 16
 			mov rbx, rdi
 			mov r12, rsi
 			mov [rsp + frame.base_v], edx
@@ -1138,12 +1138,12 @@ elseif_arch x86_64
 
 			mov dword [rsp + frame.cur_j], 0
 		.lat_lp:
-			mov r15d, [rsp + frame.cur_j]
-			cmp r15d, r14d
+			mov eax, [rsp + frame.cur_j]
+			cmp eax, r14d
 			ja .gen_idx
 
 			// theta in [0, pi]: y = cos(theta), ring = sin(theta)
-			cvtsi2ss xmm0, r15d
+			cvtsi2ss xmm0, eax
 			mulss xmm0, [rsp + frame.dlat]
 			movss xmm6, xmm0
 			call mesh_sin_f32
@@ -1224,13 +1224,13 @@ elseif_arch x86_64
 			lea eax, [r9d + edx]        // v00
 			lea r10d, [eax + r8d]       // v10 (next lat)
 			lea r11d, [eax + 1]         // v01 (next lon)
-			lea r15d, [r10d + 1]        // v11
+			lea esi, [r10d + 1]        // v11
 			mov [r12 + 0], eax
 			mov [r12 + 4], r10d
 			mov [r12 + 8], r11d
 			mov [r12 + 12], r11d
 			mov [r12 + 16], r10d
-			mov [r12 + 20], r15d
+			mov [r12 + 20], esi
 			add r12, 24
 			add edx, 1
 			jmp .ji_lp
@@ -1256,7 +1256,7 @@ elseif_arch x86_64
 		//   -> rax = sides*6 verts, rdx = sides*6 u32 indices (2*sides triangles)
 		align 16
 	generate_crystal:
-		frame save rbx, r12, r13, r14, r15, locals(rad: f32, hh: f32, dth: f32, s0: f32, c0: f32, s1: f32, c1: f32, ny_mag: f32, nr_mag: f32, base_v: u32, cur_i: u32, pad0: u32), align 16
+		frame save rbx, r12, r13, r14, locals(rad: f32, hh: f32, dth: f32, s0: f32, c0: f32, s1: f32, c1: f32, ny_mag: f32, nr_mag: f32, base_v: u32, cur_i: u32, pad0: u32), align 16
 			mov rbx, rdi
 			mov r12, rsi
 			mov [rsp + frame.base_v], edx
@@ -1286,12 +1286,12 @@ elseif_arch x86_64
 			mov dword [rsp + frame.cur_i], 0
 			mov r14d, [rsp + frame.base_v]
 		.s_lp:
-			mov r15d, [rsp + frame.cur_i]
-			cmp r15d, r13d
+			mov eax, [rsp + frame.cur_i]
+			cmp eax, r13d
 			jae .done
 
 			// Angle a0 = i*dth, a1 = (i+1)*dth, mid = (i+0.5)*dth
-			cvtsi2ss xmm0, r15d
+			cvtsi2ss xmm0, eax
 			mulss xmm0, [rsp + frame.dth]
 			movss xmm6, xmm0
 			call mesh_sin_f32
@@ -1301,7 +1301,8 @@ elseif_arch x86_64
 			call mesh_sin_f32
 			movss [rsp + frame.c0], xmm0
 
-			lea eax, [r15d + 1]
+			mov eax, [rsp + frame.cur_i]
+			add eax, 1
 			cvtsi2ss xmm0, eax
 			mulss xmm0, [rsp + frame.dth]
 			movss xmm6, xmm0
@@ -1524,7 +1525,7 @@ elseif_arch x86_64
 		// Smooth analytical outward normals + iridescent RGB vertex colors (matches AArch64 1:1).
 		align 16
 	generate_torus_pnc:
-		frame save rbx, r12, r13, r14, r15, locals(R: f32, r: f32, du: f32, dv: f32, su: f32, cu: f32, sv: f32, cv: f32, cur_i: u32, cur_j: u32, pad0: u32, pad1: u32), align 16
+		frame save rbx, r12, r13, r14, locals(R: f32, r: f32, du: f32, dv: f32, su: f32, cu: f32, sv: f32, cv: f32, cur_i: u32, cur_j: u32, pad0: u32, pad1: u32), align 16
 			mov rbx, rdi                // verts_out cursor
 			mov r12, rsi                // indices_out cursor
 			mov r13d, edx               // M (major_segs)
@@ -1544,11 +1545,11 @@ elseif_arch x86_64
 
 			mov dword [rsp + frame.cur_i], 0
 		.t_i_lp:
-			mov r15d, [rsp + frame.cur_i]
-			cmp r15d, r13d
+			mov eax, [rsp + frame.cur_i]
+			cmp eax, r13d
 			ja .t_gen_idx
 
-			cvtsi2ss xmm0, r15d
+			cvtsi2ss xmm0, eax
 			mulss xmm0, [rsp + frame.du]
 			movss xmm6, xmm0
 			call mesh_sin_f32
@@ -1658,12 +1659,12 @@ elseif_arch x86_64
 			lea eax, [r9d + edx]        // v00
 			lea r10d, [eax + r8d]       // v10
 			lea r11d, [eax + 1]         // v01
-			lea r15d, [r10d + 1]        // v11
+			lea esi, [r10d + 1]        // v11
 			mov [r12 + 0], ax
 			mov [r12 + 2], r11w
 			mov [r12 + 4], r10w
 			mov [r12 + 6], r11w
-			mov [r12 + 8], r15w
+			mov [r12 + 8], si
 			mov [r12 + 10], r10w
 			add r12, 12
 			add edx, 1

@@ -135,9 +135,9 @@ open:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
-		let db @ abi.s0, path @ abi.s1, entries @ abi.s2, cap @ abi.s3, scratch @ abi.s4, scap @ abi.s5
+		let db @ abi.s0, path @ abi.s1, entries @ abi.s2, cap @ abi.s3, scratch @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(hdr: u8[16], sub: u8[16], valid_recs: u64, off: u64, end_off: u64, err: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr: u8[16], sub: u8[16], valid_recs: u64, off: u64, end_off: u64, err: u64), align 16
 			if a0 == 0 then
 				r0 = -sys.EINVAL
 				goto .ko_done
@@ -164,10 +164,9 @@ open:
 			entries = a2
 			cap = a3
 			scratch = a4
-			scap = a5
 
 			mem64[db + Kkv.scratch] = scratch
-			mem64[db + Kkv.scratch_cap] = scap
+			mem64[db + Kkv.scratch_cap] = a5
 			t0 = 0
 			mem64[db + Kkv.lz4_scratch] = t0
 			mem64[db + Kkv.live_count] = t0
@@ -194,7 +193,7 @@ open:
 			// Recover WAL (validates CRC32C and truncates any torn/corrupt tail)
 			a0 = db
 			a1 = scratch
-			a2 = scap
+			a2 = mem64[db + Kkv.scratch_cap]
 			invoke wal.recover
 			if r0 <s 0 then
 				mem64[stack + frame.err] = r0
@@ -323,9 +322,9 @@ put:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-		let db @ abi.s0, key @ abi.s1, val @ abi.s2, vlen @ abi.s3, scratch @ abi.s4, data_cap @ abi.s5
+		let db @ abi.s0, key @ abi.s1, val @ abi.s2, vlen @ abi.s3, scratch @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(flags: u64, stored_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(flags: u64, stored_len: u64, data_cap: u64), align 16
 			if a0 == 0 then
 				r0 = -sys.EINVAL
 				goto .kp_done
@@ -343,12 +342,13 @@ put:
 			vlen = a3
 
 			scratch = mem64[db + Kkv.scratch]
-			data_cap = mem64[db + Kkv.scratch_cap]
-			if data_cap <u KkvRecSubHdr.SIZE then
+			t0 = mem64[db + Kkv.scratch_cap]
+			if t0 <u KkvRecSubHdr.SIZE then
 				r0 = -sys.ENOSPC
 				goto .kp_done
 			end
-			data_cap -= KkvRecSubHdr.SIZE
+			t0 -= KkvRecSubHdr.SIZE
+			mem64[stack + frame.data_cap] = t0
 
 			// Reject early if index is completely full and key is not an overwrite
 			t0 = mem64[db + Kkv.index + hm.HashMap.cap_mask]
@@ -373,7 +373,7 @@ put:
 					a1 = vlen
 					a2 = scratch
 					a2 += KkvRecSubHdr.SIZE
-					a3 = data_cap
+					a3 = mem64[stack + frame.data_cap]
 					// a4 is lz4_scratch
 					invoke lz4.compress
 					if r1 == 1 then
@@ -388,7 +388,8 @@ put:
 			end
 
 			// Raw path: verify vlen <= data_cap and copy value bytes to scratch + 16
-			if vlen >u data_cap then
+			t0 = mem64[stack + frame.data_cap]
+			if vlen >u t0 then
 				r0 = -sys.ENOSPC
 				goto .kp_done
 			end
@@ -454,10 +455,10 @@ put:
 get:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
-		let db @ abi.s0, key @ abi.s1, dst @ abi.s2, dst_cap @ abi.s3, scratch @ abi.s4, uncomp_len @ abi.s5
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+		let db @ abi.s0, key @ abi.s1, dst @ abi.s2, dst_cap @ abi.s3, scratch @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(hdr: u8[16]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr: u8[16], uncomp_len: u64), align 16
 			if a0 == 0 then
 				goto .kg_miss
 			end
@@ -492,17 +493,18 @@ get:
 			if t0 ~= key then
 				goto .kg_miss
 			end
-			uncomp_len = mem32[scratch + KkvRecSubHdr.uncompressed_len]
+			t1 = mem32[scratch + KkvRecSubHdr.uncompressed_len]
+			mem64[stack + frame.uncomp_len] = t1
 			a1 = mem32[scratch + KkvRecSubHdr.stored_len]
 			t0 = a1
 			t0 += KkvRecSubHdr.SIZE
 			if t0 ~= r0 then
 				goto .kg_miss
 			end
-			if uncomp_len >u dst_cap then
+			if t1 >u dst_cap then
 				goto .kg_miss
 			end
-			if uncomp_len ~= 0 then
+			if t1 ~= 0 then
 				if dst == 0 then
 					goto .kg_miss
 				end
@@ -510,14 +512,14 @@ get:
 
 			t0 = mem32[stack + frame.hdr + wal.WalRecHdr.flags]
 			if t0 == KKV_REC_PUT_RAW then
-				if a1 ~= uncomp_len then
+				if a1 ~= t1 then
 					goto .kg_miss
 				end
 				// Copy raw value bytes to dst
 				a0 = scratch
 				a0 += KkvRecSubHdr.SIZE
 				a2 = dst
-				a3 = uncomp_len
+				a3 = t1
 				while a3 >=u 8 do
 					t0 = mem64[a0]
 					mem64[a2] = t0
@@ -532,7 +534,7 @@ get:
 					a2 += 1
 					a3 -= 1
 				end
-				r0 = uncomp_len
+				r0 = mem64[stack + frame.uncomp_len]
 				r1 = 1
 				goto .kg_done
 			elseif t0 == KKV_REC_PUT_LZ4 then
@@ -541,12 +543,13 @@ get:
 				a0 += KkvRecSubHdr.SIZE
 				// a1 is already stored_len
 				a2 = dst
-				a3 = uncomp_len
+				a3 = t1
 				invoke lz4.decompress
 				if r1 == 0 then
 					goto .kg_miss
 				end
-				if r0 ~= uncomp_len then
+				t1 = mem64[stack + frame.uncomp_len]
+				if r0 ~= t1 then
 					goto .kg_miss
 				end
 				// r0 = uncomp_len, r1 = 1
@@ -614,10 +617,10 @@ sync:
 compact:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let t0 @ abi.t0, r0 @ abi.ret0
-		let db @ abi.s0, tmp_path @ abi.s1, db_path @ abi.s2, entries @ abi.s3, cap @ abi.s4, idx @ abi.s5
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let db @ abi.s0, tmp_path @ abi.s1, db_path @ abi.s2, entries @ abi.s3, cap @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(tmp_wal: u8[32], hdr: u8[16], err: u64, saved_lz4: u64, saved_sc: u64, saved_scap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_wal: u8[32], hdr: u8[16], err: u64, saved_lz4: u64, saved_sc: u64, saved_scap: u64, idx: u64), align 16
 			if a0 == 0 then
 				r0 = -sys.EINVAL
 				goto .kc_done
@@ -653,16 +656,18 @@ compact:
 			entries = mem64[db + Kkv.index + hm.HashMap.entries]
 			cap = mem64[db + Kkv.index + hm.HashMap.cap_mask]
 			cap += 1
-			idx = 0
+			t0 = 0
+			mem64[stack + frame.idx] = t0
 
 			.kc_loop:
-			if idx >=u cap then
+			t1 = mem64[stack + frame.idx]
+			if t1 >=u cap then
 				goto .kc_finish_tmp
 			end
 			// ep = entries + idx * 24 (HmEntry.SIZE)
-			a0 = idx
+			a0 = t1
 			a0 <<= 1
-			a0 += idx
+			a0 += t1
 			a0 <<= 3
 			a0 += entries
 
@@ -692,7 +697,9 @@ compact:
 				end
 			end
 
-			idx += 1
+			t0 = mem64[stack + frame.idx]
+			t0 += 1
+			mem64[stack + frame.idx] = t0
 			goto .kc_loop
 
 			.kc_finish_tmp:

@@ -136,4 +136,23 @@ for tgt in sysv_x64 aapcs64; do
 done
 echo "  PASS: std/abi/version.asm emits 0 bytes on import on sysv_x64 & aapcs64"
 
+# Group 5: Repo-wide zero abi.s5 / r15 / x28 code gate (#134)
+python3 - "$ROOT" <<'PY'
+import glob, os, re, sys
+root = sys.argv[1]
+pat = re.compile(r'\b(abi\.s5|r15[dwb]?|[xw]28)\b')
+hits = []
+for p in sorted(glob.glob(os.path.join(root, "std", "**", "*.asm"), recursive=True)):
+    for i, line in enumerate(open(p), 1):
+        code = line.split("//")[0]
+        if pat.search(code):
+            hits.append(f"{os.path.relpath(p, root)}:{i}: {code.strip()}")
+if hits:
+    print("FAIL: non-comment abi.s5 / r15 / x28 found in std/:")
+    for h in hits[:20]:
+        print(" ", h)
+    sys.exit(1)
+PY
+echo "  PASS: 0 code occurrences of abi.s5, r15, or x28 across all std/**/*.asm (#134)"
+
 echo "=== ALL PIN-SAFETY CHECKS PASSED ==="

@@ -858,7 +858,7 @@ else
 																					create:
 																						// Capture pointer to stack args 5..8 before frame adjusts rsp
 																						lea r10, [rsp + 40]
-																						frame save rbx, rdi, rsi, r12, r13, r14, r15, outargs 96, locals(rc: u32[4], wc: w32.WndClassExA, show_f: u32) align 16
+																						frame save rbx, rbp, rdi, rsi, r12, r13, r14, outargs 96, locals(rc: u32[4], wc: w32.WndClassExA, show_f: u32) align 16
 																							mov rbx, rcx                // WinWindow*
 																							mov r12, rdx                // hinst
 																							mov r13, r8                 // cls
@@ -867,27 +867,27 @@ else
 																							mov esi, [r10 + 8]          // client_h
 																							mov eax, [r10 + 16]         // show
 																							mov [rsp + frame.show_f], eax
-																							mov r15, [r10 + 24]         // WinInput*
+																							mov rbp, [r10 + 24]         // WinInput*
 
 																							mov [rbx + WinWindow.hinst], r12
 																							mov qword [rbx + WinWindow.hwnd], 0
 																							mov [rbx + WinWindow.width], edi
 																							mov [rbx + WinWindow.height], esi
-																							mov [rbx + WinWindow.input_ptr], r15
+																							mov [rbx + WinWindow.input_ptr], rbp
 
 																							// Zero WinInput if provided (288B = 36 qwords)
-																							test r15, r15
+																							test rbp, rbp
 																							jz .wc_cls
 																							xor ecx, ecx
 																						.wc_zi:
 																							cmp ecx, 36
 																							jae .wc_zid
-																							mov qword [r15 + rcx * 8], 0
+																							mov qword [rbp + rcx * 8], 0
 																							add ecx, 1
 																							jmp .wc_zi
 																						.wc_zid:
-																							mov [r15 + WinInput.client_w], edi
-																							mov [r15 + WinInput.client_h], esi
+																							mov [rbp + WinInput.client_w], edi
+																							mov [rbp + WinInput.client_h], esi
 
 																						.wc_cls:
 																							// Zero WndClassExA (80B = 10 qwords)
@@ -938,7 +938,7 @@ else
 																							mov qword [rsp + 64], 0             // hWndParent
 																							mov qword [rsp + 72], 0             // hMenu
 																							mov [rsp + 80], r12                 // hInstance
-																							mov [rsp + 88], r15                 // lpParam = WinInput*
+																							mov [rsp + 88], rbp                 // lpParam = WinInput*
 																							xor ecx, ecx
 																							mov rdx, r13
 																							mov r8, r14
@@ -948,11 +948,11 @@ else
 																							test rax, rax
 																							jz .wc_ret
 
-																							test r15, r15
+																							test rbp, rbp
 																							jz .wc_show
 																							mov rcx, rax
 																							mov edx, w32.GWLP_USERDATA
-																							mov r8, r15
+																							mov r8, rbp
 																							call [iat_SetWindowLongPtrA] // advise:contract iat_SetWindowLongPtrA
 
 																						.wc_show:

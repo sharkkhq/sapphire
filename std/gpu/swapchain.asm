@@ -119,7 +119,7 @@ if_arch x86_64
 
 	// init(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, ecx=num_slots(1..3), r8=max_fb_bytes, r9d=chrome_h) -> rax=GPU_OK/-err
 	init:
-		frame save rbx, r12, r13, r14, r15, align 16
+		frame save rbx, rbp, r12, r13, r14, align 16
 			test rdi, rdi
 			jz .bad
 			test rsi, rsi
@@ -135,7 +135,7 @@ if_arch x86_64
 			mov r12, rsi                // dev
 			mov r13, rdx                // win
 			mov r14d, ecx               // num_slots
-			mov r15, r8                 // max_fb_bytes
+			mov rbp, r8                 // max_fb_bytes
 
 			push r9
 			mov rdi, rbx
@@ -144,7 +144,7 @@ if_arch x86_64
 			pop r9
 
 			mov [rbx + GpuSwapchain.num_slots], r14d
-			mov [rbx + GpuSwapchain.max_fb_bytes], r15
+			mov [rbx + GpuSwapchain.max_fb_bytes], rbp
 			mov [rbx + GpuSwapchain.chrome_h], r9d
 			mov [rbx + GpuSwapchain.win_ptr], r13
 			mov dword [rbx + GpuSwapchain.dmabuf_fd + 0], -1
@@ -167,7 +167,7 @@ if_arch x86_64
 			lea rcx, [rbx + GpuSwapchain.fb_slab]
 			add rcx, rax
 			mov rdi, r12
-			mov rsi, r15
+			mov rsi, rbp
 			mov edx, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF | gt.GPU_MEM_EXPORTABLE
 			call gpu.slab_alloc
 			pop rcx
@@ -199,7 +199,7 @@ if_arch x86_64
 		.dmabuf_fb:
 			mov dword [rbx + GpuSwapchain.use_dmabuf], 0
 		.alloc_x11_fb:
-			mov rdi, r15
+			mov rdi, rbp
 			mov esi, sys.PROT_READ | sys.PROT_WRITE
 			call linux.mmap_anon
 			cmp rax, -4095
@@ -255,7 +255,7 @@ if_arch x86_64
 		// Drains in-flight slots, updates 64px-aligned gpu_w (256B linear pitch), paints 32px chrome if chrome_h==32,
 		// and recreates zero-copy Wayland DMA-BUF wl_buffers.
 	rebind:
-		frame save rbx, r12, r13, r14, r15, locals(title: ptr), align 16
+		frame save rbx, rbp, r12, r13, r14, locals(title: ptr), align 16
 			test rdi, rdi
 			jz .bad
 			test rsi, rsi
@@ -296,15 +296,15 @@ if_arch x86_64
 			mov rsi, r12
 			call drain
 
-			xor r15d, r15d              // slot = 0..num_slots-1
+			xor ebp, ebp                // slot = 0..num_slots-1
 		.slot_lp:
-			cmp r15d, [rbx + GpuSwapchain.num_slots]
+			cmp ebp, [rbx + GpuSwapchain.num_slots]
 			jae .ok
 
 			// Paint standard 32px chrome titlebar once per resize if chrome_h == 32
 			cmp dword [rbx + GpuSwapchain.chrome_h], 32
 			jne .chk_wl
-			imul eax, r15d, gt.GpuSlab.SIZE
+			imul eax, ebp, gt.GpuSlab.SIZE
 			lea rdi, [rbx + GpuSwapchain.fb_slab]
 			mov rdi, [rdi + rax + gt.GpuSlab.cpu_va]
 			mov esi, r14d
@@ -316,15 +316,15 @@ if_arch x86_64
 		.chk_wl:
 			cmp dword [rbx + GpuSwapchain.use_dmabuf], 0
 			je .slot_nx
-			mov esi, [rbx + GpuSwapchain.wl_buf_id + r15 * 4]
+			mov esi, [rbx + GpuSwapchain.wl_buf_id + rbp * 4]
 			test esi, esi
 			jz .mk_wl
 			mov rdi, r13
 			call lwin.destroy_buffer
-			mov dword [rbx + GpuSwapchain.wl_buf_id + r15 * 4], 0
+			mov dword [rbx + GpuSwapchain.wl_buf_id + rbp * 4], 0
 		.mk_wl:
 			mov rdi, r13
-			mov esi, [rbx + GpuSwapchain.dmabuf_fd + r15 * 4]
+			mov esi, [rbx + GpuSwapchain.dmabuf_fd + rbp * 4]
 			mov edx, [rbx + GpuSwapchain.win_w]
 			mov ecx, [rbx + GpuSwapchain.win_h]
 			mov r8d, r14d
@@ -333,13 +333,13 @@ if_arch x86_64
 			call lwin.create_dmabuf_buffer
 			test eax, eax
 			jz .fail_io
-			mov [rbx + GpuSwapchain.wl_buf_id + r15 * 4], eax
+			mov [rbx + GpuSwapchain.wl_buf_id + rbp * 4], eax
 			mov rdi, r13
-			mov esi, r15d
+			mov esi, ebp
 			mov edx, eax
 			call lwin.track_buffer
 		.slot_nx:
-			add r15d, 1
+			add ebp, 1
 			jmp .slot_lp
 		.ok:
 			xor eax, eax
@@ -360,14 +360,14 @@ if_arch x86_64
 		//   3. Pass 2 (minimal wait): pick first compositor-free slot and wait only on its GPU fence.
 		//   4. Pass 3 (compositor holds all slots): wake immediately on wl_buffer.release (<=16 ms safety cap).
 	acquire:
-		frame save rbx, r12, r13, r14, r15, align 16
+		frame save rbx, rbp, r12, r13, r14, align 16
 			test rdi, rdi
 			jz .bad
 			test rsi, rsi
 			jz .bad
 			mov rbx, rdi                // sw
 			mov r12, rsi                // dev
-			xor r15d, r15d              // wait_iters = 0 (0=pre-pump fast path, 1=post-0ms-pump, 2..17=1ms polls)
+			xor ebp, ebp                // wait_iters = 0 (0=pre-pump fast path, 1=post-0ms-pump, 2..17=1ms polls)
 
 		.pass1:
 			// Pass 1 (FAST PATH — 0 Wayland syscalls!): instant 0-wait scan for a slot free on BOTH compositor AND GPU
@@ -407,9 +407,9 @@ if_arch x86_64
 
 		.p1_miss:
 			// If we haven't drained newly arrived wl_buffer.release events yet, do one 0ms non-blocking pump and retry Pass 1!
-			test r15d, r15d
+			test ebp, ebp
 			jnz .pass2
-			add r15d, 1
+			add ebp, 1
 			cmp dword [rbx + GpuSwapchain.use_dmabuf], 0
 			je .pass2
 			mov rdi, [rbx + GpuSwapchain.win_ptr]
@@ -455,9 +455,9 @@ if_arch x86_64
 
 		.pass3:
 			// Pass 3: all slots currently owned by compositor — wake immediately on wl_buffer.release (<=16 ms cap)
-			cmp r15d, 16
+			cmp ebp, 16
 			jae .fallback
-			add r15d, 1
+			add ebp, 1
 			mov rdi, [rbx + GpuSwapchain.win_ptr]
 			mov esi, 1                  // wake immediately on socket readable (max 1 ms)
 			call lwin.pump_events
@@ -493,7 +493,7 @@ if_arch x86_64
 		xor r9d, r9d                // GPU_QUEUE_GFX == 0
 		// submit_present_on_queue(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, rcx=GpuCmdBuf*, r8d=slot, r9d=queue_type) -> rax=GPU_OK/-err
 	submit_present_on_queue:
-		frame save rbx, r12, r13, r14, r15, align 16
+		frame save rbx, rbp, r12, r13, r14, align 16
 			test rdi, rdi
 			jz .bad
 			test rsi, rsi
@@ -548,13 +548,13 @@ if_arch x86_64
 			imul eax, r14d, gt.GpuSlab.SIZE
 			lea r9, [rbx + GpuSwapchain.fb_slab]
 			mov r12, [r9 + rax + gt.GpuSlab.cpu_va]
-			mov r15, [rbx + GpuSwapchain.x11_fb]
+			mov rbp, [rbx + GpuSwapchain.x11_fb]
 			xor ecx, ecx
 		.cp_lp:
 			cmp ecx, [rbx + GpuSwapchain.win_h]
 			jae .send_x11
 			push rcx
-			mov rdi, r15
+			mov rdi, rbp
 			mov rsi, r12
 			mov edx, [rbx + GpuSwapchain.win_w]
 			shl edx, 2
@@ -565,7 +565,7 @@ if_arch x86_64
 			add r12, rax
 			mov eax, [rbx + GpuSwapchain.win_w]
 			shl eax, 2
-			add r15, rax
+			add rbp, rax
 			add ecx, 1
 			jmp .cp_lp
 		.send_x11:

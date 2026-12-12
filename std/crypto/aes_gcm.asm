@@ -427,8 +427,8 @@ encrypt_block:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx_s @ abi.s0, out_s @ abi.s1, st_p @ abi.s2
-		let sbox_s @ abi.s3, r_s @ abi.s4, rounds_s @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(st: u8[16]), align 16
+		let sbox_s @ abi.s3, r_s @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[16]), align 16
 			ctx_s = a0
 			out_s = a2
 			addr_stack @st_p, frame.st
@@ -437,7 +437,6 @@ encrypt_block:
 			elseif_arch x86
 				lea @sbox_s, [rel aes_sbox]
 			end
-			rounds_s = mem64[ctx_s + AesCtx.rounds]
 
 			// Copy in16 -> st[0..15]
 			t0 = mem64[a1 + 0]
@@ -486,7 +485,8 @@ encrypt_block:
 
 			// Rounds 1 .. rounds
 			r_s = 1
-			while r_s <=u rounds_s do
+			t0 = mem64[ctx_s + AesCtx.rounds]
+			while r_s <=u t0 do
 				// SubBytes
 				a3 = 0
 				while a3 <u 16 do
@@ -528,7 +528,8 @@ encrypt_block:
 				mem8[st_p + 3] = t0
 
 				// MixColumns (all rounds except final round)
-				if r_s <u rounds_s then
+				t0 = mem64[ctx_s + AesCtx.rounds]
+				if r_s <u t0 then
 					a0 = 0
 					while a0 <u 16 do
 						a1 = mem8[st_p + a0]
@@ -671,6 +672,7 @@ encrypt_block:
 				end
 
 				r_s += 1
+				t0 = mem64[ctx_s + AesCtx.rounds]
 			end
 
 			// Copy st[0..15] -> out16 and scrub st
@@ -695,8 +697,8 @@ ghash_mul:
 		let xh @ abi.arg2, xl @ abi.arg3, cnt @ abi.arg4, mask @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let xptr @ abi.s0, zh @ abi.s1, zl @ abi.s2
-		let vh @ abi.s3, vl @ abi.s4, rpoly @ abi.s5
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+		let vh @ abi.s3, vl @ abi.s4, rpoly @ abi.arg1
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			xptr = a0
 
 			// Load X = be64(x16[0..7]) || be64(x16[8..15])

@@ -2387,7 +2387,7 @@ else
 			_sf_w_parse_name:
 				cmp rdx, 6
 				jb .wpn_x_early
-				frame save rbx, rsi, rdi, r12, r13, r14, r15, outargs 32, locals(fp: u64, fo: u64, fl: u64, fu: u64, sp_: u64, so: u64, sl: u64, su: u64), align 16
+				frame save rbx, rsi, rdi, r12, r13, r14, outargs 32, locals(fp: u64, fo: u64, fl: u64, fu: u64, sp_: u64, so: u64, sl: u64, su: u64, idx: u64), align 16
 					mov r12, rcx                    // buf
 					mov r13, rdx                    // len
 					mov r14, r8                     // meta
@@ -2417,11 +2417,12 @@ else
 					cmp rax, r13
 					ja .wpn_x_done
 
-					xor r15d, r15d
+					mov qword [rsp + frame.idx], 0
 				.wpn_x_lp:
-					cmp r15, rbx
+					mov rax, [rsp + frame.idx]
+					cmp rax, rbx
 					jae .wpn_x_decode
-					lea rdi, [r15 + r15 * 2]
+					lea rdi, [rax + rax * 2]
 					shl rdi, 2
 					lea rdi, [r12 + rdi + 6]        // rec
 
@@ -2523,7 +2524,7 @@ else
 					mov [rsp + frame.sl], r8
 					mov [rsp + frame.su], r11
 				.wpn_x_next:
-					inc r15
+					inc qword [rsp + frame.idx]
 					jmp .wpn_x_lp
 
 				.wpn_x_decode:
@@ -2630,7 +2631,7 @@ else
 				cmp rdx, 12
 				jb .wpsf_x_zero
 
-				frame save rbx, rsi, rdi, r12, r13, r14, r15, outargs 32, locals(noff: u64, nlen: u64, ttc_c: u64), align 16
+				frame save rbx, rsi, rdi, r12, r13, r14, outargs 32, locals(noff: u64, nlen: u64, ttc_c: u64, idx: u64), align 16
 					mov r12, rcx                    // buf
 					mov r13, rdx                    // blen
 					mov r14, r8                     // meta
@@ -2679,11 +2680,11 @@ else
 					mov rax, [rsp + frame.ttc_c]
 					mov [r14 + SysfontMeta.ttc_count], eax
 
-					xor r15d, r15d
+					mov qword [rsp + frame.idx], 0
 				.wpsf_x_lp:
-					cmp r15, rsi
+					mov rdi, [rsp + frame.idx]
+					cmp rdi, rsi
 					jae .wpsf_x_name
-					mov rdi, r15
 					shl rdi, 4
 					add rdi, rbx
 					lea rdi, [r12 + rdi + 12]       // rec
@@ -2717,7 +2718,7 @@ else
 					mov [rsp + frame.noff], r8
 					mov [rsp + frame.nlen], r9
 				.wpsf_x_next:
-					inc r15
+					inc qword [rsp + frame.idx]
 					jmp .wpsf_x_lp
 
 				.wpsf_x_name:
@@ -2752,7 +2753,7 @@ else
 				mov dword [rdx + SysfontMeta.flags], 0
 				mov dword [rdx + SysfontMeta.ttc_count], 0
 
-				frame save rbx, rsi, rdi, r12, r13, r14, r15, outargs 32, locals(buf: u8[3072], po: u64, pl: u64, oo: u64, ol: u64, no: u64, nl: u64, ttc_c: u64), align 16
+				frame save rbx, rsi, rdi, r12, r13, r14, outargs 32, locals(buf: u8[3072], po: u64, pl: u64, oo: u64, ol: u64, no: u64, nl: u64, ttc_c: u64, nread: u64), align 16
 					mov r12, rdx                    // meta
 					mov qword [rsp + frame.po], 0
 					mov qword [rsp + frame.pl], 0
@@ -2785,14 +2786,14 @@ else
 					call wfs.pread
 					cmp rax, 12
 					jl .wrfm_x_cfail
-					mov r15, rax                    // nread
+					mov [rsp + frame.nread], rax    // nread
 					xor ebx, ebx                    // sfnt_rel
 
 					mov eax, [rsp + frame.buf]
 					bswap eax
 					cmp eax, 0x74746366
 					jne .wrfm_x_ver
-					cmp r15, 16
+					cmp qword [rsp + frame.nread], 16
 					jb .wrfm_x_cfail
 					mov eax, [rsp + frame.buf + 8]
 					bswap eax
@@ -2804,7 +2805,7 @@ else
 					lea rax, [rbx + 12]
 					cmp rax, r14
 					ja .wrfm_x_cfail
-					cmp rax, r15
+					cmp rax, [rsp + frame.nread]
 					jbe .wrfm_x_ttc_in
 					mov rcx, r13
 					lea rdx, [rsp + frame.buf]
@@ -2813,7 +2814,7 @@ else
 					call wfs.pread
 					cmp rax, 12
 					jl .wrfm_x_cfail
-					mov r15, rax
+					mov [rsp + frame.nread], rax
 					xor ebx, ebx
 				.wrfm_x_ttc_in:
 					mov eax, [rsp + frame.buf + rbx]
@@ -2830,7 +2831,7 @@ else
 					shl esi, 8
 					movzx eax, byte [rsp + frame.buf + rbx + 5]
 					or esi, eax                     // ntbl
-					mov rax, r15
+					mov rax, [rsp + frame.nread]
 					sub rax, rbx
 					sub rax, 12
 					shr rax, 4
@@ -2939,11 +2940,11 @@ else
 				// _sf_w_scan_dir_enum(rcx=dir_path, rdx=filter_flags, r8=out_entries, r9=state_ptr[cnt, max])
 				align 16
 			_sf_w_scan_dir_enum:
-				frame save rbx, rsi, rdi, r12, r13, r14, r15, outargs 32, locals(fdata: w32.Win32FindDataA, meta: SysfontMeta, path_buf: u8[304], hfind: u64, dlen: u64, is_mono: u64, is_bold: u64), align 16
+				frame save rbx, rsi, rdi, r12, r13, r14, outargs 32, locals(fdata: w32.Win32FindDataA, meta: SysfontMeta, path_buf: u8[304], hfind: u64, dlen: u64, is_mono: u64, is_bold: u64, state_p: u64), align 16
 					mov r12, rcx                    // dir_path
 					mov r13, rdx                    // filter_flags
 					mov r14, r8                     // entries
-					mov r15, r9                     // state_ptr
+					mov [rsp + frame.state_p], r9   // state_ptr
 
 					lea rcx, [rsp + frame.path_buf]
 					mov rdx, r12
@@ -3054,7 +3055,8 @@ else
 					mov qword [rsp + frame.is_bold], 1
 
 				.wsde_x_dedup:
-					mov rsi, [r15]                  // cur_cnt
+					mov rax, [rsp + frame.state_p]
+					mov rsi, [rax]                  // cur_cnt
 					xor edi, edi
 				.wsde_x_flp:
 					cmp rdi, rsi
@@ -3095,7 +3097,8 @@ else
 					jmp .wsde_x_next
 
 				.wsde_x_app:
-					cmp rsi, [r15 + 8]
+					mov rax, [rsp + frame.state_p]
+					cmp rsi, [rax + 8]
 					jae .wsde_x_next
 					imul rbx, rsi, SysfontEntry.SIZE
 					add rbx, r14
@@ -3129,7 +3132,8 @@ else
 					mov r8d, 128
 					call _sf_w_copy_z
 					inc rsi
-					mov [r15], rsi
+					mov rax, [rsp + frame.state_p]
+					mov [rax], rsi
 
 				.wsde_x_next:
 					mov rcx, [rsp + frame.hfind]
@@ -3196,11 +3200,11 @@ else
 				// _sf_w_scan_dir_resolve(rcx=dir_path, rdx=fam_cstr, r8=out_reg, r9=ctx[out_bold, cap]) -> rax=1/0
 				align 16
 			_sf_w_scan_dir_resolve:
-				frame save rbx, rsi, rdi, r12, r13, r14, r15, outargs 32, locals(fdata: w32.Win32FindDataA, path_buf: u8[304], hfind: u64, dlen: u64), align 16
+				frame save rbx, rsi, rdi, r12, r13, r14, outargs 32, locals(fdata: w32.Win32FindDataA, path_buf: u8[304], hfind: u64, dlen: u64, ctx_p: u64), align 16
 					mov r12, rcx                    // dir_path
 					mov r13, rdx                    // fam_cstr
 					mov r14, r8                     // out_reg
-					mov r15, r9                     // ctx
+					mov [rsp + frame.ctx_p], r9     // ctx
 					xor esi, esi                    // found_reg
 					xor edi, edi                    // found_bold
 
@@ -3239,7 +3243,8 @@ else
 					mov rbx, [rsp + frame.dlen]
 					mov byte [rsp + frame.path_buf + rbx], '\\'
 					inc rbx
-					cmp rbx, [r15 + 8]
+					mov r9, [rsp + frame.ctx_p]
+					cmp rbx, [r9 + 8]
 					jae .wsdr_x_next
 					lea rcx, [rsp + frame.path_buf + rbx]
 					lea rdx, [rsp + frame.fdata + w32.Win32FindDataA.file_name]
@@ -3247,7 +3252,8 @@ else
 					sub r8, rbx
 					call _sf_w_copy_z
 					lea rax, [rax + rbx + 1]
-					cmp rax, [r15 + 8]
+					mov r9, [rsp + frame.ctx_p]
+					cmp rax, [r9 + 8]
 					ja .wsdr_x_next
 
 					lea rcx, [rsp + frame.fdata + w32.Win32FindDataA.file_name]
@@ -3259,18 +3265,20 @@ else
 					jnz .wsdr_x_next
 					mov rcx, r14
 					lea rdx, [rsp + frame.path_buf]
-					mov r8, [r15 + 8]
+					mov r9, [rsp + frame.ctx_p]
+					mov r8, [r9 + 8]
 					call _sf_w_copy_z
 					mov esi, 1
 					jmp .wsdr_x_next
 				.wsdr_x_bold:
 					test edi, edi
 					jnz .wsdr_x_next
-					mov rcx, [r15]
+					mov r9, [rsp + frame.ctx_p]
+					mov rcx, [r9]
 					test rcx, rcx
 					jz .wsdr_x_next
 					lea rdx, [rsp + frame.path_buf]
-					mov r8, [r15 + 8]
+					mov r8, [r9 + 8]
 					call _sf_w_copy_z
 					mov edi, 1
 				.wsdr_x_next:
@@ -3921,8 +3929,9 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let res @ abi.ret0
-				let envp @ abi.s0, fam @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap @ abi.s4, idx @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dir_buf: u8[512], found_v: u64), align 16
+				let envp @ abi.s0, fam @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap @ abi.s4
+				let t0 @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, found_v: u64, dir_buf: u8[512]), align 16
 					envp = a0
 					fam = a1
 					out_reg = a2
@@ -3930,12 +3939,13 @@ else
 					cap = a4
 					a0 = 0
 					mem64[stack + frame.found_v] = a0
-					idx = 0
-					while idx <u 5 do
+					mem64[stack + frame.idx_v] = a0
+					t0 = 0
+					while t0 <u 5 do
 						a0 = 0
-						match idx
+						match t0
 							when 0, 1, 2 then
-								match idx
+								match t0
 									when 0 then
 										// $XDG_DATA_HOME/fonts
 										addr.near @a1, _sf_env_xdg_data
@@ -3950,7 +3960,8 @@ else
 									if a1 ~= 0 then
 										a1 = res
 										addr_stack @a0, frame.dir_buf
-										match idx
+										t0 = mem64[stack + frame.idx_v]
+										match t0
 											when 0 then
 												addr.near @a2, _sf_sub_fonts
 											when 1 then
@@ -4002,7 +4013,9 @@ else
 								break
 							end
 						end
-						idx += 1
+						t0 = mem64[stack + frame.idx_v]
+						t0 += 1
+						mem64[stack + frame.idx_v] = t0
 					end
 					res = mem64[stack + frame.found_v]
 					if res == 0 then
@@ -4019,14 +4032,15 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 				let res @ abi.ret0, res1 @ abi.ret1
-				let alias_p @ abi.s0, envp @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap @ abi.s4, ok @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(fam: u8[128], m_addr: u64, m_len: u64), align 16
+				let alias_p @ abi.s0, envp @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap @ abi.s4
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ok_v: u64, m_addr: u64, m_len: u64, fam: u8[128]), align 16
 					alias_p = a1
 					envp = a2
 					out_reg = a3
 					out_bold = a4
 					cap = a5
-					ok = 0
+					a1 = 0
+					mem64[stack + frame.ok_v] = a1
 					movi @a1, 262144
 					invoke lfs.mmap_file_ro
 					if res >s 0 then
@@ -4039,22 +4053,23 @@ else
 							addr_stack @a3, frame.fam
 							a4 = 128
 							invoke parse_fontconfig
-							ok = res
+							mem64[stack + frame.ok_v] = res
 							a0 = mem64[stack + frame.m_addr]
 							a1 = mem64[stack + frame.m_len]
 							sys_trap sys.SYS_MUNMAP
-							if ok == 1 then
+							a0 = mem64[stack + frame.ok_v]
+							if a0 == 1 then
 								a0 = envp
 								addr_stack @a1, frame.fam
 								a2 = out_reg
 								a3 = out_bold
 								a4 = cap
 								invoke _sysfont_scan_roots
-								ok = res
+								mem64[stack + frame.ok_v] = res
 							end
 						end
 					end
-					res = ok
+					res = mem64[stack + frame.ok_v]
 				end
 				ret
 			end
@@ -4066,8 +4081,8 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 				let res @ abi.ret0
-				let exe_p @ abi.s0, query_p @ abi.s1, envp_p @ abi.s2, out_p @ abi.s3, cap_v @ abi.s4, n @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(buf: u8[512], argv: u64[6], empty_env: u64, wstat: u64, found_v: u64), align 16
+				let exe_p @ abi.s0, query_p @ abi.s1, envp_p @ abi.s2, out_p @ abi.s3, cap_v @ abi.s4, n @ abi.s0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u8[512], argv: u64[6], empty_env: u64, wstat: u64, found_v: u64), align 16
 					exe_p = a0
 					query_p = a1
 					envp_p = a2
@@ -4200,8 +4215,8 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let res @ abi.ret0
-				let buf @ abi.s0, blen @ abi.s1, key @ abi.s2, pos @ abi.s3, in_gen @ abi.s4, line_end @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(out_p: u64, cap_v: u64, next_pos: u64, val_start: u64, found_v: u64), align 16
+				let buf @ abi.s0, blen @ abi.s1, key @ abi.s2, pos @ abi.s3, in_gen @ abi.s4, line_end @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_p: u64, cap_v: u64, next_pos: u64, val_start: u64, found_v: u64), align 16
 					buf = a0
 					blen = a1
 					key = a2
@@ -4430,9 +4445,10 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let res @ abi.ret0
-				let buf @ abi.s0, blen @ abi.s1, alias_p @ abi.s2, pos @ abi.s3, state @ abi.s4, tstart @ abi.s5
+				let buf @ abi.s0, blen @ abi.s1, alias_p @ abi.s2, pos @ abi.s3, state @ abi.s4
+				let t0 @ abi.t0
 				// state bits: 1=in_alias, 2=matched_alias, 4=in_prefer
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(out_p: u64, cap_v: u64, is_close: u64, is_self: u64, name_start: u64, name_len: u64, found_v: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_p: u64, cap_v: u64, is_close: u64, is_self: u64, name_start: u64, name_len: u64, found_v: u64, tstart_v: u64), align 16
 					buf = a0
 					blen = a1
 					alias_p = a2
@@ -4549,7 +4565,6 @@ else
 
 														// Capture tag name
 														mem64[stack + frame.name_start] = pos
-														tstart = pos
 														while pos <u blen do
 															a0 = mem8[buf + pos]
 															match a0
@@ -4559,7 +4574,8 @@ else
 															pos += 1
 														end
 														a0 = pos
-														a0 -= tstart
+														t0 = mem64[stack + frame.name_start]
+														a0 -= t0
 														mem64[stack + frame.name_len] = a0
 
 														// Scan to '>' respecting quotes; detect self-closing '/>'
@@ -4653,7 +4669,7 @@ else
 																			invoke _sysfont_span_eq_cstr
 																			if res == 1 then
 																				res = 0
-																				tstart = pos
+																				t0 = pos
 																				while pos <u blen do
 																					a0 = mem8[buf + pos]
 																					if a0 == '<' then
@@ -4663,17 +4679,17 @@ else
 																				end
 																				a1 = pos
 																				// Trim leading whitespace
-																				while tstart <u a1 do
-																					a0 = mem8[buf + tstart]
+																				while t0 <u a1 do
+																					a0 = mem8[buf + t0]
 																					match a0
 																						when ' ', 9, 10, 13 then
-																							tstart += 1
+																							t0 += 1
 																						else
 																							break
 																					end
 																				end
 																				// Trim trailing whitespace
-																				while a1 >u tstart do
+																				while a1 >u t0 do
 																					a2 = a1
 																					a2 -= 1
 																					a0 = mem8[buf + a2]
@@ -4684,14 +4700,15 @@ else
 																							break
 																					end
 																				end
-																				a1 -= tstart
+																				mem64[stack + frame.tstart_v] = t0
+																				a1 -= t0
 																				if a1 >u 0 then
 																					a3 = state
 																					a3 &= 4
 																					if a3 == 0 then
 																						// Outside <prefer>: match alias_cstr
 																						a0 = buf
-																						a0 += tstart
+																						a0 += t0
 																						a2 = alias_p
 																						invoke _sysfont_span_eq_cstr_ci
 																						if res == 1 then
@@ -4705,7 +4722,7 @@ else
 																						if a3 ~= 0 then
 																							mem64[stack + frame.name_len] = a1
 																							a0 = buf
-																							a0 += tstart
+																							a0 += t0
 																							a2 = alias_p
 																							invoke _sysfont_span_eq_cstr_ci
 																							if res == 0 then
@@ -4718,9 +4735,10 @@ else
 																									break
 																								end
 																								a3 = mem64[stack + frame.out_p]
+																								t0 = mem64[stack + frame.tstart_v]
 																								a0 = 0
 																								while a0 <u a1 do
-																									a2 = tstart
+																									a2 = t0
 																									a2 += a0
 																									a2 = mem8[buf + a2]
 																									mem8[a3 + a0] = a2
@@ -4762,8 +4780,9 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let res @ abi.ret0, res1 @ abi.ret1
-				let dir_p @ abi.s0, count @ abi.s1, has_prev @ abi.s2, has_best @ abi.s3, dirfd @ abi.s4, nread @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(prev_name: u8[256], best_name: u8[256], full_path: u8[512], dent_buf: u8[2048], alias_p: u64, out_p: u64, cap_v: u64, off: u64, reclen: u64, m_addr: u64, m_len: u64, found_v: u64), align 16
+				let dir_p @ abi.s0, count @ abi.s1, has_prev @ abi.s2, has_best @ abi.s3, dirfd @ abi.s4
+				let t0 @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nread_v: u64, prev_name: u8[256], best_name: u8[256], full_path: u8[512], dent_buf: u8[2048], alias_p: u64, out_p: u64, cap_v: u64, off: u64, reclen: u64, m_addr: u64, m_len: u64, found_v: u64), align 16
 					dir_p = a0
 					mem64[stack + frame.alias_p] = a1
 					mem64[stack + frame.out_p] = a2
@@ -4804,10 +4823,11 @@ else
 											if res <=s 0 then
 												break
 											end
-											nread = res
+											mem64[stack + frame.nread_v] = res
+											t0 = res
 											a0 = 0
 											mem64[stack + frame.off] = a0
-											while a0 <u nread do
+											while a0 <u t0 do
 												addr_stack @a1, frame.dent_buf
 												a1 += a0
 												a2 = mem16[a1 + lfs.LinuxDirent64.d_reclen]
@@ -4868,8 +4888,10 @@ else
 												a2 = mem64[stack + frame.reclen]
 												a0 += a2
 												mem64[stack + frame.off] = a0
+												t0 = mem64[stack + frame.nread_v]
 											end
-										until nread <=s 0
+											t0 = mem64[stack + frame.nread_v]
+										until t0 <=s 0
 
 										// Close dirfd
 										a0 = dirfd
@@ -4908,11 +4930,12 @@ else
 													a3 = mem64[stack + frame.out_p]
 													a4 = mem64[stack + frame.cap_v]
 													invoke parse_fontconfig
-													nread = res
+													mem64[stack + frame.nread_v] = res
 													a0 = mem64[stack + frame.m_addr]
 													a1 = mem64[stack + frame.m_len]
 													sys_trap sys.SYS_MUNMAP
-													if nread == 1 then
+													t0 = mem64[stack + frame.nread_v]
+													if t0 == 1 then
 														a0 = 1
 														mem64[stack + frame.found_v] = a0
 														break
@@ -4935,14 +4958,16 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let res @ abi.ret0, res1 @ abi.ret1
-				let fam @ abi.s0, out_reg @ abi.s1, out_bold @ abi.s2, cap_v @ abi.s3, best_reg @ abi.s4, best_bold @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(scratch: u8[3584], walker: lfs.DirWalker, ent: lfs.DirWalkEntry, fam_mono: u64, cur_path: u64, cur_base: u64), align 16
+				let fam @ abi.s0, out_reg @ abi.s1, out_bold @ abi.s2, cap_v @ abi.s3, best_reg @ abi.s4
+				let t0 @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(best_bold_v: u64, scratch: u8[3584], walker: lfs.DirWalker, ent: lfs.DirWalkEntry, fam_mono: u64, cur_path: u64, cur_base: u64), align 16
 					fam = a1
 					out_reg = a2
 					out_bold = a3
 					cap_v = a4
 					best_reg = 0
-					best_bold = 0
+					t0 = 0
+					mem64[stack + frame.best_bold_v] = t0
 
 					if a0 ~= 0 then
 						if fam ~= 0 then
@@ -5030,8 +5055,9 @@ else
 																			a2 = cap_v
 																			invoke str.copy_z
 																		elseif out_bold ~= 0 then
-																			if res1 >u best_bold then
-																				best_bold = res1
+																			t0 = mem64[stack + frame.best_bold_v]
+																			if res1 >u t0 then
+																				mem64[stack + frame.best_bold_v] = res1
 																				a0 = out_bold
 																				a1 = mem64[stack + frame.cur_path]
 																				a2 = cap_v
@@ -5068,8 +5094,9 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 				let res @ abi.ret0, res1 @ abi.ret1
-				let query @ abi.s0, envp @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap_v @ abi.s4, idx @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cfg_base: u8[256], path_buf: u8[512], fam_buf: u8[128], bold_q: u8[256], qkind: u64, done: u64, m_addr: u64, m_len: u64), align 16
+				let query @ abi.s0, envp @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap_v @ abi.s4
+				let t0 @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, cfg_base: u8[256], path_buf: u8[512], fam_buf: u8[128], bold_q: u8[256], qkind: u64, done: u64, m_addr: u64, m_len: u64), align 16
 					query = a0
 					envp = a1
 					out_reg = a2
@@ -5113,9 +5140,10 @@ else
 						end
 
 						if a1 == 0 then
-							idx = 0
-							while idx <u 4 do
-								match idx
+							t0 = 0
+							mem64[stack + frame.idx_v] = t0
+							while t0 <u 4 do
+								match t0
 									when 0 then
 										addr.near @a0, _sf_fc_exe0
 									when 1 then
@@ -5165,7 +5193,8 @@ else
 											a4 = 0
 											mem8[a0 + a2] = a4
 
-											match idx
+											t0 = mem64[stack + frame.idx_v]
+											match t0
 												when 0 then
 													addr.near @a0, _sf_fc_exe0
 												when 1 then
@@ -5193,7 +5222,9 @@ else
 									mem64[stack + frame.done] = a0
 									break
 								end
-								idx += 1
+								t0 = mem64[stack + frame.idx_v]
+								t0 += 1
+								mem64[stack + frame.idx_v] = t0
 							end
 						end
 
@@ -5235,12 +5266,12 @@ else
 							if res ~= 0 then
 								a1 = mem8[res]
 								if a1 == '/' then
-									idx = res
+									mem64[stack + frame.idx_v] = res
 									a0 := res
 									invoke str.len
 									if res <u 256 then
 										addr_stack @a0, frame.cfg_base
-										a1 = idx
+										a1 = mem64[stack + frame.idx_v]
 										a2 = 256
 										invoke str.copy_z
 									end
@@ -5292,11 +5323,12 @@ else
 												addr_stack @a3, frame.fam_buf
 												a4 = 128
 												invoke parse_kdeglobals
-												idx = res
+												mem64[stack + frame.idx_v] = res
 												a0 = mem64[stack + frame.m_addr]
 												a1 = mem64[stack + frame.m_len]
 												sys_trap sys.SYS_MUNMAP
-												if idx == 1 then
+												t0 = mem64[stack + frame.idx_v]
+												if t0 == 1 then
 													a0 = envp
 													addr_stack @a1, frame.fam_buf
 													a2 = out_reg
@@ -5420,9 +5452,10 @@ else
 							match a1
 								when 0 then
 									// monospace fallbacks (10)
-									idx = 0
-									while idx <u 10 do
-										match idx
+									t0 = 0
+									mem64[stack + frame.idx_v] = t0
+									while t0 <u 10 do
+										match t0
 											when 0 then
 												addr.near @a1, _sf_fb_m0
 											when 1 then
@@ -5454,13 +5487,16 @@ else
 											mem64[stack + frame.done] = a0
 											break
 										end
-										idx += 1
+										t0 = mem64[stack + frame.idx_v]
+										t0 += 1
+										mem64[stack + frame.idx_v] = t0
 									end
 								when 1 then
 									// sans-serif fallbacks (6)
-									idx = 0
-									while idx <u 6 do
-										match idx
+									t0 = 0
+									mem64[stack + frame.idx_v] = t0
+									while t0 <u 6 do
+										match t0
 											when 0 then
 												addr.near @a1, _sf_fb_s0
 											when 1 then
@@ -5484,13 +5520,16 @@ else
 											mem64[stack + frame.done] = a0
 											break
 										end
-										idx += 1
+										t0 = mem64[stack + frame.idx_v]
+										t0 += 1
+										mem64[stack + frame.idx_v] = t0
 									end
 								when 2 then
 									// serif fallbacks (4)
-									idx = 0
-									while idx <u 4 do
-										match idx
+									t0 = 0
+									mem64[stack + frame.idx_v] = t0
+									while t0 <u 4 do
+										match t0
 											when 0 then
 												addr.near @a1, _sf_fb_r0
 											when 1 then
@@ -5510,7 +5549,9 @@ else
 											mem64[stack + frame.done] = a0
 											break
 										end
-										idx += 1
+										t0 = mem64[stack + frame.idx_v]
+										t0 += 1
+										mem64[stack + frame.idx_v] = t0
 									end
 							end
 						end
@@ -5656,8 +5697,9 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let res @ abi.ret0
-				let buf @ abi.s0, nlen @ abi.s1, meta @ abi.s2, idx @ abi.s3, cnt @ abi.s4, stroff @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(fam_prio: u64, fam_off: u64, fam_len: u64, fam_u16: u64, sub_prio: u64, sub_off: u64, sub_len: u64, sub_u16: u64, cur_rec: u64, plat: u64, enc: u64, lang: u64, nid: u64, slen: u64, soff: u64), align 16
+				let buf @ abi.s0, nlen @ abi.s1, meta @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+				let t0 @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stroff: u64, fam_prio: u64, fam_off: u64, fam_len: u64, fam_u16: u64, sub_prio: u64, sub_off: u64, sub_len: u64, sub_u16: u64, cur_rec: u64, plat: u64, enc: u64, lang: u64, nid: u64, slen: u64, soff: u64), align 16
 					buf = a0
 					nlen = a1
 					meta = a2
@@ -5681,7 +5723,7 @@ else
 						a0 = buf
 						a0 += 4
 						invoke _sysfont_be16
-						stroff = res
+						mem64[stack + frame.stroff] = res
 
 						// recs_end = 6 + cnt * 12
 						a1 = cnt
@@ -5691,7 +5733,8 @@ else
 						a1 += a2
 						a1 += 6
 
-						if stroff <=u nlen then
+						t0 = mem64[stack + frame.stroff]
+						if t0 <=u nlen then
 							if a1 <=u nlen then
 								idx = 0
 								while idx <u cnt do
@@ -5737,7 +5780,8 @@ else
 									a1 = mem64[stack + frame.slen]
 									if a1 >u 0 then
 										a2 = mem64[stack + frame.soff]
-										a2 += stroff
+										t0 = mem64[stack + frame.stroff]
+										a2 += t0
 										a3 = a2
 										a3 += a1
 										if a3 <=u nlen then
@@ -5788,7 +5832,8 @@ else
 														if a0 >u a2 then
 															mem64[stack + frame.fam_prio] = a0
 															a2 = mem64[stack + frame.soff]
-															a2 += stroff
+															t0 = mem64[stack + frame.stroff]
+															a2 += t0
 															mem64[stack + frame.fam_off] = a2
 															a2 = mem64[stack + frame.slen]
 															mem64[stack + frame.fam_len] = a2
@@ -5804,7 +5849,8 @@ else
 														if a0 >u a2 then
 															mem64[stack + frame.sub_prio] = a0
 															a2 = mem64[stack + frame.soff]
-															a2 += stroff
+															t0 = mem64[stack + frame.stroff]
+															a2 += t0
 															mem64[stack + frame.sub_off] = a2
 															a2 = mem64[stack + frame.slen]
 															mem64[stack + frame.sub_len] = a2
@@ -5935,8 +5981,9 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let res @ abi.ret0
-				let buf @ abi.s0, blen @ abi.s1, meta @ abi.s2, sfnt_base @ abi.s3, ntbl @ abi.s4, idx @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ttc_cnt: u64, name_off: u64, name_len: u64, cur_rec: u64, cur_tag: u64, cur_off: u64, cur_len: u64, ok_v: u64), align 16
+				let buf @ abi.s0, blen @ abi.s1, meta @ abi.s2, sfnt_base @ abi.s3, ntbl @ abi.s4
+				let t0 @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, ttc_cnt: u64, name_off: u64, name_len: u64, cur_rec: u64, cur_tag: u64, cur_off: u64, cur_len: u64, ok_v: u64), align 16
 					buf = a0
 					blen = a1
 					meta = a2
@@ -6025,9 +6072,10 @@ else
 											a2 = mem64[stack + frame.ttc_cnt]
 											mem32[meta + SysfontMeta.ttc_count] = a2:32
 
-											idx = 0
-											while idx <u ntbl do
-												a1 = idx
+											t0 = 0
+											mem64[stack + frame.idx_v] = t0
+											while t0 <u ntbl do
+												a1 = t0
 												a1 <<= 4
 												a1 += sfnt_base
 												a1 += 12
@@ -6079,7 +6127,9 @@ else
 														end
 													end
 												end
-												idx += 1
+												t0 = mem64[stack + frame.idx_v]
+												t0 += 1
+												mem64[stack + frame.idx_v] = t0
 											end
 
 											// Parse 'name' table after post/OS2
@@ -6111,8 +6161,8 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let res @ abi.ret0
-				let fd @ abi.s0, meta @ abi.s1, fsz @ abi.s2, nread @ abi.s3, sfnt_rel @ abi.s4, idx @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(st: sys.LinuxStat, hdr: u8[3584], ttc_cnt: u64, ntbl: u64, post_off: u64, post_len: u64, os2_off: u64, os2_len: u64, name_off: u64, name_len: u64, cur_rec: u64, cur_tag: u64, cur_off: u64, ok_v: u64), align 16
+				let fd @ abi.s0, meta @ abi.s1, fsz @ abi.s2, nread @ abi.s3, sfnt_rel @ abi.s4, idx @ abi.s3
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: sys.LinuxStat, hdr: u8[3584], ttc_cnt: u64, ntbl: u64, post_off: u64, post_len: u64, os2_off: u64, os2_len: u64, name_off: u64, name_len: u64, cur_rec: u64, cur_tag: u64, cur_off: u64, ok_v: u64), align 16
 					meta = a1
 					a2 = 0
 					mem64[stack + frame.ok_v] = a2
@@ -6439,8 +6489,8 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let res @ abi.ret0, res1 @ abi.ret1
-				let flt @ abi.s0, entries @ abi.s1, max_e @ abi.s2, cnt @ abi.s3, cur_path @ abi.s4, cur_base @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(scratch: u8[3584], walker: lfs.DirWalker, ent: lfs.DirWalkEntry, meta: SysfontMeta, is_mono: u64, is_bold: u64, idx_v: u64), align 16
+				let flt @ abi.s0, entries @ abi.s1, max_e @ abi.s2, cnt @ abi.s3, cur_path @ abi.s4
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_base: u64, scratch: u8[3584], walker: lfs.DirWalker, ent: lfs.DirWalkEntry, meta: SysfontMeta, is_mono: u64, is_bold: u64, idx_v: u64), align 16
 					flt = a1
 					entries = a2
 					max_e = a3
@@ -6473,16 +6523,17 @@ else
 										if res == 1 then
 											// Extract basename
 											a0 = cur_path
-											cur_base = cur_path
+											a1 = cur_path
 											a2 = mem8[a0]
 											while a2 ~= 0 do
 												if a2 == '/' then
-													cur_base = a0
-													cur_base += 1
+													a1 = a0
+													a1 += 1
 												end
 												a0 += 1
 												a2 = mem8[a0]
 											end
+											mem64[stack + frame.cur_base] = a1
 
 											// Read SFNT metadata via pread64
 											a0 = cur_path
@@ -6492,7 +6543,7 @@ else
 												// Fallback family name if SFNT name table lacked one
 												a0 = mem8[stack + frame.meta + SysfontMeta.family]
 												if a0 == 0 then
-													a0 = cur_base
+													a0 = mem64[stack + frame.cur_base]
 													addr_stack @a1, frame.meta
 													a2 = 128
 													invoke _sysfont_fallback_stem
@@ -6540,7 +6591,7 @@ else
 														a1 = 1
 														mem64[stack + frame.is_bold] = a1
 													else
-														a0 = cur_base
+														a0 = mem64[stack + frame.cur_base]
 														invoke _sysfont_score_face
 														if res1 >u 0 then
 															a1 = 1
@@ -6673,8 +6724,9 @@ else
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let res @ abi.ret0
-				let flt @ abi.s0, envp @ abi.s1, entries @ abi.s2, max_e @ abi.s3, cnt @ abi.s4, idx @ abi.s5
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dir_buf: u8[512]), align 16
+				let flt @ abi.s0, envp @ abi.s1, entries @ abi.s2, max_e @ abi.s3, cnt @ abi.s4
+				let t0 @ abi.t0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, dir_buf: u8[512]), align 16
 					flt = a0
 					envp = a1
 					entries = a2
@@ -6683,13 +6735,14 @@ else
 
 					if entries ~= 0 then
 						if max_e >u 0 then
-							idx = 0
-							while idx <u 5 do
+							t0 = 0
+							mem64[stack + frame.idx_v] = t0
+							while t0 <u 5 do
 								a0 = 0
-								match idx
+								match t0
 									when 0, 1, 2 then
 										if envp ~= 0 then
-											match idx
+											match t0
 												when 0 then
 													// $XDG_DATA_HOME/fonts
 													addr.near @a1, _sf_env_xdg_data
@@ -6704,7 +6757,8 @@ else
 												if a1 ~= 0 then
 													a1 = res
 													addr_stack @a0, frame.dir_buf
-													match idx
+													t0 = mem64[stack + frame.idx_v]
+													match t0
 														when 0 then
 															addr.near @a2, _sf_sub_fonts
 														when 1 then
@@ -6740,7 +6794,9 @@ else
 									invoke _sysfont_enum_dir
 									cnt = res
 								end
-								idx += 1
+								t0 = mem64[stack + frame.idx_v]
+								t0 += 1
+								mem64[stack + frame.idx_v] = t0
 							end
 						end
 					end

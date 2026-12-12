@@ -479,13 +479,13 @@ rsa_mont_mul:
 		let rv @ abi.ret0
 
 		let t_p @ abi.s0, i_idx @ abi.s1, k_reg @ abi.s2
-		let mul_v @ abi.s3, ptr_v @ abi.s4, carry @ abi.s5
+		let mul_v @ abi.s3, ptr_v @ abi.s4
 
 		// Inner-loop temporaries (avoid abi.arg2, abi.ret0, abi.ret1 for x86-64 rax/rdx mul)
-		let j_idx @ abi.arg0, y_val @ abi.arg1, t_val @ abi.arg3, tmp @ abi.arg4
+		let j_idx @ abi.arg0, y_val @ abi.arg1, t_val @ abi.arg3, tmp @ abi.arg4, carry @ abi.arg5
 		let lo @ abi.t0, hi @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(t: u64[66], dst_p: u64, a_p: u64, b_p: u64, n_p: u64, n0_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t: u64[66], dst_p: u64, a_p: u64, b_p: u64, n_p: u64, n0_v: u64), align 16
 			mem64[stack + frame.dst_p] = dst_in
 			mem64[stack + frame.a_p] = a_in
 			mem64[stack + frame.b_p] = b_in
@@ -704,9 +704,9 @@ rsa_modexp_pub:
 			ret
 		end
 
-		let k_s @ abi.s0, n0_s @ abi.s1, e_s @ abi.s2, cnt_s @ abi.s3, ptr_s @ abi.s4, ptr2_s @ abi.s5
+		let k_s @ abi.s0, n0_s @ abi.s1, e_s @ abi.s2, cnt_s @ abi.s3, ptr_s @ abi.s4, ptr2_s @ abi.arg0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(n_limbs: u64[64], base: u64[64], acc: u64[64], r2: u64[64], out_p: u64, sig_p: u64, mod_p: u64, mlen_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(n_limbs: u64[64], base: u64[64], acc: u64[64], r2: u64[64], out_p: u64, sig_p: u64, mod_p: u64, mlen_v: u64), align 16
 			mem64[stack + frame.out_p] = out_in
 			mem64[stack + frame.sig_p] = sig_in
 			mem64[stack + frame.mod_p] = mod_in
@@ -864,10 +864,10 @@ verify_pss_sha256:
 		let rv @ abi.ret0
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 
-		let p_s @ abi.s0, em_p @ abi.s1, em_len @ abi.s2, db_len @ abi.s3, top_mask @ abi.s4, ok @ abi.s5
+		let p_s @ abi.s0, em_p @ abi.s1, em_len @ abi.s2, db_len @ abi.s3, ok @ abi.s4
 		let idx @ abi.arg3, ctr @ abi.arg4, off @ abi.arg5
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(em: u8[512], mhash: u8[32], h_prime: u8[32], t_buf: u8[32], ctx: u8[112], zeros8: u8[8], ctr4: u8[8], mgf_ctr: u64, mgf_off: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(em: u8[512], mhash: u8[32], h_prime: u8[32], t_buf: u8[32], ctx: u8[112], zeros8: u8[8], ctr4: u8[8], mgf_ctr: u64, mgf_off: u64, top_mask: u64), align 16
 			p_s = p_in
 			ok = 0
 
@@ -899,11 +899,11 @@ verify_pss_sha256:
 						end
 						em_p += 1
 						em_len -= 1
-						top_mask = 0
+						a0 = 0
 					else
 						// Compute top_mask = unused leading bits of EM[0]
 						tmp1 = 0x80
-						top_mask = 0x80
+						a0 = 0x80
 						while tmp1 >u 0 do
 							idx = tmp0
 							idx &= tmp1
@@ -911,11 +911,12 @@ verify_pss_sha256:
 								tmp1 = 0
 							else
 								tmp1 >>= 1
-								top_mask >>= 1
-								top_mask |= 0x80
+								a0 >>= 1
+								a0 |= 0x80
 							end
 						end
 					end
+					mem64[stack + frame.top_mask] = a0
 
 					// Step 3: emLen >= hLen + sLen + 2 = 66
 					if em_len <u 66 then
@@ -935,7 +936,8 @@ verify_pss_sha256:
 					// Step 6: top unused bits of maskedDB[0] must be 0
 					if ok ~= 0 then
 						tmp0 = mem8[em_p]
-						tmp0 &= top_mask
+						tmp1 = mem64[stack + frame.top_mask]
+						tmp0 &= tmp1
 						if tmp0 ~= 0 then
 							ok = 0
 						end
@@ -1022,7 +1024,7 @@ verify_pss_sha256:
 						end
 
 						// Step 9: Clear top unused bits of DB[0]
-						tmp0 = top_mask
+						tmp0 = mem64[stack + frame.top_mask]
 						tmp0 = ~tmp0
 						tmp1 = mem8[em_p]
 						tmp1 &= tmp0
@@ -1106,10 +1108,10 @@ rsa_pss_verify_sha512_family:
 		let rv @ abi.ret0
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 
-		let p_s @ abi.s0, em_p @ abi.s1, em_len @ abi.s2, db_len @ abi.s3, top_mask @ abi.s4, ok @ abi.s5
+		let p_s @ abi.s0, em_p @ abi.s1, em_len @ abi.s2, db_len @ abi.s3, ok @ abi.s4
 		let idx @ abi.arg3, ctr @ abi.arg4, off @ abi.arg5
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(em: u8[512], mhash: u8[64], h_prime: u8[64], t_buf: u8[64], ctx: u8[216], zeros8: u8[8], ctr4: u8[8], mgf_ctr: u64, mgf_off: u64, is_384: u64, hlen: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(em: u8[512], mhash: u8[64], h_prime: u8[64], t_buf: u8[64], ctx: u8[216], zeros8: u8[8], ctr4: u8[8], mgf_ctr: u64, mgf_off: u64, is_384: u64, hlen: u64, top_mask: u64), align 16
 			p_s = p_in
 			mem64[stack + frame.is_384] = is384_in
 			if is384_in ~= 0 then
@@ -1147,10 +1149,10 @@ rsa_pss_verify_sha512_family:
 						end
 						em_p += 1
 						em_len -= 1
-						top_mask = 0
+						a0 = 0
 					else
 						tmp1 = 0x80
-						top_mask = 0x80
+						a0 = 0x80
 						while tmp1 >u 0 do
 							idx = tmp0
 							idx &= tmp1
@@ -1158,11 +1160,12 @@ rsa_pss_verify_sha512_family:
 								tmp1 = 0
 							else
 								tmp1 >>= 1
-								top_mask >>= 1
-								top_mask |= 0x80
+								a0 >>= 1
+								a0 |= 0x80
 							end
 						end
 					end
+					mem64[stack + frame.top_mask] = a0
 
 					// Step 3: emLen >= hLen + sLen + 2 = 2*hlen + 2 (98 for SHA-384, 130 for SHA-512)
 					tmp0 = mem64[stack + frame.hlen]
@@ -1185,7 +1188,8 @@ rsa_pss_verify_sha512_family:
 					// Step 6: top unused bits of maskedDB[0] must be 0
 					if ok ~= 0 then
 						tmp0 = mem8[em_p]
-						tmp0 &= top_mask
+						tmp1 = mem64[stack + frame.top_mask]
+						tmp0 &= tmp1
 						if tmp0 ~= 0 then
 							ok = 0
 						end
@@ -1290,7 +1294,7 @@ rsa_pss_verify_sha512_family:
 						end
 
 						// Step 9: Clear top unused bits of DB[0]
-						tmp0 = top_mask
+						tmp0 = mem64[stack + frame.top_mask]
 						tmp0 = ~tmp0
 						tmp1 = mem8[em_p]
 						tmp1 &= tmp0
@@ -1410,15 +1414,16 @@ rsa_pkcs1_verify_common:
 		let rv @ abi.ret0
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 
-		let p_s @ abi.s0, em_p @ abi.s1, mlen @ abi.s2, ps_end @ abi.s3, diff @ abi.s4, ok @ abi.s5
+		let p_s @ abi.s0, em_p @ abi.s1, mlen @ abi.s2, ps_end @ abi.s3, diff @ abi.s4
 		let idx @ abi.arg3, ref_p @ abi.arg4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(em: u8[512], di_p: u64, mh_p: u64, hlen_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(em: u8[512], di_p: u64, mh_p: u64, hlen_v: u64, ok_v: u64), align 16
 			p_s = p_in
 			mem64[stack + frame.di_p] = di_in
 			mem64[stack + frame.mh_p] = mh_in
 			mem64[stack + frame.hlen_v] = hlen_in
-			ok = 0
+			tmp0 = 0
+			mem64[stack + frame.ok_v] = tmp0
 
 			// Check sig_len == mod_len
 			mlen = mem64[p_s + RsaVerifyParams.mod_len]
@@ -1487,12 +1492,13 @@ rsa_pkcs1_verify_common:
 					end
 
 					if diff == 0 then
-						ok = 1
+						tmp0 = 1
+						mem64[stack + frame.ok_v] = tmp0
 					end
 				end
 			end
 
-			rv = ok
+			rv = mem64[stack + frame.ok_v]
 		end
 		ret
 	end
