@@ -303,7 +303,7 @@ int main(int argc, char **argv) {
     ir_emit(&ir, 0, 0, 0, 0, 0);
     run_case(out, spv_dir, 3, &ir, 1, 4096);
 
-    /* Case 4a: Track 5 Vertex shader (IN_POS, IN_COL, IN_UV, varying outputs, tex2d explicit LOD, high unif) */
+    /* Case 4a: Track 5 Vertex shader (IN_POS, IN_COL, IN_UV, varying outputs, tex2d explicit LOD, unif slot 15) */
     ir_init(&ir, ops, 256, 1, 1, 1, 0, 1);
     ir_emit(&ir, 3, 4, 9, 0, 0);           /* IN_POS_X -> v4 */
     ir_emit(&ir, 3, 5, 10, 0, 0);          /* IN_POS_Y -> v5 */
@@ -312,7 +312,7 @@ int main(int argc, char **argv) {
     ir_emit(&ir, 3, 8, 13, 0, 0);          /* IN_COL_X -> v8 (varying 0) */
     ir_emit(&ir, 3, 12, 17, 0, 0);         /* IN_UV_X  -> v12 (varying 1) */
     ir_emit(&ir, 3, 13, 18, 0, 0);         /* IN_UV_Y  -> v13 */
-    ir_emit(&ir, 2, 20, 18, 0, 0);         /* high uniform slot 18 (>16) */
+    ir_emit(&ir, 2, 20, 15, 0, 0);         /* uniform slot 15 (<=16, pre-#130 ref parity) */
     ir_emit(&ir, 46, 16, 12, 13, 1);       /* SAMPLE_TEX2D tex1 explicit LOD -> v16..v19 (varying 2) */
     ir_emit(&ir, 0, 0, 0, 0, 0);
     run_case(out, spv_dir, 401, &ir, 1, 4096);
@@ -448,6 +448,20 @@ int main(int argc, char **argv) {
     ir_emit(&ir, 0, 0, 0, 0, 0);           /* END */
     assert(run_case_ext(ext_out, NULL, 613, &ir, 0, 4096, 2) == 0);
 
+    /* 6n: Vertex shader with high uniform slot 18 (>16, Issue #130 128B PushConstant) -> ok = 1 */
+    ir_init(&ir, ops, 256, 1, 1, 1, 0, 1);
+    ir_emit(&ir, 3, 4, 9, 0, 0);           /* IN_POS_X -> v4 */
+    ir_emit(&ir, 3, 5, 10, 0, 0);          /* IN_POS_Y -> v5 */
+    ir_emit(&ir, 3, 6, 11, 0, 0);          /* IN_POS_Z -> v6 */
+    ir_emit(&ir, 3, 7, 12, 0, 0);          /* IN_POS_W -> v7 */
+    ir_emit(&ir, 3, 8, 13, 0, 0);          /* IN_COL_X -> v8 (varying 0) */
+    ir_emit(&ir, 3, 12, 17, 0, 0);         /* IN_UV_X  -> v12 (varying 1) */
+    ir_emit(&ir, 3, 13, 18, 0, 0);         /* IN_UV_Y  -> v13 */
+    ir_emit(&ir, 2, 20, 18, 0, 0);         /* high uniform slot 18 (128B PushConstant) */
+    ir_emit(&ir, 46, 16, 12, 13, 1);       /* SAMPLE_TEX2D tex1 explicit LOD -> v16..v19 (varying 2) */
+    ir_emit(&ir, 0, 0, 0, 0, 0);
+    assert(run_case_ext(ext_out, spv_dir, 614, &ir, 1, 4096, 0) == 1);
+
     fclose(ext_out);
 #endif
     return 0;
@@ -467,13 +481,14 @@ if command -v spirv-val >/dev/null 2>&1; then
     mod_cnt=0
     for spv_f in "$TMP"/spv_mods/case_*.spv; do
         spirv-val "$spv_f"
+        spirv-val --target-env vulkan1.0 "$spv_f"
         mod_cnt=$((mod_cnt + 1))
     done
-    if [ "$mod_cnt" -ne 8 ]; then
-        echo "FAIL: expected 8 generated SPIR-V modules, got ${mod_cnt}" >&2
+    if [ "$mod_cnt" -ne 9 ]; then
+        echo "FAIL: expected 9 generated SPIR-V modules, got ${mod_cnt}" >&2
         exit 1
     fi
-    echo "  PASS: spirv-val validated ${mod_cnt}/8 generated SPIR-V modules (6 core + 2 compute-deriv KHR)"
+    echo "  PASS: spirv-val (+ vulkan1.0) validated ${mod_cnt}/9 generated SPIR-V modules (6 core + 2 compute-deriv KHR + 1 high-unif)"
 fi
 
 # 5. Build & run emulated AArch64 (--target aapcs64)

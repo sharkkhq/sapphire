@@ -3,7 +3,8 @@
 // Zero OS/Vulkan/vendor dependencies; 0 bytes emitted on import.
 // Lowers ALL Phase 2, Phase 3, Track 3, Track 4/5 & Extended ShaderIr ops (0..69) to Khronos SPIR-V 1.0 + Vulkan 1.0 binary modules:
 //   - Storage buffers buf0..buf3: StorageClass Uniform + Decoration BufferBlock (Set 0, Binding 0..3)
-//   - Scalar uniforms u0..u15:    StorageClass PushConstant + Decoration Block (omitted if unused)
+//   - Scalar uniforms u0..u31:    StorageClass PushConstant + Decoration Block (64B for <=16, 128B for 17..32; omitted if unused)
+//   - Scalar uniforms u32..u63:   DescriptorSet 0, Binding 8 Uniform Block (256B UBO; or opt-in 256B PushConstant via OPT_PUSH_CONST_256)
 //   - System IDs:                 LocalInvocationId (27), WorkgroupId (26), GlobalInvocationId (28)
 //   - Virtual registers v0..v31:  Function-scope u32 variables (bitcast to f32/s32 per op)
 //   - Structured CF:              OpSelectionMerge (if/else/endif) & OpLoopMerge (while)
@@ -31,10 +32,12 @@ SPV_BUILTIN_WG_ID            = 26
 SPV_BUILTIN_LOCAL_ID         = 27
 SPV_BUILTIN_GLOBAL_ID        = 28
 
-// Opt-in compute shader derivative modes for lower_ext(ext_flags)
+// Opt-in flags for lower_ext(ext_flags)
 SPV_COMPUTE_DERIV_NONE       = 0        // default: core SPIR-V 1.0 (compute DDX/DDY rejected)
 SPV_COMPUTE_DERIV_QUADS      = 1        // SPV_KHR_compute_shader_derivatives (DerivativeGroupQuadsKHR)
 SPV_COMPUTE_DERIV_LINEAR     = 2        // SPV_KHR_compute_shader_derivatives (DerivativeGroupLinearKHR)
+OPT_PUSH_CONST_256           = 4        // bit 2: opt-in 256-byte PushConstant for uses_unif > 32 (default: UBO at Set 0 Binding 8)
+SPV_UBO_BINDING              = 8        // DescriptorSet 0, Binding 8 (after buf0..3=0..3 and tex0..3=4..7)
 
 OP_EXTENSION                 = 10
 OP_TYPE_BOOL                 = 20
@@ -44,7 +47,7 @@ OP_TYPE_ARRAY            = 28
 OP_TYPE_RUNTIME_ARRAY    = 29
 OP_IMAGE_SAMPLE_IMPL_LOD = 87
 OP_IMAGE_SAMPLE_EXPL_LOD   = 88
-OP_CONVERT_F_TO_U        = 109
+OP_CONVERT_F_TO_U        = 109 // advise:ignore enum-opportunity
 OP_CONVERT_F_TO_S        = 110
 OP_CONVERT_S_TO_F        = 111
 OP_CONVERT_U_TO_F        = 112
@@ -54,7 +57,7 @@ OP_IADD                  = 128
 OP_ISUB                  = 130
 OP_IMUL                  = 132
 OP_FDIV                  = 136
-OP_SELECT                = 169
+OP_SELECT                = 169 // advise:ignore enum-opportunity
 OP_IEQUAL                = 170
 OP_INOT_EQUAL            = 171
 OP_UGREATER_THAN         = 172
@@ -72,7 +75,7 @@ OP_FORD_GREATER_THAN     = 186
 OP_FORD_LESS_THAN_EQ     = 188
 OP_FORD_GREATER_THAN_EQ  = 190
 OP_SHIFT_RIGHT_LOGICAL   = 194
-OP_SHIFT_LEFT_LOGICAL    = 196
+OP_SHIFT_LEFT_LOGICAL    = 196 // advise:ignore enum-opportunity
 OP_BITWISE_OR            = 197
 OP_BITWISE_XOR           = 198
 OP_BITWISE_AND           = 199
@@ -95,7 +98,7 @@ GLSL_FLOOR               = 8
 GLSL_FRACT               = 10
 GLSL_SIN                 = 13
 GLSL_COS                 = 14
-GLSL_EXP2                = 29
+GLSL_EXP2                = 29 // advise:ignore enum-opportunity
 GLSL_LOG2                = 30
 GLSL_SQRT                = 31
 GLSL_INV_SQRT            = 32
@@ -105,7 +108,7 @@ GLSL_PACK_HALF2X16       = 58
 GLSL_UNPACK_HALF2X16     = 62
 
 // Fixed SSA IDs (1..32) — Pass-0 deduplicated u32 constants start at 33
-ID_EXT_GLSL    = 1
+ID_EXT_GLSL    = 1 // advise:ignore enum-opportunity
 ID_T_VOID      = 2
 ID_T_FN        = 3
 ID_T_BOOL      = 4
@@ -123,6 +126,8 @@ ID_T_U32_16    = 15
 ID_T_PC_BLK    = 16
 ID_PTR_PC_BLK  = 17
 ID_PTR_PC_U32  = 18
+ID_C_UNIF_LEN  = 19                 // PushConstant >16: OpConstant u32 (32 or 64); mutually exclusive with ID_T_UVEC4
+ID_T_UVEC4     = 19 // advise:ignore enum-opportunity (UBO >32 default: OpTypeVector %u32 4 for std140 uvec4[16])
 ID_C_16        = 20
 ID_C_0         = 21
 ID_C_2         = 22
@@ -133,12 +138,12 @@ ID_V_WG_ID     = 26
 ID_V_GLOBAL_ID = 27
 ID_V_PC        = 28
 ID_V_BUF0      = 29                 // buf0..buf3 = 29..32
-ID_T_SH_ARR    = 33                 // OpTypeArray %u32 %c_sh_words (when shared_bytes > 0)
+ID_T_SH_ARR    = 33 // advise:ignore enum-opportunity (OpTypeArray %u32 %c_sh_words when shared_bytes > 0)
 ID_PTR_WG_ARR  = 34                 // OpTypePointer Workgroup %ID_T_SH_ARR
 ID_PTR_WG_U32  = 35                 // OpTypePointer Workgroup %u32
 ID_V_SHARED    = 36                 // OpVariable %ID_PTR_WG_ARR Workgroup
 // Track 5: Graphics (Vertex & Fragment) fixed SSA IDs (emitted only when stage != 0)
-ID_T_FVEC4     = 37
+ID_T_FVEC4     = 37 // advise:ignore enum-opportunity
 ID_T_FVEC2     = 38
 ID_T_GL_PERV   = 39
 ID_PTR_OUT_GLP = 40
@@ -180,7 +185,7 @@ struct SpvCfEntry
 end
 assert SpvCfEntry.SIZE == 32
 
-// Internal lowering state on stack (136 bytes)
+// Internal lowering state on stack (144 bytes)
 struct SpvCtx
 	out_buf:    u64                 // u32* output buffer
 	out_words:  u64                 // emitted u32 count
@@ -210,8 +215,10 @@ struct SpvCtx
 	cas_tmp_id: u32                 // function-scope u32 temp OpVariable ID for SH_OP_ATOMIC_ADD_F32
 	compute_deriv_mode: u32         // SPV_COMPUTE_DERIV_{NONE,QUADS,LINEAR}
 	has_compute_deriv:  u32         // 1 if compute shader contains SH_OP_DDX/SH_OP_DDY
+	unif_opt_flags:     u32         // OPT_PUSH_CONST_256 if caller opted into 256B PushConstant
+	unif_ubo:           u32         // 1 if uses_unif > 32 and OPT_PUSH_CONST_256 == 0 (UBO at Set 0 Binding 8)
 end
-assert SpvCtx.SIZE == 136
+assert SpvCtx.SIZE == 144
 
 // ============================================================================
 // Machine-Checkable Contracts & Portable Implementation
@@ -310,7 +317,7 @@ else
 	contract emit_cmp
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 160
 		stack_net 0
 	end
@@ -326,7 +333,7 @@ else
 	contract pass0
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 128
 		stack_net 0
 	end
@@ -334,7 +341,7 @@ else
 	contract emit_preamble
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.ret0, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 128
 		stack_net 0
 	end
@@ -342,7 +349,7 @@ else
 	contract lower_ext
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 2816
 		stack_net 0
 	end
@@ -350,7 +357,7 @@ else
 	contract lower_with_prov
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 2816
 		stack_net 0
 	end
@@ -358,7 +365,7 @@ else
 	contract lower
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 2816
 		stack_net 0
 	end
@@ -2279,6 +2286,10 @@ else
 					invoke write_word
 					a0 = ctx
 					a1:32 = 4
+					t0:32 = mem32[ctx + SpvCtx.unif_ubo]
+					if t0:32 ~= 0 then
+						a1:32 = 16
+					end
 					invoke write_word
 
 					a0 = ctx
@@ -2308,6 +2319,37 @@ else
 					a0 = ctx
 					a1:32 = 0
 					invoke write_word
+
+					t0:32 = mem32[ctx + SpvCtx.unif_ubo]
+					if t0:32 ~= 0 then
+						a0 = ctx
+						a1:32 = spv.OP_DECORATE
+						a2:32 = 4
+						invoke hdr
+						a0 = ctx
+						a1:32 = ID_V_PC
+						invoke write_word
+						a0 = ctx
+						a1:32 = SPV_DEC_DESC_SET
+						invoke write_word
+						a0 = ctx
+						a1:32 = 0
+						invoke write_word
+
+						a0 = ctx
+						a1:32 = spv.OP_DECORATE
+						a2:32 = 4
+						invoke hdr
+						a0 = ctx
+						a1:32 = ID_V_PC
+						invoke write_word
+						a0 = ctx
+						a1:32 = SPV_DEC_BINDING
+						invoke write_word
+						a0 = ctx
+						a1:32 = SPV_UBO_BINDING
+						invoke write_word
+					end
 				end
 
 				// ---- 8. Types, Constants & Global Variables ----
@@ -2431,11 +2473,7 @@ else
 				a1:32 = ID_C_16
 				invoke write_word
 				a0 = ctx
-				t0:32 = mem32[ctx + SpvCtx.uses_unif]
 				a1:32 = 16
-				if t0:32 >u 16 then
-					a1:32 = shir.UNIF_MAX
-				end
 				invoke write_word
 
 				a0 = ctx
@@ -2547,21 +2585,74 @@ else
 					invoke write_word
 				end
 
-				t0:32 = mem32[ctx + SpvCtx.uses_unif]
-				if t0:32 ~= 0 then
-					a0 = ctx
-					a1:32 = OP_TYPE_ARRAY
-					a2:32 = 4
-					invoke hdr
-					a0 = ctx
-					a1:32 = ID_T_U32_16
-					invoke write_word
-					a0 = ctx
-					a1:32 = ID_T_U32
-					invoke write_word
-					a0 = ctx
-					a1:32 = ID_C_16
-					invoke write_word
+				pv0:32 = mem32[ctx + SpvCtx.uses_unif]
+				if pv0:32 ~= 0 then
+					t0:32 = mem32[ctx + SpvCtx.unif_ubo]
+					if t0:32 ~= 0 then
+						// Extension-free Vulkan 1.0 std140 UBO: struct { uvec4 data[16]; } (ArrayStride 16, 256 bytes)
+						a0 = ctx
+						a1:32 = spv.OP_TYPE_VECTOR
+						a2:32 = 4
+						invoke hdr
+						a0 = ctx
+						a1:32 = ID_T_UVEC4
+						invoke write_word
+						a0 = ctx
+						a1:32 = ID_T_U32
+						invoke write_word
+						a0 = ctx
+						a1:32 = 4
+						invoke write_word
+
+						a0 = ctx
+						a1:32 = OP_TYPE_ARRAY
+						a2:32 = 4
+						invoke hdr
+						a0 = ctx
+						a1:32 = ID_T_U32_16
+						invoke write_word
+						a0 = ctx
+						a1:32 = ID_T_UVEC4
+						invoke write_word
+						a0 = ctx
+						a1:32 = ID_C_16
+						invoke write_word
+					else
+						pv1:32 = ID_C_16
+						if pv0:32 >u 16 then
+							a0 = ctx
+							a1:32 = spv.OP_CONSTANT
+							a2:32 = 4
+							invoke hdr
+							a0 = ctx
+							a1:32 = ID_T_U32
+							invoke write_word
+							a0 = ctx
+							a1:32 = ID_C_UNIF_LEN
+							invoke write_word
+							a0 = ctx
+							a1:32 = 32
+							if pv0:32 >u 32 then
+								a1:32 = shir.UNIF_MAX
+							end
+							invoke write_word
+							pv1:32 = ID_C_UNIF_LEN
+						end
+
+						a0 = ctx
+						a1:32 = OP_TYPE_ARRAY
+						a2:32 = 4
+						invoke hdr
+						a0 = ctx
+						a1:32 = ID_T_U32_16
+						invoke write_word
+						a0 = ctx
+						a1:32 = ID_T_U32
+						invoke write_word
+						a0 = ctx
+						a1:32 = pv1:32
+						invoke write_word
+					end
 
 					a0 = ctx
 					a1:32 = spv.OP_TYPE_STRUCT
@@ -2574,6 +2665,12 @@ else
 					a1:32 = ID_T_U32_16
 					invoke write_word
 
+					pv1:32 = spv.SPV_SC_PUSH_CONSTANT
+					t0:32 = mem32[ctx + SpvCtx.unif_ubo]
+					if t0:32 ~= 0 then
+						pv1:32 = spv.SPV_SC_UNIFORM
+					end
+
 					a0 = ctx
 					a1:32 = spv.OP_TYPE_POINTER
 					a2:32 = 4
@@ -2582,7 +2679,7 @@ else
 					a1:32 = ID_PTR_PC_BLK
 					invoke write_word
 					a0 = ctx
-					a1:32 = spv.SPV_SC_PUSH_CONSTANT
+					a1:32 = pv1:32
 					invoke write_word
 					a0 = ctx
 					a1:32 = ID_T_PC_BLK
@@ -2596,7 +2693,7 @@ else
 					a1:32 = ID_PTR_PC_U32
 					invoke write_word
 					a0 = ctx
-					a1:32 = spv.SPV_SC_PUSH_CONSTANT
+					a1:32 = pv1:32
 					invoke write_word
 					a0 = ctx
 					a1:32 = ID_T_U32
@@ -3165,6 +3262,11 @@ else
 				.gv_pc:
 				t0:32 = mem32[ctx + SpvCtx.uses_unif]
 				if t0:32 ~= 0 then
+					pv1:32 = spv.SPV_SC_PUSH_CONSTANT
+					t0:32 = mem32[ctx + SpvCtx.unif_ubo]
+					if t0:32 ~= 0 then
+						pv1:32 = spv.SPV_SC_UNIFORM
+					end
 					a0 = ctx
 					a1:32 = spv.OP_VARIABLE
 					a2:32 = 4
@@ -3176,7 +3278,7 @@ else
 					a1:32 = ID_V_PC
 					invoke write_word
 					a0 = ctx
-					a1:32 = spv.SPV_SC_PUSH_CONSTANT
+					a1:32 = pv1:32
 					invoke write_word
 				end
 
@@ -3240,7 +3342,12 @@ else
 				if a2 <u 64 then
 					goto .fail
 				end
-				if a5 >u SPV_COMPUTE_DERIV_LINEAR then
+				if a5 >u 7 then
+					goto .fail
+				end
+				t0:32 = a5:32
+				t0:32 &= 3
+				if t0:32 >u SPV_COMPUTE_DERIV_LINEAR then
 					goto .fail
 				end
 
@@ -3248,9 +3355,13 @@ else
 				mem64[stack + frame.art_ptr] = a3
 				addr_stack @ctx, frame.ctx
 				mem64[ctx + SpvCtx.prov] = a4
-				mem32[ctx + SpvCtx.compute_deriv_mode] = a5:32
+				mem32[ctx + SpvCtx.compute_deriv_mode] = t0:32
+				t0:32 = a5:32
+				t0:32 &= OPT_PUSH_CONST_256
+				mem32[ctx + SpvCtx.unif_opt_flags] = t0:32
 				t0:32 = 0
 				mem32[ctx + SpvCtx.has_compute_deriv] = t0:32
+				mem32[ctx + SpvCtx.unif_ubo] = t0:32
 				movi @t0:32, shir.SHPROV_NONE
 				mem32[ctx + SpvCtx.cur_op] = t0:32
 				t0:32 = shir.SHPROV_FLG_GENERATED
@@ -3338,6 +3449,29 @@ else
 				invoke pass0
 				if res == 0 then
 					goto .fail
+				end
+
+				t0:32 = mem32[ctx + SpvCtx.uses_unif]
+				t1:32 = 0
+				if t0:32 >u 32 then
+					a0:32 = mem32[ctx + SpvCtx.unif_opt_flags]
+					if a0:32 == 0 then
+						t1:32 = 1
+					end
+				end
+				mem32[ctx + SpvCtx.unif_ubo] = t1:32
+				if t1:32 ~= 0 then
+					// Pre-intern u32 constants 1..15 before main_id so UBO uvec4[16] (slot>>2, slot&3) indices exist
+					op_idx:32 = 1
+					while op_idx:32 <u 16 do
+						a0 = ctx
+						a1:32 = op_idx:32
+						invoke intern_const
+						if res:32 == 0 then
+							goto .fail
+						end
+						op_idx:32 += 1
+					end
 				end
 
 				dst:32 = mem32[ctx + SpvCtx.max_vreg]
@@ -3591,32 +3725,71 @@ else
 				goto .op_nx
 
 				.op_mov_unif:
-				a0 = ctx
-				a1:32 = src0:32
-				invoke intern_const
-				mem32[stack + frame.t0] = res:32        // slot const ID
-				a0 = ctx
-				invoke new_id
-				mem32[stack + frame.t1] = res:32        // ptr_id
-				a0 = ctx
-				a1:32 = spv.OP_ACCESS_CHAIN
-				a2:32 = 6
-				invoke hdr
-				a0 = ctx
-				a1:32 = ID_PTR_PC_U32
-				invoke write_word
-				a0 = ctx
-				a1:32 = mem32[stack + frame.t1]
-				invoke write_word
-				a0 = ctx
-				a1:32 = ID_V_PC
-				invoke write_word
-				a0 = ctx
-				a1:32 = ID_C_0
-				invoke write_word
-				a0 = ctx
-				a1:32 = mem32[stack + frame.t0]
-				invoke write_word
+				t0:32 = mem32[ctx + SpvCtx.unif_ubo]
+				if t0:32 ~= 0 then
+					a0 = ctx
+					a1:32 = src0:32
+					a1:32 >>= 2
+					invoke intern_const
+					mem32[stack + frame.t0] = res:32        // vec4 index const ID (0..15)
+					a0 = ctx
+					a1:32 = src0:32
+					a1:32 &= 3
+					invoke intern_const
+					mem32[stack + frame.t2] = res:32        // lane index const ID (0..3)
+					a0 = ctx
+					invoke new_id
+					mem32[stack + frame.t1] = res:32        // ptr_id
+					a0 = ctx
+					a1:32 = spv.OP_ACCESS_CHAIN
+					a2:32 = 7
+					invoke hdr
+					a0 = ctx
+					a1:32 = ID_PTR_PC_U32
+					invoke write_word
+					a0 = ctx
+					a1:32 = mem32[stack + frame.t1]
+					invoke write_word
+					a0 = ctx
+					a1:32 = ID_V_PC
+					invoke write_word
+					a0 = ctx
+					a1:32 = ID_C_0
+					invoke write_word
+					a0 = ctx
+					a1:32 = mem32[stack + frame.t0]
+					invoke write_word
+					a0 = ctx
+					a1:32 = mem32[stack + frame.t2]
+					invoke write_word
+				else
+					a0 = ctx
+					a1:32 = src0:32
+					invoke intern_const
+					mem32[stack + frame.t0] = res:32        // slot const ID
+					a0 = ctx
+					invoke new_id
+					mem32[stack + frame.t1] = res:32        // ptr_id
+					a0 = ctx
+					a1:32 = spv.OP_ACCESS_CHAIN
+					a2:32 = 6
+					invoke hdr
+					a0 = ctx
+					a1:32 = ID_PTR_PC_U32
+					invoke write_word
+					a0 = ctx
+					a1:32 = mem32[stack + frame.t1]
+					invoke write_word
+					a0 = ctx
+					a1:32 = ID_V_PC
+					invoke write_word
+					a0 = ctx
+					a1:32 = ID_C_0
+					invoke write_word
+					a0 = ctx
+					a1:32 = mem32[stack + frame.t0]
+					invoke write_word
+				end
 				a0 = ctx
 				invoke new_id
 				mem32[stack + frame.t0] = res:32        // val_id
