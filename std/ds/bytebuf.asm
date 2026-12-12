@@ -6,8 +6,14 @@
 
 module_version 1, 0, 0
 
-import "../abi/linux.asm" as sys
-import "../fmt_float.asm" as ff
+if_abi linux
+	import "../abi/linux.asm" as sys
+end
+if_abi win64_x64
+else
+	import "../fmt_float.asm" as ff
+end
+import "../os/vm.asm" as vm
 
 FLAG_MMAP     = 1
 ERR_OVERFLOW  = 1
@@ -28,10 +34,6 @@ assert ByteBuf.len == 8
 assert ByteBuf.cap == 16
 assert ByteBuf.flags == 24
 assert ByteBuf.err == 28
-
-if_arch x86
-	bits 64
-end
 
 // ============================================================================
 // Contracts (Unified Portable ABI) — Core Freestanding (`region text`)
@@ -122,7 +124,7 @@ end
 contract push_bytes
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -194,7 +196,7 @@ end
 contract push_cstr
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -203,8 +205,8 @@ end
 contract push_u64_dec
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 64
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -212,8 +214,8 @@ end
 contract push_i64_dec
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 64
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -221,62 +223,145 @@ end
 // Contracts (Unified Portable ABI) — Optional Float Formatting (`region text_fmt`)
 // ============================================================================
 
-// hydro: function push_f64_short(bb: *ByteBuf, bits: u64): bool
-contract push_f64_short
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 512
-	stack_net 0
-end
+if_abi win64_x64
+else
+	// hydro: function push_f64_short(bb: *ByteBuf, bits: u64): bool
+	contract push_f64_short
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 512
+		stack_net 0
+	end
 
-// hydro: function push_f32_short(bb: *ByteBuf, bits: u32): bool
-contract push_f32_short
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 512
-	stack_net 0
+	// hydro: function push_f32_short(bb: *ByteBuf, bits: u32): bool
+	contract push_f32_short
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 512
+		stack_net 0
+	end
 end
 
 // ============================================================================
 // Contracts (Unified Portable ABI) — Optional Linux Region (`region linux`)
 // ============================================================================
 
-// hydro: function init_mmap(bb: *ByteBuf, initial_cap: usize): bool
-contract init_mmap
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 32
-	stack_net 0
+if_abi linux
+	// hydro: function init_mmap(bb: *ByteBuf, initial_cap: usize): bool
+	contract init_mmap
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	// hydro: function ensure_capacity_mmap(bb: *ByteBuf, extra: usize): bool
+	contract ensure_capacity_mmap
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	// hydro: function push_bytes_mmap(bb: *ByteBuf, src: *const u8, n: usize): bool
+	contract push_bytes_mmap
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+		stack_max 80
+		stack_net 0
+	end
+
+	// hydro: function destroy_mmap(bb: *ByteBuf): bool
+	contract destroy_mmap
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		stack_max 32
+		stack_net 0
+	end
 end
 
-// hydro: function ensure_capacity_mmap(bb: *ByteBuf, extra: usize): bool
-contract ensure_capacity_mmap
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 32
-	stack_net 0
-end
+// ============================================================================
+// Contracts (Unified Portable ABI) — Cross-OS VM Region (`region vm`)
+// ============================================================================
 
-// hydro: function push_bytes_mmap(bb: *ByteBuf, src: *const u8, n: usize): bool
-contract push_bytes_mmap
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 80
-	stack_net 0
-end
+if_abi win64
+	// hydro: function init_vm(bb: *ByteBuf, initial_cap: usize): bool
+	contract init_vm
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 128
+		stack_net 0
+	end
 
-// hydro: function destroy_mmap(bb: *ByteBuf): bool
-contract destroy_mmap
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, abi.syscall_clobbers, flags
-	stack_max 32
-	stack_net 0
+	// hydro: function ensure_capacity_vm(bb: *ByteBuf, extra: usize): bool
+	contract ensure_capacity_vm
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	// hydro: function push_bytes_vm(bb: *ByteBuf, src: *const u8, n: usize): bool
+	contract push_bytes_vm
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 304
+		stack_net 0
+	end
+
+	// hydro: function destroy_vm(bb: *ByteBuf): bool
+	contract destroy_vm
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 128
+		stack_net 0
+	end
+else
+	// hydro: function init_vm(bb: *ByteBuf, initial_cap: usize): bool
+	contract init_vm
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	// hydro: function ensure_capacity_vm(bb: *ByteBuf, extra: usize): bool
+	contract ensure_capacity_vm
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	// hydro: function push_bytes_vm(bb: *ByteBuf, src: *const u8, n: usize): bool
+	contract push_bytes_vm
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 304
+		stack_net 0
+	end
+
+	// hydro: function destroy_vm(bb: *ByteBuf): bool
+	contract destroy_vm
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 128
+		stack_net 0
+	end
 end
 
 // ============================================================================
@@ -454,7 +539,7 @@ ensure_capacity:
 push_bytes:
 	do
 		let bb @ abi.arg0, src @ abi.arg1, n @ abi.arg2
-		let dst @ abi.arg3, l @ abi.arg4, c @ abi.arg5
+		let dst @ abi.arg3
 		let idx @ abi.t0, b @ abi.t1
 		let out @ abi.ret0
 
@@ -474,14 +559,14 @@ push_bytes:
 			ret
 		end
 
-		c = mem64[bb + ByteBuf.cap]
-		l = mem64[bb + ByteBuf.len]
-		if l >u c then
-			c = 0
+		idx = mem64[bb + ByteBuf.cap]
+		b = mem64[bb + ByteBuf.len]
+		if b >u idx then
+			idx = 0
 		else
-			c -= l
+			idx -= b
 		end
-		if n >u c then
+		if n >u idx then
 			b = mem32[bb + ByteBuf.err]
 			b |= ERR_OVERFLOW
 			mem32[bb + ByteBuf.err] = b:32
@@ -490,7 +575,7 @@ push_bytes:
 		end
 
 		dst = mem64[bb + ByteBuf.data]
-		dst += l
+		dst += b
 
 		// Memmove-safe copy: backward if dst >u src && (dst - src) <u n, else forward
 		if dst >u src then
@@ -520,8 +605,9 @@ push_bytes:
 			end
 		end
 
-		l += n
-		mem64[bb + ByteBuf.len] = l
+		idx = mem64[bb + ByteBuf.len]
+		idx += n
+		mem64[bb + ByteBuf.len] = idx
 		out = 1
 		ret
 	end
@@ -849,7 +935,7 @@ push_cstr:
 push_u64_dec:
 	do
 		let bb @ abi.arg0, val @ abi.arg1, a2 @ abi.arg2
-		let ten @ abi.arg3, ptr @ abi.arg4
+		let ten @ abi.arg3, ptr @ abi.s0
 		let q @ abi.t0, rem @ abi.t1
 		let out @ abi.ret0
 
@@ -863,7 +949,7 @@ push_u64_dec:
 			ret
 		end
 
-		frame save abi.lr, locals(buf: u8[24]), align 16
+		frame save abi.lr, abi.s0, locals(buf: u8[24]), align 16
 			ten = 10
 			addr_stack @ptr, frame.buf
 			ptr += 24
@@ -888,7 +974,7 @@ push_u64_dec:
 			a2 += 24
 			a2 -= ptr
 			val = ptr
-			invoke push_bytes
+			invoke push_bytes // advise:ignore alias-clobber
 		end
 		ret
 	end
@@ -896,7 +982,7 @@ push_u64_dec:
 push_i64_dec:
 	do
 		let bb @ abi.arg0, val @ abi.arg1, a2 @ abi.arg2
-		let ten @ abi.arg3, ptr @ abi.arg4, is_neg @ abi.arg5
+		let ten @ abi.arg3, ptr @ abi.s0, is_neg @ abi.s1
 		let q @ abi.t0, rem @ abi.t1
 		let out @ abi.ret0
 
@@ -910,7 +996,7 @@ push_i64_dec:
 			ret
 		end
 
-		frame save abi.lr, locals(buf: u8[24]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(buf: u8[24]), align 16
 			is_neg = 0
 			if val <s 0 then
 				is_neg = 1
@@ -949,7 +1035,7 @@ push_i64_dec:
 			a2 += 24
 			a2 -= ptr
 			val = ptr
-			invoke push_bytes
+			invoke push_bytes // advise:ignore alias-clobber
 		end
 		ret
 	end
@@ -959,96 +1045,343 @@ end
 // Optional Shortest-Roundtrip Float Formatting (`region text_fmt`, Layer 1)
 // ============================================================================
 region text_fmt, align=16
+if_abi win64_x64
+else
 
-push_f64_short:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let bb @ abi.s0
-		let t0 @ abi.t0
-		let out @ abi.ret0, ok @ abi.ret1
+	push_f64_short:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let bb @ abi.s0
+			let t0 @ abi.t0
+			let out @ abi.ret0, ok @ abi.ret1
 
-		if a0 == 0 then
-			out = 0
-			ret
-		end
-		t0 = mem32[a0 + ByteBuf.err]
-		if t0 ~= 0 then
-			out = 0
-			ret
-		end
-
-		frame save abi.lr, abi.s0, locals(buf: u8[64]), align 16
-			bb = a0
-			a0 = a1
-			addr_stack @a1, frame.buf
-			a2 = 64
-			invoke ff.write_f64_shortest
-			if ok == 0 then
-				t0 = mem32[bb + ByteBuf.err]
-				t0 |= ERR_OVERFLOW
-				mem32[bb + ByteBuf.err] = t0:32
+			if a0 == 0 then
 				out = 0
-			else
-				a2 = out
-				a0 = bb
-				addr_stack @a1, frame.buf
-				invoke push_bytes
+				ret
 			end
-		end
-		ret
-	end
-
-push_f32_short:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let bb @ abi.s0
-		let t0 @ abi.t0
-		let out @ abi.ret0, ok @ abi.ret1
-
-		if a0 == 0 then
-			out = 0
-			ret
-		end
-		t0 = mem32[a0 + ByteBuf.err]
-		if t0 ~= 0 then
-			out = 0
-			ret
-		end
-
-		frame save abi.lr, abi.s0, locals(buf: u8[64]), align 16
-			bb = a0
-			a1:32 := a1:32
-			a0 = a1
-			addr_stack @a1, frame.buf
-			a2 = 64
-			invoke ff.write_f32_shortest
-			if ok == 0 then
-				t0 = mem32[bb + ByteBuf.err]
-				t0 |= ERR_OVERFLOW
-				mem32[bb + ByteBuf.err] = t0:32
+			t0 = mem32[a0 + ByteBuf.err]
+			if t0 ~= 0 then
 				out = 0
-			else
-				a2 = out
-				a0 = bb
-				addr_stack @a1, frame.buf
-				invoke push_bytes
+				ret
 			end
+
+			frame save abi.lr, abi.s0, locals(buf: u8[64]), align 16
+				bb = a0
+				a0 = a1
+				addr_stack @a1, frame.buf
+				a2 = 64
+				invoke ff.write_f64_shortest
+				if ok == 0 then
+					t0 = mem32[bb + ByteBuf.err]
+					t0 |= ERR_OVERFLOW
+					mem32[bb + ByteBuf.err] = t0:32
+					out = 0
+				else
+					a2 = out
+					a0 = bb
+					addr_stack @a1, frame.buf
+					invoke push_bytes
+				end
+			end
+			ret
 		end
-		ret
-	end
+
+	push_f32_short:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let bb @ abi.s0
+			let t0 @ abi.t0
+			let out @ abi.ret0, ok @ abi.ret1
+
+			if a0 == 0 then
+				out = 0
+				ret
+			end
+			t0 = mem32[a0 + ByteBuf.err]
+			if t0 ~= 0 then
+				out = 0
+				ret
+			end
+
+			frame save abi.lr, abi.s0, locals(buf: u8[64]), align 16
+				bb = a0
+				a1:32 := a1:32
+				a0 = a1
+				addr_stack @a1, frame.buf
+				a2 = 64
+				invoke ff.write_f32_shortest
+				if ok == 0 then
+					t0 = mem32[bb + ByteBuf.err]
+					t0 |= ERR_OVERFLOW
+					mem32[bb + ByteBuf.err] = t0:32
+					out = 0
+				else
+					a2 = out
+					a0 = bb
+					addr_stack @a1, frame.buf
+					invoke push_bytes
+				end
+			end
+			ret
+		end
+end
 end
 
 // ============================================================================
 // Optional Linux `mremap`-Growable Helpers (`region linux`)
 // ============================================================================
 region linux, align=16
+if_abi linux
 
-init_mmap:
+	init_mmap:
+		do
+			let bb_in @ abi.arg0, cap_in @ abi.arg1
+			let bb @ abi.s0, cap @ abi.s1
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let t0 @ abi.t0, t1 @ abi.t1
+			let out @ abi.ret0
+
+			if bb_in == 0 then
+				out = 0
+				ret
+			end
+
+			frame save abi.s0, abi.s1, align 16
+				bb = bb_in
+				cap = cap_in
+				if cap == 0 then
+					cap = 4096
+				end
+
+				// mmap(NULL, cap, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
+				a0 = 0
+				a1 = cap
+				a2 = sys.PROT_READ | sys.PROT_WRITE
+				a3 = sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
+				movi @a4, -1
+				a5 = 0
+				if_arch x86
+					mov r10, rcx
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_MMAP
+
+				movi @t0, -4095
+				if out >=u t0 then
+					out = 0
+				else
+					mem64[bb + ByteBuf.data] = out
+					t1 = 0
+					mem64[bb + ByteBuf.len] = t1
+					mem64[bb + ByteBuf.cap] = cap
+					t0 = FLAG_MMAP
+					mem32[bb + ByteBuf.flags] = t0:32
+					mem32[bb + ByteBuf.err] = t1:32
+					out = 1
+				end
+			end
+			ret
+		end
+
+	ensure_capacity_mmap:
+		do
+			let bb_in @ abi.arg0, extra_in @ abi.arg1
+			let bb @ abi.s0, new_cap @ abi.s1
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4
+			let t0 @ abi.t0, t1 @ abi.t1
+			let out @ abi.ret0
+
+			if bb_in == 0 then
+				out = 0
+				ret
+			end
+
+			// Fast path: already fits without growing
+			t0 = mem64[bb_in + ByteBuf.cap]
+			t1 = mem64[bb_in + ByteBuf.len]
+			if t1 <=u t0 then
+				t0 -= t1
+				if extra_in <=u t0 then
+					out = 1
+					ret
+				end
+			end
+
+			// Must be mmap-backed to grow
+			t0 = mem32[bb_in + ByteBuf.flags]
+			t0 &= FLAG_MMAP
+			if t0 == 0 then
+				t1 = mem32[bb_in + ByteBuf.err]
+				t1 |= ERR_OVERFLOW
+				mem32[bb_in + ByteBuf.err] = t1:32
+				out = 0
+				ret
+			end
+
+			// Overflow check: extra <= UINT64_MAX - len
+			movi @t0, -1
+			t1 = mem64[bb_in + ByteBuf.len]
+			t0 -= t1
+			if extra_in >u t0 then
+				t1 = mem32[bb_in + ByteBuf.err]
+				t1 |= ERR_OVERFLOW
+				mem32[bb_in + ByteBuf.err] = t1:32
+				out = 0
+				ret
+			end
+
+			frame save abi.s0, abi.s1, align 16
+				bb = bb_in
+				// req = len + extra
+				t1 += extra_in
+				// dbl = cap << 1 (if wrap, use req)
+				a1 = mem64[bb + ByteBuf.cap]
+				t0 = a1
+				t0 <<= 1
+				if t0 <u a1 then
+					new_cap = t1
+				else
+					if t0 >u t1 then
+						new_cap = t0
+					else
+						new_cap = t1
+					end
+				end
+
+				// mremap(data, cap, new_cap, MREMAP_MAYMOVE, 0)
+				a0 = mem64[bb + ByteBuf.data]
+				a2 = new_cap
+				if_arch x86
+					mov r10d, sys.MREMAP_MAYMOVE
+					xor r8d, r8d
+				elseif_arch aarch64
+					mov @a3, sys.MREMAP_MAYMOVE
+					mov @a4, 0
+				end
+				sys_trap sys.SYS_MREMAP
+
+				movi @t0, -4095
+				if out >=u t0 then
+					t1 = mem32[bb + ByteBuf.err]
+					t1 |= ERR_MMAP
+					mem32[bb + ByteBuf.err] = t1:32
+					out = 0
+				else
+					mem64[bb + ByteBuf.data] = out
+					mem64[bb + ByteBuf.cap] = new_cap
+					out = 1
+				end
+			end
+			ret
+		end
+
+	push_bytes_mmap:
+		do
+			let bb_in @ abi.arg0, src_in @ abi.arg1, n_in @ abi.arg2
+			let bb @ abi.s0, src @ abi.s1, n @ abi.s2
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0
+			let out @ abi.ret0
+
+			if bb_in == 0 then
+				out = 0
+				ret
+			end
+			if n_in == 0 then
+				out = 1
+				ret
+			end
+			if src_in == 0 then
+				t0 = mem32[bb_in + ByteBuf.err]
+				t0 |= ERR_INVALID
+				mem32[bb_in + ByteBuf.err] = t0:32
+				out = 0
+				ret
+			end
+
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				bb = bb_in
+				src = src_in
+				n = n_in
+
+				a0 = bb
+				a1 = n
+				invoke ensure_capacity_mmap
+				if out ~= 0 then
+					a0 = bb
+					a1 = src
+					a2 = n
+					invoke push_bytes
+				end
+			end
+			ret
+		end
+
+	destroy_mmap:
+		do
+			let bb_in @ abi.arg0
+			let bb @ abi.s0
+			let a0 @ abi.arg0, a1 @ abi.arg1
+			let t0 @ abi.t0, t1 @ abi.t1
+			let out @ abi.ret0
+
+			if bb_in == 0 then
+				out = 0
+				ret
+			end
+			t0 = mem32[bb_in + ByteBuf.flags]
+			t0 &= FLAG_MMAP
+			if t0 == 0 then
+				out = 0
+				ret
+			end
+			t0 = mem64[bb_in + ByteBuf.data]
+			if t0 == 0 then
+				out = 0
+				ret
+			end
+			t1 = mem64[bb_in + ByteBuf.cap]
+			if t1 == 0 then
+				out = 0
+				ret
+			end
+
+			frame save abi.s0, align 16
+				bb = bb_in
+				a0 = t0
+				a1 = t1
+				sys_trap sys.SYS_MUNMAP
+
+				movi @t0, -4095
+				if out >=u t0 then
+					out = 0
+				else
+					t1 = 0
+					mem64[bb + ByteBuf.data] = t1
+					mem64[bb + ByteBuf.len] = t1
+					mem64[bb + ByteBuf.cap] = t1
+					mem32[bb + ByteBuf.flags] = t1:32
+					mem32[bb + ByteBuf.err] = t1:32
+					out = 1
+				end
+			end
+			ret
+		end
+end
+end
+
+// ============================================================================
+// Cross-OS Virtual Memory Growable Helpers (`region vm`, backed by std/os/vm.asm)
+// ============================================================================
+region vm, align=16
+
+init_vm:
 	do
 		let bb_in @ abi.arg0, cap_in @ abi.arg1
 		let bb @ abi.s0, cap @ abi.s1
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let out @ abi.ret0
 
@@ -1057,28 +1390,16 @@ init_mmap:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, align 16
+		frame save abi.lr, abi.s0, abi.s1, align 16
 			bb = bb_in
 			cap = cap_in
 			if cap == 0 then
 				cap = 4096
 			end
 
-			// mmap(NULL, cap, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
-			a0 = 0
-			a1 = cap
-			a2 = sys.PROT_READ | sys.PROT_WRITE
-			a3 = sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
-			movi @a4, -1
-			a5 = 0
-			if_arch x86
-				mov r10, rcx
-			elseif_arch aarch64
-			end
-			sys_trap sys.SYS_MMAP
-
-			movi @t0, -4095
-			if out >=u t0 then
+			a0 = cap
+			invoke vm.alloc_rw
+			if out == 0 then
 				out = 0
 			else
 				mem64[bb + ByteBuf.data] = out
@@ -1094,12 +1415,11 @@ init_mmap:
 		ret
 	end
 
-ensure_capacity_mmap:
+ensure_capacity_vm:
 	do
 		let bb_in @ abi.arg0, extra_in @ abi.arg1
 		let bb @ abi.s0, new_cap @ abi.s1
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1
 		let out @ abi.ret0
 
@@ -1119,7 +1439,7 @@ ensure_capacity_mmap:
 			end
 		end
 
-		// Must be mmap-backed to grow
+		// Must be VM-backed to grow
 		t0 = mem32[bb_in + ByteBuf.flags]
 		t0 &= FLAG_MMAP
 		if t0 == 0 then
@@ -1142,7 +1462,7 @@ ensure_capacity_mmap:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, align 16
+		frame save abi.lr, abi.s0, abi.s1, align 16
 			bb = bb_in
 			// req = len + extra
 			t1 += extra_in
@@ -1160,20 +1480,10 @@ ensure_capacity_mmap:
 				end
 			end
 
-			// mremap(data, cap, new_cap, MREMAP_MAYMOVE, 0)
 			a0 = mem64[bb + ByteBuf.data]
 			a2 = new_cap
-			if_arch x86
-				mov r10d, sys.MREMAP_MAYMOVE
-				xor r8d, r8d
-			elseif_arch aarch64
-				mov @a3, sys.MREMAP_MAYMOVE
-				mov @a4, 0
-			end
-			sys_trap sys.SYS_MREMAP
-
-			movi @t0, -4095
-			if out >=u t0 then
+			invoke vm.remap // advise:ignore alias-clobber
+			if out == 0 then
 				t1 = mem32[bb + ByteBuf.err]
 				t1 |= ERR_MMAP
 				mem32[bb + ByteBuf.err] = t1:32
@@ -1187,7 +1497,7 @@ ensure_capacity_mmap:
 		ret
 	end
 
-push_bytes_mmap:
+push_bytes_vm:
 	do
 		let bb_in @ abi.arg0, src_in @ abi.arg1, n_in @ abi.arg2
 		let bb @ abi.s0, src @ abi.s1, n @ abi.s2
@@ -1218,18 +1528,18 @@ push_bytes_mmap:
 
 			a0 = bb
 			a1 = n
-			invoke ensure_capacity_mmap
+			invoke ensure_capacity_vm // advise:ignore alias-clobber
 			if out ~= 0 then
 				a0 = bb
 				a1 = src
 				a2 = n
-				invoke push_bytes
+				invoke push_bytes // advise:ignore alias-clobber
 			end
 		end
 		ret
 	end
 
-destroy_mmap:
+destroy_vm:
 	do
 		let bb_in @ abi.arg0
 		let bb @ abi.s0
@@ -1258,14 +1568,12 @@ destroy_mmap:
 			ret
 		end
 
-		frame save abi.s0, align 16
+		frame save abi.lr, abi.s0, align 16
 			bb = bb_in
 			a0 = t0
 			a1 = t1
-			sys_trap sys.SYS_MUNMAP
-
-			movi @t0, -4095
-			if out >=u t0 then
+			invoke vm.free // advise:ignore alias-clobber
+			if out <s 0 then
 				out = 0
 			else
 				t1 = 0

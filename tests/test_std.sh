@@ -68,13 +68,13 @@ for arch in aarch64 x86; do
     fi
     ct_out=$(./bootstrap/sapphire advise --target "$arch" --contracts "$TMP/emit_all.asm")
     proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
-    if [ "$proven_cnt" -ne 50 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-        echo "FAIL: expected all 50 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
+    if [ "$proven_cnt" -ne 54 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+        echo "FAIL: expected all 54 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
         echo "$ct_out"
         exit 1
     fi
 done
-echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 50/50 contracts PROVEN on both aarch64 & x86-64!"
+echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 54/54 contracts PROVEN on both aarch64 & x86-64!"
 
 echo "=== 3. Native AArch64 Executable Runtime Test (Layers 0, 1, 2) ==="
 cat > "$TMP/std_runtime.asm" <<'EOF'

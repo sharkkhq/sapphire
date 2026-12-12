@@ -69,7 +69,7 @@ for mod in "${MODULES[@]}"; do
 done
 echo "PASS: Direct 6-ABI --contracts --lint --fmt --pin-safe passed with 0 errors and 0 findings on all 10 modules."
 
-echo "=== 3. Combined Emitted 6-ABI Contract Proofs (144/144 per ABI, pin-safe) ==="
+echo "=== 3. Combined Emitted 6-ABI Contract Proofs (148/148 per ABI, pin-safe) ==="
 cat > "$TMP/emit_all_10.asm" <<'EOF'
 import "std/atomic.asm" as atom
 import "std/ds/bitset.asm" as bs
@@ -103,7 +103,7 @@ for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
         /^# target: / { in_t = 0 }
         in_t && /^# check summary:/ { print }
     ')
-    if [ "$summary" != "# check summary: 144 proven, 0 violated, 0 unproven, 0 findings" ]; then
+    if [ "$summary" != "# check summary: 148 proven, 0 violated, 0 unproven, 0 findings" ]; then
         echo "FAIL: unexpected combined check summary on $tgt: $summary"
         printf '%s\n' "$check_out"
         exit 1

@@ -96,11 +96,11 @@ for fixture in core full; do
         exit 1
     fi
     if [ "$fixture" = "core" ]; then
-        PER_TARGET=56
-        EXPECTED_PROVEN=112
+        PER_TARGET=57
+        EXPECTED_PROVEN=114
     else
-        PER_TARGET=77
-        EXPECTED_PROVEN=154
+        PER_TARGET=78
+        EXPECTED_PROVEN=156
     fi
     ZERO_CNT=$(printf '%s\n' "$OUT" | grep -c "${PER_TARGET} proven, 0 violated, 0 unproven, 0 findings" || true)
     if [ "$ZERO_CNT" -ne 2 ]; then

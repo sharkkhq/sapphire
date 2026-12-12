@@ -13,6 +13,13 @@ if_abi none
 			stack_max 0
 			stack_net 0
 		end
+		contract move
+			inputs    x0, x1, x2
+			outputs   x0
+			clobbers  x1..x5, flags
+			stack_max 0
+			stack_net 0
+		end
 		contract set
 			inputs    x0, x1, x2
 			outputs   x0
@@ -63,6 +70,13 @@ if_abi none
 			stack_max 0
 			stack_net 0
 		end
+		contract move
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, flags
+			stack_max 0
+			stack_net 0
+		end
 		contract set
 			inputs    rdi, rsi, rdx
 			outputs   rax
@@ -107,6 +121,7 @@ if_abi none
 		end
 	end
 else
+	// hydro: function copy(dst: *u8, src: *const u8, len: usize): *u8
 	contract copy
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -114,6 +129,15 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function move(dst: *u8, src: *const u8, len: usize): *u8
+	contract move
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function set(dst: *u8, val: u8, len: usize): *u8
 	contract set
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -121,6 +145,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function zero(dst: *u8, len: usize): *u8
 	contract zero
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -128,6 +153,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function cmp(a: *const u8, b: *const u8, len: usize): i64
 	contract cmp
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -135,6 +161,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function eq(a: *const u8, b: *const u8, len: usize): bool
 	contract eq
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -142,6 +169,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function ct_eq(a: *const u8, b: *const u8, len: usize): bool
 	contract ct_eq
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -149,6 +177,7 @@ else
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function secure_zero(dst: *u8, len: usize)
 	contract secure_zero
 		inputs    abi.arg0, abi.arg1
 		outputs   none
@@ -178,6 +207,54 @@ if_abi none
 			strb w5, [x4], 1
 			sub x2, x2, 1
 			b .b1
+		.done:
+			mov x0, x3
+			ret
+
+		move:
+			mov x3, x0
+			cmp x0, x1
+			b.eq .done
+			cbz x2, .done
+			cmp x0, x1
+			b.ls .fwd
+			sub x4, x0, x1
+			cmp x4, x2
+			b.hs .fwd
+			add x4, x0, x2
+			add x1, x1, x2
+		.bw8:
+			cmp x2, 8
+			b.lo .bw1
+			sub x1, x1, 8
+			sub x4, x4, 8
+			ldr x5, [x1]
+			str x5, [x4]
+			sub x2, x2, 8
+			b .bw8
+		.bw1:
+			cbz x2, .done
+			sub x1, x1, 1
+			sub x4, x4, 1
+			ldrb w5, [x1]
+			strb w5, [x4]
+			sub x2, x2, 1
+			b .bw1
+		.fwd:
+			mov x4, x0
+		.fw8:
+			cmp x2, 8
+			b.lo .fw1
+			ldr x5, [x1], 8
+			str x5, [x4], 8
+			sub x2, x2, 8
+			b .fw8
+		.fw1:
+			cbz x2, .done
+			ldrb w5, [x1], 1
+			strb w5, [x4], 1
+			sub x2, x2, 1
+			b .fw1
 		.done:
 			mov x0, x3
 			ret
@@ -366,6 +443,44 @@ if_abi none
 			rep movsb
 			ret
 
+		move:
+			mov rax, rdi
+			cmp rdi, rsi
+			je .done
+			test rdx, rdx
+			jz .done
+			cmp rdi, rsi
+			jbe .fwd
+			mov rcx, rdi
+			sub rcx, rsi
+			cmp rcx, rdx
+			jae .fwd
+			add rdi, rdx
+			add rsi, rdx
+		.bw8:
+			cmp rdx, 8
+			jb .bw1
+			sub rsi, 8
+			sub rdi, 8
+			mov rcx, qword [rsi]
+			mov qword [rdi], rcx
+			sub rdx, 8
+			jmp .bw8
+		.bw1:
+			test rdx, rdx
+			jz .done
+			sub rsi, 1
+			sub rdi, 1
+			mov cl, byte [rsi]
+			mov byte [rdi], cl
+			sub rdx, 1
+			jmp .bw1
+		.fwd:
+			mov rcx, rdx
+			rep movsb
+		.done:
+			ret
+
 		set:
 			mov r8, rdi
 			mov eax, esi
@@ -472,6 +587,63 @@ else
 			let dst @ abi.arg0, src @ abi.arg1, len @ abi.arg2
 			let cur @ abi.arg3, orig @ abi.t0, tmp @ abi.t1, r @ abi.ret0
 			orig = dst
+			cur = dst
+			while len >=u 8 do
+				tmp = mem64[src]
+				mem64[cur] = tmp
+				src += 8
+				cur += 8
+				len -= 8
+			end
+			while len >u 0 do
+				tmp = mem8[src]
+				mem8[cur] = tmp
+				src += 1
+				cur += 1
+				len -= 1
+			end
+			r := orig
+			ret
+		end
+
+	move:
+		do
+			let dst @ abi.arg0, src @ abi.arg1, len @ abi.arg2
+			let cur @ abi.arg3, orig @ abi.t0, tmp @ abi.t1, r @ abi.ret0
+			orig = dst
+			if dst == src then
+				r := orig
+				ret
+			end
+			if len == 0 then
+				r := orig
+				ret
+			end
+			if dst >u src then
+				tmp = dst
+				tmp -= src
+				if tmp <u len then
+					cur = dst
+					cur += len
+					src += len
+					while len >=u 8 do
+						src -= 8
+						cur -= 8
+						tmp = mem64[src]
+						mem64[cur] = tmp
+						len -= 8
+					end
+					while len >u 0 do
+						src -= 1
+						cur -= 1
+						tmp = mem8[src]
+						mem8[cur] = tmp
+						len -= 1
+					end
+					r := orig
+					ret
+				end
+			end
 			cur = dst
 			while len >=u 8 do
 				tmp = mem64[src]
