@@ -612,7 +612,7 @@ host_main:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, idx @ abi.s2, cur_arg @ abi.s3, root @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64, ver_toml: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64, ver_toml: u64, reproducible: u64), align 16
             s_argc = a0
             s_argv = a1
 
@@ -623,6 +623,7 @@ host_main:
             mem64[stack + frame.abi_mode] = a0
             mem64[stack + frame.cmd_mode] = a0
             mem64[stack + frame.ver_toml] = a0
+            mem64[stack + frame.reproducible] = a0
 
             // Require at least 1 argument after program name
             if s_argc <s 2 then
@@ -857,11 +858,19 @@ host_main:
                                 a0 = defs.ABI_PORTABLE
                                 mem64[stack + frame.abi_mode] = a0
                             else
-                                a0 = 2
-                                addr.near @a1, .s_err_target_val
-                                invoke sys.write_cstr
-                                r0 = 1
-                                goto .done
+                                a0 = cur_arg
+                                addr.near @a1, .s_abi_darwin_a64
+                                invoke cstr_eq
+                                if r0 ~= 0 then
+                                    a0 = defs.ABI_DARWIN_A64
+                                    mem64[stack + frame.abi_mode] = a0
+                                else
+                                    a0 = 2
+                                    addr.near @a1, .s_err_target_val
+                                    invoke sys.write_cstr
+                                    r0 = 1
+                                    goto .done
+                                end
                             end
                         end
                     end
@@ -999,6 +1008,25 @@ host_main:
                     continue
                 end
 
+                // --reproducible (deterministic canonical @hydro-tool BLAKE3 across hosts)
+                a0 = cur_arg
+                addr.near @a1, .s_flag_repro
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.cmd_mode]
+                    if a0 ~= defs.CMD_COMPILE then
+                        a0 = 2
+                        addr.near @a1, .s_err_opt
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
+                    a0 = 1
+                    mem64[stack + frame.reproducible] = a0
+                    idx += 1
+                    continue
+                end
+
                 // Reject unknown options starting with '-'
                 a0 = mem8[cur_arg]
                 if a0:32 == 45 then
@@ -1056,6 +1084,8 @@ host_main:
             mem64[state + defs.State.target_abi] = a1
             a1 = mem64[stack + frame.cmd_mode]
             mem64[state + defs.State.cmd_mode] = a1
+            a1 = mem64[stack + frame.reproducible]
+            mem64[state + defs.State.reproducible] = a1
 
             // Auto-discover std/ relative to hydro binary if -S/--std was not provided
             invoke discover_std
@@ -1173,6 +1203,7 @@ host_main:
 .s_flag_std:       byte "--std", 0
 .s_flag_std_eq:    byte "--std=", 0
 .s_flag_toml:      byte "--toml", 0
+.s_flag_repro:     byte "--reproducible", 0
 .s_flag_version:   byte "--version", 0
 .s_flag_V:         byte "-V", 0
 .s_cmd_compile:    byte "compile", 0
@@ -1183,6 +1214,7 @@ host_main:
 .s_abi_aapcs64:    byte "aapcs64", 0
 .s_abi_sysv_x64:   byte "sysv_x64", 0
 .s_abi_portable:   byte "portable", 0
+.s_abi_darwin_a64: byte "darwin_a64", 0
 .s_ok:             byte "ok\n", 0
 .s_err_cmd:        byte "hydro: unknown command\n", 0
 .s_err_opt:        byte "hydro: unknown option\n", 0
@@ -1190,7 +1222,7 @@ host_main:
 .s_err_o_check:    byte "hydro: -o/--output is not valid for check\n", 0
 .s_err_target_arg: byte "hydro: missing argument for -t/--target\n", 0
 .s_err_target_cmd: byte "hydro: -t/--target is only valid for compile\n", 0
-.s_err_target_val: byte "hydro: unknown -t/--target value (expected portable, aapcs64, or sysv_x64)\n", 0
+.s_err_target_val: byte "hydro: unknown -t/--target value (expected portable, aapcs64, sysv_x64, or darwin_a64)\n", 0
 .s_err_I_arg:      byte "hydro: missing argument for -I/--include\n", 0
 .s_err_I_max:      byte "hydro: too many -I/--include directories\n", 0
 .s_err_S_arg:      byte "hydro: missing argument for -S/--std\n", 0

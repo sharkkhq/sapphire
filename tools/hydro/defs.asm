@@ -46,6 +46,7 @@ CMD_VERSION     = 4
 ABI_PORTABLE    = 0
 ABI_AAPCS64     = 1
 ABI_SYSV_X64    = 2
+ABI_DARWIN_A64  = 3
 
 // ---- Module Cache Entry Kinds & Provenance Records ----
 MOD_KIND_ASM    = 0
@@ -129,6 +130,7 @@ struct State, layout=c
     mod_cache_cap:   u64
     import_depth:    u64
     cur_ns_sym:      u64
+    reproducible:    u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----

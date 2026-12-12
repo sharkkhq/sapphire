@@ -395,6 +395,8 @@ s_pred_sysv:      byte "sysv", 0
 s_pred_lp64:      byte "lp64", 0
 s_pred_sysv_x64:  byte "sysv_x64", 0
 s_pred_aapcs64:   byte "aapcs64", 0
+s_pred_darwin:    byte "darwin", 0
+s_pred_darwin_a64: byte "darwin_a64", 0
 s_pred_x86:       byte "x86", 0
 s_pred_x86_64:    byte "x86_64", 0
 s_pred_x64:       byte "x64", 0
@@ -4514,6 +4516,29 @@ eval_asm_cond_pred:
 
 			s_abi = mem64[state + defs.State.target_abi]
 			if s_kind == 0 then
+				if s_abi == defs.ABI_DARWIN_A64 then
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_darwin
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_darwin_a64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_lp64
+					invoke sys.streq_cstr
+					goto .ret
+				end
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_linux
@@ -4552,6 +4577,9 @@ eval_asm_cond_pred:
 				goto .ret
 			elseif s_kind == 1 then
 				if s_abi == defs.ABI_AAPCS64 then
+					goto .arch_a64
+				elseif s_abi == defs.ABI_DARWIN_A64 then
+				.arch_a64:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_aarch64
