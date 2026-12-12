@@ -869,54 +869,145 @@ if_arch aarch64
 	end
 
 elseif_arch x86_64
-	bits 64
+	if_abi win64_x64
+		contract generate_torus_pnc
+			inputs    rcx, rdx, r8, r9
+			outputs   rax, rdx
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 352
+			stack_net 0
+		end
 
-	contract generate_torus_pnc
-		inputs    rdi, rsi, rdx, rcx, xmm0, xmm1
-		outputs   rax, rdx
-		clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
-		stack_max 128
-		stack_net 0
-	end
+		contract generate_torus
+			inputs    rcx, rdx, r8, r9
+			outputs   rax, rdx
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 352
+			stack_net 0
+		end
 
-	contract mesh_sin_f32
-		inputs    xmm0
-		outputs   xmm0
-		clobbers  rax, xmm1..xmm5, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract generate_sphere
+			inputs    rcx, rdx, r8, r9
+			outputs   rax, rdx
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 352
+			stack_net 0
+		end
 
-	contract generate_torus
-		inputs    rdi, rsi, rdx, rcx, r8, xmm0, xmm1
-		outputs   rax, rdx
-		clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
-		stack_max 128
-		stack_net 0
-	end
+		contract generate_crystal
+			inputs    rcx, rdx, r8, r9
+			outputs   rax, rdx
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 352
+			stack_net 0
+		end
 
-	contract generate_sphere
-		inputs    rdi, rsi, rdx, rcx, r8, xmm0
-		outputs   rax, rdx
-		clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
-		stack_max 128
-		stack_net 0
-	end
+		contract generate_cube
+			inputs    rcx, rdx, r8, xmm3
+			outputs   rax, rdx
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 256
+			stack_net 0
+		end
 
-	contract generate_crystal
-		inputs    rdi, rsi, rdx, rcx, xmm0, xmm1
-		outputs   rax, rdx
-		clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
-		stack_max 128
-		stack_net 0
-	end
+		contract mesh_sin_f32
+			inputs    xmm0
+			outputs   xmm0
+			clobbers  rax, xmm1..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract generate_cube
-		inputs    rdi, rsi, rdx, xmm0
-		outputs   rax, rdx
-		clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm3, flags
-		stack_max 32
-		stack_net 0
+		contract _mesh_generate_torus_pnc
+			inputs    rdi, rsi, rdx, rcx, xmm0, xmm1
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 128
+			stack_net 0
+		end
+
+
+		contract _mesh_generate_torus
+			inputs    rdi, rsi, rdx, rcx, r8, xmm0, xmm1
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract _mesh_generate_sphere
+			inputs    rdi, rsi, rdx, rcx, r8, xmm0
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract _mesh_generate_crystal
+			inputs    rdi, rsi, rdx, rcx, xmm0, xmm1
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract _mesh_generate_cube
+			inputs    rdi, rsi, rdx, xmm0
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm3, flags
+			stack_max 32
+			stack_net 0
+		end
+
+	else
+		contract generate_torus_pnc
+			inputs    rdi, rsi, rdx, rcx, xmm0, xmm1
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract mesh_sin_f32
+			inputs    xmm0
+			outputs   xmm0
+			clobbers  rax, xmm1..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract generate_torus
+			inputs    rdi, rsi, rdx, rcx, r8, xmm0, xmm1
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract generate_sphere
+			inputs    rdi, rsi, rdx, rcx, r8, xmm0
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract generate_crystal
+			inputs    rdi, rsi, rdx, rcx, xmm0, xmm1
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract generate_cube
+			inputs    rdi, rsi, rdx, xmm0
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm3, flags
+			stack_max 32
+			stack_net 0
+		end
+
 	end
 
 	region text, align=16
@@ -975,7 +1066,49 @@ elseif_arch x86_64
 		// generate_torus(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, ecx=M, r8d=N, xmm0=R, xmm1=r)
 		//   -> rax = (M+1)*(N+1) verts, rdx = M*N*6 u32 indices
 		align 16
-	generate_torus:
+		if_abi win64_x64
+			align 16
+		generate_torus:
+			push rdi
+			push rsi
+			sub rsp, 168
+			movaps [rsp + 0], xmm6
+			movaps [rsp + 16], xmm7
+			movaps [rsp + 32], xmm8
+			movaps [rsp + 48], xmm9
+			movaps [rsp + 64], xmm10
+			movaps [rsp + 80], xmm11
+			movaps [rsp + 96], xmm12
+			movaps [rsp + 112], xmm13
+			movaps [rsp + 128], xmm14
+			movaps [rsp + 144], xmm15
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 224]
+			movss xmm0, [rsp + 232]
+			movss xmm1, [rsp + 240]
+			call _mesh_generate_torus
+			movaps xmm6, [rsp + 0]
+			movaps xmm7, [rsp + 16]
+			movaps xmm8, [rsp + 32]
+			movaps xmm9, [rsp + 48]
+			movaps xmm10, [rsp + 64]
+			movaps xmm11, [rsp + 80]
+			movaps xmm12, [rsp + 96]
+			movaps xmm13, [rsp + 112]
+			movaps xmm14, [rsp + 128]
+			movaps xmm15, [rsp + 144]
+			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mesh_generate_torus:
+		else
+		generate_torus:
+		end
 		frame save rbx, r12, r13, r14, locals(R: f32, r: f32, du: f32, dv: f32, su: f32, cu: f32, sv: f32, cv: f32, base_v: u32, cur_i: u32, cur_j: u32, pad0: u32), align 16
 			mov rbx, rdi                // vb cursor
 			mov r12, rsi                // ib cursor
@@ -1117,7 +1250,48 @@ elseif_arch x86_64
 		// generate_sphere(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, ecx=lon_segs, r8d=lat_segs, xmm0=radius)
 		//   -> rax = (lon+1)*(lat+1) verts, rdx = lon*lat*6 u32 indices
 		align 16
-	generate_sphere:
+		if_abi win64_x64
+			align 16
+		generate_sphere:
+			push rdi
+			push rsi
+			sub rsp, 168
+			movaps [rsp + 0], xmm6
+			movaps [rsp + 16], xmm7
+			movaps [rsp + 32], xmm8
+			movaps [rsp + 48], xmm9
+			movaps [rsp + 64], xmm10
+			movaps [rsp + 80], xmm11
+			movaps [rsp + 96], xmm12
+			movaps [rsp + 112], xmm13
+			movaps [rsp + 128], xmm14
+			movaps [rsp + 144], xmm15
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 224]
+			movss xmm0, [rsp + 232]
+			call _mesh_generate_sphere
+			movaps xmm6, [rsp + 0]
+			movaps xmm7, [rsp + 16]
+			movaps xmm8, [rsp + 32]
+			movaps xmm9, [rsp + 48]
+			movaps xmm10, [rsp + 64]
+			movaps xmm11, [rsp + 80]
+			movaps xmm12, [rsp + 96]
+			movaps xmm13, [rsp + 112]
+			movaps xmm14, [rsp + 128]
+			movaps xmm15, [rsp + 144]
+			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mesh_generate_sphere:
+		else
+		generate_sphere:
+		end
 		frame save rbx, r12, r13, r14, locals(rad: f32, dlon: f32, dlat: f32, slon: f32, clon: f32, slat: f32, clat: f32, base_v: u32, cur_i: u32, cur_j: u32, pad0: u32, pad1: u32), align 16
 			mov rbx, rdi
 			mov r12, rsi
@@ -1255,7 +1429,48 @@ elseif_arch x86_64
 		// Faceted double-ended crystal/bipyramid gem with crisp per-face outward normals!
 		//   -> rax = sides*6 verts, rdx = sides*6 u32 indices (2*sides triangles)
 		align 16
-	generate_crystal:
+		if_abi win64_x64
+			align 16
+		generate_crystal:
+			push rdi
+			push rsi
+			sub rsp, 168
+			movaps [rsp + 0], xmm6
+			movaps [rsp + 16], xmm7
+			movaps [rsp + 32], xmm8
+			movaps [rsp + 48], xmm9
+			movaps [rsp + 64], xmm10
+			movaps [rsp + 80], xmm11
+			movaps [rsp + 96], xmm12
+			movaps [rsp + 112], xmm13
+			movaps [rsp + 128], xmm14
+			movaps [rsp + 144], xmm15
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			movss xmm0, [rsp + 224]
+			movss xmm1, [rsp + 232]
+			call _mesh_generate_crystal
+			movaps xmm6, [rsp + 0]
+			movaps xmm7, [rsp + 16]
+			movaps xmm8, [rsp + 32]
+			movaps xmm9, [rsp + 48]
+			movaps xmm10, [rsp + 64]
+			movaps xmm11, [rsp + 80]
+			movaps xmm12, [rsp + 96]
+			movaps xmm13, [rsp + 112]
+			movaps xmm14, [rsp + 128]
+			movaps xmm15, [rsp + 144]
+			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mesh_generate_crystal:
+		else
+		generate_crystal:
+		end
 		frame save rbx, r12, r13, r14, locals(rad: f32, hh: f32, dth: f32, s0: f32, c0: f32, s1: f32, c1: f32, ny_mag: f32, nr_mag: f32, base_v: u32, cur_i: u32, pad0: u32), align 16
 			mov rbx, rdi
 			mov r12, rsi
@@ -1470,7 +1685,46 @@ elseif_arch x86_64
 
 		// generate_cube(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, xmm0=half_extent) -> rax=24, rdx=36
 		align 16
-	generate_cube:
+		if_abi win64_x64
+			align 16
+		generate_cube:
+			push rdi
+			push rsi
+			sub rsp, 168
+			movaps [rsp + 0], xmm6
+			movaps [rsp + 16], xmm7
+			movaps [rsp + 32], xmm8
+			movaps [rsp + 48], xmm9
+			movaps [rsp + 64], xmm10
+			movaps [rsp + 80], xmm11
+			movaps [rsp + 96], xmm12
+			movaps [rsp + 112], xmm13
+			movaps [rsp + 128], xmm14
+			movaps [rsp + 144], xmm15
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			movss xmm0, xmm3
+			call _mesh_generate_cube
+			movaps xmm6, [rsp + 0]
+			movaps xmm7, [rsp + 16]
+			movaps xmm8, [rsp + 32]
+			movaps xmm9, [rsp + 48]
+			movaps xmm10, [rsp + 64]
+			movaps xmm11, [rsp + 80]
+			movaps xmm12, [rsp + 96]
+			movaps xmm13, [rsp + 112]
+			movaps xmm14, [rsp + 128]
+			movaps xmm15, [rsp + 144]
+			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mesh_generate_cube:
+		else
+		generate_cube:
+		end
 		lea r8, [rel mesh_cube_template]
 		xor ecx, ecx
 	.v_lp:
@@ -1524,7 +1778,48 @@ elseif_arch x86_64
 		//   -> rax = num_verts ((major+1)*(minor+1)), rdx = num_indices (major*minor*6)
 		// Smooth analytical outward normals + iridescent RGB vertex colors (matches AArch64 1:1).
 		align 16
-	generate_torus_pnc:
+		if_abi win64_x64
+			align 16
+		generate_torus_pnc:
+			push rdi
+			push rsi
+			sub rsp, 168
+			movaps [rsp + 0], xmm6
+			movaps [rsp + 16], xmm7
+			movaps [rsp + 32], xmm8
+			movaps [rsp + 48], xmm9
+			movaps [rsp + 64], xmm10
+			movaps [rsp + 80], xmm11
+			movaps [rsp + 96], xmm12
+			movaps [rsp + 112], xmm13
+			movaps [rsp + 128], xmm14
+			movaps [rsp + 144], xmm15
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			movss xmm0, [rsp + 224]
+			movss xmm1, [rsp + 232]
+			call _mesh_generate_torus_pnc
+			movaps xmm6, [rsp + 0]
+			movaps xmm7, [rsp + 16]
+			movaps xmm8, [rsp + 32]
+			movaps xmm9, [rsp + 48]
+			movaps xmm10, [rsp + 64]
+			movaps xmm11, [rsp + 80]
+			movaps xmm12, [rsp + 96]
+			movaps xmm13, [rsp + 112]
+			movaps xmm14, [rsp + 128]
+			movaps xmm15, [rsp + 144]
+			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mesh_generate_torus_pnc:
+		else
+		generate_torus_pnc:
+		end
 		frame save rbx, r12, r13, r14, locals(R: f32, r: f32, du: f32, dv: f32, su: f32, cu: f32, sv: f32, cv: f32, cur_i: u32, cur_j: u32, pad0: u32, pad1: u32), align 16
 			mov rbx, rdi                // verts_out cursor
 			mov r12, rsi                // indices_out cursor

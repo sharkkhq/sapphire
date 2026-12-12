@@ -12,10 +12,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Canonical Icon Descriptor (8 bytes, align 4) ----
 
 struct IconDesc, layout=c
@@ -46,12 +42,22 @@ end
 // Horizontal 1-pixel rightward emboldening: dst[y, x] = max(src[y, x], src[y, x-1]) (with left=0 at x=0).
 // Scans right-to-left per row, so safe for both disjoint buffers AND exact in-place (dst == src, strides equal).
 // Returns 0 on success (including empty w == 0 or h == 0), or -1 on invalid args.
-contract dilate_bold
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 32
-	stack_net 0
+if_abi win64_x64
+	contract dilate_bold
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 48
+		stack_net 0
+	end
+else
+	contract dilate_bold
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 48
+		stack_net 0
+	end
 end
 
 // ============================================================================
@@ -127,16 +133,28 @@ get:
 // dilate_bold(arg0=dst, arg1=src, arg2=w, arg3=h, arg4=src_stride, arg5=dst_stride) -> ret0=0 ok / -1 err
 dilate_bold:
 	do
-		let dst @ abi.arg0, src @ abi.arg1, w @ abi.arg2, h @ abi.arg3, sstr @ abi.arg4, dstr @ abi.arg5
+		let dst @ abi.arg0, src @ abi.arg1, w @ abi.arg2, h @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let x @ abi.s0, prev @ abi.s1, cur @ abi.s2
+		let x @ abi.s0, prev @ abi.s1, cur @ abi.s2, sstr @ abi.s3, dstr @ abi.s4
+
+		// Load 5th & 6th args before any stack adjustment (win64_x64 passes them at [rsp+40]/[rsp+48])
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
 
 		// Zero-extend 32-bit unsigned dimensions & strides
-		w:32    := w:32
-		h:32    := h:32
-		sstr:32 := sstr:32
-		dstr:32 := dstr:32
+		w:32  := w:32
+		h:32  := h:32
+		t0:32 := t0:32
+		t1:32 := t1:32
 
 		// Empty mask is a valid no-op without dereferencing pointers
 		if w == 0 then
@@ -157,16 +175,18 @@ dilate_bold:
 			res = -1
 			ret
 		end
-		if sstr <u w then
+		if t0 <u w then
 			res = -1
 			ret
 		end
-		if dstr <u w then
+		if t1 <u w then
 			res = -1
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4
+			sstr := t0
+			dstr := t1
 			while h ~= 0 do
 				// Scan right-to-left: x = w - 1 .. 1 (in-place safe, never smears!)
 				x = w

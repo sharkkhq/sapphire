@@ -2568,138 +2568,568 @@ if_arch aarch64
 	end
 
 elseif_arch x86_64
-	bits 64
+	if_abi win64_x64
+		contract parse_tex_index
+			inputs    rcx, rdx
+			outputs   rax, rdx
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 832
+			stack_net 0
+		end
 
-	// ============================================================================
-	// Machine-Checkable Contracts (x86-64 SysV AMD64)
-	// ============================================================================
+		contract parse_buffer_views
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 896
+			stack_net 0
+		end
 
-	contract parse_tex_index
-		inputs    rdi, rsi
-		outputs   rax, rdx
-		clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 320
-		stack_net 0
-	end
+		contract parse_accessors
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 896
+			stack_net 0
+		end
 
-	contract parse_buffer_views
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 384
-		stack_net 0
-	end
+		contract parse_pbr_block
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 960
+			stack_net 0
+		end
 
-	contract parse_accessors
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 384
-		stack_net 0
-	end
+		contract parse_materials
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 1088
+			stack_net 0
+		end
 
-	contract parse_pbr_block
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 448
-		stack_net 0
-	end
+		contract parse_prim_attrs
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 896
+			stack_net 0
+		end
 
-	contract parse_materials
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 576
-		stack_net 0
-	end
+		contract parse_meshes
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 1056
+			stack_net 0
+		end
 
-	contract parse_prim_attrs
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 384
-		stack_net 0
-	end
+		contract parse_nodes
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 960
+			stack_net 0
+		end
 
-	contract parse_meshes
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 544
-		stack_net 0
-	end
+		contract validate
+			inputs    rcx
+			outputs   rax
+			clobbers  abi.volatile_gp, flags
+			stack_max 432
+			stack_net 0
+		end
 
-	contract parse_nodes
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 448
-		stack_net 0
-	end
+		contract parse_json
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 1280
+			stack_net 0
+		end
 
-	contract validate
-		inputs    rdi
-		outputs   rax
-		clobbers  rcx, rdx, rsi, r8..r11, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract parse_glb
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 1344
+			stack_net 0
+		end
 
-	contract parse_json
-		inputs    rdi, rsi, rdx, rcx, r8
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 704
-		stack_net 0
-	end
+		contract node_local_matrix
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 832
+			stack_net 0
+		end
 
-	contract parse_glb
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
-		stack_max 768
-		stack_net 0
-	end
+		contract node_world_matrix
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 1088
+			stack_net 0
+		end
 
-	contract node_local_matrix
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, xmm0..xmm15, flags
-		stack_max 32
-		stack_net 0
-	end
+		contract read_component_f32
+			inputs    rcx, rdx, r8
+			outputs   xmm0
+			clobbers  abi.volatile_gp, flags
+			stack_max 432
+			stack_net 0
+		end
 
-	contract node_world_matrix
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, xmm0..xmm15, flags
-		stack_max 256
-		stack_net 0
-	end
+		contract extract_primitive
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0, flags
+			stack_max 640
+			stack_net 0
+		end
 
-	contract read_component_f32
-		inputs    rdi, rsi, rdx
-		outputs   xmm0
-		clobbers  rax, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract bake_adreno_vertices
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 1344
+			stack_net 0
+		end
 
-	contract extract_primitive
-		inputs    rdi, rsi, rdx, rcx, r8, r9
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
-		stack_max 192
-		stack_net 0
-	end
+		contract _gl_prs_skip_ws
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 64
+			stack_net 0
+		end
 
-	contract bake_adreno_vertices
-		inputs    rdi, rsi, rdx, rcx, r8, r9
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
-		stack_max 448
-		stack_net 0
+		contract _gl_mat_init_gltf_default
+			inputs    rdi
+			outputs   none
+			clobbers  rax, rcx, rdx, r8..r11, flags
+			stack_max 80
+			stack_net 0
+		end
+
+		contract _gl_mat_validate
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, xmm0..xmm2, flags
+			stack_max 112
+			stack_net 0
+		end
+
+		contract _gl_mat_shade_lit
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			outputs   none
+			clobbers  rax, rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 320
+			stack_net 0
+		end
+
+		contract _gl_m3d_mat4_from_trs
+			inputs    rdi, rsi, rdx, rcx
+			outputs   none
+			clobbers  rax, rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 272
+			stack_net 0
+		end
+
+		contract _gl_m3d_mat4_mul
+			inputs    rdi, rsi, rdx
+			outputs   none
+			clobbers  rax, rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 272
+			stack_net 0
+		end
+
+		contract _gl_m3d_mat3_normal_from_mat4
+			inputs    rdi, rsi
+			outputs   none
+			clobbers  rax, rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 304
+			stack_net 0
+		end
+
+		contract _gl_m3d_mat4_transform_point3
+			inputs    rdi, rsi, rdx
+			outputs   none
+			clobbers  rax, rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 272
+			stack_net 0
+		end
+
+		contract _gl_m3d_mat3_transform_vec3
+			inputs    rdi, rsi, rdx
+			outputs   none
+			clobbers  rax, rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 272
+			stack_net 0
+		end
+
+		contract _gl_json_array_begin
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract _gl_json_array_step
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract _gl_json_object_begin
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract _gl_json_object_key
+			inputs    rdi, rsi
+			outputs   rax, rdx, rcx, r8
+			clobbers  r9..r11, xmm0..xmm5, flags
+			stack_max 192
+			stack_net 0
+		end
+
+		contract _gl_json_object_step
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract _gl_json_read_bool
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 160
+			stack_net 0
+		end
+
+		contract _gl_json_read_f32
+			inputs    rdi, rsi
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1..xmm5, flags
+			stack_max 320
+			stack_net 0
+		end
+
+		contract _gl_json_read_f32_array
+			inputs    rdi, rsi, rdx, rcx, r8
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, xmm0..xmm5, flags
+			stack_max 416
+			stack_net 0
+		end
+
+		contract _gl_json_read_u32
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, flags
+			stack_max 160
+			stack_net 0
+		end
+
+		contract _gl_json_scan_string
+			inputs    rdi, rsi
+			outputs   rax, rdx, rcx
+			clobbers  r8..r11, xmm0..xmm5, flags
+			stack_max 192
+			stack_net 0
+		end
+
+		contract _gl_json_skip_value
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, xmm0..xmm5, flags
+			stack_max 320
+			stack_net 0
+		end
+
+		contract _gl_json_string_equals_cstr
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax
+			clobbers  rcx, rdx, r8..r11, flags
+			stack_max 256
+			stack_net 0
+		end
+
+		// ============================================================================
+		// Machine-Checkable Contracts (x86-64 SysV AMD64)
+		// ============================================================================
+
+		contract _gl_parse_tex_index
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 640
+			stack_net 0
+		end
+
+		contract _gl_parse_buffer_views
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 704
+			stack_net 0
+		end
+
+		contract _gl_parse_accessors
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 704
+			stack_net 0
+		end
+
+		contract _gl_parse_pbr_block
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 768
+			stack_net 0
+		end
+
+		contract _gl_parse_materials
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 896
+			stack_net 0
+		end
+
+		contract _gl_parse_prim_attrs
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 704
+			stack_net 0
+		end
+
+		contract _gl_parse_meshes
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 864
+			stack_net 0
+		end
+
+		contract _gl_parse_nodes
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 768
+			stack_net 0
+		end
+
+		contract _gl_validate
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, rdx, rsi, r8..r11, flags
+			stack_max 320
+			stack_net 0
+		end
+
+		contract _gl_parse_json
+			inputs    rdi, rsi, rdx, rcx, r8
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 1024
+			stack_net 0
+		end
+
+		contract _gl_parse_glb
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 1088
+			stack_net 0
+		end
+
+		contract _gl_node_local_matrix
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 352
+			stack_net 0
+		end
+
+		contract _gl_node_world_matrix
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 576
+			stack_net 0
+		end
+
+		contract _gl_read_component_f32
+			inputs    rdi, rsi, rdx
+			outputs   xmm0
+			clobbers  rax, flags
+			stack_max 320
+			stack_net 0
+		end
+
+		contract _gl_extract_primitive
+			inputs    rdi, rsi, rdx, rcx, r8, r9, r10
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
+			stack_max 512
+			stack_net 0
+		end
+
+		contract _gl_bake_adreno_vertices
+			inputs    rdi, rsi, rdx, rcx, r8, r9, r10
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 768
+			stack_net 0
+		end
+
+	else
+		// ============================================================================
+		// Machine-Checkable Contracts (x86-64 SysV AMD64)
+		// ============================================================================
+
+		contract parse_tex_index
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 320
+			stack_net 0
+		end
+
+		contract parse_buffer_views
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 384
+			stack_net 0
+		end
+
+		contract parse_accessors
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 384
+			stack_net 0
+		end
+
+		contract parse_pbr_block
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 448
+			stack_net 0
+		end
+
+		contract parse_materials
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 576
+			stack_net 0
+		end
+
+		contract parse_prim_attrs
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 384
+			stack_net 0
+		end
+
+		contract parse_meshes
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 544
+			stack_net 0
+		end
+
+		contract parse_nodes
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 448
+			stack_net 0
+		end
+
+		contract validate
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, rdx, rsi, r8..r11, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract parse_json
+			inputs    rdi, rsi, rdx, rcx, r8
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 704
+			stack_net 0
+		end
+
+		contract parse_glb
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 768
+			stack_net 0
+		end
+
+		contract node_local_matrix
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm15, flags
+			stack_max 32
+			stack_net 0
+		end
+
+		contract node_world_matrix
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm15, flags
+			stack_max 256
+			stack_net 0
+		end
+
+		contract read_component_f32
+			inputs    rdi, rsi, rdx
+			outputs   xmm0
+			clobbers  rax, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract extract_primitive
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
+			stack_max 192
+			stack_net 0
+		end
+
+		contract bake_adreno_vertices
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+			stack_max 448
+			stack_net 0
+		end
+
 	end
 
 	// ============================================================================
@@ -2707,6 +3137,188 @@ elseif_arch x86_64
 	// ============================================================================
 
 	region text, requires=sse2, align=16
+	if_abi win64_x64
+		align 16
+		_gl_prs_skip_ws:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call prs.skip_ws
+			add rsp, 40
+			ret
+			align 16
+		_gl_mat_init_gltf_default:
+			mov rcx, rdi
+			sub rsp, 40
+			call mat.init_gltf_default
+			add rsp, 40
+			ret
+			align 16
+		_gl_mat_validate:
+			mov rcx, rdi
+			sub rsp, 40
+			call mat.validate
+			add rsp, 40
+			ret
+			align 16
+		_gl_mat_shade_lit:
+			sub rsp, 56
+			mov [rsp + 32], r8
+			mov [rsp + 40], r9
+			mov r9, rcx
+			mov r8, rdx
+			mov rcx, rdi
+			mov rdx, rsi
+			call mat.shade_lit
+			add rsp, 56
+			ret
+			align 16
+		_gl_m3d_mat4_from_trs:
+			mov r9, rcx
+			mov r8, rdx
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call m3d.mat4_from_trs
+			add rsp, 40
+			ret
+			align 16
+		_gl_m3d_mat4_mul:
+			mov r8, rdx
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call m3d.mat4_mul
+			add rsp, 40
+			ret
+			align 16
+		_gl_m3d_mat3_normal_from_mat4:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call m3d.mat3_normal_from_mat4
+			add rsp, 40
+			ret
+			align 16
+		_gl_m3d_mat4_transform_point3:
+			mov r8, rdx
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call m3d.mat4_transform_point3
+			add rsp, 40
+			ret
+			align 16
+		_gl_m3d_mat3_transform_vec3:
+			mov r8, rdx
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call m3d.mat3_transform_vec3
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_array_begin:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.array_begin
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_array_step:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.array_step
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_object_begin:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.object_begin
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_object_key:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.object_key
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_object_step:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.object_step
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_read_bool:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.read_bool
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_read_f32:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.read_f32
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_read_f32_array:
+			sub rsp, 56
+			mov [rsp + 32], r8
+			mov r9, rcx
+			mov r8, rdx
+			mov rcx, rdi
+			mov rdx, rsi
+			call json.read_f32_array
+			add rsp, 56
+			ret
+			align 16
+		_gl_json_read_u32:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.read_u32
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_scan_string:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.scan_string
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_skip_value:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.skip_value
+			add rsp, 40
+			ret
+			align 16
+		_gl_json_string_equals_cstr:
+			mov r9, rcx
+			mov r8, rdx
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call json.string_equals_cstr
+			add rsp, 40
+			ret
+	end
 
 	align 8
 	gltf_norm_consts:
@@ -2770,20 +3382,45 @@ elseif_arch x86_64
 	align 16
 	// parse_tex_index(rdi=cur, rsi=end) -> rax=next (0=fail), rdx=tex_idx
 	// Parses glTF textureInfo object `{"index": N, ...}` strictly via std/json.asm.
-	parse_tex_index:
-		frame save rbx, r12, r13, align 16
-			mov r12, rsi
-			mov r13d, GLTF_NONE
+	if_abi win64_x64
+		align 16
+		parse_tex_index:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _gl_parse_tex_index
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_tex_index:
+		else
+		parse_tex_index:
+	end
+	frame save rbx, r12, r13, align 16
+		mov r12, rsi
+		mov r13d, GLTF_NONE
+		if_abi win64_x64
+			call _gl_json_object_begin
+		else
 			call json.object_begin
-			test rax, rax
-			jz .fail
-			test rdx, rdx
-			jnz .fail                       // empty {} missing required "index"
-			mov rbx, rax
+		end
+		test rax, rax
+		jz .fail
+		test rdx, rdx
+		jnz .fail                       // empty {} missing required "index"
+		mov rbx, rax
 		.lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -2791,12 +3428,20 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_index]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .skip_v
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_u32
+			if_abi win64_x64
+				call _gl_json_read_u32
+			else
+				call json.read_u32
+			end
 			test rax, rax
 			jz .fail
 			cmp edx, -1
@@ -2807,14 +3452,22 @@ elseif_arch x86_64
 		.skip_v:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -2829,21 +3482,43 @@ elseif_arch x86_64
 			xor eax, eax
 			xor edx, edx
 		.done:
-		end
+	end
 		ret
 
+	align 16
+	// parse_buffer_views(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+	if_abi win64_x64
 		align 16
-		// parse_buffer_views(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
-	parse_buffer_views:
-		frame save rbx, rbp, r12, r13, r14, locals(ks: u64, ke: u64, kesc: u64, vp: u64), align 16
-			mov r12, rsi
-			mov r13, rdx
+		parse_buffer_views:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_parse_buffer_views
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_buffer_views:
+		else
+		parse_buffer_views:
+	end
+	frame save rbx, rbp, r12, r13, r14, locals(ks: u64, ke: u64, kesc: u64, vp: u64), align 16
+		mov r12, rsi
+		mov r13, rdx
+		if_abi win64_x64
+			call _gl_json_array_begin
+		else
 			call json.array_begin
-			test rax, rax
-			jz .fail
-			mov rbx, rax
-			test rdx, rdx
-			jnz .ok
+		end
+		test rax, rax
+		jz .fail
+		mov rbx, rax
+		test rdx, rdx
+		jnz .ok
 		.arr_lp:
 			mov r14d, dword [r13 + GltfAsset.num_views]
 			cmp r14d, GLTF_MAX_VIEWS
@@ -2857,7 +3532,11 @@ elseif_arch x86_64
 
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_begin
+			if_abi win64_x64
+				call _gl_json_object_begin
+			else
+				call json.object_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -2866,7 +3545,11 @@ elseif_arch x86_64
 		.obj_lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -2879,7 +3562,11 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_buffer]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -2888,7 +3575,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_byteOffset]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -2897,7 +3588,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_byteLength]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -2906,13 +3601,21 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_byteStride]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .skip_v
 		.u32_f:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_u32
+			if_abi win64_x64
+				call _gl_json_read_u32
+			else
+				call json.read_u32
+			end
 			test rax, rax
 			jz .fail
 			mov rcx, qword [rsp + frame.vp]
@@ -2922,14 +3625,22 @@ elseif_arch x86_64
 		.skip_v:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.obj_step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -2940,7 +3651,11 @@ elseif_arch x86_64
 			mov dword [r13 + GltfAsset.num_views], r14d
 			mov rdi, rbx
 			mov rsi, r12
-			call json.array_step
+			if_abi win64_x64
+				call _gl_json_array_step
+			else
+				call json.array_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -2952,21 +3667,43 @@ elseif_arch x86_64
 		.fail:
 			xor eax, eax
 		.done:
-		end
+	end
 		ret
 
+	align 16
+	// parse_accessors(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+	if_abi win64_x64
 		align 16
-		// parse_accessors(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
-	parse_accessors:
-		frame save rbx, rbp, r12, r13, r14, locals(ks: u64, ke: u64, kesc: u64, ap: u64), align 16
-			mov r12, rsi
-			mov r13, rdx
+		parse_accessors:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_parse_accessors
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_accessors:
+		else
+		parse_accessors:
+	end
+	frame save rbx, rbp, r12, r13, r14, locals(ks: u64, ke: u64, kesc: u64, ap: u64), align 16
+		mov r12, rsi
+		mov r13, rdx
+		if_abi win64_x64
+			call _gl_json_array_begin
+		else
 			call json.array_begin
-			test rax, rax
-			jz .fail
-			mov rbx, rax
-			test rdx, rdx
-			jnz .ok
+		end
+		test rax, rax
+		jz .fail
+		mov rbx, rax
+		test rdx, rdx
+		jnz .ok
 		.arr_lp:
 			mov r14d, dword [r13 + GltfAsset.num_accessors]
 			cmp r14d, GLTF_MAX_ACCESSORS
@@ -2983,7 +3720,11 @@ elseif_arch x86_64
 
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_begin
+			if_abi win64_x64
+				call _gl_json_object_begin
+			else
+				call json.object_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -2992,7 +3733,11 @@ elseif_arch x86_64
 		.obj_lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3005,7 +3750,11 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_sparse]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .fail
 
@@ -3014,7 +3763,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_bufferView]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -3023,7 +3776,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_byteOffset]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -3032,7 +3789,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_componentType]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -3041,7 +3802,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_count]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -3049,13 +3814,21 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_type]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_norm
 
 			mov rdi, rbx
 			mov rsi, r12
-			call json.scan_string
+			if_abi win64_x64
+				call _gl_json_scan_string
+			else
+				call json.scan_string
+			end
 			test rax, rax
 			jz .fail
 			lea r8, [rbx + 1]
@@ -3071,7 +3844,11 @@ elseif_arch x86_64
 			mov rsi, rdx
 			mov rdx, rcx
 			lea rcx, [rel js_SCALAR]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .set_type
 
@@ -3080,7 +3857,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_VEC2]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .set_type
 
@@ -3089,7 +3870,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_VEC3]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .set_type
 
@@ -3098,7 +3883,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_VEC4]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .set_type
 
@@ -3107,7 +3896,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_MAT4]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .fail
 		.set_type:
@@ -3120,12 +3913,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_normalized]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .skip_v
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_bool
+			if_abi win64_x64
+				call _gl_json_read_bool
+			else
+				call json.read_bool
+			end
 			test rax, rax
 			jz .fail
 			mov rcx, qword [rsp + frame.ap]
@@ -3136,7 +3937,11 @@ elseif_arch x86_64
 		.u32_f:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_u32
+			if_abi win64_x64
+				call _gl_json_read_u32
+			else
+				call json.read_u32
+			end
 			test rax, rax
 			jz .fail
 			cmp edx, -1
@@ -3149,14 +3954,22 @@ elseif_arch x86_64
 		.skip_v:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.obj_step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3167,7 +3980,11 @@ elseif_arch x86_64
 			mov dword [r13 + GltfAsset.num_accessors], r14d
 			mov rdi, rbx
 			mov rsi, r12
-			call json.array_step
+			if_abi win64_x64
+				call _gl_json_array_step
+			else
+				call json.array_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3179,25 +3996,51 @@ elseif_arch x86_64
 		.fail:
 			xor eax, eax
 		.done:
-		end
+	end
 		ret
 
+	align 16
+	// parse_pbr_block(rdi=cur, rsi=end, rdx=MaterialPbr*) -> rax=next (0=fail)
+	if_abi win64_x64
 		align 16
-		// parse_pbr_block(rdi=cur, rsi=end, rdx=MaterialPbr*) -> rax=next (0=fail)
-	parse_pbr_block:
-		frame save rbx, rbp, r12, r13, r14, locals(ke: u64), align 16
-			mov r12, rsi
-			mov r13, rdx
+		parse_pbr_block:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_parse_pbr_block
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_pbr_block:
+		else
+		parse_pbr_block:
+	end
+	frame save rbx, rbp, r12, r13, r14, locals(ke: u64), align 16
+		mov r12, rsi
+		mov r13, rdx
+		if_abi win64_x64
+			call _gl_json_object_begin
+		else
 			call json.object_begin
-			test rax, rax
-			jz .fail
-			mov rbx, rax
-			test rdx, rdx
-			jnz .ok
+		end
+		test rax, rax
+		jz .fail
+		mov rbx, rax
+		test rdx, rdx
+		jnz .ok
 		.lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3209,7 +4052,11 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, rbp
 			lea rcx, [rel js_baseColorFactor]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_met
 			mov rdi, rbx
@@ -3217,7 +4064,11 @@ elseif_arch x86_64
 			lea rdx, [r13 + mat.MaterialPbr.base_r]
 			mov ecx, 4
 			mov r8d, 4
-			call json.read_f32_array
+			if_abi win64_x64
+				call _gl_json_read_f32_array
+			else
+				call json.read_f32_array
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3227,12 +4078,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, rbp
 			lea rcx, [rel js_metallicFactor]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_rgh
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_f32
+			if_abi win64_x64
+				call _gl_json_read_f32
+			else
+				call json.read_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r13 + mat.MaterialPbr.metallic], xmm0
@@ -3243,12 +4102,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, rbp
 			lea rcx, [rel js_roughnessFactor]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_btex
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_f32
+			if_abi win64_x64
+				call _gl_json_read_f32
+			else
+				call json.read_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r13 + mat.MaterialPbr.roughness], xmm0
@@ -3259,12 +4126,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, rbp
 			lea rcx, [rel js_baseColorTex]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_mrtex
 			mov rdi, rbx
 			mov rsi, r12
-			call parse_tex_index
+			if_abi win64_x64
+				call _gl_parse_tex_index
+			else
+				call parse_tex_index
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3276,12 +4151,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, rbp
 			lea rcx, [rel js_mrTex]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .skip_v
 			mov rdi, rbx
 			mov rsi, r12
-			call parse_tex_index
+			if_abi win64_x64
+				call _gl_parse_tex_index
+			else
+				call parse_tex_index
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3291,14 +4174,22 @@ elseif_arch x86_64
 		.skip_v:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3310,21 +4201,43 @@ elseif_arch x86_64
 		.fail:
 			xor eax, eax
 		.done:
-		end
+	end
 		ret
 
+	align 16
+	// parse_materials(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+	if_abi win64_x64
 		align 16
-		// parse_materials(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
-	parse_materials:
-		frame save rbx, rbp, r12, r13, r14, locals(ks: u64, ke: u64, kesc: u64, mat_idx: u64), align 16
-			mov r12, rsi
-			mov r13, rdx
+		parse_materials:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_parse_materials
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_materials:
+		else
+		parse_materials:
+	end
+	frame save rbx, rbp, r12, r13, r14, locals(ks: u64, ke: u64, kesc: u64, mat_idx: u64), align 16
+		mov r12, rsi
+		mov r13, rdx
+		if_abi win64_x64
+			call _gl_json_array_begin
+		else
 			call json.array_begin
-			test rax, rax
-			jz .fail
-			mov rbx, rax
-			test rdx, rdx
-			jnz .ok
+		end
+		test rax, rax
+		jz .fail
+		mov rbx, rax
+		test rdx, rdx
+		jnz .ok
 		.arr_lp:
 			mov eax, dword [r13 + GltfAsset.num_materials]
 			cmp eax, GLTF_MAX_MATERIALS
@@ -3333,11 +4246,19 @@ elseif_arch x86_64
 			shl rax, 6
 			lea r14, [r13 + rax + GltfAsset.materials]
 			mov rdi, r14
-			call mat.init_gltf_default
+			if_abi win64_x64
+				call _gl_mat_init_gltf_default
+			else
+				call mat.init_gltf_default
+			end
 
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_begin
+			if_abi win64_x64
+				call _gl_json_object_begin
+			else
+				call json.object_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3346,7 +4267,11 @@ elseif_arch x86_64
 		.obj_lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3358,13 +4283,21 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_pbrMR]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_em
 			mov rdi, rbx
 			mov rsi, r12
 			mov rdx, r14
-			call parse_pbr_block
+			if_abi win64_x64
+				call _gl_parse_pbr_block
+			else
+				call parse_pbr_block
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3374,7 +4307,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_emissiveFactor]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_nrm
 			mov rdi, rbx
@@ -3382,7 +4319,11 @@ elseif_arch x86_64
 			lea rdx, [r14 + mat.MaterialPbr.emissive_r]
 			mov ecx, 3
 			mov r8d, 3
-			call json.read_f32_array
+			if_abi win64_x64
+				call _gl_json_read_f32_array
+			else
+				call json.read_f32_array
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3392,12 +4333,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_normalTex]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_am
 			mov rdi, rbx
 			mov rsi, r12
-			call parse_tex_index
+			if_abi win64_x64
+				call _gl_parse_tex_index
+			else
+				call parse_tex_index
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3409,12 +4358,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_alphaMode]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_ac
 			mov rdi, rbx
 			mov rsi, r12
-			call json.scan_string
+			if_abi win64_x64
+				call _gl_json_scan_string
+			else
+				call json.scan_string
+			end
 			test rax, rax
 			jz .fail
 			lea r8, [rbx + 1]
@@ -3430,7 +4387,11 @@ elseif_arch x86_64
 			mov rsi, rdx
 			mov rdx, rcx
 			lea rcx, [rel js_OPAQUE]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .set_am
 
@@ -3439,7 +4400,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_MASK]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .set_am
 
@@ -3448,7 +4413,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_BLEND]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .fail
 		.set_am:
@@ -3463,12 +4432,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_alphaCutoff]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_ds
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_f32
+			if_abi win64_x64
+				call _gl_json_read_f32
+			else
+				call json.read_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r14 + mat.MaterialPbr.alpha_cutoff], xmm0
@@ -3479,12 +4456,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_doubleSided]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_ext
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_bool
+			if_abi win64_x64
+				call _gl_json_read_bool
+			else
+				call json.read_bool
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3497,12 +4482,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_extensions]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .skip_v
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_begin
+			if_abi win64_x64
+				call _gl_json_object_begin
+			else
+				call json.object_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3511,7 +4504,11 @@ elseif_arch x86_64
 		.ext_lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3519,20 +4516,32 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_unlit_ext]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .ext_skip
 			or dword [r14 + mat.MaterialPbr.flags], mat.MAT_FLAG_UNLIT
 		.ext_skip:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3542,14 +4551,22 @@ elseif_arch x86_64
 		.skip_v:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.obj_step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3557,7 +4574,11 @@ elseif_arch x86_64
 			jnz .obj_lp
 		.obj_done:
 			mov rdi, r14
-			call mat.validate
+			if_abi win64_x64
+				call _gl_mat_validate
+			else
+				call mat.validate
+			end
 			test rax, rax
 			jz .fail
 			mov eax, dword [rsp + frame.mat_idx]
@@ -3565,7 +4586,11 @@ elseif_arch x86_64
 			mov dword [r13 + GltfAsset.num_materials], eax
 			mov rdi, rbx
 			mov rsi, r12
-			call json.array_step
+			if_abi win64_x64
+				call _gl_json_array_step
+			else
+				call json.array_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3577,25 +4602,51 @@ elseif_arch x86_64
 		.fail:
 			xor eax, eax
 		.done:
-		end
+	end
 		ret
 
+	align 16
+	// parse_prim_attrs(rdi=cur, rsi=end, rdx=GltfPrimitive*) -> rax=next (0=fail)
+	if_abi win64_x64
 		align 16
-		// parse_prim_attrs(rdi=cur, rsi=end, rdx=GltfPrimitive*) -> rax=next (0=fail)
-	parse_prim_attrs:
-		frame save rbx, rbp, r12, r13, r14, locals(kesc: u64, ke: u64), align 16
-			mov r12, rsi
-			mov r13, rdx
+		parse_prim_attrs:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_parse_prim_attrs
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_prim_attrs:
+		else
+		parse_prim_attrs:
+	end
+	frame save rbx, rbp, r12, r13, r14, locals(kesc: u64, ke: u64), align 16
+		mov r12, rsi
+		mov r13, rdx
+		if_abi win64_x64
+			call _gl_json_object_begin
+		else
 			call json.object_begin
-			test rax, rax
-			jz .fail
-			mov rbx, rax
-			test rdx, rdx
-			jnz .ok
+		end
+		test rax, rax
+		jz .fail
+		mov rbx, rax
+		test rdx, rdx
+		jnz .ok
 		.lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3608,7 +4659,11 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_POSITION]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -3617,7 +4672,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_NORMAL]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -3626,7 +4685,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_TEXCOORD_0]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .u32_f
 
@@ -3635,13 +4698,21 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_COLOR_0]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .skip_v
 		.u32_f:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_u32
+			if_abi win64_x64
+				call _gl_json_read_u32
+			else
+				call json.read_u32
+			end
 			test rax, rax
 			jz .fail
 			cmp edx, -1
@@ -3652,14 +4723,22 @@ elseif_arch x86_64
 		.skip_v:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3671,21 +4750,43 @@ elseif_arch x86_64
 		.fail:
 			xor eax, eax
 		.done:
-		end
+	end
 		ret
 
+	align 16
+	// parse_meshes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+	if_abi win64_x64
 		align 16
-		// parse_meshes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
-	parse_meshes:
-		frame save rbx, rbp, r12, r13, r14, locals(mesh_idx: u64, prim_idx: u64, ks: u64, ke: u64, kesc: u64, mesh_ptr: u64), align 16
-			mov r12, rsi
-			mov r13, rdx
+		parse_meshes:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_parse_meshes
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_meshes:
+		else
+		parse_meshes:
+	end
+	frame save rbx, rbp, r12, r13, r14, locals(mesh_idx: u64, prim_idx: u64, ks: u64, ke: u64, kesc: u64, mesh_ptr: u64), align 16
+		mov r12, rsi
+		mov r13, rdx
+		if_abi win64_x64
+			call _gl_json_array_begin
+		else
 			call json.array_begin
-			test rax, rax
-			jz .fail
-			mov rbx, rax
-			test rdx, rdx
-			jnz .ok
+		end
+		test rax, rax
+		jz .fail
+		mov rbx, rax
+		test rdx, rdx
+		jnz .ok
 		.mesh_lp:
 			mov eax, dword [r13 + GltfAsset.num_meshes]
 			cmp eax, GLTF_MAX_MESHES
@@ -3699,7 +4800,11 @@ elseif_arch x86_64
 
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_begin
+			if_abi win64_x64
+				call _gl_json_object_begin
+			else
+				call json.object_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3708,7 +4813,11 @@ elseif_arch x86_64
 		.mobj_lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3716,13 +4825,21 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_primitives]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .mskip_v
 
 			mov rdi, rbx
 			mov rsi, r12
-			call json.array_begin
+			if_abi win64_x64
+				call _gl_json_array_begin
+			else
+				call json.array_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3747,7 +4864,11 @@ elseif_arch x86_64
 
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_begin
+			if_abi win64_x64
+				call _gl_json_object_begin
+			else
+				call json.object_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3756,7 +4877,11 @@ elseif_arch x86_64
 		.pobj_lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3768,13 +4893,21 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_attributes]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .p_chk
 			mov rdi, rbx
 			mov rsi, r12
 			mov rdx, r14
-			call parse_prim_attrs
+			if_abi win64_x64
+				call _gl_parse_prim_attrs
+			else
+				call parse_prim_attrs
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3785,7 +4918,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_indices]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .p_u32
 
@@ -3794,7 +4931,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_material]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jnz .p_u32
 
@@ -3803,13 +4944,21 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_mode]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .p_skip
 		.p_u32:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_u32
+			if_abi win64_x64
+				call _gl_json_read_u32
+			else
+				call json.read_u32
+			end
 			test rax, rax
 			jz .fail
 			cmp edx, -1
@@ -3820,14 +4969,22 @@ elseif_arch x86_64
 		.p_skip:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.pobj_step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3841,7 +4998,11 @@ elseif_arch x86_64
 			add dword [rcx + GltfMesh.prim_count], 1
 			mov rdi, rbx
 			mov rsi, r12
-			call json.array_step
+			if_abi win64_x64
+				call _gl_json_array_step
+			else
+				call json.array_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3852,14 +5013,22 @@ elseif_arch x86_64
 		.mskip_v:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.mobj_step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3874,7 +5043,11 @@ elseif_arch x86_64
 			mov dword [r13 + GltfAsset.num_meshes], eax
 			mov rdi, rbx
 			mov rsi, r12
-			call json.array_step
+			if_abi win64_x64
+				call _gl_json_array_step
+			else
+				call json.array_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3886,20 +5059,38 @@ elseif_arch x86_64
 		.fail:
 			xor eax, eax
 		.done:
-		end
+	end
 		ret
 
+	align 16
+	// parse_nodes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+	// Enforces mutual exclusion of `matrix` and TRS (`translation`/`rotation`/`scale`) per glTF 2.0 §5.22.
+	if_abi win64_x64
 		align 16
-		// parse_nodes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
-		// Enforces mutual exclusion of `matrix` and TRS (`translation`/`rotation`/`scale`) per glTF 2.0 §5.22.
-	parse_nodes:
-		frame save rbx, rbp, r12, r13, r14, locals(ks: u64, ke: u64, kesc: u64, node_idx: u64), align 16
-			mov r12, rsi
-			mov r13, rdx
+		parse_nodes:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_parse_nodes
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_nodes:
+		else
+		parse_nodes:
+	end
+	frame save rbx, rbp, r12, r13, r14, locals(ks: u64, ke: u64, kesc: u64, node_idx: u64), align 16
+		mov r12, rsi
+		mov r13, rdx
 
-			// Pre-initialize all GLTF_MAX_NODES slots (parent=-1, mesh=-1, T=0, R=(0,0,0,1), S=(1,1,1))
-			lea r8, [r13 + GltfAsset.nodes]
-			xor ecx, ecx
+		// Pre-initialize all GLTF_MAX_NODES slots (parent=-1, mesh=-1, T=0, R=(0,0,0,1), S=(1,1,1))
+		lea r8, [r13 + GltfAsset.nodes]
+		xor ecx, ecx
 		.init_n:
 			cmp ecx, GLTF_MAX_NODES
 			jae .init_done
@@ -3924,7 +5115,11 @@ elseif_arch x86_64
 		.init_done:
 
 			mov rsi, r12
-			call json.array_begin
+			if_abi win64_x64
+				call _gl_json_array_begin
+			else
+				call json.array_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3941,7 +5136,11 @@ elseif_arch x86_64
 
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_begin
+			if_abi win64_x64
+				call _gl_json_object_begin
+			else
+				call json.object_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3950,7 +5149,11 @@ elseif_arch x86_64
 		.obj_lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3962,12 +5165,20 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_mesh]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_t
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_u32
+			if_abi win64_x64
+				call _gl_json_read_u32
+			else
+				call json.read_u32
+			end
 			test rax, rax
 			jz .fail
 			cmp edx, -1
@@ -3980,7 +5191,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_translation]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_r
 			or ebp, 1
@@ -3989,7 +5204,11 @@ elseif_arch x86_64
 			lea rdx, [r14 + GltfNode.tx]
 			mov ecx, 3
 			mov r8d, 3
-			call json.read_f32_array
+			if_abi win64_x64
+				call _gl_json_read_f32_array
+			else
+				call json.read_f32_array
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -3999,7 +5218,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_rotation]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_s
 			or ebp, 1
@@ -4008,7 +5231,11 @@ elseif_arch x86_64
 			lea rdx, [r14 + GltfNode.rx]
 			mov ecx, 4
 			mov r8d, 4
-			call json.read_f32_array
+			if_abi win64_x64
+				call _gl_json_read_f32_array
+			else
+				call json.read_f32_array
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4018,7 +5245,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_scale]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_m
 			or ebp, 1
@@ -4027,7 +5258,11 @@ elseif_arch x86_64
 			lea rdx, [r14 + GltfNode.sx]
 			mov ecx, 3
 			mov r8d, 3
-			call json.read_f32_array
+			if_abi win64_x64
+				call _gl_json_read_f32_array
+			else
+				call json.read_f32_array
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4037,7 +5272,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_matrix]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .chk_ch
 			or ebp, 2
@@ -4046,7 +5285,11 @@ elseif_arch x86_64
 			lea rdx, [r14 + GltfNode.matrix]
 			mov ecx, 16
 			mov r8d, 16
-			call json.read_f32_array
+			if_abi win64_x64
+				call _gl_json_read_f32_array
+			else
+				call json.read_f32_array
+			end
 			test rax, rax
 			jz .fail
 			mov dword [r14 + GltfNode.has_matrix], 1
@@ -4057,12 +5300,20 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_children]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .skip_v
 			mov rdi, rbx
 			mov rsi, r12
-			call json.array_begin
+			if_abi win64_x64
+				call _gl_json_array_begin
+			else
+				call json.array_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4071,7 +5322,11 @@ elseif_arch x86_64
 		.ch_lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.read_u32
+			if_abi win64_x64
+				call _gl_json_read_u32
+			else
+				call json.read_u32
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4085,7 +5340,11 @@ elseif_arch x86_64
 			mov dword [rcx + GltfNode.parent], eax
 			mov rdi, rbx
 			mov rsi, r12
-			call json.array_step
+			if_abi win64_x64
+				call _gl_json_array_step
+			else
+				call json.array_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4095,14 +5354,22 @@ elseif_arch x86_64
 		.skip_v:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.obj_step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4116,7 +5383,11 @@ elseif_arch x86_64
 			mov dword [r13 + GltfAsset.num_nodes], eax
 			mov rdi, rbx
 			mov rsi, r12
-			call json.array_step
+			if_abi win64_x64
+				call _gl_json_array_step
+			else
+				call json.array_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4128,16 +5399,32 @@ elseif_arch x86_64
 		.fail:
 			xor eax, eax
 		.done:
-		end
+	end
 		ret
 
+	align 16
+	// validate(rdi=GltfAsset*) -> rax=1 valid / 0 invalid
+	if_abi win64_x64
 		align 16
-		// validate(rdi=GltfAsset*) -> rax=1 valid / 0 invalid
-	validate:
+		validate:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			call _gl_validate
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_validate:
+		else
+		validate:
+	end
 		mov rsi, qword [rdi + GltfAsset.bin_len]
 		mov rdx, qword [rdi + GltfAsset.bin_ptr]
 
-		// 1. Validate bufferViews[0..num_views-1]: buffer == 0, (u64)off + len <= bin_len
+	// 1. Validate bufferViews[0..num_views-1]: buffer == 0, (u64)off + len <= bin_len
 		mov ecx, dword [rdi + GltfAsset.num_views]
 		lea r8, [rdi + GltfAsset.views]
 		xor r9d, r9d
@@ -4417,7 +5704,27 @@ elseif_arch x86_64
 
 		align 16
 		// parse_json(rdi=json_ptr, rsi=json_len, rdx=bin_ptr, rcx=bin_len, r8=GltfAsset*) -> rax=1 ok / 0 fail
-	parse_json:
+		if_abi win64_x64
+			align 16
+		parse_json:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 64]
+			call _gl_parse_json
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_json:
+		else
+		parse_json:
+		end
 		frame save rbx, rbp, r12, r13, r14, locals(kesc: u64, ke: u64), align 16
 			test rdi, rdi
 			jz .fail
@@ -4439,7 +5746,11 @@ elseif_arch x86_64
 			xor ebp, ebp                    // seen top-level section mask
 
 			mov rsi, r12
-			call json.object_begin
+			if_abi win64_x64
+				call _gl_json_object_begin
+			else
+				call json.object_begin
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4448,7 +5759,11 @@ elseif_arch x86_64
 		.top_lp:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_key
+			if_abi win64_x64
+				call _gl_json_object_key
+			else
+				call json.object_key
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4460,7 +5775,11 @@ elseif_arch x86_64
 			mov rsi, rcx
 			mov rdx, r8
 			lea rcx, [rel js_bufferViews]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .k_acc
 			test ebp, 1
@@ -4469,7 +5788,11 @@ elseif_arch x86_64
 			mov rdi, rbx
 			mov rsi, r12
 			mov rdx, r13
-			call parse_buffer_views
+			if_abi win64_x64
+				call _gl_parse_buffer_views
+			else
+				call parse_buffer_views
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4479,7 +5802,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_accessors]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .k_mat
 			test ebp, 2
@@ -4488,7 +5815,11 @@ elseif_arch x86_64
 			mov rdi, rbx
 			mov rsi, r12
 			mov rdx, r13
-			call parse_accessors
+			if_abi win64_x64
+				call _gl_parse_accessors
+			else
+				call parse_accessors
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4498,7 +5829,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_materials]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .k_mesh
 			test ebp, 4
@@ -4507,7 +5842,11 @@ elseif_arch x86_64
 			mov rdi, rbx
 			mov rsi, r12
 			mov rdx, r13
-			call parse_materials
+			if_abi win64_x64
+				call _gl_parse_materials
+			else
+				call parse_materials
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4517,7 +5856,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_meshes]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .k_node
 			test ebp, 8
@@ -4526,7 +5869,11 @@ elseif_arch x86_64
 			mov rdi, rbx
 			mov rsi, r12
 			mov rdx, r13
-			call parse_meshes
+			if_abi win64_x64
+				call _gl_parse_meshes
+			else
+				call parse_meshes
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4536,7 +5883,11 @@ elseif_arch x86_64
 			mov rsi, qword [rsp + frame.ke]
 			mov rdx, qword [rsp + frame.kesc]
 			lea rcx, [rel js_nodes]
-			call json.string_equals_cstr
+			if_abi win64_x64
+				call _gl_json_string_equals_cstr
+			else
+				call json.string_equals_cstr
+			end
 			test rax, rax
 			jz .k_skip
 			test ebp, 16
@@ -4545,7 +5896,11 @@ elseif_arch x86_64
 			mov rdi, rbx
 			mov rsi, r12
 			mov rdx, r13
-			call parse_nodes
+			if_abi win64_x64
+				call _gl_parse_nodes
+			else
+				call parse_nodes
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4553,14 +5908,22 @@ elseif_arch x86_64
 		.k_skip:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.skip_value
+			if_abi win64_x64
+				call _gl_json_skip_value
+			else
+				call json.skip_value
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
 		.top_step:
 			mov rdi, rbx
 			mov rsi, r12
-			call json.object_step
+			if_abi win64_x64
+				call _gl_json_object_step
+			else
+				call json.object_step
+			end
 			test rax, rax
 			jz .fail
 			mov rbx, rax
@@ -4569,11 +5932,19 @@ elseif_arch x86_64
 		.top_done:
 			mov rdi, rbx
 			mov rsi, r12
-			call prs.skip_ws
+			if_abi win64_x64
+				call _gl_prs_skip_ws
+			else
+				call prs.skip_ws
+			end
 			cmp rax, r12
 			jne .fail
 			mov rdi, r13
-			call validate
+			if_abi win64_x64
+				call _gl_validate
+			else
+				call validate
+			end
 			jmp .done
 		.fail:
 			xor eax, eax
@@ -4583,7 +5954,25 @@ elseif_arch x86_64
 
 		align 16
 		// parse_glb(rdi=glb_ptr, rsi=glb_len, rdx=GltfAsset*) -> rax=1 ok / 0 fail
-	parse_glb:
+		if_abi win64_x64
+			align 16
+		parse_glb:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_parse_glb
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_parse_glb:
+		else
+		parse_glb:
+		end
 		frame save rbx, r12, r13, align 16
 			test rdi, rdi
 			jz .fail
@@ -4646,7 +6035,11 @@ elseif_arch x86_64
 			mov rsi, r9                     // json_len
 			mov rdx, rbx                    // bin_ptr
 			mov rcx, r12                    // bin_len
-			call parse_json
+			if_abi win64_x64
+				call _gl_parse_json
+			else
+				call parse_json
+			end
 			jmp .done
 		.fail:
 			xor eax, eax
@@ -4657,7 +6050,45 @@ elseif_arch x86_64
 		align 16
 		// node_local_matrix(rdi=GltfAsset*, rsi=node_idx, rdx=out_mat4*) -> rax=1 ok / 0 fail
 		// Delegates TRS -> Mat4 directly to std/gfx/math3d.asm (`m3d.mat4_from_trs`).
-	node_local_matrix:
+		if_abi win64_x64
+			align 16
+		node_local_matrix:
+			push rdi
+			push rsi
+			sub rsp, 168
+			movaps [rsp + 0], xmm6
+			movaps [rsp + 16], xmm7
+			movaps [rsp + 32], xmm8
+			movaps [rsp + 48], xmm9
+			movaps [rsp + 64], xmm10
+			movaps [rsp + 80], xmm11
+			movaps [rsp + 96], xmm12
+			movaps [rsp + 112], xmm13
+			movaps [rsp + 128], xmm14
+			movaps [rsp + 144], xmm15
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_node_local_matrix
+			movaps xmm6, [rsp + 0]
+			movaps xmm7, [rsp + 16]
+			movaps xmm8, [rsp + 32]
+			movaps xmm9, [rsp + 48]
+			movaps xmm10, [rsp + 64]
+			movaps xmm11, [rsp + 80]
+			movaps xmm12, [rsp + 96]
+			movaps xmm13, [rsp + 112]
+			movaps xmm14, [rsp + 128]
+			movaps xmm15, [rsp + 144]
+			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_node_local_matrix:
+		else
+		node_local_matrix:
+		end
 		frame save rbx, align 16
 			test rdi, rdi
 			jz .fail
@@ -4685,7 +6116,11 @@ elseif_arch x86_64
 			lea rsi, [rcx + GltfNode.tx]
 			lea rdx, [rcx + GltfNode.rx]
 			lea rcx, [rcx + GltfNode.sx]
-			call m3d.mat4_from_trs
+			if_abi win64_x64
+				call _gl_m3d_mat4_from_trs
+			else
+				call m3d.mat4_from_trs
+			end
 			mov eax, 1
 			jmp .done
 		.fail:
@@ -4696,7 +6131,45 @@ elseif_arch x86_64
 
 		align 16
 		// node_world_matrix(rdi=GltfAsset*, rsi=node_idx, rdx=out_mat4*) -> rax=1 ok / 0 fail
-	node_world_matrix:
+		if_abi win64_x64
+			align 16
+		node_world_matrix:
+			push rdi
+			push rsi
+			sub rsp, 168
+			movaps [rsp + 0], xmm6
+			movaps [rsp + 16], xmm7
+			movaps [rsp + 32], xmm8
+			movaps [rsp + 48], xmm9
+			movaps [rsp + 64], xmm10
+			movaps [rsp + 80], xmm11
+			movaps [rsp + 96], xmm12
+			movaps [rsp + 112], xmm13
+			movaps [rsp + 128], xmm14
+			movaps [rsp + 144], xmm15
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_node_world_matrix
+			movaps xmm6, [rsp + 0]
+			movaps xmm7, [rsp + 16]
+			movaps xmm8, [rsp + 32]
+			movaps xmm9, [rsp + 48]
+			movaps xmm10, [rsp + 64]
+			movaps xmm11, [rsp + 80]
+			movaps xmm12, [rsp + 96]
+			movaps xmm13, [rsp + 112]
+			movaps xmm14, [rsp + 128]
+			movaps xmm15, [rsp + 144]
+			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_node_world_matrix:
+		else
+		node_world_matrix:
+		end
 		frame save rbx, r12, r13, r14, locals(par_m: u8[64], tmp_m: u8[64]), align 16
 			test rdi, rdi
 			jz .fail
@@ -4706,7 +6179,11 @@ elseif_arch x86_64
 			mov r12, rsi
 			mov r13, rdx
 
-			call node_local_matrix
+			if_abi win64_x64
+				call _gl_node_local_matrix
+			else
+				call node_local_matrix
+			end
 			test rax, rax
 			jz .fail
 
@@ -4724,13 +6201,21 @@ elseif_arch x86_64
 			mov rdi, rbx
 			mov rsi, r12
 			lea rdx, [rsp + frame.par_m]
-			call node_local_matrix
+			if_abi win64_x64
+				call _gl_node_local_matrix
+			else
+				call node_local_matrix
+			end
 			test rax, rax
 			jz .fail
 			lea rdi, [rsp + frame.tmp_m]
 			lea rsi, [rsp + frame.par_m]
 			mov rdx, r13
-			call m3d.mat4_mul
+			if_abi win64_x64
+				call _gl_m3d_mat4_mul
+			else
+				call m3d.mat4_mul
+			end
 			movups xmm0, oword [rsp + frame.tmp_m + 0]
 			movups xmm1, oword [rsp + frame.tmp_m + 16]
 			movups xmm2, oword [rsp + frame.tmp_m + 32]
@@ -4751,7 +6236,25 @@ elseif_arch x86_64
 
 		align 16
 		// read_component_f32(rdi=ptr, esi=comp_type, edx=normalized) -> xmm0=f32
-	read_component_f32:
+		if_abi win64_x64
+			align 16
+		read_component_f32:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _gl_read_component_f32
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_read_component_f32:
+		else
+		read_component_f32:
+		end
 		cmp esi, GLTF_COMP_F32
 		jne .not_f32
 		movss xmm0, dword [rdi]
@@ -4777,8 +6280,30 @@ elseif_arch x86_64
 		align 16
 		// extract_primitive(rdi=GltfAsset*, rsi=prim_idx, rdx=GltfVertex* verts_out, rcx=max_verts,
 		//                        r8=u32* idx_out, r9=max_idx, [rsp+8]=u32* out_nv_ni[2]) -> rax=1 ok / 0 fail
-	extract_primitive:
-		mov r10, qword [rsp + 8]
+		if_abi win64_x64
+			align 16
+		extract_primitive:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 64]
+			mov r9, [rsp + 72]
+			mov r10, qword [rsp + 80]
+			call _gl_extract_primitive
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_extract_primitive:
+		else
+		extract_primitive:
+			mov r10, qword [rsp + 8]
+		end
 		frame save rbx, rbp, r12, r13, r14, locals(idx_out: u64, max_idx: u64, out_nv_ni: u64, acc_ptr: u64, comp_type: u64, comp_size: u64, elem_comps: u64, stride: u64, verts_out: u64), align 16
 			test rdi, rdi
 			jz .fail
@@ -4922,13 +6447,21 @@ elseif_arch x86_64
 			mov rdi, rbp
 			mov esi, dword [rsp + frame.comp_type]
 			mov edx, dword [r14 + GltfAccessor.normalized]
-			call read_component_f32
+			if_abi win64_x64
+				call _gl_read_component_f32
+			else
+				call read_component_f32
+			end
 			movss dword [r10 + GltfVertex.u], xmm0
 			mov rdi, rbp
 			add rdi, qword [rsp + frame.comp_size]
 			mov esi, dword [rsp + frame.comp_type]
 			mov edx, dword [r14 + GltfAccessor.normalized]
-			call read_component_f32
+			if_abi win64_x64
+				call _gl_read_component_f32
+			else
+				call read_component_f32
+			end
 			movss dword [r10 + GltfVertex.v], xmm0
 			add rbp, qword [rsp + frame.stride]
 			add r10, GltfVertex.SIZE
@@ -4979,17 +6512,29 @@ elseif_arch x86_64
 			mov rdi, rbp
 			mov esi, dword [rsp + frame.comp_type]
 			mov edx, dword [r14 + GltfAccessor.normalized]
-			call read_component_f32
+			if_abi win64_x64
+				call _gl_read_component_f32
+			else
+				call read_component_f32
+			end
 			movss dword [r10 + GltfVertex.cr], xmm0
 			lea rdi, [rbp + r11]
 			mov esi, dword [rsp + frame.comp_type]
 			mov edx, dword [r14 + GltfAccessor.normalized]
-			call read_component_f32
+			if_abi win64_x64
+				call _gl_read_component_f32
+			else
+				call read_component_f32
+			end
 			movss dword [r10 + GltfVertex.cg], xmm0
 			lea rdi, [rbp + r11 * 2]
 			mov esi, dword [rsp + frame.comp_type]
 			mov edx, dword [r14 + GltfAccessor.normalized]
-			call read_component_f32
+			if_abi win64_x64
+				call _gl_read_component_f32
+			else
+				call read_component_f32
+			end
 			movss dword [r10 + GltfVertex.cb], xmm0
 			cmp dword [rsp + frame.elem_comps], 4
 			jne .c_nx
@@ -4997,7 +6542,11 @@ elseif_arch x86_64
 			add rdi, r11
 			mov esi, dword [rsp + frame.comp_type]
 			mov edx, dword [r14 + GltfAccessor.normalized]
-			call read_component_f32
+			if_abi win64_x64
+				call _gl_read_component_f32
+			else
+				call read_component_f32
+			end
 			movss dword [r10 + GltfVertex.ca], xmm0
 		.c_nx:
 			add rbp, qword [rsp + frame.stride]
@@ -5091,8 +6640,50 @@ elseif_arch x86_64
 		// bake_adreno_vertices(rdi=GltfVertex*, rsi=count, rdx=MaterialPbr* (or NULL), rcx=Mat4* model (or NULL),
 		//                        r8=f32* cam_pos3, r9=f32* light_dir3, [rsp+8]=AdrenoVertex* out) -> rax=1 ok / 0 fail
 		// Delegates 3x3 normal matrix, point/vector transforms to std/gfx/math3d.asm and GGX shading to std/gfx/material.asm.
-	bake_adreno_vertices:
-		mov r10, qword [rsp + 8]
+		if_abi win64_x64
+			align 16
+		bake_adreno_vertices:
+			push rdi
+			push rsi
+			sub rsp, 168
+			movaps [rsp + 0], xmm6
+			movaps [rsp + 16], xmm7
+			movaps [rsp + 32], xmm8
+			movaps [rsp + 48], xmm9
+			movaps [rsp + 64], xmm10
+			movaps [rsp + 80], xmm11
+			movaps [rsp + 96], xmm12
+			movaps [rsp + 112], xmm13
+			movaps [rsp + 128], xmm14
+			movaps [rsp + 144], xmm15
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 224]
+			mov r9, [rsp + 232]
+			mov r10, qword [rsp + 240]
+			call _gl_bake_adreno_vertices
+			movaps xmm6, [rsp + 0]
+			movaps xmm7, [rsp + 16]
+			movaps xmm8, [rsp + 32]
+			movaps xmm9, [rsp + 48]
+			movaps xmm10, [rsp + 64]
+			movaps xmm11, [rsp + 80]
+			movaps xmm12, [rsp + 96]
+			movaps xmm13, [rsp + 112]
+			movaps xmm14, [rsp + 128]
+			movaps xmm15, [rsp + 144]
+			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_gl_bake_adreno_vertices:
+		else
+		bake_adreno_vertices:
+			mov r10, qword [rsp + 8]
+		end
 		frame save rbx, rbp, r12, r13, r14, locals(out_ptr: u64, cur_vout: u64, count: u64, def_mat: u8[64], nmat: u8[36], wnrm: u8[12], vdir: u8[12], ldir: u8[12], cpos: u8[12]), align 16
 			test rdi, rdi
 			jz .fail
@@ -5125,13 +6716,21 @@ elseif_arch x86_64
 			jnz .mat_ok
 			lea r13, [rsp + frame.def_mat]
 			mov rdi, r13
-			call mat.init_gltf_default
+			if_abi win64_x64
+				call _gl_mat_init_gltf_default
+			else
+				call mat.init_gltf_default
+			end
 		.mat_ok:
 			test r14, r14
 			jz .v_start
 			lea rdi, [rsp + frame.nmat]
 			mov rsi, r14
-			call m3d.mat3_normal_from_mat4
+			if_abi win64_x64
+				call _gl_m3d_mat3_normal_from_mat4
+			else
+				call m3d.mat3_normal_from_mat4
+			end
 
 		.v_start:
 			xor r12d, r12d
@@ -5151,7 +6750,11 @@ elseif_arch x86_64
 			mov rdi, rax
 			mov rsi, r14
 			mov rdx, rbp
-			call m3d.mat4_transform_point3
+			if_abi win64_x64
+				call _gl_m3d_mat4_transform_point3
+			else
+				call m3d.mat4_transform_point3
+			end
 			jmp .pos_w
 		.pos_id:
 			mov ecx, dword [rbp + GltfVertex.px]
@@ -5181,7 +6784,11 @@ elseif_arch x86_64
 			lea rdi, [rsp + frame.wnrm]
 			lea rsi, [rsp + frame.nmat]
 			lea rdx, [rbp + GltfVertex.nx]
-			call m3d.mat3_transform_vec3
+			if_abi win64_x64
+				call _gl_m3d_mat3_transform_vec3
+			else
+				call m3d.mat3_transform_vec3
+			end
 			jmp .shade
 		.nrm_id:
 			mov ecx, dword [rbp + GltfVertex.nx]
@@ -5199,7 +6806,11 @@ elseif_arch x86_64
 			lea r8, [rbp + GltfVertex.cr]
 			mov r9, qword [rsp + frame.cur_vout]
 			add r9, AdrenoVertex.cr
-			call mat.shade_lit
+			if_abi win64_x64
+				call _gl_mat_shade_lit
+			else
+				call mat.shade_lit
+			end
 
 			add r12, 1
 			jmp .v_lp

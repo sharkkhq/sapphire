@@ -10,10 +10,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Caller-Owned Structs ----
 
 // 2D ARGB8888 surface descriptor (40 bytes, align 8)
@@ -124,24 +120,59 @@ assert BlitRoundOp.h         == 20
 assert BlitRoundOp.radius_px == 24
 assert BlitRoundOp.mode      == 28
 
+// 2D signed rectangle descriptor (16 bytes, align 4) for <= 4-arg cross-ABI callers
+struct BlitRect, layout=c
+	x: i32 // hydro: i32
+	y: i32 // hydro: i32
+	w: i32 // hydro: i32
+	h: i32 // hydro: i32
+end
+
+assert BlitRect.SIZE  == 16
+assert BlitRect.ALIGN == 4
+assert BlitRect.x     == 0
+assert BlitRect.y     == 4
+assert BlitRect.w     == 8
+assert BlitRect.h     == 12
+
 // ---- Routine Contracts ----
 
 // hydro: function surface_init(surf: *BlitSurface, pixels: *u32, width: u32, height: u32, stride_px: u32): i64
-contract surface_init
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
-	stack_max 0
-	stack_net 0
+if_abi win64_x64
+	contract surface_init
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+else
+	contract surface_init
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
 end
 
 // hydro: function set_clip(surf: *BlitSurface, x0: i32, y0: i32, x1: i32, y1: i32)
-contract set_clip
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   none
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
-	stack_max 0
-	stack_net 0
+if_abi win64_x64
+	contract set_clip
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+else
+	contract set_clip
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
 end
 
 // hydro: function mul255(a: u32, b: u32): u32
@@ -166,107 +197,217 @@ end
 contract blend_over
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 16
+	stack_net 0
+end
+
+// hydro: function fill_rect_op(surf: *BlitSurface, rect: *const BlitRect, argb: u32)
+// Opt-in <= 4-arg wrapper (emitted via `emit blit.text_op`)
+contract fill_rect_op
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
 	stack_net 0
 end
 
 // hydro: function fill_rect(surf: *BlitSurface, x: i32, y: i32, w: i32, h: i32, argb: u32)
-contract fill_rect
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+if_abi win64_x64
+	contract fill_rect
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 96
+		stack_net 0
+	end
+else
+	contract fill_rect
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 96
+		stack_net 0
+	end
+end
+
+// hydro: function blend_color_rect_op(surf: *BlitSurface, rect: *const BlitRect, premul_argb: u32)
+// Opt-in <= 4-arg wrapper (emitted via `emit blit.text_op`)
+contract blend_color_rect_op
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 56
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
 	stack_net 0
 end
 
 // hydro: function blend_color_rect(surf: *BlitSurface, x: i32, y: i32, w: i32, h: i32, premul_argb: u32)
-contract blend_color_rect
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 96
-	stack_net 0
+if_abi win64_x64
+	contract blend_color_rect
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
+else
+	contract blend_color_rect
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
 end
 
 // hydro: function alpha_mask_strided(surf: *BlitSurface, dx: i32, dy: i32, view: *const BlitMaskView, premul_argb: u32, gamma_lut: *const u8)
-contract alpha_mask_strided
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 128
-	stack_net 0
+if_abi win64_x64
+	contract alpha_mask_strided
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 192
+		stack_net 0
+	end
+else
+	contract alpha_mask_strided
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 192
+		stack_net 0
+	end
 end
 
 // hydro: function alpha_mask(surf: *BlitSurface, dx: i32, dy: i32, cov: *const u8, dims_wh: u32, premul_argb: u32)
-contract alpha_mask
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 160
-	stack_net 0
+if_abi win64_x64
+	contract alpha_mask
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 320
+		stack_net 0
+	end
+else
+	contract alpha_mask
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 320
+		stack_net 0
+	end
 end
 
 // hydro: function alpha_mask_gamma(surf: *BlitSurface, dx: i32, dy: i32, cov: *const u8, dims_wh: u32, premul_argb: u32)
-contract alpha_mask_gamma
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 160
-	stack_net 0
+if_abi win64_x64
+	contract alpha_mask_gamma
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 320
+		stack_net 0
+	end
+else
+	contract alpha_mask_gamma
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 320
+		stack_net 0
+	end
 end
 
 // hydro: function fill_round_rect_aa(surf: *BlitSurface, x: i32, y: i32, dims_wh: u32, radius: u32, premul_argb: u32)
-contract fill_round_rect_aa
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 256
-	stack_net 0
+if_abi win64_x64
+	contract fill_round_rect_aa
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 448
+		stack_net 0
+	end
+else
+	contract fill_round_rect_aa
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 448
+		stack_net 0
+	end
 end
 
 // hydro: function fill_disc_aa(surf: *BlitSurface, cx: i32, cy: i32, radius: u32, premul_argb: u32)
-contract fill_disc_aa
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 256
-	stack_net 0
+if_abi win64_x64
+	contract fill_disc_aa
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 576
+		stack_net 0
+	end
+else
+	contract fill_disc_aa
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 576
+		stack_net 0
+	end
 end
 
 // hydro: function lerp_rgb(c0: u32, c1: u32, t: u32): u32
 contract lerp_rgb
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 16
 	stack_net 0
 end
 
 // hydro: function blend_straight_rect(surf: *BlitSurface, x: i32, y: i32, w: i32, h: i32, color_straight_argb: u32)
-contract blend_straight_rect
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 112
-	stack_net 0
+if_abi win64_x64
+	contract blend_straight_rect
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 320
+		stack_net 0
+	end
+else
+	contract blend_straight_rect
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 320
+		stack_net 0
+	end
 end
 
 // hydro: function vgrad_rect(surf: *BlitSurface, x: i32, y: i32, dims_wh: u32, top_color: u32, bot_color: u32)
-contract vgrad_rect
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 128
-	stack_net 0
+if_abi win64_x64
+	contract vgrad_rect
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 192
+		stack_net 0
+	end
+else
+	contract vgrad_rect
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 192
+		stack_net 0
+	end
 end
 
 // hydro: function relative_luminance_u16(rgb: u32): u32
 contract relative_luminance_u16
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 16
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
 	stack_net 0
 end
 
@@ -274,8 +415,8 @@ end
 contract contrast_adjust_rgb
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 112
+	clobbers  abi.volatile_gp, flags
+	stack_max 144
 	stack_net 0
 end
 
@@ -311,8 +452,8 @@ end
 contract surface_validate
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 16
 	stack_net 0
 end
 
@@ -320,7 +461,7 @@ end
 contract premul_px
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 32
 	stack_net 0
 end
@@ -329,8 +470,8 @@ end
 contract unpremul_px
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 48
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -338,8 +479,8 @@ end
 contract premul_buffer
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 64
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -347,7 +488,7 @@ end
 contract copy_opaque
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 128
 	stack_net 0
 end
@@ -356,8 +497,8 @@ end
 contract copy_premul
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 144
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
 	stack_net 0
 end
 
@@ -365,7 +506,7 @@ end
 contract scale_nearest
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 256
 	stack_net 0
 end
@@ -374,8 +515,8 @@ end
 contract scale_bilinear
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 384
+	clobbers  abi.volatile_gp, flags
+	stack_max 416
 	stack_net 0
 end
 
@@ -383,8 +524,8 @@ end
 contract copy_rounded
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 400
+	clobbers  abi.volatile_gp, flags
+	stack_max 464
 	stack_net 0
 end
 
@@ -406,9 +547,17 @@ region text, align=16
 // surface_init(arg0=surf, arg1=pixels, arg2=w, arg3=h, arg4=stride_px) -> ret0=0 ok / -1 err
 surface_init:
 	do
-		let surf @ abi.arg0, pix @ abi.arg1, w @ abi.arg2, h @ abi.arg3, str @ abi.arg4
+		let surf @ abi.arg0, pix @ abi.arg1, w @ abi.arg2, h @ abi.arg3
 		let res @ abi.ret0
-		let t0 @ abi.t0
+		let t0 @ abi.t0, str @ abi.t1
+
+		if_abi win64_x64
+			mov @str, [rsp + 40]
+		elseif_arch x86_64
+			mov @str, r8
+		elseif_arch aarch64
+			mov @str, x4
+		end
 
 		if surf == 0 then
 			res = -1
@@ -450,8 +599,16 @@ surface_init:
 // set_clip(arg0=surf, arg1=x0:i32, arg2=y0:i32, arg3=x1:i32, arg4=y1:i32)
 set_clip:
 	do
-		let surf @ abi.arg0, lx0 @ abi.arg1, ly0 @ abi.arg2, lx1 @ abi.arg3, ly1 @ abi.arg4
+		let surf @ abi.arg0, lx0 @ abi.arg1, ly0 @ abi.arg2, lx1 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
 
 		if surf == 0 then
 			ret
@@ -463,12 +620,10 @@ set_clip:
 		ly0 >>>= 32
 		lx1 <<= 32
 		lx1 >>>= 32
-		ly1 <<= 32
-		ly1 >>>= 32
+		t1 <<= 32
+		t1 >>>= 32
 
 		t0:32 = mem32[surf + BlitSurface.width]
-		t1:32 = mem32[surf + BlitSurface.height]
-
 		if lx0 <s 0 then
 			lx0 = 0
 		end
@@ -482,23 +637,24 @@ set_clip:
 			lx1 = t0
 		end
 
+		t0:32 = mem32[surf + BlitSurface.height]
 		if ly0 <s 0 then
 			ly0 = 0
 		end
-		if ly0 >s t1 then
-			ly0 = t1
+		if ly0 >s t0 then
+			ly0 = t0
 		end
-		if ly1 <s ly0 then
-			ly1 = ly0
+		if t1 <s ly0 then
+			t1 = ly0
 		end
-		if ly1 >s t1 then
-			ly1 = t1
+		if t1 >s t0 then
+			t1 = t0
 		end
 
 		mem32[surf + BlitSurface.clip_x0] = lx0:32
 		mem32[surf + BlitSurface.clip_y0] = ly0:32
 		mem32[surf + BlitSurface.clip_x1] = lx1:32
-		mem32[surf + BlitSurface.clip_y1] = ly1:32
+		mem32[surf + BlitSurface.clip_y1] = t1:32
 		ret
 	end
 
@@ -660,7 +816,7 @@ _blit_scale_premul:
 blend_over:
 	do
 		let dst @ abi.arg0, src @ abi.arg1
-		let inv_a @ abi.arg2, acc @ abi.arg3, s_c @ abi.arg4
+		let inv_a @ abi.arg2, acc @ abi.arg3, s_c @ abi.s0
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
@@ -671,84 +827,86 @@ blend_over:
 			res:32 := src:32
 			ret
 		end
-		inv_a = 255
-		inv_a -= t0
+		frame save abi.s0
+			inv_a = 255
+			inv_a -= t0
 
-		// A lane
-		t1 = dst
-		t1 >>= 24
-		t1 &= 0xff
-		t1 *= inv_a
-		t1 += 128
-		s_c = t1
-		s_c >>= 8
-		t1 += s_c
-		t1 >>= 8
-		t1 += t0
-		if t1 >u 255 then
-			t1 = 255
+			// A lane
+			t1 = dst
+			t1 >>= 24
+			t1 &= 0xff
+			t1 *= inv_a
+			t1 += 128
+			s_c = t1
+			s_c >>= 8
+			t1 += s_c
+			t1 >>= 8
+			t1 += t0
+			if t1 >u 255 then
+				t1 = 255
+			end
+			acc = t1
+			acc <<= 24
+
+			// R lane
+			t0 = src
+			t0 >>= 16
+			t0 &= 0xff
+			t1 = dst
+			t1 >>= 16
+			t1 &= 0xff
+			t1 *= inv_a
+			t1 += 128
+			s_c = t1
+			s_c >>= 8
+			t1 += s_c
+			t1 >>= 8
+			t1 += t0
+			if t1 >u 255 then
+				t1 = 255
+			end
+			t1 <<= 16
+			acc |= t1
+
+			// G lane
+			t0 = src
+			t0 >>= 8
+			t0 &= 0xff
+			t1 = dst
+			t1 >>= 8
+			t1 &= 0xff
+			t1 *= inv_a
+			t1 += 128
+			s_c = t1
+			s_c >>= 8
+			t1 += s_c
+			t1 >>= 8
+			t1 += t0
+			if t1 >u 255 then
+				t1 = 255
+			end
+			t1 <<= 8
+			acc |= t1
+
+			// B lane
+			t0 = src
+			t0 &= 0xff
+			t1 = dst
+			t1 &= 0xff
+			t1 *= inv_a
+			t1 += 128
+			s_c = t1
+			s_c >>= 8
+			t1 += s_c
+			t1 >>= 8
+			t1 += t0
+			if t1 >u 255 then
+				t1 = 255
+			end
+			acc |= t1
+
+			res = acc
 		end
-		acc = t1
-		acc <<= 24
-
-		// R lane
-		t0 = src
-		t0 >>= 16
-		t0 &= 0xff
-		t1 = dst
-		t1 >>= 16
-		t1 &= 0xff
-		t1 *= inv_a
-		t1 += 128
-		s_c = t1
-		s_c >>= 8
-		t1 += s_c
-		t1 >>= 8
-		t1 += t0
-		if t1 >u 255 then
-			t1 = 255
-		end
-		t1 <<= 16
-		acc |= t1
-
-		// G lane
-		t0 = src
-		t0 >>= 8
-		t0 &= 0xff
-		t1 = dst
-		t1 >>= 8
-		t1 &= 0xff
-		t1 *= inv_a
-		t1 += 128
-		s_c = t1
-		s_c >>= 8
-		t1 += s_c
-		t1 >>= 8
-		t1 += t0
-		if t1 >u 255 then
-			t1 = 255
-		end
-		t1 <<= 8
-		acc |= t1
-
-		// B lane
-		t0 = src
-		t0 &= 0xff
-		t1 = dst
-		t1 &= 0xff
-		t1 *= inv_a
-		t1 += 128
-		s_c = t1
-		s_c >>= 8
-		t1 += s_c
-		t1 >>= 8
-		t1 += t0
-		if t1 >u 255 then
-			t1 = 255
-		end
-		acc |= t1
-
-		res = acc
 		ret
 	end
 
@@ -756,9 +914,20 @@ blend_over:
 // Raw overwrite with 64-bit signed clipping against surface clip rect.
 fill_rect:
 	do
-		let surf @ abi.arg0, rx @ abi.arg1, ry @ abi.arg2, rw @ abi.arg3, rh @ abi.arg4, col @ abi.arg5
+		let surf @ abi.arg0, rx @ abi.arg1, ry @ abi.arg2, rw @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let lx0 @ abi.s0, ly0 @ abi.s1, lx1 @ abi.s2, ly1 @ abi.s3, row_p @ abi.s4
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
 
 		if surf == 0 then
 			ret
@@ -770,22 +939,23 @@ fill_rect:
 		ry >>>= 32
 		rw <<= 32
 		rw >>>= 32
-		rh <<= 32
-		rh >>>= 32
+		t0 <<= 32
+		t0 >>>= 32
 		if rw <=s 0 then
 			ret
 		end
-		if rh <=s 0 then
+		if t0 <=s 0 then
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(str_b: u64)
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(str_b: u64, col: u64)
+			mem64[stack + frame.col] = t1
 			lx0 = rx
 			ly0 = ry
 			lx1 = rx
 			lx1 += rw
 			ly1 = ry
-			ly1 += rh
+			ly1 += t0
 
 			// Clamp against [clip_x0, clip_x1) x [clip_y0, clip_y1)
 			t0:32 = mem32[surf + BlitSurface.clip_x0]
@@ -828,12 +998,13 @@ fill_rect:
 
 					lx1 -= lx0              // count of pixels per row
 					ly1 -= ly0              // count of rows
+					rx = mem64[stack + frame.col]
 					while ly1 ~= 0 do
 						t0 = 0
 						while t0 <u lx1 do
 							t1 = t0
 							t1 <<= 2
-							mem32[row_p + t1] = col:32
+							mem32[row_p + t1] = rx:32
 							t0 += 1
 						end
 						t0 = mem64[stack + frame.str_b]
@@ -850,16 +1021,25 @@ fill_rect:
 // Porter-Duff src-over fill; fast-paths alpha == 0 (no-op) and alpha == 255 (fill_rect).
 blend_color_rect:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let row_p @ abi.s0, str_b @ abi.s1, x_cnt @ abi.s2, y_cnt @ abi.s3, col_s @ abi.s4
+
+		if_abi win64_x64
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t1, x5
+		end
 
 		if a0 == 0 then
 			ret
 		end
 		// Fast path: canonical alpha == 0 -> no-op; alpha == 255 -> raw overwrite fill_rect
-		t0 = a5
+		// Note: tail_invoke fill_rect preserves caller's stack args on win64_x64 and r8/r9/x4/x5 on other ABIs!
+		t0 := t1
 		t0 >>= 24
 		t0 &= 0xff
 		if t0 == 0 then
@@ -869,6 +1049,14 @@ blend_color_rect:
 			tail_invoke fill_rect
 		end
 
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+
 		// Sign-extend i32 args
 		a1 <<= 32
 		a1 >>>= 32
@@ -876,20 +1064,21 @@ blend_color_rect:
 		a2 >>>= 32
 		a3 <<= 32
 		a3 >>>= 32
-		a4 <<= 32
-		a4 >>>= 32
+		t0 <<= 32
+		t0 >>>= 32
 		if a3 <=s 0 then
 			ret
 		end
-		if a4 <=s 0 then
+		if t0 <=s 0 then
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(xi: u64), align 16
-			col_s:32 := a5:32
-			// Compute clipped [x0, x1) x [y0, y1) in a1..a4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(xi: u64, y1: u64), align 16
+			col_s:32 := t1:32
+			// Compute clipped [x0, x1) x [y0, y1)
 			a3 += a1
-			a4 += a2
+			t0 += a2
+			mem64[stack + frame.y1] = t0
 
 			t0:32 = mem32[a0 + BlitSurface.clip_x0]
 			if a1 <s t0 then
@@ -912,12 +1101,13 @@ blend_color_rect:
 			if t0 >u t1 then
 				t0 = t1
 			end
-			if a4 >s t0 then
-				a4 = t0
+			t1 = mem64[stack + frame.y1]
+			if t1 >s t0 then
+				t1 = t0
 			end
 
 			if a1 <s a3 then
-				if a2 <s a4 then
+				if a2 <s t1 then
 					str_b:32 = mem32[a0 + BlitSurface.stride_px]
 					str_b <<= 2
 					row_p = a2
@@ -930,7 +1120,7 @@ blend_color_rect:
 
 					x_cnt = a3
 					x_cnt -= a1
-					y_cnt = a4
+					y_cnt = t1
 					y_cnt -= a2
 
 					while y_cnt ~= 0 do
@@ -940,7 +1130,7 @@ blend_color_rect:
 							t0 <<= 2
 							a0:32 = mem32[row_p + t0]
 							a1 = col_s
-							invoke blend_over
+							invoke blend_over // advise:ignore alias-clobber
 							t0 = mem64[stack + frame.xi]
 							t1 = t0
 							t1 <<= 2
@@ -961,10 +1151,21 @@ blend_color_rect:
 // Composites an 8-bit strided coverage mask tinted with premul_argb onto surf using Porter-Duff src-over.
 alpha_mask_strided:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let drow @ abi.s0, mrow @ abi.s1, x_cnt @ abi.s2, y_cnt @ abi.s3, col_s @ abi.s4
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
 
 		if a0 == 0 then
 			ret
@@ -972,140 +1173,139 @@ alpha_mask_strided:
 		if a3 == 0 then
 			ret
 		end
-		// Fast path: alpha == 0 paint is a no-op
-		t0 = a4
-		t0 >>= 24
-		t0 &= 0xff
-		if t0 == 0 then
-			ret
-		end
 
-		// Validate mask view
-		t0 = mem64[a3 + BlitMaskView.ptr]
-		if t0 == 0 then
-			ret
-		end
-		t0 = mem16[a3 + BlitMaskView.w]
-		if t0 == 0 then
-			ret
-		end
-		t1 = mem16[a3 + BlitMaskView.h]
-		if t1 == 0 then
-			ret
-		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dstr: u64, mstr: u64, lut: u64, x0_orig: u64, y0_orig: u64, x1: u64, y1: u64, xi: u64), align 16
+			col_s:32 := t0:32
+			mem64[stack + frame.lut] = t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dstr: u64, mstr: u64, lut: u64, x0_orig: u64, y0_orig: u64, xi: u64), align 16
-			col_s:32 := a4:32
-			mem64[stack + frame.lut] = a5
+			// Fast path: alpha == 0 paint is a no-op
+			t0 = col_s
+			t0 >>= 24
+			t0 &= 0xff
+			if t0 ~= 0 then
+				// Validate mask view
+				t0 = mem64[a3 + BlitMaskView.ptr]
+				if t0 ~= 0 then
+					t0 = mem16[a3 + BlitMaskView.w]
+					t1 = mem16[a3 + BlitMaskView.h]
+					if t0 ~= 0 then
+						if t1 ~= 0 then
+							// Sign-extend dx, dy
+							a1 <<= 32
+							a1 >>>= 32
+							a2 <<= 32
+							a2 >>>= 32
+							mem64[stack + frame.x0_orig] = a1
+							mem64[stack + frame.y0_orig] = a2
 
-			// Sign-extend dx, dy
-			a1 <<= 32
-			a1 >>>= 32
-			a2 <<= 32
-			a2 >>>= 32
-			mem64[stack + frame.x0_orig] = a1
-			mem64[stack + frame.y0_orig] = a2
+							t0 += a1
+							mem64[stack + frame.x1] = t0
+							t1 += a2
+							mem64[stack + frame.y1] = t1
 
-			t0 = mem16[a3 + BlitMaskView.w]
-			t1 = mem16[a3 + BlitMaskView.h]
-			a4 = a1
-			a4 += t0                    // x1
-			a5 = a2
-			a5 += t1                    // y1
+							// Clip [x0, x1) x [y0, y1) against BlitSurface clip rect
+							t0:32 = mem32[a0 + BlitSurface.clip_x0]
+							if a1 <s t0 then
+								a1 = t0
+							end
+							t0:32 = mem32[a0 + BlitSurface.clip_y0]
+							if a2 <s t0 then
+								a2 = t0
+							end
+							t0:32 = mem32[a0 + BlitSurface.clip_x1]
+							t1:32 = mem32[a0 + BlitSurface.width]
+							if t0 >u t1 then
+								t0 = t1
+							end
+							t1 = mem64[stack + frame.x1]
+							if t1 >s t0 then
+								t1 = t0
+								mem64[stack + frame.x1] = t1
+							end
+							t0:32 = mem32[a0 + BlitSurface.clip_y1]
+							t1:32 = mem32[a0 + BlitSurface.height]
+							if t0 >u t1 then
+								t0 = t1
+							end
+							t1 = mem64[stack + frame.y1]
+							if t1 >s t0 then
+								t1 = t0
+								mem64[stack + frame.y1] = t1
+							end
 
-			// Clip [x0, x1) x [y0, y1) against BlitSurface clip rect
-			t0:32 = mem32[a0 + BlitSurface.clip_x0]
-			if a1 <s t0 then
-				a1 = t0
-			end
-			t0:32 = mem32[a0 + BlitSurface.clip_y0]
-			if a2 <s t0 then
-				a2 = t0
-			end
-			t0:32 = mem32[a0 + BlitSurface.clip_x1]
-			t1:32 = mem32[a0 + BlitSurface.width]
-			if t0 >u t1 then
-				t0 = t1
-			end
-			if a4 >s t0 then
-				a4 = t0
-			end
-			t0:32 = mem32[a0 + BlitSurface.clip_y1]
-			t1:32 = mem32[a0 + BlitSurface.height]
-			if t0 >u t1 then
-				t0 = t1
-			end
-			if a5 >s t0 then
-				a5 = t0
-			end
+							t0 = mem64[stack + frame.x1]
+							if a1 <s t0 then
+								t1 = mem64[stack + frame.y1]
+								if a2 <s t1 then
+									x_cnt = t0
+									x_cnt -= a1
+									y_cnt = t1
+									y_cnt -= a2
 
-			if a1 <s a4 then
-				if a2 <s a5 then
-					// Destination row pointer & stride in bytes
-					t0:32 = mem32[a0 + BlitSurface.stride_px]
-					t0 <<= 2
-					mem64[stack + frame.dstr] = t0
-					drow = a2
-					drow *= t0
-					t1 = a1
-					t1 <<= 2
-					drow += t1
-					t1 = mem64[a0 + BlitSurface.pixels]
-					drow += t1
-
-					// Source mask row pointer & stride in bytes
-					t0:32 = mem32[a3 + BlitMaskView.stride]
-					mem64[stack + frame.mstr] = t0
-					mrow = a2
-					t1 = mem64[stack + frame.y0_orig]
-					mrow -= t1
-					mrow *= t0
-					t1 = a1
-					mrow += t1
-					t1 = mem64[stack + frame.x0_orig]
-					mrow -= t1
-					t1 = mem64[a3 + BlitMaskView.ptr]
-					mrow += t1
-
-					x_cnt = a4
-					x_cnt -= a1
-					y_cnt = a5
-					y_cnt -= a2
-
-					while y_cnt ~= 0 do
-						t0 = 0
-						mem64[stack + frame.xi] = t0
-						while t0 <u x_cnt do
-							t0 = mem8[mrow + t0]
-							if t0 ~= 0 then
-								// Optional gamma coverage remapping LUT
-								t1 = mem64[stack + frame.lut]
-								if t1 ~= 0 then
-									t0 = mem8[t1 + t0]
-								end
-								if t0 ~= 0 then
-									a0 = col_s
-									a1 = t0
-									invoke _blit_scale_premul
-									a1 = res
-									t0 = mem64[stack + frame.xi]
+									// Destination row pointer & stride in bytes
+									t0:32 = mem32[a0 + BlitSurface.stride_px]
 									t0 <<= 2
-									a0:32 = mem32[drow + t0]
-									invoke blend_over
-									t0 = mem64[stack + frame.xi]
-									t0 <<= 2
-									mem32[drow + t0] = res:32
+									mem64[stack + frame.dstr] = t0
+									drow = a2
+									drow *= t0
+									t1 = a1
+									t1 <<= 2
+									drow += t1
+									t1 = mem64[a0 + BlitSurface.pixels]
+									drow += t1
+
+									// Source mask row pointer & stride in bytes
+									t0:32 = mem32[a3 + BlitMaskView.stride]
+									mem64[stack + frame.mstr] = t0
+									mrow = a2
+									t1 = mem64[stack + frame.y0_orig]
+									mrow -= t1
+									mrow *= t0
+									t1 = a1
+									mrow += t1
+									t1 = mem64[stack + frame.x0_orig]
+									mrow -= t1
+									t1 = mem64[a3 + BlitMaskView.ptr]
+									mrow += t1
+
+									while y_cnt ~= 0 do
+										t0 = 0
+										mem64[stack + frame.xi] = t0
+										while t0 <u x_cnt do
+											t0 = mem8[mrow + t0]
+											if t0 ~= 0 then
+												// Optional gamma coverage remapping LUT
+												t1 = mem64[stack + frame.lut]
+												if t1 ~= 0 then
+													t0 = mem8[t1 + t0]
+												end
+												if t0 ~= 0 then
+													a0 = col_s
+													a1 = t0
+													invoke _blit_scale_premul // advise:ignore alias-clobber
+													a1 = res
+													t0 = mem64[stack + frame.xi]
+													t0 <<= 2
+													a0:32 = mem32[drow + t0]
+													invoke blend_over // advise:ignore alias-clobber
+													t0 = mem64[stack + frame.xi]
+													t0 <<= 2
+													mem32[drow + t0] = res:32
+												end
+											end
+											t0 = mem64[stack + frame.xi]
+											t0 += 1
+											mem64[stack + frame.xi] = t0
+										end
+										t0 = mem64[stack + frame.dstr]
+										drow += t0
+										t0 = mem64[stack + frame.mstr]
+										mrow += t0
+										y_cnt -= 1
+									end
 								end
 							end
-							t0 = mem64[stack + frame.xi]
-							t0 += 1
-							mem64[stack + frame.xi] = t0
 						end
-						t0 = mem64[stack + frame.dstr]
-						drow += t0
-						t0 = mem64[stack + frame.mstr]
-						mrow += t0
-						y_cnt -= 1
 					end
 				end
 			end
@@ -1117,20 +1317,31 @@ alpha_mask_strided:
 // Tight-mask linear blitter pairing directly with std/gfx/icon.asm:get (dims_wh = (h << 16) | w).
 alpha_mask:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
 
 		if a3 == 0 then
 			ret
 		end
-		if a4:32 == 0 then
+		if t0:32 == 0 then
 			ret
 		end
 
-		frame save abi.lr, locals(view: u8[16]), align 16
-			t0 = a4
+		frame save abi.lr, locals(view: u8[16], col: u64), align 16
+			mem64[stack + frame.col] = t1
+			t1 = t0
 			t0 &= 0xffff                // w
-			t1 = a4
 			t1 >>= 16
 			t1 &= 0xffff                // h
 			mem64[stack + frame.view + BlitMaskView.ptr]    = a3
@@ -1139,9 +1350,23 @@ alpha_mask:
 			mem16[stack + frame.view + BlitMaskView.h]      = t1
 
 			addr_stack @a3, frame.view
-			a4 = a5
-			a5 = 0                      // linear (no gamma LUT)
-			invoke alpha_mask_strided
+			t0 = mem64[stack + frame.col]
+			t1 = 0
+			if_abi win64_x64
+				sub rsp, 64
+				mov [rsp + 32], @t0
+				mov [rsp + 40], @t1
+				call alpha_mask_strided
+				add rsp, 64
+			elseif_arch x86_64
+				mov r8, @t0
+				mov r9, @t1
+				call alpha_mask_strided
+			elseif_arch aarch64
+				mov x4, @t0
+				mov x5, @t1
+				bl alpha_mask_strided
+			end
 		end
 		ret
 	end
@@ -1150,20 +1375,31 @@ alpha_mask:
 // Tight-mask gamma-remapped blitter (pow(x/255, 1/1.8) LUT) for crisp anti-aliased text & icons.
 alpha_mask_gamma:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
 
 		if a3 == 0 then
 			ret
 		end
-		if a4:32 == 0 then
+		if t0:32 == 0 then
 			ret
 		end
 
-		frame save abi.lr, locals(view: u8[16]), align 16
-			t0 = a4
+		frame save abi.lr, locals(view: u8[16], col: u64), align 16
+			mem64[stack + frame.col] = t1
+			t1 = t0
 			t0 &= 0xffff                // w
-			t1 = a4
 			t1 >>= 16
 			t1 &= 0xffff                // h
 			mem64[stack + frame.view + BlitMaskView.ptr]    = a3
@@ -1172,9 +1408,23 @@ alpha_mask_gamma:
 			mem16[stack + frame.view + BlitMaskView.h]      = t1
 
 			addr_stack @a3, frame.view
-			a4 = a5
-			addr.near @a5, _blit_gamma_lut
-			invoke alpha_mask_strided
+			t0 = mem64[stack + frame.col]
+			addr.near @t1, _blit_gamma_lut
+			if_abi win64_x64
+				sub rsp, 64
+				mov [rsp + 32], @t0
+				mov [rsp + 40], @t1
+				call alpha_mask_strided
+				add rsp, 64
+			elseif_arch x86_64
+				mov r8, @t0
+				mov r9, @t1
+				call alpha_mask_strided
+			elseif_arch aarch64
+				mov x4, @t0
+				mov x5, @t1
+				bl alpha_mask_strided
+			end
 		end
 		ret
 	end
@@ -1183,328 +1433,394 @@ alpha_mask_gamma:
 // 4x4 SSAA rounded rectangle evaluated against unclipped geometry; fast blend_color_rect for interior bands.
 fill_round_rect_aa:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let surf_s @ abi.s0, px @ abi.s1, py @ abi.s2, r_s @ abi.s3, hits @ abi.s4
 
-		if a0 == 0 then
-			ret
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
 		end
-		t0 = a5
-		t0 >>= 24
-		t0 &= 0xff
-		if t0 == 0 then
+
+		if a0 == 0 then
 			ret
 		end
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ox: u64, oy: u64, w: u64, h: u64, cx0: u64, cy0: u64, cx1: u64, cy1: u64, r2_8: u64, sx: u64, sy: u64, col_s: u64), align 16
 			surf_s = a0
-			a5:32 := a5:32
-			mem64[stack + frame.col_s] = a5
+			t1:32 := t1:32
+			mem64[stack + frame.col_s] = t1
+			r_s:32 := t0:32
 
-			// Sign-extend x, y and unpack dims_wh
-			a1 <<= 32
-			a1 >>>= 32
-			a2 <<= 32
-			a2 >>>= 32
-			mem64[stack + frame.ox] = a1
-			mem64[stack + frame.oy] = a2
-
-			t0 = a3
-			t0 &= 0xffff
-			t1 = a3
-			t1 >>= 16
-			t1 &= 0xffff
-			mem64[stack + frame.w] = t0
-			mem64[stack + frame.h] = t1
-
+			t0 = t1
+			t0 >>= 24
+			t0 &= 0xff
 			if t0 ~= 0 then
-				if t1 ~= 0 then
-					// Clamp radius <= min(w, h) / 2
-					r_s:32 := a4:32
-					a5 = t0
-					if t1 <u a5 then
-						a5 = t1
-					end
-					a5 >>= 1
-					if r_s >u a5 then
-						r_s = a5
-					end
+				// Sign-extend x, y and unpack dims_wh
+				a1 <<= 32
+				a1 >>>= 32
+				a2 <<= 32
+				a2 >>>= 32
+				mem64[stack + frame.ox] = a1
+				mem64[stack + frame.oy] = a2
 
-					if r_s == 0 then
-						a0 = surf_s
-						a1 = mem64[stack + frame.ox]
-						a2 = mem64[stack + frame.oy]
-						a3 = t0
-						a4 = t1
-						a5 = mem64[stack + frame.col_s]
-						invoke blend_color_rect
-					else
-						// Fast full-coverage interior bands:
-						//   1. Center vertical band: [ox + r, ox + w - r) x [oy, oy + h)
-						a0 = surf_s
-						a1 = mem64[stack + frame.ox]
-						a1 += r_s
-						a2 = mem64[stack + frame.oy]
-						a3 = mem64[stack + frame.w]
-						t0 = r_s
-						t0 <<= 1
-						a3 -= t0
-						a4 = mem64[stack + frame.h]
-						a5 = mem64[stack + frame.col_s]
-						invoke blend_color_rect
+				t0 = a3
+				t0 &= 0xffff
+				t1 = a3
+				t1 >>= 16
+				t1 &= 0xffff
+				mem64[stack + frame.w] = t0
+				mem64[stack + frame.h] = t1
 
-						//   2. Left middle band: [ox, ox + r) x [oy + r, oy + h - r)
-						a0 = surf_s
-						a1 = mem64[stack + frame.ox]
-						a2 = mem64[stack + frame.oy]
-						a2 += r_s
-						a3 = r_s
-						a4 = mem64[stack + frame.h]
-						t0 = r_s
-						t0 <<= 1
-						a4 -= t0
-						a5 = mem64[stack + frame.col_s]
-						invoke blend_color_rect
-
-						//   3. Right middle band: [ox + w - r, ox + w) x [oy + r, oy + h - r)
-						a0 = surf_s
-						a1 = mem64[stack + frame.ox]
-						t0 = mem64[stack + frame.w]
-						a1 += t0
-						a1 -= r_s
-						a2 = mem64[stack + frame.oy]
-						a2 += r_s
-						a3 = r_s
-						a4 = mem64[stack + frame.h]
-						t0 = r_s
-						t0 <<= 1
-						a4 -= t0
-						a5 = mem64[stack + frame.col_s]
-						invoke blend_color_rect
-
-						// Compute effective clip bounds [cx0, cx1) x [cy0, cy1)
-						t0:32 = mem32[surf_s + BlitSurface.clip_x0]
-						mem64[stack + frame.cx0] = t0
-						t0:32 = mem32[surf_s + BlitSurface.clip_y0]
-						mem64[stack + frame.cy0] = t0
-						t0:32 = mem32[surf_s + BlitSurface.clip_x1]
-						t1:32 = mem32[surf_s + BlitSurface.width]
-						if t0 >u t1 then
-							t0 = t1
+				if t0 ~= 0 then
+					if t1 ~= 0 then
+						// Clamp radius <= min(w, h) / 2
+						a2 = t0
+						if t1 <u a2 then
+							a2 = t1
 						end
-						mem64[stack + frame.cx1] = t0
-						t0:32 = mem32[surf_s + BlitSurface.clip_y1]
-						t1:32 = mem32[surf_s + BlitSurface.height]
-						if t0 >u t1 then
-							t0 = t1
+						a2 >>= 1
+						if r_s >u a2 then
+							r_s = a2
 						end
-						mem64[stack + frame.cy1] = t0
 
-						// r2_8 = (8 * r)^2 in 1/8th-pixel coordinates (odd eighths: 1, 3, 5, 7!)
-						t0 = r_s
-						t0 <<= 3
-						t0 *= t0
-						mem64[stack + frame.r2_8] = t0
+						if r_s == 0 then
+							a0 = surf_s
+							a1 = mem64[stack + frame.ox]
+							a2 = mem64[stack + frame.oy]
+							a3 = t0
+							t0 = t1
+							t1 = mem64[stack + frame.col_s]
+							if_abi win64_x64
+								sub rsp, 64
+								mov [rsp + 32], @t0
+								mov [rsp + 40], @t1
+								call blend_color_rect
+								add rsp, 64
+							elseif_arch x86_64
+								mov r8, @t0
+								mov r9, @t1
+								call blend_color_rect
+							elseif_arch aarch64
+								mov x4, @t0
+								mov x5, @t1
+								bl blend_color_rect
+							end
+						else
+							// Fast full-coverage interior bands:
+							//   1. Center vertical band: [ox + r, ox + w - r) x [oy, oy + h)
+							a0 = surf_s
+							a1 = mem64[stack + frame.ox]
+							a1 += r_s
+							a2 = mem64[stack + frame.oy]
+							a3 = mem64[stack + frame.w]
+							t0 = r_s
+							t0 <<= 1
+							a3 -= t0
+							t0 = mem64[stack + frame.h]
+							t1 = mem64[stack + frame.col_s]
+							if_abi win64_x64
+								sub rsp, 64
+								mov [rsp + 32], @t0
+								mov [rsp + 40], @t1
+								call blend_color_rect
+								add rsp, 64
+							elseif_arch x86_64
+								mov r8, @t0
+								mov r9, @t1
+								call blend_color_rect
+							elseif_arch aarch64
+								mov x4, @t0
+								mov x5, @t1
+								bl blend_color_rect
+							end
 
-						// Evaluate canonical r x r corner quadrant (lx, ly in 0..r-1) once,
-						// and mirror symmetrically into all 4 corners!
-						py = 0
-						while py <u r_s do
-							px = 0
-							while px <u r_s do
-								// 4x4 SSAA in 1/8th-pixel units: center of corner arc is at (8*r, 8*r)
-								hits = 0
-								t0 = 0
-								mem64[stack + frame.sy] = t0
-								while t0 <u 4 do
-									// dy8 = 8*r - (8*py + 2*sy + 1)
-									a1 = py
-									a1 <<= 3
-									t1 = t0
-									t1 <<= 1
-									a1 += t1
-									a1 += 1
-									t1 = r_s
-									t1 <<= 3
-									t1 -= a1
-									a1 = t1
-									a1 *= t1        // dy8^2
+							//   2. Left middle band: [ox, ox + r) x [oy + r, oy + h - r)
+							a0 = surf_s
+							a1 = mem64[stack + frame.ox]
+							a2 = mem64[stack + frame.oy]
+							a2 += r_s
+							a3 = r_s
+							t0 = mem64[stack + frame.h]
+							t1 = r_s
+							t1 <<= 1
+							t0 -= t1
+							t1 = mem64[stack + frame.col_s]
+							if_abi win64_x64
+								sub rsp, 64
+								mov [rsp + 32], @t0
+								mov [rsp + 40], @t1
+								call blend_color_rect
+								add rsp, 64
+							elseif_arch x86_64
+								mov r8, @t0
+								mov r9, @t1
+								call blend_color_rect
+							elseif_arch aarch64
+								mov x4, @t0
+								mov x5, @t1
+								bl blend_color_rect
+							end
 
-									a2 = 0
-									while a2 <u 4 do
-										// dx8 = 8*r - (8*px + 2*sx + 1)
-										a3 = px
-										a3 <<= 3
-										t1 = a2
+							//   3. Right middle band: [ox + w - r, ox + w) x [oy + r, oy + h - r)
+							a0 = surf_s
+							a1 = mem64[stack + frame.ox]
+							t0 = mem64[stack + frame.w]
+							a1 += t0
+							a1 -= r_s
+							a2 = mem64[stack + frame.oy]
+							a2 += r_s
+							a3 = r_s
+							t0 = mem64[stack + frame.h]
+							t1 = r_s
+							t1 <<= 1
+							t0 -= t1
+							t1 = mem64[stack + frame.col_s]
+							if_abi win64_x64
+								sub rsp, 64
+								mov [rsp + 32], @t0
+								mov [rsp + 40], @t1
+								call blend_color_rect
+								add rsp, 64
+							elseif_arch x86_64
+								mov r8, @t0
+								mov r9, @t1
+								call blend_color_rect
+							elseif_arch aarch64
+								mov x4, @t0
+								mov x5, @t1
+								bl blend_color_rect
+							end
+
+							// Compute effective clip bounds [cx0, cx1) x [cy0, cy1)
+							t0:32 = mem32[surf_s + BlitSurface.clip_x0]
+							mem64[stack + frame.cx0] = t0
+							t0:32 = mem32[surf_s + BlitSurface.clip_y0]
+							mem64[stack + frame.cy0] = t0
+							t0:32 = mem32[surf_s + BlitSurface.clip_x1]
+							t1:32 = mem32[surf_s + BlitSurface.width]
+							if t0 >u t1 then
+								t0 = t1
+							end
+							mem64[stack + frame.cx1] = t0
+							t0:32 = mem32[surf_s + BlitSurface.clip_y1]
+							t1:32 = mem32[surf_s + BlitSurface.height]
+							if t0 >u t1 then
+								t0 = t1
+							end
+							mem64[stack + frame.cy1] = t0
+
+							// r2_8 = (8 * r)^2 in 1/8th-pixel coordinates (odd eighths: 1, 3, 5, 7!)
+							t0 = r_s
+							t0 <<= 3
+							t0 *= t0
+							mem64[stack + frame.r2_8] = t0
+
+							// Evaluate canonical r x r corner quadrant (lx, ly in 0..r-1) once,
+							// and mirror symmetrically into all 4 corners!
+							py = 0
+							while py <u r_s do
+								px = 0
+								while px <u r_s do
+									// 4x4 SSAA in 1/8th-pixel units: center of corner arc is at (8*r, 8*r)
+									hits = 0
+									t0 = 0
+									mem64[stack + frame.sy] = t0
+									while t0 <u 4 do
+										// dy8 = 8*r - (8*py + 2*sy + 1)
+										a1 = py
+										a1 <<= 3
+										t1 = t0
 										t1 <<= 1
-										a3 += t1
-										a3 += 1
+										a1 += t1
+										a1 += 1
 										t1 = r_s
 										t1 <<= 3
-										t1 -= a3
-										t1 *= t1    // dx8^2
-										t1 += a1
-										a3 = mem64[stack + frame.r2_8]
-										if t1 <=u a3 then
-											hits += 1
+										t1 -= a1
+										a1 = t1
+										a1 *= t1        // dy8^2
+
+										a2 = 0
+										while a2 <u 4 do
+											// dx8 = 8*r - (8*px + 2*sx + 1)
+											a3 = px
+											a3 <<= 3
+											t1 = a2
+											t1 <<= 1
+											a3 += t1
+											a3 += 1
+											t1 = r_s
+											t1 <<= 3
+											t1 -= a3
+											t1 *= t1    // dx8^2
+											t1 += a1
+											a3 = mem64[stack + frame.r2_8]
+											if t1 <=u a3 then
+												hits += 1
+											end
+											a2 += 1
 										end
-										a2 += 1
+
+										t0 = mem64[stack + frame.sy]
+										t0 += 1
+										mem64[stack + frame.sy] = t0
 									end
 
-									t0 = mem64[stack + frame.sy]
-									t0 += 1
-									mem64[stack + frame.sy] = t0
+									if hits ~= 0 then
+										// Quantize 0..16 -> 0..255 via (hits * 255 + 8) >> 4
+										t0 = hits
+										t0 <<= 8
+										t0 -= hits
+										t0 += 8
+										t0 >>= 4
+										a0 = mem64[stack + frame.col_s]
+										a1 = t0
+										invoke _blit_scale_premul // advise:ignore alias-clobber
+										hits = res      // scaled premul color for all 4 mirrored corner pixels
+
+										// Corner 0: Top-Left (ox + px, oy + py)
+										a2 = mem64[stack + frame.ox]
+										a2 += px
+										a3 = mem64[stack + frame.oy]
+										a3 += py
+										t0 = mem64[stack + frame.cx0]
+										if a2 >=s t0 then
+											t0 = mem64[stack + frame.cx1]
+											if a2 <s t0 then
+												t0 = mem64[stack + frame.cy0]
+												if a3 >=s t0 then
+													t0 = mem64[stack + frame.cy1]
+													if a3 <s t0 then
+														t0:32 = mem32[surf_s + BlitSurface.stride_px]
+														t0 *= a3
+														t0 += a2
+														t0 <<= 2
+														t1 = mem64[surf_s + BlitSurface.pixels]
+														t1 += t0
+														a0:32 = mem32[t1]
+														a1 = hits
+														mem64[stack + frame.sx] = t1
+														invoke blend_over // advise:ignore alias-clobber
+														t1 = mem64[stack + frame.sx]
+														mem32[t1] = res:32
+													end
+												end
+											end
+										end
+
+										// Corner 1: Top-Right (ox + w - 1 - px, oy + py)
+										a2 = mem64[stack + frame.ox]
+										t0 = mem64[stack + frame.w]
+										a2 += t0
+										a2 -= 1
+										a2 -= px
+										a3 = mem64[stack + frame.oy]
+										a3 += py
+										t0 = mem64[stack + frame.cx0]
+										if a2 >=s t0 then
+											t0 = mem64[stack + frame.cx1]
+											if a2 <s t0 then
+												t0 = mem64[stack + frame.cy0]
+												if a3 >=s t0 then
+													t0 = mem64[stack + frame.cy1]
+													if a3 <s t0 then
+														t0:32 = mem32[surf_s + BlitSurface.stride_px]
+														t0 *= a3
+														t0 += a2
+														t0 <<= 2
+														t1 = mem64[surf_s + BlitSurface.pixels]
+														t1 += t0
+														a0:32 = mem32[t1]
+														a1 = hits
+														mem64[stack + frame.sx] = t1
+														invoke blend_over // advise:ignore alias-clobber
+														t1 = mem64[stack + frame.sx]
+														mem32[t1] = res:32
+													end
+												end
+											end
+										end
+
+										// Corner 2: Bottom-Left (ox + px, oy + h - 1 - py)
+										a2 = mem64[stack + frame.ox]
+										a2 += px
+										a3 = mem64[stack + frame.oy]
+										t0 = mem64[stack + frame.h]
+										a3 += t0
+										a3 -= 1
+										a3 -= py
+										t0 = mem64[stack + frame.cx0]
+										if a2 >=s t0 then
+											t0 = mem64[stack + frame.cx1]
+											if a2 <s t0 then
+												t0 = mem64[stack + frame.cy0]
+												if a3 >=s t0 then
+													t0 = mem64[stack + frame.cy1]
+													if a3 <s t0 then
+														t0:32 = mem32[surf_s + BlitSurface.stride_px]
+														t0 *= a3
+														t0 += a2
+														t0 <<= 2
+														t1 = mem64[surf_s + BlitSurface.pixels]
+														t1 += t0
+														a0:32 = mem32[t1]
+														a1 = hits
+														mem64[stack + frame.sx] = t1
+														invoke blend_over // advise:ignore alias-clobber
+														t1 = mem64[stack + frame.sx]
+														mem32[t1] = res:32
+													end
+												end
+											end
+										end
+
+										// Corner 3: Bottom-Right (ox + w - 1 - px, oy + h - 1 - py)
+										a2 = mem64[stack + frame.ox]
+										t0 = mem64[stack + frame.w]
+										a2 += t0
+										a2 -= 1
+										a2 -= px
+										a3 = mem64[stack + frame.oy]
+										t0 = mem64[stack + frame.h]
+										a3 += t0
+										a3 -= 1
+										a3 -= py
+										t0 = mem64[stack + frame.cx0]
+										if a2 >=s t0 then
+											t0 = mem64[stack + frame.cx1]
+											if a2 <s t0 then
+												t0 = mem64[stack + frame.cy0]
+												if a3 >=s t0 then
+													t0 = mem64[stack + frame.cy1]
+													if a3 <s t0 then
+														t0:32 = mem32[surf_s + BlitSurface.stride_px]
+														t0 *= a3
+														t0 += a2
+														t0 <<= 2
+														t1 = mem64[surf_s + BlitSurface.pixels]
+														t1 += t0
+														a0:32 = mem32[t1]
+														a1 = hits
+														mem64[stack + frame.sx] = t1
+														invoke blend_over // advise:ignore alias-clobber
+														t1 = mem64[stack + frame.sx]
+														mem32[t1] = res:32
+													end
+												end
+											end
+										end
+									end
+									px += 1
 								end
-
-								if hits ~= 0 then
-									// Quantize 0..16 -> 0..255 via (hits * 255 + 8) >> 4
-									t0 = hits
-									t0 <<= 8
-									t0 -= hits
-									t0 += 8
-									t0 >>= 4
-									a0 = mem64[stack + frame.col_s]
-									a1 = t0
-									invoke _blit_scale_premul
-									hits = res      // scaled premul color for all 4 mirrored corner pixels
-
-									// Corner 0: Top-Left (ox + px, oy + py)
-									a2 = mem64[stack + frame.ox]
-									a2 += px
-									a3 = mem64[stack + frame.oy]
-									a3 += py
-									t0 = mem64[stack + frame.cx0]
-									if a2 >=s t0 then
-										t0 = mem64[stack + frame.cx1]
-										if a2 <s t0 then
-											t0 = mem64[stack + frame.cy0]
-											if a3 >=s t0 then
-												t0 = mem64[stack + frame.cy1]
-												if a3 <s t0 then
-													t0:32 = mem32[surf_s + BlitSurface.stride_px]
-													t0 *= a3
-													t0 += a2
-													t0 <<= 2
-													t1 = mem64[surf_s + BlitSurface.pixels]
-													t1 += t0
-													a0:32 = mem32[t1]
-													a1 = hits
-													mem64[stack + frame.sx] = t1
-													invoke blend_over
-													t1 = mem64[stack + frame.sx]
-													mem32[t1] = res:32
-												end
-											end
-										end
-									end
-
-									// Corner 1: Top-Right (ox + w - 1 - px, oy + py)
-									a2 = mem64[stack + frame.ox]
-									t0 = mem64[stack + frame.w]
-									a2 += t0
-									a2 -= 1
-									a2 -= px
-									a3 = mem64[stack + frame.oy]
-									a3 += py
-									t0 = mem64[stack + frame.cx0]
-									if a2 >=s t0 then
-										t0 = mem64[stack + frame.cx1]
-										if a2 <s t0 then
-											t0 = mem64[stack + frame.cy0]
-											if a3 >=s t0 then
-												t0 = mem64[stack + frame.cy1]
-												if a3 <s t0 then
-													t0:32 = mem32[surf_s + BlitSurface.stride_px]
-													t0 *= a3
-													t0 += a2
-													t0 <<= 2
-													t1 = mem64[surf_s + BlitSurface.pixels]
-													t1 += t0
-													a0:32 = mem32[t1]
-													a1 = hits
-													mem64[stack + frame.sx] = t1
-													invoke blend_over
-													t1 = mem64[stack + frame.sx]
-													mem32[t1] = res:32
-												end
-											end
-										end
-									end
-
-									// Corner 2: Bottom-Left (ox + px, oy + h - 1 - py)
-									a2 = mem64[stack + frame.ox]
-									a2 += px
-									a3 = mem64[stack + frame.oy]
-									t0 = mem64[stack + frame.h]
-									a3 += t0
-									a3 -= 1
-									a3 -= py
-									t0 = mem64[stack + frame.cx0]
-									if a2 >=s t0 then
-										t0 = mem64[stack + frame.cx1]
-										if a2 <s t0 then
-											t0 = mem64[stack + frame.cy0]
-											if a3 >=s t0 then
-												t0 = mem64[stack + frame.cy1]
-												if a3 <s t0 then
-													t0:32 = mem32[surf_s + BlitSurface.stride_px]
-													t0 *= a3
-													t0 += a2
-													t0 <<= 2
-													t1 = mem64[surf_s + BlitSurface.pixels]
-													t1 += t0
-													a0:32 = mem32[t1]
-													a1 = hits
-													mem64[stack + frame.sx] = t1
-													invoke blend_over
-													t1 = mem64[stack + frame.sx]
-													mem32[t1] = res:32
-												end
-											end
-										end
-									end
-
-									// Corner 3: Bottom-Right (ox + w - 1 - px, oy + h - 1 - py)
-									a2 = mem64[stack + frame.ox]
-									t0 = mem64[stack + frame.w]
-									a2 += t0
-									a2 -= 1
-									a2 -= px
-									a3 = mem64[stack + frame.oy]
-									t0 = mem64[stack + frame.h]
-									a3 += t0
-									a3 -= 1
-									a3 -= py
-									t0 = mem64[stack + frame.cx0]
-									if a2 >=s t0 then
-										t0 = mem64[stack + frame.cx1]
-										if a2 <s t0 then
-											t0 = mem64[stack + frame.cy0]
-											if a3 >=s t0 then
-												t0 = mem64[stack + frame.cy1]
-												if a3 <s t0 then
-													t0:32 = mem32[surf_s + BlitSurface.stride_px]
-													t0 *= a3
-													t0 += a2
-													t0 <<= 2
-													t1 = mem64[surf_s + BlitSurface.pixels]
-													t1 += t0
-													a0:32 = mem32[t1]
-													a1 = hits
-													mem64[stack + frame.sx] = t1
-													invoke blend_over
-													t1 = mem64[stack + frame.sx]
-													mem32[t1] = res:32
-												end
-											end
-										end
-									end
-								end
-								px += 1
+								py += 1
 							end
-							py += 1
 						end
 					end
 				end
@@ -1517,8 +1833,16 @@ fill_round_rect_aa:
 // 4x4 SSAA filled disc centered at (cx, cy) with radius r (1..32767).
 fill_disc_aa:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
 
 		a3:32 := a3:32
 		if a3 == 0 then
@@ -1536,14 +1860,34 @@ fill_disc_aa:
 		a2 >>>= 32
 		a1 -= a3
 		a2 -= a3
-		a5 = a4                     // premul_argb
-		a4 = a3                     // radius
-		t0 = a3
-		t0 <<= 1                    // 2*r
-		a3 = t0
-		a3 <<= 16
-		a3 |= t0                    // ((2*r) << 16) | (2*r)
-		tail_invoke fill_round_rect_aa
+		t0 := a3                    // radius
+		a3 <<= 1                    // 2*r
+		frame save abi.lr, align 16
+			if_abi win64_x64
+				mov @a3, @t0
+				shl @a3, 1
+				shl @a3, 16
+				lea @a3, [@a3 + @t0 * 2]
+				sub rsp, 64
+				mov [rsp + 32], @t0
+				mov [rsp + 40], @t1
+				call fill_round_rect_aa
+				add rsp, 64
+			elseif_arch x86_64
+				mov r8, @t0
+				mov r9, @t1
+				mov @t0, @a3
+				shl @a3, 16
+				or @a3, @t0
+				call fill_round_rect_aa
+			elseif_arch aarch64
+				mov x4, @t0
+				mov x5, @t1
+				orr @a3, @a3, @a3, lsl #16
+				bl fill_round_rect_aa
+			end
+		end
+		ret
 	end
 
 // _blit_udiv64(arg0=num:u64, arg1=den:u64) -> ret0=num/den (0 if den == 0)
@@ -1561,9 +1905,10 @@ _blit_udiv64:
 			udiv @t0, @num, @den
 			mov @res, @t0
 		elseif_arch x86_64
+			mov @t0, @den
 			mov @res, @num
 			xor edx, edx
-			div @den
+			div @t0
 		end
 		ret
 	end
@@ -1574,7 +1919,7 @@ _blit_udiv64:
 lerp_rgb:
 	do
 		let c0 @ abi.arg0, c1 @ abi.arg1, t @ abi.arg2
-		let inv_t @ abi.arg3, acc @ abi.arg4, tmp @ abi.arg5
+		let inv_t @ abi.arg3, acc @ abi.s0
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
@@ -1591,79 +1936,81 @@ lerp_rgb:
 			ret
 		end
 
-		inv_t = 255
-		inv_t -= t
+		frame save abi.s0
+			inv_t = 255
+			inv_t -= t
 
-		// A lane
-		t0 = c0
-		t0 >>= 24
-		t0 &= 0xff
-		t0 *= inv_t
-		t1 = c1
-		t1 >>= 24
-		t1 &= 0xff
-		t1 *= t
-		t0 += t1
-		t0 += 128
-		tmp = t0
-		tmp >>= 8
-		t0 += tmp
-		t0 >>= 8
-		acc = t0
-		acc <<= 24
+			// A lane
+			t0 = c0
+			t0 >>= 24
+			t0 &= 0xff
+			t0 *= inv_t
+			t1 = c1
+			t1 >>= 24
+			t1 &= 0xff
+			t1 *= t
+			t0 += t1
+			t0 += 128
+			t1 = t0
+			t1 >>= 8
+			t0 += t1
+			t0 >>= 8
+			acc = t0
+			acc <<= 24
 
-		// R lane
-		t0 = c0
-		t0 >>= 16
-		t0 &= 0xff
-		t0 *= inv_t
-		t1 = c1
-		t1 >>= 16
-		t1 &= 0xff
-		t1 *= t
-		t0 += t1
-		t0 += 128
-		tmp = t0
-		tmp >>= 8
-		t0 += tmp
-		t0 >>= 8
-		t0 <<= 16
-		acc |= t0
+			// R lane
+			t0 = c0
+			t0 >>= 16
+			t0 &= 0xff
+			t0 *= inv_t
+			t1 = c1
+			t1 >>= 16
+			t1 &= 0xff
+			t1 *= t
+			t0 += t1
+			t0 += 128
+			t1 = t0
+			t1 >>= 8
+			t0 += t1
+			t0 >>= 8
+			t0 <<= 16
+			acc |= t0
 
-		// G lane
-		t0 = c0
-		t0 >>= 8
-		t0 &= 0xff
-		t0 *= inv_t
-		t1 = c1
-		t1 >>= 8
-		t1 &= 0xff
-		t1 *= t
-		t0 += t1
-		t0 += 128
-		tmp = t0
-		tmp >>= 8
-		t0 += tmp
-		t0 >>= 8
-		t0 <<= 8
-		acc |= t0
+			// G lane
+			t0 = c0
+			t0 >>= 8
+			t0 &= 0xff
+			t0 *= inv_t
+			t1 = c1
+			t1 >>= 8
+			t1 &= 0xff
+			t1 *= t
+			t0 += t1
+			t0 += 128
+			t1 = t0
+			t1 >>= 8
+			t0 += t1
+			t0 >>= 8
+			t0 <<= 8
+			acc |= t0
 
-		// B lane
-		t0 = c0
-		t0 &= 0xff
-		t0 *= inv_t
-		t1 = c1
-		t1 &= 0xff
-		t1 *= t
-		t0 += t1
-		t0 += 128
-		tmp = t0
-		tmp >>= 8
-		t0 += tmp
-		t0 >>= 8
-		acc |= t0
+			// B lane
+			t0 = c0
+			t0 &= 0xff
+			t0 *= inv_t
+			t1 = c1
+			t1 &= 0xff
+			t1 *= t
+			t0 += t1
+			t0 += 128
+			t1 = t0
+			t1 >>= 8
+			t0 += t1
+			t0 >>= 8
+			acc |= t0
 
-		res = acc
+			res = acc
+		end
 		ret
 	end
 
@@ -1671,15 +2018,23 @@ lerp_rgb:
 // Straight-alpha 0xAARRGGBB rectangle blend; premultiplies once via premul_rgb and delegates to blend_color_rect.
 blend_straight_rect:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
-		let t0 @ abi.t0
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
+
+		if_abi win64_x64
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t1, x5
+		end
 
 		if a0 == 0 then
 			ret
 		end
-		t0 = a5
+		t0 := t1
 		t0 >>= 24
 		t0 &= 0xff
 		if t0 == 0 then
@@ -1689,21 +2044,48 @@ blend_straight_rect:
 			tail_invoke fill_rect
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			sv0 = a0
 			sv1 = a1
 			sv2 = a2
 			sv3 = a3
-			a0 = a5
-			a1 = t0
-			invoke premul_rgb
-			a5 = res
+			sv4 = t0
+			a0 := t1
+			a1 := t1
+			a1 >>= 24
+			a1 &= 0xff
+			invoke premul_rgb // advise:ignore alias-clobber
+			t1 := res
+			t0 := sv4
 			a0 = sv0
 			a1 = sv1
 			a2 = sv2
 			a3 = sv3
+			if_abi win64_x64
+				sub rsp, 64
+				mov [rsp + 32], @t0
+				mov [rsp + 40], @t1
+				call blend_color_rect
+				add rsp, 64
+			elseif_arch x86_64
+				mov r8, @t0
+				mov r9, @t1
+				call blend_color_rect
+			elseif_arch aarch64
+				mov x4, @t0
+				mov x5, @t1
+				bl blend_color_rect
+			end
 		end
-		tail_invoke blend_color_rect
+		ret
 	end
 
 // vgrad_rect(arg0=surf, arg1=x:i32, arg2=y:i32, arg3=dims_wh:u32, arg4=top_color:u32, arg5=bot_color:u32)
@@ -1711,130 +2093,141 @@ blend_straight_rect:
 // Gradient phase t is anchored to unclipped [y, y + h) so clipped rects preserve exact gradient phase.
 vgrad_rect:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let row_p @ abi.s0, dy @ abi.s1, y_cnt @ abi.s2, row_c @ abi.s3, x_cnt @ abi.s4
 
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+
 		if a0 == 0 then
 			ret
 		end
-		t0 = a3
-		t0 &= 0xffff
-		if t0 == 0 then
-			ret
-		end
-		t1 = a3
-		t1 >>= 16
-		t1 &= 0xffff
-		if t1 == 0 then
-			ret
-		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(oy: u64, denom: u64, top_c: u64, bot_c: u64, str_b: u64), align 16
-			// Sign-extend x, y to i64
-			a1 <<= 32
-			a1 >>>= 32
-			a2 <<= 32
-			a2 >>>= 32
-			mem64[stack + frame.oy] = a2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(oy: u64, denom: u64, top_c: u64, bot_c: u64, str_b: u64, y1: u64), align 16
+			t0:32 := t0:32
+			mem64[stack + frame.top_c] = t0
+			t1:32 := t1:32
+			mem64[stack + frame.bot_c] = t1
 
-			// Unclipped height - 1 (0 if h == 1)
-			row_c = t1
-			row_c -= 1
-			mem64[stack + frame.denom] = row_c
+			t0 = a3
+			t0 &= 0xffff
+			t1 = a3
+			t1 >>= 16
+			t1 &= 0xffff
+			if t0 ~= 0 then
+				if t1 ~= 0 then
+					// Sign-extend x, y to i64
+					a1 <<= 32
+					a1 >>>= 32
+					a2 <<= 32
+					a2 >>>= 32
+					mem64[stack + frame.oy] = a2
 
-			a4:32 := a4:32
-			mem64[stack + frame.top_c] = a4
-			a5:32 := a5:32
-			mem64[stack + frame.bot_c] = a5
+					// Unclipped height - 1 (0 if h == 1)
+					row_c = t1
+					row_c -= 1
+					mem64[stack + frame.denom] = row_c
 
-			// Unclipped [x0, x1) x [y0, y1) in a1, a2, a3, a4
-			a3 = a1
-			a3 += t0
-			a4 = a2
-			a4 += t1
+					// Unclipped [x0, x1) x [y0, y1) in a1, a2, a3, frame.y1
+					a3 = a1
+					a3 += t0
+					t1 += a2
+					mem64[stack + frame.y1] = t1
 
-			// Clip against [clip_x0, min(clip_x1, width)) x [clip_y0, min(clip_y1, height))
-			t0:32 = mem32[a0 + BlitSurface.clip_x0]
-			if a1 <s t0 then
-				a1 = t0
-			end
-			t0:32 = mem32[a0 + BlitSurface.clip_y0]
-			if a2 <s t0 then
-				a2 = t0
-			end
-			t0:32 = mem32[a0 + BlitSurface.clip_x1]
-			t1:32 = mem32[a0 + BlitSurface.width]
-			if t0 >u t1 then
-				t0 = t1
-			end
-			if a3 >s t0 then
-				a3 = t0
-			end
-			t0:32 = mem32[a0 + BlitSurface.clip_y1]
-			t1:32 = mem32[a0 + BlitSurface.height]
-			if t0 >u t1 then
-				t0 = t1
-			end
-			if a4 >s t0 then
-				a4 = t0
-			end
+					// Clip against [clip_x0, min(clip_x1, width)) x [clip_y0, min(clip_y1, height))
+					t0:32 = mem32[a0 + BlitSurface.clip_x0]
+					if a1 <s t0 then
+						a1 = t0
+					end
+					t0:32 = mem32[a0 + BlitSurface.clip_y0]
+					if a2 <s t0 then
+						a2 = t0
+					end
+					t0:32 = mem32[a0 + BlitSurface.clip_x1]
+					t1:32 = mem32[a0 + BlitSurface.width]
+					if t0 >u t1 then
+						t0 = t1
+					end
+					if a3 >s t0 then
+						a3 = t0
+					end
+					t0:32 = mem32[a0 + BlitSurface.clip_y1]
+					t1:32 = mem32[a0 + BlitSurface.height]
+					if t0 >u t1 then
+						t0 = t1
+					end
+					t1 = mem64[stack + frame.y1]
+					if t1 >s t0 then
+						t1 = t0
+					end
 
-			if a1 <s a3 then
-				if a2 <s a4 then
-					t0:32 = mem32[a0 + BlitSurface.stride_px]
-					t0 <<= 2
-					mem64[stack + frame.str_b] = t0
+					if a1 <s a3 then
+						if a2 <s t1 then
+							y_cnt = t1
+							y_cnt -= a2
+							x_cnt = a3
+							x_cnt -= a1
 
-					row_p = a2
-					row_p *= t0
-					t1 = a1
-					t1 <<= 2
-					row_p += t1
-					t1 = mem64[a0 + BlitSurface.pixels]
-					row_p += t1
+							t0:32 = mem32[a0 + BlitSurface.stride_px]
+							t0 <<= 2
+							mem64[stack + frame.str_b] = t0
 
-					x_cnt = a3
-					x_cnt -= a1
-					y_cnt = a4
-					y_cnt -= a2
-					dy = a2
-					t0 = mem64[stack + frame.oy]
-					dy -= t0
-
-					while y_cnt ~= 0 do
-						t1 = mem64[stack + frame.denom]
-						if t1 == 0 then
-							a2 = 0
-						else
-							a0 = dy
-							t0 = 255
-							a0 *= t0
-							t0 = t1
-							t0 >>= 1
-							a0 += t0
-							a1 = t1
-							invoke _blit_udiv64
-							a2 = res
-						end
-						a0 = mem64[stack + frame.top_c]
-						a1 = mem64[stack + frame.bot_c]
-						invoke lerp_rgb
-						row_c = res
-
-						a0 = 0
-						while a0 <u x_cnt do
-							t1 = a0
+							row_p = a2
+							row_p *= t0
+							t1 = a1
 							t1 <<= 2
-							mem32[row_p + t1] = row_c:32
-							a0 += 1
-						end
+							row_p += t1
+							t1 = mem64[a0 + BlitSurface.pixels]
+							row_p += t1
 
-						t0 = mem64[stack + frame.str_b]
-						row_p += t0
-						dy += 1
-						y_cnt -= 1
+							dy = a2
+							t0 = mem64[stack + frame.oy]
+							dy -= t0
+
+							while y_cnt ~= 0 do
+								t1 = mem64[stack + frame.denom]
+								if t1 == 0 then
+									a2 = 0
+								else
+									a0 = dy
+									t0 = 255
+									a0 *= t0
+									t0 = t1
+									t0 >>= 1
+									a0 += t0
+									a1 = t1
+									invoke _blit_udiv64 // advise:ignore alias-clobber
+									a2 = res
+								end
+								a0 = mem64[stack + frame.top_c]
+								a1 = mem64[stack + frame.bot_c]
+								invoke lerp_rgb // advise:ignore alias-clobber
+								row_c = res
+
+								a0 = 0
+								while a0 <u x_cnt do
+									t1 = a0
+									t1 <<= 2
+									mem32[row_p + t1] = row_c:32
+									a0 += 1
+								end
+
+								t0 = mem64[stack + frame.str_b]
+								row_p += t0
+								dy += 1
+								y_cnt -= 1
+							end
+						end
 					end
 				end
 			end
@@ -1900,7 +2293,7 @@ relative_luminance_u16:
 			t0 += a1
 			a0 = t0
 			movi @a1, 10000
-			invoke _blit_udiv64
+			invoke _blit_udiv64 // advise:ignore alias-clobber
 		end
 		ret
 	end
@@ -1975,7 +2368,7 @@ contrast_adjust_rgb:
 					a2 >>= 1
 					a0 = fg_24
 					a1 = target
-					invoke lerp_rgb
+					invoke lerp_rgb // advise:ignore alias-clobber
 					t0 = res
 					a0 = t0
 					invoke _blit_rel_lum_10k
@@ -2010,7 +2403,7 @@ contrast_adjust_rgb:
 				a0 = fg_24
 				a1 = target
 				a2 = mem64[stack + frame.best]
-				invoke lerp_rgb
+				invoke lerp_rgb // advise:ignore alias-clobber
 				t1 = res
 				t0 = mem64[stack + frame.fg_alpha]
 				t1 |= t0
@@ -2060,7 +2453,7 @@ _blit_isqrt64_round:
 surface_validate:
 	do
 		let surf @ abi.arg0, avail @ abi.arg1
-		let w @ abi.arg2, h @ abi.arg3, str @ abi.arg4
+		let w @ abi.arg2, h @ abi.arg3, str @ abi.s0
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
@@ -2080,59 +2473,50 @@ surface_validate:
 			ret
 		end
 
-		w:32   = mem32[surf + BlitSurface.width]
-		h:32   = mem32[surf + BlitSurface.height]
-		str:32 = mem32[surf + BlitSurface.stride_px]
-		if w == 0 then
+		frame save abi.s0
+			w:32   = mem32[surf + BlitSurface.width]
+			h:32   = mem32[surf + BlitSurface.height]
+			str:32 = mem32[surf + BlitSurface.stride_px]
 			res = -1
-			ret
-		end
-		if h == 0 then
-			res = -1
-			ret
-		end
-		movi @t1, 0x7fffffff
-		if w >u t1 then
-			res = -1
-			ret
-		end
-		if h >u t1 then
-			res = -1
-			ret
-		end
-		if str <u w then
-			res = -1
-			ret
-		end
-		// Row byte stride = str * 4 must fit i32 (<= INT32_MAX)
-		t1 := str
-		t1 <<= 2
-		movi @w, 0x7fffffff
-		if t1 >u w then
-			res = -1
-			ret
-		end
-		w:32 = mem32[surf + BlitSurface.width]
-		// Minimum accessible view footprint = ((h - 1) * str + w) * 4
-		// Since h <= 2^31-1 and str <= 2^29-1, (h-1)*str + w < 2^60, so * 4 < 2^62 (exact, never overflows u64!)
-		t1 := h
-		t1 -= 1
-		t1 *= str
-		t1 += w
-		t1 <<= 2
-		if avail ~= 0 then
-			if t1 >u avail then
-				res = -1
-				ret
+			if w ~= 0 then
+				if h ~= 0 then
+					movi @t1, 0x7fffffff
+					if w <=u t1 then
+						if h <=u t1 then
+							if str >=u w then
+								// Row byte stride = str * 4 must fit i32 (<= INT32_MAX)
+								t1 := str
+								t1 <<= 2
+								movi @res, 0x7fffffff
+								if t1 <=u res then
+									res = -1
+									// Minimum accessible view footprint = ((h - 1) * str + w) * 4
+									t1 := h
+									t1 -= 1
+									t1 *= str
+									t1 += w
+									t1 <<= 2
+									if avail == 0 then
+										// Check base + footprint address wrap
+										t1 += t0
+										if t1 >=u t0 then
+											res = 0
+										end
+									elseif t1 <=u avail then
+										t1 += t0
+										if t1 >=u t0 then
+											res = 0
+										end
+									end
+								else
+									res = -1
+								end
+							end
+						end
+					end
+				end
 			end
 		end
-		// Check base + footprint address wrap
-		t1 += t0
-		if t1 <u t0 then
-			res = -1
-			ret
-		end
-		res = 0
 		ret
 	end
 
@@ -2154,7 +2538,7 @@ premul_px:
 			ret
 		end
 		a1 := t0
-		tail_invoke premul_rgb
+		tail_invoke premul_rgb // advise:ignore alias-clobber
 	end
 
 // unpremul_px(arg0=premul_argb:u32) -> ret0=straight_argb:u32
@@ -2195,7 +2579,7 @@ unpremul_px:
 			t0 += s_half
 			a0 := t0
 			a1 := s_a
-			invoke _blit_udiv64
+			invoke _blit_udiv64 // advise:ignore alias-clobber
 			if res >u 255 then
 				res = 255
 			end
@@ -2211,7 +2595,7 @@ unpremul_px:
 			t0 += s_half
 			a0 := t0
 			a1 := s_a
-			invoke _blit_udiv64
+			invoke _blit_udiv64 // advise:ignore alias-clobber
 			if res >u 255 then
 				res = 255
 			end
@@ -2226,7 +2610,7 @@ unpremul_px:
 			t0 += s_half
 			a0 := t0
 			a1 := s_a
-			invoke _blit_udiv64
+			invoke _blit_udiv64 // advise:ignore alias-clobber
 			if res >u 255 then
 				res = 255
 			end
@@ -2260,7 +2644,7 @@ premul_buffer:
 					mem32[s_p] = t0:32
 				elseif t0 ~= 255 then
 					a1 := t0
-					invoke premul_rgb
+					invoke premul_rgb // advise:ignore alias-clobber
 					mem32[s_p] = res:32
 				end
 				s_p += 4
@@ -2730,7 +3114,7 @@ copy_premul:
 								mem32[drow + t0] = a1:32
 							else
 								a0:32 = mem32[drow + t0]
-								invoke blend_over
+								invoke blend_over // advise:ignore alias-clobber
 								t0 = mem64[stack + frame.xi]
 								t0 <<= 2
 								mem32[drow + t0] = res:32
@@ -2766,7 +3150,7 @@ copy_premul:
 						mem32[drow + t0] = a1:32
 					else
 						a0:32 = mem32[drow + t0]
-						invoke blend_over
+						invoke blend_over // advise:ignore alias-clobber
 						t0 = mem64[stack + frame.xi]
 						t0 <<= 2
 						mem32[drow + t0] = res:32
@@ -2792,7 +3176,7 @@ copy_premul:
 // Source rect [sx, sx+sw) x [sy, sy+sh) must lie wholly within src surface bounds.
 scale_nearest:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let drow @ abi.s0, srow @ abi.s1, qx @ abi.s2, rx @ abi.s3, x_cnt @ abi.s4
 		if a0 == 0 then
@@ -2874,8 +3258,8 @@ scale_nearest:
 
 			// Clip [dx, dx+dw) x [dy, dy+dh) against dst effective clip
 			a3 = mem64[stack + frame.dx]
-			a4 = mem64[stack + frame.dw]
-			a4 += a3                // cx1
+			x_cnt = mem64[stack + frame.dw]
+			x_cnt += a3                // cx1
 			t0:32 = mem32[a0 + BlitSurface.clip_x0]
 			t0 <<= 32
 			t0 >>>= 32
@@ -2889,19 +3273,18 @@ scale_nearest:
 			if t0 >s t1 then
 				t0 := t1
 			end
-			if a4 >s t0 then
-				a4 := t0
+			if x_cnt >s t0 then
+				x_cnt := t0
 			end
-			if a3 >=s a4 then
+			if a3 >=s x_cnt then
 				goto .ret
 			end
 			mem64[stack + frame.cx0] = a3
-			x_cnt := a4
 			x_cnt -= a3
 
 			a3 = mem64[stack + frame.dy]
-			a4 = mem64[stack + frame.dh]
-			a4 += a3                // cy1
+			qx = mem64[stack + frame.dh]
+			qx += a3                // cy1
 			t0:32 = mem32[a0 + BlitSurface.clip_y0]
 			t0 <<= 32
 			t0 >>>= 32
@@ -2915,14 +3298,14 @@ scale_nearest:
 			if t0 >s t1 then
 				t0 := t1
 			end
-			if a4 >s t0 then
-				a4 := t0
+			if qx >s t0 then
+				qx := t0
 			end
-			if a3 >=s a4 then
+			if a3 >=s qx then
 				goto .ret
 			end
 			mem64[stack + frame.cy0] = a3
-			t0 := a4
+			t0 := qx
 			t0 -= a3
 			mem64[stack + frame.y_cnt] = t0
 
@@ -3045,8 +3428,8 @@ scale_nearest:
 			qx = mem64[stack + frame.qx0]
 			rx = mem64[stack + frame.rx0]
 			a3 = mem64[stack + frame.sqx]
-			a4 = mem64[stack + frame.srx]
-			a5 = mem64[stack + frame.dx2]
+			a0 = mem64[stack + frame.srx]
+			a1 = mem64[stack + frame.dx2]
 			a2 = 0
 			while a2 <u x_cnt do
 				t0 := qx
@@ -3056,9 +3439,9 @@ scale_nearest:
 				t0 <<= 2
 				mem32[drow + t0] = t1:32
 				qx += a3
-				rx += a4
-				if rx >=u a5 then
-					rx -= a5
+				rx += a0
+				if rx >=u a1 then
+					rx -= a1
 					qx += 1
 				end
 				a2 += 1
@@ -3070,11 +3453,11 @@ scale_nearest:
 			t1 = mem64[stack + frame.sqy]
 			t0 += t1
 			a3 = mem64[stack + frame.ry]
-			a4 = mem64[stack + frame.sry]
-			a3 += a4
-			a5 = mem64[stack + frame.dy2]
-			if a3 >=u a5 then
-				a3 -= a5
+			a0 = mem64[stack + frame.sry]
+			a3 += a0
+			a1 = mem64[stack + frame.dy2]
+			if a3 >=u a1 then
+				a3 -= a1
 				t0 += 1
 			end
 			mem64[stack + frame.qy] = t0
@@ -3093,7 +3476,7 @@ scale_nearest:
 // Single final rounding with 0..256 weights preserves constant colors bit-exact and premul invariant RGB <= A.
 scale_bilinear:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let drow @ abi.s0, srow0 @ abi.s1, srow1 @ abi.s2, qu @ abi.s3, ru @ abi.s4
@@ -3175,8 +3558,8 @@ scale_bilinear:
 
 			// Clip destination rect against dst effective clip
 			a3 = mem64[stack + frame.dx]
-			a4 = mem64[stack + frame.dw]
-			a4 += a3
+			qu = mem64[stack + frame.dw]
+			qu += a3
 			t0:32 = mem32[a0 + BlitSurface.clip_x0]
 			t0 <<= 32
 			t0 >>>= 32
@@ -3190,19 +3573,19 @@ scale_bilinear:
 			if t0 >s t1 then
 				t0 := t1
 			end
-			if a4 >s t0 then
-				a4 := t0
+			if qu >s t0 then
+				qu := t0
 			end
-			if a3 >=s a4 then
+			if a3 >=s qu then
 				goto .ret
 			end
 			mem64[stack + frame.cx0] = a3
-			a4 -= a3
-			mem64[stack + frame.x_cnt] = a4
+			qu -= a3
+			mem64[stack + frame.x_cnt] = qu
 
 			a3 = mem64[stack + frame.dy]
-			a4 = mem64[stack + frame.dh]
-			a4 += a3
+			qu = mem64[stack + frame.dh]
+			qu += a3
 			t0:32 = mem32[a0 + BlitSurface.clip_y0]
 			t0 <<= 32
 			t0 >>>= 32
@@ -3216,15 +3599,15 @@ scale_bilinear:
 			if t0 >s t1 then
 				t0 := t1
 			end
-			if a4 >s t0 then
-				a4 := t0
+			if qu >s t0 then
+				qu := t0
 			end
-			if a3 >=s a4 then
+			if a3 >=s qu then
 				goto .ret
 			end
 			mem64[stack + frame.cy0] = a3
-			a4 -= a3
-			mem64[stack + frame.y_cnt] = a4
+			qu -= a3
+			mem64[stack + frame.y_cnt] = qu
 
 			t0:32 = mem32[a0 + BlitSurface.stride_px]
 			t0 <<= 2
@@ -3384,34 +3767,34 @@ scale_bilinear:
 			a3 >>= 8
 			a3 &= 255
 			mem64[stack + frame.fy] = a3
-			a4 = 256
-			a4 -= a3
-			mem64[stack + frame.ify] = a4
+			a0 = 256
+			a0 -= a3
+			mem64[stack + frame.ify] = a0
 
 			// y0 = sy + (v >> 16); y1 = min(y0 + 1, sy + sh - 1)
 			t0 >>= 16
 			a3 = mem64[stack + frame.sy]
 			t0 += a3
-			a4 := t0
-			a4 += 1
+			a0 := t0
+			a0 += 1
 			t1 = mem64[stack + frame.sh]
 			t1 += a3
 			t1 -= 1
-			if a4 >u t1 then
-				a4 := t1
+			if a0 >u t1 then
+				a0 := t1
 			end
 
 			t1 = mem64[stack + frame.sstr]
-			a5 = mem64[stack + frame.spix]
+			a1 = mem64[stack + frame.spix]
 			a3 = mem64[stack + frame.sx]
 			a3 <<= 2
-			a5 += a3
+			a1 += a3
 			srow0 := t0
 			srow0 *= t1
-			srow0 += a5
-			srow1 := a4
+			srow0 += a1
+			srow1 := a0
 			srow1 *= t1
-			srow1 += a5
+			srow1 += a1
 
 			qu = mem64[stack + frame.qu0]
 			ru = mem64[stack + frame.ru0]
@@ -3439,9 +3822,9 @@ scale_bilinear:
 			a3 >>= 8
 			a3 &= 255
 			mem64[stack + frame.fx] = a3
-			a4 = 256
-			a4 -= a3
-			mem64[stack + frame.ifx] = a4
+			a0 = 256
+			a0 -= a3
+			mem64[stack + frame.ifx] = a0
 
 			// x0 = u >> 16; x1 = min(x0 + 1, sw - 1) (relative to sx because srow0/srow1 already include sx*4!)
 			t0 >>= 16
@@ -3454,14 +3837,14 @@ scale_bilinear:
 			end
 			t0 <<= 2
 			a3 <<= 2
-			a4:32 = mem32[srow0 + t0]
-			mem64[stack + frame.c00] = a4
-			a5:32 = mem32[srow0 + a3]
-			mem64[stack + frame.c10] = a5
-			a4:32 = mem32[srow1 + t0]
-			mem64[stack + frame.c01] = a4
-			a5:32 = mem32[srow1 + a3]
-			mem64[stack + frame.c11] = a5
+			a0:32 = mem32[srow0 + t0]
+			mem64[stack + frame.c00] = a0
+			a1:32 = mem32[srow0 + a3]
+			mem64[stack + frame.c10] = a1
+			a0:32 = mem32[srow1 + t0]
+			mem64[stack + frame.c01] = a0
+			a1:32 = mem32[srow1 + a3]
+			mem64[stack + frame.c11] = a1
 
 			// Fast skip if all 4 taps are fully transparent (alpha == 0)
 			t0 = mem64[stack + frame.c00]
@@ -3490,7 +3873,7 @@ scale_bilinear:
 			t0 += t1
 			t1 = mem64[stack + frame.ify]
 			t0 *= t1
-			a4 := t0
+			a0 := t0
 			t0 = mem64[stack + frame.c01]
 			t0 &= 0xff
 			t0 *= a2
@@ -3500,11 +3883,11 @@ scale_bilinear:
 			t0 += t1
 			t1 = mem64[stack + frame.fy]
 			t0 *= t1
-			a4 += t0
+			a0 += t0
 			movi @t0, 32768
-			a4 += t0
-			a4 >>= 16
-			a5 := a4                // accumulate filtered ARGB in a5
+			a0 += t0
+			a0 >>= 16
+			a1 := a0                // accumulate filtered ARGB in a1
 
 			// Lane 1: Green (shift 8)
 			t0 = mem64[stack + frame.c00]
@@ -3518,7 +3901,7 @@ scale_bilinear:
 			t0 += t1
 			t1 = mem64[stack + frame.ify]
 			t0 *= t1
-			a4 := t0
+			a0 := t0
 			t0 = mem64[stack + frame.c01]
 			t0 >>= 8
 			t0 &= 0xff
@@ -3530,12 +3913,12 @@ scale_bilinear:
 			t0 += t1
 			t1 = mem64[stack + frame.fy]
 			t0 *= t1
-			a4 += t0
+			a0 += t0
 			movi @t0, 32768
-			a4 += t0
-			a4 >>= 16
-			a4 <<= 8
-			a5 |= a4
+			a0 += t0
+			a0 >>= 16
+			a0 <<= 8
+			a1 |= a0
 
 			// Lane 2: Red (shift 16)
 			t0 = mem64[stack + frame.c00]
@@ -3549,7 +3932,7 @@ scale_bilinear:
 			t0 += t1
 			t1 = mem64[stack + frame.ify]
 			t0 *= t1
-			a4 := t0
+			a0 := t0
 			t0 = mem64[stack + frame.c01]
 			t0 >>= 16
 			t0 &= 0xff
@@ -3561,12 +3944,12 @@ scale_bilinear:
 			t0 += t1
 			t1 = mem64[stack + frame.fy]
 			t0 *= t1
-			a4 += t0
+			a0 += t0
 			movi @t0, 32768
-			a4 += t0
-			a4 >>= 16
-			a4 <<= 16
-			a5 |= a4
+			a0 += t0
+			a0 >>= 16
+			a0 <<= 16
+			a1 |= a0
 
 			// Lane 3: Alpha (shift 24)
 			t0 = mem64[stack + frame.c00]
@@ -3580,7 +3963,7 @@ scale_bilinear:
 			t0 += t1
 			t1 = mem64[stack + frame.ify]
 			t0 *= t1
-			a4 := t0
+			a0 := t0
 			t0 = mem64[stack + frame.c01]
 			t0 >>= 24
 			t0 &= 0xff
@@ -3592,22 +3975,21 @@ scale_bilinear:
 			t0 += t1
 			t1 = mem64[stack + frame.fy]
 			t0 *= t1
-			a4 += t0
+			a0 += t0
 			movi @t0, 32768
-			a4 += t0
-			a4 >>= 16
-			if a4 ~= 0 then
-				t1 := a4
+			a0 += t0
+			a0 >>= 16
+			if a0 ~= 0 then
+				t1 := a0
 				t1 <<= 24
-				a5 |= t1
+				a1 |= t1
 				t0 = mem64[stack + frame.xi]
 				t0 <<= 2
-				if a4 == 255 then
-					mem32[drow + t0] = a5:32
+				if a0 == 255 then
+					mem32[drow + t0] = a1:32
 				else
 					a0:32 = mem32[drow + t0]
-					a1 := a5
-					invoke blend_over
+					invoke blend_over // advise:ignore alias-clobber
 					t0 = mem64[stack + frame.xi]
 					t0 <<= 2
 					mem32[drow + t0] = res:32
@@ -3636,11 +4018,11 @@ scale_bilinear:
 			t1 = mem64[stack + frame.sqv]
 			t0 += t1
 			a3 = mem64[stack + frame.rv]
-			a4 = mem64[stack + frame.srv]
-			a3 += a4
-			a5 = mem64[stack + frame.dy2]
-			if a3 >=u a5 then
-				a3 -= a5
+			a0 = mem64[stack + frame.srv]
+			a3 += a0
+			a1 = mem64[stack + frame.dy2]
+			if a3 >=u a1 then
+				a3 -= a1
 				t0 += 1
 			end
 			mem64[stack + frame.qv] = t0
@@ -3914,7 +4296,7 @@ copy_rounded:
 									mem32[drow + t0] = a1:32
 								else
 									a0:32 = mem32[drow + t0]
-									invoke blend_over
+									invoke blend_over // advise:ignore alias-clobber
 									t0 := ox
 									t0 <<= 2
 									mem32[drow + t0] = res:32
@@ -3998,7 +4380,7 @@ copy_rounded:
 					a0 |= a3
 				end
 				a1 := t1
-				invoke _blit_scale_premul
+				invoke _blit_scale_premul // advise:ignore alias-clobber
 				a1 := res
 				t1 := a1
 				t1 >>= 24
@@ -4010,7 +4392,7 @@ copy_rounded:
 						mem32[drow + t0] = a1:32
 					else
 						a0:32 = mem32[drow + t0]
-						invoke blend_over
+						invoke blend_over // advise:ignore alias-clobber
 						t0 := ox
 						t0 <<= 2
 						mem32[drow + t0] = res:32
@@ -4055,7 +4437,7 @@ copy_rounded:
 							mem32[drow + t0] = a1:32
 						else
 							a0:32 = mem32[drow + t0]
-							invoke blend_over
+							invoke blend_over // advise:ignore alias-clobber
 							t0 := ox
 							t0 <<= 2
 							mem32[drow + t0] = res:32
@@ -4114,7 +4496,7 @@ copy_rounded:
 					a0 |= a3
 				end
 				a1 := t1
-				invoke _blit_scale_premul
+				invoke _blit_scale_premul // advise:ignore alias-clobber
 				a1 := res
 				t1 := a1
 				t1 >>= 24
@@ -4126,7 +4508,7 @@ copy_rounded:
 						mem32[drow + t0] = a1:32
 					else
 						a0:32 = mem32[drow + t0]
-						invoke blend_over
+						invoke blend_over // advise:ignore alias-clobber
 						t0 := ox
 						t0 <<= 2
 						mem32[drow + t0] = res:32
@@ -4205,5 +4587,89 @@ _blit_gamma_lut:
 	byte 0xed, 0xee, 0xee, 0xef, 0xf0, 0xf0, 0xf1, 0xf1, 0xf2, 0xf3, 0xf3, 0xf4, 0xf4, 0xf5, 0xf5, 0xf6
 	byte 0xf7, 0xf7, 0xf8, 0xf8, 0xf9, 0xf9, 0xfa, 0xfb, 0xfb, 0xfc, 0xfc, 0xfd, 0xfd, 0xfe, 0xfe, 0xff
 	align 4
+
+end
+
+// ============================================================================
+// Region: text_op (Opt-in <= 4-arg cross-ABI descriptor wrappers)
+// ============================================================================
+
+region text_op, align=16
+
+// fill_rect_op(arg0=surf, arg1=rect:*const BlitRect, arg2=argb:u32)
+fill_rect_op:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if a0 == 0 then
+			ret
+		end
+		if a1 == 0 then
+			ret
+		end
+
+		t1 := a2
+		t0:32 = mem32[a1 + BlitRect.h]
+		a3:32 = mem32[a1 + BlitRect.w]
+		a2:32 = mem32[a1 + BlitRect.y]
+		a1:32 = mem32[a1 + BlitRect.x]
+		frame save abi.lr, align 16
+			if_abi win64_x64
+				sub rsp, 64
+				mov [rsp + 32], @t0
+				mov [rsp + 40], @t1
+				call fill_rect
+				add rsp, 64
+			elseif_arch x86_64
+				mov r8, @t0
+				mov r9, @t1
+				call fill_rect
+			elseif_arch aarch64
+				mov x4, @t0
+				mov x5, @t1
+				bl fill_rect
+			end
+		end
+		ret
+	end
+
+// blend_color_rect_op(arg0=surf, arg1=rect:*const BlitRect, arg2=premul_argb:u32)
+blend_color_rect_op:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if a0 == 0 then
+			ret
+		end
+		if a1 == 0 then
+			ret
+		end
+
+		t1 := a2
+		t0:32 = mem32[a1 + BlitRect.h]
+		a3:32 = mem32[a1 + BlitRect.w]
+		a2:32 = mem32[a1 + BlitRect.y]
+		a1:32 = mem32[a1 + BlitRect.x]
+		frame save abi.lr, align 16
+			if_abi win64_x64
+				sub rsp, 64
+				mov [rsp + 32], @t0
+				mov [rsp + 40], @t1
+				call blend_color_rect
+				add rsp, 64
+			elseif_arch x86_64
+				mov r8, @t0
+				mov r9, @t1
+				call blend_color_rect
+			elseif_arch aarch64
+				mov x4, @t0
+				mov x5, @t1
+				bl blend_color_rect
+			end
+		end
+		ret
+	end
 
 end

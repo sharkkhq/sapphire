@@ -1145,74 +1145,233 @@ if_arch aarch64
 	end
 
 elseif_arch x86_64
-	bits 64
+	if_abi win64_x64
+		contract init_default
+			inputs    rcx
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_max 32
+			stack_net 0
+		end
 
-	// ============================================================================
-	// Machine-Checkable Contracts (x86-64 SysV AMD64)
-	// ============================================================================
+		contract init_gltf_default
+			inputs    rcx
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_max 32
+			stack_net 0
+		end
 
-	contract init_default
-		inputs    rdi
-		outputs   none
-		clobbers  rax, rcx, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract validate
+			inputs    rcx
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm2, flags
+			stack_max 64
+			stack_net 0
+		end
 
-	contract init_gltf_default
-		inputs    rdi
-		outputs   none
-		clobbers  rax, rcx, flags
-		stack_max 0
-		stack_net 0
-	end
+		contract pack_kmat
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm2, flags
+			stack_max 128
+			stack_net 0
+		end
 
-	contract is_finite_in_range
-		inputs    xmm0, xmm1, xmm2
-		outputs   rax
-		clobbers  flags
-		stack_max 0
-		stack_net 0
-	end
+		contract parse_kmat
+			inputs    rcx, rdx, r8, r9
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm2, flags
+			stack_max 128
+			stack_net 0
+		end
 
-	contract validate
-		inputs    rdi
-		outputs   rax
-		clobbers  rcx, rdx, rsi, xmm0..xmm2, flags
-		stack_max 32
-		stack_net 0
-	end
+		contract parse_text
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  abi.volatile_gp, xmm0..xmm2, flags
+			stack_max 416
+			stack_net 0
+		end
 
-	contract pack_kmat
-		inputs    rdi, rsi, rdx, rcx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
-		stack_max 96
-		stack_net 0
-	end
+		contract shade_lit
+			inputs    rcx, rdx, r8, r9
+			outputs   none
+			clobbers  abi.volatile_gp, xmm0..xmm5, flags
+			stack_max 224
+			stack_net 0
+		end
 
-	contract parse_kmat
-		inputs    rdi, rsi, rdx, rcx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
-		stack_max 96
-		stack_net 0
-	end
+		contract is_finite_in_range
+			inputs    xmm0, xmm1, xmm2
+			outputs   rax
+			clobbers  flags
+			stack_max 0
+			stack_net 0
+		end
 
-	contract parse_text
-		inputs    rdi, rsi, rdx
-		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm2, flags
-		stack_max 192
-		stack_net 0
-	end
+		contract _mat_prs_tok_eq
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, r8, r9, r10, flags
+			stack_max 48
+			stack_net 0
+		end
 
-	contract shade_lit
-		inputs    rdi, rsi, rdx, rcx, r8, r9
-		outputs   none
-		clobbers  rax, r10, xmm0..xmm15, flags
-		stack_max 16
-		stack_net 0
+		contract _mat_prs_scan_f32
+			inputs    rdi, rsi
+			outputs   rax, xmm0
+			clobbers  rcx, rdx, r8..r11, xmm1, xmm2, flags
+			stack_max 192
+			stack_net 0
+		end
+
+		contract _mat_prs_skip_hws_req
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, rdx, r8, flags
+			stack_max 48
+			stack_net 0
+		end
+
+		contract _mat_prs_scan_u32
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, r8, r9, r11, flags
+			stack_max 48
+			stack_net 0
+		end
+
+		// ============================================================================
+		// Machine-Checkable Contracts (x86-64 SysV AMD64)
+		// ============================================================================
+
+		contract _mat_init_default
+			inputs    rdi
+			outputs   none
+			clobbers  rax, rcx, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract _mat_init_gltf_default
+			inputs    rdi
+			outputs   none
+			clobbers  rax, rcx, flags
+			stack_max 0
+			stack_net 0
+		end
+
+
+		contract _mat_validate
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, rdx, rsi, xmm0..xmm2, flags
+			stack_max 32
+			stack_net 0
+		end
+
+		contract _mat_pack_kmat
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
+			stack_max 96
+			stack_net 0
+		end
+
+		contract _mat_parse_kmat
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
+			stack_max 96
+			stack_net 0
+		end
+
+		contract _mat_parse_text
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+			stack_max 384
+			stack_net 0
+		end
+
+		contract _mat_shade_lit
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			outputs   none
+			clobbers  rax, r10, xmm0..xmm15, flags
+			stack_max 16
+			stack_net 0
+		end
+
+	else
+		// ============================================================================
+		// Machine-Checkable Contracts (x86-64 SysV AMD64)
+		// ============================================================================
+
+		contract init_default
+			inputs    rdi
+			outputs   none
+			clobbers  rax, rcx, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract init_gltf_default
+			inputs    rdi
+			outputs   none
+			clobbers  rax, rcx, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract is_finite_in_range
+			inputs    xmm0, xmm1, xmm2
+			outputs   rax
+			clobbers  flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract validate
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, rdx, rsi, xmm0..xmm2, flags
+			stack_max 32
+			stack_net 0
+		end
+
+		contract pack_kmat
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
+			stack_max 96
+			stack_net 0
+		end
+
+		contract parse_kmat
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
+			stack_max 96
+			stack_net 0
+		end
+
+		contract parse_text
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+			stack_max 192
+			stack_net 0
+		end
+
+		contract shade_lit
+			inputs    rdi, rsi, rdx, rcx, r8, r9
+			outputs   none
+			clobbers  rax, r10, xmm0..xmm15, flags
+			stack_max 16
+			stack_net 0
+		end
+
 	end
 
 	// ============================================================================
@@ -1220,6 +1379,45 @@ elseif_arch x86_64
 	// ============================================================================
 
 	region text, requires=sse2, align=16
+
+	if_abi win64_x64
+		align 16
+		_mat_prs_tok_eq:
+			mov rcx, rdi
+			mov r8, rdx
+			mov rdx, rsi
+			sub rsp, 40
+			call prs.tok_eq
+			add rsp, 40
+			ret
+
+			align 16
+		_mat_prs_scan_f32:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call prs.scan_f32
+			add rsp, 40
+			ret
+
+			align 16
+		_mat_prs_skip_hws_req:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call prs.skip_hws_req
+			add rsp, 40
+			ret
+
+			align 16
+		_mat_prs_scan_u32:
+			mov rcx, rdi
+			mov rdx, rsi
+			sub rsp, 40
+			call prs.scan_u32
+			add rsp, 40
+			ret
+	end
 
 	align 16
 	mat_f32_consts:
@@ -1267,7 +1465,23 @@ elseif_arch x86_64
 	align 16
 	// init_default(rdi=MaterialPbr*)
 	// Friendly PBR default: white dielectric (metallic=0.0, roughness=0.5, ao=1.0, ior=1.5).
-	init_default:
+	if_abi win64_x64
+		align 16
+		init_default:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			call _mat_init_default
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mat_init_default:
+		else
+		init_default:
+	end
 		test rdi, rdi
 		jz .ret
 		mov eax, 0x3f800000                     // 1.0f
@@ -1295,7 +1509,23 @@ elseif_arch x86_64
 		align 16
 		// init_gltf_default(rdi=MaterialPbr*)
 		// Exact glTF 2.0 spec default (metallicFactor=1.0, roughnessFactor=1.0, baseColor=(1,1,1,1)).
-	init_gltf_default:
+		if_abi win64_x64
+			align 16
+		init_gltf_default:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			call _mat_init_gltf_default
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mat_init_gltf_default:
+		else
+		init_gltf_default:
+		end
 		test rdi, rdi
 		jz .ret
 		mov eax, 0x3f800000                     // 1.0f
@@ -1342,7 +1572,23 @@ elseif_arch x86_64
 
 		align 16
 		// validate(rdi=MaterialPbr*) -> rax=1 valid / 0 invalid
-	validate:
+		if_abi win64_x64
+			align 16
+		validate:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			call _mat_validate
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mat_validate:
+		else
+		validate:
+		end
 		frame save rbx, align 16
 			test rdi, rdi
 			jz .bad
@@ -1459,7 +1705,26 @@ elseif_arch x86_64
 
 		align 16
 		// pack_kmat(rdi=dst, rsi=dst_cap, rdx=mats*, rcx=count) -> rax=bytes_written (0 on fail)
-	pack_kmat:
+		if_abi win64_x64
+			align 16
+		pack_kmat:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _mat_pack_kmat
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mat_pack_kmat:
+		else
+		pack_kmat:
+		end
 		frame save rbx, r12, r13, r14, locals(total_bytes: u64), align 16
 			test rdi, rdi
 			jz .fail
@@ -1488,7 +1753,11 @@ elseif_arch x86_64
 			mov rdi, rbx
 			shl rdi, 6
 			add rdi, r13
-			call validate
+			if_abi win64_x64
+				call _mat_validate
+			else
+				call validate
+			end
 			test eax, eax
 			jz .fail
 			inc rbx
@@ -1527,7 +1796,26 @@ elseif_arch x86_64
 
 		align 16
 		// parse_kmat(rdi=src, rsi=src_len, rdx=mats_out*, rcx=max_mats) -> rax=count (>=0) or -1 on fail
-	parse_kmat:
+		if_abi win64_x64
+			align 16
+		parse_kmat:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _mat_parse_kmat
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mat_parse_kmat:
+		else
+		parse_kmat:
+		end
 		frame save rbx, r12, r13, r14, align 16
 			test rdi, rdi
 			jz .fail
@@ -1581,7 +1869,11 @@ elseif_arch x86_64
 			mov rdi, rbx
 			shl rdi, 6
 			add rdi, r13
-			call validate
+			if_abi win64_x64
+				call _mat_validate
+			else
+				call validate
+			end
 			test eax, eax
 			jz .fail
 			inc rbx
@@ -1599,7 +1891,25 @@ elseif_arch x86_64
 		align 16
 		// parse_text(rdi=src, rsi=src_len, rdx=MaterialPbr*) -> rax=1 ok / 0 fail
 		// Parses human-readable `.kmat` key-value text starting from init_default.
-	parse_text:
+		if_abi win64_x64
+			align 16
+		parse_text:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _mat_parse_text
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mat_parse_text:
+		else
+		parse_text:
+		end
 		frame save rbx, rbp, r12, r13, r14, locals(tmp_off: u64, tmp_flag: u64, key_end: u64), align 16
 			test rdi, rdi
 			jz .fail
@@ -1610,7 +1920,11 @@ elseif_arch x86_64
 			mov r13, rdx                        // MaterialPbr*
 
 			mov rdi, r13
-			call init_default
+			if_abi win64_x64
+				call _mat_init_default
+			else
+				call init_default
+			end
 
 		.line_lp:
 			// Skip leading whitespace (space, tab, CR, LF)
@@ -1733,34 +2047,58 @@ elseif_arch x86_64
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_base_color]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jz .k_emissive
 			mov rdi, rbx
 			mov rsi, rbp
-			call prs.scan_f32
+			if_abi win64_x64
+				call _mat_prs_scan_f32
+			else
+				call prs.scan_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r13 + MaterialPbr.base_r], xmm0
 			mov rdi, rax
 			mov rsi, rbp
-			call prs.skip_hws_req
+			if_abi win64_x64
+				call _mat_prs_skip_hws_req
+			else
+				call prs.skip_hws_req
+			end
 			test rax, rax
 			jz .fail
 			mov rdi, rax
 			mov rsi, rbp
-			call prs.scan_f32
+			if_abi win64_x64
+				call _mat_prs_scan_f32
+			else
+				call prs.scan_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r13 + MaterialPbr.base_g], xmm0
 			mov rdi, rax
 			mov rsi, rbp
-			call prs.skip_hws_req
+			if_abi win64_x64
+				call _mat_prs_skip_hws_req
+			else
+				call prs.skip_hws_req
+			end
 			test rax, rax
 			jz .fail
 			mov rdi, rax
 			mov rsi, rbp
-			call prs.scan_f32
+			if_abi win64_x64
+				call _mat_prs_scan_f32
+			else
+				call prs.scan_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r13 + MaterialPbr.base_b], xmm0
@@ -1769,12 +2107,20 @@ elseif_arch x86_64
 			je .base_a_def
 			mov rdi, rbx
 			mov rsi, rbp
-			call prs.skip_hws_req
+			if_abi win64_x64
+				call _mat_prs_skip_hws_req
+			else
+				call prs.skip_hws_req
+			end
 			test rax, rax
 			jz .fail
 			mov rdi, rax
 			mov rsi, rbp
-			call prs.scan_f32
+			if_abi win64_x64
+				call _mat_prs_scan_f32
+			else
+				call prs.scan_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r13 + MaterialPbr.base_a], xmm0
@@ -1789,34 +2135,58 @@ elseif_arch x86_64
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_emissive]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jz .k_metallic
 			mov rdi, rbx
 			mov rsi, rbp
-			call prs.scan_f32
+			if_abi win64_x64
+				call _mat_prs_scan_f32
+			else
+				call prs.scan_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r13 + MaterialPbr.emissive_r], xmm0
 			mov rdi, rax
 			mov rsi, rbp
-			call prs.skip_hws_req
+			if_abi win64_x64
+				call _mat_prs_skip_hws_req
+			else
+				call prs.skip_hws_req
+			end
 			test rax, rax
 			jz .fail
 			mov rdi, rax
 			mov rsi, rbp
-			call prs.scan_f32
+			if_abi win64_x64
+				call _mat_prs_scan_f32
+			else
+				call prs.scan_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r13 + MaterialPbr.emissive_g], xmm0
 			mov rdi, rax
 			mov rsi, rbp
-			call prs.skip_hws_req
+			if_abi win64_x64
+				call _mat_prs_skip_hws_req
+			else
+				call prs.skip_hws_req
+			end
 			test rax, rax
 			jz .fail
 			mov rdi, rax
 			mov rsi, rbp
-			call prs.scan_f32
+			if_abi win64_x64
+				call _mat_prs_scan_f32
+			else
+				call prs.scan_f32
+			end
 			test rax, rax
 			jz .fail
 			movss dword [r13 + MaterialPbr.emissive_b], xmm0
@@ -1829,41 +2199,65 @@ elseif_arch x86_64
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_metallic]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .parse_scalar_f32
 			mov qword [rsp + frame.tmp_off], MaterialPbr.roughness
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_roughness]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .parse_scalar_f32
 			mov qword [rsp + frame.tmp_off], MaterialPbr.ao_strength
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_ao]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .parse_scalar_f32
 			mov qword [rsp + frame.tmp_off], MaterialPbr.alpha_cutoff
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_alpha_cutoff]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .parse_scalar_f32
 			mov qword [rsp + frame.tmp_off], MaterialPbr.ior
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_ior]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jz .k_alpha_mode
 		.parse_scalar_f32:
 			mov rdi, rbx
 			mov rsi, rbp
-			call prs.scan_f32
+			if_abi win64_x64
+				call _mat_prs_scan_f32
+			else
+				call prs.scan_f32
+			end
 			test rax, rax
 			jz .fail
 			mov rcx, [rsp + frame.tmp_off]
@@ -1876,28 +2270,44 @@ elseif_arch x86_64
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_alpha_mode]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jz .k_bools
 			mov qword [rsp + frame.tmp_off], MAT_ALPHA_OPAQUE
 			mov rdi, rbx
 			mov rsi, rbp
 			lea rdx, [rel v_opaque]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .set_alpha
 			mov qword [rsp + frame.tmp_off], MAT_ALPHA_MASK
 			mov rdi, rbx
 			mov rsi, rbp
 			lea rdx, [rel v_mask]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .set_alpha
 			mov qword [rsp + frame.tmp_off], MAT_ALPHA_BLEND
 			mov rdi, rbx
 			mov rsi, rbp
 			lea rdx, [rel v_blend]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jz .fail
 		.set_alpha:
@@ -1916,27 +2326,43 @@ elseif_arch x86_64
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_double_sided]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .parse_bool
 			mov qword [rsp + frame.tmp_off], MAT_FLAG_UNLIT
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_unlit]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jz .k_tex
 		.parse_bool:
 			mov rdi, rbx
 			mov rsi, rbp
 			lea rdx, [rel v_true]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .bool_true
 			mov rdi, rbx
 			mov rsi, rbp
 			lea rdx, [rel v_false]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jz .fail
 			mov ecx, dword [r13 + MaterialPbr.flags]
@@ -1960,7 +2386,11 @@ elseif_arch x86_64
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_base_tex]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .parse_tex
 			mov qword [rsp + frame.tmp_off], MaterialPbr.mr_tex
@@ -1968,7 +2398,11 @@ elseif_arch x86_64
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_mr_tex]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jnz .parse_tex
 			mov qword [rsp + frame.tmp_off], MaterialPbr.normal_tex
@@ -1976,14 +2410,22 @@ elseif_arch x86_64
 			mov rdi, r14
 			mov rsi, [rsp + frame.key_end]
 			lea rdx, [rel k_normal_tex]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jz .fail                            // reject unknown key!
 		.parse_tex:
 			mov rdi, rbx
 			mov rsi, rbp
 			lea rdx, [rel v_none]
-			call prs.tok_eq
+			if_abi win64_x64
+				call _mat_prs_tok_eq
+			else
+				call prs.tok_eq
+			end
 			test rax, rax
 			jz .tex_num
 			mov rcx, [rsp + frame.tmp_off]
@@ -1998,7 +2440,11 @@ elseif_arch x86_64
 		.tex_num:
 			mov rdi, rbx
 			mov rsi, rbp
-			call prs.scan_u32
+			if_abi win64_x64
+				call _mat_prs_scan_u32
+			else
+				call prs.scan_u32
+			end
 			test rax, rax
 			jz .fail
 			cmp edx, -1
@@ -2025,7 +2471,11 @@ elseif_arch x86_64
 
 		.eof:
 			mov rdi, r13
-			call validate
+			if_abi win64_x64
+				call _mat_validate
+			else
+				call validate
+			end
 			jmp .done
 		.fail:
 			xor eax, eax
@@ -2039,7 +2489,48 @@ elseif_arch x86_64
 		// Convention: nrm3 = outward surface normal, view3 = surface-to-eye, light3 = surface-to-light.
 		// All vectors defensively normalized; roughness clamped to [0.04, 1.0]; double-sided flips backfacing N.
 		// Output clamped to [0, 1] linear RGBA (NaN-safe). Zero powf/expf calls!
-	shade_lit:
+		if_abi win64_x64
+			align 16
+		shade_lit:
+			push rdi
+			push rsi
+			sub rsp, 168
+			movaps [rsp + 0], xmm6
+			movaps [rsp + 16], xmm7
+			movaps [rsp + 32], xmm8
+			movaps [rsp + 48], xmm9
+			movaps [rsp + 64], xmm10
+			movaps [rsp + 80], xmm11
+			movaps [rsp + 96], xmm12
+			movaps [rsp + 112], xmm13
+			movaps [rsp + 128], xmm14
+			movaps [rsp + 144], xmm15
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 224]
+			mov r9, [rsp + 232]
+			call _mat_shade_lit
+			movaps xmm6, [rsp + 0]
+			movaps xmm7, [rsp + 16]
+			movaps xmm8, [rsp + 32]
+			movaps xmm9, [rsp + 48]
+			movaps xmm10, [rsp + 64]
+			movaps xmm11, [rsp + 80]
+			movaps xmm12, [rsp + 96]
+			movaps xmm13, [rsp + 112]
+			movaps xmm14, [rsp + 128]
+			movaps xmm15, [rsp + 144]
+			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+			align 16
+		_mat_shade_lit:
+		else
+		shade_lit:
+		end
 		sub rsp, 16
 
 		// Albedo = base_color * (vcol4 ? vcol4 : (1,1,1,1)) -> xmm12..xmm15

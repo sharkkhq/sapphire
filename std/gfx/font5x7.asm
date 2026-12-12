@@ -11,9 +11,120 @@ module_version 1, 0, 0
 SCALE_1X = 0x0000000100000000
 SCALE_2X = 0x0000000200000000
 
-if_arch x86_64
-	bits 64
+if_abi win64_x64
+	contract fill_rect
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 96
+		stack_net 0
+	end
 
+	contract draw_char
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	contract draw_string
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 176
+		stack_net 0
+	end
+
+	contract draw_u64
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 272
+		stack_net 0
+	end
+
+	contract draw_fixed1
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 272
+		stack_net 0
+	end
+
+	contract draw_close_button
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	contract draw_titlebar
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract _f57_fill_rect
+		inputs    rdi, rsi, rdx, rcx, r8, r9
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 48
+		stack_net 0
+	end
+
+	contract _f57_draw_char
+		inputs    rdi, rsi, rdx, rcx, r8, r9
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract _f57_draw_string
+		inputs    rdi, rsi, rdx, rcx, r8, r9
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	contract _f57_draw_u64
+		inputs    rdi, rsi, rdx, rcx, r8, r9
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	contract _f57_draw_fixed1
+		inputs    rdi, rsi, rdx, rcx, r8, r9
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	contract _f57_draw_close_button
+		inputs    rdi, rsi, rdx
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 112
+		stack_net 0
+	end
+
+	contract _f57_draw_titlebar
+		inputs    rdi, rsi, rdx, rcx
+		outputs   none
+		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 192
+		stack_net 0
+	end
+
+elseif_arch x86_64
 	contract fill_rect
 		inputs    rdi, rsi, rdx, rcx, r8, r9
 		outputs   none
@@ -205,8 +316,33 @@ GLYPH_TABLE:
 
 		// fill_rect(rdi=u32* fb, esi=stride_px, edx=(x | (y<<16)), ecx=(w | (h<<16)), r8d=color, r9d=max_w)
 		// Clamps x+w <= max_w safely.
-		align 16
-	fill_rect:
+		if_abi win64_x64
+			align 16
+		fill_rect:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 64]
+			mov r9, [rsp + 72]
+			if_abi win64_x64
+				call _f57_fill_rect
+			else
+				call fill_rect
+			end
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		_f57_fill_rect:
+		else
+			align 16
+		fill_rect:
+		_f57_fill_rect:
+		end
 		frame save rbx, r12, r13, align 16
 			mov eax, edx
 			and eax, 0xffff             // x
@@ -247,8 +383,29 @@ GLYPH_TABLE:
 		ret
 
 		// draw_char(rdi=u32* fb, esi=stride_px, edx=x, ecx=y, r8d=ascii, r9=color|(scale<<32)) -> eax=next_x
-		align 16
-	draw_char:
+		if_abi win64_x64
+			align 16
+		draw_char:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 64]
+			mov r9, [rsp + 72]
+			call _f57_draw_char
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		_f57_draw_char:
+		else
+			align 16
+		draw_char:
+		_f57_draw_char:
+		end
 		frame save rbx, rbp, r12, r13, r14, align 16
 			mov rbp, r9
 			shr rbp, 32                 // scale: 0 or 1 -> 1x, >=2 -> 2x
@@ -330,8 +487,33 @@ GLYPH_TABLE:
 
 		// draw_string(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=cstr, r9=color|(scale<<32)) -> eax=next_x
 		// Stops cleanly if x + 12 >= stride_px.
-		align 16
-	draw_string:
+		if_abi win64_x64
+			align 16
+		draw_string:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 64]
+			mov r9, [rsp + 72]
+			if_abi win64_x64
+				call _f57_draw_string
+			else
+				call draw_string
+			end
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		_f57_draw_string:
+		else
+			align 16
+		draw_string:
+		_f57_draw_string:
+		end
 		frame save rbx, rbp, r12, r13, r14, align 16
 			mov rbx, rdi                // fb
 			mov r12d, esi               // stride_px
@@ -351,7 +533,11 @@ GLYPH_TABLE:
 			mov edx, r13d
 			mov ecx, r14d
 			mov r9, [rsp]
-			call draw_char
+			if_abi win64_x64
+				call _f57_draw_char
+			else
+				call draw_char
+			end
 			mov r13d, eax
 			add rbp, 1
 			jmp .lp
@@ -362,8 +548,29 @@ GLYPH_TABLE:
 		ret
 
 		// draw_u64(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=val, r9=color|(scale<<32)) -> eax=next_x
-		align 16
-	draw_u64:
+		if_abi win64_x64
+			align 16
+		draw_u64:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 64]
+			mov r9, [rsp + 72]
+			call _f57_draw_u64
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		_f57_draw_u64:
+		else
+			align 16
+		draw_u64:
+		_f57_draw_u64:
+		end
 		frame save rbx, rbp, r12, r13, r14, locals(b0: u64, b1: u64, b2: u64, b3: u64), align 16
 			mov rbx, rdi
 			mov r12d, esi
@@ -396,14 +603,39 @@ GLYPH_TABLE:
 			mov edx, r13d
 			mov ecx, r14d
 			mov r9, rbp
-			call draw_string
+			if_abi win64_x64
+				call _f57_draw_string
+			else
+				call draw_string
+			end
 		end
 		ret
 
 		// draw_fixed1(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=tenths, r9=color|(scale<<32)) -> eax=next_x
 		// Formats tenths as "<whole>.<frac>" (e.g. 2569 -> "256.9")
-		align 16
-	draw_fixed1:
+		if_abi win64_x64
+			align 16
+		draw_fixed1:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			mov r8, [rsp + 64]
+			mov r9, [rsp + 72]
+			call _f57_draw_fixed1
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		_f57_draw_fixed1:
+		else
+			align 16
+		draw_fixed1:
+		_f57_draw_fixed1:
+		end
 		frame save rbx, rbp, r12, r13, r14, locals(b0: u64, b1: u64, b2: u64, b3: u64), align 16
 			mov rbx, rdi
 			mov r12d, esi
@@ -442,15 +674,37 @@ GLYPH_TABLE:
 			mov edx, r13d
 			mov ecx, r14d
 			mov r9, rbp
-			call draw_string
+			if_abi win64_x64
+				call _f57_draw_string
+			else
+				call draw_string
+			end
 		end
 		ret
 
 		// draw_close_button(rdi=u32* fb, esi=stride_px, edx=vis_w)
 		// Draws the standard crimson [X] close button at [vis_w-30 .. vis_w-6, 4 .. 28)
 		// matching lwin.win_handle_chrome's standard top-right hit target!
-		align 16
-	draw_close_button:
+		if_abi win64_x64
+			align 16
+		draw_close_button:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _f57_draw_close_button
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		_f57_draw_close_button:
+		else
+			align 16
+		draw_close_button:
+		_f57_draw_close_button:
+		end
 		frame save rbx, r12, r13, r14, align 16
 			cmp edx, 40
 			jb .done
@@ -467,7 +721,11 @@ GLYPH_TABLE:
 			mov ecx, (24 << 16) | 24
 			mov r8d, 0xff7a2232
 			mov r9d, r13d
-			call fill_rect
+			if_abi win64_x64
+				call _f57_fill_rect
+			else
+				call fill_rect
+			end
 
 			// Crisp 1px highlight top edge on button
 			mov rdi, rbx
@@ -477,7 +735,11 @@ GLYPH_TABLE:
 			mov ecx, (1 << 16) | 24
 			mov r8d, 0xffb83c52
 			mov r9d, r13d
-			call fill_rect
+			if_abi win64_x64
+				call _f57_fill_rect
+			else
+				call fill_rect
+			end
 
 			// Crisp 10x10 bold white X centered at (vis_w - 23, 11)
 			lea r14d, [r13d - 23]
@@ -505,8 +767,27 @@ GLYPH_TABLE:
 		// draw_titlebar(rdi=u32* fb, esi=stride_px, edx=vis_w, rcx=title_cstr)
 		// Renders a sleek 32px dark titlebar chrome (1px highlight, 1px divider, two accent dots,
 		// 2x scaled uppercase ASCII title, and crimson [X] close button).
-		align 16
-	draw_titlebar:
+		if_abi win64_x64
+			align 16
+		draw_titlebar:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _f57_draw_titlebar
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		_f57_draw_titlebar:
+		else
+			align 16
+		draw_titlebar:
+		_f57_draw_titlebar:
+		end
 		frame save rbx, r12, r13, r14, align 16
 			test rdi, rdi
 			jz .tb_done
@@ -525,7 +806,11 @@ GLYPH_TABLE:
 			or ecx, r13d
 			mov r8d, 0xff1b2130
 			mov r9d, r13d
-			call fill_rect
+			if_abi win64_x64
+				call _f57_fill_rect
+			else
+				call fill_rect
+			end
 
 			// Top 1px highlight (y=0) & bottom 1px divider (y=31)
 			mov rdi, rbx
@@ -535,7 +820,11 @@ GLYPH_TABLE:
 			or ecx, r13d
 			mov r8d, 0xff2c354c
 			mov r9d, r13d
-			call fill_rect
+			if_abi win64_x64
+				call _f57_fill_rect
+			else
+				call fill_rect
+			end
 
 			mov rdi, rbx
 			mov esi, r12d
@@ -544,7 +833,11 @@ GLYPH_TABLE:
 			or ecx, r13d
 			mov r8d, 0xff313c56
 			mov r9d, r13d
-			call fill_rect
+			if_abi win64_x64
+				call _f57_fill_rect
+			else
+				call fill_rect
+			end
 
 			// Two 8x8 accent dots at (14, 12) and (26, 12)
 			mov rdi, rbx
@@ -553,7 +846,11 @@ GLYPH_TABLE:
 			mov ecx, (8 << 16) | 8
 			mov r8d, 0xff46d0e8
 			mov r9d, r13d
-			call fill_rect
+			if_abi win64_x64
+				call _f57_fill_rect
+			else
+				call fill_rect
+			end
 
 			mov rdi, rbx
 			mov esi, r12d
@@ -561,7 +858,11 @@ GLYPH_TABLE:
 			mov ecx, (8 << 16) | 8
 			mov r8d, 0xffe07b42
 			mov r9d, r13d
-			call fill_rect
+			if_abi win64_x64
+				call _f57_fill_rect
+			else
+				call fill_rect
+			end
 
 			// Title string at (46, 9), 2x scale
 			test r14, r14
@@ -572,13 +873,21 @@ GLYPH_TABLE:
 			mov ecx, 9
 			mov r8, r14
 			mov r9, SCALE_2X | 0xffe8eefc
-			call draw_string
+			if_abi win64_x64
+				call _f57_draw_string
+			else
+				call draw_string
+			end
 
 		.tb_btn:
 			mov rdi, rbx
 			mov esi, r12d
 			mov edx, r13d
-			call draw_close_button
+			if_abi win64_x64
+				call _f57_draw_close_button
+			else
+				call draw_close_button
+			end
 		.tb_done:
 		end
 		ret

@@ -14,10 +14,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Routine Contracts ----
 
 // hydro: function is_supported(cp: u32): bool
@@ -35,16 +31,16 @@ end
 contract render_mask
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 256
 	stack_net 0
 end
 
-// Internal helper: fill box [x0, x1) x [y0, y1) with max(dst, val); xy0=(y0<<16)|x0, xy1=(y1<<16)|x1
+// Internal helper: fill box [x0, x1) x [y0, y1) with max(dst, val); arg1=(val<<32)|stride, xy0=(y0<<16)|x0, xy1=(y1<<16)|x1
 contract _bd_max_rect
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg2, abi.arg3, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 48
 	stack_net 0
 end
@@ -94,11 +90,11 @@ is_supported:
 		ret
 	end
 
-// _bd_max_rect(arg0=dst, arg1=stride, arg2=(y0<<16)|x0, arg3=(y1<<16)|x1, arg4=val)
+// _bd_max_rect(arg0=dst, arg1=(val<<32)|stride, arg2=(y0<<16)|x0, arg3=(y1<<16)|x1)
 // Writes dst[y, x] = max(dst[y, x], val) for x in [x0, x1), y in [y0, y1).
 _bd_max_rect:
 	do
-		let dst @ abi.arg0, str @ abi.arg1, xy0 @ abi.arg2, xy1 @ abi.arg3, val @ abi.arg4, row_p @ abi.arg5
+		let dst @ abi.arg0, str @ abi.arg1, xy0 @ abi.arg2, xy1 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let lx0 @ abi.s0, ly0 @ abi.s1, lx1 @ abi.s2, ly1 @ abi.s3
 
@@ -114,21 +110,27 @@ _bd_max_rect:
 			ly1 >>= 16
 			ly1 &= 0xffff
 
+			// Unpack val (into xy0) and 32-bit stride (into str); reuse xy1 as row_p
+			xy0 = str
+			xy0 >>= 32
+			xy0 &= 0xff
+			str:32 := str:32
+
 			if lx0 <u lx1 then
 				if ly0 <u ly1 then
-					row_p = ly0
-					row_p *= str
-					row_p += dst
+					xy1 = ly0
+					xy1 *= str
+					xy1 += dst
 					while ly0 <u ly1 do
 						t0 = lx0
 						while t0 <u lx1 do
-							t1 = mem8[row_p + t0]
-							if val >u t1 then
-								mem8[row_p + t0] = val
+							t1 = mem8[xy1 + t0]
+							if xy0 >u t1 then
+								mem8[xy1 + t0] = xy0
 							end
 							t0 += 1
 						end
-						row_p += str
+						xy1 += str
 						ly0 += 1
 					end
 				end
@@ -140,43 +142,37 @@ _bd_max_rect:
 // render_mask(arg0=dst, arg1=cp:u32, arg2=dims_wh:u32, arg3=stride:u32) -> ret0=1 rendered / 0 unsupported / -1 err
 render_mask:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let dst_s @ abi.s0, cp_s @ abi.s1, w_s @ abi.s2, h_s @ abi.s3, str_s @ abi.s4
+		let dst_s @ abi.s0, a4 @ abi.s1, w_s @ abi.s2, h_s @ abi.s3, str_s @ abi.s4
 
 		// Check support first (without touching dst!)
 		t0:32 := a1:32
-		t1 = 0
-		movi @a4, 0x2500
-		if t0 >=u a4 then
-			movi @a4, 0x259f
-			if t0 <=u a4 then
-				t1 = 1
+		movi @t1, 0x2500
+		if t0 >=u t1 then
+			movi @t1, 0x259f
+			if t0 <=u t1 then
+				goto .supported
 			end
 		end
-		if t1 == 0 then
-			movi @a4, 0x2800
-			if t0 >=u a4 then
-				movi @a4, 0x28ff
-				if t0 <=u a4 then
-					t1 = 1
-				end
+		movi @t1, 0x2800
+		if t0 >=u t1 then
+			movi @t1, 0x28ff
+			if t0 <=u t1 then
+				goto .supported
 			end
 		end
-		if t1 == 0 then
-			movi @a4, 0xe0b0
-			if t0 >=u a4 then
-				movi @a4, 0xe0b3
-				if t0 <=u a4 then
-					t1 = 1
-				end
+		movi @t1, 0xe0b0
+		if t0 >=u t1 then
+			movi @t1, 0xe0b3
+			if t0 <=u t1 then
+				goto .supported
 			end
 		end
-		if t1 == 0 then
-			res = 0
-			ret
-		end
+		res = 0
+		ret
+		.supported:
 
 		// Unpack dimensions and validate args
 		t0 = a2
@@ -202,9 +198,10 @@ render_mask:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tl: u64, th: u64, cx: u64, cy: u64, gap: u64, px: u64, py: u64, tmp0: u64, tmp1: u64, tmp2: u64, work: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cp: u64, tl: u64, th: u64, cx: u64, cy: u64, gap: u64, px: u64, py: u64, tmp0: u64, tmp1: u64, tmp2: u64, work: u64), align 16
 			dst_s = a0
-			cp_s:32 := a1:32
+			a1:32 := a1:32
+			mem64[stack + frame.cp] = a1
 			w_s = t0
 			h_s = t1
 			str_s = a3
@@ -261,9 +258,10 @@ render_mask:
 			// Dispatch by Unicode block
 			// ================================================================
 			movi @t0, 0x257f
-			if cp_s <=u t0 then
+			t1 = mem64[stack + frame.cp]
+			if t1 <=u t0 then
 				// ---------------- BOX DRAWING (U+2500..U+257F) ----------------
-				t0 = cp_s
+				t0 = t1
 				movi @t1, 0x2500
 				t0 -= t1
 				t0 <<= 1
@@ -581,7 +579,10 @@ render_mask:
 						a0 = dst_s
 						a1 = str_s
 						a4 = 255
-						invoke _bd_max_rect
+						t0 = a4
+						t0 <<= 32
+						a1 |= t0
+						invoke _bd_max_rect // advise:ignore alias-clobber
 					else
 						// N stub: y in [0, cy - r)
 						a2 = mem64[stack + frame.cx]
@@ -597,7 +598,10 @@ render_mask:
 						a0 = dst_s
 						a1 = str_s
 						a4 = 255
-						invoke _bd_max_rect
+						t0 = a4
+						t0 <<= 32
+						a1 |= t0
+						invoke _bd_max_rect // advise:ignore alias-clobber
 					end
 					// Horizontal stub for E (kinds 4, 7) or W (kinds 5, 6)
 					t0 = mem64[stack + frame.tmp0]
@@ -620,7 +624,10 @@ render_mask:
 						a0 = dst_s
 						a1 = str_s
 						a4 = 255
-						invoke _bd_max_rect
+						t0 = a4
+						t0 <<= 32
+						a1 |= t0
+						invoke _bd_max_rect // advise:ignore alias-clobber
 					elseif t0 == 7 then
 						a2 = mem64[stack + frame.cx]
 						a2 += a4
@@ -638,7 +645,10 @@ render_mask:
 						a0 = dst_s
 						a1 = str_s
 						a4 = 255
-						invoke _bd_max_rect
+						t0 = a4
+						t0 <<= 32
+						a1 |= t0
+						invoke _bd_max_rect // advise:ignore alias-clobber
 					else
 						// W stub: x in [0, cx - r)
 						a3 = mem64[stack + frame.cy]
@@ -656,7 +666,10 @@ render_mask:
 						a0 = dst_s
 						a1 = str_s
 						a4 = 255
-						invoke _bd_max_rect
+						t0 = a4
+						t0 <<= 32
+						a1 |= t0
+						invoke _bd_max_rect // advise:ignore alias-clobber
 					end
 				else
 					// ---------------- Standard / Heavy / Double / Dashed Box Arms ----------------
@@ -738,7 +751,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 
 							t0 = mem64[stack + frame.tl]
 							t1 = mem64[stack + frame.cx]
@@ -762,7 +778,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						else
 							if t0 == 2 then
 								t0 = mem64[stack + frame.th]
@@ -795,7 +814,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						end
 					end
 
@@ -829,7 +851,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 
 							t0 = mem64[stack + frame.tl]
 							t1 = mem64[stack + frame.cx]
@@ -855,7 +880,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						else
 							if t0 == 2 then
 								t0 = mem64[stack + frame.th]
@@ -890,7 +918,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						end
 					end
 
@@ -923,7 +954,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 
 							t0 = mem64[stack + frame.tl]
 							t1 = mem64[stack + frame.cy]
@@ -948,7 +982,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						else
 							if t0 == 2 then
 								t0 = mem64[stack + frame.th]
@@ -982,7 +1019,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						end
 					end
 
@@ -1016,7 +1056,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 
 							t0 = mem64[stack + frame.tl]
 							t1 = mem64[stack + frame.cy]
@@ -1042,7 +1085,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						else
 							if t0 == 2 then
 								t0 = mem64[stack + frame.th]
@@ -1077,7 +1123,10 @@ render_mask:
 							a0 = dst_s
 							a1 = str_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						end
 					end
 
@@ -1150,9 +1199,10 @@ render_mask:
 
 			else
 				movi @t0, 0x259f
-				if cp_s <=u t0 then
+				t1 = mem64[stack + frame.cp]
+				if t1 <=u t0 then
 					// ---------------- BLOCK ELEMENTS (U+2580..U+259F) ----------------
-					t0 = cp_s
+					t0 = t1
 					movi @t1, 0x2580
 					t0 -= t1
 
@@ -1166,7 +1216,10 @@ render_mask:
 							a3 <<= 16
 							a3 |= w_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						when 1, 2, 3, 4, 5, 6, 7, 8 then
 							// U+2581..U+2588 Lower k/8 blocks (k = t0 in 1..8) with exact fractional AA row!
 							// num = k * h_s; full = num >> 3; rem = num & 7
@@ -1188,7 +1241,10 @@ render_mask:
 								a3 <<= 16
 								a3 |= w_s
 								a4 = 255
-								invoke _bd_max_rect
+								t0 = a4
+								t0 <<= 32
+								a1 |= t0
+								invoke _bd_max_rect // advise:ignore alias-clobber
 							end
 							t1 = mem64[stack + frame.tmp1]
 							if t1 ~= 0 then
@@ -1208,7 +1264,10 @@ render_mask:
 									a4 >>= 3
 									a0 = dst_s
 									a1 = str_s
-									invoke _bd_max_rect
+									t0 = a4
+									t0 <<= 32
+									a1 |= t0
+									invoke _bd_max_rect // advise:ignore alias-clobber
 								end
 							end
 						when 9, 10, 11, 12, 13, 14, 15 then
@@ -1230,7 +1289,10 @@ render_mask:
 								a3 <<= 16
 								a3 |= a4
 								a4 = 255
-								invoke _bd_max_rect
+								t0 = a4
+								t0 <<= 32
+								a1 |= t0
+								invoke _bd_max_rect // advise:ignore alias-clobber
 							end
 							t1 = mem64[stack + frame.tmp1]
 							if t1 ~= 0 then
@@ -1248,7 +1310,10 @@ render_mask:
 									a4 >>= 3
 									a0 = dst_s
 									a1 = str_s
-									invoke _bd_max_rect
+									t0 = a4
+									t0 <<= 32
+									a1 |= t0
+									invoke _bd_max_rect // advise:ignore alias-clobber
 								end
 							end
 						when 16 then
@@ -1260,7 +1325,10 @@ render_mask:
 							a3 <<= 16
 							a3 |= w_s
 							a4 = 255
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						when 17, 18, 19 then
 							// U+2591 ░ (64), U+2592 ▒ (128), U+2593 ▓ (191) flat shades
 							match t0
@@ -1277,7 +1345,10 @@ render_mask:
 							a3 = h_s
 							a3 <<= 16
 							a3 |= w_s
-							invoke _bd_max_rect
+							t0 = a4
+							t0 <<= 32
+							a1 |= t0
+							invoke _bd_max_rect // advise:ignore alias-clobber
 						when 20 then
 							// U+2594 ▔ Upper 1/8 block
 							t1 = h_s
@@ -1294,7 +1365,10 @@ render_mask:
 								a3 <<= 16
 								a3 |= w_s
 								a4 = 255
-								invoke _bd_max_rect
+								t0 = a4
+								t0 <<= 32
+								a1 |= t0
+								invoke _bd_max_rect // advise:ignore alias-clobber
 							end
 							t1 = mem64[stack + frame.tmp1]
 							if t1 ~= 0 then
@@ -1312,7 +1386,10 @@ render_mask:
 									a4 >>= 3
 									a0 = dst_s
 									a1 = str_s
-									invoke _bd_max_rect
+									t0 = a4
+									t0 <<= 32
+									a1 |= t0
+									invoke _bd_max_rect // advise:ignore alias-clobber
 								end
 							end
 						when 21 then
@@ -1332,7 +1409,10 @@ render_mask:
 								a3 <<= 16
 								a3 |= w_s
 								a4 = 255
-								invoke _bd_max_rect
+								t0 = a4
+								t0 <<= 32
+								a1 |= t0
+								invoke _bd_max_rect // advise:ignore alias-clobber
 							end
 							t1 = mem64[stack + frame.tmp1]
 							if t1 ~= 0 then
@@ -1351,7 +1431,10 @@ render_mask:
 									a4 >>= 3
 									a0 = dst_s
 									a1 = str_s
-									invoke _bd_max_rect
+									t0 = a4
+									t0 <<= 32
+									a1 |= t0
+									invoke _bd_max_rect // advise:ignore alias-clobber
 								end
 							end
 						else
@@ -1371,7 +1454,10 @@ render_mask:
 								t1 = mem64[stack + frame.cx]
 								a3 |= t1
 								a4 = 255
-								invoke _bd_max_rect
+								t0 = a4
+								t0 <<= 32
+								a1 |= t0
+								invoke _bd_max_rect // advise:ignore alias-clobber
 							end
 							// TR (bit 1): [cx, w) x [0, cy)
 							t0 = mem64[stack + frame.work]
@@ -1384,7 +1470,10 @@ render_mask:
 								a3 <<= 16
 								a3 |= w_s
 								a4 = 255
-								invoke _bd_max_rect
+								t0 = a4
+								t0 <<= 32
+								a1 |= t0
+								invoke _bd_max_rect // advise:ignore alias-clobber
 							end
 							// BL (bit 2): [0, cx) x [cy, h)
 							t0 = mem64[stack + frame.work]
@@ -1399,7 +1488,10 @@ render_mask:
 								t1 = mem64[stack + frame.cx]
 								a3 |= t1
 								a4 = 255
-								invoke _bd_max_rect
+								t0 = a4
+								t0 <<= 32
+								a1 |= t0
+								invoke _bd_max_rect // advise:ignore alias-clobber
 							end
 							// BR (bit 3): [cx, w) x [cy, h)
 							t0 = mem64[stack + frame.work]
@@ -1415,18 +1507,22 @@ render_mask:
 								a3 <<= 16
 								a3 |= w_s
 								a4 = 255
-								invoke _bd_max_rect
+								t0 = a4
+								t0 <<= 32
+								a1 |= t0
+								invoke _bd_max_rect // advise:ignore alias-clobber
 							end
 					end
 
 				else
 					movi @t0, 0x28ff
-					if cp_s <=u t0 then
+					t1 = mem64[stack + frame.cp]
+					if t1 <=u t0 then
 						// ---------------- BRAILLE PATTERNS (U+2800..U+28FF) ----------------
 						// Exact Unicode 2x4 bit layout:
 						//   Left col  (c=0): rows 0,1,2,3 -> bits 0,1,2,6 (masks 0x01, 0x02, 0x04, 0x40)
 						//   Right col (c=1): rows 0,1,2,3 -> bits 3,4,5,7 (masks 0x08, 0x10, 0x20, 0x80)
-						t0 = cp_s
+						t0 = t1
 						t0 &= 0xff
 						if t0 ~= 0 then
 							mem64[stack + frame.work] = t0
@@ -1501,7 +1597,10 @@ render_mask:
 									a0 = dst_s
 									a1 = str_s
 									a4 = 255
-									invoke _bd_max_rect
+									t0 = a4
+									t0 <<= 32
+									a1 |= t0
+									invoke _bd_max_rect // advise:ignore alias-clobber
 								end
 								t1 = mem64[stack + frame.tmp1]
 								t1 += 1
@@ -1515,7 +1614,7 @@ render_mask:
 						// E0B1: right chevron outline (thickness tl)
 						// E0B2: filled left triangle (mirror of E0B0: base at x=w, tip at x=0)
 						// E0B3: left chevron outline (mirror of E0B1)
-						t1 = cp_s
+						t1 = mem64[stack + frame.cp]
 						movi @t0, 0xe0b0
 						t1 -= t0                // 0..3
 						mem64[stack + frame.work] = t1

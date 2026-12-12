@@ -11,10 +11,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Constants (ABI-compatible with Defogger) ----
 
 TTF_CACHE_SLOTS  = 512          // power of 2
@@ -148,20 +144,30 @@ end
 // ---- Public & Rasterizer Contracts ----
 
 // hydro: function init_checked(font: *TtfFont, data: *const u8, size: usize, workspace: *u8, ws_size: usize): bool
-contract init_checked
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 384
-	stack_net 0
+if_abi win64_x64
+	contract init_checked
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 448
+		stack_net 0
+	end
+else
+	contract init_checked
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 448
+		stack_net 0
+	end
 end
 
 // hydro: function init(font: *TtfFont, data: *const u8, size: usize, workspace: *u8): bool
 contract init
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 384
+	clobbers  abi.volatile_gp, flags
+	stack_max 576
 	stack_net 0
 end
 
@@ -169,44 +175,74 @@ end
 contract cmap_lookup
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 160
+	clobbers  abi.volatile_gp, flags
+	stack_max 224
 	stack_net 0
 end
 
 // hydro: function add_edge(font: *TtfFont, x0: i32, y0: i32, x1: i32, y1: i32)
-contract add_edge
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   none
-	clobbers  abi.t0, abi.t1, flags
-	stack_max 0
-	stack_net 0
+if_abi win64_x64
+	contract add_edge
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+else
+	contract add_edge
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   none
+		clobbers  abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
 end
 
 // hydro: function add_quad(font: *TtfFont, x0: i32, y0: i32, cx: i32, cy: i32, x1_y1: u64)
-contract add_quad
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 160
-	stack_net 0
+if_abi win64_x64
+	contract add_quad
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 288
+		stack_net 0
+	end
+else
+	contract add_quad
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 288
+		stack_net 0
+	end
 end
 
 // hydro: function extract_simple(font: *TtfFont, glyf_ptr: *const u8, glyf_end: *const u8, dims_wh: u32, dx_fu: i32, dy_fu: i32)
-contract extract_simple
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 448
-	stack_net 0
+if_abi win64_x64
+	contract extract_simple
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 704
+		stack_net 0
+	end
+else
+	contract extract_simple
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 704
+		stack_net 0
+	end
 end
 
 // hydro: function scanline_fill(font: *TtfFont, alpha_buf: *u8, gw: u32, gh: u32)
 contract scanline_fill
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 256
+	clobbers  abi.volatile_gp, flags
+	stack_max 320
 	stack_net 0
 end
 
@@ -214,8 +250,8 @@ end
 contract draw_tofu
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 48
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
 	stack_net 0
 end
 
@@ -223,8 +259,8 @@ end
 contract get_glyph
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 640
+	clobbers  abi.volatile_gp, flags
+	stack_max 960
 	stack_net 0
 end
 
@@ -303,9 +339,10 @@ _ttf_sdiv64:
 		if_arch aarch64
 			sdiv @res, @num, @den
 		elseif_arch x86_64
+			mov @t0, @den
 			mov rax, @num
 			cqo
-			idiv @den
+			idiv @t0
 		end
 		ret
 	end
@@ -314,25 +351,47 @@ _ttf_sdiv64:
 
 init:
 	do
-		let a4 @ abi.arg4
-		movi @a4, TTF_WORKSPACE_SZ
-		tail_invoke init_checked
+		let t0 @ abi.t0
+		movi @t0, TTF_WORKSPACE_SZ
+		frame save abi.lr, align 16
+			if_abi win64_x64
+				sub rsp, 48
+				mov [rsp + 32], @t0
+				call init_checked
+				add rsp, 48
+			elseif_arch x86_64
+				mov r8, @t0
+				call init_checked
+			elseif_arch aarch64
+				mov x4, @t0
+				bl init_checked
+			end
+		end
+		ret
 	end
 
 // init_checked(arg0=font, arg1=data, arg2=size, arg3=workspace, arg4=ws_size) -> ret0=1 ok / 0 fail
 init_checked:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let f_s @ abi.s0, dat_s @ abi.s1, sz_s @ abi.s2, ws_s @ abi.s3, idx_s @ abi.s4
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
 
 		if a0 == 0 then
 			res = 0
 			ret
 		end
 		movi @t0, TTF_WORKSPACE_SZ
-		if a4 <u t0 then
+		if t1 <u t0 then
 			res = 0
 			ret
 		end
@@ -424,19 +483,19 @@ init_checked:
 				mem64[stack + frame.hmtx_len] = t0
 
 				idx_s = 0
-				a5 = mem64[stack + frame.num_tbl]
-				while idx_s <u a5 do
-					a4 = idx_s
-					a4 <<= 4
-					a4 += 12
-					a4 += dat_s
+				t1 = mem64[stack + frame.num_tbl]
+				while idx_s <u t1 do
+					a1 = idx_s
+					a1 <<= 4
+					a1 += 12
+					a1 += dat_s
 
 					// Read offset (a2) and length (a3), check offset + length <= sz_s
-					a0 = a4
+					a0 = a1
 					a0 += 8
 					invoke _ttf_be32
 					a2 = res                    // tbl_off
-					a0 = a4
+					a0 = a1
 					a0 += 12
 					invoke _ttf_be32
 					a3 = res                    // tbl_len
@@ -445,7 +504,7 @@ init_checked:
 					t0 += a3
 					if t0 >=u a2 then
 						if t0 <=u sz_s then
-							a0 = a4
+							a0 = a1
 							invoke _ttf_be32    // tag BE
 							movi @t0, 0x68656164        // 'head' (min 54B)
 							if res == t0 then
@@ -497,7 +556,7 @@ init_checked:
 					end
 
 					idx_s += 1
-					a5 = mem64[stack + frame.num_tbl]
+					t1 = mem64[stack + frame.num_tbl]
 				end
 
 				// Verify all required tables were present and valid
@@ -536,9 +595,9 @@ init_checked:
 			// Parse head (upem >= 64, loca_fmt in 0..1), hhea (ascent, descent, num_hmetrics), maxp (num_glyphs >= 1)
 			t0 = mem64[stack + frame.ok_v]
 			if t0 ~= 0 then
-				a4 = mem64[stack + frame.head_off]
-				a4 += dat_s
-				a0 = a4
+				a1 = mem64[stack + frame.head_off]
+				a1 += dat_s
+				a0 = a1
 				a0 += 18
 				invoke _ttf_be16
 				if res <u 64 then
@@ -546,7 +605,7 @@ init_checked:
 					mem64[stack + frame.ok_v] = t0
 				else
 					mem32[f_s + TtfFont.upem] = res:32
-					a0 = a4
+					a0 = a1
 					a0 += 50
 					invoke _ttf_be16
 					if res >u 1 then
@@ -560,24 +619,24 @@ init_checked:
 
 			t0 = mem64[stack + frame.ok_v]
 			if t0 ~= 0 then
-				a4 = mem64[stack + frame.hhea_off]
-				a4 += dat_s
-				a0 = a4
+				a1 = mem64[stack + frame.hhea_off]
+				a1 += dat_s
+				a0 = a1
 				a0 += 4
 				invoke _ttf_be16s
 				mem32[f_s + TtfFont.ascent] = res:32
-				a0 = a4
+				a0 = a1
 				a0 += 6
 				invoke _ttf_be16s
 				mem32[f_s + TtfFont.descent] = res:32
-				a0 = a4
+				a0 = a1
 				a0 += 34
 				invoke _ttf_be16
 				mem32[f_s + TtfFont.num_hmetrics] = res:32
 
-				a4 = mem64[stack + frame.maxp_off]
-				a4 += dat_s
-				a0 = a4
+				a1 = mem64[stack + frame.maxp_off]
+				a1 += dat_s
+				a0 = a1
 				a0 += 4
 				invoke _ttf_be16
 				if res == 0 then
@@ -605,9 +664,9 @@ init_checked:
 			// Parse cmap subtables: prefer format 12 (full Unicode), fallback format 4 (BMP)
 			t0 = mem64[stack + frame.ok_v]
 			if t0 ~= 0 then
-				a4 = mem64[stack + frame.cmap_off]
+				a1 = mem64[stack + frame.cmap_off]
 				a0 = dat_s
-				a0 += a4
+				a0 += a1
 				a0 += 2
 				invoke _ttf_be16
 				mem64[stack + frame.nsub] = res
@@ -626,17 +685,17 @@ init_checked:
 			t0 = mem64[stack + frame.ok_v]
 			if t0 ~= 0 then
 				idx_s = 0
-				a5 = mem64[stack + frame.nsub]
-				while idx_s <u a5 do
-					a4 = idx_s
-					a4 <<= 3
-					a4 += 4
+				t1 = mem64[stack + frame.nsub]
+				while idx_s <u t1 do
+					a1 = idx_s
+					a1 <<= 3
+					a1 += 4
 					t0 = mem64[stack + frame.cmap_off]
-					a4 += t0
-					a4 += dat_s
+					a1 += t0
+					a1 += dat_s
 
 					// platformID must be 0 (Unicode) or 3 (Windows)
-					a0 = a4
+					a0 = a1
 					invoke _ttf_be16
 					if res == 0 then
 						t0 = 1
@@ -647,7 +706,7 @@ init_checked:
 					end
 
 					if t0 ~= 0 then
-						a0 = a4
+						a0 = a1
 						a0 += 4
 						invoke _ttf_be32
 						a2 = res
@@ -678,7 +737,7 @@ init_checked:
 					end
 
 					idx_s += 1
-					a5 = mem64[stack + frame.nsub]
+					t1 = mem64[stack + frame.nsub]
 				end
 
 				t0:32 = mem32[f_s + TtfFont.cmap_fmt]
@@ -695,14 +754,14 @@ init_checked:
 				t0 = 6
 				a0 *= t0
 				a1 = 10
-				invoke _ttf_sdiv64
+				invoke _ttf_sdiv64 // advise:ignore alias-clobber
 				mem32[f_s + TtfFont.adv_width] = res:32
 
 				t0:32 = mem32[f_s + TtfFont.hmtx_off]
 				if t0 ~= 0 then
 					a0 = f_s
 					a1 = 'M'
-					invoke cmap_lookup
+					invoke cmap_lookup // advise:ignore alias-clobber
 					if res ~= 0 then
 						t0:32 = mem32[f_s + TtfFont.num_hmetrics]
 						if t0 ~= 0 then
@@ -981,10 +1040,18 @@ cmap_lookup:
 
 add_edge:
 	do
-		let f @ abi.arg0, lx0 @ abi.arg1, ly0 @ abi.arg2, lx1 @ abi.arg3, ly1 @ abi.arg4
+		let f @ abi.arg0, lx0 @ abi.arg1, ly0 @ abi.arg2, lx1 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		if ly0:32 == ly1:32 then
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+
+		if ly0:32 == t0:32 then
 			ret
 		end
 		t0:32 = mem32[f + TtfFont.edge_cnt]
@@ -1000,7 +1067,14 @@ add_edge:
 		mem32[t1 + TtfEdge.x0] = lx0:32
 		mem32[t1 + TtfEdge.y0] = ly0:32
 		mem32[t1 + TtfEdge.x1] = lx1:32
-		mem32[t1 + TtfEdge.y1] = ly1:32
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		mem32[t1 + TtfEdge.y1] = t0:32
 		t0:32 = mem32[f + TtfFont.edge_cnt]
 		t0 += 1
 		mem32[f + TtfFont.edge_cnt] = t0:32
@@ -1012,11 +1086,22 @@ add_edge:
 
 add_quad:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
-		let f_s @ abi.s0, px_s @ abi.s1, py_s @ abi.s2, k_s @ abi.s3, w0_s @ abi.s4, w1_s @ abi.arg5
+		let f_s @ abi.s0, px_s @ abi.s1, py_s @ abi.s2, k_s @ abi.s3, w0_s @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lx0: u64, ly0: u64, lcx: u64, lcy: u64, lx1: u64, ly1: u64, w2: u64), align 16
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lx0: u64, ly0: u64, lcx: u64, lcy: u64, lx1: u64, ly1: u64, w1: u64, w2: u64), align 16
 			f_s = a0
 			// Sign-extend all 6 coordinates from i32 -> i64
 			a1 <<= 32
@@ -1025,18 +1110,16 @@ add_quad:
 			a2 >>>= 32
 			a3 <<= 32
 			a3 >>>= 32
-			a4 <<= 32
-			a4 >>>= 32
-			t0 = a5
 			t0 <<= 32
 			t0 >>>= 32
-			t1 = a5
-			t1 >>>= 32
-
 			mem64[stack + frame.lx0] = a1
 			mem64[stack + frame.ly0] = a2
 			mem64[stack + frame.lcx] = a3
-			mem64[stack + frame.lcy] = a4
+			mem64[stack + frame.lcy] = t0
+			t0 := t1
+			t0 <<= 32
+			t0 >>>= 32
+			t1 >>>= 32
 			mem64[stack + frame.lx1] = t0
 			mem64[stack + frame.ly1] = t1
 			px_s = a1
@@ -1049,9 +1132,10 @@ add_quad:
 				t0 -= k_s
 				w0_s = t0
 				w0_s *= t0
-				w1_s = k_s
-				w1_s *= t0
-				w1_s <<= 1
+				a0 = k_s
+				a0 *= t0
+				a0 <<= 1
+				mem64[stack + frame.w1] = a0
 				t1 = k_s
 				t1 *= k_s
 				mem64[stack + frame.w2] = t1
@@ -1060,7 +1144,7 @@ add_quad:
 				a3 = mem64[stack + frame.lx0]
 				a3 *= w0_s
 				t0 = mem64[stack + frame.lcx]
-				t0 *= w1_s
+				t0 *= a0
 				a3 += t0
 				t0 = mem64[stack + frame.lx1]
 				t0 *= t1
@@ -1069,23 +1153,35 @@ add_quad:
 				a3 >>>= 4
 
 				// ny = (w0*y0 + w1*cy + w2*y1 + 8) >>> 4
-				a4 = mem64[stack + frame.ly0]
-				a4 *= w0_s
+				a2 = mem64[stack + frame.ly0]
+				a2 *= w0_s
 				t0 = mem64[stack + frame.lcy]
-				t0 *= w1_s
-				a4 += t0
+				t0 *= a0
+				a2 += t0
 				t0 = mem64[stack + frame.ly1]
 				t0 *= t1
-				a4 += t0
-				a4 += 8
-				a4 >>>= 4
+				a2 += t0
+				a2 += 8
+				a2 >>>= 4
+				t0 := a2
 
 				a0 = f_s
 				a1 = px_s
 				a2 = py_s
 				px_s = a3
-				py_s = a4
-				invoke add_edge
+				py_s = t0
+				if_abi win64_x64
+					sub rsp, 48
+					mov [rsp + 32], @t0
+					call add_edge
+					add rsp, 48
+				elseif_arch x86_64
+					mov r8, @t0
+					call add_edge
+				elseif_arch aarch64
+					mov x4, @t0
+					bl add_edge
+				end
 				k_s += 1
 			end
 
@@ -1094,8 +1190,19 @@ add_quad:
 			a1 = px_s
 			a2 = py_s
 			a3 = mem64[stack + frame.lx1]
-			a4 = mem64[stack + frame.ly1]
-			invoke add_edge
+			t0 = mem64[stack + frame.ly1]
+			if_abi win64_x64
+				sub rsp, 48
+				mov [rsp + 32], @t0
+				call add_edge
+				add rsp, 48
+			elseif_arch x86_64
+				mov r8, @t0
+				call add_edge
+			elseif_arch aarch64
+				mov x4, @t0
+				bl add_edge
+			end
 		end
 		ret
 	end
@@ -1105,17 +1212,23 @@ add_quad:
 
 extract_simple:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let f_s @ abi.s0, cur_p @ abi.s1, end_p @ abi.s2, ws_s @ abi.s3, idx_s @ abi.s4
 
-		if a0 == 0 then
-			ret
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
 		end
-		t0 = a1
-		t0 += 10
-		if t0 >u a2 then
+
+		if a0 == 0 then
 			ret
 		end
 
@@ -1125,6 +1238,13 @@ extract_simple:
 			end_p = a2
 			ws_s  = mem64[f_s + TtfFont.cache]
 
+			t0 <<= 32
+			t0 >>>= 32
+			t1 <<= 32
+			t1 >>>= 32
+			mem64[stack + frame.dx_fu] = t0
+			mem64[stack + frame.dy_fu] = t1
+
 			t0 = a3
 			t0 &= 0xffff
 			t1 = a3
@@ -1133,12 +1253,11 @@ extract_simple:
 			mem64[stack + frame.gw] = t0
 			mem64[stack + frame.gh] = t1
 
-			a4 <<= 32
-			a4 >>>= 32
-			a5 <<= 32
-			a5 >>>= 32
-			mem64[stack + frame.dx_fu] = a4
-			mem64[stack + frame.dy_fu] = a5
+			t0 = cur_p
+			t0 += 10
+			if t0 >u end_p then
+				goto .es_done
+			end
 
 			// em_h = max(ascent - descent, 1) else upem
 			t0:32 = mem32[f_s + TtfFont.ascent]
@@ -1191,8 +1310,8 @@ extract_simple:
 				idx_s = 0
 				t0 = 0
 				mem64[stack + frame.npts_v] = t0 // track previous end_pt + 1
-				a5 = mem64[stack + frame.ncont]
-				while idx_s <u a5 do
+				a1 = mem64[stack + frame.ncont]
+				while idx_s <u a1 do
 					a0 = idx_s
 					a0 <<= 1
 					a0 += 10
@@ -1213,7 +1332,7 @@ extract_simple:
 					t0 += 1
 					mem64[stack + frame.npts_v] = t0
 					idx_s += 1
-					a5 = mem64[stack + frame.ncont]
+					a1 = mem64[stack + frame.ncont]
 				end
 
 				t0 = mem64[stack + frame.npts_v]
@@ -1243,8 +1362,8 @@ extract_simple:
 			// Decode flags stream into pts_flg[0..npts_s-1] (bounds-checked!)
 			t0 = mem64[stack + frame.ok_v]
 			if t0 ~= 0 then
-				movi @a4, TTF_OFF_PTS_FLG
-				a4 += ws_s
+				movi @a1, TTF_OFF_PTS_FLG
+				a1 += ws_s
 				idx_s = 0
 				t1 = mem64[stack + frame.npts_v]
 				while idx_s <u t1 do
@@ -1255,7 +1374,7 @@ extract_simple:
 					end
 					a2 = mem8[cur_p]
 					cur_p += 1
-					mem8[a4 + idx_s] = a2
+					mem8[a1 + idx_s] = a2
 					idx_s += 1
 					t0 = a2
 					t0 &= 0x08              // REPEAT_FLAG
@@ -1271,7 +1390,7 @@ extract_simple:
 							if idx_s >=u t1 then
 								break
 							end
-							mem8[a4 + idx_s] = a2
+							mem8[a1 + idx_s] = a2
 							idx_s += 1
 							a3 -= 1
 						end
@@ -1287,9 +1406,9 @@ extract_simple:
 				idx_s = 0
 				t1 = mem64[stack + frame.npts_v]
 				while idx_s <u t1 do
-					movi @a4, TTF_OFF_PTS_FLG
-					a4 += ws_s
-					a2 = mem8[a4 + idx_s]
+					movi @a1, TTF_OFF_PTS_FLG
+					a1 += ws_s
+					a2 = mem8[a1 + idx_s]
 					t0 = a2
 					t0 &= 0x02              // X_SHORT_VECTOR
 					if t0 ~= 0 then
@@ -1336,7 +1455,7 @@ extract_simple:
 					a0 *= t0
 					a0 <<= 8
 					a1 = mem64[stack + frame.adv_w]
-					invoke _ttf_sdiv64
+					invoke _ttf_sdiv64 // advise:ignore alias-clobber
 					movi @t0, TTF_OFF_PTS_X
 					t0 += ws_s
 					t1 = idx_s
@@ -1355,9 +1474,9 @@ extract_simple:
 				idx_s = 0
 				t1 = mem64[stack + frame.npts_v]
 				while idx_s <u t1 do
-					movi @a4, TTF_OFF_PTS_FLG
-					a4 += ws_s
-					a2 = mem8[a4 + idx_s]
+					movi @a1, TTF_OFF_PTS_FLG
+					a1 += ws_s
+					a2 = mem8[a1 + idx_s]
 					t0 = a2
 					t0 &= 0x04              // Y_SHORT_VECTOR
 					if t0 ~= 0 then
@@ -1406,7 +1525,7 @@ extract_simple:
 					a0 *= t0
 					a0 <<= 2
 					a1 = mem64[stack + frame.em_h]
-					invoke _ttf_sdiv64
+					invoke _ttf_sdiv64 // advise:ignore alias-clobber
 					movi @t0, TTF_OFF_PTS_Y
 					t0 += ws_s
 					t1 = idx_s
@@ -1424,8 +1543,8 @@ extract_simple:
 				mem64[stack + frame.c_start] = t0
 				mem64[stack + frame.c_idx]   = t0
 
-				a5 = mem64[stack + frame.ncont]
-				while t0 <u a5 do
+				t1 = mem64[stack + frame.ncont]
+				while t0 <u t1 do
 					movi @a0, TTF_OFF_END_PTS
 					a0 += ws_s
 					t1 = t0
@@ -1488,31 +1607,31 @@ extract_simple:
 								// Both first and last off-curve -> midpoint(last, first)
 								t1 = a2
 								t1 <<= 2
-								a4:32 = mem32[cur_p + t1]
-								a4 <<= 32
-								a4 >>>= 32
+								a0:32 = mem32[cur_p + t1]
+								a0 <<= 32
+								a0 >>>= 32
 								t1 = a1
 								t1 <<= 2
 								t0:32 = mem32[cur_p + t1]
 								t0 <<= 32
 								t0 >>>= 32
-								a4 += t0
-								a4 >>>= 1
-								mem64[stack + frame.st_x] = a4
+								a0 += t0
+								a0 >>>= 1
+								mem64[stack + frame.st_x] = a0
 
 								t1 = a2
 								t1 <<= 2
-								a4:32 = mem32[end_p + t1]
-								a4 <<= 32
-								a4 >>>= 32
+								a0:32 = mem32[end_p + t1]
+								a0 <<= 32
+								a0 >>>= 32
 								t1 = a1
 								t1 <<= 2
 								t0:32 = mem32[end_p + t1]
 								t0 <<= 32
 								t0 >>>= 32
-								a4 += t0
-								a4 >>>= 1
-								mem64[stack + frame.st_y] = a4
+								a0 += t0
+								a0 >>>= 1
+								mem64[stack + frame.st_y] = a0
 								idx_s = a1
 								mem64[stack + frame.npts_v] = a2
 							end
@@ -1532,9 +1651,9 @@ extract_simple:
 							a3:32 = mem32[cur_p + t1]
 							a3 <<= 32
 							a3 >>>= 32                  // p_x
-							a4:32 = mem32[end_p + t1]
-							a4 <<= 32
-							a4 >>>= 32                  // p_y
+							a2:32 = mem32[end_p + t1]
+							a2 <<= 32
+							a2 >>>= 32                  // p_y
 
 							movi @t0, TTF_OFF_PTS_FLG
 							t0 += ws_s
@@ -1549,31 +1668,43 @@ extract_simple:
 									t0 += a3
 									t0 >>>= 1           // mid_x
 									t1 = mem64[stack + frame.off_y]
-									t1 += a4
+									t1 += a2
 									t1 >>>= 1           // mid_y
 									mem64[stack + frame.run_v] = a3
-									mem64[stack + frame.asc_v] = a4
+									mem64[stack + frame.asc_v] = a2
 
-									a5 = t1
-									a5 <<= 32
-									t0:32 := t0:32
-									a5 |= t0
+									// Load old cur_x/cur_y/off_x BEFORE updating cur_x/cur_y to midpoint
 									a0 = f_s
 									a1 = mem64[stack + frame.cur_x]
 									a2 = mem64[stack + frame.cur_y]
 									a3 = mem64[stack + frame.off_x]
-									a4 = mem64[stack + frame.off_y]
-									// Save new cur_x, cur_y before invoke
-									t0 <<= 32
-									t0 >>>= 32
 									mem64[stack + frame.cur_x] = t0
 									mem64[stack + frame.cur_y] = t1
-									invoke add_quad
+
+									t1 <<= 32
+									t0:32 := t0:32
+									t1 |= t0
+									t0 = mem64[stack + frame.off_y]
+									if_abi win64_x64
+										sub rsp, 64
+										mov [rsp + 32], @t0
+										mov [rsp + 40], @t1
+										call add_quad
+										add rsp, 64
+									elseif_arch x86_64
+										mov r8, @t0
+										mov r9, @t1
+										call add_quad
+									elseif_arch aarch64
+										mov x4, @t0
+										mov x5, @t1
+										bl add_quad
+									end
 									a3 = mem64[stack + frame.run_v]
-									a4 = mem64[stack + frame.asc_v]
+									a2 = mem64[stack + frame.asc_v]
 								end
 								mem64[stack + frame.off_x] = a3
-								mem64[stack + frame.off_y] = a4
+								mem64[stack + frame.off_y] = a2
 								t0 = 1
 								mem64[stack + frame.has_off] = t0
 							else
@@ -1581,33 +1712,59 @@ extract_simple:
 								t0 = mem64[stack + frame.has_off]
 								if t0 ~= 0 then
 									mem64[stack + frame.run_v] = a3
-									mem64[stack + frame.asc_v] = a4
-									a5 = a4
-									a5 <<= 32
+									mem64[stack + frame.asc_v] = a2
+									t1 := a2
+									t1 <<= 32
 									t0:32 := a3:32
-									a5 |= t0
+									t1 |= t0
+									t0 = mem64[stack + frame.off_y]
 									a0 = f_s
 									a1 = mem64[stack + frame.cur_x]
 									a2 = mem64[stack + frame.cur_y]
 									a3 = mem64[stack + frame.off_x]
-									a4 = mem64[stack + frame.off_y]
-									invoke add_quad
+									if_abi win64_x64
+										sub rsp, 64
+										mov [rsp + 32], @t0
+										mov [rsp + 40], @t1
+										call add_quad
+										add rsp, 64
+									elseif_arch x86_64
+										mov r8, @t0
+										mov r9, @t1
+										call add_quad
+									elseif_arch aarch64
+										mov x4, @t0
+										mov x5, @t1
+										bl add_quad
+									end
 									t0 = 0
 									mem64[stack + frame.has_off] = t0
 									a3 = mem64[stack + frame.run_v]
-									a4 = mem64[stack + frame.asc_v]
+									a2 = mem64[stack + frame.asc_v]
 								else
 									mem64[stack + frame.run_v] = a3
-									mem64[stack + frame.asc_v] = a4
+									mem64[stack + frame.asc_v] = a2
+									t0 := a2
 									a0 = f_s
 									a1 = mem64[stack + frame.cur_x]
 									a2 = mem64[stack + frame.cur_y]
-									invoke add_edge
+									if_abi win64_x64
+										sub rsp, 48
+										mov [rsp + 32], @t0
+										call add_edge
+										add rsp, 48
+									elseif_arch x86_64
+										mov r8, @t0
+										call add_edge
+									elseif_arch aarch64
+										mov x4, @t0
+										bl add_edge
+									end
 									a3 = mem64[stack + frame.run_v]
-									a4 = mem64[stack + frame.asc_v]
+									a2 = mem64[stack + frame.asc_v]
 								end
 								mem64[stack + frame.cur_x] = a3
-								mem64[stack + frame.cur_y] = a4
+								mem64[stack + frame.cur_y] = a2
 							end
 							idx_s += 1
 							t1 = mem64[stack + frame.npts_v]
@@ -1616,24 +1773,49 @@ extract_simple:
 						// Close contour back to (st_x, st_y)
 						t0 = mem64[stack + frame.has_off]
 						if t0 ~= 0 then
-							a5 = mem64[stack + frame.st_y]
-							a5 <<= 32
+							t1 = mem64[stack + frame.st_y]
+							t1 <<= 32
 							t0 = mem64[stack + frame.st_x]
 							t0:32 := t0:32
-							a5 |= t0
+							t1 |= t0
+							t0 = mem64[stack + frame.off_y]
 							a0 = f_s
 							a1 = mem64[stack + frame.cur_x]
 							a2 = mem64[stack + frame.cur_y]
 							a3 = mem64[stack + frame.off_x]
-							a4 = mem64[stack + frame.off_y]
-							invoke add_quad
+							if_abi win64_x64
+								sub rsp, 64
+								mov [rsp + 32], @t0
+								mov [rsp + 40], @t1
+								call add_quad
+								add rsp, 64
+							elseif_arch x86_64
+								mov r8, @t0
+								mov r9, @t1
+								call add_quad
+							elseif_arch aarch64
+								mov x4, @t0
+								mov x5, @t1
+								bl add_quad
+							end
 						else
 							a0 = f_s
 							a1 = mem64[stack + frame.cur_x]
 							a2 = mem64[stack + frame.cur_y]
 							a3 = mem64[stack + frame.st_x]
-							a4 = mem64[stack + frame.st_y]
-							invoke add_edge
+							t0 = mem64[stack + frame.st_y]
+							if_abi win64_x64
+								sub rsp, 48
+								mov [rsp + 32], @t0
+								call add_edge
+								add rsp, 48
+							elseif_arch x86_64
+								mov r8, @t0
+								call add_edge
+							elseif_arch aarch64
+								mov x4, @t0
+								bl add_edge
+							end
 						end
 					end
 
@@ -1643,9 +1825,10 @@ extract_simple:
 					t0 = mem64[stack + frame.c_idx]
 					t0 += 1
 					mem64[stack + frame.c_idx] = t0
-					a5 = mem64[stack + frame.ncont]
+					t1 = mem64[stack + frame.ncont]
 				end
 			end
+			.es_done:
 		end
 		ret
 	end
@@ -1655,10 +1838,10 @@ extract_simple:
 
 scanline_fill:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let edges_s @ abi.s0, xings_s @ abi.s1, sy_s @ abi.s2, xcnt_s @ abi.s3, eidx_s @ abi.s4, row_s @ abi.arg4
+		let edges_s @ abi.s0, xings_s @ abi.s1, sy_s @ abi.s2, xcnt_s @ abi.s3, eidx_s @ abi.s4
 
 		if a0 == 0 then
 			ret
@@ -1668,7 +1851,7 @@ scanline_fill:
 			ret
 		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alpha: u64, ecnt: u64, gw: u64, max_sy: u64, max_x8: u64, x_top: u64, dir_v: u64, xa: u64, xb: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alpha: u64, ecnt: u64, gw: u64, max_sy: u64, max_x8: u64, x_top: u64, dir_v: u64, xa: u64, xb: u64, row_p: u64, wind: u64, j_idx: u64), align 16
 			mem64[stack + frame.ecnt]  = t0
 			mem64[stack + frame.alpha] = a1
 			a2:32 := a2:32
@@ -1688,13 +1871,13 @@ scanline_fill:
 			xings_s += t1
 
 			sy_s = 0
-			a5 = mem64[stack + frame.max_sy]
-			while sy_s <u a5 do
+			t1 = mem64[stack + frame.max_sy]
+			while sy_s <u t1 do
 				// Collect crossings on sub-scanline sy_s: y_min <= sy_s < y_max
 				xcnt_s = 0
 				eidx_s = 0
-				a4 = mem64[stack + frame.ecnt]
-				while eidx_s <u a4 do
+				t1 = mem64[stack + frame.ecnt]
+				while eidx_s <u t1 do
 					t0 = eidx_s
 					t0 <<= 4
 					t0 += edges_s
@@ -1735,7 +1918,7 @@ scanline_fill:
 								a1 -= a0    // dy > 0
 								a0 = a3
 								a0 *= t1
-								invoke _ttf_sdiv64
+								invoke _ttf_sdiv64 // advise:ignore alias-clobber
 								t0 = mem64[stack + frame.x_top]
 								res += t0
 
@@ -1751,7 +1934,7 @@ scanline_fill:
 					end
 
 					eidx_s += 1
-					a4 = mem64[stack + frame.ecnt]
+					t1 = mem64[stack + frame.ecnt]
 				end
 
 				if xcnt_s >=u 2 then
@@ -1766,10 +1949,10 @@ scanline_fill:
 						t0 += 4
 						a3:32 = mem32[xings_s + t0] // key_dir
 
-						a4 = eidx_s
-						a4 -= 1
-						while a4 >=s 0 do
-							t0 = a4
+						t0 = eidx_s
+						t0 -= 1
+						mem64[stack + frame.j_idx] = t0
+						while t0 >=s 0 do
 							t0 <<= 3
 							a0:32 = mem32[xings_s + t0]
 							a0 <<= 32
@@ -1784,26 +1967,31 @@ scanline_fill:
 							mem32[xings_s + t0] = a0:32
 							t0 += 4
 							mem32[xings_s + t0] = a1:32
-							a4 -= 1
+							t0 = mem64[stack + frame.j_idx]
+							t0 -= 1
+							mem64[stack + frame.j_idx] = t0
 						end
-						a4 += 1
-						a4 <<= 3
-						mem32[xings_s + a4] = a2:32
-						a4 += 4
-						mem32[xings_s + a4] = a3:32
+						t0 = mem64[stack + frame.j_idx]
+						t0 += 1
+						t0 <<= 3
+						mem32[xings_s + t0] = a2:32
+						t0 += 4
+						mem32[xings_s + t0] = a3:32
 						eidx_s += 1
 					end
 
 					// Compute alpha row pointer: py = sy_s >> 2
-					row_s = sy_s
-					row_s >>= 2
+					t1 = sy_s
+					t1 >>= 2
 					t0 = mem64[stack + frame.gw]
-					row_s *= t0
+					t1 *= t0
 					t0 = mem64[stack + frame.alpha]
-					row_s += t0
+					t1 += t0
+					mem64[stack + frame.row_p] = t1
 
 					// Walk sorted crossings with nonzero winding rule
-					a5 = 0                          // winding
+					t0 = 0
+					mem64[stack + frame.wind] = t0
 					eidx_s = 0
 					while eidx_s <u xcnt_s do
 						t0 = eidx_s
@@ -1817,8 +2005,10 @@ scanline_fill:
 						t0:32 = mem32[xings_s + t1]
 						t0 <<= 32
 						t0 >>>= 32
-						a5 += t0
-						if a5 ~= 0 then
+						t1 = mem64[stack + frame.wind]
+						t1 += t0
+						mem64[stack + frame.wind] = t1
+						if t1 ~= 0 then
 							t1 = eidx_s
 							t1 <<= 3
 							a0:32 = mem32[xings_s + t1]
@@ -1860,12 +2050,13 @@ scanline_fill:
 									a1 -= a0        // overlap 0..256
 									a1 += 2
 									a1 >>= 2        // 0..64
-									t0 = mem8[row_s + a2]
+									t1 = mem64[stack + frame.row_p]
+									t0 = mem8[t1 + a2]
 									t0 += a1
 									if t0 >u 255 then
 										t0 = 255
 									end
-									mem8[row_s + a2] = t0
+									mem8[t1 + a2] = t0
 									a2 += 1
 								end
 							end
@@ -1875,7 +2066,7 @@ scanline_fill:
 				end
 
 				sy_s += 1
-				a5 = mem64[stack + frame.max_sy]
+				t1 = mem64[stack + frame.max_sy]
 			end
 		end
 		ret
@@ -1886,7 +2077,7 @@ scanline_fill:
 draw_tofu:
 	do
 		let buf @ abi.arg0, gw @ abi.arg1, gh @ abi.arg2
-		let lx1 @ abi.arg3, ly1 @ abi.arg4, y @ abi.arg5
+		let lx1 @ abi.arg3, ly1 @ abi.s2, y @ abi.s3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let row_p @ abi.s0, x @ abi.s1
 
@@ -1899,7 +2090,7 @@ draw_tofu:
 			ret
 		end
 
-		frame save abi.s0, abi.s1
+		frame save abi.s0, abi.s1, abi.s2, abi.s3
 			lx1 = gw
 			lx1 -= 2
 			ly1 = gh
@@ -1936,7 +2127,7 @@ draw_tofu:
 
 get_glyph:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let f_s @ abi.s0, ent_s @ abi.s1, cp_s @ abi.s2, gw_s @ abi.s3, gh_s @ abi.s4, comp_p @ abi.s2
@@ -1973,31 +2164,31 @@ get_glyph:
 
 			movi @t1, 2654435761
 			t1 *= cp_s
-			a4 = t0
-			a4 >>= 9
+			a0 = t0
+			a0 >>= 9
 			t1 ~= t0
-			t1 ~= a4
+			t1 ~= a0
 			t1 &= TTF_CACHE_SLOTS - 1
-			movi @a4, TtfCacheEntry.SIZE
-			t1 *= a4
+			movi @a0, TtfCacheEntry.SIZE
+			t1 *= a0
 			ent_s = mem64[f_s + TtfFont.cache]
 			ent_s += t1
 
 			// Fast path: cache hit!
 			t0:32 = mem32[ent_s + TtfCacheEntry.valid]
-			a4 = 0
+			a0 = 0
 			if t0 ~= 0 then
 				t0:32 = mem32[ent_s + TtfCacheEntry.key_cp]
 				if t0 == cp_s then
 					t0:32 = mem32[ent_s + TtfCacheEntry.key_wh]
 					t1 = mem64[stack + frame.key_wh]
 					if t0 == t1 then
-						a4 = 1
+						a0 = 1
 					end
 				end
 			end
 
-			if a4 == 0 then
+			if a0 == 0 then
 				// Cache miss: clear valid, clear alpha buffer, rasterize
 				t0 = 0
 				mem32[ent_s + TtfCacheEntry.valid]  = t0:32
@@ -2019,39 +2210,39 @@ get_glyph:
 				end
 
 				// Space (U+0020) and NBSP (U+00A0) stay blank
-				a4 = 0                      // done flag
+				a0 = 0                      // done flag
 				if cp_s == 0x20 then
-					a4 = 1
+					a0 = 1
 				elseif cp_s == 0xA0 then
-					a4 = 1
+					a0 = 1
 				end
 
-				if a4 == 0 then
+				if a0 == 0 then
 					a0 = f_s
 					a1 = cp_s
-					invoke cmap_lookup
+					invoke cmap_lookup // advise:ignore alias-clobber
 					if res == 0 then
 						// Missing glyph -> tofu box
 						a0 = ent_s
 						a0 += TtfCacheEntry.alpha
 						a1 = gw_s
 						a2 = gh_s
-						invoke draw_tofu
+						invoke draw_tofu // advise:ignore alias-clobber
 					else
 						// Locate glyph [g_start, g_end) via loca table
-						a4 = mem64[f_s + TtfFont.data]
-						a5:32 = mem32[f_s + TtfFont.loca_off]
-						a5 += a4
+						t0 = mem64[f_s + TtfFont.data]
+						a1:32 = mem32[f_s + TtfFont.loca_off]
+						a1 += t0
 						t0:32 = mem32[f_s + TtfFont.loca_fmt]
 						if t0 == 0 then
 							t1 = res
 							t1 <<= 1
-							a5 += t1
-							a0 = a5
+							a1 += t1
+							a0 = a1
 							invoke _ttf_be16
 							a2 = res
 							a2 <<= 1        // g_start
-							a0 = a5
+							a0 = a1
 							a0 += 2
 							invoke _ttf_be16
 							a3 = res
@@ -2059,11 +2250,11 @@ get_glyph:
 						else
 							t1 = res
 							t1 <<= 2
-							a5 += t1
-							a0 = a5
+							a1 += t1
+							a0 = a1
 							invoke _ttf_be32
 							a2 = res        // g_start
-							a0 = a5
+							a0 = a1
 							a0 += 4
 							invoke _ttf_be32
 							a3 = res        // g_end
@@ -2073,20 +2264,20 @@ get_glyph:
 						if a2 <u a3 then
 							if a3 <=u t0 then
 								t1:32 = mem32[f_s + TtfFont.glyf_off]
-								a4 = mem64[f_s + TtfFont.data]
-								comp_p = a4
+								a1 = mem64[f_s + TtfFont.data]
+								comp_p = a1
 								comp_p += t1
 								comp_p += a2                // glyph start ptr
-								a4 += t1
-								a4 += a3                    // glyph end ptr
-								mem64[stack + frame.c_end] = a4
+								a1 += t1
+								a1 += a3                    // glyph end ptr
+								mem64[stack + frame.c_end] = a1
 
 								t0 = 0
 								mem32[f_s + TtfFont.edge_cnt] = t0:32
 
 								t0 = comp_p
 								t0 += 10
-								if t0 <=u a4 then
+								if t0 <=u a1 then
 									a0 = comp_p
 									invoke _ttf_be16s
 									if res >s 0 then
@@ -2095,9 +2286,23 @@ get_glyph:
 										a1 = comp_p
 										a2 = mem64[stack + frame.c_end]
 										a3 = mem64[stack + frame.key_wh]
-										a4 = 0
-										a5 = 0
-										invoke extract_simple
+										t0 = 0
+										t1 = 0
+										if_abi win64_x64
+											sub rsp, 64
+											mov [rsp + 32], @t0
+											mov [rsp + 40], @t1
+											call extract_simple
+											add rsp, 64
+										elseif_arch x86_64
+											mov r8, @t0
+											mov r9, @t1
+											call extract_simple
+										elseif_arch aarch64
+											mov x4, @t0
+											mov x5, @t1
+											bl extract_simple
+										end
 									elseif res <s 0 then
 										// Compound glyph (up to 8 components, bounds-checked against c_end!)
 										comp_p += 10
@@ -2106,8 +2311,8 @@ get_glyph:
 										while t0 <u 8 do
 											t1 = comp_p
 											t1 += 4
-											a4 = mem64[stack + frame.c_end]
-											if t1 >u a4 then
+											a1 = mem64[stack + frame.c_end]
+											if t1 >u a1 then
 												break
 											end
 											a0 = comp_p
@@ -2124,8 +2329,8 @@ get_glyph:
 											if t0 ~= 0 then
 												t1 = comp_p
 												t1 += 4
-												a4 = mem64[stack + frame.c_end]
-												if t1 >u a4 then
+												a1 = mem64[stack + frame.c_end]
+												if t1 >u a1 then
 													break
 												end
 												a0 = comp_p
@@ -2139,8 +2344,8 @@ get_glyph:
 											else
 												t1 = comp_p
 												t1 += 2
-												a4 = mem64[stack + frame.c_end]
-												if t1 >u a4 then
+												a1 = mem64[stack + frame.c_end]
+												if t1 >u a1 then
 													break
 												end
 												t0 = mem8[comp_p + 0]
@@ -2187,19 +2392,19 @@ get_glyph:
 											a2 = mem64[stack + frame.c_gid]
 											t0:32 = mem32[f_s + TtfFont.num_glyphs]
 											if a2 <u t0 then
-												a4 = mem64[f_s + TtfFont.data]
-												a5:32 = mem32[f_s + TtfFont.loca_off]
-												a5 += a4
+												t0 = mem64[f_s + TtfFont.data]
+												a1:32 = mem32[f_s + TtfFont.loca_off]
+												a1 += t0
 												t0:32 = mem32[f_s + TtfFont.loca_fmt]
 												if t0 == 0 then
 													t1 = a2
 													t1 <<= 1
-													a5 += t1
-													a0 = a5
+													a1 += t1
+													a0 = a1
 													invoke _ttf_be16
 													a2 = res
 													a2 <<= 1
-													a0 = a5
+													a0 = a1
 													a0 += 2
 													invoke _ttf_be16
 													a3 = res
@@ -2207,11 +2412,11 @@ get_glyph:
 												else
 													t1 = a2
 													t1 <<= 2
-													a5 += t1
-													a0 = a5
+													a1 += t1
+													a0 = a1
 													invoke _ttf_be32
 													a2 = res
-													a0 = a5
+													a0 = a1
 													a0 += 4
 													invoke _ttf_be32
 													a3 = res
@@ -2221,18 +2426,32 @@ get_glyph:
 												if a2 <u a3 then
 													if a3 <=u t0 then
 														t1:32 = mem32[f_s + TtfFont.glyf_off]
-														a4 = mem64[f_s + TtfFont.data]
-														a1 = a4
+														t0 = mem64[f_s + TtfFont.data]
+														a1 = t0
 														a1 += t1
 														a1 += a2
-														a2 = a4
+														a2 = t0
 														a2 += t1
 														a2 += a3
 														a0 = f_s
 														a3 = mem64[stack + frame.key_wh]
-														a4 = mem64[stack + frame.c_dx]
-														a5 = mem64[stack + frame.c_dy]
-														invoke extract_simple
+														t0 = mem64[stack + frame.c_dx]
+														t1 = mem64[stack + frame.c_dy]
+														if_abi win64_x64
+															sub rsp, 64
+															mov [rsp + 32], @t0
+															mov [rsp + 40], @t1
+															call extract_simple
+															add rsp, 64
+														elseif_arch x86_64
+															mov r8, @t0
+															mov r9, @t1
+															call extract_simple
+														elseif_arch aarch64
+															mov x4, @t0
+															mov x5, @t1
+															bl extract_simple
+														end
 													end
 												end
 											end
@@ -2254,14 +2473,14 @@ get_glyph:
 									a1 += TtfCacheEntry.alpha
 									a2 = gw_s
 									a3 = gh_s
-									invoke scanline_fill
+									invoke scanline_fill // advise:ignore alias-clobber
 								end
 							else
 								a0 = ent_s
 								a0 += TtfCacheEntry.alpha
 								a1 = gw_s
 								a2 = gh_s
-								invoke draw_tofu
+								invoke draw_tofu // advise:ignore alias-clobber
 							end
 						end
 					end

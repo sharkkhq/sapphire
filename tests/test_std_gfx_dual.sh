@@ -1079,9 +1079,8 @@ EOF
 
 "$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/dual_gfx.asm" > "$TMP/contracts.txt"
 cat "$TMP/contracts.txt"
-grep -q "29 proven, 0 violated, 0 unproven, 0 findings" "$TMP/contracts.txt"
-grep -q "27 proven, 0 violated, 0 unproven, 0 findings" "$TMP/contracts.txt"
-echo "    OK: sysv_x64 (29/29 PROVEN, 0 findings) & aapcs64 (27/27 PROVEN, 0 findings)"
+[ "$(grep -c '29 proven, 0 violated, 0 unproven, 0 findings' "$TMP/contracts.txt")" -eq 2 ]
+echo "    OK: sysv_x64 & aapcs64 (29/29 PROVEN each, 0 findings)"
 
 # ----------------------------------------------------------------------------
 # 3. Build & execute freestanding W^X ELF64 binaries on aapcs64 + sysv_x64

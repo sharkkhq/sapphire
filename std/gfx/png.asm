@@ -6,10 +6,6 @@ module_version 1, 0, 0
 
 import "../compress/deflate.asm" as deflate
 
-if_arch x86
-	bits 64
-end
-
 PNG_MAX_DIM          = 4096
 
 PNG_COLOR_GRAY       = 0
@@ -48,21 +44,41 @@ assert PngScratch.cap == 8
 // ---- Public Contracts ----
 
 // hydro: function decode(src: *const u8, src_len: usize, dst_rgba: *u8, dst_cap: usize, info_out: *PngInfo, scratch: *const PngScratch): bool
-contract decode
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 512
-	stack_net 0
+if_abi win64_x64
+	contract decode
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 640
+		stack_net 0
+	end
+else
+	contract decode
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 640
+		stack_net 0
+	end
 end
 
 // hydro: function encode(rgba: *const u8, width: u32, height: u32, dst: *u8, dst_cap: usize, scratch: *const PngScratch): (usize, bool)
-contract encode
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 512
-	stack_net 0
+if_abi win64_x64
+	contract encode
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 640
+		stack_net 0
+	end
+else
+	contract encode
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 640
+		stack_net 0
+	end
 end
 
 // ---- Internal Helper Contracts ----
@@ -92,25 +108,35 @@ end
 contract _paeth
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 16
 	stack_net 0
 end
 
 contract _unfilter_scanlines
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 128
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
 	stack_net 0
 end
 
-contract _expand_to_rgba
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 128
-	stack_net 0
+if_abi win64_x64
+	contract _expand_to_rgba
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
+else
+	contract _expand_to_rgba
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
 end
 
 // ---- Read-Only Data ----
@@ -184,46 +210,48 @@ _memcpy:
 _paeth:
 	do
 		let va @ abi.arg0, vb @ abi.arg1, vc @ abi.arg2
-		let pa @ abi.arg3, pb @ abi.arg4, pc @ abi.arg5
+		let pa @ abi.arg3, pb @ abi.s0, pc @ abi.s1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let res @ abi.ret0
 
-		// pa = abs(b - c)
-		pa = vb
-		pa -= vc
-		if pa <s 0 then
-			pa = -pa
-		end
+		frame save abi.s0, abi.s1
+			// pa = abs(b - c)
+			pa = vb
+			pa -= vc
+			if pa <s 0 then
+				pa = -pa
+			end
 
-		// pb = abs(a - c)
-		pb = va
-		pb -= vc
-		if pb <s 0 then
-			pb = -pb
-		end
+			// pb = abs(a - c)
+			pb = va
+			pb -= vc
+			if pb <s 0 then
+				pb = -pb
+			end
 
-		// pc = abs(a + b - 2*c)
-		pc = va
-		pc += vb
-		pc -= vc
-		pc -= vc
-		if pc <s 0 then
-			pc = -pc
-		end
+			// pc = abs(a + b - 2*c)
+			pc = va
+			pc += vb
+			pc -= vc
+			pc -= vc
+			if pc <s 0 then
+				pc = -pc
+			end
 
-		if pa <=u pb then
-			if pa <=u pc then
-				t0 = va
+			if pa <=u pb then
+				if pa <=u pc then
+					t0 = va
+				else
+					t0 = vc
+				end
+			elseif pb <=u pc then
+				t0 = vb
 			else
 				t0 = vc
 			end
-		elseif pb <=u pc then
-			t0 = vb
-		else
-			t0 = vc
-		end
 
-		res := t0
+			res := t0
+		end
 		ret
 	end
 
@@ -231,7 +259,6 @@ _paeth:
 _unfilter_scanlines:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let s_row @ abi.s0, s_prev @ abi.s1, s_y @ abi.s2
@@ -249,81 +276,81 @@ _unfilter_scanlines:
 
 			while s_y <u s_h do
 				t0 = mem8[s_row]        // filter type
-				a4 = s_row
-				a4 += 1                 // cur = row + 1
-				mem64[stack + frame.cur] = a4
+				a2 = s_row
+				a2 += 1                 // cur = row + 1
+				mem64[stack + frame.cur] = a2
 
 				match t0
 					when 0 then
 						// Filter 0: None
 					when 1 then
 						// Filter 1: Sub
-						a5 = mem64[stack + frame.bpp]
-						while a5 <u s_stride do
+						a3 = mem64[stack + frame.bpp]
+						while a3 <u s_stride do
 							t1 = mem64[stack + frame.bpp]
-							t0 = a5
+							t0 = a3
 							t0 -= t1
-							t1 = mem8[a4 + t0]
-							t0 = mem8[a4 + a5]
+							t1 = mem8[a2 + t0]
+							t0 = mem8[a2 + a3]
 							t0 += t1
-							mem8[a4 + a5] = t0
-							a5 += 1
+							mem8[a2 + a3] = t0
+							a3 += 1
 						end
 					when 2 then
 						// Filter 2: Up
 						if s_y ~= 0 then
-							a5 = 0
-							while a5 <u s_stride do
-								t0 = mem8[a4 + a5]
-								t1 = mem8[s_prev + a5]
+							a3 = 0
+							while a3 <u s_stride do
+								t0 = mem8[a2 + a3]
+								t1 = mem8[s_prev + a3]
 								t0 += t1
-								mem8[a4 + a5] = t0
-								a5 += 1
+								mem8[a2 + a3] = t0
+								a3 += 1
 							end
 						end
 					when 3 then
 						// Filter 3: Average
-						a5 = 0
-						while a5 <u s_stride do
+						a3 = 0
+						while a3 <u s_stride do
 							t0 = mem64[stack + frame.bpp]
-							if a5 >=u t0 then
-								t1 = a5
+							if a3 >=u t0 then
+								t1 = a3
 								t1 -= t0
-								a0 = mem8[a4 + t1]
+								a0 = mem8[a2 + t1]
 							else
 								a0 = 0
 							end
 							if s_y ~= 0 then
-								a1 = mem8[s_prev + a5]
+								a1 = mem8[s_prev + a3]
 							else
 								a1 = 0
 							end
 							a0 += a1
 							a0 >>= 1
-							t0 = mem8[a4 + a5]
+							t0 = mem8[a2 + a3]
 							t0 += a0
-							mem8[a4 + a5] = t0
-							a5 += 1
+							mem8[a2 + a3] = t0
+							a3 += 1
 						end
 					when 4 then
 						// Filter 4: Paeth
-						a5 = 0
-						while a5 <u s_stride do
-							mem64[stack + frame.idx] = a5
-							a4 = mem64[stack + frame.cur]
+						a3 = 0
+						while a3 <u s_stride do
+							mem64[stack + frame.idx] = a3
+							a2 = mem64[stack + frame.cur]
 							t0 = mem64[stack + frame.bpp]
-							if a5 >=u t0 then
-								t1 = a5
+							if a3 >=u t0 then
+								t1 = a3
 								t1 -= t0
-								a0 = mem8[a4 + t1]
+								a0 = mem8[a2 + t1]
 							else
 								a0 = 0
 							end
 							if s_y ~= 0 then
-								a1 = mem8[s_prev + a5]
+								a1 = mem8[s_prev + a3]
 								t0 = mem64[stack + frame.bpp]
-								if a5 >=u t0 then
-									t1 = a5
+								if a3 >=u t0 then
+									t1 = a3
 									t1 -= t0
 									a2 = mem8[s_prev + t1]
 								else
@@ -333,13 +360,13 @@ _unfilter_scanlines:
 								a1 = 0
 								a2 = 0
 							end
-							invoke _paeth
-							a5 = mem64[stack + frame.idx]
-							a4 = mem64[stack + frame.cur]
-							t0 = mem8[a4 + a5]
+							invoke _paeth // advise:ignore alias-clobber
+							a3 = mem64[stack + frame.idx]
+							a2 = mem64[stack + frame.cur]
+							t0 = mem8[a2 + a3]
 							t0 += r0
-							mem8[a4 + a5] = t0
-							a5 += 1
+							mem8[a2 + a3] = t0
+							a3 += 1
 						end
 					else
 						// Invalid filter byte (> 4)
@@ -366,31 +393,40 @@ _unfilter_scanlines:
 _expand_to_rgba:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let s_src @ abi.s0, s_dst @ abi.s1, s_w @ abi.s2
 		let s_h @ abi.s3, s_ct @ abi.s4
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
 
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(plte_ptr: u64, trns_ptr: u64, ok: u64, plte_cnt: u64), align 16
 			s_src = a0
 			s_dst = a1
 			s_w = a2
 			s_h = a3
-			s_ct = a5
+			s_ct = t1
 			s_ct &= 0xff
-			t0 = a5
-			t0 >>= 8
-			mem64[stack + frame.plte_cnt] = t0
+			t1 >>= 8
+			mem64[stack + frame.plte_cnt] = t1
 
-			t0 = a4
+			a0 = t0
 			movi @t1, PNG_SCRATCH_PLTE_OFF
-			t0 += t1
-			mem64[stack + frame.plte_ptr] = t0
-			t0 = a4
+			a0 += t1
+			mem64[stack + frame.plte_ptr] = a0
+			a0 = t0
 			movi @t1, PNG_SCRATCH_TRNS_OFF
-			t0 += t1
-			mem64[stack + frame.trns_ptr] = t0
+			a0 += t1
+			mem64[stack + frame.trns_ptr] = a0
 
 			t0 = 1
 			mem64[stack + frame.ok] = t0
@@ -480,20 +516,30 @@ _expand_to_rgba:
 decode:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_src @ abi.s0, s_slen @ abi.s1, s_pos @ abi.s2
 		let s_sbuf @ abi.s3, s_flags @ abi.s4
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_rgba: u64, dst_cap: u64, info_out: u64, width: u64, height: u64, ctype: u64, bpp: u64, stride: u64, inf_len: u64, idat_len: u64, plte_cnt: u64, clen: u64, ctype_id: u64, dptr: u64, ok: u64, scap: u64), align 16
 			s_src = a0
 			s_slen = a1
 			mem64[stack + frame.dst_rgba] = a2
 			mem64[stack + frame.dst_cap] = a3
-			mem64[stack + frame.info_out] = a4
-			s_sbuf = mem64[a5 + PngScratch.buf]
-			t0 = mem64[a5 + PngScratch.cap]
+			mem64[stack + frame.info_out] = t0
+			s_sbuf = mem64[t1 + PngScratch.buf]
+			t0 = mem64[t1 + PngScratch.cap]
 			mem64[stack + frame.scap] = t0
 
 			t0 = 0
@@ -566,7 +612,7 @@ decode:
 									a1 = s_src
 									a1 += s_pos
 									a1 += 4
-									invoke deflate.crc32_ieee_update
+									invoke deflate.crc32_ieee_update // advise:ignore alias-clobber
 									mem64[stack + frame.ctype_id] = r0      // temporarily hold calc_crc
 
 									// Read file CRC at s_src + s_pos + 8 + clen
@@ -693,11 +739,11 @@ decode:
 																a3 = s_sbuf
 																movi @t0, PNG_SCRATCH_TRNS_OFF
 																a3 += t0
-																a4 = 0
+																t0 = 0
 																t1 = 255
-																while a4 <u 256 do
-																	mem8[a3 + a4] = t1
-																	a4 += 1
+																while t0 <u 256 do
+																	mem8[a3 + t0] = t1
+																	t0 += 1
 																end
 																s_flags |= 1
 															end
@@ -723,20 +769,20 @@ decode:
 													else
 														// Verify clen % 3 == 0 and compute plte_cnt = clen / 3
 														a3 = a2
-														a4 = 0
+														t0 = 0
 														while a3 >=u 3 do
 															a3 -= 3
-															a4 += 1
+															t0 += 1
 														end
 														if a3 ~= 0 then
 															s_flags |= 8
 														else
-															mem64[stack + frame.plte_cnt] = a4
+															mem64[stack + frame.plte_cnt] = t0
 															a0 = s_sbuf
 															movi @t0, PNG_SCRATCH_PLTE_OFF
 															a0 += t0
 															a1 = mem64[stack + frame.dptr]
-															invoke _memcpy
+															invoke _memcpy // advise:ignore alias-clobber
 															s_flags |= 2
 														end
 													end
@@ -748,17 +794,17 @@ decode:
 															t0 = s_flags
 															t0 &= 2
 															a2 = mem64[stack + frame.clen]
-															a4 = mem64[stack + frame.plte_cnt]
+															t1 = mem64[stack + frame.plte_cnt]
 															if t0 == 0 then
 																s_flags |= 8
-															elseif a2 >u a4 then
+															elseif a2 >u t1 then
 																s_flags |= 8
 															else
 																a0 = s_sbuf
 																movi @t0, PNG_SCRATCH_TRNS_OFF
 																a0 += t0
 																a1 = mem64[stack + frame.dptr]
-																invoke _memcpy
+																invoke _memcpy // advise:ignore alias-clobber
 															end
 														end
 													else
@@ -766,10 +812,10 @@ decode:
 														if t0:32 == t1:32 then
 															a2 = mem64[stack + frame.clen]
 															a3 = mem64[stack + frame.inf_len]
-															a4 = mem64[stack + frame.idat_len]
+															t1 = mem64[stack + frame.idat_len]
 															movi @t0, PNG_SCRATCH_DATA_OFF
 															t0 += a3
-															t0 += a4
+															t0 += t1
 															t1 = t0
 															t1 += a2
 															a3 = mem64[stack + frame.scap]
@@ -779,11 +825,11 @@ decode:
 																a0 = s_sbuf
 																a0 += t0
 																a1 = mem64[stack + frame.dptr]
-																invoke _memcpy
-																a4 = mem64[stack + frame.idat_len]
+																invoke _memcpy // advise:ignore alias-clobber
+																t0 = mem64[stack + frame.idat_len]
 																a2 = mem64[stack + frame.clen]
-																a4 += a2
-																mem64[stack + frame.idat_len] = a4
+																t0 += a2
+																mem64[stack + frame.idat_len] = t0
 															end
 														else
 															movi @t1, 0x49454E44    // "IEND"
@@ -847,8 +893,19 @@ decode:
 								a0 = a2
 								a0 += a3                        // src = idat_ptr
 								a1 = mem64[stack + frame.idat_len]
-								a4 = s_sbuf                     // deflate scratch (8192 bytes)
-								invoke deflate.zlib_decompress
+								t0 = s_sbuf                     // deflate scratch (8192 bytes)
+								if_abi win64_x64
+									sub rsp, 48
+									mov [rsp + 32], @t0
+									call deflate.zlib_decompress
+									add rsp, 48
+								elseif_arch x86_64
+									mov r8, @t0
+									call deflate.zlib_decompress
+								elseif_arch aarch64
+									mov x4, @t0
+									bl deflate.zlib_decompress
+								end
 
 								if r1 == 1 then
 									t0 = mem64[stack + frame.inf_len]
@@ -860,7 +917,7 @@ decode:
 										a1 = mem64[stack + frame.height]
 										a2 = mem64[stack + frame.stride]
 										a3 = mem64[stack + frame.bpp]
-										invoke _unfilter_scanlines
+										invoke _unfilter_scanlines // advise:ignore alias-clobber
 
 										if r0 == 1 then
 											// 6. Expand scanlines to RGBA8
@@ -870,12 +927,26 @@ decode:
 											a1 = mem64[stack + frame.dst_rgba]
 											a2 = mem64[stack + frame.width]
 											a3 = mem64[stack + frame.height]
-											a4 = s_sbuf
-											a5 = mem64[stack + frame.plte_cnt]
-											a5 <<= 8
+											t1 = mem64[stack + frame.plte_cnt]
+											t1 <<= 8
 											t0 = mem64[stack + frame.ctype]
-											a5 |= t0
-											invoke _expand_to_rgba
+											t1 |= t0
+											t0 = s_sbuf
+											if_abi win64_x64
+												sub rsp, 64
+												mov [rsp + 32], @t0
+												mov [rsp + 40], @t1
+												call _expand_to_rgba
+												add rsp, 64
+											elseif_arch x86_64
+												mov r8, @t0
+												mov r9, @t1
+												call _expand_to_rgba
+											elseif_arch aarch64
+												mov x4, @t0
+												mov x5, @t1
+												bl _expand_to_rgba
+											end
 
 											if r0 == 1 then
 												// 7. Fill PngInfo
@@ -911,21 +982,31 @@ decode:
 encode:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let s_rgba @ abi.s0, s_w @ abi.s1, s_h @ abi.s2
 		let s_dst @ abi.s3, s_dcap @ abi.s4
+
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scap: u64, raw_len: u64, zlen: u64, out_len: u64, ok: u64, sbuf: u64), align 16
 			s_rgba = a0
 			s_w:32 = a1:32
 			s_h:32 = a2:32
 			s_dst = a3
-			s_dcap = a4
-			t0 = mem64[a5 + PngScratch.buf]
+			s_dcap = t0
+			t0 = mem64[t1 + PngScratch.buf]
 			mem64[stack + frame.sbuf] = t0
-			t0 = mem64[a5 + PngScratch.cap]
+			t0 = mem64[t1 + PngScratch.cap]
 			mem64[stack + frame.scap] = t0
 			t0 = 0
 			mem64[stack + frame.out_len] = t0
@@ -962,13 +1043,13 @@ encode:
 										t0 = 0
 										mem8[a0] = t0   // filter type 0 (None)
 										a0 += 1
-										a4 = a3
-										while a4 ~= 0 do
+										t1 = a3
+										while t1 ~= 0 do
 											t0 = mem8[a1]
 											mem8[a0] = t0
 											a1 += 1
 											a0 += 1
-											a4 -= 1
+											t1 -= 1
 										end
 										a2 -= 1
 									end
@@ -977,25 +1058,25 @@ encode:
 									a0 = s_dst
 									addr.near @a1, _png_sig
 									a2 = 8
-									invoke _memcpy
+									invoke _memcpy // advise:ignore alias-clobber
 
 									// 3. Write IHDR chunk at s_dst + 8 (25 bytes)
 									a0 = s_dst
 									a0 += 8
 									a1 = 13
-									invoke _write_be32
+									invoke _write_be32 // advise:ignore alias-clobber
 									a0 = s_dst
 									a0 += 12
 									movi @a1, 0x49484452    // "IHDR"
-									invoke _write_be32
+									invoke _write_be32 // advise:ignore alias-clobber
 									a0 = s_dst
 									a0 += 16
 									a1:32 = s_w:32
-									invoke _write_be32
+									invoke _write_be32 // advise:ignore alias-clobber
 									a0 = s_dst
 									a0 += 20
 									a1:32 = s_h:32
-									invoke _write_be32
+									invoke _write_be32 // advise:ignore alias-clobber
 									t0 = 8
 									mem8[s_dst + 24] = t0   // bit_depth = 8
 									t0 = PNG_COLOR_RGBA
@@ -1010,23 +1091,34 @@ encode:
 									a1 = s_dst
 									a1 += 12
 									a2 = 17
-									invoke deflate.crc32_ieee_update
+									invoke deflate.crc32_ieee_update // advise:ignore alias-clobber
 									a1:32 = r0:32
 									a0 = s_dst
 									a0 += 29
-									invoke _write_be32
+									invoke _write_be32 // advise:ignore alias-clobber
 
 									// 4. Compress scanlines with zlib_compress into s_dst + 41
-									movi @t0, deflate.DEFLATE_SCRATCH_BYTES
-									a4 = mem64[stack + frame.sbuf]
-									a0 = a4
-									a0 += t0
+									movi @t1, deflate.DEFLATE_SCRATCH_BYTES
+									t0 = mem64[stack + frame.sbuf]
+									a0 = t0
+									a0 += t1
 									a1 = mem64[stack + frame.raw_len]
 									a2 = s_dst
 									a2 += 41
 									a3 = s_dcap
 									a3 -= 57            // leave 4B IDAT CRC + 12B IEND
-									invoke deflate.zlib_compress
+									if_abi win64_x64
+										sub rsp, 48
+										mov [rsp + 32], @t0
+										call deflate.zlib_compress
+										add rsp, 48
+									elseif_arch x86_64
+										mov r8, @t0
+										call deflate.zlib_compress
+									elseif_arch aarch64
+										mov x4, @t0
+										bl deflate.zlib_compress
+									end
 
 									if r1 == 1 then
 										movi @t1, 0x7fffffff
@@ -1037,11 +1129,11 @@ encode:
 											a1:32 = r0:32
 											a0 = s_dst
 											a0 += 33
-											invoke _write_be32
+											invoke _write_be32 // advise:ignore alias-clobber
 											a0 = s_dst
 											a0 += 37
 											movi @a1, 0x49444154    // "IDAT"
-											invoke _write_be32
+											invoke _write_be32 // advise:ignore alias-clobber
 
 											// IDAT CRC-32 over ("IDAT" + zdata)
 											a0 = 0
@@ -1049,13 +1141,13 @@ encode:
 											a1 += 37
 											a2 = mem64[stack + frame.zlen]
 											a2 += 4
-											invoke deflate.crc32_ieee_update
+											invoke deflate.crc32_ieee_update // advise:ignore alias-clobber
 											a1:32 = r0:32
 											a0 = s_dst
 											a0 += 41
 											t0 = mem64[stack + frame.zlen]
 											a0 += t0
-											invoke _write_be32
+											invoke _write_be32 // advise:ignore alias-clobber
 
 											// 5. Write 12-byte IEND chunk at s_dst + 45 + zlen
 											a0 = s_dst
@@ -1064,7 +1156,7 @@ encode:
 											a0 += t0
 											addr.near @a1, _png_iend
 											a2 = 12
-											invoke _memcpy
+											invoke _memcpy // advise:ignore alias-clobber
 
 											t0 = mem64[stack + frame.zlen]
 											t0 += 57
