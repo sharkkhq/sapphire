@@ -172,11 +172,9 @@ assemble_file:
 			movi @a0, core.SYM_MAX * sapphire.SM_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_SYMS] = r0
-			movi @a0, core.STMT_INIT * sapphire.SN_SIZE
+			movi @a0, core.STMT_MAX * sapphire.SN_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_STMTS] = r0
-			movi @t0, core.STMT_INIT
-			mem64[state + sapphire.ST_STMT_CAP] = t0
 			movi @a0, core.REG_MAX * sapphire.RG_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_REGIONS] = r0

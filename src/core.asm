@@ -2,7 +2,7 @@
 
 MOD_MAX     = 256
 SYM_MAX     = 131072
-STMT_INIT   = 8192
+STMT_MAX    = 262144
 REG_MAX     = 512
 SYM_HT_CAP  = 262144
 SYM_HT_MASK = 262143
@@ -1794,12 +1794,17 @@ resolve_sym:
 							mem64[state + sapphire.ST_CUR_DOLLAR] = t0
 						end
 					else
-						a0 = s_tmp
-						invoke stmt_ptr
-						t0 = mem64[r0 + sapphire.SN_OFFSET]
-						t1 = mem64[state + sapphire.ST_ORG]
-						t0 += t1
-						mem64[state + sapphire.ST_CUR_DOLLAR] = t0
+						t1 = mem64[state + sapphire.ST_STMT_LEN]
+						if s_tmp >=s 0 then
+							if s_tmp <s t1 then
+								a0 = s_tmp
+								invoke stmt_ptr
+								t0 = mem64[r0 + sapphire.SN_OFFSET]
+								t1 = mem64[state + sapphire.ST_ORG]
+								t0 += t1
+								mem64[state + sapphire.ST_CUR_DOLLAR] = t0
+							end
+						end
 					end
 				end
 			end
@@ -2050,11 +2055,10 @@ add_stmt_flat_grow:
 			mem64[stack + frame.bits_sp] = a5
 			t1 = mem64[state + sapphire.ST_STMT_CAP]
 			if t1 == 0 then
-				movi @a0, STMT_INIT
-			else
-				a0 = t1
-				a0 <<= 1
+				movi @t1, STMT_MAX
 			end
+			a0 = t1
+			a0 <<= 1
 			s_ncap = a0
 			t1 = sapphire.SN_SIZE
 			a0 *= t1
@@ -2116,6 +2120,9 @@ add_stmt:
 		end
 		t0 = mem64[state + sapphire.ST_STMT_LEN]
 		t1 = mem64[state + sapphire.ST_STMT_CAP]
+		if t1 == 0 then
+			movi @t1, STMT_MAX
+		end
 		if t0 >=s t1 then
 			tail_invoke add_stmt_flat_grow
 		end

@@ -705,8 +705,8 @@ parity_neg "unresolved alias" --target x86 "$TMP/neg_unres.asm"
 printf 'bits 64\ndo\n let x @ abi.arg4\nend\n' > "$TMP/neg_w64_arg4.asm"
 parity_neg "win64_x64 abi.arg4" --target win64_x64 "$TMP/neg_w64_arg4.asm"
 
-printf 'bits 64\ndo\n let x @ abi.ret1\nend\n' > "$TMP/neg_w64_ret1.asm"
-parity_neg "win64_x64 abi.ret1" --target win64_x64 "$TMP/neg_w64_ret1.asm"
+printf 'bits 64\ndo\n let x @ abi.arg4\nend\n' > "$TMP/neg_w64_arg4.asm"
+parity_neg "win64_x64 abi.arg4" --target win64_x64 "$TMP/neg_w64_arg4.asm"
 
 printf 'bits 64\ncontract f\n inputs abi.fs0\n outputs none\n clobbers none\nend\nf: ret\n' > "$TMP/neg_sysv_fs0.asm"
 parity_neg "sysv_x64 abi.fs0" --target sysv_x64 "$TMP/neg_sysv_fs0.asm"

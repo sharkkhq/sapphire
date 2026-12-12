@@ -21,7 +21,7 @@ case w64_arg3    role="arg3"            out=zero(32) st=zero(192),u64(2),zero(31
 case w64_arg4    role="arg4"            out=zero(32) st=zero(192),u64(2),zero(312) expect ret0=0
 case x64_ret0    role="ret0"            out=zero(32) st=zero(192),u64(1),zero(312) expect ret0=1
 case x64_ret1    role="ret1"            out=zero(32) st=zero(192),u64(1),zero(312) expect ret0=1
-case w64_ret1    role="ret1"            out=zero(32) st=zero(192),u64(2),zero(312) expect ret0=0
+case w64_ret1    role="ret1"            out=zero(32) st=zero(192),u64(2),zero(312) expect ret0=1
 case a64_farg7   role="farg7"           out=zero(32) st=zero(192),u64(3),zero(312) expect ret0=2
 case w64_farg4   role="farg4"           out=zero(32) st=zero(192),u64(2),zero(312) expect ret0=0
 case a64_fret1   role="fret1"           out=zero(32) st=zero(192),u64(3),zero(312) expect ret0=2

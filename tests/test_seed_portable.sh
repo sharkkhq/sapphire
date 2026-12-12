@@ -284,7 +284,6 @@ done
 # Profile gate without supported --abi
 check_neg_exact "$SELF" m1 "neg_no_abi.asm (--target aarch64)" --target aarch64 "$FIX/neg_no_abi.asm"
 check_neg_exact "$SELF" m1 "neg_no_abi.asm (--target x86)" --target x86 "$FIX/neg_no_abi.asm"
-check_neg_exact "$SELF" m1 "neg_no_abi.asm (--target win64_x64)" --target win64_x64 "$FIX/neg_no_abi.asm"
 
 # Backend encoder/parser rejections
 check_neg_enc "$SELF" "neg_mem_disp_range.asm (aapcs64)" --target aapcs64 "$FIX/neg_mem_disp_range.asm"

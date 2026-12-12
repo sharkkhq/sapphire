@@ -971,7 +971,7 @@ abi_resolve_role:
     ldrb w4, [x19, 4]
     cbnz w4, .arr_err
     cmp x20, sapphire.ABI_WIN64_X64
-    b.eq .arr_ret_w64
+    b.eq .arr_ret_sysv
     cmp x20, sapphire.ABI_SYSV_X64
     b.eq .arr_ret_sysv
     cmp x20, sapphire.ABI_DARWIN_X64

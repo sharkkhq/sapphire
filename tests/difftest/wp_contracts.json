@@ -72,7 +72,7 @@
   },
   {
     "id": "wp11",
-    "label": "WP11 core (54/54)",
+    "label": "WP11 core (55/55)",
     "env_overlay": "tests/difftest/fixtures/wp11_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -97,13 +97,13 @@
       }
     ],
     "expected": {
-      "core.": 54
+      "core.": 55
     },
     "seed_mode": "counts"
   },
   {
     "id": "wp12",
-    "label": "WP12 frames (31/31)",
+    "label": "WP12 frames (32/32)",
     "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -127,14 +127,14 @@
       }
     ],
     "expected": {
-      "frames.": 31
+      "frames.": 32
     },
     "require_zero_findings": true,
     "seed_mode": "counts"
   },
   {
     "id": "wp13",
-    "label": "WP13 ext (115/115)",
+    "label": "WP13 ext (116/116)",
     "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -159,7 +159,7 @@
       }
     ],
     "expected": {
-      "ext.": 115
+      "ext.": 116
     },
     "require_zero_findings": true,
     "seed_mode": "counts"
