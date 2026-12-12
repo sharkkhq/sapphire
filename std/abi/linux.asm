@@ -222,6 +222,30 @@ EPOLLOUT      = 0x0004
 EPOLLERR      = 0x0008
 EPOLLHUP      = 0x0010
 
+// ---- Linux inotify(7) Constants & Struct ----
+IN_NONBLOCK    = O_NONBLOCK
+IN_CLOEXEC     = O_CLOEXEC
+IN_MODIFY      = 0x00000002
+IN_MOVED_FROM  = 0x00000040
+IN_MOVED_TO    = 0x00000080
+IN_CREATE      = 0x00000100
+IN_DELETE      = 0x00000200
+IN_DELETE_SELF = 0x00000400
+IN_MOVE_SELF   = 0x00000800
+IN_Q_OVERFLOW  = 0x00004000
+
+struct InotifyEvent, layout=c
+	wd:     i32
+	mask:   u32
+	cookie: u32
+	len:    u32
+end
+assert InotifyEvent.SIZE == 16
+assert InotifyEvent.wd == 0
+assert InotifyEvent.mask == 4
+assert InotifyEvent.cookie == 8
+assert InotifyEvent.len == 12
+
 MFD_CLOEXEC     = 0x0001
 CLOCK_MONOTONIC = 1
 
@@ -521,6 +545,9 @@ if_arch aarch64
 	SYS_EPOLL_PWAIT   = 22
 	SYS_DUP3          = 24
 	SYS_FCNTL         = 25
+	SYS_INOTIFY_INIT1     = 26
+	SYS_INOTIFY_ADD_WATCH = 27
+	SYS_INOTIFY_RM_WATCH  = 28
 	SYS_IOCTL         = 29
 	SYS_FLOCK         = 32
 	SYS_MKDIRAT       = 34
@@ -632,11 +659,14 @@ elseif_arch x86
 	SYS_CLOCK_GETTIME = 228
 	SYS_EXIT_GROUP    = 231
 	SYS_EPOLL_CTL     = 233
+	SYS_INOTIFY_ADD_WATCH = 254
+	SYS_INOTIFY_RM_WATCH  = 255
 	SYS_OPENAT        = 257
 	SYS_MKDIRAT       = 258
 	SYS_UNLINKAT      = 263
 	SYS_READLINKAT    = 267
 	SYS_FACCESSAT     = 269
+	SYS_PPOLL         = 271
 	SYS_EPOLL_PWAIT   = 281
 	SYS_TIMERFD_CREATE = 283
 	SYS_TIMERFD_SETTIME = 286
@@ -646,6 +676,7 @@ elseif_arch x86
 	SYS_EPOLL_CREATE1 = 291
 	SYS_DUP3          = 292
 	SYS_PIPE2         = 293
+	SYS_INOTIFY_INIT1 = 294
 	SYS_RENAMEAT2     = 316
 	SYS_GETRANDOM     = 318
 	SYS_MEMFD_CREATE  = 319

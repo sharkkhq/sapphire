@@ -46,6 +46,20 @@ MOVEFILE_REPLACE_EXISTING = 0x00000001
 MOVEFILE_COPY_ALLOWED     = 0x00000002
 MOVEFILE_WRITE_THROUGH    = 0x00000008
 
+// ---- Directory Change Notification (ReadDirectoryChangesW) ----
+FILE_LIST_DIRECTORY           = 0x00000001
+FILE_NOTIFY_CHANGE_FILE_NAME  = 0x00000001
+FILE_NOTIFY_CHANGE_DIR_NAME   = 0x00000002
+FILE_NOTIFY_CHANGE_ATTRIBUTES = 0x00000004
+FILE_NOTIFY_CHANGE_SIZE       = 0x00000008
+FILE_NOTIFY_CHANGE_LAST_WRITE = 0x00000010
+
+FILE_ACTION_ADDED            = 0x00000001
+FILE_ACTION_REMOVED          = 0x00000002
+FILE_ACTION_MODIFIED         = 0x00000003
+FILE_ACTION_RENAMED_OLD_NAME = 0x00000004
+FILE_ACTION_RENAMED_NEW_NAME = 0x00000005
+
 // ---- Common Win32 Error Codes (GetLastError) ----
 ERROR_SUCCESS             = 0
 ERROR_FILE_NOT_FOUND      = 2
@@ -324,6 +338,16 @@ assert Overlapped.SIZE == 32
 assert Overlapped.offset == 16
 assert Overlapped.offset_high == 20
 assert Overlapped.h_event == 24
+
+struct FileNotifyInformation, layout=c
+	next_entry_offset: u32
+	action:            u32
+	file_name_length:  u32
+end
+assert FileNotifyInformation.SIZE == 12
+assert FileNotifyInformation.next_entry_offset == 0
+assert FileNotifyInformation.action == 4
+assert FileNotifyInformation.file_name_length == 8
 
 struct SecurityAttributes
 	n_length:               u32

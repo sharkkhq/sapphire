@@ -212,6 +212,7 @@ O_NOFOLLOW      = 0x0100
 O_CREAT         = 0x0200
 O_TRUNC         = 0x0400
 O_EXCL          = 0x0800
+O_EVTONLY       = 0x8000
 O_DIRECTORY     = 0x100000
 O_CLOEXEC       = 0x1000000
 O_WRCREAT       = O_WRONLY | O_CREAT | O_TRUNC  // 0x0601
@@ -260,7 +261,16 @@ assert SockAddrIn.sin_addr == 4
 // ---- Darwin kqueue(2) / kevent(2) Constants & Structs ----
 EVFILT_READ     = -1
 EVFILT_WRITE    = -2
+EVFILT_VNODE    = -4
 EVFILT_TIMER    = -7
+
+NOTE_DELETE     = 0x00000001
+NOTE_WRITE      = 0x00000002
+NOTE_EXTEND     = 0x00000004
+NOTE_ATTRIB     = 0x00000008
+NOTE_LINK       = 0x00000010
+NOTE_RENAME     = 0x00000020
+NOTE_REVOKE     = 0x00000040
 
 EV_ADD          = 0x0001
 EV_DELETE       = 0x0002
