@@ -1,8 +1,8 @@
 // std/os/net_darwin.asm — Layer 2: Dual-Arch macOS BSD TCP/UDP Networking & DNS Resolver (raw XNU syscalls)
 // Targets: `darwin_a64` (Apple Silicon ARM64) & `darwin_x64` (macOS x86-64).
-// Dependencies: Layer 0 (std/abi/darwin.asm), Layer 1 (std/net/http.asm, std/net/dns.asm).
+// Dependencies: Layer 0 (std/abi/darwin.asm) only (100% self-contained `emit net.text`).
 // Zero libc, zero hidden globals, 0 bytes emitted on import, 100% contract-verified & pin-safe.
-// Regions: text, dns_text
+// Regions: text (plus 0-byte legacy `dns_text` compatibility stub)
 //
 // Matches std/os/net_linux.asm surface:
 //   tcp_listen(ipv4_net_u32, port_host_u16, backlog)           -> listen_fd or -errno
@@ -18,13 +18,11 @@
 //   send_all(fd, buf, len)                                     -> bytes sent or -errno
 //   recv_some(fd, buf, len)                                    -> bytes read, 0=EOF, or -errno
 //   udp_socket, udp_bind, udp_sendto, udp_recvfrom, shutdown, close
-//   resolve_ipv4(host_cstr)                                    -> net-order IPv4 u32 or -1 (region dns_text)
+//   resolve_ipv4(host_cstr)                                    -> net-order IPv4 u32 or -1
 
 module_version 1, 0, 0
 
 import "../abi/darwin.asm" as dar
-import "../net/http.asm" as http
-import "../net/dns.asm" as dns
 
 if_abi darwin
 
@@ -201,6 +199,30 @@ if_abi darwin
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_max 16
+		stack_net 0
+	end
+
+	contract _net_parse_ipv4
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _net_dns_query_a
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _net_dns_resp_a
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
 		stack_net 0
 	end
 
@@ -1104,16 +1126,328 @@ if_abi darwin
 			ret
 		end
 
-	end
-
-	// ============================================================================
-	// Optional DNS Resolver Region (`emit net.dns_text` alongside `http.text`, `dns.text`)
-	// ============================================================================
-
-	region dns_text, align=16
-
 	_s_etc_hosts:       byte "/etc/hosts", 0
 	_s_etc_resolv:      byte "/etc/resolv.conf", 0
+
+	// _net_parse_ipv4(arg0=str, arg1=len) -> ret0 = net-order u32 (byte0 in low bits) or -1
+	align 16
+	_net_parse_ipv4:
+		do
+			let retv @ abi.ret0
+			let sptr @ abi.arg0, slen @ abi.arg1
+			let pos @ abi.arg2, oct @ abi.arg3, res @ abi.arg4
+			let val @ abi.arg5, digs @ abi.t0, chv @ abi.t1
+
+			pos = 0
+			oct = 0
+			res = 0
+
+			while oct <u 4 do
+				if pos >=u slen then
+					retv = -1
+					ret
+				end
+				val = 0
+				digs = 0
+				while pos <u slen do
+					chv = mem8[sptr + pos]
+					if chv == '.' then
+						break
+					end
+					if chv <u '0' then
+						retv = -1
+						ret
+					end
+					chv -= '0'
+					if chv >u 9 then
+						retv = -1
+						ret
+					end
+					val <<= 1
+					chv += val
+					val <<= 2
+					val += chv
+					if val >u 255 then
+						retv = -1
+						ret
+					end
+					digs += 1
+					if digs >u 3 then
+						retv = -1
+						ret
+					end
+					pos += 1
+				end
+				if digs == 0 then
+					retv = -1
+					ret
+				end
+
+				match oct
+					when 1 then
+						val <<= 8
+					when 2 then
+						val <<= 16
+					when 3 then
+						val <<= 24
+				end
+				res |= val
+				oct += 1
+				if oct <u 4 then
+					if pos >=u slen then
+						retv = -1
+						ret
+					end
+					chv = mem8[sptr + pos]
+					if chv ~= '.' then
+						retv = -1
+						ret
+					end
+					pos += 1
+				end
+			end
+
+			if pos ~= slen then
+				retv = -1
+				ret
+			end
+			retv = res
+			ret
+		end
+
+	// _net_dns_query_a(arg0=out, arg1=cap, arg2=txid_u16, arg3=host_cstr) -> ret0 = pkt_len or -1
+	align 16
+	_net_dns_query_a:
+		do
+			let retv @ abi.ret0
+			let out @ abi.arg0, cap @ abi.arg1, txid @ abi.arg2, host @ abi.arg3
+			let out_pos @ abi.arg2, in_pos @ abi.arg4, lbl_pos @ abi.arg5
+			let lbl_len @ abi.t0, cur @ abi.t1
+
+			if cap <u 20 then
+				retv = -1
+				ret
+			end
+
+			cur = txid
+			cur >>= 8
+			mem8[out + 0] = cur
+			mem8[out + 1] = txid
+			cur = 1
+			mem8[out + 2] = cur
+			cur = 0
+			mem8[out + 3] = cur
+			mem8[out + 4] = cur
+			lbl_len = 1
+			mem8[out + 5] = lbl_len
+			mem32[out + 6] = cur
+			mem16[out + 10] = cur
+
+			out_pos = 12
+			in_pos = 0
+
+			while cur == cur do
+				cur = mem8[host + in_pos]
+				if cur == 0 then
+					break
+				end
+				lbl_pos = out_pos
+				out_pos += 1
+				lbl_len = 0
+				while cur == cur do
+					cur = mem8[host + in_pos]
+					if cur == 0 then
+						break
+					end
+					if cur == '.' then
+						in_pos += 1
+						break
+					end
+					if lbl_len >=u 63 then
+						retv = -1
+						ret
+					end
+					cur = out_pos
+					cur += 6
+					if cur >u cap then
+						retv = -1
+						ret
+					end
+					cur = mem8[host + in_pos]
+					mem8[out + out_pos] = cur
+					out_pos += 1
+					in_pos += 1
+					lbl_len += 1
+				end
+				if lbl_len == 0 then
+					retv = -1
+					ret
+				end
+				mem8[out + lbl_pos] = lbl_len
+			end
+
+			cur = out_pos
+			cur += 5
+			if cur >u cap then
+				retv = -1
+				ret
+			end
+			lbl_len = 0
+			mem8[out + out_pos] = lbl_len
+			lbl_pos = out
+			lbl_pos += out_pos
+			mem8[lbl_pos + 1] = lbl_len
+			cur = 1
+			mem8[lbl_pos + 2] = cur
+			mem8[lbl_pos + 3] = lbl_len
+			mem8[lbl_pos + 4] = cur
+			out_pos += 5
+			retv = out_pos
+			ret
+		end
+
+	// _net_dns_resp_a(arg0=pkt, arg1=pkt_len, arg2=expected_txid_u16) -> ret0 = net-order IPv4 u32 or -1
+	align 16
+	_net_dns_resp_a:
+		do
+			let retv @ abi.ret0
+			let pkt @ abi.arg0, pkt_len @ abi.arg1, txid @ abi.arg2
+			let pos @ abi.arg2, qdcount @ abi.arg3, ancount @ abi.arg4
+			let tmp0 @ abi.arg5, tmp1 @ abi.t0, tmp2 @ abi.t1
+
+			if pkt_len <u 12 then
+				retv = -1
+				ret
+			end
+
+			tmp0 = mem8[pkt + 0]
+			tmp0 <<= 8
+			tmp1 = mem8[pkt + 1]
+			tmp0 |= tmp1
+			tmp2 = txid
+			tmp2 &= 0xffff
+			if tmp0 ~= tmp2 then
+				retv = -1
+				ret
+			end
+
+			tmp0 = mem8[pkt + 2]
+			tmp0 &= 0x80
+			if tmp0 == 0 then
+				retv = -1
+				ret
+			end
+			tmp0 = mem8[pkt + 3]
+			tmp0 &= 0x0f
+			if tmp0 ~= 0 then
+				retv = -1
+				ret
+			end
+
+			qdcount = mem8[pkt + 4]
+			qdcount <<= 8
+			tmp0 = mem8[pkt + 5]
+			qdcount |= tmp0
+			ancount = mem8[pkt + 6]
+			ancount <<= 8
+			tmp0 = mem8[pkt + 7]
+			ancount |= tmp0
+			if ancount == 0 then
+				retv = -1
+				ret
+			end
+
+			pos = 12
+
+			while qdcount ~= 0 do
+				while pos == pos do
+					if pos >=u pkt_len then
+						retv = -1
+						ret
+					end
+					tmp0 = mem8[pkt + pos]
+					if tmp0 == 0 then
+						pos += 1
+						break
+					end
+					tmp1 = tmp0
+					tmp1 &= 0xc0
+					if tmp1 == 0xc0 then
+						pos += 2
+						break
+					end
+					pos += 1
+					pos += tmp0
+				end
+				pos += 4
+				if pos >u pkt_len then
+					retv = -1
+					ret
+				end
+				qdcount -= 1
+			end
+
+			while ancount ~= 0 do
+				while pos == pos do
+					if pos >=u pkt_len then
+						retv = -1
+						ret
+					end
+					tmp0 = mem8[pkt + pos]
+					if tmp0 == 0 then
+						pos += 1
+						break
+					end
+					tmp1 = tmp0
+					tmp1 &= 0xc0
+					if tmp1 == 0xc0 then
+						pos += 2
+						break
+					end
+					pos += 1
+					pos += tmp0
+				end
+
+				tmp0 = pos
+				tmp0 += 10
+				if tmp0 >u pkt_len then
+					retv = -1
+					ret
+				end
+
+				qdcount = pkt
+				qdcount += pos
+				tmp0 = mem8[qdcount + 0]
+				tmp0 <<= 8
+				tmp1 = mem8[qdcount + 1]
+				tmp0 |= tmp1
+
+				tmp1 = mem8[qdcount + 8]
+				tmp1 <<= 8
+				tmp2 = mem8[qdcount + 9]
+				tmp1 |= tmp2
+
+				pos += 10
+				tmp2 = pos
+				tmp2 += tmp1
+				if tmp2 >u pkt_len then
+					retv = -1
+					ret
+				end
+				if tmp0 == 1 then
+					if tmp1 == 4 then
+						tmp0 = mem32[pkt + pos]
+						retv = tmp0
+						ret
+					end
+				end
+				pos = tmp2
+				ancount -= 1
+			end
+
+			retv = -1
+			ret
+		end
 
 	// _lookup_hosts(arg0=host_cstr, arg1=host_len) -> ret0=net-order IPv4 u32 or -1
 	align 16
@@ -1226,7 +1560,7 @@ if_abi darwin
 								a1 = a3
 								a1 -= pos
 								pos = a3
-								invoke http.parse_ipv4
+								invoke _net_parse_ipv4
 								if rv >=s 0 then
 									mem64[stack + frame.ip_val] = rv
 									addr_stack @a4, frame.buf
@@ -1450,7 +1784,7 @@ if_abi darwin
 					a0 += pos
 					a1 = a3
 					a1 -= pos
-					invoke http.parse_ipv4
+					invoke _net_parse_ipv4
 					if rv >=s 0 then
 						goto .ret
 					end
@@ -1492,7 +1826,7 @@ if_abi darwin
 				// Fast path 1: dotted-quad numeric IPv4
 				a0 = host
 				a1 = hlen
-				invoke http.parse_ipv4
+				invoke _net_parse_ipv4
 				if rv >=s 0 then
 					goto .ret
 				end
@@ -1555,7 +1889,7 @@ if_abi darwin
 				a1 = 512
 				a2:32 = txid:32
 				a3 = host
-				invoke dns.build_query_a
+				invoke _net_dns_query_a
 				if rv <s 0 then
 					goto .fail
 				end
@@ -1670,7 +2004,7 @@ if_abi darwin
 				addr_stack @a0, frame.resp
 				a1 = hlen
 				a2:32 = txid:32
-				invoke dns.parse_response_a
+				invoke _net_dns_resp_a
 				goto .ret
 				.fail_fd:
 				a0 = fd
@@ -1682,6 +2016,10 @@ if_abi darwin
 			ret
 		end
 
+	end
+
+	// 0-byte compatibility stub for legacy callers writing `emit net.dns_text`
+	region dns_text
 	end
 
 end

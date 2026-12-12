@@ -4,8 +4,8 @@
 //   - Linux  (`sysv_x64`, `aapcs64`)       -> std/os/net_linux.asm
 //   - macOS  (`darwin_a64`, `darwin_x64`)  -> std/os/net_darwin.asm
 //   - Win64  (`win64_x64`, `win64_a64`)    -> std/os/net_win32.asm
-// Emits 0 bytes on import. Caller emits `text` (plus `dns_text` on darwin when
-// using `resolve_ipv4`, and `iat`/`idt`/`rdata` on win64).
+// Emits 0 bytes on import. Caller emits `text` (and `iat`/`idt`/`rdata` on win64).
+// `emit net.text` is 100% self-contained across all 6 ABIs (zero hidden transitive emits).
 //
 // Common Cross-OS Aliases (all 6 targets, <= 4 GP args):
 //   tcp_listen, tcp_accept, tcp_accept_peer, tcp_connect, tcp_connect_nonblock,
@@ -87,7 +87,8 @@ elseif_abi darwin
 		emit impl.text
 	end
 
-	region dns_text, align=16
+	// 0-byte compatibility stub for legacy callers writing `emit net.dns_text`
+	region dns_text
 		emit impl.dns_text
 	end
 elseif_abi win64

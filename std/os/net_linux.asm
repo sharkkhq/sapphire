@@ -1,5 +1,5 @@
 // std/os/net_linux.asm — Layer 2: Dual-Arch Linux TCP/UDP Networking & DNS Resolver
-// Dependencies: Layer 0 (std/abi/linux.asm), Layer 1 (std/net/http.asm, std/net/dns.asm), Layer 2 (std/os/linux.asm)
+// Dependencies: Layer 0 (std/abi/linux.asm) only (100% self-contained `emit net.text`).
 // Emits 0 bytes on import. 100% pure portable `do ... end` (`sysv_x64`, `aapcs64`).
 // Regions: text
 //
@@ -22,9 +22,6 @@
 module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
-import "../net/http.asm" as http
-import "../net/dns.asm" as dns
-import "linux.asm" as linux
 
 if_arch aarch64
 	_SYS_GETSOCKNAME = 204
@@ -208,6 +205,30 @@ contract close
 	stack_net 0
 end
 
+contract _net_parse_ipv4
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _net_dns_query_a
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _net_dns_resp_a
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
 contract _lookup_hosts
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -246,7 +267,7 @@ tcp_listen:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let ip @ abi.s0, port @ abi.s1, backlog @ abi.s2, fd @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sa: sys.SockAddrIn, one: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(sa: sys.SockAddrIn, one: u32), align 16
 			ip:32 = a0:32
 			port:32 = a1:32
 			backlog:32 = a2:32
@@ -254,7 +275,7 @@ tcp_listen:
 			a0 = sys.AF_INET
 			movi @a1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
 			a2 = 0
-			invoke linux.socket
+			sys_trap sys.SYS_SOCKET
 			if rv <s 0 then
 				goto .ret
 			end
@@ -268,7 +289,11 @@ tcp_listen:
 			a2 = sys.SO_REUSEADDR
 			addr_stack @a3, frame.one
 			a4 = 4
-			invoke linux.setsockopt
+			if_arch x86
+				mov r10, @a3
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_SETSOCKOPT
 
 			// Build SockAddrIn (port big-endian)
 			t0 = 0
@@ -289,14 +314,14 @@ tcp_listen:
 			a0 = fd
 			addr_stack @a1, frame.sa
 			a2 = sys.SockAddrIn.SIZE
-			invoke linux.bind
+			sys_trap sys.SYS_BIND
 			if rv <s 0 then
 				goto .fail_close
 			end
 
 			a0 = fd
 			a1:32 = backlog:32
-			invoke linux.listen
+			sys_trap sys.SYS_LISTEN
 			if rv <s 0 then
 				goto .fail_close
 			end
@@ -306,7 +331,7 @@ tcp_listen:
 			.fail_close:
 			ip = rv
 			a0 = fd
-			invoke linux.close
+			sys_trap sys.SYS_CLOSE
 			rv = ip
 			.ret:
 		end
@@ -320,7 +345,7 @@ tcp_accept:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let rv @ abi.ret0, t0 @ abi.t0
 		let fd @ abi.s0, aflags @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(one: u32), align 16
+		frame save abi.s0, abi.s1, locals(one: u32), align 16
 			fd = a0
 			movi @aflags, sys.SOCK_CLOEXEC
 			if a1:32 ~= 0 then
@@ -332,7 +357,11 @@ tcp_accept:
 				a1 = 0
 				a2 = 0
 				a3 = aflags
-				invoke linux.accept4
+				if_arch x86
+					mov r10, @a3
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_ACCEPT4
 				t0 = -sys.EINTR
 			until rv ~= t0
 			if rv <s 0 then
@@ -346,7 +375,11 @@ tcp_accept:
 			a2 = sys.TCP_NODELAY
 			addr_stack @a3, frame.one
 			a4 = 4
-			invoke linux.setsockopt
+			if_arch x86
+				mov r10, @a3
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_SETSOCKOPT
 			rv = fd
 			.ret:
 		end
@@ -360,7 +393,7 @@ tcp_accept_peer:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let rv @ abi.ret0, t0 @ abi.t0
 		let fd @ abi.s0, aflags @ abi.s1, peer @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(slen: u32, one: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, locals(slen: u32, one: u32), align 16
 			fd = a0
 			peer = a2
 			movi @aflags, sys.SOCK_CLOEXEC
@@ -379,7 +412,11 @@ tcp_accept_peer:
 					a2 = 0
 				end
 				a3 = aflags
-				invoke linux.accept4
+				if_arch x86
+					mov r10, @a3
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_ACCEPT4
 				t0 = -sys.EINTR
 			until rv ~= t0
 			if rv <s 0 then
@@ -393,7 +430,11 @@ tcp_accept_peer:
 			a2 = sys.TCP_NODELAY
 			addr_stack @a3, frame.one
 			a4 = 4
-			invoke linux.setsockopt
+			if_arch x86
+				mov r10, @a3
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_SETSOCKOPT
 			rv = fd
 			.ret:
 		end
@@ -407,14 +448,14 @@ tcp_connect:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let ip @ abi.s0, port @ abi.s1, fd @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sa: sys.SockAddrIn, one: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, locals(sa: sys.SockAddrIn, one: u32), align 16
 			ip:32 = a0:32
 			port:32 = a1:32
 
 			a0 = sys.AF_INET
 			movi @a1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
 			a2 = 0
-			invoke linux.socket
+			sys_trap sys.SYS_SOCKET
 			if rv <s 0 then
 				goto .ret
 			end
@@ -439,7 +480,7 @@ tcp_connect:
 				a0 = fd
 				addr_stack @a1, frame.sa
 				a2 = sys.SockAddrIn.SIZE
-				invoke linux.connect
+				sys_trap sys.SYS_CONNECT
 				t0 = -sys.EINTR
 			until rv ~= t0
 			if rv <s 0 then
@@ -453,13 +494,17 @@ tcp_connect:
 			a2 = sys.TCP_NODELAY
 			addr_stack @a3, frame.one
 			a4 = 4
-			invoke linux.setsockopt
+			if_arch x86
+				mov r10, @a3
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_SETSOCKOPT
 			rv = fd
 			goto .ret
 			.fail_close:
 			ip = rv
 			a0 = fd
-			invoke linux.close
+			sys_trap sys.SYS_CLOSE
 			rv = ip
 			.ret:
 		end
@@ -473,14 +518,14 @@ tcp_connect_nonblock:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let ip @ abi.s0, port @ abi.s1, fd @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sa: sys.SockAddrIn, one: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, locals(sa: sys.SockAddrIn, one: u32), align 16
 			ip:32 = a0:32
 			port:32 = a1:32
 
 			a0 = sys.AF_INET
 			movi @a1, sys.SOCK_STREAM | sys.SOCK_NONBLOCK | sys.SOCK_CLOEXEC
 			a2 = 0
-			invoke linux.socket
+			sys_trap sys.SYS_SOCKET
 			if rv <s 0 then
 				goto .ret
 			end
@@ -493,7 +538,11 @@ tcp_connect_nonblock:
 			a2 = sys.TCP_NODELAY
 			addr_stack @a3, frame.one
 			a4 = 4
-			invoke linux.setsockopt
+			if_arch x86
+				mov r10, @a3
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_SETSOCKOPT
 
 			t0 = 0
 			mem64[stack + frame.sa + 0] = t0
@@ -513,7 +562,7 @@ tcp_connect_nonblock:
 			a0 = fd
 			addr_stack @a1, frame.sa
 			a2 = sys.SockAddrIn.SIZE
-			invoke linux.connect
+			sys_trap sys.SYS_CONNECT
 			if rv == 0 then
 				rv = fd
 				goto .ret
@@ -531,7 +580,7 @@ tcp_connect_nonblock:
 
 			ip = rv
 			a0 = fd
-			invoke linux.close
+			sys_trap sys.SYS_CLOSE
 			rv = ip
 			.ret:
 		end
@@ -611,11 +660,15 @@ align 16
 set_sockopt:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		frame save abi.lr, locals(val: i32), align 16
+		frame locals(val: i32), align 16
 			mem32[stack + frame.val] = a3:32
 			addr_stack @a3, frame.val
 			a4 = 4
-			invoke linux.setsockopt
+			if_arch x86
+				mov r10, @a3
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_SETSOCKOPT
 		end
 		ret
 	end
@@ -676,7 +729,7 @@ send_all:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0
 		let fd @ abi.s0, cur @ abi.s1, rem @ abi.s2, total @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			fd = a0
 			cur = a1
 			rem = a2
@@ -688,7 +741,11 @@ send_all:
 				movi @a3, sys.MSG_NOSIGNAL
 				a4 = 0
 				a5 = 0
-				invoke linux.sendto
+				if_arch x86
+					mov r10, @a3
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_SENDTO
 				if rv >s 0 then
 					cur += rv
 					rem -= rv
@@ -717,7 +774,7 @@ recv_some:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0
 		let fd @ abi.s0, buf @ abi.s1, len @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.s0, abi.s1, abi.s2, align 16
 			fd = a0
 			buf = a1
 			len = a2
@@ -728,7 +785,11 @@ recv_some:
 				a3 = 0
 				a4 = 0
 				a5 = 0
-				invoke linux.recvfrom
+				if_arch x86
+					xor r10d, r10d
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_RECVFROM
 				t0 = -sys.EINTR
 			until rv ~= t0
 		end
@@ -740,12 +801,10 @@ align 16
 udp_socket:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		frame save abi.lr, align 16
-			a0 = sys.AF_INET
-			movi @a1, sys.SOCK_DGRAM | sys.SOCK_CLOEXEC
-			a2 = 0
-			invoke linux.socket
-		end
+		a0 = sys.AF_INET
+		movi @a1, sys.SOCK_DGRAM | sys.SOCK_CLOEXEC
+		a2 = 0
+		sys_trap sys.SYS_SOCKET
 		ret
 	end
 
@@ -755,7 +814,7 @@ udp_bind:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, locals(sa: sys.SockAddrIn), align 16
+		frame locals(sa: sys.SockAddrIn), align 16
 			t0 = 0
 			mem64[stack + frame.sa + 0] = t0
 			mem64[stack + frame.sa + 8] = t0
@@ -772,7 +831,7 @@ udp_bind:
 			mem32[stack + frame.sa + sys.SockAddrIn.sin_addr] = a1:32
 			addr_stack @a1, frame.sa
 			a2 = sys.SockAddrIn.SIZE
-			invoke linux.bind
+			sys_trap sys.SYS_BIND
 		end
 		ret
 	end
@@ -785,7 +844,7 @@ udp_sendto:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0
 		let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, dst @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			fd = a0
 			buf = a1
 			len = a2
@@ -797,7 +856,11 @@ udp_sendto:
 				a3 = 0
 				a4 = dst
 				a5 = sys.SockAddrIn.SIZE
-				invoke linux.sendto
+				if_arch x86
+					xor r10d, r10d
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_SENDTO
 				t0 = -sys.EINTR
 			until rv ~= t0
 		end
@@ -812,7 +875,7 @@ udp_recvfrom:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0
 		let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, src @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(slen: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(slen: u32), align 16
 			fd = a0
 			buf = a1
 			len = a2
@@ -830,7 +893,11 @@ udp_recvfrom:
 				else
 					a5 = 0
 				end
-				invoke linux.recvfrom
+				if_arch x86
+					xor r10d, r10d
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_RECVFROM
 				t0 = -sys.EINTR
 			until rv ~= t0
 		end
@@ -841,9 +908,7 @@ udp_recvfrom:
 align 16
 shutdown:
 	do
-		frame save abi.lr, align 16
-			invoke linux.shutdown
-		end
+		sys_trap sys.SYS_SHUTDOWN
 		ret
 	end
 
@@ -851,14 +916,332 @@ shutdown:
 align 16
 close:
 	do
-		frame save abi.lr, align 16
-			invoke linux.close
-		end
+		sys_trap sys.SYS_CLOSE
 		ret
 	end
 
 _s_etc_hosts:       byte "/etc/hosts", 0
 _s_etc_resolv:      byte "/etc/resolv.conf", 0
+
+// _net_parse_ipv4(arg0=str, arg1=len) -> ret0 = net-order u32 (byte0 in low bits) or -1
+align 16
+_net_parse_ipv4:
+	do
+		let retv @ abi.ret0
+		let sptr @ abi.arg0, slen @ abi.arg1
+		let pos @ abi.arg2, oct @ abi.arg3, res @ abi.arg4
+		let val @ abi.arg5, digs @ abi.t0, chv @ abi.t1
+
+		pos = 0
+		oct = 0
+		res = 0
+
+		while oct <u 4 do
+			if pos >=u slen then
+				retv = -1
+				ret
+			end
+			val = 0
+			digs = 0
+			while pos <u slen do
+				chv = mem8[sptr + pos]
+				if chv == '.' then
+					break
+				end
+				if chv <u '0' then
+					retv = -1
+					ret
+				end
+				chv -= '0'
+				if chv >u 9 then
+					retv = -1
+					ret
+				end
+				val <<= 1
+				chv += val
+				val <<= 2
+				val += chv
+				if val >u 255 then
+					retv = -1
+					ret
+				end
+				digs += 1
+				if digs >u 3 then
+					retv = -1
+					ret
+				end
+				pos += 1
+			end
+			if digs == 0 then
+				retv = -1
+				ret
+			end
+
+			match oct
+				when 1 then
+					val <<= 8
+				when 2 then
+					val <<= 16
+				when 3 then
+					val <<= 24
+			end
+			res |= val
+			oct += 1
+			if oct <u 4 then
+				if pos >=u slen then
+					retv = -1
+					ret
+				end
+				chv = mem8[sptr + pos]
+				if chv ~= '.' then
+					retv = -1
+					ret
+				end
+				pos += 1
+			end
+		end
+
+		if pos ~= slen then
+			retv = -1
+			ret
+		end
+		retv = res
+		ret
+	end
+
+// _net_dns_query_a(arg0=out, arg1=cap, arg2=txid_u16, arg3=host_cstr) -> ret0 = pkt_len or -1
+align 16
+_net_dns_query_a:
+	do
+		let retv @ abi.ret0
+		let out @ abi.arg0, cap @ abi.arg1, txid @ abi.arg2, host @ abi.arg3
+		let out_pos @ abi.arg2, in_pos @ abi.arg4, lbl_pos @ abi.arg5
+		let lbl_len @ abi.t0, cur @ abi.t1
+
+		if cap <u 20 then
+			retv = -1
+			ret
+		end
+
+		cur = txid
+		cur >>= 8
+		mem8[out + 0] = cur
+		mem8[out + 1] = txid
+		cur = 1
+		mem8[out + 2] = cur
+		cur = 0
+		mem8[out + 3] = cur
+		mem8[out + 4] = cur
+		lbl_len = 1
+		mem8[out + 5] = lbl_len
+		mem32[out + 6] = cur
+		mem16[out + 10] = cur
+
+		out_pos = 12
+		in_pos = 0
+
+		while cur == cur do
+			cur = mem8[host + in_pos]
+			if cur == 0 then
+				break
+			end
+			lbl_pos = out_pos
+			out_pos += 1
+			lbl_len = 0
+			while cur == cur do
+				cur = mem8[host + in_pos]
+				if cur == 0 then
+					break
+				end
+				if cur == '.' then
+					in_pos += 1
+					break
+				end
+				if lbl_len >=u 63 then
+					retv = -1
+					ret
+				end
+				cur = out_pos
+				cur += 6
+				if cur >u cap then
+					retv = -1
+					ret
+				end
+				cur = mem8[host + in_pos]
+				mem8[out + out_pos] = cur
+				out_pos += 1
+				in_pos += 1
+				lbl_len += 1
+			end
+			if lbl_len == 0 then
+				retv = -1
+				ret
+			end
+			mem8[out + lbl_pos] = lbl_len
+		end
+
+		cur = out_pos
+		cur += 5
+		if cur >u cap then
+			retv = -1
+			ret
+		end
+		lbl_len = 0
+		mem8[out + out_pos] = lbl_len
+		lbl_pos = out
+		lbl_pos += out_pos
+		mem8[lbl_pos + 1] = lbl_len
+		cur = 1
+		mem8[lbl_pos + 2] = cur
+		mem8[lbl_pos + 3] = lbl_len
+		mem8[lbl_pos + 4] = cur
+		out_pos += 5
+		retv = out_pos
+		ret
+	end
+
+// _net_dns_resp_a(arg0=pkt, arg1=pkt_len, arg2=expected_txid_u16) -> ret0 = net-order IPv4 u32 or -1
+align 16
+_net_dns_resp_a:
+	do
+		let retv @ abi.ret0
+		let pkt @ abi.arg0, pkt_len @ abi.arg1, txid @ abi.arg2
+		let pos @ abi.arg2, qdcount @ abi.arg3, ancount @ abi.arg4
+		let tmp0 @ abi.arg5, tmp1 @ abi.t0, tmp2 @ abi.t1
+
+		if pkt_len <u 12 then
+			retv = -1
+			ret
+		end
+
+		tmp0 = mem8[pkt + 0]
+		tmp0 <<= 8
+		tmp1 = mem8[pkt + 1]
+		tmp0 |= tmp1
+		tmp2 = txid
+		tmp2 &= 0xffff
+		if tmp0 ~= tmp2 then
+			retv = -1
+			ret
+		end
+
+		tmp0 = mem8[pkt + 2]
+		tmp0 &= 0x80
+		if tmp0 == 0 then
+			retv = -1
+			ret
+		end
+		tmp0 = mem8[pkt + 3]
+		tmp0 &= 0x0f
+		if tmp0 ~= 0 then
+			retv = -1
+			ret
+		end
+
+		qdcount = mem8[pkt + 4]
+		qdcount <<= 8
+		tmp0 = mem8[pkt + 5]
+		qdcount |= tmp0
+		ancount = mem8[pkt + 6]
+		ancount <<= 8
+		tmp0 = mem8[pkt + 7]
+		ancount |= tmp0
+		if ancount == 0 then
+			retv = -1
+			ret
+		end
+
+		pos = 12
+
+		while qdcount ~= 0 do
+			while pos == pos do
+				if pos >=u pkt_len then
+					retv = -1
+					ret
+				end
+				tmp0 = mem8[pkt + pos]
+				if tmp0 == 0 then
+					pos += 1
+					break
+				end
+				tmp1 = tmp0
+				tmp1 &= 0xc0
+				if tmp1 == 0xc0 then
+					pos += 2
+					break
+				end
+				pos += 1
+				pos += tmp0
+			end
+			pos += 4
+			if pos >u pkt_len then
+				retv = -1
+				ret
+			end
+			qdcount -= 1
+		end
+
+		while ancount ~= 0 do
+			while pos == pos do
+				if pos >=u pkt_len then
+					retv = -1
+					ret
+				end
+				tmp0 = mem8[pkt + pos]
+				if tmp0 == 0 then
+					pos += 1
+					break
+				end
+				tmp1 = tmp0
+				tmp1 &= 0xc0
+				if tmp1 == 0xc0 then
+					pos += 2
+					break
+				end
+				pos += 1
+				pos += tmp0
+			end
+
+			tmp0 = pos
+			tmp0 += 10
+			if tmp0 >u pkt_len then
+				retv = -1
+				ret
+			end
+
+			qdcount = pkt
+			qdcount += pos
+			tmp0 = mem8[qdcount + 0]
+			tmp0 <<= 8
+			tmp1 = mem8[qdcount + 1]
+			tmp0 |= tmp1
+
+			tmp1 = mem8[qdcount + 8]
+			tmp1 <<= 8
+			tmp2 = mem8[qdcount + 9]
+			tmp1 |= tmp2
+
+			pos += 10
+			tmp2 = pos
+			tmp2 += tmp1
+			if tmp2 >u pkt_len then
+				retv = -1
+				ret
+			end
+			if tmp0 == 1 then
+				if tmp1 == 4 then
+					tmp0 = mem32[pkt + pos]
+					retv = tmp0
+					ret
+				end
+			end
+			pos = tmp2
+			ancount -= 1
+		end
+
+		retv = -1
+		ret
+	end
 
 // _lookup_hosts(arg0=host_cstr, arg1=host_len) -> ret0=net-order IPv4 u32 or -1
 align 16
@@ -879,7 +1262,11 @@ _lookup_hosts:
 			addr.near @a1, _s_etc_hosts
 			a2 = sys.O_RDONLY
 			a3 = 0
-			invoke linux.openat
+			if_arch x86
+				xor r10d, r10d
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_OPENAT
 			if rv <s 0 then
 				rv = -1
 				goto .ret
@@ -889,10 +1276,10 @@ _lookup_hosts:
 			a0 = pos
 			addr_stack @a1, frame.buf
 			a2 = 3072
-			invoke linux.read
+			sys_trap sys.SYS_READ
 			nread = rv
 			a0 = pos
-			invoke linux.close
+			sys_trap sys.SYS_CLOSE
 			if nread <=s 0 then
 				rv = -1
 				goto .ret
@@ -949,7 +1336,7 @@ _lookup_hosts:
 							a1 = a3
 							a1 -= pos
 							pos = a3
-							invoke http.parse_ipv4
+							invoke _net_parse_ipv4
 							if rv >=s 0 then
 								mem64[stack + frame.ip_val] = rv
 								addr_stack @a4, frame.buf
@@ -1051,7 +1438,11 @@ _read_resolv_ns:
 			addr.near @a1, _s_etc_resolv
 			a2 = sys.O_RDONLY
 			a3 = 0
-			invoke linux.openat
+			if_arch x86
+				xor r10d, r10d
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_OPENAT
 			if rv <s 0 then
 				goto .fallback
 			end
@@ -1060,10 +1451,10 @@ _read_resolv_ns:
 			a0 = pos
 			addr_stack @a1, frame.buf
 			a2 = 1024
-			invoke linux.read
+			sys_trap sys.SYS_READ
 			nread = rv
 			a0 = pos
-			invoke linux.close
+			sys_trap sys.SYS_CLOSE
 			if nread <=s 0 then
 				goto .fallback
 			end
@@ -1151,7 +1542,7 @@ _read_resolv_ns:
 				a0 += pos
 				a1 = a3
 				a1 -= pos
-				invoke http.parse_ipv4
+				invoke _net_parse_ipv4
 				if rv >=s 0 then
 					goto .ret
 				end
@@ -1175,7 +1566,7 @@ resolve_ipv4:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let host @ abi.s0, hlen @ abi.s1, fd @ abi.s2, txid @ abi.s3, ns_ip @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pkt: u8[512], resp: u8[512], sa: sys.SockAddrIn, pfd: sys.PollFd, rnd: u16), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pkt: u8[512], resp: u8[512], sa: sys.SockAddrIn, pfd: sys.PollFd, ts: sys.Timespec, rnd: u16), align 16
 			host = a0
 			if host == 0 then
 				rv = -1
@@ -1192,7 +1583,7 @@ resolve_ipv4:
 			// Fast path 1: dotted-quad numeric IPv4
 			a0 = host
 			a1 = hlen
-			invoke http.parse_ipv4
+			invoke _net_parse_ipv4
 			if rv >=s 0 then
 				goto .ret
 			end
@@ -1244,7 +1635,7 @@ resolve_ipv4:
 			a1 = 512
 			a2:32 = txid:32
 			a3 = host
-			invoke dns.build_query_a
+			invoke _net_dns_query_a
 			if rv <s 0 then
 				goto .fail
 			end
@@ -1253,7 +1644,7 @@ resolve_ipv4:
 			a0 = sys.AF_INET
 			movi @a1, sys.SOCK_DGRAM | sys.SOCK_CLOEXEC
 			a2 = 0
-			invoke linux.socket
+			sys_trap sys.SYS_SOCKET
 			if rv <s 0 then
 				goto .fail
 			end
@@ -1275,22 +1666,36 @@ resolve_ipv4:
 			a3 = 0
 			addr_stack @a4, frame.sa
 			a5 = sys.SockAddrIn.SIZE
-			invoke linux.sendto
+			if_arch x86
+				xor r10d, r10d
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_SENDTO
 			if rv <s 0 then
 				goto .fail_close
 			end
 
-			// Poll up to 2000 ms for UDP reply
+			// Poll up to 2000 ms for UDP reply via SYS_PPOLL
 			addr_stack @t0, frame.pfd
 			mem32[t0 + sys.PollFd.fd] = fd:32
 			t1 = sys.POLLIN
 			mem16[t0 + sys.PollFd.events] = t1:32
 			t1 = 0
 			mem16[t0 + sys.PollFd.revents] = t1:32
+			t1 = 2
+			mem64[stack + frame.ts + sys.Timespec.tv_sec] = t1
+			t1 = 0
+			mem64[stack + frame.ts + sys.Timespec.tv_nsec] = t1
 			a0 = t0
 			a1 = 1
-			a2 = 2000
-			invoke linux.poll
+			addr_stack @a2, frame.ts
+			a3 = 0
+			a4 = sys.SIGSET_SIZE
+			if_arch x86
+				xor r10d, r10d
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_PPOLL
 			if rv ~= 1 then
 				goto .fail_close
 			end
@@ -1301,10 +1706,14 @@ resolve_ipv4:
 			a3 = 0
 			a4 = 0
 			a5 = 0
-			invoke linux.recvfrom
+			if_arch x86
+				xor r10d, r10d
+			elseif_arch aarch64
+			end
+			sys_trap sys.SYS_RECVFROM
 			hlen = rv
 			a0 = fd
-			invoke linux.close
+			sys_trap sys.SYS_CLOSE
 			if hlen <s 12 then
 				goto .fail
 			end
@@ -1312,11 +1721,11 @@ resolve_ipv4:
 			addr_stack @a0, frame.resp
 			a1 = hlen
 			a2:32 = txid:32
-			invoke dns.parse_response_a
+			invoke _net_dns_resp_a
 			goto .ret
 			.fail_close:
 			a0 = fd
-			invoke linux.close
+			sys_trap sys.SYS_CLOSE
 			.fail:
 			rv = -1
 			.ret:

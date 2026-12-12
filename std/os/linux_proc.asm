@@ -6,9 +6,30 @@ module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
 
+SPAWN_IO_MERGE_STDERR = 1 << 0
+
+_POLLNVAL = 0x0020
 if_arch x86
-	bits 64
+	_SYS_RT_SIGTIMEDWAIT = 128
+elseif_arch aarch64
+	_SYS_RT_SIGTIMEDWAIT = 137
+else
+	assert 0
 end
+
+struct SpawnIoOpts, layout=c
+	stdin_ptr:  ptr
+	stdin_len:  usize
+	stdout_buf: ptr
+	stdout_cap: usize
+	stderr_buf: ptr
+	stderr_cap: usize
+	stdout_len: usize
+	stderr_len: usize
+	exit_code:  i32
+	flags:      u32
+end
+assert SpawnIoOpts.SIZE == 72
 
 // ---- Routine Contracts ----
 
@@ -160,8 +181,17 @@ end
 contract spawn_capture
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 	stack_max 512
+	stack_net 0
+end
+
+// hydro: function spawn_io(exe_path: *const u8, argv: *const u64, envp: *const u64, opts: *SpawnIoOpts): i64
+contract spawn_io
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 640
 	stack_net 0
 end
 
@@ -169,7 +199,7 @@ end
 contract find_on_path
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 	stack_max 384
 	stack_net 0
 end
@@ -573,11 +603,791 @@ _sc_dev_null:
 	byte "/dev/null", 0
 	align 4
 
-	// find_on_path(arg0=name_cstr, arg1=envp, arg2=dst_buf, arg3=cap) -> ret0=len (> 0 && < cap) or 0
-	// Resolves an executable on POSIX PATH (or directly when name_cstr contains '/').
-	// Empty PATH components (leading ':', trailing ':', or '::') map to '.' per POSIX.
-	// Rejects directories and non-regular files (via statx S_IFREG) and checks X_OK via faccessat.
-	// Never returns a truncated path; writes dst_buf[0] = 0 on failure when dst_buf != NULL && cap >= 1.
+	// spawn_io(arg0=exe_path, arg1=argv, arg2=envp, arg3=opts: *SpawnIoOpts) -> ret0=0 or -errno
+	// Feeds optional stdin, captures stdout and optional stderr (or merges stderr into stdout when
+	// SPAWN_IO_MERGE_STDERR is set) using a non-blocking SYS_PPOLL loop to prevent pipe deadlock,
+	// reaps the child via SYS_WAIT4 (retrying EINTR), and populates opts.{stdout_len,stderr_len,exit_code}.
+spawn_io:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let opts_s @ abi.s0, in_pos @ abi.s1, out_len @ abi.s2, err_len @ abi.s3, pid_s @ abi.s4
+
+		if a0 == 0 then
+			res = -sys.EINVAL
+			ret
+		end
+		if a3 == 0 then
+			res = -sys.EINVAL
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(exe_p: u64, argv_p: u64, envp_p: u64, err_ret: i64, pipe_mask: u64, old_mask: u64, sig_blocked: u64, zero_ts: sys.Timespec, in_r: i32, in_w: i32, out_r: i32, out_w: i32, err_r: i32, err_w: i32, idx_in: i32, idx_out: i32, idx_err: i32, wstat: i32, pipefds: i32[2], pfds: sys.PollFd[3], drain: u8[256]), align 16
+			mem64[stack + frame.exe_p] = a0
+			mem64[stack + frame.argv_p] = a1
+			mem64[stack + frame.envp_p] = a2
+			opts_s = a3
+
+			t0 = 0
+			mem64[stack + frame.sig_blocked] = t0
+			mem64[opts_s + SpawnIoOpts.stdout_len] = t0
+			mem64[opts_s + SpawnIoOpts.stderr_len] = t0
+			t0 = -1
+			mem32[opts_s + SpawnIoOpts.exit_code] = t0:32
+			mem32[stack + frame.in_r] = t0:32
+			mem32[stack + frame.in_w] = t0:32
+			mem32[stack + frame.out_r] = t0:32
+			mem32[stack + frame.out_w] = t0:32
+			mem32[stack + frame.err_r] = t0:32
+			mem32[stack + frame.err_w] = t0:32
+
+			// Create stdin pipe if stdin_ptr != 0 && stdin_len > 0
+			t0 = mem64[opts_s + SpawnIoOpts.stdin_ptr]
+			t1 = mem64[opts_s + SpawnIoOpts.stdin_len]
+			if t0 ~= 0 then
+				if t1 ~= 0 then
+					addr_stack @a0, frame.pipefds
+					movi @a1, sys.O_CLOEXEC
+					sys_trap sys.SYS_PIPE2
+					if res <s 0 then
+						mem64[stack + frame.err_ret] = res
+						goto .fail_pipes
+					end
+					t0:32 = mem32[stack + frame.pipefds]
+					mem32[stack + frame.in_r] = t0:32
+					t0:32 = mem32[stack + frame.pipefds + 4]
+					mem32[stack + frame.in_w] = t0:32
+				end
+			end
+
+			// Create stdout pipe if stdout_buf != 0 && stdout_cap > 0
+			t0 = mem64[opts_s + SpawnIoOpts.stdout_buf]
+			t1 = mem64[opts_s + SpawnIoOpts.stdout_cap]
+			if t0 ~= 0 then
+				if t1 ~= 0 then
+					addr_stack @a0, frame.pipefds
+					movi @a1, sys.O_CLOEXEC
+					sys_trap sys.SYS_PIPE2
+					if res <s 0 then
+						mem64[stack + frame.err_ret] = res
+						goto .fail_pipes
+					end
+					t0:32 = mem32[stack + frame.pipefds]
+					mem32[stack + frame.out_r] = t0:32
+					t0:32 = mem32[stack + frame.pipefds + 4]
+					mem32[stack + frame.out_w] = t0:32
+				end
+			end
+
+			// Create stderr pipe if NOT merge_stderr && stderr_buf != 0 && stderr_cap > 0
+			t0:32 = mem32[opts_s + SpawnIoOpts.flags]
+			t0 &= SPAWN_IO_MERGE_STDERR
+			if t0 == 0 then
+				t0 = mem64[opts_s + SpawnIoOpts.stderr_buf]
+				t1 = mem64[opts_s + SpawnIoOpts.stderr_cap]
+				if t0 ~= 0 then
+					if t1 ~= 0 then
+						addr_stack @a0, frame.pipefds
+						movi @a1, sys.O_CLOEXEC
+						sys_trap sys.SYS_PIPE2
+						if res <s 0 then
+							mem64[stack + frame.err_ret] = res
+							goto .fail_pipes
+						end
+						t0:32 = mem32[stack + frame.pipefds]
+						mem32[stack + frame.err_r] = t0:32
+						t0:32 = mem32[stack + frame.pipefds + 4]
+						mem32[stack + frame.err_w] = t0:32
+					end
+				end
+			end
+
+			// Fork child via SYS_CLONE(SIGCHLD, 0, 0, 0, 0)
+			if_arch x86
+				mov edi, sys.SIGCHLD
+				xor esi, esi
+				xor edx, edx
+				xor r10d, r10d
+				xor r8d, r8d
+				sys_trap sys.SYS_CLONE
+			elseif_arch aarch64
+				mov x0, sys.SIGCHLD
+				mov x1, 0
+				mov x2, 0
+				mov x3, 0
+				mov x4, 0
+				sys_trap sys.SYS_CLONE
+			end
+
+			if res <s 0 then
+				mem64[stack + frame.err_ret] = res
+				goto .fail_pipes
+			end
+
+			if res == 0 then
+				// ---- Child process ----
+				t0:32 = mem32[stack + frame.in_w]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					sys_trap sys.SYS_CLOSE
+				end
+				t0:32 = mem32[stack + frame.out_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					sys_trap sys.SYS_CLOSE
+				end
+				t0:32 = mem32[stack + frame.err_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					sys_trap sys.SYS_CLOSE
+				end
+
+				// Redirect STDIN (fd 0)
+				t0:32 = mem32[stack + frame.in_r]
+				pid_s = sext32(t0)
+				if pid_s >=s 0 then
+					if pid_s == sys.STDIN then
+						a0 = sys.STDIN
+						a1 = sys.F_SETFD
+						a2 = 0
+						sys_trap sys.SYS_FCNTL
+					else
+						a0 = pid_s
+						a1 = sys.STDIN
+						a2 = 0
+						sys_trap sys.SYS_DUP3
+						a0 = pid_s
+						sys_trap sys.SYS_CLOSE
+					end
+				else
+					movi @a0, sys.AT_FDCWD
+					addr.near @a1, _sc_dev_null
+					movi @a2, sys.O_RDONLY | sys.O_CLOEXEC
+					if_arch x86
+						xor r10d, r10d
+					elseif_arch aarch64
+						mov x3, 0
+					end
+					sys_trap sys.SYS_OPENAT
+					if res >=s 0 then
+						pid_s = res
+						if pid_s == sys.STDIN then
+							a0 = sys.STDIN
+							a1 = sys.F_SETFD
+							a2 = 0
+							sys_trap sys.SYS_FCNTL
+						else
+							a0 = pid_s
+							a1 = sys.STDIN
+							a2 = 0
+							sys_trap sys.SYS_DUP3
+							a0 = pid_s
+							sys_trap sys.SYS_CLOSE
+						end
+					end
+				end
+
+				// Redirect STDOUT (fd 1)
+				t0:32 = mem32[stack + frame.out_w]
+				pid_s = sext32(t0)
+				if pid_s >=s 0 then
+					if pid_s == sys.STDOUT then
+						a0 = sys.STDOUT
+						a1 = sys.F_SETFD
+						a2 = 0
+						sys_trap sys.SYS_FCNTL
+					else
+						a0 = pid_s
+						a1 = sys.STDOUT
+						a2 = 0
+						sys_trap sys.SYS_DUP3
+						a0 = pid_s
+						sys_trap sys.SYS_CLOSE
+					end
+				else
+					movi @a0, sys.AT_FDCWD
+					addr.near @a1, _sc_dev_null
+					movi @a2, sys.O_WRONLY | sys.O_CLOEXEC
+					if_arch x86
+						xor r10d, r10d
+					elseif_arch aarch64
+						mov x3, 0
+					end
+					sys_trap sys.SYS_OPENAT
+					if res >=s 0 then
+						pid_s = res
+						if pid_s == sys.STDOUT then
+							a0 = sys.STDOUT
+							a1 = sys.F_SETFD
+							a2 = 0
+							sys_trap sys.SYS_FCNTL
+						else
+							a0 = pid_s
+							a1 = sys.STDOUT
+							a2 = 0
+							sys_trap sys.SYS_DUP3
+							a0 = pid_s
+							sys_trap sys.SYS_CLOSE
+						end
+					end
+				end
+
+				// Redirect STDERR (fd 2): merge into STDOUT, separate pipe, or /dev/null
+				t0:32 = mem32[opts_s + SpawnIoOpts.flags]
+				t0 &= SPAWN_IO_MERGE_STDERR
+				if t0 ~= 0 then
+					a0 = sys.STDOUT
+					a1 = sys.STDERR
+					a2 = 0
+					sys_trap sys.SYS_DUP3
+				else
+					t0:32 = mem32[stack + frame.err_w]
+					pid_s = sext32(t0)
+					if pid_s >=s 0 then
+						if pid_s == sys.STDERR then
+							a0 = sys.STDERR
+							a1 = sys.F_SETFD
+							a2 = 0
+							sys_trap sys.SYS_FCNTL
+						else
+							a0 = pid_s
+							a1 = sys.STDERR
+							a2 = 0
+							sys_trap sys.SYS_DUP3
+							a0 = pid_s
+							sys_trap sys.SYS_CLOSE
+						end
+					else
+						movi @a0, sys.AT_FDCWD
+						addr.near @a1, _sc_dev_null
+						movi @a2, sys.O_WRONLY | sys.O_CLOEXEC
+						if_arch x86
+							xor r10d, r10d
+						elseif_arch aarch64
+							mov x3, 0
+						end
+						sys_trap sys.SYS_OPENAT
+						if res >=s 0 then
+							pid_s = res
+							if pid_s == sys.STDERR then
+								a0 = sys.STDERR
+								a1 = sys.F_SETFD
+								a2 = 0
+								sys_trap sys.SYS_FCNTL
+							else
+								a0 = pid_s
+								a1 = sys.STDERR
+								a2 = 0
+								sys_trap sys.SYS_DUP3
+								a0 = pid_s
+								sys_trap sys.SYS_CLOSE
+							end
+						end
+					end
+				end
+
+				// Exec target binary
+				a0 = mem64[stack + frame.exe_p]
+				a1 = mem64[stack + frame.argv_p]
+				a2 = mem64[stack + frame.envp_p]
+				sys_trap sys.SYS_EXECVE
+
+				a0 = 127
+				sys_trap sys.SYS_EXIT_GROUP
+			end
+
+			// ---- Parent process ----
+			pid_s = res
+
+			// Close child ends
+			t0:32 = mem32[stack + frame.in_r]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			t0:32 = mem32[stack + frame.out_w]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			t0:32 = mem32[stack + frame.err_w]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+
+			// Set parent pipe ends O_NONBLOCK
+			t0:32 = mem32[stack + frame.in_w]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				a1 = sys.F_GETFL
+				a2 = 0
+				sys_trap sys.SYS_FCNTL
+				if res >=s 0 then
+					movi @a2, sys.O_NONBLOCK
+					a2 |= res
+					t0:32 = mem32[stack + frame.in_w]
+					a0 = sext32(t0)
+					a1 = sys.F_SETFL
+					sys_trap sys.SYS_FCNTL
+				end
+			end
+			t0:32 = mem32[stack + frame.out_r]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				a1 = sys.F_GETFL
+				a2 = 0
+				sys_trap sys.SYS_FCNTL
+				if res >=s 0 then
+					movi @a2, sys.O_NONBLOCK
+					a2 |= res
+					t0:32 = mem32[stack + frame.out_r]
+					a0 = sext32(t0)
+					a1 = sys.F_SETFL
+					sys_trap sys.SYS_FCNTL
+				end
+			end
+			t0:32 = mem32[stack + frame.err_r]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				a1 = sys.F_GETFL
+				a2 = 0
+				sys_trap sys.SYS_FCNTL
+				if res >=s 0 then
+					movi @a2, sys.O_NONBLOCK
+					a2 |= res
+					t0:32 = mem32[stack + frame.err_r]
+					a0 = sext32(t0)
+					a1 = sys.F_SETFL
+					sys_trap sys.SYS_FCNTL
+				end
+			end
+
+			// Block SIGPIPE around stdin pipe writes while preserving caller's signal mask
+			t0:32 = mem32[stack + frame.in_w]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				movi @t0, 1 << (sys.SIGPIPE - 1)
+				mem64[stack + frame.pipe_mask] = t0
+				t0 = 0
+				mem64[stack + frame.old_mask] = t0
+				a0 = sys.SIG_BLOCK
+				addr_stack @a1, frame.pipe_mask
+				addr_stack @a2, frame.old_mask
+				a3 = sys.SIGSET_SIZE
+				if_arch x86
+					mov r10, @a3
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_RT_SIGPROCMASK
+				if res == 0 then
+					t0 = 1
+					mem64[stack + frame.sig_blocked] = t0
+				end
+			end
+
+			in_pos = 0
+			out_len = 0
+			err_len = 0
+
+			// Non-blocking poll loop: feed stdin + drain stdout + drain stderr simultaneously
+			while pid_s ~= 0 do
+				a5 = 0                          // nfds
+				t0 = -1
+				mem32[stack + frame.idx_in] = t0:32
+				mem32[stack + frame.idx_out] = t0:32
+				mem32[stack + frame.idx_err] = t0:32
+				addr_stack @a4, frame.pfds
+
+				t0:32 = mem32[stack + frame.in_w]
+				t0 = sext32(t0)
+				if t0 >=s 0 then
+					mem32[stack + frame.idx_in] = a5:32
+					t1 = a5
+					t1 <<= 3
+					a3 = a4
+					a3 += t1
+					mem32[a3 + sys.PollFd.fd] = t0:32
+					t1 = sys.POLLOUT
+					mem16[a3 + sys.PollFd.events] = t1:32
+					t1 = 0
+					mem16[a3 + sys.PollFd.revents] = t1:32
+					a5 += 1
+				end
+
+				t0:32 = mem32[stack + frame.out_r]
+				t0 = sext32(t0)
+				if t0 >=s 0 then
+					mem32[stack + frame.idx_out] = a5:32
+					t1 = a5
+					t1 <<= 3
+					a3 = a4
+					a3 += t1
+					mem32[a3 + sys.PollFd.fd] = t0:32
+					t1 = sys.POLLIN
+					mem16[a3 + sys.PollFd.events] = t1:32
+					t1 = 0
+					mem16[a3 + sys.PollFd.revents] = t1:32
+					a5 += 1
+				end
+
+				t0:32 = mem32[stack + frame.err_r]
+				t0 = sext32(t0)
+				if t0 >=s 0 then
+					mem32[stack + frame.idx_err] = a5:32
+					t1 = a5
+					t1 <<= 3
+					a3 = a4
+					a3 += t1
+					mem32[a3 + sys.PollFd.fd] = t0:32
+					t1 = sys.POLLIN
+					mem16[a3 + sys.PollFd.events] = t1:32
+					t1 = 0
+					mem16[a3 + sys.PollFd.revents] = t1:32
+					a5 += 1
+				end
+
+				if a5 == 0 then
+					break
+				end
+
+				// SYS_PPOLL(pfds, nfds, NULL, NULL, SIGSET_SIZE)
+				a0 = a4
+				a1 = a5
+				a2 = 0
+				a3 = 0
+				a4 = sys.SIGSET_SIZE
+				if_arch x86
+					xor r10d, r10d
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_PPOLL
+				if res <s 0 then
+					movi @t0, -sys.EINTR
+					if res == t0 then
+						continue
+					end
+					break
+				end
+
+				// Service stdin write (check POLLERR|POLLHUP|POLLNVAL before POLLOUT)
+				t0:32 = mem32[stack + frame.idx_in]
+				t0 = sext32(t0)
+				if t0 >=s 0 then
+					addr_stack @a4, frame.pfds
+					t0 <<= 3
+					a4 += t0
+					t1:32 = mem16[a4 + sys.PollFd.revents]
+					if t1:32 ~= 0 then
+						a3 = t1
+						a3 &= sys.POLLERR | sys.POLLHUP | _POLLNVAL
+						if a3 ~= 0 then
+							t0:32 = mem32[stack + frame.in_w]
+							a0 = sext32(t0)
+							sys_trap sys.SYS_CLOSE
+							t0 = -1
+							mem32[stack + frame.in_w] = t0:32
+						else
+							a3 = t1
+							a3 &= sys.POLLOUT
+							if a3 ~= 0 then
+								t0:32 = mem32[stack + frame.in_w]
+								a0 = sext32(t0)
+								a1 = mem64[opts_s + SpawnIoOpts.stdin_ptr]
+								a1 += in_pos
+								a2 = mem64[opts_s + SpawnIoOpts.stdin_len]
+								a2 -= in_pos
+								sys_trap sys.SYS_WRITE
+								if res >s 0 then
+									in_pos += res
+									t0 = mem64[opts_s + SpawnIoOpts.stdin_len]
+									if in_pos >=u t0 then
+										t0:32 = mem32[stack + frame.in_w]
+										a0 = sext32(t0)
+										sys_trap sys.SYS_CLOSE
+										t0 = -1
+										mem32[stack + frame.in_w] = t0:32
+									end
+								else
+									movi @t0, -sys.EAGAIN
+									if res ~= t0 then
+										movi @t0, -sys.EINTR
+										if res ~= t0 then
+											t0:32 = mem32[stack + frame.in_w]
+											a0 = sext32(t0)
+											sys_trap sys.SYS_CLOSE
+											t0 = -1
+											mem32[stack + frame.in_w] = t0:32
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+
+				// Service stdout read
+				t0:32 = mem32[stack + frame.idx_out]
+				t0 = sext32(t0)
+				if t0 >=s 0 then
+					addr_stack @a4, frame.pfds
+					t0 <<= 3
+					a4 += t0
+					t1:32 = mem16[a4 + sys.PollFd.revents]
+					if t1:32 ~= 0 then
+						t0:32 = mem32[stack + frame.out_r]
+						a0 = sext32(t0)
+						t1 = mem64[opts_s + SpawnIoOpts.stdout_cap]
+						if out_len <u t1 then
+							a1 = mem64[opts_s + SpawnIoOpts.stdout_buf]
+							a1 += out_len
+							a2 = t1
+							a2 -= out_len
+							sys_trap sys.SYS_READ
+							if res >s 0 then
+								out_len += res
+							elseif res == 0 then
+								t0:32 = mem32[stack + frame.out_r]
+								a0 = sext32(t0)
+								sys_trap sys.SYS_CLOSE
+								t0 = -1
+								mem32[stack + frame.out_r] = t0:32
+							else
+								movi @t0, -sys.EAGAIN
+								if res ~= t0 then
+									movi @t0, -sys.EINTR
+									if res ~= t0 then
+										t0:32 = mem32[stack + frame.out_r]
+										a0 = sext32(t0)
+										sys_trap sys.SYS_CLOSE
+										t0 = -1
+										mem32[stack + frame.out_r] = t0:32
+									end
+								end
+							end
+						else
+							addr_stack @a1, frame.drain
+							a2 = 256
+							sys_trap sys.SYS_READ
+							if res == 0 then
+								t0:32 = mem32[stack + frame.out_r]
+								a0 = sext32(t0)
+								sys_trap sys.SYS_CLOSE
+								t0 = -1
+								mem32[stack + frame.out_r] = t0:32
+							elseif res <s 0 then
+								movi @t0, -sys.EAGAIN
+								if res ~= t0 then
+									movi @t0, -sys.EINTR
+									if res ~= t0 then
+										t0:32 = mem32[stack + frame.out_r]
+										a0 = sext32(t0)
+										sys_trap sys.SYS_CLOSE
+										t0 = -1
+										mem32[stack + frame.out_r] = t0:32
+									end
+								end
+							end
+						end
+					end
+				end
+
+				// Service stderr read
+				t0:32 = mem32[stack + frame.idx_err]
+				t0 = sext32(t0)
+				if t0 >=s 0 then
+					addr_stack @a4, frame.pfds
+					t0 <<= 3
+					a4 += t0
+					t1:32 = mem16[a4 + sys.PollFd.revents]
+					if t1:32 ~= 0 then
+						t0:32 = mem32[stack + frame.err_r]
+						a0 = sext32(t0)
+						t1 = mem64[opts_s + SpawnIoOpts.stderr_cap]
+						if err_len <u t1 then
+							a1 = mem64[opts_s + SpawnIoOpts.stderr_buf]
+							a1 += err_len
+							a2 = t1
+							a2 -= err_len
+							sys_trap sys.SYS_READ
+							if res >s 0 then
+								err_len += res
+							elseif res == 0 then
+								t0:32 = mem32[stack + frame.err_r]
+								a0 = sext32(t0)
+								sys_trap sys.SYS_CLOSE
+								t0 = -1
+								mem32[stack + frame.err_r] = t0:32
+							else
+								movi @t0, -sys.EAGAIN
+								if res ~= t0 then
+									movi @t0, -sys.EINTR
+									if res ~= t0 then
+										t0:32 = mem32[stack + frame.err_r]
+										a0 = sext32(t0)
+										sys_trap sys.SYS_CLOSE
+										t0 = -1
+										mem32[stack + frame.err_r] = t0:32
+									end
+								end
+							end
+						else
+							addr_stack @a1, frame.drain
+							a2 = 256
+							sys_trap sys.SYS_READ
+							if res == 0 then
+								t0:32 = mem32[stack + frame.err_r]
+								a0 = sext32(t0)
+								sys_trap sys.SYS_CLOSE
+								t0 = -1
+								mem32[stack + frame.err_r] = t0:32
+							elseif res <s 0 then
+								movi @t0, -sys.EAGAIN
+								if res ~= t0 then
+									movi @t0, -sys.EINTR
+									if res ~= t0 then
+										t0:32 = mem32[stack + frame.err_r]
+										a0 = sext32(t0)
+										sys_trap sys.SYS_CLOSE
+										t0 = -1
+										mem32[stack + frame.err_r] = t0:32
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// Close any remaining parent pipe fds
+			t0:32 = mem32[stack + frame.in_w]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			t0:32 = mem32[stack + frame.out_r]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			t0:32 = mem32[stack + frame.err_r]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+
+			// Drain any pending SIGPIPE (if not already blocked by caller) and restore signal mask
+			t0 = mem64[stack + frame.sig_blocked]
+			if t0 ~= 0 then
+				t0 = mem64[stack + frame.old_mask]
+				movi @t1, 1 << (sys.SIGPIPE - 1)
+				t0 &= t1
+				if t0 == 0 then
+					t0 = 0
+					mem64[stack + frame.zero_ts + sys.Timespec.tv_sec] = t0
+					mem64[stack + frame.zero_ts + sys.Timespec.tv_nsec] = t0
+					repeat
+						addr_stack @a0, frame.pipe_mask
+						a1 = 0
+						addr_stack @a2, frame.zero_ts
+						a3 = sys.SIGSET_SIZE
+						if_arch x86
+							mov r10, @a3
+						elseif_arch aarch64
+						end
+						sys_trap _SYS_RT_SIGTIMEDWAIT
+						movi @t0, -sys.EINTR
+					until res ~= t0
+				end
+				a0 = sys.SIG_SETMASK
+				addr_stack @a1, frame.old_mask
+				a2 = 0
+				a3 = sys.SIGSET_SIZE
+				if_arch x86
+					mov r10, @a3
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_RT_SIGPROCMASK
+			end
+
+			mem64[opts_s + SpawnIoOpts.stdout_len] = out_len
+			mem64[opts_s + SpawnIoOpts.stderr_len] = err_len
+
+			// Reap child via SYS_WAIT4(pid, &wstat, 0, 0), retrying EINTR
+			t0 = 0
+			mem32[stack + frame.wstat] = t0:32
+			repeat
+				a0 = pid_s
+				addr_stack @a1, frame.wstat
+				a2 = 0
+				if_arch x86
+					xor r10d, r10d
+				elseif_arch aarch64
+					mov x3, 0
+				end
+				sys_trap sys.SYS_WAIT4
+				movi @t0, -sys.EINTR
+			until res ~= t0
+
+			if res >=s 0 then
+				t0:32 = mem32[stack + frame.wstat]
+				t1 = t0
+				t1 &= 0x7f
+				if t1 == 0 then
+					t0 >>= 8
+					t0 &= 0xff
+				else
+					t0 = t1
+					t0 += 128
+				end
+				mem32[opts_s + SpawnIoOpts.exit_code] = t0:32
+				res = 0
+			end
+			goto .done
+
+			.fail_pipes:
+			t0:32 = mem32[stack + frame.in_r]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			t0:32 = mem32[stack + frame.in_w]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			t0:32 = mem32[stack + frame.out_r]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			t0:32 = mem32[stack + frame.out_w]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			t0:32 = mem32[stack + frame.err_r]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			t0:32 = mem32[stack + frame.err_w]
+			a0 = sext32(t0)
+			if a0 >=s 0 then
+				sys_trap sys.SYS_CLOSE
+			end
+			res = mem64[stack + frame.err_ret]
+
+			.done:
+		end
+		ret
+	end
+
+// find_on_path(arg0=name_cstr, arg1=envp, arg2=dst_buf, arg3=cap) -> ret0=len (> 0 && < cap) or 0
+// Resolves an executable on POSIX PATH (or directly when name_cstr contains '/').
+// Empty PATH components (leading ':', trailing ':', or '::') map to '.' per POSIX.
+// Rejects directories and non-regular files (via statx S_IFREG) and checks X_OK via faccessat.
+// Never returns a truncated path; writes dst_buf[0] = 0 on failure when dst_buf != NULL && cap >= 1.
 find_on_path:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5

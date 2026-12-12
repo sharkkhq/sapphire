@@ -13,6 +13,38 @@ import "../abi/darwin.asm" as dar
 
 if_abi darwin
 
+	SPAWN_IO_MERGE_STDERR = 1 << 0
+
+	struct SpawnIoOpts, layout=c
+		stdin_ptr:  ptr
+		stdin_len:  usize
+		stdout_buf: ptr
+		stdout_cap: usize
+		stderr_buf: ptr
+		stderr_cap: usize
+		stdout_len: usize
+		stderr_len: usize
+		exit_code:  i32
+		flags:      u32
+	end
+	assert SpawnIoOpts.SIZE == 72
+
+	struct _DarPollFd, layout=c
+		fd:      i32
+		events:  u16
+		revents: u16
+	end
+	assert _DarPollFd.SIZE == 8
+
+	_SYS_POLL       = 230
+	_POLLIN         = 0x0001
+	_POLLOUT        = 0x0004
+	_POLLERR        = 0x0008
+	_POLLHUP        = 0x0010
+	_POLLNVAL       = 0x0020
+	_EAGAIN         = 35
+	_F_SETNOSIGPIPE = 73
+
 	contract fork
 		inputs    none
 		outputs   abi.ret0
@@ -92,6 +124,15 @@ if_abi darwin
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 		stack_max 416
+		stack_net 0
+	end
+
+	// hydro: function spawn_io(exe_path: *const u8, argv: *const u64, envp: *const u64, opts: *SpawnIoOpts): i64
+	contract spawn_io
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+		stack_max 640
 		stack_net 0
 	end
 
@@ -1132,6 +1173,1135 @@ if_abi darwin
 		else
 			assert 0
 	end
+
+	_sio_dev_null:
+		byte "/dev/null", 0
+		align 16
+
+		// spawn_io(arg0=exe_path, arg1=argv, arg2=envp, arg3=opts: *SpawnIoOpts) -> ret0=0 or -errno
+		// Portable dual-arch Darwin (`darwin_a64`, `darwin_x64`) implementation using XNU SYS_PIPE,
+		// SYS_FORK, SYS_POLL (non-blocking stdin/stdout/stderr multiplexing), and SYS_WAIT4.
+	spawn_io:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0, rv1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+			let opts_s @ abi.s0, in_pos @ abi.s1, out_len @ abi.s2, err_len @ abi.s3, pid_s @ abi.s4
+
+			if a0 == 0 then
+				rv = -dar.EINVAL
+				ret
+			end
+			if a3 == 0 then
+				rv = -dar.EINVAL
+				ret
+			end
+
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(exe_p: u64, argv_p: u64, envp_p: u64, err_ret: i64, in_r: i32, in_w: i32, out_r: i32, out_w: i32, err_r: i32, err_w: i32, idx_in: i32, idx_out: i32, idx_err: i32, wstat: i32, pfds: _DarPollFd[3], drain: u8[256]), align 16
+				mem64[stack + frame.exe_p] = a0
+				mem64[stack + frame.argv_p] = a1
+				mem64[stack + frame.envp_p] = a2
+				opts_s = a3
+
+				t0 = 0
+				mem64[opts_s + SpawnIoOpts.stdout_len] = t0
+				mem64[opts_s + SpawnIoOpts.stderr_len] = t0
+				t0 = -1
+				mem32[opts_s + SpawnIoOpts.exit_code] = t0:32
+				mem32[stack + frame.in_r] = t0:32
+				mem32[stack + frame.in_w] = t0:32
+				mem32[stack + frame.out_r] = t0:32
+				mem32[stack + frame.out_w] = t0:32
+				mem32[stack + frame.err_r] = t0:32
+				mem32[stack + frame.err_w] = t0:32
+
+				// Create stdin pipe if stdin_ptr != 0 && stdin_len > 0
+				t0 = mem64[opts_s + SpawnIoOpts.stdin_ptr]
+				t1 = mem64[opts_s + SpawnIoOpts.stdin_len]
+				if t0 ~= 0 then
+					if t1 ~= 0 then
+						if_arch aarch64
+							mov x16, dar.SYS_PIPE
+							svc 0x80
+							b.cc .pi_ok
+							neg x0, x0
+							.pi_ok:
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_PIPE
+							syscall
+							jnc .pi_ok
+							neg rax
+							.pi_ok:
+						end
+						if rv <s 0 then
+							mem64[stack + frame.err_ret] = rv
+							goto .fail_pipes
+						end
+						mem32[stack + frame.in_r] = rv:32
+						mem32[stack + frame.in_w] = rv1:32
+						// Suppress SIGPIPE on parent's stdin write fd via F_SETNOSIGPIPE (73)
+						a0 = rv1
+						a1 = _F_SETNOSIGPIPE
+						a2 = 1
+						if_arch aarch64
+							mov x16, dar.SYS_FCNTL
+							svc 0x80
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_FCNTL
+							syscall
+						end
+					end
+				end
+
+				// Create stdout pipe if stdout_buf != 0 && stdout_cap > 0
+				t0 = mem64[opts_s + SpawnIoOpts.stdout_buf]
+				t1 = mem64[opts_s + SpawnIoOpts.stdout_cap]
+				if t0 ~= 0 then
+					if t1 ~= 0 then
+						if_arch aarch64
+							mov x16, dar.SYS_PIPE
+							svc 0x80
+							b.cc .po_ok
+							neg x0, x0
+							.po_ok:
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_PIPE
+							syscall
+							jnc .po_ok
+							neg rax
+							.po_ok:
+						end
+						if rv <s 0 then
+							mem64[stack + frame.err_ret] = rv
+							goto .fail_pipes
+						end
+						mem32[stack + frame.out_r] = rv:32
+						mem32[stack + frame.out_w] = rv1:32
+					end
+				end
+
+				// Create stderr pipe if NOT merge_stderr && stderr_buf != 0 && stderr_cap > 0
+				t0:32 = mem32[opts_s + SpawnIoOpts.flags]
+				t0 &= SPAWN_IO_MERGE_STDERR
+				if t0 == 0 then
+					t0 = mem64[opts_s + SpawnIoOpts.stderr_buf]
+					t1 = mem64[opts_s + SpawnIoOpts.stderr_cap]
+					if t0 ~= 0 then
+						if t1 ~= 0 then
+							if_arch aarch64
+								mov x16, dar.SYS_PIPE
+								svc 0x80
+								b.cc .pe_ok
+								neg x0, x0
+								.pe_ok:
+							elseif_arch x86_64
+								mov eax, 0x2000000 | dar.SYS_PIPE
+								syscall
+								jnc .pe_ok
+								neg rax
+								.pe_ok:
+							end
+							if rv <s 0 then
+								mem64[stack + frame.err_ret] = rv
+								goto .fail_pipes
+							end
+							mem32[stack + frame.err_r] = rv:32
+							mem32[stack + frame.err_w] = rv1:32
+						end
+					end
+				end
+
+				// Fork: XNU SYS_FORK returns (rv=pid, rv1=1) in child, (rv=child_pid, rv1=0) in parent
+				if_arch aarch64
+					mov x16, dar.SYS_FORK
+					svc 0x80
+					b.cc .fk_ok
+					neg x0, x0
+					b .fk_done
+					.fk_ok:
+					cmp x1, 0
+					csel x0, xzr, x0, ne
+					.fk_done:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_FORK
+					syscall
+					jnc .fk_ok
+					neg rax
+					jmp .fk_done
+					.fk_ok:
+					test rdx, rdx
+					jz .fk_done
+					xor eax, eax
+					.fk_done:
+				end
+
+				if rv <s 0 then
+					mem64[stack + frame.err_ret] = rv
+					goto .fail_pipes
+				end
+
+				if rv == 0 then
+					// ---- Child process ----
+					t0:32 = mem32[stack + frame.in_w]
+					a0 = sext32(t0)
+					if a0 >=s 0 then
+						if_arch aarch64
+							mov x16, dar.SYS_CLOSE
+							svc 0x80
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_CLOSE
+							syscall
+						end
+					end
+					t0:32 = mem32[stack + frame.out_r]
+					a0 = sext32(t0)
+					if a0 >=s 0 then
+						if_arch aarch64
+							mov x16, dar.SYS_CLOSE
+							svc 0x80
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_CLOSE
+							syscall
+						end
+					end
+					t0:32 = mem32[stack + frame.err_r]
+					a0 = sext32(t0)
+					if a0 >=s 0 then
+						if_arch aarch64
+							mov x16, dar.SYS_CLOSE
+							svc 0x80
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_CLOSE
+							syscall
+						end
+					end
+
+					// Redirect STDIN (fd 0)
+					t0:32 = mem32[stack + frame.in_r]
+					pid_s = sext32(t0)
+					if pid_s >=s 0 then
+						if pid_s ~= dar.STDIN then
+							a0 = pid_s
+							a1 = dar.STDIN
+							if_arch aarch64
+								mov x16, dar.SYS_DUP2
+								svc 0x80
+							elseif_arch x86_64
+								mov eax, 0x2000000 | dar.SYS_DUP2
+								syscall
+							end
+							a0 = pid_s
+							if_arch aarch64
+								mov x16, dar.SYS_CLOSE
+								svc 0x80
+							elseif_arch x86_64
+								mov eax, 0x2000000 | dar.SYS_CLOSE
+								syscall
+							end
+						end
+					else
+						a0 = dar.AT_FDCWD
+						addr.near @a1, _sio_dev_null
+						a2 = dar.O_RDONLY
+						a3 = 0
+						if_arch aarch64
+							mov x16, dar.SYS_OPENAT
+							svc 0x80
+							b.cc .ci_op
+							neg x0, x0
+							.ci_op:
+						elseif_arch x86_64
+							xor r10d, r10d
+							mov eax, 0x2000000 | dar.SYS_OPENAT
+							syscall
+							jnc .ci_op
+							neg rax
+							.ci_op:
+						end
+						if rv >=s 0 then
+							pid_s = rv
+							if pid_s ~= dar.STDIN then
+								a0 = pid_s
+								a1 = dar.STDIN
+								if_arch aarch64
+									mov x16, dar.SYS_DUP2
+									svc 0x80
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_DUP2
+									syscall
+								end
+								a0 = pid_s
+								if_arch aarch64
+									mov x16, dar.SYS_CLOSE
+									svc 0x80
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_CLOSE
+									syscall
+								end
+							end
+						end
+					end
+
+					// Redirect STDOUT (fd 1)
+					t0:32 = mem32[stack + frame.out_w]
+					pid_s = sext32(t0)
+					if pid_s >=s 0 then
+						if pid_s ~= dar.STDOUT then
+							a0 = pid_s
+							a1 = dar.STDOUT
+							if_arch aarch64
+								mov x16, dar.SYS_DUP2
+								svc 0x80
+							elseif_arch x86_64
+								mov eax, 0x2000000 | dar.SYS_DUP2
+								syscall
+							end
+							a0 = pid_s
+							if_arch aarch64
+								mov x16, dar.SYS_CLOSE
+								svc 0x80
+							elseif_arch x86_64
+								mov eax, 0x2000000 | dar.SYS_CLOSE
+								syscall
+							end
+						end
+					else
+						a0 = dar.AT_FDCWD
+						addr.near @a1, _sio_dev_null
+						a2 = dar.O_WRONLY
+						a3 = 0
+						if_arch aarch64
+							mov x16, dar.SYS_OPENAT
+							svc 0x80
+							b.cc .co_op
+							neg x0, x0
+							.co_op:
+						elseif_arch x86_64
+							xor r10d, r10d
+							mov eax, 0x2000000 | dar.SYS_OPENAT
+							syscall
+							jnc .co_op
+							neg rax
+							.co_op:
+						end
+						if rv >=s 0 then
+							pid_s = rv
+							if pid_s ~= dar.STDOUT then
+								a0 = pid_s
+								a1 = dar.STDOUT
+								if_arch aarch64
+									mov x16, dar.SYS_DUP2
+									svc 0x80
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_DUP2
+									syscall
+								end
+								a0 = pid_s
+								if_arch aarch64
+									mov x16, dar.SYS_CLOSE
+									svc 0x80
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_CLOSE
+									syscall
+								end
+							end
+						end
+					end
+
+					// Redirect STDERR (fd 2): merge into STDOUT, separate pipe, or /dev/null
+					t0:32 = mem32[opts_s + SpawnIoOpts.flags]
+					t0 &= SPAWN_IO_MERGE_STDERR
+					if t0 ~= 0 then
+						a0 = dar.STDOUT
+						a1 = dar.STDERR
+						if_arch aarch64
+							mov x16, dar.SYS_DUP2
+							svc 0x80
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_DUP2
+							syscall
+						end
+					else
+						t0:32 = mem32[stack + frame.err_w]
+						pid_s = sext32(t0)
+						if pid_s >=s 0 then
+							if pid_s ~= dar.STDERR then
+								a0 = pid_s
+								a1 = dar.STDERR
+								if_arch aarch64
+									mov x16, dar.SYS_DUP2
+									svc 0x80
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_DUP2
+									syscall
+								end
+								a0 = pid_s
+								if_arch aarch64
+									mov x16, dar.SYS_CLOSE
+									svc 0x80
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_CLOSE
+									syscall
+								end
+							end
+						else
+							a0 = dar.AT_FDCWD
+							addr.near @a1, _sio_dev_null
+							a2 = dar.O_WRONLY
+							a3 = 0
+							if_arch aarch64
+								mov x16, dar.SYS_OPENAT
+								svc 0x80
+								b.cc .ce_op
+								neg x0, x0
+								.ce_op:
+							elseif_arch x86_64
+								xor r10d, r10d
+								mov eax, 0x2000000 | dar.SYS_OPENAT
+								syscall
+								jnc .ce_op
+								neg rax
+								.ce_op:
+							end
+							if rv >=s 0 then
+								pid_s = rv
+								if pid_s ~= dar.STDERR then
+									a0 = pid_s
+									a1 = dar.STDERR
+									if_arch aarch64
+										mov x16, dar.SYS_DUP2
+										svc 0x80
+									elseif_arch x86_64
+										mov eax, 0x2000000 | dar.SYS_DUP2
+										syscall
+									end
+									a0 = pid_s
+									if_arch aarch64
+										mov x16, dar.SYS_CLOSE
+										svc 0x80
+									elseif_arch x86_64
+										mov eax, 0x2000000 | dar.SYS_CLOSE
+										syscall
+									end
+								end
+							end
+						end
+					end
+
+					// Exec target binary
+					a0 = mem64[stack + frame.exe_p]
+					a1 = mem64[stack + frame.argv_p]
+					a2 = mem64[stack + frame.envp_p]
+					if_arch aarch64
+						mov x16, dar.SYS_EXECVE
+						svc 0x80
+						mov x0, 127
+						mov x16, dar.SYS_EXIT
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_EXECVE
+						syscall
+						mov edi, 127
+						mov eax, 0x2000000 | dar.SYS_EXIT
+						syscall
+					end
+				end
+
+				// ---- Parent process ----
+				pid_s = rv
+
+				// Close child ends
+				t0:32 = mem32[stack + frame.in_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				t0:32 = mem32[stack + frame.out_w]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				t0:32 = mem32[stack + frame.err_w]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+
+				// Set parent pipe ends O_NONBLOCK
+				t0:32 = mem32[stack + frame.in_w]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					a1 = dar.F_GETFL
+					a2 = 0
+					if_arch aarch64
+						mov x16, dar.SYS_FCNTL
+						svc 0x80
+						b.cc .nb_iw
+						neg x0, x0
+						.nb_iw:
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_FCNTL
+						syscall
+						jnc .nb_iw
+						neg rax
+						.nb_iw:
+					end
+					if rv >=s 0 then
+						a2 = rv
+						a2 |= dar.O_NONBLOCK
+						t0:32 = mem32[stack + frame.in_w]
+						a0 = sext32(t0)
+						a1 = dar.F_SETFL
+						if_arch aarch64
+							mov x16, dar.SYS_FCNTL
+							svc 0x80
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_FCNTL
+							syscall
+						end
+					end
+				end
+				t0:32 = mem32[stack + frame.out_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					a1 = dar.F_GETFL
+					a2 = 0
+					if_arch aarch64
+						mov x16, dar.SYS_FCNTL
+						svc 0x80
+						b.cc .nb_or
+						neg x0, x0
+						.nb_or:
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_FCNTL
+						syscall
+						jnc .nb_or
+						neg rax
+						.nb_or:
+					end
+					if rv >=s 0 then
+						a2 = rv
+						a2 |= dar.O_NONBLOCK
+						t0:32 = mem32[stack + frame.out_r]
+						a0 = sext32(t0)
+						a1 = dar.F_SETFL
+						if_arch aarch64
+							mov x16, dar.SYS_FCNTL
+							svc 0x80
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_FCNTL
+							syscall
+						end
+					end
+				end
+				t0:32 = mem32[stack + frame.err_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					a1 = dar.F_GETFL
+					a2 = 0
+					if_arch aarch64
+						mov x16, dar.SYS_FCNTL
+						svc 0x80
+						b.cc .nb_er
+						neg x0, x0
+						.nb_er:
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_FCNTL
+						syscall
+						jnc .nb_er
+						neg rax
+						.nb_er:
+					end
+					if rv >=s 0 then
+						a2 = rv
+						a2 |= dar.O_NONBLOCK
+						t0:32 = mem32[stack + frame.err_r]
+						a0 = sext32(t0)
+						a1 = dar.F_SETFL
+						if_arch aarch64
+							mov x16, dar.SYS_FCNTL
+							svc 0x80
+						elseif_arch x86_64
+							mov eax, 0x2000000 | dar.SYS_FCNTL
+							syscall
+						end
+					end
+				end
+
+				in_pos = 0
+				out_len = 0
+				err_len = 0
+
+				// Non-blocking poll loop: feed stdin + drain stdout + drain stderr simultaneously
+				while pid_s ~= 0 do
+					a5 = 0
+					t0 = -1
+					mem32[stack + frame.idx_in] = t0:32
+					mem32[stack + frame.idx_out] = t0:32
+					mem32[stack + frame.idx_err] = t0:32
+					addr_stack @a4, frame.pfds
+
+					t0:32 = mem32[stack + frame.in_w]
+					t0 = sext32(t0)
+					if t0 >=s 0 then
+						mem32[stack + frame.idx_in] = a5:32
+						t1 = a5
+						t1 <<= 3
+						a3 = a4
+						a3 += t1
+						mem32[a3 + _DarPollFd.fd] = t0:32
+						t1 = _POLLOUT
+						mem16[a3 + _DarPollFd.events] = t1:32
+						t1 = 0
+						mem16[a3 + _DarPollFd.revents] = t1:32
+						a5 += 1
+					end
+
+					t0:32 = mem32[stack + frame.out_r]
+					t0 = sext32(t0)
+					if t0 >=s 0 then
+						mem32[stack + frame.idx_out] = a5:32
+						t1 = a5
+						t1 <<= 3
+						a3 = a4
+						a3 += t1
+						mem32[a3 + _DarPollFd.fd] = t0:32
+						t1 = _POLLIN
+						mem16[a3 + _DarPollFd.events] = t1:32
+						t1 = 0
+						mem16[a3 + _DarPollFd.revents] = t1:32
+						a5 += 1
+					end
+
+					t0:32 = mem32[stack + frame.err_r]
+					t0 = sext32(t0)
+					if t0 >=s 0 then
+						mem32[stack + frame.idx_err] = a5:32
+						t1 = a5
+						t1 <<= 3
+						a3 = a4
+						a3 += t1
+						mem32[a3 + _DarPollFd.fd] = t0:32
+						t1 = _POLLIN
+						mem16[a3 + _DarPollFd.events] = t1:32
+						t1 = 0
+						mem16[a3 + _DarPollFd.revents] = t1:32
+						a5 += 1
+					end
+
+					if a5 == 0 then
+						break
+					end
+
+					// SYS_POLL(pfds, nfds, -1)
+					a0 = a4
+					a1 = a5
+					a2 = -1
+					if_arch aarch64
+						mov x16, _SYS_POLL
+						svc 0x80
+						b.cc .pl_ok
+						neg x0, x0
+						.pl_ok:
+					elseif_arch x86_64
+						mov eax, 0x2000000 | _SYS_POLL
+						syscall
+						jnc .pl_ok
+						neg rax
+						.pl_ok:
+					end
+					if rv <s 0 then
+						t0 = -dar.EINTR
+						if rv == t0 then
+							continue
+						end
+						break
+					end
+
+					// Service stdin write (check POLLERR|POLLHUP|POLLNVAL before POLLOUT)
+					t0:32 = mem32[stack + frame.idx_in]
+					t0 = sext32(t0)
+					if t0 >=s 0 then
+						addr_stack @a4, frame.pfds
+						t0 <<= 3
+						a4 += t0
+						t1:32 = mem16[a4 + _DarPollFd.revents]
+						if t1:32 ~= 0 then
+							a3 = t1
+							a3 &= _POLLERR | _POLLHUP | _POLLNVAL
+							if a3 ~= 0 then
+								t0:32 = mem32[stack + frame.in_w]
+								a0 = sext32(t0)
+								if_arch aarch64
+									mov x16, dar.SYS_CLOSE
+									svc 0x80
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_CLOSE
+									syscall
+								end
+								t0 = -1
+								mem32[stack + frame.in_w] = t0:32
+							else
+								a3 = t1
+								a3 &= _POLLOUT
+								if a3 ~= 0 then
+									t0:32 = mem32[stack + frame.in_w]
+									a0 = sext32(t0)
+									a1 = mem64[opts_s + SpawnIoOpts.stdin_ptr]
+									a1 += in_pos
+									a2 = mem64[opts_s + SpawnIoOpts.stdin_len]
+									a2 -= in_pos
+									if_arch aarch64
+										mov x16, dar.SYS_WRITE
+										svc 0x80
+										b.cc .wr_ok
+										neg x0, x0
+										.wr_ok:
+									elseif_arch x86_64
+										mov eax, 0x2000000 | dar.SYS_WRITE
+										syscall
+										jnc .wr_ok
+										neg rax
+										.wr_ok:
+									end
+									if rv >s 0 then
+										in_pos += rv
+										t0 = mem64[opts_s + SpawnIoOpts.stdin_len]
+										if in_pos >=u t0 then
+											t0:32 = mem32[stack + frame.in_w]
+											a0 = sext32(t0)
+											if_arch aarch64
+												mov x16, dar.SYS_CLOSE
+												svc 0x80
+											elseif_arch x86_64
+												mov eax, 0x2000000 | dar.SYS_CLOSE
+												syscall
+											end
+											t0 = -1
+											mem32[stack + frame.in_w] = t0:32
+										end
+									else
+										t0 = -_EAGAIN
+										if rv ~= t0 then
+											t0 = -dar.EINTR
+											if rv ~= t0 then
+												t0:32 = mem32[stack + frame.in_w]
+												a0 = sext32(t0)
+												if_arch aarch64
+													mov x16, dar.SYS_CLOSE
+													svc 0x80
+												elseif_arch x86_64
+													mov eax, 0x2000000 | dar.SYS_CLOSE
+													syscall
+												end
+												t0 = -1
+												mem32[stack + frame.in_w] = t0:32
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+
+					// Service stdout read
+					t0:32 = mem32[stack + frame.idx_out]
+					t0 = sext32(t0)
+					if t0 >=s 0 then
+						addr_stack @a4, frame.pfds
+						t0 <<= 3
+						a4 += t0
+						t1:32 = mem16[a4 + _DarPollFd.revents]
+						if t1:32 ~= 0 then
+							t0:32 = mem32[stack + frame.out_r]
+							a0 = sext32(t0)
+							t1 = mem64[opts_s + SpawnIoOpts.stdout_cap]
+							if out_len <u t1 then
+								a1 = mem64[opts_s + SpawnIoOpts.stdout_buf]
+								a1 += out_len
+								a2 = t1
+								a2 -= out_len
+								if_arch aarch64
+									mov x16, dar.SYS_READ
+									svc 0x80
+									b.cc .ro_ok
+									neg x0, x0
+									.ro_ok:
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_READ
+									syscall
+									jnc .ro_ok
+									neg rax
+									.ro_ok:
+								end
+								if rv >s 0 then
+									out_len += rv
+								elseif rv == 0 then
+									t0:32 = mem32[stack + frame.out_r]
+									a0 = sext32(t0)
+									if_arch aarch64
+										mov x16, dar.SYS_CLOSE
+										svc 0x80
+									elseif_arch x86_64
+										mov eax, 0x2000000 | dar.SYS_CLOSE
+										syscall
+									end
+									t0 = -1
+									mem32[stack + frame.out_r] = t0:32
+								else
+									t0 = -_EAGAIN
+									if rv ~= t0 then
+										t0 = -dar.EINTR
+										if rv ~= t0 then
+											t0:32 = mem32[stack + frame.out_r]
+											a0 = sext32(t0)
+											if_arch aarch64
+												mov x16, dar.SYS_CLOSE
+												svc 0x80
+											elseif_arch x86_64
+												mov eax, 0x2000000 | dar.SYS_CLOSE
+												syscall
+											end
+											t0 = -1
+											mem32[stack + frame.out_r] = t0:32
+										end
+									end
+								end
+							else
+								addr_stack @a1, frame.drain
+								a2 = 256
+								if_arch aarch64
+									mov x16, dar.SYS_READ
+									svc 0x80
+									b.cc .do_ok
+									neg x0, x0
+									.do_ok:
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_READ
+									syscall
+									jnc .do_ok
+									neg rax
+									.do_ok:
+								end
+								if rv == 0 then
+									t0:32 = mem32[stack + frame.out_r]
+									a0 = sext32(t0)
+									if_arch aarch64
+										mov x16, dar.SYS_CLOSE
+										svc 0x80
+									elseif_arch x86_64
+										mov eax, 0x2000000 | dar.SYS_CLOSE
+										syscall
+									end
+									t0 = -1
+									mem32[stack + frame.out_r] = t0:32
+								elseif rv <s 0 then
+									t0 = -_EAGAIN
+									if rv ~= t0 then
+										t0 = -dar.EINTR
+										if rv ~= t0 then
+											t0:32 = mem32[stack + frame.out_r]
+											a0 = sext32(t0)
+											if_arch aarch64
+												mov x16, dar.SYS_CLOSE
+												svc 0x80
+											elseif_arch x86_64
+												mov eax, 0x2000000 | dar.SYS_CLOSE
+												syscall
+											end
+											t0 = -1
+											mem32[stack + frame.out_r] = t0:32
+										end
+									end
+								end
+							end
+						end
+					end
+
+					// Service stderr read
+					t0:32 = mem32[stack + frame.idx_err]
+					t0 = sext32(t0)
+					if t0 >=s 0 then
+						addr_stack @a4, frame.pfds
+						t0 <<= 3
+						a4 += t0
+						t1:32 = mem16[a4 + _DarPollFd.revents]
+						if t1:32 ~= 0 then
+							t0:32 = mem32[stack + frame.err_r]
+							a0 = sext32(t0)
+							t1 = mem64[opts_s + SpawnIoOpts.stderr_cap]
+							if err_len <u t1 then
+								a1 = mem64[opts_s + SpawnIoOpts.stderr_buf]
+								a1 += err_len
+								a2 = t1
+								a2 -= err_len
+								if_arch aarch64
+									mov x16, dar.SYS_READ
+									svc 0x80
+									b.cc .re_ok
+									neg x0, x0
+									.re_ok:
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_READ
+									syscall
+									jnc .re_ok
+									neg rax
+									.re_ok:
+								end
+								if rv >s 0 then
+									err_len += rv
+								elseif rv == 0 then
+									t0:32 = mem32[stack + frame.err_r]
+									a0 = sext32(t0)
+									if_arch aarch64
+										mov x16, dar.SYS_CLOSE
+										svc 0x80
+									elseif_arch x86_64
+										mov eax, 0x2000000 | dar.SYS_CLOSE
+										syscall
+									end
+									t0 = -1
+									mem32[stack + frame.err_r] = t0:32
+								else
+									t0 = -_EAGAIN
+									if rv ~= t0 then
+										t0 = -dar.EINTR
+										if rv ~= t0 then
+											t0:32 = mem32[stack + frame.err_r]
+											a0 = sext32(t0)
+											if_arch aarch64
+												mov x16, dar.SYS_CLOSE
+												svc 0x80
+											elseif_arch x86_64
+												mov eax, 0x2000000 | dar.SYS_CLOSE
+												syscall
+											end
+											t0 = -1
+											mem32[stack + frame.err_r] = t0:32
+										end
+									end
+								end
+							else
+								addr_stack @a1, frame.drain
+								a2 = 256
+								if_arch aarch64
+									mov x16, dar.SYS_READ
+									svc 0x80
+									b.cc .de_ok
+									neg x0, x0
+									.de_ok:
+								elseif_arch x86_64
+									mov eax, 0x2000000 | dar.SYS_READ
+									syscall
+									jnc .de_ok
+									neg rax
+									.de_ok:
+								end
+								if rv == 0 then
+									t0:32 = mem32[stack + frame.err_r]
+									a0 = sext32(t0)
+									if_arch aarch64
+										mov x16, dar.SYS_CLOSE
+										svc 0x80
+									elseif_arch x86_64
+										mov eax, 0x2000000 | dar.SYS_CLOSE
+										syscall
+									end
+									t0 = -1
+									mem32[stack + frame.err_r] = t0:32
+								elseif rv <s 0 then
+									t0 = -_EAGAIN
+									if rv ~= t0 then
+										t0 = -dar.EINTR
+										if rv ~= t0 then
+											t0:32 = mem32[stack + frame.err_r]
+											a0 = sext32(t0)
+											if_arch aarch64
+												mov x16, dar.SYS_CLOSE
+												svc 0x80
+											elseif_arch x86_64
+												mov eax, 0x2000000 | dar.SYS_CLOSE
+												syscall
+											end
+											t0 = -1
+											mem32[stack + frame.err_r] = t0:32
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+
+				// Close any remaining parent pipe fds
+				t0:32 = mem32[stack + frame.in_w]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				t0:32 = mem32[stack + frame.out_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				t0:32 = mem32[stack + frame.err_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+
+				mem64[opts_s + SpawnIoOpts.stdout_len] = out_len
+				mem64[opts_s + SpawnIoOpts.stderr_len] = err_len
+
+				// Reap child via SYS_WAIT4(pid, &wstat, 0, 0), retrying EINTR
+				t0 = 0
+				mem32[stack + frame.wstat] = t0:32
+				repeat
+					a0 = pid_s
+					addr_stack @a1, frame.wstat
+					a2 = 0
+					if_arch aarch64
+						mov x3, 0
+						mov x16, dar.SYS_WAIT4
+						svc 0x80
+						b.cc .w4_ok
+						neg x0, x0
+						.w4_ok:
+					elseif_arch x86_64
+						xor r10d, r10d
+						mov eax, 0x2000000 | dar.SYS_WAIT4
+						syscall
+						jnc .w4_ok
+						neg rax
+						.w4_ok:
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+
+				if rv >=s 0 then
+					t0:32 = mem32[stack + frame.wstat]
+					t1 = t0
+					t1 &= 0x7f
+					if t1 == 0 then
+						t0 >>= 8
+						t0 &= 0xff
+					else
+						t0 = t1
+						t0 += 128
+					end
+					mem32[opts_s + SpawnIoOpts.exit_code] = t0:32
+					rv = 0
+				end
+				goto .done
+
+				.fail_pipes:
+				t0:32 = mem32[stack + frame.in_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				t0:32 = mem32[stack + frame.in_w]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				t0:32 = mem32[stack + frame.out_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				t0:32 = mem32[stack + frame.out_w]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				t0:32 = mem32[stack + frame.err_r]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				t0:32 = mem32[stack + frame.err_w]
+				a0 = sext32(t0)
+				if a0 >=s 0 then
+					if_arch aarch64
+						mov x16, dar.SYS_CLOSE
+						svc 0x80
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CLOSE
+						syscall
+					end
+				end
+				rv = mem64[stack + frame.err_ret]
+
+				.done:
+			end
+			ret
+		end
 
 	end
 

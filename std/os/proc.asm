@@ -1,16 +1,32 @@
 // std/os/proc.asm — Layer 2: Unified Cross-OS Zero-Byte Process Façade
-// Targets: `sysv_x64`, `aapcs64`, `darwin_a64`, `win64_x64`, `win64_a64`.
+// Targets: `sysv_x64`, `aapcs64`, `darwin_a64`, `darwin_x64`, `win64_x64`, `win64_a64`.
 // Dispatches via zero-byte `alias` to:
-//   - Linux  (`sysv_x64`, `aapcs64`)    -> std/os/linux_proc.asm
-//   - macOS  (`darwin_a64`)             -> std/os/darwin_proc.asm
-//   - Win64  (`win64_x64`, `win64_a64`) -> std/os/win32_proc.asm
+//   - Linux  (`sysv_x64`, `aapcs64`)       -> std/os/linux_proc.asm
+//   - macOS  (`darwin_a64`, `darwin_x64`)  -> std/os/darwin_proc.asm
+//   - Win64  (`win64_x64`, `win64_a64`)    -> std/os/win32_proc.asm
 // Emits 0 bytes on import. Caller emits `text` (and `iat`/`idt`/`rdata` on win64).
 //
 // Common Cross-OS Aliases:
-//   exit, find_on_path, pipe_create (all 5 targets), setsid & spawn_capture (linux, darwin)
+//   exit, find_on_path, pipe_create, spawn_io (all 6 targets), setsid & spawn_capture (linux, darwin)
 // Plus OS-native process/descriptor exports forwarded directly without thunks.
 
 module_version 1, 0, 0
+
+SPAWN_IO_MERGE_STDERR = 1 << 0
+
+struct SpawnIoOpts, layout=c
+	stdin_ptr:  ptr
+	stdin_len:  usize
+	stdout_buf: ptr
+	stdout_cap: usize
+	stderr_buf: ptr
+	stderr_cap: usize
+	stdout_len: usize
+	stderr_len: usize
+	exit_code:  i32
+	flags:      u32
+end
+assert SpawnIoOpts.SIZE == 72
 
 if_abi linux
 	import "../abi/linux.asm" as sys
@@ -28,6 +44,8 @@ if_abi linux
 	alias fcntl           = impl.fcntl
 	alias setsid          = impl.setsid
 	alias spawn_capture   = impl.spawn_capture
+	// hydro: function spawn_io(exe_path: *const u8, argv: *const u64, envp: *const u64, opts: *SpawnIoOpts): i64
+	alias spawn_io        = impl.spawn_io
 	alias rt_sigaction    = impl.rt_sigaction
 	alias rt_sigprocmask  = impl.rt_sigprocmask
 	alias eventfd2        = impl.eventfd2
@@ -68,6 +86,8 @@ elseif_abi darwin
 	alias fcntl         = impl.fcntl
 	alias setsid        = impl.setsid
 	alias spawn_capture = impl.spawn_capture
+	// hydro: function spawn_io(exe_path: *const u8, argv: *const u64, envp: *const u64, opts: *SpawnIoOpts): i64
+	alias spawn_io      = impl.spawn_io
 
 	contract exit
 		inputs    abi.arg0
@@ -102,6 +122,8 @@ elseif_abi win64
 	alias pipe_set_inherit = impl.pipe_set_inherit
 	alias spawn            = impl.spawn
 	alias spawn_stdio      = impl.spawn_stdio
+	// hydro: function spawn_io(exe_path: *const u8, argv: *const u64, envp: *const u64, opts: *SpawnIoOpts): i64
+	alias spawn_io         = impl.spawn_io
 	alias wait             = impl.wait
 	alias wait_multiple    = impl.wait_multiple
 	alias exit_code        = impl.exit_code
