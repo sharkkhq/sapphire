@@ -8,6 +8,7 @@
 module_version 1, 0, 0
 
 import "abi/macho64.asm" as mo
+import "abi/darwin.asm" as dar
 
 if_arch aarch64
 	_MO_CPU_TYPE    = mo.CPU_TYPE_ARM64
@@ -512,4 +513,308 @@ _mo_cf_mc:
 .s12: byte "_CGColorSpaceCreateWithName", 0
 .s13: byte "_kCGColorSpaceSRGB", 0
 align 16
+end
+
+// ---- 5. AppKit + CoreGraphics + libobjc Chained-Fixups Header with __DATA,__bss S_ZEROFILL (13 load commands, NO Metal) ----
+// __DATA holds the file-backed GOT page (__data) followed by page-aligned S_ZEROFILL (__bss) at:
+//   bss_base = mo.TEXT_VMADDR + (data_seg - base) + _MO_PAGE_SIZE
+// __LINKEDIT follows __DATA + __bss in VM (non-overlapping) and follows data_seg on disk (`fileoff = linkedit_seg - base`).
+region hdr_cocoa_bss(entry, base, text_end, data_seg, linkedit_seg, linkedit_end, bss_size, uuid0=0x676f796b, uuid1=0x6f636f63, uuid2=0x625f6163, uuid3=0x34367373)
+_mo_cocoa_bss_hdr:
+	dword mo.MH_MAGIC_64, _MO_CPU_TYPE, _MO_CPU_SUBTYPE, mo.MH_EXECUTE
+	dword 13, .cmds_end - .cmds_start
+	dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
+.cmds_start:
+	// Seg 0: __PAGEZERO
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+	byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
+	qword 0, mo.PAGEZERO_SIZE, 0, 0
+	dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
+
+	// Seg 1: __TEXT + __text
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+	byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR, data_seg - base, 0, data_seg - base
+	dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
+	byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (entry - base), text_end - entry
+	dword entry - base, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
+
+	// Seg 2: __DATA (1 page GOT __data + S_ZEROFILL __bss)
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE * 2
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base)
+	qword _MO_PAGE_SIZE + ((bss_size + _MO_PAGE_SIZE - 1) & ~(_MO_PAGE_SIZE - 1))
+	qword data_seg - base, _MO_PAGE_SIZE
+	dword mo.VM_PROT_RW, mo.VM_PROT_RW, 2, 0
+	// Section 0: __data (file-backed GOT page)
+	byte "__data", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base), _MO_PAGE_SIZE
+	dword data_seg - base, 3, 0, 0, mo.S_REGULAR, 0, 0, 0
+	// Section 1: __bss (S_ZEROFILL, offset=0)
+	byte "__bss", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base) + _MO_PAGE_SIZE, bss_size
+	dword 0, 4, 0, 0, mo.S_ZEROFILL, 0, 0, 0
+
+	// Seg 3: __LINKEDIT (non-overlapping VM after __DATA+__bss; fileoff at linkedit_seg)
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+	byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base) + _MO_PAGE_SIZE + ((bss_size + _MO_PAGE_SIZE - 1) & ~(_MO_PAGE_SIZE - 1))
+	qword _MO_PAGE_SIZE
+	qword linkedit_seg - base, linkedit_end - linkedit_seg
+	dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+
+	dword mo.LC_DYLD_CHAINED_FIXUPS, 16
+	dword linkedit_seg - base, linkedit_end - linkedit_seg
+
+	dword mo.LC_LOAD_DYLINKER, 32, 12
+	byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
+
+	// Ordinal 1..4: libSystem, libobjc, AppKit, CoreGraphics (no Metal.framework)
+	dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
+	byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
+	dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x00e40000, 0x00010000
+	byte "/usr/lib/libobjc.A.dylib", 0, 0, 0, 0, 0, 0, 0, 0
+	dword mo.LC_LOAD_DYLIB, 88, 24, 2, 0x0ad71485, 0x002d0000
+	byte "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit", 0, 0, 0
+	dword mo.LC_LOAD_DYLIB, 104, 24, 2, 0x08020106, 0x00400000
+	byte "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics", 0, 0, 0, 0, 0, 0, 0
+
+	dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
+	dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
+
+	dword mo.LC_UUID, mo.UUID_CMD_SIZE
+	dword uuid0, uuid1, uuid2, uuid3
+
+	dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
+	qword entry - base, 0
+.cmds_end:
+	assert (.cmds_end - .cmds_start) == (mo.SEGMENT_CMD_64_SIZE * 4 + mo.SECTION_64_SIZE * 3 + 16 + 32 + 56 + 56 + 88 + 104 + mo.BUILD_VER_CMD_SIZE + mo.UUID_CMD_SIZE + mo.ENTRY_POINT_CMD_SIZE)
+	fill 64, 0
+end
+
+// Cocoa-only GOT: DarwinProcs at +0 (112B), extra CoreGraphics sRGB slots at +112 (16B)
+region got_cocoa
+// DarwinProcs (+0..+104)
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 0   // _objc_getClass
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1   // _sel_registerName
+if_arch x86_64
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2   // _objc_msgSend
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 13  // _objc_msgSend_stret
+else
+	qword mo.DYLD_CHAINED_BIND64 | (4 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2   // _objc_msgSend
+	qword 0                                                                // objc_msgSend_stret (unused on arm64)
+end
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3   // _objc_autoreleasePoolPush
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4   // _objc_autoreleasePoolPop
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5   // _CGColorSpaceCreateDeviceRGB
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 6   // _CGColorSpaceRelease
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 7   // _CGDataProviderCreateWithData
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 8   // _CGDataProviderRelease
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 9   // _CGImageCreate
+	qword mo.DYLD_CHAINED_BIND64 | (6 << mo.DYLD_CHAINED_NEXT_SHIFT) | 10  // _CGImageRelease
+	qword 0                                                                // ns_string_from_utf8 (optional)
+	qword 0                                                                // default_run_loop_mode (optional)
+// Extra CoreGraphics sRGB slots (+112..+120): CGColorSpaceCreateWithName, kCGColorSpaceSRGB
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 11
+	qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 12
+align _MO_PAGE_SIZE
+end
+
+region fixups_cocoa(base, data_seg, linkedit_seg)
+_mo_cf_cocoa:
+	dword 0, .starts - linkedit_seg, .imports - linkedit_seg, .syms - linkedit_seg
+	if_arch x86_64
+		dword 14, mo.DYLD_CHAINED_IMPORT, 0, 0
+	else
+		dword 13, mo.DYLD_CHAINED_IMPORT, 0, 0
+	end
+.starts:
+	dword 4, 0, 0, .seg_data - .starts, 0, 0
+.seg_data:
+	dword 24
+	word  _MO_PAGE_SIZE, mo.DYLD_CHAINED_PTR_64
+	qword data_seg - base
+	dword 0
+	word  1, 0
+.imports:
+	dword 2 | ((.s0 - .syms) << 9)
+	dword 2 | ((.s1 - .syms) << 9)
+	dword 2 | ((.s2 - .syms) << 9)
+	dword 2 | ((.s3 - .syms) << 9)
+	dword 2 | ((.s4 - .syms) << 9)
+	dword 4 | ((.s5 - .syms) << 9)
+	dword 4 | ((.s6 - .syms) << 9)
+	dword 4 | ((.s7 - .syms) << 9)
+	dword 4 | ((.s8 - .syms) << 9)
+	dword 4 | ((.s9 - .syms) << 9)
+	dword 4 | ((.s10 - .syms) << 9)
+	dword 4 | ((.s11 - .syms) << 9)
+	dword 4 | ((.s12 - .syms) << 9)
+	if_arch x86_64
+		dword 2 | ((.s13 - .syms) << 9)
+	end
+.syms:
+	byte 0
+.s0:  byte "_objc_getClass", 0
+.s1:  byte "_sel_registerName", 0
+.s2:  byte "_objc_msgSend", 0
+.s3:  byte "_objc_autoreleasePoolPush", 0
+.s4:  byte "_objc_autoreleasePoolPop", 0
+.s5:  byte "_CGColorSpaceCreateDeviceRGB", 0
+.s6:  byte "_CGColorSpaceRelease", 0
+.s7:  byte "_CGDataProviderCreateWithData", 0
+.s8:  byte "_CGDataProviderRelease", 0
+.s9:  byte "_CGImageCreate", 0
+.s10: byte "_CGImageRelease", 0
+.s11: byte "_CGColorSpaceCreateWithName", 0
+.s12: byte "_kCGColorSpaceSRGB", 0
+if_arch x86_64
+	.s13: byte "_objc_msgSend_stret", 0
+end
+align 16
+end
+
+// ---- 6. Metal + AppKit + CoreGraphics + libobjc Chained-Fixups Header with __DATA,__bss S_ZEROFILL (14 load commands) ----
+// Pairs with `got_metal_cocoa` and `fixups_metal_cocoa`.
+region hdr_metal_cocoa_bss(entry, base, text_end, data_seg, linkedit_seg, linkedit_end, bss_size, uuid0=0x676f796b, uuid1=0x61757161, uuid2=0x6d346d72, uuid3=0x62737334)
+_mo_mc_bss_hdr:
+	dword mo.MH_MAGIC_64, _MO_CPU_TYPE, _MO_CPU_SUBTYPE, mo.MH_EXECUTE
+	dword 14, .cmds_end - .cmds_start
+	dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
+.cmds_start:
+	// Seg 0: __PAGEZERO
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+	byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
+	qword 0, mo.PAGEZERO_SIZE, 0, 0
+	dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
+
+	// Seg 1: __TEXT + __text
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+	byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR, data_seg - base, 0, data_seg - base
+	dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
+	byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (entry - base), text_end - entry
+	dword entry - base, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
+
+	// Seg 2: __DATA (1 page GOT __data + S_ZEROFILL __bss)
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE * 2
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base)
+	qword _MO_PAGE_SIZE + ((bss_size + _MO_PAGE_SIZE - 1) & ~(_MO_PAGE_SIZE - 1))
+	qword data_seg - base, _MO_PAGE_SIZE
+	dword mo.VM_PROT_RW, mo.VM_PROT_RW, 2, 0
+	// Section 0: __data (file-backed GOT page)
+	byte "__data", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base), _MO_PAGE_SIZE
+	dword data_seg - base, 3, 0, 0, mo.S_REGULAR, 0, 0, 0
+	// Section 1: __bss (S_ZEROFILL, offset=0)
+	byte "__bss", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base) + _MO_PAGE_SIZE, bss_size
+	dword 0, 4, 0, 0, mo.S_ZEROFILL, 0, 0, 0
+
+	// Seg 3: __LINKEDIT (non-overlapping VM after __DATA+__bss; fileoff at linkedit_seg)
+	dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+	byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
+	qword mo.TEXT_VMADDR + (data_seg - base) + _MO_PAGE_SIZE + ((bss_size + _MO_PAGE_SIZE - 1) & ~(_MO_PAGE_SIZE - 1))
+	qword _MO_PAGE_SIZE
+	qword linkedit_seg - base, linkedit_end - linkedit_seg
+	dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+
+	dword mo.LC_DYLD_CHAINED_FIXUPS, 16
+	dword linkedit_seg - base, linkedit_end - linkedit_seg
+
+	dword mo.LC_LOAD_DYLINKER, 32, 12
+	byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
+
+	// Ordinal 1..5: libSystem, libobjc, Metal, AppKit, CoreGraphics
+	dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
+	byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
+	dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x00e40000, 0x00010000
+	byte "/usr/lib/libobjc.A.dylib", 0, 0, 0, 0, 0, 0, 0, 0
+	dword mo.LC_LOAD_DYLIB, 88, 24, 2, 0x017f0100, 0x00010000
+	byte "/System/Library/Frameworks/Metal.framework/Versions/A/Metal", 0, 0, 0, 0, 0
+	dword mo.LC_LOAD_DYLIB, 88, 24, 2, 0x0ad71485, 0x002d0000
+	byte "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit", 0, 0, 0
+	dword mo.LC_LOAD_DYLIB, 104, 24, 2, 0x08020106, 0x00400000
+	byte "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics", 0, 0, 0, 0, 0, 0, 0
+
+	dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
+	dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
+
+	dword mo.LC_UUID, mo.UUID_CMD_SIZE
+	dword uuid0, uuid1, uuid2, uuid3
+
+	dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
+	qword entry - base, 0
+.cmds_end:
+	assert (.cmds_end - .cmds_start) == (mo.SEGMENT_CMD_64_SIZE * 4 + mo.SECTION_64_SIZE * 3 + 16 + 32 + 56 + 56 + 88 + 88 + 104 + mo.BUILD_VER_CMD_SIZE + mo.UUID_CMD_SIZE + mo.ENTRY_POINT_CMD_SIZE)
+	fill 64, 0
+end
+
+// ---- 7. libSystem 2-Slot W^X JIT GOT (__DATA) & Matching LC_DYLD_CHAINED_FIXUPS (__LINKEDIT) ----
+// Matches `std/os/vm.asm`'s `JitProcs` struct:
+//   +0: _pthread_jit_write_protect_np
+//   +8: _sys_icache_invalidate
+// Pairs with `hdr_libsystem` / `hdr_libsystem_bss` (or any header where Ordinal 1 is libSystem.B.dylib).
+region got_jit
+	qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 0   // _pthread_jit_write_protect_np
+	qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1   // _sys_icache_invalidate
+align _MO_PAGE_SIZE
+end
+
+region fixups_jit(base, data_seg, linkedit_seg)
+_mo_cf_jit:
+	dword 0, .starts - linkedit_seg, .imports - linkedit_seg, .syms - linkedit_seg
+	dword 2, mo.DYLD_CHAINED_IMPORT, 0, 0
+.starts:
+	dword 4, 0, 0, .seg_data - .starts, 0, 0
+.seg_data:
+	dword 24
+	word  _MO_PAGE_SIZE, mo.DYLD_CHAINED_PTR_64
+	qword data_seg - base
+	dword 0
+	word  1, 0
+.imports:
+	dword 1 | ((.s0 - .syms) << 9)
+	dword 1 | ((.s1 - .syms) << 9)
+.syms:
+	byte 0
+.s0: byte "_pthread_jit_write_protect_np", 0
+.s1: byte "_sys_icache_invalidate", 0
+align 16
+end
+
+// ---- 8. Standard macOS `_start` Stub Calling `entry_fn(argc, argv, envp) -> exit_code` ----
+// Emits `_start:` (accessible as `<alias>._start`), preserves dyld's LC_MAIN `(argc, argv, envp)`
+// arguments, aligns SP to 16 bytes, calls `entry_fn(argc, argv, envp)` via PIE-safe PC-relative
+// call/bl, and exits cleanly via XNU `SYS_EXIT` with `entry_fn`'s return value.
+region start_main(entry_fn)
+if_arch aarch64
+	align 4
+end
+_start:
+	if_arch x86_64
+		and rsp, -16                    // 16-byte align stack before call (SysV / Darwin x86-64)
+		call entry_fn
+		mov rdi, rax                    // exit code = entry_fn return value
+		mov eax, 0x2000000 | dar.SYS_EXIT
+		syscall
+	elseif_arch aarch64
+		mov x9, sp
+		and x9, x9, -16                 // 16-byte align stack (Darwin ARM64)
+		mov sp, x9
+		bl entry_fn
+		mov x16, dar.SYS_EXIT           // XNU SYS_EXIT (x0 holds exit code)
+		svc 0x80
+	else
+		assert 0
+	end
 end

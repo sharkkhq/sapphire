@@ -31,7 +31,7 @@ PARSE_OK    = 0
 PARSE_HELP  = 1
 PARSE_ERR   = 2
 
-// Option IDs: 1..23 are boolean flags; 24..45 take a value
+// Option IDs: 1..24 are boolean flags; 25..46 take a value
 OPT_NONE             = 0
 OPT_HELP             = 1
 OPT_PRUNE            = 2
@@ -56,29 +56,30 @@ OPT_EMBED_SRC        = 20
 OPT_DRY_RUN          = 21
 OPT_VERIFY_CONTRACTS = 22
 OPT_ALLOW_MAJOR      = 23
-OPT_FIRST_VAL        = 24
-OPT_TARGET           = 24
-OPT_GPU              = 25
-OPT_EMIT             = 26
-OPT_STD              = 27
-OPT_INCLUDE          = 28
-OPT_DEFINE           = 29
-OPT_OUTPUT           = 30
-OPT_DEFOGGER         = 31
-OPT_MAP              = 32
-OPT_LIST             = 33
-OPT_DEPS             = 34
-OPT_REMAP            = 35
-OPT_HIDE             = 36
-OPT_FORMAT           = 37
-OPT_BITS             = 38
-OPT_ORG              = 39
-OPT_KEY              = 40
-OPT_TRUST            = 41
-OPT_PUBKEY           = 42
-OPT_REQ_TRUST        = 43
-OPT_SOURCE_ROOT      = 44
-OPT_OUT_DIR          = 45
+OPT_SIGN_MACHO       = 24
+OPT_FIRST_VAL        = 25
+OPT_TARGET           = 25
+OPT_GPU              = 26
+OPT_EMIT             = 27
+OPT_STD              = 28
+OPT_INCLUDE          = 29
+OPT_DEFINE           = 30
+OPT_OUTPUT           = 31
+OPT_DEFOGGER         = 32
+OPT_MAP              = 33
+OPT_LIST             = 34
+OPT_DEPS             = 35
+OPT_REMAP            = 36
+OPT_HIDE             = 37
+OPT_FORMAT           = 38
+OPT_BITS             = 39
+OPT_ORG              = 40
+OPT_KEY              = 41
+OPT_TRUST            = 42
+OPT_PUBKEY           = 43
+OPT_REQ_TRUST        = 44
+OPT_SOURCE_ROOT      = 45
+OPT_OUT_DIR          = 46
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -91,6 +92,7 @@ CFGF_CHECK            = 4
 CFGF_DRY_RUN          = 8
 CFGF_VERIFY_CONTRACTS = 16
 CFGF_ALLOW_MAJOR      = 32
+CFGF_SIGN_MACHO       = 64
 
 // Parsed CLI configuration (144 bytes)
 struct CliCfg
@@ -940,6 +942,10 @@ parse_verb_args:
 								t0 = mem64[cfg + CFG_FLAGS]
 								t0 |= CFGF_ALLOW_MAJOR
 								mem64[cfg + CFG_FLAGS] = t0
+							when OPT_SIGN_MACHO then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_SIGN_MACHO
+								mem64[cfg + CFG_FLAGS] = t0
 							else
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								t0 |= sapphire.ADVF_INTENT
@@ -1122,6 +1128,7 @@ str_o_verify_ctr:   byte "--verify-contracts", 0
 str_o_allow_major:  byte "--allow-major", 0
 str_o_source_root:  byte "--source-root", 0
 str_o_out_dir:      byte "--out-dir", 0
+str_o_sign_macho:   byte "--sign-macho", 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
@@ -1180,6 +1187,7 @@ msg_usage:
 	byte "  -d, --deps <FILE>           Write Makefile dependency file\n"
 	byte "  -r, --remap-path <OLD=NEW>  Remap source path prefix (repeatable)\n"
 	byte "      --embed-source          Embed LZ4 source capsule (RBY1) in EXE1 DEP0\n"
+	byte "      --sign-macho            Append Apple ad-hoc SHA-256 LC_CODE_SIGNATURE to Mach-O output\n"
 	byte "\nCheck / Advise options:\n"
 	byte "  -c, --contracts             Print full contract verification table\n"
 	byte "  -x, --explain               Print detailed finding explanations\n"
@@ -1270,7 +1278,8 @@ opt_tbl:
 	qword OPT_MAP,       'm', str_o_map - opt_tbl,       OF_VAL,          VERB_BUILD
 	qword OPT_LIST,      'l', str_o_list - opt_tbl,      OF_VAL,          VERB_BUILD
 	qword OPT_DEPS,      'd', str_o_deps - opt_tbl,      OF_VAL,          VERB_BUILD
-	qword OPT_EMBED_SRC, 0,   str_o_embed_src - opt_tbl, 0,               VERB_BUILD
+	qword OPT_EMBED_SRC,  0,   str_o_embed_src - opt_tbl,  0,               VERB_BUILD
+	qword OPT_SIGN_MACHO, 0,   str_o_sign_macho - opt_tbl, 0,               VERB_BUILD
 	qword OPT_REMAP,     'r', str_o_remap - opt_tbl,     OF_VAL,          VB_REMAP
 	qword OPT_CONTRACTS, 'c', str_o_contracts - opt_tbl, 0,               VB_ADV
 	qword OPT_NO_SIMD,   0,   str_o_nosimd - opt_tbl,    0,               VB_ADV

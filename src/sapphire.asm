@@ -1372,6 +1372,20 @@ host_main:
 				end
 			end
 
+			t0 = mem64[stack + frame.cfg]
+			t0 = mem64[t0 + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_SIGN_MACHO
+			if t0 ~= 0 then
+				a0 = out_path
+				invoke macho_sign.sign_out_buf
+				if r0 == 0 then
+					a0 = 2
+					addr.near @a1, msg_macho_sign_err
+					invoke sys.write_cstr
+					goto .exit_err
+				end
+			end
+
 			a0 = out_path
 			a1 = mem64[state + ST_OUT_BUF]
 			a2 = mem64[state + ST_OUT_LEN]
@@ -3452,7 +3466,8 @@ msg_mat_hdr:      byte "# target: ", 0
 msg_mat_nl:       byte "\n", 0
 msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', 'std-manifest', 'sign', 'verify', 'inspect', 'status', or 'update')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
-msg_write_err:    byte "error: cannot write output file\n", 0
+msg_write_err:      byte "error: cannot write output file\n", 0
+msg_macho_sign_err: byte "error: --sign-macho requires an unsigned 64-bit Mach-O executable with __LINKEDIT and headerpad\n", 0
 
 align 4
 include once "sys.asm"
@@ -3493,6 +3508,8 @@ emit exefmt.text
 emit exefmt.text_dep0
 emit exefmt.text_sig0
 emit exe_sign.text
+align 4
+include once "macho_sign.asm"
 align 4
 include once "exe_sign_cli.asm"
 align 4

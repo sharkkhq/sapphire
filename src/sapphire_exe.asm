@@ -91,6 +91,8 @@ emit gpu_rdna.text
 emit gpu_msl.text
 emit blake3.text
 emit lz4.text
+align 4
+include once "macho_sign.asm"
 include once "ext.asm"
 align 4
 include once "frames.asm"
