@@ -78,6 +78,46 @@ contract lookup_sub_import
     stack_net 0
 end
 
+contract lookup_asm_contract
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
+contract eval_asm_cond_pred
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
+contract step_asm_cond
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
+contract scan_hydro_funcs
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
+contract resolve_one_alias
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
+contract resolve_asm_aliases
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
 contract load_asm_sub_import
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -211,9 +251,10 @@ contract parse_asm_field_type
 end
 
 contract scan_asm_structs
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
 end
 
 contract is_asm_blk_open
@@ -342,6 +383,24 @@ s_if_arch_kw:     byte "if_arch", 0
 s_if_abi_kw:      byte "if_abi", 0
 s_if_gpu_kw:      byte "if_gpu", 0
 s_if_const_kw:    byte "if_const", 0
+s_elseif_arch_kw: byte "elseif_arch", 0
+s_elseif_abi_kw:  byte "elseif_abi", 0
+s_elseif_gpu_kw:  byte "elseif_gpu", 0
+s_else_kw:        byte "else", 0
+s_alias_kw:       byte "alias", 0
+s_dll_import_kw:  byte "dll_import", 0
+s_bitfield_kw:    byte "bitfield", 0
+s_pred_linux:     byte "linux", 0
+s_pred_sysv:      byte "sysv", 0
+s_pred_lp64:      byte "lp64", 0
+s_pred_sysv_x64:  byte "sysv_x64", 0
+s_pred_aapcs64:   byte "aapcs64", 0
+s_pred_x86:       byte "x86", 0
+s_pred_x86_64:    byte "x86_64", 0
+s_pred_x64:       byte "x64", 0
+s_pred_aarch64:   byte "aarch64", 0
+s_pred_arm64:     byte "arm64", 0
+s_pred_a64:       byte "a64", 0
 s_clobbers_kw:    byte "clobbers", 0
 s_outputs_kw:     byte "outputs", 0
 s_none_tok:       byte "none", 0
@@ -367,6 +426,8 @@ m_dup_import_sym: byte "duplicate imported function in module", 0
 m_bad_sig:        byte "malformed '// hydro: function' signature", 0
 m_sig_too_many:   byte "imported function exceeds maximum of 6 parameters", 0
 m_sig_unk_type:   byte "unknown type in '// hydro: function' signature", 0
+m_cyclic_alias:   byte "cyclic alias declaration in imported .asm module", 0
+m_unresolved_alias: byte "unresolved alias target in imported .asm module", 0
 s_sv_pfx:         byte "module '", 0
 s_sv_nover:       byte "' declares no 'module_version', but import requires ^", 0
 s_sv_ver:         byte "' version ", 0
@@ -1081,14 +1142,17 @@ lookup_sub_import:
                 r0 = 0
                 goto .ret
             end
-            a0 := s_ptr
-            a1 := s_len
-            a2 = mem64[s_cur + SubImport.ptr]
-            a3 = mem64[s_cur + SubImport.len]
-            invoke sys.streq_slice
-            if r0 ~= 0 then
-                r0 = mem64[s_cur + SubImport.mod]
-                goto .ret
+            a0 = mem64[s_cur + SubImport.mod]
+            if a0 ~= 0 then
+                a0 := s_ptr
+                a1 := s_len
+                a2 = mem64[s_cur + SubImport.ptr]
+                a3 = mem64[s_cur + SubImport.len]
+                invoke sys.streq_slice
+                if r0 ~= 0 then
+                    r0 = mem64[s_cur + SubImport.mod]
+                    goto .ret
+                end
             end
             s_cur = mem64[s_cur + SubImport.next]
             goto .loop
@@ -1096,6 +1160,46 @@ lookup_sub_import:
         end
         ret
     end
+
+// lookup_asm_contract(owner_mod: arg0, name_ptr: arg1, name_len: arg2) -> found: ret0 (1/0)
+// Checks unannotated `contract <name>` records stored on owner_mod.aux with SubImport.mod == 0.
+align 4
+lookup_asm_contract:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			if a0 == 0 then
+				r0 = 0
+				goto .ret
+			end
+			s_ptr := a1
+			s_len := a2
+			invoke sema.sym_ptr
+			s_cur = mem64[r0 + defs.Sym.aux]
+		.loop:
+			if s_cur == 0 then
+				r0 = 0
+				goto .ret
+			end
+			a0 = mem64[s_cur + SubImport.mod]
+			if a0 == 0 then
+				a0 := s_ptr
+				a1 := s_len
+				a2 = mem64[s_cur + SubImport.ptr]
+				a3 = mem64[s_cur + SubImport.len]
+				invoke sys.streq_slice
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+			end
+			s_cur = mem64[s_cur + SubImport.next]
+			goto .loop
+		.ret:
+		end
+		ret
+	end
 
 // ---- Signature Type Parser ----
 
@@ -2142,16 +2246,19 @@ is_tight_clobber_tok:
 // scan_contract_clobbers(buf: arg0, end: arg1, mod_sym: arg2)
 scan_contract_clobbers:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_sym: u64, wstart: u64, wlen: u64, tstart: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_sym: u64, wstart: u64, wlen: u64, tstart: u64, in_blk_cmt: u64, blk_depth: u64, cond_sp: u64, cond_stk: u8[32]), align 16
             s_cur := a0
             s_end := a1
             s_mod := a2
             t0 = 0
             mem64[stack + frame.cur_sym] = t0
+            mem64[stack + frame.in_blk_cmt] = t0
+            mem64[stack + frame.blk_depth] = t0
+            mem64[stack + frame.cond_sp] = t0
 
         .line_loop:
             if s_cur >=u s_end then
@@ -2176,16 +2283,89 @@ scan_contract_clobbers:
                 end
             end
 
-            // Strip trailing '//' comment from [s_p, s_lend)
+            // Track multi-line `/* ... */` block comments across lines
+            t0 = mem64[stack + frame.in_blk_cmt]
+            if t0 ~= 0 then
+                while s_p <u s_lend do
+                    t0 = mem8[s_p]
+                    if t0 == '*' then
+                        t1 := s_p
+                        t1 += 1
+                        if t1 <u s_lend then
+                            t1 = mem8[t1]
+                            if t1 == '/' then
+                                s_p += 2
+                                t0 = 0
+                                mem64[stack + frame.in_blk_cmt] = t0
+                                break
+                            end
+                        end
+                    end
+                    s_p += 1
+                end
+                t0 = mem64[stack + frame.in_blk_cmt]
+                if t0 ~= 0 then
+                    goto .line_loop
+                end
+            end
+
+            // Strip trailing '//' or '/*' comment from [s_p, s_lend) (quote-aware)
             t0 := s_p
+            a2 = 0
             while t0 <u s_lend do
                 t1 = mem8[t0]
+                if a2 ~= 0 then
+                    if t1 == 92 then
+                        t0 += 2
+                        continue
+                    end
+                    if t1 == a2 then
+                        a2 = 0
+                    end
+                    t0 += 1
+                    continue
+                end
+                if t1 == 34 then
+                    a2 = 34
+                    t0 += 1
+                    continue
+                end
+                if t1 == 39 then
+                    a2 = 39
+                    t0 += 1
+                    continue
+                end
                 if t1 == '/' then
                     t1 := t0
                     t1 += 1
                     if t1 <u s_lend then
                         t1 = mem8[t1]
                         if t1 == '/' then
+                            s_lend := t0
+                            break
+                        elseif t1 == '*' then
+                            a3 := t0
+                            a3 += 2
+                            a4 = 0
+                            while a3 <u s_lend do
+                                t1 = mem8[a3]
+                                if t1 == '*' then
+                                    t1 := a3
+                                    t1 += 1
+                                    if t1 <u s_lend then
+                                        t1 = mem8[t1]
+                                        if t1 == '/' then
+                                            a4 = 1
+                                            break
+                                        end
+                                    end
+                                end
+                                a3 += 1
+                            end
+                            if a4 == 0 then
+                                t1 = 1
+                                mem64[stack + frame.in_blk_cmt] = t1
+                            end
                             s_lend := t0
                             break
                         end
@@ -2222,64 +2402,189 @@ scan_contract_clobbers:
 
             t0 = mem64[stack + frame.cur_sym]
             if t0 == 0 then
-                // Outside a tracked contract: check for `contract <name>`
+                // Ignore labels (`foo:`) for block/conditional keyword matching
+                t1 = mem64[stack + frame.wlen]
+                if t1 ~= 0 then
+                    t0 = mem64[stack + frame.wstart]
+                    t0 += t1
+                    t0 -= 1
+                    t0 = mem8[t0]
+                    if t0 == ':' then
+                        goto .line_loop
+                    end
+                end
+
+                // Handle `end` for blk_depth / cond_sp
                 a0 = mem64[stack + frame.wstart]
                 a1 = mem64[stack + frame.wlen]
-                addr.near @a2, s_contract_kw
+                addr.near @a2, s_end_kw
                 invoke sys.streq_cstr
-                if r0 == 0 then
-                    goto .line_loop
-                end
-                a0 := s_p
-                a1 := s_lend
-                invoke skip_ws
-                s_p := r0
-                if s_p >=u s_lend then
-                    goto .line_loop
-                end
-                mem64[stack + frame.wstart] = s_p
-                while s_p <u s_lend do
-                    a0 = mem8[s_p]
-                    invoke is_ident_cont
-                    if r0 == 0 then
-                        break
-                    end
-                    s_p += 1
-                end
-                a1 = mem64[stack + frame.wstart]
-                a2 := s_p
-                a2 -= a1
-                if a2 == 0 then
-                    goto .line_loop
-                end
-                a0 := s_mod
-                invoke lookup_mod_member
                 if r0 ~= 0 then
-                    s_p := r0
-                    a0 := s_p
-                    invoke sema.sym_ptr
-                    t0:32 = mem32[r0 + defs.Sym.kind]
-                    if t0 == defs.SYMK_IMPORT_FUNC then
-                        mem64[stack + frame.cur_sym] = s_p
-                        t0 = mem64[r0 + defs.Sym.aux]
-                        t0 |= 1
-                        mem64[r0 + defs.Sym.aux] = t0
+                    t0 = mem64[stack + frame.blk_depth]
+                    if t0 ~= 0 then
+                        t0 -= 1
+                        mem64[stack + frame.blk_depth] = t0
+                    else
+                        t0 = mem64[stack + frame.cond_sp]
+                        if t0 ~= 0 then
+                            t0 -= 1
+                            mem64[stack + frame.cond_sp] = t0
+                        end
                     end
-                else
-                    a0 := s_mod
+                    goto .line_loop
+                end
+
+                t0 = mem64[stack + frame.blk_depth]
+                if t0 == 0 then
+                    // Evaluate top-level `if_abi`/`if_arch`/`if_gpu`/`elseif_*`/`else`
+                    a0 = mem64[stack + frame.wstart]
+                    a1 = mem64[stack + frame.wlen]
+                    a2 := s_p
+                    a3 := s_lend
+                    addr_stack @a4, frame.cond_stk
+                    addr_stack @a5, frame.cond_sp
+                    invoke step_asm_cond
+                    if r0 ~= 0 then
+                        goto .line_loop
+                    end
+
+                    // Check if current conditional branch is active
+                    t0 = mem64[stack + frame.cond_sp]
+                    if t0 ~= 0 then
+                        t0 -= 1
+                        addr_stack @t1, frame.cond_stk
+                        t0 = mem8[t1 + t0]
+                        t0 &= 1
+                        if t0 == 0 then
+                            // Inactive branch: still track block openers (`contract`/`region`/`struct`/`enum`/etc.)
+                            a0 = mem64[stack + frame.wstart]
+                            a1 = mem64[stack + frame.wlen]
+                            a2 = 0
+                            invoke is_asm_blk_open
+                            if r0 == 0 then
+                                a0 = mem64[stack + frame.wstart]
+                                a1 = mem64[stack + frame.wlen]
+                                addr.near @a2, s_struct_kw
+                                invoke sys.streq_cstr
+                            end
+                            if r0 ~= 0 then
+                                t0 = mem64[stack + frame.blk_depth]
+                                t0 += 1
+                                mem64[stack + frame.blk_depth] = t0
+                            end
+                            goto .line_loop
+                        end
+                    end
+
+                    // Active branch at blk_depth == 0: check for `contract <name>`
+                    a0 = mem64[stack + frame.wstart]
+                    a1 = mem64[stack + frame.wlen]
+                    addr.near @a2, s_contract_kw
+                    invoke sys.streq_cstr
+                    if r0 == 0 then
+                        // Not a contract: track non-contract block openers (`region`/`struct`/`enum`/`bitfield`/`if_const`/`dll_import`/etc.)
+                        a0 = mem64[stack + frame.wstart]
+                        a1 = mem64[stack + frame.wlen]
+                        a2 = 0
+                        invoke is_asm_blk_open
+                        if r0 == 0 then
+                            a0 = mem64[stack + frame.wstart]
+                            a1 = mem64[stack + frame.wlen]
+                            addr.near @a2, s_struct_kw
+                            invoke sys.streq_cstr
+                        end
+                        if r0 ~= 0 then
+                            t0 = mem64[stack + frame.blk_depth]
+                            t0 += 1
+                            mem64[stack + frame.blk_depth] = t0
+                        end
+                        goto .line_loop
+                    end
+                    a0 := s_p
+                    a1 := s_lend
+                    invoke skip_ws
+                    s_p := r0
+                    if s_p >=u s_lend then
+                        t0 = mem64[stack + frame.blk_depth]
+                        t0 += 1
+                        mem64[stack + frame.blk_depth] = t0
+                        goto .line_loop
+                    end
+                    mem64[stack + frame.wstart] = s_p
+                    while s_p <u s_lend do
+                        a0 = mem8[s_p]
+                        invoke is_ident_cont
+                        if r0 == 0 then
+                            break
+                        end
+                        s_p += 1
+                    end
                     a1 = mem64[stack + frame.wstart]
                     a2 := s_p
                     a2 -= a1
-                    invoke lookup_mod_method_mangled
+                    if a2 == 0 then
+                        t0 = mem64[stack + frame.blk_depth]
+                        t0 += 1
+                        mem64[stack + frame.blk_depth] = t0
+                        goto .line_loop
+                    end
+                    a0 := s_mod
+                    invoke lookup_mod_member
                     if r0 ~= 0 then
                         s_p := r0
                         a0 := s_p
                         invoke sema.sym_ptr
-                        mem64[stack + frame.cur_sym] = s_p
-                        t0 = mem64[r0 + defs.Sym.aux]
-                        t0 |= 1
-                        mem64[r0 + defs.Sym.aux] = t0
+                        t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 == defs.SYMK_IMPORT_FUNC then
+                            mem64[stack + frame.cur_sym] = s_p
+                            t0 = mem64[r0 + defs.Sym.aux]
+                            t0 |= 1
+                            mem64[r0 + defs.Sym.aux] = t0
+                        else
+                            t0 = mem64[stack + frame.blk_depth]
+                            t0 += 1
+                            mem64[stack + frame.blk_depth] = t0
+                        end
+                    else
+                        a0 := s_mod
+                        a1 = mem64[stack + frame.wstart]
+                        a2 := s_p
+                        a2 -= a1
+                        invoke lookup_mod_method_mangled
+                        if r0 ~= 0 then
+                            s_p := r0
+                            a0 := s_p
+                            invoke sema.sym_ptr
+                            mem64[stack + frame.cur_sym] = s_p
+                            t0 = mem64[r0 + defs.Sym.aux]
+                            t0 |= 1
+                            mem64[r0 + defs.Sym.aux] = t0
+                        else
+                            // Record unannotated `contract <name>` and enter blk_depth so its `end`
+                            // does not pop cond_sp!
+                            a0 := s_mod
+                            a1 = mem64[stack + frame.wstart]
+                            a2 := s_p
+                            a2 -= a1
+                            a3 = 0
+                            invoke add_sub_import
+                            t0 = mem64[stack + frame.blk_depth]
+                            t0 += 1
+                            mem64[stack + frame.blk_depth] = t0
+                        end
                     end
+                    goto .line_loop
+                end
+
+                // Inside non-contract block (blk_depth > 0): track nested block openers
+                a0 = mem64[stack + frame.wstart]
+                a1 = mem64[stack + frame.wlen]
+                a2 = mem64[stack + frame.blk_depth]
+                invoke is_asm_blk_open
+                if r0 ~= 0 then
+                    t0 = mem64[stack + frame.blk_depth]
+                    t0 += 1
+                    mem64[stack + frame.blk_depth] = t0
                 end
                 goto .line_loop
             end
@@ -2469,6 +2774,34 @@ is_asm_blk_open:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_macro_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_dll_import_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_enum_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_bitfield_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_if_const_kw
             invoke sys.streq_cstr
             if r0 ~= 0 then
                 goto .yes
@@ -4120,16 +4453,318 @@ parse_asm_field_type:
         ret
     end
 
-// scan_asm_structs(buf: arg0, end_p: arg1, mod_sym: arg2, import_line: arg3)
-// Collects top-level integer constants and `struct <Name>[, layout=c] ... end` definitions
-// from an imported .asm module, registering SYMK_STRUCT entries onto mod_sym.val.
+// ---- Imported .asm Alias Re-Export Records & Conditional Evaluation (Issue #132) ----
+
+COND_STK_MAX    = 32
+MAX_ALIAS_DEPTH = 32
+
+struct AsmAlias, layout=c
+	next:    u64    // +0  next AsmAlias in this module
+	pub_ptr: u64    // +8  public alias name ptr
+	pub_len: u64    // +16 public alias name len
+	sub_ptr: u64    // +24 submodule alias ptr (0 for local alias)
+	sub_len: u64    // +32 submodule alias len
+	tgt_ptr: u64    // +40 target symbol name ptr
+	tgt_len: u64    // +48 target symbol name len
+	state:   u32    // +56 0=unvisited, 1=resolving, 2=resolved, 3=error
+	line:    u32    // +60 import_line for diagnostics
+end
+assert AsmAlias.SIZE == 64
+
+// eval_asm_cond_pred(kind: arg0, p: arg1, end_p: arg2) -> match: ret0 (1/0)
+// kind: 0 = if_abi/elseif_abi, 1 = if_arch/elseif_arch, 2 = if_gpu/elseif_gpu
+align 4
+eval_asm_cond_pred:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0
+		let s_kind @ abi.s0, s_p @ abi.s1, s_end @ abi.s2, s_len @ abi.s3, s_abi @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_kind := a0
+			s_end := a2
+			a0 := a1
+			a1 := a2
+			invoke skip_ws
+			s_p := r0
+			if s_p >=u s_end then
+				r0 = 0
+				goto .ret
+			end
+			a0 = mem8[s_p]
+			invoke is_ident_start
+			if r0 == 0 then
+				r0 = 0
+				goto .ret
+			end
+			s_len = 1
+		.scan_pred:
+			t0 := s_p
+			t0 += s_len
+			if t0 >=u s_end then
+				goto .scan_pred_done
+			end
+			a0 = mem8[t0]
+			invoke is_ident_cont
+			if r0 == 0 then
+				goto .scan_pred_done
+			end
+			s_len += 1
+			goto .scan_pred
+		.scan_pred_done:
+
+			s_abi = mem64[state + defs.State.target_abi]
+			if s_kind == 0 then
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_linux
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_sysv
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_lp64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				if s_abi == defs.ABI_AAPCS64 then
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_aapcs64
+					invoke sys.streq_cstr
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_sysv_x64
+				invoke sys.streq_cstr
+				goto .ret
+			elseif s_kind == 1 then
+				if s_abi == defs.ABI_AAPCS64 then
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_aarch64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_arm64
+					invoke sys.streq_cstr
+					if r0 ~= 0 then
+						r0 = 1
+						goto .ret
+					end
+					a0 := s_p
+					a1 := s_len
+					addr.near @a2, s_pred_a64
+					invoke sys.streq_cstr
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_x86
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_x86_64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_pred_x64
+				invoke sys.streq_cstr
+				goto .ret
+			else
+				a0 := s_p
+				a1 := s_len
+				addr.near @a2, s_none_tok
+				invoke sys.streq_cstr
+				goto .ret
+			end
+		.ret:
+		end
+		ret
+	end
+
+// step_asm_cond(wstart: arg0, wlen: arg1, rest_p: arg2, lend: arg3, cond_stk: arg4, cond_sp_ptr: arg5) -> handled: ret0 (1/0)
+// Updates 3-bit conditional stack entries (bit0=active, bit1=any_taken, bit2=parent_active).
+align 4
+step_asm_cond:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_stk @ abi.s0, s_spp @ abi.s1, s_kind @ abi.s2, s_sp @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(wstart: u64, wlen: u64, rest_p: u64, lend: u64), align 16
+			mem64[stack + frame.wstart] = a0
+			mem64[stack + frame.wlen] = a1
+			mem64[stack + frame.rest_p] = a2
+			mem64[stack + frame.lend] = a3
+			s_stk := a4
+			s_spp := a5
+
+			addr.near @a2, s_if_abi_kw
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				s_kind = 0
+				goto .do_if
+			end
+			a0 = mem64[stack + frame.wstart]
+			a1 = mem64[stack + frame.wlen]
+			addr.near @a2, s_if_arch_kw
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				s_kind = 1
+				goto .do_if
+			end
+			a0 = mem64[stack + frame.wstart]
+			a1 = mem64[stack + frame.wlen]
+			addr.near @a2, s_if_gpu_kw
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				s_kind = 2
+				goto .do_if
+			end
+			a0 = mem64[stack + frame.wstart]
+			a1 = mem64[stack + frame.wlen]
+			addr.near @a2, s_elseif_abi_kw
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				s_kind = 0
+				goto .do_elseif
+			end
+			a0 = mem64[stack + frame.wstart]
+			a1 = mem64[stack + frame.wlen]
+			addr.near @a2, s_elseif_arch_kw
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				s_kind = 1
+				goto .do_elseif
+			end
+			a0 = mem64[stack + frame.wstart]
+			a1 = mem64[stack + frame.wlen]
+			addr.near @a2, s_elseif_gpu_kw
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				s_kind = 2
+				goto .do_elseif
+			end
+			a0 = mem64[stack + frame.wstart]
+			a1 = mem64[stack + frame.wlen]
+			addr.near @a2, s_else_kw
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				goto .do_else
+			end
+			r0 = 0
+			goto .ret
+
+		.do_if:
+			s_sp = mem64[s_spp]
+			if s_sp <u COND_STK_MAX then
+				t1 = 1
+				if s_sp ~= 0 then
+					t0 := s_sp
+					t0 -= 1
+					t1 = mem8[s_stk + t0]
+					t1 &= 1
+				end
+				if t1 == 0 then
+					t0 = 2
+				else
+					a0 := s_kind
+					a1 = mem64[stack + frame.rest_p]
+					a2 = mem64[stack + frame.lend]
+					invoke eval_asm_cond_pred
+					if r0 ~= 0 then
+						t0 = 7
+					else
+						t0 = 4
+					end
+				end
+				mem8[s_stk + s_sp] = t0
+				s_sp += 1
+				mem64[s_spp] = s_sp
+			end
+			r0 = 1
+			goto .ret
+
+		.do_elseif:
+			s_sp = mem64[s_spp]
+			if s_sp ~= 0 then
+				s_sp -= 1
+				t0 = mem8[s_stk + s_sp]
+				t1 := t0
+				t1 &= 2
+				if t1 ~= 0 then
+					t0 &= 6
+				else
+					a0 := s_kind
+					a1 = mem64[stack + frame.rest_p]
+					a2 = mem64[stack + frame.lend]
+					invoke eval_asm_cond_pred
+					if r0 ~= 0 then
+						t0 = 7
+					else
+						t0 = 4
+					end
+				end
+				mem8[s_stk + s_sp] = t0
+			end
+			r0 = 1
+			goto .ret
+
+		.do_else:
+			s_sp = mem64[s_spp]
+			if s_sp ~= 0 then
+				s_sp -= 1
+				t0 = mem8[s_stk + s_sp]
+				t1 := t0
+				t1 &= 2
+				if t1 ~= 0 then
+					t0 &= 6
+				else
+					t0 = 7
+				end
+				mem8[s_stk + s_sp] = t0
+			end
+			r0 = 1
+		.ret:
+		end
+		ret
+	end
+
+// scan_asm_structs(buf: arg0, end_p: arg1, mod_sym: arg2, import_line: arg3) -> alias_head: ret0
+// Collects top-level sub-imports, aliases, integer constants, and `struct <Name>[, layout=c] ... end`
+// definitions from active conditional branches of an imported .asm module.
 scan_asm_structs:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, ctbl: u64, in_st: u64, blk_depth: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64, cur_st_sym: u64, cmt_ptr: u64, cmt_end: u64, in_enum: u64, en_sym: u64, en_tid: u64, en_nptr: u64, en_nlen: u64, en_vhead: u64, en_vtail: u64, const_hi: u64, in_blk_cmt: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, ctbl: u64, in_st: u64, blk_depth: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64, cur_st_sym: u64, cmt_ptr: u64, cmt_end: u64, in_enum: u64, en_sym: u64, en_tid: u64, en_nptr: u64, en_nlen: u64, en_vhead: u64, en_vtail: u64, const_hi: u64, in_blk_cmt: u64, cond_sp: u64, alias_head: u64, al_sub_ptr: u64, al_sub_len: u64, in_region: u64, cond_stk: u8[32]), align 16
             s_cur := a0
             s_end := a1
             s_mod := a2
@@ -4145,6 +4780,9 @@ scan_asm_structs:
             mem64[stack + frame.in_enum] = t0
             mem64[stack + frame.cur_st_sym] = t0
             mem64[stack + frame.in_blk_cmt] = t0
+            mem64[stack + frame.cond_sp] = t0
+            mem64[stack + frame.alias_head] = t0
+            mem64[stack + frame.in_region] = t0
 
         .line_loop:
             if s_cur >=u s_end then
@@ -4282,6 +4920,16 @@ scan_asm_structs:
                 t0 = mem64[stack + frame.blk_depth]
                 if t0 ~= 0 then
                     goto .line_loop
+                end
+                t0 = mem64[stack + frame.cond_sp]
+                if t0 ~= 0 then
+                    t0 -= 1
+                    addr_stack @t1, frame.cond_stk
+                    t0 = mem8[t1 + t0]
+                    t0 &= 1
+                    if t0 == 0 then
+                        goto .line_loop
+                    end
                 end
                 a0 = mem64[stack + frame.cmt_ptr]
                 if a0 == 0 then
@@ -4706,8 +5354,8 @@ scan_asm_structs:
             t0 -= t1
             mem64[stack + frame.wlen] = t0
 
-            // Track non-struct block nesting (`do`/`region`/`contract`/`shader`/`macro` ... `end`)
-            // so routine-local register assignments (`a0 = 0`) never leak as module constants.
+            // Track non-struct block nesting (`do`/`region`/`contract`/`shader`/`macro`/`dll_import` ... `end`)
+            // and top-level conditional branches (`if_abi`/`if_arch`/`if_gpu` ... `elseif_*`/`else`/`end`).
             a0 = mem64[stack + frame.wstart]
             a1 = mem64[stack + frame.wlen]
             addr.near @a2, s_end_kw
@@ -4717,8 +5365,40 @@ scan_asm_structs:
                 if t0 ~= 0 then
                     t0 -= 1
                     mem64[stack + frame.blk_depth] = t0
+                    if t0 == 0 then
+                        mem64[stack + frame.in_region] = t0
+                    end
+                else
+                    t0 = mem64[stack + frame.cond_sp]
+                    if t0 ~= 0 then
+                        t0 -= 1
+                        mem64[stack + frame.cond_sp] = t0
+                    end
                 end
                 goto .line_loop
+            end
+            t0 = mem64[stack + frame.blk_depth]
+            if t0 == 0 then
+                // Ignore labels like `else:` (immediately followed by ':')
+                t1 = 0
+                if s_p <u s_lend then
+                    t0 = mem8[s_p]
+                    if t0 == ':' then
+                        t1 = 1
+                    end
+                end
+                if t1 == 0 then
+                    a0 = mem64[stack + frame.wstart]
+                    a1 = mem64[stack + frame.wlen]
+                    a2 := s_p
+                    a3 := s_lend
+                    addr_stack @a4, frame.cond_stk
+                    addr_stack @a5, frame.cond_sp
+                    invoke step_asm_cond
+                    if r0 ~= 0 then
+                        goto .line_loop
+                    end
+                end
             end
             a0 = mem64[stack + frame.wstart]
             a1 = mem64[stack + frame.wlen]
@@ -4733,14 +5413,96 @@ scan_asm_structs:
                     end
                 end
                 t0 = mem64[stack + frame.blk_depth]
+                if t0 == 0 then
+                    a0 = mem64[stack + frame.wstart]
+                    a1 = mem64[stack + frame.wlen]
+                    addr.near @a2, s_region_kw
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        t1 = 1
+                        mem64[stack + frame.in_region] = t1
+                    end
+                end
+                t0 = mem64[stack + frame.blk_depth]
                 t0 += 1
                 mem64[stack + frame.blk_depth] = t0
                 goto .line_loop
             end
         .chk_skip_blk:
+            // Skip inactive `if_abi`/`if_arch`/`if_gpu` branches (still track `struct ... end` nesting at blk_depth == 0!)
+            t0 = mem64[stack + frame.cond_sp]
+            if t0 ~= 0 then
+                t0 -= 1
+                addr_stack @t1, frame.cond_stk
+                t0 = mem8[t1 + t0]
+                t0 &= 1
+                if t0 == 0 then
+                    t0 = mem64[stack + frame.blk_depth]
+                    if t0 == 0 then
+                        a0 = mem64[stack + frame.wstart]
+                        a1 = mem64[stack + frame.wlen]
+                        addr.near @a2, s_struct_kw
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            t1 = 0
+                            if s_p <u s_lend then
+                                t0 = mem8[s_p]
+                                if t0 == ':' then
+                                    t1 = 1
+                                end
+                            end
+                            if t1 == 0 then
+                                t0 = mem64[stack + frame.blk_depth]
+                                t0 += 1
+                                mem64[stack + frame.blk_depth] = t0
+                            end
+                        end
+                    end
+                    goto .line_loop
+                end
+            end
+
+            // Active branch: record plain top-level/region label definitions (`name:`) as unannotated symbols
+            // and allow `alias` declarations inside `region ... end` blocks (docs/abi-profiles.md §3).
             t0 = mem64[stack + frame.blk_depth]
             if t0 ~= 0 then
+                if t0 == 1 then
+                    t1 = mem64[stack + frame.in_region]
+                    if t1 ~= 0 then
+                        if s_p <u s_lend then
+                            t0 = mem8[s_p]
+                            if t0 == ':' then
+                                a0 := s_mod
+                                a1 = mem64[stack + frame.wstart]
+                                a2 = mem64[stack + frame.wlen]
+                                a3 = 0
+                                invoke add_sub_import
+                                goto .line_loop
+                            end
+                        end
+                        a0 = mem64[stack + frame.wstart]
+                        a1 = mem64[stack + frame.wlen]
+                        addr.near @a2, s_alias_kw
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            goto .parse_alias
+                        end
+                    end
+                end
                 goto .line_loop
+            end
+
+            // Active top-level label definition (`name:`)
+            if s_p <u s_lend then
+                t0 = mem8[s_p]
+                if t0 == ':' then
+                    a0 := s_mod
+                    a1 = mem64[stack + frame.wstart]
+                    a2 = mem64[stack + frame.wlen]
+                    a3 = 0
+                    invoke add_sub_import
+                    goto .line_loop
+                end
             end
 
             // Case 0: Top-level `import "<path>" as <alias>` or `include [once] "<path>" as <alias>` (#70)
@@ -4879,6 +5641,150 @@ scan_asm_structs:
                 a4 = mem64[stack + frame.wlen]
                 a5 = mem64[stack + frame.line]
                 invoke load_asm_sub_import
+                goto .line_loop
+            end
+
+            // Case 0b: Top-level / active-branch / region `alias <pub_name> = [<submod>.]<target_sym>` (Issue #132)
+            a0 = mem64[stack + frame.wstart]
+            a1 = mem64[stack + frame.wlen]
+            addr.near @a2, s_alias_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+            .parse_alias:
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                t0 = mem8[s_p]
+                if t0 ~= ' ' then
+                    if t0 ~= 9 then
+                        goto .line_loop
+                    end
+                end
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                a0 = mem8[s_p]
+                invoke is_ident_start
+                if r0 == 0 then
+                    goto .line_loop
+                end
+                mem64[stack + frame.st_nptr] = s_p
+                s_p += 1
+                while s_p <u s_lend do
+                    a0 = mem8[s_p]
+                    invoke is_ident_cont
+                    if r0 == 0 then
+                        break
+                    end
+                    s_p += 1
+                end
+                t0 := s_p
+                t1 = mem64[stack + frame.st_nptr]
+                t0 -= t1
+                mem64[stack + frame.st_nlen] = t0
+
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                t0 = mem8[s_p]
+                if t0 ~= '=' then
+                    goto .line_loop
+                end
+                s_p += 1
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                a0 = mem8[s_p]
+                invoke is_ident_start
+                if r0 == 0 then
+                    goto .line_loop
+                end
+                mem64[stack + frame.wstart] = s_p
+                s_p += 1
+                while s_p <u s_lend do
+                    a0 = mem8[s_p]
+                    invoke is_ident_cont
+                    if r0 == 0 then
+                        break
+                    end
+                    s_p += 1
+                end
+                t0 := s_p
+                t1 = mem64[stack + frame.wstart]
+                t0 -= t1
+                mem64[stack + frame.wlen] = t0
+
+                t0 = 0
+                mem64[stack + frame.al_sub_ptr] = t0
+                mem64[stack + frame.al_sub_len] = t0
+                if s_p <u s_lend then
+                    t0 = mem8[s_p]
+                    if t0 == '.' then
+                        t0 = mem64[stack + frame.wstart]
+                        mem64[stack + frame.al_sub_ptr] = t0
+                        t0 = mem64[stack + frame.wlen]
+                        mem64[stack + frame.al_sub_len] = t0
+                        s_p += 1
+                        if s_p >=u s_lend then
+                            goto .line_loop
+                        end
+                        a0 = mem8[s_p]
+                        invoke is_ident_start
+                        if r0 == 0 then
+                            goto .line_loop
+                        end
+                        mem64[stack + frame.wstart] = s_p
+                        s_p += 1
+                        while s_p <u s_lend do
+                            a0 = mem8[s_p]
+                            invoke is_ident_cont
+                            if r0 == 0 then
+                                break
+                            end
+                            s_p += 1
+                        end
+                        t0 := s_p
+                        t1 = mem64[stack + frame.wstart]
+                        t0 -= t1
+                        mem64[stack + frame.wlen] = t0
+                    end
+                end
+
+                a0 = AsmAlias.SIZE
+                invoke sys.alloc
+                if r0 ~= 0 then
+                    t0 = mem64[stack + frame.alias_head]
+                    mem64[r0 + AsmAlias.next] = t0
+                    t0 = mem64[stack + frame.st_nptr]
+                    mem64[r0 + AsmAlias.pub_ptr] = t0
+                    t0 = mem64[stack + frame.st_nlen]
+                    mem64[r0 + AsmAlias.pub_len] = t0
+                    t0 = mem64[stack + frame.al_sub_ptr]
+                    mem64[r0 + AsmAlias.sub_ptr] = t0
+                    t0 = mem64[stack + frame.al_sub_len]
+                    mem64[r0 + AsmAlias.sub_len] = t0
+                    t0 = mem64[stack + frame.wstart]
+                    mem64[r0 + AsmAlias.tgt_ptr] = t0
+                    t0 = mem64[stack + frame.wlen]
+                    mem64[r0 + AsmAlias.tgt_len] = t0
+                    t0 = 0
+                    mem32[r0 + AsmAlias.state] = t0:32
+                    t0 = mem64[stack + frame.line]
+                    mem32[r0 + AsmAlias.line] = t0:32
+                    mem64[stack + frame.alias_head] = r0
+                end
                 goto .line_loop
             end
 
@@ -5187,6 +6093,7 @@ scan_asm_structs:
             end
             goto .line_loop
         .ret:
+            r0 = mem64[stack + frame.alias_head]
         end
         ret
     end
@@ -5758,6 +6665,481 @@ load_asm_sub_import:
 		ret
 	end
 
+// scan_hydro_funcs(buf_start: arg0, buf_end: arg1, mod_sym: arg2, import_line: arg3)
+// Scans `// hydro: function` lines inside active top-level `if_abi`/`if_arch`/`if_gpu` branches.
+align 4
+scan_hydro_funcs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, lstart: u64, wstart: u64, wlen: u64, blk_depth: u64, cond_sp: u64, in_blk_cmt: u64, cond_stk: u8[32]), align 16
+			s_cur := a0
+			s_end := a1
+			s_mod := a2
+			mem64[stack + frame.line] = a3
+			t0 = 0
+			mem64[stack + frame.blk_depth] = t0
+			mem64[stack + frame.cond_sp] = t0
+			mem64[stack + frame.in_blk_cmt] = t0
+
+		.line_loop:
+			if s_cur >=u s_end then
+				goto .ret
+			end
+			mem64[stack + frame.lstart] = s_cur
+			s_p := s_cur
+			while s_cur <u s_end do
+				t0 = mem8[s_cur]
+				if t0 == 10 then
+					break
+				end
+				s_cur += 1
+			end
+			s_lend := s_cur
+			if s_cur <u s_end then
+				s_cur += 1
+			end
+			if s_lend >u s_p then
+				t0 = mem8[s_lend - 1]
+				if t0 == 13 then
+					s_lend -= 1
+				end
+			end
+
+			// Track multi-line `/* ... */` block comments across lines
+			t0 = mem64[stack + frame.in_blk_cmt]
+			if t0 ~= 0 then
+				while s_p <u s_lend do
+					t0 = mem8[s_p]
+					if t0 == '*' then
+						t1 := s_p
+						t1 += 1
+						if t1 <u s_lend then
+							t1 = mem8[t1]
+							if t1 == '/' then
+								s_p += 2
+								t0 = 0
+								mem64[stack + frame.in_blk_cmt] = t0
+								break
+							end
+						end
+					end
+					s_p += 1
+				end
+				t0 = mem64[stack + frame.in_blk_cmt]
+				if t0 ~= 0 then
+					goto .line_loop
+				end
+			end
+
+			a0 := s_p
+			a1 := s_lend
+			invoke skip_ws
+			s_p := r0
+			if s_p >=u s_lend then
+				goto .line_loop
+			end
+
+			// Pure `//` comment line: parse `// hydro: function` only if conditional branch is active
+			t0 = mem8[s_p]
+			if t0 == '/' then
+				t1 := s_p
+				t1 += 1
+				if t1 <u s_lend then
+					t0 = mem8[t1]
+					if t0 == '/' then
+						t0 = mem64[stack + frame.cond_sp]
+						if t0 ~= 0 then
+							t0 -= 1
+							addr_stack @t1, frame.cond_stk
+							t0 = mem8[t1 + t0]
+							t0 &= 1
+							if t0 == 0 then
+								goto .line_loop
+							end
+						end
+						a0 = mem64[stack + frame.lstart]
+						a1 := s_lend
+						a2 := s_mod
+						a3 = mem64[stack + frame.line]
+						invoke parse_hydro_line
+						goto .line_loop
+					end
+				end
+			end
+
+			// Quote-aware strip of trailing '//' or '/*' comments
+			t0 := s_p
+			a2 = 0
+			while t0 <u s_lend do
+				t1 = mem8[t0]
+				if a2 ~= 0 then
+					if t1 == 92 then
+						t0 += 2
+						continue
+					end
+					if t1 == a2 then
+						a2 = 0
+					end
+					t0 += 1
+					continue
+				end
+				if t1 == 34 then
+					a2 = 34
+					t0 += 1
+					continue
+				end
+				if t1 == 39 then
+					a2 = 39
+					t0 += 1
+					continue
+				end
+				if t1 == '/' then
+					t1 := t0
+					t1 += 1
+					if t1 <u s_lend then
+						t1 = mem8[t1]
+						if t1 == '/' then
+							s_lend := t0
+							break
+						elseif t1 == '*' then
+							a3 := t0
+							a3 += 2
+							a4 = 0
+							while a3 <u s_lend do
+								t1 = mem8[a3]
+								if t1 == '*' then
+									t1 := a3
+									t1 += 1
+									if t1 <u s_lend then
+										t1 = mem8[t1]
+										if t1 == '/' then
+											a4 = 1
+											break
+										end
+									end
+								end
+								a3 += 1
+							end
+							if a4 == 0 then
+								t1 = 1
+								mem64[stack + frame.in_blk_cmt] = t1
+							end
+							s_lend := t0
+							break
+						end
+					end
+				end
+				t0 += 1
+			end
+
+			if s_p >=u s_lend then
+				goto .line_loop
+			end
+
+			a0 = mem8[s_p]
+			invoke is_ident_start
+			if r0 == 0 then
+				goto .line_loop
+			end
+			mem64[stack + frame.wstart] = s_p
+			s_p += 1
+			while s_p <u s_lend do
+				a0 = mem8[s_p]
+				invoke is_ident_cont
+				if r0 == 0 then
+					break
+				end
+				s_p += 1
+			end
+			t0 := s_p
+			t1 = mem64[stack + frame.wstart]
+			t0 -= t1
+			mem64[stack + frame.wlen] = t0
+
+			// Ignore labels (`foo:`)
+			if s_p <u s_lend then
+				t0 = mem8[s_p]
+				if t0 == ':' then
+					goto .line_loop
+				end
+			end
+
+			a0 = mem64[stack + frame.wstart]
+			a1 = mem64[stack + frame.wlen]
+			addr.near @a2, s_end_kw
+			invoke sys.streq_cstr
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.blk_depth]
+				if t0 ~= 0 then
+					t0 -= 1
+					mem64[stack + frame.blk_depth] = t0
+				else
+					t0 = mem64[stack + frame.cond_sp]
+					if t0 ~= 0 then
+						t0 -= 1
+						mem64[stack + frame.cond_sp] = t0
+					end
+				end
+				goto .line_loop
+			end
+
+			t0 = mem64[stack + frame.blk_depth]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.wstart]
+				a1 = mem64[stack + frame.wlen]
+				a2 := s_p
+				a3 := s_lend
+				addr_stack @a4, frame.cond_stk
+				addr_stack @a5, frame.cond_sp
+				invoke step_asm_cond
+				if r0 ~= 0 then
+					goto .line_loop
+				end
+				a0 = mem64[stack + frame.wstart]
+				a1 = mem64[stack + frame.wlen]
+				addr.near @a2, s_struct_kw
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.blk_depth]
+					t0 += 1
+					mem64[stack + frame.blk_depth] = t0
+					goto .line_loop
+				end
+			end
+
+			a0 = mem64[stack + frame.wstart]
+			a1 = mem64[stack + frame.wlen]
+			a2 = mem64[stack + frame.blk_depth]
+			invoke is_asm_blk_open
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.blk_depth]
+				t0 += 1
+				mem64[stack + frame.blk_depth] = t0
+			end
+			goto .line_loop
+		.ret:
+		end
+		ret
+	end
+
+// resolve_one_alias(cur_alias: arg0, alias_head: arg1, mod_sym: arg2, depth: arg3) -> ok: ret0 (1/0)
+// Resolves one AsmAlias transitively (including same-module chains) with cycle & depth guards.
+align 4
+resolve_one_alias:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_head @ abi.s1, s_mod @ abi.s2, s_dep @ abi.s3, s_tmod @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(it: u64, tgt_sym: u64, new_id: u64, new_ptr: u64), align 16
+			s_cur := a0
+			s_head := a1
+			s_mod := a2
+			s_dep := a3
+
+			t0:32 = mem32[s_cur + AsmAlias.state]
+			if t0 == 2 then
+				r0 = 1
+				goto .ret
+			end
+			if t0 == 3 then
+				r0 = 0
+				goto .ret
+			end
+			if t0 == 1 then
+				goto .cyclic
+			end
+			if s_dep >=u MAX_ALIAS_DEPTH then
+			.cyclic:
+				a0:32 = mem32[s_cur + AsmAlias.line]
+				addr.near @a1, m_cyclic_alias
+				invoke sys.diag_err
+				t0 = 3
+				mem32[s_cur + AsmAlias.state] = t0:32
+				r0 = 0
+				goto .ret
+			end
+
+			t0 = 1
+			mem32[s_cur + AsmAlias.state] = t0:32
+
+			// Determine target module (sub-import vs local module)
+			a1 = mem64[s_cur + AsmAlias.sub_ptr]
+			if a1 ~= 0 then
+				a0 := s_mod
+				a2 = mem64[s_cur + AsmAlias.sub_len]
+				invoke lookup_sub_import
+				if r0 == 0 then
+					goto .unresolved
+				end
+				s_tmod := r0
+			else
+				s_tmod := s_mod
+				// Check if local target is another AsmAlias in this module (supports chains & forward refs)
+				t0 := s_head
+				mem64[stack + frame.it] = t0
+			.find_local_al:
+				t0 = mem64[stack + frame.it]
+				if t0 == 0 then
+					goto .lookup_target
+				end
+				a0 = mem64[t0 + AsmAlias.pub_ptr]
+				a1 = mem64[t0 + AsmAlias.pub_len]
+				a2 = mem64[s_cur + AsmAlias.tgt_ptr]
+				a3 = mem64[s_cur + AsmAlias.tgt_len]
+				invoke sys.streq_slice
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.it]
+					a1 := s_head
+					a2 := s_mod
+					a3 := s_dep
+					a3 += 1
+					invoke resolve_one_alias
+					if r0 == 0 then
+						t0 = 3
+						mem32[s_cur + AsmAlias.state] = t0:32
+						r0 = 0
+						goto .ret
+					end
+					goto .lookup_target
+				end
+				t0 = mem64[stack + frame.it]
+				t0 = mem64[t0 + AsmAlias.next]
+				mem64[stack + frame.it] = t0
+				goto .find_local_al
+			end
+
+		.lookup_target:
+			// 1. Check Hydro-exported members on target module (functions and constants;
+			// struct/enum/type-alias targets are recorded on s_mod.aux without mutating TypeDesc.sym_id
+			// or leaking unimported sub-module prefixes into emitted .asm!)
+			a0 := s_tmod
+			a1 = mem64[s_cur + AsmAlias.tgt_ptr]
+			a2 = mem64[s_cur + AsmAlias.tgt_len]
+			invoke lookup_mod_member
+			if r0 ~= 0 then
+				mem64[stack + frame.tgt_sym] = r0
+				a0 := r0
+				invoke sema.sym_ptr
+				mem64[stack + frame.it] = r0 // reuse frame.it as tgt_sym_ptr
+				t0:32 = mem32[r0 + defs.Sym.kind]
+				if t0 ~= defs.SYMK_IMPORT_FUNC then
+					if t0 ~= defs.SYMK_CONST then
+						if t0 ~= defs.SYMK_ENUM_VAR then
+							a0 := s_mod
+							a1 = mem64[s_cur + AsmAlias.pub_ptr]
+							a2 = mem64[s_cur + AsmAlias.pub_len]
+							a3 = 0
+							invoke add_sub_import
+							t0 = 2
+							mem32[s_cur + AsmAlias.state] = t0:32
+							r0 = 1
+							goto .ret
+						end
+					end
+				end
+				// Avoid duplicating if already registered on s_mod
+				a0 := s_mod
+				a1 = mem64[s_cur + AsmAlias.pub_ptr]
+				a2 = mem64[s_cur + AsmAlias.pub_len]
+				invoke lookup_mod_member
+				if r0 == 0 then
+					t1 = mem64[stack + frame.it]
+					a0:32 = mem32[t1 + defs.Sym.kind]
+					movi @a1, INTEROP_SCOPE_CLOSED
+					a2 = mem64[s_cur + AsmAlias.pub_ptr]
+					a3 = mem64[s_cur + AsmAlias.pub_len]
+					a4:32 = mem32[s_cur + AsmAlias.line]
+					invoke sema.alloc_sym
+					mem64[stack + frame.new_id] = r0
+					if r0 ~= 0 then
+						a0 := r0
+						invoke sema.sym_ptr
+						mem64[stack + frame.new_ptr] = r0
+						t1 = mem64[stack + frame.it]
+						t0:32 = mem32[t1 + defs.Sym.type_id]
+						mem32[r0 + defs.Sym.type_id] = t0:32
+						t0:32 = mem32[t1 + defs.Sym.ret2_type_id]
+						mem32[r0 + defs.Sym.ret2_type_id] = t0:32
+						t0:32 = mem32[t1 + defs.Sym.flags]
+						mem32[r0 + defs.Sym.flags] = t0:32
+						mem32[r0 + defs.Sym.slot] = s_mod:32
+						t0:32 = mem32[t1 + defs.Sym.node_id]
+						mem32[r0 + defs.Sym.node_id] = t0:32
+						t0 = mem64[t1 + defs.Sym.val]
+						mem64[r0 + defs.Sym.val] = t0
+						t0 = mem64[t1 + defs.Sym.aux]
+						mem64[r0 + defs.Sym.aux] = t0
+						// Prepend onto s_mod.val
+						a0 := s_mod
+						invoke sema.sym_ptr
+						t0 = mem64[r0 + defs.Sym.val]
+						t1 = mem64[stack + frame.new_ptr]
+						mem32[t1 + defs.Sym.next_field] = t0:32
+						t0 = mem64[stack + frame.new_id]
+						mem64[r0 + defs.Sym.val] = t0
+					end
+				end
+				t0 = 2
+				mem32[s_cur + AsmAlias.state] = t0:32
+				r0 = 1
+				goto .ret
+			end
+
+			// 2. Check unannotated `contract <name>` on target module (silently skip, propagate for chains)
+			a0 := s_tmod
+			a1 = mem64[s_cur + AsmAlias.tgt_ptr]
+			a2 = mem64[s_cur + AsmAlias.tgt_len]
+			invoke lookup_asm_contract
+			if r0 ~= 0 then
+				a0 := s_mod
+				a1 = mem64[s_cur + AsmAlias.pub_ptr]
+				a2 = mem64[s_cur + AsmAlias.pub_len]
+				a3 = 0
+				invoke add_sub_import
+				t0 = 2
+				mem32[s_cur + AsmAlias.state] = t0:32
+				r0 = 1
+				goto .ret
+			end
+
+		.unresolved:
+			a0:32 = mem32[s_cur + AsmAlias.line]
+			addr.near @a1, m_unresolved_alias
+			invoke sys.diag_err
+			t0 = 3
+			mem32[s_cur + AsmAlias.state] = t0:32
+			r0 = 0
+		.ret:
+		end
+		ret
+	end
+
+// resolve_asm_aliases(alias_head: arg0, mod_sym: arg1)
+align 4
+resolve_asm_aliases:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let s_head @ abi.s0, s_mod @ abi.s1, s_cur @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			s_head := a0
+			s_mod := a1
+			s_cur := a0
+			while s_cur ~= 0 do
+				a0 := s_cur
+				a1 := s_head
+				a2 := s_mod
+				a3 = 0
+				invoke resolve_one_alias
+				s_cur = mem64[s_cur + AsmAlias.next]
+			end
+		end
+		ret
+	end
+
 // load_asm_import(rpath: arg0, rlen: arg1, mod_sym_id: arg2, import_line: arg3) -> ok: ret0
 // Canonical cached loader for .asm imports (shares State.mod_cache with .hydro imports).
 // Checks mod_cache BEFORE calling sys.read_file (zero disk I/O or buffer allocation on cache hits).
@@ -5770,7 +7152,7 @@ load_asm_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_lstart @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64, hptr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64, hptr: u64, alias_head: u64), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
@@ -5912,48 +7294,33 @@ load_asm_import:
 			t0 = mem64[stack + frame.rpath]
 			mem64[state + defs.State.src_path] = t0
 
-			// Pass 1: Scan top-level sub-imports, constants, enums, and C-layout struct declarations
+			// Pass 1: Scan active sub-imports, aliases, constants, enums, and C-layout struct declarations
 			a0 := s_cur
 			a1 := s_end
 			a2 := s_mod
 			a3 := s_line
 			invoke scan_asm_structs
+			mem64[stack + frame.alias_head] = r0
 
-			// Pass 2: Scan `// hydro: function` signatures (resolves both local & sub-imported structs!)
-		.line_loop:
-			if s_cur >=u s_end then
-				goto .scan_contracts
-			end
-			s_lstart := s_cur
-			while s_cur <u s_end do
-				t0 = mem8[s_cur]
-				if t0 == 10 then
-					break
-				end
-				s_cur += 1
-			end
-			a1 := s_cur
-			if a1 >u s_lstart then
-				t0 = mem8[a1 - 1]
-				if t0 == 13 then
-					a1 -= 1
-				end
-			end
-			a0 := s_lstart
+			// Pass 2: Scan active `// hydro: function` signatures (resolves both local & sub-imported structs!)
+			a0 = mem64[stack + frame.buf_start]
+			a1 := s_end
 			a2 := s_mod
 			a3 := s_line
-			invoke parse_hydro_line
+			invoke scan_hydro_funcs
 
-			if s_cur <u s_end then
-				s_cur += 1
-			end
-			goto .line_loop
-
-		.scan_contracts:
+			// Pass 3: Scan `contract` blocks to refine clobbers & record unannotated contracts
 			a0 = mem64[stack + frame.buf_start]
 			a1 := s_end
 			a2 := s_mod
 			invoke scan_contract_clobbers
+
+			// Pass 4: Resolve `alias` re-exports transitively onto s_mod (functions, consts, structs)
+			a0 = mem64[stack + frame.alias_head]
+			if a0 ~= 0 then
+				a1 := s_mod
+				invoke resolve_asm_aliases
+			end
 
 			a0 = mem64[stack + frame.buf_start]
 			a1 := s_end
