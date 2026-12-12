@@ -5,9 +5,13 @@
 //   - v0..v2             : hardware local_id.x/y/z (TIDIG_COMP_CNT = 2)
 //   - v4..v19 (or v4..v35): portable virtual registers v0..v15 (or v0..v31 when high vregs used)
 //   - v20..v23 (or v36..v39): internal scratch VGPRs (64-bit global VA pair + temp)
-//   - s0..s7             : 4x 64-bit buffer base VAs (buf0..buf3 via COMPUTE_USER_DATA_0..7)
-//   - s8..s15            : 8x 32-bit scalar user uniforms (u0..u7 via COMPUTE_USER_DATA_8..15)
-//   - s16..s18           : hardware wg_id.x/y/z (TGID_X/Y/Z_EN = 1, USER_SGPR = 16)
+//   - Compute SGPRs      : s[0:7] = buf0..3 (or s[6:7] = tex_table when sample2d used, max 3 bufs),
+//                          s[8:15] = u0..u7 (USER_SGPR = 16), s[16:18] = wg_id.x/y/z
+//   - Vertex SGPRs       : s[0:1] = vb_va, s2 = vb_stride, s[4:5] = vs_unif_va, s[6:7] = tex_table,
+//                          s[8:15] = buf0..3 (USER_SGPR = 16), s[56:63]/s[64:67] = T#/S#
+//   - Fragment SGPRs     : s[0:1] = tex_table, s[2:3] = buf0, s[4:5] = fs_unif_va;
+//                          num_bufs <= 1: USER_SGPR = 6, s6 = prim_mask, s7 = exec_save, s[8:19] = T#/S#;
+//                          num_bufs >= 2: USER_SGPR = 12, s[6:11] = buf1..3, s12 = prim_mask, s13 = exec_save, s[56:67] = T#/S#
 //   - s20..s35           : 16-deep Wave32 exec_lo control-flow save stack (zero memory spills)
 //
 // All instruction encodings are verified bit-for-bit against `llvm-mc -triple=amdgcn-amd-amdhsa -mcpu=gfx1030` and `-mcpu=gfx1100`.
@@ -208,6 +212,14 @@ else
 		outputs   abi.ret0
 		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 		stack_max 48
+		stack_net 0
+	end
+
+	contract _buf_sgpr_pair
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  flags
+		stack_max 0
 		stack_net 0
 	end
 
@@ -657,10 +669,42 @@ else
 			ret
 		end
 
-	// emit_buf_addr(arg0=RdnaOut*, arg1=buf_id(0..3), arg2=vOff, arg3=vScr0) -> ret0=1 ok / 0 fail
+	// _buf_sgpr_pair(arg0=stage, arg1=buf_id) -> ret0=sgpr_pair_idx(0..7) or 0xffffffff on out-of-range
+	// Disjoint user-SGPR pair mapping across all stages:
+	//   Compute  (0): buf 0..3 -> s[0:1], s[2:3], s[4:5], s[6:7]       (pairs 0..3)
+	//   Vertex   (1): buf 0..3 -> s[8:9], s[10:11], s[12:13], s[14:15] (pairs 4..7; s[0:1]=vb, s2=stride, s[4:5]=unif, s[6:7]=tex)
+	//   Fragment (2): buf 0    -> s[2:3]                               (pair 1; s[0:1]=tex, s[4:5]=unif)
+	//                 buf 1..3 -> s[6:7], s[8:9], s[10:11]             (pairs 3..5; USER_SGPR=12, prim_mask=s12, exec_save=s13)
+	_buf_sgpr_pair:
+		do
+			let st @ abi.arg0, bid @ abi.arg1, res @ abi.ret0
+			if bid:32 >=u shir.BUF_MAX then
+				movi @res:32, 0xffffffff
+				ret
+			end
+			match st
+				when shir.SH_STAGE_COMPUTE then
+					res:32 = bid:32
+				when shir.SH_STAGE_VERTEX then
+					res:32 = bid:32
+					res:32 += 4
+				when shir.SH_STAGE_FRAGMENT then
+					if bid:32 == 0 then
+						res:32 = 1
+					else
+						res:32 = bid:32
+						res:32 += 2
+					end
+				else
+					movi @res:32, 0xffffffff
+			end
+			ret
+		end
+
+	// emit_buf_addr(arg0=RdnaOut*, arg1=sgpr_pair_idx(0..7), arg2=vOff, arg3=vScr0) -> ret0=1 ok / 0 fail
 	// Emits 64-bit address calculation into v[vScr0 : vScr0+1]:
-	//   v_add_co_u32    vScr0,   vcc_lo, s[buf_id*2],   vOff
-	//   v_add_co_ci_u32 vScr0+1, vcc_lo, s[buf_id*2+1], 0, vcc_lo
+	//   v_add_co_u32    vScr0,   vcc_lo, s[pair*2],   vOff
+	//   v_add_co_ci_u32 vScr0+1, vcc_lo, s[pair*2+1], 0, vcc_lo
 	emit_buf_addr:
 		do
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -669,9 +713,13 @@ else
 				let res0 @ abi.ret0, res1 @ abi.ret1
 				let out_p @ abi.s0, sgpr_lo @ abi.s1, vscr0 @ abi.s2
 
+				if a1:32 >=u 8 then
+					res0 = 0
+					goto .done
+				end
 				out_p = a0
 				sgpr_lo:32 = a1:32
-				sgpr_lo:32 <<= 1            // sgpr_lo = buf_id * 2
+				sgpr_lo:32 <<= 1            // sgpr_lo = pair * 2
 				vscr0:32 = a3:32            // vScr0
 
 				// v_add_co_u32 vScr0, vcc_lo, s_lo, vOff
@@ -1004,26 +1052,48 @@ else
 				mem32[stack + frame.saw_end] = t0:32
 
 				// Fragment shader prologue:
+				//   num_bufs <= 1 (USER_SGPR=6):  prim_mask=s6,  exec_save=s7
+				//   num_bufs >= 2 (USER_SGPR=12): prim_mask=s12, exec_save=s13
 				t0:32 = mem32[stack + frame.stage]
 				if t0:32 == shir.SH_STAGE_FRAGMENT then
+					t0:32 = mem32[stack + frame.num_bufs]
 					t1 = mem64[out_p + RdnaOut.gen]
-					if t1:32 == RDNA_GEN_3 then
-						movi @a1:32, 0xbefd0006
+					if t0:32 >u 1 then
+						if t1:32 == RDNA_GEN_3 then
+							movi @a1:32, 0xbefd000c
+						else
+							movi @a1:32, 0xbefc030c
+						end
 					else
-						movi @a1:32, 0xbefc0306
+						if t1:32 == RDNA_GEN_3 then
+							movi @a1:32, 0xbefd0006
+						else
+							movi @a1:32, 0xbefc0306
+						end
 					end
 					a0 = out_p
 					invoke push_word
 					if res0 == 0 then
 						goto .fail
 					end
+					t0:32 = mem32[stack + frame.num_bufs]
 					t1 = mem64[out_p + RdnaOut.gen]
-					if t1:32 == RDNA_GEN_3 then
-						movi @a1:32, 0xbe87007e
-						movi @a2:32, 0xbefe1c7e
+					if t0:32 >u 1 then
+						if t1:32 == RDNA_GEN_3 then
+							movi @a1:32, 0xbe8d007e
+							movi @a2:32, 0xbefe1c7e
+						else
+							movi @a1:32, 0xbe8d037e
+							movi @a2:32, 0xbefe097e
+						end
 					else
-						movi @a1:32, 0xbe87037e
-						movi @a2:32, 0xbefe097e
+						if t1:32 == RDNA_GEN_3 then
+							movi @a1:32, 0xbe87007e
+							movi @a2:32, 0xbefe1c7e
+						else
+							movi @a1:32, 0xbe87037e
+							movi @a2:32, 0xbefe097e
+						end
 					end
 					a0 = out_p
 					invoke push_pair
@@ -1275,11 +1345,20 @@ else
 					end
 				else
 					if t0:32 == shir.SH_STAGE_FRAGMENT then
+						t0:32 = mem32[stack + frame.num_bufs]
 						t1 = mem64[out_p + RdnaOut.gen]
-						if t1:32 == RDNA_GEN_3 then
-							movi @a1:32, 0x8b7e077e
+						if t0:32 >u 1 then
+							if t1:32 == RDNA_GEN_3 then
+								movi @a1:32, 0x8b7e0d7e
+							else
+								movi @a1:32, 0x877e0d7e
+							end
 						else
-							movi @a1:32, 0x877e077e
+							if t1:32 == RDNA_GEN_3 then
+								movi @a1:32, 0x8b7e077e
+							else
+								movi @a1:32, 0x877e077e
+							end
 						end
 						a0 = out_p
 						invoke push_word
@@ -2148,6 +2227,12 @@ else
 				end
 				sv0:32 = a3:32
 				sv0:32 += RDNA_V0_BASE
+				a0:32 = mem32[stack + frame.stage]
+				invoke _buf_sgpr_pair
+				if res0:32 >=u 8 then
+					goto .fail
+				end
+				a1:32 = res0:32
 				a0 = out_p
 				a2:32 += RDNA_V0_BASE
 				a3:32 = scr0:32
@@ -2188,13 +2273,12 @@ else
 				sv0:32 = a1:32
 				sv0:32 += RDNA_V0_BASE
 				a1:32 = a2:32
-				t1:32 = mem32[stack + frame.stage]
-				if t1:32 == shir.SH_STAGE_VERTEX then
-					if a1:32 >=u 2 then
-						goto .fail
-					end
-					a1:32 += 2
+				a0:32 = mem32[stack + frame.stage]
+				invoke _buf_sgpr_pair
+				if res0:32 >=u 8 then
+					goto .fail
 				end
+				a1:32 = res0:32
 				a2:32 = a3:32
 				a2:32 += RDNA_V0_BASE
 				a3:32 = scr0:32
@@ -2240,8 +2324,14 @@ else
 				sv0:32 += RDNA_V0_BASE
 				a3:32 += RDNA_V0_BASE
 				mem32[stack + frame.tmp0] = a3:32
-				a0 = out_p
+				a0:32 = mem32[stack + frame.stage]
 				a1:32 = a4:32
+				invoke _buf_sgpr_pair
+				if res0:32 >=u 8 then
+					goto .fail
+				end
+				a1:32 = res0:32
+				a0 = out_p
 				a2:32 += RDNA_V0_BASE
 				a3:32 = scr0:32
 				invoke emit_buf_addr
@@ -2299,8 +2389,14 @@ else
 				mem32[stack + frame.tmp0] = t0:32   // vDesired
 				a3:32 += RDNA_V0_BASE
 				mem32[stack + frame.tmp1] = a3:32   // vExpected
-				a0 = out_p
+				a0:32 = mem32[stack + frame.stage]
 				a1:32 = t1:32                       // buf_id
+				invoke _buf_sgpr_pair
+				if res0:32 >=u 8 then
+					goto .fail
+				end
+				a1:32 = res0:32
+				a0 = out_p
 				a2:32 += RDNA_V0_BASE               // vOff
 				a3:32 = scr0:32
 				invoke emit_buf_addr
@@ -2369,8 +2465,14 @@ else
 				sv0:32 += RDNA_V0_BASE              // vDst
 				a3:32 += RDNA_V0_BASE
 				mem32[stack + frame.tmp0] = a3:32   // vVal
-				a0 = out_p
+				a0:32 = mem32[stack + frame.stage]
 				a1:32 = a4:32
+				invoke _buf_sgpr_pair
+				if res0:32 >=u 8 then
+					goto .fail
+				end
+				a1:32 = res0:32
+				a0 = out_p
 				a2:32 += RDNA_V0_BASE
 				a3:32 = scr0:32
 				invoke emit_buf_addr
@@ -2989,71 +3091,58 @@ else
 				t0:32 = a4:32
 				t0:32 <<= 4
 				sv0:32 += t0:32
-				if t1:32 == 0 then
-					// Compute: load T# -> s[56:63], S# -> s[64:67] from s[6:7] (avoids u0..7 / wg_id / CF stack!)
-					movi @a1:32, 0xf40c0e03
-					t1 = mem64[out_p + RdnaOut.gen]
-					if t1:32 == RDNA_GEN_3 then
-						movi @a2:32, 0xf8000000
-					else
-						movi @a2:32, 0xfa000000
-					end
-					a2:32 |= sv0:32
-					a0 = out_p
-					invoke push2
-					if res0 == 0 then
-						goto .fail
-					end
-					sv0:32 += 32
-					movi @a1:32, 0xf4081003
-					t1 = mem64[out_p + RdnaOut.gen]
-					if t1:32 == RDNA_GEN_3 then
-						movi @a2:32, 0xf8000000
-					else
-						movi @a2:32, 0xfa000000
-					end
-					a2:32 |= sv0:32
-					a0 = out_p
-					invoke push2
-					if res0 == 0 then
-						goto .fail
-					end
-				else
+				// sbase: FS uses s[0:1] (0); CS and VS use s[6:7] (3).
+				// T#/S# scratch: CS, VS, and multi-buffer FS (num_bufs > 1) use s[56:63]/s[64:67]
+				// so s[8:15] (VS buffers 0..3 / FS buffers 2..3) and s[12:13] (FS prim_mask/exec_save) are never clobbered!
+				t0:32 = 3
+				a5:32 = 1
+				if t1:32 == shir.SH_STAGE_FRAGMENT then
 					t0:32 = 0
-					if t1:32 == shir.SH_STAGE_VERTEX then
-						t0:32 = 3
+					a3:32 = mem32[stack + frame.num_bufs]
+					if a3:32 <=u 1 then
+						a5:32 = 0
 					end
-					mem32[stack + frame.tmp0] = t0:32
+				end
+				mem32[stack + frame.tmp0] = t0:32
+				mem32[stack + frame.tmp1] = a5:32
+				if a5:32 ~= 0 then
+					movi @a1:32, 0xf40c0e00
+				else
 					movi @a1:32, 0xf40c0200
-					a1:32 |= t0:32
-					t1 = mem64[out_p + RdnaOut.gen]
-					if t1:32 == RDNA_GEN_3 then
-						movi @a2:32, 0xf8000000
-					else
-						movi @a2:32, 0xfa000000
-					end
-					a2:32 |= sv0:32
-					a0 = out_p
-					invoke push2
-					if res0 == 0 then
-						goto .fail
-					end
-					sv0:32 += 32
-					t0:32 = mem32[stack + frame.tmp0]
+				end
+				a1:32 |= t0:32
+				t1 = mem64[out_p + RdnaOut.gen]
+				if t1:32 == RDNA_GEN_3 then
+					movi @a2:32, 0xf8000000
+				else
+					movi @a2:32, 0xfa000000
+				end
+				a2:32 |= sv0:32
+				a0 = out_p
+				invoke push2
+				if res0 == 0 then
+					goto .fail
+				end
+				sv0:32 += 32
+				t0:32 = mem32[stack + frame.tmp0]
+				a5:32 = mem32[stack + frame.tmp1]
+				if a5:32 ~= 0 then
+					movi @a1:32, 0xf4081000
+				else
 					movi @a1:32, 0xf4080400
-					a1:32 |= t0:32
-					t1 = mem64[out_p + RdnaOut.gen]
-					if t1:32 == RDNA_GEN_3 then
-						movi @a2:32, 0xf8000000
-					else
-						movi @a2:32, 0xfa000000
-					end
-					a2:32 |= sv0:32
-					a0 = out_p
-					invoke push2
-					if res0 == 0 then
-						goto .fail
-					end
+				end
+				a1:32 |= t0:32
+				t1 = mem64[out_p + RdnaOut.gen]
+				if t1:32 == RDNA_GEN_3 then
+					movi @a2:32, 0xf8000000
+				else
+					movi @a2:32, 0xfa000000
+				end
+				a2:32 |= sv0:32
+				a0 = out_p
+				invoke push2
+				if res0 == 0 then
+					goto .fail
 				end
 				t1 = mem64[out_p + RdnaOut.gen]
 				if t1:32 == RDNA_GEN_3 then
@@ -3097,13 +3186,14 @@ else
 				t0:32 <<= 8
 				t1 = mem64[out_p + RdnaOut.gen]
 				a3:32 = mem32[stack + frame.stage]
+				a5:32 = mem32[stack + frame.tmp1]
 				if t1:32 == RDNA_GEN_3 then
 					if a3:32 ~= shir.SH_STAGE_FRAGMENT then
 						movi @a1:32, 0xf07c0f04
 					else
 						movi @a1:32, 0xf06c0f04
 					end
-					if a3:32 == 0 then
+					if a5:32 ~= 0 then
 						movi @a2:32, 0x400e0000     // srsrc=s[56:63], ssamp=s[64:67]
 					else
 						movi @a2:32, 0x10020000
@@ -3114,7 +3204,7 @@ else
 					else
 						movi @a1:32, 0xf0800f08
 					end
-					if a3:32 == 0 then
+					if a5:32 ~= 0 then
 						movi @a2:32, 0x020e0000     // srsrc=s[56:63], ssamp=s[64:67]
 					else
 						movi @a2:32, 0x00820000

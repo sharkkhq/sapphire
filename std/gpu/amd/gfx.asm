@@ -15,11 +15,7 @@ import "gfx10_regs.asm" as ag10r
 import "gfx10_3d_regs.asm" as ag3d
 import "pm4.asm" as apm4
 
-if_arch x86
-	bits 64
-end
-
-// Caller-owned AMD RDNA 2 Hardware 3D Draw Descriptor (104 bytes)
+// Caller-owned AMD RDNA 2 Hardware 3D Draw Descriptor (128 bytes)
 struct AmdGfxDrawDesc
 	color_gpu_va:   u64         // +0   256B-aligned linear RGBA8/BGRA8 render target GPU VA
 	width:          u32         // +8   width in pixels (64..16384, multiple of 64 for 256B linear pitch)
@@ -64,6 +60,7 @@ AMD_GFX_DRAW_STATE_ONLY     = 16  // Bind pipeline + clears + NUM_INSTANCES/INDE
 AMD_GFX_DRAW_BLEND_PREMUL   = 32  // CB_BLEND0_CONTROL = ONE / ONE_MINUS_SRC_ALPHA (0x65010501)
 AMD_GFX_DRAW_BLEND_ADDITIVE = 64  // CB_BLEND0_CONTROL = ONE / ONE (0x61010101)
 AMD_GFX_DRAW_DEPTH_NO_WRITE = 128 // DB_DEPTH_CONTROL omits Z_WRITE_ENABLE (transparent pass)
+AMD_GFX_DRAW_PS_MULTI_BUF   = 256 // Fragment shader uses >1 storage buffer (PS USER_SGPR=12)
 
 // GFX10.3 Texture + Sampler Descriptor Slot (48 bytes: 32B T# + 16B S#)
 struct AmdGfxTexSlot
@@ -104,7 +101,7 @@ if_arch x86_64
 		inputs    rdi, rsi
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
-		stack_max 112
+		stack_max 144
 		stack_net 0
 	end
 
@@ -144,6 +141,22 @@ if_arch x86_64
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  r8, r9, r10, r11, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract emit_bind_vs_buf
+		inputs    rdi, rsi, rdx
+		outputs   rax
+		clobbers  rcx, r8, r9, r10, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract emit_bind_fs_buf
+		inputs    rdi, rsi, rdx
+		outputs   rax
+		clobbers  rcx, r8, r9, r10, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -251,7 +264,7 @@ if_arch x86_64
 		// Emits complete self-contained GFX10.3 3D pipeline state + DRAW_INDEX_AUTO + CB/DB cache flush.
 		// Atomically rolls back stream->dwords on invalid inputs or buffer overflow.
 	emit_draw:
-		frame save rbx, r12, r13, locals(ud: u32[8]), align 16
+		frame save rbx, r12, r13, locals(ud: u32[16]), align 16
 			test rdi, rdi
 			jz .fail_no_rb
 			test rsi, rsi
@@ -898,7 +911,7 @@ if_arch x86_64
 			and eax, 0x3f
 			or eax, (0xc0 << ag3d.SPI_SHADER_PGM_RSRC1_VS_FLOAT_MODE_SHIFT) | (3 << ag3d.SPI_SHADER_PGM_RSRC1_VS_VGPR_COMP_CNT_SHIFT) | ag3d.SPI_SHADER_PGM_RSRC1_VS_MEM_ORDERED_MASK | ag3d.SPI_SHADER_PGM_RSRC1_VS_FWD_PROGRESS_MASK
 			mov [rsp + frame.ud + 0], eax
-			mov dword [rsp + frame.ud + 4], 8 << ag3d.SPI_SHADER_PGM_RSRC2_VS_USER_SGPR_SHIFT
+			mov dword [rsp + frame.ud + 4], 16 << ag3d.SPI_SHADER_PGM_RSRC2_VS_USER_SGPR_SHIFT
 			mov rdi, rbx
 			mov esi, ag3d.SPI_SHADER_PGM_RSRC1_VS
 			lea rdx, [rsp + frame.ud]
@@ -936,7 +949,9 @@ if_arch x86_64
 			test rax, rax
 			jz .fail_rb
 
-			// VS USER_DATA 0..7: [vb_lo, vb_hi, vb_stride, 0, vs_unif_lo, vs_unif_hi, tex_tbl_lo, tex_tbl_hi]
+			// VS USER_DATA 0..15:
+			//   s[0:1]=vb_va, s2=vb_stride, s3=0, s[4:5]=vs_unif_va, s[6:7]=tex_tbl_va,
+			//   s[8:9]=buf0 (default vs_unif_va), s[10:15]=buf1..3 (0; override via emit_bind_vs_buf)
 			mov rax, [r12 + AmdGfxDrawDesc.vb_gpu_va]
 			mov [rsp + frame.ud + 0], eax
 			shr rax, 32
@@ -946,16 +961,24 @@ if_arch x86_64
 			mov dword [rsp + frame.ud + 12], 0
 			mov rax, [r12 + AmdGfxDrawDesc.vs_unif_gpu_va]
 			mov [rsp + frame.ud + 16], eax
+			mov [rsp + frame.ud + 32], eax
 			shr rax, 32
 			mov [rsp + frame.ud + 20], eax
+			mov [rsp + frame.ud + 36], eax
 			mov rax, [r12 + AmdGfxDrawDesc.fs_tex_table_gpu_va]
 			mov [rsp + frame.ud + 24], eax
 			shr rax, 32
 			mov [rsp + frame.ud + 28], eax
+			mov dword [rsp + frame.ud + 40], 0
+			mov dword [rsp + frame.ud + 44], 0
+			mov dword [rsp + frame.ud + 48], 0
+			mov dword [rsp + frame.ud + 52], 0
+			mov dword [rsp + frame.ud + 56], 0
+			mov dword [rsp + frame.ud + 60], 0
 			mov rdi, rbx
 			mov esi, ag3d.SPI_SHADER_USER_DATA_VS_0
 			lea rdx, [rsp + frame.ud]
-			mov ecx, 8
+			mov ecx, 16
 			mov r8d, apm4r.PM4_SHADER_TYPE_GFX
 			call apm4.emit_set_sh_regs
 			test rax, rax
@@ -1000,7 +1023,12 @@ if_arch x86_64
 			and eax, 0x3f
 			or eax, (0xc0 << ag3d.SPI_SHADER_PGM_RSRC1_PS_FLOAT_MODE_SHIFT) | ag3d.SPI_SHADER_PGM_RSRC1_PS_MEM_ORDERED_MASK | ag3d.SPI_SHADER_PGM_RSRC1_PS_FWD_PROGRESS_MASK
 			mov [rsp + frame.ud + 0], eax
-			mov dword [rsp + frame.ud + 4], 6 << ag3d.SPI_SHADER_PGM_RSRC2_PS_USER_SGPR_SHIFT
+			mov eax, 6 << ag3d.SPI_SHADER_PGM_RSRC2_PS_USER_SGPR_SHIFT
+			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_PS_MULTI_BUF
+			jz .ps_usgpr_ok
+			mov eax, 12 << ag3d.SPI_SHADER_PGM_RSRC2_PS_USER_SGPR_SHIFT
+		.ps_usgpr_ok:
+			mov [rsp + frame.ud + 4], eax
 			mov rdi, rbx
 			mov esi, ag3d.SPI_SHADER_PGM_RSRC1_PS
 			lea rdx, [rsp + frame.ud]
@@ -1025,7 +1053,9 @@ if_arch x86_64
 			test rax, rax
 			jz .fail_rb
 
-			// PS USER_DATA 0..5: [fs_tex_table_lo, fs_tex_table_hi, 0, 0, fs_unif_lo, fs_unif_hi]
+			// PS USER_DATA 0..5 (or 0..11 when AMD_GFX_DRAW_PS_MULTI_BUF):
+			//   s[0:1]=fs_tex_table_va, s[2:3]=buf0 (0; bind via emit_bind_fs_buf),
+			//   s[4:5]=fs_unif_va, s[6:11]=buf1..3 (0 when multi-buf)
 			mov rax, [r12 + AmdGfxDrawDesc.fs_tex_table_gpu_va]
 			mov [rsp + frame.ud + 0], eax
 			shr rax, 32
@@ -1036,10 +1066,20 @@ if_arch x86_64
 			mov [rsp + frame.ud + 16], eax
 			shr rax, 32
 			mov [rsp + frame.ud + 20], eax
+			mov ecx, 6
+			test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_PS_MULTI_BUF
+			jz .ps_ud_emit
+			mov dword [rsp + frame.ud + 24], 0
+			mov dword [rsp + frame.ud + 28], 0
+			mov dword [rsp + frame.ud + 32], 0
+			mov dword [rsp + frame.ud + 36], 0
+			mov dword [rsp + frame.ud + 40], 0
+			mov dword [rsp + frame.ud + 44], 0
+			mov ecx, 12
+		.ps_ud_emit:
 			mov rdi, rbx
 			mov esi, ag3d.SPI_SHADER_USER_DATA_PS_0
 			lea rdx, [rsp + frame.ud]
-			mov ecx, 6
 			mov r8d, apm4r.PM4_SHADER_TYPE_GFX
 			call apm4.emit_set_sh_regs
 			test rax, rax
@@ -1747,22 +1787,26 @@ if_arch x86_64
 		mov r10, [rdi + apm4.AmdPm4Stream.base]
 		test r10, r10
 		jz .fail
-		lea r9, [r8 + 13]           // worst case: 4 (SH) + 4 (SET_BASE) + 5 (DRAW_INDEX_INDIRECT)
+		lea r9, [r8 + 17]           // worst case: 4 (VS_4..5) + 4 (VS_8..9) + 4 (SET_BASE) + 5 (DRAW_INDEX_INDIRECT)
 		cmp r9, [rdi + apm4.AmdPm4Stream.cap]
 		ja .fail
 		lea r10, [r10 + r8 * 4]
 
-		// Optional VS_4..5 update (vs_buf0_va / vs_unif_va)
+		// Optional VS_4..5 (vs_unif_va) + VS_8..9 (vs_buf0_va) update
 		test rsi, rsi
 		jz .set_base
+		mov rax, rsi
+		shr rax, 32
 		mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
 		mov dword [r10 + 4], ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 16) - apm4r.SI_SH_REG_OFFSET) >> 2
 		mov [r10 + 8], esi
-		mov rax, rsi
-		shr rax, 32
 		mov [r10 + 12], eax
-		add r10, 16
-		add r8, 4
+		mov dword [r10 + 16], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+		mov dword [r10 + 20], ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 32) - apm4r.SI_SH_REG_OFFSET) >> 2
+		mov [r10 + 24], esi
+		mov [r10 + 28], eax
+		add r10, 32
+		add r8, 8
 
 	.set_base:
 		mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_BASE << apm4r.PM4_OPCODE_SHIFT)
@@ -1779,6 +1823,72 @@ if_arch x86_64
 		mov dword [r10 + 32], apm4r.DI_SRC_SEL_DMA
 		add r8, 9
 		mov [rdi + apm4.AmdPm4Stream.dwords], r8
+		mov eax, 1
+		ret
+	.fail:
+		xor eax, eax
+		ret
+
+		// emit_bind_vs_buf(rdi=AmdPm4Stream*, esi=slot(0..3), rdx=buf_gpu_va) -> rax=1/0
+		// Binds VS storage buffer slot 0..3 to SPI_SHADER_USER_DATA_VS_(8 + slot*2 .. 9 + slot*2).
+	emit_bind_vs_buf:
+		test rdi, rdi
+		jz .fail
+		cmp esi, 4
+		jae .fail
+		mov r8, [rdi + apm4.AmdPm4Stream.dwords]
+		mov r10, [rdi + apm4.AmdPm4Stream.base]
+		test r10, r10
+		jz .fail
+		lea r9, [r8 + 4]
+		cmp r9, [rdi + apm4.AmdPm4Stream.cap]
+		ja .fail
+		lea r10, [r10 + r8 * 4]
+		mov ecx, esi
+		shl ecx, 1
+		add ecx, ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 32) - apm4r.SI_SH_REG_OFFSET) >> 2
+		mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+		mov [r10 + 4], ecx
+		mov [r10 + 8], edx
+		mov rax, rdx
+		shr rax, 32
+		mov [r10 + 12], eax
+		mov [rdi + apm4.AmdPm4Stream.dwords], r9
+		mov eax, 1
+		ret
+	.fail:
+		xor eax, eax
+		ret
+
+		// emit_bind_fs_buf(rdi=AmdPm4Stream*, esi=slot(0..3), rdx=buf_gpu_va) -> rax=1/0
+		// Binds FS storage buffer slot 0 -> PS_2..3 (s[2:3]), slots 1..3 -> PS_6..11 (s[6:11]).
+	emit_bind_fs_buf:
+		test rdi, rdi
+		jz .fail
+		cmp esi, 4
+		jae .fail
+		mov r8, [rdi + apm4.AmdPm4Stream.dwords]
+		mov r10, [rdi + apm4.AmdPm4Stream.base]
+		test r10, r10
+		jz .fail
+		lea r9, [r8 + 4]
+		cmp r9, [rdi + apm4.AmdPm4Stream.cap]
+		ja .fail
+		lea r10, [r10 + r8 * 4]
+		mov ecx, ((ag3d.SPI_SHADER_USER_DATA_PS_0 + 8) - apm4r.SI_SH_REG_OFFSET) >> 2
+		test esi, esi
+		jz .reg_ok
+		mov ecx, esi
+		shl ecx, 1
+		add ecx, ((ag3d.SPI_SHADER_USER_DATA_PS_0 + 16) - apm4r.SI_SH_REG_OFFSET) >> 2
+	.reg_ok:
+		mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+		mov [r10 + 4], ecx
+		mov [r10 + 8], edx
+		mov rax, rdx
+		shr rax, 32
+		mov [r10 + 12], eax
+		mov [rdi + apm4.AmdPm4Stream.dwords], r9
 		mov eax, 1
 		ret
 	.fail:
