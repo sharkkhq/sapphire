@@ -2,8 +2,8 @@
 bits 64
 core_ops:
     mov r10, rdi
-    mov r10, 0
-    mov r10, 65535
+    mov r10d, 0
+    mov r10d, 65535
     mov r10, -65536
     mov r10d, 42
     mov r10d, esi

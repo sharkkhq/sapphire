@@ -28,10 +28,11 @@ struct ExtCtx
 	al_wline:  u64              // u64[6]: last writer line per role bit
 	al_loops:  u64              // loop alias-state stack, stride ALF_SIZE (128), max 128
 	last_at:   u64              // alias cstr captured by parse_port_at_reg
-	al_lbls:   u64              // pending forward-goto label-join table: {name(0), mask(8)}, stride 16, max 64
+	al_lbls:    u64             // pending forward-goto label-join table: {name(0), mask(8)}, stride 16, max 64
 	al_lbl_len: u64             // number of entries in al_lbls
+	last_term:  u64             // 1 if previous emitted statement was a terminator (ret/goto/break/continue/tail_invoke*)
 end
-assert ExtCtx.SIZE == 208
+assert ExtCtx.SIZE == 216
 
 EC_TOKS      = ExtCtx.toks
 EC_NTOKS     = ExtCtx.ntoks
@@ -59,6 +60,7 @@ EC_AL_LOOPS  = ExtCtx.al_loops
 EC_LAST_AT   = ExtCtx.last_at
 EC_AL_LBLS   = ExtCtx.al_lbls
 EC_AL_LBLLEN = ExtCtx.al_lbl_len
+EC_LAST_TERM = ExtCtx.last_term
 EC_SIZE      = ExtCtx.SIZE
 
 // Loop alias-state frame (128 bytes)
@@ -424,6 +426,28 @@ contract find_alias
 	stack_net 0
 end
 
+contract fill_all_port_abis
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract find_alias_for_abi
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract try_eval_port_int_quiet
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.arg1, abi.arg2
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract resolve_reg
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
@@ -575,7 +599,7 @@ contract check_unmapped_pin
 	stack_net 0
 end
 contract bind_alias
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 640
@@ -610,8 +634,8 @@ contract aop_mem
 end
 contract emit_mov_imm
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 640
 	stack_net 0
 end
 contract emit_copy
@@ -715,6 +739,12 @@ contract emit_jump_priv
 	stack_net 0
 end
 contract emit_false_branch
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+contract emit_true_branch
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.volatile_gp, flags
 	stack_max 768
@@ -1464,6 +1494,215 @@ find_alias:
 		ret
 	end
 
+// fill_all_port_abis(a0=out_u64_6)
+// Fills out[0..5] with active ABI, counterpart ABI, then remaining canonical profiles.
+fill_all_port_abis:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let out @ abi.s0, n @ abi.s1, i @ abi.s2, cand @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			out = a0
+			t0 = mem64[state + sapphire.ST_ABI]
+			mem64[out] = t0
+			n = 1
+			invoke other_port_abi
+			t0 = mem64[out]
+			if r0 ~= t0 then
+				mem64[out + 8] = r0
+				n = 2
+			end
+			i = 0
+			while i <s 6 do
+				addr.near @t0, ext_canon_abis
+				t1 = i
+				t1 <<= 3
+				t1 += t0
+				cand = mem64[t1]
+				a1 = 0
+				a2 = 0
+				while a1 <s n do
+					t0 = a1
+					t0 <<= 3
+					t0 += out
+					t1 = mem64[t0]
+					if t1 == cand then
+						a2 = 1
+						break
+					end
+					a1 += 1
+				end
+				if a2 == 0 then
+					t0 = n
+					t0 <<= 3
+					t0 += out
+					mem64[t0] = cand
+					n += 1
+				end
+				i += 1
+			end
+		end
+		ret
+	end
+
+// find_alias_for_abi(a0=ctx, a1=name, a2=prof) -> r0=reg_num or -1
+find_alias_for_abi:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let ctx @ abi.s0, name @ abi.s1, prof @ abi.s2, idx @ abi.s3, aliases @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			name = a1
+			prof = a2
+			idx = mem64[ctx + EC_ALIAS_LEN]
+			aliases = mem64[ctx + EC_ALIASES]
+			if idx ~= 0 then
+				repeat
+					idx -= 1
+					t0 = idx
+					t0 <<= 5
+					t0 += aliases
+					a1 = mem64[t0]
+					a0 = name
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = idx
+						t0 <<= 5
+						t0 += aliases
+						a1 = mem64[t0 + 24]
+						if a1 ~= 0 then
+							t1 = mem64[state + sapphire.ST_ABI]
+							if prof ~= t1 then
+								a0 = prof
+								invoke core_abi.abi_resolve_role_for
+								if r0 == 1 then
+									r0 = a1
+								else
+									r0 = -1
+								end
+								goto .fafa_ret
+							end
+						end
+						r0 = mem64[t0 + 8]
+						goto .fafa_ret
+					end
+				until idx == 0
+			end
+			t0 = mem64[ctx + EC_PORTABLE]
+			if t0 ~= 0 then
+				a0 = name
+				invoke core_abi.pin_find
+				if r0 ~= 0 then
+					idx = r0
+					if prof >=s 1 then
+						if prof <=s 6 then
+							a0 = idx
+							invoke core_abi.pin_active_reg
+							if r0 >=s 0 then
+								invoke other_port_abi
+								t0 = r0
+								t0 -= 1
+								t0 <<= 3
+								t0 += core_abi.PIN_REGS
+								t1 = mem64[idx + t0]
+								if t1 >=s 0 then
+									t0 = prof
+									t0 -= 1
+									t0 <<= 3
+									t0 += core_abi.PIN_REGS
+									r0 = mem64[idx + t0]
+									if r0 >=s 0 then
+										goto .fafa_ret
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			r0 = -1
+			.fafa_ret:
+		end
+		ret
+	end
+
+// try_eval_port_int_quiet(a0=ctx, a1=expr) -> r0=lo, a1=hi, a2=ok(1/0)
+// Matches C17 asm_try_eval_port_int_quiet: evaluates label-independent constant integer quietly.
+try_eval_port_int_quiet:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, r0 @ abi.ret0
+		let ctx @ abi.s0, ex @ abi.s1, ec @ abi.s2, dq @ abi.s3, reg @ abi.s4
+		assert_distinct r0, a1, a2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			ex = a1
+			if ex == 0 then
+				r0 = 0
+				a1 = 0
+				a2 = 0
+				goto .tpi_ret
+			end
+			t0 = mem64[ex + sapphire.EX_KIND]
+			if t0 == sapphire.EXPR_INT then
+				r0 = mem64[ex + sapphire.EX_LO]
+				a1 = mem64[ex + sapphire.EX_HI]
+				a2 = 1
+				goto .tpi_ret
+			end
+			ec = mem64[state + sapphire.ST_ERR_COUNT]
+			dq = mem64[state + sapphire.ST_DIAG_QUIET]
+			reg = mem64[state + sapphire.ST_EVAL_REGION]
+			t0 = mem64[ctx + EC_MOD]
+			mem64[state + sapphire.ST_CUR_MOD] = t0
+			t0 = mem64[ctx + EC_SCOPE_PTR]
+			t0 = mem64[t0]
+			mem64[state + sapphire.ST_CUR_SCOPE] = t0
+			t0 = mem64[ctx + EC_FRAME]
+			if t0 ~= 0 then
+				t0 = mem64[t0 + frames.FR_ID]
+			end
+			mem64[state + sapphire.ST_EVAL_FRAME] = t0
+			t0 = -1
+			mem64[state + sapphire.ST_EVAL_REGION] = t0
+			t0 = 0
+			mem64[state + sapphire.ST_LAYOUT_ONLY] = t0
+			mem64[state + sapphire.ST_ALLOW_UNRES] = t0
+			t0 = 1
+			mem64[state + sapphire.ST_DOLLAR_INV] = t0
+			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+			t0 = -1
+			t0 >>= 1
+			mem64[state + sapphire.ST_MAX_ORD] = t0
+			invoke core.reset_const_caches
+			a0 = ex
+			invoke expr.eval
+			t0 = 0
+			mem64[state + sapphire.ST_EVAL_FRAME] = t0
+			mem64[state + sapphire.ST_DOLLAR_INV] = t0
+			mem64[state + sapphire.ST_DIAG_QUIET] = dq
+			mem64[state + sapphire.ST_EVAL_REGION] = reg
+			t0 = mem64[state + sapphire.ST_ERR_COUNT]
+			if t0 == ec then
+				if a3 ~= 0 then
+					t0 = a2
+					t0 &= sapphire.EVF_UNRES | sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP
+					if t0 == 0 then
+						a2 = 1
+						goto .tpi_ret
+					end
+				end
+			end
+			mem64[state + sapphire.ST_ERR_COUNT] = ec
+			r0 = 0
+			a1 = 0
+			a2 = 0
+			.tpi_ret:
+		end
+		ret
+	end
+
 // ---- Cross-Target `let` Alias Clobber Tracker (#42, #96, #98) ----
 // Cross-ABI simultaneous reaching-writer & ret-clobber mask (`EC_AL_MASK`):
 //   slot 0 (aapcs64 x0):   bit 0 = arg0, bit 1 = ret0
@@ -1479,8 +1718,11 @@ al_role_bit:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, align 16
-			t0 = mem64[a0 + EC_AL_WNAME]
+		let ctx @ abi.s0, name @ abi.s1, idx @ abi.s2, aliases @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ctx = a0
+			name = a1
+			t0 = mem64[ctx + EC_AL_WNAME]
 			if t0 == 0 then
 				r0 = -1
 				goto .arb_ret
@@ -1534,6 +1776,38 @@ al_role_bit:
 					r0 = 2
 					goto .arb_ret
 				elseif r1 == 2 then
+					if t0 == sapphire.ABI_WIN64_X64 then
+						// On win64_x64 both abi.arg1 and abi.ret1 resolve to (x1, rdx);
+						// disambiguate via the alias's recorded abi_role (+24).
+						idx = mem64[ctx + EC_ALIAS_LEN]
+						aliases = mem64[ctx + EC_ALIASES]
+						if idx ~= 0 then
+							repeat
+								idx -= 1
+								t0 = idx
+								t0 <<= 5
+								t0 += aliases
+								a1 = mem64[t0]
+								a0 = name
+								invoke sys.streq
+								if r0 ~= 0 then
+									t0 = idx
+									t0 <<= 5
+									t0 += aliases
+									a0 = mem64[t0 + 24]
+									if a0 ~= 0 then
+										addr.near @a1, ext_s_arg1
+										invoke sys.streq
+										if r0 ~= 0 then
+											r0 = 2
+											goto .arb_ret
+										end
+									end
+									break
+								end
+							until idx == 0
+						end
+					end
 					r0 = 3
 					goto .arb_ret
 				end
@@ -2499,27 +2773,26 @@ al_check_invoke:
 							invoke al_record
 						end
 					end
-					// Slot 2: arg2 (rdx=4 on sysv/darwin_x64, r8=256 on win64_x64, x2=4 on a64) vs bit 5 (ret1)
-					t0 = mem64[ct + sapphire.CT_IN_MASK]
+					// Slot 2: arg2 (rdx=4 on sysv/darwin_x64, x2=4 on a64) vs bit 5 (ret1).
+					// On win64_x64 arg2 is r8 (does not collide with ret1 rdx or a64 x1).
 					t1 = mem64[state + sapphire.ST_ABI]
-					if t1 == sapphire.ABI_WIN64_X64 then
-						t0 &= 256
-					else
+					if t1 ~= sapphire.ABI_WIN64_X64 then
+						t0 = mem64[ct + sapphire.CT_IN_MASK]
 						t0 &= 4
-					end
-					if t0 ~= 0 then
-						a0 = mask
-						a0 &= 32
-						if a0 ~= 0 then
-							a0 = ctx
-							a1 = line
-							addr.near @a2, ext_al_arg2
-							t0 = mem64[ctx + EC_AL_WNAME]
-							a3 = mem64[t0 + 40]
-							t0 = mem64[ctx + EC_AL_WLINE]
-							a4 = mem64[t0 + 40]
-							a5 = 2
-							invoke al_record
+						if t0 ~= 0 then
+							a0 = mask
+							a0 &= 32
+							if a0 ~= 0 then
+								a0 = ctx
+								a1 = line
+								addr.near @a2, ext_al_arg2
+								t0 = mem64[ctx + EC_AL_WNAME]
+								a3 = mem64[t0 + 40]
+								t0 = mem64[ctx + EC_AL_WLINE]
+								a4 = mem64[t0 + 40]
+								a5 = 2
+								invoke al_record
+							end
 						end
 					end
 				end
@@ -2862,18 +3135,19 @@ compound_to_binop:
 		ret
 	end
 
-// bind_alias(a0=ctx, a1=name, a2=reg, a3=line, a4=reg_other) -> r0=ok
+// bind_alias(a0=ctx, a1=name, a2=reg, a3=line, a4=reg_other, a5=role_name) -> r0=ok
 bind_alias:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let ctx @ abi.s0, name @ abi.s1, reg @ abi.s2, line @ abi.s3, reg_o @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(role_nm: u64), align 16
 			ctx = a0
 			name = a1
 			reg = a2
 			line = a3
 			reg_o = a4
+			mem64[stack + frame.role_nm] = a5
 
 			a0 = name
 			invoke is_syntax_word
@@ -2945,6 +3219,8 @@ bind_alias:
 			mem64[a2] = name
 			mem64[a2 + 8] = reg
 			mem64[a2 + 16] = reg_o
+			t1 = mem64[stack + frame.role_nm]
+			mem64[a2 + 24] = t1
 			t0 += 1
 			mem64[ctx + EC_ALIAS_LEN] = t0
 			r0 = 1
@@ -3160,6 +3436,8 @@ emit_stmt:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0
+		t0 = 0
+		mem64[a0 + EC_LAST_TERM] = t0
 		a5 = a2
 		a4 = mem64[a0 + EC_FILE]
 		a3 = mem64[a0 + EC_BITS]
@@ -3353,19 +3631,37 @@ aop_imm:
 
 // ---- Semantic Instruction Emitters (arch-dispatched) ----
 
-// emit_mov_imm(a0=ctx, a1=dst, a2=expr_ptr, a3=line)
+// emit_mov_imm(a0=ctx, a1=dst, a2=expr_ptr, a3=line) -> r0=x86_insn_or_0 (non-zero when x86-64 64-bit mov may narrow via PCHK_K_MOV)
 emit_mov_imm:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, r0 @ abi.ret0
 		let ctx @ abi.s0, dst @ abi.s1, expr_p @ abi.s2, line @ abi.s3, insn @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(use_r32: u64), align 16
 			ctx = a0
 			dst = a1
 			expr_p = a2
 			line = a3
 			t0 = mem64[state + sapphire.ST_ARCH]
 			if t0 ~= sapphire.ARCH_AARCH64 then
+				t0 = mem64[ctx + EC_W32]
+				mem64[stack + frame.use_r32] = t0
+				if t0 == 0 then
+					a0 = ctx
+					a1 = expr_p
+					invoke try_eval_port_int_quiet
+					if a2 ~= 0 then
+						if a1 == 0 then
+							t0 = r0
+							t0 >>= 32
+							if t0 == 0 then
+								t0 = 1
+								mem64[stack + frame.use_r32] = t0
+							end
+						end
+					end
+				end
+				a0 = ctx
 				addr.near @a1, ext_mn_mov
 				a2 = 2
 				a3 = line
@@ -3373,7 +3669,7 @@ emit_mov_imm:
 				insn = r0
 				a0 = insn
 				a0 += x86_enc.XI_OPS
-				t0 = mem64[ctx + EC_W32]
+				t0 = mem64[stack + frame.use_r32]
 				if t0 ~= 0 then
 					a1 = x86_enc.XR_GP32
 				else
@@ -3391,6 +3687,12 @@ emit_mov_imm:
 				a1 = insn
 				a2 = line
 				invoke emit_stmt
+				t0 = mem64[ctx + EC_W32]
+				if t0 == 0 then
+					r0 = insn
+				else
+					r0 = 0
+				end
 			else
 				addr.near @a1, ext_mn_mov
 				a2 = 2
@@ -3417,6 +3719,7 @@ emit_mov_imm:
 				a1 = insn
 				a2 = line
 				invoke emit_stmt
+				r0 = 0
 			end
 		end
 		ret
@@ -5016,6 +5319,236 @@ emit_false_branch:
 		ret
 	end
 
+// emit_true_branch(a0=ctx, a1=guard_ptr, a2=target_expr, a3=line)
+// Emits a direct branch to target_expr when guard is TRUE (for `if <guard> then break|continue|goto end`).
+emit_true_branch:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let ctx @ abi.s0, g @ abi.s1, line @ abi.s2, kind @ abi.s3, tgt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(insn: u64), align 16
+			ctx = a0
+			g = a1
+			tgt = a2
+			line = a3
+			kind = mem64[g + EG_KIND]
+
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 ~= sapphire.ARCH_AARCH64 then
+				if kind <=s GK_Z then
+					a0 = ctx
+					addr.near @a1, ext_mn_test
+					a2 = 2
+					a3 = line
+					invoke alloc_x86
+					mem64[stack + frame.insn] = r0
+					a0 := r0
+					a0 += x86_enc.XI_OPS
+					t0 = mem64[g + EG_REG]
+					t1 = t0
+					t1 &= 0x100
+					if t1 ~= 0 then
+						a1 = x86_enc.XR_GP32
+					else
+						a1 = x86_enc.XR_GP64
+					end
+					a2 = t0
+					a2 &= 0xFF
+					a3 = line
+					invoke xop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+					t0 = mem64[g + EG_REG]
+					t1 = t0
+					t1 &= 0x100
+					if t1 ~= 0 then
+						a1 = x86_enc.XR_GP32
+					else
+						a1 = x86_enc.XR_GP64
+					end
+					a2 = t0
+					a2 &= 0xFF
+					a3 = line
+					invoke xop_reg
+					a0 = ctx
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke emit_stmt
+				elseif kind >=s GK_CMP_EQ then
+					a0 = ctx
+					addr.near @a1, ext_mn_cmp
+					a2 = 2
+					a3 = line
+					invoke alloc_x86
+					mem64[stack + frame.insn] = r0
+					a0 := r0
+					a0 += x86_enc.XI_OPS
+					t0 = mem64[g + EG_REG]
+					t1 = t0
+					t1 &= 0x100
+					if t1 ~= 0 then
+						a1 = x86_enc.XR_GP32
+					else
+						a1 = x86_enc.XR_GP64
+					end
+					a2 = t0
+					a2 &= 0xFF
+					a3 = line
+					invoke xop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+					t0 = mem64[g + EG_RHS_REG]
+					if t0 ~= 0 then
+						t0 = mem64[g + EG_REG]
+						t1 = t0
+						t1 &= 0x100
+						if t1 ~= 0 then
+							a1 = x86_enc.XR_GP32
+						else
+							a1 = x86_enc.XR_GP64
+						end
+						a2 = mem64[g + EG_RHS_VAL]
+						a3 = line
+						invoke xop_reg
+					else
+						a1 = mem64[g + EG_RHS_VAL]
+						a2 = line
+						invoke xop_imm
+					end
+					a0 = ctx
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke emit_stmt
+				end
+
+				addr.near @t0, ext_x86_tjcc_tbl
+				a1 = mem64[t0 + kind * 8]
+				a1 += t0
+				a0 = ctx
+				a2 = 1
+				a3 = line
+				invoke alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 := r0
+				a0 += x86_enc.XI_OPS
+				a1 = tgt
+				a2 = line
+				invoke xop_imm
+				a0 = ctx
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke emit_stmt
+			else
+				if kind == GK_NZ then
+					addr.near @a1, ext_mn_cbnz
+					goto .etb_a_cb_go
+				end
+				if kind == GK_Z then
+					addr.near @a1, ext_mn_cbz
+					.etb_a_cb_go:
+					a0 = ctx
+					a2 = 2
+					a3 = line
+					invoke alloc_a64
+					mem64[stack + frame.insn] = r0
+					a0 := r0
+					a0 += a64_enc.AI_OPS
+					t0 = mem64[g + EG_REG]
+					t1 = t0
+					t1 &= 0x100
+					if t1 ~= 0 then
+						a1 = a64_enc.RCLS_W
+					else
+						a1 = a64_enc.RCLS_X
+					end
+					a2 = t0
+					a2 &= 0xFF
+					a3 = line
+					invoke aop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+					a1 = tgt
+					a2 = line
+					invoke aop_imm
+					a0 = ctx
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke emit_stmt
+					goto .etb_ret
+				end
+
+				if kind >=s GK_CMP_EQ then
+					a0 = ctx
+					addr.near @a1, ext_mn_cmp
+					a2 = 2
+					a3 = line
+					invoke alloc_a64
+					mem64[stack + frame.insn] = r0
+					a0 := r0
+					a0 += a64_enc.AI_OPS
+					t0 = mem64[g + EG_REG]
+					t1 = t0
+					t1 &= 0x100
+					if t1 ~= 0 then
+						a1 = a64_enc.RCLS_W
+					else
+						a1 = a64_enc.RCLS_X
+					end
+					a2 = t0
+					a2 &= 0xFF
+					a3 = line
+					invoke aop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+					t0 = mem64[g + EG_RHS_REG]
+					if t0 ~= 0 then
+						t0 = mem64[g + EG_REG]
+						t1 = t0
+						t1 &= 0x100
+						if t1 ~= 0 then
+							a1 = a64_enc.RCLS_W
+						else
+							a1 = a64_enc.RCLS_X
+						end
+						a2 = mem64[g + EG_RHS_VAL]
+						a3 = line
+						invoke aop_reg
+					else
+						a1 = mem64[g + EG_RHS_VAL]
+						a2 = line
+						invoke aop_imm
+					end
+					a0 = ctx
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke emit_stmt
+				end
+
+				addr.near @t0, ext_a64_tbcc_tbl
+				t1 = kind
+				t1 -= 2
+				a1 = mem64[t0 + t1 * 8]
+				a1 += t0
+				a0 = ctx
+				a2 = 1
+				a3 = line
+				invoke alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 := r0
+				a0 += a64_enc.AI_OPS
+				a1 = tgt
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke emit_stmt
+			end
+			.etb_ret:
+		end
+		ret
+	end
+
 // emit_direct_match_br(a0=ctx, a1=reg, a2=is_zero, a3=case_expr, a4=target_expr, a5=line)
 // Direct dispatch: branches directly to explicit target_expr when reg == case_val (0 skip/exit jumps)
 emit_direct_match_br:
@@ -5181,6 +5714,8 @@ place_priv:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0
+		t0 = 0
+		mem64[a0 + EC_LAST_TERM] = t0
 		a5 = a2
 		a4 = mem64[a0 + EC_FILE]
 		a3 = mem64[a0 + EC_BITS]
@@ -5582,6 +6117,32 @@ parse_guard:
 				goto .fail
 			end
 			cur = r0
+			// Named-0 constant folding: `r == ZERO` / `r ~= (TWO - 2)` -> GK_Z / GK_NZ
+			t0 = mem64[g + EG_KIND]
+			if t0 == GK_CMP_EQ then
+				goto .pg_fold_z
+			elseif t0 == GK_CMP_NE then
+				.pg_fold_z:
+				a0 = ctx
+				a1 = cur
+				invoke try_eval_port_int_quiet
+				if a2 ~= 0 then
+					r0 |= a1
+					if r0 == 0 then
+						t0 = mem64[g + EG_KIND]
+						if t0 == GK_CMP_EQ then
+							t1 = GK_Z
+						else
+							t1 = GK_NZ
+						end
+						mem64[g + EG_KIND] = t1
+						t0 = 0
+						mem64[g + EG_RHS_REG] = t0
+						mem64[g + EG_RHS_VAL] = t0
+						goto .chk_stop
+					end
+				end
+			end
 			t0 = mem64[ctx + EC_PORTABLE]
 			if t0 ~= 0 then
 				addr_stack @a0, frame.pca
@@ -5697,9 +6258,9 @@ parse_guard:
 parse_let:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let t0 @ abi.t0, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, aname @ abi.s2, rname @ abi.s3, rnum @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_o: u64, oabi: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_o: u64, oabi: u64, profs: u64[6], pi: u64, pv: u64), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -5807,32 +6368,48 @@ parse_let:
 					invoke skip_eol
 					goto .ret
 				end
-				// Cross-arch invariant: resolve counterpart portable profile reg and check pin conflict
-				invoke other_port_abi
-				mem64[stack + frame.oabi] = r0
-				a0 := r0
-				a1 = rname
-				invoke core_abi.abi_resolve_role_for
-				if r0 == 1 then
-					mem64[stack + frame.reg_o] = a1
-					a0 = mem64[stack + frame.oabi]
-					invoke core_abi.pin_find_by_reg
-					if r0 ~= 0 then
-						a4 = mem64[r0 + core_abi.PIN_NAME]
-						a0 = mem64[ctx + EC_FILE]
-						a1 = line
-						a2 = mem64[stack + frame.reg_o]
-						a3 = rname
-						a5 = mem64[stack + frame.oabi]
-						invoke core_abi.err_pin_reserved_for
-						a0 = ctx
-						invoke skip_eol
-						goto .ret
+				// Cross-arch invariant: resolve counterpart portable profile reg and check pin conflict across all 6 ABIs
+				addr_stack @a0, frame.profs
+				invoke fill_all_port_abis
+				t0 = 1
+				mem64[stack + frame.pi] = t0
+				while t0 <s 6 do
+					addr_stack @t1, frame.profs
+					t0 <<= 3
+					t1 += t0
+					a0 = mem64[t1]
+					mem64[stack + frame.oabi] = a0
+					a1 = rname
+					invoke core_abi.abi_resolve_role_for
+					if r0 == 1 then
+						mem64[stack + frame.pv] = a1
+						t0 = mem64[stack + frame.pi]
+						if t0 == 1 then
+							mem64[stack + frame.reg_o] = a1
+						end
+						a0 = mem64[stack + frame.oabi]
+						invoke core_abi.pin_find_by_reg
+						if r0 ~= 0 then
+							a4 = mem64[r0 + core_abi.PIN_NAME]
+							a0 = mem64[ctx + EC_FILE]
+							a1 = line
+							a2 = mem64[stack + frame.pv]
+							a3 = rname
+							a5 = mem64[stack + frame.oabi]
+							invoke core_abi.err_pin_reserved_for
+							a0 = ctx
+							invoke skip_eol
+							goto .ret
+						end
 					end
+					t0 = mem64[stack + frame.pi]
+					t0 += 1
+					mem64[stack + frame.pi] = t0
 				end
 			end
 			a2 = rnum
 			a4 = mem64[stack + frame.reg_o]
+			a5 = rname
 			goto .let_do_bind
 
 			.let_phys:
@@ -5874,6 +6451,7 @@ parse_let:
 			end
 			a2 = r0
 			a4 = -1
+			a5 = 0
 
 			.let_do_bind:
 			a0 = ctx
@@ -6627,6 +7205,13 @@ parse_binop_rhs:
 					end
 					t1 = mem64[ctx + EC_PORTABLE]
 					if t1 ~= 0 then
+						a0 = ctx
+						a1 = mem64[tok + sapphire.TK_TEXT]
+						a2 = line
+						invoke check_unmapped_pin
+						if r0 ~= 0 then
+							goto .skip_ret
+						end
 						a0 = mem64[tok + sapphire.TK_TEXT]
 						invoke is_any_arch_reg
 						if r0 ~= 0 then
@@ -6672,8 +7257,19 @@ parse_binop_rhs:
 			goto .ret
 
 			.chk_addsub_const:
+			if t0 == sapphire.TOK_INT then
+				a0 = ctx
+				a1 = 1
+				invoke peek_tok
+				a0 := r0
+				invoke is_eol
+				if r0 ~= 0 then
+					goto .adv_single
+				end
+				goto .addsub_parse_ce
+			end
 			if t0 ~= sapphire.TOK_IDENT then
-				goto .adv_single
+				goto .addsub_parse_ce
 			end
 			a0 = ctx
 			a1 = 1
@@ -6712,6 +7308,7 @@ parse_binop_rhs:
 					end
 				end
 			end
+			.addsub_parse_ce:
 			a0 = mem64[ctx + EC_TOKS]
 			a1 = mem64[ctx + EC_NTOKS]
 			a2 = mem64[ctx + EC_POS_PTR]
@@ -8170,20 +8767,6 @@ parse_assign:
 				goto .skip_ret
 			end
 			cur = r0
-			t0 = mem64[ctx + EC_PORTABLE]
-			if t0 ~= 0 then
-				addr_stack @a0, frame.pca
-				mem64[a0 + PCA_CTX] = ctx
-				t0 = PCHK_K_MOV
-				mem64[a0 + PCA_KIND] = t0
-				mem64[a0 + PCA_EXPR] = cur
-				t0 = 0
-				mem64[a0 + PCA_SLOT] = t0
-				mem64[a0 + PCA_AUX1] = t0
-				mem64[a0 + PCA_AUX2] = t0
-				mem64[a0 + PCA_LINE] = line
-				invoke record_port_check
-			end
 			a0 = ctx
 			invoke expect_eol
 			a0 = ctx
@@ -8191,6 +8774,21 @@ parse_assign:
 			a2 = cur
 			a3 = line
 			invoke emit_mov_imm
+			t0 = mem64[ctx + EC_PORTABLE]
+			if t0 ~= 0 then
+				a1 = r0
+				addr_stack @a0, frame.pca
+				mem64[a0 + PCA_CTX] = ctx
+				t0 = PCHK_K_MOV
+				mem64[a0 + PCA_KIND] = t0
+				mem64[a0 + PCA_EXPR] = cur
+				mem64[a0 + PCA_SLOT] = a1
+				t0 = 0
+				mem64[a0 + PCA_AUX1] = t0
+				mem64[a0 + PCA_AUX2] = t0
+				mem64[a0 + PCA_LINE] = line
+				invoke record_port_check
+			end
 			a0 = ctx
 			a1 = dname
 			a2 = line
@@ -8461,6 +9059,8 @@ parse_goto:
 			a1 = tgt
 			a2 = line
 			invoke emit_jump_expr
+			a0 = 1
+			mem64[ctx + EC_LAST_TERM] = a0
 			a0 = ctx
 			a1 = tgt
 			a2 = mem64[ctx + EC_AL_MASK]
@@ -8481,7 +9081,7 @@ parse_if:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, exit_lbl @ abi.s2, had_multi @ abi.s3, next_lbl @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, stop_r: u64, al_entry: u64, al_exit: u64, al_wr_entry: u64, al_wr_exit: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, stop_r: u64, al_entry: u64, al_exit: u64, al_wr_entry: u64, al_wr_exit: u64, p_pos: u64, q_pos: u64, after_end: u64, bkw: u64, is_brk: u64), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -8537,6 +9137,312 @@ parse_if:
 				goto .ret
 			end
 
+			// Direct-branch optimization: `if <guard> then break|continue|goto <lbl> end`
+			if had_multi == 0 then
+				t0 = mem64[ctx + EC_POS_PTR]
+				t0 = mem64[t0]
+				mem64[stack + frame.p_pos] = t0
+				t1 = mem64[ctx + EC_NTOKS]
+				while t0 <s t1 do
+					a0 = mem64[ctx + EC_TOKS]
+					a1 = t0
+					invoke lexer.tok_ptr
+					t1 = mem64[r0 + sapphire.TK_KIND]
+					if t1 ~= sapphire.TOK_NEWLINE then
+						break
+					end
+					t0 = mem64[stack + frame.p_pos]
+					t0 += 1
+					mem64[stack + frame.p_pos] = t0
+					t1 = mem64[ctx + EC_NTOKS]
+				end
+				t0 = mem64[stack + frame.p_pos]
+				t1 = mem64[ctx + EC_NTOKS]
+				if t0 <s t1 then
+					a0 = mem64[ctx + EC_TOKS]
+					a1 = t0
+					invoke lexer.tok_ptr
+					t1 = mem64[r0 + sapphire.TK_KIND]
+					if t1 == sapphire.TOK_IDENT then
+						a0 = mem64[r0 + sapphire.TK_TEXT]
+						mem64[stack + frame.bkw] = a0
+						addr.near @a1, ext_kw_break
+						invoke sys.streq
+						if r0 ~= 0 then
+							t0 = 1
+							mem64[stack + frame.is_brk] = t0
+							goto .if_try_brk_cnt
+						end
+						a0 = mem64[stack + frame.bkw]
+						addr.near @a1, ext_kw_continue
+						invoke sys.streq
+						if r0 ~= 0 then
+							t0 = 0
+							mem64[stack + frame.is_brk] = t0
+							.if_try_brk_cnt:
+							t0 = mem64[ctx + EC_LOOP_LEN]
+							if t0 == 0 then
+								goto .if_no_direct
+							end
+							t0 = mem64[stack + frame.p_pos]
+							t0 += 1
+							mem64[stack + frame.q_pos] = t0
+							t1 = mem64[ctx + EC_NTOKS]
+							if t0 <s t1 then
+								a0 = mem64[ctx + EC_TOKS]
+								a1 = t0
+								invoke lexer.tok_ptr
+								t1 = mem64[r0 + sapphire.TK_KIND]
+								if t1 ~= sapphire.TOK_NEWLINE then
+									if t1 ~= sapphire.TOK_EOF then
+										goto .if_no_direct
+									end
+								end
+							end
+							t0 = mem64[stack + frame.q_pos]
+							t1 = mem64[ctx + EC_NTOKS]
+							while t0 <s t1 do
+								a0 = mem64[ctx + EC_TOKS]
+								a1 = t0
+								invoke lexer.tok_ptr
+								t1 = mem64[r0 + sapphire.TK_KIND]
+								if t1 ~= sapphire.TOK_NEWLINE then
+									break
+								end
+								t0 = mem64[stack + frame.q_pos]
+								t0 += 1
+								mem64[stack + frame.q_pos] = t0
+								t1 = mem64[ctx + EC_NTOKS]
+							end
+							t0 = mem64[stack + frame.q_pos]
+							t1 = mem64[ctx + EC_NTOKS]
+							if t0 >=s t1 then
+								goto .if_no_direct
+							end
+							a0 = mem64[ctx + EC_TOKS]
+							a1 = t0
+							invoke lexer.tok_ptr
+							t1 = mem64[r0 + sapphire.TK_KIND]
+							if t1 ~= sapphire.TOK_IDENT then
+								goto .if_no_direct
+							end
+							a0 = mem64[r0 + sapphire.TK_TEXT]
+							addr.near @a1, ext_kw_end
+							invoke sys.streq
+							if r0 == 0 then
+								goto .if_no_direct
+							end
+							t0 = mem64[stack + frame.q_pos]
+							t0 += 1
+							mem64[stack + frame.after_end] = t0
+							t1 = mem64[ctx + EC_NTOKS]
+							if t0 <s t1 then
+								a0 = mem64[ctx + EC_TOKS]
+								a1 = t0
+								invoke lexer.tok_ptr
+								t1 = mem64[r0 + sapphire.TK_KIND]
+								if t1 == sapphire.TOK_NEWLINE then
+									t0 = mem64[stack + frame.after_end]
+									t0 += 1
+									mem64[stack + frame.after_end] = t0
+								elseif t1 ~= sapphire.TOK_EOF then
+									goto .if_no_direct
+								end
+							end
+							t0 = mem64[ctx + EC_LOOP_LEN]
+							t0 -= 1
+							t0 <<= 4
+							t1 = mem64[ctx + EC_LOOPS]
+							t1 += t0
+							t0 = mem64[stack + frame.is_brk]
+							if t0 ~= 0 then
+								a0 = mem64[t1]
+							else
+								a0 = mem64[t1 + 8]
+							end
+							a1 = line
+							a2 = mem64[ctx + EC_FILE]
+							invoke expr.make_priv_sym
+							a2 = r0
+							a0 = ctx
+							addr_stack @a1, frame.grd
+							a3 = line
+							invoke emit_true_branch
+							t0 = mem64[ctx + EC_AL_WNAME]
+							if t0 ~= 0 then
+								t0 = mem64[ctx + EC_LOOP_LEN]
+								t0 -= 1
+								t0 <<= 7
+								t1 = mem64[ctx + EC_AL_LOOPS]
+								t1 += t0
+								a2 = mem64[stack + frame.is_brk]
+								if a2 ~= 0 then
+									a0 = mem64[t1 + ALF_BRK]
+								else
+									a0 = mem64[t1 + ALF_CONT]
+								end
+								a1 = mem64[stack + frame.al_entry]
+								invoke al_join
+								t0 = mem64[ctx + EC_LOOP_LEN]
+								t0 -= 1
+								t0 <<= 7
+								t1 = mem64[ctx + EC_AL_LOOPS]
+								t1 += t0
+								a2 = mem64[stack + frame.is_brk]
+								if a2 ~= 0 then
+									mem64[t1 + ALF_BRK] = r0
+								else
+									mem64[t1 + ALF_CONT] = r0
+								end
+								a0 = mem64[stack + frame.al_entry]
+								mem64[ctx + EC_AL_MASK] = a0
+							end
+							t0 = mem64[ctx + EC_POS_PTR]
+							t1 = mem64[stack + frame.after_end]
+							mem64[t0] = t1
+							t0 = 0
+							mem64[ctx + EC_LAST_TERM] = t0
+							goto .ret
+						end
+
+						a0 = mem64[stack + frame.bkw]
+						addr.near @a1, ext_kw_goto
+						invoke sys.streq
+						if r0 ~= 0 then
+							t0 = mem64[stack + frame.p_pos]
+							t0 += 1
+							t1 = mem64[ctx + EC_NTOKS]
+							if t0 >=s t1 then
+								goto .if_no_direct
+							end
+							a0 = mem64[ctx + EC_TOKS]
+							a1 = t0
+							invoke lexer.tok_ptr
+							t1 = mem64[r0 + sapphire.TK_KIND]
+							if t1 == sapphire.TOK_IDENT then
+								t0 = mem64[ctx + EC_PORTABLE]
+								if t0 ~= 0 then
+									a0 = mem64[r0 + sapphire.TK_TEXT]
+									invoke is_any_arch_reg
+									if r0 ~= 0 then
+										goto .if_no_direct
+									end
+								end
+							elseif t1 ~= sapphire.TOK_DOT_IDENT then
+								goto .if_no_direct
+							end
+							t0 = mem64[stack + frame.p_pos]
+							t0 += 2
+							mem64[stack + frame.q_pos] = t0
+							t1 = mem64[ctx + EC_NTOKS]
+							if t0 <s t1 then
+								a0 = mem64[ctx + EC_TOKS]
+								a1 = t0
+								invoke lexer.tok_ptr
+								t1 = mem64[r0 + sapphire.TK_KIND]
+								if t1 ~= sapphire.TOK_NEWLINE then
+									if t1 ~= sapphire.TOK_EOF then
+										goto .if_no_direct
+									end
+								end
+							end
+							t0 = mem64[stack + frame.q_pos]
+							t1 = mem64[ctx + EC_NTOKS]
+							while t0 <s t1 do
+								a0 = mem64[ctx + EC_TOKS]
+								a1 = t0
+								invoke lexer.tok_ptr
+								t1 = mem64[r0 + sapphire.TK_KIND]
+								if t1 ~= sapphire.TOK_NEWLINE then
+									break
+								end
+								t0 = mem64[stack + frame.q_pos]
+								t0 += 1
+								mem64[stack + frame.q_pos] = t0
+								t1 = mem64[ctx + EC_NTOKS]
+							end
+							t0 = mem64[stack + frame.q_pos]
+							t1 = mem64[ctx + EC_NTOKS]
+							if t0 >=s t1 then
+								goto .if_no_direct
+							end
+							a0 = mem64[ctx + EC_TOKS]
+							a1 = t0
+							invoke lexer.tok_ptr
+							t1 = mem64[r0 + sapphire.TK_KIND]
+							if t1 ~= sapphire.TOK_IDENT then
+								goto .if_no_direct
+							end
+							a0 = mem64[r0 + sapphire.TK_TEXT]
+							addr.near @a1, ext_kw_end
+							invoke sys.streq
+							if r0 == 0 then
+								goto .if_no_direct
+							end
+							t0 = mem64[stack + frame.q_pos]
+							t0 += 1
+							mem64[stack + frame.after_end] = t0
+							t1 = mem64[ctx + EC_NTOKS]
+							if t0 <s t1 then
+								a0 = mem64[ctx + EC_TOKS]
+								a1 = t0
+								invoke lexer.tok_ptr
+								t1 = mem64[r0 + sapphire.TK_KIND]
+								if t1 == sapphire.TOK_NEWLINE then
+									t0 = mem64[stack + frame.after_end]
+									t0 += 1
+									mem64[stack + frame.after_end] = t0
+								elseif t1 ~= sapphire.TOK_EOF then
+									goto .if_no_direct
+								end
+							end
+							t0 = mem64[stack + frame.p_pos]
+							t0 += 1
+							mem64[stack + frame.q_pos] = t0
+							a0 = mem64[ctx + EC_TOKS]
+							a1 = mem64[ctx + EC_NTOKS]
+							addr_stack @a2, frame.q_pos
+							a3 = mem64[ctx + EC_FILE]
+							invoke expr.parse
+							if r0 == 0 then
+								goto .if_no_direct
+							end
+							t0 = mem64[stack + frame.p_pos]
+							t0 += 2
+							t1 = mem64[stack + frame.q_pos]
+							if t1 ~= t0 then
+								goto .if_no_direct
+							end
+							t0 = mem64[r0 + sapphire.EX_KIND]
+							if t0 ~= sapphire.EXPR_SYM then
+								if t0 ~= sapphire.EXPR_LOCAL then
+									goto .if_no_direct
+								end
+							end
+							mem64[stack + frame.bkw] = r0
+							a2 = r0
+							a0 = ctx
+							addr_stack @a1, frame.grd
+							a3 = line
+							invoke emit_true_branch
+							a0 = ctx
+							a1 = mem64[stack + frame.bkw]
+							a2 = mem64[stack + frame.al_entry]
+							invoke al_goto_label
+							a0 = mem64[stack + frame.al_entry]
+							mem64[ctx + EC_AL_MASK] = a0
+							t0 = mem64[ctx + EC_POS_PTR]
+							t1 = mem64[stack + frame.after_end]
+							mem64[t0] = t1
+							t0 = 0
+							mem64[ctx + EC_LAST_TERM] = t0
+							goto .ret
+						end
+					end
+				end
+				.if_no_direct:
+			end
+
 			a0 = ctx
 			a1 = line
 			invoke new_priv
@@ -8546,6 +9452,8 @@ parse_if:
 			a2 = next_lbl
 			a3 = line
 			invoke emit_false_branch
+			t0 = 0
+			mem64[ctx + EC_LAST_TERM] = t0
 
 			a0 = ctx
 			invoke push_scope
@@ -8612,10 +9520,13 @@ parse_if:
 				end
 			elseif a0 == STOP_ELSEIF then
 				had_multi = 1
-				a0 = ctx
-				a1 = exit_lbl
-				a2 = line
-				invoke emit_jump_priv
+				t0 = mem64[ctx + EC_LAST_TERM]
+				if t0 == 0 then
+					a0 = ctx
+					a1 = exit_lbl
+					a2 = line
+					invoke emit_jump_priv
+				end
 				a0 = ctx
 				a1 = next_lbl
 				a2 = line
@@ -8623,10 +9534,13 @@ parse_if:
 				goto .arm_guard
 			elseif a0 == STOP_ELSE then
 				had_multi = 1
-				a0 = ctx
-				a1 = exit_lbl
-				a2 = line
-				invoke emit_jump_priv
+				t0 = mem64[ctx + EC_LAST_TERM]
+				if t0 == 0 then
+					a0 = ctx
+					a1 = exit_lbl
+					a2 = line
+					invoke emit_jump_priv
+				end
 				a0 = ctx
 				a1 = next_lbl
 				a2 = line
@@ -8682,6 +9596,8 @@ parse_if:
 				invoke place_priv
 			end
 			.ret:
+			t0 = 0
+			mem64[ctx + EC_LAST_TERM] = t0
 		end
 		ret
 	end
@@ -9603,6 +10519,8 @@ parse_match:
 			end
 			a0 = ctx
 			invoke push_scope
+			t0 = 0
+			mem64[ctx + EC_LAST_TERM] = t0
 			a0 = ctx
 			a1 = STOP_END | STOP_WHEN | STOP_ELSE
 			invoke parse_block
@@ -9681,8 +10599,15 @@ parse_match:
 			elseif cur == STOP_WHEN then
 				t0 = 1
 				mem64[stack + frame.had_multi] = t0
-				invoke core.cur_stmt_count
-				a1 = r0
+				t1 = mem64[ctx + EC_LAST_TERM]
+				if t1 == 0 then
+					invoke core.cur_stmt_count
+					a1 = r0
+					a2 = 1
+				else
+					a1 = 0
+					a2 = 0
+				end
 				addr_stack @a0, frame.rmaa
 				mem64[a0 + RMAA_CTX] = ctx
 				t0 = mem64[stack + frame.when_line]
@@ -9693,14 +10618,16 @@ parse_match:
 				mem64[a0 + RMAA_BODY_START] = t0
 				t0 = mem64[stack + frame.body_end]
 				mem64[a0 + RMAA_BODY_END] = t0
-				t0 = 1
-				mem64[a0 + RMAA_HAS_EXIT] = t0
+				mem64[a0 + RMAA_HAS_EXIT] = a2
 				mem64[a0 + RMAA_EXIT_IDX] = a1
 				invoke record_match_arm
-				a0 = ctx
-				a1 = exit_lbl
-				a2 = line
-				invoke emit_jump_priv
+				t0 = mem64[ctx + EC_LAST_TERM]
+				if t0 == 0 then
+					a0 = ctx
+					a1 = exit_lbl
+					a2 = line
+					invoke emit_jump_priv
+				end
 				a0 = ctx
 				a1 = mem64[stack + frame.next_lbl]
 				a2 = line
@@ -9713,8 +10640,15 @@ parse_match:
 
 			t0 = 1
 			mem64[stack + frame.had_multi] = t0
-			invoke core.cur_stmt_count
-			a1 = r0
+			t1 = mem64[ctx + EC_LAST_TERM]
+			if t1 == 0 then
+				invoke core.cur_stmt_count
+				a1 = r0
+				a2 = 1
+			else
+				a1 = 0
+				a2 = 0
+			end
 			addr_stack @a0, frame.rmaa
 			mem64[a0 + RMAA_CTX] = ctx
 			t0 = mem64[stack + frame.when_line]
@@ -9725,14 +10659,16 @@ parse_match:
 			mem64[a0 + RMAA_BODY_START] = t0
 			t0 = mem64[stack + frame.body_end]
 			mem64[a0 + RMAA_BODY_END] = t0
-			t0 = 1
-			mem64[a0 + RMAA_HAS_EXIT] = t0
+			mem64[a0 + RMAA_HAS_EXIT] = a2
 			mem64[a0 + RMAA_EXIT_IDX] = a1
 			invoke record_match_arm
-			a0 = ctx
-			a1 = exit_lbl
-			a2 = line
-			invoke emit_jump_priv
+			t0 = mem64[ctx + EC_LAST_TERM]
+			if t0 == 0 then
+				a0 = ctx
+				a1 = exit_lbl
+				a2 = line
+				invoke emit_jump_priv
+			end
 			a0 = ctx
 			a1 = mem64[stack + frame.next_lbl]
 			a2 = line
@@ -9836,6 +10772,8 @@ parse_match:
 			end
 			a0 = ctx
 			invoke push_scope
+			t0 = 0
+			mem64[ctx + EC_LAST_TERM] = t0
 			a0 = ctx
 			a1 = STOP_END
 			invoke parse_block
@@ -9910,6 +10848,8 @@ parse_match:
 			a0 = ctx
 			invoke skip_eol
 			.ret:
+			t0 = 0
+			mem64[ctx + EC_LAST_TERM] = t0
 		end
 		ret
 	end
@@ -10026,23 +10966,40 @@ fmt_phys_reg:
 	end
 
 // parse_assert_distinct(a0=ctx, a1=line)   // assert_distinct a, b[, c ...] (0 bytes)
+// Entry layout (stride 64): +0 disp, +8..+48 regs_all[0..5] (for all_profs[0..5])
 parse_assert_distinct:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let ctx @ abi.s0, line @ abi.s1, entries @ abi.s2, cnt @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(disp: u64, rnum: u64, rother: u64, col_abi: u64, msg_s: u64, msg_e: u64, fmt_buf: u64, idx_i: u64, idx_j: u64, msg_p: u64, entries_buf: u8[1536]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(disp: u64, rnum: u64, col_abi: u64, msg_s: u64, msg_e: u64, fmt_buf: u64, idx_i: u64, idx_j: u64, msg_p: u64, pi: u64, profs: u64[6], cur_regs: u64[6]), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
 			invoke adv
 
-			addr_stack @entries, frame.entries_buf
+			movi @a0, 4096
+			invoke sys.alloc
+			entries = r0
 			cnt = 0
+
+			t0 = mem64[ctx + EC_PORTABLE]
+			if t0 ~= 0 then
+				addr_stack @a0, frame.profs
+				invoke fill_all_port_abis
+			end
 
 			.ad_op:
 			if cnt >=s 64 then
 				goto .err_syn
+			end
+			t0 = 0
+			t1 = -1
+			addr_stack @a0, frame.cur_regs
+			while t0 <s 6 do
+				mem64[a0] = t1
+				a0 += 8
+				t0 += 1
 			end
 			a0 = ctx
 			invoke cur_tok
@@ -10150,17 +11107,28 @@ parse_assert_distinct:
 			if r0 ~= 1 then
 				goto .err_unk
 			end
-			mem64[stack + frame.rnum] = a1
-			t0 = -1
-			mem64[stack + frame.rother] = t0
+			mem64[stack + frame.cur_regs + 0] = a1
 			t0 = mem64[ctx + EC_PORTABLE]
 			if t0 ~= 0 then
-				invoke other_port_abi
-				a0 := r0
-				a1 = cur
-				invoke core_abi.abi_resolve_role_for
-				if r0 == 1 then
-					mem64[stack + frame.rother] = a1
+				t0 = 1
+				mem64[stack + frame.pi] = t0
+				while t0 <s 6 do
+					addr_stack @t1, frame.profs
+					t0 <<= 3
+					t1 += t0
+					a0 = mem64[t1]
+					a1 = cur
+					invoke core_abi.abi_resolve_role_for
+					if r0 == 1 then
+						t0 = mem64[stack + frame.pi]
+						addr_stack @t1, frame.cur_regs
+						t0 <<= 3
+						t1 += t0
+						mem64[t1] = a1
+					end
+					t0 = mem64[stack + frame.pi]
+					t0 += 1
+					mem64[stack + frame.pi] = t0
 				end
 			end
 			goto .ad_store
@@ -10239,23 +11207,54 @@ parse_assert_distinct:
 				if r0 <s 0 then
 					goto .err_unk
 				end
-				r1 = -1
+				mem64[stack + frame.cur_regs + 0] = r0
+			else
+				mem64[stack + frame.cur_regs + 0] = r0
+				t0 = mem64[ctx + EC_PORTABLE]
+				if t0 ~= 0 then
+					t0 = 1
+					mem64[stack + frame.pi] = t0
+					while t0 <s 6 do
+						addr_stack @t1, frame.profs
+						t0 <<= 3
+						t1 += t0
+						a2 = mem64[t1]
+						a0 = ctx
+						a1 = cur
+						invoke find_alias_for_abi
+						if r0 >=s 0 then
+							t0 = mem64[stack + frame.pi]
+							addr_stack @t1, frame.cur_regs
+							t0 <<= 3
+							t1 += t0
+							mem64[t1] = r0
+						end
+						t0 = mem64[stack + frame.pi]
+						t0 += 1
+						mem64[stack + frame.pi] = t0
+					end
+				end
 			end
-			mem64[stack + frame.rnum] = r0
-			mem64[stack + frame.rother] = r1
 
 			.ad_store:
 			t0 = cnt
-			t1 = 24
-			t0 *= t1
+			t0 <<= 6
 			t1 = entries
 			t1 += t0
 			t0 = mem64[stack + frame.disp]
 			mem64[t1] = t0
-			t0 = mem64[stack + frame.rnum]
+			t0 = mem64[stack + frame.cur_regs + 0]
 			mem64[t1 + 8] = t0
-			t0 = mem64[stack + frame.rother]
+			t0 = mem64[stack + frame.cur_regs + 8]
 			mem64[t1 + 16] = t0
+			t0 = mem64[stack + frame.cur_regs + 16]
+			mem64[t1 + 24] = t0
+			t0 = mem64[stack + frame.cur_regs + 24]
+			mem64[t1 + 32] = t0
+			t0 = mem64[stack + frame.cur_regs + 32]
+			mem64[t1 + 40] = t0
+			t0 = mem64[stack + frame.cur_regs + 40]
+			mem64[t1 + 48] = t0
 			cnt += 1
 
 			a0 = ctx
@@ -10276,7 +11275,7 @@ parse_assert_distinct:
 			a0 = ctx
 			invoke expect_eol
 
-			// Pairwise distinctness check (active target first, then counterpart portable target)
+			// Pairwise distinctness check: active target first, then all 5 other canonical portable targets
 			t0 = 0
 			mem64[stack + frame.col_abi] = t0
 			mem64[stack + frame.idx_i] = t0
@@ -10286,11 +11285,10 @@ parse_assert_distinct:
 				mem64[stack + frame.idx_j] = t1
 				while t1 <s cnt do
 					a0 = t0
-					a2 = 24
-					a0 *= a2
+					a0 <<= 6
 					a0 += entries
 					a1 = t1
-					a1 *= a2
+					a1 <<= 6
 					a1 += entries
 					a2 = mem64[a0 + 8]
 					r0 = mem64[a1 + 8]
@@ -10306,35 +11304,48 @@ parse_assert_distinct:
 			end
 			t0 = mem64[ctx + EC_PORTABLE]
 			if t0 ~= 0 then
-				invoke other_port_abi
-				mem64[stack + frame.col_abi] = r0
-				t0 = 0
-				mem64[stack + frame.idx_i] = t0
-				while t0 <s cnt do
-					t1 = t0
-					t1 += 1
-					mem64[stack + frame.idx_j] = t1
-					while t1 <s cnt do
-						a0 = t0
-						a2 = 24
-						a0 *= a2
-						a0 += entries
-						a1 = t1
-						a1 *= a2
-						a1 += entries
-						a2 = mem64[a0 + 16]
-						if a2 >=s 0 then
-							r0 = mem64[a1 + 16]
-							if a2 == r0 then
-								mem64[stack + frame.rnum] = a2
-								goto .err_collide
-							end
-						end
+				t0 = 1
+				mem64[stack + frame.pi] = t0
+				while t0 <s 6 do
+					addr_stack @t1, frame.profs
+					t0 <<= 3
+					t1 += t0
+					r0 = mem64[t1]
+					mem64[stack + frame.col_abi] = r0
+					a2 = t0
+					a2 += 8
+					t0 = 0
+					mem64[stack + frame.idx_i] = t0
+					while t0 <s cnt do
+						t1 = t0
 						t1 += 1
 						mem64[stack + frame.idx_j] = t1
+						while t1 <s cnt do
+							a0 = t0
+							a0 <<= 6
+							a0 += entries
+							a0 += a2
+							a1 = t1
+							a1 <<= 6
+							a1 += entries
+							a1 += a2
+							a0 = mem64[a0]
+							if a0 >=s 0 then
+								a1 = mem64[a1]
+								if a0 == a1 then
+									mem64[stack + frame.rnum] = a0
+									goto .err_collide
+								end
+							end
+							t1 += 1
+							mem64[stack + frame.idx_j] = t1
+						end
+						t0 += 1
+						mem64[stack + frame.idx_i] = t0
 					end
+					t0 = mem64[stack + frame.pi]
 					t0 += 1
-					mem64[stack + frame.idx_i] = t0
+					mem64[stack + frame.pi] = t0
 				end
 			end
 			goto .ret
@@ -10350,8 +11361,7 @@ parse_assert_distinct:
 			addr.near @a2, ext_s_ad_p1
 			invoke buf_app
 			t0 = mem64[stack + frame.idx_i]
-			t1 = 24
-			t0 *= t1
+			t0 <<= 6
 			t0 += entries
 			a2 = mem64[t0]
 			a0 := r0
@@ -10362,8 +11372,7 @@ parse_assert_distinct:
 			addr.near @a2, ext_s_ad_p2
 			invoke buf_app
 			t0 = mem64[stack + frame.idx_j]
-			t1 = 24
-			t0 *= t1
+			t0 <<= 6
 			t0 += entries
 			a2 = mem64[t0]
 			a0 := r0
@@ -10594,6 +11603,8 @@ parse_block:
 			t0 = mem64[tok + sapphire.TK_LINE]
 			mem64[a0 + core.DULA_LINE] = t0
 			invoke core.define_user_label
+			t0 = 0
+			mem64[ctx + EC_LAST_TERM] = t0
 			a0 = ctx
 			a1 = mem64[tok + sapphire.TK_TEXT]
 			t0 = mem64[tok + sapphire.TK_KIND]
@@ -10791,11 +11802,15 @@ parse_block:
 				mem64[stack + frame.exp_id] = r0
 				a0 = ctx
 				invoke push_scope
+				t0 = 0
+				mem64[ctx + EC_LAST_TERM] = t0
 				a0 = ctx
 				a1 = STOP_END
 				invoke parse_block
 				a0 = ctx
 				invoke pop_scope
+				t0 = 0
+				mem64[ctx + EC_LAST_TERM] = t0
 				a0 = mem64[stack + frame.exp_id]
 				invoke debug_info.pop_exp
 				goto .stmt_loop
@@ -10927,6 +11942,8 @@ parse_block:
 				a0 = ctx
 				a2 = line
 				invoke emit_jump_priv
+				t0 = 1
+				mem64[ctx + EC_LAST_TERM] = t0
 				// Merge current alias state into top loop's brk_mask, then mark DEAD
 				t0 = mem64[ctx + EC_AL_WNAME]
 				if t0 ~= 0 then
@@ -10976,6 +11993,8 @@ parse_block:
 				a0 = ctx
 				a2 = line
 				invoke emit_jump_priv
+				t0 = 1
+				mem64[ctx + EC_LAST_TERM] = t0
 				// Merge current alias state into top loop's cont_mask, then mark DEAD
 				t0 = mem64[ctx + EC_AL_WNAME]
 				if t0 ~= 0 then
@@ -11045,6 +12064,8 @@ parse_block:
 					a1 = 0
 					a2 = line
 					invoke parse_native_arm
+					t0 = 0
+					mem64[ctx + EC_LAST_TERM] = t0
 					a0 = ctx
 					invoke al_clear
 					goto .stmt_loop
@@ -11059,6 +12080,8 @@ parse_block:
 					a1 = 1
 					a2 = line
 					invoke parse_native_arm
+					t0 = 0
+					mem64[ctx + EC_LAST_TERM] = t0
 					a0 = ctx
 					invoke al_clear
 					goto .stmt_loop
@@ -11078,6 +12101,8 @@ parse_block:
 					a0 = ctx
 					a1 = line
 					invoke emit_ret
+					t0 = 1
+					mem64[ctx + EC_LAST_TERM] = t0
 					t0 = 64
 					mem64[ctx + EC_AL_MASK] = t0
 					goto .stmt_loop
@@ -11099,6 +12124,8 @@ parse_block:
 					a0 = ctx
 					a1 = line
 					invoke parse_port_movi
+					t0 = 0
+					mem64[ctx + EC_LAST_TERM] = t0
 					goto .stmt_loop
 				end
 				a0 = kw
@@ -11393,6 +12420,8 @@ parse_block:
 			mem64[a0 + frames.MA_BITS] = t0
 			invoke frames.try_expand_mech_insn
 			if r0 ~= 0 then
+				t0 = 0
+				mem64[ctx + EC_LAST_TERM] = t0
 				t0 = mem64[ctx + EC_PORTABLE]
 				if t0 ~= 0 then
 					a0 = ctx
@@ -12093,6 +13122,14 @@ validate_port_checks:
 					if lo >u t0 then
 						goto .vpc_err_rng
 					end
+					t0 = mem64[state + sapphire.ST_ARCH]
+					if t0 ~= sapphire.ARCH_AARCH64 then
+						t1 = mem64[pchk + PCHK_SLOT]
+						if t1 ~= 0 then
+							t0 = x86_enc.XR_GP32
+							mem64[t1 + x86_enc.XI_OPS + x86_enc.XO_RCLS] = t0
+						end
+					end
 					goto .vpc_next
 				end
 				t0 = -1
@@ -12257,18 +13294,33 @@ validate_port_checks:
 				if lo >=u t1 then
 					goto .vpc_err_astk
 				end
-				// Cross-arch invariant: AArch64 add Xd, sp, #imm12 (unshifted or <<12)
-				if lo >u 4095 then
-					t0 = lo
+				// Cross-arch invariant: AArch64 add Xd, sp, #imm12 (unshifted or <<12).
+				// On win64_x64, subtract win64_auto_shadow (PCHK_AUX1) before AArch64 check.
+				t1 = lo
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == sapphire.ABI_WIN64_X64 then
+					t0 = mem64[pchk + PCHK_AUX1]
+					if t0 ~= 0 then
+						if t1 >=u t0 then
+							t1 -= t0
+						end
+					end
+				end
+				if t1 >u 4095 then
+					t0 = t1
 					t0 &= 0xFFF
 					if t0 ~= 0 then
 						goto .vpc_err_astk_rng
 					end
-					t0 = lo
+					t0 = t1
 					t0 >>= 12
 					if t0 >u 4095 then
 						goto .vpc_err_astk_rng
 					end
+				end
+				t0 = sext32(lo)
+				if t0 ~= lo then
+					goto .vpc_err_astk_rng
 				end
 				goto .vpc_next
 			end
@@ -13487,6 +14539,8 @@ parse_port_frame:
 			mem64[ctx + EC_FRAME] = fr
 			a0 = ctx
 			invoke push_scope
+			t0 = 0
+			mem64[ctx + EC_LAST_TERM] = t0
 			a0 = ctx
 			a1 = STOP_END
 			invoke parse_block
@@ -13509,6 +14563,7 @@ parse_port_frame:
 			mem64[fr + frames.FR_ACTIVE] = t0
 			mem64[state + sapphire.ST_ACT_FRAME] = t0
 			mem64[ctx + EC_FRAME] = t0
+			mem64[ctx + EC_LAST_TERM] = t0
 			goto .pf_ret
 
 			.pf_nest:
@@ -13926,8 +14981,9 @@ parse_port_addr_stack:
 			invoke expect_eol
 			t0 = mem64[ctx + EC_FRAME]
 			t1 = mem64[t0 + frames.FR_OUTARGS_SZ]
-			t0 = mem64[t0 + frames.FR_LOCALS_SZ]
-			t1 += t0
+			a1 = mem64[t0 + frames.FR_LOCALS_SZ]
+			t1 += a1
+			a1 = mem64[t0 + frames.FR_WIN64_SHADOW]
 			addr_stack @a0, frame.pca
 			mem64[a0 + PCA_CTX] = ctx
 			t0 = PCHK_K_ASTK
@@ -13935,7 +14991,7 @@ parse_port_addr_stack:
 			mem64[a0 + PCA_EXPR] = off_e
 			t0 = 0
 			mem64[a0 + PCA_SLOT] = t0
-			mem64[a0 + PCA_AUX1] = t0
+			mem64[a0 + PCA_AUX1] = a1
 			mem64[a0 + PCA_AUX2] = t1
 			mem64[a0 + PCA_LINE] = line
 			invoke record_port_check
@@ -14050,6 +15106,8 @@ parse_port_tail_invoke:
 			a1 = tgt
 			a2 = line
 			invoke emit_jump_expr
+			t0 = 1
+			mem64[ctx + EC_LAST_TERM] = t0
 			a0 = ctx
 			a1 = tgt
 			a2 = line
@@ -14164,6 +15222,10 @@ parse_port_invoke_ind:
 				a1 = insn
 				a2 = line
 				invoke emit_stmt
+			end
+			if is_tail ~= 0 then
+				t0 = 1
+				mem64[ctx + EC_LAST_TERM] = t0
 			end
 			goto .ii_ret
 			.ii_fail:
@@ -14731,6 +15793,30 @@ ext_a64_bcc_tbl:
 	qword ext_mn_bne - ext_a64_bcc_tbl, ext_mn_beq - ext_a64_bcc_tbl
 	qword ext_mn_bhs - ext_a64_bcc_tbl, ext_mn_bhi - ext_a64_bcc_tbl, ext_mn_bls - ext_a64_bcc_tbl, ext_mn_blo - ext_a64_bcc_tbl
 	qword ext_mn_bge - ext_a64_bcc_tbl, ext_mn_bgt - ext_a64_bcc_tbl, ext_mn_ble - ext_a64_bcc_tbl, ext_mn_blt - ext_a64_bcc_tbl
+
+// Indexed by GuardKind 0..19 (x86-64 true-branch mnemonic)
+ext_x86_tjcc_tbl:
+	qword ext_mn_jnz - ext_x86_tjcc_tbl, ext_mn_jz - ext_x86_tjcc_tbl
+	qword ext_mn_jz - ext_x86_tjcc_tbl,  ext_mn_jc - ext_x86_tjcc_tbl,  ext_mn_js - ext_x86_tjcc_tbl,  ext_mn_jo - ext_x86_tjcc_tbl
+	qword ext_mn_jnz - ext_x86_tjcc_tbl, ext_mn_jnc - ext_x86_tjcc_tbl, ext_mn_jns - ext_x86_tjcc_tbl, ext_mn_jno - ext_x86_tjcc_tbl
+	qword ext_mn_jz - ext_x86_tjcc_tbl,  ext_mn_jnz - ext_x86_tjcc_tbl
+	qword ext_mn_jb - ext_x86_tjcc_tbl,  ext_mn_jbe - ext_x86_tjcc_tbl, ext_mn_ja - ext_x86_tjcc_tbl,  ext_mn_jae - ext_x86_tjcc_tbl
+	qword ext_mn_jl - ext_x86_tjcc_tbl,  ext_mn_jle - ext_x86_tjcc_tbl, ext_mn_jg - ext_x86_tjcc_tbl,  ext_mn_jge - ext_x86_tjcc_tbl
+
+// Indexed by (GuardKind - 2) for 2..19 (AArch64 true-branch mnemonic)
+ext_a64_tbcc_tbl:
+	qword ext_mn_beq - ext_a64_tbcc_tbl, ext_mn_bcs - ext_a64_tbcc_tbl, ext_mn_bmi - ext_a64_tbcc_tbl, ext_mn_bvs - ext_a64_tbcc_tbl
+	qword ext_mn_bne - ext_a64_tbcc_tbl, ext_mn_bcc - ext_a64_tbcc_tbl, ext_mn_bpl - ext_a64_tbcc_tbl, ext_mn_bvc - ext_a64_tbcc_tbl
+	qword ext_mn_beq - ext_a64_tbcc_tbl, ext_mn_bne - ext_a64_tbcc_tbl
+	qword ext_mn_blo - ext_a64_tbcc_tbl, ext_mn_bls - ext_a64_tbcc_tbl, ext_mn_bhi - ext_a64_tbcc_tbl, ext_mn_bhs - ext_a64_tbcc_tbl
+	qword ext_mn_blt - ext_a64_tbcc_tbl, ext_mn_ble - ext_a64_tbcc_tbl, ext_mn_bgt - ext_a64_tbcc_tbl, ext_mn_bge - ext_a64_tbcc_tbl
+
+// Canonical 6 portable ABI profile order (matches C17 fill_all_port_abis)
+ext_canon_abis:
+	qword sapphire.ABI_SYSV_X64, sapphire.ABI_AAPCS64, sapphire.ABI_DARWIN_A64
+	qword sapphire.ABI_DARWIN_X64, sapphire.ABI_WIN64_A64, sapphire.ABI_WIN64_X64
+
+ext_s_arg1:       byte "arg1", 0
 
 // Diagnostics
 ext_m_mode64:     byte "scoped 'do ... end' blocks require 64-bit mode", 0

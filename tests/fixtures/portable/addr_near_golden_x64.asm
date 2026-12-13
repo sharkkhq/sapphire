@@ -2,7 +2,7 @@
 bits 64
 
 target_fn:
-    mov rax, 7
+    mov eax, 7
     ret
 
 addr_near_demo:

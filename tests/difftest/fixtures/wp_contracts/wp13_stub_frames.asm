@@ -2,9 +2,10 @@
 FR_ACTIVE     = 0
 FR_ID         = 8
 FR_CALL_ALIGN = 16
-FR_OUTARGS_SZ = 24
-FR_LOCALS_SZ  = 32
-FR_SIZE       = 128
+FR_OUTARGS_SZ   = 24
+FR_LOCALS_SZ    = 32
+FR_WIN64_SHADOW = 40
+FR_SIZE         = 128
 MA_TOKS       = 0
 MA_NTOKS      = 8
 MA_POS_PTR    = 16

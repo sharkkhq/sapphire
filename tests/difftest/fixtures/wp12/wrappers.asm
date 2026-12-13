@@ -377,7 +377,7 @@ w_parse_open:
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let s_src @ abi.s0, s_out @ abi.s1, s_port @ abi.s2, s_bits @ abi.s3, s_ok @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arch_sp: u64, abi_sp: u64, pos_sp: u64, poa: u64[11], fr: u8[184]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arch_sp: u64, abi_sp: u64, pos_sp: u64, poa: u64[11], fr: u8[256]), align 16
             mem64[stack + frame.arch_sp] = a0
             mem64[stack + frame.abi_sp] = a1
             s_bits = a2

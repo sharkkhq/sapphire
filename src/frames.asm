@@ -26,29 +26,31 @@ struct ActiveFrame
 	frame_size:   u64
 	a64_preidx:   u64
 	call_align:   u64
-	save_regs:    u8[32]
-	save_dregs:   u8[32]
+	save_regs:         u8[32]
+	save_dregs:        u8[32]
+	win64_auto_shadow: u64
 end
-assert ActiveFrame.SIZE == 184
+assert ActiveFrame.SIZE == 192
 
-FR_ACTIVE     = ActiveFrame.active
-FR_ID         = ActiveFrame.frame_id
-FR_CDEPTH     = ActiveFrame.cond_depth
-FR_LINE       = ActiveFrame.open_line
-FR_NSAVED     = ActiveFrame.n_saved
-FR_NSAVED_D   = ActiveFrame.n_saved_d
-FR_OUTARGS_SZ = ActiveFrame.outargs_size
-FR_LOCALS_SZ  = ActiveFrame.locals_size
-FR_SAVE_BASE  = ActiveFrame.save_base
-FR_DSAVE_BASE = ActiveFrame.dsave_base
-FR_SAVE_AREA  = ActiveFrame.save_area
-FR_SPLIT_SUB  = ActiveFrame.split_sub
-FR_FRAME_SZ   = ActiveFrame.frame_size
-FR_A64_PRE    = ActiveFrame.a64_preidx
-FR_CALL_ALIGN = ActiveFrame.call_align
-FR_SAVED      = ActiveFrame.save_regs
-FR_SAVED_D    = ActiveFrame.save_dregs
-FR_SIZE       = ActiveFrame.SIZE
+FR_ACTIVE       = ActiveFrame.active
+FR_ID           = ActiveFrame.frame_id
+FR_CDEPTH       = ActiveFrame.cond_depth
+FR_LINE         = ActiveFrame.open_line
+FR_NSAVED       = ActiveFrame.n_saved
+FR_NSAVED_D     = ActiveFrame.n_saved_d
+FR_OUTARGS_SZ   = ActiveFrame.outargs_size
+FR_LOCALS_SZ    = ActiveFrame.locals_size
+FR_SAVE_BASE    = ActiveFrame.save_base
+FR_DSAVE_BASE   = ActiveFrame.dsave_base
+FR_SAVE_AREA    = ActiveFrame.save_area
+FR_SPLIT_SUB    = ActiveFrame.split_sub
+FR_FRAME_SZ     = ActiveFrame.frame_size
+FR_A64_PRE      = ActiveFrame.a64_preidx
+FR_CALL_ALIGN   = ActiveFrame.call_align
+FR_SAVED        = ActiveFrame.save_regs
+FR_SAVED_D      = ActiveFrame.save_dregs
+FR_WIN64_SHADOW = ActiveFrame.win64_auto_shadow
+FR_SIZE         = ActiveFrame.SIZE
 
 struct FrameConst
 	frame_id: u64
@@ -1604,7 +1606,7 @@ parse_open_save:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_ctx @ abi.s0, s_args @ abi.s1, s_txt @ abi.s2, s_rs @ abi.s3, s_re @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_dreg: u64, role_nm: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_dreg: u64, role_nm: u64, oabi: u64, cabi: u64, pi: u64), align 16
 			s_ctx = a0
 			s_args = mem64[s_ctx + POC_ARGS]
 
@@ -1716,7 +1718,8 @@ parse_open_save:
 									r0 = 1
 									goto .sv_ret
 								end
-								// Cross-arch invariant: check counterpart portable profile for pin collision
+								// Cross-arch invariant: check all 6 canonical portable profiles for pin collision
+								// Order: counterpart (other_port_abi) first, then remaining canon[0..5].
 								t0 = mem64[state + sapphire.ST_ABI]
 								if t0 == sapphire.ABI_AAPCS64 then
 									a0 = sapphire.ABI_SYSV_X64
@@ -1727,43 +1730,51 @@ parse_open_save:
 								else
 									a0 = sapphire.ABI_AAPCS64
 								end
-								a1 = mem64[stack + frame.role_nm]
-								invoke core_abi.abi_resolve_role_for
-								if r0 == 1 then
-									a2 = a1
-									t0 = mem64[state + sapphire.ST_ABI]
-									if t0 == sapphire.ABI_AAPCS64 then
-										a0 = sapphire.ABI_SYSV_X64
-									elseif t0 == sapphire.ABI_DARWIN_A64 then
-										a0 = sapphire.ABI_SYSV_X64
-									elseif t0 == sapphire.ABI_WIN64_A64 then
-										a0 = sapphire.ABI_SYSV_X64
+								mem64[stack + frame.oabi] = a0
+								t1 = 0
+								mem64[stack + frame.pi] = t1
+								while t1 <s 7 do
+									if t1 == 0 then
+										a0 = mem64[stack + frame.oabi]
 									else
-										a0 = sapphire.ABI_AAPCS64
-									end
-									a1 = a2
-									mem64[stack + frame.is_dreg] = a2
-									invoke core_abi.pin_find_by_reg
-									if r0 ~= 0 then
-										a4 = mem64[r0 + core_abi.PIN_NAME]
-										t0 = mem64[state + sapphire.ST_ABI]
-										if t0 == sapphire.ABI_AAPCS64 then
-											a5 = sapphire.ABI_SYSV_X64
-										elseif t0 == sapphire.ABI_DARWIN_A64 then
-											a5 = sapphire.ABI_SYSV_X64
-										elseif t0 == sapphire.ABI_WIN64_A64 then
-											a5 = sapphire.ABI_SYSV_X64
-										else
-											a5 = sapphire.ABI_AAPCS64
+										t0 = t1
+										t0 -= 1
+										addr.near @a1, _po_canon_abis
+										t0 <<= 3
+										t0 += a1
+										a0 = mem64[t0]
+										t0 = mem64[stack + frame.oabi]
+										if a0 == t0 then
+											goto .sv_pin_next
 										end
-										a0 = mem64[s_args + POA_FILE]
-										a1 = mem64[s_args + POA_KW_LINE]
-										a2 = mem64[stack + frame.is_dreg]
-										a3 = mem64[stack + frame.role_nm]
-										invoke core_abi.err_pin_reserved_for
-										r0 = 1
-										goto .sv_ret
 									end
+									t0 = mem64[state + sapphire.ST_ABI]
+									if a0 == t0 then
+										goto .sv_pin_next
+									end
+									mem64[stack + frame.cabi] = a0
+									a1 = mem64[stack + frame.role_nm]
+									invoke core_abi.abi_resolve_role_for
+									if r0 == 1 then
+										a0 = mem64[stack + frame.cabi]
+										mem64[stack + frame.is_dreg] = a1
+										invoke core_abi.pin_find_by_reg
+										if r0 ~= 0 then
+											a4 = mem64[r0 + core_abi.PIN_NAME]
+											a5 = mem64[stack + frame.cabi]
+											a0 = mem64[s_args + POA_FILE]
+											a1 = mem64[s_args + POA_KW_LINE]
+											a2 = mem64[stack + frame.is_dreg]
+											a3 = mem64[stack + frame.role_nm]
+											invoke core_abi.err_pin_reserved_for
+											r0 = 1
+											goto .sv_ret
+										end
+									end
+									.sv_pin_next:
+									t1 = mem64[stack + frame.pi]
+									t1 += 1
+									mem64[stack + frame.pi] = t1
 								end
 							end
 							t0 = 0
@@ -2388,6 +2399,13 @@ frame_body_has_invoke:
 						goto .fbi_skip_eol
 					end
 					a0 = s_kw
+					addr.near @a1, _fbi_kw_if_gpu
+					invoke sys.strcaseeq
+					if r0 ~= 0 then
+						s_depth += 1
+						goto .fbi_skip_eol
+					end
+					a0 = s_kw
 					addr.near @a1, _fbi_kw_if
 					invoke sys.streq
 					if r0 ~= 0 then
@@ -2645,8 +2663,11 @@ parse_open_impl:
 							a2 = mem64[a2]
 							invoke frame_body_has_invoke
 							if r0 ~= 0 then
-								t0 = 32
-								mem64[s_fr + FR_OUTARGS_SZ] = t0
+								t0 = mem64[s_fr + FR_OUTARGS_SZ]
+								t1 = 32
+								mem64[s_fr + FR_OUTARGS_SZ] = t1
+								t1 -= t0
+								mem64[s_fr + FR_WIN64_SHADOW] = t1
 							end
 						end
 					end
@@ -2816,8 +2837,10 @@ parse_open_impl:
 				t0 = mem64[s_args + POA_PORTABLE]
 				if t0 ~= 0 then
 					a0 = mem64[s_fr + FR_OUTARGS_SZ]
+					t0 = mem64[s_fr + FR_WIN64_SHADOW]
+					a0 -= t0                // a64_outargs
 					t0 = mem64[s_fr + FR_LOCALS_SZ]
-					a0 += t0                // body_size
+					a0 += t0                // a64_body_size
 					a2 = mem64[s_fr + FR_NSAVED]
 					t0 = mem64[s_ctx + POC_SAW_LR]
 					a2 += t0                // a64_n_saved
@@ -2944,8 +2967,13 @@ _fbi_kw_frame:      byte "frame", 0
 _fbi_kw_do:         byte "do", 0
 _fbi_kw_if_arch:    byte "if_arch", 0
 _fbi_kw_if_abi:     byte "if_abi", 0
+_fbi_kw_if_gpu:     byte "if_gpu", 0
 _fbi_kw_if:         byte "if", 0
 _fbi_kw_then:       byte "then", 0
+align 8
+_po_canon_abis:
+	qword sapphire.ABI_SYSV_X64, sapphire.ABI_AAPCS64, sapphire.ABI_DARWIN_A64
+	qword sapphire.ABI_DARWIN_X64, sapphire.ABI_WIN64_A64, sapphire.ABI_WIN64_X64
 _po_s_SIZE:     byte "SIZE", 0
 _po_s_LOCALS:   byte "LOCALS", 0
 _po_s_OUTARGS:  byte "OUTARGS", 0
@@ -3480,13 +3508,58 @@ mech_expand_movi:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_mc @ abi.s0, s_args @ abi.s1, s_lbuf @ abi.s2, s_val @ abi.s3, s_i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(use_movn: u64, nc: u64, first: u64, ch_sp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(use_movn: u64, nc: u64, first: u64, ch_sp: u64, tmp_pos: u64, dst_reg: u64), align 16
 			s_mc = a0
 			s_args = mem64[s_mc + MCX_ARGS]
 			s_lbuf = mem64[s_mc + MCX_LINE_BUF]
 
 			t0 = mem64[state + sapphire.ST_ARCH]
 			if t0 == sapphire.ARCH_X86 then
+				t0 = mem64[s_mc + MCX_REG_NAME]
+				mem64[stack + frame.dst_reg] = t0
+				t0 = mem64[s_mc + MCX_IS64]
+				if t0 ~= 0 then
+					t0 = mem64[s_args + MA_POS_PTR]
+					t1 = mem64[t0]
+					mem64[stack + frame.tmp_pos] = t1
+					s_val = mem64[state + sapphire.ST_ERR_COUNT]
+					s_i = mem64[state + sapphire.ST_DIAG_QUIET]
+					t0 = 1
+					mem64[state + sapphire.ST_DIAG_QUIET] = t0
+					a0 = mem64[s_args + MA_TOKS]
+					a1 = mem64[s_args + MA_NTOKS]
+					addr_stack @a2, frame.tmp_pos
+					a3 = mem64[s_args + MA_FILE]
+					invoke expr.parse
+					mem64[state + sapphire.ST_DIAG_QUIET] = s_i
+					mem64[state + sapphire.ST_ERR_COUNT] = s_val
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.tmp_pos]
+						t1 = mem64[s_mc + MCX_EXPR_END]
+						if t0 == t1 then
+							a0 := r0
+							a1 = mem64[s_args + MA_MOD]
+							a2 = mem64[s_args + MA_SCOPE]
+							invoke try_eval_const_quiet
+							mem64[state + sapphire.ST_DIAG_QUIET] = s_i
+							if a2 ~= 0 then
+								if a1 == 0 then
+									t0 = r0
+									t0 >>= 32
+									if t0 == 0 then
+										t0 = mem64[s_mc + MCX_RNUM]
+										addr.near @t1, mech_x64_r32_tbl
+										t0 <<= 3
+										t0 += t1
+										t0 = mem64[t0]
+										t0 += t1
+										mem64[stack + frame.dst_reg] = t0
+									end
+								end
+							end
+						end
+					end
+				end
 				t0 = mem64[s_args + MA_POS_PTR]
 				t1 = mem64[s_mc + MCX_EXPR_END]
 				mem64[t0] = t1
@@ -3499,7 +3572,7 @@ mech_expand_movi:
 				addr.near @a1, _tm_s_mov_sp
 				invoke buf_cstr
 				a0 := r0
-				a1 = mem64[s_mc + MCX_REG_NAME]
+				a1 = mem64[stack + frame.dst_reg]
 				invoke buf_cstr
 				a0 := r0
 				addr.near @a1, _tm_s_cm_sp
@@ -4081,18 +4154,20 @@ mech_expand_calltail:
 			end
 
 			// Attach SN_MECH_CALL metadata to emitted call/tail statement
-			a0 = 16
-			invoke sys.alloc
-			t0 = mem64[s_mc + MCX_KIND]
-			if t0 == 4 then
-				t1 = 1
-			else
-				t1 = 2
+			if s_est ~= 0 then
+				a0 = 16
+				invoke sys.alloc
+				t0 = mem64[s_mc + MCX_KIND]
+				if t0 == 4 then
+					t1 = 1
+				else
+					t1 = 2
+				end
+				mem64[r0 + 0] = t1
+				t1 = mem64[stack + frame.ep_expr]
+				mem64[r0 + 8] = t1
+				mem64[s_est + sapphire.SN_MECH_CALL] = r0
 			end
-			mem64[r0 + 0] = t1
-			t1 = mem64[stack + frame.ep_expr]
-			mem64[r0 + 8] = t1
-			mem64[s_est + sapphire.SN_MECH_CALL] = r0
 			r0 = 1
 			.mct_ret:
 		end
@@ -4471,9 +4546,14 @@ mech_expand_systrap:
 				a5 = mem64[s_mc + MCX_LINE]
 				invoke emit_synth_str
 			else
-				// AArch64: mov x8, <expr> ; svc 0
+				// AArch64: darwin_a64 -> mov x16, <expr> ; svc 0x80; Linux -> mov x8, <expr> ; svc 0
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == sapphire.ABI_DARWIN_A64 then
+					addr.near @a1, _tm_s_mov_x16
+				else
+					addr.near @a1, _tm_s_mov_x8
+				end
 				a0 = s_lbuf
-				addr.near @a1, _tm_s_mov_x8
 				invoke buf_cstr
 				a0 := r0
 				a1 = mem64[s_mc + MCX_EXPR_BUF]
@@ -4485,7 +4565,12 @@ mech_expand_systrap:
 				a4 = mem64[s_args + MA_FILE]
 				a5 = mem64[s_mc + MCX_LINE]
 				invoke emit_synth_str
-				addr.near @a0, _tm_s_svc0
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == sapphire.ABI_DARWIN_A64 then
+					addr.near @a0, _tm_s_svc80
+				else
+					addr.near @a0, _tm_s_svc0
+				end
 				a1 = mem64[s_args + MA_MOD]
 				a2 = mem64[s_args + MA_SCOPE]
 				a3 = mem64[s_args + MA_BITS]
@@ -4800,6 +4885,8 @@ _tm_s_mov_eax:     byte "mov eax, ", 0
 _tm_s_syscall:     byte "syscall", 0
 _tm_s_mov_x8:      byte "mov x8, ", 0
 _tm_s_svc0:        byte "svc 0", 0
+_tm_s_mov_x16:     byte "mov x16, ", 0
+_tm_s_svc80:       byte "svc 0x80", 0
 _tm_s_call_qrel:   byte "call qword [rel ", 0
 _tm_s_jmp_qrel:    byte "jmp qword [rel ", 0
 _tm_s_call_qlbr:   byte "call qword [", 0

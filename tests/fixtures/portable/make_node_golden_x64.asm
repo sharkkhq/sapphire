@@ -13,7 +13,7 @@ make_node:
     mov rbx, rdi
     mov rbp, rsi
     mov qword [rsp], rdx
-    mov rdi, EX_SIZE
+    mov edi, EX_SIZE
     call alloc_node
     mov rdx, qword [rsp]
     mov qword [rax + EX_KIND], rbx
