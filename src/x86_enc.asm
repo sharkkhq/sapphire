@@ -2115,6 +2115,15 @@ build_cand:
 				ret
 			end
 		end
+		t0 = mem64[a0 + ES_OPLEN]
+		if t0 >=s 2 then
+			t1 = mem64[a0 + ES_OP0]
+			t1 &= 255
+			if t1 == 0x9b then
+				mem8[a2] = t1:32
+				a2 += 1
+			end
+		end
 		a5 = mem64[a0 + ES_PFX]
 		if a5 ~= 0 then
 			t0 = a5
@@ -2186,6 +2195,14 @@ build_cand:
 		.emit_op:
 		a3 = mem64[a0 + ES_OPLEN]
 		a4 = mem64[a0 + ES_OP0]
+		if a3 >=s 2 then
+			t0 = a4
+			t0 &= 255
+			if t0 == 0x9b then
+				a4 >>= 8
+				a3 -= 1
+			end
+		end
 		if a3 == 1 then
 			mem8[a2] = a4:32
 			a2 += 1
@@ -2297,8 +2314,21 @@ build_cand:
 					t1 += t0
 					a4 = mem64[a0 + ES_RIPTGT]
 					a4 -= t1
+					t0 = sext32(a4)
+					if a4 ~= t0 then
+						r0 = 0
+						ret
+					end
 				end
 			end
+		end
+		t0 = a2
+		t0 -= a1
+		t0 -= XC_BYTES
+		t0 += a3
+		if t0 >s 15 then
+			r0 = 0
+			ret
 		end
 		if a3 == 1 then
 			mem8[a2] = a4:32
@@ -2358,6 +2388,14 @@ build_cand:
 			end
 			mem8[a1 + XC_RL_A] = t1:32
 		end
+		t0 = a2
+		t0 -= a1
+		t0 -= XC_BYTES
+		t0 += a3
+		if t0 >s 15 then
+			r0 = 0
+			ret
+		end
 		if a3 == 1 then
 			mem8[a2] = a4:32
 			a2 += 1
@@ -2389,6 +2427,14 @@ build_cand:
 		.chk_imm2:
 		a3 = mem64[a0 + ES_I2BYTES]
 		if a3 ~= 0 then
+			t0 = a2
+			t0 -= a1
+			t0 -= XC_BYTES
+			t0 += a3
+			if t0 >s 15 then
+				r0 = 0
+				ret
+			end
 			a4 = mem64[a0 + ES_I2VAL]
 			a5 = 0
 			while a5 <s a3 do
@@ -2399,10 +2445,14 @@ build_cand:
 			end
 		end
 
-		t0:32 = 1
-		mem8[a1 + XC_VALID] = t0:32
 		a2 -= a1
 		a2 -= XC_BYTES
+		if a2 >s 15 then
+			r0 = 0
+			ret
+		end
+		t0:32 = 1
+		mem8[a1 + XC_VALID] = t0:32
 		mem8[a1 + XC_LEN] = a2:32
 		r0 = 1
 		ret
@@ -3502,10 +3552,6 @@ imm_fits_sz:
 			r0 = 1
 			ret
 		end
-		if a3 == 8 then
-			r0 = 1
-			ret
-		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			p0 = a0
 			p1 = a1
@@ -3619,6 +3665,12 @@ enc_zero_op:
 			invoke es_init
 			t0 = p1
 			t0 >>= 32
+			t1 = t0
+			t1 &= 24                    // ZF_REP (8) | ZF_REPNE (16)
+			if t1 ~= 0 then
+				t1 >>= 2                // bit 1 = rep, bit 2 = repne
+				mem64[p0 + XEC_LOCK_OK] = t1
+			end
 			t0 &= 1                     // F3_PFX
 			if t0 ~= 0 then
 				t0 = mem64[p0 + XEC_ES + ES_PFX]
@@ -3666,6 +3718,10 @@ enc_branches:
 			p1 = mem64[p0 + XEC_MNEM]   // mnem
 			p2 = mem64[p0 + XEC_MBITS]  // mode_bits
 			p3 = mem64[p0 + XEC_INSN]   // insn
+			t0 = mem64[p3 + XI_REP]
+			if t0 ~= 0 then
+				goto .unsup
+			end
 			p4 = p3
 			p4 += XI_OPS                // o0
 
@@ -4013,17 +4069,13 @@ enc_branches:
 				goto .fail
 			end
 			mem64[stack + frame.v1] = r0 // seg
-			a0 = mem64[p4 + XO_BASE_NUM]
-			invoke expr.eval
-			if a3 == 0 then
-				goto .fail
+			a0 := r0
+			a3 = 2
+			a4 = 1
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
 			end
-			mem64[stack + frame.v2] = r0 // off
-			a0 = p0
-			a0 += XEC_ES
-			a1 = p3
-			a2 = p2
-			invoke es_init
 			a1 = p2
 			a1 >>= 3
 			t0 = mem64[p4 + XO_SZHINT]
@@ -4048,8 +4100,27 @@ enc_branches:
 				end
 			end
 			mem64[stack + frame.v3] = a1 // off_bytes
+			a0 = mem64[p4 + XO_BASE_NUM]
+			invoke expr.eval
+			if a3 == 0 then
+				goto .fail
+			end
+			mem64[stack + frame.v2] = r0 // off
+			a0 := r0
+			a3 = mem64[stack + frame.v3]
+			a4 = 1
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
+			end
 			a0 = p0
 			a0 += XEC_ES
+			a1 = p3
+			a2 = p2
+			invoke es_init
+			a0 = p0
+			a0 += XEC_ES
+			a1 = mem64[stack + frame.v3]
 			a2 = 0
 			invoke es_apply_osize
 			t0 = 1
@@ -4220,6 +4291,14 @@ enc_branches:
 				t1 += a3
 				a2 = mem64[stack + frame.v1]
 				a2 -= t1
+				if a3 == 2 then
+					t0 = sext16(a2)
+				else
+					t0 = sext32(a2)
+				end
+				if a2 ~= t0 then
+					goto .err_br_rng_near
+				end
 			end
 			mem64[stack + frame.v1] = a2
 			a0 = p0
@@ -4376,6 +4455,14 @@ enc_branches:
 				t1 += a3
 				a2 = mem64[stack + frame.v1]
 				a2 -= t1
+				if a3 == 2 then
+					t0 = sext16(a2)
+				else
+					t0 = sext32(a2)
+				end
+				if a2 ~= t0 then
+					goto .err_br_rng_near
+				end
 			end
 			mem64[stack + frame.v1] = a2
 			a0 = p0
@@ -4464,6 +4551,14 @@ enc_branches:
 				t0 += a3
 				t1 = r0
 				t1 -= t0
+				if a3 == 2 then
+					t0 = sext16(t1)
+				else
+					t0 = sext32(t1)
+				end
+				if t1 ~= t0 then
+					goto .err_br_rng_near
+				end
 			end
 			mem64[stack + frame.v2] = t1
 			a0 = p0
@@ -4529,6 +4624,12 @@ enc_branches:
 			mem64[p0 + XEC_ES + ES_IVAL] = t0
 			goto .build
 
+			.err_br_rng_near:
+			a0 = mem64[p3 + XI_FILE]
+			a1 = mem64[p4 + XO_LINE]
+			addr.near @a2, _m_br_rng_near
+			invoke sys.diag_err
+			goto .fail
 			.err_br_rng:
 			a0 = mem64[p3 + XI_FILE]
 			a1 = mem64[p4 + XO_LINE]
@@ -4630,6 +4731,13 @@ enc_mov:
 					mem64[t0 + XR_DYN_OFF] = a2
 				end
 				mem64[stack + frame.v0] = r0
+				a0 := r0
+				a3 = 8
+				a4 = 0
+				invoke imm_fits_sz
+				if r0 == 0 then
+					goto .unsup
+				end
 				a0 = p0
 				a0 += XEC_ES
 				a1 = p1
@@ -4707,6 +4815,17 @@ enc_mov:
 				mem64[t0 + XR_DYN_OFF] = a2
 			end
 			mem64[stack + frame.v3] = r0 // moffs
+			a3 = 8
+			t1 = mem64[p1 + XI_ASZ]
+			if t1 == 32 then
+				a3 = 4
+			end
+			a0 := r0
+			a4 = 1
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
+			end
 			a2 = mem64[stack + frame.v1]
 			a0 = mem64[a2 + XO_RCLS]
 			invoke reg_size
@@ -5110,16 +5229,14 @@ enc_mov:
 				goto .build
 			end
 			t0 = mem64[stack + frame.v0]
-			if t0 ~= 8 then
-				a0 = mem64[stack + frame.v1]
-				a1 = mem64[stack + frame.v2]
-				a2 = mem64[stack + frame.v3]
-				a3 = t0
-				a4 = 0
-				invoke imm_fits_sz
-				if r0 == 0 then
-					goto .unsup
-				end
+			a0 = mem64[stack + frame.v1]
+			a1 = mem64[stack + frame.v2]
+			a2 = mem64[stack + frame.v3]
+			a3 = t0
+			a4 = 0
+			invoke imm_fits_sz
+			if r0 == 0 then
+				goto .unsup
 			end
 			// Candidate 1: B0+rb / B8+rd imm
 			a0 = p0
@@ -6400,28 +6517,37 @@ enc_test_lea_shift:
 				goto .unsup
 			end
 			mem64[stack + frame.v0] = r0 // dst sz
-			t1 = 4
-			if r0 == 2 then
-				t1 = 2
-			end
-			mem64[stack + frame.v1] = t1 // expected src sz
 			t0 = mem64[p4 + XO_KIND]
 			if t0 == XOP_REG then
 				a0 = mem64[p4 + XO_RCLS]
 				invoke reg_size
-				t1 = mem64[stack + frame.v1]
-				if r0 ~= t1 then
-					goto .unsup
+				if r0 ~= 4 then
+					t1 = mem64[stack + frame.v0]
+					if t1 ~= 2 then
+						goto .unsup
+					end
+					if r0 ~= 2 then
+						goto .unsup
+					end
 				end
 			else
 				if t0 ~= XOP_MEM then
 					goto .unsup
 				end
 				a0 = p4
-				a1 = t1
+				a1 = 4
 				invoke check_mem_sz
 				if r0 == 0 then
-					goto .unsup
+					t1 = mem64[stack + frame.v0]
+					if t1 ~= 2 then
+						goto .unsup
+					end
+					a0 = p4
+					a1 = 2
+					invoke check_mem_sz
+					if r0 == 0 then
+						goto .unsup
+					end
 				end
 			end
 			a0 = p0
@@ -6459,6 +6585,8 @@ enc_test_lea_shift:
 			addr.near @a1, _k_bsf
 			invoke sys.streq
 			if r0 ~= 0 then
+				t0 = 2
+				mem64[p0 + XEC_LOCK_OK] = t0
 				t0 = 0xbc
 				mem64[stack + frame.v1] = t0
 				goto .op0f_r_rm
@@ -6467,6 +6595,8 @@ enc_test_lea_shift:
 			addr.near @a1, _k_bsr
 			invoke sys.streq
 			if r0 ~= 0 then
+				t0 = 2
+				mem64[p0 + XEC_LOCK_OK] = t0
 				t0 = 0xbd
 				mem64[stack + frame.v1] = t0
 				goto .op0f_r_rm
@@ -10021,6 +10151,12 @@ enc_io_imul_bt_avx512:
 			end
 
 			// Adjust EVEX 512-bit disp8*64 on ctx.mem
+			t0 = mem64[state + sapphire.ST_TMP_BUF]
+			t0 = mem64[t0 + XR_EM_OFF]
+			t0 &= 1
+			if t0 ~= 0 then
+				goto .emv_m_ok
+			end
 			t0 = mem64[p0 + XEC_MEM + EM_RIPREL]
 			if t0 == 0 then
 				t0 = mem64[p0 + XEC_MEM + EM_ABS_ONLY]
@@ -10866,6 +11002,19 @@ encode_stmt:
 			t0 = mem64[p1 + XI_LOCK]
 			if t0 ~= 0 then
 				t1 = mem64[p0 + XEC_LOCK_OK]
+				t1 &= 1
+				if t1 == 0 then
+					goto .unsup
+				end
+			end
+			t0 = mem64[p1 + XI_REP]
+			if t0 ~= 0 then
+				t1 = mem64[p0 + XEC_LOCK_OK]
+				if t0 == 1 then
+					t1 &= 2
+				else
+					t1 &= 4
+				end
 				if t1 == 0 then
 					goto .unsup
 				end
@@ -11257,21 +11406,24 @@ _k_inc:   byte "inc",0
 _k_dec:   byte "dec",0
 _k_bswap: byte "bswap",0
 
-_m_br_rng: byte "branch target displacement out of range [-128, 127]", 0
+_m_br_rng:      byte "branch target displacement out of range [-128, 127]", 0
+_m_br_rng_near: byte "branch target displacement out of range", 0
 _m_ambig:  byte "ambiguous operand size; specify byte, word, dword, or qword", 0
 _m_unsup:  byte "unknown or unsupported x86 instruction/operand form", 0
 
 ZF_F3     = 1 << 32
 ZF_ONLY64 = 2 << 32
 ZF_NO64   = 4 << 32
+ZF_REP    = 8 << 32
+ZF_REPNE  = 16 << 32
 
 align 8
 _z_tbl:
 	// Hot entries first: ret, nop
-	qword _k_ret - _z_tbl,        (1<<24)|0xc3
-	qword _k_nop - _z_tbl,        (1<<24)|0x90
+	qword _k_ret - _z_tbl,        (1<<24)|0xc3|ZF_REP
+	qword _k_nop - _z_tbl,        (1<<24)|0x90|ZF_REP
 	qword _k_hlt - _z_tbl,        (1<<24)|0xf4
-	qword _k_retn - _z_tbl,       (1<<24)|0xc3
+	qword _k_retn - _z_tbl,       (1<<24)|0xc3|ZF_REP
 	qword _k_retf - _z_tbl,       (1<<24)|0xcb
 	qword _k_retfq - _z_tbl,      (1<<24)|0xcb|(8<<28)
 	qword _k_leave - _z_tbl,      (1<<24)|0xc9
@@ -11291,32 +11443,32 @@ _z_tbl:
 	qword _k_iretw - _z_tbl,      (1<<24)|0xcf|(2<<28)
 	qword _k_iretd - _z_tbl,      (1<<24)|0xcf|(4<<28)
 	qword _k_iretq - _z_tbl,      (1<<24)|0xcf|(8<<28)
-	qword _k_insb - _z_tbl,       (1<<24)|0x6c
-	qword _k_insw - _z_tbl,       (1<<24)|0x6d|(2<<28)
-	qword _k_insd - _z_tbl,       (1<<24)|0x6d|(4<<28)
-	qword _k_outsb - _z_tbl,      (1<<24)|0x6e
-	qword _k_outsw - _z_tbl,      (1<<24)|0x6f|(2<<28)
-	qword _k_outsd - _z_tbl,      (1<<24)|0x6f|(4<<28)
-	qword _k_movsb - _z_tbl,      (1<<24)|0xa4
-	qword _k_movsw - _z_tbl,      (1<<24)|0xa5|(2<<28)
-	qword _k_movsd - _z_tbl,      (1<<24)|0xa5|(4<<28)
-	qword _k_movsq - _z_tbl,      (1<<24)|0xa5|(8<<28)
-	qword _k_stosb - _z_tbl,      (1<<24)|0xaa
-	qword _k_stosw - _z_tbl,      (1<<24)|0xab|(2<<28)
-	qword _k_stosd - _z_tbl,      (1<<24)|0xab|(4<<28)
-	qword _k_stosq - _z_tbl,      (1<<24)|0xab|(8<<28)
-	qword _k_lodsb - _z_tbl,      (1<<24)|0xac
-	qword _k_lodsw - _z_tbl,      (1<<24)|0xad|(2<<28)
-	qword _k_lodsd - _z_tbl,      (1<<24)|0xad|(4<<28)
-	qword _k_lodsq - _z_tbl,      (1<<24)|0xad|(8<<28)
-	qword _k_cmpsb - _z_tbl,      (1<<24)|0xa6
-	qword _k_cmpsw - _z_tbl,      (1<<24)|0xa7|(2<<28)
-	qword _k_cmpsd - _z_tbl,      (1<<24)|0xa7|(4<<28)
-	qword _k_cmpsq - _z_tbl,      (1<<24)|0xa7|(8<<28)
-	qword _k_scasb - _z_tbl,      (1<<24)|0xae
-	qword _k_scasw - _z_tbl,      (1<<24)|0xaf|(2<<28)
-	qword _k_scasd - _z_tbl,      (1<<24)|0xaf|(4<<28)
-	qword _k_scasq - _z_tbl,      (1<<24)|0xaf|(8<<28)
+	qword _k_insb - _z_tbl,       (1<<24)|0x6c|ZF_REP
+	qword _k_insw - _z_tbl,       (1<<24)|0x6d|(2<<28)|ZF_REP
+	qword _k_insd - _z_tbl,       (1<<24)|0x6d|(4<<28)|ZF_REP
+	qword _k_outsb - _z_tbl,      (1<<24)|0x6e|ZF_REP
+	qword _k_outsw - _z_tbl,      (1<<24)|0x6f|(2<<28)|ZF_REP
+	qword _k_outsd - _z_tbl,      (1<<24)|0x6f|(4<<28)|ZF_REP
+	qword _k_movsb - _z_tbl,      (1<<24)|0xa4|ZF_REP
+	qword _k_movsw - _z_tbl,      (1<<24)|0xa5|(2<<28)|ZF_REP
+	qword _k_movsd - _z_tbl,      (1<<24)|0xa5|(4<<28)|ZF_REP
+	qword _k_movsq - _z_tbl,      (1<<24)|0xa5|(8<<28)|ZF_REP
+	qword _k_stosb - _z_tbl,      (1<<24)|0xaa|ZF_REP
+	qword _k_stosw - _z_tbl,      (1<<24)|0xab|(2<<28)|ZF_REP
+	qword _k_stosd - _z_tbl,      (1<<24)|0xab|(4<<28)|ZF_REP
+	qword _k_stosq - _z_tbl,      (1<<24)|0xab|(8<<28)|ZF_REP
+	qword _k_lodsb - _z_tbl,      (1<<24)|0xac|ZF_REP
+	qword _k_lodsw - _z_tbl,      (1<<24)|0xad|(2<<28)|ZF_REP
+	qword _k_lodsd - _z_tbl,      (1<<24)|0xad|(4<<28)|ZF_REP
+	qword _k_lodsq - _z_tbl,      (1<<24)|0xad|(8<<28)|ZF_REP
+	qword _k_cmpsb - _z_tbl,      (1<<24)|0xa6|ZF_REP|ZF_REPNE
+	qword _k_cmpsw - _z_tbl,      (1<<24)|0xa7|(2<<28)|ZF_REP|ZF_REPNE
+	qword _k_cmpsd - _z_tbl,      (1<<24)|0xa7|(4<<28)|ZF_REP|ZF_REPNE
+	qword _k_cmpsq - _z_tbl,      (1<<24)|0xa7|(8<<28)|ZF_REP|ZF_REPNE
+	qword _k_scasb - _z_tbl,      (1<<24)|0xae|ZF_REP|ZF_REPNE
+	qword _k_scasw - _z_tbl,      (1<<24)|0xaf|(2<<28)|ZF_REP|ZF_REPNE
+	qword _k_scasd - _z_tbl,      (1<<24)|0xaf|(4<<28)|ZF_REP|ZF_REPNE
+	qword _k_scasq - _z_tbl,      (1<<24)|0xaf|(8<<28)|ZF_REP|ZF_REPNE
 	qword _k_pushf - _z_tbl,      (1<<24)|0x9c
 	qword _k_popf - _z_tbl,       (1<<24)|0x9d
 	qword _k_pushfw - _z_tbl,     (1<<24)|0x9c|(2<<28)

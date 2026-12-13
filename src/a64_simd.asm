@@ -1955,13 +1955,25 @@ enc_ldst_fp:
 			goto .a1_enc
 			.a1_local:
 			a4 = mem64[state + sapphire.ST_CUR_DOLLAR]
+			if a0 <u a4 then
+				a1 -= 1
+			end
 			a0 -= a4
 			t0 = a0
 			t0 &= 3
 			if t0 ~= 0 then
 				goto .h_unsup
 			end
-			a0 >>>= 2
+			a0 >>= 2
+			t0 = a1
+			t0 <<= 62
+			a0 |= t0
+			a1 >>>= 2
+			t0 = a0
+			t0 >>>= 63
+			if a1 ~= t0 then
+				goto .h_unsup
+			end
 			movi @a4, 1 << 18
 			if a0 >=s a4 then
 				goto .h_unsup
@@ -2102,6 +2114,11 @@ enc_ldst_fp:
 			// Check lo12(sym) on FP/SIMD unsigned offset ldr/str
 			a4 = mem64[state + sapphire.ST_EV_ROP]
 			if a4 == 0 then
+				t0 = a0
+				t0 >>>= 63
+				if a1 ~= t0 then
+					goto .h_unsup
+				end
 				goto .a2_have_off
 			end
 			t0 = mem64[stack + frame.sp2]
@@ -2379,6 +2396,10 @@ enc_ldst_fp:
 			if t0 == 0 then
 				goto .h_unsup
 			end
+			t0 = mem64[o1 + a64_enc.AO_G]
+			if t0 == 0 then
+				goto .h_unsup
+			end
 			t0 = 3
 			mem64[stack + frame.r13] = t0
 			goto .a2_reg_amt
@@ -2450,6 +2471,9 @@ enc_ldst_fp:
 			mem64[stack + frame.r9] = t0
 			if a3 == 0 then
 				goto .h_fail
+			end
+			if a1 ~= 0 then
+				goto .h_unsup
 			end
 			t1 = mem64[stack + frame.r10]
 			if a0 == t1 then
@@ -2624,6 +2648,11 @@ enc_ldst_fp:
 			if a3 == 0 then
 				goto .a3_off_fail
 			end
+			t0 = a0
+			t0 >>>= 63
+			if a1 ~= t0 then
+				goto .h_unsup
+			end
 			mem64[stack + frame.r12] = a0
 			.a3_off_ok:
 			t0 = mem64[stack + frame.sp2]
@@ -2690,13 +2719,9 @@ enc_ldst_fp:
 			.a3_emit:
 			a4 = mem64[o0 + a64_enc.AO_B]
 			a5 = mem64[o1 + a64_enc.AO_B]
-			// Reject constrained unpredictable ldp Rt == Rt2 (matching GP ldp & llvm-mc)
+			// Reject constrained unpredictable ldp/ldnp Rt == Rt2 (matching GP ldp/ldnp & llvm-mc)
 			t0 = mem64[stack + frame.r26]
 			if t0 == 0 then
-				goto .a3_ov_ok
-			end
-			t0 = mem64[stack + frame.r27]
-			if t0 ~= 0 then
 				goto .a3_ov_ok
 			end
 			if a4 == a5 then
@@ -6912,6 +6937,9 @@ enc_vec_shift_cmp:
 			if a3 == 0 then
 				goto .h_fail
 			end
+			if a1 ~= 0 then
+				goto .h_unsup
+			end
 			t0 = 8
 			t1 = mem64[stack + frame.sz]
 			if_arch aarch64
@@ -8919,6 +8947,9 @@ enc_vec_2op:
 				goto .h_unsup
 			end
 			t0 = mem64[o0 + a64_enc.AO_E]
+			if t0 >u 3 then
+				goto .h_unsup
+			end
 			mem64[stack + frame.dsz] = t0
 			t0 = mem64[o0 + a64_enc.AO_F]
 			t1 = mem64[stack + frame.dsz]
@@ -9024,6 +9055,9 @@ enc_vec_2op:
 			end
 			mem64[stack + frame.mv_kind] = r1
 			t0 = mem64[o1 + a64_enc.AO_E]
+			if t0 >u 3 then
+				goto .h_unsup
+			end
 			mem64[stack + frame.dsz] = t0
 			t0 = mem64[o1 + a64_enc.AO_F]
 			t1 = mem64[stack + frame.dsz]
@@ -9219,6 +9253,7 @@ enc_vec_modimm:
 			if a0 == 0 then
 				goto .h_unsup
 			end
+			.c11_fm_enc:
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
@@ -9350,6 +9385,10 @@ enc_vec_modimm:
 			if a0 == 0 then
 				goto .h_unsup
 			end
+			t0 = mem64[stack + frame.r14]
+			if t0 ~= 0 then
+				goto .h_unsup
+			end
 			a5 = mem64[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_V then
 				goto .h_unsup
@@ -9359,6 +9398,11 @@ enc_vec_modimm:
 			a0 := r0
 			if a3 == 0 then
 				goto .h_fail
+			end
+			t0 = a0
+			t0 >>>= 63
+			if a1 ~= t0 then
+				goto .h_unsup
 			end
 			a2 = 0
 			if a0 >=s 0 then
@@ -9380,59 +9424,22 @@ enc_vec_modimm:
 			end
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_C]
-			mem64[stack + frame.r6] = t0
+			if t0 == a64_enc.ARR_4H then
+				goto .c11_fm_enc
+			end
+			if t0 == a64_enc.ARR_8H then
+				goto .c11_fm_enc
+			end
 			if t0 == a64_enc.ARR_2S then
-				goto .c11_fmi_ok
+				goto .c11_fm_enc
 			end
-			t0 = mem64[stack + frame.r6]
 			if t0 == a64_enc.ARR_4S then
-				goto .c11_fmi_ok
+				goto .c11_fm_enc
 			end
-			t0 = mem64[stack + frame.r6]
 			if t0 ~= a64_enc.ARR_2D then
 				goto .h_unsup
 			end
-			.c11_fmi_ok:
-			t0 = mem64[stack + frame.r6]
-			if t0 ~= a64_enc.ARR_2S then
-				t0 = 1
-				mem64[stack + frame.r26] = t0
-			else
-				t0 = 0
-				mem64[stack + frame.r26] = t0
-			end
-			t0 = mem64[stack + frame.r6]
-			if t0 == a64_enc.ARR_2D then
-				t0 = 1
-				mem64[stack + frame.r8] = t0
-			else
-				t0 = 0
-				mem64[stack + frame.r8] = t0
-			end
-			a4 = a1
-			a4 >>= 5
-			a4 &= 0x7
-			a5 = a1
-			a5 &= 31
-			movi @a2, 0xf00f400
-			t1 = mem64[stack + frame.r26]
-			t1 <<= 30
-			a2 |= t1
-			t1 = mem64[stack + frame.r8]
-			t1 <<= 29
-			a2 |= t1
-			t1 = a4
-			t1 <<= 16
-			a2 |= t1
-			t1 = a5
-			t1 <<= 5
-			a2 |= t1
-			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_B]
-			mem64[stack + frame.r7] = t0
-			t1 = mem64[stack + frame.r7]
-			a2 |= t1
-			goto .h_ok
+			goto .c11_fm_enc
 			.c11_got_m:
 			t0 = mem64[stack + frame.r8]
 			mem64[stack + frame.sp6] = t0

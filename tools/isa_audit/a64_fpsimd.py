@@ -1244,11 +1244,19 @@ def _is_adj_struct_post_xzr(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) 
     return bool(re.match(r"^(?:ld|st)[1-4]r?\s+\{[^}]+\}(?:\[\d+\])?,\s*\[[^\]]+\],\s*xzr$", asm))
 
 
+def _is_adj_fp_ldnp_unpred(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok:
+        return False
+    m = re.match(r"^ldnp\s+([sdq]\d+),\s*([sdq]\d+),", asm)
+    return bool(m and m.group(1) == m.group(2))
+
+
 ADJUDICATED_ACCEPT_RULES: List[Tuple[str, object]] = [
     ("arm_arm_fmov_zero_not_fp8", _is_adj_fmov_zero),
     ("arm_arm_cvtf_fbits_range", _is_adj_cvtf_fbits_oob),
     ("arm_arm_ext_imm_range", _is_adj_ext_oob),
     ("arm_arm_struct_post_no_xzr", _is_adj_struct_post_xzr),
+    ("arm_arm_fp_ldnp_unpred", _is_adj_fp_ldnp_unpred),
 ]
 
 

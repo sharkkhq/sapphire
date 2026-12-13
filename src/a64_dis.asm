@@ -422,6 +422,17 @@ disasm_sys_br:
 			end
 
 			// Barriers: dsb/dmb/isb (reuses tmp = word & 0xfffff0ff)
+			movi @tmp2, 0xd50330df
+			if tmp == tmp2 then
+				addr.near @a0, t_s_isb_sp
+				invoke sys.out_cstr
+				a0 = insn
+				a0 >>= 8
+				a0 &= 15
+				invoke sys.out_dec
+				r0 = 1
+				goto .ret
+			end
 			movi @tmp2, 0xd503309f
 			if tmp == tmp2 then
 				addr.near @a0, t_s_dsb_sp
@@ -430,11 +441,6 @@ disasm_sys_br:
 			movi @tmp2, 0xd50330bf
 			if tmp == tmp2 then
 				addr.near @a0, t_s_dmb_sp
-				goto .d_bar_go
-			end
-			movi @tmp2, 0xd50330df
-			if tmp == tmp2 then
-				addr.near @a0, t_s_isb_sp
 				.d_bar_go:
 				invoke sys.out_cstr
 				a0 = insn
@@ -761,7 +767,7 @@ disasm_sys_br:
 			end
 
 			// PAuth indirect branches: braaz/brabz/blraaz/blrabz & braa/brab/blraa/blrab
-			movi @mask, 0xffdffbff
+			movi @mask, 0xffdff81f
 			tmp = insn
 			tmp &= mask
 			movi @tmp2, 0xd61f081f
@@ -779,7 +785,7 @@ disasm_sys_br:
 				a0 += mask
 				goto .d_rbr_go
 			end
-			movi @mask, 0xffdffbe0
+			movi @mask, 0xffdff800
 			tmp = insn
 			tmp &= mask
 			movi @tmp2, 0xd71f0800

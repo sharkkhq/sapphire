@@ -3481,6 +3481,9 @@ enc_add_sub:
 				if a3 == 0 then
 					goto .fail
 				end
+				if a1 ~= 0 then
+					goto .fail
+				end
 				if r0 >u 4 then
 					goto .fail
 				end
@@ -3547,6 +3550,9 @@ enc_add_sub:
 				end
 				invoke expr.eval
 				if a3 == 0 then
+					goto .fail
+				end
+				if a1 ~= 0 then
 					goto .fail
 				end
 				t1 = r0
@@ -3686,6 +3692,9 @@ enc_add_sub:
 				end
 				invoke expr.eval
 				if a3 == 0 then
+					goto .fail
+				end
+				if a1 ~= 0 then
 					goto .fail
 				end
 				if r0 ~= 0 then
@@ -4583,6 +4592,9 @@ enc_branch_adr:
 					if a3 == 0 then
 						goto .done
 					end
+					if a1 ~= 0 then
+						goto .unsup
+					end
 					mem64[stack + frame.aux2] = r0      // bitnum
 					a0 = mem64[o0 + AO_A]
 					invoke is_r64
@@ -5009,6 +5021,9 @@ enc_mov:
 				if a3 == 0 then
 					goto .done
 				end
+				if a1 ~= 0 then
+					goto .unsup
+				end
 				if r0 <s 0 then
 					goto .unsup
 				end
@@ -5035,6 +5050,9 @@ enc_mov:
 					invoke expr.eval
 					if a3 == 0 then
 						goto .done
+					end
+					if a1 ~= 0 then
+						goto .unsup
 					end
 					t0 = r0
 					t0 &= 15
@@ -5783,6 +5801,14 @@ enc_shift_dp:
 				invoke lookup_tbl
 				if r0 ~= 0 then
 					mem64[stack + frame.aux] = r1
+					t0 = mem64[o0 + AO_KIND]
+					if t0 ~= AOP_REG then
+						goto .unsup
+					end
+					t0 = mem64[o1 + AO_KIND]
+					if t0 ~= AOP_REG then
+						goto .unsup
+					end
 					t0 = mem64[o0 + AO_A]
 					t1 = mem64[o1 + AO_A]
 					if t0 ~= t1 then
@@ -5814,6 +5840,9 @@ enc_shift_dp:
 					invoke expr.eval
 					if a3 == 0 then
 						goto .done
+					end
+					if a1 ~= 0 then
+						goto .unsup
 					end
 					t0 = r0                 // sh
 					a0 = mem64[stack + frame.sf]
@@ -6053,12 +6082,18 @@ enc_shift_dp:
 					if a3 == 0 then
 						goto .done
 					end
+					if a1 ~= 0 then
+						goto .unsup
+					end
 					mem64[stack + frame.val1] = r0      // lsb
 					t1 = mem64[stack + frame.o2]
 					a0 = mem64[t1 + AO_E]
 					invoke expr.eval
 					if a3 == 0 then
 						goto .done
+					end
+					if a1 ~= 0 then
+						goto .unsup
 					end
 					t0 = mem64[stack + frame.val1]      // lsb
 					t1 = r0                             // width
@@ -6688,6 +6723,10 @@ enc_cond_sel:
 						if r0 == 0 then
 							goto .unsup
 						end
+						t0 = mem64[o1 + AO_KIND]
+						if t0 ~= AOP_COND then
+							goto .unsup
+						end
 						t0 = mem64[o1 + AO_A]
 						if t0 >=s 14 then
 							goto .unsup
@@ -6720,6 +6759,10 @@ enc_cond_sel:
 							goto .unsup
 						end
 						t1 = mem64[stack + frame.o2]
+						t0 = mem64[t1 + AO_KIND]
+						if t0 ~= AOP_COND then
+							goto .unsup
+						end
 						t0 = mem64[t1 + AO_A]
 						if t0 >=s 14 then
 							goto .unsup
@@ -6759,6 +6802,24 @@ enc_cond_sel:
 					else
 						// form 2: csel/csinc/csinv/csneg
 						if nops ~= 4 then
+							goto .unsup
+						end
+						t0 = mem64[o0 + AO_KIND]
+						if t0 ~= AOP_REG then
+							goto .unsup
+						end
+						t0 = mem64[o1 + AO_KIND]
+						if t0 ~= AOP_REG then
+							goto .unsup
+						end
+						t1 = mem64[stack + frame.o2]
+						t0 = mem64[t1 + AO_KIND]
+						if t0 ~= AOP_REG then
+							goto .unsup
+						end
+						t1 = mem64[stack + frame.o3]
+						t0 = mem64[t1 + AO_KIND]
+						if t0 ~= AOP_COND then
 							goto .unsup
 						end
 						t0 = mem64[o0 + AO_A]
@@ -6828,10 +6889,22 @@ enc_cond_sel:
 					goto .unsup
 				end
 				t1 = mem64[stack + frame.o2]
+				t0 = mem64[t1 + AO_KIND]
+				if t0 ~= AOP_IMM then
+					goto .unsup
+				end
+				t0 = mem64[stack + frame.o3]
+				t0 = mem64[t0 + AO_KIND]
+				if t0 ~= AOP_COND then
+					goto .unsup
+				end
 				a0 = mem64[t1 + AO_E]
 				invoke expr.eval
 				if a3 == 0 then
 					goto .done
+				end
+				if a1 ~= 0 then
+					goto .unsup
 				end
 				if r0 <s 0 then
 					goto .unsup
@@ -6849,6 +6922,9 @@ enc_cond_sel:
 					invoke expr.eval
 					if a3 == 0 then
 						goto .done
+					end
+					if a1 ~= 0 then
+						goto .unsup
 					end
 					if r0 <s 0 then
 						goto .unsup
@@ -6878,6 +6954,9 @@ enc_cond_sel:
 					r1 = t0
 					r0 = 1
 					goto .ret
+				end
+				if t0 ~= AOP_REG then
+					goto .unsup
 				end
 				t0 = mem64[o0 + AO_A]
 				t1 = mem64[o1 + AO_A]
@@ -6963,6 +7042,14 @@ enc_ldst_pair_excl:
 						mem64[stack + frame.aux] = t0       // is_load
 						mem64[stack + frame.aux2] = t1      // subkind (0=norm, 1=nt, 2=sw)
 						// Validate Rt and Rt2 are both X or both W (and X for ldpsw)
+						t0 = mem64[o0 + AO_KIND]
+						if t0 ~= AOP_REG then
+							goto .unsup
+						end
+						t0 = mem64[o1 + AO_KIND]
+						if t0 ~= AOP_REG then
+							goto .unsup
+						end
 						t0 = mem64[o0 + AO_A]
 						a0 = mem64[o1 + AO_A]
 						if t0 ~= a0 then
@@ -6992,8 +7079,12 @@ enc_ldst_pair_excl:
 							t1 = 4
 						end
 						mem64[stack + frame.v1] = t1        // scale (4 or 8)
-						t0 = 0                              // off = 0
 						a2 = mem64[stack + frame.o2]
+						a0 = mem64[a2 + AO_A]               // mem_mode
+						if a0 >=u AMEM_REG then
+							goto .unsup
+						end
+						t0 = 0                              // off = 0
 						a0 = mem64[a2 + AO_E]
 						if a0 ~= 0 then
 							invoke expr.eval
@@ -7001,6 +7092,11 @@ enc_ldst_pair_excl:
 								goto .done
 							end
 							t0 = r0
+							a0 = t0
+							a0 >>>= 63
+							if a1 ~= a0 then
+								goto .unsup
+							end
 						end
 						// Check alignment: off % scale == 0
 						t1 = mem64[stack + frame.v1]
@@ -7027,9 +7123,6 @@ enc_ldst_pair_excl:
 						t0 &= 0x7f                          // imm7
 						a2 = mem64[stack + frame.o2]
 						a0 = mem64[a2 + AO_A]               // mem_mode
-						if a0 == AMEM_REG then
-							goto .unsup
-						end
 						a1 = 2                              // signed offset
 						t1 = mem64[stack + frame.aux2]
 						if t1 == 1 then
@@ -7701,6 +7794,9 @@ enc_ldst_single:
 					if a3 == 0 then
 						goto .done
 					end
+					if a1 ~= 0 then
+						goto .unsup
+					end
 					if r0 <s 0 then
 						goto .unsup
 					end
@@ -7730,6 +7826,11 @@ enc_ldst_single:
 							goto .done
 						end
 						t1 = r0
+						a0 = t1
+						a0 >>>= 63
+						if a1 ~= a0 then
+							goto .unsup
+						end
 						a0 = -256
 						if t1 <s a0 then
 							goto .unsup
@@ -7799,6 +7900,11 @@ enc_ldst_single:
 						goto .done
 					end
 					t1 = r0
+					a0 = t1
+					a0 >>>= 63
+					if a1 ~= a0 then
+						goto .unsup
+					end
 					if t1 <s 0 then
 						a0 = -256
 						if t1 <s a0 then
@@ -7843,6 +7949,10 @@ enc_ldst_single:
 				addr.near @a1, _k_ldr
 				invoke sys.streq
 				if r0 ~= 0 then
+					t0 = mem64[o0 + AO_KIND]
+					if t0 ~= AOP_REG then
+						goto .unsup
+					end
 					a0 = mem64[o0 + AO_A]
 					invoke is_zr_gp
 					if r0 == 0 then
@@ -7858,6 +7968,10 @@ enc_ldst_single:
 				invoke sys.streq
 				if r0 == 0 then
 					goto .unmatched
+				end
+				t0 = mem64[o0 + AO_KIND]
+				if t0 ~= AOP_REG then
+					goto .unsup
 				end
 				t0 = mem64[o0 + AO_A]
 				if t0 ~= RCLS_X then
@@ -7992,6 +8106,11 @@ enc_ldst_single:
 						goto .done
 					end
 					t1 = r0
+					a0 = t1
+					a0 >>>= 63
+					if a1 ~= a0 then
+						goto .unsup
+					end
 				end
 				a0 = t1
 				a0 &= 7
@@ -8098,6 +8217,10 @@ enc_ldst_single:
 			// ==== Single Loads & Stores (_ls_tbl) ====
 			.ls_matched:
 			mem64[stack + frame.aux] = r1                   // sz | (opc<<8) | (unsc<<16)
+			t0 = mem64[o0 + AO_KIND]
+			if t0 ~= AOP_REG then
+				goto .unsup
+			end
 			t0 = mem64[o0 + AO_A]
 			if t0 ~= RCLS_X then
 				if t0 ~= RCLS_W then
@@ -8151,6 +8274,9 @@ enc_ldst_single:
 			if t0 == AMEM_REG then
 				goto .ls_reg
 			end
+			if t0 >u AMEM_POST then
+				goto .unsup
+			end
 
 			t1 = 0                                          // off
 			a0 = mem64[o1 + AO_E]
@@ -8163,6 +8289,13 @@ enc_ldst_single:
 				mem64[stack + frame.off] = t1
 				// Check explicit lo12(sym) / got_lo12(sym) on scalar ldr/str unsigned offset
 				t0 = mem64[state + sapphire.ST_EV_ROP]
+				if t0 == 0 then
+					a0 = t1
+					a0 >>>= 63
+					if a1 ~= a0 then
+						goto .unsup
+					end
+				end
 				if t0 ~= 0 then
 					a0 = mem64[state + sapphire.ST_OUT_FMT]
 					if a0 ~= sapphire.FMT_ELF64_OBJ then
@@ -8402,6 +8535,9 @@ enc_ldst_single:
 				invoke expr.eval
 				if a3 == 0 then
 					goto .done
+				end
+				if a1 ~= 0 then
+					goto .unsup
 				end
 				a1 = mem64[stack + frame.sz]
 				if a1 == 0 then

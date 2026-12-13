@@ -612,7 +612,7 @@ disasm_one:
 
 .not_rbr:
     // PAuth indirect branches: braaz/brabz/blraaz/blrabz (0xd61f081f..) & braa/brab/blraa/blrab (0xd71f0800..)
-    movz x4, 0xfbff
+    movz x4, 0xf81f
     movk x4, 0xffdf, lsl 16
     and x5, x19, x4
     movz x6, 0x081f
@@ -628,7 +628,7 @@ disasm_one:
     ldr x0, [x6, x4, lsl 3]
     b .d_rbr_go
 .chk_braa:
-    movz x4, 0xfbe0
+    movz x4, 0xf800
     movk x4, 0xffdf, lsl 16
     and x5, x19, x4
     movz x6, 0x0800

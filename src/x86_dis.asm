@@ -1394,10 +1394,15 @@ disasm_evex:
 			t0:32 |= 16
 			mem64[stack + frame.f_x8] = t0
 			.ev_rm_done:
-			t0 = mem64[stack + frame.f_x7]
+			if s_osz ~= 0 then
+				t0 = mem64[stack + frame.f_x8]
+				t1 = mem64[stack + frame.f_x7]
+			else
+				t0 = mem64[stack + frame.f_x7]
+				t1 = mem64[stack + frame.f_x8]
+			end
 			mem64[stack + frame.f_stk0] = t0
-			t0 = mem64[stack + frame.f_x8]
-			mem64[stack + frame.f_stk1] = t0
+			mem64[stack + frame.f_stk1] = t1
 			t0 = mem64[stack + frame.f_v23]
 			a0 = t0
 			invoke sys.out_cstr
@@ -3337,6 +3342,14 @@ disasm_1byte_lo:
 					addr.near @a0, t_s_push_sp
 					invoke sys.out_cstr
 					a0 = s_tmp
+					t0 = mem64[s_dc + DC_BITS]
+					if t0 == 64 then
+						if s_osz ~= 2 then
+							a0 = sext32(a0)
+							invoke sys.out_shex
+							goto .ok
+						end
+					end
 					invoke sys.out_hex
 					goto .ok
 				when 0x6a then
@@ -3790,7 +3803,12 @@ disasm_1byte_hi:
 					addr.near @a0, t_s_cm
 					invoke sys.out_cstr
 					a0 = mem64[stack + frame.f_a]
-					invoke sys.out_hex
+					if s_tmp == 8 then
+						a0 = sext32(a0)
+						invoke sys.out_shex
+					else
+						invoke sys.out_hex
+					end
 					goto .ok
 				when 0xc0, 0xc1, 0xd0, 0xd1, 0xd2, 0xd3 then
 					t0 = s_pfx
@@ -4222,6 +4240,13 @@ disasm_1byte_hi:
 						addr.near @a0, t_s_cm
 						invoke sys.out_cstr
 						a0 = s_tmp
+						if s_op == 0xf7 then
+							if s_osz == 8 then
+								a0 = sext32(a0)
+								invoke sys.out_shex
+								goto .ok
+							end
+						end
 						invoke sys.out_hex
 						goto .ok
 					end
@@ -4389,6 +4414,10 @@ disasm_one:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_dc @ abi.s0, s_code @ abi.s1, s_bits @ abi.s2, s_op @ abi.s3, s_osz @ abi.s4
+		if a1 <=s 0 then
+			r0 = 0
+			ret
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_dc: u8[48], f_rb: u64, f_osz64: u64, f_p0: u64, f_p1: u64, f_p2: u64), align 16
 			addr_stack @s_dc, frame.f_dc
 			mem64[s_dc + DC_CODE] = a0
@@ -4408,6 +4437,9 @@ disasm_one:
 			a4 = mem64[s_dc + DC_POS]
 			a5 = mem64[s_dc + DC_LEN]
 			if a4 >=s a5 then
+				goto .unk
+			end
+			if a4 >=s 15 then
 				goto .unk
 			end
 			t0 = mem8[s_code + a4]
@@ -4766,6 +4798,9 @@ disasm_one:
 			goto .ret
 			.ok:
 			r0 = mem64[s_dc + DC_POS]
+			if r0 >s 15 then
+				goto .unk
+			end
 			.ret:
 		end
 		ret

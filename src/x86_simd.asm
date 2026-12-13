@@ -95,6 +95,13 @@ contract check_imm8
 	stack_max 0
 	stack_net 0
 end
+contract check_imm8_i128
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
 contract tbl_expect_msz
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -359,6 +366,45 @@ check_imm8:
 			r0 := val
 			r1 = 1
 		end
+		ret
+	end
+
+// Helper: check_imm8_i128(lo, hi, flags) -> (u8 @ ret0, ok @ ret1)
+check_imm8_i128:
+	do
+		let lo @ abi.arg0, hi @ abi.arg1, flg @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		t0 = flg
+		t0 &= sapphire.EVF_UNRES
+		if t0 ~= 0 then
+			r0 = 0
+			r1 = 1
+			ret
+		end
+		if hi == 0 then
+			if lo <=u 255 then
+				r0 := lo
+				r1 = 1
+				ret
+			end
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		t0 = -1
+		if hi == t0 then
+			t0 = -128
+			if lo >=s t0 then
+				if lo <s 0 then
+					lo &= 255
+					r0 := lo
+					r1 = 1
+					ret
+				end
+			end
+		end
+		r0 = 0
+		r1 = 0
 		ret
 	end
 
@@ -1101,7 +1147,7 @@ enc_vex_perm_gather:
 									goto .done
 								else
 									a0 := r0
-									invoke check_imm8
+									invoke check_imm8_i128
 									if r1 == 0 then
 										r0 = 0
 										r1 = 0
@@ -1262,7 +1308,7 @@ enc_vex_perm_gather:
 											goto .done
 										else
 											a0 := r0
-											invoke check_imm8
+											invoke check_imm8_i128
 											if r1 == 0 then
 												r0 = 0
 												r1 = 0
@@ -1802,7 +1848,7 @@ enc_vex_extr_p4:
 									goto .done
 								else
 									a0 := r0
-									invoke check_imm8
+									invoke check_imm8_i128
 									if r1 == 0 then
 										r0 = 0
 										r1 = 0
@@ -1898,7 +1944,7 @@ enc_vex_extr_p4:
 										goto .done
 									else
 										a0 := r0
-										invoke check_imm8
+										invoke check_imm8_i128
 										if r1 == 0 then
 											r0 = 0
 											r1 = 0
@@ -2121,7 +2167,7 @@ enc_vex_extr_p4:
 											goto .done
 										else
 											a0 := r0
-											invoke check_imm8
+											invoke check_imm8_i128
 											if r1 == 0 then
 												r0 = 0
 												r1 = 0
@@ -2376,7 +2422,7 @@ enc_tbl_legacy:
 								a2 = 2
 							else
 								a0 := r0
-								invoke check_imm8
+								invoke check_imm8_i128
 								if r1 == 0 then
 									a2 = 0
 								else
@@ -2795,7 +2841,7 @@ enc_tbl_vex:
 										a2 = 2
 									else
 										a0 := r0
-										invoke check_imm8
+										invoke check_imm8_i128
 										if r1 == 0 then
 											a2 = 0
 										else
@@ -3118,7 +3164,7 @@ enc_tbl_vex:
 											a2 = 2
 										else
 											a0 := r0
-											invoke check_imm8
+											invoke check_imm8_i128
 											if r1 == 0 then
 												a2 = 0
 											else
@@ -3453,7 +3499,7 @@ enc_packed_shifts:
 										goto .done
 									else
 										a0 := r0
-										invoke check_imm8
+										invoke check_imm8_i128
 										if r1 == 0 then
 											r0 = 0
 											r1 = 0
@@ -3585,7 +3631,7 @@ enc_packed_shifts:
 									goto .done
 								else
 									a0 := r0
-									invoke check_imm8
+									invoke check_imm8_i128
 									if r1 == 0 then
 										r0 = 0
 										r1 = 0
@@ -4682,7 +4728,7 @@ enc_pextr_pinsr_mmx:
 						goto .done
 					else
 						a0 := r0
-						invoke check_imm8
+						invoke check_imm8_i128
 						if r1 == 0 then
 							r0 = 0
 							r1 = 0
@@ -4939,7 +4985,7 @@ enc_pextr_pinsr_mmx:
 									goto .done
 								else
 									a0 := r0
-									invoke check_imm8
+									invoke check_imm8_i128
 									if r1 == 0 then
 										r0 = 0
 										r1 = 0

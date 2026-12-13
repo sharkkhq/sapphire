@@ -52,11 +52,11 @@ for abi in aapcs64 sysv_x64; do
         exit 1
     fi
     cnt=$(grep -c '^\[PROVEN  \] x86_simd\.' "$TMP/adv_${abi}.txt")
-    if [ "$cnt" -ne 28 ]; then
-        echo "FAIL: expected 28 x86_simd PROVEN on $abi, got $cnt"
+    if [ "$cnt" -ne 29 ]; then
+        echo "FAIL: expected 29 x86_simd PROVEN on $abi, got $cnt"
         exit 1
     fi
-    echo "  PASS: WP17 contracts ($abi): $cnt/28 x86_simd PROVEN (0 violated, 0 unproven, 0 findings; seed == selfhost)"
+    echo "  PASS: WP17 contracts ($abi): $cnt/29 x86_simd PROVEN (0 violated, 0 unproven, 0 findings; seed == selfhost)"
 done
 
 # 2. Cross-host x86 SIMD encoder + disassembler identity:
