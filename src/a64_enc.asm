@@ -182,7 +182,7 @@ contract encode_bitmask
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
 	clobbers  abi.arg0, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 128
+	stack_max 0
 	stack_net 0
 end
 contract decode_bitmask
@@ -1505,12 +1505,11 @@ rotr_n:
 // encode_bitmask(arg0=val, arg1=reg_bits[32|64]) -> ret0=ok(1/0), arg1=N, arg2=immr, arg3=imms
 encode_bitmask:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let val @ abi.arg0, sz @ abi.arg1, emask @ abi.arg2, sh @ abi.arg3
 		let out_n @ abi.arg1, out_r @ abi.arg2, out_s @ abi.arg3
 		let tmp @ abi.arg4, tmp2 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
-		let rbits @ abi.s0, fmask @ abi.s1, val @ abi.s2, sz @ abi.s3, elem @ abi.s4
 		assert_distinct r0, out_n
 		assert_distinct r0, out_r
 		assert_distinct r0, out_s
@@ -1518,151 +1517,176 @@ encode_bitmask:
 		assert_distinct out_n, out_s
 		assert_distinct out_r, out_s
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ones: u64, canon: u64, rot: u64), align 16
-			rbits = a1
-			if rbits == 64 then
-				fmask = -1
-			else
-				movi @fmask, 0xffffffff
-			end
-			val = a0
-			val &= fmask
+		if sz == 64 then
 			if val == 0 then
 				goto .fail
 			end
-			if val == fmask then
+			emask = -1
+			if val == emask then
 				goto .fail
 			end
-
-			// Find smallest repeating element size e in {2,4,8,16,32,64} <= reg_bits
-			sz = 2
-			while sz <=s rbits do
-				if sz == 64 then
-					tmp = -1
-				else
-					tmp = 1
-					if_arch aarch64
-						lsl @tmp, @tmp, @sz
-					elseif_arch x86
-						mov rcx, @sz
-						shl @tmp, cl
-					end
-					tmp -= 1
-				end
-				t0 = val
-				t0 &= tmp               // pat
-				t1 = 0                  // rep
-				a3 = 0                  // sh
-				while a3 <s rbits do
-					tmp2 = t0
-					if_arch aarch64
-						lsl @tmp2, @tmp2, @a3
-					elseif_arch x86
-						shl @tmp2, cl
-					end
-					t1 |= tmp2
-					a3 += sz
-				end
-				t1 &= fmask
-				if t1 == val then
-					goto .sz_found
-				end
-				sz <<= 1
+			// Check 32-bit half
+			t0 = val
+			t0 >>= 32
+			movi @t1, 0xffffffff
+			tmp = val
+			tmp &= t1
+			if t0 ~= tmp then
+				goto .sz_done
 			end
-			sz = rbits
-			.sz_found:
-			// elem = val & emask
-			if sz == 64 then
-				tmp = -1
-			else
-				tmp = 1
-				if_arch aarch64
-					lsl @tmp, @tmp, @sz
-				elseif_arch x86
-					mov rcx, @sz
-					shl @tmp, cl
-				end
-				tmp -= 1
-			end
-			elem = val
-			elem &= tmp
-
-			// Count 1-bits in elem
-			t0 = 0                      // ones
-			t1 = elem
-			tmp = 0
-			while tmp <s sz do
-				tmp2 = t1
-				tmp2 &= 1
-				t0 += tmp2
-				t1 >>= 1
-				tmp += 1
-			end
-			if t0 == 0 then
+			val = tmp
+		else
+			movi @emask, 0xffffffff
+			val &= emask
+			if val == 0 then
 				goto .fail
 			end
-			if t0 == sz then
+			if val == emask then
 				goto .fail
 			end
-			mem64[stack + frame.ones] = t0
-
-			// canon = (1 << ones) - 1
-			tmp = 1
-			if_arch aarch64
-				lsl @tmp, @tmp, @t0
-			elseif_arch x86
-				mov rcx, @t0
-				shl @tmp, cl
-			end
-			tmp -= 1
-			mem64[stack + frame.canon] = tmp
-
-			t1 = 0                      // r = 0..sz-1
-			mem64[stack + frame.rot] = t1
-			while t1 <s sz do
-				a0 = mem64[stack + frame.canon]
-				a1 = t1
-				a2 = sz
-				invoke rotr_n
-				if r0 == elem then
-					goto .rot_ok
-				end
-				t1 = mem64[stack + frame.rot]
-				t1 += 1
-				mem64[stack + frame.rot] = t1
-			end
-			goto .fail
-
-			.rot_ok:
-			t0 = mem64[stack + frame.ones]
-			t1 = mem64[stack + frame.rot]
-			if sz == 64 then
-				out_n = 1               // N = 1
-				out_r = t1              // immr = r
-				out_s = t0
-				out_s -= 1              // imms = ones - 1
-				r0 = 1
-				goto .ret
-			end
-			out_n = 0                   // N = 0
-			out_r = t1                  // immr = r
-			out_s = sz
-			out_s <<= 1
-			out_s -= 1
-			out_s = ~out_s
-			out_s &= 0x3f
-			t0 -= 1
-			out_s |= t0                 // imms
-			r0 = 1
-			goto .ret
-
-			.fail:
-			r0 = 0
-			out_n = 0
-			out_r = 0
-			out_s = 0
-			.ret:
 		end
+
+		// val is now masked to low 32 bits; find minimal repeating element size in {32,16,8,4,2}.
+		t0 = val
+		t0 >>= 16
+		tmp = val
+		tmp &= 0xffff
+		if t0 ~= tmp then
+			sz = 32
+			movi @emask, 0xffffffff
+			goto .sz_done
+		end
+		val = tmp
+
+		t0 = val
+		t0 >>= 8
+		tmp = val
+		tmp &= 0xff
+		if t0 ~= tmp then
+			sz = 16
+			emask = 0xffff
+			goto .sz_done
+		end
+		val = tmp
+
+		t0 = val
+		t0 >>= 4
+		tmp = val
+		tmp &= 0xf
+		if t0 ~= tmp then
+			sz = 8
+			emask = 0xff
+			goto .sz_done
+		end
+		val = tmp
+
+		t0 = val
+		t0 >>= 2
+		tmp = val
+		tmp &= 0x3
+		if t0 ~= tmp then
+			sz = 4
+			emask = 0xf
+			goto .sz_done
+		end
+		val = tmp
+		sz = 2
+		emask = 0x3
+
+		.sz_done:
+		// Normalize elem (= val, bits >= sz are 0, 0 < elem < emask) to contiguous 1s at bit 0.
+		// Sets tmp = norm, t1 = immr.
+		t0 = val
+		t0 &= 1
+		if t0 == 0 then
+			// Bit 0 is 0: no wrap-around; rot = ctz64(val) in [1..sz-1], norm = val >> rot
+			if_arch aarch64
+				rbit @sh, @val
+				clz @sh, @sh
+				lsr @tmp, @val, @sh
+			elseif_arch x86
+				bsf @sh, @val
+				mov @tmp, @val
+				shr @tmp, cl
+			end
+			t1 = sz
+			t1 -= sh                    // immr = sz - rot
+		else
+			// Bit 0 is 1: find highest 0-bit in [0..sz-1] via inv = (~val) & emask (non-zero)
+			tmp2 = val
+			tmp2 = ~tmp2
+			tmp2 &= emask
+			if_arch aarch64
+				clz @t0, @tmp2
+				mov @sh, 64
+				sub @sh, @sh, @t0
+			elseif_arch x86
+				bsr @sh, @tmp2
+				add @sh, 1
+			end
+			if sh == sz then
+				// Already normalized (no wrap-around)
+				tmp = val
+				t1 = 0
+			else
+				// Wrap-around: rotate val right by r_shift (= sh), left by immr (= sz - sh)
+				t1 = sz
+				t1 -= sh                // immr in [1..sz-2]
+				if_arch aarch64
+					lsr @tmp, @val, @sh
+					lsl @tmp2, @val, @t1
+				elseif_arch x86
+					mov @tmp, @val
+					shr @tmp, cl
+					mov @sh, @t1
+					mov @tmp2, @val
+					shl @tmp2, cl
+				end
+				tmp |= tmp2
+				tmp &= emask
+			end
+		end
+
+		// Valid bitmask iff norm == (1 << ones) - 1 <=> (norm & (norm + 1)) == 0
+		t0 = tmp
+		t0 += 1
+		t0 &= tmp
+		if t0 ~= 0 then
+			goto .fail
+		end
+
+		// Compute ones - 1 into t0 (norm = (1 << ones) - 1 with 1 <= ones <= 63)
+		if_arch aarch64
+			clz @tmp, @tmp
+			mov @t0, 63
+			sub @t0, @t0, @tmp
+		elseif_arch x86
+			bsr @t0, @tmp
+		end
+
+		if sz == 64 then
+			out_n = 1                   // N = 1
+			out_r = t1                  // immr
+			out_s = t0                  // imms = ones - 1
+			r0 = 1
+			ret
+		end
+		out_s = sz
+		out_s <<= 1
+		out_s -= 1
+		out_s = ~out_s
+		out_s &= 0x3f
+		out_s |= t0                     // imms
+		out_n = 0                       // N = 0
+		out_r = t1                      // immr
+		r0 = 1
+		ret
+
+		.fail:
+		r0 = 0
+		out_n = 0
+		out_r = 0
+		out_s = 0
 		ret
 	end
 
@@ -2371,8 +2395,24 @@ parse_insn:
 			t0 = mem64[stack + frame.cur_tok]
 			t1 = mem64[t0 + sapphire.TK_TEXT]
 			mem64[stack + frame.txt] = t1
-			// 1. Shift/extend modifier?
+			// 0. Fast-path: register name (O(1), disjoint from modifiers, conds, barriers, sysregs)
 			a0 = t1
+			invoke parse_reg
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.op_ptr]
+				t1 = AOP_REG
+				mem64[t0 + AO_KIND] = t1
+				mem64[t0 + AO_A] = r0
+				mem64[t0 + AO_B] = r1
+				t1 = mem64[stack + frame.pos]
+				t1 += 1
+				mem64[stack + frame.pos] = t1
+				mem64[pos_ptr] = t1
+				goto .op_next
+			end
+
+			// 1. Shift/extend modifier?
+			a0 = mem64[stack + frame.txt]
 			invoke parse_mod
 			if r0 ~= 0 then
 				goto .is_mod
@@ -2528,7 +2568,7 @@ parse_insn:
 			if r0 ~= 0 then
 				t0 = mem64[stack + frame.op_idx]
 				if t0 ~= 1 then
-					goto .chk_gpr
+					goto .op_imm
 				end
 				goto .try_sys
 			end
@@ -2536,11 +2576,11 @@ parse_insn:
 			addr.near @a1, .s_msr
 			invoke sys.streq
 			if r0 == 0 then
-				goto .chk_gpr
+				goto .op_imm
 			end
 			t0 = mem64[stack + frame.op_idx]
 			if t0 ~= 0 then
-				goto .chk_gpr
+				goto .op_imm
 			end
 			// daifset / daifclr -> barrier/pstate ident
 			a0 = mem64[stack + frame.txt]
@@ -2559,7 +2599,7 @@ parse_insn:
 			a0 = mem64[stack + frame.txt]
 			invoke parse_sysreg
 			if r0 == 0 then
-				goto .chk_gpr
+				goto .op_imm
 			end
 			t0 = mem64[stack + frame.op_ptr]
 			t1 = AOP_REG
@@ -2569,23 +2609,6 @@ parse_insn:
 			mem64[t0 + AO_B] = r1
 			t1 = mem64[stack + frame.txt]
 			mem64[t0 + AO_C] = t1
-			t1 = mem64[stack + frame.pos]
-			t1 += 1
-			mem64[stack + frame.pos] = t1
-			mem64[pos_ptr] = t1
-			goto .op_next
-
-			.chk_gpr:
-			a0 = mem64[stack + frame.txt]
-			invoke parse_reg
-			if r0 == 0 then
-				goto .op_imm
-			end
-			t0 = mem64[stack + frame.op_ptr]
-			t1 = AOP_REG
-			mem64[t0 + AO_KIND] = t1
-			mem64[t0 + AO_A] = r0
-			mem64[t0 + AO_B] = r1
 			t1 = mem64[stack + frame.pos]
 			t1 += 1
 			mem64[stack + frame.pos] = t1
@@ -8641,51 +8664,51 @@ encode_stmt:
 				goto .dispatch_res
 			end
 
-			// ==== 2. MOV / MOVZ / MOVN / MOVK / MVN ====
+			// ==== 2. Pair / Exclusive / LSE 3-op & 5-op (hot ldp/stp, O(1) AO_KIND guard!) ====
+			a0 = insn
+			invoke enc_ldst_pair_excl
+			if r0 ~= 0 then
+				goto .dispatch_res
+			end
+
+			// ==== 3. MOV / MOVZ / MOVN / MOVK / MVN ====
 			a0 = insn
 			invoke enc_mov
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 3. ADD/SUB/CMP/NEG/ADC/SBC & Logical ====
+			// ==== 4. ADD/SUB/CMP/NEG/ADC/SBC & Logical ====
 			a0 = insn
 			invoke enc_addsub_logic
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 4. Branches, setf8/16, 1-op PAuth, adr/adrp ====
+			// ==== 5. Branches, setf8/16, 1-op PAuth, adr/adrp ====
 			a0 = insn
 			invoke enc_branch_adr
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 5. Shifts, div/mul/madd/crc/pacga/bfc/rmif/extr, 1-src, bitfield ====
+			// ==== 6. Shifts, div/mul/madd/crc/pacga/bfc/rmif/extr, 1-src, bitfield ====
 			a0 = insn
 			invoke enc_shift_dp
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 6. Conditional select / cset / ccmp ====
+			// ==== 7. Conditional select / cset / ccmp ====
 			a0 = insn
 			invoke enc_cond_sel
 			if r0 ~= 0 then
 				goto .dispatch_res
 			end
 
-			// ==== 7. Zero-op, barriers, hint/sync, exceptions, mrs/msr, sysop, sys/sysl ====
+			// ==== 8. Zero-op, barriers, hint/sync, exceptions, mrs/msr, sysop, sys/sysl ====
 			a0 = insn
 			invoke enc_sys_misc
-			if r0 ~= 0 then
-				goto .dispatch_res
-			end
-
-			// ==== 8. Pair / Exclusive / LSE 3-op & 5-op ====
-			a0 = insn
-			invoke enc_ldst_pair_excl
 			if r0 == 0 then
 				goto .unsup
 			end

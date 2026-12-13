@@ -11553,7 +11553,7 @@ parse_do_block:
 			a3 = mem64[args + PDOA_FILE]
 			invoke core.expect_eol
 
-			// Allocate single zeroed scratch mmap for ExtCtx and stacks (freed on exit)
+			// Reuse cached scratch mmap for ExtCtx and stacks (eliminates per-do mmap/munmap)
 			movi @a0, EXT_DO_BUF_BASE
 			if is_port ~= 0 then
 				t0 = mem64[state + sapphire.ST_COLLECT_ADV]
@@ -11561,9 +11561,50 @@ parse_do_block:
 					movi @a0, EXT_DO_BUF_ADV
 				end
 			end
-			mem64[stack + frame.buf_sz] = a0
+			ctx = mem64[state + sapphire.ST_DO_SCRATCH]
+			if ctx ~= 0 then
+				t1 = mem64[state + sapphire.ST_DO_SCRATCH_CAP]
+				if t1 >=u a0 then
+					t0 = 0
+					mem64[state + sapphire.ST_DO_SCRATCH] = t0
+					mem64[state + sapphire.ST_DO_SCRATCH_CAP] = t0
+					mem64[stack + frame.buf_sz] = t1
+					a1 = ctx
+					a2 = ctx
+					a2 += EC_SIZE
+					while a1 <u a2 do
+						mem64[a1] = t0
+						a1 += 8
+					end
+					if is_port ~= 0 then
+						t1 = mem64[state + sapphire.ST_COLLECT_ADV]
+						if t1 ~= 0 then
+							movi @a1, EXT_DO_OFF_WNAME
+							a1 += ctx
+							movi @a2, EXT_DO_OFF_ALLOOPS
+							a2 += ctx
+							while a1 <u a2 do
+								mem64[a1] = t0
+								a1 += 8
+							end
+						end
+					end
+					goto .pdo_buf_ready
+				end
+				mem64[stack + frame.buf_sz] = a0
+				t0 = 0
+				mem64[state + sapphire.ST_DO_SCRATCH] = t0
+				mem64[state + sapphire.ST_DO_SCRATCH_CAP] = t0
+				a0 = ctx
+				a1 = t1
+				invoke sys.munmap_anon
+				a0 = mem64[stack + frame.buf_sz]
+			else
+				mem64[stack + frame.buf_sz] = a0
+			end
 			invoke sys.mmap_anon
 			ctx = r0
+			.pdo_buf_ready:
 			t0 = mem64[args + PDOA_TOKS]
 			mem64[ctx + EC_TOKS] = t0
 			t0 = mem64[args + PDOA_NTOKS]
@@ -11652,9 +11693,16 @@ parse_do_block:
 			end
 			a0 = exp_id
 			invoke debug_info.pop_exp
-			a0 = ctx
-			a1 = mem64[stack + frame.buf_sz]
-			invoke sys.munmap_anon
+			t0 = mem64[state + sapphire.ST_DO_SCRATCH]
+			if t0 == 0 then
+				t1 = mem64[stack + frame.buf_sz]
+				mem64[state + sapphire.ST_DO_SCRATCH] = ctx
+				mem64[state + sapphire.ST_DO_SCRATCH_CAP] = t1
+			else
+				a0 = ctx
+				a1 = mem64[stack + frame.buf_sz]
+				invoke sys.munmap_anon
+			end
 			.ret:
 		end
 		ret

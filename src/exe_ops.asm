@@ -1915,15 +1915,28 @@ _unpack_capsule:
 			s_cur = a0
 			s_cur += exe.Dep0CapsuleHeader.SIZE
 
-			// Allocate output buffer for decompressed raw stream
-			if t0 >u 0 then
-				a0 = t0
-				invoke sys.alloc
-				mem64[stack + frame.raw_buf] = r0
-			else
+			// Sanity-check untrusted raw_bytes against LZ4's theoretical max compression ratio (~255:1)
+			if t0 == 0 then
 				r0 = 0
 				goto .uc_ret
 			end
+			if t1 == 0 then
+				r0 = 0
+				goto .uc_ret
+			end
+			a1 = t1
+			a1 <<= 8
+			movi @a2, 65536
+			a1 += a2
+			if t0 >u a1 then
+				r0 = 0
+				goto .uc_ret
+			end
+
+			// Allocate output buffer for decompressed raw stream
+			a0 = t0
+			invoke sys.alloc
+			mem64[stack + frame.raw_buf] = r0
 
 			a0 = s_cur
 			a1 = t1
@@ -2081,11 +2094,21 @@ _stage_disk_sources:
 			invoke sys.strndup
 			mem64[stack + frame.rel_p] = r0
 
-			// Reject unsafe paths
+			// Reject unsafe paths (empty, leading '/', or '..' components)
+			t0 = mem8[r0]
+			if t0 == 0 then
+				r0 = 0
+				goto .sds_ret
+			end
+			if t0 == '/' then
+				r0 = 0
+				goto .sds_ret
+			end
 			a0 := r0
 			invoke toml.has_dotdot
 			if r0 ~= 0 then
-				goto .sds_nx
+				r0 = 0
+				goto .sds_ret
 			end
 
 			a0 = s_env

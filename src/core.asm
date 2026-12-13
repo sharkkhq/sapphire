@@ -915,6 +915,10 @@ find_mod_alias:
 			s_cur = mem64[r0 + sapphire.MOD_ALIASES]
 			while s_cur ~= 0 do
 				a0 = mem64[s_cur + sapphire.MA_NAME]
+				if a0 == s_name then
+					r0 = mem64[s_cur + sapphire.MA_TARGET]
+					goto .fma_ret
+				end
 				a1 = s_name
 				invoke sys.streq
 				if r0 ~= 0 then
@@ -1762,6 +1766,16 @@ resolve_sym:
 
 			.rs_const:
 			t0 = mem64[s_sym + sapphire.SM_EVAL_ST]
+			if t0 <s 0 then
+				t1 = mem64[state + sapphire.ST_LAYOUT_ONLY]
+				if t1 == 0 then
+					r0 = mem64[s_sym + sapphire.SM_CACHE_LO]
+					a1 = mem64[s_sym + sapphire.SM_CACHE_HI]
+					a2 = mem64[s_sym + sapphire.SM_CACHE_FLG]
+					a3 = 1
+					goto .rs_ret
+				end
+			end
 			t1 = mem64[state + sapphire.ST_EVAL_GEN]
 			t0 -= t1
 			if t0 == 2 then
@@ -1867,6 +1881,23 @@ resolve_sym:
 				mem64[s_sym + sapphire.SM_CACHE_FLG] = a2
 				t0 = mem64[state + sapphire.ST_EVAL_GEN]
 				t0 |= 2
+				t1 = a2
+				t1 &= sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP | sapphire.EVF_UNRES
+				if t1 == 0 then
+					t1 = mem64[state + sapphire.ST_LAYOUT_ONLY]
+					if t1 == 0 then
+						t1 = mem64[state + sapphire.ST_EVAL_REGION]
+						if t1 <s 0 then
+							t1 = mem64[state + sapphire.ST_EVAL_FRAME]
+							if t1 == 0 then
+								t1 = mem64[state + sapphire.ST_ACT_FRAME]
+								if t1 == 0 then
+									t0 = -1
+								end
+							end
+						end
+					end
+				end
 				mem64[s_sym + sapphire.SM_EVAL_ST] = t0
 			end
 
@@ -2737,16 +2768,43 @@ parse_include_ex:
 			invoke parse_file_tokens
 			t1 = mem64[stack + frame.tok_cap]
 			if t1 ~= 0 then
-				t0 = mem64[state + sapphire.ST_LEX_SCRATCH]
-				if t0 == 0 then
+				movi @a2, sapphire.ST_LEX_SCRATCH
+				a2 += state
+				a3 = 0
+				a4 = -1
+				a5 = -1
+				while a3 <u 64 do
+					t0 = mem64[a2 + a3]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.toks]
+						mem64[a2 + a3] = t0
+						a3 += 8
+						mem64[a2 + a3] = t1
+						goto .pi_scratch_done
+					end
+					t0 = a3
+					t0 += 8
+					t0 = mem64[a2 + t0]
+					if t0 <u a5 then
+						a5 = t0
+						a4 = a3
+					end
+					a3 += 16
+				end
+				if t1 >u a5 then
+					a0 = mem64[a2 + a4]
+					a1 = a5
 					t0 = mem64[stack + frame.toks]
-					mem64[state + sapphire.ST_LEX_SCRATCH] = t0
-					mem64[state + sapphire.ST_LEX_SCRATCH_CAP] = t1
+					mem64[a2 + a4] = t0
+					a4 += 8
+					mem64[a2 + a4] = t1
+					invoke sys.munmap_anon
 				else
 					a0 = mem64[stack + frame.toks]
 					a1 = t1
 					invoke sys.munmap_anon
 				end
+				.pi_scratch_done:
 			end
 			a0 = mem64[stack + frame.sv_exp]
 			invoke debug_info.pop_exp

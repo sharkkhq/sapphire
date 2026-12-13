@@ -162,7 +162,7 @@ assemble_file:
 		assert_distinct a1, a3
 		assert_distinct a2, a3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, seen_nb: u64, off_bef: u64, d_width: u64, d_items: u64, d_cnt: u64, d_lo: u64, d_hi: u64, x86_cache: u64, rel_list: u64, rel_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, had_lbl_sz_dep: u64, seen_nb: u64, off_bef: u64, d_width: u64, d_items: u64, d_cnt: u64, d_lo: u64, d_hi: u64, x86_cache: u64, rel_list: u64, rel_len: u64), align 16
 			p0 = a0                     // root_path
 
 			// Allocate core tables
@@ -279,6 +279,7 @@ assemble_file:
 			p0 = 0                      // cur_off
 			t0 = 0
 			mem64[stack + frame.any_chg] = t0
+			mem64[stack + frame.had_lbl_sz_dep] = t0
 			p1 = 0                      // i = 0
 			p2 = mem64[state + sapphire.ST_STMT_LEN]
 			p3 = mem64[state + sapphire.ST_STMTS]
@@ -357,6 +358,7 @@ assemble_file:
 				a0 += t1
 				t0:32 = mem8[a0 + 15]
 				if t0:32 ~= 0 then
+					t0 &= 0x7f
 					p4 = t0
 					goto .l_sz_done
 				end
@@ -383,19 +385,38 @@ assemble_file:
 					t1 += 1
 					mem64[stack + frame.rel_len] = t1
 				end
+			end
+			t1 = a2
+			t1 &= 4                     // bit2 = fixed cacheable instruction (1..15 bytes)
+			if t1 ~= 0 then
+				a0 = p1
+				a0 <<= 4
+				t1 = mem64[stack + frame.x86_cache]
+				a0 += t1
+				a1 = mem64[state + sapphire.ST_TMP_BUF]
+				t0 = mem64[a1 + X86_CACHE_TMP_OFF]
+				mem64[a0] = t0
+				t0 = mem64[a1 + X86_CACHE_TMP_OFF + 8]
+				mem64[a0 + 8] = t0
+				mem8[a0 + 15] = p4:32
+			else
 				t1 = a2
-				t1 &= 4                 // bit2 = fixed cacheable instruction (1..15 bytes)
+				t1 &= 8                 // bit3 = fixed-size dynamic instruction (0x80 | size)
 				if t1 ~= 0 then
 					a0 = p1
 					a0 <<= 4
 					t1 = mem64[stack + frame.x86_cache]
 					a0 += t1
-					a1 = mem64[state + sapphire.ST_TMP_BUF]
-					t0 = mem64[a1 + X86_CACHE_TMP_OFF]
-					mem64[a0] = t0
-					t0 = mem64[a1 + X86_CACHE_TMP_OFF + 8]
-					mem64[a0 + 8] = t0
-					mem8[a0 + 15] = p4:32
+					t0 = p4
+					t0 |= 0x80
+					mem8[a0 + 15] = t0:32
+				else
+					t1 = a2
+					t1 &= 2
+					if t1 == 0 then
+						t0 = 1
+						mem64[stack + frame.had_lbl_sz_dep] = t0
+					end
 				end
 			end
 			goto .l_sz_done
@@ -551,11 +572,16 @@ assemble_file:
 			.widen_done:
 			t0 = mem64[stack + frame.pass]
 			if t0 ~= 0 then
-				t1 = mem64[stack + frame.any_chg]
 				a1 = mem64[stack + frame.any_wid]
-				t1 |= a1
-				if t1 == 0 then
-					goto .emit_pass
+				if a1 == 0 then
+					t1 = mem64[stack + frame.any_chg]
+					if t1 == 0 then
+						goto .emit_pass
+					end
+					t1 = mem64[stack + frame.had_lbl_sz_dep]
+					if t1 == 0 then
+						goto .emit_pass
+					end
 				end
 			end
 			t0 += 1
@@ -652,8 +678,10 @@ assemble_file:
 			a0 += t1
 			a1:32 = mem8[a0 + 15]
 			if a1:32 ~= 0 then
-				invoke sys.out_bytes
-				goto .em_nx
+				if a1:32 <u 128 then
+					invoke sys.out_bytes
+					goto .em_nx
+				end
 			end
 			a0 = p3
 			a1 = 1                      // emit_mode = 1
@@ -808,6 +836,9 @@ assemble_file:
 				goto .cc_nx
 			end
 			t0 = mem64[p3 + sapphire.SM_EVAL_ST]
+			if t0 <s 0 then
+				goto .cc_nx
+			end
 			t1 = mem64[state + sapphire.ST_EVAL_GEN]
 			t0 -= t1
 			t0 -= 1
@@ -1040,7 +1071,7 @@ layout_and_emit_obj:
 		assert_distinct a1, a3
 		assert_distinct a2, a3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, cur_off: u64, reg_len: u64, stmt_len: u64, d_width: u64, d_items: u64, d_cnt: u64, d_idx: u64, d_item: u64, d_lo: u64, d_hi: u64, pad_n: u64, ss_j: u64, ss_next: u64, ss_st: u64, ss_sym: u64, ss_off: u64, x86_cache: u64, rel_list: u64, rel_len: u64, g_idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, had_lbl_sz_dep: u64, cur_off: u64, reg_len: u64, stmt_len: u64, d_width: u64, d_items: u64, d_cnt: u64, d_idx: u64, d_item: u64, d_lo: u64, d_hi: u64, pad_n: u64, ss_j: u64, ss_next: u64, ss_st: u64, ss_sym: u64, ss_off: u64, x86_cache: u64, rel_list: u64, rel_len: u64, g_idx: u64), align 16
 			invoke apply_exports
 			if r0 == 0 then
 				goto .lo_fail
@@ -1217,6 +1248,7 @@ layout_and_emit_obj:
 			mem64[state + sapphire.ST_ALLOW_UNRES] = t1
 			t0 = 0
 			mem64[stack + frame.any_chg] = t0
+			mem64[stack + frame.had_lbl_sz_dep] = t0
 			mem64[stack + frame.g_idx] = t0
 
 			p0 = 0                      // ri
@@ -1321,6 +1353,7 @@ layout_and_emit_obj:
 				a0 += t1
 				t0:32 = mem8[a0 + 15]
 				if t0:32 ~= 0 then
+					t0 &= 0x7f
 					p4 = t0
 					goto .lo_szd
 				end
@@ -1351,19 +1384,38 @@ layout_and_emit_obj:
 					t1 += 1
 					mem64[stack + frame.rel_len] = t1
 				end
+			end
+			t1 = a2
+			t1 &= 4
+			if t1 ~= 0 then
+				a0 = mem64[stack + frame.g_idx]
+				a0 <<= 4
+				t1 = mem64[stack + frame.x86_cache]
+				a0 += t1
+				a1 = mem64[state + sapphire.ST_TMP_BUF]
+				t0 = mem64[a1 + X86_CACHE_TMP_OFF]
+				mem64[a0] = t0
+				t0 = mem64[a1 + X86_CACHE_TMP_OFF + 8]
+				mem64[a0 + 8] = t0
+				mem8[a0 + 15] = p4:32
+			else
 				t1 = a2
-				t1 &= 4
+				t1 &= 8
 				if t1 ~= 0 then
 					a0 = mem64[stack + frame.g_idx]
 					a0 <<= 4
 					t1 = mem64[stack + frame.x86_cache]
 					a0 += t1
-					a1 = mem64[state + sapphire.ST_TMP_BUF]
-					t0 = mem64[a1 + X86_CACHE_TMP_OFF]
-					mem64[a0] = t0
-					t0 = mem64[a1 + X86_CACHE_TMP_OFF + 8]
-					mem64[a0 + 8] = t0
-					mem8[a0 + 15] = p4:32
+					t0 = p4
+					t0 |= 0x80
+					mem8[a0 + 15] = t0:32
+				else
+					t1 = a2
+					t1 &= 2
+					if t1 == 0 then
+						t0 = 1
+						mem64[stack + frame.had_lbl_sz_dep] = t0
+					end
 				end
 			end
 			goto .lo_szd
@@ -1567,11 +1619,16 @@ layout_and_emit_obj:
 			mem64[state + sapphire.ST_EMIT_REG] = t0
 			t0 = mem64[stack + frame.pass]
 			if t0 ~= 0 then
-				t1 = mem64[stack + frame.any_chg]
 				a1 = mem64[stack + frame.any_wid]
-				t1 |= a1
-				if t1 == 0 then
-					goto .lo_emit
+				if a1 == 0 then
+					t1 = mem64[stack + frame.any_chg]
+					if t1 == 0 then
+						goto .lo_emit
+					end
+					t1 = mem64[stack + frame.had_lbl_sz_dep]
+					if t1 == 0 then
+						goto .lo_emit
+					end
 				end
 			end
 			t0 += 1
@@ -1667,9 +1724,11 @@ layout_and_emit_obj:
 			a0 += t1
 			a1:32 = mem8[a0 + 15]
 			if a1:32 ~= 0 then
-				p2 += a1
-				invoke sys.out_bytes
-				goto .lo_es_nx
+				if a1:32 <u 128 then
+					p2 += a1
+					invoke sys.out_bytes
+					goto .lo_es_nx
+				end
 			end
 			a0 = p4
 			a1 = 1
@@ -1901,6 +1960,17 @@ layout_and_emit_obj:
 					a1 = mem64[state + sapphire.ST_OUT_BUF]
 					a2 = mem64[p1 + sapphire.RG_DATA_LEN]
 					a3 = 0
+					a4 = a2
+					a4 >>= 3
+					a4 <<= 3
+					.lo_cp8:
+					if a3 >=s a4 then
+						goto .lo_cp
+					end
+					t0 = mem64[a1 + a3]
+					mem64[r0 + a3] = t0
+					a3 += 8
+					goto .lo_cp8
 					.lo_cp:
 					if a3 >=s a2 then
 						goto .lo_sym_sz
@@ -2011,6 +2081,9 @@ layout_and_emit_obj:
 				goto .lo_cc_nx
 			end
 			t0 = mem64[p2 + sapphire.SM_EVAL_ST]
+			if t0 <s 0 then
+				goto .lo_cc_nx
+			end
 			t1 = mem64[state + sapphire.ST_EVAL_GEN]
 			t0 -= t1
 			t0 -= 1
@@ -2244,16 +2317,37 @@ validate_match_cases:
 		assert_distinct a1, a3
 		assert_distinct a2, a3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(val_lo: u64, val_hi: u64, cur_mid: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(val_lo: u64, val_hi: u64, cur_mid: u64, head_arr: u64, max_mid: u64), align 16
 			len = mem64[state + sapphire.ST_MCASE_LEN]
 			if len == 0 then
 				goto .vmc_ret
 			end
 			mcases = mem64[state + sapphire.ST_MCASES]
 			a0 = len
-			a0 <<= 5                    // len * 32 bytes ({lo(0), hi(8), valid(16)})
+			a0 <<= 5                    // len * 32 bytes ({lo(0), hi(8), valid(16), prev(24)})
 			invoke sys.alloc
 			vals_arr = r0
+
+			t0 = 0
+			mem64[stack + frame.head_arr] = t0
+			a1 = mem64[state + sapphire.ST_NEXT_MID]
+			mem64[stack + frame.max_mid] = a1
+			if a1 >s 0 then
+				a0 = a1
+				a0 += 1
+				a0 <<= 3                // (max_mid + 1) * 8 bytes
+				invoke sys.alloc
+				mem64[stack + frame.head_arr] = r0
+				a1 = mem64[stack + frame.max_mid]
+				a2 = 0
+				t0 = -1
+				.vmc_init_head:
+				if a2 <=s a1 then
+					mem64[r0 + a2 * 8] = t0
+					a2 += 1
+					goto .vmc_init_head
+				end
+			end
 
 			idx = 0
 			.vmc_loop:
@@ -2312,7 +2406,38 @@ validate_match_cases:
 			.vmc_chk_dup:
 			t0 = mem64[mc + sapphire.MC_MID]
 			mem64[stack + frame.cur_mid] = t0
-			a0 = 0                      // j = 0
+			a1 = mem64[stack + frame.head_arr]
+			if a1 ~= 0 then
+				if t0 >=s 0 then
+					t1 = mem64[stack + frame.max_mid]
+					if t0 <=s t1 then
+						a0 = mem64[a1 + t0 * 8] // j = head[cur_mid]
+						.vmc_chain_loop:
+						if a0 <s 0 then
+							goto .vmc_store
+						end
+						t0 = a0
+						t0 <<= 5
+						t0 += vals_arr
+						t1 = mem64[t0]          // vals[j].lo
+						a2 = mem64[stack + frame.val_lo]
+						if t1 == a2 then
+							t1 = mem64[t0 + 8]  // vals[j].hi
+							a2 = mem64[stack + frame.val_hi]
+							if t1 == a2 then
+								a0 = mem64[mc + sapphire.MC_FILE]
+								a1 = mem64[mc + sapphire.MC_LINE]
+								addr.near @a2, .m_mc_dup
+								invoke sys.diag_err
+								goto .vmc_nx
+							end
+						end
+						a0 = mem64[t0 + 24]     // j = prev[j]
+						goto .vmc_chain_loop
+					end
+				end
+			end
+			a0 = 0                      // fallback j = 0..idx-1 (unit test stubs with ST_NEXT_MID==0)
 			.vmc_dup_loop:
 			if a0 >=s idx then
 				goto .vmc_store
@@ -2361,6 +2486,18 @@ validate_match_cases:
 			mem64[t0 + 8] = t1
 			t1 = 1
 			mem64[t0 + 16] = t1
+			a1 = mem64[stack + frame.head_arr]
+			if a1 ~= 0 then
+				a2 = mem64[stack + frame.cur_mid]
+				if a2 >=s 0 then
+					t1 = mem64[stack + frame.max_mid]
+					if a2 <=s t1 then
+						t1 = mem64[a1 + a2 * 8]
+						mem64[t0 + 24] = t1     // prev[idx] = head[cur_mid]
+						mem64[a1 + a2 * 8] = idx
+					end
+				end
+			end
 			.vmc_nx:
 			idx += 1
 			goto .vmc_loop

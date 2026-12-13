@@ -423,6 +423,26 @@ contract resolve_file_id
 	stack_max 64
 	stack_net 0
 end
+contract resolve_file_id_hint
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
+	stack_max 80
+	stack_net 0
+end
+contract fnv1a_mod_name
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg2, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+contract sort_sym_addrs
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 32
+	stack_net 0
+end
 contract find_line_cols
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0, abi.ret1
@@ -2137,6 +2157,137 @@ resolve_file_id:
 		ret
 	end
 
+// resolve_file_id_hint(file_ptr, mod_hint) -> file_id or DFG_NONE
+// O(1) fast-path when mod_hint < ST_MOD_LEN and ST_MODS[mod_hint].MOD_PATH == file_ptr.
+resolve_file_id_hint:
+	do
+		let fp_in @ abi.arg0, hint_in @ abi.arg1, res @ abi.ret0
+		let mlen @ abi.arg2, mp @ abi.arg3, base @ abi.t0
+
+		if fp_in == 0 then
+			movi @res, DFG_NONE
+			ret
+		end
+		mlen = mem64[state + sapphire.ST_MOD_LEN]
+		if hint_in <u mlen then
+			base = mem64[state + sapphire.ST_MODS]
+			mp = sapphire.MOD_SIZE
+			mp *= hint_in
+			mp += base
+			mp = mem64[mp + sapphire.MOD_PATH]
+			if mp == fp_in then
+				res = hint_in
+				ret
+			end
+		end
+		frame save abi.lr, align 16
+			invoke resolve_file_id
+		end
+		ret
+	end
+
+// fnv1a_mod_name(mod_id, name_cstr) -> u32 FNV-1a hash in ret0
+fnv1a_mod_name:
+	do
+		let mod_in @ abi.arg0, name @ abi.arg1, h @ abi.ret0
+		let prime @ abi.arg2, bv @ abi.t0, cur @ abi.t1
+
+		cur = name
+		bv:32 = mod_in:32
+		movi @h:32, 0x811c9dc5
+		movi @prime:32, 0x01000193
+		h:32 ^= bv:32
+		h:32 *= prime:32
+		if cur ~= 0 then
+			bv:32 = mem8[cur]
+			while bv:32 ~= 0 do
+				h:32 ^= bv:32
+				h:32 *= prime:32
+				cur += 1
+				bv:32 = mem8[cur]
+			end
+		end
+		ret
+	end
+
+// sort_sym_addrs(arr, n): in-place iterative max-heap heapsort of n 16-byte (addr: u64, id: u64) entries ascending by addr.
+sort_sym_addrs:
+	do
+		let arr_in @ abi.arg0, n_in @ abi.arg1
+		let arr @ abi.s0, limit @ abi.s1, start @ abi.s2, root @ abi.s3
+		let child @ abi.arg0, right @ abi.arg1, p_root @ abi.arg2, p_ch @ abi.arg3
+		let v_root @ abi.arg4, v_ch @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+
+		if n_in <=u 1 then
+			ret
+		end
+		frame save abi.s0, abi.s1, abi.s2, abi.s3
+			arr = arr_in
+			limit = n_in
+			start = n_in
+			start >>= 1
+
+			while limit >u 1 do
+				if start >u 0 then
+					start -= 1
+					root = start
+				else
+					limit -= 1
+					p_ch = limit
+					p_ch <<= 4
+					p_ch += arr
+					v_root = mem64[arr]
+					v_ch = mem64[p_ch]
+					mem64[arr] = v_ch
+					mem64[p_ch] = v_root
+					v_root = mem64[arr + 8]
+					v_ch = mem64[p_ch + 8]
+					mem64[arr + 8] = v_ch
+					mem64[p_ch + 8] = v_root
+					root = 0
+				end
+
+				.ssa_sift:
+				child = root
+				child <<= 1
+				child += 1
+				if child <u limit then
+					p_ch = child
+					p_ch <<= 4
+					p_ch += arr
+					v_ch = mem64[p_ch]
+
+					right = child
+					right += 1
+					if right <u limit then
+						t0 = mem64[p_ch + 16]
+						if t0 >u v_ch then
+							child = right
+							p_ch += 16
+							v_ch = t0
+						end
+					end
+
+					p_root = root
+					p_root <<= 4
+					p_root += arr
+					v_root = mem64[p_root]
+					if v_ch >u v_root then
+						mem64[p_root] = v_ch
+						mem64[p_ch] = v_root
+						t0 = mem64[p_root + 8]
+						t1 = mem64[p_ch + 8]
+						mem64[p_root + 8] = t1
+						mem64[p_ch + 8] = t0
+						root = child
+						goto .ssa_sift
+					end
+				end
+			end
+		end
+		ret
+	end
+
 // find_line_cols(file_id, line, skip_label) -> (col: u16, end_col: u16)
 find_line_cols:
 	do
@@ -2466,9 +2617,10 @@ emit_range_row:
 			invoke db_u32
 
 			if stmt ~= 0 then
-				// Resolve file_id, line, col, end_col
+				// Resolve file_id (O(1) fast-path via SN_MOD), line, col, end_col
 				a0 = mem64[stmt + sapphire.SN_FILE]
-				invoke resolve_file_id
+				a1 = mem64[stmt + sapphire.SN_MOD]
+				invoke resolve_file_id_hint
 				mem64[stack + frame.sp_fid] = r0
 				a1 = mem64[stmt + sapphire.SN_LINE]
 				mem64[stack + frame.sp_line] = a1
@@ -3644,6 +3796,68 @@ write_defogger_file:
 				t0 = mem64[stack + frame.hdr_flags]
 				t0 |= DFG_FLG_HAS_CONTRACTS
 				mem64[stack + frame.hdr_flags] = t0
+
+				// Build O(S) open-addressed FNV-1a hash table over SYM_LABELs: (SM_MOD, SM_NAME) -> raw_sym_idx + 1
+				sv2 = mem64[state + sapphire.ST_SYM_LEN]
+				sv3 = 64
+				t0 = sv2
+				t0 <<= 1
+				while sv3 <u t0 do
+					sv3 <<= 1
+				end
+				a0 = sv3
+				a0 <<= 2
+				invoke sys.alloc
+				mem64[stack + frame.sp_f] = r0
+				sv3 -= 1
+				mem64[stack + frame.sp_g] = sv3
+
+				sv4 = 0
+				while sv4 <s sv2 do
+					a0 = sv4
+					invoke core.sym_ptr
+					sv3 = r0
+					t0 = mem64[sv3 + sapphire.SM_KIND]
+					if t0 == sapphire.SYM_LABEL then
+						a0 = mem64[sv3 + sapphire.SM_MOD]
+						a1 = mem64[sv3 + sapphire.SM_NAME]
+						invoke fnv1a_mod_name
+						t1 = mem64[stack + frame.sp_g]
+						a3 = r0
+						a3 &= t1
+						.ct_ins_probe:
+						t0 = mem64[stack + frame.sp_f]
+						a4:32 = mem32[t0 + a3 * 4]
+						if a4:32 == 0 then
+							a4 = sv4
+							a4 += 1
+							mem32[t0 + a3 * 4] = a4:32
+						else
+							a4 -= 1
+							mem64[stack + frame.sp_a] = a3
+							a0 = a4
+							invoke core.sym_ptr
+							t0 = mem64[r0 + sapphire.SM_MOD]
+							t1 = mem64[sv3 + sapphire.SM_MOD]
+							if t0 == t1 then
+								a0 = mem64[r0 + sapphire.SM_NAME]
+								a1 = mem64[sv3 + sapphire.SM_NAME]
+								invoke sys.streq
+								if r0 ~= 0 then
+									goto .ct_ins_done
+								end
+							end
+							a3 = mem64[stack + frame.sp_a]
+							a3 += 1
+							t1 = mem64[stack + frame.sp_g]
+							a3 &= t1
+							goto .ct_ins_probe
+						end
+						.ct_ins_done:
+					end
+					sv4 += 1
+				end
+
 				while sv0 <s sv1 do
 					t0 = mem64[state + sapphire.ST_CONTRACTS]
 					sv2 = sapphire.CT_SIZE
@@ -3659,52 +3873,58 @@ write_defogger_file:
 					t0 = 0
 					mem64[stack + frame.sp_d] = t0
 
-					sv3 = 0
-					sv4 = mem64[state + sapphire.ST_SYM_LEN]
-					while sv3 <s sv4 do
-						a0 = sv3
+					// O(1) hash lookup for matching SYM_LABEL
+					a0 = mem64[stack + frame.sp_a]
+					a1 = mem64[stack + frame.sp_b]
+					invoke fnv1a_mod_name
+					t1 = mem64[stack + frame.sp_g]
+					sv3 = r0
+					sv3 &= t1
+					.ct_lu_probe:
+					t0 = mem64[stack + frame.sp_f]
+					sv4:32 = mem32[t0 + sv3 * 4]
+					if sv4:32 ~= 0 then
+						sv4 -= 1
+						a0 = sv4
 						invoke core.sym_ptr
 						mem64[stack + frame.sp_e] = r0
 						t0 = mem64[r0 + sapphire.SM_MOD]
 						t1 = mem64[stack + frame.sp_a]
 						if t0 == t1 then
-							t0 = mem64[r0 + sapphire.SM_KIND]
-							if t0 == sapphire.SYM_LABEL then
-								a0 = mem64[r0 + sapphire.SM_NAME]
-								a1 = mem64[stack + frame.sp_b]
-								invoke sys.streq
-								if r0 ~= 0 then
-									t0 = mem64[stack + frame.sym_map]
-									t1:32 = mem32[t0 + sv3 * 4]
-									mem64[stack + frame.sp_c] = t1
-									t0 = mem64[stack + frame.sym_ct]
-									mem32[t0 + sv3 * 4] = sv0:32
-									t0 = mem64[stack + frame.sp_e]
-									t1 = mem64[t0 + sapphire.SM_REG_IDX]
-									if t1 >=s 0 then
-										a0 = t1
-										invoke core.reg_ptr
-										t0 = mem64[r0 + sapphire.RG_REQS]
-										mem64[stack + frame.sp_d] = t0
-									end
-									sv3 = sv4
-								else
-									sv3 += 1
+							a0 = mem64[r0 + sapphire.SM_NAME]
+							a1 = mem64[stack + frame.sp_b]
+							invoke sys.streq
+							if r0 ~= 0 then
+								t0 = mem64[stack + frame.sym_map]
+								t1:32 = mem32[t0 + sv4 * 4]
+								mem64[stack + frame.sp_c] = t1
+								t0 = mem64[stack + frame.sym_ct]
+								mem32[t0 + sv4 * 4] = sv0:32
+								t0 = mem64[stack + frame.sp_e]
+								t1 = mem64[t0 + sapphire.SM_REG_IDX]
+								if t1 >=s 0 then
+									a0 = t1
+									invoke core.reg_ptr
+									t0 = mem64[r0 + sapphire.RG_REQS]
+									mem64[stack + frame.sp_d] = t0
 								end
-							else
-								sv3 += 1
+								goto .ct_lu_done
 							end
-						else
-							sv3 += 1
 						end
+						sv3 += 1
+						t1 = mem64[stack + frame.sp_g]
+						sv3 &= t1
+						goto .ct_lu_probe
 					end
+					.ct_lu_done:
 
 					addr_stack @a0, frame.sbuf
 					a1 = mem64[stack + frame.sp_b]
 					invoke str_intern_ht
 					sv3 = r0
 					a0 = mem64[sv2 + sapphire.CT_FILE]
-					invoke resolve_file_id
+					a1 = mem64[stack + frame.sp_a]
+					invoke resolve_file_id_hint
 					sv4 = r0
 
 					addr_stack @a0, frame.ctbuf
@@ -3758,6 +3978,82 @@ write_defogger_file:
 			end
 
 			// 5c. Build SYMBOLS table
+			// Pre-compute raw-mode label sizes in O(S log S) via heapsort + single backward scan
+			t0 = 0
+			mem64[stack + frame.sp_f] = t0
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 ~= sapphire.FMT_ELF64_OBJ then
+				sv3 = mem64[stack + frame.sym_cnt]
+				if sv3 ~= 0 then
+					a0 = sv3
+					a0 <<= 3
+					invoke sys.alloc
+					mem64[stack + frame.sp_f] = r0
+					a0 = sv3
+					a0 <<= 4
+					invoke sys.alloc
+					sv2 = r0
+
+					sv4 = mem64[state + sapphire.ST_ORG]
+					t0 = mem64[state + sapphire.ST_OUT_LEN]
+					sv4 += t0
+					mem64[stack + frame.sp_g] = sv4
+
+					sv0 = 0
+					sv1 = mem64[state + sapphire.ST_SYM_LEN]
+					sv3 = 0
+					while sv0 <s sv1 do
+						t0 = mem64[stack + frame.sym_map]
+						a2:32 = mem32[t0 + sv0 * 4]
+						movi @t1, DFG_NONE
+						if a2:32 ~= t1:32 then
+							mem64[stack + frame.sp_a] = a2
+							a0 = sv0
+							invoke core.sym_ptr
+							t0 = mem64[r0 + sapphire.SM_KIND]
+							if t0 == 0 then
+								a3 = mem64[r0 + sapphire.SM_ADDR]
+								if a3 <u sv4 then
+									t0 = sv3
+									t0 <<= 4
+									t0 += sv2
+									mem64[t0] = a3
+									a2 = mem64[stack + frame.sp_a]
+									mem64[t0 + 8] = a2
+									sv3 += 1
+								end
+							end
+						end
+						sv0 += 1
+					end
+
+					if sv3 >u 0 then
+						a0 = sv2
+						a1 = sv3
+						invoke sort_sym_addrs
+
+						sv0 = mem64[stack + frame.sp_f]
+						a2 = sv4
+						a3 = sv4
+						while sv3 >u 0 do
+							sv3 -= 1
+							t0 = sv3
+							t0 <<= 4
+							t0 += sv2
+							a4 = mem64[t0]
+							a5 = mem64[t0 + 8]
+							if a4 ~= a3 then
+								a2 = a3
+								a3 = a4
+							end
+							t1 = a2
+							t1 -= a4
+							mem64[sv0 + a5 * 8] = t1
+						end
+					end
+				end
+			end
+
 			sv0 = 0
 			sv1 = mem64[state + sapphire.ST_SYM_LEN]
 			while sv0 <s sv1 do
@@ -3765,46 +4061,22 @@ write_defogger_file:
 				a2:32 = mem32[t0 + sv0 * 4]
 				movi @t1, DFG_NONE
 				if a2:32 ~= t1:32 then
+					mem64[stack + frame.sp_d] = a2
 					a0 = sv0
 					invoke core.sym_ptr
 					sv2 = r0
 
-					// Compute symbol size
+					// Lookup pre-computed symbol size in O(1)
 					sv3 = mem64[sv2 + sapphire.SM_SYM_SIZE]
-					t0 = mem64[state + sapphire.ST_OUT_FMT]
-					if t0 ~= sapphire.FMT_ELF64_OBJ then
-						t0 = mem64[sv2 + sapphire.SM_KIND]
-						if t0 == 0 then
+					t0 = mem64[stack + frame.sp_f]
+					if t0 ~= 0 then
+						t1 = mem64[sv2 + sapphire.SM_KIND]
+						if t1 == 0 then
 							a2 = mem64[sv2 + sapphire.SM_ADDR]
-							a3 = mem64[state + sapphire.ST_ORG]
-							t1 = mem64[state + sapphire.ST_OUT_LEN]
-							a3 += t1
+							a3 = mem64[stack + frame.sp_g]
 							if a2 <u a3 then
-								mem64[stack + frame.sp_a] = a2
-								sv3 = a3
-								sv4 = 0
-								while sv4 <s sv1 do
-									t0 = mem64[stack + frame.sym_map]
-									t1:32 = mem32[t0 + sv4 * 4]
-									movi @a4, DFG_NONE
-									if t1:32 ~= a4:32 then
-										a0 = sv4
-										invoke core.sym_ptr
-										t0 = mem64[r0 + sapphire.SM_KIND]
-										if t0 == 0 then
-											t1 = mem64[r0 + sapphire.SM_ADDR]
-											a2 = mem64[stack + frame.sp_a]
-											if t1 >u a2 then
-												if t1 <u sv3 then
-													sv3 = t1
-												end
-											end
-										end
-									end
-									sv4 += 1
-								end
-								a2 = mem64[stack + frame.sp_a]
-								sv3 -= a2
+								a4 = mem64[stack + frame.sp_d]
+								sv3 = mem64[t0 + a4 * 8]
 							end
 						end
 					end
@@ -3906,7 +4178,8 @@ write_defogger_file:
 					end
 
 					a0 = mem64[sv2 + sapphire.SM_FILE]
-					invoke resolve_file_id
+					a1 = mem64[sv2 + sapphire.SM_MOD]
+					invoke resolve_file_id_hint
 					sv4 = r0
 
 					// Write 56-byte Symbol row
@@ -3945,7 +4218,7 @@ write_defogger_file:
 					invoke db_u8
 					addr_stack @a0, frame.sybuf
 					a1 = mem64[sv2 + sapphire.SM_OBJ_META]
-					a1 &= 0x1F
+					a1 &= 0x3F
 					invoke db_u8
 					addr_stack @a0, frame.sybuf
 					a1 = 0
@@ -4387,7 +4660,8 @@ write_defogger_file:
 				mem64[stack + frame.sp_a] = a2
 
 				a0 = mem64[sv4 + sapphire.SN_FILE]
-				invoke resolve_file_id
+				a1 = mem64[sv4 + sapphire.SN_MOD]
+				invoke resolve_file_id_hint
 				mem64[stack + frame.sp_b] = r0
 				a1 = mem64[sv4 + sapphire.SN_LINE]
 				mem64[stack + frame.sp_c] = a1
@@ -4806,9 +5080,12 @@ write_defogger_file:
 			a2 = mem64[stack + frame.outbuf + DB_LEN]
 			mem64[a1 + 0x28] = a2
 
-			// Write file to ST_DEFOGGER_PATH
+			// Write file to ST_DEFOGGER_PATH and propagate write error status (0=ok, -1=error)
 			a0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
 			invoke sys.write_file
+			if r0 ~= 0 then
+				r0 = -1
+			end
 		end
 		ret
 	end

@@ -113,7 +113,7 @@ XC_SIZE  = 24
 //   +3088 = es_drel (same)
 //   +3096 = es_irel (same)
 //   +3104 = fixed-insn cached bytes (16 B, written when encode_stmt returns a2 bit 2)
-//   +3120 = dynamic-insn flag (non-zero if encoding depends on layout/symbol/reloc/branch/SIMD)
+//   +3120 = dynamic-insn flag (0=const, 0x100=fixed-size dyn, other non-zero=dyn)
 XR_ADD_OFF   = 3072
 XR_EM_OFF    = 3080
 XR_DREL_OFF  = 3088
@@ -3096,9 +3096,6 @@ resolve_mem:
 			// Handle explicit [rip + disp] in 64-bit mode
 			a4 = mem64[stack + frame.bcls]
 			if a4 == XR_RIP then
-				t0 = mem64[state + sapphire.ST_TMP_BUF]
-				t1 = 1
-				mem64[t0 + XR_DYN_OFF] = t1
 				if p2 ~= 64 then
 					goto .fail
 				end
@@ -3793,6 +3790,11 @@ enc_branches:
 				if a3 == 0 then
 					goto .fail
 				end
+				if a2 ~= 0 then
+					t0 = mem64[state + sapphire.ST_TMP_BUF]
+					t1 = 0x100
+					mem64[t0 + XR_DYN_OFF] = t1
+				end
 				mem64[stack + frame.v0] = r0
 				a0 := r0
 				a3 = 1
@@ -3834,6 +3836,11 @@ enc_branches:
 				invoke expr.eval
 				if a3 == 0 then
 					goto .fail
+				end
+				if a2 ~= 0 then
+					t0 = mem64[state + sapphire.ST_TMP_BUF]
+					t1 = 0x100
+					mem64[t0 + XR_DYN_OFF] = t1
 				end
 				mem64[stack + frame.v1] = r0
 				a0 := r0
@@ -4063,6 +4070,9 @@ enc_branches:
 			if p2 == 64 then
 				goto .unsup
 			end
+			t0 = mem64[state + sapphire.ST_TMP_BUF]
+			t1 = 0x100
+			mem64[t0 + XR_DYN_OFF] = t1
 			a0 = mem64[p4 + XO_BASE_CLS]
 			invoke expr.eval
 			if a3 == 0 then
@@ -4158,6 +4168,9 @@ enc_branches:
 			end
 			mem64[stack + frame.v1] = r0 // target
 			mem64[stack + frame.v2] = a2 // flags
+			t0 = mem64[state + sapphire.ST_TMP_BUF]
+			t1 = 0x100
+			mem64[t0 + XR_DYN_OFF] = t1
 			t0 = mem64[stack + frame.v0]
 			if t0 == 0 then
 				t0 = mem64[p4 + XO_BRHINT]
@@ -4345,6 +4358,9 @@ enc_branches:
 			end
 			mem64[stack + frame.v1] = r0 // target
 			mem64[stack + frame.v2] = a2 // flags
+			t0 = mem64[state + sapphire.ST_TMP_BUF]
+			t1 = 0x100
+			mem64[t0 + XR_DYN_OFF] = t1
 			t0 = mem64[p4 + XO_BRHINT]
 			if t0 == XBR_AUTO then
 				t0 = mem64[p0 + XEC_RWIDE]
@@ -4538,6 +4554,9 @@ enc_branches:
 			if a3 == 0 then
 				goto .fail
 			end
+			t0 = mem64[state + sapphire.ST_TMP_BUF]
+			t1 = 0x100
+			mem64[t0 + XR_DYN_OFF] = t1
 			a3 = 4
 			if p2 == 16 then
 				a3 = 2
@@ -4586,6 +4605,9 @@ enc_branches:
 			if a3 == 0 then
 				goto .fail
 			end
+			t0 = mem64[state + sapphire.ST_TMP_BUF]
+			t1 = 0x100
+			mem64[t0 + XR_DYN_OFF] = t1
 			t1 = 0
 			a2 &= sapphire.EVF_UNRES
 			if a2 == 0 then
@@ -5238,7 +5260,45 @@ enc_mov:
 			if r0 == 0 then
 				goto .unsup
 			end
-			// Candidate 1: B0+rb / B8+rd imm
+			// Candidate 1 (7B): 64-bit reg with non-label-dep signed 32-bit literal -> C7 /0 id (always shorter than 10B B8+rd iq)
+			t0 = mem64[stack + frame.v0]
+			if t0 == 8 then
+				t0 = mem64[stack + frame.v3]
+				t0 &= sapphire.EVF_LABEL_DEP | sapphire.EVF_UNRES
+				if t0 == 0 then
+					a0 = mem64[stack + frame.v1]
+					a1 = mem64[stack + frame.v2]
+					a2 = 32
+					invoke sys.i128_fits_signed
+					if r0 ~= 0 then
+						a0 = p0
+						a0 += XEC_ES
+						a1 = p1
+						a2 = p2
+						invoke es_init
+						a0 = p0
+						a0 += XEC_ES
+						a1 = 8
+						a2 = 0
+						invoke es_apply_osize
+						t0 = 1
+						mem64[p0 + XEC_ES + ES_OPLEN] = t0
+						t0 = 0xc7
+						mem64[p0 + XEC_ES + ES_OP0] = t0
+						a0 = p0
+						a0 += XEC_ES
+						a1 = mem64[p3 + XO_RCLS]
+						a2 = mem64[p3 + XO_RNUM]
+						invoke es_apply_rm_reg
+						t0 = 4
+						mem64[p0 + XEC_ES + ES_IBYTES] = t0
+						t0 = mem64[stack + frame.v1]
+						mem64[p0 + XEC_ES + ES_IVAL] = t0
+						goto .build
+					end
+				end
+			end
+			// Candidate 2: B0+rb / B8+rd imm
 			a0 = p0
 			a0 += XEC_ES
 			a1 = p1
@@ -5276,55 +5336,6 @@ enc_mov:
 			end
 			mem64[p0 + XEC_ES + ES_REX] = t0
 			mem64[p0 + XEC_ES + ES_IBYTES] = t1
-			t0 = mem64[stack + frame.v1]
-			mem64[p0 + XEC_ES + ES_IVAL] = t0
-			a0 = p0
-			a0 += XEC_ES
-			a1 = p0
-			a1 += XEC_CAND
-			invoke build_cand
-			a0 = p0
-			a1 = p0
-			a1 += XEC_CAND
-			invoke cand_consider
-			// Candidate 2: 64-bit reg with non-label-dep signed 32-bit literal -> C7 /0 id
-			t0 = mem64[stack + frame.v0]
-			if t0 ~= 8 then
-				goto .finish
-			end
-			t0 = mem64[stack + frame.v3]
-			t0 &= sapphire.EVF_LABEL_DEP | sapphire.EVF_UNRES
-			if t0 ~= 0 then
-				goto .finish
-			end
-			a0 = mem64[stack + frame.v1]
-			a1 = mem64[stack + frame.v2]
-			a2 = 32
-			invoke sys.i128_fits_signed
-			if r0 == 0 then
-				goto .finish
-			end
-			a0 = p0
-			a0 += XEC_ES
-			a1 = p1
-			a2 = p2
-			invoke es_init
-			a0 = p0
-			a0 += XEC_ES
-			a1 = 8
-			a2 = 0
-			invoke es_apply_osize
-			t0 = 1
-			mem64[p0 + XEC_ES + ES_OPLEN] = t0
-			t0 = 0xc7
-			mem64[p0 + XEC_ES + ES_OP0] = t0
-			a0 = p0
-			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
-			a2 = mem64[p3 + XO_RNUM]
-			invoke es_apply_rm_reg
-			t0 = 4
-			mem64[p0 + XEC_ES + ES_IBYTES] = t0
 			t0 = mem64[stack + frame.v1]
 			mem64[p0 + XEC_ES + ES_IVAL] = t0
 			goto .build
@@ -5888,26 +5899,11 @@ enc_alu_grp1:
 					mem64[p0 + XEC_ES + ES_IBYTES] = t0
 					t0 = mem64[stack + frame.lo]
 					mem64[p0 + XEC_ES + ES_IVAL] = t0
-					a0 = p0
-					a0 += XEC_ES
-					a1 = p0
-					a1 += XEC_CAND
-					invoke build_cand
-					a0 = p0
-					a1 = p0
-					a1 += XEC_CAND
-					invoke cand_consider
+					goto .build
 				end
 			end
 
-			// Candidate B: short acc (base+4/5)
-			t0 = mem64[stack + frame.sz]
-			if t0 == 2 then
-				t1:32 = mem8[p0 + XC_VALID]
-				if t1:32 ~= 0 then
-					goto .ai_gen
-				end
-			end
+			// Candidate B: short acc (base+4/5), always 1B shorter than 80/81
 			t0 = mem64[p3 + XO_KIND]
 			if t0 == XOP_REG then
 				t0 = mem64[p3 + XO_RNUM]
@@ -5940,20 +5936,11 @@ enc_alu_grp1:
 						mem64[p0 + XEC_ES + ES_IBYTES] = t1
 						t0 = mem64[stack + frame.lo]
 						mem64[p0 + XEC_ES + ES_IVAL] = t0
-						a0 = p0
-						a0 += XEC_ES
-						a1 = p0
-						a1 += XEC_CAND
-						invoke build_cand
-						a0 = p0
-						a1 = p0
-						a1 += XEC_CAND
-						invoke cand_consider
+						goto .build
 					end
 				end
 			end
 
-			.ai_gen:
 			// Candidate C: 80/81 /alu imm
 			a0 = p0
 			a0 += XEC_ES
@@ -6279,15 +6266,7 @@ enc_test_lea_shift:
 						mem64[p0 + XEC_ES + ES_IBYTES] = t1
 						t0 = mem64[stack + frame.v1]
 						mem64[p0 + XEC_ES + ES_IVAL] = t0
-						a0 = p0
-						a0 += XEC_ES
-						a1 = p0
-						a1 += XEC_CAND
-						invoke build_cand
-						a0 = p0
-						a1 = p0
-						a1 += XEC_CAND
-						invoke cand_consider
+						goto .build
 					end
 				end
 			end
@@ -10913,9 +10892,6 @@ encode_stmt:
 					goto .ret_direct
 				end
 				if r0 ~= XRES_NEXT then
-					t1 = mem64[state + sapphire.ST_TMP_BUF]
-					t0 = 1
-					mem64[t1 + XR_DYN_OFF] = t0
 					goto .dispatch_res
 				end
 				a0 = p0
@@ -10955,9 +10931,21 @@ encode_stmt:
 				if r1 == 0 then
 					goto .fail
 				end
-				t1 = mem64[state + sapphire.ST_TMP_BUF]
-				t0 = 1
-				mem64[t1 + XR_DYN_OFF] = t0
+				// Pure reg / const-disp SIMD/x87 are cacheable; mark dyn only if any XOP_IMM operand
+				t0 = mem64[p0 + XEC_NOPS]
+				a0 = p1
+				a0 += XI_OPS
+				while t0 >s 0 do
+					t1 = mem64[a0 + XO_KIND]
+					if t1 == XOP_IMM then
+						t1 = mem64[state + sapphire.ST_TMP_BUF]
+						a1 = 1
+						mem64[t1 + XR_DYN_OFF] = a1
+						goto .finish
+					end
+					a0 += XO_SIZE
+					t0 -= 1
+				end
 				goto .finish
 			end
 
@@ -11049,28 +11037,47 @@ encode_stmt:
 				a2 = 0
 				goto .ret_direct
 			end
-			// Size-only mode: report bit1=is_relaxable, bit2=is_fixed_cacheable (bytes in ST_TMP_BUF+3104)
+			// Size-only mode:
+			//   bit1 (2) = is_relaxable (short branch that may widen)
+			//   bit2 (4) = is_fixed_cacheable (bytes in ST_TMP_BUF+3104)
+			//   bit3 (8) = is_fixed_size (size 1..15 invariant across layout passes; emit on final pass)
 			a2 = 0
 			t0 = mem64[p0 + XEC_RELAX]
 			if t0 ~= 0 then
 				a2 = 2
-			end
-			t0:32 = mem8[p0 + XC_RL_H]
-			if t0:32 == 0 then
+			else
 				if p2 >=u 1 then
 					if p2 <=u 15 then
 						t1 = mem64[state + sapphire.ST_TMP_BUF]
 						t0 = mem64[t1 + XR_DYN_OFF]
-						if t0 == 0 then
-							t0 = mem64[p0 + XC_BYTES]
-							mem64[t1 + XR_CACHE_OFF] = t0
-							t0 = mem64[p0 + XC_BYTES + 8]
-							mem64[t1 + XR_CACHE_OFF + 8] = t0
-							a2 |= 4
+						a0:32 = mem8[p0 + XC_RL_H]
+						if a0:32 == 0 then
+							if t0 == 0 then
+								t0 = mem64[p0 + XC_BYTES]
+								mem64[t1 + XR_CACHE_OFF] = t0
+								t0 = mem64[p0 + XC_BYTES + 8]
+								mem64[t1 + XR_CACHE_OFF + 8] = t0
+								a2 = 4
+								goto .sz_ret
+							end
+						end
+						if t0 == 0x100 then
+							a2 = 8
+						else
+							t0 = mem64[p0 + XEC_ES + ES_RIPREL]
+							if t0 ~= 0 then
+								t0 = mem64[p0 + XEC_ES + ES_IBYTES]
+								t1 = mem64[p0 + XEC_ES + ES_I2BYTES]
+								t0 |= t1
+								if t0 == 0 then
+									a2 = 8
+								end
+							end
 						end
 					end
 				end
 			end
+			.sz_ret:
 			r0 = p2
 			a1 = 1
 			goto .ret_direct

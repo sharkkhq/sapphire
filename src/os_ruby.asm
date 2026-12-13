@@ -276,6 +276,14 @@ struct State
 	intern_tbl:      u64
 	lex_scratch:     u64
 	lex_scratch_cap: u64
+	lex_scratch1:    u64
+	lex_scratch1_cap: u64
+	lex_scratch2:    u64
+	lex_scratch2_cap: u64
+	lex_scratch3:    u64
+	lex_scratch3_cap: u64
+	do_scratch:      u64
+	do_scratch_cap:  u64
 	embed_src:       u64
 	incbins:         u64
 	incbin_len:      u64
@@ -292,7 +300,8 @@ struct State
 	contract_cap:    u64
 	reg_cap:         u64
 end
-assert State.SIZE == 1264
+assert State.SIZE == 1328
+assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0
@@ -443,9 +452,17 @@ ST_AL_CLOB_LEN     = State.al_clob_len
 ST_SLAB_HEAD       = State.slab_head
 ST_OUT_MMAP        = State.out_mmap
 ST_CWD_CACHE       = State.cwd_cache
-ST_INTERN_TBL      = State.intern_tbl
-ST_LEX_SCRATCH     = State.lex_scratch
-ST_LEX_SCRATCH_CAP = State.lex_scratch_cap
+ST_INTERN_TBL       = State.intern_tbl
+ST_LEX_SCRATCH      = State.lex_scratch
+ST_LEX_SCRATCH_CAP  = State.lex_scratch_cap
+ST_LEX_SCRATCH1     = State.lex_scratch1
+ST_LEX_SCRATCH1_CAP = State.lex_scratch1_cap
+ST_LEX_SCRATCH2     = State.lex_scratch2
+ST_LEX_SCRATCH2_CAP = State.lex_scratch2_cap
+ST_LEX_SCRATCH3     = State.lex_scratch3
+ST_LEX_SCRATCH3_CAP = State.lex_scratch3_cap
+ST_DO_SCRATCH       = State.do_scratch
+ST_DO_SCRATCH_CAP   = State.do_scratch_cap
 ST_EMBED_SRC       = State.embed_src
 ST_INCBINS         = State.incbins
 ST_INCBIN_LEN      = State.incbin_len
@@ -1216,14 +1233,36 @@ host_main:
 							invoke sys.write_fd
 						end
 					end
-					// Reclaim cached lexer scratch buffer & every slab allocated for this target
-					a0 = mem64[state + ST_LEX_SCRATCH]
+					// Reclaim pooled lexer scratch buffers, do scratch buffer, & every slab allocated for this target
+					a2 = 0
+					while a2 <u 64 do
+						movi @t0, ST_LEX_SCRATCH
+						t0 += state
+						a0 = mem64[t0 + a2]
+						if a0 ~= 0 then
+							t1 = a2
+							t1 += 8
+							a1 = mem64[t0 + t1]
+							t1 = 0
+							mem64[t0 + a2] = t1
+							t1 = a2
+							t1 += 8
+							t0 += t1
+							t1 = 0
+							mem64[t0] = t1
+							mem64[stack + frame.slab_next] = a2
+							invoke sys.munmap_anon
+							a2 = mem64[stack + frame.slab_next]
+						end
+						a2 += 16
+					end
+					a0 = mem64[state + ST_DO_SCRATCH]
 					if a0 ~= 0 then
-						a1 = mem64[state + ST_LEX_SCRATCH_CAP]
+						a1 = mem64[state + ST_DO_SCRATCH_CAP]
 						invoke sys.munmap_anon
 						t0 = 0
-						mem64[state + ST_LEX_SCRATCH] = t0
-						mem64[state + ST_LEX_SCRATCH_CAP] = t0
+						mem64[state + ST_DO_SCRATCH] = t0
+						mem64[state + ST_DO_SCRATCH_CAP] = t0
 					end
 					t0 = mem64[state + ST_SLAB_HEAD]
 					while t0 ~= 0 do
@@ -2520,17 +2559,25 @@ read_file:
 
 			t0 = mem64[state + ST_OUT_BUF]
 			if t0 ~= 0 then
-				t0 = mem64[state + ST_LEX_SCRATCH]
-				if t0 ~= 0 then
-					t1 = mem64[state + ST_LEX_SCRATCH_CAP]
-					movi @a0, 262144
-					if t1 >=u a0 then
-						cap = t1
-						res0 = t0
-						t0 = 0
-						mem64[stack + frame.sv_own] = t0
-						goto .rf_big_copy
+				movi @a1, ST_LEX_SCRATCH
+				a1 += state
+				a2 = 0
+				movi @a3, 262144
+				while a2 <u 64 do
+					t0 = mem64[a1 + a2]
+					if t0 ~= 0 then
+						t1 = a2
+						t1 += 8
+						t1 = mem64[a1 + t1]
+						if t1 >=u a3 then
+							cap = t1
+							res0 = t0
+							t0 = 0
+							mem64[stack + frame.sv_own] = t0
+							goto .rf_big_copy
+						end
 					end
+					a2 += 16
 				end
 			end
 			movi @cap, 262144

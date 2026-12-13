@@ -3,8 +3,7 @@
 // CS_CodeDirectory v0x20400, flags=CS_ADHOC|CS_LINKER_SIGNED, 4 KiB SHA-256 page hashes)
 // directly to `state.ST_OUT_BUF` during `sapphire build --sign-macho`.
 // Works identically on Linux (sysv_x64, aapcs64) and macOS (darwin_a64) with zero `/usr/bin/codesign`.
-// Note: Embeds a compact scalar FIPS 180-4 SHA-256 helper so Stage-0 `./bootstrap/sapphire`
-// (which predates `requires=shani` in `std/crypto/sha256.asm`) self-hosts cleanly.
+// Uses `debug_info.sha256_compute` directly for FIPS 180-4 SHA-256 page digests.
 
 MS_MH_MAGIC_64      = 0xfeedfacf
 MS_MH_EXECUTE       = 2
@@ -35,22 +34,6 @@ contract _put_be64
 	outputs   none
 	clobbers  abi.t0, flags
 	stack_max 0
-	stack_net 0
-end
-
-contract _sha256_compress
-	inputs    abi.arg0, abi.arg1
-	outputs   none
-	clobbers  abi.volatile_gp, flags
-	stack_max 384
-	stack_net 0
-end
-
-contract _sha256_hash
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
-	clobbers  abi.volatile_gp, flags
-	stack_max 576
 	stack_net 0
 end
 
@@ -115,339 +98,13 @@ _put_be64:
 	end
 
 align 4
-// _sha256_compress(arg0=st_u32_8, arg1=block64)
-_sha256_compress:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
-		let s_st @ abi.s0, s_w @ abi.s1, s_i @ abi.s2, s_ktbl @ abi.s3, s_tmp @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w: u32[64], va: u32, vb: u32, vc: u32, vd: u32, ve: u32, vf: u32, vg: u32, vh: u32), align 16
-			s_st = a0
-			addr_stack @s_w, frame.w
-			// Load 16 big-endian words w[0..15] from block64 (a1)
-			s_i = 0
-			while s_i <u 16 do
-				a2 = s_i
-				a2 <<= 2
-				a3 = a1
-				a3 += a2
-				t0:32 = mem8[a3]
-				t0:32 <<= 24
-				t1:32 = mem8[a3 + 1]
-				t1:32 <<= 16
-				t0:32 |= t1:32
-				t1:32 = mem8[a3 + 2]
-				t1:32 <<= 8
-				t0:32 |= t1:32
-				t1:32 = mem8[a3 + 3]
-				t0:32 |= t1:32
-				mem32[s_w + a2] = t0:32
-				s_i += 1
-			end
-
-			// Expand w[16..63]
-			s_i = 16
-			while s_i <u 64 do
-				// s0 = ror(w[i-15], 7) ^ ror(w[i-15], 18) ^ (w[i-15] >> 3)
-				a2 = s_i
-				a2 -= 15
-				a3:32 = mem32[s_w + a2 * 4]
-				t0:32 = a3:32
-				t0:32 >>= 7
-				t1:32 = a3:32
-				t1:32 <<= 25
-				t0:32 |= t1:32
-				a4:32 = a3:32
-				a4:32 >>= 18
-				t1:32 = a3:32
-				t1:32 <<= 14
-				a4:32 |= t1:32
-				t0:32 ^= a4:32
-				a4:32 = a3:32
-				a4:32 >>= 3
-				t0:32 ^= a4:32
-				s_tmp = t0
-
-				// s1 = ror(w[i-2], 17) ^ ror(w[i-2], 19) ^ (w[i-2] >> 10)
-				a2 = s_i
-				a2 -= 2
-				a3:32 = mem32[s_w + a2 * 4]
-				t0:32 = a3:32
-				t0:32 >>= 17
-				t1:32 = a3:32
-				t1:32 <<= 15
-				t0:32 |= t1:32
-				a4:32 = a3:32
-				a4:32 >>= 19
-				t1:32 = a3:32
-				t1:32 <<= 13
-				a4:32 |= t1:32
-				t0:32 ^= a4:32
-				a4:32 = a3:32
-				a4:32 >>= 10
-				t0:32 ^= a4:32
-
-				// w[i] = w[i-16] + s0 + w[i-7] + s1
-				a2 = s_i
-				a2 -= 16
-				a3:32 = mem32[s_w + a2 * 4]
-				a3:32 += s_tmp:32
-				a2 = s_i
-				a2 -= 7
-				a4:32 = mem32[s_w + a2 * 4]
-				a3:32 += a4:32
-				a3:32 += t0:32
-				mem32[s_w + s_i * 4] = a3:32
-				s_i += 1
-			end
-
-			// Initialize working variables a..h from st[0..7]
-			t0:32 = mem32[s_st + 0]
-			mem32[stack + frame.va] = t0:32
-			t0:32 = mem32[s_st + 4]
-			mem32[stack + frame.vb] = t0:32
-			t0:32 = mem32[s_st + 8]
-			mem32[stack + frame.vc] = t0:32
-			t0:32 = mem32[s_st + 12]
-			mem32[stack + frame.vd] = t0:32
-			t0:32 = mem32[s_st + 16]
-			mem32[stack + frame.ve] = t0:32
-			t0:32 = mem32[s_st + 20]
-			mem32[stack + frame.vf] = t0:32
-			t0:32 = mem32[s_st + 24]
-			mem32[stack + frame.vg] = t0:32
-			t0:32 = mem32[s_st + 28]
-			mem32[stack + frame.vh] = t0:32
-
-			addr.near @s_ktbl, _sha256_k
-			s_i = 0
-			while s_i <u 64 do
-				// S1 = ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)
-				a3:32 = mem32[stack + frame.ve]
-				t0:32 = a3:32
-				t0:32 >>= 6
-				t1:32 = a3:32
-				t1:32 <<= 26
-				t0:32 |= t1:32
-				a4:32 = a3:32
-				a4:32 >>= 11
-				t1:32 = a3:32
-				t1:32 <<= 21
-				a4:32 |= t1:32
-				t0:32 ^= a4:32
-				a4:32 = a3:32
-				a4:32 >>= 25
-				t1:32 = a3:32
-				t1:32 <<= 7
-				a4:32 |= t1:32
-				t0:32 ^= a4:32
-
-				// ch = (e & f) ^ (~e & g)
-				a4:32 = mem32[stack + frame.vf]
-				a4:32 &= a3:32
-				movi @a5:32, 0xffffffff
-				a5:32 ^= a3:32
-				t1:32 = mem32[stack + frame.vg]
-				a5:32 &= t1:32
-				a4:32 ^= a5:32
-
-				// temp1 = h + S1 + ch + K[i] + w[i]
-				t1:32 = mem32[stack + frame.vh]
-				t1:32 += t0:32
-				t1:32 += a4:32
-				a4:32 = mem32[s_ktbl + s_i * 4]
-				t1:32 += a4:32
-				a4:32 = mem32[s_w + s_i * 4]
-				t1:32 += a4:32
-				s_tmp = t1
-
-				// S0 = ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)
-				a3:32 = mem32[stack + frame.va]
-				t0:32 = a3:32
-				t0:32 >>= 2
-				t1:32 = a3:32
-				t1:32 <<= 30
-				t0:32 |= t1:32
-				a4:32 = a3:32
-				a4:32 >>= 13
-				t1:32 = a3:32
-				t1:32 <<= 19
-				a4:32 |= t1:32
-				t0:32 ^= a4:32
-				a4:32 = a3:32
-				a4:32 >>= 22
-				t1:32 = a3:32
-				t1:32 <<= 10
-				a4:32 |= t1:32
-				t0:32 ^= a4:32
-
-				// maj = (a & b) ^ (a & c) ^ (b & c)
-				a4:32 = mem32[stack + frame.vb]
-				a5:32 = mem32[stack + frame.vc]
-				t1:32 = a3:32
-				t1:32 &= a4:32
-				a2:32 = a3:32
-				a2:32 &= a5:32
-				t1:32 ^= a2:32
-				a2:32 = a4:32
-				a2:32 &= a5:32
-				t1:32 ^= a2:32
-
-				// temp2 = S0 + maj
-				t0:32 += t1:32
-
-				// Shift state: h=g, g=f, f=e, e=d+temp1, d=c, c=b, b=a, a=temp1+temp2
-				t1:32 = mem32[stack + frame.vg]
-				mem32[stack + frame.vh] = t1:32
-				t1:32 = mem32[stack + frame.vf]
-				mem32[stack + frame.vg] = t1:32
-				t1:32 = mem32[stack + frame.ve]
-				mem32[stack + frame.vf] = t1:32
-				t1:32 = mem32[stack + frame.vd]
-				t1:32 += s_tmp:32
-				mem32[stack + frame.ve] = t1:32
-				mem32[stack + frame.vd] = a5:32
-				mem32[stack + frame.vc] = a4:32
-				mem32[stack + frame.vb] = a3:32
-				t0:32 += s_tmp:32
-				mem32[stack + frame.va] = t0:32
-
-				s_i += 1
-			end
-
-			// Add compressed chunk to st[0..7]
-			t0:32 = mem32[s_st + 0]
-			t1:32 = mem32[stack + frame.va]
-			t0:32 += t1:32
-			mem32[s_st + 0] = t0:32
-			t0:32 = mem32[s_st + 4]
-			t1:32 = mem32[stack + frame.vb]
-			t0:32 += t1:32
-			mem32[s_st + 4] = t0:32
-			t0:32 = mem32[s_st + 8]
-			t1:32 = mem32[stack + frame.vc]
-			t0:32 += t1:32
-			mem32[s_st + 8] = t0:32
-			t0:32 = mem32[s_st + 12]
-			t1:32 = mem32[stack + frame.vd]
-			t0:32 += t1:32
-			mem32[s_st + 12] = t0:32
-			t0:32 = mem32[s_st + 16]
-			t1:32 = mem32[stack + frame.ve]
-			t0:32 += t1:32
-			mem32[s_st + 16] = t0:32
-			t0:32 = mem32[s_st + 20]
-			t1:32 = mem32[stack + frame.vf]
-			t0:32 += t1:32
-			mem32[s_st + 20] = t0:32
-			t0:32 = mem32[s_st + 24]
-			t1:32 = mem32[stack + frame.vg]
-			t0:32 += t1:32
-			mem32[s_st + 24] = t0:32
-			t0:32 = mem32[s_st + 28]
-			t1:32 = mem32[stack + frame.vh]
-			t0:32 += t1:32
-			mem32[s_st + 28] = t0:32
-		end
-		ret
-	end
-
-align 4
-// _sha256_hash(arg0=data, arg1=len, arg2=out32)
-_sha256_hash:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let t0 @ abi.t0, t1 @ abi.t1
-		let s_data @ abi.s0, s_rem @ abi.s1, s_out @ abi.s2, s_tot @ abi.s3, s_blk @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u32[8], blk: u8[64]), align 16
-			s_data = a0
-			s_rem = a1
-			s_out = a2
-			s_tot = a1
-			addr_stack @s_blk, frame.blk
-
-			// Init H0..H7
-			addr.near @a0, _sha256_iv
-			addr_stack @a1, frame.st
-			t0 = 0
-			while t0 <u 8 do
-				t1:32 = mem32[a0 + t0 * 4]
-				mem32[a1 + t0 * 4] = t1:32
-				t0 += 1
-			end
-
-			// Full 64-byte blocks
-			while s_rem >=u 64 do
-				addr_stack @a0, frame.st
-				a1 = s_data
-				invoke _sha256_compress
-				s_data += 64
-				s_rem -= 64
-			end
-
-			// Zero tail block, copy remaining bytes, append 0x80
-			t0 = 0
-			t1 = 0
-			while t0 <u 64 do
-				mem8[s_blk + t0] = t1
-				t0 += 1
-			end
-			t0 = 0
-			while t0 <u s_rem do
-				t1:32 = mem8[s_data + t0]
-				mem8[s_blk + t0] = t1
-				t0 += 1
-			end
-			t1 = 0x80
-			mem8[s_blk + s_rem] = t1
-
-			// If s_rem >= 56, compress this block and start a fresh zeroed block
-			if s_rem >=u 56 then
-				addr_stack @a0, frame.st
-				a1 = s_blk
-				invoke _sha256_compress
-				t0 = 0
-				t1 = 0
-				while t0 <u 64 do
-					mem8[s_blk + t0] = t1
-					t0 += 1
-				end
-			end
-
-			// Append 64-bit big-endian bit length at blk[56..63]
-			a0 = s_blk
-			a0 += 56
-			a1 = s_tot
-			a1 <<= 3
-			invoke _put_be64
-
-			addr_stack @a0, frame.st
-			a1 = s_blk
-			invoke _sha256_compress
-
-			// Write 8 big-endian u32s to out32
-			addr_stack @s_blk, frame.st
-			s_rem = 0
-			while s_rem <u 8 do
-				a0 = s_rem
-				a0 <<= 2
-				a0 += s_out
-				a1:32 = mem32[s_blk + s_rem * 4]
-				invoke _put_be32
-				s_rem += 1
-			end
-		end
-		ret
-	end
-
-align 4
-// sign_out_buf(arg0=out_path_or_0) -> ret0=1 (ok) / 0 (invalid Mach-O or missing __LINKEDIT/headerpad)
+// sign_out_buf(arg0=out_path_or_0) -> ret0=1 (ok) / 0 (invalid Mach-O or missing __TEXT/__LINKEDIT/headerpad)
 sign_out_buf:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let buf @ abi.s0, ulen @ abi.s1, cur @ abi.s2, idx @ abi.s3, cd @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ident: u64, ident_len: u64, vm_align: u64, ncmds: u64, szcmds: u64, text_foff: u64, text_fsz: u64, le_off: u64, le_foff: u64, le_fsz: u64, min_off: u64, sig_off: u64, sig_sz: u64, nslots: u64, hash_off: u64, cd_len: u64, sb_len: u64, total_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ident: u64, ident_len: u64, vm_align: u64, ncmds: u64, szcmds: u64, found_text: u64, text_foff: u64, text_fsz: u64, le_off: u64, le_foff: u64, le_fsz: u64, min_off: u64, sig_off: u64, sig_sz: u64, nslots: u64, hash_off: u64, cd_len: u64, sb_len: u64, total_len: u64), align 16
 			// Derive basename identifier from out_path (fallback: "sapphire")
 			cur = a0
 			if cur ~= 0 then
@@ -531,6 +188,7 @@ sign_out_buf:
 
 			// 2. Scan load commands for __TEXT, __LINKEDIT, sections & LC_MAIN (reject already-signed binaries)
 			t0 = 0
+			mem64[stack + frame.found_text] = t0
 			mem64[stack + frame.text_foff] = t0
 			mem64[stack + frame.text_fsz] = t0
 			mem64[stack + frame.le_off] = t0
@@ -586,22 +244,27 @@ sign_out_buf:
 						// "__TEXT\0\0" = 0x0000545845545f5f
 						movi @a2, 0x0000545845545f5f
 						if a0 == a2 then
+							a2 = 1
+							mem64[stack + frame.found_text] = a2
 							a2 = mem64[a1 + 40]
 							mem64[stack + frame.text_foff] = a2
 							a2 = mem64[a1 + 48]
 							mem64[stack + frame.text_fsz] = a2
 						else
-							// "__LINKED" = 0x44454b4e494c5f5f and "IT" = 0x5449
+							// "__LINKED" = 0x44454b4e494c5f5f, "IT" = 0x5449, byte 10 = NUL
 							movi @a2, 0x44454b4e494c5f5f
 							if a0 == a2 then
 								a2:32 = mem16[a1 + 16]
 								movi @t0:32, 0x5449
 								if a2:32 == t0:32 then
-									mem64[stack + frame.le_off] = cur
-									a2 = mem64[a1 + 40]
-									mem64[stack + frame.le_foff] = a2
-									a2 = mem64[a1 + 48]
-									mem64[stack + frame.le_fsz] = a2
+									a2:32 = mem8[a1 + 18]
+									if a2:32 == 0 then
+										mem64[stack + frame.le_off] = cur
+										a2 = mem64[a1 + 40]
+										mem64[stack + frame.le_foff] = a2
+										a2 = mem64[a1 + 48]
+										mem64[stack + frame.le_fsz] = a2
+									end
 								end
 							end
 						end
@@ -638,6 +301,11 @@ sign_out_buf:
 				a0 = mem64[stack + frame.ncmds]
 			end
 
+			t0 = mem64[stack + frame.found_text]
+			if t0 == 0 then
+				r0 = 0
+				goto .ms_ret
+			end
 			t0 = mem64[stack + frame.le_off]
 			if t0 == 0 then
 				r0 = 0
@@ -749,7 +417,10 @@ sign_out_buf:
 			t1 = 0
 			t1 -= a2
 			t0 &= t1
-			mem64[a1 + 32] = t0
+			a2 = mem64[a1 + 32]
+			if t0 >u a2 then
+				mem64[a1 + 32] = t0
+			end
 
 			// 6. Emit big-endian CS_SuperBlob (20B) + CS_CodeDirectory v0x20400 (88B)
 			cd = mem64[stack + frame.sig_off]
@@ -860,7 +531,7 @@ sign_out_buf:
 				t1 <<= 5
 				a2 = cd
 				a2 += t1
-				invoke _sha256_hash
+				invoke debug_info.sha256_compute
 				idx += 1
 			end
 
@@ -873,27 +544,5 @@ sign_out_buf:
 	end
 
 align 4
-_sha256_iv:
-	dword 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
-	dword 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-
-_sha256_k:
-	dword 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5
-	dword 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
-	dword 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3
-	dword 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
-	dword 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc
-	dword 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
-	dword 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7
-	dword 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
-	dword 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13
-	dword 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
-	dword 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3
-	dword 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
-	dword 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5
-	dword 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
-	dword 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208
-	dword 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
-
 s_def_ident: byte "sapphire", 0
 align 4

@@ -4394,18 +4394,12 @@ finalize_image:
 				a2 += 1
 			end
 
-			// 5. Allocate exact final EXE1 output buffer (zero-initialized)
+			// 5. Allocate exact final EXE1 output buffer (sys.alloc returns zero-initialized pages)
 			a0 = cur_fo
 			invoke sys.alloc
 			new_buf = r0
-			t0 = 0
-			t1 = 0
-			while t0 <u cur_fo do
-				mem8[new_buf + t0] = t1
-				t0 += 1
-			end
 
-			// Copy file-backed segment payloads from old_buf -> new_buf
+			// Copy file-backed segment payloads from old_buf -> new_buf (8B bulk + tail)
 			a1 = 0
 			while a1 <u 8 do
 				t0 = mem64[stack + frame.seg_cnt]
@@ -4429,7 +4423,14 @@ finalize_image:
 					end
 					a0 += old_buf
 					a3 += new_buf
+					a4 = t0
+					a4 &= ~7
 					t1 = 0
+					while t1 <u a4 do
+						a2 = mem64[a0 + t1]
+						mem64[a3 + t1] = a2
+						t1 += 8
+					end
 					while t1 <u t0 do
 						a2 = mem8[a0 + t1]
 						mem8[a3 + t1] = a2
@@ -4511,7 +4512,14 @@ finalize_image:
 							if a2 == t0 then
 								a0 = mem64[stack + frame.sym0_buf]
 								t0 = mem64[stack + frame.sym0_len]
+								a4 = t0
+								a4 &= ~7
 								t1 = 0
+								while t1 <u a4 do
+									a2 = mem64[a0 + t1]
+									mem64[a3 + t1] = a2
+									t1 += 8
+								end
 								while t1 <u t0 do
 									a2 = mem8[a0 + t1]
 									mem8[a3 + t1] = a2
@@ -4522,7 +4530,14 @@ finalize_image:
 								if a2 == t0 then
 									a0 = mem64[stack + frame.dep0_buf]
 									t0 = mem64[stack + frame.dep0_len]
+									a4 = t0
+									a4 &= ~7
 									t1 = 0
+									while t1 <u a4 do
+										a2 = mem64[a0 + t1]
+										mem64[a3 + t1] = a2
+										t1 += 8
+									end
 									while t1 <u t0 do
 										a2 = mem8[a0 + t1]
 										mem8[a3 + t1] = a2

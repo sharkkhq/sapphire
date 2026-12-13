@@ -470,7 +470,7 @@ mmap_anon:
 		let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
 		let t0 @ abi.t0
 		let s_sz @ abi.s0
-		frame save abi.lr, abi.s0, locals(saved_sys: u64), align 16
+		frame save abi.lr, abi.s0, locals(saved_sys: u64, saved_ptr: u64), align 16
 			if_abi darwin_a64
 				str x16, [sp, frame.saved_sys]
 			elseif_arch aarch64
@@ -522,6 +522,26 @@ mmap_anon:
 				syscall
 				cmp rax, -4096
 				ja .oom
+			end
+			movi @t0, 2097152
+			if s_sz >=u t0 then
+				if_abi darwin_a64
+				elseif_arch aarch64
+					str x0, [sp, frame.saved_ptr]
+					mov x1, @s_sz
+					mov x2, 14
+					mov x8, 233
+					svc 0
+					ldr x0, [sp, frame.saved_ptr]
+				elseif_arch x86
+					mov [rsp + frame.saved_ptr], rax
+					mov rdi, rax
+					mov rsi, @s_sz
+					mov edx, 14
+					mov eax, 28
+					syscall
+					mov rax, [rsp + frame.saved_ptr]
+				end
 			end
 			if_abi darwin_a64
 				ldr x16, [sp, frame.saved_sys]
@@ -1009,20 +1029,28 @@ read_file:
 				goto .rf_done
 			end
 
-			// Large file (>= 3584 B): reuse cached ST_LEX_SCRATCH if available, else temporary mmap_anon (256 KiB, doubling)
+			// Large file (>= 3584 B): reuse pooled ST_LEX_SCRATCH if available, else temporary mmap_anon (256 KiB, doubling)
 			t0 = mem64[state + sapphire.ST_OUT_BUF]
 			if t0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_LEX_SCRATCH]
-				if t0 ~= 0 then
-					t1 = mem64[state + sapphire.ST_LEX_SCRATCH_CAP]
-					movi @a0, 262144
-					if t1 >=u a0 then
-						cap = t1
-						res0 = t0
-						t0 = 0
-						mem64[stack + frame.sv_own] = t0
-						goto .rf_big_copy
+				movi @a1, sapphire.ST_LEX_SCRATCH
+				a1 += state
+				a2 = 0
+				movi @a3, 262144
+				while a2 <u 64 do
+					t0 = mem64[a1 + a2]
+					if t0 ~= 0 then
+						t1 = a2
+						t1 += 8
+						t1 = mem64[a1 + t1]
+						if t1 >=u a3 then
+							cap = t1
+							res0 = t0
+							t0 = 0
+							mem64[stack + frame.sv_own] = t0
+							goto .rf_big_copy
+						end
 					end
+					a2 += 16
 				end
 			end
 			movi @cap, 262144
@@ -2020,6 +2048,10 @@ streq:
 	do
 		let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
 		let result @ abi.ret0
+		if a == b then
+			result = 1
+			ret
+		end
 		ca = mem8[a]
 		cb = mem8[b]
 		if ca:32 ~= cb:32 then
@@ -2027,10 +2059,6 @@ streq:
 			ret
 		end
 		if ca:32 == 0 then
-			result = 1
-			ret
-		end
-		if a == b then
 			result = 1
 			ret
 		end
