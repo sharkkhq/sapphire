@@ -31,7 +31,7 @@ if_arch x86_64
 		inputs    rdi, rsi
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
-		stack_max 160
+		stack_max 192
 		stack_net 0
 	end
 

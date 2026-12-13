@@ -93,7 +93,7 @@ if_arch aarch64
 	contract buf_upload
 		inputs    x0, x1, x2, x3
 		outputs   x0
-		clobbers  x1..x6, flags
+		clobbers  x1..x6, x9, x10, flags
 		stack_max 16
 		stack_net 0
 	end
@@ -101,7 +101,7 @@ if_arch aarch64
 	contract buf_download
 		inputs    x0, x1, x2, x3
 		outputs   x0
-		clobbers  x1..x6, flags
+		clobbers  x1..x6, x9, x10, flags
 		stack_max 16
 		stack_net 0
 	end
@@ -109,7 +109,7 @@ if_arch aarch64
 	contract buf_zero
 		inputs    x0, x1, x2
 		outputs   x0
-		clobbers  x1..x6, flags
+		clobbers  x1..x6, x9, x10, flags
 		stack_max 16
 		stack_net 0
 	end
@@ -771,7 +771,7 @@ elseif_arch x86_64
 	contract buf_upload
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
 		stack_max 16
 		stack_net 0
 	end
@@ -779,7 +779,7 @@ elseif_arch x86_64
 	contract buf_download
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
-		clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
 		stack_max 16
 		stack_net 0
 	end
@@ -787,7 +787,7 @@ elseif_arch x86_64
 	contract buf_zero
 		inputs    rdi, rsi, rdx
 		outputs   rax
-		clobbers  rcx, rsi, rdi, r8, r9, flags
+		clobbers  rcx, rdx, rsi, rdi, r8..r10, flags
 		stack_max 16
 		stack_net 0
 	end

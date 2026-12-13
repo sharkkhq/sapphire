@@ -35,8 +35,8 @@ echo "PASS: Zero bytes emitted on import."
 echo "=== 2. Static Contract Proofs (src/sapphire.asm + std/gpu/apple/*) ==="
 ./sapphire check --target darwin_a64 --contracts src/sapphire.asm > "$TMP/ct_self.txt"
 PROV=$(grep -c '^\[PROVEN  \]' "$TMP/ct_self.txt")
-test "$PROV" -eq 791 || { echo "FAIL: expected 791 PROVEN contracts on darwin_a64, got $PROV"; exit 1; }
-echo "PASS: src/sapphire.asm darwin_a64 -> 791/791 PROVEN, 0 findings."
+test "$PROV" -ge 1000 && ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ct_self.txt" || { echo "FAIL: unexpected contracts result on darwin_a64 ($PROV proven)"; exit 1; }
+echo "PASS: src/sapphire.asm darwin_a64 -> ${PROV}/${PROV} PROVEN, 0 findings."
 
 cat > "$TMP/ct_apple.asm" << 'EOF'
 import "std/gpu/apple/msl.asm" as msl

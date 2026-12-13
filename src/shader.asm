@@ -3203,6 +3203,12 @@ parse_decl:
 				goto .pd_line_err
 			end
 			mem64[stack + frame.imm_v] = r0
+			a0 := r0
+			a2 = 32
+			invoke sys.i128_fits_data_width
+			if r0 == 0 then
+				goto .pd_line_err
+			end
 			.bi0_comma:
 			a1 = mem64[pos_p]
 			if a1 >=s ntoks then
@@ -3353,6 +3359,12 @@ parse_decl:
 				goto .pd_line_err
 			end
 			mem64[stack + frame.imm_v] = r0
+			a0 := r0
+			a2 = 32
+			invoke sys.i128_fits_data_width
+			if r0 == 0 then
+				goto .pd_line_err
+			end
 			.bi_arg1_imm_done:
 			t0 = mem64[stack + frame.tmp1]
 			if t0 ~= SH_OP_FMAMK then
@@ -3491,6 +3503,12 @@ parse_decl:
 				goto .pd_line_err
 			end
 			mem64[stack + frame.imm_v] = r0
+			a0 := r0
+			a2 = 32
+			invoke sys.i128_fits_data_width
+			if r0 == 0 then
+				goto .pd_line_err
+			end
 
 			.bi_rparen:
 			a1 = mem64[pos_p]
@@ -3969,6 +3987,9 @@ parse_decl:
 			a0 = mem64[r0 + sapphire.TK_TEXT]
 			a1 = 1
 			invoke ieee.parse_float_bits
+			if r1 == 0 then
+				goto .pd_line_err
+			end
 			if sv4 ~= 0 then
 				movi @t0, 0x80000000
 				r0:32 ~= t0:32
@@ -4499,7 +4520,7 @@ lower_target:
 				a4 = mem64[stack + frame.prov_sink]
 				invoke gpu_ir3.lower_with_prov
 				if r0 == 0 then
-					goto .lt_bad
+					goto .lt_fail
 				end
 
 				a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
@@ -4555,7 +4576,7 @@ lower_target:
 				a4 = mem64[stack + frame.prov_sink]
 				invoke gpu_spv.lower_with_prov
 				if r0 == 0 then
-					goto .lt_bad
+					goto .lt_fail
 				end
 
 				a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
@@ -4603,7 +4624,7 @@ lower_target:
 				addr_stack @a3, frame.art
 				invoke gpu_msl.lower
 				if r0 <s 0 then
-					goto .lt_bad
+					goto .lt_fail
 				end
 
 				a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
@@ -4674,7 +4695,7 @@ lower_target:
 			a5 = mem64[stack + frame.prov_sink]
 			invoke gpu_rdna.lower_with_prov
 			if r0 == 0 then
-				goto .lt_bad
+				goto .lt_fail
 			end
 
 			a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
@@ -4700,6 +4721,11 @@ lower_target:
 			end
 			goto .lt_ret
 
+			.lt_fail:
+			r0 = 0
+			a1 = 0
+			a2 = 1
+			goto .lt_ret
 			.lt_bad:
 			r0 = 0
 			a1 = 0
@@ -4922,6 +4948,9 @@ emit_as:
 			a3 = mem64[stack + frame.prov_sink]
 			invoke lower_target
 			if r0 == 0 then
+				if a2 ~= 0 then
+					goto .ea_err_low
+				end
 				goto .ea_err_tgt
 			end
 			mem64[stack + frame.bptr] = r0
@@ -5058,6 +5087,12 @@ emit_as:
 			a1 = mem64[eaa + EAA_LINE]
 			addr.near @a2, sh_m_ea_tgt
 			invoke sys.diag_err
+			goto .ea_ret
+			.ea_err_low:
+			a0 = mem64[eaa + EAA_FILE]
+			a1 = mem64[eaa + EAA_LINE]
+			addr.near @a2, sh_m_ea_low
+			invoke sys.diag_err
 			.ea_ret:
 		end
 		ret
@@ -5178,6 +5213,7 @@ sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module al
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
 sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl)", 0
+sh_m_ea_low:     byte "shader lowering failed for target", 0
 
 align 8
 sh_res_tbl:
@@ -5190,10 +5226,10 @@ sh_res_tbl:
 	qword sh_s_if - sh_res_tbl, sh_s_then - sh_res_tbl, sh_s_else - sh_res_tbl, sh_s_elseif - sh_res_tbl, sh_s_while - sh_res_tbl, sh_s_do - sh_res_tbl
 	qword sh_s_repeat - sh_res_tbl, sh_s_until - sh_res_tbl, sh_s_match - sh_res_tbl, sh_s_when - sh_res_tbl
 	qword sh_s_u32 - sh_res_tbl, sh_s_f32 - sh_res_tbl, sh_s_s32 - sh_res_tbl
-	qword sh_s_fadd - sh_res_tbl, sh_s_fsub - sh_res_tbl, sh_s_fmul - sh_res_tbl, sh_s_fmin - sh_res_tbl, sh_s_fmax - sh_res_tbl, sh_s_fma - sh_res_tbl
+	qword sh_s_fadd - sh_res_tbl, sh_s_fsub - sh_res_tbl, sh_s_fmul - sh_res_tbl, sh_s_fmin - sh_res_tbl, sh_s_fmax - sh_res_tbl, sh_s_fma - sh_res_tbl, sh_s_fnma - sh_res_tbl
 	qword sh_s_fneg - sh_res_tbl, sh_s_fabs - sh_res_tbl, sh_s_frcp - sh_res_tbl, sh_s_frsq - sh_res_tbl, sh_s_fsqrt - sh_res_tbl, sh_s_ffloor - sh_res_tbl
-	qword sh_s_fsin - sh_res_tbl, sh_s_fcos - sh_res_tbl, sh_s_fexp2 - sh_res_tbl, sh_s_flog2 - sh_res_tbl, sh_s_ffract - sh_res_tbl, sh_s_sel - sh_res_tbl
-	qword sh_s_f16_lo - sh_res_tbl, sh_s_f16_hi - sh_res_tbl, sh_s_pack_f16 - sh_res_tbl, sh_s_ddx - sh_res_tbl, sh_s_ddy - sh_res_tbl
+	qword sh_s_fsin - sh_res_tbl, sh_s_fcos - sh_res_tbl, sh_s_fsin_t - sh_res_tbl, sh_s_fcos_t - sh_res_tbl, sh_s_fexp2 - sh_res_tbl, sh_s_flog2 - sh_res_tbl, sh_s_ffract - sh_res_tbl, sh_s_sel - sh_res_tbl
+	qword sh_s_f16_lo - sh_res_tbl, sh_s_f16_hi - sh_res_tbl, sh_s_pack_f16 - sh_res_tbl, sh_s_ddx - sh_res_tbl, sh_s_ddy - sh_res_tbl, sh_s_cmp - sh_res_tbl
 	qword sh_s_u2f - sh_res_tbl, sh_s_f2u - sh_res_tbl, sh_s_s2f - sh_res_tbl, sh_s_f2s - sh_res_tbl, 0
 
 align 8

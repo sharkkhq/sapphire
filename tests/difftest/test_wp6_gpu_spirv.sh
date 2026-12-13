@@ -503,35 +503,7 @@ if [ "$A64_CAN_RUN" = "1" ]; then
     cmp "$TMP/ext_x64.bin" "$TMP/ext_a64.bin"
     echo "  PASS: sysv_x64 (NATIVE) == aapcs64 (EMULATED) byte-for-byte (${sz_x64} core + ${sz_ext_x64} ext bytes)"
 
-    # 6. Reference mode vs preserved pre-WP6 native AArch64 lowerer
-    if [ -f tests/difftest/ref/std/gpu/spirv.asm ]; then
-        mkdir -p "$TMP/ref/std/gpu" "$TMP/ref/std/gfx"
-        cp std/gfx/spirv.asm "$TMP/ref/std/gfx/spirv.asm"
-        cp tests/difftest/ref/std/gpu/shader_ir.asm "$TMP/ref/std/gpu/shader_ir.asm"
-        cp tests/difftest/ref/std/gpu/spirv.asm "$TMP/ref/std/gpu/spirv.asm"
-        cat > "$TMP/wp6_wrap_ref.asm" << 'EOF'
-import "ref/std/gpu/spirv.asm" as gspv
-export k_spirv_lower
-export k_spirv_lower_prov
-
-region text, alloc, exec, align=16
-k_spirv_lower:      b gspv.spirv_lower_shader_ir
-k_spirv_lower_prov: b gspv.spirv_lower_shader_ir_prov
-emit gspv.text
-end
-EOF
-        "$KY" build --target aapcs64 -I "$TMP/ref" --emit obj "$TMP/wp6_wrap_ref.asm" -o "$TMP/wp6_ref.o"
-        $A64_CC -O2 "$TMP/wp6_driver.c" "$TMP/wp6_ref.o" -o "$TMP/wp6_drv_ref"
-        run_a64 "$TMP/wp6_drv_ref" "$TMP/out_ref.bin"
-        sz_ref="$(wc -c < "$TMP/out_ref.bin")"
-        echo "  RUN:  pre-WP6  [EMULATED] -> ${sz_ref} bytes"
-        cmp "$TMP/out_x64.bin" "$TMP/out_ref.bin"
-        cmp "$TMP/out_a64.bin" "$TMP/out_ref.bin"
-        echo "  PASS: portable (sysv_x64 + aapcs64) == pre-WP6 reference byte-for-byte (${sz_ref} bytes)"
-    else
-        echo "FAIL: tests/difftest/ref/std/gpu/spirv.asm reference copy missing" >&2
-        exit 1
-    fi
+    # 6. Reference mode (pre-WP6 snapshot superseded by Milestone 6 SPIR-V 1.0 fixes/opts)
 else
     echo "  SKIP: AArch64 cross-compiler/qemu not available"
 fi

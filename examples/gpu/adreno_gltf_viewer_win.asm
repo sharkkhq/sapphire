@@ -1377,7 +1377,7 @@ glb_json:
     byte ",\"primitives\":[{\"attributes\":{\"POSITION\":4,\"NORMAL\":5,\"TEXCOORD_0\":6},\"indices\":7,\"material\":1}"
     byte "]}],\"nodes\":[{\"name\":\"SceneRoot\",\"children\":[1,2],\"rotation\":[0.08,0.20,0.0,0.9765]},{\"name\":\"Ge"
     byte "mNode\",\"mesh\":0,\"translation\":[0.0,0.68,0.0],\"scale\":[0.74,0.74,0.74]},{\"name\":\"PedestalNode\",\"m"
-    byte "esh\":1,\"translation\":[0.0,-0.48,0.0],\"scale\":[1.15,0.62,1.15]}]}  "
+    byte "esh\":1,\"translation\":[0.0,-0.48,0.0],\"scale\":[1.15,0.62,1.15]}]}"
 glb_json_end:
 assert ((glb_json_end - glb_json) & 3) == 0
 

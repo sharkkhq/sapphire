@@ -847,36 +847,32 @@ def check_disasm(name, mcpu, must_contain, must_not_contain=()):
 # Vertex shader (RDNA2 & RDNA3):
 #   vb_va = s[0:1], vb_stride = s2, uniform = s[4:5], sample2d = s[6:7] (T#=s[56:63], S#=s[64:67]),
 #   buf0 = s[8:9], buf1 = s[10:11], buf2 = s[12:13], buf3 = s[14:15]
-for fname, mcpu, smem_w, smem_x8, smem_x4 in [
-    ("vs_r2.bin", "gfx1030", "s_load_dword s19, s[4:5]", "s_load_dwordx8 s[56:63], s[6:7]", "s_load_dwordx4 s[64:67], s[6:7], 0x20"),
-    ("vs_r3.bin", "gfx1100", "s_load_b32 s19, s[4:5]",   "s_load_b256 s[56:63], s[6:7]",    "s_load_b128 s[64:67], s[6:7], 0x20"),
+for fname, mcpu, smem_w, smem_x8, smem_x4, gload, gstore, gatom in [
+    ("vs_r2.bin", "gfx1030", "s_load_dword s19, s[4:5]", "s_load_dwordx8 s[56:63], s[6:7]", "s_load_dwordx4 s[64:67], s[6:7], 0x20", "global_load_dword", "global_store_dword", "global_atomic_add"),
+    ("vs_r3.bin", "gfx1100", "s_load_b32 s19, s[4:5]",   "s_load_b256 s[56:63], s[6:7]",    "s_load_b128 s[64:67], s[6:7], 0x20",    "global_load_b32",   "global_store_b32",   "global_atomic_add_u32"),
 ]:
     check_disasm(fname, mcpu, [
-        "v_add_co_u32 v20, vcc_lo, s0, v20",     # in_pos vb -> s[0:1]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s1",
+        f"{gload} v4, v20, s[0:1]",              # in_pos vb -> s[0:1] (hardware saddr)
         smem_w,                                   # uniform -> s[4:5]
         smem_x8,                                  # sample2d -> s[6:7], T#=s[56:63]
         smem_x4,                                  # sample2d -> s[6:7], S#=s[64:67]
         "image_sample_lz v[8:11], v[20:21], s[56:63], s[64:67]",
-        "v_add_co_u32 v20, vcc_lo, s8, v4",      # buf0 -> s[8:9]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s9",
-        "v_add_co_u32 v20, vcc_lo, s10, v4",     # buf1 -> s[10:11]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s11",
-        "v_add_co_u32 v20, vcc_lo, s12, v4",     # buf2 -> s[12:13]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s13",
-        "v_add_co_u32 v20, vcc_lo, s14, v4",     # buf3 -> s[14:15]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s15",
+        f"{gload} v12, v4, s[8:9]",              # buf0 -> s[8:9]
+        f"{gstore} v4, v12, s[10:11]",           # buf1 -> s[10:11]
+        f"{gatom} v13, v4, v12, s[12:13]",       # buf2 -> s[12:13]
+        ", s[14:15]",                            # buf3 -> s[14:15]
+        "s_waitcnt_vscnt null, 0x0",             # VS store drain before s_endpgm
     ], must_not_contain=[
-        "v_add_co_u32 v20, vcc_lo, s4,",         # must NEVER alias VS uniform s[4:5]!
-        "v_add_co_u32 v20, vcc_lo, s6,",         # must NEVER alias VS sample2d s[6:7]!
+        f"{gload} v12, v4, s[4:5]",              # must NEVER alias VS uniform s[4:5]!
+        f"{gload} v12, v4, s[6:7]",              # must NEVER alias VS sample2d s[6:7]!
         "s[8:15], s[6:7]",                       # sample2d T# must NEVER clobber VS buf0..3 s[8:15]!
     ])
 
 # Fragment shader (num_bufs = 1, RDNA2 & RDNA3):
 #   sample2d = s[0:1] (T#=s[8:15], S#=s[16:19]), buf0 = s[2:3], uniform = s[4:5], prim_mask = s6, exec_save = s7
-for fname, mcpu, smem_w, smem_x8, smem_x4 in [
-    ("fs1_r2.bin", "gfx1030", "s_load_dword s19, s[4:5]", "s_load_dwordx8 s[8:15], s[0:1]", "s_load_dwordx4 s[16:19], s[0:1], 0x20"),
-    ("fs1_r3.bin", "gfx1100", "s_load_b32 s19, s[4:5]",   "s_load_b256 s[8:15], s[0:1]",    "s_load_b128 s[16:19], s[0:1], 0x20"),
+for fname, mcpu, smem_w, smem_x8, smem_x4, gstore in [
+    ("fs1_r2.bin", "gfx1030", "s_load_dword s19, s[4:5]", "s_load_dwordx8 s[8:15], s[0:1]", "s_load_dwordx4 s[16:19], s[0:1], 0x20", "global_store_dword"),
+    ("fs1_r3.bin", "gfx1100", "s_load_b32 s19, s[4:5]",   "s_load_b256 s[8:15], s[0:1]",    "s_load_b128 s[16:19], s[0:1], 0x20",    "global_store_b32"),
 ]:
     check_disasm(fname, mcpu, [
         "s_mov_b32 m0, s6",
@@ -884,21 +880,23 @@ for fname, mcpu, smem_w, smem_x8, smem_x4 in [
         smem_x8,
         smem_x4,
         "image_sample v[8:11], v[20:21], s[8:15], s[16:19]",
-        "v_add_co_u32 v20, vcc_lo, s2, v4",      # buf0 -> s[2:3]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s3",
+        "s_and_saveexec_b32 s52, s7",            # WQM helper pixel mask around FS store
+        ", s[2:3]",                              # buf0 -> s[2:3] (hardware saddr)
+        "s_mov_b32 exec_lo, s52",
         smem_w,                                   # uniform -> s[4:5]
         "s_and_b32 exec_lo, exec_lo, s7",
+        "s_waitcnt_vscnt null, 0x0",             # FS store drain before s_endpgm
     ], must_not_contain=[
-        "v_add_co_u32 v20, vcc_lo, s0,",         # must NEVER alias FS sample2d s[0:1]!
-        "v_add_co_u32 v20, vcc_lo, s4,",         # must NEVER alias FS uniform s[4:5]!
+        f"{gstore} v4, v8, s[0:1]",              # must NEVER alias FS sample2d s[0:1]!
+        f"{gstore} v4, v8, s[4:5]",              # must NEVER alias FS uniform s[4:5]!
     ])
 
 # Fragment shader (num_bufs = 4, RDNA2 & RDNA3):
 #   sample2d = s[0:1] (T#=s[56:63], S#=s[64:67]), buf0 = s[2:3], uniform = s[4:5],
 #   buf1 = s[6:7], buf2 = s[8:9], buf3 = s[10:11], prim_mask = s12, exec_save = s13
-for fname, mcpu, smem_w, smem_x8, smem_x4 in [
-    ("fs4_r2.bin", "gfx1030", "s_load_dword s19, s[4:5]", "s_load_dwordx8 s[56:63], s[0:1]", "s_load_dwordx4 s[64:67], s[0:1], 0x20"),
-    ("fs4_r3.bin", "gfx1100", "s_load_b32 s19, s[4:5]",   "s_load_b256 s[56:63], s[0:1]",    "s_load_b128 s[64:67], s[0:1], 0x20"),
+for fname, mcpu, smem_w, smem_x8, smem_x4, gload, gstore in [
+    ("fs4_r2.bin", "gfx1030", "s_load_dword s19, s[4:5]", "s_load_dwordx8 s[56:63], s[0:1]", "s_load_dwordx4 s[64:67], s[0:1], 0x20", "global_load_dword", "global_store_dword"),
+    ("fs4_r3.bin", "gfx1100", "s_load_b32 s19, s[4:5]",   "s_load_b256 s[56:63], s[0:1]",    "s_load_b128 s[64:67], s[0:1], 0x20",    "global_load_b32",   "global_store_b32"),
 ]:
     check_disasm(fname, mcpu, [
         "s_mov_b32 m0, s12",
@@ -906,32 +904,31 @@ for fname, mcpu, smem_w, smem_x8, smem_x4 in [
         smem_x8,
         smem_x4,
         "image_sample v[8:11], v[20:21], s[56:63], s[64:67]",
-        "v_add_co_u32 v20, vcc_lo, s2, v4",      # buf0 -> s[2:3]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s3",
+        f"{gload} v6, v4, s[2:3]",               # buf0 -> s[2:3]
         smem_w,                                   # uniform -> s[4:5]
-        "v_add_co_u32 v20, vcc_lo, s6, v4",      # buf1 -> s[6:7]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s7",
-        "v_add_co_u32 v20, vcc_lo, s8, v4",      # buf2 -> s[8:9]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s9",
-        "v_add_co_u32 v20, vcc_lo, s10, v4",     # buf3 -> s[10:11]
-        "v_add_co_ci_u32_e64 v21, vcc_lo, s11",
+        ", s[6:7]",                              # buf1 -> s[6:7]
+        ", s[8:9]",                              # buf2 -> s[8:9]
+        "s_and_saveexec_b32 s52, s13",           # WQM helper pixel mask around FS store
+        ", s[10:11]",                            # buf3 -> s[10:11]
+        "s_mov_b32 exec_lo, s52",
         "s_and_b32 exec_lo, exec_lo, s13",
+        "s_waitcnt_vscnt null, 0x0",             # FS store drain before s_endpgm
     ], must_not_contain=[
-        "v_add_co_u32 v20, vcc_lo, s0,",         # must NEVER alias FS sample2d s[0:1]!
-        "v_add_co_u32 v20, vcc_lo, s4,",         # must NEVER alias FS uniform s[4:5]!
+        f"{gload} v6, v4, s[0:1]",               # must NEVER alias FS sample2d s[0:1]!
+        f"{gload} v6, v4, s[4:5]",               # must NEVER alias FS uniform s[4:5]!
         "s_mov_b32 m0, s6",                      # must NEVER alias FS buf1 s[6:7]!
         "s[8:15], s[0:1]",                       # T# must NEVER clobber FS buf2..3 s[8:11]!
     ])
 
 # Compute shader (num_bufs = 3, RDNA2 & RDNA3): backwards-compatible s[0:5] + s[6:7] sample2d + s8 uniform
-for fname, mcpu, smem_x8, smem_x4 in [
-    ("cs_r2.bin", "gfx1030", "s_load_dwordx8 s[56:63], s[6:7]", "s_load_dwordx4 s[64:67], s[6:7], 0x20"),
-    ("cs_r3.bin", "gfx1100", "s_load_b256 s[56:63], s[6:7]",    "s_load_b128 s[64:67], s[6:7], 0x20"),
+for fname, mcpu, smem_x8, smem_x4, gload, gstore in [
+    ("cs_r2.bin", "gfx1030", "s_load_dwordx8 s[56:63], s[6:7]", "s_load_dwordx4 s[64:67], s[6:7], 0x20", "global_load_dword", "global_store_dword"),
+    ("cs_r3.bin", "gfx1100", "s_load_b256 s[56:63], s[6:7]",    "s_load_b128 s[64:67], s[6:7], 0x20",    "global_load_b32",   "global_store_b32"),
 ]:
     check_disasm(fname, mcpu, [
-        "v_add_co_u32 v20, vcc_lo, s0, v5",      # buf0 -> s[0:1]
-        "v_add_co_u32 v20, vcc_lo, s2, v5",      # buf1 -> s[2:3]
-        "v_add_co_u32 v20, vcc_lo, s4, v5",      # buf2 -> s[4:5]
+        f"{gload} v4, v5, s[0:1]",               # buf0 -> s[0:1]
+        ", s[2:3]",                              # buf1 -> s[2:3]
+        ", s[4:5]",                              # buf2 -> s[4:5]
         smem_x8,                                  # sample2d -> s[6:7]
         smem_x4,
         "v_mov_b32_e32 v7, s8",                  # uniform u0 -> s8

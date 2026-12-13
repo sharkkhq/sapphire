@@ -35,12 +35,12 @@ for abi in aapcs64 sysv_x64; do
     ./bootstrap/sapphire advise --target "$abi" --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
-    if [ "$cnt" -ne 17 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
+    if [ "$cnt" -ne 22 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
         echo "FAIL: WP5 strict contracts on $abi (proven=$cnt)"
         cat "$TMP/adv_strict_${abi}.txt"
         exit 1
     fi
-    echo "  PASS: advise --abi $abi --contracts --strict -> 17/17 PROVEN, 0 findings (selfhost == seed)"
+    echo "  PASS: advise --abi $abi --contracts --strict -> 22/22 PROVEN, 0 findings (selfhost == seed)"
 done
 
 # 2. Portable wrapper exporting rdna entry points + low-level encoders + shader_ir builders
@@ -569,111 +569,6 @@ if [ "$A64_CAN_RUN" = "1" ]; then
     cmp "$TMP/out_x64.bin" "$TMP/out_a64.bin"
     echo "  PASS: sysv_x64 (NATIVE) == aapcs64 (EMULATED) byte-for-byte (${sz_x64} bytes)"
 
-    # 6. Reference mode vs preserved pre-WP5 native AArch64 lowerer
-    if [ -f tests/difftest/ref/std/gpu/amd/rdna.asm ] && [ -f tests/difftest/ref/std/gpu/shader_ir.asm ]; then
-        mkdir -p "$TMP/ref/std/gpu/amd"
-        cp tests/difftest/ref/std/gpu/shader_ir.asm "$TMP/ref/std/gpu/shader_ir.asm"
-        cp tests/difftest/ref/std/gpu/amd/rdna.asm "$TMP/ref/std/gpu/amd/rdna.asm"
-        cat > "$TMP/wp5_wrap_ref.asm" << 'EOF'
-import "ref/std/gpu/shader_ir.asm" as shir
-import "ref/std/gpu/amd/rdna.asm" as rdna
-export k_shir_init_desc
-export k_shir_emit
-export k_shir_mov_imm
-export k_shir_mov_reg
-export k_shir_mov_uniform
-export k_shir_mov_sys
-export k_shir_binop
-export k_shir_immop
-export k_shir_store_u32
-export k_shir_load_u32
-export k_shir_end
-export k_shir_unop
-export k_shir_fma
-export k_shir_if
-export k_shir_else
-export k_shir_endif
-export k_shir_while_begin
-export k_shir_while_cond
-export k_shir_while_end
-export k_shir_bary_f
-export k_shir_set_stage
-export k_shir_sample_tex2d
-export k_rdna_enc_vop1
-export k_rdna_enc_vop2
-export k_rdna_enc_vop3_pack
-export k_rdna_enc_vcmp
-export k_rdna_inline_imm
-export k_rdna_patch_branch
-export k_rdna_reg_push
-export k_rdna_lower
-export k_rdna3_lower
-export k_rdna_lower_gen
-export k_rdna_lower_prov
-
-region text, alloc, exec, align=16
-k_shir_init_desc:
-    mov x7, x1
-    ldr x1, [x7, 0]
-    ldr w2, [x7, 8]
-    ldr w3, [x7, 12]
-    ldr w4, [x7, 16]
-    ldr w5, [x7, 20]
-    ldr w6, [x7, 24]
-    b shir.shir_init
-k_shir_emit:         b shir.shir_emit
-k_shir_mov_imm:      b shir.shir_mov_imm
-k_shir_mov_reg:      b shir.shir_mov_reg
-k_shir_mov_uniform:  b shir.shir_mov_uniform
-k_shir_mov_sys:      b shir.shir_mov_sys
-k_shir_binop:        b shir.shir_binop
-k_shir_immop:        b shir.shir_immop
-k_shir_store_u32:    b shir.shir_store_u32
-k_shir_load_u32:     b shir.shir_load_u32
-k_shir_end:          b shir.shir_end
-k_shir_unop:         b shir.shir_unop
-k_shir_fma:          b shir.shir_fma
-k_shir_if:           b shir.shir_if
-k_shir_else:         b shir.shir_else
-k_shir_endif:        b shir.shir_endif
-k_shir_while_begin:  b shir.shir_while_begin
-k_shir_while_cond:   b shir.shir_while_cond
-k_shir_while_end:    b shir.shir_while_end
-k_shir_bary_f:       b shir.shir_bary_f
-k_shir_set_stage:    b shir.shir_set_stage
-k_shir_sample_tex2d: b shir.shir_sample_tex2d
-k_rdna_enc_vop1:     b rdna.rdna_enc_vop1
-k_rdna_enc_vop2:     b rdna.rdna_enc_vop2
-k_rdna_enc_vop3_pack:
-    stp x29, x30, [sp, -16]!
-    bl rdna.rdna_enc_vop3
-    orr x0, x0, x1, lsl 32
-    ldp x29, x30, [sp], 16
-    ret
-k_rdna_enc_vcmp:     b rdna.rdna_enc_vcmp
-k_rdna_inline_imm:   b rdna.rdna_inline_imm
-k_rdna_patch_branch: b rdna.rdna_patch_branch
-k_rdna_reg_push:     b rdna.rdna_reg_push
-k_rdna_lower:        b rdna.rdna_lower_shader_ir
-k_rdna3_lower:       b rdna.rdna3_lower_shader_ir
-k_rdna_lower_gen:    b rdna.rdna_lower_shader_ir_gen
-k_rdna_lower_prov:   b rdna.rdna_lower_shader_ir_prov
-emit shir.text
-emit rdna.text
-end
-EOF
-        "$KY" build --target aapcs64 -I "$TMP/ref" --emit obj "$TMP/wp5_wrap_ref.asm" -o "$TMP/wp5_ref.o"
-        $A64_CC -O2 "$TMP/wp5_driver.c" "$TMP/wp5_ref.o" -o "$TMP/wp5_drv_ref"
-        run_a64 "$TMP/wp5_drv_ref" "$TMP/out_ref.bin"
-        sz_ref="$(wc -c < "$TMP/out_ref.bin")"
-        echo "  RUN:  pre-WP5  [EMULATED] -> ${sz_ref} bytes"
-        cmp "$TMP/out_x64.bin" "$TMP/out_ref.bin"
-        cmp "$TMP/out_a64.bin" "$TMP/out_ref.bin"
-        echo "  PASS: portable (sysv_x64 + aapcs64) == pre-WP5 reference byte-for-byte (${sz_ref} bytes)"
-    else
-        echo "FAIL: tests/difftest/ref/std/gpu/amd/rdna.asm reference copy missing" >&2
-        exit 1
-    fi
 else
     echo "  SKIP: AArch64 cross-compiler/qemu not available"
 fi

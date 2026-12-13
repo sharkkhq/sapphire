@@ -342,7 +342,7 @@ contract record_multi_obj_ib
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
-    stack_max 176
+    stack_max 224
     stack_net 0
 end
 

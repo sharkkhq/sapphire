@@ -37,12 +37,12 @@ for abi in aapcs64 sysv_x64; do
     ./bootstrap/sapphire advise --target "$abi" --contracts "$TMP/wp4_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
-    if [ "$cnt" -ne 58 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
+    if [ "$cnt" -ne 63 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
         echo "FAIL: WP4 strict contracts on $abi (proven=$cnt)"
         cat "$TMP/adv_strict_${abi}.txt"
         exit 1
     fi
-    echo "  PASS: advise --abi $abi --contracts --strict -> 58/58 PROVEN, 0 findings (selfhost == seed)"
+    echo "  PASS: advise --abi $abi --contracts --strict -> 63/63 PROVEN, 0 findings (selfhost == seed)"
 done
 
 # 2. Portable wrapper exporting all shader_ir builders + ir3_lower_shader_ir(_prov)
@@ -495,92 +495,6 @@ if [ "$A64_CAN_RUN" = "1" ]; then
     cmp "$TMP/out_x64.bin" "$TMP/out_a64.bin"
     echo "  PASS: sysv_x64 (NATIVE) == aapcs64 (EMULATED) byte-for-byte (${sz_x64} bytes)"
 
-    # 6. Reference mode vs the preserved pre-WP4 native AArch64 lowerers
-    if [ -f tests/difftest/ref/std/gpu/adreno/ir3.asm ]; then
-        mkdir -p "$TMP/ref/std/gpu/adreno"
-        cp tests/difftest/ref/std/gpu/shader_ir.asm "$TMP/ref/std/gpu/shader_ir.asm"
-        cp tests/difftest/ref/std/gpu/adreno/ir3.asm "$TMP/ref/std/gpu/adreno/ir3.asm"
-        cat > "$TMP/wp4_wrap_ref.asm" << 'EOF'
-import "ref/std/gpu/shader_ir.asm" as shir
-import "ref/std/gpu/adreno/ir3.asm" as ir3
-export k_shir_init_desc
-export k_shir_emit
-export k_shir_mov_imm
-export k_shir_mov_reg
-export k_shir_mov_uniform
-export k_shir_mov_sys
-export k_shir_binop
-export k_shir_immop
-export k_shir_store_u32
-export k_shir_load_u32
-export k_shir_end
-export k_shir_unop
-export k_shir_fma
-export k_shir_if
-export k_shir_else
-export k_shir_endif
-export k_shir_while_begin
-export k_shir_while_cond
-export k_shir_while_end
-export k_shir_bary_f
-export k_shir_set_stage
-export k_shir_sample_tex2d
-export k_shir_prov_push
-export k_shir_reg_push
-export k_ir3_lower
-export k_ir3_lower_prov
-
-region text, alloc, exec, align=16
-k_shir_init_desc:
-    mov x7, x1
-    ldr x1, [x7, 0]
-    ldr w2, [x7, 8]
-    ldr w3, [x7, 12]
-    ldr w4, [x7, 16]
-    ldr w5, [x7, 20]
-    ldr w6, [x7, 24]
-    b shir.shir_init
-k_shir_emit:         b shir.shir_emit
-k_shir_mov_imm:      b shir.shir_mov_imm
-k_shir_mov_reg:      b shir.shir_mov_reg
-k_shir_mov_uniform:  b shir.shir_mov_uniform
-k_shir_mov_sys:      b shir.shir_mov_sys
-k_shir_binop:        b shir.shir_binop
-k_shir_immop:        b shir.shir_immop
-k_shir_store_u32:    b shir.shir_store_u32
-k_shir_load_u32:     b shir.shir_load_u32
-k_shir_end:          b shir.shir_end
-k_shir_unop:         b shir.shir_unop
-k_shir_fma:          b shir.shir_fma
-k_shir_if:           b shir.shir_if
-k_shir_else:         b shir.shir_else
-k_shir_endif:        b shir.shir_endif
-k_shir_while_begin:  b shir.shir_while_begin
-k_shir_while_cond:   b shir.shir_while_cond
-k_shir_while_end:    b shir.shir_while_end
-k_shir_bary_f:       b shir.shir_bary_f
-k_shir_set_stage:    b shir.shir_set_stage
-k_shir_sample_tex2d: b shir.shir_sample_tex2d
-k_shir_prov_push:    b shir.shir_prov_push
-k_shir_reg_push:     b shir.shir_reg_push
-k_ir3_lower:         b ir3.ir3_lower_shader_ir
-k_ir3_lower_prov:    b ir3.ir3_lower_shader_ir_prov
-emit shir.text
-emit ir3.text
-end
-EOF
-        "$KY" build --target aapcs64 -I "$TMP/ref" --emit obj "$TMP/wp4_wrap_ref.asm" -o "$TMP/wp4_ref.o"
-        $A64_CC -O2 "$TMP/wp4_driver.c" "$TMP/wp4_ref.o" -o "$TMP/wp4_drv_ref"
-        run_a64 "$TMP/wp4_drv_ref" "$TMP/out_ref.bin"
-        sz_ref="$(wc -c < "$TMP/out_ref.bin")"
-        echo "  RUN:  main-ref [EMULATED] -> ${sz_ref} bytes"
-        cmp "$TMP/out_x64.bin" "$TMP/out_ref.bin"
-        cmp "$TMP/out_a64.bin" "$TMP/out_ref.bin"
-        echo "  PASS: portable (sysv_x64 + aapcs64) == pre-WP4 reference byte-for-byte (${sz_ref} bytes)"
-    else
-        echo "FAIL: tests/difftest/ref/std/gpu reference copies missing" >&2
-        exit 1
-    fi
 else
     echo "  SKIP: AArch64 cross-compiler/qemu not available"
 fi

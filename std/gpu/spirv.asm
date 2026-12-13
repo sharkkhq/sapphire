@@ -31,6 +31,7 @@ SPV_BUILTIN_PRIMITIVE_ID     = 7
 SPV_BUILTIN_WG_ID            = 26
 SPV_BUILTIN_LOCAL_ID         = 27
 SPV_BUILTIN_GLOBAL_ID        = 28
+SPV_BUILTIN_INSTANCE_INDEX   = 43
 
 // Opt-in flags for lower_ext(ext_flags)
 SPV_COMPUTE_DERIV_NONE       = 0        // default: core SPIR-V 1.0 (compute DDX/DDY rejected)
@@ -91,7 +92,7 @@ OP_BRANCH                = 249
 OP_BRANCH_CONDITIONAL    = 250
 
 SPV_SC_WORKGROUP         = 4
-SPV_SEM_ACQREL_WG        = 0x108    // AcquireRelease(8) | WorkgroupMemory(0x100)
+SPV_SEM_ACQREL_WG        = 0x148    // AcquireRelease(8) | UniformMemory(0x40) | WorkgroupMemory(0x100)
 
 GLSL_FABS                = 4
 GLSL_FLOOR               = 8
@@ -164,13 +165,14 @@ ID_V_VAR1      = 54                 // FS Input Location 1
 ID_V_VAR2      = 55                 // FS Input Location 2
 ID_V_TEX0      = 56                 // UniformConstant Sampler2D Set 0 Binding 4..7 (56..59)
 // FS-only reused IDs (VS-only IDs 39,40,46,47 are never emitted in FS -> preserves ID_CONST_BASE=60!)
-ID_PTR_IN_U32  = 39                 // FS OpTypePointer Input %u32 (for BuiltIn PrimitiveId)
-ID_PTR_OUT_U32 = 40                 // FS OpTypePointer Output %u32 (for R32U MRTs)
-ID_V_PRIM_ID   = 46                 // FS Input BuiltIn PrimitiveId u32
-ID_V_OUT3      = 47                 // FS Output Location 3 (MRT3)
-ID_CONST_BASE  = 60
-
-SPV_MAX_CONSTS = 256
+ID_PTR_IN_U32    = 39               // FS OpTypePointer Input %u32 (for BuiltIn PrimitiveId)
+ID_PTR_OUT_U32   = 40               // FS OpTypePointer Output %u32 (for R32U MRTs)
+ID_V_PRIM_ID     = 46               // FS Input BuiltIn PrimitiveId u32
+ID_V_OUT3        = 47               // FS Output Location 3 (MRT3)
+// VS-only reused IDs (FS-only IDs 53,54 are never emitted in VS -> preserves ID_CONST_BASE=60!)
+ID_VS_PTR_IN_U32 = 53               // VS OpTypePointer Input %u32 (for BuiltIn InstanceIndex)
+ID_V_INSTANCE_ID = 54               // VS Input BuiltIn InstanceIndex u32
+ID_CONST_BASE    = 60
 
 // Internal CF stack entry (32 bytes): kind(0=if,1=while), has_else, L0..L4
 struct SpvCfEntry
@@ -179,7 +181,7 @@ struct SpvCfEntry
 	l_a:      u32                   // IF: l_then;  WHILE: l_hdr
 	l_b:      u32                   // IF: l_else;  WHILE: l_cond
 	l_c:      u32                   // IF: l_merge; WHILE: l_body
-	l_d:      u32                   // WHILE: l_cont
+	l_d:      u32                   // IF: word idx of OpBranchConditional false-target; WHILE: l_cont
 	l_e:      u32                   // WHILE: l_exit
 	_pad0:    u32
 end
@@ -190,7 +192,7 @@ struct SpvCtx
 	out_buf:    u64                 // u32* output buffer
 	out_words:  u64                 // emitted u32 count
 	out_cap:    u64                 // max u32 count
-	const_vals: u64                 // u32* deduplicated immediate table
+	const_off:  u64                 // 0 during Pass 0 (tail of out_buf); word offset of OpConstants after emit_preamble
 	num_consts: u32
 	max_vreg:   u32
 	uses_unif:  u32
@@ -205,7 +207,7 @@ struct SpvCtx
 	shared_w:   u32                 // workgroup shared memory size in u32 words (0..8192)
 	cf_stack:   u64                 // SpvCfEntry[SH_CF_MAX_DEPTH]
 	stage:      u32                 // 0=compute, 1=vertex, 2=fragment
-	gfx_in:     u32                 // VS: attr mask (bits 0..2); FS: input vec4 count (0..3)
+	gfx_in:     u32                 // VS: attr mask (bits 0..2, bit 3=instance_id); FS: input vec4 count (0..3)
 	gfx_out:    u32                 // VS: output varying vec4 count (0..3); FS: 1
 	tex_mask:   u32                 // FS: 4-bit mask of sampled textures t0..t3
 	prov:       u64                 // optional shir.ShaderProvSink* (0 if none)
@@ -259,9 +261,9 @@ else
 	end
 
 	contract intern_const
-		inputs    abi.arg0, abi.arg1
+		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
-		clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
+		clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -476,47 +478,101 @@ else
 			ret
 		end
 
-	// Internal helper: intern_const(arg0=SpvCtx*, arg1=val) -> ret0=ssa_id (or 0 on overflow)
+	// Internal helper: intern_const(arg0=SpvCtx*, arg1=val, arg2=type_id) -> ret0=ssa_id (or 0 on overflow)
 	intern_const:
 		do
-			let ctx @ abi.arg0, val @ abi.arg1
-			let cvals @ abi.arg2, cnt @ abi.arg3, idx @ abi.arg4, tmp @ abi.arg5
-			let res @ abi.ret0
-			if val:32 == 0 then
-				res:32 = ID_C_0
+			let ctx @ abi.arg0, val @ abi.arg1, ty @ abi.arg2
+			let base @ abi.arg3, cnt @ abi.arg4, idx @ abi.arg5
+			let tmp @ abi.t0, tmp2 @ abi.t1, res @ abi.ret0
+			tmp:32 = mem32[ctx + SpvCtx.err]
+			if tmp:32 ~= 0 then
+				res:32 = 0
 				ret
 			end
-			if val:32 == 2 then
-				res:32 = ID_C_2
-				ret
-			end
-			if val:32 == 16 then
-				res:32 = ID_C_16
-				ret
-			end
-			if val:32 == 31 then
-				res:32 = ID_C_31
-				ret
-			end
-			cvals = mem64[ctx + SpvCtx.const_vals]
-			cnt:32 = mem32[ctx + SpvCtx.num_consts]
-			idx:32 = 0
-			while idx:32 <u cnt:32 do
-				tmp:32 = mem32[cvals + idx * 4]
-				if tmp:32 == val:32 then
-					res:32 = idx:32
-					res:32 += ID_CONST_BASE
+			if ty:32 == ID_T_U32 then
+				if val:32 == 0 then
+					res:32 = ID_C_0
 					ret
 				end
-				idx:32 += 1
+				if val:32 == 2 then
+					res:32 = ID_C_2
+					ret
+				end
+				if val:32 == 16 then
+					res:32 = ID_C_16
+					ret
+				end
+				if val:32 == 31 then
+					res:32 = ID_C_31
+					ret
+				end
+			else
+				movi @tmp:32, 0x3f800000
+				if val:32 == tmp:32 then
+					res:32 = ID_C_F1
+					ret
+				end
 			end
-			if cnt:32 >=u SPV_MAX_CONSTS then
+			cnt:32 = mem32[ctx + SpvCtx.num_consts]
+			base = mem64[ctx + SpvCtx.const_off]
+			if base ~= 0 then
+				// Post-preamble lookup: scan emitted 4-word OpConstant records in out_buf[const_off..]
+				tmp = mem64[ctx + SpvCtx.out_buf]
+				base <<= 2
+				base += tmp
+				idx:32 = 0
+				while idx:32 <u cnt:32 do
+					tmp:32 = mem32[base + 4]
+					if tmp:32 == ty:32 then
+						tmp2:32 = mem32[base + 12]
+						if tmp2:32 == val:32 then
+							res:32 = idx:32
+							res:32 += ID_CONST_BASE
+							ret
+						end
+					end
+					base += 16
+					idx:32 += 1
+				end
 				tmp:32 = 1
 				mem32[ctx + SpvCtx.err] = tmp:32
 				res:32 = 0
 				ret
 			end
-			mem32[cvals + cnt * 4] = val:32
+			// Pass-0 intern: (val, ty) pairs stored downwards at out_buf + (out_cap - 2*(idx+1)) * 4
+			tmp = mem64[ctx + SpvCtx.out_cap]
+			base = mem64[ctx + SpvCtx.out_buf]
+			tmp <<= 2
+			base += tmp
+			idx:32 = 0
+			while idx:32 <u cnt:32 do
+				base -= 8
+				tmp:32 = mem32[base + 0]
+				if tmp:32 == val:32 then
+					tmp2:32 = mem32[base + 4]
+					if tmp2:32 == ty:32 then
+						res:32 = idx:32
+						res:32 += ID_CONST_BASE
+						ret
+					end
+				end
+				idx:32 += 1
+			end
+			// Capacity check: emitted module needs at least 4*(cnt+1) + 16 words in out_cap
+			tmp = cnt
+			tmp += 1
+			tmp <<= 2
+			tmp += 16
+			tmp2 = mem64[ctx + SpvCtx.out_cap]
+			if tmp >u tmp2 then
+				tmp:32 = 1
+				mem32[ctx + SpvCtx.err] = tmp:32
+				res:32 = 0
+				ret
+			end
+			base -= 8
+			mem32[base + 0] = val:32
+			mem32[base + 4] = ty:32
 			tmp:32 = cnt:32
 			tmp:32 += 1
 			mem32[ctx + SpvCtx.num_consts] = tmp:32
@@ -955,7 +1011,8 @@ else
 
 				match op
 					when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM goto .p0_shimm
-					when shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM goto .p0_imm
+					when shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM goto .p0_imm
+					when shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM goto .p0_fimm
 					when shir.SH_OP_MOV_REG, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT goto .p0_nx
 					when shir.SH_OP_SELECT, shir.SH_OP_FNMA goto .p0_ternary
 					when shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN goto .p0_trig_turn
@@ -1012,11 +1069,12 @@ else
 				if src1:32 >u max_vreg:32 then
 					max_vreg:32 = src1:32
 				end
-				goto .p0_imm
+				goto .p0_fimm
 
 				.p0_trig_turn:
 				a0 = ctx
 				movi @a1:32, 0x40c90fdb
+				op:32 = ID_T_F32
 				invoke intern_const
 				if res:32 == 0 then
 					goto .p0_fail
@@ -1042,12 +1100,14 @@ else
 				end
 				a0 = ctx
 				a1:32 = 0
+				op:32 = ID_T_U32
 				invoke intern_const
 				if res:32 == 0 then
 					goto .p0_fail
 				end
 				a0 = ctx
 				a1:32 = 1
+				op:32 = ID_T_U32
 				invoke intern_const
 				if res:32 == 0 then
 					goto .p0_fail
@@ -1161,6 +1221,7 @@ else
 				end
 				a0 = ctx
 				a1:32 = src0:32
+				op:32 = ID_T_U32
 				invoke intern_const
 				if res:32 == 0 then
 					goto .p0_fail
@@ -1192,6 +1253,12 @@ else
 				end
 				if tmp:32 ~= shir.SH_STAGE_VERTEX then
 					goto .p0_fail
+				end
+				if src0:32 == shir.SH_SYS_INSTANCE_ID then
+					tmp:32 = mem32[ctx + SpvCtx.gfx_in]
+					tmp:32 |= 8
+					mem32[ctx + SpvCtx.gfx_in] = tmp:32
+					goto .p0_nx
 				end
 				if src0:32 <u shir.SH_SYS_IN_POS_X then
 					goto .p0_fail
@@ -1234,6 +1301,17 @@ else
 				.p0_imm:
 				a0 = ctx
 				a1:32 = imm:32
+				op:32 = ID_T_U32
+				invoke intern_const
+				if res:32 == 0 then
+					goto .p0_fail
+				end
+				goto .p0_nx
+
+				.p0_fimm:
+				a0 = ctx
+				a1:32 = imm:32
+				op:32 = ID_T_F32
 				invoke intern_const
 				if res:32 == 0 then
 					goto .p0_fail
@@ -1285,6 +1363,7 @@ else
 				end
 				a0 = ctx
 				a1:32 = SPV_SEM_ACQREL_WG
+				op:32 = ID_T_U32
 				invoke intern_const
 				if res:32 == 0 then
 					goto .p0_fail
@@ -1316,6 +1395,7 @@ else
 				end
 				a0 = ctx
 				a1:32 = 1
+				op:32 = ID_T_U32
 				invoke intern_const
 				if res:32 == 0 then
 					goto .p0_fail
@@ -1345,12 +1425,6 @@ else
 					imm:32 = tmp:32
 				end
 				mem32[ctx + SpvCtx.shared_w] = imm:32
-				a0 = ctx
-				a1:32 = imm:32
-				invoke intern_const
-				if res:32 == 0 then
-					goto .p0_fail
-				end
 				goto .p0_nx
 
 				.p0_bary:
@@ -1473,6 +1547,7 @@ else
 				end
 				a0 = ctx
 				a1:32 = 1
+				op:32 = ID_T_U32
 				invoke intern_const
 				if res:32 == 0 then
 					goto .p0_fail
@@ -1514,6 +1589,16 @@ else
 				tmp:32 = mem32[ctx + SpvCtx.tex_mask]
 				tmp:32 |= a1:32
 				mem32[ctx + SpvCtx.tex_mask] = tmp:32
+				tmp:32 = mem32[ctx + SpvCtx.stage]
+				if tmp:32 ~= shir.SH_STAGE_FRAGMENT then
+					a0 = ctx
+					a1:32 = 0
+					op:32 = ID_T_F32
+					invoke intern_const
+					if res:32 == 0 then
+						goto .p0_fail
+					end
+				end
 				goto .p0_nx
 
 				.p0_end:
@@ -1528,6 +1613,15 @@ else
 				tmp:32 &= 1
 				if tmp:32 == 0 then
 					goto .p0_fail
+				end
+				a1:32 = mem32[ctx + SpvCtx.shared_w]
+				if a1:32 ~= 0 then
+					a0 = ctx
+					op:32 = ID_T_U32
+					invoke intern_const
+					if res:32 == 0 then
+						goto .p0_fail
+					end
 				end
 				tmp:32 = mem32[ctx + SpvCtx.stage]
 				if tmp:32 == shir.SH_STAGE_VERTEX then
@@ -1781,6 +1875,11 @@ else
 					if t0:32 ~= 0 then
 						a2:32 += 1
 					end
+					t0:32 = pv1:32
+					t0:32 &= 8
+					if t0:32 ~= 0 then
+						a2:32 += 1
+					end
 					a0 = ctx
 					a1:32 = spv.OP_ENTRY_POINT
 					invoke hdr
@@ -1818,6 +1917,13 @@ else
 					if t0:32 ~= 0 then
 						a0 = ctx
 						a1:32 = ID_V_IN_UV
+						invoke write_word
+					end
+					t0:32 = pv1:32
+					t0:32 &= 8
+					if t0:32 ~= 0 then
+						a0 = ctx
+						a1:32 = ID_V_INSTANCE_ID
 						invoke write_word
 					end
 					pv1:32 = 0
@@ -2028,6 +2134,23 @@ else
 						end
 						pv1:32 >>= 1
 						pv2:32 += 1
+					end
+					t0:32 = mem32[ctx + SpvCtx.gfx_in]
+					t0:32 &= 8
+					if t0:32 ~= 0 then
+						a0 = ctx
+						a1:32 = spv.OP_DECORATE
+						a2:32 = 4
+						invoke hdr
+						a0 = ctx
+						a1:32 = ID_V_INSTANCE_ID
+						invoke write_word
+						a0 = ctx
+						a1:32 = spv.SPV_DEC_BUILTIN
+						invoke write_word
+						a0 = ctx
+						a1:32 = SPV_BUILTIN_INSTANCE_INDEX
+						invoke write_word
 					end
 					pv1:32 = mem32[ctx + SpvCtx.gfx_out]
 					pv2:32 = 0
@@ -2775,6 +2898,23 @@ else
 						a0 = ctx
 						a1:32 = ID_T_GL_PERV
 						invoke write_word
+						t0:32 = mem32[ctx + SpvCtx.gfx_in]
+						t0:32 &= 8
+						if t0:32 ~= 0 then
+							a0 = ctx
+							a1:32 = spv.OP_TYPE_POINTER
+							a2:32 = 4
+							invoke hdr
+							a0 = ctx
+							a1:32 = ID_VS_PTR_IN_U32
+							invoke write_word
+							a0 = ctx
+							a1:32 = spv.SPV_SC_INPUT
+							invoke write_word
+							a0 = ctx
+							a1:32 = ID_T_U32
+							invoke write_word
+						end
 					else
 						// Fragment optional u32 Input (PrimitiveId) & Output (R32U MRT) pointer types
 						t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
@@ -2938,26 +3078,74 @@ else
 					end
 				end
 
-				// Emit Pass-0 deduplicated u32 OpConstants at IDs ID_CONST_BASE..
+				// Emit Pass-0 deduplicated u32/f32 OpConstants at IDs ID_CONST_BASE..
 				pv1:32 = mem32[ctx + SpvCtx.num_consts]
-				pv0:32 = 0
-				pv2 = mem64[ctx + SpvCtx.const_vals]
-				while pv0:32 <u pv1:32 do
-					a0 = ctx
-					a1:32 = spv.OP_CONSTANT
-					a2:32 = 4
-					invoke hdr
-					a0 = ctx
-					a1:32 = ID_T_U32
-					invoke write_word
-					a0 = ctx
-					a1:32 = pv0:32
-					a1:32 += ID_CONST_BASE
-					invoke write_word
-					a0 = ctx
-					a1:32 = mem32[pv2 + pv0 * 4]
-					invoke write_word
-					pv0:32 += 1
+				if pv1:32 == 0 then
+					t0 = 1
+					mem64[ctx + SpvCtx.const_off] = t0
+				else
+					// Verify room for 4*cnt OpConstant words + >=9 function words (zero overlap with tail table)
+					t0:32 = mem32[ctx + SpvCtx.err]
+					if t0:32 == 0 then
+						a0 = pv1
+						a0 <<= 2
+						a1 = mem64[ctx + SpvCtx.out_words]
+						a0 += a1
+						a0 += 9
+						a2 = mem64[ctx + SpvCtx.out_cap]
+						if a0 >u a2 then
+							t0:32 = 1
+							mem32[ctx + SpvCtx.err] = t0:32
+						else
+							// Reverse (val, ty) pairs in-place at out_buf + (out_cap - 2*cnt) * 4
+							pv2 = a2
+							t0 = pv1
+							t0 <<= 1
+							pv2 -= t0
+							pv2 <<= 2
+							t0 = mem64[ctx + SpvCtx.out_buf]
+							pv2 += t0
+							a0 = pv2
+							t0 = pv1
+							t0 -= 1
+							t0 <<= 3
+							a1 = pv2
+							a1 += t0
+							while a0 <u a1 do
+								t0:32 = mem32[a0 + 0]
+								t1:32 = mem32[a1 + 0]
+								mem32[a0 + 0] = t1:32
+								mem32[a1 + 0] = t0:32
+								t0:32 = mem32[a0 + 4]
+								t1:32 = mem32[a1 + 4]
+								mem32[a0 + 4] = t1:32
+								mem32[a1 + 4] = t0:32
+								a0 += 8
+								a1 -= 8
+							end
+							t0 = mem64[ctx + SpvCtx.out_words]
+							mem64[ctx + SpvCtx.const_off] = t0
+							pv0:32 = 0
+							while pv0:32 <u pv1:32 do
+								a0 = ctx
+								a1:32 = spv.OP_CONSTANT
+								a2:32 = 4
+								invoke hdr
+								a0 = ctx
+								a1:32 = mem32[pv2 + 4]
+								invoke write_word
+								a0 = ctx
+								a1:32 = pv0:32
+								a1:32 += ID_CONST_BASE
+								invoke write_word
+								a0 = ctx
+								a1:32 = mem32[pv2 + 0]
+								invoke write_word
+								pv2 += 8
+								pv0:32 += 1
+							end
+						end
+					end
 				end
 
 				// Global interface variables (%25..%27 Input, optional %28 PushConstant, %29.. Uniform SSBOs, optional %36 Workgroup)
@@ -2965,6 +3153,7 @@ else
 				if t0:32 ~= 0 then
 					a0 = ctx
 					a1:32 = t0:32
+					a2:32 = ID_T_U32
 					invoke intern_const
 					pv1:32 = res:32
 					a0 = ctx
@@ -3107,6 +3296,23 @@ else
 						end
 						pv1:32 >>= 1
 						pv2:32 += 1
+					end
+					t0:32 = mem32[ctx + SpvCtx.gfx_in]
+					t0:32 &= 8
+					if t0:32 ~= 0 then
+						a0 = ctx
+						a1:32 = spv.OP_VARIABLE
+						a2:32 = 4
+						invoke hdr
+						a0 = ctx
+						a1:32 = ID_VS_PTR_IN_U32
+						invoke write_word
+						a0 = ctx
+						a1:32 = ID_V_INSTANCE_ID
+						invoke write_word
+						a0 = ctx
+						a1:32 = spv.SPV_SC_INPUT
+						invoke write_word
 					end
 					pv1:32 = mem32[ctx + SpvCtx.gfx_out]
 					pv2:32 = 0
@@ -3325,7 +3531,7 @@ else
 	// lower_ext(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art, arg4=ShaderProvSink*_or_0, arg5=ext_flags) -> ret0=1/0
 	lower_ext:
 		do
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: SpvCtx, cvals: u32[SPV_MAX_CONSTS], cfstk: SpvCfEntry[shir.SH_CF_MAX_DEPTH], ir_ptr: u64, art_ptr: u64, ops_cnt: u64, num_bufs: u32, src1: u32, imm: u32, t0: u32, t1: u32, t2: u32, t3: u32, t4: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: SpvCtx, cfstk: SpvCfEntry[shir.SH_CF_MAX_DEPTH], ir_ptr: u64, art_ptr: u64, ops_cnt: u64, num_bufs: u32, src1: u32, imm: u32, t0: u32, t1: u32, t2: u32, t3: u32, t4: u32), align 16
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 				let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
 				let ctx @ abi.s0, ops @ abi.s1, op_idx @ abi.s2, dst @ abi.s3, src0 @ abi.s4
@@ -3425,8 +3631,7 @@ else
 				t0 = 0
 				mem64[ctx + SpvCtx.out_words] = t0
 				mem64[ctx + SpvCtx.out_cap] = a2
-				addr_stack @t1, frame.cvals
-				mem64[ctx + SpvCtx.const_vals] = t1
+				mem64[ctx + SpvCtx.const_off] = t0
 				mem32[ctx + SpvCtx.num_consts] = t0:32
 				mem32[ctx + SpvCtx.max_vreg] = t0:32
 				mem32[ctx + SpvCtx.uses_unif] = t0:32
@@ -3466,6 +3671,7 @@ else
 					while op_idx:32 <u 16 do
 						a0 = ctx
 						a1:32 = op_idx:32
+						a2:32 = ID_T_U32
 						invoke intern_const
 						if res:32 == 0 then
 							goto .fail
@@ -3707,6 +3913,7 @@ else
 				.op_mov_imm:
 				a0 = ctx
 				a1:32 = mem32[stack + frame.imm]
+				a2:32 = ID_T_U32
 				invoke intern_const
 				a2:32 = res:32
 				a0 = ctx
@@ -3730,11 +3937,13 @@ else
 					a0 = ctx
 					a1:32 = src0:32
 					a1:32 >>= 2
+					a2:32 = ID_T_U32
 					invoke intern_const
 					mem32[stack + frame.t0] = res:32        // vec4 index const ID (0..15)
 					a0 = ctx
 					a1:32 = src0:32
 					a1:32 &= 3
+					a2:32 = ID_T_U32
 					invoke intern_const
 					mem32[stack + frame.t2] = res:32        // lane index const ID (0..3)
 					a0 = ctx
@@ -3765,6 +3974,7 @@ else
 				else
 					a0 = ctx
 					a1:32 = src0:32
+					a2:32 = ID_T_U32
 					invoke intern_const
 					mem32[stack + frame.t0] = res:32        // slot const ID
 					a0 = ctx
@@ -3814,6 +4024,13 @@ else
 
 				.op_mov_sys:
 				if src0:32 == shir.SH_SYS_PRIM_ID then
+					t0:32 = ID_V_PRIM_ID
+					goto .sys_load_u32
+				end
+				if src0:32 == shir.SH_SYS_INSTANCE_ID then
+					t0:32 = ID_V_INSTANCE_ID
+					.sys_load_u32:
+					mem32[stack + frame.t1] = t0:32
 					a0 = ctx
 					invoke new_id
 					mem32[stack + frame.t0] = res:32
@@ -3828,7 +4045,7 @@ else
 					a1:32 = mem32[stack + frame.t0]
 					invoke write_word
 					a0 = ctx
-					a1:32 = ID_V_PRIM_ID
+					a1:32 = mem32[stack + frame.t1]
 					invoke write_word
 					a0 = ctx
 					a1:32 = dst:32
@@ -4011,6 +4228,7 @@ else
 				mem32[stack + frame.t1] = res:32        // a
 				a0 = ctx
 				a1:32 = mem32[stack + frame.imm]
+				a2:32 = ID_T_U32
 				invoke intern_const
 				a4:32 = res:32                          // imm const id
 				a3:32 = mem32[stack + frame.t1]         // a
@@ -4607,9 +4825,9 @@ else
 				t0:32 = mem32[ctx + SpvCtx.stage]
 				if t0:32 ~= shir.SH_STAGE_FRAGMENT then
 					a0 = ctx
-					a1:32 = ID_T_F32
-					a2:32 = ID_C_0
-					invoke bitcast
+					a1:32 = 0
+					a2:32 = ID_T_F32
+					invoke intern_const
 					mem32[stack + frame.t1] = res:32    // lod_f0_id
 					a0 = ctx
 					invoke new_id
@@ -4751,11 +4969,8 @@ else
 				mem32[stack + frame.t0] = res:32
 				a0 = ctx
 				movi @a1:32, 0x40c90fdb
+				a2:32 = ID_T_F32
 				invoke intern_const
-				a2:32 = res:32
-				a0 = ctx
-				a1:32 = ID_T_F32
-				invoke bitcast
 				a4:32 = res:32
 				a0 = ctx
 				a1:32 = spv.OP_FMUL
@@ -5115,10 +5330,12 @@ else
 				mem32[stack + frame.t0] = res:32        // bool_id
 				a0 = ctx
 				a1:32 = 1
+				a2:32 = ID_T_U32
 				invoke intern_const
 				mem32[stack + frame.t1] = res:32        // id_1
 				a0 = ctx
 				a1:32 = 0
+				a2:32 = ID_T_U32
 				invoke intern_const
 				mem32[stack + frame.t2] = res:32        // id_0
 				a0 = ctx
@@ -5171,11 +5388,8 @@ else
 				mem32[stack + frame.t0] = res:32        // a_f32
 				a0 = ctx
 				a1:32 = mem32[stack + frame.imm]
+				a2:32 = ID_T_F32
 				invoke intern_const
-				a2:32 = res:32
-				a0 = ctx
-				a1:32 = ID_T_F32
-				invoke bitcast
 				a4:32 = res:32                          // b_f32
 				a0 = ctx
 				a1:32 = mem32[stack + frame.src1]
@@ -5210,11 +5424,8 @@ else
 				mem32[stack + frame.t0] = res:32
 				a0 = ctx
 				a1:32 = mem32[stack + frame.imm]
+				a2:32 = ID_T_F32
 				invoke intern_const
-				a2:32 = res:32
-				a0 = ctx
-				a1:32 = ID_T_F32
-				invoke bitcast
 				a3:32 = res:32
 				a0 = ctx
 				a1:32 = mem32[stack + frame.src1]
@@ -5241,11 +5452,8 @@ else
 				mem32[stack + frame.t0] = res:32        // vA_f32
 				a0 = ctx
 				a1:32 = mem32[stack + frame.imm]
+				a2:32 = ID_T_F32
 				invoke intern_const
-				a2:32 = res:32
-				a0 = ctx
-				a1:32 = ID_T_F32
-				invoke bitcast
 				a3:32 = res:32                          // imm_f32 (lhs)
 				a0 = ctx
 				a1:32 = spv.OP_FSUB
@@ -5288,43 +5496,50 @@ else
 				mem32[stack + frame.t1] = res:32        // s1_f32
 				a0 = ctx
 				a1:32 = mem32[stack + frame.imm]
+				a2:32 = ID_T_F32
 				invoke intern_const
-				a2:32 = res:32
+				mem32[stack + frame.t2] = res:32        // k_f32
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t3] = res:32        // res_f32
+				a0 = ctx
+				a1:32 = spv.OP_EXT_INST
+				a2:32 = 8
+				invoke hdr
 				a0 = ctx
 				a1:32 = ID_T_F32
-				invoke bitcast
-				mem32[stack + frame.t2] = res:32        // k_f32
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t3]
+				invoke write_word
+				a0 = ctx
+				a1:32 = ID_EXT_GLSL
+				invoke write_word
+				a0 = ctx
+				a1:32 = GLSL_FMA
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t0]
+				invoke write_word
 				t0:32 = mem32[stack + frame.t4]
 				if t0:32 == 0 then
 					a0 = ctx
-					a1:32 = spv.OP_FMUL
-					a2:32 = ID_T_F32
-					a3:32 = mem32[stack + frame.t0]
-					a4:32 = mem32[stack + frame.t2]
-					invoke emit_binop
-					a3:32 = res:32
+					a1:32 = mem32[stack + frame.t2]
+					invoke write_word
 					a0 = ctx
-					a1:32 = spv.OP_FADD
-					a2:32 = ID_T_F32
-					a4:32 = mem32[stack + frame.t1]
-					invoke emit_binop
+					a1:32 = mem32[stack + frame.t1]
+					invoke write_word
 				else
 					a0 = ctx
-					a1:32 = spv.OP_FMUL
-					a2:32 = ID_T_F32
-					a3:32 = mem32[stack + frame.t0]
-					a4:32 = mem32[stack + frame.t1]
-					invoke emit_binop
-					a3:32 = res:32
+					a1:32 = mem32[stack + frame.t1]
+					invoke write_word
 					a0 = ctx
-					a1:32 = spv.OP_FADD
-					a2:32 = ID_T_F32
-					a4:32 = mem32[stack + frame.t2]
-					invoke emit_binop
+					a1:32 = mem32[stack + frame.t2]
+					invoke write_word
 				end
-				a2:32 = res:32
 				a0 = ctx
 				a1:32 = ID_T_U32
+				a2:32 = mem32[stack + frame.t3]
 				invoke bitcast
 				a2:32 = res:32
 				a0 = ctx
@@ -5352,30 +5567,7 @@ else
 				mem32[stack + frame.t1] = res:32        // L_then
 				a0 = ctx
 				invoke new_id
-				mem32[stack + frame.t2] = res:32        // L_else
-				a0 = ctx
-				invoke new_id
 				mem32[stack + frame.t3] = res:32        // L_merge
-				a1:32 = mem32[ctx + SpvCtx.cf_depth]
-				a2 = mem64[ctx + SpvCtx.cf_stack]
-				a3 = a1
-				a3 <<= 5
-				a2 += a3
-				t0:32 = 0
-				mem32[a2 + SpvCfEntry.kind] = t0:32
-				mem32[a2 + SpvCfEntry.has_else] = t0:32
-				t0:32 = mem32[stack + frame.t1]
-				mem32[a2 + SpvCfEntry.l_a] = t0:32
-				t0:32 = mem32[stack + frame.t2]
-				mem32[a2 + SpvCfEntry.l_b] = t0:32
-				t0:32 = mem32[stack + frame.t3]
-				mem32[a2 + SpvCfEntry.l_c] = t0:32
-				a1:32 += 1
-				mem32[ctx + SpvCtx.cf_depth] = a1:32
-				t0:32 = mem32[ctx + SpvCtx.max_cf]
-				if a1:32 >u t0:32 then
-					mem32[ctx + SpvCtx.max_cf] = a1:32
-				end
 				a0 = ctx
 				a1:32 = OP_SELECTION_MERGE
 				a2:32 = 3
@@ -5396,9 +5588,33 @@ else
 				a0 = ctx
 				a1:32 = mem32[stack + frame.t1]
 				invoke write_word
+				// Default false-target to L_merge (patched to L_else by .op_else if present)
+				t1 = mem64[ctx + SpvCtx.out_words]
+				mem32[stack + frame.t2] = t1:32
 				a0 = ctx
-				a1:32 = mem32[stack + frame.t2]
+				a1:32 = mem32[stack + frame.t3]
 				invoke write_word
+				a1:32 = mem32[ctx + SpvCtx.cf_depth]
+				a2 = mem64[ctx + SpvCtx.cf_stack]
+				a3 = a1
+				a3 <<= 5
+				a2 += a3
+				t0:32 = 0
+				mem32[a2 + SpvCfEntry.kind] = t0:32
+				mem32[a2 + SpvCfEntry.has_else] = t0:32
+				mem32[a2 + SpvCfEntry.l_b] = t0:32
+				t0:32 = mem32[stack + frame.t1]
+				mem32[a2 + SpvCfEntry.l_a] = t0:32
+				t0:32 = mem32[stack + frame.t3]
+				mem32[a2 + SpvCfEntry.l_c] = t0:32
+				t0:32 = mem32[stack + frame.t2]
+				mem32[a2 + SpvCfEntry.l_d] = t0:32
+				a1:32 += 1
+				mem32[ctx + SpvCtx.cf_depth] = a1:32
+				t0:32 = mem32[ctx + SpvCtx.max_cf]
+				if a1:32 >u t0:32 then
+					mem32[ctx + SpvCtx.max_cf] = a1:32
+				end
 				a0 = ctx
 				a1:32 = spv.OP_LABEL
 				a2:32 = 2
@@ -5428,10 +5644,20 @@ else
 				end
 				t0:32 = 1
 				mem32[a2 + SpvCfEntry.has_else] = t0:32
-				t0:32 = mem32[a2 + SpvCfEntry.l_b]
-				mem32[stack + frame.t0] = t0:32         // L_else
 				t0:32 = mem32[a2 + SpvCfEntry.l_c]
 				mem32[stack + frame.t1] = t0:32         // L_merge
+				t0:32 = mem32[a2 + SpvCfEntry.l_d]
+				mem32[stack + frame.t2] = t0:32         // false-target word index
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t0] = res:32        // L_else
+				t0:32 = mem32[ctx + SpvCtx.err]
+				if t0:32 == 0 then
+					a0 = mem64[ctx + SpvCtx.out_buf]
+					a1:32 = mem32[stack + frame.t2]
+					t0:32 = mem32[stack + frame.t0]
+					mem32[a0 + a1 * 4] = t0:32
+				end
 				a0 = ctx
 				a1:32 = OP_BRANCH
 				a2:32 = 2
@@ -5463,10 +5689,6 @@ else
 				if t0:32 ~= 0 then
 					goto .fail
 				end
-				t0:32 = mem32[a2 + SpvCfEntry.has_else]
-				mem32[stack + frame.t0] = t0:32
-				t0:32 = mem32[a2 + SpvCfEntry.l_b]
-				mem32[stack + frame.t1] = t0:32         // L_else
 				t0:32 = mem32[a2 + SpvCfEntry.l_c]
 				mem32[stack + frame.t2] = t0:32         // L_merge
 				a0 = ctx
@@ -5476,23 +5698,6 @@ else
 				a0 = ctx
 				a1:32 = mem32[stack + frame.t2]
 				invoke write_word
-				t0:32 = mem32[stack + frame.t0]
-				if t0:32 == 0 then
-					a0 = ctx
-					a1:32 = spv.OP_LABEL
-					a2:32 = 2
-					invoke hdr
-					a0 = ctx
-					a1:32 = mem32[stack + frame.t1]
-					invoke write_word
-					a0 = ctx
-					a1:32 = OP_BRANCH
-					a2:32 = 2
-					invoke hdr
-					a0 = ctx
-					a1:32 = mem32[stack + frame.t2]
-					invoke write_word
-				end
 				a0 = ctx
 				a1:32 = spv.OP_LABEL
 				a2:32 = 2
@@ -5809,6 +6014,7 @@ else
 				.op_bar:
 				a0 = ctx
 				a1:32 = SPV_SEM_ACQREL_WG
+				a2:32 = ID_T_U32
 				invoke intern_const
 				mem32[stack + frame.t0] = res:32
 				a0 = ctx
@@ -5843,6 +6049,7 @@ else
 				mem32[stack + frame.t1] = res:32        // val_id
 				a0 = ctx
 				a1:32 = 1
+				a2:32 = ID_T_U32
 				invoke intern_const
 				mem32[stack + frame.t2] = res:32        // scope_dev_id
 				a0 = ctx
@@ -5922,6 +6129,7 @@ else
 				mem32[stack + frame.t4] = res:32        // desired_id
 				a0 = ctx
 				a1:32 = 1
+				a2:32 = ID_T_U32
 				invoke intern_const
 				mem32[stack + frame.t2] = res:32        // scope_dev_id
 				a0 = ctx
@@ -6008,6 +6216,7 @@ else
 				mem32[stack + frame.t1] = res:32        // fval_id
 				a0 = ctx
 				a1:32 = 1
+				a2:32 = ID_T_U32
 				invoke intern_const
 				mem32[stack + frame.t2] = res:32        // scope_dev_id
 				a0 = ctx

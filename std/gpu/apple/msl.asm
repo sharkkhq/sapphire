@@ -19,14 +19,16 @@ import "../shader_ir.asm" as shir
 
 // Internal MSL emitter state (caller-independent, lives on stack in lower)
 struct MslBuf
-	out:     u64        // +0  u8* output buffer
-	pos:     u64        // +8  current write offset
-	cap:     u64        // +16 max capacity (reserves 1 byte for trailing NUL)
-	ovf:     u64        // +24 non-zero if overflow occurred
-	stage:   u64        // +32 SH_STAGE_COMPUTE(0) / VERTEX(1) / FRAGMENT(2)
-	mrt_cfg: u64        // +40 bits[3:0]=active MRT mask, bits[8..15]=2-bit fmt per MRT
+	out:             u64        // +0  u8* output buffer
+	pos:             u64        // +8  current write offset
+	cap:             u64        // +16 max capacity (reserves 1 byte for trailing NUL)
+	ovf:             u64        // +24 non-zero if overflow occurred
+	stage:           u64        // +32 SH_STAGE_COMPUTE(0) / VERTEX(1) / FRAGMENT(2)
+	mrt_cfg:         u64        // +40 bits[3:0]=active MRT mask, bits[8..15]=2-bit fmt per MRT
+	atomic_buf_mask: u64        // +48 bits[3:0]=buffers used by atomic ops (device atomic_uint*)
+	local_x:         u64        // +56 workgroup local_x (for compute DDY validation)
 end
-assert MslBuf.SIZE == 48
+assert MslBuf.SIZE == 64
 
 if_abi none
 else
@@ -712,52 +714,118 @@ else
 						r0 = 0
 						goto .op_done
 
-						// SH_OP_STORE_U32: buf<dst>[r[s0]>>2] = r[s1];
+						// SH_OP_STORE_U32: buf<dst>[r[s0]>>2] = r[s1]; (or atomic_store_explicit if atomic buffer)
 					when shir.SH_OP_STORE_U32 then
-						mb = mb_s
-						addr.near @a1, .s_buf
-						invoke put_cstr
-						mb = mb_s
-						a1 = dst_s
-						invoke put_u32
-						mb = mb_s
-						a1 = '['
-						invoke put_ch
-						mb = mb_s
-						a1 = s0_s
-						invoke put_reg
-						mb = mb_s
-						addr.near @a1, .s_shr2_eq
-						invoke put_cstr
-						mb = mb_s
-						a1 = s1_s
-						invoke put_reg
-						mb = mb_s
-						addr.near @a1, .s_semi_nl
-						invoke put_cstr
+						t0 = 0
+						if dst_s == 0 then
+							t0 = 1
+						elseif dst_s == 1 then
+							t0 = 2
+						elseif dst_s == 2 then
+							t0 = 4
+						elseif dst_s == 3 then
+							t0 = 8
+						end
+						a2 = mem64[mb_s + MslBuf.atomic_buf_mask]
+						t0 &= a2
+						if t0 ~= 0 then
+							mb = mb_s
+							addr.near @a1, .s_atst_pre
+							invoke put_cstr
+							mb = mb_s
+							a1 = dst_s
+							invoke put_u32
+							mb = mb_s
+							a1 = '['
+							invoke put_ch
+							mb = mb_s
+							a1 = s0_s
+							invoke put_reg
+							mb = mb_s
+							addr.near @a1, .s_atmid
+							invoke put_cstr
+							mb = mb_s
+							a1 = s1_s
+							invoke put_reg
+							mb = mb_s
+							addr.near @a1, .s_atend
+							invoke put_cstr
+						else
+							mb = mb_s
+							addr.near @a1, .s_buf
+							invoke put_cstr
+							mb = mb_s
+							a1 = dst_s
+							invoke put_u32
+							mb = mb_s
+							a1 = '['
+							invoke put_ch
+							mb = mb_s
+							a1 = s0_s
+							invoke put_reg
+							mb = mb_s
+							addr.near @a1, .s_shr2_eq
+							invoke put_cstr
+							mb = mb_s
+							a1 = s1_s
+							invoke put_reg
+							mb = mb_s
+							addr.near @a1, .s_semi_nl
+							invoke put_cstr
+						end
 						r0 = 0
 						goto .op_done
 
-						// SH_OP_LOAD_U32: r[dst] = buf<s0>[r[s1]>>2];
+						// SH_OP_LOAD_U32: r[dst] = buf<s0>[r[s1]>>2]; (or atomic_load_explicit if atomic buffer)
 					when shir.SH_OP_LOAD_U32 then
 						mb = mb_s
 						a1 = dst_s
 						invoke put_reg
-						mb = mb_s
-						addr.near @a1, .s_eq_buf
-						invoke put_cstr
-						mb = mb_s
-						a1 = s0_s
-						invoke put_u32
-						mb = mb_s
-						a1 = '['
-						invoke put_ch
-						mb = mb_s
-						a1 = s1_s
-						invoke put_reg
-						mb = mb_s
-						addr.near @a1, .s_shr2_rb
-						invoke put_cstr
+						t0 = 0
+						if s0_s == 0 then
+							t0 = 1
+						elseif s0_s == 1 then
+							t0 = 2
+						elseif s0_s == 2 then
+							t0 = 4
+						elseif s0_s == 3 then
+							t0 = 8
+						end
+						a2 = mem64[mb_s + MslBuf.atomic_buf_mask]
+						t0 &= a2
+						if t0 ~= 0 then
+							mb = mb_s
+							addr.near @a1, .s_atld_pre
+							invoke put_cstr
+							mb = mb_s
+							a1 = s0_s
+							invoke put_u32
+							mb = mb_s
+							a1 = '['
+							invoke put_ch
+							mb = mb_s
+							a1 = s1_s
+							invoke put_reg
+							mb = mb_s
+							addr.near @a1, .s_atld_end
+							invoke put_cstr
+						else
+							mb = mb_s
+							addr.near @a1, .s_eq_buf
+							invoke put_cstr
+							mb = mb_s
+							a1 = s0_s
+							invoke put_u32
+							mb = mb_s
+							a1 = '['
+							invoke put_ch
+							mb = mb_s
+							a1 = s1_s
+							invoke put_reg
+							mb = mb_s
+							addr.near @a1, .s_shr2_rb
+							invoke put_cstr
+						end
 						r0 = 0
 						goto .op_done
 
@@ -1338,6 +1406,21 @@ else
 							r0 = 0
 							goto .op_done
 						end
+						if t0 ~= shir.SH_STAGE_COMPUTE then
+							r0 = -1
+							goto .op_done
+						end
+						if op_s == shir.SH_OP_DDY then
+							t0 = mem64[mb_s + MslBuf.local_x]
+							if t0 == 0 then
+								r0 = -1
+								goto .op_done
+							end
+							if t0 >=u 32 then
+								r0 = -1
+								goto .op_done
+							end
+						end
 						mb = mb_s
 						addr.near @a1, .s_dd_pre
 						invoke put_cstr
@@ -1592,7 +1675,10 @@ else
 	.s_eq_lds:   byte "=lds[", 0
 	.s_lds:      byte "lds[", 0
 	.s_bar:      byte "threadgroup_barrier(mem_flags::mem_device|mem_flags::mem_threadgroup);\n", 0
-	.s_atadd:    byte "=atomic_fetch_add_explicit((device atomic_uint*)&buf", 0
+	.s_atadd:    byte "=atomic_fetch_add_explicit(&buf", 0
+	.s_atst_pre: byte "atomic_store_explicit(&buf", 0
+	.s_atld_pre: byte "=atomic_load_explicit(&buf", 0
+	.s_atld_end: byte ">>2],memory_order_relaxed);\n", 0
 	.s_atmid:    byte ">>2],", 0
 	.s_atend:    byte ",memory_order_relaxed);\n", 0
 	.s_eq_lp:    byte "=(", 0
@@ -1607,12 +1693,12 @@ else
 	.s_ddy_mid:  byte ";float _p=simd_shuffle_xor(_v,_lx);", 0
 	.s_ddx_end:  byte "=as_type<uint>((lid.x&1u)?(_v-_p):(_p-_v));}\n", 0
 	.s_ddy_end:  byte "=as_type<uint>((lid.y&1u)?(_v-_p):(_p-_v));}\n", 0
-	.s_atf_pre:  byte "{device atomic_uint*_a=(device atomic_uint*)&buf", 0
+	.s_atf_pre:  byte "{device atomic_uint*_a=&buf", 0
 	.s_atf_mid:  byte ">>2];uint _o=atomic_load_explicit(_a,memory_order_relaxed);while(!atomic_compare_exchange_weak_explicit(_a,&_o,as_type<uint>(as_type<float>(_o)+", 0
 	.s_atf_end:  byte "),memory_order_relaxed,memory_order_relaxed)){}", 0
 	.s_atf_fin:  byte "=_o;}\n", 0
 	.s_cas_pre:  byte "{uint _e=", 0
-	.s_cas_m1:   byte ";uint _x=_e;while(!atomic_compare_exchange_weak_explicit((device atomic_uint*)&buf", 0
+	.s_cas_m1:   byte ";uint _x=_e;while(!atomic_compare_exchange_weak_explicit(&buf", 0
 	.s_cas_m2:   byte ">>2],&_e,", 0
 	.s_cas_m3:   byte ",memory_order_relaxed,memory_order_relaxed)&&_e==_x){}", 0
 	.s_cas_fin:  byte "=_e;}\n", 0
@@ -1654,7 +1740,7 @@ else
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 			let ir @ abi.s0, art @ abi.s1, idx @ abi.s2, cnt @ abi.s3, max_v @ abi.s4
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mb: u8[48], shared_b: u64, ops: u64, stage: u64, mrt_cfg: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mb: u8[64], shared_b: u64, ops: u64, tex_mask: u64, saw_end: u64), align 16
 				if a0 == 0 then
 					r0 = -1
 					goto .low_ret
@@ -1674,30 +1760,31 @@ else
 				t0:32 = mem32[ir + shir.ShaderIr.num_bufs]
 				t0 >>= 8
 				t0 &= 0xff
-				mem64[stack + frame.stage] = t0
 
 				// Initialize MslBuf (reserve 1 byte for trailing NUL)
-				addr_stack @t0, frame.mb
-				mem64[t0 + MslBuf.out] = a1
-				t1 = 0
-				mem64[t0 + MslBuf.pos] = t1
+				addr_stack @t1, frame.mb
+				mem64[t1 + MslBuf.out] = a1
+				mem64[t1 + MslBuf.stage] = t0
 				a2 -= 1
-				mem64[t0 + MslBuf.cap] = a2
-				mem64[t0 + MslBuf.ovf] = t1
-				t1 = mem64[stack + frame.stage]
-				mem64[t0 + MslBuf.stage] = t1
-				t1 = 0
-				mem64[t0 + MslBuf.mrt_cfg] = t1
-				mem64[stack + frame.mrt_cfg] = t1
+				mem64[t1 + MslBuf.cap] = a2
+				t0 = 0
+				mem64[t1 + MslBuf.pos] = t0
+				mem64[t1 + MslBuf.ovf] = t0
+				mem64[t1 + MslBuf.mrt_cfg] = t0
+				mem64[t1 + MslBuf.atomic_buf_mask] = t0
+				t0:32 = mem32[ir + shir.ShaderIr.local_x]
+				mem64[t1 + MslBuf.local_x] = t0
 
-				// Pass 0: scan ops for max vreg, SH_OP_SHARED_BYTES, and SH_OP_FS_OUT
+				// Pass 0: scan ops for max vreg, SH_OP_SHARED_BYTES, SH_OP_FS_OUT, tex_mask, atomic_buf_mask, SH_OP_END
 				t0 = mem64[ir + shir.ShaderIr.ops]
 				mem64[stack + frame.ops] = t0
 				cnt = mem64[ir + shir.ShaderIr.count]
-				t1 = 0
-				mem64[stack + frame.shared_b] = t1
+				t0 = 0
+				mem64[stack + frame.shared_b] = t0
+				mem64[stack + frame.tex_mask] = t0
+				mem64[stack + frame.saw_end] = t0
 				max_v = 15
-				t0 = mem64[stack + frame.stage]
+				t0 = mem64[t1 + MslBuf.stage]
 				if t0 == shir.SH_STAGE_VERTEX then
 					max_v = 19
 				end
@@ -1709,6 +1796,9 @@ else
 					t0 += t1
 					a1 = mem8[t0 + shir.ShaderIrOp.op]
 					match a1
+						when shir.SH_OP_END then
+							t1 = 1
+							mem64[stack + frame.saw_end] = t1
 						when shir.SH_OP_SHARED_BYTES then
 							a2:32 = mem32[t0 + shir.ShaderIrOp.imm32]
 							mem64[stack + frame.shared_b] = a2
@@ -1716,7 +1806,8 @@ else
 							a2 = mem8[t0 + shir.ShaderIrOp.dst]
 							a3 = mem8[t0 + shir.ShaderIrOp.src0]
 							if a2 <u 4 then
-								t1 = mem64[stack + frame.mrt_cfg]
+								addr_stack @a0, frame.mb
+								t1 = mem64[a0 + MslBuf.mrt_cfg]
 								match a2
 									when 0 then
 										t1 |= 1
@@ -1739,9 +1830,47 @@ else
 										a3 <<= 14
 										t1 |= a3
 								end
-								mem64[stack + frame.mrt_cfg] = t1
+								mem64[a0 + MslBuf.mrt_cfg] = t1
 							end
 						else
+							if a1 == shir.SH_OP_SAMPLE_TEX2D then
+								a2:32 = mem32[t0 + shir.ShaderIrOp.imm32]
+								if a2 <u 4 then
+									t1 = 1
+									if a2 == 1 then
+										t1 = 2
+									elseif a2 == 2 then
+										t1 = 4
+									elseif a2 == 3 then
+										t1 = 8
+									end
+									a3 = mem64[stack + frame.tex_mask]
+									a3 |= t1
+									mem64[stack + frame.tex_mask] = a3
+								end
+							end
+							match a1
+								when shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_CAS_U32 then
+									a2:32 = mem32[t0 + shir.ShaderIrOp.imm32]
+									if a1 == shir.SH_OP_ATOMIC_CAS_U32 then
+										a2 >>= 8
+										a2 &= 0xff
+									end
+									if a2 <u 4 then
+										t1 = 1
+										if a2 == 1 then
+											t1 = 2
+										elseif a2 == 2 then
+											t1 = 4
+										elseif a2 == 3 then
+											t1 = 8
+										end
+										addr_stack @a0, frame.mb
+										a3 = mem64[a0 + MslBuf.atomic_buf_mask]
+										a3 |= t1
+										mem64[a0 + MslBuf.atomic_buf_mask] = a3
+									end
+							end
 							a2 = mem8[t0 + shir.ShaderIrOp.dst]
 							if a1 == shir.SH_OP_SAMPLE_TEX2D then
 								a2 += 3
@@ -1778,20 +1907,26 @@ else
 					idx += 1
 				end
 
+				// Require SH_OP_END so VS/FS never emit missing-return MSL (consistent with spirv & rdna)
+				t0 = mem64[stack + frame.saw_end]
+				if t0 == 0 then
+					r0 = -1
+					goto .low_ret
+				end
+
 				// Default FS MRT0 = RGBA_F16 if no SH_OP_FS_OUT was declared
-				t0 = mem64[stack + frame.mrt_cfg]
+				addr_stack @t1, frame.mb
+				t0 = mem64[t1 + MslBuf.mrt_cfg]
 				if t0 == 0 then
 					t0 = 1
-					mem64[stack + frame.mrt_cfg] = t0
+					mem64[t1 + MslBuf.mrt_cfg] = t0
 				end
-				addr_stack @t1, frame.mb
-				mem64[t1 + MslBuf.mrt_cfg] = t0
 
-				// Emit stage-specific MSL header + entry signature
-				t0 = mem64[stack + frame.stage]
+				// Emit stage-specific MSL header prefix
+				t0 = mem64[t1 + MslBuf.stage]
 				if t0 == shir.SH_STAGE_VERTEX then
 					addr_stack @a0, frame.mb
-					addr.near @a1, .s_hdr_vs
+					addr.near @a1, .s_hdr_vs0
 					invoke put_cstr
 				elseif t0 == shir.SH_STAGE_FRAGMENT then
 					addr_stack @a0, frame.mb
@@ -1800,7 +1935,8 @@ else
 					// Emit SapphireFOut fields for active MRTs 0..3
 					idx = 0
 					while idx <u 4 do
-						t0 = mem64[stack + frame.mrt_cfg]
+						addr_stack @a0, frame.mb
+						t0 = mem64[a0 + MslBuf.mrt_cfg]
 						t1 = 1
 						if idx == 1 then
 							t1 = 2
@@ -1821,7 +1957,6 @@ else
 								t1 >>= 6
 							end
 							t1 &= 3
-							addr_stack @a0, frame.mb
 							if t1 == shir.SH_MRT_FMT_R32U then
 								addr.near @a1, .s_mrt_u32
 							else
@@ -1848,9 +1983,114 @@ else
 					invoke put_cstr
 				else
 					addr_stack @a0, frame.mb
-					addr.near @a1, .s_hdr
+					addr.near @a1, .s_hdr_cs0
 					invoke put_cstr
 				end
+
+				// Emit buf0..buf3 parameters (device atomic_uint* when in atomic_buf_mask, device uint* otherwise)
+				idx = 0
+				while idx <u 4 do
+					addr_stack @a0, frame.mb
+					t0 = mem64[a0 + MslBuf.atomic_buf_mask]
+					t1 = 1
+					if idx == 1 then
+						t1 = 2
+					elseif idx == 2 then
+						t1 = 4
+					elseif idx == 3 then
+						t1 = 8
+					end
+					t1 &= t0
+					if t1 ~= 0 then
+						addr.near @a1, .s_p_abuf
+					else
+						addr.near @a1, .s_p_buf
+					end
+					invoke put_cstr
+					addr_stack @a0, frame.mb
+					a1 = idx
+					invoke put_u32
+					addr_stack @a0, frame.mb
+					addr.near @a1, .s_p_bmid
+					invoke put_cstr
+					addr_stack @a0, frame.mb
+					a1 = idx
+					invoke put_u32
+					addr_stack @a0, frame.mb
+					addr.near @a1, .s_p_bend
+					invoke put_cstr
+					idx += 1
+				end
+
+				// Emit uniform buffer (and vertex buffer for VS)
+				addr_stack @a0, frame.mb
+				addr.near @a1, .s_p_unif
+				invoke put_cstr
+				addr_stack @t1, frame.mb
+				t0 = mem64[t1 + MslBuf.stage]
+				if t0 == shir.SH_STAGE_VERTEX then
+					addr_stack @a0, frame.mb
+					addr.near @a1, .s_p_vb
+					invoke put_cstr
+				end
+
+				// Emit texture2d/sampler parameters for every texture slot in tex_mask (bits 0..3)
+				idx = 0
+				while idx <u 4 do
+					t0 = mem64[stack + frame.tex_mask]
+					t1 = 1
+					if idx == 1 then
+						t1 = 2
+					elseif idx == 2 then
+						t1 = 4
+					elseif idx == 3 then
+						t1 = 8
+					end
+					t1 &= t0
+					if t1 ~= 0 then
+						addr_stack @a0, frame.mb
+						addr.near @a1, .s_p_tex0
+						invoke put_cstr
+						addr_stack @a0, frame.mb
+						a1 = idx
+						invoke put_u32
+						addr_stack @a0, frame.mb
+						addr.near @a1, .s_p_tex1
+						invoke put_cstr
+						addr_stack @a0, frame.mb
+						a1 = idx
+						invoke put_u32
+						addr_stack @a0, frame.mb
+						addr.near @a1, .s_p_tex2
+						invoke put_cstr
+						addr_stack @a0, frame.mb
+						a1 = idx
+						invoke put_u32
+						addr_stack @a0, frame.mb
+						addr.near @a1, .s_p_tex3
+						invoke put_cstr
+						addr_stack @a0, frame.mb
+						a1 = idx
+						invoke put_u32
+						addr_stack @a0, frame.mb
+						addr.near @a1, .s_p_bend
+						invoke put_cstr
+					end
+					idx += 1
+				end
+
+				// Emit stage-specific entry parameter list tail
+				addr_stack @t1, frame.mb
+				t0 = mem64[t1 + MslBuf.stage]
+				addr_stack @a0, frame.mb
+				if t0 == shir.SH_STAGE_VERTEX then
+					addr.near @a1, .s_hdr_vs1
+				elseif t0 == shir.SH_STAGE_FRAGMENT then
+					addr.near @a1, .s_hdr_fs2
+				else
+					addr.near @a1, .s_hdr_cs1
+				end
+				invoke put_cstr
 
 				// Declare zero-initialized virtual register array: uint r[max_v+1]={};
 				addr_stack @a0, frame.mb
@@ -1864,7 +2104,8 @@ else
 				addr.near @a1, .s_rdecl_z
 				invoke put_cstr
 
-				t0 = mem64[stack + frame.stage]
+				addr_stack @t1, frame.mb
+				t0 = mem64[t1 + MslBuf.stage]
 				if t0 == shir.SH_STAGE_COMPUTE then
 					addr_stack @a0, frame.mb
 					addr.near @a1, .s_lx_decl
@@ -1951,29 +2192,18 @@ else
 			ret
 		end
 
-	.s_hdr:
+	.s_hdr_cs0:
 		byte "#include <metal_stdlib>\nusing namespace metal;\n"
-		byte "kernel void sapphire_main(\n"
-		byte "  device uint *buf0 [[buffer(0)]],\n"
-		byte "  device uint *buf1 [[buffer(1)]],\n"
-		byte "  device uint *buf2 [[buffer(2)]],\n"
-		byte "  device uint *buf3 [[buffer(3)]],\n"
-		byte "  constant uint *u [[buffer(4)]],\n"
+		byte "kernel void sapphire_main(\n", 0
+	.s_hdr_cs1:
 		byte "  uint3 lid [[thread_position_in_threadgroup]],\n"
 		byte "  uint3 wgid [[threadgroup_position_in_grid]],\n"
 		byte "  uint3 gid [[thread_position_in_grid]]){\n", 0
-	.s_hdr_vs:
+	.s_hdr_vs0:
 		byte "#include <metal_stdlib>\nusing namespace metal;\n"
 		byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
-		byte "vertex SapphireVOut sapphire_main(\n"
-		byte "  device uint *buf0 [[buffer(0)]],\n"
-		byte "  device uint *buf1 [[buffer(1)]],\n"
-		byte "  device uint *buf2 [[buffer(2)]],\n"
-		byte "  device uint *buf3 [[buffer(3)]],\n"
-		byte "  constant uint *u [[buffer(4)]],\n"
-		byte "  const device uint *vb [[buffer(5)]],\n"
-		byte "  constant uint &vb_stride_u32 [[buffer(6)]],\n"
-		byte "  texture2d<float> tex0 [[texture(0)]], sampler samp0 [[sampler(0)]],\n"
+		byte "vertex SapphireVOut sapphire_main(\n", 0
+	.s_hdr_vs1:
 		byte "  uint vid [[vertex_id]], uint iid [[instance_id]]){\n", 0
 	.s_hdr_fs0:
 		byte "#include <metal_stdlib>\nusing namespace metal;\n"
@@ -1985,17 +2215,21 @@ else
 	.s_mrt_end:   byte ")]];\n", 0
 	.s_hdr_fs1:
 		byte "};\nfragment SapphireFOut sapphire_main(\n"
-		byte "  SapphireVOut in [[stage_in]],\n"
-		byte "  device uint *buf0 [[buffer(0)]],\n"
-		byte "  device uint *buf1 [[buffer(1)]],\n"
-		byte "  device uint *buf2 [[buffer(2)]],\n"
-		byte "  device uint *buf3 [[buffer(3)]],\n"
-		byte "  constant uint *u [[buffer(4)]],\n"
-		byte "  texture2d<float> tex0 [[texture(0)]], sampler samp0 [[sampler(0)]],\n"
-		byte "  texture2d<float> tex1 [[texture(1)]], sampler samp1 [[sampler(1)]],\n"
-		byte "  texture2d<float> tex2 [[texture(2)]], sampler samp2 [[sampler(2)]],\n"
-		byte "  texture2d<float> tex3 [[texture(3)]], sampler samp3 [[sampler(3)]],\n"
+		byte "  SapphireVOut in [[stage_in]],\n", 0
+	.s_hdr_fs2:
 		byte "  uint pid [[primitive_id]]){\n", 0
+	.s_p_buf:     byte "  device uint *buf", 0
+	.s_p_abuf:    byte "  device atomic_uint *buf", 0
+	.s_p_bmid:    byte " [[buffer(", 0
+	.s_p_bend:    byte ")]],\n", 0
+	.s_p_unif:    byte "  constant uint *u [[buffer(4)]],\n", 0
+	.s_p_vb:
+		byte "  const device uint *vb [[buffer(5)]],\n"
+		byte "  constant uint &vb_stride_u32 [[buffer(6)]],\n", 0
+	.s_p_tex0:    byte "  texture2d<float> tex", 0
+	.s_p_tex1:    byte " [[texture(", 0
+	.s_p_tex2:    byte ")]], sampler samp", 0
+	.s_p_tex3:    byte " [[sampler(", 0
 	.s_rdecl:     byte "uint r[", 0
 	.s_rdecl_z:   byte "]={};\n", 0
 	.s_rdecl_end: byte "];\n", 0
