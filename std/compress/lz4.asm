@@ -89,9 +89,9 @@ compress_cfg:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let s_src @ abi.s0, s_ip @ abi.s1, s_op @ abi.s2, s_dst_end @ abi.s3, s_scratch @ abi.s4
+		let s_src @ abi.s0, s_ip @ abi.s1, s_op @ abi.s2, s_mflimit @ abi.s3, s_scratch @ abi.s4
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_len: u64, dst_base: u64, match_limit: u64, anchor: u64, mflimit: u64, match_off: u64, match_len: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_len: u64, dst_base: u64, dst_end: u64, match_limit: u64, anchor: u64, match_off: u64, match_len: u64), align 16
 			if a0 == 0 then
 				goto .lc_err
 			end
@@ -124,11 +124,12 @@ compress_cfg:
 				goto .lc_err
 			end
 			// Compute dst_end and check pointer wraparound
-			s_dst_end = a2
-			s_dst_end += a3
-			if s_dst_end <u a2 then
+			t0 = a2
+			t0 += a3
+			if t0 <u a2 then
 				goto .lc_err
 			end
+			mem64[stack + frame.dst_end] = t0
 
 			s_op = a2
 			mem64[stack + frame.src_len] = a1
@@ -153,41 +154,44 @@ compress_cfg:
 			t0 = a1
 			t0 -= LZ4_LAST_LITS
 			mem64[stack + frame.match_limit] = t0
-			t0 = a1
-			t0 -= LZ4_MFLIMIT
-			mem64[stack + frame.mflimit] = t0
+			s_mflimit = a1
+			s_mflimit -= LZ4_MFLIMIT
 
 			// Hash position 0 into scratch table; start scanning at ip = 1
 			a0 = mem32[s_src]
-			movi @t0, 0x9e3779b1
-			a0:32 *= t0:32
+			movi @t1, 0x9e3779b1
+			a0:32 *= t1:32
 			a0:32 >>= 22
 			t0 = 0
 			mem32[s_scratch + a0 * 4] = t0:32
 
 			s_ip = 1
+			a3 = 0                              // search_miss = 0
+			goto .lc_loop
+
+			.lc_enter_loop:
+			movi @t1, 0x9e3779b1
+			a3 = 0                              // search_miss = 0
 			.lc_loop:
-			t0 = mem64[stack + frame.mflimit]
-			if s_ip >u t0 then
+			if s_ip >u s_mflimit then
 				goto .lc_last_literals
 			end
 
-			// Hash 4 bytes at src[ip]
+			// Hash 4 bytes at src[ip] (t1 holds hoisted 0x9e3779b1)
 			a0 = mem32[s_src + s_ip]
 			a1:32 = a0:32
-			movi @t0, 0x9e3779b1
-			a1:32 *= t0:32
+			a1:32 *= t1:32
 			a1:32 >>= 22
 			a2 = mem32[s_scratch + a1 * 4]      // ref = hash_tbl[h]
 			mem32[s_scratch + a1 * 4] = s_ip:32 // hash_tbl[h] = ip
 
 			// Check offset: 1 <= ip - ref <= 65535 and dword[src + ref] == dword[src + ip]
-			a3 = s_ip
-			a3 -= a2                            // offset = ip - ref
-			if a3 == 0 then
+			a1 = s_ip
+			a1 -= a2                            // offset = ip - ref
+			if a1 == 0 then
 				goto .lc_next_ip
 			end
-			t0 = a3
+			t0 = a1
 			t0 >>= 16
 			if t0 ~= 0 then
 				goto .lc_next_ip
@@ -198,7 +202,7 @@ compress_cfg:
 			end
 
 			// Match found! Save offset and extend match length in a3 from LZ4_MIN_MATCH (4)
-			mem64[stack + frame.match_off] = a3
+			mem64[stack + frame.match_off] = a1
 			a3 = LZ4_MIN_MATCH
 			a1 = mem64[stack + frame.match_limit]
 			a1 -= s_ip
@@ -213,14 +217,22 @@ compress_cfg:
 				t0 = mem64[a0]
 				t1 = mem64[a2]
 				if t0 ~= t1 then
-					goto .lc_ext_byte
+					t0 ~= t1                    // diff = w1 ^ w2 (non-zero)
+					if_arch aarch64
+						rbit @t0, @t0
+						clz @t0, @t0
+					elseif_arch x86_64
+						bsf @t0, @t0
+					end
+					t0 >>= 3                    // ctz64(diff) >> 3 in 0..7
+					a3 += t0
+					goto .lc_emit_seq
 				end
 				a0 += 8
 				a2 += 8
 				a3 += 8
 				a1 -= 8
 			end
-			.lc_ext_byte:
 			while a1 ~= 0 do
 				t0 = mem8[a0]
 				t1 = mem8[a2]
@@ -235,7 +247,11 @@ compress_cfg:
 			goto .lc_emit_seq
 
 			.lc_next_ip:
-			s_ip += 1
+			a3 += 1                             // search_miss += 1
+			t0 = a3
+			t0 >>= 6
+			t0 += 1                             // step = 1 + (search_miss >> 6)
+			s_ip += t0
 			goto .lc_loop
 
 			.lc_emit_seq:
@@ -247,7 +263,8 @@ compress_cfg:
 			a0 -= t0
 
 			// Reserve token byte
-			if s_op >=u s_dst_end then
+			t0 = mem64[stack + frame.dst_end]
+			if s_op >=u t0 then
 				goto .lc_err
 			end
 			t1 = s_op                           // token_ptr
@@ -264,7 +281,8 @@ compress_cfg:
 				a1 = a0
 				a1 -= 15
 				while a1 >=u 255 do
-					if s_op >=u s_dst_end then
+					t0 = mem64[stack + frame.dst_end]
+					if s_op >=u t0 then
 						goto .lc_err
 					end
 					t0 = 255
@@ -272,7 +290,8 @@ compress_cfg:
 					s_op += 1
 					a1 -= 255
 				end
-				if s_op >=u s_dst_end then
+				t0 = mem64[stack + frame.dst_end]
+				if s_op >=u t0 then
 					goto .lc_err
 				end
 				mem8[s_op] = a1:32
@@ -280,7 +299,7 @@ compress_cfg:
 			end
 
 			// Copy lit_len literal bytes from src + anchor to s_op
-			t0 = s_dst_end
+			t0 = mem64[stack + frame.dst_end]
 			t0 -= s_op
 			if a0 >u t0 then
 				goto .lc_err
@@ -306,7 +325,7 @@ compress_cfg:
 			end
 
 			// Emit 2-byte little-endian offset
-			t0 = s_dst_end
+			t0 = mem64[stack + frame.dst_end]
 			t0 -= s_op
 			if t0 <u 2 then
 				goto .lc_err
@@ -329,7 +348,8 @@ compress_cfg:
 				mem8[t1] = t0:32
 				a1 -= 15
 				while a1 >=u 255 do
-					if s_op >=u s_dst_end then
+					t0 = mem64[stack + frame.dst_end]
+					if s_op >=u t0 then
 						goto .lc_err
 					end
 					t0 = 255
@@ -337,7 +357,8 @@ compress_cfg:
 					s_op += 1
 					a1 -= 255
 				end
-				if s_op >=u s_dst_end then
+				t0 = mem64[stack + frame.dst_end]
+				if s_op >=u t0 then
 					goto .lc_err
 				end
 				mem8[s_op] = a1:32
@@ -347,7 +368,7 @@ compress_cfg:
 			// Advance ip and anchor
 			s_ip += a3
 			mem64[stack + frame.anchor] = s_ip
-			goto .lc_loop
+			goto .lc_enter_loop
 
 			.lc_last_literals:
 			// Emit remaining bytes [anchor .. src_len) as final literals-only sequence
@@ -355,7 +376,8 @@ compress_cfg:
 			t0 = mem64[stack + frame.anchor]
 			a0 -= t0                            // last_lit_len
 
-			if s_op >=u s_dst_end then
+			t0 = mem64[stack + frame.dst_end]
+			if s_op >=u t0 then
 				goto .lc_err
 			end
 			if a0 <u 15 then
@@ -370,7 +392,8 @@ compress_cfg:
 				a1 = a0
 				a1 -= 15
 				while a1 >=u 255 do
-					if s_op >=u s_dst_end then
+					t0 = mem64[stack + frame.dst_end]
+					if s_op >=u t0 then
 						goto .lc_err
 					end
 					t0 = 255
@@ -378,14 +401,15 @@ compress_cfg:
 					s_op += 1
 					a1 -= 255
 				end
-				if s_op >=u s_dst_end then
+				t0 = mem64[stack + frame.dst_end]
+				if s_op >=u t0 then
 					goto .lc_err
 				end
 				mem8[s_op] = a1:32
 				s_op += 1
 			end
 
-			t0 = s_dst_end
+			t0 = mem64[stack + frame.dst_end]
 			t0 -= s_op
 			if a0 >u t0 then
 				goto .lc_err

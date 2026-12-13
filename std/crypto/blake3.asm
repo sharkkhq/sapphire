@@ -157,24 +157,22 @@ blake3_g:
 
 		dv = mem32[pd]
 		dv ~= ac
-		dv <<= 32
-		dv >>= 32
-		ac = dv
-		ac >>= 16
-		dv <<= 16
-		dv |= ac
+		if_arch aarch64
+			ror @dv:32, @dv:32, 16
+		elseif_arch x86
+			ror @dv:32, 16
+		end
 
 		ac = mem32[pc]
 		ac += dv
 		mem32[pc] = ac
 
 		bv ~= ac
-		bv <<= 32
-		bv >>= 32
-		ac = bv
-		ac >>= 12
-		bv <<= 20
-		bv |= ac
+		if_arch aarch64
+			ror @bv:32, @bv:32, 12
+		elseif_arch x86
+			ror @bv:32, 12
+		end
 
 		ac = mem32[pa]
 		ac += bv
@@ -182,12 +180,11 @@ blake3_g:
 		mem32[pa] = ac
 
 		dv ~= ac
-		dv <<= 32
-		dv >>= 32
-		ac = dv
-		ac >>= 8
-		dv <<= 24
-		dv |= ac
+		if_arch aarch64
+			ror @dv:32, @dv:32, 8
+		elseif_arch x86
+			ror @dv:32, 8
+		end
 		mem32[pd] = dv
 
 		ac = mem32[pc]
@@ -195,12 +192,11 @@ blake3_g:
 		mem32[pc] = ac
 
 		bv ~= ac
-		bv <<= 32
-		bv >>= 32
-		ac = bv
-		ac >>= 7
-		bv <<= 25
-		bv |= ac
+		if_arch aarch64
+			ror @bv:32, @bv:32, 7
+		elseif_arch x86
+			ror @bv:32, 7
+		end
 		mem32[pb] = bv
 		ret
 	end
@@ -211,117 +207,430 @@ compress:
 	do
 		let cv_in @ abi.arg0, blk_in @ abi.arg1, blen_in @ abi.arg2
 		let ctr_in @ abi.arg3, flg_in @ abi.arg4, out_in @ abi.arg5
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
-		let mp @ abi.s0, vp @ abi.s1, gend @ abi.s2, sp_sch @ abi.s3
-		let gidx @ abi.s4
+		let va @ abi.arg0, vb @ abi.arg1, vc @ abi.arg2, vd @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let mp @ abi.s0, vp @ abi.s1, rnd @ abi.s2, sp_sch @ abi.s3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v: u32[16], cv_p: u64, out_p: u64, rnd_v: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(v: u32[16], cv_p: u64, out_p: u64), align 16
 			mem64[stack + frame.cv_p] = cv_in
 			mem64[stack + frame.out_p] = out_in
 			mp = blk_in
 			addr_stack @vp, frame.v
 
 			// v[0..7] = cv[0..7], v[8..11] = IV[0..3]
-			t0 = 0
-			while t0 <u 8 do
-				t1 = mem32[cv_in + t0 * 4]
-				mem32[vp + t0 * 4] = t1
-				t0 += 1
-			end
-			if_arch aarch64
-				addr @t0, b3_iv
-			elseif_arch x86
-				lea @t0, [rel b3_iv]
-			end
-			t1 = mem32[t0 + 0]
-			mem32[vp + 32] = t1
-			t1 = mem32[t0 + 4]
-			mem32[vp + 36] = t1
-			t1 = mem32[t0 + 8]
-			mem32[vp + 40] = t1
-			t1 = mem32[t0 + 12]
-			mem32[vp + 44] = t1
+			t0 = mem64[cv_in + 0]
+			mem64[vp + 0] = t0
+			t0 = mem64[cv_in + 8]
+			mem64[vp + 8] = t0
+			t0 = mem64[cv_in + 16]
+			mem64[vp + 16] = t0
+			t0 = mem64[cv_in + 24]
+			mem64[vp + 24] = t0
+
+			addr.near @t0, b3_iv
+			t1 = mem64[t0 + 0]
+			mem64[vp + 32] = t1
+			t1 = mem64[t0 + 8]
+			mem64[vp + 40] = t1
 
 			// v[12] = lo32(counter), v[13] = hi32(counter), v[14] = blk_len, v[15] = flags
-			mem32[vp + 48] = ctr_in
-			t0 = ctr_in
-			t0 >>= 32
-			mem32[vp + 52] = t0
+			mem64[vp + 48] = ctr_in
 			mem32[vp + 56] = blen_in
 			mem32[vp + 60] = flg_in
 
-			// 7 rounds of 8 G calls
-			if_arch aarch64
-				addr @gidx, b3_g_idx
-			elseif_arch x86
-				lea @gidx, [rel b3_g_idx]
-			end
-			gend = gidx
-			gend += 32
-
-			if_arch aarch64
-				addr @sp_sch, b3_sched
-			elseif_arch x86
-				lea @sp_sch, [rel b3_sched]
-			end
-
-			t0 = 0
-			mem64[stack + frame.rnd_v] = t0
-			while t0 <u 7 do
-				while gidx <u gend do
-					t1 = mem8[gidx + 0]
-					t1 <<= 2
-					a0 = vp
-					a0 += t1
-
-					t1 = mem8[gidx + 1]
-					t1 <<= 2
-					a1 = vp
-					a1 += t1
-
-					t1 = mem8[gidx + 2]
-					t1 <<= 2
-					a2 = vp
-					a2 += t1
-
-					t1 = mem8[gidx + 3]
-					t1 <<= 2
-					a3 = vp
-					a3 += t1
-
-					t1 = mem8[sp_sch + 0]
-					a4 = mem32[mp + t1 * 4]
-					t1 = mem8[sp_sch + 1]
-					a5 = mem32[mp + t1 * 4]
-
-					invoke blake3_g
-
-					gidx += 4
-					sp_sch += 2
+			// 7 rounds of 8 inlined quarter-rounds (va, vb, vc, vd live in registers)
+			addr.near @sp_sch, b3_sched
+			rnd = 0
+			while rnd <u 7 do
+				// Col 0: G(0, 4, 8, 12, s[0], s[1])
+				va = mem32[vp + 0]
+				vb = mem32[vp + 16]
+				vc = mem32[vp + 32]
+				vd = mem32[vp + 48]
+				t0 = mem8[sp_sch + 0]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 16
+				elseif_arch x86
+					ror @vd:32, 16
 				end
-				gidx -= 32
-				t0 = mem64[stack + frame.rnd_v]
-				t0 += 1
-				mem64[stack + frame.rnd_v] = t0
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 12
+				elseif_arch x86
+					ror @vb:32, 12
+				end
+				t0 = mem8[sp_sch + 1]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 8
+				elseif_arch x86
+					ror @vd:32, 8
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 7
+				elseif_arch x86
+					ror @vb:32, 7
+				end
+				mem32[vp + 0] = va
+				mem32[vp + 16] = vb
+				mem32[vp + 32] = vc
+				mem32[vp + 48] = vd
+
+				// Col 1: G(1, 5, 9, 13, s[2], s[3])
+				va = mem32[vp + 4]
+				vb = mem32[vp + 20]
+				vc = mem32[vp + 36]
+				vd = mem32[vp + 52]
+				t0 = mem8[sp_sch + 2]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 16
+				elseif_arch x86
+					ror @vd:32, 16
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 12
+				elseif_arch x86
+					ror @vb:32, 12
+				end
+				t0 = mem8[sp_sch + 3]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 8
+				elseif_arch x86
+					ror @vd:32, 8
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 7
+				elseif_arch x86
+					ror @vb:32, 7
+				end
+				mem32[vp + 4] = va
+				mem32[vp + 20] = vb
+				mem32[vp + 36] = vc
+				mem32[vp + 52] = vd
+
+				// Col 2: G(2, 6, 10, 14, s[4], s[5])
+				va = mem32[vp + 8]
+				vb = mem32[vp + 24]
+				vc = mem32[vp + 40]
+				vd = mem32[vp + 56]
+				t0 = mem8[sp_sch + 4]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 16
+				elseif_arch x86
+					ror @vd:32, 16
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 12
+				elseif_arch x86
+					ror @vb:32, 12
+				end
+				t0 = mem8[sp_sch + 5]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 8
+				elseif_arch x86
+					ror @vd:32, 8
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 7
+				elseif_arch x86
+					ror @vb:32, 7
+				end
+				mem32[vp + 8] = va
+				mem32[vp + 24] = vb
+				mem32[vp + 40] = vc
+				mem32[vp + 56] = vd
+
+				// Col 3: G(3, 7, 11, 15, s[6], s[7]) — keep v[15] live in vd for Diag 0
+				va = mem32[vp + 12]
+				vb = mem32[vp + 28]
+				vc = mem32[vp + 44]
+				vd = mem32[vp + 60]
+				t0 = mem8[sp_sch + 6]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 16
+				elseif_arch x86
+					ror @vd:32, 16
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 12
+				elseif_arch x86
+					ror @vb:32, 12
+				end
+				t0 = mem8[sp_sch + 7]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 8
+				elseif_arch x86
+					ror @vd:32, 8
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 7
+				elseif_arch x86
+					ror @vb:32, 7
+				end
+				mem32[vp + 12] = va
+				mem32[vp + 28] = vb
+				mem32[vp + 44] = vc
+
+				// Diag 0: G(0, 5, 10, 15, s[8], s[9]) — vd already holds v[15]
+				va = mem32[vp + 0]
+				vb = mem32[vp + 20]
+				vc = mem32[vp + 40]
+				t0 = mem8[sp_sch + 8]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 16
+				elseif_arch x86
+					ror @vd:32, 16
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 12
+				elseif_arch x86
+					ror @vb:32, 12
+				end
+				t0 = mem8[sp_sch + 9]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 8
+				elseif_arch x86
+					ror @vd:32, 8
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 7
+				elseif_arch x86
+					ror @vb:32, 7
+				end
+				mem32[vp + 0] = va
+				mem32[vp + 20] = vb
+				mem32[vp + 40] = vc
+				mem32[vp + 60] = vd
+
+				// Diag 1: G(1, 6, 11, 12, s[10], s[11])
+				va = mem32[vp + 4]
+				vb = mem32[vp + 24]
+				vc = mem32[vp + 44]
+				vd = mem32[vp + 48]
+				t0 = mem8[sp_sch + 10]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 16
+				elseif_arch x86
+					ror @vd:32, 16
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 12
+				elseif_arch x86
+					ror @vb:32, 12
+				end
+				t0 = mem8[sp_sch + 11]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 8
+				elseif_arch x86
+					ror @vd:32, 8
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 7
+				elseif_arch x86
+					ror @vb:32, 7
+				end
+				mem32[vp + 4] = va
+				mem32[vp + 24] = vb
+				mem32[vp + 44] = vc
+				mem32[vp + 48] = vd
+
+				// Diag 2: G(2, 7, 8, 13, s[12], s[13])
+				va = mem32[vp + 8]
+				vb = mem32[vp + 28]
+				vc = mem32[vp + 32]
+				vd = mem32[vp + 52]
+				t0 = mem8[sp_sch + 12]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 16
+				elseif_arch x86
+					ror @vd:32, 16
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 12
+				elseif_arch x86
+					ror @vb:32, 12
+				end
+				t0 = mem8[sp_sch + 13]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 8
+				elseif_arch x86
+					ror @vd:32, 8
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 7
+				elseif_arch x86
+					ror @vb:32, 7
+				end
+				mem32[vp + 8] = va
+				mem32[vp + 28] = vb
+				mem32[vp + 32] = vc
+				mem32[vp + 52] = vd
+
+				// Diag 3: G(3, 4, 9, 14, s[14], s[15])
+				va = mem32[vp + 12]
+				vb = mem32[vp + 16]
+				vc = mem32[vp + 36]
+				vd = mem32[vp + 56]
+				t0 = mem8[sp_sch + 14]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 16
+				elseif_arch x86
+					ror @vd:32, 16
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 12
+				elseif_arch x86
+					ror @vb:32, 12
+				end
+				t0 = mem8[sp_sch + 15]
+				t1 = mem32[mp + t0 * 4]
+				va += vb
+				va += t1
+				vd ~= va
+				if_arch aarch64
+					ror @vd:32, @vd:32, 8
+				elseif_arch x86
+					ror @vd:32, 8
+				end
+				vc += vd
+				vb ~= vc
+				if_arch aarch64
+					ror @vb:32, @vb:32, 7
+				elseif_arch x86
+					ror @vb:32, 7
+				end
+				mem32[vp + 12] = va
+				mem32[vp + 16] = vb
+				mem32[vp + 36] = vc
+				mem32[vp + 56] = vd
+
+				sp_sch += 16
+				rnd += 1
 			end
 
 			// Output 16 u32s: out[i] = v[i] ^ v[i+8], out[i+8] = v[i+8] ^ cv[i]
-			a0 = mem64[stack + frame.cv_p]
-			a1 = mem64[stack + frame.out_p]
-			a2 = 0
-			while a2 <u 8 do
-				t0 = mem32[vp + a2 * 4]
-				a3 = a2
-				a3 += 8
-				t1 = mem32[vp + a3 * 4]
-				t0 ~= t1
-				mem32[a1 + a2 * 4] = t0
-				t0 = mem32[a0 + a2 * 4]
-				t1 ~= t0
-				mem32[a1 + a3 * 4] = t1
-				a2 += 1
-			end
+			va = mem64[stack + frame.cv_p]
+			vb = mem64[stack + frame.out_p]
+
+			t0 = mem64[vp + 0]
+			t1 = mem64[vp + 32]
+			t0 ~= t1
+			mem64[vb + 0] = t0
+			t0 = mem64[va + 0]
+			t1 ~= t0
+			mem64[vb + 32] = t1
+
+			t0 = mem64[vp + 8]
+			t1 = mem64[vp + 40]
+			t0 ~= t1
+			mem64[vb + 8] = t0
+			t0 = mem64[va + 8]
+			t1 ~= t0
+			mem64[vb + 40] = t1
+
+			t0 = mem64[vp + 16]
+			t1 = mem64[vp + 48]
+			t0 ~= t1
+			mem64[vb + 16] = t0
+			t0 = mem64[va + 16]
+			t1 ~= t0
+			mem64[vb + 48] = t1
+
+			t0 = mem64[vp + 24]
+			t1 = mem64[vp + 56]
+			t0 ~= t1
+			mem64[vb + 24] = t0
+			t0 = mem64[va + 24]
+			t1 ~= t0
+			mem64[vb + 56] = t1
 		end
 		ret
 	end
@@ -330,26 +639,22 @@ compress:
 align 16
 init:
 	do
-		let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
-		if_arch aarch64
-			addr @iv_p, b3_iv
-		elseif_arch x86
-			lea @iv_p, [rel b3_iv]
-		end
-		idx = 0
-		while idx <u 8 do
-			tmp = mem32[iv_p + idx * 4]
-			mem32[ctx + idx * 4] = tmp
-			idx += 1
-		end
-		iv_p = ctx
-		iv_p += Blake3Ctx.key
-		idx = 0
-		while idx <u 8 do
-			tmp = mem32[ctx + idx * 4]
-			mem32[iv_p + idx * 4] = tmp
-			idx += 1
-		end
+		let ctx @ abi.arg0, iv_p @ abi.arg1, key_p @ abi.arg2, tmp @ abi.t0
+		addr.near @iv_p, b3_iv
+		key_p = ctx
+		key_p += Blake3Ctx.key
+		tmp = mem64[iv_p + 0]
+		mem64[ctx + 0] = tmp
+		mem64[key_p + 0] = tmp
+		tmp = mem64[iv_p + 8]
+		mem64[ctx + 8] = tmp
+		mem64[key_p + 8] = tmp
+		tmp = mem64[iv_p + 16]
+		mem64[ctx + 16] = tmp
+		mem64[key_p + 16] = tmp
+		tmp = mem64[iv_p + 24]
+		mem64[ctx + 24] = tmp
+		mem64[key_p + 24] = tmp
 		tmp = 0
 		mem64[ctx + Blake3Ctx.chunk_ctr] = tmp
 		mem32[ctx + Blake3Ctx.buf_len] = tmp    // clears buf_len, blocks_c, cv_stack_n, flags
@@ -463,143 +768,85 @@ update:
 				t0 = mem8[ctx + Blake3Ctx.blocks_c]
 				t1 = mem8[ctx + Blake3Ctx.buf_len]
 
-				// If current chunk is full (blocks_c == 15 && buf_len == 64), finalize chunk & merge into cv_stack!
-				if t0 == 15 then
-					if t1 == 64 then
-						a0 = ctx
-						a1 = ctx
-						a1 += Blake3Ctx.buf
-						a2 = 64
-						a3 = mem64[ctx + Blake3Ctx.chunk_ctr]
-						a4 = mem8[ctx + Blake3Ctx.flags]
-						a4 |= B3_CHUNK_END
-						addr_stack @a5, frame.out16
-						invoke compress
-
-						// Copy out16[0..7] -> new_cv[0..7]
-						addr_stack @a0, frame.out16
-						addr_stack @a1, frame.new_cv
-						t0 = 0
-						while t0 <u 8 do
-							t1 = mem32[a0 + t0 * 4]
-							mem32[a1 + t0 * 4] = t1
-							t0 += 1
-						end
-
-						// Increment chunk_ctr (total_chunks = chunk_ctr + 1), merge while (total_chunks & 1) == 0
-						cctr = mem64[ctx + Blake3Ctx.chunk_ctr]
-						cctr += 1
-						mem64[ctx + Blake3Ctx.chunk_ctr] = cctr
-						while cctr == cctr do
-							t0 = cctr
-							t0 &= 1
-							if t0 ~= 0 then
-								break
-							end
-							// Pop top CV from cv_stack into pblk[0..31], new_cv into pblk[32..63]
-							t0 = mem8[ctx + Blake3Ctx.cv_stack_n]
-							t0 -= 1
-							mem8[ctx + Blake3Ctx.cv_stack_n] = t0
-							t0 <<= 5
-							stk_p = ctx
-							stk_p += Blake3Ctx.cv_stack
-							stk_p += t0
-							addr_stack @a0, frame.pblk
-							addr_stack @a1, frame.new_cv
-							a2 = a0
-							a2 += 32
-							t0 = 0
-							while t0 <u 8 do
-								t1 = mem32[stk_p + t0 * 4]
-								mem32[a0 + t0 * 4] = t1
-								t1 = mem32[a1 + t0 * 4]
-								mem32[a2 + t0 * 4] = t1
-								t0 += 1
-							end
-
-							a0 = ctx
-							a0 += Blake3Ctx.key
-							addr_stack @a1, frame.pblk
-							a2 = 64
-							a3 = 0
+				// Fast path: buf empty and > 64 bytes remain — compress full blocks directly from dp
+				if t1 == 0 then
+					if rem >u 64 then
+						if t0 <u 15 then
 							a4 = mem8[ctx + Blake3Ctx.flags]
-							a4 |= B3_PARENT
+							if t0 == 0 then
+								a4 |= B3_CHUNK_START
+							end
+							a0 = ctx
+							a1 = dp
+							a2 = 64
+							a3 = mem64[ctx + Blake3Ctx.chunk_ctr]
 							addr_stack @a5, frame.out16
 							invoke compress
 
 							addr_stack @a0, frame.out16
-							addr_stack @a1, frame.new_cv
-							t0 = 0
-							while t0 <u 8 do
-								t1 = mem32[a0 + t0 * 4]
-								mem32[a1 + t0 * 4] = t1
-								t0 += 1
-							end
-							cctr >>= 1
-						end
+							t0 = mem64[a0 + 0]
+							mem64[ctx + 0] = t0
+							t0 = mem64[a0 + 8]
+							mem64[ctx + 8] = t0
+							t0 = mem64[a0 + 16]
+							mem64[ctx + 16] = t0
+							t0 = mem64[a0 + 24]
+							mem64[ctx + 24] = t0
 
-						// Push new_cv onto cv_stack
-						t0 = mem8[ctx + Blake3Ctx.cv_stack_n]
-						t1 = t0
-						t1 += 1
-						mem8[ctx + Blake3Ctx.cv_stack_n] = t1
-						t0 <<= 5
-						stk_p = ctx
-						stk_p += Blake3Ctx.cv_stack
-						stk_p += t0
-						addr_stack @a0, frame.new_cv
-						t0 = 0
-						while t0 <u 8 do
-							t1 = mem32[a0 + t0 * 4]
-							mem32[stk_p + t0 * 4] = t1
+							t0 = mem8[ctx + Blake3Ctx.blocks_c]
 							t0 += 1
+							mem8[ctx + Blake3Ctx.blocks_c] = t0
+							dp += 64
+							rem -= 64
+							continue
 						end
-
-						// Reset current chunk state to key, buf_len=0, blocks_c=0
-						a0 = ctx
-						a0 += Blake3Ctx.key
-						t0 = 0
-						while t0 <u 8 do
-							t1 = mem32[a0 + t0 * 4]
-							mem32[ctx + t0 * 4] = t1
-							t0 += 1
-						end
-						t0 = 0
-						mem8[ctx + Blake3Ctx.buf_len] = t0
-						mem8[ctx + Blake3Ctx.blocks_c] = t0
-					end
-				else
-					// If current block buf is full (64 bytes, blocks_c < 15), compress it now
-					if t1 == 64 then
-						a4 = mem8[ctx + Blake3Ctx.flags]
-						if t0 == 0 then
-							a4 |= B3_CHUNK_START
-						end
-						a0 = ctx
-						a1 = ctx
-						a1 += Blake3Ctx.buf
-						a2 = 64
-						a3 = mem64[ctx + Blake3Ctx.chunk_ctr]
-						addr_stack @a5, frame.out16
-						invoke compress
-
-						addr_stack @a0, frame.out16
-						t0 = 0
-						while t0 <u 8 do
-							t1 = mem32[a0 + t0 * 4]
-							mem32[ctx + t0 * 4] = t1
-							t0 += 1
-						end
-						t0 = mem8[ctx + Blake3Ctx.blocks_c]
-						t0 += 1
-						mem8[ctx + Blake3Ctx.blocks_c] = t0
-						t0 = 0
-						mem8[ctx + Blake3Ctx.buf_len] = t0
+						// blocks_c == 15, buf empty, rem > 64: finalize chunk directly from dp
+						a1 = dp
+						dp += 64
+						rem -= 64
+						goto .finalize_chunk
 					end
 				end
 
+				// If current block buf is full (64 bytes), compress or finalize chunk
+				if t1 == 64 then
+					if t0 == 15 then
+						a1 = ctx
+						a1 += Blake3Ctx.buf
+						goto .finalize_chunk
+					end
+					a4 = mem8[ctx + Blake3Ctx.flags]
+					if t0 == 0 then
+						a4 |= B3_CHUNK_START
+					end
+					a0 = ctx
+					a1 = ctx
+					a1 += Blake3Ctx.buf
+					a2 = 64
+					a3 = mem64[ctx + Blake3Ctx.chunk_ctr]
+					addr_stack @a5, frame.out16
+					invoke compress
+
+					addr_stack @a0, frame.out16
+					t0 = mem64[a0 + 0]
+					mem64[ctx + 0] = t0
+					t0 = mem64[a0 + 8]
+					mem64[ctx + 8] = t0
+					t0 = mem64[a0 + 16]
+					mem64[ctx + 16] = t0
+					t0 = mem64[a0 + 24]
+					mem64[ctx + 24] = t0
+
+					t0 = mem8[ctx + Blake3Ctx.blocks_c]
+					t0 += 1
+					mem8[ctx + Blake3Ctx.blocks_c] = t0
+					t0 = 0
+					mem8[ctx + Blake3Ctx.buf_len] = t0
+					continue
+				end
+
 				// Fill buf with min(rem, 64 - buf_len) bytes
-				a0 = mem8[ctx + Blake3Ctx.buf_len]
+				a0 = t1
 				a1 = 64
 				a1 -= a0
 				if a1 >u rem then
@@ -618,6 +865,123 @@ update:
 				mem8[ctx + Blake3Ctx.buf_len] = a0
 				dp += a1
 				rem -= a1
+				continue
+
+				.finalize_chunk:
+				// Finalize 16th block (a1 = block ptr) & merge into cv_stack
+				a0 = ctx
+				a2 = 64
+				a3 = mem64[ctx + Blake3Ctx.chunk_ctr]
+				a4 = mem8[ctx + Blake3Ctx.flags]
+				a4 |= B3_CHUNK_END
+				addr_stack @a5, frame.out16
+				invoke compress
+
+				// Copy out16[0..7] -> new_cv[0..7]
+				addr_stack @a0, frame.out16
+				addr_stack @a1, frame.new_cv
+				t0 = mem64[a0 + 0]
+				mem64[a1 + 0] = t0
+				t0 = mem64[a0 + 8]
+				mem64[a1 + 8] = t0
+				t0 = mem64[a0 + 16]
+				mem64[a1 + 16] = t0
+				t0 = mem64[a0 + 24]
+				mem64[a1 + 24] = t0
+
+				// Increment chunk_ctr (total_chunks = chunk_ctr + 1), merge while (total_chunks & 1) == 0
+				cctr = mem64[ctx + Blake3Ctx.chunk_ctr]
+				cctr += 1
+				mem64[ctx + Blake3Ctx.chunk_ctr] = cctr
+				while cctr == cctr do
+					t0 = cctr
+					t0 &= 1
+					if t0 ~= 0 then
+						break
+					end
+					// Pop top CV from cv_stack into pblk[0..31], new_cv into pblk[32..63]
+					t0 = mem8[ctx + Blake3Ctx.cv_stack_n]
+					t0 -= 1
+					mem8[ctx + Blake3Ctx.cv_stack_n] = t0
+					t0 <<= 5
+					stk_p = ctx
+					stk_p += Blake3Ctx.cv_stack
+					stk_p += t0
+					addr_stack @a0, frame.pblk
+					addr_stack @a1, frame.new_cv
+					t0 = mem64[stk_p + 0]
+					mem64[a0 + 0] = t0
+					t0 = mem64[stk_p + 8]
+					mem64[a0 + 8] = t0
+					t0 = mem64[stk_p + 16]
+					mem64[a0 + 16] = t0
+					t0 = mem64[stk_p + 24]
+					mem64[a0 + 24] = t0
+					t0 = mem64[a1 + 0]
+					mem64[a0 + 32] = t0
+					t0 = mem64[a1 + 8]
+					mem64[a0 + 40] = t0
+					t0 = mem64[a1 + 16]
+					mem64[a0 + 48] = t0
+					t0 = mem64[a1 + 24]
+					mem64[a0 + 56] = t0
+
+					a0 = ctx
+					a0 += Blake3Ctx.key
+					addr_stack @a1, frame.pblk
+					a2 = 64
+					a3 = 0
+					a4 = mem8[ctx + Blake3Ctx.flags]
+					a4 |= B3_PARENT
+					addr_stack @a5, frame.out16
+					invoke compress
+
+					addr_stack @a0, frame.out16
+					addr_stack @a1, frame.new_cv
+					t0 = mem64[a0 + 0]
+					mem64[a1 + 0] = t0
+					t0 = mem64[a0 + 8]
+					mem64[a1 + 8] = t0
+					t0 = mem64[a0 + 16]
+					mem64[a1 + 16] = t0
+					t0 = mem64[a0 + 24]
+					mem64[a1 + 24] = t0
+					cctr >>= 1
+				end
+
+				// Push new_cv onto cv_stack
+				t0 = mem8[ctx + Blake3Ctx.cv_stack_n]
+				t1 = t0
+				t1 += 1
+				mem8[ctx + Blake3Ctx.cv_stack_n] = t1
+				t0 <<= 5
+				stk_p = ctx
+				stk_p += Blake3Ctx.cv_stack
+				stk_p += t0
+				addr_stack @a0, frame.new_cv
+				t0 = mem64[a0 + 0]
+				mem64[stk_p + 0] = t0
+				t0 = mem64[a0 + 8]
+				mem64[stk_p + 8] = t0
+				t0 = mem64[a0 + 16]
+				mem64[stk_p + 16] = t0
+				t0 = mem64[a0 + 24]
+				mem64[stk_p + 24] = t0
+
+				// Reset current chunk state to key, buf_len=0, blocks_c=0
+				a0 = ctx
+				a0 += Blake3Ctx.key
+				t0 = mem64[a0 + 0]
+				mem64[ctx + 0] = t0
+				t0 = mem64[a0 + 8]
+				mem64[ctx + 8] = t0
+				t0 = mem64[a0 + 16]
+				mem64[ctx + 16] = t0
+				t0 = mem64[a0 + 24]
+				mem64[ctx + 24] = t0
+				t0 = 0
+				mem8[ctx + Blake3Ctx.buf_len] = t0
+				mem8[ctx + Blake3Ctx.blocks_c] = t0
 			end
 		end
 		ret

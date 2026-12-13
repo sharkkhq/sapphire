@@ -126,11 +126,7 @@ sha256_k:
 init:
 	do
 		let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
-		if_arch aarch64
-			addr @iv_p, sha256_iv
-		elseif_arch x86
-			lea @iv_p, [rel sha256_iv]
-		end
+		addr.near @iv_p, sha256_iv
 		idx = 0
 		while idx <u 8 do
 			tmp = mem32[iv_p + idx * 4]
@@ -155,29 +151,16 @@ compress:
 
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w: u32[64], st_p: u64, k_p: u64, f_s: u64), align 16
 			mem64[stack + frame.st_p] = st_in
-			if_arch aarch64
-				addr @tmp0, sha256_k
-			elseif_arch x86
-				lea @tmp0, [rel sha256_k]
-			end
+			addr.near @tmp0, sha256_k
 			mem64[stack + frame.k_p] = tmp0
 			addr_stack @w_p, frame.w
 
 			// 1. Load 16 big-endian u32 words from block into w[0..15]
 			idx = 0
 			while idx <u 16 do
-				t1 = mem8[blk + 0]
-				t1 <<= 8
-				tmp0 = mem8[blk + 1]
-				t1 |= tmp0
-				t1 <<= 8
-				tmp0 = mem8[blk + 2]
-				t1 |= tmp0
-				t1 <<= 8
-				tmp0 = mem8[blk + 3]
-				t1 |= tmp0
+				t1 = mem32[blk + idx * 4]
+				t1 = bswap32(t1)
 				mem32[w_p + idx * 4] = t1
-				blk += 4
 				idx += 1
 			end
 
@@ -191,16 +174,8 @@ compress:
 				tmp0 = idx
 				tmp0 -= 15
 				b = mem32[w_p + tmp0 * 4]
-				a = b
-				a >>= 7
-				tmp1 = b
-				tmp1 <<= 25
-				a |= tmp1
-				t1 = b
-				t1 >>= 18
-				tmp1 = b
-				tmp1 <<= 14
-				t1 |= tmp1
+				a = ror32(b, 7)
+				t1 = ror32(b, 18)
 				a ~= t1
 				t1 = b
 				t1 >>= 3
@@ -210,16 +185,8 @@ compress:
 				tmp0 = idx
 				tmp0 -= 2
 				b = mem32[w_p + tmp0 * 4]
-				c = b
-				c >>= 17
-				tmp1 = b
-				tmp1 <<= 15
-				c |= tmp1
-				t1 = b
-				t1 >>= 19
-				tmp1 = b
-				tmp1 <<= 13
-				t1 |= tmp1
+				c = ror32(b, 17)
+				t1 = ror32(b, 19)
 				c ~= t1
 				t1 = b
 				t1 >>= 10
@@ -238,7 +205,7 @@ compress:
 				idx += 1
 			end
 
-			// 3. Load working variables a..h = state[0..7] (all zero-extended u32)
+			// 3. Load working variables a..h = state[0..7]
 			tmp0 = mem64[stack + frame.st_p]
 			a = mem32[tmp0 + 0]
 			b = mem32[tmp0 + 4]
@@ -257,24 +224,10 @@ compress:
 				t1 = h
 
 				// Sigma1(e) = ROTR32(e, 6) ^ ROTR32(e, 11) ^ ROTR32(e, 25)
-				tmp0 = e
-				tmp0 >>= 6
-				tmp1 = e
-				tmp1 <<= 26
-				tmp0 |= tmp1
-
-				t2 = e
-				t2 >>= 11
-				tmp1 = e
-				tmp1 <<= 21
-				t2 |= tmp1
+				tmp0 = ror32(e, 6)
+				t2 = ror32(e, 11)
 				tmp0 ~= t2
-
-				t2 = e
-				t2 >>= 25
-				tmp1 = e
-				tmp1 <<= 7
-				t2 |= tmp1
+				t2 = ror32(e, 25)
 				tmp0 ~= t2
 				t1 += tmp0
 
@@ -294,24 +247,10 @@ compress:
 
 				// T2 = Sigma0(a) + Maj(a, b, c)
 				// Sigma0(a) = ROTR32(a, 2) ^ ROTR32(a, 13) ^ ROTR32(a, 22)
-				t2 = a
-				t2 >>= 2
-				tmp1 = a
-				tmp1 <<= 30
-				t2 |= tmp1
-
-				tmp0 = a
-				tmp0 >>= 13
-				tmp1 = a
-				tmp1 <<= 19
-				tmp0 |= tmp1
+				t2 = ror32(a, 2)
+				tmp0 = ror32(a, 13)
 				t2 ~= tmp0
-
-				tmp0 = a
-				tmp0 >>= 22
-				tmp1 = a
-				tmp1 <<= 10
-				tmp0 |= tmp1
+				tmp0 = ror32(a, 22)
 				t2 ~= tmp0
 
 				// Maj(a, b, c) = (a & b) | (c & (a | b))
@@ -323,21 +262,17 @@ compress:
 				tmp0 |= tmp1
 				t2 += tmp0
 
-				// Rotate state; mask new a and e to u32 so ROTR32 inputs stay zero-extended
+				// Rotate state (ror32 reads low 32 bits natively; no 64-bit masking needed)
 				h = g
 				g = mem64[stack + frame.f_s]
 				mem64[stack + frame.f_s] = e
 				e = d
 				e += t1
-				e <<= 32
-				e >>= 32
 				d = c
 				c = b
 				b = a
 				a = t1
 				a += t2
-				a <<= 32
-				a >>= 32
 
 				idx += 1
 			end
@@ -505,14 +440,8 @@ finish:
 			// Write 64-bit big-endian bit length at buf[56..63]
 			wval = mem64[ctx + Sha256Ctx.total]
 			wval <<= 3
-			idx = 8
-			while idx ~= 0 do
-				idx -= 1
-				tmp0 = idx
-				tmp0 += 56
-				mem8[buf_p + tmp0] = wval
-				wval >>= 8
-			end
+			wval = bswap64(wval)
+			mem64[buf_p + 56] = wval
 
 			a0 = ctx
 			a1 = ctx
@@ -523,21 +452,8 @@ finish:
 			idx = 0
 			while idx <u 8 do
 				wval = mem32[ctx + idx * 4]
-				tmp0 = idx
-				tmp0 <<= 2
-				tmp1 = wval
-				tmp1 >>= 24
-				mem8[outp + tmp0] = tmp1
-				tmp0 += 1
-				tmp1 = wval
-				tmp1 >>= 16
-				mem8[outp + tmp0] = tmp1
-				tmp0 += 1
-				tmp1 = wval
-				tmp1 >>= 8
-				mem8[outp + tmp0] = tmp1
-				tmp0 += 1
-				mem8[outp + tmp0] = wval
+				wval = bswap32(wval)
+				mem32[outp + idx * 4] = wval
 				idx += 1
 			end
 		end

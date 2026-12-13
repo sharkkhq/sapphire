@@ -221,98 +221,123 @@ init:
 // Lookup key in HashMap -> (val, 1) or (0, 0)
 get:
 	do
-		let hm_in @ abi.arg0, key_in @ abi.arg1
-		let hm @ abi.s0, key @ abi.s1, entries @ abi.s2, cap_mask @ abi.s3
-		let ep @ abi.arg1, idx @ abi.arg2, rem @ abi.arg3
-		let st @ abi.t0, tmp @ abi.t1
-		let h_arg @ abi.arg0, h_ret @ abi.ret0
+		let hm @ abi.arg0, key @ abi.arg1
+		let entries @ abi.arg0, ep @ abi.arg2, entries_end @ abi.arg3
+		let rem @ abi.t0, tmp @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			hm = hm_in
-			key = key_in
-			entries = mem64[hm + HashMap.entries]
-			cap_mask = mem64[hm + HashMap.cap_mask]
+		rem = mem64[hm + HashMap.cap_mask]
+		entries = mem64[hm + HashMap.entries]
 
-			h_arg = key
-			invoke hash_u64
+		// Inline SplitMix64 finalizer
+		ep = key
+		tmp = ep
+		tmp >>= 30
+		ep ~= tmp
+		movi @entries_end, 0xbf58476d1ce4e5b9
+		ep *= entries_end
+		tmp = ep
+		tmp >>= 27
+		ep ~= tmp
+		movi @entries_end, 0x94d049bb133111eb
+		ep *= entries_end
+		tmp = ep
+		tmp >>= 31
+		ep ~= tmp
 
-			idx = h_ret
-			idx &= cap_mask
-			rem = cap_mask
-			rem += 1
+		// Initial entry pointer: ep = entries + (hash & cap_mask) * 24
+		ep &= rem
+		tmp = ep
+		ep <<= 1
+		ep += tmp
+		ep <<= 3
+		ep += entries
 
-			while rem ~= 0 do
-				// ep = entries + idx * 24 (idx * 3 * 8)
-				ep = idx
-				ep <<= 1
-				ep += idx
-				ep <<= 3
-				ep += entries
+		// rem = cap, entries_end = entries + cap * 24
+		rem += 1
+		entries_end = rem
+		entries_end <<= 1
+		entries_end += rem
+		entries_end <<= 3
+		entries_end += entries
 
-				st = mem64[ep + HmEntry.state]
-				if st == EMPTY then
-					r0 = 0
-					r1 = 0
-					break
-				end
-				if st == USED then
-					tmp = mem64[ep + HmEntry.key]
-					if tmp == key then
-						r0 = mem64[ep + HmEntry.val]
-						r1 = 1
-						break
-					end
-				end
-				idx += 1
-				idx &= cap_mask
-				rem -= 1
-			end
-			if rem == 0 then
+		while rem ~= 0 do
+			tmp = mem64[ep + HmEntry.state]
+			if tmp == EMPTY then
 				r0 = 0
 				r1 = 0
+				ret
 			end
+			if tmp == USED then
+				tmp = mem64[ep + HmEntry.key]
+				if tmp == key then
+					r0 = mem64[ep + HmEntry.val]
+					r1 = 1
+					ret
+				end
+			end
+			ep += HmEntry.SIZE
+			if ep >=u entries_end then
+				ep = entries
+			end
+			rem -= 1
 		end
+		r0 = 0
+		r1 = 0
 		ret
 	end
 
 // Insert or update (key, val) in HashMap, reusing first tombstone -> (old_val, 1) or (0, 0)
 put:
 	do
-		let hm_in @ abi.arg0, key_in @ abi.arg1, val_in @ abi.arg2
-		let hm @ abi.s0, key @ abi.s1, val @ abi.s2
-		let entries @ abi.s3, first_tomb @ abi.s4
-		let ep @ abi.arg1, idx @ abi.arg2, rem @ abi.arg3
-		let st @ abi.t0, tmp @ abi.t1
-		let h_arg @ abi.arg0, h_ret @ abi.ret0
+		let hm_in @ abi.arg0, key @ abi.arg1, val_in @ abi.arg2
+		let entries @ abi.arg0, ep @ abi.arg2, entries_end @ abi.arg3
+		let hm @ abi.s0, val @ abi.s1, first_tomb @ abi.s2
+		let rem @ abi.t0, tmp @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cmask: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, align 16
 			hm = hm_in
-			key = key_in
 			val = val_in
-			entries = mem64[hm + HashMap.entries]
 			first_tomb = 0
+			rem = mem64[hm + HashMap.cap_mask]
+			entries = mem64[hm + HashMap.entries]
 
-			h_arg = key
-			invoke hash_u64
+			// Inline SplitMix64 finalizer
+			ep = key
+			tmp = ep
+			tmp >>= 30
+			ep ~= tmp
+			movi @entries_end, 0xbf58476d1ce4e5b9
+			ep *= entries_end
+			tmp = ep
+			tmp >>= 27
+			ep ~= tmp
+			movi @entries_end, 0x94d049bb133111eb
+			ep *= entries_end
+			tmp = ep
+			tmp >>= 31
+			ep ~= tmp
 
-			tmp = mem64[hm + HashMap.cap_mask]
-			mem64[stack + frame.cmask] = tmp
-			idx = h_ret
-			idx &= tmp
-			rem = tmp
+			// Initial entry pointer: ep = entries + (hash & cap_mask) * 24
+			ep &= rem
+			tmp = ep
+			ep <<= 1
+			ep += tmp
+			ep <<= 3
+			ep += entries
+
+			// rem = cap, entries_end = entries + cap * 24
 			rem += 1
+			entries_end = rem
+			entries_end <<= 1
+			entries_end += rem
+			entries_end <<= 3
+			entries_end += entries
 
 			while rem ~= 0 do
-				ep = idx
-				ep <<= 1
-				ep += idx
-				ep <<= 3
-				ep += entries
-
-				st = mem64[ep + HmEntry.state]
-				if st == EMPTY then
+				tmp = mem64[ep + HmEntry.state]
+				if tmp == EMPTY then
 					if first_tomb ~= 0 then
 						mem64[first_tomb + HmEntry.key] = key
 						mem64[first_tomb + HmEntry.val] = val
@@ -335,16 +360,16 @@ put:
 					end
 					r0 = 0
 					r1 = 1
-					break
+					goto .put_done
 				end
-				if st == USED then
+				if tmp == USED then
 					tmp = mem64[ep + HmEntry.key]
 					if tmp == key then
 						tmp = mem64[ep + HmEntry.val]
 						mem64[ep + HmEntry.val] = val
 						r0 = tmp
 						r1 = 1
-						break
+						goto .put_done
 					end
 				else
 					// TOMBSTONE
@@ -352,31 +377,31 @@ put:
 						first_tomb = ep
 					end
 				end
-				idx += 1
-				tmp = mem64[stack + frame.cmask]
-				idx &= tmp
+				ep += HmEntry.SIZE
+				if ep >=u entries_end then
+					ep = entries
+				end
 				rem -= 1
 			end
 
-			if rem == 0 then
-				if first_tomb ~= 0 then
-					mem64[first_tomb + HmEntry.key] = key
-					mem64[first_tomb + HmEntry.val] = val
-					tmp = USED
-					mem64[first_tomb + HmEntry.state] = tmp
-					tmp = mem64[hm + HashMap.len]
-					tmp += 1
-					mem64[hm + HashMap.len] = tmp
-					tmp = mem64[hm + HashMap.tombstones]
-					tmp -= 1
-					mem64[hm + HashMap.tombstones] = tmp
-					r0 = 0
-					r1 = 1
-				else
-					r0 = 0
-					r1 = 0
-				end
+			if first_tomb ~= 0 then
+				mem64[first_tomb + HmEntry.key] = key
+				mem64[first_tomb + HmEntry.val] = val
+				tmp = USED
+				mem64[first_tomb + HmEntry.state] = tmp
+				tmp = mem64[hm + HashMap.len]
+				tmp += 1
+				mem64[hm + HashMap.len] = tmp
+				tmp = mem64[hm + HashMap.tombstones]
+				tmp -= 1
+				mem64[hm + HashMap.tombstones] = tmp
+				r0 = 0
+				r1 = 1
+			else
+				r0 = 0
+				r1 = 0
 			end
+			.put_done:
 		end
 		ret
 	end
@@ -384,44 +409,59 @@ put:
 // Delete key from HashMap (marks TOMBSTONE) -> (old_val, 1) or (0, 0)
 remove:
 	do
-		let hm_in @ abi.arg0, key_in @ abi.arg1
-		let hm @ abi.s0, key @ abi.s1, entries @ abi.s2, cap_mask @ abi.s3
-		let ep @ abi.arg1, idx @ abi.arg2, rem @ abi.arg3
-		let st @ abi.t0, tmp @ abi.t1
-		let h_arg @ abi.arg0, h_ret @ abi.ret0
+		let hm_in @ abi.arg0, key @ abi.arg1
+		let entries @ abi.arg0, ep @ abi.arg2, entries_end @ abi.arg3
+		let hm @ abi.s0
+		let rem @ abi.t0, tmp @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.s0, align 16
 			hm = hm_in
-			key = key_in
+			rem = mem64[hm + HashMap.cap_mask]
 			entries = mem64[hm + HashMap.entries]
-			cap_mask = mem64[hm + HashMap.cap_mask]
 
-			h_arg = key
-			invoke hash_u64
+			// Inline SplitMix64 finalizer
+			ep = key
+			tmp = ep
+			tmp >>= 30
+			ep ~= tmp
+			movi @entries_end, 0xbf58476d1ce4e5b9
+			ep *= entries_end
+			tmp = ep
+			tmp >>= 27
+			ep ~= tmp
+			movi @entries_end, 0x94d049bb133111eb
+			ep *= entries_end
+			tmp = ep
+			tmp >>= 31
+			ep ~= tmp
 
-			idx = h_ret
-			idx &= cap_mask
-			rem = cap_mask
+			// Initial entry pointer: ep = entries + (hash & cap_mask) * 24
+			ep &= rem
+			tmp = ep
+			ep <<= 1
+			ep += tmp
+			ep <<= 3
+			ep += entries
+
+			// rem = cap, entries_end = entries + cap * 24
 			rem += 1
+			entries_end = rem
+			entries_end <<= 1
+			entries_end += rem
+			entries_end <<= 3
+			entries_end += entries
 
 			while rem ~= 0 do
-				ep = idx
-				ep <<= 1
-				ep += idx
-				ep <<= 3
-				ep += entries
-
-				st = mem64[ep + HmEntry.state]
-				if st == EMPTY then
+				tmp = mem64[ep + HmEntry.state]
+				if tmp == EMPTY then
 					r0 = 0
 					r1 = 0
-					break
+					goto .rm_done
 				end
-				if st == USED then
+				if tmp == USED then
 					tmp = mem64[ep + HmEntry.key]
 					if tmp == key then
-						r0 = mem64[ep + HmEntry.val]
 						tmp = TOMBSTONE
 						mem64[ep + HmEntry.state] = tmp
 						tmp = mem64[hm + HashMap.len]
@@ -430,18 +470,20 @@ remove:
 						tmp = mem64[hm + HashMap.tombstones]
 						tmp += 1
 						mem64[hm + HashMap.tombstones] = tmp
+						r0 = mem64[ep + HmEntry.val]
 						r1 = 1
-						break
+						goto .rm_done
 					end
 				end
-				idx += 1
-				idx &= cap_mask
+				ep += HmEntry.SIZE
+				if ep >=u entries_end then
+					ep = entries
+				end
 				rem -= 1
 			end
-			if rem == 0 then
-				r0 = 0
-				r1 = 0
-			end
+			r0 = 0
+			r1 = 0
+			.rm_done:
 		end
 		ret
 	end

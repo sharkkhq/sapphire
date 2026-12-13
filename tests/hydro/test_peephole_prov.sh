@@ -335,8 +335,8 @@ def get_fn(name: str) -> str:
 # Opt 1: opt1_branch must have ZERO boolean materialization (`t0 = 1` / `t0 = 0`) and direct const compare (`>=u 100`, `>=u 5`)
 f1 = get_fn("opt1_branch")
 assert "t0 = 1" not in f1, f"Opt 1 FAIL: boolean materialization found in opt1_branch:\n{f1}"
-assert "if t0 >=u 100 then" in f1, f"Opt 1 FAIL: missing direct const-RHS compare (>=u 100) in opt1_branch:\n{f1}"
-assert "if t0 >=u 5 then" in f1, f"Opt 1 FAIL: missing direct const-RHS compare (>=u 5) in while:\n{f1}"
+assert re.search(r"if (?:t0|r_s\d+) >=u 100 then", f1), f"Opt 1 FAIL: missing direct const-RHS compare (>=u 100) in opt1_branch:\n{f1}"
+assert re.search(r"if (?:t0|r_s\d+) >=u 5 then", f1), f"Opt 1 FAIL: missing direct const-RHS compare (>=u 5) in while:\n{f1}"
 print("  PASS (Opt 1): opt1_branch has zero 0/1 boolean materialization and uses fused const-RHS branches")
 
 # Opt 2: opt2_mem must have fused `smem32[r_s0 + 4008]`, `mem32[r_s0 + 4008] = t0`, `mem32[r_s1 + 12] = t0`, `t0 = mem32[r_s1]`
@@ -365,7 +365,7 @@ assert "t0 >>= 16\n" in f4, f"Opt 4 FAIL: missing `t0 >>= 16`:\n{f4}"
 assert "t0 &= 65535\n" in f4, f"Opt 4 FAIL: missing `t0 &= 65535`:\n{f4}"
 assert "t0 >>= 32\n" in f4, f"Opt 4 FAIL: missing `t0 >>= 32`:\n{f4}"
 assert "t0 = 0\n" in f4, f"Opt 4 FAIL: missing `t0 = 0` for % 1:\n{f4}"
-assert "t0 >>= 4\n" in f4, f"Opt 4 FAIL: missing `t0 >>= 4` for /= 16:\n{f4}"
+assert re.search(r"(?:t0|r_s\d+) >>= 4\n", f4), f"Opt 4 FAIL: missing `>>= 4` for /= 16:\n{f4}"
 print("  PASS (Opt 4): opt4_pow2 reduces unsigned pow2 / and % to shifts/masks with zero div/udiv")
 PY
 
