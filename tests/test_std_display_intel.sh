@@ -194,14 +194,16 @@ contract host_exit
 	clobbers  abi.ret0, abi.syscall_clobbers, flags
 	stack_max 0
 	stack_net 0
+	noreturn
 end
 
 contract fail_step
 	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile_gp, abi.s0, abi.lr, flags
 	stack_max 64
 	stack_net 0
+	noreturn
 end
 
 contract sim_read32
@@ -389,11 +391,9 @@ fail_step:
 			a1 := t0
 			a2 = 4
 			invoke host_write
-
-			a0 = 1
-			invoke host_exit
 		end
-		ret
+		a0 = 1
+		tail_invoke host_exit
 	end
 
 align 4

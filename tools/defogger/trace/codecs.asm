@@ -1153,6 +1153,7 @@ if_arch x86_64
     .cd_vd_skip_mode:
         // v1.1 mode: restart raw u64 base every restart_stride events
         xor esi, esi                    // blk_rem = 0 (triggers raw u64 base read)
+        xor r8d, r8d
     .cd_vds_loop:
         test r11, r11
         jz .cd_next_col

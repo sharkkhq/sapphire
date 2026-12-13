@@ -2147,6 +2147,8 @@ eval_const_expr:
                                             invoke sym_ptr
                                             s_rval := r0
                                             t0 = defs.SYMK_ENUM
+                                        else
+                                            t0 = defs.SYMK_TYPE_ALIAS
                                         end
                                     end
                                 end
@@ -3398,6 +3400,8 @@ check_expr:
                                     invoke sym_ptr
                                     mem64[stack + frame.tmp1] = r0
                                     t0 = defs.SYMK_ENUM
+                                else
+                                    t0 = defs.SYMK_TYPE_ALIAS
                                 end
                             end
                         end
@@ -4441,6 +4445,7 @@ check_stmt:
                 t1:32 = mem32[r0 + defs.AstNode.kind]
 
                 // Simple assignment to NK_IDENT initializes it (no uninit-read error)
+                t0 = mem64[stack + frame.tmp1]
                 if t0 == defs.TK_EQ then
                     if t1 == defs.NK_IDENT then
                         a1 = mem64[r0 + defs.AstNode.len]

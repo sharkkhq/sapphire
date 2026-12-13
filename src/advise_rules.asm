@@ -437,7 +437,12 @@ check_branch_to_next:
 									mem64[stack + frame.is_uncond] = u0
 									t1 &= advise.CFM_UNCOND | advise.CFM_COND
 									if t1 ~= 0 then
-										tgt = mem64[t0 + advise.CF_BRTGT]
+										u0 = mem64[t0 + advise.CF_WREGS]
+										if u0 == 0 then
+											tgt = mem64[t0 + advise.CF_BRTGT]
+										else
+											tgt = 0
+										end
 										if tgt ~= 0 then
 											u0 = 1
 											t0 = mem64[stack + frame.arch]

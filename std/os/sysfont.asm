@@ -4857,6 +4857,8 @@ else
 															invoke _sysfont_conf_cmp
 															if res <=s 0 then
 																a4 = 0
+															else
+																a4 = 1
 															end
 														end
 														if a4 == 1 then
@@ -4869,6 +4871,8 @@ else
 																invoke _sysfont_conf_cmp
 																if res >=s 0 then
 																	a4 = 0
+																else
+																	a4 = 1
 																end
 															end
 														end
@@ -6264,6 +6268,8 @@ else
 																		invoke _sysfont_be32
 																		a1 = res
 																		a3 = 1
+																	else
+																		a3 = 0
 																	end
 																end
 															end

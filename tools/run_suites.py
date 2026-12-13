@@ -217,6 +217,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-advise-lint", "bash tests/test_advise_lint.sh", 1.5),
         Suite("test-audit-m1", "bash tests/test_audit_m1.sh", 1.0),
         Suite("test-audit-m2", "bash tests/test_audit_m2.sh", 1.0),
+        Suite("test-audit-m3", "bash tests/test_audit_m3.sh", 1.0),
     ]
 
 

@@ -2238,10 +2238,8 @@ enc_ldst_fp:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			mem64[stack + frame.r15] = t0
 			t0 -= 1
@@ -2257,10 +2255,8 @@ enc_ldst_fp:
 			if_arch aarch64
 				lsr @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shr @t0, cl
-				pop rcx
 			end
 			mem64[stack + frame.r6] = t0
 			if t0 >u 4095 then
@@ -2621,10 +2617,8 @@ enc_ldst_fp:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			mem64[stack + frame.r11] = t0
 			t0 = mem64[stack + frame.r8]
@@ -2677,10 +2671,8 @@ enc_ldst_fp:
 			if_arch aarch64
 				asr @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				sar @t0, cl
-				pop rcx
 			end
 			mem64[stack + frame.r12] = t0
 			t1 = -64
@@ -3042,10 +3034,8 @@ enc_ldst_fp:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			mem64[stack + frame.r9] = t0
 			goto .a4_0d_mode
@@ -3179,10 +3169,8 @@ enc_ldst_fp:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			mem64[stack + frame.r9] = t0
 			.a4_0d_mode:
@@ -3404,10 +3392,8 @@ enc_scalar_fp3:
 			if_arch aarch64
 				lsr @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shr @t0, cl
-				pop rcx
 			end
 			a4 = t0
 			t0 = a4
@@ -5024,10 +5010,8 @@ enc_vec_3same:
 			if_arch aarch64
 				lsr @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shr @t0, cl
-				pop rcx
 			end
 			t0 &= 1
 			if t0 == 0 then
@@ -5408,10 +5392,8 @@ enc_vec_3same:
 			if_arch aarch64
 				lsr @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shr @t0, cl
-				pop rcx
 			end
 			t0 &= 1
 			if t0 == 0 then
@@ -8228,10 +8210,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsr @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shr @t0, cl
-				pop rcx
 			end
 			t0 &= 1
 			if t0 == 0 then
@@ -8480,10 +8460,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			movi @a2, 0x0f00a400
 			t0 <<= 16
@@ -8639,10 +8617,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			a4 = t0
 			t0 = 1
@@ -8650,10 +8626,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			a4 |= t0
 			movi @a2, 0x5e000400
@@ -8889,10 +8863,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			movi @a2, 0x0e000c00
 			t0 <<= 16
@@ -8919,10 +8891,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			a4 = t0
 			t0 = 1
@@ -8930,10 +8900,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			a4 |= t0
 			movi @a2, 0x0e000400
@@ -8957,10 +8925,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			a4 = t0
 			t0 = 1
@@ -8968,10 +8934,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			a4 |= t0
 			mem64[stack + frame.imm5] = a4
@@ -9019,10 +8983,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			movi @a2, 0x6e000400
 			t0 <<= 11
@@ -9065,10 +9027,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			a4 = t0
 			t0 = 1
@@ -9076,10 +9036,8 @@ enc_vec_2op:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			a4 |= t0
 			mem64[stack + frame.imm5] = a4
@@ -10228,10 +10186,8 @@ disasm_ldst_fp:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			mem64[stack + frame.r25] = t0
 			t0 = mem64[stack + frame.r26]
@@ -10437,10 +10393,8 @@ disasm_ldst_fp:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			a4 = t0
 			if a4 == 0 then
@@ -10762,10 +10716,8 @@ disasm_ldst_fp:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			mem64[stack + frame.r26] = t0
 			goto .d4_0d_mem
@@ -10910,10 +10862,8 @@ disasm_ldst_fp:
 			if_arch aarch64
 				lsl @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shl @t0, cl
-				pop rcx
 			end
 			mem64[stack + frame.r26] = t0
 			invoke sys.out_dec
@@ -13179,10 +13129,8 @@ disasm_vec_misc:
 			if_arch aarch64
 				lsr @t0, @t0, @t1
 			elseif_arch x86
-				push rcx
 				mov rcx, @t1
 				shr @t0, cl
-				pop rcx
 			end
 			a2 = t0
 			a0 = rn
@@ -14565,10 +14513,8 @@ disasm_vec_2reg:
 						if_arch aarch64
 							lsl @t0, @t0, @t1
 						elseif_arch x86
-							push rcx
 							mov rcx, @t1
 							shl @t0, cl
-							pop rcx
 						end
 						a0 = t0
 						invoke sys.out_dec

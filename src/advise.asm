@@ -34,7 +34,7 @@ CF_RFLAGS    = 24
 CF_KFLAGS    = 32
 CF_RREGS     = 40
 CF_WREGS     = 48
-CF_META      = 56   // bit0=escapes, bit1=uncond_br, bit2=cond_br, bit3=call, bit4=ret
+CF_META      = 56   // bit0=escapes, bit1=uncond_br, bit2=cond_br, bit3=call, bit4=ret, bit5=passthru
 CF_BRTGT     = 64   // branch target Expr*
 CF_LIVE_F    = 72   // lo32=live_in_f, hi32=live_out_f
 CF_LIVE_R    = 80   // lo32=reg_live_in, hi32=reg_live_out
@@ -45,6 +45,7 @@ CFM_UNCOND   = 2
 CFM_COND     = 4
 CFM_CALL     = 8
 CFM_RET      = 16
+CFM_PASSTHRU = 32
 
 // ---- ContractState Layout (864 bytes) ----
 CS_VISITED = 0
@@ -74,7 +75,7 @@ FD_EVS  = 48
 FD_CS   = 56
 FD_SIZE = 64
 
-// ---- AdviseCtx Layout (112 bytes) ----
+// ---- AdviseCtx Layout (128 bytes) ----
 AC_ORIG_BIN   = 0
 AC_SYM2STMT   = 8
 AC_CFG        = 16
@@ -89,7 +90,8 @@ AC_EDITS      = 80
 AC_EDIT_LEN   = 88
 AC_EDIT_CAP   = 96
 AC_FIND_CAP   = 104
-AC_SIZE       = 112
+AC_TRIM_LINES = 112 // LineSpan* cached trimmed lines for active file in run_lint
+AC_SIZE       = 128
 
 // ============================================================================
 // Portable Contracts (38 self-contained routines; eval_pure_i64, eval_pure_u32
@@ -756,6 +758,11 @@ is_suppressed_at:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
 		let ent @ abi.arg3, t0 @ abi.t0
 		let file @ abi.s0, line @ abi.s1, rule @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+		t0 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
+		if t0 == 0 then
+			r0 = 0
+			ret
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arr: u64, ent_sp: u64, found: u64), align 16
 			file = a0
 			line = a1
@@ -2366,7 +2373,7 @@ analyze_x86_cfg_entry:
 									mem64[stack + frame.mode] = t0
 								end
 							else
-								// j<cc>
+								// j<cc> / jrcxz / jecxz / jcxz
 								aux = 0
 								u0 = mem8[mnem]
 								if u0 == 'j' then
@@ -2383,6 +2390,87 @@ analyze_x86_cfg_entry:
 												t0 = mem64[ops + x86_enc.XO_BASE_CLS]
 												mem64[rec + CF_BRTGT] = t0
 												aux = 1
+											else
+												addr.near @aux, d_ax_jcxz_tbl
+												t0 = 0
+												a1 = mem64[aux]
+												while a1 ~= 0 do
+													addr.near @a0, d_ax_jcxz_tbl
+													a1 += a0
+													a0 = mnem
+													invoke sys.streq
+													if r0 ~= 0 then
+														t0 = 1
+														break
+													end
+													aux += 8
+													a1 = mem64[aux]
+												end
+												if t0 ~= 0 then
+													t0 = 1 << 1
+													mem64[rec + CF_RREGS] = t0
+													t0 = CFM_COND
+													mem64[rec + CF_META] = t0
+													t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+													mem64[rec + CF_BRTGT] = t0
+													aux = 1
+												else
+													aux = 0
+												end
+											end
+										end
+									end
+								end
+								if aux == 0 then
+									// loop / loope / loopz / loopne / loopnz
+									u0 = mem8[mnem]
+									if u0 == 'l' then
+										if nops == 1 then
+											t0 = mem64[ops + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_IMM then
+												a0 = mnem
+												addr.near @a1, d_xm_loop
+												invoke sys.streq
+												if r0 ~= 0 then
+													t0 = 1 << 1
+													mem64[rec + CF_RREGS] = t0
+													mem64[rec + CF_WREGS] = t0
+													t0 = CFM_COND
+													mem64[rec + CF_META] = t0
+													t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+													mem64[rec + CF_BRTGT] = t0
+													aux = 1
+												else
+													addr.near @aux, d_ax_loopcc_tbl
+													t0 = 0
+													a1 = mem64[aux]
+													while a1 ~= 0 do
+														addr.near @a0, d_ax_loopcc_tbl
+														a1 += a0
+														a0 = mnem
+														invoke sys.streq
+														if r0 ~= 0 then
+															t0 = 1
+															break
+														end
+														aux += 8
+														a1 = mem64[aux]
+													end
+													if t0 ~= 0 then
+														t0 = XF_ZF
+														mem64[rec + CF_RFLAGS] = t0
+														t0 = 1 << 1
+														mem64[rec + CF_RREGS] = t0
+														mem64[rec + CF_WREGS] = t0
+														t0 = CFM_COND
+														mem64[rec + CF_META] = t0
+														t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+														mem64[rec + CF_BRTGT] = t0
+														aux = 1
+													else
+														aux = 0
+													end
+												end
 											end
 										end
 									end
@@ -2661,22 +2749,34 @@ d_ax_mov_tbl:
 	qword m_mov - d_ax_mov_tbl, xm_movzx - d_ax_mov_tbl, xm_movsx - d_ax_mov_tbl, xm_movsxd - d_ax_mov_tbl, xm_lea - d_ax_mov_tbl, 0
 d_ax_alu_tbl:
 	qword m_cmp - d_ax_alu_tbl, xm_test - d_ax_alu_tbl, m_add - d_ax_alu_tbl, m_sub - d_ax_alu_tbl, m_and - d_ax_alu_tbl, d_xm_or - d_ax_alu_tbl, 0
+d_ax_jcxz_tbl:
+	qword d_xm_jrcxz - d_ax_jcxz_tbl, d_xm_jecxz - d_ax_jcxz_tbl, d_xm_jcxz - d_ax_jcxz_tbl, 0
+d_ax_loopcc_tbl:
+	qword d_xm_loope - d_ax_loopcc_tbl, d_xm_loopz - d_ax_loopcc_tbl, d_xm_loopne - d_ax_loopcc_tbl, d_xm_loopnz - d_ax_loopcc_tbl, 0
 
-xm_call:   byte "call",0
-xm_jmp:    byte "jmp",0
-xm_set:    byte "set",0
-xm_cmov:   byte "cmov",0
-xm_movzx:  byte "movzx",0
-xm_movsx:  byte "movsx",0
-xm_movsxd: byte "movsxd",0
-xm_lea:    byte "lea",0
-xm_push:   byte "push",0
-xm_pop:    byte "pop",0
-xm_test:   byte "test",0
+xm_call:     byte "call",0
+xm_jmp:      byte "jmp",0
+xm_set:      byte "set",0
+xm_cmov:     byte "cmov",0
+xm_movzx:    byte "movzx",0
+xm_movsx:    byte "movsx",0
+xm_movsxd:   byte "movsxd",0
+xm_lea:      byte "lea",0
+xm_push:     byte "push",0
+xm_pop:      byte "pop",0
+xm_test:     byte "test",0
 d_xm_or:     byte "or",0
 d_xm_xor:    byte "xor",0
 d_xm_inc:    byte "inc",0
 d_xm_dec:    byte "dec",0
+d_xm_jrcxz:  byte "jrcxz",0
+d_xm_jecxz:  byte "jecxz",0
+d_xm_jcxz:   byte "jcxz",0
+d_xm_loop:   byte "loop",0
+d_xm_loope:  byte "loope",0
+d_xm_loopz:  byte "loopz",0
+d_xm_loopne: byte "loopne",0
+d_xm_loopnz: byte "loopnz",0
 
 align 4
 // build_cfg(arg0=AdviseCtx*)
@@ -2765,10 +2865,16 @@ build_cfg:
 				mem64[stack + frame.st_sp] = r0
 				t0 = mem64[r0 + sapphire.SN_KIND]
 				if t0 == 0 then
-					// STMT_LABEL -> fallthrough
+					// STMT_LABEL -> fallthrough (passthru)
+					t0 = mem64[stack + frame.rec_sp]
+					t1 = CFM_PASSTHRU
+					mem64[t0 + CF_META] = t1
 					u0 = 1
 				else
 					if t0 == sapphire.STMT_ANCHOR then
+						t0 = mem64[stack + frame.rec_sp]
+						t1 = CFM_PASSTHRU
+						mem64[t0 + CF_META] = t1
 						u0 = 1
 					else
 						if t0 == sapphire.STMT_INSN then
@@ -2918,29 +3024,18 @@ build_cfg:
 					t1 = CF_SIZE
 					t0 *= t1
 					t0 += cfg
-					mem64[stack + frame.rec_sp] = t0
-					a0 = idx
-					invoke core.stmt_ptr
-					t1 = mem64[r0 + sapphire.SN_KIND]
-					t0 = mem64[stack + frame.rec_sp]
-					if t1 == 0 then
+					u1 = mem64[t0 + CF_META]
+					u2 = u1
+					u2 &= CFM_PASSTHRU
+					if u2 ~= 0 then
 						u0 = 1
 					else
-						if t1 == sapphire.STMT_ANCHOR then
-							u0 = 1
+						u2 = u1
+						u2 &= CFM_ESCAPES
+						if u2 ~= 0 then
+							u0 = 2
 						else
-							if t1 == sapphire.STMT_INSN then
-								u1 = mem64[t0 + CF_META]
-								u2 = u1
-								u2 &= CFM_ESCAPES
-								if u2 ~= 0 then
-									u0 = 2
-								else
-									u0 = 0
-								end
-							else
-								u0 = 2
-							end
+							u0 = 0
 						end
 					end
 
@@ -3552,75 +3647,61 @@ check_region_features:
 					t0 = mem64[state + sapphire.ST_ARCH]
 					mem64[stack + frame.arch] = t0
 
-					// Allocate eff_req[reg_len]
-					a0 = reg_len
-					a0 <<= 3
-					invoke sys.alloc
-					eff_req = r0
+					// Fast path: skip region-feature analysis when no region has REG_ATTR_HAS_REQUIRES
+					t1 = 0
 					idx = 0
 					while idx <s reg_len do
 						a0 = idx
 						invoke core.reg_ptr
-						t0 = mem64[r0 + sapphire.RG_REQS]
-						mem64[eff_req + idx * 8] = t0
+						t0 = mem64[r0 + sapphire.RG_ATTRS]
+						t0 &= sapphire.REG_ATTR_HAS_REQUIRES
+						if t0 ~= 0 then
+							t1 = 1
+							break
+						end
 						idx += 1
 					end
-
-					// Direct x86 instruction features per region
-					t0 = mem64[stack + frame.arch]
-					if t0 == 0 then
-						idx = 0
-						while idx <s stmt_len do
-							a0 = idx
-							invoke core.stmt_ptr
-							t0 = mem64[r0 + sapphire.SN_KIND]
-							if t0 == sapphire.STMT_INSN then
-								t0 = mem64[r0 + sapphire.SN_SRC_REG]
-								if t0 >=s 0 then
-									if t0 <s reg_len then
-										mem64[stack + frame.ridx] = t0
-										a0 = mem64[r0 + sapphire.SN_ARG1]
-										if a0 ~= 0 then
-											invoke x86_insn_req_features
-											t0 = mem64[stack + frame.ridx]
-											t1 = mem64[eff_req + t0 * 8]
-											t1 |= r0
-											mem64[eff_req + t0 * 8] = t1
-										end
-									end
-								end
-							end
-							idx += 1
-						end
-					end
-
-					// Transitive closure over direct calls/branches across regions
-					t0 = 1
-					mem64[stack + frame.chg] = t0
-					while t0 ~= 0 do
+					if t1 ~= 0 then
+						// Allocate eff_req[reg_len]
+						a0 = reg_len
+						a0 <<= 3
+						invoke sys.alloc
+						eff_req = r0
 						t0 = 0
 						mem64[stack + frame.chg] = t0
 						idx = 0
-						while idx <s stmt_len do
+						while idx <s reg_len do
 							a0 = idx
-							invoke core.stmt_ptr
-							t0 = mem64[r0 + sapphire.SN_SRC_REG]
-							if t0 >=s 0 then
-								if t0 <s reg_len then
-									mem64[stack + frame.ridx] = t0
-									a0 := r0
-									invoke stmt_direct_target_sym
-									if r0 >=s 0 then
-										a0 := r0
-										invoke core.sym_ptr
-										t1 = mem64[r0 + sapphire.SM_REG_IDX]
-										if t1 >=s 0 then
-											if t1 <s reg_len then
-												t0 = mem64[stack + frame.ridx]
-												u0 = mem64[eff_req + t0 * 8]
-												t1 = mem64[eff_req + t1 * 8]
-												t1 |= u0
-												if t1 ~= u0 then
+							invoke core.reg_ptr
+							t0 = mem64[r0 + sapphire.RG_REQS]
+							mem64[eff_req + idx * 8] = t0
+							if t0 ~= 0 then
+								t1 = 1
+								mem64[stack + frame.chg] = t1
+							end
+							idx += 1
+						end
+
+						// Direct x86 instruction features per region
+						t0 = mem64[stack + frame.arch]
+						if t0 == 0 then
+							idx = 0
+							while idx <s stmt_len do
+								a0 = idx
+								invoke core.stmt_ptr
+								t0 = mem64[r0 + sapphire.SN_KIND]
+								if t0 == sapphire.STMT_INSN then
+									t0 = mem64[r0 + sapphire.SN_SRC_REG]
+									if t0 >=s 0 then
+										if t0 <s reg_len then
+											mem64[stack + frame.ridx] = t0
+											a0 = mem64[r0 + sapphire.SN_ARG1]
+											if a0 ~= 0 then
+												invoke x86_insn_req_features
+												if r0 ~= 0 then
+													t0 = mem64[stack + frame.ridx]
+													t1 = mem64[eff_req + t0 * 8]
+													t1 |= r0
 													mem64[eff_req + t0 * 8] = t1
 													t1 = 1
 													mem64[stack + frame.chg] = t1
@@ -3629,15 +3710,53 @@ check_region_features:
 										end
 									end
 								end
+								idx += 1
 							end
-							idx += 1
 						end
-						t0 = mem64[stack + frame.chg]
-					end
 
-					// Scan statements in regions with REG_ATTR_HAS_REQUIRES
-					idx = 0
-					while idx <s stmt_len do
+						// Transitive closure over direct calls/branches across regions (skipped when all eff_req == 0)
+						t0 = mem64[stack + frame.chg]
+						while t0 ~= 0 do
+							t0 = 0
+							mem64[stack + frame.chg] = t0
+							idx = 0
+							while idx <s stmt_len do
+								a0 = idx
+								invoke core.stmt_ptr
+								t0 = mem64[r0 + sapphire.SN_SRC_REG]
+								if t0 >=s 0 then
+									if t0 <s reg_len then
+										mem64[stack + frame.ridx] = t0
+										a0 := r0
+										invoke stmt_direct_target_sym
+										if r0 >=s 0 then
+											a0 := r0
+											invoke core.sym_ptr
+											t1 = mem64[r0 + sapphire.SM_REG_IDX]
+											if t1 >=s 0 then
+												if t1 <s reg_len then
+													t0 = mem64[stack + frame.ridx]
+													u0 = mem64[eff_req + t0 * 8]
+													t1 = mem64[eff_req + t1 * 8]
+													t1 |= u0
+													if t1 ~= u0 then
+														mem64[eff_req + t0 * 8] = t1
+														t1 = 1
+														mem64[stack + frame.chg] = t1
+													end
+												end
+											end
+										end
+									end
+								end
+								idx += 1
+							end
+							t0 = mem64[stack + frame.chg]
+						end
+
+						// Scan statements in regions with REG_ATTR_HAS_REQUIRES
+						idx = 0
+						while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
 						mem64[stack + frame.st_sp] = r0
@@ -3812,6 +3931,7 @@ check_region_features:
 							end
 						end
 						idx += 1
+					end
 					end
 				end
 			end
@@ -4092,7 +4212,26 @@ check_region_features:
 														end
 														// xchg / xadd also write op1!
 														t0 = mem64[eff_req + x86_enc.XI_NOPS]
-														if t0 >=s 2 then
+														if t0 == 0 then
+															// Implicit GP writes for 0-op instructions: cpuid (eax/ecx/edx/rbx), leave (rsp/rbp)
+															a0 = mem64[stack + frame.aux]
+															addr.near @a1, d_pc_cpuid
+															invoke sys.streq
+															if r0 ~= 0 then
+																t1 = mem64[stack + frame.emitted]
+																t1 |= 0x0F
+																mem64[stack + frame.emitted] = t1
+															else
+																a0 = mem64[stack + frame.aux]
+																addr.near @a1, d_pc_leave
+																invoke sys.streq
+																if r0 ~= 0 then
+																	t1 = mem64[stack + frame.emitted]
+																	t1 |= 0x30
+																	mem64[stack + frame.emitted] = t1
+																end
+															end
+														elseif t0 >=s 2 then
 															a0 = mem64[stack + frame.aux]
 															addr.near @a1, d_pc_xchg
 															invoke sys.streq
@@ -4203,40 +4342,46 @@ check_region_features:
 															end
 														end
 													end
-													// ldp / ldnp / ldpsw / ldxp / ldaxp also write op1!
+													// ldp/ldnp/ldpsw/ldxp/ldaxp & LSE atomics (swp*, ldadd*, ..., casp*) also write op1!
 													t0 = mem64[eff_req + a64_enc.AI_NOPS]
 													if t0 >=s 2 then
-														addr.near @reg_len, d_pc_a64_dst2
-														a1 = mem64[reg_len]
-														while a1 ~= 0 do
-															addr.near @a0, d_pc_a64_dst2
-															a1 += a0
-															a0 = mem64[stack + frame.aux]
-															invoke sys.streq
-															if r0 ~= 0 then
-																a2 = eff_req
-																a2 += a64_enc.AI_OPS + a64_enc.AO_SIZE
-																t1 = mem64[a2 + a64_enc.AO_KIND]
-																if t1 == a64_enc.AOP_REG then
-																	t1 = mem64[a2 + a64_enc.AO_A]
-																	if t1 == a64_enc.RCLS_X then
-																		goto .pc_a64_o1
-																	elseif t1 == a64_enc.RCLS_W then
-																		.pc_a64_o1:
-																		t1 = mem64[a2 + a64_enc.AO_B]
-																		if t1 <u 31 then
-																			addr.near @u0, d_bit32_tbl
-																			t0 = mem32[u0 + t1 * 4]
-																			t1 = mem64[stack + frame.emitted]
-																			t1 |= t0
-																			mem64[stack + frame.emitted] = t1
+														a2 = eff_req
+														a2 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+														t1 = mem64[a2 + a64_enc.AO_KIND]
+														if t1 == a64_enc.AOP_REG then
+															t1 = mem64[a2 + a64_enc.AO_A]
+															if t1 == a64_enc.RCLS_X then
+																goto .pc_a64_o1_chk
+															elseif t1 == a64_enc.RCLS_W then
+																.pc_a64_o1_chk:
+																t1 = mem64[a2 + a64_enc.AO_B]
+																if t1 <u 31 then
+																	addr.near @u0, d_bit32_tbl
+																	t0 = mem32[u0 + t1 * 4]
+																	t1 = mem64[stack + frame.avail]
+																	t1 &= t0
+																	if t1 ~= 0 then
+																		mem64[stack + frame.miss] = t0
+																		addr.near @reg_len, d_pc_a64_dst2
+																		a1 = mem64[reg_len]
+																		while a1 ~= 0 do
+																			addr.near @a0, d_pc_a64_dst2
+																			a1 += a0
+																			a0 = mem64[stack + frame.aux]
+																			invoke str_has_prefix
+																			if r0 ~= 0 then
+																				t0 = mem64[stack + frame.miss]
+																				t1 = mem64[stack + frame.emitted]
+																				t1 |= t0
+																				mem64[stack + frame.emitted] = t1
+																				break
+																			end
+																			reg_len += 8
+																			a1 = mem64[reg_len]
 																		end
 																	end
 																end
-																break
 															end
-															reg_len += 8
-															a1 = mem64[reg_len]
 														end
 													end
 												end
@@ -4401,6 +4546,8 @@ d_s_ac_evs: byte "distinct `let` aliases map to the same physical register on th
 d_s_ac_cs:  byte "correctness (prevents silent cross-architecture register corruption)", 0
 d_pc_xchg:   byte "xchg", 0
 d_pc_xadd:   byte "xadd", 0
+d_pc_cpuid:  byte "cpuid", 0
+d_pc_leave:  byte "leave", 0
 align 8
 d_pc_x86_nodst:
 	qword .px_cmp - d_pc_x86_nodst, .px_test - d_pc_x86_nodst, .px_push - d_pc_x86_nodst, .px_call - d_pc_x86_nodst, .px_ret - d_pc_x86_nodst, .px_iret - d_pc_x86_nodst, .px_iretq - d_pc_x86_nodst, .px_iretd - d_pc_x86_nodst, .px_iretw - d_pc_x86_nodst
@@ -4484,12 +4631,24 @@ d_pc_a64_nodst:
 .pa_at:     byte "at", 0
 align 8
 d_pc_a64_dst2:
-	qword .pd_ldp - d_pc_a64_dst2, .pd_ldnp - d_pc_a64_dst2, .pd_ldpsw - d_pc_a64_dst2, .pd_ldxp - d_pc_a64_dst2, .pd_ldaxp - d_pc_a64_dst2, 0
-.pd_ldp:   byte "ldp", 0
-.pd_ldnp:  byte "ldnp", 0
-.pd_ldpsw: byte "ldpsw", 0
-.pd_ldxp:  byte "ldxp", 0
-.pd_ldaxp: byte "ldaxp", 0
+	qword .pd_ldp - d_pc_a64_dst2, .pd_ldnp - d_pc_a64_dst2, .pd_ldxp - d_pc_a64_dst2, .pd_ldaxp - d_pc_a64_dst2
+	qword .pd_swp - d_pc_a64_dst2, .pd_ldadd - d_pc_a64_dst2, .pd_ldclr - d_pc_a64_dst2, .pd_ldeor - d_pc_a64_dst2
+	qword .pd_ldset - d_pc_a64_dst2, .pd_ldsmax - d_pc_a64_dst2, .pd_ldsmin - d_pc_a64_dst2, .pd_ldumax - d_pc_a64_dst2
+	qword .pd_ldumin - d_pc_a64_dst2, .pd_casp - d_pc_a64_dst2, 0
+.pd_ldp:    byte "ldp", 0
+.pd_ldnp:   byte "ldnp", 0
+.pd_ldxp:   byte "ldxp", 0
+.pd_ldaxp:  byte "ldaxp", 0
+.pd_swp:    byte "swp", 0
+.pd_ldadd:  byte "ldadd", 0
+.pd_ldclr:  byte "ldclr", 0
+.pd_ldeor:  byte "ldeor", 0
+.pd_ldset:  byte "ldset", 0
+.pd_ldsmax: byte "ldsmax", 0
+.pd_ldsmin: byte "ldsmin", 0
+.pd_ldumax: byte "ldumax", 0
+.pd_ldumin: byte "ldumin", 0
+.pd_casp:   byte "casp", 0
 
 d_r_nosimd: byte "no-simd", 0
 d_s_ns_m1:  byte "FP/SIMD instruction '", 0

@@ -283,7 +283,7 @@
       "src": "src/advise_contracts.asm"
     },
     "expected": {
-      "wp20b_contracts.": 41
+      "wp20b_contracts.": 43
     },
     "require_zero_findings": true,
     "seed_mode": "diff_exact_strict_hide_imm"

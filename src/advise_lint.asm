@@ -78,6 +78,14 @@ contract trim_code_span
 	stack_net 0
 end
 
+contract build_trimmed_lines
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
 contract next_tok_span
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0, abi.ret1, abi.arg3
@@ -583,6 +591,42 @@ trim_code_span:
 	end
 
 align 4
+// build_trimmed_lines(arg0=lines, arg1=nlines) -> ret0=LineSpan* trimmed cache
+build_trimmed_lines:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let lines @ abi.s0, nlines @ abi.s1, out @ abi.s2, i @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			lines = a0
+			nlines = a1
+			a0 = nlines
+			a0 <<= 4
+			if a0 == 0 then
+				a0 = 16
+			end
+			invoke sys.alloc
+			out = r0
+			i = 0
+			while i <s nlines do
+				t0 = i
+				t0 <<= 4
+				t0 += lines
+				a0 = mem64[t0 + advise_fix.LS_PTR]
+				a1 = mem64[t0 + advise_fix.LS_LEN]
+				invoke trim_code_span
+				t0 = i
+				t0 <<= 4
+				t0 += out
+				mem64[t0 + advise_fix.LS_PTR] = r0
+				mem64[t0 + advise_fix.LS_LEN] = r1
+				i += 1
+			end
+			r0 = out
+		end
+		ret
+	end
+
+align 4
 // next_tok_span(arg0=ptr, arg1=len, arg2=pos) -> ret0=tok_ptr, ret1=tok_len, arg3=next_pos
 // Reads next identifier (`[A-Za-z0-9_.]`), integer, quoted string, or 1-2 char operator (`==`).
 next_tok_span:
@@ -1033,10 +1077,10 @@ check_redundant_bits64:
 				// Line i: `if_arch x86`
 				t0 = i
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				a0 := r0
@@ -1078,10 +1122,10 @@ check_redundant_bits64:
 				t0 = i
 				t0 += 1
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				a0 := r0
@@ -1123,10 +1167,10 @@ check_redundant_bits64:
 				t0 = i
 				t0 += 2
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				a0 := r0
 				a1 := r1
 				addr.near @a2, kw_end
@@ -1210,10 +1254,10 @@ check_redundant_sys_trap:
 				// Line i: `if_arch x86` or `if_arch aarch64`
 				t0 = i
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				a0 := r0
@@ -1267,10 +1311,10 @@ check_redundant_sys_trap:
 				t0 = i
 				t0 += 1
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				a0 := r0
@@ -1304,10 +1348,10 @@ check_redundant_sys_trap:
 				t0 = i
 				t0 += 2
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				a0 := r0
@@ -1345,10 +1389,10 @@ check_redundant_sys_trap:
 				t0 = i
 				t0 += 3
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				a0 := r0
@@ -1384,10 +1428,10 @@ check_redundant_sys_trap:
 				t0 = i
 				t0 += 4
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				a0 := r0
 				a1 := r1
 				addr.near @a2, kw_end
@@ -1501,10 +1545,10 @@ check_contract_volatile_gp:
 			while i <s nlines do
 				t0 = i
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				if r1 == 0 then
@@ -1899,10 +1943,10 @@ check_dead_import:
 			while i <s nlines do
 				t0 = i
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				if r1 == 0 then
@@ -2067,10 +2111,10 @@ check_relative_pkg_import:
 			while i <s nlines do
 				t0 = i
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				if r1 == 0 then
@@ -2357,10 +2401,10 @@ check_hydro_drift:
 				t0 = i
 				t0 += 1
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				a0 := r0
@@ -2480,10 +2524,10 @@ check_tail_jump_alias:
 			while i <s nlines do
 				t0 = i
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				if r1 == 0 then
@@ -2583,10 +2627,10 @@ check_tail_jump_alias:
 				t0 = i
 				t0 += 1
 				t0 <<= 4
-				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				a0 = mem64[ctx + advise.AC_TRIM_LINES]
+				t0 += a0
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				a0 := r0
@@ -3496,9 +3540,8 @@ check_pin_safety:
 				t0 = i
 				t0 <<= 4
 				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				if r1 == 0 then
@@ -3612,9 +3655,8 @@ check_match_opportunity:
 				t0 = i
 				t0 <<= 4
 				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				if r1 == 0 then
@@ -3699,9 +3741,8 @@ check_match_opportunity:
 				while t0 <s nlines do
 					t0 <<= 4
 					t0 += lines
-					a0 = mem64[t0 + advise_fix.LS_PTR]
-					a1 = mem64[t0 + advise_fix.LS_LEN]
-					invoke trim_code_span
+					r0 = mem64[t0 + advise_fix.LS_PTR]
+					r1 = mem64[t0 + advise_fix.LS_LEN]
 					mem64[stack + frame.cptr] = r0
 					mem64[stack + frame.clen] = r1
 					if r1 == 0 then
@@ -3894,9 +3935,8 @@ check_enum_opportunity:
 					t0 = i
 					t0 <<= 4
 					t0 += lines
-					a0 = mem64[t0 + advise_fix.LS_PTR]
-					a1 = mem64[t0 + advise_fix.LS_LEN]
-					invoke trim_code_span
+					r0 = mem64[t0 + advise_fix.LS_PTR]
+					r1 = mem64[t0 + advise_fix.LS_LEN]
 					mem64[stack + frame.cptr] = r0
 					mem64[stack + frame.clen] = r1
 					if r1 ~= 0 then
@@ -4073,9 +4113,8 @@ check_manual_prologue:
 				t0 = i
 				t0 <<= 4
 				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				if r1 == 0 then
@@ -4203,9 +4242,8 @@ check_manual_prologue:
 					while t0 <s a2 do
 						t0 <<= 4
 						t0 += lines
-						a0 = mem64[t0 + advise_fix.LS_PTR]
-						a1 = mem64[t0 + advise_fix.LS_LEN]
-						invoke trim_code_span
+						r0 = mem64[t0 + advise_fix.LS_PTR]
+						r1 = mem64[t0 + advise_fix.LS_LEN]
 						mem64[stack + frame.cptr] = r0
 						mem64[stack + frame.clen] = r1
 						if r1 ~= 0 then
@@ -4297,9 +4335,8 @@ check_manual_iat:
 				t0 = i
 				t0 <<= 4
 				t0 += lines
-				a0 = mem64[t0 + advise_fix.LS_PTR]
-				a1 = mem64[t0 + advise_fix.LS_LEN]
-				invoke trim_code_span
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				if r1 == 0 then
@@ -4433,7 +4470,7 @@ run_lint:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let ctx @ abi.s0, flg @ abi.s1, midx @ abi.s2, mlen @ abi.s3, file @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pin_only: u64, src: u64, slen: u64, lines: u64, nlines: u64, do_pin: u64, modp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pin_only: u64, src: u64, slen: u64, lines: u64, nlines: u64, tlines: u64, do_pin: u64, modp: u64), align 16
 			ctx = a0
 			mem64[stack + frame.pin_only] = a1
 			flg = mem64[state + sapphire.ST_ADV_FLAGS]
@@ -4453,16 +4490,6 @@ run_lint:
 					mem64[stack + frame.src] = t0
 					if file ~= 0 then
 						if t0 ~= 0 then
-							a0 = t0
-							invoke sys.strlen
-							mem64[stack + frame.slen] = r0
-
-							a1 = r0
-							a0 = mem64[stack + frame.src]
-							invoke advise_fix.split_lines
-							mem64[stack + frame.lines] = r0
-							mem64[stack + frame.nlines] = r1
-
 							// Check if std-pin-safety applies to this module
 							t0 = flg
 							t0 &= sapphire.ADVF_PIN_SAFE
@@ -4483,10 +4510,36 @@ run_lint:
 							end
 							mem64[stack + frame.do_pin] = t0
 
+							// Skip line splitting/trimming when pin_only != 0 and do_pin == 0
+							if t0 == 0 then
+								a0 = mem64[stack + frame.pin_only]
+								if a0 ~= 0 then
+									midx += 1
+									continue
+								end
+							end
+
+							a0 = mem64[stack + frame.src]
+							invoke sys.strlen
+							mem64[stack + frame.slen] = r0
+
+							a1 = r0
+							a0 = mem64[stack + frame.src]
+							invoke advise_fix.split_lines
+							mem64[stack + frame.lines] = r0
+							mem64[stack + frame.nlines] = r1
+
+							a0 := r0
+							a1 := r1
+							invoke build_trimmed_lines
+							mem64[stack + frame.tlines] = r0
+							mem64[ctx + advise.AC_TRIM_LINES] = r0
+
+							t0 = mem64[stack + frame.do_pin]
 							if t0 ~= 0 then
 								a0 = ctx
 								a1 = file
-								a2 = mem64[stack + frame.lines]
+								a2 = mem64[stack + frame.tlines]
 								a3 = mem64[stack + frame.nlines]
 								a4 = 0
 								invoke check_pin_safety
@@ -4561,28 +4614,28 @@ run_lint:
 
 								a0 = ctx
 								a1 = file
-								a2 = mem64[stack + frame.lines]
+								a2 = mem64[stack + frame.tlines]
 								a3 = mem64[stack + frame.nlines]
 								a4 = 0
 								invoke check_match_opportunity
 
 								a0 = ctx
 								a1 = file
-								a2 = mem64[stack + frame.lines]
+								a2 = mem64[stack + frame.tlines]
 								a3 = mem64[stack + frame.nlines]
 								a4 = 0
 								invoke check_enum_opportunity
 
 								a0 = ctx
 								a1 = file
-								a2 = mem64[stack + frame.lines]
+								a2 = mem64[stack + frame.tlines]
 								a3 = mem64[stack + frame.nlines]
 								a4 = 0
 								invoke check_manual_prologue
 
 								a0 = ctx
 								a1 = file
-								a2 = mem64[stack + frame.lines]
+								a2 = mem64[stack + frame.tlines]
 								a3 = mem64[stack + frame.nlines]
 								a4 = 0
 								invoke check_manual_iat

@@ -48,7 +48,7 @@ PFA_EVS  = PushFindingArgs.evs
 PFA_CS   = PushFindingArgs.cs
 PFA_SIZE = PushFindingArgs.SIZE
 
-// ContractCheckCtx (1248 bytes, stack-allocated in check_contracts)
+// ContractCheckCtx (1280 bytes, stack-allocated in check_contracts)
 assert advise.CS_SIZE == 864
 struct ContractCheckCtx
 	ctx:            u64         // AdviseCtx*
@@ -102,8 +102,10 @@ struct ContractCheckCtx
 	pool_map:       u64         // u64[stmt_len+1]: (slot << 32) | gen
 	pool_len:       u64         // pool slots used by current contract
 	pool_cap:       u64         // pool capacity (initial 4096, grows by 2x)
+	in_wl:          u64         // u8[stmt_len+1]: 1 while stmt_idx is queued in wl
+	viol_clob:      u64         // ClobOrigin* snapshot (512 B) for first read violation
 end
-assert ContractCheckCtx.SIZE == 1264
+assert ContractCheckCtx.SIZE == 1280
 CCC_CTX            = ContractCheckCtx.ctx
 CCC_CONTRACTS      = ContractCheckCtx.contracts
 CCC_CONTRACT_LEN   = ContractCheckCtx.contract_len
@@ -155,6 +157,8 @@ CCC_READ_VIOL_MASK = ContractCheckCtx.read_viol_mask
 CCC_POOL_MAP       = ContractCheckCtx.pool_map
 CCC_POOL_LEN       = ContractCheckCtx.pool_len
 CCC_POOL_CAP       = ContractCheckCtx.pool_cap
+CCC_IN_WL          = ContractCheckCtx.in_wl
+CCC_VIOL_CLOB      = ContractCheckCtx.viol_clob
 CCC_SIZE           = ContractCheckCtx.SIZE
 
 // Step helper return codes
@@ -165,7 +169,8 @@ CC_ACT_JT   = 3                 // try_jumptable then next wl item
 CC_ACT_WL   = 4                 // next wl item without propagate
 CC_ACT_NEXT = 5                 // not handled by this helper, continue to next
 
-AO_SIZE_2   = 2 * a64_enc.AO_SIZE
+AO_SIZE_2        = 2 * a64_enc.AO_SIZE
+CC_ABI_DARWIN_A64 = 5
 
 // ============================================================================
 // Portable Contracts (26 self-contained routines contracted unconditionally;
@@ -270,6 +275,20 @@ end
 contract cstate_invalidate_slot
 	inputs    abi.arg0, abi.arg1
 	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract cstate_invalidate_range
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract cstate_invalidate_below_sp
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -1416,7 +1435,98 @@ cstate_invalidate_slot:
 	end
 
 align 4
+// cstate_invalidate_range(arg0=ContractState*, arg1=frame_off, arg2=width)
+// Invalidates every saved slot whose (s_off - s_sz, s_off] overlaps (foff - width, foff].
+cstate_invalidate_range:
+	do
+		let cst @ abi.arg0, foff @ abi.arg1, w_lo @ abi.arg2
+		let nslots @ abi.arg3, slots @ abi.arg4, idx @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
+		nslots = mem64[cst + advise.CS_NSLOTS]
+		if nslots == 0 then
+			ret
+		end
+		t0 = foff
+		t0 -= w_lo
+		w_lo = t0
+		slots = cst
+		slots += advise.CS_SLOTS
+		idx = 0
+		while idx <s nslots do
+			t0 = idx
+			t0 <<= 4
+			t0 += slots
+			t1 = mem64[t0]              // s_hi = slot_off
+			if w_lo <s t1 then
+				t0 = mem64[t0 + 8]      // s_tag
+				if t0 >=s 200 then
+					t1 -= 16
+				else
+					t1 -= 8
+				end
+				if t1 <s foff then
+					nslots -= 1
+					mem64[cst + advise.CS_NSLOTS] = nslots
+					t0 = nslots
+					t0 <<= 4
+					t0 += slots
+					t1 = idx
+					t1 <<= 4
+					t1 += slots
+					nslots = mem64[t0]
+					mem64[t1] = nslots
+					nslots = mem64[t0 + 8]
+					mem64[t1 + 8] = nslots
+					nslots = mem64[cst + advise.CS_NSLOTS]
+					continue
+				end
+			end
+			idx += 1
+		end
+		ret
+	end
+
+align 4
+// cstate_invalidate_below_sp(arg0=ContractState*, arg1=new_sdepth)
+// Invalidates every saved slot with slot_off > new_sdepth (now below SP).
+cstate_invalidate_below_sp:
+	do
+		let cst @ abi.arg0, sd @ abi.arg1
+		let nslots @ abi.arg2, slots @ abi.arg3, idx @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1
+		nslots = mem64[cst + advise.CS_NSLOTS]
+		if nslots == 0 then
+			ret
+		end
+		slots = cst
+		slots += advise.CS_SLOTS
+		idx = 0
+		while idx <s nslots do
+			t0 = idx
+			t0 <<= 4
+			t0 += slots
+			t1 = mem64[t0]
+			if t1 >s sd then
+				nslots -= 1
+				mem64[cst + advise.CS_NSLOTS] = nslots
+				t1 = nslots
+				t1 <<= 4
+				t1 += slots
+				nslots = mem64[t1]
+				mem64[t0] = nslots
+				nslots = mem64[t1 + 8]
+				mem64[t0 + 8] = nslots
+				nslots = mem64[cst + advise.CS_NSLOTS]
+				continue
+			end
+			idx += 1
+		end
+		ret
+	end
+
+align 4
 // cstate_save_slot(arg0=ContractState*, arg1=frame_off, arg2=reg_num)
+// reg_num tags: 0..31 = GP (8B), 100..131 = dN (8B), 200..231 = qN/xmmN (16B)
 cstate_save_slot:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -1427,13 +1537,21 @@ cstate_save_slot:
 			cst = a0
 			foff = a1
 			rnum = a2
-			invoke cstate_invalidate_slot
+			a2 = 8
+			if rnum >=s 200 then
+				a2 = 16
+			end
+			invoke cstate_invalidate_range
 			if rnum <s 0 then
 				goto .css_done
 			end
 			if rnum >=s 100 then
 				cnt = rnum
-				cnt -= 100
+				if cnt >=s 200 then
+					cnt -= 200
+				else
+					cnt -= 100
+				end
 				if cnt >=s 32 then
 					goto .css_done
 				end
@@ -1505,7 +1623,11 @@ cstate_try_restore:
 				if t1 == rnum then
 					if rnum >=s 100 then
 						cnt = rnum
-						cnt -= 100
+						if cnt >=s 200 then
+							cnt -= 200
+						else
+							cnt -= 100
+						end
 						t0 = 1
 						if_arch aarch64
 							lsl @t0, @t0, @cnt
@@ -1548,6 +1670,10 @@ cstate_try_restore:
 						cnt = mem64[cst + advise.CS_UNSP_GP]
 						cnt &= t1
 						mem64[cst + advise.CS_UNSP_GP] = cnt
+						cnt = cst
+						cnt += advise.CS_REG_SYM
+						t0 = 0
+						mem64[cnt + rnum * 8] = t0
 					end
 					r0 = 1
 					ret
@@ -1704,10 +1830,15 @@ check_unsp_a64_reads:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let tbl @ abi.arg2, cnt @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5
-		let skip_idx @ abi.arg4, chk_mem @ abi.arg5
+		let skip_idx @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1
 		let cst @ abi.s0, ins @ abi.s1, nops @ abi.s2, idx @ abi.s3, acc @ abi.s4
 		assert_distinct cnt, t0
+		t0 = mem64[a0 + advise.CS_UNSP_GP]
+		if t0 == 0 then
+			r0 = 0
+			ret
+		end
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			cst = a0
 			ins = a1
@@ -1716,7 +1847,7 @@ check_unsp_a64_reads:
 			acc = 0
 			t0 = mem64[ins + a64_enc.AI_MNEM]
 			if t0 ~= 0 then
-				// Classify LSE atomics (d_ca_lse_tbl) & pair loads (d_ca_pair_ld_tbl)
+				// Classify LSE atomics (d_ca_lse_tbl), pair loads (d_ca_pair_ld_tbl), & op0-read forms (d_ca_rd0_tbl)
 				addr.near @tbl, d_ca_lse_tbl
 				.cur_lse_lp:
 				t1 = mem64[tbl]
@@ -1770,7 +1901,6 @@ check_unsp_a64_reads:
 				if t1 == 3 then
 					skip_idx = 1
 				end
-				chk_mem = 1
 				goto .cur_op_lp
 
 				.cur_chk_pair:
@@ -1778,9 +1908,7 @@ check_unsp_a64_reads:
 				.cur_pl_lp:
 				t1 = mem64[tbl]
 				if t1 == 0 then
-					skip_idx = -1
-					chk_mem = 0
-					goto .cur_op_lp
+					goto .cur_chk_rd0
 				end
 				addr.near @cnt, d_ca_pair_ld_tbl
 				t1 += cnt
@@ -1794,7 +1922,6 @@ check_unsp_a64_reads:
 					if c1:32 == 0 then
 						idx = 2
 						skip_idx = -1
-						chk_mem = 1
 						goto .cur_op_lp
 					end
 					t1 += 1
@@ -1802,9 +1929,36 @@ check_unsp_a64_reads:
 				until c1:32 == 0
 				tbl += 8
 				goto .cur_pl_lp
+
+				.cur_chk_rd0:
+				addr.near @tbl, d_ca_rd0_tbl
+				.cur_rd0_lp:
+				t1 = mem64[tbl]
+				if t1 == 0 then
+					skip_idx = -1
+					goto .cur_op_lp
+				end
+				addr.near @cnt, d_ca_rd0_tbl
+				t1 += cnt
+				cnt = t0
+				repeat
+					c1:32 = mem8[t1]
+					c2:32 = mem8[cnt]
+					if c1:32 ~= c2:32 then
+						break
+					end
+					if c1:32 == 0 then
+						idx = 0
+						skip_idx = -1
+						goto .cur_op_lp
+					end
+					t1 += 1
+					cnt += 1
+				until c1:32 == 0
+				tbl += 8
+				goto .cur_rd0_lp
 			end
 			skip_idx = -1
-			chk_mem = 0
 			.cur_op_lp:
 			while idx <s nops do
 				if idx == skip_idx then
@@ -1840,8 +1994,52 @@ check_unsp_a64_reads:
 						end
 					end
 				elseif t0 == a64_enc.AOP_MEM then
-					if chk_mem ~= 0 then
-						goto .cur_reg
+					tbl = t1
+					cnt = mem64[tbl + a64_enc.AO_B]
+					if cnt <s 31 then
+						t0 = 1
+						if_arch aarch64
+							lsl @t0, @t0, @cnt
+						elseif_arch x86
+							shl @t0, cl
+						end
+						t1 = mem64[cst + advise.CS_UNSP_GP]
+						t1 &= t0
+						if t1 ~= 0 then
+							acc |= t0
+						end
+					end
+					t0 = mem64[tbl + a64_enc.AO_A]
+					if t0 == a64_enc.AMEM_REG then
+						cnt = mem64[tbl + a64_enc.AO_D]
+						if cnt <s 31 then
+							t0 = 1
+							if_arch aarch64
+								lsl @t0, @t0, @cnt
+							elseif_arch x86
+								shl @t0, cl
+							end
+							t1 = mem64[cst + advise.CS_UNSP_GP]
+							t1 &= t0
+							if t1 ~= 0 then
+								acc |= t0
+							end
+						end
+					elseif t0 == a64_enc.AMEM_POST_REG then
+						cnt = mem64[tbl + a64_enc.AO_E]
+						if cnt <s 31 then
+							t0 = 1
+							if_arch aarch64
+								lsl @t0, @t0, @cnt
+							elseif_arch x86
+								shl @t0, cl
+							end
+							t1 = mem64[cst + advise.CS_UNSP_GP]
+							t1 &= t0
+							if t1 ~= 0 then
+								acc |= t0
+							end
+						end
 					end
 				end
 				idx += 1
@@ -1856,9 +2054,14 @@ align 4
 // Deferred contract in src/ (calls uncontracted advise.x86_reg_bit)
 check_unsp_x86_reads:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let cst @ abi.s0, ins @ abi.s1, nops @ abi.s2, idx @ abi.s3, acc @ abi.s4
+		t0 = mem64[a0 + advise.CS_UNSP_GP]
+		if t0 == 0 then
+			r0 = 0
+			ret
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(op_ptr: u64), align 16
 			cst = a0
 			ins = a1
@@ -1897,8 +2100,68 @@ check_unsp_x86_reads:
 					end
 				end
 			end
-			idx = 1
+			idx = 0
 			acc = 0
+			// Skip op0 ONLY when op0 is XOP_REG and the instruction is pure write-only on op0
+			if nops >=s 1 then
+				t1 = ins
+				t1 += x86_enc.XI_OPS
+				t0 = mem64[t1 + x86_enc.XO_KIND]
+				if t0 == x86_enc.XOP_REG then
+					a2 = mem64[ins + x86_enc.XI_MNEM]
+					if a2 ~= 0 then
+						// set* writes r/m8 without reading it
+						t0:32 = mem8[a2]
+						if t0:32 == 's' then
+							t0:32 = mem8[a2 + 1]
+							if t0:32 == 'e' then
+								t0:32 = mem8[a2 + 2]
+								if t0:32 == 't' then
+									idx = 1
+									goto .cux_op_lp
+								end
+							end
+						end
+						// 3-operand imul dst, src, imm is write-only on dst
+						if nops == 3 then
+							a0 = a2
+							addr.near @a1, d_xm_imul
+							invoke sys.streq
+							if r0 ~= 0 then
+								idx = 1
+								goto .cux_op_lp
+							end
+							a2 = mem64[ins + x86_enc.XI_MNEM]
+						end
+						// Check pure write-only op0 table (mov, lea, movzx, movsx, movsxd, pop, bsf, bsr, lzcnt, tzcnt, popcnt, ...)
+						addr.near @a0, d_cx_wo0_tbl
+						.cux_wo_lp:
+						a1 = mem64[a0]
+						if a1 == 0 then
+							goto .cux_op_lp
+						end
+						addr.near @t0, d_cx_wo0_tbl
+						a1 += t0
+						a3 = a2
+						repeat
+							t0:32 = mem8[a1]
+							t1:32 = mem8[a3]
+							if t0:32 ~= t1:32 then
+								break
+							end
+							if t0:32 == 0 then
+								idx = 1
+								goto .cux_op_lp
+							end
+							a1 += 1
+							a3 += 1
+						until t0:32 == 0
+						a0 += 8
+						goto .cux_wo_lp
+					end
+				end
+			end
+			.cux_op_lp:
 			while idx <s nops do
 				t0 = x86_enc.XO_SIZE
 				t1 = idx
@@ -2434,6 +2697,10 @@ check_callback_vtables:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, sidx @ abi.s1, st @ abi.s2, status @ abi.s3, cur @ abi.s4
+		t0 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
+		if t0 == 0 then
+			ret
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], pcla: u8[56], pfa: u8[72], stmt_len: u64, smod: u64, sname: u64, boff: u64, chk_cnt: u64, dst: u64, esz: u64, items: u64, icnt: u64, iidx: u64, cb_ct: u64, rep_mod: u64, rep_sym: u64), align 16
 			ctx = a0
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
@@ -2903,15 +3170,21 @@ cc_enqueue_merge:
 				end
 			end
 			if chg ~= 0 then
-				t0 = mem64[ccc + CCC_WL]
-				t1 = mem64[ccc + CCC_WL_TAIL]
-				mem64[t0 + t1 * 8] = tgt
-				t1 += 1
-				t0 = mem64[ccc + CCC_WL_CAP]
-				if t1 == t0 then
-					t1 = 0
+				a0 = mem64[ccc + CCC_IN_WL]
+				t0:32 = mem8[a0 + tgt]
+				if t0:32 == 0 then
+					t0 = 1
+					mem8[a0 + tgt] = t0
+					t0 = mem64[ccc + CCC_WL]
+					t1 = mem64[ccc + CCC_WL_TAIL]
+					mem64[t0 + t1 * 8] = tgt
+					t1 += 1
+					t0 = mem64[ccc + CCC_WL_CAP]
+					if t1 == t0 then
+						t1 = 0
+					end
+					mem64[ccc + CCC_WL_TAIL] = t1
 				end
-				mem64[ccc + CCC_WL_TAIL] = t1
 			end
 			.cem_done:
 		end
@@ -3040,15 +3313,43 @@ cc_apply_call_effects:
 				end
 			end
 			.cace_snet:
-			// HAS_SNET (all modes except tail mode 4)
-			if mode ~= 4 then
+			// S4: call may clobber any saved slot below current SP
+			a0 = ccc
+			a0 += CCC_CUR
+			a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+			invoke cstate_invalidate_below_sp
+			// HAS_SNET (all modes, including tail mode 4)
+			t0 = flg
+			t0 &= sapphire.CT_FLG_HAS_SNET
+			if t0 ~= 0 then
+				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+				t1 = mem64[ct + sapphire.CT_STACK_NET]
+				a1 = t0
+				a1 += t1
+				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+				if a1 <s t0 then
+					a0 = ccc
+					a0 += CCC_CUR
+					invoke cstate_invalidate_below_sp
+				end
+			elseif mode == 4 then
 				t0 = flg
-				t0 &= sapphire.CT_FLG_HAS_SNET
-				if t0 ~= 0 then
-					t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-					t1 = mem64[ct + sapphire.CT_STACK_NET]
-					t0 += t1
-					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+				t0 &= sapphire.CT_FLG_NORETURN
+				if t0 == 0 then
+					t0 = mem64[ccc + CCC_CD]
+					t0 = mem64[t0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_HAS_SNET
+					if t0 ~= 0 then
+						t0 = mem64[ccc + CCC_ANY_UNPROV]
+						if t0 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_ANY_UNPROV] = t0
+							t0 = mem64[ccc + CCC_CUR_IDX]
+							mem64[ccc + CCC_UNPROV_STMT] = t0
+							addr.near @t0, d_s_ct_tail_snet
+							mem64[ccc + CCC_UNPROV_RSN] = t0
+						end
+					end
 				end
 			end
 		end
@@ -3173,6 +3474,16 @@ cc_propagate:
 					a0 = ccc
 					a1 = t0
 					invoke cc_enqueue_merge
+				else
+					t0 = mem64[ccc + CCC_ANY_UNPROV]
+					if t0 == 0 then
+						t0 = 1
+						mem64[ccc + CCC_ANY_UNPROV] = t0
+						t0 = mem64[ccc + CCC_CUR_IDX]
+						mem64[ccc + CCC_UNPROV_STMT] = t0
+						addr.near @t0, d_s_ct_eof
+						mem64[ccc + CCC_UNPROV_RSN] = t0
+					end
 				end
 			end
 		end
@@ -3241,9 +3552,18 @@ cc_step_a64_ctrl:
 			addr.near @a1, d_cm_svc
 			invoke sys.streq
 			if r0 ~= 0 then
+				a1 = 1
 				t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
-				t0 |= 1
+				t0 |= a1
 				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == CC_ABI_DARWIN_A64 then
+					t0 = 1
+					mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+				end
+				a0 = ccc
+				a0 += CCC_CUR
+				invoke cstate_clear_reg_sym
 				t0 = mem64[ccc + CCC_CD]
 				t0 = mem64[t0 + sapphire.CT_FLAGS]
 				t0 &= sapphire.CT_FLG_NORETURN
@@ -3547,10 +3867,15 @@ cc_step_a64_mem:
 			mnem = mem64[ccc + CCC_MNEM]
 			ops = mem64[ccc + CCC_OPS]
 
-			// 1. stp
+			// 1. stp / stnp
 			a0 = mnem
 			addr.near @a1, advise.m_stp
 			invoke sys.streq
+			if r0 == 0 then
+				a0 = mnem
+				addr.near @a1, d_cm_stnp
+				invoke sys.streq
+			end
 			if r0 ~= 0 then
 				t0 = mem64[ccc + CCC_NOPS]
 				if t0 ~= 3 then
@@ -3585,13 +3910,20 @@ cc_step_a64_mem:
 				mem64[stack + frame.mmode] = t0
 				t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 				if t0 == a64_enc.AMEM_PRE then
-					t1 -= r0
-					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+					a1 = t1
+					a1 -= r0
+					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+					if a1 <s t1 then
+						a0 = ccc
+						a0 += CCC_CUR
+						invoke cstate_invalidate_below_sp
+					end
+					t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 					r0 = 0
 				end
 				t1 -= r0        // slot0_off = eff_depth - off
 				mem64[stack + frame.s0_off] = t1
-				// Decode r0v, r1v, step (8 or 16)
+				// Decode r0v, r1v, step (4, 8, or 16)
 				t0 = -1
 				mem64[stack + frame.r0v] = t0
 				mem64[stack + frame.r1v] = t0
@@ -3606,11 +3938,14 @@ cc_step_a64_mem:
 							if t1 <s 31 then
 								mem64[stack + frame.r0v] = t1
 							end
+						when a64_enc.RCLS_W, a64_enc.RCLS_S then
+							t0 = 4
+							mem64[stack + frame.step] = t0
 						when a64_enc.RCLS_D then
 							t1 += 100
 							mem64[stack + frame.r0v] = t1
 						when a64_enc.RCLS_Q then
-							t1 += 100
+							t1 += 200
 							mem64[stack + frame.r0v] = t1
 							t0 = 16
 							mem64[stack + frame.step] = t0
@@ -3631,7 +3966,7 @@ cc_step_a64_mem:
 							t1 += 100
 							mem64[stack + frame.r1v] = t1
 						when a64_enc.RCLS_Q then
-							t1 += 100
+							t1 += 200
 							mem64[stack + frame.r1v] = t1
 							t0 = 16
 							mem64[stack + frame.step] = t0
@@ -3640,21 +3975,37 @@ cc_step_a64_mem:
 				a0 = ccc
 				a0 += CCC_CUR
 				a1 = mem64[stack + frame.s0_off]
+				a2 = mem64[stack + frame.step]
+				a2 <<= 1
+				invoke cstate_invalidate_range
 				a2 = mem64[stack + frame.r0v]
-				invoke cstate_save_slot
-				a0 = ccc
-				a0 += CCC_CUR
-				a1 = mem64[stack + frame.s0_off]
-				t0 = mem64[stack + frame.step]
-				a1 -= t0
+				if a2 >=s 0 then
+					a0 = ccc
+					a0 += CCC_CUR
+					a1 = mem64[stack + frame.s0_off]
+					invoke cstate_save_slot
+				end
 				a2 = mem64[stack + frame.r1v]
-				invoke cstate_save_slot
+				if a2 >=s 0 then
+					a0 = ccc
+					a0 += CCC_CUR
+					a1 = mem64[stack + frame.s0_off]
+					t0 = mem64[stack + frame.step]
+					a1 -= t0
+					invoke cstate_save_slot
+				end
 				t0 = mem64[stack + frame.mmode]
 				if t0 == a64_enc.AMEM_POST then
 					t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 					t0 = mem64[stack + frame.off]
-					t1 -= t0
-					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+					a1 = t1
+					a1 -= t0
+					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+					if a1 <s t1 then
+						a0 = ccc
+						a0 += CCC_CUR
+						invoke cstate_invalidate_below_sp
+					end
 				end
 				r0 = CC_ACT_PROP
 				goto .cam_done
@@ -3698,8 +4049,15 @@ cc_step_a64_mem:
 				mem64[stack + frame.mmode] = t0
 				t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 				if t0 == a64_enc.AMEM_PRE then
-					t1 -= r0
-					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+					a1 = t1
+					a1 -= r0
+					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+					if a1 <s t1 then
+						a0 = ccc
+						a0 += CCC_CUR
+						invoke cstate_invalidate_below_sp
+					end
+					t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 					r0 = 0
 				elseif t0 == a64_enc.AMEM_POST then
 					r0 = 0
@@ -3757,6 +4115,10 @@ cc_step_a64_mem:
 									t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 									t1 |= t0
 									mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+									t1 = ccc
+									t1 += CCC_CUR + advise.CS_REG_SYM
+									a0 = 0
+									mem64[t1 + cnt * 8] = a0
 									a0 = ccc
 									a0 += CCC_CUR
 									a1 = t0
@@ -3768,7 +4130,12 @@ cc_step_a64_mem:
 								a0 += CCC_CUR
 								a1 = mem64[stack + frame.s1_off]
 								a2 = cnt
-								a2 += 100
+								t1 = mem64[stack + frame.rcls]
+								if t1 == a64_enc.RCLS_Q then
+									a2 += 200
+								else
+									a2 += 100
+								end
 								invoke cstate_try_restore
 								if r0 == 0 then
 									cnt = mem64[stack + frame.tmp]
@@ -3805,14 +4172,22 @@ cc_step_a64_mem:
 				if t0 == a64_enc.AMEM_POST then
 					t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 					t0 = mem64[stack + frame.off]
-					t1 -= t0
-					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+					a1 = t1
+					a1 -= t0
+					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+					if a1 <s t1 then
+						a0 = ccc
+						a0 += CCC_CUR
+						invoke cstate_invalidate_below_sp
+					end
 				end
 				r0 = CC_ACT_PROP
 				goto .cam_done
 			end
 
-			// 3. str / strb / strh / stur
+			// 3. str / strb / strh / stur / sturb / sturh / stlr / stlrb / stlrh
+			t0 = 0
+			mem64[stack + frame.step] = t0          // 0=derive from op0 RCLS, 1=byte, 2=half
 			a0 = mnem
 			addr.near @a1, advise.m_str
 			invoke sys.streq
@@ -3820,11 +4195,39 @@ cc_step_a64_mem:
 				goto .cam_is_str
 			end
 			a0 = mnem
+			addr.near @a1, advise.m_stur
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cam_is_str
+			end
+			a0 = mnem
+			addr.near @a1, d_cm_stlr
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cam_is_str
+			end
+			t0 = 1
+			mem64[stack + frame.step] = t0
+			a0 = mnem
 			addr.near @a1, advise.m_strb
 			invoke sys.streq
 			if r0 ~= 0 then
 				goto .cam_is_str
 			end
+			a0 = mnem
+			addr.near @a1, d_cm_sturb
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cam_is_str
+			end
+			a0 = mnem
+			addr.near @a1, d_cm_stlrb
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cam_is_str
+			end
+			t0 = 2
+			mem64[stack + frame.step] = t0
 			a0 = mnem
 			addr.near @a1, advise.m_strh
 			invoke sys.streq
@@ -3832,7 +4235,13 @@ cc_step_a64_mem:
 				goto .cam_is_str
 			end
 			a0 = mnem
-			addr.near @a1, advise.m_stur
+			addr.near @a1, d_cm_sturh
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cam_is_str
+			end
+			a0 = mnem
+			addr.near @a1, d_cm_stlrh
 			invoke sys.streq
 			if r0 ~= 0 then
 				.cam_is_str:
@@ -3850,6 +4259,16 @@ cc_step_a64_mem:
 				end
 				t0 = mem64[reg_k + a64_enc.AO_B]
 				if t0 == 31 then
+					t0 = mem64[reg_k + a64_enc.AO_A]
+					mem64[stack + frame.mmode] = t0
+					if t0 == a64_enc.AMEM_REG then
+						r0 = CC_ACT_PROP
+						goto .cam_done
+					end
+					if t0 == a64_enc.AMEM_POST_REG then
+						r0 = CC_ACT_PROP
+						goto .cam_done
+					end
 					a1 = mem64[reg_k + a64_enc.AO_E]
 					r0 = 0
 					if a1 ~= 0 then
@@ -3860,12 +4279,18 @@ cc_step_a64_mem:
 						end
 					end
 					mem64[stack + frame.off] = r0
-					t0 = mem64[reg_k + a64_enc.AO_A]
-					mem64[stack + frame.mmode] = t0
+					t0 = mem64[stack + frame.mmode]
 					t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 					if t0 == a64_enc.AMEM_PRE then
-						t1 -= r0
-						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+						a1 = t1
+						a1 -= r0
+						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+						if a1 <s t1 then
+							a0 = ccc
+							a0 += CCC_CUR
+							invoke cstate_invalidate_below_sp
+						end
+						t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 						r0 = 0
 					end
 					t1 -= r0
@@ -3873,6 +4298,11 @@ cc_step_a64_mem:
 					a0 = mnem
 					addr.near @a1, advise.m_str
 					invoke sys.streq
+					if r0 == 0 then
+						a0 = mnem
+						addr.near @a1, advise.m_stur
+						invoke sys.streq
+					end
 					if r0 ~= 0 then
 						t0 = mem64[ops + a64_enc.AO_KIND]
 						if t0 == a64_enc.AOP_REG then
@@ -3901,23 +4331,47 @@ cc_step_a64_mem:
 									a0 += CCC_CUR
 									a1 = mem64[stack + frame.s0_off]
 									a2 = t1
-									a2 += 100
+									a2 += 200
 									invoke cstate_save_slot
 									goto .cam_str_post
+							end
+						end
+					end
+					a2 = mem64[stack + frame.step]
+					if a2 == 0 then
+						a2 = 8
+						t0 = mem64[ops + a64_enc.AO_KIND]
+						if t0 == a64_enc.AOP_REG then
+							t0 = mem64[ops + a64_enc.AO_A]
+							match t0
+								when a64_enc.RCLS_Q then
+									a2 = 16
+								when a64_enc.RCLS_W, a64_enc.RCLS_S then
+									a2 = 4
+								when a64_enc.RCLS_H then
+									a2 = 2
+								when a64_enc.RCLS_B then
+									a2 = 1
 							end
 						end
 					end
 					a0 = ccc
 					a0 += CCC_CUR
 					a1 = mem64[stack + frame.s0_off]
-					invoke cstate_invalidate_slot
+					invoke cstate_invalidate_range
 					.cam_str_post:
 					t0 = mem64[stack + frame.mmode]
 					if t0 == a64_enc.AMEM_POST then
 						t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 						t0 = mem64[stack + frame.off]
-						t1 -= t0
-						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+						a1 = t1
+						a1 -= t0
+						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+						if a1 <s t1 then
+							a0 = ccc
+							a0 += CCC_CUR
+							invoke cstate_invalidate_below_sp
+						end
 					end
 					r0 = CC_ACT_PROP
 					goto .cam_done
@@ -3977,12 +4431,16 @@ cc_step_a64_mem:
 					t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 					t1 |= t0
 					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+					t1 = ccc
+					t1 += CCC_CUR + advise.CS_REG_SYM
+					a0 = 0
+					mem64[t1 + cnt * 8] = a0
 				end
 				r0 = CC_ACT_PROP
 				goto .cam_done
 			end
 
-			// 4. ldr / ldrb / ldrh / ldrsw / ldur
+			// 4. ldr / ldrb / ldrh / ldrsb / ldrsh / ldrsw / ldur
 			a0 = mnem
 			addr.near @a1, advise.m_ldr
 			invoke sys.streq
@@ -3997,6 +4455,18 @@ cc_step_a64_mem:
 			end
 			a0 = mnem
 			addr.near @a1, advise.m_ldrh
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cam_is_ldr
+			end
+			a0 = mnem
+			addr.near @a1, d_cm_ldrsb
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .cam_is_ldr
+			end
+			a0 = mnem
+			addr.near @a1, d_cm_ldrsh
 			invoke sys.streq
 			if r0 ~= 0 then
 				goto .cam_is_ldr
@@ -4050,6 +4520,14 @@ cc_step_a64_mem:
 				end
 				t0 = mem64[reg_k + a64_enc.AO_B]
 				if t0 == 31 then
+					t0 = mem64[reg_k + a64_enc.AO_A]
+					mem64[stack + frame.mmode] = t0
+					if t0 == a64_enc.AMEM_REG then
+						goto .cam_ldr_def
+					end
+					if t0 == a64_enc.AMEM_POST_REG then
+						goto .cam_ldr_def
+					end
 					a1 = mem64[reg_k + a64_enc.AO_E]
 					r0 = 0
 					if a1 ~= 0 then
@@ -4060,12 +4538,18 @@ cc_step_a64_mem:
 						end
 					end
 					mem64[stack + frame.off] = r0
-					t0 = mem64[reg_k + a64_enc.AO_A]
-					mem64[stack + frame.mmode] = t0
+					t0 = mem64[stack + frame.mmode]
 					t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 					if t0 == a64_enc.AMEM_PRE then
-						t1 -= r0
-						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+						a1 = t1
+						a1 -= r0
+						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+						if a1 <s t1 then
+							a0 = ccc
+							a0 += CCC_CUR
+							invoke cstate_invalidate_below_sp
+						end
+						t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 						r0 = 0
 					elseif t0 == a64_enc.AMEM_POST then
 						r0 = 0
@@ -4075,6 +4559,11 @@ cc_step_a64_mem:
 					a0 = mnem
 					addr.near @a1, advise.m_ldr
 					invoke sys.streq
+					if r0 == 0 then
+						a0 = mnem
+						addr.near @a1, advise.m_ldur
+						invoke sys.streq
+					end
 					if r0 ~= 0 then
 						t0 = mem64[stack + frame.r0v]
 						t1 = mem64[stack + frame.rcls]
@@ -4091,15 +4580,19 @@ cc_step_a64_mem:
 							t0 = mem64[stack + frame.r1v]
 							if t0 >=s 0 then
 								if t1 == a64_enc.RCLS_D then
-									goto .cam_ldr_rv
-								end
-								if t1 == a64_enc.RCLS_Q then
-									.cam_ldr_rv:
 									a0 = ccc
 									a0 += CCC_CUR
 									a1 = mem64[stack + frame.s0_off]
 									a2 = t0
 									a2 += 100
+									invoke cstate_try_restore
+									mem64[stack + frame.rest] = r0
+								elseif t1 == a64_enc.RCLS_Q then
+									a0 = ccc
+									a0 += CCC_CUR
+									a1 = mem64[stack + frame.s0_off]
+									a2 = t0
+									a2 += 200
 									invoke cstate_try_restore
 									mem64[stack + frame.rest] = r0
 								end
@@ -4110,8 +4603,14 @@ cc_step_a64_mem:
 					if t0 == a64_enc.AMEM_POST then
 						t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 						t0 = mem64[stack + frame.off]
-						t1 -= t0
-						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+						a1 = t1
+						a1 -= t0
+						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+						if a1 <s t1 then
+							a0 = ccc
+							a0 += CCC_CUR
+							invoke cstate_invalidate_below_sp
+						end
 					end
 				else
 					t1 = mem64[reg_k + a64_enc.AO_A]
@@ -4130,8 +4629,13 @@ cc_step_a64_mem:
 						t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 						t1 |= t0
 						mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+						t1 = ccc
+						t1 += CCC_CUR + advise.CS_REG_SYM
+						a0 = 0
+						mem64[t1 + cnt * 8] = a0
 					end
 				end
+				.cam_ldr_def:
 				t0 = mem64[stack + frame.rest]
 				if t0 == 0 then
 					cnt = mem64[stack + frame.r0v]
@@ -4145,6 +4649,10 @@ cc_step_a64_mem:
 						t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 						t1 |= t0
 						mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+						t1 = ccc
+						t1 += CCC_CUR + advise.CS_REG_SYM
+						a0 = 0
+						mem64[t1 + cnt * 8] = a0
 						a0 = ccc
 						a0 += CCC_CUR
 						a1 = t0
@@ -4332,12 +4840,18 @@ cc_step_a64_mem:
 			invoke sys.streq
 			t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 			t0 = mem64[stack + frame.off]
+			a1 = t1
 			if r0 ~= 0 then
-				t1 += t0
+				a1 += t0
 			else
-				t1 -= t0
+				a1 -= t0
 			end
-			mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+			mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+			if a1 <s t1 then
+				a0 = ccc
+				a0 += CCC_CUR
+				invoke cstate_invalidate_below_sp
+			end
 			r0 = CC_ACT_PROP
 			goto .cam_done
 
@@ -4883,6 +5397,29 @@ cc_step_a64_gen:
 							t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 							t1 |= t0
 							mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+							t1 = ccc
+							t1 += CCC_CUR + advise.CS_REG_SYM
+							a0 = 0
+							mem64[t1 + cnt * 8] = a0
+						elseif cnt == 31 then
+							a1 = mem64[ptr + a64_enc.AO_E]
+							r0 = 0
+							if a1 ~= 0 then
+								a0 = st
+								invoke advise.eval_pure_i64
+								if r1 == 0 then
+									goto .cag_dynsp
+								end
+							end
+							t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+							a1 = t1
+							a1 -= r0
+							mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+							if a1 <s t1 then
+								a0 = ccc
+								a0 += CCC_CUR
+								invoke cstate_invalidate_below_sp
+							end
 						end
 					end
 				end
@@ -4899,7 +5436,7 @@ align 4
 cc_step_x86_ctrl:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0
+		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, mc @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -4907,11 +5444,41 @@ cc_step_x86_ctrl:
 			st = mem64[ccc + CCC_ST]
 			mnem = mem64[ccc + CCC_MNEM]
 
-			// 1. ret
+			// 1. ret (including `ret imm16`)
 			a0 = mnem
 			addr.near @a1, advise.m_ret
 			invoke sys.streq
 			if r0 ~= 0 then
+				t0 = mem64[ccc + CCC_NOPS]
+				if t0 == 1 then
+					t1 = mem64[ccc + CCC_OPS]
+					t0 = mem64[t1 + x86_enc.XO_KIND]
+					if t0 ~= x86_enc.XOP_IMM then
+						goto .cxc_ret_dynsp
+					end
+					a0 = st
+					a1 = mem64[t1 + x86_enc.XO_BASE_CLS]
+					invoke advise.eval_pure_i64
+					if r1 == 0 then
+						.cxc_ret_dynsp:
+						t0 = 0
+						mem64[ccc + CCC_FALLS_THRU] = t0
+						t0 = mem64[ccc + CCC_ANY_UNPROV]
+						if t0 == 0 then
+							t0 = 1
+							mem64[ccc + CCC_ANY_UNPROV] = t0
+							t0 = mem64[ccc + CCC_CUR_IDX]
+							mem64[ccc + CCC_UNPROV_STMT] = t0
+							addr.near @t0, d_s_ct_dynsp
+							mem64[ccc + CCC_UNPROV_RSN] = t0
+						end
+						r0 = CC_ACT_PROP
+						goto .cxc_done
+					end
+					t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+					t0 -= r0
+					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+				end
 				r0 = CC_ACT_RET
 				goto .cxc_done
 			end
@@ -4990,6 +5557,27 @@ cc_step_x86_ctrl:
 				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
 				t0 = 1
 				mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+				// rcx and r11 are hardware-clobbered (unspecified); rax is the defined return value
+				a0 = ccc
+				a0 += CCC_CUR
+				a1 = (1 << 1) | (1 << 11)
+				a2 = 0
+				invoke cstate_clobber
+				a0 = mem64[ccc + CCC_CUR_CLOB]
+				t0 = 0
+				mem64[a0 + 16] = t0
+				mem64[a0 + 24] = t0
+				mem64[a0 + 176] = t0
+				mem64[a0 + 184] = t0
+				a0 = ccc
+				a0 += CCC_CUR
+				a1 = 1
+				a2 = 0
+				invoke cstate_define
+				t1 = ccc
+				t1 += CCC_CUR + advise.CS_REG_SYM
+				t0 = 0
+				mem64[t1] = t0
 				t0 = mem64[ccc + CCC_CD]
 				t0 = mem64[t0 + sapphire.CT_FLAGS]
 				t0 &= sapphire.CT_FLG_NORETURN
@@ -5112,13 +5700,66 @@ cc_step_x86_ctrl:
 				goto .cxc_done
 			end
 
-			// 5. j<cc>
+			// 5. j<cc>, jrcxz/jecxz/jcxz, loop/loope/loopz/loopne/loopnz
 			t0 = mem8[mnem]
 			if t0 == 'j' then
 				a0 = mnem
 				a0 += 1
 				invoke advise.x86_cc_read_flags
 				if r0 ~= 0 then
+					goto .cxc_cbr_tgt
+				end
+				a0 = mnem
+				addr.near @a1, d_xm_jrcxz
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .cxc_cbr_tgt
+				end
+				a0 = mnem
+				addr.near @a1, d_xm_jecxz
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .cxc_cbr_tgt
+				end
+				a0 = mnem
+				addr.near @a1, d_xm_jcxz
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .cxc_cbr_tgt
+				end
+			elseif t0 == 'l' then
+				a0 = mnem
+				addr.near @a1, d_xm_loop
+				invoke sys.streq
+				if r0 == 0 then
+					a0 = mnem
+					addr.near @a1, d_xm_loope
+					invoke sys.streq
+				end
+				if r0 == 0 then
+					a0 = mnem
+					addr.near @a1, d_xm_loopz
+					invoke sys.streq
+				end
+				if r0 == 0 then
+					a0 = mnem
+					addr.near @a1, d_xm_loopne
+					invoke sys.streq
+				end
+				if r0 == 0 then
+					a0 = mnem
+					addr.near @a1, d_xm_loopnz
+					invoke sys.streq
+				end
+				if r0 ~= 0 then
+					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+					t0 |= 1 << 1
+					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+					t1 = ccc
+					t1 += CCC_CUR + advise.CS_REG_SYM
+					t0 = 0
+					mem64[t1 + 8] = t0
+					.cxc_cbr_tgt:
 					t0 = mem64[ccc + CCC_NOPS]
 					if t0 ~= 1 then
 						goto .cxc_unres
@@ -5250,7 +5891,7 @@ cc_step_x86_mem:
 			mnem = mem64[ccc + CCC_MNEM]
 			ops = mem64[ccc + CCC_OPS]
 
-			// 1. push
+			// 1. push (8-byte default, 2-byte for 16-bit reg/mem)
 			a0 = mnem
 			addr.near @a1, advise.xm_push
 			invoke sys.streq
@@ -5260,10 +5901,22 @@ cc_step_x86_mem:
 					r0 = CC_ACT_NEXT
 					goto .cxm_done
 				end
-				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-				t0 += 8
-				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+				a2 = 8
 				t1 = mem64[ops + x86_enc.XO_KIND]
+				if t1 == x86_enc.XOP_REG then
+					t0 = mem64[ops + x86_enc.XO_RCLS]
+					if t0 == x86_enc.XR_GP16 then
+						a2 = 2
+					end
+				elseif t1 == x86_enc.XOP_MEM then
+					t0 = mem64[ops + x86_enc.XO_SZHINT]
+					if t0 == 2 then
+						a2 = 2
+					end
+				end
+				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+				t0 += a2
+				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
 				if t1 == x86_enc.XOP_REG then
 					t1 = mem64[ops + x86_enc.XO_RCLS]
 					if t1 == x86_enc.XR_GP64 then
@@ -5273,14 +5926,20 @@ cc_step_x86_mem:
 							a0 += CCC_CUR
 							a1 = t0
 							invoke cstate_save_slot
+							r0 = CC_ACT_PROP
+							goto .cxm_done
 						end
 					end
 				end
+				a0 = ccc
+				a0 += CCC_CUR
+				a1 = t0
+				invoke cstate_invalidate_range
 				r0 = CC_ACT_PROP
 				goto .cxm_done
 			end
 
-			// 2. pop
+			// 2. pop (8-byte default, 2-byte for 16-bit reg/mem)
 			a0 = mnem
 			addr.near @a1, advise.xm_pop
 			invoke sys.streq
@@ -5290,6 +5949,20 @@ cc_step_x86_mem:
 					r0 = CC_ACT_NEXT
 					goto .cxm_done
 				end
+				t1 = 8
+				t0 = mem64[ops + x86_enc.XO_KIND]
+				if t0 == x86_enc.XOP_REG then
+					t0 = mem64[ops + x86_enc.XO_RCLS]
+					if t0 == x86_enc.XR_GP16 then
+						t1 = 2
+					end
+				elseif t0 == x86_enc.XOP_MEM then
+					t0 = mem64[ops + x86_enc.XO_SZHINT]
+					if t0 == 2 then
+						t1 = 2
+					end
+				end
+				mem64[stack + frame.is_xmm] = t1        // reuse is_xmm for pop delta
 				t0 = mem64[ops + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					t0 = mem64[ops + x86_enc.XO_RCLS]
@@ -5315,22 +5988,83 @@ cc_step_x86_mem:
 							t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 							t1 |= t0
 							mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+							t1 = ccc
+							t1 += CCC_CUR + advise.CS_REG_SYM
+							a0 = 0
+							mem64[t1 + cnt * 8] = a0
 							a0 = ccc
 							a0 += CCC_CUR
 							a1 = t0
 							a2 = 0
 							invoke cstate_define
 						end
+					elseif t0 == x86_enc.XR_GP16 then
+						cnt = mem64[ops + x86_enc.XO_RNUM]
+						if cnt == 4 then
+							goto .cxm_dynsp
+						end
+						t0 = 1
+						if_arch aarch64
+							lsl @t0, @t0, @cnt
+						elseif_arch x86
+							shl @t0, cl
+						end
+						t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+						t1 |= t0
+						mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+						t1 = ccc
+						t1 += CCC_CUR + advise.CS_REG_SYM
+						a0 = 0
+						mem64[t1 + cnt * 8] = a0
+						a0 = ccc
+						a0 += CCC_CUR
+						a1 = t0
+						a2 = 0
+						invoke cstate_define
 					end
 				end
 				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-				t0 -= 8
+				t1 = mem64[stack + frame.is_xmm]
+				t0 -= t1
 				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+				a0 = ccc
+				a0 += CCC_CUR
+				a1 = t0
+				invoke cstate_invalidate_below_sp
+				// pop [rsp + disp] writes using post-pop rsp
+				t0 = mem64[ops + x86_enc.XO_KIND]
+				if t0 == x86_enc.XOP_MEM then
+					t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+					if t0 == x86_enc.XR_GP64 then
+						t0 = mem64[ops + x86_enc.XO_BASE_NUM]
+						if t0 == 4 then
+							t0 = mem64[ops + x86_enc.XO_IDX_CLS]
+							if t0 == 0 then
+								a1 = mem64[ops + x86_enc.XO_DISP]
+								r0 = 0
+								if a1 ~= 0 then
+									a0 = st
+									invoke advise.eval_pure_i64
+									if r1 == 0 then
+										r0 = CC_ACT_PROP
+										goto .cxm_done
+									end
+								end
+								a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+								a1 -= r0
+								a2 = mem64[stack + frame.is_xmm]
+								a0 = ccc
+								a0 += CCC_CUR
+								invoke cstate_invalidate_range
+							end
+						end
+					end
+				end
 				r0 = CC_ACT_PROP
 				goto .cxm_done
 			end
 
-			// 2b. pushfq/pushf/pushfd/pushfw and popfq/popf/popfd/popfw (0-operand flags stack ops)
+			// 2b. 0-operand special ops: pushf*/popf*, cqo/cdq/cwd, cbw/cwde/cdqe, leave, string ops
 			t0 = mem64[ccc + CCC_NOPS]
 			if t0 == 0 then
 				op1 = 0                     // 0 = pushf*, 1 = popf* (callee-saved across sys.streq)
@@ -5411,51 +6145,202 @@ cc_step_x86_mem:
 				end
 				if cnt ~= 0 then
 					if op1 == 0 then
-						// pushf*: sdepth += delta, invalidate any saved slot overlapping [old_sd, new_sd), preserve CS_MFLAGS
+						// pushf*: sdepth += delta, invalidate overlapping slots, preserve CS_MFLAGS
 						a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-						a2 = a1
-						a2 += cnt
-						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a2
+						a1 += cnt
+						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
 						a0 = ccc
 						a0 += CCC_CUR
-						t0 = mem64[a0 + advise.CS_NSLOTS]
-						cnt = 0
-						while cnt <s t0 do
-							op1 = cnt
-							op1 <<= 4
-							op1 += a0
-							op1 += advise.CS_SLOTS
-							t1 = mem64[op1]             // slot_off (covers [slot_off - 8, slot_off))
-							if t1 >s a1 then
-								t1 -= 8
-								if t1 <s a2 then
-									t0 -= 1
-									mem64[a0 + advise.CS_NSLOTS] = t0
-									t1 = t0
-									t1 <<= 4
-									t1 += a0
-									t1 += advise.CS_SLOTS
-									mem64[stack + frame.tmp] = cnt
-									cnt = mem64[t1]
-									mem64[op1] = cnt
-									cnt = mem64[t1 + 8]
-									mem64[op1 + 8] = cnt
-									cnt = mem64[stack + frame.tmp]
-									continue
-								end
-							end
-							cnt += 1
-						end
+						a2 = cnt
+						invoke cstate_invalidate_range
 					else
-						// popf*: sdepth -= delta, clobbers flags
-						t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-						t0 -= cnt
-						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+						// popf*: sdepth -= delta, invalidate slots below SP, clobbers flags
+						a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+						a1 -= cnt
+						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
 						t0 = 1
 						mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+						a0 = ccc
+						a0 += CCC_CUR
+						invoke cstate_invalidate_below_sp
 					end
 					r0 = CC_ACT_PROP
 					goto .cxm_done
+				end
+
+				// cqo / cdq / cwd -> modifies rdx (1 << 2), no flags
+				a0 = mnem
+				addr.near @a1, d_xm_cqo
+				invoke sys.streq
+				if r0 == 0 then
+					a0 = mnem
+					addr.near @a1, d_xm_cdq
+					invoke sys.streq
+				end
+				if r0 == 0 then
+					a0 = mnem
+					addr.near @a1, d_xm_cwd
+					invoke sys.streq
+				end
+				if r0 ~= 0 then
+					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+					t0 |= 1 << 2
+					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+					t1 = ccc
+					t1 += CCC_CUR + advise.CS_REG_SYM
+					a0 = 0
+					mem64[t1 + 16] = a0
+					a0 = ccc
+					a0 += CCC_CUR
+					a1 = 1 << 2
+					a2 = 0
+					invoke cstate_define
+					r0 = CC_ACT_PROP
+					goto .cxm_done
+				end
+
+				// cbw / cwde / cdqe -> modifies rax (1 << 0), no flags
+				a0 = mnem
+				addr.near @a1, d_xm_cbw
+				invoke sys.streq
+				if r0 == 0 then
+					a0 = mnem
+					addr.near @a1, d_xm_cwde
+					invoke sys.streq
+				end
+				if r0 == 0 then
+					a0 = mnem
+					addr.near @a1, d_xm_cdqe
+					invoke sys.streq
+				end
+				if r0 ~= 0 then
+					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+					t0 |= 1
+					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+					t1 = ccc
+					t1 += CCC_CUR + advise.CS_REG_SYM
+					a0 = 0
+					mem64[t1] = a0
+					a0 = ccc
+					a0 += CCC_CUR
+					a1 = 1
+					a2 = 0
+					invoke cstate_define
+					r0 = CC_ACT_PROP
+					goto .cxm_done
+				end
+
+				// leave -> modifies rbp (1 << 5) and dynamically sets rsp = rbp; pop rbp
+				a0 = mnem
+				addr.near @a1, d_xm_leave
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+					t0 |= 1 << 5
+					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+					t1 = ccc
+					t1 += CCC_CUR + advise.CS_REG_SYM
+					a0 = 0
+					mem64[t1 + 40] = a0
+					a0 = ccc
+					a0 += CCC_CUR
+					a1 = 1 << 5
+					a2 = 0
+					invoke cstate_define
+					goto .cxm_dynsp
+				end
+
+				// 0-operand string ops: movs[bwdq], stos[bwdq], lods[bwdq], scas[bwdq], cmps[bwdq]
+				t0:32 = mem8[mnem]
+				if t0:32 ~= 0 then
+					t0:32 = mem8[mnem + 1]
+					if t0:32 ~= 0 then
+						t0:32 = mem8[mnem + 2]
+						if t0:32 ~= 0 then
+							t0:32 = mem8[mnem + 3]
+							if t0:32 == 's' then
+								t0:32 = mem8[mnem + 4]
+								t1 = 0
+								if t0:32 == 'b' then
+									t1 = 1
+								elseif t0:32 == 'w' then
+									t1 = 1
+								elseif t0:32 == 'd' then
+									t1 = 1
+								elseif t0:32 == 'q' then
+									t1 = 1
+								end
+								if t1 ~= 0 then
+									t0:32 = mem8[mnem + 5]
+									if t0:32 == 0 then
+										op1 = 0
+										cnt = 0
+										a0 = mnem
+										addr.near @a1, d_xm_p_movs
+										invoke advise.str_has_prefix
+										if r0 ~= 0 then
+											op1 = (1 << 6) | (1 << 7) | (1 << 1)
+											cnt = 0
+										else
+											a0 = mnem
+											addr.near @a1, d_xm_p_stos
+											invoke advise.str_has_prefix
+											if r0 ~= 0 then
+												op1 = (1 << 7) | (1 << 1)
+												cnt = 0
+											else
+												a0 = mnem
+												addr.near @a1, d_xm_p_lods
+												invoke advise.str_has_prefix
+												if r0 ~= 0 then
+													op1 = (1 << 0) | (1 << 6) | (1 << 1)
+													cnt = 0
+												else
+													a0 = mnem
+													addr.near @a1, d_xm_p_scas
+													invoke advise.str_has_prefix
+													if r0 ~= 0 then
+														op1 = (1 << 7) | (1 << 1)
+														cnt = 1
+													else
+														a0 = mnem
+														addr.near @a1, d_xm_p_cmps
+														invoke advise.str_has_prefix
+														if r0 ~= 0 then
+															op1 = (1 << 6) | (1 << 7) | (1 << 1)
+															cnt = 1
+														else
+															cnt = 0
+														end
+													end
+												end
+											end
+										end
+										if op1 ~= 0 then
+											t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+											t0 |= op1
+											mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+											if cnt ~= 0 then
+												t0 = 1
+												mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+											end
+											a0 = ccc
+											a0 += CCC_CUR
+											a1 = op1
+											invoke cstate_clear_reg_sym
+											a0 = ccc
+											a0 += CCC_CUR
+											a1 = op1
+											a2 = 0
+											invoke cstate_define
+											r0 = CC_ACT_PROP
+											goto .cxm_done
+										end
+									end
+								end
+							end
+						end
+					end
 				end
 			end
 
@@ -5511,47 +6396,23 @@ cc_step_x86_mem:
 				invoke sys.streq
 				t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 				t0 = mem64[stack + frame.tmp]
+				a1 = t1
 				if r0 ~= 0 then
-					t1 += t0
+					a1 += t0
 				else
-					t1 -= t0
+					a1 -= t0
 				end
-				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
+				if a1 <s t1 then
+					a0 = ccc
+					a0 += CCC_CUR
+					invoke cstate_invalidate_below_sp
+				end
 				r0 = CC_ACT_PROP
 				goto .cxm_done
 			end
 
-			// 4. Special instructions: movsb, stosb, cpuid, xgetbv, div/idiv/1-op mul, xchg
-			a0 = mnem
-			addr.near @a1, d_xm_movsb
-			invoke sys.streq
-			if r0 ~= 0 then
-				t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
-				t0 |= (1 << 6) | (1 << 7)
-				t1 = mem64[ccc + CCC_INS]
-				t1 = mem64[t1 + x86_enc.XI_REP]
-				if t1 ~= 0 then
-					t0 |= 1 << 1
-				end
-				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
-				r0 = CC_ACT_PROP
-				goto .cxm_done
-			end
-			a0 = mnem
-			addr.near @a1, d_xm_stosb
-			invoke sys.streq
-			if r0 ~= 0 then
-				t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
-				t0 |= 1 << 7
-				t1 = mem64[ccc + CCC_INS]
-				t1 = mem64[t1 + x86_enc.XI_REP]
-				if t1 ~= 0 then
-					t0 |= 1 << 1
-				end
-				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
-				r0 = CC_ACT_PROP
-				goto .cxm_done
-			end
+			// 4. Special instructions: cpuid, xgetbv, rdmsr/rdtsc/rdpmc/rdtscp, cmpxchg*, div/idiv/1-op mul/imul, xchg/xadd
 			a0 = mnem
 			addr.near @a1, d_xm_cpuid
 			invoke sys.streq
@@ -5663,8 +6524,37 @@ cc_step_x86_mem:
 							a0 = 0
 							mem64[t1 + t0 * 8] = a0
 						end
+					elseif t0 == x86_enc.XOP_MEM then
+						t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+						if t0 == x86_enc.XR_GP64 then
+							t0 = mem64[ops + x86_enc.XO_BASE_NUM]
+							if t0 == 4 then
+								t0 = mem64[ops + x86_enc.XO_IDX_CLS]
+								if t0 == 0 then
+									a1 = mem64[ops + x86_enc.XO_DISP]
+									r0 = 0
+									if a1 ~= 0 then
+										a0 = st
+										invoke advise.eval_pure_i64
+										if r1 == 0 then
+											goto .cxm_cxc_fin
+										end
+									end
+									a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+									a1 -= r0
+									a2 = mem64[ops + x86_enc.XO_SZHINT]
+									if a2 == 0 then
+										a2 = 8
+									end
+									a0 = ccc
+									a0 += CCC_CUR
+									invoke cstate_invalidate_range
+								end
+							end
+						end
 					end
 				end
+				.cxm_cxc_fin:
 				t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 				t0 |= op1
 				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
@@ -5682,12 +6572,46 @@ cc_step_x86_mem:
 			addr.near @a1, d_xm_cmpxchg8b
 			invoke sys.streq
 			if r0 ~= 0 then
-				goto .cxm_is_div
+				a2 = 8
+				goto .cxm_cxb_mem
 			end
 			a0 = mnem
 			addr.near @a1, d_xm_cmpxchg16b
 			invoke sys.streq
 			if r0 ~= 0 then
+				a2 = 16
+				.cxm_cxb_mem:
+				mem64[stack + frame.tmp] = a2
+				t0 = mem64[ccc + CCC_NOPS]
+				if t0 >=s 1 then
+					t0 = mem64[ops + x86_enc.XO_KIND]
+					if t0 == x86_enc.XOP_MEM then
+						t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+						if t0 == x86_enc.XR_GP64 then
+							t0 = mem64[ops + x86_enc.XO_BASE_NUM]
+							if t0 == 4 then
+								t0 = mem64[ops + x86_enc.XO_IDX_CLS]
+								if t0 == 0 then
+									a1 = mem64[ops + x86_enc.XO_DISP]
+									r0 = 0
+									if a1 ~= 0 then
+										a0 = st
+										invoke advise.eval_pure_i64
+										if r1 == 0 then
+											goto .cxm_is_div
+										end
+									end
+									a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+									a1 -= r0
+									a2 = mem64[stack + frame.tmp]
+									a0 = ccc
+									a0 += CCC_CUR
+									invoke cstate_invalidate_range
+								end
+							end
+						end
+					end
+				end
 				goto .cxm_is_div
 			end
 			a0 = mnem
@@ -5705,6 +6629,11 @@ cc_step_x86_mem:
 			a0 = mnem
 			addr.near @a1, advise.m_mul
 			invoke sys.streq
+			if r0 == 0 then
+				a0 = mnem
+				addr.near @a1, d_xm_imul
+				invoke sys.streq
+			end
 			if r0 ~= 0 then
 				t0 = mem64[ccc + CCC_NOPS]
 				if t0 == 1 then
@@ -5767,7 +6696,36 @@ cc_step_x86_mem:
 						a0 = 0
 						mem64[t1 + t0 * 8] = a0
 					end
+				elseif t0 == x86_enc.XOP_MEM then
+					t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+					if t0 == x86_enc.XR_GP64 then
+						t0 = mem64[ops + x86_enc.XO_BASE_NUM]
+						if t0 == 4 then
+							t0 = mem64[ops + x86_enc.XO_IDX_CLS]
+							if t0 == 0 then
+								a1 = mem64[ops + x86_enc.XO_DISP]
+								r0 = 0
+								if a1 ~= 0 then
+									a0 = st
+									invoke advise.eval_pure_i64
+									if r1 == 0 then
+										goto .cxm_xa_op1
+									end
+								end
+								a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+								a1 -= r0
+								a2 = mem64[ops + x86_enc.XO_SZHINT]
+								if a2 == 0 then
+									a2 = 8
+								end
+								a0 = ccc
+								a0 += CCC_CUR
+								invoke cstate_invalidate_range
+							end
+						end
+					end
 				end
+				.cxm_xa_op1:
 				a2 = ops
 				a2 += x86_enc.XO_SIZE
 				t0 = mem64[a2 + x86_enc.XO_KIND]
@@ -5789,7 +6747,38 @@ cc_step_x86_mem:
 						a0 = 0
 						mem64[t1 + t0 * 8] = a0
 					end
+				elseif t0 == x86_enc.XOP_MEM then
+					t0 = mem64[a2 + x86_enc.XO_BASE_CLS]
+					if t0 == x86_enc.XR_GP64 then
+						t0 = mem64[a2 + x86_enc.XO_BASE_NUM]
+						if t0 == 4 then
+							t0 = mem64[a2 + x86_enc.XO_IDX_CLS]
+							if t0 == 0 then
+								mem64[stack + frame.is_xmm] = a2
+								a1 = mem64[a2 + x86_enc.XO_DISP]
+								r0 = 0
+								if a1 ~= 0 then
+									a0 = st
+									invoke advise.eval_pure_i64
+									if r1 == 0 then
+										goto .cxm_xa_fin
+									end
+								end
+								a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+								a1 -= r0
+								t0 = mem64[stack + frame.is_xmm]
+								a2 = mem64[t0 + x86_enc.XO_SZHINT]
+								if a2 == 0 then
+									a2 = 8
+								end
+								a0 = ccc
+								a0 += CCC_CUR
+								invoke cstate_invalidate_range
+							end
+						end
+					end
 				end
+				.cxm_xa_fin:
 				if op1 ~= 0 then
 					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 					t0 |= op1
@@ -5959,7 +6948,7 @@ cc_step_x86_mem:
 					else
 						if t1 == x86_enc.XR_XMM then
 							a2 = mem64[op1 + x86_enc.XO_RNUM]
-							a2 += 100
+							a2 += 200
 							a0 = ccc
 							a0 += CCC_CUR
 							invoke cstate_save_slot
@@ -5968,9 +6957,31 @@ cc_step_x86_mem:
 						end
 					end
 				end
+				// Non-save write to [rsp + disp]: invalidate overlapping saved slots by exact write width
+				t0 = mem64[stack + frame.is_xmm]
+				if t0 ~= 0 then
+					a2 = 16
+				else
+					a2 = mem64[ops + x86_enc.XO_SZHINT]
+					if a2 == 0 then
+						a2 = 8
+						t0 = mem64[op1 + x86_enc.XO_KIND]
+						if t0 == x86_enc.XOP_REG then
+							t0 = mem64[op1 + x86_enc.XO_RCLS]
+							match t0
+								when x86_enc.XR_GP8, x86_enc.XR_GP8H then
+									a2 = 1
+								when x86_enc.XR_GP16 then
+									a2 = 2
+								when x86_enc.XR_GP32 then
+									a2 = 4
+							end
+						end
+					end
+				end
 				a0 = ccc
 				a0 += CCC_CUR
-				invoke cstate_invalidate_slot
+				invoke cstate_invalidate_range
 				r0 = CC_ACT_PROP
 				goto .cxm_done
 			end
@@ -6036,7 +7047,7 @@ cc_step_x86_mem:
 			a2 = mem64[stack + frame.tmp]
 			t0 = mem64[stack + frame.is_xmm]
 			if t0 ~= 0 then
-				a2 += 100
+				a2 += 200
 			end
 			a0 = ccc
 			a0 += CCC_CUR
@@ -6058,6 +7069,10 @@ cc_step_x86_mem:
 				t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 				t1 |= t0
 				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+				t1 = ccc
+				t1 += CCC_CUR + advise.CS_REG_SYM
+				a0 = 0
+				mem64[t1 + cnt * 8] = a0
 				a0 = ccc
 				a0 += CCC_CUR
 				a1 = t0
@@ -6109,7 +7124,7 @@ cc_step_x86_gen:
 			mnem = mem64[ccc + CCC_MNEM]
 			ops = mem64[ccc + CCC_OPS]
 
-			// Detect SIMD (mnem[0] == 'v' or any op is XMM/YMM)
+			// Detect SIMD (mnem[0] == 'v' or any op is XMM/YMM/ZMM)
 			t0 = mem8[mnem]
 			if t0 == 'v' then
 				goto .cxg_simd
@@ -6128,6 +7143,9 @@ cc_step_x86_gen:
 						goto .cxg_simd
 					end
 					if t0 == x86_enc.XR_YMM then
+						goto .cxg_simd
+					end
+					if t0 == x86_enc.XR_ZMM then
 						goto .cxg_simd
 					end
 				end
@@ -6196,6 +7214,103 @@ cc_step_x86_gen:
 				goto .cxg_done
 			end
 			t0 = mem64[ops + x86_enc.XO_KIND]
+			if t0 == x86_enc.XOP_MEM then
+				// SIMD store to [rsp + disp]: invalidate overlapping saved stack slots
+				t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+				if t0 == x86_enc.XR_GP64 then
+					t0 = mem64[ops + x86_enc.XO_BASE_NUM]
+					if t0 == 4 then
+						t0 = mem64[ops + x86_enc.XO_IDX_CLS]
+						if t0 == 0 then
+							a1 = mem64[ops + x86_enc.XO_DISP]
+							r0 = 0
+							if a1 ~= 0 then
+								a0 = st
+								invoke advise.eval_pure_i64
+								if r1 == 0 then
+									goto .cxg_done
+								end
+							end
+							a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+							a1 -= r0
+							a2 = mem64[ops + x86_enc.XO_SZHINT]
+							if a2 == 0 then
+								a2 = 16
+								t0 = mem64[ccc + CCC_NOPS]
+								if t0 >=s 2 then
+									ptr = ops
+									ptr += x86_enc.XO_SIZE
+									t0 = mem64[ptr + x86_enc.XO_KIND]
+									if t0 == x86_enc.XOP_REG then
+										t0 = mem64[ptr + x86_enc.XO_RCLS]
+										match t0
+											when x86_enc.XR_ZMM then
+												a2 = 64
+											when x86_enc.XR_YMM then
+												a2 = 32
+											when x86_enc.XR_XMM then
+												a2 = 16
+												// Scalar / 64-bit SSE/AVX stores: movsd/movq/movlps/movhps/movlpd/movhpd (8B), movss/movd (4B)
+												ptr = mnem
+												t0:32 = mem8[ptr]
+												if t0:32 == 'v' then
+													ptr += 1
+												end
+												t0:32 = mem8[ptr]
+												if t0:32 == 'm' then
+													t0:32 = mem8[ptr + 1]
+													if t0:32 == 'o' then
+														t0:32 = mem8[ptr + 2]
+														if t0:32 == 'v' then
+															t0:32 = mem8[ptr + 3]
+															t1:32 = mem8[ptr + 4]
+															if t0:32 == 'q' then
+																if t1:32 == 0 then
+																	a2 = 8
+																end
+															elseif t0:32 == 'd' then
+																if t1:32 == 0 then
+																	a2 = 4
+																end
+															elseif t0:32 == 's' then
+																a0:32 = mem8[ptr + 5]
+																if a0:32 == 0 then
+																	if t1:32 == 'd' then
+																		a2 = 8
+																	elseif t1:32 == 's' then
+																		a2 = 4
+																	end
+																end
+															elseif t0:32 == 'l' then
+																if t1:32 == 'p' then
+																	a0:32 = mem8[ptr + 6]
+																	if a0:32 == 0 then
+																		a2 = 8
+																	end
+																end
+															elseif t0:32 == 'h' then
+																if t1:32 == 'p' then
+																	a0:32 = mem8[ptr + 6]
+																	if a0:32 == 0 then
+																		a2 = 8
+																	end
+																end
+															end
+														end
+													end
+												end
+										end
+									end
+								end
+							end
+							a0 = ccc
+							a0 += CCC_CUR
+							invoke cstate_invalidate_range
+						end
+					end
+				end
+				goto .cxg_done
+			end
 			if t0 ~= x86_enc.XOP_REG then
 				goto .cxg_done
 			end
@@ -6205,33 +7320,43 @@ cc_step_x86_gen:
 				goto .cxg_s_mv
 			end
 			if a0 == x86_enc.XR_YMM then
+				goto .cxg_s_mv
+			end
+			if a0 == x86_enc.XR_ZMM then
 				.cxg_s_mv:
-				cnt = a1
-				t0 = 1
-				if_arch aarch64
-					lsl @t0, @t0, @cnt
-				elseif_arch x86
-					shl @t0, cl
+				if a1 <u 32 then
+					cnt = a1
+					t0 = 1
+					if_arch aarch64
+						lsl @t0, @t0, @cnt
+					elseif_arch x86
+						shl @t0, cl
+					end
+					t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+					t1 |= t0
+					mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+					a0 = ccc
+					a0 += CCC_CUR
+					a1 = 0
+					a2 = t0
+					invoke cstate_define
 				end
-				t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
-				t1 |= t0
-				mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
-				a0 = ccc
-				a0 += CCC_CUR
-				a1 = 0
-				a2 = t0
-				invoke cstate_define
 				goto .cxg_done
 			end
 			invoke advise.x86_reg_bit
 			t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 			t0 |= r0
 			mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
-			a1 = r0
+			ptr = r0
+			a1 = ptr
 			a2 = 0
 			a0 = ccc
 			a0 += CCC_CUR
 			invoke cstate_define
+			a0 = ccc
+			a0 += CCC_CUR
+			a1 = ptr
+			invoke cstate_clear_reg_sym
 			goto .cxg_done
 
 			.cxg_gp:
@@ -6289,6 +7414,54 @@ cc_step_x86_gen:
 				goto .cxg_done
 			end
 			t0 = mem64[ops + x86_enc.XO_KIND]
+			if t0 == x86_enc.XOP_MEM then
+				// RMW / store to [rsp + disp]: invalidate overlapping saved stack slots
+				t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+				if t0 == x86_enc.XR_GP64 then
+					t0 = mem64[ops + x86_enc.XO_BASE_NUM]
+					if t0 == 4 then
+						t0 = mem64[ops + x86_enc.XO_IDX_CLS]
+						if t0 == 0 then
+							a1 = mem64[ops + x86_enc.XO_DISP]
+							r0 = 0
+							if a1 ~= 0 then
+								a0 = st
+								invoke advise.eval_pure_i64
+								if r1 == 0 then
+									goto .cxg_done
+								end
+							end
+							a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+							a1 -= r0
+							a2 = mem64[ops + x86_enc.XO_SZHINT]
+							if a2 == 0 then
+								a2 = 8
+								t0 = mem64[ccc + CCC_NOPS]
+								if t0 >=s 2 then
+									ptr = ops
+									ptr += x86_enc.XO_SIZE
+									t0 = mem64[ptr + x86_enc.XO_KIND]
+									if t0 == x86_enc.XOP_REG then
+										t0 = mem64[ptr + x86_enc.XO_RCLS]
+										match t0
+											when x86_enc.XR_GP8, x86_enc.XR_GP8H then
+												a2 = 1
+											when x86_enc.XR_GP16 then
+												a2 = 2
+											when x86_enc.XR_GP32 then
+												a2 = 4
+										end
+									end
+								end
+							end
+							a0 = ccc
+							a0 += CCC_CUR
+							invoke cstate_invalidate_range
+						end
+					end
+				end
+				goto .cxg_done
+			end
 			if t0 ~= x86_enc.XOP_REG then
 				goto .cxg_done
 			end
@@ -6383,10 +7556,16 @@ cc_step_x86_gen:
 
 			// Update CS_REG_SYM[dst] for lea r,[sym], mov r,sym/0/r2, xor r,r; else clear
 			t0 = mem64[ops + x86_enc.XO_RNUM]
-			t1 = ccc
-			t1 += CCC_CUR + advise.CS_REG_SYM
-			a0 = 0
-			mem64[t1 + t0 * 8] = a0
+			t1 = mem64[ops + x86_enc.XO_RCLS]
+			if t1 == x86_enc.XR_GP8H then
+				t0 -= 4
+			end
+			if t0 <u 16 then
+				t1 = ccc
+				t1 += CCC_CUR + advise.CS_REG_SYM
+				a0 = 0
+				mem64[t1 + t0 * 8] = a0
+			end
 			t0 = mem64[ccc + CCC_NOPS]
 			if t0 ~= 2 then
 				goto .cxg_done
@@ -6436,26 +7615,33 @@ cc_step_x86_gen:
 						mem64[t1 + t0 * 8] = a0
 					end
 				elseif t0 == x86_enc.XOP_IMM then
-					a0 = st
-					a1 = mem64[ptr + x86_enc.XO_BASE_CLS]
-					invoke advise.resolve_expr_to_label_sym
-					if r0 >=s 0 then
-						r0 += 2
-						t0 = mem64[ops + x86_enc.XO_RNUM]
-						t1 = ccc
-						t1 += CCC_CUR + advise.CS_REG_SYM
-						mem64[t1 + t0 * 8] = r0
-					else
+					t0 = mem64[ops + x86_enc.XO_RCLS]
+					if t0 == x86_enc.XR_GP64 then
+						goto .cxg_mov_i
+					end
+					if t0 == x86_enc.XR_GP32 then
+						.cxg_mov_i:
 						a0 = st
 						a1 = mem64[ptr + x86_enc.XO_BASE_CLS]
-						invoke advise.eval_pure_i64
-						if r1 ~= 0 then
-							if r0 == 0 then
-								t0 = mem64[ops + x86_enc.XO_RNUM]
-								t1 = ccc
-								t1 += CCC_CUR + advise.CS_REG_SYM
-								a0 = 1
-								mem64[t1 + t0 * 8] = a0
+						invoke advise.resolve_expr_to_label_sym
+						if r0 >=s 0 then
+							r0 += 2
+							t0 = mem64[ops + x86_enc.XO_RNUM]
+							t1 = ccc
+							t1 += CCC_CUR + advise.CS_REG_SYM
+							mem64[t1 + t0 * 8] = r0
+						else
+							a0 = st
+							a1 = mem64[ptr + x86_enc.XO_BASE_CLS]
+							invoke advise.eval_pure_i64
+							if r1 ~= 0 then
+								if r0 == 0 then
+									t0 = mem64[ops + x86_enc.XO_RNUM]
+									t1 = ccc
+									t1 += CCC_CUR + advise.CS_REG_SYM
+									a0 = 1
+									mem64[t1 + t0 * 8] = a0
+								end
 							end
 						end
 					end
@@ -6469,13 +7655,20 @@ cc_step_x86_gen:
 			if r0 ~= 0 then
 				t0 = mem64[ptr + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t0 = mem64[ops + x86_enc.XO_RNUM]
-					t1 = mem64[ptr + x86_enc.XO_RNUM]
-					if t0 == t1 then
-						t1 = ccc
-						t1 += CCC_CUR + advise.CS_REG_SYM
-						a0 = 1
-						mem64[t1 + t0 * 8] = a0
+					t0 = mem64[ops + x86_enc.XO_RCLS]
+					if t0 == x86_enc.XR_GP64 then
+						goto .cxg_xor_z
+					end
+					if t0 == x86_enc.XR_GP32 then
+						.cxg_xor_z:
+						t0 = mem64[ops + x86_enc.XO_RNUM]
+						t1 = mem64[ptr + x86_enc.XO_RNUM]
+						if t0 == t1 then
+							t1 = ccc
+							t1 += CCC_CUR + advise.CS_REG_SYM
+							a0 = 1
+							mem64[t1 + t0 * 8] = a0
+						end
 					end
 				end
 			end
@@ -7011,13 +8204,7 @@ cc_eval_and_report:
 							invoke advise.sb_u64
 							// Check if all violating registers share a single unambiguous clobbering callee
 							a0 = mem64[ccc + CCC_READ_VIOL_MASK]
-							a1 = mem64[ccc + CCC_READ_VIOL_IDX]
-							t0 = mem64[ccc + CCC_POOL_MAP]
-							a1 = mem64[t0 + a1 * 8]
-							a1 >>= 32
-							a1 <<= 9
-							t0 = mem64[ccc + CCC_CLOB_STATES]
-							a1 += t0
+							a1 = mem64[ccc + CCC_VIOL_CLOB]
 							det = 0
 							mod_nm = 0
 							a2 = 1
@@ -7261,7 +8448,7 @@ check_contracts:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1264], pcla: u8[56]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1280], pcla: u8[56]), align 16
 			addr_stack @ccc, frame.ctx_buf
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -7285,6 +8472,11 @@ check_contracts:
 			invoke sys.alloc
 			mem64[ccc + CCC_POOL_MAP] = r0
 
+			a0 = mem64[ccc + CCC_STMT_LEN]
+			a0 += 1
+			invoke sys.alloc
+			mem64[ccc + CCC_IN_WL] = r0
+
 			movi @t0, 4096
 			mem64[ccc + CCC_POOL_CAP] = t0
 			t0 = 0
@@ -7301,6 +8493,10 @@ check_contracts:
 			a0 = 512
 			invoke sys.alloc
 			mem64[ccc + CCC_CUR_CLOB] = r0
+
+			a0 = 512
+			invoke sys.alloc
+			mem64[ccc + CCC_VIOL_CLOB] = r0
 
 			t0 = mem64[ccc + CCC_STMT_LEN]
 			t0 <<= 2
@@ -7542,9 +8738,11 @@ check_contracts:
 
 			a0 = mem64[ccc + CCC_WL]
 			mem64[a0] = cur_idx
+			a0 = mem64[ccc + CCC_IN_WL]
+			t1 = 1
+			mem8[a0 + cur_idx] = t1
 			t0 = 0
 			mem64[ccc + CCC_WL_HEAD] = t0
-			t1 = 1
 			mem64[ccc + CCC_WL_TAIL] = t1
 			mem64[ccc + CCC_ACT_REGS] = t0
 			mem64[ccc + CCC_ACT_VECS] = t0
@@ -7577,23 +8775,17 @@ check_contracts:
 			if t0 == t1 then
 				goto .cc_wl_done
 			end
-			t1 = mem64[ccc + CCC_STEPS]
-			movi @a0, 32768
-			if t1 >=s a0 then
-				goto .cc_wl_done
-			end
-			t1 += 1
-			mem64[ccc + CCC_STEPS] = t1
-
 			a0 = mem64[ccc + CCC_WL]
 			cur_idx = mem64[a0 + t0 * 8]
-			mem64[ccc + CCC_CUR_IDX] = cur_idx
 			t0 += 1
 			t1 = mem64[ccc + CCC_WL_CAP]
 			if t0 == t1 then
 				t0 = 0
 			end
 			mem64[ccc + CCC_WL_HEAD] = t0
+			a0 = mem64[ccc + CCC_IN_WL]
+			t0 = 0
+			mem8[a0 + cur_idx] = t0
 
 			// cur = pool_states[slot]; cur_clob = pool_clob[slot]
 			t0 = mem64[ccc + CCC_POOL_MAP]
@@ -7630,6 +8822,17 @@ check_contracts:
 					a2 -= 32
 				end
 			end
+
+			.cc_step_cur:
+			t1 = mem64[ccc + CCC_STEPS]
+			movi @a0, 32768
+			if t1 >=s a0 then
+				goto .cc_wl_done
+			end
+			t1 += 1
+			mem64[ccc + CCC_STEPS] = t1
+			mem64[ccc + CCC_CUR_IDX] = cur_idx
+
 			t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 			t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
 			mem64[ccc + CCC_PRIOR_MREGS] = t0
@@ -7642,6 +8845,24 @@ check_contracts:
 				if t0 >u t1 then
 					mem64[ccc + CCC_PEAK_STACK] = t0
 				end
+			end
+
+			// For noreturn contracts, accumulate state entering each stepped statement
+			t0 = mem64[cd + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_NORETURN
+			if t0 ~= 0 then
+				t0 = mem64[ccc + CCC_ACT_REGS]
+				t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+				t0 |= t1
+				mem64[ccc + CCC_ACT_REGS] = t0
+				t0 = mem64[ccc + CCC_ACT_VECS]
+				t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+				t0 |= t1
+				mem64[ccc + CCC_ACT_VECS] = t0
+				t0 = mem64[ccc + CCC_ACT_FLAGS]
+				t1 = mem64[ccc + CCC_CUR + advise.CS_MFLAGS]
+				t0 |= t1
+				mem64[ccc + CCC_ACT_FLAGS] = t0
 			end
 
 			a0 = cur_idx
@@ -7672,9 +8893,7 @@ check_contracts:
 				mem64[ccc + CCC_FALLS_THRU] = t0
 				t0 = -1
 				mem64[ccc + CCC_BR_TGT] = t0
-				a0 = ccc
-				invoke cc_propagate
-				goto .cc_wl
+				goto .cc_try_inplace
 			end
 
 			t0 = 1
@@ -7687,15 +8906,11 @@ check_contracts:
 				// ======== AArch64 Step ========
 				sb = mem64[st + sapphire.SN_ARG1]
 				if sb == 0 then
-					a0 = ccc
-					invoke cc_propagate
-					goto .cc_wl
+					goto .cc_try_inplace
 				end
 				t0 = mem64[sb + a64_enc.AI_MNEM]
 				if t0 == 0 then
-					a0 = ccc
-					invoke cc_propagate
-					goto .cc_wl
+					goto .cc_try_inplace
 				end
 				mem64[ccc + CCC_INS] = sb
 				mem64[ccc + CCC_MNEM] = t0
@@ -7705,24 +8920,6 @@ check_contracts:
 				t1 += a64_enc.AI_OPS
 				mem64[ccc + CCC_OPS] = t1
 
-				a0 = t0
-				addr.near @a1, advise.m_stp
-				invoke sys.streq
-				if r0 ~= 0 then
-					goto .ca_after_rd
-				end
-				a0 = mem64[ccc + CCC_MNEM]
-				addr.near @a1, advise.m_str
-				invoke sys.streq
-				if r0 ~= 0 then
-					goto .ca_after_rd
-				end
-				a0 = mem64[ccc + CCC_MNEM]
-				addr.near @a1, advise.m_ldp
-				invoke sys.streq
-				if r0 ~= 0 then
-					goto .ca_after_rd
-				end
 				a0 = ccc
 				a0 += CCC_CUR
 				a1 = sb
@@ -7735,6 +8932,22 @@ check_contracts:
 						mem64[ccc + CCC_READ_VIOL_IDX] = cur_idx
 						mem64[ccc + CCC_READ_VIOL_ST] = st
 						mem64[ccc + CCC_READ_VIOL_MASK] = r0
+						a0 = mem64[ccc + CCC_VIOL_CLOB]
+						a1 = mem64[ccc + CCC_CUR_CLOB]
+						a2 = 512
+						while a2 ~= 0 do
+							t0 = mem64[a1]
+							mem64[a0] = t0
+							t0 = mem64[a1 + 8]
+							mem64[a0 + 8] = t0
+							t0 = mem64[a1 + 16]
+							mem64[a0 + 16] = t0
+							t0 = mem64[a1 + 24]
+							mem64[a0 + 24] = t0
+							a0 += 32
+							a1 += 32
+							a2 -= 32
+						end
 					elseif t0 == 1 then
 						t1 = mem64[ccc + CCC_READ_VIOL_ST]
 						if t1 == st then
@@ -7744,7 +8957,6 @@ check_contracts:
 						end
 					end
 				end
-				.ca_after_rd:
 				a0 = ccc
 				invoke cc_step_a64_ctrl
 				if r0 == CC_ACT_NEXT then
@@ -7760,15 +8972,11 @@ check_contracts:
 				// ======== x86-64 Step ========
 				sb = mem64[st + sapphire.SN_ARG1]
 				if sb == 0 then
-					a0 = ccc
-					invoke cc_propagate
-					goto .cc_wl
+					goto .cc_try_inplace
 				end
 				t0 = mem64[sb + x86_enc.XI_MNEM]
 				if t0 == 0 then
-					a0 = ccc
-					invoke cc_propagate
-					goto .cc_wl
+					goto .cc_try_inplace
 				end
 				mem64[ccc + CCC_INS] = sb
 				mem64[ccc + CCC_MNEM] = t0
@@ -7790,6 +8998,22 @@ check_contracts:
 						mem64[ccc + CCC_READ_VIOL_IDX] = cur_idx
 						mem64[ccc + CCC_READ_VIOL_ST] = st
 						mem64[ccc + CCC_READ_VIOL_MASK] = r0
+						a0 = mem64[ccc + CCC_VIOL_CLOB]
+						a1 = mem64[ccc + CCC_CUR_CLOB]
+						a2 = 512
+						while a2 ~= 0 do
+							t0 = mem64[a1]
+							mem64[a0] = t0
+							t0 = mem64[a1 + 8]
+							mem64[a0 + 8] = t0
+							t0 = mem64[a1 + 16]
+							mem64[a0 + 16] = t0
+							t0 = mem64[a1 + 24]
+							mem64[a0 + 24] = t0
+							a0 += 32
+							a1 += 32
+							a2 -= 32
+						end
 					elseif t0 == 1 then
 						t1 = mem64[ccc + CCC_READ_VIOL_ST]
 						if t1 == st then
@@ -7837,12 +9061,85 @@ check_contracts:
 					a0 = ccc
 					invoke cc_try_jumptable
 				when CC_ACT_PROP then
+					.cc_try_inplace:
+					t0 = mem64[ccc + CCC_FALLS_THRU]
+					if t0 ~= 0 then
+						t0 = mem64[ccc + CCC_BR_TGT]
+						if t0 <s 0 then
+							a1 = cur_idx
+							a1 += 1
+							t1 = mem64[ccc + CCC_STMT_LEN]
+							if a1 <s t1 then
+								t0 = mem64[ccc + CCC_POOL_MAP]
+								t0 = mem64[t0 + a1 * 8]
+								t1 = mem64[ccc + CCC_CUR + advise.CS_VISITED]
+								if t0:32 ~= t1:32 then
+									a0 = a1
+									invoke core.stmt_ptr
+									t0 = mem64[r0 + sapphire.SN_KIND]
+									if t0 ~= sapphire.STMT_LABEL then
+										a1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+										t0 = mem64[ccc + CCC_PRIOR_MREGS]
+										t0 = ~t0
+										a1 &= t0
+										t0 = mem64[ccc + CCC_CUR + advise.CS_UNSP_GP]
+										t0 = ~t0
+										a1 &= t0
+
+										a2 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+										t0 = mem64[ccc + CCC_PRIOR_MVECS]
+										t0 = ~t0
+										a2 &= t0
+										t0 = mem64[ccc + CCC_CUR + advise.CS_UNSP_VEC]
+										t0 = ~t0
+										a2 &= t0
+
+										t0 = a1
+										t0 |= a2
+										if t0 ~= 0 then
+											a0 = ccc
+											a0 += CCC_CUR
+											invoke cstate_define
+										end
+
+										t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+										if t0 >=s 0 then
+											t1 = mem64[ccc + CCC_PEAK_STACK]
+											if t0 >u t1 then
+												mem64[ccc + CCC_PEAK_STACK] = t0
+											end
+										end
+
+										cur_idx += 1
+										goto .cc_step_cur
+									end
+								end
+							end
+						end
+					end
 					a0 = ccc
 					invoke cc_propagate
 			end
 			goto .cc_wl
 
 			.cc_wl_done:
+			// Clear any remaining in_wl entries if worklist exited early at step limit
+			t0 = mem64[ccc + CCC_WL_HEAD]
+			t1 = mem64[ccc + CCC_WL_TAIL]
+			if t0 ~= t1 then
+				a0 = mem64[ccc + CCC_WL]
+				a1 = mem64[ccc + CCC_IN_WL]
+				a2 = mem64[ccc + CCC_WL_CAP]
+				while t0 ~= t1 do
+					sb = mem64[a0 + t0 * 8]
+					cur_idx = 0
+					mem8[a1 + sb] = cur_idx
+					t0 += 1
+					if t0 == a2 then
+						t0 = 0
+					end
+				end
+			end
 			a0 = ccc
 			invoke cc_eval_and_report
 
@@ -7862,15 +9159,35 @@ check_contracts:
 align 8
 d_ca_flg_tbl:
 	qword advise.m_cmp - d_ca_flg_tbl, advise.m_cmn - d_ca_flg_tbl, advise.m_tst - d_ca_flg_tbl, advise.m_adds - d_ca_flg_tbl, advise.m_subs - d_ca_flg_tbl, advise.m_ands - d_ca_flg_tbl, advise.m_negs - d_ca_flg_tbl
-	qword d_cm_ccmp - d_ca_flg_tbl, d_cm_ccmn - d_ca_flg_tbl, d_cm_adcs - d_ca_flg_tbl, d_cm_sbcs - d_ca_flg_tbl, d_cm_bics - d_ca_flg_tbl, d_cm_fcmp - d_ca_flg_tbl, d_cm_fcmpe - d_ca_flg_tbl, 0
+	qword d_cm_ccmp - d_ca_flg_tbl, d_cm_ccmn - d_ca_flg_tbl, d_cm_adcs - d_ca_flg_tbl, d_cm_sbcs - d_ca_flg_tbl, d_cm_bics - d_ca_flg_tbl, d_cm_fcmp - d_ca_flg_tbl, d_cm_fcmpe - d_ca_flg_tbl
+	qword d_cm_fccmp - d_ca_flg_tbl, d_cm_fccmpe - d_ca_flg_tbl, d_cm_ngcs - d_ca_flg_tbl, 0
 d_ca_nodst_tbl:
 	qword advise.m_cmp - d_ca_nodst_tbl, advise.m_cmn - d_ca_nodst_tbl, advise.m_tst - d_ca_nodst_tbl, d_cm_ccmp - d_ca_nodst_tbl, d_cm_ccmn - d_ca_nodst_tbl, d_cm_fcmp - d_ca_nodst_tbl, d_cm_fcmpe - d_ca_nodst_tbl
+	qword d_cm_fccmp - d_ca_nodst_tbl, d_cm_fccmpe - d_ca_nodst_tbl
 	qword advise.m_nop - d_ca_nodst_tbl, d_cm_dmb - d_ca_nodst_tbl, d_cm_dsb - d_ca_nodst_tbl, d_cm_isb - d_ca_nodst_tbl, advise.m_stp - d_ca_nodst_tbl, d_cm_stnp - d_ca_nodst_tbl
 	qword d_cm_msr - d_ca_nodst_tbl, d_cm_dc - d_ca_nodst_tbl, d_cm_ic - d_ca_nodst_tbl, d_cm_at - d_ca_nodst_tbl, d_cm_tlbi - d_ca_nodst_tbl, d_cm_prfm - d_ca_nodst_tbl, d_cm_prfum - d_ca_nodst_tbl
 	qword d_cm_stlr - d_ca_nodst_tbl, d_cm_stlrb - d_ca_nodst_tbl, d_cm_stlrh - d_ca_nodst_tbl, d_cm_sturb - d_ca_nodst_tbl, d_cm_sturh - d_ca_nodst_tbl, d_cm_sttr - d_ca_nodst_tbl, d_cm_sttrb - d_ca_nodst_tbl, d_cm_sttrh - d_ca_nodst_tbl
 	qword d_cm_clrex - d_ca_nodst_tbl, d_cm_yield - d_ca_nodst_tbl, d_cm_wfe - d_ca_nodst_tbl, d_cm_wfi - d_ca_nodst_tbl, d_cm_sev - d_ca_nodst_tbl, d_cm_sevl - d_ca_nodst_tbl, d_cm_sys - d_ca_nodst_tbl, 0
 d_ca_pair_ld_tbl:
 	qword advise.m_ldp - d_ca_pair_ld_tbl, d_cm_ldnp - d_ca_pair_ld_tbl, d_cm_ldxp - d_ca_pair_ld_tbl, d_cm_ldaxp - d_ca_pair_ld_tbl, d_cm_ldpsw - d_ca_pair_ld_tbl, 0
+d_ca_rd0_tbl:
+	qword advise.m_cmp - d_ca_rd0_tbl, advise.m_cmn - d_ca_rd0_tbl, advise.m_tst - d_ca_rd0_tbl, d_cm_ccmp - d_ca_rd0_tbl, d_cm_ccmn - d_ca_rd0_tbl
+	qword advise.m_cbz - d_ca_rd0_tbl, advise.m_cbnz - d_ca_rd0_tbl, advise.m_tbz - d_ca_rd0_tbl, advise.m_tbnz - d_ca_rd0_tbl, d_cm_br - d_ca_rd0_tbl, d_cm_blr - d_ca_rd0_tbl
+	qword advise.m_str - d_ca_rd0_tbl, advise.m_strb - d_ca_rd0_tbl, advise.m_strh - d_ca_rd0_tbl, advise.m_stur - d_ca_rd0_tbl, d_cm_sturb - d_ca_rd0_tbl, d_cm_sturh - d_ca_rd0_tbl
+	qword d_cm_stlr - d_ca_rd0_tbl, d_cm_stlrb - d_ca_rd0_tbl, d_cm_stlrh - d_ca_rd0_tbl, d_cm_sttr - d_ca_rd0_tbl, d_cm_sttrb - d_ca_rd0_tbl, d_cm_sttrh - d_ca_rd0_tbl
+	qword advise.m_stp - d_ca_rd0_tbl, d_cm_stnp - d_ca_rd0_tbl, 0
+d_cx_wo0_tbl:
+	qword advise.m_mov - d_cx_wo0_tbl, advise.xm_lea - d_cx_wo0_tbl, advise.xm_movzx - d_cx_wo0_tbl, advise.xm_movsx - d_cx_wo0_tbl, advise.xm_movsxd - d_cx_wo0_tbl, advise.xm_pop - d_cx_wo0_tbl
+	qword d_xm_bsf - d_cx_wo0_tbl, d_xm_bsr - d_cx_wo0_tbl, d_xm_lzcnt - d_cx_wo0_tbl, d_xm_tzcnt - d_cx_wo0_tbl, d_xm_popcnt - d_cx_wo0_tbl
+	qword d_xm_movd - d_cx_wo0_tbl, d_xm_movq - d_cx_wo0_tbl, d_xm_vmovd - d_cx_wo0_tbl, d_xm_vmovq - d_cx_wo0_tbl
+	qword d_xm_pmovmskb - d_cx_wo0_tbl, d_xm_vpmovmskb - d_cx_wo0_tbl, d_xm_movmskps - d_cx_wo0_tbl, d_xm_movmskpd - d_cx_wo0_tbl, d_xm_vmovmskps - d_cx_wo0_tbl, d_xm_vmovmskpd - d_cx_wo0_tbl
+	qword d_xm_cvtss2si - d_cx_wo0_tbl, d_xm_cvtsd2si - d_cx_wo0_tbl, d_xm_cvttss2si - d_cx_wo0_tbl, d_xm_cvttsd2si - d_cx_wo0_tbl
+	qword d_xm_vcvtss2si - d_cx_wo0_tbl, d_xm_vcvtsd2si - d_cx_wo0_tbl, d_xm_vcvttss2si - d_cx_wo0_tbl, d_xm_vcvttsd2si - d_cx_wo0_tbl
+	qword d_xm_in - d_cx_wo0_tbl, d_xm_rdrand - d_cx_wo0_tbl, d_xm_rdseed - d_cx_wo0_tbl, d_xm_rdpid - d_cx_wo0_tbl
+	qword d_xm_andn - d_cx_wo0_tbl, d_xm_bextr - d_cx_wo0_tbl, d_xm_bzhi - d_cx_wo0_tbl, d_xm_mulx - d_cx_wo0_tbl, d_xm_pdep - d_cx_wo0_tbl, d_xm_pext - d_cx_wo0_tbl
+	qword d_xm_rorx - d_cx_wo0_tbl, d_xm_sarx - d_cx_wo0_tbl, d_xm_shlx - d_cx_wo0_tbl, d_xm_shrx - d_cx_wo0_tbl, d_xm_movbe - d_cx_wo0_tbl
+	qword d_xm_pextrb - d_cx_wo0_tbl, d_xm_pextrw - d_cx_wo0_tbl, d_xm_pextrd - d_cx_wo0_tbl, d_xm_pextrq - d_cx_wo0_tbl
+	qword d_xm_vpextrb - d_cx_wo0_tbl, d_xm_vpextrw - d_cx_wo0_tbl, d_xm_vpextrd - d_cx_wo0_tbl, d_xm_vpextrq - d_cx_wo0_tbl, 0
 d_ca_lse_tbl:
 	qword d_cm_casp - d_ca_lse_tbl,   2
 	qword d_cm_cas - d_ca_lse_tbl,    1
@@ -7923,6 +9240,11 @@ d_cm_sbcs:   byte "sbcs",0
 d_cm_bics:   byte "bics",0
 d_cm_fcmp:   byte "fcmp",0
 d_cm_fcmpe:  byte "fcmpe",0
+d_cm_fccmp:  byte "fccmp",0
+d_cm_fccmpe: byte "fccmpe",0
+d_cm_ngcs:   byte "ngcs",0
+d_cm_ldrsb:  byte "ldrsb",0
+d_cm_ldrsh:  byte "ldrsh",0
 d_cm_dmb:    byte "dmb",0
 d_cm_dsb:    byte "dsb",0
 d_cm_isb:    byte "isb",0
@@ -8056,6 +9378,72 @@ d_xm_crc32:       byte "crc32",0
 d_xm_in:          byte "in",0
 d_xm_out:         byte "out",0
 d_xm_bt:          byte "bt",0
+d_xm_jrcxz:       byte "jrcxz",0
+d_xm_jecxz:       byte "jecxz",0
+d_xm_jcxz:        byte "jcxz",0
+d_xm_loop:        byte "loop",0
+d_xm_loope:       byte "loope",0
+d_xm_loopz:       byte "loopz",0
+d_xm_loopne:      byte "loopne",0
+d_xm_loopnz:      byte "loopnz",0
+d_xm_cqo:         byte "cqo",0
+d_xm_cdq:         byte "cdq",0
+d_xm_cwd:         byte "cwd",0
+d_xm_cbw:         byte "cbw",0
+d_xm_cwde:        byte "cwde",0
+d_xm_cdqe:        byte "cdqe",0
+d_xm_leave:       byte "leave",0
+d_xm_imul:        byte "imul",0
+d_xm_p_movs:      byte "movs",0
+d_xm_p_stos:      byte "stos",0
+d_xm_p_lods:      byte "lods",0
+d_xm_p_scas:      byte "scas",0
+d_xm_p_cmps:      byte "cmps",0
+d_xm_bsf:         byte "bsf",0
+d_xm_bsr:         byte "bsr",0
+d_xm_lzcnt:       byte "lzcnt",0
+d_xm_tzcnt:       byte "tzcnt",0
+d_xm_popcnt:      byte "popcnt",0
+d_xm_movd:        byte "movd",0
+d_xm_movq:        byte "movq",0
+d_xm_vmovd:       byte "vmovd",0
+d_xm_vmovq:       byte "vmovq",0
+d_xm_pmovmskb:    byte "pmovmskb",0
+d_xm_vpmovmskb:   byte "vpmovmskb",0
+d_xm_movmskps:    byte "movmskps",0
+d_xm_movmskpd:    byte "movmskpd",0
+d_xm_vmovmskps:   byte "vmovmskps",0
+d_xm_vmovmskpd:   byte "vmovmskpd",0
+d_xm_cvtss2si:    byte "cvtss2si",0
+d_xm_cvtsd2si:    byte "cvtsd2si",0
+d_xm_cvttss2si:   byte "cvttss2si",0
+d_xm_cvttsd2si:   byte "cvttsd2si",0
+d_xm_vcvtss2si:   byte "vcvtss2si",0
+d_xm_vcvtsd2si:   byte "vcvtsd2si",0
+d_xm_vcvttss2si:  byte "vcvttss2si",0
+d_xm_vcvttsd2si:  byte "vcvttsd2si",0
+d_xm_rdrand:      byte "rdrand",0
+d_xm_rdseed:      byte "rdseed",0
+d_xm_rdpid:       byte "rdpid",0
+d_xm_andn:        byte "andn",0
+d_xm_bextr:       byte "bextr",0
+d_xm_bzhi:        byte "bzhi",0
+d_xm_mulx:        byte "mulx",0
+d_xm_pdep:        byte "pdep",0
+d_xm_pext:        byte "pext",0
+d_xm_rorx:        byte "rorx",0
+d_xm_sarx:        byte "sarx",0
+d_xm_shlx:        byte "shlx",0
+d_xm_shrx:        byte "shrx",0
+d_xm_movbe:       byte "movbe",0
+d_xm_pextrb:      byte "pextrb",0
+d_xm_pextrw:      byte "pextrw",0
+d_xm_pextrd:      byte "pextrd",0
+d_xm_pextrq:      byte "pextrq",0
+d_xm_vpextrb:     byte "vpextrb",0
+d_xm_vpextrw:     byte "vpextrw",0
+d_xm_vpextrd:     byte "vpextrd",0
+d_xm_vpextrq:     byte "vpextrq",0
 
 d_r_cviol:   byte "contract-violation", 0
 d_r_cunpr:   byte "contract-unproven", 0
@@ -8072,6 +9460,8 @@ d_s_ct_sr_raw: byte "stack-reset requires naked/raw_entry contract", 0
 d_s_ct_sr_bad: byte "malformed advise:stack-reset annotation", 0
 d_s_ct_ncsp:  byte "non-constant stack offset", 0
 d_s_ct_sconf: byte "inconsistent stack depth at control-flow merge", 0
+d_s_ct_eof:   byte "control falls off end of program", 0
+d_s_ct_tail_snet: byte "tail callee lacks stack_net declaration", 0
 d_s_ct_steps: byte "analysis step limit reached", 0
 d_s_ct_noret: byte "no reachable `ret` observed along modeled paths", 0
 d_s_ct_p1:    byte "actual clobbers {", 0
