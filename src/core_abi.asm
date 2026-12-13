@@ -652,21 +652,46 @@ parse_contract_decl:
 			a3 = mem64[args + CDA_FILE]
 			invoke core.expect_eol
 
-			// Allocate ContractDecl slot in ST_CONTRACTS
+			// Allocate/grow ContractDecl slot in ST_CONTRACTS (no fixed cap)
 			t1 = mem64[state + sapphire.ST_CONTRACTS]
+			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
+			a1 = mem64[state + sapphire.ST_CONTRACT_CAP]
 			if t1 == 0 then
-				movi @a0, 2048 * sapphire.CT_SIZE
+				a1 = 256
+				mem64[state + sapphire.ST_CONTRACT_CAP] = a1
+				a0 = sapphire.CT_SIZE
+				a0 *= a1
 				invoke sys.alloc
 				t1 = r0
 				mem64[state + sapphire.ST_CONTRACTS] = t1
-			end
-			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
-			if t0 >=s 2048 then
-				a0 = toks
-				a1 = mem64[args + CDA_NTOKS]
-				a2 = pos_ptr
-				invoke core.skip_eol
-				goto .pcd_ret
+				t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
+			else
+				if a1 == 0 then
+					a1 = 2048
+					mem64[state + sapphire.ST_CONTRACT_CAP] = a1
+				end
+				if t0 >=s a1 then
+					a1 <<= 1
+					mem64[state + sapphire.ST_CONTRACT_CAP] = a1
+					a0 = sapphire.CT_SIZE
+					a0 *= a1
+					invoke sys.alloc
+					a1 = mem64[state + sapphire.ST_CONTRACTS]
+					a2 = mem64[state + sapphire.ST_CONTRACT_LEN]
+					a3 = sapphire.CT_SIZE
+					a2 *= a3
+					a3 = r0
+					while a2 ~= 0 do
+						t0 = mem64[a1]
+						mem64[a3] = t0
+						a1 += 8
+						a3 += 8
+						a2 -= 8
+					end
+					t1 = r0
+					mem64[state + sapphire.ST_CONTRACTS] = t1
+					t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
+				end
 			end
 			a0 = sapphire.CT_SIZE
 			ct = t0

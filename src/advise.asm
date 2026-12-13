@@ -74,7 +74,7 @@ FD_EVS  = 48
 FD_CS   = 56
 FD_SIZE = 64
 
-// ---- AdviseCtx Layout (104 bytes) ----
+// ---- AdviseCtx Layout (112 bytes) ----
 AC_ORIG_BIN   = 0
 AC_SYM2STMT   = 8
 AC_CFG        = 16
@@ -88,7 +88,8 @@ AC_CT_UNPROV  = 72
 AC_EDITS      = 80
 AC_EDIT_LEN   = 88
 AC_EDIT_CAP   = 96
-AC_SIZE       = 104
+AC_FIND_CAP   = 104
+AC_SIZE       = 112
 
 // ============================================================================
 // Portable Contracts (38 self-contained routines; eval_pure_i64, eval_pure_u32
@@ -248,11 +249,19 @@ contract resolve_expr_to_label_sym
 	stack_net 0
 end
 
-contract push_finding_rec
-	inputs    abi.arg0, abi.arg1
+contract grow_findings
+	inputs    abi.arg0, abi.arg1, state
 	outputs   none
-	clobbers  abi.arg2, abi.arg3, abi.arg4, flags
-	stack_max 0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, flags
+	stack_max 96
+	stack_net 0
+end
+
+contract push_finding_rec
+	inputs    abi.arg0, abi.arg1, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -1390,17 +1399,47 @@ eval_pure_u32:
 // ============================================================================
 
 align 4
-// push_finding_rec(arg0=AdviseCtx*, arg1=AdviseFinding*) — portable 2-arg record push
-push_finding_rec:
+// grow_findings(arg0=AdviseCtx*, arg1=AdviseFinding*) — slow path: doubles findings buffer & pushes
+grow_findings:
 	do
-		let ac @ abi.arg0, rec @ abi.arg1
-		let len @ abi.arg2, dst @ abi.arg3, val @ abi.arg4
-		len = mem64[ac + AC_FIND_LEN]
-		if len <s 1024 then
+		let ac_in @ abi.arg0, rec_in @ abi.arg1
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		let src @ abi.arg1, dst @ abi.arg2, rem @ abi.arg3, val @ abi.arg4
+		let ac @ abi.s0, rec @ abi.s1, len @ abi.s2, new_cap @ abi.s3
+		assert_distinct r0, src
+		assert_distinct r0, dst
+		assert_distinct r0, rem
+		assert_distinct r0, val
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ac = ac_in
+			rec = rec_in
+			len = mem64[ac + AC_FIND_LEN]
+			new_cap = mem64[ac + AC_FIND_CAP]
+			if new_cap == 0 then
+				new_cap = 1024
+			end
+			while new_cap <=s len do
+				new_cap <<= 1
+			end
+			a0 = new_cap
+			a0 <<= 6
+			invoke sys.alloc
+			src = mem64[ac + AC_FINDINGS]
+			dst = r0
+			rem = len
+			rem <<= 3
+			while rem ~= 0 do
+				val = mem64[src]
+				mem64[dst] = val
+				src += 8
+				dst += 8
+				rem -= 1
+			end
+			mem64[ac + AC_FINDINGS] = r0
+			mem64[ac + AC_FIND_CAP] = new_cap
 			dst = len
 			dst <<= 6
-			val = mem64[ac + AC_FINDINGS]
-			dst += val
+			dst += r0
 			val = mem64[rec + FD_RULE]
 			mem64[dst + FD_RULE] = val
 			val = mem64[rec + FD_FILE]
@@ -1420,6 +1459,45 @@ push_finding_rec:
 			len += 1
 			mem64[ac + AC_FIND_LEN] = len
 		end
+		ret
+	end
+
+align 4
+// push_finding_rec(arg0=AdviseCtx*, arg1=AdviseFinding*) — portable 2-arg record push
+push_finding_rec:
+	do
+		let ac @ abi.arg0, rec @ abi.arg1
+		let len @ abi.arg2, dst @ abi.arg3, val @ abi.arg4
+		len = mem64[ac + AC_FIND_LEN]
+		dst = mem64[ac + AC_FIND_CAP]
+		if dst == 0 then
+			dst = 1024
+		end
+		if len >=s dst then
+			tail_invoke grow_findings
+		end
+		dst = len
+		dst <<= 6
+		val = mem64[ac + AC_FINDINGS]
+		dst += val
+		val = mem64[rec + FD_RULE]
+		mem64[dst + FD_RULE] = val
+		val = mem64[rec + FD_FILE]
+		mem64[dst + FD_FILE] = val
+		val = mem64[rec + FD_LINE]
+		mem64[dst + FD_LINE] = val
+		val = mem64[rec + FD_MSG]
+		mem64[dst + FD_MSG] = val
+		val = mem64[rec + FD_ACT]
+		mem64[dst + FD_ACT] = val
+		val = mem64[rec + FD_CAN]
+		mem64[dst + FD_CAN] = val
+		val = mem64[rec + FD_EVS]
+		mem64[dst + FD_EVS] = val
+		val = mem64[rec + FD_CS]
+		mem64[dst + FD_CS] = val
+		len += 1
+		mem64[ac + AC_FIND_LEN] = len
 		ret
 	end
 
@@ -4629,6 +4707,8 @@ run_advise:
 			movi @a0, 1024 * FD_SIZE
 			invoke sys.alloc
 			mem64[ctx + AC_FINDINGS] = r0
+			movi @t0, 1024
+			mem64[ctx + AC_FIND_CAP] = t0
 
 			// Compute mode flags: run_proven, run_lint, run_fmt, pin_only
 			t0 = mem64[state + sapphire.ST_ADV_FLAGS]

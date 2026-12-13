@@ -44,6 +44,8 @@ ST_MCASE_LEN    = 488
 ST_MCASE_CAP    = 496
 // Test-only telemetry slots
 ST_TST_CALLS    = 504
+ST_EXPORT_CAP   = 216
+ST_REG_CAP      = 200
 ST_WP10_SIZE    = 512
 
 // Compact RegRec (128 bytes)

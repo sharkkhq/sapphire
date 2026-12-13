@@ -683,13 +683,41 @@ emit_obj_reloc:
 			invoke reg_ptr
 			s_reg = r0
 			t0 = mem64[s_reg + sapphire.RG_RELOCS]
+			t1 = mem64[s_reg + sapphire.RG_RELOC_LEN]
+			a1 = mem64[s_reg + sapphire.RG_RELOC_CAP]
 			if t0 == 0 then
-				movi @a0, 16384 * sapphire.OR_SIZE
+				a1 = 256
+				mem64[s_reg + sapphire.RG_RELOC_CAP] = a1
+				a0 = a1
+				a0 <<= 5                // 256 * OR_SIZE (32)
 				invoke sys.alloc
 				t0 = r0
 				mem64[s_reg + sapphire.RG_RELOCS] = t0
+				t1 = mem64[s_reg + sapphire.RG_RELOC_LEN]
+			elseif t1 >=s a1 then
+				if a1 == 0 then
+					a1 = 16384
+				end
+				a1 <<= 1
+				mem64[s_reg + sapphire.RG_RELOC_CAP] = a1
+				a0 = a1
+				a0 <<= 5                // new_cap * OR_SIZE (32)
+				invoke sys.alloc
+				a1 = mem64[s_reg + sapphire.RG_RELOCS]
+				a2 = mem64[s_reg + sapphire.RG_RELOC_LEN]
+				a2 <<= 5
+				a3 = r0
+				while a2 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a3] = t0
+					a1 += 8
+					a3 += 8
+					a2 -= 8
+				end
+				t0 = r0
+				mem64[s_reg + sapphire.RG_RELOCS] = t0
+				t1 = mem64[s_reg + sapphire.RG_RELOC_LEN]
 			end
-			t1 = mem64[s_reg + sapphire.RG_RELOC_LEN]
 			a0 = t1
 			a0 += 1
 			mem64[s_reg + sapphire.RG_RELOC_LEN] = a0
@@ -3719,9 +3747,19 @@ dir_reserve:
 				t0 = mem64[s_ctx + PC_POS]
 				t0 += 1
 				mem64[s_ctx + PC_POS] = t0
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_res_bad
+					goto .prs_err_skip
+				end
 				a0 = mem64[s_ctx + PC_TOKS]
 				a1 = t0
 				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					addr.near @a2, _m_res_bad
+					goto .prs_err_skip
+				end
 				a0 = mem64[r0 + sapphire.TK_TEXT]
 				addr.near @a1, _kw_align
 				invoke sys.strcaseeq
@@ -3732,6 +3770,11 @@ dir_reserve:
 				t0 = mem64[s_ctx + PC_POS]
 				t0 += 1
 				mem64[s_ctx + PC_POS] = t0
+				t1 = mem64[s_ctx + PC_NTOKS]
+				if t0 >=s t1 then
+					addr.near @a2, _m_res_bad
+					goto .prs_err_skip
+				end
 				a0 = mem64[s_ctx + PC_TOKS]
 				a1 = t0
 				invoke lexer.tok_ptr
@@ -6021,8 +6064,41 @@ dir_export_extern:
 			end
 
 			if s_ext == 0 then
-				// Record export
+				// Record export (dynamically growing ST_EXPORTS)
 				t0 = mem64[state + sapphire.ST_EXPORT_LEN]
+				t1 = mem64[state + sapphire.ST_EXPORT_CAP]
+				if t1 == 0 then
+					a0 = mem64[state + sapphire.ST_EXPORTS]
+					if a0 ~= 0 then
+						t1 = 4096
+						mem64[state + sapphire.ST_EXPORT_CAP] = t1
+					end
+				end
+				if t0 >=s t1 then
+					if t1 == 0 then
+						t1 = 256
+					else
+						t1 <<= 1
+					end
+					mem64[state + sapphire.ST_EXPORT_CAP] = t1
+					a0 = sapphire.ED_SIZE
+					a0 *= t1
+					invoke sys.alloc
+					a1 = mem64[state + sapphire.ST_EXPORTS]
+					a2 = mem64[state + sapphire.ST_EXPORT_LEN]
+					a3 = sapphire.ED_SIZE
+					a2 *= a3
+					a4 = r0
+					while a2 ~= 0 do
+						a5 = mem64[a1]
+						mem64[a4] = a5
+						a1 += 8
+						a4 += 8
+						a2 -= 8
+					end
+					mem64[state + sapphire.ST_EXPORTS] = r0
+					t0 = mem64[state + sapphire.ST_EXPORT_LEN]
+				end
 				t1 = t0
 				t1 += 1
 				mem64[state + sapphire.ST_EXPORT_LEN] = t1
@@ -7722,6 +7798,10 @@ layout_address_regions:
 				t0 = a2
 				t0 &= sapphire.EVF_UNRES
 				if t0 ~= 0 then
+					a0 = 0
+					a1 = 0
+					addr.near @a2, _m_lar_unres
+					invoke sys.diag_err
 					r0 = 0
 					goto .lar_ret
 				end
@@ -7779,7 +7859,34 @@ layout_address_regions:
 						mem64[a0 + sapphire.SN_OFFSET] = s_cur
 						mem64[a0 + sapphire.SN_SIZE_B] = t0
 						s_cur += t0
+					elseif t0 == sapphire.STMT_ALIGN then
+						t0 = mem64[a0 + sapphire.SN_ARG1]
+						a1 = 0
+						if t0 ~= 0 then
+							t1 = t0
+							t1 -= 1
+							t1 &= s_cur
+							if t1 ~= 0 then
+								a1 = t0
+								a1 -= t1
+								s_cur += a1
+							end
+						end
+						mem64[a0 + sapphire.SN_OFFSET] = s_cur
+						mem64[a0 + sapphire.SN_SIZE_B] = a1
+					elseif t0 == sapphire.STMT_ANCHOR then
+						a0 = mem64[a0 + sapphire.SN_ARG1]
+						invoke sym_ptr
+						mem64[r0 + sapphire.SM_ADDR] = s_cur
+						t0 = 1
+						mem64[r0 + sapphire.SM_ADDR_DEF] = t0
+						a0 = mem64[stack + frame.st_p]
+						mem64[a0 + sapphire.SN_OFFSET] = s_cur
 					else
+						a1 = mem64[a0 + sapphire.SN_LINE]
+						a0 = mem64[a0 + sapphire.SN_FILE]
+						addr.near @a2, _m_lar_bad
+						invoke sys.diag_err
 						r0 = 0
 						goto .lar_ret
 					end
@@ -7801,6 +7908,8 @@ layout_address_regions:
 		end
 		ret
 	end
+_m_lar_unres: byte "unresolved expression in 'address=' region base", 0
+_m_lar_bad:   byte "unsupported statement inside 'address=' region", 0
 
 // ============================================================================
 // Shared Keyword & Diagnostic String Tables

@@ -394,9 +394,9 @@ contract check_unsp_x86_reads
 end
 
 contract cc_push_finding
-	inputs    abi.arg0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
-	stack_max 0
+	inputs    abi.arg0, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, flags
+	stack_max 96
 	stack_net 0
 end
 

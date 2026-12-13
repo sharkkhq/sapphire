@@ -8,4 +8,4 @@ aux st struct
 pin_state st
 compare ret0
 case idx0 idx=0 st=zero(344),u64(0x40000),zero(648) expect ret0=0x40000
-case idx2 idx=2 st=zero(344),u64(0x40000),zero(648) expect ret0=0x401c0
+case idx2 idx=2 st=zero(344),u64(0x40000),zero(648) expect ret0=0x401d0

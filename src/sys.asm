@@ -2540,7 +2540,7 @@ path_normalize:
 		let a0 @ abi.arg0, a1 @ abi.arg1, c @ abi.arg2, idx @ abi.arg3
 		let res @ abi.ret0
 		let orig @ abi.s0, parts @ abi.s1, nparts @ abi.s2, p @ abi.s3, tok @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_abs: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_abs: u64, parts_cap: u64), align 16
 			orig = a0
 			c = mem8[orig]
 			if c:32 == '/' then
@@ -2549,7 +2549,9 @@ path_normalize:
 				a0 = 0
 			end
 			mem64[stack + frame.is_abs] = a0
-			// Allocate parts array (up to 128 ptrs) and copy of path
+			// Allocate parts array (initial 128 ptrs, grows dynamically) and copy of path
+			a0 = 128
+			mem64[stack + frame.parts_cap] = a0
 			a0 = 128 * 8
 			invoke alloc
 			parts = res
@@ -2608,17 +2610,32 @@ path_normalize:
 						if a0 == 0 then
 							a1 = mem64[stack + frame.is_abs]
 							if a1 == 0 then
-								if nparts <s 128 then
-									mem64[parts + nparts * 8] = tok
-									nparts += 1
-								end
+								a0 = 0
+							else
+								a0 = 1
 							end
 						end
 					else
-						if nparts <s 128 then
-							mem64[parts + nparts * 8] = tok
-							nparts += 1
+						a0 = 0
+					end
+					if a0 == 0 then
+						a1 = mem64[stack + frame.parts_cap]
+						if nparts >=s a1 then
+							a1 <<= 1
+							mem64[stack + frame.parts_cap] = a1
+							a0 = a1
+							a0 <<= 3
+							invoke alloc
+							idx = 0
+							while idx <s nparts do
+								c = mem64[parts + idx * 8]
+								mem64[res + idx * 8] = c
+								idx += 1
+							end
+							parts = res
 						end
+						mem64[parts + nparts * 8] = tok
+						nparts += 1
 					end
 				end
 				c = mem8[p]

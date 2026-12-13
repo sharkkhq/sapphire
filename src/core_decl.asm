@@ -2217,7 +2217,12 @@ parse_struct_decl:
 					if a2 ~= 0 then
 						if a1 == 0 then
 							if r0 ~= 0 then
-								mem64[stack + frame.fld_al] = r0
+								t0 = r0
+								t0 -= 1
+								t0 &= r0
+								if t0 == 0 then
+									mem64[stack + frame.fld_al] = r0
+								end
 							end
 						end
 					end
@@ -3431,6 +3436,16 @@ record_assert:
 			t0 = mem64[args + RAA_LHS]
 			mem64[a4 + sapphire.AS_LHS] = t0
 			t0 = mem64[args + RAA_OP]
+			t1 = t0
+			t1 >>>= 8
+			if t1 == 0 then
+				t1 = mem64[state + sapphire.ST_ACT_REG]
+				if t1 >=s 0 then
+					t1 += 1
+					t1 <<= 8
+					t0 |= t1
+				end
+			end
 			mem64[a4 + sapphire.AS_OP] = t0
 			t0 = mem64[args + RAA_RHS]
 			mem64[a4 + sapphire.AS_RHS] = t0
@@ -3507,13 +3522,20 @@ validate_asserts:
 					end
 				end
 
+				t0 = mem64[cur + sapphire.AS_OP]
+				t1 = t0
+				t1 >>>= 8
+				t1 -= 1
+				mem64[state + sapphire.ST_EVAL_REGION] = t1
+				t0 &= 255
+				mem64[stack + frame.op] = t0
+
 				a0 = mem64[cur + sapphire.AS_LHS]
 				invoke expr.eval
 				if a3 ~= 0 then
 					lhs_lo = r0
 					mem64[stack + frame.lhs_hi] = a1
-					t0 = mem64[cur + sapphire.AS_OP]
-					mem64[stack + frame.op] = t0
+					t0 = mem64[stack + frame.op]
 					if t0 == 0 then
 						t1 = lhs_lo
 						t1 |= a1
@@ -3547,6 +3569,8 @@ validate_asserts:
 				idx += 1
 			end
 			.va_ret:
+			t0 = -1
+			mem64[state + sapphire.ST_EVAL_REGION] = t0
 		end
 		ret
 	end
@@ -3598,6 +3622,8 @@ find_or_create_region:
 	do
 		let a0 @ abi.arg0
 		let a1 @ abi.arg1
+		let a2 @ abi.arg2
+		let a3 @ abi.arg3
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 		let mod_idx @ abi.s0
@@ -3612,9 +3638,30 @@ find_or_create_region:
 				goto .foc_ret
 			end
 			rid = mem64[state + sapphire.ST_REG_LEN]
-			if rid >=s core.REG_MAX then
-				addr.near @a0, core.s_lim_reg_max
-				invoke core.fatal_limit
+			t0 = mem64[state + sapphire.ST_REG_CAP]
+			if t0 == 0 then
+				t0 = core.REG_MAX
+				mem64[state + sapphire.ST_REG_CAP] = t0
+			end
+			if rid >=s t0 then
+				t0 <<= 1
+				mem64[state + sapphire.ST_REG_CAP] = t0
+				a0 = sapphire.RG_SIZE
+				a0 *= t0
+				invoke sys.alloc
+				a1 = mem64[state + sapphire.ST_REGIONS]
+				a2 = rid
+				t0 = sapphire.RG_SIZE
+				a2 *= t0
+				a3 = r0
+				while a2 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a3] = t0
+					a1 += 8
+					a3 += 8
+					a2 -= 8
+				end
+				mem64[state + sapphire.ST_REGIONS] = r0
 			end
 			t0 = rid
 			t0 += 1
@@ -4078,6 +4125,34 @@ parse_reserve_type:
 			end
 			elem_sz = r0
 			elem_al = 8
+			// Optional <Type>.ALIGN lookup (overrides default 8 if valid power of 2)
+			a0 = mem64[stack + frame.tname]
+			addr.near @a1, .prt_s_align
+			invoke sys.str_join_dot
+			a1 = r0
+			a0 = mem64[stack + frame.tmod]
+			invoke core.find_ordinary_sym
+			if r0 >=s 0 then
+				a0 := r0
+				invoke core.sym_ptr
+				t0 = mem64[r0 + sapphire.SM_KIND]
+				if t0 == sapphire.SYM_CONST then
+					a0 = mem64[r0 + sapphire.SM_ADDR]
+					invoke expr.eval
+					if a3 ~= 0 then
+						if a1 == 0 then
+							if r0 ~= 0 then
+								t0 = r0
+								t0 -= 1
+								t0 &= r0
+								if t0 == 0 then
+									elem_al = r0
+								end
+							end
+						end
+					end
+				end
+			end
 
 			.prt_array:
 			t0 = 1
@@ -4143,7 +4218,8 @@ parse_reserve_type:
 		end
 		ret
 	end
-.prt_s_size: byte "SIZE", 0
+.prt_s_size:  byte "SIZE", 0
+.prt_s_align: byte "ALIGN", 0
 
 align 4
 // bind_region_params(arg0=BindRegionParamsArgs*) -> ret0=ok(1/0)

@@ -32,21 +32,21 @@ contract _lex_core
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0, abi.ret1, abi.arg3
 	clobbers  abi.volatile_gp, flags
-	stack_max 832
+	stack_max 1536
 	stack_net 0
 end
 contract lex_source
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 832
+	stack_max 1536
 	stack_net 0
 end
 contract lex_source_mmap
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0, abi.ret1, abi.arg3
 	clobbers  abi.volatile_gp, flags
-	stack_max 832
+	stack_max 1536
 	stack_net 0
 end
 
@@ -777,7 +777,66 @@ _lex_core:
 			// ---- String Literal ----
 			.do_string:
 			pos += 1
-			t0 = mem64[state + sapphire.ST_TMP_BUF]
+			// Pre-scan to closing quote to compute exact length (eliminates fixed ST_TMP_BUF cap)
+			t0 = pos                // scan_p
+			t1 = 0                  // has_esc
+			.str_scan:
+			if t0 >=s slen then
+				goto .str_scan_done
+			end
+			a0 = mem8[src + t0]
+			if a0:32 == '"' then
+				goto .str_scan_done
+			end
+			if a0:32 == 10 then
+				goto .str_scan_done
+			end
+			if a0:32 == 13 then
+				goto .str_scan_done
+			end
+			if a0:32 == '\\' then
+				t1 = 1
+				t0 += 1
+				if t0 <s slen then
+					a0 = mem8[src + t0]
+					if a0:32 ~= 10 then
+						if a0:32 ~= 13 then
+							t0 += 1
+						end
+					end
+				end
+				goto .str_scan
+			end
+			t0 += 1
+			goto .str_scan
+			.str_scan_done:
+			if t1 == 0 then
+				if t0 <s slen then
+					a0 = mem8[src + t0]
+					if a0:32 == '"' then
+						// Fast zero-temp-buffer path for unescaped strings
+						a1 = t0
+						a1 -= pos
+						a0 = src
+						a0 += pos
+						pos = t0
+						pos += 1
+						mem64[stack + frame.sp_t1] = a1
+						invoke sys.strndup
+						a1 = r0
+						a2 = mem64[stack + frame.sp_t1]
+						a3 = 0
+						a0 = sapphire.TOK_STRING
+						goto .emit_tok
+					end
+				end
+			end
+			// Escaped or unterminated string: allocate exact worst-case raw_len + 1 bytes
+			a0 = t0
+			a0 -= pos
+			a0 += 1
+			invoke sys.alloc
+			t0 = r0                 // dst
 			t1 = 0                  // slen
 			.str_loop:
 			if pos >=s slen then
@@ -786,12 +845,10 @@ _lex_core:
 			a0 = mem8[src + pos]
 			if a0:32 == '"' then
 				pos += 1
-				mem64[stack + frame.sp_t1] = t1
-				a0 = t0
-				a1 = t1
-				invoke sys.strndup
-				a1 = r0
-				a2 = mem64[stack + frame.sp_t1]
+				a4 = 0
+				mem8[t0 + t1] = a4
+				a1 = t0
+				a2 = t1
 				a3 = 0
 				a0 = sapphire.TOK_STRING
 				goto .emit_tok

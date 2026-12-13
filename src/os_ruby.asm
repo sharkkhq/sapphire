@@ -288,8 +288,11 @@ struct State
 	lib_slots:       u64
 	lib_slot_len:    u64
 	lib_slot_cap:    u64
+	export_cap:      u64
+	contract_cap:    u64
+	reg_cap:         u64
 end
-assert State.SIZE == 1240
+assert State.SIZE == 1264
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0
@@ -455,6 +458,9 @@ ST_LIB_IMP_CAP     = State.lib_imp_cap
 ST_LIB_SLOTS       = State.lib_slots
 ST_LIB_SLOT_LEN    = State.lib_slot_len
 ST_LIB_SLOT_CAP    = State.lib_slot_cap
+ST_EXPORT_CAP      = State.export_cap
+ST_CONTRACT_CAP    = State.contract_cap
+ST_REG_CAP         = State.reg_cap
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -559,8 +565,9 @@ struct RegRec
 	param_len:   u64
 	marms:       u64
 	marm_len:    u64
+	reloc_cap:   u64
 end
-assert RegRec.SIZE == 224
+assert RegRec.SIZE == 232
 
 RG_MOD       = RegRec.mod_idx
 RG_NAME      = RegRec.name
@@ -590,6 +597,7 @@ RG_PARAMS    = RegRec.params
 RG_PARAM_LEN = RegRec.param_len
 RG_MARMS     = RegRec.marms
 RG_MARM_LEN  = RegRec.marm_len
+RG_RELOC_CAP = RegRec.reloc_cap
 RG_SIZE      = RegRec.SIZE
 
 struct RegionParam

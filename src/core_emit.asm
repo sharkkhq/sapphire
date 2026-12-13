@@ -178,6 +178,8 @@ assemble_file:
 			movi @a0, core.REG_MAX * sapphire.RG_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_REGIONS] = r0
+			t0 = core.REG_MAX
+			mem64[state + sapphire.ST_REG_CAP] = t0
 			a0 = shdr.SHADER_INIT * shdr.SD_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_SHADERS] = r0
@@ -188,6 +190,8 @@ assemble_file:
 			movi @a0, 4096 * sapphire.ED_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_EXPORTS] = r0
+			t0 = 4096
+			mem64[state + sapphire.ST_EXPORT_CAP] = t0
 			movi @a0, core.SYM_HT_CAP * 4
 			invoke sys.alloc
 			mem64[state + sapphire.ST_SYM_HT] = r0
@@ -787,6 +791,8 @@ assemble_file:
 			goto .em_loop
 
 			.em_check_consts:
+			t0 = -1
+			mem64[state + sapphire.ST_EVAL_REGION] = t0
 			// Validate unused constants for cycles/unresolved refs
 			p1 = 0
 			p2 = mem64[state + sapphire.ST_SYM_LEN]
@@ -1989,6 +1995,8 @@ layout_and_emit_obj:
 			mem64[state + sapphire.ST_EMIT_REG] = t0
 
 			// Evaluate remaining SYM_CONST (including exported constants)
+			t0 = -1
+			mem64[state + sapphire.ST_EVAL_REGION] = t0
 			p0 = 0
 			p1 = mem64[state + sapphire.ST_SYM_LEN]
 			.lo_cc:
@@ -2273,10 +2281,14 @@ validate_match_cases:
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			if a0 <s t0 then
 				invoke core.stmt_ptr
+				t0 = mem64[r0 + sapphire.SN_SRC_REG]
+				mem64[state + sapphire.ST_EVAL_REGION] = t0
 				t0 = mem64[r0 + sapphire.SN_OFFSET]
 				t1 = mem64[state + sapphire.ST_ORG]
 				t1 += t0
 			else
+				t0 = -1
+				mem64[state + sapphire.ST_EVAL_REGION] = t0
 				t1 = mem64[state + sapphire.ST_ORG]
 			end
 			mem64[state + sapphire.ST_CUR_DOLLAR] = t1
@@ -2354,6 +2366,8 @@ validate_match_cases:
 			goto .vmc_loop
 
 			.vmc_ret:
+			t0 = -1
+			mem64[state + sapphire.ST_EVAL_REGION] = t0
 		end
 		ret
 	end

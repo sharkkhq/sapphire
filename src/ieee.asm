@@ -1,12 +1,29 @@
 // Exact Freestanding IEEE-754 f32/f64 Literal Parser & AArch64 FP-imm8 Codec
-// Uses 2048-bit (32 x u64) exact integer arithmetic for guaranteed round-to-nearest-even
-// matching C17 strtof/strtod with zero libc dependency.
+// Uses 4096-bit (64 x u64) exact integer arithmetic in parse_float_bits for guaranteed
+// round-to-nearest-even matching C17 strtof/strtod on arbitrarily long decimal literals
+// with zero libc dependency. Public bi_* / pack_ratio helpers keep 2048-bit (32 x u64)
+// default width for ABI/difftest compatibility and delegate to parameterized *_n cores.
 
-BI_WORDS = 32
-BI_BYTES = 256
+BI_WORDS      = 32
+BI_BYTES      = 256
+BI_WIDE_WORDS = 64
+BI_WIDE_BYTES = 512
 
+contract bi_zero_n
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.arg1, abi.arg2, flags
+	stack_max 0
+	stack_net 0
+end
 contract bi_zero
 	inputs    abi.arg0
+	clobbers  abi.arg1, abi.arg2, flags
+	stack_max 0
+	stack_net 0
+end
+contract bi_is_zero_n
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
 	clobbers  abi.arg1, abi.arg2, flags
 	stack_max 0
 	stack_net 0
@@ -18,10 +35,24 @@ contract bi_is_zero
 	stack_max 0
 	stack_net 0
 end
+contract bi_bitlen_n
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+	stack_max 0
+	stack_net 0
+end
 contract bi_bitlen
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+	stack_max 0
+	stack_net 0
+end
+contract bi_cmp_n
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.arg4, flags
 	stack_max 0
 	stack_net 0
 end
@@ -32,15 +63,33 @@ contract bi_cmp
 	stack_max 0
 	stack_net 0
 end
+contract bi_sub_n
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
 contract bi_sub
 	inputs    abi.arg0, abi.arg1
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+contract bi_shl1_n
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
 	stack_max 0
 	stack_net 0
 end
 contract bi_shl1
 	inputs    abi.arg0
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
+	stack_max 0
+	stack_net 0
+end
+contract bi_shl_n
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -50,30 +99,49 @@ contract bi_shl
 	stack_max 0
 	stack_net 0
 end
+contract bi_mul_add_n
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	clobbers  abi.arg0, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
 contract bi_mul_add
 	inputs    abi.arg0, abi.arg1, abi.arg2
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+contract bi_mul_pow10_n
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
 	stack_net 0
 end
 contract bi_mul_pow10
 	inputs    abi.arg0, abi.arg1
 	clobbers  abi.volatile_gp, flags
-	stack_max 32
+	stack_max 48
+	stack_net 0
+end
+contract pack_ratio_n
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
 	stack_net 0
 end
 contract pack_ratio
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 64
+	stack_max 96
 	stack_net 0
 end
 contract parse_float_bits
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 688
+	stack_max 1344
 	stack_net 0
 end
 contract u64_to_fp_bits
@@ -98,43 +166,57 @@ contract out_fp_imm8
 end
 
 align 4
-// ---- 2048-bit Unsigned BigInt Primitives ----
-// bi_zero(arg0=p)
-bi_zero:
+// ---- Parameterized Unsigned BigInt Primitives ----
+// bi_zero_n(arg0=p, arg1=nbytes)
+bi_zero_n:
 	do
 		let ptr @ abi.arg0, off @ abi.arg1, z @ abi.arg2
-		off = 0
 		z = 0
 		repeat
+			off -= 8
 			mem64[ptr + off] = z
-			off += 8
-		until off >=s BI_BYTES
+		until off == 0
+		ret
+	end
+
+// bi_zero(arg0=p) — 2048-bit default wrapper
+bi_zero:
+	do
+		let n @ abi.arg1
+		n = BI_BYTES
+		tail_invoke bi_zero_n
+	end
+
+// bi_is_zero_n(arg0=p, arg1=nbytes) -> ret0=1 if zero else 0
+bi_is_zero_n:
+	do
+		let ptr @ abi.arg0, off @ abi.arg1, w @ abi.arg2, res @ abi.ret0
+		repeat
+			off -= 8
+			w = mem64[ptr + off]
+			if w ~= 0 then
+				res = 0
+				ret
+			end
+		until off == 0
+		res = 1
 		ret
 	end
 
 // bi_is_zero(arg0=p) -> ret0=1 if zero else 0
 bi_is_zero:
 	do
-		let ptr @ abi.arg0, off @ abi.arg1, w @ abi.arg2, res @ abi.ret0
-		off = 0
-		repeat
-			w = mem64[ptr + off]
-			if w ~= 0 then
-				res = 0
-				ret
-			end
-			off += 8
-		until off >=s BI_BYTES
-		res = 1
-		ret
+		let n @ abi.arg1
+		n = BI_BYTES
+		tail_invoke bi_is_zero_n
 	end
 
-// bi_bitlen(arg0=p) -> ret0 = 1-based bit length (0 if zero)
-bi_bitlen:
+// bi_bitlen_n(arg0=p, arg1=nwords) -> ret0 = 1-based bit length (0 if zero)
+bi_bitlen_n:
 	do
 		let ptr @ abi.arg0, idx @ abi.arg1, w @ abi.arg2
 		let nbits @ abi.arg3, tmp @ abi.arg4, res @ abi.ret0
-		idx = BI_WORDS - 1
+		idx -= 1
 		while idx >=s 0 do
 			w = mem64[ptr + idx * 8]
 			if w ~= 0 then
@@ -157,12 +239,20 @@ bi_bitlen:
 		ret
 	end
 
-// bi_cmp(arg0=a, arg1=b) -> ret0 = -1 (a<b), 0 (a==b), 1 (a>b)
-bi_cmp:
+// bi_bitlen(arg0=p) -> ret0 = 1-based bit length (0 if zero)
+bi_bitlen:
+	do
+		let n @ abi.arg1
+		n = BI_WORDS
+		tail_invoke bi_bitlen_n
+	end
+
+// bi_cmp_n(arg0=a, arg1=b, arg2=nwords) -> ret0 = -1 (a<b), 0 (a==b), 1 (a>b)
+bi_cmp_n:
 	do
 		let pa @ abi.arg0, pb @ abi.arg1, idx @ abi.arg2
 		let wa @ abi.arg3, wb @ abi.arg4, res @ abi.ret0
-		idx = BI_WORDS - 1
+		idx -= 1
 		while idx >=s 0 do
 			wa = mem64[pa + idx * 8]
 			wb = mem64[pb + idx * 8]
@@ -180,11 +270,19 @@ bi_cmp:
 		ret
 	end
 
-// bi_sub(arg0=a, arg1=b): a -= b (assumes a >= b)
-bi_sub:
+// bi_cmp(arg0=a, arg1=b) -> ret0 = -1 (a<b), 0 (a==b), 1 (a>b)
+bi_cmp:
 	do
-		let pa @ abi.arg0, pb @ abi.arg1, off @ abi.arg2
-		let wa @ abi.arg3, wb @ abi.arg4, borrow @ abi.arg5, nb @ abi.t0
+		let n @ abi.arg2
+		n = BI_WORDS
+		tail_invoke bi_cmp_n
+	end
+
+// bi_sub_n(arg0=a, arg1=b, arg2=nbytes): a -= b (assumes a >= b)
+bi_sub_n:
+	do
+		let pa @ abi.arg0, pb @ abi.arg1, nbytes @ abi.arg2
+		let wa @ abi.arg3, wb @ abi.arg4, borrow @ abi.arg5, nb @ abi.t0, off @ abi.t1
 		off = 0
 		borrow = 0
 		repeat
@@ -202,15 +300,23 @@ bi_sub:
 			borrow = nb
 			mem64[pa + off] = wa
 			off += 8
-		until off >=s BI_BYTES
+		until off >=s nbytes
 		ret
 	end
 
-// bi_shl1(arg0=a): a <<= 1
-bi_shl1:
+// bi_sub(arg0=a, arg1=b): a -= b (assumes a >= b)
+bi_sub:
 	do
-		let ptr @ abi.arg0, off @ abi.arg1, carry @ abi.arg2
-		let w @ abi.arg3, nc @ abi.arg4
+		let n @ abi.arg2
+		n = BI_BYTES
+		tail_invoke bi_sub_n
+	end
+
+// bi_shl1_n(arg0=a, arg1=nbytes): a <<= 1
+bi_shl1_n:
+	do
+		let ptr @ abi.arg0, nbytes @ abi.arg1, off @ abi.arg2
+		let carry @ abi.arg3, w @ abi.arg4, nc @ abi.arg5
 		off = 0
 		carry = 0
 		repeat
@@ -222,12 +328,20 @@ bi_shl1:
 			mem64[ptr + off] = w
 			carry = nc
 			off += 8
-		until off >=s BI_BYTES
+		until off >=s nbytes
 		ret
 	end
 
-// bi_shl(arg0=a, arg1=shift_bits): a <<= shift_bits
-bi_shl:
+// bi_shl1(arg0=a): a <<= 1
+bi_shl1:
+	do
+		let n @ abi.arg1
+		n = BI_BYTES
+		tail_invoke bi_shl1_n
+	end
+
+// bi_shl_n(arg0=a, arg1=shift_bits, arg2=nwords): a <<= shift_bits
+bi_shl_n:
 	do
 		let ptr @ abi.arg0, shift @ abi.arg1, wshift @ abi.arg2, bshift @ abi.arg3
 		let idx @ abi.arg4, w @ abi.arg5, prev @ abi.t0, inv @ abi.t1
@@ -237,12 +351,14 @@ bi_shl:
 		if shift == 0 then
 			ret
 		end
+		inv = wshift                // save nwords in inv
 		wshift = shift
 		wshift >>= 6
 		bshift = shift
 		bshift &= 63
 		if wshift ~= 0 then
-			idx = BI_WORDS - 1
+			idx = inv
+			idx -= 1
 			while idx >=s wshift do
 				shift = idx
 				shift -= wshift
@@ -259,9 +375,10 @@ bi_shl:
 		if bshift == 0 then
 			ret
 		end
+		idx = inv
+		idx -= 1
 		inv = 64
 		inv -= bshift
-		idx = BI_WORDS - 1
 		while idx >s 0 do
 			w = mem64[ptr + idx * 8]
 			shift = idx
@@ -291,16 +408,24 @@ bi_shl:
 		ret
 	end
 
-// bi_mul_add(arg0=a, arg1=mul_u64, arg2=add_u64): a = a * mul + add
-bi_mul_add:
+// bi_shl(arg0=a, arg1=shift_bits): a <<= shift_bits
+bi_shl:
+	do
+		let n @ abi.arg2
+		n = BI_WORDS
+		tail_invoke bi_shl_n
+	end
+
+// bi_mul_add_n(arg0=a, arg1=mul_u64, arg2=add_u64, arg3=nbytes): a = a * mul + add
+bi_mul_add_n:
 	do
 		let ptr @ abi.arg0, mul_v @ abi.arg1, add_v @ abi.arg2
-		let off @ abi.arg3, carry @ abi.arg4, w @ abi.arg5
+		let end_p @ abi.arg3, carry @ abi.arg4, w @ abi.arg5
 		let lo @ abi.t0, hi @ abi.t1
-		off = 0
 		carry = add_v
+		end_p += ptr
 		repeat
-			w = mem64[ptr + off]
+			w = mem64[ptr]
 			if_arch aarch64
 				mul @lo, @w, @mul_v
 				umulh @hi, @w, @mul_v
@@ -314,63 +439,87 @@ bi_mul_add:
 				mov @lo, rax
 				mov @carry, rdx
 			end
-			mem64[ptr + off] = lo
-			off += 8
-		until off >=s BI_BYTES
+			mem64[ptr] = lo
+			ptr += 8
+		until ptr >=u end_p
 		ret
 	end
 
-// bi_mul_pow10(arg0=a, arg1=exp_nonneg): a *= 10^exp
-bi_mul_pow10:
+// bi_mul_add(arg0=a, arg1=mul_u64, arg2=add_u64): a = a * mul + add
+bi_mul_add:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let ptr @ abi.s0, exp @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		let n @ abi.arg3
+		n = BI_BYTES
+		tail_invoke bi_mul_add_n
+	end
+
+// bi_mul_pow10_n(arg0=a, arg1=exp_nonneg, arg2=nbytes): a *= 10^exp
+bi_mul_pow10_n:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let ptr @ abi.s0, exp @ abi.s1, nbytes @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			ptr = a0
 			exp = a1
+			nbytes = a2
 			while exp >=s 9 do
 				a0 = ptr
 				movi @a1, 1000000000
 				a2 = 0
-				invoke bi_mul_add
+				a3 = nbytes
+				invoke bi_mul_add_n
 				exp -= 9
 			end
 			while exp ~= 0 do
 				a0 = ptr
 				a1 = 10
 				a2 = 0
-				invoke bi_mul_add
+				a3 = nbytes
+				invoke bi_mul_add_n
 				exp -= 1
 			end
 		end
 		ret
 	end
 
+// bi_mul_pow10(arg0=a, arg1=exp_nonneg): a *= 10^exp
+bi_mul_pow10:
+	do
+		let n @ abi.arg2
+		n = BI_BYTES
+		tail_invoke bi_mul_pow10_n
+	end
+
 // ---- Core Rational -> IEEE-754 Round-to-Nearest-Even Packer ----
-// pack_ratio(arg0=N*, arg1=D*, arg2=exp_adj, arg3=is_f32, arg4=sign(0|1)) -> ret0=ieee_bits
+// pack_ratio_n(arg0=N*, arg1=D*, arg2=exp_adj, arg3=is_f32, arg4=sign(0|1), arg5=nwords) -> ret0=ieee_bits
 // Computes exact round-to-nearest-even of (-1)^sign * (N / D) * 2^exp_adj
-pack_ratio:
+pack_ratio_n:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.arg5, t1 @ abi.t0, t2 @ abi.t1
 		let res @ abi.ret0
 		let pn @ abi.s0, pd @ abi.s1, q @ abi.s2, cnt @ abi.s3, exp @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_f32: u64, sp_sign: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_f32: u64, sp_sign: u64, sp_nwords: u64, sp_nbytes: u64), align 16
 			pn = a0
 			pd = a1
 			exp = a2
 			mem64[stack + frame.sp_f32] = a3
 			mem64[stack + frame.sp_sign] = a4
+			mem64[stack + frame.sp_nwords] = t0
+			t0 <<= 3
+			mem64[stack + frame.sp_nbytes] = t0
 
 			// If N == 0 -> signed zero
 			a0 = pn
-			invoke bi_bitlen
+			a1 = mem64[stack + frame.sp_nwords]
+			invoke bi_bitlen_n
 			if res == 0 then
 				goto .pr_zero
 			end
 			q = res                 // bn
 			a0 = pd
-			invoke bi_bitlen
+			a1 = mem64[stack + frame.sp_nwords]
+			invoke bi_bitlen_n
 			cnt = res               // bd
 
 			// exp = exp_adj + (bn - bd)
@@ -383,20 +532,24 @@ pack_ratio:
 				a0 = pn
 				a1 = cnt
 				a1 -= q
-				invoke bi_shl
+				a2 = mem64[stack + frame.sp_nwords]
+				invoke bi_shl_n
 			elseif q >s cnt then
 				a0 = pd
 				a1 = q
 				a1 -= cnt
-				invoke bi_shl
+				a2 = mem64[stack + frame.sp_nwords]
+				invoke bi_shl_n
 			end
 
 			a0 = pn
 			a1 = pd
-			invoke bi_cmp
+			a2 = mem64[stack + frame.sp_nwords]
+			invoke bi_cmp_n
 			if res <s 0 then
 				a0 = pn
-				invoke bi_shl1
+				a1 = mem64[stack + frame.sp_nbytes]
+				invoke bi_shl1_n
 				exp -= 1
 			end
 
@@ -435,15 +588,18 @@ pack_ratio:
 				q <<= 1
 				a0 = pn
 				a1 = pd
-				invoke bi_cmp
+				a2 = mem64[stack + frame.sp_nwords]
+				invoke bi_cmp_n
 				if res >=s 0 then
 					a0 = pn
 					a1 = pd
-					invoke bi_sub
+					a2 = mem64[stack + frame.sp_nbytes]
+					invoke bi_sub_n
 					q |= 1
 				end
 				a0 = pn
-				invoke bi_shl1
+				a1 = mem64[stack + frame.sp_nbytes]
+				invoke bi_shl1_n
 				cnt -= 1
 			end
 
@@ -451,17 +607,20 @@ pack_ratio:
 			cnt = 0
 			a0 = pn
 			a1 = pd
-			invoke bi_cmp
+			a2 = mem64[stack + frame.sp_nwords]
+			invoke bi_cmp_n
 			if res >=s 0 then
 				a0 = pn
 				a1 = pd
-				invoke bi_sub
+				a2 = mem64[stack + frame.sp_nbytes]
+				invoke bi_sub_n
 				cnt = 1
 			end
 
 			if cnt ~= 0 then
 				a0 = pn
-				invoke bi_is_zero
+				a1 = mem64[stack + frame.sp_nbytes]
+				invoke bi_is_zero_n
 				t0 = q
 				t0 &= 1
 				if res == 0 then
@@ -547,6 +706,14 @@ pack_ratio:
 		ret
 	end
 
+// pack_ratio(arg0=N*, arg1=D*, arg2=exp_adj, arg3=is_f32, arg4=sign(0|1)) -> ret0=ieee_bits
+pack_ratio:
+	do
+		let n @ abi.arg5
+		n = BI_WORDS
+		tail_invoke pack_ratio_n
+	end
+
 // ---- Public Entry: parse_float_bits(arg0=cstr, arg1=is_f32) -> ret0=ieee_bits, ret1=ok(1/0) ----
 parse_float_bits:
 	do
@@ -554,7 +721,7 @@ parse_float_bits:
 		let t0 @ abi.arg5, t1 @ abi.t0, t2 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let ptr @ abi.s0, pn @ abi.s1, pd @ abi.s2, exp_v @ abi.s3, sig @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_n: u8[256], buf_d: u8[256], sp_f32: u64, sp_sign: u64, sp_dot: u64, sp_any: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_n: u8[512], buf_d: u8[512], sp_f32: u64, sp_sign: u64, sp_dot: u64, sp_any: u64, sp_trunc_nz: u64), align 16
 			ptr = a0
 			mem64[stack + frame.sp_f32] = a1
 			t0 = 0
@@ -572,9 +739,11 @@ parse_float_bits:
 			addr_stack @pn, frame.buf_n
 			addr_stack @pd, frame.buf_d
 			a0 = pn
-			invoke bi_zero
+			a1 = BI_WIDE_BYTES
+			invoke bi_zero_n
 			a0 = pd
-			invoke bi_zero
+			a1 = BI_WIDE_BYTES
+			invoke bi_zero_n
 			t0 = 1
 			mem64[pd] = t0          // D = 1
 
@@ -594,6 +763,7 @@ parse_float_bits:
 			t0 = 0
 			mem64[stack + frame.sp_dot] = t0
 			mem64[stack + frame.sp_any] = t0
+			mem64[stack + frame.sp_trunc_nz] = t0
 			.pd_lp:
 			a2 = mem8[ptr]
 			if a2:32 == '.' then
@@ -626,11 +796,10 @@ parse_float_bits:
 					goto .pd_lp
 				end
 			end
-			if sig >=s 200 then
+			if sig >=s 768 then
 				if a2:32 ~= 0 then
-					t0 = mem64[pn]
-					t0 |= 1
-					mem64[pn] = t0
+					t0 = 1
+					mem64[stack + frame.sp_trunc_nz] = t0
 				end
 				t0 = mem64[stack + frame.sp_dot]
 				if t0 == 0 then
@@ -641,7 +810,8 @@ parse_float_bits:
 			a0 = pn
 			a1 = 10
 			// a2 already holds digit (zero-extended by a2:32 -= '0')
-			invoke bi_mul_add
+			a3 = BI_WIDE_BYTES
+			invoke bi_mul_add_n
 			sig += 1
 			t0 = mem64[stack + frame.sp_dot]
 			if t0 ~= 0 then
@@ -714,22 +884,37 @@ parse_float_bits:
 				goto .pf_ret_zero
 			end
 
+			// Exact sticky half-digit for >768 significant digits with non-zero tail:
+			// replaces N * 10^e + eps (0 < eps < 10^e) with (10*N + 5) * 10^(e-1).
+			t0 = mem64[stack + frame.sp_trunc_nz]
+			if t0 ~= 0 then
+				a0 = pn
+				a1 = 10
+				a2 = 5
+				a3 = BI_WIDE_BYTES
+				invoke bi_mul_add_n
+				exp_v -= 1
+			end
+
 			if exp_v >s 0 then
 				a0 = pn
 				a1 = exp_v
-				invoke bi_mul_pow10
+				a2 = BI_WIDE_BYTES
+				invoke bi_mul_pow10_n
 			elseif exp_v <s 0 then
 				a0 = pd
 				a1 = exp_v
 				a1 = -a1
-				invoke bi_mul_pow10
+				a2 = BI_WIDE_BYTES
+				invoke bi_mul_pow10_n
 			end
 			a0 = pn
 			a1 = pd
 			a2 = 0                  // exp_adj = 0
 			a3 = mem64[stack + frame.sp_f32]
 			a4 = mem64[stack + frame.sp_sign]
-			invoke pack_ratio
+			t0 = BI_WIDE_WORDS
+			invoke pack_ratio_n
 			r1 = 1
 			goto .pf_done
 
@@ -785,7 +970,8 @@ parse_float_bits:
 			a2 = r0
 			a0 = pn
 			a1 = 16
-			invoke bi_mul_add
+			a3 = BI_WIDE_BYTES
+			invoke bi_mul_add_n
 			sig += 1
 			t0 = mem64[stack + frame.sp_dot]
 			if t0 ~= 0 then
@@ -848,7 +1034,8 @@ parse_float_bits:
 			a2 = exp_v
 			a3 = mem64[stack + frame.sp_f32]
 			a4 = mem64[stack + frame.sp_sign]
-			invoke pack_ratio
+			t0 = BI_WIDE_WORDS
+			invoke pack_ratio_n
 			r1 = 1
 			goto .pf_done
 
