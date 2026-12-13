@@ -1874,7 +1874,7 @@ contract _resolve_cap_path
 end
 contract exit
 	inputs    abi.arg0
-	clobbers  abi.syscall_clobbers
+	clobbers  abi.ret0, abi.syscall_clobbers, flags
 	noreturn
 end
 contract write_fd

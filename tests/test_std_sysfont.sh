@@ -378,7 +378,7 @@ emit sf.text
 contract sys_exit
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.syscall_clobbers, flags
+    clobbers  abi.ret0, abi.syscall_clobbers, flags
     stack_max 0
     noreturn
 end
@@ -386,7 +386,7 @@ end
 contract fail_code
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.syscall_clobbers, flags
+    clobbers  abi.ret0, abi.syscall_clobbers, flags
     stack_max 0
     noreturn
 end

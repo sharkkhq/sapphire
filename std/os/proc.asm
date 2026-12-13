@@ -92,7 +92,7 @@ elseif_abi darwin
 	contract exit
 		inputs    abi.arg0
 		outputs   none
-		clobbers  abi.arg0, abi.syscall_clobbers
+		clobbers  abi.arg0, abi.ret0, abi.syscall_clobbers, flags
 		stack_max 0
 		noreturn
 	end

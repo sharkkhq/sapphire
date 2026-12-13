@@ -4262,12 +4262,15 @@ cc_step_a64_mem:
 					t0 = mem64[reg_k + a64_enc.AO_A]
 					mem64[stack + frame.mmode] = t0
 					if t0 == a64_enc.AMEM_REG then
+						t0 = 0
+						mem64[ccc + CCC_CUR + advise.CS_NSLOTS] = t0
 						r0 = CC_ACT_PROP
 						goto .cam_done
 					end
 					if t0 == a64_enc.AMEM_POST_REG then
-						r0 = CC_ACT_PROP
-						goto .cam_done
+						t0 = 0
+						mem64[ccc + CCC_CUR + advise.CS_NSLOTS] = t0
+						goto .cam_ncsp
 					end
 					a1 = mem64[reg_k + a64_enc.AO_E]
 					r0 = 0
@@ -5920,11 +5923,12 @@ cc_step_x86_mem:
 				if t1 == x86_enc.XOP_REG then
 					t1 = mem64[ops + x86_enc.XO_RCLS]
 					if t1 == x86_enc.XR_GP64 then
-						a2 = mem64[ops + x86_enc.XO_RNUM]
-						if a2 ~= 4 then
+						t1 = mem64[ops + x86_enc.XO_RNUM]
+						if t1 ~= 4 then
 							a0 = ccc
 							a0 += CCC_CUR
 							a1 = t0
+							a2 = t1
 							invoke cstate_save_slot
 							r0 = CC_ACT_PROP
 							goto .cxm_done
@@ -8847,24 +8851,6 @@ check_contracts:
 				end
 			end
 
-			// For noreturn contracts, accumulate state entering each stepped statement
-			t0 = mem64[cd + sapphire.CT_FLAGS]
-			t0 &= sapphire.CT_FLG_NORETURN
-			if t0 ~= 0 then
-				t0 = mem64[ccc + CCC_ACT_REGS]
-				t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
-				t0 |= t1
-				mem64[ccc + CCC_ACT_REGS] = t0
-				t0 = mem64[ccc + CCC_ACT_VECS]
-				t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
-				t0 |= t1
-				mem64[ccc + CCC_ACT_VECS] = t0
-				t0 = mem64[ccc + CCC_ACT_FLAGS]
-				t1 = mem64[ccc + CCC_CUR + advise.CS_MFLAGS]
-				t0 |= t1
-				mem64[ccc + CCC_ACT_FLAGS] = t0
-			end
-
 			a0 = cur_idx
 			invoke core.stmt_ptr
 			st = r0
@@ -9036,6 +9022,31 @@ check_contracts:
 				end
 			end
 
+			// For noreturn contracts, accumulate post-step state (so terminal syscall/svc/call clobbers are recorded)
+			t0 = mem64[cd + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_NORETURN
+			if t0 ~= 0 then
+				t0 = mem64[ccc + CCC_ACT_REGS]
+				t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+				t0 |= t1
+				mem64[ccc + CCC_ACT_REGS] = t0
+				t0 = mem64[ccc + CCC_ACT_VECS]
+				t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+				t0 |= t1
+				mem64[ccc + CCC_ACT_VECS] = t0
+				t0 = mem64[ccc + CCC_ACT_FLAGS]
+				t1 = mem64[ccc + CCC_CUR + advise.CS_MFLAGS]
+				t0 |= t1
+				mem64[ccc + CCC_ACT_FLAGS] = t0
+				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+				if t0 >=s 0 then
+					t1 = mem64[ccc + CCC_PEAK_STACK]
+					if t0 >u t1 then
+						mem64[ccc + CCC_PEAK_STACK] = t0
+					end
+				end
+			end
+
 			// Dispatch step action
 			match r0
 				when CC_ACT_RET then
@@ -9048,6 +9059,22 @@ check_contracts:
 					a1 = mem64[ccc + CCC_TAIL_CALLEE]
 					a2 = 4
 					invoke cc_apply_call_effects
+					t0 = mem64[cd + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_NORETURN
+					if t0 ~= 0 then
+						t0 = mem64[ccc + CCC_ACT_REGS]
+						t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+						t0 |= t1
+						mem64[ccc + CCC_ACT_REGS] = t0
+						t0 = mem64[ccc + CCC_ACT_VECS]
+						t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+						t0 |= t1
+						mem64[ccc + CCC_ACT_VECS] = t0
+						t0 = mem64[ccc + CCC_ACT_FLAGS]
+						t1 = mem64[ccc + CCC_CUR + advise.CS_MFLAGS]
+						t0 |= t1
+						mem64[ccc + CCC_ACT_FLAGS] = t0
+					end
 					t0 = mem64[ccc + CCC_TAIL_CALLEE]
 					t0 = mem64[t0 + sapphire.CT_FLAGS]
 					t0 &= sapphire.CT_FLG_NORETURN

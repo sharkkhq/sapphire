@@ -129,7 +129,7 @@ contract entry_cb
 	contract exit
 		inputs    abi.arg0
 		outputs   none
-		clobbers  abi.syscall_clobbers, flags
+		clobbers  abi.ret0, abi.syscall_clobbers, flags
 		stack_max 0
 		noreturn
 	end

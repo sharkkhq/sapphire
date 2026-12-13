@@ -96,7 +96,7 @@ assert PtyConfig.flags     == 68
 contract _pty_exit_group
 	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.syscall_clobbers, flags
+	clobbers  abi.ret0, abi.syscall_clobbers, flags
 	stack_max 0
 	noreturn
 end

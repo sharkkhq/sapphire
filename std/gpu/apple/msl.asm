@@ -1420,6 +1420,13 @@ else
 								r0 = -1
 								goto .op_done
 							end
+							a1 = t0
+							a1 -= 1
+							a1 &= t0
+							if a1 ~= 0 then
+								r0 = -1
+								goto .op_done
+							end
 						end
 						mb = mb_s
 						addr.near @a1, .s_dd_pre

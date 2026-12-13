@@ -83,7 +83,7 @@ if_arch x86
 	contract _sigreturn
 		inputs    none
 		outputs   none
-		clobbers  rax
+		clobbers  rax, rcx, r11, flags
 		stack_max 0
 		noreturn
 	end

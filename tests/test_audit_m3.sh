@@ -339,4 +339,66 @@ f:
 	ret'
 
 echo "  PASS: all 4 pin-clobber probes caught"
+
+echo "=== M3.4: adversarial soundness regressions (noreturn terminal, push rsp, a64 str [sp, Xm]) ==="
+expect_check_fail sysv_x64 "noreturn terminal syscall clobbers rcx,r11,flags" 'contract evil_sys
+	clobbers rax
+	noreturn
+end
+evil_sys:
+	syscall'
+
+expect_check_fail sysv_x64 "noreturn call to noreturn callee propagates clobbers" 'contract evil_callee
+	clobbers rax, rbx, rcx, r11, flags
+	noreturn
+end
+evil_callee:
+	mov rbx, 1
+	syscall
+
+contract evil_caller
+	clobbers rax
+	noreturn
+end
+evil_caller:
+	call evil_callee'
+
+expect_check_fail darwin_a64 "darwin_a64 noreturn terminal svc 0x80 clobbers flags" 'contract f
+	inputs x0
+	clobbers x0, x16
+	noreturn
+end
+f:
+	mov x16, #1
+	svc #0x80'
+
+expect_check_fail sysv_x64 "push rsp invalidates full 8-byte slot" 'contract evil_push_rsp
+	clobbers rax, flags
+	stack_max 16
+	stack_net 0
+end
+evil_push_rsp:
+	mov [rsp - 4], rbx
+	push rsp
+	mov ebx, 123
+	mov rbx, [rsp + 4]
+	add rsp, 8
+	ret'
+
+expect_check_fail aapcs64 "AArch64 str [sp, Xm] invalidates saved slots" 'contract f
+	inputs x0, x1
+	clobbers x0
+	stack_max 32
+	stack_net 0
+end
+f:
+	sub sp, sp, #32
+	str x19, [sp, #0]
+	str x0, [sp, x1]
+	mov x19, #42
+	ldr x19, [sp, #0]
+	add sp, sp, #32
+	ret'
+
+echo "  PASS: all 5 adversarial soundness probes caught"
 echo "ALL M3 SOUNDNESS REGRESSION TESTS PASSED!"
