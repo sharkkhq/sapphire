@@ -28,7 +28,7 @@ bootstrap/sapphire: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/sr
 
 bootstrap: bootstrap/sapphire
 
-sapphire: bootstrap/sapphire src/*.asm std/abi/*.asm exe/abi/exe.asm exe/*.asm std/crypto/blake3.asm std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/hash/crc32c.asm std/compress/lz4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/amd/rdna.asm std/gpu/spirv.asm std/gpu/apple/msl.asm std/gpu/intel/eu.asm std/gfx/spirv.asm
+sapphire: bootstrap/sapphire src/*.asm std/abi/*.asm exe/abi/exe.asm exe/*.asm std/crypto/blake3.asm std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/hash/crc32c.asm std/compress/lz4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/amd/rdna.asm std/gpu/spirv.asm std/gpu/apple/msl.asm std/gpu/intel/eu.asm std/gpu/nvidia/regs.asm std/gpu/nvidia/sass.asm std/gfx/spirv.asm
 ifeq ($(HOST_ABI),darwin_a64)
 	./bootstrap/sapphire build --target $(HOST_ABI) src/sapphire.asm -o sapphire.s1
 	cp sapphire.s1 sapphire.s1.run

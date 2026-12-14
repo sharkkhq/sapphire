@@ -26,6 +26,8 @@ GPU_BACKEND_ADRENO_MSM   = 3    // Qualcomm Adreno over native Linux DRM/MSM
 GPU_BACKEND_AMD_DRM      = 4    // AMD RDNA over Linux DRM/AMDGPU
 GPU_BACKEND_INTEL_DRM    = 5    // Intel Xe over Linux DRM/Xe
 GPU_BACKEND_APPLE_METAL  = 6    // Apple Silicon (M1..M4 / AGX) over macOS Metal
+GPU_BACKEND_NVIDIA_DRM   = 7    // NVIDIA Volta/Turing/Ampere/Ada over Linux Nouveau DRM (VM_BIND + EXEC)
+GPU_BACKEND_NVIDIA_RM    = 8    // NVIDIA Volta/Turing/Ampere/Ada over Linux RM (/dev/nvidiactl / nvdriver)
 
 // ============================================================================
 // Memory / Buffer Usage Flags

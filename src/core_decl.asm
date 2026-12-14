@@ -1429,7 +1429,7 @@ eval_gpu_cond:
 				goto .egc_bad
 			end
 			cur_gpu = mem64[state + sapphire.ST_GPU]
-			if r0 <=s 5 then
+			if r0 <=s 8 then
 				if cur_gpu == r0 then
 					r0 = 1
 				else

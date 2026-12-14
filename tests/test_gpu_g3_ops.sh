@@ -53,7 +53,7 @@ shader compute pixel_ops, local=(8, 1, 1), shared=256
 end
 EOF
 
-for tgt in amd_rdna2 amd_rdna3 spirv10 adreno_a7xx apple_msl intel_xe; do
+for tgt in amd_rdna2 amd_rdna3 spirv10 adreno_a7xx apple_msl intel_xe nvidia_sm80; do
     cat > "$TMP/emit_${tgt}.asm" << EOF
 import "$TMP/g3_shader.asm" as sh
 emit sh.pixel_ops as ${tgt}
@@ -155,7 +155,45 @@ assert len(unif_movs) == 1, "intel_xe MOV_UNIFORM slot 5 did not encode reg=8 su
 sat_movs = [ins for ins in insns if (ins[0] & 0x7f) == 0x61 and ((ins[0] >> 31) & 1) == 1]
 assert len(sat_movs) >= 1, "intel_xe missing SAT modifier on FSAT"
 print(f"  PASS: intel_xe ({len(xe_data)} bytes, {len(insns)} insns) passed all Gen12/Xe structural & SWSB checks")
+
+# 2f. NVIDIA SM80 (Ampere/Ada) 128-bit SASS decoder & static hazard/scoreboard linter
+import importlib.util
+emu_spec = importlib.util.spec_from_file_location("emu", os.path.join(os.getcwd(), "tests", "nvidia_sass_emu.py"))
+emu = importlib.util.module_from_spec(emu_spec)
+emu_spec.loader.exec_module(emu)
+nv_data = open(os.path.join(tmp, "out_nvidia_sm80.bin"), "rb").read()
+nv_insns = emu.lint_shader(nv_data, sm=80, strict_sapphire=True)
+nv_mnems = {ins["mnem"] for ins in nv_insns}
+for req in ("S2R", "LDG", "STG", "LDS", "STS", "BAR.SYNC", "MEMBAR", "FFMA", "SHF", "IMNMX", "BCLEAR", "BSSY", "BSYNC", "BRA", "EXIT"):
+    assert req in nv_mnems, f"nvidia_sm80 missing {req}: {sorted(nv_mnems)}"
+print(f"  PASS: nvidia_sm80 ({len(nv_data)} bytes, {len(nv_insns)} insns) passed SM80 SASS decode & hazard lint")
 PYEOF
+
+# Verify --gpu nvidia_sm80 CLI profile, gpu.* constants, if_gpu nvidia_sm80 & emit as gpu.target
+cat > "$TMP/nv_profile.asm" << EOF
+import "$TMP/g3_shader.asm" as sh
+assert gpu.IS_NVIDIA == 1
+assert gpu.IS_AMD == 0
+assert gpu.IS_INTEL == 0
+assert gpu.SHADER_ALIGN == 128
+assert gpu.TEX_PITCH_ALIGN == 32
+assert gpu.DEPTH_ALIGN == 4096
+assert gpu.MIN_BUF_ALIGN == 256
+assert gpu.WAVE_SIZE == 32
+assert gpu.MAX_WG_SIZE == 1024
+assert gpu.TEX_SLOT_BYTES == 64
+if_gpu nvidia_sm80
+    lbl: emit sh.pixel_ops as gpu.target
+else
+    assert 0 == 1
+end
+assert lbl.SIZE > 0
+assert lbl.FULLREGS >= 8
+assert lbl.CONSTVEC4S == 32
+EOF
+"$SAPPHIRE" build --target sysv_x64 --gpu nvidia_sm80 "$TMP/nv_profile.asm" -o "$TMP/out_nv_profile.bin"
+cmp "$TMP/out_nvidia_sm80.bin" "$TMP/out_nv_profile.bin"
+echo "  PASS: --gpu nvidia_sm80 profile constants, if_gpu nvidia_sm80, & emit as gpu.target verified byte-identical"
 
 echo "=== 3. Hydro shader intrinsics (74..82), intel_xe/apple_msl targets, & liveness vreg compaction ==="
 cat > "$TMP/hydro_g3.hydro" << 'EOF'
@@ -186,6 +224,7 @@ region shaders
     sh_spv: emit compact_pixel as spirv10
     sh_xe: emit compact_pixel as intel_xe
     sh_msl: emit compact_pixel as apple_msl
+    sh_nv: emit compact_pixel as nvidia_sm80
 end
 EOF
 

@@ -11,6 +11,7 @@ import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
 import "std/gpu/apple/msl.asm" as gpu_msl
 import "std/gpu/intel/eu.asm" as gpu_eu
+import "std/gpu/nvidia/sass.asm" as gpu_sass
 import "std/crypto/blake3.asm" as blake3
 import "exe/abi/exe.asm" as exe
 import "std/compress/lz4.asm" as lz4
@@ -91,6 +92,7 @@ emit gpu_spv.text
 emit gpu_rdna.text
 emit gpu_msl.text
 emit gpu_eu.text
+emit gpu_sass.text
 emit blake3.text
 emit lz4.text
 align 4
