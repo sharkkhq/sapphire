@@ -253,28 +253,89 @@ end
 
 region core, align=16
 
-// chipset_classes(chipset_id, out_cls_compute, out_cls_3d, out_qmd_ver) -> sm_ver (70/75/80/86/89) or GPU_ERR_UNSUPPORTED
+// Reserve kernel_managed region at [512 GiB .. 516 GiB) so both 40-bit Kepler/Maxwell (1 TiB)
+// and 49-bit Pascal..Ada MMUs keep [256 MiB .. 512 GiB) completely UMD-owned.
+	NV_VA_LIMIT       = 0x8000000000 // 512 GiB
+
+// chipset_classes(chipset_id, out_cls_compute, out_cls_3d, out_qmd_ver) -> sm_ver (30..89) or GPU_ERR_UNSUPPORTED
 chipset_classes:
 	do
 		let cid @ abi.arg0, ocs @ abi.arg1, o3d @ abi.arg2, oqv @ abi.arg3
 		let ta @ abi.t0, tb @ abi.t1, rv @ abi.ret0
+		// Kepler A (GK104/106/107): 0x0e0..0x0e9 -> SM30, 0xa0c0 / 0xa097, QMD v0.6
+		if cid >=u 0x0e0 then
+			if cid <u 0x0ea then
+				movi @ta, nvr.CLS_KEPLER_COMPUTE_A
+				movi @tb, nvr.CLS_KEPLER_3D_A
+				rv = nvr.SM_KEPLER_30
+				goto .cc_q06
+			end
+		end
+		// Kepler GK20A (T124): 0x0ea..0x0ef -> SM32, 0xa0c0 / 0xa297, QMD v0.6
+		if cid >=u 0x0ea then
+			if cid <u 0x0f0 then
+				movi @ta, nvr.CLS_KEPLER_COMPUTE_A
+				movi @tb, nvr.CLS_KEPLER_3D_C
+				rv = nvr.SM_KEPLER_32
+				goto .cc_q06
+			end
+		end
+		// Kepler B (GK110/GK208/GK210): 0x0f0..0x10f -> SM35, 0xa1c0 / 0xa197, QMD v1.7
+		if cid >=u 0x0f0 then
+			if cid <u 0x110 then
+				movi @ta, nvr.CLS_KEPLER_COMPUTE_B
+				movi @tb, nvr.CLS_KEPLER_3D_B
+				rv = nvr.SM_KEPLER_35
+				goto .cc_q17
+			end
+		end
+		// Maxwell A (GM107/108): 0x110..0x11f -> SM50, 0xb0c0 / 0xb097, QMD v1.7
+		if cid >=u 0x110 then
+			if cid <u 0x120 then
+				movi @ta, nvr.CLS_MAXWELL_COMPUTE_A
+				movi @tb, nvr.CLS_MAXWELL_3D_A
+				rv = nvr.SM_MAXWELL_50
+				goto .cc_q17
+			end
+		end
+		// Maxwell B (GM200/204/206/20B): 0x120..0x12f -> SM52, 0xb1c0 / 0xb197, QMD v1.7
+		if cid >=u 0x120 then
+			if cid <u 0x130 then
+				movi @ta, nvr.CLS_MAXWELL_COMPUTE_B
+				movi @tb, nvr.CLS_MAXWELL_3D_B
+				rv = nvr.SM_MAXWELL_52
+				goto .cc_q17
+			end
+		end
+		// Pascal A (GP100/GP10B): 0x130 or 0x13b -> SM60/62, 0xc0c0 / 0xc097, QMD v2.1
+		if cid == 0x130 then
+			movi @ta, nvr.CLS_PASCAL_COMPUTE_A
+			movi @tb, nvr.CLS_PASCAL_3D_A
+			rv = nvr.SM_PASCAL_60
+			goto .cc_q21
+		end
+		if cid == 0x13b then
+			movi @ta, nvr.CLS_PASCAL_COMPUTE_A
+			movi @tb, nvr.CLS_PASCAL_3D_A
+			rv = nvr.SM_PASCAL_62
+			goto .cc_q21
+		end
+		// Pascal B (GP102/104/106/107/108): 0x131..0x13f -> SM61, 0xc1c0 / 0xc197, QMD v2.1
+		if cid >=u 0x131 then
+			if cid <u 0x140 then
+				movi @ta, nvr.CLS_PASCAL_COMPUTE_B
+				movi @tb, nvr.CLS_PASCAL_3D_B
+				rv = nvr.SM_PASCAL_61
+				goto .cc_q21
+			end
+		end
 		// Volta: 0x140..0x15f -> SM70, 0xc3c0 / 0xc397, QMD v2.2
 		if cid >=u 0x140 then
 			if cid <u 0x160 then
 				movi @ta, nvr.CLS_VOLTA_COMPUTE_A
 				movi @tb, nvr.CLS_VOLTA_3D_A
-				if ocs ~= 0 then
-					mem32[ocs] = ta
-				end
-				if o3d ~= 0 then
-					mem32[o3d] = tb
-				end
-				ta = 2
-				if oqv ~= 0 then
-					mem32[oqv] = ta
-				end
 				rv = nvr.SM_VOLTA
-				ret
+				goto .cc_q22
 			end
 		end
 		// Turing: 0x160..0x16f -> SM75, 0xc5c0 / 0xc597, QMD v2.2
@@ -282,54 +343,24 @@ chipset_classes:
 			if cid <u 0x170 then
 				movi @ta, nvr.CLS_TURING_COMPUTE_A
 				movi @tb, nvr.CLS_TURING_3D_A
-				if ocs ~= 0 then
-					mem32[ocs] = ta
-				end
-				if o3d ~= 0 then
-					mem32[o3d] = tb
-				end
-				ta = 2
-				if oqv ~= 0 then
-					mem32[oqv] = ta
-				end
 				rv = nvr.SM_TURING
-				ret
+				goto .cc_q22
 			end
 		end
 		// Ampere GA100: 0x170 -> SM80, 0xc6c0 / 0xc697, QMD v3.0
 		if cid == 0x170 then
 			movi @ta, nvr.CLS_AMPERE_COMPUTE_A
 			movi @tb, nvr.CLS_AMPERE_3D_A
-			if ocs ~= 0 then
-				mem32[ocs] = ta
-			end
-			if o3d ~= 0 then
-				mem32[o3d] = tb
-			end
-			ta = 3
-			if oqv ~= 0 then
-				mem32[oqv] = ta
-			end
 			rv = nvr.SM_AMPERE_80
-			ret
+			goto .cc_q30
 		end
 		// Ampere GA102..GA107: 0x171..0x17f -> SM86, 0xc7c0 / 0xc797, QMD v3.0
 		if cid >=u 0x171 then
 			if cid <u 0x180 then
 				movi @ta, nvr.CLS_AMPERE_COMPUTE_B
 				movi @tb, nvr.CLS_AMPERE_3D_B
-				if ocs ~= 0 then
-					mem32[ocs] = ta
-				end
-				if o3d ~= 0 then
-					mem32[o3d] = tb
-				end
-				ta = 3
-				if oqv ~= 0 then
-					mem32[oqv] = ta
-				end
 				rv = nvr.SM_AMPERE_86
-				ret
+				goto .cc_q30
 			end
 		end
 		// Ada AD102..AD107: 0x190..0x19f -> SM89, 0xc9c0 / 0xc997, QMD v3.0
@@ -337,21 +368,48 @@ chipset_classes:
 			if cid <u 0x1a0 then
 				movi @ta, nvr.CLS_ADA_COMPUTE_A
 				movi @tb, nvr.CLS_ADA_3D_A
-				if ocs ~= 0 then
-					mem32[ocs] = ta
-				end
-				if o3d ~= 0 then
-					mem32[o3d] = tb
-				end
-				ta = 3
-				if oqv ~= 0 then
-					mem32[oqv] = ta
-				end
 				rv = nvr.SM_ADA
-				ret
+				goto .cc_q30
 			end
 		end
 		rv = gt.GPU_ERR_UNSUPPORTED
+		ret
+		.cc_q06:
+		if ocs ~= 0 then
+			mem32[ocs] = ta
+		end
+		ta = nvr.QMD_VER_06
+		goto .cc_fin
+		.cc_q17:
+		if ocs ~= 0 then
+			mem32[ocs] = ta
+		end
+		ta = nvr.QMD_VER_17
+		goto .cc_fin
+		.cc_q21:
+		if ocs ~= 0 then
+			mem32[ocs] = ta
+		end
+		ta = nvr.QMD_VER_21
+		goto .cc_fin
+		.cc_q22:
+		if ocs ~= 0 then
+			mem32[ocs] = ta
+		end
+		ta = nvr.QMD_VER_22
+		goto .cc_fin
+		.cc_q30:
+		if ocs ~= 0 then
+			mem32[ocs] = ta
+		end
+		ta = nvr.QMD_VER_30
+		.cc_fin:
+		if o3d ~= 0 then
+			mem32[o3d] = tb
+		end
+		if oqv ~= 0 then
+			mem32[oqv] = ta
+		end
 		ret
 	end
 
@@ -393,8 +451,14 @@ va_bump:
 					end
 				end
 			end
-			rv := tb
+			// Guard against exceeding 40-bit safe NV_VA_LIMIT (512 GiB)
 			ta = ta + tb
+			movi @rv, NV_VA_LIMIT
+			if ta >u rv then
+				rv = 0
+				goto .vb_ret
+			end
+			rv := tb
 			mem64[dev + GpuDevice.va_cursor] = ta
 			.vb_ret:
 		end
@@ -468,9 +532,9 @@ dev_open_path:
 			mem32[dev + GpuDevice.sm_ver] = rv
 
 			// 2. DRM_IOCTL_NOUVEAU_VM_INIT MUST be called before any GEM_NEW or CHANNEL_ALLOC!
-			// Reserve kernel_managed region above 2 TiB so [0x1000_0000 .. 1 TiB) stays UMD-owned.
+			// Reserve kernel_managed region at 512 GiB (40-bit safe on Kepler/Maxwell AND 49-bit safe on Pascal..Ada).
 			addr_stack @a2, frame.vmi
-			movi @ta, 0x20000000000 // 2 TiB
+			movi @ta, NV_VA_LIMIT   // 512 GiB
 			mem64[a2 + drm.DrmNouveauVmInit.kernel_managed_addr] = ta
 			movi @ta, 0x100000000   // 4 GiB
 			mem64[a2 + drm.DrmNouveauVmInit.kernel_managed_size] = ta
@@ -684,7 +748,13 @@ slab_alloc:
 			end
 			mem64[out + gt.GpuSlab.gpu_va] = rv
 			mem64[out + gt.GpuSlab.size] = bytes
-			mem32[out + gt.GpuSlab.flags] = flg
+			// Pack dev.cls_compute into upper 16 bits of slab.flags (W^X-safe propagation to GpuBuffer/GpuCmdBuf)
+			ta = mem32[dev + GpuDevice.cls_compute]
+			ta = ta << 16
+			tb := flg
+			tb = tb & 0xffff
+			ta = ta | tb
+			mem32[out + gt.GpuSlab.flags] = ta
 			ta = gt.GPU_BACKEND_NVIDIA_DRM
 			mem32[out + gt.GpuSlab.backend_tag] = ta
 			addr_stack @ta, frame.gn
@@ -991,8 +1061,11 @@ cmd_begin:
 		ta = 0
 		mem64[cb + gt.GpuCmdBuf.cursor_bytes] = ta
 		mem32[cb + gt.GpuCmdBuf.dispatch_count] = ta
-		mem32[cb + gt.GpuCmdBuf.flags] = ta
 		mem32[cb + gt.GpuCmdBuf.err] = ta
+		// Extract propagated cls_compute from ib.flags[31:16] (0 if offline buffer without slab_alloc)
+		ta = mem32[ib + gt.GpuBuffer.flags]
+		ta = ta >> 16
+		mem32[cb + gt.GpuCmdBuf.flags] = ta
 		rv = 0
 		ret
 	end
@@ -1005,8 +1078,8 @@ cmd_dispatch:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4
 		let rv @ abi.ret0, ta @ abi.t0, tb @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pst: u8[24], qd: u8[96]), align 16
-			let cb @ abi.s0, disp @ abi.s1, slot_off @ abi.s2, pipe @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pst: u8[24], qd: u8[96]), align 16
+			let cb @ abi.s0, disp @ abi.s1, slot_off @ abi.s2, pipe @ abi.s3, cls @ abi.s4
 			if a0 == 0 then
 				rv = gt.GPU_ERR_INVALID
 				goto .cd_ret
@@ -1042,14 +1115,38 @@ cmd_dispatch:
 			end
 			slot_off := tb
 			slot_off = slot_off - ta
-			// Ensure pushbuffer cursor + 64 bytes does not collide with slot_off
+			// Ensure pushbuffer cursor + 80 bytes does not collide with slot_off
 			ta = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
-			ta = ta + 64
+			ta = ta + 80
 			if ta >u slot_off then
 				ta = gt.GPU_ERR_OVERFLOW
 				mem32[cb + gt.GpuCmdBuf.err] = ta
 				rv = gt.GPU_ERR_OVERFLOW
 				goto .cd_ret
+			end
+
+			// Resolve compute class from cb.flags (device cls_compute), falling back to pipeline SM tag
+			cls = mem32[cb + gt.GpuCmdBuf.flags]
+			if cls == 0 then
+				ta = mem32[pipe + gt.GpuPipeline.branchstack]
+				ta = ta >> 24
+				if ta == nvr.SM_KEPLER_30 then
+					movi @cls, nvr.CLS_KEPLER_COMPUTE_A
+				elseif ta >=u 32 then
+					if ta <=u 37 then
+						movi @cls, nvr.CLS_KEPLER_COMPUTE_B
+					elseif ta <=u 53 then
+						movi @cls, nvr.CLS_MAXWELL_COMPUTE_B
+					elseif ta <=u 62 then
+						movi @cls, nvr.CLS_PASCAL_COMPUTE_B
+					elseif ta <=u 75 then
+						movi @cls, nvr.CLS_VOLTA_COMPUTE_A
+					else
+						movi @cls, nvr.CLS_AMPERE_COMPUTE_B
+					end
+				else
+					movi @cls, nvr.CLS_AMPERE_COMPUTE_B
+				end
 			end
 
 			// 1. Pack 512-byte CB0 at slot_off + 256
@@ -1106,7 +1203,28 @@ cmd_dispatch:
 			mem32[a1 + nvcs.ComputeDesc.shared_bytes] = ta
 			ta = nvr.CB0_SIZE
 			mem32[a1 + nvcs.ComputeDesc.cb0_bytes] = ta
-			ta = 3 // QMD v3.0 (Ampere/Ada)
+			// Derive QMD version dynamically from compute class
+			movi @tb, nvr.CLS_KEPLER_COMPUTE_A
+			if cls == tb then
+				ta = nvr.QMD_VER_06
+			else
+				movi @tb, nvr.CLS_PASCAL_COMPUTE_A
+				if cls <u tb then
+					ta = nvr.QMD_VER_17
+				else
+					movi @tb, nvr.CLS_VOLTA_COMPUTE_A
+					if cls <u tb then
+						ta = nvr.QMD_VER_21
+					else
+						movi @tb, nvr.CLS_AMPERE_COMPUTE_A
+						if cls <u tb then
+							ta = nvr.QMD_VER_22
+						else
+							ta = nvr.QMD_VER_30
+						end
+					end
+				end
+			end
 			mem32[a1 + nvcs.ComputeDesc.qmd_ver] = ta
 			ta = nvcs.QMD_FLAG_INV_CACHES
 			mem32[a1 + nvcs.ComputeDesc.flags] = ta
@@ -1133,15 +1251,26 @@ cmd_dispatch:
 			if ta == 0 then
 				addr_stack @a0, frame.pst
 				a1 = nvr.Subchannel.COMPUTE
-				movi @a2, nvr.CLS_AMPERE_COMPUTE_B
+				a2 := cls
 				invoke nvcs.emit_init_windows
+				if rv ~= 0 then
+					goto .cd_ret
+				end
+			end
+			// Pre-Volta (< 0xc3c0): emit SET_PROGRAM_REGION_A/B = (prog_va >> 32, 0) per dispatch
+			movi @tb, nvr.CLS_VOLTA_COMPUTE_A
+			if cls <u tb then
+				addr_stack @a0, frame.pst
+				a1 = nvr.Subchannel.COMPUTE
+				a2 = mem64[pipe + gt.GpuBuffer.gpu_va]
+				invoke nvcs.emit_program_region
 				if rv ~= 0 then
 					goto .cd_ret
 				end
 			end
 			addr_stack @a0, frame.pst
 			a1 = nvr.Subchannel.COMPUTE
-			movi @a2, nvr.CLS_AMPERE_COMPUTE_B
+			a2 := cls
 			a3 = mem64[cb + gt.GpuCmdBuf.ib_gpu_va]
 			a3 = a3 + slot_off
 			invoke nvcs.emit_dispatch
@@ -1261,7 +1390,10 @@ cmd_write64:
 			invoke nvcmd.init
 			addr_stack @a0, frame.pst
 			a1 = nvr.Subchannel.COMPUTE
-			movi @a2, nvr.CLS_AMPERE_COMPUTE_B
+			a2 = mem32[cb + gt.GpuCmdBuf.flags]
+			if a2 == 0 then
+				movi @a2, nvr.CLS_AMPERE_COMPUTE_B
+			end
 			a3 := va
 			a4 := val
 			invoke nvcs.emit_write64

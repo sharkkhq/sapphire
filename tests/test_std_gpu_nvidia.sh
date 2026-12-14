@@ -134,7 +134,7 @@ _start:
 				goto .fail
 			end
 
-			a0 = 0x132 // Pascal GP102 -> unsupported
+			a0 = 0x0c0 // Pre-Kepler Fermi GF100 -> unsupported
 			addr_stack @a1, frame.c_cs
 			addr_stack @a2, frame.c_3d
 			addr_stack @a3, frame.c_qv
