@@ -1250,10 +1250,10 @@ gpu_lookup_const:
 				r1 = 1
 				goto .glc_ret
 			end
-			// Per-GPU numeric tables indexed by (cur_gpu - 1) in 0..5
+			// Per-GPU numeric tables indexed by (cur_gpu - 1) in 0..6
 			idx = cur_gpu
 			idx -= 1
-			t1 = 24
+			t1 = 28
 			t0 *= t1
 			addr.near @base, .glc_vals
 			base += t0
@@ -1286,14 +1286,14 @@ align 8
 	qword .gc_isamd - .glc_tbl, 7, .gc_isadr - .glc_tbl, 8, .gc_isspv - .glc_tbl, 9, .gc_tid - .glc_tbl, 10, .gc_isapl - .glc_tbl, 11, 0, 0
 	align 4
 .glc_vals:
-	// a7xx, rdna2, rdna3, spirv10, shader_ir, apple_msl
-	dword 128, 256, 256, 4, 4, 1            // 0: SHADER_ALIGN
-	dword 64, 256, 256, 4, 4, 16            // 1: TEX_PITCH_ALIGN
-	dword 4096, 65536, 65536, 4096, 4096, 4096 // 2: DEPTH_ALIGN
-	dword 4, 256, 256, 16, 4, 16            // 3: MIN_BUF_ALIGN
-	dword 64, 32, 32, 32, 32, 32            // 4: WAVE_SIZE
-	dword 1024, 1024, 1024, 1024, 1024, 1024 // 5: MAX_WG_SIZE
-	dword 80, 48, 48, 0, 0, 0               // 6: TEX_SLOT_BYTES
+	// a7xx, rdna2, rdna3, spirv10, shader_ir, apple_msl, intel_xe
+	dword 128, 256, 256, 4, 4, 1, 64           // 0: SHADER_ALIGN
+	dword 64, 256, 256, 4, 4, 16, 64           // 1: TEX_PITCH_ALIGN
+	dword 4096, 65536, 65536, 4096, 4096, 4096, 4096 // 2: DEPTH_ALIGN
+	dword 4, 256, 256, 16, 4, 16, 64           // 3: MIN_BUF_ALIGN
+	dword 64, 32, 32, 32, 32, 32, 8            // 4: WAVE_SIZE
+	dword 1024, 1024, 1024, 1024, 1024, 1024, 1024 // 5: MAX_WG_SIZE
+	dword 80, 48, 48, 0, 0, 0, 64              // 6: TEX_SLOT_BYTES
 
 align 4
 // abi_resolve_role_for(arg0=abi, arg1=role_name) -> (ret0=kind, arg1=val1, arg2=val2, arg3=flags_bit)

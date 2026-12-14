@@ -18,6 +18,7 @@ import "std/gpu/adreno/ir3.asm" as gpu_ir3
 import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
 import "std/gpu/apple/msl.asm" as gpu_msl
+import "std/gpu/intel/eu.asm" as gpu_eu
 import "std/crypto/blake3.asm" as blake3
 import "exe/abi/exe.asm" as exe
 import "exe/exe.asm" as exefmt
@@ -57,6 +58,7 @@ GPU_AMD_RDNA3   = 3
 GPU_SPIRV10     = 4
 GPU_SHADER_IR   = 5
 GPU_APPLE_MSL   = 6
+GPU_INTEL_XE    = 7
 
 FMT_RAW       = 0
 FMT_ELF64_OBJ = 1
@@ -3411,6 +3413,7 @@ str_gpu_spirv:   byte "spirv", 0
 str_gpu_vk:      byte "vulkan", 0
 str_gpu_ir:      byte "shader_ir", 0
 str_gpu_msl:     byte "apple_msl", 0
+str_gpu_xe:      byte "intel_xe", 0
 str_gpu_metal:   byte "metal", 0
 str_gpu_apple:   byte "apple", 0
 str_gpu_amd:     byte "amd", 0
@@ -3491,6 +3494,7 @@ gpu_name_tbl:
 	qword str_gpu_msl - gpu_name_tbl, GPU_APPLE_MSL
 	qword str_gpu_metal - gpu_name_tbl, GPU_APPLE_MSL
 	qword str_gpu_apple - gpu_name_tbl, GPU_APPLE_MSL
+	qword str_gpu_xe - gpu_name_tbl, GPU_INTEL_XE
 	qword str_gpu_amd - gpu_name_tbl, 10
 	qword str_gpu_rdna - gpu_name_tbl, 10
 	qword 0, 0
@@ -3542,6 +3546,7 @@ emit gpu_ir3.text
 emit gpu_spv.text
 emit gpu_rdna.text
 emit gpu_msl.text
+emit gpu_eu.text
 emit blake3.text
 emit lz4.text
 emit crc.rodata

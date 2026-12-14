@@ -114,6 +114,15 @@ SH_OP_FS_OUT           = 70
 SH_OP_ATOMIC_ADD_F32   = 71
 SH_OP_ATOMIC_CAS_U32   = 72
 SH_OP_VS_EXPORT_PRIM_ID = 73
+SH_OP_BFE_U32           = 74
+SH_OP_UNPACK_UNORM4X8_F32 = 75
+SH_OP_PACK_UNORM4X8_F32 = 76
+SH_OP_FSAT              = 77
+SH_OP_SHR_S32_IMM       = 78
+SH_OP_MIN_U32           = 79
+SH_OP_MAX_U32           = 80
+SH_OP_MIN_S32           = 81
+SH_OP_MAX_S32           = 82
 SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
@@ -146,6 +155,7 @@ GPU_TGT_RDNA2     = 3
 GPU_TGT_RDNA3     = 4
 GPU_TGT_SPIRV10   = 5
 GPU_TGT_APPLE_MSL = 6
+GPU_TGT_INTEL_XE  = 7
 
 // ShAlias entry (24 bytes)
 SA_NAME  = 0
@@ -3269,6 +3279,55 @@ parse_decl:
 			if a1 >=s ntoks then
 				goto .pd_line_err
 			end
+			// Arity 4: (vreg, imm) -> shr_s32 / unpack_unorm4x8; Arity 5: (vreg, off, width) -> bfe_u32
+			t0 = mem64[stack + frame.tmp2]
+			if t0 >=u 4 then
+				t1 = mem64[stack + frame.sab + SAB_BUF]
+				mem64[stack + frame.seca + SECA_ALIASES] = t1
+				t1 = mem64[stack + frame.sab + SAB_LEN]
+				mem64[stack + frame.seca + SECA_ALIAS_LEN] = t1
+				addr_stack @a0, frame.seca
+				invoke eval_const
+				if a2 == 0 then
+					goto .pd_line_err
+				end
+				t0 = mem64[stack + frame.tmp2]
+				if t0 == 4 then
+					mem64[stack + frame.imm_v] = r0
+					goto .bi_rparen
+				end
+				r0:32 &= 31
+				mem64[stack + frame.imm_v] = r0
+				// Expect ',' + width const for bfe_u32
+				a1 = mem64[pos_p]
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				t1 = mem64[stack + frame.sab + SAB_BUF]
+				mem64[stack + frame.seca + SECA_ALIASES] = t1
+				t1 = mem64[stack + frame.sab + SAB_LEN]
+				mem64[stack + frame.seca + SECA_ALIAS_LEN] = t1
+				addr_stack @a0, frame.seca
+				invoke eval_const
+				if a2 == 0 then
+					goto .pd_line_err
+				end
+				r0:32 &= 31
+				r0:32 <<= 8
+				t1 = mem64[stack + frame.imm_v]
+				t1:32 |= r0:32
+				mem64[stack + frame.imm_v] = t1
+				goto .bi_rparen
+			end
 			a0 = toks
 			invoke lexer.tok_ptr
 			t0 = mem64[r0 + sapphire.TK_KIND]
@@ -4639,6 +4698,62 @@ lower_target:
 				goto .lt_ret
 			end
 
+			// Target 7: intel_xe (delegates to std/gpu/intel/eu.asm)
+			a0 = tgt
+			addr.near @a1, sh_s_tgt_xe
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				slen = mem64[sd + SD_OP_LEN]
+				t0 = slen
+				t0 <<= 9            // generous cap_bytes (512 bytes/op for multi-insn ops like pack_unorm4x8)
+				t0 += 512
+				mem64[stack + frame.cap_u] = t0
+				a0 = t0
+				invoke sys.alloc
+				out_buf = r0
+
+				t0 = mem64[sd + SD_OPS]
+				mem64[stack + frame.sh_ir + shir.ShaderIr.ops] = t0
+				mem64[stack + frame.sh_ir + shir.ShaderIr.count] = slen
+				mem64[stack + frame.sh_ir + shir.ShaderIr.cap] = slen
+				t0 = mem32[sd + SD_LOCAL_X]
+				mem32[stack + frame.sh_ir + shir.ShaderIr.local_x] = t0
+				t0 = mem32[sd + SD_LOCAL_Y]
+				mem32[stack + frame.sh_ir + shir.ShaderIr.local_y] = t0
+				t0 = mem32[sd + SD_LOCAL_Z]
+				mem32[stack + frame.sh_ir + shir.ShaderIr.local_z] = t0
+				t0 = mem32[sd + SD_NUM_BUFS]
+				t1 = mem32[sd + SD_STAGE]
+				t1:32 <<= 8
+				t0:32 |= t1:32
+				mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
+
+				addr_stack @a0, frame.sh_ir
+				a1 = out_buf
+				a2 = mem64[stack + frame.cap_u]
+				addr_stack @a3, frame.art
+				invoke gpu_eu.lower
+				if r0 ~= 0 then
+					goto .lt_fail
+				end
+
+				a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+				t0 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+				mem64[meta + SMETA_SIZE] = a1
+				mem64[meta + SMETA_INSTRLEN] = t0
+				t0 = mem32[stack + frame.art + shir.ShaderArtifact.full_regs]
+				mem64[meta + SMETA_FULLREGS] = t0
+				t0 = mem32[stack + frame.art + shir.ShaderArtifact.const_vec4s]
+				mem64[meta + SMETA_CONSTVEC4S] = t0
+				t0 = mem32[stack + frame.art + shir.ShaderArtifact.buf_cbase]
+				mem64[meta + SMETA_BUF_CBASE] = t0
+				t0 = mem32[stack + frame.art + shir.ShaderArtifact.user_cbase]
+				mem64[meta + SMETA_USER_CBASE] = t0
+				r0 = out_buf
+				a2 = GPU_TGT_INTEL_XE
+				goto .lt_ret
+			end
+
 			// Targets 4 & 5: amd_rdna2 & amd_rdna3 (delegates to std/gpu/amd/rdna.asm)
 			t0 = 0
 			mem64[stack + frame.is_r3] = t0
@@ -5181,10 +5296,20 @@ sh_s_u2f:        byte "u32_to_f32", 0
 sh_s_f2u:        byte "f32_to_u32", 0
 sh_s_s2f:        byte "s32_to_f32", 0
 sh_s_f2s:        byte "f32_to_s32", 0
+sh_s_bfe_u32:    byte "bfe_u32", 0
+sh_s_unp_u4x8:   byte "unpack_unorm4x8", 0
+sh_s_pk_u4x8:    byte "pack_unorm4x8", 0
+sh_s_fsat:       byte "fsat", 0
+sh_s_shr_s32:    byte "shr_s32", 0
+sh_s_min_u32:    byte "min_u32", 0
+sh_s_max_u32:    byte "max_u32", 0
+sh_s_min_s32:    byte "min_s32", 0
+sh_s_max_s32:    byte "max_s32", 0
 sh_s_tgt_ir:     byte "shader_ir", 0
 sh_s_tgt_a7:     byte "adreno_a7xx", 0
 sh_s_tgt_spv:    byte "spirv10", 0
 sh_s_tgt_msl:    byte "apple_msl", 0
+sh_s_tgt_xe:     byte "intel_xe", 0
 sh_s_tgt_r2:     byte "amd_rdna2", 0
 sh_s_tgt_r3:     byte "amd_rdna3", 0
 sh_s_gpu_ns:     byte "gpu", 0
@@ -5212,7 +5337,7 @@ sh_m_ea_nobits:  byte "shader 'emit ... as ...' is not allowed inside an address
 sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module alias", 0
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
-sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl)", 0
+sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, intel_xe)", 0
 sh_m_ea_low:     byte "shader lowering failed for target", 0
 
 align 8
@@ -5230,7 +5355,9 @@ sh_res_tbl:
 	qword sh_s_fneg - sh_res_tbl, sh_s_fabs - sh_res_tbl, sh_s_frcp - sh_res_tbl, sh_s_frsq - sh_res_tbl, sh_s_fsqrt - sh_res_tbl, sh_s_ffloor - sh_res_tbl
 	qword sh_s_fsin - sh_res_tbl, sh_s_fcos - sh_res_tbl, sh_s_fsin_t - sh_res_tbl, sh_s_fcos_t - sh_res_tbl, sh_s_fexp2 - sh_res_tbl, sh_s_flog2 - sh_res_tbl, sh_s_ffract - sh_res_tbl, sh_s_sel - sh_res_tbl
 	qword sh_s_f16_lo - sh_res_tbl, sh_s_f16_hi - sh_res_tbl, sh_s_pack_f16 - sh_res_tbl, sh_s_ddx - sh_res_tbl, sh_s_ddy - sh_res_tbl, sh_s_cmp - sh_res_tbl
-	qword sh_s_u2f - sh_res_tbl, sh_s_f2u - sh_res_tbl, sh_s_s2f - sh_res_tbl, sh_s_f2s - sh_res_tbl, 0
+	qword sh_s_u2f - sh_res_tbl, sh_s_f2u - sh_res_tbl, sh_s_s2f - sh_res_tbl, sh_s_f2s - sh_res_tbl
+	qword sh_s_bfe_u32 - sh_res_tbl, sh_s_unp_u4x8 - sh_res_tbl, sh_s_pk_u4x8 - sh_res_tbl, sh_s_fsat - sh_res_tbl, sh_s_shr_s32 - sh_res_tbl
+	qword sh_s_min_u32 - sh_res_tbl, sh_s_max_u32 - sh_res_tbl, sh_s_min_s32 - sh_res_tbl, sh_s_max_s32 - sh_res_tbl, 0
 
 align 8
 sh_builtin_tbl:
@@ -5264,6 +5391,15 @@ sh_builtin_tbl:
 	qword sh_s_f2u - sh_builtin_tbl,    SH_OP_F32_TO_U32, 1
 	qword sh_s_s2f - sh_builtin_tbl,    SH_OP_S32_TO_F32, 1
 	qword sh_s_f2s - sh_builtin_tbl,    SH_OP_F32_TO_S32, 1
+	qword sh_s_bfe_u32 - sh_builtin_tbl, SH_OP_BFE_U32,   5
+	qword sh_s_unp_u4x8 - sh_builtin_tbl, SH_OP_UNPACK_UNORM4X8_F32, 4
+	qword sh_s_pk_u4x8 - sh_builtin_tbl, SH_OP_PACK_UNORM4X8_F32, 1
+	qword sh_s_fsat - sh_builtin_tbl,   SH_OP_FSAT,       1
+	qword sh_s_shr_s32 - sh_builtin_tbl, SH_OP_SHR_S32_IMM, 4
+	qword sh_s_min_u32 - sh_builtin_tbl, SH_OP_MIN_U32,   2
+	qword sh_s_max_u32 - sh_builtin_tbl, SH_OP_MAX_U32,   2
+	qword sh_s_min_s32 - sh_builtin_tbl, SH_OP_MIN_S32,   2
+	qword sh_s_max_s32 - sh_builtin_tbl, SH_OP_MAX_S32,   2
 	qword 0, 0, 0
 
 sh_meta_fields:
