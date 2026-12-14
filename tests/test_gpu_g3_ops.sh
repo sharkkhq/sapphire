@@ -129,32 +129,18 @@ for snippet in [
     assert snippet in msl_txt, f"apple_msl missing `{snippet}`:\n{msl_txt}"
 print(f"  PASS: apple_msl contains all 9 new ops ({len(msl_txt)} chars)")
 
-# 2e. Intel Gen12/Xe binary structural checks (64B alignment, SWSB != 0, OP_MAD src2 != 0, UQ load/store, UNIF subreg != 0)
+# 2e. Intel Xe (Gen12.5/12.7) Mesa JSON-driven decoder & static silicon hazard/SWSB linter
+import importlib.util
+eu_spec = importlib.util.spec_from_file_location("eu_emu", os.path.join(os.getcwd(), "tests", "intel_eu_emu.py"))
+eu_emu = importlib.util.module_from_spec(eu_spec)
+eu_spec.loader.exec_module(eu_emu)
 xe_data = open(os.path.join(tmp, "out_intel_xe.bin"), "rb").read()
-assert len(xe_data) >= 64 and len(xe_data) % 64 == 0
-insns = [struct.unpack_from("<IIII", xe_data, off) for off in range(0, len(xe_data), 16)]
-opcodes = [dw0 & 0x7f for dw0, _, _, _ in insns]
-assert 0x5b in opcodes, "intel_xe missing OP_MAD (FMA)"
-assert 0x6a in opcodes, "intel_xe missing SHIFT_ASR (shr_s32)"
-assert 0x22 in opcodes and 0x24 in opcodes and 0x25 in opcodes, "intel_xe missing IF/ELSE/ENDIF"
-assert 0x31 in opcodes, "intel_xe missing OP_SEND"
-assert 0x01 in opcodes, "intel_xe missing OP_SYNC (barrier)"
-# Verify non-zero SWSB in DW0[15:8] on non-NOP instructions
-swsb_nonzero = sum(1 for dw0, _, _, _ in insns if (dw0 & 0x7f) != 0x60 and ((dw0 >> 8) & 0xff) != 0)
-assert swsb_nonzero >= 10, f"intel_xe SWSB not encoded ({swsb_nonzero})"
-# Verify OP_MAD has non-zero src2 in DW3[23:16]
-mad_insns = [ins for ins in insns if (ins[0] & 0x7f) == 0x5b]
-assert any(((ins[3] >> 16) & 0xff) >= 16 for ins in mad_insns), "intel_xe OP_MAD missing src2"
-# Verify 64-bit UQ (DataType=10) on address ADD before UGM SEND
-uq_adds = [ins for ins in insns if (ins[0] & 0x7f) == 0x40 and ((ins[1] >> 4) & 0xf) == 10]
-assert len(uq_adds) >= 2, f"intel_xe missing 64-bit UQ address arithmetic (got {len(uq_adds)})"
-# Verify uniform slot 5 -> reg = 8 + (5>>3) = 8, subreg = (5&7)*4 = 20 in DW2[20:16]
-unif_movs = [ins for ins in insns if (ins[0] & 0x7f) == 0x61 and ((ins[2] >> 8) & 0xff) == 8 and ((ins[2] >> 16) & 0x1f) == 20]
-assert len(unif_movs) == 1, "intel_xe MOV_UNIFORM slot 5 did not encode reg=8 subreg=20"
-# Verify SAT bit (DW0[31]) on FSAT
-sat_movs = [ins for ins in insns if (ins[0] & 0x7f) == 0x61 and ((ins[0] >> 31) & 1) == 1]
-assert len(sat_movs) >= 1, "intel_xe missing SAT modifier on FSAT"
-print(f"  PASS: intel_xe ({len(xe_data)} bytes, {len(insns)} insns) passed all Gen12/Xe structural & SWSB checks")
+xe_insns = eu_emu.lint_shader(xe_data, eu_emu.ISA_XE)
+xe_mnems = {ins["mnem"] for ins in xe_insns}
+for req in ("MAD", "ASR", "IF", "ELSE", "ENDIF", "SEND", "SYNC"):
+    assert req in xe_mnems, f"intel_xe missing {req}"
+assert any(ins["mnem"] == "MOV" and ins.get("saturate", 0) == 1 for ins in xe_insns), "intel_xe missing SAT modifier on FSAT"
+print(f"  PASS: intel_xe ({len(xe_data)} bytes, {len(xe_insns)} insns) passed Mesa JSON decoder & SWSB hazard lint")
 
 # 2f. NVIDIA SM80 (Ampere/Ada) 128-bit SASS decoder & static hazard/scoreboard linter
 import importlib.util

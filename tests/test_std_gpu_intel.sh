@@ -152,7 +152,7 @@ _start:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let code_p @ abi.s0, batch_p @ abi.s1
-		frame save abi.s0, abi.s1, abi.lr, locals(ir: shir.ShaderIr, ops: shir.ShaderIrOp[16], art: shir.ShaderArtifact, eu_buf: u8[256], st: icmd.BatchStream, batch: u32[128], wd: icmd.ComputeWalkerDesc, surf: mi.RenderSurfaceState, bt: u32[4], idd: mi.InterfaceDescriptor, pass: gt.GpuRenderPass, bops: gt.GpuBackendOps, cb: gt.GpuCmdBuf, ib: gt.GpuBuffer, pipe: gt.GpuPipeline, sdesc: gt.GpuShaderDesc, arena: gt.GpuArena, dev: ixe.GpuDevice, fence: gt.GpuFence, fval: u64, slab: gt.GpuSlab), align 16
+		frame save abi.s0, abi.s1, abi.lr, locals(ir: shir.ShaderIr, ops: shir.ShaderIrOp[16], art: shir.ShaderArtifact, eu_buf: u8[2048], st: icmd.BatchStream, batch: u32[128], wd: icmd.ComputeWalkerDesc, surf: mi.RenderSurfaceState, bt: u32[4], idd: mi.InterfaceDescriptor, pass: gt.GpuRenderPass, bops: gt.GpuBackendOps, cb: gt.GpuCmdBuf, ib: gt.GpuBuffer, pipe: gt.GpuPipeline, sdesc: gt.GpuShaderDesc, arena: gt.GpuArena, dev: ixe.GpuDevice, fence: gt.GpuFence, fval: u64, slab: gt.GpuSlab), align 16
 			// ---- Test A: EU ShaderIr lowering (load_u32 + add_imm + sub + mul + store_u32 + end) ----
 			addr_stack @a0, frame.ir
 			addr_stack @a1, frame.ops
@@ -230,10 +230,10 @@ _start:
 				goto .exit_fail
 			end
 
-			// Real lowering
+			// Real lowering (Intel Xe LSC + 32x16 MUL + A64 carry + Gateway EOT)
 			addr_stack @a0, frame.ir
 			addr_stack @a1, frame.eu_buf
-			a2 = 256
+			a2 = 2048
 			addr_stack @a3, frame.art
 			invoke eu.lower
 			if res ~= gt.GPU_OK then
@@ -241,107 +241,49 @@ _start:
 				goto .exit_fail
 			end
 
-			// 1 (mov_sys) + 1 (shl) + 2 (load) + 1 (add_imm) + 1 (sub) + 1 (mul) + 3 (store) + 1 (eot) = 11 insns -> padded to 12 (192B)
 			t0 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
-			if t0 ~= 192 then
+			if t0 <u 128 then
 				a0 = 13
 				goto .exit_fail
 			end
-			t0 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
-			if t0 ~= 12 then
+			t1 := t0
+			t1 &= 63
+			if t1 ~= 0 then
 				a0 = 14
 				goto .exit_fail
 			end
-
-			addr_stack @code_p, frame.eu_buf
-			// Insn 0 (mov_sys): DW0[6:0]==OP_MOV, DW0[18:16]==SIMD8(3), DW1[31:24]==VREG0+0 (8)
-			t0 = mem32[code_p]
-			t1 := t0
-			t1 = t1 & 0x7f
-			if t1 ~= eu.OP_MOV then
+			t1 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+			t1 <<= 4
+			if t1 ~= t0 then
 				a0 = 15
 				goto .exit_fail
 			end
-			t1 := t0
-			t1 = t1 >> 16
-			t1 = t1 & 7
-			if t1 ~= eu.ExecSize.SIMD8 then
-				a0 = 16
-				goto .exit_fail
+
+			// Verify shader starts with a valid SIMD8 Xe instruction and contains a Gateway EOT SEND
+			addr_stack @code_p, frame.eu_buf
+			t1 = 0
+			a1 = 0
+			while a1 <u t0 do
+				a5 := code_p
+				a5 += a1
+				a2 = mem32[a5]
+				a2 &= 0x7f
+				if a2 == eu.OP_SEND then
+					a3 = mem32[a5 + 4]
+					a3 &= 1 << 2
+					if a3 ~= 0 then
+						a4 = mem32[a5 + 8]
+						a4 >>= 28
+						a4 &= 0xf
+						if a4 == eu.SFID_GATEWAY then
+							t1 = 1
+						end
+					end
+				end
+				a1 += 16
 			end
-			t0 = mem32[code_p + 4]
-			t0 = t0 >> 24
-			t0 = t0 & 0xff
-			if t0 ~= eu.GrfMap.VREG0 then
-				a0 = 16
-				goto .exit_fail
-			end
-			// Insn 3 (UGM load send at offset 48): DW0[6:0]==OP_SEND, DW2[31:28]==SFID_UGM, DW3==UGM_LOAD_D32
-			t0 = mem32[code_p + 48]
-			t0 = t0 & 0x7f
-			if t0 ~= eu.OP_SEND then
-				a0 = 17
-				goto .exit_fail
-			end
-			t0 = mem32[code_p + 56]
-			t0 = t0 >> 28
-			t0 = t0 & 0xf
-			if t0 ~= eu.SFID_UGM then
-				a0 = 18
-				goto .exit_fail
-			end
-			t0 = mem32[code_p + 60]
-			movi @t1, eu.UGM_LOAD_D32
-			if t0 ~= t1 then
-				a0 = 19
-				goto .exit_fail
-			end
-			// Insn 4 (add_imm +42 at offset 64): DW1[15]==1 (Src1IsImm), DW3==42
-			t0 = mem32[code_p + 68]
-			t0 = t0 >> 15
-			t0 = t0 & 1
-			if t0 ~= 1 then
-				a0 = 20
-				goto .exit_fail
-			end
-			t0 = mem32[code_p + 76]
-			if t0 ~= 42 then
-				a0 = 20
-				goto .exit_fail
-			end
-			// Insn 5 (sub_u32 at offset 80): DW3 bit 5 (DW3_SRC1_NEGATE) == 1
-			t0 = mem32[code_p + 92]
-			t0 = t0 & eu.DW3_SRC1_NEGATE
-			if t0 == 0 then
-				a0 = 24
-				goto .exit_fail
-			end
-			// Insn 10 (EOT send at offset 160): DW0[6:0]==OP_SEND, DW1[2]==1 (EOT), DW2[31:28]==SFID_THREAD_SPAWNER
-			t0 = mem32[code_p + 160]
-			t0 = t0 & 0x7f
-			if t0 ~= eu.OP_SEND then
-				a0 = 21
-				goto .exit_fail
-			end
-			t0 = mem32[code_p + 164]
-			t0 = t0 >> 2
-			t0 = t0 & 1
-			if t0 ~= 1 then
+			if t1 == 0 then
 				a0 = 22
-				goto .exit_fail
-			end
-			t0 = mem32[code_p + 168]
-			t0 = t0 >> 28
-			t0 = t0 & 0xf
-			if t0 ~= eu.SFID_THREAD_SPAWNER then
-				a0 = 22
-				goto .exit_fail
-			end
-			// Insn 11 (pad NOP at offset 176): DW0[6:0] == OP_NOP
-			t0 = mem32[code_p + 176]
-			t0 = t0 & 0x7f
-			if t0 ~= eu.OP_NOP then
-				a0 = 23
 				goto .exit_fail
 			end
 

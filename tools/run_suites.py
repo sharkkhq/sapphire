@@ -149,6 +149,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-virtio-gpu", "bash tests/test_std_virtio_gpu.sh", 2.0),
         Suite("test-std-hw-nic", "bash tests/test_std_hw_nic.sh", 3.0),
         Suite("test-std-gpu-intel-abi", "bash tests/test_std_gpu_intel_abi.sh", 2.0),
+        Suite("test-std-gpu-intel-eu", "bash tests/test_std_gpu_intel_eu.sh", 4.0),
         Suite("test-std-gpu-intel", "bash tests/test_std_gpu_intel.sh", 3.0),
         Suite("test-std-gpu-nvidia-abi", "bash tests/test_std_gpu_nvidia_abi.sh", 2.0),
         Suite("test-std-gpu-nvidia-sass", "bash tests/test_std_gpu_nvidia_sass.sh", 4.0),
