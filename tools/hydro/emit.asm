@@ -11,6 +11,7 @@ end
 assert SlotInfo.SIZE == 32
 SLOT_FLG_NONSCALAR = 1
 SLOT_FLG_ADDR      = 2
+SLOT_FLG_FLOAT     = 4
 
 // ---- Leaf Table Lookup Helpers ----
 
@@ -64,6 +65,402 @@ get_slot_reg:
         ret
     end
 
+// get_slot_info(slot: arg0, state) -> ret0 = reg (0..4=r_sN, 8..11=fp2..5, -1=stack), ret1 = size
+contract get_slot_info
+    inputs    abi.arg0, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+align 4
+get_slot_info:
+    do
+        let slot @ abi.arg0, res @ abi.ret0, sz @ abi.ret1, tbl @ abi.t0, cap @ abi.t1
+        tbl = mem64[state + defs.State.slot_reg_tbl]
+        if tbl == 0 then
+            res = 0
+            res -= 1
+            sz = 0
+            ret
+        end
+        cap = mem64[state + defs.State.slot_cap]
+        if slot >=u cap then
+            res = 0
+            res -= 1
+            sz = 0
+            ret
+        end
+        slot <<= 5
+        tbl += slot
+        res = mem64[tbl + SlotInfo.reg]
+        sz = mem64[tbl + SlotInfo.size]
+        ret
+    end
+
+// emit_fp_gp_xfer(fp_reg: arg0 [0..5], gp_str: arg1 ["@t0"|"@t1"|"@r0"|"@r1"|"@aN"], is_f32: arg2, gp_to_fp: arg3, state)
+contract emit_fp_gp_xfer
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_fp_gp_xfer:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let s_f @ abi.s0, s_gp @ abi.s1, s_f32 @ abi.s2, s_g2f @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_f := a0
+            s_gp := a1
+            s_f32 := a2
+            s_g2f := a3
+            // AArch64: fmov s/d<f>, <gp>[:32]  OR  fmov <gp>[:32], s/d<f>
+            addr.near @a0, s_if_a64_fmov
+            invoke sys.out_cstr
+            if s_g2f ~= 0 then
+                if s_f32 ~= 0 then
+                    a0 = 's'
+                else
+                    a0 = 'd'
+                end
+                invoke sys.out_ch
+                a0 := s_f
+                invoke sys.out_u64
+                addr.near @a0, s_comma_sp
+                invoke sys.out_cstr
+                a0 := s_gp
+                invoke sys.out_cstr
+                if s_f32 ~= 0 then
+                    addr.near @a0, s_colon32
+                    invoke sys.out_cstr
+                end
+            else
+                a0 := s_gp
+                invoke sys.out_cstr
+                if s_f32 ~= 0 then
+                    addr.near @a0, s_colon32
+                    invoke sys.out_cstr
+                end
+                addr.near @a0, s_comma_sp
+                invoke sys.out_cstr
+                if s_f32 ~= 0 then
+                    a0 = 's'
+                else
+                    a0 = 'd'
+                end
+                invoke sys.out_ch
+                a0 := s_f
+                invoke sys.out_u64
+            end
+            invoke sys.out_nl
+            // x86-64: movd/movq xmm<f>, <gp>[:32]  OR  movd/movq <gp>[:32], xmm<f>
+            if s_f32 ~= 0 then
+                addr.near @a0, s_elif_x86_movd
+            else
+                addr.near @a0, s_elif_x86_movq
+            end
+            invoke sys.out_cstr
+            if s_g2f ~= 0 then
+                addr.near @a0, s_xmm_pfx
+                invoke sys.out_cstr
+                a0 := s_f
+                invoke sys.out_u64
+                addr.near @a0, s_comma_sp
+                invoke sys.out_cstr
+                a0 := s_gp
+                invoke sys.out_cstr
+                if s_f32 ~= 0 then
+                    addr.near @a0, s_colon32
+                    invoke sys.out_cstr
+                end
+            else
+                a0 := s_gp
+                invoke sys.out_cstr
+                if s_f32 ~= 0 then
+                    addr.near @a0, s_colon32
+                    invoke sys.out_cstr
+                end
+                addr.near @a0, s_comma_sp
+                invoke sys.out_cstr
+                addr.near @a0, s_xmm_pfx
+                invoke sys.out_cstr
+                a0 := s_f
+                invoke sys.out_u64
+            end
+            invoke sys.out_nl
+            addr.near @a0, s_end_nl
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_fp_mov(dst: arg0, src: arg1, is_f32: arg2, state) — 0 bytes when dst == src
+contract emit_fp_mov
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_fp_mov:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let s_d @ abi.s0, s_s @ abi.s1, s_f32 @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            if a0 == a1 then
+                goto .done
+            end
+            s_d := a0
+            s_s := a1
+            s_f32 := a2
+            addr.near @a0, s_if_a64_fmov
+            invoke sys.out_cstr
+            if s_f32 ~= 0 then
+                a0 = 's'
+            else
+                a0 = 'd'
+            end
+            invoke sys.out_ch
+            a0 := s_d
+            invoke sys.out_u64
+            addr.near @a0, s_comma_sp
+            invoke sys.out_cstr
+            if s_f32 ~= 0 then
+                a0 = 's'
+            else
+                a0 = 'd'
+            end
+            invoke sys.out_ch
+            a0 := s_s
+            invoke sys.out_u64
+            invoke sys.out_nl
+            if s_f32 ~= 0 then
+                addr.near @a0, s_elif_x86_movss
+            else
+                addr.near @a0, s_elif_x86_movsd
+            end
+            invoke sys.out_cstr
+            addr.near @a0, s_xmm_pfx
+            invoke sys.out_cstr
+            a0 := s_d
+            invoke sys.out_u64
+            addr.near @a0, s_comma_sp
+            invoke sys.out_cstr
+            addr.near @a0, s_xmm_pfx
+            invoke sys.out_cstr
+            a0 := s_s
+            invoke sys.out_u64
+            invoke sys.out_nl
+            addr.near @a0, s_end_nl
+            invoke sys.out_cstr
+        .done:
+        end
+        ret
+    end
+
+// emit_fp_alu(op: arg0 [OP_ADD..OP_DIV], dst: arg1, rhs: arg2, is_f32: arg3, state)
+contract emit_fp_alu
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_fp_alu:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let s_op @ abi.s0, s_d @ abi.s1, s_r @ abi.s2, s_f32 @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_op := a0
+            s_d := a1
+            s_r := a2
+            s_f32 := a3
+            match s_op
+            when defs.OP_ADD then
+                addr.near @a0, s_if_a64_fadd
+            when defs.OP_SUB then
+                addr.near @a0, s_if_a64_fsub
+            when defs.OP_MUL then
+                addr.near @a0, s_if_a64_fmul
+            else
+                addr.near @a0, s_if_a64_fdiv
+            end
+            invoke sys.out_cstr
+            if s_f32 ~= 0 then
+                a0 = 's'
+            else
+                a0 = 'd'
+            end
+            invoke sys.out_ch
+            a0 := s_d
+            invoke sys.out_u64
+            addr.near @a0, s_comma_sp
+            invoke sys.out_cstr
+            if s_f32 ~= 0 then
+                a0 = 's'
+            else
+                a0 = 'd'
+            end
+            invoke sys.out_ch
+            a0 := s_d
+            invoke sys.out_u64
+            addr.near @a0, s_comma_sp
+            invoke sys.out_cstr
+            if s_f32 ~= 0 then
+                a0 = 's'
+            else
+                a0 = 'd'
+            end
+            invoke sys.out_ch
+            a0 := s_r
+            invoke sys.out_u64
+            invoke sys.out_nl
+
+            if s_f32 ~= 0 then
+                match s_op
+                when defs.OP_ADD then
+                    addr.near @a0, s_elif_x86_addss
+                when defs.OP_SUB then
+                    addr.near @a0, s_elif_x86_subss
+                when defs.OP_MUL then
+                    addr.near @a0, s_elif_x86_mulss
+                else
+                    addr.near @a0, s_elif_x86_divss
+                end
+            else
+                match s_op
+                when defs.OP_ADD then
+                    addr.near @a0, s_elif_x86_addsd
+                when defs.OP_SUB then
+                    addr.near @a0, s_elif_x86_subsd
+                when defs.OP_MUL then
+                    addr.near @a0, s_elif_x86_mulsd
+                else
+                    addr.near @a0, s_elif_x86_divsd
+                end
+            end
+            invoke sys.out_cstr
+            addr.near @a0, s_xmm_pfx
+            invoke sys.out_cstr
+            a0 := s_d
+            invoke sys.out_u64
+            addr.near @a0, s_comma_sp
+            invoke sys.out_cstr
+            addr.near @a0, s_xmm_pfx
+            invoke sys.out_cstr
+            a0 := s_r
+            invoke sys.out_u64
+            invoke sys.out_nl
+            addr.near @a0, s_end_nl
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_fp_mem(freg: arg0, is_store: arg1, is_f32: arg2, base_reg: arg3 [0..4=r_sN, 5=t0, 6=t1], idx_reg: arg4 [-1=plain [base], 0..6=indexed], state)
+contract emit_fp_mem
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_fp_mem:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let s_f @ abi.s0, s_st @ abi.s1, s_f32 @ abi.s2, s_base @ abi.s3, s_idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_f := a0
+            s_st := a1
+            s_f32 := a2
+            s_base := a3
+            s_idx := a4
+            // AArch64: ldr/str s/d<f>, [@<base>[, @<idx>, lsl #2|#3]]
+            if s_st ~= 0 then
+                addr.near @a0, s_if_a64_str
+            else
+                addr.near @a0, s_if_a64_ldr
+            end
+            invoke sys.out_cstr
+            if s_f32 ~= 0 then
+                a0 = 's'
+            else
+                a0 = 'd'
+            end
+            invoke sys.out_ch
+            a0 := s_f
+            invoke sys.out_u64
+            addr.near @a0, s_comma_lbr_at
+            invoke sys.out_cstr
+            a0 := s_base
+            invoke emit_reg_name
+            if s_idx >=s 0 then
+                addr.near @a0, s_comma_at
+                invoke sys.out_cstr
+                a0 := s_idx
+                invoke emit_reg_name
+                if s_f32 ~= 0 then
+                    addr.near @a0, s_lsl2_rbr
+                else
+                    addr.near @a0, s_lsl3_rbr
+                end
+                invoke sys.out_cstr
+            else
+                addr.near @a0, s_rbrack_nl
+                invoke sys.out_cstr
+            end
+
+            // x86-64: movss/movsd xmm<f>, [@<base>[ + @<idx> * 4|8]] (or store)
+            if s_f32 ~= 0 then
+                addr.near @a0, s_elif_x86_movss
+            else
+                addr.near @a0, s_elif_x86_movsd
+            end
+            invoke sys.out_cstr
+            if s_st == 0 then
+                addr.near @a0, s_xmm_pfx
+                invoke sys.out_cstr
+                a0 := s_f
+                invoke sys.out_u64
+                addr.near @a0, s_comma_lbr_at
+                invoke sys.out_cstr
+            else
+                addr.near @a0, s_lbr_at
+                invoke sys.out_cstr
+            end
+            a0 := s_base
+            invoke emit_reg_name
+            if s_idx >=s 0 then
+                addr.near @a0, s_plus_at
+                invoke sys.out_cstr
+                a0 := s_idx
+                invoke emit_reg_name
+                if s_f32 ~= 0 then
+                    addr.near @a0, s_mul4_rbr
+                else
+                    addr.near @a0, s_mul8_rbr
+                end
+                invoke sys.out_cstr
+            else
+                a0 = ']'
+                invoke sys.out_ch
+            end
+            if s_st ~= 0 then
+                addr.near @a0, s_comma_sp
+                invoke sys.out_cstr
+                addr.near @a0, s_xmm_pfx
+                invoke sys.out_cstr
+                a0 := s_f
+                invoke sys.out_u64
+            end
+            invoke sys.out_nl
+            addr.near @a0, s_end_nl
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
 contract load_slot_t0
     inputs    abi.arg0, state
     outputs   none
@@ -73,18 +470,30 @@ end
 align 4
 load_slot_t0:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0
-        let s_slot @ abi.s0, s_reg @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_slot @ abi.s0, s_reg @ abi.s1, s_sz @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             s_slot := a0
-            invoke get_slot_reg
+            invoke get_slot_info
             s_reg := r0
+            s_sz := r1
             if s_reg <u 5 then
                 addr.near @a0, s_t0_mov_rs
                 invoke sys.out_cstr
                 a0 := s_reg
                 invoke sys.out_u64
                 invoke sys.out_nl
+            elseif s_reg <=u 11 then
+                a0 := s_reg
+                a0 -= 6
+                addr.near @a1, s_at_t0
+                if s_sz == 4 then
+                    a2 = 1
+                else
+                    a2 = 0
+                end
+                a3 = 0
+                invoke emit_fp_gp_xfer
             else
                 addr.near @a0, s_ld_l
                 invoke sys.out_cstr
@@ -106,18 +515,30 @@ end
 align 4
 load_slot_t1:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0
-        let s_slot @ abi.s0, s_reg @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_slot @ abi.s0, s_reg @ abi.s1, s_sz @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             s_slot := a0
-            invoke get_slot_reg
+            invoke get_slot_info
             s_reg := r0
+            s_sz := r1
             if s_reg <u 5 then
                 addr.near @a0, s_t1_mov_rs
                 invoke sys.out_cstr
                 a0 := s_reg
                 invoke sys.out_u64
                 invoke sys.out_nl
+            elseif s_reg <=u 11 then
+                a0 := s_reg
+                a0 -= 6
+                addr.near @a1, s_at_t1
+                if s_sz == 4 then
+                    a2 = 1
+                else
+                    a2 = 0
+                end
+                a3 = 0
+                invoke emit_fp_gp_xfer
             else
                 addr.near @a0, s_ld_t1_l
                 invoke sys.out_cstr
@@ -139,12 +560,13 @@ end
 align 4
 store_slot_t0:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0
-        let s_slot @ abi.s0, s_reg @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_slot @ abi.s0, s_reg @ abi.s1, s_sz @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             s_slot := a0
-            invoke get_slot_reg
+            invoke get_slot_info
             s_reg := r0
+            s_sz := r1
             if s_reg <u 5 then
                 addr.near @a0, s_rs_ind
                 invoke sys.out_cstr
@@ -152,6 +574,17 @@ store_slot_t0:
                 invoke sys.out_u64
                 addr.near @a0, s_mov_t0_nl
                 invoke sys.out_cstr
+            elseif s_reg <=u 11 then
+                a0 := s_reg
+                a0 -= 6
+                addr.near @a1, s_at_t0
+                if s_sz == 4 then
+                    a2 = 1
+                else
+                    a2 = 0
+                end
+                a3 = 1
+                invoke emit_fp_gp_xfer
             else
                 addr.near @a0, s_st_l
                 invoke sys.out_cstr
@@ -173,12 +606,13 @@ end
 align 4
 store_slot_r0:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0
-        let s_slot @ abi.s0, s_reg @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_slot @ abi.s0, s_reg @ abi.s1, s_sz @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             s_slot := a0
-            invoke get_slot_reg
+            invoke get_slot_info
             s_reg := r0
+            s_sz := r1
             if s_reg <u 5 then
                 addr.near @a0, s_rs_ind
                 invoke sys.out_cstr
@@ -186,6 +620,17 @@ store_slot_r0:
                 invoke sys.out_u64
                 addr.near @a0, s_mov_r0_nl
                 invoke sys.out_cstr
+            elseif s_reg <=u 11 then
+                a0 := s_reg
+                a0 -= 6
+                addr.near @a1, s_at_r0
+                if s_sz == 4 then
+                    a2 = 1
+                else
+                    a2 = 0
+                end
+                a3 = 1
+                invoke emit_fp_gp_xfer
             else
                 addr.near @a0, s_st_l
                 invoke sys.out_cstr
@@ -207,12 +652,13 @@ end
 align 4
 store_slot_r1:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0
-        let s_slot @ abi.s0, s_reg @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_slot @ abi.s0, s_reg @ abi.s1, s_sz @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             s_slot := a0
-            invoke get_slot_reg
+            invoke get_slot_info
             s_reg := r0
+            s_sz := r1
             if s_reg <u 5 then
                 addr.near @a0, s_rs_ind
                 invoke sys.out_cstr
@@ -220,6 +666,17 @@ store_slot_r1:
                 invoke sys.out_u64
                 addr.near @a0, s_mov_r1_nl
                 invoke sys.out_cstr
+            elseif s_reg <=u 11 then
+                a0 := s_reg
+                a0 -= 6
+                addr.near @a1, s_at_r1
+                if s_sz == 4 then
+                    a2 = 1
+                else
+                    a2 = 0
+                end
+                a3 = 1
+                invoke emit_fp_gp_xfer
             else
                 addr.near @a0, s_st_l
                 invoke sys.out_cstr
@@ -241,13 +698,14 @@ end
 align 4
 store_slot_arg:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let s_slot @ abi.s0, s_arg @ abi.s1, s_reg @ abi.s2
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_slot @ abi.s0, s_arg @ abi.s1, s_reg @ abi.s2, s_sz @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             s_slot := a0
             s_arg := a1
-            invoke get_slot_reg
+            invoke get_slot_info
             s_reg := r0
+            s_sz := r1
             if s_reg <u 5 then
                 addr.near @a0, s_rs_ind
                 invoke sys.out_cstr
@@ -258,6 +716,30 @@ store_slot_arg:
                 a0 := s_arg
                 invoke sys.out_u64
                 invoke sys.out_nl
+            elseif s_reg <=u 11 then
+                a0 := s_reg
+                a0 -= 6
+                match s_arg
+                when 0 then
+                    addr.near @a1, s_at_a0
+                when 1 then
+                    addr.near @a1, s_at_a1
+                when 2 then
+                    addr.near @a1, s_at_a2
+                when 3 then
+                    addr.near @a1, s_at_a3
+                when 4 then
+                    addr.near @a1, s_at_a4
+                else
+                    addr.near @a1, s_at_a5
+                end
+                if s_sz == 4 then
+                    a2 = 1
+                else
+                    a2 = 0
+                end
+                a3 = 1
+                invoke emit_fp_gp_xfer
             else
                 addr.near @a0, s_st_l
                 invoke sys.out_cstr
@@ -2074,6 +2556,10 @@ record_slot_decl:
             elseif tmp == 0 then
                 tmp2 = mem64[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
+                mem64[s_ent + SlotInfo.flags] = tmp2
+            elseif tmp2 == defs.TY_FLOAT then
+                tmp2 = mem64[s_ent + SlotInfo.flags]
+                tmp2 |= SLOT_FLG_FLOAT
                 mem64[s_ent + SlotInfo.flags] = tmp2
             end
 
@@ -3899,8 +4385,622 @@ emit_cmp_op:
         ret
     end
 
+// get_ident_fp_reg(node_id: arg0, state) -> ret0 = 2..5 (FP reg) or 0 (not FP-promoted), ret1 = is_f32 (1/0)
+contract get_ident_fp_reg
+    inputs    abi.arg0, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+get_ident_fp_reg:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, kind @ abi.t0
+        let s_sym @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            if a0 == 0 then
+                goto .no
+            end
+            invoke parser.node_ptr
+            kind = mem32[r0 + defs.AstNode.kind]
+            if kind ~= defs.NK_IDENT then
+                goto .no
+            end
+            a0 = mem32[r0 + defs.AstNode.d]
+            if a0 == 0 then
+                goto .no
+            end
+            s_sym := a0
+            invoke lookup_inline_param
+            if r0 ~= 0 then
+                if r0 == 4 then
+                    a0 := r1
+                    goto .chk_slot
+                end
+                goto .no
+            end
+            a0 := s_sym
+            invoke sema.sym_ptr
+            kind = mem32[r0 + defs.Sym.kind]
+            if kind ~= defs.SYMK_LOCAL then
+                if kind ~= defs.SYMK_PARAM then
+                    goto .no
+                end
+            end
+            a0 = mem32[r0 + defs.Sym.slot]
+        .chk_slot:
+            invoke get_slot_info
+            if r0 >=u 8 then
+                if r0 <=u 11 then
+                    r0 -= 6
+                    if r1 == 4 then
+                        r1 = 1
+                    else
+                        r1 = 0
+                    end
+                    goto .done
+                end
+            end
+        .no:
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// is_simple_fp_rhs(node_id: arg0, state) -> ret0 = 1 if fp_expr(node, depth, dst=1) touches zero FP scratch regs
+contract is_simple_fp_rhs
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+is_simple_fp_rhs:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+        let s_np @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            if a0 == 0 then
+                r0 = 0
+                goto .done
+            end
+            invoke parser.node_ptr
+            s_np := r0
+            t0 = mem32[s_np + defs.AstNode.kind]
+            if t0 == defs.NK_FLOAT_LIT then
+                r0 = 1
+                goto .done
+            elseif t0 == defs.NK_IDENT then
+                r0 = 1
+                goto .done
+            elseif t0 == defs.NK_INDEX then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke get_ptr_reg
+                if r0 <u 5 then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke get_ident_reg
+                    if r0 <u 5 then
+                        r0 = 1
+                        goto .done
+                    end
+                end
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+// ast_has_raw_asm(node_id: arg0, state) -> ret0 = 1 if subtree contains NK_RAW_ASM or NK_ASM_PORTABLE
+contract ast_has_raw_asm
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+ast_has_raw_asm:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+        let s_cur @ abi.s0, s_np @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_cur := a0
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke parser.node_ptr
+                s_np := r0
+                t0 = mem32[s_np + defs.AstNode.kind]
+                if t0 == defs.NK_RAW_ASM then
+                    r0 = 1
+                    goto .done
+                elseif t0 == defs.NK_ASM_PORTABLE then
+                    r0 = 1
+                    goto .done
+                elseif t0 == defs.NK_BLOCK then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke ast_has_raw_asm
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                elseif t0 == defs.NK_IF then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke ast_has_raw_asm
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                    a0 = mem32[s_np + defs.AstNode.c]
+                    invoke ast_has_raw_asm
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                elseif t0 == defs.NK_WHILE then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke ast_has_raw_asm
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                elseif t0 == defs.NK_FOR_RANGE then
+                    a0 = mem32[s_np + defs.AstNode.c]
+                    invoke ast_has_raw_asm
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                elseif t0 == defs.NK_MATCH then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke ast_has_raw_asm
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                    a0 = mem32[s_np + defs.AstNode.c]
+                    invoke ast_has_raw_asm
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                elseif t0 == defs.NK_WHEN_ARM then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke ast_has_raw_asm
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                end
+                s_cur = mem32[s_np + defs.AstNode.next]
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+// fp_expr(node_id: arg0, depth: arg1, dst_freg: arg2 [0 or 1], state)
+// Evaluates any TY_FLOAT expression directly into xmm<dst>/s<dst>/d<dst> with zero GP bounce.
+contract fp_expr
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+fp_expr:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1, kind @ abi.t0, op @ abi.t1
+        let s_id @ abi.s0, s_np @ abi.s1, s_depth @ abi.s2, s_dst @ abi.s3, s_f32 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(aux0: u64, aux1: u64), align 16
+            s_id := a0
+            s_depth := a1
+            s_dst := a2
+            invoke parser.node_ptr
+            s_np := r0
+            kind = mem32[s_np + defs.AstNode.type_id]
+            if kind == defs.TY_ID_F32 then
+                s_f32 = 1
+            else
+                s_f32 = 0
+            end
+            kind = mem32[s_np + defs.AstNode.kind]
+
+            // 1. Float literal (+0.0 -> zero-bounce fmov wzr/xzr / xorps/xorpd!)
+            if kind == defs.NK_FLOAT_LIT then
+                if s_f32 ~= 0 then
+                    op = mem32[s_np + defs.AstNode.a]
+                else
+                    op = mem64[s_np + defs.AstNode.val]
+                end
+                if op == 0 then
+                    addr.near @a0, s_if_a64_fmov
+                    invoke sys.out_cstr
+                    if s_f32 ~= 0 then
+                        a0 = 's'
+                    else
+                        a0 = 'd'
+                    end
+                    invoke sys.out_ch
+                    a0 := s_dst
+                    invoke sys.out_u64
+                    if s_f32 ~= 0 then
+                        addr.near @a0, s_comma_wzr_nl
+                    else
+                        addr.near @a0, s_comma_xzr_nl
+                    end
+                    invoke sys.out_cstr
+                    if s_f32 ~= 0 then
+                        addr.near @a0, s_elif_x86_xorps
+                    else
+                        addr.near @a0, s_elif_x86_xorpd
+                    end
+                    invoke sys.out_cstr
+                    addr.near @a0, s_xmm_pfx
+                    invoke sys.out_cstr
+                    a0 := s_dst
+                    invoke sys.out_u64
+                    addr.near @a0, s_comma_sp
+                    invoke sys.out_cstr
+                    addr.near @a0, s_xmm_pfx
+                    invoke sys.out_cstr
+                    a0 := s_dst
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    addr.near @a0, s_end_nl
+                    invoke sys.out_cstr
+                    goto .done
+                end
+                a0 := op
+                invoke load_imm_t0
+                a0 := s_dst
+                addr.near @a1, s_at_t0
+                a2 := s_f32
+                a3 = 1
+                invoke emit_fp_gp_xfer
+                goto .done
+            end
+
+            // 2. Float identifier (FP-promoted local -> 1 FP mov; stack local -> direct FP load; GP local -> 1 xfer)
+            if kind == defs.NK_IDENT then
+                a0 := s_id
+                invoke get_ident_fp_reg
+                if r0 ~= 0 then
+                    a1 := r0
+                    a0 := s_dst
+                    a2 := s_f32
+                    invoke emit_fp_mov
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.d]
+                invoke lookup_inline_param
+                if r0 ~= 0 then
+                    if r0 == 3 then
+                        mem64[stack + frame.aux0] = r1
+                        addr.near @a0, s_addr_t1_e
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.aux0]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        a0 := s_dst
+                        a1 = 0
+                        a2 := s_f32
+                        a3 = 6
+                        a4 = -1
+                        invoke emit_fp_mem
+                        goto .done
+                    elseif r0 == 4 then
+                        mem64[stack + frame.aux0] = r1
+                        a0 := r1
+                        invoke get_slot_reg
+                        if r0 >=u 12 then
+                            addr.near @a0, s_addr_t1_l
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.aux0]
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                            a0 := s_dst
+                            a1 = 0
+                            a2 := s_f32
+                            a3 = 6
+                            a4 = -1
+                            invoke emit_fp_mem
+                            goto .done
+                        end
+                    end
+                    goto .fallback
+                end
+                a0 = mem32[s_np + defs.AstNode.d]
+                invoke sema.sym_ptr
+                kind = mem32[r0 + defs.Sym.kind]
+                if kind == defs.SYMK_LOCAL then
+                    goto .fp_id_chk
+                elseif kind == defs.SYMK_PARAM then
+                .fp_id_chk:
+                    op = mem32[r0 + defs.Sym.slot]
+                    mem64[stack + frame.aux0] = op
+                    a0 := op
+                    invoke get_slot_reg
+                    if r0 >=u 12 then
+                        addr.near @a0, s_addr_t1_l
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.aux0]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        a0 := s_dst
+                        a1 = 0
+                        a2 := s_f32
+                        a3 = 6
+                        a4 = -1
+                        invoke emit_fp_mem
+                        goto .done
+                    end
+                end
+                goto .fallback
+            end
+
+            // 3. Direct indexed FP load: `depth[idx]` -> `ldr s0, [@base, @idx, lsl #2]` / `movss xmm0, [@base + @idx * 4]`
+            if kind == defs.NK_INDEX then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke get_ptr_reg
+                if r0 <u 5 then
+                    mem64[stack + frame.aux0] = r0
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke get_ident_reg
+                    if r0 <u 5 then
+                        a4 := r0
+                        a0 := s_dst
+                        a1 = 0
+                        a2 := s_f32
+                        a3 = mem64[stack + frame.aux0]
+                        invoke emit_fp_mem
+                        goto .done
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    a1 := s_depth
+                    invoke expr
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke normalize_t0
+                    a0 := s_dst
+                    a1 = 0
+                    a2 := s_f32
+                    a3 = mem64[stack + frame.aux0]
+                    a4 = 5
+                    invoke emit_fp_mem
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke get_local_base_slot
+                if r0 ~= 0 then
+                    mem64[stack + frame.aux0] = r0 // b_kind (1=ptr, 2=arr)
+                    mem64[stack + frame.aux1] = r1 // b_slot
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke get_ident_reg
+                    if r0 <u 5 then
+                        op := r0
+                    else
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        a1 := s_depth
+                        invoke expr
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.type_id]
+                        invoke normalize_t0
+                        op = 5
+                    end
+                    kind = mem64[stack + frame.aux0]
+                    mem64[stack + frame.aux0] = op // idx_reg
+                    a0 = mem64[stack + frame.aux1]
+                    if kind == 1 then
+                        invoke load_slot_t1
+                    else
+                        addr.near @a0, s_addr_t1_l
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.aux1]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                    end
+                    a0 := s_dst
+                    a1 = 0
+                    a2 := s_f32
+                    a3 = 6
+                    a4 = mem64[stack + frame.aux0]
+                    invoke emit_fp_mem
+                    goto .done
+                end
+                a0 := s_id
+                a1 := s_depth
+                invoke addr_expr
+                addr.near @a0, s_t1_mov_t0
+                invoke sys.out_cstr
+                a0 := s_dst
+                a1 = 0
+                a2 := s_f32
+                a3 = 6
+                a4 = -1
+                invoke emit_fp_mem
+                goto .done
+            end
+
+            // 4. Unary `-x`: IEEE-754 `-0.0`-exact FP sign flip (dst == 0 only; xmm1 scratch on x86)
+            if kind == defs.NK_UNARY then
+                op = mem32[s_np + defs.AstNode.op]
+                if op == defs.OP_NEG then
+                    if s_dst == 0 then
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 := s_depth
+                        a2 = 0
+                        invoke fp_expr
+                        if s_f32 ~= 0 then
+                            addr.near @a0, s_fp_fneg_32
+                        else
+                            addr.near @a0, s_fp_fneg_64
+                        end
+                        invoke sys.out_cstr
+                        goto .done
+                    end
+                end
+                goto .fallback
+            end
+
+            // 5. Float-to-float cast (`f32 <-> f64`) directly in xmm0/s0/d0
+            if kind == defs.NK_CAST then
+                if s_dst == 0 then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    op = mem32[r0 + defs.AstNode.type_id]
+                    if op == defs.TY_ID_F32 then
+                        goto .fp_fcvt
+                    elseif op == defs.TY_ID_F64 then
+                    .fp_fcvt:
+                        mem64[stack + frame.aux0] = op
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 := s_depth
+                        a2 = 0
+                        invoke fp_expr
+                        op = mem64[stack + frame.aux0]
+                        if s_f32 ~= 0 then
+                            if op == defs.TY_ID_F64 then
+                                addr.near @a0, s_fp_fcvt_d2s
+                                invoke sys.out_cstr
+                            end
+                        else
+                            if op == defs.TY_ID_F32 then
+                                addr.near @a0, s_fp_fcvt_s2d
+                                invoke sys.out_cstr
+                            end
+                        end
+                        goto .done
+                    end
+                end
+                goto .fallback
+            end
+
+            // 6. Chained binary FP arithmetic `+ - * /` directly in xmm0/xmm1 / s0/s1 / d0/d1 (dst == 0)
+            if kind == defs.NK_BINARY then
+                op = mem32[s_np + defs.AstNode.op]
+                if op >=u defs.OP_ADD then
+                    if op <=u defs.OP_DIV then
+                        if s_dst == 0 then
+                            mem64[stack + frame.aux1] = op
+                            // Fast path A: RHS is an FP-promoted local (xmm2..xmm5 / s2..s5) -> 0 extra moves!
+                            a0 = mem32[s_np + defs.AstNode.b]
+                            invoke get_ident_fp_reg
+                            if r0 ~= 0 then
+                                mem64[stack + frame.aux0] = r0
+                                a0 = mem32[s_np + defs.AstNode.a]
+                                a1 := s_depth
+                                a2 = 0
+                                invoke fp_expr
+                                a0 = mem64[stack + frame.aux1]
+                                a1 = 0
+                                a2 = mem64[stack + frame.aux0]
+                                a3 := s_f32
+                                invoke emit_fp_alu
+                                goto .done
+                            end
+                            // Fast path B: RHS is a simple FP leaf -> evaluate LHS into 0, RHS directly into 1!
+                            a0 = mem32[s_np + defs.AstNode.b]
+                            invoke is_simple_fp_rhs
+                            if r0 ~= 0 then
+                                a0 = mem32[s_np + defs.AstNode.a]
+                                a1 := s_depth
+                                a2 = 0
+                                invoke fp_expr
+                                a0 = mem32[s_np + defs.AstNode.b]
+                                a1 := s_depth
+                                a2 = 1
+                                invoke fp_expr
+                                a0 = mem64[stack + frame.aux1]
+                                a1 = 0
+                                a2 = 1
+                                a3 := s_f32
+                                invoke emit_fp_alu
+                                goto .done
+                            end
+                            // General path: spill xmm0/s0/d0 directly to frame.e<depth> via addr_stack @t1 (0 GP bounce!)
+                            a0 = mem32[s_np + defs.AstNode.a]
+                            a1 := s_depth
+                            a2 = 0
+                            invoke fp_expr
+                            addr.near @a0, s_addr_t1_e
+                            invoke sys.out_cstr
+                            a0 := s_depth
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                            a0 = 0
+                            a1 = 1
+                            a2 := s_f32
+                            a3 = 6
+                            a4 = -1
+                            invoke emit_fp_mem
+                            a0 = mem32[s_np + defs.AstNode.b]
+                            a1 := s_depth
+                            a1 += 1
+                            a2 = 0
+                            invoke fp_expr
+                            a0 = 1
+                            a1 = 0
+                            a2 := s_f32
+                            invoke emit_fp_mov
+                            addr.near @a0, s_addr_t1_e
+                            invoke sys.out_cstr
+                            a0 := s_depth
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                            a0 = 0
+                            a1 = 0
+                            a2 := s_f32
+                            a3 = 6
+                            a4 = -1
+                            invoke emit_fp_mem
+                            a0 = mem64[stack + frame.aux1]
+                            a1 = 0
+                            a2 = 1
+                            a3 := s_f32
+                            invoke emit_fp_alu
+                            goto .done
+                        end
+                    end
+                end
+                goto .fallback
+            end
+
+            // 7. Inlined leaf call returning float
+            if kind == defs.NK_CALL then
+                a0 := s_id
+                invoke can_inline_leaf
+                if r0 ~= 0 then
+                    mem64[stack + frame.aux0] = r0
+                    a0 := s_id
+                    a1 := r1
+                    a2 := s_depth
+                    invoke bind_inline_args
+                    op = 1
+                    mem64[state + defs.State.inl_active] = op
+                    a1 := r0
+                    a0 = mem64[stack + frame.aux0]
+                    a2 := s_dst
+                    invoke fp_expr
+                    op = 0
+                    mem64[state + defs.State.inl_active] = op
+                    goto .done
+                end
+            end
+
+        .fallback:
+            a0 := s_id
+            a1 := s_depth
+            invoke expr
+            a0 := s_dst
+            addr.near @a1, s_at_t0
+            a2 := s_f32
+            a3 = 1
+            invoke emit_fp_gp_xfer
+        .done:
+        end
+        ret
+    end
+
 // emit_fp_cmp_branch(bin_np: arg0, depth: arg1, jtrue: arg2 [0=jump_if_false, 1=jump_if_true], lbl: arg3, state)
-// Emits 100% IEEE-754 NaN-exact fused float compare-and-branch (zero setcc/movzx/test/cset/cbz).
+// Emits 100% IEEE-754 NaN-exact fused float compare-and-branch directly on XMM/S/D registers (zero GP bounce!).
 contract emit_fp_cmp_branch
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   none
@@ -3910,16 +5010,14 @@ end
 align 4
 emit_fp_cmp_branch:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, t0 @ abi.t0
         let s_np @ abi.s0, s_op @ abi.s1, s_jt @ abi.s2, s_lbl @ abi.s3, s_f32 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(skip_lbl: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(depth: u64, skip_lbl: u64, lf: u64, rf: u64), align 16
             s_np := a0
+            mem64[stack + frame.depth] = a1
             s_jt := a2
             s_lbl := a3
             s_op = mem32[s_np + defs.AstNode.op]
-            // Evaluate LHS -> t0, RHS -> t1 (preserves left-to-right side-effect order!)
-            a0 := s_np
-            invoke bin_operands
             a0 = mem32[s_np + defs.AstNode.a]
             invoke parser.node_ptr
             t0 = mem32[r0 + defs.AstNode.type_id]
@@ -3927,6 +5025,90 @@ emit_fp_cmp_branch:
                 s_f32 = 1
             else
                 s_f32 = 0
+            end
+
+            // Evaluate LHS -> lf (FP reg 0 or promoted 2..5) and RHS -> rf (FP reg 1 or promoted 2..5)
+            // Always evaluates LHS before RHS!
+            a0 = mem32[s_np + defs.AstNode.b]
+            invoke get_ident_fp_reg
+            if r0 ~= 0 then
+                mem64[stack + frame.rf] = r0
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke get_ident_fp_reg
+                if r0 ~= 0 then
+                    mem64[stack + frame.lf] = r0
+                else
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a1 = mem64[stack + frame.depth]
+                    a2 = 0
+                    invoke fp_expr
+                    t0 = 0
+                    mem64[stack + frame.lf] = t0
+                end
+            else
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke is_simple_fp_rhs
+                if r0 ~= 0 then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke get_ident_fp_reg
+                    if r0 ~= 0 then
+                        mem64[stack + frame.lf] = r0
+                    else
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 = mem64[stack + frame.depth]
+                        a2 = 0
+                        invoke fp_expr
+                        t0 = 0
+                        mem64[stack + frame.lf] = t0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    a1 = mem64[stack + frame.depth]
+                    a2 = 1
+                    invoke fp_expr
+                    t0 = 1
+                    mem64[stack + frame.rf] = t0
+                else
+                    // Complex RHS: evaluate LHS -> 0, spill directly to frame.e<depth>, evaluate RHS -> 0 -> 1, reload LHS -> 0
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a1 = mem64[stack + frame.depth]
+                    a2 = 0
+                    invoke fp_expr
+                    addr.near @a0, s_addr_t1_e
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.depth]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 1
+                    a2 := s_f32
+                    a3 = 6
+                    a4 = -1
+                    invoke emit_fp_mem
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    a1 = mem64[stack + frame.depth]
+                    a1 += 1
+                    a2 = 0
+                    invoke fp_expr
+                    a0 = 1
+                    a1 = 0
+                    a2 := s_f32
+                    invoke emit_fp_mov
+                    addr.near @a0, s_addr_t1_e
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.depth]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    a0 = 0
+                    a1 = 0
+                    a2 := s_f32
+                    a3 = 6
+                    a4 = -1
+                    invoke emit_fp_mem
+                    t0 = 0
+                    mem64[stack + frame.lf] = t0
+                    t0 = 1
+                    mem64[stack + frame.rf] = t0
+                end
             end
 
             // Allocate skip label if x86 NaN-guarded 2-branch sequence needed (== jtrue or ~= jfalse)
@@ -3947,13 +5129,29 @@ emit_fp_cmp_branch:
                 mem64[stack + frame.skip_lbl] = t0
             end
 
-            // AArch64: fmov + fcmp + single NaN-exact b.<cc>
-            if s_f32 ~= 0 then
-                addr.near @a0, s_fcmp_a64_32
-            else
-                addr.near @a0, s_fcmp_a64_64
-            end
+            // AArch64: fcmp s/d<lf>, s/d<rf> + single NaN-exact b.<cc>
+            addr.near @a0, s_if_a64_fcmp
             invoke sys.out_cstr
+            if s_f32 ~= 0 then
+                a0 = 's'
+            else
+                a0 = 'd'
+            end
+            invoke sys.out_ch
+            a0 = mem64[stack + frame.lf]
+            invoke sys.out_u64
+            addr.near @a0, s_comma_sp
+            invoke sys.out_cstr
+            if s_f32 ~= 0 then
+                a0 = 's'
+            else
+                a0 = 'd'
+            end
+            invoke sys.out_ch
+            a0 = mem64[stack + frame.rf]
+            invoke sys.out_u64
+            invoke sys.out_nl
+
             if s_jt ~= 0 then
                 match s_op
                 when defs.OP_EQ then
@@ -3990,24 +5188,36 @@ emit_fp_cmp_branch:
             invoke sys.out_u64
             invoke sys.out_nl
 
-            // x86-64: movd/movq + ucomiss/ucomisd (swapped operands for < and <=) + NaN-exact j<cc>
-            if s_op == defs.OP_LT then
-                goto .x_swap
-            elseif s_op == defs.OP_LE then
-            .x_swap:
-                if s_f32 ~= 0 then
-                    addr.near @a0, s_fcmp_x64_32_sw
-                else
-                    addr.near @a0, s_fcmp_x64_64_sw
-                end
+            // x86-64: ucomiss/ucomisd xmm<a_reg>, xmm<b_reg> (swapped for < and <=) + NaN-exact j<cc>
+            if s_f32 ~= 0 then
+                addr.near @a0, s_elif_x86_ucomiss
             else
-                if s_f32 ~= 0 then
-                    addr.near @a0, s_fcmp_x64_32
-                else
-                    addr.near @a0, s_fcmp_x64_64
-                end
+                addr.near @a0, s_elif_x86_ucomisd
             end
             invoke sys.out_cstr
+            addr.near @a0, s_xmm_pfx
+            invoke sys.out_cstr
+            if s_op == defs.OP_LT then
+                a0 = mem64[stack + frame.rf]
+            elseif s_op == defs.OP_LE then
+                a0 = mem64[stack + frame.rf]
+            else
+                a0 = mem64[stack + frame.lf]
+            end
+            invoke sys.out_u64
+            addr.near @a0, s_comma_sp
+            invoke sys.out_cstr
+            addr.near @a0, s_xmm_pfx
+            invoke sys.out_cstr
+            if s_op == defs.OP_LT then
+                a0 = mem64[stack + frame.lf]
+            elseif s_op == defs.OP_LE then
+                a0 = mem64[stack + frame.lf]
+            else
+                a0 = mem64[stack + frame.rf]
+            end
+            invoke sys.out_u64
+            invoke sys.out_nl
 
             if s_op == defs.OP_EQ then
                 if s_jt == 0 then
@@ -5371,7 +6581,7 @@ end
 align 4
 expr:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_depth @ abi.s2, s_aux @ abi.s3, s_aux2 @ abi.s4
         let kind @ abi.t0, op @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(b_kind: u64, idx_r: u64), align 16
@@ -6114,6 +7324,36 @@ expr:
                 end
 
                 // General binary op: eval LHS -> t0, RHS -> t1 (zero spill for simple RHS)
+                // #158: Keep chained f32/f64 arithmetic in XMM/S/D regs; single GP transfer at boundary
+                if s_aux >=u defs.OP_ADD then
+                    if s_aux <=u defs.OP_DIV then
+                        kind = mem32[s_np + defs.AstNode.type_id]
+                        if kind == defs.TY_ID_F32 then
+                            a0 := s_id
+                            a1 := s_depth
+                            a2 = 0
+                            invoke fp_expr
+                            a0 = 0
+                            addr.near @a1, s_at_t0
+                            a2 = 1
+                            a3 = 0
+                            invoke emit_fp_gp_xfer
+                            goto .done
+                        elseif kind == defs.TY_ID_F64 then
+                            a0 := s_id
+                            a1 := s_depth
+                            a2 = 0
+                            invoke fp_expr
+                            a0 = 0
+                            addr.near @a1, s_at_t0
+                            a2 = 0
+                            a3 = 0
+                            invoke emit_fp_gp_xfer
+                            goto .done
+                        end
+                    end
+                end
+
                 a0 := s_np
                 a1 := s_depth
                 invoke bin_operands
@@ -7111,7 +8351,7 @@ end
 align 4
 stmt:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_aux2 @ abi.s3, s_aux3 @ abi.s4
         let kind @ abi.t0, op @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(old_brk: u64, old_cnt: u64, lbl_h: u64, lbl_c: u64, lbl_e: u64, is_tail: u64, rk: u64, rv: u64), align 16
@@ -7172,7 +8412,62 @@ stmt:
                     a0 = mem32[s_np + defs.AstNode.d]
                     invoke sema.sym_ptr
                     mem64[stack + frame.lbl_h] = r0
-                    a0 = mem32[r0 + defs.Sym.slot]
+                    // #158: Zero-bounce float local initialization via fp_expr
+                    op = mem32[r0 + defs.Sym.type_id]
+                    if op == defs.TY_ID_F32 then
+                        goto .loc_fp
+                    elseif op == defs.TY_ID_F64 then
+                    .loc_fp:
+                        a0 = mem32[r0 + defs.Sym.slot]
+                        mem64[stack + frame.rv] = a0
+                        invoke get_slot_reg
+                        if r0 >=u 8 then
+                            if r0 <=u 11 then
+                                mem64[stack + frame.rk] = r0
+                                a0 := s_aux
+                                a1 := s_depth
+                                a2 = 0
+                                invoke fp_expr
+                                a0 = mem64[stack + frame.rk]
+                                a0 -= 6
+                                a1 = 0
+                                op = mem64[stack + frame.lbl_h]
+                                op = mem32[op + defs.Sym.type_id]
+                                if op == defs.TY_ID_F32 then
+                                    a2 = 1
+                                else
+                                    a2 = 0
+                                end
+                                invoke emit_fp_mov
+                                goto .done
+                            else
+                                a0 := s_aux
+                                a1 := s_depth
+                                a2 = 0
+                                invoke fp_expr
+                                addr.near @a0, s_addr_t1_l
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.rv]
+                                invoke sys.out_u64
+                                invoke sys.out_nl
+                                a0 = 0
+                                a1 = 1
+                                op = mem64[stack + frame.lbl_h]
+                                op = mem32[op + defs.Sym.type_id]
+                                if op == defs.TY_ID_F32 then
+                                    a2 = 1
+                                else
+                                    a2 = 0
+                                end
+                                a3 = 6
+                                a4 = -1
+                                invoke emit_fp_mem
+                                goto .done
+                            end
+                        end
+                    end
+                    op = mem64[stack + frame.lbl_h]
+                    a0 = mem32[op + defs.Sym.slot]
                     invoke get_slot_reg
                     if r0 <u 5 then
                         a2 := r0
@@ -7260,6 +8555,58 @@ stmt:
                             goto .done
                         end
                         kind = mem64[stack + frame.lbl_c]
+                        // #158: Zero-bounce float local assignment (`x = expr`)
+                        op = mem64[stack + frame.lbl_h]
+                        op = mem32[op + defs.Sym.type_id]
+                        if op == defs.TY_ID_F32 then
+                            goto .asgn_fp_eq
+                        elseif op == defs.TY_ID_F64 then
+                        .asgn_fp_eq:
+                            if kind >=u 8 then
+                                if kind <=u 11 then
+                                    a0 := s_aux2
+                                    a1 := s_depth
+                                    a2 = 0
+                                    invoke fp_expr
+                                    a0 = mem64[stack + frame.lbl_c]
+                                    a0 -= 6
+                                    a1 = 0
+                                    op = mem64[stack + frame.lbl_h]
+                                    op = mem32[op + defs.Sym.type_id]
+                                    if op == defs.TY_ID_F32 then
+                                        a2 = 1
+                                    else
+                                        a2 = 0
+                                    end
+                                    invoke emit_fp_mov
+                                    goto .done
+                                else
+                                    a0 := s_aux2
+                                    a1 := s_depth
+                                    a2 = 0
+                                    invoke fp_expr
+                                    addr.near @a0, s_addr_t1_l
+                                    invoke sys.out_cstr
+                                    op = mem64[stack + frame.lbl_h]
+                                    a0 = mem32[op + defs.Sym.slot]
+                                    invoke sys.out_u64
+                                    invoke sys.out_nl
+                                    a0 = 0
+                                    a1 = 1
+                                    op = mem64[stack + frame.lbl_h]
+                                    op = mem32[op + defs.Sym.type_id]
+                                    if op == defs.TY_ID_F32 then
+                                        a2 = 1
+                                    else
+                                        a2 = 0
+                                    end
+                                    a3 = 6
+                                    a4 = -1
+                                    invoke emit_fp_mem
+                                    goto .done
+                                end
+                            end
+                        end
                         if kind <u 5 then
                             a0 := s_aux2
                             op = mem64[stack + frame.lbl_h]
@@ -7274,6 +8621,49 @@ stmt:
                         a1 := s_depth
                         invoke expr
                     else
+                        // #158: Direct-register compound assignment on FP-promoted local (`z += dz_dx` -> 1 insn!)
+                        kind = mem64[stack + frame.lbl_c]
+                        if kind >=u 8 then
+                            if kind <=u 11 then
+                                op = 0
+                                match s_aux3
+                                when defs.TK_PLUS_EQ then
+                                    op = defs.OP_ADD
+                                when defs.TK_MINUS_EQ then
+                                    op = defs.OP_SUB
+                                when defs.TK_STAR_EQ then
+                                    op = defs.OP_MUL
+                                when defs.TK_SLASH_EQ then
+                                    op = defs.OP_DIV
+                                end
+                                if op ~= 0 then
+                                    mem64[stack + frame.rk] = op
+                                    a0 := s_aux2
+                                    invoke get_ident_fp_reg
+                                    if r0 ~= 0 then
+                                        a2 := r0
+                                    else
+                                        a0 := s_aux2
+                                        a1 := s_depth
+                                        a2 = 0
+                                        invoke fp_expr
+                                        a2 = 0
+                                    end
+                                    a0 = mem64[stack + frame.rk]
+                                    a1 = mem64[stack + frame.lbl_c]
+                                    a1 -= 6
+                                    op = mem64[stack + frame.lbl_h]
+                                    op = mem32[op + defs.Sym.type_id]
+                                    if op == defs.TY_ID_F32 then
+                                        a3 = 1
+                                    else
+                                        a3 = 0
+                                    end
+                                    invoke emit_fp_alu
+                                    goto .done
+                                end
+                            end
+                        end
                         // Direct-register compound assignment on promoted integer local (r_s0..r_s4)
                         kind = mem64[stack + frame.lbl_c]
                         if kind <u 5 then
@@ -7770,6 +9160,73 @@ stmt:
                                                     invoke emit_store_base_off
                                                     goto .done
                                                 end
+                                            end
+                                        end
+                                    end
+                                    // #158: Zero-bounce direct FP indexed store (`depth[idx] = z` / `depth[idx] = fp_expr`)
+                                    op = mem64[stack + frame.lbl_h]
+                                    if op == defs.TY_ID_F32 then
+                                        goto .idx_fp_st
+                                    elseif op == defs.TY_ID_F64 then
+                                    .idx_fp_st:
+                                        op = mem64[stack + frame.lbl_e]
+                                        a0 = mem32[op + defs.AstNode.a]
+                                        invoke get_ptr_reg
+                                        if r0 <u 5 then
+                                            mem64[stack + frame.rk] = r0 // base_reg
+                                            op = mem64[stack + frame.lbl_e]
+                                            a0 = mem32[op + defs.AstNode.b]
+                                            invoke get_ident_reg
+                                            if r0 <u 5 then
+                                                mem64[stack + frame.rv] = r0 // idx_reg
+                                                a0 := s_aux2
+                                                invoke get_ident_fp_reg
+                                                if r0 ~= 0 then
+                                                    a0 := r0
+                                                else
+                                                    a0 := s_aux2
+                                                    a1 := s_depth
+                                                    a2 = 0
+                                                    invoke fp_expr
+                                                    a0 = 0
+                                                end
+                                                a1 = 1
+                                                op = mem64[stack + frame.lbl_h]
+                                                if op == defs.TY_ID_F32 then
+                                                    a2 = 1
+                                                else
+                                                    a2 = 0
+                                                end
+                                                a3 = mem64[stack + frame.rk]
+                                                a4 = mem64[stack + frame.rv]
+                                                invoke emit_fp_mem
+                                                goto .done
+                                            end
+                                            a0 := s_aux2
+                                            invoke get_ident_fp_reg
+                                            if r0 ~= 0 then
+                                                mem64[stack + frame.rv] = r0 // fp_src
+                                                op = mem64[stack + frame.lbl_e]
+                                                a0 = mem32[op + defs.AstNode.b]
+                                                a1 := s_depth
+                                                invoke expr
+                                                op = mem64[stack + frame.lbl_e]
+                                                a0 = mem32[op + defs.AstNode.b]
+                                                invoke parser.node_ptr
+                                                a0 = mem32[r0 + defs.AstNode.type_id]
+                                                invoke normalize_t0
+                                                a0 = mem64[stack + frame.rv]
+                                                a1 = 1
+                                                op = mem64[stack + frame.lbl_h]
+                                                if op == defs.TY_ID_F32 then
+                                                    a2 = 1
+                                                else
+                                                    a2 = 0
+                                                end
+                                                a3 = mem64[stack + frame.rk]
+                                                a4 = 5
+                                                invoke emit_fp_mem
+                                                goto .done
                                             end
                                         end
                                     end
@@ -9197,12 +10654,7 @@ func_body:
             addr.near @a0, s_colon_nl
             invoke sys.out_cstr
 
-            // Compute exact spill slot count & leaf/call status
-            a0 = mem32[s_np + defs.AstNode.c]
-            a1 = 0
-            invoke calc_spill_stmt
-            mem64[stack + frame.n_spills] = r0
-
+            // Leaf/call status (calc_spill_stmt runs after slot promotion so promoted fast paths avoid dead e0 slots)
             tmp = mem32[s_np + defs.AstNode.flags]
             tmp &= defs.NFLG_HAS_CALLS
             mem64[stack + frame.has_calls] = tmp
@@ -9323,7 +10775,107 @@ func_body:
             .prom_done:
                 mem64[stack + frame.n_prom] = s_i
 
-                // Count remaining stack-homed local slots
+                // #158: Promote hot TY_FLOAT locals into universal volatile FP regs (xmm2..xmm5 / s2..s5 / d2..d5)
+                // in pure leaf functions (no calls, no inline asm); in non-leaf functions, share remaining abi.s0..s4.
+                tmp = mem64[stack + frame.has_calls]
+                if tmp == 0 then
+                    a0 = mem32[s_np + defs.AstNode.c]
+                    invoke ast_has_raw_asm
+                    tmp := r0
+                end
+                if tmp == 0 then
+                    s_i = 0
+                    while s_i <u 4 do
+                        tmp = 0
+                        tmp -= 1
+                        mem64[stack + frame.best_slot] = tmp
+                        tmp = 1
+                        mem64[stack + frame.best_score] = tmp
+                        s_n = 0
+                    .fprom_scan:
+                        tmp = mem64[stack + frame.n_slots]
+                        if s_n <u tmp then
+                            tmp := s_n
+                            tmp <<= 5
+                            tmp2 = mem64[stack + frame.slot_tbl]
+                            tmp += tmp2
+                            tmp2 = mem64[tmp + SlotInfo.reg]
+                            if tmp2 >=u 12 then
+                                tmp2 = mem64[tmp + SlotInfo.flags]
+                                if tmp2 == SLOT_FLG_FLOAT then
+                                    tmp2 = mem64[tmp + SlotInfo.score]
+                                    tmp = mem64[stack + frame.best_score]
+                                    if tmp2 >u tmp then
+                                        mem64[stack + frame.best_score] = tmp2
+                                        mem64[stack + frame.best_slot] = s_n
+                                    end
+                                end
+                            end
+                            s_n += 1
+                            goto .fprom_scan
+                        end
+                        tmp = mem64[stack + frame.best_slot]
+                        tmp2 = mem64[stack + frame.n_slots]
+                        if tmp >=u tmp2 then
+                            goto .fprom_done
+                        end
+                        tmp <<= 5
+                        tmp2 = mem64[stack + frame.slot_tbl]
+                        tmp += tmp2
+                        tmp2 := s_i
+                        tmp2 += 8 // 8..11 -> fp reg 2..5
+                        mem64[tmp + SlotInfo.reg] = tmp2
+                        s_i += 1
+                    end
+                .fprom_done:
+                else
+                    // Non-leaf / inline-asm: allow hot float locals to use remaining abi.s0..abi.s4 slots
+                    s_i = mem64[stack + frame.n_prom]
+                    while s_i <u 5 do
+                        tmp = 0
+                        tmp -= 1
+                        mem64[stack + frame.best_slot] = tmp
+                        tmp = 1
+                        mem64[stack + frame.best_score] = tmp
+                        s_n = 0
+                    .fprom_gp_scan:
+                        tmp = mem64[stack + frame.n_slots]
+                        if s_n <u tmp then
+                            tmp := s_n
+                            tmp <<= 5
+                            tmp2 = mem64[stack + frame.slot_tbl]
+                            tmp += tmp2
+                            tmp2 = mem64[tmp + SlotInfo.reg]
+                            if tmp2 >=u 12 then
+                                tmp2 = mem64[tmp + SlotInfo.flags]
+                                if tmp2 == SLOT_FLG_FLOAT then
+                                    tmp2 = mem64[tmp + SlotInfo.score]
+                                    tmp = mem64[stack + frame.best_score]
+                                    if tmp2 >u tmp then
+                                        mem64[stack + frame.best_score] = tmp2
+                                        mem64[stack + frame.best_slot] = s_n
+                                    end
+                                end
+                            end
+                            s_n += 1
+                            goto .fprom_gp_scan
+                        end
+                        tmp = mem64[stack + frame.best_slot]
+                        tmp2 = mem64[stack + frame.n_slots]
+                        if tmp >=u tmp2 then
+                            goto .fprom_gp_done
+                        end
+                        tmp <<= 5
+                        tmp2 = mem64[stack + frame.slot_tbl]
+                        tmp += tmp2
+                        mem64[tmp + SlotInfo.reg] = s_i
+                        s_i += 1
+                    end
+                .fprom_gp_done:
+                    mem64[stack + frame.n_prom] = s_i
+                end
+
+                // Count remaining stack-homed local slots (reg == -1, i.e., >= 12)
                 s_n = 0
                 s_i = 0
             .stk_cnt:
@@ -9334,7 +10886,7 @@ func_body:
                     tmp2 = mem64[stack + frame.slot_tbl]
                     tmp += tmp2
                     tmp2 = mem64[tmp + SlotInfo.reg]
-                    if tmp2 >=u 5 then
+                    if tmp2 >=u 12 then
                         s_n += 1
                     end
                     s_i += 1
@@ -9343,11 +10895,16 @@ func_body:
                 mem64[stack + frame.n_stk_loc] = s_n
             end
 
-            // Publish active slot promotion table for codegen helpers
+            // Publish active slot promotion table for codegen & exact spill-depth calculation
             tmp = mem64[stack + frame.slot_tbl]
             mem64[state + defs.State.slot_reg_tbl] = tmp
             tmp = mem64[stack + frame.n_slots]
             mem64[state + defs.State.slot_cap] = tmp
+
+            a0 = mem32[s_np + defs.AstNode.c]
+            a1 = 0
+            invoke calc_spill_stmt
+            mem64[stack + frame.n_spills] = r0
 
             tmp = mem64[stack + frame.has_calls]
             tmp2 = mem64[stack + frame.n_prom]
@@ -9448,7 +11005,7 @@ func_body:
                     tmp = 0
                     mem64[stack + frame.tmp_val] = tmp // loc_comma
 
-                    // Emit stack-homed local slots only (SlotInfo[i].reg >= 5)
+                    // Emit stack-homed local slots only (SlotInfo[i].reg == -1, i.e. >= 12)
                     s_n = mem64[stack + frame.n_slots]
                     s_i = 0
                     while s_i <u s_n do
@@ -9457,7 +11014,7 @@ func_body:
                         tmp2 = mem64[stack + frame.slot_tbl]
                         tmp += tmp2
                         tmp2 = mem64[tmp + SlotInfo.reg]
-                        if tmp2 >=u 5 then
+                        if tmp2 >=u 12 then
                             tmp = mem64[stack + frame.tmp_val]
                             if tmp ~= 0 then
                                 addr.near @a0, s_comma_sp
@@ -11685,6 +13242,57 @@ s_br_x64_je:      byte "                je .L", 0
 s_br_x64_jne:     byte "                jne .L", 0
 s_br_x64_jp:      byte "                jp .L", 0
 s_lbl_in_arch:    byte "                .L", 0
+s_if_a64_fmov:    byte "            if_arch aarch64", 10, "                fmov ", 0
+s_if_a64_fadd:    byte "            if_arch aarch64", 10, "                fadd ", 0
+s_if_a64_fsub:    byte "            if_arch aarch64", 10, "                fsub ", 0
+s_if_a64_fmul:    byte "            if_arch aarch64", 10, "                fmul ", 0
+s_if_a64_fdiv:    byte "            if_arch aarch64", 10, "                fdiv ", 0
+s_if_a64_fcmp:    byte "            if_arch aarch64", 10, "                fcmp ", 0
+s_if_a64_ldr:     byte "            if_arch aarch64", 10, "                ldr ", 0
+s_if_a64_str:     byte "            if_arch aarch64", 10, "                str ", 0
+s_elif_x86_movd:  byte "            elseif_arch x86", 10, "                movd ", 0
+s_elif_x86_movq:  byte "            elseif_arch x86", 10, "                movq ", 0
+s_elif_x86_movss: byte "            elseif_arch x86", 10, "                movss ", 0
+s_elif_x86_movsd: byte "            elseif_arch x86", 10, "                movsd ", 0
+s_elif_x86_addss: byte "            elseif_arch x86", 10, "                addss ", 0
+s_elif_x86_subss: byte "            elseif_arch x86", 10, "                subss ", 0
+s_elif_x86_mulss: byte "            elseif_arch x86", 10, "                mulss ", 0
+s_elif_x86_divss: byte "            elseif_arch x86", 10, "                divss ", 0
+s_elif_x86_addsd: byte "            elseif_arch x86", 10, "                addsd ", 0
+s_elif_x86_subsd: byte "            elseif_arch x86", 10, "                subsd ", 0
+s_elif_x86_mulsd: byte "            elseif_arch x86", 10, "                mulsd ", 0
+s_elif_x86_divsd: byte "            elseif_arch x86", 10, "                divsd ", 0
+s_elif_x86_ucomiss: byte "            elseif_arch x86", 10, "                ucomiss ", 0
+s_elif_x86_ucomisd: byte "            elseif_arch x86", 10, "                ucomisd ", 0
+s_elif_x86_xorps: byte "            elseif_arch x86", 10, "                xorps ", 0
+s_elif_x86_xorpd: byte "            elseif_arch x86", 10, "                xorpd ", 0
+s_xmm_pfx:        byte "xmm", 0
+s_colon32:        byte ":32", 0
+s_at_t0:          byte "@t0", 0
+s_at_t1:          byte "@t1", 0
+s_at_r0:          byte "@r0", 0
+s_at_r1:          byte "@r1", 0
+s_at_a0:          byte "@a0", 0
+s_at_a1:          byte "@a1", 0
+s_at_a2:          byte "@a2", 0
+s_at_a3:          byte "@a3", 0
+s_at_a4:          byte "@a4", 0
+s_at_a5:          byte "@a5", 0
+s_comma_lbr_at:   byte ", [@", 0
+s_lbr_at:         byte "[@", 0
+s_comma_at:       byte ", @", 0
+s_plus_at:        byte " + @", 0
+s_lsl2_rbr:       byte ", lsl #2]", 10, 0
+s_lsl3_rbr:       byte ", lsl #3]", 10, 0
+s_mul4_rbr:       byte " * 4]", 0
+s_mul8_rbr:       byte " * 8]", 0
+s_comma_wzr_nl:   byte ", wzr", 10, 0
+s_comma_xzr_nl:   byte ", xzr", 10, 0
+s_addr_t1_e:      byte "            addr_stack @t1, frame.e", 0
+s_fp_fneg_32:     byte "            if_arch aarch64", 10, "                fneg s0, s0", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm1, xmm1", 10, "                pslld xmm1, 31", 10, "                xorps xmm0, xmm1", 10, "            end", 10, 0
+s_fp_fneg_64:     byte "            if_arch aarch64", 10, "                fneg d0, d0", 10, "            elseif_arch x86", 10, "                pcmpeqd xmm1, xmm1", 10, "                psllq xmm1, 63", 10, "                xorpd xmm0, xmm1", 10, "            end", 10, 0
+s_fp_fcvt_s2d:    byte "            if_arch aarch64", 10, "                fcvt d0, s0", 10, "            elseif_arch x86", 10, "                cvtss2sd xmm0, xmm0", 10, "            end", 10, 0
+s_fp_fcvt_d2s:    byte "            if_arch aarch64", 10, "                fcvt s0, d0", 10, "            elseif_arch x86", 10, "                cvtsd2ss xmm0, xmm0", 10, "            end", 10, 0
 s_st_pfx_8:       byte "            mem8[r_s", 0
 s_st_pfx_16:      byte "            mem16[r_s", 0
 s_st_pfx_32:      byte "            mem32[r_s", 0
