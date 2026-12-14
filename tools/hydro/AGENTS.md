@@ -5,7 +5,7 @@ Inherits root `AGENTS.md`. Applies to `tools/hydro/` compiler development and al
 ## Writing `.hydro` Programs & Tests
 - **Strict typing:** No implicit conversions or truthiness — `if`/`while` require `bool`, casts require explicit `as`, and bitwise ops combined with comparisons must be parenthesized.
 - **Pointers & arrays:** No array-to-pointer decay and no `[]T` slices — pass `&arr[0]` and explicit `(ptr, len)`.
-- **Calls & returns:** Max 6 GP args; pass aggregates `>8` bytes by `*T` or `*const T`. Functions return 0–2 scalar/pointer values (`local v, _ = f(...)` — cannot silently drop a 2nd return); `export "c"` and `extern "c"` are limited to 0–1 return.
+- **Calls & returns:** Max 6 GP args; pass aggregates (`struct` / `[N]T`) by `*T` or `*const T`. Functions return 0–2 scalar/pointer/enum values (`local v, _ = f(...)` — cannot silently drop a 2nd return); `export "c"` and `extern "c"` are limited to 0–1 return.
 - **Modules & layout:** Unexported items are private, and exported signatures cannot mention private types. Put code in `region text ... end` and keep top-level `module_version M, m, p` outside any `region`.
 - **Semantics:** Integer `/` and `%` never trap (`x/0 == 0`, `INT_MIN/-1 == INT_MIN`); `const` `/` and `%` are unsigned 64-bit. Structs default to `layout=c`; use `struct Name, packed` for byte-packed layout.
 - **Implemented surface** (do not trust older status banners in `docs/hydro-*.md` or `tools/hydro/README.md`):

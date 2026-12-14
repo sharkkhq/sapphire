@@ -207,6 +207,12 @@ contract check_expr
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract is_lval_const
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract check_stmt
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -336,6 +342,9 @@ m_not_const:    byte "expression is not a compile-time constant", 0
 m_cassert_fail: byte "const assert failed", 0
 m_too_many_prm: byte "function exceeds maximum of 6 parameters", 0
 m_c_ret2:       byte "C ABI function cannot return 2 values", 0
+m_agg_sig:      byte "aggregate struct/array cannot be passed or returned by value (use *T or *const T)", 0
+m_agg_const:    byte "const declaration requires scalar integer, bool, or enum type", 0
+m_agg_asm:      byte "asm portable bindings require scalar/pointer operands (not aggregate struct/array)", 0
 m_uninit_use:   byte "use of uninitialized local", 0
 m_uninit_noty:  byte "uninitialized local requires explicit type annotation", 0
 m_nil_noty:     byte "cannot infer pointer type from untyped nil", 0
@@ -2494,6 +2503,72 @@ eval_const_expr:
 
 // ---- Expression Type Checker ----
 
+// is_lval_const(node_id: arg0, state) -> ret0 = 1 if lvalue traverses a *const pointer or readonly symbol
+align 4
+is_lval_const:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+        let s_cur @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_cur := a0
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke parser.node_ptr
+                t0:32 = mem32[r0 + defs.AstNode.kind]
+                if t0 == defs.NK_FIELD then
+                    goto .ilc_step
+                elseif t0 == defs.NK_INDEX then
+                    goto .ilc_step
+                elseif t0 == defs.NK_UNARY then
+                    t0:32 = mem32[r0 + defs.AstNode.op]
+                    if t0 ~= defs.OP_DEREF then
+                        r0 = 0
+                        goto .ilc_ret
+                    end
+                .ilc_step:
+                    s_cur:32 = mem32[r0 + defs.AstNode.a]
+                    if s_cur == 0 then
+                        r0 = 0
+                        goto .ilc_ret
+                    end
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.type_id]
+                    if a0 ~= 0 then
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                        if t0 == defs.TY_CONST_PTR then
+                            r0 = 1
+                            goto .ilc_ret
+                        elseif t0 == defs.TY_PTR then
+                            r0 = 0
+                            goto .ilc_ret
+                        end
+                    end
+                elseif t0 == defs.NK_IDENT then
+                    a0:32 = mem32[r0 + defs.AstNode.d]
+                    if a0 ~= 0 then
+                        invoke sym_ptr
+                        t0:32 = mem32[r0 + defs.Sym.flags]
+                        t0 &= defs.SFLG_READONLY
+                        if t0 ~= 0 then
+                            r0 = 1
+                            goto .ilc_ret
+                        end
+                    end
+                    r0 = 0
+                    goto .ilc_ret
+                else
+                    r0 = 0
+                    goto .ilc_ret
+                end
+            end
+            r0 = 0
+        .ilc_ret:
+        end
+        ret
+    end
+
 // check_expr(node_id: arg0, hint_tid: arg1) -> tid: ret0
 check_expr:
     do
@@ -2830,8 +2905,10 @@ check_expr:
                         invoke check_expr
                         s_res := r0
                     end
+                    a0 = mem64[stack + frame.tmp2]
+                    invoke is_lval_const
+                    a1 := r0
                     a0 := s_res
-                    a1 = 0
                     a2 = mem64[stack + frame.line]
                     invoke intern_ptr_type
                     s_res := r0
@@ -3073,6 +3150,21 @@ check_expr:
                         invoke is_float_type
                         if r0 ~= 0 then
                             invoke mark_mod_uses_fp
+                        end
+
+                        // Reject aggregate == / ~= comparisons (comparing addresses silently is a bug)
+                        a0 = mem64[stack + frame.lt]
+                        if a0 ~= 0 then
+                            invoke type_ptr
+                            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                            if t0 == defs.TY_STRUCT then
+                                goto .cmp_bad_agg
+                            elseif t0 == defs.TY_ARRAY then
+                            .cmp_bad_agg:
+                                a0 = mem64[stack + frame.line]
+                                addr.near @a1, m_bad_binary
+                                invoke sys.diag_err
+                            end
                         end
 
                         // Ordered comparisons require integer or float types
@@ -4031,9 +4123,11 @@ check_expr:
                         addr.near @a1, m_non_addr_recv
                         invoke sys.diag_err
                     .mcall_addr_ok:
-                        // Intern *T and check compatibility with param0_tid
+                        // Intern *T (or *const T if receiver chain traverses *const/readonly) and check compatibility
+                        a0:32 = mem32[s_np + defs.AstNode.a]
+                        invoke is_lval_const
+                        a1 := r0
                         a0 = mem64[stack + frame.lt]
-                        a1 = 0
                         a2 = mem64[stack + frame.line]
                         invoke intern_ptr_type
                         mem64[stack + frame.lt] = r0    // *T
@@ -4549,18 +4643,8 @@ check_stmt:
                         invoke sys.diag_err
                     end
                 elseif t0 == defs.NK_INDEX then
-                    a0:32 = mem32[t1 + defs.AstNode.a]
-                    invoke parser.node_ptr
-                    a0:32 = mem32[r0 + defs.AstNode.type_id]
-                    if a0 ~= 0 then
-                        invoke type_ptr
-                        t0:32 = mem32[r0 + defs.TypeDesc.kind]
-                        if t0 == defs.TY_CONST_PTR then
-                            a0 := s_line
-                            addr.near @a1, m_const_write
-                            invoke sys.diag_err
-                        end
-                    end
+                    mem64[stack + frame.tmp2] = t1
+                    goto .chk_lval_chain
                 elseif t0 == defs.NK_FIELD then
                     a0:32 = mem32[t1 + defs.AstNode.d]
                     if a0 ~= 0 then
@@ -4576,24 +4660,78 @@ check_stmt:
                             invoke sys.diag_err
                         end
                     end
-                    t1 = mem64[stack + frame.tmp2]
-                    a0:32 = mem32[t1 + defs.AstNode.a]
-                    invoke parser.node_ptr
-                    a0:32 = mem32[r0 + defs.AstNode.type_id]
-                    if a0 ~= 0 then
-                        invoke type_ptr
-                        t0:32 = mem32[r0 + defs.TypeDesc.kind]
-                        if t0 == defs.TY_CONST_PTR then
-                            a0 := s_line
-                            addr.near @a1, m_const_write
-                            invoke sys.diag_err
-                        end
-                    end
+                    // Walk nested field/index/deref lvalue chain to catch transitive *const / readonly writes
+                    goto .chk_lval_chain
                 else
                     a0 := s_line
                     addr.near @a1, m_not_lval
                     invoke sys.diag_err
                 end
+                goto .chk_lval_done
+
+                .chk_lval_chain:
+                t1 = mem64[stack + frame.tmp2]
+                while t1 ~= 0 do
+                    t0:32 = mem32[t1 + defs.AstNode.kind]
+                    if t0 == defs.NK_FIELD then
+                        goto .lvc_step
+                    elseif t0 == defs.NK_INDEX then
+                        goto .lvc_step
+                    elseif t0 == defs.NK_UNARY then
+                        t0:32 = mem32[t1 + defs.AstNode.op]
+                        if t0 ~= defs.OP_DEREF then
+                            break
+                        end
+                    .lvc_step:
+                        a0:32 = mem32[t1 + defs.AstNode.a]
+                        if a0 == 0 then
+                            break
+                        end
+                        invoke parser.node_ptr
+                        mem64[stack + frame.tmp2] = r0
+                        a0:32 = mem32[r0 + defs.AstNode.type_id]
+                        if a0 ~= 0 then
+                            invoke type_ptr
+                            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                            if t0 == defs.TY_CONST_PTR then
+                                a0 := s_line
+                                addr.near @a1, m_const_write
+                                invoke sys.diag_err
+                                break
+                            elseif t0 == defs.TY_PTR then
+                                // Reached a mutable pointer base — writes through it are mutable
+                                break
+                            end
+                        end
+                        t1 = mem64[stack + frame.tmp2]
+                    elseif t0 == defs.NK_IDENT then
+                        a0:32 = mem32[t1 + defs.AstNode.d]
+                        if a0 ~= 0 then
+                            invoke sym_ptr
+                            t0:32 = mem32[r0 + defs.Sym.kind]
+                            if t0 == defs.SYMK_STRUCT then
+                                goto .lvc_not_lval
+                            elseif t0 == defs.SYMK_TYPE_ALIAS then
+                            .lvc_not_lval:
+                                a0 := s_line
+                                addr.near @a1, m_not_lval
+                                invoke sys.diag_err
+                                break
+                            end
+                            t0:32 = mem32[r0 + defs.Sym.flags]
+                            t0 &= defs.SFLG_READONLY
+                            if t0 ~= 0 then
+                                a0 := s_line
+                                addr.near @a1, m_readonly
+                                invoke sys.diag_err
+                            end
+                        end
+                        break
+                    else
+                        break
+                    end
+                end
+                .chk_lval_done:
 
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 := s_tid
@@ -5187,6 +5325,19 @@ check_stmt:
                 a0:32 = mem32[r0 + defs.AstNode.a]
                 a1 = 0
                 invoke check_expr
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke type_ptr
+                    t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                    if t0 == defs.TY_STRUCT then
+                        goto .asm_in_bad
+                    elseif t0 == defs.TY_ARRAY then
+                    .asm_in_bad:
+                        a0 := s_line
+                        addr.near @a1, m_agg_asm
+                        invoke sys.diag_err
+                    end
+                end
                 goto .asm_in_loop
             .asm_in_done:
                 // Check output bindings (must be writable local/param; marks SFLG_INIT)
@@ -5226,6 +5377,21 @@ check_stmt:
                             t0:32 = mem32[r0 + defs.Sym.type_id]
                             t1 = mem64[stack + frame.tmp2]
                             mem32[t1 + defs.AstNode.type_id] = t0:32
+                            mem64[stack + frame.tmp2] = r0
+                            if t0 ~= 0 then
+                                a0 := t0
+                                invoke type_ptr
+                                t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                                if t0 == defs.TY_STRUCT then
+                                    goto .asm_out_bad
+                                elseif t0 == defs.TY_ARRAY then
+                                .asm_out_bad:
+                                    a0 := s_line
+                                    addr.near @a1, m_agg_asm
+                                    invoke sys.diag_err
+                                end
+                            end
+                            r0 = mem64[stack + frame.tmp2]
                             t0:32 = mem32[r0 + defs.Sym.flags]
                             t1 := t0
                             t1 &= defs.SFLG_READONLY
@@ -6096,6 +6262,22 @@ layout_structs:
                 if a0 ~= 0 then
                     invoke resolve_type
                     s_tmp := r0
+                    if s_tmp ~= 0 then
+                        a0 := s_tmp
+                        invoke is_int_type
+                        if r0 == 0 then
+                            a0 := s_tmp
+                            invoke type_ptr
+                            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                            if t0 ~= defs.TY_BOOL then
+                                if t0 ~= defs.TY_ENUM then
+                                    a0:32 = mem32[s_np + defs.AstNode.line]
+                                    addr.near @a1, m_agg_const
+                                    invoke sys.diag_err
+                                end
+                            end
+                        end
+                    end
                 end
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke eval_const_expr
@@ -6120,7 +6302,7 @@ layout_structs:
                     t0 = mem64[stack + frame.off]
                     mem64[r0 + defs.Sym.val] = t0
                     t0:32 = mem32[r0 + defs.Sym.flags]
-                    t0 |= defs.SFLG_INIT
+                    t0 |= defs.SFLG_INIT | defs.SFLG_READONLY
                     mem32[r0 + defs.Sym.flags] = t0:32
                 end
             elseif s_kind == defs.NK_CONST_ASSERT then
@@ -6134,15 +6316,42 @@ layout_structs:
                     end
                 end
             elseif s_kind == defs.NK_FUNC_DECL then
-                // Resolve return types
+                // Resolve return types (reject aggregate struct/array by-value returns)
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke resolve_type
                 mem64[stack + frame.fsize] = r0         // ret1
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke type_ptr
+                    t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                    if t0 == defs.TY_STRUCT then
+                        goto .bad_ret1_agg
+                    elseif t0 == defs.TY_ARRAY then
+                    .bad_ret1_agg:
+                        a0:32 = mem32[s_np + defs.AstNode.line]
+                        addr.near @a1, m_agg_sig
+                        invoke sys.diag_err
+                    end
+                end
                 a0:32 = mem32[s_np + defs.AstNode.op]
                 invoke resolve_type
                 mem64[stack + frame.falign] = r0        // ret2
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke type_ptr
+                    t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                    if t0 == defs.TY_STRUCT then
+                        goto .bad_ret2_agg
+                    elseif t0 == defs.TY_ARRAY then
+                    .bad_ret2_agg:
+                        a0:32 = mem32[s_np + defs.AstNode.line]
+                        addr.near @a1, m_agg_sig
+                        invoke sys.diag_err
+                    end
+                end
 
                 // Reject 2 returns on export "c" / extern "c"
+                r0 = mem64[stack + frame.falign]
                 if r0 ~= defs.TY_ID_VOID then
                     t0:32 = mem32[s_np + defs.AstNode.flags]
                     t0 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C
@@ -6153,7 +6362,7 @@ layout_structs:
                     end
                 end
 
-                // Resolve param types and count params
+                // Resolve param types and count params (reject aggregate struct/array by-value params)
                 t0 = 0
                 mem64[stack + frame.fcnt] = t0
                 t0:32 = mem32[s_np + defs.AstNode.a]
@@ -6169,6 +6378,19 @@ layout_structs:
                 a0:32 = mem32[s_tmp + defs.AstNode.a]
                 invoke resolve_type
                 mem32[s_tmp + defs.AstNode.type_id] = r0:32
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke type_ptr
+                    t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                    if t0 == defs.TY_STRUCT then
+                        goto .bad_prm_agg
+                    elseif t0 == defs.TY_ARRAY then
+                    .bad_prm_agg:
+                        a0:32 = mem32[s_tmp + defs.AstNode.line]
+                        addr.near @a1, m_agg_sig
+                        invoke sys.diag_err
+                    end
+                end
                 t0 = mem64[stack + frame.fcnt]
                 t0 += 1
                 mem64[stack + frame.fcnt] = t0

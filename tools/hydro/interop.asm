@@ -1786,6 +1786,14 @@ parse_hydro_line:
                 goto .ret
             end
             mem64[stack + frame.ptid] = r0
+            a0 := r0
+            invoke sema.type_ptr
+            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+            if t0 == defs.TY_STRUCT then
+                goto .bad_sig
+            elseif t0 == defs.TY_ARRAY then
+                goto .bad_sig
+            end
 
             // Allocate synthetic NK_PARAM node
             a0 = defs.NK_PARAM
@@ -1925,6 +1933,28 @@ parse_hydro_line:
                         end
                         mem64[stack + frame.ret1] = r0
                     end
+                end
+            end
+
+            // Reject aggregate struct/array return types on imported // hydro: function signatures
+            a0 = mem64[stack + frame.ret1]
+            if a0 ~= 0 then
+                invoke sema.type_ptr
+                t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                if t0 == defs.TY_STRUCT then
+                    goto .bad_sig
+                elseif t0 == defs.TY_ARRAY then
+                    goto .bad_sig
+                end
+            end
+            a0 = mem64[stack + frame.ret2]
+            if a0 ~= 0 then
+                invoke sema.type_ptr
+                t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                if t0 == defs.TY_STRUCT then
+                    goto .bad_sig
+                elseif t0 == defs.TY_ARRAY then
+                    goto .bad_sig
                 end
             end
 

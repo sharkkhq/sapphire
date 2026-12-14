@@ -1664,6 +1664,218 @@ load_typed_t0:
         ret
     end
 
+// copy_agg_t1_t0(type_id: arg0, state) — emit portable aggregate copy from t0 (src) to t1 (dst)
+// Uses only {t0, t1, a0, a1} (mutually distinct volatile GP regs on all 6 ABIs; 0 spill slots).
+contract copy_agg_t1_t0
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+copy_agg_t1_t0:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0, tmp @ abi.t0, tmp2 @ abi.t1
+        let s_sz @ abi.s0, s_off @ abi.s1, s_lbl @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            invoke sema.type_ptr
+            s_sz = mem32[r0 + defs.TypeDesc.size]
+            if s_sz == 0 then
+                goto .done
+            end
+            if s_sz <=u 64 then
+                // Unrolled greedy 8 -> 4 -> 2 -> 1 byte copy (all offsets <= 63 <= 255, always disp_ok)
+                s_off = 0
+                while s_off <u s_sz do
+                    tmp := s_sz
+                    tmp -= s_off
+                    if tmp >=u 8 then
+                        addr.near @a0, s_cp_ld64
+                        invoke sys.out_cstr
+                        if s_off ~= 0 then
+                            addr.near @a0, s_plus_sp
+                            invoke sys.out_cstr
+                            a0 := s_off
+                            invoke sys.out_u64
+                        end
+                        addr.near @a0, s_rbrack_nl
+                        invoke sys.out_cstr
+                        addr.near @a0, s_cp_st64
+                        invoke sys.out_cstr
+                        if s_off ~= 0 then
+                            addr.near @a0, s_plus_sp
+                            invoke sys.out_cstr
+                            a0 := s_off
+                            invoke sys.out_u64
+                        end
+                        addr.near @a0, s_cp_eq_a0
+                        invoke sys.out_cstr
+                        s_off += 8
+                    elseif tmp >=u 4 then
+                        addr.near @a0, s_cp_ld32
+                        invoke sys.out_cstr
+                        if s_off ~= 0 then
+                            addr.near @a0, s_plus_sp
+                            invoke sys.out_cstr
+                            a0 := s_off
+                            invoke sys.out_u64
+                        end
+                        addr.near @a0, s_rbrack_nl
+                        invoke sys.out_cstr
+                        addr.near @a0, s_cp_st32
+                        invoke sys.out_cstr
+                        if s_off ~= 0 then
+                            addr.near @a0, s_plus_sp
+                            invoke sys.out_cstr
+                            a0 := s_off
+                            invoke sys.out_u64
+                        end
+                        addr.near @a0, s_cp_eq_a0
+                        invoke sys.out_cstr
+                        s_off += 4
+                    elseif tmp >=u 2 then
+                        addr.near @a0, s_cp_ld16
+                        invoke sys.out_cstr
+                        if s_off ~= 0 then
+                            addr.near @a0, s_plus_sp
+                            invoke sys.out_cstr
+                            a0 := s_off
+                            invoke sys.out_u64
+                        end
+                        addr.near @a0, s_rbrack_nl
+                        invoke sys.out_cstr
+                        addr.near @a0, s_cp_st16
+                        invoke sys.out_cstr
+                        if s_off ~= 0 then
+                            addr.near @a0, s_plus_sp
+                            invoke sys.out_cstr
+                            a0 := s_off
+                            invoke sys.out_u64
+                        end
+                        addr.near @a0, s_cp_eq_a0
+                        invoke sys.out_cstr
+                        s_off += 2
+                    else
+                        addr.near @a0, s_cp_ld8
+                        invoke sys.out_cstr
+                        if s_off ~= 0 then
+                            addr.near @a0, s_plus_sp
+                            invoke sys.out_cstr
+                            a0 := s_off
+                            invoke sys.out_u64
+                        end
+                        addr.near @a0, s_rbrack_nl
+                        invoke sys.out_cstr
+                        addr.near @a0, s_cp_st8
+                        invoke sys.out_cstr
+                        if s_off ~= 0 then
+                            addr.near @a0, s_plus_sp
+                            invoke sys.out_cstr
+                            a0 := s_off
+                            invoke sys.out_u64
+                        end
+                        addr.near @a0, s_cp_eq_a0
+                        invoke sys.out_cstr
+                        s_off += 1
+                    end
+                end
+            else
+                // Inline 8-byte copy loop for large aggregates (> 64 bytes)
+                invoke alloc_lbl
+                s_lbl := r0
+                movi @tmp2, 65535
+                if s_sz <=u tmp2 then
+                    addr.near @a0, s_a1_eq
+                else
+                    addr.near @a0, s_movi_a1
+                end
+                invoke sys.out_cstr
+                a0 := s_sz
+                invoke sys.out_u64
+                invoke sys.out_nl
+                addr.near @a0, s_lbl_def
+                invoke sys.out_cstr
+                a0 := s_lbl
+                invoke sys.out_u64
+                addr.near @a0, s_colon_nl
+                invoke sys.out_cstr
+                addr.near @a0, s_cloop_body
+                invoke sys.out_cstr
+                a0 := s_lbl
+                invoke sys.out_u64
+                invoke sys.out_nl
+                addr.near @a0, s_end_nl
+                invoke sys.out_cstr
+                // Constant-offset tail (0..6 bytes) if s_sz & 7 ~= 0
+                s_off = 0
+                tmp := s_sz
+                tmp &= 4
+                if tmp ~= 0 then
+                    addr.near @a0, s_cp_ld32
+                    invoke sys.out_cstr
+                    addr.near @a0, s_rbrack_nl
+                    invoke sys.out_cstr
+                    addr.near @a0, s_cp_st32
+                    invoke sys.out_cstr
+                    addr.near @a0, s_cp_eq_a0
+                    invoke sys.out_cstr
+                    s_off += 4
+                end
+                tmp := s_sz
+                tmp &= 2
+                if tmp ~= 0 then
+                    addr.near @a0, s_cp_ld16
+                    invoke sys.out_cstr
+                    if s_off ~= 0 then
+                        addr.near @a0, s_plus_sp
+                        invoke sys.out_cstr
+                        a0 := s_off
+                        invoke sys.out_u64
+                    end
+                    addr.near @a0, s_rbrack_nl
+                    invoke sys.out_cstr
+                    addr.near @a0, s_cp_st16
+                    invoke sys.out_cstr
+                    if s_off ~= 0 then
+                        addr.near @a0, s_plus_sp
+                        invoke sys.out_cstr
+                        a0 := s_off
+                        invoke sys.out_u64
+                    end
+                    addr.near @a0, s_cp_eq_a0
+                    invoke sys.out_cstr
+                    s_off += 2
+                end
+                tmp := s_sz
+                tmp &= 1
+                if tmp ~= 0 then
+                    addr.near @a0, s_cp_ld8
+                    invoke sys.out_cstr
+                    if s_off ~= 0 then
+                        addr.near @a0, s_plus_sp
+                        invoke sys.out_cstr
+                        a0 := s_off
+                        invoke sys.out_u64
+                    end
+                    addr.near @a0, s_rbrack_nl
+                    invoke sys.out_cstr
+                    addr.near @a0, s_cp_st8
+                    invoke sys.out_cstr
+                    if s_off ~= 0 then
+                        addr.near @a0, s_plus_sp
+                        invoke sys.out_cstr
+                        a0 := s_off
+                        invoke sys.out_u64
+                    end
+                    addr.near @a0, s_cp_eq_a0
+                    invoke sys.out_cstr
+                end
+            end
+        .done:
+        end
+        ret
+    end
+
 contract store_typed_t1_t0
     inputs    abi.arg0, state
     outputs   none
@@ -1673,9 +1885,21 @@ end
 align 4
 store_typed_t1_t0:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0, sz @ abi.t0
-        frame save abi.lr, align 16
+        let a0 @ abi.arg0, r0 @ abi.ret0, sz @ abi.t0, knd @ abi.t1
+        let s_tid @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_tid := a0
             invoke sema.type_ptr
+            knd = mem32[r0 + defs.TypeDesc.kind]
+            if knd == defs.TY_STRUCT then
+                a0 := s_tid
+                invoke copy_agg_t1_t0
+                goto .done
+            elseif knd == defs.TY_ARRAY then
+                a0 := s_tid
+                invoke copy_agg_t1_t0
+                goto .done
+            end
             sz = mem32[r0 + defs.TypeDesc.size]
             match sz
             when 1 then
@@ -1688,6 +1912,7 @@ store_typed_t1_t0:
                 addr.near @a0, s_st_64
             end
             invoke sys.out_cstr
+        .done:
         end
         ret
     end
@@ -8571,8 +8796,27 @@ stmt:
                     a1 := s_depth
                     invoke expr
                     op = mem64[stack + frame.lbl_h]
-                    a0 = mem32[op + defs.Sym.slot]
-                    invoke store_slot_t0
+                    a0 = mem32[op + defs.Sym.type_id]
+                    invoke sema.type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.kind]
+                    if kind == defs.TY_STRUCT then
+                        goto .loc_copy_agg
+                    elseif kind == defs.TY_ARRAY then
+                    .loc_copy_agg:
+                        addr.near @a0, s_addr_t1_l
+                        invoke sys.out_cstr
+                        op = mem64[stack + frame.lbl_h]
+                        a0 = mem32[op + defs.Sym.slot]
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                        op = mem64[stack + frame.lbl_h]
+                        a0 = mem32[op + defs.Sym.type_id]
+                        invoke copy_agg_t1_t0
+                    else
+                        op = mem64[stack + frame.lbl_h]
+                        a0 = mem32[op + defs.Sym.slot]
+                        invoke store_slot_t0
+                    end
                 end
                 goto .done
             end
@@ -8740,6 +8984,29 @@ stmt:
                                 end
                             end
                         end
+                        op = mem64[stack + frame.lbl_h]
+                        a0 = mem32[op + defs.Sym.type_id]
+                        invoke sema.type_ptr
+                        op = mem32[r0 + defs.TypeDesc.kind]
+                        if op == defs.TY_STRUCT then
+                            goto .ident_copy_agg
+                        elseif op == defs.TY_ARRAY then
+                        .ident_copy_agg:
+                            a0 := s_aux2
+                            a1 := s_depth
+                            invoke expr
+                            addr.near @a0, s_addr_t1_l
+                            invoke sys.out_cstr
+                            op = mem64[stack + frame.lbl_h]
+                            a0 = mem32[op + defs.Sym.slot]
+                            invoke sys.out_u64
+                            invoke sys.out_nl
+                            op = mem64[stack + frame.lbl_h]
+                            a0 = mem32[op + defs.Sym.type_id]
+                            invoke copy_agg_t1_t0
+                            goto .done
+                        end
+                        kind = mem64[stack + frame.lbl_c]
                         if kind <u 5 then
                             a0 := s_aux2
                             op = mem64[stack + frame.lbl_h]
@@ -13346,6 +13613,18 @@ s_zloop_tail1:    byte "            mem8[t0] = a0", 10, 0
 s_t1_add_imm:     byte "            t1 += ", 0
 s_movi_a0:        byte "            movi @a0, ", 0
 s_t1_add_a0:      byte "            t1 += a0", 10, 0
+s_cp_ld64:        byte "            a0 = mem64[t0", 0
+s_cp_ld32:        byte "            a0 = mem32[t0", 0
+s_cp_ld16:        byte "            a0 = mem16[t0", 0
+s_cp_ld8:         byte "            a0 = mem8[t0", 0
+s_cp_st64:        byte "            mem64[t1", 0
+s_cp_st32:        byte "            mem32[t1", 0
+s_cp_st16:        byte "            mem16[t1", 0
+s_cp_st8:         byte "            mem8[t1", 0
+s_cp_eq_a0:       byte "] = a0", 10, 0
+s_a1_eq:          byte "            a1 = ", 0
+s_movi_a1:        byte "            movi @a1, ", 0
+s_cloop_body:     byte "            a0 = mem64[t0]", 10, "            mem64[t1] = a0", 10, "            t0 += 8", 10, "            t1 += 8", 10, "            a1 -= 8", 10, "            if a1 >=u 8 then", 10, "                goto .L", 0
 
 s_f32_neg:        byte "            t1 = 1", 10, "            t1 <<= 31", 10, "            t0 ~= t1", 10, "            t0:32 := t0:32", 10, 0
 s_f64_neg:        byte "            t1 = 1", 10, "            t1 <<= 63", 10, "            t0 ~= t1", 10, 0
