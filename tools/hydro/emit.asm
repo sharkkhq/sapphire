@@ -9786,12 +9786,21 @@ stmt:
                 addr.near @a0, s_colon_nl
                 invoke sys.out_cstr
 
-                // cond (direct inverted branch to .L<end>)
+                // cond (direct inverted branch to .L<end>; elide unreachable exit on `while true`)
                 a0 = mem32[s_np + defs.AstNode.a]
-                a1 := s_depth
-                a2 = 1
-                a3 = mem64[stack + frame.lbl_e]
-                invoke cond_branch
+                invoke parser.node_ptr
+                kind = mem32[r0 + defs.AstNode.kind]
+                op = mem64[r0 + defs.AstNode.val]
+                if kind ~= defs.NK_BOOL_LIT then
+                    goto .while_emit_cond
+                elseif op == 0 then
+                .while_emit_cond:
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a1 := s_depth
+                    a2 = 1
+                    a3 = mem64[stack + frame.lbl_e]
+                    invoke cond_branch
+                end
 
                 // body (not in tail position)
                 a0 = mem32[s_np + defs.AstNode.b]
@@ -10735,13 +10744,17 @@ func_contract:
             invoke sys.out_cstr
 
             // clobbers + stack_net 0 + end
-            // - Uses CPU FP ops -> abi.volatile, flags
+            // - Uses CPU FP ops or transitively calls FP-clobbering routine -> abi.volatile, flags
             // - Directly or transitively calls extern/wide-clobber func -> abi.volatile_gp, flags
             // - Pure portable Hydro (or calls tight-contract .asm imports) -> tight GP set
             a0 = mem64[state + defs.State.root_node]
             invoke parser.node_ptr
             s_i = mem32[r0 + defs.AstNode.flags]
             s_i &= defs.NFLG_USES_FP
+            if s_i == 0 then
+                s_i = mem32[s_sym + defs.Sym.flags]
+                s_i &= defs.SFLG_FP_CLOBBERS
+            end
             if s_i ~= 0 then
                 addr.near @a0, s_clobbers_fp_block
             else
@@ -11720,23 +11733,25 @@ has_region_decl:
     end
 
 // ast_calls_wide(node_id: arg0) -> 1 if AST contains any call to a SFLG_WIDE_CLOBBERS sym
+// ast_calls_wide(node_id: arg0, flag_mask: arg1, state) -> ret0 = 1 if subtree calls any symbol with (flags & flag_mask) ~= 0
 contract ast_calls_wide
-    inputs    abi.arg0, state
+    inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
 ast_calls_wide:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0
-        let s_np @ abi.s0, s_cur @ abi.s1
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_np @ abi.s0, s_cur @ abi.s1, s_mask @ abi.s2
         let kind @ abi.t0, tmp @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             if a0 == 0 then
                 r0 = 0
                 goto .done
             end
+            s_mask := a1
             invoke parser.node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
@@ -11746,7 +11761,7 @@ ast_calls_wide:
                 if a0 ~= 0 then
                     invoke sema.sym_ptr
                     tmp = mem32[r0 + defs.Sym.flags]
-                    tmp &= defs.SFLG_WIDE_CLOBBERS
+                    tmp &= s_mask
                     if tmp ~= 0 then
                         r0 = 1
                         goto .done
@@ -11755,6 +11770,7 @@ ast_calls_wide:
                 s_cur = mem32[s_np + defs.AstNode.b]
                 while s_cur ~= 0 do
                     a0 := s_cur
+                    a1 := s_mask
                     invoke ast_calls_wide
                     if r0 ~= 0 then
                         goto .done
@@ -11771,6 +11787,7 @@ ast_calls_wide:
                 s_cur = mem32[s_np + defs.AstNode.a]
                 while s_cur ~= 0 do
                     a0 := s_cur
+                    a1 := s_mask
                     invoke ast_calls_wide
                     if r0 ~= 0 then
                         goto .done
@@ -11787,6 +11804,7 @@ ast_calls_wide:
                 s_cur = mem32[s_np + defs.AstNode.d]
                 while s_cur ~= 0 do
                     a0 := s_cur
+                    a1 := s_mask
                     invoke ast_calls_wide
                     if r0 ~= 0 then
                         goto .done
@@ -11803,9 +11821,11 @@ ast_calls_wide:
                 tmp = mem64[s_np + defs.AstNode.val]
                 if tmp == 1 then
                     a0 = mem32[s_np + defs.AstNode.b]
+                    a1 := s_mask
                     invoke ast_calls_wide
                 elseif tmp == 2 then
                     a0 = mem32[s_np + defs.AstNode.c]
+                    a1 := s_mask
                     invoke ast_calls_wide
                 else
                     r0 = 0
@@ -11817,6 +11837,7 @@ ast_calls_wide:
                 s_cur = mem32[s_np + defs.AstNode.a]
                 while s_cur ~= 0 do
                     a0 := s_cur
+                    a1 := s_mask
                     invoke ast_calls_wide
                     if r0 ~= 0 then
                         goto .done
@@ -11831,6 +11852,7 @@ ast_calls_wide:
 
             if kind == defs.NK_MATCH then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
@@ -11838,6 +11860,7 @@ ast_calls_wide:
                 s_cur = mem32[s_np + defs.AstNode.b]
                 while s_cur ~= 0 do
                     a0 := s_cur
+                    a1 := s_mask
                     invoke ast_calls_wide
                     if r0 ~= 0 then
                         goto .done
@@ -11847,6 +11870,7 @@ ast_calls_wide:
                     s_cur = mem32[r0 + defs.AstNode.next]
                 end
                 a0 = mem32[s_np + defs.AstNode.c]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
@@ -11854,26 +11878,31 @@ ast_calls_wide:
             // Nodes with child .a only: NK_EXPR_STMT, NK_UNARY, NK_CAST, NK_FIELD, NK_RECORD_FIELD
             if kind == defs.NK_EXPR_STMT then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_UNARY then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_CAST then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_FIELD then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_RECORD_FIELD then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
@@ -11881,16 +11910,19 @@ ast_calls_wide:
             // Nodes with child .b only: NK_LOCAL, NK_LOCAL2, NK_WHEN_ARM
             if kind == defs.NK_LOCAL then
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_LOCAL2 then
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_WHEN_ARM then
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
@@ -11898,51 +11930,61 @@ ast_calls_wide:
             // Nodes with .a and .b: NK_ASSIGN, NK_WHILE, NK_RETURN, NK_BINARY, NK_INDEX
             if kind == defs.NK_ASSIGN then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
                 end
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_WHILE then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
                 end
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_RETURN then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
                 end
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_BINARY then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
                 end
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_INDEX then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
                 end
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
@@ -11950,31 +11992,37 @@ ast_calls_wide:
             // Nodes with .a, .b, and .c: NK_IF, NK_FOR_RANGE
             if kind == defs.NK_IF then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
                 end
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
                 end
                 a0 = mem32[s_np + defs.AstNode.c]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
             if kind == defs.NK_FOR_RANGE then
                 a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
                 end
                 a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_mask
                 invoke ast_calls_wide
                 if r0 ~= 0 then
                     goto .done
                 end
                 a0 = mem32[s_np + defs.AstNode.c]
+                a1 := s_mask
                 invoke ast_calls_wide
                 goto .done
             end
@@ -11985,20 +12033,20 @@ ast_calls_wide:
         ret
     end
 
-// Fixed-point propagation of SFLG_WIDE_CLOBBERS across all Hydro functions/methods
+// Fixed-point propagation of SFLG_WIDE_CLOBBERS and SFLG_FP_CLOBBERS across all Hydro functions/methods
 contract compute_wide_clobbers
     inputs    state
     outputs   none
-    clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
 compute_wide_clobbers:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0
-        let s_id @ abi.s0, s_cnt @ abi.s1, s_chg @ abi.s2, s_sym @ abi.s3
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_id @ abi.s0, s_cnt @ abi.s1, s_chg @ abi.s2, s_sym @ abi.s3, s_body @ abi.s4
         let kind @ abi.t0, flg @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_cnt = mem64[state + defs.State.sym_cnt]
             s_chg = 1
             while s_chg ~= 0 do
@@ -12020,11 +12068,6 @@ compute_wide_clobbers:
                 .check_fn:
                     flg = mem32[s_sym + defs.Sym.flags]
                     kind := flg
-                    kind &= defs.SFLG_WIDE_CLOBBERS
-                    if kind ~= 0 then
-                        goto .next_sym
-                    end
-                    kind := flg
                     kind &= defs.SFLG_HAS_CALLS
                     if kind == 0 then
                         goto .next_sym
@@ -12034,16 +12077,39 @@ compute_wide_clobbers:
                         goto .next_sym
                     end
                     invoke parser.node_ptr
-                    a0 = mem32[r0 + defs.AstNode.c]
-                    if a0 == 0 then
+                    s_body = mem32[r0 + defs.AstNode.c]
+                    if s_body == 0 then
                         goto .next_sym
                     end
-                    invoke ast_calls_wide
-                    if r0 ~= 0 then
-                        flg = mem32[s_sym + defs.Sym.flags]
-                        flg |= defs.SFLG_WIDE_CLOBBERS
-                        mem32[s_sym + defs.Sym.flags] = flg:32
-                        s_chg = 1
+
+                    flg = mem32[s_sym + defs.Sym.flags]
+                    kind := flg
+                    kind &= defs.SFLG_WIDE_CLOBBERS
+                    if kind == 0 then
+                        a0 := s_body
+                        a1 = defs.SFLG_WIDE_CLOBBERS
+                        invoke ast_calls_wide
+                        if r0 ~= 0 then
+                            flg = mem32[s_sym + defs.Sym.flags]
+                            flg |= defs.SFLG_WIDE_CLOBBERS
+                            mem32[s_sym + defs.Sym.flags] = flg:32
+                            s_chg = 1
+                        end
+                    end
+
+                    flg = mem32[s_sym + defs.Sym.flags]
+                    kind := flg
+                    kind &= defs.SFLG_FP_CLOBBERS
+                    if kind == 0 then
+                        a0 := s_body
+                        a1 = defs.SFLG_FP_CLOBBERS
+                        invoke ast_calls_wide
+                        if r0 ~= 0 then
+                            flg = mem32[s_sym + defs.Sym.flags]
+                            flg |= defs.SFLG_FP_CLOBBERS
+                            mem32[s_sym + defs.Sym.flags] = flg:32
+                            s_chg = 1
+                        end
                     end
 
                 .next_sym:

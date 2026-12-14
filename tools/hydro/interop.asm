@@ -283,6 +283,13 @@ contract scan_contract_clobbers
     stack_net 0
 end
 
+contract is_fp_clobber_tok
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
 contract load_import
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -404,6 +411,9 @@ s_pred_aarch64:   byte "aarch64", 0
 s_pred_arm64:     byte "arm64", 0
 s_pred_a64:       byte "a64", 0
 s_clobbers_kw:    byte "clobbers", 0
+s_abi_vol_tok:    byte "abi.volatile", 0
+s_abi_farg_pfx:   byte "abi.farg", 0
+s_abi_fret_pfx:   byte "abi.fret", 0
 s_outputs_kw:     byte "outputs", 0
 s_none_tok:       byte "none", 0
 s_size_tok:       byte "SIZE", 0
@@ -2245,6 +2255,96 @@ is_tight_clobber_tok:
         ret
     end
 
+// is_fp_clobber_tok(ptr: arg0, len: arg1) -> ret0 = 1 if token clobbers FP/vector regs
+// Recognizes: abi.volatile (exact), abi.farg*, abi.fret*, xmm*, ymm*, zmm*, v<d>*, s<d>*, d<d>*, q<d>*, h<d>*
+align 4
+is_fp_clobber_tok:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ptr @ abi.s0, s_len @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_ptr := a0
+            s_len := a1
+            if s_len == 0 then
+                r0 = 0
+                goto .ret
+            end
+
+            // Exact `abi.volatile` (note: `abi.volatile_gp` is GP-only, must NOT match!)
+            addr.near @a2, s_abi_vol_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                r0 = 1
+                goto .ret
+            end
+
+            // Prefix `abi.farg` or `abi.fret` (len >= 8)
+            if s_len >=u 8 then
+                a0 := s_ptr
+                a1 = 8
+                addr.near @a2, s_abi_farg_pfx
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = 1
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 = 8
+                addr.near @a2, s_abi_fret_pfx
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = 1
+                    goto .ret
+                end
+            end
+
+            // x86 vector regs: xmm*, ymm*, zmm* (len >= 4)
+            if s_len >=u 4 then
+                t0 = mem8[s_ptr]
+                if t0 == 'x' then
+                    goto .chk_mm
+                elseif t0 == 'y' then
+                    goto .chk_mm
+                elseif t0 == 'z' then
+                .chk_mm:
+                    t0 = mem8[s_ptr + 1]
+                    if t0 == 'm' then
+                        t0 = mem8[s_ptr + 2]
+                        if t0 == 'm' then
+                            t0 = mem8[s_ptr + 3]
+                            if t0 >=u '0' then
+                                if t0 <=u '9' then
+                                    r0 = 1
+                                    goto .ret
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            // AArch64 vector/FP regs: v0..v31, s0..s31, d0..d31, q0..q31, h0..h31 (len 2..3)
+            if s_len >=u 2 then
+                if s_len <=u 3 then
+                    t0 = mem8[s_ptr]
+                    t1 = mem8[s_ptr + 1]
+                    if t1 >=u '0' then
+                        if t1 <=u '9' then
+                            match t0
+                            when 'v', 's', 'd', 'q', 'h' then
+                                r0 = 1
+                                goto .ret
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+        .ret:
+        end
+        ret
+    end
+
 // scan_contract_clobbers(buf: arg0, end: arg1, mod_sym: arg2)
 scan_contract_clobbers:
     do
@@ -2651,6 +2751,17 @@ scan_contract_clobbers:
                     t0 |= 2
                     mem64[r0 + defs.Sym.aux] = t0
                 end
+                a0 = mem64[stack + frame.tstart]
+                a1 := s_p
+                a1 -= a0
+                invoke is_fp_clobber_tok
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.cur_sym]
+                    invoke sema.sym_ptr
+                    t0 = mem64[r0 + defs.Sym.aux]
+                    t0 |= 4
+                    mem64[r0 + defs.Sym.aux] = t0
+                end
             end
             a0 := s_p
             a1 := s_lend
@@ -2680,6 +2791,13 @@ scan_contract_clobbers:
                         t1 &= ~defs.SFLG_WIDE_CLOBBERS
                         mem32[r0 + defs.Sym.flags] = t1:32
                     end
+                    t1 := t0
+                    t1 &= 4
+                    if t1 ~= 0 then
+                        t1:32 = mem32[r0 + defs.Sym.flags]
+                        t1 |= defs.SFLG_FP_CLOBBERS
+                        mem32[r0 + defs.Sym.flags] = t1:32
+                    end
                     t0 = 0
                     mem64[r0 + defs.Sym.aux] = t0
                 elseif t0 == defs.SYMK_STRUCT then
@@ -2694,6 +2812,13 @@ scan_contract_clobbers:
                         if t0 == 1 then
                             t1:32 = mem32[r0 + defs.Sym.flags]
                             t1 &= ~defs.SFLG_WIDE_CLOBBERS
+                            mem32[r0 + defs.Sym.flags] = t1:32
+                        end
+                        t1 := t0
+                        t1 &= 4
+                        if t1 ~= 0 then
+                            t1:32 = mem32[r0 + defs.Sym.flags]
+                            t1 |= defs.SFLG_FP_CLOBBERS
                             mem32[r0 + defs.Sym.flags] = t1:32
                         end
                         t0 = 0
@@ -6214,6 +6339,21 @@ collect_hydro_exports:
                     t1 |= defs.SFLG_EXTERN_ASM
                     t1 |= defs.SFLG_WIDE_CLOBBERS
                     mem32[r0 + defs.Sym.flags] = t1:32
+                    a0 = mem64[state + defs.State.root_node]
+                    if a0 ~= 0 then
+                        invoke parser.node_ptr
+                        t0:32 = mem32[r0 + defs.AstNode.flags]
+                        t0 &= defs.NFLG_USES_FP
+                        if t0 ~= 0 then
+                            a0 := a2
+                            invoke sema.sym_ptr
+                            t1:32 = mem32[r0 + defs.Sym.flags]
+                            t1 |= defs.SFLG_FP_CLOBBERS
+                            mem32[r0 + defs.Sym.flags] = t1:32
+                        end
+                    end
+                    a0 := a2
+                    invoke sema.sym_ptr
                     t1 = mem64[stack + frame.mhead]
                     mem32[r0 + defs.Sym.next_field] = t1:32
                     mem64[stack + frame.mhead] = a2
@@ -6271,6 +6411,17 @@ collect_hydro_exports:
                 t0 |= defs.SFLG_EXTERN_ASM
                 t0 |= defs.SFLG_WIDE_CLOBBERS
                 mem32[s_sym + defs.Sym.flags] = t0:32
+                a0 = mem64[state + defs.State.root_node]
+                if a0 ~= 0 then
+                    invoke parser.node_ptr
+                    t0:32 = mem32[r0 + defs.AstNode.flags]
+                    t0 &= defs.NFLG_USES_FP
+                    if t0 ~= 0 then
+                        t0:32 = mem32[s_sym + defs.Sym.flags]
+                        t0 |= defs.SFLG_FP_CLOBBERS
+                        mem32[s_sym + defs.Sym.flags] = t0:32
+                    end
+                end
                 a0 := s_mod
                 invoke sema.sym_ptr
                 t0 = mem64[r0 + defs.Sym.val]

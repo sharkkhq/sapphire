@@ -516,6 +516,7 @@ SFLG_ADDR_TAKEN    = 32    // local had &x taken
 SFLG_HAS_CALLS     = 64    // function makes calls
 SFLG_WIDE_CLOBBERS = 128   // function may clobber beyond tight portable GP set (needs abi.volatile_gp)
 SFLG_EXPORT        = 256   // module-level exported symbol (function/method/struct/enum/const)
+SFLG_FP_CLOBBERS   = 512   // function directly or transitively clobbers FP/vector regs (needs abi.volatile)
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.

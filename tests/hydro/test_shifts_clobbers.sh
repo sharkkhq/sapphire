@@ -492,4 +492,69 @@ EOF
 "$KY" check --target sysv_x64,aapcs64 --contracts -I "$TMP" "$TMP/matrix_harness.asm"
 echo "  PASS: clobber_matrix strict contracts PROVEN on both sysv_x64 and aapcs64"
 
+echo "=== 4. Issue #159: Transitive FP Clobber Propagation Across .asm Imports & while-true Return ==="
+cat > "$TMP/fp_provider.hydro" << 'EOF'
+region text
+export function fp_mix(a: u64, b: u64): u64
+    local fa: f64 = a as f64
+    local fb: f64 = b as f64
+    return (fa + fb) as u64
+end
+end
+EOF
+run_x64 "$TMP/hydro_x64" compile "$TMP/fp_provider.hydro" -o "$TMP/fp_provider.asm"
+
+cat > "$TMP/fp_consumer.hydro" << 'EOF'
+import "std/math_f64_bits.asm" as fb
+import "fp_provider.asm" as fp_prov
+region text
+export function call_std_fp(x: u64, y: u64): u64
+    return fb.add(x, y)
+end
+export function call_hydro_fp(x: u64, y: u64): u64
+    return fp_prov.fp_mix(x, y)
+end
+export function transitive_fp(x: u64, y: u64): u64
+    return call_hydro_fp(x, y)
+end
+export function unrelated_pure_gp(x: u64): u64
+    return x + 1
+end
+export function while_true_ret(n: u64): u64
+    local i: u64 = 0
+    while true do
+        if i >= n then
+            return i
+        end
+        i += 1
+    end
+end
+end
+EOF
+
+run_a64 "$TMP/hydro_a64" compile --reproducible -I "$TMP" "$TMP/fp_consumer.hydro" -o "$TMP/fp_consumer_a64.asm"
+run_x64 "$TMP/hydro_x64" compile --reproducible -I "$TMP" "$TMP/fp_consumer.hydro" -o "$TMP/fp_consumer.asm"
+cmp "$TMP/fp_consumer_a64.asm" "$TMP/fp_consumer.asm"
+
+check_fp_clobbers() {
+    local fn="$1"
+    local expect="$2"
+    local line
+    line="$(awk -v fn="contract $fn" '$0 == fn { in_c=1; next } in_c && /^end$/ { in_c=0 } in_c && /clobbers/ { print; exit }' "$TMP/fp_consumer.asm")"
+    if ! printf '%s\n' "$line" | grep -qF "$expect"; then
+        echo "  FAIL: contract $fn clobbers mismatch: got '$line', expected '$expect'"
+        exit 1
+    fi
+    echo "  PASS: contract $fn -> $line"
+}
+
+check_fp_clobbers "call_std_fp"       "abi.volatile, flags"
+check_fp_clobbers "call_hydro_fp"     "abi.volatile, flags"
+check_fp_clobbers "transitive_fp"     "abi.volatile, flags"
+check_fp_clobbers "unrelated_pure_gp" "$TIGHT_CLOB"
+check_fp_clobbers "while_true_ret"    "$TIGHT_CLOB"
+
+"$KY" check --target sysv_x64,aapcs64 --check-unemitted --contracts -I "$TMP" "$TMP/fp_consumer.asm" >/dev/null
+echo "  PASS: Issue #159 FP clobber propagation & while-true non-void return PROVEN on sysv_x64 and aapcs64"
+
 echo "=== ALL HYDRO SHIFTS & CLOBBERS TESTS PASSED ==="
