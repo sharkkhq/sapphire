@@ -4,8 +4,9 @@ Inherits root `AGENTS.md`. Rules below govern compiler development in `src/`.
 
 ## Parallel Build Safety
 - Never overwrite `./sapphire` while other builds or tests may run concurrently.
-- Stage Stage-0 → Stage-1 → Stage-2 in `/tmp/` and verify byte-identity before promoting:
-  `./bootstrap/sapphire build --target sysv_x64 src/sapphire.asm -o /tmp/sapphire_s1 && chmod +x /tmp/sapphire_s1 && /tmp/sapphire_s1 build --target sysv_x64 src/sapphire.asm -o /tmp/sapphire_s2 && cmp /tmp/sapphire_s1 /tmp/sapphire_s2`
+- Stage Stage-0 → Stage-1 → Stage-2 in `/tmp/` using host ABI (`sysv_x64`, `aapcs64`, or `darwin_a64`) and verify byte-identity before promoting:
+  `./bootstrap/sapphire build --target ${HOST_ABI:-sysv_x64} src/sapphire.asm -o /tmp/sapphire_s1 && chmod +x /tmp/sapphire_s1 && /tmp/sapphire_s1 build --target ${HOST_ABI:-sysv_x64} src/sapphire.asm -o /tmp/sapphire_s2 && cmp /tmp/sapphire_s1 /tmp/sapphire_s2`
+  (on `darwin_a64`, copy `s1` to `s1.run` and `codesign -s - -f -i sapphire /tmp/sapphire_s1.run` before executing so unsigned `s1 == s2` holds).
 
 ## `bootstrap/` Submodule Parity (`sharkkhq/kyogre-c17`)
 - Any syntax, directive, or rule change used by `src/` or C17-tested `std/` must land in `bootstrap/src/` first: run `make bootstrap && make -C bootstrap test`, commit & push inside `bootstrap/`, then apply the matching `src/` change, run `make`, and stage the `bootstrap` submodule bump.
@@ -16,7 +17,7 @@ Inherits root `AGENTS.md`. Rules below govern compiler development in `src/`.
 - **Frontend/ABI/portable:** `lexer.asm`, `expr.asm`, `ieee.asm`, `core*.asm`, `ext.asm`, `frames.asm`.
 - **ISA codecs:** `x86_*.asm`, `a64_*.asm` — prefer table-driven `lookup_tbl`/`lookup_tbl_ci` and shared encode/decode `rev_lookup_tbl` over `if`/string ladders.
 - **Shaders:** `shader.asm` → `std/gpu/{shader_ir,adreno/ir3,amd/rdna,apple/msl,intel/eu,nvidia/sass*,spirv}.asm`.
-- **Outputs/provenance:** `elf64_obj.asm`, `exe*.asm`, `macho_sign.asm`, `debug_info.asm`.
+- **Outputs/provenance:** `elf64_obj.asm` (`--emit obj`), `exe*.asm` (`--emit exe`/`exe-lib`), `macho_sign.asm` (`--sign-macho`), `debug_info.asm` (`--defogger`).
 - **Advisor/prover:** `advise*.asm` (contracts, rules, intent, lint, fmt, fix).
 
 ## Critical Invariants
@@ -27,8 +28,6 @@ Inherits root `AGENTS.md`. Rules below govern compiler development in `src/`.
 ## Verification
 - **Self-host fixed point:** `make` and `bash tests/test_selfhost.sh`.
 - **Byte-identity regression sweep:** `make identity OLD=/path/to/baseline`.
-- **ISA oracles** (required after encoder/disassembler edits):
-  - `python3 tools/isa_audit/x86_gp.py --full` (uses `./sapphire`)
-  - `SAPPHIRE=./sapphire python3 tools/isa_audit/x86_simd.py`
-  - `python3 tools/isa_audit/a64_base.py --sapphire ./sapphire`
-  - `python3 tools/isa_audit/a64_fpsimd.py --sapphire ./sapphire`
+- **ISA oracles** (required after encoder/disassembler edits; requires `llvm-mc` / cross-binutils; promote `./sapphire` first because `x86_gp.py` hardcodes `./sapphire`):
+  - Fast sweep: `make test-isa`
+  - Exhaustive: `bash tests/test_isa_x86_gp.sh --full`, `bash tests/test_isa_x86_simd.sh --full`, `bash tests/test_isa_a64_base.sh --full`, `bash tests/test_isa_a64_fpsimd.sh --full`.

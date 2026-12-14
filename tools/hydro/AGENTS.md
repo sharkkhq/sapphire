@@ -3,12 +3,10 @@
 Inherits root `AGENTS.md`. Applies to `tools/hydro/` compiler development and all `.hydro` sources and tests (including `tests/hydro/`).
 
 ## Writing `.hydro` Programs & Tests
-
 - **Strict typing:** No implicit conversions or truthiness — `if`/`while` require `bool`, casts require explicit `as`, and bitwise ops combined with comparisons must be parenthesized.
 - **Pointers & arrays:** No array-to-pointer decay and no `[]T` slices — pass `&arr[0]` and explicit `(ptr, len)`.
-- **Calls & returns:** Max 6 GP args; pass aggregates `>8` bytes by `*T` or `*const T`.
-- **Multi-return & C ABI:** Functions return 0–2 scalar/pointer values (`local v, _ = f(...)` — cannot silently drop a 2nd return); `export "c"` and `extern "c"` are limited to 0–1 return.
-- **Modules & layout:** Unexported items are private, and exported signatures cannot mention private types. Place code in `region text ... end` (0 bytes on import); keep top-level `module_version M, m, p` outside any `region`.
+- **Calls & returns:** Max 6 GP args; pass aggregates `>8` bytes by `*T` or `*const T`. Functions return 0–2 scalar/pointer values (`local v, _ = f(...)` — cannot silently drop a 2nd return); `export "c"` and `extern "c"` are limited to 0–1 return.
+- **Modules & layout:** Unexported items are private, and exported signatures cannot mention private types. Put code in `region text ... end` and keep top-level `module_version M, m, p` outside any `region`.
 - **Semantics:** Integer `/` and `%` never trap (`x/0 == 0`, `INT_MIN/-1 == INT_MIN`); `const` `/` and `%` are unsigned 64-bit. Structs default to `layout=c`; use `struct Name, packed` for byte-packed layout.
 - **Implemented surface** (do not trust older status banners in `docs/hydro-*.md` or `tools/hydro/README.md`):
   - CPU scalars + `f32`/`f64`, `*T`/`*const T`/`[N]T`, `struct` (incl. `packed`), `enum` + `match`/`when`, `type` aliases, `namespace`, `:method`, `const if`/`const for`, variable shifts.
@@ -17,21 +15,15 @@ Inherits root `AGENTS.md`. Applies to `tools/hydro/` compiler development and al
 - **Not yet implemented (do not write or emit):** `pin`, fixed vectors/swizzles (`f32x2..4`, `u32x2..4`, `i32x2..4`), `shader vertex`/`fragment`, `texture`, `defer`, `union`, function pointers.
 
 ## Compiler Invariants (`tools/hydro/*.asm`)
-
-- **Module map:**
-  - Entry & OS: `hydro.asm` (ELF64/Mach-O root), `hydro_exe.asm` + `os_ruby.asm` (capability-sandboxed `--emit exe`), `spine.asm`, `sys.asm`, `main.asm`.
-  - Pipeline: `defs.asm`, `lexer.asm`, `parser.asm`, `sema.asm`, `interop.asm`, `shader.asm`, `emit.asm`.
-- **Pin & ABI rules:** Never clobber pinned `state` (`abi.s5`: `r15` on `sysv_x64`, `x28` on `aapcs64`/`darwin_a64`) or `x8` on AArch64. Internal routines use at most `abi.s0..abi.s4` with `stack_net 0`.
+- **Module map:** Entry/OS: `hydro.asm` (ELF64/Mach-O root), `hydro_exe.asm` + `os_ruby.asm` (capability-sandboxed `--emit exe`), `spine.asm`, `sys.asm`, `main.asm`. Pipeline: `defs.asm`, `lexer.asm`, `parser.asm`, `sema.asm`, `interop.asm`, `shader.asm`, `emit.asm`.
+- **Pin & ABI rules:** `state` is pinned in `abi.s5` (never clobber); also preserve syscall-number regs (`x8` on `aapcs64`, `x16` on `darwin_a64`) across `sys.*` helpers whose contracts omit `abi.syscall_clobbers`. Internal routines use at most `abi.s0..abi.s4` with `stack_net 0`.
 - **OS seam parity:** Mirror any new `sys.*` helper in both `sys.asm` and `os_ruby.asm` so `hydro_exe.asm` builds cleanly.
 - **Paged tables:** `State.nodes`, `State.types`, and `State.syms` are 2-level paged directories — never index them as flat arrays.
-- **Clobber propagation:** Propagate `SFLG_WIDE_CLOBBERS` and `NFLG_USES_FP` transitively (`extern "c"`, wide `.asm` contracts, `popcnt*`, wide `asm portable`).
-- **Peephole safety:** In `emit.asm` peepholes on `sysv_x64`, guard `rdx` (`div`/`mod`) and `rcx` (variable shifts).
+- **Clobber & peephole safety:** Propagate `SFLG_WIDE_CLOBBERS` and `NFLG_USES_FP` transitively (`extern "c"`, wide `.asm` contracts, `popcnt*`, wide `asm portable`). In `emit.asm` peepholes on `sysv_x64`, guard `rdx` (`div`/`mod`) and `rcx` (variable shifts).
 - **Pruning:** Do not pass `--prune` on `hydro.asm` unless `spine.asm` header labels are explicitly rooted.
 - **Determinism:** `hydro_x64` and `hydro_a64` must emit byte-identical `.asm` (with `--reproducible`, `@hydro-tool` provenance uses a canonical digest; without it, only the `// @hydro-tool ` hash line differs). Never emit host paths, timestamps, or pointers.
 
 ## Build & Verification
-
-- `make hydro` — build native `./hydro`.
-- `make advise-hydro` — verify contracts on `aapcs64`, `sysv_x64`, and `darwin_a64`.
-- `make test-hydro` — runs only `tests/hydro/run.sh`.
-- **Full coverage:** Run `tests/hydro/test_*.sh`, `tests/test_hydro_prov.sh`, `tests/test_std_hydro_ffi_surface.sh`, or `make check`.
+- Build & compile: `make hydro`, then `./hydro compile <in.hydro> -o <out.asm>` (add `--reproducible` for host-independent provenance).
+- Contracts: `make advise-hydro` (verifies `aapcs64`, `sysv_x64`, and `darwin_a64`).
+- Tests: `make test-hydro` runs only `tests/hydro/run.sh`. For full coverage, run `make check` or `for t in tests/hydro/test_*.sh tests/test_hydro_prov.sh tests/test_std_hydro_ffi_surface.sh; do bash "$t"; done`.

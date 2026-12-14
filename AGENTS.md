@@ -4,7 +4,7 @@
 
 ## Style & Naming
 - **Plain English, prefix-free exports:** `import "path" as mod` namespaces symbols — write `map.get`, `sha256.init`, `unicode.display_width`, never `map.hm_get` or `sha256.sha256_init`.
-- **No C-isms or POSIX/GNU cruft:** Avoid `sz`/`cnt`/`ptr`/`ctx`/`buf`/`del`/`cap`/`foo_t`/`NULL` and `wcwidth`/`pread64`/`getopt`/`strcasecmp`. Use `u8..u64`, `i8..i64`, `f32`/`f64`, `usize`/`isize`, PascalCase structs, `0`/`1`, leading `_` for private helpers, `(ptr, len)` slices over C strings, and caller-owned storage over global state.
+- **No C-isms or POSIX/GNU cruft:** Avoid `sz`/`cnt`/`ctx`/`buf`/`del`/`cap`/`foo_t`/`NULL` and `wcwidth`/`pread64`/`getopt`/`strcasecmp`. Use `u8..u64`, `i8..i64`, `f32`/`f64`, `usize`/`isize`, `ptr`/`c_long`/`c_ulong`, PascalCase structs, `0`/`1`, leading `_` for private helpers, `(ptr, len)` slices over C strings, and caller-owned storage over global state.
 - **Formatting:** Single literal tab (`\t`) per block level in `.asm` and `.hydro`; no ASCII-art column padding. Auto-format with `./sapphire advise --fmt --fix <file.asm>`.
 
 ## Sapphire Ergonomics
@@ -13,14 +13,14 @@
 - **Imports & defaults:** Root files default to 64-bit mode (omit `if_arch x86 / bits 64 / end`). Rely on `std/` auto-resolution and `sapphire.toml` `[packages]` — never pass `-I .` or write fragile `../../` imports.
 
 ## High-Leverage Pitfalls
-- **Reserved keywords & register names:** Never use directives/keywords (`reserve`, `fill`, `emit`, `str`, `f32`, `f64`, `push`, `pop`, `frame`, `pin`, `match`, `when`, `goto`, `continue`, `break`, `stack`) or **any x86/AArch64 register name** (`b3`, `x11`, `ch`, `al`, `sp`, `lr`, `v0`) as labels, `let` bindings, or module aliases (e.g. `as blake3`, `as x11c`, `as fb`).
+- **Reserved keywords & register names:** Never use directives/keywords (`reserve`, `fill`, `emit`, `str`, `f32`, `f64`, `push`, `pop`, `frame`, `pin`, `match`, `when`, `goto`, `continue`, `break`, `stack`) or **any x86/AArch64 register name** (`fs`, `ds`, `cs`, `es`, `gs`, `ss`, `b3`/`b0..b31`, `s0..s31`, `d0..d31`, `q0..q31`, `x11`, `ch`, `al`, `sp`, `lr`, `v0`) as labels, `let` bindings, or module aliases (e.g. `as osfs`, `as blake3`, `as x11c`, `as fb`).
 - **ABI register overlaps & limits:** On `aapcs64`, `abi.arg0`/`abi.ret0` share `x0` (`arg1`/`ret1` share `x1`) — save or `assert_distinct` before writing `ret0`. On `win64_x64`, only 4 GP arg regs exist (`abi.arg0..arg3`).
-- **Pin-safety & 0-byte import:** Reusable libraries must emit 0 bytes on import (explicit `region` + caller `emit`) and never clobber `abi.s5` (`r15` on `sysv_x64`, `x28` on AArch64).
+- **Pin-safety & 0-byte import:** Reusable libraries must emit 0 bytes on import (explicit `region` + caller `emit`) and never touch `abi.s5`, `r15` (`sysv_x64`/`darwin_x64`/`win64_x64`), or `x28` (AArch64).
 
 ## Consumer Rules (`std/`, GPU, Hydro)
 - **Reuse `std/` first:** Look up existing modules in `std/manifest.toml`. Prefer unified cross-OS facades (`std/os/{audio,fs,io,net,poll,proc,sync,thread,time,vm,watch,window}.asm`, `std/crypto/random.asm`, `std/host_exe.asm`) and `import "exe/..."` for EXE1.
 - **Portable GPU shaders:** Declare `shader compute|vertex|fragment <name> ... end` (0 bytes), lower via `emit <name> as gpu.target`, and `import "std/gpu/backend.asm" as gpu` (`emit gpu.{core,compute,text,gfx}` across AMD RDNA2/3, Adreno A7xx, Apple MSL, Intel Gen9/Gen12/Xe/Xe2, NVIDIA SM30–SM80, SPIR-V). Use `<lbl>.*` and `gpu.*` metadata constants.
-- **Hydro (`.hydro`) unimplemented-spec guard:** Do **not** write or emit `pin`, fixed vectors/swizzles (`f32x2..4`, `u32x2..4`, `i32x2..4`), `shader vertex`/`fragment`, `texture`, `defer`, `union`, or function pointers — they are planned in `docs/hydro-*.md` but unimplemented in `./hydro`. Read `tools/hydro/AGENTS.md` before writing `.hydro` code.
+- **Hydro (`.hydro`):** Read `tools/hydro/AGENTS.md` before writing `.hydro` — several `docs/hydro-*.md` roadmap items (`pin`, fixed vectors, `shader vertex`/`fragment`, `texture`, `defer`, `union`, fn pointers) are unimplemented in `./hydro`.
 
 ## Repository Map
 - `src/` — Self-hosted toolchain (`./sapphire`): assembler, disassembler, ELF64/EXE1 writers, GPU shaders, `check`/`advise`/`--fmt`/`--fix`.
@@ -34,9 +34,10 @@
 ## Build & Verification
 ```bash
 make                                                                  # Bootstrap & verify byte-identical ./sapphire (s1 == s2)
+./sapphire build --target <abi> <file.asm> -o <out>                   # Assemble a standalone binary (add --gpu <gpu> for shaders)
 make check                                                            # Fast parallel verification gate (tools/run_suites.py --tier check)
 make check-full                                                       # Full pre-push gate (ISA --full, gpu, gfx, asan, fuzz, defogger)
-make test-selfhost | test-std | test-gpu | test-gfx | test-hydro      # Domain test suites
+make test-selfhost                                                    # Domain suites: also test-std, test-gpu, test-gfx, test-hydro
 ./sapphire check --target sysv_x64,aapcs64 --contracts --lint --fmt <file.asm>  # Strict gate: 0 violated, 0 unproven, 0 findings
 ./sapphire advise --diff <file.asm>                                   # Preview safe autofixes & formatting; --fix applies
 ```
