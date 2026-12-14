@@ -654,11 +654,16 @@ enum XeEngineClass
 	VIDEO_DECODE = 2
 	VIDEO_ENHANCE = 3
 	COMPUTE = 4
+	VM_BIND = 5
 end
+
+XE_MEM_REGION_CLASS_SYSMEM = 0
+XE_MEM_REGION_CLASS_VRAM   = 1
 
 XE_GEM_FLAG_DEFER_BACKING      = 1 << 0
 XE_GEM_FLAG_SCANOUT            = 1 << 1
 XE_GEM_FLAG_NEEDS_VISIBLE_VRAM = 1 << 2
+XE_GEM_FLAG_NO_COMPRESSION     = 1 << 3
 XE_GEM_CPU_CACHING_WB          = 1
 XE_GEM_CPU_CACHING_WC          = 2
 
@@ -677,6 +682,7 @@ end
 XE_VM_BIND_FLAG_READONLY  = 1 << 0
 XE_VM_BIND_FLAG_IMMEDIATE = 1 << 1
 XE_VM_BIND_FLAG_NULL      = 1 << 2
+XE_VM_BIND_FLAG_DUMPABLE  = 1 << 3
 
 XE_SYNC_TYPE_SYNCOBJ          = 0
 XE_SYNC_TYPE_TIMELINE_SYNCOBJ = 1
@@ -719,17 +725,44 @@ struct DrmXeGt
 	reference_clock:  u32
 	near_mem_regions: u64
 	far_mem_regions:  u64
-	reserved:         u64[8]
+	ip_ver_major:     u16
+	ip_ver_minor:     u16
+	ip_ver_rev:       u16
+	pad2:             u16
+	reserved:         u64[7]
 end
 assert DrmXeGt.SIZE == 96
 assert DrmXeGt.reference_clock == 12
 assert DrmXeGt.near_mem_regions == 16
+assert DrmXeGt.ip_ver_major == 32
+assert DrmXeGt.ip_ver_minor == 34
 
 struct DrmXeQueryGtList
 	num_gt: u32
 	pad:    u32
 end
 assert DrmXeQueryGtList.SIZE == 8
+
+struct DrmXeMemRegion
+	mem_class:        u16
+	instance:         u16
+	min_page_size:    u32
+	total_size:       u64
+	used:             u64
+	cpu_visible_size: u64
+	cpu_visible_used: u64
+	reserved:         u64[6]
+end
+assert DrmXeMemRegion.SIZE == 88
+assert DrmXeMemRegion.min_page_size == 4
+assert DrmXeMemRegion.total_size == 8
+assert DrmXeMemRegion.cpu_visible_size == 24
+
+struct DrmXeQueryMemRegions
+	num_mem_regions: u32
+	pad:             u32
+end
+assert DrmXeQueryMemRegions.SIZE == 8
 
 struct DrmXeGemCreate
 	extensions:  u64
@@ -816,6 +849,18 @@ struct DrmXeEngineClassInstance
 	pad:             u16
 end
 assert DrmXeEngineClassInstance.SIZE == 8
+
+struct DrmXeEngine
+	instance: DrmXeEngineClassInstance
+	reserved: u64[3]
+end
+assert DrmXeEngine.SIZE == 32
+
+struct DrmXeQueryEngines
+	num_engines: u32
+	pad:         u32
+end
+assert DrmXeQueryEngines.SIZE == 8
 
 struct DrmXeExecQueueCreate
 	extensions:     u64
@@ -1108,3 +1153,342 @@ assert DRM_IOCTL_NOUVEAU_GEM_NEW       == 0xc0306480
 assert DRM_IOCTL_NOUVEAU_GEM_CPU_PREP  == 0x40086482
 assert DRM_IOCTL_NOUVEAU_GEM_CPU_FINI  == 0x40046483
 assert DRM_IOCTL_NOUVEAU_GEM_INFO      == 0xc0286484
+
+// ============================================================================
+// Intel i915 DRM uAPI (<drm/i915_drm.h>, Gen8 Broadwell .. Gen12.7 MTL/DG2)
+// ============================================================================
+
+I915_PARAM_CHIPSET_ID             = 4
+I915_PARAM_HAS_ALIASING_PPGTT     = 18
+I915_PARAM_MMAP_VERSION           = 30
+I915_PARAM_HAS_EXEC_SOFTPIN       = 37
+I915_PARAM_MMAP_GTT_VERSION       = 40
+I915_PARAM_HAS_EXEC_BATCH_FIRST   = 48
+I915_PARAM_HAS_CONTEXT_ISOLATION  = 50
+I915_PARAM_CS_TIMESTAMP_FREQUENCY = 51
+
+I915_MEMORY_CLASS_SYSTEM = 0
+I915_MEMORY_CLASS_DEVICE = 1
+
+I915_GEM_CREATE_EXT_MEMORY_REGIONS = 0
+I915_GEM_CREATE_EXT_FLAG_NEEDS_CPU_ACCESS = 1 << 0
+
+I915_MMAP_WC = 1
+
+I915_MMAP_OFFSET_GTT   = 0
+I915_MMAP_OFFSET_WC    = 1
+I915_MMAP_OFFSET_WB    = 2
+I915_MMAP_OFFSET_UC    = 3
+I915_MMAP_OFFSET_FIXED = 4
+
+I915_CACHING_NONE    = 0
+I915_CACHING_CACHED  = 1
+I915_CACHING_DISPLAY = 2
+
+EXEC_OBJECT_WRITE                = 1 << 2
+EXEC_OBJECT_SUPPORTS_48B_ADDRESS = 1 << 3
+EXEC_OBJECT_PINNED               = 1 << 4
+EXEC_OBJECT_ASYNC                = 1 << 6
+
+I915_EXEC_DEFAULT        = 0
+I915_EXEC_RENDER         = 1
+I915_EXEC_NO_RELOC       = 1 << 11
+I915_EXEC_BATCH_FIRST    = 1 << 18
+I915_EXEC_FENCE_ARRAY    = 1 << 19
+I915_EXEC_USE_EXTENSIONS = 1 << 21
+
+I915_EXEC_FENCE_WAIT   = 1 << 0
+I915_EXEC_FENCE_SIGNAL = 1 << 1
+
+I915_CONTEXT_CREATE_FLAGS_USE_EXTENSIONS = 1 << 0
+I915_CONTEXT_CREATE_EXT_SETPARAM         = 0
+
+I915_CONTEXT_PARAM_GTT_SIZE = 3
+I915_CONTEXT_PARAM_VM       = 9
+I915_CONTEXT_PARAM_ENGINES  = 10
+
+I915_ENGINE_CLASS_RENDER        = 0
+I915_ENGINE_CLASS_COPY          = 1
+I915_ENGINE_CLASS_VIDEO         = 2
+I915_ENGINE_CLASS_VIDEO_ENHANCE = 3
+I915_ENGINE_CLASS_COMPUTE       = 4
+
+DRM_I915_QUERY_ENGINE_INFO    = 2
+DRM_I915_QUERY_MEMORY_REGIONS = 4
+
+struct DrmI915Getparam
+	param: i32
+	pad:   u32
+	value: u64
+end
+assert DrmI915Getparam.SIZE == 16
+assert DrmI915Getparam.value == 8
+
+struct DrmI915UserExtension
+	next_extension: u64
+	name:           u32
+	flags:          u32
+	rsvd:           u32[4]
+end
+assert DrmI915UserExtension.SIZE == 32
+assert DrmI915UserExtension.name == 8
+assert DrmI915UserExtension.flags == 12
+
+struct DrmI915GemCreate
+	size:   u64
+	handle: u32
+	pad:    u32
+end
+assert DrmI915GemCreate.SIZE == 16
+assert DrmI915GemCreate.handle == 8
+
+struct DrmI915GemMemoryClassInstance
+	memory_class:    u16
+	memory_instance: u16
+end
+assert DrmI915GemMemoryClassInstance.SIZE == 4
+
+struct DrmI915GemCreateExt
+	size:       u64
+	handle:     u32
+	flags:      u32
+	extensions: u64
+end
+assert DrmI915GemCreateExt.SIZE == 24
+assert DrmI915GemCreateExt.handle == 8
+assert DrmI915GemCreateExt.extensions == 16
+
+struct DrmI915GemCreateExtMemoryRegions
+	base:        DrmI915UserExtension
+	pad:         u32
+	num_regions: u32
+	regions:     u64
+end
+assert DrmI915GemCreateExtMemoryRegions.SIZE == 48
+assert DrmI915GemCreateExtMemoryRegions.num_regions == 36
+assert DrmI915GemCreateExtMemoryRegions.regions == 40
+
+struct DrmI915GemMmap
+	handle:   u32
+	pad:      u32
+	offset:   u64
+	size:     u64
+	addr_ptr: u64
+	flags:    u64
+end
+assert DrmI915GemMmap.SIZE == 40
+assert DrmI915GemMmap.addr_ptr == 24
+
+struct DrmI915GemMmapGtt
+	handle: u32
+	pad:    u32
+	offset: u64
+end
+assert DrmI915GemMmapGtt.SIZE == 16
+assert DrmI915GemMmapGtt.offset == 8
+
+struct DrmI915GemMmapOffset
+	handle:     u32
+	pad:        u32
+	offset:     u64
+	flags:      u64
+	extensions: u64
+end
+assert DrmI915GemMmapOffset.SIZE == 32
+assert DrmI915GemMmapOffset.offset == 8
+assert DrmI915GemMmapOffset.flags == 16
+
+struct DrmI915GemCaching
+	handle:  u32
+	caching: u32
+end
+assert DrmI915GemCaching.SIZE == 8
+
+struct DrmI915GemExecObject2
+	handle:           u32
+	relocation_count: u32
+	relocs_ptr:       u64
+	alignment:        u64
+	offset:           u64
+	flags:            u64
+	rsvd1:            u64
+	rsvd2:            u64
+end
+assert DrmI915GemExecObject2.SIZE == 56
+assert DrmI915GemExecObject2.offset == 24
+assert DrmI915GemExecObject2.flags == 32
+
+struct DrmI915GemExecFence
+	handle: u32
+	flags:  u32
+end
+assert DrmI915GemExecFence.SIZE == 8
+
+struct DrmI915GemExecbuffer2
+	buffers_ptr:        u64
+	buffer_count:       u32
+	batch_start_offset: u32
+	batch_len:          u32
+	dr1:                u32
+	dr4:                u32
+	num_cliprects:      u32
+	cliprects_ptr:      u64
+	flags:              u64
+	rsvd1:              u64
+	rsvd2:              u64
+end
+assert DrmI915GemExecbuffer2.SIZE == 64
+assert DrmI915GemExecbuffer2.buffer_count == 8
+assert DrmI915GemExecbuffer2.cliprects_ptr == 32
+assert DrmI915GemExecbuffer2.flags == 40
+assert DrmI915GemExecbuffer2.rsvd1 == 48
+
+struct DrmI915GemWait
+	bo_handle:  u32
+	flags:      u32
+	timeout_ns: i64
+end
+assert DrmI915GemWait.SIZE == 16
+assert DrmI915GemWait.timeout_ns == 8
+
+struct DrmI915GemContextCreate
+	ctx_id: u32
+	pad:    u32
+end
+assert DrmI915GemContextCreate.SIZE == 8
+
+struct DrmI915GemContextCreateExt
+	ctx_id:     u32
+	flags:      u32
+	extensions: u64
+end
+assert DrmI915GemContextCreateExt.SIZE == 16
+assert DrmI915GemContextCreateExt.extensions == 8
+
+struct DrmI915GemContextDestroy
+	ctx_id: u32
+	pad:    u32
+end
+assert DrmI915GemContextDestroy.SIZE == 8
+
+struct DrmI915GemContextParam
+	ctx_id: u32
+	size:   u32
+	param:  u64
+	value:  u64
+end
+assert DrmI915GemContextParam.SIZE == 24
+assert DrmI915GemContextParam.param == 8
+assert DrmI915GemContextParam.value == 16
+
+struct DrmI915GemContextCreateExtSetparam
+	base:  DrmI915UserExtension
+	param: DrmI915GemContextParam
+end
+assert DrmI915GemContextCreateExtSetparam.SIZE == 56
+assert DrmI915GemContextCreateExtSetparam.param == 32
+
+struct DrmI915GemVmControl
+	extensions: u64
+	flags:      u32
+	vm_id:      u32
+end
+assert DrmI915GemVmControl.SIZE == 16
+assert DrmI915GemVmControl.vm_id == 12
+
+struct DrmI915QueryItem
+	query_id: u64
+	length:   i32
+	flags:    u32
+	data_ptr: u64
+end
+assert DrmI915QueryItem.SIZE == 24
+assert DrmI915QueryItem.data_ptr == 16
+
+struct DrmI915Query
+	num_items: u32
+	flags:     u32
+	items_ptr: u64
+end
+assert DrmI915Query.SIZE == 16
+assert DrmI915Query.items_ptr == 8
+
+struct DrmI915EngineClassInstance
+	engine_class:    u16
+	engine_instance: u16
+end
+assert DrmI915EngineClassInstance.SIZE == 4
+
+struct DrmI915EngineInfo
+	engine:           DrmI915EngineClassInstance
+	rsvd0:            u32
+	flags:            u64
+	capabilities:     u64
+	logical_instance: u16
+	rsvd1:            u16[3]
+	rsvd2:            u64[3]
+end
+assert DrmI915EngineInfo.SIZE == 56
+
+struct DrmI915QueryEngineInfo
+	num_engines: u32
+	rsvd:        u32[3]
+end
+assert DrmI915QueryEngineInfo.SIZE == 16
+
+struct DrmI915MemoryRegionInfo
+	region:                       DrmI915GemMemoryClassInstance
+	rsvd0:                        u32
+	probed_size:                  u64
+	unallocated_size:             u64
+	probed_cpu_visible_size:      u64
+	unallocated_cpu_visible_size: u64
+	rsvd1:                        u64[6]
+end
+assert DrmI915MemoryRegionInfo.SIZE == 88
+assert DrmI915MemoryRegionInfo.probed_size == 8
+assert DrmI915MemoryRegionInfo.probed_cpu_visible_size == 24
+
+struct DrmI915QueryMemoryRegions
+	num_regions: u32
+	rsvd:        u32[3]
+end
+assert DrmI915QueryMemoryRegions.SIZE == 16
+
+DRM_IOCTL_I915_GETPARAM            = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915Getparam.SIZE            << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x06)
+DRM_IOCTL_I915_GEM_CREATE          = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemCreate.SIZE           << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x1b)
+DRM_IOCTL_I915_GEM_MMAP            = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemMmap.SIZE             << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x1e)
+DRM_IOCTL_I915_GEM_MMAP_GTT        = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemMmapGtt.SIZE          << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x24)
+DRM_IOCTL_I915_GEM_MMAP_OFFSET     = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemMmapOffset.SIZE       << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x24)
+DRM_IOCTL_I915_GEM_EXECBUFFER2     = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmI915GemExecbuffer2.SIZE      << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x29)
+DRM_IOCTL_I915_GEM_EXECBUFFER2_WR  = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemExecbuffer2.SIZE      << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x29)
+DRM_IOCTL_I915_GEM_WAIT            = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemWait.SIZE             << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x2c)
+DRM_IOCTL_I915_GEM_CONTEXT_CREATE  = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemContextCreate.SIZE    << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x2d)
+DRM_IOCTL_I915_GEM_CONTEXT_CREATE_EXT = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemContextCreateExt.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x2d)
+DRM_IOCTL_I915_GEM_CONTEXT_DESTROY = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmI915GemContextDestroy.SIZE   << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x2e)
+DRM_IOCTL_I915_GEM_SET_CACHING     = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmI915GemCaching.SIZE          << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x2f)
+DRM_IOCTL_I915_GEM_CONTEXT_GETPARAM = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemContextParam.SIZE    << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x34)
+DRM_IOCTL_I915_GEM_CONTEXT_SETPARAM = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemContextParam.SIZE    << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x35)
+DRM_IOCTL_I915_QUERY               = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915Query.SIZE               << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x39)
+DRM_IOCTL_I915_GEM_VM_CREATE       = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemVmControl.SIZE        << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x3a)
+DRM_IOCTL_I915_GEM_VM_DESTROY      = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmI915GemVmControl.SIZE        << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x3b)
+DRM_IOCTL_I915_GEM_CREATE_EXT      = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmI915GemCreateExt.SIZE        << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x3c)
+
+assert DRM_IOCTL_I915_GETPARAM               == 0xc0106446
+assert DRM_IOCTL_I915_GEM_CREATE             == 0xc010645b
+assert DRM_IOCTL_I915_GEM_MMAP               == 0xc028645e
+assert DRM_IOCTL_I915_GEM_MMAP_GTT           == 0xc0106464
+assert DRM_IOCTL_I915_GEM_MMAP_OFFSET        == 0xc0206464
+assert DRM_IOCTL_I915_GEM_EXECBUFFER2        == 0x40406469
+assert DRM_IOCTL_I915_GEM_EXECBUFFER2_WR     == 0xc0406469
+assert DRM_IOCTL_I915_GEM_WAIT               == 0xc010646c
+assert DRM_IOCTL_I915_GEM_CONTEXT_CREATE     == 0xc008646d
+assert DRM_IOCTL_I915_GEM_CONTEXT_CREATE_EXT == 0xc010646d
+assert DRM_IOCTL_I915_GEM_CONTEXT_DESTROY    == 0x4008646e
+assert DRM_IOCTL_I915_GEM_SET_CACHING        == 0x4008646f
+assert DRM_IOCTL_I915_GEM_CONTEXT_GETPARAM   == 0xc0186474
+assert DRM_IOCTL_I915_GEM_CONTEXT_SETPARAM   == 0xc0186475
+assert DRM_IOCTL_I915_QUERY                  == 0xc0106479
+assert DRM_IOCTL_I915_GEM_VM_CREATE          == 0xc010647a
+assert DRM_IOCTL_I915_GEM_VM_DESTROY         == 0x4010647b
+assert DRM_IOCTL_I915_GEM_CREATE_EXT         == 0xc018647c

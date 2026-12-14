@@ -42,6 +42,7 @@ PLANE_CTL_FMT_RGBX1010102 = 0x08 << 24
 PLANE_CTL_TILING_LINEAR = 0 << 10
 PLANE_CTL_TILING_X      = 1 << 10
 PLANE_CTL_TILING_Y      = 4 << 10
+PLANE_CTL_TILING_4      = 5 << 10
 
 // ============================================================================
 // Digital Display Interface (DDI) & Transcoder DDI Function Control
