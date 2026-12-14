@@ -720,11 +720,16 @@ assemble_file:
 			if t0 ~= 0 then
 				t1 = mem64[p3 + sapphire.SN_SIZE_B]
 				if t1 ~= 0 then
-					a0 = mem64[p3 + sapphire.SN_FILE]
-					a1 = mem64[p3 + sapphire.SN_LINE]
-					addr.near @a2, .m_after_nobits
-					invoke sys.diag_err
-					goto .em_nx
+					t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+					movi @t1, sapphire.ADVF_CHECK_UNEMITTED
+					t0 &= t1
+					if t0 == 0 then
+						a0 = mem64[p3 + sapphire.SN_FILE]
+						a1 = mem64[p3 + sapphire.SN_LINE]
+						addr.near @a2, .m_after_nobits
+						invoke sys.diag_err
+						goto .em_nx
+					end
 				end
 			end
 

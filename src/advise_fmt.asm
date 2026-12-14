@@ -92,6 +92,14 @@ contract scan_line_info
 	stack_net 0
 end
 
+contract fmt_grow_buf
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
 contract format_source
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   none
@@ -521,13 +529,52 @@ scan_line_info:
 // ============================================================================
 
 align 4
+// fmt_grow_buf(arg0=buf, arg1=used, arg2=cap, arg3=need) -> ret0=buf, ret1=cap
+// Ensures buf has space for used + need bytes, doubling capacity dynamically via sys.alloc.
+fmt_grow_buf:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let buf @ abi.s0, used @ abi.s1, cap @ abi.s2, req @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			buf = a0
+			used = a1
+			cap = a2
+			req = used
+			req += a3
+			if req <=u cap then
+				r0 = buf
+				r1 = cap
+				goto .fg_ret
+			end
+			if cap <u 64 then
+				cap = 64
+			end
+			while cap <u req do
+				cap <<= 1
+			end
+			a0 = cap
+			invoke sys.alloc
+			t0 = 0
+			while t0 <u used do
+				t1 = mem8[buf + t0]
+				mem8[r0 + t0] = t1
+				t0 += 1
+			end
+			r1 = cap
+			.fg_ret:
+		end
+		ret
+	end
+
+align 4
 // format_source(arg0=src, arg1=src_len, arg2=FmtResult*)
 format_source:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let src @ abi.s0, slen @ abi.s1, res @ abi.s2, pos @ abi.s3, out_buf @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_pos: u64, line_no: u64, depth: u64, after_lbl: u64, in_do: u64, in_bc: u64, blank_run: u64, blk_top: u64, raw_s: u64, raw_e: u64, trim_s: u64, trim_e: u64, target_tabs: u64, next_bc: u64, had_nl: u64, blk_kind: u8[64], blk_al: u8[64], linfo: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_pos: u64, out_cap: u64, blk_buf: u64, blk_cap: u64, line_no: u64, depth: u64, after_lbl: u64, in_do: u64, in_bc: u64, blank_run: u64, blk_top: u64, raw_s: u64, raw_e: u64, trim_s: u64, trim_e: u64, target_tabs: u64, next_bc: u64, had_nl: u64, p_kind: u64, p_al: u64, linfo: u8[64]), align 16
 			src = a0
 			slen = a1
 			res = a2
@@ -540,14 +587,20 @@ format_source:
 				t0 += 8
 			end
 
-			// Allocate output buffer (generous upper bound for tab expansion)
+			// Allocate dynamic output buffer and dynamic block stack (2 bytes per entry: kind, al)
 			a0 = slen
-			a0 <<= 2
+			a0 <<= 1
 			movi @t0, 4096
 			a0 += t0
+			mem64[stack + frame.out_cap] = a0
 			invoke sys.alloc
 			out_buf = r0
 			mem64[res + FR_OUT_BUF] = out_buf
+
+			a0 = 128
+			mem64[stack + frame.blk_cap] = a0
+			invoke sys.alloc
+			mem64[stack + frame.blk_buf] = r0
 
 			t0 = 0
 			mem64[stack + frame.out_pos] = t0
@@ -657,6 +710,14 @@ format_source:
 			if a1 == a0 then
 				t0 = mem64[stack + frame.in_bc]
 				if t0 ~= 0 then
+					a0 = out_buf
+					a1 = mem64[stack + frame.out_pos]
+					a2 = mem64[stack + frame.out_cap]
+					a3 = 2
+					invoke fmt_grow_buf
+					out_buf = r0
+					mem64[stack + frame.out_cap] = r1
+					mem64[res + FR_OUT_BUF] = out_buf
 					a2 = mem64[stack + frame.out_pos]
 					t1 = 10
 					mem8[out_buf + a2] = t1
@@ -667,6 +728,14 @@ format_source:
 					t0 += 1
 					mem64[stack + frame.blank_run] = t0
 					if t0 <=u 2 then
+						a0 = out_buf
+						a1 = mem64[stack + frame.out_pos]
+						a2 = mem64[stack + frame.out_cap]
+						a3 = 2
+						invoke fmt_grow_buf
+						out_buf = r0
+						mem64[stack + frame.out_cap] = r1
+						mem64[res + FR_OUT_BUF] = out_buf
 						a2 = mem64[stack + frame.out_pos]
 						t1 = 10
 						mem8[out_buf + a2] = t1
@@ -699,6 +768,17 @@ format_source:
 			// If currently inside multi-line /* ... */ block comment, preserve verbatim
 			t0 = mem64[stack + frame.in_bc]
 			if t0 ~= 0 then
+				a3 = mem64[stack + frame.trim_e]
+				t0 = mem64[stack + frame.raw_s]
+				a3 -= t0
+				a3 += 2
+				a0 = out_buf
+				a1 = mem64[stack + frame.out_pos]
+				a2 = mem64[stack + frame.out_cap]
+				invoke fmt_grow_buf
+				out_buf = r0
+				mem64[stack + frame.out_cap] = r1
+				mem64[res + FR_OUT_BUF] = out_buf
 				a0 = mem64[stack + frame.raw_s]
 				a1 = mem64[stack + frame.trim_e]
 				a2 = mem64[stack + frame.out_pos]
@@ -757,7 +837,8 @@ format_source:
 			t1 = mem64[stack + frame.blk_top]
 			if t1 >s 0 then
 				t1 -= 1
-				addr_stack @a0, frame.blk_kind
+				t1 <<= 1
+				a0 = mem64[stack + frame.blk_buf]
 				t0 = mem8[a0 + t1]
 			end
 			// t0 = top_blk (0 if stack empty)
@@ -799,19 +880,6 @@ format_source:
 						// `label: do`
 						t1 = mem64[stack + frame.depth]
 						mem64[stack + frame.target_tabs] = t1
-						// Push BLK_DO with saved_al = 0
-						t1 = mem64[stack + frame.blk_top]
-						if t1 <s 64 then
-							addr_stack @a0, frame.blk_kind
-							a1 = BLK_DO
-							mem8[a0 + t1] = a1
-							addr_stack @a0, frame.blk_al
-							a1 = 0
-							mem8[a0 + t1] = a1
-							t1 += 1
-							mem64[stack + frame.blk_top] = t1
-						end
-						t1 = mem64[stack + frame.depth]
 						t1 += 1
 						mem64[stack + frame.depth] = t1
 						t1 = mem64[stack + frame.in_do]
@@ -819,7 +887,10 @@ format_source:
 						mem64[stack + frame.in_do] = t1
 						t1 = 0
 						mem64[stack + frame.after_lbl] = t1
-						goto .fs_emit_line
+						t0 = BLK_DO
+						mem64[stack + frame.p_kind] = t0
+						mem64[stack + frame.p_al] = t1
+						goto .fs_push_blk_emit
 					else
 						// `label: <inline data/code>`
 						t1 = mem64[stack + frame.in_do]
@@ -849,8 +920,10 @@ format_source:
 				t1 = mem64[stack + frame.blk_top]
 				if t1 >s 0 then
 					t1 -= 1
-					addr_stack @a0, frame.blk_kind
-					t0 = mem8[a0 + t1]
+					a0 = mem64[stack + frame.blk_buf]
+					a1 = t1
+					a1 <<= 1
+					t0 = mem8[a0 + a1]
 					if t0 == BLK_MATCH_ARM then
 						mem64[stack + frame.blk_top] = t1
 						t0 = mem64[stack + frame.depth]
@@ -865,9 +938,10 @@ format_source:
 				if t1 >s 0 then
 					t1 -= 1
 					mem64[stack + frame.blk_top] = t1
-					addr_stack @a0, frame.blk_kind
+					t1 <<= 1
+					a0 = mem64[stack + frame.blk_buf]
 					t0 = mem8[a0 + t1]
-					addr_stack @a0, frame.blk_al
+					t1 += 1
 					a1 = mem8[a0 + t1]
 					if t0 == BLK_REGION then
 						t1 = mem64[stack + frame.depth]
@@ -918,7 +992,9 @@ format_source:
 				if t1 >s 0 then
 					t1 -= 1
 					mem64[stack + frame.blk_top] = t1
-					addr_stack @a0, frame.blk_al
+					t1 <<= 1
+					t1 += 1
+					a0 = mem64[stack + frame.blk_buf]
 					a1 = mem8[a0 + t1]
 					t0 = mem64[stack + frame.depth]
 					if t0 >s 0 then
@@ -946,8 +1022,10 @@ format_source:
 				t1 = mem64[stack + frame.blk_top]
 				if t1 >s 0 then
 					t1 -= 1
-					addr_stack @a0, frame.blk_kind
-					t0 = mem8[a0 + t1]
+					a0 = mem64[stack + frame.blk_buf]
+					a1 = t1
+					a1 <<= 1
+					t0 = mem8[a0 + a1]
 					if t0 == BLK_MATCH_ARM then
 						mem64[stack + frame.blk_top] = t1
 						t0 = mem64[stack + frame.depth]
@@ -969,20 +1047,14 @@ format_source:
 				addr.near @a2, kw_then
 				invoke tok_eq
 				if r0 ~= 0 then
-					t1 = mem64[stack + frame.blk_top]
-					if t1 <s 64 then
-						addr_stack @a0, frame.blk_kind
-						a1 = BLK_MATCH_ARM
-						mem8[a0 + t1] = a1
-						addr_stack @a0, frame.blk_al
-						a1 = mem64[stack + frame.after_lbl]
-						mem8[a0 + t1] = a1
-						t1 += 1
-						mem64[stack + frame.blk_top] = t1
-					end
 					t0 = mem64[stack + frame.depth]
 					t0 += 1
 					mem64[stack + frame.depth] = t0
+					t0 = BLK_MATCH_ARM
+					mem64[stack + frame.p_kind] = t0
+					t1 = mem64[stack + frame.after_lbl]
+					mem64[stack + frame.p_al] = t1
+					goto .fs_push_blk_emit
 				end
 				goto .fs_emit_line
 			end
@@ -998,8 +1070,10 @@ format_source:
 				t1 = mem64[stack + frame.blk_top]
 				if t1 >s 0 then
 					t1 -= 1
-					addr_stack @a0, frame.blk_kind
-					t0 = mem8[a0 + t1]
+					a0 = mem64[stack + frame.blk_buf]
+					a1 = t1
+					a1 <<= 1
+					t0 = mem8[a0 + a1]
 				end
 				if t0 == BLK_MATCH_ARM then
 					// Pop previous arm
@@ -1021,20 +1095,14 @@ format_source:
 					addr_stack @a2, frame.linfo
 					a0 = mem64[a2 + LI_HAS_GOTO]
 					if a0 == 0 then
-						t1 = mem64[stack + frame.blk_top]
-						if t1 <s 64 then
-							addr_stack @a0, frame.blk_kind
-							a1 = BLK_MATCH_ARM
-							mem8[a0 + t1] = a1
-							addr_stack @a0, frame.blk_al
-							a1 = mem64[stack + frame.after_lbl]
-							mem8[a0 + t1] = a1
-							t1 += 1
-							mem64[stack + frame.blk_top] = t1
-						end
 						t0 = mem64[stack + frame.depth]
 						t0 += 1
 						mem64[stack + frame.depth] = t0
+						t0 = BLK_MATCH_ARM
+						mem64[stack + frame.p_kind] = t0
+						t1 = mem64[stack + frame.after_lbl]
+						mem64[stack + frame.p_al] = t1
+						goto .fs_push_blk_emit
 					end
 				else
 					// Ordinary `else` (if / if_arch / if_abi / if_gpu / if_const)
@@ -1075,20 +1143,12 @@ format_source:
 			if r0 ~= 0 then
 				t0 = mem64[stack + frame.depth]
 				mem64[stack + frame.target_tabs] = t0
-				t1 = mem64[stack + frame.blk_top]
-				if t1 <s 64 then
-					addr_stack @a0, frame.blk_kind
-					a1 = BLK_REGION
-					mem8[a0 + t1] = a1
-					addr_stack @a0, frame.blk_al
-					a1 = 0
-					mem8[a0 + t1] = a1
-					t1 += 1
-					mem64[stack + frame.blk_top] = t1
-				end
 				t0 = 0
 				mem64[stack + frame.after_lbl] = t0
-				goto .fs_emit_line
+				mem64[stack + frame.p_al] = t0
+				t0 = BLK_REGION
+				mem64[stack + frame.p_kind] = t0
+				goto .fs_push_blk_emit
 			end
 
 			// 9. Opener: `do`
@@ -1102,23 +1162,16 @@ format_source:
 				a1 = mem64[stack + frame.after_lbl]
 				t0 += a1
 				mem64[stack + frame.target_tabs] = t0
-				t1 = mem64[stack + frame.blk_top]
-				if t1 <s 64 then
-					addr_stack @a0, frame.blk_kind
-					t0 = BLK_DO
-					mem8[a0 + t1] = t0
-					addr_stack @a0, frame.blk_al
-					mem8[a0 + t1] = a1
-					t1 += 1
-					mem64[stack + frame.blk_top] = t1
-				end
 				t0 = mem64[stack + frame.depth]
 				t0 += 1
 				mem64[stack + frame.depth] = t0
 				t0 = mem64[stack + frame.in_do]
 				t0 += 1
 				mem64[stack + frame.in_do] = t0
-				goto .fs_emit_line
+				t0 = BLK_DO
+				mem64[stack + frame.p_kind] = t0
+				mem64[stack + frame.p_al] = a1
+				goto .fs_push_blk_emit
 			end
 
 			// 10. Opener: `match`
@@ -1132,20 +1185,13 @@ format_source:
 				a1 = mem64[stack + frame.after_lbl]
 				t0 += a1
 				mem64[stack + frame.target_tabs] = t0
-				t1 = mem64[stack + frame.blk_top]
-				if t1 <s 64 then
-					addr_stack @a0, frame.blk_kind
-					t0 = BLK_MATCH
-					mem8[a0 + t1] = t0
-					addr_stack @a0, frame.blk_al
-					mem8[a0 + t1] = a1
-					t1 += 1
-					mem64[stack + frame.blk_top] = t1
-				end
 				t0 = mem64[stack + frame.depth]
 				t0 += 1
 				mem64[stack + frame.depth] = t0
-				goto .fs_emit_line
+				t0 = BLK_MATCH
+				mem64[stack + frame.p_kind] = t0
+				mem64[stack + frame.p_al] = a1
+				goto .fs_push_blk_emit
 			end
 
 			// 11. Opener: `struct`, `enum`, `contract`, `callback`, `dll_import` (BLK_DECL)
@@ -1159,21 +1205,13 @@ format_source:
 				mem64[stack + frame.target_tabs] = t0
 				t1 = 0
 				mem64[stack + frame.after_lbl] = t1
-				t1 = mem64[stack + frame.blk_top]
-				if t1 <s 64 then
-					addr_stack @a0, frame.blk_kind
-					t0 = BLK_DECL
-					mem8[a0 + t1] = t0
-					addr_stack @a0, frame.blk_al
-					t0 = 0
-					mem8[a0 + t1] = t0
-					t1 += 1
-					mem64[stack + frame.blk_top] = t1
-				end
+				mem64[stack + frame.p_al] = t1
 				t0 = mem64[stack + frame.depth]
 				t0 += 1
 				mem64[stack + frame.depth] = t0
-				goto .fs_emit_line
+				t0 = BLK_DECL
+				mem64[stack + frame.p_kind] = t0
+				goto .fs_push_blk_emit
 			end
 
 			// 12. Opener: `shader` (top-level block)
@@ -1187,21 +1225,13 @@ format_source:
 				mem64[stack + frame.target_tabs] = t0
 				t1 = 0
 				mem64[stack + frame.after_lbl] = t1
-				t1 = mem64[stack + frame.blk_top]
-				if t1 <s 64 then
-					addr_stack @a0, frame.blk_kind
-					t0 = BLK_GENERIC
-					mem8[a0 + t1] = t0
-					addr_stack @a0, frame.blk_al
-					t0 = 0
-					mem8[a0 + t1] = t0
-					t1 += 1
-					mem64[stack + frame.blk_top] = t1
-				end
+				mem64[stack + frame.p_al] = t1
 				t0 = mem64[stack + frame.depth]
 				t0 += 1
 				mem64[stack + frame.depth] = t0
-				goto .fs_emit_line
+				t0 = BLK_GENERIC
+				mem64[stack + frame.p_kind] = t0
+				goto .fs_push_blk_emit
 			end
 
 			// 13. Opener: `frame`, `repeat`, `if_arch`, `if_abi`, `if_gpu`, `if_const`
@@ -1215,20 +1245,13 @@ format_source:
 				a1 = mem64[stack + frame.after_lbl]
 				t0 += a1
 				mem64[stack + frame.target_tabs] = t0
-				t1 = mem64[stack + frame.blk_top]
-				if t1 <s 64 then
-					addr_stack @a0, frame.blk_kind
-					t0 = BLK_GENERIC
-					mem8[a0 + t1] = t0
-					addr_stack @a0, frame.blk_al
-					mem8[a0 + t1] = a1
-					t1 += 1
-					mem64[stack + frame.blk_top] = t1
-				end
 				t0 = mem64[stack + frame.depth]
 				t0 += 1
 				mem64[stack + frame.depth] = t0
-				goto .fs_emit_line
+				t0 = BLK_GENERIC
+				mem64[stack + frame.p_kind] = t0
+				mem64[stack + frame.p_al] = a1
+				goto .fs_push_blk_emit
 			end
 
 			// 14. Opener: `if ... then`
@@ -1248,20 +1271,13 @@ format_source:
 					a1 = mem64[stack + frame.after_lbl]
 					t0 += a1
 					mem64[stack + frame.target_tabs] = t0
-					t1 = mem64[stack + frame.blk_top]
-					if t1 <s 64 then
-						addr_stack @a0, frame.blk_kind
-						t0 = BLK_GENERIC
-						mem8[a0 + t1] = t0
-						addr_stack @a0, frame.blk_al
-						mem8[a0 + t1] = a1
-						t1 += 1
-						mem64[stack + frame.blk_top] = t1
-					end
 					t0 = mem64[stack + frame.depth]
 					t0 += 1
 					mem64[stack + frame.depth] = t0
-					goto .fs_emit_line
+					t0 = BLK_GENERIC
+					mem64[stack + frame.p_kind] = t0
+					mem64[stack + frame.p_al] = a1
+					goto .fs_push_blk_emit
 				end
 			end
 
@@ -1282,20 +1298,13 @@ format_source:
 					a1 = mem64[stack + frame.after_lbl]
 					t0 += a1
 					mem64[stack + frame.target_tabs] = t0
-					t1 = mem64[stack + frame.blk_top]
-					if t1 <s 64 then
-						addr_stack @a0, frame.blk_kind
-						t0 = BLK_GENERIC
-						mem8[a0 + t1] = t0
-						addr_stack @a0, frame.blk_al
-						mem8[a0 + t1] = a1
-						t1 += 1
-						mem64[stack + frame.blk_top] = t1
-					end
 					t0 = mem64[stack + frame.depth]
 					t0 += 1
 					mem64[stack + frame.depth] = t0
-					goto .fs_emit_line
+					t0 = BLK_GENERIC
+					mem64[stack + frame.p_kind] = t0
+					mem64[stack + frame.p_al] = a1
+					goto .fs_push_blk_emit
 				end
 			end
 
@@ -1305,8 +1314,10 @@ format_source:
 			t1 = mem64[stack + frame.blk_top]
 			if t1 >s 0 then
 				t1 -= 1
-				addr_stack @a0, frame.blk_kind
-				t0 = mem8[a0 + t1]
+				a0 = mem64[stack + frame.blk_buf]
+				a1 = t1
+				a1 <<= 1
+				t0 = mem8[a0 + a1]
 			end
 			if t0 == BLK_REGION then
 				t1 = mem64[stack + frame.after_lbl]
@@ -1331,6 +1342,27 @@ format_source:
 			t1 = mem64[stack + frame.after_lbl]
 			t0 += t1
 			mem64[stack + frame.target_tabs] = t0
+			goto .fs_emit_line
+
+			.fs_push_blk_emit:
+			a0 = mem64[stack + frame.blk_buf]
+			a1 = mem64[stack + frame.blk_top]
+			a1 <<= 1
+			a2 = mem64[stack + frame.blk_cap]
+			a3 = 2
+			invoke fmt_grow_buf
+			mem64[stack + frame.blk_buf] = r0
+			mem64[stack + frame.blk_cap] = r1
+			t1 = mem64[stack + frame.blk_top]
+			a1 = t1
+			a1 <<= 1
+			t0 = mem64[stack + frame.p_kind]
+			mem8[r0 + a1] = t0
+			a1 += 1
+			t0 = mem64[stack + frame.p_al]
+			mem8[r0 + a1] = t0
+			t1 += 1
+			mem64[stack + frame.blk_top] = t1
 
 			.fs_emit_line:
 			// Check if original leading whitespace exactly matches target_tabs '\t' bytes
@@ -1364,6 +1396,19 @@ format_source:
 			end
 
 			// Emit target_tabs '\t' + trimmed line + '\n'
+			a3 = mem64[stack + frame.trim_e]
+			t0 = mem64[stack + frame.trim_s]
+			a3 -= t0
+			t0 = mem64[stack + frame.target_tabs]
+			a3 += t0
+			a3 += 2
+			a0 = out_buf
+			a1 = mem64[stack + frame.out_pos]
+			a2 = mem64[stack + frame.out_cap]
+			invoke fmt_grow_buf
+			out_buf = r0
+			mem64[stack + frame.out_cap] = r1
+			mem64[res + FR_OUT_BUF] = out_buf
 			a2 = mem64[stack + frame.out_pos]
 			t1 = mem64[stack + frame.target_tabs]
 			t0 = 9
@@ -1390,6 +1435,14 @@ format_source:
 			goto .fs_line_loop
 
 			.fs_done:
+			a0 = out_buf
+			a1 = mem64[stack + frame.out_pos]
+			a2 = mem64[stack + frame.out_cap]
+			a3 = 1
+			invoke fmt_grow_buf
+			out_buf = r0
+			mem64[stack + frame.out_cap] = r1
+			mem64[res + FR_OUT_BUF] = out_buf
 			a2 = mem64[stack + frame.out_pos]
 			t0 = 0
 			mem8[out_buf + a2] = t0

@@ -90,7 +90,7 @@ contract parse_insn
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 1216
 	stack_net 0
 end
 
@@ -2192,15 +2192,20 @@ parse_insn:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let toks @ abi.s0, ntoks @ abi.s1, pos_ptr @ abi.s2, file @ abi.s3, insn @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pos: u64, cur_tok: u64, op_ptr: u64, op_idx: u64, mnem: u64, sfx: u64, len1: u64, len2: u64, txt: u64, tkind: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pos: u64, cur_tok: u64, op_ptr: u64, op_idx: u64, mnem: u64, sfx: u64, len1: u64, len2: u64, txt: u64, tkind: u64, buf: u8[392]), align 16
 			toks = a0
 			ntoks = a1
 			pos_ptr = a2
 			file = a3
 
-			a0 = AI_SIZE
-			invoke sys.alloc
-			insn = r0
+			// Stage into zeroed stack buffer; heap-allocate exact AI_OPS + nops * AO_SIZE at .ops_done
+			addr_stack @insn, frame.buf
+			t0 = 0
+			t1 = 0
+			while t0 <s AI_SIZE do
+				mem64[insn + t0] = t1
+				t0 += 8
+			end
 			mem64[insn + AI_FILE] = file
 
 			t0 = mem64[pos_ptr]
@@ -2787,7 +2792,18 @@ parse_insn:
 			.ops_done:
 			t0 = mem64[stack + frame.op_idx]
 			mem64[insn + AI_NOPS] = t0
-			r0 = insn
+			a0 = AO_SIZE
+			a0 *= t0
+			a0 += AI_OPS
+			mem64[stack + frame.len1] = a0
+			invoke sys.alloc
+			a1 = mem64[stack + frame.len1]
+			t0 = 0
+			while t0 <s a1 do
+				t1 = mem64[insn + t0]
+				mem64[r0 + t0] = t1
+				t0 += 8
+			end
 			goto .ret
 
 			.err_too_many:

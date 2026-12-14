@@ -1531,12 +1531,13 @@ is_simple_loop_region:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let cfg @ abi.s0, k @ abi.s1, backedge @ abi.s2, max_ins @ abi.s3, icnt @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_br: u64, ok: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(head: u64, allow_br: u64, ok: u64), align 16
 			t0 = 0
 			mem64[stack + frame.ok] = t0
 			if a1 <u a2 then
 				cfg = mem64[a0 + advise.AC_CFG]
 				k = a1
+				mem64[stack + frame.head] = a1
 				backedge = a2
 				max_ins = a3
 				mem64[stack + frame.allow_br] = a4
@@ -1581,6 +1582,41 @@ is_simple_loop_region:
 										t0 = 0
 										mem64[stack + frame.ok] = t0
 										break
+									end
+								elseif t1 == 2 then
+									// Allow loop-exit branches (target outside [head, backedge]), reject internal diamond/continue branches
+									a1 = mem64[stack + frame.head]
+									t1 = t0
+									t1 &= advise.CFM_COND
+									if t1 ~= 0 then
+										t1 = k
+										a0 = advise.CF_SIZE
+										t1 *= a0
+										t1 += cfg
+										a0 = mem64[t1 + advise.CF_SUCC1]
+										if a0 >=s a1 then
+											if a0 <=s backedge then
+												t0 = 0
+												mem64[stack + frame.ok] = t0
+												break
+											end
+										end
+									end
+									t1 = t0
+									t1 &= advise.CFM_UNCOND
+									if t1 ~= 0 then
+										t1 = k
+										a0 = advise.CF_SIZE
+										t1 *= a0
+										t1 += cfg
+										a0 = mem64[t1 + advise.CF_SUCC0]
+										if a0 >=s a1 then
+											if a0 <=s backedge then
+												t0 = 0
+												mem64[stack + frame.ok] = t0
+												break
+											end
+										end
 									end
 								end
 							end
@@ -1797,7 +1833,7 @@ check_accumulator_chain:
 								a1 = t1
 								a2 = idx
 								a3 = 32
-								a4 = 1
+								a4 = 2
 								invoke is_simple_loop_region
 								if r0 ~= 0 then
 									// Zero per-loop tracking arrays (96 qwords)
@@ -2263,7 +2299,25 @@ check_vectorization:
 															a2 = 0
 															while a2 <s a0 do
 																t1 = mem64[a1 + a64_enc.AO_KIND]
-																if t1 == a64_enc.AOP_MEM then
+																if t1 == a64_enc.AOP_VLIST then
+																	// Already vectorized NEON ld1/st1 loop
+																	t1 = 0
+																	mem64[stack + frame.has_mem] = t1
+																	goto .vec_p1_skip
+																end
+																if t1 == a64_enc.AOP_REG then
+																	t1 = mem64[a1 + a64_enc.AO_A]
+																	if t1 == a64_enc.RCLS_Q then
+																		t1 = 0
+																		mem64[stack + frame.has_mem] = t1
+																		goto .vec_p1_skip
+																	end
+																	if t1 == a64_enc.RCLS_V then
+																		t1 = 0
+																		mem64[stack + frame.has_mem] = t1
+																		goto .vec_p1_skip
+																	end
+																elseif t1 == a64_enc.AOP_MEM then
 																	t1 = 1
 																	mem64[stack + frame.has_mem] = t1
 																	t1 = mem64[a1 + a64_enc.AO_B]
@@ -2288,6 +2342,7 @@ check_vectorization:
 												end
 												k += 1
 											end
+											.vec_p1_skip:
 
 											// Pass 2: detect pointer bump (add base, 1..16) and counter decrement
 											t0 = mem64[stack + frame.has_mem]
@@ -3379,10 +3434,12 @@ check_unfused_setcc_branch:
 				t0 = mem64[a1 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
 				mem64[stack + frame.reg] = t0
 
-				// Skip x86 float ==/~= after ucomiss/ucomisd/comiss/comisd (NaN-sensitive)
-				if idx >s 0 then
-					a0 = idx
-					a0 -= 1
+				// Skip x86 float ==/~= after [v]ucomiss/[v]ucomisd/[v]comiss/[v]comisd (NaN-sensitive)
+				a0 = ctx
+				a1 = idx
+				invoke advise.find_single_entry_prev_insn
+				if r0 >=s 0 then
+					a0 := r0
 					invoke core.stmt_ptr
 					t0 = mem64[r0 + sapphire.SN_KIND]
 					if t0 == sapphire.STMT_INSN then
@@ -3986,10 +4043,14 @@ d_m_je:      byte "je", 0
 d_m_jz:      byte "jz", 0
 d_m_jne:     byte "jne", 0
 d_m_jnz:     byte "jnz", 0
-d_m_ucomiss: byte "ucomiss", 0
-d_m_ucomisd: byte "ucomisd", 0
-d_m_comiss:  byte "comiss", 0
-d_m_comisd:  byte "comisd", 0
+d_m_ucomiss:  byte "ucomiss", 0
+d_m_ucomisd:  byte "ucomisd", 0
+d_m_comiss:   byte "comiss", 0
+d_m_comisd:   byte "comisd", 0
+d_m_vucomiss: byte "vucomiss", 0
+d_m_vucomisd: byte "vucomisd", 0
+d_m_vcomiss:  byte "vcomiss", 0
+d_m_vcomisd:  byte "vcomisd", 0
 d_m_div:     byte "div", 0
 d_m_idiv:    byte "idiv", 0
 d_m_udiv:    byte "udiv", 0
@@ -4002,7 +4063,7 @@ align 8
 d_tbl_x_fpmov: qword d_m_movd - d_tbl_x_fpmov, d_m_movq - d_tbl_x_fpmov, d_m_vmovd - d_tbl_x_fpmov, d_m_vmovq - d_tbl_x_fpmov, 0
 d_tbl_a_cbz:   qword d_m_cbz - d_tbl_a_cbz, d_m_cbnz - d_tbl_a_cbz, 0
 d_tbl_a_beq:   qword d_m_beq - d_tbl_a_beq, d_m_bne - d_tbl_a_beq, 0
-d_tbl_x_ucomi: qword d_m_ucomiss - d_tbl_x_ucomi, d_m_ucomisd - d_tbl_x_ucomi, d_m_comiss - d_tbl_x_ucomi, d_m_comisd - d_tbl_x_ucomi, 0
+d_tbl_x_ucomi: qword d_m_ucomiss - d_tbl_x_ucomi, d_m_ucomisd - d_tbl_x_ucomi, d_m_comiss - d_tbl_x_ucomi, d_m_comisd - d_tbl_x_ucomi, d_m_vucomiss - d_tbl_x_ucomi, d_m_vucomisd - d_tbl_x_ucomi, d_m_vcomiss - d_tbl_x_ucomi, d_m_vcomisd - d_tbl_x_ucomi, 0
 d_tbl_x_jcc:   qword d_m_je - d_tbl_x_jcc, d_m_jz - d_tbl_x_jcc, d_m_jne - d_tbl_x_jcc, d_m_jnz - d_tbl_x_jcc, 0
 d_tbl_a_div:   qword d_m_udiv - d_tbl_a_div, d_m_sdiv - d_tbl_a_div, 0
 d_tbl_x_div:   qword d_m_div - d_tbl_x_div, d_m_idiv - d_tbl_x_div, 0

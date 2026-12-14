@@ -225,7 +225,7 @@ contract parse_insn
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1152
+	stack_max 1664
 	stack_net 0
 end
 contract cand_consider
@@ -1646,15 +1646,20 @@ parse_insn:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file: u64, nops: u64, cur_op: u64, txt: u64, tok_p: u64, st_idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file: u64, nops: u64, cur_op: u64, txt: u64, tok_p: u64, st_idx: u64, buf: u8[448]), align 16
 			p0 = a0                     // toks
 			p1 = a1                     // ntoks
 			p2 = a2                     // pos_ptr
 			mem64[stack + frame.file] = a3
 
-			a0 = XI_SIZE
-			invoke sys.alloc
-			p3 = r0                     // insn*
+			// Stage into zeroed stack buffer; heap-allocate exact XI_OPS + nops * XO_SIZE at .ops_done
+			addr_stack @p3, frame.buf
+			t0 = 0
+			t1 = 0
+			while t0 <s XI_SIZE do
+				mem64[p3 + t0] = t1
+				t0 += 8
+			end
 			t0 = mem64[stack + frame.file]
 			mem64[p3 + XI_FILE] = t0
 
@@ -1967,7 +1972,17 @@ parse_insn:
 			.ops_done:
 			t1 = mem64[stack + frame.nops]
 			mem64[p3 + XI_NOPS] = t1
-			r0 = p3
+			a0 = XO_SIZE
+			a0 *= t1
+			a0 += XI_OPS
+			p4 = a0
+			invoke sys.alloc
+			t0 = 0
+			while t0 <s p4 do
+				t1 = mem64[p3 + t0]
+				mem64[r0 + t0] = t1
+				t0 += 8
+			end
 			goto .ret
 
 			.err_mnem:
