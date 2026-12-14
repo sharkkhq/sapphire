@@ -109,8 +109,12 @@ struct ContractCheckCtx
 	own_peak:       u64         // own-frame peak stack depth (excludes callee stack_max)
 	saw_sp_copy:    u64         // 1 if function copied rsp/sp into a GP register
 	saw_probe:      u64         // 1 if function executed a 4096-byte page probe or chkstk
+	wrote_x18_st:   u64         // first Stmt* writing platform reg x18 on darwin_a64/win64_a64
+	redzone_st:     u64         // first Stmt* accessing below ABI red zone
+	noshadow_st:    u64         // first Stmt* calling external/callback on win64_x64 with sdepth < 32
+	unaligned_st:   u64         // first Stmt* calling with unaligned 16-byte stack depth
 end
-assert ContractCheckCtx.SIZE == 1320
+assert ContractCheckCtx.SIZE == 1352
 CCC_CTX            = ContractCheckCtx.ctx
 CCC_CONTRACTS      = ContractCheckCtx.contracts
 CCC_CONTRACT_LEN   = ContractCheckCtx.contract_len
@@ -169,6 +173,10 @@ CCC_EDGES          = ContractCheckCtx.edges
 CCC_OWN_PEAK       = ContractCheckCtx.own_peak
 CCC_SAW_SP_COPY    = ContractCheckCtx.saw_sp_copy
 CCC_SAW_PROBE      = ContractCheckCtx.saw_probe
+CCC_WROTE_X18_ST   = ContractCheckCtx.wrote_x18_st
+CCC_REDZONE_ST     = ContractCheckCtx.redzone_st
+CCC_NOSHADOW_ST    = ContractCheckCtx.noshadow_st
+CCC_UNALIGNED_ST   = ContractCheckCtx.unaligned_st
 CCC_SIZE           = ContractCheckCtx.SIZE
 
 // Step helper return codes
@@ -179,8 +187,7 @@ CC_ACT_JT   = 3                 // try_jumptable then next wl item
 CC_ACT_WL   = 4                 // next wl item without propagate
 CC_ACT_NEXT = 5                 // not handled by this helper, continue to next
 
-AO_SIZE_2        = 2 * a64_enc.AO_SIZE
-CC_ABI_DARWIN_A64 = 5
+AO_SIZE_2 = 2 * a64_enc.AO_SIZE
 
 // ============================================================================
 // Portable Contracts (26 self-contained routines contracted unconditionally;
@@ -394,7 +401,7 @@ contract cc_enqueue_merge
 end
 
 contract cc_apply_call_effects
-	inputs    abi.arg0, abi.arg1, abi.arg2
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	clobbers  abi.volatile_gp, flags
 	stack_max 128
 	stack_net 0
@@ -496,6 +503,13 @@ contract cc_step_x86_gen
 	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
 	stack_max 384
+	stack_net 0
+end
+contract cc_check_redzone
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
 	stack_net 0
 end
 contract check_contracts
@@ -3326,6 +3340,72 @@ cc_apply_call_effects:
 				end
 			end
 			.cace_snet:
+			// Per-ABI call-site safety checks (skip tail-jumps mode==4 and naked/raw_entry callers)
+			if mode ~= 4 then
+				t0 = mem64[ccc + CCC_CD]
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_RAW_ENTRY
+				if t0 == 0 then
+					// 1. Win64 external/callback 32-byte shadow space check & slot invalidation
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 == sapphire.ABI_WIN64_X64 then
+						t0 = flg
+						t0 &= sapphire.CT_FLG_CALLBACK
+						if t0 ~= 0 then
+							a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+							if a1 <s 32 then
+								t0 = mem64[ccc + CCC_NOSHADOW_ST]
+								if t0 == 0 then
+									t0 = mem64[ccc + CCC_ST]
+									mem64[ccc + CCC_NOSHADOW_ST] = t0
+								end
+							end
+							a0 = ccc
+							a0 += CCC_CUR
+							a2 = 32
+							invoke cstate_invalidate_range
+						end
+					end
+					// 2. Call-site 16-byte stack alignment check (under --intent across all 6 ABIs; exempt __chkstk)
+					t0 = mem64[ccc + CCC_UNALIGNED_ST]
+					if t0 == 0 then
+						t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+						t0 &= sapphire.ADVF_INTENT
+						if t0 ~= 0 then
+							a0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+							a0 &= 15
+							t1 = 0
+							if mode == 1 then
+								if a0 ~= 8 then
+									t1 = 1
+								end
+							elseif mode == 3 then
+								if a0 ~= 8 then
+									t1 = 1
+								end
+							else
+								if a0 ~= 0 then
+									t1 = 1
+								end
+							end
+							if t1 ~= 0 then
+								a0 = mem64[ct + sapphire.CT_NAME]
+								addr.near @a1, d_s_chkstk
+								invoke sys.streq
+								if r0 == 0 then
+									a0 = mem64[ct + sapphire.CT_NAME]
+									addr.near @a1, d_s_chkstk_ms
+									invoke sys.streq
+								end
+								if r0 == 0 then
+									t0 = mem64[ccc + CCC_ST]
+									mem64[ccc + CCC_UNALIGNED_ST] = t0
+								end
+							end
+						end
+					end
+				end
+			end
 			// S4: call may clobber any saved slot below current SP
 			a0 = ccc
 			a0 += CCC_CUR
@@ -3574,7 +3654,7 @@ cc_step_a64_ctrl:
 				t0 |= a1
 				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
 				t0 = mem64[state + sapphire.ST_ABI]
-				if t0 == CC_ABI_DARWIN_A64 then
+				if t0 == sapphire.ABI_DARWIN_A64 then
 					t0 = 1
 					mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
 				end
@@ -6819,7 +6899,7 @@ cc_step_x86_mem:
 				goto .cxm_done
 			end
 
-			// 5. mov / movdqu / movdqa / movups / movaps (callback store check + rsp spill/restore)
+			// 5. mov / [v]movdqu / [v]movdqa / [v]movups / [v]movaps (callback store check + rsp spill/restore)
 			t0 = 0
 			mem64[stack + frame.is_xmm] = t0
 			a0 = mnem
@@ -6830,25 +6910,31 @@ cc_step_x86_mem:
 			end
 			t0 = 1
 			mem64[stack + frame.is_xmm] = t0
-			a0 = mnem
+			t1 = mnem
+			t0 = mem8[t1]
+			if t0 == 'v' then
+				t1 += 1
+			end
+			mem64[stack + frame.tmp] = t1
+			a0 = t1
 			addr.near @a1, d_xm_movdqu
 			invoke sys.streq
 			if r0 ~= 0 then
 				goto .cxm_mr_go
 			end
-			a0 = mnem
+			a0 = mem64[stack + frame.tmp]
 			addr.near @a1, d_xm_movdqa
 			invoke sys.streq
 			if r0 ~= 0 then
 				goto .cxm_mr_go
 			end
-			a0 = mnem
+			a0 = mem64[stack + frame.tmp]
 			addr.near @a1, d_xm_movups
 			invoke sys.streq
 			if r0 ~= 0 then
 				goto .cxm_mr_go
 			end
-			a0 = mnem
+			a0 = mem64[stack + frame.tmp]
 			addr.near @a1, d_xm_movaps
 			invoke sys.streq
 			if r0 == 0 then
@@ -8188,6 +8274,166 @@ cc_eval_and_report:
 					end
 				end
 			end
+
+			// Additional 6-ABI safety checks (skip naked/raw_entry kernel stubs)
+			t0 = mem64[cd + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_RAW_ENTRY
+			if t0 ~= 0 then
+				goto .cer_done
+			end
+
+			// 1. Platform register x18 write / clobber declaration on darwin_a64 & win64_a64
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_DARWIN_A64 then
+				goto .cer_x18_chk
+			end
+			if t0 == sapphire.ABI_WIN64_A64 then
+				.cer_x18_chk:
+				t1 = mem64[ccc + CCC_WROTE_X18_ST]
+				a0 = mem64[stack + frame.perm_r]
+				movi @a1, 1 << 18
+				a0 &= a1
+				t0 = t1
+				t0 |= a0
+				if t0 ~= 0 then
+					addr.near @a0, d_r_x18
+					invoke advise.is_rule_hidden
+					if r0 == 0 then
+						t1 = mem64[ccc + CCC_WROTE_X18_ST]
+						if t1 ~= 0 then
+							a0 = mem64[t1 + sapphire.SN_FILE]
+							a1 = mem64[t1 + sapphire.SN_LINE]
+						else
+							a0 = mem64[cd + sapphire.CT_FILE]
+							a1 = mem64[cd + sapphire.CT_LINE]
+						end
+						mem64[stack + frame.pfa + PFA_FILE] = a0
+						mem64[stack + frame.pfa + PFA_LINE] = a1
+						addr.near @a2, d_r_x18
+						invoke advise.is_suppressed_at
+						if r0 == 0 then
+							t0 = mem64[ccc + CCC_CTX]
+							mem64[stack + frame.pfa + PFA_CTX] = t0
+							addr.near @t0, d_r_x18
+							mem64[stack + frame.pfa + PFA_RULE] = t0
+							addr.near @t0, d_s_x18_msg
+							mem64[stack + frame.pfa + PFA_MSG] = t0
+							addr.near @t0, d_s_x18_act
+							mem64[stack + frame.pfa + PFA_ACT] = t0
+							addr.near @t0, d_s_x18_can
+							mem64[stack + frame.pfa + PFA_CAN] = t0
+							addr.near @t0, d_s_x18_evs
+							mem64[stack + frame.pfa + PFA_EVS] = t0
+							addr.near @t0, d_s_x18_cs
+							mem64[stack + frame.pfa + PFA_CS] = t0
+							addr_stack @a0, frame.pfa
+							invoke cc_push_finding
+						end
+					end
+				end
+			end
+
+			// 2. Red-zone violation (access below sp/rsp outside ABI red zone)
+			t1 = mem64[ccc + CCC_REDZONE_ST]
+			if t1 ~= 0 then
+				addr.near @a0, d_r_redzone
+				invoke advise.is_rule_hidden
+				if r0 == 0 then
+					t1 = mem64[ccc + CCC_REDZONE_ST]
+					a0 = mem64[t1 + sapphire.SN_FILE]
+					a1 = mem64[t1 + sapphire.SN_LINE]
+					mem64[stack + frame.pfa + PFA_FILE] = a0
+					mem64[stack + frame.pfa + PFA_LINE] = a1
+					addr.near @a2, d_r_redzone
+					invoke advise.is_suppressed_at
+					if r0 == 0 then
+						t0 = mem64[ccc + CCC_CTX]
+						mem64[stack + frame.pfa + PFA_CTX] = t0
+						addr.near @t0, d_r_redzone
+						mem64[stack + frame.pfa + PFA_RULE] = t0
+						addr.near @t0, d_s_rz_msg
+						mem64[stack + frame.pfa + PFA_MSG] = t0
+						addr.near @t0, d_s_rz_act
+						mem64[stack + frame.pfa + PFA_ACT] = t0
+						addr.near @t0, d_s_rz_can
+						mem64[stack + frame.pfa + PFA_CAN] = t0
+						addr.near @t0, d_s_rz_evs
+						mem64[stack + frame.pfa + PFA_EVS] = t0
+						addr.near @t0, d_s_rz_cs
+						mem64[stack + frame.pfa + PFA_CS] = t0
+						addr_stack @a0, frame.pfa
+						invoke cc_push_finding
+					end
+				end
+			end
+
+			// 3. Win64 external/callback missing 32-byte shadow space
+			t1 = mem64[ccc + CCC_NOSHADOW_ST]
+			if t1 ~= 0 then
+				addr.near @a0, d_r_w64_noshadow
+				invoke advise.is_rule_hidden
+				if r0 == 0 then
+					t1 = mem64[ccc + CCC_NOSHADOW_ST]
+					a0 = mem64[t1 + sapphire.SN_FILE]
+					a1 = mem64[t1 + sapphire.SN_LINE]
+					mem64[stack + frame.pfa + PFA_FILE] = a0
+					mem64[stack + frame.pfa + PFA_LINE] = a1
+					addr.near @a2, d_r_w64_noshadow
+					invoke advise.is_suppressed_at
+					if r0 == 0 then
+						t0 = mem64[ccc + CCC_CTX]
+						mem64[stack + frame.pfa + PFA_CTX] = t0
+						addr.near @t0, d_r_w64_noshadow
+						mem64[stack + frame.pfa + PFA_RULE] = t0
+						addr.near @t0, d_s_ns_msg
+						mem64[stack + frame.pfa + PFA_MSG] = t0
+						addr.near @t0, d_s_ns_act
+						mem64[stack + frame.pfa + PFA_ACT] = t0
+						addr.near @t0, d_s_ns_can
+						mem64[stack + frame.pfa + PFA_CAN] = t0
+						addr.near @t0, d_s_ns_evs
+						mem64[stack + frame.pfa + PFA_EVS] = t0
+						addr.near @t0, d_s_ns_cs
+						mem64[stack + frame.pfa + PFA_CS] = t0
+						addr_stack @a0, frame.pfa
+						invoke cc_push_finding
+					end
+				end
+			end
+
+			// 4. Call-site 16-byte stack alignment check
+			t1 = mem64[ccc + CCC_UNALIGNED_ST]
+			if t1 ~= 0 then
+				addr.near @a0, d_r_call_align
+				invoke advise.is_rule_hidden
+				if r0 == 0 then
+					t1 = mem64[ccc + CCC_UNALIGNED_ST]
+					a0 = mem64[t1 + sapphire.SN_FILE]
+					a1 = mem64[t1 + sapphire.SN_LINE]
+					mem64[stack + frame.pfa + PFA_FILE] = a0
+					mem64[stack + frame.pfa + PFA_LINE] = a1
+					addr.near @a2, d_r_call_align
+					invoke advise.is_suppressed_at
+					if r0 == 0 then
+						t0 = mem64[ccc + CCC_CTX]
+						mem64[stack + frame.pfa + PFA_CTX] = t0
+						addr.near @t0, d_r_call_align
+						mem64[stack + frame.pfa + PFA_RULE] = t0
+						addr.near @t0, d_s_ca_msg
+						mem64[stack + frame.pfa + PFA_MSG] = t0
+						addr.near @t0, d_s_ca_act
+						mem64[stack + frame.pfa + PFA_ACT] = t0
+						addr.near @t0, d_s_ca_can
+						mem64[stack + frame.pfa + PFA_CAN] = t0
+						addr.near @t0, d_s_ca_evs
+						mem64[stack + frame.pfa + PFA_EVS] = t0
+						addr.near @t0, d_s_ca_cs
+						mem64[stack + frame.pfa + PFA_CS] = t0
+						addr_stack @a0, frame.pfa
+						invoke cc_push_finding
+					end
+				end
+			end
 			goto .cer_done
 
 			.cer_violated:
@@ -8552,6 +8798,135 @@ cc_eval_and_report:
 		ret
 	end
 
+// cc_check_redzone(arg0=ContractCheckCtx*) — detects memory accesses below ABI red zone
+align 4
+cc_check_redzone:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ccc @ abi.s0, st @ abi.s1, ops @ abi.s2, i @ abi.s3, rz_lim @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ccc = a0
+			t0 = mem64[ccc + CCC_REDZONE_ST]
+			if t0 ~= 0 then
+				goto .ccrz_done
+			end
+			t0 = mem64[ccc + CCC_CD]
+			t0 = mem64[t0 + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_RAW_ENTRY
+			if t0 ~= 0 then
+				goto .ccrz_done
+			end
+			// ABI red-zone size: 128 on sysv_x64/darwin_x64/darwin_a64; 0 on win64_x64/aapcs64/win64_a64
+			rz_lim = 0
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_SYSV_X64 then
+				movi @rz_lim, -128
+			elseif t0 == sapphire.ABI_DARWIN_X64 then
+				movi @rz_lim, -128
+			elseif t0 == sapphire.ABI_DARWIN_A64 then
+				movi @rz_lim, -128
+			end
+			st = mem64[ccc + CCC_ST]
+			ops = mem64[ccc + CCC_OPS]
+			t0 = mem64[ccc + CCC_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				i = 0
+				t1 = mem64[ccc + CCC_NOPS]
+				while i <s t1 do
+					t0 = i
+					a0 = a64_enc.AO_SIZE
+					t0 *= a0
+					t0 += ops
+					a0 = mem64[t0 + a64_enc.AO_KIND]
+					if a0 == a64_enc.AOP_MEM then
+						a0 = mem64[t0 + a64_enc.AO_B]
+						if a0 == 31 then
+							// Only AMEM_OFF accesses [sp + off] without pre-decrementing sp
+							a0 = mem64[t0 + a64_enc.AO_A]
+							if a0 == a64_enc.AMEM_OFF then
+								a1 = mem64[t0 + a64_enc.AO_E]
+								if a1 ~= 0 then
+									a0 = st
+									invoke advise.eval_pure_i64
+									if r1 ~= 0 then
+										if r0 <s rz_lim then
+											mem64[ccc + CCC_REDZONE_ST] = st
+											goto .ccrz_done
+										end
+									end
+								end
+							end
+						end
+					end
+					i += 1
+					t1 = mem64[ccc + CCC_NOPS]
+				end
+			else
+				// x86-64: skip lea (address calc, not memory access) and push/pop/call (atomic SP ops)
+				a0 = mem64[ccc + CCC_MNEM]
+				addr.near @a1, d_xm_lea
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .ccrz_done
+				end
+				a0 = mem64[ccc + CCC_MNEM]
+				addr.near @a1, advise.xm_push
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .ccrz_done
+				end
+				a0 = mem64[ccc + CCC_MNEM]
+				addr.near @a1, advise.xm_pop
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .ccrz_done
+				end
+				a0 = mem64[ccc + CCC_MNEM]
+				addr.near @a1, d_xm_call
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .ccrz_done
+				end
+				i = 0
+				t1 = mem64[ccc + CCC_NOPS]
+				while i <s t1 do
+					t0 = i
+					a0 = x86_enc.XO_SIZE
+					t0 *= a0
+					t0 += ops
+					a0 = mem64[t0 + x86_enc.XO_KIND]
+					if a0 == x86_enc.XOP_MEM then
+						a0 = mem64[t0 + x86_enc.XO_BASE_CLS]
+						if a0 == x86_enc.XR_GP64 then
+							a0 = mem64[t0 + x86_enc.XO_BASE_NUM]
+							if a0 == 4 then
+								a0 = mem64[t0 + x86_enc.XO_IDX_CLS]
+								if a0 == 0 then
+									a1 = mem64[t0 + x86_enc.XO_DISP]
+									if a1 ~= 0 then
+										a0 = st
+										invoke advise.eval_pure_i64
+										if r1 ~= 0 then
+											if r0 <s rz_lim then
+												mem64[ccc + CCC_REDZONE_ST] = st
+												goto .ccrz_done
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+					i += 1
+					t1 = mem64[ccc + CCC_NOPS]
+				end
+			end
+			.ccrz_done:
+		end
+		ret
+	end
+
 align 4
 // check_contracts(arg0=AdviseCtx*)
 // Deferred contract in src/ (calls uncontracted advise.*).
@@ -8561,7 +8936,7 @@ check_contracts:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1320], pcla: u8[56]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1352], pcla: u8[56]), align 16
 			addr_stack @ccc, frame.ctx_buf
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -8878,6 +9253,10 @@ check_contracts:
 			mem64[ccc + CCC_OWN_PEAK] = t0
 			mem64[ccc + CCC_SAW_SP_COPY] = t0
 			mem64[ccc + CCC_SAW_PROBE] = t0
+			mem64[ccc + CCC_WROTE_X18_ST] = t0
+			mem64[ccc + CCC_REDZONE_ST] = t0
+			mem64[ccc + CCC_NOSHADOW_ST] = t0
+			mem64[ccc + CCC_UNALIGNED_ST] = t0
 			mem64[ccc + CCC_VAL_ERR] = t0
 			mem64[ccc + CCC_READ_VIOL_IDX] = t0
 			mem64[ccc + CCC_READ_VIOL_ST] = t0
@@ -9118,6 +9497,9 @@ check_contracts:
 				end
 
 				a0 = ccc
+				invoke cc_check_redzone
+
+				a0 = ccc
 				a0 += CCC_CUR
 				a1 = sb
 				invoke check_unsp_a64_reads
@@ -9163,6 +9545,22 @@ check_contracts:
 						a0 = ccc
 						invoke cc_step_a64_gen
 						r0 = CC_ACT_PROP
+					end
+				end
+				// Platform register x18 write detector on darwin_a64 / win64_a64 (even if later restored!)
+				t0 = mem64[ccc + CCC_WROTE_X18_ST]
+				if t0 == 0 then
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 == sapphire.ABI_DARWIN_A64 then
+						goto .cc_chk_x18
+					elseif t0 == sapphire.ABI_WIN64_A64 then
+						.cc_chk_x18:
+						t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+						movi @t1, 1 << 18
+						t0 &= t1
+						if t0 ~= 0 then
+							mem64[ccc + CCC_WROTE_X18_ST] = st
+						end
 					end
 				end
 			else
@@ -9293,6 +9691,9 @@ check_contracts:
 						end
 					end
 				end
+
+				a0 = ccc
+				invoke cc_check_redzone
 
 				a0 = ccc
 				a0 += CCC_CUR
@@ -9819,6 +10220,30 @@ d_s_w64p_act:  byte "unprobed Win64 stack frame >= 4096 bytes", 0
 d_s_w64p_can:  byte "probe every 4096-byte page downward before subtracting rsp/sp", 0
 d_s_w64p_evs:  byte "Windows stack guard page requires touching each 4 KiB page in order", 0
 d_s_w64p_cs:   byte "Win64 ABI safety (prevents silent STATUS_STACK_OVERFLOW)", 0
+d_r_x18:       byte "platform-reg-x18", 0
+d_s_x18_msg:   byte "Writes or declares clobber on platform-reserved register `x18` (`darwin_a64`/`win64_a64` OS TLS/TEB register).", 0
+d_s_x18_act:   byte "modification or clobber declaration of x18/w18", 0
+d_s_x18_can:   byte "never write x18/w18 on darwin_a64 or win64_a64 (TEB reads via [x18, #off] are permitted on win64_a64)", 0
+d_s_x18_evs:   byte "x18 is OS-reserved for TLS/TEB; async signals/SEH observe corrupted x18 even if saved/restored", 0
+d_s_x18_cs:    byte "ABI safety (prevents macOS/Windows ARM64 crash)", 0
+d_r_redzone:   byte "red-zone-violation", 0
+d_s_rz_msg:    byte "Memory access below stack pointer exceeds this ABI's red zone (0 B on win64_x64/aapcs64/win64_a64, 128 B on sysv_x64/darwin).", 0
+d_s_rz_act:    byte "SP/RSP-relative memory access below ABI red zone", 0
+d_s_rz_can:    byte "allocate stack space (sub rsp/sp or frame locals) before accessing below SP", 0
+d_s_rz_evs:    byte "async signals, interrupts, or SEH overwrite memory below the ABI red zone", 0
+d_s_rz_cs:     byte "ABI safety (prevents async stack corruption)", 0
+d_r_w64_noshadow: byte "win64-missing-shadow-space", 0
+d_s_ns_msg:    byte "External/callback call on `win64_x64` without 32 bytes of caller-allocated shadow space (stack depth < 32).", 0
+d_s_ns_act:    byte "Win64 external/callback call with < 32 bytes allocated", 0
+d_s_ns_can:    byte "allocate >= 32 bytes of shadow space (e.g. `frame ... align 16` with `invoke` or `sub rsp, 40`)", 0
+d_s_ns_evs:    byte "Win64 ABI permits callees to spill rcx/rdx/r8/r9 into [rsp+8..32] above return address", 0
+d_s_ns_cs:     byte "Win64 ABI safety (prevents caller stack corruption)", 0
+d_r_call_align: byte "call-stack-unaligned", 0
+d_s_ca_msg:    byte "Stack pointer is not 16-byte aligned at call site (x86-64 requires depth % 16 == 8 before `call`; AArch64 requires depth % 16 == 0 before `bl`/`blr`).", 0
+d_s_ca_act:    byte "misaligned stack pointer at call instruction", 0
+d_s_ca_can:    byte "use `frame ... align 16` or adjust stack by an odd/even 8-byte slot so callee sees 16-byte alignment", 0
+d_s_ca_evs:    byte "ABI requires 16-byte alignment at call sites (aligned SSE/NEON spills fault with #GP/#BUS)", 0
+d_s_ca_cs:     byte "ABI safety (prevents aligned-SIMD crash in callee)", 0
 d_s_empty:   byte "", 0
 d_s_semi:    byte "; ", 0
 d_s_ct_unpl1: byte "contract target label '", 0

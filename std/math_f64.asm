@@ -2409,7 +2409,7 @@ elseif_arch x86_64
 		je .ret_self
 
 		movq rax, xmm0
-		xor rcx, rcx
+		xor ecx, ecx
 		mov rdx, rax
 		shr rdx, 52
 		test rdx, rdx
@@ -2483,7 +2483,7 @@ elseif_arch x86_64
 		je .ret_self
 
 		movq rax, xmm0
-		xor rcx, rcx
+		xor ecx, ecx
 		mov rdx, rax
 		shr rdx, 52
 		test rdx, rdx
@@ -3249,7 +3249,7 @@ elseif_arch x86_64
 		ja .ret_nan                             // NaN -> qNaN
 
 		// Check subnormal (exp == 0)
-		xor rcx, rcx                            // bias_adj
+		xor ecx, ecx                            // bias_adj
 		mov rdx, rax
 		shr rdx, 52
 		test rdx, rdx
@@ -3285,7 +3285,7 @@ elseif_arch x86_64
 		movq xmm1, rax                          // xmm1 = m
 
 		// Seed y = f64_from_bits((bits(m) / 3) + (715094163 << 32))
-		xor rdx, rdx
+		xor edx, edx
 		div rcx                                 // rcx is 3; rax = bits(m) / 3
 		add rax, qword [r10 + MF64_CBRT_MAGIC]
 		movq xmm0, rax                          // xmm0 = y
@@ -3359,8 +3359,7 @@ elseif_arch x86_64
 		jmp .unpack_y
 	.x_sub:
 		bsr rcx, rax
-		mov r9, rcx
-		sub r9, 51
+		lea r9, [rcx - 51]
 		neg rcx
 		add rcx, 52
 		shl rax, cl
@@ -3377,8 +3376,7 @@ elseif_arch x86_64
 		jmp .div_start
 	.y_sub:
 		bsr rcx, rdx
-		mov r11, rcx
-		sub r11, 51
+		lea r11, [rcx - 51]
 		neg rcx
 		add rcx, 52
 		shl rdx, cl

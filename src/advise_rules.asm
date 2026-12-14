@@ -238,13 +238,17 @@ check_zero_branch:
 																	addr.near @a1, advise.m_cmp
 																	invoke sys.streq
 																	if r0 == 0 then
-																		t1 = mem64[stack + frame.cins]
-																		a0 = mem64[t1 + a64_enc.AI_MNEM]
-																		addr.near @a1, advise.m_tst
-																		invoke sys.streq
-																		if r0 ~= 0 then
-																			t0 = 1
-																			mem64[stack + frame.is_tst] = t0
+																		t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+																		t0 &= sapphire.ADVF_INTENT
+																		if t0 ~= 0 then
+																			t1 = mem64[stack + frame.cins]
+																			a0 = mem64[t1 + a64_enc.AI_MNEM]
+																			addr.near @a1, advise.m_tst
+																			invoke sys.streq
+																			if r0 ~= 0 then
+																				t0 = 1
+																				mem64[stack + frame.is_tst] = t0
+																			end
 																		end
 																	end
 																	if r0 ~= 0 then
@@ -924,13 +928,17 @@ check_multiply_add:
 										addr.near @a1, advise.m_add
 										invoke sys.streq
 										if r0 == 0 then
-											t0 = mem64[stack + frame.ains]
-											a0 = mem64[t0 + a64_enc.AI_MNEM]
-											addr.near @a1, advise.m_sub
-											invoke sys.streq
-											if r0 ~= 0 then
-												t1 = 1
-												mem64[stack + frame.is_sub] = t1
+											t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+											t0 &= sapphire.ADVF_INTENT
+											if t0 ~= 0 then
+												t0 = mem64[stack + frame.ains]
+												a0 = mem64[t0 + a64_enc.AI_MNEM]
+												addr.near @a1, advise.m_sub
+												invoke sys.streq
+												if r0 ~= 0 then
+													t1 = 1
+													mem64[stack + frame.is_sub] = t1
+												end
 											end
 										end
 										if r0 ~= 0 then
@@ -3544,6 +3552,11 @@ check_proven_cleanup:
 			mem64[stack + frame.h_z32] = r0
 			addr.near @a0, d_r_rmovalu
 			invoke advise.is_rule_hidden
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			t0 &= sapphire.ADVF_INTENT
+			if t0 == 0 then
+				r0 = 1
+			end
 			mem64[stack + frame.h_rma] = r0
 
 			stmt_len = mem64[state + sapphire.ST_STMT_LEN]

@@ -5568,7 +5568,7 @@ if_arch x86_64
 			imul edx, eax, JsonToken.SIZE
 			add dword [r13 + rdx + JsonToken.size], 1
 			mov edx, [rsp + frame.last_c + rcx * 4]
-			cmp edx, 0
+			test edx, edx
 			jl .arr_first
 			imul edx, edx, JsonToken.SIZE
 			mov [r13 + rdx + JsonToken.next_sibling], r14d
