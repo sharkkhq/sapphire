@@ -6134,6 +6134,8 @@ run_advise:
 				invoke advise_intent.check_div_in_loop
 				a0 = ctx
 				invoke advise_intent.check_pow2_imul
+				a0 = ctx
+				invoke advise_intent.check_perf_antipatterns
 			end
 
 			// 4b1. Style & idiom linter (--lint / default advise / --pin-safe)

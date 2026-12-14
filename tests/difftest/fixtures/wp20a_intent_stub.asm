@@ -12,6 +12,7 @@ check_stack_scratch_reload:
 check_unfused_setcc_branch:
 check_div_in_loop:
 check_pow2_imul:
+check_perf_antipatterns:
     do
         ret
     end

@@ -2146,6 +2146,10 @@ enc_vex_extr_p4:
 				if r0 ~= 0 then
 					r0 = 0
 					r1 = 0
+					t0 = mem64[s_ctx + XSC_NOPS]
+					if t0 ~= 4 then
+						goto .done
+					end
 					a0 = mem64[s_ctx + XSC_O0]
 					a1 = mem64[s_ctx + XSC_O1]
 					a2 = mem64[s_ctx + XSC_O3]
@@ -2248,6 +2252,10 @@ enc_vex_extr_p4:
 					r0 = 0
 					r1 = 0
 					if a4 ~= 0 then
+						t0 = mem64[s_ctx + XSC_NOPS]
+						if t0 ~= 4 then
+							goto .done
+						end
 						a0 = mem64[s_ctx + XSC_O0]
 						a1 = mem64[s_ctx + XSC_O1]
 						a2 = mem64[s_ctx + XSC_O3]

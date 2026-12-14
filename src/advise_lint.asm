@@ -4738,11 +4738,17 @@ check_win64_shadow_rsp:
 				mem64[stack + frame.tok_p] = r0
 				mem64[stack + frame.tok_n] = r1
 
-				// Track `end`
+				// Track `end` and `until` (closes `repeat`)
 				a0 := r0
 				a1 := r1
 				addr.near @a2, kw_end
 				invoke advise_fmt.tok_eq
+				if r0 == 0 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_until
+					invoke advise_fmt.tok_eq
+				end
 				if r0 ~= 0 then
 					t0 = mem64[stack + frame.btop]
 					if t0 >s 0 then
@@ -4785,14 +4791,8 @@ check_win64_shadow_rsp:
 					mem64[stack + frame.tok_n] = r1
 					a0 := r0
 					a1 := r1
-					addr.near @a2, kw_win64_x64
-					invoke tok_ieq
-					if r0 == 0 then
-						a0 = mem64[stack + frame.tok_p]
-						a1 = mem64[stack + frame.tok_n]
-						addr.near @a2, kw_win64
-						invoke tok_ieq
-					end
+					addr.near @a2, tbl_w64_abi
+					invoke advise_fmt.tok_in_tbl
 					t1 = 3
 					if r0 ~= 0 then
 						t1 = 4
@@ -4812,8 +4812,8 @@ check_win64_shadow_rsp:
 					invoke next_tok_span
 					a0 := r0
 					a1 := r1
-					addr.near @a2, kw_x86
-					invoke tok_ieq
+					addr.near @a2, tbl_x86_arch
+					invoke advise_fmt.tok_in_tbl
 					t1 = 3
 					if r0 ~= 0 then
 						t1 = 4
@@ -4859,19 +4859,13 @@ check_win64_shadow_rsp:
 							if t1 == 1 then
 								a0 := r0
 								a1 := r1
-								addr.near @a2, kw_win64_x64
-								invoke tok_ieq
-								if r0 == 0 then
-									a0 = mem64[stack + frame.tok_p]
-									a1 = mem64[stack + frame.tok_n]
-									addr.near @a2, kw_win64
-									invoke tok_ieq
-								end
+								addr.near @a2, tbl_w64_abi
+								invoke advise_fmt.tok_in_tbl
 							else
 								a0 := r0
 								a1 := r1
-								addr.near @a2, kw_x86
-								invoke tok_ieq
+								addr.near @a2, tbl_x86_arch
+								invoke advise_fmt.tok_in_tbl
 							end
 							if r0 ~= 0 then
 								t0 = mem64[stack + frame.btop]
@@ -4952,8 +4946,27 @@ check_win64_shadow_rsp:
 
 				a0 = mem64[stack + frame.tok_p]
 				a1 = mem64[stack + frame.tok_n]
-				addr.near @a2, tbl_block_open
+				addr.near @a2, tbl_w64_open
 				invoke advise_fmt.tok_in_tbl
+				if r0 == 0 then
+					// Also recognize `label: do`
+					t0 = mem64[stack + frame.tok_p]
+					t1 = mem64[stack + frame.tok_n]
+					if t1 >s 1 then
+						t1 -= 1
+						t0 = mem8[t0 + t1]
+						if t0 == ':' then
+							a0 = mem64[stack + frame.cptr]
+							a1 = mem64[stack + frame.clen]
+							a2 = mem64[stack + frame.pos]
+							invoke next_tok_span
+							a0 := r0
+							a1 := r1
+							addr.near @a2, kw_do
+							invoke advise_fmt.tok_eq
+						end
+					end
+				end
 				if r0 ~= 0 then
 					t0 = 0
 					mem64[stack + frame.p_val] = t0
@@ -5000,7 +5013,21 @@ check_win64_shadow_rsp:
 				t0 = 0
 				while t0 <s a1 do
 					t1 = mem8[a0 + t0]
-					if t1 == '[' then
+					if t1 == '"' then
+						// Skip string literal so `"bad [rsp + 0]"` is never scanned
+						t0 += 1
+						while t0 <s a1 do
+							t1 = mem8[a0 + t0]
+							if t1 == '\\' then
+								t0 += 2
+								continue
+							end
+							if t1 == '"' then
+								break
+							end
+							t0 += 1
+						end
+					elseif t1 == '[' then
 						t0 += 1
 						mem64[stack + frame.bpos] = t0
 						a2 = 0
@@ -5009,14 +5036,9 @@ check_win64_shadow_rsp:
 							if t1 == ']' then
 								break
 							end
-							if t1 == '*' then
-								a2 = 1
-							elseif t1 == '/' then
-								a2 = 1
-							elseif t1 == '<' then
-								a2 = 1
-							elseif t1 == '-' then
-								a2 = 1
+							match t1
+								when '*', '/', '<', '>', '-', '|', '&', '^', '~' then
+									a2 = 1
 							end
 							t0 += 1
 						end
@@ -5112,9 +5134,13 @@ check_win64_shadow_rsp:
 									while a3 <s a1 do
 										t0 = mem8[a0 + a3]
 										if t0 <s '0' then
+											t1 = 1
+											mem64[stack + frame.has_fr] = t1
 											break
 										end
 										if t0 >s '9' then
+											t1 = 1
+											mem64[stack + frame.has_fr] = t1
 											break
 										end
 										t0 -= '0'
@@ -5397,5 +5423,21 @@ tbl_pin_regs:
 	qword pr_abis5 - tbl_pin_regs, pr_r15 - tbl_pin_regs, pr_r15d - tbl_pin_regs, pr_r15w - tbl_pin_regs, pr_r15b - tbl_pin_regs, pr_x28 - tbl_pin_regs, pr_w28 - tbl_pin_regs, 0
 tbl_block_open:
 	qword kw_if - tbl_block_open, kw_while - tbl_block_open, kw_repeat - tbl_block_open, kw_match - tbl_block_open, kw_frame - tbl_block_open, kw_if_arch - tbl_block_open, kw_if_abi - tbl_block_open, kw_if_gpu - tbl_block_open, kw_if_const - tbl_block_open, kw_do - tbl_block_open, 0
+tbl_w64_open:
+	qword kw_if - tbl_w64_open, kw_while - tbl_w64_open, kw_repeat - tbl_w64_open, kw_match - tbl_w64_open, kw_frame - tbl_w64_open, kw_if_arch - tbl_w64_open, kw_if_abi - tbl_w64_open, kw_if_gpu - tbl_w64_open, kw_if_const - tbl_w64_open, kw_do - tbl_w64_open
+	qword kw_region - tbl_w64_open, kw_contract - tbl_w64_open, kw_struct - tbl_w64_open, kw_enum - tbl_w64_open, kw_callback - tbl_w64_open, kw_dll_import - tbl_w64_open, kw_shader - tbl_w64_open, 0
+tbl_w64_abi:
+	qword kw_win64_x64 - tbl_w64_abi, kw_win64 - tbl_w64_abi, kw_windows - tbl_w64_abi, kw_win_x86_64 - tbl_w64_abi, kw_llp64 - tbl_w64_abi, 0
+tbl_x86_arch:
+	qword kw_x86 - tbl_x86_arch, kw_x86_64 - tbl_x86_arch, kw_amd64 - tbl_x86_arch, 0
+kw_struct:     byte "struct", 0
+kw_enum:       byte "enum", 0
+kw_callback:   byte "callback", 0
+kw_shader:     byte "shader", 0
+kw_windows:    byte "windows", 0
+kw_win_x86_64: byte "windows_x86_64", 0
+kw_llp64:      byte "llp64", 0
+kw_x86_64:     byte "x86_64", 0
+kw_amd64:      byte "amd64", 0
 
 align 4

@@ -7068,6 +7068,15 @@ cc_step_x86_mem:
 				t0 = mem64[stack + frame.is_xmm]
 				if t0 ~= 0 then
 					a2 = 16
+					t0 = mem64[op1 + x86_enc.XO_KIND]
+					if t0 == x86_enc.XOP_REG then
+						t0 = mem64[op1 + x86_enc.XO_RCLS]
+						if t0 == x86_enc.XR_YMM then
+							a2 = 32
+						elseif t0 == x86_enc.XR_ZMM then
+							a2 = 64
+						end
+					end
 				else
 					a2 = mem64[ops + x86_enc.XO_SZHINT]
 					if a2 == 0 then
@@ -8282,91 +8291,6 @@ cc_eval_and_report:
 				goto .cer_done
 			end
 
-			// 1. Platform register x18 write / clobber declaration on darwin_a64 & win64_a64
-			t0 = mem64[state + sapphire.ST_ABI]
-			if t0 == sapphire.ABI_DARWIN_A64 then
-				goto .cer_x18_chk
-			end
-			if t0 == sapphire.ABI_WIN64_A64 then
-				.cer_x18_chk:
-				t1 = mem64[ccc + CCC_WROTE_X18_ST]
-				a0 = mem64[stack + frame.perm_r]
-				movi @a1, 1 << 18
-				a0 &= a1
-				t0 = t1
-				t0 |= a0
-				if t0 ~= 0 then
-					addr.near @a0, d_r_x18
-					invoke advise.is_rule_hidden
-					if r0 == 0 then
-						t1 = mem64[ccc + CCC_WROTE_X18_ST]
-						if t1 ~= 0 then
-							a0 = mem64[t1 + sapphire.SN_FILE]
-							a1 = mem64[t1 + sapphire.SN_LINE]
-						else
-							a0 = mem64[cd + sapphire.CT_FILE]
-							a1 = mem64[cd + sapphire.CT_LINE]
-						end
-						mem64[stack + frame.pfa + PFA_FILE] = a0
-						mem64[stack + frame.pfa + PFA_LINE] = a1
-						addr.near @a2, d_r_x18
-						invoke advise.is_suppressed_at
-						if r0 == 0 then
-							t0 = mem64[ccc + CCC_CTX]
-							mem64[stack + frame.pfa + PFA_CTX] = t0
-							addr.near @t0, d_r_x18
-							mem64[stack + frame.pfa + PFA_RULE] = t0
-							addr.near @t0, d_s_x18_msg
-							mem64[stack + frame.pfa + PFA_MSG] = t0
-							addr.near @t0, d_s_x18_act
-							mem64[stack + frame.pfa + PFA_ACT] = t0
-							addr.near @t0, d_s_x18_can
-							mem64[stack + frame.pfa + PFA_CAN] = t0
-							addr.near @t0, d_s_x18_evs
-							mem64[stack + frame.pfa + PFA_EVS] = t0
-							addr.near @t0, d_s_x18_cs
-							mem64[stack + frame.pfa + PFA_CS] = t0
-							addr_stack @a0, frame.pfa
-							invoke cc_push_finding
-						end
-					end
-				end
-			end
-
-			// 2. Red-zone violation (access below sp/rsp outside ABI red zone)
-			t1 = mem64[ccc + CCC_REDZONE_ST]
-			if t1 ~= 0 then
-				addr.near @a0, d_r_redzone
-				invoke advise.is_rule_hidden
-				if r0 == 0 then
-					t1 = mem64[ccc + CCC_REDZONE_ST]
-					a0 = mem64[t1 + sapphire.SN_FILE]
-					a1 = mem64[t1 + sapphire.SN_LINE]
-					mem64[stack + frame.pfa + PFA_FILE] = a0
-					mem64[stack + frame.pfa + PFA_LINE] = a1
-					addr.near @a2, d_r_redzone
-					invoke advise.is_suppressed_at
-					if r0 == 0 then
-						t0 = mem64[ccc + CCC_CTX]
-						mem64[stack + frame.pfa + PFA_CTX] = t0
-						addr.near @t0, d_r_redzone
-						mem64[stack + frame.pfa + PFA_RULE] = t0
-						addr.near @t0, d_s_rz_msg
-						mem64[stack + frame.pfa + PFA_MSG] = t0
-						addr.near @t0, d_s_rz_act
-						mem64[stack + frame.pfa + PFA_ACT] = t0
-						addr.near @t0, d_s_rz_can
-						mem64[stack + frame.pfa + PFA_CAN] = t0
-						addr.near @t0, d_s_rz_evs
-						mem64[stack + frame.pfa + PFA_EVS] = t0
-						addr.near @t0, d_s_rz_cs
-						mem64[stack + frame.pfa + PFA_CS] = t0
-						addr_stack @a0, frame.pfa
-						invoke cc_push_finding
-					end
-				end
-			end
-
 			// 3. Win64 external/callback missing 32-byte shadow space
 			t1 = mem64[ccc + CCC_NOSHADOW_ST]
 			if t1 ~= 0 then
@@ -8434,7 +8358,7 @@ cc_eval_and_report:
 					end
 				end
 			end
-			goto .cer_done
+			goto .cer_always_abi
 
 			.cer_violated:
 			invoke advise.sb_begin
@@ -8691,7 +8615,7 @@ cc_eval_and_report:
 			mem64[stack + frame.pfa + PFA_CS] = t0
 			addr_stack @a0, frame.pfa
 			invoke cc_push_finding
-			goto .cer_done
+			goto .cer_always_abi
 
 			.cer_unproven:
 			t0 = mem64[ccc + CCC_ANY_UNPROV]
@@ -8793,6 +8717,100 @@ cc_eval_and_report:
 			mem64[stack + frame.pfa + PFA_CS] = t0
 			addr_stack @a0, frame.pfa
 			invoke cc_push_finding
+
+			// Always emit fatal ABI safety findings (x18 write & red-zone violation) even if contract was VIOLATED or UNPROVEN
+			.cer_always_abi:
+			t0 = mem64[cd + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_RAW_ENTRY
+			if t0 ~= 0 then
+				goto .cer_done
+			end
+
+			// 1. Platform register x18 write / clobber declaration on darwin_a64 & win64_a64
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_DARWIN_A64 then
+				goto .cer_x18_chk
+			end
+			if t0 == sapphire.ABI_WIN64_A64 then
+				.cer_x18_chk:
+				t1 = mem64[ccc + CCC_WROTE_X18_ST]
+				a0 = mem64[stack + frame.perm_r]
+				movi @a1, 1 << 18
+				a0 &= a1
+				t0 = t1
+				t0 |= a0
+				if t0 ~= 0 then
+					addr.near @a0, d_r_x18
+					invoke advise.is_rule_hidden
+					if r0 == 0 then
+						t1 = mem64[ccc + CCC_WROTE_X18_ST]
+						if t1 ~= 0 then
+							a0 = mem64[t1 + sapphire.SN_FILE]
+							a1 = mem64[t1 + sapphire.SN_LINE]
+						else
+							a0 = mem64[cd + sapphire.CT_FILE]
+							a1 = mem64[cd + sapphire.CT_LINE]
+						end
+						mem64[stack + frame.pfa + PFA_FILE] = a0
+						mem64[stack + frame.pfa + PFA_LINE] = a1
+						addr.near @a2, d_r_x18
+						invoke advise.is_suppressed_at
+						if r0 == 0 then
+							t0 = mem64[ccc + CCC_CTX]
+							mem64[stack + frame.pfa + PFA_CTX] = t0
+							addr.near @t0, d_r_x18
+							mem64[stack + frame.pfa + PFA_RULE] = t0
+							addr.near @t0, d_s_x18_msg
+							mem64[stack + frame.pfa + PFA_MSG] = t0
+							addr.near @t0, d_s_x18_act
+							mem64[stack + frame.pfa + PFA_ACT] = t0
+							addr.near @t0, d_s_x18_can
+							mem64[stack + frame.pfa + PFA_CAN] = t0
+							addr.near @t0, d_s_x18_evs
+							mem64[stack + frame.pfa + PFA_EVS] = t0
+							addr.near @t0, d_s_x18_cs
+							mem64[stack + frame.pfa + PFA_CS] = t0
+							addr_stack @a0, frame.pfa
+							invoke cc_push_finding
+						end
+					end
+				end
+			end
+
+			// 2. Red-zone violation (access below sp/rsp outside ABI red zone)
+			t1 = mem64[ccc + CCC_REDZONE_ST]
+			if t1 ~= 0 then
+				addr.near @a0, d_r_redzone
+				invoke advise.is_rule_hidden
+				if r0 == 0 then
+					t1 = mem64[ccc + CCC_REDZONE_ST]
+					a0 = mem64[t1 + sapphire.SN_FILE]
+					a1 = mem64[t1 + sapphire.SN_LINE]
+					mem64[stack + frame.pfa + PFA_FILE] = a0
+					mem64[stack + frame.pfa + PFA_LINE] = a1
+					addr.near @a2, d_r_redzone
+					invoke advise.is_suppressed_at
+					if r0 == 0 then
+						t0 = mem64[ccc + CCC_CTX]
+						mem64[stack + frame.pfa + PFA_CTX] = t0
+						addr.near @t0, d_r_redzone
+						mem64[stack + frame.pfa + PFA_RULE] = t0
+						addr.near @t0, d_s_rz_msg
+						mem64[stack + frame.pfa + PFA_MSG] = t0
+						addr.near @t0, d_s_rz_act
+						mem64[stack + frame.pfa + PFA_ACT] = t0
+						addr.near @t0, d_s_rz_can
+						mem64[stack + frame.pfa + PFA_CAN] = t0
+						addr.near @t0, d_s_rz_evs
+						mem64[stack + frame.pfa + PFA_EVS] = t0
+						addr.near @t0, d_s_rz_cs
+						mem64[stack + frame.pfa + PFA_CS] = t0
+						addr_stack @a0, frame.pfa
+						invoke cc_push_finding
+					end
+				end
+			end
+
 			.cer_done:
 		end
 		ret
@@ -8863,30 +8881,19 @@ cc_check_redzone:
 					t1 = mem64[ccc + CCC_NOPS]
 				end
 			else
-				// x86-64: skip lea (address calc, not memory access) and push/pop/call (atomic SP ops)
+				// x86-64: skip ONLY lea (address calculation, not a memory access); check all real XOP_MEM operands (incl. push/pop/call [rsp-off]!)
 				a0 = mem64[ccc + CCC_MNEM]
 				addr.near @a1, d_xm_lea
 				invoke sys.streq
 				if r0 ~= 0 then
 					goto .ccrz_done
 				end
-				a0 = mem64[ccc + CCC_MNEM]
-				addr.near @a1, advise.xm_push
-				invoke sys.streq
-				if r0 ~= 0 then
-					goto .ccrz_done
-				end
+				// For `pop [rsp + disp]`, hardware increments rsp by 8 BEFORE computing EA -> effective disp = disp + 8
 				a0 = mem64[ccc + CCC_MNEM]
 				addr.near @a1, advise.xm_pop
 				invoke sys.streq
 				if r0 ~= 0 then
-					goto .ccrz_done
-				end
-				a0 = mem64[ccc + CCC_MNEM]
-				addr.near @a1, d_xm_call
-				invoke sys.streq
-				if r0 ~= 0 then
-					goto .ccrz_done
+					rz_lim -= 8
 				end
 				i = 0
 				t1 = mem64[ccc + CCC_NOPS]

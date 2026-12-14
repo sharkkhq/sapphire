@@ -308,6 +308,10 @@ check_zero_branch:
 																								invoke advise.eval_pure_i64
 																								u0 = 0
 																								if r1 ~= 0 then
+																									t0 = mem64[stack + frame.rcls]
+																									if t0 == a64_enc.RCLS_W then
+																										r0:32 = r0:32
+																									end
 																									if r0 ~= 0 then
 																										t0 = r0
 																										t0 -= 1
@@ -3815,6 +3819,7 @@ check_proven_cleanup:
 													a1 = idx
 													invoke advise.find_single_entry_prev_insn
 													if r0 >=s 0 then
+														mem64[stack + frame.prev_idx] = r0
 														a0 := r0
 														invoke core.stmt_ptr
 														mem64[stack + frame.prev_st] = r0
@@ -3839,18 +3844,31 @@ check_proven_cleanup:
 																				t0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
 																				t1 = mem64[stack + frame.rnum]
 																				if t0 == t1 then
-																					mem64[stack + frame.prev_ins] = a2
-																					a0 = mem64[a2 + x86_enc.XI_MNEM]
-																					addr.near @a1, d_z32_x_tbl
-																					invoke advise.str_in_tbl
-																					if r0 == 0 then
-																						a2 = mem64[stack + frame.prev_ins]
+																					// Verify prev actually wrote rnum (excludes 1-op `imul ecx` where op0 is read-only!)
+																					t0 = mem64[stack + frame.prev_idx]
+																					t1 = advise.CF_SIZE
+																					t0 *= t1
+																					t1 = mem64[stack + frame.cfg]
+																					t0 += t1
+																					t0 = mem64[t0 + advise.CF_WREGS]
+																					t1 = mem64[stack + frame.rnum]
+																					addr.near @a0, advise.d_bit32_tbl
+																					t1 = mem32[a0 + t1 * 4]
+																					t0 &= t1
+																					if t0 ~= 0 then
+																						mem64[stack + frame.prev_ins] = a2
 																						a0 = mem64[a2 + x86_enc.XI_MNEM]
-																						addr.near @a1, advise.xm_cmov
-																						invoke advise.str_has_prefix
-																					end
-																					if r0 ~= 0 then
-																						goto .pc_emit_zext32
+																						addr.near @a1, d_z32_x_tbl
+																						invoke advise.str_in_tbl
+																						if r0 == 0 then
+																							a2 = mem64[stack + frame.prev_ins]
+																							a0 = mem64[a2 + x86_enc.XI_MNEM]
+																							addr.near @a1, advise.xm_cmov
+																							invoke advise.str_has_prefix
+																						end
+																						if r0 ~= 0 then
+																							goto .pc_emit_zext32
+																						end
 																					end
 																				end
 																			end
