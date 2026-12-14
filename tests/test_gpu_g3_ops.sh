@@ -53,7 +53,7 @@ shader compute pixel_ops, local=(8, 1, 1), shared=256
 end
 EOF
 
-for tgt in amd_rdna2 amd_rdna3 spirv10 adreno_a7xx apple_msl intel_xe nvidia_sm80; do
+for tgt in amd_rdna2 amd_rdna3 spirv10 adreno_a7xx apple_msl intel_xe nvidia_sm80 nvidia_sm30 nvidia_sm35 nvidia_sm50; do
     cat > "$TMP/emit_${tgt}.asm" << EOF
 import "$TMP/g3_shader.asm" as sh
 emit sh.pixel_ops as ${tgt}
@@ -167,10 +167,23 @@ nv_mnems = {ins["mnem"] for ins in nv_insns}
 for req in ("S2R", "LDG", "STG", "LDS", "STS", "BAR.SYNC", "MEMBAR", "FFMA", "SHF", "IMNMX", "BCLEAR", "BSSY", "BSYNC", "BRA", "EXIT"):
     assert req in nv_mnems, f"nvidia_sm80 missing {req}: {sorted(nv_mnems)}"
 print(f"  PASS: nvidia_sm80 ({len(nv_data)} bytes, {len(nv_insns)} insns) passed SM80 SASS decode & hazard lint")
+
+# 2g. NVIDIA Pre-Volta (SM30 Kepler A, SM35 Kepler B, SM50 Maxwell/Pascal) 64-bit SASS decode & lint
+leg_spec = importlib.util.spec_from_file_location("leg_emu", os.path.join(os.getcwd(), "tests", "nvidia_legacy_emu.py"))
+leg_emu = importlib.util.module_from_spec(leg_spec)
+leg_spec.loader.exec_module(leg_emu)
+for tgt, sm in [("nvidia_sm30", 30), ("nvidia_sm35", 35), ("nvidia_sm50", 50)]:
+    ldata = open(os.path.join(tmp, f"out_{tgt}.bin"), "rb").read()
+    linsns = leg_emu.lint_shader(ldata, sm=sm)
+    lmnems = {ins["mnem"] for ins in linsns}
+    for req in ("S2R", "LDG", "STG", "LDS", "STS", "BAR", "FFMA", "SHR", "IMNMX", "SSY", "SYNC", "BRA", "EXIT"):
+        assert req in lmnems, f"{tgt} missing {req}: {sorted(lmnems)}"
+    print(f"  PASS: {tgt} ({len(ldata)} bytes, {len(linsns)} insns) passed SM{sm} 64-bit SASS decode & hazard lint")
 PYEOF
 
-# Verify --gpu nvidia_sm80 CLI profile, gpu.* constants, if_gpu nvidia_sm80 & emit as gpu.target
-cat > "$TMP/nv_profile.asm" << EOF
+# Verify --gpu nvidia_sm80 / sm30 / sm35 / sm50 CLI profiles, gpu.* constants, if_gpu nvidia/kepler & emit as gpu.target
+for tgt in nvidia_sm80 nvidia_sm30 nvidia_sm35 nvidia_sm50; do
+    cat > "$TMP/nv_profile_${tgt}.asm" << EOF
 import "$TMP/g3_shader.asm" as sh
 assert gpu.IS_NVIDIA == 1
 assert gpu.IS_AMD == 0
@@ -182,7 +195,11 @@ assert gpu.MIN_BUF_ALIGN == 256
 assert gpu.WAVE_SIZE == 32
 assert gpu.MAX_WG_SIZE == 1024
 assert gpu.TEX_SLOT_BYTES == 64
-if_gpu nvidia_sm80
+if_gpu nvidia
+else
+    assert 0 == 1
+end
+if_gpu ${tgt}
     lbl: emit sh.pixel_ops as gpu.target
 else
     assert 0 == 1
@@ -191,9 +208,10 @@ assert lbl.SIZE > 0
 assert lbl.FULLREGS >= 8
 assert lbl.CONSTVEC4S == 32
 EOF
-"$SAPPHIRE" build --target sysv_x64 --gpu nvidia_sm80 "$TMP/nv_profile.asm" -o "$TMP/out_nv_profile.bin"
-cmp "$TMP/out_nvidia_sm80.bin" "$TMP/out_nv_profile.bin"
-echo "  PASS: --gpu nvidia_sm80 profile constants, if_gpu nvidia_sm80, & emit as gpu.target verified byte-identical"
+    "$SAPPHIRE" build --target sysv_x64 --gpu "${tgt}" "$TMP/nv_profile_${tgt}.asm" -o "$TMP/out_nv_profile_${tgt}.bin"
+    cmp "$TMP/out_${tgt}.bin" "$TMP/out_nv_profile_${tgt}.bin"
+done
+echo "  PASS: --gpu nvidia_sm{80,50,35,30} profiles, if_gpu nvidia, & emit as gpu.target verified byte-identical"
 
 echo "=== 3. Hydro shader intrinsics (74..82), intel_xe/apple_msl targets, & liveness vreg compaction ==="
 cat > "$TMP/hydro_g3.hydro" << 'EOF'
@@ -225,6 +243,9 @@ region shaders
     sh_xe: emit compact_pixel as intel_xe
     sh_msl: emit compact_pixel as apple_msl
     sh_nv: emit compact_pixel as nvidia_sm80
+    sh_nv30: emit compact_pixel as nvidia_sm30
+    sh_nv35: emit compact_pixel as nvidia_sm35
+    sh_nv50: emit compact_pixel as nvidia_sm50
 end
 EOF
 

@@ -1429,7 +1429,7 @@ eval_gpu_cond:
 				goto .egc_bad
 			end
 			cur_gpu = mem64[state + sapphire.ST_GPU]
-			if r0 <=s 8 then
+			if r0 <=s 11 then
 				if cur_gpu == r0 then
 					r0 = 1
 				else
@@ -1437,16 +1437,42 @@ eval_gpu_cond:
 				end
 				goto .egc_ret
 			end
-			// 10 = amd/rdna (GPU_AMD_RDNA2 | GPU_AMD_RDNA3)
-			if cur_gpu == sapphire.GPU_AMD_RDNA2 then
-				r0 = 1
+			// 64 = amd/rdna (GPU_AMD_RDNA2 | GPU_AMD_RDNA3)
+			if r0 == 64 then
+				if cur_gpu == sapphire.GPU_AMD_RDNA2 then
+					r0 = 1
+				elseif cur_gpu == sapphire.GPU_AMD_RDNA3 then
+					r0 = 1
+				else
+					r0 = 0
+				end
 				goto .egc_ret
 			end
-			if cur_gpu == sapphire.GPU_AMD_RDNA3 then
-				r0 = 1
-			else
-				r0 = 0
+			// 65 = nvidia (SM80 | SM30 | SM35 | SM50)
+			if r0 == 65 then
+				if cur_gpu >=s sapphire.GPU_NVIDIA_SM80 then
+					if cur_gpu <=s sapphire.GPU_NVIDIA_SM50 then
+						r0 = 1
+					else
+						r0 = 0
+					end
+				else
+					r0 = 0
+				end
+				goto .egc_ret
 			end
+			// 66 = kepler (SM30 | SM35)
+			if r0 == 66 then
+				if cur_gpu == sapphire.GPU_NVIDIA_SM30 then
+					r0 = 1
+				elseif cur_gpu == sapphire.GPU_NVIDIA_SM35 then
+					r0 = 1
+				else
+					r0 = 0
+				end
+				goto .egc_ret
+			end
+			r0 = 0
 			goto .egc_ret
 			.egc_bad:
 			a0 = file

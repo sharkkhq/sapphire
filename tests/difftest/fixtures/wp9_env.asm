@@ -178,4 +178,4 @@ lookup_gpu_tag:
 align 8
 .gpu_tbl:
     qword .gp_none, 0, .gp_a7xx, 1, .gp_r2, 2, .gp_r3, 3, .gp_spv, 4, .gp_ir, 5
-    qword .gp_amd, 10, .gp_rdna, 10, 0, 0
+    qword .gp_amd, 64, .gp_rdna, 64, 0, 0

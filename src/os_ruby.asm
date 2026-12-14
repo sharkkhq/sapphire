@@ -60,6 +60,9 @@ GPU_SHADER_IR   = 5
 GPU_APPLE_MSL   = 6
 GPU_INTEL_XE    = 7
 GPU_NVIDIA_SM80 = 8
+GPU_NVIDIA_SM30 = 9
+GPU_NVIDIA_SM35 = 10
+GPU_NVIDIA_SM50 = 11
 
 FMT_RAW       = 0
 FMT_ELF64_OBJ = 1
@@ -1727,7 +1730,7 @@ finalize_gpu_opt:
 				res = 1
 				goto .fgo_done
 			end
-			if res >s 8 then
+			if res >s 11 then
 				res = 0
 				goto .fgo_done
 			end
@@ -1761,9 +1764,19 @@ str_gpu_ir:      byte "shader_ir", 0
 str_gpu_msl:     byte "apple_msl", 0
 str_gpu_xe:      byte "intel_xe", 0
 str_gpu_nv80:    byte "nvidia_sm80", 0
+str_gpu_nv30:    byte "nvidia_sm30", 0
+str_gpu_nv35:    byte "nvidia_sm35", 0
+str_gpu_nv50:    byte "nvidia_sm50", 0
 str_gpu_nv:      byte "nvidia", 0
 str_gpu_amp:     byte "ampere", 0
 str_gpu_ada:     byte "ada", 0
+str_gpu_volta:   byte "volta", 0
+str_gpu_turing:  byte "turing", 0
+str_gpu_maxwell: byte "maxwell", 0
+str_gpu_pascal:  byte "pascal", 0
+str_gpu_kepler:  byte "kepler", 0
+str_gpu_keplera: byte "kepler_a", 0
+str_gpu_keplerb: byte "kepler_b", 0
 str_gpu_metal:   byte "metal", 0
 str_gpu_apple:   byte "apple", 0
 str_gpu_amd:     byte "amd", 0
@@ -1846,14 +1859,24 @@ gpu_name_tbl:
 	qword str_gpu_apple - gpu_name_tbl, GPU_APPLE_MSL
 	qword str_gpu_xe - gpu_name_tbl, GPU_INTEL_XE
 	qword str_gpu_nv80 - gpu_name_tbl, GPU_NVIDIA_SM80
-	qword str_gpu_nv - gpu_name_tbl, GPU_NVIDIA_SM80
+	qword str_gpu_nv30 - gpu_name_tbl, GPU_NVIDIA_SM30
+	qword str_gpu_nv35 - gpu_name_tbl, GPU_NVIDIA_SM35
+	qword str_gpu_nv50 - gpu_name_tbl, GPU_NVIDIA_SM50
 	qword str_gpu_amp - gpu_name_tbl, GPU_NVIDIA_SM80
 	qword str_gpu_ada - gpu_name_tbl, GPU_NVIDIA_SM80
-	qword str_gpu_amd - gpu_name_tbl, 10
-	qword str_gpu_rdna - gpu_name_tbl, 10
+	qword str_gpu_volta - gpu_name_tbl, GPU_NVIDIA_SM80
+	qword str_gpu_turing - gpu_name_tbl, GPU_NVIDIA_SM80
+	qword str_gpu_maxwell - gpu_name_tbl, GPU_NVIDIA_SM50
+	qword str_gpu_pascal - gpu_name_tbl, GPU_NVIDIA_SM50
+	qword str_gpu_keplera - gpu_name_tbl, GPU_NVIDIA_SM30
+	qword str_gpu_keplerb - gpu_name_tbl, GPU_NVIDIA_SM35
+	qword str_gpu_amd - gpu_name_tbl, 64
+	qword str_gpu_rdna - gpu_name_tbl, 64
+	qword str_gpu_nv - gpu_name_tbl, 65
+	qword str_gpu_kepler - gpu_name_tbl, 66
 	qword 0, 0
 gpu_canon_tbl:
-	qword str_gpu_a7xx - gpu_canon_tbl, str_gpu_rdna2 - gpu_canon_tbl, str_gpu_rdna3 - gpu_canon_tbl, str_gpu_spv - gpu_canon_tbl, str_gpu_ir - gpu_canon_tbl, str_gpu_msl - gpu_canon_tbl, str_gpu_xe - gpu_canon_tbl, str_gpu_nv80 - gpu_canon_tbl
+	qword str_gpu_a7xx - gpu_canon_tbl, str_gpu_rdna2 - gpu_canon_tbl, str_gpu_rdna3 - gpu_canon_tbl, str_gpu_spv - gpu_canon_tbl, str_gpu_ir - gpu_canon_tbl, str_gpu_msl - gpu_canon_tbl, str_gpu_xe - gpu_canon_tbl, str_gpu_nv80 - gpu_canon_tbl, str_gpu_nv30 - gpu_canon_tbl, str_gpu_nv35 - gpu_canon_tbl, str_gpu_nv50 - gpu_canon_tbl
 str_default_out: byte "a.bin", 0
 str_default_obj: byte "a.o", 0
 str_default_exe: byte "a.exe", 0

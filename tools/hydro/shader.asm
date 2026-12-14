@@ -227,6 +227,9 @@ s_tgt_ir:      byte "shader_ir", 0
 s_tgt_msl:     byte "apple_msl", 0
 s_tgt_xe:      byte "intel_xe", 0
 s_tgt_nv80:    byte "nvidia_sm80", 0
+s_tgt_nv30:    byte "nvidia_sm30", 0
+s_tgt_nv35:    byte "nvidia_sm35", 0
+s_tgt_nv50:    byte "nvidia_sm50", 0
 s_gpu_target:  byte "gpu.target", 0
 s_intr_fsat:   byte "fsat", 0
 s_intr_minu:   byte "min_u32", 0
@@ -535,6 +538,27 @@ is_valid_target:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_nv80
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_tgt_nv30
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_tgt_nv35
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_tgt_nv50
             invoke sys.streq_cstr
         .ret:
         end
