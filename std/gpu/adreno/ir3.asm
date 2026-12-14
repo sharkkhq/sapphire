@@ -46,6 +46,10 @@ IR3_OPC_ADD_U    = 16
 IR3_OPC_SUB_U    = 18
 IR3_OPC_CMPS_U   = 20
 IR3_OPC_CMPS_S   = 21
+IR3_OPC_MIN_U    = 22
+IR3_OPC_MIN_S    = 23
+IR3_OPC_MAX_U    = 24
+IR3_OPC_MAX_S    = 25
 IR3_OPC_AND_B    = 28
 IR3_OPC_OR_B     = 29
 IR3_OPC_XOR_B    = 31
@@ -53,6 +57,7 @@ IR3_OPC_MUL_U24  = 48
 IR3_OPC_MULL_U   = 50
 IR3_OPC_SHL_B    = 54
 IR3_OPC_SHR_B    = 55
+IR3_OPC_ASHR_B   = 56
 
 // ---- ir3 Cat4 SFU Opcodes (src/freedreno/isa/ir3-cat4.xml) ----
 IR3_CAT4_RCP     = 0
@@ -1511,6 +1516,9 @@ else
 					when shir.SH_OP_END, shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_SYS, shir.SH_OP_LOAD_U32, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_END, shir.SH_OP_BARRIER, shir.SH_OP_SHARED_BYTES, shir.SH_OP_BARY_F goto .scan_no_s0
 				end
 				t1:32 = mem8[a4 + shir.ShaderIrOp.src0]
+				if t0:32 == shir.SH_OP_PACK_UNORM4X8_F32 then
+					t1:32 += 3              // PACK_UNORM4X8 reads src0..src0+3!
+				end
 				if t1:32 >u a0:32 then
 					a0:32 = t1:32
 				end
@@ -1620,6 +1628,25 @@ else
 					when shir.SH_OP_SHR_U32_IMM then
 						a0:32 = IR3_OPC_SHR_B
 						goto .do_shift_imm
+					when shir.SH_OP_SHR_S32_IMM then
+						a0:32 = IR3_OPC_ASHR_B
+						goto .do_shift_imm
+					when shir.SH_OP_MIN_U32 then
+						a0:32 = IR3_OPC_MIN_U
+						goto .do_bin_cat2
+					when shir.SH_OP_MAX_U32 then
+						a0:32 = IR3_OPC_MAX_U
+						goto .do_bin_cat2
+					when shir.SH_OP_MIN_S32 then
+						a0:32 = IR3_OPC_MIN_S
+						goto .do_bin_cat2
+					when shir.SH_OP_MAX_S32 then
+						a0:32 = IR3_OPC_MAX_S
+						goto .do_bin_cat2
+					when shir.SH_OP_FSAT goto .op_fsat
+					when shir.SH_OP_BFE_U32 goto .op_bfe_u32
+					when shir.SH_OP_UNPACK_UNORM4X8_F32 goto .op_unpack_u4x8
+					when shir.SH_OP_PACK_UNORM4X8_F32 goto .op_pack_u4x8
 					when shir.SH_OP_ADD_U32_IMM then
 						a0:32 = IR3_OPC_ADD_U
 						goto .do_imm32_alu
@@ -2146,6 +2173,551 @@ else
 				a4:32 &= 31
 				a4:32 |= 0x2000
 				invoke enc_cat2
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				goto .mark_dst_alu
+
+				// ---- SH_OP_FSAT (77): 1-insn max.f (sat) dst, src0, src0 ----
+				.op_fsat:
+				if dst_v:32 >=u 32 then
+					goto .fail
+				end
+				if src0_v:32 >=u 32 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0 = out_p
+				a1:32 = src0_v:32
+				a1:32 += t0:32
+				a1:32 |= 0x80
+				a2:32 = dst_v:32
+				a2:32 += t0:32
+				a2:32 |= 0x80
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0:32 = IR3_OPC_MAX_F
+				a1:32 = 0
+				a2:32 = dst_v:32
+				a2:32 += t0:32
+				a3:32 = src0_v:32
+				a3:32 += t0:32
+				a4:32 = a3:32
+				invoke enc_cat2
+				movi @t1, 1 << 45
+				a1 = res
+				a1 |= t1
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				goto .mark_dst_alu
+
+				// ---- SH_OP_BFE_U32 (74): shr.b scr0, src0, off; mov scr0+1, mask; and.b dst, scr0, scr0+1 ----
+				.op_bfe_u32:
+				if dst_v:32 >=u 32 then
+					goto .fail
+				end
+				if src0_v:32 >=u 32 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0 = out_p
+				a1:32 = src0_v:32
+				a1:32 += t0:32
+				a1:32 |= 0x80
+				a2:32 = mem32[stack + frame.scr0]
+				a2:32 |= 0x80
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0:32 = IR3_OPC_SHR_B
+				a1:32 = 0
+				a2:32 = mem32[stack + frame.scr0]
+				a3:32 = src0_v:32
+				a3:32 += t0:32
+				a4:32 = mem32[op_p + shir.ShaderIrOp.imm32]
+				a4:32 &= 31
+				a4:32 |= 0x2000
+				invoke enc_cat2
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				invoke sb_mark_alu
+				// mask = (1 << width) - 1
+				a0:32 = mem32[op_p + shir.ShaderIrOp.imm32]
+				a0:32 >>= 8
+				a0:32 &= 31
+				a1:32 = 1
+				while a0:32 ~= 0 do
+					a1:32 <<= 1
+					a0:32 -= 1
+				end
+				a1:32 -= 1
+				a0:32 = mem32[stack + frame.scr0]
+				a0:32 += 1
+				invoke enc_mov_imm
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 1
+				invoke sb_mark_alu
+				// Wait & and.b dst, scr0, scr0+1
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 1
+				a1:32 |= 0x80
+				a1:32 <<= 8
+				a3:32 = mem32[stack + frame.scr0]
+				a3:32 |= 0x80
+				a1:32 |= a3:32
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a2:32 = dst_v:32
+				a2:32 += t0:32
+				a2:32 |= 0x80
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0:32 = IR3_OPC_AND_B
+				a1:32 = 0
+				a2:32 = dst_v:32
+				a2:32 += t0:32
+				a3:32 = mem32[stack + frame.scr0]
+				a4:32 = a3:32
+				a4:32 += 1
+				invoke enc_cat2
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				goto .mark_dst_alu
+
+				// ---- SH_OP_UNPACK_UNORM4X8_F32 (75): shr -> and 0xff -> cov.u32f32 -> mul (1/255) ----
+				.op_unpack_u4x8:
+				if dst_v:32 >=u 32 then
+					goto .fail
+				end
+				if src0_v:32 >=u 32 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0 = out_p
+				a1:32 = src0_v:32
+				a1:32 += t0:32
+				a1:32 |= 0x80
+				a2:32 = mem32[stack + frame.scr0]
+				a2:32 |= 0x80
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0:32 = IR3_OPC_SHR_B
+				a1:32 = 0
+				a2:32 = mem32[stack + frame.scr0]
+				a3:32 = src0_v:32
+				a3:32 += t0:32
+				a4:32 = mem32[op_p + shir.ShaderIrOp.imm32]
+				a4:32 &= 3
+				a4:32 <<= 3
+				a4:32 |= 0x2000
+				invoke enc_cat2
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				invoke sb_mark_alu
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 |= 0x80
+				a2:32 = a1:32
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				a0:32 = IR3_OPC_AND_B
+				a1:32 = 0
+				a2:32 = mem32[stack + frame.scr0]
+				a3:32 = a2:32
+				a4:32 = 0x20ff
+				invoke enc_cat2
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				invoke sb_mark_alu
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 |= 0x80
+				a2:32 = a1:32
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				a0:32 = mem32[stack + frame.scr0]
+				a1:32 = a0:32
+				a2:32 = IR3_TYPE_U32
+				a3:32 = IR3_TYPE_F32
+				invoke enc_cov
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				invoke sb_mark_alu
+				a0:32 = mem32[stack + frame.scr0]
+				a0:32 += 1
+				movi @a1:32, 0x3b808081
+				invoke enc_mov_imm
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 1
+				invoke sb_mark_alu
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 1
+				a1:32 |= 0x80
+				a1:32 <<= 8
+				a3:32 = mem32[stack + frame.scr0]
+				a3:32 |= 0x80
+				a1:32 |= a3:32
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a2:32 = dst_v:32
+				a2:32 += t0:32
+				a2:32 |= 0x80
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0:32 = IR3_OPC_MUL_F
+				a1:32 = 0
+				a2:32 = dst_v:32
+				a2:32 += t0:32
+				a3:32 = mem32[stack + frame.scr0]
+				a4:32 = a3:32
+				a4:32 += 1
+				invoke enc_cat2
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				goto .mark_dst_alu
+
+				// ---- SH_OP_PACK_UNORM4X8_F32 (76): clamp(sat)*255+0.5 -> cov.f32u32 -> shift/or RGBA8 ----
+				.op_pack_u4x8:
+				if dst_v:32 >=u 32 then
+					goto .fail
+				end
+				if src0_v:32 >=u 29 then
+					goto .fail
+				end
+				t0:32 = 0
+				mem32[stack + frame.tmp_a] = t0:32
+				.pack_u4_lp:
+				t1:32 = mem32[stack + frame.tmp_a]
+				if t1:32 >=u 4 then
+					goto .pack_u4_done
+				end
+				// 1. max.f (sat) scr0, s0+c, s0+c
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0 = out_p
+				a1:32 = src0_v:32
+				a1:32 += t1:32
+				a1:32 += t0:32
+				a1:32 |= 0x80
+				a2:32 = mem32[stack + frame.scr0]
+				a2:32 |= 0x80
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				t1:32 = mem32[stack + frame.tmp_a]
+				a0:32 = IR3_OPC_MAX_F
+				a1:32 = 0
+				a2:32 = mem32[stack + frame.scr0]
+				a3:32 = src0_v:32
+				a3:32 += t1:32
+				a3:32 += t0:32
+				a4:32 = a3:32
+				invoke enc_cat2
+				movi @t1, 1 << 45
+				a1 = res
+				a1 |= t1
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				invoke sb_mark_alu
+				// 2. mov scr0+1, 255.0; mul.f scr0, scr0, scr0+1
+				a0:32 = mem32[stack + frame.scr0]
+				a0:32 += 1
+				movi @a1:32, 0x437f0000
+				invoke enc_mov_imm
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 1
+				invoke sb_mark_alu
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 1
+				a1:32 |= 0x80
+				a1:32 <<= 8
+				a3:32 = mem32[stack + frame.scr0]
+				a3:32 |= 0x80
+				a1:32 |= a3:32
+				a2:32 = a3:32
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				a0:32 = IR3_OPC_MUL_F
+				a1:32 = 0
+				a2:32 = mem32[stack + frame.scr0]
+				a3:32 = a2:32
+				a4:32 = a2:32
+				a4:32 += 1
+				invoke enc_cat2
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				invoke sb_mark_alu
+				// 3. mov scr0+1, 0.5; add.f scr0, scr0, scr0+1
+				a0:32 = mem32[stack + frame.scr0]
+				a0:32 += 1
+				movi @a1:32, 0x3f000000
+				invoke enc_mov_imm
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 1
+				invoke sb_mark_alu
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 1
+				a1:32 |= 0x80
+				a1:32 <<= 8
+				a3:32 = mem32[stack + frame.scr0]
+				a3:32 |= 0x80
+				a1:32 |= a3:32
+				a2:32 = a3:32
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				a0:32 = IR3_OPC_ADD_F
+				a1:32 = 0
+				a2:32 = mem32[stack + frame.scr0]
+				a3:32 = a2:32
+				a4:32 = a2:32
+				a4:32 += 1
+				invoke enc_cat2
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				invoke sb_mark_alu
+				// 4. cov.f32u32 scr0, scr0
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 |= 0x80
+				a2:32 = a1:32
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				a0:32 = mem32[stack + frame.scr0]
+				a1:32 = a0:32
+				a2:32 = IR3_TYPE_F32
+				a3:32 = IR3_TYPE_U32
+				invoke enc_cov
+				a1 = res
+				a0 = out_p
+				invoke push_word
+				if res == 0 then
+					goto .fail
+				end
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				invoke sb_mark_alu
+				t1:32 = mem32[stack + frame.tmp_a]
+				if t1:32 == 0 then
+					// scr0+2 = scr0
+					a0 = out_p
+					a1:32 = mem32[stack + frame.scr0]
+					a1:32 |= 0x80
+					a2:32 = mem32[stack + frame.scr0]
+					a2:32 += 2
+					a2:32 |= 0x80
+					invoke sb_wait
+					if res == 0 then
+						goto .fail
+					end
+					a0:32 = mem32[stack + frame.scr0]
+					a1:32 = a0:32
+					a0:32 += 2
+					a2:32 = IR3_TYPE_U32
+					a3:32 = IR3_TYPE_U32
+					invoke enc_cov
+					a1 = res
+					a0 = out_p
+					invoke push_word
+					if res == 0 then
+						goto .fail
+					end
+					a0 = out_p
+					a1:32 = mem32[stack + frame.scr0]
+					a1:32 += 2
+					invoke sb_mark_alu
+				else
+					// shl.b scr0, scr0, c*8; or.b scr0+2, scr0+2, scr0
+					a0 = out_p
+					a1:32 = mem32[stack + frame.scr0]
+					a1:32 |= 0x80
+					a2:32 = a1:32
+					invoke sb_wait
+					if res == 0 then
+						goto .fail
+					end
+					a0:32 = IR3_OPC_SHL_B
+					a1:32 = 0
+					a2:32 = mem32[stack + frame.scr0]
+					a3:32 = a2:32
+					a4:32 = mem32[stack + frame.tmp_a]
+					a4:32 <<= 3
+					a4:32 |= 0x2000
+					invoke enc_cat2
+					a1 = res
+					a0 = out_p
+					invoke push_word
+					if res == 0 then
+						goto .fail
+					end
+					a0 = out_p
+					a1:32 = mem32[stack + frame.scr0]
+					invoke sb_mark_alu
+					a0 = out_p
+					a1:32 = mem32[stack + frame.scr0]
+					a1:32 |= 0x80
+					a1:32 <<= 8
+					a3:32 = mem32[stack + frame.scr0]
+					a3:32 += 2
+					a3:32 |= 0x80
+					a1:32 |= a3:32
+					a2:32 = a3:32
+					invoke sb_wait
+					if res == 0 then
+						goto .fail
+					end
+					a0:32 = IR3_OPC_OR_B
+					a1:32 = 0
+					a2:32 = mem32[stack + frame.scr0]
+					a2:32 += 2
+					a3:32 = a2:32
+					a4:32 = mem32[stack + frame.scr0]
+					invoke enc_cat2
+					a1 = res
+					a0 = out_p
+					invoke push_word
+					if res == 0 then
+						goto .fail
+					end
+					a0 = out_p
+					a1:32 = mem32[stack + frame.scr0]
+					a1:32 += 2
+					invoke sb_mark_alu
+				end
+				t1:32 = mem32[stack + frame.tmp_a]
+				t1:32 += 1
+				mem32[stack + frame.tmp_a] = t1:32
+				goto .pack_u4_lp
+				.pack_u4_done:
+				a0 = out_p
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 2
+				a1:32 |= 0x80
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a2:32 = dst_v:32
+				a2:32 += t0:32
+				a2:32 |= 0x80
+				invoke sb_wait
+				if res == 0 then
+					goto .fail
+				end
+				t0:32 = mem32[out_p + Ir3Out.v0_base]
+				a0:32 = dst_v:32
+				a0:32 += t0:32
+				a1:32 = mem32[stack + frame.scr0]
+				a1:32 += 2
+				a2:32 = IR3_TYPE_U32
+				a3:32 = IR3_TYPE_U32
+				invoke enc_cov
 				a1 = res
 				a0 = out_p
 				invoke push_word

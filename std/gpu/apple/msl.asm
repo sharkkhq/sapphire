@@ -1620,6 +1620,206 @@ else
 						r0 = 0
 						goto .op_done
 
+						// BFE_U32 (74): r[d]=((r[s0]>>off)&mask);
+					when shir.SH_OP_BFE_U32 then
+						mb = mb_s
+						a1 = dst_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_bfe_pre
+						invoke put_cstr
+						mb = mb_s
+						a1 = s0_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_shr
+						invoke put_cstr
+						mb = mb_s
+						a1 = mem64[stack + frame.imm]
+						a1 &= 31
+						invoke put_u32
+						mb = mb_s
+						addr.near @a1, .s_bfe_mid
+						invoke put_cstr
+						t0 = mem64[stack + frame.imm]
+						t0 >>= 8
+						t0 &= 31
+						a1 = 1
+						while t0 ~= 0 do
+							a1 <<= 1
+							t0 -= 1
+						end
+						a1 -= 1
+						mb = mb_s
+						invoke put_hex32
+						mb = mb_s
+						addr.near @a1, .s_rp_semi
+						invoke put_cstr
+						r0 = 0
+						goto .op_done
+
+						// UNPACK_UNORM4X8_F32 (75): r[d]=as_type<uint>(float((r[s0]>>shift)&0xffu)*(1.0f/255.0f));
+					when shir.SH_OP_UNPACK_UNORM4X8_F32 then
+						mb = mb_s
+						a1 = dst_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_unp_pre
+						invoke put_cstr
+						mb = mb_s
+						a1 = s0_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_shr
+						invoke put_cstr
+						mb = mb_s
+						a1 = mem64[stack + frame.imm]
+						a1 &= 3
+						a1 <<= 3
+						invoke put_u32
+						mb = mb_s
+						addr.near @a1, .s_unp_end
+						invoke put_cstr
+						r0 = 0
+						goto .op_done
+
+						// PACK_UNORM4X8_F32 (76): r[d]=pack_float_to_unorm4x8(float4(r[s0],r[s0+1],r[s0+2],r[s0+3]));
+					when shir.SH_OP_PACK_UNORM4X8_F32 then
+						if s0_s >=u shir.VREG_MAX - 3 then
+							r0 = -1
+							goto .op_done
+						end
+						mb = mb_s
+						a1 = dst_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_pk4_pre
+						invoke put_cstr
+						mb = mb_s
+						a1 = s0_s
+						invoke put_freg
+						mb = mb_s
+						a1 = ','
+						invoke put_ch
+						mb = mb_s
+						a1 = s0_s
+						a1 += 1
+						invoke put_freg
+						mb = mb_s
+						a1 = ','
+						invoke put_ch
+						mb = mb_s
+						a1 = s0_s
+						a1 += 2
+						invoke put_freg
+						mb = mb_s
+						a1 = ','
+						invoke put_ch
+						mb = mb_s
+						a1 = s0_s
+						a1 += 3
+						invoke put_freg
+						mb = mb_s
+						addr.near @a1, .s_rp2_semi
+						invoke put_cstr
+						r0 = 0
+						goto .op_done
+
+						// FSAT (77): r[d]=as_type<uint>(saturate(as_type<float>(r[s0])));
+					when shir.SH_OP_FSAT then
+						mb = mb_s
+						a1 = dst_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_fsat_pre
+						invoke put_cstr
+						mb = mb_s
+						a1 = s0_s
+						invoke put_freg
+						mb = mb_s
+						addr.near @a1, .s_rp2_semi
+						invoke put_cstr
+						r0 = 0
+						goto .op_done
+
+						// SHR_S32_IMM (78): r[d]=as_type<uint>(as_type<int>(r[s0])>>shift);
+					when shir.SH_OP_SHR_S32_IMM then
+						mb = mb_s
+						a1 = dst_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_ashr_pre
+						invoke put_cstr
+						mb = mb_s
+						a1 = s0_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_ashr_mid
+						invoke put_cstr
+						mb = mb_s
+						a1 = mem64[stack + frame.imm]
+						a1 &= 31
+						invoke put_u32
+						mb = mb_s
+						addr.near @a1, .s_rp_semi
+						invoke put_cstr
+						r0 = 0
+						goto .op_done
+
+						// MIN_U32 / MAX_U32 (79..80): r[d]=min/max(r[s0],r[s1]);
+					when shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32 then
+						mb = mb_s
+						a1 = dst_s
+						invoke put_reg
+						mb = mb_s
+						if op_s == shir.SH_OP_MIN_U32 then
+							addr.near @a1, .s_eq_umin
+						else
+							addr.near @a1, .s_eq_umax
+						end
+						invoke put_cstr
+						mb = mb_s
+						a1 = s0_s
+						invoke put_reg
+						mb = mb_s
+						a1 = ','
+						invoke put_ch
+						mb = mb_s
+						a1 = s1_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_rp_semi
+						invoke put_cstr
+						r0 = 0
+						goto .op_done
+
+						// MIN_S32 / MAX_S32 (81..82): r[d]=as_type<uint>(min/max(as_type<int>(r[s0]),as_type<int>(r[s1])));
+					when shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 then
+						mb = mb_s
+						a1 = dst_s
+						invoke put_reg
+						mb = mb_s
+						if op_s == shir.SH_OP_MIN_S32 then
+							addr.near @a1, .s_eq_smin
+						else
+							addr.near @a1, .s_eq_smax
+						end
+						invoke put_cstr
+						mb = mb_s
+						a1 = s0_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_smin_mid
+						invoke put_cstr
+						mb = mb_s
+						a1 = s1_s
+						invoke put_reg
+						mb = mb_s
+						addr.near @a1, .s_rp3_semi
+						invoke put_cstr
+						r0 = 0
+						goto .op_done
+
 					else
 						r0 = -1
 				end
@@ -1709,6 +1909,19 @@ else
 	.s_cas_m2:   byte ">>2],&_e,", 0
 	.s_cas_m3:   byte ",memory_order_relaxed,memory_order_relaxed)&&_e==_x){}", 0
 	.s_cas_fin:  byte "=_e;}\n", 0
+	.s_bfe_pre:  byte "=((", 0
+	.s_bfe_mid:  byte ")&", 0
+	.s_unp_pre:  byte "=as_type<uint>(float((", 0
+	.s_unp_end:  byte ")&0xffu)*(1.0f/255.0f));\n", 0
+	.s_pk4_pre:  byte "=pack_float_to_unorm4x8(float4(", 0
+	.s_fsat_pre: byte "=as_type<uint>(saturate(", 0
+	.s_ashr_pre: byte "=as_type<uint>(as_type<int>(", 0
+	.s_ashr_mid: byte ")>>", 0
+	.s_eq_umin:  byte "=min(", 0
+	.s_eq_umax:  byte "=max(", 0
+	.s_eq_smin:  byte "=as_type<uint>(min(as_type<int>(", 0
+	.s_eq_smax:  byte "=as_type<uint>(max(as_type<int>(", 0
+	.s_smin_mid: byte "),as_type<int>(", 0
 	.s_iid:      byte "iid;\n", 0
 	.s_pid:      byte "pid;\n", 0
 	.s_vb_pre:   byte "vb[vid*vb_stride_u32+", 0
@@ -1888,6 +2101,9 @@ else
 								end
 							end
 							a2 = mem8[t0 + shir.ShaderIrOp.src0]
+							if a1 == shir.SH_OP_PACK_UNORM4X8_F32 then
+								a2 += 3
+							end
 							if a2 <u shir.VREG_MAX then
 								if a2 >u max_v then
 									max_v = a2

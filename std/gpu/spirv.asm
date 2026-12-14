@@ -77,9 +77,11 @@ OP_FORD_LESS_THAN_EQ     = 188
 OP_FORD_GREATER_THAN_EQ  = 190
 OP_SHIFT_RIGHT_LOGICAL   = 194
 OP_SHIFT_LEFT_LOGICAL    = 196 // advise:ignore enum-opportunity
+OP_SHIFT_RIGHT_ARITHMETIC = 195
 OP_BITWISE_OR            = 197
 OP_BITWISE_XOR           = 198
 OP_BITWISE_AND           = 199
+OP_BITFIELD_UEXTRACT     = 203
 OP_DPDX                  = 207
 OP_DPDY                  = 208
 OP_CONTROL_BARRIER       = 224
@@ -104,7 +106,13 @@ GLSL_LOG2                = 30
 GLSL_SQRT                = 31
 GLSL_INV_SQRT            = 32
 GLSL_FMIN                = 37
+GLSL_UMIN                = 38
+GLSL_SMIN                = 39
+GLSL_UMAX                = 41
+GLSL_SMAX                = 42
+GLSL_FCLAMP              = 43
 GLSL_FMA                 = 50
+GLSL_PACK_UNORM4X8       = 54
 GLSL_PACK_HALF2X16       = 58
 GLSL_UNPACK_HALF2X16     = 62
 
@@ -959,7 +967,7 @@ else
 					when shir.SH_OP_BARRIER goto .p0_bar
 					when shir.SH_OP_SHARED_BYTES goto .p0_shbytes
 					else
-						if op:32 >u shir.SH_OP_VS_EXPORT_PRIM_ID then
+						if op:32 >u shir.SH_OP_MAX_S32 then
 							goto .p0_fail
 						end
 				end
@@ -1010,7 +1018,11 @@ else
 				end
 
 				match op
-					when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM goto .p0_shimm
+					when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM goto .p0_shimm
+					when shir.SH_OP_BFE_U32 goto .p0_bfe
+					when shir.SH_OP_UNPACK_UNORM4X8_F32 goto .p0_unpack_u4x8
+					when shir.SH_OP_PACK_UNORM4X8_F32 goto .p0_pack_u4x8
+					when shir.SH_OP_FSAT goto .p0_fsat
 					when shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM goto .p0_imm
 					when shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM goto .p0_fimm
 					when shir.SH_OP_MOV_REG, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT goto .p0_nx
@@ -1059,6 +1071,79 @@ else
 				end
 				if src1:32 >u max_vreg:32 then
 					max_vreg:32 = src1:32
+				end
+				goto .p0_nx
+
+				.p0_bfe:
+				a0 = ctx
+				a1:32 = imm:32
+				a1:32 &= 31
+				op:32 = ID_T_U32
+				invoke intern_const
+				if res:32 == 0 then
+					goto .p0_fail
+				end
+				tmp = op_idx
+				tmp <<= 3
+				tmp += ops
+				a1:32 = mem32[tmp + shir.ShaderIrOp.imm32]
+				a1:32 >>= 8
+				a1:32 &= 31
+				a0 = ctx
+				op:32 = ID_T_U32
+				invoke intern_const
+				if res:32 == 0 then
+					goto .p0_fail
+				end
+				goto .p0_nx
+
+				.p0_unpack_u4x8:
+				a0 = ctx
+				a1:32 = imm:32
+				a1:32 &= 3
+				a1:32 <<= 3
+				op:32 = ID_T_U32
+				invoke intern_const
+				if res:32 == 0 then
+					goto .p0_fail
+				end
+				a0 = ctx
+				a1:32 = 8
+				op:32 = ID_T_U32
+				invoke intern_const
+				if res:32 == 0 then
+					goto .p0_fail
+				end
+				a0 = ctx
+				movi @a1:32, 0x3b808081
+				op:32 = ID_T_F32
+				invoke intern_const
+				if res:32 == 0 then
+					goto .p0_fail
+				end
+				goto .p0_nx
+
+				.p0_pack_u4x8:
+				if src0:32 >=u shir.VREG_MAX - 3 then
+					goto .p0_fail
+				end
+				tmp:32 = src0:32
+				tmp:32 += 3
+				if tmp:32 >u max_vreg:32 then
+					max_vreg:32 = tmp:32
+				end
+				tmp:32 = mem32[ctx + SpvCtx.tex_mask]
+				tmp:32 |= 0x20000
+				mem32[ctx + SpvCtx.tex_mask] = tmp:32
+				goto .p0_nx
+
+				.p0_fsat:
+				a0 = ctx
+				a1:32 = 0
+				op:32 = ID_T_F32
+				invoke intern_const
+				if res:32 == 0 then
+					goto .p0_fail
 				end
 				goto .p0_nx
 
@@ -2823,10 +2908,11 @@ else
 					invoke write_word
 				end
 
-				// Emit graphics / texture types (vec4, vec2, gl_PerVertex, pointers, sampler2D)
+				// Emit graphics / texture / pack_unorm4x8 types (vec4, vec2, gl_PerVertex, pointers, sampler2D)
 				pv0:32 = mem32[ctx + SpvCtx.stage]
 				t0:32 = mem32[ctx + SpvCtx.tex_mask]
-				t0:32 &= 0xf
+				movi @t1:32, 0x2000f
+				t0:32 &= t1:32
 				t1:32 = pv0:32
 				t1:32 |= t0:32
 				if t1:32 ~= 0 then
@@ -3906,6 +3992,15 @@ else
 					when shir.SH_OP_F32_TO_U32 goto .op_f2u
 					when shir.SH_OP_S32_TO_F32 goto .op_s2f
 					when shir.SH_OP_F32_TO_S32 goto .op_f2s
+					when shir.SH_OP_BFE_U32 goto .op_bfe_u32
+					when shir.SH_OP_UNPACK_UNORM4X8_F32 goto .op_unpack_u4x8
+					when shir.SH_OP_PACK_UNORM4X8_F32 goto .op_pack_u4x8
+					when shir.SH_OP_FSAT goto .op_fsat
+					when shir.SH_OP_SHR_S32_IMM goto .op_shr_s32_imm
+					when shir.SH_OP_MIN_U32 goto .op_min_u32
+					when shir.SH_OP_MAX_U32 goto .op_max_u32
+					when shir.SH_OP_MIN_S32 goto .op_min_s32
+					when shir.SH_OP_MAX_S32 goto .op_max_s32
 					else
 						goto .fail
 				end
@@ -5273,6 +5368,404 @@ else
 				a0 = ctx
 				a1:32 = dst:32
 				a2:32 = mem32[stack + frame.t3]
+				invoke store_vreg
+				goto .op_nx
+
+				.op_bfe_u32:
+				a0 = ctx
+				a1:32 = src0:32
+				invoke load_vreg
+				mem32[stack + frame.t0] = res:32        // base_u32
+				a0 = ctx
+				a1:32 = mem32[stack + frame.imm]
+				a1:32 &= 31
+				a2:32 = ID_T_U32
+				invoke intern_const
+				mem32[stack + frame.t1] = res:32        // off_id
+				a0 = ctx
+				a1:32 = mem32[stack + frame.imm]
+				a1:32 >>= 8
+				a1:32 &= 31
+				a2:32 = ID_T_U32
+				invoke intern_const
+				mem32[stack + frame.t2] = res:32        // width_id
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t3] = res:32        // res_id
+				a0 = ctx
+				a1:32 = OP_BITFIELD_UEXTRACT
+				a2:32 = 6
+				invoke hdr
+				a0 = ctx
+				a1:32 = ID_T_U32
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t3]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t0]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t1]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t2]
+				invoke write_word
+				a0 = ctx
+				a1:32 = dst:32
+				a2:32 = mem32[stack + frame.t3]
+				invoke store_vreg
+				goto .op_nx
+
+				.op_unpack_u4x8:
+				a0 = ctx
+				a1:32 = src0:32
+				invoke load_vreg
+				mem32[stack + frame.t0] = res:32        // base_u32
+				a0 = ctx
+				a1:32 = mem32[stack + frame.imm]
+				a1:32 &= 3
+				a1:32 <<= 3
+				a2:32 = ID_T_U32
+				invoke intern_const
+				mem32[stack + frame.t1] = res:32        // off_id
+				a0 = ctx
+				a1:32 = 8
+				a2:32 = ID_T_U32
+				invoke intern_const
+				mem32[stack + frame.t2] = res:32        // count=8 id
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t3] = res:32        // byte_u32
+				a0 = ctx
+				a1:32 = OP_BITFIELD_UEXTRACT
+				a2:32 = 6
+				invoke hdr
+				a0 = ctx
+				a1:32 = ID_T_U32
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t3]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t0]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t1]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t2]
+				invoke write_word
+				// OpConvertUToF %f32 %flt %byte_u32
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t0] = res:32        // flt_id
+				a0 = ctx
+				a1:32 = OP_CONVERT_U_TO_F
+				a2:32 = 4
+				invoke hdr
+				a0 = ctx
+				a1:32 = ID_T_F32
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t0]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t3]
+				invoke write_word
+				// OpFMul %f32 %scaled %flt (1.0/255.0)
+				a0 = ctx
+				movi @a1:32, 0x3b808081
+				a2:32 = ID_T_F32
+				invoke intern_const
+				a4:32 = res:32
+				a3:32 = mem32[stack + frame.t0]
+				a0 = ctx
+				a1:32 = spv.OP_FMUL
+				a2:32 = ID_T_F32
+				invoke emit_binop
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_U32
+				invoke bitcast
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = dst:32
+				invoke store_vreg
+				goto .op_nx
+
+				.op_pack_u4x8:
+				a0 = ctx
+				a1:32 = src0:32
+				invoke load_vreg
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_F32
+				invoke bitcast
+				mem32[stack + frame.t0] = res:32        // r_f32
+				a0 = ctx
+				a1:32 = src0:32
+				a1:32 += 1
+				invoke load_vreg
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_F32
+				invoke bitcast
+				mem32[stack + frame.t1] = res:32        // g_f32
+				a0 = ctx
+				a1:32 = src0:32
+				a1:32 += 2
+				invoke load_vreg
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_F32
+				invoke bitcast
+				mem32[stack + frame.t2] = res:32        // b_f32
+				a0 = ctx
+				a1:32 = src0:32
+				a1:32 += 3
+				invoke load_vreg
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_F32
+				invoke bitcast
+				mem32[stack + frame.imm] = res:32       // a_f32
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t3] = res:32        // v4_id
+				a0 = ctx
+				a1:32 = spv.OP_COMPOSITE_CONSTRUCT
+				a2:32 = 7
+				invoke hdr
+				a0 = ctx
+				a1:32 = ID_T_FVEC4
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t3]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t0]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t1]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t2]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.imm]
+				invoke write_word
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t0] = res:32        // u_id
+				a0 = ctx
+				a1:32 = spv.OP_EXT_INST
+				a2:32 = 6
+				invoke hdr
+				a0 = ctx
+				a1:32 = ID_T_U32
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t0]
+				invoke write_word
+				a0 = ctx
+				a1:32 = ID_EXT_GLSL
+				invoke write_word
+				a0 = ctx
+				a1:32 = GLSL_PACK_UNORM4X8
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t3]
+				invoke write_word
+				a0 = ctx
+				a1:32 = dst:32
+				a2:32 = mem32[stack + frame.t0]
+				invoke store_vreg
+				goto .op_nx
+
+				.op_fsat:
+				a0 = ctx
+				a1:32 = src0:32
+				invoke load_vreg
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_F32
+				invoke bitcast
+				mem32[stack + frame.t0] = res:32        // x_f32
+				a0 = ctx
+				a1:32 = 0
+				a2:32 = ID_T_F32
+				invoke intern_const
+				mem32[stack + frame.t1] = res:32        // 0.0f
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t2] = res:32        // res_f32
+				a0 = ctx
+				a1:32 = spv.OP_EXT_INST
+				a2:32 = 8
+				invoke hdr
+				a0 = ctx
+				a1:32 = ID_T_F32
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t2]
+				invoke write_word
+				a0 = ctx
+				a1:32 = ID_EXT_GLSL
+				invoke write_word
+				a0 = ctx
+				a1:32 = GLSL_FCLAMP
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t0]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t1]
+				invoke write_word
+				a0 = ctx
+				a1:32 = ID_C_F1
+				invoke write_word
+				a0 = ctx
+				a1:32 = ID_T_U32
+				a2:32 = mem32[stack + frame.t2]
+				invoke bitcast
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = dst:32
+				invoke store_vreg
+				goto .op_nx
+
+				.op_shr_s32_imm:
+				a0 = ctx
+				a1:32 = src0:32
+				invoke load_vreg
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_S32
+				invoke bitcast
+				mem32[stack + frame.t0] = res:32        // s0_s32
+				a0 = ctx
+				a1:32 = mem32[stack + frame.imm]
+				a1:32 &= 31
+				a2:32 = ID_T_U32
+				invoke intern_const
+				a4:32 = res:32
+				a3:32 = mem32[stack + frame.t0]
+				a0 = ctx
+				a1:32 = OP_SHIFT_RIGHT_ARITHMETIC
+				a2:32 = ID_T_S32
+				invoke emit_binop
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_U32
+				invoke bitcast
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = dst:32
+				invoke store_vreg
+				goto .op_nx
+
+				.op_min_u32:
+				t0:32 = GLSL_UMIN
+				goto .do_u32_minmax
+				.op_max_u32:
+				t0:32 = GLSL_UMAX
+				.do_u32_minmax:
+				mem32[stack + frame.imm] = t0:32
+				a0 = ctx
+				a1:32 = src0:32
+				invoke load_vreg
+				mem32[stack + frame.t0] = res:32
+				a0 = ctx
+				a1:32 = mem32[stack + frame.src1]
+				invoke load_vreg
+				mem32[stack + frame.t1] = res:32
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t2] = res:32
+				a0 = ctx
+				a1:32 = spv.OP_EXT_INST
+				a2:32 = 7
+				invoke hdr
+				a0 = ctx
+				a1:32 = ID_T_U32
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t2]
+				invoke write_word
+				a0 = ctx
+				a1:32 = ID_EXT_GLSL
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.imm]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t0]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t1]
+				invoke write_word
+				a0 = ctx
+				a1:32 = dst:32
+				a2:32 = mem32[stack + frame.t2]
+				invoke store_vreg
+				goto .op_nx
+
+				.op_min_s32:
+				t0:32 = GLSL_SMIN
+				goto .do_s32_minmax
+				.op_max_s32:
+				t0:32 = GLSL_SMAX
+				.do_s32_minmax:
+				mem32[stack + frame.imm] = t0:32
+				a0 = ctx
+				a1:32 = src0:32
+				invoke load_vreg
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_S32
+				invoke bitcast
+				mem32[stack + frame.t0] = res:32
+				a0 = ctx
+				a1:32 = mem32[stack + frame.src1]
+				invoke load_vreg
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = ID_T_S32
+				invoke bitcast
+				mem32[stack + frame.t1] = res:32
+				a0 = ctx
+				invoke new_id
+				mem32[stack + frame.t2] = res:32
+				a0 = ctx
+				a1:32 = spv.OP_EXT_INST
+				a2:32 = 7
+				invoke hdr
+				a0 = ctx
+				a1:32 = ID_T_S32
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t2]
+				invoke write_word
+				a0 = ctx
+				a1:32 = ID_EXT_GLSL
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.imm]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t0]
+				invoke write_word
+				a0 = ctx
+				a1:32 = mem32[stack + frame.t1]
+				invoke write_word
+				a0 = ctx
+				a1:32 = ID_T_U32
+				a2:32 = mem32[stack + frame.t2]
+				invoke bitcast
+				a2:32 = res:32
+				a0 = ctx
+				a1:32 = dst:32
 				invoke store_vreg
 				goto .op_nx
 

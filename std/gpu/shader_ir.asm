@@ -155,6 +155,16 @@ SH_OP_FS_OUT           = 70 // declare FS MRT output: dst=mrt_idx(0..3), src0=SH
 SH_OP_ATOMIC_ADD_F32   = 71 // dst = atomic_add_f32(buf[imm32][byte_off=src0], val_f32=src1)
 SH_OP_ATOMIC_CAS_U32   = 72 // dst = atomic_cas_u32(buf[(imm32>>8)&0xff][byte_off=src0], expected=src1, desired=imm32&0xff)
 SH_OP_VS_EXPORT_PRIM_ID = 73 // VS declarative: export HW prim_id to PS flat slot (RDNA2 legacy VS bridge; no-op elsewhere)
+// Compositor & pixel-packing IR opcodes (74..82)
+SH_OP_BFE_U32           = 74 // dst = (src0 >> (imm32 & 31)) & ((1 << ((imm32 >> 8) & 31)) - 1)
+SH_OP_UNPACK_UNORM4X8_F32 = 75 // dst = f32((src0 >> ((imm32 & 3) * 8)) & 0xFF) * (1.0 / 255.0)
+SH_OP_PACK_UNORM4X8_F32 = 76 // dst = pack_unorm4x8(f32(src0..src0+3)) = r|(g<<8)|(b<<16)|(a<<24)
+SH_OP_FSAT              = 77 // dst = clamp(f32(src0), 0.0, 1.0)
+SH_OP_SHR_S32_IMM       = 78 // dst = s32(src0) >> (imm32 & 31)
+SH_OP_MIN_U32           = 79 // dst = min_u32(src0, src1)
+SH_OP_MAX_U32           = 80 // dst = max_u32(src0, src1)
+SH_OP_MIN_S32           = 81 // dst = min_s32(src0, src1)
+SH_OP_MAX_S32           = 82 // dst = max_s32(src0, src1)
 
 SH_MAX_SHARED_BYTES = 32768
 
@@ -870,13 +880,15 @@ else
 				ret
 			end
 			if op_v:32 >u SH_OP_F32_TO_S32 then
-				if op_v:32 <u SH_OP_FSIN then
-					res = 0
-					ret
-				end
-				if op_v:32 >u SH_OP_FFRACT then
-					res = 0
-					ret
+				if op_v:32 ~= SH_OP_FSAT then
+					if op_v:32 <u SH_OP_FSIN then
+						res = 0
+						ret
+					end
+					if op_v:32 >u SH_OP_FFRACT then
+						res = 0
+						ret
+					end
 				end
 			end
 			if dst_v:32 >=u VREG_MAX then
