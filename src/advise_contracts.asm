@@ -104,8 +104,10 @@ struct ContractCheckCtx
 	pool_cap:       u64         // pool capacity (initial 4096, grows by 2x)
 	in_wl:          u64         // u8[stmt_len+1]: 1 while stmt_idx is queued in wl
 	viol_clob:      u64         // ClobOrigin* snapshot (512 B) for first read violation
+	step_limit:     u64         // effective per-function step budget (default 32768)
+	edges:          u64         // modeled CFG edges traversed in current contract
 end
-assert ContractCheckCtx.SIZE == 1280
+assert ContractCheckCtx.SIZE == 1296
 CCC_CTX            = ContractCheckCtx.ctx
 CCC_CONTRACTS      = ContractCheckCtx.contracts
 CCC_CONTRACT_LEN   = ContractCheckCtx.contract_len
@@ -159,6 +161,8 @@ CCC_POOL_LEN       = ContractCheckCtx.pool_len
 CCC_POOL_CAP       = ContractCheckCtx.pool_cap
 CCC_IN_WL          = ContractCheckCtx.in_wl
 CCC_VIOL_CLOB      = ContractCheckCtx.viol_clob
+CCC_STEP_LIMIT     = ContractCheckCtx.step_limit
+CCC_EDGES          = ContractCheckCtx.edges
 CCC_SIZE           = ContractCheckCtx.SIZE
 
 // Step helper return codes
@@ -2992,6 +2996,9 @@ cc_enqueue_merge:
 			tgt = a1
 			// Look up target's generation-indexed pool slot: pool_map[tgt] = (slot << 32) | gen
 			a2 = mem64[ccc + CCC_POOL_MAP]
+			t0 = mem64[ccc + CCC_EDGES]
+			t0 += 1
+			mem64[ccc + CCC_EDGES] = t0
 			a3 = mem64[a2 + tgt * 8]
 			t0 = mem64[ccc + CCC_CUR + advise.CS_VISITED]
 			t1:32 = a3:32
@@ -7942,7 +7949,7 @@ cc_eval_and_report:
 
 			// Step limit check
 			t0 = mem64[ccc + CCC_STEPS]
-			movi @t1, 32768
+			t1 = mem64[ccc + CCC_STEP_LIMIT]
 			if t0 >=s t1 then
 				t0 = mem64[ccc + CCC_ANY_UNPROV]
 				if t0 == 0 then
@@ -8366,6 +8373,30 @@ cc_eval_and_report:
 			t0 = mem64[ccc + CCC_ANY_UNPROV]
 			if t0 ~= 0 then
 				det = mem64[ccc + CCC_UNPROV_RSN]
+				addr.near @t0, d_s_ct_steps
+				if det == t0 then
+					invoke advise.sb_begin
+					sb = r0
+					a0 = det
+					invoke advise.sb_cstr
+					addr.near @a0, d_s_ct_s1
+					invoke advise.sb_cstr
+					a0 = mem64[ccc + CCC_STEPS]
+					invoke advise.sb_u64
+					addr.near @a0, d_s_ct_s2
+					invoke advise.sb_cstr
+					a0 = mem64[ccc + CCC_POOL_LEN]
+					invoke advise.sb_u64
+					addr.near @a0, d_s_ct_s3
+					invoke advise.sb_cstr
+					a0 = mem64[ccc + CCC_EDGES]
+					invoke advise.sb_u64
+					a0 = ')'
+					invoke advise.sb_ch
+					a0 = sb
+					invoke advise.sb_end
+					det = r0
+				end
 			else
 				addr.near @det, d_s_ct_noret
 			end
@@ -8452,7 +8483,7 @@ check_contracts:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1280], pcla: u8[56]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1296], pcla: u8[56]), align 16
 			addr_stack @ccc, frame.ctx_buf
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -8468,6 +8499,11 @@ check_contracts:
 			mem64[ccc + CCC_STMT_LEN] = t0
 			t0 = mem64[state + sapphire.ST_ARCH]
 			mem64[ccc + CCC_ARCH] = t0
+			t0 = mem64[state + sapphire.ST_CONTRACT_STEPS]
+			if t0 == 0 then
+				movi @t0, 32768
+			end
+			mem64[ccc + CCC_STEP_LIMIT] = t0
 
 			// Pre-allocate generation-indexed per-contract pool (8 B/stmt map + growable 4096-slot pool)
 			a0 = mem64[ccc + CCC_STMT_LEN]
@@ -8760,6 +8796,7 @@ check_contracts:
 			mem64[ccc + CCC_UNPROV_RSN] = t1
 			mem64[ccc + CCC_RET_IN_NR] = t0
 			mem64[ccc + CCC_STEPS] = t0
+			mem64[ccc + CCC_EDGES] = t0
 			mem64[ccc + CCC_VAL_ERR] = t0
 			mem64[ccc + CCC_READ_VIOL_IDX] = t0
 			mem64[ccc + CCC_READ_VIOL_ST] = t0
@@ -8829,7 +8866,7 @@ check_contracts:
 
 			.cc_step_cur:
 			t1 = mem64[ccc + CCC_STEPS]
-			movi @a0, 32768
+			a0 = mem64[ccc + CCC_STEP_LIMIT]
 			if t1 >=s a0 then
 				goto .cc_wl_done
 			end
@@ -9137,6 +9174,9 @@ check_contracts:
 											end
 										end
 
+										t0 = mem64[ccc + CCC_EDGES]
+										t0 += 1
+										mem64[ccc + CCC_EDGES] = t0
 										cur_idx += 1
 										goto .cc_step_cur
 									end
@@ -9490,6 +9530,9 @@ d_s_ct_sconf: byte "inconsistent stack depth at control-flow merge", 0
 d_s_ct_eof:   byte "control falls off end of program", 0
 d_s_ct_tail_snet: byte "tail callee lacks stack_net declaration", 0
 d_s_ct_steps: byte "analysis step limit reached", 0
+d_s_ct_s1:    byte " (steps=", 0
+d_s_ct_s2:    byte ", blocks=", 0
+d_s_ct_s3:    byte ", edges=", 0
 d_s_ct_noret: byte "no reachable `ret` observed along modeled paths", 0
 d_s_ct_p1:    byte "actual clobbers {", 0
 d_s_ct_p2:    byte "} subset of permitted {", 0

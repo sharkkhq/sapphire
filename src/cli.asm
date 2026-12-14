@@ -31,7 +31,7 @@ PARSE_OK    = 0
 PARSE_HELP  = 1
 PARSE_ERR   = 2
 
-// Option IDs: 1..24 are boolean flags; 25..46 take a value
+// Option IDs: 1..25 are boolean flags; 26..48 take a value
 OPT_NONE             = 0
 OPT_HELP             = 1
 OPT_PRUNE            = 2
@@ -57,29 +57,31 @@ OPT_DRY_RUN          = 21
 OPT_VERIFY_CONTRACTS = 22
 OPT_ALLOW_MAJOR      = 23
 OPT_SIGN_MACHO       = 24
-OPT_FIRST_VAL        = 25
-OPT_TARGET           = 25
-OPT_GPU              = 26
-OPT_EMIT             = 27
-OPT_STD              = 28
-OPT_INCLUDE          = 29
-OPT_DEFINE           = 30
-OPT_OUTPUT           = 31
-OPT_DEFOGGER         = 32
-OPT_MAP              = 33
-OPT_LIST             = 34
-OPT_DEPS             = 35
-OPT_REMAP            = 36
-OPT_HIDE             = 37
-OPT_FORMAT           = 38
-OPT_BITS             = 39
-OPT_ORG              = 40
-OPT_KEY              = 41
-OPT_TRUST            = 42
-OPT_PUBKEY           = 43
-OPT_REQ_TRUST        = 44
-OPT_SOURCE_ROOT      = 45
-OPT_OUT_DIR          = 46
+OPT_CHECK_UNEMITTED  = 25
+OPT_FIRST_VAL        = 26
+OPT_TARGET           = 26
+OPT_GPU              = 27
+OPT_EMIT             = 28
+OPT_STD              = 29
+OPT_INCLUDE          = 30
+OPT_DEFINE           = 31
+OPT_OUTPUT           = 32
+OPT_DEFOGGER         = 33
+OPT_MAP              = 34
+OPT_LIST             = 35
+OPT_DEPS             = 36
+OPT_REMAP            = 37
+OPT_HIDE             = 38
+OPT_FORMAT           = 39
+OPT_BITS             = 40
+OPT_ORG              = 41
+OPT_KEY              = 42
+OPT_TRUST            = 43
+OPT_PUBKEY           = 44
+OPT_REQ_TRUST        = 45
+OPT_SOURCE_ROOT      = 46
+OPT_OUT_DIR          = 47
+OPT_CONTRACT_STEPS   = 48
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -771,6 +773,23 @@ apply_extra_val_opt:
 				when OPT_OUT_DIR then
 					mem64[cfg + CFG_OUT_DIR] = val
 					r0 = PARSE_OK
+				when OPT_CONTRACT_STEPS then
+					a0 = val
+					invoke sys.parse_u64
+					if r1 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					elseif r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					else
+						mem64[state + sapphire.ST_CONTRACT_STEPS] = r0
+						r0 = PARSE_OK
+					end
 				else
 					r0 = PARSE_ERR
 			end
@@ -946,6 +965,11 @@ parse_verb_args:
 								t0 = mem64[cfg + CFG_FLAGS]
 								t0 |= CFGF_SIGN_MACHO
 								mem64[cfg + CFG_FLAGS] = t0
+							when OPT_CHECK_UNEMITTED then
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								movi @t1, sapphire.ADVF_CHECK_UNEMITTED
+								t0 |= t1
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							else
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								t0 |= sapphire.ADVF_INTENT
@@ -1129,6 +1153,8 @@ str_o_allow_major:  byte "--allow-major", 0
 str_o_source_root:  byte "--source-root", 0
 str_o_out_dir:      byte "--out-dir", 0
 str_o_sign_macho:   byte "--sign-macho", 0
+str_o_check_unemit: byte "--check-unemitted", 0
+str_o_ct_steps:     byte "--contract-steps", 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
@@ -1208,6 +1234,8 @@ msg_usage:
 	byte "      --unsafe                Allow Tier-2 fixes with --fix (advise only)\n"
 	byte "      --diff                  Preview fixes / formatting as unified diff (advise only)\n"
 	byte "      --all-files             Also apply fixes/formatting to imported local files (advise only)\n"
+	byte "      --check-unemitted       Auto-emit unemitted regions for standalone library validation\n"
+	byte "      --contract-steps <N>    Override per-function contract analysis step budget (default: 32768)\n"
 	byte "  -H, --hide <RULE>           Hide advisory rule (repeatable)\n"
 	byte "\nExpand options:\n"
 	byte "  -o, --output <FILE>         Output file (default: stdout, '-' for stdout)\n"
@@ -1310,6 +1338,8 @@ opt_tbl:
 	qword OPT_UNSAFE,    0,   str_o_unsafe - opt_tbl,    0,               VERB_ADVISE
 	qword OPT_DIFF,      0,   str_o_diff - opt_tbl,      0,               VERB_ADVISE
 	qword OPT_ALL_FILES, 0,   str_o_all_files - opt_tbl, 0,               VERB_ADVISE
+	qword OPT_CHECK_UNEMITTED, 0, str_o_check_unemit - opt_tbl, 0,        VB_ADV
+	qword OPT_CONTRACT_STEPS, 0,  str_o_ct_steps - opt_tbl, OF_VAL,       VB_ADV
 	qword OPT_HIDE,      'H', str_o_hide - opt_tbl,      OF_VAL,          VB_ADV
 	qword OPT_FORMAT,    'f', str_o_format - opt_tbl,    OF_VAL,          VERB_DISASM
 	qword OPT_BITS,      'b', str_o_bits - opt_tbl,      OF_VAL,          VERB_DISASM

@@ -46,6 +46,7 @@ ST_MCASE_CAP    = 496
 ST_TST_CALLS    = 504
 ST_EXPORT_CAP   = 216
 ST_REG_CAP      = 200
+ST_ADV_FLAGS    = 496
 ST_WP10_SIZE    = 512
 
 // Compact RegRec (128 bytes)

@@ -107,6 +107,7 @@ ADVF_ALL_FILES    = 1024
 ADVF_PIN_SAFE     = 2048
 ADVF_NO_LINT      = 4096
 ADVF_NO_FMT       = 8192
+ADVF_CHECK_UNEMITTED = 16384
 
 CT_FLG_CLOB_FLAGS = 1
 CT_FLG_HAS_SMAX   = 2
@@ -307,8 +308,9 @@ struct State
 	export_cap:      u64
 	contract_cap:    u64
 	reg_cap:         u64
+	contract_steps:  u64
 end
-assert State.SIZE == 1328
+assert State.SIZE == 1336
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -486,6 +488,7 @@ ST_LIB_SLOT_CAP    = State.lib_slot_cap
 ST_EXPORT_CAP      = State.export_cap
 ST_CONTRACT_CAP    = State.contract_cap
 ST_REG_CAP         = State.reg_cap
+ST_CONTRACT_STEPS  = State.contract_steps
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

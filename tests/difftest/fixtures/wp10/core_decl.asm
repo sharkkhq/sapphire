@@ -13,8 +13,19 @@ contract validate_asserts
     stack_max 0
     stack_net 0
 end
+contract emit_region_into_current
+    inputs    state, abi.arg0
+    clobbers  abi.volatile_gp, flags
+    stack_max 64
+    stack_net 0
+end
 align 4
 validate_asserts:
+    do
+        ret
+    end
+align 4
+emit_region_into_current:
     do
         ret
     end

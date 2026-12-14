@@ -236,6 +236,63 @@ assemble_file:
 					goto .fail
 				end
 			else
+				t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+				movi @t1, sapphire.ADVF_CHECK_UNEMITTED
+				t0 &= t1
+				if t0 ~= 0 then
+					t0 = -1
+					mem64[state + sapphire.ST_ACT_REG] = t0
+					p0 = 0
+					while p0 <s 2 do
+						p1 = 0
+						p2 = mem64[state + sapphire.ST_REG_LEN]
+						while p1 <s p2 do
+							a0 = p1
+							invoke core.reg_ptr
+							p3 = r0
+							t0 = mem64[p3 + sapphire.RG_EMITTED]
+							if t0 ~= 0 then
+								goto .cu_next
+							end
+							t0 = mem64[p3 + sapphire.RG_PARAM_LEN]
+							if t0 ~= 0 then
+								goto .cu_next
+							end
+							t0 = mem64[p3 + sapphire.RG_STMT_LEN]
+							if t0 == 0 then
+								goto .cu_next
+							end
+							t0 = mem64[p3 + sapphire.RG_ATTRS]
+							t0 &= sapphire.REG_ATTR_ADDRESS
+							if t0 ~= 0 then
+								goto .cu_next
+							end
+							if p0 == 0 then
+								t0 = mem64[p3 + sapphire.RG_ATTRS]
+								t0 &= sapphire.REG_ATTR_NOBITS
+								if t0 ~= 0 then
+									goto .cu_next
+								end
+								a1 = mem64[p3 + sapphire.RG_STMTS]
+								a2 = mem64[p3 + sapphire.RG_STMT_LEN]
+								a3 = 0
+								while a3 <s a2 do
+									t0 = mem64[a1 + sapphire.SN_KIND]
+									if t0 == sapphire.STMT_RESERVE then
+										goto .cu_next
+									end
+									a1 += sapphire.SN_SIZE
+									a3 += 1
+								end
+							end
+							a0 = p1
+							invoke core_decl.emit_region_into_current
+							.cu_next:
+							p1 += 1
+						end
+						p0 += 1
+					end
+				end
 				t0 = mem64[state + sapphire.ST_GC_ENABLED]
 				if t0 ~= 0 then
 					invoke core_gc.run_gc
