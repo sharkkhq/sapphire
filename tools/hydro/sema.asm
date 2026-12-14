@@ -4116,6 +4116,11 @@ check_expr:
             s_res = 0
         .store:
             mem32[s_np + defs.AstNode.type_id] = s_res:32
+            if s_res == defs.TY_ID_F32 then
+                invoke mark_mod_uses_fp
+            elseif s_res == defs.TY_ID_F64 then
+                invoke mark_mod_uses_fp
+            end
             r0 := s_res
         .ret:
         end

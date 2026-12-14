@@ -3899,7 +3899,209 @@ emit_cmp_op:
         ret
     end
 
-// emit_cmp_branch(bin_np: arg0, depth: arg1, mode: arg2 [0=if..then, 1=jump_if_false, 2=jump_if_true], lbl: arg3, state) -> ret0 = 1 if emitted, 0 if float fallback
+// emit_fp_cmp_branch(bin_np: arg0, depth: arg1, jtrue: arg2 [0=jump_if_false, 1=jump_if_true], lbl: arg3, state)
+// Emits 100% IEEE-754 NaN-exact fused float compare-and-branch (zero setcc/movzx/test/cset/cbz).
+contract emit_fp_cmp_branch
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_fp_cmp_branch:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+        let s_np @ abi.s0, s_op @ abi.s1, s_jt @ abi.s2, s_lbl @ abi.s3, s_f32 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(skip_lbl: u64), align 16
+            s_np := a0
+            s_jt := a2
+            s_lbl := a3
+            s_op = mem32[s_np + defs.AstNode.op]
+            // Evaluate LHS -> t0, RHS -> t1 (preserves left-to-right side-effect order!)
+            a0 := s_np
+            invoke bin_operands
+            a0 = mem32[s_np + defs.AstNode.a]
+            invoke parser.node_ptr
+            t0 = mem32[r0 + defs.AstNode.type_id]
+            if t0 == defs.TY_ID_F32 then
+                s_f32 = 1
+            else
+                s_f32 = 0
+            end
+
+            // Allocate skip label if x86 NaN-guarded 2-branch sequence needed (== jtrue or ~= jfalse)
+            t0 = 0
+            if s_op == defs.OP_EQ then
+                if s_jt ~= 0 then
+                    t0 = 1
+                end
+            elseif s_op == defs.OP_NEQ then
+                if s_jt == 0 then
+                    t0 = 1
+                end
+            end
+            if t0 ~= 0 then
+                invoke alloc_lbl
+                mem64[stack + frame.skip_lbl] = r0
+            else
+                mem64[stack + frame.skip_lbl] = t0
+            end
+
+            // AArch64: fmov + fcmp + single NaN-exact b.<cc>
+            if s_f32 ~= 0 then
+                addr.near @a0, s_fcmp_a64_32
+            else
+                addr.near @a0, s_fcmp_a64_64
+            end
+            invoke sys.out_cstr
+            if s_jt ~= 0 then
+                match s_op
+                when defs.OP_EQ then
+                    addr.near @a0, s_br_a64_eq
+                when defs.OP_NEQ then
+                    addr.near @a0, s_br_a64_ne
+                when defs.OP_LT then
+                    addr.near @a0, s_br_a64_mi
+                when defs.OP_LE then
+                    addr.near @a0, s_br_a64_ls
+                when defs.OP_GT then
+                    addr.near @a0, s_br_a64_gt
+                else
+                    addr.near @a0, s_br_a64_ge
+                end
+            else
+                match s_op
+                when defs.OP_EQ then
+                    addr.near @a0, s_br_a64_ne
+                when defs.OP_NEQ then
+                    addr.near @a0, s_br_a64_eq
+                when defs.OP_LT then
+                    addr.near @a0, s_br_a64_pl
+                when defs.OP_LE then
+                    addr.near @a0, s_br_a64_hi
+                when defs.OP_GT then
+                    addr.near @a0, s_br_a64_le
+                else
+                    addr.near @a0, s_br_a64_lt
+                end
+            end
+            invoke sys.out_cstr
+            a0 := s_lbl
+            invoke sys.out_u64
+            invoke sys.out_nl
+
+            // x86-64: movd/movq + ucomiss/ucomisd (swapped operands for < and <=) + NaN-exact j<cc>
+            if s_op == defs.OP_LT then
+                goto .x_swap
+            elseif s_op == defs.OP_LE then
+            .x_swap:
+                if s_f32 ~= 0 then
+                    addr.near @a0, s_fcmp_x64_32_sw
+                else
+                    addr.near @a0, s_fcmp_x64_64_sw
+                end
+            else
+                if s_f32 ~= 0 then
+                    addr.near @a0, s_fcmp_x64_32
+                else
+                    addr.near @a0, s_fcmp_x64_64
+                end
+            end
+            invoke sys.out_cstr
+
+            if s_op == defs.OP_EQ then
+                if s_jt == 0 then
+                    addr.near @a0, s_br_x64_jp
+                    invoke sys.out_cstr
+                    a0 := s_lbl
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    addr.near @a0, s_br_x64_jne
+                    invoke sys.out_cstr
+                    a0 := s_lbl
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                else
+                    addr.near @a0, s_br_x64_jp
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.skip_lbl]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    addr.near @a0, s_br_x64_je
+                    invoke sys.out_cstr
+                    a0 := s_lbl
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    addr.near @a0, s_lbl_in_arch
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.skip_lbl]
+                    invoke sys.out_u64
+                    addr.near @a0, s_colon_nl
+                    invoke sys.out_cstr
+                end
+            elseif s_op == defs.OP_NEQ then
+                if s_jt ~= 0 then
+                    addr.near @a0, s_br_x64_jp
+                    invoke sys.out_cstr
+                    a0 := s_lbl
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    addr.near @a0, s_br_x64_jne
+                    invoke sys.out_cstr
+                    a0 := s_lbl
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                else
+                    addr.near @a0, s_br_x64_jp
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.skip_lbl]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    addr.near @a0, s_br_x64_je
+                    invoke sys.out_cstr
+                    a0 := s_lbl
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                    addr.near @a0, s_lbl_in_arch
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.skip_lbl]
+                    invoke sys.out_u64
+                    addr.near @a0, s_colon_nl
+                    invoke sys.out_cstr
+                end
+            elseif s_op == defs.OP_GT then
+                goto .x_strict
+            elseif s_op == defs.OP_LT then
+            .x_strict:
+                if s_jt ~= 0 then
+                    addr.near @a0, s_br_x64_ja
+                else
+                    addr.near @a0, s_br_x64_jbe
+                end
+                invoke sys.out_cstr
+                a0 := s_lbl
+                invoke sys.out_u64
+                invoke sys.out_nl
+            else
+                // OP_GE or OP_LE (swapped)
+                if s_jt ~= 0 then
+                    addr.near @a0, s_br_x64_jae
+                else
+                    addr.near @a0, s_br_x64_jb
+                end
+                invoke sys.out_cstr
+                a0 := s_lbl
+                invoke sys.out_u64
+                invoke sys.out_nl
+            end
+
+            addr.near @a0, s_end_nl
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_cmp_branch(bin_np: arg0, depth: arg1, mode: arg2 [0=if..then, 1=jump_if_false, 2=jump_if_true], lbl: arg3, state) -> ret0 = 1 if emitted, 0 if fallback
 contract emit_cmp_branch
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0
@@ -3930,7 +4132,20 @@ emit_cmp_branch:
 				kind = mem32[r0 + defs.TypeDesc.kind]
 			end
 			if kind == defs.TY_FLOAT then
-				r0 = 0
+				if s_mode == 0 then
+					r0 = 0
+					goto .done
+				end
+				a0 := s_np
+				a1 := s_depth
+				if s_mode == 2 then
+					a2 = 1
+				else
+					a2 = 0
+				end
+				a3 := s_lbl
+				invoke emit_fp_cmp_branch
+				r0 = 1
 				goto .done
 			end
 			if kind == defs.TY_INT then
@@ -7868,6 +8083,17 @@ stmt:
                         s_aux2 = 1
                     elseif op == defs.OP_OR then
                         s_aux2 = 1
+                    elseif op >=u defs.OP_EQ then
+                        if op <=u defs.OP_GE then
+                            a0 = mem32[r0 + defs.AstNode.a]
+                            invoke parser.node_ptr
+                            a0 = mem32[r0 + defs.AstNode.type_id]
+                            invoke sema.type_ptr
+                            kind = mem32[r0 + defs.TypeDesc.kind]
+                            if kind == defs.TY_FLOAT then
+                                s_aux2 = 1
+                            end
+                        end
                     end
                 elseif kind == defs.NK_CALL then
                     a0 := s_aux
@@ -11435,6 +11661,30 @@ s_st_mem_32:      byte "            mem32[", 0
 s_st_mem_64:      byte "            mem64[", 0
 s_addr_t1_l:      byte "            addr_stack @t1, frame.l", 0
 s_t0_mov_a_pfx:   byte "            t0 := a", 0
+s_fcmp_a64_32:    byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fcmp s0, s1", 10, 0
+s_fcmp_a64_64:    byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fcmp d0, d1", 10, 0
+s_fcmp_x64_32:    byte "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm0, xmm1", 10, 0
+s_fcmp_x64_64:    byte "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm0, xmm1", 10, 0
+s_fcmp_x64_32_sw: byte "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm1, xmm0", 10, 0
+s_fcmp_x64_64_sw: byte "            elseif_arch x86", 10, "                movq xmm0, @t0", 10, "                movq xmm1, @t1", 10, "                ucomisd xmm1, xmm0", 10, 0
+s_br_a64_eq:      byte "                b.eq .L", 0
+s_br_a64_ne:      byte "                b.ne .L", 0
+s_br_a64_mi:      byte "                b.mi .L", 0
+s_br_a64_pl:      byte "                b.pl .L", 0
+s_br_a64_ls:      byte "                b.ls .L", 0
+s_br_a64_hi:      byte "                b.hi .L", 0
+s_br_a64_gt:      byte "                b.gt .L", 0
+s_br_a64_le:      byte "                b.le .L", 0
+s_br_a64_ge:      byte "                b.ge .L", 0
+s_br_a64_lt:      byte "                b.lt .L", 0
+s_br_x64_ja:      byte "                ja .L", 0
+s_br_x64_jbe:     byte "                jbe .L", 0
+s_br_x64_jae:     byte "                jae .L", 0
+s_br_x64_jb:      byte "                jb .L", 0
+s_br_x64_je:      byte "                je .L", 0
+s_br_x64_jne:     byte "                jne .L", 0
+s_br_x64_jp:      byte "                jp .L", 0
+s_lbl_in_arch:    byte "                .L", 0
 s_st_pfx_8:       byte "            mem8[r_s", 0
 s_st_pfx_16:      byte "            mem16[r_s", 0
 s_st_pfx_32:      byte "            mem32[r_s", 0
