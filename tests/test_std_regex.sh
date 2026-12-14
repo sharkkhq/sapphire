@@ -842,6 +842,326 @@ main:
 				invoke fail_code
 			end
 
+			// 25. Regression (Bug 4a): Latin-1 "\u0141" must NOT match "A"
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 60
+			invoke set_expect
+			addr @t0, g_flags
+			t1 = re.RE_FLAG_LATIN1
+			mem64[t0] = t1
+			addr @a0, p_u0141
+			a1 = 6
+			addr @a2, h_capA
+			a3 = 1
+			invoke run_find_case
+
+			// 26. Regression (Bug 4b): Latin-1 "[\u0100-\u0200]" must NOT match 0xFF
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 61
+			invoke set_expect
+			addr @t0, g_flags
+			t1 = re.RE_FLAG_LATIN1
+			mem64[t0] = t1
+			addr @a0, p_u0100_0200
+			a1 = 15
+			addr @a2, h_0xff
+			a3 = 1
+			invoke run_find_case
+
+			// 27. Regression (Bug 5): Latin-1 "\s" matches 0xA0 (NBSP), "\S" does NOT
+			a0 = 1
+			a1 = 0
+			a2 = 1
+			a3 = 62
+			invoke set_expect
+			addr @t0, g_flags
+			t1 = re.RE_FLAG_LATIN1
+			mem64[t0] = t1
+			addr @a0, p_ws
+			a1 = 2
+			addr @a2, h_nbsp
+			a3 = 1
+			invoke run_find_case
+
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 63
+			invoke set_expect
+			addr @t0, g_flags
+			t1 = re.RE_FLAG_LATIN1
+			mem64[t0] = t1
+			addr @a0, p_nws
+			a1 = 2
+			addr @a2, h_nbsp
+			a3 = 1
+			invoke run_find_case
+
+			// 28. Regression (Bug 6): Multiline /m ^ and $ recognize '\r' (0x0D)
+			a0 = 1
+			a1 = 2
+			a2 = 3
+			a3 = 64
+			invoke set_expect
+			addr @t0, g_flags
+			t1 = re.RE_FLAG_M
+			mem64[t0] = t1
+			addr @a0, p_bol_b
+			a1 = 2
+			addr @a2, h_a_cr_b
+			a3 = 3
+			invoke run_find_case
+
+			a0 = 1
+			a1 = 0
+			a2 = 1
+			a3 = 65
+			invoke set_expect
+			addr @t0, g_flags
+			t1 = re.RE_FLAG_M
+			mem64[t0] = t1
+			addr @a0, p_a_eol
+			a1 = 2
+			addr @a2, h_a_crlf_b
+			a3 = 4
+			invoke run_find_case
+
+			// 29. Regression (Bug 7a): Char class "[\b]" matches 0x08 and NOT "b"
+			a0 = 1
+			a1 = 0
+			a2 = 1
+			a3 = 66
+			invoke set_expect
+			addr @a0, p_cls_bs
+			a1 = 4
+			addr @a2, h_0x08
+			a3 = 1
+			invoke run_find_case
+
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 67
+			invoke set_expect
+			addr @a0, p_cls_bs
+			a1 = 4
+			addr @a2, h_b
+			a3 = 1
+			invoke run_find_case
+
+			// 30. Regression (Bug 7b): Char class "[a-\d]" matches "5" and "-", NOT "b"
+			a0 = 1
+			a1 = 0
+			a2 = 1
+			a3 = 68
+			invoke set_expect
+			addr @a0, p_dash_d
+			a1 = 6
+			addr @a2, h_5
+			a3 = 1
+			invoke run_find_case
+
+			a0 = 1
+			a1 = 0
+			a2 = 1
+			a3 = 69
+			invoke set_expect
+			addr @a0, p_dash_d
+			a1 = 6
+			addr @a2, h_dash
+			a3 = 1
+			invoke run_find_case
+
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 70
+			invoke set_expect
+			addr @a0, p_dash_d
+			a1 = 6
+			addr @a2, h_b
+			a3 = 1
+			invoke run_find_case
+
+			// 31. Regression (Bug 2): DFA accel guard under tight budget (no flush-during-accel corruption)
+			a0 = 1
+			a1 = 0
+			a2 = 6
+			a3 = 71
+			invoke set_expect
+			addr @t0, g_budget
+			t1 = 128
+			mem64[t0] = t1
+			addr @a0, p_accel_fl
+			a1 = 6
+			addr @a2, h_accel_fl
+			a3 = 6
+			invoke run_find_case
+
+			// 32. Regression (Bug 3): CLEAR_CAPS exclusive bound & outer group: "((a)|(b))+(c)" on "abc"
+			addr @a0, cfg_buf
+			addr @a1, p_clear_adj
+			a2 = 13
+			a3 = 0
+			invoke re.compile
+			if r1 ~= re.RE_OK then
+				movi @a0, 72
+				invoke fail_code
+			end
+			h_re := r0
+			a0 := h_re
+			a1 = 0
+			invoke re.cache_new
+			h_cache := r0
+			addr @t0, inp_buf
+			addr @t1, h_abc_str
+			mem64[t0 + re.RegexInput.hay] = t1
+			t1 = 3
+			mem64[t0 + re.RegexInput.hay_len] = t1
+			t1 = 0
+			mem64[t0 + re.RegexInput.start_idx] = t1
+			mem32[t0 + re.RegexInput.flags] = t1:32
+			mem64[t0 + re.RegexInput.fuel] = t1
+			a0 := h_re
+			a1 := h_cache
+			addr @a2, inp_buf
+			addr @a3, slots_buf
+			invoke re.captures
+			if r0 ~= 1 then
+				movi @a0, 73
+				invoke fail_code
+			end
+			// Verify g0=[0,3], g1=[1,2], g2=[-1,-1], g3=[1,2], g4=[2,3]
+			addr @t0, slots_buf
+			t1 = mem64[t0 + 16]
+			if t1 ~= 1 then
+				movi @a0, 74
+				invoke fail_code
+			end
+			t1 = mem64[t0 + 24]
+			if t1 ~= 2 then
+				movi @a0, 75
+				invoke fail_code
+			end
+			t1 = mem64[t0 + 32]
+			movi @a0, -1
+			if t1 ~= a0 then
+				movi @a0, 76
+				invoke fail_code
+			end
+			t1 = mem64[t0 + 48]
+			if t1 ~= 1 then
+				movi @a0, 77
+				invoke fail_code
+			end
+			t1 = mem64[t0 + 56]
+			if t1 ~= 2 then
+				movi @a0, 78
+				invoke fail_code
+			end
+			t1 = mem64[t0 + 64]
+			if t1 ~= 2 then
+				movi @a0, 79
+				invoke fail_code
+			end
+			t1 = mem64[t0 + 72]
+			if t1 ~= 3 then
+				movi @a0, 80
+				invoke fail_code
+			end
+			a0 := h_cache
+			invoke re.cache_free
+			a0 := h_re
+			invoke re.destroy
+
+			// 33. Regression (Bug 1 + Bug 3): "(a)+(b)" on "aab" + _pike_ensure partial-OOM recovery!
+			addr @a0, cfg_buf
+			addr @a1, p_ab_adj
+			a2 = 7
+			a3 = 0
+			invoke re.compile
+			if r1 ~= re.RE_OK then
+				movi @a0, 81
+				invoke fail_code
+			end
+			h_re := r0
+			a0 := h_re
+			a1 = 0
+			invoke re.cache_new
+			h_cache := r0
+			addr @t0, inp_buf
+			addr @t1, h_aab
+			mem64[t0 + re.RegexInput.hay] = t1
+			t1 = 3
+			mem64[t0 + re.RegexInput.hay_len] = t1
+			t1 = 0
+			mem64[t0 + re.RegexInput.start_idx] = t1
+			mem32[t0 + re.RegexInput.flags] = t1:32
+			mem64[t0 + re.RegexInput.fuel] = t1
+			// Save arena_off and starve allocator so _pike_ensure hits partial OOM!
+			addr @t0, arena_off
+			t1 = mem64[t0]
+			addr @a0, g_saved_off
+			mem64[a0] = t1
+			movi @t1, ARENA_SZ
+			t1 -= 64
+			mem64[t0] = t1
+			a0 := h_re
+			a1 := h_cache
+			addr @a2, inp_buf
+			addr @a3, slots_buf
+			invoke re.captures
+			t0 = 0
+			t0 -= re.RE_ERR_OOM
+			if r0 ~= t0 then
+				movi @a0, 82
+				invoke fail_code
+			end
+			// Restore arena_off and retry captures() on the SAME cache: must succeed cleanly!
+			addr @a0, g_saved_off
+			t1 = mem64[a0]
+			addr @t0, arena_off
+			mem64[t0] = t1
+			a0 := h_re
+			a1 := h_cache
+			addr @a2, inp_buf
+			addr @a3, slots_buf
+			invoke re.captures
+			if r0 ~= 1 then
+				movi @a0, 83
+				invoke fail_code
+			end
+			// Verify g0=[0,3], g1=[1,2], g2=[2,3]
+			addr @t0, slots_buf
+			t1 = mem64[t0 + 16]
+			if t1 ~= 1 then
+				movi @a0, 84
+				invoke fail_code
+			end
+			t1 = mem64[t0 + 24]
+			if t1 ~= 2 then
+				movi @a0, 85
+				invoke fail_code
+			end
+			t1 = mem64[t0 + 32]
+			if t1 ~= 2 then
+				movi @a0, 86
+				invoke fail_code
+			end
+			t1 = mem64[t0 + 40]
+			if t1 ~= 3 then
+				movi @a0, 87
+				invoke fail_code
+			end
+			a0 := h_cache
+			invoke re.cache_free
+			a0 := h_re
+			invoke re.destroy
+
 			movi @a0, 1
 			addr @a1, msg_pass
 			movi @a2, 47
@@ -909,8 +1229,31 @@ h_thrash:    byte "bbbbbabbbbbb"
 p_date_cap:  byte "(?<yr>\\d{4})-(?P<mo>\\d{2})-(\\d{2})"
 h_date_cap:  byte "date: 2026-12-14!"
 p_cap_reset: byte "(?:(a)|(b))+"
-p_bad_syn:   byte "(abc"
-msg_pass:    byte "PASS: std/regex all 24 engines & spec-trap OK!\n"
+p_bad_syn:    byte "(abc"
+p_u0141:      byte "\\u0141"
+h_capA:       byte "A"
+p_u0100_0200: byte "[\\u0100-\\u0200]"
+h_0xff:       byte 0xFF
+p_ws:         byte "\\s"
+p_nws:        byte "\\S"
+h_nbsp:       byte 0xA0
+p_bol_b:      byte "^b"
+h_a_cr_b:     byte "a\rb"
+p_a_eol:      byte "a$"
+h_a_crlf_b:   byte "a\r\nb"
+p_cls_bs:     byte "[\\b]"
+h_0x08:       byte 0x08
+h_b:          byte "b"
+p_dash_d:     byte "[a-\\d]"
+h_5:          byte "5"
+h_dash:       byte "-"
+p_accel_fl:   byte "[^z]*z"
+h_accel_fl:   byte "aaaaaz"
+p_clear_adj:  byte "((a)|(b))+(c)"
+h_abc_str:    byte "abc"
+p_ab_adj:     byte "(a)+(b)"
+h_aab:        byte "aab"
+msg_pass:     byte "PASS: std/regex all 33 engines & spec-trap OK!\n"
 msg_fail:    byte "FAIL: std/regex test failed"
 emit scan.rodata
 emit re.rodata
@@ -932,7 +1275,8 @@ region bss, nobits, align=16
 	g_exp_st:   reserve u64
 	g_exp_s:    reserve u64
 	g_exp_e:    reserve u64
-	g_code:     reserve u64
+	g_code:      reserve u64
+	g_saved_off: reserve u64
 end
 emit bss
 mem_end:

@@ -1460,6 +1460,8 @@ contract _cb_alloc
 									if t1 ~= 0 then
 										if a3 == 10 then
 											t0 |= 2
+										elseif a3 == 13 then
+											t0 |= 2
 										end
 									end
 									mem64[stack + frame.nflags] = t0
@@ -1779,6 +1781,14 @@ contract _cb_alloc
 								mem64[stack + frame.stride] = t1
 								t1:32 = mem32[t0 + ty.RegexObj.num_classes]
 								mem64[stack + frame.ncls] = t1
+								// Ensure probing classes 0..ncls-1 cannot trigger a DFA cache flush
+								t0:32 = mem32[dfa + ty.LazyDfa.state_count]
+								t0 += t1
+								a0:32 = mem32[dfa + ty.LazyDfa.max_states]
+								if t0 >=u a0 then
+									r0 = 0
+									goto .done
+								end
 								t1:32 = mem32[dfa + ty.LazyDfa.flush_count]
 								mem64[stack + frame.fcnt] = t1
 								// Ensure all classes 0..ncls-1 are computed for cur_off
@@ -1963,6 +1973,8 @@ contract _cb_alloc
 									t1 = mem8[hay + t0]
 									if t1 == 10 then
 										a2 |= 2
+									elseif t1 == 13 then
+										a2 |= 2
 									end
 								end
 								a0 := cache
@@ -2030,16 +2042,20 @@ contract _cb_alloc
 										a1 = mem64[stack + frame.dfa]
 										a2 := cur_off
 										invoke _dfa_try_accel
-										// Re-read possibly accelerated transition
-										a1 = mem64[stack + frame.re]
-										a1 += ty.RegexObj.byte_class
-										t0 = mem8[hay + idx]
-										t0 = mem8[a1 + t0]
-										t0 += cur_off
-										t0 <<= 2
-										a0 = mem64[stack + frame.dfa]
-										a0 = mem64[a0 + ty.LazyDfa.trans]
-										t1:32 = mem32[a0 + t0]
+										if r0 ~= 0 then
+											// Re-read possibly accelerated transition
+											a1 = mem64[stack + frame.re]
+											a1 += ty.RegexObj.byte_class
+											t0 = mem8[hay + idx]
+											t0 = mem8[a1 + t0]
+											t0 += cur_off
+											t0 <<= 2
+											a0 = mem64[stack + frame.dfa]
+											a0 = mem64[a0 + ty.LazyDfa.trans]
+											t1:32 = mem32[a0 + t0]
+										else
+											t1 := cur_off
+										end
 									end
 									.fwd_slow_spec:
 									mem64[stack + frame.next_sid] = t1
@@ -2423,6 +2439,8 @@ contract _cb_alloc
 									t1 = mem8[hay + idx]
 									if t1 == 10 then
 										a2 |= 2
+									elseif t1 == 13 then
+										a2 |= 2
 									end
 								end
 								a0 := cache
@@ -2560,7 +2578,7 @@ contract _cb_alloc
 					_pike_ensure:
 						do
 							let cache @ abi.s0, re @ abi.s1, nlen @ abi.s2, slot_bytes @ abi.s3
-							let a0 @ abi.arg0, a1 @ abi.arg1
+							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 							let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 							t0:32 = mem32[a0 + ty.RegexCacheObj.pike_alloc_n]
 							if t0 ~= 0 then
@@ -2645,7 +2663,51 @@ contract _cb_alloc
 								r0 = 1
 								goto .done
 								.oom:
-								mem32[cache + ty.RegexCacheObj.pike_alloc_n] = nlen:32
+								a1 = mem64[cache + ty.RegexCacheObj.pike_cur_ids]
+								if a1 ~= 0 then
+									a0 := re
+									a2 := nlen
+									a2 <<= 2
+									invoke _ex_free
+									t0 = 0
+									mem64[cache + ty.RegexCacheObj.pike_cur_ids] = t0
+								end
+								a1 = mem64[cache + ty.RegexCacheObj.pike_nxt_ids]
+								if a1 ~= 0 then
+									a0 := re
+									a2 := nlen
+									a2 <<= 2
+									invoke _ex_free
+									t0 = 0
+									mem64[cache + ty.RegexCacheObj.pike_nxt_ids] = t0
+								end
+								a1 = mem64[cache + ty.RegexCacheObj.pike_cur_slots]
+								if a1 ~= 0 then
+									a0 := re
+									a2 := slot_bytes
+									invoke _ex_free
+									t0 = 0
+									mem64[cache + ty.RegexCacheObj.pike_cur_slots] = t0
+								end
+								a1 = mem64[cache + ty.RegexCacheObj.pike_nxt_slots]
+								if a1 ~= 0 then
+									a0 := re
+									a2 := slot_bytes
+									invoke _ex_free
+									t0 = 0
+									mem64[cache + ty.RegexCacheObj.pike_nxt_slots] = t0
+								end
+								a1 = mem64[cache + ty.RegexCacheObj.pike_eps_stk]
+								if a1 ~= 0 then
+									a0 := re
+									a2 = 1024
+									invoke _ex_free
+									t0 = 0
+									mem64[cache + ty.RegexCacheObj.pike_eps_stk] = t0
+								end
+								t0 = 0
+								mem32[cache + ty.RegexCacheObj.pike_eps_cap] = t0:32
+								mem32[cache + ty.RegexCacheObj.pike_alloc_n] = t0:32
 								r0 = 0
 								.done:
 							end
@@ -2902,13 +2964,12 @@ contract _cb_alloc
 									t1 := a2
 									t1 >>= 16
 									t1 &= 0xffff
-									if t1 >=u nslots then
+									if t1 >u nslots then
 										t1 := nslots
-										t1 -= 1
 									end
 									mem64[stack + frame.slo] = t0
 									mem64[stack + frame.shi] = t1
-									if t0 <=u t1 then
+									if t0 <u t1 then
 										a1 := t1
 										a1 -= t0
 										a1 += stk_p
@@ -2922,7 +2983,7 @@ contract _cb_alloc
 										end
 										a2 = mem64[stack + frame.slo]
 										a3 = mem64[stack + frame.shi]
-										while a2 <=u a3 do
+										while a2 <u a3 do
 											t0 := a2
 											t0 <<= 3
 											r0 = mem64[work + t0]
@@ -3100,6 +3161,8 @@ contract _cb_alloc
 									t1 = mem8[a1 + t0]
 									if t1 == 10 then
 										k |= 2
+									elseif t1 == 13 then
+										k |= 2
 									end
 								end
 								t0 = mem64[stack + frame.hlen]
@@ -3113,6 +3176,8 @@ contract _cb_alloc
 									a1 = mem64[stack + frame.hay]
 									t1 = mem8[a1 + pos]
 									if t1 == 10 then
+										a3 |= 2
+									elseif t1 == 13 then
 										a3 |= 2
 									end
 								end
@@ -3191,6 +3256,8 @@ contract _cb_alloc
 								t0 = mem64[stack + frame.ch]
 								if t0 == 10 then
 									k |= 2
+								elseif t0 == 13 then
+									k |= 2
 								end
 								t0 = mem64[stack + frame.hlen]
 								if pos >=u t0 then
@@ -3203,6 +3270,8 @@ contract _cb_alloc
 									a1 = mem64[stack + frame.hay]
 									t1 = mem8[a1 + pos]
 									if t1 == 10 then
+										a3 |= 2
+									elseif t1 == 13 then
 										a3 |= 2
 									end
 								end

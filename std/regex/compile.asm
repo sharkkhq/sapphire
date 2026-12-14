@@ -1062,6 +1062,13 @@ contract _cb_alloc
 							addr_stack @a0, frame.tmp
 							a1 = 32
 							invoke _bs_set_bit
+							t1 := fl
+							t1 &= rt.RE_FLAG_LATIN1
+							if t1 ~= 0 then
+								addr_stack @a0, frame.tmp
+								a1 = 0xA0
+								invoke _bs_set_bit
+							end
 							goto .merge_pos
 						end
 						if cc == 'S' then
@@ -1072,6 +1079,13 @@ contract _cb_alloc
 							addr_stack @a0, frame.tmp
 							a1 = 32
 							invoke _bs_set_bit
+							t1 := fl
+							t1 &= rt.RE_FLAG_LATIN1
+							if t1 ~= 0 then
+								addr_stack @a0, frame.tmp
+								a1 = 0xA0
+								invoke _bs_set_bit
+							end
 							goto .merge_neg
 						end
 						goto .done
@@ -2417,7 +2431,21 @@ contract _cb_alloc
 											t0 = mem8[a2 + a0]
 											a0 += 1
 											mem64[ps + _ParseState.pos] = a0
-											if t0 == 't' then
+											if t0 == 'd' then
+												goto .dash_shorthand
+											elseif t0 == 'D' then
+												goto .dash_shorthand_neg
+											elseif t0 == 'w' then
+												goto .dash_shorthand
+											elseif t0 == 'W' then
+												goto .dash_shorthand_neg
+											elseif t0 == 's' then
+												goto .dash_shorthand
+											elseif t0 == 'S' then
+												goto .dash_shorthand_neg
+											elseif t0 == 'b' then
+												t0 = 8
+											elseif t0 == 't' then
 												t0 = 9
 											elseif t0 == 'n' then
 												t0 = 10
@@ -2464,11 +2492,27 @@ contract _cb_alloc
 											end
 											.have_end:
 											mem64[stack + frame.cur_cp] = t0
+											goto .range_add
+											.dash_shorthand_neg:
+											mem64[stack + frame.cur_cp] = t0
+											addr_stack @a0, frame.bs
+											a1 = '-'
+											invoke _bs_set_bit
+											t0 = mem64[stack + frame.cur_cp]
+											goto .shorthand_neg
+											.dash_shorthand:
+											mem64[stack + frame.cur_cp] = t0
+											addr_stack @a0, frame.bs
+											a1 = '-'
+											invoke _bs_set_bit
+											t0 = mem64[stack + frame.cur_cp]
+											goto .shorthand
 										else
 											a0 := ps
 											invoke _parse_utf8_at
 											mem64[stack + frame.cur_cp] = r0
 										end
+										.range_add:
 										t0 = mem64[stack + frame.prev_cp]
 										t1 = mem64[stack + frame.cur_cp]
 										if t0 >u t1 then
@@ -2478,16 +2522,15 @@ contract _cb_alloc
 										a0:32 = mem32[ps + _ParseState.flags]
 										a0 &= rt.RE_FLAG_LATIN1
 										if a0 ~= 0 then
-											if t0 >u 255 then
-												t0 = 255
+											if t0 <=u 255 then
+												if t1 >u 255 then
+													t1 = 255
+												end
+												addr_stack @a0, frame.bs
+												a1 := t0
+												a2 := t1
+												invoke _bs_set_range
 											end
-											if t1 >u 255 then
-												t1 = 255
-											end
-											addr_stack @a0, frame.bs
-											a1 := t0
-											a2 := t1
-											invoke _bs_set_range
 										else
 											if t0 <u 0x80 then
 												a2 := t1
@@ -2564,6 +2607,8 @@ contract _cb_alloc
 								goto .shorthand
 							elseif t0 == 'S' then
 								goto .shorthand_neg
+							elseif t0 == 'b' then
+								t0 = 8
 							elseif t0 == 't' then
 								t0 = 9
 							elseif t0 == 'n' then
@@ -3527,15 +3572,15 @@ contract _cb_alloc
 							end
 							.open_cap:
 							a1:32 = mem32[re + rt.RegexObj.num_caps]
-							t0 := a1
-							t0 += 1
-							mem32[re + rt.RegexObj.num_caps] = t0:32
 							a0 := ps
 							a2:32 = mem32[ps + _ParseState.flags]
 							invoke _stk_push
 							if r0 == 0 then
 								goto .fail
 							end
+							t0:32 = mem32[re + rt.RegexObj.num_caps]
+							t0 += 1
+							mem32[re + rt.RegexObj.num_caps] = t0:32
 							goto .ploop
 						end
 
@@ -4049,11 +4094,15 @@ contract _cb_alloc
 						t0:32 = mem32[ps + _ParseState.flags]
 						t0 &= rt.RE_FLAG_LATIN1
 						if t0 ~= 0 then
-							cc &= 0xFF
-							a2 := cc
-							t0 := cc
-							t0 <<= 8
-							a2 |= t0
+							if cc >u 0xFF then
+								// Codepoint > 0xFF cannot match any Latin-1 byte: emit impossible BYTE(lo=1, hi=0)
+								a2 = 1
+							else
+								a2 := cc
+								t0 := cc
+								t0 <<= 8
+								a2 |= t0
+							end
 							a0 := re
 							a1 = rt.NfaOp.BYTE
 							movi @a3, rt.NFA_NONE
