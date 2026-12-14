@@ -1,4 +1,4 @@
-// std/gpu/intel/gfx.asm — Layer 1: Freestanding Intel Gen12/Xe 3D Pipeline State & 3DPRIMITIVE Emitter
+// std/gpu/intel/gfx.asm — Layer 1: Freestanding Intel Gen8..Xe3 3D Pipeline State & 3DPRIMITIVE Emitter
 // Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/intel/mi_regs.asm), Layer 1 (std/gpu/intel/cmd.asm).
 // Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
 
@@ -71,6 +71,15 @@ contract emit_index_buffer
 	stack_net 0
 end
 
+// hydro: function emit_shader_state_gen(stream: *u8, vs_offset: u64, ps_offset: u64, cull_mode: u32, gen: u32): i64
+contract emit_shader_state_gen
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
 // hydro: function emit_shader_state(stream: *u8, vs_offset: u64, ps_offset: u64, cull_mode: u32): i64
 contract emit_shader_state
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -89,12 +98,21 @@ contract emit_primitive
 	stack_net 0
 end
 
+// hydro: function emit_depth_buffer_gen(stream: *u8, depth_gpu_va: u64, width: u32, height: u32, gen: u32, mocs: u32): i64
+contract emit_depth_buffer_gen
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
+	stack_net 0
+end
+
 // hydro: function emit_depth_buffer(stream: *u8, depth_gpu_va: u64, width: u32, height: u32): i64
 contract emit_depth_buffer
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
 	stack_net 0
 end
 
@@ -282,6 +300,115 @@ emit_index_buffer:
 		ret
 	end
 
+// Emits Gen-aware 3DSTATE_VS (9 dw) + 3DSTATE_RASTER (5 dw) + 3DSTATE_WM (2 dw)
+// + 3DSTATE_PS (12 dw) + 3DSTATE_PS_EXTRA (2 dw) = 30 dwords.
+// On Xe2/Xe3 (>=200): 3DSTATE_PS enables Kernel 0 in DW1[0] with SIMD16 (DW1[1]=0) instead of DW6[0].
+emit_shader_state_gen:
+	do
+		let st @ abi.arg0, vs_off @ abi.arg1, ps_off @ abi.arg2, cull @ abi.arg3, gen @ abi.arg4
+		let base @ abi.s0, cur @ abi.s1, idx @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+		frame save abi.s0, abi.s1, abi.lr, align 16
+			if st == 0 then
+				res = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			movi @t0, 0xffffffff
+			cull = cull & t0
+			gen = gen & t0
+			t0 := vs_off
+			t0 = t0 & 63
+			if t0 ~= 0 then
+				res = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			t0 := ps_off
+			t0 = t0 & 63
+			if t0 ~= 0 then
+				res = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			cur = mem64[st + icmd.BatchStream.dwords]
+			t0 = mem64[st + icmd.BatchStream.cap]
+			t1 := t0
+			t1 = t1 - cur
+			if t1 <u 30 then
+				res = gt.GPU_ERR_OVERFLOW
+				goto .done
+			end
+			base = mem64[st + icmd.BatchStream.base]
+			t0 := cur
+			t0 = t0 << 2
+			base = base + t0
+
+			// Zero all 30 dwords first
+			idx = 0
+			t0 = 0
+			while idx <u 30 do
+				mem32[base + idx * 4] = t0
+				idx = idx + 1
+			end
+
+			// 3DSTATE_VS (DW0..DW8)
+			movi @t0, mi.CMD_3DSTATE_VS
+			mem32[base] = t0
+			mem32[base + 4] = vs_off
+			idx := vs_off
+			idx = idx >> 32
+			mem32[base + 8] = idx
+			// DW7 bit 0 = VS Enable
+			idx = 1
+			mem32[base + 28] = idx
+
+			// 3DSTATE_RASTER (DW9..DW13)
+			movi @idx, mi.CMD_3DSTATE_RASTER
+			mem32[base + 36] = idx
+			movi @idx, mi.RASTER_CULL_NONE
+			if cull == gt.GPU_CULL_BACK then
+				movi @idx, mi.RASTER_CULL_BACK
+			elseif cull == gt.GPU_CULL_FRONT then
+				movi @idx, mi.RASTER_CULL_FRONT
+			end
+			mem32[base + 40] = idx
+
+			// 3DSTATE_WM (DW14..DW15)
+			movi @idx, mi.CMD_3DSTATE_WM
+			mem32[base + 56] = idx
+
+			// 3DSTATE_PS (DW16..DW27)
+			movi @idx, mi.CMD_3DSTATE_PS
+			mem32[base + 64] = idx
+			if gen >=u mi.IntelGen.XE2 then
+				// Xe2/Xe3: DW1[0] = Kernel 0 Enable, DW1[1] = 0 (SIMD16)
+				idx := ps_off
+				idx = idx | 1
+				mem32[base + 68] = idx
+			else
+				mem32[base + 68] = ps_off
+			end
+			idx := ps_off
+			idx = idx >> 32
+			mem32[base + 72] = idx
+			if gen <u mi.IntelGen.XE2 then
+				// Pre-Xe2: DW6 bit 0 = 8-pixel dispatch enable
+				idx = 1
+				mem32[base + 88] = idx
+			end
+
+			// 3DSTATE_PS_EXTRA (DW28..DW29): DW1[31] = Pixel Shader Valid
+			movi @idx, mi.CMD_3DSTATE_PS_EXTRA
+			mem32[base + 112] = idx
+			movi @idx, 1 << 31
+			mem32[base + 116] = idx
+
+			cur = cur + 30
+			mem64[st + icmd.BatchStream.dwords] = cur
+			res = gt.GPU_OK
+			.done:
+		end
+		ret
+	end
+
 // Emits 3DSTATE_VS (9 dw) + 3DSTATE_RASTER (5 dw) + 3DSTATE_WM (2 dw) + 3DSTATE_PS (12 dw) = 28 dwords.
 emit_shader_state:
 	do
@@ -433,84 +560,147 @@ emit_primitive:
 		ret
 	end
 
-// Emits 8-dword Gen12/Xe 3DSTATE_DEPTH_BUFFER (D32_FLOAT, 2D, depth write enabled).
+// Emits Gen-aware 3DSTATE_DEPTH_BUFFER (D32_FLOAT, 2D, depth write enabled):
+//   Gen12.5/12.7 (125, 127): 10 dwords (0x78050008), DW6 = DEPTH_TILE4.
+//   Gen8..12.0 & Xe2/Xe3: 8 dwords (0x78050006); Xe2/Xe3 sets DW6 = DEPTH_TILE4.
+//   Gen8/Gen9 (<120): Format in DW1[20:18], Width in DW4[17:4], Height in DW4[31:18].
+//   Gen12+ (>=120): Format in DW1[26:24], Width in DW4[14:1], Height in DW4[30:17].
+emit_depth_buffer_gen:
+	do
+		let st @ abi.arg0, va @ abi.arg1, w @ abi.arg2, h @ abi.arg3, gen @ abi.arg4, mocs @ abi.arg5
+		let base @ abi.s0, cur @ abi.s1, total_dw @ abi.s2
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+		frame save abi.s0, abi.s1, abi.s2, abi.lr, align 16
+			if st == 0 then
+				res = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			if va == 0 then
+				res = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			movi @t0, 0xffffffff
+			w = w & t0
+			h = h & t0
+			gen = gen & t0
+			mocs = mocs & 0x3f
+			if w == 0 then
+				res = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			if h == 0 then
+				res = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			if gen == mi.IntelGen.GEN125 then
+				total_dw = 10
+			elseif gen == mi.IntelGen.GEN127 then
+				total_dw = 10
+			else
+				total_dw = 8
+			end
+
+			cur = mem64[st + icmd.BatchStream.dwords]
+			t0 = mem64[st + icmd.BatchStream.cap]
+			t0 = t0 - cur
+			if t0 <u total_dw then
+				res = gt.GPU_ERR_OVERFLOW
+				goto .done
+			end
+			base = mem64[st + icmd.BatchStream.base]
+
+			// DW0: 3DSTATE_DEPTH_BUFFER header (8 or 10 dwords)
+			if total_dw == 10 then
+				movi @t0, mi.CMD_3DSTATE_DEPTH_BUFFER_XE
+			else
+				movi @t0, mi.CMD_3DSTATE_DEPTH_BUFFER
+			end
+			mem32[base + cur * 4] = t0
+			cur = cur + 1
+
+			// DW1: SURFTYPE_2D(1<<29) | DepthWriteEnable(1<<28) | Format=D32_FLOAT | (pitch-1)[17:0]
+			t0 := w
+			t0 = t0 << 2
+			t0 = t0 - 1
+			movi @t1, 0x3ffff
+			t0 = t0 & t1
+			if gen <u mi.IntelGen.GEN12 then
+				movi @t1, (1 << 29) | (1 << 28) | (1 << 18)
+			else
+				movi @t1, (1 << 29) | (1 << 28) | mi.DEPTH_FMT_D32_FLOAT
+			end
+			t0 = t0 | t1
+			mem32[base + cur * 4] = t0
+			cur = cur + 1
+
+			// DW2..DW3: 64-bit depth surface base VA
+			mem32[base + cur * 4] = va
+			cur = cur + 1
+			t0 := va
+			t0 = t0 >> 32
+			mem32[base + cur * 4] = t0
+			cur = cur + 1
+
+			// DW4: Width-1 & Height-1 (Gen8/9: [17:4] & [31:18]; Gen12+: [14:1] & [30:17])
+			t0 := w
+			t0 = t0 - 1
+			t0 = t0 & 0x3fff
+			t1 := h
+			t1 = t1 - 1
+			t1 = t1 & 0x3fff
+			if gen <u mi.IntelGen.GEN12 then
+				t0 = t0 << 4
+				t1 = t1 << 18
+			else
+				t0 = t0 << 1
+				t1 = t1 << 17
+			end
+			t0 = t0 | t1
+			mem32[base + cur * 4] = t0
+			cur = cur + 1
+
+			// DW5: MOCS [6:0] = (mocs & 0x3f) << 1
+			t0 := mocs
+			t0 = t0 << 1
+			mem32[base + cur * 4] = t0
+			cur = cur + 1
+
+			// DW6: Tiled Mode = TILE4 (3<<30) on Gen12.5+/Xe2+
+			if gen >=u mi.IntelGen.GEN125 then
+				movi @t0, mi.DEPTH_TILE4
+			else
+				t0 = 0
+			end
+			mem32[base + cur * 4] = t0
+			cur = cur + 1
+
+			// DW7: 0
+			t0 = 0
+			mem32[base + cur * 4] = t0
+			cur = cur + 1
+
+			// DW8..DW9 (Gen12.5/12.7 10-dword packet): 0
+			if total_dw == 10 then
+				mem32[base + cur * 4] = t0
+				cur = cur + 1
+				mem32[base + cur * 4] = t0
+				cur = cur + 1
+			end
+
+			mem64[st + icmd.BatchStream.dwords] = cur
+			res = gt.GPU_OK
+			.done:
+		end
+		ret
+	end
+
+// Emits 8-dword Gen12 3DSTATE_DEPTH_BUFFER (D32_FLOAT, 2D, depth write enabled).
 emit_depth_buffer:
 	do
-		let st @ abi.arg0, va @ abi.arg1, w @ abi.arg2, h @ abi.arg3
-		let base @ abi.arg4, val @ abi.arg5
-		let cur @ abi.t0, cap @ abi.t1, res @ abi.ret0
-		if st == 0 then
-			res = gt.GPU_ERR_INVALID
-			ret
-		end
-		if va == 0 then
-			res = gt.GPU_ERR_INVALID
-			ret
-		end
-		movi @cap, 0xffffffff
-		w = w & cap
-		h = h & cap
-		if w == 0 then
-			res = gt.GPU_ERR_INVALID
-			ret
-		end
-		if h == 0 then
-			res = gt.GPU_ERR_INVALID
-			ret
-		end
-		cur = mem64[st + icmd.BatchStream.dwords]
-		cap = mem64[st + icmd.BatchStream.cap]
-		base := cap
-		base = base - cur
-		if base <u 8 then
-			res = gt.GPU_ERR_OVERFLOW
-			ret
-		end
-		base = mem64[st + icmd.BatchStream.base]
-		// DW0: 3DSTATE_DEPTH_BUFFER header (8 dwords)
-		movi @cap, mi.CMD_3DSTATE_DEPTH_BUFFER
-		mem32[base + cur * 4] = cap
-		cur = cur + 1
-		// DW1: SurfaceType=2D(1<<29) | DepthWriteEnable(1<<28) | Format=D32_FLOAT(1<<18) | (pitch-1)
-		val := w
-		val = val << 2
-		val = val - 1
-		movi @cap, 0x3ffff
-		val = val & cap
-		movi @cap, (1 << 29) | (1 << 28) | (1 << 18)
-		val = val | cap
-		mem32[base + cur * 4] = val
-		cur = cur + 1
-		// DW2..DW3: 64-bit depth surface base VA
-		mem32[base + cur * 4] = va
-		cur = cur + 1
-		val := va
-		val = val >> 32
-		mem32[base + cur * 4] = val
-		cur = cur + 1
-		// DW4: Width-1[13:0]<<16 | Height-1[13:0]<<1
-		val := w
-		val = val - 1
-		val = val & 0x3fff
-		val = val << 16
-		cap := h
-		cap = cap - 1
-		cap = cap & 0x3fff
-		cap = cap << 1
-		val = val | cap
-		mem32[base + cur * 4] = val
-		cur = cur + 1
-		// DW5..DW7: reserved / clear / MOCS = 0
-		cap = 0
-		mem32[base + cur * 4] = cap
-		cur = cur + 1
-		mem32[base + cur * 4] = cap
-		cur = cur + 1
-		mem32[base + cur * 4] = cap
-		cur = cur + 1
-		mem64[st + icmd.BatchStream.dwords] = cur
-		res = gt.GPU_OK
-		ret
+		let gen @ abi.arg4, mocs @ abi.arg5
+		gen = mi.IntelGen.GEN12
+		mocs = mi.MOCS_GEN12_WB
+		tail_invoke emit_depth_buffer_gen
 	end
 
 // Writes a 64-byte Gen12/Xe RENDER_SURFACE_STATE for a GpuRenderPass color target
@@ -552,10 +742,13 @@ write_rt_surface_state:
 			mem32[out + t0 * 4] = val
 			t0 = t0 + 1
 		end
-		// DW0: SurfaceType=2D | SurfaceFormat
-		movi @val, mi.SURF_TYPE_2D
+		// DW0: SurfaceType=2D | SurfaceFormat | VALIGN_4 | HALIGN_4
+		movi @val, mi.SURF_TYPE_2D | mi.SURF_VALIGN_4 | mi.SURF_HALIGN_4
 		val = val | fmt
 		mem32[out + mi.RenderSurfaceState.dw0] = val
+		// DW1: valid MOCS in bits [30:25]
+		movi @val, mi.MOCS_DG2_WB << 25
+		mem32[out + mi.RenderSurfaceState.dw1] = val
 		// DW2: Height-1[29:16] | Width-1[13:0]
 		t0 = mem32[pass + gt.GpuRenderPass.width]
 		if t0 == 0 then
@@ -574,7 +767,7 @@ write_rt_surface_state:
 		val = val << 16
 		val = val | t0
 		mem32[out + mi.RenderSurfaceState.dw2] = val
-		// DW3: SurfacePitch - 1 (explicit color_pitch or width * bpp)
+		// DW3: (SurfacePitch - 1) & 0x3ffff (explicit color_pitch or width * bpp)
 		val = mem32[pass + gt.GpuRenderPass.color_pitch]
 		if val == 0 then
 			val = mem32[pass + gt.GpuRenderPass.width]
@@ -586,7 +779,12 @@ write_rt_surface_state:
 			end
 		end
 		val = val - 1
+		movi @t0, 0x3ffff
+		val = val & t0
 		mem32[out + mi.RenderSurfaceState.dw3] = val
+		// DW7: Identity Shader Channel Select RGBA (0x09770000)
+		movi @val, mi.SURF_SCS_RGBA
+		mem32[out + mi.RenderSurfaceState.dw7] = val
 		// DW8..DW9: 64-bit SurfaceBaseAddress
 		mem32[out + mi.RenderSurfaceState.dw8] = t1
 		t1 = t1 >> 32

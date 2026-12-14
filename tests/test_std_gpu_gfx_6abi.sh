@@ -514,7 +514,7 @@ _start:
 				goto .fail
 			end
 			t0 = mem32[stack + frame.surf + mi.RenderSurfaceState.dw0]
-			movi @t1, mi.SURF_TYPE_2D | (0x0d7 << 18)
+			movi @t1, mi.SURF_TYPE_2D | (0x0d7 << 18) | mi.SURF_VALIGN_4 | mi.SURF_HALIGN_4
 			if t0 ~= t1 then
 				a0 = 41
 				goto .fail
