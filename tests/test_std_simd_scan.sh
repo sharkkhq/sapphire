@@ -1,0 +1,731 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== 1. std/simd/scan.asm: 0-Byte Import, Freestanding Boundary & Lint/Fmt ==="
+cat > "$TMP/imp.asm" <<'EOF'
+import "std/simd/scan.asm" as scan
+EOF
+for tgt in sysv_x64 aapcs64; do
+	./sapphire build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
+	sz=$(wc -c < "$TMP/imp_${tgt}.bin")
+	if [ "$sz" -ne 0 ]; then
+		echo "FAIL: importing std/simd/scan.asm emitted $sz bytes on $tgt"; exit 1
+	fi
+done
+
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/simd/scan.asm; then
+	echo "FAIL: std/simd/scan.asm must be Layer 1 freestanding"; exit 1
+fi
+
+./sapphire check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --pin-safe --lint --fmt std/simd/scan.asm
+echo "PASS: 0-byte import, freestanding, and 6-ABI lint/fmt clean!"
+
+echo "=== 2. 6-ABI Contract Verification ==="
+cat > "$TMP/contracts.asm" <<'EOF'
+import "std/simd/scan.asm" as scan
+
+pin rt @ sysv_x64:r15, aapcs64:x28
+
+org 0x400000
+emit scan.rodata
+emit scan.text
+emit scan.text_simd
+if_arch x86_64
+emit scan.text_sse41
+emit scan.text_avx2
+end
+EOF
+./sapphire check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --contracts "$TMP/contracts.asm" | grep -E "^# target:|check summary:|VIOLATED|UNPROVEN"
+echo "PASS: All 6-ABI contracts proven!"
+
+echo "=== 3. Dual-Arch Runtime Correctness, Differential Parity & PROT_NONE Guard-Page Stress ==="
+cat > "$TMP/test_scan.asm" <<'EOF'
+import "std/host_exe.asm" as host
+import "std/simd/cpu.asm" as cpu
+import "std/simd/scan.asm" as scan
+import "std/os/io.asm" as osio
+import "std/os/vm.asm" as osvm
+import "std/abi/linux.asm" as lnx
+
+org host.ORG_BASE
+emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
+emit host.start_main(entry_fn=main)
+
+align 4
+fail_code:
+	do
+		let code @ abi.s0, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		frame save abi.lr, abi.s0, align 16
+			code := a0
+			movi @a0, 2
+			addr @a1, msg_fail
+			movi @a2, 29
+			invoke osio.write_all
+			a0 := code
+			if_arch x86_64
+				mov eax, lnx.SYS_EXIT
+				syscall
+			elseif_arch aarch64
+				mov x8, lnx.SYS_EXIT
+				svc 0
+			end
+		end
+		ret
+	end
+
+align 4
+mprotect_none:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		movi @a2, 0
+		if_arch x86_64
+			mov eax, lnx.SYS_MPROTECT
+			syscall
+		elseif_arch aarch64
+			mov x8, lnx.SYS_MPROTECT
+			svc 0
+		end
+		ret
+	end
+
+align 4
+check_pair:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		frame save abi.lr, align 16
+			if a0 ~= a2 then
+				a0 := a4
+				invoke fail_code
+			end
+			if a1 ~= a3 then
+				a0 := a4
+				invoke fail_code
+			end
+		end
+		ret
+	end
+
+// Arch-specific AVX2 / SSE4.1 / NEON wrappers (clean outside portable do!)
+align 4
+call_find_byte_best:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.find_byte_avx2
+		jmp scan.find_byte
+	elseif_arch aarch64
+		b scan.find_byte
+	end
+
+align 4
+call_find_byte2_best:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.find_byte2_avx2
+		jmp scan.find_byte2
+	elseif_arch aarch64
+		b scan.find_byte2
+	end
+
+align 4
+call_find_byte3_best:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.find_byte3_avx2
+		jmp scan.find_byte3
+	elseif_arch aarch64
+		b scan.find_byte3
+	end
+
+align 4
+call_find_mem_best:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.find_mem_avx2
+		jmp scan.find_mem
+	elseif_arch aarch64
+		b scan.find_mem
+	end
+
+align 4
+call_teddy1_s41_or_neon:
+	if_arch x86_64
+		mov rax, qword [rip + has_s41]
+		test rax, rax
+		jnz scan.teddy_1mask_sse41
+		jmp scan.teddy_1mask_scalar
+	elseif_arch aarch64
+		b scan.teddy_1mask
+	end
+
+align 4
+call_teddy2_s41_or_neon:
+	if_arch x86_64
+		mov rax, qword [rip + has_s41]
+		test rax, rax
+		jnz scan.teddy_2mask_sse41
+		jmp scan.teddy_2mask_scalar
+	elseif_arch aarch64
+		b scan.teddy_2mask
+	end
+
+align 4
+call_teddy1_avx2_or_neon:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.teddy_1mask_avx2
+		jmp scan.teddy_1mask_scalar
+	elseif_arch aarch64
+		b scan.teddy_1mask
+	end
+
+align 4
+call_teddy2_avx2_or_neon:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.teddy_2mask_avx2
+		jmp scan.teddy_2mask_scalar
+	elseif_arch aarch64
+		b scan.teddy_2mask
+	end
+
+align 4
+main:
+	do
+		let mid @ abi.s0, len @ abi.s1, pos @ abi.s2, buf @ abi.s3, i @ abi.s4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_idx: u64, sc_ok: u64), align 16
+			invoke cpu.features
+			t0 := r0
+			t1 := t0
+			t1 &= cpu.FEAT_SSE41
+			addr @a0, has_s41
+			mem64[a0] = t1
+			t1 := t0
+			t1 &= cpu.FEAT_AVX2
+			addr @a0, has_avx2
+			mem64[a0] = t1
+
+			// Allocate 3 pages (12288B): [PROT_NONE | RW (4096B) | PROT_NONE]
+			movi @a0, 12288
+			invoke osvm.alloc_rw
+			if r0 == 0 then
+				movi @a0, 10
+				invoke fail_code
+			end
+			mid := r0
+			a0 := mid
+			movi @a1, 4096
+			invoke mprotect_none
+			a0 := mid
+			movi @t0, 8192
+			a0 += t0
+			movi @a1, 4096
+			invoke mprotect_none
+			movi @t0, 4096
+			mid += t0
+
+			// ---- Test A: Exhaustive guard-page & differential parity for find_byte/2/3 ----
+			len = 0
+			while len <=u 140 do
+				buf := mid
+				movi @t0, 4096
+				buf += t0
+				buf -= len
+				i = 0
+				while i <u len do
+					t0 = '.'
+					mem8[buf + i] = t0
+					i += 1
+				end
+
+				// 1) All-miss flush against right PROT_NONE guard page
+				a0 := buf
+				a1 := len
+				a2 = 'X'
+				invoke scan.find_byte_scalar
+				mem64[stack + frame.sc_idx] = r0
+				mem64[stack + frame.sc_ok] = r1
+
+				a0 := buf
+				a1 := len
+				a2 = 'X'
+				invoke scan.find_byte
+				a0 := r0
+				a1 := r1
+				a2 = mem64[stack + frame.sc_idx]
+				a3 = mem64[stack + frame.sc_ok]
+				movi @a4, 11
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				a2 = 'X'
+				invoke call_find_byte_best
+				a0 := r0
+				a1 := r1
+				a2 = mem64[stack + frame.sc_idx]
+				a3 = mem64[stack + frame.sc_ok]
+				movi @a4, 12
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				a2 = 'X'
+				a3 = 'Y'
+				invoke scan.find_byte2_scalar
+				mem64[stack + frame.sc_idx] = r0
+				mem64[stack + frame.sc_ok] = r1
+
+				a0 := buf
+				a1 := len
+				a2 = 'X'
+				a3 = 'Y'
+				invoke scan.find_byte2
+				a0 := r0
+				a1 := r1
+				a2 = mem64[stack + frame.sc_idx]
+				a3 = mem64[stack + frame.sc_ok]
+				movi @a4, 13
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				a2 = 'X'
+				a3 = 'Y'
+				invoke call_find_byte2_best
+				a0 := r0
+				a1 := r1
+				a2 = mem64[stack + frame.sc_idx]
+				a3 = mem64[stack + frame.sc_ok]
+				movi @a4, 14
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				movi @a2, 0x5A5958
+				invoke scan.find_byte3_scalar
+				mem64[stack + frame.sc_idx] = r0
+				mem64[stack + frame.sc_ok] = r1
+
+				a0 := buf
+				a1 := len
+				movi @a2, 0x5A5958
+				invoke scan.find_byte3
+				a0 := r0
+				a1 := r1
+				a2 = mem64[stack + frame.sc_idx]
+				a3 = mem64[stack + frame.sc_ok]
+				movi @a4, 15
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				movi @a2, 0x5A5958
+				invoke call_find_byte3_best
+				a0 := r0
+				a1 := r1
+				a2 = mem64[stack + frame.sc_idx]
+				a3 = mem64[stack + frame.sc_ok]
+				movi @a4, 16
+				invoke check_pair
+
+				// 2) Hit at last byte (len - 1)
+				if len >u 0 then
+					pos := len
+					pos -= 1
+					t0 = 'Z'
+					mem8[buf + pos] = t0
+
+					a0 := buf
+					a1 := len
+					a2 = 'Z'
+					invoke scan.find_byte
+					a0 := r0
+					a1 := r1
+					a2 := pos
+					a3 = 1
+					movi @a4, 17
+					invoke check_pair
+
+					a0 := buf
+					a1 := len
+					a2 = 'Z'
+					invoke call_find_byte_best
+					a0 := r0
+					a1 := r1
+					a2 := pos
+					a3 = 1
+					movi @a4, 18
+					invoke check_pair
+
+					a0 := buf
+					a1 := len
+					a2 = 'X'
+					a3 = 'Z'
+					invoke scan.find_byte2
+					a0 := r0
+					a1 := r1
+					a2 := pos
+					a3 = 1
+					movi @a4, 19
+					invoke check_pair
+
+					a0 := buf
+					a1 := len
+					a2 = 'X'
+					a3 = 'Z'
+					invoke call_find_byte2_best
+					a0 := r0
+					a1 := r1
+					a2 := pos
+					a3 = 1
+					movi @a4, 20
+					invoke check_pair
+
+					a0 := buf
+					a1 := len
+					movi @a2, 0x5A5958
+					invoke scan.find_byte3
+					a0 := r0
+					a1 := r1
+					a2 := pos
+					a3 = 1
+					movi @a4, 21
+					invoke check_pair
+
+					a0 := buf
+					a1 := len
+					movi @a2, 0x5A5958
+					invoke call_find_byte3_best
+					a0 := r0
+					a1 := r1
+					a2 := pos
+					a3 = 1
+					movi @a4, 22
+					invoke check_pair
+				end
+				len += 1
+			end
+
+			// ---- Test B: find_mem (empty, repeated "aaaaab", 17-byte needle) ----
+			addr @a0, nd_buf
+			addr @a1, needle_empty
+			a2 = 0
+			invoke scan.mem_needle_init
+			a0 := mid
+			a1 = 0
+			addr @a2, nd_buf
+			invoke scan.find_mem
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			a3 = 1
+			movi @a4, 30
+			invoke check_pair
+
+			addr @a0, nd_buf
+			addr @a1, needle_rep
+			a2 = 6
+			invoke scan.mem_needle_init
+			len = 0
+			while len <=u 96 do
+				buf := mid
+				movi @t0, 4096
+				buf += t0
+				buf -= len
+				i = 0
+				while i <u len do
+					t0 = 'a'
+					mem8[buf + i] = t0
+					i += 1
+				end
+				if len >=u 6 then
+					pos := len
+					pos -= 1
+					t0 = 'b'
+					mem8[buf + pos] = t0
+				end
+				a0 := buf
+				a1 := len
+				addr @a2, nd_buf
+				invoke scan.find_mem_scalar
+				mem64[stack + frame.sc_idx] = r0
+				mem64[stack + frame.sc_ok] = r1
+
+				a0 := buf
+				a1 := len
+				addr @a2, nd_buf
+				invoke scan.find_mem
+				a0 := r0
+				a1 := r1
+				a2 = mem64[stack + frame.sc_idx]
+				a3 = mem64[stack + frame.sc_ok]
+				movi @a4, 31
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				addr @a2, nd_buf
+				invoke call_find_mem_best
+				a0 := r0
+				a1 := r1
+				a2 = mem64[stack + frame.sc_idx]
+				a3 = mem64[stack + frame.sc_ok]
+				movi @a4, 32
+				invoke check_pair
+				len += 1
+			end
+
+			// 17-byte needle at offset 33 in 64B flush-right buffer
+			addr @a0, nd_buf
+			addr @a1, needle_long
+			a2 = 17
+			invoke scan.mem_needle_init
+			buf := mid
+			movi @t0, 4096
+			buf += t0
+			buf -= 64
+			i = 0
+			while i <u 64 do
+				t0 = 'x'
+				mem8[buf + i] = t0
+				i += 1
+			end
+			i = 0
+			addr @t1, needle_long
+			while i <u 17 do
+				t0 = mem8[t1 + i]
+				a0 := buf
+				a0 += 33
+				mem8[a0 + i] = t0
+				i += 1
+			end
+			a0 := buf
+			a1 = 64
+			addr @a2, nd_buf
+			invoke scan.find_mem
+			a0 := r0
+			a1 := r1
+			a2 = 33
+			a3 = 1
+			movi @a4, 33
+			invoke check_pair
+
+			a0 := buf
+			a1 = 64
+			addr @a2, nd_buf
+			invoke call_find_mem_best
+			a0 := r0
+			a1 := r1
+			a2 = 33
+			a3 = 1
+			movi @a4, 34
+			invoke check_pair
+
+			// ---- Test C: Teddy 1-mask & 2-mask across EVERY offset 0..78 (incl. 15->16 & 31->32!) ----
+			addr @a0, teddy_buf
+			invoke scan.teddy_init
+			addr @a0, teddy_buf
+			a1 = 0
+			a2 = 'f'
+			a3 = 'o'
+			invoke scan.teddy_add
+			addr @a0, teddy_buf
+			a1 = 1
+			a2 = 'b'
+			a3 = 'a'
+			invoke scan.teddy_add
+			addr @a0, teddy_buf
+			a1 = 2
+			a2 = 'q'
+			a3 = 'u'
+			invoke scan.teddy_add
+
+			len = 80
+			buf := mid
+			movi @t0, 4096
+			buf += t0
+			buf -= len
+			pos = 0
+			while pos <=u 78 do
+				i = 0
+				while i <u len do
+					t0 = '.'
+					mem8[buf + i] = t0
+					i += 1
+				end
+				t0 = 'q'
+				mem8[buf + pos] = t0
+				t0 = 'u'
+				a0 := buf
+				a0 += pos
+				mem8[a0 + 1] = t0
+
+				a0 := buf
+				a1 := len
+				addr @a2, teddy_buf
+				invoke scan.teddy_1mask_scalar
+				a0 := r0
+				a1 := r1
+				a2 := pos
+				a3 = 4
+				movi @a4, 40
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				addr @a2, teddy_buf
+				invoke call_teddy1_s41_or_neon
+				a0 := r0
+				a1 := r1
+				a2 := pos
+				a3 = 4
+				movi @a4, 41
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				addr @a2, teddy_buf
+				invoke call_teddy1_avx2_or_neon
+				a0 := r0
+				a1 := r1
+				a2 := pos
+				a3 = 4
+				movi @a4, 42
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				addr @a2, teddy_buf
+				invoke scan.teddy_2mask_scalar
+				a0 := r0
+				a1 := r1
+				a2 := pos
+				a3 = 4
+				movi @a4, 43
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				addr @a2, teddy_buf
+				invoke call_teddy2_s41_or_neon
+				a0 := r0
+				a1 := r1
+				a2 := pos
+				a3 = 4
+				movi @a4, 44
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				addr @a2, teddy_buf
+				invoke call_teddy2_avx2_or_neon
+				a0 := r0
+				a1 := r1
+				a2 := pos
+				a3 = 4
+				movi @a4, 45
+				invoke check_pair
+
+				pos += 1
+			end
+
+			// Teddy guard-page lengths 0..66 (miss) flush right!
+			len = 0
+			while len <=u 66 do
+				buf := mid
+				movi @t0, 4096
+				buf += t0
+				buf -= len
+				i = 0
+				while i <u len do
+					t0 = 'z'
+					mem8[buf + i] = t0
+					i += 1
+				end
+
+				a0 := buf
+				a1 := len
+				addr @a2, teddy_buf
+				invoke call_teddy2_s41_or_neon
+				a0 := r0
+				a1 := r1
+				a2 = 0
+				a3 = 0
+				movi @a4, 50
+				invoke check_pair
+
+				a0 := buf
+				a1 := len
+				addr @a2, teddy_buf
+				invoke call_teddy2_avx2_or_neon
+				a0 := r0
+				a1 := r1
+				a2 = 0
+				a3 = 0
+				movi @a4, 51
+				invoke check_pair
+
+				len += 1
+			end
+
+			movi @a0, 1
+			addr @a1, msg_pass
+			movi @a2, 53
+			invoke osio.write_all
+			r0 = 0
+		end
+		ret
+	end
+
+emit cpu.text
+emit scan.text
+emit scan.text_simd
+if_arch x86_64
+emit scan.text_sse41
+emit scan.text_avx2
+end
+emit osio.text
+emit osvm.text
+
+align 16
+needle_empty: byte 0
+needle_long:  byte "function_alpha_42", 0
+needle_rep:   byte "aaaaab", 0
+msg_pass:     byte "PASS: std/simd/scan runtime + guard-page + parity OK\n"
+msg_fail:     byte "FAIL: std/simd/scan mismatch\n"
+emit scan.rodata
+
+text_end:
+align 4096
+
+region bss, nobits, align=16
+	nd_buf:    reserve u8[scan.MemNeedle.SIZE]
+	teddy_buf: reserve u8[scan.TeddyTable.SIZE]
+	has_s41:   reserve u64
+	has_avx2:  reserve u64
+end
+emit bss
+
+mem_end:
+EOF
+
+./sapphire build --target sysv_x64 -o "$TMP/test_scan_x64" "$TMP/test_scan.asm"
+chmod +x "$TMP/test_scan_x64"
+"$TMP/test_scan_x64"
+
+./sapphire build --target aapcs64 -o "$TMP/test_scan_a64" "$TMP/test_scan.asm"
+chmod +x "$TMP/test_scan_a64"
+run_a64 "$TMP/test_scan_a64"
+echo "ALL std/simd/scan TESTS PASSED (x86_64 + aarch64)!"
