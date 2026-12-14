@@ -137,6 +137,31 @@ export function check_nan_f64(nan: f64, x: f64): u64
 	return 0
 end
 
+// Carbon regression checks (Bugs #2 & #3): dynamic float ptr field b.data[i] + inline asm inside const if
+export struct FloatBuf158
+	data: *f32
+end
+
+export function read_buf_elem(b: *const FloatBuf158, i: usize): f32
+	local x: f32 = b.data[i]
+	return x
+end
+
+export function const_if_asm_fp(x: f32): f32
+	local acc: f32 = x + 1.0
+	acc += 2.0
+	const if true then
+		asm [=[
+			if_arch aarch64
+				fmov s2, wzr
+			elseif_arch x86
+				xorps xmm2, xmm2
+			end
+		]=]
+	end
+	return acc
+end
+
 export function hydro_main(): u64
 	// 1. scanline_zbuf test: z starts at -0.25, dz=0.25 -> z = -0.25, 0.0, 0.25, 0.5, 0.75, 1.0
 	// depth initialized to 0.6 -> hits at i=1 (z=0.0), i=2 (z=0.25), i=3 (z=0.5) => 3 hits
@@ -184,6 +209,13 @@ export function hydro_main(): u64
 	local nan64: f64 = z64 / z64
 	local rc64: u64 = check_nan_f64(nan64, 1.5)
 	if rc64 ~= 0 then return 100 + rc64 end
+
+	// 5. Carbon regression checks: b.data[i] zero-spill FP load & const-if inline asm FP safety
+	local fb: FloatBuf158 = { data = &dep[0] }
+	local fe: f32 = read_buf_elem(&fb, 2)
+	if fe ~= 0.25 then return 14 end
+	local ca: f32 = const_if_asm_fp(4.0)
+	if ca ~= 7.0 then return 15 end
 
 	return 42
 end

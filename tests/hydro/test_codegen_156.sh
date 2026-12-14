@@ -89,6 +89,39 @@ export function check_inlines(v: f32, ctr: *i64): i64
 	return ok + s + z + (n as i64)
 end
 
+// Carbon adversarial regression tests (Bugs #1, #4, #5):
+struct Pair156
+	x: i64
+	y: i64
+end
+
+function Pair156.sum(self: *const Pair156): i64
+	return self.x + self.y
+end
+
+function get_elem_p(p: *const i64, idx: usize): i64
+	return p[idx]
+end
+
+export function ret_leaf_with_call(ctr: *i64): u64
+	return sum3(1, 2, bump(ctr) as u64)
+end
+
+export function ret_neg1_i32(): i32
+	return -1
+end
+
+export function check_carbon_regs(dummy: i64, arr: *const i64, k: usize, i32_mid: *const i32, ctr: *i64): i64
+	local p: Pair156 = { x = 10, y = 32 }
+	local acc: i64 = dummy + 1
+	acc += p:sum()
+	local e: i64 = get_elem_p(arr, k)
+	local idx: i32 = ret_neg1_i32()
+	local v: i32 = i32_mid[idx]
+	local rc: u64 = ret_leaf_with_call(ctr)
+	return acc + e + (v as i64) + (rc as i64)
+end
+
 export function hydro_main(): u64
 	local col: [8]u32
 	local dep: [8]u32
@@ -122,6 +155,20 @@ export function hydro_main(): u64
 	// bump #3 -> ctr=4, sq(4)=16; bump #4 -> ctr=5, zero_discard=0; sum3=19; clip_finite=0 -> 35
 	if res2 ~= 35 then return 8 end
 	if ctr ~= 5 then return 9 end
+
+	// Carbon regression checks: inlined pointer/method params, return leaf_fn(..., call()), sub-64b call idx
+	local a64: [3]i64
+	a64[0] = 100
+	a64[1] = 200
+	a64[2] = 300
+	local a32: [2]i32
+	a32[0] = -7
+	a32[1] = 11
+	// dummy=5 -> acc=6 + p:sum()(42)=48; e=a64[2]=300; v=a32[0]=-7; bump->ctr=6 -> rc=1+2+6=9
+	// total = 48 + 300 - 7 + 9 = 350
+	local cr: i64 = check_carbon_regs(5, &a64[0], 2, &a32[1], &ctr)
+	if cr ~= 350 then return 10 end
+	if ctr ~= 6 then return 11 end
 
 	return 42
 end

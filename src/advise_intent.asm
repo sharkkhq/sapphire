@@ -3208,6 +3208,10 @@ check_unfused_setcc_branch:
 			if r0 ~= 0 then
 				goto .sb_done
 			end
+			t0 = mem64[ctx + advise.AC_CFG_CONV]
+			if t0 == 0 then
+				goto .sb_done
+			end
 			arch = mem64[state + sapphire.ST_ARCH]
 			stmt_len = mem64[state + sapphire.ST_STMT_LEN]
 			t0 = mem64[ctx + advise.AC_CFG]

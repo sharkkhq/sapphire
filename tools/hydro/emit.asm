@@ -1763,22 +1763,47 @@ is_scalar_mem_type:
 contract get_ptr_reg
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.arg0, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
 get_ptr_reg:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0
-        let s_sym @ abi.s0
-        frame save abi.lr, abi.s0, align 16
+        let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, kind @ abi.t0
+        let s_sym @ abi.s0, s_tid @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
             invoke parser.node_ptr
             kind = mem32[r0 + defs.AstNode.kind]
             if kind ~= defs.NK_IDENT then
                 r0 = 5
                 goto .done
             end
+            s_tid = mem32[r0 + defs.AstNode.type_id]
             a0 = mem32[r0 + defs.AstNode.d]
+            if a0 == 0 then
+                r0 = 5
+                goto .done
+            end
+            s_sym := a0
+            invoke lookup_inline_param
+            if r0 ~= 0 then
+                if r0 == 2 then
+                    s_sym := r1
+                    a0 := s_tid
+                    invoke sema.type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.kind]
+                    if kind == defs.TY_PTR then
+                        r0 := s_sym
+                        goto .done
+                    elseif kind == defs.TY_CONST_PTR then
+                        r0 := s_sym
+                        goto .done
+                    end
+                end
+                r0 = 5
+                goto .done
+            end
+            a0 := s_sym
             invoke sema.sym_ptr
             s_sym := r0
             kind = mem32[s_sym + defs.Sym.kind]
@@ -1797,6 +1822,9 @@ get_ptr_reg:
             end
             a0 = mem32[s_sym + defs.Sym.slot]
             invoke get_slot_reg
+            if r0 >=u 5 then
+                r0 = 5
+            end
         .done:
         end
         ret
@@ -2080,6 +2108,16 @@ get_local_base_slot:
             if a0 == 0 then
                 goto .no
             end
+            s_slot := a0
+            invoke lookup_inline_param
+            if r0 ~= 0 then
+                if r0 == 4 then
+                    s_slot := r1
+                    goto .chk_ty
+                end
+                goto .no
+            end
+            a0 := s_slot
             invoke sema.sym_ptr
             t0 = mem32[r0 + defs.Sym.kind]
             if t0 ~= defs.SYMK_LOCAL then
@@ -2088,6 +2126,7 @@ get_local_base_slot:
                 end
             end
             s_slot = mem32[r0 + defs.Sym.slot]
+        .chk_ty:
             a0 := s_tid
             invoke sema.type_ptr
             t0 = mem32[r0 + defs.TypeDesc.kind]
@@ -2097,7 +2136,7 @@ get_local_base_slot:
             .chk_ptr:
                 a0 := s_slot
                 invoke get_slot_reg
-                if r0 <u 5 then
+                if r0 <u 12 then
                     goto .no
                 end
                 r0 = 1
@@ -4564,6 +4603,27 @@ ast_has_raw_asm:
                     if r0 ~= 0 then
                         goto .done
                     end
+                elseif t0 == defs.NK_CONST_IF then
+                    t0 = mem64[s_np + defs.AstNode.val]
+                    if t0 == 1 then
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        invoke ast_has_raw_asm
+                        if r0 ~= 0 then
+                            goto .done
+                        end
+                    elseif t0 == 2 then
+                        a0 = mem32[s_np + defs.AstNode.c]
+                        invoke ast_has_raw_asm
+                        if r0 ~= 0 then
+                            goto .done
+                        end
+                    end
+                elseif t0 == defs.NK_CONST_FOR then
+                    a0 = mem32[s_np + defs.AstNode.d]
+                    invoke ast_has_raw_asm
+                    if r0 ~= 0 then
+                        goto .done
+                    end
                 end
                 s_cur = mem32[s_np + defs.AstNode.next]
             end
@@ -4804,6 +4864,32 @@ fp_expr:
                     a4 = mem64[stack + frame.aux0]
                     invoke emit_fp_mem
                     goto .done
+                end
+                // Dynamic pointer expression + promoted register index (matches calc_spill_expr .cse_idx_p)
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke get_ident_reg
+                if r0 <u 5 then
+                    mem64[stack + frame.aux0] = r0
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sema.type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.kind]
+                    if kind == defs.TY_PTR then
+                        goto .fp_idx_dyn_p
+                    elseif kind == defs.TY_CONST_PTR then
+                    .fp_idx_dyn_p:
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 := s_depth
+                        invoke expr
+                        a0 := s_dst
+                        a1 = 0
+                        a2 := s_f32
+                        a3 = 5
+                        a4 = mem64[stack + frame.aux0]
+                        invoke emit_fp_mem
+                        goto .done
+                    end
                 end
                 a0 := s_id
                 a1 := s_depth
@@ -7528,6 +7614,8 @@ expr:
                 if kind ~= defs.TY_ID_VOID then
                     addr.near @a0, s_t0_mov_r0
                     invoke sys.out_cstr
+                    a0 = mem32[s_np + defs.AstNode.type_id]
+                    invoke normalize_t0
                 end
             end
         .done:
@@ -8499,16 +8587,61 @@ stmt:
                 a0 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
                     invoke sema.sym_ptr
-                    a0 = mem32[r0 + defs.Sym.slot]
+                    mem64[stack + frame.lbl_h] = r0
+                    a0 = mem32[r0 + defs.Sym.type_id]
+                    invoke sema.type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.kind]
+                    op = mem32[r0 + defs.TypeDesc.size]
+                    if kind == defs.TY_INT then
+                        goto .loc2_norm0
+                    elseif kind == defs.TY_UINT then
+                    .loc2_norm0:
+                        if op <u 8 then
+                            addr.near @a0, s_t0_mov_r0
+                            invoke sys.out_cstr
+                            op = mem64[stack + frame.lbl_h]
+                            a0 = mem32[op + defs.Sym.type_id]
+                            invoke normalize_t0
+                            op = mem64[stack + frame.lbl_h]
+                            a0 = mem32[op + defs.Sym.slot]
+                            invoke store_slot_t0
+                            goto .loc2_second
+                        end
+                    end
+                    op = mem64[stack + frame.lbl_h]
+                    a0 = mem32[op + defs.Sym.slot]
                     invoke store_slot_r0
                 end
+            .loc2_second:
                 a0 = mem32[s_np + defs.AstNode.c]
                 if a0 ~= 0 then
                     invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.d]
                     if a0 ~= 0 then
                         invoke sema.sym_ptr
-                        a0 = mem32[r0 + defs.Sym.slot]
+                        mem64[stack + frame.lbl_h] = r0
+                        a0 = mem32[r0 + defs.Sym.type_id]
+                        invoke sema.type_ptr
+                        kind = mem32[r0 + defs.TypeDesc.kind]
+                        op = mem32[r0 + defs.TypeDesc.size]
+                        if kind == defs.TY_INT then
+                            goto .loc2_norm1
+                        elseif kind == defs.TY_UINT then
+                        .loc2_norm1:
+                            if op <u 8 then
+                                addr.near @a0, s_t0_mov_r1
+                                invoke sys.out_cstr
+                                op = mem64[stack + frame.lbl_h]
+                                a0 = mem32[op + defs.Sym.type_id]
+                                invoke normalize_t0
+                                op = mem64[stack + frame.lbl_h]
+                                a0 = mem32[op + defs.Sym.slot]
+                                invoke store_slot_t0
+                                goto .done
+                            end
+                        end
+                        op = mem64[stack + frame.lbl_h]
+                        a0 = mem32[op + defs.Sym.slot]
                         invoke store_slot_r1
                     end
                 end
@@ -9896,17 +10029,25 @@ stmt:
                         a0 := s_aux
                         invoke parser.node_ptr
                         kind = mem32[r0 + defs.AstNode.kind]
+                        op = mem32[r0 + defs.AstNode.op]
                         if kind == defs.NK_CALL then
-                            a0 := s_aux
-                            a1 := s_depth
-                            invoke call_raw
-                        else
-                            a0 := s_aux
-                            a1 := s_depth
-                            invoke expr
-                            addr.near @a0, s_r0_mov_t0
-                            invoke sys.out_cstr
+                            if op == 0 then
+                                a0 := s_aux
+                                invoke can_inline_leaf
+                                if r0 == 0 then
+                                    a0 := s_aux
+                                    a1 := s_depth
+                                    invoke call_raw
+                                    goto .ret_val_done
+                                end
+                            end
                         end
+                        a0 := s_aux
+                        a1 := s_depth
+                        invoke expr
+                        addr.near @a0, s_r0_mov_t0
+                        invoke sys.out_cstr
+                    .ret_val_done:
                     end
                 end
                 kind = mem64[stack + frame.is_tail]
@@ -13218,6 +13359,7 @@ s_st_mem_32:      byte "            mem32[", 0
 s_st_mem_64:      byte "            mem64[", 0
 s_addr_t1_l:      byte "            addr_stack @t1, frame.l", 0
 s_t0_mov_a_pfx:   byte "            t0 := a", 0
+s_t0_mov_r1:      byte "            t0 := r1", 10, 0
 s_fcmp_a64_32:    byte "            if_arch aarch64", 10, "                fmov s0, @t0:32", 10, "                fmov s1, @t1:32", 10, "                fcmp s0, s1", 10, 0
 s_fcmp_a64_64:    byte "            if_arch aarch64", 10, "                fmov d0, @t0", 10, "                fmov d1, @t1", 10, "                fcmp d0, d1", 10, 0
 s_fcmp_x64_32:    byte "            elseif_arch x86", 10, "                movd xmm0, @t0:32", 10, "                movd xmm1, @t1:32", 10, "                ucomiss xmm0, xmm1", 10, 0
