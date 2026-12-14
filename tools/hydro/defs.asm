@@ -131,6 +131,11 @@ struct State, layout=c
     import_depth:    u64
     cur_ns_sym:      u64
     reproducible:    u64
+    inl_active:      u64
+    inl_argc:        u64
+    inl_sym:         u32[6]
+    inl_kind:        u8[8]
+    inl_val:         u64[6]
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----

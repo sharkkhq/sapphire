@@ -273,19 +273,421 @@ store_slot_arg:
         ret
     end
 
+// ---- Small Private Leaf Function Inlining Helpers (#156) ----
+
+// lookup_inline_param(sym_id: arg0, state) -> ret0 = kind (0=none, 1=imm, 2=r_sK, 3=e_slot, 4=l_slot), ret1 = val
+contract lookup_inline_param
+    inputs    abi.arg0, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+lookup_inline_param:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1, s_id @ abi.s0
+        frame save abi.s0, align 16
+            t0 = mem64[state + defs.State.inl_active]
+            if t0 == 0 then
+                r0 = 0
+                r1 = 0
+                goto .done
+            end
+            s_id := a0
+            r0 = 0
+            r1 = mem64[state + defs.State.inl_argc]
+            while r0 <u r1 do
+                t0 = state
+                t0 += defs.State.inl_sym
+                t1 = mem32[t0 + r0 * 4]
+                if t1 == s_id then
+                    t0 = state
+                    t0 += defs.State.inl_val
+                    r1 = mem64[t0 + r0 * 8]
+                    t0 = state
+                    t0 += defs.State.inl_kind
+                    r0 = mem8[t0 + r0]
+                    goto .done
+                end
+                r0 += 1
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// inline_expr_ok(node_id: arg0, budget_ptr: arg1, state) -> ret0 = 1 if safe & within budget else 0
+contract inline_expr_ok
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+inline_expr_ok:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_np @ abi.s0, s_bud @ abi.s1, s_kind @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            if a0 == 0 then
+                r0 = 1
+                goto .done
+            end
+            s_bud := a1
+            t0 = mem64[s_bud]
+            if t0 == 0 then
+                r0 = 0
+                goto .done
+            end
+            t0 -= 1
+            mem64[s_bud] = t0
+            invoke parser.node_ptr
+            s_np := r0
+            s_kind = mem32[s_np + defs.AstNode.kind]
+            match s_kind
+            when defs.NK_CALL, defs.NK_METHOD_CALL, defs.NK_RAW_ASM, defs.NK_ASM_PORTABLE, defs.NK_RECORD_LIT then
+                r0 = 0
+                goto .done
+            when defs.NK_UNARY then
+                t0 = mem32[s_np + defs.AstNode.op]
+                if t0 == defs.OP_ADDR then
+                    r0 = 0
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_bud
+                invoke inline_expr_ok
+                goto .done
+            when defs.NK_CAST, defs.NK_FIELD then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_bud
+                invoke inline_expr_ok
+                goto .done
+            when defs.NK_INDEX then
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_bud
+                invoke inline_expr_ok
+                if r0 == 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_bud
+                invoke inline_expr_ok
+                goto .done
+            when defs.NK_BINARY then
+                t0 = mem32[s_np + defs.AstNode.op]
+                if t0 == defs.OP_DIV then
+                    r0 = 0
+                    goto .done
+                elseif t0 == defs.OP_MOD then
+                    r0 = 0
+                    goto .done
+                elseif t0 == defs.OP_SHL then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke get_const_shift
+                    if r1 == 0 then
+                        r0 = 0
+                        goto .done
+                    end
+                elseif t0 == defs.OP_SHR then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke get_const_shift
+                    if r1 == 0 then
+                        r0 = 0
+                        goto .done
+                    end
+                end
+                a0 = mem32[s_np + defs.AstNode.a]
+                a1 := s_bud
+                invoke inline_expr_ok
+                if r0 == 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                a1 := s_bud
+                invoke inline_expr_ok
+                goto .done
+            else
+                r0 = 1
+            end
+        .done:
+        end
+        ret
+    end
+
+// can_inline_leaf(call_id: arg0, state) -> ret0 = ret_expr_node_id (0 if not eligible), ret1 = fn_node_id
+contract can_inline_leaf
+    inputs    abi.arg0, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+can_inline_leaf:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_call @ abi.s0, s_sym @ abi.s1, s_fn @ abi.s2, s_ret @ abi.s3, s_fn_id @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(budget: u64, cur_p: u64), align 16
+            t0 = mem64[state + defs.State.inl_active]
+            if t0 ~= 0 then
+                goto .no
+            end
+            if a0 == 0 then
+                goto .no
+            end
+            invoke parser.node_ptr
+            s_call := r0
+            t0 = mem32[s_call + defs.AstNode.kind]
+            if t0 ~= defs.NK_CALL then
+                goto .no
+            end
+            t0 = mem32[s_call + defs.AstNode.op]
+            if t0 ~= 0 then
+                goto .no
+            end
+            a0 = mem32[s_call + defs.AstNode.d]
+            if a0 == 0 then
+                goto .no
+            end
+            invoke sema.sym_ptr
+            s_sym := r0
+            t0 = mem32[s_sym + defs.Sym.kind]
+            if t0 ~= defs.SYMK_FUNC then
+                if t0 ~= defs.SYMK_METHOD then
+                    goto .no
+                end
+            end
+            t0 = mem32[s_sym + defs.Sym.flags]
+            t1 = defs.SFLG_EXPORT | defs.SFLG_EXPORT_C | defs.SFLG_EXTERN_C | defs.SFLG_EXTERN_ASM | defs.SFLG_HAS_CALLS | defs.SFLG_WIDE_CLOBBERS
+            t0 &= t1
+            if t0 ~= 0 then
+                goto .no
+            end
+            t0 = mem64[s_sym + defs.Sym.val]
+            if t0 >u 6 then
+                goto .no
+            end
+            a0 = mem32[s_sym + defs.Sym.type_id]
+            if a0 == defs.TY_ID_VOID then
+                goto .no
+            end
+            invoke sema.type_ptr
+            t0 = mem32[r0 + defs.TypeDesc.kind]
+            if t0 == defs.TY_STRUCT then
+                goto .no
+            elseif t0 == defs.TY_ARRAY then
+                goto .no
+            end
+
+            s_fn_id = mem32[s_sym + defs.Sym.node_id]
+            if s_fn_id == 0 then
+                goto .no
+            end
+            t0 = mem64[state + defs.State.cur_fn_node]
+            if s_fn_id == t0 then
+                goto .no
+            end
+            a0 := s_fn_id
+            invoke parser.node_ptr
+            s_fn := r0
+            t0 = mem32[s_fn + defs.AstNode.flags]
+            t1 = defs.NFLG_EXPORT | defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM | defs.NFLG_HAS_CALLS | defs.NFLG_HAS_RET2
+            t0 &= t1
+            if t0 ~= 0 then
+                goto .no
+            end
+            // All params must be scalar & not address-taken
+            t0 = mem32[s_fn + defs.AstNode.a]
+            mem64[stack + frame.cur_p] = t0
+            while t0 ~= 0 do
+                a0 := t0
+                invoke parser.node_ptr
+                t1 = mem32[r0 + defs.AstNode.next]
+                mem64[stack + frame.cur_p] = t1
+                a0 = mem32[r0 + defs.AstNode.d]
+                invoke sema.sym_ptr
+                t1 = mem32[r0 + defs.Sym.flags]
+                t1 &= defs.SFLG_ADDR_TAKEN
+                if t1 ~= 0 then
+                    goto .no
+                end
+                a0 = mem32[r0 + defs.Sym.type_id]
+                invoke sema.type_ptr
+                t1 = mem32[r0 + defs.TypeDesc.kind]
+                if t1 == defs.TY_STRUCT then
+                    goto .no
+                elseif t1 == defs.TY_ARRAY then
+                    goto .no
+                end
+                t0 = mem64[stack + frame.cur_p]
+            end
+
+            // Body must be a single `return <expr>` statement
+            a0 = mem32[s_fn + defs.AstNode.c]
+            if a0 == 0 then
+                goto .no
+            end
+            invoke parser.node_ptr
+            a0 = mem32[r0 + defs.AstNode.a]
+            if a0 == 0 then
+                goto .no
+            end
+            invoke parser.node_ptr
+            t0 = mem32[r0 + defs.AstNode.next]
+            if t0 ~= 0 then
+                goto .no
+            end
+            t0 = mem32[r0 + defs.AstNode.kind]
+            if t0 ~= defs.NK_RETURN then
+                goto .no
+            end
+            t0 = mem32[r0 + defs.AstNode.b]
+            if t0 ~= 0 then
+                goto .no
+            end
+            s_ret = mem32[r0 + defs.AstNode.a]
+            if s_ret == 0 then
+                goto .no
+            end
+
+            t0 = 24
+            mem64[stack + frame.budget] = t0
+            a0 := s_ret
+            addr_stack @a1, frame.budget
+            invoke inline_expr_ok
+            if r0 == 0 then
+                goto .no
+            end
+            r0 := s_ret
+            r1 := s_fn_id
+            goto .done
+        .no:
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// bind_inline_args(call_id: arg0, fn_id: arg1, depth: arg2, state) -> ret0 = next_depth (depth + n_spilled)
+contract bind_inline_args
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+bind_inline_args:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_arg @ abi.s0, s_prm @ abi.s1, s_cur_d @ abi.s2, s_i @ abi.s3, s_psym @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_k: u64, tmp_v: u64, l_sym: u32[6], l_kind: u8[8], l_val: u64[6]), align 16
+            s_cur_d := a2
+            s_prm := a1
+            invoke parser.node_ptr
+            s_arg = mem32[r0 + defs.AstNode.b]
+            a0 := s_prm
+            invoke parser.node_ptr
+            s_prm = mem32[r0 + defs.AstNode.a]
+            s_i = 0
+            while s_arg ~= 0 do
+                a0 := s_prm
+                invoke parser.node_ptr
+                s_psym = mem32[r0 + defs.AstNode.d]
+                s_prm = mem32[r0 + defs.AstNode.next]
+
+                addr_stack @t0, frame.l_sym
+                mem32[t0 + s_i * 4] = s_psym
+
+                a0 := s_arg
+                invoke classify_simple_rhs
+                if r0 == 1 then
+                    t0 = 1
+                    mem64[stack + frame.tmp_k] = t0
+                    mem64[stack + frame.tmp_v] = r1
+                elseif r0 == 2 then
+                    mem64[stack + frame.tmp_v] = r1
+                    a0 := r1
+                    invoke get_slot_reg
+                    if r0 <u 5 then
+                        t0 = 2
+                        mem64[stack + frame.tmp_k] = t0
+                        mem64[stack + frame.tmp_v] = r0
+                    else
+                        t0 = 4
+                        mem64[stack + frame.tmp_k] = t0
+                    end
+                else
+                    // Complex/side-effecting arg: evaluate ONCE into frame.e<s_cur_d>
+                    // (may itself inline nested leaf calls without clobbering frame.l_*!)
+                    a0 := s_arg
+                    a1 := s_cur_d
+                    invoke expr
+                    addr.near @a0, s_spill_e
+                    invoke sys.out_cstr
+                    a0 := s_cur_d
+                    invoke sys.out_u64
+                    addr.near @a0, s_spill_e_end
+                    invoke sys.out_cstr
+                    t0 = 3
+                    mem64[stack + frame.tmp_k] = t0
+                    mem64[stack + frame.tmp_v] = s_cur_d
+                    s_cur_d += 1
+                end
+
+                addr_stack @t0, frame.l_kind
+                t1 = mem64[stack + frame.tmp_k]
+                mem8[t0 + s_i] = t1
+                addr_stack @t0, frame.l_val
+                t1 = mem64[stack + frame.tmp_v]
+                mem64[t0 + s_i * 8] = t1
+
+                a0 := s_arg
+                invoke parser.node_ptr
+                s_arg = mem32[r0 + defs.AstNode.next]
+                s_i += 1
+            end
+            // Publish param map into State only after all argument expressions have finished
+            mem64[state + defs.State.inl_argc] = s_i
+            a0 = 0
+            while a0 <u s_i do
+                addr_stack @t0, frame.l_sym
+                t1 = mem32[t0 + a0 * 4]
+                t0 = state
+                t0 += defs.State.inl_sym
+                mem32[t0 + a0 * 4] = t1
+                addr_stack @t0, frame.l_kind
+                t1 = mem8[t0 + a0]
+                t0 = state
+                t0 += defs.State.inl_kind
+                mem8[t0 + a0] = t1
+                addr_stack @t0, frame.l_val
+                t1 = mem64[t0 + a0 * 8]
+                t0 = state
+                t0 += defs.State.inl_val
+                mem64[t0 + a0 * 8] = t1
+                a0 += 1
+            end
+            r0 := s_cur_d
+        end
+        ret
+    end
+
 // ---- Direct Promoted-Register (r_s0..r_s4) Emission Helpers ----
 
 // get_ident_reg(node_id: arg0, state) -> ret0 = 0..4 (r_sN) if node is a promoted scalar local/param, else 5
 contract get_ident_reg
 	inputs    abi.arg0, state
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
 	stack_net 0
 end
 align 4
 get_ident_reg:
 	do
-		let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0
+		let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, kind @ abi.t0
 		let s_sym @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			if a0 == 0 then
@@ -303,6 +705,17 @@ get_ident_reg:
 				r0 = 5
 				goto .done
 			end
+			s_sym := a0
+			invoke lookup_inline_param
+			if r0 ~= 0 then
+				if r0 == 2 then
+					r0 := r1
+				else
+					r0 = 5
+				end
+				goto .done
+			end
+			a0 := s_sym
 			invoke sema.sym_ptr
 			s_sym := r0
 			kind = mem32[s_sym + defs.Sym.kind]
@@ -2293,6 +2706,20 @@ classify_simple_rhs:
             end
             if kind == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
+                invoke lookup_inline_param
+                if r0 ~= 0 then
+                    if r0 == 1 then
+                        goto .done
+                    elseif r0 == 4 then
+                        r0 = 2
+                        goto .done
+                    else
+                        r0 = 0
+                        r1 = 0
+                        goto .done
+                    end
+                end
+                a0 = mem32[s_np + defs.AstNode.d]
                 invoke sema.sym_ptr
                 s_sym := r0
                 kind = mem32[s_sym + defs.Sym.kind]
@@ -2502,7 +2929,7 @@ calc_spill_expr:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_depth @ abi.s2, s_max @ abi.s3, s_aux @ abi.s4
         let kind @ abi.t0, op @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argc: u64, has_c: u64, idx: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argc: u64, has_c: u64, idx: u64, inl_n: u64, l_sym: u32[6], l_kind: u8[8]), align 16
             if a0 == 0 then
                 r0 = 0
                 goto .done
@@ -2733,6 +3160,93 @@ calc_spill_expr:
             end
 
             if kind == defs.NK_CALL then
+                // Inlined small private leaf function spill calculation (mirrors bind_inline_args + expr)
+                a0 := s_id
+                invoke can_inline_leaf
+                if r0 ~= 0 then
+                    mem64[stack + frame.idx] = r0  // ret_expr
+                    mem64[stack + frame.argc] = r1 // fn_id
+                    s_max = 0
+                    a0 := r1
+                    invoke parser.node_ptr
+                    op = mem32[r0 + defs.AstNode.a] // param list
+                    mem64[stack + frame.argc] = op
+                    s_aux = mem32[s_np + defs.AstNode.b]
+                    kind := s_depth
+                    mem64[stack + frame.has_c] = kind // cur_d
+                    kind = 0
+                    mem64[stack + frame.inl_n] = kind
+                    while s_aux ~= 0 do
+                        a0 = mem64[stack + frame.argc]
+                        invoke parser.node_ptr
+                        op = mem32[r0 + defs.AstNode.d]
+                        kind = mem32[r0 + defs.AstNode.next]
+                        mem64[stack + frame.argc] = kind
+                        kind = mem64[stack + frame.inl_n]
+                        addr_stack @a0, frame.l_sym
+                        mem32[a0 + kind * 4] = op
+
+                        a0 := s_aux
+                        invoke classify_simple_rhs
+                        if r0 == 1 then
+                            op = 1
+                        else
+                            if r0 == 0 then
+                                a0 := s_aux
+                                a1 = mem64[stack + frame.has_c]
+                                invoke calc_spill_expr
+                                if r0 >u s_max then
+                                    s_max := r0
+                                end
+                                op = mem64[stack + frame.has_c]
+                                op += 1
+                                mem64[stack + frame.has_c] = op
+                                if op >u s_max then
+                                    s_max := op
+                                end
+                            end
+                            // Treat non-const params conservatively as non-simple (inl_kind=3) so spill depth never undercounts
+                            op = 3
+                        end
+                        kind = mem64[stack + frame.inl_n]
+                        addr_stack @a0, frame.l_kind
+                        mem8[a0 + kind] = op
+                        kind += 1
+                        mem64[stack + frame.inl_n] = kind
+
+                        a0 := s_aux
+                        invoke parser.node_ptr
+                        s_aux = mem32[r0 + defs.AstNode.next]
+                    end
+                    op = mem64[stack + frame.inl_n]
+                    mem64[state + defs.State.inl_argc] = op
+                    kind = 0
+                    while kind <u op do
+                        addr_stack @a0, frame.l_sym
+                        a1 = mem32[a0 + kind * 4]
+                        a0 = state
+                        a0 += defs.State.inl_sym
+                        mem32[a0 + kind * 4] = a1
+                        addr_stack @a0, frame.l_kind
+                        a1 = mem8[a0 + kind]
+                        a0 = state
+                        a0 += defs.State.inl_kind
+                        mem8[a0 + kind] = a1
+                        kind += 1
+                    end
+                    kind = 1
+                    mem64[state + defs.State.inl_active] = kind
+                    a0 = mem64[stack + frame.idx]
+                    a1 = mem64[stack + frame.has_c]
+                    invoke calc_spill_expr
+                    kind = 0
+                    mem64[state + defs.State.inl_active] = kind
+                    if r0 >u s_max then
+                        s_max := r0
+                    end
+                    r0 := s_max
+                    goto .done
+                end
                 // Count args and detect nested calls
                 s_aux = mem32[s_np + defs.AstNode.b]
                 kind = 0
@@ -3705,6 +4219,26 @@ cond_jump:
                         end
                         goto .gen_bool
                     end
+                end
+            elseif kind == defs.NK_CALL then
+                a0 := s_cid
+                invoke can_inline_leaf
+                if r0 ~= 0 then
+                    s_np := r0 // ret_expr
+                    a0 := s_cid
+                    a1 := r1   // fn_id
+                    a2 := s_depth
+                    invoke bind_inline_args
+                    op = 1
+                    mem64[state + defs.State.inl_active] = op
+                    a1 := r0
+                    a0 := s_np
+                    a2 := s_jtrue
+                    a3 := s_lbl
+                    invoke cond_jump
+                    op = 0
+                    mem64[state + defs.State.inl_active] = op
+                    goto .done
                 end
             end
 
@@ -4696,6 +5230,35 @@ expr:
 
             if kind == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
+                invoke lookup_inline_param
+                if r0 ~= 0 then
+                    s_aux := r0
+                    s_aux2 := r1
+                    if s_aux == 1 then
+                        a0 := s_aux2
+                        invoke load_imm_t0
+                    elseif s_aux == 2 then
+                        addr.near @a0, s_t0_mov_pfx
+                        invoke sys.out_cstr
+                        addr.near @a0, s_rs_pfx
+                        invoke sys.out_cstr
+                        a0 := s_aux2
+                        invoke sys.out_u64
+                        invoke sys.out_nl
+                    elseif s_aux == 3 then
+                        addr.near @a0, s_reload_t0_e
+                        invoke sys.out_cstr
+                        a0 := s_aux2
+                        invoke sys.out_u64
+                        addr.near @a0, s_rbrack_nl
+                        invoke sys.out_cstr
+                    else
+                        a0 := s_aux2
+                        invoke load_slot_t0
+                    end
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.d]
                 invoke sema.sym_ptr
                 s_aux := r0
                 kind = mem32[s_aux + defs.Sym.kind]
@@ -5483,6 +6046,24 @@ expr:
                     a0 := s_id
                     a1 := s_depth
                     invoke emit_intrinsic
+                    goto .done
+                end
+                // #156: Inline small pure private leaf function
+                a0 := s_id
+                invoke can_inline_leaf
+                if r0 ~= 0 then
+                    s_aux := r0 // ret_expr
+                    a0 := s_id
+                    a1 := r1    // fn_id
+                    a2 := s_depth
+                    invoke bind_inline_args
+                    op = 1
+                    mem64[state + defs.State.inl_active] = op
+                    a1 := r0
+                    a0 := s_aux
+                    invoke expr
+                    op = 0
+                    mem64[state + defs.State.inl_active] = op
                     goto .done
                 end
                 a0 := s_id
@@ -6645,9 +7226,9 @@ stmt:
                                                 a0 = mem64[stack + frame.rk]
                                                 invoke sys.out_u64
                                                 invoke sys.out_nl
-                                                a0 = mem64[stack + frame.lbl_c]
                                                 op = mem64[stack + frame.lbl_h]
-                                                a1 = mem32[op + defs.Sym.type_id]
+                                                a0 = mem32[op + defs.Sym.type_id]
+                                                a1 = mem64[stack + frame.lbl_c]
                                                 invoke normalize_rs
                                             end
                                             goto .done
@@ -7286,6 +7867,12 @@ stmt:
                     if op == defs.OP_AND then
                         s_aux2 = 1
                     elseif op == defs.OP_OR then
+                        s_aux2 = 1
+                    end
+                elseif kind == defs.NK_CALL then
+                    a0 := s_aux
+                    invoke can_inline_leaf
+                    if r0 ~= 0 then
                         s_aux2 = 1
                     end
                 end
@@ -8741,8 +9328,8 @@ func_body:
                             invoke store_slot_arg
                             a0 = mem64[stack + frame.best_slot]
                             invoke get_slot_reg
-                            a0 := r0
-                            a1 = mem64[stack + frame.best_score]
+                            a1 := r0
+                            a0 = mem64[stack + frame.best_score]
                             invoke normalize_rs
                             goto .p_next
                         else

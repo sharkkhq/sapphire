@@ -105,7 +105,7 @@ export function check_darwin(): u64
 end
 EOF
 "$HYDRO_HOST" compile -t darwin_a64 -I "$TMP" "$TMP/darwin_pred.hydro" -o "$TMP/darwin_pred_out.asm"
-grep -q 't0 = 64' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_arch aarch64"; exit 1; }
+grep -qE 't0 = 64|t0 <<= 6' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_arch aarch64"; exit 1; }
 grep -q 't0 = 1' "$TMP/darwin_pred_out.asm" || { echo "FAIL: darwin_a64 did not select if_abi darwin/darwin_a64"; exit 1; }
 echo "  PASS: -t darwin_a64 evaluates if_arch aarch64=1, x86=0 and if_abi darwin/darwin_a64=1, linux=0"
 
@@ -167,15 +167,15 @@ export struct BigRec
 	far_i32: i32
 end
 
-function helper3(x: u64, y: u64, z: u64): u64
+export function helper3(x: u64, y: u64, z: u64): u64
 	return x + y * 3 + z
 end
 
-function foo4(a: u64, b: u64, c: u64, d: u64): u64
+export function foo4(a: u64, b: u64, c: u64, d: u64): u64
 	return a + b + c + d
 end
 
-function bar5(a: u64, b: u64, c: u64, d: u64, e: u64): u64
+export function bar5(a: u64, b: u64, c: u64, d: u64, e: u64): u64
 	return a + b + c + d + e
 end
 
