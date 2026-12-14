@@ -418,7 +418,7 @@ TSC_DWORDS         = 8
 // TIC Header Version & Component Formats (NVC597_TEXHEAD_BL / PITCH)
 TIC_HDR_VER_PITCH  = 2
 TIC_HDR_VER_BL     = 3
-TIC_FMT_RGBA8      = 0x2a // A8B8G8R8 (R8G8B8A8)
+TIC_FMT_RGBA8      = 0x08 // A8B8G8R8 (R8G8B8A8) per clc597tex.h:836 (0x2a is X8Z24!)
 TIC_FMT_R32        = 0x0f
 TIC_DATA_UNORM     = 2
 TIC_DATA_UINT      = 4

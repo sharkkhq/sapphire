@@ -86,6 +86,7 @@ enum OpRow
 	LDS = 42
 	STS = 43
 	SHFL_BFLY = 44
+	MEMBAR_GL = 45
 end
 
 REL_BRA = 0
@@ -463,12 +464,14 @@ _emit_raw:
 				match sk
 					when SchedKind.ALU then
 						ta = 0x28
-					when SchedKind.ALU_CC, SchedKind.PRED, SchedKind.CTRL then
+					when SchedKind.ALU_CC, SchedKind.PRED then
 						ta = 0x2c
 					when SchedKind.SYNC then
 						ta = 0x00
 					when SchedKind.TEXBAR then
 						ta = 0xc2
+					when SchedKind.VAR_RW then
+						ta = 0x37
 					else
 						ta = 0x2e
 				end
@@ -1218,10 +1221,10 @@ _em_atom:
 				movi @tb, 5 | (PRED_PT << 10)
 				a1 = a1 | tb
 				if a4 == ATOM_ADD_U32 then
-					movi @tb, 0x15 << 26
+					movi @tb, (0x15 << 26) | (RZ_SM30 << 17)
 				elseif a4 == ATOM_ADD_F32 then
 					a1 = a1 | (1 << 9)
-					movi @tb, 0x1d << 26
+					movi @tb, (0x1d << 26) | (RZ_SM30 << 17)
 				else
 					movi @tb, 9 << 5
 					a1 = a1 | tb
@@ -1304,7 +1307,7 @@ _em_buf_addr:
 		ret
 	end
 
-// _em_ipa_tex(ctx, dst, s0, s1, is_tex)
+// _em_ipa_tex(ctx, dst, s0_attr_byte_or_uv, s1_invw_or_hnd, mode: 0=IPA_PASS, 1=TEX2D, 2=IPA_MUL)
 _em_ipa_tex:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -1313,15 +1316,20 @@ _em_ipa_tex:
 			let ctx @ abi.s0
 			ctx := a0
 			ta = mem32[ctx + LowerCtx.isa]
-			if a4 == 0 then
-				a2 = a2 + 32
-				a2 = a2 << 2
+			if a4 ~= 1 then
+				// IPA: a2 = byte attr address (e.g. 0x7c or 0x80+slot*4), a3 = inv_w reg (RZ for PASS, S0 for MUL)
 				a2 = a2 & 0x3ff
 				if ta == ISA_SM30 then
 					a1 = a1 & 0x3f
 					a1 = a1 << 14
-					movi @tb, (PRED_PT << 10) | (RZ_SM30 << 20) | (RZ_SM30 << 26)
+					a3 = a3 & 0x3f
+					a3 = a3 << 26
+					a1 = a1 | a3
+					movi @tb, (PRED_PT << 10) | (RZ_SM30 << 20)
 					a1 = a1 | tb
+					if a4 == 2 then
+						a1 = a1 | (1 << 6) // InterpFreq::PassMulW = 1
+					end
 					movi @tb, (0x30 << 26) | (RZ_SM30 << 17)
 					a2 = a2 | tb
 				elseif ta == ISA_SM35 then
@@ -1330,21 +1338,35 @@ _em_ipa_tex:
 					tb := a2
 					tb = tb << 31
 					a1 = a1 | tb
-					movi @tb, 2 | (RZ_SM35 << 10) | (PRED_PT << 18) | (RZ_SM35 << 23)
+					a3 = a3 & 0xff
+					a3 = a3 << 23
+					a1 = a1 | a3
+					movi @tb, 2 | (RZ_SM35 << 10) | (PRED_PT << 18)
 					a1 = a1 | tb
 					a2 = a2 >> 1
 					movi @tb, (0x748 << 20) | (RZ_SM35 << 10)
 					a2 = a2 | tb
+					if a4 == 2 then
+						movi @tb, 1 << 21 // bit 53 = PassMulW
+						a2 = a2 | tb
+					end
 				else
 					a1 = a1 & 0xff
 					tb := a2
 					tb = tb << 28
 					a1 = a1 | tb
-					movi @tb, (RZ_SM35 << 8) | (PRED_PT << 16) | (RZ_SM35 << 20)
+					a3 = a3 & 0xff
+					a3 = a3 << 20
+					a1 = a1 | a3
+					movi @tb, (RZ_SM35 << 8) | (PRED_PT << 16)
 					a1 = a1 | tb
 					a2 = a2 >> 4
 					movi @tb, (0xe000 << 16) | (RZ_SM35 << 7) | (PRED_PT << 15)
 					a2 = a2 | tb
+					if a4 == 2 then
+						movi @tb, 1 << 22 // bit 54 = PassMulW
+						a2 = a2 | tb
+					end
 				end
 				a3 = SchedKind.VAR_W
 				invoke _emit_raw
@@ -1479,13 +1501,21 @@ lower_with_prov:
 			mem32[ctx + LowerCtx.err] = rv
 
 			// ---- Pass 1: Compact max_vreg scan (a1 = max_vreg) ----
-			nops = mem32[ir + shir.ShaderIr.count]
+			nops = mem64[ir + shir.ShaderIr.count]
 			op_ptr = mem64[ir + shir.ShaderIr.ops]
+			if nops == 0 then
+				rv = gt.GPU_ERR_INVALID
+				goto .done
+			end
 			if op_ptr == 0 then
-				if nops ~= 0 then
-					rv = gt.GPU_ERR_INVALID
-					goto .done
-				end
+				rv = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			ta = mem32[ir + shir.ShaderIr.num_bufs]
+			ta = ta & 0xff
+			if ta >u MAX_BUFS then
+				rv = gt.GPU_ERR_INVALID
+				goto .done
 			end
 			a1 = 0
 			idx = 0
@@ -1749,11 +1779,28 @@ lower_with_prov:
 					a1 = 0
 					a2 = 0
 					a3 = 0
+					a4 = OpRow.MEMBAR_GL
+					invoke _em_tbl
+					if rv ~= 0 then
+						goto .done
+					end
+					a0 := ctx
+					a1 = 0
+					a2 = 0
+					a3 = 0
 					a4 = OpRow.BAR
 					goto .do_tbl
 				when shir.SH_OP_SHARED_BYTES then
 					tb = mem32[ta + shir.ShaderIrOp.imm32]
-					tb = tb >> 4
+					movi @rv, shir.SH_MAX_SHARED_BYTES
+					if tb >u rv then
+						rv = gt.GPU_ERR_INVALID
+						goto .done
+					end
+					if tb ~= 0 then
+						tb = tb + 15
+						tb = tb >> 4
+					end
 					tb = tb & 0xffff
 					tb = tb << 8
 					ta = mem32[ctx + LowerCtx.flags]
@@ -1761,11 +1808,7 @@ lower_with_prov:
 					ta = ta | tb
 					mem32[ctx + LowerCtx.flags] = ta
 					goto .next_op
-				when shir.SH_OP_BARY_F then
-					a3 = 0
-					a4 = 0
-					invoke _em_ipa_tex
-					goto .check_err
+				when shir.SH_OP_BARY_F goto .op_bary_f
 				when shir.SH_OP_FS_OUT then
 					if a1 >=u shir.SH_MRT_MAX then
 						rv = gt.GPU_ERR_INVALID
@@ -1901,12 +1944,46 @@ lower_with_prov:
 				a4 = OpRow.IADD
 				goto .do_tbl
 			else
+				if a2 >=u shir.SH_SYS_COUNT then
+					rv = gt.GPU_ERR_INVALID
+					goto .done
+				end
 				a2 = 0
 				a3 = 0
 				a4 = ImmKind.MOV
 				invoke _em_imm32
 				goto .check_err
 			end
+
+			.op_bary_f:
+			// Perspective-correct interpolation: IPA.PASS S0, a[0x7c], RZ -> MUFU.RCP S0, S0 -> IPA.MUL dst, a[0x80+slot*4], S0
+			a1 = mem32[ctx + LowerCtx.scr]
+			a2 = 0x7c
+			a3 = mem32[ctx + LowerCtx.rz]
+			a4 = 0
+			invoke _em_ipa_tex
+			if rv ~= 0 then
+				goto .done
+			end
+			a0 := ctx
+			a1 = mem32[ctx + LowerCtx.scr]
+			a2 := a1
+			a3 = 4 // MUFU.RCP
+			a4 = OpRow.MUFU
+			invoke _em_tbl
+			if rv ~= 0 then
+				goto .done
+			end
+			ta = mem64[stack + frame.cur_op]
+			a0 := ctx
+			a1 = mem8[ta + shir.ShaderIrOp.dst]
+			a2 = mem8[ta + shir.ShaderIrOp.src0]
+			a2 = a2 + 32
+			a2 = a2 << 2
+			a3 = mem32[ctx + LowerCtx.scr]
+			a4 = 2 // IPA.MUL
+			invoke _em_ipa_tex
+			goto .check_err
 
 			.op_load_u32:
 			if a2 >=u MAX_BUFS then
@@ -3049,7 +3126,7 @@ _op_tbl:
 	dword 0x00001c23, 0x081e0000, 0x001c0002, 0xe1083c00, 0x00070000, 0x5c210780, SchedKind.ALU, 0 // 20: MAX_S32
 	dword 0x00001c00, 0x50000000, 0x001c0002, 0xe2c00000, 0x00070000, 0x5c580000, SchedKind.ALU, 0 // 21: FADD
 	dword 0x00001d00, 0x50000000, 0x001c0002, 0xe2c10000, 0x00070000, 0x5c582000, SchedKind.ALU, 0 // 22: FSUB
-	dword 0x00001e00, 0x50000000, 0x001c0002, 0xe2c80000, 0x00070000, 0x5c590000, SchedKind.ALU, 0 // 23: FNEG
+	dword 0x00001f00, 0x50000000, 0x001c0002, 0xe2c90000, 0x00070000, 0x5c592000, SchedKind.ALU, 0 // 23: FNEG
 	dword 0x00001c80, 0x50000000, 0x001c0002, 0xe2c20000, 0x00070000, 0x5c584000, SchedKind.ALU, 0 // 24: FABS
 	dword 0x00001c00, 0x50020000, 0x001c0002, 0xe2e00000, 0x00070000, 0x5c5c0000, SchedKind.ALU, 0 // 25: FSAT
 	dword 0x00001c00, 0x58000000, 0x001c0002, 0xe3400000, 0x00070000, 0x5c680000, SchedKind.ALU, 0 // 26: FMUL
@@ -3066,9 +3143,10 @@ _op_tbl:
 	dword 0x00a01c04, 0x10000000, 0x001c1802, 0xe5400000, 0x00070600, 0x5ca80000, SchedKind.VAR_W, 0 // 37: CVT_F16_LO
 	dword 0x00a01c04, 0x11000000, 0x001c1802, 0xe5401000, 0x00070600, 0x5ca80200, SchedKind.VAR_W, 0 // 38: CVT_F16_HI
 	dword 0x01101c04, 0x10000000, 0x001c2402, 0xe5400000, 0x00070900, 0x5ca80000, SchedKind.VAR_W, 0 // 39: CVT_F32_F16
-	dword 0x00001c85, 0x84000000, 0x001c0000, 0xc4800000, 0x00070000, 0xeed42000, SchedKind.VAR_RW, 0 // 40: LDG
-	dword 0x00001c85, 0x94000000, 0x001c0000, 0xe4800000, 0x00070000, 0xeedc2000, SchedKind.VAR_R, 0 // 41: STG
+	dword 0x00001d85, 0x84000000, 0x001c0000, 0xcc800000, 0x00070000, 0xeed42000, SchedKind.VAR_RW, 0 // 40: LDG (.CG on Kepler)
+	dword 0x00001d85, 0x94000000, 0x001c0000, 0xec800000, 0x00070000, 0xeedc2000, SchedKind.VAR_R, 0 // 41: STG (.CG on Kepler)
 	dword 0x00001c85, 0xc1000000, 0x001c0002, 0x7a600000, 0x00070000, 0xef4c0000, SchedKind.VAR_RW, 0 // 42: LDS
 	dword 0x00001c85, 0xc9000000, 0x001c0002, 0x7ae00000, 0x00070000, 0xef5c0000, SchedKind.VAR_R, 0 // 43: STS
 	dword 0x00001f65, 0x8df00c00, 0x801c0002, 0x78bb8067, 0xf0070000, 0xef17700c, SchedKind.VAR_W, 0 // 44: SHFL_BFLY
+	dword 0x00001c25, 0xe0000000, 0x001c0402, 0x7cc00000, 0x00070100, 0xef980000, SchedKind.VAR_RW, 0 // 45: MEMBAR.GL
 end

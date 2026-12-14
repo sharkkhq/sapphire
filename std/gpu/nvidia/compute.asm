@@ -730,12 +730,18 @@ emit_init_windows:
 
 // emit_program_region(stream, subch, prog_va) -> i64
 // Sets SET_PROGRAM_REGION_A = (prog_va >> 32) & 0x1ffff, SET_PROGRAM_REGION_B = 0
-// so QMD v0.6/v1.7/v2.1 32-bit PROGRAM_OFFSET = prog_va & 0xffffffff works at any GPU VA.
+// so QMD v0.6/v1.7/v2.1 32-bit PROGRAM_OFFSET = prog_va & 0xffffffff works at any GPU VA (< 512 TiB).
 emit_program_region:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, ta @ abi.t0
+		let a3 @ abi.arg3, a4 @ abi.arg4, ta @ abi.t0, rv @ abi.ret0
 		frame save abi.lr, align 16
+			ta := a2
+			ta = ta >> 49
+			if ta ~= 0 then
+				rv = gt.GPU_ERR_INVALID
+				goto .epr_ret
+			end
 			a3 := a2
 			a3 = a3 >> 32
 			movi @ta, 0x1ffff
@@ -743,6 +749,7 @@ emit_program_region:
 			a4 = 0
 			a2 = nvr.MTH_CS_SET_PROGRAM_REGION_A
 			invoke nvcmd.inc2
+			.epr_ret:
 		end
 		ret
 	end

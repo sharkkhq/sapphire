@@ -521,8 +521,9 @@ emit_bind_shader:
 		ret
 	end
 
-// emit_bind_shader_prevolta(stream, slot (1=VS, 5=PS), stage_type (1=VS, 5=PS), reg_count, prog_va) -> i64
-// Pre-Volta 3D (0xa097..0xc197): SET_PROGRAM_REGION_A/B + SET_PIPELINE_SHADER + REG_COUNT + SET_PIPELINE_PROGRAM(slot).
+// emit_bind_shader_prevolta(stream, slot (1=VS, 5=PS), stage_type (1=VS, 5=PS), reg_count (<=255), prog_va (< 1 TiB)) -> i64
+// Pre-Volta 3D (0xa097..0xc197): SET_PROGRAM_REGION_A/B (40-bit shared 3D arena) + SET_PIPELINE_SHADER + SET_PIPELINE_PROGRAM + REG_COUNT.
+// Note: SET_PROGRAM_REGION_A/B is engine-wide across all 3D stages; VS & PS shaders must share the same 4 GiB upper VA prefix.
 emit_bind_shader_prevolta:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -530,6 +531,16 @@ emit_bind_shader_prevolta:
 		let ta @ abi.t0, rv @ abi.ret0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			let st @ abi.s0, mbase @ abi.s1, regs @ abi.s2, pva @ abi.s3
+			if a3 >u 255 then
+				rv = gt.GPU_ERR_INVALID
+				goto .bsp_ret
+			end
+			ta := a4
+			ta = ta >> 40
+			if ta ~= 0 then
+				rv = gt.GPU_ERR_INVALID
+				goto .bsp_ret
+			end
 			st := a0
 			mbase := a1
 			mbase = mbase << 6
@@ -550,14 +561,13 @@ emit_bind_shader_prevolta:
 			if rv ~= 0 then
 				goto .bsp_ret
 			end
-			// SET_PROGRAM_REGION_A/B = (prog_va >> 32, 0)
+			// SET_PROGRAM_REGION_A/B = ((prog_va >> 32) & 0xff, 0) — 40-bit VA per cla097.h..clc197.h
 			a0 := st
 			a1 = nvr.Subchannel.GRAPHICS
 			a2 = nvr.MTH_3D_SET_PROGRAM_REGION_A
 			a3 := pva
 			a3 = a3 >> 32
-			movi @ta, 0x1ffff
-			a3 = a3 & ta
+			a3 = a3 & 0xff
 			a4 = 0
 			invoke nvcmd.inc2
 			if rv ~= 0 then
@@ -573,13 +583,13 @@ emit_bind_shader_prevolta:
 			if rv ~= 0 then
 				goto .bsp_ret
 			end
-			// SET_PIPELINE_REGISTER_COUNT(slot)
+			// SET_PIPELINE_REGISTER_COUNT(slot) — 8-bit [7:0] on pre-Volta 3D
 			a0 := st
 			a1 = nvr.Subchannel.GRAPHICS
 			a2 := mbase
 			a2 = a2 + nvr.MTH_3D_PIPE_OFF_REG_COUNT
 			a3 := regs
-			a3 = a3 & 0x1ff
+			a3 = a3 & 0xff
 			invoke nvcmd.inc1
 			.bsp_ret:
 		end

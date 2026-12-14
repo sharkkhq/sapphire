@@ -134,6 +134,8 @@ def _decode_sm30(w, off, sched):
         return {**base, "mnem": "BRK"}
     if unit == 4 and opc == 0x14:
         return {**base, "mnem": "BAR"}
+    if unit == 5 and opc == 0x38:
+        return {**base, "mnem": "MEMBAR", "scope": bits(w, 5, 6)}
     if unit == 6 and opc == 0x3C:
         return {**base, "mnem": "TEXDEPBAR", "left": bits(w, 26, 31)}
     if unit == 4 and opc == 0x0B:
@@ -193,9 +195,9 @@ def _decode_sm30(w, off, sched):
     if unit == 4 and opc == 0x06:
         return {**base, "mnem": "I2F", "dst": dst, "src": s1, "signed": bits(w, 9, 9)}
     if unit == 5 and opc == 0x21:
-        return {**base, "mnem": "LDG", "dst": dst, "addr": s0}
+        return {**base, "mnem": "LDG", "dst": dst, "addr": s0, "cop": bits(w, 8, 9)}
     if unit == 5 and opc == 0x25:
-        return {**base, "mnem": "STG", "data": dst, "addr": s0}
+        return {**base, "mnem": "STG", "data": dst, "addr": s0, "cop": bits(w, 8, 9)}
     if unit == 5 and opc == 0x30 and bits(w, 56, 56):
         return {**base, "mnem": "LDS", "dst": dst, "addr": s0}
     if unit == 5 and opc == 0x32 and bits(w, 56, 56):
@@ -239,6 +241,8 @@ def _decode_sm35(w, off, sched):
         return {**base, "mnem": "BRK"}
     if fu == 2 and opc == 0x854:
         return {**base, "mnem": "BAR"}
+    if fu == 2 and opc == 0x7CC:
+        return {**base, "mnem": "MEMBAR", "scope": bits(w, 10, 11)}
     if fu == 2 and opc == 0x770:
         return {**base, "mnem": "TEXDEPBAR", "left": bits(w, 23, 28)}
     if fu == 2 and opc == 0x864:
@@ -299,10 +303,10 @@ def _decode_sm35(w, off, sched):
         return {**base, "mnem": "F2I", "dst": dst, "src": s1, "signed": bits(w, 14, 14), "rnd": bits(w, 42, 43)}
     if fu == 2 and opc == 0xE5C:
         return {**base, "mnem": "I2F", "dst": dst, "src": s1, "signed": bits(w, 15, 15)}
-    if fu == 0 and opc == 0xC48:
-        return {**base, "mnem": "LDG", "dst": dst, "addr": s0}
-    if fu == 0 and opc == 0xE48:
-        return {**base, "mnem": "STG", "data": dst, "addr": s0}
+    if fu == 0 and (opc & 0xE7F) == 0xC48:
+        return {**base, "mnem": "LDG", "dst": dst, "addr": s0, "cop": bits(w, 59, 60)}
+    if fu == 0 and (opc & 0xE7F) == 0xE48:
+        return {**base, "mnem": "STG", "data": dst, "addr": s0, "cop": bits(w, 59, 60)}
     if fu == 2 and (opc & 0xFFC) == 0x7A4:
         return {**base, "mnem": "LDS", "dst": dst, "addr": s0}
     if fu == 2 and (opc & 0xFFC) == 0x7AC:
@@ -311,8 +315,8 @@ def _decode_sm35(w, off, sched):
         return {**base, "mnem": "ATOM", "dst": dst, "addr": s0, "data": s1, "op": bits(w, 55, 58), "typ": bits(w, 52, 54)}
     if fu == 2 and opc == 0x778:
         return {**base, "mnem": "ATOM", "dst": dst, "addr": s0, "data": s1, "op": 9, "typ": 0}
-    if fu == 2 and opc == 0x748:
-        return {**base, "mnem": "IPA", "dst": dst, "attr": bits(w, 31, 41)}
+    if fu == 2 and (opc & 0xFF9) == 0x748:
+        return {**base, "mnem": "IPA", "dst": dst, "attr": bits(w, 31, 41), "freq": bits(w, 53, 54)}
     if fu == 2 and (opc & 0xFFC) == 0x788:
         return {**base, "mnem": "SHFL", "dst": dst, "src": s0, "lane": bits(w, 23, 27), "c": bits(w, 37, 49), "op": bits(w, 33, 34)}
     if fu == 2 and opc == 0x7D8:
@@ -345,6 +349,8 @@ def _decode_sm50(w, off, sm, sched):
         return {**base, "mnem": "BRK"}
     if opc == 0xF0A8:
         return {**base, "mnem": "BAR"}
+    if opc == 0xEF98:
+        return {**base, "mnem": "MEMBAR", "scope": bits(w, 8, 9)}
     if opc == 0xF0C8:
         return {**base, "mnem": "S2R", "dst": dst, "sr": s1}
     if opc == 0x5C98:
@@ -409,8 +415,8 @@ def _decode_sm50(w, off, sm, sched):
         return {**base, "mnem": "ATOM", "dst": dst, "addr": s0, "data": s1, "op": bits(w, 52, 55), "typ": bits(w, 49, 51)}
     if opc == 0xEEF1:
         return {**base, "mnem": "ATOM", "dst": dst, "addr": s0, "data": s1, "op": 9, "typ": 0}
-    if (opc & 0xFFFC) == 0xE000:
-        return {**base, "mnem": "IPA", "dst": dst, "attr": bits(w, 28, 37)}
+    if (opc & 0xFF3C) == 0xE000:
+        return {**base, "mnem": "IPA", "dst": dst, "attr": bits(w, 28, 37), "freq": bits(w, 54, 55)}
     if (opc & 0xFFF8) == 0xEF10:
         return {**base, "mnem": "SHFL", "dst": dst, "src": s0, "lane": bits(w, 20, 24), "c": bits(w, 34, 46), "op": bits(w, 30, 31)}
     if opc == 0xDEB8:
@@ -435,6 +441,7 @@ def lint_shader(code, sm):
     var_w_mnems = {"S2R", "IMUL", "LDG", "LDS", "ATOM", "MUFU", "RRO", "F2F", "F2I", "I2F", "SHFL", "IPA", "TEX"}
     pending_bars = 0
     saw_tex_need_bar = False
+    prev_mnem = None
 
     for ins in insns:
         m = ins["mnem"]
@@ -450,13 +457,20 @@ def lint_shader(code, sm):
         if m in ("MOV_REG", "MOV_CB0", "MOV32I"):
             assert ins["quad"] == 0xF, f"{m} quad_lanes={ins['quad']} != 0xf at 0x{ins['off']:x}"
 
-        # 3. 64-bit even-register-pair alignment & 4-aligned TEX checks
+        # 3. 64-bit even-register-pair alignment, SM30 ATOM src2=RZ, BAR preceded by MEMBAR.GL, & 4-aligned TEX
         if m in ("LDG", "STG", "ATOM"):
             assert (ins["addr"] & 1) == 0, f"{m} odd 64-bit addr R{ins['addr']} at 0x{ins['off']:x}"
-        if m == "ATOM" and ins["op"] == 9:
-            assert (ins["data"] & 1) == 0, f"ATOM.CAS odd packed data R{ins['data']} at 0x{ins['off']:x}"
-            if isa == "sm30":
-                assert ins["cas_hi"] == ins["data"] + 1, f"SM30 ATOM.CAS cas_hi mismatch"
+        if m in ("LDG", "STG") and isa != "sm50":
+            assert ins["cop"] == 1, f"Kepler {m} missing .CG (cop=1) at 0x{ins['off']:x}"
+        if m == "ATOM":
+            if ins["op"] == 9:
+                assert (ins["data"] & 1) == 0, f"ATOM.CAS odd packed data R{ins['data']} at 0x{ins['off']:x}"
+                if isa == "sm30":
+                    assert ins["cas_hi"] == ins["data"] + 1, "SM30 ATOM.CAS cas_hi mismatch"
+            elif isa == "sm30":
+                assert ins["cas_hi"] == 63, f"SM30 ATOM non-CAS src2={ins['cas_hi']} != RZ(63) at 0x{ins['off']:x}"
+        if m == "BAR":
+            assert prev_mnem == "MEMBAR", f"BAR not immediately preceded by MEMBAR.GL at 0x{ins['off']:x}"
         if m == "TEX":
             assert (ins["dst"] & 3) == 0, f"TEX unaligned dst R{ins['dst']}"
             if isa != "sm50":
@@ -483,6 +497,10 @@ def lint_shader(code, sm):
         else:
             if m == "IADD_CB0" and ins["cc"]:
                 assert sc["delay"] >= 13, f"Kepler IADD.CC carry delay {sc['delay']} < 13 at 0x{ins['off']:x}"
+            if m in ("LDG", "LDS", "ATOM", "TEX", "MEMBAR"):
+                assert sc["delay"] >= 24, f"Kepler {m} delay {sc['delay']} < 24 at 0x{ins['off']:x}"
+            if m == "EXIT":
+                assert sc["delay"] >= 15, f"Kepler EXIT delay {sc['delay']} < 15 at 0x{ins['off']:x}"
             if m == "SYNC":
                 assert sc["sched_byte"] == 0x00, f"Kepler SYNC sched_byte 0x{sc['sched_byte']:02x} != 0x00"
             if m == "TEX":
@@ -492,6 +510,7 @@ def lint_shader(code, sm):
                 saw_tex_need_bar = False
             elif saw_tex_need_bar:
                 raise AssertionError(f"Kepler TEX not immediately followed by TEXDEPBAR before {m} at 0x{ins['off']:x}")
+        prev_mnem = m
     return insns
 
 
@@ -691,7 +710,7 @@ def run_cta(code, sm, block_dim, cta_id, cb0, global_mem, shared_size=4096, max_
             for l in range(32):
                 if not (pmask & (1 << l)):
                     continue
-                if m in ("NOP", "TEXDEPBAR"):
+                if m in ("NOP", "TEXDEPBAR", "MEMBAR"):
                     pass
                 elif m == "S2R":
                     sr = ins["sr"]

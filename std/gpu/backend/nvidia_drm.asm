@@ -162,7 +162,7 @@ contract cmd_barrier
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 192
 	stack_net 0
 end
 
@@ -171,7 +171,7 @@ contract cmd_write32
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 192
 	stack_net 0
 end
 
@@ -180,7 +180,7 @@ contract cmd_write64
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 192
 	stack_net 0
 end
 
@@ -189,7 +189,7 @@ contract cmd_timestamp
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 128
+	stack_max 192
 	stack_net 0
 end
 
@@ -244,6 +244,23 @@ contract tex_write_desc
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 64
+	stack_net 0
+end
+
+// hydro: function tex_write_desc_kepler(out_slot64: *u8, tex: *const GpuTexDesc): i64
+contract tex_write_desc_kepler
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract _cmd_open_stream
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_max 96
 	stack_net 0
 end
 
@@ -1125,8 +1142,9 @@ cmd_dispatch:
 				goto .cd_ret
 			end
 
-			// Resolve compute class from cb.flags (device cls_compute), falling back to pipeline SM tag
+			// Resolve compute class from cb.flags[15:0] (device cls_compute), falling back to pipeline SM tag
 			cls = mem32[cb + gt.GpuCmdBuf.flags]
+			cls = cls & 0xffff
 			if cls == 0 then
 				ta = mem32[pipe + gt.GpuPipeline.branchstack]
 				ta = ta >> 24
@@ -1246,9 +1264,11 @@ cmd_dispatch:
 			if rv ~= 0 then
 				goto .cd_ret
 			end
-			// First dispatch emits SET_OBJECT + shared/local windows
-			ta = mem32[cb + gt.GpuCmdBuf.dispatch_count]
-			if ta == 0 then
+			// First compute command emits SET_OBJECT + shared/local windows (tracked in cb.flags bit 31)
+			ta = mem32[cb + gt.GpuCmdBuf.flags]
+			movi @tb, 0x80000000
+			tb = tb & ta
+			if tb == 0 then
 				addr_stack @a0, frame.pst
 				a1 = nvr.Subchannel.COMPUTE
 				a2 := cls
@@ -1256,6 +1276,10 @@ cmd_dispatch:
 				if rv ~= 0 then
 					goto .cd_ret
 				end
+				ta = mem32[cb + gt.GpuCmdBuf.flags]
+				movi @tb, 0x80000000
+				ta = ta | tb
+				mem32[cb + gt.GpuCmdBuf.flags] = ta
 			end
 			// Pre-Volta (< 0xc3c0): emit SET_PROGRAM_REGION_A/B = (prog_va >> 32, 0) per dispatch
 			movi @tb, nvr.CLS_VOLTA_COMPUTE_A
@@ -1292,9 +1316,81 @@ cmd_dispatch:
 		ret
 	end
 
-cmd_barrier:
+// _cmd_open_stream(cb, pst) -> 0 ok / <0 sticky err
+// Checks sticky cb.err, caps stream below carved QMD/CB0 slots, and initializes COMPUTE subchannel if needed.
+_cmd_open_stream:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let rv @ abi.ret0, ta @ abi.t0, tb @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			let cb @ abi.s0, pst @ abi.s1
+			cb := a0
+			pst := a1
+			ta = mem32[cb + gt.GpuCmdBuf.err]
+			if ta ~= 0 then
+				rv = sext32(ta)
+				goto .cos_ret
+			end
+			// Limit = (ib_cap_bytes & ~0xff) - (dispatch_count << 10)
+			tb = mem64[cb + gt.GpuCmdBuf.ib_cap_bytes]
+			tb = tb & 0xffffffffffffff00
+			ta = mem32[cb + gt.GpuCmdBuf.dispatch_count]
+			ta = ta << 10
+			if ta >=u tb then
+				ta = gt.GPU_ERR_OVERFLOW
+				mem32[cb + gt.GpuCmdBuf.err] = ta
+				rv = gt.GPU_ERR_OVERFLOW
+				goto .cos_ret
+			end
+			tb = tb - ta
+			ta = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
+			if ta >=u tb then
+				ta = gt.GPU_ERR_OVERFLOW
+				mem32[cb + gt.GpuCmdBuf.err] = ta
+				rv = gt.GPU_ERR_OVERFLOW
+				goto .cos_ret
+			end
+			a0 := pst
+			a1 = mem64[cb + gt.GpuCmdBuf.ib_cpu_va]
+			a1 = a1 + ta
+			a2 := tb
+			a2 = a2 - ta
+			invoke nvcmd.init
+			if rv ~= 0 then
+				mem32[cb + gt.GpuCmdBuf.err] = rv
+				goto .cos_ret
+			end
+			// Bind COMPUTE subchannel on first compute command if not yet bound
+			ta = mem32[cb + gt.GpuCmdBuf.flags]
+			movi @tb, 0x80000000
+			tb = tb & ta
+			if tb == 0 then
+				a2 := ta
+				a2 = a2 & 0xffff
+				if a2 == 0 then
+					movi @a2, nvr.CLS_AMPERE_COMPUTE_B
+				end
+				a0 := pst
+				a1 = nvr.Subchannel.COMPUTE
+				invoke nvcs.emit_init_windows
+				if rv ~= 0 then
+					mem32[cb + gt.GpuCmdBuf.err] = rv
+					goto .cos_ret
+				end
+				ta = mem32[cb + gt.GpuCmdBuf.flags]
+				movi @tb, 0x80000000
+				ta = ta | tb
+				mem32[cb + gt.GpuCmdBuf.flags] = ta
+			end
+			rv = 0
+			.cos_ret:
+		end
+		ret
+	end
+
+cmd_barrier:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
 		let rv @ abi.ret0, ta @ abi.t0
 		frame save abi.lr, abi.s0, locals(pst: u8[24]), align 16
 			let cb @ abi.s0
@@ -1303,13 +1399,11 @@ cmd_barrier:
 				goto .cb_ret
 			end
 			cb := a0
-			addr_stack @a0, frame.pst
-			a1 = mem64[cb + gt.GpuCmdBuf.ib_cpu_va]
-			ta = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
-			a1 = a1 + ta
-			a2 = mem64[cb + gt.GpuCmdBuf.ib_cap_bytes]
-			a2 = a2 - ta
-			invoke nvcmd.init
+			addr_stack @a1, frame.pst
+			invoke _cmd_open_stream
+			if rv ~= 0 then
+				goto .cb_ret
+			end
 			addr_stack @a0, frame.pst
 			a1 = nvr.Subchannel.COMPUTE
 			invoke nvcs.emit_barrier
@@ -1341,13 +1435,11 @@ cmd_write32:
 			cb := a0
 			va := a1
 			val := a2
-			addr_stack @a0, frame.pst
-			a1 = mem64[cb + gt.GpuCmdBuf.ib_cpu_va]
-			ta = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
-			a1 = a1 + ta
-			a2 = mem64[cb + gt.GpuCmdBuf.ib_cap_bytes]
-			a2 = a2 - ta
-			invoke nvcmd.init
+			addr_stack @a1, frame.pst
+			invoke _cmd_open_stream
+			if rv ~= 0 then
+				goto .cw32_ret
+			end
 			addr_stack @a0, frame.pst
 			a1 = nvr.Subchannel.COMPUTE
 			a2 := va
@@ -1381,16 +1473,15 @@ cmd_write64:
 			cb := a0
 			va := a1
 			val := a2
-			addr_stack @a0, frame.pst
-			a1 = mem64[cb + gt.GpuCmdBuf.ib_cpu_va]
-			ta = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
-			a1 = a1 + ta
-			a2 = mem64[cb + gt.GpuCmdBuf.ib_cap_bytes]
-			a2 = a2 - ta
-			invoke nvcmd.init
+			addr_stack @a1, frame.pst
+			invoke _cmd_open_stream
+			if rv ~= 0 then
+				goto .cw64_ret
+			end
 			addr_stack @a0, frame.pst
 			a1 = nvr.Subchannel.COMPUTE
 			a2 = mem32[cb + gt.GpuCmdBuf.flags]
+			a2 = a2 & 0xffff
 			if a2 == 0 then
 				movi @a2, nvr.CLS_AMPERE_COMPUTE_B
 			end
@@ -1424,13 +1515,11 @@ cmd_timestamp:
 			end
 			cb := a0
 			va := a1
-			addr_stack @a0, frame.pst
-			a1 = mem64[cb + gt.GpuCmdBuf.ib_cpu_va]
-			ta = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
-			a1 = a1 + ta
-			a2 = mem64[cb + gt.GpuCmdBuf.ib_cap_bytes]
-			a2 = a2 - ta
-			invoke nvcmd.init
+			addr_stack @a1, frame.pst
+			invoke _cmd_open_stream
+			if rv ~= 0 then
+				goto .ct_ret
+			end
 			addr_stack @a0, frame.pst
 			a1 = nvr.Subchannel.COMPUTE
 			a2 := va
@@ -1727,6 +1816,43 @@ tex_write_desc:
 			a2 = mem32[td + gt.GpuTexDesc.wrap]
 			invoke nvgfx.pack_tsc_2d
 			.twd_ret:
+		end
+		ret
+	end
+
+// tex_write_desc_kepler(out_slot64, tex: *GpuTexDesc) -> i64
+// Packs Kepler TIC v1 (NVA097_TEXHEADV2) + TSC (64B slot).
+tex_write_desc_kepler:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, rv @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			let out @ abi.s0, td @ abi.s1
+			if a0 == 0 then
+				rv = gt.GPU_ERR_INVALID
+				goto .twdk_ret
+			end
+			if a1 == 0 then
+				rv = gt.GPU_ERR_INVALID
+				goto .twdk_ret
+			end
+			out := a0
+			td := a1
+			a0 := out
+			a1 = mem64[td + gt.GpuTexDesc.gpu_va]
+			a2 = mem32[td + gt.GpuTexDesc.width]
+			a3 = mem32[td + gt.GpuTexDesc.height]
+			a4 = mem32[td + gt.GpuTexDesc.pitch]
+			invoke nvgfx.pack_tic_2d_pitch_kepler
+			if rv ~= 0 then
+				goto .twdk_ret
+			end
+			a0 := out
+			a0 = a0 + 32
+			a1 = mem32[td + gt.GpuTexDesc.filter]
+			a2 = mem32[td + gt.GpuTexDesc.wrap]
+			invoke nvgfx.pack_tsc_2d
+			.twdk_ret:
 		end
 		ret
 	end

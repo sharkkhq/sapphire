@@ -179,7 +179,7 @@ body.append(op_asm("SH_OP_STORE_U32", 0, 10, 7, 0))
 body.append(op_asm("SH_OP_F16_HI_TO_F32", 7, 6, 0, 0))
 body.append(op_asm("SH_OP_MOV_IMM", 10, 0, 0, 13 * 4))
 body.append(op_asm("SH_OP_STORE_U32", 0, 10, 7, 0))
-# IEEE-754 FSQRT edge cases: 0.0, -0.0, +inf
+# IEEE-754 FSQRT edge cases: 0.0, -0.0, +inf + FNEG(+0.0) == -0.0
 body.append(op_asm("SH_OP_MOV_IMM", 4, 0, 0, 0x00000000))
 body.append(op_asm("SH_OP_FSQRT", 5, 4, 0, 0))
 body.append(op_asm("SH_OP_MOV_IMM", 10, 0, 0, 14 * 4))
@@ -191,6 +191,10 @@ body.append(op_asm("SH_OP_STORE_U32", 0, 10, 5, 0))
 body.append(op_asm("SH_OP_MOV_IMM", 4, 0, 0, 0x7f800000))
 body.append(op_asm("SH_OP_FSQRT", 5, 4, 0, 0))
 body.append(op_asm("SH_OP_MOV_IMM", 10, 0, 0, 16 * 4))
+body.append(op_asm("SH_OP_STORE_U32", 0, 10, 5, 0))
+body.append(op_asm("SH_OP_MOV_IMM", 4, 0, 0, 0x00000000))
+body.append(op_asm("SH_OP_FNEG", 5, 4, 0, 0))
+body.append(op_asm("SH_OP_MOV_IMM", 10, 0, 0, 17 * 4))
 body.append(op_asm("SH_OP_STORE_U32", 0, 10, 5, 0))
 body.append(op_asm("SH_OP_END"))
 body.append(lower_dump(30))
@@ -497,7 +501,7 @@ for j, sm in enumerate([30, 35, 50, 52]):
     gbuf = bytearray(256)
     cb0 = make_cb0([base], [emu.f32_to_u32(math.pi / 2), emu.f32_to_u32(math.pi)])
     emu.run_cta(code, sm, (1, 1, 1), (0, 0, 0), cb0, {"base": base, "buf": gbuf})
-    u = struct.unpack_from("<17I", gbuf, 0)
+    u = struct.unpack_from("<18I", gbuf, 0)
     f = [emu.u32_to_f32(x) for x in u]
     assert abs(f[0] - 1.0) < 1e-5, f"W2 SM{sm} sin(pi/2)={f[0]}"
     assert abs(f[1] - (-1.0)) < 1e-5, f"W2 SM{sm} cos(pi)={f[1]}"
@@ -512,7 +516,8 @@ for j, sm in enumerate([30, 35, 50, 52]):
     assert u[14] == 0x00000000, f"W2 SM{sm} sqrt(+0.0)=0x{u[14]:08x}"
     assert u[15] == 0x80000000, f"W2 SM{sm} sqrt(-0.0)=0x{u[15]:08x}"
     assert u[16] == 0x7F800000, f"W2 SM{sm} sqrt(+inf)=0x{u[16]:08x}"
-print("  W2 (FP32/FMA/RRO+MUFU Radians & Turns/F16/IEEE-754 FSQRT +0/-0/+inf): SM30/35/50/52 exact!")
+    assert u[17] == 0x80000000, f"W2 SM{sm} fneg(+0.0)=0x{u[17]:08x}"
+print("  W2 (FP32/FMA/RRO+MUFU Radians & Turns/F16/IEEE-754 FSQRT +0/-0/+inf & FNEG +0): SM30/35/50/52 exact!")
 
 # W3: Divergent 32-lane nested IF-ELSE inside WHILE + SELECT + CMP (SM30, SM35, SM50)
 for j, sm in enumerate([30, 35, 50]):
@@ -572,10 +577,10 @@ for j, sm in enumerate([30, 35, 50]):
     code, _, _, _ = blobs[17 + j]
     insns = emu.lint_shader(code, sm)
     mnems = [i["mnem"] for i in insns]
-    assert "IPA" in mnems and "SHFL" in mnems and "TEX" in mnems
+    assert "IPA" in mnems and "SHFL" in mnems and "TEX" in mnems and "MUFU" in mnems
     if sm < 50:
         assert "TEXDEPBAR" in mnems, f"SM{sm} missing TEXDEPBAR!"
-print("  W6 (Fragment IPA/SHFL/4-aligned TEX + Kepler TEXDEPBAR 0): SM30/35/50 lint-verified!")
+print("  W6 (Fragment perspective IPA.PASS(0x7c)+RCP+IPA.MUL / SHFL / 4-aligned TEX + Kepler TEXDEPBAR 0): SM30/35/50 lint-verified!")
 
 # W7: 2x2 Quad DDX & DDY execution across all 4 lanes (SM30, SM35, SM50)
 for j, sm in enumerate([30, 35, 50]):

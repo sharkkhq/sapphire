@@ -534,7 +534,7 @@ int main(int argc, char **argv) {
 
 	/* 7. TIC 2D pitch & TSC verified against NVIDIA clc597tex.h */
 	const uint32_t *tic = (const uint32_t *)(buf + 888);
-	assert(GET_MW(tic, NVC597_TEXHEAD_PITCH_COMPONENTS) == 0x2a);
+	assert(GET_MW(tic, NVC597_TEXHEAD_PITCH_COMPONENTS) == 0x08);
 	assert(GET_MW(tic, NVC597_TEXHEAD_PITCH_HEADER_VERSION) == NVC597_TEXHEAD_PITCH_HEADER_VERSION_SELECT_PITCH);
 	assert(GET_MW(tic, NVC597_TEXHEAD_PITCH_ADDRESS_BITS48TO32) == 0x10);
 	assert(GET_MW(tic, NVC597_TEXHEAD_PITCH_PITCH_BITS20TO5) == (2560 >> 5));
