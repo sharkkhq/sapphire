@@ -6105,6 +6105,8 @@ run_advise:
 				invoke advise_rules.check_direct_match_dispatch
 				a0 = ctx
 				invoke advise_rules.check_x86_proven_rules
+				a0 = ctx
+				invoke advise_rules.check_proven_cleanup
 
 				a0 = ctx
 				invoke advise_rules.check_flag_source

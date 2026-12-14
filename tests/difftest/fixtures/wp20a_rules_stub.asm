@@ -9,6 +9,7 @@ check_address_arithmetic:
 check_constant_materialization:
 check_direct_match_dispatch:
 check_x86_proven_rules:
+check_proven_cleanup:
 check_flag_source:
 next_insn_idx:
     do
