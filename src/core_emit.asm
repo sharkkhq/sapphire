@@ -224,6 +224,36 @@ assemble_file:
 				goto .fail
 			end
 
+			// Release transient lexer & portable-do scratch pools before layout/cache allocation
+			p1 = 0
+			while p1 <u 64 do
+				movi @t0, sapphire.ST_LEX_SCRATCH
+				t0 += state
+				a0 = mem64[t0 + p1]
+				if a0 ~= 0 then
+					t1 = p1
+					t1 += 8
+					a1 = mem64[t0 + t1]
+					t1 = 0
+					mem64[t0 + p1] = t1
+					t1 = p1
+					t1 += 8
+					t0 += t1
+					t1 = 0
+					mem64[t0] = t1
+					invoke sys.munmap_anon
+				end
+				p1 += 16
+			end
+			a0 = mem64[state + sapphire.ST_DO_SCRATCH]
+			if a0 ~= 0 then
+				a1 = mem64[state + sapphire.ST_DO_SCRATCH_CAP]
+				t0 = 0
+				mem64[state + sapphire.ST_DO_SCRATCH] = t0
+				mem64[state + sapphire.ST_DO_SCRATCH_CAP] = t0
+				invoke sys.munmap_anon
+			end
+
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
 			if t0 == sapphire.FMT_ELF64_OBJ then
 				invoke layout_and_emit_obj

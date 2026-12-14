@@ -71,7 +71,7 @@ takes_3:
 		ret
 	end
 
-contract caller
+contract caller // advise:ignore win64-stack-probe-missing
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags

@@ -7,6 +7,11 @@ check_leaf_frame:
 check_loop_backedge:
 check_accumulator_chain:
 check_vectorization:
+check_fp_gpr_bounce:
+check_stack_scratch_reload:
+check_unfused_setcc_branch:
+check_div_in_loop:
+check_pow2_imul:
     do
         ret
     end

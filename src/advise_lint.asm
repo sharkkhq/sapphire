@@ -4674,7 +4674,7 @@ check_win64_shadow_rsp:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, file @ abi.s1, lines @ abi.s2, nlines @ abi.s3, i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, tok_p: u64, tok_n: u64, btop: u64, loc_cnt: u64, bpos: u64, bend: u64, has_sp: u64, has_fr: u64, off_val: u64, blk_stk: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, tok_p: u64, tok_n: u64, btop: u64, loc_cnt: u64, skip_cnt: u64, bpos: u64, bend: u64, has_sp: u64, has_fr: u64, off_val: u64, blk_stk: u8[64]), align 16
 			t0 = mem64[state + sapphire.ST_ABI]
 			if t0 ~= sapphire.ABI_WIN64_X64 then
 				goto .w64_done
@@ -4687,6 +4687,7 @@ check_win64_shadow_rsp:
 			t0 = 0
 			mem64[stack + frame.btop] = t0
 			mem64[stack + frame.loc_cnt] = t0
+			mem64[stack + frame.skip_cnt] = t0
 			i = 0
 			while i <s nlines do
 				t0 = i
@@ -4708,13 +4709,171 @@ check_win64_shadow_rsp:
 				mem64[stack + frame.tok_p] = r0
 				mem64[stack + frame.tok_n] = r1
 
-				// Track nested `frame ... end` and other block openers
+				// Track `end`
 				a0 := r0
 				a1 := r1
+				addr.near @a2, kw_end
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.btop]
+					if t0 >s 0 then
+						t0 -= 1
+						mem64[stack + frame.btop] = t0
+						addr_stack @a0, frame.blk_stk
+						t1 = mem8[a0 + t0]
+						if t1 == 2 then
+							t1 = mem64[stack + frame.loc_cnt]
+							if t1 >s 0 then
+								t1 -= 1
+								mem64[stack + frame.loc_cnt] = t1
+							end
+						elseif t1 == 3 then
+							t1 = mem64[stack + frame.skip_cnt]
+							if t1 >s 0 then
+								t1 -= 1
+								mem64[stack + frame.skip_cnt] = t1
+							end
+						end
+					end
+					i += 1
+					continue
+				end
+
+				// Track `if_abi` / `elseif_abi` / `else` to skip non-win64_x64 branches
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_if_abi
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					a2 = mem64[stack + frame.pos]
+					invoke next_tok_span
+					mem64[stack + frame.tok_p] = r0
+					mem64[stack + frame.tok_n] = r1
+					a0 := r0
+					a1 := r1
+					addr.near @a2, kw_win64_x64
+					invoke tok_ieq
+					if r0 == 0 then
+						a0 = mem64[stack + frame.tok_p]
+						a1 = mem64[stack + frame.tok_n]
+						addr.near @a2, kw_win64
+						invoke tok_ieq
+					end
+					t1 = 3
+					if r0 ~= 0 then
+						t1 = 4
+					end
+					t0 = mem64[stack + frame.btop]
+					if t0 <s 64 then
+						addr_stack @a0, frame.blk_stk
+						mem8[a0 + t0] = t1
+						if t1 == 3 then
+							t1 = mem64[stack + frame.skip_cnt]
+							t1 += 1
+							mem64[stack + frame.skip_cnt] = t1
+						end
+						t0 += 1
+						mem64[stack + frame.btop] = t0
+					end
+					i += 1
+					continue
+				end
+
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_elseif_abi
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.btop]
+					if t0 >s 0 then
+						t0 -= 1
+						addr_stack @a0, frame.blk_stk
+						t1 = mem8[a0 + t0]
+						if t1 == 3 then
+							a1 = mem64[stack + frame.skip_cnt]
+							if a1 >s 0 then
+								a1 -= 1
+								mem64[stack + frame.skip_cnt] = a1
+							end
+						end
+						if t1 == 3 then
+							goto .w64_ea_chk
+						end
+						if t1 == 4 then
+							.w64_ea_chk:
+							a0 = mem64[stack + frame.cptr]
+							a1 = mem64[stack + frame.clen]
+							a2 = mem64[stack + frame.pos]
+							invoke next_tok_span
+							mem64[stack + frame.tok_p] = r0
+							mem64[stack + frame.tok_n] = r1
+							a0 := r0
+							a1 := r1
+							addr.near @a2, kw_win64_x64
+							invoke tok_ieq
+							if r0 == 0 then
+								a0 = mem64[stack + frame.tok_p]
+								a1 = mem64[stack + frame.tok_n]
+								addr.near @a2, kw_win64
+								invoke tok_ieq
+							end
+							t1 = 3
+							if r0 ~= 0 then
+								t1 = 4
+							end
+							t0 = mem64[stack + frame.btop]
+							t0 -= 1
+							addr_stack @a0, frame.blk_stk
+							mem8[a0 + t0] = t1
+							if t1 == 3 then
+								t1 = mem64[stack + frame.skip_cnt]
+								t1 += 1
+								mem64[stack + frame.skip_cnt] = t1
+							end
+						end
+					end
+					i += 1
+					continue
+				end
+
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_else
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.btop]
+					if t0 >s 0 then
+						t0 -= 1
+						addr_stack @a0, frame.blk_stk
+						t1 = mem8[a0 + t0]
+						if t1 == 3 then
+							t1 = 4
+							mem8[a0 + t0] = t1
+							t1 = mem64[stack + frame.skip_cnt]
+							if t1 >s 0 then
+								t1 -= 1
+								mem64[stack + frame.skip_cnt] = t1
+							end
+						elseif t1 == 4 then
+							t1 = 3
+							mem8[a0 + t0] = t1
+							t1 = mem64[stack + frame.skip_cnt]
+							t1 += 1
+							mem64[stack + frame.skip_cnt] = t1
+						end
+					end
+					i += 1
+					continue
+				end
+
+				// Track `frame`
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
 				addr.near @a2, kw_frame
 				invoke advise_fmt.tok_eq
 				if r0 ~= 0 then
-					// Check whether this `frame` line contains `locals`
 					t0 = 1
 					mem64[stack + frame.has_fr] = t0
 					.w64_flp:
@@ -4756,29 +4915,6 @@ check_win64_shadow_rsp:
 
 				a0 = mem64[stack + frame.tok_p]
 				a1 = mem64[stack + frame.tok_n]
-				addr.near @a2, kw_end
-				invoke advise_fmt.tok_eq
-				if r0 ~= 0 then
-					t0 = mem64[stack + frame.btop]
-					if t0 >s 0 then
-						t0 -= 1
-						mem64[stack + frame.btop] = t0
-						addr_stack @a0, frame.blk_stk
-						t1 = mem8[a0 + t0]
-						if t1 == 2 then
-							t1 = mem64[stack + frame.loc_cnt]
-							if t1 >s 0 then
-								t1 -= 1
-								mem64[stack + frame.loc_cnt] = t1
-							end
-						end
-					end
-					i += 1
-					continue
-				end
-
-				a0 = mem64[stack + frame.tok_p]
-				a1 = mem64[stack + frame.tok_n]
 				addr.near @a2, tbl_block_open
 				invoke advise_fmt.tok_in_tbl
 				if r0 ~= 0 then
@@ -4792,7 +4928,12 @@ check_win64_shadow_rsp:
 					end
 				end
 
-				// Inside `frame ... locals(...)`: scan `[...]` for raw `rsp`/`stack` without `frame.`
+				// Inside active `frame ... locals(...)` on win64_x64: scan `[...]`
+				t0 = mem64[stack + frame.skip_cnt]
+				if t0 ~= 0 then
+					i += 1
+					continue
+				end
 				t0 = mem64[stack + frame.loc_cnt]
 				if t0 == 0 then
 					i += 1
@@ -4857,9 +4998,8 @@ check_win64_shadow_rsp:
 								if a1 >s 2 then
 									if t0 == '0' then
 										t1 = mem8[a0 + 1]
+										t1 |= 32
 										if t1 == 'x' then
-											a3 = 2
-										elseif t1 == 'X' then
 											a3 = 2
 										end
 									end
@@ -4870,22 +5010,18 @@ check_win64_shadow_rsp:
 										if t0 >=s '0' then
 											if t0 <=s '9' then
 												t0 -= '0'
-											elseif t0 >=s 'a' then
-												if t0 <=s 'f' then
-													t0 -= 'a'
-													t0 += 10
-												else
-													break
-												end
-											elseif t0 >=s 'A' then
-												if t0 <=s 'F' then
-													t0 -= 'A'
-													t0 += 10
-												else
-													break
-												end
 											else
-												break
+												t0 |= 32
+												if t0 >=s 'a' then
+													if t0 <=s 'f' then
+														t0 -= 'a'
+														t0 += 10
+													else
+														break
+													end
+												else
+													break
+												end
 											end
 										else
 											break
@@ -5095,6 +5231,9 @@ kw_while:        byte "while", 0
 kw_repeat:       byte "repeat", 0
 kw_match:        byte "match", 0
 kw_if_abi:       byte "if_abi", 0
+kw_elseif_abi:   byte "elseif_abi", 0
+kw_win64:        byte "win64", 0
+kw_win64_x64:    byte "win64_x64", 0
 kw_if_gpu:       byte "if_gpu", 0
 kw_if_const:     byte "if_const", 0
 

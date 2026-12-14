@@ -2704,8 +2704,32 @@ analyze_x86_cfg_entry:
 											mem64[rec + CF_RREGS] = r0
 										end
 									else
-										t0 = 1
-										mem64[stack + frame.mode] = t0
+										a0 = mnem
+										addr.near @a1, d_xm_div
+										invoke sys.streq
+										if r0 == 0 then
+											a0 = mnem
+											addr.near @a1, d_xm_idiv
+											invoke sys.streq
+										end
+										if r0 ~= 0 then
+											t0 = XF_ALL
+											mem64[rec + CF_KFLAGS] = t0
+											t0 = 5              // rax (bit 0) | rdx (bit 2)
+											mem64[rec + CF_WREGS] = t0
+											if nops ~= 0 then
+												a0 = ops
+												invoke x86_op_read_regs
+												t0 = 5
+												r0 |= t0
+												mem64[rec + CF_RREGS] = r0
+											else
+												mem64[rec + CF_RREGS] = t0
+											end
+										else
+											t0 = 1
+											mem64[stack + frame.mode] = t0
+										end
 									end
 								end
 							end
@@ -2769,6 +2793,8 @@ d_xm_or:     byte "or",0
 d_xm_xor:    byte "xor",0
 d_xm_inc:    byte "inc",0
 d_xm_dec:    byte "dec",0
+d_xm_div:    byte "div",0
+d_xm_idiv:   byte "idiv",0
 d_xm_jrcxz:  byte "jrcxz",0
 d_xm_jecxz:  byte "jecxz",0
 d_xm_jcxz:   byte "jcxz",0
@@ -5014,6 +5040,16 @@ run_advise:
 				invoke advise_intent.check_accumulator_chain
 				a0 = ctx
 				invoke advise_intent.check_vectorization
+				a0 = ctx
+				invoke advise_intent.check_fp_gpr_bounce
+				a0 = ctx
+				invoke advise_intent.check_stack_scratch_reload
+				a0 = ctx
+				invoke advise_intent.check_unfused_setcc_branch
+				a0 = ctx
+				invoke advise_intent.check_div_in_loop
+				a0 = ctx
+				invoke advise_intent.check_pow2_imul
 			end
 
 			// 4b1. Style & idiom linter (--lint / default advise / --pin-safe)

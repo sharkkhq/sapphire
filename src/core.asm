@@ -2773,7 +2773,7 @@ parse_include_ex:
 				a3 = 0
 				a4 = -1
 				a5 = -1
-				while a3 <u 64 do
+				while a3 <u 32 do
 					t0 = mem64[a2 + a3]
 					if t0 == 0 then
 						t0 = mem64[stack + frame.toks]
