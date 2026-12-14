@@ -175,7 +175,13 @@ lookup_gpu_tag:
 .gp_ir:   byte "shader_ir", 0
 .gp_amd:  byte "amd", 0
 .gp_rdna: byte "rdna", 0
+.gp_xe:   byte "intel_xe", 0
+.gp_g9:   byte "intel_gen9", 0
+.gp_g12:  byte "intel_gen12", 0
+.gp_xe2:  byte "intel_xe2", 0
+.gp_int:  byte "intel", 0
 align 8
 .gpu_tbl:
     qword .gp_none, 0, .gp_a7xx, 1, .gp_r2, 2, .gp_r3, 3, .gp_spv, 4, .gp_ir, 5
-    qword .gp_amd, 64, .gp_rdna, 64, 0, 0
+    qword .gp_xe, 7, .gp_g9, 12, .gp_g12, 13, .gp_xe2, 14
+    qword .gp_amd, 64, .gp_rdna, 64, .gp_int, 67, 0, 0

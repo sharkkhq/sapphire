@@ -226,6 +226,9 @@ s_tgt_spirv:   byte "spirv10", 0
 s_tgt_ir:      byte "shader_ir", 0
 s_tgt_msl:     byte "apple_msl", 0
 s_tgt_xe:      byte "intel_xe", 0
+s_tgt_gen9:    byte "intel_gen9", 0
+s_tgt_gen12:   byte "intel_gen12", 0
+s_tgt_xe2:     byte "intel_xe2", 0
 s_tgt_nv80:    byte "nvidia_sm80", 0
 s_tgt_nv30:    byte "nvidia_sm30", 0
 s_tgt_nv35:    byte "nvidia_sm35", 0
@@ -531,6 +534,27 @@ is_valid_target:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_xe
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_tgt_gen9
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_tgt_gen12
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+            a0 := s_p
+            a1 := s_l
+            addr.near @a2, s_tgt_xe2
             invoke sys.streq_cstr
             if r0 ~= 0 then
                 goto .ret

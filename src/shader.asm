@@ -160,6 +160,9 @@ GPU_TGT_NVIDIA_SM80 = 8
 GPU_TGT_NVIDIA_SM30 = 9
 GPU_TGT_NVIDIA_SM35 = 10
 GPU_TGT_NVIDIA_SM50 = 11
+GPU_TGT_INTEL_GEN9  = 12
+GPU_TGT_INTEL_GEN12 = 13
+GPU_TGT_INTEL_XE2   = 14
 
 // ShAlias entry (24 bytes)
 SA_NAME  = 0
@@ -4702,16 +4705,46 @@ lower_target:
 				goto .lt_ret
 			end
 
-			// Target 7: intel_xe (delegates to std/gpu/intel/eu.asm)
+			// Targets 7, 12, 13, 14: intel_xe, intel_gen9, intel_gen12, intel_xe2 (delegates to std/gpu/intel/eu.asm)
+			t1 = 0
 			a0 = tgt
 			addr.near @a1, sh_s_tgt_xe
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				t0 = gpu_eu.ISA_XE
+				t1 = GPU_TGT_INTEL_XE
+			else
+				a0 = tgt
+				addr.near @a1, sh_s_tgt_gen9
+				invoke sys.strcaseeq
+				if r0 ~= 0 then
+					t0 = gpu_eu.ISA_GEN9
+					t1 = GPU_TGT_INTEL_GEN9
+				else
+					a0 = tgt
+					addr.near @a1, sh_s_tgt_gen12
+					invoke sys.strcaseeq
+					if r0 ~= 0 then
+						t0 = gpu_eu.ISA_GEN12
+						t1 = GPU_TGT_INTEL_GEN12
+					else
+						a0 = tgt
+						addr.near @a1, sh_s_tgt_xe2
+						invoke sys.strcaseeq
+						if r0 ~= 0 then
+							t0 = gpu_eu.ISA_XE2
+							t1 = GPU_TGT_INTEL_XE2
+						end
+					end
+				end
+			end
+			if t1 ~= 0 then
+				mem64[stack + frame.is_r3] = t0
+				mem64[stack + frame.cap_u] = t1
 				slen = mem64[sd + SD_OP_LEN]
 				t0 = slen
 				t0 <<= 9            // generous cap_bytes (512 bytes/op for multi-insn ops like pack_unorm4x8)
 				t0 += 512
-				mem64[stack + frame.cap_u] = t0
 				a0 = t0
 				invoke sys.alloc
 				out_buf = r0
@@ -4734,9 +4767,12 @@ lower_target:
 
 				addr_stack @a0, frame.sh_ir
 				a1 = out_buf
-				a2 = mem64[stack + frame.cap_u]
+				a2 = slen
+				a2 <<= 9
+				a2 += 512
 				addr_stack @a3, frame.art
-				invoke gpu_eu.lower
+				a4 = mem64[stack + frame.is_r3]
+				invoke gpu_eu.lower_isa
 				if r0 ~= 0 then
 					goto .lt_fail
 				end
@@ -4754,7 +4790,7 @@ lower_target:
 				t0 = mem32[stack + frame.art + shir.ShaderArtifact.user_cbase]
 				mem64[meta + SMETA_USER_CBASE] = t0
 				r0 = out_buf
-				a2 = GPU_TGT_INTEL_XE
+				a2 = mem64[stack + frame.cap_u]
 				goto .lt_ret
 			end
 
@@ -5460,6 +5496,9 @@ sh_s_tgt_a7:     byte "adreno_a7xx", 0
 sh_s_tgt_spv:    byte "spirv10", 0
 sh_s_tgt_msl:    byte "apple_msl", 0
 sh_s_tgt_xe:     byte "intel_xe", 0
+sh_s_tgt_gen9:   byte "intel_gen9", 0
+sh_s_tgt_gen12:  byte "intel_gen12", 0
+sh_s_tgt_xe2:    byte "intel_xe2", 0
 sh_s_tgt_nv80:   byte "nvidia_sm80", 0
 sh_s_tgt_nv30:   byte "nvidia_sm30", 0
 sh_s_tgt_nv35:   byte "nvidia_sm35", 0
@@ -5491,7 +5530,7 @@ sh_m_ea_nobits:  byte "shader 'emit ... as ...' is not allowed inside an address
 sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module alias", 0
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
-sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, intel_xe, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30)", 0
+sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30)", 0
 sh_m_ea_low:     byte "shader lowering failed for target", 0
 
 align 8

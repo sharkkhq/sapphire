@@ -53,7 +53,7 @@ shader compute pixel_ops, local=(8, 1, 1), shared=256
 end
 EOF
 
-for tgt in amd_rdna2 amd_rdna3 spirv10 adreno_a7xx apple_msl intel_xe nvidia_sm80 nvidia_sm30 nvidia_sm35 nvidia_sm50; do
+for tgt in amd_rdna2 amd_rdna3 spirv10 adreno_a7xx apple_msl intel_gen9 intel_gen12 intel_xe intel_xe2 nvidia_sm80 nvidia_sm30 nvidia_sm35 nvidia_sm50; do
     cat > "$TMP/emit_${tgt}.asm" << EOF
 import "$TMP/g3_shader.asm" as sh
 emit sh.pixel_ops as ${tgt}
@@ -129,18 +129,20 @@ for snippet in [
     assert snippet in msl_txt, f"apple_msl missing `{snippet}`:\n{msl_txt}"
 print(f"  PASS: apple_msl contains all 9 new ops ({len(msl_txt)} chars)")
 
-# 2e. Intel Xe (Gen12.5/12.7) Mesa JSON-driven decoder & static silicon hazard/SWSB linter
+# 2e. Intel EU (Gen9, Gen12, Xe, Xe2) Mesa JSON-driven decoder & static silicon hazard/SWSB linter
 import importlib.util
 eu_spec = importlib.util.spec_from_file_location("eu_emu", os.path.join(os.getcwd(), "tests", "intel_eu_emu.py"))
 eu_emu = importlib.util.module_from_spec(eu_spec)
 eu_spec.loader.exec_module(eu_emu)
-xe_data = open(os.path.join(tmp, "out_intel_xe.bin"), "rb").read()
-xe_insns = eu_emu.lint_shader(xe_data, eu_emu.ISA_XE)
-xe_mnems = {ins["mnem"] for ins in xe_insns}
-for req in ("MAD", "ASR", "IF", "ELSE", "ENDIF", "SEND", "SYNC"):
-    assert req in xe_mnems, f"intel_xe missing {req}"
-assert any(ins["mnem"] == "MOV" and ins.get("saturate", 0) == 1 for ins in xe_insns), "intel_xe missing SAT modifier on FSAT"
-print(f"  PASS: intel_xe ({len(xe_data)} bytes, {len(xe_insns)} insns) passed Mesa JSON decoder & SWSB hazard lint")
+for tgt, isa_id in [("intel_gen9", eu_emu.ISA_GEN9), ("intel_gen12", eu_emu.ISA_GEN12), ("intel_xe", eu_emu.ISA_XE), ("intel_xe2", eu_emu.ISA_XE2)]:
+    idata = open(os.path.join(tmp, f"out_{tgt}.bin"), "rb").read()
+    iinsns = eu_emu.lint_shader(idata, isa_id)
+    imnems = {ins["mnem"] for ins in iinsns}
+    req_ops = ("MAD", "ASR", "IF", "ELSE", "ENDIF", "SEND") if isa_id == eu_emu.ISA_GEN9 else ("MAD", "ASR", "IF", "ELSE", "ENDIF", "SEND", "SYNC")
+    for req in req_ops:
+        assert req in imnems, f"{tgt} missing {req}: {sorted(imnems)}"
+    assert any(ins["mnem"] == "MOV" and ins.get("saturate", 0) == 1 for ins in iinsns), f"{tgt} missing SAT modifier on FSAT"
+    print(f"  PASS: {tgt} ({len(idata)} bytes, {len(iinsns)} insns) passed Mesa JSON decoder & SWSB hazard lint")
 
 # 2f. NVIDIA SM80 (Ampere/Ada) 128-bit SASS decoder & static hazard/scoreboard linter
 import importlib.util
@@ -199,6 +201,43 @@ EOF
 done
 echo "  PASS: --gpu nvidia_sm{80,50,35,30} profiles, if_gpu nvidia, & emit as gpu.target verified byte-identical"
 
+# Verify --gpu intel_{gen9,gen12,xe,xe2} CLI profiles, gpu.* constants, if_gpu intel & emit as gpu.target
+for tgt in intel_gen9 intel_gen12 intel_xe intel_xe2; do
+    exp_wave=8
+    if [ "$tgt" = "intel_xe2" ]; then
+        exp_wave=16
+    fi
+    cat > "$TMP/intel_profile_${tgt}.asm" << EOF
+import "$TMP/g3_shader.asm" as sh
+assert gpu.IS_INTEL == 1
+assert gpu.IS_AMD == 0
+assert gpu.IS_NVIDIA == 0
+assert gpu.IS_ADRENO == 0
+assert gpu.IS_APPLE == 0
+assert gpu.SHADER_ALIGN == 64
+assert gpu.TEX_PITCH_ALIGN == 64
+assert gpu.DEPTH_ALIGN == 4096
+assert gpu.MIN_BUF_ALIGN == 64
+assert gpu.WAVE_SIZE == ${exp_wave}
+assert gpu.MAX_WG_SIZE == 1024
+assert gpu.TEX_SLOT_BYTES == 64
+if_gpu intel
+else
+    assert 0 == 1
+end
+if_gpu ${tgt}
+    lbl: emit sh.pixel_ops as gpu.target
+else
+    assert 0 == 1
+end
+assert lbl.SIZE > 0
+assert lbl.FULLREGS >= 8
+EOF
+    "$SAPPHIRE" build --target sysv_x64 --gpu "${tgt}" "$TMP/intel_profile_${tgt}.asm" -o "$TMP/out_intel_profile_${tgt}.bin"
+    cmp "$TMP/out_${tgt}.bin" "$TMP/out_intel_profile_${tgt}.bin"
+done
+echo "  PASS: --gpu intel_{gen9,gen12,xe,xe2} profiles (WAVE_SIZE 8/8/8/16), if_gpu intel, & emit as gpu.target verified byte-identical"
+
 echo "=== 3. Hydro shader intrinsics (74..82), intel_xe/apple_msl targets, & liveness vreg compaction ==="
 cat > "$TMP/hydro_g3.hydro" << 'EOF'
 shader compute compact_pixel, local=(8, 1, 1), max_vregs=12
@@ -226,7 +265,10 @@ end
 region shaders
     sh_r2: emit compact_pixel as amd_rdna2
     sh_spv: emit compact_pixel as spirv10
+    sh_gen9: emit compact_pixel as intel_gen9
+    sh_gen12: emit compact_pixel as intel_gen12
     sh_xe: emit compact_pixel as intel_xe
+    sh_xe2: emit compact_pixel as intel_xe2
     sh_msl: emit compact_pixel as apple_msl
     sh_nv: emit compact_pixel as nvidia_sm80
     sh_nv30: emit compact_pixel as nvidia_sm30
