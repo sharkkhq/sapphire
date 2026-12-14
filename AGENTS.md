@@ -1,73 +1,48 @@
-# Sapphire — Agent & Contributor Guide
+# Sapphire — Agent Guide
 
-**Abstract notation, never machine behavior.**
-Every emitted byte, register write, stack frame, and CPU/GPU instruction in Sapphire is explicit, deterministic, and statically verifiable.
+**Abstract notation, never machine behavior.** Every emitted byte, register write, stack frame, and CPU/GPU instruction is explicit, deterministic, and statically verifiable.
 
----
+## Style & Naming
+- **Plain English, prefix-free exports:** `import "path" as mod` namespaces symbols — write `map.get`, `sha256.init`, `unicode.display_width`, never `map.hm_get` or `sha256.sha256_init`.
+- **No C-isms or POSIX/GNU cruft:** Avoid `sz`/`cnt`/`ptr`/`ctx`/`buf`/`del`/`cap`/`foo_t`/`NULL` and `wcwidth`/`pread64`/`getopt`/`strcasecmp`. Use `u8..u64`, `i8..i64`, `f32`/`f64`, `usize`/`isize`, PascalCase structs, `0`/`1`, leading `_` for private helpers, `(ptr, len)` slices over C strings, and caller-owned storage over global state.
+- **Formatting:** Single literal tab (`\t`) per block level in `.asm` and `.hydro`; no ASCII-art column padding. Auto-format with `./sapphire advise --fmt --fix <file.asm>`.
 
-## Core Aesthetics & Coding Ethos
+## Sapphire Ergonomics
+- **Portable `do ... end` by default** across all 6 ABI profiles (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`): use `abi.arg0..arg5`, `abi.ret0..ret1`, `abi.t0..t1`, `abi.s0..s4`, `abi.lr`, `abi.volatile_gp`, `abi.syscall_clobbers`, `:=` elided copies, `sext*`/`zext*`, `addr.near`, `addr_stack`, `invoke`/`tail_invoke`/`invoke_ind`, and bare `sys_trap` directly inside portable `do`. Reserve `if_arch`/`if_abi` for genuine ISA intrinsics.
+- **Zero-overhead constructs:** `frame save ... locals(...) align 16`, `match`/`when` (immediates `0..4095` only), `struct Name, layout=c` + `assert Name.SIZE == ...`, `enum`, zero-byte `alias`, `dll_import` (Win32 PE32+), and `std/{elf64,macho64,pe64,host}_exe.asm` instead of hand-rolled executable headers.
+- **Imports & defaults:** Root files default to 64-bit mode (omit `if_arch x86 / bits 64 / end`). Rely on `std/` auto-resolution and `sapphire.toml` `[packages]` — never pass `-I .` or write fragile `../../` imports.
 
-1. **Plain English, minimal, and correct.** Name modules, functions, structs, and fields for what they mean in plain English. Avoid cryptic C-isms (`sz`, `cnt`, `ptr`, `ctx`, `buf`, `del`, `cap`, `foo_t`, `NULL`) and avoid POSIX/UNIX/GNU cruft (`pread64`, `wcwidth`, `strcasecmp`, `getopt`, `creat`, `errno` macros) in public APIs.
-2. **Never prefix symbols with their module name.** Sapphire imports always namespace symbols (`import "std/ds/hashmap.asm" as map`). Write `map.get`, `map.put`, `map.remove`, `sha256.init`, `qoi.encode_rgba8`, `http.parse_request` — never `map.hm_get` or `sha256.sha256_init`.
-3. **Single-tab indentation.** Use one literal tab (`\t`) per nesting level in `.asm` and `.hydro` files. Do not pad code with multi-space indentation or ASCII-art columns.
-4. **Use Sapphire's ergonomics by default:**
-	- Write portable `do ... end` with `abi.*` roles (`abi.arg0..arg5`, `abi.ret0..ret1`, `abi.t0..t1`, `abi.s0..s4`, `abi.lr`, `abi.volatile_gp`, `abi.syscall_clobbers`) rather than duplicating `if_arch x86 ... elseif_arch aarch64 ... end`.
-	- Use `frame save ... locals(...) align 16`, `match` / `when`, `struct Name, layout=c`, `enum`, zero-byte `alias`, `:=` elided copies, `sext*`/`zext*`, `addr.near`, `addr_stack`, `invoke`/`tail_invoke`/`invoke_ind`, `sys_trap` directly inside portable `do`, and `dll_import` for Win32 PE32+ imports.
-	- Use `std/elf64_exe.asm`, `std/macho64_exe.asm`, and `std/pe64_exe.asm` instead of hand-rolling executable headers.
-	- Rely on `std/` auto-resolution and `sapphire.toml` `[packages]` — do not pass `-I .` or write fragile `../../` relative imports.
-	- Root files already default to 64-bit mode — do not write `if_arch x86 / bits 64 / end` boilerplate.
-5. **Pin-safety across `std/`.** Never clobber `abi.s5` (`r15` on `sysv_x64`) or `x28` (on `aapcs64`) inside `std/` modules. Every `std/` module must pass `sapphire check --target sysv_x64,aapcs64 --contracts` cleanly under `pin rt @ sysv_x64:r15, aapcs64:x28` with 0 errors and 0 findings.
-6. **Zero bytes on import.** Every `std/` module must emit 0 bytes when imported; code and data belong in explicit `region` blocks placed only where callers write `emit`.
-7. **Reuse `std/` — never reinvent it.** Before writing a helper (hashing, LZ4/DEFLATE/Zstd, CRC32C, JSON, TOML, UTF-8, XKB, TTF, QOI, PNG, 2D blitting, `f64` math, TUI, OS syscalls), check `std/` first.
+## High-Leverage Pitfalls
+- **Reserved keywords & register names:** Never use directives/keywords (`reserve`, `fill`, `emit`, `str`, `f32`, `f64`, `push`, `pop`, `frame`, `pin`, `match`, `when`, `goto`, `continue`, `break`, `stack`) or **any x86/AArch64 register name** (`b3`, `x11`, `ch`, `al`, `sp`, `lr`, `v0`) as labels, `let` bindings, or module aliases (e.g. `as blake3`, `as x11c`, `as fb`).
+- **ABI register overlaps & limits:** On `aapcs64`, `abi.arg0`/`abi.ret0` share `x0` (`arg1`/`ret1` share `x1`) — save or `assert_distinct` before writing `ret0`. On `win64_x64`, only 4 GP arg regs exist (`abi.arg0..arg3`).
+- **Pin-safety & 0-byte import:** Reusable libraries must emit 0 bytes on import (explicit `region` + caller `emit`) and never clobber `abi.s5` (`r15` on `sysv_x64`, `x28` on AArch64).
 
----
+## Consumer Rules (`std/`, GPU, Hydro)
+- **Reuse `std/` first:** Look up existing modules in `std/manifest.toml`. Prefer unified cross-OS facades (`std/os/{audio,fs,io,net,poll,proc,sync,thread,time,vm,watch,window}.asm`, `std/crypto/random.asm`, `std/host_exe.asm`) and `import "exe/..."` for EXE1.
+- **Portable GPU shaders:** Declare `shader compute|vertex|fragment <name> ... end` (0 bytes), lower via `emit <name> as gpu.target`, and `import "std/gpu/backend.asm" as gpu` (`emit gpu.{core,compute,text,gfx}` across AMD RDNA2/3, Adreno A7xx, Apple MSL, Intel Gen9/Gen12/Xe/Xe2, NVIDIA SM30–SM80, SPIR-V). Use `<lbl>.*` and `gpu.*` metadata constants.
+- **Hydro (`.hydro`) unimplemented-spec guard:** Do **not** write or emit `pin`, fixed vectors/swizzles (`f32x2..4`, `u32x2..4`, `i32x2..4`), `shader vertex`/`fragment`, `texture`, `defer`, `union`, or function pointers — they are planned in `docs/hydro-*.md` but unimplemented in `./hydro`. Read `tools/hydro/AGENTS.md` before writing `.hydro` code.
 
 ## Repository Map
+- `src/` — Self-hosted toolchain (`./sapphire`): assembler, disassembler, ELF64/EXE1 writers, GPU shaders, `check`/`advise`/`--fmt`/`--fix`.
+- `bootstrap/` — C17 Stage-0 seed git submodule (`sharkkhq/kyogre-c17`).
+- `exe/` — Verifiable EXE1 format & libraries git submodule (`sharkkhq/exe`, package `exe`).
+- `std/` — Freestanding (L0/L1/SIMD) and OS/GPU (L2) standard library; live index in `std/manifest.toml`.
+- `tools/hydro/` — Pure-assembly Hydro compiler (`./hydro`, package `hydro`).
+- `tools/defogger/` & `tools/gpu-specgen/` — Pure-assembly CPU/GPU debugger (`./defogger`, package `defogger`) & KHD register table generator.
+- `tools/sapphire_fuzz/`, `examples/`, `tests/`, `docs/`, `sapphire.toml` — Native fuzzer (`fuzz`), showcases (`aquarium`), tiered test runner (`tools/run_suites.py`), specs, workspace packages.
 
-| Path | What lives here |
-| --- | --- |
-| `src/` | Self-hosted portable-assembly toolchain (`./sapphire`): assembler, disassembler, ELF64/EXE writers, GPU shader compiler, `advise`/`check` contract engine |
-| `bootstrap/` | C17 Stage-0 seed **git submodule** (`sharkkhq/sapphire-c17`). Any language/syntax change in `src/` that `bootstrap` must assemble needs matching C17 parity committed & pushed in `bootstrap/` first, then submodule bump in `sapphire`. |
-| `std/` | Freestanding & OS standard library (Layer 0 ABI/types, Layer 1 freestanding, Layer 1 SIMD, Layer 2 OS/GPU/windowing) |
-| `tools/hydro/` | Pure-assembly Hydro compiler (`./hydro`, portable `sysv_x64` & `aapcs64`) |
-| `tools/defogger/` | Pure-assembly CPU/GPU debugger, tracer & time-travel replay tool (`./defogger`, imported via `import "defogger/..."`) |
-| `tools/sapphire_fuzz/` | Dual-arch native fuzzer (`./sapphire_fuzz`, portable `sysv_x64` & `aapcs64`) |
-| `tools/gpu-specgen/` | Go generator for Defogger KHD binary GPU register tables (enforced by `diff -u` in `test_khd.sh` & `test_gpuperf.sh`) |
-| `examples/` | Bare-metal showcases: cross-GPU compute (`compute_ppm`, `sgemm_atomic`, `raytrace_3d`), Aquarium, HTTP/TLS/crypto, Vulkan/D3D12 |
-| `tests/` | Parallel tiered test suites (`tools/run_suites.py`), ISA oracles, self-host fixed-point, difftests, Hydro, Defogger, GPU/GFX |
-| `docs/` | Specifications for language, portable `do`, ABI profiles, contracts, GPU shaders, Hydro, Defogger |
-| `sapphire.toml` | Workspace `[packages]` manifest (`defogger`, `hydro`, `fuzz`, `aquarium`) |
-
----
-
-## Build & Verification Cheat Sheet
-
+## Build & Verification
 ```bash
-make                        # Bootstrap & verify byte-identical ./sapphire (s1 == s2)
-make bootstrap              # Rebuild C17 seed in bootstrap/
-make hydro                  # Build ./hydro
-make defogger               # Build ./defogger
-make sapphire_fuzz && make fuzz  # Build & run native $(HOST_ABI) fuzzer
-make aquarium               # Build Aquarium GPU showcase
-
-make check                  # Fast parallel verification gate (~45s, 79 suites)
-make test-selfhost          # Stage 0 -> 1 -> 2 -> 3 byte-identical fixed point (x64 & a64)
-make test-std               # Core std/ dual-arch parity & runtime tests
-make test-gpu               # GPU shaders, AMD RDNA2/3, Adreno, Wayland/X11 & Aquarium
-make test-gfx               # 2D/3D GFX, QOI/PNG/TTF/glTF, Vulkan/D3D12
-make test-hydro             # Hydro dual-ABI contract proofs & E2E tests
-SAPPHIRE=./sapphire bash tests/defogger/test_advise_gate.sh  # All 37 Defogger contract gates
+make                                                                  # Bootstrap & verify byte-identical ./sapphire (s1 == s2)
+make check                                                            # Fast parallel verification gate (tools/run_suites.py --tier check)
+make check-full                                                       # Full pre-push gate (ISA --full, gpu, gfx, asan, fuzz, defogger)
+make test-selfhost | test-std | test-gpu | test-gfx | test-hydro      # Domain test suites
+./sapphire check --target sysv_x64,aapcs64 --contracts --lint --fmt <file.asm>  # Strict gate: 0 violated, 0 unproven, 0 findings
+./sapphire advise --diff <file.asm>                                   # Preview safe autofixes & formatting; --fix applies
 ```
 
-**Contract gate rule:** Always verify modified `.asm` with `./sapphire check --target sysv_x64,aapcs64 --contracts <file.asm>` (expect **0 violated, 0 unproven, 0 findings**). When working on `src/` in parallel with other tasks, build into `/tmp/opencode/` rather than overwriting `./sapphire`.
-
----
-
-## Project Skills (`.opencode/skills/`)
-
-Load the relevant skill before non-trivial work in its domain:
-
-- **`sapphire-style`** — Complete coding style guide: single-tab formatting, plain-English naming, no C-isms or POSIX/GNU cruft, full Sapphire ergonomics, reserved keywords & pitfalls.
-- **`sapphire-stdlib`** — Complete `std/` module map (Layers 0–2), unified cross-OS façades, authoring rules, pin-safety, `// hydro:` FFI annotations, and dual-arch test templates.
-- **`sapphire-compiler`** — Self-hosting `src/` + `bootstrap/` submodule workflow, table-driven encoder/disassembler patterns, ISA oracle sweeps, and difftest rules.
-- **`sapphire-gpu-hydro-defogger`** — Portable GPU shaders & unified `std/gpu/backend.asm`, Hydro compiler & codegen conventions, Defogger modular architecture & live GPU kernel-hazard rules.
+## Subtree Guides (Read Before Editing)
+- `src/**` or `bootstrap/**` → `src/AGENTS.md`
+- `std/**` → `std/AGENTS.md`
+- `tools/hydro/**` or any `*.hydro` (including `tests/hydro/`) → `tools/hydro/AGENTS.md`
+- `tools/defogger/**` or `tools/gpu-specgen/**` → `tools/defogger/AGENTS.md`
