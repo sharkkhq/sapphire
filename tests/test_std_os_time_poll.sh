@@ -44,9 +44,14 @@ echo "PASS: Direct 6-ABI --contracts --lint --fmt --pin-safe gates passed with 0
 
 echo "=== 3. Combined 6-ABI Emitted Pin-Safe Contract Proofs ==="
 cat > "$TMP/pin_6abi.asm" <<'EOF'
-pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, darwin_x64:r15
+pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, darwin_x64:r15, win64_x64:r15, win64_a64:x28
+import "std/atomic.asm" as atom
+import "std/os/sync.asm" as os_sync
+import "std/os/io.asm" as os_io
 import "std/os/poll.asm" as poll
 import "std/os/time.asm" as os_time
+import "std/os/proc.asm" as os_proc
+import "std/os/thread.asm" as os_thr
 
 if_abi darwin
 	org 0x100000000
@@ -56,16 +61,33 @@ else
 	org 0x400000
 end
 
+emit atom.text
+emit os_sync.text
+emit os_io.text
 emit poll.text
 emit os_time.text
+emit os_proc.text
+emit os_thr.text
 
 if_abi win64
+	emit os_sync.iat
+	emit os_io.iat
 	emit poll.iat
 	emit os_time.iat
+	emit os_proc.iat
+	emit os_thr.iat
+	emit os_sync.idt
+	emit os_io.idt
 	emit poll.idt
 	emit os_time.idt
+	emit os_proc.idt
+	emit os_thr.idt
+	emit os_sync.rdata
+	emit os_io.rdata
 	emit poll.rdata
 	emit os_time.rdata
+	emit os_proc.rdata
+	emit os_thr.rdata
 end
 EOF
 

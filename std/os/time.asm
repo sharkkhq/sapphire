@@ -212,7 +212,6 @@ if_abi linux
 	end
 elseif_abi darwin
 	import "../abi/darwin.asm" as dar
-	import "darwin.asm" as impl
 
 	_DAR_SYS_SELECT       = 93
 	_DAR_SYS_GETTIMEOFDAY = 116
@@ -226,7 +225,14 @@ elseif_abi darwin
 	assert _DarTimeval.tv_sec == 0
 	assert _DarTimeval.tv_usec == 8
 
-	alias clock_monotonic_ns = impl.clock_monotonic_ns
+	// hydro: function clock_monotonic_ns(): u64
+	contract clock_monotonic_ns
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+		stack_max 0
+		stack_net 0
+	end
 
 	// hydro: function clock_realtime_ns(): u64
 	contract clock_realtime_ns
@@ -256,11 +262,30 @@ elseif_abi darwin
 	end
 
 	region text, align=16
-		emit impl.text
 
 	if_arch aarch64
 		align 4
-		// clock_realtime_ns() -> x0=UTC Unix epoch nanoseconds (or 0 on error)
+		// clock_monotonic_ns() -> x0=monotonic nanoseconds (zero-syscall EL0 cntvct_el0/cntfrq_el0)
+		// Overflow-safe: sec = cnt / frq; rem = cnt % frq; ns = sec * 1_000_000_000 + (rem * 1_000_000_000) / frq.
+		clock_monotonic_ns:
+			isb
+			mrs x0, cntvct_el0
+			mrs x1, cntfrq_el0
+			cbz x1, .cmn_zero
+			udiv x2, x0, x1
+			msub x3, x2, x1, x0
+			movi x4, 1000000000
+			mul x2, x2, x4
+			mul x3, x3, x4
+			udiv x3, x3, x1
+			add x0, x2, x3
+			ret
+		.cmn_zero:
+			mov x0, 0
+			ret
+
+			align 4
+			// clock_realtime_ns() -> x0=UTC Unix epoch nanoseconds (or 0 on error)
 		clock_realtime_ns:
 			frame locals(tv: _DarTimeval), align 16
 				str xzr, [sp, frame.tv + 0]
@@ -294,7 +319,7 @@ elseif_abi darwin
 			frame save x29, x30, x19, locals(tv: _DarTimeval), align 16
 				mov x19, x0
 			.dsu_lp:
-				bl impl.clock_monotonic_ns
+				bl clock_monotonic_ns
 				cmp x0, x19
 				b.hs .dsu_ok
 				sub x1, x19, x0
@@ -337,7 +362,7 @@ elseif_abi darwin
 			cbz x0, .dsn_zero
 			frame save x29, x30, x19, align 16
 				mov x19, x0
-				bl impl.clock_monotonic_ns
+				bl clock_monotonic_ns
 				adds x0, x0, x19
 				b.cc .dsn_go
 				mov x0, -1
@@ -350,6 +375,33 @@ elseif_abi darwin
 			ret
 
 		elseif_arch x86_64
+			align 16
+			// clock_monotonic_ns() -> rax=monotonic nanoseconds via XNU commpage TSC timebase
+			// _COMM_PAGE_TIME_DATA_START = 0x00007fffffe00050:
+			//   +0x00 _NT_TSC_BASE (u64), +0x08 _NT_SCALE (u32), +0x0c _NT_SHIFT (u32),
+			//   +0x10 _NT_NS_BASE (u64), +0x18 _NT_GENERATION (u32).
+		clock_monotonic_ns:
+			mov r8, 0x00007fffffe00050
+		.cmn_retry:
+			mov esi, [r8 + 0x18]            // gen = _NT_GENERATION
+			test esi, esi
+			jz .cmn_retry
+			lfence
+			rdtsc
+			shl rdx, 32
+			or rax, rdx                     // tsc
+			sub rax, [r8 + 0x00]            // delta = tsc - _NT_TSC_BASE
+			mov ecx, [r8 + 0x0c]            // _NT_SHIFT
+			and ecx, 0x1f
+			shl rax, cl                     // delta <<= (_NT_SHIFT & 0x1f)
+			mov edx, [r8 + 0x08]            // _NT_SCALE (zero-extended u32)
+			mul rdx                         // rdx:rax = delta * _NT_SCALE
+			shrd rax, rdx, 32               // (lo >> 32) | (hi << 32)
+			add rax, [r8 + 0x10]            // + _NT_NS_BASE
+			cmp [r8 + 0x18], esi
+			jne .cmn_retry
+			ret
+
 			align 16
 			// clock_realtime_ns() -> rax=UTC Unix epoch nanoseconds (or 0 on error)
 		clock_realtime_ns:
@@ -384,7 +436,7 @@ elseif_abi darwin
 			frame save rbx, locals(tv: _DarTimeval), align 16
 				mov rbx, rdi
 			.dsu_lp:
-				call impl.clock_monotonic_ns
+				call clock_monotonic_ns
 				cmp rax, rbx
 				jae .dsu_ok
 				mov rcx, rbx
@@ -431,7 +483,7 @@ elseif_abi darwin
 			jz .dsn_zero
 			frame save rbx, align 16
 				mov rbx, rdi
-				call impl.clock_monotonic_ns
+				call clock_monotonic_ns
 				add rax, rbx
 				jnc .dsn_go
 				mov rax, -1
