@@ -106,8 +106,11 @@ struct ContractCheckCtx
 	viol_clob:      u64         // ClobOrigin* snapshot (512 B) for first read violation
 	step_limit:     u64         // effective per-function step budget (default 32768)
 	edges:          u64         // modeled CFG edges traversed in current contract
+	own_peak:       u64         // own-frame peak stack depth (excludes callee stack_max)
+	saw_sp_copy:    u64         // 1 if function copied rsp/sp into a GP register
+	saw_probe:      u64         // 1 if function executed a 4096-byte page probe or chkstk
 end
-assert ContractCheckCtx.SIZE == 1296
+assert ContractCheckCtx.SIZE == 1320
 CCC_CTX            = ContractCheckCtx.ctx
 CCC_CONTRACTS      = ContractCheckCtx.contracts
 CCC_CONTRACT_LEN   = ContractCheckCtx.contract_len
@@ -163,6 +166,9 @@ CCC_IN_WL          = ContractCheckCtx.in_wl
 CCC_VIOL_CLOB      = ContractCheckCtx.viol_clob
 CCC_STEP_LIMIT     = ContractCheckCtx.step_limit
 CCC_EDGES          = ContractCheckCtx.edges
+CCC_OWN_PEAK       = ContractCheckCtx.own_peak
+CCC_SAW_SP_COPY    = ContractCheckCtx.saw_sp_copy
+CCC_SAW_PROBE      = ContractCheckCtx.saw_probe
 CCC_SIZE           = ContractCheckCtx.SIZE
 
 // Step helper return codes
@@ -3459,6 +3465,10 @@ cc_propagate:
 				t1 = mem64[ccc + CCC_PEAK_STACK]
 				if t0 >u t1 then
 					mem64[ccc + CCC_PEAK_STACK] = t0
+				end
+				t1 = mem64[ccc + CCC_OWN_PEAK]
+				if t0 >u t1 then
+					mem64[ccc + CCC_OWN_PEAK] = t0
 				end
 			end
 
@@ -8110,6 +8120,74 @@ cc_eval_and_report:
 			mem64[stack + frame.pcla + PCLA_DETAIL] = det
 			addr_stack @a0, frame.pcla
 			invoke print_contract_line
+
+			// Win64 guard-page probe check for own-frame stack allocation >= 4096
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_WIN64_X64 then
+				goto .cer_w64_chk
+			end
+			if t0 == sapphire.ABI_WIN64_A64 then
+				.cer_w64_chk:
+				t0 = mem64[ccc + CCC_OWN_PEAK]
+				movi @t1, 4096
+				if t0 >=u t1 then
+					t0 = mem64[ccc + CCC_SAW_PROBE]
+					if t0 == 0 then
+						addr.near @a0, d_r_w64_probe
+						invoke advise.is_rule_hidden
+						if r0 ~= 0 then
+							goto .cer_done
+						end
+						a0 = mem64[cd + sapphire.CT_FILE]
+						a1 = mem64[cd + sapphire.CT_LINE]
+						addr.near @a2, d_r_w64_probe
+						invoke advise.is_suppressed_at
+						if r0 ~= 0 then
+							goto .cer_done
+						end
+						invoke advise.sb_begin
+						sb = r0
+						addr.near @a0, d_s_w64p_1
+						invoke advise.sb_cstr
+						a0 = mod_nm
+						invoke advise.sb_cstr
+						a0 = '.'
+						invoke advise.sb_ch
+						a0 = mem64[cd + sapphire.CT_NAME]
+						invoke advise.sb_cstr
+						addr.near @a0, d_s_w64p_2
+						invoke advise.sb_cstr
+						a0 = mem64[ccc + CCC_OWN_PEAK]
+						invoke advise.sb_u64
+						addr.near @a0, d_s_w64p_3
+						invoke advise.sb_cstr
+						a0 = sb
+						invoke advise.sb_end
+						mem64[stack + frame.msg] = r0
+
+						t0 = mem64[ccc + CCC_CTX]
+						mem64[stack + frame.pfa + PFA_CTX] = t0
+						addr.near @t0, d_r_w64_probe
+						mem64[stack + frame.pfa + PFA_RULE] = t0
+						t0 = mem64[cd + sapphire.CT_FILE]
+						mem64[stack + frame.pfa + PFA_FILE] = t0
+						t0 = mem64[cd + sapphire.CT_LINE]
+						mem64[stack + frame.pfa + PFA_LINE] = t0
+						t0 = mem64[stack + frame.msg]
+						mem64[stack + frame.pfa + PFA_MSG] = t0
+						addr.near @t0, d_s_w64p_act
+						mem64[stack + frame.pfa + PFA_ACT] = t0
+						addr.near @t0, d_s_w64p_can
+						mem64[stack + frame.pfa + PFA_CAN] = t0
+						addr.near @t0, d_s_w64p_evs
+						mem64[stack + frame.pfa + PFA_EVS] = t0
+						addr.near @t0, d_s_w64p_cs
+						mem64[stack + frame.pfa + PFA_CS] = t0
+						addr_stack @a0, frame.pfa
+						invoke cc_push_finding
+					end
+				end
+			end
 			goto .cer_done
 
 			.cer_violated:
@@ -8480,10 +8558,10 @@ align 4
 check_contracts:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0
+		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1296], pcla: u8[56]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1320], pcla: u8[56]), align 16
 			addr_stack @ccc, frame.ctx_buf
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -8797,6 +8875,9 @@ check_contracts:
 			mem64[ccc + CCC_RET_IN_NR] = t0
 			mem64[ccc + CCC_STEPS] = t0
 			mem64[ccc + CCC_EDGES] = t0
+			mem64[ccc + CCC_OWN_PEAK] = t0
+			mem64[ccc + CCC_SAW_SP_COPY] = t0
+			mem64[ccc + CCC_SAW_PROBE] = t0
 			mem64[ccc + CCC_VAL_ERR] = t0
 			mem64[ccc + CCC_READ_VIOL_IDX] = t0
 			mem64[ccc + CCC_READ_VIOL_ST] = t0
@@ -8879,12 +8960,16 @@ check_contracts:
 			mem64[ccc + CCC_PRIOR_MREGS] = t0
 			mem64[ccc + CCC_PRIOR_MVECS] = t1
 
-			// Update peak_stack
+			// Update peak_stack & own_peak
 			t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 			if t0 >=s 0 then
 				t1 = mem64[ccc + CCC_PEAK_STACK]
 				if t0 >u t1 then
 					mem64[ccc + CCC_PEAK_STACK] = t0
+				end
+				t1 = mem64[ccc + CCC_OWN_PEAK]
+				if t0 >u t1 then
+					mem64[ccc + CCC_OWN_PEAK] = t0
 				end
 			end
 
@@ -8942,6 +9027,95 @@ check_contracts:
 				t1 = sb
 				t1 += a64_enc.AI_OPS
 				mem64[ccc + CCC_OPS] = t1
+
+				// Win64 ARM64 4 KiB page-probe / chkstk detector
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == sapphire.ABI_WIN64_A64 then
+					t0 = mem64[ccc + CCC_SAW_PROBE]
+					if t0 == 0 then
+						t1 = mem64[ccc + CCC_NOPS]
+						if t1 == 2 then
+							a0 = mem64[ccc + CCC_MNEM]
+							addr.near @a1, advise.m_mov
+							invoke sys.streq
+							if r0 ~= 0 then
+								a0 = mem64[ccc + CCC_OPS]
+								a0 += a64_enc.AO_SIZE
+								t0 = mem64[a0 + a64_enc.AO_KIND]
+								if t0 == a64_enc.AOP_REG then
+									t0 = mem64[a0 + a64_enc.AO_A]
+									if t0 == a64_enc.RCLS_SP then
+										t0 = 1
+										mem64[ccc + CCC_SAW_SP_COPY] = t0
+									end
+								end
+							end
+						elseif t1 == 3 then
+							a0 = mem64[ccc + CCC_MNEM]
+							addr.near @a1, advise.m_add
+							invoke sys.streq
+							if r0 ~= 0 then
+								a0 = mem64[ccc + CCC_OPS]
+								a0 += a64_enc.AO_SIZE
+								t0 = mem64[a0 + a64_enc.AO_KIND]
+								if t0 == a64_enc.AOP_REG then
+									t0 = mem64[a0 + a64_enc.AO_A]
+									if t0 == a64_enc.RCLS_SP then
+										t0 = 1
+										mem64[ccc + CCC_SAW_SP_COPY] = t0
+									end
+								end
+							else
+								t0 = mem64[ccc + CCC_SAW_SP_COPY]
+								if t0 ~= 0 then
+									a0 = mem64[ccc + CCC_MNEM]
+									addr.near @a1, advise.m_sub
+									invoke sys.streq
+									if r0 ~= 0 then
+										a0 = mem64[ccc + CCC_OPS]
+										a0 += AO_SIZE_2
+										t0 = mem64[a0 + a64_enc.AO_KIND]
+										if t0 == a64_enc.AOP_IMM then
+											a1 = mem64[a0 + a64_enc.AO_E]
+											a0 = st
+											invoke advise.eval_pure_i64
+											if r1 ~= 0 then
+												movi @t0, 4096
+												if r0 == t0 then
+													t0 = 1
+													mem64[ccc + CCC_SAW_PROBE] = t0
+												end
+											end
+										end
+									end
+								end
+							end
+						elseif t1 == 1 then
+							a0 = mem64[ccc + CCC_MNEM]
+							addr.near @a1, advise.m_bl
+							invoke sys.streq
+							if r0 ~= 0 then
+								a0 = mem64[ccc + CCC_OPS]
+								t0 = mem64[a0 + a64_enc.AO_KIND]
+								if t0 == a64_enc.AOP_IMM then
+									a0 = mem64[a0 + a64_enc.AO_E]
+									if a0 ~= 0 then
+										t0 = mem64[a0 + sapphire.EX_KIND]
+										if t0 == sapphire.EXPR_SYM then
+											a0 = mem64[a0 + sapphire.EX_B]
+											addr.near @a1, d_s_chkstk
+											invoke sys.streq
+											if r0 ~= 0 then
+												t0 = 1
+												mem64[ccc + CCC_SAW_PROBE] = t0
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
 
 				a0 = ccc
 				a0 += CCC_CUR
@@ -9008,6 +9182,117 @@ check_contracts:
 				t1 = sb
 				t1 += x86_enc.XI_OPS
 				mem64[ccc + CCC_OPS] = t1
+
+				// Win64 x86-64 4 KiB page-probe / chkstk detector
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == sapphire.ABI_WIN64_X64 then
+					t0 = mem64[ccc + CCC_SAW_PROBE]
+					if t0 == 0 then
+						t1 = mem64[ccc + CCC_NOPS]
+						if t1 == 2 then
+							a0 = mem64[ccc + CCC_MNEM]
+							addr.near @a1, advise.m_mov
+							invoke sys.streq
+							if r0 ~= 0 then
+								a0 = mem64[ccc + CCC_OPS]
+								a0 += x86_enc.XO_SIZE
+								t0 = mem64[a0 + x86_enc.XO_KIND]
+								if t0 == x86_enc.XOP_REG then
+									t0 = mem64[a0 + x86_enc.XO_RCLS]
+									if t0 == x86_enc.XR_GP64 then
+										t0 = mem64[a0 + x86_enc.XO_RNUM]
+										if t0 == 4 then
+											t0 = 1
+											mem64[ccc + CCC_SAW_SP_COPY] = t0
+										end
+									end
+								end
+							else
+								a0 = mem64[ccc + CCC_MNEM]
+								addr.near @a1, d_xm_lea
+								invoke sys.streq
+								if r0 ~= 0 then
+									a0 = mem64[ccc + CCC_OPS]
+									a0 += x86_enc.XO_SIZE
+									t0 = mem64[a0 + x86_enc.XO_KIND]
+									if t0 == x86_enc.XOP_MEM then
+										t0 = mem64[a0 + x86_enc.XO_BASE_CLS]
+										if t0 == x86_enc.XR_GP64 then
+											t0 = mem64[a0 + x86_enc.XO_BASE_NUM]
+											if t0 == 4 then
+												t0 = 1
+												mem64[ccc + CCC_SAW_SP_COPY] = t0
+											end
+										end
+									end
+								else
+									t0 = mem64[ccc + CCC_SAW_SP_COPY]
+									if t0 ~= 0 then
+										a0 = mem64[ccc + CCC_MNEM]
+										addr.near @a1, advise.m_sub
+										invoke sys.streq
+										if r0 ~= 0 then
+											a0 = mem64[ccc + CCC_OPS]
+											t0 = mem64[a0 + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_REG then
+												t0 = mem64[a0 + x86_enc.XO_RCLS]
+												if t0 == x86_enc.XR_GP64 then
+													t0 = mem64[a0 + x86_enc.XO_RNUM]
+													if t0 ~= 4 then
+														a0 += x86_enc.XO_SIZE
+														t0 = mem64[a0 + x86_enc.XO_KIND]
+														if t0 == x86_enc.XOP_IMM then
+															a1 = mem64[a0 + x86_enc.XO_BASE_CLS]
+															a0 = st
+															invoke advise.eval_pure_i64
+															if r1 ~= 0 then
+																movi @t0, 4096
+																if r0 == t0 then
+																	t0 = 1
+																	mem64[ccc + CCC_SAW_PROBE] = t0
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						elseif t1 == 1 then
+							a0 = mem64[ccc + CCC_MNEM]
+							addr.near @a1, d_xm_call
+							invoke sys.streq
+							if r0 ~= 0 then
+								a0 = mem64[ccc + CCC_OPS]
+								t0 = mem64[a0 + x86_enc.XO_KIND]
+								if t0 == x86_enc.XOP_IMM then
+									a0 = mem64[a0 + x86_enc.XO_BASE_CLS]
+									if a0 ~= 0 then
+										t0 = mem64[a0 + sapphire.EX_KIND]
+										if t0 == sapphire.EXPR_SYM then
+											a0 = mem64[a0 + sapphire.EX_B]
+											addr.near @a1, d_s_chkstk
+											invoke sys.streq
+											if r0 == 0 then
+												a0 = mem64[ccc + CCC_OPS]
+												a0 = mem64[a0 + x86_enc.XO_BASE_CLS]
+												a0 = mem64[a0 + sapphire.EX_B]
+												addr.near @a1, d_s_chkstk_ms
+												invoke sys.streq
+											end
+											if r0 ~= 0 then
+												t0 = 1
+												mem64[ccc + CCC_SAW_PROBE] = t0
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
 
 				a0 = ccc
 				a0 += CCC_CUR
@@ -9080,6 +9365,10 @@ check_contracts:
 					t1 = mem64[ccc + CCC_PEAK_STACK]
 					if t0 >u t1 then
 						mem64[ccc + CCC_PEAK_STACK] = t0
+					end
+					t1 = mem64[ccc + CCC_OWN_PEAK]
+					if t0 >u t1 then
+						mem64[ccc + CCC_OWN_PEAK] = t0
 					end
 				end
 			end
@@ -9171,6 +9460,10 @@ check_contracts:
 											t1 = mem64[ccc + CCC_PEAK_STACK]
 											if t0 >u t1 then
 												mem64[ccc + CCC_PEAK_STACK] = t0
+											end
+											t1 = mem64[ccc + CCC_OWN_PEAK]
+											if t0 >u t1 then
+												mem64[ccc + CCC_OWN_PEAK] = t0
 											end
 										end
 
@@ -9514,6 +9807,18 @@ d_xm_vpextrq:     byte "vpextrq",0
 
 d_r_cviol:   byte "contract-violation", 0
 d_r_cunpr:   byte "contract-unproven", 0
+d_r_w64_probe: byte "win64-stack-probe-missing", 0
+d_xm_lea:      byte "lea", 0
+d_xm_call:     byte "call", 0
+d_s_chkstk:    byte "__chkstk", 0
+d_s_chkstk_ms: byte "___chkstk_ms", 0
+d_s_w64p_1:    byte "Function `", 0
+d_s_w64p_2:    byte "` allocates ", 0
+d_s_w64p_3:    byte " own stack bytes on Win64 (>= 4096) without a 4096-byte guard-page probe loop.", 0
+d_s_w64p_act:  byte "unprobed Win64 stack frame >= 4096 bytes", 0
+d_s_w64p_can:  byte "probe every 4096-byte page downward before subtracting rsp/sp", 0
+d_s_w64p_evs:  byte "Windows stack guard page requires touching each 4 KiB page in order", 0
+d_s_w64p_cs:   byte "Win64 ABI safety (prevents silent STATUS_STACK_OVERFLOW)", 0
 d_s_empty:   byte "", 0
 d_s_semi:    byte "; ", 0
 d_s_ct_unpl1: byte "contract target label '", 0

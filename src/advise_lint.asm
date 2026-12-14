@@ -278,6 +278,14 @@ contract check_manual_iat
 	stack_net 0
 end
 
+contract check_win64_shadow_rsp
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
+	stack_net 0
+end
+
 contract run_lint
 	inputs    abi.arg0, abi.arg1, state
 	outputs   none
@@ -4639,12 +4647,329 @@ run_lint:
 								a3 = mem64[stack + frame.nlines]
 								a4 = 0
 								invoke check_manual_iat
+
+								a0 = ctx
+								a1 = file
+								a2 = mem64[stack + frame.tlines]
+								a3 = mem64[stack + frame.nlines]
+								invoke check_win64_shadow_rsp
 							end
 						end
 					end
 				end
 				midx += 1
 			end
+		end
+		ret
+	end
+
+// ============================================================================
+// Win64 Shadow-Space Raw RSP Access Inside `frame locals(...)`
+// ============================================================================
+
+align 4
+// check_win64_shadow_rsp(arg0=ctx, arg1=file, arg2=tlines, arg3=nlines)
+check_win64_shadow_rsp:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, file @ abi.s1, lines @ abi.s2, nlines @ abi.s3, i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, tok_p: u64, tok_n: u64, btop: u64, loc_cnt: u64, bpos: u64, bend: u64, has_sp: u64, has_fr: u64, off_val: u64, blk_stk: u8[64]), align 16
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 ~= sapphire.ABI_WIN64_X64 then
+				goto .w64_done
+			end
+			ctx = a0
+			file = a1
+			lines = a2
+			nlines = a3
+
+			t0 = 0
+			mem64[stack + frame.btop] = t0
+			mem64[stack + frame.loc_cnt] = t0
+			i = 0
+			while i <s nlines do
+				t0 = i
+				t0 <<= 4
+				t0 += lines
+				r0 = mem64[t0 + advise_fix.LS_PTR]
+				r1 = mem64[t0 + advise_fix.LS_LEN]
+				mem64[stack + frame.cptr] = r0
+				mem64[stack + frame.clen] = r1
+				if r1 == 0 then
+					i += 1
+					continue
+				end
+				a0 := r0
+				a1 := r1
+				a2 = 0
+				invoke next_tok_span
+				mem64[stack + frame.pos] = a3
+				mem64[stack + frame.tok_p] = r0
+				mem64[stack + frame.tok_n] = r1
+
+				// Track nested `frame ... end` and other block openers
+				a0 := r0
+				a1 := r1
+				addr.near @a2, kw_frame
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					// Check whether this `frame` line contains `locals`
+					t0 = 1
+					mem64[stack + frame.has_fr] = t0
+					.w64_flp:
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					a2 = mem64[stack + frame.pos]
+					invoke next_tok_span
+					if r1 == 0 then
+						goto .w64_fpush
+					end
+					mem64[stack + frame.pos] = a3
+					a0 := r0
+					a1 := r1
+					addr.near @a2, kw_locals
+					invoke advise_fmt.tok_eq
+					if r0 ~= 0 then
+						t0 = 2
+						mem64[stack + frame.has_fr] = t0
+						goto .w64_fpush
+					end
+					goto .w64_flp
+					.w64_fpush:
+					t0 = mem64[stack + frame.btop]
+					if t0 <s 64 then
+						addr_stack @a0, frame.blk_stk
+						t1 = mem64[stack + frame.has_fr]
+						mem8[a0 + t0] = t1
+						if t1 == 2 then
+							t1 = mem64[stack + frame.loc_cnt]
+							t1 += 1
+							mem64[stack + frame.loc_cnt] = t1
+						end
+						t0 += 1
+						mem64[stack + frame.btop] = t0
+					end
+					i += 1
+					continue
+				end
+
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_end
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.btop]
+					if t0 >s 0 then
+						t0 -= 1
+						mem64[stack + frame.btop] = t0
+						addr_stack @a0, frame.blk_stk
+						t1 = mem8[a0 + t0]
+						if t1 == 2 then
+							t1 = mem64[stack + frame.loc_cnt]
+							if t1 >s 0 then
+								t1 -= 1
+								mem64[stack + frame.loc_cnt] = t1
+							end
+						end
+					end
+					i += 1
+					continue
+				end
+
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, tbl_block_open
+				invoke advise_fmt.tok_in_tbl
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.btop]
+					if t0 <s 64 then
+						addr_stack @a0, frame.blk_stk
+						t1 = 0
+						mem8[a0 + t0] = t1
+						t0 += 1
+						mem64[stack + frame.btop] = t0
+					end
+				end
+
+				// Inside `frame ... locals(...)`: scan `[...]` for raw `rsp`/`stack` without `frame.`
+				t0 = mem64[stack + frame.loc_cnt]
+				if t0 == 0 then
+					i += 1
+					continue
+				end
+
+				a0 = mem64[stack + frame.cptr]
+				a1 = mem64[stack + frame.clen]
+				t0 = 0
+				while t0 <s a1 do
+					t1 = mem8[a0 + t0]
+					if t1 == '[' then
+						t0 += 1
+						mem64[stack + frame.bpos] = t0
+						while t0 <s a1 do
+							t1 = mem8[a0 + t0]
+							if t1 == ']' then
+								break
+							end
+							t0 += 1
+						end
+						mem64[stack + frame.bend] = t0
+						t1 = 0
+						mem64[stack + frame.has_sp] = t1
+						mem64[stack + frame.has_fr] = t1
+						mem64[stack + frame.off_val] = t1
+						.w64_blp:
+						a0 = mem64[stack + frame.cptr]
+						a1 = mem64[stack + frame.bend]
+						a2 = mem64[stack + frame.bpos]
+						if a2 >=s a1 then
+							goto .w64_bdone
+						end
+						invoke next_tok_span
+						if r1 == 0 then
+							goto .w64_bdone
+						end
+						mem64[stack + frame.bpos] = a3
+						mem64[stack + frame.tok_p] = r0
+						mem64[stack + frame.tok_n] = r1
+
+						if r1 >s 6 then
+							a0 := r0
+							a1 = 6
+							addr.near @a2, kw_frame_dot
+							invoke advise_fmt.tok_eq
+							if r0 ~= 0 then
+								t1 = 1
+								mem64[stack + frame.has_fr] = t1
+								goto .w64_blp
+							end
+						end
+
+						// Parse numeric offset token inside [...] (decimal or 0x hex)
+						a0 = mem64[stack + frame.tok_p]
+						a1 = mem64[stack + frame.tok_n]
+						t0 = mem8[a0]
+						if t0 >=s '0' then
+							if t0 <=s '9' then
+								a2 = 0
+								a3 = 0
+								if a1 >s 2 then
+									if t0 == '0' then
+										t1 = mem8[a0 + 1]
+										if t1 == 'x' then
+											a3 = 2
+										elseif t1 == 'X' then
+											a3 = 2
+										end
+									end
+								end
+								if a3 == 2 then
+									while a3 <s a1 do
+										t0 = mem8[a0 + a3]
+										if t0 >=s '0' then
+											if t0 <=s '9' then
+												t0 -= '0'
+											elseif t0 >=s 'a' then
+												if t0 <=s 'f' then
+													t0 -= 'a'
+													t0 += 10
+												else
+													break
+												end
+											elseif t0 >=s 'A' then
+												if t0 <=s 'F' then
+													t0 -= 'A'
+													t0 += 10
+												else
+													break
+												end
+											else
+												break
+											end
+										else
+											break
+										end
+										a2 <<= 4
+										a2 += t0
+										a3 += 1
+									end
+								else
+									while a3 <s a1 do
+										t0 = mem8[a0 + a3]
+										if t0 <s '0' then
+											break
+										end
+										if t0 >s '9' then
+											break
+										end
+										t0 -= '0'
+										t1 = a2
+										a2 <<= 3
+										t1 <<= 1
+										a2 += t1
+										a2 += t0
+										a3 += 1
+									end
+								end
+								t0 = mem64[stack + frame.off_val]
+								t0 += a2
+								mem64[stack + frame.off_val] = t0
+								goto .w64_blp
+							end
+						end
+
+						a0 = mem64[stack + frame.tok_p]
+						a1 = mem64[stack + frame.tok_n]
+						addr.near @a2, kw_rsp
+						invoke tok_ieq
+						if r0 == 0 then
+							a0 = mem64[stack + frame.tok_p]
+							a1 = mem64[stack + frame.tok_n]
+							addr.near @a2, kw_stack
+							invoke tok_ieq
+						end
+						if r0 ~= 0 then
+							t1 = 1
+							mem64[stack + frame.has_sp] = t1
+						end
+						goto .w64_blp
+
+						.w64_bdone:
+						t0 = mem64[stack + frame.has_sp]
+						if t0 ~= 0 then
+							t1 = mem64[stack + frame.has_fr]
+							if t1 == 0 then
+								t0 = mem64[stack + frame.off_val]
+								if t0 <u 32 then
+									addr.near @a0, r_w64_rsp
+									a1 = file
+									a2 = i
+									a2 += 1
+									invoke rule_active
+									if r0 ~= 0 then
+										a0 = ctx
+										addr.near @a1, r_w64_rsp
+										a2 = file
+										a3 = i
+										a3 += 1
+										addr.near @a4, msg_w64_rsp
+										a5 = 0
+										invoke emit_finding
+									end
+									break
+								end
+							end
+						end
+						a0 = mem64[stack + frame.cptr]
+						a1 = mem64[stack + frame.clen]
+						t0 = mem64[stack + frame.bend]
+					end
+					t0 += 1
+				end
+				i += 1
+			end
+			.w64_done:
 		end
 		ret
 	end
@@ -4668,6 +4993,7 @@ r_match_opp:   byte "match-opportunity", 0
 r_enum_opp:    byte "enum-opportunity", 0
 r_man_pro:     byte "manual-prologue", 0
 r_man_iat:     byte "manual-iat-table", 0
+r_w64_rsp:     byte "win64-shadow-space-raw-rsp", 0
 
 msg_red_bits64:  byte "Root files already default to 64-bit mode; you can remove this if_arch x86 / bits 64 guard.", 0
 msg_red_systrap: byte "sys_trap works directly inside portable do blocks; remove the if_arch wrapper.", 0
@@ -4699,6 +5025,7 @@ msg_enum_2:      byte " sequential '", 0
 msg_enum_3:      byte "' constants into an 'enum'.", 0
 msg_man_pro:     byte "Use 'frame save ... align 16' instead of a manual stack prologue.", 0
 msg_man_iat:     byte "Use 'dll_import' instead of hand-written PE32+ IAT/IDT tables.", 0
+msg_w64_rsp:     byte "Avoid raw [rsp]/[stack] offsets inside 'frame locals(...)' on win64_x64 (overlaps 32-byte Win64 shadow space); use '[stack + frame.<name>]'.", 0
 
 ex_lint_evs:     byte "style and idiom lint check", 0
 ex_lint_cs:      byte "clarity and maintainability", 0
@@ -4749,6 +5076,9 @@ kw_then:         byte "then", 0
 kw_eqeq:         byte "==", 0
 kw_eq:           byte "=", 0
 kw_frame:        byte "frame", 0
+kw_frame_dot:    byte "frame.", 0
+kw_locals:       byte "locals", 0
+kw_stack:        byte "stack", 0
 kw_push:         byte "push", 0
 kw_rbx:          byte "rbx", 0
 kw_rbp:          byte "rbp", 0
