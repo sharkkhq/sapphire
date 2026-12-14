@@ -13,10 +13,14 @@ include once "std/gpu/adreno/ir3.asm" as gpu_ir3
 include once "std/gpu/spirv.asm" as gpu_spv
 include once "std/gpu/amd/rdna.asm" as gpu_rdna
 include once "std/gpu/apple/msl.asm" as gpu_msl
+include once "std/gpu/intel/eu.asm" as gpu_eu
+include once "std/gpu/nvidia/sass.asm" as gpu_sass
 emit gpu_ir3.text
 emit gpu_spv.text
 emit gpu_rdna.text
 emit gpu_msl.text
+emit gpu_eu.text
+emit gpu_sass.text
 include once "src/shader.asm" as shdr
 
 // Direct pass-throughs
