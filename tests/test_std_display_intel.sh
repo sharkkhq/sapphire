@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_display_intel.sh — Dual-Arch Verification Suite for Issue #119
-# Module: std/display/intel.asm (Intel Gen9–Xe Display Engine Core)
+# Module: std/display/intel.asm (Intel Gen9–Xe3 Display Engine Core)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -134,7 +134,7 @@ end
 assert SimPipe.SIZE == 32
 
 struct SimDisp, layout=c
-	pipes: u8[SimPipe.SIZE * 3]
+	pipes: u8[SimPipe.SIZE * 4]
 	plane_surf_writes: u32
 	sleep_cnt: u32
 	sleep_ns_total: u64
@@ -156,12 +156,13 @@ struct SimDisp, layout=c
 	aux_i2c_defers: u32
 	aux_i2c_stops: u32
 	aux_xfers: u32
-	_pad_c8: u64
+	pipe_d_reads: u32
+	_pad_ec: u32
 	gmbus_edid: u8[256]
 	aux_edid: u8[256]
 	dpcd_rom: u8[16]
 end
-assert SimDisp.SIZE == 0x2e0
+assert SimDisp.SIZE == 0x300
 
 struct SimArena, layout=c
 	ops: u8[intel.IntelOps.SIZE]
@@ -175,7 +176,7 @@ end
 
 BSS_SIZE = SimArena.SIZE
 PIN_SENTINEL = 0x13579bdf2468ace0
-MSG_PASS_LEN = 117
+MSG_PASS_LEN = 130
 MSG_FAIL_LEN = 33
 
 emit elf_exe.wx(entry=_start, text_end=file_end, mem_end=file_end + BSS_SIZE)
@@ -294,6 +295,14 @@ contract test_xe_dp_aux_and_dpcd
 	stack_net 0
 end
 
+contract test_xe2_pipe_d_gop_and_flip
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
+
 contract run_all_tests
 	inputs    none
 	outputs   abi.ret0
@@ -402,9 +411,9 @@ sim_read32:
 		let sim @ abi.arg0, off @ abi.arg1, r0 @ abi.ret0
 		let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1
 
-		// 1. Pipe & Primary Plane Registers (Pipes 0, 1, 2)
+		// 1. Pipe & Primary Plane Registers (Pipes 0, 1, 2, 3)
 		a2 = 0
-		while a2 <u 3 do
+		while a2 <u 4 do
 			a3 := a2
 			a3 <<= 12
 			t0 := a2
@@ -414,6 +423,11 @@ sim_read32:
 			movi @t1, intel.REG_PIPECONF_BASE
 			t1 += a3
 			if off == t1 then
+				if a2 == 3 then
+					t1:32 = mem32[sim + SimDisp.pipe_d_reads]
+					t1 += 1
+					mem32[sim + SimDisp.pipe_d_reads] = t1:32
+				end
 				r0:32 = mem32[t0 + SimPipe.pipeconf]
 				ret
 			end
@@ -797,9 +811,9 @@ sim_write32:
 			movi @t0, 0xffffffff
 			val &= t0
 
-			// 1. Pipe PLANE_SURF writes (Pipes 0, 1, 2)
+			// 1. Pipe PLANE_SURF writes (Pipes 0, 1, 2, 3)
 			a3 = 0
-			while a3 <u 3 do
+			while a3 <u 4 do
 				t0 := a3
 				t0 <<= 12
 				movi @t1, intel.REG_PLANE_SURF_BASE
@@ -1037,7 +1051,7 @@ sim_init_arena:
 		ret
 	end
 
-// Suite 0: PCI Device ID Generation Classification (Gen9 / Gen11 / Gen12 / Xe)
+// Suite 0: PCI Device ID Generation Classification (Gen9 / Gen11 / Gen12 / Xe / Xe2 / Xe3)
 align 4
 test_pci_classification:
 	do
@@ -1046,7 +1060,7 @@ test_pci_classification:
 
 		frame save abi.lr, abi.s0, align 16
 			i_s = 0
-			while i_s <u 15 do
+			while i_s <u 21 do
 				addr @t0, pci_test_vectors
 				t1 := i_s
 				t1 <<= 2
@@ -1072,7 +1086,7 @@ test_pci_classification:
 				a2 = pci.CLASS_DISPLAY
 				invoke intel.is_supported_device
 				if r0 ~= 1 then
-					a0 = 30
+					a0 = 60
 					a0 += i_s
 					invoke fail_step
 				end
@@ -1110,6 +1124,15 @@ test_pci_classification:
 			invoke intel.is_supported_device
 			if r0 ~= 0 then
 				a0 = 53
+				invoke fail_step
+			end
+
+			// Broadwell (0x1616) uses legacy byte stride, below Gen9 Universal Plane floor
+			movi @a0, intel.PCI_VENDOR_ID
+			movi @a1, 0x1616
+			invoke intel.classify_device
+			if r0 ~= intel.GEN_UNKNOWN then
+				a0 = 54
 				invoke fail_step
 			end
 		end
@@ -1275,11 +1298,17 @@ test_gen9_gop_and_flip:
 			end
 
 			// Negative check: discover_gop_pipe on empty pipes -> ERR_NOT_FOUND
+			// Also verify Gen9 never touches Pipe D MMIO (pipe_d_reads == 0)
 			a0 := st_s
 			invoke intel.discover_gop_pipe
 			t0 = intel.ERR_NOT_FOUND
 			if r0 ~= t0 then
 				a0 = 98
+				invoke fail_step
+			end
+			t0:32 = mem32[sim_s + SimDisp.pipe_d_reads]
+			if t0 ~= 0 then
+				a0 = 87
 				invoke fail_step
 			end
 
@@ -1895,6 +1924,131 @@ test_xe_dp_aux_and_dpcd:
 		ret
 	end
 
+// Suite 4: Intel Xe2 (Arc Battlemage 0xE20B) Pipe D GOP Takeover & Atomic Flip
+align 4
+test_xe2_pipe_d_gop_and_flip:
+	do
+		let arena_s @ abi.s0, st_s @ abi.s1, sim_s @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			arena_s := a0
+			st_s := arena_s
+			movi @t0, SimArena.state
+			st_s += t0
+			sim_s := arena_s
+			movi @t0, SimArena.sim
+			sim_s += t0
+
+			a0 := arena_s
+			movi @a1, 0xe20b
+			invoke sim_init_arena
+
+			t0:32 = mem32[st_s + intel.IntelState.gen]
+			if t0 ~= intel.GEN_XE2 then
+				a0 = 400
+				invoke fail_step
+			end
+
+			// Configure UEFI GOP live Pipe D (3): 3440x1440, stride=220*64=14080, surf=0x0c000000, frm=19
+			t1 := sim_s
+			t1 += SimPipe.SIZE * 3
+			movi @t0, intel.PIPECONF_ENABLE | intel.PIPECONF_STATE
+			mem32[t1 + SimPipe.pipeconf] = t0:32
+			movi @t0, ((3440 - 1) << 16) | (1440 - 1)
+			mem32[t1 + SimPipe.pipesrc] = t0:32
+			t0 = 19
+			mem32[t1 + SimPipe.frmcount] = t0:32
+			movi @t0, intel.PLANE_CTL_ENABLE | (4 << 24)
+			mem32[t1 + SimPipe.plane_ctl] = t0:32
+			t0 = 220
+			mem32[t1 + SimPipe.plane_stride] = t0:32
+			movi @t0, 0x0c000000
+			mem32[t1 + SimPipe.plane_surf] = t0:32
+			mem32[t1 + SimPipe.plane_surflive] = t0:32
+
+			a0 := st_s
+			invoke intel.discover_gop_pipe
+			if r0 ~= intel.OK then
+				a0 = 401
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.pipe_active]
+			if t0 ~= 1 then
+				a0 = 402
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.active_pipe]
+			if t0 ~= 3 then
+				a0 = 403
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.width]
+			movi @t1, 3440
+			if t0 ~= t1 then
+				a0 = 404
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.height]
+			movi @t1, 1440
+			if t0 ~= t1 then
+				a0 = 405
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.stride_bytes]
+			movi @t1, 14080
+			if t0 ~= t1 then
+				a0 = 406
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.surf_addr]
+			movi @t1, 0x0c000000
+			if t0 ~= t1 then
+				a0 = 407
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.frame_count]
+			if t0 ~= 19 then
+				a0 = 408
+				invoke fail_step
+			end
+
+			// Atomic VBlank Page-Flip on Pipe D: 0x0c000000 -> 0x0e000000
+			a0 := st_s
+			movi @a1, 0x0e000000
+			invoke intel.flip_surface
+			if r0 ~= intel.OK then
+				a0 = 409
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.surf_addr]
+			movi @t1, 0x0e000000
+			if t0 ~= t1 then
+				a0 = 410
+				invoke fail_step
+			end
+			t1 := sim_s
+			t1 += SimPipe.SIZE * 3
+			t0:32 = mem32[t1 + SimPipe.plane_surflive]
+			movi @t1, 0x0e000000
+			if t0 ~= t1 then
+				a0 = 411
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.frame_count]
+			if t0 ~= 20 then
+				a0 = 412
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.flip_count]
+			if t0 ~= 1 then
+				a0 = 413
+				invoke fail_step
+			end
+		end
+		ret
+	end
+
 align 4
 run_all_tests:
 	do
@@ -1914,6 +2068,9 @@ run_all_tests:
 
 			a0 := arena_s
 			invoke test_xe_dp_aux_and_dpcd
+
+			a0 := arena_s
+			invoke test_xe2_pipe_d_gop_and_flip
 
 			a0 = 1
 			addr @a1, msg_pass
@@ -1950,6 +2107,12 @@ pci_test_vectors:
 	word 0x7d55, intel.GEN_XE
 	word 0x64a0, intel.GEN_XE
 	word 0x7d67, intel.GEN_XE
+	word 0xb640, intel.GEN_XE
+	word 0xe20b, intel.GEN_XE2
+	word 0xe202, intel.GEN_XE2
+	word 0xb080, intel.GEN_XE3
+	word 0xfd80, intel.GEN_XE3
+	word 0xd740, intel.GEN_XE3
 
 dpcd_hbr3_4lane:
 	byte 0x14, dpcd.RATE_HBR3, 0x84, 0x01, 0x01, 0x00, 0x01, 0x80
@@ -1997,7 +2160,7 @@ name_dpaux:
 	byte "SAPH-DPAUX", 0
 
 msg_pass:
-	byte "[STD_DISPLAY_INTEL] ALL 4 SUITES PASSED (PCI Gen9-Xe, Gen9 GOP/Flip, Gen12 GMBUS EDID, Xe DP AUX EDID+DEFER & DPCD)!\n"
+	byte "[STD_DISPLAY_INTEL] ALL 5 SUITES PASSED (PCI Gen9-Xe3, Gen9 GOP/Flip, Gen12 GMBUS EDID, Xe DP AUX EDID+DEFER & DPCD, Xe2 Pipe D)!\n"
 msg_pass_end:
 assert (msg_pass_end - msg_pass) == MSG_PASS_LEN
 

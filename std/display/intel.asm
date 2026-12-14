@@ -1,9 +1,12 @@
-// std/display/intel.asm — Layer 1: Freestanding Intel Gen9–Xe Display Engine Core
+// std/display/intel.asm — Layer 1: Freestanding Intel Gen9–Xe3 Display Engine Core
 // Covers Gen9 (Skylake–Comet/Apollo/Gemini Lake), Gen11 (Ice Lake),
-// Gen12 (Tiger/Rocket/Alder/Raptor Lake), and Xe (Arc Alchemist/Meteor/Lunar/Arrow Lake).
-// Implements zero-modeset UEFI GOP pipe/plane discovery, atomic VBlank page-flip,
-// PCH GMBUS I2C EDID read, DisplayPort AUX I2C-over-AUX EDID read (with DEFER retry),
-// and DPCD native read, feeding `std/display/edid.asm` & `std/display/dpcd.asm`.
+// Gen12 (Tiger/Rocket/Alder/Raptor Lake), Xe (Arc Alchemist/Meteor/Lunar/Arrow Lake),
+// Xe2 (Arc Battlemage), and Xe3 (Panther Lake/Wildcat Lake/Nova Lake-U).
+// Note: GOP Universal Plane display floor is Gen9 Skylake (0x19xx); Gen8 Broadwell
+// (0x16xx) uses legacy byte stride (DSPASTRIDE) rather than 64B Universal Plane stride (<< 6).
+// Implements zero-modeset UEFI GOP pipe/plane discovery (Pipes A–C on Gen9/11, A–D on Gen12+),
+// atomic VBlank page-flip, PCH GMBUS I2C EDID read, DisplayPort AUX I2C-over-AUX EDID read
+// (with DEFER retry), and DPCD native read, feeding `std/display/edid.asm` & `std/display/dpcd.asm`.
 // Dependencies: std/abi/pci.asm, std/mem.asm, std/display/edid.asm, std/display/dpcd.asm
 // Regions: text (0 bytes on import, zero hidden globals, --no-simd, pin-safe)
 
@@ -31,12 +34,16 @@ GEN_9 = 1 // Skylake, Kaby Lake, Coffee/Comet Lake, Apollo/Gemini Lake
 GEN_11 = 2 // Ice Lake
 GEN_12 = 3 // Tiger Lake, Rocket Lake, Alder Lake, Raptor Lake
 GEN_XE = 4 // Arc Alchemist, Meteor Lake, Lunar Lake, Arrow Lake
+GEN_XE2 = 5 // Arc Battlemage (BMG)
+GEN_XE3 = 6 // Panther Lake (PTL), Wildcat Lake (WCL), Nova Lake-U (NVL-U)
 
 // Display MMIO Register Offsets (within BAR0 GTTMMADR first 2 MiB)
 GTTMMADR_MAP_BYTES = 0x00200000
 
-// Pipe & Primary Plane 1 Registers (Pipes A=0, B=1, C=2; stride 0x1000)
-PIPE_COUNT = 3
+// Pipe & Primary Plane 1 Registers (Pipes A=0, B=1, C=2, D=3; stride 0x1000)
+// Gen9/Gen11 expose 3 pipes (A..C); Gen12+ (Gen12/Xe/Xe2/Xe3) expose 4 pipes (A..D).
+PIPE_COUNT_GEN9 = 3
+PIPE_COUNT = 4
 PIPE_STRIDE = 0x1000
 
 REG_PIPESRC_BASE = 0x6001c // (h_active - 1) << 16 | (v_active - 1)
@@ -120,7 +127,7 @@ struct IntelState, layout=c
 	vendor_id: u16 // +0x10 PCI vendor ID (0x8086)
 	device_id: u16 // +0x12 PCI device ID
 	gen: u32 // +0x14 GEN_*
-	active_pipe: u32 // +0x18 0=Pipe A, 1=Pipe B, 2=Pipe C
+	active_pipe: u32 // +0x18 0=Pipe A, 1=Pipe B, 2=Pipe C, 3=Pipe D (Gen12+)
 	pipe_active: u32 // +0x1C 1 if active GOP pipe discovered
 	width: u32 // +0x20 active pipe width (pixels)
 	height: u32 // +0x24 active pipe height (pixels)
@@ -420,6 +427,9 @@ contract cb_read32
 					end
 
 				// 1. classify_device(arg0=vendor_id, arg1=device_id) -> ret0=GEN_*
+				// Note: Broadwell (0x1602..0x162e) is intentionally excluded — it uses legacy byte
+				// stride (DSPASTRIDE) rather than 64B Universal Plane stride (<< 6), so the GOP
+				// Universal Plane display floor is Gen9 Skylake (0x19xx).
 				align 4
 				classify_device:
 					do
@@ -432,7 +442,39 @@ contract cb_read32
 							ret
 						end
 
-						// Check 12-bit prefix matches first (Apollo Lake 0x5A8x, Gemini Lake 0x318x)
+						// Exact / range matches: Arrow Lake (0xB640), Panther Lake (0xB080..0xB0B0),
+						// Wildcat Lake (0xFD80..0xFD81), Nova Lake-U (0xD740..0xD745)
+						movi @t0, 0xb640
+						if dev == t0 then
+							r0 = GEN_XE
+							ret
+						end
+						movi @t0, 0xb080
+						if dev >=u t0 then
+							movi @t0, 0xb0b0
+							if dev <=u t0 then
+								r0 = GEN_XE3
+								ret
+							end
+						end
+						movi @t0, 0xfd80
+						if dev >=u t0 then
+							movi @t0, 0xfd81
+							if dev <=u t0 then
+								r0 = GEN_XE3
+								ret
+							end
+						end
+						movi @t0, 0xd740
+						if dev >=u t0 then
+							movi @t0, 0xd745
+							if dev <=u t0 then
+								r0 = GEN_XE3
+								ret
+							end
+						end
+
+						// Check 12-bit prefix matches (Apollo Lake 0x5A8x, Gemini Lake 0x318x)
 						t1 := dev
 						t1 >>= 4
 						match t1
@@ -456,6 +498,9 @@ contract cb_read32
 								ret
 							when 0x56, 0x7d, 0x64 then
 								r0 = GEN_XE
+								ret
+							when 0xe2 then
+								r0 = GEN_XE2
 								ret
 						end
 
@@ -485,14 +530,15 @@ contract cb_read32
 					end
 
 				// 3. discover_gop_pipe(arg0=state*) -> ret0=status
-				// Probes Pipes A (0), B (1), C (2) left active by UEFI GOP without disturbing PLLs or links.
+				// Probes Pipes A..C (0..2) on Gen9/Gen11 or A..D (0..3) on Gen12+ left active by UEFI GOP
+				// without disturbing PLLs or links.
 				align 4
 				discover_gop_pipe:
 					do
 						let st_s @ abi.s0, pipe_s @ abi.s1, poff_s @ abi.s2, w_s @ abi.s3, h_s @ abi.s4
 						let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 
-						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(found: u64), align 16
+						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(found: u64, pipe_limit: u64), align 16
 							st_s := a0
 							invoke _check_state_ops
 							if r0 == 0 then
@@ -504,8 +550,20 @@ contract cb_read32
 							mem32[st_s + IntelState.pipe_active] = t0:32
 							mem64[stack + frame.found] = t0
 
+							t0:32 = mem32[st_s + IntelState.gen]
+							if t0 >=u GEN_12 then
+								t1 = PIPE_COUNT
+							else
+								t1 = PIPE_COUNT_GEN9
+							end
+							mem64[stack + frame.pipe_limit] = t1
+
 							pipe_s = 0
 							while pipe_s <u PIPE_COUNT do
+								t0 = mem64[stack + frame.pipe_limit]
+								if pipe_s >=u t0 then
+									break
+								end
 								poff_s := pipe_s
 								poff_s <<= 12 // pipe * 0x1000
 
@@ -660,7 +718,13 @@ contract cb_read32
 								goto .done
 							end
 							poff_s:32 = mem32[st_s + IntelState.active_pipe]
-							if poff_s >=u PIPE_COUNT then
+							t0:32 = mem32[st_s + IntelState.gen]
+							if t0 >=u GEN_12 then
+								t1 = PIPE_COUNT
+							else
+								t1 = PIPE_COUNT_GEN9
+							end
+							if poff_s >=u t1 then
 								r0 = ERR_INVALID
 								goto .done
 							end

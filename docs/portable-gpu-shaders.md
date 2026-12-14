@@ -14,6 +14,7 @@ This specification defines Sapphire's backend-agnostic GPU shader language exten
    - `std/gpu/amd/rdna.asm`: Freestanding lowering backend emitting native 32/64-bit AMD RDNA 2 (`gfx1030`) and RDNA 3 (`gfx1100`) Wave32 machine code + `ShaderArtifact` metadata (silicon-proven on AMD Radeon RX 6700 XT / 610M).
    - `std/gpu/nvidia/sass.asm`: Freestanding lowering backend emitting native 128-bit NVIDIA SASS machine code covering Volta (SM70), Turing (SM75), Ampere (SM80/SM86), and Ada Lovelace (SM89) continuously + `ShaderArtifact` metadata, paired with QMD v2.2/v3.0, SPH v3/v4, TIC/TSC, Nouveau DRM (`VM_BIND` + `EXEC`), and RM/nvdriver GPFIFO backends (`--gpu nvidia_sm80`).
    - `std/gpu/nvidia/sass64.asm`: Freestanding table-driven pre-Volta 64-bit NVIDIA SASS backend covering Kepler A (`--gpu nvidia_sm30`, SM30 6-bit GPRs, 7+1 bundles, QMD v0.6, TIC v1), Kepler B (`--gpu nvidia_sm35`, SM32/SM35/SM37 8-bit GPRs, 7+1 bundles, QMD v0.6/v1.7), and Maxwell + Pascal (`--gpu nvidia_sm50`, SM50–SM62 8-bit GPRs, 3+1 scoreboard bundles, QMD v1.7/v2.1, TIC v2) sharing the unified Nouveau DRM / RM backends.
+   - `std/gpu/intel/eu.asm`: Freestanding table-driven 3-ISA Intel EU backend covering Gen8/Gen9 (`--gpu intel_gen9`, Broadwell/Skylake–Comet Lake, `Pre_Xe` 32B GRF, SIMD8, HDC1 A64, `GPGPU_WALKER`), Gen12.0 (`--gpu intel_gen12`, Tiger/Rocket/Alder/Raptor Lake & DG1, `Xe` 32B GRF, SIMD8, 8-bit SWSB, HDC1 A64, `GPGPU_WALKER`), Gen12.5/12.7 (`--gpu intel_xe`, Arc Alchemist/Meteor Lake/Arrow Lake, `Xe` 32B GRF, SIMD8, multi-pipe SWSB, LSC A64, 39-dw `COMPUTE_WALKER`), and Xe2/Xe3 (`--gpu intel_xe2`, Lunar Lake/Arc Battlemage/Panther Lake/Wildcat Lake/Nova Lake-U, `Xe2` 64B GRF, SIMD16 min, 10-bit SWSB, LSC A64, 40-dw `COMPUTE_WALKER`), paired with `std/gpu/intel/{cmd,compute,gfx}.asm` and the unified `i915` + `xe` Linux DRM backend (`std/gpu/backend/intel_drm.asm`). See [`docs/intel-gpu-architecture.md`](intel-gpu-architecture.md).
    - `std/gpu/spirv.asm`: Freestanding lowering backend emitting Khronos SPIR-V 1.0 / Vulkan 1.0 binary modules.
 2. **Tier 2 — First-Class Language Extension (`src/shader.asm`):**
    - Declarative `shader compute|vertex|fragment <name> ... end` blocks and `emit [mod.]<name> as <target>` (including `emit [mod.]<name> as gpu.target` with `--gpu <target>`).
@@ -86,14 +87,20 @@ sh_xor_gpu:
     emit xor_rgba as gpu.target       // lowers to the active --gpu target (e.g. amd_rdna2, adreno_a7xx)
 
 // Explicit target selection:
-// sh_xor_adreno: emit xor_rgba as adreno_a7xx  // native 64-bit Qualcomm Adreno A7xx ir3 machine code
-// sh_xor_rdna2:  emit xor_rgba as amd_rdna2    // native AMD RDNA 2 (GFX10.3 / gfx1030) Wave32 code
-// sh_xor_rdna3:  emit xor_rgba as amd_rdna3    // native AMD RDNA 3 (GFX11 / gfx1100) Wave32 code
-// sh_xor_spv:    emit xor_rgba as spirv10      // SPIR-V 1.0 binary module
-// sh_xor_ir:     emit xor_rgba as shader_ir    // raw 8-byte ShaderIrOp[] table (for runtime lowering)
+// sh_xor_adreno:      emit xor_rgba as adreno_a7xx  // native 64-bit Qualcomm Adreno A7xx ir3 machine code
+// sh_xor_rdna2:       emit xor_rgba as amd_rdna2    // native AMD RDNA 2 (GFX10.3 / gfx1030) Wave32 code
+// sh_xor_rdna3:       emit xor_rgba as amd_rdna3    // native AMD RDNA 3 (GFX11 / gfx1100) Wave32 code
+// sh_xor_intel_gen9:  emit xor_rgba as intel_gen9   // native Intel Gen8/Gen9 Pre_Xe SIMD8 EU code
+// sh_xor_intel_gen12: emit xor_rgba as intel_gen12  // native Intel Gen12.0 Xe SIMD8 EU code
+// sh_xor_intel_xe:    emit xor_rgba as intel_xe     // native Intel Gen12.5/12.7 Xe SIMD8 EU code (Arc Alchemist/MTL/ARL)
+// sh_xor_intel_xe2:   emit xor_rgba as intel_xe2    // native Intel Xe2/Xe3 SIMD16 EU code (LNL/Arc Battlemage/PTL/WCL/NVL-U)
+// sh_xor_spv:         emit xor_rgba as spirv10      // SPIR-V 1.0 binary module
+// sh_xor_ir:          emit xor_rgba as shader_ir    // raw 8-byte ShaderIrOp[] table (for runtime lowering)
 ```
 
-Supported targets: `adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `spirv10`, `shader_ir` (plus `gpu.target`).
+Supported targets: `adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `nvidia_sm30`, `nvidia_sm35`, `nvidia_sm50`, `nvidia_sm80`, `intel_gen9`, `intel_gen12`, `intel_xe`, `intel_xe2`, `spirv10`, `shader_ir` (plus `gpu.target`).
+
+For family-level conditional assembly across all 4 Intel targets, use `if_gpu intel ... end` (which matches `intel_gen9`, `intel_gen12`, `intel_xe`, and `intel_xe2`). When importing `std/gpu/backend.asm as gpu`, `gpu.WAVE_SIZE` reflects the target's native subgroup width (`8` on `intel_gen9`, `intel_gen12`, and `intel_xe`; `16` on `intel_xe2`), and `std/gpu/backend/intel_drm.asm` automatically selects `i915` (48-bit softpin) or `xe` (`VM_BIND` + syncobj) at runtime via `DRM_IOCTL_VERSION`.
 
 ### Emitted Metadata Constants
 
@@ -118,21 +125,21 @@ This eliminates manual synchronization between shader code and host dispatch des
 
 ## 4. Target Backend Lowering Matrix
 
-| Portable Concept | `adreno_a7xx` (`std/gpu/adreno/ir3.asm`) | `amd_rdna2` / `amd_rdna3` (`std/gpu/amd/rdna.asm`) | `spirv10` (`std/gpu/spirv.asm`) |
-| :--- | :--- | :--- | :--- |
-| `v0..vN` | `r1.x..r8.w` (`v0..v31`; `r5`/`r9` scratch) | `v4..v19` / `v4..v131` (dynamic VGPRs + scratch) | Function-scope `OpVariable` SSA IDs |
-| `local_id.xyz` | `r0.x..z` (`LOCALIDREGID=0`) | `v0..v2` (`TIDIG_COMP_CNT=2`) | `LocalInvocationId` |
-| `wg_id.xyz` | `r48.x..z` (`WGIDCONSTID=0xc0`) | `s16..s18` (`TGID_X/Y/Z_EN=1`) | `WorkgroupId` |
-| `buf0..buf3` | 64-bit VA in `c[id*2..id*2+1]` + carry `cmps.u.lt` + `stg.u32`/`ldg.u32` | 64-bit VA in `s[0..7]` + `global_store_b32`/`global_load_b32` | `StorageBuffer` (`Set 0, Binding 0..3`) |
-| `uniform 0..63` | `c[num_bufs*2 + slot]` via `CP_LOAD_STATE6_FRAG` | `s[8..15]` user SGPRs / UBO buffer | `PushConstant` block member |
-| `a * b` (`u32`) | 3× `mull.u` (16×16->32) + `shr.b`/`shl.b` + 2× `add.u` | `v_mul_lo_u32` | `OpIMul` |
-| Hazards / Sync | `(rpt3)nop` / `(rpt5)nop` / `(ss)nop` / `(sy)(ss)nop` | `s_waitcnt vmcnt(0)` / `lgkmcnt(0)` / `s_barrier` | Implicit SSA / `OpControlBarrier` |
+| Portable Concept | `adreno_a7xx` (`std/gpu/adreno/ir3.asm`) | `amd_rdna2` / `amd_rdna3` (`std/gpu/amd/rdna.asm`) | `intel_gen9` / `intel_gen12` / `intel_xe` / `intel_xe2` (`std/gpu/intel/eu.asm`) | `spirv10` (`std/gpu/spirv.asm`) |
+| :--- | :--- | :--- | :--- | :--- |
+| `v0..vN` | `r1.x..r8.w` (`v0..v31`; `r5`/`r9` scratch) | `v4..v19` / `v4..v131` (dynamic VGPRs + scratch) | GRFs (`32B` SIMD8 on Gen9/12/Xe; `64B` SIMD16 on Xe2/Xe3) | Function-scope `OpVariable` SSA IDs |
+| `local_id.xyz` | `r0.x..z` (`LOCALIDREGID=0`) | `v0..v2` (`TIDIG_COMP_CNT=2`) | Gen9/12: derived from `r10.0` subgroup ID; Xe/Xe2: `r1..r3:uw` (`Generate Local ID`) | `LocalInvocationId` |
+| `wg_id.xyz` | `r48.x..z` (`WGIDCONSTID=0xc0`) | `s16..s18` (`TGID_X/Y/Z_EN=1`) | `r0.1`, `r0.6`, `r0.7` (`r0` thread payload) | `WorkgroupId` |
+| `buf0..buf3` | 64-bit VA in `c[id*2..id*2+1]` + carry `cmps.u.lt` + `stg.u32`/`ldg.u32` | 64-bit VA in `s[0..7]` + `global_store_b32`/`global_load_b32` | Gen9/12: CURBE `r1` + HDC1 A64; Xe/Xe2: inline arg VA `r4.0..1` + LSC UGM A64 | `StorageBuffer` (`Set 0, Binding 0..3`) |
+| `uniform 0..63` | `c[num_bufs*2 + slot]` via `CP_LOAD_STATE6_FRAG` | `s[8..15]` user SGPRs / UBO buffer | Gen9/12: CURBE `r2..r9`; Xe/Xe2: LSC UGM load from inline arg VA `r4.0..1` | `PushConstant` block member |
+| `a * b` (`u32`) | 3× `mull.u` (16×16->32) + `shr.b`/`shl.b` + 2× `add.u` | `v_mul_lo_u32` | 3-insn 32×16 `mul`/`mul`/`add` (scalar-width safe pre-Xe3P) | `OpIMul` |
+| Hazards / Sync | `(rpt3)nop` / `(rpt5)nop` / `(ss)nop` / `(sy)(ss)nop` | `s_waitcnt vmcnt(0)` / `lgkmcnt(0)` / `s_barrier` | Gen9: HW scoreboard + `HDC0` fence + `wait n0.0`; Gen12/Xe/Xe2: 8/10-bit SWSB + SLM fence + `sync.bar` | Implicit SSA / `OpControlBarrier` |
 
 ---
 
 ## 5. Tooling, Examples & Verification
 
-- **Self-hosted assembler & parity**: `src/shader.asm` parses `shader ... end` into `ShaderIrOp[]` and invokes `std/gpu/adreno/ir3.asm`, `std/gpu/amd/rdna.asm`, or `std/gpu/spirv.asm` directly, built via `make` with self-hosted fixed-point parity (`make check` / `make test-gpu` / `tests/test_gpu.sh`).
+- **Self-hosted assembler & parity**: `src/shader.asm` parses `shader ... end` into `ShaderIrOp[]` and invokes `std/gpu/adreno/ir3.asm`, `std/gpu/amd/rdna.asm`, `std/gpu/nvidia/{sass,sass64}.asm`, `std/gpu/intel/eu.asm`, or `std/gpu/spirv.asm` directly, built via `make` with self-hosted fixed-point parity (`make check` / `make test-gpu` / `tests/test_gpu.sh`). See [`docs/intel-gpu-architecture.md`](intel-gpu-architecture.md) for Intel Gen4→Xe3 EU encoding, GenXML command-streamer, and `i915`/`xe` DRM details.
 - **Debugger provenance (`defogger`)**: `emit ... as ...` records shader provenance metadata (`ShaderProvRec`, `ShaderRegRec` in `std/gpu/shader_ir.asm`) into the Defogger v1 (`DFGR`) `SHADERS` table for inspection in `defogger`.
 - **GLSL ES 3.00 & VFX.LAB frontend (`tools/glsl2sapphire.py`)**: Optional offline translator lowering GLSL ES 3.00 shaders and VFX.LAB presets into portable `shader compute ... end` assembly (`emit ... as gpu.target`).
 - **Showcase & silicon-proven examples (`examples/gpu/`)**:
