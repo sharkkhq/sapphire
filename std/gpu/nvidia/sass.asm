@@ -474,7 +474,7 @@ _emit_buf_addr:
 			if rv ~= 0 then
 				goto .ba_done
 			end
-			// IMAD.WIDE.U32 S0, ireg, 4, S2 (0x825)
+			// IMAD.WIDE.U32 S0, byte_off_reg, 1, S2 (0x825): S0:S1 = buf_base_64 + zext64(byte_off)
 			a0 := ctx
 			ta = mem32[ctx + LowerCtx.scr]
 			ta = ta << 16
@@ -485,7 +485,7 @@ _emit_buf_addr:
 			tb = tb << 24
 			a1 := ta
 			a1 = a1 | tb
-			a2 = 4
+			a2 = 1
 			a3 = mem32[ctx + LowerCtx.scr]
 			a3 = a3 + 2
 			movi @tb, PRED_PT << 17
@@ -768,7 +768,7 @@ lower_with_prov:
 						mem64[stack + frame.tmp_a] = tb
 					end
 				end
-				// Multi-register 4-wide ops
+				// Multi-register 4-wide ops (SAMPLE_TEX2D writes dst..dst+3; PACK_UNORM4X8 reads src0..src0+3)
 				tb = mem8[ta + shir.ShaderIrOp.op]
 				if tb == shir.SH_OP_SAMPLE_TEX2D then
 					tb = mem8[ta + shir.ShaderIrOp.dst]
@@ -777,21 +777,7 @@ lower_with_prov:
 					if tb >u a1 then
 						mem64[stack + frame.tmp_a] = tb
 					end
-				elseif tb == shir.SH_OP_UNPACK_UNORM4X8_F32 then
-					tb = mem8[ta + shir.ShaderIrOp.dst]
-					tb = tb + 3
-					a1 = mem64[stack + frame.tmp_a]
-					if tb >u a1 then
-						mem64[stack + frame.tmp_a] = tb
-					end
 				elseif tb == shir.SH_OP_PACK_UNORM4X8_F32 then
-					tb = mem8[ta + shir.ShaderIrOp.src0]
-					tb = tb + 3
-					a1 = mem64[stack + frame.tmp_a]
-					if tb >u a1 then
-						mem64[stack + frame.tmp_a] = tb
-					end
-				elseif tb == shir.SH_OP_FS_OUT then
 					tb = mem8[ta + shir.ShaderIrOp.src0]
 					tb = tb + 3
 					a1 = mem64[stack + frame.tmp_a]
@@ -939,10 +925,10 @@ lower_with_prov:
 				invoke _emit_mov_imm
 				goto .check_err
 
-				// -------- 2: MOV_UNIFORM --------
+				// -------- 2: MOV_UNIFORM (dst = uniform[src0]) --------
 				.op_mov_unif:
 				ta = mem64[stack + frame.cur_op]
-				tb = mem32[ta + shir.ShaderIrOp.imm32]
+				tb = mem8[ta + shir.ShaderIrOp.src0]
 				if tb >=u MAX_UNIFS then
 					rv = gt.GPU_ERR_INVALID
 					goto .done
@@ -955,10 +941,10 @@ lower_with_prov:
 				invoke _emit_mov_cb0
 				goto .check_err
 
-				// -------- 3: MOV_SYS --------
+				// -------- 3: MOV_SYS (dst = sys[src0]) --------
 				.op_mov_sys:
 				ta = mem64[stack + frame.cur_op]
-				tb = mem32[ta + shir.ShaderIrOp.imm32]
+				tb = mem8[ta + shir.ShaderIrOp.src0]
 				if tb <=u shir.SH_SYS_LOCAL_ID_Z then
 					a1 = mem8[ta + shir.ShaderIrOp.dst]
 					a1 = a1 << 16
@@ -1939,28 +1925,12 @@ lower_with_prov:
 				invoke _emit_insn
 				goto .check_err
 
-				// -------- 40: LOAD_SHARED_U32 --------
+				// -------- 40: LOAD_SHARED_U32 (dst = shared[byte_off=src0]) --------
 				.op_load_shared:
-				ta = mem64[stack + frame.cur_op]
-				a1 = mem32[ctx + LowerCtx.scr]
-				a1 = a1 << 16
-				tb = mem8[ta + shir.ShaderIrOp.src0]
-				tb = tb << 24
-				a1 = a1 | tb
-				movi @tb, (ALU_SHF + FORM_RIR) | (PRED_PT << 12)
-				a1 = a1 | tb
-				a2 = 2
-				movi @a3, DW2_SHF_SHL
-				movi @a4, CTRL_ALU_GPR
-				a0 := ctx
-				invoke _emit_insn
-				if rv ~= 0 then
-					goto .done
-				end
 				ta = mem64[stack + frame.cur_op]
 				a1 = mem8[ta + shir.ShaderIrOp.dst]
 				a1 = a1 << 16
-				tb = mem32[ctx + LowerCtx.scr]
+				tb = mem8[ta + shir.ShaderIrOp.src0]
 				tb = tb << 24
 				a1 = a1 | tb
 				movi @tb, OP_LDS | (PRED_PT << 12)
@@ -1978,27 +1948,11 @@ lower_with_prov:
 				invoke _emit_insn
 				goto .check_err
 
-				// -------- 41: STORE_SHARED_U32 --------
+				// -------- 41: STORE_SHARED_U32 (shared[byte_off=src0] = val=src1) --------
 				.op_store_shared:
 				ta = mem64[stack + frame.cur_op]
-				a1 = mem32[ctx + LowerCtx.scr]
-				a1 = a1 << 16
-				tb = mem8[ta + shir.ShaderIrOp.src0]
-				tb = tb << 24
-				a1 = a1 | tb
-				movi @tb, (ALU_SHF + FORM_RIR) | (PRED_PT << 12)
-				a1 = a1 | tb
-				a2 = 2
-				movi @a3, DW2_SHF_SHL
-				movi @a4, CTRL_ALU_GPR
-				a0 := ctx
-				invoke _emit_insn
-				if rv ~= 0 then
-					goto .done
-				end
-				ta = mem64[stack + frame.cur_op]
 				a2 = mem8[ta + shir.ShaderIrOp.src1]
-				ta = mem32[ctx + LowerCtx.scr]
+				ta = mem8[ta + shir.ShaderIrOp.src0]
 				ta = ta << 24
 				tb = mem32[ctx + LowerCtx.sm]
 				if tb <u 73 then
@@ -2093,7 +2047,7 @@ lower_with_prov:
 				invoke _emit_insn
 				goto .check_err
 
-				// -------- 45: BARY_F --------
+				// -------- 45: BARY_F (dst = bary.f(vpc_slot=src0)) --------
 				.op_bary_f:
 				ta = mem64[stack + frame.cur_op]
 				a1 = mem8[ta + shir.ShaderIrOp.dst]
@@ -2101,7 +2055,7 @@ lower_with_prov:
 				movi @tb, OP_IPA | (PRED_PT << 12)
 				a1 = a1 | tb
 				a2 = GPR_RZ
-				a3 = mem32[ta + shir.ShaderIrOp.imm32]
+				a3 = mem8[ta + shir.ShaderIrOp.src0]
 				a3 = a3 + 32
 				a3 = a3 & 0xff
 				movi @tb, PRED_PT << 17
@@ -2235,13 +2189,12 @@ lower_with_prov:
 				invoke _emit_insn
 				goto .check_err
 
-				// -------- 52: SELECT --------
+				// -------- 52: SELECT (dst = (src0 != 0) ? src1 : v[imm32]) --------
 				.op_select:
 				ta = mem64[stack + frame.cur_op]
 				a0 := ctx
 				a1 = PRED_P0
-				a2 = mem32[ta + shir.ShaderIrOp.imm32]
-				a2 = a2 & 0xff
+				a2 = mem8[ta + shir.ShaderIrOp.src0]
 				a3 = GPR_RZ
 				a4 = shir.SH_CMP_NE
 				a5 = shir.SH_CMPTYPE_U32
@@ -2252,12 +2205,13 @@ lower_with_prov:
 				ta = mem64[stack + frame.cur_op]
 				a1 = mem8[ta + shir.ShaderIrOp.dst]
 				a1 = a1 << 16
-				tb = mem8[ta + shir.ShaderIrOp.src0]
+				tb = mem8[ta + shir.ShaderIrOp.src1]
 				tb = tb << 24
 				a1 = a1 | tb
 				movi @tb, (ALU_SEL + FORM_RRR) | (PRED_PT << 12)
 				a1 = a1 | tb
-				a2 = mem8[ta + shir.ShaderIrOp.src1]
+				a2 = mem32[ta + shir.ShaderIrOp.imm32]
+				a2 = a2 & 0xff
 				a3 = PRED_P0 << 23
 				movi @a4, CTRL_ALU_GPR
 				a0 := ctx
@@ -2572,7 +2526,7 @@ lower_with_prov:
 				invoke _emit_insn
 				goto .check_err
 
-				// -------- 70: FS_OUT --------
+				// -------- 70: FS_OUT (declarative MRT format metadata; FS outputs already live in R[m*4..m*4+3]) --------
 				.op_fs_out:
 				ta = mem64[stack + frame.cur_op]
 				tb = mem8[ta + shir.ShaderIrOp.dst]
@@ -2580,50 +2534,13 @@ lower_with_prov:
 					rv = gt.GPU_ERR_INVALID
 					goto .done
 				end
-				tb = tb << 2
-				mem64[stack + frame.tmp_a] = tb
-				ta = mem8[ta + shir.ShaderIrOp.src0]
-				mem64[stack + frame.tmp_b] = ta
-				if tb ~= ta then
-					a0 := ctx
-					a1 := tb
-					a2 := ta
-					invoke _emit_mov_reg
-					if rv ~= 0 then
-						goto .done
-					end
-					a0 := ctx
-					a1 = mem64[stack + frame.tmp_a]
-					a1 = a1 + 1
-					a2 = mem64[stack + frame.tmp_b]
-					a2 = a2 + 1
-					invoke _emit_mov_reg
-					if rv ~= 0 then
-						goto .done
-					end
-					a0 := ctx
-					a1 = mem64[stack + frame.tmp_a]
-					a1 = a1 + 2
-					a2 = mem64[stack + frame.tmp_b]
-					a2 = a2 + 2
-					invoke _emit_mov_reg
-					if rv ~= 0 then
-						goto .done
-					end
-					a0 := ctx
-					a1 = mem64[stack + frame.tmp_a]
-					a1 = a1 + 3
-					a2 = mem64[stack + frame.tmp_b]
-					a2 = a2 + 3
-					invoke _emit_mov_reg
-					goto .check_err
-				end
 				goto .next_op
 
-				// -------- 72: ATOMIC_CAS_U32 --------
+				// -------- 72: ATOMIC_CAS_U32 (buf = (imm32>>8)&0xff, desired = imm32&0xff) --------
 				.op_atom_cas_u32:
 				ta = mem64[stack + frame.cur_op]
 				tb = mem32[ta + shir.ShaderIrOp.imm32]
+				tb = tb >> 8
 				tb = tb & 0xff
 				if tb >=u MAX_BUFS then
 					rv = gt.GPU_ERR_INVALID
@@ -2646,7 +2563,6 @@ lower_with_prov:
 				a1 = a1 | tb
 				a2 = mem8[ta + shir.ShaderIrOp.src1]
 				tb = mem32[ta + shir.ShaderIrOp.imm32]
-				tb = tb >> 8
 				tb = tb & 0xff
 				ta = mem32[ctx + LowerCtx.sm]
 				if ta <u 80 then
@@ -2730,34 +2646,18 @@ lower_with_prov:
 				invoke _emit_insn
 				goto .check_err
 
-				// -------- 75: UNPACK_UNORM4X8_F32 --------
+				// -------- 75: UNPACK_UNORM4X8_F32 (dst = f32((src0 >> ((imm32&3)*8)) & 0xff) * (1/255.0)) --------
 				.op_unpack_unorm4x8:
 				ta = mem64[stack + frame.cur_op]
-				a0 := ctx
-				a1 = mem32[ctx + LowerCtx.scr]
-				a1 = a1 + 4
-				a2 = mem8[ta + shir.ShaderIrOp.src0]
-				invoke _emit_mov_reg
-				if rv ~= 0 then
-					goto .done
-				end
-				ta = 0
-				mem64[stack + frame.tmp_a] = ta
-				.uu_loop:
-				ta = mem64[stack + frame.tmp_a]
-				if ta >=u 4 then
-					goto .next_op
-				end
-				// S0 = S4 >> (lane * 8)
-				a2 := ta
+				// S0 = src0 >> ((imm32 & 3) * 8)
+				a2 = mem32[ta + shir.ShaderIrOp.imm32]
+				a2 = a2 & 3
 				a2 = a2 << 3
-				ta = mem32[ctx + LowerCtx.scr]
-				a1 := ta
+				a1 = mem32[ctx + LowerCtx.scr]
 				a1 = a1 << 16
 				movi @tb, (GPR_RZ << 24) | (ALU_SHF + FORM_RIR) | (PRED_PT << 12)
 				a1 = a1 | tb
-				a3 := ta
-				a3 = a3 + 4
+				a3 = mem8[ta + shir.ShaderIrOp.src0]
 				movi @tb, DW2_SHF_SHRU
 				a3 = a3 | tb
 				movi @a4, CTRL_ALU_GPR
@@ -2797,11 +2697,9 @@ lower_with_prov:
 				if rv ~= 0 then
 					goto .done
 				end
-				// FMUL (dst + lane), S0, 1/255.0
+				// FMUL dst, S0, 1/255.0
 				ta = mem64[stack + frame.cur_op]
 				a1 = mem8[ta + shir.ShaderIrOp.dst]
-				tb = mem64[stack + frame.tmp_a]
-				a1 = a1 + tb
 				a1 = a1 << 16
 				tb = mem32[ctx + LowerCtx.scr]
 				tb = tb << 24
@@ -2813,13 +2711,7 @@ lower_with_prov:
 				movi @a4, CTRL_ALU_GPR
 				a0 := ctx
 				invoke _emit_insn
-				if rv ~= 0 then
-					goto .done
-				end
-				ta = mem64[stack + frame.tmp_a]
-				ta = ta + 1
-				mem64[stack + frame.tmp_a] = ta
-				goto .uu_loop
+				goto .check_err
 
 				// -------- 76: PACK_UNORM4X8_F32 --------
 				.op_pack_unorm4x8:

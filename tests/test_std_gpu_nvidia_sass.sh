@@ -76,15 +76,22 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_MOV_SYS
 			a2 = 0
+			a3 = shir.SH_SYS_GLOBAL_ID_X
+			a4 = 0
+			a5 = 0
+			invoke shir.emit_op
+			a0 := irp
+			a1 = shir.SH_OP_SHL_U32_IMM
+			a2 = 9
 			a3 = 0
 			a4 = 0
-			a5 = shir.SH_SYS_GLOBAL_ID_X
+			a5 = 2
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_LOAD_U32
 			a2 = 1
 			a3 = 0
-			a4 = 0
+			a4 = 9
 			a5 = 0
 			invoke shir.emit_op
 			a0 := irp
@@ -97,9 +104,9 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_MOV_UNIFORM
 			a2 = 3
-			a3 = 0
+			a3 = 1
 			a4 = 0
-			a5 = 1
+			a5 = 0
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_XOR_U32
@@ -139,7 +146,7 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
 			a2 = 1
-			a3 = 0
+			a3 = 9
 			a4 = 8
 			a5 = 0
 			invoke shir.emit_op
@@ -199,12 +206,12 @@ _start:
 			if rv <s 0 then
 				goto .fail
 			end
+			a3 := rv
 			addr_stack @ta, frame.prov
 			tb = mem64[ta + shir.ShaderProvSink.rec_cnt]
 			if tb == 0 then
 				goto .fail
 			end
-			a3 := rv
 			addr_stack @a0, frame.hdr
 			a1 := codep
 			a2 := artp
@@ -249,9 +256,9 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_MOV_UNIFORM
 			a2 = 2
-			a3 = 0
+			a3 = 1
 			a4 = 0
-			a5 = 1
+			a5 = 0
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_FCOS
@@ -265,7 +272,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 1
+			a5 = 4
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -293,7 +300,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 2
+			a5 = 8
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -321,7 +328,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 3
+			a5 = 12
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -363,7 +370,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 4
+			a5 = 16
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -391,7 +398,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 5
+			a5 = 20
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -412,7 +419,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 6
+			a5 = 24
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -440,7 +447,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 7
+			a5 = 28
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -461,7 +468,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 8
+			a5 = 32
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -482,7 +489,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 9
+			a5 = 36
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -510,7 +517,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 10
+			a5 = 40
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -538,7 +545,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 11
+			a5 = 44
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -580,7 +587,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 12
+			a5 = 48
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -601,7 +608,7 @@ _start:
 			a2 = 10
 			a3 = 0
 			a4 = 0
-			a5 = 13
+			a5 = 52
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -642,9 +649,9 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_MOV_SYS
 			a2 = 0
-			a3 = 0
+			a3 = shir.SH_SYS_LOCAL_ID_X
 			a4 = 0
-			a5 = shir.SH_SYS_LOCAL_ID_X
+			a5 = 0
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_MOV_IMM
@@ -789,14 +796,21 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_SELECT
 			a2 = 11
-			a3 = 1
-			a4 = 10
-			a5 = 9
+			a3 = 9
+			a4 = 1
+			a5 = 10
+			invoke shir.emit_op
+			a0 := irp
+			a1 = shir.SH_OP_SHL_U32_IMM
+			a2 = 12
+			a3 = 0
+			a4 = 0
+			a5 = 2
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
 			a2 = 0
-			a3 = 0
+			a3 = 12
 			a4 = 11
 			a5 = 0
 			invoke shir.emit_op
@@ -839,9 +853,16 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_MOV_SYS
 			a2 = 0
+			a3 = shir.SH_SYS_LOCAL_ID_X
+			a4 = 0
+			a5 = 0
+			invoke shir.emit_op
+			a0 := irp
+			a1 = shir.SH_OP_SHL_U32_IMM
+			a2 = 14
 			a3 = 0
 			a4 = 0
-			a5 = shir.SH_SYS_LOCAL_ID_X
+			a5 = 2
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_ADD_U32_IMM
@@ -853,7 +874,7 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_STORE_SHARED_U32
 			a2 = 0
-			a3 = 0
+			a3 = 14
 			a4 = 1
 			a5 = 0
 			invoke shir.emit_op
@@ -879,16 +900,23 @@ _start:
 			a5 = 0
 			invoke shir.emit_op
 			a0 := irp
+			a1 = shir.SH_OP_SHL_U32_IMM
+			a2 = 15
+			a3 = 3
+			a4 = 0
+			a5 = 2
+			invoke shir.emit_op
+			a0 := irp
 			a1 = shir.SH_OP_LOAD_SHARED_U32
 			a2 = 4
-			a3 = 3
+			a3 = 15
 			a4 = 0
 			a5 = 0
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
 			a2 = 0
-			a3 = 0
+			a3 = 14
 			a4 = 4
 			a5 = 0
 			invoke shir.emit_op
@@ -915,6 +943,13 @@ _start:
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_MOV_IMM
+			a2 = 6
+			a3 = 0
+			a4 = 0
+			a5 = 4
+			invoke shir.emit_op
+			a0 := irp
+			a1 = shir.SH_OP_MOV_IMM
 			a2 = 8
 			a3 = 0
 			a4 = 0
@@ -932,7 +967,7 @@ _start:
 			a2 = 9
 			a3 = 0
 			a4 = 0
-			a5 = 2
+			a5 = 8
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_MOV_IMM
@@ -953,14 +988,14 @@ _start:
 			a2 = 12
 			a3 = 9
 			a4 = 10
-			a5 = 2817
+			a5 = 267
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_ADD_U32_IMM
 			a2 = 13
-			a3 = 0
+			a3 = 14
 			a4 = 0
-			a5 = 64
+			a5 = 256
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -1034,6 +1069,27 @@ _start:
 			a5 = 0
 			invoke shir.emit_op
 			a0 := irp
+			a1 = shir.SH_OP_UNPACK_UNORM4X8_F32
+			a2 = 3
+			a3 = 0
+			a4 = 0
+			a5 = 1
+			invoke shir.emit_op
+			a0 := irp
+			a1 = shir.SH_OP_UNPACK_UNORM4X8_F32
+			a2 = 4
+			a3 = 0
+			a4 = 0
+			a5 = 2
+			invoke shir.emit_op
+			a0 := irp
+			a1 = shir.SH_OP_UNPACK_UNORM4X8_F32
+			a2 = 5
+			a3 = 0
+			a4 = 0
+			a5 = 3
+			invoke shir.emit_op
+			a0 := irp
 			a1 = shir.SH_OP_PACK_UNORM4X8_F32
 			a2 = 6
 			a3 = 2
@@ -1045,7 +1101,7 @@ _start:
 			a2 = 20
 			a3 = 0
 			a4 = 0
-			a5 = 1
+			a5 = 4
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -1073,7 +1129,7 @@ _start:
 			a2 = 20
 			a3 = 0
 			a4 = 0
-			a5 = 2
+			a5 = 8
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -1101,7 +1157,7 @@ _start:
 			a2 = 20
 			a3 = 0
 			a4 = 0
-			a5 = 3
+			a5 = 12
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -1129,7 +1185,7 @@ _start:
 			a2 = 20
 			a3 = 0
 			a4 = 0
-			a5 = 4
+			a5 = 16
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -1164,7 +1220,7 @@ _start:
 			a2 = 20
 			a3 = 0
 			a4 = 0
-			a5 = 5
+			a5 = 20
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -1185,7 +1241,7 @@ _start:
 			a2 = 20
 			a3 = 0
 			a4 = 0
-			a5 = 6
+			a5 = 24
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -1206,7 +1262,7 @@ _start:
 			a2 = 20
 			a3 = 0
 			a4 = 0
-			a5 = 7
+			a5 = 28
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -1227,7 +1283,7 @@ _start:
 			a2 = 20
 			a3 = 0
 			a4 = 0
-			a5 = 8
+			a5 = 32
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_STORE_U32
@@ -1290,9 +1346,9 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_BARY_F
 			a2 = 5
-			a3 = 0
+			a3 = 1
 			a4 = 0
-			a5 = 1
+			a5 = 0
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_DDX
@@ -1310,7 +1366,7 @@ _start:
 			invoke shir.emit_op
 			a0 := irp
 			a1 = shir.SH_OP_SAMPLE_TEX2D
-			a2 = 8
+			a2 = 0
 			a3 = 4
 			a4 = 5
 			a5 = 0
@@ -1318,7 +1374,7 @@ _start:
 			a0 := irp
 			a1 = shir.SH_OP_FS_OUT
 			a2 = 0
-			a3 = 8
+			a3 = 0
 			a4 = 0
 			a5 = 0
 			invoke shir.emit_op
