@@ -1,4 +1,4 @@
-// std/gpu/nvidia/regs.asm — Layer 0: NVIDIA Volta/Turing/Ampere/Ada Pushbuffer, QMD, SPH, TIC/TSC & Class Constants
+// std/gpu/nvidia/regs.asm — Layer 0: NVIDIA Kepler/Maxwell/Pascal/Volta/Turing/Ampere/Ada Pushbuffer, QMD, SPH, TIC/TSC & Class Constants
 // Dependencies: none (strictly freestanding Layer 0, dual-arch, 0 bytes emitted on import).
 
 module_version 1, 0, 0
@@ -7,13 +7,29 @@ module_version 1, 0, 0
 // Architecture / SM Identifiers & Engine Class IDs
 // ============================================================================
 
+SM_KEPLER_30 = 30
+SM_KEPLER_32 = 32
+SM_KEPLER_35 = 35
+SM_KEPLER_37 = 37
+SM_MAXWELL_50 = 50
+SM_MAXWELL_52 = 52
+SM_MAXWELL_53 = 53
+SM_PASCAL_60 = 60
+SM_PASCAL_61 = 61
+SM_PASCAL_62 = 62
 SM_VOLTA     = 70
 SM_TURING    = 75
 SM_AMPERE_80 = 80
 SM_AMPERE_86 = 86
 SM_ADA       = 89
 
-// Hardware Engine Classes (Compute / 3D / Copy Engine / Host GPFIFO)
+// Hardware Engine Classes (Compute / 3D / Copy Engine / I2M / Host GPFIFO)
+CLS_KEPLER_COMPUTE_A     = 0xa0c0
+CLS_KEPLER_COMPUTE_B     = 0xa1c0
+CLS_MAXWELL_COMPUTE_A    = 0xb0c0
+CLS_MAXWELL_COMPUTE_B    = 0xb1c0
+CLS_PASCAL_COMPUTE_A     = 0xc0c0
+CLS_PASCAL_COMPUTE_B     = 0xc1c0
 CLS_VOLTA_COMPUTE_A      = 0xc3c0
 CLS_TURING_COMPUTE_A     = 0xc5c0
 CLS_AMPERE_COMPUTE_A     = 0xc6c0
@@ -23,6 +39,13 @@ CLS_HOPPER_COMPUTE_A     = 0xcbc0
 CLS_BLACKWELL_COMPUTE_A  = 0xcdc0
 CLS_BLACKWELL_COMPUTE_B  = 0xcec0
 
+CLS_KEPLER_3D_A          = 0xa097
+CLS_KEPLER_3D_B          = 0xa197
+CLS_KEPLER_3D_C          = 0xa297
+CLS_MAXWELL_3D_A         = 0xb097
+CLS_MAXWELL_3D_B         = 0xb197
+CLS_PASCAL_3D_A          = 0xc097
+CLS_PASCAL_3D_B          = 0xc197
 CLS_VOLTA_3D_A           = 0xc397
 CLS_TURING_3D_A          = 0xc597
 CLS_AMPERE_3D_A          = 0xc697
@@ -30,12 +53,24 @@ CLS_AMPERE_3D_B          = 0xc797
 CLS_ADA_3D_A             = 0xc997
 CLS_HOPPER_3D_A          = 0xcb97
 
+CLS_KEPLER_DMA_COPY_A    = 0xa0b5
+CLS_MAXWELL_DMA_COPY_A   = 0xb0b5
+CLS_PASCAL_DMA_COPY_A    = 0xc0b5
+CLS_PASCAL_DMA_COPY_B    = 0xc1b5
 CLS_VOLTA_DMA_COPY_A     = 0xc3b5
 CLS_TURING_DMA_COPY_A    = 0xc5b5
 CLS_AMPERE_DMA_COPY_A    = 0xc6b5
 CLS_AMPERE_DMA_COPY_B    = 0xc7b5
 CLS_HOPPER_DMA_COPY_A    = 0xc8b5
 
+CLS_KEPLER_I2M_A         = 0xa040
+CLS_KEPLER_I2M_B         = 0xa140
+
+CLS_KEPLER_CHANNEL_GPFIFO_A  = 0xa06f
+CLS_KEPLER_CHANNEL_GPFIFO_B  = 0xa16f
+CLS_KEPLER_CHANNEL_GPFIFO_C  = 0xa26f
+CLS_MAXWELL_CHANNEL_GPFIFO_A = 0xb06f
+CLS_PASCAL_CHANNEL_GPFIFO_A  = 0xc06f
 CLS_VOLTA_CHANNEL_GPFIFO_A   = 0xc36f
 CLS_TURING_CHANNEL_GPFIFO_A  = 0xc46f
 CLS_AMPERE_CHANNEL_GPFIFO_A  = 0xc56f
@@ -131,12 +166,15 @@ MTH_CS_SEM_ADDR_LO                      = 0x0160
 MTH_CS_SEM_ADDR_HI                      = 0x0164
 MTH_CS_SEM_EXECUTE                      = 0x0168
 
+// Pre-Volta (Kepler / Maxwell / Pascal) Compute Methods
+MTH_CS_PREVOLTA_SET_SHARED_MEM_WINDOW   = 0x0214 // 32-bit window (< 0xc0c0)
+MTH_CS_SET_MAXWELL_TEX_HDR              = 0x0218 // Maxwell / Pascal TIC v2 select (= 1)
 MTH_CS_INVALIDATE_SHADER_CACHES         = 0x021c
-MTH_CS_SET_SHARED_MEM_WINDOW_A          = 0x02a0
+MTH_CS_SET_SHARED_MEM_WINDOW_A          = 0x02a0 // Pascal+ 64-bit window (>= 0xc0c0)
 MTH_CS_SET_SHARED_MEM_WINDOW_B          = 0x02a4
 MTH_CS_SEND_PCAS_A                      = 0x02b4
 MTH_CS_SEND_PCAS_B                      = 0x02b8
-MTH_CS_SEND_SIGNALING_PCAS_B            = 0x02bc // Volta / Turing (< 0xc6c0)
+MTH_CS_SEND_SIGNALING_PCAS_B            = 0x02bc // Kepler..Turing (< 0xc6c0)
 MTH_CS_SEND_SIGNALING_PCAS2_B           = 0x02c0 // Ampere / Ada   (>= 0xc6c0)
 MTH_CS_SET_LOCAL_MEM_NON_THROTTLED_A    = 0x02e4
 MTH_CS_SET_LOCAL_MEM_NON_THROTTLED_B    = 0x02e8
@@ -144,10 +182,13 @@ MTH_CS_SET_LOCAL_MEM_NON_THROTTLED_C    = 0x02ec
 MTH_CS_SET_INLINE_QMD_ADDR_A            = 0x0318
 MTH_CS_SET_INLINE_QMD_ADDR_B            = 0x031c
 MTH_CS_LOAD_INLINE_QMD_DATA             = 0x0320
+MTH_CS_PREVOLTA_SET_LOCAL_MEM_WINDOW    = 0x077c // 32-bit window (< 0xc0c0)
 MTH_CS_SET_LOCAL_MEM_A                  = 0x0790
 MTH_CS_SET_LOCAL_MEM_B                  = 0x0794
-MTH_CS_SET_LOCAL_MEM_WINDOW_A           = 0x07b0
+MTH_CS_SET_LOCAL_MEM_WINDOW_A           = 0x07b0 // Pascal+ 64-bit window (>= 0xc0c0)
 MTH_CS_SET_LOCAL_MEM_WINDOW_B           = 0x07b4
+MTH_CS_SET_PROGRAM_REGION_A             = 0x1608 // Kepler / Maxwell / Pascal (< 0xc3c0)
+MTH_CS_SET_PROGRAM_REGION_B             = 0x160c
 MTH_CS_INVALIDATE_SHADER_CACHES_NO_WFI  = 0x1698
 
 // Legacy 32-bit report semaphore (Volta..Ada)
@@ -182,11 +223,28 @@ CS_SEM_EXEC_STRUCT_ONE_WORD             = 1 << 3
 CS_SEM_EXEC_STRUCT_TWO_WORDS            = 2 << 3
 CS_SEM_EXEC_PAYLOAD_64BIT               = 1 << 12
 
-// QMD Version Constants
+// QMD Version Constants & Selectors
+QMD_VER_06        = 0  // QMD v0.6 (Kepler A 0xa0c0)
+QMD_VER_17        = 1  // QMD v1.7 (Kepler B 0xa1c0, Maxwell 0xb0c0/0xb1c0)
+QMD_VER_21        = 21 // QMD v2.1 (Pascal 0xc0c0/0xc1c0)
+QMD_VER_22        = 2  // QMD v2.2 (Volta/Turing 0xc3c0/0xc5c0)
+QMD_VER_30        = 3  // QMD v3.0 (Ampere/Ada 0xc6c0/0xc7c0/0xc9c0)
+
+QMD_VER_0_6_MAJOR = 0
+QMD_VER_0_6_MINOR = 6
+QMD_VER_1_7_MAJOR = 1
+QMD_VER_1_7_MINOR = 7
+QMD_VER_2_1_MAJOR = 2
+QMD_VER_2_1_MINOR = 1
 QMD_VER_2_2_MAJOR = 2
 QMD_VER_2_2_MINOR = 2
 QMD_VER_3_0_MAJOR = 3
 QMD_VER_3_0_MINOR = 0
+
+QMD_L1_CFG_16K        = 1
+QMD_L1_CFG_32K        = 2
+QMD_L1_CFG_48K        = 3
+QMD_SASS_VER_PREVOLTA = 0x30
 
 // QMD Shared Memory Config Encodings: (size_kb / 4) + 1
 QMD_SMEM_CFG_8K   = 3   // (8/4)+1
@@ -303,10 +361,15 @@ PRIM_LINE_STRIP                = 3
 PRIM_TRIANGLES                 = 4
 PRIM_TRIANGLE_STRIP            = 5
 
+MTH_3D_SET_MAXWELL_TEX_HDR     = 0x0f10
+MTH_3D_SET_PROGRAM_REGION_A    = 0x1608
+MTH_3D_SET_PROGRAM_REGION_B    = 0x160c
+
 // Pipeline Shader Stage j (stride 0x40; slot 1=VS, slot 5=PS)
 MTH_3D_PIPE_BASE               = 0x2000
 MTH_3D_PIPE_STRIDE             = 0x40
 MTH_3D_PIPE_OFF_SHADER         = 0x00
+MTH_3D_PIPE_OFF_PROG_OFF       = 0x04 // Pre-Volta (< 0xc397) 32-bit offset from PROGRAM_REGION
 MTH_3D_PIPE_OFF_REG_COUNT      = 0x0c
 MTH_3D_PIPE_OFF_BINDING        = 0x10
 MTH_3D_PIPE_OFF_PROG_ADDR_A    = 0x14
@@ -371,6 +434,10 @@ enum TicSource
 end
 TIC_TYPE_2D        = 2
 TIC_TYPE_2D_PITCH  = 7
+
+// Kepler TIC v1 (NVA097_TEXHEADV2)
+TIC_V1_FMT_RGBA8    = 0x08
+TIC_V1_LAYOUT_PITCH = 1 << 18
 
 // TSC Address Modes & Filters
 TSC_ADDR_WRAP      = 0

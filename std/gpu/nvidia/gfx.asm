@@ -18,6 +18,7 @@ SPH_FLAG_KILLS_PIXELS = 1 << 1
 SPH_FLAG_GLOBAL_STORE = 1 << 2
 SPH_FLAG_OMAP_DEPTH   = 1 << 3
 TIC_DW0_RGBA8 = nvr.TIC_FMT_RGBA8 | (nvr.TIC_DATA_UNORM << 7) | (nvr.TIC_DATA_UNORM << 10) | (nvr.TIC_DATA_UNORM << 13) | (nvr.TIC_DATA_UNORM << 16) | (nvr.TicSource.R << 19) | (nvr.TicSource.G << 22) | (nvr.TicSource.B << 25) | (nvr.TicSource.A << 28)
+TIC_V1_DW0_RGBA8 = nvr.TIC_V1_FMT_RGBA8 | (nvr.TIC_DATA_UNORM << 6) | (nvr.TIC_DATA_UNORM << 9) | (nvr.TIC_DATA_UNORM << 12) | (nvr.TIC_DATA_UNORM << 15) | (nvr.TicSource.R << 18) | (nvr.TicSource.G << 21) | (nvr.TicSource.B << 24) | (nvr.TicSource.A << 27)
 
 struct ColorTargetDesc
 	va:      u64 // +0
@@ -61,6 +62,15 @@ contract pack_tic_2d_pitch
 	stack_net 0
 end
 
+// hydro: function pack_tic_2d_pitch_kepler(out_tic32: *u8, va: u64, width: u32, height: u32, pitch_bytes: u32): i64
+contract pack_tic_2d_pitch_kepler
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
 // hydro: function pack_tsc_2d(out_tsc32: *u8, linear: u32, clamp_edge: u32): i64
 contract pack_tsc_2d
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -81,6 +91,15 @@ end
 
 // hydro: function emit_bind_shader(stream: *u8, slot: u32, stage_type: u32, reg_count: u32, prog_va: u64): i64
 contract emit_bind_shader
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_max 64
+	stack_net 0
+end
+
+// hydro: function emit_bind_shader_prevolta(stream: *u8, slot: u32, stage_type: u32, reg_count: u32, prog_va: u64): i64
+contract emit_bind_shader_prevolta
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
@@ -293,6 +312,64 @@ pack_tic_2d_pitch:
 		ret
 	end
 
+// pack_tic_2d_pitch_kepler(out_tic32, va, width, height, pitch_bytes) -> i64
+// Packs 32-byte Kepler TIC v1 (NVA097_TEXHEADV2) RGBA8_UNORM 2D pitch descriptor (open-gpu-doc cla097tex.h).
+pack_tic_2d_pitch_kepler:
+	do
+		let out @ abi.arg0, va @ abi.arg1, w @ abi.arg2
+		let h @ abi.arg3, pitch @ abi.arg4
+		let ta @ abi.t0, tb @ abi.t1, rv @ abi.ret0
+		if out == 0 then
+			rv = gt.GPU_ERR_INVALID
+			ret
+		end
+		if w == 0 then
+			rv = gt.GPU_ERR_INVALID
+			ret
+		end
+		if h == 0 then
+			rv = gt.GPU_ERR_INVALID
+			ret
+		end
+		ta = 0
+		mem64[out] = ta
+		mem64[out + 8] = ta
+		mem64[out + 16] = ta
+		mem64[out + 24] = ta
+		// DW0: COMPONENT_SIZES(A8B8G8R8=0x08)[5:0] | R/G/B/A_DATA_TYPE[17:6] | X/Y/Z/W_SRC[29:18]
+		movi @ta, TIC_V1_DW0_RGBA8
+		mem32[out] = ta
+		// DW1: OFFSET_LOWER[31:0] (full byte VA)
+		mem32[out + 4] = va
+		// DW2: OFFSET_UPPER[7:0] | TEXTURE_TYPE(7=2D_NO_MIPMAP)[17:14] | MEMORY_LAYOUT(1=PITCH)[18] | NORMALIZED_COORDS[31]
+		ta := va
+		ta = ta >> 32
+		ta = ta & 0xff
+		movi @tb, (nvr.TIC_TYPE_2D_PITCH << 14) | nvr.TIC_V1_LAYOUT_PITCH | 0x80000000
+		ta = ta | tb
+		mem32[out + 8] = ta
+		// DW3: PITCH[19:0] (unshifted byte pitch)
+		ta := pitch
+		movi @tb, 0xfffff
+		ta = ta & tb
+		mem32[out + 12] = ta
+		// DW4: WIDTH[29:0] | USE_TEXTURE_HEADER_VERSION2[31] = 1
+		ta := w
+		movi @tb, 0x3fffffff
+		ta = ta & tb
+		movi @tb, 0x80000000
+		ta = ta | tb
+		mem32[out + 16] = ta
+		// DW5: HEIGHT[15:0] | DEPTH(1)[27:16]
+		ta := h
+		ta = ta & 0xffff
+		movi @tb, 1 << 16
+		ta = ta | tb
+		mem32[out + 20] = ta
+		rv = 0
+		ret
+	end
+
 // pack_tsc_2d(out_tsc32, linear, clamp_edge) -> i64
 // Packs 32-byte NVC597_TEXSAMP0..7 sampler descriptor (open-gpu-doc clc597tex.h).
 pack_tsc_2d:
@@ -440,6 +517,71 @@ emit_bind_shader:
 			a4 := pva
 			invoke nvcmd.inc2
 			.bs_ret:
+		end
+		ret
+	end
+
+// emit_bind_shader_prevolta(stream, slot (1=VS, 5=PS), stage_type (1=VS, 5=PS), reg_count, prog_va) -> i64
+// Pre-Volta 3D (0xa097..0xc197): SET_PROGRAM_REGION_A/B + SET_PIPELINE_SHADER + REG_COUNT + SET_PIPELINE_PROGRAM(slot).
+emit_bind_shader_prevolta:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4
+		let ta @ abi.t0, rv @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let st @ abi.s0, mbase @ abi.s1, regs @ abi.s2, pva @ abi.s3
+			st := a0
+			mbase := a1
+			mbase = mbase << 6
+			movi @ta, nvr.MTH_3D_PIPE_BASE
+			mbase = mbase + ta
+			regs := a3
+			pva := a4
+			// SET_PIPELINE_SHADER(slot) = ENABLE(1) | (stage_type << 4)
+			ta := a2
+			ta = ta & 0xf
+			ta = ta << 4
+			ta = ta | 1
+			a0 := st
+			a1 = nvr.Subchannel.GRAPHICS
+			a2 := mbase
+			a3 := ta
+			invoke nvcmd.inc1
+			if rv ~= 0 then
+				goto .bsp_ret
+			end
+			// SET_PROGRAM_REGION_A/B = (prog_va >> 32, 0)
+			a0 := st
+			a1 = nvr.Subchannel.GRAPHICS
+			a2 = nvr.MTH_3D_SET_PROGRAM_REGION_A
+			a3 := pva
+			a3 = a3 >> 32
+			movi @ta, 0x1ffff
+			a3 = a3 & ta
+			a4 = 0
+			invoke nvcmd.inc2
+			if rv ~= 0 then
+				goto .bsp_ret
+			end
+			// SET_PIPELINE_PROGRAM(slot) = prog_va & 0xffffffff
+			a0 := st
+			a1 = nvr.Subchannel.GRAPHICS
+			a2 := mbase
+			a2 = a2 + nvr.MTH_3D_PIPE_OFF_PROG_OFF
+			a3 := pva
+			invoke nvcmd.inc1
+			if rv ~= 0 then
+				goto .bsp_ret
+			end
+			// SET_PIPELINE_REGISTER_COUNT(slot)
+			a0 := st
+			a1 = nvr.Subchannel.GRAPHICS
+			a2 := mbase
+			a2 = a2 + nvr.MTH_3D_PIPE_OFF_REG_COUNT
+			a3 := regs
+			a3 = a3 & 0x1ff
+			invoke nvcmd.inc1
+			.bsp_ret:
 		end
 		ret
 	end

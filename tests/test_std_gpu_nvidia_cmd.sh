@@ -567,4 +567,437 @@ else
 	echo "SKIP: OPEN_GPU_DOC not found at $OPEN_GPU_DOC"
 fi
 
+echo "=== [4] Pre-Volta Kepler/Maxwell/Pascal QMD v0.6/v1.7/v2.1, TIC v1, Program Region & Pushbuf Oracles ==="
+cat > "$TMP/gen_prevolta.asm" <<'ASMEOF'
+import "std/elf64_exe.asm" as elf_exe
+import "std/abi/linux.asm" as sys
+import "std/gpu/types.asm" as gt
+import "std/gpu/nvidia/regs.asm" as nvr
+import "std/gpu/nvidia/cmd.asm" as nvcmd
+import "std/gpu/nvidia/compute.asm" as nvcs
+import "std/gpu/nvidia/gfx.asm" as nvgfx
+
+// Output layout written to stdout (total = 1024 bytes):
+//   [0..256)    QMD v0.6 (Kepler A 0xa0c0, grid=8x3x5, block=32x2x1, shared=24576B, regs=20, bar=2)
+//   [256..512)  QMD v1.7 (Maxwell 0xb1c0, grid=4x2x7, block=64x1x1, shared=4096B, regs=16, bar=1)
+//   [512..768)  QMD v2.1 (Pascal 0xc1c0, grid=16x4x3, block=128x1x1, shared=1024B, regs=24, bar=1)
+//   [768..800)  Kepler TIC v1 2D pitch (32 B)
+//   [800..852)  Kepler 0xa0c0 init_windows + program_region + dispatch (13 dw = 52 B)
+//   [852..912)  Maxwell 0xb0c0 init_windows + program_region + dispatch (15 dw = 60 B)
+//   [912..980)  Pascal 0xc0c0 init_windows + program_region + dispatch (17 dw = 68 B)
+//   [980..1016) Pre-Volta 3D bind_shader (9 dw = 36 B)
+
+region text, align=16
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, rv @ abi.ret0
+		let ta @ abi.t0, tb @ abi.t1
+		frame save abi.s0, abi.s1, abi.s2, locals(desc: u8[96], st: u8[24]), align 16
+			let out @ abi.s0, d @ abi.s1, pst @ abi.s2
+			addr.near @out, bss_out
+			addr_stack @d, frame.desc
+			addr_stack @pst, frame.st
+
+			// ---- 1. QMD v0.6 (Kepler A) ----
+			ta = 0
+			tb = 0
+			while ta <u nvcs.ComputeDesc.SIZE do
+				mem64[d + ta] = tb
+				ta = ta + 8
+			end
+			movi @ta, 0x05_4000_1000
+			mem64[d + nvcs.ComputeDesc.prog_va] = ta
+			movi @ta, 0x02_4000_2000
+			mem64[d + nvcs.ComputeDesc.cb0_va] = ta
+			movi @ta, 0x01_4000_3000
+			mem64[d + nvcs.ComputeDesc.sem_va] = ta
+			movi @ta, 0xdeadbeef
+			mem64[d + nvcs.ComputeDesc.sem_payload] = ta
+			ta = 8
+			mem32[d + nvcs.ComputeDesc.grid_x] = ta
+			ta = 3
+			mem32[d + nvcs.ComputeDesc.grid_y] = ta
+			ta = 5
+			mem32[d + nvcs.ComputeDesc.grid_z] = ta
+			ta = 32
+			mem32[d + nvcs.ComputeDesc.block_x] = ta
+			ta = 2
+			mem32[d + nvcs.ComputeDesc.block_y] = ta
+			ta = 1
+			mem32[d + nvcs.ComputeDesc.block_z] = ta
+			ta = 20
+			mem32[d + nvcs.ComputeDesc.reg_count] = ta
+			ta = 24576
+			mem32[d + nvcs.ComputeDesc.shared_bytes] = ta
+			ta = 2
+			mem32[d + nvcs.ComputeDesc.barrier_count] = ta
+			ta = 512
+			mem32[d + nvcs.ComputeDesc.cb0_bytes] = ta
+			ta = nvr.QMD_VER_06
+			mem32[d + nvcs.ComputeDesc.qmd_ver] = ta
+			ta = nvcs.QMD_FLAG_ENABLE_SEM0 | nvcs.QMD_FLAG_SEM0_ONE_WORD | nvcs.QMD_FLAG_INV_CACHES
+			mem32[d + nvcs.ComputeDesc.flags] = ta
+			a0 := out
+			a1 := d
+			invoke nvcs.pack_qmd
+			if rv ~= 0 then
+				goto .fail
+			end
+
+			// ---- 2. QMD v1.7 (Kepler B / Maxwell) ----
+			ta = 4
+			mem32[d + nvcs.ComputeDesc.grid_x] = ta
+			ta = 2
+			mem32[d + nvcs.ComputeDesc.grid_y] = ta
+			ta = 7
+			mem32[d + nvcs.ComputeDesc.grid_z] = ta
+			ta = 64
+			mem32[d + nvcs.ComputeDesc.block_x] = ta
+			ta = 1
+			mem32[d + nvcs.ComputeDesc.block_y] = ta
+			ta = 16
+			mem32[d + nvcs.ComputeDesc.reg_count] = ta
+			ta = 4096
+			mem32[d + nvcs.ComputeDesc.shared_bytes] = ta
+			ta = 1
+			mem32[d + nvcs.ComputeDesc.barrier_count] = ta
+			ta = nvr.QMD_VER_17
+			mem32[d + nvcs.ComputeDesc.qmd_ver] = ta
+			a0 := out
+			a0 = a0 + 256
+			a1 := d
+			invoke nvcs.pack_qmd
+			if rv ~= 0 then
+				goto .fail
+			end
+
+			// ---- 3. QMD v2.1 (Pascal) ----
+			ta = 16
+			mem32[d + nvcs.ComputeDesc.grid_x] = ta
+			ta = 4
+			mem32[d + nvcs.ComputeDesc.grid_y] = ta
+			ta = 3
+			mem32[d + nvcs.ComputeDesc.grid_z] = ta
+			ta = 128
+			mem32[d + nvcs.ComputeDesc.block_x] = ta
+			ta = 24
+			mem32[d + nvcs.ComputeDesc.reg_count] = ta
+			ta = 1024
+			mem32[d + nvcs.ComputeDesc.shared_bytes] = ta
+			ta = 1
+			mem32[d + nvcs.ComputeDesc.barrier_count] = ta
+			ta = nvr.QMD_VER_21
+			mem32[d + nvcs.ComputeDesc.qmd_ver] = ta
+			a0 := out
+			a0 = a0 + 512
+			a1 := d
+			invoke nvcs.pack_qmd
+			if rv ~= 0 then
+				goto .fail
+			end
+
+			// ---- 4. Kepler TIC v1 2D pitch ----
+			a0 := out
+			a0 = a0 + 768
+			movi @a1, 0x12_3456_7800
+			a2 = 640
+			a3 = 480
+			a4 = 2560
+			invoke nvgfx.pack_tic_2d_pitch_kepler
+			if rv ~= 0 then
+				goto .fail
+			end
+
+			// ---- 5. Kepler 0xa0c0 init_windows(6dw) + program_region(3dw) + dispatch(4dw) = 13dw (52B) ----
+			a0 := pst
+			a1 := out
+			a1 = a1 + 800
+			a2 = 52
+			invoke nvcmd.init
+			a0 := pst
+			a1 = nvr.Subchannel.COMPUTE
+			movi @a2, nvr.CLS_KEPLER_COMPUTE_A
+			invoke nvcs.emit_init_windows
+			a0 := pst
+			a1 = nvr.Subchannel.COMPUTE
+			movi @a2, 0x05_4000_1000
+			invoke nvcs.emit_program_region
+			a0 := pst
+			a1 = nvr.Subchannel.COMPUTE
+			movi @a2, nvr.CLS_KEPLER_COMPUTE_A
+			movi @a3, 0x40000000
+			invoke nvcs.emit_dispatch
+			a0 := pst
+			invoke nvcmd.bytes_used
+			if rv ~= 52 then
+				goto .fail
+			end
+
+			// ---- 6. Maxwell 0xb0c0 init_windows(8dw) + program_region(3dw) + dispatch(4dw) = 15dw (60B) ----
+			a0 := pst
+			a1 := out
+			a1 = a1 + 852
+			a2 = 60
+			invoke nvcmd.init
+			a0 := pst
+			a1 = nvr.Subchannel.COMPUTE
+			movi @a2, nvr.CLS_MAXWELL_COMPUTE_A
+			invoke nvcs.emit_init_windows
+			a0 := pst
+			a1 = nvr.Subchannel.COMPUTE
+			movi @a2, 0x05_4000_1000
+			invoke nvcs.emit_program_region
+			a0 := pst
+			a1 = nvr.Subchannel.COMPUTE
+			movi @a2, nvr.CLS_MAXWELL_COMPUTE_A
+			movi @a3, 0x40000000
+			invoke nvcs.emit_dispatch
+			a0 := pst
+			invoke nvcmd.bytes_used
+			if rv ~= 60 then
+				goto .fail
+			end
+
+			// ---- 7. Pascal 0xc0c0 init_windows(10dw) + program_region(3dw) + dispatch(4dw) = 17dw (68B) ----
+			a0 := pst
+			a1 := out
+			a1 = a1 + 912
+			a2 = 68
+			invoke nvcmd.init
+			a0 := pst
+			a1 = nvr.Subchannel.COMPUTE
+			movi @a2, nvr.CLS_PASCAL_COMPUTE_A
+			invoke nvcs.emit_init_windows
+			a0 := pst
+			a1 = nvr.Subchannel.COMPUTE
+			movi @a2, nvr.CLS_PASCAL_COMPUTE_A
+			movi @a3, 0x40000000
+			invoke nvcs.emit_dispatch
+			a0 := pst
+			invoke nvcmd.bytes_used
+			if rv ~= 56 then
+				goto .fail
+			end
+			a0 := pst
+			a1 = nvr.Subchannel.COMPUTE
+			movi @a2, 0x05_4000_1000
+			invoke nvcs.emit_program_region
+			a0 := pst
+			invoke nvcmd.bytes_used
+			if rv ~= 68 then
+				goto .fail
+			end
+
+			// ---- 8. Pre-Volta 3D bind_shader (9 dw = 36 B) ----
+			a0 := pst
+			a1 := out
+			a1 = a1 + 980
+			a2 = 36
+			invoke nvcmd.init
+			a0 := pst
+			a1 = 5 // PS slot
+			a2 = nvr.SphStage.PIXEL
+			a3 = 18
+			movi @a4, 0x03_2000_0400
+			invoke nvgfx.emit_bind_shader_prevolta
+			a0 := pst
+			invoke nvcmd.bytes_used
+			if rv ~= 36 then
+				goto .fail
+			end
+
+			a0 = 1
+			a1 := out
+			a2 = 1024
+			sys_trap sys.SYS_WRITE
+			a0 = 0
+			sys_trap sys.SYS_EXIT_GROUP
+.fail:
+			a0 = 1
+			sys_trap sys.SYS_EXIT_GROUP
+		end
+	end
+end
+
+region bss, align=16, nobits
+bss_out: reserve u8[2048]
+mem_end:
+end
+
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
+emit text
+emit nvcmd.text
+emit nvcs.text
+emit nvgfx.text
+align 4096
+text_end:
+emit bss
+ASMEOF
+
+"$SAPPHIRE" build --target sysv_x64 "$TMP/gen_prevolta.asm" -o "$TMP/pv_x64"
+chmod +x "$TMP/pv_x64"
+"$TMP/pv_x64" > "$TMP/pv_x64.bin"
+
+"$SAPPHIRE" build --target aapcs64 "$TMP/gen_prevolta.asm" -o "$TMP/pv_a64"
+chmod +x "$TMP/pv_a64"
+run_a64 "$TMP/pv_a64" > "$TMP/pv_a64.bin"
+
+cmp "$TMP/pv_x64.bin" "$TMP/pv_a64.bin"
+echo "PASS: x64 & a64 emitted 1024 bytes of pre-Volta QMD/TIC/pushbuf byte-identically"
+
+if [ -f "$OPEN_GPU_DOC/classes/compute/cla0c0qmd.h" ] && [ -f "$OPEN_GPU_DOC/classes/compute/clb1c0qmd.h" ] && [ -f "$OPEN_GPU_DOC/classes/compute/clc0c0qmd.h" ]; then
+	cat > "$TMP/k1_oracle.c" <<'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "classes/compute/cla0c0qmd.h"
+#include "classes/compute/clb1c0qmd.h"
+#include "classes/compute/clc0c0qmd.h"
+#include "classes/3d/cla097tex.h"
+
+#define MW(x) x
+static uint32_t extract_bits(const uint32_t *w, int hi, int lo) {
+	int dw = lo / 32;
+	int sh = lo % 32;
+	int width = hi - lo + 1;
+	uint64_t v = (uint64_t)w[dw] | ((uint64_t)w[dw + 1] << 32);
+	uint64_t mask = (width == 32) ? 0xffffffffULL : ((1ULL << width) - 1ULL);
+	return (uint32_t)((v >> sh) & mask);
+}
+#define GET_MW(arr, macro) extract_bits((arr), (1 ? macro), (0 ? macro))
+#define GET_F(word, rng) extract_bits(&(word), (1 ? rng), (0 ? rng))
+
+int main(int argc, char **argv) {
+	assert(argc == 2);
+	uint8_t buf[1024];
+	FILE *f = fopen(argv[1], "rb");
+	assert(f != NULL);
+	assert(fread(buf, 1, sizeof(buf), f) == sizeof(buf));
+	fclose(f);
+
+	/* 1. QMD v0.6 verified against NVIDIA cla0c0qmd.h */
+	const uint32_t *q06 = (const uint32_t *)(buf + 0);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_SEMAPHORE_RELEASE_ENABLE0) == 1);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_INVALIDATE_INSTRUCTION_CACHE) == 1);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_INVALIDATE_SHADER_CONSTANT_CACHE) == 1);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_PROGRAM_OFFSET) == 0x40001000U);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_RELEASE_MEMBAR_TYPE) == NVA0C0_QMDV00_06_RELEASE_MEMBAR_TYPE_FE_SYSMEMBAR);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CWD_MEMBAR_TYPE) == NVA0C0_QMDV00_06_CWD_MEMBAR_TYPE_L1_SYSMEMBAR);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_API_VISIBLE_CALL_LIMIT) == NVA0C0_QMDV00_06_API_VISIBLE_CALL_LIMIT_NO_CHECK);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CTA_RASTER_WIDTH) == 8);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CTA_RASTER_HEIGHT) == 3);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CTA_RASTER_DEPTH) == 5);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_SHARED_MEMORY_SIZE) == 24576);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_QMD_VERSION) == 6);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_QMD_MAJOR_VERSION) == 0);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CTA_THREAD_DIMENSION0) == 32);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CTA_THREAD_DIMENSION1) == 2);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CTA_THREAD_DIMENSION2) == 1);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CONSTANT_BUFFER_VALID(0)) == 1);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_L1_CONFIGURATION) == NVA0C0_QMDV00_06_L1_CONFIGURATION_DIRECTLY_ADDRESSABLE_MEMORY_SIZE_32KB);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_RELEASE0_ADDRESS_LOWER) == 0x40003000U);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_RELEASE0_ADDRESS_UPPER) == 0x01U);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_RELEASE0_STRUCTURE_SIZE) == NVA0C0_QMDV00_06_RELEASE0_STRUCTURE_SIZE_ONE_WORD);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_RELEASE0_PAYLOAD) == 0xdeadbeefU);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CONSTANT_BUFFER_ADDR_LOWER(0)) == 0x40002000U);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CONSTANT_BUFFER_ADDR_UPPER(0)) == 0x02U);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CONSTANT_BUFFER_INVALIDATE(0)) == 1);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_CONSTANT_BUFFER_SIZE(0)) == 512);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_BARRIER_COUNT) == 2);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_REGISTER_COUNT) == 20);
+	assert(GET_MW(q06, NVA0C0_QMDV00_06_SASS_VERSION) == 0x30);
+	puts("  QMD v0.6 (cla0c0qmd.h, Kepler A): 29/29 fields bit-exact!");
+
+	/* 2. QMD v1.7 verified against NVIDIA clb1c0qmd.h */
+	const uint32_t *q17 = (const uint32_t *)(buf + 256);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_QMD_VERSION) == 7);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_QMD_MAJOR_VERSION) == 1);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_PROGRAM_OFFSET) == 0x40001000U);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_CTA_RASTER_WIDTH) == 4);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_CTA_RASTER_HEIGHT) == 2);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_CTA_RASTER_DEPTH) == 7);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_SHARED_MEMORY_SIZE) == 4096);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_L1_CONFIGURATION) == NVB1C0_QMDV01_07_L1_CONFIGURATION_DIRECTLY_ADDRESSABLE_MEMORY_SIZE_16KB);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_CONSTANT_BUFFER_SIZE(0)) == 512);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_BARRIER_COUNT) == 1);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_REGISTER_COUNT) == 16);
+	assert(GET_MW(q17, NVB1C0_QMDV01_07_SASS_VERSION) == 0x30);
+	puts("  QMD v1.7 (clb1c0qmd.h, Kepler B / Maxwell): 12/12 fields bit-exact!");
+
+	/* 3. QMD v2.1 verified against NVIDIA clc0c0qmd.h */
+	const uint32_t *q21 = (const uint32_t *)(buf + 512);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_SM_GLOBAL_CACHING_ENABLE) == 1);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_SEMAPHORE_RELEASE_ENABLE0) == 1);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_PROGRAM_OFFSET) == 0x40001000U);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_CTA_RASTER_WIDTH) == 16);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_CTA_RASTER_HEIGHT) == 4);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_CTA_RASTER_DEPTH) == 3);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_SHARED_MEMORY_SIZE) == 1024);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_QMD_VERSION) == 1);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_QMD_MAJOR_VERSION) == 2);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_CTA_THREAD_DIMENSION0) == 128);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_CONSTANT_BUFFER_VALID(0)) == 1);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_BARRIER_COUNT) == 1);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_REGISTER_COUNT) == 24);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_CONSTANT_BUFFER_ADDR_LOWER(0)) == 0x40002000U);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_CONSTANT_BUFFER_ADDR_UPPER(0)) == 0x02U);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_CONSTANT_BUFFER_INVALIDATE(0)) == 1);
+	assert(GET_MW(q21, NVC0C0_QMDV02_01_CONSTANT_BUFFER_SIZE_SHIFTED4(0)) == 32);
+	puts("  QMD v2.1 (clc0c0qmd.h, Pascal): 17/17 fields bit-exact!");
+
+	/* 4. Kepler TIC v1 verified against NVIDIA cla097tex.h */
+	const uint32_t *tic1 = (const uint32_t *)(buf + 768);
+	assert(GET_F(tic1[0], NVA097_TEXHEAD0_COMPONENT_SIZES) == NVA097_TEXHEAD0_COMPONENT_SIZES_A8B8G8R8);
+	assert(GET_F(tic1[0], NVA097_TEXHEAD0_R_DATA_TYPE) == NVA097_TEXHEAD0_R_DATA_TYPE_NUM_UNORM);
+	assert(GET_F(tic1[0], NVA097_TEXHEAD0_X_SOURCE) == NVA097_TEXHEAD0_X_SOURCE_IN_R);
+	assert(GET_F(tic1[0], NVA097_TEXHEAD0_W_SOURCE) == NVA097_TEXHEAD0_W_SOURCE_IN_A);
+	assert(tic1[1] == 0x34567800U);
+	assert(GET_F(tic1[2], NVA097_TEXHEAD2_OFFSET_UPPER) == 0x12U);
+	assert(GET_F(tic1[2], NVA097_TEXHEAD2_TEXTURE_TYPE) == NVA097_TEXHEAD2_TEXTURE_TYPE_TWO_D_NO_MIPMAP);
+	assert(GET_F(tic1[2], NVA097_TEXHEAD2_MEMORY_LAYOUT) == NVA097_TEXHEAD2_MEMORY_LAYOUT_PITCH);
+	assert(GET_F(tic1[2], NVA097_TEXHEAD2_NORMALIZED_COORDS) == 1);
+	assert(GET_F(tic1[3], NVA097_TEXHEAD3_PITCH) == 2560);
+	assert(GET_F(tic1[4], NVA097_TEXHEAD4_WIDTH) == 640);
+	assert(GET_F(tic1[4], NVA097_TEXHEAD4_USE_TEXTURE_HEADER_VERSION2) == 1);
+	assert(GET_F(tic1[5], NVA097_TEXHEAD5_HEIGHT) == 480);
+	assert(GET_F(tic1[5], NVA097_TEXHEAD5_DEPTH) == 1);
+	puts("  Kepler TIC v1 (cla097tex.h): 14/14 fields bit-exact!");
+
+	/* 5. Kepler, Maxwell, Pascal pushbuffers & Pre-Volta 3D bind_shader */
+	const uint32_t *pbk = (const uint32_t *)(buf + 800);
+	assert(pbk[0] == 0x20012000U && pbk[1] == 0xa0c0U);
+	assert(pbk[2] == 0x20012085U && pbk[3] == 0xfe000000U); // 0x0214 >> 2 = 0x85
+	assert(pbk[4] == 0x200121dfU && pbk[5] == 0xff000000U); // 0x077c >> 2 = 0x1df
+	assert(pbk[6] == 0x20022582U && pbk[7] == 5U && pbk[8] == 0U); // 0x1608 >> 2 = 0x582
+	assert(pbk[9] == 0x200120adU && pbk[10] == 0x00400000U);
+	assert(pbk[11] == 0x200120afU && pbk[12] == 3U);
+
+	const uint32_t *pbm = (const uint32_t *)(buf + 852);
+	assert(pbm[0] == 0x20012000U && pbm[1] == 0xb0c0U);
+	assert(pbm[6] == 0x20012086U && pbm[7] == 1U); // 0x0218 >> 2 = 0x86 (SET_SELECT_MAXWELL_TEXTURE_HEADERS)
+	assert(pbm[8] == 0x20022582U && pbm[9] == 5U && pbm[10] == 0U);
+
+	const uint32_t *pbp = (const uint32_t *)(buf + 912);
+	assert(pbp[0] == 0x20012000U && pbp[1] == 0xc0c0U);
+	assert(pbp[2] == 0x200220a8U && pbp[3] == 0U && pbp[4] == 0xfe000000U); // 64-bit window on Pascal
+	assert(pbp[8] == 0x20012086U && pbp[9] == 1U); // MAXWELL_TEXTURE_HEADERS=1 on Pascal
+
+	const uint32_t *bs3 = (const uint32_t *)(buf + 980);
+	// PS slot=5 -> base = 0x2000 + 5*0x40 = 0x2140 (>>2 = 0x850)
+	assert(bs3[0] == 0x20010850U && bs3[1] == 0x51U);
+	assert(bs3[2] == 0x20020582U && bs3[3] == 3U && bs3[4] == 0U); // SET_PROGRAM_REGION_A/B
+	assert(bs3[5] == 0x20010851U && bs3[6] == 0x20000400U);       // SET_PIPELINE_PROGRAM(5)
+	assert(bs3[7] == 0x20010853U && bs3[8] == 18U);               // SET_PIPELINE_REGISTER_COUNT(5)
+	puts("  Kepler/Maxwell/Pascal init_windows + program_region + pre-Volta 3D bind_shader: bit-exact!");
+
+	return 0;
+}
+EOF
+	gcc -Wall -Wextra -Werror -I "$TMP/inc" -I "$OPEN_GPU_DOC" "$TMP/k1_oracle.c" -o "$TMP/k1_oracle"
+	"$TMP/k1_oracle" "$TMP/pv_x64.bin"
+fi
+
 echo "PASS: test_std_gpu_nvidia_cmd.sh"

@@ -1,7 +1,7 @@
-// std/gpu/nvidia/compute.asm — Layer 1: NVIDIA QMD v2.2 & v3.0, CB0 & Compute Pushbuffer Emitters
+// std/gpu/nvidia/compute.asm — Layer 1: NVIDIA QMD v0.6/v1.7/v2.1/v2.2/v3.0, CB0 & Compute Pushbuffer Emitters
 // Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/nvidia/regs.asm), Layer 1 (std/gpu/nvidia/cmd.asm).
 // Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
-// Verified against NVIDIA open-gpu-doc clc3c0qmd.h (QMD v2.2) & clc7c0qmd.h (QMD v3.0) + nvdriver gv100.rs.
+// Verified against NVIDIA open-gpu-doc cl{a0,a1,b0,b1,c0,c1,c3,c7}c0qmd.h + nvdriver gv100.rs.
 
 module_version 1, 0, 0
 
@@ -33,7 +33,7 @@ struct ComputeDesc
 	shared_bytes:  u32 // +60 SHARED_MEMORY_SIZE (rounded up to 256B)
 	barrier_count: u32 // +64 BARRIER_COUNT (0..16)
 	cb0_bytes:     u32 // +68 CB0 size in bytes (16B aligned, default 512)
-	qmd_ver:       u32 // +72 2 = QMD v2.2 (Volta/Turing), 3 = QMD v3.0 (Ampere/Ada)
+	qmd_ver:       u32 // +72 0=v0.6 (Kepler A), 1=v1.7 (Kepler B/Maxwell), 21=v2.1 (Pascal), 2=v2.2 (Volta/Turing), 3=v3.0 (Ampere/Ada)
 	flags:         u32 // +76 QMD_FLAG_*
 	min_smem_cfg:  u32 // +80 0 -> default QMD_SMEM_CFG_8K (3)
 	max_smem_cfg:  u32 // +84 0 -> default 25 (v2.2) / 17 (v3.0)
@@ -66,6 +66,15 @@ end
 
 // hydro: function emit_init_windows(stream: *u8, subch: u32, cls_compute: u32): i64
 contract emit_init_windows
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_max 64
+	stack_net 0
+end
+
+// hydro: function emit_program_region(stream: *u8, subch: u32, prog_va: u64): i64
+contract emit_program_region
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
@@ -139,12 +148,13 @@ pack_qmd:
 				goto .pq_ret
 			end
 			ver = mem32[desc + ComputeDesc.qmd_ver]
-			if ver ~= 2 then
-				if ver ~= 3 then
+			match ver
+				when nvr.QMD_VER_06, nvr.QMD_VER_17, nvr.QMD_VER_21, nvr.QMD_VER_22, nvr.QMD_VER_30 goto .pq_ver_ok
+				else
 					rv = gt.GPU_ERR_INVALID
 					goto .pq_ret
-				end
 			end
+			.pq_ver_ok:
 			ta = mem32[desc + ComputeDesc.grid_x]
 			if ta == 0 then
 				rv = gt.GPU_ERR_INVALID
@@ -165,10 +175,174 @@ pack_qmd:
 
 			flg = mem32[desc + ComputeDesc.flags]
 
+			// Pre-Pascal QMD v0.6 (0) & v1.7 (1): Kepler / Maxwell
+			if ver <=u nvr.QMD_VER_17 then
+				// DW6 (out+24): SEMAPHORE_RELEASE_ENABLE0 (bit 10)
+				ta = 0
+				tb := flg
+				tb = tb & QMD_FLAG_ENABLE_SEM0
+				if tb ~= 0 then
+					ta = 1 << 10
+				end
+				mem32[out + 24] = ta
+
+				// DW7 (out+28): INVALIDATE_*_CACHE bits [31:26] = 0xfc000000
+				tb := flg
+				tb = tb & QMD_FLAG_INV_CACHES
+				if tb ~= 0 then
+					movi @ta, 0xfc000000
+					mem32[out + 28] = ta
+				end
+
+				// DW8 (out+32): PROGRAM_OFFSET (32-bit low offset relative to SET_PROGRAM_REGION_A/B)
+				ta = mem64[desc + ComputeDesc.prog_va]
+				mem32[out + 32] = ta
+
+				// DW11 (out+44): CWD_MEMBAR_TYPE(1<<16) | API_VISIBLE_CALL_LIMIT(1<<26) | RELEASE_MEMBAR_TYPE(1<<14)
+				movi @ta, (1 << 16) | (1 << 26)
+				tb := flg
+				tb = tb & QMD_FLAG_ENABLE_SEM0
+				if tb ~= 0 then
+					ta = ta | (1 << 14)
+				end
+				mem32[out + 44] = ta
+
+				// DW12 (out+48): CTA_RASTER_WIDTH
+				ta = mem32[desc + ComputeDesc.grid_x]
+				mem32[out + 48] = ta
+				// DW13 (out+52): CTA_RASTER_HEIGHT[15:0] | CTA_RASTER_DEPTH[31:16]
+				ta = mem32[desc + ComputeDesc.grid_y]
+				if ta == 0 then
+					ta = 1
+				end
+				ta = ta & 0xffff
+				tb = mem32[desc + ComputeDesc.grid_z]
+				if tb == 0 then
+					tb = 1
+				end
+				tb = tb & 0xffff
+				tb = tb << 16
+				ta = ta | tb
+				mem32[out + 52] = ta
+
+				// DW17 (out+68): SHARED_MEMORY_SIZE[17:0] (rounded up to 0x100)
+				ta = mem32[desc + ComputeDesc.shared_bytes]
+				if ta ~= 0 then
+					ta = ta + 0xff
+					movi @tb, 0x3ff00
+					ta = ta & tb
+				end
+				mem32[out + 68] = ta
+
+				// DW18 (out+72): QMD_VERSION[3:0] | QMD_MAJOR_VERSION[7:4] | CTA_THREAD_DIMENSION0[31:16]
+				if ver == nvr.QMD_VER_06 then
+					ta = nvr.QMD_VER_0_6_MINOR | (nvr.QMD_VER_0_6_MAJOR << 4)
+				else
+					ta = nvr.QMD_VER_1_7_MINOR | (nvr.QMD_VER_1_7_MAJOR << 4)
+				end
+				tb = mem32[desc + ComputeDesc.block_x]
+				tb = tb & 0xffff
+				tb = tb << 16
+				ta = ta | tb
+				mem32[out + 72] = ta
+
+				// DW19 (out+76): CTA_THREAD_DIMENSION1[15:0] | CTA_THREAD_DIMENSION2[31:16]
+				ta = mem32[desc + ComputeDesc.block_y]
+				if ta == 0 then
+					ta = 1
+				end
+				ta = ta & 0xffff
+				tb = mem32[desc + ComputeDesc.block_z]
+				if tb == 0 then
+					tb = 1
+				end
+				tb = tb & 0xffff
+				tb = tb << 16
+				ta = ta | tb
+				mem32[out + 76] = ta
+
+				// DW20 (out+80): CONSTANT_BUFFER_VALID(0)[0] | L1_CONFIGURATION[31:29] (1=16K, 2=32K, 3=48K)
+				ta = 0
+				tb = mem64[desc + ComputeDesc.cb0_va]
+				if tb ~= 0 then
+					ta = 1
+				end
+				tb = mem32[desc + ComputeDesc.shared_bytes]
+				tb = tb + 1023
+				tb = tb >> 10
+				if tb <=u 16 then
+					movi @tb, nvr.QMD_L1_CFG_16K << 29
+				elseif tb <=u 32 then
+					movi @tb, nvr.QMD_L1_CFG_32K << 29
+				else
+					movi @tb, nvr.QMD_L1_CFG_48K << 29
+				end
+				ta = ta | tb
+				mem32[out + 80] = ta
+
+				// DW23..25 (out+92..100): Release Semaphore 0
+				tb := flg
+				tb = tb & QMD_FLAG_ENABLE_SEM0
+				if tb ~= 0 then
+					ta = mem64[desc + ComputeDesc.sem_va]
+					mem32[out + 92] = ta
+					ta = ta >> 32
+					ta = ta & 0xff
+					tb := flg
+					tb = tb & QMD_FLAG_SEM0_ONE_WORD
+					if tb ~= 0 then
+						movi @tb, 0x80000000
+						ta = ta | tb
+					end
+					mem32[out + 96] = ta
+					ta = mem64[desc + ComputeDesc.sem_payload]
+					mem32[out + 100] = ta
+				end
+
+				// DW29..30 (out+116..120): CONSTANT_BUFFER 0 (40-bit VA, INVALIDATE=bit14, SIZE[31:15] unshifted bytes)
+				ta = mem64[desc + ComputeDesc.cb0_va]
+				if ta ~= 0 then
+					mem32[out + 116] = ta
+					ta = ta >> 32
+					ta = ta & 0xff
+					movi @tb, 1 << 14
+					ta = ta | tb
+					tb = mem32[desc + ComputeDesc.cb0_bytes]
+					if tb == 0 then
+						tb = nvr.CB0_SIZE
+					end
+					tb = tb << 15
+					ta = ta | tb
+					mem32[out + 120] = ta
+				end
+
+				// DW45 (out+180): BARRIER_COUNT[31:27]
+				ta = mem32[desc + ComputeDesc.barrier_count]
+				ta = ta & 0x1f
+				ta = ta << 27
+				mem32[out + 180] = ta
+
+				// DW46 (out+184): REGISTER_COUNT[31:24] (clamped >= 4)
+				ta = mem32[desc + ComputeDesc.reg_count]
+				if ta <u 4 then
+					ta = 4
+				end
+				ta = ta & 0xff
+				ta = ta << 24
+				mem32[out + 184] = ta
+
+				// DW47 (out+188): SASS_VERSION[31:24] = 0x30
+				movi @ta, nvr.QMD_SASS_VER_PREVOLTA << 24
+				mem32[out + 188] = ta
+
+				rv = 0
+				goto .pq_ret
+			end
+
 			// DW4 (bits 128..159): SM_GLOBAL_CACHING_ENABLE (bit 134 -> DW4[6])
-			// v2.2 also has SEMAPHORE_RELEASE_ENABLE0 (bit 138 -> DW4[10])
+			// v2.1 & v2.2 also have SEMAPHORE_RELEASE_ENABLE0 (bit 138 -> DW4[10])
 			ta = 1 << 6
-			if ver == 2 then
+			if ver ~= nvr.QMD_VER_30 then
 				tb := flg
 				tb = tb & QMD_FLAG_ENABLE_SEM0
 				if tb ~= 0 then
@@ -186,11 +360,11 @@ pack_qmd:
 			end
 
 			// DW11 (bits 352..383):
-			//   bit 366 (DW11[14]) = RELEASE_MEMBAR_TYPE (v2.2: 1=FE_SYSMEMBAR)
+			//   bit 366 (DW11[14]) = RELEASE_MEMBAR_TYPE (v2.1/v2.2: 1=FE_SYSMEMBAR)
 			//   bits 369:368 (DW11[17:16]) = CWD_MEMBAR_TYPE = 1 (L1_SYSMEMBAR)
 			//   bit 378 (DW11[26]) = API_VISIBLE_CALL_LIMIT = 1 (NO_CHECK)
 			movi @ta, (1 << 16) | (1 << 26)
-			if ver == 2 then
+			if ver ~= nvr.QMD_VER_30 then
 				tb := flg
 				tb = tb & QMD_FLAG_ENABLE_SEM0
 				if tb ~= 0 then
@@ -216,44 +390,47 @@ pack_qmd:
 			mem32[out + 56] = ta
 
 			// DW17 (bits 544..575): SHARED_MEMORY_SIZE[17:0] (rounded up to 0x100)
-			//   MIN_SM_CONFIG_SHARED_MEM_SIZE: v2.2=[24:18] (7b), v3.0=[23:18] (6b)
-			//   MAX_SM_CONFIG_SHARED_MEM_SIZE: v2.2=[31:25] (7b), v3.0=[30:25] (6b)
+			//   v2.2/v3.0 add MIN/MAX_SM_CONFIG_SHARED_MEM_SIZE; v2.1 leaves them 0.
 			ta = mem32[desc + ComputeDesc.shared_bytes]
 			if ta ~= 0 then
 				ta = ta + 0xff
 				movi @tb, 0x3ff00
 				ta = ta & tb
 			end
-			tb = mem32[desc + ComputeDesc.min_smem_cfg]
-			if tb == 0 then
-				tb = nvr.QMD_SMEM_CFG_8K
-			end
-			if ver == 3 then
-				tb = tb & 0x3f
-			else
-				tb = tb & 0x7f
-			end
-			tb = tb << 18
-			ta = ta | tb
-			tb = mem32[desc + ComputeDesc.max_smem_cfg]
-			if tb == 0 then
-				if ver == 2 then
-					tb = nvr.QMD_SMEM_CFG_96K
-				else
-					tb = nvr.QMD_SMEM_CFG_64K
+			if ver ~= nvr.QMD_VER_21 then
+				tb = mem32[desc + ComputeDesc.min_smem_cfg]
+				if tb == 0 then
+					tb = nvr.QMD_SMEM_CFG_8K
 				end
+				if ver == nvr.QMD_VER_30 then
+					tb = tb & 0x3f
+				else
+					tb = tb & 0x7f
+				end
+				tb = tb << 18
+				ta = ta | tb
+				tb = mem32[desc + ComputeDesc.max_smem_cfg]
+				if tb == 0 then
+					if ver == nvr.QMD_VER_22 then
+						tb = nvr.QMD_SMEM_CFG_96K
+					else
+						tb = nvr.QMD_SMEM_CFG_64K
+					end
+				end
+				if ver == nvr.QMD_VER_30 then
+					tb = tb & 0x3f
+				else
+					tb = tb & 0x7f
+				end
+				tb = tb << 25
+				ta = ta | tb
 			end
-			if ver == 3 then
-				tb = tb & 0x3f
-			else
-				tb = tb & 0x7f
-			end
-			tb = tb << 25
-			ta = ta | tb
 			mem32[out + 68] = ta
 
 			// DW18 (bits 576..607): QMD_VERSION[3:0] | QMD_MAJOR_VERSION[7:4] | CTA_THREAD_DIMENSION0[31:16]
-			if ver == 2 then
+			if ver == nvr.QMD_VER_21 then
+				ta = nvr.QMD_VER_2_1_MINOR | (nvr.QMD_VER_2_1_MAJOR << 4)
+			elseif ver == nvr.QMD_VER_22 then
 				ta = nvr.QMD_VER_2_2_MINOR | (nvr.QMD_VER_2_2_MAJOR << 4)
 			else
 				ta = nvr.QMD_VER_3_0_MINOR | (nvr.QMD_VER_3_0_MAJOR << 4)
@@ -281,45 +458,55 @@ pack_qmd:
 
 			// DW20 (bits 640..671):
 			//   CONSTANT_BUFFER_VALID(0) [0] = 1 (when cb0_va != 0)
-			//   REGISTER_COUNT_V [16:8] (9-bit, clamped >= 4)
-			//   TARGET_SM_CONFIG_SHARED_MEM_SIZE: v2.2=[23:17] (7b), v3.0=[22:17] (6b)
-			//   v3.0 bit [23] (663) = SHARED_ALLOCATION_ENABLE
+			//   v2.2/v3.0 add REGISTER_COUNT_V [16:8] & TARGET_SM_CONFIG_SHARED_MEM_SIZE
+			//   v2.1 puts 8-bit REGISTER_COUNT at DW30[31:24] instead.
 			ta = 0
 			tb = mem64[desc + ComputeDesc.cb0_va]
 			if tb ~= 0 then
 				ta = 1
 			end
-			tb = mem32[desc + ComputeDesc.reg_count]
-			if tb <u 4 then
-				tb = 4
-			end
-			tb = tb & 0x1ff
-			tb = tb << 8
-			ta = ta | tb
-			tb = mem32[desc + ComputeDesc.tgt_smem_cfg]
-			if tb == 0 then
-				tb = nvr.QMD_SMEM_CFG_8K
-			end
-			if ver == 3 then
-				tb = tb & 0x3f
-			else
-				tb = tb & 0x7f
-			end
-			tb = tb << 17
-			ta = ta | tb
-			if ver == 3 then
-				tb = mem32[desc + ComputeDesc.shared_bytes]
-				if tb ~= 0 then
-					ta = ta | (1 << 23)
+			if ver == nvr.QMD_VER_21 then
+				mem32[out + 80] = ta
+				tb = mem32[desc + ComputeDesc.reg_count]
+				if tb <u 4 then
+					tb = 4
 				end
+				tb = tb & 0xff
+				tb = tb << 24
+				mem32[out + 120] = tb
+			else
+				tb = mem32[desc + ComputeDesc.reg_count]
+				if tb <u 4 then
+					tb = 4
+				end
+				tb = tb & 0x1ff
+				tb = tb << 8
+				ta = ta | tb
+				tb = mem32[desc + ComputeDesc.tgt_smem_cfg]
+				if tb == 0 then
+					tb = nvr.QMD_SMEM_CFG_8K
+				end
+				if ver == nvr.QMD_VER_30 then
+					tb = tb & 0x3f
+				else
+					tb = tb & 0x7f
+				end
+				tb = tb << 17
+				ta = ta | tb
+				if ver == nvr.QMD_VER_30 then
+					tb = mem32[desc + ComputeDesc.shared_bytes]
+					if tb ~= 0 then
+						ta = ta | (1 << 23)
+					end
+				end
+				mem32[out + 80] = ta
 			end
-			mem32[out + 80] = ta
 
-			// BARRIER_COUNT: v2.2 DW29[31:27] (out+116), v3.0 DW23[31:27] (out+92)
+			// BARRIER_COUNT: v2.1/v2.2 DW29[31:27] (out+116), v3.0 DW23[31:27] (out+92)
 			ta = mem32[desc + ComputeDesc.barrier_count]
 			ta = ta & 0x1f
 			ta = ta << 27
-			if ver == 2 then
+			if ver ~= nvr.QMD_VER_30 then
 				mem32[out + 116] = ta
 			else
 				mem32[out + 92] = ta
@@ -329,8 +516,8 @@ pack_qmd:
 			tb := flg
 			tb = tb & QMD_FLAG_ENABLE_SEM0
 			if tb ~= 0 then
-				if ver == 2 then
-					// v2.2: DW23=ADDR_LO, DW24[7:0]=ADDR_HI, DW24[31]=STRUCT_SZ (1=1W, 0=4W), DW25=PAYLOAD
+				if ver ~= nvr.QMD_VER_30 then
+					// v2.1/v2.2: DW23=ADDR_LO, DW24[7:0]=ADDR_HI, DW24[31]=STRUCT_SZ (1=1W, 0=4W), DW25=PAYLOAD
 					ta = mem64[desc + ComputeDesc.sem_va]
 					mem32[out + 92] = ta
 					ta = ta >> 32
@@ -394,13 +581,17 @@ pack_qmd:
 				mem32[out + 132] = ta
 			end
 
-			// DW48..49 (out+192..196): PROGRAM_ADDRESS_LOWER / UPPER (49-bit VA)
+			// Program entry: v2.1 uses 32-bit DW8 PROGRAM_OFFSET; v2.2/v3.0 use 49-bit DW48..49 PROGRAM_ADDRESS
 			ta = mem64[desc + ComputeDesc.prog_va]
-			mem32[out + 192] = ta
-			ta = ta >> 32
-			movi @tb, 0x1ffff
-			ta = ta & tb
-			mem32[out + 196] = ta
+			if ver == nvr.QMD_VER_21 then
+				mem32[out + 32] = ta
+			else
+				mem32[out + 192] = ta
+				ta = ta >> 32
+				movi @tb, 0x1ffff
+				ta = ta & tb
+				mem32[out + 196] = ta
+			end
 
 			rv = 0
 			.pq_ret:
@@ -466,38 +657,92 @@ pack_cb0:
 	end
 
 // emit_init_windows(stream, subch, cls_compute) -> i64
-// Matches nvdriver gv100.rs exact pushbuffer setup:
 //   SET_OBJECT(cls_compute)
-//   SET_SHADER_SHARED_MEMORY_WINDOW_A/B = 0x0000_0000_fe00_0000
-//   SET_SHADER_LOCAL_MEMORY_WINDOW_A/B  = 0x0000_0000_ff00_0000
+//   Kepler/Maxwell (< 0xc0c0): 32-bit SET_SHADER_SHARED/LOCAL_MEMORY_WINDOW (0x0214 / 0x077c)
+//   Pascal..Ada    (>= 0xc0c0): 64-bit SET_SHADER_SHARED/LOCAL_MEMORY_WINDOW_A/B (0x02a0 / 0x07b0)
+//   Maxwell/Pascal (0xb0c0..0xc1c0): SET_SELECT_MAXWELL_TEXTURE_HEADERS = 1 (0x0218)
 emit_init_windows:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, rv @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			let st @ abi.s0, sc @ abi.s1
+		let a3 @ abi.arg3, a4 @ abi.arg4, ta @ abi.t0, rv @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let st @ abi.s0, sc @ abi.s1, cls @ abi.s2
 			st := a0
 			sc := a1
+			cls := a2
 			invoke nvcmd.set_object
 			if rv ~= 0 then
 				goto .iw_ret
 			end
-			a0 := st
-			a1 := sc
-			a2 = nvr.MTH_CS_SET_SHARED_MEM_WINDOW_A
-			a3 = 0
-			movi @a4, nvr.SHADER_SHARED_WINDOW_VA
-			invoke nvcmd.inc2
-			if rv ~= 0 then
-				goto .iw_ret
+			movi @ta, nvr.CLS_PASCAL_COMPUTE_A
+			if cls <u ta then
+				a0 := st
+				a1 := sc
+				a2 = nvr.MTH_CS_PREVOLTA_SET_SHARED_MEM_WINDOW
+				movi @a3, nvr.SHADER_SHARED_WINDOW_VA
+				invoke nvcmd.inc1
+				if rv ~= 0 then
+					goto .iw_ret
+				end
+				a0 := st
+				a1 := sc
+				a2 = nvr.MTH_CS_PREVOLTA_SET_LOCAL_MEM_WINDOW
+				movi @a3, nvr.SHADER_LOCAL_WINDOW_VA
+				invoke nvcmd.inc1
+				if rv ~= 0 then
+					goto .iw_ret
+				end
+			else
+				a0 := st
+				a1 := sc
+				a2 = nvr.MTH_CS_SET_SHARED_MEM_WINDOW_A
+				a3 = 0
+				movi @a4, nvr.SHADER_SHARED_WINDOW_VA
+				invoke nvcmd.inc2
+				if rv ~= 0 then
+					goto .iw_ret
+				end
+				a0 := st
+				a1 := sc
+				a2 = nvr.MTH_CS_SET_LOCAL_MEM_WINDOW_A
+				a3 = 0
+				movi @a4, nvr.SHADER_LOCAL_WINDOW_VA
+				invoke nvcmd.inc2
+				if rv ~= 0 then
+					goto .iw_ret
+				end
 			end
-			a0 := st
-			a1 := sc
-			a2 = nvr.MTH_CS_SET_LOCAL_MEM_WINDOW_A
-			a3 = 0
-			movi @a4, nvr.SHADER_LOCAL_WINDOW_VA
-			invoke nvcmd.inc2
+			movi @ta, nvr.CLS_MAXWELL_COMPUTE_A
+			if cls >=u ta then
+				movi @ta, nvr.CLS_VOLTA_COMPUTE_A
+				if cls <u ta then
+					a0 := st
+					a1 := sc
+					a2 = nvr.MTH_CS_SET_MAXWELL_TEX_HDR
+					a3 = 1
+					invoke nvcmd.inc1
+				end
+			end
 			.iw_ret:
+		end
+		ret
+	end
+
+// emit_program_region(stream, subch, prog_va) -> i64
+// Sets SET_PROGRAM_REGION_A = (prog_va >> 32) & 0x1ffff, SET_PROGRAM_REGION_B = 0
+// so QMD v0.6/v1.7/v2.1 32-bit PROGRAM_OFFSET = prog_va & 0xffffffff works at any GPU VA.
+emit_program_region:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, ta @ abi.t0
+		frame save abi.lr, align 16
+			a3 := a2
+			a3 = a3 >> 32
+			movi @ta, 0x1ffff
+			a3 = a3 & ta
+			a4 = 0
+			a2 = nvr.MTH_CS_SET_PROGRAM_REGION_A
+			invoke nvcmd.inc2
 		end
 		ret
 	end
