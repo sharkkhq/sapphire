@@ -1,4 +1,4 @@
-// std/abi/drm.asm — Layer 0: Linux DRM + MSM (Adreno) / AMDGPU / Intel Xe uAPI (0 bytes emitted)
+// std/abi/drm.asm — Layer 0: Linux DRM + MSM (Adreno) / AMDGPU / Intel Xe / NVIDIA Nouveau uAPI (0 bytes emitted)
 // Dependencies: none (strictly Layer 0, verified against /usr/include/drm/*.h)
 
 module_version 1, 0, 0
@@ -70,24 +70,42 @@ struct DrmSyncobjWait
 end
 assert DrmSyncobjWait.SIZE == 40
 
+struct DrmSyncobjTimelineWait
+	handles:        u64
+	points:         u64
+	timeout_nsec:   i64
+	count_handles:  u32
+	flags:          u32
+	first_signaled: u32
+	pad:            u32
+	deadline_nsec:  u64
+end
+assert DrmSyncobjTimelineWait.SIZE == 48
+assert DrmSyncobjTimelineWait.points == 8
+assert DrmSyncobjTimelineWait.timeout_nsec == 16
+assert DrmSyncobjTimelineWait.deadline_nsec == 40
+
 DRM_SYNCOBJ_CREATE_SIGNALED = 1
 DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL        = 1
 DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT = 2
 DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE  = 4
+DRM_SYNCOBJ_WAIT_FLAGS_WAIT_DEADLINE   = 8
 
-DRM_IOCTL_VERSION         = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmVersion.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0x00
-DRM_IOCTL_GEM_CLOSE       = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmGemClose.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0x09
-DRM_IOCTL_GET_CAP         = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmGetCap.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0x0c
-DRM_IOCTL_SYNCOBJ_CREATE  = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmSyncobjCreate.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0xbf
-DRM_IOCTL_SYNCOBJ_DESTROY = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmSyncobjDestroy.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0xc0
-DRM_IOCTL_SYNCOBJ_WAIT    = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmSyncobjWait.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0xc3
+DRM_IOCTL_VERSION               = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmVersion.SIZE             << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0x00
+DRM_IOCTL_GEM_CLOSE             = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmGemClose.SIZE            << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0x09
+DRM_IOCTL_GET_CAP               = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmGetCap.SIZE              << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0x0c
+DRM_IOCTL_SYNCOBJ_CREATE        = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmSyncobjCreate.SIZE       << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0xbf
+DRM_IOCTL_SYNCOBJ_DESTROY       = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmSyncobjDestroy.SIZE      << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0xc0
+DRM_IOCTL_SYNCOBJ_WAIT          = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmSyncobjWait.SIZE         << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0xc3
+DRM_IOCTL_SYNCOBJ_TIMELINE_WAIT = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmSyncobjTimelineWait.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0xca
 
-assert DRM_IOCTL_VERSION         == 0xc0406400
-assert DRM_IOCTL_GEM_CLOSE       == 0x40086409
-assert DRM_IOCTL_GET_CAP         == 0xc010640c
-assert DRM_IOCTL_SYNCOBJ_CREATE  == 0xc00864bf
-assert DRM_IOCTL_SYNCOBJ_DESTROY == 0xc00864c0
-assert DRM_IOCTL_SYNCOBJ_WAIT    == 0xc02864c3
+assert DRM_IOCTL_VERSION               == 0xc0406400
+assert DRM_IOCTL_GEM_CLOSE             == 0x40086409
+assert DRM_IOCTL_GET_CAP               == 0xc010640c
+assert DRM_IOCTL_SYNCOBJ_CREATE        == 0xc00864bf
+assert DRM_IOCTL_SYNCOBJ_DESTROY       == 0xc00864c0
+assert DRM_IOCTL_SYNCOBJ_WAIT          == 0xc02864c3
+assert DRM_IOCTL_SYNCOBJ_TIMELINE_WAIT == 0xc03064ca
 
 // ============================================================================
 // Qualcomm Adreno MSM DRM uAPI (<drm/msm_drm.h>)
@@ -886,3 +904,207 @@ assert DRM_IOCTL_XE_EXEC_QUEUE_CREATE  == 0xc0306446
 assert DRM_IOCTL_XE_EXEC_QUEUE_DESTROY == 0x40186447
 assert DRM_IOCTL_XE_EXEC               == 0x40386449
 assert DRM_IOCTL_XE_WAIT_USER_FENCE    == 0xc048644a
+
+// ============================================================================
+// NVIDIA Nouveau DRM uAPI (<drm/nouveau_drm.h>)
+// ============================================================================
+
+NOUVEAU_GETPARAM_PCI_VENDOR       = 3
+NOUVEAU_GETPARAM_PCI_DEVICE       = 4
+NOUVEAU_GETPARAM_BUS_TYPE         = 5
+NOUVEAU_GETPARAM_FB_SIZE          = 8
+NOUVEAU_GETPARAM_AGP_SIZE         = 9
+NOUVEAU_GETPARAM_CHIPSET_ID       = 11
+NOUVEAU_GETPARAM_VM_VRAM_BASE     = 12
+NOUVEAU_GETPARAM_GRAPH_UNITS      = 13
+NOUVEAU_GETPARAM_PTIMER_TIME      = 14
+NOUVEAU_GETPARAM_HAS_BO_USAGE     = 15
+NOUVEAU_GETPARAM_HAS_PAGEFLIP     = 16
+NOUVEAU_GETPARAM_EXEC_PUSH_MAX    = 17
+NOUVEAU_GETPARAM_VRAM_BAR_SIZE    = 18
+NOUVEAU_GETPARAM_VRAM_USED        = 19
+NOUVEAU_GETPARAM_HAS_VMA_TILEMODE = 20
+
+NOUVEAU_FIFO_ENGINE_GR            = 0x01
+NOUVEAU_FIFO_ENGINE_VP            = 0x02
+NOUVEAU_FIFO_ENGINE_PPP           = 0x04
+NOUVEAU_FIFO_ENGINE_BSP           = 0x08
+NOUVEAU_FIFO_ENGINE_CE            = 0x30
+NOUVEAU_FIFO_ENGINE_NVDEC         = 0x300
+
+NOUVEAU_GEM_DOMAIN_CPU            = 1 << 0
+NOUVEAU_GEM_DOMAIN_VRAM           = 1 << 1
+NOUVEAU_GEM_DOMAIN_GART           = 1 << 2
+NOUVEAU_GEM_DOMAIN_MAPPABLE       = 1 << 3
+NOUVEAU_GEM_DOMAIN_COHERENT       = 1 << 4
+NOUVEAU_GEM_DOMAIN_NO_SHARE       = 1 << 5
+
+NOUVEAU_GEM_CPU_PREP_NOWAIT       = 0x00000001
+NOUVEAU_GEM_CPU_PREP_WRITE        = 0x00000004
+
+DRM_NOUVEAU_SYNC_SYNCOBJ          = 0x0
+DRM_NOUVEAU_SYNC_TIMELINE_SYNCOBJ = 0x1
+DRM_NOUVEAU_SYNC_TYPE_MASK        = 0xf
+
+DRM_NOUVEAU_VM_BIND_OP_MAP        = 0x0
+DRM_NOUVEAU_VM_BIND_OP_UNMAP      = 0x1
+DRM_NOUVEAU_VM_BIND_SPARSE        = 1 << 8
+DRM_NOUVEAU_VM_BIND_RUN_ASYNC     = 0x1
+
+DRM_NOUVEAU_EXEC_PUSH_NO_PREFETCH = 0x1
+
+struct DrmNouveauGetParam
+	param: u64
+	value: u64
+end
+assert DrmNouveauGetParam.SIZE == 16
+assert DrmNouveauGetParam.value == 8
+
+struct DrmNouveauSubchan
+	handle:  u32
+	grclass: u32
+end
+assert DrmNouveauSubchan.SIZE == 8
+
+struct DrmNouveauChannelAlloc
+	fb_ctxdma_handle: u32
+	tt_ctxdma_handle: u32
+	channel:          i32
+	pushbuf_domains:  u32
+	notifier_handle:  u32
+	subchan:          DrmNouveauSubchan[8]
+	nr_subchan:       u32
+end
+assert DrmNouveauChannelAlloc.SIZE == 88
+assert DrmNouveauChannelAlloc.channel == 8
+assert DrmNouveauChannelAlloc.notifier_handle == 16
+assert DrmNouveauChannelAlloc.subchan == 20
+assert DrmNouveauChannelAlloc.nr_subchan == 84
+
+struct DrmNouveauChannelFree
+	channel: i32
+end
+assert DrmNouveauChannelFree.SIZE == 4
+
+struct DrmNouveauGemInfo
+	handle:     u32
+	domain:     u32
+	size:       u64
+	offset:     u64
+	map_handle: u64
+	tile_mode:  u32
+	tile_flags: u32
+end
+assert DrmNouveauGemInfo.SIZE == 40
+assert DrmNouveauGemInfo.size == 8
+assert DrmNouveauGemInfo.map_handle == 24
+assert DrmNouveauGemInfo.tile_mode == 32
+
+struct DrmNouveauGemNew
+	info:         DrmNouveauGemInfo
+	channel_hint: u32
+	align:        u32
+end
+assert DrmNouveauGemNew.SIZE == 48
+assert DrmNouveauGemNew.channel_hint == 40
+assert DrmNouveauGemNew.align == 44
+
+struct DrmNouveauGemCpuPrep
+	handle: u32
+	flags:  u32
+end
+assert DrmNouveauGemCpuPrep.SIZE == 8
+
+struct DrmNouveauGemCpuFini
+	handle: u32
+end
+assert DrmNouveauGemCpuFini.SIZE == 4
+
+struct DrmNouveauSync
+	flags:          u32
+	handle:         u32
+	timeline_value: u64
+end
+assert DrmNouveauSync.SIZE == 16
+assert DrmNouveauSync.timeline_value == 8
+
+struct DrmNouveauVmInit
+	kernel_managed_addr: u64
+	kernel_managed_size: u64
+end
+assert DrmNouveauVmInit.SIZE == 16
+assert DrmNouveauVmInit.kernel_managed_size == 8
+
+struct DrmNouveauVmBindOp
+	op:        u32
+	flags:     u32
+	handle:    u32
+	pad:       u32
+	addr:      u64
+	bo_offset: u64
+	range:     u64
+end
+assert DrmNouveauVmBindOp.SIZE == 40
+assert DrmNouveauVmBindOp.handle == 8
+assert DrmNouveauVmBindOp.addr == 16
+assert DrmNouveauVmBindOp.bo_offset == 24
+assert DrmNouveauVmBindOp.range == 32
+
+struct DrmNouveauVmBind
+	op_count:   u32
+	flags:      u32
+	wait_count: u32
+	sig_count:  u32
+	wait_ptr:   u64
+	sig_ptr:    u64
+	op_ptr:     u64
+end
+assert DrmNouveauVmBind.SIZE == 40
+assert DrmNouveauVmBind.wait_ptr == 16
+assert DrmNouveauVmBind.sig_ptr == 24
+assert DrmNouveauVmBind.op_ptr == 32
+
+struct DrmNouveauExecPush
+	va:     u64
+	va_len: u32
+	flags:  u32
+end
+assert DrmNouveauExecPush.SIZE == 16
+assert DrmNouveauExecPush.va_len == 8
+assert DrmNouveauExecPush.flags == 12
+
+struct DrmNouveauExec
+	channel:    u32
+	push_count: u32
+	wait_count: u32
+	sig_count:  u32
+	wait_ptr:   u64
+	sig_ptr:    u64
+	push_ptr:   u64
+end
+assert DrmNouveauExec.SIZE == 40
+assert DrmNouveauExec.wait_ptr == 16
+assert DrmNouveauExec.sig_ptr == 24
+assert DrmNouveauExec.push_ptr == 32
+
+DRM_IOCTL_NOUVEAU_GETPARAM      = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmNouveauGetParam.SIZE     << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x00)
+DRM_IOCTL_NOUVEAU_CHANNEL_ALLOC = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmNouveauChannelAlloc.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x02)
+DRM_IOCTL_NOUVEAU_CHANNEL_FREE  = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmNouveauChannelFree.SIZE  << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x03)
+DRM_IOCTL_NOUVEAU_VM_INIT       = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmNouveauVmInit.SIZE       << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x10)
+DRM_IOCTL_NOUVEAU_VM_BIND       = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmNouveauVmBind.SIZE       << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x11)
+DRM_IOCTL_NOUVEAU_EXEC          = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmNouveauExec.SIZE         << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x12)
+DRM_IOCTL_NOUVEAU_GEM_NEW       = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmNouveauGemNew.SIZE       << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x40)
+DRM_IOCTL_NOUVEAU_GEM_CPU_PREP  = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmNouveauGemCpuPrep.SIZE   << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x42)
+DRM_IOCTL_NOUVEAU_GEM_CPU_FINI  = (IOC_WRITE     << IOC_DIRSHIFT) | (DrmNouveauGemCpuFini.SIZE   << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x43)
+DRM_IOCTL_NOUVEAU_GEM_INFO      = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmNouveauGemInfo.SIZE      << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | (DRM_COMMAND_BASE + 0x44)
+
+assert DRM_IOCTL_NOUVEAU_GETPARAM      == 0xc0106440
+assert DRM_IOCTL_NOUVEAU_CHANNEL_ALLOC == 0xc0586442
+assert DRM_IOCTL_NOUVEAU_CHANNEL_FREE  == 0x40046443
+assert DRM_IOCTL_NOUVEAU_VM_INIT       == 0xc0106450
+assert DRM_IOCTL_NOUVEAU_VM_BIND       == 0xc0286451
+assert DRM_IOCTL_NOUVEAU_EXEC          == 0xc0286452
+assert DRM_IOCTL_NOUVEAU_GEM_NEW       == 0xc0306480
+assert DRM_IOCTL_NOUVEAU_GEM_CPU_PREP  == 0x40086482
+assert DRM_IOCTL_NOUVEAU_GEM_CPU_FINI  == 0x40046483
+assert DRM_IOCTL_NOUVEAU_GEM_INFO      == 0xc0286484
