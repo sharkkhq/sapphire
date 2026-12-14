@@ -155,6 +155,14 @@ contract str_has_prefix
 	stack_net 0
 end
 
+contract str_in_tbl
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
+	stack_net 0
+end
+
 contract is_rule_hidden
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -319,7 +327,7 @@ contract analyze_a64_cfg_entry
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 256
 	stack_net 0
 end
 
@@ -327,7 +335,7 @@ contract analyze_x86_cfg_entry
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 256
 	stack_net 0
 end
 
@@ -434,7 +442,7 @@ end
 // ============================================================================
 
 align 4
-// sb_begin() -> ret0 = start_ptr (ensures >= 2048 bytes of arena headroom before building string)
+// sb_begin() -> ret0 = start_ptr (ensures >= 16384 bytes of arena headroom before building string)
 sb_begin:
 	do
 		let a0 @ abi.arg0, res @ abi.ret0, cur @ abi.t0, lim @ abi.t1
@@ -442,8 +450,8 @@ sb_begin:
 			cur = mem64[state + sapphire.ST_ARENA_CUR]
 			lim = mem64[state + sapphire.ST_ARENA_END]
 			lim -= cur
-			if lim <s 2048 then
-				movi @a0, 2048
+			movi @a0, 16384
+			if lim <s a0 then
 				invoke sys.alloc
 				mem64[state + sapphire.ST_ARENA_CUR] = res
 			else
@@ -596,6 +604,34 @@ str_has_prefix:
 			c1 = mem8[pfx]
 		end
 		res = 1
+		ret
+	end
+
+align 4
+// str_in_tbl(arg0=str, arg1=rel_offset_qword_tbl) -> ret0=1/0
+str_in_tbl:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let s @ abi.s0, tbl @ abi.s1, p @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			s = a0
+			tbl = a1
+			p = tbl
+			r0 = 0
+			if s ~= 0 then
+				a1 = mem64[p]
+				while a1 ~= 0 do
+					a1 += tbl
+					a0 = s
+					invoke sys.streq
+					if r0 ~= 0 then
+						break
+					end
+					p += 8
+					a1 = mem64[p]
+				end
+			end
+		end
 		ret
 	end
 
@@ -1760,6 +1796,13 @@ a64_op_read_regs:
 							kind = mem32[tbl + a1 * 4]
 							m |= kind
 						end
+					elseif kind == a64_enc.AMEM_POST_REG then
+						a1 = mem64[op + a64_enc.AO_E]
+						if a1 <u 31 then
+							addr.near @tbl, d_bit32_tbl
+							kind = mem32[tbl + a1 * 4]
+							m |= kind
+						end
 					end
 					r0 = m
 				else
@@ -1988,151 +2031,196 @@ analyze_a64_cfg_entry:
 												t0 = 3
 												mem64[stack + frame.mode] = t0
 											else
-												// adds / subs / ands / bics / negs
-												addr.near @idx, d_aa_falu_tbl
-												t0 = 0
-												a1 = mem64[idx]
-												while a1 ~= 0 do
-													addr.near @a0, d_aa_falu_tbl
-													a1 += a0
-													a0 = mnem
-													invoke sys.streq
-													if r0 ~= 0 then
-														t0 = 1
-														break
-													end
-													idx += 8
-													a1 = mem64[idx]
+												// fcmp / fcmpe
+												a0 = mnem
+												addr.near @a1, d_aa_fcmp_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													t0 = AF_ALL
+													mem64[rec + CF_KFLAGS] = t0
+													t0 = 3
+													mem64[stack + frame.mode] = t0
+													goto .aa_dispatch
 												end
-												if t0 ~= 0 then
+
+												// ccmp / ccmn / fccmp / fccmpe (op3 is AOP_COND)
+												a0 = mnem
+												addr.near @a1, d_aa_ccmp_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													if nops == 4 then
+														t0 = ops
+														t0 += a64_enc.AO_SIZE
+														t0 += AO_SIZE2
+														t1 = mem64[t0 + a64_enc.AO_KIND]
+														if t1 == a64_enc.AOP_COND then
+															a0 = mem64[t0 + a64_enc.AO_A]
+															invoke a64_cond_read_flags
+															mem64[rec + CF_RFLAGS] = r0
+															t0 = AF_ALL
+															mem64[rec + CF_KFLAGS] = t0
+															t0 = 3
+															mem64[stack + frame.mode] = t0
+															goto .aa_dispatch
+														end
+													end
+													t0 = 1
+													mem64[stack + frame.mode] = t0
+													goto .aa_dispatch
+												end
+
+												// adcs / sbcs / ngcs (read C, write NZCV)
+												a0 = mnem
+												addr.near @a1, d_aa_fcarry_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													t0 = AF_C
+													mem64[rec + CF_RFLAGS] = t0
 													t0 = AF_ALL
 													mem64[rec + CF_KFLAGS] = t0
 													t0 = 4
 													mem64[stack + frame.mode] = t0
-												else
-													// csel / csinc / ...
-													addr.near @idx, d_aa_csel_tbl
-													t0 = 0
-													a1 = mem64[idx]
-													while a1 ~= 0 do
-														addr.near @a0, d_aa_csel_tbl
-														a1 += a0
-														a0 = mnem
-														invoke sys.streq
-														if r0 ~= 0 then
-															t0 = 1
-															break
-														end
-														idx += 8
-														a1 = mem64[idx]
-													end
-													if t0 ~= 0 then
-														if nops == 0 then
-															t0 = 1
+													goto .aa_dispatch
+												end
+
+												// adc / sbc / ngc (read C, preserve NZCV)
+												a0 = mnem
+												addr.near @a1, d_aa_carry_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													t0 = AF_C
+													mem64[rec + CF_RFLAGS] = t0
+													t0 = 4
+													mem64[stack + frame.mode] = t0
+													goto .aa_dispatch
+												end
+
+												// adds / subs / ands / bics / negs
+												a0 = mnem
+												addr.near @a1, d_aa_falu_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													t0 = AF_ALL
+													mem64[rec + CF_KFLAGS] = t0
+													t0 = 4
+													mem64[stack + frame.mode] = t0
+													goto .aa_dispatch
+												end
+
+												// csel / csinc / ... / fcsel
+												a0 = mnem
+												addr.near @a1, d_aa_csel_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													if nops == 0 then
+														t0 = 1
+														mem64[stack + frame.mode] = t0
+													else
+														t0 = nops
+														t0 -= 1
+														t1 = a64_enc.AO_SIZE
+														t0 *= t1
+														t0 += ops
+														t1 = mem64[t0 + a64_enc.AO_KIND]
+														if t1 == a64_enc.AOP_COND then
+															a0 = mem64[t0 + a64_enc.AO_A]
+															invoke a64_cond_read_flags
+															mem64[rec + CF_RFLAGS] = r0
+															t0 = 4
 															mem64[stack + frame.mode] = t0
 														else
-															t0 = nops
-															t0 -= 1
-															t1 = a64_enc.AO_SIZE
-															t0 *= t1
-															t0 += ops
-															t1 = mem64[t0 + a64_enc.AO_KIND]
-															if t1 == a64_enc.AOP_COND then
-																a0 = mem64[t0 + a64_enc.AO_A]
-																invoke a64_cond_read_flags
-																mem64[rec + CF_RFLAGS] = r0
-																t0 = 4
-																mem64[stack + frame.mode] = t0
-															else
-																t0 = 1
-																mem64[stack + frame.mode] = t0
-															end
-														end
-													else
-														// movk
-														a0 = mnem
-														addr.near @a1, d_m_movk
-														invoke sys.streq
-														if r0 ~= 0 then
-															if nops ~= 0 then
-																a0 = ops
-																invoke a64_op_read_regs
-																mem64[rec + CF_RREGS] = r0
-															end
-														else
-															// ldp
-															a0 = mnem
-															addr.near @a1, m_ldp
-															invoke sys.streq
-															if r0 ~= 0 then
-																if nops >=s 3 then
-																	a0 = ops
-																	invoke a64_op_read_regs
-																	idx = r0
-																	a0 = ops
-																	a0 += a64_enc.AO_SIZE
-																	invoke a64_op_read_regs
-																	r0 |= idx
-																	mem64[rec + CF_WREGS] = r0
-																	a0 = ops
-																	a0 += AO_SIZE2
-																	invoke a64_op_read_regs
-																	mem64[rec + CF_RREGS] = r0
-																end
-															else
-																// stp / str / strb / strh / stur
-																addr.near @idx, d_aa_store_tbl
-																t0 = 0
-																a1 = mem64[idx]
-																while a1 ~= 0 do
-																	addr.near @a0, d_aa_store_tbl
-																	a1 += a0
-																	a0 = mnem
-																	invoke sys.streq
-																	if r0 ~= 0 then
-																		t0 = 1
-																		break
-																	end
-																	idx += 8
-																	a1 = mem64[idx]
-																end
-																if t0 ~= 0 then
-																	t0 = 3
-																	mem64[stack + frame.mode] = t0
-																else
-																	// nop
-																	a0 = mnem
-																	addr.near @a1, m_nop
-																	invoke sys.streq
-																	if r0 == 0 then
-																		// pure flag-preserving ALU / loads
-																		addr.near @idx, d_aa_pure_tbl
-																		t0 = 0
-																		a1 = mem64[idx]
-																		while a1 ~= 0 do
-																			addr.near @a0, d_aa_pure_tbl
-																			a1 += a0
-																			a0 = mnem
-																			invoke sys.streq
-																			if r0 ~= 0 then
-																				t0 = 1
-																				break
-																			end
-																			idx += 8
-																			a1 = mem64[idx]
-																		end
-																		if t0 ~= 0 then
-																			t0 = 4
-																			mem64[stack + frame.mode] = t0
-																		else
-																			t0 = 1
-																			mem64[stack + frame.mode] = t0
-																		end
-																	end
-																end
-															end
+															t0 = 1
+															mem64[stack + frame.mode] = t0
 														end
 													end
+													goto .aa_dispatch
+												end
+
+												// Partial-dest write: movk / bfi / bfxil (read & write op0, read ops[1..])
+												a0 = mnem
+												addr.near @a1, d_aa_rmw_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													if nops ~= 0 then
+														a0 = ops
+														invoke a64_op_read_regs
+														mem64[rec + CF_WREGS] = r0
+													end
+													t0 = 3
+													mem64[stack + frame.mode] = t0
+													goto .aa_dispatch
+												end
+
+												// 2-dest loads: ldp / ldnp / ldpsw
+												a0 = mnem
+												addr.near @a1, d_aa_ldp_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													if nops >=s 3 then
+														a0 = ops
+														invoke a64_op_read_regs
+														idx = r0
+														a0 = ops
+														a0 += a64_enc.AO_SIZE
+														invoke a64_op_read_regs
+														idx |= r0
+														a0 = ops
+														a0 += AO_SIZE2
+														t0 = mem64[a0 + a64_enc.AO_KIND]
+														if t0 == a64_enc.AOP_MEM then
+															t0 = mem64[a0 + a64_enc.AO_A]
+															if t0 == a64_enc.AMEM_PRE then
+																goto .aa_ldp_wb
+															elseif t0 == a64_enc.AMEM_POST then
+																.aa_ldp_wb:
+																t1 = mem64[a0 + a64_enc.AO_B]
+																if t1 == 31 then
+																	movi @t0, 1 << 31
+																	idx |= t0
+																elseif t1 <u 31 then
+																	addr.near @t0, d_bit32_tbl
+																	t0 = mem32[t0 + t1 * 4]
+																	idx |= t0
+																end
+															end
+														end
+														mem64[rec + CF_WREGS] = idx
+														a0 = ops
+														a0 += AO_SIZE2
+														invoke a64_op_read_regs
+														mem64[rec + CF_RREGS] = r0
+													end
+													goto .aa_dispatch
+												end
+
+												// Stores & prefetch (read all ops + base writeback)
+												a0 = mnem
+												addr.near @a1, d_aa_store_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													t0 = 3
+													mem64[stack + frame.mode] = t0
+													goto .aa_dispatch
+												end
+
+												// nop
+												a0 = mnem
+												addr.near @a1, m_nop
+												invoke sys.streq
+												if r0 ~= 0 then
+													goto .aa_dispatch
+												end
+
+												// pure flag-preserving ALU / loads / scalar FP / NEON
+												a0 = mnem
+												addr.near @a1, d_aa_pure_tbl
+												invoke str_in_tbl
+												if r0 ~= 0 then
+													t0 = 4
+													mem64[stack + frame.mode] = t0
+												else
+													t0 = 1
+													mem64[stack + frame.mode] = t0
 												end
 											end
 										end
@@ -2144,9 +2232,10 @@ analyze_a64_cfg_entry:
 				end
 			end
 
+			.aa_dispatch:
 			t0 = mem64[stack + frame.mode]
 			if t0 == 3 then
-				// store_all / cmp: read all ops
+				// store_all / cmp / rmw: read all ops + base writeback
 				t0 = 0
 				mem64[stack + frame.acc] = t0
 				idx = 0
@@ -2155,6 +2244,29 @@ analyze_a64_cfg_entry:
 					t1 = a64_enc.AO_SIZE
 					a0 *= t1
 					a0 += ops
+					t0 = mem64[a0 + a64_enc.AO_KIND]
+					if t0 == a64_enc.AOP_MEM then
+						t0 = mem64[a0 + a64_enc.AO_A]
+						if t0 == a64_enc.AMEM_PRE then
+							goto .aa_m3_wb
+						elseif t0 == a64_enc.AMEM_POST then
+							goto .aa_m3_wb
+						elseif t0 == a64_enc.AMEM_POST_REG then
+							.aa_m3_wb:
+							t1 = mem64[a0 + a64_enc.AO_B]
+							if t1 == 31 then
+								movi @t0, 1 << 31
+							elseif t1 <u 31 then
+								addr.near @t0, d_bit32_tbl
+								t0 = mem32[t0 + t1 * 4]
+							else
+								t0 = 0
+							end
+							t1 = mem64[rec + CF_WREGS]
+							t1 |= t0
+							mem64[rec + CF_WREGS] = t1
+						end
+					end
 					invoke a64_op_read_regs
 					t0 = mem64[stack + frame.acc]
 					t0 |= r0
@@ -2165,7 +2277,7 @@ analyze_a64_cfg_entry:
 				mem64[rec + CF_RREGS] = t0
 			else
 				if t0 == 4 then
-					// rd_op0_rest: write op0, read ops[1..nops-1]
+					// rd_op0_rest: write op0, read ops[1..nops-1] + base writeback
 					if nops ~= 0 then
 						a0 = ops
 						invoke a64_op_read_regs
@@ -2178,6 +2290,29 @@ analyze_a64_cfg_entry:
 							t1 = a64_enc.AO_SIZE
 							a0 *= t1
 							a0 += ops
+							t0 = mem64[a0 + a64_enc.AO_KIND]
+							if t0 == a64_enc.AOP_MEM then
+								t0 = mem64[a0 + a64_enc.AO_A]
+								if t0 == a64_enc.AMEM_PRE then
+									goto .aa_m4_wb
+								elseif t0 == a64_enc.AMEM_POST then
+									goto .aa_m4_wb
+								elseif t0 == a64_enc.AMEM_POST_REG then
+									.aa_m4_wb:
+									t1 = mem64[a0 + a64_enc.AO_B]
+									if t1 == 31 then
+										movi @t0, 1 << 31
+									elseif t1 <u 31 then
+										addr.near @t0, d_bit32_tbl
+										t0 = mem32[t0 + t1 * 4]
+									else
+										t0 = 0
+									end
+									t1 = mem64[rec + CF_WREGS]
+									t1 |= t0
+									mem64[rec + CF_WREGS] = t1
+								end
+							end
 							invoke a64_op_read_regs
 							t0 = mem64[stack + frame.acc]
 							t0 |= r0
@@ -2206,21 +2341,179 @@ analyze_a64_cfg_entry:
 	end
 
 align 8
+d_aa_fcmp_tbl:
+	qword d_m_fcmp - d_aa_fcmp_tbl, d_m_fcmpe - d_aa_fcmp_tbl, 0
+d_aa_ccmp_tbl:
+	qword d_m_ccmp - d_aa_ccmp_tbl, d_m_ccmn - d_aa_ccmp_tbl, d_m_fccmp - d_aa_ccmp_tbl, d_m_fccmpe - d_aa_ccmp_tbl, 0
+d_aa_carry_tbl:
+	qword d_m_adc - d_aa_carry_tbl, d_m_sbc - d_aa_carry_tbl, d_m_ngc - d_aa_carry_tbl, 0
+d_aa_fcarry_tbl:
+	qword d_m_adcs - d_aa_fcarry_tbl, d_m_sbcs - d_aa_fcarry_tbl, d_m_ngcs - d_aa_fcarry_tbl, 0
 d_aa_falu_tbl:
 	qword m_adds - d_aa_falu_tbl, m_subs - d_aa_falu_tbl, m_ands - d_aa_falu_tbl, m_bics - d_aa_falu_tbl, m_negs - d_aa_falu_tbl, 0
 d_aa_csel_tbl:
 	qword d_m_csel - d_aa_csel_tbl, d_m_csinc - d_aa_csel_tbl, d_m_csinv - d_aa_csel_tbl, d_m_csneg - d_aa_csel_tbl, d_m_cset - d_aa_csel_tbl, d_m_csetm - d_aa_csel_tbl
-	qword d_m_cinc - d_aa_csel_tbl, d_m_cinv - d_aa_csel_tbl, d_m_cneg - d_aa_csel_tbl, 0
+	qword d_m_cinc - d_aa_csel_tbl, d_m_cinv - d_aa_csel_tbl, d_m_cneg - d_aa_csel_tbl, d_m_fcsel - d_aa_csel_tbl, 0
+d_aa_rmw_tbl:
+	qword d_m_movk - d_aa_rmw_tbl, d_m_bfi - d_aa_rmw_tbl, d_m_bfxil - d_aa_rmw_tbl, 0
+d_aa_ldp_tbl:
+	qword m_ldp - d_aa_ldp_tbl, d_m_ldnp - d_aa_ldp_tbl, d_m_ldpsw - d_aa_ldp_tbl, 0
 d_aa_store_tbl:
-	qword m_stp - d_aa_store_tbl, m_str - d_aa_store_tbl, m_strb - d_aa_store_tbl, m_strh - d_aa_store_tbl, m_stur - d_aa_store_tbl, 0
+	qword m_stp - d_aa_store_tbl, m_str - d_aa_store_tbl, m_strb - d_aa_store_tbl, m_strh - d_aa_store_tbl, m_stur - d_aa_store_tbl
+	qword d_m_sturb - d_aa_store_tbl, d_m_sturh - d_aa_store_tbl, d_m_stnp - d_aa_store_tbl
+	qword d_m_stlr - d_aa_store_tbl, d_m_stlrb - d_aa_store_tbl, d_m_stlrh - d_aa_store_tbl
+	qword d_m_st1 - d_aa_store_tbl, d_m_st2 - d_aa_store_tbl, d_m_st3 - d_aa_store_tbl, d_m_st4 - d_aa_store_tbl, d_m_prfm - d_aa_store_tbl, 0
 d_aa_pure_tbl:
 	qword m_add - d_aa_pure_tbl, m_sub - d_aa_pure_tbl, m_and - d_aa_pure_tbl, d_m_orr - d_aa_pure_tbl, d_m_eor - d_aa_pure_tbl, d_m_bic - d_aa_pure_tbl, d_m_orn - d_aa_pure_tbl, d_m_eon - d_aa_pure_tbl
 	qword d_m_mvn - d_aa_pure_tbl, d_m_neg - d_aa_pure_tbl, m_mov - d_aa_pure_tbl, d_m_movz - d_aa_pure_tbl, d_m_movn - d_aa_pure_tbl, d_m_adr - d_aa_pure_tbl, d_m_adrp - d_aa_pure_tbl
 	qword d_m_lsl - d_aa_pure_tbl, d_m_lsr - d_aa_pure_tbl, d_m_asr - d_aa_pure_tbl, d_m_ror - d_aa_pure_tbl, m_mul - d_aa_pure_tbl, d_m_mneg - d_aa_pure_tbl, d_m_madd - d_aa_pure_tbl, d_m_msub - d_aa_pure_tbl
+	qword d_m_umull - d_aa_pure_tbl, d_m_smull - d_aa_pure_tbl, d_m_umaddl - d_aa_pure_tbl, d_m_smaddl - d_aa_pure_tbl, d_m_umsubl - d_aa_pure_tbl, d_m_smsubl - d_aa_pure_tbl, d_m_umulh - d_aa_pure_tbl, d_m_smulh - d_aa_pure_tbl
 	qword d_m_udiv - d_aa_pure_tbl, d_m_sdiv - d_aa_pure_tbl, d_m_rbit - d_aa_pure_tbl, d_m_rev - d_aa_pure_tbl, d_m_rev16 - d_aa_pure_tbl, d_m_rev32 - d_aa_pure_tbl, d_m_clz - d_aa_pure_tbl, d_m_cls - d_aa_pure_tbl
-	qword d_m_sxtb - d_aa_pure_tbl, d_m_sxth - d_aa_pure_tbl, d_m_sxtw - d_aa_pure_tbl, d_m_uxtb - d_aa_pure_tbl, d_m_uxth - d_aa_pure_tbl
+	qword d_m_sxtb - d_aa_pure_tbl, d_m_sxth - d_aa_pure_tbl, d_m_sxtw - d_aa_pure_tbl, d_m_uxtb - d_aa_pure_tbl, d_m_uxth - d_aa_pure_tbl, d_m_uxtw - d_aa_pure_tbl
+	qword d_m_ubfx - d_aa_pure_tbl, d_m_sbfx - d_aa_pure_tbl, d_m_ubfiz - d_aa_pure_tbl, d_m_sbfiz - d_aa_pure_tbl, d_m_extr - d_aa_pure_tbl
 	qword m_ldr - d_aa_pure_tbl, m_ldrb - d_aa_pure_tbl, m_ldrh - d_aa_pure_tbl, d_m_ldrsb - d_aa_pure_tbl, d_m_ldrsh - d_aa_pure_tbl, m_ldrsw - d_aa_pure_tbl, m_ldur - d_aa_pure_tbl
+	qword d_m_ldurb - d_aa_pure_tbl, d_m_ldurh - d_aa_pure_tbl, d_m_ldursb - d_aa_pure_tbl, d_m_ldursh - d_aa_pure_tbl, d_m_ldursw - d_aa_pure_tbl
+	qword d_m_ldar - d_aa_pure_tbl, d_m_ldarb - d_aa_pure_tbl, d_m_ldarh - d_aa_pure_tbl, d_m_ld1 - d_aa_pure_tbl, d_m_ld2 - d_aa_pure_tbl, d_m_ld3 - d_aa_pure_tbl, d_m_ld4 - d_aa_pure_tbl
+	qword d_m_fmov - d_aa_pure_tbl, d_m_fadd - d_aa_pure_tbl, d_m_fsub - d_aa_pure_tbl, d_m_fmul - d_aa_pure_tbl, d_m_fdiv - d_aa_pure_tbl
+	qword d_m_fmadd - d_aa_pure_tbl, d_m_fmsub - d_aa_pure_tbl, d_m_fnmadd - d_aa_pure_tbl, d_m_fnmsub - d_aa_pure_tbl
+	qword d_m_fneg - d_aa_pure_tbl, d_m_fabs - d_aa_pure_tbl, d_m_fsqrt - d_aa_pure_tbl, d_m_fmin - d_aa_pure_tbl, d_m_fmax - d_aa_pure_tbl, d_m_fminnm - d_aa_pure_tbl, d_m_fmaxnm - d_aa_pure_tbl
+	qword d_m_fcvt - d_aa_pure_tbl, d_m_fcvtzs - d_aa_pure_tbl, d_m_fcvtzu - d_aa_pure_tbl, d_m_fcvtns - d_aa_pure_tbl, d_m_fcvtnu - d_aa_pure_tbl
+	qword d_m_fcvtms - d_aa_pure_tbl, d_m_fcvtmu - d_aa_pure_tbl, d_m_fcvtps - d_aa_pure_tbl, d_m_fcvtpu - d_aa_pure_tbl
+	qword d_m_frintn - d_aa_pure_tbl, d_m_frintp - d_aa_pure_tbl, d_m_frintm - d_aa_pure_tbl, d_m_frintz - d_aa_pure_tbl, d_m_frinta - d_aa_pure_tbl
+	qword d_m_scvtf - d_aa_pure_tbl, d_m_ucvtf - d_aa_pure_tbl
+	qword d_m_dup - d_aa_pure_tbl, d_m_ins - d_aa_pure_tbl, d_m_umov - d_aa_pure_tbl, d_m_smov - d_aa_pure_tbl
+	qword d_m_addp - d_aa_pure_tbl, d_m_cnt - d_aa_pure_tbl, d_m_ext - d_aa_pure_tbl, d_m_rev64 - d_aa_pure_tbl, d_m_shl - d_aa_pure_tbl, d_m_ushr - d_aa_pure_tbl, d_m_sshr - d_aa_pure_tbl
+	qword d_m_zip1 - d_aa_pure_tbl, d_m_zip2 - d_aa_pure_tbl, d_m_uzp1 - d_aa_pure_tbl, d_m_uzp2 - d_aa_pure_tbl, d_m_trn1 - d_aa_pure_tbl, d_m_trn2 - d_aa_pure_tbl
+	qword d_m_tbl - d_aa_pure_tbl, d_m_bsl - d_aa_pure_tbl, d_m_bit - d_aa_pure_tbl, d_m_bif - d_aa_pure_tbl
+	qword d_m_cmeq - d_aa_pure_tbl, d_m_cmgt - d_aa_pure_tbl, d_m_cmge - d_aa_pure_tbl, d_m_cmhi - d_aa_pure_tbl, d_m_cmhs - d_aa_pure_tbl
+	qword d_m_eor3 - d_aa_pure_tbl, d_m_xar - d_aa_pure_tbl, d_m_sha256h - d_aa_pure_tbl, d_m_sha256h2 - d_aa_pure_tbl, d_m_sha256su0 - d_aa_pure_tbl, d_m_sha256su1 - d_aa_pure_tbl
+	qword d_m_aese - d_aa_pure_tbl, d_m_aesd - d_aa_pure_tbl, d_m_aesmc - d_aa_pure_tbl, d_m_aesimc - d_aa_pure_tbl, d_m_pmull - d_aa_pure_tbl, d_m_pmull2 - d_aa_pure_tbl
 	qword 0
+
+d_m_fcmp:     byte "fcmp",0
+d_m_fcmpe:    byte "fcmpe",0
+d_m_ccmp:     byte "ccmp",0
+d_m_ccmn:     byte "ccmn",0
+d_m_fccmp:    byte "fccmp",0
+d_m_fccmpe:   byte "fccmpe",0
+d_m_adc:      byte "adc",0
+d_m_sbc:      byte "sbc",0
+d_m_ngc:      byte "ngc",0
+d_m_adcs:     byte "adcs",0
+d_m_sbcs:     byte "sbcs",0
+d_m_ngcs:     byte "ngcs",0
+d_m_fcsel:    byte "fcsel",0
+d_m_bfi:      byte "bfi",0
+d_m_bfxil:    byte "bfxil",0
+d_m_ldnp:     byte "ldnp",0
+d_m_ldpsw:    byte "ldpsw",0
+d_m_sturb:    byte "sturb",0
+d_m_sturh:    byte "sturh",0
+d_m_stnp:     byte "stnp",0
+d_m_stlr:     byte "stlr",0
+d_m_stlrb:    byte "stlrb",0
+d_m_stlrh:    byte "stlrh",0
+d_m_st1:      byte "st1",0
+d_m_st2:      byte "st2",0
+d_m_st3:      byte "st3",0
+d_m_st4:      byte "st4",0
+d_m_prfm:     byte "prfm",0
+d_m_umull:    byte "umull",0
+d_m_smull:    byte "smull",0
+d_m_umaddl:   byte "umaddl",0
+d_m_smaddl:   byte "smaddl",0
+d_m_umsubl:   byte "umsubl",0
+d_m_smsubl:   byte "smsubl",0
+d_m_umulh:    byte "umulh",0
+d_m_smulh:    byte "smulh",0
+d_m_uxtw:     byte "uxtw",0
+d_m_ubfx:     byte "ubfx",0
+d_m_sbfx:     byte "sbfx",0
+d_m_ubfiz:    byte "ubfiz",0
+d_m_sbfiz:    byte "sbfiz",0
+d_m_extr:     byte "extr",0
+d_m_ldurb:    byte "ldurb",0
+d_m_ldurh:    byte "ldurh",0
+d_m_ldursb:   byte "ldursb",0
+d_m_ldursh:   byte "ldursh",0
+d_m_ldursw:   byte "ldursw",0
+d_m_ldar:     byte "ldar",0
+d_m_ldarb:    byte "ldarb",0
+d_m_ldarh:    byte "ldarh",0
+d_m_ld1:      byte "ld1",0
+d_m_ld2:      byte "ld2",0
+d_m_ld3:      byte "ld3",0
+d_m_ld4:      byte "ld4",0
+d_m_fmov:     byte "fmov",0
+d_m_fadd:     byte "fadd",0
+d_m_fsub:     byte "fsub",0
+d_m_fmul:     byte "fmul",0
+d_m_fdiv:     byte "fdiv",0
+d_m_fmadd:    byte "fmadd",0
+d_m_fmsub:    byte "fmsub",0
+d_m_fnmadd:   byte "fnmadd",0
+d_m_fnmsub:   byte "fnmsub",0
+d_m_fneg:     byte "fneg",0
+d_m_fabs:     byte "fabs",0
+d_m_fsqrt:    byte "fsqrt",0
+d_m_fmin:     byte "fmin",0
+d_m_fmax:     byte "fmax",0
+d_m_fminnm:   byte "fminnm",0
+d_m_fmaxnm:   byte "fmaxnm",0
+d_m_fcvt:     byte "fcvt",0
+d_m_fcvtzs:   byte "fcvtzs",0
+d_m_fcvtzu:   byte "fcvtzu",0
+d_m_fcvtns:   byte "fcvtns",0
+d_m_fcvtnu:   byte "fcvtnu",0
+d_m_fcvtms:   byte "fcvtms",0
+d_m_fcvtmu:   byte "fcvtmu",0
+d_m_fcvtps:   byte "fcvtps",0
+d_m_fcvtpu:   byte "fcvtpu",0
+d_m_frintn:   byte "frintn",0
+d_m_frintp:   byte "frintp",0
+d_m_frintm:   byte "frintm",0
+d_m_frintz:   byte "frintz",0
+d_m_frinta:   byte "frinta",0
+d_m_scvtf:    byte "scvtf",0
+d_m_ucvtf:    byte "ucvtf",0
+d_m_dup:      byte "dup",0
+d_m_ins:      byte "ins",0
+d_m_umov:     byte "umov",0
+d_m_smov:     byte "smov",0
+d_m_addp:     byte "addp",0
+d_m_cnt:      byte "cnt",0
+d_m_ext:      byte "ext",0
+d_m_rev64:    byte "rev64",0
+d_m_shl:      byte "shl",0
+d_m_ushr:     byte "ushr",0
+d_m_sshr:     byte "sshr",0
+d_m_zip1:     byte "zip1",0
+d_m_zip2:     byte "zip2",0
+d_m_uzp1:     byte "uzp1",0
+d_m_uzp2:     byte "uzp2",0
+d_m_trn1:     byte "trn1",0
+d_m_trn2:     byte "trn2",0
+d_m_tbl:      byte "tbl",0
+d_m_bsl:      byte "bsl",0
+d_m_bit:      byte "bit",0
+d_m_bif:      byte "bif",0
+d_m_cmeq:     byte "cmeq",0
+d_m_cmgt:     byte "cmgt",0
+d_m_cmge:     byte "cmge",0
+d_m_cmhi:     byte "cmhi",0
+d_m_cmhs:     byte "cmhs",0
+d_m_eor3:     byte "eor3",0
+d_m_xar:      byte "xar",0
+d_m_sha256h:  byte "sha256h",0
+d_m_sha256h2: byte "sha256h2",0
+d_m_sha256su0: byte "sha256su0",0
+d_m_sha256su1: byte "sha256su1",0
+d_m_aese:     byte "aese",0
+d_m_aesd:     byte "aesd",0
+d_m_aesmc:    byte "aesmc",0
+d_m_aesimc:   byte "aesimc",0
+d_m_pmull:    byte "pmull",0
+d_m_pmull2:   byte "pmull2",0
 
 m_ret:   byte "ret",0
 m_bl:    byte "bl",0
@@ -2305,7 +2598,7 @@ analyze_x86_cfg_entry:
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg2, u1 @ abi.arg3
 		let rec @ abi.s0, mnem @ abi.s1, nops @ abi.s2, ops @ abi.s3, aux @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mode: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mode: u64, idx: u64), align 16
 			rec = a1
 			nops = 0
 			ops = 0
@@ -2490,6 +2783,13 @@ analyze_x86_cfg_entry:
 												a0 = ops
 												invoke x86_op_read_regs
 												mem64[rec + CF_RREGS] = r0
+												t0 = mem64[ops + x86_enc.XO_KIND]
+												if t0 == x86_enc.XOP_REG then
+													a0 = mem64[ops + x86_enc.XO_RCLS]
+													a1 = mem64[ops + x86_enc.XO_RNUM]
+													invoke x86_reg_bit
+													mem64[rec + CF_WREGS] = r0
+												end
 											end
 											aux = 1
 										end
@@ -2515,6 +2815,13 @@ analyze_x86_cfg_entry:
 												invoke x86_op_read_regs
 												r0 |= aux
 												mem64[rec + CF_RREGS] = r0
+												t0 = mem64[ops + x86_enc.XO_KIND]
+												if t0 == x86_enc.XOP_REG then
+													a0 = mem64[ops + x86_enc.XO_RCLS]
+													a1 = mem64[ops + x86_enc.XO_RNUM]
+													invoke x86_reg_bit
+													mem64[rec + CF_WREGS] = r0
+												end
 											end
 											aux = 1
 										end
@@ -2522,22 +2829,10 @@ analyze_x86_cfg_entry:
 								end
 								if aux == 0 then
 									// mov / movzx / movsx / movsxd / lea
-									addr.near @aux, d_ax_mov_tbl
-									t0 = 0
-									a1 = mem64[aux]
-									while a1 ~= 0 do
-										addr.near @a0, d_ax_mov_tbl
-										a1 += a0
-										a0 = mnem
-										invoke sys.streq
-										if r0 ~= 0 then
-											t0 = 1
-											break
-										end
-										aux += 8
-										a1 = mem64[aux]
-									end
-									if t0 ~= 0 then
+									a0 = mnem
+									addr.near @a1, d_ax_mov_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
 										if nops == 2 then
 											a0 = ops
 											a0 += x86_enc.XO_SIZE
@@ -2551,16 +2846,15 @@ analyze_x86_cfg_entry:
 													invoke x86_reg_bit
 													mem64[rec + CF_WREGS] = r0
 													mem64[rec + CF_RREGS] = aux
+												elseif a0 == x86_enc.XR_GP32 then
+													invoke x86_reg_bit
+													mem64[rec + CF_WREGS] = r0
+													mem64[rec + CF_RREGS] = aux
 												else
-													if a0 == x86_enc.XR_GP32 then
-														invoke x86_reg_bit
-														mem64[rec + CF_WREGS] = r0
-														mem64[rec + CF_RREGS] = aux
-													else
-														invoke x86_reg_bit
-														aux |= r0
-														mem64[rec + CF_RREGS] = aux
-													end
+													invoke x86_reg_bit
+													mem64[rec + CF_WREGS] = r0
+													aux |= r0
+													mem64[rec + CF_RREGS] = aux
 												end
 											else
 												a0 = ops
@@ -2570,8 +2864,6 @@ analyze_x86_cfg_entry:
 											end
 										end
 										aux = 1
-									else
-										aux = 0
 									end
 								end
 								if aux == 0 then
@@ -2580,7 +2872,9 @@ analyze_x86_cfg_entry:
 									addr.near @a1, xm_push
 									invoke sys.streq
 									if r0 ~= 0 then
-										aux = 1 << 4
+										t0 = 1 << 4
+										mem64[rec + CF_WREGS] = t0
+										aux = t0
 										if nops ~= 0 then
 											a0 = ops
 											invoke x86_op_read_regs
@@ -2598,13 +2892,31 @@ analyze_x86_cfg_entry:
 									if r0 ~= 0 then
 										t0 = 1 << 4
 										mem64[rec + CF_RREGS] = t0
+										mem64[rec + CF_WREGS] = t0
 										if nops ~= 0 then
 											t0 = mem64[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
 												a1 = mem64[ops + x86_enc.XO_RNUM]
+												mem64[stack + frame.idx] = a0
 												invoke x86_reg_bit
-												mem64[rec + CF_WREGS] = r0
+												t0 = mem64[rec + CF_WREGS]
+												t0 |= r0
+												mem64[rec + CF_WREGS] = t0
+												u0 = mem64[stack + frame.idx]
+												if u0 ~= x86_enc.XR_GP64 then
+													if u0 ~= x86_enc.XR_GP32 then
+														t0 = mem64[rec + CF_RREGS]
+														t0 |= r0
+														mem64[rec + CF_RREGS] = t0
+													end
+												end
+											else
+												a0 = ops
+												invoke x86_op_read_regs
+												t0 = mem64[rec + CF_RREGS]
+												t0 |= r0
+												mem64[rec + CF_RREGS] = t0
 											end
 										end
 										aux = 1
@@ -2620,28 +2932,38 @@ analyze_x86_cfg_entry:
 									end
 								end
 								if aux == 0 then
-									// cmp / test / add / sub / and / or
-									addr.near @aux, d_ax_alu_tbl
-									t0 = 0
-									a1 = mem64[aux]
-									while a1 ~= 0 do
-										addr.near @a0, d_ax_alu_tbl
-										a1 += a0
-										a0 = mnem
-										invoke sys.streq
-										if r0 ~= 0 then
-											t0 = 1
-											break
-										end
-										aux += 8
-										a1 = mem64[aux]
-									end
-									if t0 ~= 0 then
+									// cmp / test (no dest write)
+									a0 = mnem
+									addr.near @a1, d_ax_cmp_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
 										t0 = 3
 										mem64[stack + frame.mode] = t0
 										aux = 1
-									else
-										aux = 0
+									end
+								end
+								if aux == 0 then
+									// add / sub / and / or (RMW op0, kills all flags)
+									a0 = mnem
+									addr.near @a1, d_ax_rmw_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										t0 = 4
+										mem64[stack + frame.mode] = t0
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// adc / sbb (reads CF, RMW op0, kills all flags)
+									a0 = mnem
+									addr.near @a1, d_ax_carry_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										t0 = XF_CF
+										mem64[rec + CF_RFLAGS] = t0
+										t0 = 4
+										mem64[stack + frame.mode] = t0
+										aux = 1
 									end
 								end
 								if aux == 0 then
@@ -2650,7 +2972,7 @@ analyze_x86_cfg_entry:
 									addr.near @a1, d_xm_xor
 									invoke sys.streq
 									if r0 ~= 0 then
-										t0 = 3
+										t0 = 4
 										if nops == 2 then
 											u0 = mem64[ops + x86_enc.XO_KIND]
 											if u0 == x86_enc.XOP_REG then
@@ -2666,10 +2988,8 @@ analyze_x86_cfg_entry:
 														if a0 == a1 then
 															if u0 == x86_enc.XR_GP32 then
 																t0 = 0
-															else
-																if u0 == x86_enc.XR_GP64 then
-																	t0 = 0
-																end
+															elseif u0 == x86_enc.XR_GP64 then
+																t0 = 0
 															end
 														end
 													end
@@ -2679,6 +2999,10 @@ analyze_x86_cfg_entry:
 										if t0 == 0 then
 											t1 = XF_ALL
 											mem64[rec + CF_KFLAGS] = t1
+											a0 = mem64[ops + x86_enc.XO_RCLS]
+											a1 = mem64[ops + x86_enc.XO_RNUM]
+											invoke x86_reg_bit
+											mem64[rec + CF_WREGS] = r0
 										else
 											mem64[stack + frame.mode] = t0
 										end
@@ -2702,34 +3026,434 @@ analyze_x86_cfg_entry:
 											a0 = ops
 											invoke x86_op_read_regs
 											mem64[rec + CF_RREGS] = r0
+											t0 = mem64[ops + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_REG then
+												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a1 = mem64[ops + x86_enc.XO_RNUM]
+												invoke x86_reg_bit
+												mem64[rec + CF_WREGS] = r0
+											end
 										end
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// neg (1-op RMW, kills all flags) / not, bswap (1-op RMW, preserves all flags)
+									a0 = mnem
+									addr.near @a1, d_m_neg
+									invoke sys.streq
+									if r0 ~= 0 then
+										t0 = XF_ALL
+										mem64[rec + CF_KFLAGS] = t0
+										aux = 1
 									else
 										a0 = mnem
-										addr.near @a1, d_xm_div
-										invoke sys.streq
-										if r0 == 0 then
-											a0 = mnem
-											addr.near @a1, d_xm_idiv
-											invoke sys.streq
-										end
+										addr.near @a1, d_ax_un_keep_tbl
+										invoke str_in_tbl
 										if r0 ~= 0 then
-											t0 = XF_ALL
-											mem64[rec + CF_KFLAGS] = t0
-											t0 = 5              // rax (bit 0) | rdx (bit 2)
-											mem64[rec + CF_WREGS] = t0
-											if nops ~= 0 then
-												a0 = ops
-												invoke x86_op_read_regs
-												t0 = 5
-												r0 |= t0
-												mem64[rec + CF_RREGS] = r0
-											else
-												mem64[rec + CF_RREGS] = t0
-											end
-										else
-											t0 = 1
-											mem64[stack + frame.mode] = t0
+											aux = 1
 										end
+									end
+									if aux ~= 0 then
+										if nops ~= 0 then
+											a0 = ops
+											invoke x86_op_read_regs
+											mem64[rec + CF_RREGS] = r0
+											t0 = mem64[ops + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_REG then
+												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a1 = mem64[ops + x86_enc.XO_RNUM]
+												invoke x86_reg_bit
+												mem64[rec + CF_WREGS] = r0
+											end
+										end
+									end
+								end
+								if aux == 0 then
+									// shl / sal / shr / sar: variable cl or imm&mask==0 preserves ALL flags (kflags=0)!
+									a0 = mnem
+									addr.near @a1, d_ax_sh_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										if nops == 2 then
+											a0 = ops
+											invoke x86_op_read_regs
+											aux = r0
+											a0 = ops
+											a0 += x86_enc.XO_SIZE
+											invoke x86_op_read_regs
+											r0 |= aux
+											mem64[rec + CF_RREGS] = r0
+											t0 = mem64[ops + x86_enc.XO_KIND]
+											u1 = 0x1F
+											if t0 == x86_enc.XOP_REG then
+												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a1 = mem64[ops + x86_enc.XO_RNUM]
+												if a0 == x86_enc.XR_GP64 then
+													u1 = 0x3F
+												end
+												invoke x86_reg_bit
+												mem64[rec + CF_WREGS] = r0
+											elseif t0 == x86_enc.XOP_MEM then
+												t1 = mem64[ops + x86_enc.XO_SZHINT]
+												if t1 == 8 then
+													u1 = 0x3F
+												end
+											end
+											t1 = ops
+											t1 += x86_enc.XO_SIZE
+											t0 = mem64[t1 + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_IMM then
+												a0 = mem64[t1 + x86_enc.XO_BASE_CLS]
+												if a0 ~= 0 then
+													t0 = mem64[a0 + sapphire.EX_KIND]
+													if t0 == sapphire.EXPR_INT then
+														t0 = mem64[a0 + sapphire.EX_LO]
+														t0 &= u1
+														if t0 ~= 0 then
+															t1 = XF_ALL
+															mem64[rec + CF_KFLAGS] = t1
+														end
+													end
+												end
+											end
+										end
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// rol / ror / rcl / rcr (conservatively kflags=0; rcl/rcr read CF)
+									a0 = mnem
+									addr.near @a1, d_ax_rot_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										t0 = mem8[mnem + 1]
+										if t0 == 'c' then
+											t1 = XF_CF
+											mem64[rec + CF_RFLAGS] = t1
+										end
+										if nops == 2 then
+											a0 = ops
+											invoke x86_op_read_regs
+											aux = r0
+											a0 = ops
+											a0 += x86_enc.XO_SIZE
+											invoke x86_op_read_regs
+											r0 |= aux
+											mem64[rec + CF_RREGS] = r0
+											t0 = mem64[ops + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_REG then
+												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a1 = mem64[ops + x86_enc.XO_RNUM]
+												invoke x86_reg_bit
+												mem64[rec + CF_WREGS] = r0
+											end
+										end
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// mul / imul (1-op width-aware rax/rdx; 2-op RMW op0; 3-op write op0, read op1)
+									a0 = mnem
+									addr.near @a1, d_xm_imul
+									invoke sys.streq
+									if r0 == 0 then
+										a0 = mnem
+										addr.near @a1, m_mul
+										invoke sys.streq
+									end
+									if r0 ~= 0 then
+										t0 = XF_ALL
+										mem64[rec + CF_KFLAGS] = t0
+										if nops == 1 then
+											a0 = ops
+											invoke x86_op_read_regs
+											t0 = 1
+											r0 |= t0
+											t1 = 5
+											u0 = mem64[ops + x86_enc.XO_KIND]
+											if u0 == x86_enc.XOP_REG then
+												u1 = mem64[ops + x86_enc.XO_RCLS]
+												if u1 == x86_enc.XR_GP8 then
+													t1 = 1
+												elseif u1 == x86_enc.XR_GP8H then
+													t1 = 1
+												elseif u1 == x86_enc.XR_GP16 then
+													r0 |= t1
+												end
+											elseif u0 == x86_enc.XOP_MEM then
+												u1 = mem64[ops + x86_enc.XO_SZHINT]
+												if u1 == 1 then
+													t1 = 1
+												elseif u1 == 2 then
+													r0 |= t1
+												end
+											end
+											mem64[rec + CF_RREGS] = r0
+											mem64[rec + CF_WREGS] = t1
+										elseif nops == 2 then
+											t0 = 4
+											mem64[stack + frame.mode] = t0
+										elseif nops == 3 then
+											a0 = ops
+											a0 += x86_enc.XO_SIZE
+											invoke x86_op_read_regs
+											aux = r0
+											t0 = mem64[ops + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_REG then
+												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a1 = mem64[ops + x86_enc.XO_RNUM]
+												mem64[stack + frame.idx] = a0
+												invoke x86_reg_bit
+												mem64[rec + CF_WREGS] = r0
+												u0 = mem64[stack + frame.idx]
+												if u0 ~= x86_enc.XR_GP64 then
+													if u0 ~= x86_enc.XR_GP32 then
+														aux |= r0
+													end
+												end
+											end
+											mem64[rec + CF_RREGS] = aux
+										end
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// cbw/cwde/cdqe (R=rax,W=rax), cdq/cqo (R=rax,W=rdx), cwd (R=rax|rdx,W=rdx)
+									a0 = mnem
+									addr.near @a1, d_ax_sext_a_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										t0 = 1
+										mem64[rec + CF_RREGS] = t0
+										mem64[rec + CF_WREGS] = t0
+										aux = 1
+									else
+										a0 = mnem
+										addr.near @a1, d_ax_sext_d_tbl
+										invoke str_in_tbl
+										if r0 ~= 0 then
+											t0 = 1
+											mem64[rec + CF_RREGS] = t0
+											t0 = 4
+											mem64[rec + CF_WREGS] = t0
+											aux = 1
+										else
+											a0 = mnem
+											addr.near @a1, d_xm_cwd
+											invoke sys.streq
+											if r0 ~= 0 then
+												t0 = 5
+												mem64[rec + CF_RREGS] = t0
+												t0 = 4
+												mem64[rec + CF_WREGS] = t0
+												aux = 1
+											end
+										end
+									end
+								end
+								if aux == 0 then
+									// xchg / xadd (read & write both ops; xadd kills all flags, xchg preserves flags)
+									a0 = mnem
+									addr.near @a1, d_xm_xchg
+									invoke sys.streq
+									t1 = 0
+									if r0 == 0 then
+										a0 = mnem
+										addr.near @a1, d_xm_xadd
+										invoke sys.streq
+										t1 = XF_ALL
+									end
+									if r0 ~= 0 then
+										mem64[rec + CF_KFLAGS] = t1
+										if nops == 2 then
+											a0 = ops
+											invoke x86_op_read_regs
+											aux = r0
+											a0 = ops
+											a0 += x86_enc.XO_SIZE
+											invoke x86_op_read_regs
+											r0 |= aux
+											mem64[rec + CF_RREGS] = r0
+											t0 = 0
+											mem64[stack + frame.idx] = t0
+											t0 = mem64[ops + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_REG then
+												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a1 = mem64[ops + x86_enc.XO_RNUM]
+												invoke x86_reg_bit
+												mem64[stack + frame.idx] = r0
+											end
+											t1 = ops
+											t1 += x86_enc.XO_SIZE
+											t0 = mem64[t1 + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_REG then
+												a0 = mem64[t1 + x86_enc.XO_RCLS]
+												a1 = mem64[t1 + x86_enc.XO_RNUM]
+												invoke x86_reg_bit
+												t0 = mem64[stack + frame.idx]
+												t0 |= r0
+												mem64[stack + frame.idx] = t0
+											end
+											t0 = mem64[stack + frame.idx]
+											mem64[rec + CF_WREGS] = t0
+										end
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// bt / bts / btr / btc (preserves ZF! kflags = XF_ALL & ~XF_ZF)
+									a0 = mnem
+									addr.near @a1, d_ax_bt_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										t0 = XF_CF | XF_OF | XF_SF | XF_AF | XF_PF
+										mem64[rec + CF_KFLAGS] = t0
+										if nops == 2 then
+											a0 = ops
+											invoke x86_op_read_regs
+											aux = r0
+											a0 = ops
+											a0 += x86_enc.XO_SIZE
+											invoke x86_op_read_regs
+											r0 |= aux
+											mem64[rec + CF_RREGS] = r0
+											t0 = mem8[mnem + 2]
+											if t0 ~= 0 then
+												t0 = mem64[ops + x86_enc.XO_KIND]
+												if t0 == x86_enc.XOP_REG then
+													a0 = mem64[ops + x86_enc.XO_RCLS]
+													a1 = mem64[ops + x86_enc.XO_RNUM]
+													invoke x86_reg_bit
+													mem64[rec + CF_WREGS] = r0
+												end
+											end
+										end
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// bsf / bsr (keep op0 in RREGS since dst unchanged when src==0!)
+									a0 = mnem
+									addr.near @a1, d_ax_bs_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										t0 = 4
+										mem64[stack + frame.mode] = t0
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// lzcnt / tzcnt / popcnt (write op0, read op1, kill all flags)
+									a0 = mnem
+									addr.near @a1, d_ax_bitcnt_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										t0 = XF_ALL
+										mem64[rec + CF_KFLAGS] = t0
+										t0 = 5
+										mem64[stack + frame.mode] = t0
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// BMI2 flag-preserving 3-op: sarx/shlx/shrx/rorx/pdep/pext/mulx
+									a0 = mnem
+									addr.near @a1, d_xm_mulx
+									invoke sys.streq
+									if r0 ~= 0 then
+										if nops == 3 then
+											a0 = ops
+											a0 += x86_enc.XO_SIZE
+											a0 += x86_enc.XO_SIZE
+											invoke x86_op_read_regs
+											t0 = 4              // implicit rdx read
+											r0 |= t0
+											mem64[rec + CF_RREGS] = r0
+											t0 = 0
+											mem64[stack + frame.idx] = t0
+											t0 = mem64[ops + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_REG then
+												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a1 = mem64[ops + x86_enc.XO_RNUM]
+												invoke x86_reg_bit
+												mem64[stack + frame.idx] = r0
+											end
+											t1 = ops
+											t1 += x86_enc.XO_SIZE
+											t0 = mem64[t1 + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_REG then
+												a0 = mem64[t1 + x86_enc.XO_RCLS]
+												a1 = mem64[t1 + x86_enc.XO_RNUM]
+												invoke x86_reg_bit
+												t0 = mem64[stack + frame.idx]
+												t0 |= r0
+												mem64[stack + frame.idx] = t0
+											end
+											t0 = mem64[stack + frame.idx]
+											mem64[rec + CF_WREGS] = t0
+										end
+										aux = 1
+									else
+										a0 = mnem
+										addr.near @a1, d_ax_bmi_keep_tbl
+										invoke str_in_tbl
+										if r0 ~= 0 then
+											t0 = 5
+											mem64[stack + frame.mode] = t0
+											aux = 1
+										end
+									end
+								end
+								if aux == 0 then
+									// SSE/AVX flag-setting compares: [v][u]comis[sd], [v]ptest
+									a0 = mnem
+									addr.near @a1, d_ax_fpcmp_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										t0 = 3
+										mem64[stack + frame.mode] = t0
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// SSE/AVX flag-preserving FP/SIMD (Mode 5: GP write op0 if GP reg, read all mem/GP src ops)
+									a0 = mnem
+									addr.near @a1, d_ax_simd_tbl
+									invoke str_in_tbl
+									if r0 ~= 0 then
+										t0 = 5
+										mem64[stack + frame.mode] = t0
+										aux = 1
+									end
+								end
+								if aux == 0 then
+									// div / idiv
+									a0 = mnem
+									addr.near @a1, d_xm_div
+									invoke sys.streq
+									if r0 == 0 then
+										a0 = mnem
+										addr.near @a1, d_xm_idiv
+										invoke sys.streq
+									end
+									if r0 ~= 0 then
+										t0 = XF_ALL
+										mem64[rec + CF_KFLAGS] = t0
+										t0 = 5              // rax (bit 0) | rdx (bit 2)
+										mem64[rec + CF_WREGS] = t0
+										if nops ~= 0 then
+											a0 = ops
+											invoke x86_op_read_regs
+											t0 = 5
+											r0 |= t0
+											mem64[rec + CF_RREGS] = r0
+										else
+											mem64[rec + CF_RREGS] = t0
+										end
+									else
+										t0 = 1
+										mem64[stack + frame.mode] = t0
 									end
 								end
 							end
@@ -2740,6 +3464,26 @@ analyze_x86_cfg_entry:
 
 			t0 = mem64[stack + frame.mode]
 			if t0 == 3 then
+				// cmp / test / [v][u]comis* / [v]ptest: kill flags, read all ops, no GP dest write
+				t1 = XF_ALL
+				mem64[rec + CF_KFLAGS] = t1
+				aux = 0
+				t0 = 0
+				mem64[stack + frame.idx] = t0
+				while t0 <s nops do
+					a0 = t0
+					t1 = x86_enc.XO_SIZE
+					a0 *= t1
+					a0 += ops
+					invoke x86_op_read_regs
+					aux |= r0
+					t0 = mem64[stack + frame.idx]
+					t0 += 1
+					mem64[stack + frame.idx] = t0
+				end
+				mem64[rec + CF_RREGS] = aux
+			elseif t0 == 4 then
+				// RMW 2-op ALU (add/sub/and/or/xor/adc/sbb/imul2/bsf/bsr): kill flags, read op0|op1, write op0 if GP reg
 				t1 = XF_ALL
 				mem64[rec + CF_KFLAGS] = t1
 				if nops == 2 then
@@ -2751,7 +3495,53 @@ analyze_x86_cfg_entry:
 					invoke x86_op_read_regs
 					r0 |= aux
 					mem64[rec + CF_RREGS] = r0
+					t0 = mem64[ops + x86_enc.XO_KIND]
+					if t0 == x86_enc.XOP_REG then
+						a0 = mem64[ops + x86_enc.XO_RCLS]
+						a1 = mem64[ops + x86_enc.XO_RNUM]
+						invoke x86_reg_bit
+						mem64[rec + CF_WREGS] = r0
+					end
 				end
+			elseif t0 == 5 then
+				// Write op0 (if GP reg; partial 8/16-bit also reads op0), read op0 if mem + read ops[1..nops-1]
+				aux = 0
+				if nops ~= 0 then
+					t0 = mem64[ops + x86_enc.XO_KIND]
+					if t0 == x86_enc.XOP_REG then
+						a0 = mem64[ops + x86_enc.XO_RCLS]
+						a1 = mem64[ops + x86_enc.XO_RNUM]
+						mem64[stack + frame.idx] = a0
+						invoke x86_reg_bit
+						mem64[rec + CF_WREGS] = r0
+						if r0 ~= 0 then
+							u1 = mem64[stack + frame.idx]
+							if u1 ~= x86_enc.XR_GP64 then
+								if u1 ~= x86_enc.XR_GP32 then
+									aux |= r0
+								end
+							end
+						end
+					else
+						a0 = ops
+						invoke x86_op_read_regs
+						aux |= r0
+					end
+					t0 = 1
+					mem64[stack + frame.idx] = t0
+					while t0 <s nops do
+						a0 = t0
+						t1 = x86_enc.XO_SIZE
+						a0 *= t1
+						a0 += ops
+						invoke x86_op_read_regs
+						aux |= r0
+						t0 = mem64[stack + frame.idx]
+						t0 += 1
+						mem64[stack + frame.idx] = t0
+					end
+				end
+				mem64[rec + CF_RREGS] = aux
 			else
 				if t0 == 1 then
 					t1 = CFM_ESCAPES
@@ -2771,12 +3561,267 @@ analyze_x86_cfg_entry:
 align 8
 d_ax_mov_tbl:
 	qword m_mov - d_ax_mov_tbl, xm_movzx - d_ax_mov_tbl, xm_movsx - d_ax_mov_tbl, xm_movsxd - d_ax_mov_tbl, xm_lea - d_ax_mov_tbl, 0
-d_ax_alu_tbl:
-	qword m_cmp - d_ax_alu_tbl, xm_test - d_ax_alu_tbl, m_add - d_ax_alu_tbl, m_sub - d_ax_alu_tbl, m_and - d_ax_alu_tbl, d_xm_or - d_ax_alu_tbl, 0
+d_ax_cmp_tbl:
+	qword m_cmp - d_ax_cmp_tbl, xm_test - d_ax_cmp_tbl, 0
+d_ax_rmw_tbl:
+	qword m_add - d_ax_rmw_tbl, m_sub - d_ax_rmw_tbl, m_and - d_ax_rmw_tbl, d_xm_or - d_ax_rmw_tbl, 0
+d_ax_carry_tbl:
+	qword d_m_adc - d_ax_carry_tbl, d_xm_sbb - d_ax_carry_tbl, 0
+d_ax_un_keep_tbl:
+	qword d_xm_not - d_ax_un_keep_tbl, d_xm_bswap - d_ax_un_keep_tbl, 0
+d_ax_sh_tbl:
+	qword d_m_shl - d_ax_sh_tbl, d_xm_sal - d_ax_sh_tbl, d_xm_shr - d_ax_sh_tbl, d_xm_sar - d_ax_sh_tbl, 0
+d_ax_rot_tbl:
+	qword d_xm_rol - d_ax_rot_tbl, d_m_ror - d_ax_rot_tbl, d_xm_rcl - d_ax_rot_tbl, d_xm_rcr - d_ax_rot_tbl, 0
+d_ax_sext_a_tbl:
+	qword d_xm_cbw - d_ax_sext_a_tbl, d_xm_cwde - d_ax_sext_a_tbl, d_xm_cdqe - d_ax_sext_a_tbl, 0
+d_ax_sext_d_tbl:
+	qword d_xm_cdq - d_ax_sext_d_tbl, d_xm_cqo - d_ax_sext_d_tbl, 0
+d_ax_bt_tbl:
+	qword d_xm_bt - d_ax_bt_tbl, d_xm_bts - d_ax_bt_tbl, d_xm_btr - d_ax_bt_tbl, d_xm_btc - d_ax_bt_tbl, 0
+d_ax_bs_tbl:
+	qword d_xm_bsf - d_ax_bs_tbl, d_xm_bsr - d_ax_bs_tbl, 0
+d_ax_bitcnt_tbl:
+	qword d_xm_lzcnt - d_ax_bitcnt_tbl, d_xm_tzcnt - d_ax_bitcnt_tbl, d_xm_popcnt - d_ax_bitcnt_tbl, 0
+d_ax_bmi_keep_tbl:
+	qword d_xm_sarx - d_ax_bmi_keep_tbl, d_xm_shlx - d_ax_bmi_keep_tbl, d_xm_shrx - d_ax_bmi_keep_tbl, d_xm_rorx - d_ax_bmi_keep_tbl, d_xm_pdep - d_ax_bmi_keep_tbl, d_xm_pext - d_ax_bmi_keep_tbl, 0
+d_ax_fpcmp_tbl:
+	qword d_xm_ucomiss - d_ax_fpcmp_tbl, d_xm_ucomisd - d_ax_fpcmp_tbl, d_xm_comiss - d_ax_fpcmp_tbl, d_xm_comisd - d_ax_fpcmp_tbl
+	qword d_xm_vucomiss - d_ax_fpcmp_tbl, d_xm_vucomisd - d_ax_fpcmp_tbl, d_xm_vcomiss - d_ax_fpcmp_tbl, d_xm_vcomisd - d_ax_fpcmp_tbl
+	qword d_xm_ptest - d_ax_fpcmp_tbl, d_xm_vptest - d_ax_fpcmp_tbl, 0
+d_ax_simd_tbl:
+	qword d_xm_movd - d_ax_simd_tbl, d_xm_movq - d_ax_simd_tbl, d_xm_vmovd - d_ax_simd_tbl, d_xm_vmovq - d_ax_simd_tbl
+	qword d_xm_movss - d_ax_simd_tbl, d_xm_movsd - d_ax_simd_tbl, d_xm_vmovss - d_ax_simd_tbl, d_xm_vmovsd - d_ax_simd_tbl
+	qword d_xm_movaps - d_ax_simd_tbl, d_xm_movups - d_ax_simd_tbl, d_xm_movapd - d_ax_simd_tbl, d_xm_movupd - d_ax_simd_tbl
+	qword d_xm_movdqa - d_ax_simd_tbl, d_xm_movdqu - d_ax_simd_tbl, d_xm_vmovaps - d_ax_simd_tbl, d_xm_vmovups - d_ax_simd_tbl
+	qword d_xm_vmovapd - d_ax_simd_tbl, d_xm_vmovupd - d_ax_simd_tbl, d_xm_vmovdqa - d_ax_simd_tbl, d_xm_vmovdqu - d_ax_simd_tbl
+	qword d_xm_addss - d_ax_simd_tbl, d_xm_subss - d_ax_simd_tbl, d_xm_mulss - d_ax_simd_tbl, d_xm_divss - d_ax_simd_tbl, d_xm_sqrtss - d_ax_simd_tbl
+	qword d_xm_addsd - d_ax_simd_tbl, d_xm_subsd - d_ax_simd_tbl, d_xm_mulsd - d_ax_simd_tbl, d_xm_divsd - d_ax_simd_tbl, d_xm_sqrtsd - d_ax_simd_tbl
+	qword d_xm_minss - d_ax_simd_tbl, d_xm_maxss - d_ax_simd_tbl, d_xm_minsd - d_ax_simd_tbl, d_xm_maxsd - d_ax_simd_tbl
+	qword d_xm_addps - d_ax_simd_tbl, d_xm_subps - d_ax_simd_tbl, d_xm_mulps - d_ax_simd_tbl, d_xm_divps - d_ax_simd_tbl, d_xm_sqrtps - d_ax_simd_tbl
+	qword d_xm_addpd - d_ax_simd_tbl, d_xm_subpd - d_ax_simd_tbl, d_xm_mulpd - d_ax_simd_tbl, d_xm_divpd - d_ax_simd_tbl, d_xm_sqrtpd - d_ax_simd_tbl
+	qword d_xm_vaddss - d_ax_simd_tbl, d_xm_vsubss - d_ax_simd_tbl, d_xm_vmulss - d_ax_simd_tbl, d_xm_vdivss - d_ax_simd_tbl, d_xm_vsqrtss - d_ax_simd_tbl
+	qword d_xm_vaddsd - d_ax_simd_tbl, d_xm_vsubsd - d_ax_simd_tbl, d_xm_vmulsd - d_ax_simd_tbl, d_xm_vdivsd - d_ax_simd_tbl, d_xm_vsqrtsd - d_ax_simd_tbl
+	qword d_xm_vaddps - d_ax_simd_tbl, d_xm_vsubps - d_ax_simd_tbl, d_xm_vmulps - d_ax_simd_tbl, d_xm_vdivps - d_ax_simd_tbl
+	qword d_xm_vaddpd - d_ax_simd_tbl, d_xm_vsubpd - d_ax_simd_tbl, d_xm_vmulpd - d_ax_simd_tbl, d_xm_vdivpd - d_ax_simd_tbl
+	qword d_xm_xorps - d_ax_simd_tbl, d_xm_xorpd - d_ax_simd_tbl, d_xm_andps - d_ax_simd_tbl, d_xm_andpd - d_ax_simd_tbl, d_xm_orps - d_ax_simd_tbl, d_xm_orpd - d_ax_simd_tbl, d_xm_andnps - d_ax_simd_tbl, d_xm_andnpd - d_ax_simd_tbl
+	qword d_xm_vxorps - d_ax_simd_tbl, d_xm_vxorpd - d_ax_simd_tbl, d_xm_vandps - d_ax_simd_tbl, d_xm_vandpd - d_ax_simd_tbl, d_xm_vorps - d_ax_simd_tbl, d_xm_vorpd - d_ax_simd_tbl
+	qword d_xm_pxor - d_ax_simd_tbl, d_xm_por - d_ax_simd_tbl, d_xm_pand - d_ax_simd_tbl, d_xm_pandn - d_ax_simd_tbl
+	qword d_xm_vpxor - d_ax_simd_tbl, d_xm_vpor - d_ax_simd_tbl, d_xm_vpand - d_ax_simd_tbl, d_xm_vpandn - d_ax_simd_tbl
+	qword d_xm_paddb - d_ax_simd_tbl, d_xm_paddw - d_ax_simd_tbl, d_xm_paddd - d_ax_simd_tbl, d_xm_paddq - d_ax_simd_tbl
+	qword d_xm_psubb - d_ax_simd_tbl, d_xm_psubw - d_ax_simd_tbl, d_xm_psubd - d_ax_simd_tbl, d_xm_psubq - d_ax_simd_tbl
+	qword d_xm_vpaddb - d_ax_simd_tbl, d_xm_vpaddw - d_ax_simd_tbl, d_xm_vpaddd - d_ax_simd_tbl, d_xm_vpaddq - d_ax_simd_tbl
+	qword d_xm_vpsubb - d_ax_simd_tbl, d_xm_vpsubw - d_ax_simd_tbl, d_xm_vpsubd - d_ax_simd_tbl, d_xm_vpsubq - d_ax_simd_tbl
+	qword d_xm_pslld - d_ax_simd_tbl, d_xm_psrld - d_ax_simd_tbl, d_xm_psrad - d_ax_simd_tbl, d_xm_psllq - d_ax_simd_tbl, d_xm_psrlq - d_ax_simd_tbl
+	qword d_xm_vpslld - d_ax_simd_tbl, d_xm_vpsrld - d_ax_simd_tbl, d_xm_vpsrad - d_ax_simd_tbl, d_xm_vpsllq - d_ax_simd_tbl, d_xm_vpsrlq - d_ax_simd_tbl
+	qword d_xm_pshufd - d_ax_simd_tbl, d_xm_pshufb - d_ax_simd_tbl, d_xm_vpshufd - d_ax_simd_tbl, d_xm_vpshufb - d_ax_simd_tbl
+	qword d_xm_pcmpeqb - d_ax_simd_tbl, d_xm_pcmpeqd - d_ax_simd_tbl, d_xm_vpcmpeqb - d_ax_simd_tbl, d_xm_vpcmpeqd - d_ax_simd_tbl
+	qword d_xm_pmovmskb - d_ax_simd_tbl, d_xm_vpmovmskb - d_ax_simd_tbl, d_xm_movmskps - d_ax_simd_tbl, d_xm_movmskpd - d_ax_simd_tbl
+	qword d_xm_cvtsi2ss - d_ax_simd_tbl, d_xm_cvtsi2sd - d_ax_simd_tbl, d_xm_vcvtsi2ss - d_ax_simd_tbl, d_xm_vcvtsi2sd - d_ax_simd_tbl
+	qword d_xm_cvttss2si - d_ax_simd_tbl, d_xm_cvttsd2si - d_ax_simd_tbl, d_xm_cvtss2si - d_ax_simd_tbl, d_xm_cvtsd2si - d_ax_simd_tbl
+	qword d_xm_vcvttss2si - d_ax_simd_tbl, d_xm_vcvttsd2si - d_ax_simd_tbl, d_xm_cvtss2sd - d_ax_simd_tbl, d_xm_cvtsd2ss - d_ax_simd_tbl
+	qword d_xm_vcvtss2sd - d_ax_simd_tbl, d_xm_vcvtsd2ss - d_ax_simd_tbl, d_xm_roundss - d_ax_simd_tbl, d_xm_roundsd - d_ax_simd_tbl
+	qword d_xm_pextrb - d_ax_simd_tbl, d_xm_pextrw - d_ax_simd_tbl, d_xm_pextrd - d_ax_simd_tbl, d_xm_pextrq - d_ax_simd_tbl
+	qword d_xm_pinsrb - d_ax_simd_tbl, d_xm_pinsrw - d_ax_simd_tbl, d_xm_pinsrd - d_ax_simd_tbl, d_xm_pinsrq - d_ax_simd_tbl
+	qword d_xm_vzeroupper - d_ax_simd_tbl, d_xm_vzeroall - d_ax_simd_tbl
+	qword 0
 d_ax_jcxz_tbl:
 	qword d_xm_jrcxz - d_ax_jcxz_tbl, d_xm_jecxz - d_ax_jcxz_tbl, d_xm_jcxz - d_ax_jcxz_tbl, 0
 d_ax_loopcc_tbl:
 	qword d_xm_loope - d_ax_loopcc_tbl, d_xm_loopz - d_ax_loopcc_tbl, d_xm_loopne - d_ax_loopcc_tbl, d_xm_loopnz - d_ax_loopcc_tbl, 0
+
+d_xm_sbb:       byte "sbb",0
+d_xm_not:       byte "not",0
+d_xm_bswap:     byte "bswap",0
+d_xm_sal:       byte "sal",0
+d_xm_shr:       byte "shr",0
+d_xm_sar:       byte "sar",0
+d_xm_rol:       byte "rol",0
+d_xm_rcl:       byte "rcl",0
+d_xm_rcr:       byte "rcr",0
+d_xm_imul:      byte "imul",0
+d_xm_cbw:       byte "cbw",0
+d_xm_cwde:      byte "cwde",0
+d_xm_cdqe:      byte "cdqe",0
+d_xm_cwd:       byte "cwd",0
+d_xm_cdq:       byte "cdq",0
+d_xm_cqo:       byte "cqo",0
+d_xm_xchg:      byte "xchg",0
+d_xm_xadd:      byte "xadd",0
+d_xm_bt:        byte "bt",0
+d_xm_bts:       byte "bts",0
+d_xm_btr:       byte "btr",0
+d_xm_btc:       byte "btc",0
+d_xm_bsf:       byte "bsf",0
+d_xm_bsr:       byte "bsr",0
+d_xm_lzcnt:     byte "lzcnt",0
+d_xm_tzcnt:     byte "tzcnt",0
+d_xm_popcnt:    byte "popcnt",0
+d_xm_mulx:      byte "mulx",0
+d_xm_sarx:      byte "sarx",0
+d_xm_shlx:      byte "shlx",0
+d_xm_shrx:      byte "shrx",0
+d_xm_rorx:      byte "rorx",0
+d_xm_pdep:      byte "pdep",0
+d_xm_pext:      byte "pext",0
+d_xm_ucomiss:   byte "ucomiss",0
+d_xm_ucomisd:   byte "ucomisd",0
+d_xm_comiss:    byte "comiss",0
+d_xm_comisd:    byte "comisd",0
+d_xm_vucomiss:  byte "vucomiss",0
+d_xm_vucomisd:  byte "vucomisd",0
+d_xm_vcomiss:   byte "vcomiss",0
+d_xm_vcomisd:   byte "vcomisd",0
+d_xm_ptest:     byte "ptest",0
+d_xm_vptest:    byte "vptest",0
+d_xm_movd:      byte "movd",0
+d_xm_movq:      byte "movq",0
+d_xm_vmovd:     byte "vmovd",0
+d_xm_vmovq:     byte "vmovq",0
+d_xm_movss:     byte "movss",0
+d_xm_movsd:     byte "movsd",0
+d_xm_vmovss:    byte "vmovss",0
+d_xm_vmovsd:    byte "vmovsd",0
+d_xm_movaps:    byte "movaps",0
+d_xm_movups:    byte "movups",0
+d_xm_movapd:    byte "movapd",0
+d_xm_movupd:    byte "movupd",0
+d_xm_movdqa:    byte "movdqa",0
+d_xm_movdqu:    byte "movdqu",0
+d_xm_vmovaps:   byte "vmovaps",0
+d_xm_vmovups:   byte "vmovups",0
+d_xm_vmovapd:   byte "vmovapd",0
+d_xm_vmovupd:   byte "vmovupd",0
+d_xm_vmovdqa:   byte "vmovdqa",0
+d_xm_vmovdqu:   byte "vmovdqu",0
+d_xm_addss:     byte "addss",0
+d_xm_subss:     byte "subss",0
+d_xm_mulss:     byte "mulss",0
+d_xm_divss:     byte "divss",0
+d_xm_sqrtss:    byte "sqrtss",0
+d_xm_addsd:     byte "addsd",0
+d_xm_subsd:     byte "subsd",0
+d_xm_mulsd:     byte "mulsd",0
+d_xm_divsd:     byte "divsd",0
+d_xm_sqrtsd:    byte "sqrtsd",0
+d_xm_minss:     byte "minss",0
+d_xm_maxss:     byte "maxss",0
+d_xm_minsd:     byte "minsd",0
+d_xm_maxsd:     byte "maxsd",0
+d_xm_addps:     byte "addps",0
+d_xm_subps:     byte "subps",0
+d_xm_mulps:     byte "mulps",0
+d_xm_divps:     byte "divps",0
+d_xm_sqrtps:    byte "sqrtps",0
+d_xm_addpd:     byte "addpd",0
+d_xm_subpd:     byte "subpd",0
+d_xm_mulpd:     byte "mulpd",0
+d_xm_divpd:     byte "divpd",0
+d_xm_sqrtpd:    byte "sqrtpd",0
+d_xm_vaddss:    byte "vaddss",0
+d_xm_vsubss:    byte "vsubss",0
+d_xm_vmulss:    byte "vmulss",0
+d_xm_vdivss:    byte "vdivss",0
+d_xm_vsqrtss:   byte "vsqrtss",0
+d_xm_vaddsd:    byte "vaddsd",0
+d_xm_vsubsd:    byte "vsubsd",0
+d_xm_vmulsd:    byte "vmulsd",0
+d_xm_vdivsd:    byte "vdivsd",0
+d_xm_vsqrtsd:   byte "vsqrtsd",0
+d_xm_vaddps:    byte "vaddps",0
+d_xm_vsubps:    byte "vsubps",0
+d_xm_vmulps:    byte "vmulps",0
+d_xm_vdivps:    byte "vdivps",0
+d_xm_vaddpd:    byte "vaddpd",0
+d_xm_vsubpd:    byte "vsubpd",0
+d_xm_vmulpd:    byte "vmulpd",0
+d_xm_vdivpd:    byte "vdivpd",0
+d_xm_xorps:     byte "xorps",0
+d_xm_xorpd:     byte "xorpd",0
+d_xm_andps:     byte "andps",0
+d_xm_andpd:     byte "andpd",0
+d_xm_orps:      byte "orps",0
+d_xm_orpd:      byte "orpd",0
+d_xm_andnps:    byte "andnps",0
+d_xm_andnpd:    byte "andnpd",0
+d_xm_vxorps:    byte "vxorps",0
+d_xm_vxorpd:    byte "vxorpd",0
+d_xm_vandps:    byte "vandps",0
+d_xm_vandpd:    byte "vandpd",0
+d_xm_vorps:     byte "vorps",0
+d_xm_vorpd:     byte "vorpd",0
+d_xm_pxor:      byte "pxor",0
+d_xm_por:       byte "por",0
+d_xm_pand:      byte "pand",0
+d_xm_pandn:     byte "pandn",0
+d_xm_vpxor:     byte "vpxor",0
+d_xm_vpor:      byte "vpor",0
+d_xm_vpand:     byte "vpand",0
+d_xm_vpandn:    byte "vpandn",0
+d_xm_paddb:     byte "paddb",0
+d_xm_paddw:     byte "paddw",0
+d_xm_paddd:     byte "paddd",0
+d_xm_paddq:     byte "paddq",0
+d_xm_psubb:     byte "psubb",0
+d_xm_psubw:     byte "psubw",0
+d_xm_psubd:     byte "psubd",0
+d_xm_psubq:     byte "psubq",0
+d_xm_vpaddb:    byte "vpaddb",0
+d_xm_vpaddw:    byte "vpaddw",0
+d_xm_vpaddd:    byte "vpaddd",0
+d_xm_vpaddq:    byte "vpaddq",0
+d_xm_vpsubb:    byte "vpsubb",0
+d_xm_vpsubw:    byte "vpsubw",0
+d_xm_vpsubd:    byte "vpsubd",0
+d_xm_vpsubq:    byte "vpsubq",0
+d_xm_pslld:     byte "pslld",0
+d_xm_psrld:     byte "psrld",0
+d_xm_psrad:     byte "psrad",0
+d_xm_psllq:     byte "psllq",0
+d_xm_psrlq:     byte "psrlq",0
+d_xm_vpslld:    byte "vpslld",0
+d_xm_vpsrld:    byte "vpsrld",0
+d_xm_vpsrad:    byte "vpsrad",0
+d_xm_vpsllq:    byte "vpsllq",0
+d_xm_vpsrlq:    byte "vpsrlq",0
+d_xm_pshufd:    byte "pshufd",0
+d_xm_pshufb:    byte "pshufb",0
+d_xm_vpshufd:   byte "vpshufd",0
+d_xm_vpshufb:   byte "vpshufb",0
+d_xm_pcmpeqb:   byte "pcmpeqb",0
+d_xm_pcmpeqd:   byte "pcmpeqd",0
+d_xm_vpcmpeqb:  byte "vpcmpeqb",0
+d_xm_vpcmpeqd:  byte "vpcmpeqd",0
+d_xm_pmovmskb:  byte "pmovmskb",0
+d_xm_vpmovmskb: byte "vpmovmskb",0
+d_xm_movmskps:  byte "movmskps",0
+d_xm_movmskpd:  byte "movmskpd",0
+d_xm_cvtsi2ss:  byte "cvtsi2ss",0
+d_xm_cvtsi2sd:  byte "cvtsi2sd",0
+d_xm_vcvtsi2ss: byte "vcvtsi2ss",0
+d_xm_vcvtsi2sd: byte "vcvtsi2sd",0
+d_xm_cvttss2si: byte "cvttss2si",0
+d_xm_cvttsd2si: byte "cvttsd2si",0
+d_xm_cvtss2si:  byte "cvtss2si",0
+d_xm_cvtsd2si:  byte "cvtsd2si",0
+d_xm_vcvttss2si: byte "vcvttss2si",0
+d_xm_vcvttsd2si: byte "vcvttsd2si",0
+d_xm_cvtss2sd:  byte "cvtss2sd",0
+d_xm_cvtsd2ss:  byte "cvtsd2ss",0
+d_xm_vcvtss2sd: byte "vcvtss2sd",0
+d_xm_vcvtsd2ss: byte "vcvtsd2ss",0
+d_xm_roundss:   byte "roundss",0
+d_xm_roundsd:   byte "roundsd",0
+d_xm_pextrb:    byte "pextrb",0
+d_xm_pextrw:    byte "pextrw",0
+d_xm_pextrd:    byte "pextrd",0
+d_xm_pextrq:    byte "pextrq",0
+d_xm_pinsrb:    byte "pinsrb",0
+d_xm_pinsrw:    byte "pinsrw",0
+d_xm_pinsrd:    byte "pinsrd",0
+d_xm_pinsrq:    byte "pinsrq",0
+d_xm_vzeroupper: byte "vzeroupper",0
+d_xm_vzeroall:  byte "vzeroall",0
 
 xm_call:     byte "call",0
 xm_jmp:      byte "jmp",0
@@ -2934,6 +3979,26 @@ build_cfg:
 								end
 							end
 						else
+							// STMT_ALIGN is safe pass-through ONLY if 0 bytes emitted or x86 0x90 NOP fill
+							if t0 == sapphire.STMT_ALIGN then
+								t1 = mem64[stack + frame.st_sp]
+								u1 = mem64[t1 + sapphire.SN_SIZE_B]
+								if u1 == 0 then
+									goto .bcfg_align_ok
+								end
+								u2 = mem64[state + sapphire.ST_ARCH]
+								if u2 == sapphire.ARCH_X86 then
+									u2 = mem64[t1 + sapphire.SN_ARG2]
+									if u2 == 0x90 then
+										.bcfg_align_ok:
+										t0 = mem64[stack + frame.rec_sp]
+										t1 = CFM_PASSTHRU
+										mem64[t0 + CF_META] = t1
+										u0 = 1
+										goto .bcfg_non_insn_done
+									end
+								end
+							end
 							// non-insn -> escapes
 							t0 = mem64[stack + frame.rec_sp]
 							t1 = CFM_ESCAPES
@@ -2943,6 +4008,7 @@ build_cfg:
 							t1 = mem64[stack + frame.all_r]
 							mem64[t0 + CF_RREGS] = t1
 							u0 = 0
+							.bcfg_non_insn_done:
 						end
 					end
 				end
@@ -3031,13 +4097,15 @@ build_cfg:
 				idx += 1
 			end
 
-			// Pass 2: backward flag/GPR liveness fixed point (max 128 iterations)
+			// Pass 2: backward flag/GPR liveness fixed point (scales with CFG size; monotonic bitsets converge)
 			t0 = 0
 			mem64[stack + frame.iter] = t0
 			aux = 1
 			while aux ~= 0 do
 				t0 = mem64[stack + frame.iter]
-				if t0 >=s 128 then
+				t1 = stmt_len
+				t1 += 128
+				if t0 >=s t1 then
 					break
 				end
 				t0 += 1
@@ -3215,6 +4283,20 @@ find_single_entry_prev_insn:
 							t1 = CF_SIZE
 							t0 *= t1
 							t0 += cfg
+							t1 = mem64[t0 + CF_INBR]
+							if t1 ~= 0 then
+								break
+							end
+						elseif t0 == sapphire.STMT_ALIGN then
+							t0 = idx
+							t1 = CF_SIZE
+							t0 *= t1
+							t0 += cfg
+							t1 = mem64[t0 + CF_META]
+							t1 &= CFM_PASSTHRU
+							if t1 == 0 then
+								break
+							end
 							t1 = mem64[t0 + CF_INBR]
 							if t1 ~= 0 then
 								break

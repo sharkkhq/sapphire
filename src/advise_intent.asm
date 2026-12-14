@@ -1101,12 +1101,7 @@ check_leaf_frame:
 																				end
 																			end
 
-																			t0 = scan_i
-																			t0 += 48
-																			if t0 >u stmt_len then
-																				t0 = stmt_len
-																			end
-																			mem64[stack + frame.slim] = t0
+																			mem64[stack + frame.slim] = stmt_len
 																			t0 = 0
 																			mem64[stack + frame.ok] = t0
 																			t1 = mem64[stack + frame.slim]
@@ -1342,12 +1337,7 @@ check_leaf_frame:
 																									end
 																									if t1 ~= 0 then
 																										scan_i += 1
-																										t0 = scan_i
-																										t0 += 48
-																										if t0 >u stmt_len then
-																											t0 = stmt_len
-																										end
-																										mem64[stack + frame.slim] = t0
+																										mem64[stack + frame.slim] = stmt_len
 																										t0 = 0
 																										mem64[stack + frame.ok] = t0
 																										t1 = mem64[stack + frame.slim]
@@ -1556,10 +1546,12 @@ is_simple_loop_region:
 								break
 							end
 							icnt += 1
-							if icnt >s max_ins then
-								t0 = 0
-								mem64[stack + frame.ok] = t0
-								break
+							if max_ins >s 0 then
+								if icnt >s max_ins then
+									t0 = 0
+									mem64[stack + frame.ok] = t0
+									break
+								end
 							end
 							t0 = k
 							t1 = advise.CF_SIZE
@@ -1832,7 +1824,7 @@ check_accumulator_chain:
 								a0 = ctx
 								a1 = t1
 								a2 = idx
-								a3 = 32
+								a3 = 0
 								a4 = 2
 								invoke is_simple_loop_region
 								if r0 ~= 0 then
@@ -2247,7 +2239,7 @@ check_vectorization:
 										mem64[stack + frame.head] = a1
 										a0 = ctx
 										a2 = idx
-										a3 = 24
+										a3 = 0
 										a4 = 0
 										invoke is_simple_loop_region
 										if r0 ~= 0 then
@@ -3081,18 +3073,15 @@ check_fp_gpr_bounce:
 							t0 = mem64[a0 + advise.CF_RREGS]
 							t1 = mem64[a0 + advise.CF_WREGS]
 							t0 |= t1
-							a1 = mem64[stack + frame.gpr]
-							t1 = 1
-							if_arch aarch64
-								lsl @t1, @t1, @a1
-							elseif_arch x86
-								mov rcx, @a1
-								shl @t1, cl
-							end
-							t0 &= t1
-							if t0 ~= 0 then
-								goto .fb_next
-							end
+															a1 = mem64[stack + frame.gpr]
+															if a1 <u 32 then
+																addr.near @a0, advise.d_bit32_tbl
+																t1 = mem32[a0 + a1 * 4]
+																t0 &= t1
+																if t0 ~= 0 then
+																	goto .fb_next
+																end
+															end
 						end
 						t0 = mem64[stack + frame.steps]
 						t0 += 1
@@ -3598,23 +3587,17 @@ check_unfused_setcc_branch:
 				end
 
 				.sb_live:
-				t0 = mem64[ctx + advise.AC_CFG_CONV]
-				if t0 ~= 0 then
-					a0 = mem64[stack + frame.k]
-					t1 = advise.CF_SIZE
-					a0 *= t1
-					t1 = mem64[stack + frame.cfg]
-					a0 += t1
-					t0 = mem64[a0 + advise.CF_LIVE_R]
-					t0 >>= 32
-					a1 = mem64[stack + frame.reg]
-					t1 = 1
-					if_arch aarch64
-						lsl @t1, @t1, @a1
-					elseif_arch x86
-						mov rcx, @a1
-						shl @t1, cl
-					end
+				a0 = mem64[stack + frame.k]
+				t1 = advise.CF_SIZE
+				a0 *= t1
+				t1 = mem64[stack + frame.cfg]
+				a0 += t1
+				t0 = mem64[a0 + advise.CF_LIVE_R]
+				t0 >>= 32
+				a1 = mem64[stack + frame.reg]
+				if a1 <u 32 then
+					addr.near @a0, advise.d_bit32_tbl
+					t1 = mem32[a0 + a1 * 4]
 					t0 &= t1
 					if t0 ~= 0 then
 						goto .sb_next
@@ -3681,12 +3664,7 @@ check_div_in_loop:
 
 				t0 = mem64[stmt1 + sapphire.SN_SRC_REG]
 				mem64[stack + frame.orig_reg] = t0
-				t0 = idx
-				t0 += 512
-				if t0 >s stmt_len then
-					t0 = stmt_len
-				end
-				mem64[stack + frame.lim] = t0
+				mem64[stack + frame.lim] = stmt_len
 				t0 = idx
 				t0 += 1
 				mem64[stack + frame.back] = t0
