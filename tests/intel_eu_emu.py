@@ -1107,6 +1107,48 @@ def lint_shader(code, isa_id):
             for t in all_t:
                 assert t not in ("UQ", "Q"), f"{info['name']} @0x{off:x}: illegal 64-bit int ({t}) ALU on {info['name']}"
 
+        # 3b. UV immediate legality (Mesa gen_validate.cpp: dst_type_size * dst_hstride == 2)
+        for s in ins["srcs"]:
+            if s.get("file") == "IMM" and s.get("type") == "UV":
+                dst = ins["dst"]
+                assert dst is not None and TYPE_BYTES.get(dst["type"], 0) * max(1, dst.get("hstride", 1)) == 2, (
+                    f"{info['name']} @0x{off:x} ({mnem}): UV immediate requires dst_type_size * dst_hstride == 2, "
+                    f"got {dst['type'] if dst else None}<{dst.get('hstride', 1) if dst else 0}>"
+                )
+
+        # 3c. Xe/Xe2 (verx10 >= 125) float-type (F/HF) non-scalar regioning legality
+        if isa_id in (ISA_XE, ISA_XE2) and fmt in ("GEN_FORMAT_BASIC_ONE_SRC", "GEN_FORMAT_BASIC_TWO_SRC") and ins["dst"] is not None:
+            dst = ins["dst"]
+            dst_t = dst["type"]
+            dst_sub = dst.get("subnr", 0)
+            dst_bs = TYPE_BYTES.get(dst_t, 4) * max(1, dst.get("hstride", 1))
+            for s in ins["srcs"]:
+                if s.get("file") != "GRF":
+                    continue
+                if s["type"] not in ("F", "HF") and dst_t not in ("F", "HF"):
+                    continue
+                vs = s.get("vstride", 0)
+                w = max(1, s.get("width", 1))
+                hs = s.get("hstride", 0)
+                is_scalar = (vs == 0 and hs == 0 and w == 1)
+                if not is_scalar:
+                    assert hs >= 1 and (vs == 0xFF or vs == w * hs), (
+                        f"{info['name']} @0x{off:x} ({mnem}): non-linear float region <{vs};{w},{hs}> on {s['type']}"
+                    )
+                    assert s.get("subnr", 0) == dst_sub, (
+                        f"{info['name']} @0x{off:x} ({mnem}): float subreg mismatch src.{s.get('subnr', 0)} != dst.{dst_sub}"
+                    )
+                    src_bs = TYPE_BYTES.get(s["type"], 4) * hs
+                    assert src_bs == dst_bs, (
+                        f"{info['name']} @0x{off:x} ({mnem}): float stride mismatch src={src_bs}B != dst={dst_bs}B"
+                    )
+
+        # 3d. Gen9 Pre_Xe 1-src immediate must mirror SRC0_TYPE in SRC1_TYPE (dw2[30:27])
+        if isa_id == ISA_GEN9 and fmt == "GEN_FORMAT_BASIC_ONE_SRC" and ins["srcs"] and ins["srcs"][0]["file"] == "IMM":
+            s0_hw = get_bits(ins["lo64"], ins["hi64"], 46, 43)
+            s1_hw = get_bits(ins["lo64"], ins["hi64"], 94, 91)
+            assert s1_hw == s0_hw, f"gen9 @0x{off:x} ({mnem}): 1-src imm must set SRC1_TYPE ({s1_hw}) == SRC0_TYPE ({s0_hw})"
+
         # 4. SWSB discipline on Gen12 / Xe / Xe2
         if info["has_swsb"]:
             sw = ins["swsb"]
@@ -1256,6 +1298,17 @@ def lint_shader(code, isa_id):
                         assert s["ex_mlen"] >= 1, f"{info['name']} @0x{off:x}: LSC store must have ex_mlen >= 1"
                     elif ld["op"] in (LSC_OP_LOAD, LSC_OP_LOAD_CMASK):
                         assert ld["rlen"] >= 1, f"{info['name']} @0x{off:x}: LSC load must have rlen >= 1"
+                    elif sfid == SFID_UGM and ld["op"] >= LSC_OP_ATOMIC_INC:
+                        assert ((desc >> 18) & 1) == 1, (
+                            f"{info['name']} @0x{off:x}: LSC UGM atomic desc=0x{desc:08x} must set L1UC_L3WB (bit 18)"
+                        )
+
+            elif sfid == SFID_SAMPLER:
+                simd_mode = (desc >> 17) & 3
+                if isa_id == ISA_XE2:
+                    assert simd_mode == 2, f"xe2 @0x{off:x}: SFID_SAMPLER must use SIMD16 (simd_mode==2), got {simd_mode}"
+                else:
+                    assert simd_mode == 1, f"{info['name']} @0x{off:x}: SFID_SAMPLER must use SIMD8 (simd_mode==1), got {simd_mode}"
 
         # 7. Control-flow checks
         if fmt in ("GEN_FORMAT_BRANCH_ONE_SRC", "GEN_FORMAT_BRANCH_TWO_SRC"):
@@ -1341,7 +1394,7 @@ class _Thread:
         struct.pack_into("<I", self.grf, 6 * 4, wg_y & MASK32)
         struct.pack_into("<I", self.grf, 7 * 4, wg_z & MASK32)
         if isa_id == ISA_GEN9:
-            r0_2 = 0x05000000
+            r0_2 = 0x85000000
         elif isa_id == ISA_GEN12:
             r0_2 = 0x35000000
         else:
@@ -1671,7 +1724,7 @@ def _exec_send(th, ins, mem, slm):
         s0_nr = ins["srcs"][0]["nr"]
         m0_2 = struct.unpack_from("<I", th.grf, s0_nr * gb + 8)[0]
         exp_m0_2 = {
-            ISA_GEN9: 0x05000000,
+            ISA_GEN9: 0x85000000,
             ISA_GEN12: 0x35000000,
             ISA_XE: 0x42420000,
             ISA_XE2: 0x42420100,

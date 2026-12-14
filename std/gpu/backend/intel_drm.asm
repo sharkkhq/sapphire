@@ -27,7 +27,7 @@ INTEL_SHADER_ALIGN = 64
 I915_MAX_BOS       = 32
 LINUX_ETIME        = 62
 
-// Caller-owned unified Intel GPU device state (544 bytes; zero hidden heap allocations)
+// Caller-owned unified Intel GPU device state (800 bytes; zero hidden heap allocations)
 struct GpuDevice
 	fd:                i64              // +0   DRM render node fd (-1 if closed)
 	driver_kind:       u32              // +8   DRV_NONE / DRV_I915 / DRV_XE
@@ -48,19 +48,22 @@ struct GpuDevice
 	xe_bind_syncobj:   u32              // +68  Xe VM_BIND syncobj handle
 	va_base:           u64              // +72  lowest usable GPU VA
 	va_cursor:         u64              // +80  bump GPU VA cursor (64 KiB aligned)
-	va_limit:          u64              // +88  48-bit PPGTT VA ceiling
+	va_limit:          u64              // +88  PPGTT VA ceiling
 	fence_seq:         u64              // +96  monotonic fence sequence
 	i915_bo_count:     u32              // +104 active i915 softpin BO count (0..32)
-	_pad0:             u32              // +108
+	xe_exec_syncobj:   u32              // +108 Xe device-owned timeline exec syncobj handle
 	i915_bo_handles:   u32[32]          // +112..239 (128 B)
 	i915_bo_vas:       u64[32]          // +240..495 (256 B)
-	info:              gt.GpuDeviceInfo // +496..543 (48 B)
+	i915_bo_sizes:     u64[32]          // +496..751 (256 B)
+	info:              gt.GpuDeviceInfo // +752..799 (48 B)
 end
-assert GpuDevice.SIZE == 544
+assert GpuDevice.SIZE == 800
 assert GpuDevice.va_base == 72
+assert GpuDevice.xe_exec_syncobj == 108
 assert GpuDevice.i915_bo_handles == 112
 assert GpuDevice.i915_bo_vas == 240
-assert GpuDevice.info == 496
+assert GpuDevice.i915_bo_sizes == 496
+assert GpuDevice.info == 752
 
 // ============================================================================
 // Machine-Checkable Contracts (Portable sysv_x64 & aapcs64, Pin-Safe)
@@ -79,8 +82,16 @@ end
 contract va_bump
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract _xe_query
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 128
 	stack_net 0
 end
 
@@ -88,7 +99,7 @@ contract _open_xe
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-	stack_max 1408
+	stack_max 2560
 	stack_net 0
 end
 
@@ -105,7 +116,7 @@ contract device_open_path
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-	stack_max 1600
+	stack_max 2752
 	stack_net 0
 end
 
@@ -114,7 +125,7 @@ contract device_open
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-	stack_max 1664
+	stack_max 2816
 	stack_net 0
 end
 
@@ -132,7 +143,7 @@ contract bo_alloc
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-	stack_max 448
+	stack_max 512
 	stack_net 0
 end
 
@@ -141,7 +152,7 @@ contract bo_free
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-	stack_max 320
+	stack_max 384
 	stack_net 0
 end
 
@@ -266,7 +277,7 @@ contract wait
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-	stack_max 192
+	stack_max 256
 	stack_net 0
 end
 
@@ -275,7 +286,7 @@ contract poll
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-	stack_max 256
+	stack_max 320
 	stack_net 0
 end
 
@@ -419,10 +430,10 @@ _pci_id_table:
 	word 0xfd80, 0xfd81, mi.IntelGen.XE3, 2
 	word 0xd740, 0xd745, mi.IntelGen.XE3, 2
 
-	// 64 KiB aligned GPU VA bump allocator guarded against 48-bit PPGTT va_limit.
+	// GPU VA bump allocator aligned to max(64 KiB, dev.min_align) and guarded against va_limit.
 va_bump:
 	do
-		let dev @ abi.arg0, bytes @ abi.arg1, lim @ abi.arg2
+		let dev @ abi.arg0, bytes @ abi.arg1, lim @ abi.arg2, aln @ abi.arg3
 		let cur @ abi.t0, tmp @ abi.t1, rv @ abi.ret0
 		if dev == 0 then
 			rv = 0
@@ -432,18 +443,24 @@ va_bump:
 		if lim == 0 then
 			movi @lim, INTEL_VA_LIMIT
 		end
+		aln = mem32[dev + GpuDevice.min_align]
+		movi @tmp, 0x10000
+		if aln <u tmp then
+			aln := tmp
+		end
 		if bytes == 0 then
-			movi @bytes, 0x10000
+			bytes := aln
 		else
-			movi @tmp, 0xffffffffffff0000
-			if bytes >u tmp then
+			tmp := aln
+			tmp = tmp - 1
+			cur = -1
+			cur = cur ^ tmp
+			if bytes >u cur then
 				rv = 0
 				ret
 			end
-			movi @tmp, 0xffff
 			bytes = bytes + tmp
-			movi @tmp, 0xffffffffffff0000
-			bytes = bytes & tmp
+			bytes = bytes & cur
 		end
 		cur = mem64[dev + GpuDevice.va_cursor]
 		if cur == 0 then
@@ -466,13 +483,63 @@ va_bump:
 		ret
 	end
 
+// Two-pass DRM_IOCTL_XE_DEVICE_QUERY helper (query size with data=0, validate <= buf_cap, fetch).
+_xe_query:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let fd @ abi.s0, qid @ abi.s1, buf @ abi.s2, cap @ abi.s3
+		let ta @ abi.t0, rv @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(dq: drm.DrmXeDeviceQuery), align 16
+			fd := a0
+			qid := a1
+			buf := a2
+			cap := a3
+			addr_stack @a0, frame.dq
+			a1 = drm.DrmXeDeviceQuery.SIZE
+			invoke mem.zero
+			mem32[stack + frame.dq + drm.DrmXeDeviceQuery.query] = qid
+			a0 := fd
+			movi @a1, drm.DRM_IOCTL_XE_DEVICE_QUERY
+			addr_stack @a2, frame.dq
+			sys_trap sys.SYS_IOCTL
+			if rv <s 0 then
+				rv = gt.GPU_ERR_IO
+				goto .xq_ret
+			end
+			ta = mem32[stack + frame.dq + drm.DrmXeDeviceQuery.size]
+			if ta == 0 then
+				rv = gt.GPU_ERR_IO
+				goto .xq_ret
+			end
+			if ta >u cap then
+				rv = gt.GPU_ERR_OVERFLOW
+				goto .xq_ret
+			end
+			a0 := buf
+			a1 := ta
+			invoke mem.zero
+			mem64[stack + frame.dq + drm.DrmXeDeviceQuery.data] = buf
+			a0 := fd
+			movi @a1, drm.DRM_IOCTL_XE_DEVICE_QUERY
+			addr_stack @a2, frame.dq
+			sys_trap sys.SYS_IOCTL
+			if rv <s 0 then
+				rv = gt.GPU_ERR_IO
+				goto .xq_ret
+			end
+			rv = gt.GPU_OK
+			.xq_ret:
+		end
+		ret
+	end
+
 // Internal Xe KMD device initialization (dev.fd already open & verified as "xe").
 _open_xe:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let dev @ abi.s0, fd @ abi.s1, idx @ abi.s2, cnt @ abi.s3
 		let ta @ abi.t0, tb @ abi.t1, rv @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(dq: drm.DrmXeDeviceQuery, vmc: drm.DrmXeVmCreate, eqc: drm.DrmXeExecQueueCreate, c_eci: drm.DrmXeEngineClassInstance, r_eci: drm.DrmXeEngineClassInstance, so: drm.DrmSyncobjCreate, qbuf: u8[1024]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vmc: drm.DrmXeVmCreate, eqc: drm.DrmXeExecQueueCreate, c_eci: drm.DrmXeEngineClassInstance, r_eci: drm.DrmXeEngineClassInstance, so: drm.DrmSyncobjCreate, qbuf: u8[2048]), align 16
 			dev := a0
 			fd = mem64[dev + GpuDevice.fd]
 			ta = DRV_XE
@@ -483,24 +550,15 @@ _open_xe:
 			mem32[dev + GpuDevice.sysmem_region_bit] = ta
 			ta = 0
 			mem32[dev + GpuDevice.vram_region_bit] = ta
+			movi @ta, INTEL_VA_LIMIT
+			mem64[dev + GpuDevice.va_limit] = ta
 
-			// 1. Query CONFIG (PCI device_id, HAS_VRAM, MIN_ALIGNMENT)
-			addr_stack @a0, frame.dq
-			a1 = drm.DrmXeDeviceQuery.SIZE
-			invoke mem.zero
-			addr_stack @a0, frame.qbuf
-			a1 = 128
-			invoke mem.zero
-			ta = drm.XeDeviceQuery.CONFIG
-			mem32[stack + frame.dq + drm.DrmXeDeviceQuery.query] = ta
-			ta = 128
-			mem32[stack + frame.dq + drm.DrmXeDeviceQuery.size] = ta
-			addr_stack @ta, frame.qbuf
-			mem64[stack + frame.dq + drm.DrmXeDeviceQuery.data] = ta
+			// 1. Query CONFIG (PCI device_id, HAS_VRAM, MIN_ALIGNMENT, VA_BITS)
 			a0 := fd
-			movi @a1, drm.DRM_IOCTL_XE_DEVICE_QUERY
-			addr_stack @a2, frame.dq
-			sys_trap sys.SYS_IOCTL
+			a1 = drm.XeDeviceQuery.CONFIG
+			addr_stack @a2, frame.qbuf
+			movi @a3, 2048
+			invoke _xe_query
 			if rv <s 0 then
 				rv = gt.GPU_ERR_IO
 				goto .ox_ret
@@ -526,6 +584,19 @@ _open_xe:
 					mem32[dev + GpuDevice.min_align] = tb
 				end
 			end
+			if ta >u drm.XeConfigParam.VA_BITS then
+				tb = mem64[stack + frame.qbuf + 32]
+				if tb >=u 32 then
+					if tb <=u 57 then
+						a0 = 1
+						while tb >u 0 do
+							a0 = a0 << 1
+							tb = tb - 1
+						end
+						mem64[dev + GpuDevice.va_limit] = a0
+					end
+				end
+			end
 
 			// Classify PCI ID first (GT_LIST ip_ver_major fallback if unknown)
 			a0 = mem32[dev + GpuDevice.device_id]
@@ -538,29 +609,31 @@ _open_xe:
 				mem32[dev + GpuDevice.gen] = rv
 			end
 
-			// 2. Query GT_LIST (reference_clock + ip_ver_major/minor fallback)
-			addr_stack @a0, frame.dq
-			a1 = drm.DrmXeDeviceQuery.SIZE
-			invoke mem.zero
-			addr_stack @a0, frame.qbuf
-			a1 = 512
-			invoke mem.zero
-			ta = drm.XeDeviceQuery.GT_LIST
-			mem32[stack + frame.dq + drm.DrmXeDeviceQuery.query] = ta
-			ta = 512
-			mem32[stack + frame.dq + drm.DrmXeDeviceQuery.size] = ta
-			addr_stack @ta, frame.qbuf
-			mem64[stack + frame.dq + drm.DrmXeDeviceQuery.data] = ta
+			// 2. Query GT_LIST (scan for XE_GT_TYPE_MAIN: reference_clock + ip_ver_major/minor fallback)
 			a0 := fd
-			movi @a1, drm.DRM_IOCTL_XE_DEVICE_QUERY
-			addr_stack @a2, frame.dq
-			sys_trap sys.SYS_IOCTL
+			a1 = drm.XeDeviceQuery.GT_LIST
+			addr_stack @a2, frame.qbuf
+			movi @a3, 2048
+			invoke _xe_query
 			if rv >=s 0 then
 				cnt = mem32[stack + frame.qbuf + drm.DrmXeQueryGtList.num_gt]
+				if cnt >u 21 then
+					cnt = 21
+				end
 				if cnt >u 0 then
-					// First GT entry at qbuf + 8 (prefer XE_GT_TYPE_MAIN)
-					addr_stack @a0, frame.qbuf
-					a0 = a0 + 8
+					addr_stack @a1, frame.qbuf
+					a1 = a1 + 8
+					a0 := a1
+					idx = 0
+					while idx <u cnt do
+						ta = mem16[a1 + drm.DrmXeGt.type]
+						if ta == drm.XE_GT_TYPE_MAIN then
+							a0 := a1
+							break
+						end
+						a1 = a1 + drm.DrmXeGt.SIZE
+						idx = idx + 1
+					end
 					ta = mem32[a0 + drm.DrmXeGt.reference_clock]
 					mem64[dev + GpuDevice.info + gt.GpuDeviceInfo.clock_freq_hz] = ta
 					ta = mem32[dev + GpuDevice.gen]
@@ -593,26 +666,15 @@ _open_xe:
 			end
 
 			// 3. Query MEM_REGIONS (sysmem_region_bit, vram_region_bit, min_align, vram_bytes)
-			addr_stack @a0, frame.dq
-			a1 = drm.DrmXeDeviceQuery.SIZE
-			invoke mem.zero
-			addr_stack @a0, frame.qbuf
-			a1 = 512
-			invoke mem.zero
-			ta = drm.XeDeviceQuery.MEM_REGIONS
-			mem32[stack + frame.dq + drm.DrmXeDeviceQuery.query] = ta
-			ta = 512
-			mem32[stack + frame.dq + drm.DrmXeDeviceQuery.size] = ta
-			addr_stack @ta, frame.qbuf
-			mem64[stack + frame.dq + drm.DrmXeDeviceQuery.data] = ta
 			a0 := fd
-			movi @a1, drm.DRM_IOCTL_XE_DEVICE_QUERY
-			addr_stack @a2, frame.dq
-			sys_trap sys.SYS_IOCTL
+			a1 = drm.XeDeviceQuery.MEM_REGIONS
+			addr_stack @a2, frame.qbuf
+			movi @a3, 2048
+			invoke _xe_query
 			if rv >=s 0 then
 				cnt = mem32[stack + frame.qbuf + drm.DrmXeQueryMemRegions.num_mem_regions]
-				if cnt >u 5 then
-					cnt = 5
+				if cnt >u 23 then
+					cnt = 23
 				end
 				idx = 0
 				addr_stack @a0, frame.qbuf
@@ -658,26 +720,15 @@ _open_xe:
 			ta = drm.XeEngineClass.RENDER
 			mem16[a0 + drm.DrmXeEngineClassInstance.engine_class] = ta
 
-			addr_stack @a0, frame.dq
-			a1 = drm.DrmXeDeviceQuery.SIZE
-			invoke mem.zero
-			addr_stack @a0, frame.qbuf
-			a1 = 1024
-			invoke mem.zero
-			ta = drm.XeDeviceQuery.ENGINES
-			mem32[stack + frame.dq + drm.DrmXeDeviceQuery.query] = ta
-			ta = 1024
-			mem32[stack + frame.dq + drm.DrmXeDeviceQuery.size] = ta
-			addr_stack @ta, frame.qbuf
-			mem64[stack + frame.dq + drm.DrmXeDeviceQuery.data] = ta
 			a0 := fd
-			movi @a1, drm.DRM_IOCTL_XE_DEVICE_QUERY
-			addr_stack @a2, frame.dq
-			sys_trap sys.SYS_IOCTL
+			a1 = drm.XeDeviceQuery.ENGINES
+			addr_stack @a2, frame.qbuf
+			movi @a3, 2048
+			invoke _xe_query
 			if rv >=s 0 then
 				cnt = mem32[stack + frame.qbuf + drm.DrmXeQueryEngines.num_engines]
-				if cnt >u 31 then
-					cnt = 31
+				if cnt >u 63 then
+					cnt = 63
 				end
 				idx = 0
 				a1 = 0 // bit0 = found compute, bit1 = found render
@@ -775,7 +826,7 @@ _open_xe:
 			ta = mem32[stack + frame.eqc + drm.DrmXeExecQueueCreate.exec_queue_id]
 			mem32[dev + GpuDevice.xe_render_q] = ta
 
-			// 8. Create xe_bind_syncobj (pre-signaled so first EXEC never stalls)
+			// 8. Create xe_bind_syncobj (pre-signaled) & device-owned timeline xe_exec_syncobj
 			ta = 0
 			mem32[stack + frame.so + drm.DrmSyncobjCreate.handle] = ta
 			ta = drm.DRM_SYNCOBJ_CREATE_SIGNALED
@@ -791,6 +842,20 @@ _open_xe:
 			ta = mem32[stack + frame.so + drm.DrmSyncobjCreate.handle]
 			mem32[dev + GpuDevice.xe_bind_syncobj] = ta
 
+			ta = 0
+			mem32[stack + frame.so + drm.DrmSyncobjCreate.handle] = ta
+			mem32[stack + frame.so + drm.DrmSyncobjCreate.flags] = ta
+			a0 := fd
+			movi @a1, drm.DRM_IOCTL_SYNCOBJ_CREATE
+			addr_stack @a2, frame.so
+			sys_trap sys.SYS_IOCTL
+			if rv <s 0 then
+				rv = gt.GPU_ERR_IO
+				goto .ox_ret
+			end
+			ta = mem32[stack + frame.so + drm.DrmSyncobjCreate.handle]
+			mem32[dev + GpuDevice.xe_exec_syncobj] = ta
+
 			// 9. Populate PAT, MOCS, VA allocator & GpuDeviceInfo
 			a0 = mem32[dev + GpuDevice.gen]
 			invoke ics.pat_for_gen
@@ -802,8 +867,6 @@ _open_xe:
 			movi @ta, INTEL_VA_BASE
 			mem64[dev + GpuDevice.va_base] = ta
 			mem64[dev + GpuDevice.va_cursor] = ta
-			movi @ta, INTEL_VA_LIMIT
-			mem64[dev + GpuDevice.va_limit] = ta
 			ta = 1
 			mem32[dev + GpuDevice.open_flags] = ta
 			ta = gt.GPU_BACKEND_INTEL_DRM
@@ -1122,6 +1185,16 @@ device_close:
 			end
 			ta = mem32[dev + GpuDevice.driver_kind]
 			if ta == DRV_XE then
+				ta = mem32[dev + GpuDevice.xe_exec_syncobj]
+				if ta ~= 0 then
+					mem32[stack + frame.so + drm.DrmSyncobjDestroy.handle] = ta
+					ta = 0
+					mem32[stack + frame.so + drm.DrmSyncobjDestroy.pad] = ta
+					a0 := fd
+					movi @a1, drm.DRM_IOCTL_SYNCOBJ_DESTROY
+					addr_stack @a2, frame.so
+					sys_trap sys.SYS_IOCTL
+				end
 				ta = mem32[dev + GpuDevice.xe_bind_syncobj]
 				if ta ~= 0 then
 					mem32[stack + frame.so + drm.DrmSyncobjDestroy.handle] = ta
@@ -1190,6 +1263,7 @@ device_close:
 			mem32[dev + GpuDevice.xe_compute_q] = ta
 			mem32[dev + GpuDevice.xe_render_q] = ta
 			mem32[dev + GpuDevice.xe_bind_syncobj] = ta
+			mem32[dev + GpuDevice.xe_exec_syncobj] = ta
 			mem32[dev + GpuDevice.i915_ctx_id] = ta
 			rv = gt.GPU_OK
 			.dc_ret:
@@ -1205,7 +1279,7 @@ bo_alloc:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let dev @ abi.s0, bytes @ abi.s1, flg @ abi.s2, out @ abi.s3, va @ abi.s4
 		let ta @ abi.t0, tb @ abi.t1, rv @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(xgc: drm.DrmXeGemCreate, xmo: drm.DrmXeGemMmapOffset, xvb: drm.DrmXeVmBind, xsy: drm.DrmXeSync, igc: drm.DrmI915GemCreate, ica: drm.DrmI915GemCaching, imo: drm.DrmI915GemMmapOffset, img: drm.DrmI915GemMmapGtt), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(xgc: drm.DrmXeGemCreate, xmo: drm.DrmXeGemMmapOffset, xvb: drm.DrmXeVmBind, xsy: drm.DrmXeSync, igc: drm.DrmI915GemCreate, imo: drm.DrmI915GemMmapOffset, img: drm.DrmI915GemMmapGtt, gc: drm.DrmGemClose, err_code: i64), align 16
 			if a0 == 0 then
 				rv = gt.GPU_ERR_INVALID
 				goto .ba_ret
@@ -1236,7 +1310,7 @@ bo_alloc:
 			tb = tb ^ ta
 			bytes = bytes & tb
 
-			// Allocate 48-bit PPGTT VA
+			// Allocate PPGTT VA
 			a0 := dev
 			a1 := bytes
 			invoke va_bump
@@ -1258,6 +1332,7 @@ bo_alloc:
 			ta = gt.GPU_BACKEND_INTEL_DRM
 			mem32[out + gt.GpuSlab.backend_tag] = ta
 			ta = 0
+			mem32[out + gt.GpuSlab.handle] = ta
 			mem32[out + gt.GpuSlab.resource] = ta
 			mem64[out + gt.GpuSlab.cpu_va] = ta
 			mem64[out + gt.GpuSlab._pad0] = ta
@@ -1296,8 +1371,9 @@ bo_alloc:
 				addr_stack @a2, frame.xgc
 				sys_trap sys.SYS_IOCTL
 				if rv <s 0 then
-					rv = gt.GPU_ERR_OOM
-					goto .ba_ret
+					ta = gt.GPU_ERR_OOM
+					mem64[stack + frame.err_code] = ta
+					goto .ba_fail_cleanup
 				end
 				ta = mem32[stack + frame.xgc + drm.DrmXeGemCreate.handle]
 				mem32[out + gt.GpuSlab.handle] = ta
@@ -1313,8 +1389,9 @@ bo_alloc:
 				addr_stack @a2, frame.xmo
 				sys_trap sys.SYS_IOCTL
 				if rv <s 0 then
-					rv = gt.GPU_ERR_IO
-					goto .ba_ret
+					ta = gt.GPU_ERR_IO
+					mem64[stack + frame.err_code] = ta
+					goto .ba_fail_cleanup
 				end
 				a5 = mem64[stack + frame.xmo + drm.DrmXeGemMmapOffset.offset]
 				a0 = 0
@@ -1324,8 +1401,9 @@ bo_alloc:
 				a4 = mem64[dev + GpuDevice.fd]
 				sys_trap sys.SYS_MMAP
 				if rv <s 0 then
-					rv = gt.GPU_ERR_OOM
-					goto .ba_ret
+					ta = gt.GPU_ERR_OOM
+					mem64[stack + frame.err_code] = ta
+					goto .ba_fail_cleanup
 				end
 				mem64[out + gt.GpuSlab.cpu_va] = rv
 
@@ -1363,8 +1441,9 @@ bo_alloc:
 				addr_stack @a2, frame.xvb
 				sys_trap sys.SYS_IOCTL
 				if rv <s 0 then
-					rv = gt.GPU_ERR_IO
-					goto .ba_ret
+					ta = gt.GPU_ERR_IO
+					mem64[stack + frame.err_code] = ta
+					goto .ba_fail_cleanup
 				end
 				rv = gt.GPU_OK
 				goto .ba_ret
@@ -1373,8 +1452,9 @@ bo_alloc:
 			// DRV_I915 path
 			ta = mem32[dev + GpuDevice.i915_bo_count]
 			if ta >=u I915_MAX_BOS then
-				rv = gt.GPU_ERR_OOM
-				goto .ba_ret
+				ta = gt.GPU_ERR_OOM
+				mem64[stack + frame.err_code] = ta
+				goto .ba_fail_cleanup
 			end
 			// 1. I915_GEM_CREATE
 			mem64[stack + frame.igc + drm.DrmI915GemCreate.size] = bytes
@@ -1386,28 +1466,14 @@ bo_alloc:
 			addr_stack @a2, frame.igc
 			sys_trap sys.SYS_IOCTL
 			if rv <s 0 then
-				rv = gt.GPU_ERR_OOM
-				goto .ba_ret
+				ta = gt.GPU_ERR_OOM
+				mem64[stack + frame.err_code] = ta
+				goto .ba_fail_cleanup
 			end
 			ta = mem32[stack + frame.igc + drm.DrmI915GemCreate.handle]
 			mem32[out + gt.GpuSlab.handle] = ta
 
-			// 2. Optional I915_GEM_SET_CACHING(CACHED) on non-LLC iGPUs (BXT/GLK/EHL/JSL)
-			ta = mem32[dev + GpuDevice.has_llc]
-			tb = mem32[dev + GpuDevice.has_vram]
-			ta = ta | tb
-			if ta == 0 then
-				ta = mem32[out + gt.GpuSlab.handle]
-				mem32[stack + frame.ica + drm.DrmI915GemCaching.handle] = ta
-				ta = drm.I915_CACHING_CACHED
-				mem32[stack + frame.ica + drm.DrmI915GemCaching.caching] = ta
-				a0 = mem64[dev + GpuDevice.fd]
-				movi @a1, drm.DRM_IOCTL_I915_GEM_SET_CACHING
-				addr_stack @a2, frame.ica
-				sys_trap sys.SYS_IOCTL
-			end
-
-			// 3. I915_GEM_MMAP_OFFSET (FIXED if VRAM else WB, fallback WC, fallback MMAP_GTT)
+			// 2. I915_GEM_MMAP_OFFSET (FIXED if VRAM, WC if non-LLC iGPU, else WB; fallback WC -> MMAP_GTT)
 			addr_stack @a0, frame.imo
 			a1 = drm.DrmI915GemMmapOffset.SIZE
 			invoke mem.zero
@@ -1417,7 +1483,12 @@ bo_alloc:
 			if ta ~= 0 then
 				ta = drm.I915_MMAP_OFFSET_FIXED
 			else
-				ta = drm.I915_MMAP_OFFSET_WB
+				tb = mem32[dev + GpuDevice.has_llc]
+				if tb == 0 then
+					ta = drm.I915_MMAP_OFFSET_WC
+				else
+					ta = drm.I915_MMAP_OFFSET_WB
+				end
 			end
 			mem64[stack + frame.imo + drm.DrmI915GemMmapOffset.flags] = ta
 			a0 = mem64[dev + GpuDevice.fd]
@@ -1425,12 +1496,15 @@ bo_alloc:
 			addr_stack @a2, frame.imo
 			sys_trap sys.SYS_IOCTL
 			if rv <s 0 then
-				ta = drm.I915_MMAP_OFFSET_WC
-				mem64[stack + frame.imo + drm.DrmI915GemMmapOffset.flags] = ta
-				a0 = mem64[dev + GpuDevice.fd]
-				movi @a1, drm.DRM_IOCTL_I915_GEM_MMAP_OFFSET
-				addr_stack @a2, frame.imo
-				sys_trap sys.SYS_IOCTL
+				ta = mem64[stack + frame.imo + drm.DrmI915GemMmapOffset.flags]
+				if ta ~= drm.I915_MMAP_OFFSET_WC then
+					ta = drm.I915_MMAP_OFFSET_WC
+					mem64[stack + frame.imo + drm.DrmI915GemMmapOffset.flags] = ta
+					a0 = mem64[dev + GpuDevice.fd]
+					movi @a1, drm.DRM_IOCTL_I915_GEM_MMAP_OFFSET
+					addr_stack @a2, frame.imo
+					sys_trap sys.SYS_IOCTL
+				end
 			end
 			if rv >=s 0 then
 				a5 = mem64[stack + frame.imo + drm.DrmI915GemMmapOffset.offset]
@@ -1445,8 +1519,9 @@ bo_alloc:
 				addr_stack @a2, frame.img
 				sys_trap sys.SYS_IOCTL
 				if rv <s 0 then
-					rv = gt.GPU_ERR_IO
-					goto .ba_ret
+					ta = gt.GPU_ERR_IO
+					mem64[stack + frame.err_code] = ta
+					goto .ba_fail_cleanup
 				end
 				a5 = mem64[stack + frame.img + drm.DrmI915GemMmapGtt.offset]
 			end
@@ -1458,12 +1533,13 @@ bo_alloc:
 			a4 = mem64[dev + GpuDevice.fd]
 			sys_trap sys.SYS_MMAP
 			if rv <s 0 then
-				rv = gt.GPU_ERR_OOM
-				goto .ba_ret
+				ta = gt.GPU_ERR_OOM
+				mem64[stack + frame.err_code] = ta
+				goto .ba_fail_cleanup
 			end
 			mem64[out + gt.GpuSlab.cpu_va] = rv
 
-			// 4. Register (handle, va) in dev.i915_bo_* softpin table
+			// 3. Register (handle, va, size) in dev.i915_bo_* softpin table
 			ta = mem32[dev + GpuDevice.i915_bo_count]
 			tb = mem32[out + gt.GpuSlab.handle]
 			a0 := dev
@@ -1472,9 +1548,34 @@ bo_alloc:
 			a0 := dev
 			a0 = a0 + GpuDevice.i915_bo_vas
 			mem64[a0 + ta * 8] = va
+			a0 := dev
+			a0 = a0 + GpuDevice.i915_bo_sizes
+			mem64[a0 + ta * 8] = bytes
 			ta = ta + 1
 			mem32[dev + GpuDevice.i915_bo_count] = ta
 			rv = gt.GPU_OK
+			goto .ba_ret
+
+			.ba_fail_cleanup:
+			a0 = mem64[out + gt.GpuSlab.cpu_va]
+			if a0 ~= 0 then
+				a1 := bytes
+				sys_trap sys.SYS_MUNMAP
+			end
+			ta = mem32[out + gt.GpuSlab.handle]
+			if ta ~= 0 then
+				mem32[stack + frame.gc + drm.DrmGemClose.handle] = ta
+				ta = 0
+				mem32[stack + frame.gc + drm.DrmGemClose.pad] = ta
+				a0 = mem64[dev + GpuDevice.fd]
+				movi @a1, drm.DRM_IOCTL_GEM_CLOSE
+				addr_stack @a2, frame.gc
+				sys_trap sys.SYS_IOCTL
+			end
+			a0 := out
+			a1 = gt.GpuSlab.SIZE
+			invoke mem.zero
+			rv = mem64[stack + frame.err_code]
 			.ba_ret:
 		end
 		ret
@@ -1484,7 +1585,7 @@ bo_free:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let dev @ abi.s0, slab @ abi.s1, ta @ abi.t0, tb @ abi.t1, rv @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, locals(xvb: drm.DrmXeVmBind, xsy: drm.DrmXeSync, gc: drm.DrmGemClose), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(xvb: drm.DrmXeVmBind, xsy: drm.DrmXeSync[2], gc: drm.DrmGemClose), align 16
 			if a0 == 0 then
 				rv = gt.GPU_ERR_INVALID
 				goto .bf_ret
@@ -1507,7 +1608,7 @@ bo_free:
 			ta = mem32[dev + GpuDevice.driver_kind]
 			if ta == DRV_XE then
 				addr_stack @a0, frame.xsy
-				a1 = drm.DrmXeSync.SIZE
+				a1 = drm.DrmXeSync.SIZE * 2
 				invoke mem.zero
 				ta = drm.XE_SYNC_TYPE_SYNCOBJ
 				mem32[stack + frame.xsy + drm.DrmXeSync.type] = ta
@@ -1523,6 +1624,17 @@ bo_free:
 				mem32[stack + frame.xvb + drm.DrmXeVmBind.vm_id] = ta
 				ta = 1
 				mem32[stack + frame.xvb + drm.DrmXeVmBind.num_binds] = ta
+				tb = mem64[dev + GpuDevice.fence_seq]
+				if tb >u 0 then
+					ta = drm.XE_SYNC_TYPE_TIMELINE_SYNCOBJ
+					mem32[stack + frame.xsy + drm.DrmXeSync.SIZE + drm.DrmXeSync.type] = ta
+					ta = mem32[dev + GpuDevice.xe_exec_syncobj]
+					mem64[stack + frame.xsy + drm.DrmXeSync.SIZE + drm.DrmXeSync.handle] = ta
+					mem64[stack + frame.xsy + drm.DrmXeSync.SIZE + drm.DrmXeSync.timeline_value] = tb
+					ta = 2
+				else
+					ta = 1
+				end
 				mem32[stack + frame.xvb + drm.DrmXeVmBind.num_syncs] = ta
 				addr_stack @ta, frame.xsy
 				mem64[stack + frame.xvb + drm.DrmXeVmBind.syncs] = ta
@@ -1550,6 +1662,10 @@ bo_free:
 						mem32[a2 + ta * 4] = tb
 						a2 := dev
 						a2 = a2 + GpuDevice.i915_bo_vas
+						tb = mem64[a2 + a0 * 8]
+						mem64[a2 + ta * 8] = tb
+						a2 := dev
+						a2 = a2 + GpuDevice.i915_bo_sizes
 						tb = mem64[a2 + a0 * 8]
 						mem64[a2 + ta * 8] = tb
 						mem32[dev + GpuDevice.i915_bo_count] = a0
@@ -1647,6 +1763,12 @@ cmd_begin:
 			ret
 		end
 		ta = mem64[ib + gt.GpuBuffer.gpu_va]
+		tb := ta
+		tb = tb & 63
+		if tb ~= 0 then
+			rv = gt.GPU_ERR_INVALID
+			ret
+		end
 		mem64[cb + gt.GpuCmdBuf.ib_gpu_va] = ta
 		ta = mem64[ib + gt.GpuBuffer.cpu_va]
 		mem64[cb + gt.GpuCmdBuf.ib_cpu_va] = ta
@@ -1985,7 +2107,8 @@ cmd_dispatch:
 				a0 = mem64[cb + gt.GpuCmdBuf.ib_cpu_va]
 				ta = mem64[stack + frame.idd_off]
 				a0 = a0 + ta
-				a1 = 0 // kernel_off = 0 (relative to Instruction Base = pipe.code_buf.gpu_va)
+				a1 = mem64[pipe + gt.GpuBuffer.gpu_va]
+				a1 = a1 & 0xfc0 // kernel_offset relative to 4KB-aligned Instruction Base
 				a2 = 0 // binding_table_off = 0
 				a3 = mem32[stack + frame.thr_cnt]
 				ta = mem32[pipe + gt.GpuPipeline.branchstack]
@@ -2057,20 +2180,26 @@ cmd_dispatch:
 					goto .cd_ret
 				end
 
-				// 4. MEDIA_CURBE_LOAD
+				// 4. MEDIA_CURBE_LOAD (offset relative to 4KB-aligned Dynamic State Base)
 				addr_stack @a0, frame.st
 				a1 = mem64[stack + frame.curbe_len]
 				a2 = mem64[stack + frame.curbe_off]
+				ta = mem64[cb + gt.GpuCmdBuf.ib_gpu_va]
+				ta = ta & 0xfc0
+				a2 = a2 + ta
 				invoke icmd.emit_media_curbe_load
 				if rv ~= 0 then
 					mem32[cb + gt.GpuCmdBuf.err] = rv
 					goto .cd_ret
 				end
 
-				// 5. MEDIA_ID_LOAD (32B IDD at idd_off)
+				// 5. MEDIA_ID_LOAD (32B IDD at idd_off relative to 4KB-aligned Dynamic State Base)
 				addr_stack @a0, frame.st
 				a1 = 32
 				a2 = mem64[stack + frame.idd_off]
+				ta = mem64[cb + gt.GpuCmdBuf.ib_gpu_va]
+				ta = ta & 0xfc0
+				a2 = a2 + ta
 				invoke icmd.emit_media_id_load
 				if rv ~= 0 then
 					mem32[cb + gt.GpuCmdBuf.err] = rv
@@ -2232,6 +2361,9 @@ cmd_dispatch:
 				addr_stack @a0, frame.cwd
 				a1 = icmd.ComputeWalkerDesc.SIZE
 				invoke mem.zero
+				ta = mem64[pipe + gt.GpuBuffer.gpu_va]
+				ta = ta & 0xfc0
+				mem64[stack + frame.cwd + icmd.ComputeWalkerDesc.kernel_offset] = ta
 				ta = mem32[pipe + gt.GpuPipeline.local_x]
 				mem32[stack + frame.cwd + icmd.ComputeWalkerDesc.local_x] = ta
 				ta = mem32[pipe + gt.GpuPipeline.local_y]
@@ -2455,13 +2587,13 @@ cmd_timestamp:
 		ret
 	end
 
-// Submits a recorded batch buffer to Xe (XE_EXEC + syncobj) or i915 (EXECBUFFER2 softpin).
+// Submits a recorded batch buffer to Xe (XE_EXEC + timeline syncobj) or i915 (EXECBUFFER2 softpin).
 submit_queue:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let dev @ abi.s0, cb @ abi.s1, qid @ abi.s2, outf @ abi.s3, batch_hdl @ abi.s4
 		let ta @ abi.t0, tb @ abi.t1, rv @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(so: drm.DrmSyncobjCreate, sod: drm.DrmSyncobjDestroy, syncs: drm.DrmXeSync[2], xex: drm.DrmXeExec, eb: drm.DrmI915GemExecbuffer2, objs: drm.DrmI915GemExecObject2[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(syncs: drm.DrmXeSync[2], xex: drm.DrmXeExec, eb: drm.DrmI915GemExecbuffer2, objs: drm.DrmI915GemExecObject2[32], batch_va: u64, next_seq: u64), align 16
 			if a0 == 0 then
 				rv = gt.GPU_ERR_INVALID
 				goto .sq_ret
@@ -2482,24 +2614,11 @@ submit_queue:
 
 			ta = mem64[dev + GpuDevice.fence_seq]
 			ta = ta + 1
-			mem64[dev + GpuDevice.fence_seq] = ta
+			mem64[stack + frame.next_seq] = ta
 
 			ta = mem32[dev + GpuDevice.driver_kind]
 			if ta == DRV_XE then
-				// Create binary syncobj for EXEC completion
-				ta = 0
-				mem64[stack + frame.so] = ta
-				a0 = mem64[dev + GpuDevice.fd]
-				movi @a1, drm.DRM_IOCTL_SYNCOBJ_CREATE
-				addr_stack @a2, frame.so
-				sys_trap sys.SYS_IOCTL
-				if rv <s 0 then
-					rv = gt.GPU_ERR_IO
-					goto .sq_ret
-				end
-				batch_hdl = mem32[stack + frame.so + drm.DrmSyncobjCreate.handle]
-
-				// Sync[0]: wait on xe_bind_syncobj; Sync[1]: signal exec syncobj
+				// Sync[0]: wait on xe_bind_syncobj; Sync[1]: signal timeline xe_exec_syncobj @ next_seq
 				addr_stack @a0, frame.syncs
 				a1 = drm.DrmXeSync.SIZE * 2
 				invoke mem.zero
@@ -2508,11 +2627,14 @@ submit_queue:
 				ta = mem32[dev + GpuDevice.xe_bind_syncobj]
 				mem64[stack + frame.syncs + drm.DrmXeSync.handle] = ta
 
-				ta = drm.XE_SYNC_TYPE_SYNCOBJ
+				ta = drm.XE_SYNC_TYPE_TIMELINE_SYNCOBJ
 				mem32[stack + frame.syncs + drm.DrmXeSync.SIZE + drm.DrmXeSync.type] = ta
 				ta = drm.XE_SYNC_FLAG_SIGNAL
 				mem32[stack + frame.syncs + drm.DrmXeSync.SIZE + drm.DrmXeSync.flags] = ta
+				batch_hdl = mem32[dev + GpuDevice.xe_exec_syncobj]
 				mem64[stack + frame.syncs + drm.DrmXeSync.SIZE + drm.DrmXeSync.handle] = batch_hdl
+				ta = mem64[stack + frame.next_seq]
+				mem64[stack + frame.syncs + drm.DrmXeSync.SIZE + drm.DrmXeSync.timeline_value] = ta
 
 				addr_stack @a0, frame.xex
 				a1 = drm.DrmXeExec.SIZE
@@ -2537,32 +2659,18 @@ submit_queue:
 				addr_stack @a2, frame.xex
 				sys_trap sys.SYS_IOCTL
 				if rv <s 0 then
-					mem32[stack + frame.sod + drm.DrmSyncobjDestroy.handle] = batch_hdl
-					ta = 0
-					mem32[stack + frame.sod + drm.DrmSyncobjDestroy.pad] = ta
-					a0 = mem64[dev + GpuDevice.fd]
-					movi @a1, drm.DRM_IOCTL_SYNCOBJ_DESTROY
-					addr_stack @a2, frame.sod
-					sys_trap sys.SYS_IOCTL
 					rv = gt.GPU_ERR_IO
 					goto .sq_ret
 				end
+				ta = mem64[stack + frame.next_seq]
+				mem64[dev + GpuDevice.fence_seq] = ta
 				if outf ~= 0 then
-					ta = mem64[dev + GpuDevice.fence_seq]
 					mem64[outf + gt.GpuFence.value] = ta
 					ta = 0
 					mem64[outf + gt.GpuFence.fence_cpu_va] = ta
 					mem32[outf + gt.GpuFence.sync_obj] = batch_hdl
 					ta = gt.GPU_BACKEND_INTEL_DRM
 					mem32[outf + gt.GpuFence.backend_tag] = ta
-				else
-					mem32[stack + frame.sod + drm.DrmSyncobjDestroy.handle] = batch_hdl
-					ta = 0
-					mem32[stack + frame.sod + drm.DrmSyncobjDestroy.pad] = ta
-					a0 = mem64[dev + GpuDevice.fd]
-					movi @a1, drm.DRM_IOCTL_SYNCOBJ_DESTROY
-					addr_stack @a2, frame.sod
-					sys_trap sys.SYS_IOCTL
 				end
 				rv = gt.GPU_OK
 				goto .sq_ret
@@ -2583,41 +2691,42 @@ submit_queue:
 			a1 = a1 * ta
 			invoke mem.zero
 
-			// Populate exec_object2 entries; place batch BO last (standard EXECBUFFER2 contract)
+			// Populate exec_object2 entries; match batch BO containing ib_gpu_va and place it last
 			a0 = 0 // src index
 			a1 = 0 // dst index
 			batch_hdl = 0
+			ta = 0
+			mem64[stack + frame.batch_va] = ta
 			a4 = mem64[cb + gt.GpuCmdBuf.ib_gpu_va]
 			a3 = mem32[dev + GpuDevice.i915_bo_count]
+			if a3 >u I915_MAX_BOS then
+				a3 = I915_MAX_BOS
+			end
 			while a0 <u a3 do
 				a2 := dev
 				a2 = a2 + GpuDevice.i915_bo_vas
 				ta = mem64[a2 + a0 * 8]
 				a2 := dev
+				a2 = a2 + GpuDevice.i915_bo_sizes
+				tb = mem64[a2 + a0 * 8]
+				// Check if batch_hdl == 0 && a4 >=u bo_va && (a4 - bo_va) <u bo_size
+				if batch_hdl == 0 then
+					if a4 >=u ta then
+						a2 := a4
+						a2 = a2 - ta
+						if a2 <u tb then
+							a2 := dev
+							a2 = a2 + GpuDevice.i915_bo_handles
+							batch_hdl = mem32[a2 + a0 * 4]
+							mem64[stack + frame.batch_va] = ta
+							a0 = a0 + 1
+							continue
+						end
+					end
+				end
+				a2 := dev
 				a2 = a2 + GpuDevice.i915_bo_handles
 				tb = mem32[a2 + a0 * 4]
-				if ta == a4 then
-					batch_hdl := tb
-				else
-					addr_stack @a2, frame.objs
-					ta := a1
-					ta = ta << 6
-					a2 = a2 + ta
-					ta := a1
-					ta = ta << 3
-					a2 = a2 - ta
-					mem32[a2 + drm.DrmI915GemExecObject2.handle] = tb
-					tb := dev
-					tb = tb + GpuDevice.i915_bo_vas
-					ta = mem64[tb + a0 * 8]
-					mem64[a2 + drm.DrmI915GemExecObject2.offset] = ta
-					movi @ta, drm.EXEC_OBJECT_PINNED | drm.EXEC_OBJECT_SUPPORTS_48B_ADDRESS | drm.EXEC_OBJECT_WRITE
-					mem64[a2 + drm.DrmI915GemExecObject2.flags] = ta
-					a1 = a1 + 1
-				end
-				a0 = a0 + 1
-			end
-			if batch_hdl ~= 0 then
 				addr_stack @a2, frame.objs
 				ta := a1
 				ta = ta << 6
@@ -2625,12 +2734,33 @@ submit_queue:
 				ta := a1
 				ta = ta << 3
 				a2 = a2 - ta
-				mem32[a2 + drm.DrmI915GemExecObject2.handle] = batch_hdl
-				mem64[a2 + drm.DrmI915GemExecObject2.offset] = a4
-				movi @ta, drm.EXEC_OBJECT_PINNED | drm.EXEC_OBJECT_SUPPORTS_48B_ADDRESS
+				mem32[a2 + drm.DrmI915GemExecObject2.handle] = tb
+				tb := dev
+				tb = tb + GpuDevice.i915_bo_vas
+				ta = mem64[tb + a0 * 8]
+				mem64[a2 + drm.DrmI915GemExecObject2.offset] = ta
+				movi @ta, drm.EXEC_OBJECT_PINNED | drm.EXEC_OBJECT_SUPPORTS_48B_ADDRESS | drm.EXEC_OBJECT_WRITE
 				mem64[a2 + drm.DrmI915GemExecObject2.flags] = ta
 				a1 = a1 + 1
+				a0 = a0 + 1
 			end
+			if batch_hdl == 0 then
+				rv = gt.GPU_ERR_INVALID
+				goto .sq_ret
+			end
+			addr_stack @a2, frame.objs
+			ta := a1
+			ta = ta << 6
+			a2 = a2 + ta
+			ta := a1
+			ta = ta << 3
+			a2 = a2 - ta
+			mem32[a2 + drm.DrmI915GemExecObject2.handle] = batch_hdl
+			ta = mem64[stack + frame.batch_va]
+			mem64[a2 + drm.DrmI915GemExecObject2.offset] = ta
+			movi @ta, drm.EXEC_OBJECT_PINNED | drm.EXEC_OBJECT_SUPPORTS_48B_ADDRESS
+			mem64[a2 + drm.DrmI915GemExecObject2.flags] = ta
+			a1 = a1 + 1
 
 			addr_stack @a0, frame.eb
 			a1 = drm.DrmI915GemExecbuffer2.SIZE
@@ -2638,7 +2768,14 @@ submit_queue:
 			addr_stack @ta, frame.objs
 			mem64[stack + frame.eb + drm.DrmI915GemExecbuffer2.buffers_ptr] = ta
 			ta = mem32[dev + GpuDevice.i915_bo_count]
+			if ta >u I915_MAX_BOS then
+				ta = I915_MAX_BOS
+			end
 			mem32[stack + frame.eb + drm.DrmI915GemExecbuffer2.buffer_count] = ta
+			ta = mem64[cb + gt.GpuCmdBuf.ib_gpu_va]
+			tb = mem64[stack + frame.batch_va]
+			ta = ta - tb
+			mem32[stack + frame.eb + drm.DrmI915GemExecbuffer2.batch_start_offset] = ta
 			ta = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
 			mem32[stack + frame.eb + drm.DrmI915GemExecbuffer2.batch_len] = ta
 			movi @ta, drm.I915_EXEC_RENDER | drm.I915_EXEC_NO_RELOC
@@ -2654,8 +2791,9 @@ submit_queue:
 				rv = gt.GPU_ERR_IO
 				goto .sq_ret
 			end
+			ta = mem64[stack + frame.next_seq]
+			mem64[dev + GpuDevice.fence_seq] = ta
 			if outf ~= 0 then
-				ta = mem64[dev + GpuDevice.fence_seq]
 				mem64[outf + gt.GpuFence.value] = ta
 				ta = 0
 				mem64[outf + gt.GpuFence.fence_cpu_va] = ta
@@ -2681,8 +2819,8 @@ submit:
 wait:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let dev @ abi.s0, fnc @ abi.s1, ta @ abi.t0, rv @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, locals(sw: drm.DrmSyncobjWait, hdl: u32, gw: drm.DrmI915GemWait), align 16
+		let dev @ abi.s0, fnc @ abi.s1, tmo @ abi.s2, ta @ abi.t0, tb @ abi.t1, rv @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(stw: drm.DrmSyncobjTimelineWait, hdl: u32, pt: u64, ts: sys.Timespec, gw: drm.DrmI915GemWait), align 16
 			if a0 == 0 then
 				rv = gt.GPU_ERR_INVALID
 				goto .w_ret
@@ -2693,31 +2831,60 @@ wait:
 			end
 			dev := a0
 			fnc := a1
+			tmo := a2
 			ta = mem32[dev + GpuDevice.driver_kind]
 			if ta == DRV_XE then
+				// Convert relative timeout_ns to absolute CLOCK_MONOTONIC deadline for SYNCOBJ_TIMELINE_WAIT
+				if tmo <s 0 then
+					movi @tmo, 0x7fffffffffffffff
+				elseif tmo >s 0 then
+					a0 = sys.CLOCK_MONOTONIC
+					addr_stack @a1, frame.ts
+					sys_trap sys.SYS_CLOCK_GETTIME
+					if rv <s 0 then
+						rv = gt.GPU_ERR_IO
+						goto .w_ret
+					end
+					ta = mem64[stack + frame.ts + sys.Timespec.tv_sec]
+					movi @tb, 1000000000
+					ta = ta * tb
+					tb = mem64[stack + frame.ts + sys.Timespec.tv_nsec]
+					ta = ta + tb
+					movi @tb, 0x7fffffffffffffff
+					tb = tb - ta
+					if tmo >u tb then
+						movi @tmo, 0x7fffffffffffffff
+					else
+						tmo = tmo + ta
+					end
+				end
 				ta = mem32[fnc + gt.GpuFence.sync_obj]
 				mem32[stack + frame.hdl] = ta
+				ta = mem64[fnc + gt.GpuFence.value]
+				mem64[stack + frame.pt] = ta
 				addr_stack @ta, frame.hdl
-				mem64[stack + frame.sw + drm.DrmSyncobjWait.handles] = ta
-				mem64[stack + frame.sw + drm.DrmSyncobjWait.timeout_nsec] = a2
+				mem64[stack + frame.stw + drm.DrmSyncobjTimelineWait.handles] = ta
+				addr_stack @ta, frame.pt
+				mem64[stack + frame.stw + drm.DrmSyncobjTimelineWait.points] = ta
+				mem64[stack + frame.stw + drm.DrmSyncobjTimelineWait.timeout_nsec] = tmo
 				ta = 1
-				mem32[stack + frame.sw + drm.DrmSyncobjWait.count_handles] = ta
+				mem32[stack + frame.stw + drm.DrmSyncobjTimelineWait.count_handles] = ta
 				ta = drm.DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT
-				mem32[stack + frame.sw + drm.DrmSyncobjWait.flags] = ta
+				mem32[stack + frame.stw + drm.DrmSyncobjTimelineWait.flags] = ta
 				ta = 0
-				mem32[stack + frame.sw + drm.DrmSyncobjWait.first_signaled] = ta
-				mem32[stack + frame.sw + drm.DrmSyncobjWait.pad] = ta
-				mem64[stack + frame.sw + drm.DrmSyncobjWait.deadline_nsec] = ta
+				mem32[stack + frame.stw + drm.DrmSyncobjTimelineWait.first_signaled] = ta
+				mem32[stack + frame.stw + drm.DrmSyncobjTimelineWait.pad] = ta
+				mem64[stack + frame.stw + drm.DrmSyncobjTimelineWait.deadline_nsec] = ta
 				a0 = mem64[dev + GpuDevice.fd]
-				movi @a1, drm.DRM_IOCTL_SYNCOBJ_WAIT
-				addr_stack @a2, frame.sw
+				movi @a1, drm.DRM_IOCTL_SYNCOBJ_TIMELINE_WAIT
+				addr_stack @a2, frame.stw
 				sys_trap sys.SYS_IOCTL
 			else
 				ta = mem32[fnc + gt.GpuFence.sync_obj]
 				mem32[stack + frame.gw + drm.DrmI915GemWait.bo_handle] = ta
 				ta = 0
 				mem32[stack + frame.gw + drm.DrmI915GemWait.flags] = ta
-				mem64[stack + frame.gw + drm.DrmI915GemWait.timeout_ns] = a2
+				mem64[stack + frame.gw + drm.DrmI915GemWait.timeout_ns] = tmo
 				a0 = mem64[dev + GpuDevice.fd]
 				movi @a1, drm.DRM_IOCTL_I915_GEM_WAIT
 				addr_stack @a2, frame.gw
@@ -2884,8 +3051,8 @@ tex_write_desc:
 		movi @ta, mi.SURF_TYPE_2D | mi.SURF_FMT_R8G8B8A8_UNORM | mi.SURF_VALIGN_4 | mi.SURF_HALIGN_4
 		mem32[out + mi.RenderSurfaceState.dw0] = ta
 
-		// DW1: WB MOCS in [30:25]
-		movi @ta, mi.MOCS_DG2_WB << 25
+		// DW1: WB MOCS in [30:25] (MOCS_GEN12_WB = 2, valid WB on Gen9..Xe3)
+		movi @ta, mi.MOCS_GEN12_WB << 25
 		mem32[out + mi.RenderSurfaceState.dw1] = ta
 
 		// DW2: (w - 1) | ((h - 1) << 16)
@@ -2924,7 +3091,7 @@ tex_write_desc:
 
 cmd_begin_pass:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let cb @ abi.s0, pass @ abi.s1, ta @ abi.t0, rv @ abi.ret0
 		frame save abi.lr, abi.s0, abi.s1, locals(st: icmd.BatchStream), align 16
 			if a0 == 0 then
@@ -2942,9 +3109,14 @@ cmd_begin_pass:
 			if rv ~= 0 then
 				goto .cbp_ret
 			end
+			a2 = mem32[cb + gt.GpuCmdBuf.flags]
+			a2 = a2 & 0xffff
+			if a2 == 0 then
+				a2 = mi.IntelGen.GEN125
+			end
 			addr_stack @a0, frame.st
 			a1 := pass
-			invoke igfx.emit_render_pass
+			invoke igfx.emit_render_pass_gen
 			if rv ~= 0 then
 				mem32[cb + gt.GpuCmdBuf.err] = rv
 				goto .cbp_ret

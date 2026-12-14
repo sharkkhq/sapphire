@@ -51,7 +51,9 @@ done
 
 cat > "$TMP/pin_check.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
+import "std/mem.asm" as mem
 import "std/gpu/backend_gpuintel_xe.asm" as gpu
+emit mem.text
 emit gpu.core
 emit gpu.compute
 emit gpu.text
@@ -73,6 +75,7 @@ echo "=== [3] Runtime PCI ID matrix, 48-bit va_bump guard, cmd_timestamp, tail-c
 cat > "$TMP/unit_test.asm" <<'ASMEOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
+import "std/mem.asm" as mem
 import "std/gpu/types.asm" as gt
 import "std/gpu/intel/mi_regs.asm" as mi
 import "std/gpu/backend_gpuintel_xe.asm" as gpu
@@ -397,7 +400,7 @@ _start:
 				goto .fail
 			end
 			ta = mem32[stack + frame.surf + mi.RenderSurfaceState.dw1]
-			movi @tb, mi.MOCS_DG2_WB << 25
+			movi @tb, mi.MOCS_GEN12_WB << 25
 			if ta ~= tb then
 				goto .fail
 			end
@@ -426,6 +429,134 @@ _start:
 				goto .fail
 			end
 
+			// ---- 3e. cmd_begin rejects non-64B-aligned ib.gpu_va ----
+			addr_stack @a1, frame.ib
+			movi @ta, 0x200020
+			mem64[a1 + gt.GpuBuffer.gpu_va] = ta
+			addr.near @ta, bss_small_ib
+			mem64[a1 + gt.GpuBuffer.cpu_va] = ta
+			ta = 512
+			mem64[a1 + gt.GpuBuffer.size] = ta
+			addr_stack @a0, frame.cb
+			invoke gpu.cmd_begin
+			movi @ta, gt.GPU_ERR_INVALID
+			if rv ~= ta then
+				goto .fail
+			end
+
+			// ---- 3f. va_bump honors dev.min_align > 64 KiB ----
+			addr_stack @a0, frame.dev
+			movi @ta, idrm.INTEL_VA_LIMIT
+			mem64[a0 + idrm.GpuDevice.va_limit] = ta
+			movi @ta, 0x10000000
+			mem64[a0 + idrm.GpuDevice.va_cursor] = ta
+			movi @ta, 0x20000
+			mem32[a0 + idrm.GpuDevice.min_align] = ta
+			movi @a1, 4096
+			invoke gpu.va_bump
+			movi @ta, 0x10000000
+			if rv ~= ta then
+				goto .fail
+			end
+			ta = mem64[stack + frame.dev + idrm.GpuDevice.va_cursor]
+			movi @tb, 0x10020000
+			if ta ~= tb then
+				goto .fail
+			end
+
+			// ---- 3g. Non-4KB-aligned code_va (0x100080) & ib_va (0x200040) on Gen12 ----
+			addr_stack @a1, frame.ib
+			movi @ta, 0x200040
+			mem64[a1 + gt.GpuBuffer.gpu_va] = ta
+			addr.near @ta, bss_sub_ib
+			mem64[a1 + gt.GpuBuffer.cpu_va] = ta
+			ta = 4096
+			mem64[a1 + gt.GpuBuffer.size] = ta
+			movi @ta, mi.IntelGen.GEN12 << 16
+			mem32[a1 + gt.GpuBuffer.flags] = ta
+			addr_stack @a0, frame.cb
+			invoke gpu.cmd_begin
+			if rv ~= 0 then
+				goto .fail
+			end
+			addr_stack @a0, frame.pipe
+			movi @ta, 0x100080
+			mem64[a0 + gt.GpuBuffer.gpu_va] = ta
+			ta = 8
+			mem32[a0 + gt.GpuPipeline.local_x] = ta
+			ta = 1
+			mem32[a0 + gt.GpuPipeline.local_y] = ta
+			mem32[a0 + gt.GpuPipeline.local_z] = ta
+			ta = 0
+			mem32[a0 + gt.GpuPipeline.branchstack] = ta
+			addr_stack @a1, frame.disp
+			addr_stack @ta, frame.pipe
+			mem64[a1 + gt.GpuDispatch.pipeline_ptr] = ta
+			ta = 1
+			mem32[a1 + gt.GpuDispatch.grid_x] = ta
+			mem32[a1 + gt.GpuDispatch.grid_y] = ta
+			mem32[a1 + gt.GpuDispatch.grid_z] = ta
+			ta = 0
+			mem32[a1 + gt.GpuDispatch.num_uniforms] = ta
+			mem32[a1 + gt.GpuDispatch.flags] = ta
+			addr_stack @a0, frame.cb
+			invoke gpu.cmd_dispatch
+			if rv ~= 0 then
+				goto .fail
+			end
+			// Gen12 packet layout: PIPELINE_SELECT(1) + SBA_GEN12(22) + MEDIA_VFE_STATE(9) = 32 dw
+			// DW32..35 = MEDIA_CURBE_LOAD (dw35 = curbe_off + 0x40)
+			// DW36..39 = MEDIA_ID_LOAD    (dw39 = idd_off   + 0x40)
+			addr.near @a0, bss_sub_ib
+			ta = mem32[a0 + 35 * 4] // MEDIA_CURBE_LOAD offset
+			tb = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cap_bytes] // == idd_off
+			tb = tb + 64 // curbe_off = idd_off + 64
+			tb = tb + 0x40 // + (ib_va & 0xfc0)
+			if ta ~= tb then
+				goto .fail
+			end
+			ta = mem32[a0 + 39 * 4] // MEDIA_ID_LOAD offset
+			tb = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cap_bytes] // == idd_off
+			tb = tb + 0x40 // + (ib_va & 0xfc0)
+			if ta ~= tb then
+				goto .fail
+			end
+			// IDD at bss_sub_ib + idd_off: DW0 must equal kernel_offset == 0x80!
+			tb = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cap_bytes]
+			ta = mem32[a0 + tb]
+			if ta ~= 0x80 then
+				goto .fail
+			end
+
+			// ---- 3h. Non-4KB-aligned code_va (0x100080) on Xe (Gen12.5) ----
+			addr_stack @a1, frame.ib
+			movi @ta, 0x200040
+			mem64[a1 + gt.GpuBuffer.gpu_va] = ta
+			addr.near @ta, bss_sub_ib
+			mem64[a1 + gt.GpuBuffer.cpu_va] = ta
+			ta = 4096
+			mem64[a1 + gt.GpuBuffer.size] = ta
+			movi @ta, mi.IntelGen.GEN125 << 16
+			mem32[a1 + gt.GpuBuffer.flags] = ta
+			addr_stack @a0, frame.cb
+			invoke gpu.cmd_begin
+			if rv ~= 0 then
+				goto .fail
+			end
+			addr_stack @a0, frame.cb
+			addr_stack @a1, frame.disp
+			invoke gpu.cmd_dispatch
+			if rv ~= 0 then
+				goto .fail
+			end
+			// Xe layout: SBA(22) + PIPELINE_SELECT(1) + STATE_COMPUTE_MODE(2) + CFE_STATE(6) = 31 dw
+			// COMPUTE_WALKER(39dw) starts at DW31; IDD DW0 (kernel_start_pointer) is at CW DW18 -> DW49!
+			addr.near @a0, bss_sub_ib
+			ta = mem32[a0 + 49 * 4]
+			if ta ~= 0x80 then
+				goto .fail
+			end
+
 			a0 = 0
 			sys_trap sys.SYS_EXIT_GROUP
 .fail:
@@ -437,12 +568,14 @@ end
 
 region bss, align=64, nobits
 bss_small_ib: reserve u8[512]
+bss_sub_ib: reserve u8[4096]
 mem_end:
 end
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
 emit text
+emit mem.text
 emit gpu.core
 emit gpu.compute
 emit gpu.text
@@ -464,6 +597,7 @@ echo "=== [4] Full 4-Target E2E Layer-2 -> Batch Parser -> intel_eu_emu.py Execu
 cat > "$TMP/intel_e2e.asm" <<'ASMEOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
+import "std/mem.asm" as mem
 import "std/gpu/types.asm" as gt
 import "std/gpu/backend.asm" as gpu
 
@@ -638,6 +772,7 @@ org 0x400000
 emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
 emit rodata
 emit text
+emit mem.text
 emit gpu.core
 emit gpu.compute
 emit gpu.text

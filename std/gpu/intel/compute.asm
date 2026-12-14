@@ -11,6 +11,7 @@ import "cmd.asm" as icmd
 SURFACE_STATE_STRIDE = 64
 BINDING_TABLE_ALIGN  = 32
 IDD_FLAG_BARRIER     = 1 << 16
+IDD_REG_COUNT_SHIFT  = 20
 
 // ============================================================================
 // Machine-Checkable Contracts (Portable sysv_x64 & aapcs64, Pin-Safe)
@@ -122,12 +123,15 @@ end
 region text, align=16
 
 // Returns the platform write-back (WB) MOCS table index for a given IntelGen.
+// Gen8 Broadwell uses raw 6-bit MOCS value 0x3c (0x3c << 1 = 0x78: WB | L3+LLC/eLLC).
 mocs_for_gen:
 	do
 		let gen @ abi.arg0, t0 @ abi.t0, res @ abi.ret0
 		movi @t0, 0xffffffff
 		gen = gen & t0
-		if gen <u mi.IntelGen.GEN12 then
+		if gen <u mi.IntelGen.GEN9 then
+			res = 0x3c
+		elseif gen <u mi.IntelGen.GEN12 then
 			res = mi.MOCS_GEN9_WB
 		elseif gen <u mi.IntelGen.GEN125 then
 			res = mi.MOCS_GEN12_WB
@@ -399,7 +403,21 @@ write_interface_descriptor_gen:
 				t0 = 0
 				mem32[out + mi.InterfaceDescriptor.kernel_start_hi] = t0
 				if t1 >=u mi.IntelGen.XE3 then
-					movi @t0, 3 << 26
+					p_bt := gf
+					p_bt = p_bt >> IDD_REG_COUNT_SHIFT
+					p_bt = p_bt & 0xfff
+					if p_bt == 0 then
+						t0 = 3
+					else
+						t0 := p_bt
+						t0 = t0 + 31
+						t0 = t0 >> 5
+						t0 = t0 - 1
+						if t0 >u 31 then
+							t0 = 31
+						end
+					end
+					t0 = t0 << 26
 				else
 					t0 = 0
 				end

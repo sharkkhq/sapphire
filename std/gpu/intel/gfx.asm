@@ -125,6 +125,15 @@ contract write_rt_surface_state
 	stack_net 0
 end
 
+// hydro: function emit_render_pass_gen(stream: *u8, pass: *const u8, gen: u32): i64
+contract emit_render_pass_gen
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 176
+	stack_net 0
+end
+
 // hydro: function emit_render_pass(stream: *u8, pass: *const u8): i64
 contract emit_render_pass
 	inputs    abi.arg0, abi.arg1
@@ -356,6 +365,11 @@ emit_shader_state_gen:
 			idx := vs_off
 			idx = idx >> 32
 			mem32[base + 8] = idx
+			if gen >=u mi.IntelGen.XE3 then
+				// Xe3: DW3[5:0] Registers Per Thread = 3 (128 GRFs)
+				idx = 3
+				mem32[base + 12] = idx
+			end
 			// DW7 bit 0 = VS Enable
 			idx = 1
 			mem32[base + 28] = idx
@@ -389,6 +403,11 @@ emit_shader_state_gen:
 			idx := ps_off
 			idx = idx >> 32
 			mem32[base + 72] = idx
+			if gen >=u mi.IntelGen.XE3 then
+				// Xe3: DW3[5:0] Registers Per Thread = 3 (128 GRFs)
+				idx = 3
+				mem32[base + 76] = idx
+			end
 			if gen <u mi.IntelGen.XE2 then
 				// Pre-Xe2: DW6 bit 0 = 8-pixel dispatch enable
 				idx = 1
@@ -621,6 +640,10 @@ emit_depth_buffer_gen:
 			// DW1: SURFTYPE_2D(1<<29) | DepthWriteEnable(1<<28) | Format=D32_FLOAT | (pitch-1)[17:0]
 			t0 := w
 			t0 = t0 << 2
+			if gen >=u mi.IntelGen.GEN125 then
+				t0 = t0 + 127
+				t0 = t0 & -128
+			end
 			t0 = t0 - 1
 			movi @t1, 0x3ffff
 			t0 = t0 & t1
@@ -746,8 +769,8 @@ write_rt_surface_state:
 		movi @val, mi.SURF_TYPE_2D | mi.SURF_VALIGN_4 | mi.SURF_HALIGN_4
 		val = val | fmt
 		mem32[out + mi.RenderSurfaceState.dw0] = val
-		// DW1: valid MOCS in bits [30:25]
-		movi @val, mi.MOCS_DG2_WB << 25
+		// DW1: valid MOCS in bits [30:25] (MOCS_GEN12_WB=2 is WB on Gen9/11/12.0/MTL)
+		movi @val, mi.MOCS_GEN12_WB << 25
 		mem32[out + mi.RenderSurfaceState.dw1] = val
 		// DW2: Height-1[29:16] | Width-1[13:0]
 		t0 = mem32[pass + gt.GpuRenderPass.width]
@@ -790,6 +813,207 @@ write_rt_surface_state:
 		t1 = t1 >> 32
 		mem32[out + mi.RenderSurfaceState.dw9] = t1
 		res = gt.GPU_OK
+		ret
+	end
+
+// Gen-aware portable GpuRenderPass emitter (atomic: restores BatchStream.dwords on error/overflow).
+//   gen < 90:  PIPELINE_SELECT_3D_GEN8 (0x69040000)
+//   gen < 200: PIPELINE_SELECT_3D (0x69040300); omitted on Xe2/Xe3 (>= 200).
+//   Uses emit_depth_buffer_gen, emit_shader_state_gen, emit_viewport_pointers, and emit_pipe_control_gen.
+emit_render_pass_gen:
+	do
+		let p_st @ abi.arg0, p_pass @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let st @ abi.s0, pass @ abi.s1, gen @ abi.s2, saved_dw @ abi.s3
+		let t0 @ abi.t0, res @ abi.ret0
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.lr, locals(vb: VertexBufferDesc, draw: DrawDesc), align 16
+			if p_st == 0 then
+				res = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			if p_pass == 0 then
+				res = gt.GPU_ERR_INVALID
+				goto .done
+			end
+			movi @t0, 0xffffffff
+			a2 = a2 & t0
+			st := p_st
+			pass := p_pass
+			gen := a2
+			saved_dw = mem64[st + icmd.BatchStream.dwords]
+
+			// Validate color_swap (RGBA8, BGRA8, RGBA16F, R32_UINT, or COLOR_NONE depth-only)
+			t0 = mem32[pass + gt.GpuRenderPass.color_swap]
+			movi @a2, gt.GPU_COLOR_NONE
+			if t0 == a2 then
+				t0 = mem64[pass + gt.GpuRenderPass.depth_gpu_va]
+				if t0 == 0 then
+					res = gt.GPU_ERR_INVALID
+					goto .rollback
+				end
+			elseif t0 >u gt.GPU_COLOR_R32_UINT then
+				res = gt.GPU_ERR_INVALID
+				goto .rollback
+			end
+
+			// PIPELINE_SELECT_3D: Gen8 = 0x69040000, Gen9..Gen12.7 = 0x69040300, omitted on Xe2/Xe3
+			if gen <u mi.IntelGen.XE2 then
+				p_st := st
+				if gen <u mi.IntelGen.GEN9 then
+					movi @p_pass, mi.CMD_PIPELINE_SELECT_3D_GEN8
+				else
+					movi @p_pass, mi.CMD_PIPELINE_SELECT_3D
+				end
+				invoke icmd.emit_dword
+				if res ~= 0 then
+					goto .rollback
+				end
+			end
+
+			// Emit Gen-aware 3DSTATE_DEPTH_BUFFER (D32_FLOAT) when depth_gpu_va != 0
+			p_pass = mem64[pass + gt.GpuRenderPass.depth_gpu_va]
+			if p_pass ~= 0 then
+				p_st := st
+				a2 = mem32[pass + gt.GpuRenderPass.width]
+				a3 = mem32[pass + gt.GpuRenderPass.height]
+				a4 := gen
+				if gen <u mi.IntelGen.GEN9 then
+					a5 = 0x3c
+				elseif gen <u mi.IntelGen.GEN12 then
+					a5 = mi.MOCS_GEN9_WB
+				elseif gen <u mi.IntelGen.GEN125 then
+					a5 = mi.MOCS_GEN12_WB
+				elseif gen == mi.IntelGen.GEN127 then
+					a5 = mi.MOCS_MTL_WB
+				elseif gen <u mi.IntelGen.XE2 then
+					a5 = mi.MOCS_DG2_WB
+				else
+					a5 = mi.MOCS_XE2_WB
+				end
+				invoke emit_depth_buffer_gen
+				if res ~= 0 then
+					goto .rollback
+				end
+			end
+
+			// Emit Gen-aware VS/RASTER/WM/PS/PS_EXTRA state
+			p_st := st
+			p_pass = mem64[pass + gt.GpuRenderPass.vs_gpu_va]
+			a2 = mem64[pass + gt.GpuRenderPass.fs_gpu_va]
+			a3 = mem32[pass + gt.GpuRenderPass.cull_mode]
+			a4 := gen
+			invoke emit_shader_state_gen
+			if res ~= 0 then
+				goto .rollback
+			end
+
+			// Emit viewport state pointers (CC + SF_CLIP at offset 0)
+			p_st := st
+			p_pass = 0
+			a2 = 0
+			invoke emit_viewport_pointers
+			if res ~= 0 then
+				goto .rollback
+			end
+
+			// Bind vertex buffer if non-zero
+			t0 = mem64[pass + gt.GpuRenderPass.vb_gpu_va]
+			if t0 ~= 0 then
+				mem64[stack + frame.vb + VertexBufferDesc.gpu_va] = t0
+				t0 = mem32[pass + gt.GpuRenderPass.vb_stride]
+				mem32[stack + frame.vb + VertexBufferDesc.stride] = t0
+				t0 = mem32[pass + gt.GpuRenderPass.vertex_count]
+				a2 = mem32[pass + gt.GpuRenderPass.vb_stride]
+				t0 = t0 * a2
+				mem32[stack + frame.vb + VertexBufferDesc.size_bytes] = t0
+				t0 = 0
+				mem32[stack + frame.vb + VertexBufferDesc.slot] = t0
+				mem32[stack + frame.vb + VertexBufferDesc._pad0] = t0
+				p_st := st
+				addr_stack @p_pass, frame.vb
+				invoke emit_vertex_buffer
+				if res ~= 0 then
+					goto .rollback
+				end
+			end
+
+			// Bind index buffer if present (validate non-zero VA; U16 -> <<1, U32 -> <<2)
+			t0 = mem32[pass + gt.GpuRenderPass.idx_type]
+			if t0 ~= gt.GPU_IDX_NONE then
+				p_pass = mem64[pass + gt.GpuRenderPass.idx_gpu_va]
+				if p_pass == 0 then
+					res = gt.GPU_ERR_INVALID
+					goto .rollback
+				end
+				a2 = mem32[pass + gt.GpuRenderPass.vertex_count]
+				if t0 == gt.GPU_IDX_U16 then
+					a2 = a2 << 1
+				elseif t0 == gt.GPU_IDX_U32 then
+					a2 = a2 << 2
+				else
+					res = gt.GPU_ERR_INVALID
+					goto .rollback
+				end
+				p_st := st
+				a3 := t0
+				invoke emit_index_buffer
+				if res ~= 0 then
+					goto .rollback
+				end
+			end
+
+			// Emit 3DPRIMITIVE unless STATE_ONLY
+			t0 = mem32[pass + gt.GpuRenderPass.pass_flags]
+			t0 = t0 & gt.GPU_PASS_STATE_ONLY
+			if t0 == 0 then
+				t0 = mi.PrimTopology.TRILIST
+				mem32[stack + frame.draw + DrawDesc.topology] = t0
+				t0 = mem32[pass + gt.GpuRenderPass.vertex_count]
+				mem32[stack + frame.draw + DrawDesc.vertex_count] = t0
+				t0 = 1
+				mem32[stack + frame.draw + DrawDesc.instance_count] = t0
+				t0 = 0
+				mem32[stack + frame.draw + DrawDesc.start_vertex] = t0
+				mem32[stack + frame.draw + DrawDesc.start_instance] = t0
+				mem32[stack + frame.draw + DrawDesc.base_vertex] = t0
+				mem32[stack + frame.draw + DrawDesc._pad0] = t0
+				t0 = mem32[pass + gt.GpuRenderPass.idx_type]
+				if t0 ~= gt.GPU_IDX_NONE then
+					t0 = 1
+				else
+					t0 = 0
+				end
+				mem32[stack + frame.draw + DrawDesc.indexed] = t0
+				p_st := st
+				addr_stack @p_pass, frame.draw
+				invoke emit_primitive
+				if res ~= 0 then
+					goto .rollback
+				end
+			end
+
+			// Optional Gen-aware post-pass PIPE_CONTROL flush
+			t0 = mem32[pass + gt.GpuRenderPass.pass_flags]
+			t0 = t0 & gt.GPU_PASS_NO_FLUSH
+			if t0 == 0 then
+				p_st := st
+				movi @p_pass, mi.PC_GFX_FLUSH_FLAGS
+				a2 = 0
+				a3 = 0
+				a4 = 0
+				a5 := gen
+				invoke icmd.emit_pipe_control_gen
+				if res ~= 0 then
+					goto .rollback
+				end
+			end
+
+			res = gt.GPU_OK
+			goto .done
+
+			.rollback:
+			mem64[st + icmd.BatchStream.dwords] = saved_dw
+			.done:
+		end
 		ret
 	end
 

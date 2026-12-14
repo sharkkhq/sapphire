@@ -199,9 +199,9 @@ DESC_UGM_LOAD_S1     = 0x02100580
 DESC_UGM_STORE_D32   = 0x04000584
 DESC_SLM_LOAD_D32    = 0x02100500
 DESC_SLM_STORE_D32   = 0x02000504
-DESC_UGM_ATOM_ADD    = 0x0410058c
-DESC_UGM_ATOM_FADD   = 0x04100593
-DESC_UGM_ATOM_CAS    = 0x04100592
+DESC_UGM_ATOM_ADD    = 0x0414058c
+DESC_UGM_ATOM_FADD   = 0x04140593
+DESC_UGM_ATOM_CAS    = 0x04140592
 DESC_SLM_FENCE       = 0x0210029f
 DESC_HDC_A64_LOAD    = 0x04146efd
 DESC_HDC_A64_ST_G9   = 0x06066efd
@@ -219,6 +219,7 @@ DESC_GTWY_BARRIER    = 0x02000004
 DESC_EOT_G9          = 0x02000010
 DESC_EOT_XE          = 0x02000000
 DESC_SAMPLER_BASE    = 0x04420000
+DESC_SAMPLER_XE2     = 0x04440000
 
 F32_TWO_PI  = 0x40c90fdb
 F32_HALF    = 0x3f000000
@@ -248,7 +249,7 @@ struct LowerCtx
 	buf_reg:      u32 // +44
 	cf_sp:        u32 // +48
 	max_cf:       u32 // +52
-	max_vreg:     u32 // +56
+	uses_barrier: u32 // +56
 	has_eot:      u32 // +60
 	shared_bytes: u32 // +64
 	uses_shared:  u32 // +68
@@ -834,8 +835,11 @@ _emit_alu:
 					a1 &= 0xf
 					a2 = 1
 					invoke _hw_type
-					res <<= 11
-					dw1 |= res
+					t0 := res
+					t0 <<= 11
+					dw1 |= t0
+					res <<= 27
+					dw2 |= res
 					t0 = mem32[stack + frame.imm_v]
 					mem32[stack + frame.dw3] = t0
 				else
@@ -2017,11 +2021,16 @@ _emit_prologue:
 				a5 = 3
 				invoke _emit_alu
 				a0 := ctx
+				a1 = GrfMap.SCR_TMP | (DataType.UW << OP_TYPE_SH)
+				a2 = OP_IMM_UV
+				movi @a3, 0x76543210
+				invoke _mov_imm_op
+				a0 := ctx
 				a1 = EuOp.ADD | CTRL_HAS_SRC1
 				a2 = GrfMap.LOCAL_ID
 				a3 = GrfMap.LOCAL_ID
-				a4 = OP_IMM_UV
-				movi @a5, 0x76543210
+				a4 = GrfMap.SCR_TMP | (DataType.UW << OP_TYPE_SH)
+				a5 = 0
 				invoke _emit_alu
 
 				k = mem32[ir + shir.ShaderIr.local_y]
@@ -2149,7 +2158,7 @@ _emit_barrier:
 				movi @a2, GrfMap.SCR_BAR | (8 << OP_SUB_SH)
 				movi @a3, GrfMap.WG_ID | (8 << OP_SUB_SH) | (RGN_SCAL << OP_RGN_SH)
 				a4 = OP_IMM_UD
-				movi @a5, 0x0f000000
+				movi @a5, 0x8f000000
 				invoke _emit_alu
 				a0 := ctx
 				a1 = SFID_GATEWAY | SND_SIMD1 | SND_NOMASK | SND_DST_NULL | SND_SRC1_NULL
@@ -2514,7 +2523,7 @@ lower_isa:
 			mem32[ctx + LowerCtx.buf_reg] = t1
 			mem32[ctx + LowerCtx.cf_sp] = t0
 			mem32[ctx + LowerCtx.max_cf] = t0
-			mem32[ctx + LowerCtx.max_vreg] = t0
+			mem32[ctx + LowerCtx.uses_barrier] = t0
 			mem32[ctx + LowerCtx.has_eot] = t0
 			mem32[ctx + LowerCtx.shared_bytes] = t0
 			mem32[ctx + LowerCtx.uses_shared] = t0
@@ -2836,7 +2845,7 @@ lower_isa:
 						a4 |= t1
 						invoke _emit_alu
 
-					when shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FSAT, shir.SH_OP_FFLOOR, shir.SH_OP_FFRACT, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32 then
+					when shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FSAT, shir.SH_OP_FFLOOR, shir.SH_OP_FFRACT, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_F16_LO_TO_F32 then
 						if a1 >=u MAX_VREG then
 							goto .err_inv
 						end
@@ -2867,8 +2876,6 @@ lower_isa:
 								t1 = DataType.D << OP_TYPE_SH
 							when shir.SH_OP_F16_LO_TO_F32 then
 								a4 = (DataType.HF << OP_TYPE_SH) | (RGN_STR2 << OP_RGN_SH)
-							when shir.SH_OP_F16_HI_TO_F32 then
-								movi @a4, (2 << OP_SUB_SH) | (DataType.HF << OP_TYPE_SH) | (RGN_STR2 << OP_RGN_SH)
 						end
 						a0 := ctx
 						a3 := a2
@@ -2881,6 +2888,28 @@ lower_isa:
 						a4 = 0
 						a5 = 0
 						invoke _emit_alu
+
+					when shir.SH_OP_F16_HI_TO_F32 then
+						if a1 >=u MAX_VREG then
+							goto .err_inv
+						end
+						if a2 >=u MAX_VREG then
+							goto .err_inv
+						end
+						a0 := ctx
+						a1 = EuOp.SHR | CTRL_HAS_SRC1
+						a3 := a2
+						a3 += GrfMap.VREG0
+						a2 = GrfMap.SCR_TMP
+						a4 = OP_IMM_UD
+						a5 = 16
+						invoke _emit_alu
+						a0 := ctx
+						a1 = mem32[stack + frame.cur_dst]
+						a1 += GrfMap.VREG0
+						a1 |= DataType.F << OP_TYPE_SH
+						a2 = GrfMap.SCR_TMP | (DataType.HF << OP_TYPE_SH) | (RGN_STR2 << OP_RGN_SH)
+						invoke _mov_op
 
 					when shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2 then
 						if a1 >=u MAX_VREG then
@@ -3089,16 +3118,33 @@ lower_isa:
 						a2 |= DataType.F << OP_TYPE_SH
 						invoke _mov_op
 						a0 := ctx
-						movi @a1, GrfMap.SCR_TMP | (2 << OP_SUB_SH) | (DataType.HF << OP_TYPE_SH) | (RGN_STR2 << OP_RGN_SH)
+						a1 = GrfMap.SCR_TMP2 | (DataType.HF << OP_TYPE_SH) | (RGN_STR2 << OP_RGN_SH)
 						a2 = mem32[stack + frame.cur_s1]
 						a2 += GrfMap.VREG0
 						a2 |= DataType.F << OP_TYPE_SH
 						invoke _mov_op
 						a0 := ctx
-						a1 = mem32[stack + frame.cur_dst]
-						a1 += GrfMap.VREG0
+						a1 = EuOp.AND | CTRL_HAS_SRC1
 						a2 = GrfMap.SCR_TMP
-						invoke _mov_op
+						a3 = GrfMap.SCR_TMP
+						a4 = OP_IMM_UD
+						movi @a5, 0xffff
+						invoke _emit_alu
+						a0 := ctx
+						a1 = EuOp.SHL | CTRL_HAS_SRC1
+						a2 = GrfMap.SCR_TMP2
+						a3 = GrfMap.SCR_TMP2
+						a4 = OP_IMM_UD
+						a5 = 16
+						invoke _emit_alu
+						a0 := ctx
+						a1 = EuOp.OR | CTRL_HAS_SRC1
+						a2 = mem32[stack + frame.cur_dst]
+						a2 += GrfMap.VREG0
+						a3 = GrfMap.SCR_TMP
+						a4 = GrfMap.SCR_TMP2
+						a5 = 0
+						invoke _emit_alu
 
 					when shir.SH_OP_BFE_U32 then
 						if a1 >=u MAX_VREG then
@@ -3192,23 +3238,42 @@ lower_isa:
 						if a2 >=u MAX_VREG then
 							goto .err_inv
 						end
+						t1 := a2
+						t1 += GrfMap.VREG0
+						if a0 == shir.SH_OP_DDX then
+							movi @a3, (RGN_SCAL << OP_RGN_SH) | (4 << OP_SUB_SH) | OP_RGN_DDX
+						else
+							movi @a3, (RGN_SCAL << OP_RGN_SH) | (8 << OP_SUB_SH) | OP_RGN_DDY
+						end
+						a3 |= t1
 						a0 := ctx
-						a1 = EuOp.ADD | CTRL_HAS_SRC1
+						a1 = EuOp.MOV | CTRL_NOMASK
+						a2 = GrfMap.SCR_TMP
+						a4 = 0
+						a5 = 0
+						invoke _emit_alu
 						t1 = mem32[stack + frame.cur_s0]
 						t1 += GrfMap.VREG0
 						t0 = mem32[stack + frame.cur_op]
 						if t0 == shir.SH_OP_DDX then
-							movi @a3, (DataType.F << OP_TYPE_SH) | (RGN_SCAL << OP_RGN_SH) | (4 << OP_SUB_SH) | OP_RGN_DDX
-							movi @a4, (DataType.F << OP_TYPE_SH) | (RGN_SCAL << OP_RGN_SH) | OP_NEG | OP_RGN_DDX
+							movi @a3, (RGN_SCAL << OP_RGN_SH) | OP_RGN_DDX
 						else
-							movi @a3, (DataType.F << OP_TYPE_SH) | (RGN_SCAL << OP_RGN_SH) | (8 << OP_SUB_SH) | OP_RGN_DDY
-							movi @a4, (DataType.F << OP_TYPE_SH) | (RGN_SCAL << OP_RGN_SH) | OP_NEG | OP_RGN_DDY
+							movi @a3, (RGN_SCAL << OP_RGN_SH) | OP_RGN_DDY
 						end
 						a3 |= t1
-						a4 |= t1
+						a0 := ctx
+						a1 = EuOp.MOV | CTRL_NOMASK
+						a2 = GrfMap.SCR_TMP2
+						a4 = 0
+						a5 = 0
+						invoke _emit_alu
+						a0 := ctx
+						a1 = EuOp.ADD | CTRL_HAS_SRC1
 						a2 = mem32[stack + frame.cur_dst]
 						a2 += GrfMap.VREG0
 						a2 |= DataType.F << OP_TYPE_SH
+						a3 = GrfMap.SCR_TMP | (DataType.F << OP_TYPE_SH)
+						a4 = GrfMap.SCR_TMP2 | (DataType.F << OP_TYPE_SH) | OP_NEG
 						a5 = 0
 						invoke _emit_alu
 
@@ -3352,6 +3417,8 @@ lower_isa:
 						mem32[ctx + LowerCtx.uses_shared] = t0
 
 					when shir.SH_OP_BARRIER then
+						t0 = 1
+						mem32[ctx + LowerCtx.uses_barrier] = t0
 						a0 := ctx
 						invoke _emit_barrier
 
@@ -3522,7 +3589,12 @@ lower_isa:
 						t1 := t0
 						t1 <<= 8
 						t0 |= t1
-						movi @a5, DESC_SAMPLER_BASE
+						t1 = mem32[ctx + LowerCtx.isa]
+						if t1 == ISA_XE2 then
+							movi @a5, DESC_SAMPLER_XE2
+						else
+							movi @a5, DESC_SAMPLER_BASE
+						end
 						a5 |= t0
 						a0 := ctx
 						a1 = SFID_SAMPLER | SND_SRC1_NULL
@@ -3876,11 +3948,19 @@ lower_isa:
 			mem32[a0 + shir.ShaderArtifact.buf_cbase] = t0
 			mem32[a0 + shir.ShaderArtifact.user_cbase] = t0
 			t0 = mem32[ctx + LowerCtx.uses_shared]
-			t0 &= 1
 			t1 = mem32[ctx + LowerCtx.shared_bytes]
+			if t0 ~= 0 then
+				if t1 == 0 then
+					t1 = 1024
+				end
+			end
+			t1 += 15
 			t1 >>= 4
 			t1 &= 0xffff
 			t1 <<= 8
+			a1 = mem32[ctx + LowerCtx.uses_barrier]
+			t0 |= a1
+			t0 &= 1
 			t0 |= t1
 			t1 = mem32[ctx + LowerCtx.isa]
 			t1 <<= 24

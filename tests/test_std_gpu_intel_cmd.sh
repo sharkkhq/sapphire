@@ -849,55 +849,238 @@ _start:
 			invoke write_rec
 
 			// Tag 36: mocs_for_gen / pat_for_gen / slm_enum_for_gen table
-			a0 = mi.IntelGen.GEN9
+			a0 = mi.IntelGen.GEN8
 			invoke ics.mocs_for_gen
 			mem32[stack + frame.tbl + 0] = res
-			a0 = mi.IntelGen.GEN125
+			a0 = mi.IntelGen.GEN9
 			invoke ics.mocs_for_gen
 			mem32[stack + frame.tbl + 4] = res
-			a0 = mi.IntelGen.GEN127
+			a0 = mi.IntelGen.GEN125
 			invoke ics.mocs_for_gen
 			mem32[stack + frame.tbl + 8] = res
-			a0 = mi.IntelGen.XE2
+			a0 = mi.IntelGen.GEN127
 			invoke ics.mocs_for_gen
 			mem32[stack + frame.tbl + 12] = res
+			a0 = mi.IntelGen.XE2
+			invoke ics.mocs_for_gen
+			mem32[stack + frame.tbl + 16] = res
 			a0 = mi.IntelGen.GEN127
 			invoke ics.pat_for_gen
-			mem32[stack + frame.tbl + 16] = res
+			mem32[stack + frame.tbl + 20] = res
 			a0 = mi.IntelGen.XE2
 			invoke ics.pat_for_gen
-			mem32[stack + frame.tbl + 20] = res
+			mem32[stack + frame.tbl + 24] = res
 			a0 = 0
 			a1 = mi.IntelGen.GEN125
 			invoke ics.slm_enum_for_gen
-			mem32[stack + frame.tbl + 24] = res
+			mem32[stack + frame.tbl + 28] = res
 			a0 = 1024
 			a1 = mi.IntelGen.GEN125
 			invoke ics.slm_enum_for_gen
-			mem32[stack + frame.tbl + 28] = res
+			mem32[stack + frame.tbl + 32] = res
 			a0 = 4096
 			a1 = mi.IntelGen.GEN8
 			invoke ics.slm_enum_for_gen
-			mem32[stack + frame.tbl + 32] = res
+			mem32[stack + frame.tbl + 36] = res
 			a0 = 4096
 			a1 = mi.IntelGen.GEN9
 			invoke ics.slm_enum_for_gen
-			mem32[stack + frame.tbl + 36] = res
+			mem32[stack + frame.tbl + 40] = res
 			movi @a0, 65536
 			a1 = mi.IntelGen.GEN125
 			invoke ics.slm_enum_for_gen
-			mem32[stack + frame.tbl + 40] = res
+			mem32[stack + frame.tbl + 44] = res
 			movi @a0, 98304
 			a1 = mi.IntelGen.XE2
 			invoke ics.slm_enum_for_gen
-			mem32[stack + frame.tbl + 44] = res
+			mem32[stack + frame.tbl + 48] = res
 			movi @a0, 131072
 			a1 = mi.IntelGen.XE2
 			invoke ics.slm_enum_for_gen
-			mem32[stack + frame.tbl + 48] = res
+			mem32[stack + frame.tbl + 52] = res
 			a0 = 36
 			addr_stack @a1, frame.tbl
-			a2 = 52
+			a2 = 56
+			invoke write_rec
+
+			// Tag 37: Partial (8,1,1) Xe2 COMPUTE_WALKER (DW5=0x000000ff, SIMD8->SIMT16 promotes threads 3->1)
+			addr_stack @a0, frame.wd
+			a1 = icmd.ComputeWalkerDesc.SIZE
+			invoke mem.zero
+			t0 = 0x200
+			mem64[stack + frame.wd + icmd.ComputeWalkerDesc.kernel_offset] = t0
+			t0 = 8
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.local_x] = t0
+			t0 = 1
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.local_y] = t0
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.local_z] = t0
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.grid_x] = t0
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.grid_y] = t0
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.grid_z] = t0
+			t0 = mi.WALKER_SIMD8
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.simd_size] = t0
+			t0 = 3
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.threads_per_tg] = t0
+			addr_stack @a0, frame.st
+			a1 := batch_p
+			a2 = 128
+			invoke icmd.init
+			addr_stack @a0, frame.st
+			addr_stack @a1, frame.wd
+			a2 = mi.IntelGen.XE2
+			invoke icmd.emit_compute_walker_gen
+			if res ~= 0 then
+				goto .fail
+			end
+			addr_stack @a0, frame.st
+			invoke icmd.len_bytes
+			a2 := res
+			a1 := batch_p
+			a0 = 37
+			invoke write_rec
+
+			// Tag 38: Partial (5,1,1) Gen12.5 COMPUTE_WALKER (DW5=0x0000001f)
+			t0 = 5
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.local_x] = t0
+			t0 = 1
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.threads_per_tg] = t0
+			addr_stack @a0, frame.st
+			a1 := batch_p
+			a2 = 128
+			invoke icmd.init
+			addr_stack @a0, frame.st
+			addr_stack @a1, frame.wd
+			a2 = mi.IntelGen.GEN125
+			invoke icmd.emit_compute_walker_gen
+			if res ~= 0 then
+				goto .fail
+			end
+			addr_stack @a0, frame.st
+			invoke icmd.len_bytes
+			a2 := res
+			a1 := batch_p
+			a0 = 38
+			invoke write_rec
+
+			// Tag 39: Xe3 COMPUTE_WALKER reg_count=116 -> round-up RPT=3 (128 GRFs, NOT 2!)
+			t0 = 116
+			mem32[stack + frame.wd + icmd.ComputeWalkerDesc.reg_count] = t0
+			addr_stack @a0, frame.st
+			a1 := batch_p
+			a2 = 128
+			invoke icmd.init
+			addr_stack @a0, frame.st
+			addr_stack @a1, frame.wd
+			a2 = mi.IntelGen.XE3
+			invoke icmd.emit_compute_walker_gen
+			if res ~= 0 then
+				goto .fail
+			end
+			addr_stack @a0, frame.st
+			invoke icmd.len_bytes
+			a2 := res
+			a1 := batch_p
+			a0 = 39
+			invoke write_rec
+
+			// Tag 40: Xe3 write_interface_descriptor_gen reg_count=116 -> round-up RPT=3 (128 GRFs)
+			addr_stack @a0, frame.idd
+			a1 = 0x800
+			a2 = 0x40
+			a3 = 4
+			a4 = 8192
+			movi @a5, mi.IntelGen.XE3 | (116 << ics.IDD_REG_COUNT_SHIFT)
+			invoke ics.write_interface_descriptor_gen
+			if res ~= 0 then
+				goto .fail
+			end
+			a0 = 40
+			addr_stack @a1, frame.idd
+			a2 = mi.InterfaceDescriptor.SIZE
+			invoke write_rec
+
+			// Prepare GpuRenderPass with width=100 (tests 128B Tile4 depth pitch: 400 -> 512 -> 511)
+			addr_stack @a0, frame.pass
+			a1 = gt.GpuRenderPass.SIZE
+			invoke mem.zero
+			movi @t0, 0x70000000
+			mem64[stack + frame.pass + gt.GpuRenderPass.color_gpu_va] = t0
+			t0 = 100
+			mem32[stack + frame.pass + gt.GpuRenderPass.width] = t0
+			t0 = 64
+			mem32[stack + frame.pass + gt.GpuRenderPass.height] = t0
+			movi @t0, 0x60000000
+			mem64[stack + frame.pass + gt.GpuRenderPass.depth_gpu_va] = t0
+			movi @t0, 0x1000
+			mem64[stack + frame.pass + gt.GpuRenderPass.vs_gpu_va] = t0
+			movi @t0, 0x2000
+			mem64[stack + frame.pass + gt.GpuRenderPass.fs_gpu_va] = t0
+			t0 = gt.GPU_CULL_BACK
+			mem32[stack + frame.pass + gt.GpuRenderPass.cull_mode] = t0
+			movi @t0, 0x80000000
+			mem64[stack + frame.pass + gt.GpuRenderPass.vb_gpu_va] = t0
+			t0 = 16
+			mem32[stack + frame.pass + gt.GpuRenderPass.vb_stride] = t0
+			t0 = 3
+			mem32[stack + frame.pass + gt.GpuRenderPass.vertex_count] = t0
+			t0 = gt.GPU_COLOR_RGBA8
+			mem32[stack + frame.pass + gt.GpuRenderPass.color_swap] = t0
+
+			// Tag 41: emit_render_pass_gen Gen12.5 (1 + 10 + 30 + 4 + 5 + 7 + 6 = 63 dw)
+			addr_stack @a0, frame.st
+			a1 := batch_p
+			a2 = 128
+			invoke icmd.init
+			addr_stack @a0, frame.st
+			addr_stack @a1, frame.pass
+			a2 = mi.IntelGen.GEN125
+			invoke igfx.emit_render_pass_gen
+			if res ~= 0 then
+				goto .fail
+			end
+			addr_stack @a0, frame.st
+			invoke icmd.len_bytes
+			a2 := res
+			a1 := batch_p
+			a0 = 41
+			invoke write_rec
+
+			// Tag 42: emit_render_pass_gen Xe2 (0 + 8 + 30 + 4 + 5 + 7 + 6 = 60 dw, NO PIPELINE_SELECT)
+			addr_stack @a0, frame.st
+			a1 := batch_p
+			a2 = 128
+			invoke icmd.init
+			addr_stack @a0, frame.st
+			addr_stack @a1, frame.pass
+			a2 = mi.IntelGen.XE2
+			invoke igfx.emit_render_pass_gen
+			if res ~= 0 then
+				goto .fail
+			end
+			addr_stack @a0, frame.st
+			invoke icmd.len_bytes
+			a2 := res
+			a1 := batch_p
+			a0 = 42
+			invoke write_rec
+
+			// Tag 43: emit_render_pass_gen Xe3 (60 dw, VS/PS DW3 == 3, 128B Tile4 depth pitch)
+			addr_stack @a0, frame.st
+			a1 := batch_p
+			a2 = 128
+			invoke icmd.init
+			addr_stack @a0, frame.st
+			addr_stack @a1, frame.pass
+			a2 = mi.IntelGen.XE3
+			invoke igfx.emit_render_pass_gen
+			if res ~= 0 then
+				goto .fail
+			end
+			addr_stack @a0, frame.st
+			invoke icmd.len_bytes
+			a2 := res
+			a1 := batch_p
+			a0 = 43
 			invoke write_rec
 
 			a0 = 0
@@ -1009,8 +1192,8 @@ check(recs[7][0] == 0x7a000a04 and recs[7][1] == ((1<<10)|(1<<20)), f"tag 7 PC X
 check(len(recs[8]) == 16 and recs[8][0] == 0x6101000e and recs[8][1] == (0x10001000 | (2<<5) | 1) and recs[8][3] == (2<<17), f"tag 8 SBA Gen8")
 check(len(recs[9]) == 19 and recs[9][0] == 0x61010011, f"tag 9 SBA Gen9")
 check(len(recs[10]) == 22 and recs[10][0] == 0x61010014 and recs[10][1] == (0x10001000 | (3<<5) | 1) and recs[10][3] == (3<<17), f"tag 10 SBA Gen12.5")
-check(len(recs[11]) == 39 and recs[11][0] == 0x72080025 and recs[11][4] == ((1<<29)|(7<<26)|(1<<25)) and recs[11][18] == 0x200 and recs[11][22] == 0x80 and recs[11][23] == (8 | (3<<16) | (1<<21) | (1<<28)) and recs[11][31] == 0xabcd0000 and recs[11][32] == 0x1234, f"tag 11 WALKER Gen12.5")
-check(len(recs[12]) == 40 and recs[12][0] == 0x72080026 and recs[12][4] == ((1<<30)|(1<<17)|(1<<29)|(7<<26)|(1<<25)) and recs[12][18] == 0 and recs[12][19] == 0x200 and recs[12][24] == (8 | (10<<16) | (1<<28)) and recs[12][32] == 0xabcd0000 and recs[12][33] == 0x1234, f"tag 12 WALKER Xe2")
+check(len(recs[11]) == 39 and recs[11][0] == 0x72080025 and recs[11][4] == ((1<<29)|(7<<26)|(1<<25)) and recs[11][5] == 0xff and recs[11][18] == 0x200 and recs[11][22] == 0x80 and recs[11][23] == (8 | (3<<16) | (1<<21) | (1<<28)) and recs[11][31] == 0xabcd0000 and recs[11][32] == 0x1234, f"tag 11 WALKER Gen12.5")
+check(len(recs[12]) == 40 and recs[12][0] == 0x72080026 and recs[12][4] == ((1<<30)|(1<<17)|(1<<29)|(7<<26)|(1<<25)) and recs[12][5] == 0xffff and recs[12][18] == 0 and recs[12][19] == 0x200 and recs[12][24] == (4 | (10<<16) | (1<<28)) and recs[12][32] == 0xabcd0000 and recs[12][33] == 0x1234, f"tag 12 WALKER Xe2")
 check(len(recs[13]) == 40 and recs[13][21] == (7 << 26), f"tag 13 WALKER Xe3 RPT")
 check(len(recs[14]) == 9 and recs[14][0] == 0x70000007 and recs[14][1] == 0x80000400 and recs[14][2] == 0x1000 and recs[14][3] == ((64<<16)|(1<<8)) and recs[14][5] == ((2<<16)|10), f"tag 14 VFE")
 check(len(recs[15]) == 4 and recs[15][0] == 0x70010002 and recs[15][2] == 320 and recs[15][3] == 0x100, f"tag 15 CURBE_LOAD")
@@ -1029,12 +1212,19 @@ check(len(recs[27]) == 8 and recs[27][0] == 0x78050006 and ((recs[27][1] >> 18) 
 check(len(recs[28]) == 8 and recs[28][0] == 0x78050006 and ((recs[28][1] >> 24) & 7) == 1 and recs[28][4] == ((639<<1)|(479<<17)) and recs[28][5] == (2<<1) and recs[28][6] == 0, f"tag 28 DEPTH Gen12")
 check(len(recs[29]) == 10 and recs[29][0] == 0x78050008 and ((recs[29][1] >> 24) & 7) == 1 and recs[29][4] == ((1919<<1)|(1079<<17)) and recs[29][5] == (3<<1) and recs[29][6] == (3<<30), f"tag 29 DEPTH Gen12.5")
 check(len(recs[30]) == 8 and recs[30][0] == 0x78050006 and ((recs[30][1] >> 24) & 7) == 1 and recs[30][4] == ((1919<<1)|(1079<<17)) and recs[30][5] == (3<<1) and recs[30][6] == (3<<30), f"tag 30 DEPTH Xe2")
-check(recs[31][0] == ((1<<29)|(0xc7<<18)|(1<<16)|(1<<14)) and recs[31][1] == (3<<25) and recs[31][2] == ((719<<16)|1279) and recs[31][3] == (1280*4 - 1) and recs[31][7] == 0x09770000 and recs[31][8] == 0x70000000, f"tag 31 RT SURF: {recs[31]}")
+check(recs[31][0] == ((1<<29)|(0xc7<<18)|(1<<16)|(1<<14)) and recs[31][1] == (2<<25) and recs[31][2] == ((719<<16)|1279) and recs[31][3] == (1280*4 - 1) and recs[31][7] == 0x09770000 and recs[31][8] == 0x70000000, f"tag 31 RT SURF: {recs[31]}")
 check(len(recs[32]) == 30 and recs[32][16] == 0x7820000a and recs[32][17] == 0x2000 and recs[32][22] == 1 and recs[32][28] == 0x784f0000 and recs[32][29] == (1<<31), f"tag 32 SHADER Gen12.5")
 check(len(recs[33]) == 30 and recs[33][16] == 0x7820000a and recs[33][17] == 0x2001 and recs[33][22] == 0 and recs[33][28] == 0x784f0000 and recs[33][29] == (1<<31), f"tag 33 SHADER Xe2")
 check(len(recs[34]) == 54 and recs[34][0] == 0x69040302 and recs[34][1] == 0x61050000 and recs[34][3] == 0x72000004 and recs[34][9] == 0x72080025 and recs[34][48] == 0x7a000a04, f"tag 34 DISPATCH Gen12.5")
 check(len(recs[35]) == 55 and recs[35][0] == 0x61050001 and recs[35][3] == 0x72000004 and recs[35][9] == 0x72080026 and recs[35][49] == 0x7a000a04, f"tag 35 DISPATCH Xe2")
-check(recs[36] == (2, 3, 2, 3, 3, 1, 0, 1, 1, 3, 7, 10, 11), f"tag 36 helper tables: {recs[36]}")
+check(recs[36] == (0x3c, 2, 3, 2, 3, 3, 1, 0, 1, 1, 3, 7, 10, 11), f"tag 36 helper tables: {recs[36]}")
+check(len(recs[37]) == 40 and recs[37][5] == 0x000000ff and (recs[37][24] & 0x3ff) == 1, f"tag 37 partial (8,1,1) Xe2 WALKER: dw5={recs[37][5]:#x} thr={recs[37][24]&0x3ff}")
+check(len(recs[38]) == 39 and recs[38][5] == 0x0000001f, f"tag 38 partial (5,1,1) Gen12.5 WALKER: dw5={recs[38][5]:#x}")
+check(len(recs[39]) == 40 and recs[39][21] == (3 << 26), f"tag 39 Xe3 WALKER reg_count=116 round-up: dw21={recs[39][21]:#x}")
+check(recs[40] == (0x800, 0, 3 << 26, 0, 0x40, 4 | (4 << 16), 0, 0), f"tag 40 Xe3 IDD reg_count=116 round-up: {recs[40]}")
+check(len(recs[41]) == 63 and recs[41][0] == 0x69040300 and recs[41][1] == 0x78050008 and (recs[41][2] & 0x3ffff) == 511 and recs[41][11] == 0x78100007 and recs[41][27] == 0x7820000a and recs[41][41] == 0x78230000 and recs[41][45] == 0x78080003 and recs[41][50] == 0x7b000005 and recs[41][57] == 0x7a000a04, f"tag 41 render_pass Gen12.5")
+check(len(recs[42]) == 60 and recs[42][0] == 0x78050006 and (recs[42][1] & 0x3ffff) == 511 and recs[42][8] == 0x78100007 and recs[42][24] == 0x7820000a and recs[42][25] == 0x2001 and recs[42][38] == 0x78230000 and recs[42][47] == 0x7b000005 and recs[42][54] == 0x7a000a04, f"tag 42 render_pass Xe2")
+check(len(recs[43]) == 60 and recs[43][0] == 0x78050006 and (recs[43][1] & 0x3ffff) == 511 and recs[43][8] == 0x78100007 and recs[43][11] == 3 and recs[43][24] == 0x7820000a and recs[43][25] == 0x2001 and recs[43][27] == 3, f"tag 43 render_pass Xe3")
 
 if HAVE_GENXML:
     # Full XML-driven verification directly against upstream Mesa GenXML definitions
@@ -1129,6 +1319,30 @@ if HAVE_GENXML:
     check(get_field("xe2", "instruction", "3DSTATE_PS", "Kernel 0 Enable", recs[33], 16) == 1, "xml PS Xe2 K0 enable")
     check(get_field("xe2", "instruction", "3DSTATE_PS", "Kernel[0] : SIMD Width", recs[33], 16) == 0, "xml PS Xe2 SIMD16")
     check(get_field("xe2", "instruction", "3DSTATE_PS_EXTRA", "Pixel Shader Valid", recs[33], 28) == 1, "xml PS_EXTRA Xe2 valid")
+
+    # Carbon #6, #13, #14, #16 GenXML oracle regressions
+    verify_header("xe2", "COMPUTE_WALKER", recs[37])
+    check(get_field("xe2", "struct", "COMPUTE_WALKER_BODY", "Execution Mask", recs[37], 1) == 0xff, "xml CWXe2 partial (8,1,1) exec mask")
+    check(get_field("xe2", "struct", "INTERFACE_DESCRIPTOR_DATA", "Number of Threads in GPGPU Thread Group", recs[37], 19) == 1, "xml CWXe2 promoted threads=1")
+
+    verify_header("gen125", "COMPUTE_WALKER", recs[38])
+    check(get_field("gen125", "struct", "COMPUTE_WALKER_BODY", "Execution Mask", recs[38], 1) == 0x1f, "xml CW125 partial (5,1,1) exec mask")
+
+    verify_header("xe3", "COMPUTE_WALKER", recs[39])
+    check(get_field("xe3", "struct", "INTERFACE_DESCRIPTOR_DATA", "Registers Per Thread", recs[39], 19) == 3, "xml CWXe3 reg_count=116 round-up RPT=3")
+    check(get_field("xe3", "struct", "INTERFACE_DESCRIPTOR_DATA", "Registers Per Thread", recs[40], 0) == 3, "xml IDD Xe3 reg_count=116 round-up RPT=3")
+
+    verify_header("gen125", "3DSTATE_DEPTH_BUFFER", recs[41], base_dw=1)
+    check(get_field("gen125", "instruction", "3DSTATE_DEPTH_BUFFER", "Surface Pitch", recs[41], 1) == 511, "xml RP Gen12.5 128B Tile4 depth pitch")
+    verify_header("xe2", "3DSTATE_DEPTH_BUFFER", recs[42][:8])
+    check(get_field("xe2", "instruction", "3DSTATE_DEPTH_BUFFER", "Surface Pitch", recs[42], 0) == 511, "xml RP Xe2 128B Tile4 depth pitch")
+    check(get_field("xe2", "instruction", "3DSTATE_PS", "Kernel 0 Enable", recs[42], 24) == 1, "xml RP Xe2 PS K0 enable")
+    verify_header("xe3", "3DSTATE_DEPTH_BUFFER", recs[43][:8])
+    check(get_field("xe3", "instruction", "3DSTATE_DEPTH_BUFFER", "Surface Pitch", recs[43], 0) == 511, "xml RP Xe3 128B Tile4 depth pitch")
+    verify_header("xe3", "3DSTATE_VS", recs[43], base_dw=8)
+    verify_header("xe3", "3DSTATE_PS", recs[43], base_dw=24)
+    check(get_field("xe3", "instruction", "3DSTATE_VS", "Registers Per Thread", recs[43], 8) == 3, "xml RP Xe3 VS DW3 RPT=3")
+    check(get_field("xe3", "instruction", "3DSTATE_PS", "Registers Per Thread", recs[43], 24) == 3, "xml RP Xe3 PS DW3 RPT=3")
     print(f"PASS: Mesa GenXML XML-driven oracle verified {checks} assertions across gen80..xe3!")
 else:
     print(f"PASS: Embedded GenXML oracle verified {checks} assertions (Mesa GenXML tree not present)")

@@ -8,7 +8,6 @@
 
 module_version 1, 0, 0
 
-import "../mem.asm" as mem
 import "intel/mi_regs.asm" as mi
 import "intel/eu.asm" as eu
 import "intel/cmd.asm" as icmd
@@ -55,7 +54,6 @@ alias classify_pci_id    = be.classify_pci_id
 alias va_bump            = be.va_bump
 
 region core, align=16
-	emit mem.text
 	emit icmd.text
 	emit ics.text
 	emit be.core

@@ -1,7 +1,7 @@
 // std/display/intel.asm — Layer 1: Freestanding Intel Gen9–Xe3 Display Engine Core
-// Covers Gen9 (Skylake–Comet/Apollo/Gemini Lake), Gen11 (Ice Lake),
-// Gen12 (Tiger/Rocket/Alder/Raptor Lake), Xe (Arc Alchemist/Meteor/Lunar/Arrow Lake),
-// Xe2 (Arc Battlemage), and Xe3 (Panther Lake/Wildcat Lake/Nova Lake-U).
+// Covers Gen9 (Skylake–Comet/Broxton/Apollo/Gemini/Amber Lake), Gen11 (Ice/Elkhart/Jasper Lake),
+// Gen12 (Tiger/Rocket/Alder/Raptor Lake, DG1), Xe (Arc Alchemist/Meteor/Arrow Lake),
+// Xe2 (Lunar Lake, Arc Battlemage), and Xe3 (Panther Lake/Wildcat Lake/Nova Lake-U).
 // Note: GOP Universal Plane display floor is Gen9 Skylake (0x19xx); Gen8 Broadwell
 // (0x16xx) uses legacy byte stride (DSPASTRIDE) rather than 64B Universal Plane stride (<< 6).
 // Implements zero-modeset UEFI GOP pipe/plane discovery (Pipes A–C on Gen9/11, A–D on Gen12+),
@@ -30,11 +30,11 @@ ERR_BUSY = -6
 PCI_VENDOR_ID = 0x8086
 
 GEN_UNKNOWN = 0 // advise:ignore enum-opportunity
-GEN_9 = 1 // Skylake, Kaby Lake, Coffee/Comet Lake, Apollo/Gemini Lake
-GEN_11 = 2 // Ice Lake
-GEN_12 = 3 // Tiger Lake, Rocket Lake, Alder Lake, Raptor Lake
-GEN_XE = 4 // Arc Alchemist, Meteor Lake, Lunar Lake, Arrow Lake
-GEN_XE2 = 5 // Arc Battlemage (BMG)
+GEN_9 = 1 // Skylake, Kaby Lake, Coffee/Comet Lake, Broxton/Apollo/Gemini/Amber Lake
+GEN_11 = 2 // Ice Lake, Elkhart Lake, Jasper Lake
+GEN_12 = 3 // Tiger Lake, Rocket Lake, Alder Lake, Raptor Lake, DG1
+GEN_XE = 4 // Arc Alchemist, Meteor Lake, Arrow Lake
+GEN_XE2 = 5 // Lunar Lake (LNL), Arc Battlemage (BMG)
 GEN_XE3 = 6 // Panther Lake (PTL), Wildcat Lake (WCL), Nova Lake-U (NVL-U)
 
 // Display MMIO Register Offsets (within BAR0 GTTMMADR first 2 MiB)
@@ -442,8 +442,40 @@ contract cb_read32
 							ret
 						end
 
-						// Exact / range matches: Arrow Lake (0xB640), Panther Lake (0xB080..0xB0B0),
+						// Exact / range matches: Gen9 BXT (0x0A84, 0x1A84..0x1A85), AML (0x87C0, 0x87CA),
+						// Gen12 DG1 (0x4905..0x4909), Arrow Lake (0xB640), Panther Lake (0xB080..0xB0B0),
 						// Wildcat Lake (0xFD80..0xFD81), Nova Lake-U (0xD740..0xD745)
+						movi @t0, 0x0a84
+						if dev == t0 then
+							r0 = GEN_9
+							ret
+						end
+						movi @t0, 0x1a84
+						if dev >=u t0 then
+							movi @t0, 0x1a85
+							if dev <=u t0 then
+								r0 = GEN_9
+								ret
+							end
+						end
+						movi @t0, 0x87c0
+						if dev == t0 then
+							r0 = GEN_9
+							ret
+						end
+						movi @t0, 0x87ca
+						if dev == t0 then
+							r0 = GEN_9
+							ret
+						end
+						movi @t0, 0x4905
+						if dev >=u t0 then
+							movi @t0, 0x4909
+							if dev <=u t0 then
+								r0 = GEN_12
+								ret
+							end
+						end
 						movi @t0, 0xb640
 						if dev == t0 then
 							r0 = GEN_XE
@@ -490,16 +522,16 @@ contract cb_read32
 							when 0x19, 0x59, 0x3e, 0x9b then
 								r0 = GEN_9
 								ret
-							when 0x8a then
+							when 0x8a, 0x45, 0x4e then
 								r0 = GEN_11
 								ret
 							when 0x9a, 0x4c, 0x46, 0xa7 then
 								r0 = GEN_12
 								ret
-							when 0x56, 0x7d, 0x64 then
+							when 0x56, 0x7d then
 								r0 = GEN_XE
 								ret
-							when 0xe2 then
+							when 0x64, 0xe2 then
 								r0 = GEN_XE2
 								ret
 						end
@@ -1675,6 +1707,7 @@ contract cb_read32
 							mem32[st_s + IntelState.has_edid] = t0:32
 							mem32[st_s + IntelState.edid_len] = t0:32
 							mem32[st_s + IntelState.edid_source] = t0:32
+							mem32[st_s + IntelState.has_dpcd] = t0:32
 
 							// Phase 1: Probe DisplayPort / eDP AUX channels 0..4
 							idx_s = 0
@@ -1717,6 +1750,8 @@ contract cb_read32
 							end
 
 							// Phase 2: Probe Intel PCH GMBUS HDMI/DVI pin pairs (5=DDIB, 4=DDIC, 6=DDID, 1, 2, 3)
+							t0 = 0
+							mem32[st_s + IntelState.has_dpcd] = t0:32
 							idx_s = 0
 							while idx_s <u 6 do
 								match idx_s

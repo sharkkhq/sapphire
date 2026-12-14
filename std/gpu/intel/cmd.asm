@@ -783,10 +783,10 @@ emit_state_base_address:
 emit_compute_walker_gen:
 	do
 		let st @ abi.arg0, desc @ abi.arg1, gen @ abi.arg2
-		let base @ abi.s0, cur @ abi.s1, total_dw @ abi.s2, idd_off @ abi.s3
-		let idx @ abi.arg3, val @ abi.arg4
+		let base @ abi.s0, cur @ abi.s1, total_dw @ abi.s2, idd_off @ abi.s3, lanes_s @ abi.s4
+		let idx @ abi.arg3, val @ abi.arg4, aux @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.lr, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, align 16
 			if st == 0 then
 				res = gt.GPU_ERR_INVALID
 				goto .done
@@ -845,12 +845,15 @@ emit_compute_walker_gen:
 			mem32[base + 12] = val
 
 			// DW4: SIMDSize[31:30] | GenerateLocalID[29] | EmitLocal=XYZ[28:26] | MessageSIMD[18:17]
+			// Encode simd_val in aux[1:0] and Xe2+ SIMD8->SIMT16 promotion flag in aux[8].
 			val = mem32[desc + ComputeWalkerDesc.simd_size]
 			val = val >> 30
 			val = val & 3
+			aux := val
 			if gen >=u mi.IntelGen.XE2 then
 				if val == 0 then
 					val = 1
+					aux = 0x101
 				end
 			end
 			t0 := val
@@ -867,34 +870,68 @@ emit_compute_walker_gen:
 			end
 			mem32[base + 16] = t0
 
-			// DW5: Execution Mask = 0xffffffff
-			movi @val, 0xffffffff
-			mem32[base + 20] = val
-
-			// DW6: ((local_x-1)&0x3ff) | (((local_y-1)&0x3ff)<<10) | (((local_z-1)&0x3ff)<<20)
+			// Compute lanes = max(lx,1) * max(ly,1) * max(lz,1) and DW6 local sizes.
 			val = mem32[desc + ComputeWalkerDesc.local_x]
+			t0 = mem32[desc + ComputeWalkerDesc.local_y]
+			t1 = mem32[desc + ComputeWalkerDesc.local_z]
+			idx := val
+			idx = idx | t0
+			idx = idx | t1
 			if val == 0 then
 				val = 1
 			end
-			val = val - 1
-			val = val & 0x3ff
-			t0 = mem32[desc + ComputeWalkerDesc.local_y]
 			if t0 == 0 then
 				t0 = 1
 			end
+			if t1 == 0 then
+				t1 = 1
+			end
+			lanes_s := val
+			lanes_s = lanes_s * t0
+			lanes_s = lanes_s * t1
+
+			// DW6: ((lx-1)&0x3ff) | (((ly-1)&0x3ff)<<10) | (((lz-1)&0x3ff)<<20)
+			val = val - 1
+			val = val & 0x3ff
 			t0 = t0 - 1
 			t0 = t0 & 0x3ff
 			t0 = t0 << 10
 			val = val | t0
-			t0 = mem32[desc + ComputeWalkerDesc.local_z]
-			if t0 == 0 then
-				t0 = 1
-			end
-			t0 = t0 - 1
-			t0 = t0 & 0x3ff
-			t0 = t0 << 20
-			val = val | t0
+			t1 = t1 - 1
+			t1 = t1 & 0x3ff
+			t1 = t1 << 20
+			val = val | t1
 			mem32[base + 24] = val
+
+			// DW5: Execution Mask for final thread (exact for partial workgroups & Xe2 SIMT16).
+			// If all local_x/y/z were 0 (unspecified), preserve full 0xffffffff mask.
+			if idx == 0 then
+				movi @val, 0xffffffff
+			else
+				t1 := aux
+				t1 = t1 & 3
+				if t1 == 0 then
+					t0 = 7
+					val = 0xff
+				elseif t1 == 1 then
+					t0 = 15
+					movi @val, 0xffff
+				else
+					t0 = 31
+					movi @val, 0xffffffff
+				end
+				t1 := lanes_s
+				t1 = t1 & t0
+				if t1 ~= 0 then
+					val = 1
+					while t1 >u 0 do
+						val = val << 1
+						t1 = t1 - 1
+					end
+					val = val - 1
+				end
+			end
+			mem32[base + 20] = val
 
 			// DW7..DW9: Thread Group ID X/Y/Z Dimensions
 			val = mem32[desc + ComputeWalkerDesc.grid_x]
@@ -910,16 +947,19 @@ emit_compute_walker_gen:
 			val = val & -64
 			mem32[base + idd_off * 4] = val
 
-			// IDD DW2 (Xe3+): Registers Per Thread [30:26] = ((reg_count / 32) - 1) & 0x1f (default 3 = 128 GRFs)
+			// IDD DW2 (Xe3+): Registers Per Thread [30:26] = clamp(((reg_count + 31) >> 5) - 1, 0, 31) (0 -> 3 = 128 GRFs)
 			if gen >=u mi.IntelGen.XE3 then
 				val = mem32[desc + ComputeWalkerDesc.reg_count]
-				if val <u 32 then
+				if val == 0 then
 					t0 = 3
 				else
 					t0 := val
+					t0 = t0 + 31
 					t0 = t0 >> 5
 					t0 = t0 - 1
-					t0 = t0 & 0x1f
+					if t0 >u 31 then
+						t0 = 31
+					end
 				end
 				t0 = t0 << 26
 				idx := idd_off
@@ -936,7 +976,18 @@ emit_compute_walker_gen:
 			mem32[base + idx * 4] = val
 
 			// IDD DW5: Threads[9:0] | Logarithmic SLM[20:16] | BarrierEnable[21] (Gen12.5 only) | NumberOfBarriers[30:28]
-			val = mem32[desc + ComputeWalkerDesc.threads_per_tg]
+			t0 := aux
+			t0 = t0 >> 8
+			if t0 ~= 0 then
+				val := lanes_s
+				val = val + 15
+				val = val >> 4
+				if val == 0 then
+					val = 1
+				end
+			else
+				val = mem32[desc + ComputeWalkerDesc.threads_per_tg]
+			end
 			val = val & 0x3ff
 			t0 = mem32[desc + ComputeWalkerDesc.slm_bytes]
 			if t0 == 0 then

@@ -1060,7 +1060,7 @@ test_pci_classification:
 
 		frame save abi.lr, abi.s0, align 16
 			i_s = 0
-			while i_s <u 21 do
+			while i_s <u 28 do
 				addr @t0, pci_test_vectors
 				t1 := i_s
 				t1 <<= 2
@@ -1656,7 +1656,9 @@ test_gen12_gmbus_edid:
 				invoke fail_step
 			end
 
-			// 4. End-to-end probe_edid falls back cleanly to GMBUS pin 5
+			// 4. End-to-end probe_edid falls back cleanly to GMBUS pin 5 and clears stale has_dpcd
+			t0 = 1
+			mem32[st_s + intel.IntelState.has_dpcd] = t0:32
 			a0 := st_s
 			invoke intel.probe_edid
 			if r0 ~= intel.OK then
@@ -1671,6 +1673,11 @@ test_gen12_gmbus_edid:
 			t0:32 = mem32[st_s + intel.IntelState.edid_port]
 			if t0 ~= 5 then
 				a0 = 220
+				invoke fail_step
+			end
+			t0:32 = mem32[st_s + intel.IntelState.has_dpcd]
+			if t0 ~= 0 then
+				a0 = 221
 				invoke fail_step
 			end
 		end
@@ -2098,16 +2105,23 @@ pci_test_vectors:
 	word 0x9bc8, intel.GEN_9
 	word 0x5a84, intel.GEN_9
 	word 0x3184, intel.GEN_9
+	word 0x0a84, intel.GEN_9
+	word 0x1a84, intel.GEN_9
+	word 0x87c0, intel.GEN_9
+	word 0x87ca, intel.GEN_9
 	word 0x8a52, intel.GEN_11
+	word 0x4551, intel.GEN_11
+	word 0x4e55, intel.GEN_11
 	word 0x9a49, intel.GEN_12
 	word 0x4c8a, intel.GEN_12
 	word 0x46a6, intel.GEN_12
 	word 0xa780, intel.GEN_12
+	word 0x4905, intel.GEN_12
 	word 0x56a0, intel.GEN_XE
 	word 0x7d55, intel.GEN_XE
-	word 0x64a0, intel.GEN_XE
 	word 0x7d67, intel.GEN_XE
 	word 0xb640, intel.GEN_XE
+	word 0x64a0, intel.GEN_XE2
 	word 0xe20b, intel.GEN_XE2
 	word 0xe202, intel.GEN_XE2
 	word 0xb080, intel.GEN_XE3

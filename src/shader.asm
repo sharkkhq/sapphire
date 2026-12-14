@@ -4789,6 +4789,8 @@ lower_target:
 				mem64[meta + SMETA_BUF_CBASE] = t0
 				t0 = mem32[stack + frame.art + shir.ShaderArtifact.user_cbase]
 				mem64[meta + SMETA_USER_CBASE] = t0
+				t0 = mem32[stack + frame.art + shir.ShaderArtifact.flags]
+				mem64[meta + SMETA_BSTACK] = t0
 				r0 = out_buf
 				a2 = mem64[stack + frame.cap_u]
 				goto .lt_ret

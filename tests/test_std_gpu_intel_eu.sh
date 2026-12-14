@@ -375,6 +375,18 @@ body.append(op_asm("SH_OP_STORE_U32", 0, 9, 7, 0))
 body.append(op_asm("SH_OP_END"))
 body.append(lower_all_4())
 
+# W8a: Small SLM size (SH_OP_SHARED_BYTES = 4) must round up to 1 (16B) in flags[23:8], never 0
+body.append(init_asm(8, 1, 1, 1))
+body.append(op_asm("SH_OP_SHARED_BYTES", 0, 0, 0, 4))
+body.append(op_asm("SH_OP_END"))
+body.append(lower_all_4())
+
+# W8b: Barrier without shared memory must still set flags & 1 == 1
+body.append(init_asm(8, 1, 1, 1))
+body.append(op_asm("SH_OP_BARRIER"))
+body.append(op_asm("SH_OP_END"))
+body.append(lower_all_4())
+
 asm = (
     'import "std/elf64_exe.asm" as elf_exe\n'
     'import "std/abi/linux.asm" as sys\n'
@@ -449,7 +461,7 @@ chmod +x "$TMP/gen_a64"
 run_a64 "$TMP/gen_a64" > "$TMP/blobs_a64.bin"
 
 cmp "$TMP/blobs_x64.bin" "$TMP/blobs_a64.bin"
-echo "PASS: x64 & a64 lowered all 32 Intel EU shader blobs byte-identically + all negative/boundary tests passed"
+echo "PASS: x64 & a64 lowered all 40 Intel EU shader blobs byte-identically + all negative/boundary tests passed"
 
 echo "=== [4] Static Silicon Hazard Linter + Multi-Thread Workgroup SIMD8/SIMD16 Execution ==="
 python3 - "$ROOT/tests/intel_eu_emu.py" "$TMP/blobs_x64.bin" <<'PYEOF'
@@ -469,7 +481,7 @@ while pos < len(raw):
     pos += sz
     blobs.append((code, regs, flags, cvec4s))
 
-assert len(blobs) == 32, f"Expected 32 blobs (8 groups x 4 ISAs), got {len(blobs)}"
+assert len(blobs) == 40, f"Expected 40 blobs (10 groups x 4 ISAs), got {len(blobs)}"
 ISAS = [emu.ISA_GEN9, emu.ISA_GEN12, emu.ISA_XE, emu.ISA_XE2]
 
 # W1: Compute XOR + Uniforms + GlobalID + >4 GiB 64-bit VA carry across 2 workgroups
@@ -593,6 +605,19 @@ for i, isa in enumerate(ISAS):
     assert vals[:4] == [3.0, 3.0, 3.0, 3.0], f"W7 {tag} DDX={vals[:4]}"
     assert vals[4:] == [7.0, 7.0, 7.0, 7.0], f"W7 {tag} DDY={vals[4:]}"
 print("  W7 (2x2 Quad DDX=3.0 & DDY=7.0 across all 4 lanes): Gen9/Gen12/Xe/Xe2 exact!")
+
+# W8a/W8b: SLM rounding (SH_OP_SHARED_BYTES=4 -> flags[23:8]==1) & barrier-only flags&1==1
+for i, isa in enumerate(ISAS):
+    tag = emu.ISA_INFO[isa]["name"]
+    code_s, _, flags_s, _ = blobs[32 + i]
+    emu.lint_shader(code_s, isa)
+    assert (flags_s & 1) == 1, f"W8a {tag}: expected flags&1==1, got 0x{flags_s:08x}"
+    assert ((flags_s >> 8) & 0xFFFF) == 1, f"W8a {tag}: expected flags[23:8]==1 for 4B SLM, got {(flags_s >> 8) & 0xFFFF}"
+    code_b, _, flags_b, _ = blobs[36 + i]
+    emu.lint_shader(code_b, isa)
+    assert (flags_b & 1) == 1, f"W8b {tag}: expected flags&1==1 for barrier-only shader, got 0x{flags_b:08x}"
+    assert ((flags_b >> 8) & 0xFFFF) == 0, f"W8b {tag}: expected flags[23:8]==0 for barrier-only shader, got {(flags_b >> 8) & 0xFFFF}"
+print("  W8 (SLM 4B->16B rounding & barrier-only flags&1==1 metadata): Gen9/Gen12/Xe/Xe2 verified!")
 PYEOF
 
 echo "PASS: test_std_gpu_intel_eu.sh"
