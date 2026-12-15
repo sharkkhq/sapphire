@@ -10,11 +10,12 @@ Lua-inspired explicit systems language compiling to deterministic, byte-identica
 ## CLI Workflows
 
 ```bash
-hydro check   <in.hydro> [-t portable|sysv_x64|aapcs64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I <dir>] [-S <dir>]
-hydro compile <in.hydro> -o <out.asm> [--reproducible] [-t <target>] [-I <dir>] [-S <dir>]
-hydro lex|parse <in.hydro> [-o <out>]
+hydro api     <in.hydro|-> [--filter <q>] [--json] [-I <dir>] [-S <dir>]  # inspect typed structs/sizes/enums/functions/consts
+hydro check   <in.hydro|-> [--json] [-t portable|sysv_x64|aapcs64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I <dir>] [-S <dir>]
+hydro compile <in.hydro|-> -o <out.asm> [--reproducible] [-t <target>] [-I <dir>] [-S <dir>]
+hydro lex|parse <in.hydro|-> [-o <out>]
 
-# Full prove + assemble pipeline
+# Full prove + assemble pipeline (query .asm FFI signatures via `sapphire api --search <sym>` / `sapphire api <mod.asm>`)
 hydro compile app.hydro -o app.asm && sapphire check --target sysv_x64,aapcs64 --json app.asm
 sapphire build --target sysv_x64 app.asm -o app
 ```

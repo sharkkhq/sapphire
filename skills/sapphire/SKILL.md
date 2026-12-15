@@ -10,26 +10,37 @@ description: Write, build, prove, format, and introspect Sapphire portable bare-
 ## Agent-First CLI Workflows
 
 ```bash
-# Discover std/ modules & inspect contracts/structs/regions/hydro signatures (~1-2 ms, zero file reads)
-sapphire api [--filter <q>] [--json]              # list/search std/ modules
-sapphire api <file.asm> [--filter <q>] [--json]   # inspect file (auto-resolves std/... & sapphire.toml pkgs)
+# 1. Discover std/ APIs & query compiler truth (zero guessing, 7-18x fewer tokens than full file reads)
+sapphire api --search <sym> [--json]                           # live search across all 291 std/ modules (~29 ms)
+sapphire api [file.asm] [--filter <q>] [--json]                # list std/ or inspect structs/regions/contracts/hydro FFI
+sapphire query abi [--target <abi,...>] [--json]               # authoritative 6-ABI reg map, overlaps, red zone, shadow space
+sapphire query ident <name...> [--json]                        # batch check reserved regs/directives/keywords (exits 1 on conflict)
+sapphire query symbol <file.asm> <sym> [--target <abi>] [--check-unemitted] [--json]
+sapphire query state  <file.asm> <line> [--target <abi>] [--check-unemitted] [--json]  # live ContractState + clobbered_by at line
+sapphire query scope  <file.asm> <line> [--prefix abi.|Mod.|Struct.] [--target <abi>] [--pin-safe] [--json]
 
-# Verify contracts, lint & single-tab fmt (default `check` suppresses [PROVEN] noise, shows only failures!)
-sapphire check --target sysv_x64,aapcs64 --lint --fmt <file.asm>
-sapphire check --target sysv_x64 --check-unemitted --json <lib.asm>   # validate 0-byte-import libraries
-printf '...' | sapphire check --target sysv_x64,aapcs64 --json -      # verify stdin snippets directly
+# 2. Deterministic invariant-preserving scaffolding (outputs verified single-tab .asm to stdout)
+sapphire scaffold routine  <name> [--in 0..6] [--out 0..2] [--save 0..5] [--hydro "<sig>"] [--target <abi>]
+sapphire scaffold struct   <Name> --fields "a:u64,b:u32,c:u8[16]" [--layout c|packed]
+sapphire scaffold module   <name> [--layer L0|L1|L2] [--regions rodata,text]
+sapphire scaffold contract <file.asm> <sym> [--in N] [--out M] [--target <abi>] [--check-unemitted]
 
-# Advisory review & safe autofix
-sapphire advise --diff <file.asm>                 # preview Tier-0/1 autofixes & formatting
-sapphire advise --fix <file.asm>                  # apply safe fixes + single-tab fmt in place
+# 3. Scoped, zero-harness verification (default `check` suppresses [PROVEN] noise; `--only` fails closed on 0 matches)
+sapphire check --target sysv_x64,aapcs64 --lint --fmt [--only <sym,...>] [--json] <file.asm>
+sapphire check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --json <std_lib.asm>
+printf '...' | sapphire check --target sysv_x64,aapcs64 [--base-dir <dir>] --json -
 
-# Build, expand, disassemble, test
+# 4. Advisory review, safe volatile-only contract repair & formatting
+sapphire advise [--fix-contracts] --diff <file.asm>            # preview safe fixes, contract repairs & fmt
+sapphire advise [--fix-contracts] --fix  <file.asm>            # apply safe fixes (never widens callee-saved/x18/body bugs)
+
+# 5. Build, expand, disassemble, test
 sapphire build --target <abi> [--gpu <gpu>] [--emit bin|obj|exe|exe-lib] [-g <out.defogger>] <in.asm> -o <out>
 sapphire test [path|dir] [--target <abi,...>] [--filter <q>] [--json]
 ```
 
 - **Targets (`--target`):** `sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`, `x86`, `aarch64`.
-- **Full contract table:** pass `--contracts` (add `--failures-only` to hide `[PROVEN]` lines).
+- **Full contract table:** pass `--contracts` (add `--failures-only` to hide `[PROVEN]` lines); `--json` includes `actual_clobbers`, `peak_stack`, `stack_net`, `cause_file`/`cause_line`/`cause_symbol`, and safe `"repair"` hints.
 
 ## Core Syntax & Ergonomics
 - **Portable `do ... end` by default** across all 6 ABIs: `abi.arg0..arg5`, `abi.ret0..ret1`, `abi.t0..t1`, `abi.s0..s4`, `abi.lr`, `abi.volatile_gp`, `abi.syscall_clobbers`, `:=` elided copies, `sext32`/`zext*`, `addr.near`, `addr_stack`, `invoke`/`tail_invoke`/`invoke_ind`, bare `sys_trap`.

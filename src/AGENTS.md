@@ -13,7 +13,7 @@ Inherits root `AGENTS.md`. Rules below govern compiler development in `src/`.
 - Pure internal `src/` refactors that do not change accepted language syntax do not touch `bootstrap/`.
 
 ## Subsystem Map
-- **Driver/OS/CLI:** `sapphire.asm`, `sapphire_exe.asm`, `spine.asm`, `cli.asm`, `api.asm`, `test_runner.asm`, `sys.asm`, `os_ruby.asm`, `toml.asm` — keep `sys.asm` and `os_ruby.asm` in parity for `--emit exe` (including `out_json_*` and `State` layout).
+- **Driver/OS/CLI:** `sapphire.asm`, `sapphire_exe.asm`, `spine.asm`, `cli.asm`, `api.asm`, `query.asm`, `scaffold.asm`, `test_runner.asm`, `sys.asm`, `os_ruby.asm`, `toml.asm` — keep `sys.asm`/`os_ruby.asm` and `sapphire.asm`/`sapphire_exe.asm` in parity for `--emit exe` (including `out_json_*` and `State` layout).
 - **Frontend/ABI/portable:** `lexer.asm`, `expr.asm`, `ieee.asm`, `core*.asm`, `ext.asm`, `frames.asm`.
 - **ISA codecs:** `x86_*.asm`, `a64_*.asm` — prefer table-driven `lookup_tbl`/`lookup_tbl_ci` and shared encode/decode `rev_lookup_tbl` over `if`/string ladders.
 - **Shaders:** `shader.asm` → `std/gpu/{shader_ir,adreno/ir3,amd/rdna,apple/msl,intel/eu,nvidia/sass*,spirv}.asm`.
@@ -22,8 +22,9 @@ Inherits root `AGENTS.md`. Rules below govern compiler development in `src/`.
 
 ## Critical Invariants
 - In `ext.asm`, every portable op that clobbers registers or returns (`invoke`, `sys_trap`, native arms) must call `al_clear(ctx)` to preserve `aapcs64` alias-clobber tracking.
-- Run `./sapphire check --target <abi> --failures-only --contracts src/sapphire.asm` **one target per invocation** (`sysv_x64`, `aapcs64`, `darwin_a64`); comma-joining all targets on full `src/sapphire.asm` can exhaust the arena. Use `--json` for structured machine output and `-` for stdin snippets.
-- Grep `tests/difftest/` before renaming internal `src/` labels, and update frozen reference adapters in lockstep if renamed.
+- Run `./sapphire check --target <abi> --failures-only --contracts src/sapphire.asm` **one target per invocation** (`sysv_x64`, `aapcs64`, `darwin_a64`); use `--only <sym> --json` for fast single-routine iteration and `-` for stdin snippets.
+- Append new `struct State` fields at the **end** (mirror in `src/os_ruby.asm`); guard tail-`State` reads in `sys.asm`/`core_decl.asm` against compact `difftest` stubs (`ST_OUT_BUF != 0` or `cur_file == "-"`).
+- Grep `tests/difftest/` before renaming internal `src/` labels or adding cross-module calls, and keep `tests/difftest/wp_contracts.json` + frozen reference stubs in lockstep.
 
 ## Verification
 - **Self-host fixed point:** `make` and `bash tests/test_selfhost.sh`.

@@ -23,6 +23,7 @@ Inherits root `AGENTS.md`. Applies to `tools/hydro/` compiler development and al
 - **Determinism:** `hydro_x64` and `hydro_a64` must emit byte-identical `.asm` (with `--reproducible`, `@hydro-tool` provenance uses a canonical digest; without it, only the `// @hydro-tool ` hash line differs). Never emit host paths, timestamps, or pointers.
 
 ## Build & Verification
-- Build & compile: `make hydro`, then `./hydro compile <in.hydro> -o <out.asm>` (add `--reproducible` for host-independent provenance).
+- Build & compile: `make hydro`, then `./hydro compile <in.hydro|-> -o <out.asm>` (add `--reproducible` for host-independent provenance).
+- Introspect & check: `./hydro api <in.hydro|-> [--filter <q>] [--json]` (typed structs/sizes/enums/functions/consts) and `./hydro check <in.hydro|-> [--json]`.
 - Contracts: `make advise-hydro` (verifies `aapcs64`, `sysv_x64`, and `darwin_a64`).
 - Tests: `make test-hydro` runs only `tests/hydro/run.sh`. For full coverage, run `make check` or `for t in tests/hydro/test_*.sh tests/test_hydro_prov.sh tests/test_std_hydro_ffi_surface.sh; do bash "$t"; done`.
