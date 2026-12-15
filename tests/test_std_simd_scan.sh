@@ -199,6 +199,28 @@ call_teddy2_avx2_or_neon:
 	end
 
 align 4
+call_scan_json_str_best:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.scan_json_str_avx2
+		jmp scan.scan_json_str_simd
+	elseif_arch aarch64
+		b scan.scan_json_str_simd
+	end
+
+align 4
+call_skip_json_ws_best:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.skip_json_ws_avx2
+		jmp scan.skip_json_ws_simd
+	elseif_arch aarch64
+		b scan.skip_json_ws_simd
+	end
+
+align 4
 main:
 	do
 		let mid @ abi.s0, len @ abi.s1, pos @ abi.s2, buf @ abi.s3, i @ abi.s4
@@ -676,6 +698,214 @@ main:
 				a3 = 0
 				movi @a4, 51
 				invoke check_pair
+
+				len += 1
+			end
+
+			// ---- Test D: scan_json_str & skip_json_ws guard-page + parity (lengths 0..140) ----
+			len = 0
+			while len <=u 140 do
+				buf := mid
+				movi @t0, 4096
+				buf += t0
+				buf -= len
+				i = 0
+				while i <u len do
+					// Fill with safe non-escape printable & high UTF-8 bytes (0x20, 'a', 0x80, 0xFF)
+					t0 := i
+					t0 &= 3
+					if t0 == 0 then
+						t1 = 'a'
+					elseif t0 == 1 then
+						t1 = 0x20
+					elseif t0 == 2 then
+						t1 = 0x80
+					else
+						t1 = 0xff
+					end
+					mem8[buf + i] = t1
+					i += 1
+				end
+
+				// D1: All-clean string flush against right PROT_NONE guard page -> must return len
+				a0 := buf
+				a1 := len
+				invoke scan.scan_json_str
+				mem64[stack + frame.sc_idx] = r0
+				if r0 ~= len then
+					movi @a0, 60
+					invoke fail_code
+				end
+
+				a0 := buf
+				a1 := len
+				invoke scan.scan_json_str_simd
+				if r0 ~= len then
+					movi @a0, 61
+					invoke fail_code
+				end
+
+				a0 := buf
+				a1 := len
+				invoke call_scan_json_str_best
+				if r0 ~= len then
+					movi @a0, 62
+					invoke fail_code
+				end
+
+				// D2: Trigger bytes ('"', '\', 0x00, 0x1F) at last byte (len - 1)
+				if len >u 0 then
+					pos := len
+					pos -= 1
+					t0 = '"'
+					mem8[buf + pos] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_simd
+					if r0 ~= pos then
+						movi @a0, 63
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_scan_json_str_best
+					if r0 ~= pos then
+						movi @a0, 64
+						invoke fail_code
+					end
+
+					t0 = '\\'
+					mem8[buf + pos] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_simd
+					if r0 ~= pos then
+						movi @a0, 65
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_scan_json_str_best
+					if r0 ~= pos then
+						movi @a0, 66
+						invoke fail_code
+					end
+
+					t0 = 0x1f
+					mem8[buf + pos] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_simd
+					if r0 ~= pos then
+						movi @a0, 67
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_scan_json_str_best
+					if r0 ~= pos then
+						movi @a0, 68
+						invoke fail_code
+					end
+
+					t0 = 0x00
+					mem8[buf + pos] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.scan_json_str_simd
+					if r0 ~= pos then
+						movi @a0, 69
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_scan_json_str_best
+					if r0 ~= pos then
+						movi @a0, 70
+						invoke fail_code
+					end
+				end
+
+				// D3: skip_json_ws all-whitespace (cycling 0x20, 0x09, 0x0A, 0x0D) flush against right guard page
+				i = 0
+				while i <u len do
+					t0 := i
+					t0 &= 3
+					if t0 == 0 then
+						t1 = 0x20
+					elseif t0 == 1 then
+						t1 = 0x09
+					elseif t0 == 2 then
+						t1 = 0x0a
+					else
+						t1 = 0x0d
+					end
+					mem8[buf + i] = t1
+					i += 1
+				end
+
+				a0 := buf
+				a1 := len
+				invoke scan.skip_json_ws
+				if r0 ~= len then
+					movi @a0, 71
+					invoke fail_code
+				end
+
+				a0 := buf
+				a1 := len
+				invoke scan.skip_json_ws_simd
+				if r0 ~= len then
+					movi @a0, 72
+					invoke fail_code
+				end
+
+				a0 := buf
+				a1 := len
+				invoke call_skip_json_ws_best
+				if r0 ~= len then
+					movi @a0, 73
+					invoke fail_code
+				end
+
+				// D4: non-ws at last byte (0x0B, 0x0C, '{')
+				if len >u 0 then
+					pos := len
+					pos -= 1
+					t0 = 0x0b
+					mem8[buf + pos] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.skip_json_ws_simd
+					if r0 ~= pos then
+						movi @a0, 74
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_skip_json_ws_best
+					if r0 ~= pos then
+						movi @a0, 75
+						invoke fail_code
+					end
+
+					t0 = '{'
+					mem8[buf + pos] = t0
+					a0 := buf
+					a1 := len
+					invoke scan.skip_json_ws_simd
+					if r0 ~= pos then
+						movi @a0, 76
+						invoke fail_code
+					end
+					a0 := buf
+					a1 := len
+					invoke call_skip_json_ws_best
+					if r0 ~= pos then
+						movi @a0, 77
+						invoke fail_code
+					end
+				end
 
 				len += 1
 			end

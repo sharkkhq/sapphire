@@ -122,6 +122,24 @@ contract teddy_2mask_scalar
 	stack_net 0
 end
 
+// hydro: function scan_json_str(ptr: *const u8, len: usize): usize
+contract scan_json_str
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function skip_json_ws(ptr: *const u8, len: usize): usize
+contract skip_json_ws
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
 // ============================================================================
 // Contracts — Layer 1 SIMD (AArch64 ASIMD / x86-64 SSE2 + SSE4.1 + AVX2)
 // ============================================================================
@@ -172,6 +190,22 @@ if_arch aarch64
 		inputs    x0, x1, x2
 		outputs   x0, x1
 		clobbers  x2..x11, v0..v7, v16..v21, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function scan_json_str_simd(ptr: *const u8, len: usize): usize
+	contract scan_json_str_simd
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x2..x7, v0..v6, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function skip_json_ws_simd(ptr: *const u8, len: usize): usize
+	contract skip_json_ws_simd
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x2..x7, v0..v6, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -261,6 +295,34 @@ elseif_arch x86_64
 			stack_max 0
 			stack_net 0
 		end
+		contract _scan_json_str_simd_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _skip_json_ws_simd_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _scan_json_str_avx2_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _skip_json_ws_avx2_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
 		contract find_byte
 			inputs    rcx, rdx, r8
 			outputs   rax, rdx
@@ -343,6 +405,34 @@ elseif_arch x86_64
 			outputs   rax, rdx
 			clobbers  rcx, r8..r11, ymm0..ymm5, flags
 			stack_max 80
+			stack_net 0
+		end
+		contract scan_json_str_simd
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract skip_json_ws_simd
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_json_str_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract skip_json_ws_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 40
 			stack_net 0
 		end
 	else
@@ -442,6 +532,38 @@ elseif_arch x86_64
 			stack_max 0
 			stack_net 0
 		end
+		// hydro: function scan_json_str_simd(ptr: *const u8, len: usize): usize
+		contract scan_json_str_simd
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function skip_json_ws_simd(ptr: *const u8, len: usize): usize
+		contract skip_json_ws_simd
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function scan_json_str_avx2(ptr: *const u8, len: usize): usize
+		contract scan_json_str_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function skip_json_ws_avx2(ptr: *const u8, len: usize): usize
+		contract skip_json_ws_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
 	end
 end
 
@@ -481,6 +603,30 @@ _byte_freq:
 _mask_0f_16:
 	byte 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f
 	byte 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f
+_jstr_qt_16:
+	byte 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22
+	byte 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22
+_jstr_bs_16:
+	byte 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c
+	byte 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c
+_jstr_ctl_16:
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+_ws_20_16:
+	byte 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20
+	byte 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20
+_ws_09_16:
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+_ws_0a_16:
+	byte 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a
+	byte 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a
+_ws_0d_16:
+_ws_0d_32:
+	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
+	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
+	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
+	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
 end
 
 // ============================================================================
@@ -866,6 +1012,56 @@ teddy_2mask_scalar:
 			r1 = 0
 			.done:
 		end
+		ret
+	end
+
+align 4
+scan_json_str: // advise:ignore prefix-stutter
+	do
+		let ptr @ abi.arg0, len @ abi.arg1
+		let r0 @ abi.ret0, i @ abi.t0, c @ abi.t1
+		i = 0
+		while i <u len do
+			c = mem8[ptr + i]
+			if c <u 0x20 then
+				r0 := i
+				ret
+			end
+			if c == '"' then
+				r0 := i
+				ret
+			end
+			if c == '\\' then
+				r0 := i
+				ret
+			end
+			i += 1
+		end
+		r0 := len
+		ret
+	end
+
+align 4
+skip_json_ws:
+	do
+		let ptr @ abi.arg0, len @ abi.arg1
+		let r0 @ abi.ret0, i @ abi.t0, c @ abi.t1
+		i = 0
+		while i <u len do
+			c = mem8[ptr + i]
+			if c ~= 0x20 then
+				if c ~= 0x09 then
+					if c ~= 0x0a then
+						if c ~= 0x0d then
+							r0 := i
+							ret
+						end
+					end
+				end
+			end
+			i += 1
+		end
+		r0 := len
 		ret
 	end
 
@@ -1334,6 +1530,132 @@ if_arch aarch64
 		mov x1, 0
 		ret
 
+		align 4
+		// scan_json_str_simd(x0=ptr, x1=len) -> x0=offset (0..len)
+	scan_json_str_simd: // advise:ignore prefix-stutter
+		mov x3, x0
+		mov x4, x1
+		cmp x4, 16
+		b.lo .b1
+		mov w2, 0x22
+		dup v0.16b, w2
+		mov w2, 0x5c
+		dup v1.16b, w2
+		mov w2, 0x20
+		dup v2.16b, w2
+	.q16:
+		cmp x4, 16
+		b.lo .b1
+		ldr q3, [x3]
+		cmeq v4.16b, v3.16b, v0.16b
+		cmeq v5.16b, v3.16b, v1.16b
+		cmhi v6.16b, v2.16b, v3.16b
+		orr v4.16b, v4.16b, v5.16b
+		orr v4.16b, v4.16b, v6.16b
+		umov x5, v4.d[0]
+		umov x6, v4.d[1]
+		orr x7, x5, x6
+		cbnz x7, .found_vec
+		add x3, x3, 16
+		sub x4, x4, 16
+		b .q16
+	.found_vec:
+		sub x3, x3, x0
+		cbnz x5, .found_lane
+		add x3, x3, 8
+		mov x5, x6
+	.found_lane:
+		rbit x5, x5
+		clz x5, x5
+		lsr x5, x5, 3
+		add x0, x3, x5
+		ret
+	.b1:
+		cbz x4, .not_found
+		ldrb w5, [x3]
+		cmp w5, 0x20
+		b.lo .found_scalar
+		cmp w5, 0x22
+		b.eq .found_scalar
+		cmp w5, 0x5c
+		b.eq .found_scalar
+		add x3, x3, 1
+		sub x4, x4, 1
+		b .b1
+	.found_scalar:
+		sub x0, x3, x0
+		ret
+	.not_found:
+		mov x0, x1
+		ret
+
+		align 4
+		// skip_json_ws_simd(x0=ptr, x1=len) -> x0=offset (0..len)
+	skip_json_ws_simd:
+		mov x3, x0
+		mov x4, x1
+		cmp x4, 16
+		b.lo .b1
+		mov w2, 0x20
+		dup v0.16b, w2
+		mov w2, 0x09
+		dup v1.16b, w2
+		mov w2, 0x0a
+		dup v2.16b, w2
+		mov w2, 0x0d
+		dup v3.16b, w2
+	.q16:
+		cmp x4, 16
+		b.lo .b1
+		ldr q4, [x3]
+		cmeq v5.16b, v4.16b, v0.16b
+		cmeq v6.16b, v4.16b, v1.16b
+		orr v5.16b, v5.16b, v6.16b
+		cmeq v6.16b, v4.16b, v2.16b
+		orr v5.16b, v5.16b, v6.16b
+		cmeq v6.16b, v4.16b, v3.16b
+		orr v5.16b, v5.16b, v6.16b
+		mvn v5.16b, v5.16b
+		umov x5, v5.d[0]
+		umov x6, v5.d[1]
+		orr x7, x5, x6
+		cbnz x7, .found_vec
+		add x3, x3, 16
+		sub x4, x4, 16
+		b .q16
+	.found_vec:
+		sub x3, x3, x0
+		cbnz x5, .found_lane
+		add x3, x3, 8
+		mov x5, x6
+	.found_lane:
+		rbit x5, x5
+		clz x5, x5
+		lsr x5, x5, 3
+		add x0, x3, x5
+		ret
+	.b1:
+		cbz x4, .all_ws
+		ldrb w5, [x3]
+		cmp w5, 0x20
+		b.eq .next_b1
+		cmp w5, 0x09
+		b.eq .next_b1
+		cmp w5, 0x0a
+		b.eq .next_b1
+		cmp w5, 0x0d
+		b.ne .found_scalar
+	.next_b1:
+		add x3, x3, 1
+		sub x4, x4, 1
+		b .b1
+	.found_scalar:
+		sub x0, x3, x0
+		ret
+	.all_ws:
+		mov x0, x1
+		ret
+
 	end
 end
 
@@ -1390,6 +1712,28 @@ if_arch x86_64
 			mov rsi, rdx
 			mov rdx, r8
 			call _find_mem_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		scan_json_str_simd: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_json_str_simd_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		skip_json_ws_simd:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _skip_json_ws_simd_sysv
 			add rsp, 8
 			pop rsi
 			pop rdi
@@ -1730,6 +2074,122 @@ if_arch x86_64
 		xor eax, eax
 		xor edx, edx
 		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_json_str_simd_sysv:
+		else
+		scan_json_str_simd: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 16
+		jb .b1
+		movdqa xmm0, oword [rip + _jstr_qt_16]
+		movdqa xmm1, oword [rip + _jstr_bs_16]
+		movdqa xmm2, oword [rip + _jstr_ctl_16]
+	.q16:
+		cmp rcx, 16
+		jb .b1
+		movdqu xmm3, oword [rdi + r8]
+		movdqa xmm4, xmm3
+		pminub xmm4, xmm2
+		pcmpeqb xmm4, xmm3
+		movdqa xmm5, xmm3
+		pcmpeqb xmm5, xmm0
+		pcmpeqb xmm3, xmm1
+		por xmm4, xmm5
+		por xmm4, xmm3
+		pmovmskb eax, xmm4
+		test eax, eax
+		jnz .found_vec
+		add r8, 16
+		sub rcx, 16
+		jmp .q16
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		ret
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x20
+		jb .found_scalar
+		cmp eax, 0x22
+		je .found_scalar
+		cmp eax, 0x5c
+		je .found_scalar
+		add r8, 1
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ok:
+		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_skip_json_ws_simd_sysv:
+		else
+		skip_json_ws_simd:
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 16
+		jb .b1
+		movdqa xmm0, oword [rip + _ws_20_16]
+		movdqa xmm1, oword [rip + _ws_09_16]
+		movdqa xmm2, oword [rip + _ws_0a_16]
+	.q16:
+		cmp rcx, 16
+		jb .b1
+		movdqu xmm3, oword [rdi + r8]
+		movdqa xmm4, xmm3
+		pcmpeqb xmm4, xmm0
+		movdqa xmm5, xmm3
+		pcmpeqb xmm5, xmm1
+		por xmm4, xmm5
+		movdqa xmm5, xmm3
+		pcmpeqb xmm5, xmm2
+		por xmm4, xmm5
+		pcmpeqb xmm3, oword [rip + _ws_0d_16]
+		por xmm4, xmm3
+		pmovmskb eax, xmm4
+		not eax
+		and eax, 0xffff
+		jnz .found_vec
+		add r8, 16
+		sub rcx, 16
+		jmp .q16
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		ret
+	.b1:
+		test rcx, rcx
+		jz .all_ws
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x20
+		je .next_b1
+		cmp eax, 0x09
+		je .next_b1
+		cmp eax, 0x0a
+		je .next_b1
+		cmp eax, 0x0d
+		jne .found_scalar
+	.next_b1:
+		add r8, 1
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ws:
+		mov rax, rsi
+		ret
 	end
 
 	region text_sse41, requires=sse41, align=16
@@ -2027,6 +2487,28 @@ if_arch x86_64
 			vmovdqu xmm7, oword [rsp + 16]
 			vmovdqu xmm6, oword [rsp]
 			add rsp, 56
+			pop rsi
+			pop rdi
+			ret
+		scan_json_str_avx2: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_json_str_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		skip_json_ws_avx2:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _skip_json_ws_avx2_sysv
+			add rsp, 8
 			pop rsi
 			pop rdi
 			ret
@@ -2523,6 +3005,123 @@ if_arch x86_64
 	.miss:
 		xor eax, eax
 		xor edx, edx
+		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_json_str_avx2_sysv:
+		else
+		scan_json_str_avx2: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 32
+		jb .b1
+		vbroadcasti128 ymm0, oword [rip + _jstr_qt_16]
+		vbroadcasti128 ymm1, oword [rip + _jstr_bs_16]
+		vbroadcasti128 ymm2, oword [rip + _jstr_ctl_16]
+	.q32:
+		cmp rcx, 32
+		jb .tail
+		vmovdqu ymm3, yword [rdi + r8]
+		vpminub ymm4, ymm3, ymm2
+		vpcmpeqb ymm4, ymm4, ymm3
+		vpcmpeqb ymm5, ymm3, ymm0
+		vpcmpeqb ymm3, ymm3, ymm1
+		vpor ymm4, ymm4, ymm5
+		vpor ymm4, ymm4, ymm3
+		vpmovmskb eax, ymm4
+		test eax, eax
+		jnz .found_vec
+		add r8, 32
+		sub rcx, 32
+		jmp .q32
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		vzeroupper
+		ret
+	.tail:
+		vzeroupper
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x20
+		jb .found_scalar
+		cmp eax, 0x22
+		je .found_scalar
+		cmp eax, 0x5c
+		je .found_scalar
+		add r8, 1
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ok:
+		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_skip_json_ws_avx2_sysv:
+		else
+		skip_json_ws_avx2:
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 32
+		jb .b1
+		vbroadcasti128 ymm0, oword [rip + _ws_20_16]
+		vbroadcasti128 ymm1, oword [rip + _ws_09_16]
+		vbroadcasti128 ymm2, oword [rip + _ws_0a_16]
+	.q32:
+		cmp rcx, 32
+		jb .tail
+		vmovdqu ymm3, yword [rdi + r8]
+		vpcmpeqb ymm4, ymm3, ymm0
+		vpcmpeqb ymm5, ymm3, ymm1
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqb ymm5, ymm3, ymm2
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqb ymm5, ymm3, yword [rip + _ws_0d_32]
+		vpor ymm4, ymm4, ymm5
+		vpmovmskb eax, ymm4
+		not eax
+		test eax, eax
+		jnz .found_vec
+		add r8, 32
+		sub rcx, 32
+		jmp .q32
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		vzeroupper
+		ret
+	.tail:
+		vzeroupper
+	.b1:
+		test rcx, rcx
+		jz .all_ws
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x20
+		je .next_b1
+		cmp eax, 0x09
+		je .next_b1
+		cmp eax, 0x0a
+		je .next_b1
+		cmp eax, 0x0d
+		jne .found_scalar
+	.next_b1:
+		add r8, 1
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ws:
+		mov rax, rsi
 		ret
 	end
 end
