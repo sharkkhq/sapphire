@@ -581,6 +581,185 @@ else
 fi
 expect_grep "check unproven-only summary" '^# check summary: 0 proven, 0 violated, 1 unproven, 1 findings$' "$OUT8"
 
+echo "==> Test 5: PIC-safe relative jump tables (dword/word lbl - tbl) on x86_64 & aarch64..."
+cat > "$SCRATCH/jt_rel_x64.asm" << 'EOF'
+bits 64
+
+contract rel_dispatch_ok
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rel_word_ok
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rel_dispatch_viol
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rel_dispatch_bad_base
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+region rodata, align=4
+rel_tbl_ok:
+    dword (rel_ok_c0 - rel_tbl_ok)
+    dword (rel_ok_c1 - rel_tbl_ok)
+
+rel_tbl_word:
+    word (rel_w_c0 - rel_tbl_word)
+    word (rel_w_c1 - rel_tbl_word)
+
+rel_tbl_viol:
+    dword (rel_v_c0 - rel_tbl_viol)
+    dword (rel_v_c1 - rel_tbl_viol)
+
+rel_tbl_bad_base:
+    dword (rel_bb_c0 - rw_base)
+end
+
+region data, align=4
+rw_base:
+    dword 0
+end
+
+region text, align=16
+rel_dispatch_ok:
+    lea rcx, [rel rel_tbl_ok]
+    movsxd rax, dword [rcx + rdi*4]
+    add rax, rcx
+    jmp rax  // advise:jumptable rel_tbl_ok
+rel_ok_c0:
+    mov eax, 1
+    ret
+rel_ok_c1:
+    mov eax, 2
+    ret
+
+rel_word_ok:
+    lea rcx, [rel rel_tbl_word]
+    movsx rax, word [rcx + rdi*2]
+    add rax, rcx
+    jmp rax  // advise:jumptable rel_tbl_word
+rel_w_c0:
+    mov eax, 10
+    ret
+rel_w_c1:
+    mov eax, 20
+    ret
+
+rel_dispatch_viol:
+    lea rcx, [rel rel_tbl_viol]
+    movsxd rax, dword [rcx + rdi*4]
+    add rax, rcx
+    jmp rax  // advise:jumptable rel_tbl_viol
+rel_v_c0:
+    mov eax, 1
+    ret
+rel_v_c1:
+    mov r9, rdi
+    mov eax, 2
+    ret
+
+rel_dispatch_bad_base:
+    lea rcx, [rel rel_tbl_bad_base]
+    movsxd rax, dword [rcx + rdi*4]
+    add rax, rcx
+    jmp rax  // advise:jumptable rel_tbl_bad_base
+rel_bb_c0:
+    mov eax, 1
+    ret
+end
+
+emit text
+emit rodata
+emit data
+EOF
+
+OUT9="$(nice -n 10 "$SAPPHIRE" advise --target sysv_x64 --contracts "$SCRATCH/jt_rel_x64.asm" 2>&1 || true)"
+expect_grep "rel_dispatch_ok PROVEN"         '^\[PROVEN  \] jt_rel_x64\.rel_dispatch_ok ' "$OUT9"
+expect_grep "rel_word_ok PROVEN"             '^\[PROVEN  \] jt_rel_x64\.rel_word_ok ' "$OUT9"
+expect_grep "rel_dispatch_viol VIOLATED"     '^\[VIOLATED\] jt_rel_x64\.rel_dispatch_viol ' "$OUT9"
+expect_grep "rel_dispatch_bad_base UNPROVEN" '^\[UNPROVEN\] jt_rel_x64\.rel_dispatch_bad_base ' "$OUT9"
+
+cat > "$SCRATCH/jt_rel_a64.asm" << 'EOF'
+contract a64_rel_ok
+    inputs    x0
+    outputs   x0
+    clobbers  x1, x2
+    stack_max 0
+    stack_net 0
+end
+
+contract a64_rel_viol
+    inputs    x0
+    outputs   x0
+    clobbers  x1, x2
+    stack_max 0
+    stack_net 0
+end
+
+region rodata, align=4
+a64_rel_tbl_ok:
+    dword (a64_rel_c0 - a64_rel_tbl_ok)
+    dword (a64_rel_c1 - a64_rel_tbl_ok)
+
+a64_rel_tbl_viol:
+    dword (a64_rel_v0 - a64_rel_tbl_viol)
+    dword (a64_rel_v1 - a64_rel_tbl_viol)
+end
+
+region text, align=4
+a64_rel_ok:
+    adr x1, a64_rel_tbl_ok
+    ldrsw x2, [x1, x0, lsl 2]
+    add x0, x1, x2
+    br x0  // advise:jumptable a64_rel_tbl_ok
+a64_rel_c0:
+    mov x0, 1
+    ret
+a64_rel_c1:
+    mov x0, 2
+    ret
+
+a64_rel_viol:
+    adr x1, a64_rel_tbl_viol
+    ldrsw x2, [x1, x0, lsl 2]
+    add x0, x1, x2
+    br x0  // advise:jumptable a64_rel_tbl_viol
+a64_rel_v0:
+    mov x0, 1
+    ret
+a64_rel_v1:
+    mov x9, x0
+    mov x0, 2
+    ret
+end
+
+emit text
+emit rodata
+EOF
+
+OUT10="$(nice -n 10 "$SAPPHIRE" advise --target aarch64 --contracts "$SCRATCH/jt_rel_a64.asm" 2>&1 || true)"
+expect_grep "a64_rel_ok PROVEN"     '^\[PROVEN  \] jt_rel_a64\.a64_rel_ok ' "$OUT10"
+expect_grep "a64_rel_viol VIOLATED" '^\[VIOLATED\] jt_rel_a64\.a64_rel_viol ' "$OUT10"
+
 echo "=== Summary: $pass passed, $fail failed ==="
 if [ "$fail" -ne 0 ]; then
     exit 1

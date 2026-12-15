@@ -7803,7 +7803,7 @@ cc_try_jumptable:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, st @ abi.s1, cur_si @ abi.s2, items @ abi.s3, idx @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], tbl_si: u64, entry_reg: u64, total: u64, dst: u64, icnt: u64, regp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], tbl_si: u64, entry_reg: u64, tbl_reg: u64, total: u64, dst: u64, icnt: u64, regp: u64, expr_p: u64), align 16
 			ccc = a0
 			st = mem64[ccc + CCC_ST]
 			t0 = 0
@@ -7866,6 +7866,7 @@ cc_try_jumptable:
 			a0 = t1
 			invoke core.stmt_ptr
 			t0 = mem64[r0 + sapphire.SN_SRC_REG]
+			mem64[stack + frame.tbl_reg] = t0
 			if t0 >=s 0 then
 				a0 = t0
 				invoke core.reg_ptr
@@ -7933,8 +7934,51 @@ cc_try_jumptable:
 			if t0 ~= 0 then
 				goto .cjt_bad
 			end
-			a0 = mem64[stack + frame.dst]
 			a1 = mem64[t1 + sapphire.DI_PTR]
+			if a1 == 0 then
+				goto .cjt_bad
+			end
+			mem64[stack + frame.expr_p] = a1
+			t0 = mem64[a1 + sapphire.EX_KIND]
+			if t0 == sapphire.EXPR_BINARY then
+				t0 = mem64[a1 + sapphire.EX_OP]
+				if t0 ~= sapphire.TOK_MINUS then
+					goto .cjt_bad
+				end
+				// PIC-safe relative entry (target_lbl - base_lbl): validate base_lbl in table's read-only region
+				a0 = mem64[stack + frame.dst]
+				a1 = mem64[a1 + sapphire.EX_B]
+				invoke advise.resolve_expr_to_label_sym
+				if r0 <s 0 then
+					goto .cjt_bad
+				end
+				mem64[stack + frame.regp] = r0      // reuse regp for base_sym
+				a0 := r0
+				invoke core.sym_ptr
+				t0 = mem64[r0 + sapphire.SM_ADDR_DEF]
+				if t0 == 0 then
+					goto .cjt_bad
+				end
+				t0 = mem64[stack + frame.regp]
+				t1 = mem64[ccc + CCC_SYM2STMT]
+				a0 = mem64[t1 + t0 * 8]             // base_stmt_idx
+				if a0 <s 0 then
+					goto .cjt_bad
+				end
+				t1 = mem64[ccc + CCC_STMT_LEN]
+				if a0 >=s t1 then
+					goto .cjt_bad
+				end
+				invoke core.stmt_ptr
+				t0 = mem64[r0 + sapphire.SN_SRC_REG]
+				t1 = mem64[stack + frame.tbl_reg]
+				if t0 ~= t1 then
+					goto .cjt_bad
+				end
+				t0 = mem64[stack + frame.expr_p]
+				a1 = mem64[t0 + sapphire.EX_A]
+			end
+			a0 = mem64[stack + frame.dst]
 			invoke advise.resolve_expr_to_label_sym
 			if r0 <s 0 then
 				goto .cjt_bad
@@ -8012,6 +8056,10 @@ cc_try_jumptable:
 			t1 += items
 			a0 = mem64[stack + frame.dst]
 			a1 = mem64[t1 + sapphire.DI_PTR]
+			t0 = mem64[a1 + sapphire.EX_KIND]
+			if t0 == sapphire.EXPR_BINARY then
+				a1 = mem64[a1 + sapphire.EX_A]
+			end
 			invoke advise.resolve_expr_to_label_sym
 			t0 = mem64[ccc + CCC_SYM2STMT]
 			a1 = mem64[t0 + r0 * 8]
