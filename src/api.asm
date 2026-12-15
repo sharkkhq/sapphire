@@ -1,0 +1,1651 @@
+// src/api.asm — Fast native module, contract, and stdlib API introspection (`sapphire api`)
+// Portable across sysv_x64, aapcs64, and darwin_a64; 100% contract-verified, zero artificial caps.
+
+// ============================================================================
+// Item Record Layout (96 bytes, dynamically grown array)
+// ============================================================================
+
+enum ApiKind
+	REGION
+	EXPORT
+	ALIAS
+	STRUCT
+	ENUM
+	CONTRACT
+end
+assert ApiKind.COUNT == 6
+
+struct ApiItem
+	kind:       u64     // +0  ApiKind.*
+	line:       u64     // +8  1-based source line
+	name:       u64     // +16 primary name/header cstr
+	extra:      u64     // +24 secondary text (region attrs / alias target / struct fields / enum variants / hydro sig)
+	in_str:     u64     // +32 contract inputs cstr (or 0)
+	out_str:    u64     // +40 contract outputs cstr (or 0)
+	clob_str:   u64     // +48 contract clobbers cstr (or 0)
+	smax_str:   u64     // +56 contract stack_max cstr (or 0)
+	snet_str:   u64     // +64 contract stack_net cstr (or 0)
+	flags:      u64     // +72 bit0=callback, bit1=noreturn
+end
+assert ApiItem.SIZE == 80
+
+AF_CALLBACK = 1
+AF_NORETURN = 2
+
+struct ApiList
+	items: u64          // +0  ApiItem*
+	len:   u64          // +8
+	cap:   u64          // +16
+	ver:   u64          // +24 module_version cstr (or 0)
+end
+assert ApiList.SIZE == 32
+
+// ============================================================================
+// Contracts
+// ============================================================================
+
+contract _has_substr_ci
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _starts_kw
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _trim_slice
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _strip_comment
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _dup_slice
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _join_cstr
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _push_item
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _resolve_api_path
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _item_matches_filter
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _scan_source
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _emit_api_json
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _emit_api_text
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _run_std_list
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract run_api_cmd
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+// ============================================================================
+// Helpers
+// ============================================================================
+
+align 4
+// _has_substr_ci(arg0=haystack_cstr, arg1=needle_cstr) -> ret0=1 if needle in haystack (case-insensitive)
+_has_substr_ci:
+	do
+		let hay @ abi.arg0, ndl @ abi.arg1, i @ abi.arg2, j @ abi.arg3
+		let c1 @ abi.t0, c2 @ abi.t1, res @ abi.ret0
+		if ndl == 0 then
+			res = 1
+			ret
+		end
+		c2:32 = mem8[ndl]
+		if c2:32 == 0 then
+			res = 1
+			ret
+		end
+		if hay == 0 then
+			res = 0
+			ret
+		end
+		i = 0
+		while hay == hay do
+			c1:32 = mem8[hay + i]
+			if c1:32 == 0 then
+				res = 0
+				ret
+			end
+			j = 0
+			while hay == hay do
+				c2:32 = mem8[ndl + j]
+				if c2:32 == 0 then
+					res = 1
+					ret
+				end
+				c1 = i
+				c1 += j
+				c1:32 = mem8[hay + c1]
+				if c1:32 == 0 then
+					res = 0
+					ret
+				end
+				if c1:32 >=u 'A' then
+					if c1:32 <=u 'Z' then
+						c1 += 32
+					end
+				end
+				if c2:32 >=u 'A' then
+					if c2:32 <=u 'Z' then
+						c2 += 32
+					end
+				end
+				if c1:32 ~= c2:32 then
+					break
+				end
+				j += 1
+			end
+			i += 1
+		end
+		res = 0
+		ret
+	end
+
+align 4
+// _starts_kw(arg0=ptr, arg1=end, arg2=kw_cstr) -> ret0=ptr_after_kw_and_ws (or 0 if no word-boundary match)
+_starts_kw:
+	do
+		let ptr @ abi.arg0, endp @ abi.arg1, kw @ abi.arg2, i @ abi.arg3
+		let c1 @ abi.t0, c2 @ abi.t1, res @ abi.ret0
+		i = 0
+		while ptr == ptr do
+			c2:32 = mem8[kw + i]
+			if c2:32 == 0 then
+				break
+			end
+			c1 = ptr
+			c1 += i
+			if c1 >=u endp then
+				res = 0
+				ret
+			end
+			c1:32 = mem8[c1]
+			if c1:32 ~= c2:32 then
+				res = 0
+				ret
+			end
+			i += 1
+		end
+		res := ptr
+		res += i
+		if res <u endp then
+			c1:32 = mem8[res]
+			// Must end at whitespace, ',', ':', or end-of-slice (not ident char)
+			if c1:32 ~= ' ' then
+				if c1:32 ~= 9 then
+					if c1:32 ~= ',' then
+						if c1:32 ~= ':' then
+							res = 0
+							ret
+						end
+					end
+				end
+			end
+			while res <u endp do
+				c1:32 = mem8[res]
+				if c1:32 == ' ' then
+					res += 1
+				elseif c1:32 == 9 then
+					res += 1
+				else
+					break
+				end
+			end
+		end
+		ret
+	end
+
+align 4
+// _trim_slice(arg0=ptr, arg1=end) -> ret0=new_ptr, ret1=new_end
+_trim_slice:
+	do
+		let ptr @ abi.arg0, endp @ abi.arg1, tmp @ abi.arg2, c @ abi.t0
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		while ptr <u endp do
+			c:32 = mem8[ptr]
+			if c:32 == ' ' then
+				ptr += 1
+			elseif c:32 == 9 then
+				ptr += 1
+			elseif c:32 == 13 then
+				ptr += 1
+			else
+				break
+			end
+		end
+		while endp >u ptr do
+			tmp = endp
+			tmp -= 1
+			c:32 = mem8[tmp]
+			if c:32 == ' ' then
+				endp = tmp
+			elseif c:32 == 9 then
+				endp = tmp
+			elseif c:32 == 13 then
+				endp = tmp
+			else
+				break
+			end
+		end
+		r0 := ptr
+		r1 := endp
+		ret
+	end
+
+align 4
+// _strip_comment(arg0=ptr, arg1=end) -> ret0=new_end (stops at unquoted //)
+_strip_comment:
+	do
+		let ptr @ abi.arg0, endp @ abi.arg1, cur @ abi.arg2, inq @ abi.arg3
+		let c1 @ abi.t0, c2 @ abi.t1, res @ abi.ret0
+		cur = ptr
+		inq = 0
+		while cur <u endp do
+			c1:32 = mem8[cur]
+			if inq ~= 0 then
+				if c1:32 == '\\' then
+					cur += 2
+					continue
+				end
+				if c1:32 == inq:32 then
+					inq = 0
+				end
+				cur += 1
+			else
+				if c1:32 == '"' then
+					inq = '"'
+					cur += 1
+				elseif c1:32 == '\'' then
+					inq = '\''
+					cur += 1
+				elseif c1:32 == '/' then
+					c2 = cur
+					c2 += 1
+					if c2 <u endp then
+						c2:32 = mem8[c2]
+						if c2:32 == '/' then
+							res := cur
+							ret
+						end
+					end
+					cur += 1
+				else
+					cur += 1
+				end
+			end
+		end
+		res := endp
+		ret
+	end
+
+align 4
+// _dup_slice(arg0=ptr, arg1=end) -> ret0=arena NUL-terminated cstr
+_dup_slice:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let ptr @ abi.s0, n @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			ptr = a0
+			n = a1
+			n -= a0
+			a0 = n
+			a0 += 1
+			invoke sys.alloc
+			t0 = 0
+			while t0 <u n do
+				a1:32 = mem8[ptr + t0]
+				mem8[r0 + t0] = a1:32
+				t0 += 1
+			end
+			t0 = 0
+			mem8[r0 + n] = t0:32
+		end
+		ret
+	end
+
+align 4
+// _join_cstr(arg0=a_or_0, arg1=sep_cstr, arg2=b_cstr) -> ret0=joined cstr (returns b if a==0)
+_join_cstr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+		let sa @ abi.s0, sep @ abi.s1, sb @ abi.s2, la @ abi.s3, lsep @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lb: u64, dst: u64), align 16
+			if a0 == 0 then
+				r0 := a2
+				goto .jc_ret
+			end
+			sa = a0
+			sep = a1
+			sb = a2
+			invoke sys.strlen
+			la = r0
+			a0 = sep
+			invoke sys.strlen
+			lsep = r0
+			a0 = sb
+			invoke sys.strlen
+			mem64[stack + frame.lb] = r0
+			// Join into newly allocated buffer
+			a0 := r0
+			a0 += la
+			a0 += lsep
+			a0 += 1
+			invoke sys.alloc
+			mem64[stack + frame.dst] = r0
+			a1 := r0
+			t0 = 0
+			while t0 <u la do
+				a2:32 = mem8[sa + t0]
+				mem8[a1 + t0] = a2:32
+				t0 += 1
+			end
+			a1 += la
+			t0 = 0
+			while t0 <u lsep do
+				a2:32 = mem8[sep + t0]
+				mem8[a1 + t0] = a2:32
+				t0 += 1
+			end
+			a1 += lsep
+			la = mem64[stack + frame.lb]
+			t0 = 0
+			while t0 <u la do
+				a2:32 = mem8[sb + t0]
+				mem8[a1 + t0] = a2:32
+				t0 += 1
+			end
+			t0 = 0
+			mem8[a1 + la] = t0:32
+			r0 = mem64[stack + frame.dst]
+			.jc_ret:
+		end
+		ret
+	end
+
+align 4
+// _push_item(arg0=ApiList*) -> ret0=zeroed ApiItem*
+_push_item:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let lst @ abi.s0, n @ abi.s1, cap @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			lst = a0
+			n = mem64[lst + ApiList.len]
+			cap = mem64[lst + ApiList.cap]
+			if n >=u cap then
+				if cap == 0 then
+					cap = 32
+				else
+					cap <<= 1
+				end
+				// cap * 80 = (cap << 6) + (cap << 4)
+				a0 = cap
+				a0 <<= 6
+				t0 = cap
+				t0 <<= 4
+				a0 += t0
+				invoke sys.alloc
+				a1 = mem64[lst + ApiList.items]
+				a2 = n
+				a2 <<= 6
+				t0 = n
+				t0 <<= 4
+				a2 += t0
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem64[a1 + t0]
+					mem64[r0 + t0] = t1
+					t0 += 8
+				end
+				mem64[lst + ApiList.items] = r0
+				mem64[lst + ApiList.cap] = cap
+			end
+			a0 = mem64[lst + ApiList.items]
+			t0 = n
+			t0 <<= 6
+			t1 = n
+			t1 <<= 4
+			t0 += t1
+			r0 := a0
+			r0 += t0
+			n += 1
+			mem64[lst + ApiList.len] = n
+		end
+		ret
+	end
+
+align 4
+// _resolve_api_path(arg0=in_path) -> ret0=resolved_path_cstr
+_resolve_api_path:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let in_p @ abi.s0, std_d @ abi.s1, slash @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			in_p = a0
+			// Standalone '-' (stdin) or existing local path: use directly
+			t0:32 = mem8[in_p]
+			if t0:32 == '-' then
+				t0:32 = mem8[in_p + 1]
+				if t0:32 == 0 then
+					r0 := in_p
+					goto .rap_ret
+				end
+			end
+			a0 = in_p
+			invoke sys.file_exists
+			if r0 ~= 0 then
+				r0 := in_p
+				goto .rap_ret
+			end
+			// Try std/<rest> via discovered ST_STD_DIR
+			t0:32 = mem8[in_p]
+			if t0:32 == 's' then
+				t0:32 = mem8[in_p + 1]
+				if t0:32 == 't' then
+					t0:32 = mem8[in_p + 2]
+					if t0:32 == 'd' then
+						t0:32 = mem8[in_p + 3]
+						if t0:32 == '/' then
+							std_d = mem64[state + sapphire.ST_STD_DIR]
+							if std_d ~= 0 then
+								a0 = std_d
+								addr.near @a1, api_s_slash
+								a2 = in_p
+								a2 += 4
+								invoke _join_cstr
+								goto .rap_ret
+							end
+						end
+					end
+				end
+			end
+			// Try <pkg>/<rest> via sapphire.toml [packages]
+			slash = 0
+			t0 = 0
+			while in_p == in_p do
+				t1:32 = mem8[in_p + t0]
+				if t1:32 == 0 then
+					break
+				end
+				if t1:32 == '/' then
+					slash = t0
+					break
+				end
+				t0 += 1
+			end
+			if slash ~= 0 then
+				a0 = in_p
+				a1 = slash
+				invoke toml.find_pkg
+				if r0 ~= 0 then
+					a0 := r0
+					addr.near @a1, api_s_slash
+					a2 = in_p
+					a2 += slash
+					a2 += 1
+					invoke _join_cstr
+					goto .rap_ret
+				end
+			end
+			r0 := in_p
+			.rap_ret:
+		end
+		ret
+	end
+
+align 4
+// _item_matches_filter(arg0=ApiItem*, arg1=filter_cstr_or_0) -> ret0=1/0
+_item_matches_filter:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let it @ abi.s0, flt @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			it = a0
+			flt = a1
+			if flt == 0 then
+				r0 = 1
+				goto .imf_ret
+			end
+			a0 = mem64[it + ApiItem.name]
+			a1 = flt
+			invoke _has_substr_ci
+			if r0 ~= 0 then
+				goto .imf_ret
+			end
+			a0 = mem64[it + ApiItem.extra]
+			a1 = flt
+			invoke _has_substr_ci
+			.imf_ret:
+		end
+		ret
+	end
+
+align 4
+// _scan_source(arg0=buf, arg1=len, arg2=ApiList*)
+_scan_source:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let cur @ abi.s0, endp @ abi.s1, lst @ abi.s2, lno @ abi.s3, mode @ abi.s4
+		// mode: 0=top, 1=in_contract, 2=in_struct, 3=in_enum
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lstart: u64, lend: u64, active_it: u64, pend_hydro: u64, p_raw: u64, p_end: u64), align 16
+			cur = a0
+			endp = a0
+			endp += a1
+			lst = a2
+			lno = 0
+			mode = 0
+			t0 = 0
+			mem64[stack + frame.active_it] = t0
+			mem64[stack + frame.pend_hydro] = t0
+
+			while cur <u endp do
+				lno += 1
+				mem64[stack + frame.lstart] = cur
+				// Find line end
+				t0 = cur
+				while t0 <u endp do
+					t1:32 = mem8[t0]
+					if t1:32 == 10 then
+						break
+					end
+					t0 += 1
+				end
+				mem64[stack + frame.lend] = t0
+				if t0 <u endp then
+					cur = t0
+					cur += 1
+				else
+					cur = endp
+				end
+
+				// Trim full line first to inspect // hydro: comments
+				a0 = mem64[stack + frame.lstart]
+				a1 = mem64[stack + frame.lend]
+				invoke _trim_slice
+				mem64[stack + frame.p_raw] = r0
+				mem64[stack + frame.p_end] = r1
+				if r0 >=u r1 then
+					continue
+				end
+
+				// Check comment line
+				t0:32 = mem8[r0]
+				if t0:32 == '/' then
+					t1 = r0
+					t1 += 1
+					if t1 <u r1 then
+						t0:32 = mem8[t1]
+						if t0:32 == '/' then
+							// Check for `// hydro:`
+							a0 := r0
+							a0 += 2
+							a1 := r1
+							invoke _trim_slice
+							a0 := r0
+							a1 := r1
+							addr.near @a2, api_kw_hydro
+							invoke _starts_kw
+							if r0 ~= 0 then
+								// Skip optional ':' and whitespace
+								t0 = r0
+								t1 = mem64[stack + frame.p_end]
+								if t0 <u t1 then
+									a2:32 = mem8[t0]
+									if a2:32 == ':' then
+										t0 += 1
+									end
+								end
+								a0 = t0
+								a1 = t1
+								invoke _trim_slice
+								if r0 <u r1 then
+									a0 := r0
+									a1 := r1
+									invoke _dup_slice
+									mem64[stack + frame.pend_hydro] = r0
+								end
+							end
+							continue
+						end
+					end
+				end
+
+				// Strip trailing // comments and re-trim
+				a0 = mem64[stack + frame.p_raw]
+				a1 = mem64[stack + frame.p_end]
+				invoke _strip_comment
+				a1 := r0
+				a0 = mem64[stack + frame.p_raw]
+				invoke _trim_slice
+				mem64[stack + frame.p_raw] = r0
+				mem64[stack + frame.p_end] = r1
+				if r0 >=u r1 then
+					continue
+				end
+
+				// Handle active multi-line block body (contract / struct / enum)
+				if mode ~= 0 then
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					addr.near @a2, api_kw_end
+					invoke _starts_kw
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.p_end]
+						if r0 == t0 then
+							mode = 0
+							t0 = 0
+							mem64[stack + frame.active_it] = t0
+							continue
+						end
+					end
+
+					if mode == 1 then
+						// Inside contract: inputs / outputs / clobbers / stack_max / stack_net / callback / noreturn
+						a0 = mem64[stack + frame.p_raw]
+						a1 = mem64[stack + frame.p_end]
+						addr.near @a2, api_kw_callback
+						invoke _starts_kw
+						if r0 ~= 0 then
+							a0 = mem64[stack + frame.active_it]
+							t0 = mem64[a0 + ApiItem.flags]
+							t0 |= AF_CALLBACK
+							mem64[a0 + ApiItem.flags] = t0
+							continue
+						end
+						a0 = mem64[stack + frame.p_raw]
+						a1 = mem64[stack + frame.p_end]
+						addr.near @a2, api_kw_noreturn
+						invoke _starts_kw
+						if r0 ~= 0 then
+							a0 = mem64[stack + frame.active_it]
+							t0 = mem64[a0 + ApiItem.flags]
+							t0 |= AF_NORETURN
+							mem64[a0 + ApiItem.flags] = t0
+							continue
+						end
+						a0 = mem64[stack + frame.p_raw]
+						a1 = mem64[stack + frame.p_end]
+						addr.near @a2, api_kw_inputs
+						invoke _starts_kw
+						if r0 ~= 0 then
+							a0 := r0
+							a1 = mem64[stack + frame.p_end]
+							invoke _dup_slice
+							t0 = mem64[stack + frame.active_it]
+							mem64[t0 + ApiItem.in_str] = r0
+							continue
+						end
+						a0 = mem64[stack + frame.p_raw]
+						a1 = mem64[stack + frame.p_end]
+						addr.near @a2, api_kw_outputs
+						invoke _starts_kw
+						if r0 ~= 0 then
+							a0 := r0
+							a1 = mem64[stack + frame.p_end]
+							invoke _dup_slice
+							t0 = mem64[stack + frame.active_it]
+							mem64[t0 + ApiItem.out_str] = r0
+							continue
+						end
+						a0 = mem64[stack + frame.p_raw]
+						a1 = mem64[stack + frame.p_end]
+						addr.near @a2, api_kw_clobbers
+						invoke _starts_kw
+						if r0 ~= 0 then
+							a0 := r0
+							a1 = mem64[stack + frame.p_end]
+							invoke _dup_slice
+							t0 = mem64[stack + frame.active_it]
+							mem64[t0 + ApiItem.clob_str] = r0
+							continue
+						end
+						a0 = mem64[stack + frame.p_raw]
+						a1 = mem64[stack + frame.p_end]
+						addr.near @a2, api_kw_smax
+						invoke _starts_kw
+						if r0 ~= 0 then
+							a0 := r0
+							a1 = mem64[stack + frame.p_end]
+							invoke _dup_slice
+							t0 = mem64[stack + frame.active_it]
+							mem64[t0 + ApiItem.smax_str] = r0
+							continue
+						end
+						a0 = mem64[stack + frame.p_raw]
+						a1 = mem64[stack + frame.p_end]
+						addr.near @a2, api_kw_snet
+						invoke _starts_kw
+						if r0 ~= 0 then
+							a0 := r0
+							a1 = mem64[stack + frame.p_end]
+							invoke _dup_slice
+							t0 = mem64[stack + frame.active_it]
+							mem64[t0 + ApiItem.snet_str] = r0
+							continue
+						end
+						continue
+					end
+
+					// Inside struct (mode==2) or enum (mode==3): append field/variant to extra
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					invoke _dup_slice
+					a2 := r0
+					a0 = mem64[stack + frame.active_it]
+					a0 = mem64[a0 + ApiItem.extra]
+					addr.near @a1, api_s_comma_sp
+					invoke _join_cstr
+					t0 = mem64[stack + frame.active_it]
+					mem64[t0 + ApiItem.extra] = r0
+					continue
+				end
+
+				// Top-level declarations (mode == 0)
+				// 1. module_version
+				a0 = mem64[stack + frame.p_raw]
+				a1 = mem64[stack + frame.p_end]
+				addr.near @a2, api_kw_modver
+				invoke _starts_kw
+				if r0 ~= 0 then
+					a0 := r0
+					a1 = mem64[stack + frame.p_end]
+					invoke _dup_slice
+					mem64[lst + ApiList.ver] = r0
+					t0 = 0
+					mem64[stack + frame.pend_hydro] = t0
+					continue
+				end
+
+				// 2. contract <name>
+				a0 = mem64[stack + frame.p_raw]
+				a1 = mem64[stack + frame.p_end]
+				addr.near @a2, api_kw_contract
+				invoke _starts_kw
+				if r0 ~= 0 then
+					a0 := r0
+					a1 = mem64[stack + frame.p_end]
+					invoke _dup_slice
+					mem64[stack + frame.p_raw] = r0
+					a0 = lst
+					invoke _push_item
+					t0 = ApiKind.CONTRACT
+					mem64[r0 + ApiItem.kind] = t0
+					mem64[r0 + ApiItem.line] = lno
+					t0 = mem64[stack + frame.p_raw]
+					mem64[r0 + ApiItem.name] = t0
+					t0 = mem64[stack + frame.pend_hydro]
+					mem64[r0 + ApiItem.extra] = t0
+					t0 = 0
+					mem64[stack + frame.pend_hydro] = t0
+					mem64[stack + frame.active_it] = r0
+					mode = 1
+					continue
+				end
+
+				// Non-contract declaration clears pending // hydro: annotation
+				t0 = 0
+				mem64[stack + frame.pend_hydro] = t0
+
+				// 3. region <header>
+				a0 = mem64[stack + frame.p_raw]
+				a1 = mem64[stack + frame.p_end]
+				addr.near @a2, api_kw_region
+				invoke _starts_kw
+				if r0 ~= 0 then
+					a0 := r0
+					a1 = mem64[stack + frame.p_end]
+					invoke _dup_slice
+					mem64[stack + frame.p_raw] = r0
+					a0 = lst
+					invoke _push_item
+					t0 = ApiKind.REGION
+					mem64[r0 + ApiItem.kind] = t0
+					mem64[r0 + ApiItem.line] = lno
+					t0 = mem64[stack + frame.p_raw]
+					mem64[r0 + ApiItem.name] = t0
+					continue
+				end
+
+				// 4. struct <header>
+				a0 = mem64[stack + frame.p_raw]
+				a1 = mem64[stack + frame.p_end]
+				addr.near @a2, api_kw_struct
+				invoke _starts_kw
+				if r0 ~= 0 then
+					a0 := r0
+					a1 = mem64[stack + frame.p_end]
+					invoke _dup_slice
+					mem64[stack + frame.p_raw] = r0
+					a0 = lst
+					invoke _push_item
+					t0 = ApiKind.STRUCT
+					mem64[r0 + ApiItem.kind] = t0
+					mem64[r0 + ApiItem.line] = lno
+					t0 = mem64[stack + frame.p_raw]
+					mem64[r0 + ApiItem.name] = t0
+					mem64[stack + frame.active_it] = r0
+					mode = 2
+					continue
+				end
+
+				// 5. enum <name>
+				a0 = mem64[stack + frame.p_raw]
+				a1 = mem64[stack + frame.p_end]
+				addr.near @a2, api_kw_enum
+				invoke _starts_kw
+				if r0 ~= 0 then
+					a0 := r0
+					a1 = mem64[stack + frame.p_end]
+					invoke _dup_slice
+					mem64[stack + frame.p_raw] = r0
+					a0 = lst
+					invoke _push_item
+					t0 = ApiKind.ENUM
+					mem64[r0 + ApiItem.kind] = t0
+					mem64[r0 + ApiItem.line] = lno
+					t0 = mem64[stack + frame.p_raw]
+					mem64[r0 + ApiItem.name] = t0
+					mem64[stack + frame.active_it] = r0
+					mode = 3
+					continue
+				end
+
+				// 6. export <sym>
+				a0 = mem64[stack + frame.p_raw]
+				a1 = mem64[stack + frame.p_end]
+				addr.near @a2, api_kw_export
+				invoke _starts_kw
+				if r0 ~= 0 then
+					a0 := r0
+					a1 = mem64[stack + frame.p_end]
+					invoke _dup_slice
+					mem64[stack + frame.p_raw] = r0
+					a0 = lst
+					invoke _push_item
+					t0 = ApiKind.EXPORT
+					mem64[r0 + ApiItem.kind] = t0
+					mem64[r0 + ApiItem.line] = lno
+					t0 = mem64[stack + frame.p_raw]
+					mem64[r0 + ApiItem.name] = t0
+					continue
+				end
+
+				// 7. alias <name> = <target>
+				a0 = mem64[stack + frame.p_raw]
+				a1 = mem64[stack + frame.p_end]
+				addr.near @a2, api_kw_alias
+				invoke _starts_kw
+				if r0 ~= 0 then
+					a0 := r0
+					a1 = mem64[stack + frame.p_end]
+					invoke _dup_slice
+					mem64[stack + frame.p_raw] = r0
+					a0 = lst
+					invoke _push_item
+					t0 = ApiKind.ALIAS
+					mem64[r0 + ApiItem.kind] = t0
+					mem64[r0 + ApiItem.line] = lno
+					t0 = mem64[stack + frame.p_raw]
+					mem64[r0 + ApiItem.name] = t0
+					continue
+				end
+			end
+		end
+		ret
+	end
+
+align 4
+// _emit_api_text(arg0=file_cstr, arg1=ApiList*, arg2=filter_or_0)
+_emit_api_text:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let lst @ abi.s0, flt @ abi.s1, idx @ abi.s2, cnt @ abi.s3, it @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file_p: u64), align 16
+			mem64[stack + frame.file_p] = a0
+			lst = a1
+			flt = a2
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+
+			// Header: # <file> [(vM, m, p)]\n
+			addr.near @a0, api_t_hdr
+			invoke sys.out_cstr
+			a0 = mem64[stack + frame.file_p]
+			invoke sys.out_cstr
+			t0 = mem64[lst + ApiList.ver]
+			if t0 ~= 0 then
+				addr.near @a0, api_t_ver_pre
+				invoke sys.out_cstr
+				a0 = mem64[lst + ApiList.ver]
+				invoke sys.out_cstr
+				a0 = ')'
+				invoke sys.out_push_byte
+			end
+			a0 = 10
+			invoke sys.out_push_byte
+
+			cnt = mem64[lst + ApiList.len]
+			idx = 0
+			while idx <u cnt do
+				it = idx
+				it <<= 6
+				t0 = idx
+				t0 <<= 4
+				it += t0
+				t0 = mem64[lst + ApiList.items]
+				it += t0
+
+				a0 = it
+				a1 = flt
+				invoke _item_matches_filter
+				if r0 == 0 then
+					idx += 1
+					continue
+				end
+
+				t0 = mem64[it + ApiItem.kind]
+				match t0
+					when ApiKind.REGION then
+						addr.near @a0, api_t_region
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.name]
+						invoke sys.out_cstr
+						a0 = 10
+						invoke sys.out_push_byte
+					when ApiKind.EXPORT then
+						addr.near @a0, api_t_export
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.name]
+						invoke sys.out_cstr
+						a0 = 10
+						invoke sys.out_push_byte
+					when ApiKind.ALIAS then
+						addr.near @a0, api_t_alias
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.name]
+						invoke sys.out_cstr
+						a0 = 10
+						invoke sys.out_push_byte
+					when ApiKind.STRUCT then
+						addr.near @a0, api_t_struct
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.name]
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.extra]
+						if a0 ~= 0 then
+							addr.near @a0, api_t_lbr
+							invoke sys.out_cstr
+							a0 = mem64[it + ApiItem.extra]
+							invoke sys.out_cstr
+							a0 = '}'
+							invoke sys.out_push_byte
+						end
+						a0 = 10
+						invoke sys.out_push_byte
+					when ApiKind.ENUM then
+						addr.near @a0, api_t_enum
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.name]
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.extra]
+						if a0 ~= 0 then
+							addr.near @a0, api_t_lbr
+							invoke sys.out_cstr
+							a0 = mem64[it + ApiItem.extra]
+							invoke sys.out_cstr
+							a0 = '}'
+							invoke sys.out_push_byte
+						end
+						a0 = 10
+						invoke sys.out_push_byte
+					else
+						// ApiKind.CONTRACT
+						addr.near @a0, api_t_contract
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.name]
+						invoke sys.out_cstr
+						addr.near @a0, api_t_line
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.line]
+						invoke sys.out_dec
+						a0 = ')'
+						invoke sys.out_push_byte
+						t1 = mem64[it + ApiItem.flags]
+						t0 = t1
+						t0 &= AF_CALLBACK
+						if t0 ~= 0 then
+							addr.near @a0, api_t_cb
+							invoke sys.out_cstr
+						end
+						t0 = t1
+						t0 &= AF_NORETURN
+						if t0 ~= 0 then
+							addr.near @a0, api_t_nr
+							invoke sys.out_cstr
+						end
+						a0 = mem64[it + ApiItem.extra]
+						if a0 ~= 0 then
+							addr.near @a0, api_t_hydro
+							invoke sys.out_cstr
+							a0 = mem64[it + ApiItem.extra]
+							invoke sys.out_cstr
+							a0 = ']'
+							invoke sys.out_push_byte
+						end
+						a0 = 10
+						invoke sys.out_push_byte
+						// Compact attribute line
+						a0 = mem64[it + ApiItem.in_str]
+						if a0 ~= 0 then
+							addr.near @a0, api_t_in
+							invoke sys.out_cstr
+							a0 = mem64[it + ApiItem.in_str]
+							invoke sys.out_cstr
+						end
+						a0 = mem64[it + ApiItem.out_str]
+						if a0 ~= 0 then
+							addr.near @a0, api_t_out
+							invoke sys.out_cstr
+							a0 = mem64[it + ApiItem.out_str]
+							invoke sys.out_cstr
+						end
+						a0 = mem64[it + ApiItem.smax_str]
+						if a0 ~= 0 then
+							addr.near @a0, api_t_smax
+							invoke sys.out_cstr
+							a0 = mem64[it + ApiItem.smax_str]
+							invoke sys.out_cstr
+						end
+						a0 = mem64[it + ApiItem.snet_str]
+						if a0 ~= 0 then
+							addr.near @a0, api_t_snet
+							invoke sys.out_cstr
+							a0 = mem64[it + ApiItem.snet_str]
+							invoke sys.out_cstr
+						end
+						a0 = 10
+						invoke sys.out_push_byte
+				end
+				idx += 1
+			end
+		end
+		ret
+	end
+
+align 4
+// _emit_api_json(arg0=file_cstr, arg1=ApiList*, arg2=filter_or_0)
+_emit_api_json:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let lst @ abi.s0, flt @ abi.s1, idx @ abi.s2, cnt @ abi.s3, it @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file_p: u64, emitted: u64), align 16
+			mem64[stack + frame.file_p] = a0
+			lst = a1
+			flt = a2
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			mem64[stack + frame.emitted] = t0
+
+			addr.near @a0, api_j_open
+			invoke sys.out_cstr
+			a0 = mem64[stack + frame.file_p]
+			invoke sys.out_json_cstr
+			a0 = mem64[lst + ApiList.ver]
+			if a0 ~= 0 then
+				addr.near @a0, api_j_ver
+				invoke sys.out_cstr
+				a0 = mem64[lst + ApiList.ver]
+				invoke sys.out_json_cstr
+			end
+			addr.near @a0, api_j_items
+			invoke sys.out_cstr
+
+			cnt = mem64[lst + ApiList.len]
+			idx = 0
+			while idx <u cnt do
+				it = idx
+				it <<= 6
+				t0 = idx
+				t0 <<= 4
+				it += t0
+				t0 = mem64[lst + ApiList.items]
+				it += t0
+
+				a0 = it
+				a1 = flt
+				invoke _item_matches_filter
+				if r0 == 0 then
+					idx += 1
+					continue
+				end
+
+				t0 = mem64[stack + frame.emitted]
+				if t0 ~= 0 then
+					a0 = ','
+					invoke sys.out_push_byte
+				end
+				t0 += 1
+				mem64[stack + frame.emitted] = t0
+
+				addr.near @a0, api_j_kind
+				invoke sys.out_cstr
+				t0 = mem64[it + ApiItem.kind]
+				match t0
+					when ApiKind.REGION then
+						addr.near @a0, api_j_k_reg
+					when ApiKind.EXPORT then
+						addr.near @a0, api_j_k_exp
+					when ApiKind.ALIAS then
+						addr.near @a0, api_j_k_als
+					when ApiKind.STRUCT then
+						addr.near @a0, api_j_k_str
+					when ApiKind.ENUM then
+						addr.near @a0, api_j_k_enm
+					else
+						addr.near @a0, api_j_k_ct
+				end
+				invoke sys.out_cstr
+				addr.near @a0, api_j_name
+				invoke sys.out_cstr
+				a0 = mem64[it + ApiItem.name]
+				invoke sys.out_json_cstr
+				addr.near @a0, api_j_line
+				invoke sys.out_cstr
+				a0 = mem64[it + ApiItem.line]
+				invoke sys.out_dec
+
+				t0 = mem64[it + ApiItem.kind]
+				if t0 == ApiKind.CONTRACT then
+					a0 = mem64[it + ApiItem.extra]
+					if a0 ~= 0 then
+						addr.near @a0, api_j_hydro
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.extra]
+						invoke sys.out_json_cstr
+					end
+					t1 = mem64[it + ApiItem.flags]
+					t0 = t1
+					t0 &= AF_CALLBACK
+					if t0 ~= 0 then
+						addr.near @a0, api_j_cb
+						invoke sys.out_cstr
+					end
+					t0 = t1
+					t0 &= AF_NORETURN
+					if t0 ~= 0 then
+						addr.near @a0, api_j_nr
+						invoke sys.out_cstr
+					end
+					a0 = mem64[it + ApiItem.in_str]
+					if a0 ~= 0 then
+						addr.near @a0, api_j_in
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.in_str]
+						invoke sys.out_json_cstr
+					end
+					a0 = mem64[it + ApiItem.out_str]
+					if a0 ~= 0 then
+						addr.near @a0, api_j_out
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.out_str]
+						invoke sys.out_json_cstr
+					end
+					a0 = mem64[it + ApiItem.clob_str]
+					if a0 ~= 0 then
+						addr.near @a0, api_j_clob
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.clob_str]
+						invoke sys.out_json_cstr
+					end
+					a0 = mem64[it + ApiItem.smax_str]
+					if a0 ~= 0 then
+						addr.near @a0, api_j_smax
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.smax_str]
+						invoke sys.out_json_cstr
+					end
+					a0 = mem64[it + ApiItem.snet_str]
+					if a0 ~= 0 then
+						addr.near @a0, api_j_snet
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.snet_str]
+						invoke sys.out_json_cstr
+					end
+				elseif t0 == ApiKind.STRUCT then
+					a0 = mem64[it + ApiItem.extra]
+					if a0 ~= 0 then
+						addr.near @a0, api_j_fields
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.extra]
+						invoke sys.out_json_cstr
+					end
+				elseif t0 == ApiKind.ENUM then
+					a0 = mem64[it + ApiItem.extra]
+					if a0 ~= 0 then
+						addr.near @a0, api_j_vals
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.extra]
+						invoke sys.out_json_cstr
+					end
+				end
+				a0 = '}'
+				invoke sys.out_push_byte
+				idx += 1
+			end
+			addr.near @a0, api_j_close
+			invoke sys.out_cstr
+		end
+		ret
+	end
+
+align 4
+// _run_std_list(arg0=is_json, arg1=filter_cstr_or_0) -> ret0=exit_code
+_run_std_list:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let is_j @ abi.s0, flt @ abi.s1, cur @ abi.s2, endp @ abi.s3, cur_path @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(emitted: u64, lstart: u64, lend: u64), align 16
+			is_j = a0
+			flt = a1
+			t0 = 0
+			mem64[stack + frame.emitted] = t0
+			cur_path = 0
+
+			a0 = mem64[state + sapphire.ST_STD_DIR]
+			if a0 == 0 then
+				a0 = 2
+				addr.near @a1, api_err_nostd
+				invoke sys.write_cstr
+				r0 = 1
+				goto .rsl_ret
+			end
+			addr.near @a1, api_s_slash
+			addr.near @a2, api_s_man_toml
+			invoke _join_cstr
+			a0 := r0
+			invoke sys.read_file
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, api_err_noman
+				invoke sys.write_cstr
+				r0 = 1
+				goto .rsl_ret
+			end
+			cur = r0
+			endp = r0
+			endp += r1
+
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			if is_j ~= 0 then
+				addr.near @a0, api_j_mods_open
+				invoke sys.out_cstr
+			end
+
+			while cur <u endp do
+				mem64[stack + frame.lstart] = cur
+				t0 = cur
+				while t0 <u endp do
+					t1:32 = mem8[t0]
+					if t1:32 == 10 then
+						break
+					end
+					t0 += 1
+				end
+				mem64[stack + frame.lend] = t0
+				if t0 <u endp then
+					cur = t0
+					cur += 1
+				else
+					cur = endp
+				end
+
+				a0 = mem64[stack + frame.lstart]
+				a1 = mem64[stack + frame.lend]
+				invoke _trim_slice
+				mem64[stack + frame.lstart] = r0
+				mem64[stack + frame.lend] = r1
+				if r0 >=u r1 then
+					continue
+				end
+
+				// Match `path = "..."`
+				a0 = mem64[stack + frame.lstart]
+				a1 = mem64[stack + frame.lend]
+				addr.near @a2, api_kw_path
+				invoke _starts_kw
+				if r0 ~= 0 then
+					// Find opening '"' and closing '"'
+					t0 = r0
+					t1 = mem64[stack + frame.lend]
+					while t0 <u t1 do
+						a2:32 = mem8[t0]
+						if a2:32 == '"' then
+							t0 += 1
+							break
+						end
+						t0 += 1
+					end
+					a0 = t0
+					while t0 <u t1 do
+						a2:32 = mem8[t0]
+						if a2:32 == '"' then
+							break
+						end
+						t0 += 1
+					end
+					a1 = t0
+					invoke _dup_slice
+					cur_path = r0
+					continue
+				end
+
+				// Match `version = "..."` paired with cur_path
+				if cur_path ~= 0 then
+					a0 = mem64[stack + frame.lstart]
+					a1 = mem64[stack + frame.lend]
+					addr.near @a2, api_kw_version
+					invoke _starts_kw
+					if r0 ~= 0 then
+						t0 = r0
+						t1 = mem64[stack + frame.lend]
+						while t0 <u t1 do
+							a2:32 = mem8[t0]
+							if a2:32 == '"' then
+								t0 += 1
+								break
+							end
+							t0 += 1
+						end
+						a0 = t0
+						while t0 <u t1 do
+							a2:32 = mem8[t0]
+							if a2:32 == '"' then
+								break
+							end
+							t0 += 1
+						end
+						a1 = t0
+						invoke _dup_slice
+						mem64[stack + frame.lstart] = r0
+
+						a0 = cur_path
+						a1 = flt
+						invoke _has_substr_ci
+						if r0 ~= 0 then
+							if is_j ~= 0 then
+								t0 = mem64[stack + frame.emitted]
+								if t0 ~= 0 then
+									a0 = ','
+									invoke sys.out_push_byte
+								end
+								t0 += 1
+								mem64[stack + frame.emitted] = t0
+								addr.near @a0, api_j_mp
+								invoke sys.out_cstr
+								a0 = cur_path
+								invoke sys.out_json_cstr
+								addr.near @a0, api_j_ver
+								invoke sys.out_cstr
+								a0 = mem64[stack + frame.lstart]
+								invoke sys.out_json_cstr
+								a0 = '}'
+								invoke sys.out_push_byte
+							else
+								a0 = cur_path
+								invoke sys.out_cstr
+								addr.near @a0, api_t_lp
+								invoke sys.out_cstr
+								a0 = mem64[stack + frame.lstart]
+								invoke sys.out_cstr
+								addr.near @a0, api_t_rp_nl
+								invoke sys.out_cstr
+							end
+						end
+						cur_path = 0
+					end
+				end
+			end
+
+			if is_j ~= 0 then
+				addr.near @a0, api_j_close
+				invoke sys.out_cstr
+			end
+			a2 = mem64[state + sapphire.ST_OUT_LEN]
+			if a2 ~= 0 then
+				a0 = 1
+				a1 = mem64[state + sapphire.ST_OUT_BUF]
+				invoke sys.write_fd
+			end
+			r0 = 0
+			.rsl_ret:
+		end
+		ret
+	end
+
+align 4
+// run_api_cmd(arg0=CliCfg*) -> ret0=exit_code
+run_api_cmd:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let cfg @ abi.s0, in_p @ abi.s1, flt @ abi.s2, is_j @ abi.s3, res_p @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, src_l: u64, lst: u8[ApiList.SIZE]), align 16
+			cfg = a0
+			in_p = mem64[cfg + cli.CFG_IN]
+			flt = mem64[cfg + cli.CFG_KEY]
+			is_j = mem64[cfg + cli.CFG_FLAGS]
+			is_j &= cli.CFGF_JSON
+
+			invoke toml.discover_and_load
+			invoke toml.discover_std
+
+			// No positional file -> list std/ modules from manifest.toml
+			if in_p == 0 then
+				a0 = is_j
+				a1 = flt
+				invoke _run_std_list
+				goto .rac_ret
+			end
+
+			a0 = in_p
+			invoke _resolve_api_path
+			res_p = r0
+
+			a0 = res_p
+			invoke sys.read_file
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, api_err_read
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = in_p
+				invoke sys.write_cstr
+				a0 = 2
+				addr.near @a1, api_s_nl
+				invoke sys.write_cstr
+				r0 = 1
+				goto .rac_ret
+			end
+
+			// Zero ApiList and scan source
+			mem64[stack + frame.src_p] = r0
+			mem64[stack + frame.src_l] = r1
+			addr_stack @a2, frame.lst
+			t0 = 0
+			mem64[a2 + ApiList.items] = t0
+			mem64[a2 + ApiList.len] = t0
+			mem64[a2 + ApiList.cap] = t0
+			mem64[a2 + ApiList.ver] = t0
+			a0 = mem64[stack + frame.src_p]
+			a1 = mem64[stack + frame.src_l]
+			invoke _scan_source
+
+			a0 = in_p
+			addr_stack @a1, frame.lst
+			a2 = flt
+			if is_j ~= 0 then
+				invoke _emit_api_json
+			else
+				invoke _emit_api_text
+			end
+
+			a2 = mem64[state + sapphire.ST_OUT_LEN]
+			if a2 ~= 0 then
+				a0 = 1
+				a1 = mem64[state + sapphire.ST_OUT_BUF]
+				invoke sys.write_fd
+			end
+			r0 = 0
+			.rac_ret:
+		end
+		ret
+	end
+
+// ============================================================================
+// String Literals
+// ============================================================================
+
+api_s_slash:     byte "/", 0
+api_s_nl:        byte "\n", 0
+api_s_comma_sp:  byte ", ", 0
+api_s_man_toml:  byte "manifest.toml", 0
+api_kw_hydro:    byte "hydro", 0
+api_kw_end:      byte "end", 0
+api_kw_modver:   byte "module_version", 0
+api_kw_contract: byte "contract", 0
+api_kw_region:   byte "region", 0
+api_kw_struct:   byte "struct", 0
+api_kw_enum:     byte "enum", 0
+api_kw_export:   byte "export", 0
+api_kw_alias:    byte "alias", 0
+api_kw_callback: byte "callback", 0
+api_kw_noreturn: byte "noreturn", 0
+api_kw_inputs:   byte "inputs", 0
+api_kw_outputs:  byte "outputs", 0
+api_kw_clobbers: byte "clobbers", 0
+api_kw_smax:     byte "stack_max", 0
+api_kw_snet:     byte "stack_net", 0
+api_kw_path:     byte "path", 0
+api_kw_version:  byte "version", 0
+
+api_t_hdr:       byte "# ", 0
+api_t_ver_pre:   byte " (v", 0
+api_t_region:    byte "region ", 0
+api_t_export:    byte "export ", 0
+api_t_alias:     byte "alias ", 0
+api_t_struct:    byte "struct ", 0
+api_t_enum:      byte "enum ", 0
+api_t_lbr:       byte " { ", 0
+api_t_contract:  byte "contract ", 0
+api_t_line:      byte " (:", 0
+api_t_cb:        byte " [callback]", 0
+api_t_nr:        byte " [noreturn]", 0
+api_t_hydro:     byte " [hydro: ", 0
+api_t_in:        byte "  in: ", 0
+api_t_out:       byte " | out: ", 0
+api_t_smax:      byte " | smax: ", 0
+api_t_snet:      byte " | snet: ", 0
+api_t_lp:        byte " (", 0
+api_t_rp_nl:     byte ")\n", 0
+
+api_j_open:      byte "{\"file\":", 0
+api_j_ver:       byte ",\"version\":", 0
+api_j_items:     byte ",\"items\":[", 0
+api_j_kind:      byte "{\"kind\":", 0
+api_j_k_reg:     byte "\"region\"", 0
+api_j_k_exp:     byte "\"export\"", 0
+api_j_k_als:     byte "\"alias\"", 0
+api_j_k_str:     byte "\"struct\"", 0
+api_j_k_enm:     byte "\"enum\"", 0
+api_j_k_ct:      byte "\"contract\"", 0
+api_j_name:      byte ",\"name\":", 0
+api_j_line:      byte ",\"line\":", 0
+api_j_hydro:     byte ",\"hydro\":", 0
+api_j_cb:        byte ",\"callback\":true", 0
+api_j_nr:        byte ",\"noreturn\":true", 0
+api_j_in:        byte ",\"inputs\":", 0
+api_j_out:       byte ",\"outputs\":", 0
+api_j_clob:      byte ",\"clobbers\":", 0
+api_j_smax:      byte ",\"stack_max\":", 0
+api_j_snet:      byte ",\"stack_net\":", 0
+api_j_fields:    byte ",\"fields\":", 0
+api_j_vals:      byte ",\"values\":", 0
+api_j_mods_open: byte "{\"modules\":[", 0
+api_j_mp:        byte "{\"path\":", 0
+api_j_close:     byte "]}\n", 0
+
+api_err_nostd:   byte "sapphire api: cannot locate std/ directory (pass -S <dir>)\n", 0
+api_err_noman:   byte "sapphire api: cannot read std/manifest.toml\n", 0
+api_err_read:    byte "sapphire api: cannot read file: ", 0
+align 4

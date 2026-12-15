@@ -16,16 +16,18 @@ VERB_INSPECT      = 1024
 VERB_STATUS       = 2048
 VERB_UPDATE       = 4096
 VERB_TEST         = 8192
+VERB_API          = 16384
 
 VB_ALL      = 31 | VERB_TEST    // BUILD | CHECK | ADVISE | DISASM | EXPAND | TEST
-VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST
-VB_STD      = 215 | VERB_STATUS | VERB_UPDATE
+VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API
+VB_STD      = 215 | VERB_STATUS | VERB_UPDATE | VERB_API
 VB_ASM      = 23    // BUILD | CHECK | ADVISE | EXPAND
 VB_OUT      = 281   // BUILD | DISASM | EXPAND | SIGN
 VB_REMAP    = 17    // BUILD | EXPAND
 VB_ADV      = 6     // CHECK | ADVISE
 VB_TOML     = VERB_VERSION | VERB_INSPECT | VERB_STATUS
-VB_JSON     = VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST
+VB_JSON     = VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST | VERB_API
+VB_FILTER   = VERB_TEST | VERB_API
 VB_SRCROOT  = VERB_STATUS | VERB_UPDATE
 
 // Parse result codes
@@ -1098,6 +1100,11 @@ parse_verb_args:
 				r0 = PARSE_OK
 				goto .pva_ret
 			end
+			t1 = VERB_API
+			if vbit == t1 then
+				r0 = PARSE_OK
+				goto .pva_ret
+			end
 			t0 = mem64[cfg + CFG_IN]
 			if t0 == 0 then
 				a0 = 2
@@ -1150,6 +1157,7 @@ str_v_inspect:  byte "inspect", 0
 str_v_status:   byte "status", 0
 str_v_update:   byte "update", 0
 str_v_test:     byte "test", 0
+str_v_api:      byte "api", 0
 str_v_h:        byte "-h", 0
 str_v_help:     byte "--help", 0
 
@@ -1256,6 +1264,7 @@ msg_usage:
 	byte "  sapphire status <file-or-dir> [--toml] [--source-root <DIR>] [-S <DIR>]\n"
 	byte "  sapphire update <file-or-dir> [--dry-run] [--verify-contracts] [--out-dir <DIR>] [--source-root <DIR>] [--allow-major] [-S <DIR>]\n"
 	byte "  sapphire test [path|dir] [--target <ABI>[,<ABI>...]] [--filter <SUBSTR>] [--qemu <PATH>] [--keep-tmp] [--json]\n"
+	byte "  sapphire api [file.asm] [--filter <SUBSTR>] [--json] [-S <DIR>]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
@@ -1332,6 +1341,7 @@ verb_tbl:
 	qword str_v_status - verb_tbl,  VERB_STATUS
 	qword str_v_update - verb_tbl,  VERB_UPDATE
 	qword str_v_test - verb_tbl,    VERB_TEST
+	qword str_v_api - verb_tbl,     VERB_API
 	qword str_v_h - verb_tbl,       VERB_HELP
 	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
@@ -1419,7 +1429,7 @@ opt_tbl:
 	qword OPT_SOURCE_ROOT,      0,   str_o_source_root - opt_tbl, OF_VAL,         VB_SRCROOT
 	qword OPT_OUT_DIR,          0,   str_o_out_dir - opt_tbl,    OF_VAL,          VERB_UPDATE
 	qword OPT_KEEP_TMP,         0,   str_o_keep_tmp - opt_tbl,   0,               VERB_TEST
-	qword OPT_FILTER,           0,   str_o_filter - opt_tbl,     OF_VAL,          VERB_TEST
+	qword OPT_FILTER,           0,   str_o_filter - opt_tbl,     OF_VAL,          VB_FILTER
 	qword OPT_QEMU,             0,   str_o_qemu - opt_tbl,       OF_VAL,          VERB_TEST
 	qword 0, 0, 0, 0, 0
 

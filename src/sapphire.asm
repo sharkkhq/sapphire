@@ -1268,6 +1268,13 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			t1 = cli.VERB_API
+			if verb == t1 then
+				a0 = t0
+				invoke api.run_api_cmd
+				a0 := r0
+				invoke sys.exit
+			end
 
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
@@ -3802,6 +3809,8 @@ include once "exe_sign_cli.asm"
 align 4
 include once "exe_ops.asm"
 include once "test_runner.asm"
+align 4
+include once "api.asm"
 include once "ext.asm"
 align 4
 include once "frames.asm"
