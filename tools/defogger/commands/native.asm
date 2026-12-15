@@ -45,6 +45,7 @@ NCMD_AWATCH   = 16
 NCMD_THREAD   = 17
 NCMD_HANDLE   = 18
 NCMD_CAPS     = 19
+NCMD_LOCALS   = 20
 
 if_arch x86_64
     contract exec_native_cmd
@@ -117,11 +118,19 @@ if_arch x86_64
         stack_max 6400
         stack_net 0
     end
+    contract cmd_locals
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 6400
+        stack_net 0
+    end
 end
 
 region rodata, align=8
 c_break:       byte "break", 0
 c_contract:    byte "contract", 0
+c_locals:      byte "locals", 0
 c_pass:        byte "pass", 0
 c_nopass:      byte "nopass", 0
 s_0x:          byte "0x", 0
@@ -217,6 +226,26 @@ s_err_run:     byte "error: launch failed (errno ", 0
 s_err_attach:  byte "error: attach failed (errno ", 0
 s_err_maps:    byte "error: failed to read /proc/<pid>/maps\n", 0
 s_err_xregs:   byte "error: failed to read xstate registers\n", 0
+s_loc_hdr:      byte "locals ", 0
+s_loc_none:     byte "no hydro locals in provenance\n", 0
+s_loc_sym_none: byte "no hydro locals for symbol\n", 0
+s_loc_ind:      byte "  ", 0
+s_loc_q:        byte "?", 0
+s_loc_param:    byte " [param]", 0
+s_loc_mut:      byte " [mut]", 0
+s_loc_prom:     byte " [promoted]", 0
+s_loc_at:       byte " @ ", 0
+s_loc_sp:       byte "[sp", 0
+s_loc_plus:     byte "+", 0
+s_loc_rb:       byte "]", 0
+s_loc_abis:     byte "abi.s", 0
+s_loc_abiarg:   byte "abi.arg", 0
+s_loc_eq:       byte " = ", 0
+s_loc_unread:   byte " = <unreadable>", 0
+tbl_abis_uoff:
+    word pt.UserRegsX64.rbx, pt.UserRegsX64.rbp, pt.UserRegsX64.r12, pt.UserRegsX64.r13, pt.UserRegsX64.r14
+tbl_abiarg_uoff:
+    word pt.UserRegsX64.rdi, pt.UserRegsX64.rsi, pt.UserRegsX64.rdx, pt.UserRegsX64.rcx, pt.UserRegsX64.r8, pt.UserRegsX64.r9
 end
 
 region text, align=16
@@ -250,6 +279,7 @@ exec_native_cmd:
             when NCMD_THREAD goto .cmd_thread
             when NCMD_HANDLE goto .cmd_handle
             when NCMD_CAPS goto .cmd_caps
+            when NCMD_LOCALS goto .cmd_locals
             else
                 jmp .done
             end
@@ -581,6 +611,12 @@ exec_native_cmd:
     call cmn.tok_is
     test rax, rax
     jnz .cmd_info_threads
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_locals]
+    call cmn.tok_is
+    test rax, rax
+    jnz .cmd_locals
     jmp .err_usage
 
 .cmd_info_threads:
@@ -2137,6 +2173,302 @@ exec_native_cmd:
     call io.write_cstr
     jmp .done
 
+.cmd_locals:
+    cmp dword [st.g_dfg_loaded], 0
+    je .err_nodfg
+    cmp qword [st.g_dfg_view + sidecar.DefoggerView.hydro_locals_cnt], 0
+    je .loc_none
+    // Optional arg: <sym|addr>; default to current target RIP
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .loc_from_rip
+    mov r14, rax
+    mov r15, rdx
+    // Try numeric address first
+    mov rdi, r14
+    mov rsi, r15
+    call clip.parse_u64
+    test rdx, rdx
+    jnz .loc_by_addr
+    // Name lookup in .defogger SYMBOLS
+    cmp r15, 127
+    jae .err_usage
+    lea rdi, [st.g_dec_buf]
+    mov rsi, r14
+    mov rdx, r15
+    call mem.copy
+    lea r8, [st.g_dec_buf]
+    mov byte [r8 + r15], 0
+    lea rdi, [st.g_dfg_view]
+    mov rsi, r8
+    call sidecar.find_sym_by_name
+    test rax, rax
+    jz .err_sym
+    jmp .loc_have_sym
+.loc_from_rip:
+    cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .err_notgt
+    mov rax, qword [st.g_ctx + kapi.TargetCtx.last_rip]
+.loc_by_addr:
+    sub rax, qword [st.g_load_bias]
+    lea rdi, [st.g_dfg_view]
+    xor esi, esi
+    mov rdx, rax
+    call sidecar.find_sym_by_addr
+    test rax, rax
+    jz .err_sym
+.loc_have_sym:
+    mov qword [rsp + 40], rax   // Symbol*
+    // sym_id = (Symbol* - syms_ptr) / DFG_SYM_SZ
+    sub rax, qword [st.g_dfg_view + sidecar.DefoggerView.syms_ptr]
+    xor edx, edx
+    mov ecx, sidecar.DFG_SYM_SZ
+    div rcx
+    mov qword [rsp + 0], rax    // sym_id
+    lea rdi, [st.g_dfg_view]
+    mov rsi, rax
+    lea rdx, [rsp + 8]          // &first_idx
+    call sidecar.hydro_locals_for_sym
+    test rax, rax
+    jz .loc_sym_none
+    mov qword [rsp + 16], rax   // remaining
+    mov rax, qword [rsp + 8]
+    mov qword [rsp + 24], rax   // cur_idx
+    // Snapshot live GP registers only if target is stopped INSIDE the queried symbol
+    mov qword [rsp + 32], 0     // has_live_regs = 0
+    cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .loc_hdr
+    mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
+    lea rsi, [rsp + 64]
+    call ptc.get_regs
+    test rax, rax
+    js .loc_hdr
+    mov rax, qword [rsp + 40]   // Symbol*
+    mov rcx, qword [rsp + 64 + pt.UserRegsX64.rip]
+    mov rdx, qword [rax + sidecar.SYM_ADDR]
+    cmp rcx, rdx
+    jb .loc_hdr
+    mov rsi, qword [rax + sidecar.SYM_SIZE]
+    test rsi, rsi
+    jz .loc_live_ok
+    add rdx, rsi
+    cmp rcx, rdx
+    jae .loc_hdr
+.loc_live_ok:
+    mov qword [rsp + 32], 1     // has_live_regs = 1
+.loc_hdr:
+    lea rdi, [s_loc_hdr]
+    call io.write_cstr
+    mov rax, qword [rsp + 40]
+    lea rdi, [st.g_dfg_view]
+    mov esi, dword [rax + sidecar.SYM_QUAL_STR]
+    call sidecar.get_string
+    test rax, rax
+    jnz .loc_hdr_name
+    lea rax, [s_loc_q]
+.loc_hdr_name:
+    mov rdi, rax
+    call io.write_cstr
+    lea rdi, [cmn.s_sp_lp]
+    call io.write_cstr
+    mov rdi, qword [rsp + 16]
+    call io.write_dec64
+    lea rdi, [cmn.s_rp]
+    call io.write_cstr
+    lea rdi, [cmn.s_colon_nl]
+    call io.write_cstr
+.loc_lp:
+    cmp qword [rsp + 16], 0
+    je .done
+    mov rsi, qword [rsp + 24]
+    cmp rsi, qword [st.g_dfg_view + sidecar.DefoggerView.hydro_locals_cnt]
+    jae .done
+    lea rdi, [st.g_dfg_view]
+    call sidecar.hydro_local_at
+    test rax, rax
+    jz .done
+    mov r15, rax                // HydroLocal*
+    mov eax, dword [r15 + sidecar.HLOC_SYM_ID]
+    cmp rax, qword [rsp + 0]
+    jne .loc_nx
+    dec qword [rsp + 16]
+    // Print "  <name>: <type>"
+    lea rdi, [s_loc_ind]
+    call io.write_cstr
+    lea rdi, [st.g_dfg_view]
+    mov esi, dword [r15 + sidecar.HLOC_NAME_STR]
+    call sidecar.get_string
+    test rax, rax
+    jnz .loc_pname
+    lea rax, [s_loc_q]
+.loc_pname:
+    mov rdi, rax
+    call io.write_cstr
+    lea rdi, [cmn.s_colon_sp]
+    call io.write_cstr
+    lea rdi, [st.g_dfg_view]
+    mov esi, dword [r15 + sidecar.HLOC_TYPE_STR]
+    call sidecar.get_string
+    test rax, rax
+    jnz .loc_ptype
+    lea rax, [s_loc_q]
+.loc_ptype:
+    mov rdi, rax
+    call io.write_cstr
+    // Flags: param / mut / promoted
+    mov ebx, dword [r15 + sidecar.HLOC_FLAGS]
+    test ebx, sidecar.HLOC_FLG_PARAM
+    jz .loc_chk_mut
+    lea rdi, [s_loc_param]
+    call io.write_cstr
+.loc_chk_mut:
+    test ebx, sidecar.HLOC_FLG_MUT
+    jz .loc_chk_prom
+    lea rdi, [s_loc_mut]
+    call io.write_cstr
+.loc_chk_prom:
+    test ebx, sidecar.HLOC_FLG_PROMOTED
+    jz .loc_print_loc
+    lea rdi, [s_loc_prom]
+    call io.write_cstr
+.loc_print_loc:
+    // Location: " @ [sp+off]" | " @ abi.sK" | " @ abi.argK"
+    lea rdi, [s_loc_at]
+    call io.write_cstr
+    movzx eax, word [r15 + sidecar.HLOC_LOC_KIND]
+    cmp eax, sidecar.HLOC_KIND_STACK
+    je .loc_kind_stack
+    cmp eax, sidecar.HLOC_KIND_ABI_REG
+    je .loc_kind_abis
+    cmp eax, sidecar.HLOC_KIND_ARG_REG
+    je .loc_kind_abiarg
+    lea rdi, [s_loc_q]
+    call io.write_cstr
+    jmp .loc_print_src
+.loc_kind_stack:
+    lea rdi, [s_loc_sp]
+    call io.write_cstr
+    mov r14, qword [r15 + sidecar.HLOC_FRAME_OFF]
+    test r14, r14
+    js .loc_sp_neg
+    lea rdi, [s_loc_plus]
+    call io.write_cstr
+.loc_sp_neg:
+    mov rdi, r14
+    call io.write_i64
+    lea rdi, [s_loc_rb]
+    call io.write_cstr
+    jmp .loc_print_src
+.loc_kind_abis:
+    lea rdi, [s_loc_abis]
+    call io.write_cstr
+    movzx edi, word [r15 + sidecar.HLOC_REG_OR_SLOT]
+    call io.write_dec64
+    jmp .loc_print_src
+.loc_kind_abiarg:
+    lea rdi, [s_loc_abiarg]
+    call io.write_cstr
+    movzx edi, word [r15 + sidecar.HLOC_REG_OR_SLOT]
+    call io.write_dec64
+.loc_print_src:
+    // Source file:line if present
+    mov esi, dword [r15 + sidecar.HLOC_FILE_ID]
+    cmp esi, sidecar.DFG_NONE
+    je .loc_live_val
+    mov ecx, dword [r15 + sidecar.HLOC_DECL_LINE]
+    test ecx, ecx
+    jz .loc_live_val
+    lea rdi, [st.g_dfg_view]
+    call sidecar.file_get
+    test rax, rax
+    jz .loc_live_val
+    mov esi, dword [rax + sidecar.FILE_PATH_STR]
+    lea rdi, [st.g_dfg_view]
+    call sidecar.get_string
+    test rax, rax
+    jz .loc_live_val
+    mov r14, rax
+    lea rdi, [cmn.s_sp_lp]
+    call io.write_cstr
+    mov rdi, r14
+    call io.write_cstr
+    lea rdi, [cmn.s_colon]
+    call io.write_cstr
+    mov edi, dword [r15 + sidecar.HLOC_DECL_LINE]
+    call io.write_dec64
+    lea rdi, [cmn.s_rp]
+    call io.write_cstr
+.loc_live_val:
+    cmp qword [rsp + 32], 0
+    je .loc_nl
+    movzx eax, word [r15 + sidecar.HLOC_LOC_KIND]
+    cmp eax, sidecar.HLOC_KIND_STACK
+    je .loc_val_stack
+    cmp eax, sidecar.HLOC_KIND_ABI_REG
+    je .loc_val_abis
+    cmp eax, sidecar.HLOC_KIND_ARG_REG
+    je .loc_val_abiarg
+    jmp .loc_nl
+.loc_val_stack:
+    mov rsi, qword [rsp + 64 + pt.UserRegsX64.rsp]
+    add rsi, qword [r15 + sidecar.HLOC_FRAME_OFF]
+    mov ecx, dword [r15 + sidecar.HLOC_BYTE_SIZE]
+    test ecx, ecx
+    jz .loc_vs_def
+    cmp ecx, 8
+    jbe .loc_vs_szok
+.loc_vs_def:
+    mov ecx, 8
+.loc_vs_szok:
+    mov r14, rcx
+    mov qword [rsp + 480], 0
+    mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
+    lea rdx, [rsp + 480]
+    call tmem.read_mem
+    cmp rax, r14
+    jne .loc_val_unread
+    mov r14, qword [rsp + 480]
+    jmp .loc_val_pr
+.loc_val_abis:
+    movzx eax, word [r15 + sidecar.HLOC_REG_OR_SLOT]
+    cmp eax, 5
+    jae .loc_nl
+    lea rdx, [tbl_abis_uoff]
+    movzx ecx, word [rdx + rax * 2]
+    mov r14, qword [rsp + 64 + rcx]
+    jmp .loc_val_pr
+.loc_val_abiarg:
+    movzx eax, word [r15 + sidecar.HLOC_REG_OR_SLOT]
+    cmp eax, 6
+    jae .loc_nl
+    lea rdx, [tbl_abiarg_uoff]
+    movzx ecx, word [rdx + rax * 2]
+    mov r14, qword [rsp + 64 + rcx]
+.loc_val_pr:
+    lea rdi, [s_loc_eq]
+    call io.write_cstr
+    mov rdi, r14
+    call io.write_hex64
+    jmp .loc_nl
+.loc_val_unread:
+    lea rdi, [s_loc_unread]
+    call io.write_cstr
+.loc_nl:
+    call io.write_nl
+.loc_nx:
+    inc qword [rsp + 24]
+    jmp .loc_lp
+.loc_none:
+    lea rdi, [s_loc_none]
+    call io.write_cstr
+    jmp .done
+.loc_sym_none:
+    lea rdi, [s_loc_sym_none]
+    call io.write_cstr
+    jmp .done
+
 .cmd_help:
     lea rdi, [s_help]
     call io.write_cstr
@@ -2226,6 +2558,10 @@ cmd_sym:
 
 cmd_handle:
     mov eax, NCMD_HANDLE
+    jmp _native_trampoline
+
+cmd_locals:
+    mov eax, NCMD_LOCALS
     jmp _native_trampoline
 
 // ============================================================================

@@ -15,9 +15,10 @@ VERB_VERIFY       = 512
 VERB_INSPECT      = 1024
 VERB_STATUS       = 2048
 VERB_UPDATE       = 4096
+VERB_TEST         = 8192
 
-VB_ALL      = 31    // BUILD | CHECK | ADVISE | DISASM | EXPAND
-VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE
+VB_ALL      = 31 | VERB_TEST    // BUILD | CHECK | ADVISE | DISASM | EXPAND | TEST
+VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST
 VB_STD      = 215 | VERB_STATUS | VERB_UPDATE
 VB_ASM      = 23    // BUILD | CHECK | ADVISE | EXPAND
 VB_OUT      = 281   // BUILD | DISASM | EXPAND | SIGN
@@ -58,30 +59,34 @@ OPT_VERIFY_CONTRACTS = 22
 OPT_ALLOW_MAJOR      = 23
 OPT_SIGN_MACHO       = 24
 OPT_CHECK_UNEMITTED  = 25
-OPT_FIRST_VAL        = 26
-OPT_TARGET           = 26
-OPT_GPU              = 27
-OPT_EMIT             = 28
-OPT_STD              = 29
-OPT_INCLUDE          = 30
-OPT_DEFINE           = 31
-OPT_OUTPUT           = 32
-OPT_DEFOGGER         = 33
-OPT_MAP              = 34
-OPT_LIST             = 35
-OPT_DEPS             = 36
-OPT_REMAP            = 37
-OPT_HIDE             = 38
-OPT_FORMAT           = 39
-OPT_BITS             = 40
-OPT_ORG              = 41
-OPT_KEY              = 42
-OPT_TRUST            = 43
-OPT_PUBKEY           = 44
-OPT_REQ_TRUST        = 45
-OPT_SOURCE_ROOT      = 46
-OPT_OUT_DIR          = 47
-OPT_CONTRACT_STEPS   = 48
+OPT_FUZZ_COV         = 26
+OPT_KEEP_TMP         = 27
+OPT_FIRST_VAL        = 28
+OPT_TARGET           = 28
+OPT_GPU              = 29
+OPT_EMIT             = 30
+OPT_STD              = 31
+OPT_INCLUDE          = 32
+OPT_DEFINE           = 33
+OPT_OUTPUT           = 34
+OPT_DEFOGGER         = 35
+OPT_MAP              = 36
+OPT_LIST             = 37
+OPT_DEPS             = 38
+OPT_REMAP            = 39
+OPT_HIDE             = 40
+OPT_FORMAT           = 41
+OPT_BITS             = 42
+OPT_ORG              = 43
+OPT_KEY              = 44
+OPT_TRUST            = 45
+OPT_PUBKEY           = 46
+OPT_REQ_TRUST        = 47
+OPT_SOURCE_ROOT      = 48
+OPT_OUT_DIR          = 49
+OPT_CONTRACT_STEPS   = 50
+OPT_FILTER           = 51
+OPT_QEMU             = 52
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -95,6 +100,7 @@ CFGF_DRY_RUN          = 8
 CFGF_VERIFY_CONTRACTS = 16
 CFGF_ALLOW_MAJOR      = 32
 CFGF_SIGN_MACHO       = 64
+CFGF_KEEP_TMP         = 128
 
 // Parsed CLI configuration (144 bytes)
 struct CliCfg
@@ -566,7 +572,12 @@ apply_asm_val_opt:
 			match oid
 				when OPT_TARGET then
 					t0 = mem64[cfg + CFG_VERB]
+					a1 = VERB_TEST
 					if t0 == VERB_CHECK then
+						a0 = val
+						a1 = cfg
+						invoke parse_target_list
+					elseif t0 == a1 then
 						a0 = val
 						a1 = cfg
 						invoke parse_target_list
@@ -761,10 +772,10 @@ apply_extra_val_opt:
 						mem64[state + sapphire.ST_ORG] = r0
 						r0 = PARSE_OK
 					end
-				when OPT_KEY, OPT_PUBKEY then
+				when OPT_KEY, OPT_PUBKEY, OPT_FILTER then
 					mem64[cfg + CFG_KEY] = val
 					r0 = PARSE_OK
-				when OPT_TRUST, OPT_REQ_TRUST then
+				when OPT_TRUST, OPT_REQ_TRUST, OPT_QEMU then
 					mem64[cfg + CFG_TRUST] = val
 					r0 = PARSE_OK
 				when OPT_SOURCE_ROOT then
@@ -970,6 +981,13 @@ parse_verb_args:
 								movi @t1, sapphire.ADVF_CHECK_UNEMITTED
 								t0 |= t1
 								mem64[state + sapphire.ST_ADV_FLAGS] = t0
+							when OPT_FUZZ_COV then
+								t0 = 1
+								mem64[state + sapphire.ST_FUZZ_COV] = t0
+							when OPT_KEEP_TMP then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_KEEP_TMP
+								mem64[cfg + CFG_FLAGS] = t0
 							else
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								t0 |= sapphire.ADVF_INTENT
@@ -1053,6 +1071,11 @@ parse_verb_args:
 				r0 = PARSE_OK
 				goto .pva_ret
 			end
+			t1 = VERB_TEST
+			if vbit == t1 then
+				r0 = PARSE_OK
+				goto .pva_ret
+			end
 			t0 = mem64[cfg + CFG_IN]
 			if t0 == 0 then
 				a0 = 2
@@ -1104,6 +1127,7 @@ str_v_verify:   byte "verify", 0
 str_v_inspect:  byte "inspect", 0
 str_v_status:   byte "status", 0
 str_v_update:   byte "update", 0
+str_v_test:     byte "test", 0
 str_v_h:        byte "-h", 0
 str_v_help:     byte "--help", 0
 
@@ -1153,6 +1177,10 @@ str_o_allow_major:  byte "--allow-major", 0
 str_o_source_root:  byte "--source-root", 0
 str_o_out_dir:      byte "--out-dir", 0
 str_o_sign_macho:   byte "--sign-macho", 0
+str_o_fuzz_cov:     byte "--fuzz-cov", 0
+str_o_keep_tmp:     byte "--keep-tmp", 0
+str_o_filter:       byte "--filter", 0
+str_o_qemu:         byte "--qemu", 0
 str_o_check_unemit: byte "--check-unemitted", 0
 str_o_ct_steps:     byte "--contract-steps", 0
 
@@ -1171,6 +1199,7 @@ str_gpu_rdna3:  byte "amd_rdna3", 0
 str_gpu_spv:    byte "spirv10", 0
 str_gpu_ir:     byte "shader_ir", 0
 str_gpu_msl:    byte "apple_msl", 0
+str_gpu_dxil:   byte "dxil", 0
 str_gpu_xe:     byte "intel_xe", 0
 str_gpu_gen9:   byte "intel_gen9", 0
 str_gpu_gen12:  byte "intel_gen12", 0
@@ -1202,11 +1231,12 @@ msg_usage:
 	byte "  sapphire inspect <file.exe> [--toml]\n"
 	byte "  sapphire status <file-or-dir> [--toml] [--source-root <DIR>] [-S <DIR>]\n"
 	byte "  sapphire update <file-or-dir> [--dry-run] [--verify-contracts] [--out-dir <DIR>] [--source-root <DIR>] [--allow-major] [-S <DIR>]\n"
+	byte "  sapphire test [path|dir] [--target <ABI>[,<ABI>...]] [--filter <SUBSTR>] [--qemu <PATH>] [--keep-tmp]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
 	byte "\nAssembly options (build, check, advise, expand):\n"
-	byte "  -G, --gpu <GPU>             adreno_a7xx|amd_rdna2|amd_rdna3|spirv10|shader_ir|apple_msl|intel_gen9|intel_gen12|intel_xe|intel_xe2|nvidia_sm80|nvidia_sm50|nvidia_sm35|nvidia_sm30\n"
+	byte "  -G, --gpu <GPU>             adreno_a7xx|amd_rdna2|amd_rdna3|spirv10|shader_ir|apple_msl|dxil|intel_gen9|intel_gen12|intel_xe|intel_xe2|nvidia_sm80|nvidia_sm50|nvidia_sm35|nvidia_sm30\n"
 	byte "  -e, --emit <bin|obj>        Output format (default: bin)\n"
 	byte "  -p, --prune                 Enable dead-code pruning\n"
 	byte "  -P, --no-prune              Disable dead-code pruning (default)\n"
@@ -1222,6 +1252,7 @@ msg_usage:
 	byte "  -r, --remap-path <OLD=NEW>  Remap source path prefix (repeatable)\n"
 	byte "      --embed-source          Embed LZ4 source capsule (RBY1) in EXE1 DEP0\n"
 	byte "      --sign-macho            Append Apple ad-hoc SHA-256 LC_CODE_SIGNATURE to Mach-O output\n"
+	byte "      --fuzz-cov              Instrument portable do-block branches with 64 KiB edge bitmap\n"
 	byte "\nCheck / Advise options:\n"
 	byte "  -c, --contracts             Print full contract verification table\n"
 	byte "  -x, --explain               Print detailed finding explanations\n"
@@ -1250,7 +1281,7 @@ msg_missing_in: byte "error: missing input file\n", 0
 msg_extra_pos:  byte "error: unexpected extra positional argument\n", 0
 msg_bad_opt:    byte "error: invalid option or missing option argument\n", 0
 msg_bad_target: byte "error: unknown target (expected x86, aarch64, sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, or darwin_a64)\n", 0
-msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, or nvidia_sm30)\n", 0
+msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, or nvidia_sm30)\n", 0
 msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', 'exe', or 'exe-lib')\n", 0
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
@@ -1274,6 +1305,7 @@ verb_tbl:
 	qword str_v_inspect - verb_tbl, VERB_INSPECT
 	qword str_v_status - verb_tbl,  VERB_STATUS
 	qword str_v_update - verb_tbl,  VERB_UPDATE
+	qword str_v_test - verb_tbl,    VERB_TEST
 	qword str_v_h - verb_tbl,       VERB_HELP
 	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
@@ -1304,6 +1336,7 @@ gpu_tbl:
 	qword str_gpu_nv30 - gpu_tbl,  sapphire.GPU_NVIDIA_SM30
 	qword str_gpu_nv35 - gpu_tbl,  sapphire.GPU_NVIDIA_SM35
 	qword str_gpu_nv50 - gpu_tbl,  sapphire.GPU_NVIDIA_SM50
+	qword str_gpu_dxil - gpu_tbl,  sapphire.GPU_DXIL
 	qword 0, 0
 
 // Option table: (opt_id, short_ch, long_off, flags, verbs_mask) - 40 bytes per entry
@@ -1324,6 +1357,7 @@ opt_tbl:
 	qword OPT_DEPS,      'd', str_o_deps - opt_tbl,      OF_VAL,          VERB_BUILD
 	qword OPT_EMBED_SRC,  0,   str_o_embed_src - opt_tbl,  0,               VERB_BUILD
 	qword OPT_SIGN_MACHO, 0,   str_o_sign_macho - opt_tbl, 0,               VERB_BUILD
+	qword OPT_FUZZ_COV,   0,   str_o_fuzz_cov - opt_tbl,   0,               VERB_BUILD
 	qword OPT_REMAP,     'r', str_o_remap - opt_tbl,     OF_VAL,          VB_REMAP
 	qword OPT_CONTRACTS, 'c', str_o_contracts - opt_tbl, 0,               VB_ADV
 	qword OPT_NO_SIMD,   0,   str_o_nosimd - opt_tbl,    0,               VB_ADV
@@ -1356,6 +1390,9 @@ opt_tbl:
 	qword OPT_ALLOW_MAJOR,      0,   str_o_allow_major - opt_tbl, 0,              VERB_UPDATE
 	qword OPT_SOURCE_ROOT,      0,   str_o_source_root - opt_tbl, OF_VAL,         VB_SRCROOT
 	qword OPT_OUT_DIR,          0,   str_o_out_dir - opt_tbl,    OF_VAL,          VERB_UPDATE
+	qword OPT_KEEP_TMP,         0,   str_o_keep_tmp - opt_tbl,   0,               VERB_TEST
+	qword OPT_FILTER,           0,   str_o_filter - opt_tbl,     OF_VAL,          VERB_TEST
+	qword OPT_QEMU,             0,   str_o_qemu - opt_tbl,       OF_VAL,          VERB_TEST
 	qword 0, 0, 0, 0, 0
 
 align 4

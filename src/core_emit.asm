@@ -147,6 +147,7 @@ assemble_file:
 		let a4 @ abi.arg4
 		let a5 @ abi.arg5
 		let r0 @ abi.ret0
+		let r1 @ abi.ret1
 		let t0 @ abi.t0
 		let t1 @ abi.t1
 		let p0 @ abi.s0
@@ -213,6 +214,54 @@ assemble_file:
 			invoke core.parse_include
 			if r0 == 0 then
 				goto .fail
+			end
+			// If --fuzz-cov is enabled, auto-emit missing __fuzz_cov_prev / __fuzz_cov_map symbols
+			t0 = mem64[state + sapphire.ST_FUZZ_COV]
+			if t0 ~= 0 then
+				a0 = 0
+				addr.near @a1, s_fcov_prev
+				invoke core.find_ordinary_sym
+				if r0 <s 0 then
+					t0 = mem64[state + sapphire.ST_OUT_FMT]
+					addr.near @a0, s_fcov_file
+					if t0 == sapphire.FMT_RAW then
+						addr.near @a1, s_fcov_prev_raw
+						a2 = 33
+					else
+						addr.near @a1, s_fcov_prev_reg
+						a2 = 77
+					end
+					invoke lexer.lex_source
+					a3 := r1
+					a2 := r0
+					a0 = 0
+					a1 = 64
+					a4 = 0
+					a5 = 0
+					invoke core.parse_file_tokens
+				end
+				a0 = 0
+				addr.near @a1, s_fcov_map
+				invoke core.find_ordinary_sym
+				if r0 <s 0 then
+					t0 = mem64[state + sapphire.ST_OUT_FMT]
+					addr.near @a0, s_fcov_file
+					if t0 == sapphire.FMT_RAW then
+						addr.near @a1, s_fcov_map_raw
+						a2 = 38
+					else
+						addr.near @a1, s_fcov_map_reg
+						a2 = 81
+					end
+					invoke lexer.lex_source
+					a3 := r1
+					a2 := r0
+					a0 = 0
+					a1 = 64
+					a4 = 0
+					a5 = 0
+					invoke core.parse_file_tokens
+				end
 			end
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			if t0 ~= 0 then
@@ -3428,6 +3477,35 @@ out_src_line:
 	end
 .osl_pfx: byte "; ", 0
 .osl_bar: byte " | ", 0
+s_fcov_file: byte "<fuzz-cov>", 0
+s_fcov_prev: byte "__fuzz_cov_prev", 0
+s_fcov_map:  byte "__fuzz_cov_map", 0
+s_fcov_prev_raw:
+	byte "align 8", 10
+	byte "__fuzz_cov_prev:", 10
+	byte "qword 0", 10
+s_fcov_prev_raw_end:
+assert s_fcov_prev_raw_end - s_fcov_prev_raw == 33
+s_fcov_map_raw:
+	byte "align 8", 10
+	byte "__fuzz_cov_map:", 10
+	byte "fill 65536, 0", 10
+s_fcov_map_raw_end:
+assert s_fcov_map_raw_end - s_fcov_map_raw == 38
+s_fcov_prev_reg:
+	byte "region __fuzz_cov_prev_sec, align=8, nobits", 10
+	byte "__fuzz_cov_prev:", 10
+	byte "reserve u64", 10
+	byte "end", 10
+s_fcov_prev_reg_end:
+assert s_fcov_prev_reg_end - s_fcov_prev_reg == 77
+s_fcov_map_reg:
+	byte "region __fuzz_cov_map_sec, align=8, nobits", 10
+	byte "__fuzz_cov_map:", 10
+	byte "reserve u8[65536]", 10
+	byte "end", 10
+s_fcov_map_reg_end:
+assert s_fcov_map_reg_end - s_fcov_map_reg == 81
 
 align 4
 // out_pad_to(arg0=col_start_out_len, arg1=target_width)

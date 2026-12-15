@@ -512,7 +512,7 @@ verify_or_autoload_sidecar:
     mov byte [rcx + rax + 9], 0
     mov rdi, rcx
     lea rsi, [st.g_dfg_buf]
-    mov edx, 524288
+    mov edx, st.DFG_BUF_CAP
     call io.read_file
     test rdx, rdx
     jnz .parse_dfg
@@ -626,7 +626,7 @@ verify_or_autoload_sidecar:
 .exe_cp_done:
     mov byte [rdi + rcx], 0
     lea rsi, [st.g_dfg_buf]
-    mov edx, 524288
+    mov edx, st.DFG_BUF_CAP
     call io.read_file
     test rdx, rdx
     jz .done

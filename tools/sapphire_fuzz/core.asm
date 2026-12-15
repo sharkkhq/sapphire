@@ -136,9 +136,23 @@ struct FuzzCtx
     scratch_buf:     u64                // +336 256 KiB general RW scratch (generators / copies)
     altstack_buf:    u64                // +344 32 KiB sigaltstack
     frame_base:      u64                // +352 pointer to 192-byte AbiFrame (in ctx_page + 512)
-    pad_end:         u64                // +360
+    cov_virgin:      u64                // +360 64 KiB virgin edge bitmap (0xFF = unseen, 0x00 = seen)
+    cov_min_virgin:  u64                // +368 64 KiB scratch virgin map for corpus minimization
+    cov_corpus:      u64                // +376 dynamic array of CovEntry (16B: op_idx, new_edges)
+    cov_corpus_len:  u64                // +384 number of corpus entries
+    cov_corpus_cap:  u64                // +392 capacity in CovEntry units
+    cov_enabled:     u64                // +400 1 when --fuzz-cov is active
+    cov_minimize:    u64                // +408 1 when --minimize is active
+    cov_edges_total: u64                // +416 total unique edges discovered
+    cov_min_kept:    u64                // +424 minimized corpus size
 end
-assert FuzzCtx.SIZE == 368
+assert FuzzCtx.SIZE == 432
+
+struct CovEntry
+    op_idx:    u64                      // +0
+    new_edges: u64                      // +8
+end
+assert CovEntry.SIZE == 16
 
 // Offsets inside the single RW page holding FuzzCtx:
 //   +0..367   : FuzzCtx
@@ -1010,6 +1024,41 @@ ctx_init:
                 end
                 mem64[s_ctx + FuzzCtx.altstack_buf] = r0
 
+                // Allocate 64 KiB virgin bitmap + 64 KiB min_virgin + initial 16 KiB corpus table (1024 entries, grows via mmap)
+                movi @a0, 65536
+                a1 = sys.PROT_READ | sys.PROT_WRITE
+                invoke linux.mmap_anon
+                if r0 <=s 0 then
+                    r0 = 0
+                    break
+                end
+                mem64[s_ctx + FuzzCtx.cov_virgin] = r0
+
+                movi @a0, 65536
+                a1 = sys.PROT_READ | sys.PROT_WRITE
+                invoke linux.mmap_anon
+                if r0 <=s 0 then
+                    r0 = 0
+                    break
+                end
+                mem64[s_ctx + FuzzCtx.cov_min_virgin] = r0
+
+                a0 = 16384
+                a1 = sys.PROT_READ | sys.PROT_WRITE
+                invoke linux.mmap_anon
+                if r0 <=s 0 then
+                    r0 = 0
+                    break
+                end
+                mem64[s_ctx + FuzzCtx.cov_corpus] = r0
+                t0 = 1024
+                mem64[s_ctx + FuzzCtx.cov_corpus_cap] = t0
+                t0 = 0
+                mem64[s_ctx + FuzzCtx.cov_corpus_len] = t0
+                mem64[s_ctx + FuzzCtx.cov_edges_total] = t0
+                mem64[s_ctx + FuzzCtx.cov_min_kept] = t0
+                r0 = mem64[s_ctx + FuzzCtx.altstack_buf]
+
                 // Install sigaltstack so SIGSEGV handler runs cleanly even on stack overflow
                 addr_stack @t0, frame.ss
                 mem64[t0 + 0] = r0              // ss_sp
@@ -1681,6 +1730,283 @@ run_cmd:
                     end
                 end
             end
+        end
+        ret
+    end
+
+// ---- Coverage-Guided 64 KiB Edge Bitmap & Corpus Minimization ----
+
+// cov_target_reset(arg0=FuzzCtx*) — reset virgin_bits to 0xFF and clear corpus for a new target
+align 4
+cov_target_reset:
+    do
+        let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, p @ abi.arg1, n @ abi.arg2
+        p = mem64[a0 + FuzzCtx.cov_virgin]
+        if p ~= 0 then
+            movi @t0, -1
+            t1 = 0
+            movi @n, 65536
+            while t1 <u n do
+                mem64[p + t1] = t0
+                t1 += 8
+            end
+        end
+        t0 = 0
+        mem64[a0 + FuzzCtx.cov_corpus_len] = t0
+        mem64[a0 + FuzzCtx.cov_edges_total] = t0
+        mem64[a0 + FuzzCtx.cov_min_kept] = t0
+        ret
+    end
+
+// cov_clear_trace(arg0=map_ptr, arg1=prev_ptr) — zero 64 KiB __fuzz_cov_map & __fuzz_cov_prev (uninstrumented)
+align 4
+cov_clear_trace:
+    if_arch x86_64
+        mov qword [rsi], 0
+        xor eax, eax
+        mov ecx, 8192
+        rep stosq
+        ret
+    elseif_arch aarch64
+        str xzr, [x1]
+        mov x2, 65536
+    .cct_lp:
+        sub x2, x2, 16
+        add x3, x0, x2
+        stp xzr, xzr, [x3]
+        cbnz x2, .cct_lp
+        ret
+    end
+
+// cov_scan_new(arg0=map_ptr, arg1=virgin_ptr) -> ret0=new_edges
+// Pure native bitmap scan (zero portable `do` branches => zero --fuzz-cov self-instrumentation!)
+align 4
+cov_scan_new:
+    if_arch x86
+        xor eax, eax
+        xor ecx, ecx
+    .csn_x_lp:
+        mov rdx, qword [rdi + rcx]
+        test rdx, rdx
+        jz .csn_x_nx
+        mov r8, qword [rsi + rcx]
+        test rdx, r8
+        jz .csn_x_nx
+        xor r9d, r9d
+    .csn_x_b:
+        mov r10, rcx
+        add r10, r9
+        cmp byte [rdi + r10], 0
+        je .csn_x_bn
+        cmp byte [rsi + r10], 0
+        je .csn_x_bn
+        mov byte [rsi + r10], 0
+        inc rax
+    .csn_x_bn:
+        inc r9
+        cmp r9, 8
+        jb .csn_x_b
+    .csn_x_nx:
+        add rcx, 8
+        cmp rcx, 65536
+        jb .csn_x_lp
+        ret
+    elseif_arch aarch64
+        mov x9, 0
+        mov x2, 0
+        mov x3, 65536
+    .csn_a_lp:
+        ldr x4, [x0, x2]
+        cbz x4, .csn_a_nx
+        ldr x5, [x1, x2]
+        tst x4, x5
+        b.eq .csn_a_nx
+        mov x6, 0
+    .csn_a_b:
+        add x7, x2, x6
+        ldrb w10, [x0, x7]
+        cbz w10, .csn_a_bn
+        ldrb w11, [x1, x7]
+        cbz w11, .csn_a_bn
+        strb wzr, [x1, x7]
+        add x9, x9, 1
+    .csn_a_bn:
+        add x6, x6, 1
+        cmp x6, 8
+        b.lo .csn_a_b
+    .csn_a_nx:
+        add x2, x2, 8
+        cmp x2, x3
+        b.lo .csn_a_lp
+        mov x0, x9
+        ret
+    end
+
+// cov_harvest(arg0=FuzzCtx*, arg1=map_ptr, arg2=op_idx) -> ret0=new_edges
+// Uses native cov_scan_new (zero self-pollution) and records op_idx in dynamic corpus when new_edges > 0.
+align 4
+cov_harvest:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_map @ abi.s1, s_vir @ abi.s2, s_op @ abi.s3, s_new @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(old_ptr: u64, old_bytes: u64, new_cap: u64), align 16
+            s_ctx = a0
+            s_map = a1
+            s_op = a2
+            s_vir = mem64[s_ctx + FuzzCtx.cov_virgin]
+            a0 = s_map
+            a1 = s_vir
+            invoke cov_scan_new
+            s_new := r0
+            if s_new ~= 0 then
+                t0 = mem64[s_ctx + FuzzCtx.cov_edges_total]
+                t0 += s_new
+                mem64[s_ctx + FuzzCtx.cov_edges_total] = t0
+
+                // Append to dynamic corpus table (grow by doubling with zero artificial cap)
+                t0 = mem64[s_ctx + FuzzCtx.cov_corpus_len]
+                t1 = mem64[s_ctx + FuzzCtx.cov_corpus_cap]
+                if t0 >=u t1 then
+                    a0 = mem64[s_ctx + FuzzCtx.cov_corpus]
+                    mem64[stack + frame.old_ptr] = a0
+                    a0 = t1
+                    a0 <<= 4
+                    mem64[stack + frame.old_bytes] = a0
+                    t1 <<= 1
+                    mem64[stack + frame.new_cap] = t1
+                    a0 := t1
+                    a0 <<= 4
+                    a1 = sys.PROT_READ | sys.PROT_WRITE
+                    invoke linux.mmap_anon
+                    if r0 >s 0 then
+                        a3 := r0
+                        a2 = mem64[stack + frame.old_ptr]
+                        a0 = mem64[s_ctx + FuzzCtx.cov_corpus_len]
+                        a0 <<= 4
+                        t0 = 0
+                        while t0 <u a0 do
+                            t1 = mem64[a2 + t0]
+                            mem64[a3 + t0] = t1
+                            t0 += 8
+                        end
+                        mem64[s_ctx + FuzzCtx.cov_corpus] = a3
+                        t1 = mem64[stack + frame.new_cap]
+                        mem64[s_ctx + FuzzCtx.cov_corpus_cap] = t1
+                        a0 = mem64[stack + frame.old_ptr]
+                        a1 = mem64[stack + frame.old_bytes]
+                        invoke linux.munmap
+                    end
+                end
+                t0 = mem64[s_ctx + FuzzCtx.cov_corpus_len]
+                t1 = mem64[s_ctx + FuzzCtx.cov_corpus_cap]
+                if t0 <u t1 then
+                    a0 = mem64[s_ctx + FuzzCtx.cov_corpus]
+                    a1 := t0
+                    a1 <<= 4
+                    a0 += a1
+                    mem64[a0 + CovEntry.op_idx] = s_op
+                    mem64[a0 + CovEntry.new_edges] = s_new
+                    t0 += 1
+                    mem64[s_ctx + FuzzCtx.cov_corpus_len] = t0
+                end
+            end
+            r0 := s_new
+        end
+        ret
+    end
+
+// cov_minimize(arg0=FuzzCtx*, arg1=fn_ptr, arg2=map_ptr, arg3=prev_ptr) -> ret0=kept_count
+// Set-cover corpus minimization preserving stat_ok/stat_rej/stat_edge/transcript_hash/op_idx.
+align 4
+cov_minimize:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_fn @ abi.s1, s_i @ abi.s2, s_kept @ abi.s3, s_len @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_map: u64, f_prev: u64, f_seed: u64, f_cur_op: u64, sv_ok: u64, sv_rej: u64, sv_edge: u64, sv_hash: u64, sv_op: u64), align 16
+            s_ctx = a0
+            s_fn = a1
+            mem64[stack + frame.f_map] = a2
+            mem64[stack + frame.f_prev] = a3
+            t0 = mem64[s_ctx + FuzzCtx.seed]
+            mem64[stack + frame.f_seed] = t0
+            t0 = mem64[s_ctx + FuzzCtx.stat_ok]
+            mem64[stack + frame.sv_ok] = t0
+            t0 = mem64[s_ctx + FuzzCtx.stat_rej]
+            mem64[stack + frame.sv_rej] = t0
+            t0 = mem64[s_ctx + FuzzCtx.stat_edge]
+            mem64[stack + frame.sv_edge] = t0
+            t0 = mem64[s_ctx + FuzzCtx.transcript_hash]
+            mem64[stack + frame.sv_hash] = t0
+            t0 = mem64[s_ctx + FuzzCtx.op_idx]
+            mem64[stack + frame.sv_op] = t0
+
+            // Reset min_virgin to 0xFF
+            a0 = mem64[s_ctx + FuzzCtx.cov_min_virgin]
+            movi @t0, -1
+            t1 = 0
+            movi @a1, 65536
+            while t1 <u a1 do
+                mem64[a0 + t1] = t0
+                t1 += 8
+            end
+
+            // Iterate corpus in reverse (later ops often subsume earlier ones)
+            s_len = mem64[s_ctx + FuzzCtx.cov_corpus_len]
+            s_kept = 0
+            s_i = s_len
+            while s_i >u 0 do
+                s_i -= 1
+                a0 = mem64[s_ctx + FuzzCtx.cov_corpus]
+                t0 := s_i
+                t0 <<= 4
+                t1 = mem64[a0 + t0]
+                mem64[stack + frame.f_cur_op] = t1
+                mem64[s_ctx + FuzzCtx.op_idx] = t1
+
+                // Re-seed deterministic PRNG for (seed, op_idx)
+                a1 = t1
+                a1 += 1
+                movi @t0, 0x9e3779b97f4a7c15
+                a1 *= t0
+                t0 = mem64[stack + frame.f_seed]
+                a1 ^= t0
+                a0 = s_ctx
+                invoke prng_seed
+
+                // Clear trace bitmap and re-execute target op
+                a0 = mem64[stack + frame.f_map]
+                a1 = mem64[stack + frame.f_prev]
+                invoke cov_clear_trace
+
+                a0 = s_ctx
+                a1 = mem64[stack + frame.f_cur_op]
+                invoke_ind @s_fn
+
+                // Native scan (zero self-pollution of __fuzz_cov_map!)
+                a0 = mem64[stack + frame.f_map]
+                a1 = mem64[s_ctx + FuzzCtx.cov_min_virgin]
+                invoke cov_scan_new
+                if r0 ~= 0 then
+                    s_kept += 1
+                end
+            end
+
+            // Restore fuzzing stats & transcript_hash unchanged by replay minimization
+            t0 = mem64[stack + frame.sv_ok]
+            mem64[s_ctx + FuzzCtx.stat_ok] = t0
+            t0 = mem64[stack + frame.sv_rej]
+            mem64[s_ctx + FuzzCtx.stat_rej] = t0
+            t0 = mem64[stack + frame.sv_edge]
+            mem64[s_ctx + FuzzCtx.stat_edge] = t0
+            t0 = mem64[stack + frame.sv_hash]
+            mem64[s_ctx + FuzzCtx.transcript_hash] = t0
+            t0 = mem64[stack + frame.sv_op]
+            mem64[s_ctx + FuzzCtx.op_idx] = t0
+
+            mem64[s_ctx + FuzzCtx.cov_min_kept] = s_kept
+            r0 := s_kept
         end
         ret
     end

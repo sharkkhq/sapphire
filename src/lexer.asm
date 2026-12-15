@@ -687,6 +687,8 @@ _lex_core:
 				pos += 1
 			end
 			a0 = mem64[state + sapphire.ST_COLLECT_ADV]
+			a1 = mem64[state + sapphire.ST_DEFOGGER_PATH]
+			a0 |= a1
 			if a0 == 0 then
 				goto .loop
 			end
@@ -703,6 +705,25 @@ _lex_core:
 				t1 += 1
 			end
 			if t1 >=s pos then
+				goto .loop
+			end
+			// When --defogger is active, capture `// @loc ...` and `// @hydro-local ...` provenance comments
+			a1 = mem64[state + sapphire.ST_DEFOGGER_PATH]
+			if a1 ~= 0 then
+				a1 = mem8[src + t1]
+				if a1:32 == '@' then
+					a0 = mem64[stack + frame.sp_file]
+					a1 = mem64[stack + frame.sp_line]
+					a2 = src
+					a2 += t1
+					a3 = pos
+					a3 -= t1
+					invoke debug_info.parse_hydro_comment
+					goto .loop
+				end
+			end
+			a0 = mem64[state + sapphire.ST_COLLECT_ADV]
+			if a0 == 0 then
 				goto .loop
 			end
 			// Capture any comment starting with "advise:<tag>" followed by space/tab/CR/EOL

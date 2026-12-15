@@ -418,6 +418,13 @@ contract is_mech_kw
 	stack_net 0
 end
 
+contract emit_fuzz_edge
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 704
+	stack_net 0
+end
+
 contract find_alias
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
@@ -5062,6 +5069,935 @@ emit_jump_expr:
 	end
 
 // emit_jump_priv(a0=ctx, a1=sym_idx, a2=line)
+// emit_fuzz_edge(a0=ctx, a1=line)
+// When --fuzz-cov is enabled, emits a register- and flag-preserving AFL-style
+// 64 KiB edge-coverage hit into __fuzz_cov_map[(cur_loc ^ __fuzz_cov_prev) & 0xFFFF].
+emit_fuzz_edge:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let ctx @ abi.s0, line @ abi.s1, cur_loc @ abi.s2, insn @ abi.s3, sym_e @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ema: ExtMemArgs, map_e: u64, tmp_e: u64), align 16
+			t0 = mem64[state + sapphire.ST_FUZZ_COV]
+			if t0 == 0 then
+				goto .fe_ret
+			end
+			t0 = mem64[a0 + EC_PORTABLE]
+			if t0 == 0 then
+				goto .fe_ret
+			end
+			ctx = a0
+			line = a1
+
+			// Deterministic 16-bit edge ID: ((++id) * 40503 ^ line) & 0xFFFF
+			t0 = mem64[state + sapphire.ST_FUZZ_COV_ID]
+			t0 += 1
+			mem64[state + sapphire.ST_FUZZ_COV_ID] = t0
+			movi @t1, 40503
+			t0 *= t1
+			t0 ^= line
+			movi @t1, 0xFFFF
+			t0 &= t1
+			cur_loc = t0
+
+			// Symbol Expr* for __fuzz_cov_prev and __fuzz_cov_map
+			a0 = sapphire.EXPR_SYM
+			a1 = line
+			a2 = mem64[ctx + EC_FILE]
+			invoke expr.make_node
+			addr.near @t0, ext_s_fcov_prev
+			mem64[r0 + sapphire.EX_B] = t0
+			sym_e = r0
+
+			a0 = sapphire.EXPR_SYM
+			a1 = line
+			a2 = mem64[ctx + EC_FILE]
+			invoke expr.make_node
+			addr.near @t0, ext_s_fcov_map
+			mem64[r0 + sapphire.EX_B] = t0
+			mem64[stack + frame.map_e] = r0
+
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 ~= sapphire.ARCH_AARCH64 then
+				// x86-64: pushfq; push rax; push rcx
+				a0 = ctx
+				addr.near @a1, ext_mn_pushfq
+				a2 = 0
+				a3 = line
+				invoke alloc_x86
+				a1 = r0
+				a0 = ctx
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_push
+				a2 = 1
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP64
+				a2 = 0
+				a3 = line
+				invoke xop_reg
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_push
+				a2 = 1
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP64
+				a2 = 1
+				a3 = line
+				invoke xop_reg
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// lea rcx, [rel __fuzz_cov_prev]
+				a0 = ctx
+				addr.near @a1, ext_mn_lea
+				a2 = 2
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP64
+				a2 = 1
+				a3 = line
+				invoke xop_reg
+				a0 = insn
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				t0 = x86_enc.XOP_MEM
+				mem64[a0 + x86_enc.XO_KIND] = t0
+				mem64[a0 + x86_enc.XO_LINE] = line
+				t0 = -1
+				mem64[a0 + x86_enc.XO_RCLS] = t0
+				t0 = x86_enc.XAM_REL
+				mem64[a0 + x86_enc.XO_RNUM] = t0
+				t0 = 1
+				mem64[a0 + x86_enc.XO_SCALE] = t0
+				mem64[a0 + x86_enc.XO_DISP] = sym_e
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// movzx eax, word [rcx]  (strict 16-bit mask -> guaranteed in 0..65535)
+				a0 = ctx
+				addr.near @a1, ext_mn_movzx
+				a2 = 2
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP32
+				a2 = 0
+				a3 = line
+				invoke xop_reg
+				addr_stack @a1, frame.ema
+				mem64[a1 + EMA_CTX] = ctx
+				t0 = 2
+				mem64[a1 + EMA_WIDTH] = t0
+				t0 = 1
+				mem64[a1 + EMA_BASE] = t0
+				t0 = -1
+				mem64[a1 + EMA_IDX_REG] = t0
+				t0 = 0
+				mem64[a1 + EMA_OFF_EXPR] = t0
+				mem64[a1 + EMA_LINE] = line
+				a0 = insn
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				invoke xop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// mov dword [rcx], (cur_loc >> 1)
+				a0 = ctx
+				addr.near @a1, ext_mn_mov
+				a2 = 2
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				addr_stack @a1, frame.ema
+				t0 = 4
+				mem64[a1 + EMA_WIDTH] = t0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				invoke xop_mem
+				a0 = cur_loc
+				a0 >>= 1
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				a1 = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				a2 = line
+				invoke xop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// xor eax, cur_loc
+				a0 = ctx
+				addr.near @a1, ext_mn_xor
+				a2 = 2
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP32
+				a2 = 0
+				a3 = line
+				invoke xop_reg
+				a0 = cur_loc
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				a1 = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				a2 = line
+				invoke xop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// lea rcx, [rel __fuzz_cov_map]
+				a0 = ctx
+				addr.near @a1, ext_mn_lea
+				a2 = 2
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP64
+				a2 = 1
+				a3 = line
+				invoke xop_reg
+				a0 = insn
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				t0 = x86_enc.XOP_MEM
+				mem64[a0 + x86_enc.XO_KIND] = t0
+				mem64[a0 + x86_enc.XO_LINE] = line
+				t0 = -1
+				mem64[a0 + x86_enc.XO_RCLS] = t0
+				t0 = x86_enc.XAM_REL
+				mem64[a0 + x86_enc.XO_RNUM] = t0
+				t0 = 1
+				mem64[a0 + x86_enc.XO_SCALE] = t0
+				t0 = mem64[stack + frame.map_e]
+				mem64[a0 + x86_enc.XO_DISP] = t0
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// add rcx, rax
+				a0 = ctx
+				addr.near @a1, ext_mn_add
+				a2 = 2
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP64
+				a2 = 1
+				a3 = line
+				invoke xop_reg
+				a0 = insn
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				a1 = x86_enc.XR_GP64
+				a2 = 0
+				a3 = line
+				invoke xop_reg
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// inc byte [rcx]
+				a0 = ctx
+				addr.near @a1, ext_mn_inc
+				a2 = 1
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				addr_stack @a1, frame.ema
+				t0 = 1
+				mem64[a1 + EMA_WIDTH] = t0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				invoke xop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// pop rcx; pop rax; popfq
+				a0 = ctx
+				addr.near @a1, ext_mn_pop
+				a2 = 1
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP64
+				a2 = 1
+				a3 = line
+				invoke xop_reg
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_pop
+				a2 = 1
+				a3 = line
+				invoke alloc_x86
+				insn = r0
+				a0 = insn
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP64
+				a2 = 0
+				a3 = line
+				invoke xop_reg
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_popfq
+				a2 = 0
+				a3 = line
+				invoke alloc_x86
+				a1 = r0
+				a0 = ctx
+				a2 = line
+				invoke emit_stmt
+			else
+				// AArch64 (100% NZCV-preserving, preserves x15/x16/x17 & sp):
+				// sub sp, sp, #32
+				a0 = ctx
+				addr.near @a1, ext_mn_sub
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_SP
+				a2 = 31
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_SP
+				a2 = 31
+				a3 = line
+				invoke aop_reg
+				a0 = 32
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				a1 = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// stp x16, x17, [sp, #0]
+				a0 = ctx
+				addr.near @a1, ext_mn_stp
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_X
+				a2 = 17
+				a3 = line
+				invoke aop_reg
+				addr_stack @a1, frame.ema
+				mem64[a1 + EMA_CTX] = ctx
+				t0 = 31
+				mem64[a1 + EMA_BASE] = t0
+				t0 = -1
+				mem64[a1 + EMA_IDX_REG] = t0
+				t0 = 0
+				mem64[a1 + EMA_OFF_EXPR] = t0
+				mem64[a1 + EMA_LINE] = line
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				invoke aop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// str x15, [sp, #16]
+				a0 = ctx
+				addr.near @a1, ext_mn_str
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				a0 = 16
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				addr_stack @a1, frame.ema
+				mem64[a1 + EMA_OFF_EXPR] = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				invoke aop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// adrp x16, __fuzz_cov_prev + add x16, x16, (__fuzz_cov_prev & 0xfff)
+				a0 = ctx
+				addr.near @a1, ext_mn_adrp
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = sym_e
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 == sapphire.FMT_ELF64_OBJ then
+					a0 = sapphire.EXPR_RELOC
+					a1 = line
+					a2 = mem64[ctx + EC_FILE]
+					invoke expr.make_node
+					t0 = sapphire.RELOC_OP_LO12
+					mem64[r0 + sapphire.EX_OP] = t0
+					mem64[r0 + sapphire.EX_A] = sym_e
+					mem64[stack + frame.tmp_e] = r0
+				else
+					a0 = 0xfff
+					a1 = 0
+					a2 = line
+					a3 = mem64[ctx + EC_FILE]
+					invoke expr.make_int
+					mem64[stack + frame.tmp_e] = r0
+					a0 = sapphire.EXPR_BINARY
+					a1 = line
+					a2 = mem64[ctx + EC_FILE]
+					invoke expr.make_node
+					t0 = sapphire.TOK_AMP
+					mem64[r0 + sapphire.EX_OP] = t0
+					mem64[r0 + sapphire.EX_A] = sym_e
+					t0 = mem64[stack + frame.tmp_e]
+					mem64[r0 + sapphire.EX_B] = t0
+					mem64[stack + frame.tmp_e] = r0
+				end
+
+				a0 = ctx
+				addr.near @a1, ext_mn_add
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				a1 = mem64[stack + frame.tmp_e]
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// ldrh w17, [x16]  (strict 16-bit mask -> guaranteed in 0..65535)
+				a0 = ctx
+				addr.near @a1, ext_mn_ldrh
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = 17
+				a3 = line
+				invoke aop_reg
+				addr_stack @a1, frame.ema
+				t0 = 16
+				mem64[a1 + EMA_BASE] = t0
+				t0 = 0
+				mem64[a1 + EMA_OFF_EXPR] = t0
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				invoke aop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// movz w15, #cur_loc
+				a0 = ctx
+				addr.near @a1, ext_mn_movz
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				a0 = cur_loc
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				a1 = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// eor w17, w17, w15
+				a0 = ctx
+				addr.near @a1, ext_mn_eor
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = 17
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_W
+				a2 = 17
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_W
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// movz w15, #(cur_loc >> 1); str w15, [x16]
+				a0 = ctx
+				addr.near @a1, ext_mn_movz
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				a0 = cur_loc
+				a0 >>= 1
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				a1 = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_str
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				addr_stack @a1, frame.ema
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				invoke aop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// adrp x16, __fuzz_cov_map + add x16, x16, (__fuzz_cov_map & 0xfff)
+				sym_e = mem64[stack + frame.map_e]
+				a0 = ctx
+				addr.near @a1, ext_mn_adrp
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = sym_e
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 == sapphire.FMT_ELF64_OBJ then
+					a0 = sapphire.EXPR_RELOC
+					a1 = line
+					a2 = mem64[ctx + EC_FILE]
+					invoke expr.make_node
+					t0 = sapphire.RELOC_OP_LO12
+					mem64[r0 + sapphire.EX_OP] = t0
+					mem64[r0 + sapphire.EX_A] = sym_e
+					mem64[stack + frame.tmp_e] = r0
+				else
+					a0 = 0xfff
+					a1 = 0
+					a2 = line
+					a3 = mem64[ctx + EC_FILE]
+					invoke expr.make_int
+					mem64[stack + frame.tmp_e] = r0
+					a0 = sapphire.EXPR_BINARY
+					a1 = line
+					a2 = mem64[ctx + EC_FILE]
+					invoke expr.make_node
+					t0 = sapphire.TOK_AMP
+					mem64[r0 + sapphire.EX_OP] = t0
+					mem64[r0 + sapphire.EX_A] = sym_e
+					t0 = mem64[stack + frame.tmp_e]
+					mem64[r0 + sapphire.EX_B] = t0
+					mem64[stack + frame.tmp_e] = r0
+				end
+
+				a0 = ctx
+				addr.near @a1, ext_mn_add
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				a1 = mem64[stack + frame.tmp_e]
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// add x16, x16, x17
+				a0 = ctx
+				addr.near @a1, ext_mn_add
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_X
+				a2 = 17
+				a3 = line
+				invoke aop_reg
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// ldrb w15, [x16]; add w15, w15, #1; strb w15, [x16]
+				a0 = ctx
+				addr.near @a1, ext_mn_ldrb
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				addr_stack @a1, frame.ema
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				invoke aop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_add
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_W
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				a0 = 1
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				a1 = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_strb
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				addr_stack @a1, frame.ema
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				invoke aop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				// ldr x15, [sp, #16]; ldp x16, x17, [sp, #0]; add sp, sp, #32
+				a0 = ctx
+				addr.near @a1, ext_mn_ldr
+				a2 = 2
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = 15
+				a3 = line
+				invoke aop_reg
+				a0 = 16
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				addr_stack @a1, frame.ema
+				t0 = 31
+				mem64[a1 + EMA_BASE] = t0
+				mem64[a1 + EMA_OFF_EXPR] = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				invoke aop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_ldp
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = 16
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_X
+				a2 = 17
+				a3 = line
+				invoke aop_reg
+				addr_stack @a1, frame.ema
+				t0 = 0
+				mem64[a1 + EMA_OFF_EXPR] = t0
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				invoke aop_mem
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_add
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_SP
+				a2 = 31
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_SP
+				a2 = 31
+				a3 = line
+				invoke aop_reg
+				a0 = 32
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				a1 = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+			end
+			.fe_ret:
+		end
+		ret
+	end
+
 emit_jump_priv:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
@@ -9458,6 +10394,9 @@ parse_if:
 			a0 = ctx
 			invoke push_scope
 			a0 = ctx
+			a1 = line
+			invoke emit_fuzz_edge
+			a0 = ctx
 			a1 = STOP_END | STOP_ELSEIF | STOP_ELSE
 			invoke parse_block
 			mem64[stack + frame.stop_r] = r0
@@ -9562,6 +10501,9 @@ parse_if:
 				a0 = ctx
 				invoke push_scope
 				a0 = ctx
+				a1 = line
+				invoke emit_fuzz_edge
+				a0 = ctx
 				a1 = STOP_END
 				invoke parse_block
 				a0 = ctx
@@ -9659,6 +10601,9 @@ parse_while:
 			a0 = ctx
 			invoke push_scope
 			a0 = ctx
+			a1 = line
+			invoke emit_fuzz_edge
+			a0 = ctx
 			a1 = STOP_END
 			invoke parse_block
 			a0 = ctx
@@ -9750,6 +10695,9 @@ parse_repeat:
 			invoke al_loop_push
 			a0 = ctx
 			invoke push_scope
+			a0 = ctx
+			a1 = line
+			invoke emit_fuzz_edge
 			a0 = ctx
 			a1 = STOP_UNTIL
 			invoke parse_block
@@ -10519,6 +11467,9 @@ parse_match:
 			end
 			a0 = ctx
 			invoke push_scope
+			a0 = ctx
+			a1 = line
+			invoke emit_fuzz_edge
 			t0 = 0
 			mem64[ctx + EC_LAST_TERM] = t0
 			a0 = ctx
@@ -10772,6 +11723,9 @@ parse_match:
 			end
 			a0 = ctx
 			invoke push_scope
+			a0 = ctx
+			a1 = line
+			invoke emit_fuzz_edge
 			t0 = 0
 			mem64[ctx + EC_LAST_TERM] = t0
 			a0 = ctx
@@ -15775,6 +16729,16 @@ ext_mn_adr:   byte "adr", 0
 ext_mn_adrp:  byte "adrp", 0
 ext_mn_blr:   byte "blr", 0
 ext_mn_br:    byte "br", 0
+ext_mn_pushfq: byte "pushfq", 0
+ext_mn_popfq:  byte "popfq", 0
+ext_mn_push:   byte "push", 0
+ext_mn_pop:    byte "pop", 0
+ext_mn_inc:    byte "inc", 0
+ext_mn_movz:   byte "movz", 0
+ext_mn_stp:    byte "stp", 0
+ext_mn_ldp:    byte "ldp", 0
+ext_s_fcov_prev: byte "__fuzz_cov_prev", 0
+ext_s_fcov_map:  byte "__fuzz_cov_map", 0
 
 align 8
 // Indexed by GuardKind 0..19 (x86-64 false-branch mnemonic)

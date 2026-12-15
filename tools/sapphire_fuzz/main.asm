@@ -57,6 +57,8 @@ s_fl_target: byte "--target", 0
 s_fl_seed:   byte "--seed", 0
 s_fl_ops:    byte "--ops", 0
 s_fl_op:     byte "--op", 0
+s_fl_cov:    byte "--fuzz-cov", 0
+s_fl_min:    byte "--minimize", 0
 s_all:       byte "all", 0
 
 s_t_parse:   byte "parse", 0
@@ -98,6 +100,9 @@ s_k_ops:     byte " ops=", 0
 s_k_ok:      byte " ok=", 0
 s_k_rej:     byte " rej=", 0
 s_k_edge:    byte " edge=", 0
+s_k_cov:     byte " cov_edges=", 0
+s_k_corp:    byte " corpus=", 0
+s_k_min:     byte " min_corpus=", 0
 s_k_hash:    byte " hash=0x", 0
 s_fail_pre:  byte "FAIL target=", 0
 s_k_op:      byte " op=", 0
@@ -198,6 +203,12 @@ run_one_target:
             a1 = s_seed
             invoke fc.swarm_init
 
+            t0 = mem64[s_ctx + fc.FuzzCtx.cov_enabled]
+            if t0 ~= 0 then
+                a0 = s_ctx
+                invoke fc.cov_target_reset
+            end
+
             // Determine loop range [s_op, s_end)
             s_op = 0
             s_end = mem64[stack + frame.f_ops]
@@ -223,6 +234,13 @@ run_one_target:
                 a0 = s_ctx
                 invoke fc.prng_seed
 
+                t0 = mem64[s_ctx + fc.FuzzCtx.cov_enabled]
+                if t0 ~= 0 then
+                    addr.near @a0, __fuzz_cov_map
+                    addr.near @a1, __fuzz_cov_prev
+                    invoke fc.cov_clear_trace
+                end
+
                 a0 = s_ctx
                 a1 = s_op
                 t0 = mem64[stack + frame.f_fn]
@@ -230,10 +248,30 @@ run_one_target:
                 if r0 ~= 0 then
                     break
                 end
+
+                t0 = mem64[s_ctx + fc.FuzzCtx.cov_enabled]
+                if t0 ~= 0 then
+                    a0 = s_ctx
+                    addr.near @a1, __fuzz_cov_map
+                    a2 = s_op
+                    invoke fc.cov_harvest
+                    r0 = 0
+                end
                 s_op += 1
             end
 
             if r0 == 0 then
+                t0 = mem64[s_ctx + fc.FuzzCtx.cov_enabled]
+                if t0 ~= 0 then
+                    t1 = mem64[s_ctx + fc.FuzzCtx.cov_minimize]
+                    if t1 ~= 0 then
+                        a0 = s_ctx
+                        a1 = mem64[stack + frame.f_fn]
+                        addr.near @a2, __fuzz_cov_map
+                        addr.near @a3, __fuzz_cov_prev
+                        invoke fc.cov_minimize
+                    end
+                end
                 a0 = sys.STDOUT
                 addr.near @a1, s_ok_pre
                 invoke fc.write_cstr
@@ -275,6 +313,30 @@ run_one_target:
                 a0 = sys.STDOUT
                 a1 = mem64[s_ctx + fc.FuzzCtx.stat_edge]
                 invoke fc.write_u64
+                t0 = mem64[s_ctx + fc.FuzzCtx.cov_enabled]
+                if t0 ~= 0 then
+                    a0 = sys.STDOUT
+                    addr.near @a1, s_k_cov
+                    invoke fc.write_cstr
+                    a0 = sys.STDOUT
+                    a1 = mem64[s_ctx + fc.FuzzCtx.cov_edges_total]
+                    invoke fc.write_u64
+                    a0 = sys.STDOUT
+                    addr.near @a1, s_k_corp
+                    invoke fc.write_cstr
+                    a0 = sys.STDOUT
+                    a1 = mem64[s_ctx + fc.FuzzCtx.cov_corpus_len]
+                    invoke fc.write_u64
+                    t1 = mem64[s_ctx + fc.FuzzCtx.cov_minimize]
+                    if t1 ~= 0 then
+                        a0 = sys.STDOUT
+                        addr.near @a1, s_k_min
+                        invoke fc.write_cstr
+                        a0 = sys.STDOUT
+                        a1 = mem64[s_ctx + fc.FuzzCtx.cov_min_kept]
+                        invoke fc.write_u64
+                    end
+                end
                 a0 = sys.STDOUT
                 addr.near @a1, s_k_hash
                 invoke fc.write_cstr
@@ -356,12 +418,12 @@ entry_main:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, s_i @ abi.s2, s_arg @ abi.s3, s_ctx @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_envp: u64, f_tgt: u64, f_seed: u64, f_ops: u64, f_single: u64, f_list: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_envp: u64, f_tgt: u64, f_seed: u64, f_ops: u64, f_single: u64, f_list: u64, f_cov: u64, f_min: u64), align 16
             s_argc = a0
             s_argv = a1
             mem64[stack + frame.f_envp] = a2
 
-            // Defaults: target="all", seed=1, ops=0 (use target default), single_op=-1, list=0
+            // Defaults: target="all", seed=1, ops=0 (use target default), single_op=-1, list=0, cov=0, min=0
             addr.near @t0, s_all
             mem64[stack + frame.f_tgt] = t0
             t0 = 1
@@ -369,6 +431,8 @@ entry_main:
             t0 = 0
             mem64[stack + frame.f_ops] = t0
             mem64[stack + frame.f_list] = t0
+            mem64[stack + frame.f_cov] = t0
+            mem64[stack + frame.f_min] = t0
             t0 = -1
             mem64[stack + frame.f_single] = t0
 
@@ -422,6 +486,25 @@ entry_main:
                     a0 = mem64[s_argv + s_i * 8]
                     invoke parse_arg_u64
                     mem64[stack + frame.f_ops] = r0
+                    s_i += 1
+                    continue
+                end
+                a0 = s_arg
+                addr.near @a1, s_fl_cov
+                invoke str.eq
+                if r0 ~= 0 then
+                    t0 = 1
+                    mem64[stack + frame.f_cov] = t0
+                    s_i += 1
+                    continue
+                end
+                a0 = s_arg
+                addr.near @a1, s_fl_min
+                invoke str.eq
+                if r0 ~= 0 then
+                    t0 = 1
+                    mem64[stack + frame.f_min] = t0
+                    mem64[stack + frame.f_cov] = t0
                     s_i += 1
                     continue
                 end
@@ -493,6 +576,10 @@ entry_main:
                         invoke fc.write_cstr
                         r0 = 1
                     else
+                        t0 = mem64[stack + frame.f_cov]
+                        mem64[s_ctx + fc.FuzzCtx.cov_enabled] = t0
+                        t0 = mem64[stack + frame.f_min]
+                        mem64[s_ctx + fc.FuzzCtx.cov_minimize] = t0
                         a0 = mem64[stack + frame.f_tgt]
                         addr.near @a1, s_all
                         invoke str.eq
@@ -617,4 +704,9 @@ end
 text_end:
 align 0x1000
 emit fc.rw_data
+align 8
+__fuzz_cov_prev:
+    qword 0
+__fuzz_cov_map:
+    fill 65536, 0
 file_end:

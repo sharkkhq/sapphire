@@ -113,10 +113,10 @@ _start:
     //   rbp + 0      : raw_buf (65536)
     //   rbp + 65536  : mut_buf (65536)
     //   rbp + 131072 : obj_buf (65536)
-    //   rbp + 196608 : DefoggerView raw_view (256)
-    //   rbp + 196864 : DefoggerView obj_view (256)
-    //   rbp + 197120 : DefoggerView tmp_view (256)
-    //   rbp + 197376 : out_addrs[32] (256)
+    //   rbp + 196608 : DefoggerView raw_view (512)
+    //   rbp + 197120 : DefoggerView obj_view (512)
+    //   rbp + 197632 : DefoggerView tmp_view (512)
+    //   rbp + 198144 : out_addrs[32] (256)
 
     // 1. Read raw.defogger
     mov rdi, r14
@@ -204,7 +204,7 @@ _start:
     lea rdi, [rbp + 196608]
     xor esi, esi
     mov edx, 9
-    lea rcx, [rbp + 197376]
+    lea rcx, [rbp + 198144]
     mov r8d, 32
     call sidecar.line_to_addrs
     test rax, rax
@@ -232,18 +232,18 @@ _start:
     jl .fail_read_obj
     mov r13, rax                // obj_len
 
-    lea rdi, [rbp + 196864]
+    lea rdi, [rbp + 197120]
     lea rsi, [rbp + 131072]
     mov rdx, r13
     call sidecar.parse
     test rax, rax
     jnz .fail_parse_obj
-    cmp byte [rbp + 196864 + sidecar.DefoggerView.out_fmt], 1
+    cmp byte [rbp + 197120 + sidecar.DefoggerView.out_fmt], 1
     jne .fail_obj_fmt
-    cmp qword [rbp + 196864 + sidecar.DefoggerView.secs_cnt], 0
+    cmp qword [rbp + 197120 + sidecar.DefoggerView.secs_cnt], 0
     je .fail_obj_secs
     // addr_to_range(sec=1, addr=0) must hit .text
-    lea rdi, [rbp + 196864]
+    lea rdi, [rbp + 197120]
     mov esi, 1
     xor edx, edx
     call sidecar.addr_to_range
@@ -252,7 +252,7 @@ _start:
 
     // 8. Negative tests: malformed / truncated / corrupted sidecars MUST be rejected!
     // 8a. Truncated header (len = 40) -> DFG_ERR_TRUNC
-    lea rdi, [rbp + 197120]
+    lea rdi, [rbp + 197632]
     mov rsi, rbp
     mov edx, 40
     call sidecar.parse
@@ -260,7 +260,7 @@ _start:
     jne .fail_neg_trunc1
 
     // 8b. Truncated payload (len = raw_len - 1) -> DFG_ERR_TRUNC
-    lea rdi, [rbp + 197120]
+    lea rdi, [rbp + 197632]
     mov rsi, rbp
     lea rdx, [r12 - 1]
     call sidecar.parse
@@ -273,7 +273,7 @@ _start:
     mov rdx, r12
     call copy_buf
     mov dword [rbp + 65536], 0x21444142
-    lea rdi, [rbp + 197120]
+    lea rdi, [rbp + 197632]
     lea rsi, [rbp + 65536]
     mov rdx, r12
     call sidecar.parse
@@ -286,7 +286,7 @@ _start:
     mov rdx, r12
     call copy_buf
     mov word [rbp + 65536 + sidecar.HDR_VERSION], 99
-    lea rdi, [rbp + 197120]
+    lea rdi, [rbp + 197632]
     lea rsi, [rbp + 65536]
     mov rdx, r12
     call sidecar.parse
@@ -299,7 +299,7 @@ _start:
     mov rdx, r12
     call copy_buf
     mov qword [rbp + 65536 + sidecar.DFG_HDR_SIZE + sidecar.DIR_SIZE], 0x1000000
-    lea rdi, [rbp + 197120]
+    lea rdi, [rbp + 197632]
     lea rsi, [rbp + 65536]
     mov rdx, r12
     call sidecar.parse
@@ -312,7 +312,7 @@ _start:
     mov rdx, r12
     call copy_buf
     mov dword [rbp + 65536 + sidecar.DFG_HDR_SIZE + sidecar.DFG_DIR_SIZE + sidecar.DIR_KIND], 1
-    lea rdi, [rbp + 197120]
+    lea rdi, [rbp + 197632]
     lea rsi, [rbp + 65536]
     mov rdx, r12
     call sidecar.parse
@@ -328,7 +328,7 @@ _start:
     sub rax, rbp                // offset of EXPANSIONS table
     lea rcx, [rbp + 65536 + rax]
     mov dword [rcx + sidecar.DFG_EXP_SZ + sidecar.EXP_PARENT], 1
-    lea rdi, [rbp + 197120]
+    lea rdi, [rbp + 197632]
     lea rsi, [rbp + 65536]
     mov rdx, r12
     call sidecar.parse
@@ -344,7 +344,7 @@ _start:
     sub rax, rbp
     lea rcx, [rbp + 65536 + rax]
     sub dword [rcx + sidecar.RNG_SIZE], 1
-    lea rdi, [rbp + 197120]
+    lea rdi, [rbp + 197632]
     lea rsi, [rbp + 65536]
     mov rdx, r12
     call sidecar.parse
@@ -360,7 +360,7 @@ _start:
     sub rax, rbp
     add rax, qword [rbp + 196608 + sidecar.DefoggerView.strings_size]
     mov byte [rbp + rax + 65535], 'X'
-    lea rdi, [rbp + 197120]
+    lea rdi, [rbp + 197632]
     lea rsi, [rbp + 65536]
     mov rdx, r12
     call sidecar.parse

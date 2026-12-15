@@ -1638,6 +1638,26 @@ resolve_sym:
 			if r0 >=s 0 then
 				goto .rs_got_sid
 			end
+			// Fallback: global --fuzz-cov bitmap symbols live in root module 0
+			t0 = mem64[state + sapphire.ST_FUZZ_COV]
+			if t0 ~= 0 then
+				a0 = mem64[s_ex + sapphire.EX_B]
+				addr.near @a1, _rs_s_fcov_map
+				invoke sys.streq
+				if r0 == 0 then
+					a0 = mem64[s_ex + sapphire.EX_B]
+					addr.near @a1, _rs_s_fcov_prev
+					invoke sys.streq
+				end
+				if r0 ~= 0 then
+					a0 = 0
+					a1 = mem64[s_ex + sapphire.EX_B]
+					invoke find_ordinary_sym
+					if r0 >=s 0 then
+						goto .rs_got_sid
+					end
+				end
+			end
 			// Fallback: CLI -D defines
 			a0 = mem64[s_ex + sapphire.EX_B]
 			invoke core_decl.find_cli_define
@@ -1929,6 +1949,8 @@ resolve_sym:
 	end
 
 _rs_s_frame:     byte "frame", 0
+_rs_s_fcov_map:  byte "__fuzz_cov_map", 0
+_rs_s_fcov_prev: byte "__fuzz_cov_prev", 0
 _rs_s_abi:       byte "abi", 0
 _rs_s_gpu:       byte "gpu", 0
 _rs_m_bad_frame: byte "unknown frame member", 0

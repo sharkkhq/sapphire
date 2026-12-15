@@ -606,7 +606,7 @@ _start:
 .opt_g_val:
     mov rdi, r15
     lea rsi, [st.g_dfg_buf]
-    mov edx, 524288
+    mov edx, st.DFG_BUF_CAP
     call io.read_file
     test rdx, rdx
     jz .err_load_file
@@ -1418,6 +1418,9 @@ s_ch_quit:     byte "Exit defogger", 0
 s_cn_tui:      byte "tui", 0
 s_ca_tui:      byte "", 0
 s_ch_tui:      byte "Launch live interactive TUI over active target + KTR/.defogger", 0
+s_cn_locals:   byte "locals", 0
+s_ca_locals:   byte "[sym|addr]", 0
+s_ch_locals:   byte "Show Hydro local variables for current frame or symbol", 0
 align 8
 g_replay_handlers:
     qword cmd_rep.cmd_record
@@ -1432,7 +1435,7 @@ g_replay_handlers:
 g_diff_handler_ptr:
     qword cmd_rep.cmd_diff
 
-CORE_CMD_COUNT = 37
+CORE_CMD_COUNT = 38
 
 align 8
 g_core_cmds:
@@ -1546,6 +1549,9 @@ g_core_cmds:
     dword 0, 0
     // 36. quit
     qword s_cn_quit, s_cal_quit, 0, s_ch_quit, cmd_core.cmd_quit, ct.TCAP_NONE
+    dword 0, 0
+    // 37. locals
+    qword s_cn_locals, 0, s_ca_locals, s_ch_locals, nat.cmd_locals, ct.TCAP_NONE
     dword 0, 0
 
 align 4096

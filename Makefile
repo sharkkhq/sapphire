@@ -147,7 +147,7 @@ test-asan:
 	$(MAKE) -C bootstrap test-asan
 
 sapphire_fuzz: sapphire tools/sapphire_fuzz/*.asm std/*.asm std/gfx/*.asm std/gpu/*.asm std/gpu/adreno/*.asm
-	./sapphire build --target $(HOST_ABI) tools/sapphire_fuzz/main.asm -o $@
+	./sapphire build --fuzz-cov --target $(HOST_ABI) tools/sapphire_fuzz/main.asm -o $@
 	chmod +x $@
 
 fuzz: sapphire_fuzz bootstrap/sapphire

@@ -405,6 +405,13 @@ contract mkdir_one
 	stack_max 0
 	stack_net 0
 end
+contract chmod_exec
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
 contract mkdir_p
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -3697,6 +3704,36 @@ mkdir_one:
 			mov rdi, lsys.AT_FDCWD
 			mov edx, 0x1ed
 			mov eax, lsys.SYS_MKDIRAT
+			syscall
+		end
+		ret
+	end
+
+// chmod_exec(arg0=path) -> ret0=0 on success, -errno on error (chmod 0755)
+align 4
+chmod_exec:
+	do
+		let path @ abi.arg0, res @ abi.ret0
+		if_abi darwin_a64
+			mov x1, 0x1ed
+			mov x16, 15
+			svc 0x80
+			b.cc .ce_ok
+			neg x0, x0
+			.ce_ok:
+		elseif_arch aarch64
+			mov x1, @path
+			mov x0, lsys.AT_FDCWD
+			mov x2, 0x1ed
+			mov x3, 0
+			mov x8, 53
+			svc 0
+		elseif_arch x86
+			mov rsi, @path
+			mov rdi, lsys.AT_FDCWD
+			mov edx, 0x1ed
+			xor r10d, r10d
+			mov eax, 268
 			syscall
 		end
 		ret

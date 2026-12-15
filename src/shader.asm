@@ -163,6 +163,7 @@ GPU_TGT_NVIDIA_SM50 = 11
 GPU_TGT_INTEL_GEN9  = 12
 GPU_TGT_INTEL_GEN12 = 13
 GPU_TGT_INTEL_XE2   = 14
+GPU_TGT_DXIL        = 15
 
 // ShAlias entry (24 bytes)
 SA_NAME  = 0
@@ -4705,6 +4706,57 @@ lower_target:
 				goto .lt_ret
 			end
 
+			// Target 15: dxil (delegates to std/gpu/dxil.asm; emits signed DXBC/DXIL container)
+			a0 = tgt
+			addr.near @a1, sh_s_tgt_dxil
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				slen = mem64[sd + SD_OP_LEN]
+				t0 = slen
+				t0 <<= 7
+				movi @t1, 16384
+				t0 += t1            // generous cap_bytes for DXBC + LLVM 3.7 bitcode
+				mem64[stack + frame.cap_u] = t0
+				a0 = t0
+				invoke sys.alloc
+				out_buf = r0
+
+				t0 = mem64[sd + SD_OPS]
+				mem64[stack + frame.sh_ir + shir.ShaderIr.ops] = t0
+				mem64[stack + frame.sh_ir + shir.ShaderIr.count] = slen
+				mem64[stack + frame.sh_ir + shir.ShaderIr.cap] = slen
+				t0 = mem32[sd + SD_LOCAL_X]
+				mem32[stack + frame.sh_ir + shir.ShaderIr.local_x] = t0
+				t0 = mem32[sd + SD_LOCAL_Y]
+				mem32[stack + frame.sh_ir + shir.ShaderIr.local_y] = t0
+				t0 = mem32[sd + SD_LOCAL_Z]
+				mem32[stack + frame.sh_ir + shir.ShaderIr.local_z] = t0
+				t0 = mem32[sd + SD_NUM_BUFS]
+				t1 = mem32[sd + SD_STAGE]
+				t1:32 <<= 8
+				t0:32 |= t1:32
+				mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
+
+				addr_stack @a0, frame.sh_ir
+				a1 = out_buf
+				a2 = mem64[stack + frame.cap_u]
+				addr_stack @a3, frame.art
+				invoke gpu_dxil.lower
+				if r0 <s 0 then
+					goto .lt_fail
+				end
+
+				a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+				t0 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+				mem64[meta + SMETA_SIZE] = a1
+				mem64[meta + SMETA_INSTRLEN] = t0
+				t0 = mem32[stack + frame.art + shir.ShaderArtifact.full_regs]
+				mem64[meta + SMETA_FULLREGS] = t0
+				r0 = out_buf
+				a2 = GPU_TGT_DXIL
+				goto .lt_ret
+			end
+
 			// Targets 7, 12, 13, 14: intel_xe, intel_gen9, intel_gen12, intel_xe2 (delegates to std/gpu/intel/eu.asm)
 			t1 = 0
 			a0 = tgt
@@ -5497,6 +5549,7 @@ sh_s_tgt_ir:     byte "shader_ir", 0
 sh_s_tgt_a7:     byte "adreno_a7xx", 0
 sh_s_tgt_spv:    byte "spirv10", 0
 sh_s_tgt_msl:    byte "apple_msl", 0
+sh_s_tgt_dxil:   byte "dxil", 0
 sh_s_tgt_xe:     byte "intel_xe", 0
 sh_s_tgt_gen9:   byte "intel_gen9", 0
 sh_s_tgt_gen12:  byte "intel_gen12", 0
@@ -5532,7 +5585,7 @@ sh_m_ea_nobits:  byte "shader 'emit ... as ...' is not allowed inside an address
 sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module alias", 0
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
-sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30)", 0
+sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30)", 0
 sh_m_ea_low:     byte "shader lowering failed for target", 0
 
 align 8

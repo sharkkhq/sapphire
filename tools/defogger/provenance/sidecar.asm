@@ -1,13 +1,13 @@
-// tools/defogger/provenance/sidecar.asm — Native x86-64 DFGR (.defogger) v1 Sidecar Reader Library
+// tools/defogger/provenance/sidecar.asm — Native DFGR (.defogger) v1 Sidecar Reader Library
 // Pure freestanding Sapphire assembly. Zero OS calls, caller-owned buffers.
 // Matches docs/defogger/defogger-format.md byte-for-byte.
 
 if_arch x86_64
+	bits 64
+elseif_arch aarch64
 else
-    assert 0
+	assert 0
 end
-
-bits 64
 
 // ---- Format Constants ----
 DFG_MAGIC       = 0x52474644    // "DFGR" little-endian
@@ -28,12 +28,13 @@ DFG_ERR_RANGES    = 7
 DFG_ERR_SHADERS   = 8
 
 // Header flags
-DFG_FLG_ELF_SECTIONS  = 1
-DFG_FLG_GC_ENABLED    = 2
-DFG_FLG_HAS_CONTRACTS = 4
-DFG_FLG_HAS_FRAMES    = 8
-DFG_FLG_HAS_RELOCS    = 16
-DFG_FLG_HAS_SHADERS   = 32
+DFG_FLG_ELF_SECTIONS     = 1
+DFG_FLG_GC_ENABLED       = 2
+DFG_FLG_HAS_CONTRACTS    = 4
+DFG_FLG_HAS_FRAMES       = 8
+DFG_FLG_HAS_RELOCS       = 16
+DFG_FLG_HAS_SHADERS      = 32
+DFG_FLG_HAS_HYDRO_LOCALS = 64
 
 // Internal DefoggerView.flags bit (masked off raw header flags in parse)
 DFG_VFLG_SYMS_SORTED  = 0x80000000
@@ -53,21 +54,31 @@ DFG_TBL_SHADERS        = 11
 DFG_TBL_SHADER_RANGES  = 12
 DFG_TBL_SHADER_REGS    = 13
 DFG_TBL_SHADER_ORIGINS = 14
+DFG_TBL_HYDRO_LOCALS   = 15
 
 // Fixed entry sizes
-DFG_FILE_SZ     = 48
-DFG_REGION_SZ   = 40
-DFG_EXP_SZ      = 32
-DFG_RANGE_SZ    = 56
-DFG_RESV_SZ     = 48
-DFG_SYM_SZ      = 56
-DFG_CONTRACT_SZ = 96
-DFG_FRAME_SZ    = 48
-DFG_SECTION_SZ  = 48
-DFG_SHADER_SZ   = 80
-DFG_SHRANGE_SZ  = 48
-DFG_SHREG_SZ    = 32
-DFG_SHORIG_SZ   = 24
+DFG_FILE_SZ        = 48
+DFG_REGION_SZ      = 40
+DFG_EXP_SZ         = 32
+DFG_RANGE_SZ       = 56
+DFG_RESV_SZ        = 48
+DFG_SYM_SZ         = 56
+DFG_CONTRACT_SZ    = 96
+DFG_FRAME_SZ       = 48
+DFG_SECTION_SZ     = 48
+DFG_SHADER_SZ      = 80
+DFG_SHRANGE_SZ     = 48
+DFG_SHREG_SZ       = 32
+DFG_SHORIG_SZ      = 24
+DFG_HYDRO_LOCAL_SZ = 40
+
+// HydroLocal loc_kind & flags
+HLOC_KIND_STACK   = 0
+HLOC_KIND_ABI_REG = 1
+HLOC_KIND_ARG_REG = 2
+HLOC_FLG_PARAM    = 1
+HLOC_FLG_MUT      = 2
+HLOC_FLG_PROMOTED = 4
 
 // GPU target IDs
 DFG_GPU_SHADER_IR = 1
@@ -245,49 +256,81 @@ SHORIG_COL      = 0x0C
 SHORIG_END_COL  = 0x0E
 SHORIG_EXP_ID   = 0x10
 
-// Caller-owned validated view struct (264 bytes)
+// HydroLocal offsets (40 bytes)
+HLOC_SYM_ID      = 0x00
+HLOC_NAME_STR    = 0x04
+HLOC_TYPE_STR    = 0x08
+HLOC_FILE_ID     = 0x0C
+HLOC_DECL_LINE   = 0x10
+HLOC_LOC_KIND    = 0x14
+HLOC_REG_OR_SLOT = 0x16
+HLOC_FRAME_OFF   = 0x18
+HLOC_BYTE_SIZE   = 0x20
+HLOC_FLAGS       = 0x24
+
+// Caller-owned validated view struct (280 bytes)
 struct DefoggerView
-    base:           u64
-    len:            u64
-    flags:          u32
-    arch:           u8
-    bits:           u8
-    abi:            u8
-    out_fmt:        u8
-    image_org:      u64
-    image_size:     u64
-    strings_ptr:    u64
-    strings_size:   u64
-    files_ptr:      u64
-    files_cnt:      u64
-    regions_ptr:    u64
-    regions_cnt:    u64
-    exps_ptr:       u64
-    exps_cnt:       u64
-    ranges_ptr:     u64
-    ranges_cnt:     u64
-    resv_ptr:       u64
-    resv_cnt:       u64
-    syms_ptr:       u64
-    syms_cnt:       u64
-    contracts_ptr:  u64
-    contracts_cnt:  u64
-    frames_ptr:     u64
-    frames_cnt:     u64
-    secs_ptr:       u64
-    secs_cnt:       u64
-    shaders_ptr:    u64
-    shaders_cnt:    u64
-    sh_ranges_ptr:  u64
-    sh_ranges_cnt:  u64
-    sh_regs_ptr:    u64
-    sh_regs_cnt:    u64
-    sh_origins_ptr: u64
-    sh_origins_cnt: u64
+    base:             u64
+    len:              u64
+    flags:            u32
+    arch:             u8
+    bits:             u8
+    abi:              u8
+    out_fmt:          u8
+    image_org:        u64
+    image_size:       u64
+    strings_ptr:      u64
+    strings_size:     u64
+    files_ptr:        u64
+    files_cnt:        u64
+    regions_ptr:      u64
+    regions_cnt:      u64
+    exps_ptr:         u64
+    exps_cnt:         u64
+    ranges_ptr:       u64
+    ranges_cnt:       u64
+    resv_ptr:         u64
+    resv_cnt:         u64
+    syms_ptr:         u64
+    syms_cnt:         u64
+    contracts_ptr:    u64
+    contracts_cnt:    u64
+    frames_ptr:       u64
+    frames_cnt:       u64
+    secs_ptr:         u64
+    secs_cnt:         u64
+    shaders_ptr:      u64
+    shaders_cnt:      u64
+    sh_ranges_ptr:    u64
+    sh_ranges_cnt:    u64
+    sh_regs_ptr:      u64
+    sh_regs_cnt:      u64
+    sh_origins_ptr:   u64
+    sh_origins_cnt:   u64
+    hydro_locals_ptr: u64
+    hydro_locals_cnt: u64
 end
-assert DefoggerView.SIZE == 264
+assert DefoggerView.SIZE == 280
 
 // ---- Contracts for all exported routines ----
+
+contract hydro_local_at
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract hydro_locals_for_sym
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
+	stack_net 0
+end
+
+if_arch x86_64
 
 contract parse
     inputs    rdi, rsi, rdx
@@ -433,7 +476,37 @@ contract _cstr_eq
     stack_net 0
 end
 
+elseif_arch aarch64
+
+contract parse
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract get_string
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract file_get
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+end
+
 region text
+
+if_arch x86_64
 
 // Internal helper: _cstr_eq(rdi=a, rsi=b) -> eax=1 if equal else 0
 _cstr_eq:
@@ -556,7 +629,7 @@ parse:
     // Check kind
     cmp eax, 0
     je .err_dir
-    cmp eax, 14
+    cmp eax, 15
     ja .dir_unknown
 
     // Duplicate kind check
@@ -600,7 +673,19 @@ parse:
     je .t_sh_ranges
     cmp eax, DFG_TBL_SHADER_REGS
     je .t_sh_regs
-    // DFG_TBL_SHADER_ORIGINS (14)
+    cmp eax, DFG_TBL_SHADER_ORIGINS
+    je .t_sh_origins
+    // DFG_TBL_HYDRO_LOCALS (15)
+    cmp ecx, DFG_HYDRO_LOCAL_SZ
+    jne .err_dir
+    imul rcx, rsi, DFG_HYDRO_LOCAL_SZ
+    cmp rcx, rdx
+    jne .err_dir
+    mov qword [r12 + DefoggerView.hydro_locals_ptr], r11
+    mov qword [r12 + DefoggerView.hydro_locals_cnt], rsi
+    jmp .dir_nx
+
+.t_sh_origins:
     cmp ecx, DFG_SHORIG_SZ
     jne .err_dir
     imul rcx, rsi, DFG_SHORIG_SZ
@@ -1550,5 +1635,594 @@ gpu_origin_set_get:
 .gos_oob:
     xor eax, eax
     ret
+
+elseif_arch aarch64
+
+// ============================================================================
+// Portable AArch64 sidecar reader: parse, get_string, file_get
+// ============================================================================
+parse:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res @ abi.ret0
+		let view @ abi.s0, buf @ abi.s1, total @ abi.s2, tcnt @ abi.s3, seen @ abi.s4
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r3 @ abi.arg3, r4 @ abi.arg4, r5 @ abi.arg5
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sv_len: u64, sv_i: u64, sv_off: u64, sv_sz: u64), align 16
+			view := a0
+			buf := a1
+			mem64[stack + frame.sv_len] = a2
+
+			// Zero DefoggerView
+			t0 = 0
+			t1 = 0
+			while t0 <u DefoggerView.SIZE do
+				r3 = view
+				r3 += t0
+				mem64[r3] = t1
+				t0 += 8
+			end
+
+			// Check minimum header size
+			t0 = mem64[stack + frame.sv_len]
+			if t0 <u DFG_HDR_SIZE then
+				res = DFG_ERR_TRUNC
+				goto .a64_p_ret
+			end
+
+			// Validate magic, version, header_size, reserved0
+			t0 = mem32[buf + HDR_MAGIC]
+			t1 = 0x5247
+			t1 <<= 16
+			r3 = 0x4644
+			t1 |= r3                    // DFG_MAGIC = 0x52474644
+			if t0 ~= t1 then
+				res = DFG_ERR_MAGIC
+				goto .a64_p_ret
+			end
+			t0 = mem16[buf + HDR_VERSION]
+			if t0 ~= DFG_VERSION then
+				res = DFG_ERR_MAGIC
+				goto .a64_p_ret
+			end
+			t0 = mem16[buf + HDR_SIZE_F]
+			if t0 ~= DFG_HDR_SIZE then
+				res = DFG_ERR_MAGIC
+				goto .a64_p_ret
+			end
+			t0 = mem32[buf + HDR_RESERVED0]
+			if t0 ~= 0 then
+				res = DFG_ERR_MAGIC
+				goto .a64_p_ret
+			end
+
+			// Validate total_size: header_size <= total_size <= buf_len
+			total = mem64[buf + HDR_TOTAL_SIZE]
+			if total <u DFG_HDR_SIZE then
+				res = DFG_ERR_TRUNC
+				goto .a64_p_ret
+			end
+			t0 = mem64[stack + frame.sv_len]
+			if total >u t0 then
+				res = DFG_ERR_TRUNC
+				goto .a64_p_ret
+			end
+
+			// Store header metadata
+			mem64[view + DefoggerView.base] = buf
+			mem64[view + DefoggerView.len] = total
+			t0 = mem32[buf + HDR_FLAGS]
+			t1 = 1
+			t1 <<= 31
+			t1 -= 1                     // 0x7FFFFFFF
+			t0 &= t1
+			mem32[view + DefoggerView.flags] = t0
+			t0 = mem8[buf + HDR_ARCH]
+			mem8[view + DefoggerView.arch] = t0
+			t0 = mem8[buf + HDR_BITS]
+			mem8[view + DefoggerView.bits] = t0
+			t0 = mem8[buf + HDR_ABI]
+			mem8[view + DefoggerView.abi] = t0
+			t0 = mem8[buf + HDR_OUT_FMT]
+			mem8[view + DefoggerView.out_fmt] = t0
+			t0 = mem64[buf + HDR_IMAGE_ORG]
+			mem64[view + DefoggerView.image_org] = t0
+			t0 = mem64[buf + HDR_IMAGE_SIZE]
+			mem64[view + DefoggerView.image_size] = t0
+
+			// Validate table_count and directory bounds
+			tcnt = mem32[buf + HDR_TBL_CNT]
+			if tcnt >u 64 then
+				res = DFG_ERR_DIR
+				goto .a64_p_ret
+			end
+			t0 = tcnt
+			t0 <<= 5
+			t0 += DFG_HDR_SIZE
+			if t0 >u total then
+				res = DFG_ERR_DIR
+				goto .a64_p_ret
+			end
+
+			// Walk directory entries
+			seen = 0
+			t0 = 0
+			mem64[stack + frame.sv_i] = t0
+			while t0 <u tcnt do
+				t1 = t0
+				t1 <<= 5
+				t1 += DFG_HDR_SIZE
+				r3 = buf
+				r3 += t1                    // DirEntry*
+				r4 = mem64[r3 + DIR_OFFSET]
+				r5 = mem64[r3 + DIR_SIZE]
+				mem64[stack + frame.sv_off] = r4
+				mem64[stack + frame.sv_sz] = r5
+				// Overflow-safe bounds check: off + sz <= total
+				t0 = r4
+				t0 += r5
+				if t0 <u r4 then
+					res = DFG_ERR_DIR
+					goto .a64_p_ret
+				end
+				if t0 >u total then
+					res = DFG_ERR_DIR
+					goto .a64_p_ret
+				end
+				t0 = mem32[r3 + DIR_KIND]
+				if t0 == 0 then
+					res = DFG_ERR_DIR
+					goto .a64_p_ret
+				end
+				if t0 >u 15 then
+					t1 = mem32[r3 + DIR_FLAGS]
+					if t1 ~= 0 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					goto .a64_dir_nx
+				end
+				// Duplicate kind check: t1 = 1 << kind (kind in 1..15)
+				t1 = 1
+				r4 = 0
+				while r4 <u t0 do
+					t1 <<= 1
+					r4 += 1
+				end
+				r4 = seen
+				r4 &= t1
+				if r4 ~= 0 then
+					res = DFG_ERR_DIR
+					goto .a64_p_ret
+				end
+				seen |= t1
+
+				// r4 = payload_ptr, r5 = count, t1 = entry_size, r3 = size
+				r4 = mem64[stack + frame.sv_off]
+				r4 += buf
+				r5 = mem32[r3 + DIR_COUNT]
+				t1 = mem32[r3 + DIR_ENTRY_SIZE]
+				r3 = mem64[stack + frame.sv_sz]
+
+				match t0
+				when DFG_TBL_STRINGS then
+					if t1 ~= 0 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.strings_ptr] = r4
+					mem64[view + DefoggerView.strings_size] = r3
+				when DFG_TBL_FILES then
+					if t1 ~= DFG_FILE_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.files_ptr] = r4
+					mem64[view + DefoggerView.files_cnt] = r5
+				when DFG_TBL_REGIONS then
+					if t1 ~= DFG_REGION_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.regions_ptr] = r4
+					mem64[view + DefoggerView.regions_cnt] = r5
+				when DFG_TBL_EXPANSIONS then
+					if t1 ~= DFG_EXP_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.exps_ptr] = r4
+					mem64[view + DefoggerView.exps_cnt] = r5
+				when DFG_TBL_RANGES then
+					if t1 ~= DFG_RANGE_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.ranges_ptr] = r4
+					mem64[view + DefoggerView.ranges_cnt] = r5
+				when DFG_TBL_RESERVATIONS then
+					if t1 ~= DFG_RESV_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.resv_ptr] = r4
+					mem64[view + DefoggerView.resv_cnt] = r5
+				when DFG_TBL_SYMBOLS then
+					if t1 ~= DFG_SYM_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.syms_ptr] = r4
+					mem64[view + DefoggerView.syms_cnt] = r5
+				when DFG_TBL_CONTRACTS then
+					if t1 ~= DFG_CONTRACT_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.contracts_ptr] = r4
+					mem64[view + DefoggerView.contracts_cnt] = r5
+				when DFG_TBL_FRAMES then
+					if t1 ~= DFG_FRAME_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.frames_ptr] = r4
+					mem64[view + DefoggerView.frames_cnt] = r5
+				when DFG_TBL_SECTIONS then
+					if t1 ~= DFG_SECTION_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.secs_ptr] = r4
+					mem64[view + DefoggerView.secs_cnt] = r5
+				when DFG_TBL_SHADERS then
+					if t1 ~= DFG_SHADER_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.shaders_ptr] = r4
+					mem64[view + DefoggerView.shaders_cnt] = r5
+				when DFG_TBL_SHADER_RANGES then
+					if t1 ~= DFG_SHRANGE_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.sh_ranges_ptr] = r4
+					mem64[view + DefoggerView.sh_ranges_cnt] = r5
+				when DFG_TBL_SHADER_REGS then
+					if t1 ~= DFG_SHREG_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.sh_regs_ptr] = r4
+					mem64[view + DefoggerView.sh_regs_cnt] = r5
+				when DFG_TBL_SHADER_ORIGINS then
+					if t1 ~= DFG_SHORIG_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.sh_origins_ptr] = r4
+					mem64[view + DefoggerView.sh_origins_cnt] = r5
+				when DFG_TBL_HYDRO_LOCALS then
+					if t1 ~= DFG_HYDRO_LOCAL_SZ then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					t0 = r5
+					t0 *= t1
+					if t0 ~= r3 then
+						res = DFG_ERR_DIR
+						goto .a64_p_ret
+					end
+					mem64[view + DefoggerView.hydro_locals_ptr] = r4
+					mem64[view + DefoggerView.hydro_locals_cnt] = r5
+				end
+.a64_dir_nx:
+				t0 = mem64[stack + frame.sv_i]
+				t0 += 1
+				mem64[stack + frame.sv_i] = t0
+			end
+
+			// Required tables mask: bits 1,2,3,4,5,7 = 0xBE
+			t0 = seen
+			t1 = 0xBE
+			t0 &= t1
+			if t0 ~= 0xBE then
+				res = DFG_ERR_REQUIRED
+				goto .a64_p_ret
+			end
+
+			// Validate STRINGS: size >= 1, first byte == 0, last byte == 0
+			t0 = mem64[view + DefoggerView.strings_size]
+			if t0 == 0 then
+				res = DFG_ERR_STRINGS
+				goto .a64_p_ret
+			end
+			r3 = mem64[view + DefoggerView.strings_ptr]
+			t1 = mem8[r3]
+			if t1 ~= 0 then
+				res = DFG_ERR_STRINGS
+				goto .a64_p_ret
+			end
+			r4 = r3
+			r4 += t0
+			r4 -= 1
+			t1 = mem8[r4]
+			if t1 ~= 0 then
+				res = DFG_ERR_STRINGS
+				goto .a64_p_ret
+			end
+
+			// Validate EXPANSIONS DAG: exp[0].parent == 0, exp[i].parent < i
+			r3 = mem64[view + DefoggerView.exps_cnt]
+			if r3 ~= 0 then
+				r4 = mem64[view + DefoggerView.exps_ptr]
+				t0 = mem32[r4 + EXP_PARENT]
+				if t0 ~= 0 then
+					res = DFG_ERR_EXPANSION
+					goto .a64_p_ret
+				end
+				t0 = 1
+				while t0 <u r3 do
+					t1 = t0
+					t1 <<= 5
+					r5 = r4
+					r5 += t1
+					t1 = mem32[r5 + EXP_PARENT]
+					if t1 >=u t0 then
+						res = DFG_ERR_EXPANSION
+						goto .a64_p_ret
+					end
+					t0 += 1
+				end
+			end
+
+			// Validate RANGES: contiguous partition of [0, image_size), size > 0
+			r3 = mem64[view + DefoggerView.ranges_cnt]
+			r4 = mem64[view + DefoggerView.ranges_ptr]
+			r5 = 0                          // cursor
+			t0 = 0                          // i
+			while t0 <u r3 do
+				t1 = mem64[r4 + RNG_FOFF]
+				if t1 ~= r5 then
+					res = DFG_ERR_RANGES
+					goto .a64_p_ret
+				end
+				t1 = mem32[r4 + RNG_SIZE]
+				if t1 == 0 then
+					res = DFG_ERR_RANGES
+					goto .a64_p_ret
+				end
+				t1 += r5
+				if t1 <u r5 then
+					res = DFG_ERR_RANGES
+					goto .a64_p_ret
+				end
+				r5 = t1
+				r4 += DFG_RANGE_SZ
+				t0 += 1
+			end
+			t0 = mem64[view + DefoggerView.image_size]
+			if r5 ~= t0 then
+				res = DFG_ERR_RANGES
+				goto .a64_p_ret
+			end
+
+			// Validate optional GPU shader tables consistency (if SHADERS empty, SHADER_RANGES & SHADER_REGS must be empty)
+			r3 = mem64[view + DefoggerView.shaders_cnt]
+			if r3 == 0 then
+				t0 = mem64[view + DefoggerView.sh_ranges_cnt]
+				t1 = mem64[view + DefoggerView.sh_regs_cnt]
+				t0 |= t1
+				if t0 ~= 0 then
+					res = DFG_ERR_SHADERS
+					goto .a64_p_ret
+				end
+			end
+
+			// Check whether SYMBOLS is sorted by SYM_ADDR
+			r3 = mem64[view + DefoggerView.syms_cnt]
+			if r3 ~= 0 then
+				r4 = mem64[view + DefoggerView.syms_ptr]
+				r5 = mem64[r4 + SYM_ADDR]
+				t0 = 1
+				while t0 <u r3 do
+					r4 += DFG_SYM_SZ
+					t1 = mem64[r4 + SYM_ADDR]
+					if t1 <u r5 then
+						goto .a64_syms_unsorted
+					end
+					r5 = t1
+					t0 += 1
+				end
+				t0 = mem32[view + DefoggerView.flags]
+				t1 = 1
+				t1 <<= 31                   // DFG_VFLG_SYMS_SORTED = 0x80000000
+				t0 |= t1
+				mem32[view + DefoggerView.flags] = t0
+.a64_syms_unsorted:
+			end
+
+			res = DFG_OK
+.a64_p_ret:
+		end
+		ret
+	end
+
+get_string:
+	do
+		let view @ abi.arg0, str_off @ abi.arg1, res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[view + DefoggerView.strings_size]
+		if str_off >=u t0 then
+			res = 0
+			ret
+		end
+		t1 = mem64[view + DefoggerView.strings_ptr]
+		res := t1
+		res += str_off
+		ret
+	end
+
+file_get:
+	do
+		let view @ abi.arg0, fid @ abi.arg1, res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[view + DefoggerView.files_cnt]
+		if fid >=u t0 then
+			res = 0
+			ret
+		end
+		t0 = fid
+		t0 <<= 5                    // * 32
+		t1 = fid
+		t1 <<= 4                    // * 16
+		t0 += t1                    // * 48 (DFG_FILE_SZ)
+		t1 = mem64[view + DefoggerView.files_ptr]
+		res := t1
+		res += t0
+		ret
+	end
+
+end
+
+// ============================================================================
+// Portable Hydro local variable provenance queries (x86-64 + AArch64)
+// ============================================================================
+
+// hydro_local_at(view: DefoggerView*, idx: u64) -> HydroLocal* or 0
+hydro_local_at:
+	do
+		let view @ abi.arg0, idx @ abi.arg1, res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[view + DefoggerView.hydro_locals_cnt]
+		if idx >=u t0 then
+			res = 0
+			ret
+		end
+		t0 = idx
+		t0 <<= 5                    // * 32
+		t1 = idx
+		t1 <<= 3                    // * 8
+		t0 += t1                    // * 40 (DFG_HYDRO_LOCAL_SZ)
+		t1 = mem64[view + DefoggerView.hydro_locals_ptr]
+		res := t1
+		res += t0
+		ret
+	end
+
+// hydro_locals_for_sym(view: DefoggerView*, sym_id: u32, out_first_idx: u64*) -> count: u64
+// Counts all HydroLocal entries owned by sym_id. If out_first_idx ~= 0, writes the
+// first matching table index (or DFG_NONE if count == 0).
+hydro_locals_for_sym:
+	do
+		let view @ abi.arg0, sym_id @ abi.arg1, out_first @ abi.arg2
+		let res @ abi.ret0
+		let cur @ abi.s0, cnt @ abi.s1
+		let idx @ abi.t0, found @ abi.t1, first @ abi.arg3
+		frame save abi.s0, abi.s1, align 16
+			cur = mem64[view + DefoggerView.hydro_locals_ptr]
+			cnt = mem64[view + DefoggerView.hydro_locals_cnt]
+			idx = 0
+			found = 0
+			first = 1
+			first <<= 32
+			first -= 1                  // DFG_NONE (0xFFFFFFFF)
+			while idx <u cnt do
+				res = mem32[cur + HLOC_SYM_ID]
+				if res == sym_id then
+					if found == 0 then
+						first = idx
+					end
+					found += 1
+				end
+				cur += DFG_HYDRO_LOCAL_SZ
+				idx += 1
+			end
+			if out_first ~= 0 then
+				mem64[out_first] = first
+			end
+			res := found
+		end
+		ret
+	end
 
 end

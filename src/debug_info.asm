@@ -14,7 +14,8 @@ DFG_FLG_GC_ENABLED    = 2
 DFG_FLG_HAS_CONTRACTS = 4
 DFG_FLG_HAS_FRAMES    = 8
 DFG_FLG_HAS_RELOCS    = 16
-DFG_FLG_HAS_SHADERS   = 32
+DFG_FLG_HAS_SHADERS      = 32
+DFG_FLG_HAS_HYDRO_LOCALS = 64
 
 // Table kind IDs
 DFG_TBL_STRINGS        = 1
@@ -31,21 +32,23 @@ DFG_TBL_SHADERS        = 11
 DFG_TBL_SHADER_RANGES  = 12
 DFG_TBL_SHADER_REGS    = 13
 DFG_TBL_SHADER_ORIGINS = 14
+DFG_TBL_HYDRO_LOCALS   = 15
 
 // Fixed entry sizes
-DFG_FILE_SZ     = 48
-DFG_REGION_SZ   = 40
-DFG_EXP_SZ      = 32
-DFG_RANGE_SZ    = 56
-DFG_RESV_SZ     = 48
-DFG_SYM_SZ      = 56
-DFG_CONTRACT_SZ = 96
-DFG_FRAME_SZ    = 48
-DFG_SECTION_SZ  = 48
-DFG_SHADER_SZ   = 80
-DFG_SHRANGE_SZ  = 48
-DFG_SHREG_SZ    = 32
-DFG_SHORIG_SZ   = 24
+DFG_FILE_SZ        = 48
+DFG_REGION_SZ      = 40
+DFG_EXP_SZ         = 32
+DFG_RANGE_SZ       = 56
+DFG_RESV_SZ        = 48
+DFG_SYM_SZ         = 56
+DFG_CONTRACT_SZ    = 96
+DFG_FRAME_SZ       = 48
+DFG_SECTION_SZ     = 48
+DFG_SHADER_SZ      = 80
+DFG_SHRANGE_SZ     = 48
+DFG_SHREG_SZ       = 32
+DFG_SHORIG_SZ      = 24
+DFG_HYDRO_LOCAL_SZ = 40
 
 // Expansion kinds
 EXP_NONE         = 0
@@ -230,6 +233,50 @@ SEA_EMIT_FILE = ShaderEmitArgs.emit_file
 SEA_EMIT_LINE = ShaderEmitArgs.emit_line
 SEA_EMIT_EXP  = ShaderEmitArgs.emit_exp
 SEA_SIZE      = ShaderEmitArgs.SIZE
+
+// Internal Hydro @loc override record (40 bytes)
+struct RecHydroLoc
+	asm_file:      u64
+	asm_line:      u64
+	hydro_file:    u64
+	hydro_line:    u64
+	hydro_file_id: u64
+end
+assert RecHydroLoc.SIZE == 40
+RHL_ASM_FILE  = RecHydroLoc.asm_file
+RHL_ASM_LINE  = RecHydroLoc.asm_line
+RHL_HYD_FILE  = RecHydroLoc.hydro_file
+RHL_HYD_LINE  = RecHydroLoc.hydro_line
+RHL_HYD_FID   = RecHydroLoc.hydro_file_id
+RHL_SIZE      = RecHydroLoc.SIZE
+
+// Internal Hydro @hydro-local record (88 bytes)
+struct RecHydroLocal
+	fn_name:     u64
+	var_name:    u64
+	type_name:   u64
+	file_path:   u64
+	decl_line:   u64
+	loc_kind:    u64
+	reg_or_slot: u64
+	frame_off:   i64
+	byte_size:   u64
+	flags:       u64
+	file_id:     u64
+end
+assert RecHydroLocal.SIZE == 88
+RHV_FN        = RecHydroLocal.fn_name
+RHV_NAME      = RecHydroLocal.var_name
+RHV_TYPE      = RecHydroLocal.type_name
+RHV_FILE      = RecHydroLocal.file_path
+RHV_LINE      = RecHydroLocal.decl_line
+RHV_KIND      = RecHydroLocal.loc_kind
+RHV_REG       = RecHydroLocal.reg_or_slot
+RHV_FOFF      = RecHydroLocal.frame_off
+RHV_BSIZE     = RecHydroLocal.byte_size
+RHV_FLAGS     = RecHydroLocal.flags
+RHV_FID       = RecHydroLocal.file_id
+RHV_SIZE      = RecHydroLocal.SIZE
 
 // BuildGpuOut layout (24 bytes): caller-owned out-struct for build_gpu_tables(..., out*)
 struct BuildGpuOut
@@ -430,6 +477,26 @@ contract resolve_file_id_hint
 	stack_max 80
 	stack_net 0
 end
+contract parse_hydro_comment
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
+	stack_net 0
+end
+contract intern_hydro_file
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+contract lookup_hydro_loc
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 128
+	stack_net 0
+end
 contract fnv1a_mod_name
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -485,7 +552,7 @@ contract write_defogger_file
 	inputs    state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1536
+	stack_max 1792
 	stack_net 0
 end
 
@@ -2624,7 +2691,19 @@ emit_range_row:
 				mem64[stack + frame.sp_fid] = r0
 				a1 = mem64[stmt + sapphire.SN_LINE]
 				mem64[stack + frame.sp_line] = a1
-				a0 := r0
+				// Override with Hydro @loc <file>:<line> provenance when present
+				a0 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
+				if a0 ~= 0 then
+					a0 = mem64[stmt + sapphire.SN_FILE]
+					a1 = mem64[stmt + sapphire.SN_LINE]
+					invoke lookup_hydro_loc
+					if r1 ~= 0 then
+						mem64[stack + frame.sp_fid] = r0
+						mem64[stack + frame.sp_line] = r1
+					end
+				end
+				a0 = mem64[stack + frame.sp_fid]
+				a1 = mem64[stack + frame.sp_line]
 				a2 = 1
 				invoke find_line_cols
 				mem64[stack + frame.sp_col] = r0
@@ -3431,7 +3510,7 @@ write_defogger_file:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sbuf: u64[6], fbuf: u64[3], rgbuf: u64[3], ebuf: u64[3], rnbuf: u64[3], rsbuf: u64[3], sybuf: u64[3], ctbuf: u64[3], frbuf: u64[3], scbuf: u64[3], outbuf: u64[3], shbuf: u64[3], shrbuf: u64[3], shrgbuf: u64[3], img_hash: u8[32], file_hash: u8[32], tmp_rec: u64[6], tmp_name: u8[128], bgt_out: u64[3], sym_map: u64, sym_ct: u64, sym_cnt: u64, rng_cnt: u64, rsv_cnt: u64, sec_cnt: u64, hdr_flags: u64, sp_a: u64, sp_b: u64, sp_c: u64, sp_d: u64, sp_e: u64, sp_f: u64, sp_g: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sbuf: u64[6], fbuf: u64[3], rgbuf: u64[3], ebuf: u64[3], rnbuf: u64[3], rsbuf: u64[3], sybuf: u64[3], ctbuf: u64[3], frbuf: u64[3], scbuf: u64[3], outbuf: u64[3], shbuf: u64[3], shrbuf: u64[3], shrgbuf: u64[3], hlbuf: u64[3], img_hash: u8[32], file_hash: u8[32], tmp_rec: u64[6], tmp_name: u8[128], bgt_out: u64[3], sym_map: u64, sym_ct: u64, sym_cnt: u64, rng_cnt: u64, rsv_cnt: u64, sec_cnt: u64, file_cnt: u64, hdr_flags: u64, hfiles_ptr: u64, hfiles_cnt: u64, sp_a: u64, sp_b: u64, sp_c: u64, sp_d: u64, sp_e: u64, sp_f: u64, sp_g: u64), align 16
 			// Ensure expansion table has root sentinel
 			invoke ensure_exp_init
 
@@ -3489,6 +3568,9 @@ write_defogger_file:
 			addr_stack @a0, frame.shrgbuf
 			a1 = 2048
 			invoke db_init
+			addr_stack @a0, frame.hlbuf
+			a1 = 1024
+			invoke db_init
 
 			t0 = 0
 			mem64[stack + frame.sym_cnt] = t0
@@ -3496,6 +3578,11 @@ write_defogger_file:
 			mem64[stack + frame.rsv_cnt] = t0
 			mem64[stack + frame.sec_cnt] = t0
 			mem64[stack + frame.hdr_flags] = t0
+			mem64[stack + frame.hfiles_ptr] = t0
+			mem64[stack + frame.hfiles_cnt] = t0
+			t0 = mem64[state + sapphire.ST_MOD_LEN]
+			mem64[stack + frame.file_cnt] = t0
+			t0 = 0
 			mem64[stack + frame.bgt_out + BGT_SH_CNT] = t0
 			mem64[stack + frame.bgt_out + BGT_SHR_CNT] = t0
 			mem64[stack + frame.bgt_out + BGT_SHRG_CNT] = t0
@@ -3592,6 +3679,48 @@ write_defogger_file:
 				invoke db_bytes
 
 				sv0 += 1
+			end
+
+			// 2b. Append any extra .hydro files referenced by @loc or @hydro-local into DFG_TBL_FILES
+			sv1 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
+			sv2 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
+			t0 = sv1
+			t0 += sv2
+			if t0 ~= 0 then
+				a0 := t0
+				a0 <<= 3
+				invoke sys.alloc
+				mem64[stack + frame.hfiles_ptr] = r0
+				sv0 = 0
+				while sv0 <s sv1 do
+					sv3 = RHL_SIZE
+					sv3 *= sv0
+					t0 = mem64[state + sapphire.ST_DFG_HLOCS]
+					sv3 += t0
+					a0 = mem64[sv3 + RHL_HYD_FILE]
+					addr_stack @a1, frame.fbuf
+					addr_stack @a2, frame.sbuf
+					addr_stack @a3, frame.hfiles_ptr
+					addr_stack @a4, frame.file_cnt
+					invoke intern_hydro_file
+					mem64[sv3 + RHL_HYD_FID] = r0
+					sv0 += 1
+				end
+				sv0 = 0
+				while sv0 <s sv2 do
+					sv3 = RHV_SIZE
+					sv3 *= sv0
+					t0 = mem64[state + sapphire.ST_DFG_HLOCALS]
+					sv3 += t0
+					a0 = mem64[sv3 + RHV_FILE]
+					addr_stack @a1, frame.fbuf
+					addr_stack @a2, frame.sbuf
+					addr_stack @a3, frame.hfiles_ptr
+					addr_stack @a4, frame.file_cnt
+					invoke intern_hydro_file
+					mem64[sv3 + RHV_FID] = r0
+					sv0 += 1
+				end
 			end
 
 			// 3. Build REGIONS table from ST_REGIONS[0..ST_REG_LEN)
@@ -4727,6 +4856,92 @@ write_defogger_file:
 			end
 
 			// 9. Assemble final Defogger file in outbuf
+			// 8b. Build DFG_TBL_HYDRO_LOCALS (table 15, 40 bytes/entry) if any // @hydro-local records exist
+			sv1 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
+			if sv1 ~= 0 then
+				t0 = mem64[stack + frame.hdr_flags]
+				t0 |= DFG_FLG_HAS_HYDRO_LOCALS
+				mem64[stack + frame.hdr_flags] = t0
+				sv0 = 0
+				while sv0 <s sv1 do
+					sv2 = RHV_SIZE
+					sv2 *= sv0
+					t0 = mem64[state + sapphire.ST_DFG_HLOCALS]
+					sv2 += t0
+
+					// Resolve owning function sym_id in DFG_TBL_SYMBOLS (SYM_LABEL only)
+					movi @sv3, DFG_NONE
+					sv4 = 0
+					t0 = mem64[state + sapphire.ST_SYM_LEN]
+					mem64[stack + frame.sp_a] = t0
+					while sv4 <s t0 do
+						a0 = sv4
+						invoke core.sym_ptr
+						t1 = mem64[r0 + sapphire.SM_KIND]
+						if t1 == sapphire.SYM_LABEL then
+							a0 = mem64[r0 + sapphire.SM_NAME]
+							a1 = mem64[sv2 + RHV_FN]
+							invoke sys.streq
+							if r0 ~= 0 then
+								t1 = mem64[stack + frame.sym_map]
+								a2:32 = mem32[t1 + sv4 * 4]
+								movi @a3, DFG_NONE
+								if a2:32 ~= a3:32 then
+									sv3 = a2
+									break
+								end
+							end
+						end
+						sv4 += 1
+						t0 = mem64[stack + frame.sp_a]
+					end
+
+					// Intern var_name and type_name in DFG_TBL_STRINGS
+					addr_stack @a0, frame.sbuf
+					a1 = mem64[sv2 + RHV_NAME]
+					invoke str_intern_ht
+					mem64[stack + frame.sp_b] = r0
+
+					addr_stack @a0, frame.sbuf
+					a1 = mem64[sv2 + RHV_TYPE]
+					invoke str_intern_ht
+					mem64[stack + frame.sp_c] = r0
+
+					// Emit exact 40-byte DFG_TBL_HYDRO_LOCALS row
+					addr_stack @a0, frame.hlbuf
+					a1 = sv3
+					invoke db_u32                           // +0x00 sym_id
+					addr_stack @a0, frame.hlbuf
+					a1 = mem64[stack + frame.sp_b]
+					invoke db_u32                           // +0x04 name_str
+					addr_stack @a0, frame.hlbuf
+					a1 = mem64[stack + frame.sp_c]
+					invoke db_u32                           // +0x08 type_str
+					addr_stack @a0, frame.hlbuf
+					a1 = mem64[sv2 + RHV_FID]
+					invoke db_u32                           // +0x0C file_id
+					addr_stack @a0, frame.hlbuf
+					a1 = mem64[sv2 + RHV_LINE]
+					invoke db_u32                           // +0x10 decl_line
+					addr_stack @a0, frame.hlbuf
+					a1 = mem64[sv2 + RHV_KIND]
+					invoke db_u16                           // +0x14 loc_kind
+					addr_stack @a0, frame.hlbuf
+					a1 = mem64[sv2 + RHV_REG]
+					invoke db_u16                           // +0x16 reg_or_slot
+					addr_stack @a0, frame.hlbuf
+					a1 = mem64[sv2 + RHV_FOFF]
+					invoke db_u64                           // +0x18 frame_off (i64)
+					addr_stack @a0, frame.hlbuf
+					a1 = mem64[sv2 + RHV_BSIZE]
+					invoke db_u32                           // +0x20 byte_size
+					addr_stack @a0, frame.hlbuf
+					a1 = mem64[sv2 + RHV_FLAGS]
+					invoke db_u32                           // +0x24 flags
+					sv0 += 1
+				end
+			end
+
 			t0 = mem64[state + sapphire.ST_GC_ENABLED]
 			if t0 ~= 0 then
 				t1 = mem64[stack + frame.hdr_flags]
@@ -4760,6 +4975,10 @@ write_defogger_file:
 				sv0 += 1
 			end
 			t0 = mem64[stack + frame.bgt_out + BGT_SHRG_CNT]
+			if t0 ~= 0 then
+				sv0 += 1
+			end
+			t0 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
 			if t0 ~= 0 then
 				sv0 += 1
 			end
@@ -4833,7 +5052,7 @@ write_defogger_file:
 			a1 = DFG_TBL_FILES
 			a2 = sv1
 			a3 = mem64[stack + frame.fbuf + DB_LEN]
-			a4 = mem64[state + sapphire.ST_MOD_LEN]
+			a4 = mem64[stack + frame.file_cnt]
 			a5 = DFG_FILE_SZ
 			invoke emit_dir_entry
 			sv1 = r0
@@ -4962,6 +5181,18 @@ write_defogger_file:
 				sv1 = r0
 			end
 
+			// 15. HYDRO_LOCALS (optional)
+			a4 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
+			if a4 ~= 0 then
+				addr_stack @a0, frame.outbuf
+				a1 = DFG_TBL_HYDRO_LOCALS
+				a2 = sv1
+				a3 = mem64[stack + frame.hlbuf + DB_LEN]
+				a5 = DFG_HYDRO_LOCAL_SZ
+				invoke emit_dir_entry
+				sv1 = r0
+			end
+
 			// Append table payloads in exact same order, 8-byte aligned
 			addr_stack @a0, frame.outbuf
 			a1 = mem64[stack + frame.sbuf + DB_PTR]
@@ -5075,6 +5306,16 @@ write_defogger_file:
 				invoke db_align8
 			end
 
+			t0 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
+			if t0 ~= 0 then
+				addr_stack @a0, frame.outbuf
+				a1 = mem64[stack + frame.hlbuf + DB_PTR]
+				a2 = mem64[stack + frame.hlbuf + DB_LEN]
+				invoke db_bytes
+				addr_stack @a0, frame.outbuf
+				invoke db_align8
+			end
+
 			// Patch total_size at header offset 0x28
 			a1 = mem64[stack + frame.outbuf + DB_PTR]
 			a2 = mem64[stack + frame.outbuf + DB_LEN]
@@ -5129,6 +5370,498 @@ emit_dir_entry:
 			res += sz_s
 			res += 7
 			res &= ~7
+		end
+		ret
+	end
+
+// ============================================================================
+// Hydro Provenance (@loc & @hydro-local -> DFG_TBL_HYDRO_LOCALS = 15)
+// ============================================================================
+
+_hc_s_loc:   byte "@loc ", 0
+_hc_s_local: byte "@hydro-local ", 0
+
+// parse_hydro_comment(arg0=asm_file_cstr, arg1=asm_line, arg2=ptr, arg3=len)
+// Captures `// @loc <file>:<line>` and
+// `// @hydro-local <fn> <name> <type> <file> <line> <loc_kind> <reg_or_slot> <frame_off> <byte_size> <flags>`.
+parse_hydro_comment:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let cur @ abi.s0, lim @ abi.s1, rec @ abi.s2, idx @ abi.s3, val @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_file: u64, f_line: u64, f_tok_p: u64[10], f_tok_l: u64[10], f_neg: u64), align 16
+			mem64[stack + frame.f_file] = a0
+			mem64[stack + frame.f_line] = a1
+			cur = a2
+			lim = a2
+			lim += a3
+
+			// Strip trailing CR / spaces / tabs
+			while lim >u cur do
+				t0 = mem8[lim - 1]
+				if t0:32 == ' ' then
+					lim -= 1
+				elseif t0:32 == 9 then
+					lim -= 1
+				elseif t0:32 == 13 then
+					lim -= 1
+				else
+					break
+				end
+			end
+
+			t0 = lim
+			t0 -= cur
+			if t0 >=u 6 then
+				// Check "@loc " (5 bytes)
+				addr.near @a0, _hc_s_loc
+				idx = 0
+				t1 = 1
+				while idx <u 5 do
+					a1 = mem8[cur + idx]
+					a2 = mem8[a0 + idx]
+					if a1:32 ~= a2:32 then
+						t1 = 0
+						break
+					end
+					idx += 1
+				end
+				if t1 ~= 0 then
+					cur += 5
+					while cur <u lim do
+						t0 = mem8[cur]
+						if t0:32 ~= ' ' then
+							if t0:32 ~= 9 then
+								break
+							end
+						end
+						cur += 1
+					end
+					// Find last ':' in [cur, lim)
+					rec = 0
+					idx = lim
+					while idx >u cur do
+						idx -= 1
+						t0 = mem8[idx]
+						if t0:32 == ':' then
+							rec = idx
+							break
+						end
+					end
+					if rec >u cur then
+						// Parse decimal line after ':'
+						idx = rec
+						idx += 1
+						val = 0
+						t1 = 0
+						while idx <u lim do
+							t0 = mem8[idx]
+							t0:32 -= '0'
+							if t0:32 >=u 10 then
+								t1 = 0
+								break
+							end
+							a0 = 10
+							val *= a0
+							val += t0
+							t1 = 1
+							idx += 1
+						end
+						if t1 ~= 0 then
+							// Dup hydro_file string
+							a0 = cur
+							a1 = rec
+							a1 -= cur
+							invoke sys.strndup
+							cur = r0
+
+							// Grow ST_DFG_HLOCS dynamically (zero fixed cap)
+							t0 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
+							t1 = mem64[state + sapphire.ST_DFG_HLOC_CAP]
+							if t0 >=u t1 then
+								if t1 == 0 then
+									t1 = 64
+								else
+									t1 <<= 1
+								end
+								rec = t1
+								a0 = t1
+								a1 = RHL_SIZE
+								a0 *= a1
+								invoke sys.alloc
+								a2 = mem64[state + sapphire.ST_DFG_HLOCS]
+								a3 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
+								a1 = RHL_SIZE
+								a3 *= a1
+								idx = 0
+								while idx <u a3 do
+									t0 = mem64[a2 + idx]
+									mem64[r0 + idx] = t0
+									idx += 8
+								end
+								mem64[state + sapphire.ST_DFG_HLOCS] = r0
+								mem64[state + sapphire.ST_DFG_HLOC_CAP] = rec
+							end
+							t0 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
+							rec = RHL_SIZE
+							rec *= t0
+							t1 = mem64[state + sapphire.ST_DFG_HLOCS]
+							rec += t1
+							t1 = mem64[stack + frame.f_file]
+							mem64[rec + RHL_ASM_FILE] = t1
+							t1 = mem64[stack + frame.f_line]
+							mem64[rec + RHL_ASM_LINE] = t1
+							mem64[rec + RHL_HYD_FILE] = cur
+							mem64[rec + RHL_HYD_LINE] = val
+							movi @t1, DFG_NONE
+							mem64[rec + RHL_HYD_FID] = t1
+							t0 += 1
+							mem64[state + sapphire.ST_DFG_HLOC_LEN] = t0
+						end
+					end
+					goto .phc_ret
+				end
+			end
+
+			t0 = lim
+			t0 -= cur
+			if t0 >=u 14 then
+				// Check "@hydro-local " (13 bytes)
+				addr.near @a0, _hc_s_local
+				idx = 0
+				t1 = 1
+				while idx <u 13 do
+					a1 = mem8[cur + idx]
+					a2 = mem8[a0 + idx]
+					if a1:32 ~= a2:32 then
+						t1 = 0
+						break
+					end
+					idx += 1
+				end
+				if t1 ~= 0 then
+					cur += 13
+					// Split into 10 whitespace-delimited tokens
+					idx = 0
+					while idx <u 10 do
+						while cur <u lim do
+							t0 = mem8[cur]
+							if t0:32 ~= ' ' then
+								if t0:32 ~= 9 then
+									break
+								end
+							end
+							cur += 1
+						end
+						if cur >=u lim then
+							break
+						end
+						rec = cur
+						while cur <u lim do
+							t0 = mem8[cur]
+							if t0:32 == ' ' then
+								break
+							end
+							if t0:32 == 9 then
+								break
+							end
+							cur += 1
+						end
+						addr_stack @a0, frame.f_tok_p
+						mem64[a0 + idx * 8] = rec
+						t0 = cur
+						t0 -= rec
+						addr_stack @a0, frame.f_tok_l
+						mem64[a0 + idx * 8] = t0
+						idx += 1
+					end
+					// Require exact 10 tokens (no trailing junk / split spaces in type)
+					while cur <u lim do
+						t0 = mem8[cur]
+						if t0:32 ~= ' ' then
+							if t0:32 ~= 9 then
+								idx = 0
+								break
+							end
+						end
+						cur += 1
+					end
+					if idx == 10 then
+						// Validate all 6 numeric tokens (4..9) before allocating/committing
+						idx = 4
+						t1 = 1
+						while idx <u 10 do
+							addr_stack @a2, frame.f_tok_p
+							cur = mem64[a2 + idx * 8]
+							addr_stack @a2, frame.f_tok_l
+							lim = mem64[a2 + idx * 8]
+							lim += cur
+							if cur >=u lim then
+								t1 = 0
+								break
+							end
+							t0 = mem8[cur]
+							if t0:32 == '-' then
+								if idx ~= 7 then
+									t1 = 0
+									break
+								end
+								cur += 1
+								if cur >=u lim then
+									t1 = 0
+									break
+								end
+							end
+							while cur <u lim do
+								t0 = mem8[cur]
+								t0:32 -= '0'
+								if t0:32 >=u 10 then
+									t1 = 0
+									break
+								end
+								cur += 1
+							end
+							if t1 == 0 then
+								break
+							end
+							idx += 1
+						end
+						if t1 == 0 then
+							goto .phc_ret
+						end
+						// Grow ST_DFG_HLOCALS dynamically (zero fixed cap)
+						t0 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
+						t1 = mem64[state + sapphire.ST_DFG_HLOCAL_CAP]
+						if t0 >=u t1 then
+							if t1 == 0 then
+								t1 = 64
+							else
+								t1 <<= 1
+							end
+							rec = t1
+							a0 = t1
+							a1 = RHV_SIZE
+							a0 *= a1
+							invoke sys.alloc
+							a2 = mem64[state + sapphire.ST_DFG_HLOCALS]
+							a3 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
+							a1 = RHV_SIZE
+							a3 *= a1
+							idx = 0
+							while idx <u a3 do
+								t0 = mem64[a2 + idx]
+								mem64[r0 + idx] = t0
+								idx += 8
+							end
+							mem64[state + sapphire.ST_DFG_HLOCALS] = r0
+							mem64[state + sapphire.ST_DFG_HLOCAL_CAP] = rec
+						end
+						t0 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
+						rec = RHV_SIZE
+						rec *= t0
+						t1 = mem64[state + sapphire.ST_DFG_HLOCALS]
+						rec += t1
+
+						// Dup tokens 0..3: fn, name, type, file
+						idx = 0
+						while idx <u 4 do
+							addr_stack @a2, frame.f_tok_p
+							a0 = mem64[a2 + idx * 8]
+							addr_stack @a2, frame.f_tok_l
+							a1 = mem64[a2 + idx * 8]
+							invoke sys.strndup
+							mem64[rec + idx * 8] = r0
+							idx += 1
+						end
+
+						// Parse signed/unsigned decimal tokens 4..9: line, kind, reg, frame_off, size, flags
+						idx = 4
+						while idx <u 10 do
+							addr_stack @a2, frame.f_tok_p
+							cur = mem64[a2 + idx * 8]
+							addr_stack @a2, frame.f_tok_l
+							lim = mem64[a2 + idx * 8]
+							lim += cur
+							t0 = 0
+							mem64[stack + frame.f_neg] = t0
+							if cur <u lim then
+								t0 = mem8[cur]
+								if t0:32 == '-' then
+									t0 = 1
+									mem64[stack + frame.f_neg] = t0
+									cur += 1
+								end
+							end
+							val = 0
+							while cur <u lim do
+								t0 = mem8[cur]
+								t0:32 -= '0'
+								if t0:32 >=u 10 then
+									break
+								end
+								a0 = 10
+								val *= a0
+								val += t0
+								cur += 1
+							end
+							t0 = mem64[stack + frame.f_neg]
+							if t0 ~= 0 then
+								val = -val
+							end
+							mem64[rec + idx * 8] = val
+							idx += 1
+						end
+
+						movi @t0, DFG_NONE
+						mem64[rec + RHV_FID] = t0
+						t0 = mem64[state + sapphire.ST_DFG_HLOCAL_LEN]
+						t0 += 1
+						mem64[state + sapphire.ST_DFG_HLOCAL_LEN] = t0
+					end
+				end
+			end
+			.phc_ret:
+		end
+		ret
+	end
+
+// intern_hydro_file(arg0=path_cstr, arg1=fbuf*, arg2=sbuf*, arg3=hfiles_ptr_slot*, arg4=file_cnt_slot*) -> ret0=file_id
+// Resolves path against ST_MODS first, then extra Hydro files; appends a 48-byte DFG_TBL_FILES row if new.
+intern_hydro_file:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let path @ abi.s0, fbuf @ abi.s1, sbuf @ abi.s2, hptr @ abi.s3, fcnt_p @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(i: u64, base_cnt: u64, str_off: u64, zhash: u8[32]), align 16
+			path = a0
+			fbuf = a1
+			sbuf = a2
+			hptr = a3
+			fcnt_p = a4
+			if path == 0 then
+				movi @r0, DFG_NONE
+				goto .ihf_ret
+			end
+
+			// 1. Check existing ST_MODS
+			a0 = path
+			invoke resolve_file_id
+			movi @t0, DFG_NONE
+			if r0 ~= t0 then
+				goto .ihf_ret
+			end
+
+			// 2. Check extra Hydro files array (indices [ST_MOD_LEN .. *fcnt_p))
+			t0 = mem64[state + sapphire.ST_MOD_LEN]
+			mem64[stack + frame.base_cnt] = t0
+			t1 = mem64[fcnt_p]
+			t1 -= t0
+			a2 = mem64[hptr]
+			t0 = 0
+			mem64[stack + frame.i] = t0
+			while t0 <u t1 do
+				a0 = mem64[a2 + t0 * 8]
+				a1 = path
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = mem64[stack + frame.base_cnt]
+					t0 = mem64[stack + frame.i]
+					r0 += t0
+					goto .ihf_ret
+				end
+				t0 = mem64[stack + frame.i]
+				t0 += 1
+				mem64[stack + frame.i] = t0
+				t1 = mem64[fcnt_p]
+				a0 = mem64[stack + frame.base_cnt]
+				t1 -= a0
+				a2 = mem64[hptr]
+			end
+
+			// 3. Append new 48-byte DFG_TBL_FILES row
+			a0 = path
+			invoke map_path
+			a1 = r0
+			a0 = sbuf
+			invoke str_intern_ht
+			mem64[stack + frame.str_off] = r0
+
+			a0 = 0
+			a1 = 0
+			addr_stack @a2, frame.zhash
+			invoke sha256_compute
+
+			a0 = fbuf
+			a1 = mem64[stack + frame.str_off]
+			invoke db_u32
+			a0 = fbuf
+			a1 = mem64[stack + frame.str_off]
+			invoke db_u32
+			a0 = fbuf
+			a1 = 0
+			invoke db_u32
+			a0 = fbuf
+			a1 = 0
+			invoke db_u32
+			a0 = fbuf
+			addr_stack @a1, frame.zhash
+			a2 = 32
+			invoke db_bytes
+
+			t0 = mem64[fcnt_p]
+			t1 = mem64[stack + frame.base_cnt]
+			a0 = t0
+			a0 -= t1
+			a2 = mem64[hptr]
+			mem64[a2 + a0 * 8] = path
+			r0 = t0
+			t0 += 1
+			mem64[fcnt_p] = t0
+			.ihf_ret:
+		end
+		ret
+	end
+
+// lookup_hydro_loc(arg0=asm_file_cstr, arg1=asm_line) -> (ret0=hydro_file_id, ret1=hydro_line_or_0)
+lookup_hydro_loc:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+		let af @ abi.s0, asm_ln @ abi.s1, idx @ abi.s2, best_fid @ abi.s3, best_ln @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			af = a0
+			asm_ln = a1
+			movi @best_fid, DFG_NONE
+			best_ln = 0
+			if af == 0 then
+				goto .lhl_ret
+			end
+			idx = 0
+			t0 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
+			while idx <u t0 do
+				t1 = RHL_SIZE
+				t1 *= idx
+				a2 = mem64[state + sapphire.ST_DFG_HLOCS]
+				t1 += a2
+				a0 = mem64[t1 + RHL_ASM_LINE]
+				if a0 <=u asm_ln then
+					a0 = mem64[t1 + RHL_ASM_FILE]
+					a1 = af
+					invoke sys.streq
+					if r0 ~= 0 then
+						t1 = RHL_SIZE
+						t1 *= idx
+						a2 = mem64[state + sapphire.ST_DFG_HLOCS]
+						t1 += a2
+						best_fid = mem64[t1 + RHL_HYD_FID]
+						best_ln = mem64[t1 + RHL_HYD_LINE]
+					end
+				end
+				idx += 1
+				t0 = mem64[state + sapphire.ST_DFG_HLOC_LEN]
+			end
+			.lhl_ret:
+			r0 := best_fid
+			r1 := best_ln
 		end
 		ret
 	end
