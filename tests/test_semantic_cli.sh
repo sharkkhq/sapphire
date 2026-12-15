@@ -340,4 +340,77 @@ assert vals2["HashMap.SIZE"] == 32 and vals2["HashMap.len"] == 16, vals2
 PY
 ok
 
+echo "=== 9. sapphire scaffold (routine, struct, module, contract + round-trip strict proofs + negative guards) ==="
+# 9a. scaffold routine -> strict dual-arch check --contracts --pin-safe --lint --fmt
+"$KY" scaffold routine add_pair --in 2 --out 1 --save 2 --hydro "function add_pair(a: u64, b: u64): u64" \
+	| "$KY" check --target sysv_x64,aapcs64 --contracts --pin-safe --lint --fmt - >/dev/null
+ok
+
+# Reject reserved routine name & win64_x64 >4 args
+set +e
+"$KY" scaffold routine b3 --in 1 >/dev/null 2>&1
+RC_SC1=$?
+"$KY" scaffold routine too_many --target win64_x64 --in 5 >/dev/null 2>&1
+RC_SC2=$?
+set -e
+[ "$RC_SC1" -ne 0 ] && [ "$RC_SC2" -ne 0 ] || fail "scaffold routine must reject reserved ident & win64 >4 args"
+ok
+
+# 9b. scaffold struct (C layout + packed layout -> strict check --lint --fmt)
+"$KY" scaffold struct Packet --fields "magic:u32,flags:u8,payload:u8[16],crc:u64" --layout c \
+	| "$KY" check --target sysv_x64,aapcs64 --pin-safe --lint --fmt - >/dev/null
+"$KY" scaffold struct PackedHdr --fields "tag:u8,len:u32,val:u64" --layout packed \
+	| "$KY" check --target sysv_x64,aapcs64 --pin-safe --lint --fmt - >/dev/null
+ok
+
+# 9c. scaffold module -> strict check --pin-safe --lint --fmt + JSON wrapper
+"$KY" scaffold module crc16 --layer L1 --regions rodata,text \
+	| "$KY" check --target sysv_x64,aapcs64 --pin-safe --lint --fmt - >/dev/null
+"$KY" scaffold module crc16 --json | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["kind"] == "module" and d["name"] == "crc16" and "module_version 1, 0, 0" in d["code"], d
+'
+ok
+
+# 9d. scaffold contract (synthesizes verified contract for uncontracted routine & round-trips through check!)
+cat > "$TMP/uncon.asm" <<'EOF'
+region text
+my_helper:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		t0 = 42
+		r0 := a0
+		r0 += t0
+		ret
+	end
+end
+emit text
+EOF
+SYN_CT="$("$KY" scaffold contract "$TMP/uncon.asm" my_helper --in 1 --out 1 --target sysv_x64)"
+{
+	printf '%s\n' "$SYN_CT"
+	cat "$TMP/uncon.asm"
+} | "$KY" check --target sysv_x64,aapcs64 --contracts --pin-safe --lint --fmt - >/dev/null
+ok
+
+# Reject unsafe callee-saved routine during contract synthesis
+cat > "$TMP/uncon_bad.asm" <<'EOF'
+region text
+bad_callee:
+	do
+		let cs0 @ abi.s0
+		cs0 = 99
+		ret
+	end
+end
+emit text
+EOF
+set +e
+"$KY" scaffold contract "$TMP/uncon_bad.asm" bad_callee --target sysv_x64 >/dev/null 2>&1
+RC_SCBAD=$?
+set -e
+[ "$RC_SCBAD" -ne 0 ] || fail "scaffold contract must reject routine clobbering callee-saved reg"
+ok
+
 echo "PASS: test_semantic_cli ($PASS checks)"

@@ -1189,6 +1189,13 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			movi @t1, cli.VERB_SCAFFOLD
+			if verb == t1 then
+				a0 = t0
+				invoke scaffold.run_scaffold_cmd
+				a0 := r0
+				invoke sys.exit
+			end
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
 			end

@@ -1308,6 +1308,13 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			movi @t1, cli.VERB_SCAFFOLD
+			if verb == t1 then
+				a0 = t0
+				invoke scaffold.run_scaffold_cmd
+				a0 := r0
+				invoke sys.exit
+			end
 
 			if verb == cli.VERB_DISASM then
 				goto .do_disasm
@@ -3885,6 +3892,7 @@ include once "test_runner.asm"
 align 4
 include once "api.asm"
 include once "query.asm"
+include once "scaffold.asm"
 include once "ext.asm"
 align 4
 include once "frames.asm"

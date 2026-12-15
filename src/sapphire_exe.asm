@@ -142,6 +142,8 @@ align 4
 include once "advise_lint.asm"
 align 4
 include once "query.asm"
+align 4
+include once "scaffold.asm"
 end
 
 region bss, write, nobits, align=16
