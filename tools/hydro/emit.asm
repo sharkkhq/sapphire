@@ -3,10 +3,12 @@
 
 // Per-slot Tier-1 analysis record (32 bytes: slot << 5)
 struct SlotInfo, layout=c
-    size:  u64      // byte size of slot type
-    flags: u64      // bit 0 = non-scalar, bit 1 = addr-taken
-    score: u64      // loop-weighted use count
-    reg:   u64      // 0..4 = abi.s0..abi.s4, -1 = stack-homed
+    size:      u32      // byte size of slot type
+    flags:     u32      // bit 0 = non-scalar, bit 1 = addr-taken, bit 2 = float
+    sym_id:    u32      // owning Sym ID (0 if unused)
+    frame_off: u32      // stack byte offset from SP (when reg >= 12)
+    score:     u64      // loop-weighted use count
+    reg:       u64      // 0..4 = abi.s0..abi.s4, 8..11 = fp reg 2..5, -1 = stack-homed
 end
 assert SlotInfo.SIZE == 32
 SLOT_FLG_NONSCALAR = 1
@@ -94,7 +96,7 @@ get_slot_info:
         slot <<= 5
         tbl += slot
         res = mem64[tbl + SlotInfo.reg]
-        sz = mem64[tbl + SlotInfo.size]
+        sz = mem32[tbl + SlotInfo.size]
         ret
     end
 
@@ -4286,6 +4288,243 @@ hydro_type:
         ret
     end
 
+// hydro_type_nospace(tid: arg0) — emits Hydro type string with NO spaces (for // @hydro-local)
+contract hydro_type_nospace
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+hydro_type_nospace:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let s_tid @ abi.s0, s_td @ abi.s1, s_kind @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_tid := a0
+            invoke sema.type_ptr
+            s_td := r0
+            s_kind = mem32[s_td + defs.TypeDesc.kind]
+            if s_kind == defs.TY_PTR then
+                a0 = 42 // '*'
+                invoke sys.out_ch
+                a0 = mem32[s_td + defs.TypeDesc.elem]
+                invoke hydro_type_nospace
+            elseif s_kind == defs.TY_CONST_PTR then
+                addr.near @a0, s_hty_cptr_ns
+                invoke sys.out_cstr
+                a0 = mem32[s_td + defs.TypeDesc.elem]
+                invoke hydro_type_nospace
+            elseif s_kind == defs.TY_ARRAY then
+                a0 = 91 // '['
+                invoke sys.out_ch
+                a0 = mem32[s_td + defs.TypeDesc.count]
+                invoke sys.out_u64
+                a0 = 93 // ']'
+                invoke sys.out_ch
+                a0 = mem32[s_td + defs.TypeDesc.elem]
+                invoke hydro_type_nospace
+            else
+                a0 := s_tid
+                invoke hydro_type
+            end
+        end
+        ret
+    end
+
+// emit_loc(line: arg0, indented: arg1) — emits `// @loc <src_path>:<line>\n` when line changes
+contract emit_loc
+    inputs    abi.arg0, abi.arg1, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_loc:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.t0
+        let s_line @ abi.s0, s_ind @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            if a0 == 0 then
+                goto .done
+            end
+            tmp = mem64[state + defs.State.src_path]
+            if tmp == 0 then
+                goto .done
+            end
+            tmp = mem64[state + defs.State.last_loc_line]
+            if a0 == tmp then
+                goto .done
+            end
+            s_line := a0
+            s_ind := a1
+            mem64[state + defs.State.last_loc_line] = s_line
+            if s_ind ~= 0 then
+                addr.near @a0, s_at_loc_ind
+            else
+                addr.near @a0, s_at_loc
+            end
+            invoke sys.out_cstr
+            a0 = mem64[state + defs.State.src_path]
+            invoke sys.out_cstr
+            a0 = ':'
+            invoke sys.out_ch
+            a0 := s_line
+            invoke sys.out_u64
+            invoke sys.out_nl
+        .done:
+        end
+        ret
+    end
+
+// emit_hydro_locals(fn_sym_id: arg0, slot_tbl: arg1, n_slots: arg2)
+// Emits `// @hydro-local <fn> <name> <type> <file> <line> <loc_kind> <reg_or_slot> <frame_off> <byte_size> <flags>`
+contract emit_hydro_locals
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_hydro_locals:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let tmp @ abi.t0, tmp2 @ abi.t1
+        let s_fn @ abi.s0, s_tbl @ abi.s1, s_n @ abi.s2, s_i @ abi.s3, s_sym @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ent: u64, dline: u64, lkind: u64, rslot: u64, foff: u64, bsz: u64, flg: u64), align 16
+            tmp = mem64[state + defs.State.src_path]
+            if tmp == 0 then
+                goto .done
+            end
+            if a1 == 0 then
+                goto .done
+            end
+            s_fn := a0
+            s_tbl := a1
+            s_n := a2
+            s_i = 0
+            while s_i <u s_n do
+                tmp := s_i
+                tmp <<= 5
+                tmp += s_tbl
+                mem64[stack + frame.ent] = tmp
+                a0 = mem32[tmp + SlotInfo.sym_id]
+                if a0 == 0 then
+                    goto .next
+                end
+                invoke sema.sym_ptr
+                s_sym := r0
+
+                // Declaration line from Sym.node_id -> AstNode.line
+                a0 = mem32[s_sym + defs.Sym.node_id]
+                if a0 ~= 0 then
+                    invoke parser.node_ptr
+                    tmp = mem32[r0 + defs.AstNode.line]
+                else
+                    tmp = 0
+                end
+                mem64[stack + frame.dline] = tmp
+
+                // Byte size from SlotInfo.size
+                tmp2 = mem64[stack + frame.ent]
+                tmp = mem32[tmp2 + SlotInfo.size]
+                mem64[stack + frame.bsz] = tmp
+
+                // Flags: bit0=PARAM, bit1=MUT (not SFLG_READONLY), bit2=PROMOTED
+                tmp = 0
+                tmp2 = mem32[s_sym + defs.Sym.kind]
+                if tmp2 == defs.SYMK_PARAM then
+                    tmp |= 1
+                end
+                tmp2 = mem32[s_sym + defs.Sym.flags]
+                tmp2 &= defs.SFLG_READONLY
+                if tmp2 == 0 then
+                    tmp |= 2
+                end
+
+                // Location kind / reg_or_slot / frame_off from SlotInfo.reg
+                tmp2 = mem64[stack + frame.ent]
+                a0 = mem64[tmp2 + SlotInfo.reg]
+                if a0 <u 5 then
+                    // Promoted to abi.sK
+                    tmp |= 4
+                    mem64[stack + frame.flg] = tmp
+                    tmp = 1
+                    mem64[stack + frame.lkind] = tmp
+                    mem64[stack + frame.rslot] = a0
+                    tmp = 0
+                    mem64[stack + frame.foff] = tmp
+                elseif a0 <u 12 then
+                    // Promoted to FP reg xmmK/sK (reg 8..11 -> K = 2..5)
+                    tmp |= 4
+                    mem64[stack + frame.flg] = tmp
+                    tmp = 3
+                    mem64[stack + frame.lkind] = tmp
+                    a0 -= 6
+                    mem64[stack + frame.rslot] = a0
+                    tmp = 0
+                    mem64[stack + frame.foff] = tmp
+                else
+                    // Stack-homed: [sp + frame_off]
+                    mem64[stack + frame.flg] = tmp
+                    tmp = 0
+                    mem64[stack + frame.lkind] = tmp
+                    mem64[stack + frame.rslot] = tmp
+                    tmp = mem32[tmp2 + SlotInfo.frame_off]
+                    mem64[stack + frame.foff] = tmp
+                end
+
+                // Emit `// @hydro-local <fn> <name> <type> <file> <line> <loc_kind> <reg_or_slot> <frame_off> <byte_size> <flags>\n`
+                addr.near @a0, s_at_hlocal
+                invoke sys.out_cstr
+                a0 := s_fn
+                invoke sym_name
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem64[s_sym + defs.Sym.name_ptr]
+                a1 = mem64[s_sym + defs.Sym.name_len]
+                invoke sys.out_bytes
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem32[s_sym + defs.Sym.type_id]
+                invoke hydro_type_nospace
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem64[state + defs.State.src_path]
+                invoke sys.out_cstr
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem64[stack + frame.dline]
+                invoke sys.out_u64
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem64[stack + frame.lkind]
+                invoke sys.out_u64
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem64[stack + frame.rslot]
+                invoke sys.out_u64
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem64[stack + frame.foff]
+                invoke sys.out_u64
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem64[stack + frame.bsz]
+                invoke sys.out_u64
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem64[stack + frame.flg]
+                invoke sys.out_u64
+                invoke sys.out_nl
+            .next:
+                s_i += 1
+            end
+        .done:
+        end
+        ret
+    end
+
 contract get_const_shift
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
@@ -4486,10 +4725,11 @@ record_slot_decl:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_sym @ abi.s0, s_tbl @ abi.s1, s_cap @ abi.s2, s_w @ abi.s3, s_ent @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sym_id: u64), align 16
             if a0 == 0 then
                 goto .done
             end
+            mem64[stack + frame.sym_id] = a0
             s_tbl := a1
             s_cap := a2
             s_w := a3
@@ -4503,44 +4743,47 @@ record_slot_decl:
             tmp += s_tbl
             s_ent := tmp
 
+            tmp = mem64[stack + frame.sym_id]
+            mem32[s_ent + SlotInfo.sym_id] = tmp
+
             a0 = mem32[s_sym + defs.Sym.type_id]
             invoke sema.type_ptr
             tmp = mem32[r0 + defs.TypeDesc.size]
-            mem64[s_ent + SlotInfo.size] = tmp
+            mem32[s_ent + SlotInfo.size] = tmp
 
             tmp2 = mem32[r0 + defs.TypeDesc.kind]
             if tmp2 == defs.TY_STRUCT then
-                tmp2 = mem64[s_ent + SlotInfo.flags]
+                tmp2 = mem32[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
-                mem64[s_ent + SlotInfo.flags] = tmp2
+                mem32[s_ent + SlotInfo.flags] = tmp2
             elseif tmp2 == defs.TY_ARRAY then
-                tmp2 = mem64[s_ent + SlotInfo.flags]
+                tmp2 = mem32[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
-                mem64[s_ent + SlotInfo.flags] = tmp2
+                mem32[s_ent + SlotInfo.flags] = tmp2
             elseif tmp2 == defs.TY_VEC then
-                tmp2 = mem64[s_ent + SlotInfo.flags]
+                tmp2 = mem32[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
-                mem64[s_ent + SlotInfo.flags] = tmp2
+                mem32[s_ent + SlotInfo.flags] = tmp2
             elseif tmp >u 8 then
-                tmp2 = mem64[s_ent + SlotInfo.flags]
+                tmp2 = mem32[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
-                mem64[s_ent + SlotInfo.flags] = tmp2
+                mem32[s_ent + SlotInfo.flags] = tmp2
             elseif tmp == 0 then
-                tmp2 = mem64[s_ent + SlotInfo.flags]
+                tmp2 = mem32[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_NONSCALAR
-                mem64[s_ent + SlotInfo.flags] = tmp2
+                mem32[s_ent + SlotInfo.flags] = tmp2
             elseif tmp2 == defs.TY_FLOAT then
-                tmp2 = mem64[s_ent + SlotInfo.flags]
+                tmp2 = mem32[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_FLOAT
-                mem64[s_ent + SlotInfo.flags] = tmp2
+                mem32[s_ent + SlotInfo.flags] = tmp2
             end
 
             tmp = mem32[s_sym + defs.Sym.flags]
             tmp &= defs.SFLG_ADDR_TAKEN
             if tmp ~= 0 then
-                tmp2 = mem64[s_ent + SlotInfo.flags]
+                tmp2 = mem32[s_ent + SlotInfo.flags]
                 tmp2 |= SLOT_FLG_ADDR
-                mem64[s_ent + SlotInfo.flags] = tmp2
+                mem32[s_ent + SlotInfo.flags] = tmp2
             end
 
             tmp = mem64[s_ent + SlotInfo.score]
@@ -4583,18 +4826,18 @@ mark_addr_taken:
                         if tmp2 <u s_cap then
                             tmp2 <<= 5
                             tmp2 += s_tbl
-                            tmp = mem64[tmp2 + SlotInfo.flags]
+                            tmp = mem32[tmp2 + SlotInfo.flags]
                             tmp |= SLOT_FLG_ADDR
-                            mem64[tmp2 + SlotInfo.flags] = tmp
+                            mem32[tmp2 + SlotInfo.flags] = tmp
                         end
                     elseif tmp == defs.SYMK_PARAM then
                         tmp2 = mem32[r0 + defs.Sym.slot]
                         if tmp2 <u s_cap then
                             tmp2 <<= 5
                             tmp2 += s_tbl
-                            tmp = mem64[tmp2 + SlotInfo.flags]
+                            tmp = mem32[tmp2 + SlotInfo.flags]
                             tmp |= SLOT_FLG_ADDR
-                            mem64[tmp2 + SlotInfo.flags] = tmp
+                            mem32[tmp2 + SlotInfo.flags] = tmp
                         end
                     end
                 end
@@ -4927,9 +5170,9 @@ analyze_slots:
                             kind = mem32[r0 + defs.Sym.flags]
                             kind &= defs.SFLG_ADDR_TAKEN
                             if kind ~= 0 then
-                                kind = mem64[tmp + SlotInfo.flags]
+                                kind = mem32[tmp + SlotInfo.flags]
                                 kind |= SLOT_FLG_ADDR
-                                mem64[tmp + SlotInfo.flags] = kind
+                                mem32[tmp + SlotInfo.flags] = kind
                             end
                         end
                     elseif kind == defs.SYMK_PARAM then
@@ -4943,9 +5186,9 @@ analyze_slots:
                             kind = mem32[r0 + defs.Sym.flags]
                             kind &= defs.SFLG_ADDR_TAKEN
                             if kind ~= 0 then
-                                kind = mem64[tmp + SlotInfo.flags]
+                                kind = mem32[tmp + SlotInfo.flags]
                                 kind |= SLOT_FLG_ADDR
-                                mem64[tmp + SlotInfo.flags] = kind
+                                mem32[tmp + SlotInfo.flags] = kind
                             end
                         end
                     end
@@ -10865,6 +11108,15 @@ stmt:
                 goto .done
             end
 
+            if kind ~= defs.NK_CONST_IF then
+                if kind ~= defs.NK_CONST_FOR then
+                    a0 = mem32[s_np + defs.AstNode.line]
+                    a1 = 1
+                    invoke emit_loc
+                    kind = mem32[s_np + defs.AstNode.kind]
+                end
+            end
+
             if kind == defs.NK_LOCAL then
                 s_aux = mem32[s_np + defs.AstNode.b]
                 if s_aux ~= 0 then
@@ -13849,22 +14101,6 @@ func_body:
                 end
             end
 
-            // Optional export comment
-            tmp = mem32[s_np + defs.AstNode.flags]
-            tmp &= defs.NFLG_EXPORT_C
-            if tmp ~= 0 then
-                addr.near @a0, s_export_c_cmt
-                invoke sys.out_cstr
-            end
-
-            // align 4 + <name>:
-            addr.near @a0, s_align4
-            invoke sys.out_cstr
-            a0 = mem32[s_np + defs.AstNode.d]
-            invoke sym_name
-            addr.near @a0, s_colon_nl
-            invoke sys.out_cstr
-
             // Leaf/call status (calc_spill_stmt runs after slot promotion so promoted fast paths avoid dead e0 slots)
             tmp = mem32[s_np + defs.AstNode.flags]
             tmp &= defs.NFLG_HAS_CALLS
@@ -13901,7 +14137,7 @@ func_body:
                 r0 = mem64[state + defs.State.slot_scratch]
                 mem64[stack + frame.slot_tbl] = r0
 
-                // Initialize SlotInfo[0..n_slots-1]: size=0, flags=0, score=0, reg=-1
+                // Initialize SlotInfo[0..n_slots-1]: size=0, flags=0, sym_id=0, frame_off=0, score=0, reg=-1
                 s_i = 0
                 while s_i <u s_n do
                     tmp := s_i
@@ -13909,8 +14145,10 @@ func_body:
                     tmp2 = mem64[stack + frame.slot_tbl]
                     tmp += tmp2
                     tmp2 = 0
-                    mem64[tmp + SlotInfo.size] = tmp2
-                    mem64[tmp + SlotInfo.flags] = tmp2
+                    mem32[tmp + SlotInfo.size] = tmp2
+                    mem32[tmp + SlotInfo.flags] = tmp2
+                    mem32[tmp + SlotInfo.sym_id] = tmp2
+                    mem32[tmp + SlotInfo.frame_off] = tmp2
                     mem64[tmp + SlotInfo.score] = tmp2
                     tmp2 -= 1
                     mem64[tmp + SlotInfo.reg] = tmp2
@@ -13958,7 +14196,7 @@ func_body:
                         tmp += tmp2
                         tmp2 = mem64[tmp + SlotInfo.reg]
                         if tmp2 >=u 5 then
-                            tmp2 = mem64[tmp + SlotInfo.flags]
+                            tmp2 = mem32[tmp + SlotInfo.flags]
                             if tmp2 == 0 then
                                 tmp2 = mem64[tmp + SlotInfo.score]
                                 tmp = mem64[stack + frame.best_score]
@@ -14014,7 +14252,7 @@ func_body:
                             tmp += tmp2
                             tmp2 = mem64[tmp + SlotInfo.reg]
                             if tmp2 >=u 12 then
-                                tmp2 = mem64[tmp + SlotInfo.flags]
+                                tmp2 = mem32[tmp + SlotInfo.flags]
                                 if tmp2 == SLOT_FLG_FLOAT then
                                     tmp2 = mem64[tmp + SlotInfo.score]
                                     tmp = mem64[stack + frame.best_score]
@@ -14060,7 +14298,7 @@ func_body:
                             tmp += tmp2
                             tmp2 = mem64[tmp + SlotInfo.reg]
                             if tmp2 >=u 12 then
-                                tmp2 = mem64[tmp + SlotInfo.flags]
+                                tmp2 = mem32[tmp + SlotInfo.flags]
                                 if tmp2 == SLOT_FLG_FLOAT then
                                     tmp2 = mem64[tmp + SlotInfo.score]
                                     tmp = mem64[stack + frame.best_score]
@@ -14088,9 +14326,11 @@ func_body:
                     mem64[stack + frame.n_prom] = s_i
                 end
 
-                // Count remaining stack-homed local slots (reg == -1, i.e., >= 12)
+                // Count remaining stack-homed local slots (reg == -1, i.e., >= 12) and compute frame_off
                 s_n = 0
                 s_i = 0
+                tmp = 0
+                mem64[stack + frame.tmp_val] = tmp // running frame_off
             .stk_cnt:
                 tmp = mem64[stack + frame.n_slots]
                 if s_i <u tmp then
@@ -14100,6 +14340,18 @@ func_body:
                     tmp += tmp2
                     tmp2 = mem64[tmp + SlotInfo.reg]
                     if tmp2 >=u 12 then
+                        tmp2 = mem64[stack + frame.tmp_val]
+                        mem32[tmp + SlotInfo.frame_off] = tmp2
+                        tmp = mem32[tmp + SlotInfo.size]
+                        if tmp >u 8 then
+                            tmp += 7
+                            tmp >>= 3
+                            tmp <<= 3
+                        else
+                            tmp = 8
+                        end
+                        tmp2 += tmp
+                        mem64[stack + frame.tmp_val] = tmp2
                         s_n += 1
                     end
                     s_i += 1
@@ -14129,6 +14381,33 @@ func_body:
             tmp2 = mem64[stack + frame.n_vspills]
             tmp |= tmp2
             mem64[stack + frame.has_frame] = tmp
+
+            // Optional export comment
+            tmp = mem32[s_np + defs.AstNode.flags]
+            tmp &= defs.NFLG_EXPORT_C
+            if tmp ~= 0 then
+                addr.near @a0, s_export_c_cmt
+                invoke sys.out_cstr
+            end
+
+            // Issue #167: Emit // @hydro-local and // @loc provenance right before function label
+            a0 = mem32[s_np + defs.AstNode.d]
+            a1 = mem64[stack + frame.slot_tbl]
+            a2 = mem64[stack + frame.n_slots]
+            invoke emit_hydro_locals
+            tmp = 0
+            mem64[state + defs.State.last_loc_line] = tmp
+            a0 = mem32[s_np + defs.AstNode.line]
+            a1 = 0
+            invoke emit_loc
+
+            // align 4 + <name>:
+            addr.near @a0, s_align4
+            invoke sys.out_cstr
+            a0 = mem32[s_np + defs.AstNode.d]
+            invoke sym_name
+            addr.near @a0, s_colon_nl
+            invoke sys.out_cstr
 
             // do portable + register aliases
             addr.near @a0, s_fn_hdr_pfx
@@ -14265,7 +14544,7 @@ func_body:
                             tmp <<= 5
                             tmp2 = mem64[stack + frame.slot_tbl]
                             tmp += tmp2
-                            tmp = mem64[tmp + SlotInfo.size]
+                            tmp = mem32[tmp + SlotInfo.size]
                             if tmp >u 8 then
                                 tmp += 7
                                 tmp >>= 3
@@ -16301,6 +16580,8 @@ module:
         let s_root @ abi.s0, s_head @ abi.s1, kind @ abi.t0
         frame save abi.lr, abi.s0, abi.s1, align 16
             s_root := a0
+            kind = 0
+            mem64[state + defs.State.last_loc_line] = kind
             invoke parser.node_ptr
             s_head = mem32[r0 + defs.AstNode.a]
 
@@ -16339,6 +16620,10 @@ s_hydro_end_nl:   byte "// hydro: end", 10, 0
 s_hydro_const_pfx: byte "// hydro: const ", 0
 s_hty_bool:       byte "bool", 0
 s_hty_cptr:       byte "*const ", 0
+s_hty_cptr_ns:    byte "const*", 0
+s_at_loc:         byte "// @loc ", 0
+s_at_loc_ind:     byte "        // @loc ", 0
+s_at_hlocal:      byte "// @hydro-local ", 0
 s_hty_i8:         byte "i8", 0
 s_hty_i16:        byte "i16", 0
 s_hty_i32:        byte "i32", 0

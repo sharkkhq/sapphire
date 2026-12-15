@@ -41,6 +41,7 @@ CMD_LEX         = 1
 CMD_PARSE       = 2
 CMD_CHECK       = 3
 CMD_VERSION     = 4
+CMD_TEST        = 5
 
 // ---- Target ABI Modes (for emitted .asm metadata / const if target.abi) ----
 ABI_PORTABLE    = 0
@@ -140,6 +141,7 @@ struct State, layout=c
     inl_kind:        u8[8]
     inl_val:         u64[6]
     cur_vdepth:      u64
+    last_loc_line:   u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----

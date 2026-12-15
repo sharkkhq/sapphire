@@ -4,8 +4,18 @@
 
 if_abi darwin_a64
     import "std/abi/darwin.asm" as dsys
+    DIRENT_DTYPE_OFF = 20
+    DIRENT_NAME_OFF  = 21
+    SYS_CHMOD_NUM    = 15
 else
     import "std/abi/linux.asm" as lsys
+    DIRENT_DTYPE_OFF = 18
+    DIRENT_NAME_OFF  = 19
+    if_arch aarch64
+        SYS_FCHMODAT_NUM = 53
+    else
+        SYS_FCHMODAT_NUM = 268
+    end
 end
 
 // ---- Function Contracts ----
@@ -176,6 +186,65 @@ contract out_nl
     inputs    state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 320
+    stack_net 0
+end
+
+contract _open_dir
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _close_fd
+    inputs    abi.arg0
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract is_dir
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_net 0
+end
+
+contract list_dir
+    inputs    abi.arg0, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_net 0
+end
+
+contract getpid
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract chmod_exec
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract unlink_file
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract spawn_wait
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
     stack_net 0
 end
 
@@ -1614,3 +1683,445 @@ out_nl:
         a0:32 = 10
         tail_invoke out_ch
     end
+
+// ---- Directory & Process Helpers (for `hydro test`) ----
+
+align 4
+_open_dir:
+	do
+		let path @ abi.arg0, res @ abi.ret0
+		if_abi darwin_a64
+			mov x1, @path
+			mov x0, dsys.AT_FDCWD
+			mov x2, dsys.O_RDONLY | dsys.O_DIRECTORY
+			mov x3, 0
+			mov x16, dsys.SYS_OPENAT
+			svc 0x80
+			b.cc .hod_ok
+			mov x0, -1
+		.hod_ok:
+		elseif_arch aarch64
+			mov x1, @path
+			mov x0, lsys.AT_FDCWD
+			mov x2, lsys.O_RDONLY | lsys.O_DIRECTORY
+			mov x3, 0
+			mov x8, lsys.SYS_OPENAT
+			svc 0
+			cmp x0, 0
+			b.ge .hod_ok
+			mov x0, -1
+		.hod_ok:
+		elseif_arch x86
+			mov rsi, @path
+			mov rdi, lsys.AT_FDCWD
+			mov edx, lsys.O_RDONLY | lsys.O_DIRECTORY
+			xor r10d, r10d
+			mov eax, lsys.SYS_OPENAT
+			syscall
+			test rax, rax
+			jns .hod_ok
+			mov rax, -1
+		.hod_ok:
+		end
+		ret
+	end
+
+align 4
+_close_fd:
+	do
+		let fd @ abi.arg0
+		if_abi darwin_a64
+			mov x16, dsys.SYS_CLOSE
+			svc 0x80
+		elseif_arch aarch64
+			mov x8, lsys.SYS_CLOSE
+			svc 0
+		elseif_arch x86
+			mov eax, lsys.SYS_CLOSE
+			syscall
+		end
+		ret
+	end
+
+align 4
+// is_dir(arg0=path) -> ret0=1 if directory else 0
+is_dir:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke _open_dir
+			if r0 >=s 0 then
+				a0 := r0
+				invoke _close_fd
+				r0 = 1
+			else
+				r0 = 0
+			end
+		end
+		ret
+	end
+
+align 4
+// list_dir(arg0=dir_path) -> ret0=DirEntry* (16B: name_cstr, is_dir; 0 on error), ret1=count
+// Skips hidden entries starting with '.' (including "." and ".."). Dynamic doubling array, zero fixed cap.
+list_dir:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_dir @ abi.s0, s_fd @ abi.s1, s_arr @ abi.s2, s_cnt @ abi.s3, s_cap @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dbuf: u8[3584], basep: u64, off: u64, nread: u64, reclen: u64, dtype: u64, namep: u64, nlen: u64, isdir: u64, dlen: u64), align 16
+			s_dir := a0
+			invoke strlen
+			mem64[stack + frame.dlen] = r0
+			a0 := s_dir
+			invoke _open_dir
+			if r0 <s 0 then
+				r0 = 0
+				r1 = 0
+				goto .ld_ret
+			end
+			s_fd := r0
+			s_cnt = 0
+			s_cap = 32
+			a0 = 32 * 16
+			invoke alloc
+			s_arr := r0
+			t0 = 0
+			mem64[stack + frame.basep] = t0
+
+		.ld_read_lp:
+			addr_stack @a1, frame.dbuf
+			movi @a2, 3584
+			addr_stack @a3, frame.basep
+			if_abi darwin_a64
+				mov x0, @s_fd
+				mov x16, dsys.SYS_GETDIRENTRIES64
+				svc 0x80
+				b.cc .ld_rd_ok
+				neg x0, x0
+			.ld_rd_ok:
+			elseif_arch aarch64
+				mov x0, @s_fd
+				mov x8, lsys.SYS_GETDENTS64
+				svc 0
+			elseif_arch x86
+				mov rdi, @s_fd
+				mov eax, lsys.SYS_GETDENTS64
+				syscall
+			end
+			if r0 <=s 0 then
+				goto .ld_done
+			end
+			mem64[stack + frame.nread] = r0
+			t0 = 0
+			mem64[stack + frame.off] = t0
+
+		.ld_ent_lp:
+			t0 = mem64[stack + frame.off]
+			t1 = mem64[stack + frame.nread]
+			if t0 >=u t1 then
+				goto .ld_read_lp
+			end
+			addr_stack @a0, frame.dbuf
+			a0 += t0
+			t1 = mem16[a0 + 16]
+			if t1 == 0 then
+				goto .ld_done
+			end
+			mem64[stack + frame.reclen] = t1
+			t1 = mem8[a0 + DIRENT_DTYPE_OFF]
+			mem64[stack + frame.dtype] = t1
+			a0 += DIRENT_NAME_OFF
+			mem64[stack + frame.namep] = a0
+
+			// Skip hidden entries (leading '.')
+			t0 = mem8[a0]
+			if t0:32 == '.' then
+				goto .ld_next
+			end
+
+			invoke strlen
+			mem64[stack + frame.nlen] = r0
+
+			// Determine is_dir (DT_DIR == 4; DT_UNKNOWN == 0 -> probe is_dir)
+			t0 = mem64[stack + frame.dtype]
+			if t0 == 4 then
+				t1 = 1
+				mem64[stack + frame.isdir] = t1
+			elseif t0 == 0 then
+				a0 = mem64[stack + frame.dlen]
+				t0 = mem64[stack + frame.nlen]
+				a0 += t0
+				a0 += 2
+				invoke alloc
+				a1 := r0
+				t0 = 0
+				t1 = mem64[stack + frame.dlen]
+				while t0 <u t1 do
+					a2 = mem8[s_dir + t0]
+					mem8[a1 + t0] = a2
+					t0 += 1
+				end
+				a2 = '/'
+				mem8[a1 + t0] = a2
+				t0 += 1
+				a3 = mem64[stack + frame.namep]
+				a2 = 0
+				t1 = mem64[stack + frame.nlen]
+				while a2 <u t1 do
+					r0 = mem8[a3 + a2]
+					mem8[a1 + t0] = r0
+					t0 += 1
+					a2 += 1
+				end
+				a2 = 0
+				mem8[a1 + t0] = a2
+				a0 := a1
+				invoke is_dir
+				mem64[stack + frame.isdir] = r0
+			else
+				t1 = 0
+				mem64[stack + frame.isdir] = t1
+			end
+
+			// Grow array if full
+			if s_cnt >=u s_cap then
+				s_cap <<= 1
+				a0 := s_cap
+				a0 <<= 4
+				invoke alloc
+				t0 = 0
+				t1 := s_cnt
+				t1 <<= 4
+				while t0 <u t1 do
+					a2 = mem64[s_arr + t0]
+					mem64[r0 + t0] = a2
+					t0 += 8
+				end
+				s_arr := r0
+			end
+
+			// Copy name into arena
+			a0 = mem64[stack + frame.nlen]
+			a0 += 1
+			invoke alloc
+			a1 = mem64[stack + frame.namep]
+			t0 = 0
+			t1 = mem64[stack + frame.nlen]
+			while t0 <u t1 do
+				a2 = mem8[a1 + t0]
+				mem8[r0 + t0] = a2
+				t0 += 1
+			end
+			a2 = 0
+			mem8[r0 + t0] = a2
+
+			t0 := s_cnt
+			t0 <<= 4
+			mem64[s_arr + t0] = r0
+			t0 += 8
+			t1 = mem64[stack + frame.isdir]
+			mem64[s_arr + t0] = t1
+			s_cnt += 1
+
+		.ld_next:
+			t0 = mem64[stack + frame.off]
+			t1 = mem64[stack + frame.reclen]
+			t0 += t1
+			mem64[stack + frame.off] = t0
+			goto .ld_ent_lp
+
+		.ld_done:
+			a0 := s_fd
+			invoke _close_fd
+			r0 := s_arr
+			r1 := s_cnt
+		.ld_ret:
+		end
+		ret
+	end
+
+align 4
+// getpid() -> ret0=pid
+getpid:
+	do
+		if_abi darwin_a64
+			mov x16, dsys.SYS_GETPID
+			svc 0x80
+		elseif_arch aarch64
+			mov x8, lsys.SYS_GETPID
+			svc 0
+		elseif_arch x86
+			mov eax, lsys.SYS_GETPID
+			syscall
+		end
+		ret
+	end
+
+align 4
+// chmod_exec(arg0=path) -> ret0=0 on success, -errno on error (0755)
+chmod_exec:
+	do
+		let path @ abi.arg0
+		if_abi darwin_a64
+			mov x1, 0x1ed
+			mov x16, SYS_CHMOD_NUM
+			svc 0x80
+			b.cc .hcm_ok
+			neg x0, x0
+		.hcm_ok:
+		elseif_arch aarch64
+			mov x1, @path
+			mov x0, lsys.AT_FDCWD
+			mov x2, 0x1ed
+			mov x3, 0
+			mov x8, SYS_FCHMODAT_NUM
+			svc 0
+		elseif_arch x86
+			mov rsi, @path
+			mov rdi, lsys.AT_FDCWD
+			mov edx, 0x1ed
+			xor r10d, r10d
+			mov eax, SYS_FCHMODAT_NUM
+			syscall
+		end
+		ret
+	end
+
+align 4
+// unlink_file(arg0=path) -> ret0=0 on success, -errno on error
+unlink_file:
+	do
+		let path @ abi.arg0
+		if_abi darwin_a64
+			mov x16, dsys.SYS_UNLINK
+			svc 0x80
+			b.cc .hul_ok
+			neg x0, x0
+		.hul_ok:
+		elseif_arch aarch64
+			mov x1, @path
+			mov x0, lsys.AT_FDCWD
+			mov x2, 0
+			mov x8, lsys.SYS_UNLINKAT
+			svc 0
+		elseif_arch x86
+			mov rsi, @path
+			mov rdi, lsys.AT_FDCWD
+			xor edx, edx
+			mov eax, lsys.SYS_UNLINKAT
+			syscall
+		end
+		ret
+	end
+
+align 4
+// spawn_wait(arg0=exe_path, arg1=argv_ptr) -> ret0=child_exit_code (or -1 on error)
+spawn_wait:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_exe @ abi.s0, s_argv @ abi.s1, s_pid @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(wstat: i32, empty_env: u64), align 16
+			s_exe := a0
+			s_argv := a1
+			t0 = 0
+			mem64[stack + frame.empty_env] = t0
+			mem32[stack + frame.wstat] = t0:32
+
+			if_abi darwin_a64
+				mov x16, dsys.SYS_FORK
+				svc 0x80
+				b.cc .hsw_fork_ok
+				mov x0, -1
+				b .hsw_fork_done
+			.hsw_fork_ok:
+				cbz x1, .hsw_fork_done
+				mov x0, 0
+			.hsw_fork_done:
+			elseif_arch aarch64
+				mov x0, lsys.SIGCHLD
+				mov x1, 0
+				mov x2, 0
+				mov x3, 0
+				mov x4, 0
+				mov x8, lsys.SYS_CLONE
+				svc 0
+			elseif_arch x86
+				mov edi, lsys.SIGCHLD
+				xor esi, esi
+				xor edx, edx
+				xor r10d, r10d
+				xor r8d, r8d
+				mov eax, lsys.SYS_CLONE
+				syscall
+			end
+
+			if r0 <s 0 then
+				r0 = -1
+				goto .hsw_ret
+			end
+			if r0 == 0 then
+				a0 := s_exe
+				a1 := s_argv
+				addr_stack @a2, frame.empty_env
+				if_abi darwin_a64
+					mov x16, dsys.SYS_EXECVE
+					svc 0x80
+				elseif_arch aarch64
+					mov x8, lsys.SYS_EXECVE
+					svc 0
+				elseif_arch x86
+					mov eax, lsys.SYS_EXECVE
+					syscall
+				end
+				a0 = 127
+				invoke exit
+			end
+
+			s_pid := r0
+		.hsw_wait:
+			a0 := s_pid
+			addr_stack @a1, frame.wstat
+			if_abi darwin_a64
+				mov x2, 0
+				mov x3, 0
+				mov x16, dsys.SYS_WAIT4
+				svc 0x80
+				b.cc .hsw_w_ok
+				neg x0, x0
+			.hsw_w_ok:
+			elseif_arch aarch64
+				mov x2, 0
+				mov x3, 0
+				mov x8, lsys.SYS_WAIT4
+				svc 0
+			elseif_arch x86
+				xor edx, edx
+				xor r10d, r10d
+				mov eax, lsys.SYS_WAIT4
+				syscall
+			end
+			if r0 <s 0 then
+				t0 = -4
+				if r0 == t0 then
+					goto .hsw_wait
+				end
+				r0 = -1
+				goto .hsw_ret
+			end
+			t0:32 = mem32[stack + frame.wstat]
+			t1:32 = t0:32
+			t1:32 &= 0x7f
+			if t1:32 == 0 then
+				r0:32 = t0:32
+				r0:32 >>= 8
+				r0:32 &= 0xff
+			else
+				r0:32 = t1:32
+				r0:32 += 128
+			end
+		.hsw_ret:
+		end
+		ret
+	end

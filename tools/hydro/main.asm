@@ -60,10 +60,74 @@ contract run_version
     stack_net 0
 end
 
+contract has_substr
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract is_test_hydro_name
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract collect_hydro_tests
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_net 0
+end
+
+contract detect_qemu
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract abi_name_cstr
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract parse_test_targets
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract resolve_sapphire_exe
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract fmt_tmp_path
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract run_test_cmd
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+    stack_net 0
+end
+
 contract host_main
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
     stack_net 0
 end
 
@@ -602,6 +666,1056 @@ run_version:
 .s_vh_std:  byte "stdlib: ", 0
 .s_vh_mk:   byte " (merkle ", 0
 
+// ---- Portable `hydro test` Subcommand ----
+
+if_abi sysv_x64
+    HT_HOST_ABI   = defs.ABI_SYSV_X64
+    HT_HOST_LINUX = 1
+elseif_abi aapcs64
+    HT_HOST_ABI   = defs.ABI_AAPCS64
+    HT_HOST_LINUX = 1
+elseif_abi darwin_a64
+    HT_HOST_ABI   = defs.ABI_DARWIN_A64
+    HT_HOST_LINUX = 0
+else
+    HT_HOST_ABI   = defs.ABI_SYSV_X64
+    HT_HOST_LINUX = 0
+end
+
+ht_s_tests:      byte "tests", 0
+ht_s_dot:        byte ".", 0
+ht_s_compile:    byte "compile", 0
+ht_s_t:          byte "-t", 0
+ht_s_build:      byte "build", 0
+ht_s_target:     byte "--target", 0
+ht_s_target_eq:  byte "--target=", 0
+ht_s_filter:     byte "--filter", 0
+ht_s_filter_eq:  byte "--filter=", 0
+ht_s_qemu:       byte "--qemu", 0
+ht_s_qemu_eq:    byte "--qemu=", 0
+ht_s_keep_tmp:   byte "--keep-tmp", 0
+ht_s_o:          byte "-o", 0
+ht_s_sap_local:  byte "./sapphire", 0
+ht_s_sap_suf:    byte "/sapphire", 0
+ht_s_tmp_pfx:    byte "/tmp/hydro_test_", 0
+ht_s_asm_suf:    byte ".asm", 0
+ht_s_bin_suf:    byte ".bin", 0
+ht_s_sysv_x64:   byte "sysv_x64", 0
+ht_s_aapcs64:    byte "aapcs64", 0
+ht_s_darwin_a64: byte "darwin_a64", 0
+ht_s_darwin_x64: byte "darwin_x64", 0
+ht_s_win64_x64:  byte "win64_x64", 0
+ht_s_win64_a64:  byte "win64_a64", 0
+ht_s_qemu_a64_1: byte "/usr/bin/qemu-aarch64", 0
+ht_s_qemu_a64_2: byte "/usr/bin/qemu-aarch64-static", 0
+ht_s_qemu_x64_1: byte "/usr/bin/qemu-x86_64", 0
+ht_s_qemu_x64_2: byte "/usr/bin/qemu-x86_64-static", 0
+ht_s_pass:       byte "  PASS  ", 0
+ht_s_fail:       byte "  FAIL  ", 0
+ht_s_skip:       byte "  SKIP  ", 0
+ht_s_sp2:        byte "  ", 0
+ht_s_cmp_fail:   byte " (compile failed)\n", 0
+ht_s_bld_fail:   byte " (build failed)\n", 0
+ht_s_rc_pre:     byte " (exit=", 0
+ht_s_rc_suf:     byte ")\n", 0
+ht_s_no_run:     byte " (no runner for target)\n", 0
+ht_s_nl:         byte "\n", 0
+ht_s_sum1:       byte "# test summary: ", 0
+ht_s_sum2:       byte " passed, ", 0
+ht_s_sum3:       byte " failed, ", 0
+ht_s_sum4:       byte " skipped\n", 0
+ht_s_notests:    byte "hydro test: no matching tests found\n", 0
+ht_s_bad_tgt:    byte "hydro test: unknown target ABI in --target\n", 0
+ht_s_bad_arg:    byte "hydro test: missing option argument\n", 0
+ht_s_test_pfx:   byte "test_", 0
+ht_s_test_suf:   byte "_test.hydro", 0
+ht_s_hydro_suf:  byte ".hydro", 0
+
+align 4
+// has_substr(arg0=haystack_cstr, arg1=needle_cstr) -> ret0=1 if needle in haystack else 0
+has_substr:
+    do
+        let hay @ abi.arg0, ndl @ abi.arg1, i @ abi.arg2, j @ abi.arg3
+        let c1 @ abi.t0, c2 @ abi.t1, res @ abi.ret0
+        if ndl == 0 then
+            res = 1
+            ret
+        end
+        c2 = mem8[ndl]
+        if c2:32 == 0 then
+            res = 1
+            ret
+        end
+        i = 0
+        while hay == hay do
+            c1 = mem8[hay + i]
+            if c1:32 == 0 then
+                res = 0
+                ret
+            end
+            j = 0
+            while hay == hay do
+                c2 = mem8[ndl + j]
+                if c2:32 == 0 then
+                    res = 1
+                    ret
+                end
+                c1 := i
+                c1 += j
+                c1 = mem8[hay + c1]
+                if c1:32 ~= c2:32 then
+                    break
+                end
+                j += 1
+            end
+            i += 1
+        end
+        res = 0
+        ret
+    end
+
+align 4
+// is_test_hydro_name(arg0=basename_cstr) -> ret0=1 if test_*.hydro or *_test.hydro else 0
+is_test_hydro_name:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_name @ abi.s0, s_len @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_name := a0
+            invoke sys.strlen
+            s_len := r0
+            if s_len <u 11 then
+                r0 = 0
+                goto .done
+            end
+            // Must end with ".hydro" (6 bytes)
+            a0 := s_name
+            a0 += s_len
+            a0 -= 6
+            addr.near @a1, ht_s_hydro_suf
+            invoke cstr_eq
+            if r0 == 0 then
+                goto .done
+            end
+            // Check prefix "test_"
+            a0 := s_name
+            addr.near @a1, ht_s_test_pfx
+            invoke cstr_prefix
+            if r0 ~= 0 then
+                r0 = 1
+                goto .done
+            end
+            // Check suffix "_test.hydro" (11 bytes)
+            a0 := s_name
+            a0 += s_len
+            a0 -= 11
+            addr.near @a1, ht_s_test_suf
+            invoke cstr_eq
+        .done:
+        end
+        ret
+    end
+
+align 4
+// collect_hydro_tests(arg0=dir, arg1=filter, arg2=arr_ptr*, arg3=cnt_ptr*, arg4=cap_ptr*)
+collect_hydro_tests:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_dir @ abi.s0, s_ents @ abi.s1, s_ecnt @ abi.s2, s_i @ abi.s3, s_full @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(flt: u64, arr_p: u64, cnt_p: u64, cap_p: u64, dlen: u64, nlen: u64, namep: u64, isdir: u64), align 16
+            s_dir := a0
+            mem64[stack + frame.flt] = a1
+            mem64[stack + frame.arr_p] = a2
+            mem64[stack + frame.cnt_p] = a3
+            mem64[stack + frame.cap_p] = a4
+
+            a0 := s_dir
+            invoke sys.strlen
+            mem64[stack + frame.dlen] = r0
+
+            a0 := s_dir
+            invoke sys.list_dir
+            if r0 == 0 then
+                goto .done
+            end
+            s_ents := r0
+            s_ecnt := r1
+            s_i = 0
+            while s_i <u s_ecnt do
+                t0 := s_i
+                t0 <<= 4
+                a0 = mem64[s_ents + t0]
+                t0 += 8
+                t1 = mem64[s_ents + t0]
+                mem64[stack + frame.namep] = a0
+                mem64[stack + frame.isdir] = t1
+                invoke sys.strlen
+                mem64[stack + frame.nlen] = r0
+
+                // Build full_path = dir + "/" + name in arena
+                a0 = mem64[stack + frame.dlen]
+                t0 = mem64[stack + frame.nlen]
+                a0 += t0
+                a0 += 2
+                invoke sys.alloc
+                s_full := r0
+                a0 := s_full
+                a1 := s_dir
+                a2 = mem64[stack + frame.dlen]
+                invoke interop.copy_bytes
+                t0 = '/'
+                mem8[r0] = t0
+                a0 := r0
+                a0 += 1
+                a1 = mem64[stack + frame.namep]
+                a2 = mem64[stack + frame.nlen]
+                invoke interop.copy_bytes
+                t0 = 0
+                mem8[r0] = t0
+
+                t0 = mem64[stack + frame.isdir]
+                if t0 ~= 0 then
+                    a0 := s_full
+                    a1 = mem64[stack + frame.flt]
+                    a2 = mem64[stack + frame.arr_p]
+                    a3 = mem64[stack + frame.cnt_p]
+                    a4 = mem64[stack + frame.cap_p]
+                    invoke collect_hydro_tests
+                else
+                    a0 = mem64[stack + frame.namep]
+                    invoke is_test_hydro_name
+                    if r0 ~= 0 then
+                        a0 := s_full
+                        a1 = mem64[stack + frame.flt]
+                        invoke has_substr
+                        if r0 ~= 0 then
+                            // Append s_full to dynamic doubling array
+                            a2 = mem64[stack + frame.cnt_p]
+                            a3 = mem64[stack + frame.cap_p]
+                            t0 = mem64[a2]
+                            t1 = mem64[a3]
+                            if t0 >=u t1 then
+                                if t1 == 0 then
+                                    t1 = 32
+                                else
+                                    t1 <<= 1
+                                end
+                                mem64[a3] = t1
+                                a0 := t1
+                                a0 <<= 3
+                                invoke sys.alloc
+                                a4 = mem64[stack + frame.arr_p]
+                                a1 = mem64[a4]
+                                a2 = mem64[stack + frame.cnt_p]
+                                t1 = mem64[a2]
+                                t0 = 0
+                                while t0 <u t1 do
+                                    a3 = mem64[a1 + t0 * 8]
+                                    mem64[r0 + t0 * 8] = a3
+                                    t0 += 1
+                                end
+                                mem64[a4] = r0
+                            end
+                            a4 = mem64[stack + frame.arr_p]
+                            a1 = mem64[a4]
+                            a2 = mem64[stack + frame.cnt_p]
+                            t0 = mem64[a2]
+                            mem64[a1 + t0 * 8] = s_full
+                            t0 += 1
+                            mem64[a2] = t0
+                        end
+                    end
+                end
+                s_i += 1
+            end
+        .done:
+        end
+        ret
+    end
+
+align 4
+// detect_qemu(arg0=abi_id, arg1=user_qemu) -> ret0=qemu_cstr or 0
+detect_qemu:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_abi @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            if a1 ~= 0 then
+                r0 := a1
+                goto .done
+            end
+            s_abi := a0
+            if s_abi == defs.ABI_AAPCS64 then
+                addr.near @a0, ht_s_qemu_a64_1
+                invoke sys.file_exists
+                if r0 ~= 0 then
+                    addr.near @r0, ht_s_qemu_a64_1
+                    goto .done
+                end
+                addr.near @a0, ht_s_qemu_a64_2
+                invoke sys.file_exists
+                if r0 ~= 0 then
+                    addr.near @r0, ht_s_qemu_a64_2
+                    goto .done
+                end
+            elseif s_abi == defs.ABI_SYSV_X64 then
+                addr.near @a0, ht_s_qemu_x64_1
+                invoke sys.file_exists
+                if r0 ~= 0 then
+                    addr.near @r0, ht_s_qemu_x64_1
+                    goto .done
+                end
+                addr.near @a0, ht_s_qemu_x64_2
+                invoke sys.file_exists
+                if r0 ~= 0 then
+                    addr.near @r0, ht_s_qemu_x64_2
+                    goto .done
+                end
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+align 4
+// abi_name_cstr(arg0=abi_id) -> ret0=cstr
+abi_name_cstr:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        match a0
+        when defs.ABI_AAPCS64 then
+            addr.near @r0, ht_s_aapcs64
+        when defs.ABI_DARWIN_A64 then
+            addr.near @r0, ht_s_darwin_a64
+        when defs.ABI_DARWIN_X64 then
+            addr.near @r0, ht_s_darwin_x64
+        when defs.ABI_WIN64_X64 then
+            addr.near @r0, ht_s_win64_x64
+        when defs.ABI_WIN64_A64 then
+            addr.near @r0, ht_s_win64_a64
+        else
+            addr.near @r0, ht_s_sysv_x64
+        end
+        ret
+    end
+
+align 4
+// parse_test_targets(arg0=csv_cstr, arg1=out_u64_arr[16]) -> ret0=count (0 on error)
+parse_test_targets:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        let s_cur @ abi.s0, s_out @ abi.s1, s_cnt @ abi.s2, s_tok @ abi.s3, s_len @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tbuf: u8[32]), align 16
+            s_cur := a0
+            s_out := a1
+            s_cnt = 0
+        .next:
+            t0 = mem8[s_cur]
+            if t0:32 == 0 then
+                r0 := s_cnt
+                goto .done
+            end
+            s_tok := s_cur
+            s_len = 0
+            while s_len <u 30 do
+                t0 = mem8[s_cur]
+                if t0:32 == 0 then
+                    break
+                end
+                if t0:32 == ',' then
+                    s_cur += 1
+                    break
+                end
+                addr_stack @a0, frame.tbuf
+                mem8[a0 + s_len] = t0
+                s_len += 1
+                s_cur += 1
+            end
+            addr_stack @a0, frame.tbuf
+            t0 = 0
+            mem8[a0 + s_len] = t0
+            if s_len == 0 then
+                r0 = 0
+                goto .done
+            end
+            if s_cnt >=u 16 then
+                r0 := s_cnt
+                goto .done
+            end
+
+            addr_stack @a0, frame.tbuf
+            addr.near @a1, ht_s_sysv_x64
+            invoke cstr_eq
+            if r0 ~= 0 then
+                t0 = defs.ABI_SYSV_X64
+                goto .store
+            end
+            addr_stack @a0, frame.tbuf
+            addr.near @a1, ht_s_aapcs64
+            invoke cstr_eq
+            if r0 ~= 0 then
+                t0 = defs.ABI_AAPCS64
+                goto .store
+            end
+            addr_stack @a0, frame.tbuf
+            addr.near @a1, ht_s_darwin_a64
+            invoke cstr_eq
+            if r0 ~= 0 then
+                t0 = defs.ABI_DARWIN_A64
+                goto .store
+            end
+            addr_stack @a0, frame.tbuf
+            addr.near @a1, ht_s_darwin_x64
+            invoke cstr_eq
+            if r0 ~= 0 then
+                t0 = defs.ABI_DARWIN_X64
+                goto .store
+            end
+            addr_stack @a0, frame.tbuf
+            addr.near @a1, ht_s_win64_x64
+            invoke cstr_eq
+            if r0 ~= 0 then
+                t0 = defs.ABI_WIN64_X64
+                goto .store
+            end
+            addr_stack @a0, frame.tbuf
+            addr.near @a1, ht_s_win64_a64
+            invoke cstr_eq
+            if r0 ~= 0 then
+                t0 = defs.ABI_WIN64_A64
+                goto .store
+            end
+            r0 = 0
+            goto .done
+        .store:
+            mem64[s_out + s_cnt * 8] = t0
+            s_cnt += 1
+            goto .next
+        .done:
+        end
+        ret
+    end
+
+align 4
+// resolve_sapphire_exe(arg0=self_exe, arg1=buf_512) -> ret0=sapphire_path_cstr
+resolve_sapphire_exe:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+        let s_self @ abi.s0, s_buf @ abi.s1, s_len @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_self := a0
+            s_buf := a1
+            a0 := s_self
+            invoke sys.strlen
+            s_len := r0
+            // Strip basename to get directory of <self>
+        .find_sl:
+            if s_len == 0 then
+                goto .fallback
+            end
+            s_len -= 1
+            t0 = mem8[s_self + s_len]
+            if t0:32 ~= '/' then
+                goto .find_sl
+            end
+            if s_len >u 480 then
+                goto .fallback
+            end
+            a0 := s_buf
+            a1 := s_self
+            a2 := s_len
+            invoke interop.copy_bytes
+            a0 := r0
+            addr.near @a1, ht_s_sap_suf
+            a2 = 10
+            invoke interop.copy_bytes
+            a0 := s_buf
+            invoke sys.file_exists
+            if r0 ~= 0 then
+                r0 := s_buf
+                goto .done
+            end
+        .fallback:
+            addr.near @r0, ht_s_sap_local
+        .done:
+        end
+        ret
+    end
+
+align 4
+// fmt_tmp_path(arg0=buf, arg1=pid16, arg2=fi16, arg3=ti, arg4=suffix_cstr)
+// Formats `/tmp/hydro_test_<pid16>_<fi16>_<ti><suffix>\0`
+fmt_tmp_path:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_p @ abi.s0, s_pid @ abi.s1, s_fi @ abi.s2, s_ti @ abi.s3, s_suf @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dbuf: u8[24]), align 16
+            s_p := a0
+            s_pid := a1
+            s_fi := a2
+            s_ti := a3
+            s_suf := a4
+
+            // Copy "/tmp/hydro_test_" (16 bytes)
+            a0 := s_p
+            addr.near @a1, ht_s_tmp_pfx
+            a2 = 16
+            invoke interop.copy_bytes
+            s_p := r0
+
+            // Emit 3 decimal numbers separated by '_'
+            a3 = 0
+            while a3 <u 3 do
+                if a3 == 0 then
+                    t0 := s_pid
+                elseif a3 == 1 then
+                    t1 = '_'
+                    mem8[s_p] = t1
+                    s_p += 1
+                    t0 := s_fi
+                else
+                    t1 = '_'
+                    mem8[s_p] = t1
+                    s_p += 1
+                    t0 := s_ti
+                end
+                addr_stack @a5, frame.dbuf + 20
+                a1 := a5
+                a4 = 10
+                repeat
+                    if_arch aarch64
+                        udiv @r0, @t0, @a4
+                        msub @t1, @r0, @a4, @t0
+                    elseif_arch x86
+                        mov rax, @t0
+                        xor edx, edx
+                        div @a4
+                        mov @t1, rdx
+                    end
+                    t1:32 += '0'
+                    a5 -= 1
+                    mem8[a5] = t1
+                    t0 := r0
+                until t0 == 0
+                while a5 <u a1 do
+                    t1 = mem8[a5]
+                    mem8[s_p] = t1
+                    s_p += 1
+                    a5 += 1
+                end
+                a3 += 1
+            end
+
+            // Copy suffix + NUL
+            a0 := s_suf
+            invoke sys.strlen
+            a2 := r0
+            a2 += 1
+            a0 := s_p
+            a1 := s_suf
+            invoke interop.copy_bytes
+        end
+        ret
+    end
+
+align 4
+// run_test_cmd(arg0=argc, arg1=argv) -> ret0=exit_code (0 iff failed == 0)
+run_test_cmd:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_argc @ abi.s0, s_argv @ abi.s1, s_i @ abi.s2, s_cur @ abi.s3, s_ti @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root_p: u64, flt_p: u64, qemu_p: u64, tgt_csv: u64, keep_tmp: u64, n_tgts: u64, tgts: u64[16], t_arr: u64, t_cnt: u64, t_cap: u64, self_p: u64, sap_p: u64, pid16: u64, n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_aname: u64, cargv: u64[10], self_buf: u8[512], sap_buf: u8[512], asm_buf: u8[128], bin_buf: u8[128]), align 16
+            s_argc := a0
+            s_argv := a1
+
+            t0 = 0
+            mem64[stack + frame.root_p] = t0
+            mem64[stack + frame.flt_p] = t0
+            mem64[stack + frame.qemu_p] = t0
+            mem64[stack + frame.tgt_csv] = t0
+            mem64[stack + frame.keep_tmp] = t0
+            mem64[stack + frame.t_arr] = t0
+            mem64[stack + frame.t_cnt] = t0
+            mem64[stack + frame.t_cap] = t0
+            mem64[stack + frame.n_pass] = t0
+            mem64[stack + frame.n_fail] = t0
+            mem64[stack + frame.n_skip] = t0
+
+            // Parse argv[2..argc-1]
+            s_i = 2
+            while s_i <s s_argc do
+                s_cur = mem64[s_argv + s_i * 8]
+
+                a0 := s_cur
+                addr.near @a1, ht_s_target
+                invoke cstr_eq
+                if r0 == 0 then
+                    a0 := s_cur
+                    addr.near @a1, ht_s_t
+                    invoke cstr_eq
+                end
+                if r0 ~= 0 then
+                    s_i += 1
+                    if s_i >=s s_argc then
+                        a0 = 2
+                        addr.near @a1, ht_s_bad_arg
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .ret
+                    end
+                    t0 = mem64[s_argv + s_i * 8]
+                    mem64[stack + frame.tgt_csv] = t0
+                    s_i += 1
+                    continue
+                end
+                a0 := s_cur
+                addr.near @a1, ht_s_target_eq
+                invoke cstr_prefix
+                if r0 ~= 0 then
+                    mem64[stack + frame.tgt_csv] = r0
+                    s_i += 1
+                    continue
+                end
+
+                a0 := s_cur
+                addr.near @a1, ht_s_filter
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    s_i += 1
+                    if s_i >=s s_argc then
+                        a0 = 2
+                        addr.near @a1, ht_s_bad_arg
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .ret
+                    end
+                    t0 = mem64[s_argv + s_i * 8]
+                    mem64[stack + frame.flt_p] = t0
+                    s_i += 1
+                    continue
+                end
+                a0 := s_cur
+                addr.near @a1, ht_s_filter_eq
+                invoke cstr_prefix
+                if r0 ~= 0 then
+                    mem64[stack + frame.flt_p] = r0
+                    s_i += 1
+                    continue
+                end
+
+                a0 := s_cur
+                addr.near @a1, ht_s_qemu
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    s_i += 1
+                    if s_i >=s s_argc then
+                        a0 = 2
+                        addr.near @a1, ht_s_bad_arg
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .ret
+                    end
+                    t0 = mem64[s_argv + s_i * 8]
+                    mem64[stack + frame.qemu_p] = t0
+                    s_i += 1
+                    continue
+                end
+                a0 := s_cur
+                addr.near @a1, ht_s_qemu_eq
+                invoke cstr_prefix
+                if r0 ~= 0 then
+                    mem64[stack + frame.qemu_p] = r0
+                    s_i += 1
+                    continue
+                end
+
+                a0 := s_cur
+                addr.near @a1, ht_s_keep_tmp
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    t0 = 1
+                    mem64[stack + frame.keep_tmp] = t0
+                    s_i += 1
+                    continue
+                end
+
+                // Positional path|dir
+                mem64[stack + frame.root_p] = s_cur
+                s_i += 1
+            end
+
+            // Parse targets (default: host ABI)
+            a0 = mem64[stack + frame.tgt_csv]
+            if a0 ~= 0 then
+                addr_stack @a1, frame.tgts
+                invoke parse_test_targets
+                if r0 == 0 then
+                    a0 = 2
+                    addr.near @a1, ht_s_bad_tgt
+                    invoke sys.write_cstr
+                    r0 = 1
+                    goto .ret
+                end
+                mem64[stack + frame.n_tgts] = r0
+            else
+                t0 = HT_HOST_ABI
+                addr_stack @a0, frame.tgts
+                mem64[a0] = t0
+                t0 = 1
+                mem64[stack + frame.n_tgts] = t0
+            end
+
+            // Resolve default root path (`tests` if dir exists else `.`)
+            a0 = mem64[stack + frame.root_p]
+            if a0 == 0 then
+                addr.near @a0, ht_s_tests
+                invoke sys.is_dir
+                if r0 ~= 0 then
+                    addr.near @t0, ht_s_tests
+                else
+                    addr.near @t0, ht_s_dot
+                end
+                mem64[stack + frame.root_p] = t0
+            end
+
+            // Discover tests (directory recursive or single file)
+            a0 = mem64[stack + frame.root_p]
+            invoke sys.is_dir
+            if r0 ~= 0 then
+                a0 = mem64[stack + frame.root_p]
+                a1 = mem64[stack + frame.flt_p]
+                addr_stack @a2, frame.t_arr
+                addr_stack @a3, frame.t_cnt
+                addr_stack @a4, frame.t_cap
+                invoke collect_hydro_tests
+            else
+                a0 = mem64[stack + frame.root_p]
+                invoke sys.file_exists
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.root_p]
+                    a1 = mem64[stack + frame.flt_p]
+                    invoke has_substr
+                    if r0 ~= 0 then
+                        a0 = 8
+                        invoke sys.alloc
+                        t0 = mem64[stack + frame.root_p]
+                        mem64[r0] = t0
+                        mem64[stack + frame.t_arr] = r0
+                        t0 = 1
+                        mem64[stack + frame.t_cnt] = t0
+                    end
+                end
+            end
+
+            t0 = mem64[stack + frame.t_cnt]
+            if t0 == 0 then
+                a0 = 1
+                addr.near @a1, ht_s_notests
+                invoke sys.write_cstr
+                goto .summary
+            end
+
+            // Locate <self> and <sapphire> executables
+            addr_stack @a0, frame.self_buf
+            a1 = 512
+            invoke sys.readlink_exe
+            if r0 ~= 0 then
+                addr_stack @t0, frame.self_buf
+            else
+                t0 = mem64[s_argv]
+            end
+            mem64[stack + frame.self_p] = t0
+
+            a0 := t0
+            addr_stack @a1, frame.sap_buf
+            invoke resolve_sapphire_exe
+            mem64[stack + frame.sap_p] = r0
+
+            invoke sys.getpid
+            r0 &= 0xffff
+            mem64[stack + frame.pid16] = r0
+
+            // Execute each discovered test across each target ABI
+            s_i = 0
+        .file_lp:
+            t0 = mem64[stack + frame.t_cnt]
+            if s_i >=u t0 then
+                goto .summary
+            end
+                a0 = mem64[stack + frame.t_arr]
+                t0 = mem64[a0 + s_i * 8]
+                mem64[stack + frame.cur_file] = t0
+
+                s_ti = 0
+            .tgt_lp:
+                t0 = mem64[stack + frame.n_tgts]
+                if s_ti >=u t0 then
+                    goto .next_file
+                end
+                    addr_stack @a0, frame.tgts
+                    t0 = mem64[a0 + s_ti * 8]
+                    mem64[stack + frame.cur_abi] = t0
+                    a0 := t0
+                    invoke abi_name_cstr
+                    mem64[stack + frame.cur_aname] = r0
+
+                    // Format temp paths: /tmp/hydro_test_<pid16>_<fi16>_<ti>.{asm,bin}
+                    addr_stack @a0, frame.asm_buf
+                    a1 = mem64[stack + frame.pid16]
+                    a2 := s_i
+                    a2 &= 0xffff
+                    a3 := s_ti
+                    addr.near @a4, ht_s_asm_suf
+                    invoke fmt_tmp_path
+
+                    addr_stack @a0, frame.bin_buf
+                    a1 = mem64[stack + frame.pid16]
+                    a2 := s_i
+                    a2 &= 0xffff
+                    a3 := s_ti
+                    addr.near @a4, ht_s_bin_suf
+                    invoke fmt_tmp_path
+
+                    // Step 1: <self> compile -t <abi> <file> -o <tmp.asm>
+                    addr_stack @a1, frame.cargv
+                    t0 = mem64[stack + frame.self_p]
+                    mem64[a1] = t0
+                    addr.near @t0, ht_s_compile
+                    mem64[a1 + 8] = t0
+                    addr.near @t0, ht_s_t
+                    mem64[a1 + 16] = t0
+                    t0 = mem64[stack + frame.cur_aname]
+                    mem64[a1 + 24] = t0
+                    t0 = mem64[stack + frame.cur_file]
+                    mem64[a1 + 32] = t0
+                    addr.near @t0, ht_s_o
+                    mem64[a1 + 40] = t0
+                    addr_stack @t0, frame.asm_buf
+                    mem64[a1 + 48] = t0
+                    t0 = 0
+                    mem64[a1 + 56] = t0
+
+                    a0 = mem64[stack + frame.self_p]
+                    invoke sys.spawn_wait
+                    if r0 ~= 0 then
+                        a0 = 1
+                        addr.near @a1, ht_s_fail
+                        invoke sys.write_cstr
+                        a0 = 1
+                        a1 = mem64[stack + frame.cur_aname]
+                        invoke sys.write_cstr
+                        a0 = 1
+                        addr.near @a1, ht_s_sp2
+                        invoke sys.write_cstr
+                        a0 = 1
+                        a1 = mem64[stack + frame.cur_file]
+                        invoke sys.write_cstr
+                        a0 = 1
+                        addr.near @a1, ht_s_cmp_fail
+                        invoke sys.write_cstr
+                        t0 = mem64[stack + frame.n_fail]
+                        t0 += 1
+                        mem64[stack + frame.n_fail] = t0
+                        goto .cleanup
+                    end
+
+                    // Step 2: <sapphire> build --target <abi> <tmp.asm> -o <tmp.bin> + chmod 0755
+                    addr_stack @a1, frame.cargv
+                    t0 = mem64[stack + frame.sap_p]
+                    mem64[a1] = t0
+                    addr.near @t0, ht_s_build
+                    mem64[a1 + 8] = t0
+                    addr.near @t0, ht_s_target
+                    mem64[a1 + 16] = t0
+                    t0 = mem64[stack + frame.cur_aname]
+                    mem64[a1 + 24] = t0
+                    addr_stack @t0, frame.asm_buf
+                    mem64[a1 + 32] = t0
+                    addr.near @t0, ht_s_o
+                    mem64[a1 + 40] = t0
+                    addr_stack @t0, frame.bin_buf
+                    mem64[a1 + 48] = t0
+                    t0 = 0
+                    mem64[a1 + 56] = t0
+
+                    a0 = mem64[stack + frame.sap_p]
+                    invoke sys.spawn_wait
+                    if r0 ~= 0 then
+                        a0 = 1
+                        addr.near @a1, ht_s_fail
+                        invoke sys.write_cstr
+                        a0 = 1
+                        a1 = mem64[stack + frame.cur_aname]
+                        invoke sys.write_cstr
+                        a0 = 1
+                        addr.near @a1, ht_s_sp2
+                        invoke sys.write_cstr
+                        a0 = 1
+                        a1 = mem64[stack + frame.cur_file]
+                        invoke sys.write_cstr
+                        a0 = 1
+                        addr.near @a1, ht_s_bld_fail
+                        invoke sys.write_cstr
+                        t0 = mem64[stack + frame.n_fail]
+                        t0 += 1
+                        mem64[stack + frame.n_fail] = t0
+                        goto .cleanup
+                    end
+
+                    addr_stack @a0, frame.bin_buf
+                    invoke sys.chmod_exec
+
+                    // Step 3: Execute natively or via QEMU
+                    t0 = mem64[stack + frame.cur_abi]
+                    if t0 == HT_HOST_ABI then
+                        addr_stack @a1, frame.cargv
+                        addr_stack @t0, frame.bin_buf
+                        mem64[a1] = t0
+                        t0 = 0
+                        mem64[a1 + 8] = t0
+                        addr_stack @a0, frame.bin_buf
+                        invoke sys.spawn_wait
+                    else
+                        t1 = HT_HOST_LINUX
+                        if t1 == 0 then
+                            goto .do_skip
+                        end
+                        a0 = mem64[stack + frame.cur_abi]
+                        a1 = mem64[stack + frame.qemu_p]
+                        invoke detect_qemu
+                        if r0 == 0 then
+                            goto .do_skip
+                        end
+                        addr_stack @a1, frame.cargv
+                        mem64[a1] = r0
+                        addr_stack @t0, frame.bin_buf
+                        mem64[a1 + 8] = t0
+                        t0 = 0
+                        mem64[a1 + 16] = t0
+                        a0 := r0
+                        invoke sys.spawn_wait
+                    end
+
+                    if r0 == 0 then
+                        a0 = 1
+                        addr.near @a1, ht_s_pass
+                        invoke sys.write_cstr
+                        a0 = 1
+                        a1 = mem64[stack + frame.cur_aname]
+                        invoke sys.write_cstr
+                        a0 = 1
+                        addr.near @a1, ht_s_sp2
+                        invoke sys.write_cstr
+                        a0 = 1
+                        a1 = mem64[stack + frame.cur_file]
+                        invoke sys.write_cstr
+                        a0 = 1
+                        addr.near @a1, ht_s_nl
+                        invoke sys.write_cstr
+                        t0 = mem64[stack + frame.n_pass]
+                        t0 += 1
+                        mem64[stack + frame.n_pass] = t0
+                    else
+                        s_cur := r0
+                        a0 = 1
+                        addr.near @a1, ht_s_fail
+                        invoke sys.write_cstr
+                        a0 = 1
+                        a1 = mem64[stack + frame.cur_aname]
+                        invoke sys.write_cstr
+                        a0 = 1
+                        addr.near @a1, ht_s_sp2
+                        invoke sys.write_cstr
+                        a0 = 1
+                        a1 = mem64[stack + frame.cur_file]
+                        invoke sys.write_cstr
+                        a0 = 1
+                        addr.near @a1, ht_s_rc_pre
+                        invoke sys.write_cstr
+                        a0 = 1
+                        a1 := s_cur
+                        invoke sys.write_u64_fd
+                        a0 = 1
+                        addr.near @a1, ht_s_rc_suf
+                        invoke sys.write_cstr
+                        t0 = mem64[stack + frame.n_fail]
+                        t0 += 1
+                        mem64[stack + frame.n_fail] = t0
+                    end
+                    goto .cleanup
+
+                .do_skip:
+                    a0 = 1
+                    addr.near @a1, ht_s_skip
+                    invoke sys.write_cstr
+                    a0 = 1
+                    a1 = mem64[stack + frame.cur_aname]
+                    invoke sys.write_cstr
+                    a0 = 1
+                    addr.near @a1, ht_s_sp2
+                    invoke sys.write_cstr
+                    a0 = 1
+                    a1 = mem64[stack + frame.cur_file]
+                    invoke sys.write_cstr
+                    a0 = 1
+                    addr.near @a1, ht_s_no_run
+                    invoke sys.write_cstr
+                    t0 = mem64[stack + frame.n_skip]
+                    t0 += 1
+                    mem64[stack + frame.n_skip] = t0
+
+                .cleanup:
+                    t0 = mem64[stack + frame.keep_tmp]
+                    if t0 == 0 then
+                        addr_stack @a0, frame.asm_buf
+                        invoke sys.unlink_file
+                        addr_stack @a0, frame.bin_buf
+                        invoke sys.unlink_file
+                    end
+                    s_ti += 1
+                    goto .tgt_lp
+                .next_file:
+                s_i += 1
+                goto .file_lp
+
+        .summary:
+            a0 = 1
+            addr.near @a1, ht_s_sum1
+            invoke sys.write_cstr
+            a0 = 1
+            a1 = mem64[stack + frame.n_pass]
+            invoke sys.write_u64_fd
+            a0 = 1
+            addr.near @a1, ht_s_sum2
+            invoke sys.write_cstr
+            a0 = 1
+            a1 = mem64[stack + frame.n_fail]
+            invoke sys.write_u64_fd
+            a0 = 1
+            addr.near @a1, ht_s_sum3
+            invoke sys.write_cstr
+            a0 = 1
+            a1 = mem64[stack + frame.n_skip]
+            invoke sys.write_u64_fd
+            a0 = 1
+            addr.near @a1, ht_s_sum4
+            invoke sys.write_cstr
+
+            t0 = mem64[stack + frame.n_fail]
+            if t0 == 0 then
+                r0 = 0
+            else
+                r0 = 1
+            end
+        .ret:
+        end
+        ret
+    end
+
 // ---- CLI Entry ----
 
 align 4
@@ -654,6 +1768,17 @@ host_main:
                 addr.near @a1, .s_usage
                 invoke sys.write_cstr
                 r0 = 0
+                goto .done
+            end
+
+            // Dispatch `hydro test` subcommand directly
+            a0 = cur_arg
+            addr.near @a1, .s_cmd_test
+            invoke cstr_eq
+            if r0 ~= 0 then
+                a0 := s_argc
+                a1 := s_argv
+                invoke run_test_cmd
                 goto .done
             end
 
@@ -1239,6 +2364,7 @@ host_main:
 .s_cmd_parse:      byte "parse", 0
 .s_cmd_check:      byte "check", 0
 .s_cmd_version:    byte "version", 0
+.s_cmd_test:       byte "test", 0
 .s_abi_aapcs64:    byte "aapcs64", 0
 .s_abi_sysv_x64:   byte "sysv_x64", 0
 .s_abi_portable:   byte "portable", 0

@@ -208,6 +208,53 @@ contract out_nl
 	stack_net 0
 end
 
+contract is_dir
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract list_dir
+	inputs    abi.arg0, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract getpid
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract chmod_exec
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract unlink_file
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract spawn_wait
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
 // ---- Capability-Scoped Path Resolver (Zero Ambient Traversal) ----
 
 align 4
@@ -1458,4 +1505,55 @@ out_nl:
 		let a0 @ abi.arg0
 		a0:32 = 10
 		tail_invoke out_ch
+	end
+
+// ---- Sandbox Stubs for `hydro test` OS Seam Parity ----
+
+align 4
+is_dir:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
+
+align 4
+list_dir:
+	do
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		r0 = 0
+		r1 = 0
+		ret
+	end
+
+align 4
+getpid:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
+
+align 4
+chmod_exec:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+unlink_file:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+spawn_wait:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
 	end
