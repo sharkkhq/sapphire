@@ -53,6 +53,12 @@ contract tr_append_u64
 	stack_net 0
 end
 
+contract tr_json_item
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract run_test_cmd
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -114,6 +120,23 @@ tr_s_sum4:       byte " skipped\n", 0
 tr_s_notests:    byte "sapphire test: no matching tests found\n", 0
 tr_s_bad_tgt:    byte "sapphire test: --target requires a full ABI profile (e.g. sysv_x64, aapcs64, darwin_a64)\n", 0
 tr_s_no_path:    byte "sapphire test: path not found: ", 0
+tr_j_open:       byte "{\"tests\":[", 0
+tr_j_tgt:        byte "{\"target\":", 0
+tr_j_file:       byte ",\"file\":", 0
+tr_j_status:     byte ",\"status\":", 0
+tr_j_rc:         byte ",\"exit_code\":", 0
+tr_j_reason:     byte ",\"reason\":", 0
+tr_j_st_pass:    byte "pass", 0
+tr_j_st_fail:    byte "fail", 0
+tr_j_st_skip:    byte "skip", 0
+tr_j_rsn_build:  byte "build failed", 0
+tr_j_rsn_norun:  byte "no runner for target", 0
+tr_j_mid_ok:     byte "],\"ok\":true,\"summary\":{\"passed\":", 0
+tr_j_mid_fail:   byte "],\"ok\":false,\"summary\":{\"passed\":", 0
+tr_j_sum_f:      byte ",\"failed\":", 0
+tr_j_sum_s:      byte ",\"skipped\":", 0
+tr_j_end:        byte "}}\n", 0
+tr_j_empty:      byte "{\"tests\":[],\"ok\":true,\"summary\":{\"passed\":0,\"failed\":0,\"skipped\":0}}\n", 0
 
 align 4
 
@@ -475,13 +498,52 @@ detect_qemu:
 		ret
 	end
 
+// tr_json_item(arg0=target_cstr, arg1=file_cstr, arg2=status_cstr, arg3=exit_code, arg4=reason_cstr_or_0)
+tr_json_item:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let s_tgt @ abi.s0, s_file @ abi.s1, s_st @ abi.s2, s_rc @ abi.s3, s_rsn @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_tgt = a0
+			s_file = a1
+			s_st = a2
+			s_rc = a3
+			s_rsn = a4
+			addr.near @a0, tr_j_tgt
+			invoke sys.out_cstr
+			a0 = s_tgt
+			invoke sys.out_json_cstr
+			addr.near @a0, tr_j_file
+			invoke sys.out_cstr
+			a0 = s_file
+			invoke sys.out_json_cstr
+			addr.near @a0, tr_j_status
+			invoke sys.out_cstr
+			a0 = s_st
+			invoke sys.out_json_cstr
+			addr.near @a0, tr_j_rc
+			invoke sys.out_cstr
+			a0 = s_rc
+			invoke sys.out_dec
+			if s_rsn ~= 0 then
+				addr.near @a0, tr_j_reason
+				invoke sys.out_cstr
+				a0 = s_rsn
+				invoke sys.out_json_cstr
+			end
+			a0 = '}'
+			invoke sys.out_push_byte
+		end
+		ret
+	end
+
 // run_test_cmd(arg0=CliCfg*) -> ret0=exit_code (0 iff failed==0)
 run_test_cmd:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let cfg @ abi.s0, fi @ abi.s1, ti @ abi.s2, self_exe @ abi.s3, pid @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(files: u64, nfiles: u64, fcap: u64, ntgts: u64, tgts: u64[8], n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_tname: u64, runner: u64, argv_b: u64[10], tmp_path: u8[256]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(files: u64, nfiles: u64, fcap: u64, ntgts: u64, tgts: u64[8], n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_tname: u64, runner: u64, is_json: u64, j_cnt: u64, argv_b: u64[10], tmp_path: u8[256]), align 16
 			cfg = a0
 			t0 = 0
 			mem64[stack + frame.files] = t0
@@ -490,6 +552,10 @@ run_test_cmd:
 			mem64[stack + frame.n_pass] = t0
 			mem64[stack + frame.n_fail] = t0
 			mem64[stack + frame.n_skip] = t0
+			mem64[stack + frame.j_cnt] = t0
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_JSON
+			mem64[stack + frame.is_json] = t0
 
 			invoke sys.getpid
 			pid = r0
@@ -585,11 +651,26 @@ run_test_cmd:
 
 			t0 = mem64[stack + frame.nfiles]
 			if t0 == 0 then
-				a0 = 2
-				addr.near @a1, tr_s_notests
-				invoke sys.write_cstr
+				t1 = mem64[stack + frame.is_json]
+				if t1 ~= 0 then
+					a0 = 1
+					addr.near @a1, tr_j_empty
+					invoke sys.write_cstr
+				else
+					a0 = 2
+					addr.near @a1, tr_s_notests
+					invoke sys.write_cstr
+				end
 				r0 = 0
 				goto .rtc_ret
+			end
+
+			t1 = mem64[stack + frame.is_json]
+			if t1 ~= 0 then
+				t1 = 0
+				mem64[state + sapphire.ST_OUT_LEN] = t1
+				addr.near @a0, tr_j_open
+				invoke sys.out_cstr
 			end
 
 			fi = 0
@@ -615,21 +696,38 @@ run_test_cmd:
 						t0 = mem64[stack + frame.n_skip]
 						t0 += 1
 						mem64[stack + frame.n_skip] = t0
-						a0 = 1
-						addr.near @a1, tr_s_skip
-						invoke sys.write_cstr
-						a0 = 1
-						a1 = mem64[stack + frame.cur_tname]
-						invoke sys.write_cstr
-						a0 = 1
-						addr.near @a1, tr_s_sp2
-						invoke sys.write_cstr
-						a0 = 1
-						a1 = mem64[stack + frame.cur_file]
-						invoke sys.write_cstr
-						a0 = 1
-						addr.near @a1, tr_s_no_runner
-						invoke sys.write_cstr
+						t0 = mem64[stack + frame.is_json]
+						if t0 ~= 0 then
+							t0 = mem64[stack + frame.j_cnt]
+							if t0 ~= 0 then
+								a0 = ','
+								invoke sys.out_push_byte
+							end
+							t0 += 1
+							mem64[stack + frame.j_cnt] = t0
+							a0 = mem64[stack + frame.cur_tname]
+							a1 = mem64[stack + frame.cur_file]
+							addr.near @a2, tr_j_st_skip
+							a3 = 0
+							addr.near @a4, tr_j_rsn_norun
+							invoke tr_json_item
+						else
+							a0 = 1
+							addr.near @a1, tr_s_skip
+							invoke sys.write_cstr
+							a0 = 1
+							a1 = mem64[stack + frame.cur_tname]
+							invoke sys.write_cstr
+							a0 = 1
+							addr.near @a1, tr_s_sp2
+							invoke sys.write_cstr
+							a0 = 1
+							a1 = mem64[stack + frame.cur_file]
+							invoke sys.write_cstr
+							a0 = 1
+							addr.near @a1, tr_s_no_runner
+							invoke sys.write_cstr
+						end
 						ti += 1
 						t1 = mem64[stack + frame.ntgts]
 						continue
@@ -701,24 +799,42 @@ run_test_cmd:
 					a0 = self_exe
 					invoke sys.spawn_wait
 					if r0 ~= 0 then
+						mem64[stack + frame.runner] = r0
 						t0 = mem64[stack + frame.n_fail]
 						t0 += 1
 						mem64[stack + frame.n_fail] = t0
-						a0 = 1
-						addr.near @a1, tr_s_fail
-						invoke sys.write_cstr
-						a0 = 1
-						a1 = mem64[stack + frame.cur_tname]
-						invoke sys.write_cstr
-						a0 = 1
-						addr.near @a1, tr_s_sp2
-						invoke sys.write_cstr
-						a0 = 1
-						a1 = mem64[stack + frame.cur_file]
-						invoke sys.write_cstr
-						a0 = 1
-						addr.near @a1, tr_s_build_fail
-						invoke sys.write_cstr
+						t0 = mem64[stack + frame.is_json]
+						if t0 ~= 0 then
+							t0 = mem64[stack + frame.j_cnt]
+							if t0 ~= 0 then
+								a0 = ','
+								invoke sys.out_push_byte
+							end
+							t0 += 1
+							mem64[stack + frame.j_cnt] = t0
+							a0 = mem64[stack + frame.cur_tname]
+							a1 = mem64[stack + frame.cur_file]
+							addr.near @a2, tr_j_st_fail
+							a3 = mem64[stack + frame.runner]
+							addr.near @a4, tr_j_rsn_build
+							invoke tr_json_item
+						else
+							a0 = 1
+							addr.near @a1, tr_s_fail
+							invoke sys.write_cstr
+							a0 = 1
+							a1 = mem64[stack + frame.cur_tname]
+							invoke sys.write_cstr
+							a0 = 1
+							addr.near @a1, tr_s_sp2
+							invoke sys.write_cstr
+							a0 = 1
+							a1 = mem64[stack + frame.cur_file]
+							invoke sys.write_cstr
+							a0 = 1
+							addr.near @a1, tr_s_build_fail
+							invoke sys.write_cstr
+						end
 					else
 						// 2. Make executable & execute: native or via QEMU
 						addr_stack @a0, frame.tmp_path
@@ -743,47 +859,81 @@ run_test_cmd:
 							t0 = mem64[stack + frame.n_pass]
 							t0 += 1
 							mem64[stack + frame.n_pass] = t0
-							a0 = 1
-							addr.near @a1, tr_s_pass
-							invoke sys.write_cstr
-							a0 = 1
-							a1 = mem64[stack + frame.cur_tname]
-							invoke sys.write_cstr
-							a0 = 1
-							addr.near @a1, tr_s_sp2
-							invoke sys.write_cstr
-							a0 = 1
-							a1 = mem64[stack + frame.cur_file]
-							invoke sys.write_cstr
-							a0 = 1
-							addr.near @a1, tr_s_nl
-							invoke sys.write_cstr
+							t0 = mem64[stack + frame.is_json]
+							if t0 ~= 0 then
+								t0 = mem64[stack + frame.j_cnt]
+								if t0 ~= 0 then
+									a0 = ','
+									invoke sys.out_push_byte
+								end
+								t0 += 1
+								mem64[stack + frame.j_cnt] = t0
+								a0 = mem64[stack + frame.cur_tname]
+								a1 = mem64[stack + frame.cur_file]
+								addr.near @a2, tr_j_st_pass
+								a3 = 0
+								a4 = 0
+								invoke tr_json_item
+							else
+								a0 = 1
+								addr.near @a1, tr_s_pass
+								invoke sys.write_cstr
+								a0 = 1
+								a1 = mem64[stack + frame.cur_tname]
+								invoke sys.write_cstr
+								a0 = 1
+								addr.near @a1, tr_s_sp2
+								invoke sys.write_cstr
+								a0 = 1
+								a1 = mem64[stack + frame.cur_file]
+								invoke sys.write_cstr
+								a0 = 1
+								addr.near @a1, tr_s_nl
+								invoke sys.write_cstr
+							end
 						else
 							mem64[stack + frame.runner] = r0
 							t0 = mem64[stack + frame.n_fail]
 							t0 += 1
 							mem64[stack + frame.n_fail] = t0
-							a0 = 1
-							addr.near @a1, tr_s_fail
-							invoke sys.write_cstr
-							a0 = 1
-							a1 = mem64[stack + frame.cur_tname]
-							invoke sys.write_cstr
-							a0 = 1
-							addr.near @a1, tr_s_sp2
-							invoke sys.write_cstr
-							a0 = 1
-							a1 = mem64[stack + frame.cur_file]
-							invoke sys.write_cstr
-							a0 = 1
-							addr.near @a1, tr_s_rc_pre
-							invoke sys.write_cstr
-							a0 = 1
-							a1 = mem64[stack + frame.runner]
-							invoke sys.write_dec
-							a0 = 1
-							addr.near @a1, tr_s_rc_suf
-							invoke sys.write_cstr
+							t0 = mem64[stack + frame.is_json]
+							if t0 ~= 0 then
+								t0 = mem64[stack + frame.j_cnt]
+								if t0 ~= 0 then
+									a0 = ','
+									invoke sys.out_push_byte
+								end
+								t0 += 1
+								mem64[stack + frame.j_cnt] = t0
+								a0 = mem64[stack + frame.cur_tname]
+								a1 = mem64[stack + frame.cur_file]
+								addr.near @a2, tr_j_st_fail
+								a3 = mem64[stack + frame.runner]
+								a4 = 0
+								invoke tr_json_item
+							else
+								a0 = 1
+								addr.near @a1, tr_s_fail
+								invoke sys.write_cstr
+								a0 = 1
+								a1 = mem64[stack + frame.cur_tname]
+								invoke sys.write_cstr
+								a0 = 1
+								addr.near @a1, tr_s_sp2
+								invoke sys.write_cstr
+								a0 = 1
+								a1 = mem64[stack + frame.cur_file]
+								invoke sys.write_cstr
+								a0 = 1
+								addr.near @a1, tr_s_rc_pre
+								invoke sys.write_cstr
+								a0 = 1
+								a1 = mem64[stack + frame.runner]
+								invoke sys.write_dec
+								a0 = 1
+								addr.near @a1, tr_s_rc_suf
+								invoke sys.write_cstr
+							end
 						end
 					end
 
@@ -803,27 +953,54 @@ run_test_cmd:
 			end
 
 			// Print summary
-			a0 = 1
-			addr.near @a1, tr_s_sum1
-			invoke sys.write_cstr
-			a0 = 1
-			a1 = mem64[stack + frame.n_pass]
-			invoke sys.write_dec
-			a0 = 1
-			addr.near @a1, tr_s_sum2
-			invoke sys.write_cstr
-			a0 = 1
-			a1 = mem64[stack + frame.n_fail]
-			invoke sys.write_dec
-			a0 = 1
-			addr.near @a1, tr_s_sum3
-			invoke sys.write_cstr
-			a0 = 1
-			a1 = mem64[stack + frame.n_skip]
-			invoke sys.write_dec
-			a0 = 1
-			addr.near @a1, tr_s_sum4
-			invoke sys.write_cstr
+			t0 = mem64[stack + frame.is_json]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.n_fail]
+				if t1 == 0 then
+					addr.near @a0, tr_j_mid_ok
+				else
+					addr.near @a0, tr_j_mid_fail
+				end
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.n_pass]
+				invoke sys.out_dec
+				addr.near @a0, tr_j_sum_f
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.n_fail]
+				invoke sys.out_dec
+				addr.near @a0, tr_j_sum_s
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.n_skip]
+				invoke sys.out_dec
+				addr.near @a0, tr_j_end
+				invoke sys.out_cstr
+				a0 = 1
+				a1 = mem64[state + sapphire.ST_OUT_BUF]
+				a2 = mem64[state + sapphire.ST_OUT_LEN]
+				invoke sys.write_fd
+			else
+				a0 = 1
+				addr.near @a1, tr_s_sum1
+				invoke sys.write_cstr
+				a0 = 1
+				a1 = mem64[stack + frame.n_pass]
+				invoke sys.write_dec
+				a0 = 1
+				addr.near @a1, tr_s_sum2
+				invoke sys.write_cstr
+				a0 = 1
+				a1 = mem64[stack + frame.n_fail]
+				invoke sys.write_dec
+				a0 = 1
+				addr.near @a1, tr_s_sum3
+				invoke sys.write_cstr
+				a0 = 1
+				a1 = mem64[stack + frame.n_skip]
+				invoke sys.write_dec
+				a0 = 1
+				addr.near @a1, tr_s_sum4
+				invoke sys.write_cstr
+			end
 
 			t0 = mem64[stack + frame.n_fail]
 			if t0 ~= 0 then

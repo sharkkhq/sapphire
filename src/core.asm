@@ -2582,8 +2582,19 @@ parse_include_ex:
 				else
 					a0 = mem64[s_args + PIA_PATH]
 				end
-				invoke sys.path_module_name
-				s_bname = r0
+				t1:32 = mem8[a0]
+				if t1:32 == '-' then
+					t1:32 = mem8[a0 + 1]
+					if t1:32 == 0 then
+						addr.near @s_bname, _pi_m_stdin
+					else
+						invoke sys.path_module_name
+						s_bname = r0
+					end
+				else
+					invoke sys.path_module_name
+					s_bname = r0
+				end
 			end
 
 			// Validate module alias / name
@@ -2906,6 +2917,7 @@ _pi_m_inc_cyc: byte "include cycle detected", 0
 _pi_m_dup_mod: byte "duplicate module alias in current file", 0
 _pi_m_bad_mod: byte "invalid or reserved module name", 0
 _pi_m_read:    byte "cannot read source file", 0
+_pi_m_stdin:   byte "stdin", 0
 align 4
 
 // ============================================================================

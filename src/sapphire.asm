@@ -112,6 +112,8 @@ ADVF_PIN_SAFE     = 2048
 ADVF_NO_LINT      = 4096
 ADVF_NO_FMT       = 8192
 ADVF_CHECK_UNEMITTED = 16384
+ADVF_FAILURES_ONLY = 32768
+ADVF_JSON         = 65536
 
 CT_FLG_CLOB_FLAGS = 1
 CT_FLG_HAS_SMAX   = 2
@@ -370,8 +372,10 @@ struct State
 	dfg_hlocals:     u64
 	dfg_hlocal_len:  u64
 	dfg_hlocal_cap:  u64
+	stdin_buf:       u64
+	stdin_len:       u64
 end
-assert State.SIZE == 1408
+assert State.SIZE == 1424
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -559,6 +563,8 @@ ST_EXPORT_CAP      = State.export_cap
 ST_CONTRACT_CAP    = State.contract_cap
 ST_REG_CAP         = State.reg_cap
 ST_CONTRACT_STEPS  = State.contract_steps
+ST_STDIN_BUF       = State.stdin_buf
+ST_STDIN_LEN       = State.stdin_len
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1280,12 +1286,20 @@ host_main:
 				t1 = mem64[t0 + cli.CFG_NTARGETS]
 				if t1 >s 1 then
 					mem64[stack + frame.ntgts] = t1
-					// Warm CWD cache in base slab before snapshotting
+					// Warm CWD cache (and stdin if input is '-') in base slab before snapshotting
 					invoke sys.getcwd
+					t0:32 = mem8[in_path]
+					if t0:32 == '-' then
+						t0:32 = mem8[in_path + 1]
+						if t0:32 == 0 then
+							a0 = in_path
+							invoke sys.read_file
+						end
+					end
 					a0 = ST_SIZE
 					invoke sys.alloc
 					mem64[stack + frame.snap] = r0
-					// Snapshot State AFTER snap allocation (preserves CLI/TOML/cfg/CWD in base slab)
+					// Snapshot State AFTER snap allocation (preserves CLI/TOML/cfg/CWD/stdin in base slab)
 					t0 = 0
 					while t0 <u ST_SIZE do
 						t1 = mem64[state + t0]
@@ -1295,10 +1309,31 @@ host_main:
 					t0 = 0
 					mem64[stack + frame.ti] = t0
 					mem64[stack + frame.overall_rc] = t0
+					t0 = mem64[state + ST_ADV_FLAGS]
+					movi @t1, ADVF_JSON
+					t0 &= t1
+					if t0 ~= 0 then
+						a0 = 1
+						addr.near @a1, msg_mat_json_open
+						invoke sys.write_cstr
+					end
 					.chk_mat_lp:
 					t0 = mem64[stack + frame.ti]
 					t1 = mem64[stack + frame.ntgts]
 					if t0 >=s t1 then
+						t0 = mem64[state + ST_ADV_FLAGS]
+						movi @t1, ADVF_JSON
+						t0 &= t1
+						if t0 ~= 0 then
+							a0 = 1
+							t1 = mem64[stack + frame.overall_rc]
+							if t1 == 0 then
+								addr.near @a1, msg_mat_json_ok
+							else
+								addr.near @a1, msg_mat_json_fail
+							end
+							invoke sys.write_cstr
+						end
 						a0 = mem64[stack + frame.overall_rc]
 						invoke sys.exit
 					end
@@ -1338,32 +1373,62 @@ host_main:
 					mem64[state + ST_SLAB_HEAD] = t0
 					mem64[state + ST_ARENA_CUR] = t0
 					mem64[state + ST_ARENA_END] = t0
-					// Select target[ti] and print `# target: <canonical>\n`
+					// Select target[ti] and print `# target: <canonical>\n` (or ',' separator in --json mode)
 					t0 = mem64[stack + frame.ti]
 					t0 <<= 3
 					t0 += cli.CFG_TARGETS
 					t1 = mem64[stack + frame.cfg]
 					a0 = mem64[t1 + t0]
 					invoke cli.parse_target
-					a0 = 1
-					addr.near @a1, msg_mat_hdr
-					invoke sys.write_cstr
-					t0 = mem64[stack + frame.ti]
-					t0 <<= 3
-					t0 += cli.CFG_TARGETS
-					t1 = mem64[stack + frame.cfg]
-					a1 = mem64[t1 + t0]
-					a0 = 1
-					invoke sys.write_cstr
-					a0 = 1
-					addr.near @a1, msg_mat_nl
-					invoke sys.write_cstr
+					t0 = mem64[state + ST_ADV_FLAGS]
+					movi @t1, ADVF_JSON
+					t0 &= t1
+					if t0 == 0 then
+						a0 = 1
+						addr.near @a1, msg_mat_hdr
+						invoke sys.write_cstr
+						t0 = mem64[stack + frame.ti]
+						t0 <<= 3
+						t0 += cli.CFG_TARGETS
+						t1 = mem64[stack + frame.cfg]
+						a1 = mem64[t1 + t0]
+						a0 = 1
+						invoke sys.write_cstr
+						a0 = 1
+						addr.near @a1, msg_mat_nl
+						invoke sys.write_cstr
+					else
+						t0 = mem64[stack + frame.ti]
+						if t0 ~= 0 then
+							a0 = 1
+							addr.near @a1, msg_mat_comma
+							invoke sys.write_cstr
+						end
+					end
 
 					a0 = in_path
 					invoke core_emit.assemble_file
 					if r0 == 0 then
 						t0 = 1
 						mem64[stack + frame.overall_rc] = t0
+						t0 = mem64[state + ST_ADV_FLAGS]
+						movi @t1, ADVF_JSON
+						t0 &= t1
+						if t0 ~= 0 then
+							a0 = 1
+							addr.near @a1, msg_json_asmerr_1
+							invoke sys.write_cstr
+							t0 = mem64[stack + frame.ti]
+							t0 <<= 3
+							t0 += cli.CFG_TARGETS
+							t1 = mem64[stack + frame.cfg]
+							a1 = mem64[t1 + t0]
+							a0 = 1
+							invoke sys.write_cstr
+							a0 = 1
+							addr.near @a1, msg_json_asmerr_2
+							invoke sys.write_cstr
+						end
 					else
 						invoke advise.run_advise
 						t0 = mem64[stack + frame.overall_rc]
@@ -1426,6 +1491,31 @@ host_main:
 			a0 = in_path
 			invoke core_emit.assemble_file
 			if r0 == 0 then
+				t0 = mem64[state + ST_ADV_FLAGS]
+				movi @t1, ADVF_JSON
+				t0 &= t1
+				if t0 ~= 0 then
+					a0 = 1
+					addr.near @a1, msg_json_asmerr_1
+					invoke sys.write_cstr
+					a1 = mem64[state + ST_ABI_NAME]
+					if a1 == 0 then
+						t0 = mem64[state + ST_ARCH]
+						if t0 == ARCH_AARCH64 then
+							addr.near @a1, str_aarch64
+						else
+							addr.near @a1, str_x86
+						end
+					end
+					a0 = 1
+					invoke sys.write_cstr
+					a0 = 1
+					addr.near @a1, msg_json_asmerr_2
+					invoke sys.write_cstr
+					a0 = 1
+					addr.near @a1, msg_mat_nl
+					invoke sys.write_cstr
+				end
 				goto .exit_err
 			end
 
@@ -1444,6 +1534,14 @@ host_main:
 				a0 = 1
 				a1 = mem64[state + ST_OUT_BUF]
 				invoke sys.write_fd
+			end
+			t0 = mem64[state + ST_ADV_FLAGS]
+			movi @t1, ADVF_JSON
+			t0 &= t1
+			if t0 ~= 0 then
+				a0 = 1
+				addr.near @a1, msg_mat_nl
+				invoke sys.write_cstr
 			end
 			a0 = s_argc
 			invoke sys.exit
@@ -2149,6 +2247,50 @@ run_version:
 			mem64[state + ST_OUT_LEN] = t0
 
 			t0 = s_flgs
+			t0 &= cli.CFGF_JSON
+			if t0 ~= 0 then
+				addr.near @a0, s_ver_json_1
+				invoke sys.out_cstr
+				a0 = SAPPHIRE_VER_MAJOR
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = SAPPHIRE_VER_MINOR
+				invoke sys.out_dec
+				a0 = '.'
+				invoke sys.out_push_byte
+				a0 = SAPPHIRE_VER_PATCH
+				invoke sys.out_dec
+				addr.near @a0, s_ver_json_2
+				invoke sys.out_cstr
+				if s_has_h ~= 0 then
+					addr_stack @a0, frame.dig
+					a1 = 32
+					invoke sys.out_hex_bytes
+				else
+					addr.near @a0, s_unknown
+					invoke sys.out_cstr
+				end
+				addr.near @a0, s_ver_json_3
+				invoke sys.out_cstr
+				if s_sver ~= 0 then
+					addr.near @a0, s_ver_json_sv
+					invoke sys.out_cstr
+					a0 = s_sver
+					invoke sys.out_json_cstr
+				end
+				if s_smerk ~= 0 then
+					addr.near @a0, s_ver_json_sm
+					invoke sys.out_cstr
+					a0 = s_smerk
+					invoke sys.out_json_cstr
+				end
+				addr.near @a0, s_ver_json_end
+				invoke sys.out_cstr
+				goto .rv_write
+			end
+
+			t0 = s_flgs
 			t0 &= cli.CFGF_TOML
 			if t0 ~= 0 then
 				addr.near @a0, s_ver_toml_1
@@ -2234,6 +2376,7 @@ run_version:
 				end
 			end
 
+			.rv_write:
 			a0 = 1
 			a1 = mem64[state + ST_OUT_BUF]
 			a2 = mem64[state + ST_OUT_LEN]
@@ -3416,6 +3559,12 @@ s_ver_toml_2:        byte "\"\ncommit = \"dev\"\nbinary_blake3 = \"", 0
 s_ver_toml_3:        byte "\"\ntargets = [\"x86\", \"aarch64\", \"sysv_x64\", \"win64_x64\", \"darwin_x64\", \"aapcs64\", \"win64_a64\", \"darwin_a64\"]\n", 0
 s_ver_toml_sv:       byte "stdlib_version = \"", 0
 s_ver_toml_sm:       byte "stdlib_merkle = \"", 0
+s_ver_json_1:        byte "{\"sapphire_version\":\"", 0
+s_ver_json_2:        byte "\",\"commit\":\"dev\",\"binary_blake3\":\"", 0
+s_ver_json_3:        byte "\",\"targets\":[\"x86\",\"aarch64\",\"sysv_x64\",\"win64_x64\",\"darwin_x64\",\"aapcs64\",\"win64_a64\",\"darwin_a64\"]", 0
+s_ver_json_sv:       byte ",\"stdlib_version\":", 0
+s_ver_json_sm:       byte ",\"stdlib_merkle\":", 0
+s_ver_json_end:      byte "}\n", 0
 s_ver_hum_1:         byte "sapphire ", 0
 s_ver_hum_2:         byte " (dev)\nbinary_blake3: ", 0
 s_ver_hum_3:         byte "\ntargets: x86, aarch64, sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64\n", 0
@@ -3592,6 +3741,12 @@ msg_oom:          byte "fatal: mmap failed\n", 0
 msg_missing_verb: byte "error: missing command\n", 0
 msg_mat_hdr:      byte "# target: ", 0
 msg_mat_nl:       byte "\n", 0
+msg_mat_comma:    byte ",", 0
+msg_mat_json_open: byte "{\"results\":[", 0
+msg_mat_json_ok:   byte "],\"ok\":true}\n", 0
+msg_mat_json_fail: byte "],\"ok\":false}\n", 0
+msg_json_asmerr_1: byte "{\"target\":\"", 0
+msg_json_asmerr_2: byte "\",\"ok\":false,\"error\":\"assembly failed\"}", 0
 msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', 'std-manifest', 'sign', 'verify', 'inspect', 'status', or 'update')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:      byte "error: cannot write output file\n", 0

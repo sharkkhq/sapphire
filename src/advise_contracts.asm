@@ -373,7 +373,6 @@ end
 contract print_contract_line
 	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
-	stack_max 160
 	stack_net 0
 end
 
@@ -2465,35 +2464,105 @@ align 4
 // print_contract_line(arg0=PrintContractLineArgs*)
 print_contract_line:
 	do
-		let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
-		let args @ abi.s0, ctx @ abi.s1, status @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let args @ abi.s0, ctx @ abi.s1, status @ abi.s2, st_code @ abi.s3, flgs @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			args = a0
 			ctx = mem64[args + PCLA_CTX]
 			status = mem64[args + PCLA_STATUS]
+			st_code = 0
 			addr.near @t0, s_st_prov
 			if status == t0 then
 				t1 = mem64[ctx + advise.AC_CT_PROVEN]
 				t1 += 1
 				mem64[ctx + advise.AC_CT_PROVEN] = t1
+				st_code = 0
 			else
 				addr.near @t0, s_st_viol
 				if status == t0 then
 					t1 = mem64[ctx + advise.AC_CT_VIOL]
 					t1 += 1
 					mem64[ctx + advise.AC_CT_VIOL] = t1
+					st_code = 1
 				else
 					addr.near @t0, s_st_unpr
 					if status == t0 then
 						t1 = mem64[ctx + advise.AC_CT_UNPROV]
 						t1 += 1
 						mem64[ctx + advise.AC_CT_UNPROV] = t1
+						st_code = 2
 					end
 				end
 			end
-			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
-			t0 &= sapphire.ADVF_CONTRACTS
-			if t0 == 0 then
+			flgs = mem64[state + sapphire.ST_ADV_FLAGS]
+			if st_code == 0 then
+				t0 = flgs
+				t0 &= sapphire.ADVF_CONTRACTS
+				if t0 == 0 then
+					goto .pcl_done
+				end
+				movi @t1, sapphire.ADVF_FAILURES_ONLY
+				t0 = flgs
+				t0 &= t1
+				if t0 ~= 0 then
+					goto .pcl_done
+				end
+			else
+				movi @t1, sapphire.ADVF_CONTRACTS | sapphire.ADVF_STRICT
+				t0 = flgs
+				t0 &= t1
+				if t0 == 0 then
+					goto .pcl_done
+				end
+			end
+			movi @t1, sapphire.ADVF_JSON
+			t0 = flgs
+			t0 &= t1
+			if t0 ~= 0 then
+				// Record structured contract item for JSON emission (unbounded doubling array)
+				a1 = mem64[ctx + advise.AC_CT_LEN]
+				a2 = mem64[ctx + advise.AC_CT_CAP]
+				if a1 >=u a2 then
+					if a2 == 0 then
+						a2 = 32
+					else
+						a2 <<= 1
+					end
+					a0 = a2
+					a0 <<= 6
+					mem64[ctx + advise.AC_CT_CAP] = a2
+					invoke sys.alloc
+					a1 = mem64[ctx + advise.AC_CT_ITEMS]
+					a2 = mem64[ctx + advise.AC_CT_LEN]
+					a2 <<= 6
+					a3 = r0
+					t0 = 0
+					while t0 <u a2 do
+						t1 = mem64[a1 + t0]
+						mem64[a3 + t0] = t1
+						t0 += 8
+					end
+					mem64[ctx + advise.AC_CT_ITEMS] = r0
+				end
+				a1 = mem64[ctx + advise.AC_CT_LEN]
+				t0 = a1
+				t0 <<= 6
+				a2 = mem64[ctx + advise.AC_CT_ITEMS]
+				a2 += t0
+				mem64[a2 + advise.CTI_STATUS] = st_code
+				t0 = mem64[args + PCLA_MOD]
+				mem64[a2 + advise.CTI_MOD] = t0
+				t0 = mem64[args + PCLA_SYM]
+				mem64[a2 + advise.CTI_SYM] = t0
+				t0 = mem64[args + PCLA_FILE]
+				mem64[a2 + advise.CTI_FILE] = t0
+				t0 = mem64[args + PCLA_LINE]
+				mem64[a2 + advise.CTI_LINE] = t0
+				t0 = mem64[args + PCLA_DETAIL]
+				mem64[a2 + advise.CTI_DETAIL] = t0
+				a1 += 1
+				mem64[ctx + advise.AC_CT_LEN] = a1
 				goto .pcl_done
 			end
 			t0 = mem64[ctx + advise.AC_CT_HDR]

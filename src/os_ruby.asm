@@ -109,6 +109,8 @@ ADVF_PIN_SAFE     = 2048
 ADVF_NO_LINT      = 4096
 ADVF_NO_FMT       = 8192
 ADVF_CHECK_UNEMITTED = 16384
+ADVF_FAILURES_ONLY = 32768
+ADVF_JSON         = 65536
 
 CT_FLG_CLOB_FLAGS = 1
 CT_FLG_HAS_SMAX   = 2
@@ -319,8 +321,10 @@ struct State
 	dfg_hlocals:     u64
 	dfg_hlocal_len:  u64
 	dfg_hlocal_cap:  u64
+	stdin_buf:       u64
+	stdin_len:       u64
 end
-assert State.SIZE == 1408
+assert State.SIZE == 1424
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -508,6 +512,8 @@ ST_EXPORT_CAP      = State.export_cap
 ST_CONTRACT_CAP    = State.contract_cap
 ST_REG_CAP         = State.reg_cap
 ST_CONTRACT_STEPS  = State.contract_steps
+ST_STDIN_BUF       = State.stdin_buf
+ST_STDIN_LEN       = State.stdin_len
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1182,10 +1188,31 @@ host_main:
 					t0 = 0
 					mem64[stack + frame.ti] = t0
 					mem64[stack + frame.overall_rc] = t0
+					t0 = mem64[state + ST_ADV_FLAGS]
+					movi @t1, ADVF_JSON
+					t0 &= t1
+					if t0 ~= 0 then
+						a0 = 1
+						addr.near @a1, msg_mat_json_open
+						invoke sys.write_cstr
+					end
 					.chk_mat_lp:
 					t0 = mem64[stack + frame.ti]
 					t1 = mem64[stack + frame.ntgts]
 					if t0 >=s t1 then
+						t0 = mem64[state + ST_ADV_FLAGS]
+						movi @t1, ADVF_JSON
+						t0 &= t1
+						if t0 ~= 0 then
+							a0 = 1
+							t1 = mem64[stack + frame.overall_rc]
+							if t1 == 0 then
+								addr.near @a1, msg_mat_json_ok
+							else
+								addr.near @a1, msg_mat_json_fail
+							end
+							invoke sys.write_cstr
+						end
 						a0 = mem64[stack + frame.overall_rc]
 						invoke sys.exit
 					end
@@ -1232,25 +1259,55 @@ host_main:
 					t1 = mem64[stack + frame.cfg]
 					a0 = mem64[t1 + t0]
 					invoke cli.parse_target
-					a0 = 1
-					addr.near @a1, msg_mat_hdr
-					invoke sys.write_cstr
-					t0 = mem64[stack + frame.ti]
-					t0 <<= 3
-					t0 += cli.CFG_TARGETS
-					t1 = mem64[stack + frame.cfg]
-					a1 = mem64[t1 + t0]
-					a0 = 1
-					invoke sys.write_cstr
-					a0 = 1
-					addr.near @a1, msg_mat_nl
-					invoke sys.write_cstr
+					t0 = mem64[state + ST_ADV_FLAGS]
+					movi @t1, ADVF_JSON
+					t0 &= t1
+					if t0 == 0 then
+						a0 = 1
+						addr.near @a1, msg_mat_hdr
+						invoke sys.write_cstr
+						t0 = mem64[stack + frame.ti]
+						t0 <<= 3
+						t0 += cli.CFG_TARGETS
+						t1 = mem64[stack + frame.cfg]
+						a1 = mem64[t1 + t0]
+						a0 = 1
+						invoke sys.write_cstr
+						a0 = 1
+						addr.near @a1, msg_mat_nl
+						invoke sys.write_cstr
+					else
+						t0 = mem64[stack + frame.ti]
+						if t0 ~= 0 then
+							a0 = 1
+							addr.near @a1, msg_mat_comma
+							invoke sys.write_cstr
+						end
+					end
 
 					a0 = in_path
 					invoke core_emit.assemble_file
 					if r0 == 0 then
 						t0 = 1
 						mem64[stack + frame.overall_rc] = t0
+						t0 = mem64[state + ST_ADV_FLAGS]
+						movi @t1, ADVF_JSON
+						t0 &= t1
+						if t0 ~= 0 then
+							a0 = 1
+							addr.near @a1, msg_json_asmerr_1
+							invoke sys.write_cstr
+							t0 = mem64[stack + frame.ti]
+							t0 <<= 3
+							t0 += cli.CFG_TARGETS
+							t1 = mem64[stack + frame.cfg]
+							a1 = mem64[t1 + t0]
+							a0 = 1
+							invoke sys.write_cstr
+							a0 = 1
+							addr.near @a1, msg_json_asmerr_2
+							invoke sys.write_cstr
+						end
 					else
 						invoke advise.run_advise
 						t0 = mem64[stack + frame.overall_rc]
@@ -1331,6 +1388,14 @@ host_main:
 				a0 = 1
 				a1 = mem64[state + ST_OUT_BUF]
 				invoke sys.write_fd
+			end
+			t0 = mem64[state + ST_ADV_FLAGS]
+			movi @t1, ADVF_JSON
+			t0 &= t1
+			if t0 ~= 0 then
+				a0 = 1
+				addr.near @a1, msg_mat_nl
+				invoke sys.write_cstr
 			end
 			a0 = s_argc
 			invoke sys.exit
@@ -1927,6 +1992,12 @@ msg_oom:          byte "fatal: mmap failed\n", 0
 msg_missing_verb: byte "error: missing command\n", 0
 msg_mat_hdr:      byte "# target: ", 0
 msg_mat_nl:       byte "\n", 0
+msg_mat_comma:    byte ",", 0
+msg_mat_json_open: byte "{\"results\":[", 0
+msg_mat_json_ok:   byte "],\"ok\":true}\n", 0
+msg_mat_json_fail: byte "],\"ok\":false}\n", 0
+msg_json_asmerr_1: byte "{\"target\":\"", 0
+msg_json_asmerr_2: byte "\",\"ok\":false,\"error\":\"assembly failed\"}", 0
 msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', or 'expand')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:      byte "error: cannot write output file\n", 0
@@ -2095,6 +2166,16 @@ contract out_cstr
 	inputs    abi.arg0, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, flags
 	stack_max 48
+	stack_net 0
+end
+contract out_json_str
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract out_json_cstr
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract out_hex
@@ -3504,6 +3585,107 @@ out_cstr:
 			a1 = res
 			a0 = saved
 			invoke out_bytes
+		end
+		ret
+	end
+
+// out_json_str(arg0=ptr, arg1=len) — emits RFC 8259 quoted & escaped JSON string to ST_OUT_BUF
+out_json_str:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+		let ptr @ abi.s0, rem @ abi.s1, byte_v @ abi.s2, tbl @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ptr = a0
+			rem = a1
+			addr.near @tbl, hex_digits
+			a0 = '"'
+			invoke out_push_byte
+			while rem ~= 0 do
+				byte_v = mem8[ptr]
+				if byte_v == '"' then
+					a0 = '\\'
+					invoke out_push_byte
+					a0 = '"'
+					invoke out_push_byte
+				elseif byte_v == '\\' then
+					a0 = '\\'
+					invoke out_push_byte
+					a0 = '\\'
+					invoke out_push_byte
+				elseif byte_v == 10 then
+					a0 = '\\'
+					invoke out_push_byte
+					a0 = 'n'
+					invoke out_push_byte
+				elseif byte_v == 13 then
+					a0 = '\\'
+					invoke out_push_byte
+					a0 = 'r'
+					invoke out_push_byte
+				elseif byte_v == 9 then
+					a0 = '\\'
+					invoke out_push_byte
+					a0 = 't'
+					invoke out_push_byte
+				elseif byte_v == 8 then
+					a0 = '\\'
+					invoke out_push_byte
+					a0 = 'b'
+					invoke out_push_byte
+				elseif byte_v == 12 then
+					a0 = '\\'
+					invoke out_push_byte
+					a0 = 'f'
+					invoke out_push_byte
+				elseif byte_v <u 32 then
+					a0 = '\\'
+					invoke out_push_byte
+					a0 = 'u'
+					invoke out_push_byte
+					a0 = '0'
+					invoke out_push_byte
+					a0 = '0'
+					invoke out_push_byte
+					t0 = byte_v
+					t0 >>= 4
+					t0 &= 15
+					a0 = mem8[tbl + t0]
+					invoke out_push_byte
+					t0 = byte_v
+					t0 &= 15
+					a0 = mem8[tbl + t0]
+					invoke out_push_byte
+				else
+					a0 = byte_v
+					invoke out_push_byte
+				end
+				ptr += 1
+				rem -= 1
+			end
+			a0 = '"'
+			invoke out_push_byte
+		end
+		ret
+	end
+
+// out_json_cstr(arg0=cstr) — emits RFC 8259 quoted & escaped JSON string ("" if NULL)
+out_json_cstr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		let saved @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			if a0 == 0 then
+				a0 = '"'
+				invoke out_push_byte
+				a0 = '"'
+				invoke out_push_byte
+			else
+				saved = a0
+				invoke strlen
+				a1 := res
+				a0 = saved
+				invoke out_json_str
+			end
 		end
 		ret
 	end

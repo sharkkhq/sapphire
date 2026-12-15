@@ -25,6 +25,7 @@ VB_OUT      = 281   // BUILD | DISASM | EXPAND | SIGN
 VB_REMAP    = 17    // BUILD | EXPAND
 VB_ADV      = 6     // CHECK | ADVISE
 VB_TOML     = VERB_VERSION | VERB_INSPECT | VERB_STATUS
+VB_JSON     = VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST
 VB_SRCROOT  = VERB_STATUS | VERB_UPDATE
 
 // Parse result codes
@@ -61,32 +62,34 @@ OPT_SIGN_MACHO       = 24
 OPT_CHECK_UNEMITTED  = 25
 OPT_FUZZ_COV         = 26
 OPT_KEEP_TMP         = 27
-OPT_FIRST_VAL        = 28
-OPT_TARGET           = 28
-OPT_GPU              = 29
-OPT_EMIT             = 30
-OPT_STD              = 31
-OPT_INCLUDE          = 32
-OPT_DEFINE           = 33
-OPT_OUTPUT           = 34
-OPT_DEFOGGER         = 35
-OPT_MAP              = 36
-OPT_LIST             = 37
-OPT_DEPS             = 38
-OPT_REMAP            = 39
-OPT_HIDE             = 40
-OPT_FORMAT           = 41
-OPT_BITS             = 42
-OPT_ORG              = 43
-OPT_KEY              = 44
-OPT_TRUST            = 45
-OPT_PUBKEY           = 46
-OPT_REQ_TRUST        = 47
-OPT_SOURCE_ROOT      = 48
-OPT_OUT_DIR          = 49
-OPT_CONTRACT_STEPS   = 50
-OPT_FILTER           = 51
-OPT_QEMU             = 52
+OPT_FAILURES_ONLY    = 28
+OPT_JSON             = 29
+OPT_FIRST_VAL        = 30
+OPT_TARGET           = 30
+OPT_GPU              = 31
+OPT_EMIT             = 32
+OPT_STD              = 33
+OPT_INCLUDE          = 34
+OPT_DEFINE           = 35
+OPT_OUTPUT           = 36
+OPT_DEFOGGER         = 37
+OPT_MAP              = 38
+OPT_LIST             = 39
+OPT_DEPS             = 40
+OPT_REMAP            = 41
+OPT_HIDE             = 42
+OPT_FORMAT           = 43
+OPT_BITS             = 44
+OPT_ORG              = 45
+OPT_KEY              = 46
+OPT_TRUST            = 47
+OPT_PUBKEY           = 48
+OPT_REQ_TRUST        = 49
+OPT_SOURCE_ROOT      = 50
+OPT_OUT_DIR          = 51
+OPT_CONTRACT_STEPS   = 52
+OPT_FILTER           = 53
+OPT_QEMU             = 54
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -101,6 +104,7 @@ CFGF_VERIFY_CONTRACTS = 16
 CFGF_ALLOW_MAJOR      = 32
 CFGF_SIGN_MACHO       = 64
 CFGF_KEEP_TMP         = 128
+CFGF_JSON             = 256
 
 // Parsed CLI configuration (144 bytes)
 struct CliCfg
@@ -866,6 +870,10 @@ parse_verb_args:
 				t1:32 = mem8[t0]
 				if t1:32 == '-' then
 					t1:32 = mem8[t0 + 1]
+					if t1:32 == 0 then
+						// Standalone '-' is a positional stdin input path
+						goto .pva_pos
+					end
 					if t1:32 == '-' then
 						t1:32 = mem8[t0 + 2]
 						if t1:32 == 0 then
@@ -988,6 +996,19 @@ parse_verb_args:
 								t0 = mem64[cfg + CFG_FLAGS]
 								t0 |= CFGF_KEEP_TMP
 								mem64[cfg + CFG_FLAGS] = t0
+							when OPT_FAILURES_ONLY then
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								movi @t1, sapphire.ADVF_FAILURES_ONLY
+								t0 |= t1
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
+							when OPT_JSON then
+								t0 = mem64[cfg + CFG_FLAGS]
+								t0 |= CFGF_JSON
+								mem64[cfg + CFG_FLAGS] = t0
+								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+								movi @t1, sapphire.ADVF_JSON
+								t0 |= t1
+								mem64[state + sapphire.ST_ADV_FLAGS] = t0
 							else
 								t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 								t0 |= sapphire.ADVF_INTENT
@@ -1024,6 +1045,7 @@ parse_verb_args:
 				end
 			end
 
+			.pva_pos:
 			// Positional input argument (disallowed for 0-input verbs)
 			if vbit == VERB_VERSION then
 				a0 = 2
@@ -1183,6 +1205,8 @@ str_o_filter:       byte "--filter", 0
 str_o_qemu:         byte "--qemu", 0
 str_o_check_unemit: byte "--check-unemitted", 0
 str_o_ct_steps:     byte "--contract-steps", 0
+str_o_fail_only:    byte "--failures-only", 0
+str_o_json:         byte "--json", 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
@@ -1224,14 +1248,14 @@ msg_usage:
 	byte "  sapphire advise [options] <input.asm>\n"
 	byte "  sapphire disassemble|disasm [options] <input.bin>\n"
 	byte "  sapphire expand [options] <input.asm>\n"
-	byte "  sapphire version [--toml] [-S <DIR>]\n"
+	byte "  sapphire version [--toml | --json] [-S <DIR>]\n"
 	byte "  sapphire std-manifest [--write | --check] [-S <DIR>]\n"
 	byte "  sapphire sign <in.exe> -o <out.exe> --key <FILE> --trust <vendor|local>\n"
 	byte "  sapphire verify <file.exe> --pubkey <FILE> [--require-trust <vendor|local>]\n"
 	byte "  sapphire inspect <file.exe> [--toml]\n"
 	byte "  sapphire status <file-or-dir> [--toml] [--source-root <DIR>] [-S <DIR>]\n"
 	byte "  sapphire update <file-or-dir> [--dry-run] [--verify-contracts] [--out-dir <DIR>] [--source-root <DIR>] [--allow-major] [-S <DIR>]\n"
-	byte "  sapphire test [path|dir] [--target <ABI>[,<ABI>...]] [--filter <SUBSTR>] [--qemu <PATH>] [--keep-tmp]\n"
+	byte "  sapphire test [path|dir] [--target <ABI>[,<ABI>...]] [--filter <SUBSTR>] [--qemu <PATH>] [--keep-tmp] [--json]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
@@ -1267,6 +1291,8 @@ msg_usage:
 	byte "      --all-files             Also apply fixes/formatting to imported local files (advise only)\n"
 	byte "      --check-unemitted       Auto-emit unemitted regions for standalone library validation\n"
 	byte "      --contract-steps <N>    Override per-function contract analysis step budget (default: 32768)\n"
+	byte "      --failures-only         Suppress [PROVEN] contract lines (report only VIOLATED/UNPROVEN)\n"
+	byte "      --json                  Emit structured JSON output\n"
 	byte "  -H, --hide <RULE>           Hide advisory rule (repeatable)\n"
 	byte "\nExpand options:\n"
 	byte "  -o, --output <FILE>         Output file (default: stdout, '-' for stdout)\n"
@@ -1374,6 +1400,8 @@ opt_tbl:
 	qword OPT_ALL_FILES, 0,   str_o_all_files - opt_tbl, 0,               VERB_ADVISE
 	qword OPT_CHECK_UNEMITTED, 0, str_o_check_unemit - opt_tbl, 0,        VB_ADV
 	qword OPT_CONTRACT_STEPS, 0,  str_o_ct_steps - opt_tbl, OF_VAL,       VB_ADV
+	qword OPT_FAILURES_ONLY, 0,   str_o_fail_only - opt_tbl, 0,           VB_ADV
+	qword OPT_JSON,          0,   str_o_json - opt_tbl,     0,            VB_JSON
 	qword OPT_HIDE,      'H', str_o_hide - opt_tbl,      OF_VAL,          VB_ADV
 	qword OPT_FORMAT,    'f', str_o_format - opt_tbl,    OF_VAL,          VERB_DISASM
 	qword OPT_BITS,      'b', str_o_bits - opt_tbl,      OF_VAL,          VERB_DISASM

@@ -75,7 +75,7 @@ FD_EVS  = 48
 FD_CS   = 56
 FD_SIZE = 64
 
-// ---- AdviseCtx Layout (128 bytes) ----
+// ---- AdviseCtx Layout (144 bytes) ----
 AC_ORIG_BIN   = 0
 AC_SYM2STMT   = 8
 AC_CFG        = 16
@@ -91,7 +91,19 @@ AC_EDIT_LEN   = 88
 AC_EDIT_CAP   = 96
 AC_FIND_CAP   = 104
 AC_TRIM_LINES = 112 // LineSpan* cached trimmed lines for active file in run_lint
-AC_SIZE       = 128
+AC_CT_ITEMS   = 120 // CtItem* dynamically grown array for --json output
+AC_CT_LEN     = 128
+AC_CT_CAP     = 136
+AC_SIZE       = 144
+
+// ---- CtItem Layout (64 bytes, stride 1<<6) ----
+CTI_STATUS = 0      // 0=proven, 1=violated, 2=unproven
+CTI_MOD    = 8
+CTI_SYM    = 16
+CTI_FILE   = 24
+CTI_LINE   = 32
+CTI_DETAIL = 40
+CTI_SIZE   = 64
 
 // ============================================================================
 // Portable Contracts (38 self-contained routines; eval_pure_i64, eval_pure_u32
@@ -6156,6 +6168,31 @@ run_advise:
 			invoke sort_findings
 
 			// 5. Format findings into ST_OUT_BUF
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			movi @t1, sapphire.ADVF_JSON
+			t0 &= t1
+			if t0 ~= 0 then
+				r0 = 0
+				t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+				t0 &= sapphire.ADVF_STRICT
+				if t0 ~= 0 then
+					t0 = mem64[ctx + AC_CT_VIOL]
+					t1 = mem64[ctx + AC_CT_UNPROV]
+					t0 |= t1
+					u0 = mem64[ctx + AC_FIND_LEN]
+					t0 |= u0
+					if t0 ~= 0 then
+						r0 = 1
+					end
+				end
+				mem64[stack + frame.adv_flags] = r0
+				u0 := r0
+				a0 = ctx
+				invoke emit_json_report
+				r0 = mem64[stack + frame.adv_flags]
+				goto .ra_done
+			end
+
 			arr = mem64[ctx + AC_FINDINGS]
 			flen = mem64[ctx + AC_FIND_LEN]
 			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
@@ -6265,9 +6302,209 @@ run_advise:
 					r0 = 0
 				end
 			end
+			.ra_done:
 		end
 		ret
 	end
+
+contract emit_json_report
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+align 4
+// emit_json_report(arg0=AdviseCtx*, arg1=rc) — emits structured JSON object into ST_OUT_BUF (no trailing newline)
+emit_json_report:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, rc @ abi.s1, idx @ abi.s2, cnt @ abi.s3, cur @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			rc = a1
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+
+			addr.near @a0, j_s_open_tgt
+			invoke sys.out_cstr
+			a0 = mem64[state + sapphire.ST_ABI_NAME]
+			if a0 == 0 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 == sapphire.ARCH_AARCH64 then
+					addr.near @a0, j_s_a64
+				else
+					addr.near @a0, j_s_x86
+				end
+			end
+			invoke sys.out_json_cstr
+
+			addr.near @a0, j_s_ok
+			invoke sys.out_cstr
+			if rc == 0 then
+				addr.near @a0, j_s_true
+			else
+				addr.near @a0, j_s_false
+			end
+			invoke sys.out_cstr
+
+			addr.near @a0, j_s_sum_p
+			invoke sys.out_cstr
+			a0 = mem64[ctx + AC_CT_PROVEN]
+			invoke sys.out_dec
+			addr.near @a0, j_s_sum_v
+			invoke sys.out_cstr
+			a0 = mem64[ctx + AC_CT_VIOL]
+			invoke sys.out_dec
+			addr.near @a0, j_s_sum_u
+			invoke sys.out_cstr
+			a0 = mem64[ctx + AC_CT_UNPROV]
+			invoke sys.out_dec
+			addr.near @a0, j_s_sum_f
+			invoke sys.out_cstr
+			a0 = mem64[ctx + AC_FIND_LEN]
+			invoke sys.out_dec
+
+			addr.near @a0, j_s_cts
+			invoke sys.out_cstr
+			cnt = mem64[ctx + AC_CT_LEN]
+			idx = 0
+			while idx <u cnt do
+				if idx ~= 0 then
+					a0 = ','
+					invoke sys.out_push_byte
+				end
+				cur = idx
+				cur <<= 6
+				t0 = mem64[ctx + AC_CT_ITEMS]
+				cur += t0
+				addr.near @a0, j_s_ct_st
+				invoke sys.out_cstr
+				t0 = mem64[cur + CTI_STATUS]
+				if t0 == 0 then
+					addr.near @a0, j_s_st_prov
+				elseif t0 == 1 then
+					addr.near @a0, j_s_st_viol
+				else
+					addr.near @a0, j_s_st_unpr
+				end
+				invoke sys.out_cstr
+				addr.near @a0, j_s_ct_mod
+				invoke sys.out_cstr
+				a0 = mem64[cur + CTI_MOD]
+				invoke sys.out_json_cstr
+				addr.near @a0, j_s_ct_sym
+				invoke sys.out_cstr
+				a0 = mem64[cur + CTI_SYM]
+				invoke sys.out_json_cstr
+				addr.near @a0, j_s_ct_file
+				invoke sys.out_cstr
+				a0 = mem64[cur + CTI_FILE]
+				invoke sys.out_json_cstr
+				addr.near @a0, j_s_ct_line
+				invoke sys.out_cstr
+				a0 = mem64[cur + CTI_LINE]
+				invoke sys.out_dec
+				addr.near @a0, j_s_ct_det
+				invoke sys.out_cstr
+				a0 = mem64[cur + CTI_DETAIL]
+				invoke sys.out_json_cstr
+				a0 = '}'
+				invoke sys.out_push_byte
+				idx += 1
+			end
+
+			addr.near @a0, j_s_finds
+			invoke sys.out_cstr
+			cnt = mem64[ctx + AC_FIND_LEN]
+			idx = 0
+			while idx <u cnt do
+				if idx ~= 0 then
+					a0 = ','
+					invoke sys.out_push_byte
+				end
+				cur = idx
+				cur <<= 6
+				t0 = mem64[ctx + AC_FINDINGS]
+				cur += t0
+				addr.near @a0, j_s_fd_file
+				invoke sys.out_cstr
+				a0 = mem64[cur + FD_FILE]
+				if a0 == 0 then
+					addr.near @a0, d_s_in_def
+				end
+				invoke sys.out_json_cstr
+				addr.near @a0, j_s_ct_line
+				invoke sys.out_cstr
+				a0 = mem64[cur + FD_LINE]
+				invoke sys.out_dec
+				addr.near @a0, j_s_fd_rule
+				invoke sys.out_cstr
+				a0 = mem64[cur + FD_RULE]
+				invoke sys.out_json_cstr
+				addr.near @a0, j_s_fd_msg
+				invoke sys.out_cstr
+				a0 = mem64[cur + FD_MSG]
+				invoke sys.out_json_cstr
+
+				t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+				t0 &= sapphire.ADVF_EXPLAIN
+				if t0 ~= 0 then
+					addr.near @a0, j_s_fd_act
+					invoke sys.out_cstr
+					a0 = mem64[cur + FD_ACT]
+					invoke sys.out_json_cstr
+					addr.near @a0, j_s_fd_can
+					invoke sys.out_cstr
+					a0 = mem64[cur + FD_CAN]
+					invoke sys.out_json_cstr
+					addr.near @a0, j_s_fd_evs
+					invoke sys.out_cstr
+					a0 = mem64[cur + FD_EVS]
+					invoke sys.out_json_cstr
+					addr.near @a0, j_s_fd_cs
+					invoke sys.out_cstr
+					a0 = mem64[cur + FD_CS]
+					invoke sys.out_json_cstr
+				end
+				a0 = '}'
+				invoke sys.out_push_byte
+				idx += 1
+			end
+			addr.near @a0, j_s_close
+			invoke sys.out_cstr
+		end
+		ret
+	end
+
+j_s_open_tgt: byte "{\"target\":", 0
+j_s_x86:      byte "x86", 0
+j_s_a64:      byte "aarch64", 0
+j_s_ok:       byte ",\"ok\":", 0
+j_s_true:     byte "true", 0
+j_s_false:    byte "false", 0
+j_s_sum_p:    byte ",\"summary\":{\"proven\":", 0
+j_s_sum_v:    byte ",\"violated\":", 0
+j_s_sum_u:    byte ",\"unproven\":", 0
+j_s_sum_f:    byte ",\"findings\":", 0
+j_s_cts:      byte "},\"contracts\":[", 0
+j_s_ct_st:    byte "{\"status\":", 0
+j_s_st_prov:  byte "\"proven\"", 0
+j_s_st_viol:  byte "\"violated\"", 0
+j_s_st_unpr:  byte "\"unproven\"", 0
+j_s_ct_mod:   byte ",\"module\":", 0
+j_s_ct_sym:   byte ",\"symbol\":", 0
+j_s_ct_file:  byte ",\"file\":", 0
+j_s_ct_line:  byte ",\"line\":", 0
+j_s_ct_det:   byte ",\"detail\":", 0
+j_s_finds:    byte "],\"findings\":[", 0
+j_s_fd_file:  byte "{\"file\":", 0
+j_s_fd_rule:  byte ",\"rule\":", 0
+j_s_fd_msg:   byte ",\"message\":", 0
+j_s_fd_act:   byte ",\"actual\":", 0
+j_s_fd_can:   byte ",\"candidate\":", 0
+j_s_fd_evs:   byte ",\"evidence\":", 0
+j_s_fd_cs:    byte ",\"cost_scope\":", 0
+j_s_close:    byte "]}", 0
 
 d_s_in_def:   byte "<input>", 0
 d_s_c1_lb:    byte ":1 [", 0
