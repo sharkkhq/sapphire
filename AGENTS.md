@@ -18,28 +18,32 @@
 - **Pin-safety & 0-byte import:** Reusable libraries must emit 0 bytes on import (explicit `region` + caller `emit`) and never touch `abi.s5`, `r15` (`sysv_x64`/`darwin_x64`/`win64_x64`), or `x28` (AArch64).
 
 ## Consumer Rules (`std/`, GPU, Hydro)
-- **Reuse `std/` first:** Look up existing modules in `std/manifest.toml`. Prefer unified cross-OS facades (`std/os/{audio,fs,io,net,poll,proc,sync,thread,time,vm,watch,window}.asm`, `std/crypto/random.asm`, `std/host_exe.asm`) and `import "exe/..."` for EXE1.
+- **Reuse `std/` first:** Discover modules & exact APIs with `./sapphire api [--filter <q>]` and `./sapphire api std/<mod>.asm [--json]` (or `std/manifest.toml`). Prefer unified cross-OS facades (`std/os/{audio,fs,io,net,poll,proc,sync,thread,time,vm,watch,window}.asm`, `std/crypto/random.asm`, `std/host_exe.asm`) and `import "exe/..."` for EXE1.
 - **Portable GPU shaders:** Declare `shader compute|vertex|fragment <name> ... end` (0 bytes), lower via `emit <name> as gpu.target`, and `import "std/gpu/backend.asm" as gpu` (`emit gpu.{core,compute,text,gfx}` across AMD RDNA2/3, Adreno A7xx, Apple MSL, Intel Gen9/Gen12/Xe/Xe2, NVIDIA SM30–SM80, SPIR-V). Use `<lbl>.*` and `gpu.*` metadata constants.
-- **Hydro (`.hydro`):** Read `tools/hydro/AGENTS.md` before writing `.hydro` — several `docs/hydro-*.md` roadmap items (`pin`, fixed vectors, `shader vertex`/`fragment`, `texture`, `defer`, `union`, fn pointers) are unimplemented in `./hydro`.
+- **Hydro (`.hydro`):** Read `tools/hydro/AGENTS.md` before writing `.hydro` — ignore older "unimplemented" banners in `docs/hydro-*.md`; `pin`, SIMD vectors, `shader vertex`/`fragment`, `texture`, `defer`, `union`, and typed fn pointers are implemented in `./hydro`.
 
 ## Repository Map
-- `src/` — Self-hosted toolchain (`./sapphire`): assembler, disassembler, ELF64/EXE1 writers, GPU shaders, `check`/`advise`/`--fmt`/`--fix`.
+- `src/` — Self-hosted toolchain (`./sapphire`): assembler, disassembler, ELF64/EXE1 writers, GPU shaders, `api`/`check`/`advise`/`test`/`--json`/`--failures-only`/`--fmt`/`--fix`.
 - `bootstrap/` — C17 Stage-0 seed git submodule (`sharkkhq/kyogre-c17`).
 - `exe/` — Verifiable EXE1 format & libraries git submodule (`sharkkhq/exe`, package `exe`).
 - `std/` — Freestanding (L0/L1/SIMD) and OS/GPU (L2) standard library; live index in `std/manifest.toml`.
 - `tools/hydro/` — Pure-assembly Hydro compiler (`./hydro`, package `hydro`).
-- `tools/defogger/` & `tools/gpu-specgen/` — Pure-assembly CPU/GPU debugger (`./defogger`, package `defogger`) & KHD register table generator.
+- `tools/defogger/` & `tools/gpu-specgen/` — Pure-assembly CPU/GPU debugger & stdio MCP server (`./defogger [--mcp]`, package `defogger`) & KHD register table generator.
+- `skills/` — Token-cheap portable agent skills (`sapphire`, `hydro`, `defogger`).
 - `tools/sapphire_fuzz/`, `examples/`, `tests/`, `docs/`, `sapphire.toml` — Native fuzzer (`fuzz`), showcases (`aquarium`), tiered test runner (`tools/run_suites.py`), specs, workspace packages.
 
 ## Build & Verification
 ```bash
 make                                                                  # Bootstrap & verify byte-identical ./sapphire (s1 == s2)
 ./sapphire build --target <abi> <file.asm> -o <out>                   # Assemble a standalone binary (add --gpu <gpu> for shaders)
+./sapphire api [file.asm] [--filter <q>] [--json]                     # List std/ modules or inspect structs/regions/contracts/hydro FFI
 make check                                                            # Fast parallel verification gate (tools/run_suites.py --tier check)
 make check-full                                                       # Full pre-push gate (ISA --full, gpu, gfx, asan, fuzz, defogger)
 make test-selfhost                                                    # Domain suites: also test-std, test-gpu, test-gfx, test-hydro
-./sapphire check --target sysv_x64,aapcs64 --contracts --lint --fmt <file.asm>  # Strict gate: 0 violated, 0 unproven, 0 findings
+./sapphire check --target sysv_x64,aapcs64 --lint --fmt [--json] <file.asm>  # Strict gate (suppresses [PROVEN] noise; add --contracts for full table, '-' for stdin)
 ./sapphire advise --diff <file.asm>                                   # Preview safe autofixes & formatting; --fix applies
+./sapphire test [path|dir] [--target <abi,...>] [--json]              # Portable native/QEMU test runner
+./defogger --mcp [-g <bin.defogger>]                                  # Pure-assembly stateful MCP stdio server (safe defaults)
 ```
 
 ## Subtree Guides (Read Before Editing)

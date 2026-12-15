@@ -3,7 +3,7 @@
 Inherits root `AGENTS.md` (style, ergonomics, 0-byte import, pin-safety). Rules below govern all `std/` modules.
 
 ## Discovery & Manifest Gate
-- Discover existing modules in `std/manifest.toml` before writing code; never guess paths or reinvent existing codecs, crypto, or OS helpers.
+- Discover existing modules & exact APIs with `./sapphire api [--filter <q>]` and `./sapphire api std/<mod>.asm [--json]` (backed by `std/manifest.toml`); never guess paths or reinvent existing codecs, crypto, or OS helpers.
 - Declare top-level `module_version M, m, p` outside any `region` in every `std/*.asm` file.
 - After adding, removing, or editing any `std/` module, regenerate `std/manifest.toml` and `std/manifest.kidx` via `./sapphire std-manifest --write` (CI enforces `./sapphire std-manifest --check`).
 
@@ -28,6 +28,6 @@ Inherits root `AGENTS.md` (style, ergonomics, 0-byte import, pin-safety). Rules 
 - Portable shaders lower via `std/gpu/shader_ir.asm` into vendor lowerers and `std/gpu/spirv.asm`.
 
 ## Verification
-- **Lint/format on raw module:** `./sapphire check --target sysv_x64,aapcs64 --pin-safe --lint --fmt <file.asm>` (`0 findings`).
-- **Contract proofs (important):** Because `std/*.asm` emits 0 bytes on import, proving `contract` bodies requires running `./sapphire check --target sysv_x64,aapcs64 --contracts` on a harness that declares `pin rt @ sysv_x64:r15, aapcs64:x28` and `emit`s the module's regions.
+- **Lint/format on raw module:** `./sapphire check --target sysv_x64,aapcs64 --pin-safe --lint --fmt [--json] <file.asm>` (`0 findings`).
+- **Contract proofs (important):** Because `std/*.asm` emits 0 bytes on import, validate standalone modules with `--check-unemitted` (`./sapphire check --target sysv_x64,aapcs64 --check-unemitted --failures-only <file.asm>`) or a harness that declares `pin rt @ sysv_x64:r15, aapcs64:x28` and `emit`s the module's regions.
 - **Dual-arch tests:** Add `tests/test_std_<name>.sh` sourcing `tests/test_common.sh` (`run_x64` / `run_a64`) covering 0-byte import, pin-safe contract proofs, runtime vectors, and negative bounds; register it in `tools/run_suites.py` (note: `make test-std` runs only `tests/test_std.sh`). Also run `make test-gpu` / `make test-gfx` when relevant.
