@@ -2531,11 +2531,20 @@ print_contract_line:
 					goto .pcl_done
 				end
 			else
-				movi @t1, sapphire.ADVF_CONTRACTS | sapphire.ADVF_STRICT
 				t0 = flgs
-				t0 &= t1
+				t0 &= sapphire.ADVF_CONTRACTS
 				if t0 == 0 then
-					goto .pcl_done
+					movi @t1, sapphire.ADVF_JSON
+					t0 = flgs
+					t0 &= t1
+					if t0 == 0 then
+						goto .pcl_done
+					end
+					t0 = flgs
+					t0 &= sapphire.ADVF_STRICT
+					if t0 == 0 then
+						goto .pcl_done
+					end
 				end
 			end
 			movi @t1, sapphire.ADVF_JSON
