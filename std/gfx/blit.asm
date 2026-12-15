@@ -1,7 +1,7 @@
 // std/gfx/blit.asm — Layer 1: Freestanding Dual-Arch Premultiplied ARGB8888 2D Compositor
 // Dependencies: none (100% freestanding, zero OS, zero heap, 0 bytes emitted on import)
 // Portable dual-arch (`aapcs64`, `sysv_x64`), pure integer (zero FP/SIMD required).
-// Regions: text, text_op, text_ui (0 bytes emitted on import)
+// Regions: text, text_op, text_ui, text_aspect (0 bytes emitted on import)
 //
 // Pixel format:
 //   - Little-endian u32 = 0xAARRGGBB (memory bytes: B, G, R, A — matches Wayland WL_SHM_FORMAT_ARGB8888 / X11)
@@ -164,6 +164,30 @@ assert Rect.x     == 0
 assert Rect.y     == 4
 assert Rect.w     == 8
 assert Rect.h     == 12
+
+// Aspect-preserving letterbox/pillarbox viewport descriptor (32 bytes, align 4)
+// Caller initializes src_w, src_h, dst_w, dst_h; aspect_viewport_compute fills vp_x, vp_y, vp_w, vp_h.
+struct AspectViewport, layout=c
+	src_w: u32 // hydro: u32
+	src_h: u32 // hydro: u32
+	dst_w: u32 // hydro: u32
+	dst_h: u32 // hydro: u32
+	vp_x:  i32 // hydro: i32
+	vp_y:  i32 // hydro: i32
+	vp_w:  u32 // hydro: u32
+	vp_h:  u32 // hydro: u32
+end
+
+assert AspectViewport.SIZE  == 32
+assert AspectViewport.ALIGN == 4
+assert AspectViewport.src_w == 0
+assert AspectViewport.src_h == 4
+assert AspectViewport.dst_w == 8
+assert AspectViewport.dst_h == 12
+assert AspectViewport.vp_x  == 16
+assert AspectViewport.vp_y  == 20
+assert AspectViewport.vp_w  == 24
+assert AspectViewport.vp_h  == 28
 
 // ---- Routine Contracts ----
 
@@ -594,6 +618,36 @@ contract nine_slice
 	outputs   none
 	clobbers  abi.volatile_gp, flags
 	stack_max 768
+	stack_net 0
+end
+
+// hydro: function aspect_viewport_compute(vp: *AspectViewport)
+// Computes centered aspect-preserving viewport (vp_x, vp_y, vp_w, vp_h) from (src_w, src_h, dst_w, dst_h) (emitted via `emit blit.text_aspect`)
+contract aspect_viewport_compute
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function aspect_unmap_point(vp: *const AspectViewport, win_x: i32, win_y: i32): (i32, i32)
+// Inverse-maps window pixel (win_x, win_y) into clamped source pixel [0, src_w-1] x [0, src_h-1] (emitted via `emit blit.text_aspect`)
+contract aspect_unmap_point
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+// hydro: function aspect_rgba_to_bgra(src_rgba: *const u8, dst_bgra: *u8, vp: *const AspectViewport, letterbox_bgra: u32)
+// Aspect-fit RGBA8888->BGRA8888 blitter with fast 1:1 path, letterbox/pillarbox fill, and Q16 scaling (emitted via `emit blit.text_aspect`)
+contract aspect_rgba_to_bgra
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 224
 	stack_net 0
 end
 
@@ -5437,6 +5491,534 @@ nine_slice:
 			end
 
 			.ns_ret:
+		end
+		ret
+	end
+
+end
+
+// ============================================================================
+// Region: text_aspect (Opt-in <= 4-arg 6-ABI aspect-fit RGBA->BGRA blit & unmap)
+// Self-contained (zero cross-region dependencies).
+// ============================================================================
+
+region text_aspect, align=16
+
+// aspect_viewport_compute(arg0=vp:*AspectViewport)
+aspect_viewport_compute:
+	do
+		let vp @ abi.arg0, sw @ abi.arg1, sh @ abi.arg2, dw @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let dst_h @ abi.s0, lhs @ abi.s1, rhs @ abi.s2
+
+		if vp == 0 then
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2
+			sw:32 = mem32[vp + AspectViewport.src_w]
+			sh:32 = mem32[vp + AspectViewport.src_h]
+			dw:32 = mem32[vp + AspectViewport.dst_w]
+			dst_h:32 = mem32[vp + AspectViewport.dst_h]
+
+			if sw == 0 then
+				goto .av_zero
+			end
+			if sh == 0 then
+				goto .av_zero
+			end
+			if dw == 0 then
+				goto .av_zero
+			end
+			if dst_h == 0 then
+				goto .av_zero
+			end
+
+			// Compare dst_w * src_h vs dst_h * src_w (64-bit unsigned, overflow-free for u32 dims)
+			lhs := dw
+			lhs *= sh
+			rhs := dst_h
+			rhs *= sw
+
+			if lhs >=u rhs then
+				// Pillarbox (or exact aspect fit): vp_h = dst_h, vp_w = (dst_h * src_w) / src_h
+				t0 := sh
+				if_arch aarch64
+					udiv @t1, @rhs, @t0
+				elseif_arch x86_64
+					mov rax, @rhs
+					xor edx, edx
+					div @t0
+					mov @t1, rax
+				end
+				if t1 == 0 then
+					t1 = 1
+				end
+				if t1 >u dw then
+					t1 := dw
+				end
+				t0 := dw
+				t0 -= t1
+				t0 >>= 1
+				mem32[vp + AspectViewport.vp_x] = t0:32
+				t0 = 0
+				mem32[vp + AspectViewport.vp_y] = t0:32
+				mem32[vp + AspectViewport.vp_w] = t1:32
+				mem32[vp + AspectViewport.vp_h] = dst_h:32
+			else
+				// Letterbox: vp_w = dst_w, vp_h = (dst_w * src_h) / src_w
+				t0 := sw
+				if_arch aarch64
+					udiv @t1, @lhs, @t0
+				elseif_arch x86_64
+					mov rax, @lhs
+					xor edx, edx
+					div @t0
+					mov @t1, rax
+				end
+				if t1 == 0 then
+					t1 = 1
+				end
+				if t1 >u dst_h then
+					t1 := dst_h
+				end
+				t0 = 0
+				mem32[vp + AspectViewport.vp_x] = t0:32
+				t0 := dst_h
+				t0 -= t1
+				t0 >>= 1
+				mem32[vp + AspectViewport.vp_y] = t0:32
+				mem32[vp + AspectViewport.vp_w] = dw:32
+				mem32[vp + AspectViewport.vp_h] = t1:32
+			end
+			goto .av_done
+
+			.av_zero:
+			t0 = 0
+			mem32[vp + AspectViewport.vp_x] = t0:32
+			mem32[vp + AspectViewport.vp_y] = t0:32
+			mem32[vp + AspectViewport.vp_w] = t0:32
+			mem32[vp + AspectViewport.vp_h] = t0:32
+
+			.av_done:
+		end
+		ret
+	end
+
+// aspect_unmap_point(arg0=vp:*const AspectViewport, arg1=win_x:i32, arg2=win_y:i32) -> (ret0=src_x:i32, ret1=src_y:i32)
+aspect_unmap_point:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let res0 @ abi.ret0, res1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let sv_vp @ abi.s0, sv_wx @ abi.s1, sv_wy @ abi.s2, sx @ abi.s3, sy @ abi.s4
+
+		if a0 == 0 then
+			res0 = 0
+			res1 = 0
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4
+			sv_vp := a0
+			// Sign-extend win_x, win_y from i32 to i64
+			sv_wx := a1
+			sv_wx <<= 32
+			sv_wx >>>= 32
+			sv_wy := a2
+			sv_wy <<= 32
+			sv_wy >>>= 32
+			sx = 0
+			sy = 0
+
+			t0:32 = mem32[sv_vp + AspectViewport.src_w]
+			t1:32 = mem32[sv_vp + AspectViewport.src_h]
+			if t0 == 0 then
+				goto .au_done
+			end
+			if t1 == 0 then
+				goto .au_done
+			end
+			t0:32 = mem32[sv_vp + AspectViewport.vp_w]
+			t1:32 = mem32[sv_vp + AspectViewport.vp_h]
+			if t0 == 0 then
+				goto .au_done
+			end
+			if t1 == 0 then
+				goto .au_done
+			end
+
+			// Unmap X: rel_x = win_x - vp_x
+			t1:32 = mem32[sv_vp + AspectViewport.vp_x]
+			t1 <<= 32
+			t1 >>>= 32
+			sv_wx -= t1
+			if sv_wx <=s 0 then
+				sx = 0
+			elseif sv_wx >=u t0 then
+				sx:32 = mem32[sv_vp + AspectViewport.src_w]
+				sx -= 1
+			else
+				t1:32 = mem32[sv_vp + AspectViewport.src_w]
+				sv_wx *= t1
+				// sv_wx / t0 (t0 = vp_w > 0)
+				if_arch aarch64
+					udiv @sx, @sv_wx, @t0
+				elseif_arch x86_64
+					mov rax, @sv_wx
+					xor edx, edx
+					div @t0
+					mov @sx, rax
+				end
+				if sx >=u t1 then
+					sx := t1
+					sx -= 1
+				end
+			end
+
+			// Unmap Y: rel_y = win_y - vp_y
+			t0:32 = mem32[sv_vp + AspectViewport.vp_h]
+			t1:32 = mem32[sv_vp + AspectViewport.vp_y]
+			t1 <<= 32
+			t1 >>>= 32
+			sv_wy -= t1
+			if sv_wy <=s 0 then
+				sy = 0
+			elseif sv_wy >=u t0 then
+				sy:32 = mem32[sv_vp + AspectViewport.src_h]
+				sy -= 1
+			else
+				t1:32 = mem32[sv_vp + AspectViewport.src_h]
+				sv_wy *= t1
+				// sv_wy / t0 (t0 = vp_h > 0)
+				if_arch aarch64
+					udiv @sy, @sv_wy, @t0
+				elseif_arch x86_64
+					mov rax, @sv_wy
+					xor edx, edx
+					div @t0
+					mov @sy, rax
+				end
+				if sy >=u t1 then
+					sy := t1
+					sy -= 1
+				end
+			end
+
+			.au_done:
+			res0 := sx
+			res1 := sy
+		end
+		ret
+	end
+
+// aspect_rgba_to_bgra(arg0=src_rgba:*const u8, arg1=dst_bgra:*u8, arg2=vp:*const AspectViewport, arg3=letterbox_bgra:u32)
+aspect_rgba_to_bgra:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_src @ abi.s0, s_dst @ abi.s1, s_cnt @ abi.s2, s_mask @ abi.s3, s_aux @ abi.s4
+
+		if a0 == 0 then
+			ret
+		end
+		if a1 == 0 then
+			ret
+		end
+		if a2 == 0 then
+			ret
+		end
+
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_base: u64, dst_base: u64, sw: u64, sh: u64, dw: u64, dh: u64, vpx: u64, vpy: u64, vpw: u64, vph: u64, bg: u64, step_x: u64, step_y: u64, acc_y: u64, srow_b: u64, drow_b: u64, dy: u64, drow: u64), align 16
+			mem64[stack + frame.src_base] = a0
+			mem64[stack + frame.dst_base] = a1
+			a3:32 := a3:32
+			mem64[stack + frame.bg] = a3
+
+			t0:32 = mem32[a2 + AspectViewport.dst_w]
+			t1:32 = mem32[a2 + AspectViewport.dst_h]
+			if t0 == 0 then
+				goto .ba_done
+			end
+			if t1 == 0 then
+				goto .ba_done
+			end
+			mem64[stack + frame.dw] = t0
+			mem64[stack + frame.dh] = t1
+
+			t0:32 = mem32[a2 + AspectViewport.src_w]
+			t1:32 = mem32[a2 + AspectViewport.src_h]
+			mem64[stack + frame.sw] = t0
+			mem64[stack + frame.sh] = t1
+			if t0 == 0 then
+				goto .ba_fill_all
+			end
+			if t1 == 0 then
+				goto .ba_fill_all
+			end
+
+			t0:32 = mem32[a2 + AspectViewport.vp_w]
+			t1:32 = mem32[a2 + AspectViewport.vp_h]
+			mem64[stack + frame.vpw] = t0
+			mem64[stack + frame.vph] = t1
+			if t0 == 0 then
+				goto .ba_fill_all
+			end
+			if t1 == 0 then
+				goto .ba_fill_all
+			end
+
+			// Validate signed vp_x, vp_y and bounds vp_x + vp_w <= dst_w, vp_y + vp_h <= dst_h
+			t0:32 = mem32[a2 + AspectViewport.vp_x]
+			t0 <<= 32
+			t0 >>>= 32
+			if t0 <s 0 then
+				goto .ba_fill_all
+			end
+			mem64[stack + frame.vpx] = t0
+			t1 = mem64[stack + frame.vpw]
+			t0 += t1
+			t1 = mem64[stack + frame.dw]
+			if t0 >u t1 then
+				goto .ba_fill_all
+			end
+
+			t0:32 = mem32[a2 + AspectViewport.vp_y]
+			t0 <<= 32
+			t0 >>>= 32
+			if t0 <s 0 then
+				goto .ba_fill_all
+			end
+			mem64[stack + frame.vpy] = t0
+			t1 = mem64[stack + frame.vph]
+			t0 += t1
+			t1 = mem64[stack + frame.dh]
+			if t0 >u t1 then
+				goto .ba_fill_all
+			end
+
+			movi @s_mask, 0xFF00FF00
+
+			// Fast 1:1 path: vp_x == 0, vp_y == 0, src_w == dst_w == vp_w, src_h == dst_h == vp_h
+			t0 = mem64[stack + frame.vpx]
+			if t0 == 0 then
+				t0 = mem64[stack + frame.vpy]
+				if t0 == 0 then
+					t0 = mem64[stack + frame.sw]
+					t1 = mem64[stack + frame.dw]
+					if t0 == t1 then
+						t1 = mem64[stack + frame.vpw]
+						if t0 == t1 then
+							t0 = mem64[stack + frame.sh]
+							t1 = mem64[stack + frame.dh]
+							if t0 == t1 then
+								t1 = mem64[stack + frame.vph]
+								if t0 == t1 then
+									s_src = mem64[stack + frame.src_base]
+									s_dst = mem64[stack + frame.dst_base]
+									s_cnt = mem64[stack + frame.dw]
+									s_cnt *= t0
+									while s_cnt ~= 0 do
+										t0:32 = mem32[s_src]
+										t1 := t0
+										t1 &= s_mask
+										a0 := t0
+										a0 &= 0xff
+										a0 <<= 16
+										t1 |= a0
+										t0 >>= 16
+										t0 &= 0xff
+										t1 |= t0
+										mem32[s_dst] = t1:32
+										s_src += 4
+										s_dst += 4
+										s_cnt -= 1
+									end
+									goto .ba_done
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// General scaled + letterbox/pillarbox path (zero overdraw)
+			t0 = mem64[stack + frame.sw]
+			t0 <<= 2
+			mem64[stack + frame.srow_b] = t0
+			t0 = mem64[stack + frame.dw]
+			t0 <<= 2
+			mem64[stack + frame.drow_b] = t0
+
+			// step_x = (src_w << 16) / vp_w
+			s_aux = mem64[stack + frame.sw]
+			s_aux <<= 16
+			t0 = mem64[stack + frame.vpw]
+			if_arch aarch64
+				udiv @t1, @s_aux, @t0
+			elseif_arch x86_64
+				mov rax, @s_aux
+				xor edx, edx
+				div @t0
+				mov @t1, rax
+			end
+			mem64[stack + frame.step_x] = t1
+
+			// step_y = (src_h << 16) / vp_h
+			s_aux = mem64[stack + frame.sh]
+			s_aux <<= 16
+			t0 = mem64[stack + frame.vph]
+			if_arch aarch64
+				udiv @t1, @s_aux, @t0
+			elseif_arch x86_64
+				mov rax, @s_aux
+				xor edx, edx
+				div @t0
+				mov @t1, rax
+			end
+			mem64[stack + frame.step_y] = t1
+			t1 >>= 1
+			mem64[stack + frame.acc_y] = t1
+
+			// 1. Top letterbox rows: [0, vp_y)
+			s_dst = mem64[stack + frame.dst_base]
+			t0 = mem64[stack + frame.vpy]
+			if t0 ~= 0 then
+				s_cnt = mem64[stack + frame.dw]
+				s_cnt *= t0
+				t1 = mem64[stack + frame.bg]
+				while s_cnt ~= 0 do
+					mem32[s_dst] = t1:32
+					s_dst += 4
+					s_cnt -= 1
+				end
+			end
+			mem64[stack + frame.drow] = s_dst
+
+			// 2. Viewport rows: dy in [0, vp_h)
+			t0 = 0
+			mem64[stack + frame.dy] = t0
+			.ba_row_loop:
+			t0 = mem64[stack + frame.dy]
+			t1 = mem64[stack + frame.vph]
+			if t0 >=u t1 then
+				goto .ba_bot_bars
+			end
+
+			// Left pillarbox span: [0, vp_x)
+			s_dst = mem64[stack + frame.drow]
+			s_cnt = mem64[stack + frame.vpx]
+			t1 = mem64[stack + frame.bg]
+			while s_cnt ~= 0 do
+				mem32[s_dst] = t1:32
+				s_dst += 4
+				s_cnt -= 1
+			end
+
+			// Compute source row pointer for sy = min(acc_y >> 16, src_h - 1)
+			t0 = mem64[stack + frame.acc_y]
+			t0 >>= 16
+			t1 = mem64[stack + frame.sh]
+			t1 -= 1
+			if t0 >u t1 then
+				t0 := t1
+			end
+			t1 = mem64[stack + frame.srow_b]
+			s_src := t0
+			s_src *= t1
+			t1 = mem64[stack + frame.src_base]
+			s_src += t1
+
+			// Scaled viewport span: vp_w pixels with Q16 step_x and R<->B swap
+			s_aux = mem64[stack + frame.step_x]
+			s_cnt := s_aux
+			s_cnt >>= 1
+			a1 = mem64[stack + frame.sw]
+			a1 -= 1
+			a2 = mem64[stack + frame.vpw]
+			while a2 ~= 0 do
+				t0 := s_cnt
+				t0 >>= 16
+				if t0 >u a1 then
+					t0 := a1
+				end
+				t0 <<= 2
+				t0:32 = mem32[s_src + t0]
+				t1 := t0
+				t1 &= s_mask
+				a0 := t0
+				a0 &= 0xff
+				a0 <<= 16
+				t1 |= a0
+				t0 >>= 16
+				t0 &= 0xff
+				t1 |= t0
+				mem32[s_dst] = t1:32
+				s_dst += 4
+				s_cnt += s_aux
+				a2 -= 1
+			end
+
+			// Right pillarbox span: [vp_x + vp_w, dst_w)
+			s_cnt = mem64[stack + frame.dw]
+			t0 = mem64[stack + frame.vpx]
+			s_cnt -= t0
+			t0 = mem64[stack + frame.vpw]
+			s_cnt -= t0
+			t1 = mem64[stack + frame.bg]
+			while s_cnt ~= 0 do
+				mem32[s_dst] = t1:32
+				s_dst += 4
+				s_cnt -= 1
+			end
+
+			// Advance row pointer and Q16 Y accumulator
+			t0 = mem64[stack + frame.drow]
+			t1 = mem64[stack + frame.drow_b]
+			t0 += t1
+			mem64[stack + frame.drow] = t0
+			t0 = mem64[stack + frame.acc_y]
+			t1 = mem64[stack + frame.step_y]
+			t0 += t1
+			mem64[stack + frame.acc_y] = t0
+			t0 = mem64[stack + frame.dy]
+			t0 += 1
+			mem64[stack + frame.dy] = t0
+			goto .ba_row_loop
+
+			// 3. Bottom letterbox rows: [vp_y + vp_h, dst_h)
+			.ba_bot_bars:
+			s_cnt = mem64[stack + frame.dh]
+			t0 = mem64[stack + frame.vpy]
+			s_cnt -= t0
+			t0 = mem64[stack + frame.vph]
+			s_cnt -= t0
+			if s_cnt ~= 0 then
+				t0 = mem64[stack + frame.dw]
+				s_cnt *= t0
+				s_dst = mem64[stack + frame.drow]
+				t1 = mem64[stack + frame.bg]
+				while s_cnt ~= 0 do
+					mem32[s_dst] = t1:32
+					s_dst += 4
+					s_cnt -= 1
+				end
+			end
+			goto .ba_done
+
+			.ba_fill_all:
+			s_dst = mem64[stack + frame.dst_base]
+			s_cnt = mem64[stack + frame.dw]
+			t0 = mem64[stack + frame.dh]
+			s_cnt *= t0
+			t1 = mem64[stack + frame.bg]
+			while s_cnt ~= 0 do
+				mem32[s_dst] = t1:32
+				s_dst += 4
+				s_cnt -= 1
+			end
+
+			.ba_done:
 		end
 		ret
 	end
