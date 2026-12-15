@@ -31,19 +31,21 @@ AC_CT_LEN    = 128
 AC_CT_CAP    = 136
 AC_SIZE      = 144
 
-CTI_STATUS    = 0
-CTI_MOD       = 8
-CTI_SYM       = 16
-CTI_FILE      = 24
-CTI_LINE      = 32
-CTI_DETAIL    = 40
-CTI_ACT_CLOB  = 48
-CTI_PEAK_STK  = 56
-CTI_STACK_NET = 64
-CTI_CAUSE_F   = 72
-CTI_CAUSE_L   = 80
-CTI_CAUSE_S   = 88
-CTI_SIZE      = 128
+CTI_STATUS     = 0
+CTI_MOD        = 8
+CTI_SYM        = 16
+CTI_FILE       = 24
+CTI_LINE       = 32
+CTI_DETAIL     = 40
+CTI_CAUSE_FILE = 48
+CTI_CAUSE_LINE = 56
+CTI_CAUSE_SYM  = 64
+CTI_ACT_CLOB   = 72
+CTI_PEAK_STACK = 80
+CTI_STACK_NET  = 88
+CTI_HAS_STATS  = 96
+CTI_REPAIR     = 104
+CTI_SIZE       = 128
 
 contract eval_pure_i64
     inputs    abi.arg0, abi.arg1, state

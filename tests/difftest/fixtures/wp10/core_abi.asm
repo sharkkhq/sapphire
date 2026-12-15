@@ -36,3 +36,15 @@ abi_phys_reg_name:
     end
 .s_x28: byte "x28", 0
 .s_r15: byte "r15", 0
+
+contract inject_cli_pins
+    inputs    state
+    clobbers  abi.volatile_gp, flags
+    stack_max 0
+    stack_net 0
+end
+align 4
+inject_cli_pins:
+    do
+        ret
+    end
