@@ -3739,7 +3739,7 @@ contract _cb_alloc
 								r0 -= ty.RE_ERR_BAD_ARG
 								ret
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hlen: u64, anch: u64, pkind: u64, cand: u64, bmask: u64, sub_inp: u8[40], preq: u8[40]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hlen: u64, anch: u64, pkind: u64, cand: u64, bmask: u64, min_len: u64, max_len: u64, suf_len: u64, win_s: u64, win_e: u64, sub_inp: u8[40], preq: u8[40]), align 16
 								re    := a0
 								cache := a1
 								inp   := a2
@@ -3834,30 +3834,46 @@ contract _cb_alloc
 											t1 = mem64[re + ty.RegexConfig.teddy1_fn]
 										end
 										if t1 ~= 0 then
+											t0:32 = mem32[re + ty.RegexObj.pref_byte]
+											t1 := t0
+											t1 &= 0xFFFF
+											mem64[stack + frame.min_len] = t1
+											t0 >>= 16
+											mem64[stack + frame.max_len] = t0 // w_off
 											.im_eteddy:
 											t0 = mem64[stack + frame.hlen]
 											if pos >=u t0 then
 												r0 = 0
 												goto .done
 											end
+											t0 -= pos
+											t1 = mem64[stack + frame.min_len]
+											if t0 <u t1 then
+												r0 = 0
+												goto .done
+											end
+											a0 := hay
+											a0 += pos
+											t1 = mem64[stack + frame.max_len]
+											a0 += t1
+											a1 := t0
+											a1 -= t1
+											a2 := re
+											a2 += ty.RegexObj.teddy
 											t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
 											if t0 ~= 0 then
 												t1 = mem64[re + ty.RegexConfig.teddy2_fn]
 											else
 												t1 = mem64[re + ty.RegexConfig.teddy1_fn]
 											end
-											a0 := hay
-											a0 += pos
-											a1 = mem64[stack + frame.hlen]
-											a1 -= pos
-											a2 := re
-											a2 += ty.RegexObj.teddy
 											invoke_ind @t1 // advise:contract _cb_scan3
 											mem64[stack + frame.cand] = r0
 											mem64[stack + frame.bmask] = r1
 											if r1 == 0 then
 												t0 = mem64[stack + frame.hlen]
 												t0 -= pos
+												t1 = mem64[stack + frame.max_len]
+												t0 -= t1
 											else
 												t0 := r0
 											end
@@ -3892,59 +3908,52 @@ contract _cb_alloc
 											goto .im_eteddy
 										end
 									end
-									// PREFIX_BYTE / PREFIX_MEM / PREFIX_TEDDY -> Anchored Forward Lazy DFA verify
+									// EXACT_SUFFIX_MEM
 									t1 = mem64[stack + frame.pkind]
-									if t1 >=u ty.PrefKind.PREFIX_BYTE then
-										// Check that required scanner fn is present
-										if t1 == ty.PrefKind.PREFIX_BYTE then
-											t0 = mem64[re + ty.RegexConfig.find_byte_fn]
-										elseif t1 == ty.PrefKind.PREFIX_MEM then
-											t0 = mem64[re + ty.RegexConfig.find_mem_fn]
-										else
-											t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
-											if t0 ~= 0 then
-												t0 = mem64[re + ty.RegexConfig.teddy2_fn]
-											else
-												t0 = mem64[re + ty.RegexConfig.teddy1_fn]
-											end
-										end
+									if t1 == ty.PrefKind.EXACT_SUFFIX_MEM then
+										t0 = mem64[re + ty.RegexConfig.find_mem_fn]
 										if t0 ~= 0 then
-											.im_pref_loop:
+											t0:32 = mem32[re + ty.RegexObj.pref_byte]
+											t1 := t0
+											t1 &= 0xFFFF
+											mem64[stack + frame.min_len] = t1
+											t0 >>= 16
+											mem64[stack + frame.max_len] = t0
+											a0 := re
+											a0 += ty.RegexObj.needle
+											t0 = mem64[a0 + scan.MemNeedle.len]
+											mem64[stack + frame.suf_len] = t0
+											.im_esuf:
 											t0 = mem64[stack + frame.hlen]
 											if pos >=u t0 then
 												r0 = 0
 												goto .done
 											end
-											a0 := hay
-											a0 += pos
-											a1 := t0
-											a1 -= pos
-											t1 = mem64[stack + frame.pkind]
-											if t1 == ty.PrefKind.PREFIX_BYTE then
-												a2:32 = mem32[re + ty.RegexObj.pref_byte]
-												t0 = mem64[re + ty.RegexConfig.find_byte_fn]
-												invoke_ind @t0 // advise:contract _cb_scan3
-											elseif t1 == ty.PrefKind.PREFIX_MEM then
-												a2 := re
-												a2 += ty.RegexObj.needle
-												t0 = mem64[re + ty.RegexConfig.find_mem_fn]
-												invoke_ind @t0 // advise:contract _cb_scan3
-											else
-												a2 := re
-												a2 += ty.RegexObj.teddy
-												t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
-												if t0 ~= 0 then
-													t0 = mem64[re + ty.RegexConfig.teddy2_fn]
-												else
-													t0 = mem64[re + ty.RegexConfig.teddy1_fn]
-												end
-												invoke_ind @t0 // advise:contract _cb_scan3
+											t0 -= pos
+											t1 = mem64[stack + frame.min_len]
+											if t0 <u t1 then
+												r0 = 0
+												goto .done
 											end
+											a3 := pos
+											a3 += t1
+											t0 = mem64[stack + frame.suf_len]
+											a3 -= t0
+											mem64[stack + frame.win_s] = a3 // scan_off
+											a0 := hay
+											a0 += a3
+											a1 = mem64[stack + frame.hlen]
+											a1 -= a3
+											a2 := re
+											a2 += ty.RegexObj.needle
+											t1 = mem64[re + ty.RegexConfig.find_mem_fn]
+											invoke_ind @t1 // advise:contract _cb_scan3
 											mem64[stack + frame.cand] = r0
 											mem64[stack + frame.bmask] = r1
 											if r1 == 0 then
 												t0 = mem64[stack + frame.hlen]
-												t0 -= pos
+												t1 = mem64[stack + frame.win_s]
+												t0 -= t1
 											else
 												t0 := r0
 											end
@@ -3963,38 +3972,157 @@ contract _cb_alloc
 												r0 = 0
 												goto .done
 											end
-											t0 = mem64[stack + frame.cand]
-											pos += t0
-											// Verify at pos with Anchored Forward Lazy DFA (is_match_only = 1)
-											addr_stack @a1, frame.sub_inp
-											mem64[a1 + ty.RegexInput.hay] = hay
-											t0 = mem64[stack + frame.hlen]
-											mem64[a1 + ty.RegexInput.hay_len] = t0
-											mem64[a1 + ty.RegexInput.start_idx] = pos
-											t0 = ty.RE_FLAG_ANCHORED
-											mem32[a1 + ty.RegexInput.flags] = t0:32
-											t0 = mem64[inp + ty.RegexInput.fuel]
-											mem64[a1 + ty.RegexInput.fuel] = t0
-											a0 := cache
-											a2 = 0
-											a3 = 3 // anchored=1 | is_match_only=2
-											invoke _dfa_run_fwd
-											addr_stack @a1, frame.sub_inp
-											t0 = mem64[a1 + ty.RegexInput.fuel]
-											mem64[inp + ty.RegexInput.fuel] = t0
-											if r0 == 1 then
+											// end_cand = scan_off + off + suf_len
+											t0 = mem64[stack + frame.win_s]
+											t1 = mem64[stack + frame.cand]
+											t0 += t1
+											t1 = mem64[stack + frame.suf_len]
+											t0 += t1
+											// win_end = end_cand - min_len
+											t1 := t0
+											a0 = mem64[stack + frame.min_len]
+											t1 -= a0
+											mem64[stack + frame.win_e] = t1
+											// overflow-safe win_start
+											a0 := t0
+											a0 -= pos
+											a1 = mem64[stack + frame.max_len]
+											if a0 >u a1 then
+												t0 -= a1
+											else
+												t0 := pos
+											end
+											mem64[stack + frame.win_s] = t0
+											.im_esuf_ver:
+											t0 = mem64[stack + frame.win_s]
+											t1 = mem64[stack + frame.win_e]
+											if t0 >u t1 then
+												pos := t1
+												pos += 1
+												goto .im_esuf
+											end
+											a0 := re
+											a1 := hay
+											a1 += t0
+											a2 = mem64[stack + frame.hlen]
+											a2 -= t0
+											a3 = 0xFF
+											invoke _pref_teddy_verify
+											if r0 >=s 0 then
+												r0 = 1
 												goto .done
 											end
-											t0 = 0
-											t0 -= _EX_DFA_THRASH
-											if r0 == t0 then
-												goto .im_pike_fallback
+											t0 = mem64[stack + frame.win_s]
+											t0 += 1
+											mem64[stack + frame.win_s] = t0
+											goto .im_esuf_ver
+										end
+									end
+									// PREFIX_BYTE / PREFIX_MEM / PREFIX_TEDDY -> Anchored Forward Lazy DFA verify
+									t1 = mem64[stack + frame.pkind]
+									if t1 >=u ty.PrefKind.PREFIX_BYTE then
+										if t1 <=u ty.PrefKind.PREFIX_TEDDY then
+											// Check that required scanner fn is present
+											if t1 == ty.PrefKind.PREFIX_BYTE then
+												t0 = mem64[re + ty.RegexConfig.find_byte_fn]
+											elseif t1 == ty.PrefKind.PREFIX_MEM then
+												t0 = mem64[re + ty.RegexConfig.find_mem_fn]
+											else
+												t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
+												if t0 ~= 0 then
+													t0 = mem64[re + ty.RegexConfig.teddy2_fn]
+												else
+													t0 = mem64[re + ty.RegexConfig.teddy1_fn]
+												end
 											end
-											if r0 <s 0 then
-												goto .done
+											if t0 ~= 0 then
+												.im_pref_loop:
+												t0 = mem64[stack + frame.hlen]
+												if pos >=u t0 then
+													r0 = 0
+													goto .done
+												end
+												a0 := hay
+												a0 += pos
+												a1 := t0
+												a1 -= pos
+												t1 = mem64[stack + frame.pkind]
+												if t1 == ty.PrefKind.PREFIX_BYTE then
+													a2:32 = mem32[re + ty.RegexObj.pref_byte]
+													t0 = mem64[re + ty.RegexConfig.find_byte_fn]
+													invoke_ind @t0 // advise:contract _cb_scan3
+												elseif t1 == ty.PrefKind.PREFIX_MEM then
+													a2 := re
+													a2 += ty.RegexObj.needle
+													t0 = mem64[re + ty.RegexConfig.find_mem_fn]
+													invoke_ind @t0 // advise:contract _cb_scan3
+												else
+													a2 := re
+													a2 += ty.RegexObj.teddy
+													t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
+													if t0 ~= 0 then
+														t0 = mem64[re + ty.RegexConfig.teddy2_fn]
+													else
+														t0 = mem64[re + ty.RegexConfig.teddy1_fn]
+													end
+													invoke_ind @t0 // advise:contract _cb_scan3
+												end
+												mem64[stack + frame.cand] = r0
+												mem64[stack + frame.bmask] = r1
+												if r1 == 0 then
+													t0 = mem64[stack + frame.hlen]
+													t0 -= pos
+												else
+													t0 := r0
+												end
+												t0 >>= 6
+												t0 += 1
+												a0 := inp
+												a1 := t0
+												invoke _ex_charge_fuel
+												if r0 == 0 then
+													r0 = 0
+													r0 -= ty.RE_ERR_FUEL
+													goto .done
+												end
+												t0 = mem64[stack + frame.bmask]
+												if t0 == 0 then
+													r0 = 0
+													goto .done
+												end
+												t0 = mem64[stack + frame.cand]
+												pos += t0
+												// Verify at pos with Anchored Forward Lazy DFA (is_match_only = 1)
+												addr_stack @a1, frame.sub_inp
+												mem64[a1 + ty.RegexInput.hay] = hay
+												t0 = mem64[stack + frame.hlen]
+												mem64[a1 + ty.RegexInput.hay_len] = t0
+												mem64[a1 + ty.RegexInput.start_idx] = pos
+												t0 = ty.RE_FLAG_ANCHORED
+												mem32[a1 + ty.RegexInput.flags] = t0:32
+												t0 = mem64[inp + ty.RegexInput.fuel]
+												mem64[a1 + ty.RegexInput.fuel] = t0
+												a0 := cache
+												a2 = 0
+												a3 = 3 // anchored=1 | is_match_only=2
+												invoke _dfa_run_fwd
+												addr_stack @a1, frame.sub_inp
+												t0 = mem64[a1 + ty.RegexInput.fuel]
+												mem64[inp + ty.RegexInput.fuel] = t0
+												if r0 == 1 then
+													goto .done
+												end
+												t0 = 0
+												t0 -= _EX_DFA_THRASH
+												if r0 == t0 then
+													goto .im_pike_fallback
+												end
+												if r0 <s 0 then
+													goto .done
+												end
+												pos += 1
+												goto .im_pref_loop
 											end
-											pos += 1
-											goto .im_pref_loop
 										end
 									end
 								end
@@ -4063,7 +4191,7 @@ contract _cb_alloc
 								end
 								ret
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hay: u64, hlen: u64, anch: u64, pkind: u64, cand: u64, bmask: u64, mend: u64, mstart: u64, sub_inp: u8[40], preq: u8[40]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hay: u64, hlen: u64, anch: u64, pkind: u64, cand: u64, bmask: u64, mend: u64, mstart: u64, min_len: u64, max_len: u64, suf_len: u64, win_s: u64, win_e: u64, sub_inp: u8[40], preq: u8[40]), align 16
 								re    := a0
 								cache := a1
 								inp   := a2
@@ -4188,30 +4316,46 @@ contract _cb_alloc
 											t1 = mem64[re + ty.RegexConfig.teddy1_fn]
 										end
 										if t1 ~= 0 then
+											t0:32 = mem32[re + ty.RegexObj.pref_byte]
+											t1 := t0
+											t1 &= 0xFFFF
+											mem64[stack + frame.min_len] = t1
+											t0 >>= 16
+											mem64[stack + frame.max_len] = t0 // w_off
 											.fn_eteddy:
 											t0 = mem64[stack + frame.hlen]
 											if pos >=u t0 then
 												r0 = 0
 												goto .ret_status
 											end
+											t0 -= pos
+											t1 = mem64[stack + frame.min_len]
+											if t0 <u t1 then
+												r0 = 0
+												goto .ret_status
+											end
+											a0 = mem64[stack + frame.hay]
+											a0 += pos
+											t1 = mem64[stack + frame.max_len]
+											a0 += t1
+											a1 := t0
+											a1 -= t1
+											a2 := re
+											a2 += ty.RegexObj.teddy
 											t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
 											if t0 ~= 0 then
 												t1 = mem64[re + ty.RegexConfig.teddy2_fn]
 											else
 												t1 = mem64[re + ty.RegexConfig.teddy1_fn]
 											end
-											a0 = mem64[stack + frame.hay]
-											a0 += pos
-											a1 = mem64[stack + frame.hlen]
-											a1 -= pos
-											a2 := re
-											a2 += ty.RegexObj.teddy
 											invoke_ind @t1 // advise:contract _cb_scan3
 											mem64[stack + frame.cand] = r0
 											mem64[stack + frame.bmask] = r1
 											if r1 == 0 then
 												t0 = mem64[stack + frame.hlen]
 												t0 -= pos
+												t1 = mem64[stack + frame.max_len]
+												t0 -= t1
 											else
 												t0 := r0
 											end
@@ -4249,58 +4393,52 @@ contract _cb_alloc
 											goto .fn_eteddy
 										end
 									end
-									// PREFIX_BYTE / PREFIX_MEM / PREFIX_TEDDY -> Anchored Forward Lazy DFA (no Reverse DFA!)
+									// EXACT_SUFFIX_MEM
 									t1 = mem64[stack + frame.pkind]
-									if t1 >=u ty.PrefKind.PREFIX_BYTE then
-										if t1 == ty.PrefKind.PREFIX_BYTE then
-											t0 = mem64[re + ty.RegexConfig.find_byte_fn]
-										elseif t1 == ty.PrefKind.PREFIX_MEM then
-											t0 = mem64[re + ty.RegexConfig.find_mem_fn]
-										else
-											t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
-											if t0 ~= 0 then
-												t0 = mem64[re + ty.RegexConfig.teddy2_fn]
-											else
-												t0 = mem64[re + ty.RegexConfig.teddy1_fn]
-											end
-										end
+									if t1 == ty.PrefKind.EXACT_SUFFIX_MEM then
+										t0 = mem64[re + ty.RegexConfig.find_mem_fn]
 										if t0 ~= 0 then
-											.fn_pref_loop:
+											t0:32 = mem32[re + ty.RegexObj.pref_byte]
+											t1 := t0
+											t1 &= 0xFFFF
+											mem64[stack + frame.min_len] = t1
+											t0 >>= 16
+											mem64[stack + frame.max_len] = t0
+											a0 := re
+											a0 += ty.RegexObj.needle
+											t0 = mem64[a0 + scan.MemNeedle.len]
+											mem64[stack + frame.suf_len] = t0
+											.fn_esuf:
 											t0 = mem64[stack + frame.hlen]
 											if pos >=u t0 then
 												r0 = 0
 												goto .ret_status
 											end
-											a0 = mem64[stack + frame.hay]
-											a0 += pos
-											a1 := t0
-											a1 -= pos
-											t1 = mem64[stack + frame.pkind]
-											if t1 == ty.PrefKind.PREFIX_BYTE then
-												a2:32 = mem32[re + ty.RegexObj.pref_byte]
-												t0 = mem64[re + ty.RegexConfig.find_byte_fn]
-												invoke_ind @t0 // advise:contract _cb_scan3
-											elseif t1 == ty.PrefKind.PREFIX_MEM then
-												a2 := re
-												a2 += ty.RegexObj.needle
-												t0 = mem64[re + ty.RegexConfig.find_mem_fn]
-												invoke_ind @t0 // advise:contract _cb_scan3
-											else
-												a2 := re
-												a2 += ty.RegexObj.teddy
-												t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
-												if t0 ~= 0 then
-													t0 = mem64[re + ty.RegexConfig.teddy2_fn]
-												else
-													t0 = mem64[re + ty.RegexConfig.teddy1_fn]
-												end
-												invoke_ind @t0 // advise:contract _cb_scan3
+											t0 -= pos
+											t1 = mem64[stack + frame.min_len]
+											if t0 <u t1 then
+												r0 = 0
+												goto .ret_status
 											end
+											a3 := pos
+											a3 += t1
+											t0 = mem64[stack + frame.suf_len]
+											a3 -= t0
+											mem64[stack + frame.win_s] = a3 // scan_off
+											a0 = mem64[stack + frame.hay]
+											a0 += a3
+											a1 = mem64[stack + frame.hlen]
+											a1 -= a3
+											a2 := re
+											a2 += ty.RegexObj.needle
+											t1 = mem64[re + ty.RegexConfig.find_mem_fn]
+											invoke_ind @t1 // advise:contract _cb_scan3
 											mem64[stack + frame.cand] = r0
 											mem64[stack + frame.bmask] = r1
 											if r1 == 0 then
 												t0 = mem64[stack + frame.hlen]
-												t0 -= pos
+												t1 = mem64[stack + frame.win_s]
+												t0 -= t1
 											else
 												t0 := r0
 											end
@@ -4319,42 +4457,164 @@ contract _cb_alloc
 												r0 = 0
 												goto .ret_status
 											end
-											t0 = mem64[stack + frame.cand]
-											pos += t0
-											// Anchored Forward Lazy DFA from pos
-											addr_stack @a1, frame.sub_inp
-											t0 = mem64[stack + frame.hay]
-											mem64[a1 + ty.RegexInput.hay] = t0
-											t0 = mem64[stack + frame.hlen]
-											mem64[a1 + ty.RegexInput.hay_len] = t0
-											mem64[a1 + ty.RegexInput.start_idx] = pos
-											t0 = ty.RE_FLAG_ANCHORED
-											mem32[a1 + ty.RegexInput.flags] = t0:32
-											t0 = mem64[inp + ty.RegexInput.fuel]
-											mem64[a1 + ty.RegexInput.fuel] = t0
-											a0 := cache
-											addr_stack @a2, frame.mend
-											a3 = 1 // anchored=1, is_match_only=0
-											invoke _dfa_run_fwd
-											addr_stack @a1, frame.sub_inp
-											t0 = mem64[a1 + ty.RegexInput.fuel]
-											mem64[inp + ty.RegexInput.fuel] = t0
-											if r0 == 1 then
-												mem64[out + ty.RegexMatch.start] = pos
-												t0 = mem64[stack + frame.mend]
-												mem64[out + ty.RegexMatch.end_off] = t0
+											// end_cand = scan_off + off + suf_len
+											t0 = mem64[stack + frame.win_s]
+											t1 = mem64[stack + frame.cand]
+											t0 += t1
+											t1 = mem64[stack + frame.suf_len]
+											t0 += t1
+											// win_end = end_cand - min_len
+											t1 := t0
+											a0 = mem64[stack + frame.min_len]
+											t1 -= a0
+											mem64[stack + frame.win_e] = t1
+											// overflow-safe win_start
+											a0 := t0
+											a0 -= pos
+											a1 = mem64[stack + frame.max_len]
+											if a0 >u a1 then
+												t0 -= a1
+											else
+												t0 := pos
+											end
+											mem64[stack + frame.win_s] = t0
+											.fn_esuf_ver:
+											t0 = mem64[stack + frame.win_s]
+											t1 = mem64[stack + frame.win_e]
+											if t0 >u t1 then
+												pos := t1
+												pos += 1
+												goto .fn_esuf
+											end
+											a0 := re
+											a1 = mem64[stack + frame.hay]
+											a1 += t0
+											a2 = mem64[stack + frame.hlen]
+											a2 -= t0
+											a3 = 0xFF
+											invoke _pref_teddy_verify
+											if r0 >=s 0 then
+												t0 = mem64[stack + frame.win_s]
+												mem64[out + ty.RegexMatch.start] = t0
+												r0 += t0
+												mem64[out + ty.RegexMatch.end_off] = r0
+												r0 = 1
 												goto .ret_status
 											end
-											t0 = 0
-											t0 -= _EX_DFA_THRASH
-											if r0 == t0 then
-												goto .fn_pike_fallback
+											t0 = mem64[stack + frame.win_s]
+											t0 += 1
+											mem64[stack + frame.win_s] = t0
+											goto .fn_esuf_ver
+										end
+									end
+									// PREFIX_BYTE / PREFIX_MEM / PREFIX_TEDDY -> Anchored Forward Lazy DFA (no Reverse DFA!)
+									t1 = mem64[stack + frame.pkind]
+									if t1 >=u ty.PrefKind.PREFIX_BYTE then
+										if t1 <=u ty.PrefKind.PREFIX_TEDDY then
+											if t1 == ty.PrefKind.PREFIX_BYTE then
+												t0 = mem64[re + ty.RegexConfig.find_byte_fn]
+											elseif t1 == ty.PrefKind.PREFIX_MEM then
+												t0 = mem64[re + ty.RegexConfig.find_mem_fn]
+											else
+												t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
+												if t0 ~= 0 then
+													t0 = mem64[re + ty.RegexConfig.teddy2_fn]
+												else
+													t0 = mem64[re + ty.RegexConfig.teddy1_fn]
+												end
 											end
-											if r0 <s 0 then
-												goto .ret_status
+											if t0 ~= 0 then
+												.fn_pref_loop:
+												t0 = mem64[stack + frame.hlen]
+												if pos >=u t0 then
+													r0 = 0
+													goto .ret_status
+												end
+												a0 = mem64[stack + frame.hay]
+												a0 += pos
+												a1 := t0
+												a1 -= pos
+												t1 = mem64[stack + frame.pkind]
+												if t1 == ty.PrefKind.PREFIX_BYTE then
+													a2:32 = mem32[re + ty.RegexObj.pref_byte]
+													t0 = mem64[re + ty.RegexConfig.find_byte_fn]
+													invoke_ind @t0 // advise:contract _cb_scan3
+												elseif t1 == ty.PrefKind.PREFIX_MEM then
+													a2 := re
+													a2 += ty.RegexObj.needle
+													t0 = mem64[re + ty.RegexConfig.find_mem_fn]
+													invoke_ind @t0 // advise:contract _cb_scan3
+												else
+													a2 := re
+													a2 += ty.RegexObj.teddy
+													t0:32 = mem32[re + ty.RegexObj.pref_use_2mask]
+													if t0 ~= 0 then
+														t0 = mem64[re + ty.RegexConfig.teddy2_fn]
+													else
+														t0 = mem64[re + ty.RegexConfig.teddy1_fn]
+													end
+													invoke_ind @t0 // advise:contract _cb_scan3
+												end
+												mem64[stack + frame.cand] = r0
+												mem64[stack + frame.bmask] = r1
+												if r1 == 0 then
+													t0 = mem64[stack + frame.hlen]
+													t0 -= pos
+												else
+													t0 := r0
+												end
+												t0 >>= 6
+												t0 += 1
+												a0 := inp
+												a1 := t0
+												invoke _ex_charge_fuel
+												if r0 == 0 then
+													r0 = 0
+													r0 -= ty.RE_ERR_FUEL
+													goto .ret_status
+												end
+												t0 = mem64[stack + frame.bmask]
+												if t0 == 0 then
+													r0 = 0
+													goto .ret_status
+												end
+												t0 = mem64[stack + frame.cand]
+												pos += t0
+												// Anchored Forward Lazy DFA from pos
+												addr_stack @a1, frame.sub_inp
+												t0 = mem64[stack + frame.hay]
+												mem64[a1 + ty.RegexInput.hay] = t0
+												t0 = mem64[stack + frame.hlen]
+												mem64[a1 + ty.RegexInput.hay_len] = t0
+												mem64[a1 + ty.RegexInput.start_idx] = pos
+												t0 = ty.RE_FLAG_ANCHORED
+												mem32[a1 + ty.RegexInput.flags] = t0:32
+												t0 = mem64[inp + ty.RegexInput.fuel]
+												mem64[a1 + ty.RegexInput.fuel] = t0
+												a0 := cache
+												addr_stack @a2, frame.mend
+												a3 = 1 // anchored=1, is_match_only=0
+												invoke _dfa_run_fwd
+												addr_stack @a1, frame.sub_inp
+												t0 = mem64[a1 + ty.RegexInput.fuel]
+												mem64[inp + ty.RegexInput.fuel] = t0
+												if r0 == 1 then
+													mem64[out + ty.RegexMatch.start] = pos
+													t0 = mem64[stack + frame.mend]
+													mem64[out + ty.RegexMatch.end_off] = t0
+													goto .ret_status
+												end
+												t0 = 0
+												t0 -= _EX_DFA_THRASH
+												if r0 == t0 then
+													goto .fn_pike_fallback
+												end
+												if r0 <s 0 then
+													goto .ret_status
+												end
+												pos += 1
+												goto .fn_pref_loop
 											end
-											pos += 1
-											goto .fn_pref_loop
 										end
 									end
 								end

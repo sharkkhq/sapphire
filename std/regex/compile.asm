@@ -4820,7 +4820,7 @@ contract _cb_alloc
 					let re @ abi.s0, pat @ abi.s1, plen @ abi.s2, i @ abi.s3, lit_tot @ abi.s4
 					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 					let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pipes: u64, cur_len: u64, min_len: u64, has_meta: u64, cnt: u64, off: u64), align 16
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pipes: u64, cur_len: u64, min_len: u64, max_len: u64, has_meta: u64, cnt: u64, off: u64, max_w: u64, best_w: u64, best_sc: u64), align 16
 						re   := a0
 						pat  := a1
 						plen := a2
@@ -4839,6 +4839,7 @@ contract _cb_alloc
 						t0 = 0
 						mem64[stack + frame.pipes] = t0
 						mem64[stack + frame.cur_len] = t0
+						mem64[stack + frame.max_len] = t0
 						mem64[stack + frame.has_meta] = t0
 						movi @t0, 0xFFFFFFFF
 						mem64[stack + frame.min_len] = t0
@@ -4856,6 +4857,10 @@ contract _cb_alloc
 								a0 = mem64[stack + frame.min_len]
 								if t1 <u a0 then
 									mem64[stack + frame.min_len] = t1
+								end
+								a0 = mem64[stack + frame.max_len]
+								if t1 >u a0 then
+									mem64[stack + frame.max_len] = t1
 								end
 								t1 = mem64[stack + frame.pipes]
 								t1 += 1
@@ -4967,6 +4972,10 @@ contract _cb_alloc
 									if a0 <u a1 then
 										mem64[stack + frame.min_len] = a0
 									end
+									a1 = mem64[stack + frame.max_len]
+									if a0 >u a1 then
+										mem64[stack + frame.max_len] = a0
+									end
 									t1 += 1
 									mem64[stack + frame.cnt] = t1
 									// Allocate lit_arena and lit_entries
@@ -4989,10 +4998,7 @@ contract _cb_alloc
 									mem64[re + rt.RegexObj.lit_entries] = r0
 									t0 = mem64[stack + frame.cnt]
 									mem32[re + rt.RegexObj.lit_count] = t0:32
-									a0 := re
-									a0 += rt.RegexObj.teddy
-									invoke scan.teddy_init
-									// Populate lit_arena, lit_entries, teddy
+									// Populate lit_arena and lit_entries
 									i = 0
 									t0 = 0
 									mem64[stack + frame.off] = t0
@@ -5034,19 +5040,6 @@ contract _cb_alloc
 									mem32[a0 + rt.LitEntry.bucket] = a1:32
 									a3 = 0
 									mem32[a0 + rt.LitEntry.pad0] = a3:32
-									// Add to Teddy table
-									a0 = mem64[re + rt.RegexObj.lit_arena]
-									a0 += t1
-									a2 = mem8[a0]
-									t1 = mem64[stack + frame.cur_len]
-									if t1 >=u 2 then
-										a3 = mem8[a0 + 1]
-									else
-										a3 = 0
-									end
-									a0 := re
-									a0 += rt.RegexObj.teddy
-									invoke scan.teddy_add
 									t0 = mem64[stack + frame.off]
 									t1 = mem64[stack + frame.cur_len]
 									t0 += t1
@@ -5059,13 +5052,231 @@ contract _cb_alloc
 									end
 									goto .tloop
 									.tdone:
+									// For 2 <= cnt <= 8, min_len >= 2, max_len <= 65535:
+									// 1) Check Common Suffix (EXACT_SUFFIX_MEM) FIRST
+									// 2) Otherwise Rarity-Windowed 2-Byte Teddy (EXACT_TEDDY with w_off)
+									t0 = mem64[stack + frame.cnt]
+									t1 = mem64[stack + frame.min_len]
+									a0 = mem64[stack + frame.max_len]
+									movi @a1, 65535
+									if t0 <=u 8 then
+										if t1 >=u 2 then
+											if a0 <=u a1 then
+												// 1) Compute longest common suffix length across all cnt literals (cap 32)
+												lit_tot := t1
+												if lit_tot >u 32 then
+													lit_tot = 32
+												end
+												a0 = mem64[re + rt.RegexObj.lit_entries]
+												a1:32 = mem32[a0 + rt.LitEntry.off]
+												a2:32 = mem32[a0 + rt.LitEntry.len]
+												a3 = mem64[re + rt.RegexObj.lit_arena]
+												a1 += a3
+												a1 += a2
+												mem64[stack + frame.off] = a1 // lit0_end
+												i = 0
+												.suf_loop:
+												if i >=u lit_tot then
+													goto .suf_done
+												end
+												a0 = mem64[stack + frame.off]
+												a0 -= i
+												a0 -= 1
+												t0 = mem8[a0]
+												a1 = 1
+												a2 = mem64[stack + frame.cnt]
+												while a1 <u a2 do
+													a3 := a1
+													a3 <<= 4
+													t1 = mem64[re + rt.RegexObj.lit_entries]
+													a3 += t1
+													t1:32 = mem32[a3 + rt.LitEntry.off]
+													a0:32 = mem32[a3 + rt.LitEntry.len]
+													t1 += a0
+													a0 = mem64[re + rt.RegexObj.lit_arena]
+													t1 += a0
+													t1 -= i
+													t1 -= 1
+													t1 = mem8[t1]
+													if t1 ~= t0 then
+														goto .suf_done
+													end
+													a1 += 1
+												end
+												i += 1
+												goto .suf_loop
+												.suf_done:
+												// Qualifies if (max_len - min_len) <= 16 AND (suf_len >= 3 || (suf_len == 2 && low-freq byte))
+												t0 = mem64[stack + frame.max_len]
+												t1 = mem64[stack + frame.min_len]
+												t0 -= t1
+												if t0 <=u 16 then
+													a2 = 0
+													if i >=u 3 then
+														a2 = 1
+													elseif i == 2 then
+														a0 = mem64[stack + frame.off]
+														addr @a1, scan._byte_freq
+														a0 -= 1
+														t0 = mem8[a0]
+														t0 = mem8[a1 + t0]
+														if t0 <u 160 then
+															a2 = 1
+														end
+														a0 -= 1
+														t0 = mem8[a0]
+														t0 = mem8[a1 + t0]
+														if t0 <u 160 then
+															a2 = 1
+														end
+													end
+													if a2 ~= 0 then
+														a0 := re
+														a0 += rt.RegexObj.needle
+														a1 = mem64[stack + frame.off]
+														a1 -= i
+														a2 := i
+														invoke scan.mem_needle_init
+														t0 = mem64[stack + frame.max_len]
+														t0 <<= 16
+														t1 = mem64[stack + frame.min_len]
+														t0 |= t1
+														mem32[re + rt.RegexObj.pref_byte] = t0:32
+														t0 = 0
+														mem32[re + rt.RegexObj.pref_use_2mask] = t0:32
+														t0 = rt.PrefKind.EXACT_SUFFIX_MEM
+														mem32[re + rt.RegexObj.pref_kind] = t0:32
+														r0 = 1
+														goto .done
+													end
+												end
+
+												// 2) Rarity-Windowed 2-Byte Teddy: pick w_off in 0..min(min_len-2, 30) minimizing freq sum
+												t0 = mem64[stack + frame.min_len]
+												t0 -= 2
+												if t0 >u 30 then
+													t0 = 30
+												end
+												mem64[stack + frame.max_w] = t0
+												t0 = 0
+												mem64[stack + frame.best_w] = t0
+												movi @t0, 0xFFFFFFFF
+												mem64[stack + frame.best_sc] = t0
+												i = 0
+												.wloop:
+												t0 = mem64[stack + frame.max_w]
+												if i >u t0 then
+													goto .wdone
+												end
+												lit_tot = 0
+												a1 = 0
+												a2 = mem64[stack + frame.cnt]
+												addr @a0, scan._byte_freq
+												while a1 <u a2 do
+													a3 := a1
+													a3 <<= 4
+													t0 = mem64[re + rt.RegexObj.lit_entries]
+													a3 += t0
+													t0:32 = mem32[a3 + rt.LitEntry.off]
+													t1 = mem64[re + rt.RegexObj.lit_arena]
+													t0 += t1
+													t0 += i
+													t1 = mem8[t0]
+													t1 = mem8[a0 + t1]
+													lit_tot += t1
+													t1 = mem8[t0 + 1]
+													t1 = mem8[a0 + t1]
+													lit_tot += t1
+													a1 += 1
+												end
+												t0 = mem64[stack + frame.best_sc]
+												if lit_tot <u t0 then
+													mem64[stack + frame.best_sc] = lit_tot
+													mem64[stack + frame.best_w] = i
+												end
+												i += 1
+												goto .wloop
+												.wdone:
+												a0 := re
+												a0 += rt.RegexObj.teddy
+												invoke scan.teddy_init
+												i = 0
+												t0 = mem64[stack + frame.cnt]
+												while i <u t0 do
+													a0 := i
+													a0 <<= 4
+													a1 = mem64[re + rt.RegexObj.lit_entries]
+													a0 += a1
+													a1:32 = mem32[a0 + rt.LitEntry.bucket]
+													t1:32 = mem32[a0 + rt.LitEntry.off]
+													a0 = mem64[re + rt.RegexObj.lit_arena]
+													a0 += t1
+													t1 = mem64[stack + frame.best_w]
+													a0 += t1
+													a2 = mem8[a0]
+													a3 = mem8[a0 + 1]
+													a0 := re
+													a0 += rt.RegexObj.teddy
+													invoke scan.teddy_add
+													i += 1
+													t0 = mem64[stack + frame.cnt]
+												end
+												t0 = mem64[stack + frame.best_w]
+												t0 <<= 16
+												t1 = mem64[stack + frame.min_len]
+												t0 |= t1
+												mem32[re + rt.RegexObj.pref_byte] = t0:32
+												t0 = 1
+												mem32[re + rt.RegexObj.pref_use_2mask] = t0:32
+												t0 = rt.PrefKind.EXACT_TEDDY
+												mem32[re + rt.RegexObj.pref_kind] = t0:32
+												r0 = 1
+												goto .done
+											end
+										end
+									end
+
+									// Fallback: 1-byte Teddy (min_len == 1) or >8 literals / >65535 max_len (w_off = 0)
+									a0 := re
+									a0 += rt.RegexObj.teddy
+									invoke scan.teddy_init
+									i = 0
+									t0 = mem64[stack + frame.cnt]
+									while i <u t0 do
+										a0 := i
+										a0 <<= 4
+										a1 = mem64[re + rt.RegexObj.lit_entries]
+										a0 += a1
+										a1:32 = mem32[a0 + rt.LitEntry.bucket]
+										t1:32 = mem32[a0 + rt.LitEntry.off]
+										a3:32 = mem32[a0 + rt.LitEntry.len]
+										a0 = mem64[re + rt.RegexObj.lit_arena]
+										a0 += t1
+										a2 = mem8[a0]
+										if a3 >=u 2 then
+											a3 = mem8[a0 + 1]
+										else
+											a3 = 0
+										end
+										a0 := re
+										a0 += rt.RegexObj.teddy
+										invoke scan.teddy_add
+										i += 1
+										t0 = mem64[stack + frame.cnt]
+									end
 									t0 = mem64[stack + frame.min_len]
 									if t0 >=u 2 then
 										t1 = 1
+										movi @a0, 65535
+										if t0 >u a0 then
+											t0 := a0
+										end
 									else
 										t1 = 0
+										t0 = 1
 									end
 									mem32[re + rt.RegexObj.pref_use_2mask] = t1:32
+									mem32[re + rt.RegexObj.pref_byte] = t0:32
 									t0 = rt.PrefKind.EXACT_TEDDY
 									mem32[re + rt.RegexObj.pref_kind] = t0:32
 									r0 = 1

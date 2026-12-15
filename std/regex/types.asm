@@ -58,6 +58,7 @@ enum PrefKind
 	PREFIX_BYTE        // required 1-byte prefix -> anchored DFA verify
 	PREFIX_MEM         // required >=2-byte prefix (MemNeedle) -> anchored DFA verify
 	PREFIX_TEDDY       // required multi-literal prefix (TeddyTable) -> anchored DFA verify
+	EXACT_SUFFIX_MEM   // whole pattern is literal alternation with common suffix (MemNeedle + lit list)
 end
 
 // ---- DFA State ID Bit Layout (u32, pre-multiplied by stride) ----
@@ -147,7 +148,7 @@ struct RegexObj, layout=c
 	stride_shift:   u32      // +152 log2(stride)
 	has_look:       u32      // +156 bitmask: bit0=word_bound, bit1=bol_eol
 	pref_kind:      u32      // +160 PREF_*
-	pref_byte:      u32      // +164 single byte for PREF_*_BYTE*
+	pref_byte:      u32      // +164 byte for *_BYTE; min_len|(max_len<<16) for EXACT_SUFFIX_MEM; min_len|(w_off<<16) for EXACT_TEDDY
 	pref_use_2mask: u32      // +168 1 if all Teddy lits have len >= 2
 	lit_count:      u32      // +172 number of LitEntry items
 	lit_entries:    u64      // +176 *LitEntry

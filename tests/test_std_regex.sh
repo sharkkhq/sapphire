@@ -1162,6 +1162,222 @@ main:
 			a0 := h_re
 			invoke re.destroy
 
+			// 34. EXACT_SUFFIX_MEM leftmost-first #1: "a_token|ba_token" on "ba_token" -> [0, 8] (NOT [1, 8]!)
+			a0 = 1
+			a1 = 0
+			a2 = 8
+			a3 = 90
+			invoke set_expect
+			addr @a0, p_suf1
+			a1 = 16
+			addr @a2, h_suf1
+			a3 = 8
+			invoke run_find_case
+
+			// 35. EXACT_SUFFIX_MEM leftmost-first #2: "a_tok_b_tok|a_tok" on "a_tok_b_tok" -> [0, 11] (NOT [0, 5]!)
+			a0 = 1
+			a1 = 0
+			a2 = 11
+			a3 = 91
+			invoke set_expect
+			addr @a0, p_suf2
+			a1 = 17
+			addr @a2, h_suf2
+			a3 = 11
+			invoke run_find_case
+
+			// 36. EXACT_SUFFIX_MEM leftmost-first #3: "ab_x_tok_cd_tok|x_tok" on "ab_x_tok_cd_tok" -> [0, 15] (NOT [3, 8]!)
+			a0 = 1
+			a1 = 0
+			a2 = 15
+			a3 = 92
+			invoke set_expect
+			addr @a0, p_suf3
+			a1 = 21
+			addr @a2, h_suf3
+			a3 = 15
+			invoke run_find_case
+
+			// 37. EXACT_SUFFIX_MEM false suffix miss: "ab_x_tok_cd_tok|x_tok" on "zzzz_tok" -> NO MATCH
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 93
+			invoke set_expect
+			addr @a0, p_suf3
+			a1 = 21
+			addr @a2, h_suf_miss
+			a3 = 8
+			invoke run_find_case
+
+			// 38. EXACT_SUFFIX_MEM hay_len < min_len: "a_token|ba_token" on "a_tok" (len 5 < 7) -> NO MATCH
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 94
+			invoke set_expect
+			addr @a0, p_suf1
+			a1 = 16
+			addr @a2, h_suf_short
+			a3 = 5
+			invoke run_find_case
+
+			// 39. Rarity-windowed 2-byte Teddy (no common suffix):
+			//     "brown_alpha|fox_bravo|the_charlie|dog_delta" on "the quick brown fox jumps over the lazy dog_delta" -> [40, 49]
+			a0 = 1
+			a1 = 40
+			a2 = 49
+			a3 = 95
+			invoke set_expect
+			addr @a0, p_rwin
+			a1 = 43
+			addr @a2, h_rwin
+			a3 = 49
+			invoke run_find_case
+
+			// 40. EXACT_TEDDY hay_len < min_len: "brown_alpha|fox_bravo|the_charlie|dog_delta" on "dog_delt" (len 8 < 9) -> NO MATCH
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 96
+			invoke set_expect
+			addr @a0, p_rwin
+			a1 = 43
+			addr @a2, h_rwin_short
+			a3 = 8
+			invoke run_find_case
+
+			// 41. PROT_NONE guard-page boundary tests for EXACT_SUFFIX_MEM & Rarity-Windowed EXACT_TEDDY
+			movi @a0, 8192
+			invoke osvm.alloc_rw
+			if r0 == 0 then
+				movi @a0, 97
+				invoke fail_code
+			end
+			i := r0 // i = guard_base (callee-saved)
+			a0 := i
+			movi @t0, 4096
+			a0 += t0
+			movi @a1, 4096
+			a2 = osvm.PROT_NONE
+			invoke osvm.protect
+			if r0 <s 0 then
+				movi @a0, 97
+				invoke fail_code
+			end
+
+			// 41a. EXACT_SUFFIX_MEM match right against PROT_NONE: "ba_token" at guard_end - 8
+			a0 := i
+			a0 += 4088
+			addr @a1, h_suf1
+			a2 = 8
+			invoke mem.copy
+			a0 = 1
+			a1 = 0
+			a2 = 8
+			a3 = 97
+			invoke set_expect
+			addr @a0, p_suf1
+			a1 = 16
+			a2 := i
+			a2 += 4088
+			a3 = 8
+			invoke run_find_case
+
+			// 41b. EXACT_SUFFIX_MEM hay_len < min_len at PROT_NONE: "a_tok" at guard_end - 5
+			a0 := i
+			a0 += 4091
+			addr @a1, h_suf_short
+			a2 = 5
+			invoke mem.copy
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 98
+			invoke set_expect
+			addr @a0, p_suf1
+			a1 = 16
+			a2 := i
+			a2 += 4091
+			a3 = 5
+			invoke run_find_case
+
+			// 41c. EXACT_SUFFIX_MEM false suffix at PROT_NONE: "zzzz_tok" at guard_end - 8
+			a0 := i
+			a0 += 4088
+			addr @a1, h_suf_miss
+			a2 = 8
+			invoke mem.copy
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 99
+			invoke set_expect
+			addr @a0, p_suf3
+			a1 = 21
+			a2 := i
+			a2 += 4088
+			a3 = 8
+			invoke run_find_case
+
+			// 41d. Rarity-windowed EXACT_TEDDY match at PROT_NONE: 49-byte haystack at guard_end - 49
+			a0 := i
+			a0 += 4047
+			addr @a1, h_rwin
+			a2 = 49
+			invoke mem.copy
+			a0 = 1
+			a1 = 40
+			a2 = 49
+			a3 = 100
+			invoke set_expect
+			addr @a0, p_rwin
+			a1 = 43
+			a2 := i
+			a2 += 4047
+			a3 = 49
+			invoke run_find_case
+
+			// 41e. Rarity-windowed EXACT_TEDDY exact min_len at PROT_NONE: "dog_delta" (9 bytes) at guard_end - 9
+			a0 := i
+			a0 += 4087
+			addr @a1, h_rwin_exact
+			a2 = 9
+			invoke mem.copy
+			a0 = 1
+			a1 = 0
+			a2 = 9
+			a3 = 101
+			invoke set_expect
+			addr @a0, p_rwin
+			a1 = 43
+			a2 := i
+			a2 += 4087
+			a3 = 9
+			invoke run_find_case
+
+			// 41f. Rarity-windowed EXACT_TEDDY hay_len < min_len at PROT_NONE: "dog_delt" (8 bytes) at guard_end - 8
+			a0 := i
+			a0 += 4088
+			addr @a1, h_rwin_short
+			a2 = 8
+			invoke mem.copy
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			a3 = 102
+			invoke set_expect
+			addr @a0, p_rwin
+			a1 = 43
+			a2 := i
+			a2 += 4088
+			a3 = 8
+			invoke run_find_case
+
+			a0 := i
+			movi @a1, 8192
+			invoke osvm.free
+
 			movi @a0, 1
 			addr @a1, msg_pass
 			movi @a2, 47
@@ -1253,7 +1469,19 @@ p_clear_adj:  byte "((a)|(b))+(c)"
 h_abc_str:    byte "abc"
 p_ab_adj:     byte "(a)+(b)"
 h_aab:        byte "aab"
-msg_pass:     byte "PASS: std/regex all 33 engines & spec-trap OK!\n"
+p_suf1:       byte "a_token|ba_token"
+h_suf1:       byte "ba_token"
+p_suf2:       byte "a_tok_b_tok|a_tok"
+h_suf2:       byte "a_tok_b_tok"
+p_suf3:       byte "ab_x_tok_cd_tok|x_tok"
+h_suf3:       byte "ab_x_tok_cd_tok"
+h_suf_miss:   byte "zzzz_tok"
+h_suf_short:  byte "a_tok"
+p_rwin:       byte "brown_alpha|fox_bravo|the_charlie|dog_delta"
+h_rwin:       byte "the quick brown fox jumps over the lazy dog_delta"
+h_rwin_exact: byte "dog_delta"
+h_rwin_short: byte "dog_delt"
+msg_pass:     byte "PASS: std/regex all 41 engines & spec-trap OK!\n"
 msg_fail:    byte "FAIL: std/regex test failed"
 emit scan.rodata
 emit re.rodata
