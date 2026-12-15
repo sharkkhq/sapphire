@@ -1301,14 +1301,15 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
-			movi @t1, cli.VERB_QUERY
+			t1 = cli.VERB_QUERY
 			if verb == t1 then
 				a0 = t0
 				invoke query.run_query_cmd
 				a0 := r0
 				invoke sys.exit
 			end
-			movi @t1, cli.VERB_SCAFFOLD
+			t1 = cli.VERB_SCAFFOLD >> 16
+			t1 <<= 16
 			if verb == t1 then
 				a0 = t0
 				invoke scaffold.run_scaffold_cmd

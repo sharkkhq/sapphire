@@ -1046,7 +1046,7 @@ _run_query_state:
 			end
 
 			// Allocate QueryStateOut + AdviseCtx and run contract prover silently in query mode
-			movi @a0, advise_contracts.QSO_SIZE
+			a0 = advise_contracts.QSO_SIZE
 			invoke sys.alloc
 			qso = r0
 			mem64[state + sapphire.ST_QUERY_OUT] = qso
@@ -1056,7 +1056,8 @@ _run_query_state:
 			a0 = advise.AC_SIZE
 			invoke sys.alloc
 			mem64[stack + frame.actx] = r0
-			movi @a0, 1024 * advise.FD_SIZE
+			a0 = 1024
+			a0 <<= 6
 			invoke sys.alloc
 			a1 = mem64[stack + frame.actx]
 			mem64[a1 + advise.AC_FINDINGS] = r0

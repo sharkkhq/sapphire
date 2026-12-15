@@ -413,4 +413,37 @@ set -e
 [ "$RC_SCBAD" -ne 0 ] || fail "scaffold contract must reject routine clobbering callee-saved reg"
 ok
 
+echo "=== 10. Hydro semantic CLI parity (hydro api, hydro check --json, stdin '-', --filter) ==="
+HY="${HYDRO:-$ROOT/hydro}"
+if [ -x "$HY" ]; then
+	J_HAPI="$(printf 'export struct Point\n\tx: u64\n\ty: u32\nend\nexport union Word\n\tu: u64\n\tf: f64\nend\nexport const MAGIC: u64 = 77\nexport function add(a: u64, b: u64): u64\n\treturn a + b\nend\n' \
+		| "$HY" api - --json)"
+	python3 - "$J_HAPI" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+by_nm = {x["name"]: x for x in d["items"]}
+assert by_nm["Point"]["kind"] == "struct" and by_nm["Point"]["size"] == 16 and by_nm["Point"]["align"] == 8, by_nm["Point"]
+assert by_nm["Word"]["kind"] == "union" and by_nm["Word"]["size"] == 8, by_nm["Word"]
+assert by_nm["MAGIC"]["kind"] == "const" and by_nm["MAGIC"]["value"] == 77, by_nm["MAGIC"]
+assert by_nm["add"]["kind"] == "function" and by_nm["add"]["params"] == 2 and by_nm["add"]["exported"] is True, by_nm["add"]
+PY
+	ok
+
+	# Hydro api --filter + hydro check --json (pass & fail)
+	J_HOK="$(printf 'export function ok_fn(x: u64): u64\n\treturn x + 1\nend\n' | "$HY" check - --json)"
+	set +e
+	J_HBAD="$(printf 'export function bad_fn(): u64\n\treturn true\nend\n' | "$HY" check - --json 2>/dev/null)"
+	RC_HBAD=$?
+	set -e
+	[ "$RC_HBAD" -ne 0 ] || fail "hydro check --json must exit non-zero on type error"
+	python3 - "$J_HOK" "$J_HBAD" <<'PY'
+import json, sys
+dok = json.loads(sys.argv[1])
+assert dok["ok"] is True and dok["errors"] == 0, dok
+dbad = json.loads(sys.argv[2])
+assert dbad["ok"] is False and dbad["errors"] >= 1 and dbad["error_line"] == 2 and len(dbad["error_message"]) > 0, dbad
+PY
+	ok
+fi
+
 echo "PASS: test_semantic_cli ($PASS checks)"

@@ -180,6 +180,18 @@ contract out_cstr
 	stack_net 0
 end
 
+contract out_json_str
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract out_json_cstr
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract out_ch
 	inputs    abi.arg0, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
@@ -1201,6 +1213,11 @@ diag_err:
 			errs = mem64[state + defs.State.err_cnt]
 			errs += 1
 			mem64[state + defs.State.err_cnt] = errs
+			errs = mem64[state + defs.State.last_err_msg]
+			if errs == 0 then
+				mem64[state + defs.State.last_err_line] = line
+				mem64[state + defs.State.last_err_msg] = msg
+			end
 			src_p = mem64[state + defs.State.src_path]
 			if src_p ~= 0 then
 				a0 = 2
@@ -1398,6 +1415,81 @@ out_cstr:
 			a1 := r0
 			src := s_src
 			invoke out_bytes
+		end
+		ret
+	end
+
+align 4
+out_json_str:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let p @ abi.s0, len @ abi.s1, idx @ abi.s2, chr @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			p = a0
+			len = a1
+			a0 = '"'
+			invoke out_ch
+			idx = 0
+			while idx <u len do
+				chr:32 = mem8[p + idx]
+				if chr:32 == '"' then
+					a0 = '\\'
+					invoke out_ch
+					a0 = '"'
+					invoke out_ch
+				elseif chr:32 == '\\' then
+					a0 = '\\'
+					invoke out_ch
+					a0 = '\\'
+					invoke out_ch
+				elseif chr:32 == 10 then
+					a0 = '\\'
+					invoke out_ch
+					a0 = 'n'
+					invoke out_ch
+				elseif chr:32 == 13 then
+					a0 = '\\'
+					invoke out_ch
+					a0 = 'r'
+					invoke out_ch
+				elseif chr:32 == 9 then
+					a0 = '\\'
+					invoke out_ch
+					a0 = 't'
+					invoke out_ch
+				elseif chr:32 <u 32 then
+					a0 = ' '
+					invoke out_ch
+				else
+					a0 = chr
+					invoke out_ch
+				end
+				idx += 1
+			end
+			a0 = '"'
+			invoke out_ch
+		end
+		ret
+	end
+
+align 4
+out_json_cstr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let s @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			s = a0
+			if s == 0 then
+				a0 = '"'
+				invoke out_ch
+				a0 = '"'
+				invoke out_ch
+			else
+				invoke strlen
+				a1 := r0
+				a0 = s
+				invoke out_json_str
+			end
 		end
 		ret
 	end

@@ -2915,11 +2915,14 @@ diag_err:
 			mem64[state + sapphire.ST_ERR_COUNT] = errs
 			errs = mem64[state + sapphire.ST_DIAG_QUIET]
 			if errs == 0 then
-				errs = mem64[state + sapphire.ST_LAST_ERR_MSG]
-				if errs == 0 then
-					mem64[state + sapphire.ST_LAST_ERR_FILE] = file
-					mem64[state + sapphire.ST_LAST_ERR_LINE] = line
-					mem64[state + sapphire.ST_LAST_ERR_MSG] = msg
+				errs = mem64[state + sapphire.ST_OUT_BUF]
+				if errs ~= 0 then
+					errs = mem64[state + sapphire.ST_LAST_ERR_MSG]
+					if errs == 0 then
+						mem64[state + sapphire.ST_LAST_ERR_FILE] = file
+						mem64[state + sapphire.ST_LAST_ERR_LINE] = line
+						mem64[state + sapphire.ST_LAST_ERR_MSG] = msg
+					end
 				end
 				if file ~= 0 then
 					a0 = 2

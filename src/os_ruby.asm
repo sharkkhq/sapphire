@@ -1182,14 +1182,15 @@ host_main:
 			in_path = mem64[t0 + cli.CFG_IN]
 			out_path = mem64[t0 + cli.CFG_OUT]
 
-			movi @t1, cli.VERB_QUERY
+			t1 = cli.VERB_QUERY
 			if verb == t1 then
 				a0 = t0
 				invoke query.run_query_cmd
 				a0 := r0
 				invoke sys.exit
 			end
-			movi @t1, cli.VERB_SCAFFOLD
+			t1 = cli.VERB_SCAFFOLD >> 16
+			t1 <<= 16
 			if verb == t1 then
 				a0 = t0
 				invoke scaffold.run_scaffold_cmd
@@ -4621,11 +4622,14 @@ diag_err:
 			mem64[state + sapphire.ST_ERR_COUNT] = errs
 			errs = mem64[state + sapphire.ST_DIAG_QUIET]
 			if errs == 0 then
-				errs = mem64[state + sapphire.ST_LAST_ERR_MSG]
-				if errs == 0 then
-					mem64[state + sapphire.ST_LAST_ERR_FILE] = file
-					mem64[state + sapphire.ST_LAST_ERR_LINE] = line
-					mem64[state + sapphire.ST_LAST_ERR_MSG] = msg
+				errs = mem64[state + sapphire.ST_OUT_BUF]
+				if errs ~= 0 then
+					errs = mem64[state + sapphire.ST_LAST_ERR_MSG]
+					if errs == 0 then
+						mem64[state + sapphire.ST_LAST_ERR_FILE] = file
+						mem64[state + sapphire.ST_LAST_ERR_LINE] = line
+						mem64[state + sapphire.ST_LAST_ERR_MSG] = msg
+					end
 				end
 				if file ~= 0 then
 					a0 = 2

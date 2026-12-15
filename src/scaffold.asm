@@ -1437,7 +1437,7 @@ _run_scaffold_contract:
 			// Scope check_contracts to ONLY sym_nm and capture inference stats via ST_QUERY_LINE = -1
 			a0 = sym_nm
 			invoke cli.add_only_syms
-			movi @a0, advise_contracts.QSO_SIZE
+			a0 = advise_contracts.QSO_SIZE
 			invoke sys.alloc
 			qso = r0
 			mem64[state + sapphire.ST_QUERY_OUT] = qso
@@ -1447,7 +1447,8 @@ _run_scaffold_contract:
 			a0 = advise.AC_SIZE
 			invoke sys.alloc
 			mem64[stack + frame.actx] = r0
-			movi @a0, 1024 * advise.FD_SIZE
+			a0 = 1024
+			a0 <<= 6
 			invoke sys.alloc
 			a1 = mem64[stack + frame.actx]
 			mem64[a1 + advise.AC_FINDINGS] = r0

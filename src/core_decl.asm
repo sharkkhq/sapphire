@@ -1019,14 +1019,11 @@ resolve_inc_path:
 			invoke build_variant_cands
 
 			cur_dir = 0
-			t0 = mem64[state + sapphire.ST_BASE_DIR]
-			if t0 ~= 0 then
-				a0:32 = mem8[cur_file]
-				if a0:32 == '-' then
-					a0:32 = mem8[cur_file + 1]
-					if a0:32 == 0 then
-						cur_dir = t0
-					end
+			a0:32 = mem8[cur_file]
+			if a0:32 == '-' then
+				a0:32 = mem8[cur_file + 1]
+				if a0:32 == 0 then
+					cur_dir = mem64[state + sapphire.ST_BASE_DIR]
 				end
 			end
 			if cur_dir == 0 then

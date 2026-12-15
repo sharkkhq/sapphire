@@ -131,6 +131,27 @@ contract host_main
     stack_net 0
 end
 
+contract slice_has_substr_ci
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract emit_check_json
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_net 0
+end
+
+contract run_hydro_api
+	inputs    state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_net 0
+end
+
 // ---- Helpers ----
 
 align 4
@@ -1811,30 +1832,38 @@ host_main:
                             mem64[stack + frame.cmd_mode] = a0
                         else
                             a0 = cur_arg
-                            addr.near @a1, .s_cmd_version
+                            addr.near @a1, .s_cmd_api
                             invoke cstr_eq
-                            if r0 == 0 then
-                                a0 = cur_arg
-                                addr.near @a1, .s_flag_version
-                                invoke cstr_eq
-                            end
-                            if r0 == 0 then
-                                a0 = cur_arg
-                                addr.near @a1, .s_flag_V
-                                invoke cstr_eq
-                            end
                             if r0 ~= 0 then
-                                a0 = defs.CMD_VERSION
+                                a0 = defs.CMD_API
                                 mem64[stack + frame.cmd_mode] = a0
                             else
-                                a0 = 2
-                                addr.near @a1, .s_err_cmd
-                                invoke sys.write_cstr
-                                a0 = 2
-                                addr.near @a1, .s_usage
-                                invoke sys.write_cstr
-                                r0 = 1
-                                goto .done
+                                a0 = cur_arg
+                                addr.near @a1, .s_cmd_version
+                                invoke cstr_eq
+                                if r0 == 0 then
+                                    a0 = cur_arg
+                                    addr.near @a1, .s_flag_version
+                                    invoke cstr_eq
+                                end
+                                if r0 == 0 then
+                                    a0 = cur_arg
+                                    addr.near @a1, .s_flag_V
+                                    invoke cstr_eq
+                                end
+                                if r0 ~= 0 then
+                                    a0 = defs.CMD_VERSION
+                                    mem64[stack + frame.cmd_mode] = a0
+                                else
+                                    a0 = 2
+                                    addr.near @a1, .s_err_cmd
+                                    invoke sys.write_cstr
+                                    a0 = 2
+                                    addr.near @a1, .s_usage
+                                    invoke sys.write_cstr
+                                    r0 = 1
+                                    goto .done
+                                end
                             end
                         end
                     end
@@ -2180,14 +2209,55 @@ host_main:
                     continue
                 end
 
-                // Reject unknown options starting with '-'
+                // --json
+                a0 = cur_arg
+                addr.near @a1, .s_flag_json
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    a0 = 1
+                    mem64[state + defs.State.json_mode] = a0
+                    idx += 1
+                    continue
+                end
+
+                // --filter <SUBSTR> / --filter=<SUBSTR>
+                a0 = cur_arg
+                addr.near @a1, .s_flag_filter
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    idx += 1
+                    if idx >=s s_argc then
+                        a0 = 2
+                        addr.near @a1, .s_err_opt
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
+                    a0 = mem64[s_argv + idx * 8]
+                    mem64[state + defs.State.filter_str] = a0
+                    idx += 1
+                    continue
+                end
+                a0 = cur_arg
+                addr.near @a1, .s_flag_filter_eq
+                invoke cstr_prefix
+                if r0 ~= 0 then
+                    mem64[state + defs.State.filter_str] = r0
+                    idx += 1
+                    continue
+                end
+
+                // Reject unknown options starting with '-' (allow standalone '-' for stdin)
                 a0 = mem8[cur_arg]
                 if a0:32 == 45 then
-                    a0 = 2
-                    addr.near @a1, .s_err_opt
-                    invoke sys.write_cstr
-                    r0 = 1
-                    goto .done
+                    a0 = mem8[cur_arg + 1]
+                    if a0:32 ~= 0 then
+                        a0 = 2
+                        addr.near @a1, .s_err_opt
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
                 end
 
                 // Positional input file (disallowed for version)
@@ -2259,13 +2329,11 @@ host_main:
             // Stage 1: Lex
             invoke lexer.tokenize
             if r0 == 0 then
-                r0 = 1
-                goto .done
+                goto .fail_stage
             end
             a0 = mem64[state + defs.State.err_cnt]
             if a0 ~= 0 then
-                r0 = 1
-                goto .done
+                goto .fail_stage
             end
 
             a0 = mem64[state + defs.State.cmd_mode]
@@ -2279,13 +2347,11 @@ host_main:
             invoke parser.module
             root = r0
             if root == 0 then
-                r0 = 1
-                goto .done
+                goto .fail_stage
             end
             a0 = mem64[state + defs.State.err_cnt]
             if a0 ~= 0 then
-                r0 = 1
-                goto .done
+                goto .fail_stage
             end
             mem64[state + defs.State.root_node] = root
 
@@ -2302,21 +2368,29 @@ host_main:
             a0 = root
             invoke sema.check
             if r0 == 0 then
-                r0 = 1
-                goto .done
+                goto .fail_stage
             end
             a0 = mem64[state + defs.State.err_cnt]
             if a0 ~= 0 then
-                r0 = 1
-                goto .done
+                goto .fail_stage
             end
 
             a0 = mem64[state + defs.State.cmd_mode]
             if a0 == defs.CMD_CHECK then
-                a0 = 1
-                addr.near @a1, .s_ok
-                invoke sys.write_cstr
+                a0 = mem64[state + defs.State.json_mode]
+                if a0 ~= 0 then
+                    a0 = 1
+                    invoke emit_check_json
+                else
+                    a0 = 1
+                    addr.near @a1, .s_ok
+                    invoke sys.write_cstr
+                end
                 r0 = 0
+                goto .done
+            end
+            if a0 == defs.CMD_API then
+                invoke run_hydro_api
                 goto .done
             end
 
@@ -2324,17 +2398,24 @@ host_main:
             a0 = root
             invoke codegen.module
             if r0 == 0 then
-                r0 = 1
-                goto .done
+                goto .fail_stage
             end
             a0 = mem64[state + defs.State.err_cnt]
             if a0 ~= 0 then
-                r0 = 1
-                goto .done
+                goto .fail_stage
             end
 
             // Write emitted .asm to output file or stdout
             invoke write_output
+            goto .done
+
+.fail_stage:
+            a0 = mem64[state + defs.State.json_mode]
+            if a0 ~= 0 then
+                a0 = 0
+                invoke emit_check_json
+            end
+            r0 = 1
 
 .done:
         end
@@ -2356,6 +2437,9 @@ host_main:
 .s_flag_std:       byte "--std", 0
 .s_flag_std_eq:    byte "--std=", 0
 .s_flag_toml:      byte "--toml", 0
+.s_flag_json:      byte "--json", 0
+.s_flag_filter:    byte "--filter", 0
+.s_flag_filter_eq: byte "--filter=", 0
 .s_flag_repro:     byte "--reproducible", 0
 .s_flag_version:   byte "--version", 0
 .s_flag_V:         byte "-V", 0
@@ -2363,6 +2447,7 @@ host_main:
 .s_cmd_lex:        byte "lex", 0
 .s_cmd_parse:      byte "parse", 0
 .s_cmd_check:      byte "check", 0
+.s_cmd_api:        byte "api", 0
 .s_cmd_version:    byte "version", 0
 .s_cmd_test:       byte "test", 0
 .s_abi_aapcs64:    byte "aapcs64", 0
@@ -2391,6 +2476,414 @@ host_main:
     byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>]\n"
     byte "  hydro lex     <in.hydro> [-o, --output <out>]\n"
     byte "  hydro parse   <in.hydro> [-o, --output <out>]\n"
-    byte "  hydro check   <in.hydro> [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>]\n"
+    byte "  hydro check   <in.hydro|-> [--json] [-t, --target ...] [-I, --include <dir>] [-S, --std <dir>]\n"
+    byte "  hydro api     <in.hydro|-> [--filter <SUBSTR>] [--json] [-I, --include <dir>] [-S, --std <dir>]\n"
     byte "  hydro version [--toml] [-S, --std <dir>]\n"
     byte "  hydro -h, --help\n", 0
+
+align 4
+// slice_has_substr_ci(arg0=ptr, arg1=len, arg2=needle_cstr_or_0) -> ret0=1/0
+slice_has_substr_ci:
+	do
+		let ptr @ abi.arg0, len @ abi.arg1, ndl @ abi.arg2
+		let i @ abi.arg3, j @ abi.arg4, idx @ abi.arg5
+		let c1 @ abi.t0, c2 @ abi.t1, res @ abi.ret0
+		if ndl == 0 then
+			res = 1
+			ret
+		end
+		c2:32 = mem8[ndl]
+		if c2:32 == 0 then
+			res = 1
+			ret
+		end
+		i = 0
+		while i <u len do
+			j = 0
+			while ptr == ptr do
+				c2:32 = mem8[ndl + j]
+				if c2:32 == 0 then
+					res = 1
+					ret
+				end
+				idx = i
+				idx += j
+				if idx >=u len then
+					res = 0
+					ret
+				end
+				c1:32 = mem8[ptr + idx]
+				if c1:32 >=u 'A' then
+					if c1:32 <=u 'Z' then
+						c1 += 32
+					end
+				end
+				if c2:32 >=u 'A' then
+					if c2:32 <=u 'Z' then
+						c2 += 32
+					end
+				end
+				if c1:32 ~= c2:32 then
+					break
+				end
+				j += 1
+			end
+			i += 1
+		end
+		res = 0
+		ret
+	end
+
+align 4
+// emit_check_json(arg0=ok_flag) — writes {"file":...,"ok":true|false,"errors":N,...}\n to stdout
+emit_check_json:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
+		let ok_f @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			ok_f = a0
+			t0 = 0
+			mem64[state + defs.State.out_len] = t0
+			addr.near @a0, .hj_open
+			invoke sys.out_cstr
+			a0 = mem64[state + defs.State.src_path]
+			invoke sys.out_json_cstr
+			addr.near @a0, .hj_ok
+			invoke sys.out_cstr
+			if ok_f ~= 0 then
+				addr.near @a0, .hj_true
+			else
+				addr.near @a0, .hj_false
+			end
+			invoke sys.out_cstr
+			addr.near @a0, .hj_errs
+			invoke sys.out_cstr
+			a0 = mem64[state + defs.State.err_cnt]
+			invoke sys.out_u64
+			if ok_f == 0 then
+				t0 = mem64[state + defs.State.last_err_msg]
+				if t0 ~= 0 then
+					addr.near @a0, .hj_eline
+					invoke sys.out_cstr
+					a0 = mem64[state + defs.State.last_err_line]
+					invoke sys.out_u64
+					addr.near @a0, .hj_emsg
+					invoke sys.out_cstr
+					a0 = mem64[state + defs.State.last_err_msg]
+					invoke sys.out_json_cstr
+				end
+			end
+			addr.near @a0, .hj_end
+			invoke sys.out_cstr
+			a0 = 1
+			a1 = mem64[state + defs.State.out_buf]
+			a2 = mem64[state + defs.State.out_len]
+			invoke sys.write_fd
+		end
+		ret
+	end
+.hj_open:  byte "{\"file\":", 0
+.hj_ok:    byte ",\"ok\":", 0
+.hj_true:  byte "true", 0
+.hj_false: byte "false", 0
+.hj_errs:  byte ",\"errors\":", 0
+.hj_eline: byte ",\"error_line\":", 0
+.hj_emsg:  byte ",\"error_message\":", 0
+.hj_end:   byte "}\n", 0
+
+align 4
+// run_hydro_api() -> ret0=0 — dumps typed top-level Hydro symbols from sema Sym/TypeDesc tables
+run_hydro_api:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let idx @ abi.s0, cnt @ abi.s1, symp @ abi.s2, is_j @ abi.s3, any @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(flt: u64, kind: u64, td: u64, fsid: u64, fsp: u64, fany: u64), align 16
+			is_j = mem64[state + defs.State.json_mode]
+			t0 = mem64[state + defs.State.filter_str]
+			mem64[stack + frame.flt] = t0
+			t0 = 0
+			mem64[state + defs.State.out_len] = t0
+			any = 0
+
+			if is_j ~= 0 then
+				addr.near @a0, .ha_j_open
+				invoke sys.out_cstr
+				a0 = mem64[state + defs.State.src_path]
+				invoke sys.out_json_cstr
+				addr.near @a0, .ha_j_items
+				invoke sys.out_cstr
+			else
+				addr.near @a0, .ha_t_hdr
+				invoke sys.out_cstr
+				a0 = mem64[state + defs.State.src_path]
+				invoke sys.out_cstr
+				a0 = 10
+				invoke sys.out_ch
+			end
+
+			cnt = mem64[state + defs.State.sym_cnt]
+			idx = 1
+			.rha_lp:
+			if idx >u cnt then
+				goto .rha_done
+			end
+			a0 = idx
+			invoke sema.sym_ptr
+			symp = r0
+			// Top-level scope only (scope == 0)
+			t0:32 = mem32[symp + defs.Sym.scope]
+			if t0:32 ~= 0 then
+				idx += 1
+				goto .rha_lp
+			end
+			t0:32 = mem32[symp + defs.Sym.kind]
+			mem64[stack + frame.kind] = t0
+			// Only public/structural top-level kinds
+			if t0 == defs.SYMK_FIELD then
+				idx += 1
+				goto .rha_lp
+			end
+			if t0 == defs.SYMK_PARAM then
+				idx += 1
+				goto .rha_lp
+			end
+			if t0 == defs.SYMK_LOCAL then
+				idx += 1
+				goto .rha_lp
+			end
+			if t0 == defs.SYMK_ENUM_VAR then
+				idx += 1
+				goto .rha_lp
+			end
+			if t0 == defs.SYMK_IMPORT_FUNC then
+				idx += 1
+				goto .rha_lp
+			end
+			if t0 == defs.SYMK_NONE then
+				idx += 1
+				goto .rha_lp
+			end
+
+			// Apply optional --filter
+			a0 = mem64[symp + defs.Sym.name_ptr]
+			a1 = mem64[symp + defs.Sym.name_len]
+			a2 = mem64[stack + frame.flt]
+			invoke slice_has_substr_ci
+			if r0 == 0 then
+				idx += 1
+				goto .rha_lp
+			end
+
+			if is_j ~= 0 then
+				if any ~= 0 then
+					a0 = ','
+					invoke sys.out_ch
+				end
+				any = 1
+				addr.near @a0, .ha_j_kind
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.kind]
+				match t0
+					when defs.SYMK_STRUCT then
+						t1:32 = mem32[symp + defs.Sym.flags]
+						t1 &= defs.SFLG_UNION
+						if t1 ~= 0 then
+							addr.near @a0, .ha_k_union
+						else
+							addr.near @a0, .ha_k_struct
+						end
+					when defs.SYMK_ENUM then
+						addr.near @a0, .ha_k_enum
+					when defs.SYMK_FUNC then
+						addr.near @a0, .ha_k_func
+					when defs.SYMK_METHOD then
+						addr.near @a0, .ha_k_meth
+					when defs.SYMK_CONST then
+						addr.near @a0, .ha_k_const
+					when defs.SYMK_TYPE_ALIAS then
+						addr.near @a0, .ha_k_type
+					when defs.SYMK_PIN then
+						addr.near @a0, .ha_k_pin
+					when defs.SYMK_SHADER then
+						addr.near @a0, .ha_k_shader
+					when defs.SYMK_MODULE then
+						addr.near @a0, .ha_k_mod
+					else
+						addr.near @a0, .ha_k_other
+				end
+				invoke sys.out_cstr
+				addr.near @a0, .ha_j_nm
+				invoke sys.out_cstr
+				a0 = mem64[symp + defs.Sym.name_ptr]
+				a1 = mem64[symp + defs.Sym.name_len]
+				invoke sys.out_json_str
+
+				t1:32 = mem32[symp + defs.Sym.flags]
+				t0 = t1
+				movi @a0, defs.SFLG_EXPORT | defs.SFLG_EXPORT_C
+				t0 &= a0
+				if t0 ~= 0 then
+					addr.near @a0, .ha_j_exp
+					invoke sys.out_cstr
+				end
+
+				t0 = mem64[stack + frame.kind]
+				if t0 == defs.SYMK_STRUCT then
+					a0:32 = mem32[symp + defs.Sym.type_id]
+					invoke sema.type_ptr
+					mem64[stack + frame.td] = r0
+					addr.near @a0, .ha_j_size
+					invoke sys.out_cstr
+					a1 = mem64[stack + frame.td]
+					a0:32 = mem32[a1 + defs.TypeDesc.size]
+					invoke sys.out_u64
+					addr.near @a0, .ha_j_align
+					invoke sys.out_cstr
+					a1 = mem64[stack + frame.td]
+					a0:32 = mem32[a1 + defs.TypeDesc.align]
+					invoke sys.out_u64
+				elseif t0 == defs.SYMK_FUNC then
+					addr.near @a0, .ha_j_params
+					invoke sys.out_cstr
+					a0 = mem64[symp + defs.Sym.val]
+					invoke sys.out_u64
+				elseif t0 == defs.SYMK_CONST then
+					addr.near @a0, .ha_j_val
+					invoke sys.out_cstr
+					a0 = mem64[symp + defs.Sym.val]
+					invoke sys.out_u64
+				end
+				a0 = '}'
+				invoke sys.out_ch
+			else
+				// Compact text mode
+				t1:32 = mem32[symp + defs.Sym.flags]
+				t0 = t1
+				movi @a0, defs.SFLG_EXPORT | defs.SFLG_EXPORT_C
+				t0 &= a0
+				if t0 ~= 0 then
+					addr.near @a0, .ha_t_exp
+					invoke sys.out_cstr
+				end
+				t0 = mem64[stack + frame.kind]
+				match t0
+					when defs.SYMK_STRUCT then
+						t1:32 = mem32[symp + defs.Sym.flags]
+						t1 &= defs.SFLG_UNION
+						if t1 ~= 0 then
+							addr.near @a0, .ha_t_union
+						else
+							addr.near @a0, .ha_t_struct
+						end
+					when defs.SYMK_ENUM then
+						addr.near @a0, .ha_t_enum
+					when defs.SYMK_FUNC then
+						addr.near @a0, .ha_t_func
+					when defs.SYMK_METHOD then
+						addr.near @a0, .ha_t_meth
+					when defs.SYMK_CONST then
+						addr.near @a0, .ha_t_const
+					when defs.SYMK_TYPE_ALIAS then
+						addr.near @a0, .ha_t_type
+					when defs.SYMK_PIN then
+						addr.near @a0, .ha_t_pin
+					when defs.SYMK_SHADER then
+						addr.near @a0, .ha_t_shader
+					when defs.SYMK_MODULE then
+						addr.near @a0, .ha_t_mod
+					else
+						addr.near @a0, .ha_t_other
+				end
+				invoke sys.out_cstr
+				a0 = mem64[symp + defs.Sym.name_ptr]
+				a1 = mem64[symp + defs.Sym.name_len]
+				invoke sys.out_bytes
+				t0 = mem64[stack + frame.kind]
+				if t0 == defs.SYMK_STRUCT then
+					a0:32 = mem32[symp + defs.Sym.type_id]
+					invoke sema.type_ptr
+					mem64[stack + frame.td] = r0
+					addr.near @a0, .ha_t_sz
+					invoke sys.out_cstr
+					a1 = mem64[stack + frame.td]
+					a0:32 = mem32[a1 + defs.TypeDesc.size]
+					invoke sys.out_u64
+					addr.near @a0, .ha_t_al
+					invoke sys.out_cstr
+					a1 = mem64[stack + frame.td]
+					a0:32 = mem32[a1 + defs.TypeDesc.align]
+					invoke sys.out_u64
+					a0 = ')'
+					invoke sys.out_ch
+				elseif t0 == defs.SYMK_FUNC then
+					addr.near @a0, .ha_t_ar
+					invoke sys.out_cstr
+					a0 = mem64[symp + defs.Sym.val]
+					invoke sys.out_u64
+					a0 = ')'
+					invoke sys.out_ch
+				elseif t0 == defs.SYMK_CONST then
+					addr.near @a0, .ha_t_eq
+					invoke sys.out_cstr
+					a0 = mem64[symp + defs.Sym.val]
+					invoke sys.out_u64
+				end
+				a0 = 10
+				invoke sys.out_ch
+			end
+
+			idx += 1
+			goto .rha_lp
+
+			.rha_done:
+			if is_j ~= 0 then
+				addr.near @a0, .ha_j_end
+				invoke sys.out_cstr
+			end
+			a0 = 1
+			a1 = mem64[state + defs.State.out_buf]
+			a2 = mem64[state + defs.State.out_len]
+			invoke sys.write_fd
+			r0 = 0
+		end
+		ret
+	end
+.ha_j_open:   byte "{\"file\":", 0
+.ha_j_items:  byte ",\"items\":[", 0
+.ha_j_kind:   byte "{\"kind\":", 0
+.ha_k_struct: byte "\"struct\"", 0
+.ha_k_union:  byte "\"union\"", 0
+.ha_k_enum:   byte "\"enum\"", 0
+.ha_k_func:   byte "\"function\"", 0
+.ha_k_meth:   byte "\"method\"", 0
+.ha_k_const:  byte "\"const\"", 0
+.ha_k_type:   byte "\"type\"", 0
+.ha_k_pin:    byte "\"pin\"", 0
+.ha_k_shader: byte "\"shader\"", 0
+.ha_k_mod:    byte "\"import\"", 0
+.ha_k_other:  byte "\"symbol\"", 0
+.ha_j_nm:     byte ",\"name\":", 0
+.ha_j_exp:    byte ",\"exported\":true", 0
+.ha_j_size:   byte ",\"size\":", 0
+.ha_j_align:  byte ",\"align\":", 0
+.ha_j_params: byte ",\"params\":", 0
+.ha_j_val:    byte ",\"value\":", 0
+.ha_j_end:    byte "]}\n", 0
+.ha_t_hdr:    byte "# ", 0
+.ha_t_exp:    byte "export ", 0
+.ha_t_struct: byte "struct ", 0
+.ha_t_union:  byte "union ", 0
+.ha_t_enum:   byte "enum ", 0
+.ha_t_func:   byte "function ", 0
+.ha_t_meth:   byte "method ", 0
+.ha_t_const:  byte "const ", 0
+.ha_t_type:   byte "type ", 0
+.ha_t_pin:    byte "pin ", 0
+.ha_t_shader: byte "shader ", 0
+.ha_t_mod:    byte "import ", 0
+.ha_t_other:  byte "symbol ", 0
+.ha_t_sz:     byte " (size=", 0
+.ha_t_al:     byte ", align=", 0
+.ha_t_ar:     byte " (params=", 0
+.ha_t_eq:     byte " = ", 0

@@ -42,6 +42,7 @@ CMD_PARSE       = 2
 CMD_CHECK       = 3
 CMD_VERSION     = 4
 CMD_TEST        = 5
+CMD_API         = 6
 
 // ---- Target ABI Modes (for emitted .asm metadata / const if target.abi) ----
 ABI_PORTABLE    = 0
@@ -148,6 +149,10 @@ struct State, layout=c
     defer_cnt:       u64
     defer_cap:       u64
     pin_head:        u64
+    json_mode:       u64
+    last_err_line:   u64
+    last_err_msg:    u64
+    filter_str:      u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
