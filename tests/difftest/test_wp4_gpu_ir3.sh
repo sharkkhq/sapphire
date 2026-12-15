@@ -37,7 +37,7 @@ for abi in aapcs64 sysv_x64; do
     ./bootstrap/sapphire advise --target "$abi" --contracts "$TMP/wp4_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
-    if [ "$cnt" -ne 63 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
+    if [ "$cnt" -ne 68 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
         echo "FAIL: WP4 strict contracts on $abi (proven=$cnt)"
         cat "$TMP/adv_strict_${abi}.txt"
         exit 1

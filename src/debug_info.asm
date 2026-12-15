@@ -483,6 +483,12 @@ contract parse_hydro_comment
 	stack_max 384
 	stack_net 0
 end
+contract scan_mod_hydro_comments
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
 contract intern_hydro_file
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0
@@ -3655,6 +3661,10 @@ write_defogger_file:
 					a0 = sv3
 					invoke sys.strlen
 					sv4 = r0
+					a0 = mem64[sv2 + sapphire.MOD_PATH]
+					a1 = sv3
+					a2 = sv4
+					invoke scan_mod_hydro_comments
 				end
 				a0 = sv3
 				a1 = sv4
@@ -5380,6 +5390,82 @@ emit_dir_entry:
 
 _hc_s_loc:   byte "@loc ", 0
 _hc_s_local: byte "@hydro-local ", 0
+
+// scan_mod_hydro_comments(arg0=asm_file_cstr, arg1=src_ptr, arg2=src_len)
+// Scans module source lines for `// @loc ...` and `// @hydro-local ...` comments.
+scan_mod_hydro_comments:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let src @ abi.s0, lim @ abi.s1, cur @ abi.s2, ln @ abi.s3, eol @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_file: u64), align 16
+			mem64[stack + frame.f_file] = a0
+			src = a1
+			cur = a1
+			lim = a1
+			lim += a2
+			ln = 1
+			while cur <u lim do
+				eol = cur
+				while eol <u lim do
+					t0 = mem8[eol]
+					if t0:32 == 10 then
+						break
+					end
+					eol += 1
+				end
+				// Skip leading whitespace on line
+				a0 = cur
+				while a0 <u eol do
+					t0 = mem8[a0]
+					if t0:32 ~= ' ' then
+						if t0:32 ~= 9 then
+							break
+						end
+					end
+					a0 += 1
+				end
+				// Check "//"
+				t1 = eol
+				t1 -= a0
+				if t1 >=u 4 then
+					t0 = mem8[a0]
+					if t0:32 == '/' then
+						t0 = mem8[a0 + 1]
+						if t0:32 == '/' then
+							a0 += 2
+							while a0 <u eol do
+								t0 = mem8[a0]
+								if t0:32 ~= ' ' then
+									if t0:32 ~= 9 then
+										break
+									end
+								end
+								a0 += 1
+							end
+							if a0 <u eol then
+								t0 = mem8[a0]
+								if t0:32 == '@' then
+									a2 = a0
+									a3 = eol
+									a3 -= a0
+									a0 = mem64[stack + frame.f_file]
+									a1 = ln
+									invoke parse_hydro_comment
+								end
+							end
+						end
+					end
+				end
+				cur = eol
+				if cur <u lim then
+					cur += 1
+				end
+				ln += 1
+			end
+		end
+		ret
+	end
 
 // parse_hydro_comment(arg0=asm_file_cstr, arg1=asm_line, arg2=ptr, arg3=len)
 // Captures `// @loc <file>:<line>` and

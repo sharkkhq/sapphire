@@ -11,19 +11,19 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. 6-ABI Pin-Safe Contract Proofs (ShaderIr2 + 5 Bindless Backends) ==="
 cat > "$TMP/chk_v2.asm" << 'EOF'
 import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/spirv.asm" as spv
-import "std/gpu/apple/msl.asm" as msl
-import "std/gpu/amd/rdna.asm" as rdna
-import "std/gpu/adreno/ir3.asm" as ir3
-import "std/gpu/intel/eu.asm" as eu
+import "std/gpu/spirv_v2.asm" as spv2
+import "std/gpu/apple/msl_v2.asm" as msl2
+import "std/gpu/amd/rdna_v2.asm" as rdna2
+import "std/gpu/adreno/ir3_v2.asm" as ir3_2
+import "std/gpu/intel/eu_v2.asm" as eu2
 
 pin rt @ sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28, win64_a64:x28, darwin_a64:x28
 emit shir.text
-emit spv.text_v2
-emit msl.text
-emit rdna.text_v2
-emit ir3.text_v2
-emit eu.text
+emit spv2.text
+emit msl2.text
+emit rdna2.text
+emit ir3_2.text
+emit eu2.text
 EOF
 
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -38,11 +38,11 @@ import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
 import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/spirv.asm" as spv
-import "std/gpu/apple/msl.asm" as msl
-import "std/gpu/amd/rdna.asm" as rdna
-import "std/gpu/adreno/ir3.asm" as ir3
-import "std/gpu/intel/eu.asm" as eu
+import "std/gpu/spirv_v2.asm" as spv2
+import "std/gpu/apple/msl_v2.asm" as msl2
+import "std/gpu/amd/rdna_v2.asm" as rdna2
+import "std/gpu/adreno/ir3_v2.asm" as ir3_2
+import "std/gpu/intel/eu_v2.asm" as eu2
 
 org 0x400000
 emit elf.wx_data(entry=_start, text_end=text_end, data_end=file_end, mem_end=file_end)
@@ -238,7 +238,7 @@ _start:
 
 			// 1. SPIR-V 1.5 bindless -> write to stdout for spirv-val!
 			a0 := sv1
-			invoke spv.lower_v2
+			invoke spv2.lower_v2
 			if r0 <=s 0 then
 				a0 = 1
 				invoke osproc.exit
@@ -250,7 +250,7 @@ _start:
 
 			// 2. Apple MSL 3.1 bindless
 			a0 := sv1
-			invoke msl.lower_v2
+			invoke msl2.lower_v2
 			if r0 <=s 0 then
 				a0 = 2
 				invoke osproc.exit
@@ -258,7 +258,7 @@ _start:
 
 			// 3. AMD RDNA2/3 bindless + NONUNIFORM waterfall
 			a0 := sv1
-			invoke rdna.lower_v2
+			invoke rdna2.lower_v2
 			if r0 <=s 0 then
 				a0 = 3
 				invoke osproc.exit
@@ -266,7 +266,7 @@ _start:
 
 			// 4. Adreno ir3 bindless + register spilling (34 live > 28 GPRs)
 			a0 := sv1
-			invoke ir3.lower_v2
+			invoke ir3_2.lower_v2
 			if r0 <=s 0 then
 				a0 = 4
 				invoke osproc.exit
@@ -279,7 +279,7 @@ _start:
 
 			// 5. Intel Xe bindless
 			a0 := sv1
-			invoke eu.lower_v2
+			invoke eu2.lower_v2
 			if r0 <=s 0 then
 				a0 = 6
 				invoke osproc.exit
@@ -291,11 +291,11 @@ _start:
 	end
 
 emit shir.text
-emit spv.text_v2
-emit msl.text
-emit rdna.text_v2
-emit ir3.text_v2
-emit eu.text
+emit spv2.text
+emit msl2.text
+emit rdna2.text
+emit ir3_2.text
+emit eu2.text
 emit osproc.text
 emit osio.text
 align 4096

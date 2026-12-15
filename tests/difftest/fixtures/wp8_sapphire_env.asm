@@ -35,7 +35,13 @@ ST_DFG_SHCAP    = 320
 ST_PMAP_OLD      = 328
 ST_PMAP_NEW      = 336
 ST_PMAP_LEN      = 344
-ST_SIZE          = 352
+ST_DFG_HLOCS     = 352
+ST_DFG_HLOC_LEN  = 360
+ST_DFG_HLOC_CAP  = 368
+ST_DFG_HLOCALS   = 376
+ST_DFG_HLOCAL_LEN = 384
+ST_DFG_HLOCAL_CAP = 392
+ST_SIZE          = 400
 
 // Compact Module (32 bytes)
 MOD_SIZE = 32
@@ -49,6 +55,7 @@ RG_FROM_IMP = 72
 RG_SIZE     = 80
 
 // Compact SymKind & Symbol (88 bytes)
+SYM_LABEL         = 0
 SYM_CONST         = 1
 SYM_ALIAS         = 2
 SYM_EXTERN        = 3

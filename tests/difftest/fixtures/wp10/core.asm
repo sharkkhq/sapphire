@@ -100,6 +100,17 @@ contract find_ordinary_sym
     stack_max 64
     stack_net 0
 end
+contract parse_file_tokens
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    clobbers  abi.volatile_gp, flags
+    stack_max 0
+    stack_net 0
+end
+align 4
+parse_file_tokens:
+    do
+        ret
+    end
 align 4
 find_ordinary_sym:
     do

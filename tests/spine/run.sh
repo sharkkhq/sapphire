@@ -154,7 +154,7 @@ EOF
 for abi in aapcs64 sysv_x64; do
     out="$("$KY" check --target "$abi" --contracts "$TMP/check_sys.asm")"
     summary="$(printf '%s\n' "$out" | grep '^# check summary:' || true)"
-    if ! printf '%s\n' "$summary" | grep -q '68 proven, 0 violated, 0 unproven, 0 findings'; then
+    if ! printf '%s\n' "$summary" | grep -q '70 proven, 0 violated, 0 unproven, 0 findings'; then
         echo "FAIL [check $abi src/sys.asm]: unexpected summary: $summary"
         printf '%s\n' "$out" | tail -n 30
         exit 1

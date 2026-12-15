@@ -28,13 +28,13 @@ EOF
 for abi in sysv_x64 aapcs64; do
     out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp8_contracts.asm")"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] debug_info\.' || true)"
-    if [ "$cnt" -ne 38 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL: WP8 strict contracts on $abi (got $cnt/38):"
+    if [ "$cnt" -ne 42 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+        echo "FAIL: WP8 strict contracts on $abi (got $cnt/42):"
         printf '%s\n' "$out"
         exit 1
     fi
 done
-echo "  PASS: WP8 strict contracts: 38/38 debug_info.* PROVEN (0 findings) on both sysv_x64 and aapcs64"
+echo "  PASS: WP8 strict contracts: 42/42 debug_info.* PROVEN (0 findings) on both sysv_x64 and aapcs64"
 
 # 2. Standalone portable ELF64 driver calling debug_info.sha256_compute on stdin (up to 2 MiB) and writing 32-byte digest to stdout
 cat > "$TMP/sha256_driver.asm" <<'EOF'

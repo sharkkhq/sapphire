@@ -42,6 +42,12 @@ contract read_file
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract read_file_ex
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1, abi.arg3
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract mmap_anon
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -919,12 +925,23 @@ dep_record:
 // read_file(arg0=path) -> ret0=buf (NUL terminated, 0 on error), ret1=len
 read_file:
 	do
+		let a1 @ abi.arg1
+		a1 = 0
+		tail_invoke read_file_ex
+	end
+
+// read_file_ex(arg0=path, arg1=tmp_mmap_mode) -> ret0=buf (0 on error), ret1=len, arg2=mmap_cap (0 if arena-allocated)
+read_file_ex:
+	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let res0 @ abi.ret0, res1 @ abi.ret1
 		let fd @ abi.s0, buf @ abi.s1, cap @ abi.s2, total @ abi.s3, path @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sbuf: u8[3584], sv_buf: u64, sv_cap: u64, sv_own: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sbuf: u8[3584], sv_buf: u64, sv_cap: u64, sv_own: u64, sv_tmp: u64), align 16
 			path = a0
+			mem64[stack + frame.sv_tmp] = a1
+			t0 = 0
+			mem64[stack + frame.sv_cap] = t0
 			if_abi darwin_a64
 				mov x1, @path
 				mov x0, sapphire.AT_FDCWD
@@ -953,6 +970,7 @@ read_file:
 			if res0 <s 0 then
 				res0 = 0
 				res1 = 0
+				a3 = 0
 				goto .rf_ret
 			end
 			fd = res0
@@ -1036,28 +1054,31 @@ read_file:
 				goto .rf_done
 			end
 
-			// Large file (>= 3584 B): reuse pooled ST_LEX_SCRATCH if available, else temporary mmap_anon (256 KiB, doubling)
-			t0 = mem64[state + sapphire.ST_OUT_BUF]
-			if t0 ~= 0 then
-				movi @a1, sapphire.ST_LEX_SCRATCH
-				a1 += state
-				a2 = 0
-				movi @a3, 262144
-				while a2 <u 64 do
-					t0 = mem64[a1 + a2]
-					if t0 ~= 0 then
-						t1 = a2
-						t1 += 8
-						t1 = mem64[a1 + t1]
-						if t1 >=u a3 then
-							cap = t1
-							res0 = t0
-							t0 = 0
-							mem64[stack + frame.sv_own] = t0
-							goto .rf_big_copy
+			// Large file (>= 3584 B): reuse pooled ST_LEX_SCRATCH if available (arena mode only), else temporary mmap_anon (256 KiB, doubling)
+			t0 = mem64[stack + frame.sv_tmp]
+			if t0 == 0 then
+				t0 = mem64[state + sapphire.ST_OUT_BUF]
+				if t0 ~= 0 then
+					movi @a1, sapphire.ST_LEX_SCRATCH
+					a1 += state
+					a2 = 0
+					movi @a3, 262144
+					while a2 <u 64 do
+						t0 = mem64[a1 + a2]
+						if t0 ~= 0 then
+							t1 = a2
+							t1 += 8
+							t1 = mem64[a1 + t1]
+							if t1 >=u a3 then
+								cap = t1
+								res0 = t0
+								t0 = 0
+								mem64[stack + frame.sv_own] = t0
+								goto .rf_big_copy
+							end
 						end
+						a2 += 16
 					end
-					a2 += 16
 				end
 			end
 			movi @cap, 262144
@@ -1165,6 +1186,14 @@ read_file:
 				mov eax, sapphire.SYS_CLOSE
 				syscall
 			end
+			t0 = mem64[stack + frame.sv_tmp]
+			if t0 ~= 0 then
+				// Temporary mmap mode: return owned mmap_anon buffer directly (zero permanent arena copy!)
+				t0 = 0
+				mem8[buf + total] = t0
+				mem64[stack + frame.sv_cap] = cap
+				goto .rf_done
+			end
 			a0 = total
 			a0 += 1
 			invoke alloc
@@ -1204,6 +1233,7 @@ read_file:
 			end
 			res0 = buf
 			res1 = total
+			a3 = mem64[stack + frame.sv_cap]
 			goto .rf_ret
 
 			.rf_err_unmap:
@@ -1229,6 +1259,7 @@ read_file:
 			end
 			res0 = 0
 			res1 = 0
+			a3 = 0
 			.rf_ret:
 		end
 		ret

@@ -2563,7 +2563,7 @@ parse_include_ex:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_args @ abi.s0, s_norm @ abi.s1, s_bname @ abi.s2, s_mid @ abi.s3, s_tmp @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(caller_mid: u64, src_ptr: u64, src_len: u64, err0: u64, sv_reg: u64, sv_exp: u64, toks: u64, ntoks: u64, tok_cap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(caller_mid: u64, src_ptr: u64, src_len: u64, src_cap: u64, err0: u64, sv_reg: u64, sv_exp: u64, toks: u64, ntoks: u64, tok_cap: u64), align 16
 			s_args = a0
 			t0 = mem64[state + sapphire.ST_CUR_MOD]
 			mem64[stack + frame.caller_mid] = t0
@@ -2667,15 +2667,34 @@ parse_include_ex:
 				goto .pi_mod_lp
 			end
 
-			// Read source file
+			// Read source file (temporary mmap when MOD_SRC is unused -> saves ~5+ MiB permanent arena RSS)
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			a1 = 0
+			if t0 ~= 0 then
+				t0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
+				t1 = mem64[state + sapphire.ST_LIST_PATH]
+				t0 |= t1
+				t1 = mem64[state + sapphire.ST_COLLECT_ADV]
+				t0 |= t1
+				t1 = mem64[state + sapphire.ST_EMBED_SRC]
+				t0 |= t1
+				t1 = mem64[state + sapphire.ST_OUT_FMT]
+				if t1 == sapphire.FMT_EXE then
+					t0 |= 1
+				end
+				if t0 == 0 then
+					a1 = 1
+				end
+			end
 			a0 = mem64[s_args + PIA_PATH]
-			invoke sys.read_file
+			invoke sys.read_file_ex
 			if r0 == 0 then
 				addr.near @a2, _pi_m_read
 				goto .pi_diag_fail
 			end
 			mem64[stack + frame.src_ptr] = r0
 			mem64[stack + frame.src_len] = r1
+			mem64[stack + frame.src_cap] = a3
 
 			// Register module
 			t0 = mem64[state + sapphire.ST_MOD_LEN]
@@ -2697,7 +2716,12 @@ parse_include_ex:
 			mem64[r0 + sapphire.MOD_PATH] = t0
 			mem64[r0 + sapphire.MOD_NORM] = s_norm
 			mem64[r0 + sapphire.MOD_NAME] = s_tmp
-			t0 = mem64[stack + frame.src_ptr]
+			t0 = mem64[stack + frame.src_cap]
+			if t0 ~= 0 then
+				t0 = 0
+			else
+				t0 = mem64[stack + frame.src_ptr]
+			end
 			mem64[r0 + sapphire.MOD_SRC] = t0
 			t0 = 1
 			mem64[r0 + sapphire.MOD_IN_STACK] = t0
@@ -2741,6 +2765,14 @@ parse_include_ex:
 				mem64[stack + frame.ntoks] = r1
 				t0 = 0
 				mem64[stack + frame.tok_cap] = t0
+			end
+			// Release temporary source mmap immediately after lexing (tokens already own strndup'd text)
+			a1 = mem64[stack + frame.src_cap]
+			if a1 ~= 0 then
+				a0 = mem64[stack + frame.src_ptr]
+				invoke sys.munmap_anon
+				t0 = 0
+				mem64[stack + frame.src_cap] = t0
 			end
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			t1 = mem64[stack + frame.err0]
@@ -2790,6 +2822,13 @@ parse_include_ex:
 			invoke parse_file_tokens
 			t1 = mem64[stack + frame.tok_cap]
 			if t1 ~= 0 then
+				movi @t0, 524288
+				if t1 >u t0 then
+					a0 = mem64[stack + frame.toks]
+					a1 = t1
+					invoke sys.munmap_anon
+					goto .pi_scratch_done
+				end
 				movi @a2, sapphire.ST_LEX_SCRATCH
 				a2 += state
 				a3 = 0

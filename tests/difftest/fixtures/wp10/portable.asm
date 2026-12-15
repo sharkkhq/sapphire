@@ -2,6 +2,7 @@
 pin state @ sysv_x64:r15, aapcs64:x28
 include once "tests/difftest/fixtures/wp10_env.asm" as sapphire
 include once "tests/difftest/fixtures/wp10/sys.asm" as sys
+include once "tests/difftest/fixtures/wp10/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp10/shdr.asm" as shdr
 include once "tests/difftest/fixtures/wp10/core.asm" as core
 include once "tests/difftest/fixtures/wp10/core_abi.asm" as core_abi

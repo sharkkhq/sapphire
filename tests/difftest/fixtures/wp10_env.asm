@@ -50,6 +50,7 @@ ST_ADV_FLAGS       = 496
 ST_LEX_SCRATCH     = 440
 ST_DO_SCRATCH      = 496
 ST_DO_SCRATCH_CAP  = 496
+ST_FUZZ_COV        = 504
 ST_WP10_SIZE       = 512
 
 // Compact RegRec (128 bytes)

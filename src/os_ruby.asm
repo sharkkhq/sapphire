@@ -1978,6 +1978,12 @@ contract read_file
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract read_file_ex
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1, abi.arg3
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract mmap_anon
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -2547,6 +2553,17 @@ write_fd:
 				nw = 0
 			end
 			.wfd_ret:
+		end
+		ret
+	end
+
+align 4
+read_file_ex:
+	do
+		let a3 @ abi.arg3
+		frame save abi.lr, align 16
+			invoke read_file
+			a3 = 0
 		end
 		ret
 	end
