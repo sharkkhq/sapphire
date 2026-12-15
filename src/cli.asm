@@ -97,6 +97,7 @@ OPT_QEMU             = 56
 OPT_ONLY             = 57
 OPT_PIN              = 58
 OPT_BASE_DIR         = 59
+OPT_SEARCH           = 60
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -943,7 +944,7 @@ apply_extra_val_opt:
 				when OPT_KEY, OPT_PUBKEY, OPT_FILTER then
 					mem64[cfg + CFG_KEY] = val
 					r0 = PARSE_OK
-				when OPT_TRUST, OPT_REQ_TRUST, OPT_QEMU then
+				when OPT_TRUST, OPT_REQ_TRUST, OPT_QEMU, OPT_SEARCH then
 					mem64[cfg + CFG_TRUST] = val
 					r0 = PARSE_OK
 				when OPT_SOURCE_ROOT then
@@ -1417,6 +1418,7 @@ str_o_std_pin:      byte "--std-pin", 0
 str_o_pin:          byte "--pin", 0
 str_o_base_dir:     byte "--base-dir", 0
 str_o_fix_ct:       byte "--fix-contracts", 0
+str_o_search:       byte "--search", 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
@@ -1466,7 +1468,7 @@ msg_usage:
 	byte "  sapphire status <file-or-dir> [--toml] [--source-root <DIR>] [-S <DIR>]\n"
 	byte "  sapphire update <file-or-dir> [--dry-run] [--verify-contracts] [--out-dir <DIR>] [--source-root <DIR>] [--allow-major] [-S <DIR>]\n"
 	byte "  sapphire test [path|dir] [--target <ABI>[,<ABI>...]] [--filter <SUBSTR>] [--qemu <PATH>] [--keep-tmp] [--json]\n"
-	byte "  sapphire api [file.asm] [--filter <SUBSTR>] [--json] [-S <DIR>]\n"
+	byte "  sapphire api [file.asm] [--filter <SUBSTR>] [--search <SUBSTR>] [--json] [-S <DIR>]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
 	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
@@ -1624,6 +1626,7 @@ opt_tbl:
 	qword OPT_ONLY,          0,   str_o_only - opt_tbl,     OF_VAL,       VB_ADV
 	qword OPT_PIN,           0,   str_o_pin - opt_tbl,      OF_VAL,       VB_ADV
 	qword OPT_BASE_DIR,      0,   str_o_base_dir - opt_tbl, OF_VAL,       VB_ASM
+	qword OPT_SEARCH,        0,   str_o_search - opt_tbl,   OF_VAL,       VERB_API
 	qword OPT_HIDE,      'H', str_o_hide - opt_tbl,      OF_VAL,          VB_ADV
 	qword OPT_FORMAT,    'f', str_o_format - opt_tbl,    OF_VAL,          VERB_DISASM
 	qword OPT_BITS,      'b', str_o_bits - opt_tbl,      OF_VAL,          VERB_DISASM

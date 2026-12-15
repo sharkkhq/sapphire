@@ -4,7 +4,7 @@
 // Internal Parameter Records & Shared Context Layouts
 // ============================================================================
 
-// PrintContractLineArgs (112 bytes, module-private)
+// PrintContractLineArgs (120 bytes, module-private)
 struct PrintContractLineArgs
 	ctx:        u64
 	status:     u64
@@ -20,8 +20,9 @@ struct PrintContractLineArgs
 	peak_stack: u64
 	stack_net:  u64
 	has_stats:  u64
+	repair:     u64
 end
-assert PrintContractLineArgs.SIZE == 112
+assert PrintContractLineArgs.SIZE == 120
 PCLA_CTX        = PrintContractLineArgs.ctx
 PCLA_STATUS     = PrintContractLineArgs.status
 PCLA_MOD        = PrintContractLineArgs.mod
@@ -36,6 +37,7 @@ PCLA_ACT_CLOB   = PrintContractLineArgs.act_clob
 PCLA_PEAK_STACK = PrintContractLineArgs.peak_stack
 PCLA_STACK_NET  = PrintContractLineArgs.stack_net
 PCLA_HAS_STATS  = PrintContractLineArgs.has_stats
+PCLA_REPAIR     = PrintContractLineArgs.repair
 PCLA_SIZE       = PrintContractLineArgs.SIZE
 
 // PushFindingArgs (72 bytes, module-private adapter for advise.push_finding)
@@ -498,6 +500,20 @@ contract sym_matches_only
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 256
+	stack_net 0
+end
+
+contract lift_gp_mask_portable
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract try_build_contract_repair
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract cc_step_a64_mem
@@ -2597,6 +2613,8 @@ print_contract_line:
 				mem64[a2 + advise.CTI_STACK_NET] = t0
 				t0 = mem64[args + PCLA_HAS_STATS]
 				mem64[a2 + advise.CTI_HAS_STATS] = t0
+				t0 = mem64[args + PCLA_REPAIR]
+				mem64[a2 + advise.CTI_REPAIR] = t0
 				a1 += 1
 				mem64[ctx + advise.AC_CT_LEN] = a1
 				goto .pcl_done
@@ -2830,7 +2848,7 @@ check_callback_vtables:
 		if t0 == 0 then
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], pcla: u8[112], pfa: u8[72], stmt_len: u64, smod: u64, sname: u64, boff: u64, chk_cnt: u64, dst: u64, esz: u64, items: u64, icnt: u64, iidx: u64, cb_ct: u64, rep_mod: u64, rep_sym: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], pcla: u8[120], pfa: u8[72], stmt_len: u64, smod: u64, sname: u64, boff: u64, chk_cnt: u64, dst: u64, esz: u64, items: u64, icnt: u64, iidx: u64, cb_ct: u64, rep_mod: u64, rep_sym: u64), align 16
 			ctx = a0
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			mem64[stack + frame.stmt_len] = t0
@@ -3028,6 +3046,7 @@ check_callback_vtables:
 				mem64[stack + frame.pcla + PCLA_PEAK_STACK] = t0
 				mem64[stack + frame.pcla + PCLA_STACK_NET] = t0
 				mem64[stack + frame.pcla + PCLA_HAS_STATS] = t0
+				mem64[stack + frame.pcla + PCLA_REPAIR] = t0
 				mem64[stack + frame.pcla + PCLA_CTX] = ctx
 				t0 = mem64[stack + frame.rep_mod]
 				mem64[stack + frame.pcla + PCLA_MOD] = t0
@@ -8205,11 +8224,11 @@ align 4
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_eval_and_report:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, sb @ abi.s2, det @ abi.s3, mod_nm @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pcla: u8[112], pfa: u8[72], perm_r: u64, perm_v: u64, bad_r: u64, bad_v: u64, bad_f: u64, bad_sm: u64, msg: u64, act: u64, can: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pcla: u8[120], pfa: u8[72], perm_r: u64, perm_v: u64, bad_r: u64, bad_v: u64, bad_f: u64, bad_sm: u64, msg: u64, act: u64, can: u64), align 16
 			ccc = a0
 			cd = mem64[ccc + CCC_CD]
 			t0 = 0
@@ -8220,6 +8239,7 @@ cc_eval_and_report:
 			mem64[stack + frame.pcla + PCLA_PEAK_STACK] = t0
 			mem64[stack + frame.pcla + PCLA_STACK_NET] = t0
 			mem64[stack + frame.pcla + PCLA_HAS_STATS] = t0
+			mem64[stack + frame.pcla + PCLA_REPAIR] = t0
 
 			// Step limit check
 			t0 = mem64[ccc + CCC_STEPS]
@@ -8736,6 +8756,15 @@ cc_eval_and_report:
 			t0 = 1
 			mem64[stack + frame.pcla + PCLA_HAS_STATS] = t0
 
+			// Compute safe portable repair suggestion (and FixEdits when --fix-contracts is set)
+			a0 = ccc
+			a1 = mem64[stack + frame.bad_r]
+			a2 = mem64[stack + frame.bad_v]
+			a3 = mem64[stack + frame.bad_f]
+			a4 = mem64[stack + frame.bad_sm]
+			invoke try_build_contract_repair
+			mem64[stack + frame.pcla + PCLA_REPAIR] = r0
+
 			a0 = mem64[cd + sapphire.CT_MOD]
 			invoke core.mod_ptr
 			mod_nm = mem64[r0 + sapphire.MOD_NAME]
@@ -9201,6 +9230,554 @@ sym_matches_only:
 		ret
 	end
 
+align 4
+// lift_gp_mask_portable(arg0=gp_mask, arg1=flags_bit) -> ret0=cstr (or 0 if non-volatile/non-portable reg present)
+lift_gp_mask_portable:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let mask @ abi.s0, flg @ abi.s1, sb @ abi.s2, tbl @ abi.s3, any @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vol_m: u64, abi_id: u64, extra_m: u64), align 16
+			mask = a0
+			flg = a1
+			any = 0
+
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == 0 then
+				t1 = mem64[state + sapphire.ST_ARCH]
+				if t1 == sapphire.ARCH_AARCH64 then
+					t0 = sapphire.ABI_AAPCS64
+				else
+					t0 = sapphire.ABI_SYSV_X64
+				end
+			end
+			mem64[stack + frame.abi_id] = t0
+
+			// Select volatile mask, extra-volatile mask, and role table
+			if t0 == sapphire.ABI_WIN64_X64 then
+				movi @t1, 0x0F07
+				mem64[stack + frame.vol_m] = t1
+				t1 = 0
+				mem64[stack + frame.extra_m] = t1
+				addr.near @tbl, tbl_lift_win64
+			elseif t0 == sapphire.ABI_SYSV_X64 then
+				movi @t1, 0x0FC7
+				mem64[stack + frame.vol_m] = t1
+				t1 = 0
+				mem64[stack + frame.extra_m] = t1
+				addr.near @tbl, tbl_lift_sysv
+			elseif t0 == sapphire.ABI_DARWIN_X64 then
+				movi @t1, 0x0FC7
+				mem64[stack + frame.vol_m] = t1
+				t1 = 0
+				mem64[stack + frame.extra_m] = t1
+				addr.near @tbl, tbl_lift_sysv
+			else
+				// AArch64: x0..x17 volatile (0x0003FFFF); x6..x8,x11..x17 extra (0x0003F9C0)
+				movi @t1, 0x0003FFFF
+				mem64[stack + frame.vol_m] = t1
+				movi @t1, 0x0003F9C0
+				mem64[stack + frame.extra_m] = t1
+				addr.near @tbl, tbl_lift_a64
+			end
+
+			// Hard safety check: reject any non-volatile / callee-saved / platform-reserved register
+			t0 = mem64[stack + frame.vol_m]
+			t0 = ~t0
+			t0 &= mask
+			if t0 ~= 0 then
+				r0 = 0
+				goto .lmp_ret
+			end
+
+			if mask == 0 then
+				if flg == 0 then
+					addr.near @r0, d_s_ct_none
+					goto .lmp_ret
+				end
+			end
+
+			invoke advise.sb_begin
+			sb = r0
+
+			if mask ~= 0 then
+				// Collapse to abi.volatile_gp if full volatile mask or any extra AArch64 volatile reg is used
+				t0 = mem64[stack + frame.vol_m]
+				t1 = mem64[stack + frame.extra_m]
+				t1 &= mask
+				if mask == t0 then
+					addr.near @a0, d_s_ct_volgp
+					invoke advise.sb_cstr
+					any = 1
+				elseif t1 ~= 0 then
+					addr.near @a0, d_s_ct_volgp
+					invoke advise.sb_cstr
+					any = 1
+				else
+					// Popcount: if >= 7 volatile GP bits, prefer canonical abi.volatile_gp
+					t0 = mask
+					t1 = 0
+					while t0 ~= 0 do
+						a0 = t0
+						a0 &= 1
+						t1 += a0
+						t0 >>= 1
+					end
+					if t1 >=u 7 then
+						addr.near @a0, d_s_ct_volgp
+						invoke advise.sb_cstr
+						any = 1
+					else
+						// Walk role table: (bit_mask, name_rel_off)
+						.lmp_tbl_lp:
+						t0 = mem64[tbl]
+						if t0 == 0 then
+							goto .lmp_tbl_done
+						end
+						t1 = mask
+						t1 &= t0
+						if t1 ~= 0 then
+							t1 = t0
+							t1 = ~t1
+							mask &= t1
+							if any ~= 0 then
+								addr.near @a0, d_s_ct_comma
+								invoke advise.sb_cstr
+							end
+							a0 = mem64[tbl + 8]
+							a0 += tbl
+							invoke advise.sb_cstr
+							any = 1
+						end
+						tbl += 16
+						goto .lmp_tbl_lp
+						.lmp_tbl_done:
+					end
+				end
+			end
+
+			if flg ~= 0 then
+				if any ~= 0 then
+					addr.near @a0, d_s_ct_comma
+					invoke advise.sb_cstr
+				end
+				addr.near @a0, d_s_ct_flags
+				invoke advise.sb_cstr
+			end
+
+			a0 = sb
+			invoke advise.sb_end
+			.lmp_ret:
+		end
+		ret
+	end
+
+align 4
+// try_build_contract_repair(arg0=ccc, arg1=bad_r, arg2=bad_v, arg3=bad_f, arg4=bad_sm) -> ret0=repair_cstr_or_0
+try_build_contract_repair:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ccc @ abi.s0, cd @ abi.s1, lifted @ abi.s2, rep_s @ abi.s3, sb @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bad_r: u64, bad_f: u64, bad_sm: u64, need_clob: u64, src: u64, slen: u64, pos: u64, lnum: u64, lstart: u64, lend: u64, cstart: u64, found_clob: u64, found_sm: u64, end_line_off: u64, fe: u8[48]), align 16
+			ccc = a0
+			mem64[stack + frame.bad_r] = a1
+			mem64[stack + frame.bad_f] = a3
+			mem64[stack + frame.bad_sm] = a4
+			cd = mem64[ccc + CCC_CD]
+
+			// Hard safety preconditions: reject any body/ABI/vector/stack_net bug
+			if a2 ~= 0 then
+				r0 = 0
+				goto .tbcr_ret
+			end
+			t0 = mem64[ccc + CCC_VAL_ERR]
+			t1 = mem64[ccc + CCC_NET_MISMATCH]
+			t0 |= t1
+			t1 = mem64[ccc + CCC_RET_IN_NR]
+			t0 |= t1
+			t1 = mem64[ccc + CCC_WROTE_X18_ST]
+			t0 |= t1
+			t1 = mem64[ccc + CCC_REDZONE_ST]
+			t0 |= t1
+			t1 = mem64[ccc + CCC_NOSHADOW_ST]
+			t0 |= t1
+			t1 = mem64[ccc + CCC_UNALIGNED_ST]
+			t0 |= t1
+			if t0 ~= 0 then
+				r0 = 0
+				goto .tbcr_ret
+			end
+
+			t0 = mem64[stack + frame.bad_r]
+			t1 = mem64[stack + frame.bad_f]
+			t0 |= t1
+			mem64[stack + frame.need_clob] = t0
+			t1 = mem64[stack + frame.bad_sm]
+			t0 |= t1
+			if t0 == 0 then
+				r0 = 0
+				goto .tbcr_ret
+			end
+
+			lifted = 0
+			t0 = mem64[stack + frame.need_clob]
+			if t0 ~= 0 then
+				a0 = mem64[cd + sapphire.CT_CLOB_MASK]
+				t1 = mem64[stack + frame.bad_r]
+				a0 |= t1
+				t1 = mem64[cd + sapphire.CT_OUT_MASK]
+				t1 = ~t1
+				a0 &= t1
+				a1 = mem64[cd + sapphire.CT_FLAGS]
+				a1 &= sapphire.CT_FLG_CLOB_FLAGS
+				t1 = mem64[stack + frame.bad_f]
+				a1 |= t1
+				invoke lift_gp_mask_portable
+				if r0 == 0 then
+					goto .tbcr_ret
+				end
+				lifted = r0
+			end
+
+			// Build compact structured repair suggestion string
+			invoke advise.sb_begin
+			sb = r0
+			if lifted ~= 0 then
+				addr.near @a0, d_s_rep_clob
+				invoke advise.sb_cstr
+				a0 = lifted
+				invoke advise.sb_cstr
+			end
+			t0 = mem64[stack + frame.bad_sm]
+			if t0 ~= 0 then
+				if lifted ~= 0 then
+					addr.near @a0, d_s_semi
+					invoke advise.sb_cstr
+				end
+				addr.near @a0, d_s_rep_smax
+				invoke advise.sb_cstr
+				a0 = mem64[ccc + CCC_PEAK_STACK]
+				invoke advise.sb_u64
+			end
+			a0 = sb
+			invoke advise.sb_end
+			rep_s = r0
+
+			// If --fix-contracts is enabled, push safe Tier-1 FixEdit(s) onto AdviseCtx
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			movi @t1, sapphire.ADVF_FIX_CONTRACTS
+			t0 &= t1
+			if t0 == 0 then
+				r0 = rep_s
+				goto .tbcr_ret
+			end
+			a0 = mem64[cd + sapphire.CT_MOD]
+			a1 = mem64[state + sapphire.ST_ADV_FLAGS]
+			invoke advise_fix.should_touch_mod
+			if r0 == 0 then
+				r0 = rep_s
+				goto .tbcr_ret
+			end
+
+			a0 = mem64[cd + sapphire.CT_MOD]
+			invoke core.mod_ptr
+			t0 = mem64[r0 + sapphire.MOD_SRC]
+			if t0 == 0 then
+				r0 = rep_s
+				goto .tbcr_ret
+			end
+			mem64[stack + frame.src] = t0
+			a0 = t0
+			invoke sys.strlen
+			mem64[stack + frame.slen] = r0
+
+			// Advance to contract declaration line (1-based)
+			t0 = 0
+			mem64[stack + frame.pos] = t0
+			mem64[stack + frame.found_clob] = t0
+			mem64[stack + frame.found_sm] = t0
+			mem64[stack + frame.end_line_off] = t0
+			t0 = 1
+			mem64[stack + frame.lnum] = t0
+
+			.tbcr_line_lp:
+			a0 = mem64[stack + frame.pos]
+			a1 = mem64[stack + frame.slen]
+			if a0 >=u a1 then
+				goto .tbcr_scan_done
+			end
+			mem64[stack + frame.lstart] = a0
+			t0 = mem64[stack + frame.src]
+			while a0 <u a1 do
+				t1:32 = mem8[t0 + a0]
+				if t1:32 == 10 then
+					break
+				end
+				a0 += 1
+			end
+			mem64[stack + frame.lend] = a0
+			if a0 <u a1 then
+				a0 += 1
+			end
+			mem64[stack + frame.pos] = a0
+
+			t0 = mem64[stack + frame.lnum]
+			t1 = mem64[cd + sapphire.CT_LINE]
+			if t0 <=u t1 then
+				t0 += 1
+				mem64[stack + frame.lnum] = t0
+				goto .tbcr_line_lp
+			end
+
+			// Skip leading whitespace on this line inside contract block
+			a0 = mem64[stack + frame.lstart]
+			a1 = mem64[stack + frame.lend]
+			t0 = mem64[stack + frame.src]
+			while a0 <u a1 do
+				t1:32 = mem8[t0 + a0]
+				if t1:32 == ' ' then
+					a0 += 1
+				elseif t1:32 == 9 then
+					a0 += 1
+				else
+					break
+				end
+			end
+			mem64[stack + frame.cstart] = a0
+
+			// Check for `end`
+			a2 = t0
+			a2 += a0
+			a3 = a1
+			a3 -= a0
+			if a3 >=u 3 then
+				t1:32 = mem8[a2]
+				if t1:32 == 'e' then
+					t1:32 = mem8[a2 + 1]
+					if t1:32 == 'n' then
+						t1:32 = mem8[a2 + 2]
+						if t1:32 == 'd' then
+							if a3 == 3 then
+								t1 = mem64[stack + frame.lstart]
+								mem64[stack + frame.end_line_off] = t1
+								goto .tbcr_scan_done
+							end
+							t1:32 = mem8[a2 + 3]
+							if t1:32 <=u 32 then
+								t1 = mem64[stack + frame.lstart]
+								mem64[stack + frame.end_line_off] = t1
+								goto .tbcr_scan_done
+							end
+						end
+					end
+				end
+			end
+
+			// Check for `clobbers` line when lifted != 0
+			if lifted ~= 0 then
+				t0 = mem64[stack + frame.found_clob]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.src]
+					t0 = mem64[stack + frame.cstart]
+					a0 += t0
+					addr.near @a1, d_s_kw_clob
+					invoke advise.str_has_prefix
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.cstart]
+						t0 += 8
+						a1 = mem64[stack + frame.lend]
+						if t0 <u a1 then
+							a2 = mem64[stack + frame.src]
+							t1:32 = mem8[a2 + t0]
+							if t1:32 <=u 32 then
+								// Compute code end before trailing `//` comment or CR
+								a0 = mem64[stack + frame.cstart]
+								while a0 <u a1 do
+									t1:32 = mem8[a2 + a0]
+									if t1:32 == 13 then
+										break
+									end
+									if t1:32 == '/' then
+										t0 = a0
+										t0 += 1
+										if t0 <u a1 then
+											t1:32 = mem8[a2 + t0]
+											if t1:32 == '/' then
+												break
+											end
+										end
+									end
+									a0 += 1
+								end
+								a3 = mem64[stack + frame.cstart]
+								while a0 >u a3 do
+									t0 = a0
+									t0 -= 1
+									t1:32 = mem8[a2 + t0]
+									if t1:32 == ' ' then
+										a0 = t0
+									elseif t1:32 == 9 then
+										a0 = t0
+									else
+										break
+									end
+								end
+								mem64[stack + frame.fe + advise_fix.FE_END_OFF] = a0
+								invoke advise.sb_begin
+								sb = r0
+								addr.near @a0, d_s_rep_clob2
+								invoke advise.sb_cstr
+								a0 = lifted
+								invoke advise.sb_cstr
+								a0 = sb
+								invoke advise.sb_end
+								mem64[stack + frame.fe + advise_fix.FE_REP_PTR] = r0
+								a0 := r0
+								invoke sys.strlen
+								mem64[stack + frame.fe + advise_fix.FE_REP_LEN] = r0
+								t0 = mem64[cd + sapphire.CT_FILE]
+								mem64[stack + frame.fe + advise_fix.FE_FILE] = t0
+								t0 = mem64[stack + frame.cstart]
+								mem64[stack + frame.fe + advise_fix.FE_START_OFF] = t0
+								t0 = 1
+								mem64[stack + frame.fe + advise_fix.FE_TIER] = t0
+								mem64[stack + frame.found_clob] = t0
+								a0 = mem64[ccc + CCC_CTX]
+								addr_stack @a1, frame.fe
+								invoke advise_fix.push_edit
+							end
+						end
+					end
+				end
+			end
+
+			// Check for `stack_max` line when bad_sm != 0
+			t0 = mem64[stack + frame.bad_sm]
+			if t0 ~= 0 then
+				t0 = mem64[stack + frame.found_sm]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.src]
+					t0 = mem64[stack + frame.cstart]
+					a0 += t0
+					addr.near @a1, d_s_kw_smax
+					invoke advise.str_has_prefix
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.cstart]
+						t0 += 9
+						a1 = mem64[stack + frame.lend]
+						if t0 <u a1 then
+							a2 = mem64[stack + frame.src]
+							t1:32 = mem8[a2 + t0]
+							if t1:32 <=u 32 then
+								a0 = mem64[stack + frame.cstart]
+								while a0 <u a1 do
+									t1:32 = mem8[a2 + a0]
+									if t1:32 == 13 then
+										break
+									end
+									if t1:32 == '/' then
+										t0 = a0
+										t0 += 1
+										if t0 <u a1 then
+											t1:32 = mem8[a2 + t0]
+											if t1:32 == '/' then
+												break
+											end
+										end
+									end
+									a0 += 1
+								end
+								a3 = mem64[stack + frame.cstart]
+								while a0 >u a3 do
+									t0 = a0
+									t0 -= 1
+									t1:32 = mem8[a2 + t0]
+									if t1:32 == ' ' then
+										a0 = t0
+									elseif t1:32 == 9 then
+										a0 = t0
+									else
+										break
+									end
+								end
+								mem64[stack + frame.fe + advise_fix.FE_END_OFF] = a0
+								invoke advise.sb_begin
+								sb = r0
+								addr.near @a0, d_s_rep_smax
+								invoke advise.sb_cstr
+								a0 = mem64[ccc + CCC_PEAK_STACK]
+								invoke advise.sb_u64
+								a0 = sb
+								invoke advise.sb_end
+								mem64[stack + frame.fe + advise_fix.FE_REP_PTR] = r0
+								a0 := r0
+								invoke sys.strlen
+								mem64[stack + frame.fe + advise_fix.FE_REP_LEN] = r0
+								t0 = mem64[cd + sapphire.CT_FILE]
+								mem64[stack + frame.fe + advise_fix.FE_FILE] = t0
+								t0 = mem64[stack + frame.cstart]
+								mem64[stack + frame.fe + advise_fix.FE_START_OFF] = t0
+								t0 = 1
+								mem64[stack + frame.fe + advise_fix.FE_TIER] = t0
+								mem64[stack + frame.found_sm] = t0
+								a0 = mem64[ccc + CCC_CTX]
+								addr_stack @a1, frame.fe
+								invoke advise_fix.push_edit
+							end
+						end
+					end
+				end
+			end
+
+			t0 = mem64[stack + frame.lnum]
+			t0 += 1
+			mem64[stack + frame.lnum] = t0
+			goto .tbcr_line_lp
+
+			.tbcr_scan_done:
+			// If contract omitted `clobbers` clause completely, insert before `end`
+			if lifted ~= 0 then
+				t0 = mem64[stack + frame.found_clob]
+				if t0 == 0 then
+					t1 = mem64[stack + frame.end_line_off]
+					if t1 ~= 0 then
+						invoke advise.sb_begin
+						sb = r0
+						a0 = 9
+						invoke advise.sb_ch
+						addr.near @a0, d_s_rep_clob2
+						invoke advise.sb_cstr
+						a0 = lifted
+						invoke advise.sb_cstr
+						a0 = 10
+						invoke advise.sb_ch
+						a0 = sb
+						invoke advise.sb_end
+						mem64[stack + frame.fe + advise_fix.FE_REP_PTR] = r0
+						a0 := r0
+						invoke sys.strlen
+						mem64[stack + frame.fe + advise_fix.FE_REP_LEN] = r0
+						t0 = mem64[cd + sapphire.CT_FILE]
+						mem64[stack + frame.fe + advise_fix.FE_FILE] = t0
+						t0 = mem64[stack + frame.end_line_off]
+						mem64[stack + frame.fe + advise_fix.FE_START_OFF] = t0
+						mem64[stack + frame.fe + advise_fix.FE_END_OFF] = t0
+						t0 = 1
+						mem64[stack + frame.fe + advise_fix.FE_TIER] = t0
+						a0 = mem64[ccc + CCC_CTX]
+						addr_stack @a1, frame.fe
+						invoke advise_fix.push_edit
+					end
+				end
+			end
+
+			r0 = rep_s
+			.tbcr_ret:
+		end
+		ret
+	end
+
 // check_contracts(arg0=AdviseCtx*)
 // Deferred contract in src/ (calls uncontracted advise.*).
 check_contracts:
@@ -9209,7 +9786,7 @@ check_contracts:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1352], pcla: u8[112]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1352], pcla: u8[120]), align 16
 			addr_stack @ccc, frame.ctx_buf
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -9452,6 +10029,7 @@ check_contracts:
 				mem64[stack + frame.pcla + PCLA_PEAK_STACK] = t0
 				mem64[stack + frame.pcla + PCLA_STACK_NET] = t0
 				mem64[stack + frame.pcla + PCLA_HAS_STATS] = t0
+				mem64[stack + frame.pcla + PCLA_REPAIR] = t0
 				t0 = mem64[ccc + CCC_CTX]
 				mem64[stack + frame.pcla + PCLA_CTX] = t0
 				addr.near @t0, s_st_unpr
@@ -10589,6 +11167,55 @@ d_s_reg_data:   byte "data", 0
 d_s_reg_bss:    byte "bss", 0
 d_s_cv_m1:    byte "Contract VIOLATED for `", 0
 d_s_cu_m1:    byte "Contract UNPROVEN for `", 0
+d_s_ct_none:  byte "none", 0
+d_s_ct_volgp: byte "abi.volatile_gp", 0
+d_s_ct_comma: byte ", ", 0
+d_s_ct_flags: byte "flags", 0
+d_s_kw_clob:  byte "clobbers", 0
+d_s_kw_smax:  byte "stack_max", 0
+d_s_rep_clob: byte "clobbers ", 0
+d_s_rep_clob2: byte "clobbers  ", 0
+d_s_rep_smax: byte "stack_max ", 0
+d_s_r_arg0:   byte "abi.arg0", 0
+d_s_r_arg1:   byte "abi.arg1", 0
+d_s_r_arg2:   byte "abi.arg2", 0
+d_s_r_arg3:   byte "abi.arg3", 0
+d_s_r_arg4:   byte "abi.arg4", 0
+d_s_r_arg5:   byte "abi.arg5", 0
+d_s_r_ret0:   byte "abi.ret0", 0
+d_s_r_t0:     byte "abi.t0", 0
+d_s_r_t1:     byte "abi.t1", 0
+align 8
+tbl_lift_sysv:
+	qword 128, d_s_r_arg0 - tbl_lift_sysv
+	qword 64,  d_s_r_arg1 - (tbl_lift_sysv + 16)
+	qword 4,   d_s_r_arg2 - (tbl_lift_sysv + 32)
+	qword 2,   d_s_r_arg3 - (tbl_lift_sysv + 48)
+	qword 256, d_s_r_arg4 - (tbl_lift_sysv + 64)
+	qword 512, d_s_r_arg5 - (tbl_lift_sysv + 80)
+	qword 1,   d_s_r_ret0 - (tbl_lift_sysv + 96)
+	qword 1024, d_s_r_t0  - (tbl_lift_sysv + 112)
+	qword 2048, d_s_r_t1  - (tbl_lift_sysv + 128)
+	qword 0, 0
+tbl_lift_win64:
+	qword 2,    d_s_r_arg0 - tbl_lift_win64
+	qword 4,    d_s_r_arg1 - (tbl_lift_win64 + 16)
+	qword 256,  d_s_r_arg2 - (tbl_lift_win64 + 32)
+	qword 512,  d_s_r_arg3 - (tbl_lift_win64 + 48)
+	qword 1,    d_s_r_ret0 - (tbl_lift_win64 + 64)
+	qword 1024, d_s_r_t0   - (tbl_lift_win64 + 80)
+	qword 2048, d_s_r_t1   - (tbl_lift_win64 + 96)
+	qword 0, 0
+tbl_lift_a64:
+	qword 1,    d_s_r_arg0 - tbl_lift_a64
+	qword 2,    d_s_r_arg1 - (tbl_lift_a64 + 16)
+	qword 4,    d_s_r_arg2 - (tbl_lift_a64 + 32)
+	qword 8,    d_s_r_arg3 - (tbl_lift_a64 + 48)
+	qword 16,   d_s_r_arg4 - (tbl_lift_a64 + 64)
+	qword 32,   d_s_r_arg5 - (tbl_lift_a64 + 80)
+	qword 512,  d_s_r_t0   - (tbl_lift_a64 + 96)
+	qword 1024, d_s_r_t1   - (tbl_lift_a64 + 112)
+	qword 0, 0
 d_s_cv_m2:    byte "`: ", 0
 d_s_cv_cs:    byte "contract verification: VIOLATED (0 bytes emitted)", 0
 d_s_cu_cs:    byte "contract verification: UNPROVEN (distinct from PROVEN and VIOLATED)", 0

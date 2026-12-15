@@ -172,4 +172,94 @@ for r in d2["results"]:
 PY
 ok
 
+echo "=== 6. Safe --fix-contracts auto-repair, JSON repair field & unsafe callee-saved rejection ==="
+cat > "$TMP/repair.asm" <<'EOF'
+region text
+contract drift_fn
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  none
+	stack_max 0
+	stack_net 0
+end
+contract unsafe_fn
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  none
+	stack_max 0
+	stack_net 0
+end
+drift_fn:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, align 16
+			t0 = 1
+			r0 := a0
+			r0 += t0
+		end
+		ret
+	end
+unsafe_fn:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, cs0 @ abi.s0
+		cs0 = 7
+		r0 := a0
+		ret
+	end
+end
+emit text
+EOF
+set +e
+J_REP="$("$KY" check --target sysv_x64,aapcs64 --json "$TMP/repair.asm")"
+RC_REP=$?
+set -e
+[ "$RC_REP" -ne 0 ] || fail "repair.asm should fail before fix"
+python3 - "$J_REP" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["ok"] is False and len(d["results"]) == 2, d
+for r in d["results"]:
+    by_sym = {c["symbol"]: c for c in r["contracts"]}
+    assert "repair" in by_sym["drift_fn"] and "abi.t0" in by_sym["drift_fn"]["repair"], by_sym["drift_fn"]
+    assert "repair" not in by_sym["unsafe_fn"], f"callee-saved violation must NEVER get auto-repair: {by_sym['unsafe_fn']}"
+PY
+ok
+
+# Preview diff touches ONLY drift_fn, NEVER unsafe_fn
+DIFF_OUT="$("$KY" advise --target sysv_x64 --fix-contracts --diff --no-lint --no-fmt "$TMP/repair.asm")"
+printf '%s\n' "$DIFF_OUT" | grep -qF '+	clobbers  abi.t0, flags' || fail "missing clobbers diff: $DIFF_OUT"
+printf '%s\n' "$DIFF_OUT" | grep -qF '+	stack_max 8' || fail "missing stack_max diff: $DIFF_OUT"
+ok
+
+# Apply fix on sysv_x64 then aapcs64 (monotonic stack_max convergence) -> drift_fn PROVEN on both, unsafe_fn still VIOLATED
+"$KY" advise --target sysv_x64 --fix-contracts --fix --no-lint --no-fmt "$TMP/repair.asm" >/dev/null
+"$KY" advise --target aapcs64 --fix-contracts --fix --no-lint --no-fmt "$TMP/repair.asm" >/dev/null
+"$KY" check --target sysv_x64,aapcs64 --only drift_fn --contracts "$TMP/repair.asm" >/dev/null
+set +e
+"$KY" check --target sysv_x64 --only unsafe_fn "$TMP/repair.asm" >/dev/null 2>&1
+RC_UNSAFE=$?
+set -e
+[ "$RC_UNSAFE" -ne 0 ] || fail "unsafe_fn must remain violated after --fix-contracts"
+ok
+
+echo "=== 7. Enriched sapphire api (--search across std/, import/pin/bitfield/shader/clob) ==="
+J_SRCH="$(cd /tmp && "$KY" api --search hash_bytes --json)"
+python3 - "$J_SRCH" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["query"] == "hash_bytes", d
+assert any(m["path"] == "std/ds/hashmap.asm" and m["name"] == "hash_bytes" and m["kind"] == "contract" for m in d["matches"]), d
+PY
+ok
+
+J_KINDS="$(printf 'import "std/algo.asm" as algo\npin rt @ sysv_x64:r15, aapcs64:x28\nbitfield Flags: u32\n\tenable: 0..0\nend\nshader compute fill\nend\n' \
+	| "$KY" api - --json)"
+python3 - "$J_KINDS" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+kinds = {it["kind"] for it in d["items"]}
+assert {"import", "pin", "bitfield", "shader"}.issubset(kinds), d
+PY
+ok
+
 echo "PASS: test_semantic_cli ($PASS checks)"

@@ -110,6 +110,7 @@ CTI_ACT_CLOB   = 72
 CTI_PEAK_STACK = 80
 CTI_STACK_NET  = 88
 CTI_HAS_STATS  = 96
+CTI_REPAIR     = 104
 CTI_SIZE       = 128
 
 // ============================================================================
@@ -6527,6 +6528,13 @@ emit_json_report:
 						invoke sys.out_json_cstr
 					end
 				end
+				t0 = mem64[cur + CTI_REPAIR]
+				if t0 ~= 0 then
+					addr.near @a0, j_s_ct_rep
+					invoke sys.out_cstr
+					a0 = t0
+					invoke sys.out_json_cstr
+				end
 				a0 = '}'
 				invoke sys.out_push_byte
 				idx += 1
@@ -6621,6 +6629,7 @@ j_s_ct_snet:  byte ",\"stack_net\":", 0
 j_s_ct_cfile: byte ",\"cause_file\":", 0
 j_s_ct_cline: byte ",\"cause_line\":", 0
 j_s_ct_csym:  byte ",\"cause_symbol\":", 0
+j_s_ct_rep:   byte ",\"repair\":", 0
 j_s_finds:    byte "],\"findings\":[", 0
 j_s_fd_file:  byte "{\"file\":", 0
 j_s_fd_rule:  byte ",\"rule\":", 0
