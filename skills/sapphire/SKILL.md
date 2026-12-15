@@ -27,7 +27,7 @@ sapphire scaffold contract <file.asm> <sym> [--in N] [--out M] [--target <abi>] 
 
 # 3. Scoped, zero-harness verification (default `check` suppresses [PROVEN] noise; `--only` fails closed on 0 matches)
 sapphire check --target sysv_x64,aapcs64 --lint --fmt [--only <sym,...>] [--json] <file.asm>
-sapphire check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --json <std_lib.asm>
+sapphire check --target sysv_x64,aapcs64 --check-unemitted [--std-pin|--pin <name>] --pin-safe --json <std_lib.asm>
 printf '...' | sapphire check --target sysv_x64,aapcs64 [--base-dir <dir>] --json -
 
 # 4. Advisory review, safe volatile-only contract repair & formatting
