@@ -64,16 +64,16 @@ EOF
 
 "$HYDRO" compile -t sysv_x64 "$TMP/prov_demo.hydro" -o "$TMP/prov_demo.asm"
 
-# Verify exact // @loc and // @hydro-local comment formats
-grep -q "^// @loc $TMP/prov_demo\.hydro:20$" "$TMP/prov_demo.asm" \
+# Verify exact host-path-free // @loc and // @hydro-local comment formats
+grep -q "^// @loc prov_demo\.hydro:20$" "$TMP/prov_demo.asm" \
     || { echo "FAIL: missing function // @loc comment"; cat "$TMP/prov_demo.asm"; exit 1; }
-grep -q "^// @hydro-local compute_sum n u64 $TMP/prov_demo\.hydro 20 " "$TMP/prov_demo.asm" \
+grep -q "^// @hydro-local compute_sum n u64 prov_demo\.hydro 20 " "$TMP/prov_demo.asm" \
     || { echo "FAIL: missing // @hydro-local for param n"; cat "$TMP/prov_demo.asm"; exit 1; }
-grep -q "^// @hydro-local compute_sum stride u64 $TMP/prov_demo\.hydro 20 " "$TMP/prov_demo.asm" \
+grep -q "^// @hydro-local compute_sum stride u64 prov_demo\.hydro 20 " "$TMP/prov_demo.asm" \
     || { echo "FAIL: missing // @hydro-local for param stride"; cat "$TMP/prov_demo.asm"; exit 1; }
-grep -q "^// @hydro-local compute_sum acc u64 $TMP/prov_demo\.hydro 21 " "$TMP/prov_demo.asm" \
+grep -q "^// @hydro-local compute_sum acc u64 prov_demo\.hydro 21 " "$TMP/prov_demo.asm" \
     || { echo "FAIL: missing // @hydro-local for local acc"; cat "$TMP/prov_demo.asm"; exit 1; }
-grep -q "^// @hydro-local compute_sum arr \[4\]u64 $TMP/prov_demo\.hydro 23 0 0 " "$TMP/prov_demo.asm" \
+grep -q "^// @hydro-local compute_sum arr \[4\]u64 prov_demo\.hydro 23 0 0 " "$TMP/prov_demo.asm" \
     || { echo "FAIL: missing stack-homed // @hydro-local for array local arr"; cat "$TMP/prov_demo.asm"; exit 1; }
 echo "  PASS: hydro compile emitted exact // @loc and // @hydro-local comments"
 

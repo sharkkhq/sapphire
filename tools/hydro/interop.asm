@@ -1238,7 +1238,7 @@ parse_sig_type:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let s_p @ abi.s0, s_end @ abi.s1, s_line @ abi.s2, s_const @ abi.s3, s_start @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_op: u64, mod_sym: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_op: u64, mod_sym: u64, fnp: u32[6], fnc: u64, fnr: u64), align 16
             s_end := a1
             s_line := a2
             mem64[stack + frame.allow_op] = a3
@@ -1393,6 +1393,116 @@ parse_sig_type:
 
             s_const := s_p
             s_const -= s_start
+
+            // Function pointer type: function(T1, T2)[: R]
+            a0 := s_start
+            a1 := s_const
+            addr.near @a2, s_function_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                a0 := s_p
+                a1 := s_end
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_end then
+                    r0 = 0
+                    r1 := s_p
+                    goto .ret
+                end
+                t0 = mem8[s_p]
+                if t0 ~= '(' then
+                    r0 = 0
+                    r1 := s_p
+                    goto .ret
+                end
+                s_p += 1
+                t0 = 0
+                mem64[stack + frame.fnc] = t0
+                a0 := s_p
+                a1 := s_end
+                invoke skip_ws
+                s_p := r0
+                if s_p <u s_end then
+                    t0 = mem8[s_p]
+                    if t0 ~= ')' then
+                    .sig_fn_plp:
+                        a0 := s_p
+                        a1 := s_end
+                        a2 := s_line
+                        a3 = mem64[stack + frame.allow_op]
+                        a4 = mem64[stack + frame.mod_sym]
+                        invoke parse_sig_type
+                        s_p := r1
+                        if r0 == 0 then
+                            r0 = 0
+                            r1 := s_p
+                            goto .ret
+                        end
+                        t0 = mem64[stack + frame.fnc]
+                        if t0 <u 6 then
+                            addr_stack @a1, frame.fnp
+                            mem32[a1 + t0 * 4] = r0:32
+                            t0 += 1
+                            mem64[stack + frame.fnc] = t0
+                        end
+                        a0 := s_p
+                        a1 := s_end
+                        invoke skip_ws
+                        s_p := r0
+                        if s_p <u s_end then
+                            t0 = mem8[s_p]
+                            if t0 == ',' then
+                                s_p += 1
+                                goto .sig_fn_plp
+                            end
+                        end
+                    end
+                end
+                if s_p >=u s_end then
+                    r0 = 0
+                    r1 := s_p
+                    goto .ret
+                end
+                t0 = mem8[s_p]
+                if t0 ~= ')' then
+                    r0 = 0
+                    r1 := s_p
+                    goto .ret
+                end
+                s_p += 1
+                t0 = defs.TY_ID_VOID
+                mem64[stack + frame.fnr] = t0
+                a0 := s_p
+                a1 := s_end
+                invoke skip_ws
+                s_p := r0
+                if s_p <u s_end then
+                    t0 = mem8[s_p]
+                    if t0 == ':' then
+                        s_p += 1
+                        a0 := s_p
+                        a1 := s_end
+                        a2 := s_line
+                        a3 = mem64[stack + frame.allow_op]
+                        a4 = mem64[stack + frame.mod_sym]
+                        invoke parse_sig_type
+                        s_p := r1
+                        if r0 == 0 then
+                            r0 = 0
+                            r1 := s_p
+                            goto .ret
+                        end
+                        mem64[stack + frame.fnr] = r0
+                    end
+                end
+                addr_stack @a0, frame.fnp
+                a1 = mem64[stack + frame.fnc]
+                a2 = mem64[stack + frame.fnr]
+                a3 := s_line
+                invoke sema.intern_fn_type
+                r1 := s_p
+                goto .ret
+            end
 
             // Check qualified type `<alias>.<Type>` FIRST (before prim/local lookup!)
             // Resolves `<alias>` in the declaring .asm module's own private sub-imports first,
@@ -6800,7 +6910,7 @@ load_hydro_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_buf @ abi.s0, s_len @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_ent @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sub_head: u64, cidx: u64, sub_ver: u64, hptr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sv_pin: u64, sub_head: u64, cidx: u64, sub_ver: u64, hptr: u64), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
@@ -6950,6 +7060,10 @@ load_hydro_import:
 			mem64[stack + frame.sv_pdep] = t0
 			t0 = mem64[state + defs.State.root_node]
 			mem64[stack + frame.sv_root] = t0
+			t0 = mem64[state + defs.State.pin_head]
+			mem64[stack + frame.sv_pin] = t0
+			t0 = 0
+			mem64[state + defs.State.pin_head] = t0
 
 			// Install fresh isolated scope/lex state for the imported .hydro module
 			t0 = mem64[state + defs.State.import_depth]
@@ -7081,6 +7195,8 @@ load_hydro_import:
 			mem64[state + defs.State.parse_depth] = t0
 			t0 = mem64[stack + frame.sv_root]
 			mem64[state + defs.State.root_node] = t0
+			t0 = mem64[stack + frame.sv_pin]
+			mem64[state + defs.State.pin_head] = t0
 			r0 = 1
 		.ret:
 		end

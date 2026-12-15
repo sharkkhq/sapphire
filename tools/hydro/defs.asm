@@ -142,6 +142,12 @@ struct State, layout=c
     inl_val:         u64[6]
     cur_vdepth:      u64
     last_loc_line:   u64
+    defer_depth:     u64
+    defer_loop_base: u64
+    defer_nodes:     u64
+    defer_cnt:       u64
+    defer_cap:       u64
+    pin_head:        u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
@@ -287,6 +293,9 @@ NFLG_PACKED       = 8192  // struct Name, packed (byte-packed layout, align=1)
 NFLG_ASM_FP         = 16384 // asm portable clobbers abi.volatile / vector regs
 NFLG_ASM_WIDE       = 32768 // asm portable clobbers abi.volatile_gp
 NFLG_HAS_WIDE_CALL  = 65536 // function contains a call with >= 5 args (win64_x64 needs outargs 48)
+NFLG_UNION          = 131072 // union Name ... end (NK_STRUCT_DECL with all fields at offset 0)
+NFLG_INDIRECT_CALL  = 262144 // NK_CALL through a TY_FN function pointer (invoke_ind)
+NFLG_HAS_DEFER      = 524288 // function contains at least one defer statement
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0
@@ -315,9 +324,32 @@ NK_SHADER_EMIT  = 20    // ptr/len = opt label, a = shader NK_IDENT, b = target 
 NK_TYPE_ALIAS   = 21    // ptr/len = alias name, a = target type node, d = sym_id
 NK_NAMESPACE    = 22    // ptr/len = ns name, a = first child decl (linked via .next), d = sym_id
 NK_MOD_VERSION  = 23    // val = (1<<48) | (maj<<32) | (min<<16) | pat
+NK_PIN_DECL     = 24    // ptr/len = name, a = type_node, b = opt spec node (0=default), d = sym_id
+NK_TY_FN        = 25    // a = first param type_node (linked via .next), b = ret type_node (0=void), val = param count
+
+SH_STAGE_COMPUTE  = 0
+SH_STAGE_VERTEX   = 1
+SH_STAGE_FRAGMENT = 2
 
 SHB_UNIFORM     = 1
 SHB_BUFFER      = 2
+SHB_TEXTURE     = 3
+SHB_MRT         = 4
+SHB_INPUT       = 5
+SHB_OUTPUT      = 6
+
+SHSEM_NONE        = 0
+SHSEM_IN_POS      = 1
+SHSEM_IN_COL      = 2
+SHSEM_IN_UV       = 3
+SHSEM_INSTANCE_ID = 4
+SHSEM_PRIM_ID     = 5
+SHSEM_VARYINGS    = 6
+SHSEM_CLIP_POS    = 7
+SHSEM_MRT0        = 8
+SHSEM_MRT1        = 9
+SHSEM_MRT2        = 10
+SHSEM_MRT3        = 11
 SHB_READONLY    = 1
 SHB_WRITEONLY   = 2
 SHM_HAS_MAX_VREGS = 1
@@ -362,6 +394,7 @@ NK_RECORD_LIT   = 64    // a = first NK_RECORD_FIELD, flags & NFLG_ZERO_REST
 NK_RECORD_FIELD = 65    // ptr/len = field name, a = val expr, d = field sym_id, val = byte offset
 NK_FLOAT_LIT    = 66    // ptr/len = source slice, val = f64 IEEE-754 bits, a = f32 IEEE-754 bits
 NK_ASM_BIND     = 67    // op = 1(in)/2(out), ptr/len = asm alias name, a = expr/ident node, val = ASM_ROLE_*
+NK_DEFER        = 68    // a = deferred stmt or NK_BLOCK
 
 // ---- Operator Constants (for NK_UNARY / NK_BINARY) ----
 OP_NONE         = 0
@@ -464,6 +497,7 @@ TY_NIL          = 10    // untyped nil pointer
 TY_ENUM         = 11    // enum E: IntType (count = underlying int type_id, elem = first SYMK_ENUM_VAR)
 TY_UNTYPED_FLOAT = 12   // untyped float literal
 TY_VEC          = 13    // fixed 32-bit lane SIMD vector (f32x2..4, i32x2..4, u32x2..4)
+TY_FN           = 14    // typed function pointer (size=8, align=8, elem=ret_tid, count=argc, name_ptr=u32[6] param tids)
 
 // Pre-populated primitive TypeDesc IDs (initialized by sema.init_types)
 TY_ID_VOID        = 0
@@ -528,6 +562,10 @@ SYMK_SH_UNIFORM  = 13   // shader uniform binding (type_id = u32|i32|f32, slot =
 SYMK_SH_BUFFER   = 14   // shader buffer binding (type_id = elem u32|i32|f32, slot = 0..3, flags = SHB_READONLY|WRITEONLY)
 SYMK_TYPE_ALIAS  = 15   // transparent type alias (type_id = resolved target tid, node_id = NK_TYPE_ALIAS)
 SYMK_NAMESPACE   = 16   // lexical intra-file namespace (val = head of member list, node_id = NK_NAMESPACE)
+SYMK_PIN         = 17   // pinned global register (type_id = scalar/ptr tid, node_id = NK_PIN_DECL, aux = next pin sym_id)
+SYMK_SH_TEXTURE  = 18   // shader texture binding (slot = 0..3)
+SYMK_SH_INPUT    = 19   // shader stage input binding (flags = SHSEM_*, slot = vreg base)
+SYMK_SH_OUTPUT   = 20   // shader stage output binding (flags = SHSEM_*, slot = vreg base)
 
 SFLG_EXPORT_C   = 1
 SFLG_EXTERN_C   = 2
@@ -539,6 +577,9 @@ SFLG_HAS_CALLS     = 64    // function makes calls
 SFLG_WIDE_CLOBBERS = 128   // function may clobber beyond tight portable GP set (needs abi.volatile_gp)
 SFLG_EXPORT        = 256   // module-level exported symbol (function/method/struct/enum/const)
 SFLG_FP_CLOBBERS   = 512   // function directly or transitively clobbers FP/vector regs (needs abi.volatile)
+SFLG_UNION         = 1024  // SYMK_STRUCT is a union (all fields at offset 0)
+SFLG_PIN_READ      = 2048  // function directly or transitively reads a pinned register
+SFLG_PIN_WRITE     = 4096  // function directly or transitively writes a pinned register
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.
