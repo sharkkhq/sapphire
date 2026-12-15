@@ -1166,6 +1166,11 @@ cmd_dir:
 
 // ---- Live TUI Command (`tui`) ----
 cmd_tui:
+    cmp dword [st.g_mcp_mode], 0
+    jz .tui_allowed
+    xor eax, eax
+    ret
+.tui_allowed:
     frame save rbx, r12, r13, r14, r15, locals(buf: u8[96]), align 16
         // [rsp+0..47]=TargetStopInfo, [rsp+48]=bp_id, [rsp+56]=cols, [rsp+60]=rows, [rsp+64..87]=KeyEvent
 

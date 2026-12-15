@@ -10,6 +10,8 @@ import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
+import "std/parse.asm" as prs
+import "std/json.asm" as json
 import "std/crypto/sha256.asm" as sha
 
 import "defogger/api/types.asm" as kapi
@@ -174,6 +176,7 @@ import "defogger/commands/mem.asm" as cmd_mem
 import "defogger/commands/core.asm" as cmd_core
 import "defogger/commands/replay.asm" as cmd_rep
 import "defogger/commands/gpu.asm" as cmd_gpu
+import "defogger/mcp/server.asm" as mcp
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)
@@ -579,9 +582,20 @@ _start:
     lea rsi, [s_opt_command_eq]
     call cli_prefix
     test rax, rax
-    jz .chk_unknown
+    jz .chk_mcp
     mov r15, rax
     jmp .opt_e_val
+.chk_mcp:
+    mov rdi, r15
+    lea rsi, [s_opt_mcp]
+    call str.eq
+    test rax, rax
+    jnz .opt_mcp
+    mov rdi, r15
+    lea rsi, [s_opt_allow_gpu]
+    call str.eq
+    test rax, rax
+    jnz .opt_allow_gpu
 .chk_unknown:
     // Unknown flag
     lea rdi, [s_err_arg]
@@ -597,6 +611,16 @@ _start:
     call io.write_cstr
     xor edi, edi
     call linux.exit
+
+.opt_mcp:
+    mov dword [st.g_mcp_mode], 1
+    inc rbx
+    jmp .arg_lp
+
+.opt_allow_gpu:
+    mov dword [st.g_mcp_allow_gpu], 1
+    inc rbx
+    jmp .arg_lp
 
 .opt_g:
     inc rbx
@@ -742,6 +766,14 @@ _start:
     call linux.exit
 
 .args_done:
+    // If --mcp mode requested, launch pure-assembly stdio MCP server until STDIN EOF
+    cmp dword [st.g_mcp_mode], 0
+    jz .not_mcp
+    lea rdi, [exec_line]
+    mov esi, dword [st.g_mcp_allow_gpu]
+    call mcp.run
+    jmp .exit_ok
+.not_mcp:
     // If batch commands/scripts were queued, run them in order and exit
     mov eax, dword [st.g_batch_cnt]
     test eax, eax
@@ -1063,6 +1095,8 @@ cmd_source:
 emit mem.text
 emit str.text
 emit fmt.text
+emit prs.text
+emit json.text
 emit sha.text
 emit linux.text
 emit linux.ipc
@@ -1197,6 +1231,7 @@ emit cmd_mem.text
 emit cmd_rep.text
 emit cmd_core.text
 emit cmd_gpu.text
+emit mcp.text
 // ---- Emitted Module Read-Only Data Regions ----
 emit x86f.rodata
 emit tbl.rodata
@@ -1269,6 +1304,7 @@ emit cmd_mem.rodata
 emit cmd_rep.rodata
 emit cmd_core.rodata
 emit cmd_gpu.rodata
+emit mcp.rodata
 
 // ---- CLI Entrypoint Strings & Command Registration Tables ----
 s_opt_h:             byte "-h", 0
@@ -1291,6 +1327,8 @@ s_opt_script_eq:     byte "--script=", 0
 s_opt_e:             byte "-e", 0
 s_opt_command:       byte "--command", 0
 s_opt_command_eq:    byte "--command=", 0
+s_opt_mcp:           byte "--mcp", 0
+s_opt_allow_gpu:     byte "--allow-live-gpu", 0
 s_cli_usage:
     byte "Usage: defogger [OPTIONS]\n"
     byte "Options:\n"
@@ -1300,6 +1338,8 @@ s_cli_usage:
     byte "  -l, --list <FILE>         Load .lst listing\n"
     byte "  -x, --script <FILE>       Execute command script file\n"
     byte "  -e, --command <CMD>       Execute single command\n"
+    byte "      --mcp                 Run pure-assembly MCP JSON-RPC 2.0 server on stdio\n"
+    byte "      --allow-live-gpu      Opt in to live GPU KFD/DRM commands in --mcp mode\n"
     byte "  -h, --help                Show this help message\n", 0
 s_err_batch_full:    byte "error: too many batch commands/scripts (max 80)\n", 0
 s_err_dfg_bad: byte "error: invalid or malformed .defogger file\n", 0
@@ -1566,4 +1606,5 @@ rw_start:
 file_end:
     emit crc.bss
     emit st.bss
+    emit mcp.bss
 bss_end:
