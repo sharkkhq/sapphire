@@ -133,3 +133,41 @@ if [ -w /dev/full ]; then
     fi
 fi
 echo "PASS: CLI I/O errors (directory input, /dev/full) fail cleanly"
+
+echo "=== 7. Uncapped [packages] (>64 entries, dynamic growth & duplicate check) ==="
+mkdir -p "$TMP/bigpkg/pkgs/p001" "$TMP/bigpkg/pkgs/p065" "$TMP/bigpkg/pkgs/p130"
+{
+    echo "[packages]"
+    for i in $(seq -w 1 130); do
+        echo "pkg$i = \"pkgs/p$i\""
+    done
+} > "$TMP/bigpkg/sapphire.toml"
+echo "V1 = 0x11111111" > "$TMP/bigpkg/pkgs/p001/c.asm"
+echo "V65 = 0x65656565" > "$TMP/bigpkg/pkgs/p065/c.asm"
+echo "V130 = 0x13001300" > "$TMP/bigpkg/pkgs/p130/c.asm"
+cat > "$TMP/bigpkg/main.asm" <<'EOF'
+import "pkg001/c.asm" as p1
+import "pkg065/c.asm" as p65
+import "pkg130/c.asm" as p130
+dword p1.V1
+dword p65.V65
+dword p130.V130
+EOF
+(
+    cd "$TMP/bigpkg"
+    "$KY" build --target sysv_x64 main.asm -o "$TMP/bigpkg.bin"
+)
+expected_hex="111111116565656500130013"
+actual_hex="$(od -An -tx1 -v "$TMP/bigpkg.bin" | tr -d ' \n')"
+if [ "$actual_hex" != "$expected_hex" ]; then
+    echo "FAIL: bigpkg.bin bytes mismatch (got $actual_hex, expected $expected_hex)"; exit 1
+fi
+# Verify duplicate after >64 entries is still rejected
+mkdir -p "$TMP/bigpkg_dup"
+cp "$TMP/bigpkg/sapphire.toml" "$TMP/bigpkg_dup/sapphire.toml"
+echo 'pkg065 = "pkgs/other"' >> "$TMP/bigpkg_dup/sapphire.toml"
+printf 'nop\n' > "$TMP/bigpkg_dup/ok.asm"
+if (cd "$TMP/bigpkg_dup" && "$KY" build --target sysv_x64 ok.asm -o out.bin 2>/dev/null); then
+    echo "FAIL: selfhost accepted duplicate package beyond 64 entries"; exit 1
+fi
+echo "PASS: 130-entry [packages] dynamically grows & resolves cleanly (no 64-entry cap)"

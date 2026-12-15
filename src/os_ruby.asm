@@ -309,8 +309,9 @@ struct State
 	contract_cap:    u64
 	reg_cap:         u64
 	contract_steps:  u64
+	pkg_cap:         u64
 end
-assert State.SIZE == 1336
+assert State.SIZE == 1344
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -455,6 +456,7 @@ ST_STD_DIR         = State.std_dir
 ST_PKG_NAMES       = State.pkg_names
 ST_PKG_PATHS       = State.pkg_paths
 ST_PKG_LEN         = State.pkg_len
+ST_PKG_CAP         = State.pkg_cap
 ST_EXPAND_OUT      = State.expand_out
 ST_EXE_CTX         = State.exe_ctx
 ST_AL_CLOBS        = State.al_clobs

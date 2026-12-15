@@ -24,8 +24,8 @@ end
 contract add_pkg
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-	stack_max 176
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 192
 	stack_net 0
 end
 
@@ -162,7 +162,7 @@ err_val_ctrl:      byte "invalid control character in string literal in sapphire
 err_val_empty:     byte "empty package path in sapphire.toml", 0
 err_val_abs:       byte "package path in sapphire.toml must be relative", 0
 err_val_trail:     byte "unexpected trailing tokens after value in sapphire.toml", 0
-err_pkg_add:       byte "duplicate package name or package limit (64) exceeded in sapphire.toml", 0
+err_pkg_add:       byte "duplicate package name in sapphire.toml", 0
 
 align 4
 
@@ -240,16 +240,16 @@ streq_n:
 	end
 
 // ============================================================================
-// Package Registry (ST_PKG_NAMES / ST_PKG_PATHS / ST_PKG_LEN, max 64)
+// Package Registry (ST_PKG_NAMES / ST_PKG_PATHS / ST_PKG_LEN / ST_PKG_CAP)
 // ============================================================================
 
-// add_pkg(arg0=name_cstr, arg1=dir_cstr) -> ret0=1 (ok) / 0 (dup, "std", full)
+// add_pkg(arg0=name_cstr, arg1=dir_cstr) -> ret0=1 (ok) / 0 (dup or "std")
 add_pkg:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, off @ abi.arg2, paths @ abi.arg3
-		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
 		let name @ abi.s0, dir @ abi.s1, names @ abi.s2, len @ abi.s3, i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(new_names: u64, new_cap: u64), align 16
 			name = a0
 			dir = a1
 
@@ -261,16 +261,6 @@ add_pkg:
 				res = 0
 			else
 				names = mem64[state + sapphire.ST_PKG_NAMES]
-				if names == 0 then
-					a0 = 64 * 8
-					invoke sys.alloc
-					names = res
-					mem64[state + sapphire.ST_PKG_NAMES] = names
-					a0 = 64 * 8
-					invoke sys.alloc
-					mem64[state + sapphire.ST_PKG_PATHS] = res
-				end
-
 				len = mem64[state + sapphire.ST_PKG_LEN]
 				i = 0
 				res = 0
@@ -288,9 +278,40 @@ add_pkg:
 
 				if res ~= 0 then
 					res = 0
-				elseif len >=s 64 then
-					res = 0
 				else
+					t0 = mem64[state + sapphire.ST_PKG_CAP]
+					if len >=u t0 then
+						if t0 == 0 then
+							t0 = 16
+						else
+							t0 <<= 1
+						end
+						mem64[stack + frame.new_cap] = t0
+						a0 := t0
+						a0 <<= 3
+						invoke sys.alloc
+						mem64[stack + frame.new_names] = res
+						a0 = mem64[stack + frame.new_cap]
+						a0 <<= 3
+						invoke sys.alloc
+						paths = mem64[state + sapphire.ST_PKG_PATHS]
+						t0 = mem64[stack + frame.new_names]
+						i = 0
+						while i <s len do
+							off = i
+							off <<= 3
+							t1 = mem64[names + off]
+							mem64[t0 + off] = t1
+							t1 = mem64[paths + off]
+							mem64[res + off] = t1
+							i += 1
+						end
+						names = t0
+						mem64[state + sapphire.ST_PKG_NAMES] = names
+						mem64[state + sapphire.ST_PKG_PATHS] = res
+						t0 = mem64[stack + frame.new_cap]
+						mem64[state + sapphire.ST_PKG_CAP] = t0
+					end
 					paths = mem64[state + sapphire.ST_PKG_PATHS]
 					off = len
 					off <<= 3

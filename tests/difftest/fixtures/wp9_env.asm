@@ -47,6 +47,7 @@ ST_STD_DIR        = 504
 ST_PKG_NAMES      = 496
 ST_PKG_PATHS      = 496
 ST_PKG_LEN        = 504
+ST_PKG_CAP        = 504
 ST_CONTRACT_CAP   = 496
 ST_EVAL_REGION    = 504
 ST_REG_CAP        = 496
